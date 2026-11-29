@@ -144,7 +144,17 @@ def _cmd_fgpp_validate(args: argparse.Namespace) -> dict[str, Any]:
         )
 
     check_exr = getattr(args, "check_exr", False)
-    exr_files = sorted(fgpp_dir.glob("*.exr"))
+    frame_entries = raw.get("frames", [])
+    declared_exrs = [
+        fgpp_dir / str(entry["file"])
+        for entry in frame_entries
+        if isinstance(entry, dict) and entry.get("file") and (fgpp_dir / str(entry["file"])).is_file()
+    ]
+    exr_files = declared_exrs or sorted(fgpp_dir.glob("frame_*.exr"))
+    if not exr_files:
+        exr_files = sorted(
+            p for p in fgpp_dir.glob("*.exr") if not p.name.startswith("beauty_")
+        )
     if not exr_files and (fgpp_dir / "fgpp").is_dir():
         exr_files = sorted((fgpp_dir / "fgpp").glob("*.exr"))
 
@@ -187,7 +197,9 @@ def _cmd_fgpp_inspect(args: argparse.Namespace) -> dict[str, Any]:
 
     raw = json.loads(meta_path.read_text(encoding="utf-8"))
 
-    exr_files = sorted(fgpp_dir.glob("*.exr"))
+    exr_files = sorted(
+        p for p in fgpp_dir.glob("*.exr") if not p.name.startswith("beauty_")
+    )
 
     summary: dict[str, Any] = {
         "schema_version": raw.get("schema_version", "unknown"),

@@ -268,6 +268,139 @@ def _sha256_file(path: Path) -> str:
     return h.hexdigest()
 
 
+def _try_export_fulgur_in_process(
+    out_dir: Path,
+    num_frames: int,
+    width: int,
+    height: int,
+) -> bool:
+    """Attempt in-process Track-B FGPP export via ``fulgur.RenderGraph.export_fgpp_frame``.
+
+    Never uses ``Backend.NULL``; returns ``False`` cleanly when no non-NULL GPU or
+    Lavapipe ICD is available so callers can fall back to the compiled binary or
+    CPU SoftwareRasterizer.
+    """
+    from synapse.bridge.fulgur_bridge import FulgurHeadlessAovProvider, has_fulgur
+    from synapse.errors import BackendUnavailableError
+
+    if not has_fulgur():
+        return False
+
+    # Probe non-NULL Vulkan/Lavapipe headless device via fail-closed FulgurHeadlessAovProvider.
+    os.environ.setdefault("SDL_VIDEODRIVER", "dummy")
+    env = dict(os.environ)
+    if "VK_ICD_FILENAMES" not in env:
+        for icd_path in (
+            "/usr/share/vulkan/icd.d/lvp_icd.x86_64.json",
+            "/usr/share/vulkan/icd.d/lvp_icd.json",
+            "/usr/lib/x86_64-linux-gnu/vulkan/icd.d/lvp_icd.json",
+            "/usr/local/share/vulkan/icd.d/lvp_icd.x86_64.json",
+        ):
+            if Path(icd_path).is_file():
+                os.environ["VK_ICD_FILENAMES"] = icd_path
+                break
+
+    try:
+        from fulgur import RenderGraph
+        from fulgur.render_graph import (
+            FgppCameraParams,
+            FgppFramePinOverrides,
+            write_fgpp_metadata,
+        )
+        from fulgur.scene import GpuScene
+    except Exception:
+        return False
+
+    try:
+        with FulgurHeadlessAovProvider(backend="vulkan", width=width, height=height) as prov:
+            dev = prov._device
+            gpu_scene: Any = None
+            graph: Any = None
+            try:
+                scene_ir = {
+                    "schemaVersion": 2,
+                    "name": "fulgur_in_process_fgpp",
+                    "cameraTracks": [
+                        {
+                            "name": "hero",
+                            "cameraIndex": -1,
+                            "keyframes": [
+                                {
+                                    "timeSec": 0.0,
+                                    "position": [0.0, 1.5, 4.5],
+                                    "rotationXYZW": [0.0, 0.0, 0.0, 1.0],
+                                    "fovDeg": 50.0,
+                                }
+                            ],
+                            "fps": 24.0,
+                            "heroTimeSec": 0.0,
+                        }
+                    ],
+                    "activeCameraTrack": 0,
+                }
+                gpu_scene = GpuScene.from_scene_ir(scene_ir, dev, auto_upload_gpu=True)
+                graph = RenderGraph(enable_contract_audit=False)
+                graph.add_pass("GBuffer", "GBufferPass")
+                graph.add_pass("Lighting", "DeferredLightingPass")
+                graph.add_pass("Picking", "PickingPass")
+                graph.add_edge("GBuffer.albedo", "Lighting.albedo")
+                graph.add_edge("GBuffer.normal", "Lighting.normal")
+                graph.add_edge("GBuffer.depth", "Lighting.depth")
+                graph.add_edge("GBuffer.depth", "Picking.depth")
+                graph.mark_output("Lighting.hdr_color")
+                graph.compile(dev)
+                prov.attach_render_graph(graph)
+
+                overrides = FgppFramePinOverrides(
+                    albedo_ao_pin="GBuffer.albedo",
+                    normal_mr_pin="GBuffer.normal",
+                    motion_vectors_pin="GBuffer.motion",
+                    depth_pin="GBuffer.depth",
+                    direct_radiance_pin="Lighting.hdr_color",
+                    cryptomatte_id_pin="Picking.entity_id",
+                )
+                cams: list[Any] = []
+                out_dir.mkdir(parents=True, exist_ok=True)
+                for idx in range(num_frames):
+                    graph.execute(scene=gpu_scene, device=dev, width=width, height=height)
+                    cam = FgppCameraParams(
+                        frame_index=idx,
+                        timestamp_sec=idx / 24.0,
+                        is_physical_anchor=(idx % 48 == 0),
+                        reverse_z=False,
+                        fov_y_deg=50.0,
+                        z_near_m=0.1,
+                        z_far_m=500.0,
+                    )
+                    cams.append(cam)
+                    prov.export_fgpp_frame(
+                        cam,
+                        out_dir / f"frame_{idx:06d}.exr",
+                        pin_overrides=overrides,
+                    )
+                write_fgpp_metadata(cams, width, height, 24.0, out_dir)
+                if not (out_dir / "metadata.json").is_file():
+                    return False
+                # Verify rendered frames actually drew non-trivial geometry & valid depth.
+                seq_chk = import_fgpp(out_dir, lazy=False)
+                f0 = seq_chk.frames[0]  # type: ignore[union-attr]
+                has_geo = (
+                    float(np.min(f0.depth)) > 0.0
+                    and f0.cryptomatte_id is not None
+                    and len(np.unique(f0.cryptomatte_id)) >= 2
+                )
+                return bool(has_geo)
+            finally:
+                # Destroy child GPU objects BEFORE FulgurHeadlessAovProvider closes Device.
+                if graph is not None and hasattr(graph, "destroy"):
+                    graph.destroy()
+                if gpu_scene is not None and hasattr(gpu_scene, "destroy"):
+                    gpu_scene.destroy()
+    except (BackendUnavailableError, RuntimeError, OSError, Exception) as exc:
+        logger.info("In-process fulgur GPU FGPP unavailable (%s); trying binary/fallback.", exc)
+        return False
+
+
 def _export_fulgur_course102(
     fulgur_repo: Path,
     out_dir: Path,
@@ -276,13 +409,31 @@ def _export_fulgur_course102(
     height: int = 480,
     *,
     build_fulgur: bool = False,
+    require_real_fulgur: bool = False,
 ) -> None:
-    """Run fulgur //course:102-pbr-direct headless to export 15-ch FGPP + Cryptomatte."""
+    """Export 15-ch FGPP + Cryptomatte via in-process ``fulgur``, binary, or CPU fallback."""
     if out_dir.exists():
         shutil.rmtree(out_dir)
     out_dir.parent.mkdir(parents=True, exist_ok=True)
 
+    if _try_export_fulgur_in_process(out_dir, num_frames, width, height):
+        meta_path = out_dir / "metadata.json"
+        if meta_path.is_file():
+            meta = json.loads(meta_path.read_text(encoding="utf-8"))
+            meta["generator"] = "fulgur.RenderGraph+FgppPackager"
+            meta["provenance"] = "fulgur_render_graph_c_abi"
+            _inject_frame_sha256s(out_dir, meta)
+            meta_path.write_text(json.dumps(meta, indent=2), encoding="utf-8")
+        return
+
     if not fulgur_repo.is_dir():
+        if require_real_fulgur:
+            print(
+                f"ERROR: --require-real-fulgur requested, but fulgur GPU RenderGraph "
+                f"and repo ({fulgur_repo}) are unavailable.",
+                file=sys.stderr,
+            )
+            raise SystemExit(int(ExitCode.BACKEND_UNAVAILABLE))
         logger.warning(
             "fulgur repo not found at %s; falling back to SoftwareRasterizer.",
             fulgur_repo,
@@ -293,6 +444,13 @@ def _export_fulgur_course102(
     bin_path = fulgur_repo / "bazel-bin" / "course" / "102-pbr-direct"
     if not bin_path.is_file():
         if not build_fulgur:
+            if require_real_fulgur:
+                print(
+                    f"ERROR: --require-real-fulgur requested, but '{bin_path}' was not built "
+                    "and in-process GPU export was unavailable.",
+                    file=sys.stderr,
+                )
+                raise SystemExit(int(ExitCode.BACKEND_UNAVAILABLE))
             logger.warning(
                 "Prebuilt fulgur binary not found at %s (pass --build-fulgur to build); "
                 "falling back to SoftwareRasterizer.",
@@ -368,6 +526,13 @@ def _export_fulgur_course102(
         )
         if result.returncode != 0:
             sig = -result.returncode if result.returncode < 0 else result.returncode
+            if require_real_fulgur:
+                print(
+                    f"ERROR: --require-real-fulgur requested, and fulgur course_102 exited "
+                    f"with code {result.returncode} (signal {sig}).",
+                    file=sys.stderr,
+                )
+                raise SystemExit(int(ExitCode.BACKEND_UNAVAILABLE))
             logger.warning(
                 "fulgur course_102 exited with code %d (signal %d); "
                 "falling back to SoftwareRasterizer with provenance "
@@ -480,7 +645,13 @@ def _probe_caelum_backend(caelum_repo: Path) -> tuple[Any | None, bool, str]:
         sys.path.insert(0, repo_str)
     try:
         caelum_mod = importlib.import_module("caelum")
-        engine_cls = getattr(caelum_mod, "Engine", None)
+        try:
+            engine_mod: Any = importlib.import_module("caelum.engine")
+        except Exception:
+            engine_mod = None
+        engine_cls = getattr(caelum_mod, "Engine", None) or (
+            getattr(engine_mod, "Engine", None) if engine_mod is not None else None
+        )
         scene_cls = getattr(caelum_mod, "Scene", None)
         if engine_cls is None or scene_cls is None:
             return None, False, "caelum module missing Engine/Scene exports"
@@ -491,7 +662,13 @@ def _probe_caelum_backend(caelum_repo: Path) -> tuple[Any | None, bool, str]:
     except Exception as exc:
         return None, False, f"{type(exc).__name__}: {exc}"
 
-    has_batch = hasattr(caelum_mod, "FGPPBatchSession") and hasattr(caelum_mod, "FGPPBatchConfig")
+    has_batch = (
+        hasattr(caelum_mod, "FGPPBatchSession") and hasattr(caelum_mod, "FGPPBatchConfig")
+    ) or (
+        engine_mod is not None
+        and hasattr(engine_mod, "FGPPBatchSession")
+        and hasattr(engine_mod, "FGPPBatchConfig")
+    )
     return caelum_mod, has_batch, "ok"
 
 
@@ -611,86 +788,156 @@ def _export_caelum_track_a_17f(
             z_far=1000.0,
         )
 
+    def _resolve_vec3(mod: Any) -> Any:
+        vec_cls = getattr(mod, "Vec3", None) or getattr(mod, "vec3", None)
+        if vec_cls is not None:
+            return vec_cls
+        return importlib.import_module("caelum.math.vec").Vec3
+
+    def _populate_cornell_scene(
+        scene_obj: Any,
+        *,
+        disney_cls: Any,
+        point_light_cls: Any,
+        vec3_cls: Any,
+        frame_idx: int = 0,
+    ) -> None:
+        mat_hero = scene_obj.add_material(
+            disney_cls(base_color=vec3_cls(0.82, 0.24, 0.18), roughness=0.35, metallic=0.0)
+        )
+        mat_orb = scene_obj.add_material(
+            disney_cls(base_color=vec3_cls(0.88, 0.86, 0.80), roughness=0.08, metallic=0.92)
+        )
+        mat_stage = scene_obj.add_material(
+            disney_cls(base_color=vec3_cls(0.45, 0.45, 0.45), roughness=0.60, metallic=0.0)
+        )
+        scene_obj.add_sphere(
+            vec3_cls(-0.9 + 0.05 * frame_idx, 0.9 + 0.15 * math.sin(0.3 * frame_idx), 0.0),
+            0.9,
+            mat_hero,
+        )
+        scene_obj.add_sphere(vec3_cls(1.1 - 0.03 * frame_idx, 0.6, -0.4), 0.65, mat_orb)
+        scene_obj.add_triangle(
+            vec3_cls(-8.0, 0.0, -8.0),
+            vec3_cls(8.0, 0.0, -8.0),
+            vec3_cls(8.0, 0.0, 8.0),
+            mat_stage,
+        )
+        scene_obj.add_triangle(
+            vec3_cls(-8.0, 0.0, -8.0),
+            vec3_cls(8.0, 0.0, 8.0),
+            vec3_cls(-8.0, 0.0, 8.0),
+            mat_stage,
+        )
+        scene_obj.add_light(
+            point_light_cls(position=vec3_cls(2.8, 4.8, 3.2), intensity=vec3_cls(65.0, 62.0, 58.0))
+        )
+        scene_obj.build_bvh()
+
     # Tier A1: Full caelum FGPPBatchSession + beauty GT path
     if caelum_mod is not None and has_batch_session:
+        try:
+            engine_mod: Any = importlib.import_module("caelum.engine")
+        except Exception:
+            engine_mod = None
         PinholeCamera = caelum_mod.PinholeCamera
         Scene = caelum_mod.Scene
         DisneyBSDF = caelum_mod.DisneyBSDF
         PointLight = caelum_mod.PointLight
-        Vec3 = caelum_mod.Vec3
-        Engine = caelum_mod.Engine
+        Vec3 = _resolve_vec3(caelum_mod)
+        Engine = getattr(caelum_mod, "Engine", None) or engine_mod.Engine
         RenderConfig = caelum_mod.RenderConfig
-        FGPPBatchConfig = caelum_mod.FGPPBatchConfig
-        FGPPBatchSession = caelum_mod.FGPPBatchSession
+        FGPPBatchConfig = (
+            getattr(caelum_mod, "FGPPBatchConfig", None) or engine_mod.FGPPBatchConfig
+        )
+        FGPPBatchSession = (
+            getattr(caelum_mod, "FGPPBatchSession", None) or engine_mod.FGPPBatchSession
+        )
 
-        def _make_scene_for_frame(idx: int) -> Any:
+        pcams = []
+        for idx in range(num_frames):
             cam_p = _build_camera(idx)
             eye = cam_p.world_matrix[:3, 3]
-            pcam = PinholeCamera.from_look_at(
-                eye=Vec3(float(eye[0]), float(eye[1]), float(eye[2])),
-                target=Vec3(0.0, 0.2, 0.0),
-                up=Vec3(0.0, 1.0, 0.0),
-                width=width,
-                height=height,
-                fov_degrees=fov_deg,
+            pcams.append(
+                PinholeCamera.from_look_at(
+                    eye=Vec3(float(eye[0]), float(eye[1]), float(eye[2])),
+                    target=Vec3(0.0, 0.2, 0.0),
+                    up=Vec3(0.0, 1.0, 0.0),
+                    width=width,
+                    height=height,
+                    fov_degrees=fov_deg,
+                )
             )
-            scene = Scene(camera=pcam)
-            mat_hero = scene.add_material(
-                DisneyBSDF(base_color=Vec3(0.82, 0.24, 0.18), roughness=0.35, metallic=0.0)
-            )
-            mat_orb = scene.add_material(
-                DisneyBSDF(base_color=Vec3(0.88, 0.86, 0.80), roughness=0.08, metallic=0.92)
-            )
-            mat_stage = scene.add_material(
-                DisneyBSDF(base_color=Vec3(0.45, 0.45, 0.45), roughness=0.60, metallic=0.0)
-            )
-            scene.add_sphere(Vec3(-0.9 + 0.05 * idx, 0.9 + 0.15 * math.sin(0.3 * idx), 0.0), 0.9, mat_hero)
-            scene.add_sphere(Vec3(1.1 - 0.03 * idx, 0.6, -0.4), 0.65, mat_orb)
-            scene.add_triangle(Vec3(-8.0, 0.0, -8.0), Vec3(8.0, 0.0, -8.0), Vec3(8.0, 0.0, 8.0), mat_stage)
-            scene.add_triangle(Vec3(-8.0, 0.0, -8.0), Vec3(8.0, 0.0, 8.0), Vec3(-8.0, 0.0, 8.0), mat_stage)
-            scene.add_light(PointLight(position=Vec3(2.8, 4.8, 3.2), intensity=Vec3(65.0, 62.0, 58.0)))
-            scene.build_bvh()
-            return scene
 
+        base_scene = Scene()
+        _populate_cornell_scene(
+            base_scene,
+            disney_cls=DisneyBSDF,
+            point_light_cls=PointLight,
+            vec3_cls=Vec3,
+            frame_idx=0,
+        )
         batch_cfg = FGPPBatchConfig(
             width=width,
             height=height,
             spp=16,
             max_depth=4,
+            near_clip=0.1,
             far_clip=1000.0,
-            fps=24.0,
-            scene_id="caelum_cornell_spheres_17f",
+            use_6digit_filenames=True,
+            emit_v1_0_metadata=True,
         )
-        session = FGPPBatchSession(batch_cfg)
-        try:
-            for idx in range(num_frames):
-                scene = _make_scene_for_frame(idx)
-                beauty_film = Engine(
-                    RenderConfig(
-                        width=width,
-                        height=height,
-                        spp=16,
-                        max_depth=4,
-                        seed=42 + idx,
-                        device="cpu",
-                    )
-                ).render(scene)
-                beauty_rgb = np.asarray(beauty_film.get_hdr_image(), dtype=np.float32)
-                _write_beauty_exr(out_dir / f"beauty_{idx:06d}.exr", beauty_rgb)
-                session.render_and_write_frame(scene, idx, str(out_dir / f"frame_{idx:06d}.exr"))
-            session.write_metadata(str(out_dir / "metadata.json"))
-        finally:
-            if hasattr(session, "close"):
-                session.close()
+        session = FGPPBatchSession(base_scene, batch_cfg)
+        session.bake_sequence([pc.to_camera_params() for pc in pcams], str(out_dir))
+
+        for idx, pcam in enumerate(pcams):
+            b_scene = Scene(camera=pcam)
+            _populate_cornell_scene(
+                b_scene,
+                disney_cls=DisneyBSDF,
+                point_light_cls=PointLight,
+                vec3_cls=Vec3,
+                frame_idx=0,
+            )
+            beauty_film = Engine(
+                RenderConfig(
+                    width=width,
+                    height=height,
+                    spp=16,
+                    max_depth=4,
+                    seed=42 + idx,
+                    device="cpu",
+                )
+            ).render(b_scene)
+            beauty_rgb = np.asarray(beauty_film.get_hdr_image(), dtype=np.float32)
+            _write_beauty_exr(out_dir / f"beauty_{idx:06d}.exr", beauty_rgb)
 
         meta_path = out_dir / "metadata.json"
         if meta_path.is_file():
             meta = json.loads(meta_path.read_text(encoding="utf-8"))
             meta["generator"] = "caelum-core.FGPPBatchSession"
+            meta["scene_id"] = meta.get("scene_id") or "caelum_cornell_spheres_17f"
             meta["render_track"] = "offline_pathtraced"
             meta["provenance"] = "caelum_path_tracer"
+            meta["fps"] = 24.0
+            meta["total_frames"] = num_frames
+            meta["num_frames"] = num_frames
+            meta["resolution"] = [width, height]
+            meta["z_near_meters"] = 0.1
+            meta["z_far_meters"] = 1000.0
+            meta["anchor_interval_frames"] = 48
+            meta.setdefault(
+                "coordinate_system",
+                {"handedness": "right", "up": "+Y", "forward": "-Z", "units": "meters"},
+            )
+            meta["channels"] = {
+                "count": FGPP_NUM_CHANNELS,
+                "bytes_per_pixel": FGPP_BYTES_PER_PIXEL,
+            }
             for f_dict in meta.get("frames", []):
                 f_idx = int(f_dict.get("frame_index", 0))
+                f_dict["timestamp_sec"] = f_idx / 24.0
+                f_dict["is_physical_anchor"] = f_idx % 48 == 0
                 f_dict.setdefault("file", f"frame_{f_idx:06d}.exr")
                 f_dict["beauty_gt_file"] = f"beauty_{f_idx:06d}.exr"
             _inject_frame_sha256s(out_dir, meta)
@@ -705,7 +952,7 @@ def _export_caelum_track_a_17f(
         Scene = caelum_mod.Scene
         DisneyBSDF = caelum_mod.DisneyBSDF
         PointLight = caelum_mod.PointLight
-        Vec3 = caelum_mod.Vec3
+        Vec3 = _resolve_vec3(caelum_mod)
         Engine = caelum_mod.Engine
         RenderConfig = caelum_mod.RenderConfig
 
@@ -785,21 +1032,13 @@ def _export_caelum_track_a_17f(
                 fov_degrees=fov_deg,
             )
             scene = Scene(camera=pcam)
-            mat_hero = scene.add_material(
-                DisneyBSDF(base_color=Vec3(0.82, 0.24, 0.18), roughness=0.35, metallic=0.0)
+            _populate_cornell_scene(
+                scene,
+                disney_cls=DisneyBSDF,
+                point_light_cls=PointLight,
+                vec3_cls=Vec3,
+                frame_idx=idx,
             )
-            mat_orb = scene.add_material(
-                DisneyBSDF(base_color=Vec3(0.88, 0.86, 0.80), roughness=0.08, metallic=0.92)
-            )
-            mat_stage = scene.add_material(
-                DisneyBSDF(base_color=Vec3(0.45, 0.45, 0.45), roughness=0.60, metallic=0.0)
-            )
-            scene.add_sphere(Vec3(-0.9 + 0.05 * idx, 0.9 + 0.15 * math.sin(0.3 * idx), 0.0), 0.9, mat_hero)
-            scene.add_sphere(Vec3(1.1 - 0.03 * idx, 0.6, -0.4), 0.65, mat_orb)
-            scene.add_triangle(Vec3(-8.0, 0.0, -8.0), Vec3(8.0, 0.0, -8.0), Vec3(8.0, 0.0, 8.0), mat_stage)
-            scene.add_triangle(Vec3(-8.0, 0.0, -8.0), Vec3(8.0, 0.0, 8.0), Vec3(-8.0, 0.0, 8.0), mat_stage)
-            scene.add_light(PointLight(position=Vec3(2.8, 4.8, 3.2), intensity=Vec3(65.0, 62.0, 58.0)))
-            scene.build_bvh()
 
             cfg = RenderConfig(
                 width=width,
@@ -989,7 +1228,12 @@ def main() -> int:
     parser.add_argument(
         "--require-full-caelum-fgpp",
         action="store_true",
-        help="Fail closed (exit 50) if caelum.FGPPBatchSession is unavailable.",
+        help="Fail closed (exit 50) if caelum FGPPBatchSession is unavailable.",
+    )
+    parser.add_argument(
+        "--require-real-fulgur",
+        action="store_true",
+        help="Fail closed (exit 30) if live fulgur Track-B export (RenderGraph or 102-pbr-direct) is unavailable.",
     )
     args = parser.parse_args()
 
@@ -1009,6 +1253,7 @@ def main() -> int:
         dir_102_17f,
         num_frames=17,
         build_fulgur=bool(args.build_fulgur),
+        require_real_fulgur=bool(args.require_real_fulgur),
     )
 
     print(f"[2/4] Building Track-B long-horizon course_102_pbr_97f -> {dir_102_97f} ...")
