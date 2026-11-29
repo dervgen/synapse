@@ -8,6 +8,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Any
 
 import numpy as np
 
@@ -188,14 +189,81 @@ def weld_positional_topology(
     return topo_verts, np.ascontiguousarray(topo_faces[valid], dtype=np.int32)
 
 
+def compact_mesh_vertices(
+    vertices: np.ndarray,
+    faces: np.ndarray,
+    *,
+    preserve_boundary: bool = True,
+) -> tuple[np.ndarray, np.ndarray]:
+    """Drop degenerate faces and compact unused vertices (via ``@aether//geo`` when available)."""
+    verts = np.asarray(vertices, dtype=np.float32)
+    tris = np.asarray(faces, dtype=np.int32)
+    if len(tris) == 0:
+        return np.zeros((0, 3), dtype=np.float32), np.zeros((0, 3), dtype=np.int32)
+
+    from synapse.bridge.aether_bridge import native_compact_mesh
+
+    native_res = native_compact_mesh(verts, tris, preserve_boundary=preserve_boundary)
+    if native_res is not None:
+        return (
+            np.ascontiguousarray(native_res[0], dtype=np.float32),
+            np.ascontiguousarray(native_res[1], dtype=np.int32),
+        )
+
+    valid = (tris[:, 0] != tris[:, 1]) & (tris[:, 1] != tris[:, 2]) & (tris[:, 0] != tris[:, 2])
+    kept = tris[valid]
+    if len(kept) == 0:
+        return np.zeros((0, 3), dtype=np.float32), np.zeros((0, 3), dtype=np.int32)
+    unique_idx, inv = np.unique(kept.reshape(-1), return_inverse=True)
+    return (
+        np.ascontiguousarray(verts[unique_idx], dtype=np.float32),
+        np.ascontiguousarray(inv.reshape(-1, 3), dtype=np.int32),
+    )
+
+
+def mesh_data_from_native(name: str, native: dict[str, Any]) -> MeshData:
+    """Convert an ``@aether//geo`` ``native_load_mesh`` dict into :class:`MeshData`."""
+    verts_arr = np.ascontiguousarray(native["vertices"], dtype=np.float32)
+    faces_arr = np.ascontiguousarray(native["faces"], dtype=np.int32)
+    raw_normals = np.asarray(native["normals"], dtype=np.float32)
+    raw_uvs = np.asarray(native["uvs"], dtype=np.float32)
+    has_norm = len(raw_normals) == len(verts_arr) and not np.allclose(raw_normals, 0.0)
+    has_uv = len(raw_uvs) == len(verts_arr) and not np.allclose(raw_uvs, 0.0)
+    norms_arr = np.ascontiguousarray(raw_normals) if has_norm else np.zeros_like(verts_arr)
+    uvs_arr = np.ascontiguousarray(raw_uvs) if has_uv else None
+    topo_verts_arr, topo_faces_arr = weld_positional_topology(verts_arr, faces_arr)
+    mesh = MeshData(
+        name=name,
+        vertices=verts_arr,
+        faces=faces_arr,
+        normals=norms_arr,
+        uvs=uvs_arr,
+        topology_vertices=topo_verts_arr,
+        topology_faces=topo_faces_arr,
+    )
+    if not has_norm:
+        mesh.compute_normals()
+    return mesh
+
+
 def load_obj(path: str | Path) -> MeshData:
-    """Parse a Wavefront OBJ file into a :class:`MeshData` (pure Python)."""
+    """Parse a Wavefront OBJ file into a :class:`MeshData` (``@aether//geo`` fast-path + Python fallback)."""
     p = Path(path)
     if not p.exists() or not p.is_file():
         raise AssetNotFoundError(
             f"OBJ file not found: {path}",
             agent_fix_hint=f"Verify that '{path}' exists and is a readable Wavefront .obj file.",
         )
+
+    from synapse.bridge.aether_bridge import native_load_mesh
+
+    try:
+        native = native_load_mesh(p, format_hint="obj")
+    except (RuntimeError, ValueError, TypeError):
+        native = None
+
+    if native is not None and len(native.get("vertices", ())) > 0 and len(native.get("faces", ())) > 0:
+        return mesh_data_from_native(p.stem, native)
 
     raw_vertices: list[list[float]] = []
     raw_normals: list[list[float]] = []

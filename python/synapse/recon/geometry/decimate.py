@@ -5,6 +5,8 @@ Extracted from ``synapse.recon.geometry``.
 
 from __future__ import annotations
 
+from typing import Literal
+
 import numpy as np
 
 
@@ -12,6 +14,8 @@ def _qem_decimate(
     vertices: np.ndarray,
     faces: np.ndarray,
     target_faces: int,
+    *,
+    backend: Literal["auto", "native", "python"] = "auto",
 ) -> tuple[np.ndarray, np.ndarray]:
     """Decimate a triangle mesh using Quadric Error Metric (QEM).
 
@@ -23,6 +27,8 @@ def _qem_decimate(
         vertices: Vertex positions, shape (V, 3), float32/float64.
         faces: Triangle indices, shape (F, 3), int32/int64.
         target_faces: Desired number of output faces.
+        backend: ``"auto"`` (native fast-path + manifold Python fallback),
+            ``"native"`` (strict ``@aether//geo``), or ``"python"`` (pure Python Oracle).
 
     Returns:
         (decimated_vertices, decimated_faces).
@@ -34,6 +40,40 @@ def _qem_decimate(
 
     if len(f) <= target_faces or target_faces <= 0:
         return v.astype(np.float32), f.astype(np.int32)
+
+    if backend in ("auto", "native"):
+        from synapse.bridge.aether_bridge import native_simplify_mesh
+
+        native_res = native_simplify_mesh(
+            v,
+            f,
+            target_faces=int(target_faces),
+            target_error=1.0,
+            preserve_boundary=True,
+        )
+        if backend == "native":
+            if native_res is None:
+                from synapse.errors import BackendUnavailableError
+
+                raise BackendUnavailableError(
+                    "aether_geo.simplify_mesh is unavailable and backend='native' was requested.",
+                    agent_fix_hint="Build @aether//python:aether_geo via scripts/build_native.py or pass backend='auto'.",
+                )
+            dec_v, dec_f, _ = native_res
+            return (
+                np.ascontiguousarray(dec_v, dtype=np.float32),
+                np.ascontiguousarray(dec_f, dtype=np.int32),
+            )
+        if native_res is not None:
+            dec_v, dec_f, _ = native_res
+            if 0 < len(dec_f) < len(f):
+                from synapse.recon.geometry.topology import check_manifold
+
+                if not check_manifold(v, f) or check_manifold(dec_v, dec_f):
+                    return (
+                        np.ascontiguousarray(dec_v, dtype=np.float32),
+                        np.ascontiguousarray(dec_f, dtype=np.int32),
+                    )
 
     num_verts = len(v)
     num_faces = len(f)
@@ -378,3 +418,14 @@ def _qem_decimate(
     new_faces = inverse.reshape(kept_faces.shape)
 
     return new_verts.astype(np.float32), new_faces.astype(np.int32)
+
+
+def decimate_mesh(
+    vertices: np.ndarray,
+    faces: np.ndarray,
+    target_faces: int,
+    *,
+    backend: Literal["auto", "native", "python"] = "auto",
+) -> tuple[np.ndarray, np.ndarray]:
+    """Decimate a triangle mesh with selectable native (``@aether//geo``) or Python QEM backend."""
+    return _qem_decimate(vertices, faces, target_faces, backend=backend)
