@@ -170,6 +170,29 @@ def _generate_procedural_teapot() -> ModelAsset:
     return asset
 
 
+def _load_from_native_dict(name: str, native: dict[str, Any]) -> ModelAsset:
+    """Convert an ``@aether//geo`` ``native_load_mesh`` dict into a :class:`ModelAsset`."""
+    from synapse.render_core.mesh import mesh_data_from_native
+
+    mesh = mesh_data_from_native(name, native)
+    raw_cols = np.asarray(native["colors"], dtype=np.float32)
+    vertex_colors = (
+        np.ascontiguousarray(raw_cols)
+        if len(raw_cols) == mesh.num_vertices and not np.allclose(raw_cols, 1.0)
+        else None
+    )
+    return ModelAsset(
+        name=mesh.name,
+        vertices=mesh.vertices,
+        faces=mesh.faces,
+        normals=mesh.normals,
+        uvs=mesh.uvs,
+        vertex_colors=vertex_colors,
+        topology_vertices=mesh.topology_vertices,
+        topology_faces=mesh.topology_faces,
+    )
+
+
 def list_builtin_models() -> list[str]:
     """Return names of available built-in models."""
     models = ["bunny", "teapot", "sphere", "cube", "torus", "cylinder"]
@@ -245,10 +268,28 @@ def load_model(
                 agent_fix_hint=f"Check the path '{name_or_path}' or use a built-in model: {list_builtin_models()}.",
             )
 
-    # Load via trimesh
+    # Load via @aether//geo native mesh loader first for standard formats
+    ext = path.suffix.lower().lstrip(".")
+    native_fallback: ModelAsset | None = None
+    if ext in {"obj", "gltf", "glb", "fbx"}:
+        from synapse.bridge.aether_bridge import native_load_mesh
+
+        try:
+            native = native_load_mesh(path, format_hint=ext)
+        except (RuntimeError, ValueError, TypeError):
+            native = None
+        if native is not None and len(native.get("vertices", ())) > 0 and len(native.get("faces", ())) > 0:
+            native_fallback = _load_from_native_dict(path.stem, native)
+            # Use @aether//geo directly for OBJ or untextured assets without incurring trimesh import.
+            if ext == "obj" or int(native.get("material_count", 0)) == 0:
+                return native_fallback.normalize(target_radius) if normalize else native_fallback
+
+    # Load via trimesh (needed for GLTF PBR material textures or legacy formats like PLY/STL)
     try:
         import trimesh  # lazy: heavy native dependency
     except ImportError as exc:
+        if native_fallback is not None:
+            return native_fallback.normalize(target_radius) if normalize else native_fallback
         from synapse.errors import BackendUnavailableError
 
         raise BackendUnavailableError(

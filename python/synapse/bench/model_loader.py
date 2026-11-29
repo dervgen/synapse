@@ -86,11 +86,27 @@ def load_mesh(name_or_path: str, normalize: bool = True) -> MeshData:
 
     # File path
     path = Path(name_or_path)
-    if path.suffix.lower() == ".obj" and path.exists():
+    ext = path.suffix.lower().lstrip(".")
+    if ext == "obj" and path.exists():
         mesh = load_obj(path)
         if normalize:
             mesh = mesh.normalize()
         return mesh
+
+    if ext in {"gltf", "glb", "fbx"} and path.exists():
+        from synapse.bridge.aether_bridge import native_load_mesh
+
+        try:
+            native = native_load_mesh(path, format_hint=ext)
+        except (RuntimeError, ValueError, TypeError):
+            native = None
+        if native is not None and len(native.get("vertices", ())) > 0 and len(native.get("faces", ())) > 0:
+            from synapse.render_core.mesh import mesh_data_from_native
+
+            mesh = mesh_data_from_native(path.stem, native)
+            if normalize:
+                mesh = mesh.normalize()
+            return mesh
 
     # Try trimesh as optional fallback
     try:

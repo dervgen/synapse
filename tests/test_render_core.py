@@ -770,3 +770,50 @@ class TestWave33PR138Enhancements:
         small = np.random.randn(8, 8, 3).astype(np.float32)
         upsampled = upsample2x(small, 16, 16)
         assert upsampled.shape == (16, 16, 3)
+
+    def test_compact_mesh_vertices_and_load_obj_aether_geo(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """compact_mesh_vertices drops unused verts and load_obj matches native aether_geo vs Python."""
+        from synapse.bridge import aether_bridge
+        from synapse.render_core.mesh import compact_mesh_vertices, load_obj
+
+        verts = np.array(
+            [
+                [0.0, 0.0, 0.0],
+                [1.0, 0.0, 0.0],
+                [0.0, 1.0, 0.0],
+                [99.0, 99.0, 99.0],  # unreferenced vertex
+            ],
+            dtype=np.float32,
+        )
+        faces = np.array([[0, 1, 2], [0, 0, 1]], dtype=np.int32)
+
+        with monkeypatch.context() as mp:
+            mp.setattr(aether_bridge, "get_aether_geo", lambda: None)
+            cv_py, cf_py = compact_mesh_vertices(verts, faces)
+        assert cv_py.shape == (3, 3)
+        assert cf_py.shape == (1, 3)
+
+        if aether_bridge.has_aether_geo():
+            cv_nat, cf_nat = compact_mesh_vertices(verts, faces)
+            assert cv_nat.shape == (3, 3)
+            assert cf_nat.shape == (1, 3)
+
+        obj_file = tmp_path / "quad_tri.obj"
+        obj_file.write_text(
+            "v 0.0 0.0 0.0\nv 1.0 0.0 0.0\nv 1.0 1.0 0.0\nv 0.0 1.0 0.0\n"
+            "vt 0.0 0.0\nvt 1.0 0.0\nvt 1.0 1.0\nvt 0.0 1.0\n"
+            "f 1/1 2/2 3/3\nf 1/1 3/3 4/4\n",
+            encoding="utf-8",
+        )
+        with monkeypatch.context() as mp:
+            mp.setattr(aether_bridge, "get_aether_geo", lambda: None)
+            py_mesh = load_obj(obj_file)
+        assert py_mesh.num_faces == 2
+        if aether_bridge.has_aether_geo():
+            nat_mesh = load_obj(obj_file)
+            assert nat_mesh.num_faces == 2
+            assert nat_mesh.uvs is not None and len(nat_mesh.uvs) == nat_mesh.num_vertices
+            np.testing.assert_allclose(nat_mesh.bounding_box()[0], py_mesh.bounding_box()[0], atol=1e-5)
+            np.testing.assert_allclose(nat_mesh.bounding_box()[1], py_mesh.bounding_box()[1], atol=1e-5)

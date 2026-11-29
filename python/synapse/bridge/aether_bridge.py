@@ -636,3 +636,75 @@ def native_evaluate_sh_basis(normals: np.ndarray) -> np.ndarray | None:
         return None
     out = np.asarray(fn(flat), dtype=np.float64)
     return out.reshape(*orig_prefix, 9)
+
+
+def native_simplify_mesh(
+    vertices: np.ndarray,
+    faces: np.ndarray,
+    *,
+    target_faces: int | None = None,
+    target_ratio: float = 0.5,
+    target_error: float = 0.01,
+    preserve_boundary: bool = False,
+) -> tuple[np.ndarray, np.ndarray, float] | None:
+    """Decimate a triangle mesh via ``aether_geo.simplify_mesh``, or ``None`` if unavailable."""
+    geo = get_aether_geo()
+    fn = getattr(geo, "simplify_mesh", None) if geo is not None else None
+    if not callable(fn):
+        return None
+    v = np.ascontiguousarray(vertices, dtype=np.float64)
+    f = np.ascontiguousarray(faces, dtype=np.int32)
+    if v.ndim != 2 or v.shape[1] != 3 or f.ndim != 2 or f.shape[1] != 3:
+        return None
+    if len(v) == 0 or len(f) == 0:
+        return v, f, 0.0
+    if not np.all(np.isfinite(v)):
+        return None
+    res = fn(
+        v,
+        f,
+        target_faces=int(target_faces) if target_faces is not None else None,
+        target_ratio=float(target_ratio),
+        target_error=float(target_error),
+        preserve_boundary=bool(preserve_boundary),
+    )
+    out_v = np.ascontiguousarray(res["vertices"], dtype=np.float64)
+    out_f = np.ascontiguousarray(res["faces"], dtype=np.int32)
+    return out_v, out_f, float(res.get("result_error", 0.0))
+
+
+def native_compact_mesh(
+    vertices: np.ndarray,
+    faces: np.ndarray,
+    *,
+    preserve_boundary: bool = True,
+) -> tuple[np.ndarray, np.ndarray] | None:
+    """Compact/weld unused vertices and degenerate faces via ``aether_geo.simplify_mesh``."""
+    v = np.ascontiguousarray(vertices, dtype=np.float64)
+    f = np.ascontiguousarray(faces, dtype=np.int32)
+    if v.ndim != 2 or v.shape[1] != 3 or f.ndim != 2 or f.shape[1] != 3:
+        return None
+    if len(f) == 0:
+        return np.zeros((0, 3), dtype=np.float64), np.zeros((0, 3), dtype=np.int32)
+    # Passing target_faces >= len(f) triggers meshoptimizer vertex-fetch compaction without decimation.
+    simplified = native_simplify_mesh(
+        v,
+        f,
+        target_faces=int(len(f)),
+        target_error=0.0,
+        preserve_boundary=preserve_boundary,
+    )
+    if simplified is None:
+        return None
+    return simplified[0], simplified[1]
+
+
+def native_load_mesh(path: str | Path, *, format_hint: str = "") -> dict[str, Any] | None:
+    """Load an OBJ/glTF/GLB/FBX mesh via ``aether_geo.load_mesh``, or ``None`` if unavailable."""
+    geo = get_aether_geo()
+    fn = getattr(geo, "load_mesh", None) if geo is not None else None
+    if not callable(fn):
+        return None
+    res = fn(str(path), str(format_hint))
+    return dict(res)
+

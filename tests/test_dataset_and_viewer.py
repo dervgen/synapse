@@ -426,3 +426,65 @@ class TestViewerXSSPrevention:
         assert "\\u003c" in content, "< should be escaped as \\u003c"
         assert "\\u003e" in content, "> should be escaped as \\u003e"
         assert "\\u0026" in content, "& should be escaped as \\u0026"
+
+    def test_load_model_obj_and_gltf_without_trimesh(
+        self, tmp_path: Any, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """load_model loads .obj and .gltf via native @aether//geo without importing trimesh."""
+        import base64
+        import struct
+        import sys
+
+        from synapse.bridge import aether_bridge
+
+        if not aether_bridge.has_aether_geo():
+            pytest.skip("aether_geo native extension not loaded")
+
+        obj_path = tmp_path / "tri.obj"
+        obj_path.write_text(
+            "v 0.0 0.0 0.0\nv 1.0 0.0 0.0\nv 0.0 1.0 0.0\nf 1 2 3\n",
+            encoding="utf-8",
+        )
+
+        # Minimal valid glTF 2.0 embedded base64 buffer with 1 triangle
+        pos_bytes = struct.pack("<9f", 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0, 0.0)
+        idx_bytes = struct.pack("<3H", 0, 1, 2) + b"\x00\x00"
+        buf_b64 = base64.b64encode(pos_bytes + idx_bytes).decode("ascii")
+        gltf_doc = {
+            "asset": {"version": "2.0"},
+            "scene": 0,
+            "scenes": [{"nodes": [0]}],
+            "nodes": [{"mesh": 0}],
+            "meshes": [{"primitives": [{"attributes": {"POSITION": 0}, "indices": 1}]}],
+            "buffers": [
+                {
+                    "uri": f"data:application/octet-stream;base64,{buf_b64}",
+                    "byteLength": len(pos_bytes) + len(idx_bytes),
+                }
+            ],
+            "bufferViews": [
+                {"buffer": 0, "byteOffset": 0, "byteLength": len(pos_bytes), "target": 34962},
+                {"buffer": 0, "byteOffset": len(pos_bytes), "byteLength": 6, "target": 34963},
+            ],
+            "accessors": [
+                {
+                    "bufferView": 0,
+                    "componentType": 5126,
+                    "count": 3,
+                    "type": "VEC3",
+                    "min": [0.0, 0.0, 0.0],
+                    "max": [1.0, 1.0, 0.0],
+                },
+                {"bufferView": 1, "componentType": 5123, "count": 3, "type": "SCALAR"},
+            ],
+        }
+        gltf_path = tmp_path / "tri.gltf"
+        gltf_path.write_text(json.dumps(gltf_doc), encoding="utf-8")
+
+        monkeypatch.setitem(sys.modules, "trimesh", None)
+        from synapse.models.loader import load_model as load_model_asset
+
+        m_obj = load_model_asset(obj_path, normalize=True)
+        assert m_obj.num_vertices == 3 and m_obj.num_faces == 1
+        m_gltf = load_model_asset(gltf_path, normalize=True)
+        assert m_gltf.num_vertices == 3 and m_gltf.num_faces == 1

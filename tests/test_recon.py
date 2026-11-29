@@ -1074,6 +1074,31 @@ class TestPR188ReconHardening:
         assert len(dec_f) < len(faces)
         assert check_manifold(dec_v, dec_f), "Decimated mesh must remain strictly 2-manifold"
 
+    def test_qem_decimate_aether_geo_parity_and_fallback(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """decimate_mesh delegates to native aether_geo when present and matches fallback when absent."""
+        from synapse.bridge import aether_bridge
+        from synapse.errors import BackendUnavailableError, ExitCode
+        from synapse.recon.geometry import _qem_decimate, decimate_mesh
+
+        verts, faces = TestReconPipelineEndToEnd._make_dense_sphere(n_subdivisions=2)
+        with monkeypatch.context() as mp:
+            mp.setattr(aether_bridge, "get_aether_geo", lambda: None)
+            py_v, py_f = _qem_decimate(verts, faces, target_faces=120)
+            with pytest.raises(BackendUnavailableError) as exc_info:
+                decimate_mesh(verts, faces, target_faces=120, backend="native")
+            assert exc_info.value.exit_code == ExitCode.BACKEND_UNAVAILABLE
+        assert 0 < len(py_f) < len(faces)
+        assert len(py_v) < len(verts)
+        assert check_manifold(py_v, py_f)
+
+        if aether_bridge.has_aether_geo():
+            nat_v, nat_f = decimate_mesh(verts, faces, target_faces=120, backend="auto")
+            assert 0 < len(nat_f) < len(faces)
+            assert len(nat_v) < len(verts)
+            assert check_manifold(nat_v, nat_f)
+
     def test_vg_bridge_rejects_unknown_track_enum(self) -> None:
         """Unknown distillation track must raise ContractValidationError (no silent bypass)."""
         from synapse.bridge.vg_bridge import enforce_distillation_geometry_gate

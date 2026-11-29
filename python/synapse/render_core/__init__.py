@@ -27,7 +27,7 @@ from synapse.render_core.conditions import (
     ConditionLevel,
     Conditions,
 )
-from synapse.render_core.mesh import MeshData, load_obj
+from synapse.render_core.mesh import MeshData, compact_mesh_vertices, load_obj
 from synapse.render_core.morphology import (
     binary_dilation,
     binary_erosion,
@@ -62,6 +62,7 @@ __all__ = [
     "ProceduralMesh",
     "ProceduralMeshType",
     "MeshData",
+    "compact_mesh_vertices",
     "load_obj",
     "SoftwareRasterizer",
     "entity_hash",
