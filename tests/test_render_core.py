@@ -209,6 +209,32 @@ class TestSoftwareRasterizerBasics:
             else:
                 sys.modules["aether_geo"] = prev
 
+    def test_entity_hash_live_aether_geo_parity(self) -> None:
+        """Live aether_geo.cryptomatte_name_hash_u32 matches pure-Python Psyop MD5 oracle."""
+        from synapse.bridge.aether_bridge import get_aether_geo
+        from synapse.render_core.rasterizer import _cryptomatte_name_hash_md5_py
+
+        geo = get_aether_geo()
+        if geo is None or not callable(getattr(geo, "cryptomatte_name_hash_u32", None)):
+            pytest.skip("aether_geo C++20 extension not available")
+
+        samples = [
+            "",
+            "hello",
+            "background",
+            "/World/Sphere",
+            "/World/Cube",
+            "hero_character",
+            "chrome_orb",
+            "studio_stage",
+            "prop_crate_01",
+        ]
+        for s in samples:
+            native_val = int(geo.cryptomatte_name_hash_u32(s))
+            py_val = _cryptomatte_name_hash_md5_py(s)
+            assert native_val == py_val, f"Hash mismatch for {s!r}: {native_val:#x} vs {py_val:#x}"
+            assert entity_hash(s) == (native_val if native_val != 0 else 1)
+
     def test_render_produces_fgpp_frame(self) -> None:
         """Rendering a simple triangle produces valid FGPPFrame."""
         rast = SoftwareRasterizer(width=32, height=32)

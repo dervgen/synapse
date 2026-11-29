@@ -4,19 +4,14 @@ Removes cast shadows, directional key lighting, and ambient occlusion from
 neural video frames using Spherical Harmonics (SH) irradiance estimation
 and edge-preserving Retinex reflectance recovery.
 
-.. note:: **synapse-original implementation**
-
-    Despite being listed in the cross-repo dedup audit (Issue #34, area ⑥),
-    ``@aether//spectra`` covers spectral rendering (wavelength sampling,
-    CIE 1931, blackbody, RGB-to-Spectrum) but has **no** Spherical Harmonics
-    evaluation.  This SH de-lighting module is inverse-rendering-specific
-    and has no upstream equivalent.  Once ``fulgur`` ships SH evaluation
-    utilities, the ``evaluate_spherical_harmonics_basis`` function should
-    delegate to the native implementation.
+``evaluate_spherical_harmonics_basis`` delegates to Layer-0 ``aether_geo``
+(``@aether//render_math``) via ``synapse.bridge.aether_bridge`` when available,
+falling back to an exact ``math.sqrt`` float64 NumPy implementation.
 """
 
 from __future__ import annotations
 
+import math
 from typing import Any
 
 import numpy as np
@@ -27,27 +22,38 @@ from synapse.recon.types import CameraExtrinsics, DelightResult, MeshGeometry
 def evaluate_spherical_harmonics_basis(normals: np.ndarray) -> np.ndarray:
     """Evaluate 2nd-order (9-term) real Spherical Harmonics basis functions.
 
+    Delegates to Layer-0 ``aether_geo.evaluate_sh_basis_batch`` via
+    ``synapse.bridge.aether_bridge.native_evaluate_sh_basis`` when available,
+    with a pure-NumPy ``math.sqrt`` float64 fallback.
+
     Args:
-        normals: Unit surface normal vectors, shape (..., 3), (nx, ny, nz).
+        normals: Surface normal vectors, shape (..., 3), (nx, ny, nz).
 
     Returns:
         Basis matrix of shape (..., 9).
     """
+    from synapse.bridge.aether_bridge import native_evaluate_sh_basis
+
     n = np.asarray(normals, dtype=np.float64)
     norm = np.linalg.norm(n, axis=-1, keepdims=True)
     norm[norm < 1e-12] = 1.0
     n = n / norm
 
+    native = native_evaluate_sh_basis(n)
+    if native is not None:
+        return native
+
     x = n[..., 0]
     y = n[..., 1]
     z = n[..., 2]
 
-    # Ramamoorthi & Hanrahan 2001 representation
-    c0 = 0.282095
-    c1 = 0.488603
-    c2 = 1.092548
-    c3 = 0.315392
-    c4 = 0.546274
+    # Exact float64 Ramamoorthi & Hanrahan / Sloan real SH basis constants
+    # matching @aether//render_math (spherical_harmonics.h).
+    c0 = 0.5 / math.sqrt(math.pi)
+    c1 = math.sqrt(3.0 / (4.0 * math.pi))
+    c2 = math.sqrt(15.0 / (4.0 * math.pi))
+    c3 = math.sqrt(5.0 / (16.0 * math.pi))
+    c4 = math.sqrt(15.0 / (16.0 * math.pi))
 
     b0 = np.full_like(x, c0)
     b1 = c1 * y

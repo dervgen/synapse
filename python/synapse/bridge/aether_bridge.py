@@ -617,3 +617,22 @@ def native_acescg_to_linear(acescg_rgb: np.ndarray) -> np.ndarray | None:
         return None
     _, inv = _get_acescg_matrices(color_mod)
     return np.asarray(arr @ inv.T, dtype=np.float64)
+
+
+def native_evaluate_sh_basis(normals: np.ndarray) -> np.ndarray | None:
+    """Evaluate L2 9-term SH basis via ``aether_geo.evaluate_sh_basis_batch``, or ``None``."""
+    geo = get_aether_geo()
+    fn = getattr(geo, "evaluate_sh_basis_batch", None) if geo is not None else None
+    if not callable(fn):
+        return None
+    arr = np.asarray(normals, dtype=np.float64)
+    if arr.ndim < 1 or arr.shape[-1] != 3:
+        return None
+    orig_prefix = arr.shape[:-1]
+    flat = np.ascontiguousarray(arr.reshape(-1, 3), dtype=np.float64)
+    if flat.shape[0] == 0:
+        return np.zeros((*orig_prefix, 9), dtype=np.float64)
+    if not np.all(np.isfinite(flat)):
+        return None
+    out = np.asarray(fn(flat), dtype=np.float64)
+    return out.reshape(*orig_prefix, 9)
