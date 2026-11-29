@@ -23,8 +23,11 @@ from __future__ import annotations
 # ---------------------------------------------------------------------------
 # Psyop Cryptomatte MurmurHash3_x86_32-based entity hashing
 # ---------------------------------------------------------------------------
+import hashlib
+import importlib
 import math
 import struct
+import sys
 from dataclasses import dataclass
 
 import numpy as np
@@ -32,6 +35,8 @@ import numpy as np
 from synapse.fgpp.frame import CameraParams, FGPPFrame
 
 
+# Legacy MurmurHash3 helper retained only for internal reference/backward-compat tests;
+# primary Cryptomatte entity hashing uses Psyop truncated MD5 (aether::core::cryptomatteNameHash).
 def _murmurhash3_32(key: bytes, seed: int = 0) -> int:
     """Pure-Python MurmurHash3_x86_32 (reference implementation).
 
@@ -119,30 +124,76 @@ def _sanitize_cryptomatte_exponent(h: int) -> int:
     return h
 
 
+_NATIVE_CRYPTO_PROBED = False
+
+
+def _try_native_cryptomatte_hash(name: str) -> int | None:
+    """Delegate Cryptomatte name hashing to aether_geo or caelum._native if available."""
+    global _NATIVE_CRYPTO_PROBED
+    ag = sys.modules.get("aether_geo")
+    if ag is not None:
+        fn = getattr(ag, "cryptomatte_name_hash_u32", None)
+        if callable(fn):
+            return int(fn(name))
+    caelum_native = sys.modules.get("caelum._native")
+    if caelum_native is not None:
+        try:
+            get_be = getattr(caelum_native, "get_backend", None)
+            native_ext = getattr(caelum_native, "_native", object())
+            be = get_be() if (callable(get_be) and native_ext is not None) else None
+            integrators = getattr(be, "integrators", None) if be is not None else None
+            fn = getattr(integrators, "cryptomatte_name_hash", None) if integrators is not None else None
+            if callable(fn):
+                f_id = float(fn(name))
+                return int(struct.unpack("<I", struct.pack("<f", f_id))[0])
+        except Exception:
+            pass
+
+    if not _NATIVE_CRYPTO_PROBED:
+        _NATIVE_CRYPTO_PROBED = True
+        try:
+            import aether_geo
+
+            fn = getattr(aether_geo, "cryptomatte_name_hash_u32", None)
+            if callable(fn):
+                return int(fn(name))
+        except Exception:
+            pass
+        try:
+            caelum_nat = importlib.import_module("caelum._native")
+
+            get_be = getattr(caelum_nat, "get_backend", None)
+            be = get_be() if callable(get_be) else None
+            integrators = getattr(be, "integrators", None) if be is not None else None
+            fn = getattr(integrators, "cryptomatte_name_hash", None) if integrators is not None else None
+            if callable(fn):
+                f_id = float(fn(name))
+                return int(struct.unpack("<I", struct.pack("<f", f_id))[0])
+        except Exception:
+            pass
+    return None
+
+
+def _cryptomatte_name_hash_md5_py(name: str) -> int:
+    """Compute Psyop Cryptomatte truncated MD5 uint32 matching aether::core::cryptomatteNameHash."""
+    digest = hashlib.md5(name.encode("utf-8"), usedforsecurity=False).digest()
+    h = struct.unpack_from("<I", digest, 0)[0]
+    return _sanitize_cryptomatte_exponent(h)
+
+
 def _cryptomatte_name_hash(name: str) -> int:
-    """Compute the Psyop Cryptomatte entity ID from an entity name.
-
-    Uses the industry-standard MurmurHash3_x86_32 algorithm (seed=0)
-    defined by the `Cryptomatte specification
-    <https://github.com/Psyop/Cryptomatte>`_:
-
-    1. MurmurHash3_x86_32 the UTF-8 encoded name with seed 0.
-    2. Sanitize the IEEE 754 exponent for safe float32 reinterpretation.
-
-    Returns
-    -------
-    int
-        32-bit unsigned integer entity hash.
-    """
-    h = _murmurhash3_32(name.encode("utf-8"), seed=0)
-    h = _sanitize_cryptomatte_exponent(h)
-    return h
+    """Compute Psyop Cryptomatte truncated MD5 uint32 aligned with aether/caelum/fulgur."""
+    native = _try_native_cryptomatte_hash(name)
+    if native is not None:
+        return native
+    return _cryptomatte_name_hash_md5_py(name)
 
 
 def entity_hash(name: str) -> int:
     """Compute a 32-bit Cryptomatte entity ID for *name*.
 
-    Uses the Psyop Cryptomatte MurmurHash3_x86_32 algorithm (seed=0)
+    Uses the Psyop Cryptomatte truncated MD5 algorithm (matching
+    ``aether::core::cryptomatteNameHash`` and ``caelum.cryptomatte_name_hash``)
     with IEEE 754 exponent sanitization. Returns a non-zero hash;
     background ``0`` is reserved.
     """
