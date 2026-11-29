@@ -251,6 +251,111 @@ class CameraConvention:
         return out
 
 
+def normalize_fgpp_metadata_dict(raw: dict[str, Any]) -> dict[str, Any]:
+    """Normalize an FGPP ``metadata.json`` payload from ``fgpp.v1`` or ``fgpp.v1.0``.
+
+    Caelum-core's Track-A exporter emits ``schema_version = "fgpp.v1"`` with
+    row-major ``world_to_camera`` / ``projection_matrix`` arrays, per-frame
+    ``file`` names (typically 4-digit zero-padded ``frame_0000.exr``), and may
+    omit top-level ``resolution`` / ``num_frames`` / ``total_frames``.
+    This normalizer converts such payloads into canonical ``fgpp.v1.0`` column-major
+    semantics while failing closed on any unknown schema version.
+    """
+    if not isinstance(raw, dict):
+        raise ContractValidationError(
+            f"Invalid FGPP metadata payload: expected JSON object, got {type(raw).__name__}.",
+            agent_fix_hint="Provide a valid FGPP metadata.json dictionary.",
+        )
+
+    schema_version = raw.get("schema_version")
+    if schema_version not in (FGPP_SCHEMA_VERSION, "fgpp.v1"):
+        raise ContractValidationError(
+            f"Unsupported FGPP schema_version: {schema_version!r}. Expected {FGPP_SCHEMA_VERSION!r}.",
+            agent_fix_hint=f"Ensure metadata.json specifies schema_version='{FGPP_SCHEMA_VERSION}'.",
+        )
+
+    frames_raw = raw.get("frames", [])
+    if not isinstance(frames_raw, list):
+        raise ContractValidationError(
+            f"Invalid FGPP 'frames' entry: expected list, got {type(frames_raw).__name__}.",
+            agent_fix_hint="Regenerate metadata.json with a list under 'frames'.",
+        )
+
+    norm: dict[str, Any] = dict(raw)
+    if schema_version == "fgpp.v1":
+        norm.setdefault("original_schema_version", "fgpp.v1")
+    norm["schema_version"] = FGPP_SCHEMA_VERSION
+    norm.setdefault("fps", 24.0)
+    norm.setdefault("scene_id", "")
+
+    if "num_frames" not in norm and "total_frames" not in norm:
+        norm["num_frames"] = len(frames_raw)
+        norm["total_frames"] = len(frames_raw)
+    elif "num_frames" in norm and "total_frames" not in norm:
+        norm["total_frames"] = norm["num_frames"]
+    elif "total_frames" in norm and "num_frames" not in norm:
+        norm["num_frames"] = norm["total_frames"]
+
+    norm_frames: list[dict[str, Any]] = []
+    for idx, fr_raw in enumerate(frames_raw):
+        if not isinstance(fr_raw, dict):
+            raise ContractValidationError(
+                f"Invalid FGPP frame record at index {idx}: expected object.",
+                agent_fix_hint="Ensure every item in metadata['frames'] is a JSON object.",
+            )
+        fr = dict(fr_raw)
+        fr_idx = int(fr.get("frame_index", idx))
+        fr.setdefault("frame_index", fr_idx)
+        fr.setdefault("is_physical_anchor", fr_idx % 48 == 0)
+
+        if "view_matrix_col_major" not in fr and "world_to_camera" in fr:
+            wtc = fr["world_to_camera"]
+            if not isinstance(wtc, (list, tuple)) or len(wtc) != 16:
+                raise ContractValidationError(
+                    f"Frame {fr_idx}: 'world_to_camera' must have 16 elements.",
+                    agent_fix_hint="Export a row-major 4x4 matrix with 16 floats in 'world_to_camera'.",
+                )
+            fr["view_matrix_col_major"] = (
+                np.asarray(wtc, dtype=np.float64).reshape(4, 4).T.reshape(-1).tolist()
+            )
+
+        if "proj_matrix_col_major" not in fr and "projection_matrix" in fr:
+            pm = fr["projection_matrix"]
+            if not isinstance(pm, (list, tuple)) or len(pm) != 16:
+                raise ContractValidationError(
+                    f"Frame {fr_idx}: 'projection_matrix' must have 16 elements.",
+                    agent_fix_hint="Export a row-major 4x4 matrix with 16 floats in 'projection_matrix'.",
+                )
+            fr["proj_matrix_col_major"] = (
+                np.asarray(pm, dtype=np.float64).reshape(4, 4).T.reshape(-1).tolist()
+            )
+
+        if "fov_y_deg" not in fr:
+            fov_val = fr.get("fov_degrees", fr.get("fov_deg"))
+            if fov_val is None:
+                pm_flat = fr.get("proj_matrix_col_major") or fr.get("projection_matrix")
+                if isinstance(pm_flat, (list, tuple)) and len(pm_flat) == 16:
+                    sy = float(pm_flat[5])
+                    if sy > 1e-8 and math.isfinite(sy):
+                        fov_val = 2.0 * math.degrees(math.atan(1.0 / sy))
+            if fov_val is not None:
+                fr["fov_y_deg"] = float(fov_val)
+
+        norm_frames.append(fr)
+
+    norm["frames"] = norm_frames
+
+    if "resolution" not in norm:
+        w = int(norm.get("width", 0) or 0)
+        h = int(norm.get("height", 0) or 0)
+        if (w <= 0 or h <= 0) and norm_frames:
+            w = int(norm_frames[0].get("width", 0) or 0)
+            h = int(norm_frames[0].get("height", 0) or 0)
+        norm["resolution"] = [w, h]
+
+    return norm
+
+
 def _validate_view_matrix_so3(view_row: np.ndarray, frame_id: int | str) -> None:
     """Validate that a 4x4 view matrix has valid SO(3) rotation and [0,0,0,1] bottom row."""
     if view_row.shape != (4, 4):
@@ -446,7 +551,13 @@ class FGPPSequence:
                 agent_fix_hint="Ensure metadata.json exists in the sequence directory.",
             )
 
-        raw = json.loads(meta_path.read_text(encoding="utf-8"))
+        raw_loaded = json.loads(meta_path.read_text(encoding="utf-8"))
+        if not isinstance(raw_loaded, dict):
+            raise ContractValidationError(
+                f"Invalid FGPP metadata root in {meta_path}: expected JSON object.",
+                agent_fix_hint="Regenerate metadata.json with a JSON object root.",
+            )
+        raw = normalize_fgpp_metadata_dict(raw_loaded)
 
         schema_version = raw.get("schema_version")
         if schema_version != FGPP_SCHEMA_VERSION:

@@ -10,9 +10,13 @@ inside the functions that need them.
 from __future__ import annotations
 
 import copy
+import dataclasses
+import json
+import math
 import warnings
 from collections.abc import Iterator, Sequence
 from pathlib import Path
+from typing import Any
 
 import numpy as np
 
@@ -21,7 +25,12 @@ from synapse.errors import (
     BackendUnavailableError,
     ContractValidationError,
 )
-from synapse.fgpp.frame import CameraParams, FGPPFrame, FGPPSequence
+from synapse.fgpp.frame import (
+    CameraParams,
+    FGPPFrame,
+    FGPPSequence,
+    normalize_fgpp_metadata_dict,
+)
 from synapse.fgpp.schema import (
     FGPP_CHANNEL_SPECS,
     PixelType,
@@ -256,7 +265,7 @@ def _read_exr_frame(
         w = dw.max.x - dw.min.x + 1
         h = dw.max.y - dw.min.y + 1
 
-        # Validate dataWindow matches camera resolution
+        # Validate dataWindow matches camera resolution or backfill from dataWindow
         if camera.width > 0 and camera.height > 0:
             if w != camera.width or h != camera.height:
                 raise ContractValidationError(
@@ -264,6 +273,8 @@ def _read_exr_frame(
                     f"camera resolution ({camera.width}x{camera.height}).",
                     agent_fix_hint="Regenerate EXR files with matching resolution or fix camera metadata.",
                 )
+        else:
+            camera = _backfill_camera_from_data_window(camera, w, h)
 
         available = set(exr.header()["channels"].keys())
 
@@ -402,6 +413,108 @@ def _read_exr_frame(
     )
 
 
+def _backfill_camera_from_data_window(
+    camera: CameraParams,
+    width: int,
+    height: int,
+    proj_matrix_col_major: Sequence[float] | None = None,
+) -> CameraParams:
+    """Backfill zero-sized camera resolution and pinhole intrinsics from EXR dataWindow."""
+    fov_deg = camera.fov_degrees if camera.fov_degrees > 0 else 60.0
+    if proj_matrix_col_major is not None and len(proj_matrix_col_major) == 16:
+        p00 = float(proj_matrix_col_major[0])
+        p11 = float(proj_matrix_col_major[5])
+        p02 = float(proj_matrix_col_major[8])
+        p12 = float(proj_matrix_col_major[9])
+        if p00 > 1e-8 and p11 > 1e-8 and math.isfinite(p00) and math.isfinite(p11):
+            fx = 0.5 * width * p00
+            fy = 0.5 * height * p11
+            cx = 0.5 * width * (1.0 + p02)
+            cy = 0.5 * height * (1.0 + p12)
+            fov_deg = 2.0 * math.degrees(math.atan(1.0 / p11))
+            return dataclasses.replace(
+                camera,
+                width=width,
+                height=height,
+                fx=fx,
+                fy=fy,
+                cx=cx,
+                cy=cy,
+                fov_degrees=fov_deg,
+            )
+
+    half_rad = math.radians(fov_deg) * 0.5
+    fy = (height * 0.5) / max(math.tan(half_rad), 1e-8)
+    return dataclasses.replace(
+        camera,
+        width=width,
+        height=height,
+        fx=fy,
+        fy=fy,
+        cx=width * 0.5,
+        cy=height * 0.5,
+        fov_degrees=fov_deg,
+    )
+
+
+def _resolve_frame_exr_path(
+    input_dir: Path,
+    frame_idx: int,
+    explicit_file: str | None = None,
+) -> Path:
+    """Resolve an FGPP frame EXR path (explicit filename, 6-digit, then 4-digit).
+
+    Rejects any path traversal or directory-escaping ``explicit_file`` values
+    with :class:`ContractValidationError` (exit 10).
+    """
+    candidates: list[Path] = []
+    if explicit_file is not None:
+        if (
+            not isinstance(explicit_file, str)
+            or not explicit_file
+            or Path(explicit_file).is_absolute()
+            or Path(explicit_file).name != explicit_file
+            or ".." in explicit_file
+            or "/" in explicit_file
+            or "\\" in explicit_file
+        ):
+            raise ContractValidationError(
+                f"Unsafe FGPP frame filename {explicit_file!r} in metadata.json.",
+                agent_fix_hint=(
+                    "Use a plain filename (e.g. 'frame_000000.exr') without directories or '..'."
+                ),
+            )
+        candidates.append(input_dir / explicit_file)
+
+    candidates.append(input_dir / f"frame_{frame_idx:06d}.exr")
+    candidates.append(input_dir / f"frame_{frame_idx:04d}.exr")
+
+    for cand in candidates:
+        if cand.exists():
+            return cand
+
+    raise AssetNotFoundError(
+        f"EXR file for frame {frame_idx} does not exist: {candidates[0]}",
+        agent_fix_hint="Ensure all frame EXR files exist in the sequence directory.",
+    )
+
+
+def _load_frame_meta_lookup(input_dir: Path) -> dict[int, dict[str, Any]]:
+    """Load per-frame metadata records indexed by ``frame_index`` if available."""
+    meta_path = input_dir / "metadata.json"
+    if not meta_path.is_file():
+        return {}
+    raw_loaded = json.loads(meta_path.read_text(encoding="utf-8"))
+    if not isinstance(raw_loaded, dict):
+        return {}
+    norm = normalize_fgpp_metadata_dict(raw_loaded)
+    out: dict[int, dict[str, Any]] = {}
+    for i, fr in enumerate(norm.get("frames", [])):
+        if isinstance(fr, dict):
+            out[int(fr.get("frame_index", i))] = fr
+    return out
+
+
 def _iter_fgpp_frames(
     input_dir: Path,
     meta_seq: FGPPSequence,
@@ -409,21 +522,33 @@ def _iter_fgpp_frames(
     allow_missing_optional: bool = False,
 ) -> Iterator[FGPPFrame]:
     """Yield frames one at a time (lazy loading)."""
+    meta_lookup = _load_frame_meta_lookup(input_dir)
     for meta_frame in meta_seq.frames:
         idx = meta_frame.frame_index
-        exr_path = input_dir / f"frame_{idx:06d}.exr"
-        if not exr_path.exists():
-            raise AssetNotFoundError(
-                f"EXR file for frame {idx} does not exist: {exr_path}",
-                agent_fix_hint="Ensure all frame EXR files exist in the sequence directory.",
-            )
-        yield _read_exr_frame(
+        fr_meta = meta_lookup.get(idx, {})
+        explicit_file = fr_meta.get("file") if isinstance(fr_meta.get("file"), str) else None
+        exr_path = _resolve_frame_exr_path(input_dir, idx, explicit_file=explicit_file)
+        loaded_frame = _read_exr_frame(
             exr_path,
             meta_frame.camera,
             idx,
             channel_set,
             allow_missing_optional=allow_missing_optional,
         )
+        proj_col = fr_meta.get("proj_matrix_col_major")
+        if (
+            (meta_frame.camera.width <= 0 or meta_frame.camera.height <= 0)
+            and isinstance(proj_col, (list, tuple))
+            and len(proj_col) == 16
+        ):
+            resolved_cam = _backfill_camera_from_data_window(
+                loaded_frame.camera,
+                loaded_frame.camera.width,
+                loaded_frame.camera.height,
+                proj_matrix_col_major=proj_col,
+            )
+            loaded_frame = dataclasses.replace(loaded_frame, camera=resolved_cam)
+        yield loaded_frame
 
 
 def import_fgpp(
@@ -469,24 +594,34 @@ def import_fgpp(
             inp, meta_seq, channel_set, allow_missing_optional=allow_missing_optional
         )
 
+    meta_lookup = _load_frame_meta_lookup(inp)
     frames: list[FGPPFrame] = []
     for meta_frame in meta_seq.frames:
         idx = meta_frame.frame_index
-        exr_path = inp / f"frame_{idx:06d}.exr"
-        if not exr_path.exists():
-            raise AssetNotFoundError(
-                f"EXR file for frame {idx} does not exist: {exr_path}",
-                agent_fix_hint="Ensure all frame EXR files exist in the sequence directory.",
-            )
-        frames.append(
-            _read_exr_frame(
-                exr_path,
-                meta_frame.camera,
-                idx,
-                channel_set,
-                allow_missing_optional=allow_missing_optional,
-            )
+        fr_meta = meta_lookup.get(idx, {})
+        explicit_file = fr_meta.get("file") if isinstance(fr_meta.get("file"), str) else None
+        exr_path = _resolve_frame_exr_path(inp, idx, explicit_file=explicit_file)
+        loaded_frame = _read_exr_frame(
+            exr_path,
+            meta_frame.camera,
+            idx,
+            channel_set,
+            allow_missing_optional=allow_missing_optional,
         )
+        proj_col = fr_meta.get("proj_matrix_col_major")
+        if (
+            (meta_frame.camera.width <= 0 or meta_frame.camera.height <= 0)
+            and isinstance(proj_col, (list, tuple))
+            and len(proj_col) == 16
+        ):
+            resolved_cam = _backfill_camera_from_data_window(
+                loaded_frame.camera,
+                loaded_frame.camera.width,
+                loaded_frame.camera.height,
+                proj_matrix_col_major=proj_col,
+            )
+            loaded_frame = dataclasses.replace(loaded_frame, camera=resolved_cam)
+        frames.append(loaded_frame)
 
     return FGPPSequence(frames=frames, fps=meta_seq.fps, scene_id=meta_seq.scene_id)
 
