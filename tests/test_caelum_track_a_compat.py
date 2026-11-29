@@ -423,6 +423,7 @@ class TestPrepareDatasetsTrackACaelumProbe:
         assert (out_dir / "beauty_000000.exr").is_file()
 
         seq = import_fgpp(out_dir, lazy=False)
+        assert isinstance(seq, FGPPSequence)
         assert seq.num_frames == 3
         f1 = seq.frames[1]
         assert f1.depth is not None and float(np.min(f1.depth)) > 0.0
