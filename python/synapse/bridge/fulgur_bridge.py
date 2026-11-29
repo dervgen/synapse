@@ -9,6 +9,8 @@ All imports of ``fulgur`` are strictly deferred until runtime use so cold
 from __future__ import annotations
 
 import importlib
+import inspect
+from pathlib import Path
 from typing import Any
 
 import numpy as np
@@ -128,6 +130,10 @@ class FulgurHeadlessAovProvider:
             )
 
         chosen_backend = self._requested_backend
+        if isinstance(chosen_backend, str) and backend_cls is not None:
+            key = chosen_backend.strip().upper().removeprefix("BACKEND.")
+            if hasattr(backend_cls, key):
+                chosen_backend = getattr(backend_cls, key)
         if chosen_backend is None and backend_cls is not None:
             chosen_backend = getattr(backend_cls, "VULKAN", None)
         if _is_null_backend(chosen_backend):
@@ -137,12 +143,15 @@ class FulgurHeadlessAovProvider:
             )
 
         try:
+            sig_params = inspect.signature(dev_cls).parameters
             dev_cfg_cls = getattr(types_mod, "DeviceConfig", None)
-            if dev_cfg_cls is not None and chosen_backend is not None:
+            if dev_cfg_cls is not None and chosen_backend is not None and "preferred_backend" not in sig_params:
                 cfg = dev_cfg_cls(backend=chosen_backend, headless=True)
                 dev = dev_cls(cfg)
-            elif chosen_backend is not None:
-                dev = dev_cls(backend=chosen_backend, headless=True)
+            elif "preferred_backend" in sig_params and chosen_backend is not None:
+                dev = dev_cls(preferred_backend=chosen_backend)
+            elif chosen_backend is not None and "backend" in sig_params:
+                dev = dev_cls(backend=chosen_backend)
             else:
                 dev = dev_cls()
         except Exception as exc:
@@ -199,6 +208,41 @@ class FulgurHeadlessAovProvider:
         else:
             raw = rg.readback_pin(pin_name, dev, self.width, self.height)
         return np.asarray(raw)
+
+    def readback_cryptomatte_r32u(self, pin_name: str = "Picking.entity_id") -> np.ndarray:
+        """Read back a lossless ``R32_UINT`` Cryptomatte ID pin without float32 quantization."""
+        rg, dev = self._require_rg_and_device()
+        r32u_fn = getattr(rg, "readback_pin_r32u", None)
+        if callable(r32u_fn):
+            return np.asarray(r32u_fn(pin_name, dev), dtype=np.uint32)
+        raise BackendUnavailableError(
+            "Attached fulgur RenderGraph lacks readback_pin_r32u (C-ABI PR-RU07a required).",
+            agent_fix_hint="Rebuild libfulgur_c.so / fulgur Python bindings from latest main.",
+        )
+
+    def export_fgpp_frame(
+        self,
+        camera_params: Any,
+        output_exr_path: str | Path,
+        *,
+        pin_overrides: Any = None,
+    ) -> Path:
+        """Export a single 15-channel ``fgpp.v1.0`` OpenEXR frame via ``RenderGraph.export_fgpp_frame``."""
+        rg, dev = self._require_rg_and_device()
+        export_fn = getattr(rg, "export_fgpp_frame", None)
+        if not callable(export_fn):
+            raise BackendUnavailableError(
+                "Attached fulgur RenderGraph lacks export_fgpp_frame (C-ABI PR-RU07a required).",
+                agent_fix_hint="Rebuild libfulgur_c.so / fulgur Python bindings from latest main.",
+            )
+        return Path(
+            export_fn(
+                camera_params,
+                str(output_exr_path),
+                device=dev,
+                pin_overrides=pin_overrides,
+            )
+        )
 
     def close(self) -> None:
         """Release owned device resources if initialized."""

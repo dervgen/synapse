@@ -15,6 +15,7 @@ from __future__ import annotations
 import json
 import os
 from pathlib import Path
+from typing import Any
 
 import numpy as np
 import pytest
@@ -328,3 +329,50 @@ class TestFgppFulgurRealGpuExport:
         assert float(np.std(f0.depth)) > 0.05
         assert f0.cryptomatte_id is not None
         assert len(np.unique(f0.cryptomatte_id)) >= 2
+
+
+def test_fulgur_bridge_lossless_r32u_and_export_fgpp_frame(tmp_path: Path) -> None:
+    """FulgurHeadlessAovProvider exposes lossless readback_cryptomatte_r32u & export_fgpp_frame."""
+    from enum import IntEnum
+    from types import SimpleNamespace
+
+    from synapse.bridge.fulgur_bridge import FulgurHeadlessAovProvider
+
+    class _FakeBackend(IntEnum):
+        VULKAN = 0
+        NULL = 3
+
+    expected_id = np.uint32(0xDEAD_BEEF)  # > 2^24, impossible to represent cleanly in float32
+
+    class _FakeRG:
+        def readback_pin_r32u(self, pin_name: str, _dev: Any) -> memoryview:
+            assert pin_name == "Picking.entity_id"
+            arr = np.full((8, 12), expected_id, dtype=np.uint32)
+            return memoryview(arr.tobytes()).cast("I", shape=(8, 12))
+
+        def export_fgpp_frame(
+            self,
+            _cam: Any,
+            out_path: str,
+            *,
+            device: Any = None,
+            pin_overrides: Any = None,
+        ) -> Path:
+            assert device is not None
+            p = Path(out_path)
+            p.parent.mkdir(parents=True, exist_ok=True)
+            p.write_bytes(b"\x76\x2f\x31\x01FGPP")
+            return p
+
+    dev = SimpleNamespace(backend=_FakeBackend.VULKAN)
+    with FulgurHeadlessAovProvider(
+        backend=_FakeBackend.VULKAN, device=dev, render_graph=_FakeRG(), width=12, height=8
+    ) as prov:
+        crypto = prov.readback_cryptomatte_r32u()
+        assert crypto.dtype == np.uint32
+        assert crypto.shape == (8, 12)
+        assert int(crypto[0, 0]) == int(expected_id)
+
+        written = prov.export_fgpp_frame(object(), tmp_path / "frame_000000.exr")
+        assert written.is_file()
+        assert written.read_bytes().startswith(b"\x76\x2f\x31\x01")

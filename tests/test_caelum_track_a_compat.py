@@ -392,3 +392,46 @@ class TestPrepareDatasetsTrackACaelumProbe:
         assert meta["provenance"] == "caelum_engine_beauty_hybrid_fgpp"
         assert (out_dir / "beauty_000000.exr").is_file()
         assert (out_dir / "frame_000000.exr").is_file()
+
+    def test_tier_a1_caelum_batch_session_live_or_skip(self, tmp_path: Path) -> None:
+        """Tier A1 probes caelum.engine.FGPPBatchSession, bakes 15ch EXR + beauty GT, and passes CLI validate."""
+        from synapse.cli import main as cli_main
+        from synapse.fgpp.io import import_fgpp
+
+        import scripts.prepare_datasets as prep
+
+        pytest.importorskip("OpenEXR")
+        caelum_repo = Path(__file__).resolve().parents[2] / "caelum-core"
+        caelum_mod, has_batch, reason = prep._probe_caelum_backend(caelum_repo)
+        if caelum_mod is None or not has_batch:
+            pytest.skip(f"Live caelum FGPPBatchSession unavailable: {reason}")
+
+        out_dir = tmp_path / "caelum_tier_a1"
+        res = prep._export_caelum_track_a_17f(
+            caelum_repo,
+            out_dir,
+            num_frames=3,
+            width=48,
+            height=32,
+            require_real_caelum=True,
+            require_full_caelum_fgpp=True,
+        )
+        assert res["provenance"] == "caelum_path_tracer"
+        meta = json.loads((out_dir / "metadata.json").read_text(encoding="utf-8"))
+        assert meta["provenance"] == "caelum_path_tracer"
+        assert meta["channels"]["bytes_per_pixel"] == 34
+        assert (out_dir / "beauty_000000.exr").is_file()
+
+        seq = import_fgpp(out_dir, lazy=False)
+        assert seq.num_frames == 3
+        f1 = seq.frames[1]
+        assert f1.depth is not None and float(np.min(f1.depth)) > 0.0
+        assert f1.world_normal is not None
+        norms = np.linalg.norm(f1.world_normal.astype(np.float32), axis=-1)
+        np.testing.assert_allclose(norms, 1.0, atol=1e-2)
+        assert f1.roughness_metallic is not None and float(np.max(f1.roughness_metallic)) > 0.05
+        assert f1.motion_vector is not None and float(np.max(np.abs(f1.motion_vector))) > 1e-4
+        assert f1.cryptomatte_id is not None and len(np.unique(f1.cryptomatte_id)) >= 2
+
+        rc = cli_main(["fgpp", "validate", str(out_dir), "--check-exr", "--json"])
+        assert rc == 0

@@ -798,7 +798,7 @@ def resize_fgpp_frame(
         out = cv2.resize(work, (tw, th), interpolation=interp)
         if was_f16:
             out = out.astype(np.float16)
-        return out
+        return np.asarray(out)
 
     def _resize_nearest(arr: np.ndarray) -> np.ndarray:
         if not _has_cv2:
@@ -807,8 +807,8 @@ def resize_fgpp_frame(
             # cv2 doesn't natively support uint32; use int32 view
             work = arr.view(np.int32)
             out = cv2.resize(work, (tw, th), interpolation=cv2.INTER_NEAREST)
-            return out.view(np.uint32)
-        return cv2.resize(arr, (tw, th), interpolation=cv2.INTER_NEAREST)
+            return np.asarray(out).view(np.uint32)
+        return np.asarray(cv2.resize(arr, (tw, th), interpolation=cv2.INTER_NEAREST))
 
     # Scale camera intrinsics proportionally
     sx = tw / ow
