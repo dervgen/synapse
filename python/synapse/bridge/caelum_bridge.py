@@ -24,6 +24,7 @@ __all__ = [
     "has_caelum",
     "has_caelum_metrics",
     "has_caelum_ocio",
+    "has_firefly_detector",
 ]
 
 
@@ -48,6 +49,25 @@ def has_caelum_metrics() -> bool:
         cm = importlib.import_module("caelum.metrics")
         diag = getattr(cm, "_caelum_diag", None)
         return diag is not None
+    except Exception:
+        return False
+
+
+def has_firefly_detector() -> bool:
+    """Return ``True`` iff an active backend provides ``detect_fireflies``.
+
+    Checks Layer-0 ``aether_metrics`` first, then optional ``caelum.metrics``.
+    Note that ``caelum.metrics`` exposes ``decompose_noise_and_bias`` and
+    ``compute_outlier_clipped_relmse`` even when ``detect_fireflies`` is absent,
+    so callers must probe :func:`has_firefly_detector` independently of
+    :func:`has_caelum_metrics`.
+    """
+    am = get_aether_metrics()
+    if am is not None and callable(getattr(am, "detect_fireflies", None)):
+        return True
+    try:
+        cm = importlib.import_module("caelum.metrics")
+        return callable(getattr(cm, "detect_fireflies", None))
     except Exception:
         return False
 

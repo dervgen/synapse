@@ -438,18 +438,27 @@ class TestPrepareDatasetsTrackACaelumProbe:
         assert (out_dir / "frame_000000.exr").is_file()
 
     @pytest.mark.external_data
-    def test_tier_a1_caelum_batch_session_live_or_skip(self, tmp_path: Path) -> None:
+    def test_tier_a1_caelum_batch_session_live_or_skip(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
         """Tier A1 probes caelum.engine.FGPPBatchSession, bakes 15ch EXR + beauty GT, and passes CLI validate."""
+        import sys as _sys
+
         from synapse.cli import main as cli_main
         from synapse.fgpp.io import import_fgpp
 
         import scripts.prepare_datasets as prep
 
         pytest.importorskip("OpenEXR")
+        monkeypatch.setattr(_sys, "path", list(_sys.path))
         caelum_repo = Path(__file__).resolve().parents[2] / "caelum-core"
-        caelum_mod, has_batch, reason = prep._probe_caelum_backend(caelum_repo)
+        caelum_mod, has_batch, reason = prep._probe_caelum_backend(
+            caelum_repo, restore_sys_path=True
+        )
         if caelum_mod is None or not has_batch:
             pytest.skip(f"Live caelum FGPPBatchSession unavailable: {reason}")
+        if str(caelum_repo) not in _sys.path and (caelum_repo / "caelum").is_dir():
+            monkeypatch.syspath_prepend(str(caelum_repo))
 
         out_dir = tmp_path / "caelum_tier_a1"
         res = prep._export_caelum_track_a_17f(
