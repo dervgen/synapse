@@ -10,6 +10,7 @@ common --experimental_downloader_config=
 
 # 1. Bzlmod Registries (三级分发架构，详见 all-overview/architecture/bcr-and-tooling-distribution-matrix.md)
 # Tier 3 (开源兜底): 官方中央仓库
+common --registry=https://bcr.dervgen.com/bcr
 common --registry=https://bcr.bazel.build
 common --enable_platform_specific_config
 
@@ -28,3 +29,6 @@ build --cxxopt=-std=c++20
 build --host_cxxopt=-std=c++20
 
 try-import %workspace%/.bazelrc.user
+
+# Standalone fallback when /etc/bazel.bazelrc enables --config=hermetic on Linux without @llvm_toolchain
+build:hermetic --cxxopt=-std=c++20

@@ -650,7 +650,7 @@ bool InspectorApp::loadGlbMesh(std::string_view glbPath, InspectorMesh& outMesh)
 }
 
 bool InspectorApp::loadExrAov(const std::string& path) {
-  auto result = aether::io::ExrIO::loadExr(std::filesystem::path(path));
+  auto result = aether::io::ExrIO::loadExr(path);
   if (result.isError()) {
     std::cerr << "[inspector] EXR load error: " << result.error() << "\n";
     return false;

@@ -66,7 +66,7 @@ train = [
     "webdataset>=0.2.86",
 ]
 traceboard = [
-    "aether-traceboard>=0.7.2",
+    "aether-traceboard>=0.8.1",
 ]
 full = [
     "synapse[image,metrics,gpu,mesh,invrender,jit,train,traceboard,dev]",
@@ -174,3 +174,6 @@ ignore = [
 "python/synapse/cli/*" = ["S310", "T201"]
 "python/synapse/pipeline/bundle_worker.py" = ["S310", "T201"]
 "python/synapse/inspect/flywheel_exporter.py" = ["S310", "A002"]
+
+[tool.uv]
+extra-index-url = ["https://pypi.dervgen.com/simple/"]
