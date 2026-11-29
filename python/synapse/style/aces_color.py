@@ -20,6 +20,8 @@ __all__ = [
     "soft_knee_inverse_tonemap",
     "soft_knee_forward_tonemap",
     "soft_knee_tonemap",
+    "tonemap_hdr_aces",
+    "ocio_color_transform",
     "rgb_to_cielab",
     "rgb_to_lab",
     "cielab_to_linear_srgb",
@@ -35,8 +37,10 @@ __all__ = [
 
 from synapse.bridge.aether_bridge import (
     has_aether_color,
+    native_linear_to_acescg,
     native_linear_to_srgb,
     native_srgb_to_linear,
+    native_tonemap_image,
 )
 
 _HAS_NATIVE: bool | None = None  # lazy sentinel — probed on first use
@@ -382,11 +386,20 @@ def linear_srgb_to_acescg(rgb: np.ndarray) -> np.ndarray:
     Returns:
         ACEScg array with the same shape.
     """
+    if _has_native():
+        native_res = native_linear_to_acescg(rgb)
+        if native_res is not None:
+            return native_res
     return _fallback_linear_srgb_to_acescg(rgb)
 
 
 def acescg_to_linear_srgb(acescg: np.ndarray) -> np.ndarray:
     """Convert ACEScg (D60 AP1) to linear sRGB (D65 Rec.709).
+
+    Uses the exact double-precision inverse of ``SRGB_TO_AP1`` so
+    ``linear_srgb_to_acescg -> acescg_to_linear_srgb`` preserves ``< 1e-6`` roundtrip
+    accuracy (``aether::color::kAcesCgToSrgb`` alone has ~1.4e-4 quantization drift,
+    available explicitly via :func:`synapse.bridge.native_acescg_to_linear`).
 
     Args:
         acescg: ACEScg array with shape (..., 3).
@@ -502,3 +515,48 @@ def ciede2000_delta_e(lab1: np.ndarray, lab2: np.ndarray) -> np.ndarray:
         ΔE₀₀ array with shape (...).
     """
     return _fallback_ciede2000_delta_e(lab1, lab2)
+
+
+def tonemap_hdr_aces(
+    hdr_rgb: np.ndarray,
+    *,
+    mode: str = "aces_narkowicz",
+    white_point: float = 4.0,
+    exposure: float = 2.0,
+) -> np.ndarray:
+    """Tone-map HDR linear RGB via ``aether_metrics.color.tonemap_image`` or ACES fitted curve."""
+    if _has_native():
+        native_out = native_tonemap_image(
+            hdr_rgb,
+            mode=mode,
+            white_point=white_point,
+            exposure=exposure,
+        )
+        if native_out is not None:
+            return native_out
+
+    # Pure-NumPy Narkowicz ACES fitted curve fallback
+    x = np.maximum(np.asarray(hdr_rgb, dtype=np.float64), 0.0) * float(exposure)
+    a, b, c, d, e = 2.51, 0.03, 2.43, 0.59, 0.14
+    mapped = np.clip((x * (a * x + b)) / (x * (c * x + d) + e), 0.0, 1.0)
+    return mapped.astype(np.float32)
+
+
+def ocio_color_transform(
+    image: np.ndarray,
+    src: str,
+    dst: str,
+    *,
+    config_path: str | None = None,
+    strict: bool = False,
+) -> np.ndarray | None:
+    """Delegate OpenColorIO LUT / colorspace transform to ``synapse.bridge.caelum_bridge``."""
+    from synapse.bridge.caelum_bridge import apply_ocio_transform
+
+    return apply_ocio_transform(
+        image,
+        src,
+        dst,
+        config_path=config_path,
+        strict=strict,
+    )

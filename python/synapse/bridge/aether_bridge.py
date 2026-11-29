@@ -9,6 +9,7 @@ Provides turnkey auto-detection for upstream Aether computational kernels:
 from __future__ import annotations
 
 import importlib
+import math
 import os
 import sys
 from pathlib import Path
@@ -429,3 +430,190 @@ def native_compute_chamfer(
         return float(result)
     except Exception:
         return None
+
+
+def _prep_rgb_f32_pair(
+    pred: np.ndarray,
+    gt: np.ndarray,
+) -> tuple[np.ndarray, np.ndarray]:
+    """Normalize 2D/3D/RGBA arrays into contiguous ``(H, W, 3)`` float32 pairs."""
+
+    def _to_rgb32(arr: np.ndarray) -> np.ndarray:
+        a = np.asarray(arr, dtype=np.float32)
+        if a.ndim == 2:
+            a = np.repeat(a[..., None], 3, axis=-1)
+        elif a.ndim == 3 and a.shape[2] == 1:
+            a = np.repeat(a, 3, axis=-1)
+        elif a.ndim == 3 and a.shape[2] > 3:
+            a = a[:, :, :3]
+        elif a.ndim > 3:
+            h = int(math.prod(a.shape[:-2]))
+            a = a.reshape(h, int(a.shape[-2]), int(a.shape[-1]))[:, :, :3]
+        return np.ascontiguousarray(a, dtype=np.float32)
+
+    return _to_rgb32(pred), _to_rgb32(gt)
+
+
+def native_compute_flip(
+    pred: np.ndarray,
+    gt: np.ndarray,
+    *,
+    detailed: bool = False,
+) -> float | dict[str, Any] | None:
+    """Compute NVIDIA FLIP via ``aether_metrics``, returning ``None`` if unavailable."""
+    m = get_aether_metrics()
+    if m is None:
+        return None
+    p32, g32 = _prep_rgb_f32_pair(pred, gt)
+    if detailed and callable(getattr(m, "compute_flip_detailed", None)):
+        res = m.compute_flip_detailed(p32, g32)
+        return dict(res)
+    if callable(getattr(m, "compute_flip", None)):
+        val = m.compute_flip(p32, g32)
+        return float(val["mean"]) if isinstance(val, dict) else float(val)
+    return None
+
+
+def native_compute_tiled_psnr(
+    pred: np.ndarray,
+    gt: np.ndarray,
+    *,
+    tile_size: int = 32,
+    defect_threshold: float = 15.0,
+    peak: float = 1.0,
+) -> dict[str, Any] | None:
+    """Compute spatial tiled PSNR via ``aether_metrics``, or ``None`` if unavailable."""
+    m = get_aether_metrics()
+    if m is None or not callable(getattr(m, "compute_tiled_psnr", None)):
+        return None
+    p32, g32 = _prep_rgb_f32_pair(pred, gt)
+    res = m.compute_tiled_psnr(p32, g32, int(tile_size), float(defect_threshold), float(peak))
+    return dict(res)
+
+
+def native_generate_heatmap(
+    pred: np.ndarray,
+    gt: np.ndarray,
+    *,
+    mode: str = "p99",
+    amplification: float = 0.0,
+) -> np.ndarray | None:
+    """Generate a perceptual difference heatmap via ``aether_metrics``, or ``None`` if unavailable."""
+    m = get_aether_metrics()
+    if m is None or not callable(getattr(m, "generate_heatmap", None)):
+        return None
+    p32, g32 = _prep_rgb_f32_pair(pred, gt)
+    buf = m.generate_heatmap(p32, g32, str(mode), float(amplification))
+    return np.asarray(buf, dtype=np.float32)
+
+
+def native_compare_hdr_frames(
+    pred: np.ndarray,
+    gt: np.ndarray,
+    *,
+    auto_hdr_peak: bool = True,
+    custom_peak: float = 1.0,
+    tile_size: int = 32,
+    min_psnr_db: float = 30.0,
+    min_ssim: float = 0.9,
+    max_flip_mean: float = 0.15,
+) -> dict[str, Any] | None:
+    """Run ``aether_metrics.analyze_and_compare`` for progressive HDR frame checks."""
+    m = get_aether_metrics()
+    if m is None or not callable(getattr(m, "analyze_and_compare", None)):
+        return None
+    p32, g32 = _prep_rgb_f32_pair(pred, gt)
+    res = m.analyze_and_compare(
+        p32,
+        g32,
+        auto_hdr_peak=bool(auto_hdr_peak),
+        custom_peak=float(custom_peak),
+        tile_size=int(tile_size),
+        min_psnr_db=float(min_psnr_db),
+        min_ssim=float(min_ssim),
+        max_flip_mean=float(max_flip_mean),
+    )
+    return dict(res)
+
+
+def native_tonemap_image(
+    hdr_rgb: np.ndarray,
+    *,
+    mode: str = "aces_narkowicz",
+    white_point: float = 4.0,
+    exposure: float = 2.0,
+) -> np.ndarray | None:
+    """Apply ``aether_metrics.color.tonemap_image`` across arbitrary RGB tensor shapes."""
+    m = get_aether_metrics()
+    color_mod = getattr(m, "color", None) if m is not None else None
+    if color_mod is None or not callable(getattr(color_mod, "tonemap_image", None)):
+        return None
+    arr = np.asarray(hdr_rgb, dtype=np.float32)
+    orig_shape = arr.shape
+    if arr.shape[-1] != 3:
+        return None
+    if arr.ndim == 2:
+        work = np.ascontiguousarray(arr[None, :, :], dtype=np.float32)
+    elif arr.ndim == 3:
+        work = np.ascontiguousarray(arr, dtype=np.float32)
+    else:
+        lead = int(math.prod(arr.shape[:-2]))
+        work = np.ascontiguousarray(arr.reshape(lead, arr.shape[-2], 3), dtype=np.float32)
+    out = np.asarray(
+        color_mod.tonemap_image(work, str(mode), float(white_point), float(exposure)),
+        dtype=np.float32,
+    )
+    return out.reshape(orig_shape)
+
+
+_ACESCG_MATRIX_CACHE: dict[int, tuple[np.ndarray, np.ndarray]] = {}
+
+
+def _get_acescg_matrices(color_mod: Any) -> tuple[np.ndarray, np.ndarray]:
+    """Query exact linear sRGB <-> ACEScg 3x3 basis directly from ``aether_metrics.color``."""
+    cid = id(color_mod)
+    cached = _ACESCG_MATRIX_CACHE.get(cid)
+    if cached is not None:
+        return cached
+    fwd = np.column_stack(
+        [
+            color_mod.linear_to_acescg(1.0, 0.0, 0.0),
+            color_mod.linear_to_acescg(0.0, 1.0, 0.0),
+            color_mod.linear_to_acescg(0.0, 0.0, 1.0),
+        ]
+    ).astype(np.float64)
+    inv = np.column_stack(
+        [
+            color_mod.acescg_to_linear(1.0, 0.0, 0.0),
+            color_mod.acescg_to_linear(0.0, 1.0, 0.0),
+            color_mod.acescg_to_linear(0.0, 0.0, 1.0),
+        ]
+    ).astype(np.float64)
+    _ACESCG_MATRIX_CACHE[cid] = (fwd, inv)
+    return fwd, inv
+
+
+def native_linear_to_acescg(linear_rgb: np.ndarray) -> np.ndarray | None:
+    """Convert linear sRGB -> ACEScg via ``aether_metrics.color``, or ``None`` if unavailable."""
+    m = get_aether_metrics()
+    color_mod = getattr(m, "color", None) if m is not None else None
+    if color_mod is None or not callable(getattr(color_mod, "linear_to_acescg", None)):
+        return None
+    arr = np.asarray(linear_rgb, dtype=np.float64)
+    if arr.shape[-1] != 3:
+        return None
+    fwd, _ = _get_acescg_matrices(color_mod)
+    return np.asarray(arr @ fwd.T, dtype=np.float64)
+
+
+def native_acescg_to_linear(acescg_rgb: np.ndarray) -> np.ndarray | None:
+    """Convert ACEScg -> linear sRGB via ``aether_metrics.color``, or ``None`` if unavailable."""
+    m = get_aether_metrics()
+    color_mod = getattr(m, "color", None) if m is not None else None
+    if color_mod is None or not callable(getattr(color_mod, "acescg_to_linear", None)):
+        return None
+    arr = np.asarray(acescg_rgb, dtype=np.float64)
+    if arr.shape[-1] != 3:
+        return None
+    _, inv = _get_acescg_matrices(color_mod)
+    return np.asarray(arr @ inv.T, dtype=np.float64)

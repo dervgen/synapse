@@ -1,9 +1,13 @@
-"""Bridge subpackage: vg-core FFI, foundary transport, and HITL circuit breaker.
+"""Bridge subpackage: upstream ``@aether`` / ``caelum`` / ``fulgur`` & ``foundary`` FFI.
 
 This package provides:
 
-- :mod:`synapse.bridge.vg_bridge` — thin bridge to ``vg-core`` native
-  pybind11 extensions with mock and native backends.
+- :mod:`synapse.bridge.aether_bridge` — Tier-0 lazy bridge to ``@aether`` native
+  metrics, color, geometry, animation, and compression extensions.
+- :mod:`synapse.bridge.caelum_bridge` — Tier-0 lazy bridge to optional ``caelum-core``
+  MC diagnostics and PyOpenColorIO transforms.
+- :mod:`synapse.bridge.fulgur_bridge` — Tier-0 fail-closed bridge to optional ``fulgur``
+  headless GPU/Lavapipe AOV readback (explicitly rejects ``Backend.NULL``).
 - :mod:`synapse.bridge.foundary_client` — Pydantic request/response models
   and abstract transport for the ``foundary`` container inference services.
 - :mod:`synapse.bridge.hitl` — HITL (Human-In-The-Loop) 15-minute circuit
@@ -20,12 +24,19 @@ from synapse.bridge.aether_bridge import (
     has_aether_color,
     has_aether_compress,
     has_aether_metrics,
+    native_acescg_to_linear,
+    native_compare_hdr_frames,
     native_compute_ciede2000,
+    native_compute_flip,
     native_compute_masked_psnr,
     native_compute_psnr,
     native_compute_ssim,
+    native_compute_tiled_psnr,
+    native_generate_heatmap,
+    native_linear_to_acescg,
     native_linear_to_srgb,
     native_srgb_to_linear,
+    native_tonemap_image,
 )
 from synapse.bridge.aether_geo_worker_client import (
     FMESH_MAGIC,
@@ -34,6 +45,15 @@ from synapse.bridge.aether_geo_worker_client import (
     FMeshData,
     read_fmesh_bin,
     write_fmesh_bin,
+)
+from synapse.bridge.caelum_bridge import (
+    apply_ocio_transform,
+    compute_outlier_clipped_relmse,
+    decompose_noise_and_bias,
+    detect_fireflies,
+    has_caelum,
+    has_caelum_metrics,
+    has_caelum_ocio,
 )
 from synapse.bridge.diffusion_renderer import (
     DiffRendererMode,
@@ -57,6 +77,10 @@ from synapse.bridge.foundary_client import (
     FoundaryTransport,
     HttpFoundaryTransport,
     MockFoundaryTransport,
+)
+from synapse.bridge.fulgur_bridge import (
+    FulgurHeadlessAovProvider,
+    has_fulgur,
 )
 from synapse.bridge.hitl import (
     CommandIRRecord,
@@ -118,6 +142,7 @@ __all__ = [
     "FoundaryResponse",
     "FoundaryServiceName",
     "FoundaryTransport",
+    "FulgurHeadlessAovProvider",
     "GBufferResult",
     "HttpFoundaryTransport",
     "MockDiffusionRendererBackend",
@@ -135,8 +160,12 @@ __all__ = [
     "SAM2Transport",
     "SynapseReconBackend",
     "VgBackend",
+    "apply_ocio_transform",
     "compare_inverse_rendering_tracks",
     "compute_mask_iou",
+    "compute_outlier_clipped_relmse",
+    "decompose_noise_and_bias",
+    "detect_fireflies",
     "enforce_distillation_geometry_gate",
     "evaluate_hitl_circuit_breaker",
     "fgpp_channels_to_gbuffer_inputs",
@@ -151,12 +180,23 @@ __all__ = [
     "has_aether_color",
     "has_aether_compress",
     "has_aether_metrics",
+    "has_caelum",
+    "has_caelum_metrics",
+    "has_caelum_ocio",
+    "has_fulgur",
+    "native_acescg_to_linear",
+    "native_compare_hdr_frames",
     "native_compute_ciede2000",
+    "native_compute_flip",
     "native_compute_masked_psnr",
     "native_compute_psnr",
     "native_compute_ssim",
+    "native_compute_tiled_psnr",
+    "native_generate_heatmap",
+    "native_linear_to_acescg",
     "native_linear_to_srgb",
     "native_srgb_to_linear",
+    "native_tonemap_image",
     "read_fmesh_bin",
     "register_recon_backend",
     "write_fmesh_bin",
