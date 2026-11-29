@@ -87,6 +87,7 @@ from synapse.bridge.foundary_client import (
 from synapse.bridge.fulgur_bridge import (
     FulgurHeadlessAovProvider,
     has_fulgur,
+    render_gaussian_splats,
 )
 from synapse.bridge.hitl import (
     CommandIRRecord,
@@ -211,5 +212,6 @@ __all__ = [
     "native_tonemap_image",
     "read_fmesh_bin",
     "register_recon_backend",
+    "render_gaussian_splats",
     "write_fmesh_bin",
 ]

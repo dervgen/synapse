@@ -25,11 +25,12 @@ import struct
 import zlib
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 
 import numpy as np
 
 from synapse.bridge.aether_bridge import get_aether_compress
+from synapse.bridge.fulgur_bridge import has_fulgur, render_gaussian_splats
 from synapse.errors import BackendUnavailableError, ContractValidationError
 
 S3DGS_MAGIC = b"S3DGS01\x00"
@@ -200,28 +201,193 @@ def _kmeans_quantize_sh_rest(
     return "int8", {"scale": float(scale)}, q.tobytes()
 
 
+def pack_fulgur_gaussian_splat_points(cloud: GaussianSplatCloud) -> np.ndarray:
+    """Pack a :class:`GaussianSplatCloud` into ``fulgur::GaussianSplatPoint`` 256B records.
+
+    Exact per-point byte layout (`sizeof(GaussianSplatPoint) == 256`, 64 x float32):
+    - ``[0..15]``   ``positionOpacity``: ``xyz (3xf32)`` + ``opacity (f32)``
+    - ``[16..31]``  ``scalePad``: ``scales (3xf32)`` + ``0.0f``
+    - ``[32..47]``  ``rotation``: ``(x, y, z, w)`` via ``rotations[:, [1, 2, 3, 0]]``
+    - ``[48..239]`` ``sh[12]`` (48 floats, channel-major ``R[0..15], G[0..15], B[0..15]``):
+      band 0 is ``sh_dc[:, ch]``; bands ``1..min(K, 15)`` come from ``sh_rest[:, :15, ch]``
+    - ``[240..255]`` ``pad``: zeroed
+
+    Returns:
+        Contiguous ``np.ndarray`` of shape ``(N, 256)`` and dtype ``np.uint8``.
+    """
+    n = cloud.num_gaussians
+    if n == 0:
+        return np.zeros((0, 256), dtype=np.uint8)
+
+    xyz = np.asarray(cloud.xyz, dtype=np.float32)
+    scales = np.asarray(cloud.scales, dtype=np.float32)
+    rots_wxyz = np.asarray(cloud.rotations, dtype=np.float32)
+    opacities = np.asarray(cloud.opacities, dtype=np.float32).reshape(-1)
+    sh_dc = np.asarray(cloud.sh_dc, dtype=np.float32)
+
+    if (
+        xyz.shape != (n, 3)
+        or scales.shape != (n, 3)
+        or rots_wxyz.shape != (n, 4)
+        or opacities.shape != (n,)
+        or sh_dc.shape != (n, 3)
+    ):
+        raise ContractValidationError(
+            "Inconsistent GaussianSplatCloud field shapes for 256B fulgur SSBO packing.",
+            agent_fix_hint="Ensure xyz/scales/sh_dc=(N,3), rotations=(N,4), opacities=(N,).",
+        )
+
+    packed_f32 = np.zeros((n, 64), dtype="<f4")
+    # 0..3: positionOpacity (xyz, opacity)
+    packed_f32[:, 0:3] = xyz
+    packed_f32[:, 3] = opacities
+    # 4..7: scalePad (sx, sy, sz, 0)
+    packed_f32[:, 4:7] = scales
+    # 8..11: rotation (w,x,y,z) -> (x,y,z,w)
+    packed_f32[:, 8:12] = rots_wxyz[:, [1, 2, 3, 0]]
+    # 12..59: sh[12] channel-major R[0..15], G[0..15], B[0..15]
+    packed_f32[:, 12] = sh_dc[:, 0]
+    packed_f32[:, 28] = sh_dc[:, 1]
+    packed_f32[:, 44] = sh_dc[:, 2]
+    if cloud.sh_rest is not None and cloud.sh_rest.ndim == 3 and cloud.sh_rest.shape[1] > 0:
+        sh_rest = np.asarray(cloud.sh_rest, dtype=np.float32)
+        k_copy = min(int(sh_rest.shape[1]), 15)
+        for ch, base in enumerate((12, 28, 44)):
+            packed_f32[:, base + 1 : base + 1 + k_copy] = sh_rest[:, :k_copy, ch]
+
+    return np.ascontiguousarray(packed_f32, dtype="<f4").view(np.uint8).reshape(n, 256)
+
+
+def _rot_matrix_to_quat_xyzw(rot: np.ndarray) -> tuple[float, float, float, float]:
+    """Convert a 3x3 world rotation matrix into a normalized ``(x, y, z, w)`` quaternion."""
+    r = np.asarray(rot, dtype=np.float64)
+    trace = float(r[0, 0] + r[1, 1] + r[2, 2])
+    if trace > 0.0:
+        s = math.sqrt(trace + 1.0) * 2.0
+        w = 0.25 * s
+        x = (r[2, 1] - r[1, 2]) / s
+        y = (r[0, 2] - r[2, 0]) / s
+        z = (r[1, 0] - r[0, 1]) / s
+    elif r[0, 0] > r[1, 1] and r[0, 0] > r[2, 2]:
+        s = math.sqrt(1.0 + r[0, 0] - r[1, 1] - r[2, 2]) * 2.0
+        w = (r[2, 1] - r[1, 2]) / s
+        x = 0.25 * s
+        y = (r[0, 1] + r[1, 0]) / s
+        z = (r[0, 2] + r[2, 0]) / s
+    elif r[1, 1] > r[2, 2]:
+        s = math.sqrt(1.0 + r[1, 1] - r[0, 0] - r[2, 2]) * 2.0
+        w = (r[0, 2] - r[2, 0]) / s
+        x = (r[0, 1] + r[1, 0]) / s
+        y = 0.25 * s
+        z = (r[1, 2] + r[2, 1]) / s
+    else:
+        s = math.sqrt(1.0 + r[2, 2] - r[0, 0] - r[1, 1]) * 2.0
+        w = (r[1, 0] - r[0, 1]) / s
+        x = (r[0, 2] + r[2, 0]) / s
+        y = (r[1, 2] + r[2, 1]) / s
+        z = 0.25 * s
+    norm = math.sqrt(x * x + y * y + z * z + w * w)
+    if norm <= 1e-12:
+        return (0.0, 0.0, 0.0, 1.0)
+    return (x / norm, y / norm, z / norm, w / norm)
+
+
+def _resolve_preview_camera(
+    camera: Any,
+    xyz: np.ndarray,
+) -> tuple[tuple[float, float, float], tuple[float, float, float, float], float, np.ndarray | None]:
+    """Resolve ``(position, rotation_xyzw, fov_deg, view_matrix_4x4)`` for preview rendering."""
+    if camera is None:
+        center = np.mean(xyz, axis=0) if len(xyz) > 0 else np.zeros(3, dtype=np.float64)
+        pos = (float(center[0]), float(center[1]), float(center[2]) + 3.0)
+        return pos, (0.0, 0.0, 0.0, 1.0), 50.0, None
+
+    if isinstance(camera, dict):
+        pos_raw = camera.get("position") or [0.0, 0.0, 3.0]
+        rot_raw = (
+            camera.get("rotation_xyzw")
+            or camera.get("rotationXYZW")
+            or [0.0, 0.0, 0.0, 1.0]
+        )
+        fov_raw = camera.get("fov_deg")
+        if fov_raw is None:
+            fov_raw = camera.get("fov_degrees")
+        fov = float(50.0 if fov_raw is None else fov_raw)
+        pos_t = (float(pos_raw[0]), float(pos_raw[1]), float(pos_raw[2]))
+        rot_t = (float(rot_raw[0]), float(rot_raw[1]), float(rot_raw[2]), float(rot_raw[3]))
+        vm = camera.get("view_matrix")
+        if vm is None:
+            from synapse.render_core.camera_math import view_matrix_from_pose
+
+            # rot_t is camera->world (x,y,z,w); view_matrix_from_pose expects world->camera (x,y,z,w).
+            vm = view_matrix_from_pose(
+                np.array(pos_t, dtype=np.float64),
+                np.array([-rot_t[0], -rot_t[1], -rot_t[2], rot_t[3]], dtype=np.float64),
+            )
+        return pos_t, rot_t, fov, np.asarray(vm, dtype=np.float64)
+
+    vm_attr = getattr(camera, "view_matrix", None)
+    wm_attr = getattr(camera, "world_matrix", None)
+    if wm_attr is not None:
+        wm = np.asarray(wm_attr, dtype=np.float64)
+        vm = np.asarray(vm_attr, dtype=np.float64) if vm_attr is not None else np.linalg.inv(wm)
+    elif vm_attr is not None:
+        vm = np.asarray(vm_attr, dtype=np.float64)
+        wm = np.linalg.inv(vm)
+    else:
+        raise ContractValidationError(
+            f"Unsupported camera object passed to render_3dgs_preview: {type(camera).__name__}",
+            agent_fix_hint="Pass a CameraParams instance, dict{position, rotation_xyzw, fov_deg}, or None.",
+        )
+
+    pos_t = (float(wm[0, 3]), float(wm[1, 3]), float(wm[2, 3]))
+    rot_t = _rot_matrix_to_quat_xyzw(wm[:3, :3])
+    fov = float(getattr(camera, "fov_degrees", getattr(camera, "fov_deg", 50.0)))
+    return pos_t, rot_t, fov, vm
+
+
 def render_3dgs_preview(
     cloud: GaussianSplatCloud,
     *,
     width: int = 48,
     height: int = 48,
+    camera: Any = None,
+    backend: Literal["auto", "fulgur", "numpy"] = "auto",
+    device: Any = None,
 ) -> np.ndarray:
-    """Lightweight deterministic pinhole Gaussian splat preview renderer for ΔPSNR gating."""
-    canvas = np.zeros((height, width, 3), dtype=np.float64)
-    w_acc = np.zeros((height, width, 1), dtype=np.float64)
-
+    """Render a 3DGS preview using ``fulgur.GaussianSplatPass`` or the NumPy Oracle."""
     xyz = np.asarray(cloud.xyz, dtype=np.float64)
     if xyz.shape[0] == 0:
-        return canvas.astype(np.float32)
+        return np.zeros((height, width, 3), dtype=np.float32)
 
-    # Project centered cloud in normalized orthographic/pinhole framing
-    center = np.mean(xyz, axis=0)
-    rel = xyz - center
-    z_cam = rel[:, 2] + 3.0
-    valid = z_cam > 0.1
-    f_len = float(max(width, height)) * 0.9
-    u = (f_len * rel[:, 0] / np.maximum(z_cam, 0.1) + width * 0.5).astype(np.intp)
-    v = (f_len * rel[:, 1] / np.maximum(z_cam, 0.1) + height * 0.5).astype(np.intp)
+    cam_pos, cam_rot, fov_deg, view_mat = _resolve_preview_camera(camera, xyz)
+
+    if backend not in ("auto", "fulgur", "numpy"):
+        raise ContractValidationError(
+            f"Unsupported 3DGS preview backend {backend!r}; expected 'auto', 'fulgur', or 'numpy'.",
+            agent_fix_hint="Pass backend='auto', backend='fulgur', or backend='numpy'.",
+        )
+
+    use_fulgur = backend == "fulgur" or (backend == "auto" and device is not None)
+    if use_fulgur:
+        packed = pack_fulgur_gaussian_splat_points(cloud)
+        k = cloud.sh_band_count
+        sh_deg = 0 if k == 0 else (1 if k <= 3 else (2 if k <= 8 else 3))
+        if backend == "fulgur" or has_fulgur():
+            return render_gaussian_splats(
+                packed,
+                cloud.num_gaussians,
+                width=width,
+                height=height,
+                sh_degree=sh_deg,
+                camera_position=cam_pos,
+                camera_rotation_xyzw=cam_rot,
+                fov_deg=fov_deg,
+                device=device,
+            )
+
+    canvas = np.zeros((height, width, 3), dtype=np.float64)
+    w_acc = np.zeros((height, width, 1), dtype=np.float64)
 
     # SH DC evaluation (Y00 * sh_dc + 0.5)
     c0 = 0.28209479177387814
@@ -231,18 +397,61 @@ def render_3dgs_preview(
         colors = np.clip(colors + 0.25 * cloud.sh_rest[:, 0, :], 0.0, 1.0)
     op = np.clip(cloud.opacities.astype(np.float64), 0.01, 1.0)
 
-    # Blend near-to-far weighting by opacity * cross-sectional scale
-    area_w = np.clip(np.mean(cloud.scales.astype(np.float64), axis=-1) * 10.0, 0.2, 2.0) * op
-    in_bounds = valid & (u >= 0) & (u < width) & (v >= 0) & (v < height)
-    for idx in np.where(in_bounds)[0]:
-        px, py = int(u[idx]), int(v[idx])
-        w_val = float(area_w[idx])
-        canvas[py, px] += w_val * colors[idx]
-        w_acc[py, px, 0] += w_val
+    if view_mat is None:
+        # Preserve legacy centered orthographic/pinhole framing when camera is omitted.
+        center = np.mean(xyz, axis=0)
+        rel = xyz - center
+        z_cam = rel[:, 2] + 3.0
+        valid = z_cam > 0.1
+        f_len = float(max(width, height)) * 0.9
+        u = (f_len * rel[:, 0] / np.maximum(z_cam, 0.1) + width * 0.5).astype(np.intp)
+        v = (f_len * rel[:, 1] / np.maximum(z_cam, 0.1) + height * 0.5).astype(np.intp)
+        area_w = np.clip(np.mean(cloud.scales.astype(np.float64), axis=-1) * 10.0, 0.2, 2.0) * op
+        in_bounds = valid & (u >= 0) & (u < width) & (v >= 0) & (v < height)
+        for idx in np.where(in_bounds)[0]:
+            px, py = int(u[idx]), int(v[idx])
+            w_val = float(area_w[idx])
+            canvas[py, px] += w_val * colors[idx]
+            w_acc[py, px, 0] += w_val
+    else:
+        # Right-handed -Z forward pinhole projection aligned with fulgur camera coordinates.
+        homo = np.concatenate([xyz, np.ones((xyz.shape[0], 1), dtype=np.float64)], axis=1)
+        p_cam = (view_mat @ homo.T).T[:, :3]
+        z_cam = -p_cam[:, 2]
+        valid = z_cam > 0.05
+        f_y = (float(height) * 0.5) / max(math.tan(math.radians(fov_deg) * 0.5), 1e-8)
+        u_f = f_y * (p_cam[:, 0] / np.maximum(z_cam, 0.05)) + float(width) * 0.5
+        v_f = -f_y * (p_cam[:, 1] / np.maximum(z_cam, 0.05)) + float(height) * 0.5
+        sigmas = np.clip(
+            np.mean(cloud.scales.astype(np.float64), axis=-1) * (f_y / np.maximum(z_cam, 0.05)),
+            0.75,
+            8.0,
+        )
+        yy, xx = np.mgrid[0:height, 0:width].astype(np.float64)
+        for idx in np.where(valid)[0]:
+            ux = float(u_f[idx])
+            vy = float(v_f[idx])
+            sig = float(sigmas[idx])
+            rad = int(math.ceil(sig * 3.0))
+            x0 = max(0, int(math.floor(ux)) - rad)
+            x1 = min(width, int(math.ceil(ux)) + rad + 1)
+            y0 = max(0, int(math.floor(vy)) - rad)
+            y1 = min(height, int(math.ceil(vy)) + rad + 1)
+            if x0 >= x1 or y0 >= y1:
+                continue
+            dx = xx[y0:y1, x0:x1] - ux
+            dy = yy[y0:y1, x0:x1] - vy
+            gauss = float(op[idx]) * np.exp(-0.5 * (dx * dx + dy * dy) / max(sig * sig, 0.25))
+            canvas[y0:y1, x0:x1] += gauss[..., None] * colors[idx]
+            w_acc[y0:y1, x0:x1, 0] += gauss
 
     nonzero = w_acc[..., 0] > 1e-8
     out = np.zeros_like(canvas)
-    out[nonzero] = canvas[nonzero] / w_acc[nonzero]
+    if view_mat is None:
+        out[nonzero] = canvas[nonzero] / w_acc[nonzero]
+    else:
+        alpha = np.minimum(w_acc[nonzero], 1.0)
+        out[nonzero] = (canvas[nonzero] / w_acc[nonzero]) * alpha
     return np.clip(out, 0.0, 1.0).astype(np.float32)
 
 
