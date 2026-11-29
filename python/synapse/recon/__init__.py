@@ -54,7 +54,9 @@ from synapse.recon.gs_quantizer import (
     QuantizationMetrics,
     Quantized3DGS,
     dequantize_3dgs,
+    pack_fulgur_gaussian_splat_points,
     quantize_3dgs,
+    render_3dgs_preview,
 )
 from synapse.recon.io import (
     VideoMetadata,
@@ -160,10 +162,12 @@ __all__ = [
     "load_gltf_gaussian_splat",
     "load_ply_3dgs",
     "load_video_frames",
+    "pack_fulgur_gaussian_splat_points",
     "prune_floating_islands",
     "quad_remesh",
     "quantize_3dgs",
     "refine_pose_6dof",
+    "render_3dgs_preview",
     "save_ply_3dgs",
     "select_adaptive_keyframes",
     "surface_roughness_var",

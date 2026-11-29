@@ -379,3 +379,104 @@ def test_pr201_colab_runner_e6_twin_benchmark(tmp_path: Path) -> None:
     assert e6["seam_delta_e00"] <= 2.0
     assert (ckpt_dir / "e6_metrics.json").is_file()
     _ = Any, SimpleNamespace
+
+
+def test_pack_fulgur_gaussian_splat_points_byte_layout() -> None:
+    """PR-RU08b: 256B GaussianSplatPoint packer enforces [1,2,3,0] quat & channel-major SH."""
+    from synapse.recon.gs_quantizer import pack_fulgur_gaussian_splat_points
+
+    xyz = np.array([[1.25, -2.5, 3.75], [0.1, 0.2, 0.3]], dtype=np.float32)
+    scales = np.array([[0.11, 0.22, 0.33], [0.4, 0.5, 0.6]], dtype=np.float32)
+    # Cloud stores (w, x, y, z) -> must swizzle to C++ (x, y, z, w)
+    rots_wxyz = np.array([[0.7, 0.1, -0.2, 0.3], [1.0, 0.0, 0.0, 0.0]], dtype=np.float32)
+    opacities = np.array([0.85, 0.42], dtype=np.float32)
+    sh_dc = np.array([[2.0, 3.0, 4.0], [0.5, 0.6, 0.7]], dtype=np.float32)
+    sh_rest = np.zeros((2, 15, 3), dtype=np.float32)
+    for k in range(15):
+        sh_rest[0, k, 0] = 10.0 + float(k)  # R[1..15]
+        sh_rest[0, k, 1] = 30.0 + float(k)  # G[1..15]
+        sh_rest[0, k, 2] = 50.0 + float(k)  # B[1..15]
+
+    cloud = GaussianSplatCloud(
+        xyz=xyz,
+        sh_dc=sh_dc,
+        sh_rest=sh_rest,
+        scales=scales,
+        rotations=rots_wxyz,
+        opacities=opacities,
+    )
+    packed = pack_fulgur_gaussian_splat_points(cloud)
+    assert packed.dtype == np.uint8
+    assert packed.shape == (2, 256)
+
+    rec = np.frombuffer(packed.tobytes(), dtype="<f4").reshape(2, 64)
+    np.testing.assert_allclose(rec[0, 0:4], [1.25, -2.5, 3.75, 0.85])
+    np.testing.assert_allclose(rec[0, 4:8], [0.11, 0.22, 0.33, 0.0])
+    np.testing.assert_allclose(rec[0, 8:12], [0.1, -0.2, 0.3, 0.7])  # (x, y, z, w)
+    # Channel-major SH: R at 12..27, G at 28..43, B at 44..59
+    assert float(rec[0, 12]) == pytest.approx(2.0)
+    assert float(rec[0, 28]) == pytest.approx(3.0)
+    assert float(rec[0, 44]) == pytest.approx(4.0)
+    np.testing.assert_allclose(rec[0, 13:28], [10.0 + k for k in range(15)])
+    np.testing.assert_allclose(rec[0, 29:44], [30.0 + k for k in range(15)])
+    np.testing.assert_allclose(rec[0, 45:60], [50.0 + k for k in range(15)])
+    np.testing.assert_allclose(rec[:, 60:64], 0.0)
+
+
+def test_render_3dgs_preview_fulgur_fail_closed_and_live_gpu_parity() -> None:
+    """PR-RU08b: backend='fulgur' rejects NULL/missing and agrees with NumPy Oracle on live Vulkan."""
+    from enum import IntEnum
+
+    from synapse.bridge.fulgur_bridge import has_fulgur
+    from synapse.errors import ExitCode
+    from synapse.recon.gs_quantizer import render_3dgs_preview
+
+    cloud = GaussianSplatCloud(
+        xyz=np.array([[0.35, 0.25, 0.0]], dtype=np.float32),
+        sh_dc=np.array([[3.0, 0.5, 0.2]], dtype=np.float32),
+        sh_rest=None,
+        scales=np.array([[0.18, 0.18, 0.18]], dtype=np.float32),
+        rotations=np.array([[1.0, 0.0, 0.0, 0.0]], dtype=np.float32),
+        opacities=np.array([0.95], dtype=np.float32),
+    )
+
+    class _FakeBackend(IntEnum):
+        NULL = 3
+
+    with pytest.raises(BackendUnavailableError) as exc_null:
+        render_3dgs_preview(
+            cloud,
+            width=48,
+            height=48,
+            backend="fulgur",
+            device=SimpleNamespace(backend=_FakeBackend.NULL),
+        )
+    assert exc_null.value.exit_code == ExitCode.BACKEND_UNAVAILABLE
+
+    cam = {"position": [0.0, 0.0, 3.0], "rotation_xyzw": [0.0, 0.0, 0.0, 1.0], "fov_deg": 60.0}
+    np_img = render_3dgs_preview(cloud, width=48, height=48, camera=cam, backend="numpy")
+    assert np_img.shape == (48, 48, 3)
+
+    if not has_fulgur():
+        pytest.skip("fulgur Python bindings not importable")
+
+    try:
+        gpu_img = render_3dgs_preview(cloud, width=48, height=48, camera=cam, backend="fulgur")
+    except BackendUnavailableError:
+        pytest.skip("Non-NULL fulgur Vulkan/GPU driver not available on host")
+
+    assert gpu_img.shape == (48, 48, 3)
+    gpu_bg = gpu_img[0, 0]
+    gpu_mask = np.linalg.norm(gpu_img - gpu_bg, axis=-1) > 0.05
+    np_mask = np.linalg.norm(np_img, axis=-1) > 0.05
+    assert np.any(gpu_mask) and np.any(np_mask)
+
+    gy, gx = np.where(gpu_mask)
+    ny, nx = np.where(np_mask)
+    centroid_err = float(np.hypot(gy.mean() - ny.mean(), gx.mean() - nx.mean()))
+    assert centroid_err <= 3.0, f"GPU vs NumPy 3DGS centroid shifted by {centroid_err:.2f}px"
+
+    inter = float(np.sum(gpu_mask & np_mask))
+    union = float(np.sum(gpu_mask | np_mask))
+    iou = inter / max(union, 1.0)
+    assert iou >= 0.70, f"GPU vs NumPy 3DGS mask IoU too low: {iou:.3f}"

@@ -20,6 +20,7 @@ from synapse.errors import BackendUnavailableError
 __all__ = [
     "FulgurHeadlessAovProvider",
     "has_fulgur",
+    "render_gaussian_splats",
 ]
 
 _NULL_BACKEND_INT = 3
@@ -197,16 +198,20 @@ class FulgurHeadlessAovProvider:
                     kind_arg = getattr(aov_enum, norm)
             except Exception:
                 pass
-        raw = rg.readback_aov_ex(kind_arg, dev, self.width, self.height)
+        try:
+            raw = rg.readback_aov_ex(kind_arg, dev)
+        except TypeError:
+            raw = rg.readback_aov_ex(kind_arg, dev, self.width, self.height)
         return np.asarray(raw)
 
     def readback_pin(self, pin_name: str, *, as_float: bool = True) -> np.ndarray:
         """Read back a named RenderGraph output pin."""
         rg, dev = self._require_rg_and_device()
-        if as_float:
-            raw = rg.readback_pin_float(pin_name, dev, self.width, self.height)
-        else:
-            raw = rg.readback_pin(pin_name, dev, self.width, self.height)
+        fn = rg.readback_pin_float if as_float else rg.readback_pin
+        try:
+            raw = fn(pin_name, dev)
+        except TypeError:
+            raw = fn(pin_name, dev, self.width, self.height)
         return np.asarray(raw)
 
     def readback_cryptomatte_r32u(self, pin_name: str = "Picking.entity_id") -> np.ndarray:
@@ -259,3 +264,113 @@ class FulgurHeadlessAovProvider:
 
     def __exit__(self, *_exc: object) -> None:
         self.close()
+
+
+def render_gaussian_splats(
+    packed_points: np.ndarray,
+    point_count: int,
+    *,
+    width: int = 48,
+    height: int = 48,
+    sh_degree: int = 3,
+    camera_position: tuple[float, float, float] = (0.0, 0.0, 3.0),
+    camera_rotation_xyzw: tuple[float, float, float, float] = (0.0, 0.0, 0.0, 1.0),
+    fov_deg: float = 50.0,
+    device: Any = None,
+    backend: Any = None,
+) -> np.ndarray:
+    """Render external 256B-packed ``GaussianSplatPoint`` records via ``fulgur.GaussianSplatPass``.
+
+    Fails closed with :class:`~synapse.errors.BackendUnavailableError` (exit 30)
+    whenever ``fulgur`` or a non-NULL GPU/Lavapipe backend is unavailable.
+    """
+    packed = np.ascontiguousarray(packed_points, dtype=np.uint8)
+    if point_count <= 0:
+        return np.zeros((height, width, 3), dtype=np.float32)
+
+    with FulgurHeadlessAovProvider(
+        backend=backend,
+        device=device,
+        width=width,
+        height=height,
+    ) as prov:
+        dev = prov._device
+        try:
+            from fulgur import RenderGraph
+            from fulgur.buffer import Buffer
+            from fulgur.scene import GpuScene
+            from fulgur.types import BufferDesc, BufferUsage, MemoryUsage
+        except Exception as exc:
+            raise BackendUnavailableError(
+                f"Upstream 'fulgur' bindings incomplete for 3DGS GPU preview: {exc}",
+                agent_fix_hint="Ensure fulgur bindings match Horizon 15 PR-RU08a.",
+            ) from exc
+
+        ssbo: Any = None
+        gpu_scene: Any = None
+        graph: Any = None
+        try:
+            ssbo = Buffer(
+                dev,
+                BufferDesc(
+                    size=max(256, int(packed.nbytes)),
+                    usage=BufferUsage.STORAGE | BufferUsage.TRANSFER_DST,
+                    memory_usage=MemoryUsage.CPU_TO_GPU,
+                    debug_name="Synapse3DGSExternalSSBO",
+                ),
+            )
+            ssbo.write(packed)
+
+            scene_ir = {
+                "schemaVersion": 2,
+                "name": "synapse_3dgs_preview",
+                "cameraTracks": [
+                    {
+                        "name": "preview_cam",
+                        "cameraIndex": -1,
+                        "keyframes": [
+                            {
+                                "timeSec": 0.0,
+                                "position": [float(x) for x in camera_position],
+                                "rotationXYZW": [float(q) for q in camera_rotation_xyzw],
+                                "fovDeg": float(fov_deg),
+                            }
+                        ],
+                        "fps": 24.0,
+                        "heroTimeSec": 0.0,
+                    }
+                ],
+                "activeCameraTrack": 0,
+            }
+            gpu_scene = GpuScene.from_scene_ir(scene_ir, dev, auto_upload_gpu=True)
+            graph = RenderGraph(enable_contract_audit=False)
+            graph.add_pass(
+                "Splat",
+                "GaussianSplatPass",
+                {
+                    "point_count": int(point_count),
+                    "sh_degree": int(sh_degree),
+                    "depth_sort": True,
+                    "antialiased": True,
+                },
+            )
+            graph.mark_output("Splat.splat_color")
+            graph.bind_external_gaussians("Splat", ssbo, int(point_count))
+            graph.compile(dev)
+            graph.execute(scene=gpu_scene, device=dev, width=width, height=height)
+            prov.attach_render_graph(graph)
+            rgba = prov.readback_pin("Splat.splat_color", as_float=True)
+            return np.clip(np.asarray(rgba[..., :3], dtype=np.float32), 0.0, 1.0)
+        finally:
+            if graph is not None:
+                if hasattr(graph, "bind_external_gaussians"):
+                    try:
+                        graph.bind_external_gaussians("Splat", None, 0)
+                    except Exception:
+                        pass
+                if hasattr(graph, "destroy"):
+                    graph.destroy()
+            if ssbo is not None and hasattr(ssbo, "destroy"):
+                ssbo.destroy()
+            if gpu_scene is not None and hasattr(gpu_scene, "destroy"):
+                gpu_scene.destroy()
