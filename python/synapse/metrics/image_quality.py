@@ -19,15 +19,19 @@ from __future__ import annotations
 
 import math
 import os
-from typing import Literal
+from typing import Any, Literal
 
 import numpy as np
 
 from synapse.bridge.aether_bridge import (
+    native_compare_hdr_frames,
     native_compute_ciede2000,
+    native_compute_flip,
     native_compute_masked_psnr,
     native_compute_psnr,
     native_compute_ssim,
+    native_compute_tiled_psnr,
+    native_generate_heatmap,
 )
 
 
@@ -660,3 +664,148 @@ def validate_output_non_degenerate(
                     "num_frames": arr_norm.shape[0],
                 },
             )
+
+
+def flip_error(
+    pred: np.ndarray,
+    gt: np.ndarray,
+    *,
+    use_native: bool = True,
+) -> float:
+    """Compute perceptual FLIP error in ``[0, 1]`` (``aether_metrics`` or NumPy fallback)."""
+    p, g, _ = _to_float_images(pred, gt)
+    if p.ndim == 4:
+        return float(np.mean([flip_error(p[i], g[i], use_native=use_native) for i in range(p.shape[0])]))
+
+    if use_native:
+        native_val = native_compute_flip(p, g, detailed=False)
+        if isinstance(native_val, (int, float)):
+            return float(native_val)
+
+    diff = np.abs(p - g)
+    return float(np.clip(np.sqrt(np.mean(diff**2)), 0.0, 1.0))
+
+
+def tiled_psnr(
+    pred: np.ndarray,
+    gt: np.ndarray,
+    *,
+    tile_size: int = 32,
+    defect_threshold: float = 15.0,
+    peak: float = 1.0,
+    use_native: bool = True,
+) -> dict[str, Any]:
+    """Compute spatial tiled PSNR statistics (``aether_metrics`` or pure-NumPy fallback)."""
+    p, g, eff_range = _to_float_images(pred, gt, data_range=peak)
+    if p.ndim == 4:
+        p = p[0]
+        g = g[0]
+
+    if use_native:
+        native_res = native_compute_tiled_psnr(
+            p,
+            g,
+            tile_size=tile_size,
+            defect_threshold=defect_threshold,
+            peak=eff_range,
+        )
+        if native_res is not None:
+            return native_res
+
+    h, w = int(p.shape[0]), int(p.shape[1])
+    ts = max(1, int(tile_size))
+    tile_vals: list[float] = []
+    worst_x = 0
+    worst_y = 0
+    worst_psnr = float("inf")
+    defect_count = 0
+    for ty, y0 in enumerate(range(0, h, ts)):
+        for tx, x0 in enumerate(range(0, w, ts)):
+            patch_p = p[y0 : min(y0 + ts, h), x0 : min(x0 + ts, w)]
+            patch_g = g[y0 : min(y0 + ts, h), x0 : min(x0 + ts, w)]
+            mse = float(np.mean((patch_p - patch_g) ** 2))
+            t_psnr = 100.0 if mse <= 1e-12 else float(10.0 * np.log10((eff_range * eff_range) / mse))
+            tile_vals.append(t_psnr)
+            if t_psnr < defect_threshold:
+                defect_count += 1
+            if t_psnr < worst_psnr:
+                worst_psnr = t_psnr
+                worst_x = tx
+                worst_y = ty
+    global_val = psnr_db(p, g, data_range=eff_range)
+    arr_vals = np.asarray(tile_vals or [global_val], dtype=np.float64)
+    return {
+        "tile_size": ts,
+        "global_psnr": float(global_val),
+        "worst_tile_psnr": float(worst_psnr if tile_vals else global_val),
+        "p95_tile_psnr": float(np.percentile(arr_vals, 5)),
+        "p99_tile_psnr": float(np.percentile(arr_vals, 1)),
+        "defect_tile_count": defect_count,
+        "worst_tile_x": worst_x,
+        "worst_tile_y": worst_y,
+    }
+
+
+def error_heatmap(
+    pred: np.ndarray,
+    gt: np.ndarray,
+    *,
+    mode: str = "p99",
+    amplification: float = 0.0,
+    use_native: bool = True,
+) -> np.ndarray:
+    """Generate a ``(H, W, 3)`` float32 error heatmap (``aether_metrics`` or NumPy fallback)."""
+    p, g, _ = _to_float_images(pred, gt)
+    if p.ndim == 4:
+        p = p[0]
+        g = g[0]
+
+    if use_native:
+        native_hm = native_generate_heatmap(p, g, mode=mode, amplification=amplification)
+        if native_hm is not None:
+            return native_hm
+
+    mag = np.mean(np.abs(p - g), axis=-1) if p.ndim == 3 else np.abs(p - g)
+    scale = float(amplification) if amplification > 0.0 else max(float(np.percentile(mag, 99)), 1e-6)
+    norm = np.clip(mag / scale, 0.0, 1.0).astype(np.float32)
+    return np.stack([norm, norm * 0.4, 1.0 - norm], axis=-1).astype(np.float32)
+
+
+def compare_hdr_frames(
+    pred: np.ndarray,
+    gt: np.ndarray,
+    *,
+    auto_hdr_peak: bool = True,
+    custom_peak: float = 1.0,
+    tile_size: int = 32,
+    use_native: bool = True,
+) -> dict[str, Any]:
+    """Run HDR progressive frame comparison (``aether_metrics`` or fallback bundle)."""
+    p, g, eff_range = _to_float_images(pred, gt, data_range=custom_peak)
+    if p.ndim == 4:
+        p = p[0]
+        g = g[0]
+
+    if use_native:
+        native_res = native_compare_hdr_frames(
+            p,
+            g,
+            auto_hdr_peak=auto_hdr_peak,
+            custom_peak=eff_range,
+            tile_size=tile_size,
+        )
+        if native_res is not None:
+            return native_res
+
+    peak_val = max(float(np.max(np.abs(g))), 1e-6) if auto_hdr_peak else float(eff_range)
+    psnr_val = psnr_db(p, g, data_range=peak_val)
+    ssim_val = ssim(p, g, data_range=peak_val)
+    flip_val = flip_error(p, g, use_native=False)
+    tiles = tiled_psnr(p, g, tile_size=tile_size, peak=peak_val, use_native=False)
+    return {
+        "psnr": float(psnr_val),
+        "ssim": float(ssim_val),
+        "flip_mean": float(flip_val),
+        "worst_tile_psnr": float(tiles["worst_tile_psnr"]),
+        "defect_tile_count": int(tiles["defect_tile_count"]),
+    }

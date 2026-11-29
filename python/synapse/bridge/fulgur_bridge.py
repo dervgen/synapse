@@ -1,0 +1,217 @@
+"""Tier-0 lazy bridge to optional upstream ``fulgur`` real-time RHI / RenderGraph.
+
+All imports of ``fulgur`` are strictly deferred until runtime use so cold
+``import synapse`` never pulls GPU shared libraries. Explicitly fails closed
+(exit 30 :class:`~synapse.errors.BackendUnavailableError`) whenever
+``Backend.NULL`` is supplied or resolved.
+"""
+
+from __future__ import annotations
+
+import importlib
+from typing import Any
+
+import numpy as np
+
+from synapse.errors import BackendUnavailableError
+
+__all__ = [
+    "FulgurHeadlessAovProvider",
+    "has_fulgur",
+]
+
+_NULL_BACKEND_INT = 3
+
+
+def has_fulgur() -> bool:
+    """Return ``True`` iff the upstream ``fulgur`` Python package is importable."""
+    try:
+        importlib.import_module("fulgur")
+        return True
+    except Exception:
+        return False
+
+
+def _is_null_backend(backend: Any) -> bool:
+    """Return ``True`` if *backend* represents ``fulgur.types.Backend.NULL``."""
+    if backend is None:
+        return False
+    name = getattr(backend, "name", None)
+    if isinstance(name, str) and name.upper() == "NULL":
+        return True
+    if isinstance(backend, bool):
+        return False
+    if isinstance(backend, int):
+        return int(backend) == _NULL_BACKEND_INT
+    if isinstance(backend, str):
+        norm = backend.strip().lower()
+        return norm in {"null", "backend.null", "3"}
+    val = getattr(backend, "value", None)
+    if isinstance(val, int) and not isinstance(val, bool):
+        return int(val) == _NULL_BACKEND_INT
+    return False
+
+
+def _resolve_device_backend(device: Any) -> Any:
+    for attr in ("backend", "backend_type"):
+        if hasattr(device, attr):
+            val = getattr(device, attr)
+            return val() if callable(val) else val
+    config = getattr(device, "config", None)
+    if config is not None and hasattr(config, "backend"):
+        return config.backend
+    return None
+
+
+class FulgurHeadlessAovProvider:
+    """Fail-closed wrapper around ``fulgur`` headless GPU Device & RenderGraph readback."""
+
+    def __init__(
+        self,
+        *,
+        backend: Any = None,
+        device: Any = None,
+        render_graph: Any = None,
+        width: int = 256,
+        height: int = 256,
+        lazy: bool = False,
+    ) -> None:
+        if _is_null_backend(backend):
+            raise BackendUnavailableError(
+                "FulgurHeadlessAovProvider rejects Backend.NULL; offscreen AOV capture requires "
+                "a non-NULL hardware or Lavapipe GPU backend.",
+                agent_fix_hint=(
+                    "Select Backend.VULKAN (or Lavapipe ICD), Backend.D3D12, or Backend.METAL."
+                ),
+            )
+        if device is not None and _is_null_backend(_resolve_device_backend(device)):
+            raise BackendUnavailableError(
+                "Supplied fulgur Device uses Backend.NULL, which is forbidden for headless AOV export.",
+                agent_fix_hint="Construct fulgur.Device with a non-NULL GPU/Lavapipe backend.",
+            )
+
+        self.width = int(width)
+        self.height = int(height)
+        self._requested_backend = backend
+        self._device = device
+        self._render_graph = render_graph
+        self._owns_device = False
+
+        if not lazy and self._device is None:
+            self.connect()
+
+    def connect(self) -> None:
+        """Create or validate the underlying non-NULL ``fulgur.Device``."""
+        if self._device is not None:
+            if _is_null_backend(_resolve_device_backend(self._device)):
+                raise BackendUnavailableError(
+                    "Resolved fulgur Device uses Backend.NULL (forbidden).",
+                    agent_fix_hint="Provide a non-NULL fulgur Device (Vulkan/Lavapipe/D3D12/Metal).",
+                )
+            return
+
+        try:
+            fulgur_mod = importlib.import_module("fulgur")
+            types_mod = importlib.import_module("fulgur.types")
+        except Exception as exc:
+            raise BackendUnavailableError(
+                f"Upstream 'fulgur' Python bindings are unavailable: {exc}",
+                agent_fix_hint="Build/install fulgur Python bindings before running Track-B export.",
+            ) from exc
+
+        backend_cls = getattr(types_mod, "Backend", None)
+        dev_cls = getattr(fulgur_mod, "Device", None)
+        if dev_cls is None:
+            raise BackendUnavailableError(
+                "Imported 'fulgur' module does not expose Device.",
+                agent_fix_hint="Ensure fulgur bindings match C-ABI v0.x/Horizon 15.",
+            )
+
+        chosen_backend = self._requested_backend
+        if chosen_backend is None and backend_cls is not None:
+            chosen_backend = getattr(backend_cls, "VULKAN", None)
+        if _is_null_backend(chosen_backend):
+            raise BackendUnavailableError(
+                "FulgurHeadlessAovProvider rejects Backend.NULL.",
+                agent_fix_hint="Use Vulkan, D3D12, or Metal backend.",
+            )
+
+        try:
+            dev_cfg_cls = getattr(types_mod, "DeviceConfig", None)
+            if dev_cfg_cls is not None and chosen_backend is not None:
+                cfg = dev_cfg_cls(backend=chosen_backend, headless=True)
+                dev = dev_cls(cfg)
+            elif chosen_backend is not None:
+                dev = dev_cls(backend=chosen_backend, headless=True)
+            else:
+                dev = dev_cls()
+        except Exception as exc:
+            raise BackendUnavailableError(
+                f"Failed to initialize headless fulgur GPU Device: {exc}",
+                agent_fix_hint=(
+                    "Ensure a Vulkan/Lavapipe, D3D12, or Metal GPU driver is available."
+                ),
+            ) from exc
+
+        if _is_null_backend(_resolve_device_backend(dev)):
+            raise BackendUnavailableError(
+                "Headless fulgur Device resolved to Backend.NULL, refusing silent fallback.",
+                agent_fix_hint="Configure VK_ICD_FILENAMES for Lavapipe or a hardware GPU driver.",
+            )
+
+        self._device = dev
+        self._owns_device = True
+
+    def attach_render_graph(self, render_graph: Any) -> None:
+        """Bind an active compiled ``fulgur.RenderGraph`` instance for readback."""
+        self._render_graph = render_graph
+
+    def _require_rg_and_device(self) -> tuple[Any, Any]:
+        self.connect()
+        if self._render_graph is None:
+            raise BackendUnavailableError(
+                "No compiled fulgur.RenderGraph attached to FulgurHeadlessAovProvider.",
+                agent_fix_hint="Pass render_graph=... or call attach_render_graph(rg) first.",
+            )
+        return self._render_graph, self._device
+
+    def readback_aov(self, aov_kind: int | str) -> np.ndarray:
+        """Read back an AOV channel from the bound ``fulgur.RenderGraph``."""
+        rg, dev = self._require_rg_and_device()
+        kind_arg: Any = aov_kind
+        if isinstance(aov_kind, str):
+            norm = aov_kind.strip().upper()
+            try:
+                types_mod = importlib.import_module("fulgur.types")
+                aov_enum = getattr(types_mod, "AOVKind", None)
+                if aov_enum is not None and hasattr(aov_enum, norm):
+                    kind_arg = getattr(aov_enum, norm)
+            except Exception:
+                pass
+        raw = rg.readback_aov_ex(kind_arg, dev, self.width, self.height)
+        return np.asarray(raw)
+
+    def readback_pin(self, pin_name: str, *, as_float: bool = True) -> np.ndarray:
+        """Read back a named RenderGraph output pin."""
+        rg, dev = self._require_rg_and_device()
+        if as_float:
+            raw = rg.readback_pin_float(pin_name, dev, self.width, self.height)
+        else:
+            raw = rg.readback_pin(pin_name, dev, self.width, self.height)
+        return np.asarray(raw)
+
+    def close(self) -> None:
+        """Release owned device resources if initialized."""
+        if self._owns_device and self._device is not None:
+            destroy = getattr(self._device, "destroy", None) or getattr(self._device, "close", None)
+            if callable(destroy):
+                destroy()
+        self._device = None
+        self._owns_device = False
+
+    def __enter__(self) -> FulgurHeadlessAovProvider:
+        self.connect()
+        return self
+
+    def __exit__(self, *_exc: object) -> None:
+        self.close()

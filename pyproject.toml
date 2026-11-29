@@ -140,6 +140,11 @@ module = [
     "transformers.*",
     "aether_traceboard",
     "aether_traceboard.*",
+    "caelum",
+    "caelum.*",
+    "_caelum_core",
+    "fulgur",
+    "fulgur.*",
 ]
 ignore_missing_imports = true
 

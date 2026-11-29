@@ -10,6 +10,7 @@ Public API:
     - ACEScg colour science utilities in ``synapse.style.aces_color``.
 """
 
+from synapse.style.aces_color import ocio_color_transform, tonemap_hdr_aces
 from synapse.style.descriptor import StyleDescriptor
 from synapse.style.extractor import (
     extract_style_fgpp_intrinsic,
@@ -25,7 +26,9 @@ __all__ = [
     "StyleDescriptor",
     "extract_style_fgpp_intrinsic",
     "extract_style_optical",
+    "ocio_color_transform",
     "save_style_profile_yaml",
     "to_engine_light_overrides",
     "to_style_profile_dict",
+    "tonemap_hdr_aces",
 ]

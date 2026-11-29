@@ -24,9 +24,13 @@ from synapse.metrics.fgpp_fidelity import (
 )
 from synapse.metrics.image_quality import (
     ciede2000,
+    compare_hdr_frames,
+    error_heatmap,
+    flip_error,
     lpips,
     psnr_db,
     ssim,
+    tiled_psnr,
     validate_output_non_degenerate,
 )
 from synapse.metrics.perceptual import (
@@ -103,6 +107,10 @@ __all__ = [
     "ssim",
     "ciede2000",
     "lpips",
+    "flip_error",
+    "tiled_psnr",
+    "error_heatmap",
+    "compare_hdr_frames",
     "validate_output_non_degenerate",
     # roundtrip
     "add_s_norm",
