@@ -16,7 +16,7 @@ stale_after: 2027-11-29T00:00:00Z
 >   - `dervgen/fulgur` @ `44dfc22f`（含 `DifferentiableRasterResidualPass`、`FgppPackager`、`PickingPass`、`GaussianSplatPass::setGaussians`、`c_api.h`）
 > - **修订日期**: `2026-11-29` · **操作模型标识**: `[gemini4]`
 > - **涉及仓库**: `sautille-stroke/synapse` · `dervgen/aether` · `dervgen/caelum-core` · `dervgen/fulgur`
-> - **交付规模**: 📋 **规划就绪（`Horizon 15` · `M61–M63` · `Wave 54–56` · `10 逻辑 PR (PR-RU01 ~ PR-RU10)` / `16 必选 + 1 可选跨仓原子子 PR`）**
+> - **交付规模**: ✅ **已全量合入封板（`Horizon 15` · `M61–M63` · `Wave 54–56` · `10/10 逻辑 PR (PR-RU01 ~ PR-RU10)` / `16 必选 + 1 可选跨仓原子子 PR`）**
 
 > [!IMPORTANT]
 > **执行铁律（与 [`AGENTS.md`](../../AGENTS.md) 对齐）**：

@@ -393,6 +393,7 @@ class TestPrepareDatasetsTrackACaelumProbe:
         assert (out_dir / "beauty_000000.exr").is_file()
         assert (out_dir / "frame_000000.exr").is_file()
 
+    @pytest.mark.external_data
     def test_tier_a1_caelum_batch_session_live_or_skip(self, tmp_path: Path) -> None:
         """Tier A1 probes caelum.engine.FGPPBatchSession, bakes 15ch EXR + beauty GT, and passes CLI validate."""
         from synapse.cli import main as cli_main
@@ -423,6 +424,7 @@ class TestPrepareDatasetsTrackACaelumProbe:
         assert (out_dir / "beauty_000000.exr").is_file()
 
         seq = import_fgpp(out_dir, lazy=False)
+        assert isinstance(seq, FGPPSequence)
         assert seq.num_frames == 3
         f1 = seq.frames[1]
         assert f1.depth is not None and float(np.min(f1.depth)) > 0.0

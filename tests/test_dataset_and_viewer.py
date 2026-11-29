@@ -431,6 +431,7 @@ class TestViewerXSSPrevention:
         assert "\\u003e" in content, "> should be escaped as \\u003e"
         assert "\\u0026" in content, "& should be escaped as \\u0026"
 
+    @pytest.mark.external_data
     def test_load_model_obj_and_gltf_without_trimesh(
         self, tmp_path: Any, monkeypatch: pytest.MonkeyPatch
     ) -> None:

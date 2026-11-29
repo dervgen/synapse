@@ -168,6 +168,7 @@ def test_pr198_slang_ad_dispatch_and_fail_closed(monkeypatch: pytest.MonkeyPatch
     assert res.to_dict()["inverse_backend"] == "fulgur_slang_ad"
 
 
+@pytest.mark.external_data
 def test_ru04_fulgur_diff_raster_wire_and_live_execution() -> None:
     """PR-RU04b: Wire FulgurSlangADRendererAdapter to real fulgur.diff_raster when available."""
     import importlib
@@ -423,6 +424,7 @@ def test_pack_fulgur_gaussian_splat_points_byte_layout() -> None:
     np.testing.assert_allclose(rec[:, 60:64], 0.0)
 
 
+@pytest.mark.external_data
 def test_render_3dgs_preview_fulgur_fail_closed_and_live_gpu_parity() -> None:
     """PR-RU08b: backend='fulgur' rejects NULL/missing and agrees with NumPy Oracle on live Vulkan."""
     from enum import IntEnum
