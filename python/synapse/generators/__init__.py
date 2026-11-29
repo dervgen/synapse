@@ -3,7 +3,7 @@
 Direct consumers should import ``DatasetConfig`` and ``DatasetGenerator`` from
 ``synapse.bench.dataset_gen``, colorizers from ``synapse.bench.dataset_visualizer``,
 and ``SoftwareRasterizer`` from ``synapse.render_core``. Planned for formal removal
-in ``v6.0.0``.
+in ``v7.0.0``.
 """
 
 from __future__ import annotations

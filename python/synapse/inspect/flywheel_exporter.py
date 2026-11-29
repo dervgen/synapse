@@ -254,8 +254,9 @@ def run_targeted_refinement(
             "Manifold check is required (require_manifold_check=True), "
             "but no manifold_check_fn was provided.",
             agent_fix_hint=(
-                "Provide a manifold_check_fn callback from vg_bridge "
-                "to verify watertightness and volume breathing."
+                "Provide a manifold_check_fn callback from SynapseReconBackend "
+                "(synapse.recon.backend) or synapse.recon.geometry to verify "
+                "watertightness and volume breathing."
             ),
         )
 

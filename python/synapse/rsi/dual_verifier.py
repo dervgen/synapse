@@ -245,7 +245,7 @@ class DualVerifierEngine:
                 agent_fix_hint=(
                     "Provide all required physics metrics: "
                     + ", ".join(required_keys)
-                    + ". Run vg_bridge / fgpp_fidelity to "
+                    + ". Run SynapseReconBackend / fgpp_fidelity to "
                     "compute them."
                 ),
             )
