@@ -268,6 +268,74 @@ def _sha256_file(path: Path) -> str:
     return h.hexdigest()
 
 
+def _build_box_mesh_arrays(
+    hx: float, hy: float, hz: float
+) -> tuple[list[float], list[float], list[float], list[int]]:
+    """Build a closed 24-vertex box mesh (pos, norm, uv, indices) for Fulgur GpuScene."""
+    faces_spec = [
+        ((0.0, 0.0, 1.0), [(-hx, -hy, hz), (hx, -hy, hz), (hx, hy, hz), (-hx, hy, hz)]),
+        ((0.0, 0.0, -1.0), [(hx, -hy, -hz), (-hx, -hy, -hz), (-hx, hy, -hz), (hx, hy, -hz)]),
+        ((1.0, 0.0, 0.0), [(hx, -hy, hz), (hx, -hy, -hz), (hx, hy, -hz), (hx, hy, hz)]),
+        ((-1.0, 0.0, 0.0), [(-hx, -hy, -hz), (-hx, -hy, hz), (-hx, hy, hz), (-hx, hy, -hz)]),
+        ((0.0, 1.0, 0.0), [(-hx, hy, hz), (hx, hy, hz), (hx, hy, -hz), (-hx, hy, -hz)]),
+        ((0.0, -1.0, 0.0), [(-hx, -hy, -hz), (hx, -hy, -hz), (hx, -hy, hz), (-hx, -hy, hz)]),
+    ]
+    positions: list[float] = []
+    normals: list[float] = []
+    uvs: list[float] = []
+    indices: list[int] = []
+    uv_quad = [(0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0)]
+    for f_idx, (nrm, corners) in enumerate(faces_spec):
+        base = f_idx * 4
+        for c_idx, corner in enumerate(corners):
+            positions.extend(corner)
+            normals.extend(nrm)
+            uvs.extend(uv_quad[c_idx])
+        indices.extend([base, base + 1, base + 2, base, base + 2, base + 3])
+    return positions, normals, uvs, indices
+
+
+def _compute_lookat_view_and_vulkan_proj(
+    eye: tuple[float, float, float],
+    target: tuple[float, float, float],
+    up: tuple[float, float, float],
+    fov_y_deg: float,
+    width: int,
+    height: int,
+    z_near: float,
+    z_far: float,
+) -> tuple[list[float], list[float]]:
+    """Build column-major 4x4 RH view and Forward-Z Vulkan [0,1] projection matrices."""
+    eye_v = np.asarray(eye, dtype=np.float64)
+    tgt_v = np.asarray(target, dtype=np.float64)
+    up_v = np.asarray(up, dtype=np.float64)
+    fwd = tgt_v - eye_v
+    fwd = fwd / max(float(np.linalg.norm(fwd)), 1e-12)
+    right = np.cross(fwd, up_v)
+    right = right / max(float(np.linalg.norm(right)), 1e-12)
+    cam_up = np.cross(right, fwd)
+
+    R = np.stack([right, cam_up, -fwd], axis=0)
+    t = -R @ eye_v
+    view_row = np.eye(4, dtype=np.float64)
+    view_row[:3, :3] = R
+    view_row[:3, 3] = t
+
+    aspect = float(max(width, 1)) / float(max(height, 1))
+    f_len = 1.0 / max(math.tan(math.radians(fov_y_deg) * 0.5), 1e-8)
+    proj_row = np.zeros((4, 4), dtype=np.float64)
+    proj_row[0, 0] = f_len / aspect
+    proj_row[1, 1] = -f_len
+    proj_row[2, 2] = -z_far / max(z_far - z_near, 1e-6)
+    proj_row[2, 3] = -(z_far * z_near) / max(z_far - z_near, 1e-6)
+    proj_row[3, 2] = -1.0
+
+    return (
+        view_row.T.reshape(-1).tolist(),
+        proj_row.T.reshape(-1).tolist(),
+    )
+
+
 def _try_export_fulgur_in_process(
     out_dir: Path,
     num_frames: int,
@@ -286,20 +354,6 @@ def _try_export_fulgur_in_process(
     if not has_fulgur():
         return False
 
-    # Probe non-NULL Vulkan/Lavapipe headless device via fail-closed FulgurHeadlessAovProvider.
-    os.environ.setdefault("SDL_VIDEODRIVER", "dummy")
-    env = dict(os.environ)
-    if "VK_ICD_FILENAMES" not in env:
-        for icd_path in (
-            "/usr/share/vulkan/icd.d/lvp_icd.x86_64.json",
-            "/usr/share/vulkan/icd.d/lvp_icd.json",
-            "/usr/lib/x86_64-linux-gnu/vulkan/icd.d/lvp_icd.json",
-            "/usr/local/share/vulkan/icd.d/lvp_icd.x86_64.json",
-        ):
-            if Path(icd_path).is_file():
-                os.environ["VK_ICD_FILENAMES"] = icd_path
-                break
-
     try:
         from fulgur import RenderGraph
         from fulgur.render_graph import (
@@ -311,34 +365,63 @@ def _try_export_fulgur_in_process(
     except Exception:
         return False
 
+    prev_sdl_video = os.environ.get("SDL_VIDEODRIVER")
+    prev_vk_icd = os.environ.get("VK_ICD_FILENAMES")
+    created_dir = not out_dir.exists()
+    os.environ.setdefault("SDL_VIDEODRIVER", "dummy")
+    if "VK_ICD_FILENAMES" not in os.environ:
+        for icd_path in (
+            "/usr/share/vulkan/icd.d/lvp_icd.x86_64.json",
+            "/usr/share/vulkan/icd.d/lvp_icd.json",
+            "/usr/lib/x86_64-linux-gnu/vulkan/icd.d/lvp_icd.json",
+            "/usr/local/share/vulkan/icd.d/lvp_icd.x86_64.json",
+        ):
+            if Path(icd_path).is_file():
+                os.environ["VK_ICD_FILENAMES"] = icd_path
+                break
+
+    succeeded = False
     try:
         with FulgurHeadlessAovProvider(backend="vulkan", width=width, height=height) as prov:
             dev = prov._device
             gpu_scene: Any = None
             graph: Any = None
             try:
-                scene_ir = {
-                    "schemaVersion": 2,
-                    "name": "fulgur_in_process_fgpp",
-                    "cameraTracks": [
-                        {
-                            "name": "hero",
-                            "cameraIndex": -1,
-                            "keyframes": [
-                                {
-                                    "timeSec": 0.0,
-                                    "position": [0.0, 1.5, 4.5],
-                                    "rotationXYZW": [0.0, 0.0, 0.0, 1.0],
-                                    "fovDeg": 50.0,
-                                }
-                            ],
-                            "fps": 24.0,
-                            "heroTimeSec": 0.0,
-                        }
-                    ],
-                    "activeCameraTrack": 0,
-                }
-                gpu_scene = GpuScene.from_scene_ir(scene_ir, dev, auto_upload_gpu=True)
+                gpu_scene = GpuScene.create_empty(dev)
+                box_pos, box_nrm, box_uv, box_idx = _build_box_mesh_arrays(0.55, 0.55, 0.55)
+                floor_pos, floor_nrm, floor_uv, floor_idx = _build_box_mesh_arrays(4.5, 0.1, 4.5)
+                hero_mesh_idx = gpu_scene.add_mesh(box_pos, box_nrm, box_uv, box_idx)
+                floor_mesh_idx = gpu_scene.add_mesh(floor_pos, floor_nrm, floor_uv, floor_idx)
+
+                def _col_major_translate(tx: float, ty: float, tz: float) -> list[float]:
+                    return [
+                        1.0, 0.0, 0.0, 0.0,
+                        0.0, 1.0, 0.0, 0.0,
+                        0.0, 0.0, 1.0, 0.0,
+                        tx, ty, tz, 1.0,
+                    ]
+
+                gpu_scene.upsert_entity(1, _col_major_translate(-0.7, 0.65, 0.0), hero_mesh_idx, 0)
+                gpu_scene.set_entity_material(
+                    1, base_color=(0.82, 0.24, 0.18, 1.0), metallic=0.1, roughness=0.35
+                )
+                gpu_scene.upsert_entity(2, _col_major_translate(0.95, 0.55, -0.3), hero_mesh_idx, 0)
+                gpu_scene.set_entity_material(
+                    2, base_color=(0.88, 0.86, 0.80, 1.0), metallic=0.9, roughness=0.12
+                )
+                gpu_scene.upsert_entity(3, _col_major_translate(0.0, -0.1, 0.0), floor_mesh_idx, 0)
+                gpu_scene.set_entity_material(
+                    3, base_color=(0.45, 0.45, 0.45, 1.0), metallic=0.0, roughness=0.75
+                )
+                gpu_scene.set_light(
+                    1,
+                    light_type=0,
+                    color=(1.0, 0.96, 0.90),
+                    intensity=3.2,
+                    direction=(-0.45, -0.78, -0.43),
+                    position=(3.0, 5.0, 3.0),
+                )
+
                 graph = RenderGraph(enable_contract_audit=False)
                 graph.add_pass("GBuffer", "GBufferPass")
                 graph.add_pass("Lighting", "DeferredLightingPass")
@@ -359,18 +442,41 @@ def _try_export_fulgur_in_process(
                     direct_radiance_pin="Lighting.hdr_color",
                     cryptomatte_id_pin="Picking.entity_id",
                 )
+                fov_deg = 50.0
+                z_near = 0.1
+                z_far = 500.0
+                target = (0.0, 0.45, 0.0)
+                up = (0.0, 1.0, 0.0)
                 cams: list[Any] = []
                 out_dir.mkdir(parents=True, exist_ok=True)
                 for idx in range(num_frames):
+                    angle = 0.12 * idx
+                    eye = (4.2 * math.sin(angle), 1.8, 4.2 * math.cos(angle))
+                    gpu_scene.set_camera_override(
+                        position=eye,
+                        target=target,
+                        up=up,
+                        yfov_rad=math.radians(fov_deg),
+                        znear=z_near,
+                        zfar=z_far,
+                    )
+                    hero_y = 0.65 + 0.12 * math.sin(0.35 * idx)
+                    gpu_scene.set_entity_transform(1, _col_major_translate(-0.7 + 0.04 * idx, hero_y, 0.0))
                     graph.execute(scene=gpu_scene, device=dev, width=width, height=height)
+
+                    view_col, proj_col = _compute_lookat_view_and_vulkan_proj(
+                        eye, target, up, fov_deg, width, height, z_near, z_far
+                    )
                     cam = FgppCameraParams(
                         frame_index=idx,
                         timestamp_sec=idx / 24.0,
                         is_physical_anchor=(idx % 48 == 0),
                         reverse_z=False,
-                        fov_y_deg=50.0,
-                        z_near_m=0.1,
-                        z_far_m=500.0,
+                        fov_y_deg=fov_deg,
+                        z_near_m=z_near,
+                        z_far_m=z_far,
+                        world_to_camera=view_col,
+                        projection_matrix=proj_col,
                     )
                     cams.append(cam)
                     prov.export_fgpp_frame(
@@ -389,7 +495,8 @@ def _try_export_fulgur_in_process(
                     and f0.cryptomatte_id is not None
                     and len(np.unique(f0.cryptomatte_id)) >= 2
                 )
-                return bool(has_geo)
+                succeeded = bool(has_geo)
+                return succeeded
             finally:
                 # Destroy child GPU objects BEFORE FulgurHeadlessAovProvider closes Device.
                 if graph is not None and hasattr(graph, "destroy"):
@@ -399,6 +506,17 @@ def _try_export_fulgur_in_process(
     except (BackendUnavailableError, RuntimeError, OSError, Exception) as exc:
         logger.info("In-process fulgur GPU FGPP unavailable (%s); trying binary/fallback.", exc)
         return False
+    finally:
+        if prev_sdl_video is None:
+            os.environ.pop("SDL_VIDEODRIVER", None)
+        else:
+            os.environ["SDL_VIDEODRIVER"] = prev_sdl_video
+        if prev_vk_icd is None:
+            os.environ.pop("VK_ICD_FILENAMES", None)
+        else:
+            os.environ["VK_ICD_FILENAMES"] = prev_vk_icd
+        if not succeeded and created_dir and out_dir.exists():
+            shutil.rmtree(out_dir, ignore_errors=True)
 
 
 def _export_fulgur_course102(
@@ -442,6 +560,10 @@ def _export_fulgur_course102(
         return
 
     bin_path = fulgur_repo / "bazel-bin" / "course" / "102-pbr-direct"
+    if not bin_path.is_file() and os.name == "nt":
+        win_bin = fulgur_repo / "bazel-bin" / "course" / "102-pbr-direct.exe"
+        if win_bin.is_file():
+            bin_path = win_bin
     if not bin_path.is_file():
         if not build_fulgur:
             if require_real_fulgur:

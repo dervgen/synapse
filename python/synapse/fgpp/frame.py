@@ -335,7 +335,7 @@ def normalize_fgpp_metadata_dict(raw: dict[str, Any]) -> dict[str, Any]:
             if fov_val is None:
                 pm_flat = fr.get("proj_matrix_col_major") or fr.get("projection_matrix")
                 if isinstance(pm_flat, (list, tuple)) and len(pm_flat) == 16:
-                    sy = float(pm_flat[5])
+                    sy = abs(float(pm_flat[5]))
                     if sy > 1e-8 and math.isfinite(sy):
                         fov_val = 2.0 * math.degrees(math.atan(1.0 / sy))
             if fov_val is not None:
@@ -390,6 +390,44 @@ def _validate_view_matrix_so3(view_row: np.ndarray, frame_id: int | str) -> None
             f"Frame {frame_id}: rotation matrix orthogonality error ||R^T R - I||_F = {ortho_err:.6e} > 1e-5.",
             agent_fix_hint="Ensure camera rotation matrix R satisfies R^T R = I.",
         )
+
+
+def extract_intrinsics_from_proj_row(
+    proj_row: np.ndarray,
+    width: int,
+    height: int,
+    *,
+    default_fov_deg: float = 60.0,
+) -> tuple[float, float, float, float, float]:
+    """Recover pinhole ``(fx, fy, cx, cy, fov_y_deg)`` from a 4×4 row-major projection matrix.
+
+    Supports symmetric and off-axis principal points (``cx = (1 - p02) * W / 2``)
+    as well as Vulkan Y-flipped projections (``p11 < 0``, inverting ``p12`` sign).
+    """
+    fov_deg = float(default_fov_deg) if default_fov_deg > 0 else 60.0
+    half_rad = math.radians(fov_deg) * 0.5
+    fy = (float(height) * 0.5) / max(math.tan(half_rad), 1e-8) if height > 0 else 0.0
+    fx = fy
+    cx = float(width) * 0.5 if width > 0 else 0.0
+    cy = float(height) * 0.5 if height > 0 else 0.0
+
+    p00 = float(proj_row[0, 0])
+    p11 = float(proj_row[1, 1])
+    p02 = float(proj_row[0, 2])
+    p12 = float(proj_row[1, 2])
+
+    if abs(p00) > 1e-8 and math.isfinite(p00) and width > 0:
+        fx = abs(p00) * float(width) * 0.5
+        if math.isfinite(p02):
+            cx = (1.0 - p02) * float(width) * 0.5
+    if abs(p11) > 1e-8 and math.isfinite(p11) and height > 0:
+        fy = abs(p11) * float(height) * 0.5
+        fov_deg = math.degrees(2.0 * math.atan(float(height) / (2.0 * fy)))
+        if math.isfinite(p12):
+            # Vulkan Y-flip negates row 1 (p11 < 0), inverting p12's sign.
+            cy = ((1.0 - p12) if p11 < 0.0 else (1.0 + p12)) * float(height) * 0.5
+
+    return fx, fy, cx, cy, fov_deg
 
 
 @dataclass
@@ -591,25 +629,11 @@ class FGPPSequence:
                 if "proj_matrix_col_major" in fr and len(fr["proj_matrix_col_major"]) == 16:
                     col_proj = np.array(fr["proj_matrix_col_major"], dtype=np.float64)
                     proj_row = col_proj.reshape((4, 4)).T
-                    p00, p11 = proj_row[0, 0], proj_row[1, 1]
-                    p02, p12 = proj_row[0, 2], proj_row[1, 2]
+                    fx, fy, cx, cy, fov_deg = extract_intrinsics_from_proj_row(
+                        proj_row, width, height, default_fov_deg=fov_deg
+                    )
                     p22, p23 = proj_row[2, 2], proj_row[2, 3]
                     convention = CameraConvention.detect(proj_row)
-
-                    if abs(p00) > 1e-6 and width > 0:
-                        fx = abs(p00) * float(width) / 2.0
-                    if abs(p11) > 1e-6 and height > 0:
-                        fy = abs(p11) * float(height) / 2.0
-                        fov_deg = math.degrees(2.0 * math.atan(float(height) / (2.0 * fy)))
-
-                    if width > 0:
-                        cx = (1.0 - p02) * float(width) / 2.0
-                    if height > 0:
-                        # Vulkan Y-flip negates row 1 (p11 < 0), inverting p12's sign.
-                        if p11 < 0.0:
-                            cy = (1.0 - p12) * float(height) / 2.0
-                        else:
-                            cy = (1.0 + p12) * float(height) / 2.0
 
                     # Near and far reconstruction based on convention
                     if convention == CameraConvention.FULGUR_INF_REVERSED_Z:
