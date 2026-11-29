@@ -101,7 +101,26 @@ def _cmd_fgpp_validate(args: argparse.Namespace) -> dict[str, Any]:
             agent_fix_hint=(f"Run the FGPP exporter to generate metadata.json in '{fgpp_dir}'."),
         )
 
-    raw = json.loads(meta_path.read_text(encoding="utf-8"))
+    raw_loaded = json.loads(meta_path.read_text(encoding="utf-8"))
+    if not isinstance(raw_loaded, dict):
+        raise ContractValidationError(
+            f"Invalid metadata.json root in {fgpp_dir}: expected JSON object.",
+            agent_fix_hint="Regenerate metadata.json with a top-level JSON object.",
+        )
+
+    from synapse.fgpp.frame import normalize_fgpp_metadata_dict
+
+    raw_schema = raw_loaded.get("schema_version", "")
+    try:
+        raw = normalize_fgpp_metadata_dict(raw_loaded)
+    except ContractValidationError as exc:
+        raise ContractValidationError(
+            f"Schema version mismatch: expected '{FGPP_SCHEMA_VERSION}', got '{raw_schema}'",
+            agent_fix_hint=(
+                "Re-export with a compatible FGPP producer "
+                f"(expected schema '{FGPP_SCHEMA_VERSION}')."
+            ),
+        ) from exc
 
     # Schema version check
     schema_ver = raw.get("schema_version", "")
