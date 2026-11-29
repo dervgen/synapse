@@ -244,6 +244,27 @@ class TestReconDelight:
         # Constant ambient term Y0 is positive
         assert (basis[:, 0] > 0.0).all()
 
+    def test_sh_basis_aether_geo_parity_and_fallback(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        """L2 SH basis agrees closely between native aether_geo and math.sqrt float64 fallback."""
+        from synapse.bridge import aether_bridge
+
+        rng = np.random.default_rng(7)
+        normals = rng.normal(size=(5, 7, 3))
+        # Include an unnormalized vector to verify normalization parity
+        normals[0, 0] = [3.0, 4.0, 0.0]
+
+        with monkeypatch.context() as mp:
+            mp.setattr(aether_bridge, "get_aether_geo", lambda: None)
+            py_basis = evaluate_spherical_harmonics_basis(normals)
+
+        assert py_basis.shape == (5, 7, 9)
+        assert py_basis.dtype == np.float64
+
+        if aether_bridge.has_aether_geo():
+            native_basis = evaluate_spherical_harmonics_basis(normals)
+            assert native_basis.shape == (5, 7, 9)
+            np.testing.assert_allclose(native_basis, py_basis, atol=1e-6)
+
     def test_delight_recovers_clean_albedo(self) -> None:
         """De-lighting attenuates directional shading shadows."""
         h, w = 32, 32
