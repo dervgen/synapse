@@ -1061,10 +1061,22 @@ class TestAetherStyleContract:
             assert (style_dir / required_hdr).is_file(), (
                 f"Expected DESIGN-0043-01 header missing: {style_dir / required_hdr}"
             )
+        # After aether#640, implementations may live in .h or src/*.cc — check both.
+        style_src_dir = aether_root / "style" / "src"
         validator_text = (style_dir / "style_validator.h").read_text(encoding="utf-8")
-        assert "saturation_boost, -1.0f, 2.0f" in validator_text
+        if style_src_dir.is_dir():
+            for cc in style_src_dir.glob("style_validator*.cc"):
+                validator_text += cc.read_text(encoding="utf-8")
+        assert "saturation_boost, -1.0f, 2.0f" in validator_text, (
+            "saturation_boost range check not found in style_validator .h or .cc"
+        )
         interp_text = (style_dir / "style_interpolator.h").read_text(encoding="utf-8")
-        assert "lerpColorOklab" in interp_text
+        if style_src_dir.is_dir():
+            for cc in style_src_dir.glob("style_interpolator*.cc"):
+                interp_text += cc.read_text(encoding="utf-8")
+        assert "lerpColorOklab" in interp_text, (
+            "lerpColorOklab not found in style_interpolator .h or .cc"
+        )
 
         fgpp_header = aether_root / "fgpp" / "include" / "aether" / "fgpp" / "fgpp_types.h"
         cmd = [

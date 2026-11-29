@@ -32,7 +32,7 @@ __all__ = [
     "SoftwareRasterizer",
 ]
 
-SUNSET_VERSION = "6.0.0"
+SUNSET_VERSION = "7.0.0"
 
 _DEPRECATION_MSG = (
     "synapse.generators.rasterizer is deprecated and scheduled for removal in "
