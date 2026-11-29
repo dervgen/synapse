@@ -20,6 +20,7 @@ from synapse.bridge import (
     decompose_noise_and_bias,
     detect_fireflies,
     has_caelum_metrics,
+    has_firefly_detector,
     has_fulgur,
     native_acescg_to_linear,
     native_compare_hdr_frames,
@@ -184,7 +185,7 @@ class TestCaelumBridge:
         img = np.ones((32, 32, 3), dtype=np.float32) * 0.5
         img[8, 8] = 50.0  # firefly spike
         ff = detect_fireflies(img)
-        if aether_bridge.has_aether_metrics() or has_caelum_metrics():
+        if has_firefly_detector():
             assert ff is not None
             assert int(ff.get("count", ff.get("firefly_count", 0))) >= 1
         if has_caelum_metrics():
@@ -204,6 +205,60 @@ class TestCaelumBridge:
         rm_mock = compute_outlier_clipped_relmse(img, img)
         assert nb_mock is not None and nb_mock["noise"] == pytest.approx(0.01)
         assert rm_mock is not None and rm_mock["rel_mse"] == pytest.approx(0.004)
+
+    def test_has_firefly_detector_decoupled_from_caelum_metrics(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        from synapse.bridge import caelum_bridge
+
+        img = np.ones((16, 16, 3), dtype=np.float32) * 0.5
+        fake_cm_no_ff = SimpleNamespace(
+            _caelum_diag=object(),
+            decompose_noise_and_bias=lambda _r, _t, sigma=2.5: {"noise": 0.01},
+        )
+        monkeypatch.setitem(sys.modules, "caelum.metrics", fake_cm_no_ff)
+        monkeypatch.setattr(caelum_bridge, "get_aether_metrics", lambda: None)
+        monkeypatch.setattr(caelum_bridge, "has_caelum", lambda: False)
+        assert has_caelum_metrics() is True
+        assert has_firefly_detector() is False
+        assert detect_fireflies(img) is None
+
+        fake_cm_with_ff = SimpleNamespace(
+            _caelum_diag=object(),
+            detect_fireflies=lambda _arr, _ts, _lr: {"count": 2, "mask": []},
+        )
+        monkeypatch.setitem(sys.modules, "caelum.metrics", fake_cm_with_ff)
+        assert has_firefly_detector() is True
+        res = detect_fireflies(img)
+        assert res is not None and res["count"] == 2
+
+    def test_probe_caelum_backend_restores_sys_path_on_failure_and_restore(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        import scripts.prepare_datasets as prep
+
+        fake_repo = tmp_path / "fake_caelum_repo"
+        pkg = fake_repo / "caelum"
+        pkg.mkdir(parents=True)
+        (pkg / "__init__.py").write_text("Engine = object\nScene = object\n", encoding="utf-8")
+        (pkg / "_native.py").write_text("def get_backend():\n    return None\n", encoding="utf-8")
+
+        for mod_name in ("caelum", "caelum.engine", "caelum._native"):
+            monkeypatch.delitem(sys.modules, mod_name, raising=False)
+        monkeypatch.setattr(sys, "path", list(sys.path))
+
+        mod, has_batch, reason = prep._probe_caelum_backend(fake_repo)
+        assert mod is None and has_batch is False
+        assert "unavailable" in reason.lower()
+        assert str(fake_repo) not in sys.path
+
+        # Even when native backend succeeds, restore_sys_path=True keeps sys.path clean.
+        (pkg / "_native.py").write_text("def get_backend():\n    return object()\n", encoding="utf-8")
+        for mod_name in ("caelum", "caelum.engine", "caelum._native"):
+            monkeypatch.delitem(sys.modules, mod_name, raising=False)
+        mod2, _hb2, reason2 = prep._probe_caelum_backend(fake_repo, restore_sys_path=True)
+        assert mod2 is not None and reason2 == "ok"
+        assert str(fake_repo) not in sys.path
 
     def test_ocio_transform_strict_raises_and_mock_succeeds(
         self, monkeypatch: pytest.MonkeyPatch

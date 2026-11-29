@@ -60,6 +60,7 @@ from synapse.bridge.caelum_bridge import (
     has_caelum,
     has_caelum_metrics,
     has_caelum_ocio,
+    has_firefly_detector,
 )
 from synapse.bridge.diffusion_renderer import (
     DiffRendererMode,
@@ -192,6 +193,7 @@ __all__ = [
     "has_caelum",
     "has_caelum_metrics",
     "has_caelum_ocio",
+    "has_firefly_detector",
     "has_fulgur",
     "native_acescg_to_linear",
     "native_compact_mesh",

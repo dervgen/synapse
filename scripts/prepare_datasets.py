@@ -756,15 +756,24 @@ def _build_long_horizon_97f_from_base(
     (out_97f_dir / "metadata.json").write_text(json.dumps(meta_97, indent=2), encoding="utf-8")
 
 
-def _probe_caelum_backend(caelum_repo: Path) -> tuple[Any | None, bool, str]:
+def _probe_caelum_backend(
+    caelum_repo: Path,
+    *,
+    restore_sys_path: bool = False,
+) -> tuple[Any | None, bool, str]:
     """Probe the in-process ``caelum`` native path-tracer and ``FGPPBatchSession``.
 
     Returns ``(caelum_module_or_none, has_fgpp_batch_session, status_reason)``.
     Never raises if ``caelum`` or its native C++/CUDA extension is unavailable.
+    When ``restore_sys_path`` is ``True`` or probing fails, any ``sys.path``
+    entry inserted by this helper is removed before returning.
     """
     repo_str = str(caelum_repo)
+    inserted_path = False
     if (caelum_repo / "caelum").is_dir() and repo_str not in sys.path:
         sys.path.insert(0, repo_str)
+        inserted_path = True
+    succeeded = False
     try:
         caelum_mod = importlib.import_module("caelum")
         try:
@@ -781,8 +790,15 @@ def _probe_caelum_backend(caelum_repo: Path) -> tuple[Any | None, bool, str]:
         get_backend = getattr(native_mod, "get_backend", None)
         if callable(get_backend) and get_backend() is None:
             return None, False, "Native C++/CUDA extension (_caelum_core) unavailable"
+        succeeded = True
     except Exception as exc:
         return None, False, f"{type(exc).__name__}: {exc}"
+    finally:
+        if inserted_path and (restore_sys_path or not succeeded):
+            try:
+                sys.path.remove(repo_str)
+            except ValueError:
+                pass
 
     has_batch = (
         hasattr(caelum_mod, "FGPPBatchSession") and hasattr(caelum_mod, "FGPPBatchConfig")
