@@ -871,6 +871,81 @@ def _check_horizon14_contracts() -> list[str]:
     return errs
 
 
+def _check_horizon15_contracts() -> list[str]:
+    """Validate Horizon 15 (M61-M64) cross-repo bridges, FGPP helpers, and v6.1.0 parity."""
+    import dataclasses
+    import tomllib
+
+    errs: list[str] = []
+    try:
+        import synapse
+        import synapse.bridge as br
+        from synapse.fgpp.frame import extract_intrinsics_from_proj_row
+        from synapse.recon.loop.mitsuba_optimizer import InverseOptimResult
+    except Exception as exc:
+        errs.append(f"Horizon 15 import failure: {exc}")
+        return errs
+
+    pyproject_ver = str(
+        tomllib.loads((_REPO_ROOT / "pyproject.toml").read_text(encoding="utf-8"))[
+            "project"
+        ]["version"]
+    )
+    if synapse.__version__ != pyproject_ver:
+        errs.append(
+            f"Version mismatch: synapse.__version__={synapse.__version__!r} vs pyproject.toml={pyproject_ver!r}"
+        )
+    parts = tuple(int(x) for x in synapse.__version__.split(".")[:3])
+    if parts < (6, 1, 0):
+        errs.append(f"Version {synapse.__version__!r} below Horizon 15 floor (6, 1, 0)")
+
+    required_bridge_exports = (
+        "has_aether_metrics",
+        "has_aether_geo",
+        "has_aether_color",
+        "has_aether_animation",
+        "has_aether_compress",
+        "native_compute_flip",
+        "native_compute_tiled_psnr",
+        "native_generate_heatmap",
+        "native_compare_hdr_frames",
+        "native_tonemap_image",
+        "native_linear_to_acescg",
+        "native_acescg_to_linear",
+        "native_evaluate_sh_basis",
+        "native_evaluate_sh_irradiance",
+        "native_rotate_sh",
+        "native_cryptomatte_name_hash_u32",
+        "native_simplify_mesh",
+        "native_compact_mesh",
+        "native_load_mesh",
+        "has_caelum",
+        "has_caelum_metrics",
+        "has_firefly_detector",
+        "has_caelum_ocio",
+        "detect_fireflies",
+        "decompose_noise_and_bias",
+        "compute_outlier_clipped_relmse",
+        "apply_ocio_transform",
+        "has_fulgur",
+        "FulgurHeadlessAovProvider",
+        "render_gaussian_splats",
+    )
+    missing = [name for name in required_bridge_exports if not hasattr(br, name)]
+    if missing:
+        errs.append(f"Missing Horizon 15 bridge exports: {missing}")
+
+    if not callable(extract_intrinsics_from_proj_row):
+        errs.append("extract_intrinsics_from_proj_row must be callable")
+
+    field_names = {f.name for f in dataclasses.fields(InverseOptimResult)}
+    for required_field in ("used_slang_kernel", "execution_device"):
+        if required_field not in field_names:
+            errs.append(f"InverseOptimResult missing required field {required_field!r}")
+
+    return errs
+
+
 # ---------------------------------------------------------------------------
 # CLI entry point
 # ---------------------------------------------------------------------------
@@ -1029,6 +1104,17 @@ def main(argv: list[str] | None = None) -> int:
             print(f"  FAIL: {e}")
     else:
         print("  OK: Horizon 14 contracts, exports, version parity, and >=50 scenarios verified")
+
+    # --- Section 7: Horizon 15 cross-repo bridges & v6.1.0 gates ---
+    print()
+    print("=== Horizon 15 contract & bridge parity check ===")
+    h15_errors = _check_horizon15_contracts()
+    all_errors.extend(h15_errors)
+    if h15_errors:
+        for e in h15_errors:
+            print(f"  FAIL: {e}")
+    else:
+        print("  OK: Horizon 15 bridges, FGPP helpers, and v6.1.0 parity verified")
 
     print()
     if all_errors:

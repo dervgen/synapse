@@ -35,3 +35,11 @@ class TestHorizon14ReleaseSeal:
         assert len(list_scenarios()) >= 50
         rc = wire_guard_main(["--check"])
         assert rc == 0
+
+    def test_horizon15_semver_floor_and_contract_gates(self) -> None:
+        """Validate Horizon 15 bridge exports, InverseOptimResult telemetry, and v6.1.0 floor."""
+        from tools.wire_guard import _check_horizon15_contracts
+
+        major, minor, patch = (int(x) for x in synapse.__version__.split(".")[:3])
+        assert (major, minor, patch) >= (6, 1, 0)
+        assert _check_horizon15_contracts() == []

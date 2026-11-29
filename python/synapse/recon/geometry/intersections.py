@@ -19,7 +19,7 @@ def check_self_intersections(
 
     Uses spatial hashing (uniform voxel grid) as a broad-phase filter and an
     exact plane-distance + coplanar 2D SAT + Möller–Trumbore segment-piercing
-    narrow phase matching ``csrc/geometry/src/mesh_checks.cc`` 100%.
+    narrow phase matching ``@aether//geo`` (``aether::geo::check_self_intersections``) 100%.
     Adjacent face pairs (sharing ≥ 1 vertex) are skipped.
 
     This is the **Python Oracle** reference implementation — correctness over
