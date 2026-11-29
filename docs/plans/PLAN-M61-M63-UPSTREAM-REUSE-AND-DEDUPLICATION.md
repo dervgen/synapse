@@ -170,7 +170,7 @@ flowchart LR
 <a id="pr-ru08"></a>
 ### `PR-RU08`: `fulgur` `GaussianSplatPass` 支持外部点云上传与 `gs_quantizer` 可选 GPU 预览
 - **目标仓库**: `dervgen/fulgur` + `sautille-stroke/synapse` · **Worktree 分支**: `feat/ru08-gaussian-splat-external-buffer` · **预估规模**: `fulgur` ~260 LOC + `synapse` ~140 LOC
-- **解决痛点**: [`gs_quantizer.py`](../../python/synapse/recon/gs_quantizer.py) 目前用纯 NumPy 实现 `render_3dgs_preview`；而 `fulgur` 虽然拥有完整的 GPU 排序光栅 `GaussianSplatPass`（已在 `render_graph.py` `KNOWN_PASS_TYPES` 注册），但 `` `../fulgur/engine/renderer/src/graph_assembler_vfx.cc` `` 仅允许用 `point_count` 内部生成测试数据，Python 侧无法把 `synapse` 重建/反量化后的 `GaussianSplatCloud` 送入 GPU 渲染。
+- **解决痛点**: [`gs_quantizer.py`](../../python/synapse/recon/gs_quantizer.py) 目前用纯 NumPy 实现 `render_3dgs_preview`；而 `fulgur` 虽然拥有完整的 GPU 排序光栅 `GaussianSplatPass`（已在 `render_graph.py` `KNOWN_PASS_TYPES` 注册），但 C++ Pass 层的 `bindExternalGaussians()` 接口在 `` `../fulgur/engine/renderer/src/graph_assembler_vfx.cc` `` 的装配路径中未被调用（仅使用 `point_count` 内部生成），且未在 `c_api.h` 或 Python 绑定中暴露，因此 Python 侧无法把 `synapse` 重建/反量化后的 `GaussianSplatCloud` 送入 GPU 渲染。
 - **精确改动清单**:
   1. **上游 `fulgur` PR**：在 `GaussianSplatPass` / `GraphAssembler` 与 `c_api.h` 新增外部 `GaussianSplatPoint` 缓冲区绑定与更新接口（与 `gs_quantizer.py` 对齐 256 B/splat 结构或标准化 SOA 上传接口）。
   2. **下游 `synapse` PR**：为 `gs_quantizer.py` 预览函数增加 `backend="auto" | "fulgur" | "numpy"` 参数（GPU 可用且传入 `"fulgur"` 时交由 `fulgur.RenderGraph` 渲染）；保持 [`gltf_splat.py`](../../python/synapse/recon/gltf_splat.py)（`.glb` / SPZ v2 / `.ply` 编解码）完全留在 `synapse`。
@@ -212,7 +212,7 @@ flowchart LR
 ## 6. M61–M63 全局验收门禁（封板标准）
 
 | 门禁 | 验收范围与执行命令 | 门槛条件 |
-| :---: |---|---|---|
+| :---: | :--- | :--- |
 | **G-RU1** | 零 GPU 日常回归（`ubuntu24` & CI）：`pytest tests/ -m 'not slow' -q`、`mypy --strict`、`ruff check` | 0 fail / 0 skip（在对应依赖下）、`import synapse` 零隐式导入 `fulgur`/`caelum` |
 | **G-RU2** | Track-A 真值生成：`python scripts/prepare_datasets.py --require-real-caelum`（有 `caelum` 环境） | 真实输出 15ch EXR (`34 B/px`) + Beauty EXR，`provenance == "caelum_path_tracer"` |
 | **G-RU3** | 跨仓能力去重完成度：检查 `FulgurSlangADRendererAdapter`、SH 评估、QEM `simplify`、Cryptomatte 哈希 | 虚假模块名清零，原生绑定可用时性能与数值双轨一致性测试通过 |
