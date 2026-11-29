@@ -209,6 +209,7 @@ class TestSoftwareRasterizerBasics:
             else:
                 sys.modules["aether_geo"] = prev
 
+    @pytest.mark.external_data
     def test_entity_hash_live_aether_geo_parity(self) -> None:
         """Live aether_geo.cryptomatte_name_hash_u32 matches pure-Python Psyop MD5 oracle."""
         from synapse.bridge.aether_bridge import get_aether_geo

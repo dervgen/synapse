@@ -224,6 +224,7 @@ def _write_minimal_gltf_quad(path: Path) -> None:
 # ---------------------------------------------------------------------------
 
 
+@pytest.mark.external_data
 def test_ru_gate_cryptomatte_md5_parity() -> None:
     """Bit-exact Psyop Cryptomatte MD5 hash parity across aether, caelum, and synapse."""
     aether_geo = _require_module("aether_geo", "cryptomatte_name_hash_u32")
@@ -249,6 +250,7 @@ def test_ru_gate_cryptomatte_md5_parity() -> None:
         )
 
 
+@pytest.mark.external_data
 def test_ru_gate_l2_sh_basis_irradiance_and_rotation_parity(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -291,6 +293,7 @@ def test_ru_gate_l2_sh_basis_irradiance_and_rotation_parity(
         assert abs(norm_rot - norm_orig) <= 1e-5
 
 
+@pytest.mark.external_data
 def test_ru_gate_qem_simplify_manifold_and_chamfer_parity() -> None:
     """meshoptimizer QEM + vertex compaction matches topology and Chamfer <= 5% diag."""
     _require_module("aether_geo", "simplify_mesh")
@@ -328,6 +331,7 @@ def test_ru_gate_qem_simplify_manifold_and_chamfer_parity() -> None:
     assert int(np.max(f_comp)) == len(v_comp) - 1
 
 
+@pytest.mark.external_data
 def test_ru_gate_mesh_load_obj_and_gltf_no_trimesh(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
@@ -380,6 +384,7 @@ def test_ru_gate_mesh_load_obj_and_gltf_no_trimesh(
     assert bench_mesh.num_faces == 2
 
 
+@pytest.mark.external_data
 def test_ru_gate_fulgur_diff_raster_albedo_optimization_parity() -> None:
     """fulgur.diff_raster inverse albedo matches AnalyticUVInverseOptimizer within 1 dB."""
     _require_module("fulgur.diff_raster", "optimize_albedo")
@@ -468,6 +473,7 @@ def test_ru_gate_fulgur_diff_raster_albedo_optimization_parity() -> None:
     assert isinstance(res_fulgur.used_slang_kernel, bool)
 
 
+@pytest.mark.external_data
 def test_ru_gate_track_a_and_track_b_fgpp_e2e_and_r32u_lossless(tmp_path: Path) -> None:
     """Track-A FGPPBatchSession & Track-B Lavapipe RenderGraph pass strict validation."""
     _require_module("OpenEXR")
@@ -580,6 +586,7 @@ def test_ru_gate_track_a_and_track_b_fgpp_e2e_and_r32u_lossless(tmp_path: Path) 
     assert cli_main(["fgpp", "validate", str(track_b_dir), "--check-exr"]) == 0
 
 
+@pytest.mark.external_data
 def test_ru_gate_3dgs_256b_pack_and_live_gpu_preview_parity() -> None:
     """256B GaussianSplatPoint packing and live Lavapipe preview match NumPy Oracle."""
     _require_module("fulgur.render_graph", "RenderGraph.bind_external_gaussians")
@@ -720,7 +727,6 @@ def test_ru_gate_fail_closed_exits_30_and_50(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """Explicit upstream/GPU requests fail closed with deterministic ExitCode 30 / 50."""
-    fulgur = _require_module("fulgur", "Backend")
     from synapse.bridge import fulgur_bridge
     from synapse.errors import BackendUnavailableError, ExitCode
     from synapse.recon.gs_quantizer import (
@@ -734,10 +740,6 @@ def test_ru_gate_fail_closed_exits_30_and_50(
         mitsuba_optimizer,
     )
 
-    with pytest.raises(BackendUnavailableError) as exc_null:
-        fulgur_bridge.FulgurHeadlessAovProvider(backend=fulgur.Backend.NULL, width=16, height=16)
-    assert exc_null.value.exit_code == int(ExitCode.BACKEND_UNAVAILABLE) == 30
-
     cloud = GaussianSplatCloud(
         xyz=np.zeros((1, 3), dtype=np.float32),
         sh_dc=np.ones((1, 3), dtype=np.float32),
@@ -745,10 +747,29 @@ def test_ru_gate_fail_closed_exits_30_and_50(
         rotations=np.array([[1.0, 0.0, 0.0, 0.0]], dtype=np.float32),
         opacities=np.array([1.0], dtype=np.float32),
     )
-    packed = pack_fulgur_gaussian_splat_points(cloud)
-    with pytest.raises(BackendUnavailableError) as exc_3dgs_null:
-        fulgur_bridge.render_gaussian_splats(packed, 1, backend=fulgur.Backend.NULL)
-    assert exc_3dgs_null.value.exit_code == 30
+
+    fulgur_mod: Any = None
+    try:
+        imported_fulgur = importlib.import_module("fulgur")
+        if hasattr(imported_fulgur, "Backend"):
+            fulgur_mod = imported_fulgur
+    except Exception:
+        fulgur_mod = None
+
+    if _is_strict_upstream() and fulgur_mod is None:
+        pytest.fail(f"{_REQUIRE_ENV}=1 but 'fulgur.Backend' is unavailable")
+
+    if fulgur_mod is not None:
+        with pytest.raises(BackendUnavailableError) as exc_null:
+            fulgur_bridge.FulgurHeadlessAovProvider(
+                backend=fulgur_mod.Backend.NULL, width=16, height=16
+            )
+        assert exc_null.value.exit_code == int(ExitCode.BACKEND_UNAVAILABLE) == 30
+
+        packed = pack_fulgur_gaussian_splat_points(cloud)
+        with pytest.raises(BackendUnavailableError) as exc_3dgs_null:
+            fulgur_bridge.render_gaussian_splats(packed, 1, backend=fulgur_mod.Backend.NULL)
+        assert exc_3dgs_null.value.exit_code == 30
 
     with monkeypatch.context() as mp:
         mp.setitem(sys.modules, "fulgur", None)
