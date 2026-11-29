@@ -72,6 +72,9 @@ class InverseOptimResult:
             or limit.
         converged: ``True`` if converged within the threshold.
         backend_used: Identifier of the optimization backend executed.
+        used_slang_kernel: Honest indicator of whether a GPU Slang kernel
+            executed (``False`` for ``fulgur.diff_raster`` C++ fallback,
+            ``None`` when not applicable).
     """
 
     albedo_map: np.ndarray  # (R, R, 3) float32
@@ -81,6 +84,7 @@ class InverseOptimResult:
     iterations_run: int = 0
     converged: bool = False
     backend_used: str = "analytic_cpu"
+    used_slang_kernel: bool | None = None
 
 
 # ---------------------------------------------------------------------------
@@ -580,27 +584,33 @@ class MitsubaInverseOptimizer:
 
 
 # ---------------------------------------------------------------------------
-# FulgurSlangADRendererAdapter (PR-198: headless Slang [Differentiable] pass)
+# FulgurSlangADRendererAdapter (backed by fulgur.diff_raster C ABI)
 # ---------------------------------------------------------------------------
 
 
-def _probe_fulgur_slang_module() -> Any:
-    """Attempt lazy import of an installed ``fulgur_slang`` headless module."""
+def _probe_fulgur_diff_raster_module() -> Any:
+    """Attempt lazy import of ``fulgur.diff_raster`` backed by ``libfulgur_c``."""
     import importlib
 
     try:
-        return importlib.import_module("fulgur_slang")
-    except ImportError:
+        mod = importlib.import_module("fulgur.diff_raster")
+        if not (hasattr(mod, "optimize_albedo") and hasattr(mod, "DiffRasterConfig")):
+            return None
+        loader = importlib.import_module("fulgur._loader")
+        loader.get_c_library()
+        return mod
+    except (ImportError, OSError, RuntimeError):
         return None
 
 
 class FulgurSlangADRendererAdapter:
-    """Inverse material optimizer backed by ``fulgur`` Slang ``[Differentiable]`` AD pass.
+    """Inverse material optimizer backed by ``fulgur.diff_raster`` C-ABI adapter.
 
-    Bridges ``fulgur/engine/shader/include/fulgur/shader/slang_compiler.h``
-    headless differentiable residual optimization.  Fails closed with
-    :class:`~synapse.errors.BackendUnavailableError` (exit 30) when the Slang AD
-    backend is unavailable so silent CPU fallback cannot occur in production.
+    Bridges ``fulgur``'s ``fulgur_diff_raster_optimize_albedo`` C ABI
+    (preserving the ``"fulgur_slang_ad"`` backend contract).  Fails closed with
+    :class:`~synapse.errors.BackendUnavailableError` (exit 30) when neither
+    ``fulgur.diff_raster`` nor an injected Slang AD backend is available so
+    silent CPU optimizer substitution cannot occur in production.
     """
 
     def __init__(
@@ -610,10 +620,14 @@ class FulgurSlangADRendererAdapter:
         slang_backend: Any = None,
     ) -> None:
         self.config = config or InverseOptimConfig(renderer_backend="fulgur_slang_ad")
-        self._slang = slang_backend if slang_backend is not None else _probe_fulgur_slang_module()
+        self._slang = (
+            slang_backend
+            if slang_backend is not None
+            else _probe_fulgur_diff_raster_module()
+        )
 
     def is_available(self) -> bool:
-        """Return True when a live or injected Slang AD backend is available."""
+        """Return True when live ``fulgur.diff_raster`` or an injected backend is available."""
         return self._slang is not None
 
     def optimize_material_from_video(
@@ -624,26 +638,27 @@ class FulgurSlangADRendererAdapter:
         light_dirs: np.ndarray | None = None,
         config: InverseOptimConfig | None = None,
     ) -> InverseOptimResult:
-        """Run Slang differentiable rasterization residual optimization.
+        """Run differentiable rasterization residual optimization.
 
         Raises:
-            BackendUnavailableError: If the ``fulgur_slang`` backend is unavailable (exit 30).
+            BackendUnavailableError: If ``fulgur.diff_raster`` / Slang AD is unavailable (exit 30).
         """
         from synapse.errors import BackendUnavailableError
 
         if self._slang is None:
             raise BackendUnavailableError(
-                "fulgur Slang [Differentiable] AD renderer backend is not available; "
+                "fulgur.diff_raster AD renderer backend is not available; "
                 "silent fallback to CPU optimizer is forbidden.",
                 agent_fix_hint=(
-                    "Build fulgur headless Slang AD module or inject a validated backend; "
-                    "for CPU Oracle verification set renderer_backend='numpy_oracle'."
+                    "Install fulgur (//bindings/python:fulgur_py with libfulgur_c) or inject "
+                    "a validated backend; for CPU Oracle verification set "
+                    "renderer_backend='numpy_oracle'."
                 ),
             )
 
         cfg = config or self.config
         res = cfg.texture_resolution
-        n_views = frames.shape[0]
+        n_views, height, width = frames.shape[:3]
         l_dirs = (
             np.asarray(light_dirs, dtype=np.float32)
             if light_dirs is not None
@@ -656,31 +671,63 @@ class FulgurSlangADRendererAdapter:
 
         converged = False
         iters_run = 0
-        for it in range(cfg.max_iterations):
-            iters_run = it + 1
-            if hasattr(self._slang, "render_and_grad"):
-                grad = np.asarray(
-                    self._slang.render_and_grad(albedo, frames, normals, uv_maps, l_dirs),
-                    dtype=np.float32,
-                )
-            elif callable(self._slang):
-                grad = np.asarray(
-                    self._slang(albedo, frames, normals, uv_maps, l_dirs),
-                    dtype=np.float32,
-                )
-            else:
-                raise BackendUnavailableError(
-                    "Injected slang_backend does not expose callable or render_and_grad().",
-                    agent_fix_hint="Provide callable or object implementing render_and_grad().",
-                )
+        used_slang_kernel: bool | None = None
 
-            if cfg.tv_weight > 0.0:
-                grad = grad + cfg.tv_weight * compute_tv_gradient(albedo)
-            albedo = np.clip(albedo - cfg.learning_rate * grad, 0.0, 1.0).astype(np.float32)
-            grad_norm = float(np.sqrt(np.mean(grad * grad)))
-            if grad_norm < cfg.convergence_threshold:
-                converged = True
-                break
+        if hasattr(self._slang, "optimize_albedo") and hasattr(self._slang, "DiffRasterConfig"):
+            dr_cfg = self._slang.DiffRasterConfig(
+                width=int(width),
+                height=int(height),
+                texture_resolution=int(res),
+                learning_rate=float(cfg.learning_rate),
+                tv_weight=float(cfg.tv_weight),
+                max_iterations=int(cfg.max_iterations),
+                convergence_threshold=float(cfg.convergence_threshold),
+            )
+            dr_res = self._slang.optimize_albedo(
+                np.ascontiguousarray(frames, dtype=np.float32),
+                np.ascontiguousarray(normals, dtype=np.float32),
+                np.ascontiguousarray(uv_maps, dtype=np.float32),
+                np.ascontiguousarray(l_dirs, dtype=np.float32),
+                int(n_views),
+                dr_cfg,
+            )
+            albedo = np.clip(
+                np.asarray(dr_res.albedo_rgb, dtype=np.float32).reshape(res, res, 3),
+                0.0,
+                1.0,
+            )
+            iters_run = int(dr_res.iterations_run)
+            converged = bool(dr_res.converged)
+            used_slang_kernel = bool(dr_res.used_slang_kernel)
+        else:
+            for it in range(cfg.max_iterations):
+                iters_run = it + 1
+                if hasattr(self._slang, "render_and_grad"):
+                    grad = np.asarray(
+                        self._slang.render_and_grad(albedo, frames, normals, uv_maps, l_dirs),
+                        dtype=np.float32,
+                    )
+                elif callable(self._slang):
+                    grad = np.asarray(
+                        self._slang(albedo, frames, normals, uv_maps, l_dirs),
+                        dtype=np.float32,
+                    )
+                else:
+                    raise BackendUnavailableError(
+                        "Injected slang_backend does not expose optimize_albedo(), "
+                        "render_and_grad(), or callable.",
+                        agent_fix_hint=(
+                            "Provide fulgur.diff_raster, callable, or object with render_and_grad()."
+                        ),
+                    )
+
+                if cfg.tv_weight > 0.0:
+                    grad = grad + cfg.tv_weight * compute_tv_gradient(albedo)
+                albedo = np.clip(albedo - cfg.learning_rate * grad, 0.0, 1.0).astype(np.float32)
+                grad_norm = float(np.sqrt(np.mean(grad * grad)))
+                if grad_norm < cfg.convergence_threshold:
+                    converged = True
+                    break
 
         from synapse.metrics.image_quality import ciede2000 as _ciede2000
         from synapse.metrics.image_quality import psnr_db as _psnr_db
@@ -694,6 +741,7 @@ class FulgurSlangADRendererAdapter:
             iterations_run=iters_run,
             converged=converged,
             backend_used="fulgur_slang_ad",
+            used_slang_kernel=used_slang_kernel,
         )
 
 
@@ -738,8 +786,8 @@ def create_inverse_optimizer(
         return mi_opt
     if cfg.strict_backend:
         raise BackendUnavailableError(
-            "strict_backend=True requested in 'auto' mode, but neither fulgur_slang_ad nor mitsuba is available.",
-            agent_fix_hint="Build fulgur_slang / install mitsuba or disable strict_backend.",
+            "strict_backend=True requested in 'auto' mode, but neither fulgur.diff_raster nor mitsuba is available.",
+            agent_fix_hint="Install fulgur (fulgur.diff_raster) or mitsuba, or disable strict_backend.",
         )
     return AnalyticUVInverseOptimizer(cfg)
 
