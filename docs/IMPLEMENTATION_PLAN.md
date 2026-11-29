@@ -7,10 +7,10 @@ stale_after: 2027-11-19T00:00:00Z
 ---
 # Synapse 全景可落地工程实施总计划 (Master Actionable Implementation Plan)
 
-- **计划版本**: `v6.1`（全量统合 **M1–M60** 已封板里程碑及 **Horizon 15 `M61–M63`** 跨仓能力复用演进蓝图）
+- **计划版本**: `v6.2`（全量统合 **M1–M60** 已封板里程碑及 **Horizon 15 `M61–M63` (`v2.0` 四仓源码复审精修版)** 跨仓能力复用演进蓝图）
 - **修订日期**: 2026-11-29
 - **操作模型标识**: `[gemini4]` / `[gemini3.8]` / `[opus4.6]` / `[gemini4-hydrogen]`
-- **发布状态**: ✅ **`v6.0.0`（Horizon 14 `M53–M60`, `synapse#229 ~ #244`）已全量合入 `main`；`Horizon 15 (M61–M63)` 跨仓能力复用、上游下沉与去重落地计划已规划就绪。**
+- **发布状态**: ✅ **`v6.0.0`（Horizon 14 `M53–M60`, `synapse#229 ~ #244`）已全量合入 `main`；`Horizon 15 (M61–M63)` 已完成四仓源码级 Review 并升级至 `v2.0` 详细落地计划（`10 逻辑 PR / 16 必选 + 1 可选跨仓子 PR`）。**
 - **前置架构审查与跨文档对齐决议**:
   - **[docs/DESIGN_REVIEW_AND_ALIGNMENT.md](DESIGN_REVIEW_AND_ALIGNMENT.md)**（跨文档冲突纠偏 `RV-01~RV-17`、权威目录树、统一 CLI 语法树、三级门禁阈值表）
   - **[docs/AUDIT_AND_ARCHITECTURE.md](AUDIT_AND_ARCHITECTURE.md)**（五条绝对负向红线 `NG-1~NG-5` 与跨仓边界定界）
@@ -41,7 +41,7 @@ stale_after: 2027-11-19T00:00:00Z
   16. ↳ **[PLAN-M51-M52 (Horizon 13B · Post-H10 战略待办收口与 4 轨道行业横向评测)](archive/plans/PLAN-M51-M52-POST-H10-STRATEGIC-GOVERNANCE-AND-BENCH.md)**：落实 `REVIEW-POST-HORIZON10` §7.1 5 项战略行动建议（每周真实 CUDA `Wan 2.1`/`LoRA` 烟测、协同 `@aether//style` 激活 `wire_guard --require-style`、`generators`/`models` 遗留包收编入 `bench/`、`SYN-RFC-0061/0062` GPU 生产硬化、4 轨道行业横向评测排行榜与 `Release v5.0.0`）及安全替代 Open PR `#163` 的 Ruff SSOT 同步校验器（`PR-210` ~ `PR-215` ✅ 已完成，`Release v5.0.0` 封板）
   17. ↳ **[PLAN-TRACEBOARD-PYTHON-AND-SYNAPSE (Post-v5.0.0 · Traceboard Python SDK 与可观测性集成)](plans/PLAN-TRACEBOARD-PYTHON-AND-SYNAPSE.md)**：在 `aether` 落地统一版本锁步 Python SDK (`aether-traceboard` 收口至 `v0.7.2`, `aether#523–#525`, `#557–#560`, `#569`, `#575`) 与在 `synapse` 落地 `synapse.observability`、CLI `--traceboard`、全链路埋点、Colab/CI、双轨导出及 PR `#212` / `Wave TR-1 ~ TR-3` 全绿整改（`synapse#204–#212`, `#215–#220` ✅ 已合入封板；见 **[整改与硬化落地计划 (`PR-TR01 ~ PR-TR08`)](archive/plans/PLAN-TRACEBOARD-REMEDIATION-AND-HARDENING.md)** ✅ 已完成）
   18. ↳ **[PLAN-M53-M60 (Horizon 14 · 9 大行业前沿集成与 v6.0.0 演进)](plans/PLAN-M53-M60-HORIZON14-INDUSTRY-INTEGRATION.md)**：落地 `Wan2.1-VACE` / `FLF2V` (`synapse#229`)、`NVIDIA DiffusionRenderer` 双轨逆渲染与 8 光照增强 (`synapse#231`, `synapse#238`)、`TRELLIS.2` O-Voxel + `TopologyPolicy` (`synapse#232`, `synapse#238`)、`SAM 2.1` 视频分割与 LoRA 空域门控 (`synapse#235`, `synapse#238`)、`Spatia` 3D 空间记忆 (`synapse#236`, `synapse#237`)、`Mask-Aware LoRA` / `4-bit NF4 QLoRA` / `FrameBucketSampler` 自动调优 (`synapse#239`, `synapse#241`)、`KHR_gaussian_splatting` glTF 2.0 (`.glb`/SPZ) 与 `.ply` 双向转换 (`synapse#240`) 及 `50` 场景 `Synapse-Bench` 封板 `v6.0.0`（`M53–M60` ✅ 已完成，`Release v6.0.0` 封板）
-  19. ↳ **[PLAN-M61-M63 (Horizon 15 · 跨仓能力复用、上游下沉与去重落地)](plans/PLAN-M61-M63-UPSTREAM-REUSE-AND-DEDUPLICATION.md)**：接入 `caelum.Engine` 真 Track-A FGPP + `fgpp.v1` 兼容、Cryptomatte 哈希统一对齐截断 MD5、`caelum.metrics`/`OcioProcessor` 与 `fulgur.RenderGraph` AOV 桥接；推进 `fulgur` `DifferentiableRasterResidualPass` 替代假 `fulgur_slang`、`@aether`/SH 与 `MeshOptimizer`/`FgppPackager`/`caelum::FGPPBatchSession`/`GaussianSplatPass` 跨仓绑定补齐，并锁定 `SYNAPSE-ONLY` 保留边界与双轨 Parity 门禁（`M61–M63` 📋 规划就绪）
+  19. ↳ **[PLAN-M61-M63 (Horizon 15 · 跨仓能力复用、上游下沉与去重落地 `v2.0`)](plans/PLAN-M61-M63-UPSTREAM-REUSE-AND-DEDUPLICATION.md)**：Layer-0 直连 `aether_metrics`（FLIP/Tiled PSNR/Heatmap/HDR-ACES1.3/Tonemap）与 `aether_geo`（`@aether//render_math` L2 SH、`meshoptimizer` QEM + 顶点紧缩、`@aether//io` 网格加载、Cryptomatte MD5）；打通 `caelum` `FGPPBatchSession` + `fgpp.v1`↔`v1.0` 全链兼容（严禁 `MaterialId` 错映）与可选 MC 诊断/OCIO 桥；落地 `fulgur` `DifferentiableRasterResidualPass`（消灭 `import fulgur_slang`）、`R32_UINT` 无损回读/`FgppPackager` C-ABI、`GaussianSplatPass::setGaussians` 256B 打包器（`(w,x,y,z)→(x,y,z,w)` + 通道优先 SH）及无头 AOV 桥（强拒 `Backend.NULL`），并固化 `SYNAPSE-ONLY` 保留清单与 6 项反作弊门禁 `G-RU1 ~ G-RU6`（`M61–M63` 📋 `v2.0` 规划就绪）
 - **专项聚焦与规范索引（Focused Plans & Horizon-3 RFCs）**:
   - ↳ **[PLAN-ALGO-TRAINING-DATA-PIPELINE](PLAN-ALGO-TRAINING-DATA-PIPELINE.md)** (`v2.0`)：算法核心、LoRA 训练与数据流水线三战役攻坚计划（`D1/D4/A1/T1` 收编入 `M12 PR-41~43`）
   - ↳ **[PLAN-REVIEW-PR17-PR18 (归档)](archive/PLAN-REVIEW-PR17-PR18.md)**：PR #17 与 PR #18 联合评审与改进计划（✅ 已归档）
@@ -849,20 +849,20 @@ flowchart LR
 
 ---
 
-### 4.17 Horizon 15：跨仓能力复用、上游下沉与去重落地（M61–M63，共 10 PRs，详见 [PLAN-M61-M63](plans/PLAN-M61-M63-UPSTREAM-REUSE-AND-DEDUPLICATION.md)） 📋 规划就绪
+### 4.17 Horizon 15：跨仓能力复用、上游下沉与去重落地（M61–M63 · `v2.0`，共 10 逻辑 PR / 16 必选+1 可选跨仓子 PR，详见 [PLAN-M61-M63](plans/PLAN-M61-M63-UPSTREAM-REUSE-AND-DEDUPLICATION.md)） 📋 规划就绪
 
 | PR 编号 | 阶段 | 核心交付摘要（点击跳转 [PLAN-M61-M63](plans/PLAN-M61-M63-UPSTREAM-REUSE-AND-DEDUPLICATION.md) 查看详情） | 涉及仓库 | 前置依赖 | 预估规模 | 验收门禁 | 状态 |
 | :---: | :---: | :--- | :---: | :---: | :---: | :--- | :---: |
-| **[`PR-RU01`](plans/PLAN-M61-M63-UPSTREAM-REUSE-AND-DEDUPLICATION.md#pr-ru01)** | M61 | `prepare_datasets` Track-A 接入 `caelum.Engine` 真路径追踪 + `fgpp.v1` ↔ `v1.0` Schema 兼容，移除失效 `fgpp_exporter` 引用 | `synapse` | `8e1ab4d` | ~320 行 | `--require-real-caelum` 门禁 + `test_caelum_track_a_compat` | 📋 待启动 |
-| **[`PR-RU02`](plans/PLAN-M61-M63-UPSTREAM-REUSE-AND-DEDUPLICATION.md#pr-ru02)** | M61 | `entity_hash` 优先委托 `caelum.cryptomatte_name_hash` 且 Python 兜底统一改为标准截断 MD5 | `synapse` | `8e1ab4d` | ~160 行 | Cryptomatte 跨端比特级一致断言 | 📋 待启动 |
-| **[`PR-RU03`](plans/PLAN-M61-M63-UPSTREAM-REUSE-AND-DEDUPLICATION.md#pr-ru03)** | M61 | 按需懒加载复用 `caelum.metrics`/`OcioProcessor` 与 `fulgur.RenderGraph.readback_aov_ex`（严格禁 `Backend.NULL`） | `synapse` | `8e1ab4d` | ~340 行 | `Backend.NULL` fail-closed + 0 核心依赖退化验证 | 📋 待启动 |
-| **[`PR-RU04`](plans/PLAN-M61-M63-UPSTREAM-REUSE-AND-DEDUPLICATION.md#pr-ru04)** | M62 | 上游导出 `DifferentiableRasterResidualPass` C-ABI/Python；下游消灭假 `import fulgur_slang` 并接入真适配 | `fulgur` + `synapse` | `8e1ab4d` | ~460 行 | 反照率优化双轨收敛对齐 + `strict_backend=True` 门禁 | 📋 待启动 |
-| **[`PR-RU05`](plans/PLAN-M61-M63-UPSTREAM-REUSE-AND-DEDUPLICATION.md#pr-ru05)** | M62 | 将 `spherical_harmonics.h` L2 SH 下沉 `@aether`（或 `fulgur` 导出），`recon/delight.py` 接入原生委托 | `aether`/`fulgur` + `synapse` | `8e1ab4d` | ~400 行 | SH 旋转/辐照度双轨误差 `<= 1e-5` | 📋 待启动 |
-| **[`PR-RU06`](plans/PLAN-M61-M63-UPSTREAM-REUSE-AND-DEDUPLICATION.md#pr-ru06)** | M62 | 暴露 `MeshOptimizer::simplify` 与 `MeshLoader` 加速 `decimate.py` 与多格式读取（保留 Python QEM Oracle） | `fulgur` + `synapse` | `8e1ab4d` | ~520 行 | QEM 流形/水密/Chamfer 互验 | 📋 待启动 |
-| **[`PR-RU07`](plans/PLAN-M61-M63-UPSTREAM-REUSE-AND-DEDUPLICATION.md#pr-ru07)** | M62 | 上游暴露 `fulgur` `Cryptomatte.ID` + `FgppPackager` 与 `caelum::FGPPBatchSession`，支持 Python 无子进程直出 FGPP 序列 | `fulgur` + `caelum-core` + `synapse` | `PR-RU01..02` | ~580 行 | `import_fgpp(..., strict=True)` + `wire_guard` 全绿 | 📋 待启动 |
-| **[`PR-RU08`](plans/PLAN-M61-M63-UPSTREAM-REUSE-AND-DEDUPLICATION.md#pr-ru08)** | M62 | 为 `fulgur` `GaussianSplatPass` 补齐外部点云缓冲区上传，接入 `gs_quantizer` 可选 GPU 渲染预览 | `fulgur` + `synapse` | `8e1ab4d` | ~400 行 | 3DGS GPU vs NumPy 预览视觉一致断言 | 📋 待启动 |
-| **[`PR-RU09`](plans/PLAN-M61-M63-UPSTREAM-REUSE-AND-DEDUPLICATION.md#pr-ru09)** | M63 | 清理过时跨仓引用与遗留垫片，固化 `SYNAPSE-ONLY`（软光栅/Tracking/TSDF/SPZ/UsdSkel/业务层）保留清单 | `synapse` | `PR-RU01..08` | ~220 行 | `check_doc_links.py` 0 断链 + 过期符号清零 | 📋 待启动 |
-| **[`PR-RU10`](plans/PLAN-M61-M63-UPSTREAM-REUSE-AND-DEDUPLICATION.md#pr-ru10)** | M63 | 落地跨仓原生 vs Python Oracle 全套双轨 Parity 与 Anti-Silent-Fallback 自动化 CI 门禁 | `synapse` | `PR-RU09` | ~320 行 | 4 项全局复用门禁 `G-RU1 ~ G-RU4` 全绿 | 📋 待启动 |
+| **[`PR-RU01`](plans/PLAN-M61-M63-UPSTREAM-REUSE-AND-DEDUPLICATION.md#pr-ru01)** | M61 | `fgpp.v1` ↔ `v1.0` 全链兼容（`frame.py`/`io.py` 4/6 位文件名/`cli/_fgpp.py`）+ `prepare_datasets` 接入 `caelum` 真 Beauty 探测（禁 `MaterialId` 错映，去 `fgpp_exporter`） | `synapse` | `bdd11d4` | ~340 行 | `--require-real-caelum` 门禁 + `test_caelum_track_a_compat` | 📋 待启动 |
+| **[`PR-RU02`](plans/PLAN-M61-M63-UPSTREAM-REUSE-AND-DEDUPLICATION.md#pr-ru02)** | M61 | `entity_hash` 统一改为对齐 `aether::core::cryptomatteNameHash` 的截断 MD5（`f32` 位转 `uint32`）并迁移 `test_render_core` 黄金用例 | `synapse` | `bdd11d4` | ~170 行 | Cryptomatte 跨端比特级一致断言 | 📋 待启动 |
+| **[`PR-RU03`](plans/PLAN-M61-M63-UPSTREAM-REUSE-AND-DEDUPLICATION.md#pr-ru03)** | M61 | Layer-0 直连 `aether_metrics`（FLIP/Heatmap/Tonemap/ACES1.3）+ 可选 `caelum_bridge`（MC 诊断/OCIO）与 `fulgur_bridge`（禁 `Backend.NULL`） | `synapse` | `bdd11d4` | ~380 行 | `Backend.NULL` fail-closed + `import_dag_guard` + 冷导入隔离 | 📋 待启动 |
+| **[`PR-RU04`](plans/PLAN-M61-M63-UPSTREAM-REUSE-AND-DEDUPLICATION.md#pr-ru04)** | M62 | `RU04a` (`fulgur`) 导出 `DifferentiableRasterResidualPass` C-ABI/Python + 黄金符号；`RU04b` (`synapse`) 灭 `import fulgur_slang`，诚实透传 `usedSlangKernel` | `fulgur` + `synapse` | `PR-RU03` | ~460 行 | 反照率双轨收敛 `\|ΔPSNR\| <= 1.0 dB` + `strict_backend=True` | 📋 待启动 |
+| **[`PR-RU05`](plans/PLAN-M61-M63-UPSTREAM-REUSE-AND-DEDUPLICATION.md#pr-ru05)** | M62 | `RU05a` (`aether`) 于 `aether_geo` 绑定 `@aether//render_math` L2 SH & MD5；`RU05b` (`synapse`) 委托 `delight.py`；`RU05c` (`fulgur` 可选) 转发去重 | `aether` + `synapse` (+ `fulgur`) | `PR-RU02` | ~390 行 | SH 辐照度/旋转双轨误差 `<= 1e-5`（无新 `.so`） | 📋 待启动 |
+| **[`PR-RU06`](plans/PLAN-M61-M63-UPSTREAM-REUSE-AND-DEDUPLICATION.md#pr-ru06)** | M62 | `RU06a` (`aether`) 于 `aether_geo` 绑定 `meshoptimizer` (`simplify` + 顶点紧缩) 与 `aether::io` 网格加载；`RU06b` (`synapse`) 接入 `decimate`/`mesh`/`loader` | `aether` + `synapse` | `f9154482` | ~540 行 | 无孤立顶点/0 退化面/流形通过/Chamfer `<= 5%` | 📋 待启动 |
+| **[`PR-RU07`](plans/PLAN-M61-M63-UPSTREAM-REUSE-AND-DEDUPLICATION.md#pr-ru07)** | M62 | `RU07a` (`fulgur`) `readback_pin_r32u` + 保活 + `FgppPackager` C-ABI；`RU07b` (`caelum`) `FGPPBatchSession` 绑定 + miss 像素/v1.0 修复；`RU07c` (`synapse`) 批导出 | `fulgur` + `caelum-core` + `synapse` | `PR-RU01..03` | ~700 行 | `import_fgpp(..., strict=True)` + `--check-exr` 全绿 | 📋 待启动 |
+| **[`PR-RU08`](plans/PLAN-M61-M63-UPSTREAM-REUSE-AND-DEDUPLICATION.md#pr-ru08)** | M62 | `RU08a` (`fulgur`) `GraphAssembler` 接通 `setGaussians` 外部 SSBO；`RU08b` (`synapse`) 落地 256B 打包器（`(w,x,y,z)→(x,y,z,w)` + 通道优先 SH）与 GPU 预览 | `fulgur` + `synapse` | `PR-RU03` | ~440 行 | 256B 字节校验 + GPU vs NumPy 质心 `<= 3px`/IoU `>= 0.7` | 📋 待启动 |
+| **[`PR-RU09`](plans/PLAN-M61-M63-UPSTREAM-REUSE-AND-DEDUPLICATION.md#pr-ru09)** | M63 | 清理精确过期跨仓引用（保 `"fulgur_slang_ad"` 枚举）与 `generators/rasterizer` `6.0.0` 垫片决议，固化 `SYNAPSE-ONLY` 白名单 | `synapse` | `PR-RU04b..08b` | ~240 行 | `check_doc_links.py` 0 断链 + 过期符号清零 | 📋 待启动 |
+| **[`PR-RU10`](plans/PLAN-M61-M63-UPSTREAM-REUSE-AND-DEDUPLICATION.md#pr-ru10)** | M63 | 落地跨仓原生 vs Python Oracle 7 项双轨 Parity 测试、`import synapse` 冷导入断言与静态防回退门禁 | `synapse` | `PR-RU09` | ~360 行 | 6 项全局复用门禁 `G-RU1 ~ G-RU6` 全绿封板 `v6.1.0` | 📋 待启动 |
 
 ---
 
@@ -910,6 +910,9 @@ flowchart LR
 | **RK-38** | PR #189 欧拉数计入孤立顶点、接缝法线未跨 UV 接缝计算（OBJ 拆点时恒返回 `0.0°`）及无 UV 网格伪造满分 | M49 (`PR-203`) | 仅统计 `np.unique(faces)` 引用顶点、按 3D 空间位置焊接识别 UV 接缝边并测两侧面/分裂顶点法线跳变、无 UV 网格 Fail-Closed 且完善 HTML 报告与 `profiles` 门禁 |
 | **RK-39** | 外部 3D 数据集（`GSO`/`Objaverse`/`ABO`/`Thingi10K`）在离线或公网 CI 无缓存环境中触发下载失败或拖垮 20s 快测 SLA | M50 (`PR-207`, `208`) | 强制所有外部场景配置 `fallback_procedural` 降级与 SHA-256/许可证白名单，`external_data` 标记重资源拉取，确保离线 CI `0 skipped` 与快测 `<= 20s` |
 | **RK-40** | Open PR `#163` 直接在 `pyproject.toml` 写相对路径 `extend = "../rules_dervgen_env/..."` 导致无父仓 CI 环境 `ruff check` 崩溃 | M51 (`PR-212`) | 维持单仓自包含 `pyproject.toml`，通过独立校验脚本 `tools/sync_ruff_ssot.py --check` 在父仓存在时校验一致性，缺失时安全跳过 |
+| **RK-41** | `caelum.Engine` `MaterialId` AOV 错写整数索引进 `RoughnessMetallic`、`fgpp.v1` 缺 `resolution` 且写出 `frame_%04d.exr`、miss 像素 `depth=0` 引发 `import_fgpp` 拒收 | M61 / M62 (`PR-RU01, RU07`) | 禁用 `Engine` `RoughnessMetallic` 误读并由 `FGPPBatchSession` 专责真 15ch；`frame.py`/`io.py` 兼容 `fgpp.v1` + 4/6 位文件 + `dataWindow` 反填并修 `FGPPBatchSession` miss 像素 |
+| **RK-42** | `fulgur_render_graph_readback_aov_ex` 走 `RGBA32F` 截断 `R32_UINT` `Cryptomatte.ID` 且 `PickingPass` 瞬态纹理缺保活 Pass 被 RenderGraph 裁剪 | M62 (`PR-RU07a`) | 新增 `fulgur_render_graph_readback_pin_r32u` 无损整数回读与 `FgppCryptomatteKeepAlive` 副作用 Pass，并同步锁死 `c_abi_symbols.golden.json` |
+| **RK-43** | `GaussianSplatCloud` 四元数 `(w,x,y,z)` 与 SH `(N,K,3)` 交错格式直接传入 `fulgur` `GaussianSplatPoint` (`(x,y,z,w)` + 通道优先 `sh[12]`) 导致渲染崩坏 | M62 (`PR-RU08b`) | 在 `gs_quantizer.py` 落地唯一 `pack_fulgur_gaussian_splat_points` 256B 打包器执行 `[1,2,3,0]` 重排与通道优先转置并配逐字节黄金断言 |
 
 ---
 
