@@ -100,17 +100,21 @@ class TestRasterizer:
         np.testing.assert_allclose(norms, 1.0, atol=1e-2)
 
     def test_deprecated_generators_rasterizer_shim(self) -> None:
-        """Deprecated synapse.generators.rasterizer warns with v6.0.0 sunset and delegates."""
+        """Deprecated synapse.generators.rasterizer warns with v7.0.0 sunset and delegates."""
+        from synapse.bench import rasterizer as legacy_bench_rasterizer
         from synapse.generators import rasterizer as legacy_rasterizer
         from synapse.render_core.camera import CameraTrajectoryType, generate_cameras
 
-        assert legacy_rasterizer.SUNSET_VERSION == "6.0.0"
+        assert legacy_rasterizer.SUNSET_VERSION == "7.0.0"
+        assert legacy_bench_rasterizer.SUNSET_VERSION == "7.0.0"
         model = load_model("cube", normalize=True, target_radius=1.0)
         cameras = generate_cameras(
             CameraTrajectoryType.ORBIT, num_frames=2, radius=2.5, width=64, height=64
         )
-        with pytest.deprecated_call(match="v6.0.0"):
+        with pytest.deprecated_call(match="v7.0.0"):
             shim = legacy_rasterizer.SoftwareRasterizer(width=64, height=64)
+        with pytest.deprecated_call(match="v7.0.0"):
+            _ = legacy_bench_rasterizer.entity_hash("hero_body")
 
         res = shim.render(model, cameras[1], cameras[0])
         assert res.rgb.shape == (64, 64, 3)

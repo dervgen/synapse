@@ -32,7 +32,9 @@ __all__ = [
     "SoftwareRasterizer",
 ]
 
-SUNSET_VERSION = "6.0.0"
+# Horizon 15 (PR-RU09) audited all 4 ecosystem repos and retained this thin delegating
+# shim with sunset extended from 6.0.0 to 7.0.0 to preserve v6.x semver compatibility.
+SUNSET_VERSION = "7.0.0"
 
 _DEPRECATION_MSG = (
     "synapse.generators.rasterizer is deprecated and scheduled for removal in "
@@ -46,7 +48,7 @@ class RenderResult:
     """Multi-channel rendering output for a single frame.
 
     Compatibility wrapper — the canonical multi-channel output format is
-    :class:`synapse.fgpp.frame.FGPPFrame` from ``synapse.bench.rasterizer``.
+    :class:`synapse.fgpp.frame.FGPPFrame` from ``synapse.render_core.rasterizer``.
     """
 
     rgb: np.ndarray  # [H, W, 3] uint8
@@ -86,7 +88,7 @@ class SoftwareRasterizer:
         """Render a single frame yielding RGB, Depth, Normal, Motion Vector, and Mask.
 
         Unwraps the ``ModelAsset`` and delegates to
-        ``synapse.bench.rasterizer.SoftwareRasterizer.render``.
+        ``synapse.render_core.rasterizer.SoftwareRasterizer.render``.
         """
         fgpp_frame = self._delegate.render(
             vertices=mesh.vertices,

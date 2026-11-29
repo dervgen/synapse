@@ -106,7 +106,7 @@ flowchart TD
 | :---: | :--- | :--- | :--- |
 | **NG-1** | ❌ **严禁将 `synapse` 写成常驻 HTTP/gRPC 业务微服务或分布式任务队列** | `narrative-rail` (Go) / `render-farm` (Go) / `foundary` (Go) | **Rule 11: Server-side Zero-Python**（服务端全面禁 Python） |
 | **NG-2** | ❌ **严禁在 `synapse` 中另起炉灶重新定义 FGPP 线格式字段或脱离 `@aether//fgpp` 演进** | `@aether//fgpp` (`fgpp_types.h`) 为唯一跨语言 Wire SSOT | **`rfc-design-governance` §5.1**（跨语言契约收敛至 Layer 0 `aether`） |
-| **NG-3** | ❌ **严禁在生产管线手写低效几何循环**；核心拓扑与流形闭合校验已自包含在 `synapse` 原生 C++20 核（`csrc/geometry/`，基于 `@aether//math`）与 Python Oracle（`synapse.recon.geometry`）中，确保零外部依赖即可完成全套 CI 门禁；重型四边面重拓扑由 `synapse.recon` 或 `synapse.bridge` 委托处理 | `csrc/geometry/` (自包含 Tier 0) + `synapse.recon` + 可选 `vg-core` 桥接 | **`vg-core` 铁律 1** & 零外部强依赖原则 |
+| **NG-3** | ❌ **严禁在生产管线手写低效几何循环**；核心拓扑、流形闭合、SH 与网格加载已收口至 Layer 0 **`@aether//geo` / `@aether//math`**（由 `synapse.bridge.aether_bridge` 绑定 `aether_geo` 与 `aether_metrics`）及 Python Oracle（`synapse.recon.geometry`），确保零外部依赖即可完成 CI 门禁；原外部 `vg-core` 已退役，重型四边面重拓扑由 `synapse.recon` 或 `@aether//tools:aether_geo_worker` 委托处理 | `@aether//geo` (`aether_geo`) + `synapse.recon` | **跨仓复用铁律** & 零外部强依赖原则 |
 | **NG-4** | ❌ **严禁在 `synapse` 内直连 `asset-vault` 数据库/API 或硬编码存储凭证** | 通过 `JobBundle` 传入本地挂载路径或 Presigned URLs | **RFC 0039**（资产/算力解耦与自洽作业闭包） |
 | **NG-5** | ❌ **严禁在桌面客户端（`grand-studio` / `scene-forge` / `asset-forge`）内直接 `import synapse` 拉起 PyTorch** | 客户端仅组装 JSON `JobBundle` 发往远端 `render-farm` | **RFC 0044 §3.1**（桌面端零重型 Python 依赖） |
 
@@ -137,11 +137,14 @@ flowchart TD
     1. 在生产环境：仅解析单阶段 `JobBundle`（如 `stage="fgpp_to_video"`、`stage="surgical_composite"`、`stage="style_extract"`），无数据库、无队列、无长连接；
     2. 在评测环境：在本地或 `ubuntu24` 串联跑通 `Synapse-Bench` 的“正向条件生成 → 逆向重建/合成 → 指标打分”闭环。
 
-#### [P0-3] 逆向重建与去光照模块存在与 `vg-core` / `caelum-core` 重复造轮子风险
+#### [P0-3] 逆向重建与去光照模块存在与上游仓库重复造轮子风险
+> **[Horizon 15 / PR-RU09 状态注记]**：下文中早期审计提及的 `vg-core` 以及 `caelum-core` 中的 `computeDelightPrior` / `SubFrustumMaskBaker` 均已正式退役并由上游/Layer-0 能力替代：L2 SH 与 `meshoptimizer` 简化/网格 IO 已下沉收敛至 **`@aether//geo` (`aether_geo`)**，可微光栅与 3DGS SSBO 已接入 **`fulgur` (`diff_raster`, `GaussianSplatPass`, `FgppPackager`)**，Offline Path-Traced FGPP 已接入 **`caelum.engine.FGPPBatchSession`**，`SynapseReconBackend` 与 Python Oracle 作为独立参考基准保留。
+
 - **现状问题**：
-  - 原 `RFC 0059` §5 规划在 Python 中实现几何重建、物理比值+残差去光照、多视角材质提取与运动蒸馏，而在拆出 `synapse` 时甚至遗漏了 `inverse` 与 `hitl` 目录。与此同时，`vg-core` 已落地 C++20 `vg::material`（去光照与 OpenPBR 升阶）、`vg::geometry`（四边面重拓扑与细分）、`vg::actor`（Humanoid-53 刚体骨长与足底接触 IK）、`vg::recon`（相机反求与 `TRELLIS` 服务契约），`caelum-core` 也已落地 `computeDelightPrior` 与 `SubFrustumMaskBaker`。
-- **纠偏决议**：
-  - 新增薄桥接层 `synapse.bridge`（而非重写底层算法）：通过 `vg-core` 的零拷贝 `pybind11` 接口（DLPack / Buffer Protocol）及 `foundary` 标准 HTTP/gRPC 推理契约调用 `TRELLIS` / `GVHMR` / `SAM2`。
+  - 原 `RFC 0059` §5 规划在 Python 中实现几何重建、物理比值+残差去光照、多视角材质提取与运动蒸馏，而在拆出 `synapse` 时甚至遗漏了 `inverse` 与 `hitl` 目录。与此同时，（历史上）`vg-core` 与 `caelum-core`（已退役的 `computeDelightPrior` / `SubFrustumMaskBaker`）曾承载同类原生算子。
+- **纠偏与终态决议**：
+  - 通过薄桥接层 `synapse.bridge`（`aether_bridge` / `caelum_bridge` / `fulgur_bridge` / `foundary_client`）统一委托 `@aether` / `fulgur` / `caelum-core` 原生能力与 `foundary` 容器服务（`TRELLIS` / `GVHMR` / `SAM2`），不再引用已退役的 `vg-core` 或 `caelum` 废弃算子。
+  - **永久留存白名单（`SYNAPSE-ONLY`）**：`render_core/rasterizer.py`（零 GPU 测试替身）、`recon/tracking.py`、`recon/multiview.py`、`recon/loop/texture_extractor.py`、`recon/gltf_splat.py`、`recon/usd_packager.py`、`render_core/{pyramid,morphology}.py` 以及 `adapters/`、`composite/`、`refine/`、`rsi/`、`training/`、`inspect/`、`bench/` 永久保留在 `synapse`（详见 [ARCHITECTURE.md](ARCHITECTURE.md#35-禁止迁出白名单synapse-only-architectural-allowlist--horizon-15-locked)）。
   - 强制内置 **RFC 0044 §4.4 白模反投防呆门禁**：在 Track B（粗白模流）下，严禁直接将生成视频反投回粗糙白模 UV，必须先经过 `Gen3D` 高模生成 + 重拓扑步骤后才允许进入贴图烘焙。
 
 #### [P0-4] `synapse.style` 与生态 `StyleProfile`（RFC 0043）及 ACEScg 色彩空间（RFC 0058）脱节

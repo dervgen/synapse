@@ -75,7 +75,7 @@ flowchart TD
 | :---: | :--- | :--- | :--- |
 | **NG-1** | ❌ **严禁将 `synapse` 写成常驻 HTTP/gRPC 业务微服务或分布式任务队列** | `narrative-rail` (Go) / `render-farm` (Go) / `foundary` (Go) | **Rule 11: Server-side Zero-Python**（服务端全面禁 Python） |
 | **NG-2** | ❌ **严禁在 `synapse` 中另起炉灶重新定义 FGPP 线格式字段或脱离 `@aether//fgpp` 演进** | `@aether//fgpp` (`fgpp_types.h`) 为唯一跨语言 Wire SSOT | **`rfc-design-governance` §5.1**（跨语言契约收敛至 Layer 0 `aether`） |
-| **NG-3** | ❌ **严禁在生产管线手写低效几何循环**；核心拓扑与流形闭合校验已自包含在 `synapse` 原生 C++20 核（`csrc/geometry/`，基于 `@aether//geo` 与 `@aether//math`）与 Python Oracle（`synapse.recon.geometry`）中，确保零外部依赖即可完成全套 CI 门禁；重型四边面重拓扑由 `synapse.recon` 或 `synapse.bridge` 委托处理 | `csrc/geometry/` (自包含 Tier 0) + `synapse.recon` + 可选桥接 | **零外部强依赖与性能铁律** |
+| **NG-3** | ❌ **严禁在生产管线手写低效几何循环**；核心拓扑、流形闭合与网格 IO 已全面收口至 Layer 0 **`@aether//geo` / `@aether//math`**（由 `synapse.bridge.aether_bridge` 零拷贝绑定 `aether_geo` 与 `aether_metrics`）并保留 `synapse.recon.geometry` 纯 Python 参考 Oracle；重型四边面重拓扑由 `synapse.recon` 或 `@aether//tools:aether_geo_worker` 委托处理 | `@aether//geo` (`aether_geo`) + `synapse.recon` | **零外部强依赖与跨仓能力复用铁律** |
 | **NG-4** | ❌ **严禁在 `synapse` 内直连 `asset-vault` 数据库/API 或硬编码存储凭证** | 通过 `JobBundle` 传入本地挂载路径或 Presigned URLs | **RFC 0039**（资产/算力解耦与自洽作业闭包） |
 | **NG-5** | ❌ **严禁在桌面客户端（`grand-studio` / `scene-forge` / `asset-forge`）内直接 `import synapse` 拉起 PyTorch** | 客户端仅组装 JSON `JobBundle` 发往远端 `render-farm` | **RFC 0044 §3.1**（桌面端零重型 Python 依赖） |
 
@@ -101,10 +101,7 @@ synapse/
 │       ├── electron/                    # 主进程 (SHM 读取、Bundle 管理、synapse-bench CLI 桥接)
 │       ├── renderer/                    # 5 大视图 (Source / Anim / Video+FGPP / Recon / Compare)
 │       └── native/                      # 独立 MODULE.bazel C++20 渲染进程 (依赖 @fulgur/@aether::pal::shm)
-├── csrc/geometry/                       # [Tier 0] 现代 C++20 原生几何核 (Bazel, @aether//geo, MSVC 兼容)
-│   ├── BUILD.bazel                      # 目标 :geometry_lib, :geometry_bindings (pybind11)
-│   ├── include/synapse/geometry/        # mesh_checks.h, types.h, aabb.h
-│   └── src/                             # bindings.cc (委托 @aether//geo 算法核)
+├── ../aether/                           # [Layer 0 跨仓原生核] `aether_geo` / `aether_metrics` / `@aether//fgpp` / `@aether//render_math` / `@aether//io`
 ├── python/synapse/
 │   ├── py.typed                         # PEP 561 强类型标记
 │   ├── errors.py                        # SynapseError 异常族、退出码 (0/10/20/30/40/50)、agent_fix_hint
@@ -124,8 +121,11 @@ synapse/
 │   │   ├── frame.py                     # CameraParams (行列主序无损互转)、FGPPFrame、FGPPSequence
 │   │   ├── io.py                        # OpenEXR 2.0 异构通道读写、消毒器、Cryptomatte Nearest 缩放
 │   │   └── torch_bridge.py              # NumPy <-> PyTorch DLPack 零拷贝桥接
-│   ├── bridge/                          # [Tier 0] 跨库/跨容器薄桥接层 (可插拔 Mock 回退)
-│   │   ├── vg_bridge.py                 # 桥接委托接口 + Track-B 白模反投门禁
+│   ├── bridge/                          # [Tier 0] 跨仓原生桥接层（@aether/fulgur/caelum）与 foundary 容器传输
+│   │   ├── aether_bridge.py             # 直连 aether_metrics / aether_geo / aether_animation / aether_compress
+│   │   ├── caelum_bridge.py             # 可选桥接 caelum-core MC 诊断、OCIO 与 FGPPBatchSession
+│   │   ├── fulgur_bridge.py             # 桥接 fulgur 无头 AOV/R32_UINT 回读、FGPP 导出与 3DGS SSBO（拒 Backend.NULL）
+│   │   ├── vg_bridge.py                 # 兼容接口注册表（外部 vg-core 已退役，统一委派 SynapseReconBackend）
 │   │   ├── foundary_client.py           # 调用 foundary (TRELLIS/Hunyuan3D/SAM2/GVHMR/Visual-Jev) 客户端
 │   │   └── hitl.py                      # RFC 0020 CommandIRRecord 与 15 分钟 (900s) 熔断状态机
 │   ├── style/                           # [Tier 1] 风格提取、有理软肩 ACEScg 与 RFC 0043 映射
@@ -193,7 +193,7 @@ synapse/
 │   │   ├── losses.py                    # Flow-Matching + Sobel 深度边缘对齐 + 参考锚定 DPO 损失
 │   │   ├── trainer.py                   # 5 类正交 LoRA 训练器
 │   │   └── packager.py                  # Safetensors 导出、Manifest 封装与准出门禁评估
-│   ├── generators/                      # [Tier 3] 数据集生成兼容层 (委托 render_core.rasterizer)
+│   ├── generators/                      # [Tier 3] 数据集生成兼容垫片（委托 render_core.rasterizer，计划 v7.0.0 移除）
 │   ├── pipeline/                        # [Tier 4] 无状态单步 Worker 与离线评测串联器
 │   │   ├── bench_runner.py              # BenchPipelineRunner (本地/CI 场景串联与 Bundle 导出)
 │   │   ├── bundle_worker.py             # JobBundleWorker (消费 RFC 0039 bundle_manifest.json)
@@ -270,6 +270,19 @@ synapse/
 
 ---
 
+### 3.5 禁止迁出白名单（`SYNAPSE-ONLY` Architectural Allowlist — Horizon 15 Locked）
+
+为防止跨仓去重越界侵蚀零 GPU CI 可用性或反向把 PyTorch / 生成式领域管线塞入 C++ 基础库，以下模块**永久锁定留在 `synapse`**：
+
+| 白名单分组 | 模块路径 | 锁定留存理由（Architectural Invariant） |
+| :--- | :--- | :--- |
+| **CPU 零依赖参考光栅器** | `python/synapse/render_core/rasterizer.py` | 纯 NumPy/CPU 测试替身与算法 Oracle（`fulgur` `Backend.NULL` 不产生像素且纯 CPU CI 不可强依 Vulkan） |
+| **视觉与体素重建前端** | `python/synapse/recon/tracking.py`<br/>`python/synapse/recon/multiview.py`<br/>`python/synapse/recon/loop/texture_extractor.py` | Harris+LK+PnP 稀疏追踪、TSDF/Visual Hull 初始化及 UV 烘焙/TV 正则等高层 Python 重建前端 |
+| **3DGS / OpenUSD 资产编解码** | `python/synapse/recon/gltf_splat.py`<br/>`python/synapse/recon/usd_packager.py` | `.glb`/SPZ v2/`.ply` 二进制编解码与 `UsdGeom.Mesh` + OpenPBR + `UsdSkel` 打包（与 `fulgur::asset::UsdSubsetComposer` LIVRPS 覆盖层正交） |
+| **全量生成与评测业务层** | `adapters/`, `composite/`, `refine/`, `rsi/`, `training/`, `inspect/`, `bench/`<br/>`python/synapse/render_core/pyramid.py`<br/>`python/synapse/render_core/morphology.py` | 神经视频适配、16px 手术刀合成、局部解剖精修、LoRA 训练、Visual Jev 质检、RSI 飞轮及 50+ 场景往返评测 |
+
+---
+
 ## 4. 核心算法创新与物理防漂移机制
 
 ### 4.1 3D Causal VAE $T=4k+1$ 相位锁定与 3 帧前导暖启动
@@ -290,10 +303,10 @@ y_{\text{knee}} + \frac{y - y_{\text{knee}}}{1.0 + \frac{y - y_{\text{knee}}}{1.
 \end{cases} \quad (y_{\text{knee}} = 0.85)$$
 保证 $T(y) \in [0, 1)$ 且在 $y_{\text{knee}}$ 处 $C^1$ 连续。
 
-### 4.4 自包含双轨几何核与闭环反演
-为彻底摆脱外部 C++ 库强依赖：
-- **Tier 0 原生几何核 (`csrc/geometry/`)**：纯现代 C++20 实现，委托 `@aether//geo` 与 `@aether//math`，毫秒级完成水密、流形与自相交门禁；
-- **Python Oracle (`synapse.recon.geometry`)**：纯 Python/NumPy 零依赖基准，与原生算子互为对照镜像；
+### 4.4 跨仓双轨计算与闭环反演
+为兼顾无 GPU CI 确定性与生产高性能：
+- **Tier 0 原生核桥接 (`synapse.bridge`)**：直接绑定 `@aether//geo`（L2 SH、`meshoptimizer` QEM 与 `@aether//io`）、`@aether//metrics`、`caelum.engine.FGPPBatchSession` 与 `fulgur.RenderGraph` / `diff_raster` / `GaussianSplatPass`；
+- **Python Oracle (`synapse.recon.geometry` / `render_core/rasterizer.py`)**：纯 Python/NumPy 零依赖参考基准，与原生算子互为对照镜像；
 - **自包含逆向反演 (`synapse.recon`)**：内置 4D 稠密点追踪、6-DoF 运镜求解、TSDF 初始化与 TwoBoneIK。
 
 ---
