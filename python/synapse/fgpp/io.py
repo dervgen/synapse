@@ -29,6 +29,7 @@ from synapse.fgpp.frame import (
     CameraParams,
     FGPPFrame,
     FGPPSequence,
+    extract_intrinsics_from_proj_row,
     normalize_fgpp_metadata_dict,
 )
 from synapse.fgpp.schema import (
@@ -420,18 +421,17 @@ def _backfill_camera_from_data_window(
     proj_matrix_col_major: Sequence[float] | None = None,
 ) -> CameraParams:
     """Backfill zero-sized camera resolution and pinhole intrinsics from EXR dataWindow."""
-    fov_deg = camera.fov_degrees if camera.fov_degrees > 0 else 60.0
+    default_fov = camera.fov_degrees if camera.fov_degrees > 0 else 60.0
     if proj_matrix_col_major is not None and len(proj_matrix_col_major) == 16:
-        p00 = float(proj_matrix_col_major[0])
-        p11 = float(proj_matrix_col_major[5])
-        p02 = float(proj_matrix_col_major[8])
-        p12 = float(proj_matrix_col_major[9])
-        if p00 > 1e-8 and p11 > 1e-8 and math.isfinite(p00) and math.isfinite(p11):
-            fx = 0.5 * width * p00
-            fy = 0.5 * height * p11
-            cx = 0.5 * width * (1.0 + p02)
-            cy = 0.5 * height * (1.0 + p12)
-            fov_deg = 2.0 * math.degrees(math.atan(1.0 / p11))
+        proj_arr = np.asarray(proj_matrix_col_major, dtype=np.float64)
+        if bool(np.all(np.isfinite(proj_arr))):
+            proj_row = proj_arr.reshape((4, 4)).T
+            fx, fy, cx, cy, fov_deg = extract_intrinsics_from_proj_row(
+                proj_row,
+                width,
+                height,
+                default_fov_deg=default_fov,
+            )
             return dataclasses.replace(
                 camera,
                 width=width,
@@ -443,7 +443,7 @@ def _backfill_camera_from_data_window(
                 fov_degrees=fov_deg,
             )
 
-    half_rad = math.radians(fov_deg) * 0.5
+    half_rad = math.radians(default_fov) * 0.5
     fy = (height * 0.5) / max(math.tan(half_rad), 1e-8)
     return dataclasses.replace(
         camera,
@@ -453,7 +453,7 @@ def _backfill_camera_from_data_window(
         fy=fy,
         cx=width * 0.5,
         cy=height * 0.5,
-        fov_degrees=fov_deg,
+        fov_degrees=default_fov,
     )
 
 

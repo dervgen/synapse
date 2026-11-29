@@ -376,3 +376,47 @@ def test_fulgur_bridge_lossless_r32u_and_export_fgpp_frame(tmp_path: Path) -> No
         written = prov.export_fgpp_frame(object(), tmp_path / "frame_000000.exr")
         assert written.is_file()
         assert written.read_bytes().startswith(b"\x76\x2f\x31\x01")
+
+
+@pytest.mark.external_data
+def test_prepare_datasets_fulgur_in_process_exports_geometry_and_restores_env(
+    tmp_path: Path,
+) -> None:
+    """PR-RU11: _try_export_fulgur_in_process renders real multi-entity geometry and restores os.environ."""
+    import importlib.util
+    import os
+
+    from synapse.bridge.fulgur_bridge import has_fulgur
+
+    if not has_fulgur():
+        pytest.skip("fulgur Python bindings not importable")
+
+    script_path = Path(__file__).resolve().parents[1] / "scripts" / "prepare_datasets.py"
+    spec = importlib.util.spec_from_file_location("synapse_prepare_datasets_ru11", script_path)
+    assert spec is not None and spec.loader is not None
+    prep = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(prep)
+
+    before_vk = os.environ.get("VK_ICD_FILENAMES")
+    before_sdl = os.environ.get("SDL_VIDEODRIVER")
+    out_dir = tmp_path / "fulgur_in_process_seq"
+    ok = prep._try_export_fulgur_in_process(out_dir, num_frames=2, width=48, height=32)
+    assert os.environ.get("VK_ICD_FILENAMES") == before_vk
+    assert os.environ.get("SDL_VIDEODRIVER") == before_sdl
+    if not ok:
+        pytest.skip("Non-NULL fulgur Vulkan/GPU driver unavailable on host")
+
+    seq = import_fgpp(out_dir, lazy=False)
+    assert isinstance(seq, FGPPSequence)
+    assert seq.num_frames == 2
+    f0 = seq.frames[0]
+    assert float(np.min(f0.depth)) > 0.0
+    assert f0.cryptomatte_id is not None
+    assert len(np.unique(f0.cryptomatte_id)) >= 2
+    assert f0.base_color is not None and float(np.max(f0.base_color.astype(np.float32))) > 0.05
+
+    meta = json.loads((out_dir / "metadata.json").read_text(encoding="utf-8"))
+    proj_0 = meta["frames"][0]["proj_matrix_col_major"]
+    assert len(proj_0) == 16 and any(abs(float(x)) > 1e-5 for x in proj_0)
+    # Camera moved across frames -> view matrices differ between frame 0 and frame 1
+    assert not np.allclose(seq.frames[0].camera.view_matrix, seq.frames[1].camera.view_matrix)

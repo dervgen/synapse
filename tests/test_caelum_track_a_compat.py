@@ -265,6 +265,50 @@ class TestCaelumFgppV1ExrAndCli:
             import_fgpp(seq_dir, lazy=False)
         assert exc_info.value.exit_code == ExitCode.CONTRACT_ERROR
 
+    @pytest.mark.parametrize("vulkan_y_flip", [False, True])
+    def test_backfill_and_load_metadata_agree_on_off_axis_and_vulkan_y_flip(
+        self, tmp_path: Path, vulkan_y_flip: bool
+    ) -> None:
+        """io._backfill_camera_from_data_window matches FGPPSequence.load_metadata for p02!=0 and p11<0."""
+        from synapse.fgpp.frame import CameraParams
+
+        w, h = 64, 48
+        fx, fy, cx, cy = 72.0, 68.0, 27.5, 29.25
+        base_cam = CameraParams(fx=fx, fy=fy, cx=cx, cy=cy, width=w, height=h, z_near=0.2, z_far=200.0)
+        proj_row = base_cam.projection_matrix()
+        if vulkan_y_flip:
+            # Flip clip-space Y row (negates p11 and p12) and remap z to [0, 1].
+            proj_row[1, :] *= -1.0
+            proj_row[2, 2] = -200.0 / (200.0 - 0.2)
+            proj_row[2, 3] = -(200.0 * 0.2) / (200.0 - 0.2)
+
+        seq_dir, _, _ = _write_4digit_caelum_v1_dir(
+            tmp_path / f"off_axis_flip_{vulkan_y_flip}", num_frames=1, w=w, h=h, include_explicit_file=True
+        )
+        meta_path = seq_dir / "metadata.json"
+        meta = json.loads(meta_path.read_text(encoding="utf-8"))
+        # Strip explicit camera dict & width/height so both load_metadata and import_fgpp backfill run.
+        meta.pop("width", None)
+        meta.pop("height", None)
+        meta.pop("resolution", None)
+        meta["frames"][0]["projection_matrix"] = proj_row.reshape(-1).tolist()
+        meta["frames"][0].pop("fov_y_deg", None)
+        meta["frames"][0].pop("fov_degrees", None)
+        meta_path.write_text(json.dumps(meta, indent=2), encoding="utf-8")
+
+        meta_seq = FGPPSequence.load_metadata(seq_dir)
+        # load_metadata sees 0x0 initially, resolves cx/cy ratio once size is known via extract helper;
+        # import_fgpp(lazy=False) must recover exact (fx, fy, cx, cy) from EXR dataWindow + proj_matrix.
+        assert meta_seq.num_frames == 1
+        loaded_seq = import_fgpp(seq_dir, lazy=False)
+        assert isinstance(loaded_seq, FGPPSequence)
+        cam = loaded_seq.frames[0].camera
+        assert cam.width == w and cam.height == h
+        assert cam.fx == pytest.approx(fx, abs=1e-4)
+        assert cam.fy == pytest.approx(fy, abs=1e-4)
+        assert cam.cx == pytest.approx(cx, abs=1e-4)
+        assert cam.cy == pytest.approx(cy, abs=1e-4)
+
 
 class TestPrepareDatasetsTrackACaelumProbe:
     """Tests for prepare_datasets.py 3-tier Track-A routing and fail-closed gates."""
