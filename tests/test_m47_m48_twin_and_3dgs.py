@@ -165,6 +165,8 @@ def test_pr198_slang_ad_dispatch_and_fail_closed(monkeypatch: pytest.MonkeyPatch
     )
     res = runner.run(frames, normals, uv_maps, slang_backend=_StubSlangBackend())
     assert res.inverse_result.backend_used == "fulgur_slang_ad"
+    assert res.inverse_result.used_slang_kernel is None
+    assert res.inverse_result.execution_device == "injected_mock"
     assert res.to_dict()["inverse_backend"] == "fulgur_slang_ad"
 
 
@@ -219,6 +221,7 @@ def test_ru04_fulgur_diff_raster_wire_and_live_execution() -> None:
     out = adapter.optimize_material_from_video(frames, normals, uv_maps, light_dirs=light_dirs)
     assert out.backend_used == "fulgur_slang_ad"
     assert out.used_slang_kernel is False
+    assert out.execution_device == "cpu_cpp_f64"
     assert out.converged is True
     assert out.psnr_after_db > out.psnr_before_db + 10.0
 

@@ -638,6 +638,57 @@ def native_evaluate_sh_basis(normals: np.ndarray) -> np.ndarray | None:
     return out.reshape(*orig_prefix, 9)
 
 
+def native_evaluate_sh_irradiance(
+    sh_coeffs: np.ndarray,
+    normals: np.ndarray,
+) -> np.ndarray | None:
+    """Evaluate cosine-convolved L2 RGB irradiance via ``aether_geo.evaluate_sh_irradiance_batch``."""
+    geo = get_aether_geo()
+    fn = getattr(geo, "evaluate_sh_irradiance_batch", None) if geo is not None else None
+    if not callable(fn):
+        return None
+    sh = np.ascontiguousarray(sh_coeffs, dtype=np.float64)
+    if sh.shape != (9, 3) or not np.all(np.isfinite(sh)):
+        return None
+    arr = np.asarray(normals, dtype=np.float64)
+    if arr.ndim < 1 or arr.shape[-1] != 3 or not np.all(np.isfinite(arr)):
+        return None
+    orig_prefix = arr.shape[:-1]
+    flat = np.ascontiguousarray(arr.reshape(-1, 3), dtype=np.float64)
+    if flat.shape[0] == 0:
+        return np.zeros((*orig_prefix, 3), dtype=np.float64)
+    out = np.asarray(fn(sh, flat), dtype=np.float64)
+    return out.reshape(*orig_prefix, 3)
+
+
+def native_rotate_sh(
+    sh_coeffs: np.ndarray,
+    rotation: np.ndarray,
+) -> np.ndarray | None:
+    """Rotate L2 SH coefficients ``(9,)`` or ``(9, 3)`` via ``aether_geo.rotate_sh``."""
+    geo = get_aether_geo()
+    fn = getattr(geo, "rotate_sh", None) if geo is not None else None
+    if not callable(fn):
+        return None
+    sh = np.ascontiguousarray(sh_coeffs, dtype=np.float64)
+    if sh.shape not in {(9,), (9, 3)} or not np.all(np.isfinite(sh)):
+        return None
+    rot = np.ascontiguousarray(rotation, dtype=np.float64)
+    if rot.shape != (3, 3) or not np.all(np.isfinite(rot)):
+        return None
+    out = np.asarray(fn(sh, rot), dtype=np.float64)
+    return out.reshape(sh.shape)
+
+
+def native_cryptomatte_name_hash_u32(name: str) -> int | None:
+    """Compute bit-exact uint32 Cryptomatte MD5 hash via ``aether_geo.cryptomatte_name_hash_u32``."""
+    geo = get_aether_geo()
+    fn = getattr(geo, "cryptomatte_name_hash_u32", None) if geo is not None else None
+    if not callable(fn):
+        return None
+    return int(fn(str(name))) & 0xFFFFFFFF
+
+
 def native_simplify_mesh(
     vertices: np.ndarray,
     faces: np.ndarray,

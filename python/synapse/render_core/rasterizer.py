@@ -124,51 +124,45 @@ def _sanitize_cryptomatte_exponent(h: int) -> int:
     return h
 
 
-_NATIVE_CRYPTO_PROBED = False
+_NATIVE_CAELUM_CRYPTO_PROBED = False
+
+
+def _extract_caelum_crypto_hash(caelum_native: object, name: str) -> int | None:
+    """Extract uint32 Cryptomatte hash from ``caelum._native`` integrators if compiled."""
+    try:
+        get_be = getattr(caelum_native, "get_backend", None)
+        native_ext = getattr(caelum_native, "_native", object())
+        be = get_be() if (callable(get_be) and native_ext is not None) else None
+        integrators = getattr(be, "integrators", None) if be is not None else None
+        fn = getattr(integrators, "cryptomatte_name_hash", None) if integrators is not None else None
+        if callable(fn):
+            f_id = float(fn(name))
+            return int(struct.unpack("<I", struct.pack("<f", f_id))[0])
+    except Exception:
+        pass
+    return None
 
 
 def _try_native_cryptomatte_hash(name: str) -> int | None:
-    """Delegate Cryptomatte name hashing to aether_geo or caelum._native if available."""
-    global _NATIVE_CRYPTO_PROBED
-    ag = sys.modules.get("aether_geo")
-    if ag is not None:
-        fn = getattr(ag, "cryptomatte_name_hash_u32", None)
-        if callable(fn):
-            return int(fn(name))
+    """Delegate Cryptomatte name hashing to ``aether_bridge`` or optional ``caelum._native``."""
+    global _NATIVE_CAELUM_CRYPTO_PROBED
+    from synapse.bridge.aether_bridge import native_cryptomatte_name_hash_u32
+
+    native_hash = native_cryptomatte_name_hash_u32(name)
+    if native_hash is not None:
+        return native_hash
+
     caelum_native = sys.modules.get("caelum._native")
     if caelum_native is not None:
-        try:
-            get_be = getattr(caelum_native, "get_backend", None)
-            native_ext = getattr(caelum_native, "_native", object())
-            be = get_be() if (callable(get_be) and native_ext is not None) else None
-            integrators = getattr(be, "integrators", None) if be is not None else None
-            fn = getattr(integrators, "cryptomatte_name_hash", None) if integrators is not None else None
-            if callable(fn):
-                f_id = float(fn(name))
-                return int(struct.unpack("<I", struct.pack("<f", f_id))[0])
-        except Exception:
-            pass
+        res = _extract_caelum_crypto_hash(caelum_native, name)
+        if res is not None:
+            return res
 
-    if not _NATIVE_CRYPTO_PROBED:
-        _NATIVE_CRYPTO_PROBED = True
-        try:
-            import aether_geo
-
-            fn = getattr(aether_geo, "cryptomatte_name_hash_u32", None)
-            if callable(fn):
-                return int(fn(name))
-        except Exception:
-            pass
+    if not _NATIVE_CAELUM_CRYPTO_PROBED:
+        _NATIVE_CAELUM_CRYPTO_PROBED = True
         try:
             caelum_nat = importlib.import_module("caelum._native")
-
-            get_be = getattr(caelum_nat, "get_backend", None)
-            be = get_be() if callable(get_be) else None
-            integrators = getattr(be, "integrators", None) if be is not None else None
-            fn = getattr(integrators, "cryptomatte_name_hash", None) if integrators is not None else None
-            if callable(fn):
-                f_id = float(fn(name))
-                return int(struct.unpack("<I", struct.pack("<f", f_id))[0])
+            return _extract_caelum_crypto_hash(caelum_nat, name)
         except Exception:
             pass
     return None
