@@ -113,8 +113,10 @@ def test_pr197_ik_bridge_and_neg_gates() -> None:
     assert e40_ik.value.exit_code == 40
 
 
-def test_pr198_slang_ad_dispatch_and_fail_closed() -> None:
-    """PR-198: FulgurSlangADRendererAdapter fails closed (exit 30) when missing and works when injected."""
+def test_pr198_slang_ad_dispatch_and_fail_closed(monkeypatch: pytest.MonkeyPatch) -> None:
+    """PR-198: FulgurSlangADRendererAdapter fails closed (exit 30) when missing and works when wired."""
+    import sys
+
     rng = np.random.default_rng(198)
     frames = rng.uniform(0.2, 0.8, (5, 16, 16, 3)).astype(np.float32)
     normals = np.zeros((5, 16, 16, 3), dtype=np.float32)
@@ -125,7 +127,8 @@ def test_pr198_slang_ad_dispatch_and_fail_closed() -> None:
     uv_maps[..., 0] = u[None, None, :]
     uv_maps[..., 1] = v[None, :, None]
 
-    # Missing Slang backend fails closed with BackendUnavailableError (exit 30)
+    # Missing fulgur.diff_raster fails closed with BackendUnavailableError (exit 30)
+    monkeypatch.setitem(sys.modules, "fulgur.diff_raster", None)
     with pytest.raises(BackendUnavailableError) as e30:
         create_inverse_optimizer(
             InverseOptimConfig(renderer_backend="fulgur_slang_ad", strict_backend=True)
@@ -163,6 +166,60 @@ def test_pr198_slang_ad_dispatch_and_fail_closed() -> None:
     res = runner.run(frames, normals, uv_maps, slang_backend=_StubSlangBackend())
     assert res.inverse_result.backend_used == "fulgur_slang_ad"
     assert res.to_dict()["inverse_backend"] == "fulgur_slang_ad"
+
+
+def test_ru04_fulgur_diff_raster_wire_and_live_execution() -> None:
+    """PR-RU04b: Wire FulgurSlangADRendererAdapter to real fulgur.diff_raster when available."""
+    import importlib
+
+    try:
+        dr_mod = importlib.import_module("fulgur.diff_raster")
+        loader = importlib.import_module("fulgur._loader")
+        loader.get_c_library()
+    except (ImportError, OSError, RuntimeError):
+        pytest.skip("fulgur.diff_raster native C-ABI library not present in current env")
+
+    _ = dr_mod
+    rng = np.random.default_rng(404)
+    res_sz = 8
+    gt_albedo = np.zeros((res_sz, res_sz, 3), dtype=np.float32)
+    gt_albedo[..., 0] = 0.75
+    gt_albedo[..., 1] = 0.35
+    gt_albedo[..., 2] = 0.25
+    _ = rng
+
+    n_views = 3
+    light_dirs = np.array(
+        [[0.0, 0.0, 1.0], [0.3, 0.0, 0.953939], [-0.25, 0.25, 0.935414]],
+        dtype=np.float32,
+    )
+    normals = np.zeros((n_views, res_sz, res_sz, 3), dtype=np.float32)
+    normals[..., 2] = 1.0
+    u = np.linspace(0.0, 1.0, res_sz, dtype=np.float32)
+    v = np.linspace(0.0, 1.0, res_sz, dtype=np.float32)
+    uv_maps = np.zeros((n_views, res_sz, res_sz, 2), dtype=np.float32)
+    uv_maps[..., 0] = u[None, None, :]
+    uv_maps[..., 1] = v[None, :, None]
+    frames = np.zeros((n_views, res_sz, res_sz, 3), dtype=np.float32)
+    for k in range(n_views):
+        frames[k] = gt_albedo * float(light_dirs[k, 2])
+
+    cfg = InverseOptimConfig(
+        renderer_backend="fulgur_slang_ad",
+        max_iterations=40,
+        learning_rate=0.5,
+        tv_weight=0.0,
+        convergence_threshold=1e-4,
+        texture_resolution=res_sz,
+        strict_backend=True,
+    )
+    adapter = create_inverse_optimizer(cfg)
+    assert isinstance(adapter, FulgurSlangADRendererAdapter)
+    out = adapter.optimize_material_from_video(frames, normals, uv_maps, light_dirs=light_dirs)
+    assert out.backend_used == "fulgur_slang_ad"
+    assert out.used_slang_kernel is False
+    assert out.converged is True
+    assert out.psnr_after_db > out.psnr_before_db + 10.0
 
 
 def test_pr199_seam_blending_rfc0058_usd_and_jev_hitl(tmp_path: Path) -> None:
