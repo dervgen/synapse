@@ -267,7 +267,7 @@ flowchart LR
      - 在 `` `python/BUILD.bazel` `` 为 `aether_geo` 增加 `//render_math` 依赖并加入 `` `bindings_geo_sh.cc` ``（在 `bindings_geo.cc` 注册初始化函数）；
      - 暴露向量化 pybind11 函数（使用零拷贝 NumPy buffer 输入输出）：
        - `evaluate_sh_basis_batch(normals: buffer) -> _GeoFloat64Array`（任意 `(..., 3)` → `(..., 9)`）
-       - `evaluate_sh_irradiance_batch(sh_rgb: buffer, normals: buffer) -> _GeoFloat32Array`（`sh_rgb (3, 9)` + `normals (..., 3)` → `(..., 3)`，调用 `evaluateIrradianceSH`）
+       - `evaluate_sh_irradiance_batch(sh_coeffs: buffer, normals: buffer) -> _GeoFloat64Array`（`sh_coeffs (9, 3)` + `normals (N, 3)` → `(N, 3)`，调用 `evaluateIrradianceSH`）
        - `rotate_sh(sh: buffer, rotation: buffer) -> _GeoFloat32Array`（`(9,)` + `(3, 3)` row-major 转 `Mat3` col-major 调 `rotateSH`）
        - `convolve_sh(sh: buffer, zonal: Sequence[float]) -> _GeoFloat32Array` / `sh_norm(sh: buffer) -> float`
        - `cryptomatte_name_hash_u32(name: str) -> int`（直调 `aether::core::cryptomatteNameHash` 并 `memcpy` 为 `uint32_t`，统一 Layer 0 Python SSOT）

@@ -14,6 +14,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [6.1.0] — 2026-11-30
+
+### Horizon 15 & M64 Remediation (`M61–M64` · `synapse#263–#277`, `aether#673–#677`, `caelum-core#613`, `fulgur#602–#607`)
+- **Layer-0 `@aether` Acceleration Bridges (`PR-RU02`, `PR-RU03`, `PR-RU05`, `PR-RU06`, `PR-RU13`)**: Connected `aether_metrics` (FLIP, tiled PSNR, error heatmap, HDR comparison, ACEScg 1.3 & tone mapping) and `aether_geo` (`@aether//render_math` L2 SH basis, cosine irradiance, SH rotation & Cryptomatte MD5 `uint32` hash; `meshoptimizer` QEM decimation with vertex compaction; `@aether//io` multi-format mesh loader) with pure NumPy Python Oracles and non-sticky lookup delegation.
+- **Track-A `caelum-core` & Track-B `fulgur` True Physical Pipelines (`PR-RU01`, `PR-RU04`, `PR-RU07`, `PR-RU08`, `PR-RU11`, `PR-RU12`)**: Added `fgpp.v1` ↔ `fgpp.v1.0` compatibility (`extract_intrinsics_from_proj_row()` unifying Vulkan negative `p11` and optical center formulas), lossless `R32_UINT` `Cryptomatte.ID` readback via `fulgur_render_graph_readback_pin_r32u` & `FgppPackager`, populated real Cornell-box geometry in `prepare_datasets._try_export_fulgur_in_process()`, integrated `FGPPBatchSession`, decoupled `has_firefly_detector()` from `has_caelum_metrics()` with isolated `sys.path` probing, wired `fulgur.diff_raster` (`execution_device` + `used_slang_kernel` telemetry), and packed 256B `GaussianSplatPoint` SSBOs for `fulgur` GPU preview.
+- **Registry, Governance & Parity Gates (`PR-RU09`, `PR-RU10`, `PR #273`, `PR-RU14`)**: Retired legacy stub references (`fulgur_slang`, `caelum.camera.fgpp_exporter`), added 7 dual-track parity & cold-import isolation gates (`tests/test_upstream_reuse_parity.py`), enabled private `pypi/bcr.dervgen.com` resolution, and added `_check_horizon15_contracts()` in `tools/wire_guard.py`.
+
+## [6.0.0] — 2026-11-28
+
+### Horizon 14 (`M53–M60` · `synapse#229–#244`) — 9 Industry Frontier Integrations & 50-Scenario Benchmark
+- **Video & Lighting Adapters**: Added `VaceAdapter`, `FLF2V`, `ConditionScheduler` extensions, and `DiffusionRenderer` dual-track inverse lighting & 8-light augmentation.
+- **Reconstruction & Spatial Segmentation**: Added `TRELLIS.2` O-Voxel + `TopologyPolicy`, `SAM 2.1` video segmentation, `Spatia` spatial memory, `Mask-Aware LoRA`, `4-bit NF4 QLoRA`, `FrameBucketSampler` auto-tuning, `KHR_gaussian_splatting` glTF/SPZ I/O, and expanded `Synapse-Bench` from 40 to **50 scenarios**.
+
 - **Unified `aether v0.7.2` Alignment (`aether#575`, `v0.7.2` Release)**: Aligned `[traceboard]` optional dependency (`aether-traceboard>=0.7.2`), CI/Colab fallback installs, missing-dependency hints (`@v0.7.2#subdirectory=traceboard/python`), and Traceboard integration docs with `dervgen/aether` lockstep `0.7.2`.
 
 ### Traceboard Post-Review Hardening (`aether#569` `v0.1.1` & `synapse` polish)

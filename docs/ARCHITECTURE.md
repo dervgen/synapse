@@ -7,8 +7,8 @@ stale_after: 2027-11-19T00:00:00Z
 ---
 # Synapse 整体目标审查、系统架构与跨文档对齐总纲 (Architecture & System Design SSOT)
 
-- **文档状态**: `Approved Architecture Baseline (v5.0.0 — Horizon-12/13B Sealed)`
-- **操作模型标识**: `[opus4.6]`
+- **文档状态**: `Approved Architecture Baseline (v6.1.0 — Horizon-14/15 & M64 Sealed)`
+- **操作模型标识**: `[opus4.6]` / `[gemini4-hydrogen]`
 - **权威范围**:
   - `synapse` 仓库整体目标、系统分层架构、代码基线命名与跨仓定界；
   - 整合并替代原 `docs/AUDIT_AND_ARCHITECTURE.md` 与 `docs/DESIGN_REVIEW_AND_ALIGNMENT.md`，作为 Layer 2 唯一的架构与设计权威事实源（SSOT）；

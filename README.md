@@ -50,15 +50,15 @@ flowchart LR
 
 ## 3. 模块架构与当前就绪状态
 
-> 全系统权威架构设计见 [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)，跨语言线格式与协议规约见 [docs/WIRE_CONTRACTS.md](docs/WIRE_CONTRACTS.md)，历史阶段审计见 [docs/archive/](docs/archive/README.md)，全景实施总计划见 [docs/IMPLEMENTATION_PLAN.md](docs/IMPLEMENTATION_PLAN.md)。在 **`Release v5.0.0`** 基线上，新增 Horizon 12–13B（40 套跨数据集评测场景、OpenUSD/OpenPBR/`UsdSkel` 资产导出、`.s3dgs` 压缩、4 轨道横向排行榜与每周 GPU 烟测闭环），全套 `pytest`、`mypy --strict`、`ruff`、`wire_guard`、`import_dag_guard` 与 Markdown 链接检查全绿。
+> 全系统权威架构设计见 [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)，跨语言线格式与协议规约见 [docs/WIRE_CONTRACTS.md](docs/WIRE_CONTRACTS.md)，历史阶段审计见 [docs/archive/](docs/archive/README.md)，全景实施总计划见 [docs/IMPLEMENTATION_PLAN.md](docs/IMPLEMENTATION_PLAN.md)。在 **`Release v6.1.0`** 基线上，集成 Horizon 14（9 大前沿能力与 **50** 套 `Synapse-Bench` 评测场景）与 Horizon 15 / M64（Layer-0 `@aether` C++20 加速桥、`caelum-core` `FGPPBatchSession` 与 `fulgur` Vulkan FGPP / `diff_raster` / 3DGS 双轨闭环），全套 `pytest`、`mypy --strict`、`ruff`、`wire_guard`、`import_dag_guard` 与 Markdown 链接检查全绿。
 
-| 模块路径 | 核心职责 | 当前状态 (`Release v5.0.0`) | 交付与收口里程碑 |
+| 模块路径 | 核心职责 | 当前状态 (`Release v6.1.0`) | 交付与收口里程碑 |
 | :--- | :--- | :---: | :---: |
-| `python/synapse/bridge/aether_bridge.py` | Layer 0 `@aether//geo`、`@aether//metrics`、`@aether//color` C++20 原生扩展统一桥接（支持 `scripts/build_native.py` 自动编译与纯 Python Oracle 零依赖回退） | ✅ 全面就绪 | `RFC-0071`, `PR-153`, `PR-174`, `PR-192` |
-| `python/synapse/render_core/` | 无状态底层纯 CPU 软光栅化、相机投影模型与基础几何生成原语 | ✅ 全面就绪 | `PR-48..114`, `PR-138`, `PR-150` |
-| `python/synapse/recon/` | Video-to-3D 几何逆向重建与可微闭环（RFC 0060/0062）：4D 追踪、6-DoF 运镜、流形拓扑、Quad 重拓扑、足底防滑 IK、去光照 | ✅ 全面就绪 | `SYN-RFC-0060/0062`, `PR-142`, `PR-148` |
-| `python/synapse/refine/` | 局部解剖智能修正与多模型融合（RFC 0061）：MANO/Face、多模型融合、512×512 瓦片与手术刀缝合 | ✅ 全面就绪 | `SYN-RFC-0061`, `PR-143`, `PR-148` |
-| `python/synapse/bench/` | `Synapse-Bench` 30 场景、11×4 条件因子、软光栅与 InspectionBundle 导出器 | ✅ 全面就绪 | `PR-01..124`, `PR-144`, `PR-150` |
+| `python/synapse/bridge/aether_bridge.py` | Layer 0 `@aether//geo`、`@aether//metrics`、`@aether//color` C++20 原生扩展统一桥接（支持 `scripts/build_native.py` 自动编译与纯 Python Oracle 零依赖回退） | ✅ 全面就绪 | `RFC-0071`, `PR-153..192`, `PR-RU03..RU13` |
+| `python/synapse/render_core/` | 无状态底层纯 CPU 软光栅化、相机投影模型与基础几何生成原语 | ✅ 全面就绪 | `PR-48..114`, `PR-138`, `PR-RU02`, `PR-RU13` |
+| `python/synapse/recon/` | Video-to-3D 几何逆向重建与可微闭环（RFC 0060/0062）：4D 追踪、6-DoF 运镜、流形拓扑、Quad 重拓扑、足底防滑 IK、去光照 | ✅ 全面就绪 | `SYN-RFC-0060/0062`, `PR-142..202`, `PR-RU04..RU13` |
+| `python/synapse/refine/` | 局部解剖智能修正与多模型融合（RFC 0061）：MANO/Face、多模型融合、512×512 瓦片与手术刀缝合 | ✅ 全面就绪 | `SYN-RFC-0061`, `PR-143`, `PR-148`, `M55` |
+| `python/synapse/bench/` | `Synapse-Bench` 50 场景、11×4 条件因子、4 轨道横向对比与 InspectionBundle 导出器 | ✅ 全面就绪 | `PR-01..215`, `M50`, `M60`, `PR-RU10` |
 | `python/synapse/fgpp/` | 对齐 `@aether//fgpp` 的 15 标量通道 (`34B/px`) OpenEXR 读写、消毒器与张量桥接 | ✅ 全面就绪 | `PR-02..113`, `PR-134`, `PR-148` |
 | `python/synapse/cli/` | 双入口统一 CLI（`synapse` / `synapse-bench`、确定性退出码 `0/10/20/30/40/50`） | ✅ 全面就绪 | `PR-04..115`, `PR-135`, `PR-140` |
 | `python/synapse/adapters/` | 双轨视频适配器（`Mock` / 白盒 `Wan 2.1` / 黑盒 API）、97f 因果滑窗与 Multi-LoRA 空间隔离 | ✅ 全面就绪 | `PR-05..116`, `PR-139`, `PR-148` |
