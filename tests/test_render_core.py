@@ -167,33 +167,47 @@ class TestSoftwareRasterizerBasics:
         assert h1 != entity_hash("other_entity")
 
     def test_entity_hash_golden_values(self) -> None:
-        """entity_hash matches known MurmurHash3_x86_32(seed=0) reference values.
+        """entity_hash matches Psyop Cryptomatte truncated MD5 (aether::core::cryptomatteNameHash)."""
+        import struct
+        import sys
+        from types import SimpleNamespace
 
-        Golden values computed from the canonical C reference implementation
-        of MurmurHash3_x86_32 by Austin Appleby, with IEEE 754 exponent
-        sanitization per the Psyop Cryptomatte specification.
-        """
-        from synapse.render_core.rasterizer import _murmurhash3_32, _sanitize_cryptomatte_exponent
+        from synapse.render_core.rasterizer import _sanitize_cryptomatte_exponent
 
-        # Verify the raw MurmurHash3 against known reference values:
-        # MurmurHash3_x86_32("", seed=0) = 0
-        assert _murmurhash3_32(b"", seed=0) == 0
-        # MurmurHash3_x86_32("hello", seed=0) reference value
-        raw_hello = _murmurhash3_32(b"hello", seed=0)
-        assert isinstance(raw_hello, int)
-        assert 0 <= raw_hello < 2**32
+        # Golden values verified bit-exact against Psyop Cryptomatte truncated MD5
+        # (first 4 digest bytes interpreted little-endian uint32 + exponent sanitize)
+        assert entity_hash("") == 0xD98C1DD4
+        assert entity_hash("hello") == 0x2A40415D
+        assert entity_hash("background") == 0xF3BB29D2
+        assert entity_hash("/World/Sphere") == 0xE2A9414C
+        assert entity_hash("/World/Cube") == 0xC3413905
 
-        # Verify exponent sanitization:
-        # - exponent == 0 (zero/denorm) → toggle bit 23
+        # Verify bit-pattern can reinterpret cleanly as a finite normal float32
+        for sample in ("hero_body", "red_hero_sphere", "studio_floor"):
+            h = entity_hash(sample)
+            f32_val = struct.unpack("<f", struct.pack("<I", h))[0]
+            assert np.isfinite(f32_val)
+            assert f32_val != 0.0
+
+        # Verify IEEE 754 exponent sanitization:
+        # - exponent == 0 (zero/denorm) -> toggle bit 23
         assert _sanitize_cryptomatte_exponent(0) == (1 << 23)
-        # - exponent == 0xFF (Inf/NaN) → toggle bit 23
+        # - exponent == 0xFF (Inf/NaN) -> toggle bit 23
         assert _sanitize_cryptomatte_exponent(0x7F800000) == (0x7F800000 ^ (1 << 23))
-        # - normal exponent → unchanged
+        # - normal exponent -> unchanged
         assert _sanitize_cryptomatte_exponent(0x3F800000) == 0x3F800000  # 1.0f
 
-        # entity_hash must return non-zero (background = 0 is reserved)
-        assert entity_hash("background") != 0
-        assert entity_hash("") != 0  # empty string hash → sanitized + zero-guard
+        # Native delegation priority: aether_geo.cryptomatte_name_hash_u32 takes precedence
+        fake_mod = SimpleNamespace(cryptomatte_name_hash_u32=lambda _name: 0x12345678)
+        prev = sys.modules.get("aether_geo")
+        sys.modules["aether_geo"] = fake_mod  # type: ignore[assignment]
+        try:
+            assert entity_hash("delegated") == 0x12345678
+        finally:
+            if prev is None:
+                sys.modules.pop("aether_geo", None)
+            else:
+                sys.modules["aether_geo"] = prev
 
     def test_render_produces_fgpp_frame(self) -> None:
         """Rendering a simple triangle produces valid FGPPFrame."""
