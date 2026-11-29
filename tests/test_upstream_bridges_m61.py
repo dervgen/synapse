@@ -26,8 +26,11 @@ from synapse.bridge import (
     native_compare_hdr_frames,
     native_compute_flip,
     native_compute_tiled_psnr,
+    native_cryptomatte_name_hash_u32,
+    native_evaluate_sh_irradiance,
     native_generate_heatmap,
     native_linear_to_acescg,
+    native_rotate_sh,
     native_tonemap_image,
 )
 from synapse.errors import BackendUnavailableError, ExitCode
@@ -174,6 +177,70 @@ class TestAetherMetricsWrappers:
         assert back is not None
         np.testing.assert_allclose(back, a, atol=1e-6)
         assert {"flip", "tiled_psnr", "heatmap", "analyze_and_compare"}.issubset(set(calls))
+
+
+class TestAetherGeoShAndCryptoWrappers:
+    """Tests for RU05 Tier-0 aether_bridge SH irradiance, rotate_sh & cryptomatte wrappers."""
+
+    def test_sh_irradiance_rotate_and_cryptomatte_validation_and_delegation(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        from synapse.render_core.rasterizer import entity_hash
+
+        # 1. Verify earlier miss does NOT sticky-lock entity_hash against aether_bridge recovery.
+        monkeypatch.setattr(aether_bridge, "get_aether_geo", lambda: None)
+        monkeypatch.setitem(sys.modules, "caelum._native", None)
+        py_fallback = entity_hash("Wall_Test")
+        assert py_fallback > 0
+
+        calls: list[str] = []
+
+        class _FakeGeo:
+            @staticmethod
+            def evaluate_sh_irradiance_batch(sh: np.ndarray, flat_normals: np.ndarray) -> np.ndarray:
+                calls.append("irradiance")
+                assert sh.shape == (9, 3)
+                assert flat_normals.ndim == 2 and flat_normals.shape[1] == 3
+                return np.ones((flat_normals.shape[0], 3), dtype=np.float64) * 0.42
+
+            @staticmethod
+            def rotate_sh(sh: np.ndarray, rot: np.ndarray) -> np.ndarray:
+                calls.append("rotate_sh")
+                assert rot.shape == (3, 3)
+                return np.asarray(sh, dtype=np.float64) * 2.0
+
+            @staticmethod
+            def cryptomatte_name_hash_u32(name: str) -> int:
+                calls.append(f"crypto:{name}")
+                return 0x12345678
+
+        monkeypatch.setattr(aether_bridge, "get_aether_geo", lambda: _FakeGeo())
+
+        # Input validation guards before FFI call
+        normals_2x2 = np.array(
+            [[[0.0, 0.0, 1.0], [0.0, 1.0, 0.0]], [[1.0, 0.0, 0.0], [0.0, 0.0, 1.0]]],
+            dtype=np.float64,
+        )
+        assert native_evaluate_sh_irradiance(np.zeros((3, 9)), normals_2x2) is None  # wrong SH shape
+        assert native_evaluate_sh_irradiance(np.full((9, 3), np.nan), normals_2x2) is None
+        empty = native_evaluate_sh_irradiance(np.zeros((9, 3)), np.zeros((0, 3)))
+        assert empty is not None and empty.shape == (0, 3)
+
+        irr = native_evaluate_sh_irradiance(np.ones((9, 3), dtype=np.float64), normals_2x2)
+        assert irr is not None and irr.shape == (2, 2, 3)
+        np.testing.assert_allclose(irr, 0.42)
+
+        assert native_rotate_sh(np.zeros((8,)), np.eye(3)) is None
+        assert native_rotate_sh(np.ones((9,)), np.eye(2)) is None
+        rot_1d = native_rotate_sh(np.ones((9,)), np.eye(3))
+        rot_rgb = native_rotate_sh(np.ones((9, 3)), np.eye(3))
+        assert rot_1d is not None and rot_1d.shape == (9,)
+        assert rot_rgb is not None and rot_rgb.shape == (9, 3)
+        np.testing.assert_allclose(rot_rgb, 2.0)
+
+        assert native_cryptomatte_name_hash_u32("Wall_Test") == 0x12345678
+        assert entity_hash("Wall_Test") == 0x12345678
+        assert calls == ["irradiance", "rotate_sh", "rotate_sh", "crypto:Wall_Test", "crypto:Wall_Test"]
 
 
 class TestCaelumBridge:

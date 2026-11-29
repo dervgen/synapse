@@ -85,6 +85,7 @@ class InverseOptimResult:
     converged: bool = False
     backend_used: str = "analytic_cpu"
     used_slang_kernel: bool | None = None
+    execution_device: str = "cpu_numpy"
 
 
 # ---------------------------------------------------------------------------
@@ -318,6 +319,7 @@ class AnalyticUVInverseOptimizer:
             ciede2000_after=ciede_after,
             iterations_run=iters_run,
             converged=converged,
+            execution_device="cpu_numpy",
         )
 
     def _render(
@@ -567,6 +569,7 @@ class MitsubaInverseOptimizer:
             iterations_run=iters_run,
             converged=converged,
             backend_used="mitsuba_ad",
+            execution_device="mitsuba_ad",
         )
 
     def optimize(self, **kwargs: Any) -> InverseOptimResult:
@@ -672,6 +675,7 @@ class FulgurSlangADRendererAdapter:
         converged = False
         iters_run = 0
         used_slang_kernel: bool | None = None
+        execution_device = "injected_mock"
 
         if hasattr(self._slang, "optimize_albedo") and hasattr(self._slang, "DiffRasterConfig"):
             dr_cfg = self._slang.DiffRasterConfig(
@@ -699,6 +703,7 @@ class FulgurSlangADRendererAdapter:
             iters_run = int(dr_res.iterations_run)
             converged = bool(dr_res.converged)
             used_slang_kernel = bool(dr_res.used_slang_kernel)
+            execution_device = "slang_gpu_spirv" if used_slang_kernel else "cpu_cpp_f64"
         else:
             for it in range(cfg.max_iterations):
                 iters_run = it + 1
@@ -742,6 +747,7 @@ class FulgurSlangADRendererAdapter:
             converged=converged,
             backend_used="fulgur_slang_ad",
             used_slang_kernel=used_slang_kernel,
+            execution_device=execution_device,
         )
 
 
