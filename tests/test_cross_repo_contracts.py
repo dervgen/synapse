@@ -442,9 +442,16 @@ class TestAetherColorContract:
                 pytest.fail("SYNAPSE_CI_REQUIRE_SIBLINGS=1: sibling @aether repo not found.")
             pytest.skip("Sibling @aether repo not found; skipping color_space.cc check.")
 
+        color_space_h = aether_root / "color" / "include" / "aether" / "color" / "color_space.h"
         color_space_cc = aether_root / "color" / "src" / "color_space.cc"
-        assert color_space_cc.is_file(), f"color_space.cc missing at {color_space_cc}"
-        cc_text = color_space_cc.read_text(encoding="utf-8")
+        assert color_space_cc.is_file() or color_space_h.is_file(), (
+            f"Neither color_space.cc nor color_space.h found under {aether_root / 'color'}"
+        )
+        color_sources = ""
+        if color_space_h.is_file():
+            color_sources += color_space_h.read_text(encoding="utf-8") + "\n"
+        if color_space_cc.is_file():
+            color_sources += color_space_cc.read_text(encoding="utf-8")
 
         pattern = re.compile(
             r"kSrgbToAcesCg\s*=\s*Mat3\(\s*"
@@ -453,8 +460,8 @@ class TestAetherColorContract:
             r"Vec3\(([^,]+)f,\s*([^,]+)f,\s*([^)]+)f\)\s*\)",
             re.MULTILINE,
         )
-        match = pattern.search(cc_text)
-        assert match is not None, "kSrgbToAcesCg matrix definition not found in color_space.cc"
+        match = pattern.search(color_sources)
+        assert match is not None, "kSrgbToAcesCg matrix definition not found in color_space.h or color_space.cc"
 
         cols = [float(match.group(i)) for i in range(1, 10)]
         cpp_matrix = np.array(
@@ -1061,10 +1068,21 @@ class TestAetherStyleContract:
             assert (style_dir / required_hdr).is_file(), (
                 f"Expected DESIGN-0043-01 header missing: {style_dir / required_hdr}"
             )
+        style_src_dir = aether_root / "style" / "src"
         validator_text = (style_dir / "style_validator.h").read_text(encoding="utf-8")
-        assert "saturation_boost, -1.0f, 2.0f" in validator_text
+        if style_src_dir.is_dir():
+            for cc in sorted(style_src_dir.glob("style_validator*.cc")):
+                validator_text += cc.read_text(encoding="utf-8")
+        assert "saturation_boost, -1.0f, 2.0f" in validator_text, (
+            "saturation_boost range check not found in style_validator .h or .cc"
+        )
         interp_text = (style_dir / "style_interpolator.h").read_text(encoding="utf-8")
-        assert "lerpColorOklab" in interp_text
+        if style_src_dir.is_dir():
+            for cc in sorted(style_src_dir.glob("style_interpolator*.cc")):
+                interp_text += cc.read_text(encoding="utf-8")
+        assert "lerpColorOklab" in interp_text, (
+            "lerpColorOklab not found in style_interpolator .h or .cc"
+        )
 
         fgpp_header = aether_root / "fgpp" / "include" / "aether" / "fgpp" / "fgpp_types.h"
         cmd = [
