@@ -1,0 +1,397 @@
+"""Online 3-phase Flow-GRPO trainer with QLoRA/checkpointing & safe zero-variance handling (SYN-RFC-0070 M67)."""
+
+from __future__ import annotations
+
+from collections.abc import Callable
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Any, Literal
+
+import numpy as np
+from pydantic import BaseModel, Field
+
+from synapse.errors import EmptyAdvantageGroupError
+from synapse.observability import get_probe
+from synapse.rl.reward_model import CompositeRewardModel
+from synapse.rl.schemas import CompositeRewardBreakdown, CompositeRewardConfig
+from synapse.rl.sde_explorer import SDEExplorer, SDEExplorerConfig, SDETrajectory
+from synapse.training.trainer import _is_lora_adapter
+
+__all__ = [
+    "FlowGRPOConfig",
+    "FlowGRPOTrainer",
+    "GRPOStepResult",
+]
+
+
+class FlowGRPOConfig(BaseModel):
+    """Configuration for 3-phase decoupled Flow-GRPO online LoRA optimization."""
+
+    group_size: int = Field(default=4, ge=2)
+    clip_eps: float = Field(default=0.2, gt=0.0, lt=1.0)
+    kl_coef: float = Field(default=0.01, ge=0.0)
+    lr: float = Field(default=5e-5, gt=0.0)
+    micro_batch_size: int = Field(default=2, ge=1)
+    rollout_steps: int = Field(default=6, ge=2)
+    sde_noise_level: float = Field(default=0.3, ge=0.0)
+    sde_t_clamp_min: float = Field(default=0.02, gt=0.0, le=0.5)
+    active_fraction: float = Field(default=1.0, gt=0.0, le=1.0)
+    enable_hybrid_sde: bool = False
+    min_advantage_std: float = Field(default=1e-6, gt=0.0)
+    on_degenerate_group: Literal["skip", "raise"] = "skip"
+    max_grad_norm: float = Field(default=1.0, gt=0.0)
+    seed: int = 42
+
+
+@dataclass(frozen=True)
+class GRPOStepResult:
+    """Telemetry summary produced by one Flow-GRPO optimization step."""
+
+    step: int
+    loss: float
+    mean_reward: float
+    reward_std: float
+    layer0_pass_rate: float
+    mean_kl: float
+    clip_fraction: float
+    skipped: bool = False
+    skip_reason: str = ""
+    rewards: tuple[float, ...] = ()
+
+
+class FlowGRPOTrainer:
+    """Decoupled 3-phase Flow-GRPO online trainer (Rollout -> Reward -> Micro-batch Update)."""
+
+    def __init__(
+        self,
+        config: FlowGRPOConfig | None = None,
+        *,
+        reward_model: CompositeRewardModel | None = None,
+        scheduler: Any | None = None,
+        hacking_detector: Any | None = None,
+    ) -> None:
+        self.config = config or FlowGRPOConfig()
+        self.scheduler = scheduler
+        self.hacking_detector = hacking_detector
+        self.reward_model = reward_model or CompositeRewardModel(
+            CompositeRewardConfig(mode="grpo_shaped"),
+            scheduler=scheduler,
+        )
+        self.explorer = SDEExplorer(
+            SDEExplorerConfig(
+                rollout_steps=self.config.rollout_steps,
+                sde_noise_level=self.config.sde_noise_level,
+                sde_t_clamp_min=self.config.sde_t_clamp_min,
+                active_fraction=self.config.active_fraction,
+                enable_hybrid_sde=self.config.enable_hybrid_sde,
+                seed=self.config.seed,
+            )
+        )
+        self._optimizer: Any = None
+        self._step_count: int = 0
+        self._last_module: Any = None
+
+    @staticmethod
+    def _collect_trainable_params(module: Any) -> list[Any]:
+        return [p for p in module.parameters() if getattr(p, "requires_grad", False)]
+
+    def _ensure_optimizer(self, module: Any) -> Any:
+        import torch
+
+        if self._optimizer is not None and self._last_module is module:
+            return self._optimizer
+        params = self._collect_trainable_params(module)
+        self._optimizer = torch.optim.AdamW(params, lr=float(self.config.lr))
+        self._last_module = module
+        return self._optimizer
+
+    def collect_rollouts(
+        self,
+        module: Any,
+        base_noise: Any,
+        condition_batch: dict[str, Any] | None = None,
+        *,
+        step: int = 0,
+    ) -> list[SDETrajectory]:
+        """Phase 1: Collect ``group_size`` detached SDE trajectories sharing conditions."""
+        return self.explorer.rollout_group(
+            module,
+            base_noise,
+            condition_batch=condition_batch,
+            group_size=int(self.config.group_size),
+            step_seed=int(step),
+        )
+
+    def score_and_normalize_advantages(
+        self,
+        trajectories: list[SDETrajectory],
+        *,
+        candidate_builder: Callable[[SDETrajectory, int], dict[str, Any]] | None = None,
+        reference: dict[str, Any] | None = None,
+        step: int = 0,
+    ) -> tuple[np.ndarray, list[CompositeRewardBreakdown], float, float]:
+        """Phase 2: Score rollouts via CompositeRewardModel and compute normalized advantages."""
+        if not trajectories:
+            raise EmptyAdvantageGroupError(
+                f"Flow-GRPO step {step} received an empty rollout group.",
+                agent_fix_hint="Ensure group_size >= 2 and rollout collection returned trajectories.",
+            )
+
+        breakdowns: list[CompositeRewardBreakdown] = []
+        active_weights = self.scheduler.get_weights() if self.scheduler is not None else None
+        for idx, traj in enumerate(trajectories):
+            if candidate_builder is not None:
+                cand = candidate_builder(traj, idx)
+            else:
+                latent_np = traj.final_latent.detach().cpu().numpy()
+                cand = {
+                    "sample_id": f"grpo_step{step}_m{idx}",
+                    "metrics": {
+                        "geom_score": float(np.clip(1.0 / (1.0 + np.mean(np.abs(latent_np))), 0.0, 1.0))
+                    },
+                }
+            bd = self.reward_model.evaluate(
+                cand, reference=reference, weights=active_weights, step=step
+            )
+            breakdowns.append(bd)
+
+        rewards = np.asarray([bd.total_reward for bd in breakdowns], dtype=np.float64)
+        mean_r = float(np.mean(rewards))
+        std_r = float(np.std(rewards))
+        l0_rate = float(np.mean([1.0 if bd.layer0_passed else 0.0 for bd in breakdowns]))
+
+        if self.scheduler is not None and hasattr(self.scheduler, "update"):
+            self.scheduler.update(l0_rate, step=step)
+
+        if std_r < float(self.config.min_advantage_std):
+            return rewards, breakdowns, mean_r, std_r
+
+        advantages = (rewards - mean_r) / max(std_r, 1e-8)
+        return advantages, breakdowns, mean_r, std_r
+
+    def train_step(
+        self,
+        module: Any,
+        base_noise: Any,
+        condition_batch: dict[str, Any] | None = None,
+        *,
+        candidate_builder: Callable[[SDETrajectory, int], dict[str, Any]] | None = None,
+        reference: dict[str, Any] | None = None,
+        step: int | None = None,
+    ) -> GRPOStepResult:
+        """Execute full 3-phase Flow-GRPO iteration."""
+        import torch
+
+        cur_step = self._step_count if step is None else int(step)
+        trajectories = self.collect_rollouts(
+            module, base_noise, condition_batch=condition_batch, step=cur_step
+        )
+
+        advantages_or_rewards, breakdowns, mean_r, std_r = self.score_and_normalize_advantages(
+            trajectories,
+            candidate_builder=candidate_builder,
+            reference=reference,
+            step=cur_step,
+        )
+        raw_rewards = tuple(float(bd.total_reward) for bd in breakdowns)
+        l0_rate = float(np.mean([1.0 if bd.layer0_passed else 0.0 for bd in breakdowns]))
+
+        # Zero-variance degenerate group guard (safe skip vs ExitCode 61)
+        if std_r < float(self.config.min_advantage_std):
+            if self.config.on_degenerate_group == "raise":
+                raise EmptyAdvantageGroupError(
+                    f"Flow-GRPO step {cur_step}: zero reward variance (std={std_r:.2e}).",
+                    agent_fix_hint=(
+                        "Increase sde_noise_level / group_size or set on_degenerate_group='skip'."
+                    ),
+                )
+            self._step_count = cur_step + 1
+            return GRPOStepResult(
+                step=cur_step,
+                loss=0.0,
+                mean_reward=mean_r,
+                reward_std=std_r,
+                layer0_pass_rate=l0_rate,
+                mean_kl=0.0,
+                clip_fraction=0.0,
+                skipped=True,
+                skip_reason="zero_advantage_variance",
+                rewards=raw_rewards,
+            )
+
+        advantages = advantages_or_rewards
+        opt = self._ensure_optimizer(module)
+        opt.zero_grad()
+
+        # Collect active SDE transition pairs (traj_idx, transition, advantage)
+        update_items: list[tuple[Any, float]] = []
+        for g_idx, traj in enumerate(trajectories):
+            adv_i = float(advantages[g_idx])
+            for tr in traj.transitions:
+                if tr.is_sde_step and tr.sigma_step > 1e-12:
+                    update_items.append((tr, adv_i))
+
+        if not update_items:
+            self._step_count = cur_step + 1
+            return GRPOStepResult(
+                step=cur_step,
+                loss=0.0,
+                mean_reward=mean_r,
+                reward_std=std_r,
+                layer0_pass_rate=l0_rate,
+                mean_kl=0.0,
+                clip_fraction=0.0,
+                skipped=True,
+                skip_reason="no_sde_transitions",
+                rewards=raw_rewards,
+            )
+
+        module.train()
+        eps = float(self.config.clip_eps)
+        kl_coef = float(self.config.kl_coef)
+        mb_size = max(1, int(self.config.micro_batch_size))
+        total_items = len(update_items)
+        total_loss_val = 0.0
+        kl_vals: list[float] = []
+        clipped_count = 0
+
+        for start in range(0, total_items, mb_size):
+            chunk = update_items[start : start + mb_size]
+            chunk_losses = []
+            for tr, adv_i in chunk:
+                lp_new, kl = self.explorer.evaluate_transition(module, tr)
+                log_ratio = torch.clamp(lp_new - tr.log_prob_old, min=-20.0, max=20.0)
+                ratio = torch.exp(log_ratio)
+                clipped = torch.clamp(ratio, 1.0 - eps, 1.0 + eps)
+                adv_t = torch.full_like(ratio, adv_i)
+                surr1 = ratio * adv_t
+                surr2 = clipped * adv_t
+                loss_step = -torch.min(surr1, surr2) + kl_coef * kl
+                chunk_losses.append(torch.mean(loss_step))
+                kl_vals.append(float(torch.mean(kl).item()))
+                if float(torch.max(torch.abs(ratio - 1.0)).item()) > eps:
+                    clipped_count += 1
+
+            # Scale loss proportionally to chunk size across full batch accumulation
+            mb_loss_t = torch.stack(chunk_losses).sum() / float(total_items)
+            mb_loss: Any = mb_loss_t
+            mb_loss.backward()
+            total_loss_val += float(mb_loss_t.item())
+
+        trainable = self._collect_trainable_params(module)
+        if trainable:
+            torch.nn.utils.clip_grad_norm_(trainable, max_norm=float(self.config.max_grad_norm))
+            opt.step()
+            opt.zero_grad()
+
+        mean_kl = float(np.mean(kl_vals)) if kl_vals else 0.0
+        clip_frac = float(clipped_count / max(total_items, 1))
+
+        # Wire 4-signal hacking detector after update telemetry computed
+        if self.hacking_detector is not None:
+            mean_neural = float(np.mean([bd.layer3_neural for bd in breakdowns]))
+            mean_phys_geom = float(
+                np.mean(
+                    [0.5 * (bd.layer1_geom + bd.layer2_physics) for bd in breakdowns]
+                )
+            )
+            self.hacking_detector.observe(
+                step=cur_step,
+                group_rewards=list(raw_rewards),
+                neural_score=mean_neural,
+                phys_geom_score=mean_phys_geom,
+                layer0_pass_rate=l0_rate,
+                kl_divergence=mean_kl,
+                scheduler=self.scheduler,
+            )
+
+        self._step_count = cur_step + 1
+
+        probe = get_probe()
+        if probe is not None and probe.active:
+            probe.log_scalar("rl/grpo_loss", total_loss_val, step=cur_step)
+            probe.log_scalar("rl/grpo_mean_reward", mean_r, step=cur_step)
+            probe.log_scalar("rl/grpo_reward_std", std_r, step=cur_step)
+            probe.log_scalar("rl/grpo_kl", mean_kl, step=cur_step)
+            probe.log_scalar("rl/grpo_clip_frac", clip_frac, step=cur_step)
+
+        return GRPOStepResult(
+            step=cur_step,
+            loss=total_loss_val,
+            mean_reward=mean_r,
+            reward_std=std_r,
+            layer0_pass_rate=l0_rate,
+            mean_kl=mean_kl,
+            clip_fraction=clip_frac,
+            skipped=False,
+            rewards=raw_rewards,
+        )
+
+    def save_state_dict(self, path: Path, module: Any | None = None) -> Path:
+        """Persist Flow-GRPO trainer, LoRA/QLoRA weights, optimizer, and scheduler state."""
+        import torch
+
+        target_mod = module if module is not None else self._last_module
+        state: dict[str, Any] = {
+            "step_count": self._step_count,
+            "config": self.config.model_dump(),
+        }
+        if target_mod is not None:
+            adapter_state: dict[str, Any] = {}
+            for name, child in target_mod.named_modules():
+                if _is_lora_adapter(child):
+                    for attr in ("lora_A", "lora_B"):
+                        param = getattr(child, attr, None)
+                        if param is not None and hasattr(param, "data"):
+                            adapter_state[f"{name}.{attr}"] = param.data.detach().cpu().clone()
+            state["lora_state_dict"] = adapter_state
+        if self._optimizer is not None:
+            state["optimizer_state_dict"] = self._optimizer.state_dict()
+        if self.scheduler is not None and hasattr(self.scheduler, "state_dict"):
+            state["scheduler_state_dict"] = self.scheduler.state_dict()
+
+        out = Path(path)
+        out.parent.mkdir(parents=True, exist_ok=True)
+        torch.save(state, str(out))
+        return out.resolve()
+
+    def load_state_dict(self, path: Path, module: Any) -> int:
+        """Restore Flow-GRPO checkpoint cleanly across LoRA and QLoRA adapters."""
+        import torch
+
+        try:
+            dev = next(module.parameters()).device
+        except StopIteration:
+            dev = torch.device("cpu")
+
+        state = torch.load(str(path), map_location=dev, weights_only=True)
+        self._step_count = int(state.get("step_count", 0))
+        self._last_module = module
+
+        adapter_state = state.get("lora_state_dict")
+        if isinstance(adapter_state, dict):
+            with torch.no_grad():
+                for name, child in module.named_modules():
+                    if _is_lora_adapter(child):
+                        for attr in ("lora_A", "lora_B"):
+                            key = f"{name}.{attr}"
+                            param = getattr(child, attr, None)
+                            if param is not None and key in adapter_state:
+                                param.copy_(
+                                    adapter_state[key].to(
+                                        device=param.device, dtype=param.dtype
+                                    )
+                                )
+
+        if "optimizer_state_dict" in state:
+            opt = self._ensure_optimizer(module)
+            opt.load_state_dict(state["optimizer_state_dict"])
+
+        if (
+            self.scheduler is not None
+            and hasattr(self.scheduler, "load_state_dict")
+            and "scheduler_state_dict" in state
+        ):
+            self.scheduler.load_state_dict(state["scheduler_state_dict"])
+
+        return self._step_count
