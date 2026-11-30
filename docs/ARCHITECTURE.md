@@ -193,6 +193,10 @@ synapse/
 │   │   ├── losses.py                    # Flow-Matching + Sobel 深度边缘对齐 + 参考锚定 DPO 损失
 │   │   ├── trainer.py                   # 5 类正交 LoRA 训练器
 │   │   └── packager.py                  # Safetensors 导出、Manifest 封装与准出门禁评估
+│   ├── rl/                              # [Tier 3] [SYN-RFC-0070] RL 增强奖励、防作弊、Flow-GRPO 与闭环飞轮
+│   │   ├── reward_model.py              # 四层词典序复合奖励 (L0 硬门禁 -> L1/L2 物理指标 -> L3 神经评判)
+│   │   ├── reward_scheduler.py          # 4 维自步进权重课程表 (迟滞 + 冷却状态机)
+│   │   └── hacking_detector.py          # 4 信号奖励破解检测与 R5 L0+L2 自动增权干预
 │   ├── generators/                      # [Tier 3] 数据集生成兼容垫片（委托 render_core.rasterizer，计划 v7.0.0 移除）
 │   ├── pipeline/                        # [Tier 4] 无状态单步 Worker 与离线评测串联器
 │   │   ├── bench_runner.py              # BenchPipelineRunner (本地/CI 场景串联与 Bundle 导出)

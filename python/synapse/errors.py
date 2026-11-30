@@ -12,6 +12,9 @@ Exit code mapping::
     30 — GPU OOM or inference backend unreachable
     40 — HITL 15-min circuit breaker or quality gate not met
     50 — Stage or CLI subcommand not yet implemented
+    60 — Reward hacking or anti-cheat safety gate triggered
+    61 — GRPO advantage group empty or degenerate
+    62 — Physics kinematics or MuJoCo solver failure
 """
 
 from __future__ import annotations
@@ -30,6 +33,9 @@ class ExitCode(IntEnum):
     BACKEND_UNAVAILABLE = 30
     CIRCUIT_BREAKER = 40
     NOT_IMPLEMENTED = 50
+    REWARD_HACKING = 60
+    EMPTY_ADVANTAGE_GROUP = 61
+    PHYSICS_SOLVER_FAILURE = 62
 
 
 class SynapseError(Exception):
@@ -226,6 +232,61 @@ class NotImplementedStageError(SynapseError):
         super().__init__(
             message,
             exit_code=ExitCode.NOT_IMPLEMENTED,
+            agent_fix_hint=agent_fix_hint,
+            details=details,
+        )
+
+
+class RewardHackingError(SynapseError):
+    """Reward hacking or anti-cheat detector triggered (exit_code=60).
+
+    Raised when Goodhart divergence, group reward collapse, static motion
+    freeze, or KL/metric explosion persists past R5 auto-remediation.
+    """
+
+    def __init__(
+        self,
+        message: str,
+        agent_fix_hint: str = "",
+        details: dict[str, Any] | None = None,
+    ) -> None:
+        super().__init__(
+            message,
+            exit_code=ExitCode.REWARD_HACKING,
+            agent_fix_hint=agent_fix_hint,
+            details=details,
+        )
+
+
+class EmptyAdvantageGroupError(SynapseError):
+    """GRPO rollout advantage group empty or zero-variance across step (exit_code=61)."""
+
+    def __init__(
+        self,
+        message: str,
+        agent_fix_hint: str = "",
+        details: dict[str, Any] | None = None,
+    ) -> None:
+        super().__init__(
+            message,
+            exit_code=ExitCode.EMPTY_ADVANTAGE_GROUP,
+            agent_fix_hint=agent_fix_hint,
+            details=details,
+        )
+
+
+class PhysicsSolverError(SynapseError):
+    """Physics kinematics or MuJoCo simulation solver failure (exit_code=62)."""
+
+    def __init__(
+        self,
+        message: str,
+        agent_fix_hint: str = "",
+        details: dict[str, Any] | None = None,
+    ) -> None:
+        super().__init__(
+            message,
+            exit_code=ExitCode.PHYSICS_SOLVER_FAILURE,
             agent_fix_hint=agent_fix_hint,
             details=details,
         )

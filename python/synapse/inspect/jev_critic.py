@@ -17,6 +17,7 @@ import json
 import math
 import urllib.error
 import urllib.request
+from collections.abc import Sequence
 from typing import Any, ClassVar, Literal, Protocol, runtime_checkable
 
 import numpy as np
@@ -621,3 +622,264 @@ class VisualJevCritic:
                     "Check that the vLLM/OpenAI-compatible endpoint is reachable and responding."
                 ),
             ) from exc
+
+    def _probe_all_severities(
+        self,
+        image_uris: list[str],
+    ) -> dict[str, float]:
+        """Query all 6 defect probes and return continuous calibrated severities in [0, 1]."""
+        severities: dict[str, float] = {}
+        try:
+            for category in self.DEFECT_PROBES:
+                prompt = self._PROBE_PROMPTS.get(
+                    category,
+                    f"Is there a {category} defect? Answer Yes or No.",
+                )
+                logprobs = self._transport.query_logprobs(image_uris, prompt)
+                z_yes, z_no = _extract_yes_no_logprobs(logprobs, category)
+                severities[category] = float(self.calibrated_probability(z_yes, z_no))
+        except ConnectionError as exc:
+            raise BackendUnavailableError(
+                f"Jev transport connection failed during continuous probe: {exc}",
+                agent_fix_hint="Verify the VLM/Jev endpoint is reachable and responding.",
+            ) from exc
+        return severities
+
+    def evaluate_hi3deval(
+        self,
+        asset_id: str,
+        image_uris: list[str],
+        *,
+        prompt: str = "",
+    ) -> dict[str, float]:
+        """Compute Hi3DEval fine-grained sub-dimension scores in ``[0, 1]``."""
+        del asset_id
+        severities = self._probe_all_severities(image_uris)
+        geom = float(
+            max(
+                0.0,
+                1.0
+                - np.mean(
+                    [
+                        severities["mesh_crumple"],
+                        severities["floating_debris"],
+                        severities["anatomical_distortion"],
+                    ]
+                ),
+            )
+        )
+        tex = float(
+            max(
+                0.0,
+                1.0
+                - np.mean(
+                    [
+                        severities["texture_stretch"],
+                        severities["seam_tearing"],
+                        severities["plastic_shading"],
+                    ]
+                ),
+            )
+        )
+        semantic = 0.5 * (geom + tex)
+        if prompt.strip():
+            try:
+                lp = self._transport.query_logprobs(
+                    image_uris,
+                    f"Does this rendered 3D asset faithfully depict '{prompt}'? Answer Yes or No.",
+                )
+                z_y, z_n = _extract_yes_no_logprobs(lp, "semantic_alignment")
+                semantic = float(self.calibrated_probability(z_y, z_n))
+            except (ConnectionError, ContractValidationError):
+                pass
+        overall = float(max(0.0, min(1.0, 0.40 * geom + 0.35 * tex + 0.25 * semantic)))
+        return {
+            "geometry": round(geom, 6),
+            "texture": round(tex, 6),
+            "semantic": round(semantic, 6),
+            "overall": round(overall, 6),
+        }
+
+    def compute_reward_score(
+        self,
+        asset_id: str,
+        image_uris: list[str],
+        *,
+        prompt: str = "",
+        weights: dict[str, float] | None = None,
+    ) -> dict[str, Any]:
+        """Compute continuous calibrated RL reward score in ``[0, 1]`` without HITL binarization."""
+        severities = self._probe_all_severities(image_uris)
+        w_map = weights or {cat: 1.0 for cat in self.DEFECT_PROBES}
+        total_w = 0.0
+        weighted_sev = 0.0
+        entropies: list[float] = []
+        for cat, sev in severities.items():
+            w = max(0.0, float(w_map.get(cat, 1.0)))
+            weighted_sev += w * sev
+            total_w += w
+            p = max(1e-12, min(1.0 - 1e-12, sev))
+            entropies.append(
+                1.0 - (-(p * math.log(p) + (1.0 - p) * math.log(1.0 - p)) / math.log(2.0))
+            )
+
+        mean_sev = weighted_sev / max(total_w, 1e-8)
+        worst_sev = max(severities.values(), default=0.0)
+        continuous_quality = max(0.0, min(1.0, 1.0 - (0.65 * mean_sev + 0.35 * worst_sev)))
+
+        # Compute Hi3DEval sub-scores cleanly reusing already-probed severities
+        geom = float(
+            max(
+                0.0,
+                1.0
+                - np.mean(
+                    [
+                        severities["mesh_crumple"],
+                        severities["floating_debris"],
+                        severities["anatomical_distortion"],
+                    ]
+                ),
+            )
+        )
+        tex = float(
+            max(
+                0.0,
+                1.0
+                - np.mean(
+                    [
+                        severities["texture_stretch"],
+                        severities["seam_tearing"],
+                        severities["plastic_shading"],
+                    ]
+                ),
+            )
+        )
+        semantic = 0.5 * (geom + tex)
+        if prompt.strip():
+            try:
+                lp = self._transport.query_logprobs(
+                    image_uris,
+                    f"Does this rendered 3D asset faithfully depict '{prompt}'? Answer Yes or No.",
+                )
+                z_y, z_n = _extract_yes_no_logprobs(lp, "semantic_alignment")
+                semantic = float(self.calibrated_probability(z_y, z_n))
+            except ConnectionError as exc:
+                raise BackendUnavailableError(
+                    f"Jev transport connection failed on semantic probe: {exc}",
+                    agent_fix_hint="Verify the VLM/Jev endpoint is reachable and responding.",
+                ) from exc
+            except ContractValidationError:
+                pass
+        hi3d_overall = float(max(0.0, min(1.0, 0.40 * geom + 0.35 * tex + 0.25 * semantic)))
+
+        blended = float(max(0.0, min(1.0, 0.5 * continuous_quality + 0.5 * hi3d_overall)))
+        conf = float(np.mean(entropies)) if entropies else 0.0
+
+        step = self._traceboard_step
+        self._traceboard_step += 1
+        probe = get_probe()
+        if probe is not None and probe.active:
+            probe.log_scalar("inspect/jev/reward_score", blended, step=step)
+
+        return {
+            "asset_id": asset_id,
+            "overall_score": round(blended, 6),
+            "confidence": round(conf, 6),
+            "category_severities": {k: round(v, 6) for k, v in severities.items()},
+            "hi3deval": {
+                "geometry": round(geom, 6),
+                "texture": round(tex, 6),
+                "semantic": round(semantic, 6),
+                "overall": round(hi3d_overall, 6),
+            },
+        }
+
+
+class EnsembleJevCritic:
+    """Weighted multi-critic Visual Jev ensemble with graceful partial failure tolerance."""
+
+    def __init__(
+        self,
+        critics: Sequence[VisualJevCritic],
+        weights: Sequence[float] | None = None,
+    ) -> None:
+        if not critics:
+            raise ContractValidationError(
+                "EnsembleJevCritic requires at least one VisualJevCritic instance.",
+                agent_fix_hint="Pass a non-empty list of VisualJevCritic instances.",
+            )
+        self._critics = list(critics)
+        if weights is not None:
+            if len(weights) != len(self._critics):
+                raise ContractValidationError(
+                    f"Ensemble weights length ({len(weights)}) != critics count ({len(self._critics)}).",
+                    agent_fix_hint="Match weights length to critics length.",
+                )
+            self._weights = [max(0.0, float(w)) for w in weights]
+        else:
+            self._weights = [1.0] * len(self._critics)
+
+    def compute_reward_score(
+        self,
+        asset_id: str,
+        image_uris: list[str],
+        *,
+        prompt: str = "",
+    ) -> dict[str, Any]:
+        """Aggregate continuous Jev reward scores across ensemble members.
+
+        Raises:
+            BackendUnavailableError: If every ensemble member is unreachable (ExitCode 30).
+        """
+        results: list[dict[str, Any]] = []
+        active_weights: list[float] = []
+        errors: list[str] = []
+
+        for critic, weight in zip(self._critics, self._weights, strict=True):
+            try:
+                res = critic.compute_reward_score(
+                    asset_id=asset_id, image_uris=image_uris, prompt=prompt
+                )
+                results.append(res)
+                active_weights.append(weight)
+            except BackendUnavailableError as exc:
+                errors.append(str(exc))
+
+        if not results:
+            raise BackendUnavailableError(
+                f"All {len(self._critics)} EnsembleJevCritic backends failed: {'; '.join(errors)}",
+                agent_fix_hint="Ensure at least one VLM/Jev endpoint is reachable.",
+            )
+
+        tot_w = sum(active_weights)
+        norm_w = (
+            [w / tot_w for w in active_weights]
+            if tot_w > 0.0
+            else [1.0 / len(results)] * len(results)
+        )
+        scores = [float(r["overall_score"]) for r in results]
+        agg_score = float(sum(w * s for w, s in zip(norm_w, scores, strict=True)))
+        agg_conf = float(
+            sum(w * float(r["confidence"]) for w, r in zip(norm_w, results, strict=True))
+        )
+        hi3d = {
+            dim: round(
+                float(
+                    sum(
+                        w * float(r["hi3deval"][dim])
+                        for w, r in zip(norm_w, results, strict=True)
+                    )
+                ),
+                6,
+            )
+            for dim in ("geometry", "texture", "semantic", "overall")
+        }
+        return {
+            "asset_id": asset_id,
+            "overall_score": round(agg_score, 6),
+            "confidence": round(agg_conf, 6),
+            "disagreement_std": round(float(np.std(scores)), 6),
+            "active_critics": len(results),
+            "total_critics": len(self._critics),
+            "hi3deval": hi3d,
+        }
