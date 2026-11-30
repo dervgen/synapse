@@ -1,322 +1,543 @@
 ---
 name: google-colab-environment
 description: >-
-  Google Colab 云端算力节点与 Google Drive 持久化存储 (SSOT V2.0) 通用开发、测试与实验权威规范。涵盖登录与 Runtime 硬件智能选型决策树 (Standard/High-RAM CPU, T4, L4, A100 GPU)、任务超时设定与看门狗自动熔断机制、主动释放机器资源铁律 (runtime.unassign 防止算力扣费)、MyDrive 根目录零污染铁律 (/dervgen/)、计算与存储分离 (NVMe /content/ vs Drive FUSE)、无全局 Bundles 任务绑定规范 (/dervgen/work/{user}/{repo}/{date}/{job_id}/)、断点续跑与抢占容错 (state.json 与 SIGTERM)、凭据安全 (userdata)、VS Code Tunnel 桌面端连接、全生态仓库 (synapse, caelum-core, fulgur, anima) 测试范式。
-  当开发者或 Agent 在 Google Colab 云端实例上进行环境初始化、选型 Runtime、运行测试、跑大模型实验或配置工作区时使用。
+  使用 google-colab-cli (`colab`) 操作 Google Colab 云端环境的权威操作与环境配置指南。涵盖：(1) `colab` CLI 鉴权与双账号两次登录工作流（第 1 次 Colab 算力账号 `--auth=adc` + 第 2 次特定 Google Drive 模型账号 `rclone authorize drive` 按需拉取）、Runtime 选型与配额降级链 (`A100/L4 → T4 --high-mem → T4`)、T4 `float16` 性能注意与 CUDA 12.6/13.0/OptiX 基线；(2) `ubuntu24` 编译后打包拷贝到 Colab `/content/venv312`（解决宿主机 Python 3.13 与 `cp312` `.so` ABI 对齐问题）及单文件 `.safetensors` 转 Diffusers 目录；(3) `headscale.dervgen.com` OIDC 入网；(4) `foundary-agent` 客户端部署；(5) GitHub / GitLab 访问配置与防空转清理。
 ---
 
-# Google Colab 通用开发、测试与算力生命周期规范 (SSOT V2.0)
+# Google Colab 环境设置与操作指南 (`colab-cli` + 双账号分离登录 + Ubuntu 预构建分发)
 
-> 本技能为 DervGen 全生态（含 `all-overview`, `synapse`, `caelum-core`, `fulgur`, `anima` 等全量仓库）在 **Google Colab 云端算力实例** 上的最高优先级通用使用规范。涵盖环境登录、Runtime 智能选型、超时看门狗、主动释放机器资源、Google Drive SSOT V2.0 存储铁律与各仓库端到端测试范式。
-
----
-
-## 🌟 一、核心定位与四大核心铁律 (Always-On Rules)
-
-在以 Google Colab（提供 CPU、T4 / L4 / A100 GPU 算力）与 Google Drive（持久化云存储）为基础设施的工作流中，全生态开发者与 AI Agent 必须严格恪守以下**四大核心铁律**：
-
-> [!IMPORTANT]
-> **四大核心铁律 (Always-On Rules)**：
-> 1. **恰当选型，精准用量 (Right Runtime, Right Job)**：根据任务负载（纯编译、轻量推理、大模型微调、全量渲染）选择最匹配的 Runtime（CPU/T4/L4/A100）。严禁为轻量单测占用昂贵的 A100/L4 资源，也严禁在无 GPU 实例上尝试拉起 14B 神经视频底模。
-> 2. **主动释放，杜绝浪费 (Always Release Resources)**：Colab 算力单元（Compute Units）按挂载时长实时扣费。**任务结束或异常终止后，必须立即主动释放机器资源**（调用 `runtime.unassign()` 或界面断开运行时）。绝不允许机器在任务跑完后闲置空耗算力配额！
-> 3. **根目录零污染 (Zero Clutter in MyDrive)**：Google Drive 挂载根目录只能出现唯一的 `/dervgen/` 命名空间。**严禁任何脚本或 Notebook 向 `MyDrive` 根目录散落任何独立文件夹或压缩包**（如禁止 `/content/drive/MyDrive/synapse_experiments` 或 `/content/drive/MyDrive/bundles`）。
-> 4. **计算与存储严格分离 (Compute vs Storage)**：代码拉取、Python 虚拟环境、Bazel 编译中间件、临时数据分片必须留在 Colab 本地 NVMe 高速磁盘（`/content/` 或 `/tmp/`）；Google Drive FUSE 挂载点（`/content/drive/MyDrive/dervgen/`）**严禁直接作为 Bazel 输出路径或代码工作区**，仅充当只读资源加载与最终产物落盘介质。
+> 本技能规范使用 **`google-colab-cli` (`colab`)** 完成 **算力账号（登录 1）与模型资产 Drive 账号（登录 2）分离鉴权**、选型与降级 **Runtime**、将 **`ubuntu24` 编译好的 `.so`/wheel/数据集拷贝到 Colab Python 3.12 (`cp312`) 环境运行**、按需从 Drive 拉取模型权重、接入 **Headscale OIDC** 与 **Foundary**，以及严格停机释放防扣费的完整工作流。
 
 ---
 
-## 🖥️ 二、登录与 Runtime 硬件智能选型决策树
+## 核心铁律 (Always-On Rules)
 
-### 2.1 登录与前置准备
-1. **访问方式**：
-   - 从 GitHub 徽章一键启动：[![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/dervgen/all-overview/blob/main/workenv/google-colab/colab_bootstrap.ipynb)
-   - 访问 [Google Colab 官网](https://colab.research.google.com/) 并使用 Google 账号登录。
-2. **凭据安全挂载 (Secrets)**：
-   - 点击 Colab 左侧侧边栏 🔑 **Secrets（密钥）** 图标；
-   - 添加以下通用密钥并开启“笔记本访问权限 (Notebook access)”：
-     - `GITHUB_TOKEN`：具备私有仓库访问与代码 Push 权限的 GitHub PAT；
-     - `HF_TOKEN`（可选）：用于拉取 HuggingFace 受限模型（如 FLUX, Llama 3, Wan2.1）；
-     - `WANDB_API_KEY`（可选）：实验指标远端同步。
-   - 读取标准代码：
-     ```python
-     from google.colab import userdata
-     github_token = userdata.get('GITHUB_TOKEN') or ''
-     hf_token = userdata.get('HF_TOKEN') or ''
+1. **用完即停，严防空转扣费**：Colab 按开机时长计费。长驻会话结束必须执行 `colab stop -s <name>` 并核验 `colab sessions` 返回 `No active sessions found`、`Active assignments: 0`（不要仅依赖内核 `runtime.unassign()`）；单次任务优先使用 `colab run`；停机前先清理远端 `/content/.rclone_drive.conf`、`~/.git-credentials` 与 agent/tailscale 节点。
+2. **计算在本地 NVMe，存储在 Drive（严禁整库拉取）**：代码、`.venv312`、预编译 `.so` 与拉取后的模型权重放在 Colab 本地 `/content/`；Drive `/dervgen/data/models/` 全库超过 `300 GB`（100+ 模型），必须先查 `INDEX.json` 再按实验需求用 `rclone copyto` 选择性拉取。
+3. **严禁在 Colab 机器上 build：Ubuntu 编译 → Copy 到 Colab（对齐 `cp312` ABI）**：一律先在 `ubuntu24` 编好二进制、`.so` 扩展或 wheel 并检查 `ldd`，再打包通过 `colab upload`（或 Headscale `scp`）拷到 Colab `/content/` 运行。**注意**：Colab 默认 Jupyter Kernel 已升级至 Python `3.13`，而 `@aether` Bazel 编译输出绑定 **CPython 3.12 (`cp312`) ABI**，在 Colab 侧必须用 `uv venv --python 3.12 /content/venv312` 安装与执行。
+4. **双账号两次登录必须顺序执行、凭据隔离**：Colab 原生 `drive.mount` 绑定算力所属账号（用户 1），无法挂载未共享的另一账号（用户 2）私人 Drive。两次浏览器授权须一前一后依次完成（先完成第 1 次 `gcloud` ADC，再执行第 2 次 `rclone authorize drive`），避免多个 Chrome 授权页并发回调引发 `mismatching_state`。
+5. **凭据零硬编码**：CLI OAuth2 / ADC 与 `rclone` 凭据统一保存在本机用户配置目录或隔离 scratch 区，绝不入库；在 `colab exec` 脚本中禁止直接把 token 打印到 stdout。
+
+---
+
+## 1. Colab 环境设置、`colab-cli` 与 Runtime 基线
+
+### 1.1 安装、`colab` CLI 鉴权与双账号两次登录规范
+官方包名为 `google-colab-cli`（命令 `colab`，官方支持 Linux/macOS；Windows 实测 `0.8.0` 可直接运行 `colab --auth=adc`）：
+```bash
+uv tool install google-colab-cli   # 推荐
+# 或 pip install google-colab-cli
+
+colab version
+colab update
+```
+- **交互式 OAuth2（默认 `--auth=oauth2`）**：要求本地存在 `--client-oauth-config`（默认 `~/.colab-cli-oauth...json`）且 Keyring 仅能托管单个 Token；未配置 OAuth Client JSON 时直接用下方 `--auth=adc`。
+- **推荐：无头 / 多账号隔离 ADC 模式（`--auth=adc`，第 1 次登录：Colab 算力账号）**：
+  通过 `CLOUDSDK_CONFIG` 与 `GOOGLE_APPLICATION_CREDENTIALS` 将付费 Colab 算力账号的凭据隔离存放，不覆盖本机默认 `%APPDATA%\gcloud` / `~/.config/gcloud`：
+  ```bash
+  # Linux / macOS:
+  export CLOUDSDK_CONFIG="$HOME/.config/gcloud-colab-paid"
+  gcloud auth application-default login
+  export GOOGLE_APPLICATION_CREDENTIALS="$CLOUDSDK_CONFIG/application_default_credentials.json"
+  colab --auth=adc usage
+  colab --auth=adc sessions
+  ```
+  ```powershell
+  # Windows PowerShell:
+  $env:CLOUDSDK_CONFIG = "$env:USERPROFILE\.config\gcloud-colab-paid"
+  if (Test-Path "$env:CLOUDSDK_CONFIG\application_default_credentials.json") {
+      Remove-Item -Force "$env:CLOUDSDK_CONFIG\application_default_credentials.json"  # 避免 [Y/n] 交互卡死
+  }
+  cmd /c "set CLOUDSDK_CONFIG=$env:CLOUDSDK_CONFIG&& gcloud auth application-default login 2>&1"
+  $env:GOOGLE_APPLICATION_CREDENTIALS = "$env:CLOUDSDK_CONFIG\application_default_credentials.json"
+  colab --auth=adc usage
+  ```
+  > **Google 授权页面三大实测避坑**：
+  > 1. **必须勾选全部权限复选框（含 `cloud-platform`）**：Google OAuth 同意页若漏勾权限，回调会失败并报 `https://www.googleapis.com/auth/cloud-platform scope is required but not consented`。
+  > 2. **重登前关闭旧授权标签页**：多次触发 `gcloud auth application-default login` 均监听本地 `localhost:8085`；点错旧标签页会触发 `(mismatching_state) CSRF Warning` 并立即退出进程。
+  > 3. **双账号顺序登录**：先完成第 1 次登录（Colab 算力账号），验证 `colab --auth=adc usage` 后再发起第 2 次登录（`rclone authorize drive` 监听 `127.0.0.1:53682` 授权模型资产 Drive 账号，见 §1.5）。
+- **排障**：用 `GOOGLE_APPLICATION_CREDENTIALS=...` 调 `https://www.googleapis.com/oauth2/v3/userinfo` 核实当前 ADC 账号邮箱与余额。**注意**：`colab auth -s <name>` 是向远端 VM 内核注入凭据，不能解决本地 CLI 401/403。
+
+### 1.2 Runtime 类型选型、配额降级与实测特征
+
+`colab new` / `colab run` 通过 `--gpu` / `--tpu` / `--high-mem` 选择硬件形态（省略加速卡参数时默认分配标准 **CPU**）：
+
+| CLI 参数 | 实测硬件规格 | 显存 / 内存 / 磁盘 | `--high-mem` 行为 | 成本 & 适用 DervGen 任务 |
+|---|---|---|---|---|
+| *(默认不传)* | **标准 CPU** | 2 vCPU, ~12 GB RAM | 加 `--high-mem` 升至 ~50 GB | 免费/最低 CU；CLI 连通性冒烟、Headscale/Git 联调、轻量脚本 |
+| `--high-mem` | **High-RAM CPU** | 8 vCPU, ~50 GB RAM | 显式启用 | 低 CU；大体积 WebDataset 打包、纯 CPU 大内存评测 |
+| `--gpu T4` | **NVIDIA T4** (`sm_75`) | 16 GB VRAM (PyTorch 14.56 GB), Standard 2c/12 GiB RAM / 113 GiB Disk | 支持 (`--high-mem` 升至 **8 vCPU / 50 GiB RAM / 236 GiB Disk**) | 免费版/低 CU；注意：免费 `0.00 CU` 标准 T4 易在 **~14 分钟内被服务端抢占回收 (`404/401`)**；跑 `umt5-xxl` 等大模型务必用 `--gpu T4 --high-mem` |
+| `--gpu L4` | **NVIDIA L4** (`sm_89`) | 24 GB GDDR6, BF16/FP8 | **单一 High-RAM 规格**（传 `--high-mem` 会被忽略） | 中等 CU；`TRELLIS`/`Hunyuan3D` 几何逆向、`Wan2.1-1.3B` 全显存、`unveil-ai` 轻量训练（高峰期可能临时报 `Service Unavailable`） |
+| `--gpu G4` | **NVIDIA G4** | 大显存图形/推理 GPU | 视账号套餐支持 | Pro/Pro+ 配额；图形推理与高并发渲染验证 |
+| `--gpu A100` | **NVIDIA A100** (`sm_80`) | 40 GB / 80 GB VRAM, BF16 | 支持（80 GB 档位） | 较高 CU（Pro/Pro+）；`Wan2.1-14B` 全显存、`unveil-ai` FLUX LoRA (≤64GB)、`caelum-core` 高 SPP 光追与 Cycles 对标 |
+| `--gpu H100` | **NVIDIA H100** (`sm_90`) | 80 GB HBM3, FP8/BF16 | 支持 | 最高 CU（Pro+/按量）；旗舰训练与高吞吐基准评测 |
+| `--tpu v5e1` / `v6e1` | **Cloud TPU** | TPU HBM | **单一 High-RAM 规格**（传 `--high-mem` 会被忽略） | 仅适用于 JAX / PyTorch XLA；**不支持 CUDA / OptiX / Vulkan** |
+
+**选型与容错规则**：
+1. **配额与库存降级链**：若 `colab new` 返回 HTTP `400`（账号无该 GPU 权限）或 `Service Unavailable`（L4/A100 临时无库存），按 **`L4 / A100 → T4 --high-mem → T4 → CPU`** 顺序回退（回退时先 `colab stop -s <name>` 清理残留占位）；`google-colab-cli` 会严格校验上述枚举名，拼错 `--gpu` 值会直接报错退出。
+2. **Turing T4 精度关键坑点 (`float16` vs `bfloat16`)**：T4 (`sm_75`) **没有原生 BF16 Tensor Core**，在 T4 上跑 `bfloat16` 扩散模型会退化为极慢的仿真路径（实测 `Wan2.1-1.3B` 达 `~34.2s/step`，50 步耗时近 30 分钟）；在 T4 上务必使用 **`float16`**，仅 L4 (`sm_89`) / A100 (`sm_80`) 使用 `bfloat16`。
+3. **显存与系统内存自适应门槛**：
+   - `VRAM < 22 GB`（如 T4 16GB）：强制 `float16` + `gradient_checkpointing=True` / `enable_model_cpu_offload=True`（`Wan2.1-1.3B`, `batch_size=1`）。若需加载 `Wan2.1` 全管线（含 ~22.7 GB `umt5-xxl` `text_encoder`），不要使用只有 12 GiB 内存的标准 T4，需申请 `--gpu T4 --high-mem`（50 GiB RAM）或 L4/A100。
+   - `22 GB ≤ VRAM < 35 GB`（如 L4 24GB）：`bfloat16` + `batch_size=2` + `lora_rank=32`。
+   - `VRAM ≥ 35 GB`（A100 40/80G, H100）：`bfloat16` + 全显存常驻（`Wan2.1-14B`）。
+
+### 1.3 Colab 运行时必备软件基线（CUDA 12.6 + OptiX + `caelum-core` / `fulgur`）
+
+虽然编译在 `ubuntu24` 完成，但**在 Colab 运行预编译产物之前**，必须确保以下运行时库与驱动组件就绪（依据 `caelum-core`、`fluxus-core` 与 `fulgur` 仓库实际依赖扫描）：
+
+| 组件类别 | 最低/锁定要求 | 适用仓库 | 检查与补齐要点 |
+|---|---|---|---|
+| **CUDA Runtime / Toolkit** | **CUDA 12.6**（`libcudart.so.12`, `libcublas`, `libcusparse`, Compute Cap ≥ 7.0） | `caelum-core` / `fluxus-core` / PyTorch | Colab 运行时与 `ubuntu24` 打包产物需对齐 **CUDA 12.6** ABI（注意：若 `ubuntu24` 默认 `/usr/local/cuda` 为 `13.0` 而 Colab 为 `12.6`，交叉编出的动态 CUDA 扩展会因找不到 `libcudart.so.13` 报错，须在编译侧指定 CUDA 12.6 工具链，并在 Colab 确保 `/usr/local/cuda-12.6` 或 `cuda-cudart-12-6` 就位）；`--cuda_archs=sm_75,sm_80,sm_89,sm_90` |
+| **NVIDIA OptiX 运行时 & SDK** | 驱动 **`libnvoptix.so.1`**（运行时 `dlopen`）<br>`nvidia/optix-dev` header（`OPTIX_VERSION >= 70700`） | `caelum-core` (`--define=optix=true`) | `caelum-core` 在 `ubuntu24` 编译期嵌入 OptiX IR，在 Colab 运行期由驱动加载 `libnvoptix.so.1`；若容器缺少 `optix.h` 或 `libnvoptix.so.1`，需补齐驱动用户态库（`libnvidia-gl` / NVIDIA 驱动对应版本）并可从 Drive `tools/optix-dev` 同步头文件 |
+| **Intel OIDN (降噪器)** | **`libOpenImageDenoise.so.2`**（或 `.so.1`） | `caelum-core` | `oidn_denoiser.cc` 通过 `dlopen` 动态加载（PyPI 无 `oidn` wheel）；可通过 `/usr/local/lib/` 部署或设置 `CAELUM_OIDN_LIBRARY` 指向 Drive `tools/` 中的预编译 `.so` |
+| **OpenMP 与 C++ 标准库** | `libomp5` / `libomp-dev`、`libstdc++6` | `caelum-core` / `fulgur` | `caelum-core` 并行 BVH 构建与 CPU 路径追踪依赖 OpenMP 运行时 |
+| **Python 科学/图像栈** | **Python ≥ 3.12**：`numpy>=2.0`, `Pillow>=10.0`, `PyYAML>=6.0`, `OpenEXR>=3.2`, `imageio>=2.34` | `caelum-core` | Native-Only 架构，**零 CuPy / Numba 依赖**；可选 `usd-core>=24.8`、`PyOpenColorIO>=2.3`、`aether-traceboard>=0.7.2`；若需 Blender Cycles 对标，额外需 `libxrender1 libxi6 libxxf86vm1 libxfixes3 libgl1 libxkbcommon0 libsm6 libice6` |
+| **Vulkan 1.3+ Loader & ICD** | **`libvulkan1`** + NVIDIA ICD（GPU）或 `mesa-vulkan-drivers`（Lavapipe 软件） | `fulgur` | 默认 Vulkan 后端需要 `libvulkan.so.1` 及 `/usr/share/vulkan/icd.d/nvidia_icd.json`（用 `vulkaninfo --summary` 校验）；容器无 NVIDIA Vulkan ICD 时改用 `mesa-vulkan-drivers` 或 SwiftShader 并设置 `VK_ICD_FILENAMES`，或用 `--rhi=null` |
+| **Fulgur 着色器运行时 `.so`** | **`libslang-compiler.so`** (`2026.22`)、`libdxcompiler.so` | `fulgur` (`engine/shader`) | 由 `slang_compiler.cc` / `compiler.cc` 在运行期 `dlopen` 加载；随 `ubuntu24` 构建产物（runfiles）或从 `https://files.dervgen.com/downloads/toolchains/linux-x86_64/slang-2026.22-linux-x86_64.tar.gz` 拉取装入 `/usr/local/lib/` 并运行 `ldconfig` |
+| **SDL3 / 无头显示依赖** | `libx11-6`, `libxext6`, `libgl1`, `xvfb` | `fulgur` (`//engine/pal:pal_native`) | 链接 `@aether//pal:sdl3`；无 X 桌面的 Colab 建议安装 `xvfb` 或设置 `SDL_VIDEODRIVER=dummy` + `--headless` |
+
+**Colab 一键运行时体检与依赖补齐脚本**（在 Colab 执行）：
+```bash
+colab ssh -s gpu-dev -- bash <<'EOF'
+set -euo pipefail
+export DEBIAN_FRONTEND=noninteractive
+
+# 1. GPU 与 CUDA 12.6 检查（若缺失 cuda-cudart-12-6 / libcublas-12-6 按需补齐）
+nvidia-smi
+ls -la /usr/local/cuda* || true
+ldconfig -p | grep -E "libcudart\.so\.12|libnvoptix\.so\.1|libvulkan\.so\.1" || true
+
+# 2. 若容器内尚未安装 CUDA 12.6 toolkit/runtime（视基础镜像版本而定）
+if [ ! -d /usr/local/cuda-12.6 ] && ! ldconfig -p | grep -q "libcudart\.so\.12"; then
+  apt-get update -qq
+  apt-get install -y -qq cuda-toolkit-12-6 || apt-get install -y -qq cuda-cudart-12-6 libcublas-12-6 libcusparse-12-6
+fi
+
+# 3. OptiX 驱动用户态库检查（libnvoptix.so.1）与头文件同步
+if ! ldconfig -p | grep -q "libnvoptix.so.1"; then
+  echo "[WARN] libnvoptix.so.1 missing — 检查容器 NVIDIA 驱动挂载或安装匹配版本的 libnvidia-gl"
+fi
+if [ ! -f /usr/local/include/optix.h ] && [ -d "${DERVGEN_DRIVE_ROOT:-/content/drive/MyDrive/dervgen}/tools/optix-dev/include" ]; then
+  cp -r "${DERVGEN_DRIVE_ROOT:-/content/drive/MyDrive/dervgen}/tools/optix-dev/include/"* /usr/local/include/
+fi
+
+# 4. caelum-core & fulgur 运行时共享库（非编译工具）
+apt-get update -qq
+apt-get install -y -qq \
+  libomp5 libvulkan1 vulkan-tools mesa-vulkan-drivers \
+  libx11-6 libxext6 libgl1 libxrender1 libxi6 libxxf86vm1 libxfixes3 libxkbcommon0 libsm6 libice6 xvfb
+
+# 5. Python 3.12 运行时包（caelum-core Native-Only）
+pip install -q "numpy>=2.0" "Pillow>=10.0" "PyYAML>=6.0" "OpenEXR>=3.2" "imageio>=2.34"
+
+# 6. 验证 Vulkan ICD、CUDA 12.6、OptiX 就绪状态
+vulkaninfo --summary 2>/dev/null | head -n 15 || echo "[WARN] GPU Vulkan ICD unavailable; use VK_ICD_FILENAMES=/usr/share/vulkan/icd.d/lvp_icd.json or --rhi=null"
+ldconfig
+EOF
+```
+
+### 1.4 会话管理、执行与文件操作
+- **查看余额与活跃会话**：
+  ```bash
+  colab usage
+  colab sessions
+  ```
+- **创建、查看与附着浏览器（务必显式传 `-s <name>`）**：
+  ```bash
+  colab new -s gpu-dev --gpu T4
+  colab status -s gpu-dev
+  colab url -s gpu-dev --open        # 如需在浏览器打开同一个 CLI 会话（例如手动挂载 Drive）
+  ```
+- **执行代码（Kernel 状态持久化与日志回传铁律）**：同一 session 下多次 `colab exec` 共享同一个 Jupyter Kernel（默认工作目录 `/content`），变量与环境保持存活；仅 `colab restart-kernel` 或 `colab stop` 会重置。
+  ```bash
+  colab exec -s gpu-dev --timeout 600 -f setup_and_test.py
+  colab exec -s gpu-dev -f notebook.ipynb                  # 输出写入 notebook_output.ipynb
+  colab exec -s gpu-dev --env GITLAB_TOKEN=xxx -f setup.py # 安全注入环境变量
+  ```
+  > **实测避坑**：
+  > 1. 优先用 **`-f script.py`** 传脚本文件，禁止在 Windows PowerShell 中用多行 `python -c "..."` 传复杂引号或 f-string（PowerShell 会剥离双引号导致语法报错）。
+  > 2. 在 `-f script.py` 内调用 `subprocess`（如 `pytest` / `rclone`）时，**必须捕获或流式转发 `stdout=PIPE, stderr=STDOUT` 并 `print(..., flush=True)`**，否则子进程输出直接写往容器底层 fd 1，不会被 Jupyter Kernel 捕获回传到本机 CLI；同时设定 `--timeout 600` 并持续刷新 stdout 以防长耗时测试断连。
+- **单次 Shell 命令与文件传输**（若本机无 `~/.ssh/id_ed25519` 或遇 `429`，统一改用 `colab upload` + `colab exec -f <script.py>`，全流程无需 SSH Key 也不依赖 `tailscale`）：
+  ```bash
+  colab upload -s gpu-dev ./local.tar.gz /content/local.tar.gz
+  colab download -s gpu-dev /content/out.json ./out.json
+  colab ls -s gpu-dev /content
+  ```
+  > **Agent 禁区**：严禁无 `-- CMD` 交互运行 `colab ssh`、`colab repl`、`colab auth`、`colab drivemount`（会因等待 TTY 卡死）。
+- **一次性作业与停机销毁**：
+  ```bash
+  colab run --gpu T4 train.py --epochs 10   # 自动 new -> exec -> stop（加 --keep 保留实例）
+  colab stop -s gpu-dev                     # 释放 VM 停止计费
+  colab sessions && colab usage             # 确认 Active assignments: 0
+  ```
+
+### 1.5 存储路径（SSOT V2.1）与多账号 Google Drive 配置
+- **标准环境变量**：`COLAB_USER=<user>`、`DERVGEN_DRIVE_ROOT=/content/drive/MyDrive/dervgen`、`HF_HOME=/content/drive/MyDrive/dervgen/cache/huggingface`。
+- **本地 NVMe 工作区**：`/content/workspaces/<user>/`（或 `/content/dervgen/<repo>`）；模型直接拉到 `/content/models/`。
+- **Drive 目录结构**：
+  - `data/models/{3d_recon,actor_dynamics,audio_foley,denoise_upscale,foundation,texture_gen,video_gen}/`（含根目录 `INDEX.json` / `INDEX.md`，全库 100+ 模型约 **304 GB**）以及 `data/{common,llm,video,cg,3d,anim,audio}/`；
+  - `tools/`、`cache/{huggingface,pip,native}/`；
+  - `work/{user}/{repo}/{date}/{job_id}/`（必备 `README.md`、`job.json`、`input/`、`output/`、`checkpoints/`、`logs/`）。
+
+#### 多账号 Google Drive（第 2 次登录）与选择性模型拉取
+> **核心限制须知**：Colab 内置 `from google.colab import drive; drive.mount('/content/drive')` 及 `colab drivemount` **仅能挂载第 1 个算力账号自己的 Drive**。当模型统一存放在**另一个特定用户的 Google Drive** 且未共享时，采用 **方案 A（`rclone` 独立授权 + 按需拉取）**：
+
+1. **方案 A（最推荐 · 本机第 2 次浏览器登录 + Colab 高速拉取）**：
+   - 先在本机安装 `rclone`（Windows 可用 `winget install --id Rclone.Rclone -e --source winget`），运行 `rclone authorize "drive"` 唤起浏览器登录**存放模型的特定 Google 账号（用户 2）**。
+   - **安全捕获配置**：从 `rclone` 输出提取 token JSON（不要把 refresh_token 明文打印到日志），写入隔离配置文件 `rclone_drive.conf`：
+     ```ini
+     [gdrive]
+     type = drive
+     scope = drive
+     token = {"access_token":...}
+     ```
+   - **先在本机探查再上卡拉取（省 GPU 配额）**：开机 Colab 前先在本机过滤需要的文件与大小，禁止整库同步 `304 GB` 模型：
+     ```bash
+     rclone --config ./rclone_drive.conf cat gdrive:dervgen/data/models/INDEX.json > drive_models_index.json
+     rclone --config ./rclone_drive.conf ls gdrive:dervgen/data/models/video_gen/wan2_1
+     ```
+   - **上传配置到 Colab 并按需高速同步到 NVMe**（GCP 机房内网直拉 Google Drive，`5~8 GB` 权重约 1~2 分钟）：
+     ```bash
+     colab upload -s gpu-dev ./rclone_drive.conf /content/.rclone_drive.conf
+     ```
+     在 Colab `colab exec` 脚本中执行：
+     ```bash
+     chmod 600 /content/.rclone_drive.conf
+     command -v rclone >/dev/null || (apt-get update -qq && apt-get install -y -qq rclone)
+     rclone --config /content/.rclone_drive.conf copyto --drive-chunk-size 64M --stats 0 \
+       gdrive:dervgen/data/models/video_gen/wan2_1/wan2_1_t2v_1_3b.safetensors \
+       /content/models/video_gen/wan2_1/wan2_1_t2v_1_3b.safetensors
+     ```
+   - 若需要 FUSE 挂载（例如复用 `DERVGEN_DRIVE_ROOT` 落盘）：
+     ```bash
+     mkdir -p /content/drive_work
+     nohup setsid rclone --config /content/.rclone_drive.conf mount gdrive: /content/drive_work \
+       --vfs-cache-mode writes --daemon-timeout 10m >/tmp/rclone_mount.log 2>&1 </dev/null &
+     export DERVGEN_DRIVE_ROOT=/content/drive_work/dervgen
      ```
 
-### 2.2 Runtime 硬件规格对照表
-在 Colab 顶部菜单选择 **代码执行程序 (Runtime) $\to$ 更改运行时类型 (Change runtime type)** 进行配置：
+2. **方案 B（零额外凭据 · 共享云端硬盘 / 共享文件夹）**：
+   - 在资源账号 B 的 Google Drive 将 `/dervgen/data`（或指定目录）共享给 Colab 运行账号 A（查看/编辑权限）。
+   - 账号 A 在网页端点击「**添加到云端硬盘 (Add shortcut to Drive)**」放到 `/MyDrive/dervgen/data/`，之后在 Colab 里正常 `drive.mount('/content/drive')` 即可像本地账号一样透明读写。
 
-| Runtime 类型 | 硬件规格 | 计费成本 | 优势与限制 | 推荐适用任务 |
-| :--- | :--- | :--- | :--- | :--- |
-| **标准 CPU** | 2 vCPU, ~12 GB RAM | 免费 / 极低 | 无 GPU 加速，启动最快 | 纯文本与文档扫描、轻量脚本、Git 协同同步、单单测语法冒烟 |
-| **High-RAM CPU** | 8 vCPU, ~51 GB RAM | 低 | 超大内存，无 GPU | 大规模 C++ Bazel 全仓编译（`fulgur`, `caelum`）、WebDataset 巨型分片打包、大型 3D 点云处理 |
-| **T4 GPU** | NVIDIA T4, 16 GB GDDR6 VRAM | 免费版 / 低 CU | Turing 架构，显存较小，支持 FP16 | 轻量级神经推理、`Wan2.1-1.3B` (+ CPU Offload)、`SAM 2.1`、CUDA 单测覆盖（如 `synapse/tests/`） |
-| **L4 GPU** | NVIDIA L4, 24 GB GDDR6 VRAM | 中等 CU | Ada Lovelace 架构，支持原生 FP8/BF16，性价比极高 | 中等规模生成式视频、`Wan2.1-1.3B` 全显存驻留、`TRELLIS`/`Hunyuan3D` 几何逆向、LoRA 微调 (Rank 32) |
-| **A100 GPU** | NVIDIA A100, 40GB / 80GB VRAM | 较高 CU | Ampere 架构，HBM2e 超高显存带宽，算力天花板 | 旗舰底模全显存常驻 (`Wan2.1-14B`)、多角色 Multi-LoRA 联合微调、复杂场景多反弹离线光追渲染 |
-| **TPU v2/v3** | 8 核心 TPU Pod 切片 | 中等 CU | 仅限 TensorFlow/JAX 高度优化矩阵运算 | 专有 JAX/TF 算力任务（DervGen 全生态以 PyTorch/CUDA 为主，优先推荐 GPU） |
+3. **方案 C（无头自动化 · GCP Service Account JSON）**：
+   - 为自动化任务创建 Service Account 并下载 JSON 密钥（不要入库），把目标账号的 Shared Drive 或共享文件夹授权给该 Service Account 邮箱；在 Colab 中注入 `/tmp/drive-sa.json`（`chmod 600`）并配合 `rclone --drive-service-account-file /tmp/drive-sa.json` 或 `GOOGLE_APPLICATION_CREDENTIALS=/tmp/drive-sa.json` 免浏览器交互访问。
 
-### 2.3 选型决策树与自检代码 (Decision Matrix)
-
-```mermaid
-flowchart TD
-    Start["任务需求分析"] --> Q1{"是否需要 CUDA 硬件加速或 GPU 渲染?"}
-    Q1 -- "否 (纯构建/CPU运算)" --> Q2{"RAM 需求是否 > 12 GB?<br/>(如 Bazel 多核编译、巨型分片)"}
-    Q2 -- "否" --> Use_Std_CPU["选择：标准 CPU<br/>(零成本 / 极速启动)"]
-    Q2 -- "是" --> Use_High_CPU["选择：High-RAM CPU<br/>(51GB RAM 强悍吞吐)"]
-
-    Q1 -- "是 (模型推理/渲染/微调)" --> Q3{"模型权重与显存峰值评估"}
-    Q3 -- "显存需求 < 14 GB<br/>(如 1.3B视频、SAM2、单测)" --> Use_T4["选择：T4 GPU<br/>(免费/低成本可用)"]
-    Q3 -- "显存 14 ~ 22 GB<br/>(如 3D重建、LoRA微调、1.3B驻留)" --> Use_L4["选择：L4 GPU<br/>(FP8/BF16 现代张量核心)"]
-    Q3 -- "显存 > 22 GB 或旗舰 14B 底模" --> Use_A100["选择：A100 GPU (40G/80G)<br/>(全速无瓶颈旗舰算力)"]
-```
-
-#### 自动化硬件自检与防呆拦截脚本
-在任何重型脚本或 Notebook 开头运行以下自检逻辑，避免选错硬件导致无端报错或昂贵算力浪费：
-
-```python
-import sys
-import torch
-
-def verify_runtime_target(required_gpu: bool = True, min_vram_gb: float = 0.0):
-    """自动验证当前 Colab Runtime 是否满足任务门限"""
-    has_cuda = torch.cuda.is_available()
-    if required_gpu and not has_cuda:
-        print("❌ 错误：当前运行在 CPU Runtime，但本任务需要 GPU 加速！")
-        print("👉 请在 Colab 菜单选择：代码执行程序 -> 更改运行时类型 -> 选择 T4 / L4 / A100 GPU。")
-        raise RuntimeError("Missing required GPU runtime.")
-    
-    if has_cuda:
-        props = torch.cuda.get_device_properties(0)
-        vram_gb = round(props.total_memory / (1024**3), 2)
-        print(f"✅ GPU 侦测就绪: {props.name} | 显存: {vram_gb} GB | BF16支持: {torch.cuda.is_bf16_supported()}")
-        if vram_gb < min_vram_gb:
-            print(f"⚠️ 警告：当前显存 ({vram_gb} GB) 低于任务推荐门限 ({min_vram_gb} GB)，可能需要开启 CPU Offload 或调小 Batch/Rank！")
-    else:
-        print("ℹ️ 当前运行在 CPU 环境，无 GPU 加速。")
-
-# 示例：执行 Wan 2.1 14B 推理前必须检查显存
-# verify_runtime_target(required_gpu=True, min_vram_gb=15.0)
-```
+4. **方案 D（切换 `colab-cli` 本机使用的 Google 账号 / CU 配额）**：
+   - **默认 OAuth2**：`colab whoami` 查看当前账号；切换前先清理旧 Keyring 条目并用不同浏览器 Profile / 无痕窗口重新登录：
+     ```bash
+     python3 -c "import keyring; keyring.delete_password('google-colab-cli', 'oauth_token')"
+     colab --config ~/.config/colab-cli/sessions_work.json sessions
+     ```
+   - **推荐 ADC 多账号隔离**：通过 `CLOUDSDK_CONFIG` 分目录保存不同账号的 `gcloud` 凭据（需带 `colaboratory` 与 `drive.file` 权限，可用 `--auth=adc` 秒切免重登）：
+     ```bash
+     export CLOUDSDK_CONFIG=~/.config/gcloud-account-b
+     gcloud auth application-default login \
+       --scopes=openid,https://www.googleapis.com/auth/cloud-platform,https://www.googleapis.com/auth/userinfo.email,https://www.googleapis.com/auth/colaboratory,https://www.googleapis.com/auth/drive.file
+     colab --auth=adc --config ~/.config/colab-cli/sessions-b.json sessions
+     ```
 
 ---
 
-## ⏰ 三、设定超时时间，记得释放机器资源 (Timeouts & Auto-Release)
+## 2. 环境初始化、Headscale 接入与内网链接
 
-### 3.1 为什么必须释放机器资源？
-Google Colab 的计费机制核心如下：
-1. **持续扣点**：付费算力（Compute Units）是**按实例开机持续时间计费**，而不是按代码是否在计算计费！如果一个 A100 作业跑了 10 分钟结束，但 Notebook 闲置放置了 8 小时，Colab 会持续扣除整整 8 小时的 A100 点数，直接导致算力配额耗尽。
-2. **实例占用限额**：每个人同时能挂载的 GPU 实例数有限。不释放已完成的实例会导致无法开启新任务。
-3. **空闲超时与强制中断**：
-   - **空闲超时 (Idle Timeout)**：连续 90 分钟未在界面操作或未运行 Cell，实例将被强制断开；
-   - **最长生命周期 (Maximum Execution Limit)**：单次 Session 上限为 12 小时（免费版）或 24 小时（Pro 版），到期强制销毁。
-
----
-
-### 3.2 任务结束主动释放资源标准方法 (`runtime.unassign()`)
-
-所有在 Colab 上运行的自动化脚本或 Notebook，**最后一个单元格必须显式执行实例断开与释放**：
-
-```python
-# ==============================================================================
-# 🌟 核心规程：任务结束，主动释放 Colab 实例，停止算力点数扣除！
-# ==============================================================================
-import time
-from google.colab import runtime
-
-print("🎉 任务全部完成，产物已安全持久化至 Google Drive。")
-print("⏳ 将在 10 秒后自动释放 Colab 实例以节省算力点数...")
-time.sleep(10)
-
-# 主动释放并销毁当前运行环境
-runtime.unassign()
-```
-
-> [!TIP]
-> **手动释放方法**：若在交互式调试中完成工作，请随手点击顶部菜单：
-> **代码执行程序 (Runtime)** $\to$ **断开连接并删除运行时 (Disconnect and delete runtime)**。
-
----
-
-### 3.3 超时看门狗机制与上下文管理器 (Timeout Watchdog)
-
-为了防止代码死锁、外部网络挂起或未知死循环导致 GPU 彻夜扣费，推荐使用**超时看门狗 (Timeout Watchdog)**。一旦超出预设的最大容忍时长，自动强制将中间状态写入 Drive 并销毁实例：
-
-```python
-import contextlib
-import datetime
-import json
-import threading
-import time
-from pathlib import Path
-from google.colab import runtime
-
-class ColabResourceGuard:
-    """Colab 资源看门狗与安全退出守卫"""
-    def __init__(self, max_hours: float = 2.0, state_file: Path = None, auto_release: bool = True):
-        self.max_seconds = max_hours * 3600
-        self.state_file = state_file
-        self.auto_release = auto_release
-        self._timer = None
-        self._is_terminated = False
-
-    def _timeout_handler(self):
-        print(f"\n🚨 [WATCHDOG TIMEOUT] 作业运行已超过设定上限 ({self.max_seconds / 3600:.1f} 小时)！")
-        print("💾 正在紧急刷新状态至 Google Drive...")
-        if self.state_file:
-            try:
-                state_data = {"status": "TIMEOUT_KILLED", "killed_at": datetime.datetime.now().isoformat()}
-                self.state_file.write_text(json.dumps(state_data, indent=2), encoding="utf-8")
-            except Exception as e:
-                print(f"写入状态失败: {e}")
-        print("🛑 正在主动销毁 Colab 实例，避免算力扣费泄漏...")
-        runtime.unassign()
-
-    def __enter__(self):
-        # 启动定时守护线程
-        self._timer = threading.Timer(self.max_seconds, self._timeout_handler)
-        self._timer.daemon = True
-        self._timer.start()
-        print(f"🛡️ [ResourceGuard] 超时看门狗已激活：最大运行时长设定为 {self.max_seconds / 3600:.2f} 小时。")
-        return self
-
-    def __exit__(self, exc_type, exc_val, exc_tb):
-        if self._timer:
-            self._timer.cancel()
-        if exc_type is not None:
-            print(f"❌ 运行过程中捕获异常: {exc_val}")
-        else:
-            print("✅ 作业正常执行完成。")
-        
-        if self.auto_release:
-            print("⏳ 触发自动释放机制，10秒后销毁运行时...")
-            time.sleep(10)
-            runtime.unassign()
-        return False
-
-# 使用范式：
-# with ColabResourceGuard(max_hours=1.5, state_file=job_dir/"state.json", auto_release=True):
-#     run_heavy_experiments()
-```
-
----
-
-### 3.4 释放前的“优雅落盘三步法” (Graceful Shutdown Checklist)
-
-在调用 `runtime.unassign()` 销毁实例前，务必执行以下三步检查：
-1. **显存清空与解除文件句柄**：调用 `torch.cuda.empty_cache()` 并关闭所有已打开的 OpenEXR 或权重写入句柄；
-2. **元数据状态落盘**：确保 `output/experiment_summary.json`、`job.json`（标记 `COMPLETED` 或 `FAILED`）以及 `README.md` 已写入 Google Drive；
-3. **释放确认**：调用 `runtime.unassign()` 终止机器。
-
----
-
-## 🧭 四、Google Drive 统一存储体系全景 (SSOT V2.0)
-
-- **云端物理路径**：`Google Drive: /dervgen/`
-- **Colab POSIX 挂载点**：`/content/drive/MyDrive/dervgen/`
-- **标准环境变量**：`export DERVGEN_DRIVE_ROOT=/content/drive/MyDrive/dervgen`
-
-生态存储整体收敛为 **4 大基柱**：
-
-```text
-/content/drive/MyDrive/dervgen/
-│
-├── 📦 data/                              # 【只读公共资产中枢】模型权重、渲染标杆、评测真值、原始采集
-│   ├── models/                           # 🤖 1. AI 基础模型权重库 (按生产用途分流)
-│   │   ├── 3d_recon/                     # 空间几何与 3D 生成 (TRELLIS, DUSt3R, MASt3R, MeshAnything V2)
-│   │   ├── texture_gen/                  # 材质解耦与纹理生成 (Depth Anything V2, FLUX Fill, IC-Light, Marigold)
-│   │   ├── video_gen/                    # 物理运动视频生成 (Wan 2.1 14B/1.3B, HunyuanVideo, LTX-Video)
-│   │   ├── actor_dynamics/               # 角色动捕与动力学 (DWPose, GVHMR, WHAM, MotionBricks, EMOCA v2)
-│   │   ├── audio_foley/                  # 空间音频与物理碰撞拟音生成
-│   │   ├── foundation/                   # 通用底座与多模态 (SAM 2 Large, DINOv2, CLIP)
-│   │   └── denoise_upscale/              # 神经降噪与超分 (Intel OIDN 2.3 rt.tza, Real-ESRGAN, RIFE)
-│   ├── benchmarks/                       # 🏛️ 2. 渲染与图形基准场景 (Primitives, 14套工业场景, HDRI, MERL BRDF)
-│   ├── evaluations/                      # 🎯 3. 闭环评测与真实真值集 (SWE-bench for 3D)
-│   ├── captures/                         # 📷 4. 算法输入原始多模态采集样本 (单图, 环拍, 视频, 轨迹)
-│   ├── INDEX.json                        # 全量资产机器可读清单
-│   └── INDEX.md                          # 全量资产人类可读索引
-│
-├── 🛠️ tools/                             # 【只读公共工具箱】完全固化、不变的外部依赖与工具链
-│   ├── wheels/                           # 分类预下载的 Python 离线 Wheels (A~F 类)
-│   ├── bin/                              # 固化的官方静态二进制 (bazelisk, cmake, oidn-cli)
-│   ├── INDEX.json                        # 工具清单机器索引
-│   └── INDEX.md                          # 工具清单人类索引
-│
-├── ⚡ cache/                             # 【公共持久化缓存】跨 Colab Session 复用的加速缓存
-│   ├── bazel/                            # Bazel C++ Disk Cache (CAS 内容哈希，秒级二次构建)
-│   ├── huggingface/                      # HF Hub 权重持久化缓存 (HF_HOME)
-│   └── pip/                              # Pip 本地包缓存
-│
-└── 🚀 work/                              # 【全动态作业空间】一切构建、实验、渲染的唯一发生地
-    └── {user}/                           # 发起人/Agent 隔离层 (如 yanglei, gemini3.8, opus4.6)
-        └── {repo}/                       # 仓库隔离层 (如 caelum-core, fulgur, synapse, anima)
-            └── {date}/                   # 日期隔离层 (YYYY-MM-DD)
-                └── {job_id}/             # 任务实例层
-                    ├── README.md         # 🌟【必须】人类可读元数据 (目标、配置、复现命令、结论)
-                    ├── job.json          # 🤖【必须】机器可读状态 (状态、耗时、GPU配置、关键Metrics)
-                    ├── input/            # 📥 任务输入参数、启动配置
-                    ├── output/           # 📤 交付产物 (渲染图、网格、视频，或新构建的引擎包)
-                    ├── checkpoints/      # 💾 中断续跑状态与中间权重 (.safetensors, state.json)
-                    └── logs/             # 📜 完整运行日志 (stdout.log, stderr.log, build.log)
-```
-
----
-
-## 🚀 五、全生态仓库在 Colab 上的测试与运行范式
-
-### 5.1 通用环境初始化命令
+### 2.1 实例基础初始化与既有工作流复用
+先核验硬件、磁盘与基础工具：
 ```bash
-# 1. 运行 Synapse Colab 一键环境装配脚本（含系统库、Python 依赖与基准数据 staging）
-bash /content/dervgen/synapse/workenv/google-colab/setup_colab.sh
-
-# 2. 按需建立 Tailscale SSH 远程直连（密钥通过环境变量安全传递，默认主机名 synapse-colab-gpu）
-TAILSCALE_AUTHKEY="${TAILSCALE_AUTHKEY}" bash /content/dervgen/synapse/workenv/google-colab/tailscale.sh
+colab ssh -s gpu-dev -- bash <<'EOF'
+set -euo pipefail
+mkdir -p /content/workspaces/${COLAB_USER:-dev} && cd /content/workspaces/${COLAB_USER:-dev}
+nvidia-smi || true
+df -h /content
+if ! command -v git >/dev/null || ! command -v curl >/dev/null || ! command -v ssh >/dev/null; then
+  apt-get update -qq && apt-get install -y -qq git curl openssh-client
+fi
+EOF
 ```
 
-### 5.2 各核心仓库测试速查
+**生态既有 Colab 用法复用与迁徙纠偏**：
+- **已有工具仓与 Runner**：
+  - 通用数据/模型/Drive 初始化：`sautille-stroke/colab-workenv`（`drive_manager.py`、`stage_all_for_experiments.py`、`init_models.py`、`init_datasets.py`）
+  - 仓库专属 Runner：`synapse/scripts/colab_runner.py`（断点续跑 `checkpoints/state.json` + `SIGTERM` 捕获）、`unveil-ai/workenv/google-colab/scripts/colab_runner.py`、`caelum-core/workenv/google-colab/scripts/`（`pack_workspace` 多仓打包与 `cache/native/{compute_cap}_{git_commit}` 原生扩展缓存）
+- **从旧用法迁移的 4 项强制纠偏**：
+  1. 旧 `tailscale.sh` 直连 Tailscale 官方 SaaS（海外 DERP ~800ms）➔ **首选 Device Flow 脚本 `workenv/google-colab/join_tailnet_device.sh`（零密钥自动接入 `headscale.dervgen.com` + `--state=mem:`）**。
+  2. 旧 `colab_bootstrap.ipynb` / `git_sync.sh` 把 Token 拼入 remote URL ➔ **改用 `http.extraheader` 或 `0600` `~/.git-credentials`**。
+  3. 旧文档在 Colab 跑 `bazel build` / 原生扩展编译并把 `--disk_cache` 指向 Drive FUSE ➔ **禁止在 Colab 上 build，统一在 `ubuntu24` 编译后打包 copy 到 Colab（见 §2.5）；Colab 本地仅保留 `/content/` 运行态**。
+  4. 旧脚本依赖单元格末尾 `runtime.unassign()` ➔ **改用外部 `colab stop` / `colab run` 确保兜底释放**。
 
-#### 1. Synapse (神经视频生成与 3D 互操作)
-* 专用指南：[synapse-colab-testing](../synapse-colab-testing/SKILL.md)
-* 运行全量单测与闭环实验：
-  ```bash
-  # 部署系统依赖并执行全量单测（1,510+ 项）
-  bash /content/dervgen/synapse/workenv/google-colab/setup_colab.sh
-  pytest /content/dervgen/synapse/tests/ -q
+### 2.2 安装 Tailscale 并以 Ephemeral userspace 模式启动
+Colab 容器通常无内核 `/dev/net/tun` 权限，使用 `setsid` + `nohup` + `</dev/null` 启动 **`userspace-networking` + `--state=mem:`**（在 Headscale 注册为临时节点，断连 30 分钟自动清理）：
+```bash
+colab ssh -s gpu-dev -- bash <<'EOF'
+set -euo pipefail
+if ! command -v tailscale >/dev/null 2>&1; then
+  curl -fsSL --proto '=https' --tlsv1.2 https://tailscale.com/install.sh | sh
+fi
+mkdir -p /var/run/tailscale /var/lib/tailscale
+if ! pgrep -x tailscaled >/dev/null 2>&1; then
+  rm -f /var/run/tailscale/tailscaled.sock
+  nohup setsid tailscaled \
+    --tun=userspace-networking \
+    --state=mem: \
+    --socks5-server=127.0.0.1:1055 \
+    --outbound-http-proxy-listen=127.0.0.1:1056 \
+    --socket=/var/run/tailscale/tailscaled.sock \
+    >/tmp/tailscaled.log 2>&1 </dev/null &
+  for i in $(seq 1 15); do
+    pgrep -x tailscaled >/dev/null && [ -S /var/run/tailscale/tailscaled.sock ] && break
+    sleep 1
+  done
+fi
+pgrep -x tailscaled >/dev/null && [ -S /var/run/tailscale/tailscaled.sock ] && echo "tailscaled ready"
+EOF
+```
 
-  # 运行 E1–E4 闭环实验 (含显存分档与断点续跑)
-  python /content/dervgen/synapse/scripts/colab_runner.py \
-    --job-dir=/content/drive/MyDrive/dervgen/work/yanglei/synapse/$(date +%F)/exp01 \
-    --exp=all
-  ```
+### 2.3 Headscale OIDC 交互登录（`headscale.dervgen.com` → `passport.dervgen.com`）
+> **关键坑点**：`tailscale up` 不带 `--authkey` 时会阻塞等待用户在浏览器完成 OIDC 授权。若直接在 `colab exec` 前台运行，默认 `30s` 超时会中断！**务必后台启动并读取授权 URL**：
 
-#### 2. Caelum-Core (离线路径追踪与光追物理渲染)
-* 在无头 Xvfb 虚拟帧缓冲区中构建并测试：
-  ```bash
-  bash workenv/google-colab/run_cpp.sh /content/dervgen/caelum-core test //csrc:cpu_tests
-  ```
-
-#### 3. Fulgur (实时光栅与 Vulkan 渲染引擎)
-* 利用 Google Drive CAS 磁盘缓存加速二次编译：
-  ```bash
-  bash workenv/google-colab/run_cpp.sh /content/dervgen/fulgur build //engine/...
-  bash workenv/google-colab/run_cpp.sh /content/dervgen/fulgur test //tests:test_core
-  ```
-
----
-
-## 💻 六、连接本地 VS Code / Antigravity via Tunnel
-
-1. 在 `colab_bootstrap.ipynb` 中勾选 `START_VSCODE_TUNNEL = True` 或在终端运行：
+```bash
+colab ssh -s gpu-dev -- bash <<'EOF'
+HOST_TAG="colab-${COLAB_USER:-gpu}-$(hostname -s)"
+nohup setsid tailscale --socket=/var/run/tailscale/tailscaled.sock up \
+  --login-server=https://headscale.dervgen.com \
+  --hostname="${HOST_TAG}" \
+  --accept-dns=false \
+  --accept-routes \
+  --ssh \
+  --reset \
+  >/tmp/tailscale_up.log 2>&1 </dev/null &
+sleep 3
+cat /tmp/tailscale_up.log
+EOF
+```
+1. 将日志输出的 `https://headscale.dervgen.com/register/...` 链接发给用户在浏览器打开，跳转 `https://passport.dervgen.com` 完成登录授权（需 `@dervgen.com` 域及 `infra-admin`/`developer`/`gpu-user` 权限）。
+2. **`--accept-dns=false` 原因**：Colab 容器无 `systemd-resolved`，保留容器原生 DNS 避免外网解析失效；内网地址通过下方代理或 `tailscale nc` 访问。
+3. 授权完成后验证入网状态与分配到的 `100.64.x.x` IP：
    ```bash
-   bash /content/dervgen/all-overview/workenv/google-colab/vscode_tunnel.sh
+   colab ssh -s gpu-dev -- "tailscale --socket=/var/run/tailscale/tailscaled.sock status && tailscale --socket=/var/run/tailscale/tailscaled.sock ip -4"
    ```
-2. 打开终端打印的授权链接（`https://github.com/login/device`）并输入 8 位授权码。
-3. 在本地桌面 VS Code 或 Antigravity 中安装 **Remote - Tunnels** 扩展，连接 `dervgen-colab-gpu` 即可在本地桌面环境中使用云端 GPU 算力。
+
+### 2.4 内网链接与服务访问（MagicDNS & `userspace-networking`）
+生态核心节点（详见 `RFC 0084`）：
+| 节点 MagicDNS | Tailnet IP | 主要服务与端口 |
+|---|---|---|
+| `ali-ecs.dervgen.internal` | `100.64.0.1` | 网关/Nginx (`22, 80, 443`) |
+| `ubuntu-serv1.dervgen.internal` | `100.64.0.5` | 生产微服务 / Loki (`3100`) / Promtail (`9080`) / GitHub CI (`22`) |
+| `ubuntu-serv2.dervgen.internal` | `100.64.0.6` | 生产 MinIO (`9000`, `9001`, 20GiB 限额) / Promtail (`9080`) / Docker / NativeLink CAS (`9092`) |
+| `ubuntu-dev1.dervgen.internal` | `100.64.0.7` | 16 核 C++ 主力机 (`22`) |
+
+在 `userspace-networking` 模式下（无内核 `tailscale0` 网卡），使用以下两种方式连接内网：
+
+1. **SSH / 任意 TCP 服务（`tailscale nc` 代理）**：
+```bash
+# 直接单次 SSH
+ssh -o ProxyCommand="tailscale --socket=/var/run/tailscale/tailscaled.sock nc %h %p" root@ubuntu-serv2.dervgen.internal
+
+# 或写入 Colab ~/.ssh/config 持久化
+cat >> ~/.ssh/config <<'EOF'
+Host *.dervgen.internal 100.64.*
+  ProxyCommand tailscale --socket=/var/run/tailscale/tailscaled.sock nc %h %p
+  StrictHostKeyChecking accept-new
+EOF
+```
+
+2. **HTTP / HTTPS / Git 客户端走 SOCKS5h（远端解析 `*.dervgen.internal`）**：
+```bash
+export ALL_PROXY=socks5h://127.0.0.1:1055
+# 或使用 HTTP 出站代理
+export HTTP_PROXY=http://127.0.0.1:1056 HTTPS_PROXY=http://127.0.0.1:1056
+curl -s http://ubuntu-serv1.dervgen.internal:8081/healthz
+curl -s http://ubuntu-serv2.dervgen.internal:9000/minio/health/live
+```
+
+### 2.5 标准构建分发流：Ubuntu24 Build 后 Copy 到 Colab（严禁在 Colab 编译）
+1. **在 `ubuntu24` 隔离工作区编译并校验自包含产出**：
+   - 使用 `init_user_workspace.sh` 初始化隔离工作区（严禁直接在 `/root/work/dervgen/*` 编译修改），在 `ubuntu24` 上完成 Bazel 扩展（`--output_user_root=/var/cache/bazel`）、`uv build --wheel` 与黄金数据集准备；
+   - CUDA 产物对齐 Colab 运行时 CUDA ABI 与目标架构 (`sm_75,sm_80,sm_89,sm_90`)；
+   - **检查动态库自包含性**：打包前在 `ubuntu24` 运行 `ldd *.so`，确认仅依赖 Ubuntu 24.04 基础系统库（`libc.so.6` / `libm.so.6` / `libgcc_s.so.1`），不带本地构建绝对路径或中间缓存；
+   - **精简打包**：将 `wheels/*.whl` + `native/*.so`（及纯 Python 包装模块）+ `git archive HEAD` 纯净仓库快照 + 数据集包（如 `synapse_colab_bundle_v1.tar.gz`）合打为单个 payload 归档（典型 ~28 MiB）：
+   ```bash
+   # 在 ubuntu24 独立工作区编译（示例：aether pybind11 扩展 + synapse wheel）
+   bazel --output_user_root=/var/cache/bazel build \
+     //python:aether_geo //python:aether_metrics //python:aether_compress //python/aether_py:aether_py
+   ldd bazel-bin/python/aether_geo.so
+   uv build --wheel --out-dir /tmp/stage/wheels /path/to/synapse
+   git -C /path/to/synapse archive --format=tar HEAD | tar -x -C /tmp/stage/repo
+   tar -czf /tmp/colab_payload.tar.gz -C /tmp/stage wheels native repo synapse_colab_bundle_v1.tar.gz
+   ```
+2. **拷贝产物到 Colab `/content/`（按场景二选一）**：
+   - **无需 Headscale（通用首选，`colab upload` 直传）**：
+     ```bash
+     scp -o ClearAllForwardings=yes ubuntu24:/tmp/colab_payload.tar.gz ./colab_payload.tar.gz
+     colab --auth=adc upload -s gpu-dev ./colab_payload.tar.gz /content/colab_payload.tar.gz
+     ```
+   - **已接入 Headscale 内网（走 Mesh 拉取超大文件）**：
+     ```bash
+     colab ssh -s gpu-dev -- "scp -o ProxyCommand='tailscale --socket=/var/run/tailscale/tailscaled.sock nc %h %p' root@ubuntu-dev1.dervgen.internal:/tmp/colab_payload.tar.gz /content/"
+     ```
+3. **Colab 侧创建 Python 3.12 环境 (`cp312` ABI 对齐) 并纯解包运行（Zero Build）**：
+   - **关键陷阱**：Colab 宿主机 Kernel 默认是 **Python 3.13**，而 Ubuntu Bazel（`@aether` `rules_python` 锁定 `python_version = "3.12"`）编出的 `.so` 为 `cp312` ABI；直接放到宿主机 Python 3.13 中会失败。
+   - **标准落地步骤**（放在 `colab exec -f setup.py` 内）：
+     1. 用 Colab 预装 `uv` 创建 Python 3.12 虚拟环境：`uv venv --python 3.12 /content/venv312`；
+     2. `uv pip install --python /content/venv312/bin/python torch torchvision diffusers transformers peft openexr ... /content/stage/wheels/*.whl`；
+     3. 将 `native/*.so` 与封装目录拷入 `/content/venv312/lib/python3.12/site-packages/` 并赋可执行权限 `chmod 755`；
+     4. 后续全部测试与脚本统一显式使用 `/content/venv312/bin/python` 运行。
+4. **Drive 单文件模型权重 vs Diffusers 目录组装**：
+   - Drive 中如 `video_gen/wan2_1/wan2_1_t2v_1_3b.safetensors`（5.3 GB）为单文件原始 DiT 权重，直接传给 `WanPipeline.from_pretrained(...)` 会报缺失 `model_index.json`（退出码 `30`）；
+   - **实测标准做法**：先用 `WanTransformer3DModel.from_single_file(ckpt, config=...)` 转存至 `/content/models/wan2_1_diffusers/transformer/`，再用 `huggingface_hub.snapshot_download("Wan-AI/Wan2.1-T2V-1.3B-Diffusers", local_dir=..., ignore_patterns=["transformer/*", "assets/*", "examples/*", "*.png", "*.jpg"])` 补齐 `model_index.json` / `vae/` / `text_encoder/` / `tokenizer/` / `scheduler/`，即可完整运行 `WanPipeline` 与 `StatelessLoRATrainer`（推荐 `--gpu T4 --high-mem` 或 L4/A100）。
+
+### 2.6 部署 Foundary 客户端 (`foundary-agent`) 对接阿里云 ECS 生产服务
+
+阿里云 ECS（`8.138.167.168`）生产调度与控制台服务域名：
+
+| 服务域名 | 角色与用途 |
+|---|---|
+| `https://foundary.dervgen.com` | **Foundary** 算力调度：`/` 内嵌 SPA 管理控制台，`/api/v1/` API（兼容旧域名 `foundry.dervgen.com`，`foundary-console.dervgen.com` 已废弃） |
+| `https://render-farm.dervgen.com` | **Render Farm** 统一入口：`/` Dashboard SPA + BFF，`/api/v1/` 核心 API（Go 服务端，兼容旧域名 `farm.dervgen.com`） |
+
+将 Colab GPU 实例接入 `foundary.dervgen.com` 作为临时算力节点（同样遵守 **Ubuntu Build → Copy 到 Colab**）：
+
+1. **在 `ubuntu24` 独立工作区静态交叉编译 `foundary-agent`**（Windows/Linux 混合仓存在 `..\cloudbase\go` `go.work`，在 Linux 编译须设 `GOWORK=off`）：
+   ```bash
+   cd /root/work/workspaces/${USER}/foundary
+   GOWORK=off GOPRIVATE=github.com/dervgen/* CGO_ENABLED=0 GOOS=linux GOARCH=amd64 \
+     go build -trimpath -ldflags="-s -w" -o /tmp/foundary-agent ./cmd/agent
+   ```
+2. **拷贝二进制到 Colab `/content/bin/foundary-agent` 并注入 `AGENT_SECRET`**：
+   ```bash
+   # 本地经 colab upload 上传（或已接入 Headscale 直接 scp ubuntu-dev1.dervgen.internal:/tmp/foundary-agent）
+   scp ubuntu24:/tmp/foundary-agent ./foundary-agent
+   colab upload -s gpu-dev ./foundary-agent /content/bin/foundary-agent
+   ```
+3. **在 Colab 启动 `foundary-agent` 后台守护**：
+   > **关键参数约束（已核对 `foundary/cmd/agent/main.go` 与 `pkg/api/types.go`）**：
+   > - `--source` 仅允许 `bare-metal | autodl | k8s | vast-ai`（传 `colab` 会被校验拦截报 400）；Colab 节点请传 `--source=bare-metal` 并用 `--labels='{"env":"colab","cuda":"12.6"}'` 标记。
+   > - 必须加 **`--allow-host-exec`**（Colab 容器无 Docker Daemon，允许宿主机子进程执行）。
+   > - 必须加 **`--enable-mesh=false`**（Colab 无内核 WireGuard `/dev/net/tun`；内网连接复用 §2.2–§2.3 Headscale userspace）。
+   > - 必须通过环境变量文件注入 **`AGENT_SECRET`**（`chmod 600`），禁止命令行 `--secret` 传参暴露在 `ps` 列表。
+   > - 设置 **`--alive-file=/tmp/foundary-alive`** 避免 `/var/run/foundry` 权限问题。
+
+   ```bash
+   # 先把 AGENT_SECRET 写入临时环境文件后启动（勿入库）
+   colab exec -s gpu-dev --env AGENT_SECRET="${AGENT_SECRET}" <<'PY'
+   import os, pathlib, stat
+   p = pathlib.Path("/tmp/foundary-agent.env")
+   p.write_text(f"AGENT_SECRET={os.environ['AGENT_SECRET']}\n")
+   p.chmod(0o600)
+   PY
+
+   colab ssh -s gpu-dev -- bash <<'EOF'
+   set -euo pipefail
+   chmod +x /content/bin/foundary-agent
+   set -a; source /tmp/foundary-agent.env; set +a
+   GPU_MODEL=$(nvidia-smi --query-gpu=gpu_name --format=csv,noheader 2>/dev/null | head -n1 | xargs || echo "unknown")
+   NODE_NAME="colab-${COLAB_USER:-gpu}-$(hostname -s)"
+
+   nohup setsid /content/bin/foundary-agent \
+     --server=https://foundary.dervgen.com \
+     --name="${NODE_NAME}" \
+     --source=bare-metal \
+     --provider=agent \
+     --allow-host-exec \
+     --enable-mesh=false \
+     --alive-file=/tmp/foundary-alive \
+     --labels="{\"env\":\"colab\",\"cuda\":\"12.6\",\"gpu\":\"${GPU_MODEL}\"}" \
+     >/tmp/foundary-agent.log 2>&1 </dev/null &
+   sleep 3
+   tail -n 20 /tmp/foundary-agent.log
+   EOF
+   ```
+4. 启动后可在 `https://foundary-console.dervgen.com` 查看节点在线状态与 GPU 心跳；若需把 Colab 节点挂接进渲染链路，可按需在同一节点运行对接 `https://render-farm.dervgen.com` 的 worker（遵守 `fulgur` 与 `caelum-core` 分进程隔离）。
 
 ---
 
-## 🚫 七、Agent 避坑与行为红线
+## 3. Git 访问方式配置（GitHub 与 GitLab）
 
-1. **绝对禁止作业完成后不释放 Runtime**：任务完成或捕获不可恢复错误后，必须调用 `runtime.unassign()` 释放资源，严禁闲置空耗算力配额！
-2. **绝对禁止污染 `MyDrive` 根目录**：除了 `/dervgen/`，任何直接创建在 `/content/drive/MyDrive/` 下的新文件夹或文件都是严重违规！
-3. **严禁在 Drive FUSE 上跑 Bazel 编译输出**：Bazel 的 `bazel-out` 与 `bazel-bin` 必须留在本地 NVMe（`/content/` 或 `/tmp/`），仅可通过 `--disk_cache=/content/drive/MyDrive/dervgen/cache/bazel` 使用 CAS 内容寻址磁盘缓存。
-4. **禁止不设超时保护跑重型训练**：长时间任务必须包装在 `ColabResourceGuard` 或带看门狗定时器的保护逻辑中，防止死锁或无限卡死。
+### 3.1 GitHub 访问方式（海外骨干直连，免 SSH Key）
+Colab 位于海外 Google 骨干网络，直连 GitHub HTTPS 畅通，**无需在 Colab 配置 SSH Key**（遵循 `google-colab-and-drive-standards.md` §5.3）。严禁将 Token 硬编码进 `.git/config` URL：
+
+- **方式 A：单次无痕克隆（推荐，沿用 `synapse/setup_colab.sh` `http.extraheader` 模式）**：
+  ```bash
+  # 在 Colab 内通过环境变量 GITHUB_TOKEN（或 userdata.get('GITHUB_TOKEN')）克隆私有仓
+  AUTH_B64="$(printf 'x-access-token:%s' "${GITHUB_TOKEN}" | base64 | tr -d '\n')"
+  git -c "http.extraheader=Authorization: Basic ${AUTH_B64}" \
+    clone --depth 1 https://github.com/dervgen/<repo>.git /content/<repo>
+  ```
+- **方式 B：持久化拉取/推送（`~/.git-credentials` + `gh` CLI）**：
+  通过 `colab exec --env GITHUB_TOKEN=...` 注入后写入 `0600` `~/.git-credentials`（`https://x-access-token:${GITHUB_TOKEN}@github.com`）配合 `git config --global credential.helper store`，或直接用 `GITHUB_TOKEN=... gh repo clone dervgen/<repo>` / `gh pr create`。
+
+### 3.2 GitLab 访问方式（`gitlab.com` 或自建内网 GitLab）
+- **方式 A：HTTPS + Personal Access Token / Deploy Token（推荐）**：
+  ```python
+  # 本地保存为 configure_git_creds.py，执行：
+  # colab exec -s gpu-dev --env GIT_HOST=gitlab.com --env GIT_USER=oauth2 --env GIT_TOKEN=<pat> -f configure_git_creds.py
+  import os
+  import subprocess
+
+  host = os.environ["GIT_HOST"]
+  token = os.environ["GIT_TOKEN"]
+  user = os.environ.get("GIT_USER", "oauth2")  # GitLab PAT 用 oauth2；Deploy Token 用对应用户名；GitHub 用 x-access-token
+
+  cred_file = os.path.expanduser("~/.git-credentials")
+  line = f"https://{user}:{token}@{host}\n"
+  existing = open(cred_file, encoding="utf-8").read() if os.path.exists(cred_file) else ""
+  if line not in existing:
+      with open(cred_file, "a", encoding="utf-8") as f:
+          f.write(line)
+  os.chmod(cred_file, 0o600)
+  subprocess.run(["git", "config", "--global", "credential.helper", "store"], check=True)
+  ```
+  - **内网自建 GitLab（经 Headscale 访问）**：在 `userspace-networking` 模式下仅针对 GitLab 域名启用 SOCKS5h 代理，不影响公网：
+    ```bash
+    GIT_HOST="gitlab.dervgen.internal"   # 替换为实际 GitLab 域名
+    git config --global "http.https://${GIT_HOST}/.proxy" "socks5h://127.0.0.1:1055"
+    # 若使用私有 CA 证书（严禁全局关闭 sslVerify）：
+    # git config --global "http.https://${GIT_HOST}/.sslCAInfo" "/content/ca.crt"
+    ```
+  - 拉取仓库：`git clone "https://${GIT_HOST:-gitlab.com}/<group>/<repo>.git" "/content/<repo>"`
+
+- **方式 B：SSH Key 访问（适合读写推送与子模块）**：
+  1. 上传受限 Deploy Key：`colab upload -s gpu-dev ./id_ed25519_gitlab /root/.ssh/id_ed25519_gitlab`
+  2. 配置 `~/.ssh/config` 并测试连通性：
+```bash
+colab ssh -s gpu-dev -- bash <<'EOF'
+set -euo pipefail
+GITLAB_HOST="gitlab.com"     # 自建内网 GitLab 可改为内网域名或 100.64.x.x
+GITLAB_PORT="22"
+mkdir -p ~/.ssh && chmod 700 ~/.ssh
+chmod 600 ~/.ssh/id_ed25519_gitlab
+
+cat >> ~/.ssh/config <<CFG
+Host ${GITLAB_HOST}
+  HostName ${GITLAB_HOST}
+  Port ${GITLAB_PORT}
+  User git
+  IdentityFile ~/.ssh/id_ed25519_gitlab
+  IdentitiesOnly yes
+  StrictHostKeyChecking accept-new
+CFG
+# 若目标为 Headscale 内网 GitLab（userspace-networking 模式），在该 Host 块下追加：
+#   ProxyCommand tailscale --socket=/var/run/tailscale/tailscaled.sock nc %h %p
+
+ssh-keyscan -p "${GITLAB_PORT}" "${GITLAB_HOST}" >> ~/.ssh/known_hosts 2>/dev/null || true
+ssh -T "git@${GITLAB_HOST}" || true
+EOF
+```
+
+---
+
+## 4. 会话收尾清理（防扣费、防凭据与节点残留）
+
+任务结束后按顺序清理远端敏感配置、停止后台进程、注销 Headscale 节点、销毁 Colab VM 并核验账单状态：
+```bash
+# 1. 在 Colab 会话内删除临时 Drive OAuth / Git 凭据并退出 agent/tailscale
+colab --auth=adc exec -s gpu-dev -f cleanup_vm.py   # unlink /content/.rclone_drive.conf 等
+# 若使用 SSH / Headscale：
+# colab ssh -s gpu-dev -- "pkill -f foundary-agent || true; fusermount -u /content/drive_work 2>/dev/null || true; rm -f ~/.git-credentials ~/.ssh/id_ed25519_gitlab /tmp/foundary-agent.env /tmp/rclone.conf /content/.rclone_drive.conf /tmp/drive-sa.json; tailscale --socket=/var/run/tailscale/tailscaled.sock logout || true"
+
+# 2. 停机销毁 Colab VM 并验证零残留计费会话
+colab --auth=adc stop -s gpu-dev
+colab --auth=adc sessions   # 确认: [colab] No active sessions found on server.
+colab --auth=adc usage      # 确认: Active assignments: 0 且 Usage rate: 0.00/hr
+```
+同时记得清理 `ubuntu24` 上的临时工作区（`rm -rf /tmp/*_stage* /root/work/workspaces/<user>/<task>`）以免撑爆 `ubuntu24` 根分区。
