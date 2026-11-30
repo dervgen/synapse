@@ -273,9 +273,10 @@ class FlowGRPOTrainer:
                     clipped_count += 1
 
             # Scale loss proportionally to chunk size across full batch accumulation
-            mb_loss = torch.stack(chunk_losses).sum() / float(total_items)
+            mb_loss_t = torch.stack(chunk_losses).sum() / float(total_items)
+            mb_loss: Any = mb_loss_t
             mb_loss.backward()
-            total_loss_val += float(mb_loss.item())
+            total_loss_val += float(mb_loss_t.item())
 
         trainable = self._collect_trainable_params(module)
         if trainable:
