@@ -80,6 +80,9 @@ pytest tests/test_bench.py -k "test_scenario_create" -v
      - `30`：GPU 显存不足或下游推理后端不可达；
      - `40`：触发 HITL 15 分钟超时工程熔断或质量门禁未达标；
      - `50`：命令或 Stage 尚未实现（严禁未实现桩代码以 `0` 退出）；
+     - `60`：`RewardHackingDetector` 检出 Goodhart/NaN/崩溃或连续违例熔断；
+     - `61`：`Flow-GRPO` Rollout 组全空或全零方差退化组无法更新；
+     - `62`：物理仿真求解器（Y-Up ZMP / MuJoCo）发散或步长超限；
    - 报错 JSON 必须包含 `"agent_fix_hint"` 字段，给出可直接执行的修复动作建议。
 5. **`uv.lock` 本地解耦策略**：本仓依赖版本统一由 `pyproject.toml` 标准声明，保持跨平台（Linux x86_64 / ARM64, macOS, Windows）灵活性；本地开发若使用 `uv` 产生的 `uv.lock` 属于本地临时文件，不纳入 Git 强锁版本追踪，以避免与下游生态（`foundary` 容器、Colab 预装环境）产生版本锁定冲突。
 
@@ -97,7 +100,7 @@ pytest tests/test_bench.py -k "test_scenario_create" -v
 ## 5. 核心文档导航
 
 - **整体设计深度评审与跨文档契约对齐（必读 SSOT）**：[docs/DESIGN_REVIEW_AND_ALIGNMENT.md](docs/DESIGN_REVIEW_AND_ALIGNMENT.md)
-- **全景可落地实施总计划（M1–M64 `v6.1.0` 全量封板 + Horizon 16 `M65–M70` 规划就绪）**：[docs/IMPLEMENTATION_PLAN.md](docs/IMPLEMENTATION_PLAN.md)
+- **全景可落地实施总计划（M1–M70 `v7.0.0` 全量封板 · 含 Horizon 16 `SYN-RFC-0070`）**：[docs/IMPLEMENTATION_PLAN.md](docs/IMPLEMENTATION_PLAN.md)
   - 细分执行蓝图：[PLAN-M1-M2](docs/archive/plans/PLAN-M1-M2-FOUNDATION-AND-ADAPTERS.md) · [PLAN-M3-M4](docs/archive/plans/PLAN-M3-M4-STYLE-COMPOSITE-AND-BENCH.md) · [PLAN-M5](docs/archive/plans/PLAN-M5-LORA-TRAINING-PIPELINE.md) · [PLAN-M6-M7](docs/archive/plans/PLAN-M6-M7-INSPECTION-AND-RSI-FLYWHEEL.md) · [PLAN-M8](docs/archive/plans/PLAN-M8-DATA-INSPECTOR-DESKTOP.md) · [PLAN-M9-M12](docs/archive/plans/PLAN-M9-M12-HORIZON3-LANDING.md) · [PLAN-M13-M16](docs/archive/plans/PLAN-M13-M16-POST-REFACTOR-REMEDIATION.md) · [PLAN-M17-M20](docs/archive/plans/PLAN-M17-M20-QUALITY-GOVERNANCE-AND-BENCHMARK-LANDING.md) · [PLAN-M21-M24](docs/archive/plans/PLAN-M21-M24-POST-H5-PRODUCTION-HARDENING.md) · [PLAN-M25-M28](docs/archive/plans/PLAN-M25-M28-POST-H6-TRUE-CLOSURE.md) · [PLAN-M29-M32](docs/archive/plans/PLAN-M29-M32-POST-H7-PRODUCTION-CLOSURE.md) · [PLAN-M33-M36](docs/plans/PLAN-M33-M36-HOLISTIC-REMEDIATION-AND-EVOLUTION.md) · [PLAN-M37-M40](docs/archive/plans/PLAN-M37-M40-POST-RECONCILIATION-TRUE-CLOSURE.md) · [PLAN-M45-M48 (`PLAN-0100 Wave 4`)](docs/archive/plans/PLAN-M45-M48-PLAN0100-WAVE4-INVERSE-TWIN-AND-3DGS.md) · [PLAN-M49-M50 (PR #189 加固与评估补全)](docs/archive/plans/PLAN-M49-M50-EVAL-METRICS-PR189-AND-EXTERNAL-DATASETS.md) · [PLAN-M51-M52 (Post-H10 战略收口)](docs/archive/plans/PLAN-M51-M52-POST-H10-STRATEGIC-GOVERNANCE-AND-BENCH.md) · [PLAN-M53-M54 (技术债收口)](docs/plans/PLAN-M53-M54-TECH-DEBT-VERIFICATION-AND-REMEDIATION.md) · [PLAN-M53-M60 (Horizon 14 · v6.0.0)](docs/plans/PLAN-M53-M60-HORIZON14-INDUSTRY-INTEGRATION.md) · [PLAN-M61-M63 (Horizon 15 · 跨仓复用与去重 v2.0)](docs/plans/PLAN-M61-M63-UPSTREAM-REUSE-AND-DEDUPLICATION.md) · [PLAN-M65-M70 (Horizon 16 · SYN-RFC-0070 RL LoRA)](docs/plans/PLAN-M65-M70-RL-AUGMENTED-LORA-TRAINING.md)
 - **架构审查与跨仓边界定界**：[docs/AUDIT_AND_ARCHITECTURE.md](docs/AUDIT_AND_ARCHITECTURE.md)
 - **重构后全库架构、工程实现与技术债务深度审计报告（2026-11）**：[docs/audits/AUDIT-POST-REFACTOR-2026-11.md](docs/archive/audits/AUDIT-POST-REFACTOR-2026-11.md)

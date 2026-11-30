@@ -26,6 +26,12 @@ from synapse.pipeline.stages.recon import (
     handle_video_to_3d_invert,
 )
 from synapse.pipeline.stages.refine import handle_anatomical_refine
+from synapse.pipeline.stages.rl import (
+    handle_rl_flow_grpo_train,
+    handle_rl_local_dpo_construct,
+    handle_rl_pair_mine,
+    handle_rl_reward_eval,
+)
 from synapse.pipeline.stages.rsi import handle_rsi_dual_verify
 from synapse.pipeline.stages.training import (
     handle_lora_package,
@@ -45,6 +51,10 @@ __all__ = [
     "handle_lora_preencode",
     "handle_lora_train",
     "handle_neural_video_generate",
+    "handle_rl_flow_grpo_train",
+    "handle_rl_local_dpo_construct",
+    "handle_rl_pair_mine",
+    "handle_rl_reward_eval",
     "handle_rsi_dual_verify",
     "handle_style_extract_and_map",
     "handle_surgical_composite",

@@ -14,6 +14,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [7.0.0] — 2026-11-30
+
+### Horizon 16 (`M65–M70` · `SYN-RFC-0070` · `PR-RL01 ~ PR-RL16`) — RL-Augmented 3D LoRA & Physical Self-Evolution
+- **Offline Spatial/Temporal DPO Tracks (`M65` · `PR #282`)**: Added 3D defect face mask projection (`synapse.recon.geometry.defects`), `@aether//metrics` `hausdorff_mm` Hausdorff distance, dual-track `LocalDPOPairConstructor` (procedural + fail-closed `VaceAdapter` inpaint), `DenseDPOAligner` under `t: 0→1` & Rule R7 static penalty, M-DPO/LocalDPO/DenseDPO `DiffusionDPOLoss`, paired WebDataset shards, and `--mode` CLI/stage routing.
+- **4-Layer Composite Reward, Self-Paced Curriculum & Hacking Defense (`M66` · `PR #284`)**: Registered `ExitCode.REWARD_HACKING=60`, `EMPTY_ADVANTAGE_GROUP=61`, `PHYSICS_SOLVER_FAILURE=62`; added `CompositeRewardModel` (`hard_veto` vs `grpo_shaped`), Hi3DEval `EnsembleJevCritic`, `identity_embedding_sim`, hysteresis `SelfPacedRewardScheduler`, and 4-signal `RewardHackingDetector` with Rule R5 weight boost.
+- **Physical Motion Evaluation (`M68` · `PR #285`)**: Added Tier-2 `synapse.physics` (`AnalyticalPhysicsEvaluator` Y-up ZMP + BVH penetration, Apache-2.0 `Humanoid53SkeletonProtocol`, and lazy-imported `[physics]` `MuJoCoPhysicsEvaluator`), wired Layer 2 into `CompositeRewardModel` and `DualVerifierEngine`.
+- **Online Flow-GRPO & Multi-Seed Pair Mining (`M67` · `PR #286`)**: Added `t: 0→1` `SDEExplorer`, `DenoisingReductionSchedule`, 3-phase decoupled `FlowGRPOTrainer`, `MultiSeedVariationMiner` (Layer-0 floor + 20% Rule R2 golden anchor), and 4-signal `ActiveLearningSelector`.
+- **External 3D Corpus & Closed-Loop Orchestrator (`M69` · `PR #287`)**: Extended `AssetSource.TANKS_AND_TEMPLES` & `AssetRegistry.scan_local_corpus()`, added `synapse.training.dataset_ingestion` unifying 6 external 3D corpora, and `synapse.rl.RLRSIClosedLoopOrchestrator` with 50-scenario monotonic promotion + quarantine rollback.
+- **CLI, RFC-0039 Stages, E7 & Release Seal (`M70`)**: Added `synapse rl` (5 subcommands), `lora train --mode=grpo`, 4 RFC-0039 `rl_*` pipeline stages, `E7` verification in `run_cpu_verification.py` & `colab_runner.py`, and `_check_horizon16_contracts()` in `tools/wire_guard.py`.
+
 ## [6.1.0] — 2026-11-30
 
 ### Horizon 15 & M64 Remediation (`M61–M64` · `synapse#263–#277`, `aether#673–#677`, `caelum-core#613`, `fulgur#602–#607`)
