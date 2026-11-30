@@ -46,6 +46,7 @@ status: active
 | [DESIGN_LORA_PIPELINE.md](DESIGN_LORA_PIPELINE.md) | Guide | active | synapse |
 | [DESIGN_REAL_VIDEO_TO_3D_INVERSE_RENDERING.md](DESIGN_REAL_VIDEO_TO_3D_INVERSE_RENDERING.md) | Guide | active | rendering, synapse |
 | [DESIGN_REVIEW_AND_ALIGNMENT.md](DESIGN_REVIEW_AND_ALIGNMENT.md) | Guide | active | synapse |
+| [DESIGN_RL_AUGMENTED_LORA_TRAINING.md](DESIGN_RL_AUGMENTED_LORA_TRAINING.md) | Design | active | synapse, rl, lora, rsi, physics, training |
 | [DESIGN_RSI_FLYWHEEL.md](DESIGN_RSI_FLYWHEEL.md) | Guide | active | synapse |
 | [DESIGN_SYSTEM_ENHANCEMENT.md](DESIGN_SYSTEM_ENHANCEMENT.md) | Guide | active | synapse |
 | [DESIGN_TRACEBOARD_INTEGRATION.md](DESIGN_TRACEBOARD_INTEGRATION.md) | Design | active | synapse, traceboard, observability |
@@ -60,12 +61,14 @@ status: active
 | [archive/plans/PLAN-M51-M52-POST-H10-STRATEGIC-GOVERNANCE-AND-BENCH.md](archive/plans/PLAN-M51-M52-POST-H10-STRATEGIC-GOVERNANCE-AND-BENCH.md) | Guide | active | synapse |
 | [plans/PLAN-M53-M54-TECH-DEBT-VERIFICATION-AND-REMEDIATION.md](plans/PLAN-M53-M54-TECH-DEBT-VERIFICATION-AND-REMEDIATION.md) | Guide | active | synapse, tech-debt, governance, plan, remediation |
 | [plans/PLAN-M61-M63-UPSTREAM-REUSE-AND-DEDUPLICATION.md](plans/PLAN-M61-M63-UPSTREAM-REUSE-AND-DEDUPLICATION.md) | Guide | active | synapse, fulgur, caelum-core, aether, reuse, deduplication, plan |
+| [plans/PLAN-M65-M70-RL-AUGMENTED-LORA-TRAINING.md](plans/PLAN-M65-M70-RL-AUGMENTED-LORA-TRAINING.md) | Guide | active | synapse, rl, lora, rsi, physics, plan |
 | [plans/PLAN-TRACEBOARD-PYTHON-AND-SYNAPSE.md](plans/PLAN-TRACEBOARD-PYTHON-AND-SYNAPSE.md) | Guide | active | synapse, traceboard, observability |
 | [archive/plans/PLAN-TRACEBOARD-REMEDIATION-AND-HARDENING.md](archive/plans/PLAN-TRACEBOARD-REMEDIATION-AND-HARDENING.md) | Guide | active | synapse, traceboard, observability, aether, plan, remediation |
 | [SYN-RFC-0060-REAL-VIDEO-TO-3D-DIGITAL-TWIN.md](SYN-RFC-0060-REAL-VIDEO-TO-3D-DIGITAL-TWIN.md) | Guide | active | synapse |
 | [SYN-RFC-0061-LOCAL-REFINEMENT-AND-MULTI-MODEL-FUSION.md](SYN-RFC-0061-LOCAL-REFINEMENT-AND-MULTI-MODEL-FUSION.md) | Guide | active | synapse |
 | [SYN-RFC-0062-INVERSE-RENDERING-AND-3D-NEURAL-CLOSED-LOOP.md](SYN-RFC-0062-INVERSE-RENDERING-AND-3D-NEURAL-CLOSED-LOOP.md) | Guide | active | rendering, synapse |
 | [SYN-RFC-0063-TESTING-CORRECTNESS-AND-BENCHMARKS.md](SYN-RFC-0063-TESTING-CORRECTNESS-AND-BENCHMARKS.md) | Guide | active | synapse, testing |
+| [SYN-RFC-0070-RL-AUGMENTED-LORA-TRAINING.md](SYN-RFC-0070-RL-AUGMENTED-LORA-TRAINING.md) | RFC | active | synapse, rl, lora, rsi, training |
 | [WIRE_CONTRACTS.md](WIRE_CONTRACTS.md) | Guide | active | synapse |
 
-> 本索引由 OKF Index Generator 自动生成，共 56 篇文档。
+> 本索引由 OKF Index Generator 自动生成，共 59 篇文档。

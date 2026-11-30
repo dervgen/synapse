@@ -7,10 +7,10 @@ stale_after: 2027-11-19T00:00:00Z
 ---
 # Synapse 全景可落地工程实施总计划 (Master Actionable Implementation Plan)
 
-- **计划版本**: `v6.3`（全量统合 **M1–M64** 已封板里程碑：Horizon 14 `M53–M60` + **Horizon 15 `M61–M63` (`v2.0`)** + **M64 四仓复审闭环加固**）
+- **计划版本**: `v6.4`（全量统合 **M1–M64** 已封板里程碑：Horizon 14 `M53–M60` + **Horizon 15 `M61–M63` (`v2.0`)** + **M64 四仓复审闭环加固** + **Horizon 16 `M65–M70` (`SYN-RFC-0070` RL 增强 LoRA 与数据飞轮) 规划就绪**）
 - **修订日期**: 2026-11-30
 - **操作模型标识**: `[gemini4]` / `[gemini3.8]` / `[opus4.6]` / `[gemini4-hydrogen]`
-- **发布状态**: ✅ **`v6.1.0`（Horizon 14 `M53–M60` + Horizon 15 `M61–M63` `PR-RU01..RU10` + M64 闭环加固 `PR-RU11..RU14`, `synapse#263 ~ #277`）已全量合入 `main` 并通过跨仓 Parity 与静态守卫封板！**
+- **发布状态**: ✅ **`v6.1.0`（Horizon 14 `M53–M60` + Horizon 15 `M61–M63` `PR-RU01..RU10` + M64 闭环加固 `PR-RU11..RU14`, `synapse#263 ~ #277`）已全量合入 `main` 并通过跨仓 Parity 与静态守卫封板；📋 Horizon 16 (`M65–M70`, `SYN-RFC-0070`, `PR-RL01 ~ PR-RL16`) 规划就绪！**
 - **前置架构审查与跨文档对齐决议**:
   - **[docs/DESIGN_REVIEW_AND_ALIGNMENT.md](DESIGN_REVIEW_AND_ALIGNMENT.md)**（跨文档冲突纠偏 `RV-01~RV-17`、权威目录树、统一 CLI 语法树、三级门禁阈值表）
   - **[docs/AUDIT_AND_ARCHITECTURE.md](AUDIT_AND_ARCHITECTURE.md)**（五条绝对负向红线 `NG-1~NG-5` 与跨仓边界定界）
@@ -42,6 +42,7 @@ stale_after: 2027-11-19T00:00:00Z
   17. ↳ **[PLAN-TRACEBOARD-PYTHON-AND-SYNAPSE (Post-v5.0.0 · Traceboard Python SDK 与可观测性集成)](plans/PLAN-TRACEBOARD-PYTHON-AND-SYNAPSE.md)**：在 `aether` 落地统一版本锁步 Python SDK (`aether-traceboard` 收口至 `v0.7.2`, `aether#523–#525`, `#557–#560`, `#569`, `#575`) 与在 `synapse` 落地 `synapse.observability`、CLI `--traceboard`、全链路埋点、Colab/CI、双轨导出及 PR `#212` / `Wave TR-1 ~ TR-3` 全绿整改（`synapse#204–#212`, `#215–#220` ✅ 已合入封板；见 **[整改与硬化落地计划 (`PR-TR01 ~ PR-TR08`)](archive/plans/PLAN-TRACEBOARD-REMEDIATION-AND-HARDENING.md)** ✅ 已完成）
   18. ↳ **[PLAN-M53-M60 (Horizon 14 · 9 大行业前沿集成与 v6.0.0 演进)](plans/PLAN-M53-M60-HORIZON14-INDUSTRY-INTEGRATION.md)**：落地 `Wan2.1-VACE` / `FLF2V` (`synapse#229`)、`NVIDIA DiffusionRenderer` 双轨逆渲染与 8 光照增强 (`synapse#231`, `synapse#238`)、`TRELLIS.2` O-Voxel + `TopologyPolicy` (`synapse#232`, `synapse#238`)、`SAM 2.1` 视频分割与 LoRA 空域门控 (`synapse#235`, `synapse#238`)、`Spatia` 3D 空间记忆 (`synapse#236`, `synapse#237`)、`Mask-Aware LoRA` / `4-bit NF4 QLoRA` / `FrameBucketSampler` 自动调优 (`synapse#239`, `synapse#241`)、`KHR_gaussian_splatting` glTF 2.0 (`.glb`/SPZ) 与 `.ply` 双向转换 (`synapse#240`) 及 `50` 场景 `Synapse-Bench` 封板 `v6.0.0`（`M53–M60` ✅ 已完成，`Release v6.0.0` 封板）
   19. ↳ **[PLAN-M61-M63 (Horizon 15 · 跨仓能力复用、上游下沉与去重落地 `v2.0`)](plans/PLAN-M61-M63-UPSTREAM-REUSE-AND-DEDUPLICATION.md)**：Layer-0 直连 `aether_metrics`（FLIP/Tiled PSNR/Heatmap/HDR-ACES1.3/Tonemap）与 `aether_geo`（`@aether//render_math` L2 SH、`meshoptimizer` QEM + 顶点紧缩、`@aether//io` 网格加载、Cryptomatte MD5）；打通 `caelum` `FGPPBatchSession` + `fgpp.v1`↔`v1.0` 全链兼容（严禁 `MaterialId` 错映）与可选 MC 诊断/OCIO 桥；落地 `fulgur` `DifferentiableRasterResidualPass`（消灭 `import fulgur_slang`）、`R32_UINT` 无损回读/`FgppPackager` C-ABI、`GaussianSplatPass::setGaussians` 256B 打包器（`(w,x,y,z)→(x,y,z,w)` + 通道优先 SH）及无头 AOV 桥（强拒 `Backend.NULL`），并固化 `SYNAPSE-ONLY` 保留清单与 6 项反作弊门禁 `G-RU1 ~ G-RU6`（`M61–M63` ✅ `10/10` 合入 + `M64` `PR-RU11..RU14` 闭环加固，正式封板 **`Release v6.1.0`**）
+  20. ↳ **[PLAN-M65-M70 (Horizon 16 · `SYN-RFC-0070` RL 增强 3D 模型 LoRA 训练与数据飞轮)](plans/PLAN-M65-M70-RL-AUGMENTED-LORA-TRAINING.md)**：承接 [`SYN-RFC-0070`](SYN-RFC-0070-RL-AUGMENTED-LORA-TRAINING.md) 与 [`DESIGN_RL_AUGMENTED_LORA_TRAINING.md`](DESIGN_RL_AUGMENTED_LORA_TRAINING.md) (`v2.0`)，落地 Track 1 离线局部偏好（掩码内加权 `M-DPO`、双轨 `VaceAdapter` `LocalDPO`、`DenseDPO` 时序分层与成对 WebDataset 分片）、Track 2 在线探索（锁定 `t: 0→1` `Flow-GRPO` 三阶段执行核、去噪步裁剪与带迟滞/冷却 `SelfPacedRewardScheduler`）、Track 3 四层复合奖励（Layer-0 词典序硬屏障、`EnsembleJevCritic` Hi3DEval、`synapse.physics` Tier-2 ZMP/BVH Oracle + 可选 `[physics]` MuJoCo）、4 信号 `RewardHackingDetector`（`ExitCode 60/61/62`）、基于 `AssetRegistry` 的 6 大外部 3D 语料流式训练与 `E7` 双端闭环（`M65–M70` · Waves 58–63 · `PR-RL01 ~ PR-RL16` 📋 规划就绪，目标封板 **`Release v7.0.0`**）
 - **专项聚焦与规范索引（Focused Plans & Horizon-3 RFCs）**:
   - ↳ **[PLAN-ALGO-TRAINING-DATA-PIPELINE](PLAN-ALGO-TRAINING-DATA-PIPELINE.md)** (`v2.0`)：算法核心、LoRA 训练与数据流水线三战役攻坚计划（`D1/D4/A1/T1` 收编入 `M12 PR-41~43`）
   - ↳ **[PLAN-REVIEW-PR17-PR18 (归档)](archive/PLAN-REVIEW-PR17-PR18.md)**：PR #17 与 PR #18 联合评审与改进计划（✅ 已归档）
@@ -50,6 +51,7 @@ stale_after: 2027-11-19T00:00:00Z
   - ↳ **[SYN-RFC-0061](SYN-RFC-0061-LOCAL-REFINEMENT-AND-MULTI-MODEL-FUSION.md)** · **[DESIGN (SYN-RFC-0061)](DESIGN_LOCAL_REFINEMENT_AND_MULTI_MODEL_FUSION.md)** · **[ForgeKit Tooling](DESIGN_FORGEKIT_ANATOMICAL_REFINE_TOOLING.md)**：局部解剖修正与手术刀缝合 (`M10`)
   - ↳ **[SYN-RFC-0062](SYN-RFC-0062-INVERSE-RENDERING-AND-3D-NEURAL-CLOSED-LOOP.md)** · **[DESIGN (SYN-RFC-0062)](DESIGN_INVERSE_RENDERING_CLOSED_LOOP.md)**：3D 引导生成与可微逆向双向闭环 (`M11`)
   - ↳ **[SYN-RFC-0063](SYN-RFC-0063-TESTING-CORRECTNESS-AND-BENCHMARKS.md)** · **[DESIGN (Gap & Benchmarks)](DESIGN_INDUSTRY_GAP_AND_COMPENSATION.md)** · **[PLAN-M17-M20](archive/plans/PLAN-M17-M20-QUALITY-GOVERNANCE-AND-BENCHMARK-LANDING.md)**：质量保障、5 层测试金字塔与 4 轨道横向评测基准 (`M17–M20`)
+  - ↳ **[SYN-RFC-0070](SYN-RFC-0070-RL-AUGMENTED-LORA-TRAINING.md)** · **[DESIGN (SYN-RFC-0070 v2.0)](DESIGN_RL_AUGMENTED_LORA_TRAINING.md)** · **[PLAN-M65-M70](plans/PLAN-M65-M70-RL-AUGMENTED-LORA-TRAINING.md)**：RL 增强 3D 模型 LoRA 训练与数据收集飞轮 (`M65–M70`, 目标 `v7.0.0`)
 
 ---
 
@@ -877,6 +879,29 @@ flowchart LR
 
 ---
 
+### 4.19 Horizon 16：`SYN-RFC-0070` RL 增强 3D 模型 LoRA 训练与数据飞轮（M65–M70 · Wave 58–63，共 16 PRs，详见 [PLAN-M65-M70](plans/PLAN-M65-M70-RL-AUGMENTED-LORA-TRAINING.md)） 📋 规划就绪
+
+| PR 编号 | 阶段 | 核心交付摘要（点击跳转 [PLAN-M65-M70](plans/PLAN-M65-M70-RL-AUGMENTED-LORA-TRAINING.md) 查看详情） | 前置依赖 | 预估规模 | 工时 | 验收门禁 | 状态 |
+| :---: | :---: | :--- | :---: | :---: | :---: | :--- | :---: |
+| **[`PR-RL01`](plans/PLAN-M65-M70-RL-AUGMENTED-LORA-TRAINING.md#pr-rl01)** | M65 | 3D 缺陷面掩码提取与光栅投影、`hausdorff_mm` (`aether_metrics` + NumPy) 与掩码内加权 `DiffusionDPOLoss` (M-DPO/LocalDPO/DenseDPO + parity) | `7ea0d61` | ~420 行 | 1.5d | `test_rl_mdpo_losses.py`, `test_lora_trainer.py` | 📋 待启动 |
+| **[`PR-RL02`](plans/PLAN-M65-M70-RL-AUGMENTED-LORA-TRAINING.md#pr-rl02)** | M65 | `training/local_dpo.py` 双轨腐蚀器（`VaceAdapter` MV2V + 程序化）与 `training/dense_dpo.py` (`t_align` + `4k+1` 分段 + 光流分层) | `PR-RL01` | ~460 行 | 1.5d | `test_rl_local_and_dense_dpo.py` | 📋 待启动 |
+| **[`PR-RL03`](plans/PLAN-M65-M70-RL-AUGMENTED-LORA-TRAINING.md#pr-rl03)** | M65 | `FeatureStoreBuilder` 成对分片、[`trainer.py`](../python/synapse/training/trainer.py) 多模式与 R8 守卫、`LoRAManifest` `motion` `attn1` 对齐 | `PR-RL02` | ~480 行 | 2.0d | `test_rl_paired_trainer.py`, `test_lora_*.py` | 📋 待启动 |
+| **[`PR-RL04`](plans/PLAN-M65-M70-RL-AUGMENTED-LORA-TRAINING.md#pr-rl04)** | M65 | `synapse lora train --mode`（覆盖 JSON 优先级）与 `lora_train` Stage 成对分片接线 | `PR-RL03` | ~340 行 | 1.0d | `test_rl_lora_cli_modes.py`, `test_cli*.py` | 📋 待启动 |
+| **[`PR-RL05`](plans/PLAN-M65-M70-RL-AUGMENTED-LORA-TRAINING.md#pr-rl05)** | M66 | `ExitCode` `60/61/62`、DAG Tier 注册（`physics=T2, rl=T3`）、`rl/schemas.py`、`VisualJev` Hi3DEval `Ensemble` 与 `identity_embedding_sim` | `7ea0d61` | ~480 行 | 1.5d | `import_dag_guard.py --check`, `test_rl_schemas_and_jev.py` | 📋 待启动 |
+| **[`PR-RL06`](plans/PLAN-M65-M70-RL-AUGMENTED-LORA-TRAINING.md#pr-rl06)** | M66 | 四层 `CompositeRewardModel`（`hard_veto` vs `grpo_shaped` 词典序屏障与 `profiles.py` 锚定归一化 + Traceboard） | `PR-RL01`, `PR-RL05` | ~460 行 | 2.0d | `test_rl_composite_reward.py` | 📋 待启动 |
+| **[`PR-RL07`](plans/PLAN-M65-M70-RL-AUGMENTED-LORA-TRAINING.md#pr-rl07)** | M66 | `SelfPacedRewardScheduler`（规范 4 轴权重+迟滞冷却+序列化）与 4 信号 `RewardHackingDetector`（MAD/Goodhart/KL/多样性） | `PR-RL06` | ~420 行 | 1.5d | `test_rl_scheduler_and_hacking.py` | 📋 待启动 |
+| **[`PR-RL08`](plans/PLAN-M65-M70-RL-AUGMENTED-LORA-TRAINING.md#pr-rl08)** | M67 | 锁定 `t: 0→1` `SDEExplorer`（边界安全 $\sigma_t$、维均值对数似然比与解析 KL）及 `DenoisingReductionSchedule` | `PR-RL07` | ~440 行 | 1.5d | `test_rl_sde_explorer.py`（高斯闭式方差 < 5%） | 📋 待启动 |
+| **[`PR-RL09`](plans/PLAN-M65-M70-RL-AUGMENTED-LORA-TRAINING.md#pr-rl09)** | M67 | 三阶段内存安全 `FlowGRPOTrainer`（No-Grad Rollout → Reward → 微批 PPO-Clip + QLoRA + 断点续跑） | `PR-RL03`, `PR-RL08` | ~560 行 | 2.5d | `test_rl_flow_grpo.py` | 📋 待启动 |
+| **[`PR-RL10`](plans/PLAN-M65-M70-RL-AUGMENTED-LORA-TRAINING.md#pr-rl10)** | M67 | `MultiSeedVariationMiner`（Layer-0 底线 + `min_margin` + R2 20% 黄金锚点）与 4 信号真实不确定性 `ActiveLearningSelector` | `PR-RL06`, `PR-RL03` | ~420 行 | 1.5d | `test_rl_data_mining.py`, `test_rsi_*.py` | 📋 待启动 |
+| **[`PR-RL11`](plans/PLAN-M65-M70-RL-AUGMENTED-LORA-TRAINING.md#pr-rl11)** | M68 | Tier-2 `synapse.physics`（Y-Up ZMP 裕度/Jerk/BVH 穿透深度）与 `SkeletonRecoveryProtocol`（Apache-2.0 `Humanoid-53` + 可选外部 SMPL-X） | `PR-RL05` | ~520 行 | 2.0d | `test_physics_analytical.py`, `import_dag_guard.py` | 📋 待启动 |
+| **[`PR-RL12`](plans/PLAN-M65-M70-RL-AUGMENTED-LORA-TRAINING.md#pr-rl12)** | M68 | 可选 `[physics]` `MuJoCoPhysicsEvaluator`（发散/超时退 `62`）接入 `rsi/dual_verifier.py`（向后兼容）与 `CompositeRewardModel` | `PR-RL11`, `PR-RL06` | ~420 行 | 1.5d | `test_physics_mujoco_and_verifier.py`, `test_rsi_*.py` | 📋 待启动 |
+| **[`PR-RL13`](plans/PLAN-M65-M70-RL-AUGMENTED-LORA-TRAINING.md#pr-rl13)** | M69 | 扩展 `AssetSource.TANKS_AND_TEMPLES` 与 `training/dataset_ingestion.py`（复用 `AssetRegistry` 接入 6 大外部 3D 语料） | `PR-RL09`, `PR-RL10` | ~440 行 | 1.5d | `test_external_corpus_ingestion.py`, `test_bench.py` | 📋 待启动 |
+| **[`PR-RL14`](plans/PLAN-M65-M70-RL-AUGMENTED-LORA-TRAINING.md#pr-rl14)** | M69 | 50 场景 `RLRSIClosedLoopOrchestrator` 无状态编排器（连接课程、离线/在线 RL、单调晋升门禁与隔离回滚） | `PR-RL09`, `PR-RL10`, `PR-RL12` | ~460 行 | 2.0d | `test_rl_closed_loop_orchestrator.py` | 📋 待启动 |
+| **[`PR-RL15`](plans/PLAN-M65-M70-RL-AUGMENTED-LORA-TRAINING.md#pr-rl15)** | M70 | `synapse rl` 全套 5 子命令（`cli/_rl.py`）、`lora --mode=grpo` 与 `pipeline/stages/rl.py` 4 个 RFC 0039 Stage | `PR-RL04`, `PR-RL13`, `PR-RL14` | ~520 行 | 2.0d | `test_rl_cli_and_stages.py`, `test_cli*.py` | 📋 待启动 |
+| **[`PR-RL16`](plans/PLAN-M65-M70-RL-AUGMENTED-LORA-TRAINING.md#pr-rl16)** | M70 | `run_cpu_verification` & `colab_runner` `E7` 闭环、`wire_guard` H16 守卫、文档同步与 **`Release v7.0.0`** 封板 | `PR-RL15` | ~380 行 | 1.5d | `G-RL1 ~ G-RL8` 全绿 + `E7` 双端通过 | 📋 待启动 |
+
+---
+
 ## 5. 全局关键风险与防御机制矩阵 (Master Risk Register)
 
 | 风险编号 | 风险描述 | 触发阶段 | 已锁死的工程防御机制 |
@@ -924,6 +949,10 @@ flowchart LR
 | **RK-41** | `caelum.Engine` `MaterialId` AOV 错写整数索引进 `RoughnessMetallic`、`fgpp.v1` 缺 `resolution` 且写出 `frame_%04d.exr`、miss 像素 `depth=0` 引发 `import_fgpp` 拒收 | M61 / M62 (`PR-RU01, RU07`) | 禁用 `Engine` `RoughnessMetallic` 误读并由 `FGPPBatchSession` 专责真 15ch；`frame.py`/`io.py` 兼容 `fgpp.v1` + 4/6 位文件 + `dataWindow` 反填并修 `FGPPBatchSession` miss 像素 |
 | **RK-42** | `fulgur_render_graph_readback_aov_ex` 走 `RGBA32F` 截断 `R32_UINT` `Cryptomatte.ID` 且 `PickingPass` 瞬态纹理缺保活 Pass 被 RenderGraph 裁剪 | M62 (`PR-RU07a`) | 新增 `fulgur_render_graph_readback_pin_r32u` 无损整数回读与 `FgppCryptomatteKeepAlive` 副作用 Pass，并同步锁死 `c_abi_symbols.golden.json` |
 | **RK-43** | `GaussianSplatCloud` 四元数 `(w,x,y,z)` 与 SH `(N,K,3)` 交错格式直接传入 `fulgur` `GaussianSplatPoint` (`(x,y,z,w)` + 通道优先 `sh[12]`) 导致渲染崩坏 | M62 (`PR-RU08b`) | 在 `gs_quantizer.py` 落地唯一 `pack_fulgur_gaussian_splat_points` 256B 打包器执行 `[1,2,3,0]` 重排与通道优先转置并配逐字节黄金断言 |
+| **RK-44** | Flow-GRPO 若与 `trainer.py` `t: 0→1` 方向反转、在 `t→0/1` 奇点除零或对百万维潜空间直接求全和似然比 `exp` 导致 `NaN`/CUDA OOM | M67 (`PR-RL08/09`) | 严格锁定 `t: 0→1` 正交漂移、$\sigma_t = a_t\sqrt{(1-t)/\max(t,0.02)}$、维均值归一化对数似然比及「无梯度 Rollout → 打分 → 微批重算梯度」三阶段执行核 |
+| **RK-45** | `rl ↔ rsi`、`rl ↔ training` 双向引用或 `synapse/physics`/`synapse/rl` 未登记击穿 `import_dag_guard.py` | M66 / M68 (`PR-RL05, 11`) | 在 `TIER_MAP` 注册 `physics=Tier 2` 与 `rl=Tier 3`，严格禁止 `training`/`rsi`/`bench`/`physics` 反向导入 `rl`，由 Tier 4 (`cli`/`pipeline`) 与单向 `rl` 编排 |
+| **RK-46** | 早期组全员微瑕触发 `-1.0` 零优势停滞，或策略利用 VLM 偏见/高光过拟合产生 Reward Hacking | M66 / M67 (`PR-RL06, 07`) | 分离 `hard_veto` (`-1.0`) 与 `grpo_shaped` 词典序惩罚 `[-1.0, -0.5]`（全拒退码 `61`），并部署 4 信号 `RewardHackingDetector`（MAD/Goodhart/KL/多样性）触发退码 `60` |
+| **RK-47** | SMPL-X 非商用权重授权污染与强制依赖 `mujoco` 破坏轻量化 `[numpy, pydantic]` 核心与冷导入契约 | M68 (`PR-RL11, 12`) | `SkeletonRecoveryProtocol` 默认提供 Apache-2.0 `Humanoid-53` 骨骼拟合；`mujoco` 纳入可选 `[physics]` 懒加载且默认走纯 NumPy/BVH 解析 ZMP Oracle，发散退码 `62` |
 
 ---
 
