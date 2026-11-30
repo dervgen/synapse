@@ -1,723 +1,408 @@
-# SYN-RFC-0070: RL-Augmented 3D Model LoRA Training & Data Collection Framework
+---
+type: Design
+title: "RL 增强 3D 模型 LoRA 训练与数据收集框架详细设计 (SYN-RFC-0070 Layer B Specification)"
+description: "SYN-RFC-0070 v2.0 详细工程设计规范：涵盖 RV-RL01~RV-RL18 源码级评审纠偏、5-Tier 无环 DAG、Rectified Flow t:0->1 数学闭式推导、M-DPO/LocalDPO/DenseDPO、Flow-GRPO 三阶段内存优化执行核、四层复合奖励、PhyMotion 物理验证与防坍塌红线。"
+tags: [synapse, rl, lora, rsi, physics, training]
+status: active
+stale_after: 2027-11-30T00:00:00Z
+---
+# RL 增强 3D 模型 LoRA 训练与数据收集框架详细设计 (SYN-RFC-0070 Layer B)
 
-> **Status**: Draft v1.0 — 2026-11-30
-> **Operated by**: `[opus4.6]`
-> **Supersedes / Extends**: `DESIGN_LORA_PIPELINE.md` (v1.1) · `DESIGN_RSI_FLYWHEEL.md` (v1.0) · `PLAN-ALGO-TRAINING-DATA-PIPELINE.md` (v2.0)
-> **Dependencies**: SYN-RFC-0060 (Inverse Rendering) · SYN-RFC-0061 (Local Refinement) · SYN-RFC-0062 (Closed Loop) · SYN-RFC-0063 (Testing)
+> **Namespace Alias**: `SYN-RFC-0070` (repo-local design RFC). Not to be confused with ecosystem-canonical `all-overview/rfcs/0070` (`fulgur-web-core-and-web-runtime-architecture.md`).
+
+- **设计版本**: `v2.0`（基于 `synapse` `v6.1.0` @ `7ea0d61` 源码逐行复核修订）
+- **关联规范 (Layer A)**: [SYN-RFC-0070-RL-AUGMENTED-LORA-TRAINING.md](SYN-RFC-0070-RL-AUGMENTED-LORA-TRAINING.md)
+- **关联实施计划 (Layer C)**: [plans/PLAN-M65-M70-RL-AUGMENTED-LORA-TRAINING.md](plans/PLAN-M65-M70-RL-AUGMENTED-LORA-TRAINING.md)（Horizon 16 · `M65–M70` · Waves 58–63 · `PR-RL01 ~ PR-RL16`）
+- **基线前序文档**: [DESIGN_LORA_PIPELINE.md](DESIGN_LORA_PIPELINE.md) · [DESIGN_RSI_FLYWHEEL.md](DESIGN_RSI_FLYWHEEL.md) · [PLAN-ALGO-TRAINING-DATA-PIPELINE.md](PLAN-ALGO-TRAINING-DATA-PIPELINE.md)
+- **操作模型标识**: v1.0 (`[opus4.6]`) → v2.0 深度评审与工程化修订 (`[gemini4]`)
 
 ---
 
-## 0. 动机与目标
+<a id="rv-rl-ledger"></a>
+## 0. v1.0 → v2.0 源码级深度评审纠偏台账 (`RV-RL01 ~ RV-RL18`)
 
-现有 RSI 飞轮（`DESIGN_RSI_FLYWHEEL.md`）采用 **DPO-only** 离线偏好对齐路径：收集 preference pair → 离线训练 DiffusionDPOLoss (β=500) → promotion gate。这一路径存在三个结构性瓶颈：
+对照 `synapse` `v6.1.0` 现网源码及兄弟仓库实态，对 v1.0 草案实施逐条审计并锁死以下 18 项纠偏：
 
-| 瓶颈 | 根因 | 影响 |
-|---|---|---|
-| **质量天花板受限于数据集质量** | DPO 是纯离线算法，策略改进被锁死在已有 preference pair 的分布内 | 无法发现 preference 数据集之外的高质量生成路径 |
-| **运动偏置 (Motion Bias)** | 标注者天然偏好低运动量视频（低运动 = 少伪影），DPO 惩罚动态运动 | 生成视频趋于静态、丧失物理真实感 |
-| **全局 vs 局部粒度失配** | 现有 DPO 在 **全帧/全模型** 层面计算 loss，无法精准定位局部缺陷 | 对 face-level 拓扑缺陷、局部纹理伪影的修复效率低下 |
-
-本 RFC 提出 **三轨并行 RL 框架**，将现有 DPO 升级为完整的强化学习闭环：
-
-```mermaid
-flowchart LR
-    subgraph "Track 1: Offline RL"
-        DPO["DPO/FlowDPO<br>(现有)"]
-        MDPO["M-DPO<br>(Face-Level)"]
-        LDPO["LocalDPO<br>(Region-Aware)"]
-    end
-    subgraph "Track 2: Online RL"
-        GRPO["Flow-GRPO<br>(在线探索)"]
-        SP["Self-Paced<br>Curriculum"]
-    end
-    subgraph "Track 3: Reward Model"
-        GR["Geometric<br>Verifier"]
-        PR["Physics<br>Simulator"]
-        VLM["VLM Critic<br>(Jev)"]
-        CR["Composite<br>Reward"]
-    end
-    DPO --> CR
-    MDPO --> CR
-    LDPO --> CR
-    GRPO --> CR
-    GR --> CR
-    PR --> CR
-    VLM --> CR
-```
+| 纠偏编号 | 严重度 | v1.0 问题与实证位置 | v2.0 精确工程修正 |
+| :---: | :---: | :--- | :--- |
+| **`RV-RL01`** | 🔴 P0 | **M-DPO / LocalDPO 数学与作用域错误**：(1) [`losses.py:347`](../python/synapse/training/losses.py#L347) `DiffusionDPOLoss` 作用于 5D 潜变量 `[B, C, τ, H//8, W//8]` 而非 3D 网格面序列 `[F]`；(2) v1.0 将面掩码 $\mathbf{M}$ 乘在标量 $\log\sigma(\cdot)$ 外侧导致未选中区产生常数 $\ln 2$ 梯度稀释；(3) v1.0 L154 的 LocalDPO 公式丢弃了 $\epsilon_\theta(x_L)$ 与 $\epsilon_{\text{ref}}(x_W)$（退化为无排斥且在 $\theta=\text{ref}$ 处非零），混用 DDPM $\epsilon$ 与无归一化 $\sum_r$；(4) 引用不存在的 `base_model.inpaint` 与 `synapse.composite.scalpel`。 | (1) 3D 面缺陷经光栅化投影至 `[T, H, W]` 后由 `_temporal_compress_and_spatial_ds`（`trainer.py:193`）与 `_align_mask_for_loss`（`losses.py:31`）对齐到潜网格，同时单列未来 3D Token `[B, L]` 域分支；(2) 掩码内加权均值 + 背景保底权重 $\lambda_{\text{bg}}\in[0.05,0.1]$（对齐 `FlowMatchingLoss`）；(3) 修正 LocalDPO 为 4 项参考锚定速度场区域均值差；(4) 改用 `synapse.adapters.vace.VaceAdapter` (`MV2V`) 与 `synapse.refine.stitcher.ScalpelStitcher`。 |
+| **`RV-RL02`** | 🔴 P0 | **Flow-GRPO 缺乏与 `synapse` `t: 0→1` 约定的匹配及显存保护**：[`trainer.py:984`](../python/synapse/training/trainer.py#L984) 使用 $x_t = (1-t)x_0 + t x_1$；v1.0 未给出 ODE→SDE 精确漂移符号、$\sigma_t$ 在 $t\to 0/1$ 边界奇点防护、百万维潜空间 `exp(log_ratio)` 数值溢出防护与 OOM 规避。 | 给出锁定 `t: 0→1` 的严格 SDE 漂移 $\mu_\theta$、边界安全噪声 $\sigma_t = a\sqrt{(1-t)/\max(t, t_{\min})}$、维均值归一化对数似然比、`_disable_lora_adapters` 解析 KL 公式，以及「无梯度 Rollout → Reward → 微批重算梯度」三阶段内存安全执行器（含完整 `save_state_dict`/`load_state_dict` 断点续跑）。 |
+| **`RV-RL03`** | 🔴 P0 | **幻觉符号、过期计数与里程碑撞号**：(1) `topology.py` 无 `check_boundary_edges`/`euler_characteristic`/`non_manifold_edges`；`metrics.py` 无 `hausdorff_distance`；`intersections.py` 为 `check_self_intersections`；(2) [`cli/_lora.py:474`](../python/synapse/cli/_lora.py#L474) 无 `--mode` 参数；(3) `Synapse-Bench` 已在 v6.0.0 扩至 **`50` 场景**（`test_horizon14_seal.py:35`），非 `30` 场景；(4) **`M64` 已于 `#277` 封板**；(5) `bench.scenario`/`bench.registry`（M50）已实现 5 大外部数据集模型与许可证/Stage-0 过滤，无需再新建平行 `synapse/datasets/`；(6) `../fulgur/engine/dynamics/` 为纯 Jolt 实现且无 Python 绑定。 | (1) 对齐 [`recon/geometry/metrics.py`](../python/synapse/recon/geometry/metrics.py)（`compute_euler_characteristic`, `count_non_manifold_edges`）与 [`intersections.py`](../python/synapse/recon/geometry/intersections.py)（`check_self_intersections`），在 `metrics/roundtrip.py` + `aether_bridge.py` 暴露 `hausdorff_mm`（`aether_metrics.compute_chamfer_distance` 已自带 `hausdorff_mm`）与 `compute_boundary_edge_ratio`；(2) 规划 `--mode` CLI 语法糖；(3) 统一锁定 `50` 场景；(4) 重新编排为 **Horizon 16 (`M65–M70`, Waves 58–63)**；(5) 扩展 `bench.registry` + `training.dataset_ingestion`；(6) 明确 `fulgur::dynamics` 当前无 Python 绑定。 |
+| **`RV-RL04`** | 🔴 P0 | **5-Tier Import DAG 循环依赖与未注册包报错**：[`tools/import_dag_guard.py`](../tools/import_dag_guard.py#L43-L70) 强制全作用域（含函数内懒加载）`tier[src] >= tier[dst]` 且严禁循环与未登记包；v1.0 中 `rl ↔ rsi`、`rl ↔ training` 与新建 `datasets/` 将直接导致 DAG 校验崩溃。 | 在 `TIER_MAP` 注册 **`physics` = Tier 2**、**`rl` = Tier 3**；锁死单向引用规则：`rl` 可单向引入 `{training, rsi, bench, physics, inspect, recon}`，但 `training`/`rsi`/`bench`/`physics` **严禁**引入 `rl`（Tier 4 `cli`/`pipeline` 负责外部编排）。 |
+| **`RV-RL05`** | 🟠 P1 | **生态 RFC 撞号与 OKF 三层治理缺失**：`../all-overview/rfcs/0070-fulgur-web-core-and-web-runtime-architecture.md` 已占用 0070；原文档缺 OKF Frontmatter、Namespace Alias 与 RFC/Design/Plan 分层，且未接入 `docs/index.md` 与 `IMPLEMENTATION_PLAN.md`。 | 拆分为 Layer A [`SYN-RFC-0070-RL-AUGMENTED-LORA-TRAINING.md`](SYN-RFC-0070-RL-AUGMENTED-LORA-TRAINING.md)（$\le 450$ 行）、Layer B 本文档（`v2.0`）、Layer C [`PLAN-M65-M70`](plans/PLAN-M65-M70-RL-AUGMENTED-LORA-TRAINING.md)，补齐 OKF 头、Namespace Alias 与三大索引同步。 |
+| **`RV-RL06`** | 🟠 P1 | **`CompositeRewardModel` 键名崩溃与粗粒度 `-1.0` 停滞**：v1.0 `SelfPacedRewardScheduler` 返回 `w_geom/w_tex/w_phys` 而 `CompositeRewardModel` 读取 `geom/physics/neural` 必抛 `KeyError`；且未定义 `CandidateAsset`、未绑定 `profiles.py` 量纲、未考虑早期全组略微自交均返回 `-1.0` 导致 GRPO 优势退化。 | 统一规范 4 轴权重键名 `{"geom", "texture", "physics", "neural"}`；增加升阶迟滞与冷却周期；定义 Pydantic `CandidateAsset` 联合体；区分严格 `hard_veto`（固定 `-1.0`）与 `grpo_shaped` 词典序连续惩罚区间 `[-1.0, -0.5]`；所有软指标归一化锚定 `synapse.metrics.profiles`。 |
+| **`RV-RL07`** | 🟠 P1 | **`ActiveLearningSelector` 确定性伪不确定性与 `PreferencePair` 缺字段**：对确定性 `compute_reward(c)` 循环 5 次其方差恒为 `0`；`MultiSeedVariationMiner` 漏填必需字段 `pair_id`/`prompt`/`category` 且未校验 Layer-0 胜出底线及 R2 20% 黄金锚点。 | 用「Ensemble VLM 分歧度 + 确定性/神经跨层分歧 `|r_det - r_neural|` + Prompt 跨种子奖励方差 + Jev 信息熵」替代无效循环；补全 `PreferencePair` 必填字段与 `min_margin` 过滤，强制经 `PreferenceDatasetBuilder` 混采 $\ge 20\%$ 黄金锚点。 |
+| **`RV-RL08`** | 🟠 P1 | **DenseDPO 规范空心化**：仅 4 行概述，未给出 `t: 0→1` 共享噪声对齐点、时间分段极性阈值及静态偏置对冲机制。 | 完整定义部分加噪对齐点 $t_{\text{align}} \in [0.3, 0.6]$、Wan `4k+1` 子片段切分、带平局容差 $\delta$ 的片段偏好极性，以及基于 FGPP `MotionVector.XY` 的运动能量分层抽样与静态退化惩罚。 |
+| **`RV-RL09`** | 🟠 P1 | **离线成对分片、Worker Stages 与可观测性缺失**：`FeatureStoreBuilder` 当前仅支持单样本 `.latent.npy`，无从训练 M-DPO/LocalDPO/DenseDPO；缺失 RFC 0039 `JobBundleWorker` Stages 与 Traceboard 埋点契约。 | 扩展 `FeatureStoreBuilder` 支持成对分片格式；规划 `pipeline/stages/rl.py` 4 个无状态 Stage 与 `rl/*`、`physics/*` 低基数 Traceboard 指标集。 |
+| **`RV-RL10`** | 🟠 P1 | **退出码 `60/61/62` 仅有注释**：[`errors.py`](../python/synapse/errors.py#L24) 尚无 `ExitCode` 枚举值、异常子类及 `render-farm` 恢复语义。 | 在 `errors.py` 正式增补 `RL_REWARD_HACKING = 60`、`RL_ALL_REJECTED = 61`、`PHYSICS_SIM_FAILURE = 62` 及对应 `SynapseError` 子类（含 `"agent_fix_hint"`）。 |
+| **`RV-RL11`** | 🟠 P1 | **SMPL-X 版权与 MuJoCo 重依赖阻塞轻量化契约**：SMPL-X 权重具非商用限制；`mujoco` 若进核心依赖将破坏 `[numpy, pydantic]` 原则与冷导入速度。 | `SkeletonRecoveryProtocol` 默认使用 Apache-2.0 `Humanoid-53` 骨骼拟合，SMPL-X 仅作用户自供路径挂接；`mujoco` 放入可选 `[physics]` extra 懒加载，默认由纯 NumPy `AnalyticalPhysicsEvaluator` 计算 Y-up ZMP 稳定裕度与 `aether_geo` BVH 连续穿透深度。 |
+| **`RV-RL12`** | 🟠 P1 | **`RewardHackingDetector` 空桩与 R5/R8 未落位**：仅 2 个占位方法，缺统计阈值定义，且未落实 R5（自适应噪声）与 R8（掩码覆盖率防过拟合）。 | 设计四信号检测器：MAD 滑动尖峰检测（带暖启动与升阶冷却）、Goodhart 确定性/神经背离度、EMA KL 散度失控检测、组内生成多样性坍塌（先行放大 R5 SDE 噪声，持续失败触发退出码 `60`）；R8 强制掩码覆盖率 `[0.01, 0.65]` 与单区域步数上限。 |
+| **`RV-RL13`** | 🟠 P1 | **`LoRAManifest` 对 `motion` 类别与 Diffusers `attn1` 冲突及 QLoRA 兼容缺失**：[`manifest.py:66`](../python/synapse/adapters/lora/manifest.py#L66) 仅允许 `temporal_attn.*`，但 [`backbone.py:65`](../python/synapse/training/backbone.py#L65) 对 Diffusers `WanTransformer3DModel` 的 `motion` 映射为 `blocks.*.attn1.*`（3D 时空自注意）。 | 在 M65 `PR-RL03` 同步对齐 `_CATEGORY_WHITELIST["motion"]` 支持 Diffusers `blocks.*.attn1.*`；在 `FlowGRPOConfig` 显式集成 4-bit NF4 `use_qlora` 与 `gradient_checkpointing` 支持。 |
+| **`RV-RL14`** | 🟠 P1 | **LocalDPO 腐蚀器双轨缺口**：v1.0 默认需加载真实基座模型执行 `inpaint`，导致无卡 CI 无法测试 LocalDPO 数据构造。 | 定义显式 `degradation_mode: "model_inpaint" | "procedural_artifact"`：GPU 侧调用 `VaceAdapter` MV2V 局部生成真实伪影；CPU/CI 侧提供确定性物理退化生成（条纹/块效应/法线抖动），严格模式不可隐式降级。 |
+| **`RV-RL15`** | 🟠 P1 | **LoRA 矩阵指标名失配与 ArcFace 缺口**：`depth_rmse`、`normal_angular_error`、`ArcFace` 与 `profiles.py` 规范键名不一致且仓内尚无 `identity_embedding_sim`。 | 统一采用 `profiles.py` 规范键（`depth_rmse_m`, `normal_angular_error_deg`, `albedo_delta_e00`, `psnr_db` 等）；在 `metrics/perceptual.py` 新增可选 `identity_embedding_sim`（ONNX/ArcFace 可选 + 纯 NumPy 面部裁剪 HOG/色彩 Oracle）。 |
+| **`RV-RL16`** | 🟡 P2 | **`VisualJevCritic` 梯度饱和与单模型偏见**：[`jev_critic.py:562`](../python/synapse/inspect/jev_critic.py#L562) `1 - max_sev` 导致次优样本打分全打平，缺乏 Hi3DEval 分级与多评审集成。 | 新增连续平滑聚合 `compute_reward_score`（加权 log-odds + 软最大值）、Hi3DEval Object/Part/Material 三级 Rubric 提示词与多传输层 `EnsembleJevCritic`（返回均值与分歧方差）。 |
+| **`RV-RL17`** | 🟡 P2 | **缺少 Colab 显存预算矩阵与 `E7` 断点续跑规范**：Flow-GRPO 需多候选 rollout，未评估 T4 (16GB) / L4 (24GB) / A100 (40-80GB) 显存可行性。 | 补齐 T4/L4/A100 分级策略表（Denoising Reduction + NF4 QLoRA + CPU 卸载参考模型），新增 `E7` 实验接入 `run_cpu_verification.py` 与 `colab_runner.py`（Drive SSOT V2.0 + `SIGTERM` + `runtime.unassign()`）。 |
+| **`RV-RL18`** | 🟡 P2 | **原 7 阶段路线图粒度过粗且缺反作弊门禁**：`M64–M71` 单步跨度 2–4 周（千行级 PR 违背 `300~750` 行铁律）。 | 拆解为 **Horizon 16（`M65–M70` · Waves 58–63 · `16` 个原子 PR `PR-RL01 ~ PR-RL16`）**，配套 `10` 项风险对策表与 `8` 项可程序化执行反作弊门禁 `G-RL1 ~ G-RL8`。 |
 
 ---
 
-## 1. 架构总览：三轨 RL + 五类 LoRA 正交训练矩阵
+## 1. 架构总览：五类正交 LoRA × 5-Tier 无环包边界
 
-### 1.1 三轨 RL 训练体系
+### 1.1 五类正交 LoRA × 三轨 RL 规范矩阵（对齐 `synapse.metrics.profiles`）
 
-| 轨道 | 算法 | 适用阶段 | 计算开销 | 质量上限 |
-|---|---|---|---|---|
-| **Track 1: 离线偏好 (Offline)** | DPO → M-DPO → LocalDPO | 冷启动 + 初始对齐 | 低 (无需 rollout) | 受限于数据集 |
-| **Track 2: 在线探索 (Online)** | Flow-GRPO + Self-Paced Curriculum | 质量推高阶段 | 高 (需 rollout + reward eval) | **无上限** (在线学习) |
-| **Track 3: 复合奖励模型 (Reward)** | 编程化验证器 + 物理模拟 + VLM | 贯穿全程 | 中 (按需评估) | 多目标帕累托前沿 |
+| LoRA 类别 | Track 1 离线对齐 | Track 2 在线探索 | Track 3 主导奖励键名（100% 对齐 `profiles.py`） | 关键可微/物理约束 |
+| :--- | :--- | :--- | :--- | :--- |
+| **`style`** | 参考锚定 `DPO` (`ACEScg` 分级对) | `Flow-GRPO` | `border_ring_ciede2000`, `light_dir_error_deg`, `albedo_delta_e00` | ACEScg 线性能量守恒 + 软肩单调性 |
+| **`identity`** | 参考锚定 `DPO` (多视角转台对) | `Flow-GRPO` | `dino_cosine_sim`, `identity_embedding_sim`, `lpips_vgg` | `Cryptomatte.ID` 前景空域掩码防背景串扰 |
+| **`control`** | **`M-DPO`** (缺陷面光栅投影掩码) | `Flow-GRPO` | `depth_rmse_m`, `normal_angular_error_deg`, `silhouette_iou`, `hausdorff_mm` | Layer-0 `validate_mesh_geometry` 零容忍底线 |
+| **`whitebox`** | **`LocalDPO`** (`512×512` ROI 区域对齐) | `Flow-GRPO` | `chamfer_mm`, `f_score_1mm`, `psnr_db`, `patch_lpips` | RFC 0044 白模底线（$\ge 1500$ 顶点 + 四肢） |
+| **`motion`** | **`DenseDPO`** (`4k+1` 分段 + 运动分层) | `Flow-GRPO` | `foot_sliding_cm`, `bone_length_drift_pct`, `volume_breathing_pct`, `temporal_warp_error` | PhyMotion ZMP 平衡 + 禁止静态偏置惩罚 |
 
-### 1.2 五类正交 LoRA × 三轨 RL 训练矩阵
+### 1.2 5-Tier Import DAG 注册与依赖防线
 
-| LoRA 类别 | Track 1 (离线) | Track 2 (在线) | 主要 Reward 信号 |
-|---|---|---|---|
-| `style` | DPO (ACEScg graded pairs) | GRPO (CIEDE2000 reward) | `border_ring_ciede2000`, `light_dir_error_deg` |
-| `identity` | DPO (turntable render pairs) | GRPO (ArcFace + DINOv2) | `dino_cosine_sim`, ArcFace embedding distance |
-| `control` | **M-DPO** (face-level topology) | GRPO (FGPP fidelity) | `depth_rmse`, `normal_angular_error`, `silhouette_iou` |
-| `whitebox` | **LocalDPO** (region-aware) | GRPO (Chamfer + multi-view) | `chamfer_mm`, `f_score_1mm`, multi-view PSNR |
-| `motion` | DenseDPO (segment-level) | GRPO (PhyMotion reward) | `foot_sliding_cm`, `temporal_warp_error`, kinematic plausibility |
+[`tools/import_dag_guard.py`](../tools/import_dag_guard.py) 在 **module-level 与函数内局部 import** 均强制 `tier[src] >= tier[dst]` 且全图强连通分量 (SCC) 严格为单点：
 
----
-
-## 2. Track 1: 离线偏好对齐（DPO → M-DPO → LocalDPO）
-
-### 2.1 现有 DPO 保留为基线
-
-现有 `DiffusionDPOLoss` (β=500) + `PreferenceDatasetBuilder` (20% golden anchor) **保持不变**，作为 Track 1 的基线路径。所有升级在其上层叠加。
-
-### 2.2 M-DPO: Face-Level Masked DPO (新增)
-
-> **参考**: Mesh-RFT (NeurIPS 2025 Spotlight, HKUST/Tencent Hunyuan)
-
-**核心创新**：DPO loss 仅作用于质量感知 face mask 标注的局部缺陷区域，而非全模型。
-
-**数据流**：
+| 新增/扩展包 | 注册 Tier | 允许依赖的下游包 | 严禁被何层导入 |
+| :--- | :---: | :--- | :--- |
+| **`synapse.physics`** (新增) | **Tier 2** | `errors`, `bridge` (T0); `metrics` (T1); `recon`, `render_core` (T0/T2) | 严禁被 T0/T1 导入；`recon` 不得反引 `physics` |
+| **`synapse.rl`** (新增) | **Tier 3** | `errors`, `observability`, `fgpp`, `bridge` (T0); `metrics`, `style` (T1); `adapters`, `inspect`, `recon`, `physics` (T2); `bench`, `rsi`, `training` (T3 单向) | **`training`, `rsi`, `bench`, `physics` 一律严禁反向导入 `rl`** |
+| `synapse.training.local_dpo` / `dense_dpo` / `dataset_ingestion` | **Tier 3** | `errors`, `observability`, `bridge` (T0); `metrics`, `style` (T1); `adapters`, `composite`, `refine`, `inspect`, `recon` (T2); `bench` (T3 单向) | `bench` 与 T0–T2 严禁反向导入 `training` |
+| `synapse.cli._rl` / `synapse.pipeline.stages.rl` | **Tier 4** | 所有 T0–T3（含 `rl`, `training`, `rsi`, `physics`） | 仅作无状态执行入口 |
 
 ```mermaid
 flowchart TD
-    A["候选 3D Mesh"] --> B["拓扑感知评分<br>BER + Topology Score + Hausdorff"]
-    B --> C{"缺陷检测"}
-    C -->|"Non-manifold edges"| D["Face Mask 生成"]
-    C -->|"Self-intersections"| D
-    C -->|"Jagged faces"| D
-    D --> E["Masked DPO Loss<br>(仅 mask 区域参与梯度)"]
-    E --> F["LoRA:control 更新"]
-```
+    T0["Tier 0: errors · bridge · fgpp · observability · render_core"]
+    T1["Tier 1: metrics · style · models"]
+    T2A["Tier 2: recon · inspect · adapters · refine · composite"]
+    T2B["Tier 2 (新增): physics (Analytical + Optional MuJoCo)"]
+    T3A["Tier 3: bench · training (M-DPO/LocalDPO/DenseDPO/Ingestion) · rsi"]
+    T3B["Tier 3 (新增): rl (FlowGRPO · CompositeReward · Mining · Orchestrator)"]
+    T4["Tier 4: cli._rl · cli._lora · pipeline.stages.rl"]
 
-**Loss 公式**：
-
-$$\mathcal{L}_{\text{M-DPO}} = -\mathbb{E}\left[\log\sigma\left(-\beta \cdot \mathbf{M} \odot \left(\Delta L_w - \Delta L_l\right)\right)\right]$$
-
-其中 $\mathbf{M}$ 是由拓扑评分系统生成的 per-face quality mask。
-
-**与现有代码的对接点**：
-- `synapse.recon.geometry.topology` → 提供 manifold/watertight/Euler 检测 → 生成 $\mathbf{M}$
-- `synapse.recon.geometry.intersections` → 提供 self-intersection face list → 注入 mask
-- `synapse.training.losses.DiffusionDPOLoss` → 扩展支持 `mask` 参数
-
-**拓扑感知客观评分体系** (Verifiable Rewards)：
-
-| 指标 | 计算方式 | 现有模块 |
-|---|---|---|
-| Boundary Edge Ratio (BER) | 开放边界 / 总边 | `topology.py::check_boundary_edges()` |
-| Topology Score | Euler 特征 + 亏格验证 | `topology.py::euler_characteristic()` |
-| Hausdorff Distance | 最大偏差距离 | `metrics.py::hausdorff_distance()` |
-| Non-Manifold Edge Count | 非二面边计数 | `topology.py::non_manifold_edges()` |
-| Self-Intersection Volume | BVH + Möller-Trumbore | `intersections.py::detect_self_intersections()` |
-
-### 2.3 LocalDPO: Region-Aware Spatio-Temporal DPO (新增)
-
-> **参考**: LocalDPO (CVPR 2026)
-
-**核心思路**：通过向真实视频注入可控的 spatio-temporal mask 腐蚀，构造定位化的负样本。
-
-**合成负样本构造流水线**：
-
-```python
-# 伪代码: LocalDPO 负样本自动构造
-def construct_local_negative(ground_truth_video: Tensor, base_model: nn.Module) -> Tuple[Tensor, Tensor]:
-    """构造定位化的 (chosen, rejected) 偏好对。
-    
-    chosen = ground_truth_video (原始真实视频)
-    rejected = 局部腐蚀后由冻结模型修复的结果 (包含真实局部伪影)
-    """
-    # 1. 随机生成 spatio-temporal mask (512x512 ROI, 8-16 帧时间窗)
-    mask = generate_spatiotemporal_mask(
-        spatial_size=(512, 512),
-        temporal_window=(8, 16),
-        num_regions=random.randint(1, 3),
-    )
-    
-    # 2. 在 mask 区域注入噪声
-    corrupted = ground_truth_video.clone()
-    corrupted[mask] = torch.randn_like(corrupted[mask])
-    
-    # 3. 冻结基座模型仅修复 mask 区域 → 产生真实局部伪影
-    with torch.no_grad():
-        restored = base_model.inpaint(corrupted, mask)
-    
-    return ground_truth_video, restored, mask  # chosen, rejected, region_mask
-```
-
-**Region-Aware DPO Loss**：
-
-$$\mathcal{L}_{\text{LocalDPO}} = -\mathbb{E}_{t, \mathbf{R}}\left[\log\sigma\left(\beta\cdot\sum_{r \in \mathbf{R}} \left(\|\epsilon - \epsilon_{\text{ref}}(x^{(r)}_{L,t})\|^2 - \|\epsilon - \epsilon_\theta(x^{(r)}_{W,t})\|^2\right)\right)\right]$$
-
-其中 $\mathbf{R}$ 是腐蚀 region 集合，loss 仅在腐蚀区域内计算。
-
-**与 RFC-0061 的对接**：LocalDPO 的 512×512 ROI tiled bypass 架构与 RFC-0061 的「缺陷 ROI 局部旁路」完全一致，可共用 `synapse.composite.scalpel` 的 16px 缝合与 ACEScg 光学增量混合。
-
-### 2.4 DenseDPO: Segment-Level Temporal DPO (新增)
-
-> **参考**: DenseDPO (NeurIPS 2025 Spotlight)
-
-**解决 motion bias 问题**：
-
-1. **对齐视频对构造**：通过向 ground-truth 视频加噪 + 去噪构造共享宏观运动结构但细节不同的 pair
-2. **时间分段粒度**：在 temporal sub-clip 级别（非全视频）评估偏好
-
-适用于 `motion` 类别 LoRA，确保训练不会惩罚动态运动。
-
----
-
-## 3. Track 2: 在线强化学习（Flow-GRPO）
-
-### 3.1 为什么选择 GRPO 而非 PPO
-
-| 维度 | PPO | GRPO (推荐) |
-|---|---|---|
-| Critic 网络 | 需要额外的 value network | **不需要** (组内优势估计) |
-| 显存占用 | 高 (policy + value + ref) | 低 (policy + ref) |
-| 训练稳定性 | 需精细调参 | 更稳定 |
-| 视觉生成验证 | 有限 | 2025-2026 视频后训练 SOTA |
-| Flow Matching 兼容性 | 需要额外适配 | ODE→SDE 原生兼容 |
-
-### 3.2 Flow-GRPO 架构
-
-**ODE → SDE 转换**：将确定性 flow ODE 转换为等价 SDE，保持各时间步边际分布不变，同时注入可控随机性用于 RL 探索。
-
-```mermaid
-sequenceDiagram
-    participant P as Flow Policy (LoRA)
-    participant E as SDE Explorer
-    participant R as Composite Reward
-    participant G as GRPO Updater
-    
-    loop Online RL Iteration
-        P->>E: ODE→SDE 转换, 生成 N 个候选
-        E->>E: 在 SDE 路径上注入 Wiener 过程探索
-        E->>R: 渲染 + 评估 N 个候选
-        R->>G: 返回 N 个 reward 标量
-        G->>G: 组内优势估计 A_i
-        G->>P: PPO-Clip 策略更新 (LoRA 权重)
-    end
-```
-
-**GRPO 组内优势估计** (无需 Critic)：
-
-$$A_i = \frac{R(x_0^i) - \text{mean}(\{R(x_0^1), \dots, R(x_0^N)\})}{\text{std}(\{R(x_0^1), \dots, R(x_0^N)\})}$$
-
-每组生成 $N$ 个候选（推荐 $N=4\sim8$），组内归一化消除 reward scale 差异。
-
-**去噪步骤裁剪 (Denoising Reduction)**：训练时仅活跃部分去噪步骤，推理时保持完整步骤 → **2-3× 计算量降低**，质量无损。
-
-### 3.3 Self-Paced Progressive Curriculum
-
-> **参考**: Self-Paced GRPO (Late 2025)
-
-**三阶段渐进式 Reward 课程**：
-
-| 阶段 | Reward 焦点 | 权重调度 | 对应现有模块 |
-|---|---|---|---|
-| **Phase 1: 粗结构** | 拓扑合法 + 水密 + 几何一致性 | `w_geom=0.6, w_tex=0.2, w_phys=0.2` | `recon.geometry.topology` |
-| **Phase 2: 细节纹理** | 多视角一致性 + 感知质量 | `w_geom=0.3, w_tex=0.5, w_phys=0.2` | `metrics.perceptual`, `metrics.image_quality` |
-| **Phase 3: 物理功能** | 物理合规 + 交互验证 | `w_geom=0.2, w_tex=0.3, w_phys=0.5` | `rsi.dual_verifier`, PhyMotion |
-
-**自适应难度升级**：Reward 难度随生成器能力水平自动缩放（通过运行性能统计量衡量），防止早期饱和和 reward hacking。
-
-```python
-class SelfPacedRewardScheduler:
-    """根据生成器当前能力动态调整 reward 权重。"""
-    
-    def __init__(self, ema_window: int = 100):
-        self._phase = 1
-        self._scores_ema: dict[str, float] = {}
-        self._ema_window = ema_window
-    
-    def update_and_get_weights(
-        self,
-        geom_score: float,
-        texture_score: float,
-        physics_score: float,
-    ) -> dict[str, float]:
-        """更新 EMA 并根据阈值自动升阶。"""
-        self._update_ema("geom", geom_score)
-        self._update_ema("texture", texture_score)
-        self._update_ema("physics", physics_score)
-        
-        # 自动升阶条件
-        if self._phase == 1 and self._scores_ema.get("geom", 0) > 0.85:
-            self._phase = 2
-        elif self._phase == 2 and self._scores_ema.get("texture", 0) > 0.80:
-            self._phase = 3
-        
-        return _PHASE_WEIGHTS[self._phase]
+    T0 --> T1 --> T2A --> T2B
+    T2A & T2B --> T3A
+    T3A & T2B & T2A --> T3B
+    T3A & T3B --> T4
 ```
 
 ---
 
-## 4. Track 3: 复合奖励模型 (Composite Reward Model)
+## 2. Track 1: 离线局部偏好对齐 (`DPO → M-DPO → LocalDPO → DenseDPO`)
 
-### 4.1 四层奖励架构
+### 2.1 基线保留与 `DiffusionDPOLoss` 统一掩码扩展
+
+保留现有 [`DiffusionDPOLoss`](../python/synapse/training/losses.py#L347-L427)（$\beta=500.0$）4/6 参语义为向后兼容基线（当 `mask=None` 且 `region_masks=None` 时数值 100% 不变）。
+
+**修正后的 M-DPO 掩码内加权归约公式（解决 `RV-RL01` 稀释缺陷）**：
+设空间-时间潜空间权重掩码为 $\mathbf{M} \in [0, 1]^{B \times 1 \times \tau \times H_z \times W_z}$，背景正则下界为 $\lambda_{\text{bg}} \in [0.0, 1.0)$（推荐默认 $0.05$，避免背景特征无梯度漂移），定义逐要素权重 $\mathbf{W} = \mathbf{M}(1 - \lambda_{\text{bg}}) + \lambda_{\text{bg}}$。则每个样本 $b$ 的策略与参考误差为：
+
+$$e_{\theta}^{(w)} = \frac{\sum \mathbf{W} \odot \|v_{\theta}^{(w)} - v_{\text{target}}^{(w)}\|_2^2}{\max(\sum \mathbf{W}, 10^{-8})}, \quad e_{\theta}^{(l)} = \frac{\sum \mathbf{W} \odot \|v_{\theta}^{(l)} - v_{\text{target}}^{(l)}\|_2^2}{\max(\sum \mathbf{W}, 10^{-8})}$$
+
+参考模型 $e_{\text{ref}}^{(w)}, e_{\text{ref}}^{(l)}$ 同理（复用 `_disable_lora_adapters(module)` 计算）。最终 M-DPO 损失为：
+
+$$\mathcal{L}_{\text{M-DPO}} = -\mathbb{E}\left[\log\sigma\left(-\beta \Big((e_{\theta}^{(w)} - e_{\text{ref}}^{(w)}) - (e_{\theta}^{(l)} - e_{\text{ref}}^{(l)})\Big)\right)\right]$$
+
+当 `v_theta == v_ref` 时，$\text{logit} \equiv 0 \implies \mathcal{L}_{\text{M-DPO}} \equiv \ln(2)$，与扩散 DPO 理论零点严格一致；且在 $\mathbf{M}=0, \lambda_{\text{bg}}=0$ 退化情形下用 `torch.where` 安全返还零梯度标量（与 `FlowMatchingLoss` 一致）。
+
+### 2.2 3D Face 缺陷提取、光栅投影与双域适配
+
+在 `synapse.recon.geometry.metrics` 与 `synapse.metrics.roundtrip` 对齐现有函数后新增以下基础设施：
+1. **`extract_defect_face_mask(vertices, faces, ...)`**：综合 [`compute_euler_characteristic`](../python/synapse/recon/geometry/metrics.py#L19)、[`count_non_manifold_edges`](../python/synapse/recon/geometry/metrics.py#L60)、[`count_non_manifold_vertices`](../python/synapse/recon/geometry/metrics.py#L118)、`compute_boundary_edge_ratio`、[`check_degenerate_faces`](../python/synapse/recon/geometry/topology.py#L234) 与 [`check_self_intersections`](../python/synapse/recon/geometry/intersections.py#L13)（生产调用委托 [`validate_mesh_geometry`](../python/synapse/inspect/geometry_gate.py#L43)）输出逐面布尔缺陷向量 $\mathbf{m}_{\text{face}} \in \{0, 1\}^{F}$ 及置信权重。
+2. **`hausdorff_mm(points_a, points_b)`**：在 [`aether_bridge.py`](../python/synapse/bridge/aether_bridge.py#L399) 新增 `native_compute_hausdorff` 直接读取 `aether_metrics.compute_chamfer_distance` 返回的 `ChamferResult.hausdorff_mm`，并在 `metrics/roundtrip.py` 提供纯 NumPy 双向极值距离回退。
+3. **跨模态域桥梁（3D Mesh → 5D Video Latent）**：
+   - **视频 DiT 主路径**：通过 `synapse.render_core.rasterizer.SoftwareRasterizer`（或 FGPP 面 ID 缓冲）将 $\mathbf{m}_{\text{face}}$ 投影为像素级二值掩码序列 `[T, H, W]`，经 [`_temporal_compress_and_spatial_ds`](../python/synapse/training/trainer.py#L193)（Wan 首帧隔离因果压缩）与 [`_align_mask_for_loss`](../python/synapse/training/losses.py#L31) 对齐至 `[B, 1, τ, H//8, W//8]`；
+   - **未来 3D Token 域预留（`[B, L]` / O-Voxel）**：若输入潜张量为 3D 序列 `[B, L, D]`（来自 `TRELLIS.2` O-Voxel 或网格令牌），`_align_mask_for_loss` 支持直接按 1D/Token 维对齐。
+
+### 2.3 LocalDPO：修正 4 项参考锚定公式与双轨 ROI 腐蚀器
+
+针对 v1.0 L154 数学错误（`RV-RL01`）及缺失实现（`RV-RL14`）：
+1. **区域归一化 4 项速度场 DPO 损失**：给定多时空腐蚀区域集合 $\mathbf{R} = \{\mathbf{M}_r\}_{r=1}^{|\mathbf{R}|}$（经 R8 覆盖率校验），每个区域独立计算前段带 $\lambda_{\text{bg}}=0$ 的掩码归约差分 $\Delta^{(r)} = (e_\theta^{(w,r)} - e_{\text{ref}}^{(w,r)}) - (e_\theta^{(l,r)} - e_{\text{ref}}^{(l,r)})$，按区域数平均防止 $\beta_{\text{eff}} = |\mathbf{R}|\beta$ 随 ROI 数目隐式放大：
+
+$$\mathcal{L}_{\text{LocalDPO}} = -\mathbb{E}\left[\log\sigma\left(-\beta \cdot \frac{1}{|\mathbf{R}|}\sum_{r \in \mathbf{R}} \Delta^{(r)}\right)\right]$$
+
+2. **双轨腐蚀样本构造器（`synapse.training.local_dpo`）**：
+   - `degradation_mode="model_inpaint"`（GPU 生产）：随机生成 1–3 个时空 ROI（默认空间块不超帧尺寸，参考 `512×512` 瓦片、8–16 帧窗），构造 `VCUPayload(task_mode=VaceTaskMode.MASKED_VIDEO_TO_VIDEO)` 交由冻结 `VaceAdapter` 修复加噪 ROI，生成逼真神经伪影作为 `rejected`，并用 [`ScalpelStitcher`](../python/synapse/refine/stitcher.py#L68) 与 [`border_ring_lab_match`](../python/synapse/composite/blend.py) 校准边界色差。
+   - `degradation_mode="procedural_artifact"`（CPU/CI 确定性双轨）：在 ROI 内注入可控几何接缝撕裂、高频条纹模糊或法线扰动（严格禁用静默回退：若显式要求 `model_inpaint` 但后端不可用，抛出 `BackendUnavailableError(30)`）。
+
+### 2.4 DenseDPO：部分加噪对齐与运动偏置对冲 (`RV-RL08`)
+
+在 `synapse.training.dense_dpo` 落地针对 `motion` LoRA 的完整实现：
+1. **共享宏观结构对齐（`t: 0→1` 约定）**：对真值视频潜变量 $x_1$ 选取部分加噪对齐点 $t_{\text{align}} \in [0.3, 0.6]$，注入共享噪声 $x_0 \sim \mathcal{N}(0, I)$ 构造 $x_{t_{\text{align}}} = (1 - t_{\text{align}}) x_0 + t_{\text{align}} x_1$，从同一起点以不同种子/采样扰动完成后续 $[t_{\text{align}}, 1]$ 去噪，获得宏观运镜完全对齐但局部动态细节有差异的 `(cand_a, cand_b)`。
+2. **Wan `4k+1` 分段极性打分**：按时间维切成等长或对齐 `4k+1` 的子片段 $\{s_1, \dots, s_S\}$，每段独立计算复合运动奖励 $r_s$。仅当 $|r_s(a) - r_s(b)| \ge \delta$（默认 $\delta=0.03$）时标记偏序极性 $y_s \in \{+1, -1\}$，忽略噪声平局段（$y_s=0$），逐有效段计算时间掩码 DPO 损失。
+3. **运动偏置对冲（R7）**：利用 FGPP `MotionVector.XY` 计算样本光流运动能量 $\bar{v}_{\text{flow}}$，对候选池按低/中/高运动能量分桶重加权；若某生成样本 $\bar{v}_{\text{flow}} < 0.25 \cdot \bar{v}_{\text{flow}}^{\text{GT}}$（僵直偷懒），在偏好/奖励分中施加显式静态退化惩罚。
+
+### 2.5 成对特征分片扩展 (`FeatureStoreBuilder`)
+
+在 [`feature_store.py`](../python/synapse/training/feature_store.py) 扩展向后兼容的成对 WebDataset 分片格式：保留现有 `.latent.npy`/`.prompt.npy`/`.fgpp_cond.npy`/`.meta.json`（用于 SFT），新增可选成对条目：
+- `.chosen_latent.npy`、`.rejected_latent.npy`（同形状 `[C_latent, τ, H//8, W//8]`）
+- `.defect_mask.npy`（M-DPO 二值/软权重掩码）或 `.region_masks.npy`（LocalDPO `[K, τ, H//8, W//8]`）
+- `.segment_polarities.json`（DenseDPO 各时间段极性与掩码区间）
+
+---
+
+## 3. Track 2: 在线强化学习 (`Flow-GRPO + Self-Paced Curriculum`)
+
+### 3.1 锁定 `synapse` `t: 0→1` 约定的 Flow-GRPO 数学闭式推导 (`RV-RL02`)
+
+[`StatelessLoRATrainer._sft_step`](../python/synapse/training/trainer.py#L984) 严格定义为：
+
+$$x_t = (1 - t) x_0 + t x_1, \quad t \in [0, 1], \quad x_0 \sim \mathcal{N}(0, I), \quad v_{\theta}(x_t, t) \approx x_1 - x_0$$
+
+对应从 $t=0$（纯噪）演进到 $t=1$（干净潜变量）的概率流 ODE 为 $dx_t = v_\theta(x_t, t)\,dt$。由 Fokker-Planck 边际分布守恒定理，与该 ODE 保持完全相同边际密度 $p_t(x_t)$ 的前向探索 SDE 为：
+
+$$dx_t = \mu_\theta(x_t, t)\,dt + \sigma_t\,dW_t, \quad \mu_\theta(x_t, t) = v_\theta(x_t, t) + \frac{\sigma_t^2}{2}\nabla_{x_t}\log p_t(x_t)$$
+
+对于高斯线性路径 $x_t = (1-t)x_0 + t x_1$，结合 $\mathbb{E}[x_0 \mid x_t] = x_t - t v_\theta(x_t, t)$ 与高斯得分恒等式 $\nabla_{x_t}\log p_t(x_t) = -\frac{\mathbb{E}[x_0 \mid x_t]}{1-t}$，得到精确闭式得分与前向 SDE 漂移：
+
+$$\nabla_{x_t}\log p_t(x_t) = \frac{t\,v_\theta(x_t, t) - x_t}{1 - t}$$
+
+$$\mu_\theta(x_t, t) = v_\theta(x_t, t) + \frac{\sigma_t^2}{2(1 - t)}\Big(t\,v_\theta(x_t, t) - x_t\Big)$$
+
+**边界安全噪声调度（消除 $t\to 0$ 与 $t\to 1$ 奇点）**：
+
+$$\sigma_t = a_t \sqrt{\frac{1 - t}{\max(t, t_{\min})}}, \quad t_{\min} = 0.02, \quad \frac{\sigma_t^2}{2(1-t)} = \frac{a_t^2}{2\max(t, t_{\min})}$$
+
+其中噪声尺度 $a_t$ 默认取 `sde_noise_scale`（并在 R5 多样性坍塌时按 $[a_{\min}, a_{\max}]$ 动态上调）；首步 $t_0 = 0$ 或最终精修步可选择纯 ODE 步（$\sigma=0$）或以 $t_{\min}$ 平滑过渡，分母 $\frac{\sigma_t^2}{1-t}$ 在 $t \to 1$ 处解析消去 $(1-t)$，彻底杜绝 `NaN/Inf`。
+
+**Euler-Maruyama 转移分布、维归一化对数比与解析 KL**：
+在步长 $\Delta t_k = t_{k+1} - t_k > 0$ 下，转移分布为各向同性高斯 $p_\theta(x_{t_{k+1}} \mid x_{t_k}) = \mathcal{N}\big(\bar{\mu}_\theta(x_{t_k}, t_k),\; \sigma_{t_k}^2 \Delta t_k \, I\big)$，其中 $\bar{\mu}_\theta = x_{t_k} + \mu_\theta(x_{t_k}, t_k)\Delta t_k$。对于视频潜张量，总维度 $D = C \cdot \tau \cdot H_z \cdot W_z$ 常达 $10^5 \sim 10^6$，直接求和构造策略比 $\exp(\log p_\theta - \log p_{\theta_{\text{old}}})$ 必然数值上溢/下溢；因此定义**按自由度均值归一化的对数似然比**（等价于潜空间每体素平均对数概率）：
+
+$$\bar{\ell}_\theta(x_{t_{k+1}} \mid x_{t_k}) = -\frac{\|x_{t_{k+1}} - \bar{\mu}_\theta(x_{t_k}, t_k)\|_2^2}{2\,D\,\sigma_{t_k}^2\,\Delta t_k}, \quad r_{i,k}(\theta) = \exp\!\Big(\text{clamp}\big(\bar{\ell}_\theta - \bar{\ell}_{\theta_{\text{old}}},\; -10, 10\big)\Big)$$
+
+并利用同方差特性通过 `_disable_lora_adapters(module)` 得到精确闭式 KL 正则（每体素均值，与维度规模无关）：
+
+$$\bar{D}_{\text{KL}}\big(p_\theta(\cdot \mid x_{t_k}) \,\|\, p_{\text{ref}}(\cdot \mid x_{t_k})\big) = \frac{\|\bar{\mu}_\theta(x_{t_k}, t_k) - \bar{\mu}_{\text{ref}}(x_{t_k}, t_k)\|_2^2}{2\,D\,\sigma_{t_k}^2\,\Delta t_k}$$
+
+**组内优势估计与退化组防护**：
+对于同一 Prompt 生成 $N \in [4, 8]$ 个候选的奖励 $\{R_1, \dots, R_N\}$：
+- 若**全部候选被 Layer 0 严格否决**（`all(r.verdict == "REJECT")`），抛出 `EmptyAdvantageGroupError`（确定性退出码 `61`），上层记录归因并退出，禁止以全负虚高梯度更新；
+- 若全部候选合法但分数方差 $\sigma_R < 10^{-6}$（例如全优达标），本步跳过策略更新并记录 `skipped_zero_variance=1.0`，安全返回退出码 `0`；
+- 正常组内归一化：$A_i = \text{clamp}\big((R_i - \mu_R) / \max(\sigma_R, 10^{-6}), -5.0, 5.0\big)$。
+
+### 3.2 三阶段内存安全训练执行器与去噪裁剪 (`Denoising Reduction`)
+
+为防止 $N$ 路 rollout 反向传播击穿 A100/L4 显存，强制采用**三阶段分离执行**：
+1. **Denoising Reduction 时间步子集**：`DenoisingReductionSchedule` 从完整推理步数 $K_{\text{infer}}=50$ 中按分层重要度抽样活跃策略步子集 $S_{\text{active}}$（$|S_{\text{active}}| = K_{\text{train}} = 20$，默认聚焦高信息熵中前段 $t \in [0.1, 0.85]$）；非活跃步以确定性 ODE 无梯度步进。
+2. **Phase A (No-Grad SDE Rollout)**：在 `torch.no_grad()` 下推进 $N$ 条轨迹，仅在 $k \in S_{\text{active}}$ 将 `(x_{t_k}, x_{t_{k+1}}, t_k, old_log_prob_k)` 卸载到 CPU/pinned 内存（支持可选 4-bit NF4 QLoRA 基座）。
+3. **Phase B (Reward & Advantage)**：逐候选渲染/提取资产后交由 `CompositeRewardModel` 批量打分，运行 `RewardHackingDetector`（若触发则立即抛 `RewardHackingError(60)`），计算组内 $A_i$。
+4. **Phase C (Micro-Batched PPO-Clip + KL Backprop)**：逐 `(候选 i, 活跃步 k)` 分微批重新前向计算 LoRA 漂移与闭式 KL，执行梯度累积更新：
+
+$$\mathcal{L}_{\text{GRPO}}(\theta) = -\mathbb{E}_{i, k \in S_{\text{active}}}\left[\min\!\Big(r_{i,k}(\theta) A_i,\; \text{clip}\big(r_{i,k}(\theta), 1-\varepsilon, 1+\varepsilon\big) A_i\Big)\right] + \beta_{\text{KL}}\,\mathbb{E}_{i,k}\left[\bar{D}_{\text{KL}}(p_\theta \| p_{\text{ref}})\right]$$
+
+同时完整实现 `save_state_dict` / `load_state_dict`（涵盖策略 LoRA、优化器、`SelfPacedRewardScheduler` 阶段与 EMA 状态、`RewardHackingDetector` 历史窗口），保证 Colab 抢占 `SIGTERM` 与 `JobBundle` 断点续跑无损恢复。
+
+### 3.3 Self-Paced Progressive Curriculum（统一 4 轴权重 + 迟滞冷却）
+
+解决 `RV-RL06` 键名不一致问题，统一规范调度权重字典为 `{"geom", "texture", "physics", "neural"}`（每阶段严格和为 `1.0`），并加入步数与连续达标迟滞冷却，防止边界震荡：
+
+| 阶段 | 核心关注 | `geom` | `texture` | `physics` | `neural` | 升阶硬条件（需维持 `min_phase_steps=20` 且达标） |
+| :--- | :--- | :---: | :---: | :---: | :---: | :--- |
+| **Phase 1: 粗结构** | 流形/水密/剪影/深度几何 | `0.55` | `0.15` | `0.20` | `0.10` | `EMA(geom) >= 0.85` 连续 `patience=5` 步 |
+| **Phase 2: 细节纹理** | 材质保真/多视角感知/色差 | `0.25` | `0.40` | `0.15` | `0.20` | `EMA(geom) >= 0.80` 且 `EMA(texture) >= 0.80` 连续 `5` 步 |
+| **Phase 3: 物理功能** | ZMP 平衡/零滑步/动力学/VLM | `0.20` | `0.20` | `0.45` | `0.15` | 稳态自适应微调（含降级保护：若 `EMA(geom) < 0.70` 退回 Phase 1） |
+
+---
+
+## 4. Track 3: 四层复合奖励模型 (`CompositeRewardModel` & `PhyMotion`)
+
+### 4.1 `CandidateAsset` 与 `RewardResult` 核心契约
+
+在 `synapse.rl.schemas` 定义强类型 Pydantic 模型：
+- **`CandidateAsset`**：统一承载 3D 资产（`vertices`, `faces`, `normals`, `uvs`, `mesh_uri`, `reference_vertices`, `reference_faces`, `skeleton_joints`, `foot_contacts`）与视频/FGPP 序列（`video_frames_u8`, `fgpp_frames`, `reference_frames_u8`, `style_profile`, `rendered_views_u8`, `image_uris`, `prompt`, `asset_id`），通过 `@model_validator` 确保至少包含有效几何或视频输入之一。
+- **`RewardBreakdown` / `RewardResult`**：结构化返回 `score: float`、`verdict: Literal["SCORED", "REJECT", "PENALIZED"]`、`layer0_passed: bool`、`layer0_violations: list[str]`、`axis_scores: dict[str, float]`（含 `geom`, `texture`, `physics`, `neural`）、`metric_values: dict[str, float]`、`weights_used: dict[str, float]`。
+
+### 4.2 四层结构、Profile 归一化与词典序硬屏障 (`RV-RL06`)
 
 ```mermaid
 flowchart TD
-    subgraph "Layer 0: 编程化验证器 (Verifiable, 确定性)"
-        V1["Manifold/Watertight<br>topology.py"]
-        V2["Self-Intersection<br>intersections.py"]
-        V3["BER + Euler<br>topology.py"]
-        V4["Bone Length Drift<br>roundtrip.py"]
-    end
-    subgraph "Layer 1: 几何度量 (Differentiable)"
-        M1["Chamfer Distance"]
-        M2["Normal Consistency"]
-        M3["Silhouette IoU"]
-        M4["Depth RMSE"]
-        M5["F-Score@1mm"]
-    end
-    subgraph "Layer 2: 物理模拟器 (Non-Differentiable)"
-        P1["Kinematic<br>Plausibility"]
-        P2["Contact &<br>Balance (ZMP)"]
-        P3["Dynamic<br>Feasibility"]
-        P4["Stability Under<br>Gravity"]
-    end
-    subgraph "Layer 3: 神经评估 (Learned)"
-        N1["VisualJevCritic<br>(VLM Logprob)"]
-        N2["DINOv2<br>Cosine Sim"]
-        N3["LPIPS"]
-        N4["ArcFace<br>Identity"]
-    end
-    
-    V1 & V2 & V3 & V4 --> AGG["动态权重聚合器<br>CompositeRewardModel"]
-    M1 & M2 & M3 & M4 & M5 --> AGG
-    P1 & P2 & P3 & P4 --> AGG
-    N1 & N2 & N3 & N4 --> AGG
-    AGG --> R["标量 Reward R(x)"]
+    IN["CandidateAsset + Reference/Prompt"] --> L0["Layer 0: 确定性验证器<br/>topology / intersections / whitebox_floor / non_degenerate"]
+    L0 -->|"Fail + mode=hard_veto"| REJ["score = -1.0, verdict = REJECT"]
+    L0 -->|"Fail + mode=grpo_shaped"| PEN["score = -1.0 + 0.5*(1 - severity) ∈ [-1.0, -0.5], verdict = PENALIZED"]
+    L0 -->|"PASS"| L13["并行评估 Layer 1–3 并按 profiles.py 归一化到 [0, 1]"]
+    L13 --> L1["Layer 1 (geom): Chamfer, F-Score@1mm, Hausdorff, Normal MAE, Silhouette IoU, Depth RMSE"]
+    L13 --> L2["Layer 2 (physics): Analytical ZMP / BVH 穿透 / 骨长 / 滑步 或 Optional MuJoCo"]
+    L13 --> L3["Layer 3 (texture & neural): EnsembleJevCritic(Hi3DEval) + DINOv2 + LPIPS + Identity + ΔE00"]
+    L1 & L2 & L3 --> AGG["SelfPacedRewardScheduler 动态权重加权 ∈ [0.0, 1.0]"]
 ```
 
-### 4.2 层级优先与硬约束
+- **指标归一化公式（锚定 `synapse.metrics.profiles`）**：
+  - 对「越低越好」指标（如 `chamfer_mm` 阈值 $\tau = 4.0$）：$s = \exp(-\ln(2) \cdot (v / \tau))$，在阈值边界处 $s(\tau)=0.5$、$v=0 \implies s=1.0$、超出阈值平滑衰减至 $0$；
+  - 对「越高越好」指标（如 `silhouette_iou` 阈值 $\tau = 0.90$）：$s = \text{clip}((v - \tau_{\min}) / (1 - \tau_{\min}), 0, 1)$ 或分段线性映射；
+  - **词典序硬隔离不变量**：任意通过 Layer 0 的样本得分恒在 $[0.0, 1.0]$，而未通过 Layer 0 的样本在 `hard_veto` 下恒为 `-1.0`、在 `grpo_shaped` 下恒在 `[-1.0, -0.5]`，保证 $\sup R_{\text{invalid}} \le -0.5 < 0.0 \le \inf R_{\text{valid}}$，策略永远不可能通过牺牲拓扑合法性来骗取更高奖励。
 
-**关键设计原则**：编程化验证器 (Layer 0) 拥有**一票否决权**。
+### 4.3 `synapse.physics` (Tier 2): 零依赖解析 Oracle + 可选 MuJoCo (`RV-RL11`)
 
-```python
-class CompositeRewardModel:
-    """四层复合奖励模型，Layer 0 硬约束 + Layer 1-3 软信号。"""
-    
-    def compute_reward(self, candidate: CandidateAsset) -> RewardResult:
-        # Layer 0: 编程化硬约束 (一票否决)
-        verifier_result = self.verifiable_check(candidate)
-        if not verifier_result.passed:
-            return RewardResult(
-                score=-1.0,  # 硬惩罚
-                verdict="REJECT",
-                details=verifier_result,
-            )
-        
-        # Layer 1-3: 加权聚合 (权重由 SelfPacedRewardScheduler 动态调整)
-        geom_reward = self.geometric_metrics(candidate)
-        phys_reward = self.physics_simulation(candidate)
-        neural_reward = self.neural_evaluation(candidate)
-        
-        weights = self.scheduler.get_current_weights()
-        composite = (
-            weights["geom"] * geom_reward
-            + weights["physics"] * phys_reward
-            + weights["neural"] * neural_reward
-        )
-        
-        return RewardResult(score=composite, verdict="SCORED")
-```
+1. **`SkeletonRecoveryProtocol` (`physics/skeleton_recovery.py`)**：
+   - 默认内建 Apache-2.0 `Humanoid53SkeletonFitter`（基于 `synapse.render_core.procedural` 1991 顶点 / 14 骨骼段程序化人形几何与 PCA 关节回归提取），零外部授权负担；
+   - 可选 `ExternalSMPLXRecoveryAdapter`：仅当用户配置 `SYNAPSE_SMPLX_MODEL_DIR` 指向其自有合规 SMPL-X 权重时才激活，严禁在代码库内打包或分发 SMPL-X 权重。
+2. **`AnalyticalPhysicsEvaluator` (`physics/analytical_evaluator.py`, 默认必装 Zero-Dep Oracle)**：
+   - **运动学合理性（Kinematic Plausibility）**：逐关节角速度/加速度三阶导（Jerk）与解剖学铰链角上下限惩罚；
+   - **接触与平衡一致性（Y-Up ZMP 支撑多边形裕度）**：利用全身质量分布计算质心 $\mathbf{c} = (c_x, c_y, c_z)$ 与加速度 $\ddot{\mathbf{c}}$，在 Synapse Y-Up 坐标系（重力 $\mathbf{g} = (0, -g, 0)$）下计算零力矩点投影 $(p_x, p_z)$：
+     $$p_x = c_x - \frac{c_y}{g + \ddot{c}_y}\ddot{c}_x, \quad p_z = c_z - \frac{c_y}{g + \ddot{c}_y}\ddot{c}_z$$
+     结合 `foot_sliding_cm` 校验支撑相（Stance）下 $(p_x, p_z)$ 到双足凸包（Convex Hull）的有符号边距与足部水平滑移；
+   - **连续穿透深度（Continuous BVH Penetration）**：复用 `aether_geo.bvh_closest_points` 计算交叉面或人体自穿插的最大/均方根穿透深度（替代原始二值布尔判定，提供连续物理梯度的软分数）。
+3. **`MuJoCoPhysicsEvaluator` (`physics/mujoco_evaluator.py`, 可选 `[physics]` Extra)**：
+   - 函数内懒加载 `import mujoco`；当指定 `backend="mujoco"` 但缺失包时抛出 `BackendUnavailableError(30)`；仿真发散（NaN 状态/剧烈爆炸）或超出单资产墙钟时间上限时立即终止并抛出 `PhysicsSimulationError(62)`；
+   - 预留 `FulgurJoltPhysicsEvaluator` 接口槽位待未来 `fulgur::dynamics` 导出 Python C-ABI 后无缝接入。
+4. **`DualVerifierEngine` 升级**：在 [`rsi/dual_verifier.py`](../python/synapse/rsi/dual_verifier.py) 以**可选**字段接入 `zmp_margin_m`、`penetration_depth_mm`、`kinematic_plausibility`，保证不破坏既有测试向后兼容性。
 
-### 4.3 物理模拟器奖励 (PhyMotion-style, 新增)
+### 4.4 `VisualJevCritic` 平滑奖励、Hi3DEval 与 `EnsembleJevCritic` (`RV-RL16`)
 
-> **参考**: PhyMotion (2025)
-
-**三轴连续物理奖励**：
-
-| 奖励轴 | 公式 / 判据 | 现有基础设施 |
-|---|---|---|
-| **运动学合理性** | 关节不超过生物学极限 + 低加速度抖动 | `fulgur::dynamics` (Jolt/PhysX) |
-| **接触与平衡一致性** | ZMP 约束：COM 投影在支撑多边形内 + stance 时脚速度→0 | `metrics.roundtrip::foot_sliding_cm` |
-| **动力学可行性** | 力/速度/加速度匹配真实肌肉/执行器能力 | 需新增 MuJoCo/Isaac Gym 接口 |
-
-**与现有 `synapse.rsi.dual_verifier` 的集成**：
-
-现有 `DualVerifierEngine` 执行的 `foot_sliding_cm`、`interpenetration_volume_ratio` 等检测可直接作为 PhyMotion Layer 2 的子集。需新增：
-
-1. **SMPL-X 体模型恢复**：从生成的 3D mesh 中恢复 SMPL 参数 → 重定向到物理仿真器
-2. **MuJoCo 仿真接口**：`synapse.physics.mujoco_evaluator` 模块
-3. **连续穿透深度度量**：替代现有的二值 `is_manifold_watertight` 为连续软约束距离场
-
-### 4.4 VLM 评审奖励 (现有升级)
-
-现有 `VisualJevCritic` (22.3KB, `inspect/jev_critic.py`) 已提供 VLM Logprob 6 类缺陷校准概率检测。在 RL 框架中升级为：
-
-1. **标量 reward 输出**：将 6 类缺陷概率聚合为 $[0, 1]$ 标量
-2. **Hi3DEval 层级评估** (NeurIPS 2025)：Object-Level + Part-Level + Material-Subject 三级评估
-3. **多 Agent VLM 评分**：ensemble 多个 VLM 评审消除单模型偏见
+1. **平滑标量奖励 (`compute_reward_score`)**：针对 `VisualJevCritic` 原有 `1.0 - max_sev` 在中等缺陷区梯度饱和问题，增加基于 6 类缺陷加权 log-odds 与软极大值的平滑奖励映射 $\in [0, 1]$，既对最严重缺陷敏感又保留次要缺陷改善梯度。
+2. **Hi3DEval 三级评估体系**：在 `DEFECT_PROBES` 外扩展可选 `eval_hierarchy` 模式，覆盖 `object_level`（整体形状/比例合理性）、`part_level`（手/脸/关节结构完整性）与 `material_level`（PBR 材质与非塑料感着色）。
+3. **`EnsembleJevCritic`**：接收多个异构 `JevTransportProtocol`（VLM A / VLM B），返回聚合质量分 `mean_score` 以及各评审间概率分歧方差 `disagreement_var`，直接供给 `ActiveLearningSelector` 与 `RewardHackingDetector`。
+4. **身份一致性指标 (`identity_embedding_sim`)**：在 [`metrics/perceptual.py`](../python/synapse/metrics/perceptual.py) 模仿 `dino_cosine_sim` 双轨风格新增 `identity_embedding_sim(img_a, img_b, backend="auto"|"oracle"|"onnx_arcface")`，默认零重型依赖使用面部/主体裁剪局部 HOG+色度正交特征，可选加载用户本地 ONNX 人脸识别模型。
 
 ---
 
-## 5. 训练数据收集框架升级
+## 5. 训练数据收集与外部 3D 语料复用框架
 
-### 5.1 数据收集策略矩阵
-
-| 策略 | 适用轨道 | 数据量级 | 人力依赖 | 现有基础 |
-|---|---|---|---|---|
-| **Multi-Seed Variation Mining** | Track 1 (DPO) | 高 (N×prompt) | 零 | 需新增 |
-| **Targeted Degradation** | Track 1 (LocalDPO) | 高 (自动构造) | 零 | 需新增 |
-| **DenseDPO Aligned Pairs** | Track 1 (DenseDPO) | 中 | 零 | 需新增 |
-| **Online Rollout Sampling** | Track 2 (GRPO) | 实时 | 零 | 需新增 |
-| **HITL Expert Annotation** | Track 1 (golden 20%) | 低 | 高 | `pair_builder.py` ✅ |
-| **RSI Self-Play** | Track 1+2 | 中 | 零 | `curriculum.py` ✅ |
-| **外部数据集集成** | Track 1 | 高 | 低 | 枚举已有，代码待补 |
-
-### 5.2 Multi-Seed Variation Mining (新增)
+### 5.1 修正后的 `MultiSeedVariationMiner` (`synapse.rl.data_mining`)
 
 ```python
-class MultiSeedVariationMiner:
-    """从同一 prompt 生成多个候选，自动构造 preference pair。
-    
-    核心优势：零人力标注 + 大规模 + 可编程验证评分。
-    """
-    
-    def mine_pairs(
-        self,
-        prompt: str,
-        num_candidates: int = 8,
-        reward_model: CompositeRewardModel = ...,
-    ) -> list[PreferencePair]:
-        """为每个 prompt 生成 N 个候选，按 reward 排序构造 pair。"""
-        
-        # 1. 多种子生成
-        candidates = []
-        for seed in range(num_candidates):
-            asset = self.generator.generate(prompt, seed=seed)
-            reward = reward_model.compute_reward(asset)
-            candidates.append((asset, reward))
-        
-        # 2. 按 composite reward 排序
-        candidates.sort(key=lambda x: x[1].score, reverse=True)
-        
-        # 3. 构造 preference pair (best vs worst, best vs median, etc.)
-        pairs = []
-        # Hard pair: best vs worst
-        pairs.append(PreferencePair(
-            chosen_uri=candidates[0][0].uri,
-            rejected_uri=candidates[-1][0].uri,
-            source="self",
-        ))
-        # Medium pair: best vs median
-        mid = len(candidates) // 2
-        pairs.append(PreferencePair(
-            chosen_uri=candidates[0][0].uri,
-            rejected_uri=candidates[mid][0].uri,
-            source="self",
-        ))
-        
-        return pairs
+# 核心契约 (解决 RV-RL07):
+# 1. 每组 N 个候选经 CompositeRewardModel (mode="hard_veto") 评估；
+# 2. 强制要求 chosen 的 layer0_passed == True（禁止两个非法网格互相构造正样本）；
+# 3. 过滤 score_chosen - score_rejected < min_margin（默认 0.15）的噪声平局对；
+# 4. 完整填充 PreferencePair(pair_id, prompt, chosen_uri, rejected_uri, condition_key, category, source="self")；
+# 5. 统一注入 PreferenceDatasetBuilder，强制混采 >= 20% 人类 L0 黄金锚点对 (红线 R2)。
 ```
 
-### 5.3 Active Learning: 不确定性 & 质量差距采样 (新增)
+### 5.2 基于真实不确定性的 `ActiveLearningSelector` (`RV-RL07`)
 
-```python
-class ActiveLearningSelector:
-    """基于模型不确定性和 reward 差距的主动学习采样。
-    
-    优先标注模型最不确定或性能波动最大的场景。
-    """
-    
-    def select_for_annotation(
-        self,
-        candidate_pool: list[CandidateAsset],
-        budget: int = 50,
-    ) -> list[CandidateAsset]:
-        """选择 budget 个最有价值的候选进行人工标注。"""
-        
-        scored = []
-        for c in candidate_pool:
-            # 多次评估获取不确定性
-            rewards = [self.reward_model.compute_reward(c) for _ in range(5)]
-            mean_r = np.mean([r.score for r in rewards])
-            std_r = np.std([r.score for r in rewards])
-            
-            # 预测熵 + 分数差距 → 获取函数值
-            acquisition = std_r + self._quality_gap_penalty(mean_r)
-            scored.append((c, acquisition))
-        
-        # 按 acquisition value 降序选取 top-budget
-        scored.sort(key=lambda x: x[1], reverse=True)
-        return [c for c, _ in scored[:budget]]
-```
+废除 v1.0 中“重复调用确定性奖励函数 5 次求标准差”的无效代码，定义 4 因子复合采集函数（Acquisition Score）：
 
-### 5.4 外部 3D 数据集集成计划
+$$a(x) = w_1\,\sigma_{\text{ensemble}}^2(x) + w_2\,\big|R_{\text{det}}(x) - R_{\text{neural}}(x)\big| + w_3\,\sigma_{\text{seed}}(p) + w_4\,\bar{H}_{\text{Jev}}(x)$$
 
-| 数据集 | 优先级 | 资产数量 | 用途 | 集成状态 |
-|---|---|---|---|---|
-| **Google Scanned Objects (GSO)** | P0 | ~1,000 | 高质量扫描参考 → golden anchor | 枚举有，代码待补 |
-| **Objaverse-XL** | P0 | ~10M | 海量多样性 → multi-seed 变体挖掘 | 枚举有，代码待补 |
-| **ABO (Amazon Berkeley Objects)** | P1 | ~8,000 | 电商产品 → texture/material LoRA | 计划中 |
-| **OmniObject3D** | P1 | ~6,000 | 190 类别实扫 → identity LoRA | 计划中 |
-| **Thingi10K** | P1 | ~10,000 | 拓扑多样性 → control LoRA | 计划中 |
-| **Tanks & Temples** | P2 | ~21 场景 | 大场景重建基准 → whitebox LoRA | 计划中 |
+- $\sigma_{\text{ensemble}}^2$：`EnsembleJevCritic` 多 VLM 评审间的方差（真实认识不确定性）；
+- $|R_{\text{det}} - R_{\text{neural}}|$：Layer 0–2 物理几何分与 Layer 3 神经分之间的背离度（精准定位潜在 Goodhart/幻觉样本）；
+- $\sigma_{\text{seed}}(p)$：同一 Prompt 下 $N$ 颗种子生成结果的奖励标准差（定位模型不稳定的困难场景）；
+- $\bar{H}_{\text{Jev}}$：VLM 校准概率的归一化 Shannon 熵。
+
+### 5.3 外部 3D 语料训练接入（复用 `bench.registry`, 禁建 `synapse/datasets/`）
+
+1. 在 [`bench/scenario.py`](../python/synapse/bench/scenario.py#L34) 补充 `AssetSource.TANKS_AND_TEMPLES = "tanks_and_temples"`，并在 [`bench/registry.py`](../python/synapse/bench/registry.py) 提供批量本地目录扫描与清单构建函数；
+2. 在 **`synapse.training.dataset_ingestion`**（Tier 3）提供统一流式训练语料适配器，覆盖 **GSO、Objaverse-XL、ABO、OmniObject3D、Thingi10K、Tanks & Temples**，严格复用 `ExternalDatasetSpec`、`validate_external_license`（拒绝未授权数据集）、`normalize_external_mesh`（Z-up→Y-up 归一化）与 `filter_stage0_quality`；
+3. 离线/CI 环境遵循 `RK-39`：配置 `fallback_procedural` 且不触发外网拉取，高耗资源测试统一标记 `@pytest.mark.external_data`。
 
 ---
 
-## 6. 新增模块设计
+## 6. 模块目录布局与 Traceboard 可观测性
 
-### 6.1 模块目录结构
+### 6.1 权威模块树
 
-```
+```text
 python/synapse/
-├── rl/                              # 新增: RL 训练框架
+├── errors.py                        # 扩展 ExitCode 60/61/62 及 3 个结构化异常子类
+├── physics/                         # [新增 · Tier 2] 双轨物理验证与运动学合理性
 │   ├── __init__.py
-│   ├── flow_grpo.py                 # Flow-GRPO 在线 RL 训练器
-│   ├── reward_model.py              # 复合奖励模型
-│   ├── reward_scheduler.py          # Self-Paced 渐进式 Reward 调度
-│   ├── sde_explorer.py              # ODE→SDE 转换 + Wiener 探索
-│   ├── denoising_reduction.py       # 去噪步骤裁剪优化
-│   └── data_mining.py               # Multi-Seed + LocalDPO + DenseDPO 数据构造
-├── physics/                         # 新增: 物理模拟器接口
+│   ├── schemas.py                   # PhysicsEvalResult, SkeletonSequence, ZMPResult
+│   ├── skeleton_recovery.py         # SkeletonRecoveryProtocol + Humanoid53 + 可选 SMPL-X
+│   ├── kinematic_validator.py       # 关节限位 / Jerk / Y-up ZMP 裕度 / BVH 连续穿透深度
+│   ├── analytical_evaluator.py      # 零依赖纯 NumPy/aether_geo 默认物理评估器
+│   └── mujoco_evaluator.py          # 可选 [physics] 懒加载 MuJoCo 模拟器封装
+├── rl/                              # [新增 · Tier 3] 三轨 RL 引擎与闭环编排
 │   ├── __init__.py
-│   ├── smpl_recovery.py             # SMPL-X 体模型恢复
-│   ├── mujoco_evaluator.py          # MuJoCo 物理奖励评估
-│   └── kinematic_validator.py       # 运动学链验证
+│   ├── schemas.py                   # CandidateAsset, RewardResult, GRPOConfig, HackingReport
+│   ├── reward_model.py              # 四层 CompositeRewardModel + Profile 归一化 + 词典序屏障
+│   ├── reward_scheduler.py          # SelfPacedRewardScheduler (4轴 + 迟滞冷却 + 序列化)
+│   ├── hacking_detector.py          # 4信号 RewardHackingDetector + R5 自适应噪声响应
+│   ├── sde_explorer.py              # t: 0->1 前向 SDE 转换 + 维归一化对数似然 + 解析 KL
+│   ├── denoising_reduction.py       # 去噪时间步重要度裁剪调度
+│   ├── flow_grpo.py                 # 3阶段内存安全 FlowGRPOTrainer (支持 QLoRA & 断点续跑)
+│   ├── data_mining.py               # MultiSeedVariationMiner + 4信号 ActiveLearningSelector
+│   └── orchestrator.py              # 50场景无状态自演进闭环编排器
 ├── training/
-│   ├── losses.py                    # 现有 → 扩展 M-DPO mask 支持
-│   ├── ...
-│   └── local_dpo.py                 # 新增: LocalDPO region-aware loss
-├── rsi/
-│   ├── dual_verifier.py             # 现有 → 集成 PhyMotion 三轴
-│   ├── pair_builder.py              # 现有 → 对接 multi-seed mining
-│   ├── curriculum.py                # 现有 → 升级 self-paced
-│   └── ...
-└── datasets/                        # 新增: 外部数据集加载器
-    ├── __init__.py
-    ├── gso.py                       # Google Scanned Objects
-    ├── objaverse.py                 # Objaverse-XL
-    └── registry.py                  # 统一数据集注册表
+│   ├── losses.py                    # 扩展 DiffusionDPOLoss (M-DPO/LocalDPO/DenseDPO + parity)
+│   ├── local_dpo.py                 # [新增] 双轨 VaceAdapter MV2V / 程序化局部腐蚀构造
+│   ├── dense_dpo.py                 # [新增] 部分加噪对齐 + 4k+1 分段极性 + 光流分层
+│   ├── dataset_ingestion.py         # [新增] 复用 AssetRegistry 的 6 大外部 3D 数据集流式加载
+│   ├── feature_store.py             # 扩展成对分片 (.chosen_latent/.rejected_latent/masks)
+│   ├── trainer.py                   # 接通 mdpo/local_dpo/dense_dpo 与 R8 覆盖率守护
+│   └── backbone.py                  # 扩展成对分片训练循环
+├── adapters/lora/manifest.py        # 对齐 motion 类别 Diffusers blocks.*.attn1.* 白名单
+├── inspect/jev_critic.py            # 新增 compute_reward_score + Hi3DEval + EnsembleJevCritic
+├── metrics/
+│   ├── roundtrip.py                 # 新增 hausdorff_mm
+│   └── perceptual.py                # 新增 identity_embedding_sim
+├── recon/geometry/metrics.py        # 新增 compute_boundary_edge_ratio & extract_defect_face_mask
+├── bench/scenario.py & registry.py  # 新增 TANKS_AND_TEMPLES 与批量清单扫描
+├── cli/_rl.py & _lora.py & _app.py  # [Tier 4] synapse rl ... 与 lora train --mode ...
+└── pipeline/stages/rl.py            # [Tier 4] RFC 0039 JobBundleWorker 4 个无状态 Stage
 ```
 
-### 6.2 `synapse.rl.flow_grpo` 核心类
+### 6.2 Traceboard 低基数可观测性埋点
 
-```python
-@dataclass
-class FlowGRPOConfig:
-    """Flow-GRPO 训练配置。"""
-    
-    # 生成
-    num_candidates_per_group: int = 4       # N: 每组候选数
-    max_denoising_steps: int = 50           # 推理时完整步数
-    training_denoising_steps: int = 20      # 训练时裁剪步数 (2.5× 加速)
-    
-    # SDE 探索
-    sde_noise_scale: float = 0.1            # Wiener 过程噪声尺度
-    
-    # GRPO
-    clip_ratio: float = 0.2                 # PPO-clip ε
-    kl_penalty: float = 0.01               # KL 散度正则
-    
-    # Reward
-    reward_model: str = "composite"         # composite | geometric_only | neural_only
-    
-    # LoRA
-    lora_category: str = "control"          # 目标 LoRA 类别
-    lora_rank: int = 32
-    lora_alpha: int = 32
-    
-    # Curriculum
-    enable_self_paced: bool = True
-    phase_transition_threshold: float = 0.85
-
-
-class FlowGRPOTrainer:
-    """Flow-GRPO 在线 RL 训练器。
-    
-    将 Rectified Flow ODE 转换为等价 SDE 进行策略梯度计算。
-    使用组内优势估计 (GRPO) 替代 Critic 网络。
-    """
-    
-    def __init__(self, config: FlowGRPOConfig, ...): ...
-    
-    def train_step(self, prompts: list[str]) -> dict[str, float]:
-        """单步在线 RL 训练。
-        
-        1. ODE→SDE 探索: 生成 N 个候选
-        2. 渲染 + Composite Reward 评估
-        3. GRPO 组内优势估计
-        4. PPO-Clip 更新 LoRA 权重
-        """
-        ...
-    
-    def ode_to_sde(self, velocity_field: Callable, x_T: Tensor) -> list[Tensor]:
-        """将确定性 ODE 流转换为 SDE 路径，注入 Wiener 探索。"""
-        ...
-```
-
-### 6.3 `DiffusionDPOLoss` 扩展: Mask-Aware M-DPO
-
-对现有 `training/losses.py` 中的 `DiffusionDPOLoss` 进行向后兼容扩展：
-
-```python
-class DiffusionDPOLoss:
-    """扩展: 支持 face-level mask 和 region-aware loss。"""
-    
-    def __init__(self, beta: float = 500.0) -> None:
-        self.beta = beta
-    
-    def __call__(
-        self,
-        v_theta_w, v_theta_l, v_ref_w, v_ref_l,
-        target_w, target_l,
-        mask: Tensor | None = None,          # 新增: M-DPO face mask
-        region_masks: list[Tensor] | None = None,  # 新增: LocalDPO region masks
-        step: int | None = None,
-    ) -> Tensor:
-        """
-        当 mask=None 且 region_masks=None 时，行为与现有完全一致 (全局 DPO)。
-        当 mask 提供时，执行 M-DPO (face-level)。
-        当 region_masks 提供时，执行 LocalDPO (region-aware)。
-        """
-        ...
-```
+所有新增核心类通过 [`synapse.observability.get_probe()`](../python/synapse/observability.py) 发射低基数标量与表格（严禁将 `prompt` 或动态 UUID 放入标签名）：
+- `rl/grpo/*`：`reward_mean`, `reward_std`, `advantage_abs_mean`, `kl_div`, `policy_loss`, `clip_fraction`, `sde_noise_scale`, `rejected_ratio`, `curriculum_phase`
+- `rl/reward/*`：`layer0_pass_rate`, `geom_score`, `texture_score`, `physics_score`, `neural_score`
+- `rl/hacking/*`：`spike_z_score`, `det_neural_corr`, `diversity_lpips`, `hacking_triggered`
+- `physics/*`：`zmp_margin_m`, `penetration_depth_mm`, `kinematic_plausibility`, `sim_time_ms`
 
 ---
 
-## 7. 训练闭环流水线
+## 7. 质量保障、防坍塌红线 (`R1–R8`) 与四信号检测器
 
-### 7.1 完整 RL-Augmented RSI 流水线
+### 7.1 Anti-Collapse 红线全集 (`R1–R8`)
 
-```mermaid
-flowchart TD
-    START["场景配置<br>(30 baseline + DR)"] --> GEN["多种子候选生成<br>(N=4~8 per prompt)"]
-    GEN --> RENDER["FGPP 多通道渲染<br>(fulgur headless)"]
-    RENDER --> REWARD["复合奖励评估<br>L0 Verifier → L1 Geometric<br>→ L2 Physics → L3 Neural"]
-    
-    REWARD --> BRANCH{"选择训练轨道"}
-    
-    BRANCH -->|"冷启动/数据足够"| T1["Track 1: 离线偏好<br>DPO / M-DPO / LocalDPO"]
-    BRANCH -->|"质量推高阶段"| T2["Track 2: 在线 GRPO<br>Flow-GRPO + Self-Paced"]
-    
-    T1 --> LORA["LoRA 权重更新<br>(5 类正交)"]
-    T2 --> LORA
-    
-    LORA --> GATE["Promotion Gate<br>4 条件合取 + Quarantine"]
-    
-    GATE -->|"PASS"| DEPLOY["部署新 LoRA checkpoint"]
-    GATE -->|"FAIL"| QUARANTINE["隔离 + 失败归因<br>→ 定向数据补充"]
-    
-    QUARANTINE --> GEN
-    DEPLOY --> EVAL["Synapse-Bench 30 场景<br>零回归验证"]
-    EVAL -->|"全绿"| MERGE["合入 MultiLoRAManager"]
-    EVAL -->|"回归"| ROLLBACK["正交 LoRA 回滚"]
-```
+| 编号 | 红线名称 | 强制执行点与阈值 | 违规动作 |
+| :---: | :--- | :--- | :--- |
+| **R1** | 禁止纯神经回声室 | `CompositeRewardModel` Layer 0 词典序最高优先级 | `hard_veto=-1.0` / `grpo_shaped<=-0.5` |
+| **R2** | $\ge 20\%$ 历史黄金锚点 | `MultiSeedVariationMiner` 结果必须经过 `PreferenceDatasetBuilder` | 不足直接抛 `ContractValidationError(10)` |
+| **R3** | 正交 LoRA 50 场景单调晋升 | `evaluate_monotonic_promotion(min_scenarios=50)` + `record_quarantine` | 未达标抛 `QualityGateError(40)` 并隔离 |
+| **R4** | 诚实度量门禁 | `profiles.py` 阈值单向锁定，禁止忽略 NaN/空分数 | `evaluate_gate` 缺键即判 FAIL |
+| **R5** | Reward-Aware 自适应噪声 | 组内成对 LPIPS/DINOv2 均值 $< \tau_{\text{div}}$ 时自动放大 SDE $a_t$ | 持续坍塌交由 R6 紧急熔断 |
+| **R6** | 四信号 Reward Hacking 熔断 | 见 §7.2 `RewardHackingDetector` | 抛 `RewardHackingError(60)` 并冻结权重 |
+| **R7** | 运动偏置 (Motion Bias) 对冲 | `DenseDPO` 光流能量分层 + 低运动能量样本惩罚 | 防止模型学会静止偷懒 |
+| **R8** | 局部过拟合防护 | `M-DPO`/`LocalDPO` 掩码覆盖率必须落入 `[0.01, 0.65]`；单区域连续步数 $\le \text{max\_region\_steps}$ | 越界混入全局背景正则或拒收坏样本 |
 
-### 7.2 分阶段落地路线
+### 7.2 四信号 `RewardHackingDetector` 算法规范 (`RV-RL12`)
 
-| 阶段 | 时间线 | 交付物 | 前置条件 |
-|---|---|---|---|
-| **Phase 0: M-DPO 扩展** | M64 (2 周) | `DiffusionDPOLoss` mask 参数 + face mask 生成器 | 现有代码即可 |
-| **Phase 1: LocalDPO** | M65 (2 周) | `local_dpo.py` + 自动负样本构造 | Phase 0 |
-| **Phase 2: Composite Reward** | M66 (3 周) | `rl/reward_model.py` + `reward_scheduler.py` | 现有 metrics 模块 |
-| **Phase 3: Flow-GRPO** | M67-68 (4 周) | `rl/flow_grpo.py` + `sde_explorer.py` | Phase 2 + GPU (A100) |
-| **Phase 4: PhyMotion** | M69 (3 周) | `physics/mujoco_evaluator.py` + SMPL recovery | MuJoCo 依赖 |
-| **Phase 5: 外部数据集** | M70 (2 周) | `datasets/gso.py` + `objaverse.py` | 存储 + 下载带宽 |
-| **Phase 6: Self-Paced Curriculum** | M71 (2 周) | 升级 `rsi/curriculum.py` | Phase 2+3 实跑数据 |
+`RewardHackingDetector.evaluate(reward_history, component_history, kl_history, diversity_history, current_phase)` 在跳过 `warmup_steps=20` 与升阶后 `cooldown_steps=10` 后评估以下四路信号，任一主信号触发或两路辅助信号协同触发即判定 `is_hacking=True`（返回 `HackingReport` 与明确归因）：
+1. **MAD 鲁棒尖峰检测**：计算滑动窗口内历史奖励中位数 $m$ 与中位数绝对偏差 $\text{MAD}$，当最新分满足 $(R_t - m) / \max(1.4826 \cdot \text{MAD}, 10^{-4}) > 4.0$ 时置位 `spike_alert`；
+2. **Goodhart 确定性/神经背离检测**：计算近期窗口内 `neural` 分数斜率为正且与确定性物理几何分（`geom + physics`）的 Spearman/Pearson 相关系数 $< -0.3$ 时置位 `goodhart_divergence`（典型表现：视觉 VLM 分飙升但网格出现穿插/破洞或几何漂移）；
+3. **KL 散度失控检测**：`EMA(kl_div) > max_kl_threshold`（默认 `0.15`）连续持续 `patience >= 3` 步时置位 `kl_runaway`；
+4. **多样性坍塌检测**：组内 $N$ 候选两两平均感知距离（`lpips` / `dino_cosine_sim` 补数）低于下限（如 `< 0.05`）时先触发 **R5 降噪抑制信号**（`recommend_boost_noise=True`），若放大噪声后连续 `3` 步仍无恢复则置位 `diversity_collapse`。
 
 ---
 
-## 8. 质量保障与防坍塌机制
+## 8. CLI、RFC 0039 `JobBundleWorker`、退出码与 Colab `E7`
 
-### 8.1 Anti-Collapse 红线 (从 RSI Flywheel 继承 + 扩展)
-
-| 编号 | 红线 | 执行机制 | 新增/继承 |
-|---|---|---|---|
-| R1 | **禁止纯神经回声室** | Layer 0 编程化验证器一票否决 | 继承 |
-| R2 | **≥20% 历史 golden anchor** | `PreferenceDatasetBuilder` 强制检查 | 继承 |
-| R3 | **正交 LoRA checkpoint 回滚** | promotion gate 4 条件合取失败 → 隔离 | 继承 |
-| R4 | **诚实度量门禁** | 阈值只升不降 | 继承 |
-| R5 | **Reward-Aware 噪声采样** | GRPO 中注入 reward-aware 噪声防止 mode collapse | **新增** |
-| R6 | **Reward Hacking 检测** | 监控 reward 异常飙升 + composite 各维度相关性 | **新增** |
-| R7 | **Motion Bias 对冲** | DenseDPO 对齐对构造 + 时间分段粒度 | **新增** |
-| R8 | **局部过拟合防护** | M-DPO/LocalDPO mask 覆盖率监控，单 region 训练步数上限 | **新增** |
-
-### 8.2 Reward Hacking 检测器
-
-```python
-class RewardHackingDetector:
-    """监控 reward 异常行为，防止策略找到 reward 漏洞。"""
-    
-    def check(self, reward_history: list[float], component_history: dict[str, list[float]]) -> bool:
-        """返回 True 表示检测到 reward hacking。"""
-        
-        # 1. Reward 异常飙升检测
-        if self._detect_spike(reward_history, threshold=3.0):
-            return True
-        
-        # 2. 单维度暴涨 + 其他维度停滞
-        for name, hist in component_history.items():
-            others = {k: v for k, v in component_history.items() if k != name}
-            if self._detect_spike(hist) and all(self._is_stagnant(v) for v in others.values()):
-                return True
-        
-        # 3. Diversity collapse (生成输出趋同)
-        # ... (监控生成样本的 pairwise LPIPS 均值)
-        
-        return False
-```
-
----
-
-## 9. CLI 扩展
+### 8.1 CLI 子命令契约（向后兼容 + `--mode` 优先级）
 
 ```bash
-# 新增 CLI 子命令
-synapse rl train-grpo          # 在线 Flow-GRPO 训练
-synapse rl mine-pairs          # Multi-Seed Variation Mining
-synapse rl construct-local     # LocalDPO 负样本自动构造
-synapse rl eval-reward         # 复合奖励模型评估
-synapse rl schedule            # Self-Paced Curriculum 状态查询
+# 新增 RL 主命令树 (cli/_rl.py)
+synapse rl train-grpo       --config <json_or_path> --prompts <file> [--base-model <dir> | --mock-backbone] [--use-qlora] [--resume <ckpt>] --output <dir> [--json]
+synapse rl mine-pairs       --prompts <file> --golden-file <jsonl> --output <jsonl> [--num-candidates 8] [--min-margin 0.15] [--mock-backbone] [--json]
+synapse rl construct-local  --input <dir> --output <dir> [--mode procedural_artifact|model_inpaint] [--json]
+synapse rl eval-reward      --input <manifest_or_dir> [--phase 1|2|3] [--physics-backend analytical|mujoco] [--json]
+synapse rl schedule         [--state <json>] [--geom 0.86 --texture 0.72 --physics 0.75] [--json]
 
-# 现有命令增强
-synapse lora train --mode=dpo          # (现有) 离线 DPO
-synapse lora train --mode=mdpo         # (新增) Face-Level M-DPO
-synapse lora train --mode=local-dpo    # (新增) Region-Aware LocalDPO
-synapse lora train --mode=dense-dpo    # (新增) Segment-Level DenseDPO
-synapse lora train --mode=grpo         # (新增) 在线 Flow-GRPO
-
-# 确定性退出码 (新增)
-# 60: RL reward hacking 检测触发紧急停止
-# 61: GRPO 组内候选全部被 Layer 0 否决 (无有效 advantage)
-# 62: 物理模拟器超时或崩溃
+# 增强现有 LoRA 训练命令 (cli/_lora.py)
+# 优先级规则: 当显式传递 --mode 时覆盖 --config JSON 中的 loss_mode；未传 --mode 时读取 config["loss_mode"]（默认 "sft"）。
+synapse lora train --mode={sft,dpo,mdpo,local-dpo,dense-dpo,grpo} --config '{"category":"control"}' ...
 ```
 
----
+### 8.2 RFC 0039 `JobBundleWorker` Stages 与退出码 (`60 / 61 / 62`)
 
-## 10. 与上下游 RFC 的交叉依赖
+在 `synapse.pipeline.stages.rl` 注册 4 个标准无状态 Stage：`rl_mine_pairs`、`rl_construct_local`、`rl_eval_reward`、`rl_train_grpo`，供 Go `render-farm` 调度器通过 `JobBundle` 单步唤起。新增确定性退出码及 `render-farm` 恢复策略：
 
-| RFC | 交互点 | 本 RFC 新增需求 |
-|---|---|---|
-| **RFC-0060 (Inverse Rendering)** | 逆向重建 3D 资产 → 生成 paired training data | 重建质量门禁输出 → Reward Layer 1 |
-| **RFC-0061 (Local Refinement)** | 512×512 ROI tiled bypass → LocalDPO region mask | 共用 `scalpel` 缝合 + ACEScg 混合 |
-| **RFC-0062 (Closed Loop)** | 3D guide → video gen → inverse rendering 闭环 | 闭环产出 material-aligned 资产 → 训练数据增强 |
-| **RFC-0063 (Testing)** | Tier-0 wire contracts → Verifiable Reward Layer 0 | RL 训练测试扩展至 Tier-2 循环 |
-| **RFC-0044 (Whitebox)** | 白模顶点数 ≥1500 + 铰接四肢 | SMPL-X 恢复前置验证 |
+| 退出码 | 枚举名 (`ExitCode`) | 异常类 (`synapse.errors`) | `agent_fix_hint` 与上游恢复策略 |
+| :---: | :--- | :--- | :--- |
+| **`60`** | `RL_REWARD_HACKING` | `RewardHackingError` | 立即冻结并回滚至上一通过 Promotion Gate 的 LoRA checkpoint，收紧 KL 惩罚系数 `kl_penalty` 或下调 `sde_noise_scale` |
+| **`61`** | `RL_ALL_REJECTED` | `EmptyAdvantageGroupError` | 当前组内所有生成候选均未通过 Layer-0 确定性物理/拓扑门禁；切换 `grpo_shaped` 词典序惩罚或补充冷启动 SFT/M-DPO 轮次 |
+| **`62`** | `PHYSICS_SIM_FAILURE` | `PhysicsSimulationError` | 物理仿真器（如 MuJoCo）触发数值爆炸或超时；自动回退至 `analytical` 解析 Oracle 或丢弃损坏骨架轨迹 |
 
----
+### 8.3 Colab 硬件显存预算与 `E7` 断点续跑规范 (`RV-RL17`)
 
-## 11. 关键设计决策总结
+遵循 [`AGENTS.md §2`](../AGENTS.md#L56-L70) 及 Google Colab SSOT V2.0 铁律（数据落盘 `/content/drive/MyDrive/dervgen/work/{user}/synapse/{date}/{job_id}/`，禁止污染 MyDrive 根目录，计算与存储分离至 `/content/` NVMe，`SIGTERM` 捕获保存 `state.json`，结尾必调 `runtime.unassign()`）：
 
-| 决策 | 推荐方案 | 理由 |
-|---|---|---|
-| **RL 算法** | GRPO (非 PPO) | 无需独立 Critic；显存高效；2025-2026 视觉生成 SOTA |
-| **奖励模型** | 四层复合 (验证器 + 几何 + 物理 + VLM) | 多目标覆盖 + 编程化验证一票否决 |
-| **偏好数据** | 合成 (multi-seed + degradation) + 选择性人工标注 | 可规模化；人工数据仅用于校准 |
-| **Flow 集成** | ODE→SDE 转换 (Flow-GRPO 范式) | 与 rectified flow backbone 原生兼容 |
-| **局部 vs 全局** | Face-level (M-DPO) + Region-level (LocalDPO) | 避免全局 loss 忽略局部缺陷 |
-| **课程学习** | Self-Paced Progressive (几何→纹理→物理) | 防止 reward hacking + mode collapse |
-| **多样性保护** | Reward-aware 噪声采样 (DreamReward++ 范式) | 维持生成多样性 |
+| GPU 节点 | 显存 | 支持模型规模 | 强制优化组合 | `num_candidates` ($N$) | `training_steps` |
+| :--- | :---: | :--- | :--- | :---: | :---: |
+| **T4** | 16 GB | 仅 `1.3B` 轻量验证 / CPU Mock | `4-bit NF4 QLoRA` + `grad_ckpt` + `bf16/fp16` + 逐候选微批 | `2~4` | `10` |
+| **L4** | 24 GB | `Wan 2.1 1.3B` 在线 GRPO | `4-bit NF4 QLoRA` + `Denoising Reduction (20/50)` + 参考权重禁用态复用 | `4` | `16~20` |
+| **A100** | 40 / 80 GB | `Wan 2.1 1.3B / 14B` 全闭环 (`E7`) | `14B` 需开启 `NF4 QLoRA + CPU Optimizer Offload`；`1.3B` 全速原生 `bf16` | `4~8` | `20` |
 
----
-
-> [!IMPORTANT]
-> **下一步行动**：本 RFC 需要团队评审后确认 Phase 0-6 的落地优先级。建议从 Phase 0 (M-DPO mask 扩展) 开始，因为它是对现有 `DiffusionDPOLoss` 的最小增量修改，可以立即在 CPU mock 环境中验证。
+**`E7` 双阶段闭环实验验收**：
+- `scripts/run_cpu_verification.py --exp E7`：在无 GPU 环境下验证 M-DPO → LocalDPO → DenseDPO → CompositeReward → Flow-GRPO (Mock DiT) → `RewardHackingDetector` → `DualVerifier` + `PromotionGate` 全链闭环且 `Var(loss)` / 权重梯度真实发生非零更新。
+- `scripts/colab_runner.py --exp E7`：在 Colab GPU 执行真实 `Wan2.1-1.3B` QLoRA 在线 GRPO 烟测，验证 Drive 断点恢复与主动资源释放。
