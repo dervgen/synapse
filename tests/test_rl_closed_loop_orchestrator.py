@@ -148,3 +148,40 @@ def test_orchestrator_fails_closed_without_baseline_or_on_nan_hacking() -> None:
             candidate_report=_make_report(50, delta=0.02),
             group_rewards=[float("nan"), 0.5],
         )
+
+
+def test_orchestrator_runs_online_flow_grpo_step_end_to_end() -> None:
+    """Orchestrator drives FlowGRPOTrainer.train_step online when module and noise supplied."""
+    import torch
+    from synapse.rl.flow_grpo import FlowGRPOConfig, FlowGRPOTrainer
+    from synapse.training.backbone import build_mock_dit_backbone, resolve_target_modules
+    from synapse.training.trainer import LoRATrainConfig, StatelessLoRATrainer
+
+    model = build_mock_dit_backbone(dim=16)
+    lora_trainer = StatelessLoRATrainer(LoRATrainConfig(category="motion", rank=4))
+    lora_trainer.inject_lora(model, resolve_target_modules(model, "motion"))
+    lora_trainer.freeze_backbone(model)
+
+    grpo = FlowGRPOTrainer(FlowGRPOConfig(group_size=2, rollout_steps=2, seed=7))
+    orch = RLRSIClosedLoopOrchestrator(
+        RLRSILoopConfig(category="motion", min_scenarios=50),
+        baseline_report=_make_report(50, base=0.70, sha="base"),
+        grpo_trainer=grpo,
+    )
+    noise = torch.randn(1, 16)
+    summary = orch.run_round(
+        round_idx=1,
+        mode="grpo",
+        candidate_weights_id="v1_online",
+        candidate_report=_make_report(50, base=0.70, delta=0.04, sha="v1"),
+        module=model,
+        base_noise=noise,
+        group_rewards=[0.8, 0.6],
+        neural_score=0.75,
+        phys_geom_score=0.72,
+        layer0_pass_rate=0.9,
+        motion_amplitude=0.1,
+    )
+    assert summary.grpo_summary is not None
+    assert summary.grpo_summary["step"] == 1
+    assert summary.promoted is True

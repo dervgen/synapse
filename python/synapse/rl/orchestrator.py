@@ -25,6 +25,7 @@ from synapse.rl.schemas import (
     RLRolloutSample,
     SchedulerConfig,
 )
+from synapse.rl.sde_explorer import SDETrajectory
 from synapse.rsi.pair_builder import PreferencePair
 from synapse.rsi.promotion_gate import (
     BenchReport,
@@ -115,10 +116,10 @@ class RLRSIClosedLoopOrchestrator:
         rollout_groups: Sequence[Sequence[RLRolloutSample]] | None = None,
         golden_pairs: Sequence[PreferencePair] | None = None,
         module: Any | None = None,
-        prompts: Sequence[str] | None = None,
-        rollout_fn: Callable[[Any, str, int], Any] | None = None,
-        eval_fn: Callable[[Any, str], tuple[float, Any]] | None = None,
-        optimizer: Any | None = None,
+        base_noise: Any | None = None,
+        condition_batch: dict[str, Any] | None = None,
+        candidate_builder: Callable[[SDETrajectory, int], dict[str, Any]] | None = None,
+        reference: dict[str, Any] | None = None,
         group_rewards: Sequence[float] | None = None,
         neural_score: float = 0.0,
         phys_geom_score: float = 0.0,
@@ -168,33 +169,30 @@ class RLRSIClosedLoopOrchestrator:
             )
 
         grpo_summary: dict[str, Any] | None = None
-        if mode == "grpo" and module is not None and prompts is not None:
+        if mode == "grpo" and module is not None and base_noise is not None:
             if self.grpo_trainer is None:
                 raise ContractValidationError(
-                    "mode='grpo' with module/prompts requires an active grpo_trainer.",
+                    "mode='grpo' with module/base_noise requires an active grpo_trainer.",
                     agent_fix_hint="Provide grpo_trainer=... to RLRSIClosedLoopOrchestrator.",
                 )
-            if rollout_fn is None or eval_fn is None:
-                raise ContractValidationError(
-                    "mode='grpo' online step requires both rollout_fn and eval_fn.",
-                    agent_fix_hint="Pass rollout_fn and eval_fn callables to run_round().",
-                )
-            step_res = self.grpo_trainer.step(
+            step_res = self.grpo_trainer.train_step(
                 module,
-                prompts,
-                rollout_fn=rollout_fn,
-                eval_fn=eval_fn,
-                optimizer=optimizer,
+                base_noise,
+                condition_batch=condition_batch,
+                candidate_builder=candidate_builder,
+                reference=reference,
                 step=round_idx,
-                scheduler=self.scheduler,
             )
             grpo_summary = {
                 "step": step_res.step,
                 "loss": step_res.loss,
                 "mean_reward": step_res.mean_reward,
+                "reward_std": step_res.reward_std,
+                "layer0_pass_rate": step_res.layer0_pass_rate,
                 "mean_kl": step_res.mean_kl,
-                "skipped_zero_variance": step_res.skipped_zero_variance,
-                "updated": step_res.updated,
+                "clip_fraction": step_res.clip_fraction,
+                "skipped": step_res.skipped,
+                "skip_reason": step_res.skip_reason,
             }
 
         # 3. Evaluate candidate across 50-scenario benchmark suite
