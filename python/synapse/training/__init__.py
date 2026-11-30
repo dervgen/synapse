@@ -27,6 +27,13 @@ from synapse.training.bucketing import (
     detect_cuda_vram_gb,
     snap_to_frame_bucket,
 )
+from synapse.training.dataset_ingestion import (
+    EXTERNAL_CORPUS_CATALOG,
+    CorpusIngestionResult,
+    CorpusProvenanceRecord,
+    ExternalCorpusIngestor,
+    list_supported_external_sources,
+)
 from synapse.training.dense_dpo import (
     DenseDPOAlignedPair,
     DenseDPOAligner,
@@ -125,4 +132,9 @@ __all__ = [
     "LoRAGateThresholds",
     "LoRAEvaluationReport",
     "package_and_gate_lora_bundle",
+    "EXTERNAL_CORPUS_CATALOG",
+    "CorpusIngestionResult",
+    "CorpusProvenanceRecord",
+    "ExternalCorpusIngestor",
+    "list_supported_external_sources",
 ]

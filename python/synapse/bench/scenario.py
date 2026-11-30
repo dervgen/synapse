@@ -41,6 +41,7 @@ class AssetSource(StrEnum):
     ABO = "abo"
     OMNIOBJECT3D = "omniobject3d"
     THINGI10K = "thingi10k"
+    TANKS_AND_TEMPLES = "tanks_and_temples"
     LOCAL = "local"
     REGISTRY = "registry"
 
@@ -52,6 +53,7 @@ EXTERNAL_ASSET_SOURCES: frozenset[AssetSource] = frozenset(
         AssetSource.ABO,
         AssetSource.OMNIOBJECT3D,
         AssetSource.THINGI10K,
+        AssetSource.TANKS_AND_TEMPLES,
     }
 )
 

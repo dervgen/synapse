@@ -22,6 +22,11 @@ from synapse.rl.hacking_detector import (
     HackingDetectorConfig,
     RewardHackingDetector,
 )
+from synapse.rl.orchestrator import (
+    RLRSIClosedLoopOrchestrator,
+    RLRSILoopConfig,
+    RLRSIRoundSummary,
+)
 from synapse.rl.reward_model import CompositeRewardModel
 from synapse.rl.reward_scheduler import (
     REWARD_WEIGHT_KEYS,
@@ -62,6 +67,9 @@ __all__ = [
     "LayerVerdict",
     "MultiSeedVariationMiner",
     "PreferencePairRecord",
+    "RLRSIClosedLoopOrchestrator",
+    "RLRSILoopConfig",
+    "RLRSIRoundSummary",
     "RLRolloutSample",
     "RLTrack",
     "RewardHackingDetector",
