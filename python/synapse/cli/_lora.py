@@ -139,6 +139,7 @@ def _cmd_lora_train(
             "local_dpo": "local_dpo",
             "dense-dpo": "dense_dpo",
             "dense_dpo": "dense_dpo",
+            "grpo": "grpo",
         }
         config_dict["loss_mode"] = mode_map.get(str(cli_mode), str(cli_mode))
     elif isinstance(config_dict.get("loss_mode"), str):
@@ -221,6 +222,25 @@ def _cmd_lora_train(
         steps_completed, final_loss = run_lora_shard_training(
             trainer, model, shard_paths, validated.max_steps
         )
+    elif validated.loss_mode == "grpo":
+        from synapse.rl.flow_grpo import FlowGRPOConfig, FlowGRPOTrainer
+
+        grpo_cfg = FlowGRPOConfig(
+            group_size=max(2, int(config_dict.get("group_size", 2))),
+            rollout_steps=max(2, int(config_dict.get("rollout_steps", 4))),
+            lr=validated.lr_spatial,
+        )
+        grpo_trainer = FlowGRPOTrainer(grpo_cfg)
+        model_dim = int(getattr(model, "_dim", 64))
+        target_steps = min(validated.max_steps, 5)
+        for step in range(target_steps):
+            grpo_res = grpo_trainer.train_step(
+                model,
+                torch.randn(1, model_dim),
+                step=step,
+            )
+            final_loss = float(grpo_res.loss)
+            steps_completed += 1
     else:
         # Synthetic training loop when --mock-backbone is used without shards
         target_steps = min(validated.max_steps, 10)
@@ -562,7 +582,16 @@ def register_lora_subparser(
     )
     lora_train.add_argument(
         "--mode",
-        choices=["sft", "dpo", "mdpo", "local-dpo", "dense-dpo", "local_dpo", "dense_dpo"],
+        choices=[
+            "sft",
+            "dpo",
+            "mdpo",
+            "local-dpo",
+            "dense-dpo",
+            "local_dpo",
+            "dense_dpo",
+            "grpo",
+        ],
         default=None,
         help="Training objective mode (overrides --config loss_mode)",
     )

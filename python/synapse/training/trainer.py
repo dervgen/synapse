@@ -62,7 +62,7 @@ class LoRATrainConfig(BaseModel):
     max_steps: int = Field(default=1000, ge=1)
     grad_accum_steps: int = Field(default=1, ge=1)
     mixed_precision: Literal["fp32", "fp16", "bf16"] = "bf16"
-    loss_mode: Literal["sft", "dpo", "mdpo", "local_dpo", "dense_dpo"] = "sft"
+    loss_mode: Literal["sft", "dpo", "mdpo", "local_dpo", "dense_dpo", "grpo"] = "sft"
     dpo_beta: float = Field(default=500.0, gt=0.0)
     dpo_background_weight: float = Field(default=0.05, ge=0.0, le=1.0)
     max_region_steps: int | None = Field(default=None, ge=1)

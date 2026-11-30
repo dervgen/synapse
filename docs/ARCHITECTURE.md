@@ -193,23 +193,31 @@ synapse/
 │   │   ├── pair_builder.py              # D_self / D_human 偏好对提纯与 >=20% L0 黄金锚点回放
 │   │   └── promotion_gate.py            # Synapse-Bench T1-T5 全量单调递增防退化准出守门器
 │   ├── training/                        # [Tier 3] 无状态 LoRA 离线特征预编码与 PEFT 训练核
-│   │   ├── feature_store.py             # 3D Causal VAE + T5 + FGPP Min-Depth 离线预编码与 WebDataset 打包
-│   │   ├── losses.py                    # Flow-Matching + Sobel 深度边缘对齐 + 参考锚定 DPO 损失
+│   │   ├── feature_store.py             # 3D Causal VAE + T5 + FGPP Min-Depth 离线预编码与 WebDataset 成对分片
+│   │   ├── losses.py                    # Flow-Matching + Sobel 深度边缘对齐 + 参考锚定 DPO / M-DPO 损失
+│   │   ├── local_dpo.py                 # 双轨时空局部腐蚀 (VaceAdapter / 程序化) 与 ROI 覆盖门禁
+│   │   ├── dense_dpo.py                 # 4k+1 段落化 / t:0->1 对齐 Dense-DPO 与 R7 静止惩罚
+│   │   ├── dataset_ingestion.py         # 6 大外部 permissive-license 3D 语料统一接入 (Objaverse/GSO/ABO/Omni/Thingi10K/T&T)
 │   │   ├── trainer.py                   # 5 类正交 LoRA 训练器
 │   │   └── packager.py                  # Safetensors 导出、Manifest 封装与准出门禁评估
 │   ├── rl/                              # [Tier 3] [SYN-RFC-0070] RL 增强奖励、防作弊、Flow-GRPO 与闭环飞轮
 │   │   ├── reward_model.py              # 四层词典序复合奖励 (L0 硬门禁 -> L1/L2 物理指标 -> L3 神经评判)
 │   │   ├── reward_scheduler.py          # 4 维自步进权重课程表 (迟滞 + 冷却状态机)
-│   │   └── hacking_detector.py          # 4 信号奖励破解检测与 R5 L0+L2 自动增权干预
+│   │   ├── hacking_detector.py          # 4 信号奖励破解检测与 R5 L0+L2 自动增权干预
+│   │   ├── denoising_reduction.py       # 降噪步约减与截断重要性权重调度
+│   │   ├── sde_explorer.py              # t:0->1 锁定 SDE 探索器与维均值 KL/对数似然比
+│   │   ├── flow_grpo.py                 # 三阶段内存安全在线 Flow-GRPO LoRA 训练器 (含 QLoRA 与微批梯度累积)
+│   │   ├── data_mining.py               # 多随机种子偏好对挖掘与 4 因子主动学习样本选择器
+│   │   └── orchestrator.py              # 50 场景 RL+RSI 闭环自演进与单调回滚总控编排器
 │   ├── generators/                      # [Tier 3] 数据集生成兼容垫片（委托 render_core.rasterizer，计划 v7.0.0 移除）
 │   ├── pipeline/                        # [Tier 4] 无状态单步 Worker 与离线评测串联器
 │   │   ├── bench_runner.py              # BenchPipelineRunner (本地/CI 场景串联与 Bundle 导出)
 │   │   ├── bundle_worker.py             # JobBundleWorker (消费 RFC 0039 bundle_manifest.json)
-│   │   └── stages/                      # 解耦的 Stage 适配器 (inspect.py, rsi.py, training.py)
+│   │   └── stages/                      # 解耦的 Stage 适配器 (inspect.py, rl.py, rsi.py, training.py)
 │   ├── viewer/                          # [Tier 4] 纯静态自包含 HTML 报告导出器 (零常驻服务)
 │   └── cli/                             # [Tier 4] 统一 CLI 路由层
 │       ├── _app.py                      # `synapse` 与 `synapse-bench` 双入口分发与参数树构建
-│       └── ...                          # 领域子命令处理器 (_fgpp, _worker, _lora, _inspect, _rsi, _recon, _refine)
+│       └── ...                          # 领域子命令处理器 (_fgpp, _worker, _lora, _rl, _inspect, _rsi, _recon, _refine)
 ├── tests/                               # 单元、跨语言黄金契约与端到端 Mock 回归套件 (1,480+ 测试全绿)
 └── scripts/
     ├── prepare_datasets.py               # FGPP 黄金数据集准备
@@ -225,7 +233,8 @@ synapse/
 | :--- | :--- | :--- | :--- |
 | **`synapse`** | `fgpp` | `synapse fgpp validate <dir> [--json]`<br/>`synapse fgpp inspect <dir> [--export-vis <out>] [--json]` | 校验 FGPP 15 通道 OpenEXR 与 metadata.json 规格 |
 | **`synapse`** | `worker` | `synapse worker run --bundle <manifest_or_dir> [--json]` | 消费 RFC 0039 JobBundle 执行单步计算并退出 |
-| **`synapse`** | `lora` | `synapse lora prepare-data --video <path> --fgpp-dir <dir> --output <wds> [--json]`<br/>`synapse lora train --config <yaml> --dataset <wds> --output <dir> [--json]`<br/>`synapse lora eval --lora-bundle <dir> --scenario <id> [--json]`<br/>`synapse lora merge --base <ckpt> --lora <dir:scale>... --output <ckpt> [--json]` | LoRA 潜空间分片打包、正交训练、评测与权重合并 |
+| **`synapse`** | `lora` | `synapse lora prepare-data --video <path> --fgpp-dir <dir> --output <wds> [--json]`<br/>`synapse lora train --config <json> --mode sft\|dpo\|mdpo\|local-dpo\|dense-dpo\|grpo [--json]`<br/>`synapse lora eval --lora-bundle <dir> --scenario <id> [--json]`<br/>`synapse lora merge --base <ckpt> --lora <dir:scale>... --output <ckpt> [--json]` | LoRA 潜空间分片打包、SFT/DPO/GRPO 训练、评测与权重合并 |
+| **`synapse`** | `rl` | `synapse rl eval-reward --sample-json <json> [--mode hard_veto\|grpo_shaped] [--json]`<br/>`synapse rl construct-local --strategy procedural\|model_inpaint [--json]`<br/>`synapse rl train-grpo --config <json> [--mock-backbone\|--base-model <p>] [--json]`<br/>`synapse rl mine-pairs --groups-json <json> [--golden-json <json>] [--json]`<br/>`synapse rl schedule --pass-rates <csv> [--r5-boost <k>] [--json]` | 4 层复合奖励评判、局部 DPO 构建、Flow-GRPO 在线微调、偏好对挖掘与课程调度 |
 | **`synapse`** | `inspect` | `synapse inspect align --ref-image <img> --mesh <glb> --output <pose.json> [--json]`<br/>`synapse inspect eval --ref-image <img> --mesh <glb> --camera <pose.json> [--json]`<br/>`synapse inspect refine --mesh <glb> --report <rep.json> --output <glb> [--json]`<br/>`synapse inspect export-rl-data --journal-dir <dir> --format dpo\|prm --output <jsonl> [--json]`<br/>`synapse inspect evaluate --input-dir <dir> --output-dir <dir> --gate-profile <p> [--json]` | 3D 资产多视角智能质检、精配准与自愈修线 |
 | **`synapse`** | `rsi` | `synapse rsi sample-curriculum --round <t> --count <n> --output <dir> [--json]`<br/>`synapse rsi verify --candidate-dir <dir> --fgpp-dir <dir> [--json]`<br/>`synapse rsi build-pairs --verified-dir <dir> --l0-golden <dir> --output <dir> [--json]`<br/>`synapse rsi gate-promote --baseline <json> --candidate <json> [--json]` | 课程域随机化采样、物理+PRM 双验算与单调晋级门禁 |
 | **`synapse`** | `recon` | `synapse recon invert-video --video <npy> [--output <dir>] [--target-faces N] [--fgpp-dir <dir>] [--json]`<br/>`synapse recon closed-loop --mesh <obj> --cameras <json> --video <npy> [--output <dir>] [--variant analytic_cpu\|cuda_ad_rgb] [--json]` | 视频逆向 3D 动态数字孪生与可微闭环反演 |
@@ -253,6 +262,10 @@ synapse/
 | `video_to_3d_invert` | `video_path`, `sam2_mask_dir`, `rig_type` | `character_asset.usda`, `canonical_mesh.obj`, PBR maps | `synapse.recon` |
 | `anatomical_refine` | `video_frames`, `fgpp_dir`, `anchor_gallery`, `command_ir[]` | `refined_video.mp4`, `refine_session.json`, `hard_negatives.jsonl` | `synapse.refine` |
 | `inverse_render_loop` | `mesh_obj`, `camera_traj`, `target_video`, `preroll_spec` | `optimized_pbr_maps/`, `patched_video.mp4`, `closed_loop_report.json` | `synapse.recon.loop` |
+| `rl_reward_eval` | `candidate` / `candidate_json`, `reference`, `mode` | `reward_report.json`, 4 层词典序拆解与 Layer-0 判决 | `synapse.rl` |
+| `rl_local_dpo_construct` | `video` (可选), `strategy`, `seed` | `pairs_dir/` (`chosen.npy`, `rejected.npy`, `region_masks.npy`) | `synapse.training` |
+| `rl_flow_grpo_train` | `category`, `rank`, `steps`, `base_model`/`mock_backbone` | `weights_dir/adapter_model.safetensors`, Flow-GRPO 步遥测 | `synapse.rl` |
+| `rl_pair_mine` | `rollout_groups` / `groups_json`, `min_margin` | `pairs.jsonl` (受 Layer-0 底线与 R2 黄金锚保护) | `synapse.rl` |
 
 ### 3.4 三级质量门禁统一阈值矩阵（Reconciled Quality Gate Profiles）
 

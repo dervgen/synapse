@@ -36,7 +36,7 @@ from synapse.errors import (
 )
 from synapse.fgpp import FGPPSequence, import_fgpp
 
-EXPERIMENTS: list[str] = ["e1", "e2", "e3", "e4"]
+EXPERIMENTS: list[str] = ["e1", "e2", "e3", "e4", "e7"]
 
 # Minimum required frames for E3 long-horizon scheduler verification.
 # The E3 experiment accesses frames[64] and expects >= 97 frames total.
@@ -566,6 +566,44 @@ def _verify_e6_real_video_twin(
     return metrics
 
 
+def _verify_e7_rl_augmented_lora(
+    checkpoint_dir: Path,
+    *,
+    mode: str = "mock",
+) -> dict[str, Any]:
+    """Run E7 SYN-RFC-0070 RL-augmented LoRA verification on CPU/Colab GPU."""
+    from scripts.run_cpu_verification import _verify_e7_rl_augmented_lora as _cpu_e7
+
+    summary = _cpu_e7()
+    summary["mode"] = mode
+
+    # Run optional 1-step FlowGRPOTrainer verification when torch is installed
+    try:
+        import torch
+        from synapse.rl.flow_grpo import FlowGRPOConfig, FlowGRPOTrainer
+        from synapse.training.backbone import build_mock_dit_backbone, resolve_target_modules
+        from synapse.training.trainer import LoRATrainConfig, StatelessLoRATrainer
+
+        model = build_mock_dit_backbone(dim=16)
+        lora_trainer = StatelessLoRATrainer(LoRATrainConfig(category="motion", rank=4, loss_mode="grpo"))
+        lora_trainer.inject_lora(model, resolve_target_modules(model, "motion"))
+        lora_trainer.freeze_backbone(model)
+        if mode == "real-gpu" and torch.cuda.is_available():
+            model = model.to("cuda")
+            noise = torch.randn(1, 16, device="cuda")
+        else:
+            noise = torch.randn(1, 16)
+        grpo = FlowGRPOTrainer(FlowGRPOConfig(group_size=2, rollout_steps=2, seed=42))
+        step_res = grpo.train_step(model, noise, step=0)
+        summary["grpo_step_loss"] = round(float(step_res.loss), 6)
+        summary["grpo_mean_reward"] = round(float(step_res.mean_reward), 6)
+    except ImportError:
+        summary["grpo_step_skipped"] = "torch_unavailable"
+
+    checkpoint_dir.mkdir(parents=True, exist_ok=True)
+    return summary
+
+
 def _sync_traceboard_to_drive(
     staging_dir: Path | None,
     drive_dir: Path | None,
@@ -758,6 +796,8 @@ def run_colab_suite(
                         res = _verify_e6_real_video_twin(
                             checkpoint_dir, video_path=video_path, mode="real-gpu"
                         )
+                    elif exp == "e7":
+                        res = _verify_e7_rl_augmented_lora(checkpoint_dir, mode="real-gpu")
                     else:
                         res = {"status": "PASS", "note": f"Stage {exp} completed"}
                 else:
@@ -778,6 +818,8 @@ def run_colab_suite(
                         res = _verify_e6_real_video_twin(
                             checkpoint_dir, video_path=video_path, mode="mock"
                         )
+                    elif exp == "e7":
+                        res = _verify_e7_rl_augmented_lora(checkpoint_dir, mode="mock")
                     else:
                         res = {"status": "PASS", "note": f"Stage {exp} completed"}
 
@@ -856,7 +898,7 @@ def main() -> int:
     )
     parser.add_argument(
         "--exp",
-        choices=["e1", "e2", "e3", "e4", "e6", "all"],
+        choices=["e1", "e2", "e3", "e4", "e6", "e7", "all"],
         default="all",
         help="Which experiment stage(s) to execute.",
     )

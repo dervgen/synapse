@@ -88,6 +88,9 @@ FGPP（Forward-Guided Production Package）是 3D CG 渲染引擎导出供神经
 | `30` | `BACKEND_UNAVAILABLE` | GPU 显存不足（OOM）、驱动不可达或缺少深度学习框架 | 降级分辨率/批量大小或切换至 CPU 验证模式 |
 | `40` | `QUALITY_GATE_FAILED` | 质量门禁不达标（如 PSNR/SSIM 不足或人体结构崩溃） | 调优引导权重或触发人工 HITL 精修工作流 |
 | `50` | `NOT_IMPLEMENTED` | 请求的特性、算子或阶段尚未实现（严禁假冒 0 退出） | 审查待实现桩函数或确认环境依赖 |
+| `60` | `REWARD_HACKING` | Reward HackingDetector 检出 Goodhart/NaN/退化或连续违例熔断 | 启用 Rule R5 增权 L0+L2，检查奖励曲线与 KL |
+| `61` | `EMPTY_ADVANTAGE_GROUP` | Flow-GRPO Rollout 组全空或全零方差退化组无法更新 | 扩大采样多样度、`group_size` 或检查硬门禁 |
+| `62` | `PHYSICS_SOLVER_FAILURE` | 物理仿真器（ZMP / MuJoCo）发散、NaN 或求解超限 | 缩小仿真步长 `dt` 或检查骨骼初始姿态穿模 |
 
 ---
 

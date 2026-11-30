@@ -11,7 +11,9 @@ Submodules:
     metrics     Cross-modal temporal, fidelity, and style metrics
     bench       Synapse-Bench evaluation dataset & scenarios
     inspect     3D asset inspection schemas & pose alignment
-    training    LoRA training pipeline
+    training    LoRA training pipeline & offline/external corpus ingestion
+    physics     Analytical Y-up ZMP, Humanoid-53 skeleton recovery & optional MuJoCo evaluation
+    rl          Composite rewards, self-paced curriculum, Flow-GRPO & RL+RSI closed-loop orchestration
     rsi         Recursive Self-Improvement flywheel
     recon       Video-to-3D inverse reconstruction & asset distillation
     refine      Local anatomical refinement & multi-model fusion
@@ -25,7 +27,7 @@ from __future__ import annotations
 import importlib
 from typing import TYPE_CHECKING
 
-__version__ = "6.1.0"
+__version__ = "7.0.0"
 
 # ---------------------------------------------------------------------------
 # PEP 562 lazy loading — all subpackages are imported on first access only.

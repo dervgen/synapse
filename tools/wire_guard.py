@@ -946,6 +946,87 @@ def _check_horizon15_contracts() -> list[str]:
     return errs
 
 
+def _check_horizon16_contracts() -> list[str]:
+    """Validate Horizon 16 (M65-M70, SYN-RFC-0070) RL/Physics exports, stages & v7.0.0 parity."""
+    import tomllib
+
+    errs: list[str] = []
+    try:
+        import synapse
+        import synapse.physics as phys_mod
+        import synapse.pipeline.stages
+        import synapse.rl as rl_mod
+        from synapse.bench.scenario import AssetSource
+        from synapse.errors import ExitCode
+        from synapse.pipeline.bundle_worker import get_registered_stages
+        from synapse.training.dataset_ingestion import list_supported_external_sources
+    except Exception as exc:
+        errs.append(f"Horizon 16 import failure: {exc}")
+        return errs
+
+    pyproject_ver = str(
+        tomllib.loads((_REPO_ROOT / "pyproject.toml").read_text(encoding="utf-8"))[
+            "project"
+        ]["version"]
+    )
+    if synapse.__version__ != pyproject_ver:
+        errs.append(
+            f"Version mismatch: synapse.__version__={synapse.__version__!r} vs pyproject.toml={pyproject_ver!r}"
+        )
+    parts = tuple(int(x) for x in synapse.__version__.split(".")[:3])
+    if parts < (7, 0, 0):
+        errs.append(f"Version {synapse.__version__!r} below Horizon 16 floor (7, 0, 0)")
+
+    if (
+        int(ExitCode.REWARD_HACKING) != 60
+        or int(ExitCode.EMPTY_ADVANTAGE_GROUP) != 61
+        or int(ExitCode.PHYSICS_SOLVER_FAILURE) != 62
+    ):
+        errs.append("ExitCode 60/61/62 mismatch for RL safety errors")
+
+    required_rl = (
+        "CompositeRewardModel",
+        "SelfPacedRewardScheduler",
+        "RewardHackingDetector",
+        "SDEExplorer",
+        "FlowGRPOTrainer",
+        "MultiSeedVariationMiner",
+        "ActiveLearningSelector",
+        "RLRSIClosedLoopOrchestrator",
+    )
+    missing_rl = [name for name in required_rl if not hasattr(rl_mod, name)]
+    if missing_rl:
+        errs.append(f"Missing Horizon 16 synapse.rl exports: {missing_rl}")
+
+    required_phys = (
+        "AnalyticalPhysicsEvaluator",
+        "MuJoCoPhysicsEvaluator",
+        "KinematicValidator",
+        "Humanoid53SkeletonFitter",
+        "RecoveredSkeleton",
+        "PhysicsEvaluationResult",
+    )
+    missing_phys = [name for name in required_phys if not hasattr(phys_mod, name)]
+    if missing_phys:
+        errs.append(f"Missing Horizon 16 synapse.physics exports: {missing_phys}")
+
+    if not hasattr(AssetSource, "TANKS_AND_TEMPLES") or len(list_supported_external_sources()) < 6:
+        errs.append("External corpus catalog missing Tanks & Temples or < 6 sources")
+
+    stages = set(get_registered_stages())
+    required_stages = {
+        "rl_reward_eval",
+        "rl_local_dpo_construct",
+        "rl_flow_grpo_train",
+        "rl_pair_mine",
+    }
+    missing_stages = sorted(required_stages - stages)
+    if missing_stages:
+        errs.append(f"Missing Horizon 16 RFC-0039 stages: {missing_stages}")
+
+    return errs
+
+
 # ---------------------------------------------------------------------------
 # CLI entry point
 # ---------------------------------------------------------------------------
@@ -1115,6 +1196,17 @@ def main(argv: list[str] | None = None) -> int:
             print(f"  FAIL: {e}")
     else:
         print("  OK: Horizon 15 bridges, FGPP helpers, and v6.1.0 parity verified")
+
+    # --- Section 8: Horizon 16 SYN-RFC-0070 RL/Physics & v7.0.0 gates ---
+    print()
+    print("=== Horizon 16 contract & v7.0.0 parity check ===")
+    h16_errors = _check_horizon16_contracts()
+    all_errors.extend(h16_errors)
+    if h16_errors:
+        for e in h16_errors:
+            print(f"  FAIL: {e}")
+    else:
+        print("  OK: Horizon 16 RL/Physics modules, stages, corpora, and v7.0.0 parity verified")
 
     print()
     if all_errors:

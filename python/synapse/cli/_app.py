@@ -31,6 +31,7 @@ from synapse.cli._refine import (
     dispatch_refine,
     register_refine_subparser,
 )
+from synapse.cli._rl import dispatch_rl, register_rl_subparser
 from synapse.cli._rsi import dispatch_rsi, register_rsi_subparser
 from synapse.cli._worker import (
     dispatch_worker,
@@ -56,6 +57,7 @@ def main_synapse(args: list[str] | None = None) -> int:
         synapse view [dataset] [--port ...] [--no-browser]
         synapse worker run --bundle <path> [--json]
         synapse lora prepare-data|train|eval|merge [--json]
+        synapse rl train-grpo|mine-pairs|construct-local|eval-reward|schedule [--json]
         synapse inspect mesh|align|eval|refine|export-rl-data [--json]
     """
     json_parent = get_json_parent_parser()
@@ -76,6 +78,7 @@ def main_synapse(args: list[str] | None = None) -> int:
     recon_parser = register_recon_subparser(subparsers, json_parent=json_parent)
     refine_parser = register_refine_subparser(subparsers, json_parent=json_parent)
     rsi_parser = register_rsi_subparser(subparsers, json_parent=json_parent)
+    rl_parser = register_rl_subparser(subparsers, json_parent=json_parent)
 
     raw_args = list(args) if args is not None else list(sys.argv[1:])
     is_json_in_raw = "--json" in raw_args
@@ -168,6 +171,8 @@ def main_synapse(args: list[str] | None = None) -> int:
             )
         elif parsed.command == "rsi":
             exit_code = dispatch_rsi(parsed, json_mode, trace_ctx, rsi_parser)
+        elif parsed.command == "rl":
+            exit_code = dispatch_rl(parsed, json_mode, trace_ctx, rl_parser)
         else:
             parser.print_help()
             exit_code = 0

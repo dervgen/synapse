@@ -452,6 +452,146 @@ def _verify_e5_whitebox_and_synapse_bench() -> dict[str, Any]:
     }
 
 
+def _verify_e7_rl_augmented_lora() -> dict[str, Any]:
+    """Verify E7 SYN-RFC-0070 RL-augmented LoRA CPU closed-loop contracts."""
+    from synapse.physics import AnalyticalPhysicsEvaluator
+    from synapse.rl import (
+        CompositeRewardConfig,
+        CompositeRewardModel,
+        MultiSeedVariationMiner,
+        RewardHackingDetector,
+        RLRolloutSample,
+        RLRSIClosedLoopOrchestrator,
+        RLRSILoopConfig,
+        SelfPacedRewardScheduler,
+    )
+    from synapse.rsi.promotion_gate import BenchReport, BenchScenarioScore
+    from synapse.training.dataset_ingestion import (
+        ExternalCorpusIngestor,
+        list_supported_external_sources,
+    )
+
+    # 1. Six external 3D corpora fallback resolution + Stage 0 checks
+    sources = list_supported_external_sources()
+    assert len(sources) == 6
+    ingestor = ExternalCorpusIngestor()
+    corpus_res = ingestor.ingest_all_corpora(allow_fallback=True, normalize=True)
+    total_ingested = sum(r.ingested_count for r in corpus_res.values())
+    assert total_ingested >= 6
+
+    # 2. Analytical Y-up ZMP physics evaluator + 4-layer CompositeRewardModel
+    phys_eval = AnalyticalPhysicsEvaluator()
+    skel_kpts = np.zeros((5, 16, 3), dtype=np.float32)
+    for t_i in range(5):
+        skel_kpts[t_i, :, 1] = 0.9
+        # Left & right feet anchored near ground plane y = 0.0
+        skel_kpts[t_i, 12, :] = [-0.15, 0.0, 0.0]
+        skel_kpts[t_i, 15, :] = [0.15, 0.0, 0.0]
+        skel_kpts[t_i, :, 0] += 0.005 * float(t_i)
+    zmp_res = phys_eval.evaluate(skeleton=skel_kpts)
+    assert np.isfinite(zmp_res.zmp_margin_m)
+
+    reward_model = CompositeRewardModel(CompositeRewardConfig(mode="grpo_shaped"))
+    good_bd = reward_model.evaluate(
+        {
+            "sample_id": "e7_good",
+            "metrics": {
+                "geom_score": 0.9,
+                "silhouette_iou": 0.95,
+                "non_manifold_edges": 0,
+                "zmp_margin_m": max(0.05, zmp_res.zmp_margin_m),
+            },
+        }
+    )
+    bad_bd = reward_model.evaluate(
+        {
+            "sample_id": "e7_bad",
+            "metrics": {"geom_score": 0.9, "non_manifold_edges": 3},
+        }
+    )
+    assert good_bd.layer0_passed is True
+    assert bad_bd.layer0_passed is False
+    assert good_bd.total_reward > bad_bd.total_reward
+
+    # 3. Scheduler + detector + miner + 50-scenario RLRSIClosedLoopOrchestrator
+    def _mk_report(base: float, delta: float, regress_first: bool = False) -> BenchReport:
+        scores: list[BenchScenarioScore] = []
+        for idx in range(50):
+            v = max(0.0, base - 0.1) if (regress_first and idx == 0) else base + delta
+            scores.append(
+                BenchScenarioScore(
+                    scenario_id=f"S{idx + 1:02d}",
+                    overall=v,
+                    geom=v,
+                    temporal=v,
+                    style=v,
+                    fgpp_fidelity=v,
+                )
+            )
+        mean_v = sum(s.overall for s in scores) / 50.0
+        return BenchReport(
+            overall_score=mean_v,
+            geom_score=mean_v,
+            temporal_score=mean_v,
+            style_score=mean_v,
+            fgpp_fidelity_score=mean_v,
+            scenarios=scores,
+            lora_sha256=f"e7_{delta}_{regress_first}",
+        )
+
+    orch = RLRSIClosedLoopOrchestrator(
+        RLRSILoopConfig(category="motion", min_scenarios=50),
+        baseline_report=_mk_report(0.70, 0.0),
+        active_weights_id="e7_base",
+        scheduler=SelfPacedRewardScheduler(),
+        hacking_detector=RewardHackingDetector(),
+        miner=MultiSeedVariationMiner(min_margin=0.05),
+    )
+    promote_round = orch.run_round(
+        round_idx=1,
+        mode="dpo",
+        candidate_weights_id="e7_cand_ok",
+        candidate_report=_mk_report(0.70, 0.05),
+        rollout_groups=[
+            [
+                RLRolloutSample(sample_id="a", prompt="walk", seed=1, reward=0.85, layer0_passed=True),
+                RLRolloutSample(sample_id="b", prompt="walk", seed=2, reward=0.35, layer0_passed=False),
+            ]
+        ],
+        group_rewards=[0.85, 0.35],
+        neural_score=0.75,
+        phys_geom_score=0.72,
+        layer0_pass_rate=0.90,
+        motion_amplitude=0.12,
+    )
+    rollback_round = orch.run_round(
+        round_idx=2,
+        mode="dpo",
+        candidate_weights_id="e7_cand_bad",
+        candidate_report=_mk_report(0.75, 0.04, regress_first=True),
+        group_rewards=[0.78, 0.50],
+        neural_score=0.76,
+        phys_geom_score=0.74,
+        layer0_pass_rate=0.88,
+        motion_amplitude=0.12,
+    )
+    assert promote_round.promoted is True
+    assert rollback_round.promoted is False
+    assert rollback_round.rolled_back is True
+    assert orch.active_weights_id == "e7_cand_ok"
+
+    return {
+        "status": "PASS",
+        "external_sources": len(sources),
+        "external_assets_ingested": total_ingested,
+        "good_reward": round(float(good_bd.total_reward), 6),
+        "bad_reward": round(float(bad_bd.total_reward), 6),
+        "promoted_round_ok": promote_round.promoted,
+        "rollback_round_ok": rollback_round.rolled_back,
+        "active_weights_id": orch.active_weights_id,
+    }
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
@@ -467,6 +607,12 @@ def main() -> int:
         default=Path("data/manifests/ubuntu24_cpu_verification_report.json"),
         dest="report_out",
         help="Path to write JSON verification report.",
+    )
+    parser.add_argument(
+        "--exp",
+        choices=["all", "e1", "e2", "e3", "e4", "e5", "e7"],
+        default="all",
+        help="Select verification experiment stage (default: all). Pass --exp e7 for standalone RL verification without EXR golden datasets.",
     )
     parser.add_argument(
         "--traceboard",
@@ -514,70 +660,94 @@ def main() -> int:
 
     t0 = time.time()
     try:
-        dir_b_17f = args.dataset_root / "track_b_fulgur" / "course_102_pbr_17f"
-        dir_b_97f = args.dataset_root / "track_b_fulgur" / "course_102_pbr_97f"
-        dir_a_17f = args.dataset_root / "track_a_caelum" / "cornell_spheres_17f"
-
-        bundle_tar = args.dataset_root / "synapse_colab_bundle_v1.tar.gz"
-        if not dir_b_17f.exists() and bundle_tar.is_file():
-            print(f"Extracting {bundle_tar} -> {args.dataset_root} ...")
-            with tarfile.open(bundle_tar, "r:gz") as tar:
-                tar.extractall(path=args.dataset_root, filter="data")
-
-        # SHA-256 manifest verification of EXR frame files BEFORE decoding EXR bytes
-        # (fail-closed if checked == 0 or any file is tampered/missing -> exit code 20)
+        need_fgpp = args.exp in ("all", "e1", "e2", "e3", "e4")
         sha_results: dict[str, dict[str, Any]] = {}
         sha_checked_total = 0
         sha_failures_total = 0
-        for label, ddir in [
-            ("track_b_17f", dir_b_17f),
-            ("track_b_97f", dir_b_97f),
-            ("track_a_17f", dir_a_17f),
-        ]:
-            sha_res = _check_manifest_sha256(ddir)
-            sha_results[label] = sha_res
-            sha_checked_total += int(sha_res["checked"])
-            sha_failures_total += int(sha_res["failed"])
-            if sha_res["checked"] > 0:
+        seq_b_17f: FGPPSequence | None = None
+        seq_b_97f: FGPPSequence | None = None
+        seq_a_17f: FGPPSequence | None = None
+
+        if need_fgpp:
+            dir_b_17f = args.dataset_root / "track_b_fulgur" / "course_102_pbr_17f"
+            dir_b_97f = args.dataset_root / "track_b_fulgur" / "course_102_pbr_97f"
+            dir_a_17f = args.dataset_root / "track_a_caelum" / "cornell_spheres_17f"
+
+            bundle_tar = args.dataset_root / "synapse_colab_bundle_v1.tar.gz"
+            if not dir_b_17f.exists() and bundle_tar.is_file():
+                print(f"Extracting {bundle_tar} -> {args.dataset_root} ...")
+                with tarfile.open(bundle_tar, "r:gz") as tar:
+                    tar.extractall(path=args.dataset_root, filter="data")
+
+            # SHA-256 manifest verification of EXR frame files BEFORE decoding EXR bytes
+            # (fail-closed if checked == 0 or any file is tampered/missing -> exit code 20)
+            for label, ddir in [
+                ("track_b_17f", dir_b_17f),
+                ("track_b_97f", dir_b_97f),
+                ("track_a_17f", dir_a_17f),
+            ]:
+                sha_res = _check_manifest_sha256(ddir)
+                sha_results[label] = sha_res
+                sha_checked_total += int(sha_res["checked"])
+                sha_failures_total += int(sha_res["failed"])
+                if sha_res["checked"] > 0:
+                    print(
+                        f"  [SHA-256] {label}: {sha_res['passed']}/{sha_res['checked']} passed"
+                        + (f", MISMATCHES: {sha_res['mismatches']}" if sha_res["failed"] else "")
+                    )
+
+            if sha_checked_total == 0:
                 print(
-                    f"  [SHA-256] {label}: {sha_res['passed']}/{sha_res['checked']} passed"
-                    + (f", MISMATCHES: {sha_res['mismatches']}" if sha_res["failed"] else "")
+                    "ERROR: 0 EXR files had SHA-256 entries in metadata.json. "
+                    "Re-run scripts/prepare_datasets.py to generate per-frame SHA-256 checksums.",
+                    file=sys.stderr,
                 )
+                return 20  # Exit code 20: fail-closed when no checksums were verified
 
-        if sha_checked_total == 0:
-            print(
-                "ERROR: 0 EXR files had SHA-256 entries in metadata.json. "
-                "Re-run scripts/prepare_datasets.py to generate per-frame SHA-256 checksums.",
-                file=sys.stderr,
-            )
-            return 20  # Exit code 20: fail-closed when no checksums were verified
+            if sha_failures_total > 0:
+                print(
+                    f"ERROR: {sha_failures_total} SHA-256 checksum mismatch(es) detected. "
+                    "EXR files may be corrupted or regenerated without updating the manifest.",
+                    file=sys.stderr,
+                )
+                return 20  # Exit code 20: input file SHA256 mismatch
 
-        if sha_failures_total > 0:
-            print(
-                f"ERROR: {sha_failures_total} SHA-256 checksum mismatch(es) detected. "
-                "EXR files may be corrupted or regenerated without updating the manifest.",
-                file=sys.stderr,
-            )
-            return 20  # Exit code 20: input file SHA256 mismatch
+            print("Loading Golden FGPP sequences from", args.dataset_root)
+            seq_b_17f_raw = import_fgpp(dir_b_17f, lazy=False)
+            seq_b_97f_raw = import_fgpp(dir_b_97f, lazy=False)
+            seq_a_17f_raw = import_fgpp(dir_a_17f, lazy=False)
+            assert isinstance(seq_b_17f_raw, FGPPSequence)
+            assert isinstance(seq_b_97f_raw, FGPPSequence)
+            assert isinstance(seq_a_17f_raw, FGPPSequence)
+            seq_b_17f = seq_b_17f_raw
+            seq_b_97f = seq_b_97f_raw
+            seq_a_17f = seq_a_17f_raw
 
         from synapse.observability import safe_log_scalar, traceboard_stage
 
-        print("Loading Golden FGPP sequences from", args.dataset_root)
-        seq_b_17f = import_fgpp(dir_b_17f, lazy=False)
-        seq_b_97f = import_fgpp(dir_b_97f, lazy=False)
-        seq_a_17f = import_fgpp(dir_a_17f, lazy=False)
-        assert isinstance(seq_b_17f, FGPPSequence)
-        assert isinstance(seq_b_97f, FGPPSequence)
-        assert isinstance(seq_a_17f, FGPPSequence)
-
         experiments_map: dict[str, dict[str, Any]] = {}
-        stage_specs: list[tuple[str, Callable[[], dict[str, Any]]]] = [
-            ("E1_fgpp_conditioning_ablation", lambda: _verify_e1_conditioning_ablation(seq_b_17f, seq_a_17f)),
-            ("E2_acescg_style_and_surgical_composite", lambda: _verify_e2_style_and_composite(seq_a_17f)),
-            ("E3_causal_sliding_window_and_shot_cut", lambda: _verify_e3_long_horizon_scheduler(seq_b_97f)),
-            ("E4_feature_store_and_cryptomatte_lora", lambda: _verify_e4_feature_store_and_multi_lora(seq_a_17f)),
-            ("E5_whitebox_floor_and_synapse_bench", _verify_e5_whitebox_and_synapse_bench),
-        ]
+        stage_specs: list[tuple[str, Callable[[], dict[str, Any]]]] = []
+        if args.exp in ("all", "e1"):
+            assert seq_b_17f is not None
+            assert seq_a_17f is not None
+            b17, a17 = seq_b_17f, seq_a_17f
+            stage_specs.append(("E1_fgpp_conditioning_ablation", lambda: _verify_e1_conditioning_ablation(b17, a17)))
+        if args.exp in ("all", "e2"):
+            assert seq_a_17f is not None
+            a17_2 = seq_a_17f
+            stage_specs.append(("E2_acescg_style_and_surgical_composite", lambda: _verify_e2_style_and_composite(a17_2)))
+        if args.exp in ("all", "e3"):
+            assert seq_b_97f is not None
+            b97 = seq_b_97f
+            stage_specs.append(("E3_causal_sliding_window_and_shot_cut", lambda: _verify_e3_long_horizon_scheduler(b97)))
+        if args.exp in ("all", "e4"):
+            assert seq_a_17f is not None
+            a17_4 = seq_a_17f
+            stage_specs.append(("E4_feature_store_and_cryptomatte_lora", lambda: _verify_e4_feature_store_and_multi_lora(a17_4)))
+        if args.exp in ("all", "e5"):
+            stage_specs.append(("E5_whitebox_floor_and_synapse_bench", _verify_e5_whitebox_and_synapse_bench))
+        if args.exp in ("all", "e7"):
+            stage_specs.append(("E7_rl_augmented_lora_closed_loop", _verify_e7_rl_augmented_lora))
         for exp_idx, (exp_name, runner_fn) in enumerate(stage_specs):
             print(f"[{exp_name}] Verifying ...")
             with traceboard_stage(f"cpu_verify/{exp_name}") as stage:
