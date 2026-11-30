@@ -29,7 +29,7 @@ from typing import Any, Literal
 
 import numpy as np
 
-from synapse.bridge.aether_bridge import get_aether_compress
+from synapse.bridge import aether_bridge
 from synapse.bridge.fulgur_bridge import has_fulgur, render_gaussian_splats
 from synapse.errors import BackendUnavailableError, ContractValidationError
 
@@ -470,11 +470,15 @@ def quantize_3dgs(
         )
 
     xyz = np.asarray(cloud.xyz, dtype=np.float32)
-    compress_mod = get_aether_compress()
+    compress_mod = aether_bridge.get_aether_compress()
     draco_used = False
     xyz_meta: dict[str, Any]
     if compress_mod is not None and hasattr(compress_mod, "compress_point_cloud"):
-        xyz_bytes = bytes(compress_mod.compress_point_cloud(xyz))
+        # Use 16-bit coordinate quantization to match uint16_affine fidelity and keep ΔPSNR <= 0.5 dB
+        try:
+            xyz_bytes = bytes(compress_mod.compress_point_cloud(xyz, quant_bits=16))
+        except TypeError:
+            xyz_bytes = bytes(compress_mod.compress_point_cloud(xyz))
         draco_used = True
         xyz_meta = {"codec": "draco", "len": len(xyz_bytes)}
     else:
@@ -598,7 +602,7 @@ def dequantize_3dgs(blob: bytes) -> GaussianSplatCloud:
     xyz_raw = payload[pos : pos + xyz_len]
     pos += xyz_len
     if xyz_meta["codec"] == "draco":
-        compress_mod = get_aether_compress()
+        compress_mod = aether_bridge.get_aether_compress()
         if compress_mod is None or not hasattr(compress_mod, "decompress_point_cloud"):
             raise BackendUnavailableError(
                 "@aether//compress Draco decoder required to read Draco-encoded .s3dgs.",

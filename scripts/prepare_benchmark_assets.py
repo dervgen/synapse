@@ -280,6 +280,14 @@ def _ensure_dir(path: Path) -> Path:
     return path
 
 
+def _win_long_path(path: Path) -> str:
+    """Prefix extended-length path on Windows so nested copytree targets stay valid."""
+    resolved = str(path.resolve())
+    if sys.platform == "win32" and not resolved.startswith("\\\\?\\"):
+        return "\\\\?\\" + resolved
+    return resolved
+
+
 def _calc_rel_path(dst: Path, target_root: Path) -> str:
     """Calculate relative path safely, avoiding ValueError on external mounts."""
     try:
@@ -398,8 +406,8 @@ def stage_from_local_open_data(
                 item_dst = gso_dir / item_name
                 if force or not item_dst.exists():
                     if item_dst.exists():
-                        shutil.rmtree(item_dst)
-                    shutil.copytree(item_src, item_dst)
+                        shutil.rmtree(_win_long_path(item_dst))
+                    shutil.copytree(_win_long_path(item_src), _win_long_path(item_dst))
                 for fpath in item_dst.rglob("*"):
                     if fpath.is_file():
                         fsize = fpath.stat().st_size
@@ -585,6 +593,14 @@ def stage_from_remote_huggingface(
                     )
                     continue
 
+        # Track pre-existing files so we can detect when hf_hub_download silently
+        # returns an untouched local file upon Hub 401/offline errors (hf_hub >= 0.23).
+        pre_existing: Dict[Path, tuple[str, int]] = {}
+        if vital_name:
+            for cand in (install_dir / vital_name, target_root / hf_filename):
+                if cand.is_file():
+                    pre_existing[cand] = (_sha256_file(cand), cand.stat().st_mtime_ns)
+
         # Download from HuggingFace Hub
         if verbose:
             print(f"  [HuggingFace] Downloading {pkg_name}: {hf_repo}/{hf_filename}...")
@@ -624,6 +640,19 @@ def stage_from_remote_huggingface(
                 )
             actual_sha = _sha256_file(check_path)
             if actual_sha != vital_sha256:
+                actual_mtime = check_path.stat().st_mtime_ns
+                if pre_existing.get(check_path) == (actual_sha, actual_mtime):
+                    # Hub unreachable/401 caused hf_hub_download to default to local file
+                    if allow_synthetic_smoke:
+                        if verbose:
+                            print(
+                                f"  [HuggingFace] Remote unavailable for {pkg_name}; keeping local synthetic asset (--allow-synthetic-smoke)"
+                            )
+                        continue
+                    raise AssetNotFoundError(
+                        f"Remote HuggingFace asset '{pkg_name}' is unavailable and local file failed manifest SHA-256 check.",
+                        agent_fix_hint="Check network/HF credentials or pass --allow-synthetic-smoke.",
+                    )
                 raise ValueError(
                     f"SHA-256 mismatch for {pkg_name}/{vital_name}: "
                     f"expected {vital_sha256}, got {actual_sha}. "
@@ -846,44 +875,48 @@ def main() -> int:
         )
         all_records.extend(local_records)
 
-    # 3. Stage from remote HuggingFace / mirror fallback
-    try:
-        remote_records = stage_from_remote_huggingface(
-            target_dir,
-            tier_canonical,
-            args.force,
-            verbose=verbose,
-            allow_synthetic_smoke=args.allow_synthetic_smoke,
-        )
-        all_records.extend(remote_records)
-    except (AssetNotFoundError, BackendUnavailableError, ValueError) as exc:
-        err_msg = str(exc)
-        exit_code = getattr(exc, "exit_code", 20)
-        # BackendUnavailableError (30) is non-fatal for local-only dev:
-        # skip remote assets and proceed if local/synthetic assets exist
-        if isinstance(exc, BackendUnavailableError):
-            if not args.json:
-                print(
-                    f"  ⚠️  Skipping remote HuggingFace assets: {err_msg}",
-                    file=sys.stderr,
-                )
-        else:
-            if args.json:
-                print(
-                    json.dumps(
-                        {
-                            "status": "error",
-                            "exit_code": int(exit_code),
-                            "error": err_msg,
-                            "agent_fix_hint": getattr(
-                                exc, "agent_fix_hint", "Verify asset integrity and redownload."
-                            ),
-                        }
+    # 3. Stage from remote HuggingFace / mirror fallback only if local 3D assets weren't already staged
+    has_local_3d = any(
+        r["category"] in ("3d_reconstruction", "3d_reconstruction_pbr") for r in all_records
+    )
+    if not has_local_3d or args.force:
+        try:
+            remote_records = stage_from_remote_huggingface(
+                target_dir,
+                tier_canonical,
+                args.force,
+                verbose=verbose,
+                allow_synthetic_smoke=args.allow_synthetic_smoke,
+            )
+            all_records.extend(remote_records)
+        except (AssetNotFoundError, BackendUnavailableError, ValueError) as exc:
+            err_msg = str(exc)
+            exit_code = getattr(exc, "exit_code", 20)
+            # BackendUnavailableError (30) is non-fatal for local-only dev:
+            # skip remote assets and proceed if local/synthetic assets exist
+            if isinstance(exc, BackendUnavailableError):
+                if not args.json:
+                    print(
+                        f"  ⚠️  Skipping remote HuggingFace assets: {err_msg}",
+                        file=sys.stderr,
                     )
-                )
             else:
-                print(f"❌ Error: {err_msg}", file=sys.stderr)
-            return int(exit_code)
+                if args.json:
+                    print(
+                        json.dumps(
+                            {
+                                "status": "error",
+                                "exit_code": int(exit_code),
+                                "error": err_msg,
+                                "agent_fix_hint": getattr(
+                                    exc, "agent_fix_hint", "Verify asset integrity and redownload."
+                                ),
+                            }
+                        )
+                    )
+                else:
+                    print(f"❌ Error: {err_msg}", file=sys.stderr)
+                return int(exit_code)
 
     # 4. Fail-closed check: if only VBench prompts staged and no 3D meshes staged
     has_3d_meshes = any(

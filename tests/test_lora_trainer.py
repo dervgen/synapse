@@ -915,6 +915,8 @@ class TestPR117TrainerEnhancements:
 
         torch.manual_seed(117)
         model = self._make_toy_model()
+        if torch.cuda.is_available():
+            model = model.cuda()
         cfg = LoRATrainConfig(
             category="style",
             rank=4,
@@ -944,6 +946,8 @@ class TestPR117TrainerEnhancements:
 
         torch.manual_seed(117)
         model = self._make_toy_model()
+        if torch.cuda.is_available():
+            model = model.cuda()
         cfg = LoRATrainConfig(category="style", rank=4)
         trainer = StatelessLoRATrainer(cfg)
         trainer.freeze_backbone(model)

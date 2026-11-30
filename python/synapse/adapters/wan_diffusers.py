@@ -76,6 +76,44 @@ def _build_controlnext_patchify_stem(
     return ControlNeXtPatchifyStem()
 
 
+def _select_default_cuda_dtype(torch_mod: Any, device: str) -> Any:
+    """Choose optimal default dtype for *device* without triggering slow BF16 emulation on Turing.
+
+    Pre-Ampere CUDA architectures (e.g. Turing T4 ``sm_75``, compute capability
+    ``< 8.0``) lack native BF16 Tensor Cores and fall back to slow software
+    emulation even when ``torch.cuda.is_bf16_supported()`` returns ``True``.
+    """
+    if not device.startswith("cuda"):
+        return torch_mod.float32
+
+    bf16_supported = False
+    try:
+        bf16_supported = bool(torch_mod.cuda.is_bf16_supported())
+    except Exception:
+        bf16_supported = False
+
+    if bf16_supported:
+        try:
+            cap = torch_mod.cuda.get_device_capability(0)
+            if isinstance(cap, tuple) and len(cap) >= 1 and isinstance(cap[0], int):
+                if cap[0] < 8:
+                    return torch_mod.float16
+        except Exception:
+            pass
+        return torch_mod.bfloat16
+
+    return torch_mod.float16
+
+
+def _resolve_patch_embedding_module(transformer: Any) -> Any:
+    """Locate the transformer's patch embedding submodule across Diffusers versions."""
+    for attr in ("patch_embedding", "patch_embed", "pos_embed"):
+        mod = getattr(transformer, attr, None)
+        if mod is not None:
+            return mod
+    return None
+
+
 def _get_vae_latent_stats(vae: Any, device: Any, dtype: Any) -> tuple[Any, Any]:
     """Extract AutoencoderKLWan ``latents_mean`` and ``latents_std`` as ``[1, C, 1, 1, 1]``."""
     import torch
@@ -106,7 +144,9 @@ class DiffusersWanBackend(WanBackendTransport):
     Args:
         model_id_or_path: Hugging Face model repository or local directory path.
         device: Target execution device (e.g. "cuda", "cuda:0", "cpu").
-        torch_dtype: PyTorch tensor data type (default torch.bfloat16 if cuda, else torch.float32).
+        torch_dtype: PyTorch tensor data type (default ``torch.bfloat16`` on
+            Ampere+ CUDA, ``torch.float16`` on pre-Ampere CUDA such as T4,
+            else ``torch.float32``).
         pipeline: Optional pre-instantiated Diffusers pipeline instance.
         transformer: Optional pre-instantiated transformer module.
         vae: Optional pre-instantiated VAE module.
@@ -200,7 +240,7 @@ class DiffusersWanBackend(WanBackendTransport):
 
         dtype = self._torch_dtype
         if dtype is None:
-            dtype = torch.bfloat16 if (device.startswith("cuda") and torch.cuda.is_bf16_supported()) else torch.float32
+            dtype = _select_default_cuda_dtype(torch, device)
 
         if self._pipeline is None and self._transformer is None:
             # Check if WanPipeline exists in diffusers
@@ -218,9 +258,15 @@ class DiffusersWanBackend(WanBackendTransport):
                     else:
                         self._pipeline = self._pipeline.to(device)
                 except Exception as exc:
+                    fix_hint = "Verify model path/id or download Wan 2.1 weights."
+                    if Path(self.model_id_or_path).is_file():
+                        fix_hint = (
+                            "Single-file checkpoint passed; assemble a Diffusers pipeline directory "
+                            "(transformer/config.json + vae + text_encoder) or pass a Diffusers repo/dir."
+                        )
                     raise BackendUnavailableError(
                         f"Failed to load WanPipeline from '{self.model_id_or_path}': {exc}",
-                        agent_fix_hint="Verify model path/id or download Wan 2.1 weights.",
+                        agent_fix_hint=fix_hint,
                     ) from exc
             else:
                 raise BackendUnavailableError(
@@ -255,13 +301,12 @@ class DiffusersWanBackend(WanBackendTransport):
         if transformer is None:
             return None
 
-        # Find the patch embedding layer (varies by diffusers version)
-        patch_embed = getattr(transformer, "patch_embed", None)
-        if patch_embed is None:
-            patch_embed = getattr(transformer, "pos_embed", None)
+        # Find the patch embedding layer (WanTransformer3DModel uses patch_embedding;
+        # older stubs/models may use patch_embed or pos_embed)
+        patch_embed = _resolve_patch_embedding_module(transformer)
         if patch_embed is None:
             logger.warning(
-                "Cannot find patch_embed on transformer — "
+                "Cannot find patch_embedding/patch_embed/pos_embed on transformer — "
                 "control tensor will not be injected."
             )
             return None
@@ -334,23 +379,45 @@ class DiffusersWanBackend(WanBackendTransport):
                 main_out = output
                 rest = None
 
-            # Flatten projected_ctrl to match main_out token layout: [B_c, L_c, hidden_dim]
-            ctrl_flat = projected_ctrl.flatten(2).transpose(1, 2)
-            if ctrl_flat.shape[1] != main_out.shape[1]:
-                # Interpolate token count if mismatched
-                ctrl_flat = torch.nn.functional.interpolate(
-                    ctrl_flat.transpose(1, 2),
-                    size=main_out.shape[1],
-                    mode="linear",
-                    align_corners=False,
-                ).transpose(1, 2)
+            if main_out.ndim == 5 and main_out.shape[1] == projected_ctrl.shape[1]:
+                # 5D Conv3d patch_embedding output: [B, hidden_dim, T', H', W']
+                ctrl_adj = projected_ctrl
+                if ctrl_adj.shape[2:] != main_out.shape[2:]:
+                    ctrl_adj = torch.nn.functional.interpolate(
+                        ctrl_adj,
+                        size=main_out.shape[2:],
+                        mode="trilinear",
+                        align_corners=False,
+                    )
+            elif main_out.ndim == 5 and main_out.shape[-1] == projected_ctrl.shape[1]:
+                # 5D channels-last layout: [B, T', H', W', hidden_dim]
+                ctrl_tmp = projected_ctrl
+                if ctrl_tmp.shape[2:] != main_out.shape[1:4]:
+                    ctrl_tmp = torch.nn.functional.interpolate(
+                        ctrl_tmp,
+                        size=main_out.shape[1:4],
+                        mode="trilinear",
+                        align_corners=False,
+                    )
+                ctrl_adj = ctrl_tmp.permute(0, 2, 3, 4, 1)
+            else:
+                # Flatten projected_ctrl to match 3D token layout: [B_c, L_c, hidden_dim]
+                ctrl_adj = projected_ctrl.flatten(2).transpose(1, 2)
+                if ctrl_adj.shape[1] != main_out.shape[1]:
+                    ctrl_adj = torch.nn.functional.interpolate(
+                        ctrl_adj.transpose(1, 2),
+                        size=main_out.shape[1],
+                        mode="linear",
+                        align_corners=False,
+                    ).transpose(1, 2)
 
             # CFG batch broadcast (e.g. main_out has B=2 for uncond+cond while ctrl has B=1)
-            if ctrl_flat.shape[0] == 1 and main_out.shape[0] > 1:
-                ctrl_flat = ctrl_flat.expand(main_out.shape[0], -1, -1)
+            if ctrl_adj.shape[0] == 1 and main_out.shape[0] > 1:
+                expand_shape = (-1,) * (ctrl_adj.ndim - 1)
+                ctrl_adj = ctrl_adj.expand(main_out.shape[0], *expand_shape)
 
-            ctrl_flat = ctrl_flat.to(device=main_out.device, dtype=main_out.dtype)
-            main_out = main_out + ctrl_flat
+            ctrl_adj = ctrl_adj.to(device=main_out.device, dtype=main_out.dtype)
+            main_out = main_out + ctrl_adj
 
             if rest is not None:
                 return (main_out, *rest)

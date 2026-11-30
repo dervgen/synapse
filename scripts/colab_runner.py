@@ -61,7 +61,9 @@ def detect_gpu_profile() -> dict[str, Any]:
 
         props = torch.cuda.get_device_properties(0)
         vram_gb = round(props.total_memory / (1024**3), 2)
-        bf16_ok = bool(torch.cuda.is_bf16_supported())
+        major = getattr(props, "major", None)
+        native_bf16_arch = True if not isinstance(major, int) else (major >= 8)
+        bf16_ok = native_bf16_arch and bool(torch.cuda.is_bf16_supported())
         is_high_vram = vram_gb >= 35.0
         return {
             "cuda_available": True,
@@ -258,6 +260,7 @@ def _verify_e1_real_gpu(
     seq_track_b: FGPPSequence,
     seq_track_a: FGPPSequence,
     checkpoint_dir: Path,
+    num_inference_steps: int | None = None,
 ) -> dict[str, Any]:
     """Verify E1 with real CUDA WanAdapter and DiffusersWanBackend pipeline."""
     from synapse.adapters import DiffusersWanBackend, VideoGenerationConfig, WanAdapter
@@ -286,12 +289,20 @@ def _verify_e1_real_gpu(
 
     adapter = WanAdapter()
     f0 = seq_track_b.frames[0]
-    cfg = VideoGenerationConfig(
-        width=f0.width,
-        height=f0.height,
-        num_frames=seq_track_b.num_frames,
-        fps=seq_track_b.fps,
-    )
+    steps = num_inference_steps
+    if steps is None:
+        env_steps = os.environ.get("SYNAPSE_WAN_STEPS")
+        if env_steps:
+            steps = max(1, int(env_steps))
+    cfg_kwargs: dict[str, Any] = {
+        "width": f0.width,
+        "height": f0.height,
+        "num_frames": seq_track_b.num_frames,
+        "fps": seq_track_b.fps,
+    }
+    if steps is not None:
+        cfg_kwargs["num_inference_steps"] = max(1, int(steps))
+    cfg = VideoGenerationConfig(**cfg_kwargs)
     payload_b = adapter.prepare_conditions(seq_track_b, cfg)
     payload_a = adapter.prepare_conditions(seq_track_a, cfg)
     assert payload_b.control_tensor is not None
@@ -588,6 +599,7 @@ def run_colab_suite(
     video_path: Path | None = None,
     tb_staging_dir: Path | None = None,
     tb_drive_dir: Path | None = None,
+    wan_steps: int | None = None,
 ) -> dict[str, Any]:
     """Run selected experiments with per-stage Google Drive checkpointing.
 
@@ -727,7 +739,12 @@ def run_colab_suite(
                     if exp == "e1":
                         assert seq_b is not None
                         assert seq_a is not None
-                        res = _verify_e1_real_gpu(seq_b, seq_a, checkpoint_dir)
+                        res = _verify_e1_real_gpu(
+                            seq_b,
+                            seq_a,
+                            checkpoint_dir,
+                            num_inference_steps=wan_steps,
+                        )
                     elif exp == "e2":
                         assert seq_a is not None
                         res = _verify_e2_style_and_composite(seq_a)
@@ -866,6 +883,12 @@ def main() -> int:
         ),
     )
     parser.add_argument(
+        "--wan-steps",
+        type=int,
+        default=None,
+        help="Optional Wan2.1 denoising step override for E1 real-gpu verification (or SYNAPSE_WAN_STEPS env).",
+    )
+    parser.add_argument(
         "--traceboard",
         nargs="?",
         const="__AUTO__",
@@ -952,14 +975,19 @@ def main() -> int:
                 agent_fix_hint="Ensure NVIDIA drivers/CUDA are active or specify --mode=mock.",
             )
 
+        suite_kwargs: dict[str, Any] = {
+            "mode": args.mode,
+            "video_path": args.video,
+            "tb_staging_dir": tb_staging_dir,
+            "tb_drive_dir": tb_drive_dir,
+        }
+        if args.wan_steps is not None:
+            suite_kwargs["wan_steps"] = args.wan_steps
         state = run_colab_suite(
             args.dataset_dir,
             checkpoint_dir,
             exps,
-            mode=args.mode,
-            video_path=args.video,
-            tb_staging_dir=tb_staging_dir,
-            tb_drive_dir=tb_drive_dir,
+            **suite_kwargs,
         )
         tb_status = "finished"
         t_duration = time.time() - t_start
