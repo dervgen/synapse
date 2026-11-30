@@ -103,6 +103,39 @@ def test_detect_gpu_profile_schema() -> None:
     assert isinstance(profile["recommended_wan_model"], str)
 
 
+def test_detect_gpu_profile_turing_t4_prefers_float16_over_emulated_bf16() -> None:
+    """Turing T4 (major=7, minor=5) must select float16 even if is_bf16_supported() is True."""
+    from types import SimpleNamespace
+
+    fake_cuda = SimpleNamespace(
+        is_available=lambda: True,
+        get_device_properties=lambda _idx=0: SimpleNamespace(
+            name="Tesla T4",
+            total_memory=15 * (1024**3),
+            major=7,
+            minor=5,
+        ),
+        is_bf16_supported=lambda: True,
+    )
+    with mock.patch.dict(sys.modules, {"torch": SimpleNamespace(cuda=fake_cuda)}):
+        profile_t4 = detect_gpu_profile()
+    assert profile_t4["dtype"] == "float16"
+
+    fake_cuda_l4 = SimpleNamespace(
+        is_available=lambda: True,
+        get_device_properties=lambda _idx=0: SimpleNamespace(
+            name="NVIDIA L4",
+            total_memory=24 * (1024**3),
+            major=8,
+            minor=9,
+        ),
+        is_bf16_supported=lambda: True,
+    )
+    with mock.patch.dict(sys.modules, {"torch": SimpleNamespace(cuda=fake_cuda_l4)}):
+        profile_l4 = detect_gpu_profile()
+    assert profile_l4["dtype"] == "bfloat16"
+
+
 @pytest.mark.slow
 def test_colab_runner_check_env_cli() -> None:
     """Verify colab_runner.py --check-env outputs valid JSON and exits with 0."""

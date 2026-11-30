@@ -87,7 +87,9 @@ def test_control_hook_missing_weight_file_raises_asset_not_found(tmp_path: Path)
 
 def test_controlnext_patchify_stem_weights_cfg_broadcast_and_memory(tmp_path: Path) -> None:
     """Loads pretrained ControlNeXt .safetensors, downsamples by (4,16,16), broadcasts CFG B=2."""
-    torch = pytest.importorskip("torch")
+    pytest.importorskip("torch")
+    pytest.importorskip("safetensors.torch")
+    import torch
     from safetensors.torch import save_file
 
     hidden_dim = 32
@@ -138,6 +140,103 @@ def test_controlnext_patchify_stem_weights_cfg_broadcast_and_memory(tmp_path: Pa
     torch.testing.assert_close(captured_out[0][0], captured_out[0][1])
     # Hook must be cleanly detached after submit()
     assert len(transformer.patch_embed._forward_hooks) == 0
+
+
+def test_controlnext_patch_embedding_5d_conv3d_and_cfg_broadcast(tmp_path: Path) -> None:
+    """Real WanTransformer3DModel exposes Conv3d patch_embedding outputting [B, C, tau, H', W']."""
+    pytest.importorskip("torch")
+    pytest.importorskip("safetensors.torch")
+    import torch
+    from safetensors.torch import save_file
+
+    hidden_dim = 32
+    stem = _build_controlnext_patchify_stem(
+        in_channels=7,
+        hidden_dim=hidden_dim,
+        spatial_stride_h=16,
+        spatial_stride_w=16,
+        temporal_stride=4,
+    )
+    with torch.no_grad():
+        stem.proj.weight.fill_(0.05)
+
+    weights_path = tmp_path / "controlnext_5d.safetensors"
+    save_file(stem.state_dict(), str(weights_path))
+
+    class _Conv3dPatchEmbeddingTransformer(torch.nn.Module):
+        def __init__(self) -> None:
+            super().__init__()
+            self.config = SimpleNamespace(
+                num_attention_heads=4,
+                attention_head_dim=hidden_dim // 4,
+            )
+            self.patch_embedding = torch.nn.Conv3d(
+                16,
+                hidden_dim,
+                kernel_size=(1, 2, 2),
+                stride=(1, 2, 2),
+                bias=False,
+            )
+            with torch.no_grad():
+                self.patch_embedding.weight.zero_()
+
+        def forward(self, latents: Any) -> Any:
+            return self.patch_embedding(latents)
+
+    transformer = _Conv3dPatchEmbeddingTransformer()
+    captured_out: list[Any] = []
+
+    class _Cfg5dPipe:
+        device = "cpu"
+
+        def __call__(self, **kwargs: Any) -> Any:
+            # Simulate latent volume [B=2, 16, tau=2, 4, 4] -> Conv3d output [2, 32, 2, 2, 2]
+            latents = torch.zeros(2, 16, 2, 4, 4, dtype=torch.float32)
+            out = transformer(latents)
+            captured_out.append(out.detach().clone())
+            return SimpleNamespace(frames=[np.ones((5, 32, 32, 3), dtype=np.float32) * 0.5])
+
+    backend = DiffusersWanBackend(
+        pipeline=_Cfg5dPipe(),
+        transformer=transformer,
+        control_weights_path=weights_path,
+        control_scale=1.0,
+    )
+    payload = PreparedConditionPayload(
+        control_tensor=np.ones((7, 5, 32, 32), dtype=np.float32),
+        text_prompt="studio lighting",
+    )
+    cfg = VideoGenerationConfig(num_frames=5, width=32, height=32)
+    frames = backend.submit(payload, cfg)
+
+    assert frames.shape == (5, 32, 32, 3)
+    assert len(captured_out) == 1
+    assert captured_out[0].shape == (2, hidden_dim, 2, 2, 2)
+    assert float(captured_out[0].abs().max().item()) > 1.0
+    torch.testing.assert_close(captured_out[0][0], captured_out[0][1])
+    assert len(transformer.patch_embedding._forward_hooks) == 0
+
+
+def test_default_cuda_dtype_avoids_turing_bf16_emulation() -> None:
+    """Turing (sm_75) uses float16 even when is_bf16_supported() returns True; Ampere+ uses bfloat16."""
+    from synapse.adapters.wan_diffusers import _select_default_cuda_dtype
+
+    t4_torch = SimpleNamespace(
+        float16="float16",
+        bfloat16="bfloat16",
+        float32="float32",
+        cuda=SimpleNamespace(is_bf16_supported=lambda: True, get_device_capability=lambda _idx=0: (7, 5)),
+    )
+    assert _select_default_cuda_dtype(t4_torch, "cpu") == "float32"
+    assert _select_default_cuda_dtype(t4_torch, "cuda:0") == "float16"
+
+    l4_torch = SimpleNamespace(
+        float16="float16",
+        bfloat16="bfloat16",
+        float32="float32",
+        cuda=SimpleNamespace(is_bf16_supported=lambda: True, get_device_capability=lambda _idx=0: (8, 9)),
+    )
+    assert _select_default_cuda_dtype(l4_torch, "cuda:0") == "bfloat16"
 
 
 def test_vae_warm_start_latents_mean_std_normalization() -> None:

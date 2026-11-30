@@ -360,3 +360,58 @@ def test_stage_from_remote_huggingface_rejects_sha256_mismatch(tmp_path: Path) -
     ):
         with pytest.raises(ValueError, match="SHA-256 mismatch"):
             stage_from_remote_huggingface(target_root, tier="starter_dev", verbose=False)
+
+
+def test_allow_synthetic_smoke_tolerates_hf_silent_local_fallback(tmp_path: Path) -> None:
+    """When hf_hub_download falls back to a pre-existing local file on Hub 401/offline, smoke succeeds."""
+    from scripts.prepare_benchmark_assets import stage_from_remote_huggingface
+
+    target_root = tmp_path / "hf_local_fallback"
+    vbench_dir = target_root / "vbench_prompts"
+    vbench_dir.mkdir(parents=True, exist_ok=True)
+    local_json = vbench_dir / "prompts_per_dimension.json"
+    local_json.write_text('{"synthetic": true}\n', encoding="utf-8")
+
+    mock_manifest = {
+        "packages": {
+            "vbench_prompts": {
+                "hf_repo": "sautille-stroke/synapse-benchmark-assets",
+                "hf_filename": "vbench_prompts/prompts_per_dimension.json",
+                "install_dir": "data/benchmarks/vbench_prompts",
+                "category": "video_generation",
+                "vital_file": {
+                    "name": "prompts_per_dimension.json",
+                    "sha256": "0" * 64,
+                },
+            }
+        }
+    }
+
+    def mock_hf_silent_local_fallback(
+        repo_id: str,
+        filename: str,
+        repo_type: str = "dataset",
+        token: Any = None,
+        local_dir: str = "",
+        **kwargs: Any,
+    ) -> str:
+        # Simulate huggingface_hub returning existing local_dir file without writing
+        return str(Path(local_dir) / filename)
+
+    with (
+        mock.patch(
+            "scripts.prepare_benchmark_assets._load_assets_manifest",
+            return_value=mock_manifest,
+        ),
+        mock.patch.dict(
+            "sys.modules",
+            {"huggingface_hub": mock.MagicMock(hf_hub_download=mock_hf_silent_local_fallback)},
+        ),
+    ):
+        records = stage_from_remote_huggingface(
+            target_root,
+            tier="starter_dev",
+            verbose=False,
+            allow_synthetic_smoke=True,
+        )
+    assert records == []

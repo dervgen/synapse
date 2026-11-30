@@ -358,10 +358,24 @@ def test_pr200_3dgs_quantizer_draco_and_cli(tmp_path: Path, capsys: pytest.Captu
     assert payload["compression_ratio"] >= 0.70
     assert out_s3dgs.is_file()
 
-    rc_draco = cli_main(
-        ["recon", "compress-3dgs", "--input", str(npz_path), "--output", str(out_s3dgs), "--require-draco", "--json"]
-    )
-    assert rc_draco == 30
+    # CLI --require-draco fails closed with exit 30 when aether_compress is absent
+    with mock.patch("synapse.bridge.aether_bridge.get_aether_compress", return_value=None):
+        capsys.readouterr()
+        rc_draco_missing = cli_main(
+            ["recon", "compress-3dgs", "--input", str(npz_path), "--output", str(out_s3dgs), "--require-draco", "--json"]
+        )
+        assert rc_draco_missing == 30
+
+    # When aether_compress is loaded, --require-draco must succeed cleanly
+    if has_aether_compress():
+        capsys.readouterr()
+        rc_draco_ok = cli_main(
+            ["recon", "compress-3dgs", "--input", str(npz_path), "--output", str(out_s3dgs), "--require-draco", "--json"]
+        )
+        assert rc_draco_ok == 0
+        draco_payload = json.loads(capsys.readouterr().out)
+        assert draco_payload["draco_used"] is True
+        assert draco_payload["psnr_delta_db"] <= 0.5
 
 
 def test_pr201_colab_runner_e6_twin_benchmark(tmp_path: Path) -> None:
