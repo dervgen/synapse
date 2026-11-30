@@ -181,6 +181,8 @@ def _cmd_rl_train_grpo(args: argparse.Namespace) -> dict[str, Any]:
         )
 
     from synapse.rl.flow_grpo import FlowGRPOConfig, FlowGRPOTrainer
+    from synapse.rl.hacking_detector import RewardHackingDetector
+    from synapse.rl.reward_scheduler import SelfPacedRewardScheduler
     from synapse.training.backbone import (
         resolve_target_modules,
         resolve_training_backbone,
@@ -228,7 +230,7 @@ def _cmd_rl_train_grpo(args: argparse.Namespace) -> dict[str, Any]:
     )
 
     try:
-        import torch
+        import torch  # noqa: F401
     except ImportError as err:
         raise BackendUnavailableError(
             "PyTorch is required for 'synapse rl train-grpo'",
@@ -240,19 +242,16 @@ def _cmd_rl_train_grpo(args: argparse.Namespace) -> dict[str, Any]:
     trainer.inject_lora(model, targets)
     trainer.freeze_backbone(model)
 
-    grpo = FlowGRPOTrainer(grpo_cfg)
-    model_dim = int(getattr(model, "_dim", 64))
-    last_loss = 0.0
-    last_reward = 0.0
-    last_kl = 0.0
-    skipped = 0
-    for s_idx in range(steps):
-        res = grpo.train_step(model, torch.randn(1, model_dim), step=s_idx)
-        last_loss = float(res.loss)
-        last_reward = float(res.mean_reward)
-        last_kl = float(res.mean_kl)
-        if res.skipped:
-            skipped += 1
+    scheduler = SelfPacedRewardScheduler()
+    hacking_guard = (
+        RewardHackingDetector()
+        if bool(config_dict.get("enable_hacking_guard", True))
+        else None
+    )
+    grpo = FlowGRPOTrainer(grpo_cfg, scheduler=scheduler, hacking_detector=hacking_guard)
+    step_results = grpo.run_steps(model, steps=steps)
+    skipped = sum(1 for r in step_results if r.skipped)
+    last_res = step_results[-1]
 
     out_dir = Path(getattr(args, "output", "output/rl_grpo"))
     out_dir.mkdir(parents=True, exist_ok=True)
@@ -262,9 +261,11 @@ def _cmd_rl_train_grpo(args: argparse.Namespace) -> dict[str, Any]:
         "weights_path": str(weights_path),
         "steps_completed": steps,
         "skipped_steps": skipped,
-        "final_loss": last_loss,
-        "mean_reward": last_reward,
-        "mean_kl": last_kl,
+        "final_loss": float(last_res.loss),
+        "mean_reward": float(last_res.mean_reward),
+        "mean_kl": float(last_res.mean_kl),
+        "curriculum_phase": scheduler.current_phase.value,
+        "scheduler_weights": scheduler.get_weights(),
         "backbone_kind": backbone_kind,
         "mock_backbone": backbone_kind == "mock",
     }

@@ -671,6 +671,12 @@ class StatelessLoRATrainer:
         """
         import torch
 
+        if self._config.loss_mode == "grpo":
+            raise ContractValidationError(
+                "StatelessLoRATrainer.train_step does not execute online 'grpo' trajectories directly.",
+                agent_fix_hint="Use FlowGRPOTrainer (or route via 'synapse lora train --mode=grpo' / handle_lora_train).",
+            )
+
         probe = get_probe()
         if probe is not None and probe.active:
             probe.set_step(step)

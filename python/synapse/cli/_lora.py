@@ -224,23 +224,22 @@ def _cmd_lora_train(
         )
     elif validated.loss_mode == "grpo":
         from synapse.rl.flow_grpo import FlowGRPOConfig, FlowGRPOTrainer
+        from synapse.rl.hacking_detector import RewardHackingDetector
+        from synapse.rl.reward_scheduler import SelfPacedRewardScheduler
 
         grpo_cfg = FlowGRPOConfig(
             group_size=max(2, int(config_dict.get("group_size", 2))),
             rollout_steps=max(2, int(config_dict.get("rollout_steps", 4))),
             lr=validated.lr_spatial,
         )
-        grpo_trainer = FlowGRPOTrainer(grpo_cfg)
-        model_dim = int(getattr(model, "_dim", 64))
-        target_steps = min(validated.max_steps, 5)
-        for step in range(target_steps):
-            grpo_res = grpo_trainer.train_step(
-                model,
-                torch.randn(1, model_dim),
-                step=step,
-            )
-            final_loss = float(grpo_res.loss)
-            steps_completed += 1
+        grpo_trainer = FlowGRPOTrainer(
+            grpo_cfg,
+            scheduler=SelfPacedRewardScheduler(),
+            hacking_detector=RewardHackingDetector(),
+        )
+        grpo_results = grpo_trainer.run_steps(model, steps=min(validated.max_steps, 5))
+        steps_completed = len(grpo_results)
+        final_loss = float(grpo_results[-1].loss)
     else:
         # Synthetic training loop when --mock-backbone is used without shards
         target_steps = min(validated.max_steps, 10)

@@ -123,9 +123,9 @@ class RLRSIClosedLoopOrchestrator:
         group_rewards: Sequence[float] | None = None,
         neural_score: float = 0.0,
         phys_geom_score: float = 0.0,
-        layer0_pass_rate: float = 1.0,
+        layer0_pass_rate: float | None = None,
         motion_amplitude: float | None = None,
-        kl_divergence: float = 0.0,
+        kl_divergence: float | None = None,
     ) -> RLRSIRoundSummary:
         """Execute one full closed-loop RL + RSI round with monotonic promotion & rollback."""
         if self.baseline_report is None:
@@ -134,55 +134,35 @@ class RLRSIClosedLoopOrchestrator:
                 agent_fix_hint="Initialize orchestrator with a valid baseline BenchReport.",
             )
 
-        # 1. Monitor reward-hacking signals and advance curriculum scheduler
-        telemetry_rewards: list[float]
-        if group_rewards is not None:
-            telemetry_rewards = [float(r) for r in group_rewards]
-        elif rollout_groups:
-            telemetry_rewards = [float(s.reward) for g in rollout_groups for s in g]
-        else:
-            telemetry_rewards = [float(neural_score), float(phys_geom_score)]
-
-        try:
-            hacking_report = self.hacking_detector.observe(
-                step=round_idx,
-                group_rewards=telemetry_rewards,
-                neural_score=neural_score,
-                phys_geom_score=phys_geom_score,
-                layer0_pass_rate=layer0_pass_rate,
-                motion_amplitude=motion_amplitude,
-                kl_divergence=kl_divergence,
-                scheduler=self.scheduler,
-            )
-        except RewardHackingError:
-            raise
-
-        weights = self.scheduler.update(layer0_pass_rate=layer0_pass_rate, step=round_idx)
-
-        # 2. Mine multi-seed preference pairs & optionally execute online Flow-GRPO step
-        mined_records: list[PreferencePairRecord] = []
-        if rollout_groups:
-            mined_records, _ = self.miner.mine_pairs(
-                rollout_groups,
-                category=self.config.category,
-                golden_pairs=golden_pairs,
-            )
-
+        # 1. Execute optional online Flow-GRPO step BEFORE round-level telemetry/gate
+        #    while ensuring orchestrator owns a single observe/update per round.
         grpo_summary: dict[str, Any] | None = None
+        step_res = None
         if mode == "grpo" and module is not None and base_noise is not None:
             if self.grpo_trainer is None:
                 raise ContractValidationError(
                     "mode='grpo' with module/base_noise requires an active grpo_trainer.",
                     agent_fix_hint="Provide grpo_trainer=... to RLRSIClosedLoopOrchestrator.",
                 )
-            step_res = self.grpo_trainer.train_step(
-                module,
-                base_noise,
-                condition_batch=condition_batch,
-                candidate_builder=candidate_builder,
-                reference=reference,
-                step=round_idx,
-            )
+            prev_sched = self.grpo_trainer.scheduler
+            prev_det = self.grpo_trainer.hacking_detector
+            try:
+                if prev_sched is self.scheduler:
+                    self.grpo_trainer.scheduler = None
+                if prev_det is self.hacking_detector:
+                    self.grpo_trainer.hacking_detector = None
+                step_res = self.grpo_trainer.train_step(
+                    module,
+                    base_noise,
+                    condition_batch=condition_batch,
+                    candidate_builder=candidate_builder,
+                    reference=reference,
+                    step=round_idx,
+                )
+            finally:
+                self.grpo_trainer.scheduler = prev_sched
+                self.grpo_trainer.hacking_detector = prev_det
+
             grpo_summary = {
                 "step": step_res.step,
                 "loss": step_res.loss,
@@ -194,6 +174,52 @@ class RLRSIClosedLoopOrchestrator:
                 "skipped": step_res.skipped,
                 "skip_reason": step_res.skip_reason,
             }
+
+        # 2. Monitor reward-hacking signals and advance curriculum scheduler once per round
+        resolved_l0_rate = (
+            float(layer0_pass_rate)
+            if layer0_pass_rate is not None
+            else (float(step_res.layer0_pass_rate) if step_res is not None else 1.0)
+        )
+        resolved_kl = (
+            float(kl_divergence)
+            if kl_divergence is not None
+            else (float(step_res.mean_kl) if step_res is not None else 0.0)
+        )
+        telemetry_rewards: list[float]
+        if group_rewards is not None:
+            telemetry_rewards = [float(r) for r in group_rewards]
+        elif step_res is not None and step_res.rewards:
+            telemetry_rewards = [float(r) for r in step_res.rewards]
+        elif rollout_groups:
+            telemetry_rewards = [float(s.reward) for g in rollout_groups for s in g]
+        else:
+            telemetry_rewards = [float(neural_score), float(phys_geom_score)]
+
+        try:
+            hacking_report = self.hacking_detector.observe(
+                step=round_idx,
+                group_rewards=telemetry_rewards,
+                neural_score=neural_score,
+                phys_geom_score=phys_geom_score,
+                layer0_pass_rate=resolved_l0_rate,
+                motion_amplitude=motion_amplitude,
+                kl_divergence=resolved_kl,
+                scheduler=self.scheduler,
+            )
+        except RewardHackingError:
+            raise
+
+        weights = self.scheduler.update(layer0_pass_rate=resolved_l0_rate, step=round_idx)
+
+        # 3. Mine multi-seed preference pairs
+        mined_records: list[PreferencePairRecord] = []
+        if rollout_groups:
+            mined_records, _ = self.miner.mine_pairs(
+                rollout_groups,
+                category=self.config.category,
+                golden_pairs=golden_pairs,
+            )
 
         # 3. Evaluate candidate across 50-scenario benchmark suite
         resolved_candidate = candidate_report

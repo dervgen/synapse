@@ -185,3 +185,25 @@ def test_orchestrator_runs_online_flow_grpo_step_end_to_end() -> None:
     assert summary.grpo_summary is not None
     assert summary.grpo_summary["step"] == 1
     assert summary.promoted is True
+
+    # Shared scheduler / detector must only advance once per round and default to live step_res rewards
+    shared_grpo = FlowGRPOTrainer(
+        FlowGRPOConfig(group_size=2, rollout_steps=2, seed=9),
+        scheduler=orch.scheduler,
+        hacking_detector=orch.hacking_detector,
+    )
+    orch.grpo_trainer = shared_grpo
+    prev_steps = orch.scheduler.step_count
+    s2 = orch.run_round(
+        round_idx=2,
+        mode="grpo",
+        candidate_weights_id="v2_online",
+        candidate_report=_make_report(50, base=0.74, delta=0.04, sha="v2"),
+        module=model,
+        base_noise=noise,
+        neural_score=0.78,
+        phys_geom_score=0.75,
+        motion_amplitude=0.1,
+    )
+    assert s2.grpo_summary is not None
+    assert orch.scheduler.step_count == prev_steps + 1

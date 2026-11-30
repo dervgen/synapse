@@ -782,7 +782,12 @@ def main() -> int:
         safe_log_scalar("cpu_verify/all_passed", 1.0)
         tb_status = "finished"
 
-        print(f"ALL E1-E5 CPU BASELINE VERIFICATIONS PASSED! Report -> {report_out}")
+        banner = (
+            "ALL E1-E5 & E7 CPU BASELINE VERIFICATIONS PASSED!"
+            if args.exp == "all"
+            else f"{args.exp.upper()} CPU VERIFICATION PASSED!"
+        )
+        print(f"{banner} Report -> {report_out}")
         return 0
     finally:
         if tb_started:

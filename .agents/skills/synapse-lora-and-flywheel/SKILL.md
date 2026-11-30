@@ -56,7 +56,11 @@ for sample in iter_feature_shards(shard_paths):
    - `"style"`：仅允许 `cross_attn\.to_k`, `cross_attn\.to_v`, `ffn\..*`
    - `"identity"`：仅允许 `spatial_attn\..*`, `cross_attn\.to_k`, `cross_attn\.to_v`
    - `"control"` / `"whitebox"`：仅允许 `spatial_attn\..*`, `ffn\..*`
-   - `"motion"`：仅允许 `temporal_attn\..*`
+   - `"motion"`：仅允许 `temporal_attn\..*`, `blocks.*.attn1.*`（覆盖自研 DiT 与 Diffusers Wan Transformer）
+
+### 2.5 RL 增强 LoRA 训练与防作弊飞轮 (`synapse.rl`, `synapse.physics`, `synapse lora train --mode`)
+- **离线局部偏好**：`--mode mdpo | local-dpo | dense-dpo` 分别对应 3D 缺陷投影掩码内加权 `M-DPO`、双轨 `LocalDPOPairConstructor` 与 `t: 0→1` `DenseDPOAligner`（含 Rule R7 静止惩罚与 R8 覆盖率 `[0.01, 0.65]` 门禁）。
+- **在线探索与复合奖励**：`synapse rl train-grpo` 或 `--mode grpo` 驱动 3 阶段 `FlowGRPOTrainer`，通过 4 层词典序 `CompositeRewardModel`（L0 几何硬防线 → L1 几何纹理 → L2 `AnalyticalPhysicsEvaluator`/`MuJoCo` → L3 `EnsembleJevCritic`）、`SelfPacedRewardScheduler` 与 `RewardHackingDetector`（退出码 `60/61/62`），由 `RLRSIClosedLoopOrchestrator` 执行 50 场景单调晋级与隔离回滚。
 
 ### 2. `MultiLoRAManager` 空域注意力掩码隔离
 通过 `build_spatial_lora_masks` 将 `[T, H, W]` `uint32` `Cryptomatte.ID` 以 $8\times 8$ 块主导实体投票下采样至潜空间网格 `[T, H//8, W//8]`，确保前景身份 LoRA（激活于 $M_{\text{fg}}$）与背景风格 LoRA（激活于 $\neg M_{\text{fg}}$）零串扰（实测跨实体掩码泄漏率 `0.0 < 3%`）。

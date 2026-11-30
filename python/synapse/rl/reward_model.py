@@ -272,9 +272,10 @@ class CompositeRewardModel:
             )
         if "penetration_depth_cm" in metrics:
             phys_scores.append(_score_lower_is_better(metrics["penetration_depth_cm"], 1.0))
-        if "zmp_margin" in metrics:
+        zmp_raw = metrics.get("zmp_margin", metrics.get("zmp_margin_m"))
+        if zmp_raw is not None:
             # ZMP margin >= 0 inside support polygon -> high score; negative -> penalty
-            zmp = float(metrics["zmp_margin"])
+            zmp = float(zmp_raw)
             phys_scores.append(float(np.clip(0.5 + 0.5 * math.tanh(zmp * 5.0), 0.0, 1.0)))
         if phys_scores:
             return float(np.mean(phys_scores))
