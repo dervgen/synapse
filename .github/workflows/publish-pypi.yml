@@ -1,0 +1,59 @@
+# Publish Synapse Python packages to DervGen private PyPI (PLAN-0116 / RFC 0046)
+name: Publish PyPI
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "Build and validate distributions without uploading"
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  publish-pypi:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install build and publish tools
+        run: python -m pip install --upgrade pip build twine uv
+
+      - name: Build wheel and sdist
+        run: |
+          rm -rf dist build
+          uv build
+
+      - name: Check distribution metadata
+        run: python -m twine check dist/*
+
+      - name: Publish to DervGen PyPI (global proxy)
+        env:
+          PYPI_DERVGEN_TOKEN: ${{ secrets.PYPI_DERVGEN_TOKEN }}
+        run: |
+          if [ "${{ inputs.dry_run }}" = "true" ]; then
+            echo "Dry-run enabled; skipping PyPI upload."
+            ls -la dist/
+            exit 0
+          fi
+          if [ -z "${PYPI_DERVGEN_TOKEN:-}" ]; then
+            echo "::error::PYPI_DERVGEN_TOKEN secret is required to publish synapse to https://pypi.global.dervgen.com/" >&2
+            exit 1
+          fi
+          python -m twine upload \
+            --non-interactive \
+            --repository-url https://pypi.global.dervgen.com/ \
+            --username __token__ \
+            --password "${PYPI_DERVGEN_TOKEN}" \
+            dist/*
