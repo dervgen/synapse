@@ -98,7 +98,7 @@ class CompositeRewardModel:
                 v_arr,
                 f_arr,
                 require_watertight=self.config.require_watertight,
-                backend=backend,  # type: ignore[arg-type]
+                backend=backend,
             )
             b_ratio = compute_boundary_edge_ratio(v_arr, f_arr)
             l0_metrics["boundary_edge_ratio"] = b_ratio

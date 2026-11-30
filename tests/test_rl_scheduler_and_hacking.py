@@ -34,17 +34,17 @@ def test_scheduler_weights_hysteresis_cooldown_and_state_roundtrip() -> None:
 
     # After cooldown steps with pass_rate >= 0.75 + 0.05 -> advances to PHASE2
     sched.update(0.95, step=3)
-    assert sched.current_phase == CurriculumPhase.PHASE2_BALANCED
+    assert sched.current_phase.value == CurriculumPhase.PHASE2_BALANCED.value
 
     # Boundary fluctuation inside hysteresis band (above 0.55 - 0.05 = 0.50) does not thrash
     for s in range(4, 9):
         sched.update(0.56, step=s)
-    assert sched.current_phase == CurriculumPhase.PHASE2_BALANCED
+    assert sched.current_phase.value == CurriculumPhase.PHASE2_BALANCED.value
 
     # Severe sustained drop (< 0.50 after cooldown) rolls back to PHASE1
     for s in range(9, 15):
         sched.update(0.20, step=s)
-    assert sched.current_phase == CurriculumPhase.PHASE1_GEOM_PHYS
+    assert sched.current_phase.value == CurriculumPhase.PHASE1_GEOM_PHYS.value
 
     # Checkpoint state_dict / load_state_dict parity
     ckpt = sched.state_dict()
