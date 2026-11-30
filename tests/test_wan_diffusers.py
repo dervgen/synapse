@@ -87,9 +87,10 @@ def test_control_hook_missing_weight_file_raises_asset_not_found(tmp_path: Path)
 
 def test_controlnext_patchify_stem_weights_cfg_broadcast_and_memory(tmp_path: Path) -> None:
     """Loads pretrained ControlNeXt .safetensors, downsamples by (4,16,16), broadcasts CFG B=2."""
-    torch = pytest.importorskip("torch")
-    safetensors_torch = pytest.importorskip("safetensors.torch")
-    save_file = safetensors_torch.save_file
+    pytest.importorskip("torch")
+    pytest.importorskip("safetensors.torch")
+    import torch
+    from safetensors.torch import save_file
 
     hidden_dim = 32
     stem = _build_controlnext_patchify_stem(
@@ -143,9 +144,10 @@ def test_controlnext_patchify_stem_weights_cfg_broadcast_and_memory(tmp_path: Pa
 
 def test_controlnext_patch_embedding_5d_conv3d_and_cfg_broadcast(tmp_path: Path) -> None:
     """Real WanTransformer3DModel exposes Conv3d patch_embedding outputting [B, C, tau, H', W']."""
-    torch = pytest.importorskip("torch")
-    safetensors_torch = pytest.importorskip("safetensors.torch")
-    save_file = safetensors_torch.save_file
+    pytest.importorskip("torch")
+    pytest.importorskip("safetensors.torch")
+    import torch
+    from safetensors.torch import save_file
 
     hidden_dim = 32
     stem = _build_controlnext_patchify_stem(
