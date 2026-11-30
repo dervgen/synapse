@@ -277,3 +277,54 @@ def patch_lpips(
     raise ValueError(
         f"Unsupported aggregation {aggregation!r}; expected 'mean', 'max', or 'max_quartile'."
     )
+
+
+def identity_embedding_sim(
+    img_a: np.ndarray,
+    img_b: np.ndarray,
+    *,
+    backend: Literal["auto", "proxy", "dinov2"] = "auto",
+) -> float:
+    """Compute subject/character identity preservation similarity in ``[0, 1]``.
+
+    Default ``backend="auto"`` / ``"proxy"`` uses a deterministic center-weighted
+    multi-scale structure + color histogram cosine similarity (re-mapped from
+    ``[-1, 1]`` to ``[0, 1]``) with zero heavy dependencies.  When
+    ``backend="dinov2"``, delegates to ViT DINOv2 embeddings (fail-closed with
+    ``BackendUnavailableError`` if unavailable).
+    """
+    if backend not in ("auto", "proxy", "dinov2"):
+        raise ValueError(
+            f"Unsupported backend {backend!r}; expected 'auto', 'proxy', or 'dinov2'."
+        )
+
+    if backend == "dinov2":
+        raw_sim = dino_cosine_sim(img_a, img_b, backend="dinov2")
+        return float(np.clip(0.5 * (raw_sim + 1.0), 0.0, 1.0))
+
+    a, b = _normalize_batch_rgb(img_a, img_b)
+    if a.shape[0] == 0:
+        return 1.0
+
+    sims: list[float] = []
+    for fa, fb in zip(a, b, strict=True):
+        if np.array_equal(fa, fb):
+            sims.append(1.0)
+            continue
+        h, w, _ = fa.shape
+        # Combine full-frame structure descriptor with central 50% subject crop descriptor
+        da_full = _extract_hog_spatial_descriptor(fa)
+        db_full = _extract_hog_spatial_descriptor(fb)
+        y0, y1 = max(0, h // 4), min(h, (3 * h) // 4)
+        x0, x1 = max(0, w // 4), min(w, (3 * w) // 4)
+        if y1 > y0 and x1 > x0:
+            da_crop = _extract_hog_spatial_descriptor(fa[y0:y1, x0:x1])
+            db_crop = _extract_hog_spatial_descriptor(fb[y0:y1, x0:x1])
+            s_full = float(np.clip(np.dot(da_full, db_full), -1.0, 1.0))
+            s_crop = float(np.clip(np.dot(da_crop, db_crop), -1.0, 1.0))
+            cos_sim = 0.4 * s_full + 0.6 * s_crop
+        else:
+            cos_sim = float(np.clip(np.dot(da_full, db_full), -1.0, 1.0))
+        sims.append(float(np.clip(0.5 * (cos_sim + 1.0), 0.0, 1.0)))
+
+    return float(np.mean(sims))

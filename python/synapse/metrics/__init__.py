@@ -35,6 +35,7 @@ from synapse.metrics.image_quality import (
 )
 from synapse.metrics.perceptual import (
     dino_cosine_sim,
+    identity_embedding_sim,
     lpips_vgg,
     patch_lpips,
 )
@@ -127,6 +128,7 @@ __all__ = [
     "reprojection_error_px",
     # perceptual
     "dino_cosine_sim",
+    "identity_embedding_sim",
     "lpips_vgg",
     "patch_lpips",
     # style_consistency

@@ -62,6 +62,7 @@ TIER_MAP: dict[str, int] = {
     "bench": 3,
     "rsi": 3,
     "training": 3,
+    "rl": 3,
     "generators": 3,
     # Tier 4 — Entry points / orchestrators
     "pipeline": 4,

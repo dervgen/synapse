@@ -38,6 +38,7 @@ from synapse.inspect.geometry_gate import (
     validate_mesh_geometry,
 )
 from synapse.inspect.jev_critic import (
+    EnsembleJevCritic,
     MockJevTransport,
     VisualJevCritic,
 )
@@ -70,6 +71,7 @@ __all__ = [
     "generate_fibonacci_sphere_cameras",
     "plan_macro_camera_for_roi",
     "validate_mesh_geometry",
+    "EnsembleJevCritic",
     "MockJevTransport",
     "VisualJevCritic",
     "DPORecord",
