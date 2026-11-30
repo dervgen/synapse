@@ -228,8 +228,30 @@ class CompositeRewardModel:
         )
         return geom_val, tex_val, working
 
-    def _evaluate_layer2(self, metrics: dict[str, float]) -> float:
+    def _evaluate_layer2(
+        self,
+        candidate: dict[str, Any],
+        metrics: dict[str, float],
+    ) -> float:
         """Evaluate Layer 2 kinematics & physics plausibility anchored to profiles."""
+        # Wire live Tier-2 AnalyticalPhysicsEvaluator when raw skeleton/vertex trajectory is passed
+        skel = candidate.get("skeleton")
+        if skel is None:
+            skel = candidate.get("joint_positions")
+        verts_seq = candidate.get("vertices_seq")
+        if skel is not None or verts_seq is not None:
+            from synapse.physics.analytical_evaluator import AnalyticalPhysicsEvaluator
+
+            phys_eval = AnalyticalPhysicsEvaluator()
+            phys_res = phys_eval.evaluate(
+                skeleton=skel,
+                vertices_seq=verts_seq,
+                bone_indices=candidate.get("bone_indices"),
+                env_points=candidate.get("env_points"),
+            )
+            for k, v in phys_res.metrics.items():
+                metrics.setdefault(k, v)
+
         th = self._thresholds
         phys_scores: list[float] = []
         if "foot_sliding_cm" in metrics:
@@ -340,7 +362,7 @@ class CompositeRewardModel:
             return breakdown
 
         geom_s, tex_s, metrics = self._evaluate_layer1(cand_dict, metrics, reference)
-        phys_s = self._evaluate_layer2(metrics)
+        phys_s = self._evaluate_layer2(cand_dict, metrics)
         neural_s = self._evaluate_layer3(cand_dict, metrics)
 
         verdicts.extend(

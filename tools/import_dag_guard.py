@@ -58,6 +58,7 @@ TIER_MAP: dict[str, int] = {
     "recon": 2,
     "refine": 2,
     "inspect": 2,
+    "physics": 2,
     # Tier 3 — Evaluation, training, generation
     "bench": 3,
     "rsi": 3,

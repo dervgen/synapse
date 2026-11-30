@@ -174,6 +174,10 @@ synapse/
 │   │   ├── macro.py                     # 多通道残差热力图定位 + 虚拟微距相机 3D 反投解算
 │   │   ├── jev_critic.py                # Visual Jev 共享视觉上下文批量质检与校准 Logits 置信度提取
 │   │   └── flywheel_exporter.py         # 对接 RFC 0020/0021 导出 IntentGroup / PRM / Undo-DPO JSONL
+│   ├── physics/                         # [Tier 2] [SYN-RFC-0070] 骨骼恢复、运动学与 Y-up ZMP 物理仿真评估
+│   │   ├── skeleton_recovery.py         # Apache-2.0 Humanoid53 骨骼恢复 (+可选 SMPL-X 隔离适配器)
+│   │   ├── analytical_evaluator.py      # 零 MuJoCo 解析式 Y-up ZMP 稳定裕度与连续穿透深度评估
+│   │   └── mujoco_evaluator.py          # 可选 [physics] MuJoCo 刚体仿真评估 (惰性导入, Exit 30/62)
 │   ├── bench/                           # [Tier 3] Synapse-Bench 30+ 场景、测试运行与报告
 │   │   ├── scenarios/*.json             # T1–T5 标准场景 JSON
 │   │   ├── scenario.py                  # Scenario 模型 (含 temporal_mode 与资源寻址)
