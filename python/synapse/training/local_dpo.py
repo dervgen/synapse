@@ -131,7 +131,7 @@ def _feather_mask_2d(mask: np.ndarray, radius: int) -> np.ndarray:
     r = min(radius, max(min(m.shape) // 4, 1))
     alpha = _box_blur_2d(m[..., np.newaxis], radius=r)[..., 0]
     # Preserve full weight in core ROI while feathering perimeter
-    return np.maximum(m, alpha).astype(np.float32)
+    return np.asarray(np.maximum(m, alpha), dtype=np.float32)
 
 
 def _ensure_bboxes_coverage(

@@ -565,9 +565,9 @@ class DiffusionDPOLoss:
                 r_al = _align_mask_for_loss(r_mask, v_tw, torch)
                 if base_mask is not None:
                     r_al = torch.clamp(base_mask * r_al, 0.0, 1.0)
-                w_map = torch.clamp(r_al + (1.0 - r_al) * eff_bg, min=1e-6)
+                reg_w_map = torch.clamp(r_al + (1.0 - r_al) * eff_bg, min=1e-6)
                 loss_i, pw_i, rl_i = self._compute_single_weight_dpo(
-                    v_tw, v_tl, v_rw, v_rl, tw, tl, w_map, segment_weights, torch
+                    v_tw, v_tl, v_rw, v_rl, tw, tl, reg_w_map, segment_weights, torch
                 )
                 region_losses.append(loss_i)
                 pref_errs.append(pw_i)
@@ -576,7 +576,7 @@ class DiffusionDPOLoss:
             mean_pref = torch.mean(torch.stack(pref_errs))
             mean_rej = torch.mean(torch.stack(rej_errs))
         else:
-            w_map = (
+            w_map: Any | None = (
                 torch.clamp(base_mask + (1.0 - base_mask) * eff_bg, min=1e-6)
                 if base_mask is not None
                 else None
@@ -914,13 +914,13 @@ def diffusion_dpo_loss(
             r_al = _align_mask_np(rm, v_tw)
             if base_mask is not None:
                 r_al = np.clip(base_mask * r_al, 0.0, 1.0)
-            w_map = np.maximum(r_al + (1.0 - r_al) * float(background_weight), 1e-6)
+            reg_w_map = np.maximum(r_al + (1.0 - r_al) * float(background_weight), 1e-6)
             losses.append(
-                _np_dpo_single(v_tw, v_tl, v_rw, v_rl, tw, tl, beta, w_map, segment_weights)
+                _np_dpo_single(v_tw, v_tl, v_rw, v_rl, tw, tl, beta, reg_w_map, segment_weights)
             )
         return float(np.mean(losses))
 
-    w_map = (
+    w_map: np.ndarray | None = (
         np.maximum(base_mask + (1.0 - base_mask) * float(background_weight), 1e-6)
         if base_mask is not None
         else None

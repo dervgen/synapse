@@ -640,8 +640,10 @@ def _extract_camera_matrices_and_size(
         return view, proj, w, h, z_far
 
     # Duck-typed camera object with view_matrix / projection_matrix
-    w = int(override_width or getattr(cam, "width", 64))
-    h = int(override_height or getattr(cam, "height", 64))
+    raw_w = override_width if override_width is not None else getattr(cam, "width", 64)
+    raw_h = override_height if override_height is not None else getattr(cam, "height", 64)
+    w = int(64 if raw_w is None else raw_w)
+    h = int(64 if raw_h is None else raw_h)
     view = np.asarray(cam.view_matrix, dtype=np.float64)
     proj_attr = getattr(cam, "projection_matrix")
     proj = np.asarray(proj_attr() if callable(proj_attr) else proj_attr, dtype=np.float64)

@@ -8,8 +8,8 @@ from unittest import mock
 
 import numpy as np
 import pytest
-from synapse.cli._app import get_json_parent_parser
 from synapse.cli._lora import _cmd_lora_train, register_lora_subparser
+from synapse.cli.common import get_json_parent_parser
 from synapse.pipeline.manifest import BundleManifest
 from synapse.pipeline.stages.training import handle_lora_train
 from synapse.training.feature_store import (

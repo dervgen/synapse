@@ -151,7 +151,7 @@ class DenseDPOAligner:
 
         if noise is None:
             rng = np.random.default_rng(int(seed) + int(step))
-            x0 = rng.normal(size=w.shape).astype(np.float32)
+            x0 = np.asarray(rng.normal(size=w.shape), dtype=np.float32)
         else:
             x0 = np.asarray(noise, dtype=np.float32)
             if x0.shape != w.shape:
