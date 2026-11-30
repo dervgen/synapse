@@ -14,8 +14,10 @@ class TestPipelineStageAdapters:
     def test_domain_modules_do_not_import_pipeline(self) -> None:
         repo_root = Path(__file__).resolve().parent.parent
         domain_dirs = [
+            repo_root / "python" / "synapse" / "physics",
             repo_root / "python" / "synapse" / "training",
             repo_root / "python" / "synapse" / "rsi",
+            repo_root / "python" / "synapse" / "rl",
             repo_root / "python" / "synapse" / "inspect",
         ]
         violations: list[str] = []
@@ -39,8 +41,10 @@ class TestPipelineStageAdapters:
     def test_no_e402_bottom_imports_in_domain_modules(self) -> None:
         repo_root = Path(__file__).resolve().parent.parent
         domain_dirs = [
+            repo_root / "python" / "synapse" / "physics",
             repo_root / "python" / "synapse" / "training",
             repo_root / "python" / "synapse" / "rsi",
+            repo_root / "python" / "synapse" / "rl",
             repo_root / "python" / "synapse" / "inspect",
         ]
         for d in domain_dirs:
@@ -67,6 +71,10 @@ class TestPipelineStageAdapters:
             "video_to_3d_invert",
             "inverse_render_loop",
             "anatomical_refine",
+            "rl_reward_eval",
+            "rl_local_dpo_construct",
+            "rl_flow_grpo_train",
+            "rl_pair_mine",
         }
         assert expected.issubset(stages)
 

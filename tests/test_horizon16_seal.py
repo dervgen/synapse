@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import math
 import subprocess
 import sys
 import tomllib
@@ -23,7 +24,7 @@ def test_gate_rl1_offline_dpo_and_mask_projection() -> None:
         LocalCorruptConfig,
         LocalDPOPairConstructor,
     )
-    from synapse.training.losses import diffusion_dpo_loss
+    from synapse.training.losses import DiffusionDPOLoss, diffusion_dpo_loss
 
     v = np.array(
         [[0.0, 0.0, 0.0], [1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]],
@@ -57,14 +58,56 @@ def test_gate_rl1_offline_dpo_and_mask_projection() -> None:
     )
     assert np.isfinite(loss_val)
 
+    # G-RL3 mathematical identity: v_theta == v_ref => loss == ln(2)
+    ref_eq = diffusion_dpo_loss(
+        np.ones((2, 4, 4, 3), dtype=np.float32),
+        np.ones((2, 4, 4, 3), dtype=np.float32),
+        np.ones((2, 4, 4, 3), dtype=np.float32),
+        np.ones((2, 4, 4, 3), dtype=np.float32),
+        target_w=np.zeros((2, 4, 4, 3), dtype=np.float32),
+        target_l=np.zeros((2, 4, 4, 3), dtype=np.float32),
+    )
+    assert ref_eq == pytest.approx(math.log(2.0), abs=1e-6)
+
+    try:
+        import torch
+
+        t_w = torch.randn(2, 4, 8, 8)
+        t_l = torch.randn(2, 4, 8, 8)
+        r_w = torch.randn(2, 4, 8, 8)
+        r_l = torch.randn(2, 4, 8, 8)
+        tgt_w = torch.randn(2, 4, 8, 8)
+        tgt_l = torch.randn(2, 4, 8, 8)
+        m = np.zeros((2, 8, 8), dtype=np.float32)
+        m[:, :4, :4] = 1.0
+        torch_loss = float(
+            DiffusionDPOLoss(beta=100.0)(
+                t_w, t_l, r_w, r_l, target_w=tgt_w, target_l=tgt_l, mask=torch.from_numpy(m)
+            ).item()
+        )
+        np_loss = diffusion_dpo_loss(
+            t_w.numpy(),
+            t_l.numpy(),
+            r_w.numpy(),
+            r_l.numpy(),
+            beta=100.0,
+            target_w=tgt_w.numpy(),
+            target_l=tgt_l.numpy(),
+            mask=m,
+        )
+        assert abs(torch_loss - np_loss) <= 1e-5
+    except ImportError:
+        pass
+
 
 def test_gate_rl2_and_rl4_composite_reward_physics_and_hacking() -> None:
-    """G-RL2 & G-RL4: 4-layer reward ordering, Analytical/MuJoCo physics, & safety ExitCodes."""
-    from synapse.errors import ExitCode
+    """G-RL2, G-RL4, G-RL5, G-RL6: Lexicographic barrier, ZMP alias & ExitCode 60/61/62."""
+    from synapse.errors import ExitCode, RewardHackingError
     from synapse.physics import AnalyticalPhysicsEvaluator, MuJoCoPhysicsEvaluator
     from synapse.rl import (
         CompositeRewardConfig,
         CompositeRewardModel,
+        HackingDetectorConfig,
         RewardHackingDetector,
         SelfPacedRewardScheduler,
     )
@@ -84,11 +127,33 @@ def test_gate_rl2_and_rl4_composite_reward_physics_and_hacking() -> None:
 
     rm = CompositeRewardModel(CompositeRewardConfig(mode="grpo_shaped"))
     good = rm.evaluate(
-        {"sample_id": "g", "metrics": {"geom_score": 0.9, "silhouette_iou": 0.95, "non_manifold_edges": 0}}
+        {
+            "sample_id": "g",
+            "metrics": {
+                "geom_score": 0.9,
+                "silhouette_iou": 0.95,
+                "non_manifold_edges": 0,
+                "zmp_margin_m": 0.12,
+            },
+        }
     )
     bad = rm.evaluate({"sample_id": "b", "metrics": {"geom_score": 0.9, "non_manifold_edges": 2}})
+    # G-RL5 lexicographic invariant: invalid <= -0.5 < 0 <= valid
     assert good.layer0_passed and not bad.layer0_passed
-    assert good.total_reward > bad.total_reward
+    assert -1.0 <= bad.total_reward <= -0.5 < 0.0 <= good.total_reward
+    # Confirm zmp_margin_m alias contributes cleanly to Layer 2 scoring
+    unstable = rm.evaluate(
+        {
+            "sample_id": "u",
+            "metrics": {
+                "geom_score": 0.9,
+                "silhouette_iou": 0.95,
+                "non_manifold_edges": 0,
+                "zmp_margin_m": -0.50,
+            },
+        }
+    )
+    assert good.layer2_physics > unstable.layer2_physics
 
     sched = SelfPacedRewardScheduler()
     w = sched.update(0.85, step=1)
@@ -97,6 +162,12 @@ def test_gate_rl2_and_rl4_composite_reward_physics_and_hacking() -> None:
     rep = det.observe(step=1, group_rewards=[0.8, 0.6], neural_score=0.75, phys_geom_score=0.72)
     assert not rep.triggered
     assert rep.action == "none"
+
+    # G-RL6: non-finite / severe anomaly fails closed with RewardHackingError(60)
+    strict_det = RewardHackingDetector(HackingDetectorConfig(max_consecutive_violations=1, raise_on_halt=True))
+    with pytest.raises(RewardHackingError) as exc_hack:
+        strict_det.observe(step=0, group_rewards=[float("nan"), 0.5])
+    assert exc_hack.value.exit_code == ExitCode.REWARD_HACKING
 
 
 def test_gate_rl3_flow_grpo_sde_and_t_convention() -> None:
@@ -117,6 +188,12 @@ def test_gate_rl3_flow_grpo_sde_and_t_convention() -> None:
     grpo = FlowGRPOTrainer(FlowGRPOConfig(group_size=2, rollout_steps=2, seed=5))
     step_res = grpo.train_step(model, torch.randn(1, 16), step=0)
     assert np.isfinite(step_res.loss)
+
+    # StatelessLoRATrainer.train_step must fail closed on loss_mode='grpo'
+    from synapse.errors import ContractValidationError
+
+    with pytest.raises(ContractValidationError):
+        lora.train_step(model, {"latent": torch.randn(1, 16), "noise": torch.randn(1, 16)}, step=0)
 
 
 def test_gate_rl5_and_rl6_corpora_orchestrator_cli_and_stages() -> None:

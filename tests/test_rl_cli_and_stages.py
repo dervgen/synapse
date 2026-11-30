@@ -252,18 +252,43 @@ def test_rl_cli_missing_subcommand_and_rfc0039_stages(
                     {"sample_id": "x", "prompt": "p", "seed": 1, "reward": 0.8, "layer0_passed": True},
                     {"sample_id": "y", "prompt": "p", "seed": 2, "reward": 0.3, "layer0_passed": False},
                 ]
-            ]
+            ],
+            "golden_pairs": [
+                {
+                    "pair_id": "golden_0",
+                    "prompt": "p",
+                    "chosen_uri": "golden://0/chosen",
+                    "rejected_uri": "golden://0/rejected",
+                    "condition_key": "c0",
+                    "asset_id": "cube",
+                    "is_golden_anchor": True,
+                }
+            ],
         },
         outputs={"pairs_jsonl": str(tmp_path / "stage_pairs.jsonl")},
     )
-    assert handle_rl_pair_mine(m_mine)["mined_count"] == 1
+    mine_out = handle_rl_pair_mine(m_mine)
+    assert mine_out["mined_count"] == 1
+    assert mine_out["total_pairs"] >= 2
 
     pytest.importorskip("torch")
+    from synapse.pipeline.stages.training import handle_lora_train
+
     m_train = BundleManifest(
         job_id="m70-train",
         stage="rl_flow_grpo_train",
         params={"category": "motion", "rank": 4, "steps": 1, "mock_backbone": True},
         outputs={"weights_dir": str(tmp_path / "stage_weights")},
+    )
+    m_lora_grpo = BundleManifest(
+        job_id="m70-lora-grpo",
+        stage="lora_train",
+        params={
+            "mode": "grpo",
+            "mock_backbone": True,
+            "train_config": {"category": "motion", "rank": 4, "max_steps": 1},
+        },
+        outputs={"weights_dir": str(tmp_path / "lora_grpo_stage_weights")},
     )
     try:
         import safetensors  # noqa: F401
@@ -275,10 +300,19 @@ def test_rl_cli_missing_subcommand_and_rfc0039_stages(
     if has_st:
         res_train = handle_rl_flow_grpo_train(m_train)
         assert Path(res_train["weights_path"]).is_file()
+        assert "curriculum_phase" in res_train
+        res_lora_grpo = handle_lora_train(m_lora_grpo)
+        assert res_lora_grpo["steps_completed"] == 1
     else:
         with mock.patch(
             "synapse.training.trainer.StatelessLoRATrainer.export_checkpoint",
-            return_value=tmp_path / "stage_weights" / "adapter_model.safetensors",
+            side_effect=[
+                tmp_path / "stage_weights" / "adapter_model.safetensors",
+                tmp_path / "lora_grpo_stage_weights" / "adapter_model.safetensors",
+            ],
         ):
             res_train = handle_rl_flow_grpo_train(m_train)
+            res_lora_grpo = handle_lora_train(m_lora_grpo)
         assert res_train["steps_completed"] == 1
+        assert "curriculum_phase" in res_train
+        assert res_lora_grpo["steps_completed"] == 1

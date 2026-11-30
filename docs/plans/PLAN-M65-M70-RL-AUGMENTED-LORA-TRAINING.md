@@ -16,7 +16,7 @@ stale_after: 2027-11-30T00:00:00Z
   - Layer A (架构决议): [`SYN-RFC-0070-RL-AUGMENTED-LORA-TRAINING.md`](../SYN-RFC-0070-RL-AUGMENTED-LORA-TRAINING.md)
   - Layer B (详细设计 `v2.0`): [`DESIGN_RL_AUGMENTED_LORA_TRAINING.md`](../DESIGN_RL_AUGMENTED_LORA_TRAINING.md)
 - **修订日期**: `2026-11-30` · **操作模型标识**: `[gemini4]`
-- **交付规模**: **6 个里程碑（`M65–M70` · Waves 58–63）· `16` 个原子 PR（`PR-RL01 ~ PR-RL16`，单 PR `300~650` 净增行）· 目标封板 `Release v7.0.0`**
+- **交付规模**: **6 个里程碑（`M65–M70` · Waves 58–63）· `16` 个原子 PR（`PR-RL01 ~ PR-RL16`，单 PR `300~650` 净增行）· ✅ 已全量交付并封板 `Release v7.0.0`**
 
 > [!IMPORTANT]
 > **执行铁律（与 [`AGENTS.md`](../../AGENTS.md) 对齐）**：
@@ -382,7 +382,7 @@ flowchart LR
      - 全面接入 `_run_with_json_mode` 与 `--traceboard` 开关，异常退出码严格覆盖 `10/20/30/40/50/60/61/62` 并自带 `agent_fix_hint`。
   2. [`python/synapse/cli/_lora.py`](../../python/synapse/cli/_lora.py)：`--mode` 选项正式加入 `grpo` 路由至 `FlowGRPOTrainer`。
   3. 新建 `` `python/synapse/pipeline/stages/rl.py` ``（并在 `pipeline/stages/__init__.py` 导入注册）：
-     - 注册 RFC 0039 `JobBundleWorker` 4 大无状态 Stage：`rl_mine_pairs`、`rl_construct_local`、`rl_eval_reward`、`rl_train_grpo`。
+     - 注册 RFC 0039 `JobBundleWorker` 4 大无状态 Stage：`rl_pair_mine`、`rl_local_dpo_construct`、`rl_reward_eval`、`rl_flow_grpo_train`。
 - **单测与验收** (`` `tests/test_rl_cli_and_stages.py` ``):
   - 全覆盖 5 个 `synapse rl` 子命令、`synapse lora train --mode=grpo --mock-backbone --json` 与 4 个 `JobBundle` Stage 的 `--json` 输出校验、缺文件退 `20`、全拒退 `61` 与 Hacking 退 `60`。
 

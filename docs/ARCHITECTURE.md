@@ -7,8 +7,8 @@ stale_after: 2027-11-19T00:00:00Z
 ---
 # Synapse 整体目标审查、系统架构与跨文档对齐总纲 (Architecture & System Design SSOT)
 
-- **文档状态**: `Approved Architecture Baseline (v6.1.0 — Horizon-14/15 & M64 Sealed)`
-- **操作模型标识**: `[opus4.6]` / `[gemini4-hydrogen]`
+- **文档状态**: `Approved Architecture Baseline (v7.0.0 — Horizon 16 / SYN-RFC-0070 Sealed)`
+- **操作模型标识**: `[opus4.6]` / `[gemini4-hydrogen]` / `[gemini4]`
 - **权威范围**:
   - `synapse` 仓库整体目标、系统分层架构、代码基线命名与跨仓定界；
   - 整合并替代原 `docs/AUDIT_AND_ARCHITECTURE.md` 与 `docs/DESIGN_REVIEW_AND_ALIGNMENT.md`，作为 Layer 2 唯一的架构与设计权威事实源（SSOT）；
@@ -25,7 +25,7 @@ stale_after: 2027-11-19T00:00:00Z
 
 它致力于解决 **“确定性 3D 物理渲染（时空几何与辐射度量）”** 与 **“潜空间神经视频扩散模型（时序潜变量分布）”** 之间的表示鸿沟，在生态中以三种严格形态被调用：
 1. **Python 算法库 (`import synapse`)**：供 `foundary` 上的 GPU 推理容器（`Wan 2.1`、`SAM2`、风格提取、局部修复合成）与逆向重建反演管线直接调用；
-2. **无状态作业执行 CLI (`synapse worker run --bundle ...`)**：由 `render-farm`（Go）下发自洽 `JobBundle` 闭包启动单次容器进程，读取输入 EXR/视频、执行张量计算、写出结果并退出；遵循确定性退出状态码（`0 / 10 / 20 / 30 / 40 / 50`）；
+2. **无状态作业执行 CLI (`synapse worker run --bundle ...`)**：由 `render-farm`（Go）下发自洽 `JobBundle` 闭包启动单次容器进程，读取输入 EXR/视频、执行张量计算、写出结果并退出；遵循确定性退出状态码（`0 / 10 / 20 / 30 / 40 / 50 / 60 / 61 / 62`）；
 3. **离线评测 CLI (`synapse-bench ...`)**：在 `ubuntu24` 或 GPU 节点上执行 T1–T5 场景正向生成与逆向重建往返评测，输出纯 JSON 与自包含 HTML 诊断报告。
 
 ### 1.2 跨仓协同拓扑与职责切分
@@ -92,7 +92,7 @@ flowchart TD
 synapse/
 ├── AGENTS.md / CLAUDE.md                # Agent 行为铁律与云端测试规范
 ├── README.md                            # 仓库总览与导航
-├── pyproject.toml                       # 依赖分层: core / image / mesh / metrics / gpu / train / invrender / dev
+├── pyproject.toml                       # 依赖分层: core / image / mesh / metrics / gpu / train / invrender / physics / traceboard / dev
 ├── tools/
 │   ├── wire_guard.py                    # 从 @aether//fgpp (fgpp_types.h) 生成并校验 schema.py
 │   ├── import_dag_guard.py              # 5-Tier 架构导入分层守护器
@@ -218,16 +218,16 @@ synapse/
 │   └── cli/                             # [Tier 4] 统一 CLI 路由层
 │       ├── _app.py                      # `synapse` 与 `synapse-bench` 双入口分发与参数树构建
 │       └── ...                          # 领域子命令处理器 (_fgpp, _worker, _lora, _rl, _inspect, _rsi, _recon, _refine)
-├── tests/                               # 单元、跨语言黄金契约与端到端 Mock 回归套件 (1,480+ 测试全绿)
+├── tests/                               # 单元、跨语言黄金契约与端到端 Mock 回归套件 (1,580+ 测试全绿)
 └── scripts/
     ├── prepare_datasets.py               # FGPP 黄金数据集准备
-    ├── run_cpu_verification.py            # E1–E5 无卡 CPU 基线验证
+    ├── run_cpu_verification.py            # E1–E5 & E7 无卡 CPU 基线验证
     └── colab_runner.py                    # Google Colab 实验执行器
 ```
 
 ### 3.2 统一 CLI 双入口语法树（Unified CLI Grammar）
 
-所有子命令统一参数命名规范（统一输入视频为 `--video`，输出路径为 `--output`），强制支持 `--json`（纯 JSON `stdout`，零杂散日志）与统一退出状态码（`0 / 10 / 20 / 30 / 40 / 50`）：
+所有子命令统一参数命名规范（统一输入视频为 `--video`，输出路径为 `--output`），强制支持 `--json`（纯 JSON `stdout`，零杂散日志）与统一退出状态码（`0 / 10 / 20 / 30 / 40 / 50 / 60 / 61 / 62`）：
 
 | 顶层入口 | 子命令族 | 具体命令签名 | 核心语义说明 |
 | :--- | :--- | :--- | :--- |

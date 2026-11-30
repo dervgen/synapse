@@ -86,4 +86,4 @@ python scripts/colab_runner.py \
 python3 -c "from google.colab import runtime; runtime.unassign()"
 ```
 
-> **说明**：`colab_runner.py --exp all` 支持 **E1、E2、E3、E4** 四个实验阶段（含 `--mode {auto,mock,real-gpu}` 自动降级与断点续跑），且每 48 帧强制标记物理锚点；E5（Synapse-Bench 30 场景基准）在 `ubuntu24` 上通过 `scripts/run_cpu_verification.py` 验证。规范详见 [synapse-colab-testing](../synapse-colab-testing/SKILL.md)。
+> **说明**：`colab_runner.py --exp all` 支持 **E1、E2、E3、E4、E7** 实验阶段（含 `--mode {auto,mock,real-gpu}` 自动降级与断点续跑，并可单独指定 `e6`/`e7`），且每 48 帧强制标记物理锚点；E5（Synapse-Bench 50 场景基准）与独立 `E7` RL 闭环（`--exp e7`）在 `ubuntu24` 上通过 `scripts/run_cpu_verification.py` 验证。规范详见 [synapse-colab-testing](../synapse-colab-testing/SKILL.md)。

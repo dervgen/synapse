@@ -17,6 +17,7 @@ from synapse.rl.flow_grpo import (
     FlowGRPOConfig,
     FlowGRPOTrainer,
     GRPOStepResult,
+    infer_model_input_dim,
 )
 from synapse.rl.hacking_detector import (
     HackingDetectorConfig,
@@ -59,9 +60,11 @@ __all__ = [
     "CompositeRewardModel",
     "CurriculumPhase",
     "DenoisingReductionConfig",
+    "BuildTimestepSchedule",
     "FlowGRPOConfig",
     "FlowGRPOTrainer",
     "GRPOStepResult",
+    "infer_model_input_dim",
     "HackingDetectorConfig",
     "HackingReport",
     "LayerVerdict",

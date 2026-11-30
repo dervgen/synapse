@@ -7,10 +7,10 @@ stale_after: 2027-11-19T00:00:00Z
 ---
 # Synapse 全景可落地工程实施总计划 (Master Actionable Implementation Plan)
 
-- **计划版本**: `v6.4`（全量统合 **M1–M64** 已封板里程碑：Horizon 14 `M53–M60` + **Horizon 15 `M61–M63` (`v2.0`)** + **M64 四仓复审闭环加固** + **Horizon 16 `M65–M70` (`SYN-RFC-0070` RL 增强 LoRA 与数据飞轮) 规划就绪**）
+- **计划版本**: `v7.0`（全量统合 **M1–M70** 已封板里程碑：Horizon 14 `M53–M60` + **Horizon 15 `M61–M63` (`v2.0`)** + **M64 四仓复审闭环加固** + **Horizon 16 `M65–M70` (`SYN-RFC-0070` RL 增强 LoRA 与数据飞轮)**）
 - **修订日期**: 2026-11-30
 - **操作模型标识**: `[gemini4]` / `[gemini3.8]` / `[opus4.6]` / `[gemini4-hydrogen]`
-- **发布状态**: ✅ **`v6.1.0`（Horizon 14 `M53–M60` + Horizon 15 `M61–M63` `PR-RU01..RU10` + M64 闭环加固 `PR-RU11..RU14`, `synapse#263 ~ #277`）已全量合入 `main` 并通过跨仓 Parity 与静态守卫封板；📋 Horizon 16 (`M65–M70`, `SYN-RFC-0070`, `PR-RL01 ~ PR-RL16`) 规划就绪！**
+- **发布状态**: ✅ **`Release v7.0.0` 已全量封板并合入 `main`（Horizon 14–15 `M53–M64` `synapse#229–#277` + Horizon 16 `M65–M70` `SYN-RFC-0070` `PR-RL01 ~ PR-RL16` `synapse#282–#288` 全量交付，通过 `wire_guard`、`import_dag_guard`、`mypy --strict`、`ruff`、`E7` 与 CI 5/5 全绿）**
 - **前置架构审查与跨文档对齐决议**:
   - **[docs/DESIGN_REVIEW_AND_ALIGNMENT.md](DESIGN_REVIEW_AND_ALIGNMENT.md)**（跨文档冲突纠偏 `RV-01~RV-17`、权威目录树、统一 CLI 语法树、三级门禁阈值表）
   - **[docs/AUDIT_AND_ARCHITECTURE.md](AUDIT_AND_ARCHITECTURE.md)**（五条绝对负向红线 `NG-1~NG-5` 与跨仓边界定界）
@@ -42,7 +42,7 @@ stale_after: 2027-11-19T00:00:00Z
   17. ↳ **[PLAN-TRACEBOARD-PYTHON-AND-SYNAPSE (Post-v5.0.0 · Traceboard Python SDK 与可观测性集成)](plans/PLAN-TRACEBOARD-PYTHON-AND-SYNAPSE.md)**：在 `aether` 落地统一版本锁步 Python SDK (`aether-traceboard` 收口至 `v0.7.2`, `aether#523–#525`, `#557–#560`, `#569`, `#575`) 与在 `synapse` 落地 `synapse.observability`、CLI `--traceboard`、全链路埋点、Colab/CI、双轨导出及 PR `#212` / `Wave TR-1 ~ TR-3` 全绿整改（`synapse#204–#212`, `#215–#220` ✅ 已合入封板；见 **[整改与硬化落地计划 (`PR-TR01 ~ PR-TR08`)](archive/plans/PLAN-TRACEBOARD-REMEDIATION-AND-HARDENING.md)** ✅ 已完成）
   18. ↳ **[PLAN-M53-M60 (Horizon 14 · 9 大行业前沿集成与 v6.0.0 演进)](plans/PLAN-M53-M60-HORIZON14-INDUSTRY-INTEGRATION.md)**：落地 `Wan2.1-VACE` / `FLF2V` (`synapse#229`)、`NVIDIA DiffusionRenderer` 双轨逆渲染与 8 光照增强 (`synapse#231`, `synapse#238`)、`TRELLIS.2` O-Voxel + `TopologyPolicy` (`synapse#232`, `synapse#238`)、`SAM 2.1` 视频分割与 LoRA 空域门控 (`synapse#235`, `synapse#238`)、`Spatia` 3D 空间记忆 (`synapse#236`, `synapse#237`)、`Mask-Aware LoRA` / `4-bit NF4 QLoRA` / `FrameBucketSampler` 自动调优 (`synapse#239`, `synapse#241`)、`KHR_gaussian_splatting` glTF 2.0 (`.glb`/SPZ) 与 `.ply` 双向转换 (`synapse#240`) 及 `50` 场景 `Synapse-Bench` 封板 `v6.0.0`（`M53–M60` ✅ 已完成，`Release v6.0.0` 封板）
   19. ↳ **[PLAN-M61-M63 (Horizon 15 · 跨仓能力复用、上游下沉与去重落地 `v2.0`)](plans/PLAN-M61-M63-UPSTREAM-REUSE-AND-DEDUPLICATION.md)**：Layer-0 直连 `aether_metrics`（FLIP/Tiled PSNR/Heatmap/HDR-ACES1.3/Tonemap）与 `aether_geo`（`@aether//render_math` L2 SH、`meshoptimizer` QEM + 顶点紧缩、`@aether//io` 网格加载、Cryptomatte MD5）；打通 `caelum` `FGPPBatchSession` + `fgpp.v1`↔`v1.0` 全链兼容（严禁 `MaterialId` 错映）与可选 MC 诊断/OCIO 桥；落地 `fulgur` `DifferentiableRasterResidualPass`（消灭 `import fulgur_slang`）、`R32_UINT` 无损回读/`FgppPackager` C-ABI、`GaussianSplatPass::setGaussians` 256B 打包器（`(w,x,y,z)→(x,y,z,w)` + 通道优先 SH）及无头 AOV 桥（强拒 `Backend.NULL`），并固化 `SYNAPSE-ONLY` 保留清单与 6 项反作弊门禁 `G-RU1 ~ G-RU6`（`M61–M63` ✅ `10/10` 合入 + `M64` `PR-RU11..RU14` 闭环加固，正式封板 **`Release v6.1.0`**）
-  20. ↳ **[PLAN-M65-M70 (Horizon 16 · `SYN-RFC-0070` RL 增强 3D 模型 LoRA 训练与数据飞轮)](plans/PLAN-M65-M70-RL-AUGMENTED-LORA-TRAINING.md)**：承接 [`SYN-RFC-0070`](SYN-RFC-0070-RL-AUGMENTED-LORA-TRAINING.md) 与 [`DESIGN_RL_AUGMENTED_LORA_TRAINING.md`](DESIGN_RL_AUGMENTED_LORA_TRAINING.md) (`v2.0`)，落地 Track 1 离线局部偏好（掩码内加权 `M-DPO`、双轨 `VaceAdapter` `LocalDPO`、`DenseDPO` 时序分层与成对 WebDataset 分片）、Track 2 在线探索（锁定 `t: 0→1` `Flow-GRPO` 三阶段执行核、去噪步裁剪与带迟滞/冷却 `SelfPacedRewardScheduler`）、Track 3 四层复合奖励（Layer-0 词典序硬屏障、`EnsembleJevCritic` Hi3DEval、`synapse.physics` Tier-2 ZMP/BVH Oracle + 可选 `[physics]` MuJoCo）、4 信号 `RewardHackingDetector`（`ExitCode 60/61/62`）、基于 `AssetRegistry` 的 6 大外部 3D 语料流式训练与 `E7` 双端闭环（`M65–M70` · Waves 58–63 · `PR-RL01 ~ PR-RL16` 📋 规划就绪，目标封板 **`Release v7.0.0`**）
+  20. ↳ **[PLAN-M65-M70 (Horizon 16 · `SYN-RFC-0070` RL 增强 3D 模型 LoRA 训练与数据飞轮)](plans/PLAN-M65-M70-RL-AUGMENTED-LORA-TRAINING.md)**：承接 [`SYN-RFC-0070`](SYN-RFC-0070-RL-AUGMENTED-LORA-TRAINING.md) 与 [`DESIGN_RL_AUGMENTED_LORA_TRAINING.md`](DESIGN_RL_AUGMENTED_LORA_TRAINING.md) (`v2.0`)，落地 Track 1 离线局部偏好（掩码内加权 `M-DPO`、双轨 `VaceAdapter` `LocalDPO`、`DenseDPO` 时序分层与成对 WebDataset 分片）、Track 2 在线探索（锁定 `t: 0→1` `Flow-GRPO` 三阶段执行核、去噪步裁剪与带迟滞/冷却 `SelfPacedRewardScheduler`）、Track 3 四层复合奖励（Layer-0 词典序硬屏障、`EnsembleJevCritic` Hi3DEval、`synapse.physics` Tier-2 ZMP/BVH Oracle + 可选 `[physics]` MuJoCo）、4 信号 `RewardHackingDetector`（`ExitCode 60/61/62`）、基于 `AssetRegistry` 的 6 大外部 3D 语料流式训练与 `E7` 双端闭环（`M65–M70` · Waves 58–63 · `PR-RL01 ~ PR-RL16` ✅ 已全量交付并封板 **`Release v7.0.0`**）
 - **专项聚焦与规范索引（Focused Plans & Horizon-3 RFCs）**:
   - ↳ **[PLAN-ALGO-TRAINING-DATA-PIPELINE](PLAN-ALGO-TRAINING-DATA-PIPELINE.md)** (`v2.0`)：算法核心、LoRA 训练与数据流水线三战役攻坚计划（`D1/D4/A1/T1` 收编入 `M12 PR-41~43`）
   - ↳ **[PLAN-REVIEW-PR17-PR18 (归档)](archive/PLAN-REVIEW-PR17-PR18.md)**：PR #17 与 PR #18 联合评审与改进计划（✅ 已归档）
@@ -51,7 +51,7 @@ stale_after: 2027-11-19T00:00:00Z
   - ↳ **[SYN-RFC-0061](SYN-RFC-0061-LOCAL-REFINEMENT-AND-MULTI-MODEL-FUSION.md)** · **[DESIGN (SYN-RFC-0061)](DESIGN_LOCAL_REFINEMENT_AND_MULTI_MODEL_FUSION.md)** · **[ForgeKit Tooling](DESIGN_FORGEKIT_ANATOMICAL_REFINE_TOOLING.md)**：局部解剖修正与手术刀缝合 (`M10`)
   - ↳ **[SYN-RFC-0062](SYN-RFC-0062-INVERSE-RENDERING-AND-3D-NEURAL-CLOSED-LOOP.md)** · **[DESIGN (SYN-RFC-0062)](DESIGN_INVERSE_RENDERING_CLOSED_LOOP.md)**：3D 引导生成与可微逆向双向闭环 (`M11`)
   - ↳ **[SYN-RFC-0063](SYN-RFC-0063-TESTING-CORRECTNESS-AND-BENCHMARKS.md)** · **[DESIGN (Gap & Benchmarks)](DESIGN_INDUSTRY_GAP_AND_COMPENSATION.md)** · **[PLAN-M17-M20](archive/plans/PLAN-M17-M20-QUALITY-GOVERNANCE-AND-BENCHMARK-LANDING.md)**：质量保障、5 层测试金字塔与 4 轨道横向评测基准 (`M17–M20`)
-  - ↳ **[SYN-RFC-0070](SYN-RFC-0070-RL-AUGMENTED-LORA-TRAINING.md)** · **[DESIGN (SYN-RFC-0070 v2.0)](DESIGN_RL_AUGMENTED_LORA_TRAINING.md)** · **[PLAN-M65-M70](plans/PLAN-M65-M70-RL-AUGMENTED-LORA-TRAINING.md)**：RL 增强 3D 模型 LoRA 训练与数据收集飞轮 (`M65–M70`, 目标 `v7.0.0`)
+  - ↳ **[SYN-RFC-0070](SYN-RFC-0070-RL-AUGMENTED-LORA-TRAINING.md)** · **[DESIGN (SYN-RFC-0070 v2.0)](DESIGN_RL_AUGMENTED_LORA_TRAINING.md)** · **[PLAN-M65-M70](plans/PLAN-M65-M70-RL-AUGMENTED-LORA-TRAINING.md)**：RL 增强 3D 模型 LoRA 训练与数据收集飞轮 (`M65–M70`, ✅ `Release v7.0.0` 已封板)
 
 ---
 
@@ -879,7 +879,7 @@ flowchart LR
 
 ---
 
-### 4.19 Horizon 16：`SYN-RFC-0070` RL 增强 3D 模型 LoRA 训练与数据飞轮（M65–M70 · Wave 58–63，共 16 PRs，详见 [PLAN-M65-M70](plans/PLAN-M65-M70-RL-AUGMENTED-LORA-TRAINING.md)） 📋 规划就绪
+### 4.19 Horizon 16：`SYN-RFC-0070` RL 增强 3D 模型 LoRA 训练与数据飞轮（M65–M70 · Wave 58–63，共 16 PRs，详见 [PLAN-M65-M70](plans/PLAN-M65-M70-RL-AUGMENTED-LORA-TRAINING.md)） ✅ `Release v7.0.0` 已全量封板
 
 | PR 编号 | 阶段 | 核心交付摘要（点击跳转 [PLAN-M65-M70](plans/PLAN-M65-M70-RL-AUGMENTED-LORA-TRAINING.md) 查看详情） | 前置依赖 | 预估规模 | 工时 | 验收门禁 | 状态 |
 | :---: | :---: | :--- | :---: | :---: | :---: | :--- | :---: |

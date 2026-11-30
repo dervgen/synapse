@@ -29,7 +29,7 @@ description: >-
 | :--- | :--- | :--- |
 | `synapse.bridge.aether_bridge` | `get_aether_geo`, `get_aether_metrics`, `get_aether_color`, `has_aether_*` | Layer 0 `@aether//geo`、`@aether//metrics`、`@aether//color` C++20 原生扩展统一桥接，提供单线程毫秒级流形/闭合/自交/颜色/指标算子与纯 Python Oracle 自动回退。 |
 | `synapse.render_core` | `SoftwareRasterizer`, `CameraParams`, `procedural`, `pyramid` (Gaussian/Laplacian), `conditions` | 纯 CPU 离线软光栅核、相机投影数学模型、拉普拉斯多分辨率金字塔无损分解/重构算子、几何基元与评测环境基底。 |
-| `synapse.cli` | `_app`, `_bench`, `_fgpp`, `_generate`, `_inspect`, `_lora`, `_recon`, `_refine`, `_rsi`, `_worker`, `common` | 模块化解耦 CLI 领域分发核（11 个轻量模块），遵循确定性退出状态码与机器可读 `--json` 信封。 |
+| `synapse.cli` | `_app`, `_bench`, `_fgpp`, `_generate`, `_inspect`, `_lora`, `_recon`, `_refine`, `_rl`, `_rsi`, `_worker`, `common` | 模块化解耦 CLI 领域分发核（12 个轻量模块），遵循确定性退出状态码（`0/10/20/30/40/50/60/61/62`）与机器可读 `--json` 信封。 |
 | `synapse.recon` | `ReconPipeline`, `check_manifold`, `check_watertight`, `solve_camera_trajectory`, `solve_zero_slip_ik`, `delight` | Video-to-3D 几何逆向重建与资产蒸馏（RFC 0060）：4D 点追踪、6-DoF 运镜解算、流形闭合 Python Oracle、Quad 重拓扑、足底防滑零位移 IK 与本征去光照。 |
 | `synapse.refine` | `RefinementROI`, `roi_tracker`, `tiled_executor`, `hand`, `face`, `MultiModelRefineFusion`, `ScalpelStitcher`, `LocalRefinementPipeline` | 局部解剖智能修正与多模型手术刀融合（RFC 0061）：MANO 手部先验、Canonical 肖像面部 ID 保持、5 大模型融合算子、512x512 瓦片与光流 Warp 手术刀逆向缝合。 |
 | `synapse.bridge` | `VgBackend`, `MockVgBackend`, `SynapseReconBackend`, `FoundaryTransport`, `HttpFoundaryTransport`, `PersistentHitlLedger` | 跨库/跨容器薄桥接层，含 15 分钟（900s）HITL 熔断账本（`PersistentHitlLedger`）与无外部依赖 Mock 回退。 |
@@ -38,11 +38,13 @@ description: >-
 | `synapse.adapters.lora` | `LoRAManifest`, `MultiLoRAManager`, `LoRAPatchHook`, `patch_wan_adapter_with_lora` | `synapse.lora.v1.0` 安全清单（强制 `.safetensors` + SHA256 + 模块白名单）、Gram-Schmidt 正交化与 `Cryptomatte.ID` 空域注意力掩码门控。 |
 | `synapse.style` | `StyleDescriptor`, `extract_style_optical`, `extract_style_fgpp_intrinsic`, `to_style_profile_dict`, `to_engine_light_overrides`, `aces_color` | ACEScg 对数色度内蕴风格提取、高光软肩压缩（Soft-Shoulder Rolloff）与 `StyleProfile v2.0.0` 引擎灯光回写。 |
 | `synapse.composite` | `generate_surgical_mask`, `border_ring_lab_match`, `laplacian_pyramid_blend`, `composite_surgical_sequence`, `composite_optical_increments` | 运动自适应手术刀掩码 $M_{\text{surgical}}(t) = \text{Dilate}_{\mathbf{v}(t)}(M_{\text{3D}} \cup M_{\text{SAM2}})$、16px 边界环 CIE LAB 仿射色彩对齐与多层拉普拉斯金字塔无缝融合。 |
-| `synapse.training` | `FeatureStoreBuilder`, `iter_feature_shards`, `format_structured_caption`, `losses`, `trainer` | 离线 VAE/文本潜变量预编码、WebDataset `.tar` 分片构建与流式读取、5 段式结构化 Caption、参考锚定 Diffusion-DPO 以及 LoRA 混合损失训练器。 |
-| `synapse.inspect` | `schemas`, `geometry_gate`, `model_evaluator`, `eval_report`, `align`, `macro`, `jev_critic`, `flywheel_exporter` | Tier 0 双轨几何硬门禁（`validate_mesh_geometry`）、3D 模型批量多维评估与 HTML 雷达图报告（`synapse inspect evaluate` / `scripts/evaluate_3d_models.py`）、`InspectionReport` v2.0、Fibonacci 球面配准、多通道残差热力图、Visual Jev 判别、RL 飞轮样本导出及 L0/L1/L2 三级精修路由（15 分钟 HITL 熔断）。 |
+| `synapse.training` | `FeatureStoreBuilder`, `iter_feature_shards`, `format_structured_caption`, `losses`, `local_dpo`, `dense_dpo`, `dataset_ingestion`, `trainer` | 离线 VAE/文本潜变量预编码、WebDataset 成对 `.tar` 分片、6 大外部 3D 语料统一接入、参考锚定 DPO / M-DPO / Local-DPO / Dense-DPO 与 LoRA/GRPO 路由。 |
+| `synapse.physics` | `AnalyticalPhysicsEvaluator`, `MuJoCoPhysicsEvaluator`, `KinematicValidator`, `Humanoid53SkeletonFitter` | Tier-2 Apache-2.0 `Humanoid-53` 骨骼恢复、解析式 Y-Up ZMP / BVH 穿透评估与懒加载 `[physics]` MuJoCo 仿真实测（发散退 `62`）。 |
+| `synapse.rl` | `CompositeRewardModel`, `SelfPacedRewardScheduler`, `RewardHackingDetector`, `SDEExplorer`, `FlowGRPOTrainer`, `MultiSeedVariationMiner`, `RLRSIClosedLoopOrchestrator` | Horizon 16 / `SYN-RFC-0070` 4 层词典序复合奖励、自步进课程表、4 信号防破解、在线 3 阶段 `Flow-GRPO` 及 50 场景单调回滚闭环总控。 |
+| `synapse.inspect` | `schemas`, `geometry_gate`, `model_evaluator`, `eval_report`, `align`, `macro`, `jev_critic`, `flywheel_exporter` | Tier 0 双轨几何硬门禁（`validate_mesh_geometry`）、3D 模型批量多维评估与 HTML 雷达图报告（`synapse inspect evaluate` / `scripts/evaluate_3d_models.py`）、`InspectionReport` v2.0、Fibonacci 球面配准、多通道残差热力图、Visual Jev (含 Hi3DEval `EnsembleJevCritic`) 判别、RL 飞轮样本导出及 L0/L1/L2 三级精修路由（15 分钟 HITL 熔断）。 |
 | `synapse.rsi` | `curriculum`, `dual_verifier`, `pair_builder`, `promotion_gate` | 递归自我提升（RSI）物理驱动自演进飞轮：自适应难度课程采样器（`CurriculumManager`）、物理+PRM双轨验证引擎（`DualVerifierEngine`）、含 $\ge 20\%$ 黄金锚点的偏好对构建器（`PreferenceDatasetBuilder`）与单调提升晋级门禁（`evaluate_monotonic_promotion`）。 |
-| `synapse.pipeline` | `BenchPipelineRunner`, `JobBundleWorker`, `stages` (`inspect`, `rsi`, `training`) | 无状态单步容器执行核、离线评测串联器与解耦的 Stage 适配器。 |
-| `synapse.bench` | `list_scenarios`, `load_scenario`, `SoftwareRasterizer`, `generate_humanoid_proxy`, `export_inspection_bundle` | `Synapse-Bench` 30 个标准评测场景（T1–T5 五大 Tier）、纯 NumPy 软光栅真值生成器与 HTML 诊断报告。 |
+| `synapse.pipeline` | `BenchPipelineRunner`, `JobBundleWorker`, `stages` (`inspect`, `rl`, `rsi`, `training`) | 无状态单步容器执行核、离线评测串联器与解耦的 Stage 适配器（含 `rl_reward_eval`, `rl_local_dpo_construct`, `rl_flow_grpo_train`, `rl_pair_mine`）。 |
+| `synapse.bench` | `list_scenarios`, `load_scenario`, `SoftwareRasterizer`, `generate_humanoid_proxy`, `export_inspection_bundle` | `Synapse-Bench` 50 个标准评测场景（T1–T5 五大 Tier）、6 大开放许可外部资产源与纯 NumPy 软光栅真值生成器及 HTML 诊断报告。 |
 | `synapse.metrics` | `psnr_db`, `ssim`, `ciede2000`, `lpips`, `temporal_warp_error`, `flicker_score`, `chamfer_mm`, `f_score_1mm`, `evaluate_metrics_gate` | 图像画质（`image_quality.py`）、色度风格、时序一致性与 3D 几何往返全维度量化评测指标及三级门禁档位（含 `METRIC_ALIASES`）。 |
 | `tools/data-inspector` | Electron 33 + React + Three.js + Native C++20 SHM | 训练数据分片、15 通道 EXR 与 3D 质检包桌面端可视化检查器；原生 C++ 层（`native/`，基于 `@aether//pal:shm` 或跨平台 `--shm-file` 映射与 ARM64 Seqlock 栅栏）通过 Bazel 测试，Node 端通过 `test-bundle-loading.js` SHM 端到端校验。 |
 
@@ -66,4 +68,7 @@ description: >-
 - `20`：输入场景、资产或 EXR 文件缺失 / SHA256 校验不匹配（`AssetNotFoundError`）；
 - `30`：GPU 显存不足或下游推理后端不可达（`BackendUnavailableError`）；
 - `40`：触发 HITL 15 分钟人工精修超时熔断或质量门禁未达标（`CircuitBreakerError` / `QualityGateError`）；
-- `50`：命令或 Stage 尚未实现（严禁未实现桩代码以 `0` 退出）。
+- `50`：命令或 Stage 尚未实现（严禁未实现桩代码以 `0` 退出）；
+- `60`：`RewardHackingDetector` 检出 Goodhart/NaN/退化或连续违例熔断（`RewardHackingError`）；
+- `61`：`Flow-GRPO` Rollout 组全空或全零方差退化组无法更新（`EmptyAdvantageGroupError`）；
+- `62`：物理仿真器（Y-Up ZMP / MuJoCo）发散或步长超限（`PhysicsSolverError`）。

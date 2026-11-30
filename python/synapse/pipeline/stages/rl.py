@@ -132,8 +132,10 @@ def handle_rl_local_dpo_construct(manifest: BundleManifest) -> dict[str, Any]:
 @register_stage("rl_flow_grpo_train")
 def handle_rl_flow_grpo_train(manifest: BundleManifest) -> dict[str, Any]:
     """Execute stateless online Flow-GRPO LoRA training stage."""
+    import importlib
+
     try:
-        import torch
+        importlib.import_module("torch")
     except ImportError as err:
         raise BackendUnavailableError(
             "PyTorch is required for rl_flow_grpo_train stage.",
@@ -141,6 +143,8 @@ def handle_rl_flow_grpo_train(manifest: BundleManifest) -> dict[str, Any]:
         ) from err
 
     from synapse.rl.flow_grpo import FlowGRPOConfig, FlowGRPOTrainer
+    from synapse.rl.hacking_detector import RewardHackingDetector
+    from synapse.rl.reward_scheduler import SelfPacedRewardScheduler
     from synapse.training.backbone import resolve_target_modules, resolve_training_backbone
     from synapse.training.trainer import LoRATrainConfig, StatelessLoRATrainer
 
@@ -178,16 +182,15 @@ def handle_rl_flow_grpo_train(manifest: BundleManifest) -> dict[str, Any]:
     trainer.inject_lora(model, targets)
     trainer.freeze_backbone(model)
 
-    grpo = FlowGRPOTrainer(grpo_cfg)
-    model_dim = int(getattr(model, "_dim", 64))
-    last_loss = 0.0
-    last_reward = 0.0
-    last_kl = 0.0
-    for s_idx in range(steps):
-        res = grpo.train_step(model, torch.randn(1, model_dim), step=s_idx)
-        last_loss = float(res.loss)
-        last_reward = float(res.mean_reward)
-        last_kl = float(res.mean_kl)
+    scheduler = SelfPacedRewardScheduler()
+    hacking_guard = (
+        RewardHackingDetector()
+        if bool(params.get("enable_hacking_guard", True))
+        else None
+    )
+    grpo = FlowGRPOTrainer(grpo_cfg, scheduler=scheduler, hacking_detector=hacking_guard)
+    step_results = grpo.run_steps(model, steps=steps)
+    last_res = step_results[-1]
 
     out_dir = Path(manifest.outputs.get("weights_dir", "output/rl_grpo_weights"))
     out_dir.mkdir(parents=True, exist_ok=True)
@@ -197,9 +200,11 @@ def handle_rl_flow_grpo_train(manifest: BundleManifest) -> dict[str, Any]:
         "output_paths": {"weights_dir": str(out_dir)},
         "weights_path": str(weights_path),
         "steps_completed": steps,
-        "final_loss": last_loss,
-        "mean_reward": last_reward,
-        "mean_kl": last_kl,
+        "final_loss": float(last_res.loss),
+        "mean_reward": float(last_res.mean_reward),
+        "mean_kl": float(last_res.mean_kl),
+        "curriculum_phase": scheduler.current_phase.value,
+        "scheduler_weights": scheduler.get_weights(),
         "backbone_kind": backbone_kind,
     }
 
@@ -209,6 +214,7 @@ def handle_rl_pair_mine(manifest: BundleManifest) -> dict[str, Any]:
     """Mine multi-seed chosen-rejected preference pairs with Layer-0 safety floor."""
     from synapse.rl.data_mining import MultiSeedVariationMiner
     from synapse.rl.schemas import RLRolloutSample
+    from synapse.rsi.pair_builder import PreferencePair
 
     params = dict(manifest.params)
     raw_groups = params.get("rollout_groups")
@@ -227,6 +233,25 @@ def handle_rl_pair_mine(manifest: BundleManifest) -> dict[str, Any]:
             agent_fix_hint="Supply list of rollout groups in params['rollout_groups'] or inputs['groups_json'].",
         )
 
+    raw_golden = params.get("golden_pairs")
+    if raw_golden is None and "golden_json" in manifest.inputs:
+        golden_path = Path(manifest.inputs["golden_json"])
+        if not golden_path.is_file():
+            raise AssetNotFoundError(
+                f"Golden anchor pairs JSON not found: {golden_path}",
+                agent_fix_hint="Provide an existing JSON file at manifest.inputs['golden_json'].",
+            )
+        raw_golden = json.loads(golden_path.read_text(encoding="utf-8"))
+
+    golden_pairs: list[PreferencePair] | None = None
+    if raw_golden is not None:
+        if not isinstance(raw_golden, list):
+            raise ContractValidationError(
+                "golden_pairs must be a list of PreferencePair dicts.",
+                agent_fix_hint="Pass a JSON list matching PreferencePair schema.",
+            )
+        golden_pairs = [PreferencePair.model_validate(item) for item in raw_golden]
+
     parsed_groups = [
         [RLRolloutSample.model_validate(item) for item in grp]
         for grp in raw_groups
@@ -239,6 +264,7 @@ def handle_rl_pair_mine(manifest: BundleManifest) -> dict[str, Any]:
     records, rsi_pairs = miner.mine_pairs(
         parsed_groups,
         category=str(params.get("category", "motion")),
+        golden_pairs=golden_pairs,
     )
 
     out_jsonl = manifest.outputs.get("pairs_jsonl")

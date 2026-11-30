@@ -21,7 +21,26 @@ __all__ = [
     "FlowGRPOConfig",
     "FlowGRPOTrainer",
     "GRPOStepResult",
+    "infer_model_input_dim",
 ]
+
+
+def infer_model_input_dim(module: Any, default: int = 64) -> int:
+    """Infer expected latent feature dimension from a mock or pretrained DiT module."""
+    explicit_dim = getattr(module, "_dim", None)
+    if isinstance(explicit_dim, int) and explicit_dim > 0:
+        return explicit_dim
+    cfg = getattr(module, "config", None)
+    in_ch = getattr(cfg, "in_channels", None)
+    if isinstance(in_ch, int) and in_ch > 0:
+        return in_ch
+    named_mods = getattr(module, "modules", None)
+    if callable(named_mods):
+        for child in named_mods():
+            in_feat = getattr(child, "in_features", None)
+            if isinstance(in_feat, int) and in_feat > 0:
+                return in_feat
+    return int(default)
 
 
 class FlowGRPOConfig(BaseModel):
@@ -326,6 +345,47 @@ class FlowGRPOTrainer:
             skipped=False,
             rewards=raw_rewards,
         )
+
+    def run_steps(
+        self,
+        module: Any,
+        *,
+        steps: int,
+        base_noise: Any | None = None,
+        condition_batch: dict[str, Any] | None = None,
+        candidate_builder: Callable[[SDETrajectory, int], dict[str, Any]] | None = None,
+        reference: dict[str, Any] | None = None,
+        step_start: int = 0,
+    ) -> list[GRPOStepResult]:
+        """Run *steps* consecutive Flow-GRPO optimization iterations and collect telemetry."""
+        import torch
+
+        if steps < 1:
+            raise ValueError(f"steps must be >= 1, got {steps}")
+
+        dim = infer_model_input_dim(module)
+        param_iter = getattr(module, "parameters", None)
+        first_param = next(iter(param_iter()), None) if callable(param_iter) else None
+        device = getattr(first_param, "device", "cpu")
+
+        results: list[GRPOStepResult] = []
+        for idx in range(steps):
+            noise = (
+                base_noise
+                if base_noise is not None
+                else torch.randn(1, dim, device=device)
+            )
+            results.append(
+                self.train_step(
+                    module,
+                    noise,
+                    condition_batch=condition_batch,
+                    candidate_builder=candidate_builder,
+                    reference=reference,
+                    step=step_start + idx,
+                )
+            )
+        return results
 
     def save_state_dict(self, path: Path, module: Any | None = None) -> Path:
         """Persist Flow-GRPO trainer, LoRA/QLoRA weights, optimizer, and scheduler state."""

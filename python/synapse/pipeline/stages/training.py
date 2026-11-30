@@ -157,9 +157,30 @@ def handle_lora_train(
             agent_fix_hint="Fix train_config fields per LoRATrainConfig schema.",
         ) from exc
 
-    # Require shards directory
+    # Require shards directory for offline modes; optional for online grpo
     shards_dir_str = manifest.inputs.get("shards_dir", "")
-    if not shards_dir_str or not Path(shards_dir_str).is_dir():
+    shard_paths: list[Path] = []
+    if shards_dir_str:
+        shards_dir = Path(shards_dir_str)
+        if not shards_dir.is_dir():
+            from synapse.errors import AssetNotFoundError
+
+            raise AssetNotFoundError(
+                f"Shards directory not found: {shards_dir_str!r}",
+                agent_fix_hint=(
+                    "Run lora_preencode stage first to create feature shards, "
+                    "then set manifest.inputs['shards_dir']."
+                ),
+            )
+        shard_paths = sorted(shards_dir.glob("shard-*.tar"))
+        if not shard_paths:
+            from synapse.errors import AssetNotFoundError
+
+            raise AssetNotFoundError(
+                f"No shard-*.tar files found in {shards_dir}",
+                agent_fix_hint="Run lora_preencode to generate .tar shards first.",
+            )
+    elif config.loss_mode != "grpo":
         from synapse.errors import AssetNotFoundError
 
         raise AssetNotFoundError(
@@ -168,16 +189,6 @@ def handle_lora_train(
                 "Run lora_preencode stage first to create feature shards, "
                 "then set manifest.inputs['shards_dir']."
             ),
-        )
-
-    shards_dir = Path(shards_dir_str)
-    shard_paths = sorted(shards_dir.glob("shard-*.tar"))
-    if not shard_paths:
-        from synapse.errors import AssetNotFoundError
-
-        raise AssetNotFoundError(
-            f"No shard-*.tar files found in {shards_dir}",
-            agent_fix_hint="Run lora_preencode to generate .tar shards first.",
         )
 
     # Verify PyTorch availability before building DiT model
@@ -217,8 +228,27 @@ def handle_lora_train(
     output_dir = Path(manifest.outputs.get("weights_dir", "output/weights"))
     output_dir.mkdir(parents=True, exist_ok=True)
 
-    # Training loop over shard data — cycle shards until config.max_steps is reached
-    step, final_loss = run_lora_shard_training(trainer, model, shard_paths, config.max_steps)
+    if config.loss_mode == "grpo":
+        from synapse.rl.flow_grpo import FlowGRPOConfig, FlowGRPOTrainer
+        from synapse.rl.hacking_detector import RewardHackingDetector
+        from synapse.rl.reward_scheduler import SelfPacedRewardScheduler
+
+        grpo_cfg = FlowGRPOConfig(
+            group_size=max(2, int(params.get("group_size", 2))),
+            rollout_steps=max(2, int(params.get("rollout_steps", 2))),
+            lr=config.lr_spatial,
+        )
+        grpo = FlowGRPOTrainer(
+            grpo_cfg,
+            scheduler=SelfPacedRewardScheduler(),
+            hacking_detector=RewardHackingDetector(),
+        )
+        grpo_results = grpo.run_steps(model, steps=config.max_steps)
+        step = len(grpo_results)
+        final_loss = float(grpo_results[-1].loss)
+    else:
+        # Training loop over shard data — cycle shards until config.max_steps is reached
+        step, final_loss = run_lora_shard_training(trainer, model, shard_paths, config.max_steps)
 
     trainer.flush_gradients(model)
 
