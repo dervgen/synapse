@@ -73,6 +73,8 @@ class PhysicsThresholds(BaseModel):
         ge=0.0,
     )
     manifold_watertight: bool = False
+    zmp_margin_min_m: float = 0.0
+    penetration_depth_max_cm: float = Field(default=2.0, ge=0.0)
 
     @classmethod
     def from_profile(
@@ -100,6 +102,8 @@ _FAILURE_TO_LORA_BUCKET: dict[str, str] = {
     "NORMAL_ERROR": "control",
     "FOOT_SLIPPING": "motion",
     "INTERPENETRATION": "motion",
+    "ZMP_INSTABILITY": "motion",
+    "PENETRATION_DEPTH": "motion",
     "COLOR_DRIFT": "style",
     "TEXTURE_ARTIFACT": "style",
     "IDENTITY_LOSS": "identity",
@@ -363,6 +367,34 @@ class DualVerifierEngine:
             }
             if not passed_wt:
                 failures.append("NON_MANIFOLD")
+
+        # Optional: Y-up ZMP stability margin and continuous penetration depth (SYN-RFC-0070 M68)
+        zmp_m = physics_metrics.get("zmp_margin_m")
+        if zmp_m is not None:
+            passed_zmp = zmp_m >= t.zmp_margin_min_m
+            checks["zmp_margin_m"] = {
+                "value": zmp_m,
+                "threshold": t.zmp_margin_min_m,
+                "passed": passed_zmp,
+            }
+            if not passed_zmp:
+                failures.append("ZMP_INSTABILITY")
+
+        pen_cm = physics_metrics.get("penetration_depth_cm")
+        if pen_cm is not None:
+            if pen_cm < 0:
+                raise ContractValidationError(
+                    f"Negative penetration_depth_cm={pen_cm!r} for sample '{sample_id}'.",
+                    agent_fix_hint="penetration_depth_cm must be >= 0.0.",
+                )
+            passed_pen = pen_cm <= t.penetration_depth_max_cm
+            checks["penetration_depth_cm"] = {
+                "value": pen_cm,
+                "threshold": t.penetration_depth_max_cm,
+                "passed": passed_pen,
+            }
+            if not passed_pen:
+                failures.append("PENETRATION_DEPTH")
 
         # Map failures to LoRA buckets
         for f in failures:

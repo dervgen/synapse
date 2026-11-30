@@ -68,8 +68,11 @@ train = [
 traceboard = [
     "aether-traceboard>=0.8.1",
 ]
+physics = [
+    "mujoco>=3.2.0",
+]
 full = [
-    "synapse[image,metrics,gpu,mesh,invrender,jit,train,traceboard,dev]",
+    "synapse[image,metrics,gpu,mesh,invrender,jit,train,traceboard,physics,dev]",
 ]
 
 [project.scripts]
@@ -145,6 +148,8 @@ module = [
     "_caelum_core",
     "fulgur",
     "fulgur.*",
+    "mujoco",
+    "mujoco.*",
 ]
 ignore_missing_imports = true
 
