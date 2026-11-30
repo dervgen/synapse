@@ -72,30 +72,53 @@ def test_gate_rl1_offline_dpo_and_mask_projection() -> None:
     try:
         import torch
 
-        t_w = torch.randn(2, 4, 8, 8)
-        t_l = torch.randn(2, 4, 8, 8)
-        r_w = torch.randn(2, 4, 8, 8)
-        r_l = torch.randn(2, 4, 8, 8)
-        tgt_w = torch.randn(2, 4, 8, 8)
-        tgt_l = torch.randn(2, 4, 8, 8)
-        m = np.zeros((2, 8, 8), dtype=np.float32)
-        m[:, :4, :4] = 1.0
-        torch_loss = float(
+        rng = np.random.default_rng(42)
+        t_w_np = rng.normal(size=(2, 4, 8, 8))
+        t_l_np = rng.normal(size=(2, 4, 8, 8))
+        r_w_np = rng.normal(size=(2, 4, 8, 8))
+        r_l_np = rng.normal(size=(2, 4, 8, 8))
+        tgt_w_np = rng.normal(size=(2, 4, 8, 8))
+        tgt_l_np = rng.normal(size=(2, 4, 8, 8))
+        m_np = np.zeros((2, 8, 8), dtype=np.float64)
+        m_np[:, :4, :4] = 1.0
+
+        # Exact mathematical float64 parity (<= 1e-12)
+        torch_loss_f64 = float(
             DiffusionDPOLoss(beta=100.0)(
-                t_w, t_l, r_w, r_l, target_w=tgt_w, target_l=tgt_l, mask=torch.from_numpy(m)
+                torch.from_numpy(t_w_np),
+                torch.from_numpy(t_l_np),
+                torch.from_numpy(r_w_np),
+                torch.from_numpy(r_l_np),
+                target_w=torch.from_numpy(tgt_w_np),
+                target_l=torch.from_numpy(tgt_l_np),
+                mask=torch.from_numpy(m_np),
             ).item()
         )
-        np_loss = diffusion_dpo_loss(
-            t_w.numpy(),
-            t_l.numpy(),
-            r_w.numpy(),
-            r_l.numpy(),
+        np_loss_f64 = diffusion_dpo_loss(
+            t_w_np,
+            t_l_np,
+            r_w_np,
+            r_l_np,
             beta=100.0,
-            target_w=tgt_w.numpy(),
-            target_l=tgt_l.numpy(),
-            mask=m,
+            target_w=tgt_w_np,
+            target_l=tgt_l_np,
+            mask=m_np,
         )
-        assert abs(torch_loss - np_loss) <= 1e-5
+        assert abs(torch_loss_f64 - np_loss_f64) <= 1e-12
+
+        # Float32 parity within standard single-precision relative tolerance
+        torch_loss_f32 = float(
+            DiffusionDPOLoss(beta=100.0)(
+                torch.from_numpy(t_w_np.astype(np.float32)),
+                torch.from_numpy(t_l_np.astype(np.float32)),
+                torch.from_numpy(r_w_np.astype(np.float32)),
+                torch.from_numpy(r_l_np.astype(np.float32)),
+                target_w=torch.from_numpy(tgt_w_np.astype(np.float32)),
+                target_l=torch.from_numpy(tgt_l_np.astype(np.float32)),
+                mask=torch.from_numpy(m_np.astype(np.float32)),
+            ).item()
+        )
+        assert torch_loss_f32 == pytest.approx(np_loss_f64, rel=1e-5, abs=1e-5)
     except ImportError:
         pass
 
