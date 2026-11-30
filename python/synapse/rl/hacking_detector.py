@@ -59,6 +59,31 @@ class RewardHackingDetector:
         self._low_std_streak: int = 0
         self._violation_streak: int = 0
 
+    # -- Serialization for checkpoint round-trip (PR-FIX-07) ----------------
+
+    def state_dict(self) -> dict[str, Any]:
+        """Return serialisable snapshot of detector internal state."""
+        return {
+            "step_count": self._step_count,
+            "last_alert_step": self._last_alert_step,
+            "low_std_streak": self._low_std_streak,
+            "violation_streak": self._violation_streak,
+            "neural_hist": list(self._neural_hist),
+            "phys_geom_hist": list(self._phys_geom_hist),
+            "l0_pass_hist": list(self._l0_pass_hist),
+        }
+
+    def load_state_dict(self, state: dict[str, Any]) -> None:
+        """Restore detector state from a previous :meth:`state_dict` snapshot."""
+        self._step_count = int(state.get("step_count", 0))
+        self._last_alert_step = int(state.get("last_alert_step", -10_000))
+        self._low_std_streak = int(state.get("low_std_streak", 0))
+        self._violation_streak = int(state.get("violation_streak", 0))
+        win = int(self.config.window_size)
+        self._neural_hist = deque(state.get("neural_hist", []), maxlen=win)
+        self._phys_geom_hist = deque(state.get("phys_geom_hist", []), maxlen=win)
+        self._l0_pass_hist = deque(state.get("l0_pass_hist", []), maxlen=win)
+
     def observe(
         self,
         *,

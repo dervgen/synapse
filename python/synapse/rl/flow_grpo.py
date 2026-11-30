@@ -215,6 +215,33 @@ class FlowGRPOTrainer:
         raw_rewards = tuple(float(bd.total_reward) for bd in breakdowns)
         l0_rate = float(np.mean([1.0 if bd.layer0_passed else 0.0 for bd in breakdowns]))
 
+        # PR-FIX-07: All-L0-fail hard guard — if every candidate in the group
+        # failed the topological hard gate, skip/raise BEFORE std_r variance check.
+        # grpo_shaped would otherwise produce non-zero variance from graduated
+        # penalties (-0.9 vs -0.7), masking total L0 failure.
+        if l0_rate == 0.0:
+            if self.config.on_degenerate_group == "raise":
+                raise EmptyAdvantageGroupError(
+                    f"Flow-GRPO step {cur_step}: ALL candidates failed Layer-0 "
+                    f"topological gate (l0_rate=0.0).",
+                    agent_fix_hint=(
+                        "Check candidate geometry quality or relax L0 thresholds."
+                    ),
+                )
+            self._step_count = cur_step + 1
+            return GRPOStepResult(
+                step=cur_step,
+                loss=0.0,
+                mean_reward=mean_r,
+                reward_std=std_r,
+                layer0_pass_rate=0.0,
+                mean_kl=0.0,
+                clip_fraction=0.0,
+                skipped=True,
+                skip_reason="all_candidates_failed_layer0",
+                rewards=raw_rewards,
+            )
+
         # Zero-variance degenerate group guard (safe skip vs ExitCode 61)
         if std_r < float(self.config.min_advantage_std):
             if self.config.on_degenerate_group == "raise":
@@ -409,6 +436,8 @@ class FlowGRPOTrainer:
             state["optimizer_state_dict"] = self._optimizer.state_dict()
         if self.scheduler is not None and hasattr(self.scheduler, "state_dict"):
             state["scheduler_state_dict"] = self.scheduler.state_dict()
+        if self.hacking_detector is not None and hasattr(self.hacking_detector, "state_dict"):
+            state["hacking_detector_state_dict"] = self.hacking_detector.state_dict()
 
         out = Path(path)
         out.parent.mkdir(parents=True, exist_ok=True)
@@ -453,5 +482,12 @@ class FlowGRPOTrainer:
             and "scheduler_state_dict" in state
         ):
             self.scheduler.load_state_dict(state["scheduler_state_dict"])
+
+        if (
+            self.hacking_detector is not None
+            and hasattr(self.hacking_detector, "load_state_dict")
+            and "hacking_detector_state_dict" in state
+        ):
+            self.hacking_detector.load_state_dict(state["hacking_detector_state_dict"])
 
         return self._step_count

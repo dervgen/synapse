@@ -318,14 +318,18 @@ def _cmd_rl_mine_pairs(args: argparse.Namespace) -> dict[str, Any]:
     if out_arg:
         out_path = Path(out_arg)
         out_path.parent.mkdir(parents=True, exist_ok=True)
-        lines = [json.dumps(r.model_dump(), default=str) for r in records]
+        # PR-FIX-06: Merge mined records AND golden rsi_pairs into output JSONL
+        all_pairs = list(records) + list(rsi_pairs)
+        lines = [json.dumps(r.model_dump(), default=str) for r in all_pairs]
         out_path.write_text("\n".join(lines) + ("\n" if lines else ""), encoding="utf-8")
         out_path_str = str(out_path)
 
     return {
         "mined_count": len(records),
-        "total_pairs": len(rsi_pairs),
+        "golden_count": len(rsi_pairs),
+        "total_pairs": len(records) + len(rsi_pairs),
         "pairs": [r.model_dump() for r in records],
+        "golden_pairs": [r.model_dump() for r in rsi_pairs],
         "output_path": out_path_str,
     }
 

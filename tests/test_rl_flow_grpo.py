@@ -26,6 +26,11 @@ def _build_reward_candidate(traj: SDETrajectory, idx: int) -> dict[str, Any]:
             "chamfer_mm": chamfer,
             "foot_sliding_cm": 0.2,
             "neural_score": 0.85,
+            # L0 topology keys (pass L0 gate)
+            "non_manifold_edges": 0.0,
+            "degenerate_faces": 0.0,
+            "self_intersections": 0.0,
+            "finite_ratio": 1.0,
         },
     }
 
@@ -94,7 +99,17 @@ def test_flow_grpo_zero_variance_skip_and_raise_modes() -> None:
     lora_tr.freeze_backbone(model)
 
     def _constant_candidate(_traj: SDETrajectory, idx: int) -> dict[str, Any]:
-        return {"sample_id": f"const_{idx}", "metrics": {"chamfer_mm": 1.0, "neural_score": 0.8}}
+        return {
+            "sample_id": f"const_{idx}",
+            "metrics": {
+                "chamfer_mm": 1.0,
+                "neural_score": 0.8,
+                "non_manifold_edges": 0.0,
+                "degenerate_faces": 0.0,
+                "self_intersections": 0.0,
+                "finite_ratio": 1.0,
+            },
+        }
 
     # Skip mode skips cleanly with skipped=True and zero NaNs
     skip_tr = FlowGRPOTrainer(FlowGRPOConfig(group_size=3, on_degenerate_group="skip"))

@@ -135,6 +135,7 @@ class TestAutoTuneLoRAConfig:
         tmp_path: Path,
         capsys: pytest.CaptureFixture[str],
     ) -> None:
+        pytest.importorskip("safetensors")
         with pytest.raises(SystemExit) as se:
             main_synapse(["lora", "train", "--help"])
         assert se.value.code == 0

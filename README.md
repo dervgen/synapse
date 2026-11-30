@@ -82,7 +82,8 @@ flowchart LR
 - **[AGENTS.md](AGENTS.md)**：AI Agent 与开发者行为铁律、测试机器分工与编码规范
 - **[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)**：**全系统权威架构设计总纲（SSOT）**（模块目录树、统一 CLI 语法树、三级门禁阈值表）
 - **[docs/WIRE_CONTRACTS.md](docs/WIRE_CONTRACTS.md)**：**跨语言线格式与协议规约（SSOT）**（FGPP 15ch EXR 34B/px、JobBundle 退出码、ACEScg 有理软肩、SHM Seqlock）
-- **[docs/IMPLEMENTATION_PLAN.md](docs/IMPLEMENTATION_PLAN.md)**：**全景实施总计划 (`Release v4.0.0`)** 及最新执行蓝图 [PLAN-M33-M36](docs/plans/PLAN-M33-M36-HOLISTIC-REMEDIATION-AND-EVOLUTION.md)
+- **[docs/IMPLEMENTATION_PLAN.md](docs/IMPLEMENTATION_PLAN.md)**：**全景实施总计划 (`Release v7.0.0`)** 及最新执行蓝图 [PLAN-M65-M70](docs/plans/PLAN-M65-M70-RL-AUGMENTED-LORA-TRAINING.md)
+- **[SYN-RFC-0070](docs/SYN-RFC-0070-RL-AUGMENTED-LORA-TRAINING.md)** · [详细设计](docs/DESIGN_RL_AUGMENTED_LORA_TRAINING.md)：RL 增强 3D 模型 LoRA 训练与数据收集框架
 - **[SYN-RFC-0060](docs/SYN-RFC-0060-REAL-VIDEO-TO-3D-DIGITAL-TWIN.md)** · [详细设计](docs/DESIGN_REAL_VIDEO_TO_3D_INVERSE_RENDERING.md)：真实视频逆向 3D 动态数字孪生与联合反演规范
 - **[SYN-RFC-0061](docs/SYN-RFC-0061-LOCAL-REFINEMENT-AND-MULTI-MODEL-FUSION.md)** · [详细设计](docs/DESIGN_LOCAL_REFINEMENT_AND_MULTI_MODEL_FUSION.md) · [ForgeKit 工具链](docs/DESIGN_FORGEKIT_ANATOMICAL_REFINE_TOOLING.md)：局部解剖智能修正、多模型融合与手术刀缝合
 - **[SYN-RFC-0062](docs/SYN-RFC-0062-INVERSE-RENDERING-AND-3D-NEURAL-CLOSED-LOOP.md)** · [详细设计](docs/DESIGN_INVERSE_RENDERING_CLOSED_LOOP.md)：3D 引导生成、可微逆向渲染与局部修补双向闭环

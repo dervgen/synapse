@@ -137,14 +137,16 @@ def _compute_continuous_penetration_cm(
         torso_idxs = bone_indices.get("torso", [])
         limb_keys = ("left_hand", "right_hand", "left_foot", "right_foot")
         if torso_idxs:
-            t_pts = vertices_seq[0, torso_idxs, :]
-            t_min = np.min(t_pts, axis=0)
-            t_max = np.max(t_pts, axis=0)
-            for l_key in limb_keys:
-                l_idxs = bone_indices.get(l_key, [])
-                if not l_idxs:
-                    continue
-                for frame_idx in range(vertices_seq.shape[0]):
+            for frame_idx in range(vertices_seq.shape[0]):
+                # PR-FIX-08: Per-frame torso AABB (was: frame-0 only → false
+                # positive on rigid translation).
+                t_pts = vertices_seq[frame_idx, torso_idxs, :]
+                t_min = np.min(t_pts, axis=0)
+                t_max = np.max(t_pts, axis=0)
+                for l_key in limb_keys:
+                    l_idxs = bone_indices.get(l_key, [])
+                    if not l_idxs:
+                        continue
                     l_pts = vertices_seq[frame_idx, l_idxs, :]
                     inside = np.all((l_pts > t_min + 0.02) & (l_pts < t_max - 0.02), axis=-1)
                     if np.any(inside):

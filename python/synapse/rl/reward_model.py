@@ -133,11 +133,39 @@ class CompositeRewardModel:
                 reasons.append(
                     f"watertight_pct={metrics['watertight_pct']:.2f} < {wt_thresh:.2f}."
                 )
+        elif self.config.require_watertight and "is_watertight" in metrics:
+            if float(metrics["is_watertight"]) < 0.5:
+                reasons.append("is_watertight=False flagged in precomputed metrics.")
         if metrics.get("finite_ratio", 1.0) < 1.0:
             reasons.append(f"finite_ratio={metrics['finite_ratio']:.3f} < 1.0.")
 
         if candidate.get("layer0_passed") is False and not reasons:
             reasons.append("Explicit layer0_passed=False flagged on candidate.")
+
+        # PR-FIX-05: Fail-closed when neither raw geometry nor precomputed
+        # topology metrics are available — prevents empty candidates from
+        # silently passing Layer 0.
+        has_live_geo = verts is not None and faces is not None
+        has_precomputed = any(
+            k in metrics
+            for k in (
+                "non_manifold_edges",
+                "non_manifold_vertices",
+                "degenerate_faces",
+                "self_intersections",
+                "watertight_pct",
+                "finite_ratio",
+                "is_manifold",
+                "is_watertight",
+                "boundary_edge_ratio",
+                "num_degenerate_faces",
+                "num_self_intersections",
+            )
+        )
+        if not has_live_geo and not has_precomputed and not reasons:
+            reasons.append(
+                "No geometry data or precomputed topology metrics for L0 validation."
+            )
 
         passed = len(reasons) == 0
         return passed, reasons, l0_metrics

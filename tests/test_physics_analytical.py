@@ -137,7 +137,18 @@ def test_analytical_physics_yup_zmp_penetration_and_reward_wiring() -> None:
 
     # CompositeRewardModel Layer 2 integration via skeleton input
     rm = CompositeRewardModel(CompositeRewardConfig(mode="hard_veto"))
-    bd = rm.evaluate({"skeleton": clean_seq, "metrics": {"chamfer_mm": 1.0, "neural_score": 0.9}})
+    bd = rm.evaluate({
+        "skeleton": clean_seq,
+        "metrics": {
+            "chamfer_mm": 1.0,
+            "neural_score": 0.9,
+            # L0 topology keys so skeleton-only candidate passes L0 gate
+            "non_manifold_edges": 0.0,
+            "degenerate_faces": 0.0,
+            "self_intersections": 0.0,
+            "finite_ratio": 1.0,
+        },
+    })
     assert bd.layer0_passed
     assert "zmp_margin_m" in bd.metrics
     assert bd.layer2_physics > 0.6

@@ -558,26 +558,36 @@ class DiffusionDPOLoss:
             base_mask = _align_mask_for_loss(mask, v_tw, torch)
 
         if region_masks:
-            region_losses = []
-            pref_errs = []
-            rej_errs = []
+            # PR-FIX-01: Compute weighted-average delta across regions FIRST,
+            # then apply single outer DPO loss.  This yields -log σ(-β · mean(Δ_r))
+            # consistent with DESIGN spec (avoids Jensen gap from mean(-log σ(·))).
+            dims = list(range(2, v_tw.ndim))
+            region_diffs_w = []
+            region_diffs_l = []
+            region_pref_errs = []
+            region_rej_errs = []
             for r_mask in region_masks:
                 r_al = _align_mask_for_loss(r_mask, v_tw, torch)
                 if base_mask is not None:
                     r_al = torch.clamp(base_mask * r_al, 0.0, 1.0)
-                reg_w_map = torch.clamp(r_al + (1.0 - r_al) * eff_bg, min=1e-6)
-                loss_i, pw_i, rl_i = self._compute_single_weight_dpo(
-                    v_tw, v_tl, v_rw, v_rl, tw, tl, reg_w_map, segment_weights, torch
-                )
-                region_losses.append(loss_i)
-                pref_errs.append(pw_i)
-                rej_errs.append(rl_i)
-            result = torch.mean(torch.stack(region_losses))
-            mean_pref = torch.mean(torch.stack(pref_errs))
-            mean_rej = torch.mean(torch.stack(rej_errs))
+                reg_w_map = r_al + (1.0 - r_al) * eff_bg
+                e_tw = self._weighted_mse(v_tw, tw, reg_w_map, dims, torch)
+                e_tl = self._weighted_mse(v_tl, tl, reg_w_map, dims, torch)
+                e_rw = self._weighted_mse(v_rw, tw, reg_w_map, dims, torch)
+                e_rl = self._weighted_mse(v_rl, tl, reg_w_map, dims, torch)
+                region_diffs_w.append(e_tw - e_rw)
+                region_diffs_l.append(e_tl - e_rl)
+                region_pref_errs.append(e_tw)
+                region_rej_errs.append(e_tl)
+            mean_diff_w = torch.mean(torch.stack(region_diffs_w))
+            mean_diff_l = torch.mean(torch.stack(region_diffs_l))
+            logit = -self.beta * (mean_diff_w - mean_diff_l)
+            result = torch.nn.functional.softplus(-logit)
+            mean_pref = torch.mean(torch.stack(region_pref_errs))
+            mean_rej = torch.mean(torch.stack(region_rej_errs))
         else:
             w_map: Any | None = (
-                torch.clamp(base_mask + (1.0 - base_mask) * eff_bg, min=1e-6)
+                (base_mask + (1.0 - base_mask) * eff_bg)
                 if base_mask is not None
                 else None
             )
@@ -909,19 +919,41 @@ def diffusion_dpo_loss(
     base_mask = _align_mask_np(mask, v_tw) if mask is not None else None
 
     if region_masks:
-        losses = []
+        # PR-FIX-01: Average per-region deltas, then single outer DPO
+        # (consistent with torch path and DESIGN spec).
+        dims_np = tuple(range(1, v_tw.ndim)) if v_tw.ndim > 1 else (0,)
+
+        def _w_mse_np(a: np.ndarray, b: np.ndarray, w: np.ndarray | None) -> np.ndarray:
+            sq = (a - b) ** 2
+            if w is None:
+                return np.mean(sq, axis=dims_np)
+            w_exp = np.broadcast_to(w, a.shape)
+            denom = np.maximum(np.sum(w_exp, axis=dims_np), 1e-8)
+            return np.sum(w_exp * sq, axis=dims_np) / denom
+
+        region_diffs_w_np = []
+        region_diffs_l_np = []
         for rm in region_masks:
             r_al = _align_mask_np(rm, v_tw)
             if base_mask is not None:
                 r_al = np.clip(base_mask * r_al, 0.0, 1.0)
-            reg_w_map = np.maximum(r_al + (1.0 - r_al) * float(background_weight), 1e-6)
-            losses.append(
-                _np_dpo_single(v_tw, v_tl, v_rw, v_rl, tw, tl, beta, reg_w_map, segment_weights)
-            )
-        return float(np.mean(losses))
+            reg_w_map = r_al + (1.0 - r_al) * float(background_weight)
+            if tw is not None and tl is not None:
+                dw = _w_mse_np(v_tw, tw, reg_w_map) - _w_mse_np(v_rw, tw, reg_w_map)
+                dl = _w_mse_np(v_tl, tl, reg_w_map) - _w_mse_np(v_rl, tl, reg_w_map)
+            else:
+                dw = _w_mse_np(v_rw, v_tw, reg_w_map)
+                dl = _w_mse_np(v_rl, v_tl, reg_w_map)
+                dw, dl = dw, -dl  # adjust sign convention for no-target path
+            region_diffs_w_np.append(dw)
+            region_diffs_l_np.append(dl)
+        mean_dw = np.mean(np.stack(region_diffs_w_np), axis=0)
+        mean_dl = np.mean(np.stack(region_diffs_l_np), axis=0)
+        logit_np = -beta * (mean_dw - mean_dl)
+        return float(np.mean(_softplus_neg_np(logit_np)))
 
     w_map: np.ndarray | None = (
-        np.maximum(base_mask + (1.0 - base_mask) * float(background_weight), 1e-6)
+        (base_mask + (1.0 - base_mask) * float(background_weight))
         if base_mask is not None
         else None
     )
