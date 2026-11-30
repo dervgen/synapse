@@ -26,10 +26,13 @@ from synapse.recon.geometry.icp import refine_pose_6dof
 from synapse.recon.geometry.intersections import check_self_intersections
 from synapse.recon.geometry.metrics import (
     _triangulate_faces,
+    compute_boundary_edge_ratio,
     compute_euler_characteristic,
     count_non_manifold_edges,
     count_non_manifold_vertices,
     discrete_mean_curvature_variance,
+    extract_defect_face_mask,
+    project_face_mask_to_frames,
     surface_roughness_var,
 )
 from synapse.recon.geometry.remesh import quad_remesh
@@ -63,6 +66,7 @@ __all__ = [
     "check_manifold",
     "check_self_intersections",
     "check_watertight",
+    "compute_boundary_edge_ratio",
     "compute_euler_characteristic",
     "compute_normals",
     "compute_seam_discontinuity_deg",
@@ -72,7 +76,9 @@ __all__ = [
     "count_non_manifold_vertices",
     "decimate_mesh",
     "discrete_mean_curvature_variance",
+    "extract_defect_face_mask",
     "find_connected_components",
+    "project_face_mask_to_frames",
     "prune_floating_islands",
     "quad_remesh",
     "refine_pose_6dof",

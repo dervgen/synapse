@@ -315,18 +315,29 @@ def resolve_target_modules(
 
 
 def prepare_lora_training_batch(sample: dict[str, Any], torch_mod: Any) -> dict[str, Any]:
-    """Build a flow-matching training batch from an ``iter_feature_shards`` sample.
+    """Build a flow-matching SFT or paired DPO batch from an ``iter_feature_shards`` sample.
 
     Propagates ``prompt`` and 3D ``encoder_hidden_states`` ``[B, L, D]`` plus
-    optional ``fgpp_cond`` so Diffusers ``WanTransformer3DModel`` and mock
-    backbones consume identical shard batches without silent parameter drops.
+    optional ``fgpp_cond``, paired ``chosen``/``rejected`` latents, M-DPO
+    ``mask``, LocalDPO ``region_masks``, and DenseDPO ``segment_weights``.
     """
-    latent = torch_mod.as_tensor(sample["latent"], dtype=torch_mod.float32)
-    noise = torch_mod.randn_like(latent)
-    batch: dict[str, Any] = {
-        "latent": latent.unsqueeze(0),
-        "noise": noise.unsqueeze(0),
-    }
+    if "chosen" in sample and "rejected" in sample:
+        chosen = torch_mod.as_tensor(sample["chosen"], dtype=torch_mod.float32)
+        rejected = torch_mod.as_tensor(sample["rejected"], dtype=torch_mod.float32)
+        noise = torch_mod.randn_like(chosen)
+        batch: dict[str, Any] = {
+            "chosen": chosen.unsqueeze(0),
+            "rejected": rejected.unsqueeze(0),
+            "latent": chosen.unsqueeze(0),
+            "noise": noise.unsqueeze(0),
+        }
+    else:
+        latent = torch_mod.as_tensor(sample["latent"], dtype=torch_mod.float32)
+        noise = torch_mod.randn_like(latent)
+        batch = {
+            "latent": latent.unsqueeze(0),
+            "noise": noise.unsqueeze(0),
+        }
 
     prompt_raw = sample.get("prompt")
     if prompt_raw is not None:
@@ -340,6 +351,24 @@ def prepare_lora_training_batch(sample: dict[str, Any], torch_mod: Any) -> dict[
     fgpp_raw = sample.get("fgpp_cond")
     if fgpp_raw is not None:
         batch["fgpp_cond"] = torch_mod.as_tensor(fgpp_raw, dtype=torch_mod.float32).unsqueeze(0)
+
+    mask_raw = sample.get("mask")
+    if mask_raw is not None:
+        batch["mask"] = torch_mod.as_tensor(mask_raw, dtype=torch_mod.float32).unsqueeze(0)
+
+    reg_raw = sample.get("region_masks")
+    if reg_raw is not None:
+        reg_arr = list(reg_raw) if not hasattr(reg_raw, "ndim") else [reg_raw[i] for i in range(reg_raw.shape[0])]
+        batch["region_masks"] = [
+            torch_mod.as_tensor(rm, dtype=torch_mod.float32).unsqueeze(0) for rm in reg_arr
+        ]
+
+    seg_raw = sample.get("segment_weights")
+    if seg_raw is not None:
+        batch["segment_weights"] = torch_mod.as_tensor(
+            seg_raw, dtype=torch_mod.float32
+        ).unsqueeze(0)
+
     return batch
 
 

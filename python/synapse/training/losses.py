@@ -17,6 +17,7 @@ Heavy dependencies are lazy-imported inside classes/functions.
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from typing import Any
 
 import numpy as np
@@ -34,6 +35,30 @@ def _align_mask_for_loss(mask: Any, target: Any, torch_mod: Any) -> Any:
     m = m.clamp(0.0, 1.0)
     if m.shape == target.shape:
         return m
+
+    # 3D sequence / token tensor [B, L, D] with [B, L] or [L] mask
+    if target.ndim == 3 and m.ndim == 2 and m.shape == target.shape[:2]:
+        return m.unsqueeze(-1)
+    if target.ndim == 3 and m.ndim == 1 and m.shape[0] == target.shape[1]:
+        return m.view(1, -1, 1)
+
+    # 5D video tensor [B, C, T, H, W] with [B, H', W'] or [H', W'] spatial mask
+    if target.ndim == 5 and m.ndim == 3 and m.shape[0] == target.shape[0]:
+        if m.shape[1:] == target.shape[3:]:
+            return m.unsqueeze(1).unsqueeze(1)
+        m = m.unsqueeze(1).unsqueeze(1)
+        if m.shape[3:] != target.shape[3:]:
+            m = torch_mod.nn.functional.adaptive_avg_pool3d(
+                m, (1, target.shape[3], target.shape[4])
+            )
+        return m.clamp(0.0, 1.0)
+    if target.ndim == 5 and m.ndim == 2:
+        m = m.unsqueeze(0).unsqueeze(0).unsqueeze(0)
+        if m.shape[3:] != target.shape[3:]:
+            m = torch_mod.nn.functional.adaptive_avg_pool3d(
+                m, (1, target.shape[3], target.shape[4])
+            )
+        return m.clamp(0.0, 1.0)
 
     if m.ndim == target.ndim - 1:
         if (
@@ -355,8 +380,130 @@ class DiffusionDPOLoss:
     Fully differentiable through ``torch.nn.functional.softplus``.
     """
 
-    def __init__(self, beta: float = 500.0) -> None:
-        self.beta = beta
+    def __init__(
+        self,
+        beta: float = 500.0,
+        background_weight: float = 0.05,
+    ) -> None:
+        self.beta = float(beta)
+        self.background_weight = float(background_weight)
+
+    @staticmethod
+    def _weighted_mse(
+        pred: Any,
+        target: Any,
+        weight_map: Any | None,
+        dims: tuple[int, ...],
+        torch_mod: Any,
+    ) -> Any:
+        sq_err = (pred - target) ** 2
+        if weight_map is None:
+            return torch_mod.mean(sq_err, dim=dims)
+        w_exp = weight_map.expand_as(pred)
+        denom = torch_mod.clamp(torch_mod.sum(w_exp, dim=dims), min=1e-8)
+        return torch_mod.sum(w_exp * sq_err, dim=dims) / denom
+
+    def _compute_single_weight_dpo(
+        self,
+        v_tw: Any,
+        v_tl: Any,
+        v_rw: Any,
+        v_rl: Any,
+        tw: Any,
+        tl: Any,
+        weight_map: Any | None,
+        segment_weights: Any | None,
+        torch_mod: Any,
+    ) -> tuple[Any, Any, Any]:
+        """Compute scalar loss plus preferred/rejected error summaries."""
+        dims = tuple(range(1, v_tw.ndim)) if v_tw.ndim > 1 else (0,)
+
+        if segment_weights is not None:
+            sw = torch_mod.as_tensor(
+                segment_weights, dtype=torch_mod.float32, device=v_tw.device
+            )
+            if sw.ndim == 0:
+                sw = sw.unsqueeze(0)
+            bsz = v_tw.shape[0] if v_tw.ndim > 1 else 1
+            if sw.ndim == 1:
+                sw = sw.unsqueeze(0).expand(bsz, -1)
+
+            # Determine temporal axis: dim 2 for 5D [B,C,T,H,W] or dim 1 for 3D [B,T,D]
+            temp_axis: int | None = None
+            if v_tw.ndim >= 5:
+                temp_axis = 2
+            elif v_tw.ndim == 3 and v_tw.shape[1] >= int(sw.shape[-1]):
+                temp_axis = 1
+
+            if temp_axis is not None:
+                num_t = int(v_tw.shape[temp_axis])
+                k_segs = int(sw.shape[-1])
+                e_tw_list, e_tl_list, e_rw_list, e_rl_list = [], [], [], []
+                for seg_idx in range(k_segs):
+                    start = min((seg_idx * num_t) // k_segs, max(num_t - 1, 0))
+                    end = max(start + 1, ((seg_idx + 1) * num_t) // k_segs)
+                    end = min(end, num_t)
+                    sl = [slice(None)] * v_tw.ndim
+                    sl[temp_axis] = slice(start, end)
+                    sl_tup = tuple(sl)
+
+                    w_seg = None
+                    if weight_map is not None:
+                        w_sl = [slice(None)] * weight_map.ndim
+                        if weight_map.ndim > temp_axis and weight_map.shape[temp_axis] == num_t:
+                            w_sl[temp_axis] = slice(start, end)
+                        w_seg = weight_map[tuple(w_sl)]
+
+                    e_tw_list.append(
+                        self._weighted_mse(v_tw[sl_tup], tw[sl_tup], w_seg, dims, torch_mod)
+                    )
+                    e_tl_list.append(
+                        self._weighted_mse(v_tl[sl_tup], tl[sl_tup], w_seg, dims, torch_mod)
+                    )
+                    e_rw_list.append(
+                        self._weighted_mse(v_rw[sl_tup], tw[sl_tup], w_seg, dims, torch_mod)
+                    )
+                    e_rl_list.append(
+                        self._weighted_mse(v_rl[sl_tup], tl[sl_tup], w_seg, dims, torch_mod)
+                    )
+
+                e_tw_seg = torch_mod.stack(e_tw_list, dim=-1)
+                e_tl_seg = torch_mod.stack(e_tl_list, dim=-1)
+                e_rw_seg = torch_mod.stack(e_rw_list, dim=-1)
+                e_rl_seg = torch_mod.stack(e_rl_list, dim=-1)
+            else:
+                e_tw_base = self._weighted_mse(v_tw, tw, weight_map, dims, torch_mod)
+                e_tl_base = self._weighted_mse(v_tl, tl, weight_map, dims, torch_mod)
+                e_rw_base = self._weighted_mse(v_rw, tw, weight_map, dims, torch_mod)
+                e_rl_base = self._weighted_mse(v_rl, tl, weight_map, dims, torch_mod)
+                e_tw_seg = e_tw_base.unsqueeze(-1).expand_as(sw)
+                e_tl_seg = e_tl_base.unsqueeze(-1).expand_as(sw)
+                e_rw_seg = e_rw_base.unsqueeze(-1).expand_as(sw)
+                e_rl_seg = e_rl_base.unsqueeze(-1).expand_as(sw)
+
+            diff_w = e_tw_seg - e_rw_seg
+            diff_l = e_tl_seg - e_rl_seg
+            sign = torch_mod.where(sw < 0, -torch_mod.ones_like(sw), torch_mod.ones_like(sw))
+            mag = torch_mod.abs(sw)
+            logit = -self.beta * sign * (diff_w - diff_l)
+            seg_losses = torch_mod.nn.functional.softplus(-logit)
+            denom = torch_mod.sum(mag)
+            if float(denom.item()) <= 1e-12:
+                loss = torch_mod.sum(seg_losses * 0.0)
+            else:
+                loss = torch_mod.sum(mag * seg_losses) / denom
+            return loss, torch_mod.mean(e_tw_seg), torch_mod.mean(e_tl_seg)
+
+        err_theta_w = self._weighted_mse(v_tw, tw, weight_map, dims, torch_mod)
+        err_theta_l = self._weighted_mse(v_tl, tl, weight_map, dims, torch_mod)
+        err_ref_w = self._weighted_mse(v_rw, tw, weight_map, dims, torch_mod)
+        err_ref_l = self._weighted_mse(v_rl, tl, weight_map, dims, torch_mod)
+
+        diff_w = err_theta_w - err_ref_w
+        diff_l = err_theta_l - err_ref_l
+        logit = -self.beta * (diff_w - diff_l)
+        losses = torch_mod.nn.functional.softplus(-logit)
+        return torch_mod.mean(losses), torch_mod.mean(err_theta_w), torch_mod.mean(err_theta_l)
 
     def __call__(
         self,
@@ -367,8 +514,13 @@ class DiffusionDPOLoss:
         target_w: Any,
         target_l: Any,
         step: int | None = None,
+        *,
+        mask: Any | None = None,
+        background_weight: float | None = None,
+        region_masks: Sequence[Any] | None = None,
+        segment_weights: Any | None = None,
     ) -> Any:
-        """Compute DPO loss.
+        """Compute DPO / M-DPO / LocalDPO / DenseDPO loss.
 
         Args:
             v_theta_w: Policy prediction on chosen sample.
@@ -377,6 +529,11 @@ class DiffusionDPOLoss:
             v_ref_l: Reference prediction on rejected sample.
             target_w: Ground-truth velocity for chosen.
             target_l: Ground-truth velocity for rejected.
+            step: Optional training step for Traceboard logging.
+            mask: Optional M-DPO ROI / foreground mask (focused gradient region).
+            background_weight: Weight multiplier for background outside mask.
+            region_masks: Optional LocalDPO sequence of defect-region masks.
+            segment_weights: Optional DenseDPO temporal segment polarity weights.
 
         Returns:
             Scalar torch.Tensor loss (retains grad).
@@ -390,37 +547,55 @@ class DiffusionDPOLoss:
         tw = torch.as_tensor(target_w).float()
         tl = torch.as_tensor(target_l).float()
 
-        # Per-sample reduction over non-batch dimensions
-        if v_tw.ndim > 1:
-            dims = tuple(range(1, v_tw.ndim))
-            err_theta_w = torch.mean((v_tw - tw) ** 2, dim=dims)
-            err_theta_l = torch.mean((v_tl - tl) ** 2, dim=dims)
-            err_ref_w = torch.mean((v_rw - tw) ** 2, dim=dims)
-            err_ref_l = torch.mean((v_rl - tl) ** 2, dim=dims)
+        eff_bg = (
+            self.background_weight
+            if background_weight is None
+            else float(background_weight)
+        )
+
+        base_mask: Any | None = None
+        if mask is not None:
+            base_mask = _align_mask_for_loss(mask, v_tw, torch)
+
+        if region_masks:
+            region_losses = []
+            pref_errs = []
+            rej_errs = []
+            for r_mask in region_masks:
+                r_al = _align_mask_for_loss(r_mask, v_tw, torch)
+                if base_mask is not None:
+                    r_al = torch.clamp(base_mask * r_al, 0.0, 1.0)
+                w_map = torch.clamp(r_al + (1.0 - r_al) * eff_bg, min=1e-6)
+                loss_i, pw_i, rl_i = self._compute_single_weight_dpo(
+                    v_tw, v_tl, v_rw, v_rl, tw, tl, w_map, segment_weights, torch
+                )
+                region_losses.append(loss_i)
+                pref_errs.append(pw_i)
+                rej_errs.append(rl_i)
+            result = torch.mean(torch.stack(region_losses))
+            mean_pref = torch.mean(torch.stack(pref_errs))
+            mean_rej = torch.mean(torch.stack(rej_errs))
         else:
-            err_theta_w = torch.mean((v_tw - tw) ** 2)
-            err_theta_l = torch.mean((v_tl - tl) ** 2)
-            err_ref_w = torch.mean((v_rw - tw) ** 2)
-            err_ref_l = torch.mean((v_rl - tl) ** 2)
-
-        diff_w = err_theta_w - err_ref_w
-        diff_l = err_theta_l - err_ref_l
-        logit = -self.beta * (diff_w - diff_l)
-
-        losses = torch.nn.functional.softplus(-logit)
-        result = torch.mean(losses)
+            w_map = (
+                torch.clamp(base_mask + (1.0 - base_mask) * eff_bg, min=1e-6)
+                if base_mask is not None
+                else None
+            )
+            result, mean_pref, mean_rej = self._compute_single_weight_dpo(
+                v_tw, v_tl, v_rw, v_rl, tw, tl, w_map, segment_weights, torch
+            )
 
         # Log DPO loss components to Traceboard
         probe = get_probe()
         if probe is not None and probe.active:
             probe.log_scalar(
                 "train/dpo_preferred_err",
-                float(torch.mean(err_theta_w).item()),
+                float(mean_pref.item()),
                 step=step,
             )
             probe.log_scalar(
                 "train/dpo_rejected_err",
-                float(torch.mean(err_theta_l).item()),
+                float(mean_rej.item()),
                 step=step,
             )
 
@@ -565,6 +740,133 @@ def normal_reconstruction_loss(
     return float(np.mean(loss_map))
 
 
+def _align_mask_np(mask: Any, target: np.ndarray) -> np.ndarray:
+    """Align a NumPy mask array to *target* for weighted MSE computation."""
+    m = np.clip(np.asarray(mask, dtype=np.float64), 0.0, 1.0)
+    if m.shape == target.shape:
+        return m
+    if target.ndim == 3 and m.ndim == 2 and m.shape == target.shape[:2]:
+        return np.broadcast_to(m[..., np.newaxis], target.shape)
+    if target.ndim == 5 and m.ndim == 3 and m.shape[0] == target.shape[0] and m.shape[1:] == target.shape[3:]:
+        return np.broadcast_to(m[:, np.newaxis, np.newaxis, :, :], target.shape)
+    if target.ndim == 5 and m.ndim == 2 and m.shape == target.shape[3:]:
+        return np.broadcast_to(m[np.newaxis, np.newaxis, np.newaxis, :, :], target.shape)
+    if m.ndim == target.ndim - 1:
+        if target.ndim >= 3 and m.shape[0] == target.shape[0] and m.shape[1:] == target.shape[2:]:
+            m = m[:, np.newaxis, ...]
+        elif m.shape == target.shape[1:]:
+            m = m[np.newaxis, ...]
+        else:
+            m = m[:, np.newaxis, ...]
+    while m.ndim < target.ndim:
+        m = m[np.newaxis, ...]
+    return np.broadcast_to(m, target.shape)
+
+
+def _softplus_neg_np(logit: np.ndarray | float) -> np.ndarray:
+    """Numerically stable ``log(1 + exp(-logit))`` for scalars or arrays."""
+    arr = np.asarray(logit, dtype=np.float64)
+    # Mask exponent domains cleanly before evaluating np.exp to avoid overflow warnings
+    safe_mid = np.clip(arr, -20.0, 20.0)
+    safe_pos = np.clip(arr, 20.0, 500.0)
+    return np.where(
+        arr < -20.0,
+        -arr,
+        np.where(arr > 20.0, np.exp(-safe_pos), np.log1p(np.exp(-safe_mid))),
+    )
+
+
+def _np_dpo_single(
+    v_tw: np.ndarray,
+    v_tl: np.ndarray,
+    v_rw: np.ndarray,
+    v_rl: np.ndarray,
+    tw: np.ndarray | None,
+    tl: np.ndarray | None,
+    beta: float,
+    weight_map: np.ndarray | None,
+    segment_weights: Any | None,
+) -> float:
+    """Evaluate weighted/segmented Diffusion-DPO objective in NumPy."""
+    dims = tuple(range(1, v_tw.ndim)) if v_tw.ndim > 1 else (0,)
+
+    def _w_mse(a: np.ndarray, b: np.ndarray, w: np.ndarray | None) -> np.ndarray:
+        sq = (a - b) ** 2
+        if w is None:
+            return np.mean(sq, axis=dims)
+        w_exp = np.broadcast_to(w, a.shape)
+        denom = np.maximum(np.sum(w_exp, axis=dims), 1e-8)
+        return np.sum(w_exp * sq, axis=dims) / denom
+
+    if segment_weights is not None:
+        sw = np.asarray(segment_weights, dtype=np.float64)
+        if sw.ndim == 0:
+            sw = sw[np.newaxis]
+        bsz = v_tw.shape[0] if v_tw.ndim > 1 else 1
+        if sw.ndim == 1:
+            sw = np.broadcast_to(sw[np.newaxis, :], (bsz, len(sw)))
+
+        temp_axis: int | None = None
+        if v_tw.ndim >= 5:
+            temp_axis = 2
+        elif v_tw.ndim == 3 and v_tw.shape[1] >= sw.shape[-1]:
+            temp_axis = 1
+
+        if temp_axis is not None:
+            num_t = v_tw.shape[temp_axis]
+            k_segs = int(sw.shape[-1])
+            diff_segs = []
+            for seg_idx in range(k_segs):
+                start = min((seg_idx * num_t) // k_segs, max(num_t - 1, 0))
+                end = min(max(start + 1, ((seg_idx + 1) * num_t) // k_segs), num_t)
+                sl = [slice(None)] * v_tw.ndim
+                sl[temp_axis] = slice(start, end)
+                sl_t = tuple(sl)
+                w_seg = None
+                if weight_map is not None:
+                    w_sl = [slice(None)] * weight_map.ndim
+                    if weight_map.ndim > temp_axis and weight_map.shape[temp_axis] == num_t:
+                        w_sl[temp_axis] = slice(start, end)
+                    w_seg = weight_map[tuple(w_sl)]
+                if tw is not None and tl is not None:
+                    ew = _w_mse(v_tw[sl_t], tw[sl_t], w_seg) - _w_mse(v_rw[sl_t], tw[sl_t], w_seg)
+                    el = _w_mse(v_tl[sl_t], tl[sl_t], w_seg) - _w_mse(v_rl[sl_t], tl[sl_t], w_seg)
+                    diff_segs.append(ew - el)
+                else:
+                    ew = _w_mse(v_rw[sl_t], v_tw[sl_t], w_seg)
+                    el = _w_mse(v_rl[sl_t], v_tl[sl_t], w_seg)
+                    diff_segs.append(ew - el)
+            diff_mat = np.stack(diff_segs, axis=-1)
+        else:
+            if tw is not None and tl is not None:
+                base_diff = (_w_mse(v_tw, tw, weight_map) - _w_mse(v_rw, tw, weight_map)) - (
+                    _w_mse(v_tl, tl, weight_map) - _w_mse(v_rl, tl, weight_map)
+                )
+            else:
+                base_diff = _w_mse(v_rw, v_tw, weight_map) - _w_mse(v_rl, v_tl, weight_map)
+            diff_mat = np.broadcast_to(np.asarray(base_diff)[..., np.newaxis], sw.shape)
+
+        sign = np.where(sw < 0.0, -1.0, 1.0)
+        mag = np.abs(sw)
+        logit = -beta * sign * diff_mat
+        seg_losses = _softplus_neg_np(logit)
+        denom = float(np.sum(mag))
+        if denom <= 1e-12:
+            return 0.0
+        return float(np.sum(mag * seg_losses) / denom)
+
+    if tw is not None and tl is not None:
+        diff_w = _w_mse(v_tw, tw, weight_map) - _w_mse(v_rw, tw, weight_map)
+        diff_l = _w_mse(v_tl, tl, weight_map) - _w_mse(v_rl, tl, weight_map)
+        logit = -beta * (diff_w - diff_l)
+    else:
+        err_w = _w_mse(v_rw, v_tw, weight_map)
+        err_l = _w_mse(v_rl, v_tl, weight_map)
+        logit = beta * (err_l - err_w)
+
+    return float(np.mean(_softplus_neg_np(logit)))
+
+
 def diffusion_dpo_loss(
     v_theta_w: np.ndarray,
     v_theta_l: np.ndarray,
@@ -573,21 +875,13 @@ def diffusion_dpo_loss(
     beta: float = 500.0,
     target_w: np.ndarray | None = None,
     target_l: np.ndarray | None = None,
+    *,
+    mask: np.ndarray | None = None,
+    background_weight: float = 0.05,
+    region_masks: Sequence[np.ndarray] | None = None,
+    segment_weights: np.ndarray | None = None,
 ) -> float:
-    """Flow-matching DPO preference loss (numpy, for offline evaluation).
-
-    Computes the Diffusion-DPO objective (Wallace et al., CVPR 2024)::
-
-        -log(sigmoid(-beta * ((err_theta_w - err_ref_w)
-                              - (err_theta_l - err_ref_l))))
-
-    where ``w`` = chosen (winner) and ``l`` = rejected (loser).
-    When ``target_w`` and ``target_l`` are provided, ``err_theta_w = ||v_theta_w - target_w||^2``
-    and ``err_ref_w = ||v_ref_w - target_w||^2`` (and analogously for ``l``),
-    so that when ``v_theta == v_ref`` the loss is identically ``ln(2)``.
-    When ``target_w`` / ``target_l`` are omitted, ``v_ref_w`` and ``v_ref_l``
-    are treated as the ground-truth velocity targets ``v_target_w`` / ``v_target_l``
-    (with ``err_ref_w = err_ref_l = 0``) for backward-compatible 4-argument calls.
+    """Flow-matching DPO / M-DPO / LocalDPO / DenseDPO loss (numpy, offline eval).
 
     Args:
         v_theta_w: Policy model prediction on chosen sample.
@@ -597,6 +891,10 @@ def diffusion_dpo_loss(
         beta: DPO temperature scaling factor.
         target_w: Ground-truth velocity ``x_1_w - x_0`` for chosen sample.
         target_l: Ground-truth velocity ``x_1_l - x_0`` for rejected sample.
+        mask: Optional M-DPO ROI / foreground mask.
+        background_weight: Weight outside the mask in ``[0, 1]``.
+        region_masks: Optional LocalDPO sequence of defect-region masks.
+        segment_weights: Optional DenseDPO temporal segment polarity weights.
 
     Returns:
         Scalar DPO loss value (non-negative).
@@ -605,28 +903,29 @@ def diffusion_dpo_loss(
     v_tl = np.asarray(v_theta_l, dtype=np.float64)
     v_rw = np.asarray(v_ref_w, dtype=np.float64)
     v_rl = np.asarray(v_ref_l, dtype=np.float64)
+    tw = np.asarray(target_w, dtype=np.float64) if target_w is not None else None
+    tl = np.asarray(target_l, dtype=np.float64) if target_l is not None else None
 
-    if target_w is not None and target_l is not None:
-        tw = np.asarray(target_w, dtype=np.float64)
-        tl = np.asarray(target_l, dtype=np.float64)
-        err_theta_w = float(np.mean((v_tw - tw) ** 2))
-        err_theta_l = float(np.mean((v_tl - tl) ** 2))
-        err_ref_w = float(np.mean((v_rw - tw) ** 2))
-        err_ref_l = float(np.mean((v_rl - tl) ** 2))
-        diff_w = err_theta_w - err_ref_w
-        diff_l = err_theta_l - err_ref_l
-        logit = -beta * (diff_w - diff_l)
-    else:
-        err_w = float(np.mean((v_rw - v_tw) ** 2))
-        err_l = float(np.mean((v_rl - v_tl) ** 2))
-        logit = beta * (err_l - err_w)
+    base_mask = _align_mask_np(mask, v_tw) if mask is not None else None
 
-    # -log(sigmoid(logit)) = log(1 + exp(-logit))
-    if logit < -20.0:
-        return float(-logit)
-    if logit > 20.0:
-        return float(np.exp(-logit))
-    return float(np.log(1.0 + np.exp(-logit)))
+    if region_masks:
+        losses = []
+        for rm in region_masks:
+            r_al = _align_mask_np(rm, v_tw)
+            if base_mask is not None:
+                r_al = np.clip(base_mask * r_al, 0.0, 1.0)
+            w_map = np.maximum(r_al + (1.0 - r_al) * float(background_weight), 1e-6)
+            losses.append(
+                _np_dpo_single(v_tw, v_tl, v_rw, v_rl, tw, tl, beta, w_map, segment_weights)
+            )
+        return float(np.mean(losses))
+
+    w_map = (
+        np.maximum(base_mask + (1.0 - base_mask) * float(background_weight), 1e-6)
+        if base_mask is not None
+        else None
+    )
+    return _np_dpo_single(v_tw, v_tl, v_rw, v_rl, tw, tl, beta, w_map, segment_weights)
 
 
 def _sobel_magnitude(img: np.ndarray) -> np.ndarray:

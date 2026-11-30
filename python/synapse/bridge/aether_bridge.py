@@ -432,6 +432,45 @@ def native_compute_chamfer(
         return None
 
 
+def native_compute_hausdorff(
+    points_a: np.ndarray,
+    points_b: np.ndarray,
+) -> float | None:
+    """Compute symmetric Hausdorff distance (mm) via ``aether_metrics`` when available.
+
+    Reads the ``hausdorff_mm`` field from ``aether_metrics.compute_chamfer_distance``
+    and returns ``None`` if the native extension is absent or does not expose it.
+    """
+    mod = get_aether_metrics()
+    if mod is None:
+        return None
+
+    a = np.asarray(points_a, dtype=np.float64)
+    b = np.asarray(points_b, dtype=np.float64)
+    if (
+        a.ndim != 2
+        or b.ndim != 2
+        or a.shape[1] != 3
+        or b.shape[1] != 3
+        or len(a) == 0
+        or len(b) == 0
+    ):
+        return None
+
+    try:
+        result = mod.compute_chamfer_distance(a, b, reduction="mean")
+        if isinstance(result, dict):
+            raw_val = result.get("hausdorff_mm")
+        else:
+            raw_val = getattr(result, "hausdorff_mm", None)
+        if raw_val is None:
+            return None
+        val = float(raw_val)
+        return val if np.isfinite(val) else None
+    except Exception:
+        return None
+
+
 def _prep_rgb_f32_pair(
     pred: np.ndarray,
     gt: np.ndarray,

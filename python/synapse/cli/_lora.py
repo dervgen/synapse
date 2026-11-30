@@ -129,6 +129,21 @@ def _cmd_lora_train(
         config_dict["use_qlora"] = True
         config_dict.setdefault("quantization_bits", 4)
 
+    cli_mode = getattr(args, "mode", None)
+    if cli_mode is not None:
+        mode_map = {
+            "sft": "sft",
+            "dpo": "dpo",
+            "mdpo": "mdpo",
+            "local-dpo": "local_dpo",
+            "local_dpo": "local_dpo",
+            "dense-dpo": "dense_dpo",
+            "dense_dpo": "dense_dpo",
+        }
+        config_dict["loss_mode"] = mode_map.get(str(cli_mode), str(cli_mode))
+    elif isinstance(config_dict.get("loss_mode"), str):
+        config_dict["loss_mode"] = config_dict["loss_mode"].replace("-", "_")
+
     try:
         validated = LoRATrainConfig(**config_dict)
     except Exception as exc:
@@ -210,10 +225,29 @@ def _cmd_lora_train(
         # Synthetic training loop when --mock-backbone is used without shards
         target_steps = min(validated.max_steps, 10)
         for step in range(target_steps):
-            batch = {
-                "latent": torch.randn(1, 64),
-                "noise": torch.randn(1, 64),
-            }
+            if validated.loss_mode == "sft":
+                batch: dict[str, Any] = {
+                    "latent": torch.randn(1, 64),
+                    "noise": torch.randn(1, 64),
+                }
+            else:
+                batch = {
+                    "chosen": torch.randn(1, 64),
+                    "rejected": torch.randn(1, 64),
+                    "noise": torch.randn(1, 64),
+                }
+                if validated.loss_mode == "mdpo":
+                    synth_mask = torch.zeros(1, 64)
+                    synth_mask[:, :16] = 1.0  # 0.25 coverage inside R8 [0.01, 0.65]
+                    batch["mask"] = synth_mask
+                elif validated.loss_mode == "local_dpo":
+                    r1 = torch.zeros(1, 64)
+                    r1[:, :12] = 1.0
+                    r2 = torch.zeros(1, 64)
+                    r2[:, 12:24] = 1.0
+                    batch["region_masks"] = [r1, r2]
+                elif validated.loss_mode == "dense_dpo":
+                    batch["segment_weights"] = torch.tensor([[1.0, 0.5, -1.0, 1.0]])
             result = trainer.train_step(model, batch, step)
             final_loss = result["loss"]
             steps_completed += 1
@@ -525,6 +559,12 @@ def register_lora_subparser(
         action="store_true",
         default=False,
         help="Enable 4-bit NF4 QLoRA frozen base weight quantization",
+    )
+    lora_train.add_argument(
+        "--mode",
+        choices=["sft", "dpo", "mdpo", "local-dpo", "dense-dpo", "local_dpo", "dense_dpo"],
+        default=None,
+        help="Training objective mode (overrides --config loss_mode)",
     )
 
     lora_eval = lora_sub.add_parser(
