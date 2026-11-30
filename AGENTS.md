@@ -119,6 +119,7 @@ pytest tests/test_bench.py -k "test_scenario_create" -v
 - **算法、训练与数据流水线攻坚执行计划 (`v2.0`)**：[docs/PLAN-ALGO-TRAINING-DATA-PIPELINE.md](docs/PLAN-ALGO-TRAINING-DATA-PIPELINE.md)
 - **PR #17 / PR #18 联合评审与整改落地报告（归档）**：[docs/archive/PLAN-REVIEW-PR17-PR18.md](docs/archive/PLAN-REVIEW-PR17-PR18.md)
 - **递归自我提升 (RSI) 与物理驱动自演进飞轮设计规范**：[docs/DESIGN_RSI_FLYWHEEL.md](docs/DESIGN_RSI_FLYWHEEL.md)
+- **RL 增强 3D 模型 LoRA 训练与数据收集框架 (SYN-RFC-0070)**：[docs/DESIGN_RL_AUGMENTED_LORA_TRAINING.md](docs/DESIGN_RL_AUGMENTED_LORA_TRAINING.md)
 - **局部解剖智能修正与多模型融合设计规范 (SYN-RFC-0061)**：[SYN-RFC-0061 规范](docs/SYN-RFC-0061-LOCAL-REFINEMENT-AND-MULTI-MODEL-FUSION.md) · [详细设计](docs/DESIGN_LOCAL_REFINEMENT_AND_MULTI_MODEL_FUSION.md)
 - **ForgeKit 解剖局部精修工具链设计规范**：[docs/DESIGN_FORGEKIT_ANATOMICAL_REFINE_TOOLING.md](docs/DESIGN_FORGEKIT_ANATOMICAL_REFINE_TOOLING.md)
 - **3D 动画引导生成、可微逆向渲染与局部修补双向闭环设计规范 (SYN-RFC-0062)**：[SYN-RFC-0062 规范](docs/SYN-RFC-0062-INVERSE-RENDERING-AND-3D-NEURAL-CLOSED-LOOP.md) · [详细设计](docs/DESIGN_INVERSE_RENDERING_CLOSED_LOOP.md)
