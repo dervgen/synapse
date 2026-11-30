@@ -236,6 +236,74 @@ class AssetRegistry:
         """Return all registered asset entries."""
         return list(self._entries.values())
 
+    def scan_local_corpus(
+        self,
+        root_dir: Path | str,
+        *,
+        source: AssetSource | str | None = None,
+        extensions: tuple[str, ...] = (".obj", ".glb", ".ply", ".stl"),
+        verify_stage0: bool = False,
+        register: bool = True,
+    ) -> list[dict[str, Any]]:
+        """Scan a local external-dataset directory and optionally register assets.
+
+        Raises
+        ------
+        AssetNotFoundError
+            If *root_dir* does not exist or is not a directory.
+        """
+        root_path = Path(root_dir)
+        if not root_path.is_dir():
+            raise AssetNotFoundError(
+                f"Local external corpus directory does not exist: {root_path}",
+                agent_fix_hint="Provide an existing local dataset root directory.",
+            )
+
+        src_sub = source.value if isinstance(source, AssetSource) else str(source or "")
+        scan_base = root_path / src_sub if (src_sub and (root_path / src_sub).is_dir()) else root_path
+        ext_set = {e.lower() if e.startswith(".") else f".{e.lower()}" for e in extensions}
+
+        discovered: list[dict[str, Any]] = []
+        for file_path in sorted(scan_base.rglob("*")):
+            if not file_path.is_file() or file_path.suffix.lower() not in ext_set:
+                continue
+            sha = hashlib.sha256()
+            with open(file_path, "rb") as fh:
+                for chunk in iter(lambda: fh.read(65536), b""):
+                    sha.update(chunk)
+            sha_hex = sha.hexdigest()
+            asset_id = file_path.stem
+            stage0_passed = True
+            stage0_reasons: list[str] = []
+            if verify_stage0 and file_path.suffix.lower() == ".obj":
+                from synapse.render_core.mesh import load_obj
+
+                mesh = load_obj(file_path)
+                stage0_passed, stage0_reasons = filter_stage0_quality(mesh.vertices, mesh.faces)
+
+            if register:
+                self.register(
+                    AssetEntry(
+                        name=asset_id,
+                        url=None,
+                        sha256=sha_hex,
+                        builtin=False,
+                    )
+                )
+            discovered.append(
+                {
+                    "asset_id": asset_id,
+                    "source": src_sub or file_path.parent.name,
+                    "path": str(file_path),
+                    "ext": file_path.suffix.lower(),
+                    "sha256": sha_hex,
+                    "bytes": int(file_path.stat().st_size),
+                    "stage0_passed": stage0_passed,
+                    "stage0_reasons": stage0_reasons,
+                }
+            )
+        return discovered
+
     def resolve(
         self,
         name: str,
@@ -244,6 +312,7 @@ class AssetRegistry:
         strict_external: bool = False,
         expected_sha256: str = "",
         source: AssetSource | str | None = None,
+        local_root: Path | str | None = None,
     ) -> Path:
         """Resolve an asset to a local file path.
 
@@ -270,8 +339,16 @@ class AssetRegistry:
                 path = self._resolve_remote(entry, cache_dir)
                 return path
 
-        # Check local external dataset directory (SYNAPSE_EXTERNAL_DATASETS_DIR / data/external)
+        # Check local external dataset directory (local_root / SYNAPSE_EXTERNAL_DATASETS_DIR / data/external)
         ext_roots: list[Path] = []
+        if local_root is not None:
+            local_root_path = Path(local_root)
+            if not local_root_path.is_dir():
+                raise AssetNotFoundError(
+                    f"Explicit local_root directory not found: {local_root_path}",
+                    agent_fix_hint="Pass an existing directory to local_root.",
+                )
+            ext_roots.append(local_root_path)
         env_dir = os.environ.get("SYNAPSE_EXTERNAL_DATASETS_DIR")
         if env_dir:
             ext_roots.append(Path(env_dir))
@@ -328,6 +405,7 @@ class AssetRegistry:
         asset: Asset | str,
         *,
         strict_external: bool = False,
+        local_root: Path | str | None = None,
     ) -> tuple[Path, dict[str, Any]]:
         """Resolve a scenario :class:`Asset` or string ID and return ``(path, metadata)``."""
         if isinstance(asset, Asset):
@@ -338,6 +416,7 @@ class AssetRegistry:
                 strict_external=strict_external,
                 expected_sha256=asset.sha256 or "",
                 source=asset.source,
+                local_root=local_root,
             )
             meta = dict(self.last_resolution_meta)
             meta["license"] = asset.license
@@ -345,7 +424,7 @@ class AssetRegistry:
             meta["dataset_category"] = asset.dataset_category
             return path, meta
 
-        path = self.resolve(asset, strict_external=strict_external)
+        path = self.resolve(asset, strict_external=strict_external, local_root=local_root)
         return path, dict(self.last_resolution_meta)
 
     # ── private ───────────────────────────────────────────────────
