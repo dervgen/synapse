@@ -189,7 +189,10 @@ def _cmd_rl_train_grpo(args: argparse.Namespace) -> dict[str, Any]:
 
     category = str(config_dict.get("category", "motion"))
     rank = int(config_dict.get("rank", 4))
-    steps = int(getattr(args, "steps", config_dict.get("steps", 2)))
+    raw_steps: Any = getattr(args, "steps", None)
+    if raw_steps is None:
+        raw_steps = config_dict.get("steps", 2)
+    steps = int(2 if raw_steps is None else raw_steps)
     if steps < 1:
         raise ContractValidationError(
             f"--steps must be >= 1, got {steps}.",
