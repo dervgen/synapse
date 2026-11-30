@@ -62,8 +62,12 @@ class LoRATrainConfig(BaseModel):
     max_steps: int = Field(default=1000, ge=1)
     grad_accum_steps: int = Field(default=1, ge=1)
     mixed_precision: Literal["fp32", "fp16", "bf16"] = "bf16"
-    loss_mode: Literal["sft", "dpo"] = "sft"
+    loss_mode: Literal["sft", "dpo", "mdpo", "local_dpo", "dense_dpo"] = "sft"
     dpo_beta: float = Field(default=500.0, gt=0.0)
+    dpo_background_weight: float = Field(default=0.05, ge=0.0, le=1.0)
+    max_region_steps: int | None = Field(default=None, ge=1)
+    min_roi_coverage: float = Field(default=0.01, gt=0.0, lt=1.0)
+    max_roi_coverage: float = Field(default=0.65, gt=0.0, le=1.0)
     max_trainable_ratio: float | None = Field(default=None, gt=0.0, le=1.0)
     edge_loss_weight: float = Field(default=0.0, ge=0.0)
     normal_loss_weight: float = Field(default=0.0, ge=0.0)
@@ -271,7 +275,10 @@ class StatelessLoRATrainer:
         self._flow_matching_loss = FlowMatchingLoss()
         self._edge_preserving_loss = EdgePreservingLoss()
         self._normal_reconstruction_loss = NormalReconstructionLoss()
-        self._dpo_loss = DiffusionDPOLoss(beta=config.dpo_beta)
+        self._dpo_loss = DiffusionDPOLoss(
+            beta=config.dpo_beta,
+            background_weight=config.dpo_background_weight,
+        )
 
     @property
     def config(self) -> LoRATrainConfig:
@@ -775,7 +782,7 @@ class StatelessLoRATrainer:
             probe.log_scalar("train/lr_multiplier", lr_mult, step=step)
             if self._last_mask_coverage is not None:
                 probe.log_scalar("train/mask_coverage", self._last_mask_coverage, step=step)
-            if self._config.loss_mode == "dpo":
+            if self._config.loss_mode in ("dpo", "mdpo", "local_dpo", "dense_dpo"):
                 probe.log_scalar("train/dpo_beta", self._config.dpo_beta, step=step)
 
         return result
@@ -1139,13 +1146,15 @@ class StatelessLoRATrainer:
         beta: float = 500.0,
         step: int | None = None,
     ) -> Any:
-        """Compute reference-anchored Diffusion-DPO loss.
+        """Compute reference-anchored Diffusion-DPO / M-DPO / LocalDPO / DenseDPO loss.
 
         Evaluates the frozen reference backbone by temporarily disabling
         all ``LoRALinear`` adapters under ``torch.no_grad()`` and eval mode,
         ensuring BatchNorm/Dropout do not drift during reference pass.
         """
         import torch
+
+        from synapse.errors import ContractValidationError
 
         chosen = batch["chosen"]
         rejected = batch["rejected"]
@@ -1159,6 +1168,80 @@ class StatelessLoRATrainer:
 
         target_w = chosen - x_0
         target_l = rejected - x_0
+
+        mode = self._config.loss_mode
+        dpo_mask: Any | None = None
+        region_masks: list[Any] | None = None
+        segment_weights: Any | None = batch.get("segment_weights")
+
+        if mode in ("mdpo", "local_dpo") or self._config.mask_aware:
+            resolved_m, mask_cov = self._extract_foreground_mask_for_loss(batch, chosen)
+            if resolved_m is not None:
+                dpo_mask = resolved_m
+                self._last_mask_coverage = mask_cov
+            else:
+                self._last_mask_coverage = None
+        else:
+            self._last_mask_coverage = None
+
+        min_cov = float(self._config.min_roi_coverage)
+        max_cov = float(self._config.max_roi_coverage)
+
+        if mode == "mdpo":
+            if dpo_mask is None:
+                raise ContractValidationError(
+                    "loss_mode='mdpo' requires a foreground/defect mask in batch "
+                    "('mask', 'foreground_mask', 'sam2_mask', or 'fgpp_cond').",
+                    agent_fix_hint="Supply a normalized ROI mask tensor in the training batch.",
+                )
+            cov = float(dpo_mask.mean().item())
+            if cov < min_cov or cov > max_cov:
+                raise ContractValidationError(
+                    f"Rule R8 M-DPO mask coverage {cov:.4f} outside allowed range "
+                    f"[{min_cov:.4f}, {max_cov:.4f}].",
+                    agent_fix_hint=(
+                        "Adjust defect mask bounds so active fraction stays in [0.01, 0.65]."
+                    ),
+                )
+            self._last_mask_coverage = cov
+
+        if mode == "local_dpo":
+            raw_regions = batch.get("region_masks")
+            if raw_regions is None:
+                if dpo_mask is not None:
+                    region_masks = [dpo_mask]
+                    dpo_mask = None
+                else:
+                    raise ContractValidationError(
+                        "loss_mode='local_dpo' requires 'region_masks' (or 'mask') in batch.",
+                        agent_fix_hint="Provide 'region_masks' from LocalDPOPairConstructor.",
+                    )
+            else:
+                region_masks = [
+                    torch.as_tensor(rm, dtype=torch.float32, device=chosen.device).clamp(0.0, 1.0)
+                    for rm in raw_regions
+                ]
+            if not region_masks:
+                raise ContractValidationError(
+                    "loss_mode='local_dpo' received empty region_masks list.",
+                    agent_fix_hint="Provide at least one non-empty region mask.",
+                )
+            if self._config.max_region_steps is not None:
+                region_masks = region_masks[: self._config.max_region_steps]
+            union_r = torch.clamp(torch.stack(region_masks, dim=0).amax(dim=0), 0.0, 1.0)
+            cov = float(union_r.mean().item())
+            if cov < min_cov or cov > max_cov:
+                raise ContractValidationError(
+                    f"Rule R8 LocalDPO region union coverage {cov:.4f} outside allowed "
+                    f"range [{min_cov:.4f}, {max_cov:.4f}].",
+                    agent_fix_hint="Ensure region masks union coverage is in [0.01, 0.65].",
+                )
+            self._last_mask_coverage = cov
+
+        if mode == "dense_dpo" and segment_weights is not None:
+            segment_weights = torch.as_tensor(
+                segment_weights, dtype=torch.float32, device=chosen.device
+            )
 
         v_theta_w = self._call_module(module, x_t_w, batch)
         v_theta_l = self._call_module(module, x_t_l, batch)
@@ -1181,4 +1264,8 @@ class StatelessLoRATrainer:
             target_w,
             target_l,
             step=step,
+            mask=dpo_mask,
+            background_weight=self._config.dpo_background_weight,
+            region_masks=region_masks,
+            segment_weights=segment_weights,
         )

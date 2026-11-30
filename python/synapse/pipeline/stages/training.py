@@ -135,6 +135,11 @@ def handle_lora_train(
             ),
         )
     resolved_cfg = dict(raw_cfg)
+    explicit_mode = params.get("mode")
+    if explicit_mode is not None:
+        resolved_cfg["loss_mode"] = str(explicit_mode).replace("-", "_")
+    elif isinstance(resolved_cfg.get("loss_mode"), str):
+        resolved_cfg["loss_mode"] = resolved_cfg["loss_mode"].replace("-", "_")
     if bool(params.get("auto_tune", False)):
         from synapse.training.bucketing import auto_tune_lora_config
 

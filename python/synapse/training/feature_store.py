@@ -16,7 +16,7 @@ import json
 import logging
 import re
 import tarfile
-from collections.abc import Iterator
+from collections.abc import Iterator, Sequence
 from pathlib import Path
 from typing import Any, Protocol, runtime_checkable
 
@@ -271,6 +271,7 @@ class FeatureStoreBuilder:
         self._txt_enc = text_encoder
         self._max_shard = max_shard_bytes
         self._samples: list[_BUFFERED_SAMPLE] = []
+        self._preference_entries: list[list[tuple[str, bytes]]] = []
         self.rejected_count: int = 0
         self._streaming = streaming
         self._stream_tar: tarfile.TarFile | None = None
@@ -656,16 +657,140 @@ class FeatureStoreBuilder:
             paths = list(self._stream_shard_paths)
             self._stream_shard_paths.clear()
             # Also flush any non-streaming buffered samples
-            if self._samples:
+            if self._samples or self._preference_entries:
                 paths.extend(self._build_buffered_shards(output_dir))
             return paths
 
         return self._build_buffered_shards(output_dir)
 
+    def add_preference_sample(
+        self,
+        sample_id: str,
+        chosen_frames: np.ndarray,
+        rejected_frames: np.ndarray,
+        caption: str,
+        *,
+        mask: np.ndarray | None = None,
+        region_masks: Sequence[np.ndarray] | np.ndarray | None = None,
+        segment_weights: Sequence[float] | np.ndarray | None = None,
+        fgpp_cond: np.ndarray | None = None,
+        camera_matrices: np.ndarray | None = None,
+        source_sha256: str = "",
+        min_roi_coverage: float = 0.01,
+        max_roi_coverage: float = 0.65,
+    ) -> None:
+        """Pre-encode and store a paired preference sample (DPO / M-DPO / LocalDPO / DenseDPO)."""
+        if (
+            not sample_id
+            or not _SAMPLE_ID_REGEX.match(sample_id)
+            or ".." in sample_id
+            or "/" in sample_id
+            or "\\" in sample_id
+        ):
+            raise ContractValidationError(
+                f"Invalid sample_id '{sample_id}': must be alphanumeric/dashes/underscores with no path traversal",
+                agent_fix_hint="Use a valid sample_id without slashes or '..'.",
+            )
+
+        chosen_arr = np.asarray(chosen_frames)
+        rejected_arr = np.asarray(rejected_frames)
+        if chosen_arr.shape != rejected_arr.shape:
+            raise ContractValidationError(
+                f"Paired sample '{sample_id}' shape mismatch: chosen {chosen_arr.shape} != rejected {rejected_arr.shape}.",
+                agent_fix_hint="Ensure chosen_frames and rejected_frames have matching shapes.",
+            )
+
+        passed, reason = self._validate_ingestion_quality(
+            {
+                "sample_id": sample_id,
+                "video_frames": chosen_arr,
+                "fgpp_cond": fgpp_cond,
+                "camera_matrices": camera_matrices,
+            }
+        )
+        if not passed:
+            self.rejected_count += 1
+            logger.warning(
+                "Preference sample '%s' rejected by ingestion gate: %s",
+                sample_id,
+                reason,
+            )
+            return
+
+        # Rule R8 mask coverage gate when spatial ROI mask is supplied
+        mask_arr = np.asarray(mask, dtype=np.float32) if mask is not None else None
+        reg_arr: np.ndarray | None = None
+        if region_masks is not None:
+            reg_np = np.asarray(region_masks, dtype=np.float32)
+            if reg_np.ndim == 3:
+                reg_np = reg_np[np.newaxis, ...]
+            reg_arr = reg_np
+
+        check_cov_mask: np.ndarray | None = mask_arr
+        if check_cov_mask is None and reg_arr is not None and reg_arr.size > 0:
+            check_cov_mask = np.max(reg_arr, axis=0)
+        if check_cov_mask is not None:
+            cov = float(np.mean(check_cov_mask > 0.5))
+            if cov < min_roi_coverage or cov > max_roi_coverage:
+                self.rejected_count += 1
+                logger.warning(
+                    "Preference sample '%s' rejected by Rule R8 mask coverage: %.4f not in [%.4f, %.4f]",
+                    sample_id,
+                    cov,
+                    min_roi_coverage,
+                    max_roi_coverage,
+                )
+                return
+
+        seg_arr = (
+            np.asarray(segment_weights, dtype=np.float32)
+            if segment_weights is not None
+            else None
+        )
+
+        chosen_lat = self._lat_enc.encode(chosen_arr)
+        rejected_lat = self._lat_enc.encode(rejected_arr)
+        prompt = self._txt_enc.encode(caption)
+        entries = self._serialize_preference_sample(
+            sample_id=sample_id,
+            chosen_latent=chosen_lat,
+            rejected_latent=rejected_lat,
+            prompt=prompt,
+            fgpp_cond=fgpp_cond,
+            mask=mask_arr,
+            region_masks=reg_arr,
+            segment_weights=seg_arr,
+            source_sha256=source_sha256,
+        )
+
+        if self._streaming and self._stream_output_dir is not None:
+            sample_size = sum(len(d) for _, d in entries)
+            if (
+                self._stream_tar is not None
+                and self._stream_shard_size > 0
+                and self._stream_shard_size + sample_size > self._max_shard
+            ):
+                self._stream_tar.close()
+                self._stream_tar = None
+            if self._stream_tar is None:
+                name = f"shard-{self._stream_shard_idx:05d}.tar"
+                self._stream_path = self._stream_output_dir / name
+                self._stream_tar = tarfile.open(self._stream_path, "w")  # noqa: SIM115
+                self._stream_shard_idx += 1
+                self._stream_shard_paths.append(self._stream_path)
+                self._stream_shard_size = 0
+            for entry_name, data in entries:
+                info = tarfile.TarInfo(name=entry_name)
+                info.size = len(data)
+                self._stream_tar.addfile(info, io.BytesIO(data))
+            self._stream_shard_size += sample_size
+        else:
+            self._preference_entries.append(entries)
+
     def _build_buffered_shards(self, output_dir: Path) -> list[Path]:
         """Write internally buffered samples to ``.tar`` shard files."""
 
-        if not self._samples:
+        if not self._samples and not self._preference_entries:
             return []
 
         shard_paths: list[Path] = []
@@ -685,14 +810,13 @@ class FeatureStoreBuilder:
 
         current_tar, current_path = _open_new_shard()
 
-        for sid, lat, prm, cond, sha in self._samples:
-            entries = self._serialize_sample(
-                sid,
-                lat,
-                prm,
-                cond,
-                sha,
-            )
+        all_entries: list[list[tuple[str, bytes]]] = [
+            self._serialize_sample(sid, lat, prm, cond, sha)
+            for sid, lat, prm, cond, sha in self._samples
+        ]
+        all_entries.extend(self._preference_entries)
+
+        for entries in all_entries:
             sample_size = sum(len(d) for _, d in entries)
 
             # Check if we need a new shard
@@ -712,6 +836,7 @@ class FeatureStoreBuilder:
             current_tar.close()
 
         self._samples.clear()
+        self._preference_entries.clear()
         return shard_paths
 
     @staticmethod
@@ -766,6 +891,54 @@ class FeatureStoreBuilder:
 
         return entries
 
+    @staticmethod
+    def _serialize_preference_sample(
+        sample_id: str,
+        chosen_latent: np.ndarray,
+        rejected_latent: np.ndarray,
+        prompt: np.ndarray,
+        fgpp_cond: np.ndarray | None,
+        mask: np.ndarray | None,
+        region_masks: np.ndarray | None,
+        segment_weights: np.ndarray | None,
+        source_sha256: str,
+    ) -> list[tuple[str, bytes]]:
+        """Serialize a paired preference sample to (name, bytes) tar entries."""
+        entries: list[tuple[str, bytes]] = []
+
+        def _npy_bytes(arr: np.ndarray) -> bytes:
+            buf = io.BytesIO()
+            np.save(buf, arr)
+            return buf.getvalue()
+
+        entries.append((f"{sample_id}.chosen.npy", _npy_bytes(chosen_latent)))
+        entries.append((f"{sample_id}.rejected.npy", _npy_bytes(rejected_latent)))
+        entries.append((f"{sample_id}.prompt.npy", _npy_bytes(prompt)))
+
+        meta: dict[str, Any] = {
+            "sample_id": sample_id,
+            "sample_type": "preference",
+            "source_sha256": source_sha256,
+            "chosen_shape": list(chosen_latent.shape),
+            "rejected_shape": list(rejected_latent.shape),
+            "prompt_shape": list(prompt.shape),
+        }
+        if fgpp_cond is not None:
+            entries.append((f"{sample_id}.fgpp_cond.npy", _npy_bytes(fgpp_cond)))
+            meta["fgpp_cond_shape"] = list(fgpp_cond.shape)
+        if mask is not None:
+            entries.append((f"{sample_id}.mask.npy", _npy_bytes(mask)))
+            meta["mask_shape"] = list(mask.shape)
+        if region_masks is not None:
+            entries.append((f"{sample_id}.region_masks.npy", _npy_bytes(region_masks)))
+            meta["region_masks_shape"] = list(region_masks.shape)
+        if segment_weights is not None:
+            entries.append((f"{sample_id}.segment_weights.npy", _npy_bytes(segment_weights)))
+            meta["segment_weights_shape"] = list(segment_weights.shape)
+
+        entries.append((f"{sample_id}.meta.json", json.dumps(meta, indent=2).encode("utf-8")))
+        return entries
+
 
 # -------------------------------------------------------------------
 # Shard reader / iterator
@@ -801,6 +974,11 @@ def iter_feature_shards(
 
     known_suffixes = (
         ".latent.npy",
+        ".chosen.npy",
+        ".rejected.npy",
+        ".mask.npy",
+        ".region_masks.npy",
+        ".segment_weights.npy",
         ".prompt.npy",
         ".fgpp_cond.npy",
         ".meta.json",
@@ -852,9 +1030,11 @@ def iter_feature_shards(
                 parts = pending.setdefault(matched_sid, {})
                 parts[matched_suffix] = data
 
-                # Immediate O(1) flush once latent + prompt + meta (and optional fgpp_cond)
-                # are all present for this sample_id.
-                if "latent.npy" in parts and "prompt.npy" in parts and "meta.json" in parts:
+                # Immediate O(1) flush once single or paired sample + prompt + meta
+                # (and all declared optional arrays) are present for this sample_id.
+                has_single = "latent.npy" in parts
+                has_paired = "chosen.npy" in parts and "rejected.npy" in parts
+                if (has_single or has_paired) and "prompt.npy" in parts and "meta.json" in parts:
                     try:
                         meta_obj = json.loads(parts["meta.json"].decode("utf-8"))
                     except (json.JSONDecodeError, UnicodeDecodeError, TypeError) as exc:
@@ -868,8 +1048,13 @@ def iter_feature_shards(
                             f"got {type(meta_obj).__name__}.",
                             agent_fix_hint="Ensure meta.json encodes a JSON dictionary.",
                         )
-                    needs_fgpp = "fgpp_cond_shape" in meta_obj
-                    if not needs_fgpp or "fgpp_cond.npy" in parts:
+                    ready = (
+                        ("fgpp_cond_shape" not in meta_obj or "fgpp_cond.npy" in parts)
+                        and ("mask_shape" not in meta_obj or "mask.npy" in parts)
+                        and ("region_masks_shape" not in meta_obj or "region_masks.npy" in parts)
+                        and ("segment_weights_shape" not in meta_obj or "segment_weights.npy" in parts)
+                    )
+                    if ready:
                         completed_parts = pending.pop(matched_sid)
                         sample = _assemble_sample(matched_sid, completed_parts)
                         if sample is not None:
@@ -887,18 +1072,27 @@ def _assemble_sample(
     sid: str,
     parts: dict[str, bytes],
 ) -> dict[str, Any] | None:
-    """Assemble a training sample from raw byte parts.
+    """Assemble a single or paired preference training sample from raw byte parts.
 
-    Returns ``None`` if the minimum required keys (``latent``, ``prompt``)
-    are missing.
+    Returns ``None`` if neither single ``latent`` nor paired ``chosen``/``rejected``
+    (alongside ``prompt``) are present.
     """
     latent = None
+    chosen = None
+    rejected = None
     prompt = None
     fgpp_cond = None
+    mask = None
+    region_masks = None
+    segment_weights = None
     meta: dict[str, Any] = {}
 
     if "latent.npy" in parts:
         latent = np.load(io.BytesIO(parts["latent.npy"]), allow_pickle=False)
+    if "chosen.npy" in parts:
+        chosen = np.load(io.BytesIO(parts["chosen.npy"]), allow_pickle=False)
+    if "rejected.npy" in parts:
+        rejected = np.load(io.BytesIO(parts["rejected.npy"]), allow_pickle=False)
     if "prompt.npy" in parts:
         prompt = np.load(io.BytesIO(parts["prompt.npy"]), allow_pickle=False)
     if "fgpp_cond.npy" in parts:
@@ -906,17 +1100,51 @@ def _assemble_sample(
             io.BytesIO(parts["fgpp_cond.npy"]),
             allow_pickle=False,
         )
+    if "mask.npy" in parts:
+        mask = np.load(io.BytesIO(parts["mask.npy"]), allow_pickle=False)
+    if "region_masks.npy" in parts:
+        region_masks = np.load(io.BytesIO(parts["region_masks.npy"]), allow_pickle=False)
+    if "segment_weights.npy" in parts:
+        segment_weights = np.load(
+            io.BytesIO(parts["segment_weights.npy"]), allow_pickle=False
+        )
     if "meta.json" in parts:
         meta = json.loads(
             parts["meta.json"].decode("utf-8"),
         )
 
+    if chosen is not None and rejected is not None and prompt is not None:
+        record: dict[str, Any] = {
+            "sample_id": sid,
+            "sample_type": "preference",
+            "chosen": chosen,
+            "rejected": rejected,
+            "latent": chosen,
+            "prompt": prompt,
+            "fgpp_cond": fgpp_cond,
+            "meta": meta,
+        }
+        if mask is not None:
+            record["mask"] = mask
+        if region_masks is not None:
+            record["region_masks"] = region_masks
+        if segment_weights is not None:
+            record["segment_weights"] = segment_weights
+        return record
+
     if latent is not None and prompt is not None:
-        return {
+        record = {
             "sample_id": sid,
             "latent": latent,
             "prompt": prompt,
             "fgpp_cond": fgpp_cond,
             "meta": meta,
         }
+        if mask is not None:
+            record["mask"] = mask
+        if region_masks is not None:
+            record["region_masks"] = region_masks
+        if segment_weights is not None:
+            record["segment_weights"] = segment_weights
+        return record
     return None

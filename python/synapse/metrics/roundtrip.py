@@ -14,6 +14,7 @@ import numpy as np
 __all__ = [
     "chamfer_mm",
     "compute_chamfer_distance_mm",
+    "hausdorff_mm",
     "sample_mesh_surface",
     "f_score_1mm",
     "f_score_5mm",
@@ -135,6 +136,39 @@ def chamfer_mm(
     if reduction == "sum":
         return mean_a2b + mean_b2a
     return (mean_a2b + mean_b2a) / 2.0
+
+
+def hausdorff_mm(
+    points_a: np.ndarray,
+    points_b: np.ndarray,
+) -> float:
+    """Symmetric bidirectional Hausdorff distance in millimetres.
+
+    Prefers ``native_compute_hausdorff`` (from ``aether_metrics``) and falls back
+    to NumPy / SciPy KDTree nearest-neighbour distances when unavailable.
+
+    Args:
+        points_a: ``[N, 3]`` point cloud in **metres**.
+        points_b: ``[M, 3]`` point cloud in **metres**.
+
+    Returns:
+        Symmetric Hausdorff distance ``max(max d(a, B), max d(b, A))`` in mm
+        (``nan`` if either cloud is empty).
+    """
+    a = np.asarray(points_a, dtype=np.float64)
+    b = np.asarray(points_b, dtype=np.float64)
+    if len(a) == 0 or len(b) == 0:
+        return float("nan")
+
+    from synapse.bridge.aether_bridge import native_compute_hausdorff
+
+    native_hd = native_compute_hausdorff(a, b)
+    if native_hd is not None:
+        return native_hd
+
+    d_a2b = _nearest_neighbor_distances(a, b) * 1000.0
+    d_b2a = _nearest_neighbor_distances(b, a) * 1000.0
+    return float(max(float(np.max(d_a2b)), float(np.max(d_b2a))))
 
 
 

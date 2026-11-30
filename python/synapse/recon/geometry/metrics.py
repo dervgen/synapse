@@ -10,8 +10,25 @@ from collections import defaultdict
 
 import numpy as np
 
+from synapse.recon.geometry.defects import (
+    compute_boundary_edge_ratio,
+    extract_defect_face_mask,
+    project_face_mask_to_frames,
+)
 from synapse.recon.geometry.topology import compute_normals
 from synapse.recon.geometry.uv import _compute_face_normals
+
+__all__ = [
+    "_triangulate_faces",
+    "compute_boundary_edge_ratio",
+    "compute_euler_characteristic",
+    "count_non_manifold_edges",
+    "count_non_manifold_vertices",
+    "discrete_mean_curvature_variance",
+    "extract_defect_face_mask",
+    "project_face_mask_to_frames",
+    "surface_roughness_var",
+]
 
 logger = logging.getLogger(__name__)
 

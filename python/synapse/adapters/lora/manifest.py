@@ -65,7 +65,9 @@ _CATEGORY_WHITELIST: dict[str, list[str]] = {
     ],
     "motion": [
         r"(?:blocks\.(?:\d+|\*)\.)?temporal_attn\..*",
+        r"(?:blocks\.(?:\d+|\*)\.)?attn1\..*",
         r"temporal_attn\..*",
+        r"attn1\..*",
     ],
 }
 

@@ -27,6 +27,11 @@ from synapse.training.bucketing import (
     detect_cuda_vram_gb,
     snap_to_frame_bucket,
 )
+from synapse.training.dense_dpo import (
+    DenseDPOAlignedPair,
+    DenseDPOAligner,
+    DenseDPOConfig,
+)
 from synapse.training.feature_store import (
     FeatureStoreBuilder,
     LatentEncoderProtocol,
@@ -35,6 +40,13 @@ from synapse.training.feature_store import (
     TextEncoderProtocol,
     format_structured_caption,
     iter_feature_shards,
+)
+from synapse.training.local_dpo import (
+    LocalCorruptConfig,
+    LocalDPOPair,
+    LocalDPOPairConstructor,
+    generate_spatiotemporal_roi_masks,
+    validate_roi_mask_coverage,
 )
 from synapse.training.losses import (
     DiffusionDPOLoss,
@@ -83,6 +95,14 @@ __all__ = [
     "EdgePreservingLoss",
     "NormalReconstructionLoss",
     "DiffusionDPOLoss",
+    "DenseDPOAlignedPair",
+    "DenseDPOAligner",
+    "DenseDPOConfig",
+    "LocalCorruptConfig",
+    "LocalDPOPair",
+    "LocalDPOPairConstructor",
+    "generate_spatiotemporal_roi_masks",
+    "validate_roi_mask_coverage",
     "flow_matching_loss",
     "latent_edge_alignment_loss",
     "normal_reconstruction_loss",
