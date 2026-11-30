@@ -3,6 +3,14 @@
 Unifies multi-seed preference pair mining, self-paced curriculum scheduling,
 4-signal reward hacking detection, online Flow-GRPO / offline DPO training tracks,
 and 50-scenario monotonic benchmark promotion with automatic quarantine rollback.
+
+.. note:: Phase-2 Stubs
+   ``CurriculumManager``, ``ActiveLearningSelector``, and ``EnsembleJevCritic``
+   are referenced in the architecture design (SYN-RFC-0070 §5) but intentionally
+   left as Phase-2 stubs beyond v7.0.0. The current orchestrator implements
+   curriculum scheduling via ``SelfPacedRewardScheduler`` and reward hacking via
+   ``RewardHackingDetector``; the ensemble and active learning paths will be
+   wired in a future milestone when multi-critic ensembles are validated.
 """
 
 from __future__ import annotations

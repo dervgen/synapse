@@ -767,7 +767,7 @@ def main() -> int:
 
         elapsed_sec = round(time.time() - t0, 3)
         report: dict[str, Any] = {
-            "environment": "ubuntu24_cpu_headless",
+            "environment": os.environ.get("SYNAPSE_VERIFY_ENV", "cpu_headless"),
             "elapsed_sec": elapsed_sec,
             "all_passed": True,
             "sha256_checked": sha_checked_total,

@@ -184,7 +184,7 @@ def _cmd_lora_train(
 
     # Read shards if provided
     shards_dir_str = getattr(args, "shards_dir", None)
-    if backbone_kind == "real" and not shards_dir_str:
+    if backbone_kind == "real" and not shards_dir_str and validated.loss_mode != "grpo":
         raise AssetNotFoundError(
             "Real --base-model training requires --shards-dir with pre-encoded training shards.",
             agent_fix_hint="Run 'synapse lora prepare-data' first and pass --shards-dir <dir>.",
@@ -212,7 +212,7 @@ def _cmd_lora_train(
     steps_completed = 0
     final_loss = 0.0
 
-    if shards_dir_str and Path(shards_dir_str).is_dir():
+    if shards_dir_str and Path(shards_dir_str).is_dir() and validated.loss_mode != "grpo":
         shard_paths = sorted(Path(shards_dir_str).glob("shard-*.tar"))
         if not shard_paths:
             raise AssetNotFoundError(

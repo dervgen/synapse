@@ -424,12 +424,12 @@ class LocalDPOPairConstructor:
         if hasattr(self._vace_adapter, "prepare_conditions"):
             cond = self._vace_adapter.prepare_conditions(fgpp_dummy_seq, gen_cfg)
             cond.text_prompt = prompt
-            cond.extra["vcu"] = vcu_payload
+            cond.extra["vcu_payload"] = vcu_payload
             cond.extra["spatiotemporal_mask"] = union_mask
         else:
             cond = PreparedConditionPayload(
                 text_prompt=prompt,
-                extra={"vcu": vcu_payload, "spatiotemporal_mask": union_mask},
+                extra={"vcu_payload": vcu_payload, "spatiotemporal_mask": union_mask},
             )
 
         vid_res = self._vace_adapter.generate(cond, gen_cfg)

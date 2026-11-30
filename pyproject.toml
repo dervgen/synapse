@@ -95,6 +95,7 @@ markers = [
     "gpu_smoke: marks tests requiring a CUDA GPU (deselect with '-m \"not gpu_smoke\"')",
     "external_data: marks tests requiring external sibling repos or pre-exported datasets",
     "platform_specific: marks tests restricted to specific operating systems",
+    "xdist_group: assigns tests to a named group for parallel execution isolation",
 ]
 
 [tool.mypy]

@@ -60,7 +60,7 @@ __all__ = [
     "CompositeRewardModel",
     "CurriculumPhase",
     "DenoisingReductionConfig",
-    "BuildTimestepSchedule",
+    "build_timestep_schedule",
     "FlowGRPOConfig",
     "FlowGRPOTrainer",
     "GRPOStepResult",
@@ -82,7 +82,6 @@ __all__ = [
     "SDETrajectory",
     "SchedulerConfig",
     "SelfPacedRewardScheduler",
-    "build_timestep_schedule",
     "compute_timestep_importance_weights",
     "select_sde_active_steps",
 ]
