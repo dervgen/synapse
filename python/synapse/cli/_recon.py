@@ -128,23 +128,19 @@ def _cmd_recon_invert_video(
                 output_info["albedo_npy"] = str(output_dir / "albedo.npy")
 
         # Write RFC 0058 OpenUSD + OpenPBR + UsdSkel package and validate
+        from synapse.recon.composable_human import (
+            ensure_pbr_png_textures,
+            export_composable_human_glb,
+        )
         from synapse.recon.usd_packager import (
             build_package_manifest_summary,
             build_rfc0058_usda,
             validate_usd_package,
         )
 
-        tex_paths: dict[str, Path] = {}
-        tex_dir = output_dir / "textures"
-        for role, fname in (
-            ("albedo", "albedo.png"),
-            ("normal", "normal.png"),
-            ("roughness", "roughness.png"),
-            ("metallic", "metallic.png"),
-        ):
-            cand = tex_dir / fname
-            if cand.is_file():
-                tex_paths[role] = cand
+        tex_paths = ensure_pbr_png_textures(output_dir)
+        if "albedo" in tex_paths:
+            output_info["albedo_png"] = str(tex_paths["albedo"])
 
         usda_path = build_rfc0058_usda(
             result.mesh,
@@ -156,6 +152,22 @@ def _cmd_recon_invert_video(
         usd_val = validate_usd_package(usda_path, strict=True)
         output_info["mesh_usda"] = str(usda_path)
         output_info["usd_validation"] = build_package_manifest_summary(usd_val)
+
+        recon_mode = str(getattr(args, "mode", "standard") or "standard")
+        output_info["mode"] = recon_mode
+        if recon_mode == "composable_human":
+            comp_report = export_composable_human_glb(
+                glb_path=output_dir / "character.glb",
+                manifest_path=output_dir / "wardrobe_manifest.json",
+                mesh=result.mesh,
+                kinematics=result.kinematics,
+                texture_paths=tex_paths or None,
+                fps=video_meta.fps,
+                require_skinning=True,
+                embed_textures=bool(tex_paths),
+                auto_synth_skinning=True,
+            )
+            output_info.update(comp_report.to_dict())
 
         fgpp_out_raw = getattr(args, "fgpp_out", None)
         if fgpp_out_raw:
@@ -365,6 +377,38 @@ def _cmd_recon_convert_3dgs(
     }
 
 
+def _cmd_recon_export_glb(
+    args: argparse.Namespace,
+) -> dict[str, Any]:
+    """Export skinned, multi-SubMesh composable human .glb and wardrobe_manifest.json."""
+    from synapse.recon.composable_human import export_recon_dir_or_file_to_glb
+
+    inp_raw = getattr(args, "input", None)
+    if not inp_raw:
+        raise ContractValidationError(
+            "Missing required '--input' argument for recon export-glb",
+            agent_fix_hint="Provide '--input <scene_or_mesh.json|.npz|recon_dir>' and '--output <character.glb>'.",
+        )
+    out_raw = getattr(args, "output", "./output/recon/character.glb")
+    out_path = Path(out_raw)
+    if out_path.suffix.lower() != ".glb":
+        out_path = out_path / "character.glb"
+    manifest_raw = getattr(args, "manifest_out", None)
+    fps = float(getattr(args, "fps", 30.0))
+    embed_textures = bool(getattr(args, "embed_textures", False))
+    allow_unskinned = bool(getattr(args, "allow_unskinned", False))
+
+    report = export_recon_dir_or_file_to_glb(
+        inp_raw,
+        out_path,
+        manifest_path=manifest_raw,
+        fps=fps,
+        require_skinning=not allow_unskinned,
+        embed_textures=embed_textures,
+    )
+    return report.to_dict()
+
+
 def _cmd_recon_closed_loop(
     args: argparse.Namespace,
 ) -> dict[str, Any]:
@@ -520,7 +564,7 @@ def register_recon_subparser(
     recon_invert.add_argument(
         "--video",
         default=None,
-        help="Path to video frames .npy file (T, H, W, 3)",
+        help="Path to .mp4/.mov/.mkv/.webm video, image directory, or .npy/.npz frames (T, H, W, 3)",
     )
     recon_invert.add_argument(
         "--fgpp-dir",
@@ -554,6 +598,12 @@ def register_recon_subparser(
         choices=["classical", "diffusion_renderer", "dual_track"],
         default="classical",
         help="Inverse rendering backend for albedo/G-buffer decomposition (default: classical)",
+    )
+    recon_invert.add_argument(
+        "--mode",
+        choices=["standard", "default", "composable_human"],
+        default="standard",
+        help="Output packaging mode: standard or composable_human (character.glb + wardrobe_manifest.json)",
     )
 
     recon_closed_loop = recon_sub.add_parser(
@@ -679,6 +729,46 @@ def register_recon_subparser(
         default=False,
         help="Use compact SPZ v2 payload when targeting .glb",
     )
+    recon_export_glb = recon_sub.add_parser(
+        "export-glb",
+        help="Export skinned multi-SubMesh composable human .glb + wardrobe_manifest.json (PR-125-06)",
+        parents=parents,
+    )
+    recon_export_glb.add_argument(
+        "--input",
+        "-i",
+        default=None,
+        help="Input payload (.json SceneIR/mesh dict, .npz mesh bundle, or recon dir)",
+    )
+    recon_export_glb.add_argument(
+        "--output",
+        "-o",
+        default="./output/recon/character.glb",
+        help="Output .glb path (or directory)",
+    )
+    recon_export_glb.add_argument(
+        "--manifest-out",
+        default=None,
+        help="Optional explicit wardrobe_manifest.json output path",
+    )
+    recon_export_glb.add_argument(
+        "--fps",
+        type=float,
+        default=30.0,
+        help="Animation clip frame rate (default: 30.0)",
+    )
+    recon_export_glb.add_argument(
+        "--embed-textures",
+        action="store_true",
+        default=False,
+        help="Embed resolved PNG PBR textures inside binary .glb",
+    )
+    recon_export_glb.add_argument(
+        "--allow-unskinned",
+        action="store_true",
+        default=False,
+        help="Allow unskinned export (disabled by default for composable human contract)",
+    )
     return cast(argparse.ArgumentParser, recon_parser)
 
 
@@ -721,6 +811,13 @@ def dispatch_recon(
     elif recon_cmd == "convert-3dgs":
         return _run_with_json_mode(
             _cmd_recon_convert_3dgs,
+            parsed,
+            json_mode,
+            trace_ctx,
+        )
+    elif recon_cmd == "export-glb":
+        return _run_with_json_mode(
+            _cmd_recon_export_glb,
             parsed,
             json_mode,
             trace_ctx,
