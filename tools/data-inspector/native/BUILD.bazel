@@ -4,7 +4,8 @@ load("@rules_cc//cc:cc_test.bzl", "cc_test")
 
 COMMON_COPTS = select({
     "@platforms//os:windows": [
-        "/W4",
+        "/clang:-Wall",
+        "-Wextra",
     ],
     "//conditions:default": [
         "-Wall",

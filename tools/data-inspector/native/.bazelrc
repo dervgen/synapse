@@ -2,7 +2,9 @@
 # Synapse Data Inspector Native — Bazel Configuration
 # ─────────────────────────────────────────────────────────────────────
 
-try-import %workspace%/../../../../rules_dervgen_env/generated/env.bazelrc
+# Use L0 cpp_diagnostics directly so sub-workspace %workspace% does not break
+# generated/env.bazelrc's relative `import %workspace%/../rules_dervgen_env/...`.
+try-import %workspace%/../../../../rules_dervgen_env/config/cpp_diagnostics.bazelrc
 
 # Clear any workspace-relative downloader_config inherited from parent monorepo .bazelrc
 # so standalone builds inside tools/data-inspector/native resolve BCR cleanly.

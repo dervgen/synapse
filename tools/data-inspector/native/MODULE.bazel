@@ -15,5 +15,23 @@ bazel_dep(name = "platforms", version = "1.1.0")
 bazel_dep(name = "aether", version = "0.8.1")
 bazel_dep(name = "googletest", version = "1.18.0")
 
+# Hermetic C++ Toolchain (Linux x86_64 LLVM 19.1.7; opt-in via --config=hermetic)
+bazel_dep(name = "toolchains_llvm", version = "1.13.0", dev_dependency = True)
+
+llvm = use_extension(
+    "@toolchains_llvm//toolchain/extensions:llvm.bzl",
+    "llvm",
+    dev_dependency = True,
+)
+llvm.toolchain(
+    llvm_version = "19.1.7",
+    stdlib = {"": "stdc++"},
+    alternative_llvm_sources = [
+        "https://toolchains.dervgen.com/llvm/{basename}",
+        "https://100.64.0.5/llvm/{basename}",
+    ],
+)
+use_repo(llvm, "llvm_toolchain")
+
 # Resolved via bcr.dervgen.com (override via .bazelrc.user if co-developing)
 
