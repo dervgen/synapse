@@ -315,13 +315,115 @@ def test_pr027_21_slang_ad_gradient_and_fd_parity(monkeypatch: pytest.MonkeyPatc
         normals,
         uv_maps,
         light_dirs=light_dirs,
-        eps=1e-4,
+        eps=1e-3,
         mask=mask,
     )
     assert stats["non_finite_count"] == 0.0
     assert stats["checked_components"] >= 12.0
     assert stats["max_abs_err"] < 1e-4, f"FD abs err too high: {stats}"
     assert stats["max_rel_err"] < 1e-4, f"FD rel err too high: {stats}"
+
+
+def test_pr027_21_render_and_grad_tv_parity_and_nan_guard() -> None:
+    """PR-027-21 hardening: render_and_grad TV parity, NaN recomputation, and mask forwarding."""
+    rng = np.random.default_rng(2722)
+    res = 4
+    n_views = 3
+    albedo = rng.uniform(0.45, 0.85, (res, res, 3)).astype(np.float32)
+    frames = rng.uniform(0.05, 0.25, (n_views, res, res, 3)).astype(np.float32)
+    normals = np.zeros((n_views, res, res, 3), dtype=np.float32)
+    normals[..., 2] = 1.0
+    u = np.linspace(0.0, 1.0, res, dtype=np.float32)
+    v = np.linspace(0.0, 1.0, res, dtype=np.float32)
+    uv_maps = np.zeros((n_views, res, res, 2), dtype=np.float32)
+    uv_maps[..., 0] = u[None, None, :]
+    uv_maps[..., 1] = v[None, :, None]
+    light_dirs = np.tile(np.array([0.0, 0.0, 1.0], dtype=np.float32), (n_views, 1))
+    mask = np.ones((n_views, res, res), dtype=np.float32)
+
+    class _PhotometricOnlyRenderAndGrad:
+        """Exposes only render_and_grad() without TV; adapter must add matching TV grad."""
+
+        @staticmethod
+        def render_and_grad(
+            alb: np.ndarray,
+            obs: np.ndarray,
+            nrm: np.ndarray,
+            uvs: np.ndarray,
+            l_dirs: np.ndarray,
+        ) -> np.ndarray:
+            _ = (nrm, uvs, l_dirs)
+            inv_n = 1.0 / float(obs.size)
+            diff = alb[None, ...].astype(np.float64) - obs.astype(np.float64)
+            return np.sum(2.0 * inv_n * diff, axis=0).astype(np.float32)
+
+    cfg = InverseOptimConfig(
+        renderer_backend="fulgur_slang_ad",
+        texture_resolution=res,
+        tv_weight=0.01,
+        strict_backend=True,
+    )
+    adapter = create_inverse_optimizer(cfg, slang_backend=_PhotometricOnlyRenderAndGrad())
+    assert isinstance(adapter, FulgurSlangADRendererAdapter)
+    stats = verify_slang_ad_gradient_finite_diff(
+        adapter,
+        albedo,
+        frames,
+        normals,
+        uv_maps,
+        light_dirs=light_dirs,
+        eps=1e-3,
+        mask=mask,
+    )
+    assert stats["non_finite_count"] == 0.0
+    assert stats["max_abs_err"] < 1e-4, f"render_and_grad TV FD abs err >= 1e-4: {stats}"
+    assert stats["max_rel_err"] < 1e-4, f"render_and_grad TV FD rel err >= 1e-4: {stats}"
+
+    # Caller falsely marking has_non_finite=False alongside NaN gradient must be caught.
+    class _DishonestNanBackend:
+        @staticmethod
+        def evaluate_loss_and_gradient(*args: Any, **kwargs: Any) -> SlangADGradientResult:
+            _ = (args, kwargs)
+            bad = np.zeros((res, res, 3), dtype=np.float32)
+            bad[0, 0, 0] = np.nan
+            return SlangADGradientResult(
+                loss=0.1,
+                albedo_grad=bad,
+                used_slang_kernel=True,
+                execution_device="slang_gpu_spirv",
+                has_non_finite=False,
+            )
+
+    nan_adapter = create_inverse_optimizer(cfg, slang_backend=_DishonestNanBackend())
+    assert isinstance(nan_adapter, FulgurSlangADRendererAdapter)
+    nan_res = nan_adapter.evaluate_loss_and_gradient(
+        albedo, frames, normals, uv_maps, light_dirs=light_dirs
+    )
+    assert nan_res.has_non_finite is True
+
+    # Forward mask to optimize_albedo when present.
+    captured: dict[str, Any] = {}
+
+    class _MaskCapturingDiffRaster:
+        class DiffRasterConfig:
+            def __init__(self, **kwargs: Any) -> None:
+                self.kwargs = kwargs
+
+        @staticmethod
+        def optimize_albedo(obs, nrm, uvs, l_dirs, num_views, dr_cfg, mask=None):
+            _ = (obs, nrm, uvs, l_dirs, num_views, dr_cfg)
+            captured["mask"] = mask
+            return SimpleNamespace(
+                albedo_rgb=np.full((res * res * 3,), 0.4, dtype=np.float32),
+                iterations_run=1,
+                converged=True,
+                used_slang_kernel=False,
+            )
+
+    mask_adapter = FulgurSlangADRendererAdapter(cfg, slang_backend=_MaskCapturingDiffRaster())
+    mask_adapter.optimize_material_from_video(frames, normals, uv_maps, light_dirs=light_dirs, mask=mask)
+    assert captured["mask"] is not None
+    assert captured["mask"].size == n_views * res * res
 
 
 def test_pr199_seam_blending_rfc0058_usd_and_jev_hitl(tmp_path: Path) -> None:
