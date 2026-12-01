@@ -587,7 +587,7 @@ def _export_fulgur_course102(
             )
             # Check Bazel cache directory exists and is writable
             bazel_cache = Path(
-                bazel_env.get("BAZEL_OUTPUT_USER_ROOT", "/var/cache/bazel")
+                bazel_env.get("BAZEL_OUTPUT_USER_ROOT", "/root/work/cache/bazel")
             )
             if bazel_cache.exists() and not os.access(bazel_cache, os.W_OK):
                 logger.warning(
@@ -1303,17 +1303,17 @@ DEFAULT_OUTPUT_ROOT = Path(
 DEFAULT_FULGUR_REPO = Path(
     os.environ.get(
         "FULGUR_REPO",
-        "/root/work/dervgen/fulgur"
-        if _safe_exists("/root/work/dervgen/fulgur")
-        else str(REPO_ROOT.parent / "fulgur"),
+        str(REPO_ROOT.parent / "fulgur")
+        if _safe_exists(str(REPO_ROOT.parent / "fulgur"))
+        else "/root/work/dervgen/fulgur",
     )
 )
 DEFAULT_CAELUM_REPO = Path(
     os.environ.get(
         "CAELUM_REPO",
-        "/root/work/dervgen/caelum-core"
-        if _safe_exists("/root/work/dervgen/caelum-core")
-        else str(REPO_ROOT.parent / "caelum-core"),
+        str(REPO_ROOT.parent / "caelum-core")
+        if _safe_exists(str(REPO_ROOT.parent / "caelum-core"))
+        else "/root/work/dervgen/caelum-core",
     )
 )
 

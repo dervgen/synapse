@@ -89,16 +89,23 @@ def _locate_built_aether_metrics(aether_root: Path) -> Path | None:
 
 
 def _build_with_bazel(
-    aether_root: Path, bazel_bin: str, quiet: bool = False, timeout: float = 300.0
+    aether_root: Path,
+    bazel_bin: str,
+    targets: tuple[str, ...] = ("//python:aether_geo", "//python:aether_metrics"),
+    quiet: bool = False,
+    timeout: float = 300.0,
 ) -> Path | None:
-    """Build @aether//python:aether_geo and //python:aether_metrics using Bazel."""
-    startup_flags: list[str] = []
-    if sys.platform.startswith("linux"):
-        shared_bazel_cache = Path("/var/cache/bazel")
-        if shared_bazel_cache.is_dir() and os.access(str(shared_bazel_cache), os.W_OK):
-            startup_flags.append(f"--output_user_root={shared_bazel_cache}")
+    """Build @aether//python native extensions using Bazel.
 
-    cmd = [bazel_bin, *startup_flags, "build", "//python:aether_geo", "//python:aether_metrics"]
+    Honors ``BAZEL_OUTPUT_USER_ROOT`` when explicitly set in the environment;
+    otherwise defers to system ``/etc/bazel.bazelrc`` / user ``~/.bazelrc``.
+    """
+    startup_flags: list[str] = []
+    explicit_cache = os.environ.get("BAZEL_OUTPUT_USER_ROOT", "").strip()
+    if explicit_cache:
+        startup_flags.append(f"--output_user_root={explicit_cache}")
+
+    cmd = [bazel_bin, *startup_flags, "build", *targets]
     if not quiet:
         print(f"[build_native] Running Bazel in {aether_root}: {' '.join(cmd)}")
 
@@ -290,6 +297,11 @@ def main() -> int:
         default=300.0,
         help="Compilation timeout in seconds (default: 300).",
     )
+    parser.add_argument(
+        "--all-extensions",
+        action="store_true",
+        help="Also build optional @aether native extensions (aether_animation, aether_compress).",
+    )
     args = parser.parse_args()
 
     repo_root = _get_repo_root()
@@ -331,12 +343,33 @@ def main() -> int:
         )
         return 30
 
+    build_targets: tuple[str, ...] = (
+        "//python:aether_geo",
+        "//python:aether_metrics",
+        "//python:aether_animation",
+        "//python:aether_compress",
+    ) if args.all_extensions else (
+        "//python:aether_geo",
+        "//python:aether_metrics",
+    )
+
     if args.dry_run:
         target_root = str(aether_root) if aether_root else "<aether>"
+        targets_str = " ".join(build_targets)
         if not quiet:
-            print(f"[build_native] (dry-run) cd {target_root} && {bazel_bin} build //python:aether_geo")
+            print(f"[build_native] (dry-run) cd {target_root} && {bazel_bin} build {targets_str}")
         if args.json:
-            print(json.dumps({"status": "ok", "backend": "bazel", "target": "//python:aether_geo", "dry_run": True}))
+            print(
+                json.dumps(
+                    {
+                        "status": "ok",
+                        "backend": "bazel",
+                        "target": "//python:aether_geo",
+                        "targets": list(build_targets),
+                        "dry_run": True,
+                    }
+                )
+            )
         return 0
 
     if aether_root is None:
@@ -358,7 +391,13 @@ def main() -> int:
         )
         return 30
 
-    built_artifact = _build_with_bazel(aether_root, real_bazel, quiet=quiet, timeout=args.timeout)
+    built_artifact = _build_with_bazel(
+        aether_root,
+        real_bazel,
+        targets=build_targets,
+        quiet=quiet,
+        timeout=args.timeout,
+    )
     if built_artifact is None:
         _emit_error(
             30,
@@ -369,12 +408,21 @@ def main() -> int:
         return 30
 
     installed: list[Path] = []
+    installed_stems: list[str] = ["aether_geo"]
     target_dir = args.output_dir if args.output_dir is not None else repo_root / "python"
     installed.extend(_install_extension(built_artifact, target_dir, stem="aether_geo"))
 
     built_metrics = _locate_built_aether_metrics(aether_root)
     if built_metrics is not None:
         installed.extend(_install_extension(built_metrics, target_dir, stem="aether_metrics"))
+        installed_stems.append("aether_metrics")
+
+    if args.all_extensions:
+        for opt_stem in ("aether_animation", "aether_compress"):
+            opt_art = _locate_built_extension(aether_root, opt_stem)
+            if opt_art is not None:
+                installed.extend(_install_extension(opt_art, target_dir, stem=opt_stem))
+                installed_stems.append(opt_stem)
 
     if _smoke_test(target_dir=target_dir, repo_root=repo_root, quiet=quiet):
         if args.json:
@@ -384,13 +432,15 @@ def main() -> int:
                         "status": "ok",
                         "backend": "bazel",
                         "installed": [str(p) for p in installed],
+                        "extensions": installed_stems,
                         "metrics_installed": built_metrics is not None,
                         "verified": True,
                     }
                 )
             )
         else:
-            suffix = " (with aether_metrics)" if built_metrics is not None else ""
+            extra = [s for s in installed_stems if s != "aether_geo"]
+            suffix = f" (with {', '.join(extra)})" if extra else ""
             print(f"aether_geo native kernel{suffix} successfully built and verified.")
         return 0
 

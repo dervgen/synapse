@@ -19,6 +19,7 @@ from __future__ import annotations
 
 import math
 import os
+import threading
 from typing import Any, Literal
 
 import numpy as np
@@ -33,6 +34,29 @@ from synapse.bridge.aether_bridge import (
     native_compute_tiled_psnr,
     native_generate_heatmap,
 )
+
+_LPIPS_CACHE_LOCK = threading.Lock()
+_LPIPS_MODEL_CACHE: dict[tuple[str, int], Any] = {}
+
+
+def _get_cached_lpips_net(net_name: str = "alex", *, verbose: bool = False) -> Any:
+    """Return a cached ``lpips.LPIPS`` instance for *net_name*.
+
+    Keyed by ``(net_name, id(torch_lpips.LPIPS))`` so production calls reuse
+    a single loaded model while monkeypatched test doubles remain isolated.
+    """
+    import lpips as torch_lpips  # type: ignore[import-not-found]
+
+    ctor = torch_lpips.LPIPS
+    key = (net_name, id(ctor))
+    with _LPIPS_CACHE_LOCK:
+        cached = _LPIPS_MODEL_CACHE.get(key)
+        if cached is None:
+            cached = ctor(net=net_name, verbose=verbose)
+            if hasattr(cached, "eval"):
+                cached.eval()
+            _LPIPS_MODEL_CACHE[key] = cached
+        return cached
 
 
 def _to_float_images(
@@ -386,7 +410,6 @@ def lpips(
         backend == "auto" and os.environ.get("SYNAPSE_USE_TORCH_LPIPS") == "1"
     ):
         try:
-            import lpips as torch_lpips  # type: ignore[import-not-found]
             import torch
 
             # Prepare torch tensors [N, 3, H, W] scaled to [-1, 1]
@@ -397,7 +420,7 @@ def lpips(
             # Transpose [N, H, W, 3] -> [N, 3, H, W]
             t_p = torch.from_numpy(p_f.transpose(0, 3, 1, 2)).float() * 2.0 - 1.0
             t_g = torch.from_numpy(g_f.transpose(0, 3, 1, 2)).float() * 2.0 - 1.0
-            loss_fn = torch_lpips.LPIPS(net="alex", verbose=False)
+            loss_fn = _get_cached_lpips_net("alex", verbose=False)
             with torch.no_grad():
                 dist = loss_fn(t_p, t_g).mean().item()
             return float(np.clip(dist, 0.0, 1.0))

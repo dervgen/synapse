@@ -320,15 +320,6 @@ def border_ring_lab_match(
     return np.asarray(output_f.astype(src_dtype))
 
 
-def _lab_to_srgb_float(lab: np.ndarray) -> np.ndarray:
-    """Convert CIE L*a*b* back to sRGB [0, 1].
-
-    .. deprecated:: Use :func:`synapse.style.aces_color.cielab_to_srgb` instead.
-       This wrapper is retained only for backward compatibility.
-    """
-    return cielab_to_srgb(lab)
-
-
 # ---------------------------------------------------------------------------
 # Public API — laplacian_pyramid_blend
 # ---------------------------------------------------------------------------

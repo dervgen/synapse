@@ -352,13 +352,13 @@ curl -s http://ubuntu-serv2.dervgen.internal:9000/minio/health/live
 
 ### 2.5 标准构建分发流：Ubuntu24 Build 后 Copy 到 Colab（严禁在 Colab 编译）
 1. **在 `ubuntu24` 隔离工作区编译并校验自包含产出**：
-   - 使用 `init_user_workspace.sh` 初始化隔离工作区（严禁直接在 `/root/work/dervgen/*` 编译修改），在 `ubuntu24` 上完成 Bazel 扩展（`--output_user_root=/var/cache/bazel`）、`uv build --wheel` 与黄金数据集准备；
+   - 使用 `init_user_workspace.sh` 初始化隔离工作区（严禁直接在 `/root/work/dervgen/*` 编译修改），在 `ubuntu24` 上完成 Bazel 扩展（默认继承 `/etc/bazel.bazelrc` 的 `/root/work/cache/bazel`）、`uv build --wheel` 与黄金数据集准备；
    - CUDA 产物对齐 Colab 运行时 CUDA ABI 与目标架构 (`sm_75,sm_80,sm_89,sm_90`)；
    - **检查动态库自包含性**：打包前在 `ubuntu24` 运行 `ldd *.so`，确认仅依赖 Ubuntu 24.04 基础系统库（`libc.so.6` / `libm.so.6` / `libgcc_s.so.1`），不带本地构建绝对路径或中间缓存；
    - **精简打包**：将 `wheels/*.whl` + `native/*.so`（及纯 Python 包装模块）+ `git archive HEAD` 纯净仓库快照 + 数据集包（如 `synapse_colab_bundle_v1.tar.gz`）合打为单个 payload 归档（典型 ~28 MiB）：
    ```bash
    # 在 ubuntu24 独立工作区编译（示例：aether pybind11 扩展 + synapse wheel）
-   bazel --output_user_root=/var/cache/bazel build \
+   bazel build \
      //python:aether_geo //python:aether_metrics //python:aether_compress //python/aether_py:aether_py
    ldd bazel-bin/python/aether_geo.so
    uv build --wheel --out-dir /tmp/stage/wheels /path/to/synapse

@@ -39,7 +39,7 @@ description: >-
 在 `ubuntu24` 上通过 `--export-fgpp` 与 `--fgpp-frames` 直接从任意 `SampleApp` 课程导出：
 
 ```bash
-ssh ubuntu24 "cd ~/work/dervgen/fulgur && bazel run //course:102-pbr-direct -- \
+ssh ubuntu24 "cd /root/work/workspaces/<user>/<task>/fulgur && bazel run //course:102-pbr-direct -- \
   --headless --width=832 --height=480 \
   --export-fgpp=/root/work/datasets/synapse/track_b_fulgur/course_102_pbr_17f \
   --fgpp-frames=17"
@@ -70,7 +70,7 @@ result = export_fgpp_sequence(
 在 `ubuntu24` 上运行 [`scripts/prepare_datasets.py`](../../../scripts/prepare_datasets.py)，自动完成 Track-B（`17f` + `97f`）与 Track-A（`17f`）数据集构建、SHA256 清单更新及 Colab `.tar.gz` 归档：
 
 ```bash
-ssh ubuntu24 "cd ~/work/dervgen/synapse && /root/venv-synapse/bin/python scripts/prepare_datasets.py"
+ssh ubuntu24 "cd /root/work/workspaces/<user>/<task>/synapse && /root/venv-synapse/bin/python scripts/prepare_datasets.py"
 ```
 
 产出路径速查：

@@ -124,7 +124,7 @@ stale_after: 2027-11-19T00:00:00Z
 
 | ID | 级别 | 问题 | 建议 |
 | --- | --- | --- | --- |
-| C1 | P0 | **因子表和 Bench 不一致**：这里写死了 `F02_distance / F05_animation / F06_occlusion / F07_background / F08_resolution`，而 [bench/conditions.py](../../python/synapse/bench/conditions.py#L27) 里的是 `F02_background / F05_geometry / F06_animation / F07_occlusion / F08_scale / F09~F11`，一共 11 个因子 | 直接导入 `RENDERING_CONDITION_FACTORS` 作为唯一来源。 |
+| C1 | P0 | **因子表和 Bench 不一致**：这里写死了 `F02_distance / F05_animation / F06_occlusion / F07_background / F08_resolution`，而 `bench/conditions.py:27`（已迁至 [render_core/conditions.py](../../python/synapse/render_core/conditions.py)）里的是 `F02_background / F05_geometry / F06_animation / F07_occlusion / F08_scale / F09~F11`，一共 11 个因子 | 直接导入 `RENDERING_CONDITION_FACTORS` 作为唯一来源。 |
 | C2 | P1 | 权重公式在阈值处不连续（刚低于阈值时从 1 跳到 `boost`），分数为 0 时权重 4.33，超过 `boost` | 改成 `w = 1 + (boost−1)·clip((thr−s)/thr, 0, 1)`，连续且有上界。 |
 | C3 | P1 | 缺失的因子默认给 0.5 分，会被当成「弱项」加权；CLI 传的是空 dict，所以**所有因子都被当成弱项** | 缺分的因子要么显式报错，要么用中性权重 1.0，并在输出里标出来。 |
 | C4 | P2 | `scenario_id` 每轮都是 `rsi_challenge_0000`，跨轮会冲突；采样是手写线性扫描 | ID 里加上 `round_id` 和参数哈希；采样改用 `rng.choices`。 |

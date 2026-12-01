@@ -20,7 +20,7 @@ Tier Map::
     Tier 0: fgpp, errors, telemetry, observability, render_core, bridge
     Tier 1: style, metrics, models
     Tier 2: adapters, composite, recon, refine, inspect
-    Tier 3: bench, rsi, training, generators
+    Tier 3: bench, rsi, training, rl
     Tier 4: pipeline, cli, viewer
 
 Usage::
@@ -64,7 +64,6 @@ TIER_MAP: dict[str, int] = {
     "rsi": 3,
     "training": 3,
     "rl": 3,
-    "generators": 3,
     # Tier 4 — Entry points / orchestrators
     "pipeline": 4,
     "cli": 4,
@@ -91,8 +90,8 @@ _DYNAMIC_IMPORT_ALLOWLIST: frozenset[str] = frozenset({
 def _extract_synapse_pkg(module_name: str) -> str | None:
     """Extract the top-level synapse sub-package from a dotted module name.
 
-    >>> _extract_synapse_pkg("synapse.bench.rasterizer")
-    'bench'
+    >>> _extract_synapse_pkg("synapse.render_core.rasterizer")
+    'render_core'
     >>> _extract_synapse_pkg("numpy")
     >>> _extract_synapse_pkg("synapse")
     """

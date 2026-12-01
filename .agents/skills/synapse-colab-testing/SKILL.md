@@ -42,10 +42,10 @@ description: >-
 bash /root/work/dervgen/all-overview/workenv/ubuntu24/init_user_workspace.sh \
   --user=<user> --task=colab-build --repo=synapse --deps=aether
 
-# 2. 编译 aether Python 3.12 扩展（注意直接指定顶层 .so 目标以从远程缓存取回文件）
+# 2. 编译 aether Python 3.12 扩展（注意直接指定顶层 .so 目标以从远程缓存取回文件；默认继承 /etc/bazel.bazelrc 的 /root/work/cache/bazel）
 cd /root/work/workspaces/<user>/colab-build/aether
 source ../activate.sh
-bazel --output_user_root=/var/cache/bazel build \
+bazel build \
   //python:aether_geo //python:aether_metrics //python:aether_spectra \
   //python:aether_animation //python:aether_compress //python:aether_scene \
   //python:aether_ecs //python:aether_profile //python:aether_pal //python:aether_asset_ir \

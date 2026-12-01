@@ -176,8 +176,8 @@ flowchart LR
 - **建议标题**: `refactor(arch): extract synapse.render_core and enforce acyclic module DAG [model-tag]`
 - **改造清单**:
   - `[NEW]` `python/synapse/render_core/{__init__, rasterizer, camera, procedural, conditions, pair_schema}.py`
-    - 将 [python/synapse/bench/rasterizer.py](../../../python/synapse/bench/rasterizer.py)、[camera.py](../../../python/synapse/bench/camera.py)、`procedural.py`、`conditions.py` 中的无状态基础算法下沉到 `render_core`；在 `bench/` 原路径保留薄 re-export 保持对外向后兼容。
-  - `[MODIFY]` [python/synapse/models/loader.py](../../../python/synapse/models/loader.py) · [python/synapse/rsi/curriculum.py](../../../python/synapse/rsi/curriculum.py) · [python/synapse/inspect/model_evaluator.py](../../../python/synapse/inspect/model_evaluator.py) · [python/synapse/generators/rasterizer.py](../../../python/synapse/generators/rasterizer.py) · [python/synapse/inspect/flywheel_exporter.py](../../../python/synapse/inspect/flywheel_exporter.py)
+    - 将 `python/synapse/bench/rasterizer.py`、`camera.py`、`procedural.py`、`conditions.py`（后于 v7.0.0 退场）中的无状态基础算法下沉到 `render_core`；在 `bench/` 原路径保留薄 re-export 保持对外向后兼容。
+  - `[MODIFY]` [python/synapse/models/loader.py](../../../python/synapse/models/loader.py) · [python/synapse/rsi/curriculum.py](../../../python/synapse/rsi/curriculum.py) · [python/synapse/inspect/model_evaluator.py](../../../python/synapse/inspect/model_evaluator.py) · `python/synapse/generators/rasterizer.py` · [python/synapse/inspect/flywheel_exporter.py](../../../python/synapse/inspect/flywheel_exporter.py)
     - 将上述模块所有 `synapse.bench.*` 与 `synapse.rsi.*` 导入全部切换至 `synapse.render_core.*`，彻底消除反向与横向耦合。
   - `[MODIFY]` [python/synapse/bridge/vg_bridge.py](../../../python/synapse/bridge/vg_bridge.py) · `python/synapse/recon/loop/closed_loop_runner.py` · [python/synapse/refine/gates.py](../../../python/synapse/refine/gates.py)
     - `bridge/hitl.py` 归入 Tier 0 仅依赖 `errors.py`；从 `vg_bridge.py` 中解绑反向导入 `synapse.recon.*` 的耦合（由高层调用 `recon` 或 `inspect` 代替）；解开 `bridge → recon → refine → bridge` 闭环。
@@ -344,7 +344,7 @@ flowchart LR
   - `[MODIFY]` [python/synapse/composite/blend.py](../../../python/synapse/composite/blend.py) · [python/synapse/refine/fusion.py](../../../python/synapse/refine/fusion.py) · [python/synapse/refine/stitcher.py](../../../python/synapse/refine/stitcher.py)
     - 将可分离高斯模糊、2× 上/下采样（含双线性缩放到任意目标尺寸）及拉普拉斯金字塔构造/重构抽取为公共基础算子（归入 `render_core/pyramid.py` 或 `composite/blend.py` 并由 `refine` 复调），彻底消除三处重复实现与 float32/float64 行为微差；
     - 检查并清理所有私有近似 `_compute_psnr` / 欧氏近似 `ΔE`，统一复用 `synapse.metrics`。
-  - `[MODIFY]` [python/synapse/metrics/temporal.py](../../../python/synapse/metrics/temporal.py) · [python/synapse/style/aces_color.py](../../../python/synapse/style/aces_color.py) · [python/synapse/generators/dataset.py](../../../python/synapse/generators/dataset.py)
+  - `[MODIFY]` [python/synapse/metrics/temporal.py](../../../python/synapse/metrics/temporal.py) · [python/synapse/style/aces_color.py](../../../python/synapse/style/aces_color.py) · `python/synapse/generators/dataset.py`
     - 修正 `temporal.py` 与 `aces_color.py` 中错误提示 `Install 'fulgur-metrics'` 的弃用字符串（不存在此外部包），改为面向真实 Layer-0 演进计划（`@aether//metrics` 与 `@aether//color` 原生绑定扩展，并消除日常基准运行期噪音告警）；
     - 将 `generators/dataset.py:121` 迁移至标准 `SoftwareRasterizer`，彻底消除自弃用导入触发的 4 条 `DeprecationWarning`。
 - **`ubuntu24` 验收命令与门禁断言**:

@@ -182,10 +182,6 @@ class DPORecord(BaseModel):
             "is_golden": self.is_golden,
         }
 
-    # Backward-compat alias (deprecated — callers should migrate to
-    # ``to_preference_pair_dict()`` to avoid Tier 2→3 coupling).
-    to_preference_pair = to_preference_pair_dict
-
 
 class PRMRecord(BaseModel):
     """A single PRM step-level annotation record.

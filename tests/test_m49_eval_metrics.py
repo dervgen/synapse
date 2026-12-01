@@ -314,3 +314,35 @@ def test_topology_result_dataclass_defaults() -> None:
     )
     assert t.num_non_manifold_vertices is None
     assert t.uv_available is None
+
+
+def test_lpips_net_cache_reuses_single_instance(monkeypatch: pytest.MonkeyPatch) -> None:
+    """_get_cached_lpips_net instantiates a given LPIPS backbone once per network key."""
+    import sys
+    import types
+
+    from synapse.metrics.image_quality import _LPIPS_MODEL_CACHE, _get_cached_lpips_net
+
+    calls: list[str] = []
+
+    class _FakeLPIPS:
+        def __init__(self, *, net: str = "alex", verbose: bool = False) -> None:
+            _ = verbose
+            calls.append(net)
+
+        def eval(self) -> None:
+            return None
+
+    fake_mod = types.ModuleType("lpips")
+    fake_mod.LPIPS = _FakeLPIPS  # type: ignore[attr-defined]
+    monkeypatch.setitem(sys.modules, "lpips", fake_mod)
+    _LPIPS_MODEL_CACHE.pop(("alex", id(_FakeLPIPS)), None)
+    _LPIPS_MODEL_CACHE.pop(("vgg", id(_FakeLPIPS)), None)
+
+    n1 = _get_cached_lpips_net("alex", verbose=False)
+    n2 = _get_cached_lpips_net("alex", verbose=False)
+    n3 = _get_cached_lpips_net("vgg", verbose=False)
+
+    assert n1 is n2
+    assert n3 is not n1
+    assert calls == ["alex", "vgg"]

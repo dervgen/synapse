@@ -579,6 +579,26 @@ class TestBuildNativeScript:
         )
         assert "agent_fix_hint" in res.stderr
 
+    def test_build_native_all_extensions_dry_run_and_bazel_args(self) -> None:
+        """--all-extensions includes optional targets; default build avoids /var/cache/bazel."""
+        import json as _json
+        import subprocess
+        import sys
+        from pathlib import Path
+
+        repo_root = Path(__file__).resolve().parent.parent
+        script = repo_root / "scripts" / "build_native.py"
+        res = subprocess.run(
+            [sys.executable, str(script), "--dry-run", "--all-extensions", "--json"],
+            capture_output=True,
+            text=True,
+        )
+        assert res.returncode == 0, res.stderr
+        payload = _json.loads(res.stdout)
+        assert "//python:aether_animation" in payload["targets"]
+        assert "//python:aether_compress" in payload["targets"]
+        assert "/var/cache/bazel" not in script.read_text(encoding="utf-8")
+
 
 @pytest.mark.slow
 @pytest.mark.external_data

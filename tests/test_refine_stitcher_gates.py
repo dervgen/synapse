@@ -6,6 +6,7 @@ from __future__ import annotations
 import json
 import tempfile
 from pathlib import Path
+from typing import Any
 
 import numpy as np
 import pytest
@@ -535,6 +536,30 @@ def test_gates_custom_thresholds() -> None:
         thresholds=th,
     )
     assert verdict.passed
+    assert "tier2_neural:patches_not_provided" in verdict.skipped_checks
+
+
+def test_gates_records_skipped_backend_unavailable(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Missing LPIPS dependency during Tier 2 check is recorded in verdict.skipped_checks."""
+    import builtins
+
+    real_import = builtins.__import__
+
+    def _fake_import(name: str, *args: Any, **kwargs: Any) -> Any:
+        if name == "synapse.metrics.image_quality":
+            raise ImportError("simulated missing metrics backend")
+        return real_import(name, *args, **kwargs)
+
+    monkeypatch.setattr(builtins, "__import__", _fake_import)
+    patch = np.full((16, 16, 3), 0.25, dtype=np.float32)
+    verdict = evaluate_refinement_gates(
+        border_psnr_db=45.0,
+        border_ciede2000=0.8,
+        original_patch=patch,
+        refined_patch=patch,
+    )
+    assert verdict.passed
+    assert any(s.startswith("tier2_neural:backend_unavailable:") for s in verdict.skipped_checks)
 
 
 # ---------------------------------------------------------------------------
