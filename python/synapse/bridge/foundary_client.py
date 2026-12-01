@@ -41,6 +41,8 @@ FOUNDARY_SERVICE_NAMES: tuple[str, ...] = (
     "wham",
     "intrinsic_image",
     "diffusion_renderer",
+    "human_parsing",
+    "unirig",
 )
 
 FoundaryServiceName = Literal[
@@ -61,6 +63,8 @@ FoundaryServiceName = Literal[
     "wham",
     "intrinsic_image",
     "diffusion_renderer",
+    "human_parsing",
+    "unirig",
 ]
 
 
@@ -206,6 +210,11 @@ class FoundaryTransport(ABC):
         _ = (rfc, role)
         return []
 
+    def resolve_service_endpoint(self, service: str) -> str:
+        """Resolve data-plane base URL for *service*."""
+        _ = service
+        return ""
+
 
 # -----------------------------------------------------------------------
 # Mock transport — testing only
@@ -282,6 +291,10 @@ class MockFoundaryTransport(FoundaryTransport):
             and (not role_norm or item["role"].lower() == role_norm)
         ]
 
+    def resolve_service_endpoint(self, service: str) -> str:
+        """Return synthetic mock endpoint URL for tests."""
+        return f"mock://foundary/{service}"
+
 
 # -----------------------------------------------------------------------
 # HTTP transport — live foundary container endpoint
@@ -289,15 +302,14 @@ class MockFoundaryTransport(FoundaryTransport):
 
 
 class HttpFoundaryTransport(FoundaryTransport):
-    """HTTP transport for foundary container endpoint.
+    """Dual-plane HTTP transport for Foundary control plane and ``dervgen_serving`` data plane.
 
-    Supports unary binary payload, /healthz health checking, W3C traceparent
-    forwarding, and exponential backoff retry on 502/503/504 errors.
-
-    Args:
-        base_url: Base URL of the foundary HTTP service.
-        timeout_seconds: HTTP request timeout in seconds.
-        max_retries: Maximum attempts for transient server errors (502, 503, 504).
+    Control-plane endpoints (``/api/v1/serving/recipes``, ``/api/v1/serving/endpoints/{service}``)
+    are addressed via ``control_url`` or ``FOUNDARY_URL``. Data-plane inference routes
+    (``/v1/{service}``, ``/v1/{service}/jobs``, ``/v1/jobs/{job_id}``) are addressed via
+    ``serving_url``, ``DERVGEN_SERVING_URL``, or dynamically discovered from the Foundary
+    control plane. For backwards compatibility, explicit ``base_url`` populates both planes
+    when dedicated URLs are omitted.
     """
 
     def __init__(
@@ -306,44 +318,88 @@ class HttpFoundaryTransport(FoundaryTransport):
         timeout_seconds: float = 300.0,
         max_retries: int = 3,
         allow_loopback: bool = False,
+        *,
+        control_url: str = "",
+        serving_url: str = "",
+        auth_token: str = "",
     ) -> None:
-        self._allow_loopback = allow_loopback
-        if base_url:
-            from synapse.bridge.http_security import validate_safe_url
+        import os
 
-            if allow_loopback:
-                validate_safe_url(base_url, allow_loopback=True)
-            else:
-                validate_safe_url(base_url)
-        self._base_url = base_url.rstrip("/")
+        self._allow_loopback = allow_loopback
+        env_control = os.environ.get("FOUNDARY_URL", "").strip()
+        env_serving = os.environ.get("DERVGEN_SERVING_URL", "").strip()
+
+        resolved_control = control_url.strip() or base_url.strip() or env_control
+        if serving_url.strip():
+            resolved_serving = serving_url.strip()
+        elif base_url.strip():
+            resolved_serving = base_url.strip()
+        else:
+            resolved_serving = env_serving
+
+        if resolved_control:
+            self._validate_url(resolved_control)
+        if resolved_serving:
+            self._validate_url(resolved_serving)
+
+        self._control_url = resolved_control.rstrip("/")
+        self._serving_url = resolved_serving.rstrip("/")
+        self._base_url = self._serving_url or self._control_url
+        self._auth_token = auth_token.strip() or os.environ.get("FOUNDARY_API_TOKEN", "").strip()
         self._timeout = timeout_seconds
         self._max_retries = max_retries
+        self._endpoint_cache: dict[str, str] = {}
+
+    def _validate_url(self, url: str) -> None:
+        from synapse.bridge.http_security import validate_safe_url
+
+        if self._allow_loopback:
+            validate_safe_url(url, allow_loopback=True)
+        else:
+            validate_safe_url(url)
+
+    def _open_url(self, req: Any, *, timeout: float | None = None) -> Any:
+        from synapse.bridge.http_security import safe_urlopen
+
+        eff_timeout = self._timeout if timeout is None else timeout
+        if self._allow_loopback:
+            return safe_urlopen(req, timeout=eff_timeout, allow_loopback=True)
+        return safe_urlopen(req, timeout=eff_timeout)
+
+    def _control_headers(self) -> dict[str, str]:
+        headers: dict[str, str] = {}
+        if self._auth_token:
+            headers["Authorization"] = f"Bearer {self._auth_token}"
+        return headers
 
     def is_available(self) -> bool:
-        """Check if the foundary endpoint is responding."""
-        if not self._base_url:
-            return False
+        """Check whether either data-plane ``/healthz`` or control-plane discovery responds."""
         import urllib.error
 
-        from synapse.bridge.http_security import safe_urlopen, validate_safe_url
-
-        try:
-            if self._allow_loopback:
-                validate_safe_url(self._base_url, allow_loopback=True)
-            else:
-                validate_safe_url(self._base_url)
-        except Exception:
+        candidates: list[str] = []
+        if self._serving_url:
+            candidates.extend([f"{self._serving_url}/healthz", self._serving_url])
+        elif self._control_url:
+            candidates.extend(
+                [
+                    f"{self._control_url}/healthz",
+                    f"{self._control_url}/api/v1/serving/recipes",
+                ]
+            )
+        else:
             return False
 
-        health_url = f"{self._base_url}/healthz"
-        for url in (health_url, self._base_url):
+        import urllib.request
+
+        for url in candidates:
             try:
-                open_ctx = (
-                    safe_urlopen(url, timeout=3.0, allow_loopback=True)
-                    if self._allow_loopback
-                    else safe_urlopen(url, timeout=3.0)
+                self._validate_url(url)
+                req = urllib.request.Request(
+                    url,
+                    headers=self._control_headers() if "/api/v1/" in url else {},
+                    method="GET",
                 )
-                with open_ctx as resp:
+                with self._open_url(req, timeout=3.0) as resp:
                     if resp.status in (200, 204):
                         return True
             except urllib.error.HTTPError as exc:
@@ -353,13 +409,75 @@ class HttpFoundaryTransport(FoundaryTransport):
                 continue
         return False
 
-    def submit(self, request: FoundaryRequest) -> FoundaryResponse:
-        """Submit a request to the foundary service endpoint.
+    def resolve_service_endpoint(self, service: str) -> str:
+        """Resolve data-plane base URL via ``DERVGEN_SERVING_URL`` or control-plane lookup."""
+        import json
+        import urllib.parse
+        import urllib.request
 
-        Raises:
-            BackendUnavailableError: If base_url is empty, connection refused,
-                or server times out.
-        """
+        from synapse.errors import BackendUnavailableError
+
+        if self._serving_url:
+            self._validate_url(self._serving_url)
+            return self._serving_url
+
+        svc_key = service.strip().lower()
+        cached = self._endpoint_cache.get(svc_key)
+        if cached:
+            self._validate_url(cached)
+            return cached
+
+        if not self._control_url:
+            raise BackendUnavailableError(
+                "Foundary HTTP endpoint not configured",
+                agent_fix_hint=(
+                    "Set FOUNDARY_URL (control plane) or DERVGEN_SERVING_URL (data plane), "
+                    "or use MockFoundaryTransport for testing."
+                ),
+            )
+
+        self._validate_url(self._control_url)
+        encoded_svc = urllib.parse.quote(svc_key, safe="")
+        lookup_url = f"{self._control_url}/api/v1/serving/endpoints/{encoded_svc}"
+        req = urllib.request.Request(lookup_url, headers=self._control_headers(), method="GET")
+        try:
+            with self._open_url(req) as resp:
+                payload = json.loads(resp.read().decode("utf-8"))
+        except Exception as exc:
+            raise BackendUnavailableError(
+                f"Failed to resolve serving endpoint for '{service}' at {lookup_url}: {exc}",
+                agent_fix_hint=(
+                    "Ensure a healthy serving workload for this service exists in Foundary "
+                    "or configure DERVGEN_SERVING_URL."
+                ),
+            ) from exc
+
+        data = payload.get("data") if isinstance(payload, dict) else None
+        endpoint_url = ""
+        if isinstance(data, dict):
+            raw_ep = data.get("endpoint_url")
+            if isinstance(raw_ep, str) and raw_ep.strip():
+                endpoint_url = raw_ep.strip().rstrip("/")
+            else:
+                eps = data.get("endpoints")
+                if isinstance(eps, list) and eps and isinstance(eps[0], dict):
+                    ep_val = eps[0].get("endpoint_url")
+                    if isinstance(ep_val, str):
+                        endpoint_url = ep_val.strip().rstrip("/")
+
+        if not endpoint_url:
+            raise BackendUnavailableError(
+                f"Control plane {lookup_url} returned no healthy endpoint_url for '{service}'.",
+                agent_fix_hint="Deploy/wake serving recipe or set DERVGEN_SERVING_URL.",
+            )
+
+        # Strict SSRF check against untrusted dynamic endpoint strings
+        self._validate_url(endpoint_url)
+        self._endpoint_cache[svc_key] = endpoint_url
+        return endpoint_url
+
+    def submit(self, request: FoundaryRequest) -> FoundaryResponse:
+        """Submit a request to data-plane ``POST /v1/{service}``."""
         import hashlib
         import http.client
         import json
@@ -367,24 +485,12 @@ class HttpFoundaryTransport(FoundaryTransport):
         import urllib.error
         import urllib.request
 
-        from synapse.bridge.http_security import safe_urlopen, validate_safe_url
         from synapse.errors import BackendUnavailableError
         from synapse.telemetry import TraceContext
 
-        if not self._base_url:
-            raise BackendUnavailableError(
-                "Foundary HTTP endpoint not configured",
-                agent_fix_hint=(
-                    "Set FOUNDARY_URL environment variable or use "
-                    "MockFoundaryTransport for testing."
-                ),
-            )
-
-        if self._allow_loopback:
-            validate_safe_url(self._base_url, allow_loopback=True)
-        else:
-            validate_safe_url(self._base_url)
-        url = f"{self._base_url}/v1/{request.service}"
+        data_base = self.resolve_service_endpoint(request.service)
+        self._validate_url(data_base)
+        url = f"{data_base}/v1/{request.service}"
         payload = request.model_dump_json().encode("utf-8")
         idempotency_key = hashlib.sha256(payload).hexdigest()
         trace_headers = TraceContext.current().to_headers()
@@ -404,12 +510,7 @@ class HttpFoundaryTransport(FoundaryTransport):
         last_error: Exception | None = None
         for attempt in range(self._max_retries):
             try:
-                open_ctx = (
-                    safe_urlopen(req, timeout=self._timeout, allow_loopback=True)
-                    if self._allow_loopback
-                    else safe_urlopen(req, timeout=self._timeout)
-                )
-                with open_ctx as resp:
+                with self._open_url(req) as resp:
                     data = json.loads(resp.read().decode("utf-8"))
                     resp_obj = FoundaryResponse.model_validate(data)
                     if resp_obj.status == "error":
@@ -440,7 +541,7 @@ class HttpFoundaryTransport(FoundaryTransport):
                     continue
                 raise BackendUnavailableError(
                     f"Cannot reach foundary service at {url}: {exc}",
-                    agent_fix_hint="Ensure the foundary container is running and port is forwarded.",
+                    agent_fix_hint="Ensure the dervgen_serving container is running and reachable.",
                 ) from exc
 
         raise BackendUnavailableError(
@@ -449,24 +550,15 @@ class HttpFoundaryTransport(FoundaryTransport):
         )
 
     def submit_job(self, request: FoundaryRequest) -> FoundaryJobStatus:
-        """Submit an async job to ``POST /v1/{service}/jobs``."""
+        """Submit an async job to data-plane ``POST /v1/{service}/jobs``."""
         import json
         import urllib.request
 
-        from synapse.bridge.http_security import safe_urlopen, validate_safe_url
         from synapse.errors import BackendUnavailableError
 
-        if not self._base_url:
-            raise BackendUnavailableError(
-                "Foundary HTTP endpoint not configured",
-                agent_fix_hint="Set FOUNDARY_URL or use MockFoundaryTransport.",
-            )
-        if self._allow_loopback:
-            validate_safe_url(self._base_url, allow_loopback=True)
-        else:
-            validate_safe_url(self._base_url)
-
-        url = f"{self._base_url}/v1/{request.service}/jobs"
+        data_base = self.resolve_service_endpoint(request.service)
+        self._validate_url(data_base)
+        url = f"{data_base}/v1/{request.service}/jobs"
         req = urllib.request.Request(
             url,
             data=request.model_dump_json().encode("utf-8"),
@@ -474,53 +566,48 @@ class HttpFoundaryTransport(FoundaryTransport):
             method="POST",
         )
         try:
-            open_ctx = (
-                safe_urlopen(req, timeout=self._timeout, allow_loopback=True)
-                if self._allow_loopback
-                else safe_urlopen(req, timeout=self._timeout)
-            )
-            with open_ctx as resp:
+            with self._open_url(req) as resp:
                 data = json.loads(resp.read().decode("utf-8"))
                 return FoundaryJobStatus.model_validate(data)
         except Exception as exc:
             raise BackendUnavailableError(
                 f"Failed to submit async foundary job to {url}: {exc}",
-                agent_fix_hint="Verify foundary endpoint availability and async jobs route.",
+                agent_fix_hint="Verify dervgen_serving endpoint availability and async jobs route.",
             ) from exc
 
     def poll_job(self, job_id: str, service: str = "") -> FoundaryJobStatus:
-        """Query async job status from ``GET /v1/jobs/{job_id}``."""
+        """Query async job status from data-plane ``GET /v1/jobs/{job_id}``."""
         import json
         import urllib.request
 
-        from synapse.bridge.http_security import safe_urlopen, validate_safe_url
         from synapse.errors import BackendUnavailableError
 
-        if not self._base_url:
-            raise BackendUnavailableError(
-                "Foundary HTTP endpoint not configured",
-                agent_fix_hint="Set FOUNDARY_URL or use MockFoundaryTransport.",
-            )
-        if self._allow_loopback:
-            validate_safe_url(self._base_url, allow_loopback=True)
+        if self._serving_url:
+            data_base = self._serving_url
+        elif service.strip():
+            data_base = self.resolve_service_endpoint(service)
+        elif self._endpoint_cache:
+            data_base = next(iter(self._endpoint_cache.values()))
         else:
-            validate_safe_url(self._base_url)
+            data_base = self._control_url
 
-        url = f"{self._base_url}/v1/jobs/{job_id}"
+        if not data_base:
+            raise BackendUnavailableError(
+                "Foundary serving HTTP endpoint not configured for job polling",
+                agent_fix_hint="Set DERVGEN_SERVING_URL or FOUNDARY_URL.",
+            )
+        self._validate_url(data_base)
+
+        url = f"{data_base}/v1/jobs/{job_id}"
         req = urllib.request.Request(url, method="GET")
         try:
-            open_ctx = (
-                safe_urlopen(req, timeout=self._timeout, allow_loopback=True)
-                if self._allow_loopback
-                else safe_urlopen(req, timeout=self._timeout)
-            )
-            with open_ctx as resp:
+            with self._open_url(req) as resp:
                 data = json.loads(resp.read().decode("utf-8"))
                 return FoundaryJobStatus.model_validate(data)
         except Exception as exc:
             raise BackendUnavailableError(
                 f"Failed to poll async foundary job '{job_id}': {exc}",
-                agent_fix_hint="Check foundary container health and network connectivity.",
+                agent_fix_hint="Check dervgen_serving health and network connectivity.",
             ) from exc
 
     def list_serving_recipes(
@@ -528,23 +615,20 @@ class HttpFoundaryTransport(FoundaryTransport):
         rfc: str = "RFC-0060",
         role: str = "",
     ) -> list[dict[str, Any]]:
-        """Fetch serving recipes from ``GET /api/v1/serving/recipes``."""
+        """Fetch serving recipes from control-plane ``GET /api/v1/serving/recipes``."""
         import json
         import urllib.parse
         import urllib.request
 
-        from synapse.bridge.http_security import safe_urlopen, validate_safe_url
         from synapse.errors import BackendUnavailableError
 
-        if not self._base_url:
+        ctrl = self._control_url
+        if not ctrl:
             raise BackendUnavailableError(
-                "Foundary HTTP endpoint not configured",
+                "Foundary control-plane HTTP endpoint not configured",
                 agent_fix_hint="Set FOUNDARY_URL or use MockFoundaryTransport.",
             )
-        if self._allow_loopback:
-            validate_safe_url(self._base_url, allow_loopback=True)
-        else:
-            validate_safe_url(self._base_url)
+        self._validate_url(ctrl)
 
         params: dict[str, str] = {}
         if rfc.strip():
@@ -552,15 +636,10 @@ class HttpFoundaryTransport(FoundaryTransport):
         if role.strip():
             params["role"] = role.strip()
         query = f"?{urllib.parse.urlencode(params)}" if params else ""
-        url = f"{self._base_url}/api/v1/serving/recipes{query}"
-        req = urllib.request.Request(url, method="GET")
+        url = f"{ctrl}/api/v1/serving/recipes{query}"
+        req = urllib.request.Request(url, headers=self._control_headers(), method="GET")
         try:
-            open_ctx = (
-                safe_urlopen(req, timeout=self._timeout, allow_loopback=True)
-                if self._allow_loopback
-                else safe_urlopen(req, timeout=self._timeout)
-            )
-            with open_ctx as resp:
+            with self._open_url(req) as resp:
                 payload = json.loads(resp.read().decode("utf-8"))
                 data = payload.get("data", []) if isinstance(payload, dict) else []
                 return [item for item in data if isinstance(item, dict)]
@@ -569,6 +648,44 @@ class HttpFoundaryTransport(FoundaryTransport):
                 f"Failed to query serving recipes at {url}: {exc}",
                 agent_fix_hint="Check foundary server health and /api/v1/serving/recipes route.",
             ) from exc
+
+
+def encode_foundary_ndarray(arr: Any) -> dict[str, Any]:
+    """Encode a NumPy ndarray cleanly for ``dervgen_serving`` HTTP JSON requests."""
+    import base64
+    import zlib
+
+    import numpy as np
+
+    contiguous = np.ascontiguousarray(arr)
+    compressed = zlib.compress(contiguous.tobytes(), level=3)
+    return {
+        "__ndarray__": True,
+        "dtype": str(contiguous.dtype),
+        "shape": list(contiguous.shape),
+        "encoding": "zlib_b64",
+        "data": base64.b64encode(compressed).decode("ascii"),
+    }
+
+
+def decode_foundary_ndarray(value: Any, *, dtype: Any = None) -> Any:
+    """Decode either a compact ``encode_foundary_ndarray`` dict or raw nested list."""
+    import base64
+    import zlib
+
+    import numpy as np
+
+    if isinstance(value, np.ndarray):
+        return value.astype(dtype, copy=False) if dtype is not None else value
+    if isinstance(value, dict) and value.get("__ndarray__"):
+        raw_bytes = zlib.decompress(base64.b64decode(str(value["data"]).encode("ascii")))
+        arr = (
+            np.frombuffer(raw_bytes, dtype=np.dtype(str(value["dtype"])))
+            .reshape(tuple(int(d) for d in value["shape"]))
+            .copy()
+        )
+        return arr.astype(dtype, copy=False) if dtype is not None else arr
+    return np.asarray(value, dtype=dtype)
 
 
 class FoundaryClient:
@@ -584,6 +701,10 @@ class FoundaryClient:
     ) -> list[dict[str, Any]]:
         """List Foundary serving recipes filtered by optional RFC anchor and role."""
         return self.transport.list_serving_recipes(rfc=rfc, role=role)
+
+    def resolve_service_endpoint(self, service: str) -> str:
+        """Resolve serving data-plane URL for *service*."""
+        return self.transport.resolve_service_endpoint(service)
 
     def infer(
         self,

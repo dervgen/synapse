@@ -276,38 +276,126 @@ def _generate_elliptical_mask(
 
 
 class FoundarySAM2Backend(SAM2Transport):
-    """SAM 2.1 transport via the foundary container service.
+    """SAM 2.1 transport via Foundary / ``dervgen_serving`` ``sam2`` endpoint."""
 
-    Args:
-        foundary_url: Base URL of the foundary container.
-    """
-
-    def __init__(self, foundary_url: str = "") -> None:
+    def __init__(
+        self,
+        foundary_url: str = "",
+        *,
+        control_url: str = "",
+        serving_url: str = "",
+        transport: Any = None,
+        allow_loopback: bool = False,
+        timeout_seconds: float = 120.0,
+    ) -> None:
         self._url = foundary_url
+        self._control_url = control_url
+        self._serving_url = serving_url
+        self._transport = transport
+        self._allow_loopback = allow_loopback
+        self._timeout = timeout_seconds
+
+    def _build_transport(self) -> Any:
+        from synapse.bridge.foundary_client import HttpFoundaryTransport
+
+        if self._transport is not None:
+            return self._transport
+        return HttpFoundaryTransport(
+            base_url=self._url,
+            control_url=self._control_url,
+            serving_url=self._serving_url,
+            allow_loopback=self._allow_loopback,
+            timeout_seconds=self._timeout,
+        )
 
     def segment_video(
         self,
         frames: np.ndarray,
         prompts: list[SAM2Prompt] | None = None,
     ) -> SAM2SequenceResult:
-        """Submit segmentation job to foundary.
+        """Submit video segmentation request to ``dervgen_serving`` ``sam2`` endpoint."""
+        if frames.ndim != 4 or frames.shape[3] != 3:
+            raise ContractValidationError(
+                f"Expected [T, H, W, 3] uint8 video, got shape {frames.shape}.",
+                agent_fix_hint="Provide video as [T, H, W, 3] uint8 array.",
+            )
 
-        Raises:
-            BackendUnavailableError: Always — not yet implemented.
-        """
-        raise BackendUnavailableError(
-            "FoundarySAM2Backend.segment_video not yet "
-            "connected to live endpoint.",
-            agent_fix_hint=(
-                "Use MockSAM2Backend for testing, or "
-                "configure foundary_url to point at a running "
-                "sam2 service."
-            ),
+        from synapse.bridge.foundary_client import (
+            FoundaryClient,
+            decode_foundary_ndarray,
+            encode_foundary_ndarray,
+        )
+
+        client = FoundaryClient(self._build_transport())
+        serialized_prompts: list[dict[str, Any]] = []
+        for p in prompts or []:
+            entry: dict[str, Any] = {
+                "prompt_type": p.prompt_type.value,
+                "instance_id": int(p.instance_id),
+            }
+            if p.points is not None and len(p.points) > 0:
+                entry["point"] = [float(p.points[0][0]), float(p.points[0][1])]
+            if p.box is not None:
+                entry["box"] = [float(v) for v in p.box]
+            serialized_prompts.append(entry)
+
+        resp = client.infer(
+            "sam2",
+            inputs={
+                "frames": encode_foundary_ndarray(np.asarray(frames, dtype=np.uint8)),
+                "prompts": serialized_prompts,
+            },
+            params={},
+            timeout_seconds=self._timeout,
+        )
+        outputs = resp.outputs
+        if "masks" not in outputs:
+            raise BackendUnavailableError(
+                "SAM2 serving response missing 'masks' output.",
+                agent_fix_hint="Inspect dervgen_serving sam2 adapter response payload.",
+            )
+        masks_arr = decode_foundary_ndarray(outputs["masks"], dtype=bool)
+        if masks_arr.ndim == 2:
+            masks_arr = masks_arr[None, ...]
+        scores_raw = outputs.get("scores") or []
+
+        t_frames = int(masks_arr.shape[0])
+        frame_results: list[SAM2FrameResult] = []
+        for fi in range(t_frames):
+            conf = float(scores_raw[fi]) if fi < len(scores_raw) else 1.0
+            if masks_arr.ndim == 4:
+                insts = [
+                    SAM2InstanceMask(
+                        instance_id=inst_i,
+                        mask=np.asarray(masks_arr[fi, inst_i], dtype=bool),
+                        confidence=conf,
+                    )
+                    for inst_i in range(int(masks_arr.shape[1]))
+                ]
+            else:
+                insts = [
+                    SAM2InstanceMask(
+                        instance_id=0,
+                        mask=np.asarray(masks_arr[fi], dtype=bool),
+                        confidence=conf,
+                    )
+                ]
+            frame_results.append(SAM2FrameResult(frame_index=fi, instances=insts))
+
+        num_inst = int(masks_arr.shape[1]) if masks_arr.ndim == 4 else 1
+        return SAM2SequenceResult(
+            frames=frame_results,
+            num_instances=num_inst,
+            metadata={"backend": "foundary_sam2", "elapsed_seconds": resp.elapsed_seconds},
         )
 
     def is_available(self) -> bool:
-        """Return ``False`` — live endpoint not yet connected."""
-        return False
+        """Return ``True`` when the configured Foundary/serving endpoint responds cleanly."""
+        try:
+            transport = self._build_transport()
+            return bool(transport.is_available())
+        except Exception:
+            return False
 
 
 # ---------------------------------------------------------------------------
