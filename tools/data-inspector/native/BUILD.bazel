@@ -17,10 +17,14 @@ cc_library(
     name = "inspector_lib",
     srcs = [
         "inspector_app.cc",
+        "inspector_mesh_io.cc",
+        "inspector_rasterizer.cc",
         "inspector_shm_server.cc",
     ],
     hdrs = [
         "inspector_app.h",
+        "inspector_mesh_io.h",
+        "inspector_rasterizer.h",
         "inspector_shm_server.h",
     ],
     copts = COMMON_COPTS,

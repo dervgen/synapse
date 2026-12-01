@@ -1,5 +1,5 @@
 /// @file inspector_shm_server.cc
-/// @brief Shared-memory frame server backed by @aether//pal:shm with strict Seqlock.
+/// @brief Shared-memory frame server backed by @aether//pal:shm and @aether//fs with strict Seqlock.
 
 #include "inspector_shm_server.h"
 
@@ -9,19 +9,8 @@
 #include <string>
 #include <utility>
 
-#if defined(_WIN32)
-#ifndef WIN32_LEAN_AND_MEAN
-#define WIN32_LEAN_AND_MEAN
-#endif
-#ifndef NOMINMAX
-#define NOMINMAX
-#endif
-#include <windows.h>
-#else
-#include <fcntl.h>
-#include <sys/stat.h>
-#include <unistd.h>
-#endif
+#include <aether/fs/file_stream.h>
+#include <aether/fs/file_utils.h>
 
 namespace synapse::inspector {
 
@@ -36,6 +25,66 @@ namespace {
 
 InspectorShmServer::~InspectorShmServer() {
   close();
+}
+
+InspectorShmHeader* InspectorShmServer::headerMut() noexcept {
+  if (mmap_file_.isOpen()) {
+    return mmap_file_.as<InspectorShmHeader>();
+  }
+  if (shm_.isValid()) {
+    return shm_.as<InspectorShmHeader>(0);
+  }
+  return nullptr;
+}
+
+const InspectorShmHeader* InspectorShmServer::header() const noexcept {
+  if (mmap_file_.isOpen()) {
+    return mmap_file_.as<InspectorShmHeader>();
+  }
+  if (shm_.isValid()) {
+    return shm_.as<InspectorShmHeader>(0);
+  }
+  return nullptr;
+}
+
+uint8_t* InspectorShmServer::byteAt(size_t offset) noexcept {
+  if (mmap_file_.isOpen()) {
+    if (offset >= mmap_file_.size()) return nullptr;
+    return mmap_file_.data() + offset;
+  }
+  if (shm_.isValid()) {
+    return shm_.as<uint8_t>(offset);
+  }
+  return nullptr;
+}
+
+const uint8_t* InspectorShmServer::byteAt(size_t offset) const noexcept {
+  if (mmap_file_.isOpen()) {
+    if (offset >= mmap_file_.size()) return nullptr;
+    return mmap_file_.data() + offset;
+  }
+  if (shm_.isValid()) {
+    return shm_.as<uint8_t>(offset);
+  }
+  return nullptr;
+}
+
+void InspectorShmServer::initializeHeader(uint32_t width, uint32_t height,
+                                          size_t requiredSize) noexcept {
+  void* base = byteAt(0);
+  std::memset(base, 0, requiredSize);
+  auto* hdr = new (base) InspectorShmHeader();
+  hdr->magic = kInspectorShmMagic;
+  hdr->version = kInspectorShmVersion;
+  hdr->width = width;
+  hdr->height = height;
+  hdr->writeIdx.store(0u, std::memory_order_relaxed);
+  hdr->bufferCount = kShmBufferCount;
+  hdr->frameReady.store(0u, std::memory_order_release);
+  hdr->fps.store(0.0f, std::memory_order_relaxed);
+  hdr->deltaTime.store(0.0f, std::memory_order_relaxed);
+  hdr->debugView.store(0u, std::memory_order_relaxed);
+  hdr->generation.store(generation_, std::memory_order_release);
 }
 
 bool InspectorShmServer::open(std::string_view name, uint32_t width, uint32_t height,
@@ -60,45 +109,31 @@ bool InspectorShmServer::open(std::string_view name, uint32_t width, uint32_t he
   staging_idx_ = 0;
   unlink_on_close_ = unlinkOnClose;
 
-  void* base = shm_.data();
-  if (!base || shm_.size() < requiredSize) {
+  if (!shm_.data() || shm_.size() < requiredSize) {
     close();
     return false;
   }
 
-  std::memset(base, 0, requiredSize);
-  auto* hdr = new (base) InspectorShmHeader();
-  hdr->magic = kInspectorShmMagic;
-  hdr->version = kInspectorShmVersion;
-  hdr->width = width;
-  hdr->height = height;
-  hdr->writeIdx.store(0u, std::memory_order_relaxed);
-  hdr->bufferCount = kShmBufferCount;
-  hdr->frameReady.store(0u, std::memory_order_release);
-  hdr->fps.store(0.0f, std::memory_order_relaxed);
-  hdr->deltaTime.store(0.0f, std::memory_order_relaxed);
-  hdr->debugView.store(0u, std::memory_order_relaxed);
-  hdr->generation.store(generation_, std::memory_order_release);
-
+  initializeHeader(width, height, requiredSize);
   return true;
 }
 
 void InspectorShmServer::close() noexcept {
-  if (!shm_.isValid()) return;
+  if (!isOpen()) return;
 
-  const std::string shmName(shm_.name());
+  const std::string shmName = shm_.isValid() ? std::string(shm_.name()) : std::string();
+  const std::string filePathToRemove = shm_file_path_;
+  const bool shouldUnlink = unlink_on_close_;
+
+  mmap_file_.close();
   shm_.close();
-  if (unlink_on_close_) {
+
+  if (shouldUnlink) {
     if (!shmName.empty()) {
       (void)aether::pal::SharedMemory::unlink(shmName);
     }
-    // Clean up file-backed SHM temporary file on exit.
-    if (!shm_file_path_.empty()) {
-#if defined(_WIN32)
-      (void)::DeleteFileA(shm_file_path_.c_str());
-#else
-      (void)::unlink(shm_file_path_.c_str());
-#endif
+    if (!filePathToRemove.empty()) {
+      (void)aether::fs::remove(filePathToRemove);
     }
   }
   shm_file_path_.clear();
@@ -119,84 +154,55 @@ bool InspectorShmServer::openFile(std::string_view filePath, uint32_t width, uin
   const size_t requiredSize = computeTotalSize(width, height);
   const std::string pathStr(filePath);
 
-#if defined(_WIN32)
-  HANDLE hFile = ::CreateFileA(pathStr.c_str(), GENERIC_READ | GENERIC_WRITE,
-                               FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr, OPEN_ALWAYS,
-                               FILE_ATTRIBUTE_NORMAL, nullptr);
-  if (hFile == INVALID_HANDLE_VALUE) {
-    return false;
+  {
+    auto streamRes = aether::fs::NativeFileStream::open(pathStr, aether::fs::FileMode::ReadWrite);
+    if (streamRes.isError()) {
+      return false;
+    }
+    auto& stream = streamRes.value();
+    auto curSizeRes = stream.size();
+    if (curSizeRes.isError()) {
+      stream.close();
+      return false;
+    }
+    if (curSizeRes.value() < static_cast<aether::u64>(requiredSize)) {
+      const uint8_t zero = 0u;
+      if (stream
+              .seek(static_cast<aether::i64>(requiredSize - 1u), aether::fs::SeekOrigin::Begin)
+              .isError() ||
+          stream.write(aether::ByteSpan(&zero, 1u)).isError() || stream.flush().isError()) {
+        stream.close();
+        return false;
+      }
+    }
+    stream.close();
   }
-  LARGE_INTEGER li;
-  li.QuadPart = static_cast<LONGLONG>(requiredSize);
-  if (!::SetFilePointerEx(hFile, li, nullptr, FILE_BEGIN) || !::SetEndOfFile(hFile)) {
-    ::CloseHandle(hFile);
-    return false;
-  }
-  HANDLE hMapping =
-      ::CreateFileMappingA(hFile, nullptr, PAGE_READWRITE, li.HighPart, li.LowPart, nullptr);
-  ::CloseHandle(hFile);
-  if (!hMapping) {
-    return false;
-  }
-  auto shmResult = aether::pal::SharedMemory::fromHandle(
-      aether::pal::PlatformHandle(hMapping, aether::pal::HandleType::SharedMemory), requiredSize,
-      aether::pal::ShmAccess::ReadWrite);
-#else
-  int fd = ::open(pathStr.c_str(), O_RDWR | O_CREAT | O_NOFOLLOW, 0600);
-  if (fd < 0) {
-    return false;
-  }
-  if (::ftruncate(fd, static_cast<off_t>(requiredSize)) != 0) {
-    ::close(fd);
-    return false;
-  }
-  auto shmResult = aether::pal::SharedMemory::fromHandle(
-      aether::pal::PlatformHandle(fd, aether::pal::HandleType::File), requiredSize,
-      aether::pal::ShmAccess::ReadWrite);
-#endif
 
-  if (!shmResult.isOk()) {
+  auto mapResult = aether::fs::MemoryMappedFile::open(
+      pathStr, aether::fs::MapAccess::ReadWrite, 0u, static_cast<aether::u64>(requiredSize));
+  if (mapResult.isError()) {
     return false;
   }
 
-  shm_ = std::move(shmResult.value());
+  mmap_file_ = std::move(mapResult.value());
   width_ = width;
   height_ = height;
   staging_idx_ = 0;
   unlink_on_close_ = unlinkOnClose;
-  shm_file_path_ = pathStr;  // Store path for cleanup on close/destructor
+  shm_file_path_ = pathStr;
 
-  void* base = shm_.data();
-  if (!base || shm_.size() < requiredSize) {
+  if (!mmap_file_.isOpen() || !mmap_file_.data() || mmap_file_.size() < requiredSize) {
     close();
     return false;
   }
 
-  std::memset(base, 0, requiredSize);
-  auto* hdr = new (base) InspectorShmHeader();
-  hdr->magic = kInspectorShmMagic;
-  hdr->version = kInspectorShmVersion;
-  hdr->width = width;
-  hdr->height = height;
-  hdr->writeIdx.store(0u, std::memory_order_relaxed);
-  hdr->bufferCount = kShmBufferCount;
-  hdr->frameReady.store(0u, std::memory_order_release);
-  hdr->fps.store(0.0f, std::memory_order_relaxed);
-  hdr->deltaTime.store(0.0f, std::memory_order_relaxed);
-  hdr->debugView.store(0u, std::memory_order_relaxed);
-  hdr->generation.store(generation_, std::memory_order_release);
-
+  initializeHeader(width, height, requiredSize);
   return true;
 }
 
 void InspectorShmServer::beginFrame() noexcept {
-  if (!shm_.isValid()) return;
-  auto* hdr = shm_.as<InspectorShmHeader>(0);
-  // Triple-buffer isolation: the staging buffer (m_stagingIdx) is always
-  // distinct from the most recently published buffer (writeIdx), so the
-  // writer can fill it without racing readers. We still set the odd-lock
-  // to signal to readers that a write is in progress, but only if no
-  // write is currently in progress (avoid double-increment).
+  auto* hdr = headerMut();
+  if (!hdr) return;
   uint64_t seq = hdr->frameReady.load(std::memory_order_acquire);
   if ((seq & 1u) == 0u) {
     // Current seq is even (stable) -> transition to odd (write in progress)
@@ -205,48 +211,34 @@ void InspectorShmServer::beginFrame() noexcept {
 }
 
 uint8_t* InspectorShmServer::frontBuffer() noexcept {
-  if (!shm_.isValid()) return nullptr;
-  // No longer calls beginFrame() here — the Seqlock odd transition is deferred
-  // to publishFrame() to avoid blocking the CPU rasterizer under the lock.
+  if (!isOpen()) return nullptr;
+  // Defer the Seqlock odd transition to publishFrame() so rasterization stays lock-free.
   const size_t frameBytes = static_cast<size_t>(width_) * height_ * 4u;
-  return shm_.as<uint8_t>(sizeof(InspectorShmHeader) + frameBytes * staging_idx_);
+  return byteAt(sizeof(InspectorShmHeader) + frameBytes * staging_idx_);
 }
 
 const uint8_t* InspectorShmServer::publishedBuffer() const noexcept {
-  if (!shm_.isValid()) return nullptr;
-  const auto* hdr = shm_.as<InspectorShmHeader>(0);
+  const auto* hdr = header();
+  if (!hdr) return nullptr;
   const uint32_t pubIdx = hdr->writeIdx.load(std::memory_order_acquire) % kShmBufferCount;
   const size_t frameBytes = static_cast<size_t>(width_) * height_ * 4u;
-  return shm_.as<uint8_t>(sizeof(InspectorShmHeader) + frameBytes * pubIdx);
+  return byteAt(sizeof(InspectorShmHeader) + frameBytes * pubIdx);
 }
 
 uint64_t InspectorShmServer::publishFrame(float fps, float deltaTime, uint8_t debugView) noexcept {
-  if (!shm_.isValid()) return 0;
-  auto* hdr = shm_.as<InspectorShmHeader>(0);
+  auto* hdr = headerMut();
+  if (!hdr) return 0;
 
-  // Seqlock: transition to odd (write-in-progress) just before publishing
-  // metadata and writeIdx. This shrinks the lock window to just the pointer
-  // switch / metadata write, so the CPU rasterizer runs entirely outside
-  // the seqlock, eliminating reader starvation from long raster frames.
   beginFrame();
 
-  // Store metadata with relaxed ordering — visibility is guaranteed by the
-  // release fence and release store on frameReady below.
   hdr->fps.store(fps, std::memory_order_relaxed);
   hdr->deltaTime.store(deltaTime, std::memory_order_relaxed);
   hdr->debugView.store(debugView, std::memory_order_relaxed);
-
-  // Publish the completed buffer index with relaxed store; the subsequent
-  // release fence ensures writeIdx is visible to readers before frameReady.
   hdr->writeIdx.store(staging_idx_, std::memory_order_relaxed);
 
-  // ARM64 fix: A full release fence between writeIdx and frameReady ensures
-  // that a reader observing the new frameReady will also see the new writeIdx.
-  // Without this, two independent release stores to different atomics may be
-  // reordered on weakly-ordered architectures (ARM64/RISC-V).
+  // Full release fence ensures writeIdx is visible before frameReady updates on ARM64/RISC-V.
   std::atomic_thread_fence(std::memory_order_release);
 
-  // Advance Seqlock sequence to next even number (stable)
   uint64_t seq = hdr->frameReady.load(std::memory_order_relaxed);
   uint64_t nextEven = (seq | 1u) + 1u;
   hdr->frameReady.store(nextEven, std::memory_order_release);
@@ -256,15 +248,15 @@ uint64_t InspectorShmServer::publishFrame(float fps, float deltaTime, uint8_t de
 }
 
 uint64_t InspectorShmServer::sequenceNumber() const noexcept {
-  if (!shm_.isValid()) return 0;
-  const auto* hdr = shm_.as<InspectorShmHeader>(0);
+  const auto* hdr = header();
+  if (!hdr) return 0;
   return hdr->frameReady.load(std::memory_order_acquire);
 }
 
 void InspectorShmServer::bumpGeneration() noexcept {
   ++generation_;
-  if (!shm_.isValid()) return;
-  auto* hdr = shm_.as<InspectorShmHeader>(0);
+  auto* hdr = headerMut();
+  if (!hdr) return;
   hdr->generation.store(generation_, std::memory_order_release);
 }
 
