@@ -6,9 +6,7 @@ import json
 from pathlib import Path
 from typing import Any, Literal
 
-import numpy as np
-
-from synapse.errors import AssetNotFoundError, BackendUnavailableError, ContractValidationError
+from synapse.errors import AssetNotFoundError, ContractValidationError
 from synapse.pipeline.bundle_worker import BundleManifest, register_stage
 
 
@@ -68,146 +66,64 @@ def handle_rl_reward_eval(manifest: BundleManifest) -> dict[str, Any]:
 @register_stage("rl_local_dpo_construct")
 def handle_rl_local_dpo_construct(manifest: BundleManifest) -> dict[str, Any]:
     """Construct localized spatiotemporal DPO chosen/rejected/mask arrays."""
-    from synapse.training.local_dpo import (
-        LocalCorruptConfig,
-        LocalDPOPairConstructor,
-    )
+    from synapse.training.local_dpo import run_local_dpo_construct_job
 
     params = dict(manifest.params)
-    strategy_raw = str(params.get("strategy", "procedural_artifact"))
-    strategy_lit: Literal["model_inpaint", "procedural_artifact"] = (
-        "model_inpaint" if strategy_raw == "model_inpaint" else "procedural_artifact"
-    )
-    seed = int(params.get("seed", 42))
-
-    video_str = manifest.inputs.get("video", "")
-    if video_str:
-        v_path = Path(video_str)
-        if not v_path.is_file():
-            raise AssetNotFoundError(
-                f"Input video .npy not found: {v_path}",
-                agent_fix_hint="Provide an existing .npy array at manifest.inputs['video'].",
-            )
-        frames = np.load(str(v_path))
-    else:
-        num_frames = int(params.get("num_frames", 5))
-        height = int(params.get("height", 32))
-        width = int(params.get("width", 32))
-        if num_frames < 1 or height < 8 or width < 8:
-            raise ContractValidationError(
-                f"Invalid synthetic dimensions ({num_frames}, {height}, {width}).",
-                agent_fix_hint="Provide num_frames >= 1 and height, width >= 8.",
-            )
-        rng = np.random.default_rng(seed)
-        frames = rng.integers(32, 224, size=(num_frames, height, width, 3), dtype=np.uint8)
-
-    cfg = LocalCorruptConfig(
-        strategy=strategy_lit,
-        num_regions=int(params.get("num_regions", 2)),
-    )
-    constructor = LocalDPOPairConstructor(cfg, vace_adapter=None)
-    pair = constructor.construct_pair(
-        frames,
-        prompt=str(params.get("prompt", "localized geometry refinement")),
-        seed=seed,
-    )
-
     out_dir = Path(manifest.outputs.get("pairs_dir", "output/local_dpo_pairs"))
-    out_dir.mkdir(parents=True, exist_ok=True)
-    np.save(out_dir / "chosen.npy", pair.chosen_frames)
-    np.save(out_dir / "rejected.npy", pair.rejected_frames)
-    np.save(out_dir / "union_mask.npy", pair.union_mask)
-    if pair.roi_masks:
-        np.save(out_dir / "region_masks.npy", np.stack(pair.roi_masks, axis=0))
-
+    res = run_local_dpo_construct_job(
+        strategy=str(params.get("strategy", "procedural_artifact")),
+        video_path=manifest.inputs.get("video", "") or None,
+        num_frames=int(params.get("num_frames", 5)),
+        height=int(params.get("height", 32)),
+        width=int(params.get("width", 32)),
+        num_regions=int(params.get("num_regions", 2)),
+        seed=int(params.get("seed", 42)),
+        prompt=str(params.get("prompt", "localized geometry refinement")),
+        sample_id=str(params.get("sample_id", "local_dpo_stage_0")),
+        output_dir=out_dir,
+    )
     return {
-        "output_paths": {"pairs_dir": str(out_dir)},
-        "sample_id": str(params.get("sample_id", "local_dpo_stage_0")),
-        "strategy": strategy_lit,
-        "roi_count": len(pair.roi_masks),
-        "roi_coverage": round(float(pair.coverage_ratio), 6),
+        "output_paths": {"pairs_dir": str(res["output_dir"])},
+        "sample_id": res["sample_id"],
+        "strategy": res["strategy"],
+        "roi_count": res["roi_count"],
+        "roi_coverage": res["roi_coverage"],
     }
 
 
 @register_stage("rl_flow_grpo_train")
 def handle_rl_flow_grpo_train(manifest: BundleManifest) -> dict[str, Any]:
     """Execute stateless online Flow-GRPO LoRA training stage."""
-    import importlib
-
-    try:
-        importlib.import_module("torch")
-    except ImportError as err:
-        raise BackendUnavailableError(
-            "PyTorch is required for rl_flow_grpo_train stage.",
-            agent_fix_hint="Install torch via 'pip install torch'.",
-        ) from err
-
-    from synapse.rl.flow_grpo import FlowGRPOConfig, FlowGRPOTrainer
-    from synapse.rl.hacking_detector import RewardHackingDetector
-    from synapse.rl.reward_scheduler import SelfPacedRewardScheduler
-    from synapse.training.backbone import resolve_target_modules, resolve_training_backbone
-    from synapse.training.trainer import LoRATrainConfig, StatelessLoRATrainer
+    from synapse.rl.flow_grpo import run_flow_grpo_training
 
     params = dict(manifest.params)
-    category = str(params.get("category", "motion"))
-    rank = int(params.get("rank", 4))
-    steps = int(params.get("steps", 2))
-    if steps < 1:
-        raise ContractValidationError(
-            f"rl_flow_grpo_train requires steps >= 1, got {steps}.",
-            agent_fix_hint="Set params['steps'] >= 1.",
-        )
-
-    lora_cfg = LoRATrainConfig(
-        category=category,  # type: ignore[arg-type]
-        rank=rank,
-        max_steps=steps,
-        loss_mode="grpo",
-    )
-    grpo_cfg = FlowGRPOConfig(
+    out_dir = Path(manifest.outputs.get("weights_dir", "output/rl_grpo_weights"))
+    res = run_flow_grpo_training(
+        category=str(params.get("category", "motion")),
+        rank=int(params.get("rank", 4)),
+        steps=int(params.get("steps", 2)),
         group_size=int(params.get("group_size", 2)),
         rollout_steps=int(params.get("rollout_steps", 2)),
         clip_eps=float(params.get("clip_eps", 0.2)),
         kl_coef=float(params.get("kl_coef", 0.01)),
         lr=float(params.get("lr", 5e-5)),
         seed=int(params.get("seed", 42)),
-    )
-    model, backbone_kind = resolve_training_backbone(
-        base_model_path=params.get("base_model"),
+        base_model=params.get("base_model"),
         mock_backbone=bool(params.get("mock_backbone", False)),
+        enable_hacking_guard=bool(params.get("enable_hacking_guard", True)),
+        output_dir=out_dir,
     )
-
-    trainer = StatelessLoRATrainer(lora_cfg)
-    targets = resolve_target_modules(model, lora_cfg.category)
-    trainer.inject_lora(model, targets)
-    trainer.freeze_backbone(model)
-
-    scheduler = SelfPacedRewardScheduler()
-    hacking_guard = (
-        RewardHackingDetector()
-        if bool(params.get("enable_hacking_guard", True))
-        else None
-    )
-    grpo = FlowGRPOTrainer(grpo_cfg, scheduler=scheduler, hacking_detector=hacking_guard)
-    step_results = grpo.run_steps(model, steps=steps)
-    skipped = sum(1 for r in step_results if r.skipped)
-    last_res = step_results[-1]
-
-    out_dir = Path(manifest.outputs.get("weights_dir", "output/rl_grpo_weights"))
-    out_dir.mkdir(parents=True, exist_ok=True)
-    weights_path = trainer.export_checkpoint(model, out_dir / "adapter_model.safetensors")
-
     return {
-        "output_paths": {"weights_dir": str(out_dir)},
-        "weights_path": str(weights_path),
-        "steps_completed": steps,
-        "skipped_steps": skipped,
-        "final_loss": float(last_res.loss),
-        "mean_reward": float(last_res.mean_reward),
-        "mean_kl": float(last_res.mean_kl),
-        "curriculum_phase": scheduler.current_phase.value,
-        "scheduler_weights": scheduler.get_weights(),
-        "backbone_kind": backbone_kind,
+        "output_paths": {"weights_dir": str(res["output_dir"])},
+        "weights_path": res["weights_path"],
+        "steps_completed": res["steps_completed"],
+        "skipped_steps": res["skipped_steps"],
+        "final_loss": res["final_loss"],
+        "mean_reward": res["mean_reward"],
+        "mean_kl": res["mean_kl"],
+        "curriculum_phase": res["curriculum_phase"],
+        "scheduler_weights": res["scheduler_weights"],
+        "backbone_kind": res["backbone_kind"],
     }
 
 

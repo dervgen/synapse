@@ -7,7 +7,6 @@ from typing import Literal, cast
 from synapse.cli.common import (
     Any,
     AssetNotFoundError,
-    BackendUnavailableError,
     ContractValidationError,
     ExitCode,
     Path,
@@ -103,72 +102,20 @@ def _cmd_rl_eval_reward(args: argparse.Namespace) -> dict[str, Any]:
 
 def _cmd_rl_construct_local(args: argparse.Namespace) -> dict[str, Any]:
     """Construct spatial-localized DPO pairs from video arrays or procedural corruption."""
-    import numpy as np
+    from synapse.training.local_dpo import run_local_dpo_construct_job
 
-    from synapse.training.local_dpo import (
-        LocalCorruptConfig,
-        LocalDPOPairConstructor,
-    )
-
-    strategy_raw = str(getattr(args, "strategy", "procedural_artifact"))
-    strategy_lit: Literal["model_inpaint", "procedural_artifact"] = (
-        "model_inpaint" if strategy_raw == "model_inpaint" else "procedural_artifact"
-    )
-    video_arg = getattr(args, "video", None)
-    if video_arg is not None:
-        video_path = Path(video_arg)
-        if not video_path.is_file():
-            raise AssetNotFoundError(
-                f"Input video .npy file not found: {video_path}",
-                agent_fix_hint="Provide an existing .npy video tensor path via --video.",
-            )
-        frames = np.load(str(video_path))
-    else:
-        num_frames = int(getattr(args, "num_frames", 5))
-        height = int(getattr(args, "height", 32))
-        width = int(getattr(args, "width", 32))
-        if num_frames < 1 or height < 8 or width < 8:
-            raise ContractValidationError(
-                f"Invalid video dimensions ({num_frames}, {height}, {width}).",
-                agent_fix_hint="Pass num_frames >= 1 and height, width >= 8.",
-            )
-        rng = np.random.default_rng(int(getattr(args, "seed", 42)))
-        frames = rng.integers(32, 224, size=(num_frames, height, width, 3), dtype=np.uint8)
-
-    seed = int(getattr(args, "seed", 42))
-    cfg = LocalCorruptConfig(
-        strategy=strategy_lit,
+    return run_local_dpo_construct_job(
+        strategy=str(getattr(args, "strategy", "procedural_artifact")),
+        video_path=getattr(args, "video", None),
+        num_frames=int(getattr(args, "num_frames", 5)),
+        height=int(getattr(args, "height", 32)),
+        width=int(getattr(args, "width", 32)),
         num_regions=int(getattr(args, "num_regions", 2)),
-    )
-    constructor = LocalDPOPairConstructor(cfg, vace_adapter=None)
-    pair = constructor.construct_pair(
-        frames,
+        seed=int(getattr(args, "seed", 42)),
         prompt=str(getattr(args, "prompt", "localized geometry refinement")),
-        seed=seed,
+        sample_id=str(getattr(args, "sample_id", "local_dpo_0000")),
+        output_dir=getattr(args, "output", None),
     )
-
-    output_dir_arg = getattr(args, "output", None)
-    output_dir_str: str | None = None
-    if output_dir_arg:
-        out_dir = Path(output_dir_arg)
-        out_dir.mkdir(parents=True, exist_ok=True)
-        np.save(out_dir / "chosen.npy", pair.chosen_frames)
-        np.save(out_dir / "rejected.npy", pair.rejected_frames)
-        np.save(out_dir / "union_mask.npy", pair.union_mask)
-        if pair.roi_masks:
-            np.save(out_dir / "region_masks.npy", np.stack(pair.roi_masks, axis=0))
-        output_dir_str = str(out_dir)
-
-    return {
-        "sample_id": str(getattr(args, "sample_id", "local_dpo_0000")),
-        "strategy": strategy_lit,
-        "chosen_shape": list(pair.chosen_frames.shape),
-        "rejected_shape": list(pair.rejected_frames.shape),
-        "union_mask_shape": list(pair.union_mask.shape),
-        "roi_count": len(pair.roi_masks),
-        "roi_coverage": round(float(pair.coverage_ratio), 6),
-        "output_dir": output_dir_str,
-    }
 
 
 def _cmd_rl_train_grpo(args: argparse.Namespace) -> dict[str, Any]:
@@ -180,95 +127,28 @@ def _cmd_rl_train_grpo(args: argparse.Namespace) -> dict[str, Any]:
             agent_fix_hint='Pass e.g. \'{"category":"motion","rank":4,"group_size":2}\'.',
         )
 
-    from synapse.rl.flow_grpo import FlowGRPOConfig, FlowGRPOTrainer
-    from synapse.rl.hacking_detector import RewardHackingDetector
-    from synapse.rl.reward_scheduler import SelfPacedRewardScheduler
-    from synapse.training.backbone import (
-        resolve_target_modules,
-        resolve_training_backbone,
-    )
-    from synapse.training.trainer import LoRATrainConfig, StatelessLoRATrainer
+    from synapse.rl.flow_grpo import run_flow_grpo_training
 
-    category = str(config_dict.get("category", "motion"))
-    rank = int(config_dict.get("rank", 4))
     raw_steps: Any = getattr(args, "steps", None)
     if raw_steps is None:
         raw_steps = config_dict.get("steps", 2)
     steps = int(2 if raw_steps is None else raw_steps)
-    if steps < 1:
-        raise ContractValidationError(
-            f"--steps must be >= 1, got {steps}.",
-            agent_fix_hint="Pass --steps >= 1.",
-        )
 
-    try:
-        lora_cfg = LoRATrainConfig(
-            category=category,  # type: ignore[arg-type]
-            rank=rank,
-            max_steps=steps,
-            loss_mode="grpo",
-        )
-        grpo_cfg = FlowGRPOConfig(
-            group_size=int(config_dict.get("group_size", 2)),
-            rollout_steps=int(config_dict.get("rollout_steps", 2)),
-            clip_eps=float(config_dict.get("clip_eps", 0.2)),
-            kl_coef=float(config_dict.get("kl_coef", 0.01)),
-            lr=float(config_dict.get("lr", 5e-5)),
-            seed=int(config_dict.get("seed", 42)),
-        )
-    except Exception as exc:
-        raise ContractValidationError(
-            f"Invalid RL/LoRA training configuration: {exc}",
-            agent_fix_hint="Fix --config fields to match LoRATrainConfig / FlowGRPOConfig.",
-        ) from exc
-
-    base_model = getattr(args, "base_model", None)
-    use_mock = bool(getattr(args, "mock_backbone", False))
-    model, backbone_kind = resolve_training_backbone(
-        base_model_path=base_model,
-        mock_backbone=use_mock,
+    return run_flow_grpo_training(
+        category=str(config_dict.get("category", "motion")),
+        rank=int(config_dict.get("rank", 4)),
+        steps=steps,
+        group_size=int(config_dict.get("group_size", 2)),
+        rollout_steps=int(config_dict.get("rollout_steps", 2)),
+        clip_eps=float(config_dict.get("clip_eps", 0.2)),
+        kl_coef=float(config_dict.get("kl_coef", 0.01)),
+        lr=float(config_dict.get("lr", 5e-5)),
+        seed=int(config_dict.get("seed", 42)),
+        base_model=getattr(args, "base_model", None),
+        mock_backbone=bool(getattr(args, "mock_backbone", False)),
+        enable_hacking_guard=bool(config_dict.get("enable_hacking_guard", True)),
+        output_dir=Path(getattr(args, "output", "output/rl_grpo")),
     )
-
-    try:
-        import torch  # noqa: F401
-    except ImportError as err:
-        raise BackendUnavailableError(
-            "PyTorch is required for 'synapse rl train-grpo'",
-            agent_fix_hint="Install torch via 'pip install torch'.",
-        ) from err
-
-    trainer = StatelessLoRATrainer(lora_cfg)
-    targets = resolve_target_modules(model, lora_cfg.category)
-    trainer.inject_lora(model, targets)
-    trainer.freeze_backbone(model)
-
-    scheduler = SelfPacedRewardScheduler()
-    hacking_guard = (
-        RewardHackingDetector()
-        if bool(config_dict.get("enable_hacking_guard", True))
-        else None
-    )
-    grpo = FlowGRPOTrainer(grpo_cfg, scheduler=scheduler, hacking_detector=hacking_guard)
-    step_results = grpo.run_steps(model, steps=steps)
-    skipped = sum(1 for r in step_results if r.skipped)
-    last_res = step_results[-1]
-
-    out_dir = Path(getattr(args, "output", "output/rl_grpo"))
-    out_dir.mkdir(parents=True, exist_ok=True)
-    weights_path = trainer.export_checkpoint(model, out_dir / "adapter_model.safetensors")
-
-    return {
-        "weights_path": str(weights_path),
-        "steps_completed": steps,
-        "skipped_steps": skipped,
-        "final_loss": float(last_res.loss),
-        "mean_reward": float(last_res.mean_reward),
-        "mean_kl": float(last_res.mean_kl),
-        "curriculum_phase": scheduler.current_phase.value,
-        "scheduler_weights": scheduler.get_weights(),
-        "backbone_kind": backbone_kind,
-        "mock_backbone": backbone_kind == "mock",
-    }
 
 
 def _cmd_rl_mine_pairs(args: argparse.Namespace) -> dict[str, Any]:

@@ -337,3 +337,32 @@ def test_rl_cli_missing_subcommand_and_rfc0039_stages(
         assert "curriculum_phase" in res_train
         assert res_lora_grpo["steps_completed"] == 1
         assert res_lora_grpo["skipped_steps"] == 0
+
+
+def test_lora_mode_grpo_honors_max_steps_above_five(
+    capsys: pytest.CaptureFixture[str],
+    tmp_path: Path,
+) -> None:
+    """Ensure `lora train --mode=grpo` runs all configured steps without the old 5-step cap (P1-02)."""
+    pytest.importorskip("torch")
+    pytest.importorskip("safetensors")
+    out_dir = tmp_path / "lora_grpo_6"
+    rc = main_synapse(
+        [
+            "--json",
+            "lora",
+            "train",
+            "--config",
+            '{"category": "motion", "rank": 4, "max_steps": 6, "rollout_steps": 2}',
+            "--mode",
+            "grpo",
+            "--mock-backbone",
+            "--output",
+            str(out_dir),
+        ]
+    )
+    assert rc == 0
+    payload = json.loads(capsys.readouterr().out)
+    assert payload["steps_completed"] == 6
+    assert payload["skipped_steps"] == 0
+    assert Path(payload["weights_path"]).is_file()

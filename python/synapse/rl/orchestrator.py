@@ -1,16 +1,10 @@
 """RL + RSI Closed-Loop Self-Evolution Orchestrator (SYN-RFC-0070 M69).
 
-Unifies multi-seed preference pair mining, self-paced curriculum scheduling,
-4-signal reward hacking detection, online Flow-GRPO / offline DPO training tracks,
-and 50-scenario monotonic benchmark promotion with automatic quarantine rollback.
-
-.. note:: Phase-2 Stubs
-   ``CurriculumManager``, ``ActiveLearningSelector``, and ``EnsembleJevCritic``
-   are referenced in the architecture design (SYN-RFC-0070 §5) but intentionally
-   left as Phase-2 stubs beyond v7.0.0. The current orchestrator implements
-   curriculum scheduling via ``SelfPacedRewardScheduler`` and reward hacking via
-   ``RewardHackingDetector``; the ensemble and active learning paths will be
-   wired in a future milestone when multi-critic ensembles are validated.
+Unifies multi-seed preference pair mining, 4-factor active learning uncertainty
+selection, self-paced curriculum scheduling, optional multi-critic Jev ensemble
+evaluation, 4-signal reward hacking detection, online Flow-GRPO / offline DPO
+training tracks, and 50-scenario monotonic benchmark promotion with automatic
+quarantine rollback.
 """
 
 from __future__ import annotations
@@ -22,8 +16,9 @@ from typing import Any, Literal
 from pydantic import BaseModel, Field
 
 from synapse.errors import ContractValidationError, RewardHackingError
+from synapse.inspect.jev_critic import EnsembleJevCritic
 from synapse.observability import get_probe
-from synapse.rl.data_mining import MultiSeedVariationMiner
+from synapse.rl.data_mining import ActiveLearningSelector, MultiSeedVariationMiner
 from synapse.rl.flow_grpo import FlowGRPOTrainer
 from synapse.rl.hacking_detector import HackingDetectorConfig, RewardHackingDetector
 from synapse.rl.reward_scheduler import SelfPacedRewardScheduler
@@ -60,6 +55,7 @@ class RLRSILoopConfig(BaseModel):
     min_golden_ratio: float = Field(default=0.20, ge=0.0, le=1.0)
     r5_boost_on_reject: float = Field(default=1.5, gt=1.0)
     r5_boost_steps: int = Field(default=5, ge=1)
+    active_learning_topk: int = Field(default=5, ge=0)
     quarantine_dir: Path | None = None
     scheduler_config: SchedulerConfig = Field(default_factory=SchedulerConfig)
     hacking_config: HackingDetectorConfig = Field(default_factory=HackingDetectorConfig)
@@ -77,6 +73,8 @@ class RLRSIRoundSummary(BaseModel):
     hacking_report: HackingReport
     mined_pair_count: int = Field(default=0, ge=0)
     mined_pairs: list[PreferencePairRecord] = Field(default_factory=list)
+    active_learning_candidates: list[dict[str, Any]] = Field(default_factory=list)
+    ensemble_jev_result: dict[str, Any] | None = None
     grpo_summary: dict[str, Any] | None = None
     promotion_result: PromotionResult
     promoted: bool
@@ -97,6 +95,8 @@ class RLRSIClosedLoopOrchestrator:
         hacking_detector: RewardHackingDetector | None = None,
         miner: MultiSeedVariationMiner | None = None,
         grpo_trainer: FlowGRPOTrainer | None = None,
+        active_selector: ActiveLearningSelector | None = None,
+        ensemble_critic: EnsembleJevCritic | None = None,
     ) -> None:
         self.config = config or RLRSILoopConfig()
         self.baseline_report = baseline_report
@@ -110,6 +110,8 @@ class RLRSIClosedLoopOrchestrator:
             min_golden_ratio=self.config.min_golden_ratio,
         )
         self.grpo_trainer = grpo_trainer
+        self.active_selector = active_selector or ActiveLearningSelector()
+        self.ensemble_critic = ensemble_critic
         self.rounds_history: list[RLRSIRoundSummary] = []
         self.quarantined_scenarios: set[str] = set()
 
@@ -134,6 +136,10 @@ class RLRSIClosedLoopOrchestrator:
         layer0_pass_rate: float | None = None,
         motion_amplitude: float | None = None,
         kl_divergence: float | None = None,
+        eval_asset_id: str | None = None,
+        eval_image_uris: Sequence[str] | None = None,
+        eval_prompt: str = "",
+        rollout_visit_counts: dict[str, int] | None = None,
     ) -> RLRSIRoundSummary:
         """Execute one full closed-loop RL + RSI round with monotonic promotion & rollback."""
         if self.baseline_report is None:
@@ -142,8 +148,8 @@ class RLRSIClosedLoopOrchestrator:
                 agent_fix_hint="Initialize orchestrator with a valid baseline BenchReport.",
             )
 
-        # 1. Execute optional online Flow-GRPO step BEFORE round-level telemetry/gate
-        #    while ensuring orchestrator owns a single observe/update per round.
+        # 1. Execute optional online Flow-GRPO step without mutating trainer state;
+        #    orchestrator retains sole ownership of once-per-round scheduler/detector steps.
         grpo_summary: dict[str, Any] | None = None
         step_res = None
         if mode == "grpo" and module is not None and base_noise is not None:
@@ -152,24 +158,16 @@ class RLRSIClosedLoopOrchestrator:
                     "mode='grpo' with module/base_noise requires an active grpo_trainer.",
                     agent_fix_hint="Provide grpo_trainer=... to RLRSIClosedLoopOrchestrator.",
                 )
-            prev_sched = self.grpo_trainer.scheduler
-            prev_det = self.grpo_trainer.hacking_detector
-            try:
-                if prev_sched is self.scheduler:
-                    self.grpo_trainer.scheduler = None
-                if prev_det is self.hacking_detector:
-                    self.grpo_trainer.hacking_detector = None
-                step_res = self.grpo_trainer.train_step(
-                    module,
-                    base_noise,
-                    condition_batch=condition_batch,
-                    candidate_builder=candidate_builder,
-                    reference=reference,
-                    step=round_idx,
-                )
-            finally:
-                self.grpo_trainer.scheduler = prev_sched
-                self.grpo_trainer.hacking_detector = prev_det
+            step_res = self.grpo_trainer.train_step(
+                module,
+                base_noise,
+                condition_batch=condition_batch,
+                candidate_builder=candidate_builder,
+                reference=reference,
+                step=round_idx,
+                update_scheduler=(self.grpo_trainer.scheduler is not self.scheduler),
+                observe_hacking=(self.grpo_trainer.hacking_detector is not self.hacking_detector),
+            )
 
             grpo_summary = {
                 "step": step_res.step,
@@ -183,7 +181,26 @@ class RLRSIClosedLoopOrchestrator:
                 "skip_reason": step_res.skip_reason,
             }
 
-        # 2. Monitor reward-hacking signals and advance curriculum scheduler once per round
+        # 2. Optional EnsembleJevCritic evaluation (supplies neural score & critic disagreement)
+        ensemble_jev_result: dict[str, Any] | None = None
+        resolved_neural_score = float(neural_score)
+        disagreement_std = 0.0
+        if (
+            self.ensemble_critic is not None
+            and eval_asset_id
+            and eval_image_uris is not None
+            and len(eval_image_uris) > 0
+        ):
+            ensemble_jev_result = self.ensemble_critic.compute_reward_score(
+                eval_asset_id,
+                list(eval_image_uris),
+                prompt=eval_prompt,
+            )
+            disagreement_std = float(ensemble_jev_result.get("disagreement_std", 0.0))
+            if neural_score == 0.0:
+                resolved_neural_score = float(ensemble_jev_result.get("overall_score", 0.0))
+
+        # 3. Monitor reward-hacking signals and advance curriculum scheduler once per round
         resolved_l0_rate = (
             float(layer0_pass_rate)
             if layer0_pass_rate is not None
@@ -202,13 +219,13 @@ class RLRSIClosedLoopOrchestrator:
         elif rollout_groups:
             telemetry_rewards = [float(s.reward) for g in rollout_groups for s in g]
         else:
-            telemetry_rewards = [float(neural_score), float(phys_geom_score)]
+            telemetry_rewards = [resolved_neural_score, float(phys_geom_score)]
 
         try:
             hacking_report = self.hacking_detector.observe(
                 step=round_idx,
                 group_rewards=telemetry_rewards,
-                neural_score=neural_score,
+                neural_score=resolved_neural_score,
                 phys_geom_score=phys_geom_score,
                 layer0_pass_rate=resolved_l0_rate,
                 motion_amplitude=motion_amplitude,
@@ -220,7 +237,7 @@ class RLRSIClosedLoopOrchestrator:
 
         weights = self.scheduler.update(layer0_pass_rate=resolved_l0_rate, step=round_idx)
 
-        # 3. Mine multi-seed preference pairs
+        # 4. Mine multi-seed preference pairs and select top-k uncertain active-learning samples
         mined_records: list[PreferencePairRecord] = []
         if rollout_groups:
             mined_records, _ = self.miner.mine_pairs(
@@ -229,7 +246,34 @@ class RLRSIClosedLoopOrchestrator:
                 golden_pairs=golden_pairs,
             )
 
-        # 3. Evaluate candidate across 50-scenario benchmark suite
+        active_learning_candidates: list[dict[str, Any]] = []
+        if rollout_groups and self.config.active_learning_topk > 0:
+            al_items: list[dict[str, Any]] = []
+            visits = rollout_visit_counts or {}
+            for grp in rollout_groups:
+                for sample in grp:
+                    meta = dict(sample.metadata or {})
+                    sample_dis = float(meta.get("disagreement_std", disagreement_std))
+                    boundary = float(
+                        meta.get("zmp_margin_m", meta.get("boundary_margin", 0.2))
+                    )
+                    al_items.append(
+                        {
+                            "sample_id": sample.sample_id,
+                            "disagreement_std": sample_dis,
+                            "reward": float(sample.reward),
+                            "boundary_margin": boundary,
+                            "visit_count": int(visits.get(sample.sample_id, 0)),
+                            "metadata": meta,
+                        }
+                    )
+            if al_items:
+                selected = self.active_selector.select_topk(
+                    al_items, k=self.config.active_learning_topk
+                )
+                active_learning_candidates = [c.model_dump() for c in selected]
+
+        # 5. Evaluate candidate across benchmark suite
         resolved_candidate = candidate_report
         if resolved_candidate is None and candidate_evaluator is not None:
             resolved_candidate = candidate_evaluator(candidate_weights_id, round_idx)
@@ -239,7 +283,7 @@ class RLRSIClosedLoopOrchestrator:
                 agent_fix_hint="Supply a 50-scenario BenchReport or evaluator callback.",
             )
 
-        # 4. Monotonic 4-condition gate + fail-closed rollback + quarantine manifest
+        # 6. Monotonic 4-condition gate + fail-closed rollback + quarantine manifest
         promo = evaluate_monotonic_promotion(
             baseline=self.baseline_report,
             candidate=resolved_candidate,
@@ -277,6 +321,8 @@ class RLRSIClosedLoopOrchestrator:
             hacking_report=hacking_report,
             mined_pair_count=len(mined_records),
             mined_pairs=mined_records,
+            active_learning_candidates=active_learning_candidates,
+            ensemble_jev_result=ensemble_jev_result,
             grpo_summary=grpo_summary,
             promotion_result=promo,
             promoted=promo.promoted,
@@ -292,5 +338,8 @@ class RLRSIClosedLoopOrchestrator:
             probe.log_scalar("rl/rsi/rolled_back", float(rolled_back))
             probe.log_scalar("rl/rsi/quarantine_count", float(len(promo.quarantine)))
             probe.log_scalar("rl/rsi/overall_candidate", float(resolved_candidate.overall_score))
+            probe.log_scalar(
+                "rl/rsi/active_learning_count", float(len(active_learning_candidates))
+            )
 
         return summary

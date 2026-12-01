@@ -230,34 +230,36 @@ def handle_lora_train(
 
     skipped_steps = 0
     if config.loss_mode == "grpo":
-        from synapse.rl.flow_grpo import FlowGRPOConfig, FlowGRPOTrainer
-        from synapse.rl.hacking_detector import RewardHackingDetector
-        from synapse.rl.reward_scheduler import SelfPacedRewardScheduler
+        from synapse.rl.flow_grpo import run_flow_grpo_training
 
-        grpo_cfg = FlowGRPOConfig(
+        grpo_out = run_flow_grpo_training(
+            category=config.category,
+            rank=config.rank,
+            steps=config.max_steps,
             group_size=max(2, int(params.get("group_size", 2))),
             rollout_steps=max(2, int(params.get("rollout_steps", 2))),
+            clip_eps=float(params.get("clip_eps", 0.2)),
+            kl_coef=float(params.get("kl_coef", 0.01)),
             lr=config.lr_spatial,
+            seed=int(params.get("seed", 42)),
+            enable_hacking_guard=bool(params.get("enable_hacking_guard", True)),
+            output_dir=output_dir,
+            lora_config=config,
+            model=model,
+            backbone_kind=backbone_kind,
+            lora_trainer=trainer,
         )
-        grpo = FlowGRPOTrainer(
-            grpo_cfg,
-            scheduler=SelfPacedRewardScheduler(),
-            hacking_detector=RewardHackingDetector(),
-        )
-        grpo_results = grpo.run_steps(model, steps=config.max_steps)
-        step = len(grpo_results)
-        skipped_steps = sum(1 for r in grpo_results if r.skipped)
-        final_loss = float(grpo_results[-1].loss)
+        step = int(grpo_out["steps_completed"])
+        skipped_steps = int(grpo_out["skipped_steps"])
+        final_loss = float(grpo_out["final_loss"])
+        weights_path = Path(grpo_out["weights_path"])
     else:
         # Training loop over shard data — cycle shards until config.max_steps is reached
         step, final_loss = run_lora_shard_training(trainer, model, shard_paths, config.max_steps)
-
-    trainer.flush_gradients(model)
-
-    # Export checkpoint
-    weights_path = trainer.export_checkpoint(
-        model, output_dir / "adapter_model.safetensors",
-    )
+        trainer.flush_gradients(model)
+        weights_path = trainer.export_checkpoint(
+            model, output_dir / "adapter_model.safetensors",
+        )
 
     return {
         "output_paths": {"weights_dir": str(output_dir)},
