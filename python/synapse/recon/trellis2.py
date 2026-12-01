@@ -314,17 +314,37 @@ class MockTrellis2Backend(Trellis2Transport):
 
 
 class FoundaryTrellis2Backend(Trellis2Transport):
-    """TRELLIS.2 transport via the foundary container service.
+    """TRELLIS.2 transport via Foundary / ``dervgen_serving`` ``trellis`` endpoint."""
 
-    Submits reconstruction requests to the ``trellis`` service
-    endpoint (v2 API) registered in the foundary container.
-
-    Args:
-        foundary_url: Base URL of the foundary container.
-    """
-
-    def __init__(self, foundary_url: str = "") -> None:
+    def __init__(
+        self,
+        foundary_url: str = "",
+        *,
+        control_url: str = "",
+        serving_url: str = "",
+        transport: Any = None,
+        allow_loopback: bool = False,
+        timeout_seconds: float = 300.0,
+    ) -> None:
         self._url = foundary_url
+        self._control_url = control_url
+        self._serving_url = serving_url
+        self._transport = transport
+        self._allow_loopback = allow_loopback
+        self._timeout = timeout_seconds
+
+    def _build_transport(self) -> Any:
+        from synapse.bridge.foundary_client import HttpFoundaryTransport
+
+        if self._transport is not None:
+            return self._transport
+        return HttpFoundaryTransport(
+            base_url=self._url,
+            control_url=self._control_url,
+            serving_url=self._serving_url,
+            allow_loopback=self._allow_loopback,
+            timeout_seconds=self._timeout,
+        )
 
     def reconstruct(
         self,
@@ -333,24 +353,110 @@ class FoundaryTrellis2Backend(Trellis2Transport):
         prompts: list[str] | None = None,
         topology_hint: TopologyPolicy = TopologyPolicy.STRICT,
     ) -> Trellis2Result:
-        """Submit reconstruction job to foundary.
+        """Submit reconstruction request to ``dervgen_serving`` ``trellis`` endpoint."""
+        if keyframes.ndim != 4 or keyframes.shape[3] != 3:
+            raise ContractValidationError(
+                f"Expected [K, H, W, 3] keyframes, got shape {keyframes.shape}.",
+                agent_fix_hint="Provide keyframes as [K, H, W, 3] uint8 sRGB array.",
+            )
 
-        Raises:
-            BackendUnavailableError: Always — not yet implemented.
-        """
-        raise BackendUnavailableError(
-            "FoundaryTrellis2Backend.reconstruct not yet "
-            "connected to live endpoint.",
-            agent_fix_hint=(
-                "Use MockTrellis2Backend for testing, or "
-                "configure foundary_url to point at a running "
-                "trellis v2 service."
-            ),
+        from synapse.bridge.foundary_client import (
+            FoundaryClient,
+            decode_foundary_ndarray,
+            encode_foundary_ndarray,
+        )
+
+        client = FoundaryClient(self._build_transport())
+        resp = client.infer(
+            "trellis",
+            inputs={
+                "keyframes": encode_foundary_ndarray(np.asarray(keyframes, dtype=np.uint8)),
+                "prompts": list(prompts or []),
+            },
+            params={"topology_hint": topology_hint.value},
+            timeout_seconds=self._timeout,
+        )
+        outputs = resp.outputs
+        if "vertices" not in outputs or "faces" not in outputs:
+            raise BackendUnavailableError(
+                "TRELLIS serving response missing 'vertices' or 'faces'.",
+                agent_fix_hint="Inspect dervgen_serving trellis adapter response payload.",
+            )
+
+        vertices = decode_foundary_ndarray(outputs["vertices"], dtype=np.float32)
+        faces = decode_foundary_ndarray(outputs["faces"], dtype=np.int32)
+        normals = (
+            decode_foundary_ndarray(outputs["normals"], dtype=np.float32)
+            if outputs.get("normals") is not None
+            else None
+        )
+        uvs = (
+            decode_foundary_ndarray(outputs["uvs"], dtype=np.float32)
+            if outputs.get("uvs") is not None
+            else None
+        )
+        mesh = MeshGeometry(vertices=vertices, faces=faces, normals=normals, uvs=uvs)
+
+        raw_pbr = outputs.get("pbr_maps") or {}
+        if isinstance(raw_pbr, dict) and "albedo" in raw_pbr:
+            base_color = decode_foundary_ndarray(raw_pbr["albedo"], dtype=np.float32)
+            h_tex, w_tex = int(base_color.shape[0]), int(base_color.shape[1])
+            roughness = (
+                np.squeeze(decode_foundary_ndarray(raw_pbr["roughness"], dtype=np.float32))
+                if "roughness" in raw_pbr
+                else np.full((h_tex, w_tex), 0.5, dtype=np.float32)
+            )
+            metallic = (
+                np.squeeze(decode_foundary_ndarray(raw_pbr["metallic"], dtype=np.float32))
+                if "metallic" in raw_pbr
+                else np.zeros((h_tex, w_tex), dtype=np.float32)
+            )
+            opacity = (
+                np.squeeze(decode_foundary_ndarray(raw_pbr["opacity"], dtype=np.float32))
+                if "opacity" in raw_pbr
+                else np.ones((h_tex, w_tex), dtype=np.float32)
+            )
+            normal_map = (
+                decode_foundary_ndarray(raw_pbr["normal_map"], dtype=np.float32)
+                if "normal_map" in raw_pbr
+                else None
+            )
+        else:
+            base_color = np.full((8, 8, 3), 0.7, dtype=np.float32)
+            roughness = np.full((8, 8), 0.5, dtype=np.float32)
+            metallic = np.zeros((8, 8), dtype=np.float32)
+            opacity = np.ones((8, 8), dtype=np.float32)
+            normal_map = None
+
+        pbr_maps = OVoxelPBRMaps(
+            base_color=base_color,
+            roughness=roughness,
+            metallic=metallic,
+            opacity=opacity,
+            normal_map=normal_map,
+            metadata={"backend": "foundary_trellis"},
+        )
+        policy_raw = str(outputs.get("topology_policy", topology_hint.value)).lower()
+        resolved_policy = (
+            TopologyPolicy.OPEN_SURFACE_ALLOWED
+            if policy_raw == "open_surface_allowed" or bool(outputs.get("open_surface", False))
+            else topology_hint
+        )
+        return Trellis2Result(
+            mesh=mesh,
+            pbr_maps=pbr_maps,
+            topology_policy=resolved_policy,
+            confidence=float(outputs.get("confidence", 0.9)),
+            metadata={"backend": "foundary_trellis", "elapsed_seconds": resp.elapsed_seconds},
         )
 
     def is_available(self) -> bool:
-        """Return ``False`` — live endpoint not yet connected."""
-        return False
+        """Return ``True`` when the configured Foundary/serving endpoint responds cleanly."""
+        try:
+            transport = self._build_transport()
+            return bool(transport.is_available())
+        except Exception:
+            return False
 
 
 # ---------------------------------------------------------------------------
