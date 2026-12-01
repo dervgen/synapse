@@ -17,6 +17,7 @@
 #include <string>
 #include <string_view>
 
+#include <aether/fs/memory_mapped_file.h>
 #include <aether/pal/shared_memory.h>
 
 namespace synapse::inspector {
@@ -106,7 +107,7 @@ class InspectorShmServer {
   void close() noexcept;
 
   /// @brief Whether the SHM region is currently open.
-  [[nodiscard]] bool isOpen() const noexcept { return shm_.isValid(); }
+  [[nodiscard]] bool isOpen() const noexcept { return shm_.isValid() || mmap_file_.isOpen(); }
 
   /// @brief Begin frame writing: transitions Seqlock counter to odd (writing in progress).
   void beginFrame() noexcept;
@@ -139,10 +140,19 @@ class InspectorShmServer {
   [[nodiscard]] uint32_t generation() const noexcept { return generation_; }
 
   /// @brief Total SHM size in bytes for the current resolution.
-  [[nodiscard]] size_t totalSize() const noexcept { return shm_.size(); }
+  [[nodiscard]] size_t totalSize() const noexcept {
+    return mmap_file_.isOpen() ? static_cast<size_t>(mmap_file_.size()) : shm_.size();
+  }
 
  private:
+  [[nodiscard]] InspectorShmHeader* headerMut() noexcept;
+  [[nodiscard]] const InspectorShmHeader* header() const noexcept;
+  [[nodiscard]] uint8_t* byteAt(size_t offset) noexcept;
+  [[nodiscard]] const uint8_t* byteAt(size_t offset) const noexcept;
+  void initializeHeader(uint32_t width, uint32_t height, size_t requiredSize) noexcept;
+
   aether::pal::SharedMemory shm_;
+  aether::fs::MemoryMappedFile mmap_file_;
   uint32_t width_ = 0;
   uint32_t height_ = 0;
   uint32_t staging_idx_ = 0;

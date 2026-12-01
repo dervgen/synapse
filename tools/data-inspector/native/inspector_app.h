@@ -1,12 +1,13 @@
 #pragma once
 /// @file inspector_app.h
-/// @brief Data Inspector native application — headless diagnostic rasterizer + SHM.
+/// @brief Data Inspector native application — headless diagnostic controller & SHM.
 ///
-/// Loads an InspectionBundle manifest, renders diagnostic viewport frames
-/// (Lit, Wireframe, WorldNormal, UV, Depth, Cryptomatte, Albedo, Motion) into a
-/// triple-buffered shared memory region via @aether//pal:shm with strict Seqlock,
-/// and processes JSON-RPC commands over stdin without exceptions.
+/// Loads an InspectionBundle manifest, delegates mesh/EXR I/O and CPU
+/// rasterization to focused helpers, publishes frames via triple-buffered
+/// @aether//pal:shm / @aether//fs, and handles JSON-RPC commands over stdin.
 
+#include "inspector_mesh_io.h"
+#include "inspector_rasterizer.h"
 #include "inspector_shm_server.h"
 
 #include <atomic>
@@ -18,19 +19,6 @@
 #include <vector>
 
 namespace synapse::inspector {
-
-/// @brief Debug view modes supported by the inspector.
-enum class DebugViewMode : uint8_t {
-  kLit = 0,                ///< Diagnostic lit shading view (default).
-  kWireframe = 1,          ///< Wireframe mesh / grid overlay.
-  kNormal = 2,             ///< World-space normal visualisation.
-  kUv = 3,                 ///< UV coordinate visualisation.
-  kDepth = 4,              ///< Camera linear depth visualisation.
-  kCryptomatte = 5,        ///< Entity ID segmentation mask visualisation.
-  kAlbedo = 6,             ///< Base color / diffuse reflectance visualisation.
-  kMotion = 7,             ///< Screen-space velocity / motion flow visualisation.
-  kRoughnessMetallic = 8,  ///< Roughness (R) / Metallic (G) PBR AOV visualisation.
-};
 
 /// @brief Configuration for the inspector native process.
 struct InspectorConfig {
@@ -47,39 +35,6 @@ struct InspectorConfig {
 };
 
 struct StdinQueueState;
-
-/// @brief Simple CPU mesh container for wireframe & AOV rasterisation.
-struct InspectorMesh {
-  std::vector<float> vertices;      ///< 3 floats per vertex (x, y, z)
-  std::vector<uint32_t> faces;      ///< 3 vertex indices per triangle
-  std::vector<float> faceNormals;   ///< 3 floats per triangle face normal
-  std::vector<float> uvs;           ///< 2 floats per vertex (u, v) (optional)
-  std::vector<float> albedoColors;  ///< 3 floats per vertex or face (RGB) (optional)
-};
-
-/// @brief Named mesh entity slot (e.g. source, animation, reconstructed).
-struct MeshEntity {
-  std::string name;          ///< Entity identifier ("source", "animation", "reconstructed")
-  std::string filePath;      ///< Relative or resolved path to model asset
-  InspectorMesh mesh;        ///< Geometry container
-  bool visible = true;       ///< Independent visibility toggle
-  size_t submeshCount = 1;   ///< Submesh partition count
-  size_t materialCount = 1;  ///< Material slot count
-};
-
-/// @brief Decoded 15-channel FGPP OpenEXR AOV container.
-struct FgppAovData {
-  uint32_t width = 0;
-  uint32_t height = 0;
-  std::vector<float> radiance;           ///< 3 floats/px (DirectRadiance R, G, B)
-  std::vector<float> depth;              ///< 1 float/px (CameraLinearDepth Z in meters)
-  std::vector<float> normal;             ///< 3 floats/px (WorldNormal X, Y, Z)
-  std::vector<float> motion;             ///< 2 floats/px (MotionVector X, Y)
-  std::vector<float> baseColor;          ///< 3 floats/px (BaseColor R, G, B)
-  std::vector<float> roughnessMetallic;  ///< 2 floats/px (Roughness, Metallic)
-  std::vector<uint32_t> cryptomatte;     ///< 1 u32/px (Cryptomatte ID)
-  bool hasData = false;
-};
 
 /// @brief Main application class for the Data Inspector native process.
 class InspectorApp {
@@ -146,27 +101,13 @@ class InspectorApp {
   std::string active_tab_ = "source";
   uint32_t current_frame_ = 0;
 
-  // Multi-entity mesh slots (source, animation, reconstructed).
   std::vector<MeshEntity> entities_;
-
-  // Active primary mesh container (for backward compatibility with tests/view).
   InspectorMesh mesh_;
   bool has_custom_mesh_ = false;
-
-  // Persistent depth buffer to eliminate heap reallocation per frame at 60 Hz.
   std::vector<float> z_buffer_;
+  CameraState camera_;
 
-  // Camera orbit/pan/zoom state.
-  float orbit_yaw_ = 0.4f;
-  float orbit_pitch_ = 0.35f;
-  float orbit_distance_ = 3.5f;
-  float pan_x_ = 0.0f;
-  float pan_y_ = 0.0f;
-
-  // 15-channel FGPP AOV container.
   FgppAovData fgpp_aov_;
-
-  // AOV overlay from loaded .exr file (backward compatibility).
   std::vector<float> exr_aov_data_;
   uint32_t exr_aov_width_ = 0;
   uint32_t exr_aov_height_ = 0;
