@@ -61,6 +61,7 @@ status: active
 | [archive/plans/PLAN-M51-M52-POST-H10-STRATEGIC-GOVERNANCE-AND-BENCH.md](archive/plans/PLAN-M51-M52-POST-H10-STRATEGIC-GOVERNANCE-AND-BENCH.md) | Guide | active | synapse |
 | [plans/PLAN-M53-M54-TECH-DEBT-VERIFICATION-AND-REMEDIATION.md](plans/PLAN-M53-M54-TECH-DEBT-VERIFICATION-AND-REMEDIATION.md) | Guide | active | synapse, tech-debt, governance, plan, remediation |
 | [plans/PLAN-M61-M63-UPSTREAM-REUSE-AND-DEDUPLICATION.md](plans/PLAN-M61-M63-UPSTREAM-REUSE-AND-DEDUPLICATION.md) | Guide | active | synapse, fulgur, caelum-core, aether, reuse, deduplication, plan |
+| [plans-and-audits-index.md](plans-and-audits-index.md) | Index | active | synapse, index |
 | [plans/PLAN-M65-M70-RL-AUGMENTED-LORA-TRAINING.md](plans/PLAN-M65-M70-RL-AUGMENTED-LORA-TRAINING.md) | Guide | active | synapse, rl, lora, rsi, physics, plan |
 | [plans/PLAN-TRACEBOARD-PYTHON-AND-SYNAPSE.md](plans/PLAN-TRACEBOARD-PYTHON-AND-SYNAPSE.md) | Guide | active | synapse, traceboard, observability |
 | [archive/plans/PLAN-TRACEBOARD-REMEDIATION-AND-HARDENING.md](archive/plans/PLAN-TRACEBOARD-REMEDIATION-AND-HARDENING.md) | Guide | active | synapse, traceboard, observability, aether, plan, remediation |
@@ -71,4 +72,4 @@ status: active
 | [SYN-RFC-0070-RL-AUGMENTED-LORA-TRAINING.md](SYN-RFC-0070-RL-AUGMENTED-LORA-TRAINING.md) | RFC | active | synapse, rl, lora, rsi, training |
 | [WIRE_CONTRACTS.md](WIRE_CONTRACTS.md) | Guide | active | synapse |
 
-> 本索引由 OKF Index Generator 自动生成，共 59 篇文档。
+> 本索引由 OKF Index Generator 自动生成，共 60 篇文档。
