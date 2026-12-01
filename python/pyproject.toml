@@ -22,6 +22,9 @@ gpu = [
     "torchvision",
     "pillow>=9.5.0",
 ]
+geo = [
+    "aether-py>=0.9.1",
+]
 
 [project.scripts]
 dervgen-serving = "dervgen_serving.server:main"

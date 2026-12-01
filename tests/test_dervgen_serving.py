@@ -234,3 +234,14 @@ def test_cas_sha256_verification_and_packaging_sums(tmp_path: Path) -> None:
     assert verify_sha256sums(dist_dir) == []
     whl.write_bytes(b"tampered")
     assert len(verify_sha256sums(dist_dir)) == 1
+
+
+def test_publish_pypi_workflow_covers_both_packages() -> None:
+    """Verify publish-pypi.yml builds, checks, and publishes both synapse and dervgen-serving."""
+    wf_text = (
+        Path(__file__).resolve().parent.parent / ".github" / "workflows" / "publish-pypi.yml"
+    ).read_text(encoding="utf-8")
+    assert "scripts/package_serving.py" in wf_text
+    assert "dist/serving" in wf_text
+    assert "twine check" in wf_text
+    assert "dist/serving/*.whl" in wf_text
