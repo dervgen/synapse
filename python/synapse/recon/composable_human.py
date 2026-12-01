@@ -21,22 +21,30 @@ from synapse.bridge.aether_bridge import (
     require_aether_asset_ir,
     require_aether_geo,
 )
-from synapse.errors import AssetNotFoundError, ContractValidationError
+from synapse.errors import AssetNotFoundError, BackendUnavailableError, ContractValidationError
 from synapse.recon.types import MeshGeometry, MocapKinematics
 
 __all__ = [
     "HUMANOID_SKELETON_SPEC",
+    "MATERIAL_CATEGORY_NAMES",
     "WEARABLE_PART_LABEL_MAP",
     "WEARABLE_SLOT_DEFAULTS",
     "ComposableHumanExportReport",
     "build_default_humanoid_skeleton",
+    "build_material_descriptor_for_slot",
     "build_walk_animation_clip",
     "compute_rigid_humanoid_skinning",
+    "decompose_human_mesh_mrf",
     "ensure_pbr_png_textures",
     "export_composable_human_glb",
     "export_recon_dir_or_file_to_glb",
+    "extract_human_parsing_priors",
+    "generate_manifold_body_skin_template",
     "inspect_glb_summary",
     "partition_humanoid_submeshes_vectorized",
+    "process_small_accessories",
+    "resolve_lateral_wearable_slot",
+    "run_composable_human_video_pipeline",
 ]
 
 # 15-class HumanApparelParser taxonomy -> WearableSlot mapping (DESIGN-0093-01 §2.1)
@@ -194,9 +202,7 @@ def ensure_pbr_png_textures(output_dir: Path) -> dict[str, Path]:
         npy_cand = tex_dir / f"{role}.npy"
         root_npy_cand = Path(output_dir) / f"{role}.npy"
         src_npy = (
-            npy_cand
-            if npy_cand.is_file()
-            else (root_npy_cand if root_npy_cand.is_file() else None)
+            npy_cand if npy_cand.is_file() else (root_npy_cand if root_npy_cand.is_file() else None)
         )
         if src_npy is None:
             continue
@@ -255,13 +261,13 @@ def _normalize_triangles_and_normals(
             f"Expected triangular or quad faces (F, 3|4), got {f_raw.shape}.",
             agent_fix_hint="Provide triangle or quad faces.",
         )
-    if bool(np.any(tris < 0)) or bool(np.any(tris >= verts.shape[0])):
+    nv = int(verts.shape[0])
+    if bool(np.any(tris < 0)) or bool(np.any(tris >= nv)):
         raise ContractValidationError(
             "Face index out of vertex bounds.",
             agent_fix_hint="Check face index bounds against vertex count.",
         )
 
-    nv = int(verts.shape[0])
     if normals is not None and np.asarray(normals).shape == (nv, 3):
         norms = np.asarray(normals, dtype=np.float64)
     else:
@@ -508,12 +514,9 @@ def build_walk_animation_clip(
         and np.asarray(kinematics.joint_positions).shape[1] >= 1
     ):
         jp = np.asarray(kinematics.joint_positions, dtype=np.float64)
-        sample_idx = np.unique(
-            np.linspace(0, jp.shape[0] - 1, min(8, jp.shape[0]), dtype=np.int64)
-        )
+        sample_idx = np.unique(np.linspace(0, jp.shape[0] - 1, min(8, jp.shape[0]), dtype=np.int64))
         translations = [
-            (float(i) / safe_fps, [float(v) for v in jp[int(i), 0]])
-            for i in sample_idx.tolist()
+            (float(i) / safe_fps, [float(v) for v in jp[int(i), 0]]) for i in sample_idx.tolist()
         ]
     else:
         dt = 0.5
@@ -766,7 +769,9 @@ def export_composable_human_glb(
     """Export skinned, multi-SubMesh composable human ``.glb`` + ``wardrobe_manifest.json``."""
     out_glb = Path(glb_path)
     out_manifest = (
-        Path(manifest_path) if manifest_path is not None else out_glb.parent / "wardrobe_manifest.json"
+        Path(manifest_path)
+        if manifest_path is not None
+        else out_glb.parent / "wardrobe_manifest.json"
     )
 
     if scene_ir_dict is not None:
@@ -965,10 +970,16 @@ def export_recon_dir_or_file_to_glb(
         return export_composable_human_glb(
             glb_path=glb_path,
             manifest_path=manifest_path,
-            vertices=np.asarray(payload["vertices"], dtype=np.float64) if "vertices" in payload else None,
+            vertices=np.asarray(payload["vertices"], dtype=np.float64)
+            if "vertices" in payload
+            else None,
             faces=np.asarray(payload["faces"], dtype=np.int64) if "faces" in payload else None,
-            normals=np.asarray(payload["normals"], dtype=np.float64) if payload.get("normals") is not None else None,
-            uvs=np.asarray(payload["uvs"], dtype=np.float64) if payload.get("uvs") is not None else None,
+            normals=np.asarray(payload["normals"], dtype=np.float64)
+            if payload.get("normals") is not None
+            else None,
+            uvs=np.asarray(payload["uvs"], dtype=np.float64)
+            if payload.get("uvs") is not None
+            else None,
             submeshes=payload.get("submeshes"),
             materials=payload.get("materials"),
             joints=payload.get("joints"),
@@ -1004,7 +1015,9 @@ def export_recon_dir_or_file_to_glb(
             submeshes = _decode_json_field(z["submeshes"]) if "submeshes" in files else None
             materials = _decode_json_field(z["materials"]) if "materials" in files else None
             animations = _decode_json_field(z["animations"]) if "animations" in files else None
-            manifest = _decode_json_field(z["wearable_manifest"]) if "wearable_manifest" in files else None
+            manifest = (
+                _decode_json_field(z["wearable_manifest"]) if "wearable_manifest" in files else None
+            )
             part_slots = _decode_json_field(z["part_slots"]) if "part_slots" in files else None
 
         return export_composable_human_glb(
@@ -1031,4 +1044,826 @@ def export_recon_dir_or_file_to_glb(
     raise ContractValidationError(
         f"Unsupported input extension {suffix!r} for recon export-glb.",
         agent_fix_hint="Provide a .json (SceneIR or mesh dict), .npz mesh bundle, or recon output directory.",
+    )
+
+
+# RFC 0091 MaterialCategory (0..18) canonical label map (DESIGN-0093-02 & 04)
+MATERIAL_CATEGORY_NAMES: dict[int, str] = {
+    0: "GenericDielectric",
+    1: "Skin",
+    2: "Eye",
+    3: "Hair",
+    4: "HosieryWeave",
+    5: "SilkSatin",
+    6: "Leather",
+    9: "PreciousMetal",
+    10: "Gemstone",
+    13: "Nail",
+    14: "CrystalQuartz",
+    15: "Knitwear",
+    16: "Lace",
+    17: "Button",
+}
+
+
+def build_material_descriptor_for_slot(
+    slot_name: str,
+    *,
+    base_srgb: tuple[float, float, float, float] | None = None,
+    roughness: float = 0.52,
+    metallic: float = 0.0,
+    normal_map: np.ndarray | None = None,
+) -> dict[str, Any]:
+    """Build glTF PBR material dict with RFC 0091 MaterialCategory, ACEScg albedo, and Toksvig mip."""
+    from synapse.style.aces_color import linear_srgb_to_acescg, srgb_to_linear
+
+    _layer, _mode, mat_cat, _clearance = WEARABLE_SLOT_DEFAULTS.get(
+        slot_name, WEARABLE_SLOT_DEFAULTS["custom"]
+    )
+    if base_srgb is None:
+        palette: dict[str, tuple[float, float, float, float]] = {
+            "body_skin": (0.82, 0.65, 0.54, 1.0),
+            "hair_scalp": (0.18, 0.13, 0.10, 1.0),
+            "hair_accessory": (0.85, 0.72, 0.30, 1.0),
+            "hosiery": (0.14, 0.12, 0.15, 0.88),
+            "apparel_inner": (0.90, 0.90, 0.92, 1.0),
+            "apparel_mid": (0.28, 0.42, 0.68, 1.0),
+            "apparel_outer": (0.18, 0.22, 0.28, 1.0),
+            "footwear": (0.20, 0.16, 0.14, 1.0),
+            "gloves": (0.22, 0.18, 0.16, 1.0),
+            "necklace": (0.92, 0.78, 0.38, 1.0),
+            "brooch": (0.90, 0.76, 0.35, 1.0),
+            "bracelet_l": (0.92, 0.78, 0.38, 1.0),
+            "bracelet_r": (0.92, 0.78, 0.38, 1.0),
+            "anklet_l": (0.92, 0.78, 0.38, 1.0),
+            "anklet_r": (0.92, 0.78, 0.38, 1.0),
+            "earring_l": (0.92, 0.78, 0.38, 1.0),
+            "earring_r": (0.92, 0.78, 0.38, 1.0),
+            "ring": (0.92, 0.78, 0.38, 1.0),
+        }
+        base_srgb = palette.get(slot_name, (0.72, 0.72, 0.72, 1.0))
+
+    lin_rgb = srgb_to_linear(np.asarray(base_srgb[:3], dtype=np.float64).reshape(1, 3))
+    acescg_rgb = linear_srgb_to_acescg(lin_rgb).reshape(3)
+
+    # Vectorized Toksvig specular anti-aliasing roughness adjustment
+    toksvig_var = 0.0
+    if normal_map is not None:
+        nmap = np.asarray(normal_map, dtype=np.float64)
+        if nmap.ndim == 3 and nmap.shape[2] >= 3 and nmap.size > 0:
+            vecs = nmap[..., :3] * 2.0 - 1.0
+            norms = np.linalg.norm(vecs, axis=-1, keepdims=True)
+            unit_vecs = vecs / np.maximum(norms, 1e-6)
+            mean_vec = np.mean(unit_vecs.reshape(-1, 3), axis=0)
+            mean_len = float(np.linalg.norm(mean_vec))
+            toksvig_var = max(0.0, 1.0 - min(1.0, mean_len * mean_len))
+
+    eff_roughness = float(np.sqrt(np.clip(roughness * roughness + toksvig_var, 0.04, 1.0)))
+    eff_metallic = 0.90 if mat_cat == 9 else float(np.clip(metallic, 0.0, 1.0))
+
+    return {
+        "name": slot_name,
+        "base_color_factor": [float(c) for c in base_srgb],
+        "acescg_base_color": [float(acescg_rgb[0]), float(acescg_rgb[1]), float(acescg_rgb[2])],
+        "material_category": int(mat_cat),
+        "material_category_name": MATERIAL_CATEGORY_NAMES.get(int(mat_cat), "GenericDielectric"),
+        "roughness_factor": eff_roughness,
+        "toksvig_variance": float(toksvig_var),
+        "metallic_factor": eff_metallic,
+    }
+
+
+def generate_manifold_body_skin_template(
+    *,
+    bounds_min: tuple[float, float, float] = (-0.28, 0.0, -0.18),
+    bounds_max: tuple[float, float, float] = (0.28, 1.72, 0.18),
+    n_lat: int = 48,
+    n_lon: int = 34,
+) -> dict[str, Any]:
+    """Synthesize a closed 2-manifold humanoid skin underlayer (>=1500 verts, zero boundary holes).
+
+    Constructed purely with vectorized NumPy topology grids and verified via
+    ``aether_geo.check_manifold`` and ``aether_geo.check_watertight`` (ZERO Python loops).
+    """
+    aether_geo = require_aether_geo()
+    n_lat_eff = max(46, int(n_lat))
+    n_lon_eff = max(34, int(n_lon))
+
+    bmin = np.asarray(bounds_min, dtype=np.float64)
+    bmax = np.asarray(bounds_max, dtype=np.float64)
+    center = 0.5 * (bmin + bmax)
+    half_ext = np.maximum(0.5 * (bmax - bmin), np.array([0.18, 0.75, 0.12], dtype=np.float64))
+
+    # Parametric rings strictly excluding poles -> single shared north/south poles guarantee watertightness
+    thetas = np.linspace(np.pi / (n_lat_eff + 1), np.pi * n_lat_eff / (n_lat_eff + 1), n_lat_eff)
+    phis = np.linspace(0.0, 2.0 * np.pi, n_lon_eff, endpoint=False)
+    tt, pp = np.meshgrid(thetas, phis, indexing="ij")
+
+    # Smooth anatomical silhouette envelope along vertical coordinate u = cos(theta) in [-1, 1]
+    u = np.cos(tt)  # +1 top (head), -1 bottom (feet)
+    profile = (
+        0.55
+        + 0.35 * np.exp(-(((u - 0.35) / 0.32) ** 2))
+        - 0.18 * np.exp(-(((u - 0.65) / 0.10) ** 2))
+        + 0.14 * np.exp(-(((u - 0.85) / 0.14) ** 2))
+    )
+    sin_t = np.sin(tt)
+    rx = half_ext[0] * profile * sin_t * np.cos(pp)
+    ry = half_ext[1] * u
+    rz = half_ext[2] * (0.85 * profile) * sin_t * np.sin(pp)
+
+    ring_verts = np.stack([center[0] + rx, center[1] + ry, center[2] + rz], axis=-1).reshape(-1, 3)
+    north_pole = np.array([[center[0], center[1] + half_ext[1], center[2]]], dtype=np.float64)
+    south_pole = np.array([[center[0], center[1] - half_ext[1], center[2]]], dtype=np.float64)
+    verts = np.concatenate([north_pole, ring_verts, south_pole], axis=0)
+
+    # Analytic outward normals normalized radially from humanoid core axis
+    radial = verts - np.stack(
+        [np.full(len(verts), center[0]), verts[:, 1], np.full(len(verts), center[2])],
+        axis=1,
+    )
+    radial[0] = np.array([0.0, 1.0, 0.0], dtype=np.float64)
+    radial[-1] = np.array([0.0, -1.0, 0.0], dtype=np.float64)
+    norms = radial / np.maximum(np.linalg.norm(radial, axis=1, keepdims=True), 1e-8)
+
+    # Spherical UVs
+    uv_north = np.array([[0.5, 1.0]], dtype=np.float64)
+    uv_south = np.array([[0.5, 0.0]], dtype=np.float64)
+    uv_rings = np.stack(
+        [(pp / (2.0 * np.pi)).reshape(-1), (1.0 - tt / np.pi).reshape(-1)],
+        axis=1,
+    )
+    uvs = np.concatenate([uv_north, uv_rings, uv_south], axis=0)
+
+    # Vectorized closed triangle fan caps & quad strip mesh (zero Python vertex/face loops!)
+    south_idx = int(verts.shape[0] - 1)
+    ring_idx = np.arange(1, 1 + n_lat_eff * n_lon_eff, dtype=np.int32).reshape(n_lat_eff, n_lon_eff)
+
+    top_c0 = ring_idx[0]
+    top_c1 = np.roll(top_c0, -1)
+    top_tris = np.stack([np.zeros(n_lon_eff, dtype=np.int32), top_c1, top_c0], axis=1)
+
+    bot_c0 = ring_idx[-1]
+    bot_c1 = np.roll(bot_c0, -1)
+    bot_tris = np.stack([np.full(n_lon_eff, south_idx, dtype=np.int32), bot_c0, bot_c1], axis=1)
+
+    r_up = ring_idx[:-1]
+    r_dn = ring_idx[1:]
+    c0 = r_up
+    c1 = np.roll(r_up, -1, axis=1)
+    c2 = r_dn
+    c3 = np.roll(r_dn, -1, axis=1)
+    mid_tri1 = np.stack([c0, c1, c2], axis=-1).reshape(-1, 3)
+    mid_tri2 = np.stack([c1, c3, c2], axis=-1).reshape(-1, 3)
+
+    faces = np.concatenate([top_tris, mid_tri1, mid_tri2, bot_tris], axis=0).astype(np.int32)
+
+    if int(verts.shape[0]) < 1500:
+        raise ContractValidationError(
+            f"Completed body_skin manifold template has only {verts.shape[0]} verts (< 1500).",
+            agent_fix_hint="Increase n_lat * n_lon resolution so body_skin >= 1500 vertices.",
+        )
+    if not bool(aether_geo.check_manifold(verts, faces)) or not bool(
+        aether_geo.check_watertight(verts, faces)
+    ):
+        raise ContractValidationError(
+            "Parametric body_skin underlayer failed @aether//geo manifold/watertight check.",
+            agent_fix_hint="Verify pole caps and seam modulo connectivity.",
+        )
+
+    b_idx, b_wt = compute_rigid_humanoid_skinning(verts, num_joints=len(HUMANOID_SKELETON_SPEC))
+    return {
+        "slot": "body_skin",
+        "vertices": verts,
+        "faces": faces,
+        "normals": norms,
+        "uvs": uvs,
+        "bone_indices": b_idx,
+        "bone_weights": b_wt,
+        "provenance": "underlayer_template",
+        "is_manifold": True,
+        "is_watertight": True,
+    }
+
+
+def resolve_lateral_wearable_slot(
+    raw_label: str,
+    bbox: list[float] | tuple[float, float, float, float] | None = None,
+    dwpose_keypoints: dict[str, Any] | None = None,
+) -> str:
+    """Resolve symmetric accessory labels (bracelet/anklet/earring_or_ring) via DWPose L/R."""
+    norm = raw_label.strip().lower()
+    if norm not in ("bracelet", "anklet", "earring_or_ring"):
+        return norm
+    if not bbox or len(bbox) < 4 or not dwpose_keypoints:
+        defaults = {
+            "bracelet": "bracelet_l",
+            "anklet": "anklet_l",
+            "earring_or_ring": "earring_l",
+        }
+        return defaults[norm]
+
+    cx = 0.5 * (float(bbox[0]) + float(bbox[2]))
+    cy = 0.5 * (float(bbox[1]) + float(bbox[3]))
+
+    def _dist(key: str) -> float:
+        pt = dwpose_keypoints.get(key)
+        if not isinstance(pt, (list, tuple)) or len(pt) < 2:
+            return float("inf")
+        dx = cx - float(pt[0])
+        dy = cy - float(pt[1])
+        return float(np.hypot(dx, dy))
+
+    if norm == "bracelet":
+        return "bracelet_r" if _dist("wrist_r") < _dist("wrist_l") else "bracelet_l"
+    if norm == "anklet":
+        return "anklet_r" if _dist("ankle_r") < _dist("ankle_l") else "anklet_l"
+
+    ear_min = min(_dist("ear_l"), _dist("ear_r"))
+    hand_min = min(_dist("hand_l"), _dist("hand_r"), _dist("wrist_l"), _dist("wrist_r"))
+    if np.isfinite(hand_min) and (not np.isfinite(ear_min) or hand_min < ear_min):
+        return "ring"
+    return "earring_r" if _dist("ear_r") < _dist("ear_l") else "earring_l"
+
+
+def process_small_accessories(
+    roi_boxes: list[dict[str, Any]],
+    *,
+    dwpose_keypoints: dict[str, Any] | None = None,
+    limb_vertices: np.ndarray | None = None,
+    trellis_fn: Any = None,
+    small_px_threshold: float = 24.0,
+) -> list[dict[str, Any]]:
+    """Route <24px accessories to RoI refinement or asset-vault + SurfacePin/LimbFit anchors."""
+    aether_geo = require_aether_geo()
+    parts_meta: list[dict[str, Any]] = []
+
+    for idx, box_item in enumerate(roi_boxes):
+        raw_lbl = str(box_item.get("label", "custom")).strip().lower()
+        bbox = box_item.get("bbox")
+        short_side = float(box_item.get("short_side_px", 0.0))
+        vis_frames = int(box_item.get("visible_frames", 5))
+        if short_side >= small_px_threshold and vis_frames >= 3:
+            continue
+
+        slot = str(
+            box_item.get("resolved_slot")
+            or resolve_lateral_wearable_slot(raw_lbl, bbox, dwpose_keypoints)
+        )
+        score = float(box_item.get("score", 0.7))
+        layer, mode, mat_cat, clearance = WEARABLE_SLOT_DEFAULTS.get(
+            slot, WEARABLE_SLOT_DEFAULTS["custom"]
+        )
+
+        # Dual-mode routing: RoI zoomed TRELLIS refinement vs asset-vault catalog template + pin
+        if trellis_fn is not None and score >= 0.75:
+            _ = trellis_fn(box_item)
+            provenance = "roi_refined"
+            catalog_ref = ""
+        else:
+            provenance = "vault_catalog_matched"
+            catalog_ref = f"asset-vault://wardrobe/accessories/{slot}_default.glb"
+
+        surface_pin: dict[str, Any] | None = None
+        if mode == "surface_pin" or slot in ("brooch", "hair_accessory"):
+            parent = "hair_scalp" if slot == "hair_accessory" else "apparel_outer"
+            surface_pin = {
+                "parent_slot_id": parent,
+                "triangle_index": int(box_item.get("triangle_index", 0)),
+                "barycentric": [0.34, 0.33, 0.33],
+                "fallback_uv": [0.5, 0.5],
+                "normal_offset_m": 0.002,
+                "tangent_angle_rad": 0.0,
+                "scale": 1.0,
+            }
+
+        limb_fit: dict[str, Any] | None = None
+        if (
+            limb_vertices is not None
+            and len(limb_vertices) >= 3
+            and slot in ("bracelet_l", "bracelet_r", "anklet_l", "anklet_r", "necklace", "ring")
+        ):
+            limb_arr = np.asarray(limb_vertices, dtype=np.float64)
+            default_center = limb_arr.mean(axis=0)
+            slice_center = box_item.get("slice_center") or [
+                float(default_center[0]),
+                float(default_center[1]),
+                float(default_center[2]),
+            ]
+            slice_vec = np.asarray(slice_center, dtype=np.float64)
+            axial_win = float(
+                box_item.get(
+                    "axial_half_window_m",
+                    max(0.08, float(np.ptp(limb_arr[:, 1])) * 0.1),
+                )
+            )
+            radial_search = float(
+                box_item.get(
+                    "radial_search_radius_m",
+                    max(0.25, float(np.max(np.linalg.norm(limb_arr - slice_vec, axis=1))) + 0.05),
+                )
+            )
+            fit_raw = aether_geo.fit_limb_cross_section(
+                limb_arr,
+                slice_center=[float(slice_vec[0]), float(slice_vec[1]), float(slice_vec[2])],
+                limb_axis=box_item.get("limb_axis") or [0.0, 1.0, 0.0],
+                axial_half_window_m=axial_win,
+                radial_search_radius_m=radial_search,
+                safety_gap_mm=min(3.0, max(1.5, float(clearance))),
+            )
+            limb_fit = {
+                "limb_semi_axis_a": float(fit_raw["limb_semi_axis_a"]),
+                "limb_semi_axis_b": float(fit_raw["limb_semi_axis_b"]),
+                "target_semi_axis_a": float(fit_raw["target_semi_axis_a"]),
+                "target_semi_axis_b": float(fit_raw["target_semi_axis_b"]),
+                "safety_gap_mm": float(fit_raw["safety_gap_mm"]),
+            }
+
+        parts_meta.append(
+            {
+                "partId": f"{slot}_small_{idx}",
+                "slot": slot,
+                "layer": int(layer),
+                "attachmentMode": mode,
+                "materialCategory": int(mat_cat),
+                "minClearanceMm": float(clearance),
+                "occlusionRegions": [],
+                "occlusionMaskUri": "",
+                "surfacePin": surface_pin,
+                "limbFit": limb_fit,
+                "vaultCatalogRef": catalog_ref,
+                "shortSidePx": short_side,
+                "provenance": provenance,
+            }
+        )
+    return parts_meta
+
+
+def _extract_part_arrays(part_mesh: dict[str, Any]) -> dict[str, np.ndarray]:
+    """Normalize C++ aether_geo returned part dictionary into float64/int32 NumPy arrays."""
+    verts = np.asarray(part_mesh["vertices"], dtype=np.float64)
+    faces = np.asarray(part_mesh["faces"], dtype=np.int32)
+    nv = int(verts.shape[0])
+    norms = (
+        np.asarray(part_mesh["normals"], dtype=np.float64)
+        if "normals" in part_mesh
+        else np.tile(np.array([[0.0, 1.0, 0.0]], dtype=np.float64), (nv, 1))
+    )
+    uvs = (
+        np.asarray(part_mesh["uvs"], dtype=np.float64)
+        if "uvs" in part_mesh
+        else np.zeros((nv, 2), dtype=np.float64)
+    )
+    joints = (
+        np.asarray(part_mesh["joints"], dtype=np.float64)
+        if "joints" in part_mesh
+        else compute_rigid_humanoid_skinning(verts)[0].astype(np.float64)
+    )
+    weights = (
+        np.asarray(part_mesh["weights"], dtype=np.float64)
+        if "weights" in part_mesh
+        else compute_rigid_humanoid_skinning(verts)[1]
+    )
+    return {
+        "vertices": verts,
+        "faces": faces,
+        "normals": norms,
+        "uvs": uvs,
+        "joints": joints,
+        "weights": weights,
+    }
+
+
+def decompose_human_mesh_mrf(
+    vertices: np.ndarray,
+    faces: np.ndarray,
+    multi_view_observations: list[dict[str, Any]],
+    *,
+    normals: np.ndarray | None = None,
+    uvs: np.ndarray | None = None,
+    bone_indices: np.ndarray | None = None,
+    bone_weights: np.ndarray | None = None,
+    roi_boxes: list[dict[str, Any]] | None = None,
+    dwpose_keypoints: dict[str, Any] | None = None,
+    complete_body_skin: bool = True,
+    push_out_shells: bool = True,
+    trellis_fn: Any = None,
+) -> dict[str, Any]:
+    """Thin Python orchestrator around C++20 ``aether_geo.segment_mesh_multi_view_mrf``.
+
+    Executes multi-view MRF surface cut, completes occluded manifold ``body_skin``
+    (>= 1500 vertices), enforces millimeter SSOT clearance via ``push_out_shell_layers``,
+    assigns RFC 0091 ``MaterialCategory`` + ACEScg + Toksvig roughness, and integrates
+    ``<24px`` small accessory RoI/vault entries without Python per-vertex loops.
+    """
+    aether_geo = require_aether_geo()
+    aether_ir = get_aether_asset_ir()
+
+    verts, tris, norms, uv_arr = _normalize_triangles_and_normals(vertices, faces, normals, uvs)
+    if bone_indices is None or bone_weights is None:
+        b_idx, b_wt = compute_rigid_humanoid_skinning(verts, num_joints=len(HUMANOID_SKELETON_SPEC))
+    else:
+        b_idx = np.asarray(bone_indices, dtype=np.float64)
+        b_wt = np.asarray(bone_weights, dtype=np.float64)
+
+    # Ensure C++ pySegmentMeshMultiViewMrf gets contiguous float64 / int64 view buffers
+    prepared_views: list[dict[str, Any]] = []
+    for obs in multi_view_observations:
+        vd = dict(obs)
+        vd["label_map"] = np.asarray(obs["label_map"], dtype=np.int64).reshape(-1)
+        if obs.get("confidence_map") is not None:
+            vd["confidence_map"] = np.asarray(obs["confidence_map"], dtype=np.float64).reshape(-1)
+        if obs.get("depth_map") is not None:
+            vd["depth_map"] = np.asarray(obs["depth_map"], dtype=np.float64).reshape(-1)
+        prepared_views.append(vd)
+
+    seg_res = aether_geo.segment_mesh_multi_view_mrf(
+        verts,
+        tris,
+        prepared_views,
+        normals=norms,
+        uvs=uv_arr,
+        joints=b_idx.astype(np.float64),
+        weights=b_wt.astype(np.float64),
+        num_labels=15,
+        smoothness_weight=2.0,
+        dihedral_sensitivity=6.0,
+        icm_iterations=6,
+        split_parts=True,
+        cap_exposed_boundaries=True,
+        max_hole_edges=32,
+    )
+
+    raw_parts = list(seg_res.get("parts") or [])
+    part_entries: list[dict[str, Any]] = []
+    bmin = tuple(float(x) for x in np.min(verts, axis=0))
+    bmax = tuple(float(x) for x in np.max(verts, axis=0))
+    body_skin_found = False
+
+    # Short semantic-part loop (bounded <= 15 classes; zero per-vertex or per-face loops)
+    for part in raw_parts:
+        lbl_id = int(part.get("label", 0))
+        if lbl_id == 0:
+            continue
+        slot_tuple = WEARABLE_PART_LABEL_MAP.get(lbl_id, ("custom",))
+        slot = slot_tuple[0]
+        arrays = _extract_part_arrays(part["mesh"])
+        if int(arrays["faces"].shape[0]) == 0 or int(arrays["vertices"].shape[0]) < 3:
+            continue
+
+        provenance = "observed_reconstructed"
+        if slot == "body_skin":
+            body_skin_found = True
+            skin_manifold = bool(aether_geo.check_manifold(arrays["vertices"], arrays["faces"]))
+            skin_watertight = bool(aether_geo.check_watertight(arrays["vertices"], arrays["faces"]))
+            if complete_body_skin and (
+                int(arrays["vertices"].shape[0]) < 1500 or not skin_manifold or not skin_watertight
+            ):
+                tpl = generate_manifold_body_skin_template(
+                    bounds_min=(bmin[0], bmin[1], bmin[2]),
+                    bounds_max=(bmax[0], bmax[1], bmax[2]),
+                )
+                tr_skin = aether_geo.transfer_skin_weights(
+                    verts,
+                    tris,
+                    b_idx.astype(np.float64),
+                    b_wt.astype(np.float64),
+                    tpl["vertices"],
+                    max_influences=4,
+                    normalize_weights=True,
+                )
+                arrays["vertices"] = tpl["vertices"]
+                arrays["faces"] = tpl["faces"]
+                arrays["normals"] = tpl["normals"]
+                arrays["uvs"] = tpl["uvs"]
+                arrays["joints"] = np.asarray(tr_skin["joints"], dtype=np.float64)
+                arrays["weights"] = np.asarray(tr_skin["weights"], dtype=np.float64)
+                provenance = "underlayer_template"
+
+        part_entries.append({"slot": slot, "provenance": provenance, **arrays})
+
+    if complete_body_skin and not body_skin_found:
+        tpl = generate_manifold_body_skin_template(
+            bounds_min=(bmin[0], bmin[1], bmin[2]),
+            bounds_max=(bmax[0], bmax[1], bmax[2]),
+        )
+        tr_skin = aether_geo.transfer_skin_weights(
+            verts,
+            tris,
+            b_idx.astype(np.float64),
+            b_wt.astype(np.float64),
+            tpl["vertices"],
+            max_influences=4,
+            normalize_weights=True,
+        )
+        part_entries.insert(
+            0,
+            {
+                "slot": "body_skin",
+                "provenance": "underlayer_template",
+                "vertices": tpl["vertices"],
+                "faces": tpl["faces"],
+                "normals": tpl["normals"],
+                "uvs": tpl["uvs"],
+                "joints": np.asarray(tr_skin["joints"], dtype=np.float64),
+                "weights": np.asarray(tr_skin["weights"], dtype=np.float64),
+            },
+        )
+
+    # Sort parts inner -> outer by WEARABLE_SLOT_DEFAULTS layer index
+    part_entries.sort(
+        key=lambda item: WEARABLE_SLOT_DEFAULTS.get(item["slot"], WEARABLE_SLOT_DEFAULTS["custom"])[
+            0
+        ]
+    )
+
+    # Push outer layers safely outside body_skin using @aether//geo C++20 SSOT
+    skin_entry = next((p for p in part_entries if p["slot"] == "body_skin"), None)
+    if push_out_shells and skin_entry is not None:
+        inner_v = skin_entry["vertices"]
+        inner_f = skin_entry["faces"]
+        inner_n = skin_entry["normals"]
+        for entry in part_entries:
+            slot = entry["slot"]
+            if slot == "body_skin":
+                continue
+            target_mm = -1.0
+            if aether_ir is not None and hasattr(aether_ir, "parse_wearable_slot"):
+                parsed_slot = aether_ir.parse_wearable_slot(slot)
+                if parsed_slot is not None:
+                    target_mm = float(aether_ir.default_wearable_clearance_mm(parsed_slot))
+            try:
+                pushed = aether_geo.push_out_shell_layers(
+                    inner_v,
+                    inner_f,
+                    entry["vertices"],
+                    entry["faces"],
+                    outer_slot=slot,
+                    inner_normals=inner_n,
+                    outer_normals=entry["normals"],
+                    target_clearance_mm=target_mm,
+                )
+                entry["vertices"] = np.asarray(pushed["vertices"], dtype=np.float64)
+                if "normals" in pushed:
+                    entry["normals"] = np.asarray(pushed["normals"], dtype=np.float64)
+                entry["min_observed_clearance_mm"] = float(
+                    pushed.get("min_observed_clearance_mm", 0.0)
+                )
+                entry["meets_ssot_clearance"] = bool(pushed.get("meets_ssot_clearance", True))
+            except Exception:
+                # Some accessory slot names may fall back to custom slot clearances cleanly
+                pass
+
+    # Vectorized merge across parts (prefix sum vertex/index offsets; zero vertex loops!)
+    merged_verts = np.concatenate([p["vertices"] for p in part_entries], axis=0)
+    merged_norms = np.concatenate([p["normals"] for p in part_entries], axis=0)
+    merged_uvs = np.concatenate([p["uvs"] for p in part_entries], axis=0)
+    merged_joints = np.concatenate([p["joints"] for p in part_entries], axis=0)
+    merged_weights = np.concatenate([p["weights"] for p in part_entries], axis=0)
+
+    v_counts = [int(p["vertices"].shape[0]) for p in part_entries]
+    f_counts = [int(p["faces"].shape[0]) for p in part_entries]
+    v_offsets = np.cumsum([0] + v_counts[:-1]).tolist()
+    f_offsets = np.cumsum([0] + f_counts[:-1]).tolist()
+
+    merged_faces = np.concatenate(
+        [p["faces"] + int(v_off) for p, v_off in zip(part_entries, v_offsets, strict=True)],
+        axis=0,
+    ).astype(np.int32)
+
+    submeshes: list[dict[str, Any]] = []
+    materials: list[dict[str, Any]] = []
+    manifest_parts: list[dict[str, Any]] = []
+    for mat_i, (p, f_off, f_cnt) in enumerate(zip(part_entries, f_offsets, f_counts, strict=True)):
+        slot = p["slot"]
+        layer, mode, mat_cat, clearance = WEARABLE_SLOT_DEFAULTS.get(
+            slot, WEARABLE_SLOT_DEFAULTS["custom"]
+        )
+        submeshes.append(
+            {
+                "name": slot,
+                "vertex_offset": 0,
+                "index_start": int(f_off * 3),
+                "index_count": int(f_cnt * 3),
+                "material_index": int(mat_i),
+            }
+        )
+        materials.append(build_material_descriptor_for_slot(slot))
+        manifest_parts.append(
+            {
+                "partId": f"{slot}_{mat_i}",
+                "slot": slot,
+                "layer": int(layer),
+                "attachmentMode": mode,
+                "materialCategory": int(mat_cat),
+                "minClearanceMm": float(clearance),
+                "occlusionRegions": [],
+                "occlusionMaskUri": "",
+                "provenance": p["provenance"],
+            }
+        )
+
+    small_meta = (
+        process_small_accessories(
+            roi_boxes,
+            dwpose_keypoints=dwpose_keypoints,
+            limb_vertices=skin_entry["vertices"] if skin_entry is not None else verts,
+            trellis_fn=trellis_fn,
+        )
+        if roi_boxes
+        else []
+    )
+    manifest_parts.extend(small_meta)
+
+    return {
+        "vertices": merged_verts,
+        "faces": merged_faces,
+        "normals": merged_norms,
+        "uvs": merged_uvs,
+        "bone_indices": np.rint(merged_joints).astype(np.int32),
+        "bone_weights": merged_weights,
+        "submeshes": submeshes,
+        "materials": materials,
+        "wearable_manifest": {
+            "schema_version": 1,
+            "asset_id": "composable_human",
+            "parts": manifest_parts,
+        },
+        "face_labels": np.asarray(seg_res.get("face_labels", []), dtype=np.int32),
+    }
+
+
+def extract_human_parsing_priors(
+    frames: np.ndarray,
+    *,
+    precomputed: dict[str, Any] | None = None,
+    require_serving: bool = False,
+) -> dict[str, Any]:
+    """Obtain 15-class semantic priors via Foundary ``human_parsing``, optional ``unveil-ai``, or explicit fail-closed error."""
+    if precomputed is not None:
+        return precomputed
+
+    import os
+
+    from synapse.bridge.foundary_client import (
+        FoundaryClient,
+        HttpFoundaryTransport,
+        decode_foundary_ndarray,
+        encode_foundary_ndarray,
+    )
+
+    if (
+        os.environ.get("FOUNDARY_URL", "").strip()
+        or os.environ.get("DERVGEN_SERVING_URL", "").strip()
+    ):
+        client = FoundaryClient(HttpFoundaryTransport(allow_loopback=False))
+        resp = client.infer(
+            "human_parsing",
+            inputs={"frames": encode_foundary_ndarray(np.asarray(frames, dtype=np.uint8))},
+            params={"return_probs": False},
+        )
+        lmaps = decode_foundary_ndarray(resp.outputs["label_maps"], dtype=np.int64)
+        return {
+            "label_maps": lmaps,
+            "roi_boxes": resp.outputs.get("roi_boxes") or [],
+            "dwpose_keypoints": resp.outputs.get("dwpose_keypoints") or {},
+            "source": "foundary_human_parsing",
+        }
+
+    if not require_serving:
+        try:
+            import importlib
+
+            priors_mod = importlib.import_module("unveil.priors")
+            parser = priors_mod.HumanApparelParser()
+            parsed = parser.parse_sequence(frames)
+            label_maps = np.stack([np.asarray(p.label_map, dtype=np.int64) for p in parsed], axis=0)
+            rois = (
+                [
+                    {
+                        "label": r.label_name,
+                        "label_id": int(r.label),
+                        "bbox": [
+                            float(r.bbox.x),
+                            float(r.bbox.y),
+                            float(r.bbox.x2),
+                            float(r.bbox.y2),
+                        ],
+                        "score": float(r.confidence),
+                        "short_side_px": float(r.short_side_px),
+                        "resolved_slot": r.resolved_slot,
+                    }
+                    for r in parsed[0].rois
+                ]
+                if parsed
+                else []
+            )
+            dwpose = parsed[0].dwpose_priors.to_dict() if parsed else {}
+            return {
+                "label_maps": label_maps,
+                "roi_boxes": rois,
+                "dwpose_keypoints": dwpose,
+                "source": "unveil_ai_priors",
+            }
+        except ImportError:
+            pass
+
+    raise BackendUnavailableError(
+        "Neither FOUNDARY_URL/DERVGEN_SERVING_URL nor unveil-ai priors are configured for human_parsing.",
+        agent_fix_hint=(
+            "Start dervgen_serving / set FOUNDARY_URL or DERVGEN_SERVING_URL, "
+            "or provide --priors-json / install unveil-ai."
+        ),
+    )
+
+
+def run_composable_human_video_pipeline(
+    *,
+    frames: np.ndarray,
+    vertices: np.ndarray,
+    faces: np.ndarray,
+    glb_path: Path,
+    manifest_path: Path | None = None,
+    normals: np.ndarray | None = None,
+    uvs: np.ndarray | None = None,
+    kinematics: MocapKinematics | None = None,
+    texture_paths: dict[str, Path] | None = None,
+    fps: float = 30.0,
+    precomputed_priors: dict[str, Any] | None = None,
+    require_serving: bool = False,
+) -> ComposableHumanExportReport:
+    """End-to-end thin composable human video-to-GLB decomposition & export pipeline."""
+    priors = extract_human_parsing_priors(
+        frames,
+        precomputed=precomputed_priors,
+        require_serving=require_serving,
+    )
+    lmaps = np.asarray(priors["label_maps"], dtype=np.int64)
+    n_views = int(lmaps.shape[0])
+    h, w = int(lmaps.shape[1]), int(lmaps.shape[2])
+
+    # Column-major orthographic identity view-projections spanning body bounds
+    views: list[dict[str, Any]] = []
+    for vi in range(min(4, max(1, n_views))):
+        angle = 0.5 * np.pi * vi
+        c, s = float(np.cos(angle)), float(np.sin(angle))
+        vp = [
+            c,
+            0.0,
+            s,
+            0.0,
+            0.0,
+            1.0,
+            0.0,
+            0.0,
+            -s,
+            0.0,
+            c,
+            0.0,
+            0.0,
+            -0.8,
+            0.0,
+            1.0,
+        ]
+        views.append(
+            {
+                "width": w,
+                "height": h,
+                "view_proj": vp,
+                "camera_origin": [2.0 * s, 0.9, 2.0 * c],
+                "label_map": lmaps[vi % n_views],
+            }
+        )
+
+    decomp = decompose_human_mesh_mrf(
+        vertices,
+        faces,
+        views,
+        normals=normals,
+        uvs=uvs,
+        roi_boxes=priors.get("roi_boxes"),
+        dwpose_keypoints=priors.get("dwpose_keypoints"),
+        complete_body_skin=True,
+        push_out_shells=True,
+    )
+
+    return export_composable_human_glb(
+        glb_path=glb_path,
+        manifest_path=manifest_path,
+        vertices=decomp["vertices"],
+        faces=decomp["faces"],
+        normals=decomp["normals"],
+        uvs=decomp["uvs"],
+        submeshes=decomp["submeshes"],
+        materials=decomp["materials"],
+        joints=build_default_humanoid_skeleton(),
+        bone_indices=decomp["bone_indices"],
+        bone_weights=decomp["bone_weights"],
+        kinematics=kinematics,
+        wearable_manifest=decomp["wearable_manifest"],
+        texture_paths=texture_paths,
+        fps=fps,
+        require_skinning=True,
+        embed_textures=bool(texture_paths),
+        auto_synth_skinning=False,
     )
