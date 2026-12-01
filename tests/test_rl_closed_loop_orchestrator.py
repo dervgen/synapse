@@ -92,6 +92,10 @@ def test_orchestrator_promotes_monotonically_improving_50_scenarios(tmp_path: Pa
     assert summary.rolled_back is False
     assert summary.active_weights_id == "v1_grpo"
     assert summary.mined_pair_count == 1
+    assert len(summary.active_learning_candidates) == 2
+    assert summary.active_learning_candidates[0]["uncertainty_score"] >= (
+        summary.active_learning_candidates[1]["uncertainty_score"]
+    )
     assert orch.active_weights_id == "v1_grpo"
     assert orch.baseline_report is candidate
 
@@ -207,3 +211,40 @@ def test_orchestrator_runs_online_flow_grpo_step_end_to_end() -> None:
     )
     assert s2.grpo_summary is not None
     assert orch.scheduler.step_count == prev_steps + 1
+    assert shared_grpo.scheduler is orch.scheduler
+    assert shared_grpo.hacking_detector is orch.hacking_detector
+
+
+def test_orchestrator_wires_ensemble_critic_and_active_learning() -> None:
+    """Orchestrator executes optional EnsembleJevCritic and ActiveLearningSelector per round (P1-04)."""
+    from synapse.inspect.jev_critic import EnsembleJevCritic, MockJevTransport, VisualJevCritic
+
+    c1 = VisualJevCritic(transport=MockJevTransport(defect_overrides={"mesh_crumple": 0.1}))
+    c2 = VisualJevCritic(transport=MockJevTransport(defect_overrides={"mesh_crumple": 0.7}))
+    ensemble = EnsembleJevCritic([c1, c2], weights=[0.5, 0.5])
+
+    orch = RLRSIClosedLoopOrchestrator(
+        RLRSILoopConfig(category="motion", min_scenarios=50, active_learning_topk=1),
+        baseline_report=_make_report(50, base=0.70, sha="base"),
+        ensemble_critic=ensemble,
+    )
+    groups = [
+        [
+            RLRolloutSample(sample_id="low_unc", prompt="walk", seed=1, reward=0.95, layer0_passed=True),
+            RLRolloutSample(sample_id="high_unc", prompt="walk", seed=2, reward=0.50, layer0_passed=True),
+        ]
+    ]
+    summary = orch.run_round(
+        round_idx=1,
+        mode="dpo",
+        candidate_weights_id="v1_ens",
+        candidate_report=_make_report(50, base=0.70, delta=0.05, sha="v1"),
+        rollout_groups=groups,
+        eval_asset_id="humanoid_53",
+        eval_image_uris=["mem://view0.png"],
+        phys_geom_score=0.80,
+    )
+    assert summary.ensemble_jev_result is not None
+    assert summary.ensemble_jev_result["active_critics"] == 2
+    assert len(summary.active_learning_candidates) == 1
+    assert summary.active_learning_candidates[0]["sample_id"] == "high_unc"

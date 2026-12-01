@@ -223,25 +223,34 @@ def _cmd_lora_train(
         steps_completed, final_loss = run_lora_shard_training(
             trainer, model, shard_paths, validated.max_steps
         )
+        trainer.flush_gradients(model)
+        weights_path = trainer.export_checkpoint(
+            model, output_dir / "adapter_model.safetensors",
+        )
     elif validated.loss_mode == "grpo":
-        from synapse.rl.flow_grpo import FlowGRPOConfig, FlowGRPOTrainer
-        from synapse.rl.hacking_detector import RewardHackingDetector
-        from synapse.rl.reward_scheduler import SelfPacedRewardScheduler
+        from synapse.rl.flow_grpo import run_flow_grpo_training
 
-        grpo_cfg = FlowGRPOConfig(
+        grpo_out = run_flow_grpo_training(
+            category=validated.category,
+            rank=validated.rank,
+            steps=validated.max_steps,
             group_size=max(2, int(config_dict.get("group_size", 2))),
             rollout_steps=max(2, int(config_dict.get("rollout_steps", 4))),
+            clip_eps=float(config_dict.get("clip_eps", 0.2)),
+            kl_coef=float(config_dict.get("kl_coef", 0.01)),
             lr=validated.lr_spatial,
+            seed=int(config_dict.get("seed", 42)),
+            enable_hacking_guard=bool(config_dict.get("enable_hacking_guard", True)),
+            output_dir=output_dir,
+            lora_config=validated,
+            model=model,
+            backbone_kind=backbone_kind,
+            lora_trainer=trainer,
         )
-        grpo_trainer = FlowGRPOTrainer(
-            grpo_cfg,
-            scheduler=SelfPacedRewardScheduler(),
-            hacking_detector=RewardHackingDetector(),
-        )
-        grpo_results = grpo_trainer.run_steps(model, steps=min(validated.max_steps, 5))
-        steps_completed = len(grpo_results)
-        skipped_steps = sum(1 for r in grpo_results if r.skipped)
-        final_loss = float(grpo_results[-1].loss)
+        steps_completed = int(grpo_out["steps_completed"])
+        skipped_steps = int(grpo_out["skipped_steps"])
+        final_loss = float(grpo_out["final_loss"])
+        weights_path = Path(grpo_out["weights_path"])
     else:
         # Synthetic training loop when --mock-backbone is used without shards
         target_steps = min(validated.max_steps, 10)
@@ -272,11 +281,10 @@ def _cmd_lora_train(
             result = trainer.train_step(model, batch, step)
             final_loss = result["loss"]
             steps_completed += 1
-
-    trainer.flush_gradients(model)
-    weights_path = trainer.export_checkpoint(
-        model, output_dir / "adapter_model.safetensors",
-    )
+        trainer.flush_gradients(model)
+        weights_path = trainer.export_checkpoint(
+            model, output_dir / "adapter_model.safetensors",
+        )
 
     return {
         "weights_path": str(weights_path),

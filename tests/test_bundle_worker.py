@@ -1251,3 +1251,57 @@ class TestNeuralVideoGenerateTrueEXR:
         with pytest.raises(CircuitBreakerError) as exc_hitl:
             handle_anatomical_refine(m_hitl)
         assert exc_hitl.value.exit_code == 40
+
+        # 6. CLI and stage anatomical refine share identical .npy ROI validation & execution
+        import numpy as np
+        from synapse.cli._app import main_synapse
+        from synapse.errors import ContractValidationError
+
+        frames_npy = tmp_path / "frames.npy"
+        np.save(frames_npy, np.full((2, 32, 32, 3), 0.5, dtype=np.float32))
+        rois_npy = tmp_path / "rois.npy"
+        np.save(rois_npy, np.array([[4, 4, 20, 20], [4, 4, 20, 20]], dtype=np.float32))
+        bad_rois_npy = tmp_path / "bad_rois.npy"
+        np.save(bad_rois_npy, np.zeros((2, 3), dtype=np.float32))
+
+        cli_out = tmp_path / "cli_refine"
+        rc_cli = main_synapse([
+            "--json",
+            "refine",
+            "anatomical",
+            "--video",
+            str(frames_npy),
+            "--roi-meta",
+            str(rois_npy),
+            "--regions",
+            "HAND",
+            "--shot-id",
+            "shot_cli_parity",
+            "--output",
+            str(cli_out),
+        ])
+        assert rc_cli == 0
+        assert (cli_out / "refined_frames.npy").is_file()
+
+        m_stage = BundleManifest(
+            job_id="stage-parity-1",
+            stage="anatomical_refine",
+            inputs={"video_frames": str(frames_npy), "rois": str(rois_npy)},
+            outputs={
+                "refined_frames": str(tmp_path / "stage_refined.npy"),
+                "diagnostics": str(tmp_path / "stage_diag.json"),
+            },
+            params={"shot_id": "shot_stage_parity", "regions": ["HAND"]},
+        )
+        res_stage = handle_anatomical_refine(m_stage)
+        assert res_stage["diagnostics"]["num_rois_detected"] == 2
+        assert Path(res_stage["output_paths"]["refined_frames"]).is_file()
+
+        m_bad_roi = BundleManifest(
+            job_id="stage-bad-roi",
+            stage="anatomical_refine",
+            inputs={"video_frames": str(frames_npy), "rois": str(bad_rois_npy)},
+            params={"shot_id": "shot_bad_roi"},
+        )
+        with pytest.raises(ContractValidationError):
+            handle_anatomical_refine(m_bad_roi)

@@ -15,14 +15,24 @@ structured JSON results.
 
 from __future__ import annotations
 
+import json
 import logging
 import time
+import uuid
+from collections.abc import Sequence
 from dataclasses import dataclass, field
-from typing import Any
+from pathlib import Path
+from typing import Any, Literal
 
 import numpy as np
 
-from synapse.errors import CircuitBreakerError, QualityGateError
+from synapse.errors import (
+    AssetNotFoundError,
+    CircuitBreakerError,
+    ContractValidationError,
+    QualityGateError,
+    evaluate_hitl_circuit_breaker,
+)
 from synapse.refine.face import FaceRefiner
 from synapse.refine.fusion import MultiModelRefineFusion
 from synapse.refine.gates import (
@@ -661,3 +671,207 @@ class LocalRefinementPipeline:
             bypassed=gate_bypassed,
             bypass_reasons=gate_bypass_reasons,
         )
+
+
+def _load_rois_from_file(
+    roi_path: Path,
+    *,
+    frames: np.ndarray,
+    region_names: Sequence[str],
+) -> list[list[RefinementROI]]:
+    """Load and validate per-frame RefinementROI objects from a ``.json`` or ``.npy`` file."""
+    from synapse.refine.roi_tracker import parse_rois_json
+
+    suffix = roi_path.suffix.lower()
+    if suffix not in (".json", ".npy"):
+        raise ContractValidationError(
+            f"Invalid ROI metadata file extension: {roi_path.suffix!r}. Expected .json or .npy",
+            agent_fix_hint="Provide a valid .json or .npy file for ROI metadata.",
+        )
+
+    height, width = int(frames.shape[1]), int(frames.shape[2])
+    num_frames = int(frames.shape[0])
+    resolved_regions = [r.strip() for r in region_names if r.strip()] or ["HAND"]
+
+    meta_content: Any
+    if suffix == ".npy":
+        arr = np.load(str(roi_path))
+        rois_list: list[list[dict[str, object]]] = []
+        if arr.ndim == 2 and arr.shape[1] == 4:
+            for t_idx in range(min(num_frames, arr.shape[0])):
+                rois_list.append(
+                    [
+                        {
+                            "bbox_xyxy": arr[t_idx].astype(np.float32).tolist(),
+                            "region": resolved_regions[0],
+                            "confidence": 0.9,
+                        }
+                    ]
+                )
+        elif arr.ndim == 3 and arr.shape[2] == 4:
+            for t_idx in range(min(num_frames, arr.shape[0])):
+                frame_rois: list[dict[str, object]] = []
+                for k in range(arr.shape[1]):
+                    frame_rois.append(
+                        {
+                            "bbox_xyxy": arr[t_idx, k].astype(np.float32).tolist(),
+                            "region": resolved_regions[k % len(resolved_regions)],
+                            "confidence": 0.9,
+                        }
+                    )
+                rois_list.append(frame_rois)
+        else:
+            raise ContractValidationError(
+                f"Unsupported .npy ROI array shape: {arr.shape}. Expected (T, 4) or (T, K, 4).",
+                agent_fix_hint="Provide a .npy file with shape (T, 4) or (T, K, 4) for bboxes.",
+            )
+        while len(rois_list) < num_frames:
+            rois_list.append([])
+        meta_content = rois_list
+    else:
+        meta_content = json.loads(roi_path.read_text(encoding="utf-8"))
+
+    return parse_rois_json(
+        meta_content,
+        num_frames=num_frames,
+        height=height,
+        width=width,
+        frames=frames,
+    )
+
+
+def run_anatomical_refine_job(
+    *,
+    video_path: str | Path | None,
+    roi_path: str | Path | None,
+    group_id: str,
+    regions: Sequence[str] = ("HAND", "FACE"),
+    fusion_method_name: str = "LAPLACIAN_FREQUENCY",
+    output_dir: Path | None = None,
+    refined_frames_path: Path | None = None,
+    diagnostics_path: Path | None = None,
+    hitl_ledger_path: str | Path | None = None,
+    hitl_intent: str = "anatomical_refine",
+    max_elapsed_seconds: float = 900.0,
+    elapsed_seconds_override: float | None = None,
+    session_id: str | None = None,
+    missing_video_error: Literal["contract", "asset"] = "contract",
+    video_missing_hint: str = "Provide a valid .npy file of shape (T, H, W, 3) float32 ACEScg.",
+    roi_missing_hint: str = "Provide an existing .json or .npy ROI metadata file.",
+) -> dict[str, Any]:
+    """Unified anatomical refinement job shared by CLI and RFC-0039 bundle stage.
+
+    Enforces HITL circuit breaker pre-checks, strict input/ROI schema validation,
+    uniform GateThresholds/pipeline execution, artifact persistence, and
+    HITL ledger recording without CLI/Stage drift.
+    """
+    from synapse.bridge.hitl import CommandIRRecord, PersistentHitlLedger
+
+    resolved_group = group_id.strip()
+    if not resolved_group:
+        raise ContractValidationError(
+            "Missing non-empty shot/group identifier for anatomical refinement.",
+            agent_fix_hint="Pass --shot-id or params['shot_id'] for HITL budget tracking.",
+        )
+
+    ledger = PersistentHitlLedger(hitl_ledger_path)
+    accumulated = ledger.get_accumulated_elapsed(resolved_group)
+    precheck_elapsed = accumulated + float(elapsed_seconds_override or 0.0)
+    evaluate_hitl_circuit_breaker(
+        precheck_elapsed,
+        domain="video_shot",
+        max_seconds=max_elapsed_seconds,
+    )
+
+    if not video_path:
+        if missing_video_error == "asset":
+            raise AssetNotFoundError(
+                f"Video frames file not found: {video_path!r}",
+                agent_fix_hint=video_missing_hint,
+            )
+        raise ContractValidationError(
+            "Missing required video frames path for anatomical refinement.",
+            agent_fix_hint=video_missing_hint,
+        )
+    v_path = Path(video_path)
+    if not v_path.is_file():
+        raise AssetNotFoundError(
+            f"Video frames file not found: {str(video_path)!r}",
+            agent_fix_hint=video_missing_hint,
+        )
+
+    if not roi_path:
+        raise AssetNotFoundError(
+            "Missing required ROI metadata path for anatomical refinement.",
+            agent_fix_hint=roi_missing_hint,
+        )
+    r_path = Path(roi_path)
+    if not r_path.is_file():
+        raise AssetNotFoundError(
+            f"ROI metadata file not found: {str(roi_path)!r}",
+            agent_fix_hint=roi_missing_hint,
+        )
+
+    frames = np.load(str(v_path)).astype(np.float32)
+    region_list = [r.strip() for r in regions if r.strip()] or ["HAND", "FACE"]
+    fusion_method = _METHOD_MAP.get(fusion_method_name, FusionMethod.LAPLACIAN_FREQUENCY)
+    rois_per_frame = _load_rois_from_file(r_path, frames=frames, region_names=region_list)
+
+    resolved_out_dir = Path(output_dir) if output_dir is not None else Path("output/refine")
+    resolved_refined = (
+        Path(refined_frames_path)
+        if refined_frames_path is not None
+        else (resolved_out_dir / "refined_frames.npy")
+    )
+    resolved_diag = (
+        Path(diagnostics_path)
+        if diagnostics_path is not None
+        else (resolved_out_dir / "refine_diagnostics.json")
+    )
+    resolved_refined.parent.mkdir(parents=True, exist_ok=True)
+    resolved_diag.parent.mkdir(parents=True, exist_ok=True)
+
+    payload = build_refine_session_payload(
+        session_id=session_id or str(uuid.uuid4()),
+        regions=region_list,
+        fusion_method=fusion_method_name,
+        max_elapsed_seconds=max_elapsed_seconds,
+    )
+
+    gate_thresholds = GateThresholds(max_elapsed_seconds=max_elapsed_seconds)
+    pipeline = LocalRefinementPipeline(gate_thresholds=gate_thresholds)
+    override = (
+        float(elapsed_seconds_override)
+        if elapsed_seconds_override is not None and elapsed_seconds_override > 0.0
+        else None
+    )
+    result = pipeline.run(
+        frames_acescg=frames,
+        rois_per_frame=rois_per_frame,
+        fusion_method=fusion_method,
+        elapsed_seconds_override=override,
+    )
+
+    np.save(str(resolved_refined), result.frames_refined)
+    diag = result.to_dict()
+    resolved_diag.write_text(json.dumps(diag, indent=2, default=str), encoding="utf-8")
+
+    recorded_elapsed = override if override is not None else float(result.elapsed_seconds)
+    ledger.record_action(
+        CommandIRRecord(
+            intent_group_id=resolved_group,
+            intent=hitl_intent,
+            elapsed_seconds=recorded_elapsed,
+        ),
+        max_seconds=max_elapsed_seconds,
+    )
+
+    return {
+        "session_payload": payload,
+        "output_dir": str(resolved_out_dir),
+        "output_paths": {
+            "refined_frames": str(resolved_refined),
+            "diagnostics": str(resolved_diag),
+        },
+        "diagnostics": diag,
+    }

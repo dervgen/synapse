@@ -10,7 +10,11 @@ from typing import Any, Literal
 import numpy as np
 from pydantic import BaseModel, Field
 
-from synapse.errors import EmptyAdvantageGroupError
+from synapse.errors import (
+    BackendUnavailableError,
+    ContractValidationError,
+    EmptyAdvantageGroupError,
+)
 from synapse.observability import get_probe
 from synapse.rl.reward_model import CompositeRewardModel
 from synapse.rl.schemas import CompositeRewardBreakdown, CompositeRewardConfig
@@ -22,6 +26,7 @@ __all__ = [
     "FlowGRPOTrainer",
     "GRPOStepResult",
     "infer_model_input_dim",
+    "run_flow_grpo_training",
 ]
 
 
@@ -557,3 +562,132 @@ class FlowGRPOTrainer:
             self.hacking_detector.load_state_dict(state["hacking_detector_state_dict"])
 
         return self._step_count
+
+
+def run_flow_grpo_training(
+    *,
+    category: str = "motion",
+    rank: int = 4,
+    steps: int = 2,
+    group_size: int = 2,
+    rollout_steps: int = 2,
+    clip_eps: float = 0.2,
+    kl_coef: float = 0.01,
+    lr: float = 5e-5,
+    seed: int = 42,
+    base_model: str | Path | None = None,
+    mock_backbone: bool = False,
+    model_dim: int = 64,
+    enable_hacking_guard: bool = True,
+    enable_gradient_checkpointing: bool = False,
+    output_dir: str | Path = "output/rl_grpo",
+    lora_config: Any | None = None,
+    model: Any | None = None,
+    backbone_kind: str | None = None,
+    lora_trainer: Any | None = None,
+    explicit_targets: list[str] | None = None,
+    fail_on_all_skipped: bool = True,
+) -> dict[str, Any]:
+    """Unified Flow-GRPO online LoRA training runner shared by CLI and RFC-0039 stages.
+
+    Handles lazy PyTorch validation, config parsing, backbone resolution, LoRA
+    injection/freezing, SelfPacedRewardScheduler + RewardHackingDetector wiring,
+    multi-step GRPO rollout updates, fail-closed all-skip protection, and
+    safetensors checkpoint export.
+    """
+    try:
+        import torch  # noqa: F401
+    except ImportError as err:
+        raise BackendUnavailableError(
+            "PyTorch is required for Flow-GRPO online training.",
+            agent_fix_hint="Install torch via 'pip install torch'.",
+        ) from err
+
+    from synapse.rl.hacking_detector import RewardHackingDetector
+    from synapse.rl.reward_scheduler import SelfPacedRewardScheduler
+    from synapse.training.backbone import resolve_target_modules, resolve_training_backbone
+    from synapse.training.trainer import LoRATrainConfig, StatelessLoRATrainer
+
+    if int(steps) < 1:
+        raise ContractValidationError(
+            f"Flow-GRPO training requires steps >= 1, got {steps}.",
+            agent_fix_hint="Pass steps >= 1.",
+        )
+
+    try:
+        resolved_lora_cfg = lora_config or LoRATrainConfig(
+            category=category,  # type: ignore[arg-type]
+            rank=int(rank),
+            max_steps=int(steps),
+            loss_mode="grpo",
+            lr_spatial=float(lr),
+        )
+        grpo_cfg = FlowGRPOConfig(
+            group_size=max(2, int(group_size)),
+            rollout_steps=max(2, int(rollout_steps)),
+            clip_eps=float(clip_eps),
+            kl_coef=float(kl_coef),
+            lr=float(resolved_lora_cfg.lr_spatial if lora_config is not None else lr),
+            seed=int(seed),
+        )
+    except Exception as exc:
+        raise ContractValidationError(
+            f"Invalid RL/LoRA training configuration: {exc}",
+            agent_fix_hint="Fix parameters to match LoRATrainConfig / FlowGRPOConfig schemas.",
+        ) from exc
+
+    resolved_model = model
+    resolved_backbone_kind = backbone_kind or "real"
+    if resolved_model is None:
+        resolved_model, resolved_backbone_kind = resolve_training_backbone(
+            base_model_path=base_model,
+            mock_backbone=bool(mock_backbone),
+            model_dim=int(model_dim),
+        )
+
+    resolved_trainer = lora_trainer
+    if resolved_trainer is None:
+        resolved_trainer = StatelessLoRATrainer(resolved_lora_cfg)
+        targets = resolve_target_modules(
+            resolved_model,
+            resolved_lora_cfg.category,
+            explicit_targets=explicit_targets,
+        )
+        resolved_trainer.inject_lora(resolved_model, targets)
+        resolved_trainer.freeze_backbone(resolved_model)
+        if enable_gradient_checkpointing:
+            resolved_trainer.enable_gradient_checkpointing(resolved_model)
+
+    scheduler = SelfPacedRewardScheduler()
+    hacking_guard = RewardHackingDetector() if enable_hacking_guard else None
+    grpo = FlowGRPOTrainer(grpo_cfg, scheduler=scheduler, hacking_detector=hacking_guard)
+    step_results = grpo.run_steps(resolved_model, steps=int(steps))
+    skipped = sum(1 for r in step_results if r.skipped)
+    if fail_on_all_skipped and skipped == len(step_results):
+        raise EmptyAdvantageGroupError(
+            f"All {len(step_results)} Flow-GRPO steps skipped without updating weights.",
+            agent_fix_hint="Check rollout SDE noise level, group_size, or candidate scorer.",
+        )
+
+    last_res = step_results[-1]
+    resolved_trainer.flush_gradients(resolved_model)
+    out_dir = Path(output_dir)
+    out_dir.mkdir(parents=True, exist_ok=True)
+    weights_path = resolved_trainer.export_checkpoint(
+        resolved_model, out_dir / "adapter_model.safetensors"
+    )
+
+    return {
+        "output_dir": str(out_dir),
+        "weights_path": str(weights_path),
+        "steps_completed": len(step_results),
+        "skipped_steps": skipped,
+        "final_loss": float(last_res.loss),
+        "mean_reward": float(last_res.mean_reward),
+        "mean_kl": float(last_res.mean_kl),
+        "curriculum_phase": scheduler.current_phase.value,
+        "scheduler_weights": scheduler.get_weights(),
+        "backbone_kind": resolved_backbone_kind,
+        "mock_backbone": resolved_backbone_kind == "mock",
+        "lora_config": resolved_lora_cfg.model_dump(),
+    }

@@ -15,6 +15,7 @@ or anatomical defect ROIs:
 from __future__ import annotations
 
 from dataclasses import dataclass
+from pathlib import Path
 from typing import Any, Literal
 
 import numpy as np
@@ -23,7 +24,11 @@ from pydantic import BaseModel, Field, model_validator
 from synapse.adapters.base import PreparedConditionPayload, VideoGenerationConfig
 from synapse.adapters.vace import VaceTaskMode, VCUPayload
 from synapse.composite.blend import border_ring_lab_match
-from synapse.errors import BackendUnavailableError, ContractValidationError
+from synapse.errors import (
+    AssetNotFoundError,
+    BackendUnavailableError,
+    ContractValidationError,
+)
 from synapse.fgpp.frame import CameraParams, FGPPFrame, FGPPSequence
 from synapse.observability import get_probe
 from synapse.refine.stitcher import ScalpelStitcher, StitchConfig
@@ -34,6 +39,7 @@ __all__ = [
     "LocalDPOPair",
     "LocalDPOPairConstructor",
     "generate_spatiotemporal_roi_masks",
+    "run_local_dpo_construct_job",
     "validate_roi_mask_coverage",
 ]
 
@@ -532,3 +538,67 @@ class LocalDPOPairConstructor:
         )
         out[~dilated] = f32_chosen[~dilated]
         return out
+
+
+def run_local_dpo_construct_job(
+    *,
+    strategy: str = "procedural_artifact",
+    video_path: str | Path | None = None,
+    num_frames: int = 5,
+    height: int = 32,
+    width: int = 32,
+    num_regions: int = 2,
+    seed: int = 42,
+    prompt: str = "localized geometry refinement",
+    sample_id: str = "local_dpo_0000",
+    output_dir: str | Path | None = None,
+) -> dict[str, Any]:
+    """Shared LocalDPO pair construction job used by CLI and RFC-0039 stages."""
+    strategy_lit: Literal["model_inpaint", "procedural_artifact"] = (
+        "model_inpaint" if strategy == "model_inpaint" else "procedural_artifact"
+    )
+    if video_path:
+        v_path = Path(video_path)
+        if not v_path.is_file():
+            raise AssetNotFoundError(
+                f"Input video .npy not found: {v_path}",
+                agent_fix_hint="Provide an existing .npy array at video_path.",
+            )
+        frames = np.load(str(v_path))
+    else:
+        if num_frames < 1 or height < 8 or width < 8:
+            raise ContractValidationError(
+                f"Invalid video dimensions ({num_frames}, {height}, {width}).",
+                agent_fix_hint="Pass num_frames >= 1 and height, width >= 8.",
+            )
+        rng = np.random.default_rng(int(seed))
+        frames = rng.integers(32, 224, size=(num_frames, height, width, 3), dtype=np.uint8)
+
+    cfg = LocalCorruptConfig(
+        strategy=strategy_lit,
+        num_regions=int(num_regions),
+    )
+    constructor = LocalDPOPairConstructor(cfg, vace_adapter=None)
+    pair = constructor.construct_pair(frames, prompt=prompt, seed=int(seed))
+
+    output_dir_str: str | None = None
+    if output_dir is not None:
+        out_dir = Path(output_dir)
+        out_dir.mkdir(parents=True, exist_ok=True)
+        np.save(out_dir / "chosen.npy", pair.chosen_frames)
+        np.save(out_dir / "rejected.npy", pair.rejected_frames)
+        np.save(out_dir / "union_mask.npy", pair.union_mask)
+        if pair.roi_masks:
+            np.save(out_dir / "region_masks.npy", np.stack(pair.roi_masks, axis=0))
+        output_dir_str = str(out_dir)
+
+    return {
+        "sample_id": sample_id,
+        "strategy": strategy_lit,
+        "chosen_shape": list(pair.chosen_frames.shape),
+        "rejected_shape": list(pair.rejected_frames.shape),
+        "union_mask_shape": list(pair.union_mask.shape),
+        "roi_count": len(pair.roi_masks),
+        "roi_coverage": round(float(pair.coverage_ratio), 6),
+        "output_dir": output_dir_str,
+    }
