@@ -152,7 +152,7 @@ def test_orchestrator_fails_closed_without_baseline_or_on_nan_hacking() -> None:
 
 def test_orchestrator_runs_online_flow_grpo_step_end_to_end() -> None:
     """Orchestrator drives FlowGRPOTrainer.train_step online when module and noise supplied."""
-    import torch
+    torch = pytest.importorskip("torch", reason="torch not installed")
     from synapse.rl.flow_grpo import FlowGRPOConfig, FlowGRPOTrainer
     from synapse.training.backbone import build_mock_dit_backbone, resolve_target_modules
     from synapse.training.trainer import LoRATrainConfig, StatelessLoRATrainer

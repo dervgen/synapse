@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import math
+import os
 import subprocess
 import sys
 import tomllib
@@ -279,9 +280,13 @@ def test_gate_rl7_and_rl8_cold_import_e7_wire_guard_and_v7_release() -> None:
         "bad = [m for m in ('torch','mujoco','cv2','trimesh','scipy','diffusers') if m in sys.modules]; "
         "assert not bad, f'leaked modules: {bad}'"
     )
+    env = os.environ.copy()
+    py_dir = str(_REPO_ROOT / "python")
+    env["PYTHONPATH"] = f"{py_dir}{os.pathsep}{env["PYTHONPATH"]}" if env.get("PYTHONPATH") else py_dir
     proc = subprocess.run(
         [sys.executable, "-c", probe_code],
         cwd=str(_REPO_ROOT),
+        env=env,
         capture_output=True,
         text=True,
         check=False,

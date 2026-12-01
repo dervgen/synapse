@@ -711,12 +711,16 @@ def test_ru_gate_cold_import_zero_heavy_deps() -> None:
         "'aether_geo','aether_metrics'} & set(sys.modules)); "
         "print(json.dumps(heavy))"
     )
+    env = os.environ.copy()
+    py_dir = str(_REPO_ROOT / "python")
+    env["PYTHONPATH"] = f"{py_dir}{os.pathsep}{env["PYTHONPATH"]}" if env.get("PYTHONPATH") else py_dir
     proc = subprocess.run(
         [sys.executable, "-c", probe],
         check=True,
         capture_output=True,
         text=True,
         cwd=str(_REPO_ROOT),
+        env=env,
     )
     loaded = json.loads(proc.stdout.strip())
     assert loaded == [], f"Unexpected heavy modules imported on `import synapse`: {loaded}"
