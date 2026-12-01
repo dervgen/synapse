@@ -113,3 +113,58 @@ def test_dual_verifier_backward_compat_and_optional_physics_checks() -> None:
     assert "ZMP_INSTABILITY" in fail_res.failures
     assert "PENETRATION_DEPTH" in fail_res.failures
     assert "motion" in fail_res.lora_buckets
+
+
+def test_mujoco_evaluator_articulated_humanoid_mjcf_and_real_runtime() -> None:
+    """Verify MJCF builds full 16-body humanoid tree and runs real MuJoCo when installed (P0-02)."""
+    from synapse.physics.mujoco_evaluator import _build_articulated_mjcf
+    from synapse.physics.skeleton_recovery import Humanoid53SkeletonFitter
+
+    base = np.array(
+        [
+            [0.0, 0.90, 0.0],
+            [0.0, 1.22, 0.0],
+            [0.0, 1.52, 0.0],
+            [0.0, 1.70, 0.0],
+            [-0.23, 1.42, 0.0],
+            [-0.25, 1.15, 0.0],
+            [-0.26, 0.95, 0.05],
+            [0.23, 1.42, 0.0],
+            [0.25, 1.15, 0.0],
+            [0.26, 0.95, 0.05],
+            [-0.10, 0.62, 0.0],
+            [-0.10, 0.28, 0.02],
+            [-0.10, 0.02, 0.05],
+            [0.10, 0.62, 0.0],
+            [0.10, 0.28, 0.02],
+            [0.10, 0.02, 0.05],
+        ],
+        dtype=np.float64,
+    )
+    good_seq = np.broadcast_to(base[np.newaxis, :, :], (6, 16, 3)).copy()
+    fitter = Humanoid53SkeletonFitter()
+    skel_good = fitter.fit_from_keypoints(good_seq)
+    xml, body_count = _build_articulated_mjcf(skel_good, np.array([0.0, 0.9, 0.0]), 9.81)
+    assert body_count == 16
+    assert 'zaxis="0 1 0"' in xml
+    assert 'type="ball"' in xml
+    assert "pelvis" in xml and "left_foot" in xml
+
+    mujoco = pytest.importorskip("mujoco")
+    _ = mujoco
+    ev = MuJoCoPhysicsEvaluator()
+    res_good = ev.evaluate(skeleton=skel_good, sim_steps=20)
+    assert res_good.backend == "mujoco"
+    assert res_good.metrics["mujoco_articulated_bodies"] >= 16.0
+    assert res_good.passed is True
+    assert res_good.metrics["mujoco_stability_score"] > 0.7
+
+    # Severe floor-penetrating + dropping motion degrades real MuJoCo contact & score
+    bad_seq = good_seq.copy()
+    bad_seq[:, :, 1] -= 0.45
+    bad_seq[1:, :, 1] -= np.linspace(0.0, 0.6, 5)[:, None]
+    skel_bad = fitter.fit_from_keypoints(bad_seq)
+    res_bad = ev.evaluate(skeleton=skel_bad, sim_steps=20)
+    assert not res_bad.passed
+    assert res_bad.physics_score < res_good.physics_score
+    assert res_bad.metrics["mujoco_stability_score"] < res_good.metrics["mujoco_stability_score"]

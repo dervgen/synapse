@@ -210,6 +210,7 @@ def _cmd_lora_train(
     trainer.freeze_backbone(model)
 
     steps_completed = 0
+    skipped_steps = 0
     final_loss = 0.0
 
     if shards_dir_str and Path(shards_dir_str).is_dir() and validated.loss_mode != "grpo":
@@ -239,6 +240,7 @@ def _cmd_lora_train(
         )
         grpo_results = grpo_trainer.run_steps(model, steps=min(validated.max_steps, 5))
         steps_completed = len(grpo_results)
+        skipped_steps = sum(1 for r in grpo_results if r.skipped)
         final_loss = float(grpo_results[-1].loss)
     else:
         # Synthetic training loop when --mock-backbone is used without shards
@@ -279,6 +281,7 @@ def _cmd_lora_train(
     return {
         "weights_path": str(weights_path),
         "steps_completed": steps_completed,
+        "skipped_steps": skipped_steps,
         "final_loss": final_loss,
         "backbone_kind": backbone_kind,
         "mock_backbone": backbone_kind == "mock",

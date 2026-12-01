@@ -195,7 +195,10 @@ def test_rl_cli_train_grpo_and_lora_mode_grpo(
             p2_tmp = json.loads(capsys.readouterr().out)
             assert rc1 == 0
             assert p1_tmp["steps_completed"] == 2
+            assert p1_tmp["skipped_steps"] == 0
             assert rc2 == 0
+            assert p2_tmp["steps_completed"] == 2
+            assert p2_tmp["skipped_steps"] == 0
             assert p2_tmp["config"]["loss_mode"] == "grpo"
             return
 
@@ -204,10 +207,20 @@ def test_rl_cli_train_grpo_and_lora_mode_grpo(
     p1 = json.loads(lines_out[0])
     p2 = json.loads(lines_out[1])
     assert p1["steps_completed"] == 2
+    assert p1["skipped_steps"] == 0
     assert Path(p1["weights_path"]).is_file()
     assert rc2 == 0
+    assert p2["steps_completed"] == 2
+    assert p2["skipped_steps"] == 0
     assert p2["config"]["loss_mode"] == "grpo"
     assert Path(p2["weights_path"]).is_file()
+
+    from safetensors.torch import load_file as load_safetensors
+
+    for ckpt_path in (Path(p1["weights_path"]), Path(p2["weights_path"])):
+        tensors = load_safetensors(str(ckpt_path))
+        lora_b = [v for k, v in tensors.items() if "lora_B" in k]
+        assert lora_b and any(bool(v.abs().sum().item() > 0.0) for v in lora_b)
 
 
 def test_rl_cli_missing_subcommand_and_rfc0039_stages(
@@ -304,9 +317,11 @@ def test_rl_cli_missing_subcommand_and_rfc0039_stages(
     if has_st:
         res_train = handle_rl_flow_grpo_train(m_train)
         assert Path(res_train["weights_path"]).is_file()
+        assert res_train["skipped_steps"] == 0
         assert "curriculum_phase" in res_train
         res_lora_grpo = handle_lora_train(m_lora_grpo)
         assert res_lora_grpo["steps_completed"] == 1
+        assert res_lora_grpo["skipped_steps"] == 0
     else:
         with mock.patch(
             "synapse.training.trainer.StatelessLoRATrainer.export_checkpoint",
@@ -318,5 +333,7 @@ def test_rl_cli_missing_subcommand_and_rfc0039_stages(
             res_train = handle_rl_flow_grpo_train(m_train)
             res_lora_grpo = handle_lora_train(m_lora_grpo)
         assert res_train["steps_completed"] == 1
+        assert res_train["skipped_steps"] == 0
         assert "curriculum_phase" in res_train
         assert res_lora_grpo["steps_completed"] == 1
+        assert res_lora_grpo["skipped_steps"] == 0
