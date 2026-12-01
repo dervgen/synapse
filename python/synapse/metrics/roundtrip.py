@@ -49,7 +49,7 @@ def _nearest_neighbor_distances(
         try:
             _, dists = geo.bvh_closest_points(tgt, src)
             return np.asarray(dists, dtype=np.float64)
-        except Exception:
+        except (RuntimeError, ValueError, TypeError, AttributeError):
             pass
 
     # Pure Python fallback: try scipy KDTree, else brute-force
@@ -118,7 +118,7 @@ def chamfer_mm(
             return float(geo.compute_chamfer_distance(a, b, reduction=reduction))
         except ValueError:
             raise
-        except Exception:
+        except (RuntimeError, TypeError, AttributeError):
             pass
 
     # Try aether_metrics (lighter metrics-only module with Hausdorff bonus)
@@ -458,7 +458,7 @@ def _is_mesh_watertight(faces_or_vertices: Any, faces: Any = None) -> bool:
                         int(raw_faces.shape[1]),
                     )
                 )
-            except Exception:
+            except (RuntimeError, ValueError, TypeError, AttributeError):
                 pass  # fall through to pure Python
 
     # Can be a list of polygons or a numpy array

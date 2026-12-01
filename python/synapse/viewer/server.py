@@ -27,7 +27,7 @@ def _encode_data_uri(file_path: Path) -> str | None:
         raw_bytes = file_path.read_bytes()
         b64 = base64.b64encode(raw_bytes).decode("ascii")
         return f"data:{mime};base64,{b64}"
-    except Exception:
+    except (OSError, MemoryError):
         return None
 
 
