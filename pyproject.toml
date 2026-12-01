@@ -126,6 +126,8 @@ module = [
     "scipy.*",
     "pybind11",
     "pybind11.*",
+    "aether_asset_ir",
+    "aether_asset_ir.*",
     "aether_geo",
     "aether_geo.*",
     "aether.color",

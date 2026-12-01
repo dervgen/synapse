@@ -21,6 +21,8 @@ import numpy as np
 # Upstream aether extension probe & lazy loader
 # ---------------------------------------------------------------------------
 
+_aether_asset_ir_mod: Any = None
+_ASSET_IR_PROBED = False
 _aether_geo_mod: Any = None
 _GEO_PROBED = False
 _aether_animation_mod: Any = None
@@ -34,10 +36,13 @@ _PROBED = False
 
 def reset_aether_cache() -> None:
     """Reset cached native module probes (for test isolation)."""
+    global _ASSET_IR_PROBED, _aether_asset_ir_mod
     global _GEO_PROBED, _aether_geo_mod
     global _ANIM_PROBED, _aether_animation_mod
     global _COMPRESS_PROBED, _aether_compress_mod
     global _PROBED, _aether_metrics_mod, _aether_color_mod
+    _ASSET_IR_PROBED = False
+    _aether_asset_ir_mod = None
     _GEO_PROBED = False
     _aether_geo_mod = None
     _ANIM_PROBED = False
@@ -49,6 +54,7 @@ def reset_aether_cache() -> None:
     _aether_color_mod = None
 
 _AETHER_PY_SUBMODULES: dict[str, str] = {
+    "aether_asset_ir": "asset_ir",
     "aether_geo": "geo",
     "aether_metrics": "metrics",
     "aether_spectra": "spectra",
@@ -119,6 +125,39 @@ def _find_and_import_aether_metrics() -> Any:
     if _aether_metrics_mod is not None:
         _aether_color_mod = getattr(_aether_metrics_mod, "color", None)
     return _aether_metrics_mod
+
+
+def get_aether_asset_ir() -> Any:
+    """Return the loaded aether_asset_ir extension module or None (cached)."""
+    global _ASSET_IR_PROBED, _aether_asset_ir_mod
+    if "aether_asset_ir" in sys.modules:
+        return sys.modules["aether_asset_ir"]
+    if _ASSET_IR_PROBED:
+        return _aether_asset_ir_mod
+    _ASSET_IR_PROBED = True
+    _aether_asset_ir_mod = _import_aether_extension("aether_asset_ir")
+    return _aether_asset_ir_mod
+
+
+def has_aether_asset_ir() -> bool:
+    """Return True if the aether_asset_ir native module is accessible."""
+    return get_aether_asset_ir() is not None
+
+
+def require_aether_asset_ir() -> Any:
+    """Return the loaded aether_asset_ir module or raise BackendUnavailableError."""
+    mod = get_aether_asset_ir()
+    if mod is None:
+        from synapse.errors import BackendUnavailableError
+
+        raise BackendUnavailableError(
+            "aether_asset_ir C++20 extension is not available",
+            agent_fix_hint=(
+                "Install aether-py>=0.9.1 or run: "
+                "python scripts/build_native.py --backend=bazel --all-extensions"
+            ),
+        )
+    return mod
 
 
 def get_aether_geo() -> Any:

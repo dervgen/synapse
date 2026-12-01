@@ -346,6 +346,7 @@ def main() -> int:
     build_targets: tuple[str, ...] = (
         "//python:aether_geo",
         "//python:aether_metrics",
+        "//python:aether_asset_ir",
         "//python:aether_animation",
         "//python:aether_compress",
     ) if args.all_extensions else (
@@ -418,7 +419,7 @@ def main() -> int:
         installed_stems.append("aether_metrics")
 
     if args.all_extensions:
-        for opt_stem in ("aether_animation", "aether_compress"):
+        for opt_stem in ("aether_asset_ir", "aether_animation", "aether_compress"):
             opt_art = _locate_built_extension(aether_root, opt_stem)
             if opt_art is not None:
                 installed.extend(_install_extension(opt_art, target_dir, stem=opt_stem))
