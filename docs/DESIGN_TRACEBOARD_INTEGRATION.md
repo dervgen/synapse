@@ -9,7 +9,7 @@ stale_after: 2028-11-26T00:00:00Z
 # Traceboard Integration Design — Dual-Track Observability for Synapse
 
 > **Related Plan & Remediation Ledger**:
-> - [PLAN-TRACEBOARD-PYTHON-AND-SYNAPSE.md](plans/PLAN-TRACEBOARD-PYTHON-AND-SYNAPSE.md)
+> - [PLAN-TRACEBOARD-PYTHON-AND-SYNAPSE.md](archive/plans/PLAN-TRACEBOARD-PYTHON-AND-SYNAPSE.md)
 > - [PLAN-TRACEBOARD-REMEDIATION-AND-HARDENING.md](archive/plans/PLAN-TRACEBOARD-REMEDIATION-AND-HARDENING.md)
 
 ## 1. Overview

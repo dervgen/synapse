@@ -14,6 +14,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Post-v7.0.0 Tech Debt Closure (`M71–M73` · `PR-TD201 ~ PR-TD206` · `synapse#295–#299, #301`)
+- **RL & Physics Fidelity (`PR #295`)**: Added `_build_default_latent_candidate`, explicit `update_scheduler`/`observe_hacking` flags, and surfaced `skipped_steps` in `FlowGRPOTrainer`; upgraded `MuJoCoPhysicsEvaluator` to generate full 16-body articulated humanoids (`_build_articulated_mjcf`) with Y-up ground collision groups and DoF/CoM drift scoring.
+- **Cross-Platform Inspector & C++ Modularization (`PR #296`)**: Migrated `inspector_shm_server.*` off raw Win32/POSIX headers onto `@aether//fs` + `@aether//pal:shm`; split `inspector_app.cc` (`1,923` LOC) into `inspector_mesh_io`, `inspector_rasterizer`, and `inspector_app` (`<= 625` LOC), dropping `SYNAPSE_HAS_TINYEXR`.
+- **Job & Orchestrator Consolidation (`PR #297`)**: Unified anatomical refine jobs into `run_anatomical_refine_job` and RL/LoRA training into `run_flow_grpo_training` / `run_local_dpo_construct_job` (removing `cli/_lora.py` `min(max_steps, 5)` cap); wired `EnsembleJevCritic` and `ActiveLearningSelector` into `RLRSIRoundSummary`.
+- **Sunset Shims, Infra & Gates (`PR #298`)**: Removed `v7.0.0` sunset shims (`synapse.generators/`, `bench/{camera,conditions,procedural,rasterizer}.py`, `_lab_to_srgb_float`, `to_preference_pair`); unpinned `/var/cache/bazel` and added `--all-extensions` in `build_native.py`; shared `build_mock_dit_backbone` in `colab_runner.py`, thread-safe LPIPS cache, and `GateVerdict.skipped_checks`.
+- **Python Monolith Splits & Strict Typing (`PR #299`)**: Split `bench_runner.py`, `recon/delight.py`, `training/trainer.py`, and `scripts/prepare_datasets.py` (`<= 722` LOC per module with full re-export facades); narrowed `except Exception` catches in 5 modules; eliminated CLI/camera `# type: ignore[arg-type]`/`[type-arg]` suppressions.
+- **CI Hardening, Doc Sync & Plan Archival (`PR #301`)**: Raised `.github/workflows/ci.yml` mypy floor to `300+` (`326` files checked), removed silent `npm ci` fallback, synced `AGENTS.md` to `>=3.12`, cleaned stale `synapse._c_geometry` references, archived 7 completed plans, and landed [`docs/plans/PLAN-M71-M73-TECH-DEBT-CLOSURE.md`](docs/plans/PLAN-M71-M73-TECH-DEBT-CLOSURE.md).
+
 ## [7.0.0] — 2026-11-30
 
 ### Horizon 16 (`M65–M70` · `SYN-RFC-0070` · `PR-RL01 ~ PR-RL16`) — RL-Augmented 3D LoRA & Physical Self-Evolution
@@ -51,7 +59,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Traceboard Python SDK & Synapse Observability Integration (`#204`–`#212`, paired with `dervgen/aether#523`–`#525`)
 - **Observability core & CLI (`#204`, `#205`, `#212`)**: Added PEP 562 lazy `synapse.observability` wrapper (`init_traceboard`, `get_probe`, `shutdown_traceboard`, `traceboard_stage`), registered `observability` in Tier 0 of `tools/import_dag_guard.py`, added `[traceboard]` optional extra (`aether-traceboard>=0.1.0`), and wired `--traceboard LOG_DIR` into `synapse` and `synapse-bench`.
 - **Module instrumentation (`#206`–`#209`, `#212`)**: Added non-invasive Traceboard telemetry across 9 subsystems (`adapters`, `bench`, `composite`, `inspect`, `pipeline`, `recon`, `rsi`, `style`, `training`) with zero runtime overhead when uninitialized or absent.
-- **Colab / CI / Dual-Track Export (`#210`, `#211`, `#212`)**: Added `--traceboard` to `scripts/colab_runner.py` and `scripts/run_cpu_verification.py`, added dual-track `synapse.bench.traceboard_export.export_reports_to_traceboard()`, documented integration architecture in `docs/DESIGN_TRACEBOARD_INTEGRATION.md`, and published complete plan & landing summary in `docs/plans/PLAN-TRACEBOARD-PYTHON-AND-SYNAPSE.md`.
+- **Colab / CI / Dual-Track Export (`#210`, `#211`, `#212`)**: Added `--traceboard` to `scripts/colab_runner.py` and `scripts/run_cpu_verification.py`, added dual-track `synapse.bench.traceboard_export.export_reports_to_traceboard()`, documented integration architecture in `docs/DESIGN_TRACEBOARD_INTEGRATION.md`, and published complete plan & landing summary in `docs/archive/plans/PLAN-TRACEBOARD-PYTHON-AND-SYNAPSE.md`.
 - **Post-PR #213 Deep Review & Remediation Blueprint**: Completed deep cross-repo review (`docs/audits/REVIEW-PR213-TRACEBOARD-INTEGRATION-2026-11.md`, identifying 20 findings: 6 P0 / 9 P1 / 5 P2) and published an actionable 3-Wave, 8-PR remediation & hardening plan (`docs/plans/PLAN-TRACEBOARD-REMEDIATION-AND-HARDENING.md`).
 
 ## [5.0.0] — 2026-11-24

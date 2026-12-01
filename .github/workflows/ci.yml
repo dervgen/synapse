@@ -97,7 +97,7 @@ jobs:
         working-directory: synapse
         run: python tools/sync_ruff_ssot.py --check
 
-      - name: Mypy strict (207+ source files)
+      - name: Mypy strict (300+ source files)
         working-directory: synapse
         run: |
           set +e
@@ -106,8 +106,8 @@ jobs:
           set -e
           echo "$OUTPUT"
           CHECKED=$(echo "$OUTPUT" | grep -oP '(?:checked |in )\K[0-9]+(?= source files)' || true)
-          if [ -z "$CHECKED" ] || [ "$CHECKED" -lt 207 ]; then
-            echo "ERROR: Only checked ${CHECKED:-0} files, expected >= 207"
+          if [ -z "$CHECKED" ] || [ "$CHECKED" -lt 300 ]; then
+            echo "ERROR: Only checked ${CHECKED:-0} files, expected >= 300"
             exit 1
           fi
           test $RC -eq 0
@@ -341,7 +341,7 @@ jobs:
 
       - name: Install Electron dependencies
         working-directory: synapse/tools/data-inspector
-        run: npm ci --ignore-scripts || npm install --ignore-scripts --no-package-lock
+        run: npm ci --ignore-scripts
 
       - name: Bundle loading test
         working-directory: synapse

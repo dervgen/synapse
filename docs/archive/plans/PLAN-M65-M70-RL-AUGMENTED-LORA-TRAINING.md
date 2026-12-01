@@ -10,21 +10,21 @@ stale_after: 2027-11-30T00:00:00Z
 
 > **Namespace Alias**: 关联本地架构提案 `SYN-RFC-0070`（区别于生态 `all-overview/rfcs/0070`）。
 
-- **计划版本**: `v1.0`（对应主总纲 [`IMPLEMENTATION_PLAN.md`](../IMPLEMENTATION_PLAN.md) §4.19）
+- **计划版本**: `v1.0`（对应主总纲 [`IMPLEMENTATION_PLAN.md`](../../IMPLEMENTATION_PLAN.md) §4.19）
 - **基线版本**: `sautille-stroke/synapse` @ `7ea0d61`（`Release v6.1.0` · Horizon 15 `M61–M64` 全量封板）
 - **前置架构与设计文档**:
-  - Layer A (架构决议): [`SYN-RFC-0070-RL-AUGMENTED-LORA-TRAINING.md`](../SYN-RFC-0070-RL-AUGMENTED-LORA-TRAINING.md)
-  - Layer B (详细设计 `v2.0`): [`DESIGN_RL_AUGMENTED_LORA_TRAINING.md`](../DESIGN_RL_AUGMENTED_LORA_TRAINING.md)
+  - Layer A (架构决议): [`SYN-RFC-0070-RL-AUGMENTED-LORA-TRAINING.md`](../../SYN-RFC-0070-RL-AUGMENTED-LORA-TRAINING.md)
+  - Layer B (详细设计 `v2.0`): [`DESIGN_RL_AUGMENTED_LORA_TRAINING.md`](../../DESIGN_RL_AUGMENTED_LORA_TRAINING.md)
 - **修订日期**: `2026-11-30` · **操作模型标识**: `[gemini4]`
 - **交付规模**: **6 个里程碑（`M65–M70` · Waves 58–63）· `16` 个原子 PR（`PR-RL01 ~ PR-RL16`，单 PR `300~650` 净增行）· ✅ 已全量交付并封板 `Release v7.0.0`**
 
 > [!IMPORTANT]
-> **执行铁律（与 [`AGENTS.md`](../../AGENTS.md) 对齐）**：
+> **执行铁律（与 [`AGENTS.md`](../../../AGENTS.md) 对齐）**：
 > 1. **Worktree 隔离铁律**：每个原子 PR 必须在 `/tmp/synapse-wt-<branch>` 独立 worktree 中实施，严禁直接 push `main`，Commit/PR 标题及首行必须携带 `[<model-tag>]`。
-> 2. **轻量核心依赖铁律**：[`pyproject.toml`](../../pyproject.toml) 基础依赖必须维持 `[numpy, pydantic]`；`mujoco` 置于可选 `[physics]` extra 并强制函数内懒加载；所有新模块确保零 GPU 条件下 `import synapse` 冷导入零重型库加载且单进程 `pytest -m 'not slow' <= 20s`。
+> 2. **轻量核心依赖铁律**：[`pyproject.toml`](../../../pyproject.toml) 基础依赖必须维持 `[numpy, pydantic]`；`mujoco` 置于可选 `[physics]` extra 并强制函数内懒加载；所有新模块确保零 GPU 条件下 `import synapse` 冷导入零重型库加载且单进程 `pytest -m 'not slow' <= 20s`。
 > 3. **防静默失败三问与 Fail-Closed 铁律**：严禁以 `np.random` 伪造渲染/评估输出掩盖缺失后端；严格模式缺失依赖或物理发散必须抛对应 `ExitCode`（`10/20/30/40/50/60/61/62`）与 `"agent_fix_hint"`；每项 PR 标记 `✅` 前需同时满足**存在问、接线问、执行问**。
-> 4. **5-Tier Import DAG 无环铁律**：[`tools/import_dag_guard.py`](../../tools/import_dag_guard.py) 注册 `physics` = Tier 2、`rl` = Tier 3，严禁跨层逆向导入或任何循环依赖。
-> 5. **文档链接规范**：尚未落地的源码/测试路径（如 `` `python/synapse/rl/...` ``）及跨仓路径（如 `` `../aether/...` ``）在文档中一律使用反引号标注，确保 [`check_doc_links.py`](../../scripts/check_doc_links.py) 保持 `0 broken links`。
+> 4. **5-Tier Import DAG 无环铁律**：[`tools/import_dag_guard.py`](../../../tools/import_dag_guard.py) 注册 `physics` = Tier 2、`rl` = Tier 3，严禁跨层逆向导入或任何循环依赖。
+> 5. **文档链接规范**：尚未落地的源码/测试路径（如 `` `python/synapse/rl/...` ``）及跨仓路径（如 `` `../aether/...` ``）在文档中一律使用反引号标注，确保 [`check_doc_links.py`](../../../scripts/check_doc_links.py) 保持 `0 broken links`。
 
 ---
 
@@ -116,16 +116,16 @@ flowchart LR
 ### `PR-RL01`: 拓扑缺陷面掩码、`hausdorff_mm` 与掩码感知 `DiffusionDPOLoss`
 - **元信息**: 分支 `feat/rl01-topology-mask-hausdorff-and-mdpo-loss` · ~420 行 · 1.5d · 前置 `7ea0d61`
 - **目标与现有基线**:
-  - 修补 `RV-RL01` 与 `RV-RL03`：对齐 [`recon/geometry/metrics.py`](../../python/synapse/recon/geometry/metrics.py)、[`aether_bridge.py`](../../python/synapse/bridge/aether_bridge.py) 与 [`metrics/roundtrip.py`](../../python/synapse/metrics/roundtrip.py)；为 [`losses.py`](../../python/synapse/training/losses.py#L347-L427) 扩展正确的 M-DPO/LocalDPO/DenseDPO 掩码与区域感知损失。
+  - 修补 `RV-RL01` 与 `RV-RL03`：对齐 [`recon/geometry/metrics.py`](../../../python/synapse/recon/geometry/metrics.py)、[`aether_bridge.py`](../../../python/synapse/bridge/aether_bridge.py) 与 [`metrics/roundtrip.py`](../../../python/synapse/metrics/roundtrip.py)；为 [`losses.py`](../../../python/synapse/training/losses.py#L347-L427) 扩展正确的 M-DPO/LocalDPO/DenseDPO 掩码与区域感知损失。
 - **详细改造清单**:
-  1. [`python/synapse/recon/geometry/metrics.py`](../../python/synapse/recon/geometry/metrics.py)：
+  1. [`python/synapse/recon/geometry/metrics.py`](../../../python/synapse/recon/geometry/metrics.py)：
      - 新增 `compute_boundary_edge_ratio(vertices, faces) -> float`（基于共享边统计开放边界比例 `boundary_edges / total_unique_edges`）；
-     - 新增 `extract_defect_face_mask(vertices, faces, *, check_intersections=True) -> dict[str, Any]`，聚合 [`count_non_manifold_edges`](../../python/synapse/recon/geometry/metrics.py#L60)、[`count_non_manifold_vertices`](../../python/synapse/recon/geometry/metrics.py#L118)、`check_degenerate_faces`、`check_self_intersections` 与开放边界相邻面，输出 `face_mask: np.ndarray[bool]`（长度 `F`）、`defect_ratio` 与分类计数；
-     - 新增 `project_face_mask_to_frames(vertices, faces, face_mask, cameras, width, height) -> np.ndarray`，利用 [`SoftwareRasterizer`](../../python/synapse/render_core/rasterizer.py) 三角形重心光栅输出 `[T, H, W]` 像素级可见缺陷掩码，并校验白模投影像素覆盖率。
-  2. [`python/synapse/bridge/aether_bridge.py`](../../python/synapse/bridge/aether_bridge.py) & [`python/synapse/metrics/roundtrip.py`](../../python/synapse/metrics/roundtrip.py)：
+     - 新增 `extract_defect_face_mask(vertices, faces, *, check_intersections=True) -> dict[str, Any]`，聚合 [`count_non_manifold_edges`](../../../python/synapse/recon/geometry/metrics.py#L60)、[`count_non_manifold_vertices`](../../../python/synapse/recon/geometry/metrics.py#L118)、`check_degenerate_faces`、`check_self_intersections` 与开放边界相邻面，输出 `face_mask: np.ndarray[bool]`（长度 `F`）、`defect_ratio` 与分类计数；
+     - 新增 `project_face_mask_to_frames(vertices, faces, face_mask, cameras, width, height) -> np.ndarray`，利用 [`SoftwareRasterizer`](../../../python/synapse/render_core/rasterizer.py) 三角形重心光栅输出 `[T, H, W]` 像素级可见缺陷掩码，并校验白模投影像素覆盖率。
+  2. [`python/synapse/bridge/aether_bridge.py`](../../../python/synapse/bridge/aether_bridge.py) & [`python/synapse/metrics/roundtrip.py`](../../../python/synapse/metrics/roundtrip.py)：
      - 新增 `native_compute_hausdorff(points_a, points_b) -> float | None` 读取 `aether_metrics.compute_chamfer_distance` 返回结果中的 `hausdorff_mm`；
      - 新增 `hausdorff_mm(points_a, points_b, ...) -> float`（支持采样表面与纯 NumPy 双向最大最近邻距离回退）。
-  3. [`python/synapse/training/losses.py`](../../python/synapse/training/losses.py)：
+  3. [`python/synapse/training/losses.py`](../../../python/synapse/training/losses.py)：
      - 为 `DiffusionDPOLoss.__call__` 新增向后兼容关键字参数 `mask: Any | None = None`、`background_weight: float = 0.05`、`region_masks: list[Any] | None = None`、`segment_weights: Any | None = None`；
      - 当 `mask=None` 且 `region_masks=None` 且 `segment_weights=None` 时走原路径保证 100% 向后兼容；
      - 当传入 `mask` 时，用 `_align_mask_for_loss` 对齐到 `v_tw` 形状，采用**掩码内加权均值归约**（`w = m * (1 - bg_w) + bg_w`）计算 $e_\theta^{(w)}, e_\theta^{(l)}, e_{\text{ref}}^{(w)}, e_{\text{ref}}^{(l)}$；
@@ -147,7 +147,7 @@ flowchart LR
      - `LocalCorruptConfig`（Pydantic：`spatial_size=(512, 512)`, `temporal_window=(8, 16)`, `num_regions=(1, 3)`, `min_coverage=0.01`, `max_coverage=0.65`, `degradation_mode: Literal["model_inpaint", "procedural_artifact"]`, `seed: int = 42`）；
      - `generate_spatiotemporal_roi_masks(shape_thw, ...) -> list[np.ndarray]`：自适应钳制 ROI 大小不超过 `(H, W)` 并强制校验 R8 覆盖率上下界；
      - `LocalDPOPairConstructor`：
-       - `degradation_mode="model_inpaint"`：将加噪 ROI 通过 [`VaceAdapter`](../../python/synapse/adapters/vace.py)（`VaceTaskMode.MASKED_VIDEO_TO_VIDEO` + `VCUPayload`）执行局部重绘作为 `rejected`，使用 [`ScalpelStitcher`](../../python/synapse/refine/stitcher.py) / [`border_ring_lab_match`](../../python/synapse/composite/blend.py) 记录边界环色差；后端不可用时抛 `BackendUnavailableError(30)`；
+       - `degradation_mode="model_inpaint"`：将加噪 ROI 通过 [`VaceAdapter`](../../../python/synapse/adapters/vace.py)（`VaceTaskMode.MASKED_VIDEO_TO_VIDEO` + `VCUPayload`）执行局部重绘作为 `rejected`，使用 [`ScalpelStitcher`](../../../python/synapse/refine/stitcher.py) / [`border_ring_lab_match`](../../../python/synapse/composite/blend.py) 记录边界环色差；后端不可用时抛 `BackendUnavailableError(30)`；
        - `degradation_mode="procedural_artifact"`：零 GPU 确定性退化（ROI 内局部高斯高频模糊、色块量化条纹或边界撕裂偏移），输出 `(chosen, rejected, region_masks)` 供 CPU/CI 与混合训练使用。
   2. 新建 `` `python/synapse/training/dense_dpo.py` ``：
      - `DenseDPOConfig`（`t_align_range=(0.3, 0.6)`, `segment_frames=17` 对齐 Wan `4k+1`, `tie_margin=0.03`, `static_flow_floor_ratio=0.25`）；
@@ -165,14 +165,14 @@ flowchart LR
 ### `PR-RL03`: 成对 WebDataset 分片扩展、`StatelessLoRATrainer` 多模式接线与 `LoRAManifest` 对齐
 - **元信息**: 分支 `feat/rl03-paired-feature-shards-and-trainer-wiring` · ~480 行 · 2.0d · 前置 `PR-RL02`
 - **详细改造清单**:
-  1. [`python/synapse/training/feature_store.py`](../../python/synapse/training/feature_store.py)：
+  1. [`python/synapse/training/feature_store.py`](../../../python/synapse/training/feature_store.py)：
      - 扩展 `FeatureStoreBuilder.add_preference_sample(sample_id, chosen_frames, rejected_frames, caption, *, defect_mask=None, region_masks=None, segment_polarities=None, fgpp_cond=None)`；
      - `iter_feature_shards` 无损透传 `.chosen_latent.npy`、`.rejected_latent.npy`、`.defect_mask.npy`、`.region_masks.npy`、`.segment_polarities.json`，单样本 SFT 分片读回 100% 兼容。
-  2. [`python/synapse/training/trainer.py`](../../python/synapse/training/trainer.py) & [`backbone.py`](../../python/synapse/training/backbone.py)：
+  2. [`python/synapse/training/trainer.py`](../../../python/synapse/training/trainer.py) & [`backbone.py`](../../../python/synapse/training/backbone.py)：
      - `LoRATrainConfig.loss_mode` 扩展为 `Literal["sft", "dpo", "mdpo", "local_dpo", "dense_dpo"]`，新增 `dpo_background_weight: float = 0.05` 与 `max_region_steps: int = 50`；
      - `_dpo_step` 根据 `loss_mode` 自动提取 `defect_mask`（支持从 `fgpp_cond` 或外部投影掩码对齐）、`region_masks`、`segment_polarities`，实施 **R8 掩码覆盖率校验**（超出 `[0.01, 0.65]` 记告警或按配置熔断）并将 `dpo_mode`、`mask_coverage` 写入 Traceboard；
      - `prepare_lora_training_batch` 与 `run_lora_shard_training` 自动适配成对样本键（`chosen`/`rejected`/`defect_mask`/`region_masks`）。
-  3. [`python/synapse/adapters/lora/manifest.py`](../../python/synapse/adapters/lora/manifest.py#L66-L69)：
+  3. [`python/synapse/adapters/lora/manifest.py`](../../../python/synapse/adapters/lora/manifest.py#L66-L69)：
      - 修补 `RV-RL13`：在 `_CATEGORY_WHITELIST["motion"]` 兼容 Diffusers `WanTransformer3DModel` 3D 注意力 `blocks\.(?:\d+|\*)\.attn1\..*`（保留既有 `temporal_attn\..*`），使 `motion` LoRA 打包与加载门禁一致放行。
 - **单测与验收** (`` `tests/test_rl_paired_trainer.py` ``):
   - 端到端构造包含 `.chosen_latent.npy`/`.rejected_latent.npy`/`.defect_mask.npy` 的 WebDataset `.tar` 分片，依次以 `mdpo`、`local_dpo`、`dense_dpo` 跑通 `StatelessLoRATrainer` 反向传播并验证梯度非零且仅 LoRA 参数更新；
@@ -184,10 +184,10 @@ flowchart LR
 ### `PR-RL04`: `synapse lora train --mode` CLI 语法糖与 `lora_train` Stage 对齐
 - **元信息**: 分支 `feat/rl04-lora-cli-modes-and-worker-stage` · ~340 行 · 1.0d · 前置 `PR-RL03`
 - **详细改造清单**:
-  1. [`python/synapse/cli/_lora.py`](../../python/synapse/cli/_lora.py)：
+  1. [`python/synapse/cli/_lora.py`](../../../python/synapse/cli/_lora.py)：
      - 为 `synapse lora train` 增加 `--mode` 参数（`choices=["sft", "dpo", "mdpo", "local-dpo", "dense-dpo"]`，注：`grpo` 将于 `PR-RL15` 接入）；
      - 显式实现优先级规则：传入 `--mode` 时归一化连字符（`local-dpo → local_dpo`, `dense-dpo → dense_dpo`）并覆盖 `--config` JSON 中的 `loss_mode`；未传 `--mode` 时沿用 JSON 内 `loss_mode`（默认 `"sft"`）。
-  2. [`python/synapse/pipeline/stages/training.py`](../../python/synapse/pipeline/stages/training.py)：
+  2. [`python/synapse/pipeline/stages/training.py`](../../../python/synapse/pipeline/stages/training.py)：
      - 更新 `handle_lora_train` 透传成对分片与 `loss_mode` 校验，确保 RFC 0039 `JobBundle` 支持离线局部 DPO 全部模式。
 - **单测与验收** (`` `tests/test_rl_lora_cli_modes.py` ``):
   - 测试 `--mode` 覆盖 `--config` 优先级、缺分片或非法 mode 时 `--json` 模式返回确定性退出码 `10`/`20` 与 `agent_fix_hint`。
@@ -200,14 +200,14 @@ flowchart LR
 ### `PR-RL05`: 退出码 `60/61/62`、DAG Tier 注册、Schemas、`VisualJev` Hi3DEval Ensemble 与 `identity_embedding_sim`
 - **元信息**: 分支 `feat/rl05-rl-errors-dag-schemas-and-jev-ensemble` · ~480 行 · 1.5d · 前置 `7ea0d61`
 - **详细实现清单**:
-  1. [`python/synapse/errors.py`](../../python/synapse/errors.py)：新增 `ExitCode.RL_REWARD_HACKING = 60`、`RL_ALL_REJECTED = 61`、`PHYSICS_SIM_FAILURE = 62` 与 `RewardHackingError`、`EmptyAdvantageGroupError`、`PhysicsSimulationError`。
-  2. [`tools/import_dag_guard.py`](../../tools/import_dag_guard.py#L43-L70)：在 `TIER_MAP` 注册 `"physics": 2` 与 `"rl": 3`。
+  1. [`python/synapse/errors.py`](../../../python/synapse/errors.py)：新增 `ExitCode.RL_REWARD_HACKING = 60`、`RL_ALL_REJECTED = 61`、`PHYSICS_SIM_FAILURE = 62` 与 `RewardHackingError`、`EmptyAdvantageGroupError`、`PhysicsSimulationError`。
+  2. [`tools/import_dag_guard.py`](../../../tools/import_dag_guard.py#L43-L70)：在 `TIER_MAP` 注册 `"physics": 2` 与 `"rl": 3`。
   3. 新建 `` `python/synapse/rl/__init__.py` `` & `` `python/synapse/rl/schemas.py` ``：定义 `CandidateAsset`（双模几何/视频联合校验）、`RewardBreakdown`、`RewardResult`、`FlowGRPOConfig`、`HackingReport`。
-  4. [`python/synapse/inspect/jev_critic.py`](../../python/synapse/inspect/jev_critic.py)：
+  4. [`python/synapse/inspect/jev_critic.py`](../../../python/synapse/inspect/jev_critic.py)：
      - 新增 `VisualJevCritic.compute_reward_score(report) -> float`（基于 6 类严重度的加权 log-odds + soft-max 平滑函数）；
      - 新增 `evaluate_hi3deval(asset_id, image_uris)`（Object / Part / Material 三级 Rubric 评估）；
      - 新增 `EnsembleJevCritic(transports, weights=None)` 输出 `(mean_reward, disagreement_var, reports)`。
-  5. [`python/synapse/metrics/perceptual.py`](../../python/synapse/metrics/perceptual.py)：
+  5. [`python/synapse/metrics/perceptual.py`](../../../python/synapse/metrics/perceptual.py)：
      - 新增 `identity_embedding_sim(img_a, img_b, *, backend="auto"|"hog_oracle"|"onnx_arcface")`（默认纯 NumPy 主体/中心裁剪 HOG+色彩特征，可选懒加载用户本地 ONNX ArcFace 模型，零硬编码权重要求）。
 - **单测与验收** (`` `tests/test_rl_schemas_and_jev.py` ``):
   - 校验退出码 `60/61/62` JSON 信封序列化；`EnsembleJevCritic` 多运输层分歧方差准确计算；`import_dag_guard.py --check` 零告警。
@@ -222,7 +222,7 @@ flowchart LR
      - `veto_mode="hard_veto"`：任意失败返回 `RewardResult(score=-1.0, verdict="REJECT")`；
      - `veto_mode="grpo_shaped"`：按失败项比例计算 `score = -1.0 + 0.5 * (1.0 - severity) ∈ [-1.0, -0.5]` 与 `verdict="PENALIZED"`，恒严格低于任何合法样本得分 $\ge 0.0$。
   2. **Layer 1 / Layer 2 / Layer 3 软信号评估与归一化**：
-     - 所有指标阈值直接从 [`synapse.metrics.profiles`](../../python/synapse/metrics/profiles.py)（`get_profile_thresholds(profile_name)`，默认 `"rsi_promotion"`）读取，绝不硬编码平行常数表；
+     - 所有指标阈值直接从 [`synapse.metrics.profiles`](../../../python/synapse/metrics/profiles.py)（`get_profile_thresholds(profile_name)`，默认 `"rsi_promotion"`）读取，绝不硬编码平行常数表；
      - 按「越低越好」指数衰减与「越高越好」区间映射归一化至 `[0, 1]`，按 `axis_scores={"geom", "texture", "physics", "neural"}` 输出；
      - 在 `PR-RL12` 落地前 Layer 2 通过 `PhysicsEvaluatorProtocol` 默认评估 `foot_sliding_cm` / `bone_length_drift_pct` / `volume_breathing_pct`（接入现有 `metrics.roundtrip`），`PR-RL12` 合入后自动接入完整 `synapse.physics` ZMP/BVH/MuJoCo 评估器。
   3. 集成 Traceboard `rl/reward/*` 埋点。
@@ -276,7 +276,7 @@ flowchart LR
   - 实现 DESIGN §3.2 三阶段执行核：
     1. **Phase A (No-Grad SDE Rollout)**：用同一 Prompt 为 $N$ 个候选执行 `SDEExplorer` 采样，在 `k ∈ S_active` 缓存 detached `(x_t, x_next, t_k, old_log_prob)` 到 CPU 列表；
     2. **Phase B (Reward & Group Advantage)**：把每条轨迹 $x_1^{(i)}$ 通过可插拔解码/光栅/资产回调转为 `CandidateAsset` 送入 `CompositeRewardModel`；检验全拒退码 `61` (`EmptyAdvantageGroupError`) 与零方差安全跳过；调用 `RewardHackingDetector`（触发 R5 增噪或抛退码 `60`）；更新 `SelfPacedRewardScheduler`；
-    3. **Phase C (Micro-Batched PPO-Clip + KL)**：对每个 `(i, k)` 重新前向，借助 [`_disable_lora_adapters`](../../python/synapse/training/trainer.py#L175) 获取 `mean_ref`，累加计算 PPO-Clip + $\beta_{\text{KL}} \bar{D}_{\text{KL}}$，裁剪梯度范数后更新 AdamW（支持 4-bit NF4 `use_qlora` 与 `gradient_checkpointing`）；
+    3. **Phase C (Micro-Batched PPO-Clip + KL)**：对每个 `(i, k)` 重新前向，借助 [`_disable_lora_adapters`](../../../python/synapse/training/trainer.py#L175) 获取 `mean_ref`，累加计算 PPO-Clip + $\beta_{\text{KL}} \bar{D}_{\text{KL}}$，裁剪梯度范数后更新 AdamW（支持 4-bit NF4 `use_qlora` 与 `gradient_checkpointing`）；
   - 复用 `StatelessLoRATrainer` 的 `.safetensors` PEFT 导出及完整 `save_state_dict` / `load_state_dict`（包含优化器、调度器 EMA/阶段、HackingDetector 历史窗口）。
 - **单测与验收** (`` `tests/test_rl_flow_grpo.py` ``):
   - 用 `_WhitelistDiT` Mock Backbone + 合成可微目标验证连续 8 步训练后平均奖励显著上升且权重真实更新；
@@ -294,7 +294,7 @@ flowchart LR
      - 同一 Prompt 多种子生成 $N$ 个候选，经 `CompositeRewardModel(veto_mode="hard_veto")` 打分排序；
      - 强制校验 `chosen.layer0_passed == True` 且 `score_chosen - score_rejected >= min_margin`；
      - 完整生成合规 `PreferencePair`（`pair_id`, `prompt`, `chosen_uri`, `rejected_uri`, `condition_key`, `category`, `source="self"`）；
-     - 提供 `build_with_golden_anchors(mined_pairs, golden_pairs, builder=...)` 通过 [`PreferenceDatasetBuilder`](../../python/synapse/rsi/pair_builder.py) 强制满足 **R2 ($\ge 20\%$ L0 黄金样本)**。
+     - 提供 `build_with_golden_anchors(mined_pairs, golden_pairs, builder=...)` 通过 [`PreferenceDatasetBuilder`](../../../python/synapse/rsi/pair_builder.py) 强制满足 **R2 ($\ge 20\%$ L0 黄金样本)**。
   2. **`ActiveLearningSelector`**：
      - 实现 DESIGN §5.2 四信号采集函数（`EnsembleJevCritic` 方差 + 确定性/神经跨层绝对差 `|r_det - r_neural|` + Prompt 跨种子方差 + Jev 信息熵），支持批内去重多样性筛选；
      - 严禁出现任何确定性函数重复调用求方差伪代码。
@@ -330,8 +330,8 @@ flowchart LR
      - 严格在方法内部懒加载 `import mujoco`；缺失时在 `backend="mujoco"` 模式下抛 `BackendUnavailableError(30)`（附 `pip install 'synapse[physics]'` 指引）；
      - 基于 `SkeletonSequence` 动态生成最小 MJCF 铰链刚体模型，在重力下运行前向受控 PD 仿真，评估姿态失稳倾倒时间与最大执行器力矩可行性；
      - 监测时间步 `NaN`/发散爆炸及墙钟超时，立即中断并抛出 `PhysicsSimulationError(62)`。
-  2. [`pyproject.toml`](../../pyproject.toml)：新增可选 extra `physics = ["mujoco>=3.1.0"]`（同步纳入 `[full]`）并在 `[[tool.mypy.overrides]]` 加入 `"mujoco"`, `"mujoco.*"` 的 `ignore_missing_imports = true`。
-  3. [`python/synapse/rsi/dual_verifier.py`](../../python/synapse/rsi/dual_verifier.py)：为 `PhysicsThresholds` 增补可选阈值（`max_penetration_depth_mm`, `min_zmp_margin_m`, `min_kinematic_plausibility`），**仅当输入提供对应指标时校验，100% 不破坏原有 3 个必选指标契约**。
+  2. [`pyproject.toml`](../../../pyproject.toml)：新增可选 extra `physics = ["mujoco>=3.1.0"]`（同步纳入 `[full]`）并在 `[[tool.mypy.overrides]]` 加入 `"mujoco"`, `"mujoco.*"` 的 `ignore_missing_imports = true`。
+  3. [`python/synapse/rsi/dual_verifier.py`](../../../python/synapse/rsi/dual_verifier.py)：为 `PhysicsThresholds` 增补可选阈值（`max_penetration_depth_mm`, `min_zmp_margin_m`, `min_kinematic_plausibility`），**仅当输入提供对应指标时校验，100% 不破坏原有 3 个必选指标契约**。
   4. `` `python/synapse/rl/reward_model.py` ``：Layer 2 正式接入 `AnalyticalPhysicsEvaluator`（默认）与可选 `MuJoCoPhysicsEvaluator`。
 - **单测与验收** (`` `tests/test_physics_mujoco_and_verifier.py` ``):
   - Mock `mujoco` 发散/超时用例严格返回退出码 `62`；缺真实 `mujoco` 包时冷导入 `synapse` 零异常、显式 `backend="mujoco"` 退码 `30`；
@@ -345,7 +345,7 @@ flowchart LR
 ### `PR-RL13`: 基于 `AssetRegistry` 的 6 大外部 3D 数据集训练流式接入
 - **元信息**: 分支 `feat/rl13-external-corpus-ingestion-over-registry` · ~440 行 · 1.5d · 前置 `PR-RL09`, `PR-RL10`
 - **详细改造清单**:
-  1. [`python/synapse/bench/scenario.py`](../../python/synapse/bench/scenario.py) & [`registry.py`](../../python/synapse/bench/registry.py)：
+  1. [`python/synapse/bench/scenario.py`](../../../python/synapse/bench/scenario.py) & [`registry.py`](../../../python/synapse/bench/registry.py)：
      - `AssetSource` 增加 `TANKS_AND_TEMPLES = "tanks_and_temples"`；
      - `AssetRegistry` 新增 `scan_local_corpus(source, root_dir, limit=None)` 批量读取本地外部目录并关联 `ExternalDatasetSpec`。
   2. 新建 `` `python/synapse/training/dataset_ingestion.py` ``（复用而非重建）：
@@ -362,10 +362,10 @@ flowchart LR
 - **元信息**: 分支 `feat/rl14-rl-rsi-closed-loop-orchestrator` · ~460 行 · 2.0d · 前置 `PR-RL09`, `PR-RL10`, `PR-RL12`
 - **详细实现清单** (`` `python/synapse/rl/orchestrator.py` ``):
   - 实现无状态单轮/多轮闭环器 `RLRSIClosedLoopOrchestrator`（纯 Python + 显式状态序列化，无后台线程或 HTTP 驻留）：
-    1. 读取上轮 50 场景 `BenchReport`，由 [`CurriculumManager`](../../python/synapse/rsi/curriculum.py#L275) 规划弱点挑战场景；
+    1. 读取上轮 50 场景 `BenchReport`，由 [`CurriculumManager`](../../../python/synapse/rsi/curriculum.py#L275) 规划弱点挑战场景；
     2. 按配置分支运行 Track 1（`MultiSeedVariationMiner` + `LocalDPOPairConstructor` + `PreferenceDatasetBuilder` + M-DPO/LocalDPO/DenseDPO）或 Track 2（`FlowGRPOTrainer` + `SelfPacedRewardScheduler` + `RewardHackingDetector`）；
-    3. 全量产出在 50 场景上计算候选 `BenchReport`，强制调用 [`evaluate_monotonic_promotion(min_scenarios=50, raise_on_reject=False)`](../../python/synapse/rsi/promotion_gate.py#L145)；
-    4. 若未晋升则调用 `record_quarantine` 写入隔离清单、触发定向归因与正交 checkpoint 回滚；若晋升则允许进入 [`MultiLoRAManager`](../../python/synapse/adapters/lora/manager.py)（附带与既有其它类别 LoRA 的正交投影检查）。
+    3. 全量产出在 50 场景上计算候选 `BenchReport`，强制调用 [`evaluate_monotonic_promotion(min_scenarios=50, raise_on_reject=False)`](../../../python/synapse/rsi/promotion_gate.py#L145)；
+    4. 若未晋升则调用 `record_quarantine` 写入隔离清单、触发定向归因与正交 checkpoint 回滚；若晋升则允许进入 [`MultiLoRAManager`](../../../python/synapse/adapters/lora/manager.py)（附带与既有其它类别 LoRA 的正交投影检查）。
 - **单测与验收** (`` `tests/test_rl_closed_loop_orchestrator.py` ``):
   - 模拟 2 轮完整自演进闭环：Round 1 构造单场景退化分支确认触发隔离清单写入与回滚；Round 2 构造全 50 场景单调提升确认晋升 `promoted=True` 并导出安全 `.safetensors`。
 
@@ -377,10 +377,10 @@ flowchart LR
 ### `PR-RL15`: `synapse rl` CLI 命令树、`lora --mode=grpo` 与 `JobBundleWorker` 4 Stages
 - **元信息**: 分支 `feat/rl15-rl-cli-and-job-bundle-stages` · ~520 行 · 2.0d · 前置 `PR-RL04`, `PR-RL13`, `PR-RL14`
 - **详细实现清单**:
-  1. 新建 `` `python/synapse/cli/_rl.py` `` 并挂载到 [`cli/_app.py`](../../python/synapse/cli/_app.py)：
+  1. 新建 `` `python/synapse/cli/_rl.py` `` 并挂载到 [`cli/_app.py`](../../../python/synapse/cli/_app.py)：
      - 实现 5 个确定性子命令：`train-grpo`、`mine-pairs`、`construct-local`、`eval-reward`、`schedule`；
      - 全面接入 `_run_with_json_mode` 与 `--traceboard` 开关，异常退出码严格覆盖 `10/20/30/40/50/60/61/62` 并自带 `agent_fix_hint`。
-  2. [`python/synapse/cli/_lora.py`](../../python/synapse/cli/_lora.py)：`--mode` 选项正式加入 `grpo` 路由至 `FlowGRPOTrainer`。
+  2. [`python/synapse/cli/_lora.py`](../../../python/synapse/cli/_lora.py)：`--mode` 选项正式加入 `grpo` 路由至 `FlowGRPOTrainer`。
   3. 新建 `` `python/synapse/pipeline/stages/rl.py` ``（并在 `pipeline/stages/__init__.py` 导入注册）：
      - 注册 RFC 0039 `JobBundleWorker` 4 大无状态 Stage：`rl_pair_mine`、`rl_local_dpo_construct`、`rl_reward_eval`、`rl_flow_grpo_train`。
 - **单测与验收** (`` `tests/test_rl_cli_and_stages.py` ``):
@@ -392,10 +392,10 @@ flowchart LR
 ### `PR-RL16`: `E7` 无卡/Colab 双端实验闭环、`wire_guard` 守卫扩展与 `Release v7.0.0` 封板
 - **元信息**: 分支 `chore/rl16-e7-colab-wire-guard-and-v7-seal` · ~380 行 · 1.5d · 前置 `PR-RL15`
 - **详细改造清单**:
-  1. [`scripts/run_cpu_verification.py`](../../scripts/run_cpu_verification.py)：新增 **`E7`** 无卡验证闭环（覆盖 M-DPO/LocalDPO/DenseDPO + CompositeReward + Flow-GRPO Mock + Analytical Physics + `RewardHackingDetector` + 50 场景门禁）。
-  2. [`scripts/colab_runner.py`](../../scripts/colab_runner.py)：新增 **`E7`** Google Colab GPU 实验流（自适应 T4/L4/A100 显存预算、4-bit NF4 QLoRA `Wan2.1-1.3B` GRPO、`state.json` 断点续跑、`SIGTERM` 保存、Google Drive SSOT V2.0 `/dervgen/work/{user}/synapse/{date}/{job_id}/` 与 `runtime.unassign()`）。
-  3. [`tools/wire_guard.py`](../../tools/wire_guard.py)：新增 `_check_horizon16_contracts()`，校验 `pyproject.toml == synapse.__version__ >= 7.0.0`、`ExitCode` 包含 `60/61/62`、`synapse.physics`/`synapse.rl` 导出与 5-Tier DAG 注册。
-  4. 更新 [`docs/WIRE_CONTRACTS.md`](../WIRE_CONTRACTS.md)、[`AGENTS.md`](../../AGENTS.md)、[`CHANGELOG.md`](../../CHANGELOG.md)、[`pyproject.toml`](../../pyproject.toml) 至 `7.0.0` 并新增 `` `tests/test_horizon16_seal.py` ``。
+  1. [`scripts/run_cpu_verification.py`](../../../scripts/run_cpu_verification.py)：新增 **`E7`** 无卡验证闭环（覆盖 M-DPO/LocalDPO/DenseDPO + CompositeReward + Flow-GRPO Mock + Analytical Physics + `RewardHackingDetector` + 50 场景门禁）。
+  2. [`scripts/colab_runner.py`](../../../scripts/colab_runner.py)：新增 **`E7`** Google Colab GPU 实验流（自适应 T4/L4/A100 显存预算、4-bit NF4 QLoRA `Wan2.1-1.3B` GRPO、`state.json` 断点续跑、`SIGTERM` 保存、Google Drive SSOT V2.0 `/dervgen/work/{user}/synapse/{date}/{job_id}/` 与 `runtime.unassign()`）。
+  3. [`tools/wire_guard.py`](../../../tools/wire_guard.py)：新增 `_check_horizon16_contracts()`，校验 `pyproject.toml == synapse.__version__ >= 7.0.0`、`ExitCode` 包含 `60/61/62`、`synapse.physics`/`synapse.rl` 导出与 5-Tier DAG 注册。
+  4. 更新 [`docs/WIRE_CONTRACTS.md`](../../WIRE_CONTRACTS.md)、[`AGENTS.md`](../../../AGENTS.md)、[`CHANGELOG.md`](../../../CHANGELOG.md)、[`pyproject.toml`](../../../pyproject.toml) 至 `7.0.0` 并新增 `` `tests/test_horizon16_seal.py` ``。
 - **单测与验收**: `ubuntu24` 与 GitHub Actions 全绿跑通全部 `G-RL1 ~ G-RL8` 反作弊门禁。
 
 ---

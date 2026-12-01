@@ -11,12 +11,12 @@ stale_after: 2027-11-26T00:00:00Z
 > **文档用途**: 作为 **Plan + Implementation Landing Record (Review Baseline)**，供团队成员对 Traceboard Python 化与 Synapse 全链路接入进行 Code Review、架构复核与上线验收。  
 > **涉及仓库**: `dervgen/aether` (Layer 0) + `sautille-stroke/synapse` (Layer 2)  
 > **合入范围**: `aether#523`–`#525`, `#557`–`#560`, `#569`, `#575`（8 PRs） + `synapse#204`–`#212`, `#215`–`#220` + 版本对齐 follow-up  
-> **设计参考**: [DESIGN_TRACEBOARD_INTEGRATION.md](../DESIGN_TRACEBOARD_INTEGRATION.md)  
+> **设计参考**: [DESIGN_TRACEBOARD_INTEGRATION.md](../../DESIGN_TRACEBOARD_INTEGRATION.md)  
 > **总体状态**: ✅ **已完成深度整改、Post-Review 硬化与统一版本对齐（`Wave TR-1 ~ TR-3` 全绿封板，`aether v0.7.2` Release 已发布）**
 
 > [!NOTE]
 > **Remediation & Post-Review Hardening (`2026-11-26`)**:
-> 此前于 [REVIEW-PR213-TRACEBOARD-INTEGRATION-2026-11.md](../archive/audits/REVIEW-PR213-TRACEBOARD-INTEGRATION-2026-11.md) 检出的 20 项缺陷（`6×P0` · `9×P1` · `5×P2`）已按 [PLAN-TRACEBOARD-REMEDIATION-AND-HARDENING.md](../archive/plans/PLAN-TRACEBOARD-REMEDIATION-AND-HARDENING.md) 全部整改完成并通过 `Gate TB-1 ~ TB-10` 封板验收：
+> 此前于 [REVIEW-PR213-TRACEBOARD-INTEGRATION-2026-11.md](../audits/REVIEW-PR213-TRACEBOARD-INTEGRATION-2026-11.md) 检出的 20 项缺陷（`6×P0` · `9×P1` · `5×P2`）已按 [PLAN-TRACEBOARD-REMEDIATION-AND-HARDENING.md](PLAN-TRACEBOARD-REMEDIATION-AND-HARDENING.md) 全部整改完成并通过 `Gate TB-1 ~ TB-10` 封板验收：
 > - **Layer 0 (`dervgen/aether`)**: `aether#557` (`PR-TR01`) · `aether#558` (`PR-TR02`) · `aether#560` (`PR-TR03`) · `aether#569`（安全硬化）· `aether#575`（统一锁步版本并发布 `v0.7.2` Release）
 > - **Layer 2 (`sautille-stroke/synapse`)**: `synapse#215`–`#219` (`PR-TR04`–`PR-TR08`) · `synapse#220`（Post-Review 硬化）+ 统一 `aether-traceboard>=0.7.2` 版本对齐
 > - **跨仓协同**: `dervgen/caelum-core#557` · `dervgen/all-overview#770` (`DUP-17` 双向黄金测试门禁)
@@ -70,8 +70,8 @@ flowchart LR
 | # | 约束条目 | 落地保障方式 |
 |---|---|---|
 | **1** | **SDK 归属 Layer 0 (`aether`)** | 包名 `aether-traceboard` 位于 `aether/traceboard/python/`，禁止在 `synapse` 重复造轮子；遵循 Layer 0 → Layer 2 单向依赖。 |
-| **2** | **零基础依赖膨胀** | 在 [pyproject.toml](../../pyproject.toml) 作为 `[traceboard]` optional extra（含入 `[full]`），未安装时不阻塞安装与运行。 |
-| **3** | **PEP 562 零导入副作用** | `observability` 登记在 [\_\_init\_\_.py](../../python/synapse/__init__.py) `_SUBMODULES` 延迟表；`import synapse` 或 `from synapse import observability` 均不触发初始化或 I/O（已由 `TestLazyImportIsolation` 断言锁死）。 |
+| **2** | **零基础依赖膨胀** | 在 [pyproject.toml](../../../pyproject.toml) 作为 `[traceboard]` optional extra（含入 `[full]`），未安装时不阻塞安装与运行。 |
+| **3** | **PEP 562 零导入副作用** | `observability` 登记在 [\_\_init\_\_.py](../../../python/synapse/__init__.py) `_SUBMODULES` 延迟表；`import synapse` 或 `from synapse import observability` 均不触发初始化或 I/O（已由 `TestLazyImportIsolation` 断言锁死）。 |
 | **4** | **缺失时 Graceful Degradation** | `init_traceboard()` 在缺包或初始化异常时捕获处理并置 `get_probe() -> None`；业务埋点统一走 `probe = get_probe(); if probe is not None and probe.active:`，无 Probe 时退化为单次空检查。 |
 | **5** | **零重型依赖** | `aether-traceboard` 唯一运行时依赖为 `numpy>=1.24.0`（`pyproject.toml` 声明 `requires-python >= 3.10` + `py.typed`），不引入 `torch` / C++ 扩展；`synapse` 保持 `requires-python >= 3.12`。 |
 | **6** | **`.tbevt` 线格式字节兼容** | 严格实现 `.tbevt` v1 文件头（`TBEV` magic、`uint16` version=1、`uint16` flags=0、`uint64` SHA-256 `runIdHash`）、记录头、payload 与 IEEE `CRC-32`（`zlib.crc32`），配合 `python_reference.tbevt` 与双向 C++ 黄金测试防止跨语言漂移。 |
@@ -120,7 +120,7 @@ flowchart TD
 | **PR-T09** | T3 | `synapse#208` | `dcf2ccf` | `promotion_gate`、`curriculum`、`dual_verifier`、`recon/pipeline`、`jev_critic` 埋点与 12 项测试 | `6 files, +511 / -4` | ✅ |
 | **PR-T10** | T3 | `synapse#209` | `b1de94f` | `WanAdapter`、`extract_style_{optical,fgpp_intrinsic}`、`composite_surgical_sequence` 埋点与 7 项测试 | `4 files, +292 / -1` | ✅ |
 | **PR-T11** | T4 | `synapse#210` | `0cf7b6c` | `colab_runner.py` / `run_cpu_verification.py` `--traceboard` 标志、`setup_colab.sh` 与 CI 安装 | `4 files, +97 / -1` | ✅ |
-| **PR-T12** | T4 | `synapse#211` | `a7920b6` | [traceboard_export.py](../../python/synapse/bench/traceboard_export.py) 双轨导出（10 测试）与 [DESIGN_TRACEBOARD_INTEGRATION.md](../DESIGN_TRACEBOARD_INTEGRATION.md) | `3 files, +641` | ✅ |
+| **PR-T12** | T4 | `synapse#211` | `a7920b6` | [traceboard_export.py](../../../python/synapse/bench/traceboard_export.py) 双轨导出（10 测试）与 [DESIGN_TRACEBOARD_INTEGRATION.md](../../DESIGN_TRACEBOARD_INTEGRATION.md) | `3 files, +641` | ✅ |
 | **Post-Landing Fix** | Remediation | `synapse#212` | `c57f135` | `import_dag_guard` 注册 `observability`、对齐真实 `Probe` API（`activate` 先于 `begin_run`、`log_table`/`log_artifact` 签名）、`ruff`/`mypy --strict`/CI/Colab 修复 | `16 files, +208 / -77` | ✅ |
 | **PR-TR01** | Wave TR-1 | `aether#557` | `cb0c8e43` | `.tbevt` `payloadLength` 线格式修复、5 类 Schema 对齐、`emit_cpp_golden.cc` + `test_golden_interop.cc` | C++↔Py 双向 Golden ✅ | ✅ |
 | **PR-TR02** | Wave TR-1 | `aether#558` | `ef7d2e83` | `FileCollector` 清洗/防重入、`Probe`/`StageContext` 并发锁、`reader` (`FileHeader`/`ReadStats`/`read_file`) | 173 passed + 4/4 Bazel | ✅ |
@@ -166,11 +166,11 @@ flowchart TD
 
 | 模块/文件 | 落地内容 | 关键接口/标志 |
 |---|---|---|
-| [observability.py](../../python/synapse/observability.py) | Thin wrapper 单例管理与异常隔离；`RLock` + 原子化 `init_traceboard()` 回滚、显式签名的 `_accepts_kwarg`、`ProbeProtocol`/`StageProtocol` 与 `bound_image_u8()` / `safe_log_{image,histogram,comparison}`。 | `init_traceboard()`, `get_probe()`, `shutdown_traceboard()`, `traceboard_stage()` |
-| [\_\_init\_\_.py](../../python/synapse/__init__.py) | 在 `_SUBMODULES` / `TYPE_CHECKING` / `__all__` 注册 `"observability"`。 | PEP 562 延迟加载 |
-| [pyproject.toml](../../pyproject.toml) | 新增 optional extra `traceboard = ["aether-traceboard>=0.7.2"]`、`[full]` 纳管，及 `mypy` override。 | `pip install -e ".[traceboard]"` |
-| [cli/common.py](../../python/synapse/cli/common.py) & [cli/_app.py](../../python/synapse/cli/_app.py) | 为 `synapse` 与 `synapse-bench` 双入口通过 `get_json_parent_parser()` 注册 `--traceboard LOG_DIR`，并在 `finally:` 确保 `shutdown_traceboard()` 刷盘。 | `synapse [--traceboard LOG_DIR] ...` |
-| [tools/import_dag_guard.py](../../tools/import_dag_guard.py) & [ARCHITECTURE.md](../ARCHITECTURE.md) | `observability` 注册为 **Tier 0**，同步更新权威架构目录树以通过 `test_profiles_doc_sync.py`。 | `python tools/import_dag_guard.py --check` |
+| [observability.py](../../../python/synapse/observability.py) | Thin wrapper 单例管理与异常隔离；`RLock` + 原子化 `init_traceboard()` 回滚、显式签名的 `_accepts_kwarg`、`ProbeProtocol`/`StageProtocol` 与 `bound_image_u8()` / `safe_log_{image,histogram,comparison}`。 | `init_traceboard()`, `get_probe()`, `shutdown_traceboard()`, `traceboard_stage()` |
+| [\_\_init\_\_.py](../../../python/synapse/__init__.py) | 在 `_SUBMODULES` / `TYPE_CHECKING` / `__all__` 注册 `"observability"`。 | PEP 562 延迟加载 |
+| [pyproject.toml](../../../pyproject.toml) | 新增 optional extra `traceboard = ["aether-traceboard>=0.7.2"]`、`[full]` 纳管，及 `mypy` override。 | `pip install -e ".[traceboard]"` |
+| [cli/common.py](../../../python/synapse/cli/common.py) & [cli/_app.py](../../../python/synapse/cli/_app.py) | 为 `synapse` 与 `synapse-bench` 双入口通过 `get_json_parent_parser()` 注册 `--traceboard LOG_DIR`，并在 `finally:` 确保 `shutdown_traceboard()` 刷盘。 | `synapse [--traceboard LOG_DIR] ...` |
+| [tools/import_dag_guard.py](../../../tools/import_dag_guard.py) & [ARCHITECTURE.md](../../ARCHITECTURE.md) | `observability` 注册为 **Tier 0**，同步更新权威架构目录树以通过 `test_profiles_doc_sync.py`。 | `python tools/import_dag_guard.py --check` |
 
 #### B. 全子系统非侵入埋点与富媒体观测全览
 
@@ -178,38 +178,38 @@ flowchart TD
 
 | 子系统 | 源码文件 | 埋点函数 / 方法 | 记录的 Traceboard 事件与 Tag 命名空间 |
 |---|---|---|---|
-| **pipeline** | [bench_runner.py](../../python/synapse/pipeline/bench_runner.py) | `run_scenario()`, `run_all()`, `tb_media` 媒体开关 | `traceboard_stage("bench/run_all")`, `traceboard_stage("bench/{scenario}")`, `log_scalar("bench/scenario/{scenario}/{passed\|metrics/*\|timing/*\|num_frames}")`, `IMAGE`/`HISTOGRAM` (`--tb-media`), `stage.set_pass()` / `stage.set_fail()` |
-| **pipeline** | [bundle_worker.py](../../python/synapse/pipeline/bundle_worker.py) | `JobBundleWorker.execute()`, `run_worker_cli()` | `traceboard_stage("worker/{stage}")`, `worker/{exit_code\|elapsed_s\|output_file_count\|succeeded}`, `TEXT` (`worker/trace_id`, `worker/fallback_level`), `workspace_root` 沙箱校验 `traceboard_dir` |
-| **bench** | [compare.py](../../python/synapse/bench/compare.py) | `compare_runs()`, `render_comparison_html()` | `traceboard_stage("bench/compare")`, `log_table("bench/compare/leaderboard", columns, rows)`, `ARTIFACT` (`bench/compare_report`) |
-| **bench** | [report.py](../../python/synapse/bench/report.py) | `generate_html_report()` | `log_artifact("bench/report", {"filename": ..., "mime_type": "text/html", "size_bytes": ...}, html_bytes)` |
-| **bench** | [traceboard_export.py](../../python/synapse/bench/traceboard_export.py) | `export_reports_to_traceboard()` | 独立离线转换（复用 `compute_pillar_scores()` SSOT）：`bench/scenario/{name}/passed`, `bench/scenario/{name}/metrics/*`, `bench/scenario/{name}/timing/*`, `bench/summary/*`, `bench/pillar/*` |
-| **training** | [trainer.py](../../python/synapse/training/trainer.py) | `inject_lora()`, `save_state_dict()`, `train_step()`, `_dpo_step()` | `log_scalar`: `train/lora_injected_layers`, `train/total_params`, `train/trainable_params`, `train/checkpoint_step`, `train/loss`, `train/step`, `train/lr_multiplier`, `train/dpo_beta`（并传递 `step=step` 至 DPO 损失） |
-| **training** | [losses.py](../../python/synapse/training/losses.py) | `DiffusionDPOLoss.__call__()` | `log_scalar(..., step=step)`: `train/dpo_preferred_err`, `train/dpo_rejected_err` |
-| **training** | [packager.py](../../python/synapse/training/packager.py) | `package_and_gate_lora_bundle()` | `log_scalar`: `train/package_passed`, `train/package/{metric}` |
-| **rsi** | [promotion_gate.py](../../python/synapse/rsi/promotion_gate.py) | `evaluate_monotonic_promotion()` | `log_scalar("rsi/promotion/*")`, `log_table("rsi/promotion/quarantine", columns, q_rows)` |
-| **rsi** | [curriculum.py](../../python/synapse/rsi/curriculum.py) | `analyse_weaknesses()`, `sample_scenarios()`, `plan_round()` | `log_scalar("rsi/curriculum/{weight/*\|round_idx\|num_scenarios}")`, `log_text("rsi/curriculum/{weak_factors\|factor_distribution}")` |
-| **rsi** | [dual_verifier.py](../../python/synapse/rsi/dual_verifier.py) | `verify_physics()`, `_log_verdict()` | 低基数固定 Tag：`log_scalar("rsi/verifier/{physics_passed\|prm_score\|<check>}", step=_traceboard_step)`、`log_table("rsi/verifier/verdicts", columns, rows)` |
-| **recon** | [pipeline.py](../../python/synapse/recon/pipeline.py) | `ReconPipeline.run()` | `log_scalar`: `recon/pipeline/{elapsed_s\|num_frames\|mesh_vertex_count\|mesh_face_count\|is_manifold\|albedo_delta_e\|foot_slip_cm_s\|jev_quality_score}` |
-| **inspect** | [jev_critic.py](../../python/synapse/inspect/jev_critic.py) | `VisualJevCritic.evaluate()` | 低基数固定 Tag：`log_scalar("inspect/jev/{overall_quality\|defect_count\|requires_hitl}")`、`log_table("inspect/jev/defects", columns, rows)` |
-| **adapters** | [wan.py](../../python/synapse/adapters/wan.py), [scheduler.py](../../python/synapse/adapters/scheduler.py) | `WanAdapter.generate()`, `ConditionScheduler` | `adapter/wan/*`、`adapter/scheduler/{window_idx\|overlap_frames\|shot_cut_reanchor\|window_elapsed_s}`（按 `step=window_index`） |
-| **refine** | [pipeline.py](../../python/synapse/refine/pipeline.py) | `LocalRefinementPipeline.run()` | `refine/{border_psnr_db\|border_ciede2000\|temporal_warp_error\|num_patches_fused\|passed}` 与 `COMPARISON` (`refine/anatomical_patch`，含 `strict=True` 门禁失败前上报) |
-| **style** | [extractor.py](../../python/synapse/style/extractor.py) | `extract_style_optical()`, `extract_style_fgpp_intrinsic()` | `log_scalar("style/optical/*")`, `log_scalar("style/fgpp/num_light_samples")`, `log_scalar("style/fgpp/ambient_ratio")`, `log_text("style/fgpp/key_light_dir")` |
-| **composite** | [blend.py](../../python/synapse/composite/blend.py) | `composite_surgical_sequence()` | `log_scalar`: `composite/surgical/{num_frames\|height\|width\|ema_alpha\|mean_mask_coverage\|has_motion_vectors}` |
+| **pipeline** | [bench_runner.py](../../../python/synapse/pipeline/bench_runner.py) | `run_scenario()`, `run_all()`, `tb_media` 媒体开关 | `traceboard_stage("bench/run_all")`, `traceboard_stage("bench/{scenario}")`, `log_scalar("bench/scenario/{scenario}/{passed\|metrics/*\|timing/*\|num_frames}")`, `IMAGE`/`HISTOGRAM` (`--tb-media`), `stage.set_pass()` / `stage.set_fail()` |
+| **pipeline** | [bundle_worker.py](../../../python/synapse/pipeline/bundle_worker.py) | `JobBundleWorker.execute()`, `run_worker_cli()` | `traceboard_stage("worker/{stage}")`, `worker/{exit_code\|elapsed_s\|output_file_count\|succeeded}`, `TEXT` (`worker/trace_id`, `worker/fallback_level`), `workspace_root` 沙箱校验 `traceboard_dir` |
+| **bench** | [compare.py](../../../python/synapse/bench/compare.py) | `compare_runs()`, `render_comparison_html()` | `traceboard_stage("bench/compare")`, `log_table("bench/compare/leaderboard", columns, rows)`, `ARTIFACT` (`bench/compare_report`) |
+| **bench** | [report.py](../../../python/synapse/bench/report.py) | `generate_html_report()` | `log_artifact("bench/report", {"filename": ..., "mime_type": "text/html", "size_bytes": ...}, html_bytes)` |
+| **bench** | [traceboard_export.py](../../../python/synapse/bench/traceboard_export.py) | `export_reports_to_traceboard()` | 独立离线转换（复用 `compute_pillar_scores()` SSOT）：`bench/scenario/{name}/passed`, `bench/scenario/{name}/metrics/*`, `bench/scenario/{name}/timing/*`, `bench/summary/*`, `bench/pillar/*` |
+| **training** | [trainer.py](../../../python/synapse/training/trainer.py) | `inject_lora()`, `save_state_dict()`, `train_step()`, `_dpo_step()` | `log_scalar`: `train/lora_injected_layers`, `train/total_params`, `train/trainable_params`, `train/checkpoint_step`, `train/loss`, `train/step`, `train/lr_multiplier`, `train/dpo_beta`（并传递 `step=step` 至 DPO 损失） |
+| **training** | [losses.py](../../../python/synapse/training/losses.py) | `DiffusionDPOLoss.__call__()` | `log_scalar(..., step=step)`: `train/dpo_preferred_err`, `train/dpo_rejected_err` |
+| **training** | [packager.py](../../../python/synapse/training/packager.py) | `package_and_gate_lora_bundle()` | `log_scalar`: `train/package_passed`, `train/package/{metric}` |
+| **rsi** | [promotion_gate.py](../../../python/synapse/rsi/promotion_gate.py) | `evaluate_monotonic_promotion()` | `log_scalar("rsi/promotion/*")`, `log_table("rsi/promotion/quarantine", columns, q_rows)` |
+| **rsi** | [curriculum.py](../../../python/synapse/rsi/curriculum.py) | `analyse_weaknesses()`, `sample_scenarios()`, `plan_round()` | `log_scalar("rsi/curriculum/{weight/*\|round_idx\|num_scenarios}")`, `log_text("rsi/curriculum/{weak_factors\|factor_distribution}")` |
+| **rsi** | [dual_verifier.py](../../../python/synapse/rsi/dual_verifier.py) | `verify_physics()`, `_log_verdict()` | 低基数固定 Tag：`log_scalar("rsi/verifier/{physics_passed\|prm_score\|<check>}", step=_traceboard_step)`、`log_table("rsi/verifier/verdicts", columns, rows)` |
+| **recon** | [pipeline.py](../../../python/synapse/recon/pipeline.py) | `ReconPipeline.run()` | `log_scalar`: `recon/pipeline/{elapsed_s\|num_frames\|mesh_vertex_count\|mesh_face_count\|is_manifold\|albedo_delta_e\|foot_slip_cm_s\|jev_quality_score}` |
+| **inspect** | [jev_critic.py](../../../python/synapse/inspect/jev_critic.py) | `VisualJevCritic.evaluate()` | 低基数固定 Tag：`log_scalar("inspect/jev/{overall_quality\|defect_count\|requires_hitl}")`、`log_table("inspect/jev/defects", columns, rows)` |
+| **adapters** | [wan.py](../../../python/synapse/adapters/wan.py), [scheduler.py](../../../python/synapse/adapters/scheduler.py) | `WanAdapter.generate()`, `ConditionScheduler` | `adapter/wan/*`、`adapter/scheduler/{window_idx\|overlap_frames\|shot_cut_reanchor\|window_elapsed_s}`（按 `step=window_index`） |
+| **refine** | [pipeline.py](../../../python/synapse/refine/pipeline.py) | `LocalRefinementPipeline.run()` | `refine/{border_psnr_db\|border_ciede2000\|temporal_warp_error\|num_patches_fused\|passed}` 与 `COMPARISON` (`refine/anatomical_patch`，含 `strict=True` 门禁失败前上报) |
+| **style** | [extractor.py](../../../python/synapse/style/extractor.py) | `extract_style_optical()`, `extract_style_fgpp_intrinsic()` | `log_scalar("style/optical/*")`, `log_scalar("style/fgpp/num_light_samples")`, `log_scalar("style/fgpp/ambient_ratio")`, `log_text("style/fgpp/key_light_dir")` |
+| **composite** | [blend.py](../../../python/synapse/composite/blend.py) | `composite_surgical_sequence()` | `log_scalar`: `composite/surgical/{num_frames\|height\|width\|ema_alpha\|mean_mask_coverage\|has_motion_vectors}` |
 
 #### C. Colab / CPU 验证 / CI 与测试资产
 
 - **脚本集成**:
-  - [scripts/colab_runner.py](../../scripts/colab_runner.py): 支持 `--traceboard [LOG_DIR]`；目标位于 Google Drive FUSE 挂载路径时启用 NVMe-first 暂存（本地 `/tmp` 写入，`finally` 关停刷盘后 `shutil.copy2` + `os.replace` 原子同步至 `{job_dir}/traceboard/`，并早于 `--auto-release` 执行）。
-  - [scripts/run_cpu_verification.py](../../scripts/run_cpu_verification.py): 支持 `--traceboard [LOG_DIR]`，并在 `try...finally` 块中确保早退 `20` 时亦完整刷盘输出 `cpu_verify/*`。
-  - [workenv/google-colab/setup_colab.sh](../../workenv/google-colab/setup_colab.sh) & [.github/workflows/ci.yml](../../.github/workflows/ci.yml): 优先使用同级 `../aether/traceboard/python` editable 安装，通过 `has_tb` 输出状态明确驱动或显式提示跳过 `.tbevt` 实机冒烟校验。
+  - [scripts/colab_runner.py](../../../scripts/colab_runner.py): 支持 `--traceboard [LOG_DIR]`；目标位于 Google Drive FUSE 挂载路径时启用 NVMe-first 暂存（本地 `/tmp` 写入，`finally` 关停刷盘后 `shutil.copy2` + `os.replace` 原子同步至 `{job_dir}/traceboard/`，并早于 `--auto-release` 执行）。
+  - [scripts/run_cpu_verification.py](../../../scripts/run_cpu_verification.py): 支持 `--traceboard [LOG_DIR]`，并在 `try...finally` 块中确保早退 `20` 时亦完整刷盘输出 `cpu_verify/*`。
+  - [workenv/google-colab/setup_colab.sh](../../../workenv/google-colab/setup_colab.sh) & [.github/workflows/ci.yml](../../../.github/workflows/ci.yml): 优先使用同级 `../aether/traceboard/python` editable 安装，通过 `has_tb` 输出状态明确驱动或显式提示跳过 `.tbevt` 实机冒烟校验。
 - **测试套件（共 86+ 项 Traceboard 专项用例，覆盖 7 个测试模块）**:
-  - [tests/test_observability.py](../../tests/test_observability.py): 生命周期、单次/重init、stage RAII、`_accepts_kwarg` 显式签名匹配、懒加载隔离、CLI flag、`bound_image_u8`、真实 SDK `.tbevt` + CRC-32 E2E。
-  - [tests/test_bench_runner_traceboard.py](../../tests/test_bench_runner_traceboard.py): `BenchPipelineRunner` 通过/失败 verdict 与 `set_fail`、关键帧 `IMAGE` / 深度残差 `HISTOGRAM` 校验。
-  - [tests/test_pr07_rich_media_and_worker.py](../../tests/test_pr07_rich_media_and_worker.py): `bundle_worker` Traceboard 注入与 `workspace_root` 沙箱边界、`ConditionScheduler` 滑窗指标、`LocalRefinementPipeline`（含 `strict=True` 失败）`COMPARISON` 卡与 `render_comparison_html` `ARTIFACT`。
-  - [tests/test_rsi_recon_traceboard.py](../../tests/test_rsi_recon_traceboard.py): RSI 门禁/课程/双验证、`ReconPipeline`、`VisualJevCritic` 及真 SDK `TABLE` 低基数 E2E。
-  - [tests/test_traceboard_export.py](../../tests/test_traceboard_export.py): 双轨 `.tbevt` 导出、`compute_pillar_scores()` 4 支柱得分 SSOT 与 `bench/report.py` + `bench/compare.py` 真 SDK `ARTIFACT`/`TABLE` E2E。
-  - [tests/test_adapters_style_traceboard.py](../../tests/test_adapters_style_traceboard.py): `WanAdapter`、`extract_style_*`、`composite_surgical_sequence`。
-  - [tests/test_training_traceboard.py](../../tests/test_training_traceboard.py): `StatelessLoRATrainer`（含 DPO `step` 传递）、`packager`、`DiffusionDPOLoss`。
+  - [tests/test_observability.py](../../../tests/test_observability.py): 生命周期、单次/重init、stage RAII、`_accepts_kwarg` 显式签名匹配、懒加载隔离、CLI flag、`bound_image_u8`、真实 SDK `.tbevt` + CRC-32 E2E。
+  - [tests/test_bench_runner_traceboard.py](../../../tests/test_bench_runner_traceboard.py): `BenchPipelineRunner` 通过/失败 verdict 与 `set_fail`、关键帧 `IMAGE` / 深度残差 `HISTOGRAM` 校验。
+  - [tests/test_pr07_rich_media_and_worker.py](../../../tests/test_pr07_rich_media_and_worker.py): `bundle_worker` Traceboard 注入与 `workspace_root` 沙箱边界、`ConditionScheduler` 滑窗指标、`LocalRefinementPipeline`（含 `strict=True` 失败）`COMPARISON` 卡与 `render_comparison_html` `ARTIFACT`。
+  - [tests/test_rsi_recon_traceboard.py](../../../tests/test_rsi_recon_traceboard.py): RSI 门禁/课程/双验证、`ReconPipeline`、`VisualJevCritic` 及真 SDK `TABLE` 低基数 E2E。
+  - [tests/test_traceboard_export.py](../../../tests/test_traceboard_export.py): 双轨 `.tbevt` 导出、`compute_pillar_scores()` 4 支柱得分 SSOT 与 `bench/report.py` + `bench/compare.py` 真 SDK `ARTIFACT`/`TABLE` E2E。
+  - [tests/test_adapters_style_traceboard.py](../../../tests/test_adapters_style_traceboard.py): `WanAdapter`、`extract_style_*`、`composite_surgical_sequence`。
+  - [tests/test_training_traceboard.py](../../../tests/test_training_traceboard.py): `StatelessLoRATrainer`（含 DPO `step` 传递）、`packager`、`DiffusionDPOLoss`。
 
 ---
 
@@ -217,7 +217,7 @@ flowchart TD
 
 在 `#204`–`#211` 合入后、准备交付 Review 前的全面核验（`ubuntu24` 实测 + GitHub Actions CI 日志审查）中，发现并已在 **PR `#212`** (`c57f135`) 彻底修复以下 **6 类真实阻断问题**：
 
-1. **5-Tier Import DAG 漏注册导致 CI `python-slow` 全红**：`observability` 加入 `_SUBMODULES` 后未在 `tools/import_dag_guard.py` `TIER_MAP` 注册，引发 3 个致命报错；已注册为 `TIER 0` 并同步更新 [ARCHITECTURE.md](../ARCHITECTURE.md)。
+1. **5-Tier Import DAG 漏注册导致 CI `python-slow` 全红**：`observability` 加入 `_SUBMODULES` 后未在 `tools/import_dag_guard.py` `TIER_MAP` 注册，引发 3 个致命报错；已注册为 `TIER 0` 并同步更新 [ARCHITECTURE.md](../../ARCHITECTURE.md)。
 2. **`Probe.begin_run()` 在 `activate()` 前调用导致 `RUN_START` 静默丢失**：`aether_traceboard.Probe.begin_run()` 检查 `if not self._active: return`。`observability.py` 与 `traceboard_export.py` 原先先 `begin_run()` 后 `activate()`，导致真实 SDK E2E `test_full_lifecycle` 失败；已调换顺序确保 `RUN_START` 写入首条记录。
 3. **`log_table()` 与 `log_artifact()` 参数签名与真实 SDK 失配**：`bench/compare.py`、`inspect/jev_critic.py`、`rsi/promotion_gate.py` 原以 2 参数传 `list[dict]` 调用 `log_table`；`bench/report.py` 原用 `filename=/data=/mime_type=` 关键字调用 `log_artifact`。因原测试全部采用无约束 `MagicMock()` 而未在单测阶段暴露，接入真实 `aether_traceboard.Probe` 时会抛 `TypeError`。PR `#212` 已全部对齐为 `log_table(tag, columns, rows)` 与 `log_artifact(tag, metadata, blob)`，并补充真 SDK E2E 用例（`test_real_probe_report_and_compare_end_to_end`、`test_jev_critic_real_probe_e2e`）。
 4. **`TestPackagerLogging.test_package_logs_gate_result` 阈值越界**：原先因无 `torch` 长期跳过，CI 带 `torch` 实跑暴露 `chamfer_mm=5.00 > RSI_PROMOTION["chamfer_mm"]=4.00`；已修正测试夹具为合法值 `2.5`。
@@ -230,7 +230,7 @@ flowchart TD
 
 为保证信息 100% 透明，以下记录原始计划差异与 `Wave TR-1 ~ TR-3` 闭环情况：
 
-1. **Report 模板形态差异 (`PR-T12`, 跨仓职责边界)**：`aether/traceboard/` 仅包含 C++ SDK 与 Python SDK，Go Server 源码位于独立服务端仓库。故 `synapse` 侧保留双轨导出模块 [traceboard_export.py](../../python/synapse/bench/traceboard_export.py) 与 `bench/report.py` HTML Artifact 导出，Go Server 端专用模板留待服务端仓后续对接。
+1. **Report 模板形态差异 (`PR-T12`, 跨仓职责边界)**：`aether/traceboard/` 仅包含 C++ SDK 与 Python SDK，Go Server 源码位于独立服务端仓库。故 `synapse` 侧保留双轨导出模块 [traceboard_export.py](../../../python/synapse/bench/traceboard_export.py) 与 `bench/report.py` HTML Artifact 导出，Go Server 端专用模板留待服务端仓后续对接。
 2. **跨语言 C++ ↔ Python Golden 验证（✅ 已于 `PR-TR01` / `aether#557` 闭环）**：新增 `emit_cpp_golden.cc` 与 `test_golden_interop.cc`，完成 C++ ↔ Python 双向二进制黄金互验（`bazel test //traceboard:all --config=opt` 与 `pytest traceboard/tests/golden/`）；Go Server `TestGoldenPython` 对拍留待 Go 服务端独立仓联调。
 3. **`aether-traceboard v0.1.0` 发布与洁净打包（✅ 已于 `PR-TR03` / `aether#560` + `traceboard-python-v0.1.0` 闭环）**：已清除运行时 `typing_extensions`、排除 `tests*` 包、修复 `traceboard-python-publish.yml` 并清零 `mypy --strict`，已在 `dervgen/aether` 推送 Tag 并创建附带 `.whl`/`.tar.gz` 产物的 GitHub Release `traceboard-python-v0.1.0`。
 4. **脚本 `--traceboard [LOG_DIR]` 统一与 CI `.tbevt` 校验（✅ 已于 `PR-TR06` / `synapse#217` 闭环）**：`scripts/colab_runner.py`（NVMe-first 原子同步 Drive）与 `scripts/run_cpu_verification.py`（`try...finally` 早退 `20` 刷盘）已升级为 `--traceboard [LOG_DIR]`；`.github/workflows/ci.yml` 已接入 `.tbevt` CLI 端到端产出校验与 artifact 上传。
@@ -240,7 +240,7 @@ flowchart TD
 
 ## 6. 实测验证矩阵与复现指令 (Verification Ledger)
 
-> 完整 10 项反作弊封板门禁 (`Gate TB-1` ~ `Gate TB-10`) 与跨仓整改台账见 [PLAN-TRACEBOARD-REMEDIATION-AND-HARDENING.md](../archive/plans/PLAN-TRACEBOARD-REMEDIATION-AND-HARDENING.md#gate-tb-closure)。以下保留常用复现命令：
+> 完整 10 项反作弊封板门禁 (`Gate TB-1` ~ `Gate TB-10`) 与跨仓整改台账见 [PLAN-TRACEBOARD-REMEDIATION-AND-HARDENING.md](PLAN-TRACEBOARD-REMEDIATION-AND-HARDENING.md#gate-tb-closure)。以下保留常用复现命令：
 
 | 仓库 / 检查项 | 执行环境 | 命令摘要 | 状态 |
 |---|---|---|---|

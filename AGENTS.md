@@ -16,13 +16,13 @@
 
 ## 2. 测试环境调度 (`R-ENV-03`)
 
-- **`ubuntu24` (`P0`)**：默认全量闭环（`pytest tests/ -q`、`ruff check python/ tests/ scripts/`、`mypy python/synapse`、`prepare_datasets.py`、`run_cpu_verification.py`），在 `/root/work/workspaces/{user}/{task}/` 隔离运行（依赖同级 `../aether`，共享 `/root/work/cache/bazel`）。
+- **`ubuntu24` (`P0`)**：默认全量闭环（`pytest tests/ -q`、`ruff check python/ tests/ scripts/`、`mypy --strict python/synapse tests/ scripts/ tools/`、`prepare_datasets.py`、`run_cpu_verification.py`），在 `/root/work/workspaces/{user}/{task}/` 隔离运行（依赖同级 `../aether`，共享 `/root/work/cache/bazel`）。
 - **`synapse-colab-gpu` / Colab GPU**：常驻 CPU 回归（`ssh root@synapse-colab-gpu`）；真实 Wan 2.1 / SAM2 / E1–E4 实验按 [synapse-colab-testing](.agents/skills/synapse-colab-testing/SKILL.md) 与 [workenv/google-colab/README.md](workenv/google-colab/README.md) 执行（算存分离于 `MyDrive/dervgen/work/{user}/synapse/`，结束务必 `runtime.unassign`）。
 - **`win-dev` / macOS**：`win-dev` 按需跨平台 GPU 联调；本地 macOS 仅允许毫秒级单测冒烟（如 `pytest tests/test_bench.py -k "test_scenario_create" -v`）。
 
 ## 3. Python 编码与 Agent-Native 接口规范
 
-1. **Python `>=3.10`（生产容器 `3.12`）**：公开 API 与 `dataclass` 配备完整 Type Hints，`mypy --strict` 零告警并保留 `python/synapse/py.typed`。
+1. **Python `>=3.12`（与 `pyproject.toml` 对齐）**：公开 API 与 `dataclass` 配备完整 Type Hints，`mypy --strict` 零告警并保留 `python/synapse/py.typed`。
 2. **零隐藏全局状态**：配置显式构造注入，严禁在 `import synapse` 时分配 GPU 显存、加载大模型权重或发起网络请求。
 3. **重型依赖延迟加载**：基础包仅依赖 `numpy` 与 `pydantic`；`openexr`、`opencv-python-headless`、`torch` 等置于 `[image]` / `[metrics]` / `[gpu]` 可选 extra，缺失时抛出带安装指引的结构化错误。
 4. **CLI-First 与确定性退出码契约**：
