@@ -81,6 +81,8 @@ synapse-bench = "synapse.cli:main_bench"
 
 [tool.setuptools.packages.find]
 where = ["python"]
+include = ["synapse*"]
+exclude = ["dervgen_serving*"]
 
 [tool.setuptools.package-data]
 synapse = ["py.typed", "bench/scenarios/*.json"]
@@ -103,7 +105,7 @@ python_version = "3.12"
 strict = true
 mypy_path = ["python"]
 explicit_package_bases = true
-files = ["python/synapse", "tests", "scripts", "tools"]
+files = ["python/synapse", "python/dervgen_serving", "tests", "scripts", "tools"]
 exclude = ["bazel-.*", ".*\\.runfiles", "\\.pytest_tmp", "tools/data-inspector"]
 
 [[tool.mypy.overrides]]

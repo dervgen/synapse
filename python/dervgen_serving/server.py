@@ -1,0 +1,413 @@
+"""Lightweight HTTP inference server for dervgen_serving (RFC 0093)."""
+
+from __future__ import annotations
+
+import argparse
+import json
+import logging
+import os
+import threading
+import time
+import uuid
+from collections import OrderedDict
+from concurrent.futures import ThreadPoolExecutor
+from http import HTTPStatus
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from typing import Any
+
+from dervgen_serving.adapters import (
+    BaseServingAdapter,
+    ServiceWeightsUnavailableError,
+    build_default_adapters,
+)
+from dervgen_serving.cas import resolve_cas_dir
+from dervgen_serving.schemas import (
+    SERVING_SERVICES,
+    ServingJobStatus,
+    ServingRequest,
+    ServingResponse,
+)
+
+logger = logging.getLogger("dervgen_serving.server")
+
+_MAX_JOBS = 1024
+_MAX_IDEMPOTENCY = 512
+_MAX_BODY_BYTES = 32 * 1024 * 1024
+
+
+class ServingEngine:
+    """Thread-safe dispatcher hosting sync and async inference routes."""
+
+    def __init__(
+        self,
+        *,
+        adapters: dict[str, BaseServingAdapter] | None = None,
+        cas_dir: Path | None = None,
+        service_filter: str = "",
+        allow_mock: bool = False,
+        max_workers: int = 2,
+    ) -> None:
+        self.cas_dir = resolve_cas_dir(cas_dir)
+        self.service_filter = service_filter.strip().lower()
+        self.allow_mock = allow_mock or os.environ.get("DERVGEN_SERVING_ALLOW_MOCK", "") == "1"
+        self.adapters: dict[str, BaseServingAdapter] = (
+            dict(adapters)
+            if adapters is not None
+            else build_default_adapters(
+                service=self.service_filter,
+                cas_dir=self.cas_dir,
+                allow_mock=self.allow_mock,
+            )
+        )
+        self._lock = threading.Lock()
+        self._jobs: OrderedDict[str, ServingJobStatus] = OrderedDict()
+        self._idempotency: OrderedDict[tuple[str, str], dict[str, Any]] = OrderedDict()
+        self._executor = ThreadPoolExecutor(
+            max_workers=max(1, max_workers),
+            thread_name_prefix="dervgen-serving",
+        )
+
+    def close(self) -> None:
+        """Shutdown background worker pool cleanly."""
+        self._executor.shutdown(wait=False, cancel_futures=True)
+
+    def health(self) -> dict[str, Any]:
+        """Return structured health status for Kubernetes/Foundary probes."""
+        weights = {name: adp.weights_ready() for name, adp in sorted(self.adapters.items())}
+        return {
+            "status": "ok",
+            "version": "0.1.0",
+            "service": self.service_filter or "all",
+            "services": sorted(self.adapters.keys()),
+            "supported_services": list(SERVING_SERVICES),
+            "cas_dir": str(self.cas_dir),
+            "weights_ready": weights,
+            "allow_mock": self.allow_mock,
+        }
+
+    def infer(
+        self,
+        service: str,
+        payload: dict[str, Any],
+        *,
+        idempotency_key: str = "",
+    ) -> tuple[int, dict[str, Any]]:
+        """Execute synchronous ``POST /v1/{service}`` inference."""
+        key = service.strip().lower()
+        adapter = self.adapters.get(key)
+        if adapter is None:
+            resp = ServingResponse(
+                status="error",
+                service=key,
+                error_message=f"Unknown or disabled service '{key}'.",
+            )
+            return int(HTTPStatus.NOT_FOUND), resp.model_dump()
+
+        if idempotency_key:
+            with self._lock:
+                cached = self._idempotency.get((key, idempotency_key))
+                if cached is not None:
+                    self._idempotency.move_to_end((key, idempotency_key))
+                    return int(HTTPStatus.OK), cached
+
+        req_data = dict(payload)
+        req_data.setdefault("service", key)
+        req = ServingRequest.model_validate(req_data)
+        t0 = time.monotonic()
+        try:
+            outputs = adapter.infer(req.inputs, req.params)
+            elapsed = time.monotonic() - t0
+            body = ServingResponse(
+                status="ok",
+                service=key,
+                outputs=outputs,
+                elapsed_seconds=elapsed,
+            ).model_dump()
+            if idempotency_key:
+                with self._lock:
+                    self._idempotency[(key, idempotency_key)] = body
+                    while len(self._idempotency) > _MAX_IDEMPOTENCY:
+                        self._idempotency.popitem(last=False)
+            return int(HTTPStatus.OK), body
+        except ServiceWeightsUnavailableError as exc:
+            elapsed = time.monotonic() - t0
+            body = ServingResponse(
+                status="error",
+                service=key,
+                error_message=f"{exc} Hint: {exc.agent_fix_hint}",
+                elapsed_seconds=elapsed,
+            ).model_dump()
+            return int(HTTPStatus.SERVICE_UNAVAILABLE), body
+        except Exception as exc:
+            elapsed = time.monotonic() - t0
+            body = ServingResponse(
+                status="error",
+                service=key,
+                error_message=str(exc),
+                elapsed_seconds=elapsed,
+            ).model_dump()
+            return int(HTTPStatus.BAD_REQUEST), body
+
+    def submit_job(self, service: str, payload: dict[str, Any]) -> tuple[int, dict[str, Any]]:
+        """Enqueue asynchronous ``POST /v1/{service}/jobs`` inference."""
+        key = service.strip().lower()
+        adapter = self.adapters.get(key)
+        if adapter is None:
+            status = ServingJobStatus(
+                job_id="",
+                service=key,
+                state="failed",
+                error_message=f"Unknown or disabled service '{key}'.",
+            )
+            return int(HTTPStatus.NOT_FOUND), status.model_dump()
+
+        req_data = dict(payload)
+        req_data.setdefault("service", key)
+        req = ServingRequest.model_validate(req_data)
+        jid = req.job_id.strip() or f"job-{uuid.uuid4().hex[:16]}"
+        initial = ServingJobStatus(
+            job_id=jid,
+            service=key,
+            state="queued",
+            progress=0.0,
+        )
+        with self._lock:
+            self._jobs[jid] = initial
+            while len(self._jobs) > _MAX_JOBS:
+                self._jobs.popitem(last=False)
+
+        self._executor.submit(self._run_async_job, jid, adapter, req)
+        return int(HTTPStatus.ACCEPTED), initial.model_dump()
+
+    def _run_async_job(
+        self,
+        job_id: str,
+        adapter: BaseServingAdapter,
+        req: ServingRequest,
+    ) -> None:
+        with self._lock:
+            cur = self._jobs.get(job_id)
+            if cur is not None:
+                self._jobs[job_id] = cur.model_copy(update={"state": "running", "progress": 0.1})
+        try:
+            outputs = adapter.infer(req.inputs, req.params)
+            done = ServingJobStatus(
+                job_id=job_id,
+                service=req.service,
+                state="succeeded",
+                progress=1.0,
+                outputs=outputs,
+            )
+        except Exception as exc:
+            done = ServingJobStatus(
+                job_id=job_id,
+                service=req.service,
+                state="failed",
+                progress=1.0,
+                error_message=str(exc),
+            )
+        with self._lock:
+            self._jobs[job_id] = done
+
+    def get_job(self, job_id: str) -> tuple[int, dict[str, Any]]:
+        """Query asynchronous ``GET /v1/jobs/{job_id}`` state."""
+        with self._lock:
+            job = self._jobs.get(job_id)
+        if job is None:
+            missing = ServingJobStatus(
+                job_id=job_id,
+                service="",
+                state="failed",
+                error_message=f"Job '{job_id}' not found.",
+            )
+            return int(HTTPStatus.NOT_FOUND), missing.model_dump()
+        return int(HTTPStatus.OK), job.model_dump()
+
+
+class ServingHTTPServer(ThreadingHTTPServer):
+    """Threaded HTTP server carrying a bound :class:`ServingEngine`."""
+
+    allow_reuse_address = True
+    daemon_threads = True
+
+    def __init__(
+        self,
+        server_address: tuple[str, int],
+        engine: ServingEngine,
+    ) -> None:
+        self.engine = engine
+        super().__init__(server_address, _ServingRequestHandler)
+
+    def server_close(self) -> None:
+        """Close socket and worker pool cleanly."""
+        self.engine.close()
+        super().server_close()
+
+
+class _ServingRequestHandler(BaseHTTPRequestHandler):
+    """Minimal HTTP/1.1 handler for /healthz and /v1/{service}[/jobs]."""
+
+    protocol_version = "HTTP/1.1"
+    server: ServingHTTPServer
+
+    def log_message(self, format: str, *args: Any) -> None:  # noqa: A002
+        logger.debug(format, *args)
+
+    def _send_json(self, status_code: int, body: dict[str, Any]) -> None:
+        raw = json.dumps(body).encode("utf-8")
+        self.send_response(status_code)
+        self.send_header("Content-Type", "application/json; charset=utf-8")
+        self.send_header("Content-Length", str(len(raw)))
+        traceparent = self.headers.get("traceparent")
+        if traceparent:
+            self.send_header("traceparent", traceparent)
+        self.end_headers()
+        self.wfile.write(raw)
+
+    def _read_json_body(self) -> dict[str, Any]:
+        raw_len = self.headers.get("Content-Length", "0").strip()
+        try:
+            length = int(raw_len)
+        except ValueError as exc:
+            raise ValueError(f"Invalid Content-Length: {raw_len!r}") from exc
+        if length < 0 or length > _MAX_BODY_BYTES:
+            raise ValueError(f"Payload length {length} outside [0, {_MAX_BODY_BYTES}]")
+        if length == 0:
+            return {}
+        data = self.rfile.read(length)
+        parsed = json.loads(data.decode("utf-8"))
+        if not isinstance(parsed, dict):
+            raise ValueError("JSON body must be an object.")
+        return parsed
+
+    def do_GET(self) -> None:
+        """Handle ``GET /healthz`` and ``GET /v1/jobs/{job_id}``."""
+        path = self.path.split("?", 1)[0].rstrip("/") or "/"
+        if path in ("/healthz", "/health"):
+            self._send_json(int(HTTPStatus.OK), self.server.engine.health())
+            return
+        if path.startswith("/v1/jobs/"):
+            job_id = path[len("/v1/jobs/") :].strip()
+            if not job_id:
+                self._send_json(int(HTTPStatus.NOT_FOUND), {"error": "Missing job_id"})
+                return
+            code, payload = self.server.engine.get_job(job_id)
+            self._send_json(code, payload)
+            return
+        self._send_json(int(HTTPStatus.NOT_FOUND), {"error": f"Unknown path: {path}"})
+
+    def do_POST(self) -> None:
+        """Handle ``POST /v1/{service}`` and ``POST /v1/{service}/jobs``."""
+        path = self.path.split("?", 1)[0].rstrip("/")
+        if not path.startswith("/v1/"):
+            self._send_json(int(HTTPStatus.NOT_FOUND), {"error": f"Unknown path: {path}"})
+            return
+        parts = [p for p in path[len("/v1/") :].split("/") if p]
+        if not parts:
+            self._send_json(int(HTTPStatus.NOT_FOUND), {"error": "Missing service name"})
+            return
+        try:
+            body = self._read_json_body()
+        except Exception as exc:
+            self._send_json(
+                int(HTTPStatus.BAD_REQUEST),
+                {"status": "error", "error_message": str(exc)},
+            )
+            return
+
+        if len(parts) == 1:
+            idem = self.headers.get("Idempotency-Key", "")
+            code, resp = self.server.engine.infer(parts[0], body, idempotency_key=idem)
+            self._send_json(code, resp)
+            return
+        if len(parts) == 2 and parts[1] == "jobs":
+            code, resp = self.server.engine.submit_job(parts[0], body)
+            self._send_json(code, resp)
+            return
+        self._send_json(int(HTTPStatus.NOT_FOUND), {"error": f"Unknown path: {path}"})
+
+
+def create_http_server(
+    host: str = "127.0.0.1",
+    port: int = 8080,
+    *,
+    service: str = "",
+    cas_dir: Path | None = None,
+    allow_mock: bool = False,
+    adapters: dict[str, BaseServingAdapter] | None = None,
+) -> ServingHTTPServer:
+    """Create a configured threaded HTTP serving instance."""
+    engine = ServingEngine(
+        adapters=adapters,
+        cas_dir=cas_dir,
+        service_filter=service,
+        allow_mock=allow_mock,
+    )
+    return ServingHTTPServer((host, port), engine)
+
+
+def _parse_args(argv: list[str] | None = None) -> argparse.Namespace:
+    parser = argparse.ArgumentParser(
+        prog="dervgen-serving",
+        description="DervGen multi-model GPU inference server (RFC 0093)",
+    )
+    parser.add_argument(
+        "--service",
+        default=os.environ.get("SERVICE_NAME", ""),
+        help="Optional single service to host (default: all registered services).",
+    )
+    parser.add_argument(
+        "--host",
+        default=os.environ.get("DERVGEN_SERVING_HOST", "127.0.0.1"),
+        help="Bind host address (pass 0.0.0.0 explicitly in container workloads).",
+    )
+    parser.add_argument(
+        "--port",
+        type=int,
+        default=int(os.environ.get("DERVGEN_SERVING_PORT", "8080")),
+        help="Bind TCP port (default: 8080).",
+    )
+    parser.add_argument(
+        "--cas-dir",
+        default="",
+        help="Override CAS directory (default: FOUNDRY_CAS_DIR or /var/lib/foundry/cas).",
+    )
+    parser.add_argument(
+        "--allow-mock",
+        action="store_true",
+        help="Enable schema-valid synthetic outputs when GPU/CAS weights are absent (test only).",
+    )
+    return parser.parse_args(argv)
+
+
+def main(argv: list[str] | None = None) -> int:
+    """Run blocking HTTP inference server until SIGINT/SIGTERM."""
+    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
+    args = _parse_args(argv)
+    cas_path = Path(args.cas_dir) if args.cas_dir else None
+    server = create_http_server(
+        args.host,
+        args.port,
+        service=args.service,
+        cas_dir=cas_path,
+        allow_mock=bool(args.allow_mock),
+    )
+    logger.info(
+        "dervgen_serving listening on %s:%s (services=%s, cas_dir=%s)",
+        args.host,
+        server.server_address[1],
+        sorted(server.engine.adapters.keys()),
+        server.engine.cas_dir,
+    )
+    try:
+        server.serve_forever()
+    except KeyboardInterrupt:
+        pass
+    finally:
+        server.server_close()
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
