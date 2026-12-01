@@ -213,7 +213,7 @@ bool InspectorApp::loadObjMesh(std::string_view objPath, InspectorMesh& outMesh)
   float minB[3] = {1e9f, 1e9f, 1e9f};
   float maxB[3] = {-1e9f, -1e9f, -1e9f};
   for (size_t i = 0; i < loadedVerts.size(); i += 3) {
-    for (int c = 0; c < 3; ++c) {
+    for (size_t c = 0; c < 3; ++c) {
       minB[c] = std::min(minB[c], loadedVerts[i + c]);
       maxB[c] = std::max(maxB[c], loadedVerts[i + c]);
     }
@@ -588,7 +588,7 @@ bool InspectorApp::loadGlbMesh(std::string_view glbPath, InspectorMesh& outMesh)
   float minB[3] = {1e9f, 1e9f, 1e9f};
   float maxB[3] = {-1e9f, -1e9f, -1e9f};
   for (size_t i = 0; i < loadedVerts.size(); i += 3) {
-    for (int c = 0; c < 3; ++c) {
+    for (size_t c = 0; c < 3; ++c) {
       minB[c] = std::min(minB[c], loadedVerts[i + c]);
       maxB[c] = std::max(maxB[c], loadedVerts[i + c]);
     }
@@ -1232,6 +1232,9 @@ void InspectorApp::renderFrame(float /*deltaTime*/) {
               }
               break;
             }
+            case DebugViewMode::kLit:
+            case DebugViewMode::kWireframe:
+            case DebugViewMode::kUv:
             default: {
               // Default: radiance (DirectRadiance) tone-mapped to sRGB
               if (srcIdx * 3 + 2 < fgpp_aov_.radiance.size()) {
@@ -1278,9 +1281,9 @@ void InspectorApp::renderFrame(float /*deltaTime*/) {
   const float cp = std::cos(orbit_pitch_);
   const float sp = std::sin(orbit_pitch_);
 
-  const float fovScale = std::min(w, h) * 0.9f;
-  const float cx = w * 0.5f;
-  const float cy_screen = h * 0.5f;
+  const float fovScale = static_cast<float>(std::min(w, h)) * 0.9f;
+  const float cx = static_cast<float>(w) * 0.5f;
+  const float cy_screen = static_cast<float>(h) * 0.5f;
 
   // Transform 3D points to screen space
   auto projectPoint = [&](float x, float y, float z, float& outSx, float& outSy,

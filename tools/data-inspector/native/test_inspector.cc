@@ -870,7 +870,7 @@ TEST(InspectorApp, GlbFuzzTruncatedByteStreams) {
     const std::string modelPath = bundleDir + "/source/model.glb";
     std::ofstream out(modelPath, std::ios::binary);
     if (len > 0) {
-      out.write(reinterpret_cast<const char*>(validGlb.data()), len);
+      out.write(reinterpret_cast<const char*>(validGlb.data()), static_cast<std::streamsize>(len));
     }
     out.close();
 
@@ -906,7 +906,8 @@ TEST(InspectorApp, GlbFuzzIntegerOverflowAccessors) {
   auto evilGlb = createMaliciousGlb(evilJson);
   const std::string modelPath = bundleDir + "/source/evil.glb";
   std::ofstream out(modelPath, std::ios::binary);
-  out.write(reinterpret_cast<const char*>(evilGlb.data()), evilGlb.size());
+  out.write(reinterpret_cast<const char*>(evilGlb.data()),
+            static_cast<std::streamsize>(evilGlb.size()));
   out.close();
 
   (void)aether::fs::writeAllText(bundleDir + "/bundle.json",
@@ -990,7 +991,7 @@ TEST(InspectorApp, DegeneratePolygonMeshes) {
 
   const std::string modelPath = bundleDir + "/source/degen.glb";
   std::ofstream out(modelPath, std::ios::binary);
-  out.write(reinterpret_cast<const char*>(glb.data()), glb.size());
+  out.write(reinterpret_cast<const char*>(glb.data()), static_cast<std::streamsize>(glb.size()));
   out.close();
 
   (void)aether::fs::writeAllText(bundleDir + "/bundle.json",
