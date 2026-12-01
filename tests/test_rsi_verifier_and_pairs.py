@@ -499,7 +499,8 @@ class TestPreferenceDatasetBuilder:
             asset_id="hero_mesh",
             source_intent_id="intent_01",
         )
-        pair = rec.to_preference_pair()
+        pair = rec.to_preference_pair_dict()
+        assert not hasattr(rec, "to_preference_pair")
         assert pair["chosen"] == "file:///good.glb"
         assert pair["rejected"] == "file:///bad.glb"
         assert pair["state_before"] == "file:///init.glb"

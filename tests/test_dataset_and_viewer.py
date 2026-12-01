@@ -99,28 +99,41 @@ class TestRasterizer:
         norms = np.linalg.norm(frame.world_normal[fg].astype(np.float32), axis=-1)
         np.testing.assert_allclose(norms, 1.0, atol=1e-2)
 
-    def test_deprecated_generators_rasterizer_shim(self) -> None:
-        """Deprecated synapse.generators.rasterizer warns with v7.0.0 sunset and delegates."""
-        from synapse.bench import rasterizer as legacy_bench_rasterizer
-        from synapse.generators import rasterizer as legacy_rasterizer
-        from synapse.render_core.camera import CameraTrajectoryType, generate_cameras
+    def test_sunset_generators_and_bench_shims_removed(self) -> None:
+        """Removed v7.0.0 sunset shims raise ModuleNotFoundError; render_core works directly."""
+        import importlib
 
-        assert legacy_rasterizer.SUNSET_VERSION == "7.0.0"
-        assert legacy_bench_rasterizer.SUNSET_VERSION == "7.0.0"
+        from synapse.render_core.camera import CameraTrajectoryType, generate_cameras
+        from synapse.render_core.rasterizer import SoftwareRasterizer, entity_hash
+
+        for removed_mod in (
+            "synapse.generators",
+            "synapse.generators.rasterizer",
+            "synapse.bench.rasterizer",
+            "synapse.bench.camera",
+            "synapse.bench.conditions",
+            "synapse.bench.procedural",
+        ):
+            with pytest.raises(ModuleNotFoundError):
+                importlib.import_module(removed_mod)
+
         model = load_model("cube", normalize=True, target_radius=1.0)
         cameras = generate_cameras(
             CameraTrajectoryType.ORBIT, num_frames=2, radius=2.5, width=64, height=64
         )
-        with pytest.deprecated_call(match="v7.0.0"):
-            shim = legacy_rasterizer.SoftwareRasterizer(width=64, height=64)
-        with pytest.deprecated_call(match="v7.0.0"):
-            _ = legacy_bench_rasterizer.entity_hash("hero_body")
+        rasterizer = SoftwareRasterizer(width=64, height=64)
+        assert entity_hash("hero_body") > 0
 
-        res = shim.render(model, cameras[1], cameras[0])
-        assert res.rgb.shape == (64, 64, 3)
-        assert res.rgb.dtype == np.uint8
-        assert res.depth.shape == (64, 64)
-        assert np.any(res.mask > 0)
+        frame = rasterizer.render(
+            vertices=model.vertices,
+            faces=model.faces,
+            normals=model.normals,
+            camera=cameras[1],
+            prev_camera=cameras[0],
+        )
+        assert frame.direct_radiance is not None and frame.direct_radiance.shape == (64, 64, 3)
+        assert frame.depth is not None and frame.depth.shape == (64, 64)
+        assert frame.cryptomatte_id is not None and np.any(frame.cryptomatte_id > 0)
 
 
 class TestVisualizer:

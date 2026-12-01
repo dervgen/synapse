@@ -179,11 +179,11 @@ flowchart TD
   - 标准连续镜头基准帧数统一调整为 **`97` 帧**（24fps 下约 4.04 秒，$\tau = 25$，完美对齐 `0 / 48 / 96` 三个物理锚点帧）或短镜头 **`49` 帧**（`0 / 48` 双端物理锚点）；离散多视角重建（如 `sparse_8view`）在 `Scenario` 中显式标记 `temporal_mode: "discrete_views"` 与 `temporal_mode: "continuous_clip"` 区分处理。
 
 #### [P1-7] 现存 `synapse.bench` 代码中的 4 处具体实现缺陷（已定位，列入 Phase M1 首要修复）
-1. **环绕轨迹首尾帧重合 Bug**（[`camera.py:114`](../python/synapse/bench/camera.py#L114)）：
+1. **环绕轨迹首尾帧重合 Bug**（`bench/camera.py:114`，已迁至 [`render_core/camera.py`](../python/synapse/render_core/camera.py) 修复）：
    `_generate_orbit` 使用 `t = i / max(num_frames - 1, 1)` 计算方位角。当 `azimuth_range_deg = 360.0` 时，第 `0` 帧（`0°`）与最后一帧（`360°`）相机位姿 **100% 重合**！这不仅导致 `t1_rigid_sphere_sparse.json`（`num_frames=8`）实际只有 **7 个独立视角**（间隔 `51.4°` 而非 `conditions.py` 定义的 8 视角间隔 `45°`），还导致循环视频在接缝处停顿 1 帧。满圈 `360°` 应默认 `endpoint=False`（`t = i / num_frames`），部分圆弧（`< 360°`）才使用 `endpoint=True`。
-2. **天顶/天底奇异矩阵崩溃 Bug**（[`camera.py:50`](../python/synapse/bench/camera.py#L50)）：
-   `_look_at` 中固定 `up = [0, 1, 0]`，当 `_generate_arc` 仰角达到 `±90°` 时，`forward` 与 `up` 共线，`np.cross(forward, up)` 退化为零向量，随后 [`camera.py:73`](../python/synapse/bench/camera.py#L73) 的 `np.linalg.inv(view)` 直接抛出 `LinAlgError: Singular matrix`。需引入共线检测与备用正交 `up` 轴（如 `[0, 0, 1]` 或局部切向连续标架）。
-3. **渲染条件因子与轨迹生成器断联 Bug**（[`camera.py:308-314`](../python/synapse/bench/camera.py#L308-L314)）：
+2. **天顶/天底奇异矩阵崩溃 Bug**（`bench/camera.py:50`，现位于 [`render_core/camera.py`](../python/synapse/render_core/camera.py)）：
+   `_look_at` 中固定 `up = [0, 1, 0]`，当 `_generate_arc` 仰角达到 `±90°` 时，`forward` 与 `up` 共线，`np.cross(forward, up)` 退化为零向量，随后 `bench/camera.py:73` 的 `np.linalg.inv(view)` 直接抛出 `LinAlgError: Singular matrix`。需引入共线检测与备用正交 `up` 轴（如 `[0, 0, 1]` 或局部切向连续标架）。
+3. **渲染条件因子与轨迹生成器断联 Bug**（`bench/camera.py:308-314`，现位于 [`render_core/camera.py`](../python/synapse/render_core/camera.py)）：
    `generate_cameras(scenario)` 完全忽略了 `scenario.conditions`！在场景 JSON 中配置 `{"F01_viewpoint": "L3", "F08_scale": "L2", "F09_dof": "L3"}` 不会改变生成的相机帧数、距离倍率（`camera_distance_multiplier`）或景深光圈（`aperture`），且 `Scenario.from_dict` 未校验非法因子键名。
 4. **非 Editable 安装时场景目录寻址失效 Bug**（[`scenario.py:168-171`](../python/synapse/bench/scenario.py#L168-L171)）：
    `_scenarios_dir()` 通过 `Path(__file__).resolve().parent.parent.parent.parent / "data" / "scenarios"` 硬编码回溯源码仓库根目录。一旦在 `foundary` 容器中通过 `pip install .`（wheel 包）安装，`data/scenarios` 既未被打包进 wheel，路径也会指飞到 `/usr/local/lib/data/scenarios`，导致 `list_scenarios()` 静默返回空列表 `[]`！必须迁移至包内资源 + `importlib.resources` 并开启严格存在性断言。

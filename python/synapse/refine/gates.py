@@ -15,11 +15,14 @@ for RSI flywheel ingestion.
 from __future__ import annotations
 
 import json
+import logging
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Literal
 
 import numpy as np
+
+_logger = logging.getLogger(__name__)
 
 # ---------------------------------------------------------------------------
 # Gate thresholds
@@ -57,12 +60,15 @@ class GateVerdict:
         tier_results: Per-tier pass/fail status.
         metrics: Computed metric values.
         failure_reasons: List of human-readable failure descriptions.
+        skipped_checks: Optional checks that were skipped (e.g. missing patches
+            or unavailable optional neural backends).
     """
 
     passed: bool = True
     tier_results: dict[str, bool] = field(default_factory=dict)
     metrics: dict[str, float] = field(default_factory=dict)
     failure_reasons: list[str] = field(default_factory=list)
+    skipped_checks: list[str] = field(default_factory=list)
 
 
 # ---------------------------------------------------------------------------
@@ -155,10 +161,18 @@ def evaluate_refinement_gates(
                 verdict.failure_reasons.append(
                     f"lpips_delta {lpips_delta:.4f} > {max_lpips_delta:.4f}"
                 )
-        except ImportError:
+        except ImportError as exc:
             # Heavy deps unavailable — fall back to pass (graceful
-            # degradation in CPU-only CI environments).
-            pass
+            # degradation in CPU-only CI environments) and record skipped check.
+            verdict.skipped_checks.append(f"tier2_neural:backend_unavailable:{exc}")
+            _logger.warning(
+                "Tier 2 neural LPIPS gate skipped (dependency unavailable): %s", exc
+            )
+    else:
+        verdict.skipped_checks.append("tier2_neural:patches_not_provided")
+        _logger.debug(
+            "Tier 2 neural LPIPS gate skipped because original_patch/refined_patch were not supplied."
+        )
     verdict.tier_results["tier2_neural"] = tier2_pass
 
     # -- Tier 3: HITL circuit breaker --

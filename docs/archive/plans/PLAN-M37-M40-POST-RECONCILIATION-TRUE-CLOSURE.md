@@ -321,7 +321,7 @@ flowchart LR
 - **前置依赖**: `PR-166`, `PR-167`, `PR-169`
 - **预估体量**: ~300 LOC · **Worktree 分支**: `perf/pr-171-pytest-sla-and-zero-warnings`
 - **精确改动清单**:
-  1. [bench/__init__.py](../../../python/synapse/bench/__init__.py) 与 [generators/__init__.py](../../../python/synapse/generators/__init__.py) 直接从 `synapse.render_core` 导入，清零自身导入产生的 4 条 `DeprecationWarning`。
+  1. [bench/__init__.py](../../../python/synapse/bench/__init__.py) 与 `generators/__init__.py`（已于 v7.0.0 退场）直接从 `synapse.render_core` 导入，清零自身导入产生的 4 条 `DeprecationWarning`。
   2. 将 `test_recon.py` 两项 `24.78s` 重体素端到端标为 `@pytest.mark.slow`（快测保留 `16^3` 冒烟）；减少 `test_colab_runner.py` / `test_lora_cli_gate.py` 重复子进程拉起；为 `test_roundtrip_reconstruction.py` 挂 `@pytest.mark.xdist_group("roundtrip_recon")` 共享模块级 `setup` 消除 5 次重复 40s 建图。
 - **`ubuntu24` 验收命令**: `time SYNAPSE_CI_STRICT_DEPS=1 pytest tests/ -m 'not slow' -W error::DeprecationWarning -q`（`<= 20s`）+ `time SYNAPSE_CI_STRICT_DEPS=1 pytest tests/ -m slow -n auto -q`（`<= 40s`）。
 

@@ -45,7 +45,7 @@ stale_after: 2027-11-28T00:00:00Z
 | 编号 | 原报告说法 | 核查实态 |
 |:---:|---|---|
 | **D-11** | `HttpFoundaryTransport` 仍是 placeholder | **❌ 误判（仅注释过期）**：[`foundary_client.py`](../../python/synapse/bridge/foundary_client.py#L317-L520) 仅第 `9`、`285` 行 docstring 遗留 `placeholder` 字样；实际已实现 `is_available`、`submit`（`safe_urlopen` SSRF 防护、`Idempotency-Key`、`traceparent`、502/503/504 退避重试）、`submit_job`、`poll_job` 与 `list_serving_recipes`。 |
-| **D-08** | `generators/` 与 `models/` 均为待清遗留 shim | **⚠️ 半误判**：[`generators/dataset.py`](../../python/synapse/generators/dataset.py) 与 [`generators/visualizer.py`](../../python/synapse/generators/visualizer.py) 已在 `PR #197` 转为零警告 shim，仅 [`generators/rasterizer.py`](../../python/synapse/generators/rasterizer.py)（138 行）保留旧包装类；而 [`models/asset.py`](../../python/synapse/models/asset.py) 与 [`models/loader.py`](../../python/synapse/models/loader.py) **并非 shim**，而是被 [`bench/dataset_gen.py`](../../python/synapse/bench/dataset_gen.py#L21-L22) 和 [`bench/model_loader.py`](../../python/synapse/bench/model_loader.py#L15-L16) 依赖的真实实现。 |
+| **D-08** | `generators/` 与 `models/` 均为待清遗留 shim | **⚠️ 半误判**：`generators/dataset.py` 与 `generators/visualizer.py` 已在 `PR #197` 转为零警告 shim，仅 `generators/rasterizer.py`（138 行）保留旧包装类（现已于 v7.0.0 退场移除）；而 [`models/asset.py`](../../python/synapse/models/asset.py) 与 [`models/loader.py`](../../python/synapse/models/loader.py) **并非 shim**，而是被 [`bench/dataset_gen.py`](../../python/synapse/bench/dataset_gen.py#L21-L22) 和 [`bench/model_loader.py`](../../python/synapse/bench/model_loader.py#L15-L16) 依赖的真实实现。 |
 | **D-12** | Traceboard 刚落地仍在连续打补丁 | **⚠️ 过时**：`#214–#221` 系按 [`PLAN-TRACEBOARD-REMEDIATION-AND-HARDENING.md`](../archive/plans/PLAN-TRACEBOARD-REMEDIATION-AND-HARDENING.md) 推进的 8-PR 整改闭环，已在 `#219–#221` 收官并通过 CI 真 `.tbevt` 校验。 |
 | **D-05/06/07** | `37` `type: ignore`、`13` `noqa`、`24` `DEPRECATED` | **⚠️ 夸大/非真债**：`type: ignore` 集中于 `argparse._SubParsersAction`、optional imports 和 `camera.py` kwargs 强转（仅 [`procedural.py`](../../python/synapse/render_core/procedural.py#L72) 返回类型漏写 `\| None`）；`noqa` 属合理豁免；`24` 处 deprecated 含 docstring 与过渡 shim 说明。 |
 | **D-15** | `observability.py` no-op 造成盲区 | **❌ 非债务**：按 `AGENTS.md` 懒加载可选 `[traceboard]` extra 设计，CI 在装包路径执行完整端到端二进制校验。 |
@@ -170,7 +170,7 @@ flowchart LR
 - **预估体量**: ~150 LOC 文档/引用调整 · **Worktree 分支**: `chore/td07-archive-plans-and-cleanup-shims`
 - **精确改动清单**:
   1. 将已完成且封板的计划与审计文档移入归档目录：`PLAN-M37-M40`、`PLAN-M45-M48`、`PLAN-M49-M50`、`PLAN-M51-M52`、`PLAN-TRACEBOARD-REMEDIATION-AND-HARDENING` 移至 `docs/archive/plans/`；`AUDIT-POST-HORIZON9`、`REVIEW-POST-HORIZON10`、`REVIEW-PR213-TRACEBOARD-INTEGRATION` 移至 `docs/archive/audits/`；同步更新 [`docs/index.md`](../index.md)、[`IMPLEMENTATION_PLAN.md`](../IMPLEMENTATION_PLAN.md) 与内部相对链接。
-  2. 将 [`tests/test_dataset_and_viewer.py`](../../tests/test_dataset_and_viewer.py#L11-L20) 中对 `synapse.generators.*` 的直接导入拆分为默认测 `synapse.bench.*` / `synapse.render_core.*` 与显式测试弃用兼容层的独立用例；明确 [`generators/rasterizer.py`](../../python/synapse/generators/rasterizer.py) 的 `v6.0.0` 下线清单。
+  2. 将 [`tests/test_dataset_and_viewer.py`](../../tests/test_dataset_and_viewer.py#L11-L20) 中对 `synapse.generators.*` 的直接导入拆分为默认测 `synapse.bench.*` / `synapse.render_core.*` 与显式测试弃用兼容层的独立用例；明确 `generators/rasterizer.py` 的 `v6.0.0` 下线清单（最终于 v7.0.0 完成退场）。
   3. 全量运行 `python scripts/check_doc_links.py` 确认 **0 断链**。
 - **防静默失败三问**: `check_doc_links.py` 0 断链；`docs/plans/` 仅保留活跃或待执行计划。
 

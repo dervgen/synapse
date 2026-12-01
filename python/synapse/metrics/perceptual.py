@@ -13,7 +13,7 @@ from typing import Any, Literal
 
 import numpy as np
 
-from synapse.metrics.image_quality import _to_float_images, lpips
+from synapse.metrics.image_quality import _get_cached_lpips_net, _to_float_images, lpips
 
 __all__ = [
     "dino_cosine_sim",
@@ -190,8 +190,10 @@ def lpips_vgg(
         if a.shape[0] == 0:
             return 0.0
         try:
-            import lpips as lpips_pkg  # type: ignore[import-not-found]
+            import lpips as _lpips_pkg  # type: ignore[import-not-found]
             import torch
+
+            _ = _lpips_pkg
         except ImportError as exc:
             raise BackendUnavailableError(
                 f"VGG LPIPS requires torch and the 'lpips' package: {exc}",
@@ -199,8 +201,7 @@ def lpips_vgg(
             ) from exc
 
         try:
-            net: Any = lpips_pkg.LPIPS(net="vgg")
-            net.eval()
+            net: Any = _get_cached_lpips_net("vgg", verbose=False)
             ta = torch.from_numpy(a.transpose(0, 3, 1, 2).copy()).float() * 2.0 - 1.0
             tb = torch.from_numpy(b.transpose(0, 3, 1, 2).copy()).float() * 2.0 - 1.0
             with torch.no_grad():

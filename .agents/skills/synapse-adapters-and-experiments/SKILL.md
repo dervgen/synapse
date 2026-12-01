@@ -49,7 +49,7 @@ description: >-
 任何实验代码修改后，首先在 `ubuntu24` 上运行 [`scripts/run_cpu_verification.py`](../../../scripts/run_cpu_verification.py)，一次性验证 E1–E5 的张量形状、色差收敛、滑窗切镜检测、分片打包与 30 场景基准：
 
 ```bash
-ssh ubuntu24 "cd ~/work/dervgen/synapse && /root/venv-synapse/bin/python scripts/run_cpu_verification.py"
+ssh ubuntu24 "cd /root/work/workspaces/<user>/<task>/synapse && /root/venv-synapse/bin/python scripts/run_cpu_verification.py"
 ```
 验证报告自动输出至 [`data/manifests/ubuntu24_cpu_verification_report.json`](../../../data/manifests/ubuntu24_cpu_verification_report.json)。
 

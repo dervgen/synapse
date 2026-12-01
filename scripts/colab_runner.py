@@ -373,53 +373,31 @@ def _verify_e4_real_gpu(
     lora_dst = checkpoint_dir / "wan21_scene_lora.safetensors"
     device = "cuda" if torch.cuda.is_available() else "cpu"
 
-    # Use real LoRA training via StatelessLoRATrainer with hierarchical module
-    # containing cross_attn.to_k submodules matching category="style" patterns
+    # Use real LoRA training via StatelessLoRATrainer with the shared DiT backbone
+    # containing cross_attn.to_k / ffn submodules matching category="style" patterns.
     lora_rank = int(detect_gpu_profile().get("lora_rank", 16))
+    target_modules: list[str] = []
     try:
         from synapse.training import LoRATrainConfig, StatelessLoRATrainer
+        from synapse.training.backbone import build_mock_dit_backbone, resolve_target_modules
 
         train_cfg = LoRATrainConfig(category="style", rank=lora_rank, alpha=float(lora_rank))
         trainer = StatelessLoRATrainer(train_cfg)
 
-        # Build a hierarchical module with named submodules matching real
-        # WanAdapter attention structure (cross_attn.to_k, cross_attn.to_v)
-        class _ToyAttnBlock(torch.nn.Module):
-            def __init__(self) -> None:
-                super().__init__()
-                self.cross_attn = torch.nn.ModuleDict({
-                    "to_k": torch.nn.Linear(64, 64),
-                    "to_v": torch.nn.Linear(64, 64),
-                    "to_q": torch.nn.Linear(64, 64),
-                    "to_out": torch.nn.Linear(64, 64),
-                })
-                self.self_attn = torch.nn.ModuleDict({
-                    "to_k": torch.nn.Linear(64, 64),
-                    "to_v": torch.nn.Linear(64, 64),
-                })
-
-            def forward(self, x: Any, t: Any = None, **kwargs: Any) -> Any:
-                orig_shape = x.shape
-                h = x.reshape(orig_shape[0], -1, 64)
-                q = self.cross_attn["to_q"](h)
-                k = self.cross_attn["to_k"](h)
-                v = self.cross_attn["to_v"](h)
-                out = self.cross_attn["to_out"]((q + k + v) / 3.0)
-                return out.reshape(orig_shape)
-
-        toy_module = _ToyAttnBlock().to(device)
-        trainer.inject_lora(toy_module, target_patterns=["cross_attn"])
+        dit_module = build_mock_dit_backbone(dim=64).to(device)
+        target_modules = resolve_target_modules(dit_module, "style")
+        trainer.inject_lora(dit_module, target_patterns=target_modules)
 
         # Execute a real training step with gradient chain to verify E4 GPU
         # pipeline end-to-end (not just checkpoint export)
         dummy_latent = torch.randn(1, 16, 8, 8, device=device)
         dummy_noise = torch.randn_like(dummy_latent)
         train_batch = {"latent": dummy_latent, "noise": dummy_noise}
-        step_result = trainer.train_step(toy_module, train_batch, step=0)
+        step_result = trainer.train_step(dit_module, train_batch, step=0)
         assert "loss" in step_result, "train_step must return dict with 'loss'"
         assert step_result["loss"] > 0.0, "train_step loss must be positive"
 
-        trainer.export_checkpoint(toy_module, lora_dst)
+        trainer.export_checkpoint(dit_module, lora_dst)
     except (ImportError, Exception) as exc:
         # If trainer is unavailable or fails, honestly exit with code 50
         from synapse.errors import ExitCode, SynapseError
@@ -443,7 +421,7 @@ def _verify_e4_real_gpu(
         alpha=float(lora_rank),
         adapter_path=lora_dst.name,  # Use relative path, not absolute
         adapter_sha256=sha256,
-        target_modules=["cross_attn.to_k", "cross_attn.to_v"],
+        target_modules=target_modules,
     )
     manager = MultiLoRAManager([(manifest, 1.0)])
     assert any(m.name == "scene_style_cuda" for m, _ in manager._bundles)

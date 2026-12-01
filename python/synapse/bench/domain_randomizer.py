@@ -184,7 +184,7 @@ class DomainRandomizer:
 
     Generates ``≥ config.num_variants`` scene variant JSON descriptors by
     randomising all 11 rendering condition factors defined in
-    ``synapse.bench.conditions``.
+    ``synapse.render_core.conditions``.
 
     Args:
         config: Optional configuration; uses defaults when *None*.

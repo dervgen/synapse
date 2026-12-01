@@ -6,7 +6,7 @@ Provides:
 
 The sampler analyses the previous round's benchmark report to
 identify weak dimensions across all 11 canonical Synapse-Bench
-condition factors (imported from ``synapse.bench.conditions``)
+condition factors (imported from ``synapse.render_core.conditions``)
 and increases sampling probability for harder condition levels
 (L3/L4) on those factors.
 """
@@ -24,7 +24,7 @@ from synapse.observability import get_probe
 from synapse.render_core.conditions import RENDERING_CONDITION_FACTORS
 
 # -------------------------------------------------------------------
-# Factor definitions (SSOT from synapse.bench.conditions)
+# Factor definitions (SSOT from synapse.render_core.conditions)
 # -------------------------------------------------------------------
 
 _CONDITION_FACTORS: list[str] = list(RENDERING_CONDITION_FACTORS.keys())

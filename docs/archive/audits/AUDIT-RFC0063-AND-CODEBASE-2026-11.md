@@ -189,7 +189,7 @@ stale_after: 2027-11-19T00:00:00Z
    - `pytest -m 'not slow'` 在 `ubuntu24` 耗时 `143.57s–151.59s`（主要因未标 `slow` 的高分辨率光栅化、多视角齐次优化与跨 Schema 循环测试仍在 fast tier 运行）。
 2. **`AUD-P2-01..05` / 代码去重、资源安全与文档同步（P2）**：
    - [composite/blend.py](../../../python/synapse/composite/blend.py) 仍保留 ~150+ 行局部形态学与金字塔融合实现，与 `synapse/refine/fusion.py` 未彻底收敛；
-   - [generators/dataset.py:190-296](../../../python/synapse/generators/dataset.py#L190-L296) 创建 3 个 `cv2.VideoWriter` 句柄未包裹 `try ... finally: release()`；
+   - `generators/dataset.py:190-296` 创建 3 个 `cv2.VideoWriter` 句柄未包裹 `try ... finally: release()`；
    - [pipeline/bench_runner.py](../../../python/synapse/pipeline/bench_runner.py) 等报告/导出路径及 `scripts/run_roundtrip_verification.py:278` 留有 `0.5` 灰图渲染占位；
    - [.agents/skills/synapse-overview/SKILL.md:68](../../../.agents/skills/synapse-overview/SKILL.md#L68) 仍残留已删除的错误异常名 `QualityGateCircuitBreakerError` 与过时的 "`csrc/geometry` 自包含"表述。
 

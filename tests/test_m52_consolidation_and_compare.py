@@ -30,18 +30,22 @@ from synapse.refine.types import AnatomicalRegion, RefinementROI
 
 
 def test_pr213_consolidation_zero_deprecation_warning() -> None:
-    """PR-213: consolidated bench modules work cleanly and legacy shims emit zero DeprecationWarning."""
+    """PR-213 & v7.0.0 cleanup: consolidated bench/render_core modules work; sunset shims removed."""
     with warnings.catch_warnings():
         warnings.simplefilter("error", DeprecationWarning)
-        gen_pkg = importlib.import_module("synapse.generators")
-        gen_ds = importlib.import_module("synapse.generators.dataset")
-        gen_vis = importlib.import_module("synapse.generators.visualizer")
+        bench_ds = importlib.import_module("synapse.bench.dataset_gen")
+        bench_vis = importlib.import_module("synapse.bench.dataset_visualizer")
+        assert bench_ds.DatasetConfig is DatasetConfig
+        assert bench_ds.DatasetGenerator is DatasetGenerator
+        assert bench_vis.colorize_mask is colorize_mask
 
-        assert gen_pkg.DatasetConfig is DatasetConfig
-        assert gen_pkg.DatasetGenerator is DatasetGenerator
-        assert gen_ds.DatasetConfig is DatasetConfig
-        assert gen_ds.DatasetGenerator is DatasetGenerator
-        assert gen_vis.colorize_mask is colorize_mask
+    for removed in (
+        "synapse.generators",
+        "synapse.generators.dataset",
+        "synapse.generators.visualizer",
+    ):
+        with pytest.raises(ModuleNotFoundError):
+            importlib.import_module(removed)
 
     assert "cube" in list_builtin_models()
     model = load_model("cube", normalize=True)
