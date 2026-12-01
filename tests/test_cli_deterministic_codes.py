@@ -406,6 +406,8 @@ class TestGenerateCliJsonEnvelopes:
     def test_synapse_generate_json_mode(self, tmp_path: Path) -> None:
         """'synapse --json generate' should emit 100% parseable JSON to stdout."""
         pytest.importorskip("OpenEXR", reason="OpenEXR not installed")
+        pytest.importorskip("cv2", reason="cv2 not installed (needed for dataset rendering)")
+        pytest.importorskip("PIL", reason="Pillow not installed (needed for dataset rendering)")
         out_dir = tmp_path / "gen_output"
         code, out, err = _capture_synapse(
             [
@@ -533,6 +535,8 @@ class TestCliJsonHardening:
     def test_fgpp_inspect_export_vis(self, tmp_path: Path) -> None:
         """'synapse fgpp inspect --export-vis' should render visualization images."""
         pytest.importorskip("OpenEXR", reason="OpenEXR not installed")
+        pytest.importorskip("cv2", reason="cv2 not installed (needed for --export-vis)")
+        pytest.importorskip("PIL", reason="Pillow not installed (needed for --export-vis)")
         out_dir = tmp_path / "bench_export_vis"
         code1, _, _ = _capture_synapse(
             [

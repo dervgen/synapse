@@ -480,7 +480,7 @@ class MitsubaInverseOptimizer:
 
                 # Use DrJit gather to sample albedo — this preserves
                 # the AD graph unlike np.array() which disconnects it.
-                albedo_flat = dr.unravel(mi.Color3f, opt["albedo"])
+                albedo_flat = dr.unravel(mi.Color3f, opt["albedo"].array)
                 idx_dr = mi.UInt32(flat_uv_idx)
 
                 sampled_r = dr.gather(mi.Float, albedo_flat.x, idx_dr)
@@ -528,7 +528,7 @@ class MitsubaInverseOptimizer:
 
             # Check convergence on gradient norm
             grad = dr.grad(opt["albedo"])
-            grad_norm = float(dr.norm(grad)) if dr.width(grad) > 0 else 0.0
+            grad_norm = float(dr.norm(grad.array)[0]) if dr.width(grad.array) > 0 else 0.0
             if grad_norm < cfg.convergence_threshold:
                 converged = True
                 break
