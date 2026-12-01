@@ -16,7 +16,7 @@ import numpy as np
 import pytest
 from synapse.bridge import aether_bridge
 from synapse.cli import main_synapse
-from synapse.errors import ContractValidationError, ExitCode
+from synapse.errors import BackendUnavailableError, ContractValidationError, ExitCode
 from synapse.recon.composable_human import (
     ensure_pbr_png_textures,
     export_composable_human_glb,
@@ -164,6 +164,7 @@ def test_albedo_npy_to_png_resolution(tmp_path: Path) -> None:
     assert resolved["albedo"].name == "albedo.png"
 
 
+@pytest.mark.external_data
 def test_recon_export_glb_and_composable_human_contract(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
@@ -236,6 +237,7 @@ def test_recon_export_glb_and_composable_human_contract(
     assert manifest_disk == summary["wearable_manifest"]
 
 
+@pytest.mark.external_data
 def test_recon_export_glb_negative_invalid_joints_rejected(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
@@ -413,3 +415,61 @@ def test_g125_13_ast_no_python_mesh_loops_in_composable_human() -> None:
             iter_dump = ast.dump(node.iter)
             for name in banned_targets:
                 assert name not in iter_dump, f"Disallowed mesh loop over {name} at line {node.lineno}"
+
+
+def test_neg_125_01_fail_closed_validation_and_backend_unavailable(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """NEG-125-01 (CI-safe): invalid joints/stripped skin fail-closed even before native GLB write."""
+    verts, faces, normals, uvs = _make_humanoid_proxy_mesh()
+    joints = [{"name": "pelvis", "parent_index": -1, "position": [0.0, 0.9, 0.0]}]
+    good_weights = np.tile(np.array([[1.0, 0.0, 0.0, 0.0]], dtype=np.float64), (len(verts), 1))
+
+    # Stripped skinning must raise ContractValidationError (10)
+    stripped_npz = tmp_path / "stripped_ci.npz"
+    np.savez(stripped_npz, vertices=verts, faces=faces, normals=normals, uvs=uvs)
+    assert (
+        main_synapse(
+            [
+                "--json",
+                "recon",
+                "export-glb",
+                "--input",
+                str(stripped_npz),
+                "--output",
+                str(tmp_path / "out.glb"),
+            ]
+        )
+        == int(ExitCode.CONTRACT_ERROR)
+    )
+
+    # NaN / negative / OOB joints must raise ContractValidationError (10)
+    for bad_val in (float("nan"), -1.0, 99.0):
+        bad_idx = np.zeros((len(verts), 4), dtype=np.float64)
+        bad_idx[0, 0] = bad_val
+        with pytest.raises(ContractValidationError):
+            export_composable_human_glb(
+                glb_path=tmp_path / "bad.glb",
+                vertices=verts,
+                faces=faces,
+                joints=joints,
+                bone_indices=bad_idx,
+                bone_weights=good_weights,
+                require_skinning=True,
+            )
+
+    # When native aether_geo is missing after validation passes -> BackendUnavailableError (30)
+    with monkeypatch.context() as m:
+        m.setattr(aether_bridge, "get_aether_geo", lambda: None)
+        valid_idx = np.zeros((len(verts), 4), dtype=np.int32)
+        with pytest.raises(BackendUnavailableError):
+            export_composable_human_glb(
+                glb_path=tmp_path / "missing_backend.glb",
+                vertices=verts,
+                faces=faces,
+                joints=joints,
+                bone_indices=valid_idx,
+                bone_weights=good_weights,
+                require_skinning=True,
+            )
