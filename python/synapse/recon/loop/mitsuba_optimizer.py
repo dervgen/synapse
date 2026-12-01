@@ -671,6 +671,34 @@ class FulgurSlangADRendererAdapter:
         )
 
     @staticmethod
+    def _compute_diff_raster_tv_loss_and_grad(
+        albedo_rgb: np.ndarray, tv_weight: float
+    ) -> tuple[float, np.ndarray]:
+        """Compute exact quadratic TV loss and analytical gradient matching fulgur diff_raster."""
+        res = int(albedo_rgb.shape[0])
+        grad = np.zeros((res, res, 3), dtype=np.float64)
+        if tv_weight <= 0.0 or res < 2:
+            return 0.0, grad.astype(np.float32)
+
+        inv_pairs = 1.0 / float(res * res * 3)
+        w = float(tv_weight)
+        alb_f64 = np.asarray(albedo_rgb, dtype=np.float64)
+        tv_loss = 0.0
+
+        dx = alb_f64[:, 1:, :] - alb_f64[:, :-1, :]
+        tv_loss += w * inv_pairs * float(np.sum(dx * dx))
+        gx = 2.0 * w * inv_pairs * dx
+        grad[:, 1:, :] += gx
+        grad[:, :-1, :] -= gx
+
+        dy = alb_f64[1:, :, :] - alb_f64[:-1, :, :]
+        tv_loss += w * inv_pairs * float(np.sum(dy * dy))
+        gy = 2.0 * w * inv_pairs * dy
+        grad[1:, :, :] += gy
+        grad[:-1, :, :] -= gy
+        return float(tv_loss), grad.astype(np.float32)
+
+    @staticmethod
     def _resolve_light_dirs(light_dirs: np.ndarray | None, n_views: int) -> np.ndarray:
         return (
             np.asarray(light_dirs, dtype=np.float32)
@@ -728,7 +756,16 @@ class FulgurSlangADRendererAdapter:
                 albedo_c, frames, normals, uv_maps, l_dirs, config=cfg, mask=mask
             )
             if isinstance(raw, SlangADGradientResult):
-                return raw
+                loss = float(raw.loss)
+                grad = np.asarray(raw.albedo_grad, dtype=np.float32).reshape(res, res, 3).copy()
+                has_non_finite = (not math.isfinite(loss)) or (not bool(np.all(np.isfinite(grad))))
+                return SlangADGradientResult(
+                    loss=loss,
+                    albedo_grad=grad,
+                    used_slang_kernel=raw.used_slang_kernel,
+                    execution_device=raw.execution_device,
+                    has_non_finite=has_non_finite,
+                )
             raw_loss, raw_grad = raw
             loss = float(raw_loss)
             grad = np.asarray(raw_grad, dtype=np.float32).reshape(res, res, 3).copy()
@@ -742,16 +779,17 @@ class FulgurSlangADRendererAdapter:
             )
             grad = np.asarray(raw_grad, dtype=np.float32).reshape(res, res, 3).copy()
             analytic_eval = AnalyticUVInverseOptimizer(cfg)
-            pred = analytic_eval._render(albedo_c, normals, uv_maps, l_dirs)
-            diff = pred - frames
+            pred = analytic_eval._render(albedo_c, normals, uv_maps, l_dirs).astype(np.float64)
+            diff_f64 = pred - frames.astype(np.float64)
             if mask is not None:
-                diff = diff * np.asarray(mask, dtype=np.float32)[..., None]
-            loss = float(np.mean(diff * diff))
+                diff_f64 = diff_f64 * np.asarray(mask, dtype=np.float64)[..., None]
+            loss = float(np.mean(diff_f64 * diff_f64))
             if cfg.tv_weight > 0.0 and res >= 2:
-                loss += float(cfg.tv_weight) * float(
-                    np.sum((albedo_c[:, 1:, :] - albedo_c[:, :-1, :]) ** 2)
-                    + np.sum((albedo_c[1:, :, :] - albedo_c[:-1, :, :]) ** 2)
-                ) / float(res * res * 3)
+                tv_loss, tv_grad = self._compute_diff_raster_tv_loss_and_grad(
+                    albedo_c, cfg.tv_weight
+                )
+                loss += tv_loss
+                grad = (grad + tv_grad).astype(np.float32)
             used_slang = None
             execution_device = "injected_mock"
         else:
@@ -779,6 +817,7 @@ class FulgurSlangADRendererAdapter:
         uv_maps: np.ndarray,
         light_dirs: np.ndarray | None = None,
         config: InverseOptimConfig | None = None,
+        mask: np.ndarray | None = None,
     ) -> InverseOptimResult:
         """Run differentiable rasterization residual optimization.
 
@@ -805,6 +844,7 @@ class FulgurSlangADRendererAdapter:
 
         if hasattr(self._slang, "optimize_albedo") and hasattr(self._slang, "DiffRasterConfig"):
             dr_cfg = self._build_diff_raster_config(cfg, width, height)
+            mask_c = np.ascontiguousarray(mask, dtype=np.float32).ravel() if mask is not None else None
             dr_res = self._slang.optimize_albedo(
                 np.ascontiguousarray(frames, dtype=np.float32),
                 np.ascontiguousarray(normals, dtype=np.float32),
@@ -812,6 +852,7 @@ class FulgurSlangADRendererAdapter:
                 np.ascontiguousarray(l_dirs, dtype=np.float32),
                 int(n_views),
                 dr_cfg,
+                mask=mask_c,
             )
             albedo = np.clip(
                 np.asarray(dr_res.albedo_rgb, dtype=np.float32).reshape(res, res, 3),
