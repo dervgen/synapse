@@ -561,7 +561,7 @@ class DiffusionDPOLoss:
             # PR-FIX-01: Compute weighted-average delta across regions FIRST,
             # then apply single outer DPO loss.  This yields -log σ(-β · mean(Δ_r))
             # consistent with DESIGN spec (avoids Jensen gap from mean(-log σ(·))).
-            dims = list(range(2, v_tw.ndim))
+            dims = tuple(range(2, v_tw.ndim))
             region_diffs_w = []
             region_diffs_l = []
             region_pref_errs = []
