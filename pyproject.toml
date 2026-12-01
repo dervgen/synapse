@@ -71,8 +71,11 @@ traceboard = [
 physics = [
     "mujoco>=3.2.0",
 ]
+geo = [
+    "aether-py>=0.9.1",
+]
 full = [
-    "synapse[image,metrics,gpu,mesh,invrender,jit,train,traceboard,physics,dev]",
+    "synapse[image,metrics,gpu,mesh,invrender,jit,train,traceboard,physics,geo,dev]",
 ]
 
 [project.scripts]

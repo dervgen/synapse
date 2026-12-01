@@ -1,4 +1,4 @@
-# Publish Synapse Python packages to DervGen private PyPI (PLAN-0116 / RFC 0046)
+# Publish Synapse and dervgen-serving Python packages to DervGen private PyPI (PLAN-0116 / PLAN-0125)
 name: Publish PyPI
 
 on:
@@ -28,15 +28,18 @@ jobs:
           python-version: "3.12"
 
       - name: Install build and publish tools
-        run: python -m pip install --upgrade pip build twine uv
+        run: python -m pip install --upgrade pip build twine wheel setuptools
 
-      - name: Build wheel and sdist
+      - name: Build wheel and sdist (synapse + dervgen-serving)
         run: |
-          rm -rf dist build
-          uv build
+          rm -rf dist build python/dervgen_serving.egg-info python/synapse.egg-info
+          python -m build --no-isolation --wheel --sdist --outdir dist .
+          python scripts/package_serving.py --no-isolation --out-dir dist/serving
 
-      - name: Check distribution metadata
-        run: python -m twine check dist/*
+      - name: Check distribution metadata and SHA256SUMS
+        run: |
+          python -m twine check dist/*.whl dist/*.tar.gz dist/serving/*.whl dist/serving/*.tar.gz
+          python scripts/package_serving.py --verify-only --out-dir dist/serving
 
       - name: Publish to DervGen PyPI (global proxy)
         env:
@@ -44,11 +47,12 @@ jobs:
         run: |
           if [ "${{ inputs.dry_run }}" = "true" ]; then
             echo "Dry-run enabled; skipping PyPI upload."
-            ls -la dist/
+            ls -la dist/ dist/serving/
+            cat dist/serving/SHA256SUMS
             exit 0
           fi
           if [ -z "${PYPI_DERVGEN_TOKEN:-}" ]; then
-            echo "::error::PYPI_DERVGEN_TOKEN secret is required to publish synapse to https://pypi.global.dervgen.com/" >&2
+            echo "::error::PYPI_DERVGEN_TOKEN secret is required to publish synapse and dervgen-serving to https://pypi.global.dervgen.com/" >&2
             exit 1
           fi
           python -m twine upload \
@@ -56,4 +60,4 @@ jobs:
             --repository-url https://pypi.global.dervgen.com/ \
             --username __token__ \
             --password "${PYPI_DERVGEN_TOKEN}" \
-            dist/*
+            dist/*.whl dist/*.tar.gz dist/serving/*.whl dist/serving/*.tar.gz
