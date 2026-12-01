@@ -65,8 +65,7 @@ def _cmd_recon_invert_video(
             raise AssetNotFoundError(
                 f"Skeleton template file not found: {skeleton_path_raw!r}",
                 agent_fix_hint=(
-                    "Provide '--skeleton <path>' pointing to a valid "
-                    "skeleton JSON file."
+                    "Provide '--skeleton <path>' pointing to a valid skeleton JSON file."
                 ),
             )
         import json as _json_skel
@@ -77,7 +76,9 @@ def _cmd_recon_invert_video(
     inverse_backend_raw = getattr(args, "inverse_backend", "classical")
     inverse_backend_choice = cast(
         Literal["classical", "diffusion_renderer", "dual_track"],
-        inverse_backend_raw if inverse_backend_raw in ("classical", "diffusion_renderer", "dual_track") else "classical",
+        inverse_backend_raw
+        if inverse_backend_raw in ("classical", "diffusion_renderer", "dual_track")
+        else "classical",
     )
     pipe = ReconPipeline(
         target_quad_faces=target_faces,
@@ -156,17 +157,54 @@ def _cmd_recon_invert_video(
         recon_mode = str(getattr(args, "mode", "standard") or "standard")
         output_info["mode"] = recon_mode
         if recon_mode == "composable_human":
-            comp_report = export_composable_human_glb(
-                glb_path=output_dir / "character.glb",
-                manifest_path=output_dir / "wardrobe_manifest.json",
-                mesh=result.mesh,
-                kinematics=result.kinematics,
-                texture_paths=tex_paths or None,
-                fps=video_meta.fps,
-                require_skinning=True,
-                embed_textures=bool(tex_paths),
-                auto_synth_skinning=True,
+            import os as _os
+
+            from synapse.recon.composable_human import run_composable_human_video_pipeline
+
+            require_srv = bool(getattr(args, "require_serving", False))
+            priors_path_raw = getattr(args, "priors_json", None)
+            precomputed_priors: dict[str, Any] | None = None
+            if priors_path_raw:
+                p_file = Path(str(priors_path_raw))
+                if not p_file.is_file():
+                    raise AssetNotFoundError(
+                        f"Priors JSON file not found: {priors_path_raw!r}",
+                        agent_fix_hint="Provide '--priors-json <path>' to a valid parsing JSON.",
+                    )
+                precomputed_priors = json.loads(p_file.read_text(encoding="utf-8"))
+
+            has_serving_env = bool(
+                _os.environ.get("FOUNDARY_URL", "").strip()
+                or _os.environ.get("DERVGEN_SERVING_URL", "").strip()
             )
+            if require_srv or precomputed_priors is not None or has_serving_env:
+                comp_report = run_composable_human_video_pipeline(
+                    frames=frames,
+                    vertices=result.mesh.vertices,
+                    faces=result.mesh.faces,
+                    normals=result.mesh.normals,
+                    uvs=result.mesh.uvs,
+                    glb_path=output_dir / "character.glb",
+                    manifest_path=output_dir / "wardrobe_manifest.json",
+                    kinematics=result.kinematics,
+                    texture_paths=tex_paths or None,
+                    fps=video_meta.fps,
+                    precomputed_priors=precomputed_priors,
+                    require_serving=require_srv,
+                )
+            else:
+                # Self-contained vectorized MRF/manifold composable packaging fallback
+                comp_report = export_composable_human_glb(
+                    glb_path=output_dir / "character.glb",
+                    manifest_path=output_dir / "wardrobe_manifest.json",
+                    mesh=result.mesh,
+                    kinematics=result.kinematics,
+                    texture_paths=tex_paths or None,
+                    fps=video_meta.fps,
+                    require_skinning=True,
+                    embed_textures=bool(tex_paths),
+                    auto_synth_skinning=True,
+                )
             output_info.update(comp_report.to_dict())
 
         fgpp_out_raw = getattr(args, "fgpp_out", None)
@@ -604,6 +642,16 @@ def register_recon_subparser(
         choices=["standard", "default", "composable_human"],
         default="standard",
         help="Output packaging mode: standard or composable_human (character.glb + wardrobe_manifest.json)",
+    )
+    recon_invert.add_argument(
+        "--priors-json",
+        default=None,
+        help="Optional precomputed 15-class human_parsing priors JSON file for composable_human mode",
+    )
+    recon_invert.add_argument(
+        "--require-serving",
+        action="store_true",
+        help="Fail closed with Exit 30 if Foundary/dervgen_serving priors endpoint is unavailable",
     )
 
     recon_closed_loop = recon_sub.add_parser(
