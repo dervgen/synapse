@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import Literal, cast
+from typing import Literal
 
 from synapse.cli.common import (
     Any,
@@ -10,6 +10,7 @@ from synapse.cli.common import (
     ContractValidationError,
     ExitCode,
     Path,
+    SynapseArgumentParser,
     SynapseError,
     _run_with_json_mode,
     argparse,
@@ -288,8 +289,8 @@ def _cmd_rl_schedule(args: argparse.Namespace) -> dict[str, Any]:
 
 
 def register_rl_subparser(
-    subparsers: argparse._SubParsersAction,  # type: ignore[type-arg]
-    json_parent: argparse.ArgumentParser | None = None,
+    subparsers: argparse._SubParsersAction[SynapseArgumentParser],
+    json_parent: SynapseArgumentParser | None = None,
 ) -> argparse.ArgumentParser:
     """Register the ``rl`` subcommand tree (5 subcommands)."""
     parents = [json_parent] if json_parent is not None else []
@@ -379,7 +380,7 @@ def register_rl_subparser(
     sched_p.add_argument("--r5-boost", type=float, default=None, help="Optional R5 L0+L2 multiplier")
     sched_p.add_argument("--step-start", type=int, default=0, help="Starting step index")
 
-    return cast(argparse.ArgumentParser, rl_parser)
+    return rl_parser
 
 
 def dispatch_rl(

@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import Literal, cast
+from typing import Literal
 
 from synapse.cli.common import (
     Any,
@@ -12,6 +12,7 @@ from synapse.cli.common import (
     NotImplementedStageError,
     Path,
     QualityGateError,
+    SynapseArgumentParser,
     SynapseError,
     _run_with_json_mode,
     argparse,
@@ -232,8 +233,8 @@ def _cmd_inspect_export_rl_data(args: argparse.Namespace) -> dict[str, Any]:
 
 
 def register_inspect_subparser(
-    subparsers: argparse._SubParsersAction,  # type: ignore[type-arg]
-    json_parent: argparse.ArgumentParser | None = None,
+    subparsers: argparse._SubParsersAction[SynapseArgumentParser],
+    json_parent: SynapseArgumentParser | None = None,
 ) -> argparse.ArgumentParser:
     """Register the ``inspect`` subcommand tree."""
     parents = [json_parent] if json_parent is not None else []
@@ -322,7 +323,7 @@ def register_inspect_subparser(
     rl.add_argument(
         "--format", default="dpo", choices=["dpo", "prm"], help="Export format (default: dpo)"
     )
-    return cast(argparse.ArgumentParser, p)
+    return p
 
 
 # -------------------------------------------------------------------
@@ -356,7 +357,7 @@ def dispatch_inspect(
             trace_ctx,
         )
 
-    handler = _INSPECT_HANDLERS.get(insp_cmd)  # type: ignore[arg-type]
+    handler = _INSPECT_HANDLERS.get(insp_cmd) if isinstance(insp_cmd, str) else None
     if handler is not None:
         return _run_with_json_mode(handler, parsed, json_mode, trace_ctx)
 

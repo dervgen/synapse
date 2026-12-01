@@ -89,3 +89,74 @@ def test_bundle_worker_split_reexports_and_line_budget() -> None:
         assert target.is_file(), f"Missing split module: {target}"
         count = len(target.read_text(encoding="utf-8").splitlines())
         assert count <= max_lines, f"{rel} has {count} lines (limit {max_lines})"
+
+
+def test_td205_monolith_splits_reexports_and_line_budgets() -> None:
+    """PR-TD205: bench_runner, delight, trainer, and prepare_datasets splits keep parity <= 750 LOC."""
+    import importlib
+
+    delight_mod = importlib.import_module("synapse.recon.delight")
+    from synapse.pipeline import _bench_bundle_eval, _bench_raster_helpers, bench_runner
+    from synapse.recon import _delight_color_ops, _delight_multiview, _delight_sh_ops
+    from synapse.training import _lora_layers, trainer
+
+    assert bench_runner.evaluate_bundle is _bench_bundle_eval.evaluate_bundle
+    assert bench_runner._compute_metrics is _bench_bundle_eval._compute_metrics
+    assert bench_runner._deform_vertices is _bench_raster_helpers._deform_vertices
+
+    assert delight_mod.delight_multiview_albedo is _delight_multiview.delight_multiview_albedo
+    assert delight_mod.blend_multiview_seams is _delight_multiview.blend_multiview_seams
+    assert (
+        delight_mod.evaluate_spherical_harmonics_basis
+        is _delight_sh_ops.evaluate_spherical_harmonics_basis
+    )
+    assert delight_mod._delta_e_00 is _delight_color_ops._delta_e_00
+
+    assert trainer.LoRATrainConfig is _lora_layers.LoRATrainConfig
+    assert trainer._is_lora_adapter is _lora_layers._is_lora_adapter
+    assert trainer._disable_lora_adapters is _lora_layers._disable_lora_adapters
+
+    budgets = (
+        ("python/synapse/pipeline/bench_runner.py", 700),
+        ("python/synapse/pipeline/_bench_bundle_eval.py", 550),
+        ("python/synapse/pipeline/_bench_raster_helpers.py", 300),
+        ("python/synapse/recon/delight.py", 300),
+        ("python/synapse/recon/_delight_color_ops.py", 350),
+        ("python/synapse/recon/_delight_multiview.py", 560),
+        ("python/synapse/recon/_delight_sh_ops.py", 220),
+        ("python/synapse/training/trainer.py", 750),
+        ("python/synapse/training/_lora_layers.py", 220),
+        ("python/synapse/training/_lora_losses.py", 420),
+        ("scripts/prepare_datasets.py", 320),
+        ("scripts/_prepare_caelum.py", 550),
+        ("scripts/_prepare_fulgur.py", 750),
+    )
+    for rel, max_lines in budgets:
+        target = REPO_ROOT / rel
+        assert target.is_file(), f"Missing split file: {target}"
+        count = len(target.read_text(encoding="utf-8").splitlines())
+        assert count <= max_lines, f"{rel} has {count} lines (limit {max_lines})"
+
+
+def test_td205_narrowed_exceptions_and_clean_types() -> None:
+    """PR-TD205: narrowed exception handlers and removed arg-type ignores remain clean."""
+    for rel in (
+        "python/synapse/adapters/base.py",
+        "python/synapse/adapters/wan_diffusers.py",
+        "python/synapse/metrics/roundtrip.py",
+        "python/synapse/viewer/server.py",
+        "python/synapse/recon/multiview.py",
+    ):
+        text = (REPO_ROOT / rel).read_text(encoding="utf-8")
+        assert "except Exception" not in text, f"Broad except Exception remains in {rel}"
+        assert "except (AttributeError, Exception)" not in text
+
+    for rel in (
+        "python/synapse/render_core/camera.py",
+        "python/synapse/cli/_rl.py",
+        "python/synapse/cli/_rsi.py",
+        "python/synapse/cli/_inspect.py",
+    ):
+        text = (REPO_ROOT / rel).read_text(encoding="utf-8")
+        assert "type: ignore[arg-type]" not in text, f"type: ignore[arg-type] remains in {rel}"
+        assert "type: ignore[type-arg]" not in text, f"type: ignore[type-arg] remains in {rel}"

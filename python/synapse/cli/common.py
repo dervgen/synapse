@@ -60,14 +60,14 @@ class SynapseArgumentParser(argparse.ArgumentParser):
         )
 
 
-def get_json_parent_parser() -> argparse.ArgumentParser:
+def get_json_parent_parser() -> SynapseArgumentParser:
     """Return a shared parent parser defining common flags (``--json``, ``--traceboard``).
 
     Uses ``default=argparse.SUPPRESS`` so flags only appear in the namespace
     when explicitly specified, allowing placement before or after subcommands
     without clobbering parent values.
     """
-    parent = argparse.ArgumentParser(add_help=False)
+    parent = SynapseArgumentParser(add_help=False)
     parent.add_argument(
         "--json",
         action="store_true",
@@ -78,7 +78,7 @@ def get_json_parent_parser() -> argparse.ArgumentParser:
     return parent
 
 
-def get_common_parent_parser() -> argparse.ArgumentParser:
+def get_common_parent_parser() -> SynapseArgumentParser:
     """Alias for :func:`get_json_parent_parser` returning common CLI parent flags."""
     return get_json_parent_parser()
 

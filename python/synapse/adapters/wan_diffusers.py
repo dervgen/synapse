@@ -89,7 +89,7 @@ def _select_default_cuda_dtype(torch_mod: Any, device: str) -> Any:
     bf16_supported = False
     try:
         bf16_supported = bool(torch_mod.cuda.is_bf16_supported())
-    except Exception:
+    except (RuntimeError, AttributeError, AssertionError, ValueError):
         bf16_supported = False
 
     if bf16_supported:
@@ -98,7 +98,7 @@ def _select_default_cuda_dtype(torch_mod: Any, device: str) -> Any:
             if isinstance(cap, tuple) and len(cap) >= 1 and isinstance(cap[0], int):
                 if cap[0] < 8:
                     return torch_mod.float16
-        except Exception:
+        except (RuntimeError, AttributeError, AssertionError, ValueError):
             pass
         return torch_mod.bfloat16
 
@@ -257,7 +257,7 @@ class DiffusersWanBackend(WanBackendTransport):
                         self._pipeline.enable_model_cpu_offload()
                     else:
                         self._pipeline = self._pipeline.to(device)
-                except Exception as exc:
+                except (OSError, RuntimeError, ValueError, TypeError, AttributeError, ImportError) as exc:
                     fix_hint = "Verify model path/id or download Wan 2.1 weights."
                     if Path(self.model_id_or_path).is_file():
                         fix_hint = (
@@ -553,7 +553,7 @@ class DiffusersWanBackend(WanBackendTransport):
                 hook_handle = self._register_control_hook(ctrl)
             except SynapseError:
                 raise
-            except Exception as exc:
+            except (RuntimeError, ValueError, TypeError, AttributeError) as exc:
                 logger.warning("Failed to register control hook: %s", exc)
 
         # --- Warm start: VAE-encode reference frames for latent fusion ---
@@ -562,7 +562,7 @@ class DiffusersWanBackend(WanBackendTransport):
         if warm_start_frames and self._vae is not None:
             try:
                 warm_start_latents = self._encode_warm_start_latents(warm_start_frames)
-            except Exception as exc:
+            except (RuntimeError, ValueError, TypeError, AttributeError, OSError) as exc:
                 logger.warning("Warm-start VAE encoding failed: %s", exc)
 
         try:
@@ -621,7 +621,7 @@ class DiffusersWanBackend(WanBackendTransport):
                     np.clip(np.rint(frames * 255.0), 0, 255).astype(np.uint8)
                 )
                 return frames_u8
-        except Exception as exc:
+        except (RuntimeError, ValueError, TypeError, AttributeError, OSError, MemoryError) as exc:
             raise BackendUnavailableError(
                 f"DiffusersWanBackend inference failed: {exc}",
                 agent_fix_hint="Check GPU VRAM, tensor dimensions, and model inputs.",

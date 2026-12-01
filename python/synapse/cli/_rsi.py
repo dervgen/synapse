@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import cast
+from typing import SupportsFloat, SupportsIndex
 
 from synapse.cli.common import (
     Any,
@@ -10,6 +10,7 @@ from synapse.cli.common import (
     ContractValidationError,
     ExitCode,
     Path,
+    SynapseArgumentParser,
     SynapseError,
     _run_with_json_mode,
     argparse,
@@ -239,12 +240,20 @@ def _cmd_rsi_gate_promote(
                 ),
             )
 
-        baseline_overall = float(baseline_overall_raw)  # type: ignore[arg-type]
-        candidate_overall = float(candidate_overall_raw)  # type: ignore[arg-type]
-        baseline_geom = float(baseline_geom_raw)  # type: ignore[arg-type]
-        candidate_geom = float(candidate_geom_raw)  # type: ignore[arg-type]
-        baseline_temporal = float(baseline_temporal_raw)  # type: ignore[arg-type]
-        candidate_temporal = float(candidate_temporal_raw)  # type: ignore[arg-type]
+        def _to_score(val: object) -> float:
+            if isinstance(val, (SupportsFloat, SupportsIndex, str)):
+                return float(val)
+            raise ContractValidationError(
+                f"Score argument must be numeric, got {val!r}",
+                agent_fix_hint="Pass valid floating-point scores for --baseline-* / --candidate-*.",
+            )
+
+        baseline_overall = _to_score(baseline_overall_raw)
+        candidate_overall = _to_score(candidate_overall_raw)
+        baseline_geom = _to_score(baseline_geom_raw)
+        candidate_geom = _to_score(candidate_geom_raw)
+        baseline_temporal = _to_score(baseline_temporal_raw)
+        candidate_temporal = _to_score(candidate_temporal_raw)
 
         # Parse baseline and candidate scenarios separately
         # NOTE: --scenarios is NOT used as a shared fallback; baseline and
@@ -312,8 +321,8 @@ def _cmd_rsi_gate_promote(
 
 
 def register_rsi_subparser(
-    subparsers: argparse._SubParsersAction,  # type: ignore[type-arg]
-    json_parent: argparse.ArgumentParser | None = None,
+    subparsers: argparse._SubParsersAction[SynapseArgumentParser],
+    json_parent: SynapseArgumentParser | None = None,
 ) -> argparse.ArgumentParser:
     """Register the ``rsi`` subcommand tree."""
     parents = [json_parent] if json_parent is not None else []
@@ -479,7 +488,7 @@ def register_rsi_subparser(
         default=None,
         help="Noise tolerance for promotion gate comparison",
     )
-    return cast(argparse.ArgumentParser, rsi_parser)
+    return rsi_parser
 
 
 def dispatch_rsi(

@@ -19,11 +19,20 @@ from __future__ import annotations
 import math
 from collections.abc import Callable
 from enum import StrEnum
-from typing import Any
+from typing import Any, SupportsFloat, SupportsIndex
 
 import numpy as np
 
 from synapse.fgpp.frame import CameraParams
+
+
+def _opt_float(val: object, default: float) -> float:
+    """Convert an optional camera parameter to float or return *default*."""
+    if val is None:
+        return default
+    if isinstance(val, (SupportsFloat, SupportsIndex, str)):
+        return float(val)
+    raise TypeError(f"Expected numeric camera parameter, got {type(val).__name__}")
 
 
 class CameraTrajectoryType(StrEnum):
@@ -236,9 +245,9 @@ def _generate_static(
         elev = kwargs.get("elevation_deg")
         azim = kwargs.get("azimuth_deg")
         if dist is not None or elev is not None or azim is not None:
-            r = float(dist) if dist is not None else 3.0  # type: ignore[arg-type]
-            el_rad = math.radians(float(elev) if elev is not None else 15.0)  # type: ignore[arg-type]
-            az_rad = math.radians(float(azim) if azim is not None else 0.0)  # type: ignore[arg-type]
+            r = _opt_float(dist, 3.0)
+            el_rad = math.radians(_opt_float(elev, 15.0))
+            az_rad = math.radians(_opt_float(azim, 0.0))
             x = r * math.cos(el_rad) * math.sin(az_rad)
             y = r * math.sin(el_rad)
             z = r * math.cos(el_rad) * math.cos(az_rad)
@@ -279,7 +288,7 @@ def _generate_arc(
 ) -> list[CameraParams]:
     """Generate a vertical arc (elevation sweep at fixed azimuth)."""
     if "distance" in kwargs and kwargs["distance"] is not None:
-        radius = float(kwargs["distance"])  # type: ignore[arg-type]
+        radius = _opt_float(kwargs["distance"], radius)
     target_pt = np.array(target or [0.0, 0.0, 0.0], dtype=np.float64)
     az_rad = math.radians(azimuth_deg)
     cam_kw = _extract_cam_kw(kwargs)
@@ -312,13 +321,13 @@ def _generate_pan(
 ) -> list[CameraParams]:
     """Generate a horizontal pan (camera rotates in place)."""
     if "azimuth_start_deg" in kwargs and kwargs["azimuth_start_deg"] is not None:
-        pan_start_deg = float(kwargs["azimuth_start_deg"])  # type: ignore[arg-type]
+        pan_start_deg = _opt_float(kwargs["azimuth_start_deg"], pan_start_deg)
     elif "azimuth_start" in kwargs and kwargs["azimuth_start"] is not None:
-        pan_start_deg = float(kwargs["azimuth_start"])  # type: ignore[arg-type]
+        pan_start_deg = _opt_float(kwargs["azimuth_start"], pan_start_deg)
     if "azimuth_end_deg" in kwargs and kwargs["azimuth_end_deg"] is not None:
-        pan_end_deg = float(kwargs["azimuth_end_deg"])  # type: ignore[arg-type]
+        pan_end_deg = _opt_float(kwargs["azimuth_end_deg"], pan_end_deg)
     elif "azimuth_end" in kwargs and kwargs["azimuth_end"] is not None:
-        pan_end_deg = float(kwargs["azimuth_end"])  # type: ignore[arg-type]
+        pan_end_deg = _opt_float(kwargs["azimuth_end"], pan_end_deg)
 
     target_pt = np.array(kwargs.get("target") or [0.0, 0.0, 0.0], dtype=np.float64)
     if position is None:
@@ -326,9 +335,9 @@ def _generate_pan(
         elev = kwargs.get("elevation_deg")
         azim = kwargs.get("azimuth_deg")
         if dist is not None or elev is not None or azim is not None:
-            r = float(dist) if dist is not None else 3.0  # type: ignore[arg-type]
-            el_rad = math.radians(float(elev) if elev is not None else 15.0)  # type: ignore[arg-type]
-            az_rad = math.radians(float(azim) if azim is not None else 0.0)  # type: ignore[arg-type]
+            r = _opt_float(dist, 3.0)
+            el_rad = math.radians(_opt_float(elev, 15.0))
+            az_rad = math.radians(_opt_float(azim, 0.0))
             x = r * math.cos(el_rad) * math.sin(az_rad)
             y = r * math.sin(el_rad)
             z = r * math.cos(el_rad) * math.cos(az_rad)
@@ -345,7 +354,7 @@ def _generate_pan(
         t = i / max(num_frames - 1, 1)
         pan_deg = pan_start_deg + t * (pan_end_deg - pan_start_deg)
         pan_rad = math.radians(pan_deg)
-        el_rad = math.radians(float(kwargs.get("elevation_deg", 0.0)))  # type: ignore[arg-type]
+        el_rad = math.radians(_opt_float(kwargs.get("elevation_deg"), 0.0))
 
         target = pos + np.array(
             [

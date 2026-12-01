@@ -234,13 +234,13 @@ def register_adapter(
             try:
                 dummy = object.__new__(cls)
                 aid = prop.fget(dummy)
-            except Exception:
+            except (AttributeError, TypeError, ValueError, RuntimeError):
                 aid = None
     if aid is None:
         try:
             instance = cls()
             aid = instance.adapter_id
-        except Exception:
+        except (AttributeError, TypeError, ValueError, RuntimeError, ImportError):
             aid = cls.__name__.lower().replace("adapter", "")
 
     if aid in _ADAPTER_REGISTRY:

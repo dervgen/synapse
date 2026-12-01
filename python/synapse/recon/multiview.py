@@ -911,7 +911,7 @@ class MultiViewInitializer:
                         verts, faces = _weld_vertices(verts, faces, epsilon=effective_voxel * 1e-4)
             else:
                 verts, faces = _marching_cubes(sdf, effective_voxel, mc_origin, isovalue=0.0)
-        except (AttributeError, Exception):
+        except (AttributeError, RuntimeError, ValueError, TypeError):
             verts, faces = _marching_cubes(sdf, effective_voxel, mc_origin, isovalue=0.0)
 
         if verts.size == 0 or faces.size == 0:
