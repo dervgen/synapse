@@ -161,7 +161,7 @@ python3 -c "from google.colab import runtime; runtime.unassign()"
 
 ## 🔒 快速配置 Headscale Mesh VPN（本地终端直连 Colab GPU）
 
-> 全生态统一基线（Ubuntu24 预构建打包至 Colab `/content/venv312`、双账号两次登录 `colab --auth=adc` + `rclone authorize drive` 与 Headscale OIDC Device Flow）见 [`all-overview/architecture/toolchains-and-environments-overview.md`](../../../all-overview/architecture/toolchains-and-environments-overview.md)。
+> 全生态统一基线（Ubuntu24 预构建打包至 Colab `/content/venv312`、双账号两次登录 `colab --auth=adc` + `rclone authorize drive` 与 Headscale OIDC Device Flow）见 [`all-overview/architecture/toolchains-and-environments-overview.md`](https://github.com/dervgen/all-overview/blob/main/architecture/toolchains-and-environments-overview.md)。
 
 如果您希望从本地 macOS 终端使用原生 OpenSSH / Antigravity 直连 Colab GPU 实例，优先使用自建 **Headscale (`https://headscale.dervgen.com`) + Device Flow 零密钥入网**：
 
