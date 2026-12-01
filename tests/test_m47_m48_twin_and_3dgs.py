@@ -34,7 +34,9 @@ from synapse.recon.loop import (
     ClosedLoopRunner,
     FulgurSlangADRendererAdapter,
     InverseOptimConfig,
+    SlangADGradientResult,
     create_inverse_optimizer,
+    verify_slang_ad_gradient_finite_diff,
 )
 from synapse.recon.pipeline import ReconPipeline
 from synapse.recon.types import MeshGeometry, MocapKinematics
@@ -224,6 +226,102 @@ def test_ru04_fulgur_diff_raster_wire_and_live_execution() -> None:
     assert out.execution_device == "cpu_cpp_f64"
     assert out.converged is True
     assert out.psnr_after_db > out.psnr_before_db + 10.0
+
+
+def test_pr027_21_slang_ad_gradient_and_fd_parity(monkeypatch: pytest.MonkeyPatch) -> None:
+    """PR-027-21 / G027-11: evaluate_loss_and_gradient fail-closed + central FD parity < 1e-4."""
+    rng = np.random.default_rng(2721)
+    res = 6
+    n_views = 3
+    albedo = rng.uniform(0.15, 0.85, (res, res, 3)).astype(np.float32)
+    frames = rng.uniform(0.1, 0.9, (n_views, res, res, 3)).astype(np.float32)
+    normals = np.zeros((n_views, res, res, 3), dtype=np.float32)
+    normals[..., 2] = 1.0
+    u = np.linspace(0.0, 1.0, res, dtype=np.float32)
+    v = np.linspace(0.0, 1.0, res, dtype=np.float32)
+    uv_maps = np.zeros((n_views, res, res, 2), dtype=np.float32)
+    uv_maps[..., 0] = u[None, None, :]
+    uv_maps[..., 1] = v[None, :, None]
+    light_dirs = np.array(
+        [[0.0, 0.0, 1.0], [0.2, 0.1, 0.974679], [-0.15, 0.25, 0.956556]],
+        dtype=np.float32,
+    )
+    mask = np.ones((n_views, res, res), dtype=np.float32)
+
+    monkeypatch.setitem(sys.modules, "fulgur.diff_raster", None)
+    unwired = FulgurSlangADRendererAdapter(InverseOptimConfig(texture_resolution=res))
+    with pytest.raises(BackendUnavailableError) as e30:
+        unwired.evaluate_loss_and_gradient(albedo, frames, normals, uv_maps, light_dirs=light_dirs)
+    assert e30.value.exit_code == 30
+
+    class _ExactDiffRasterKernel:
+        """Exact analytical evaluator mirroring diff_raster_residual_pass.slang."""
+
+        @staticmethod
+        def evaluate_loss_and_gradient(
+            alb: np.ndarray,
+            obs: np.ndarray,
+            nrm: np.ndarray,
+            uvs: np.ndarray,
+            l_dirs: np.ndarray,
+            config: InverseOptimConfig,
+            mask: np.ndarray | None = None,
+        ) -> SlangADGradientResult:
+            _ = uvs
+            ndotl = np.clip(np.einsum("vhwc,vc->vhw", nrm, l_dirs), 0.05, 1.0).astype(np.float64)
+            m = np.ones_like(ndotl) if mask is None else np.clip(mask.astype(np.float64), 0.0, 1.0)
+            alb_f64 = alb.astype(np.float64)
+            pred = alb_f64[None, ...] * ndotl[..., None]
+            diff = (pred - obs.astype(np.float64)) * m[..., None]
+            inv_n = 1.0 / float(obs.size)
+            loss = float(np.sum(diff * diff) * inv_n)
+            grad = np.sum(2.0 * inv_n * (m * m * ndotl)[..., None] * (pred - obs.astype(np.float64)), axis=0)
+            if config.tv_weight > 0.0 and res >= 2:
+                inv_tv = float(config.tv_weight) / float(res * res * 3)
+                dx = alb_f64[:, 1:, :] - alb_f64[:, :-1, :]
+                dy = alb_f64[1:, :, :] - alb_f64[:-1, :, :]
+                loss += inv_tv * float(np.sum(dx * dx) + np.sum(dy * dy))
+                grad[:, 1:, :] += 2.0 * inv_tv * dx
+                grad[:, :-1, :] -= 2.0 * inv_tv * dx
+                grad[1:, :, :] += 2.0 * inv_tv * dy
+                grad[:-1, :, :] -= 2.0 * inv_tv * dy
+            return SlangADGradientResult(
+                loss=loss,
+                albedo_grad=grad.astype(np.float32),
+                used_slang_kernel=True,
+                execution_device="slang_gpu_spirv",
+                has_non_finite=False,
+            )
+
+    cfg = InverseOptimConfig(
+        renderer_backend="fulgur_slang_ad",
+        texture_resolution=res,
+        tv_weight=0.002,
+        strict_backend=True,
+    )
+    adapter = create_inverse_optimizer(cfg, slang_backend=_ExactDiffRasterKernel())
+    assert isinstance(adapter, FulgurSlangADRendererAdapter)
+
+    single = adapter.evaluate_loss_and_gradient(
+        albedo, frames, normals, uv_maps, light_dirs=light_dirs, mask=mask
+    )
+    assert single.has_non_finite is False
+    assert np.all(np.isfinite(single.albedo_grad))
+
+    stats = verify_slang_ad_gradient_finite_diff(
+        adapter,
+        albedo,
+        frames,
+        normals,
+        uv_maps,
+        light_dirs=light_dirs,
+        eps=1e-4,
+        mask=mask,
+    )
+    assert stats["non_finite_count"] == 0.0
+    assert stats["checked_components"] >= 12.0
+    assert stats["max_abs_err"] < 1e-4, f"FD abs err too high: {stats}"
+    assert stats["max_rel_err"] < 1e-4, f"FD rel err too high: {stats}"
 
 
 def test_pr199_seam_blending_rfc0058_usd_and_jev_hitl(tmp_path: Path) -> None:

@@ -474,6 +474,85 @@ def test_ru_gate_fulgur_diff_raster_albedo_optimization_parity() -> None:
 
 
 @pytest.mark.external_data
+def test_ru_gate_fulgur_diff_raster_gradient_fd_parity() -> None:
+    """PR-027-21 / G027-11: live fulgur.diff_raster gradient matches central finite diff < 1e-4."""
+    _require_module("fulgur.diff_raster", "evaluate_albedo_gradient")
+    from synapse.recon.loop import (
+        FulgurSlangADRendererAdapter,
+        InverseOptimConfig,
+        create_inverse_optimizer,
+        verify_slang_ad_gradient_finite_diff,
+    )
+
+    res = 4
+    img_sz = 4
+    n_views = 4
+
+    uu, vv = np.meshgrid(
+        np.linspace(0.0, 1.0, res, dtype=np.float32),
+        np.linspace(0.0, 1.0, res, dtype=np.float32),
+        indexing="xy",
+    )
+    albedo = np.stack(
+        [
+            0.45 + 0.40 * uu,
+            0.50 + 0.35 * vv,
+            0.55 + 0.30 * (uu * vv),
+        ],
+        axis=-1,
+    ).astype(np.float32)
+
+    pix_coord = np.clip((np.arange(img_sz, dtype=np.float32) + 0.25) / float(res - 1), 0.0, 1.0)
+    pu, pv = np.meshgrid(pix_coord, pix_coord, indexing="xy")
+    uv_single = np.stack([pu, pv], axis=-1)
+    uv_maps = np.broadcast_to(uv_single[None, ...], (n_views, img_sz, img_sz, 2)).copy()
+    normals_single = np.zeros((img_sz, img_sz, 3), dtype=np.float32)
+    normals_single[..., 2] = 1.0
+    normals = np.broadcast_to(normals_single[None, ...], (n_views, img_sz, img_sz, 3)).copy()
+
+    angles = np.linspace(0.0, 1.2, n_views, dtype=np.float32)
+    light_dirs = np.stack(
+        [0.35 * np.cos(angles), 0.35 * np.sin(angles), np.full(n_views, 0.90, dtype=np.float32)],
+        axis=-1,
+    )
+    light_dirs /= np.linalg.norm(light_dirs, axis=-1, keepdims=True)
+    rng = np.random.default_rng(27)
+    frames = rng.uniform(0.05, 0.25, (n_views, img_sz, img_sz, 3)).astype(np.float32)
+    mask = np.ones((n_views, img_sz, img_sz), dtype=np.float32)
+
+    cfg = InverseOptimConfig(
+        renderer_backend="fulgur_slang_ad",
+        strict_backend=True,
+        texture_resolution=res,
+        tv_weight=0.002,
+    )
+    adapter = create_inverse_optimizer(cfg)
+    assert isinstance(adapter, FulgurSlangADRendererAdapter)
+
+    single = adapter.evaluate_loss_and_gradient(
+        albedo, frames, normals, uv_maps, light_dirs=light_dirs, mask=mask
+    )
+    assert single.has_non_finite is False
+    assert np.all(np.isfinite(single.albedo_grad))
+    assert isinstance(single.used_slang_kernel, bool)
+
+    stats = verify_slang_ad_gradient_finite_diff(
+        adapter,
+        albedo,
+        frames,
+        normals,
+        uv_maps,
+        light_dirs=light_dirs,
+        eps=1e-2,
+        mask=mask,
+    )
+    assert stats["non_finite_count"] == 0.0
+    assert stats["checked_components"] >= 12.0
+    assert stats["max_abs_err"] < 1e-4, f"Live fulgur.diff_raster FD abs err >= 1e-4: {stats}"
+    assert stats["max_rel_err"] < 1e-4, f"Live fulgur.diff_raster FD rel err >= 1e-4: {stats}"
+
+
+@pytest.mark.external_data
 def test_ru_gate_track_a_and_track_b_fgpp_e2e_and_r32u_lossless(tmp_path: Path) -> None:
     """Track-A FGPPBatchSession & Track-B Lavapipe RenderGraph pass strict validation."""
     _require_module("OpenEXR")

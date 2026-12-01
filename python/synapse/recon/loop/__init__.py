@@ -23,7 +23,9 @@ from synapse.recon.loop.mitsuba_optimizer import (
     FulgurSlangADRendererAdapter,
     InverseOptimConfig,
     InverseOptimResult,
+    SlangADGradientResult,
     create_inverse_optimizer,
+    verify_slang_ad_gradient_finite_diff,
 )
 from synapse.recon.loop.radiometric import (
     acescg_to_linear,
@@ -51,6 +53,7 @@ __all__ = [
     "InverseOptimResult",
     "LoopConfig",
     "PBRTextureSet",
+    "SlangADGradientResult",
     "acescg_to_linear",
     "apply_kappa_reanchor",
     "bake_uv_normal_map",
@@ -61,4 +64,5 @@ __all__ = [
     "extract_main_take",
     "linear_to_acescg",
     "validate_frame_count_phase",
+    "verify_slang_ad_gradient_finite_diff",
 ]
