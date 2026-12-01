@@ -159,18 +159,19 @@ python3 -c "from google.colab import runtime; runtime.unassign()"
 
 ---
 
-## 🔒 快速配置 Tailscale SSH（本地终端直连 Colab GPU）
+## 🔒 快速配置 Headscale Mesh VPN（本地终端直连 Colab GPU）
 
-如果您希望从本地 macOS 终端使用原生 OpenSSH / Antigravity 直连 Colab GPU 实例：
+> 全生态统一基线（Ubuntu24 预构建打包至 Colab `/content/venv312`、双账号两次登录 `colab --auth=adc` + `rclone authorize drive` 与 Headscale OIDC Device Flow）见 [`all-overview/architecture/toolchains-and-environments-overview.md`](https://github.com/dervgen/all-overview/blob/main/architecture/toolchains-and-environments-overview.md)。
 
-1. **获取 Tailscale Auth Key**：
-   - 登录 [Tailscale Admin > Settings > Keys](https://login.tailscale.com/admin/settings/keys)；
-   - 点击 **Generate auth key**；
-   - 勾选 **Reusable**、**Ephemeral**（实例关机后自动注销节点，杜绝幽灵设备）与 **Pre-authorized**；
-   - 复制密钥（`tskey-auth-xxxx`）。
-2. **在 Colab 中配置**（二选一）：
-   - **方式一（推荐，无感接入）**：在 Colab 左侧 🔑 **Secrets** 中添加名为 `TAILSCALE_AUTHKEY` 的密钥，并勾选“笔记本访问权限”；
-   - **方式二（手动交互）**：直接在单元格执行 `!bash workenv/google-colab/tailscale.sh`，点击输出的登录 URL 完成授权。
+如果您希望从本地 macOS 终端使用原生 OpenSSH / Antigravity 直连 Colab GPU 实例，优先使用自建 **Headscale (`https://headscale.dervgen.com`) + Device Flow 零密钥入网**：
+
+1. **首选方式（零硬编码密钥 Device Flow）**：
+   ```bash
+   python3 /content/dervgen/all-overview/workenv/google-colab/join_tailnet_device.py --hostname=synapse-colab-gpu
+   ```
+   浏览器打开输出短链 `https://passport.dervgen.com/device` 授权即可接入内网 (`100.64.0.0/10`)。
+2. **降级方式（Pre-Auth Key）**：
+   仅在 OIDC 维护离线时，在 Colab 左侧 🔑 **Secrets** 添加临时 `HEADSCALE_AUTHKEY`，执行 `bash workenv/google-colab/tailscale.sh`（默认连接 `https://headscale.dervgen.com`）。
 3. **本地直连**：
    ```bash
    ssh root@synapse-colab-gpu

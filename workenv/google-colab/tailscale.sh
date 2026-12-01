@@ -10,8 +10,13 @@ set -euo pipefail
 # exposing secrets in /proc/<pid>/cmdline.
 # Usage:
 #   TAILSCALE_AUTHKEY=... bash workenv/google-colab/tailscale.sh [hostname]
+# NOTE: Preferred zero-key OIDC Device Flow helper lives in:
+#   all-overview/workenv/google-colab/join_tailnet_device.py
+# This shell wrapper defaults to DervGen's self-hosted Headscale control server
+# (https://headscale.dervgen.com) when HEADSCALE_LOGIN_SERVER is unset.
 HOSTNAME="${1:-${TAILSCALE_HOSTNAME:-synapse-colab-gpu}}"
-AUTH_KEY="${TAILSCALE_AUTHKEY:-}"
+AUTH_KEY="${HEADSCALE_AUTHKEY:-${TAILSCALE_AUTHKEY:-}}"
+LOGIN_SERVER="${HEADSCALE_LOGIN_SERVER:-https://headscale.dervgen.com}"
 
 echo "=========================================================="
 echo " Setting up Tailscale & Tailscale SSH: ${HOSTNAME}"
@@ -75,7 +80,7 @@ fi
 echo "✅ tailscaled daemon is active."
 
 # 5. 执行 tailscale up（使用 0600 临时密钥文件避免泄露至进程命令行）
-UP_ARGS=("--hostname=${HOSTNAME}" "--ssh" "--accept-routes")
+UP_ARGS=("--login-server=${LOGIN_SERVER}" "--hostname=${HOSTNAME}" "--accept-dns=false" "--ssh" "--accept-routes")
 KEY_FILE=""
 cleanup() {
   if [ -n "${KEY_FILE}" ] && [ -f "${KEY_FILE}" ]; then

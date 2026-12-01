@@ -107,3 +107,10 @@ pytest tests/ -m "not slow" -q
 # 4. 执行跨引擎基线校验
 python scripts/run_cpu_verification.py
 ```
+
+---
+
+## Toolchain & Dev Environment (SSOT)
+
+- **[DervGen 工具链与环境全景总览](https://github.com/dervgen/all-overview/blob/main/architecture/toolchains-and-environments-overview.md) (`../all-overview/architecture/toolchains-and-environments-overview.md`)** — Python 3.12 + `uv` / Bazel 9.3.1 / Hermetic LLVM 19.1.7 / Ubuntu24→Colab `/content/venv312` / Headscale Mesh 统一基线
+- **[rules_dervgen_env](https://github.com/dervgen/rules_dervgen_env/blob/main/README.md)** — 本地 `configure.py` / `env_doctor.py` 配置生成器与诊断工具
