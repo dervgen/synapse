@@ -4,7 +4,7 @@
 Implements the three-tier gate evaluation pipeline from RFC 0061 §5:
 
   - **Tier 1 (Automatic)**: Per-pixel / per-patch metrics against thresholds.
-  - **Tier 2 (Neural)**: Placeholder for VLM-based perceptual assessment.
+  - **Tier 2 (Neural)**: LPIPS perceptual delta gate on original vs refined patches.
   - **Tier 3 (HITL)**: Delegates to ``bridge.hitl.evaluate_hitl_circuit_breaker``
     for the 900 s budget enforcement.
 

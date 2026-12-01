@@ -53,17 +53,18 @@ status: active
 | [IMPLEMENTATION_PLAN.md](IMPLEMENTATION_PLAN.md) | Guide | active | synapse |
 | [INDUSTRY_TRACKING_AND_TRENDS.md](INDUSTRY_TRACKING_AND_TRENDS.md) | Guide | deprecated | synapse |
 | [PLAN-ALGO-TRAINING-DATA-PIPELINE.md](PLAN-ALGO-TRAINING-DATA-PIPELINE.md) | Guide | active | synapse |
-| [plans/PLAN-3D-ROUNDTRIP-RECONSTRUCTION-VERIFICATION.md](plans/PLAN-3D-ROUNDTRIP-RECONSTRUCTION-VERIFICATION.md) | Guide | active | synapse |
-| [plans/PLAN-M33-M36-HOLISTIC-REMEDIATION-AND-EVOLUTION.md](plans/PLAN-M33-M36-HOLISTIC-REMEDIATION-AND-EVOLUTION.md) | Guide | active | synapse |
+| [archive/plans/PLAN-3D-ROUNDTRIP-RECONSTRUCTION-VERIFICATION.md](archive/plans/PLAN-3D-ROUNDTRIP-RECONSTRUCTION-VERIFICATION.md) | Guide | active | synapse |
+| [archive/plans/PLAN-M33-M36-HOLISTIC-REMEDIATION-AND-EVOLUTION.md](archive/plans/PLAN-M33-M36-HOLISTIC-REMEDIATION-AND-EVOLUTION.md) | Guide | active | synapse |
 | [archive/plans/PLAN-M37-M40-POST-RECONCILIATION-TRUE-CLOSURE.md](archive/plans/PLAN-M37-M40-POST-RECONCILIATION-TRUE-CLOSURE.md) | Guide | active | synapse |
 | [archive/plans/PLAN-M45-M48-PLAN0100-WAVE4-INVERSE-TWIN-AND-3DGS.md](archive/plans/PLAN-M45-M48-PLAN0100-WAVE4-INVERSE-TWIN-AND-3DGS.md) | Guide | active | synapse |
 | [archive/plans/PLAN-M49-M50-EVAL-METRICS-PR189-AND-EXTERNAL-DATASETS.md](archive/plans/PLAN-M49-M50-EVAL-METRICS-PR189-AND-EXTERNAL-DATASETS.md) | Guide | active | synapse |
 | [archive/plans/PLAN-M51-M52-POST-H10-STRATEGIC-GOVERNANCE-AND-BENCH.md](archive/plans/PLAN-M51-M52-POST-H10-STRATEGIC-GOVERNANCE-AND-BENCH.md) | Guide | active | synapse |
-| [plans/PLAN-M53-M54-TECH-DEBT-VERIFICATION-AND-REMEDIATION.md](plans/PLAN-M53-M54-TECH-DEBT-VERIFICATION-AND-REMEDIATION.md) | Guide | active | synapse, tech-debt, governance, plan, remediation |
-| [plans/PLAN-M61-M63-UPSTREAM-REUSE-AND-DEDUPLICATION.md](plans/PLAN-M61-M63-UPSTREAM-REUSE-AND-DEDUPLICATION.md) | Guide | active | synapse, fulgur, caelum-core, aether, reuse, deduplication, plan |
+| [archive/plans/PLAN-M53-M54-TECH-DEBT-VERIFICATION-AND-REMEDIATION.md](archive/plans/PLAN-M53-M54-TECH-DEBT-VERIFICATION-AND-REMEDIATION.md) | Guide | active | synapse, tech-debt, governance, plan, remediation |
+| [archive/plans/PLAN-M61-M63-UPSTREAM-REUSE-AND-DEDUPLICATION.md](archive/plans/PLAN-M61-M63-UPSTREAM-REUSE-AND-DEDUPLICATION.md) | Guide | active | synapse, fulgur, caelum-core, aether, reuse, deduplication, plan |
 | [plans-and-audits-index.md](plans-and-audits-index.md) | Index | active | synapse, index |
-| [plans/PLAN-M65-M70-RL-AUGMENTED-LORA-TRAINING.md](plans/PLAN-M65-M70-RL-AUGMENTED-LORA-TRAINING.md) | Guide | active | synapse, rl, lora, rsi, physics, plan |
-| [plans/PLAN-TRACEBOARD-PYTHON-AND-SYNAPSE.md](plans/PLAN-TRACEBOARD-PYTHON-AND-SYNAPSE.md) | Guide | active | synapse, traceboard, observability |
+| [archive/plans/PLAN-M65-M70-RL-AUGMENTED-LORA-TRAINING.md](archive/plans/PLAN-M65-M70-RL-AUGMENTED-LORA-TRAINING.md) | Guide | active | synapse, rl, lora, rsi, physics, plan |
+| [plans/PLAN-M71-M73-TECH-DEBT-CLOSURE.md](plans/PLAN-M71-M73-TECH-DEBT-CLOSURE.md) | Plan | completed | synapse, tech-debt, governance, plan, remediation |
+| [archive/plans/PLAN-TRACEBOARD-PYTHON-AND-SYNAPSE.md](archive/plans/PLAN-TRACEBOARD-PYTHON-AND-SYNAPSE.md) | Guide | active | synapse, traceboard, observability |
 | [archive/plans/PLAN-TRACEBOARD-REMEDIATION-AND-HARDENING.md](archive/plans/PLAN-TRACEBOARD-REMEDIATION-AND-HARDENING.md) | Guide | active | synapse, traceboard, observability, aether, plan, remediation |
 | [SYN-RFC-0060-REAL-VIDEO-TO-3D-DIGITAL-TWIN.md](SYN-RFC-0060-REAL-VIDEO-TO-3D-DIGITAL-TWIN.md) | Guide | active | synapse |
 | [SYN-RFC-0061-LOCAL-REFINEMENT-AND-MULTI-MODEL-FUSION.md](SYN-RFC-0061-LOCAL-REFINEMENT-AND-MULTI-MODEL-FUSION.md) | Guide | active | synapse |
@@ -72,4 +73,4 @@ status: active
 | [SYN-RFC-0070-RL-AUGMENTED-LORA-TRAINING.md](SYN-RFC-0070-RL-AUGMENTED-LORA-TRAINING.md) | RFC | active | synapse, rl, lora, rsi, training |
 | [WIRE_CONTRACTS.md](WIRE_CONTRACTS.md) | Guide | active | synapse |
 
-> 本索引由 OKF Index Generator 自动生成，共 60 篇文档。
+> 本索引由 OKF Index Generator 自动生成，共 61 篇文档。

@@ -10,7 +10,7 @@ stale_after: 2027-11-25T00:00:00Z
 
 > - **计划版本**: `v1.0`（对应主总纲 [`IMPLEMENTATION_PLAN.md`](../../IMPLEMENTATION_PLAN.md) §4.15）
 > - **触发源**: [`REVIEW-PR213-TRACEBOARD-INTEGRATION-2026-11.md`](../audits/REVIEW-PR213-TRACEBOARD-INTEGRATION-2026-11.md)（检出 **20 项缺陷**：`6×P0` 阻断 · `9×P1` 高危 · `5×P2` 中优先级）
-> - **前置基线**: [`PLAN-TRACEBOARD-PYTHON-AND-SYNAPSE.md`](../../plans/PLAN-TRACEBOARD-PYTHON-AND-SYNAPSE.md) (`synapse#204–#213` @ `1e3ad5f`, `aether#523–#525` @ `ca2cbff4`)
+> - **前置基线**: [`PLAN-TRACEBOARD-PYTHON-AND-SYNAPSE.md`](PLAN-TRACEBOARD-PYTHON-AND-SYNAPSE.md) (`synapse#204–#213` @ `1e3ad5f`, `aether#523–#525` @ `ca2cbff4`)
 > - **执行模型**: `[gemini4-hydrogen]`
 > - **当前状态**: ✅ **全量落地封板（Wave TR-1 ~ TR-3 共 8 PR + 2 跨仓协同 PR 已合入，`traceboard-python-v0.1.0` 已发布，10/10 反作弊门禁全绿）**
 > - **目标周期**: 3 个里程碑（`M-T5` – `M-T7`）、3 个 Execution Waves（`Wave TR-1` – `Wave TR-3`）、**8 个原子 PR**（`PR-TR01` – `PR-TR08`）
@@ -300,7 +300,7 @@ flowchart LR
   1. **执行并逐项验收 §5 全部 10 项反作弊门禁 (`TB-1` ~ `TB-10`)**，保存 `ubuntu24` 与 GitHub Actions 双端实测日志。
   2. **文档对齐更新 (`synapse`)**：
      - 更新 [`DESIGN_TRACEBOARD_INTEGRATION.md`](../../DESIGN_TRACEBOARD_INTEGRATION.md)：补充完整 **Tag Taxonomy 规范表**、**Step 单调递增规约**、**W3C `traceparent` 关联字段**、**Fail-Safe 异常隔离边界**与 **Colab NVMe-First 同步架构**；
-     - 更新 [`PLAN-TRACEBOARD-PYTHON-AND-SYNAPSE.md`](../../plans/PLAN-TRACEBOARD-PYTHON-AND-SYNAPSE.md) 与 [`IMPLEMENTATION_PLAN.md`](../../IMPLEMENTATION_PLAN.md)：核销整改完成状态并移除旧 `Conditional Hold` 警示，修正 Reviewer Quickstart 实跑命令。
+     - 更新 [`PLAN-TRACEBOARD-PYTHON-AND-SYNAPSE.md`](PLAN-TRACEBOARD-PYTHON-AND-SYNAPSE.md) 与 [`IMPLEMENTATION_PLAN.md`](../../IMPLEMENTATION_PLAN.md)：核销整改完成状态并移除旧 `Conditional Hold` 警示，修正 Reviewer Quickstart 实跑命令。
   3. **跨仓生态协同**：
      - 在 `dervgen/aether` 推送 `traceboard-python-v0.1.0`（或 `v0.1.1`）Tag 触发已修复的发布工作流，校验 GitHub Release 产物与 DervGen 内部源（`files.dervgen.com`）可用；
      - 在 `caelum-core` 发起迁移 Issue / PR，将 `caelum-core/tests/helpers/traceboard_integration.py` 从已废弃的 `from traceboard import Probe`（`probe.scalar()` / `probe.image()` / `probe.close()`）统一迁移至 `aether-traceboard` v0.1 API；

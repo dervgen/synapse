@@ -239,7 +239,7 @@ stateDiagram-v2
 ## 5. C++ 与 Python 跨语言算子协同契约 (`csrc/geometry/`, `vg-core` & `fulgur`)
 
 按照架构铁律，**严禁在 Python 中进行生产级密集顶点变形、网格重拓扑与大矩阵 IK 迭代**：
-- **Tier 0 几何拓扑与穿插校验**：由 `synapse` 自包含的 `csrc/geometry/` C++20 原生扩展（`synapse._c_geometry`）承载，与 `synapse.recon.geometry` Python Oracle 双轨互验；
+- **Tier 0 几何拓扑与穿插校验**：由 `@aether//geo` C++20 原生扩展（`aether_geo`，通过 `synapse.bridge.aether_bridge` 绑定）承载，与 `synapse.recon.geometry` Python Oracle 双轨互验；
 - **重型重拓扑 / 关节刚体 IK / 多视角贴图缝合**：在生产容器中通过 `synapse.bridge.vg_bridge` 调用 C++20/CUDA 重型算子。
 
 ```

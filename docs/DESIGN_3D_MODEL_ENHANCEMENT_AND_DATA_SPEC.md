@@ -578,7 +578,7 @@ $$\text{DataPoint} = \left\langle \mathbf{x}, \mathbf{y}_{\text{rejected}}, \mat
 ### 8.2 各阶段完成验收标准
 
 - **P0-Image & Alias 完成（✅ 已达成）**：运行 `pytest tests/test_metrics_image_quality.py tests/test_bench_runner.py -v` 产出 `psnr_db`、`ssim`、`ciede2000`、`lpips` 真实数值且 `METRIC_ALIASES` 自动映射通过；
-- **P1-Topo 完成**：运行 `pytest tests/test_geometry_oracle_parity.py tests/test_geometry_tier0.py -v` 断言 C++20 原生扩展 `synapse._c_geometry` 与 Python Oracle 100% 一致；
+- **P1-Topo 完成**：运行 `pytest tests/test_geometry_oracle_parity.py tests/test_geometry_tier0.py -v` 断言 `@aether//geo`（`aether_geo` C++20 原生扩展）与 Python Oracle 100% 一致；
 - **P1-Data 完成**：Synapse-Bench 场景列表扩展至 36~40 套，其中至少 6 套使用 `AssetSource.OBJAVERSE` 或 `AssetSource.GSO`；
 - **全部完成**：`evaluate_metrics_gate(results, "rsi_promotion")` 覆盖全部本文档声明的指标，不遗漏任何设计文档规定的评估维度。
 

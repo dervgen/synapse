@@ -13,7 +13,7 @@ stale_after: 2027-11-25T00:00:00Z
 - **评审日期**: `2026-11-25`
 - **操作模型标识**: `[gemini4-neon]`
 - **关联文档**:
-  - 被评审基线：[PLAN-TRACEBOARD-PYTHON-AND-SYNAPSE.md](../../plans/PLAN-TRACEBOARD-PYTHON-AND-SYNAPSE.md) · [DESIGN_TRACEBOARD_INTEGRATION.md](../../DESIGN_TRACEBOARD_INTEGRATION.md)
+  - 被评审基线：[PLAN-TRACEBOARD-PYTHON-AND-SYNAPSE.md](../plans/PLAN-TRACEBOARD-PYTHON-AND-SYNAPSE.md) · [DESIGN_TRACEBOARD_INTEGRATION.md](../../DESIGN_TRACEBOARD_INTEGRATION.md)
   - 整改落地计划：[PLAN-TRACEBOARD-REMEDIATION-AND-HARDENING.md](../plans/PLAN-TRACEBOARD-REMEDIATION-AND-HARDENING.md)
   - 全局实施总纲：[IMPLEMENTATION_PLAN.md](../../IMPLEMENTATION_PLAN.md) · [REVIEW-POST-HORIZON10-2026-11.md](REVIEW-POST-HORIZON10-2026-11.md)
 
@@ -236,9 +236,9 @@ stale_after: 2027-11-25T00:00:00Z
 
 | 文档路径 | 原文陈述 | 实际代码 / 工具验证真值 | 整改要求 |
 | :--- | :--- | :--- | :--- |
-| [PLAN-TRACEBOARD-PYTHON-AND-SYNAPSE.md](../../plans/PLAN-TRACEBOARD-PYTHON-AND-SYNAPSE.md) §6 (L266) | `synapse bench --traceboard /tmp/tblog list` | `argparse` 报 `invalid choice: '/tmp/tblog'` 退出码 `10` | 修复 CLI 共享参数后再验证并修正示例 |
-| [PLAN-TRACEBOARD-PYTHON-AND-SYNAPSE.md](../../plans/PLAN-TRACEBOARD-PYTHON-AND-SYNAPSE.md) §3.1 (L129) | 导出 `Record`, `FileHeader`, `read_file`, `read_events` | `aether_traceboard/__init__.py` `__all__` **未导出**这 4 项，`FileHeader`/`read_file` **尚未实现** | `PR-TR02` 补齐实现与导出 |
-| [PLAN-TRACEBOARD-PYTHON-AND-SYNAPSE.md](../../plans/PLAN-TRACEBOARD-PYTHON-AND-SYNAPSE.md) §0 (L29) | `aether`: 154 passed · `mypy --strict` 0 错 | `aether_traceboard` 在 `ubuntu24` 实测 `mypy --strict` **报 4 errors** | `PR-TR03` 清零报错并去除 CI `continue-on-error` |
+| [PLAN-TRACEBOARD-PYTHON-AND-SYNAPSE.md](../plans/PLAN-TRACEBOARD-PYTHON-AND-SYNAPSE.md) §6 (L266) | `synapse bench --traceboard /tmp/tblog list` | `argparse` 报 `invalid choice: '/tmp/tblog'` 退出码 `10` | 修复 CLI 共享参数后再验证并修正示例 |
+| [PLAN-TRACEBOARD-PYTHON-AND-SYNAPSE.md](../plans/PLAN-TRACEBOARD-PYTHON-AND-SYNAPSE.md) §3.1 (L129) | 导出 `Record`, `FileHeader`, `read_file`, `read_events` | `aether_traceboard/__init__.py` `__all__` **未导出**这 4 项，`FileHeader`/`read_file` **尚未实现** | `PR-TR02` 补齐实现与导出 |
+| [PLAN-TRACEBOARD-PYTHON-AND-SYNAPSE.md](../plans/PLAN-TRACEBOARD-PYTHON-AND-SYNAPSE.md) §0 (L29) | `aether`: 154 passed · `mypy --strict` 0 错 | `aether_traceboard` 在 `ubuntu24` 实测 `mypy --strict` **报 4 errors** | `PR-TR03` 清零报错并去除 CI `continue-on-error` |
 | `aether/traceboard/python/README.md` (L3, L25, L91, L106) | 引用 `../../docs/traceboard_architecture.md`、`../../docs/wire_format_spec.md`、`server/`、`https://npm.pkg.github.com/` | 上述路径（相对位置多了一层 `../`）与 `server/` 目录**均不存在**，且 GitHub Packages 不支持 npm registry 托管 Python wheel | `PR-TR03` 修正为 `../docs/wire_format_spec.md` 与真实分发地址 |
 | `aether/traceboard/python/pyproject.toml` (L41) | `Documentation = .../traceboard/docs/traceboard_architecture.md` | 该文档不存在（存在的是 `wire_format_spec.md`） | `PR-TR03` 修正为 `wire_format_spec.md` |
 | `aether/traceboard/docs/wire_format_spec.md` (L81, L560) | 指向 `../python/traceboard/probe.py`、`../python/traceboard/event.py` | 实际包目录为 `../python/aether_traceboard/` | `PR-TR03` 同步路径 |

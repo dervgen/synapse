@@ -13,7 +13,7 @@ stale_after: 2027-11-19T00:00:00Z
   - `synapse` 仓库整体目标、系统分层架构、代码基线命名与跨仓定界；
   - 整合并替代原 `docs/AUDIT_AND_ARCHITECTURE.md` 与 `docs/DESIGN_REVIEW_AND_ALIGNMENT.md`，作为 Layer 2 唯一的架构与设计权威事实源（SSOT）；
   - 关联线格式与跨仓协议详见 [docs/WIRE_CONTRACTS.md](WIRE_CONTRACTS.md)；
-  - 关联主实施计划详见 [docs/IMPLEMENTATION_PLAN.md](IMPLEMENTATION_PLAN.md) 与 [docs/plans/PLAN-M33-M36-HOLISTIC-REMEDIATION-AND-EVOLUTION.md](plans/PLAN-M33-M36-HOLISTIC-REMEDIATION-AND-EVOLUTION.md)；
+  - 关联主实施计划详见 [docs/IMPLEMENTATION_PLAN.md](IMPLEMENTATION_PLAN.md) 与 [docs/archive/plans/PLAN-M33-M36-HOLISTIC-REMEDIATION-AND-EVOLUTION.md](archive/plans/PLAN-M33-M36-HOLISTIC-REMEDIATION-AND-EVOLUTION.md)；
   - 历史阶段计划与审计详见 [docs/archive/](archive/README.md)。
 
 ---

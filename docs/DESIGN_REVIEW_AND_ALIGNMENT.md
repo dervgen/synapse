@@ -15,7 +15,7 @@ stale_after: 2027-11-19T00:00:00Z
   - 仓内代码基线（`python/synapse/**`、`csrc/geometry/**`、`tools/data-inspector/**`、`pyproject.toml`、`tests/**`、`../forgekit/packages/anatomical-refine/**`）；
   - 同级跨仓契约真值源：`@aether//fgpp`、`@aether//style`、`fulgur`、`caelum-core` 及生态架构规约（RFC 0039 / 0043 / 0044 / 0048 / 0050 / 0052 / 0053 / 0058 / 0060 / 0061 / 0062）。
 - **关联主实施计划**: [docs/IMPLEMENTATION_PLAN.md](IMPLEMENTATION_PLAN.md) (`v3.1`, M1–M16 共 58 个原子 PR) · [PLAN-M9-M12-HORIZON3-LANDING.md](archive/plans/PLAN-M9-M12-HORIZON3-LANDING.md) · [PLAN-M13-M16-POST-REFACTOR-REMEDIATION.md](archive/plans/PLAN-M13-M16-POST-REFACTOR-REMEDIATION.md)
-- **关联专项复核与审计**: [docs/audits/AUDIT-POST-REFACTOR-2026-11.md](archive/audits/AUDIT-POST-REFACTOR-2026-11.md) · [docs/archive/PLAN-REVIEW-PR17-PR18.md](archive/PLAN-REVIEW-PR17-PR18.md) · [docs/plans/PLAN-3D-ROUNDTRIP-RECONSTRUCTION-VERIFICATION.md](plans/PLAN-3D-ROUNDTRIP-RECONSTRUCTION-VERIFICATION.md)
+- **关联专项复核与审计**: [docs/audits/AUDIT-POST-REFACTOR-2026-11.md](archive/audits/AUDIT-POST-REFACTOR-2026-11.md) · [docs/archive/PLAN-REVIEW-PR17-PR18.md](archive/PLAN-REVIEW-PR17-PR18.md) · [docs/archive/plans/PLAN-3D-ROUNDTRIP-RECONSTRUCTION-VERIFICATION.md](archive/plans/PLAN-3D-ROUNDTRIP-RECONSTRUCTION-VERIFICATION.md)
 
 ---
 

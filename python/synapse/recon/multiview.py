@@ -590,8 +590,8 @@ class MultiViewInitializer:
         - Only voxels with valid observations (weight > 0) are considered
           inside. Unobserved interior voxels are flood-filled to -1.0
           (inside sentinel) to prevent double-wall internal cavities.
-        - Attempts to use PR-141 C++20 ``synapse._c_geometry.marching_cubes``
-          for performance; falls back to pure-Python MC on ImportError.
+        - Attempts to use ``aether_bridge.native_marching_cubes`` (``@aether//geo``)
+          for performance; falls back to pure-Python MC when unavailable.
         """
         bx, by, bz = self.volume_bounds
         origin = self._compute_volume_origin(cameras, self.volume_bounds)
