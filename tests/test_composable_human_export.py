@@ -320,8 +320,6 @@ def test_recon_export_glb_negative_invalid_joints_rejected(
     assert rc_scene == int(ExitCode.CONTRACT_ERROR)
 
 
-@pytest.mark.slow
-
 def _make_parallax_video(num_frames: int = 6, h: int = 64, w: int = 64) -> np.ndarray:
     """Generate multi-view video frames of a textured 3D sphere with real parallax."""
     frames = np.zeros((num_frames, h, w, 3), dtype=np.uint8)
@@ -362,6 +360,8 @@ def _make_parallax_video(num_frames: int = 6, h: int = 64, w: int = 64) -> np.nd
     return frames
 
 
+@pytest.mark.slow
+@pytest.mark.external_data
 def test_recon_invert_video_mode_composable_human_e2e(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
