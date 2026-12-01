@@ -41,7 +41,7 @@ stale_after: 2028-11-13T00:00:00Z
 
 | 环境节点 | 连接方式 | 角色定位与使用规范 |
 | :--- | :--- | :--- |
-| **Ubuntu 云端主力机 (`ubuntu24`)** | `ssh ubuntu24` | **P0 首选全量测试与 CI 验证环境**。全套 `pytest`（`1,560+` 用例：fast + slow）、`mypy --strict`、`ruff`、OpenEXR 读写压测及 `MockVideoAdapter` 端到端回归**默认全部在 `ubuntu24` 上执行**。<br>• **Bazel 共享缓存**：使用 `/var/cache/bazel`（`startup --output_user_root=/var/cache/bazel`），禁止各自在 `~/.cache` 重复构建；<br>• **磁盘配额守卫**：构建与压测前预检 `df -h /`，确保存储余量 $\ge 11\sim 12\text{ GB}$；<br>• **Worktree 与 aether 依赖**：原生 C++ 构建依赖同级 `../aether`，在隔离 worktree 操作时需保证同级符号链接就绪，严禁在仓内创建嵌套工作区。 |
+| **Ubuntu 云端主力机 (`ubuntu24`)** | `ssh ubuntu24` | **P0 首选全量测试与 CI 验证环境**。全套 `pytest`（`1,560+` 用例：fast + slow）、`mypy --strict`、`ruff`、OpenEXR 读写压测及 `MockVideoAdapter` 端到端回归**默认全部在 `ubuntu24` 上执行**。<br>• **Bazel 共享缓存**：由 `/etc/bazel.bazelrc` 统一 `startup --output_user_root=/root/work/cache/bazel`，并经 Headscale 直连 `grpc://100.64.0.6:9092` NativeLink CAS；<br>• **磁盘配额守卫**：构建与压测前预检 `df -h /`，确保存储余量 $\ge 5\text{ GB}$ 红线（软水位 10GB）；<br>• **Worktree 与 aether 依赖**：在隔离工作区 `/root/work/workspaces/{user}/{task}/` 中操作，原生 C++ 构建依赖同级 `../aether`，严禁直接修改 `/root/work/dervgen/*` 基线目录。 |
 | **Colab CPU 常驻跑测节点 (`synapse-colab-gpu`)** | `ssh root@synapse-colab-gpu` (Tailscale) | **低成本常驻跑测/卸载节点**。标准 CPU 算力几乎免费，用户可长期保持该实例在线并接入 Tailscale，专门承载全量 `pytest` 回归与编译检查，杜绝本地 Mac 算力与电池消耗 |
 | **Windows GPU 节点 (`win-dev`)** / **Colab GPU (T4/L4/A100)** | `ssh win-dev` / Colab | **GPU 专有验证环境**。仅在验证真实 `Wan 2.1` / `SAM2` CUDA 推理或跨平台引擎联调时按需拉起，用完立即销毁释放 |
 | **macOS 本地开发机** | 本机 (`/Volumes/work/dervgen/synapse`) | **主控代码与文档编辑环境**。仅限单文件极速轻量语法/单测冒烟，**严禁在本地 Mac 拉起数十 GB 视频大模型或跑全量重型基准套件** |
@@ -154,5 +154,7 @@ pytest tests/test_bench.py -k "test_scenario_create" -v
 | 全仓库路由表 | `../all-overview/repos/routing.json` |
 | 技能索引 | `../all-overview/devenv-skills/skills/index.yaml` |
 | 架构规范 | `../all-overview/architecture/` |
+| 工具链与环境全景总览 (SSOT) | `../all-overview/architecture/toolchains-and-environments-overview.md` |
+| 环境配置与诊断中枢 | `../rules_dervgen_env/README.md` |
 | 私有 BCR 与分级工具链镜像规范 (三级地址) | `../all-overview/architecture/bcr-and-tooling-distribution-matrix.md` |
 | 全平台工具链与快速启动全景指南 | `../all-overview/architecture/cross-platform-toolchains-and-quickstart.md` |

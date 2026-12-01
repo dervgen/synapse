@@ -2,7 +2,7 @@
 # Synapse Data Inspector Native — Bazel Configuration
 # ─────────────────────────────────────────────────────────────────────
 
-try-import %workspace%/../../../../all-overview/devenv-skills/templates/bazel/cpp-common.bazelrc
+try-import %workspace%/../../../../rules_dervgen_env/generated/env.bazelrc
 
 # Clear any workspace-relative downloader_config inherited from parent monorepo .bazelrc
 # so standalone builds inside tools/data-inspector/native resolve BCR cleanly.
@@ -24,11 +24,12 @@ build:macos --per_file_copt=^(?!.*[^/][+]/).*@-fno-exceptions,-fno-rtti
 build:linux --per_file_copt=^(?!.*[^/][+]/).*@-fno-exceptions,-fno-rtti
 build:windows --per_file_copt=^(?!.*[^/][+]/).*@/EHs-c-,/GR-,/D_HAS_EXCEPTIONS=0
 
-# 4. C++20 fallback for standalone builds (when cpp-common.bazelrc is absent)
-build --cxxopt=-std=c++20
-build --host_cxxopt=-std=c++20
+# 4. C++20 platform-scoped fallback for standalone builds (never bare global -std=c++20)
+build:linux --cxxopt=-std=c++20
+build:linux --host_cxxopt=-std=c++20
+build:macos --cxxopt=-std=c++20
+build:macos --host_cxxopt=-std=c++20
+build:windows --cxxopt=/std:c++20
+build:windows --host_cxxopt=/std:c++20
 
 try-import %workspace%/.bazelrc.user
-
-# Standalone fallback when /etc/bazel.bazelrc enables --config=hermetic on Linux without @llvm_toolchain
-build:hermetic --cxxopt=-std=c++20
