@@ -228,6 +228,7 @@ def handle_lora_train(
     output_dir = Path(manifest.outputs.get("weights_dir", "output/weights"))
     output_dir.mkdir(parents=True, exist_ok=True)
 
+    skipped_steps = 0
     if config.loss_mode == "grpo":
         from synapse.rl.flow_grpo import FlowGRPOConfig, FlowGRPOTrainer
         from synapse.rl.hacking_detector import RewardHackingDetector
@@ -245,6 +246,7 @@ def handle_lora_train(
         )
         grpo_results = grpo.run_steps(model, steps=config.max_steps)
         step = len(grpo_results)
+        skipped_steps = sum(1 for r in grpo_results if r.skipped)
         final_loss = float(grpo_results[-1].loss)
     else:
         # Training loop over shard data — cycle shards until config.max_steps is reached
@@ -260,6 +262,7 @@ def handle_lora_train(
     return {
         "output_paths": {"weights_dir": str(output_dir)},
         "steps_completed": step,
+        "skipped_steps": skipped_steps,
         "final_loss": final_loss,
         "weights_path": str(weights_path),
         "backbone_kind": backbone_kind,

@@ -190,6 +190,7 @@ def handle_rl_flow_grpo_train(manifest: BundleManifest) -> dict[str, Any]:
     )
     grpo = FlowGRPOTrainer(grpo_cfg, scheduler=scheduler, hacking_detector=hacking_guard)
     step_results = grpo.run_steps(model, steps=steps)
+    skipped = sum(1 for r in step_results if r.skipped)
     last_res = step_results[-1]
 
     out_dir = Path(manifest.outputs.get("weights_dir", "output/rl_grpo_weights"))
@@ -200,6 +201,7 @@ def handle_rl_flow_grpo_train(manifest: BundleManifest) -> dict[str, Any]:
         "output_paths": {"weights_dir": str(out_dir)},
         "weights_path": str(weights_path),
         "steps_completed": steps,
+        "skipped_steps": skipped,
         "final_loss": float(last_res.loss),
         "mean_reward": float(last_res.mean_reward),
         "mean_kl": float(last_res.mean_kl),

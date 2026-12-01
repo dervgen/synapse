@@ -78,6 +78,70 @@ class GRPOStepResult:
     rewards: tuple[float, ...] = ()
 
 
+def _build_default_latent_candidate(
+    traj: SDETrajectory,
+    idx: int,
+    step: int,
+) -> dict[str, Any]:
+    """Build an honest latent-proxy candidate when no external 3D/renderer oracle is bound.
+
+    Enforces Layer-0 finiteness and non-collapse checks while computing smooth
+    magnitude/smoothness proxies so default CLI/Stage Flow-GRPO runs produce
+    genuine rollout reward variance and non-zero LoRA weight updates unless
+    latent dynamics actually diverge or collapse.
+    """
+    latent_np = traj.final_latent.detach().cpu().numpy().astype(np.float64, copy=False)
+    finite_mask = np.isfinite(latent_np)
+    finite_ratio = float(np.mean(finite_mask)) if latent_np.size > 0 else 0.0
+    safe_vals = np.where(finite_mask, latent_np, 0.0)
+    latent_std = float(np.std(safe_vals)) if safe_vals.size > 1 else 0.0
+
+    if finite_ratio < 1.0:
+        return {
+            "sample_id": f"grpo_step{step}_m{idx}",
+            "metrics": {
+                "finite_ratio": finite_ratio,
+                "geom_score": 0.0,
+                "texture_score": 0.0,
+            },
+            "evaluation_mode": "latent_finiteness_proxy",
+        }
+
+    if latent_std <= 1e-12:
+        return {
+            "sample_id": f"grpo_step{step}_m{idx}",
+            "layer0_passed": False,
+            "metrics": {
+                "finite_ratio": finite_ratio,
+                "geom_score": 0.0,
+                "texture_score": 0.0,
+            },
+            "evaluation_mode": "latent_finiteness_proxy",
+        }
+
+    mean_abs = float(np.mean(np.abs(safe_vals)))
+    rms = float(np.sqrt(np.mean(safe_vals * safe_vals)))
+    rms_err = abs(rms - 1.0)
+    geom_score = float(np.clip(1.0 / (1.0 + 0.5 * mean_abs + 0.5 * rms_err), 0.0, 1.0))
+
+    flat = safe_vals.reshape(-1)
+    if flat.size >= 2:
+        adj_diff = float(np.mean(np.abs(np.diff(flat))))
+        texture_score = float(np.clip(1.0 / (1.0 + 0.3 * adj_diff), 0.0, 1.0))
+    else:
+        texture_score = geom_score
+
+    return {
+        "sample_id": f"grpo_step{step}_m{idx}",
+        "metrics": {
+            "finite_ratio": finite_ratio,
+            "geom_score": geom_score,
+            "texture_score": texture_score,
+        },
+        "evaluation_mode": "latent_finiteness_proxy",
+    }
+
+
 class FlowGRPOTrainer:
     """Decoupled 3-phase Flow-GRPO online trainer (Rollout -> Reward -> Micro-batch Update)."""
 
@@ -148,6 +212,7 @@ class FlowGRPOTrainer:
         candidate_builder: Callable[[SDETrajectory, int], dict[str, Any]] | None = None,
         reference: dict[str, Any] | None = None,
         step: int = 0,
+        update_scheduler: bool = True,
     ) -> tuple[np.ndarray, list[CompositeRewardBreakdown], float, float]:
         """Phase 2: Score rollouts via CompositeRewardModel and compute normalized advantages."""
         if not trajectories:
@@ -162,13 +227,7 @@ class FlowGRPOTrainer:
             if candidate_builder is not None:
                 cand = candidate_builder(traj, idx)
             else:
-                latent_np = traj.final_latent.detach().cpu().numpy()
-                cand = {
-                    "sample_id": f"grpo_step{step}_m{idx}",
-                    "metrics": {
-                        "geom_score": float(np.clip(1.0 / (1.0 + np.mean(np.abs(latent_np))), 0.0, 1.0))
-                    },
-                }
+                cand = _build_default_latent_candidate(traj, idx, step)
             bd = self.reward_model.evaluate(
                 cand, reference=reference, weights=active_weights, step=step
             )
@@ -179,7 +238,11 @@ class FlowGRPOTrainer:
         std_r = float(np.std(rewards))
         l0_rate = float(np.mean([1.0 if bd.layer0_passed else 0.0 for bd in breakdowns]))
 
-        if self.scheduler is not None and hasattr(self.scheduler, "update"):
+        if (
+            update_scheduler
+            and self.scheduler is not None
+            and hasattr(self.scheduler, "update")
+        ):
             self.scheduler.update(l0_rate, step=step)
 
         if std_r < float(self.config.min_advantage_std):
@@ -197,6 +260,8 @@ class FlowGRPOTrainer:
         candidate_builder: Callable[[SDETrajectory, int], dict[str, Any]] | None = None,
         reference: dict[str, Any] | None = None,
         step: int | None = None,
+        update_scheduler: bool = True,
+        observe_hacking: bool = True,
     ) -> GRPOStepResult:
         """Execute full 3-phase Flow-GRPO iteration."""
         import torch
@@ -211,6 +276,7 @@ class FlowGRPOTrainer:
             candidate_builder=candidate_builder,
             reference=reference,
             step=cur_step,
+            update_scheduler=update_scheduler,
         )
         raw_rewards = tuple(float(bd.total_reward) for bd in breakdowns)
         l0_rate = float(np.mean([1.0 if bd.layer0_passed else 0.0 for bd in breakdowns]))
@@ -334,7 +400,7 @@ class FlowGRPOTrainer:
         clip_frac = float(clipped_count / max(total_items, 1))
 
         # Wire 4-signal hacking detector after update telemetry computed
-        if self.hacking_detector is not None:
+        if observe_hacking and self.hacking_detector is not None:
             mean_neural = float(np.mean([bd.layer3_neural for bd in breakdowns]))
             mean_phys_geom = float(
                 np.mean(

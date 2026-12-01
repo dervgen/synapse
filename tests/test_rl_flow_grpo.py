@@ -123,3 +123,78 @@ def test_flow_grpo_zero_variance_skip_and_raise_modes() -> None:
     with pytest.raises(EmptyAdvantageGroupError) as exc_info:
         raise_tr.train_step(model, torch.randn(1, 32), candidate_builder=_constant_candidate, step=0)
     assert exc_info.value.exit_code == ExitCode.EMPTY_ADVANTAGE_GROUP
+
+
+def test_flow_grpo_default_candidate_builder_updates_weights_without_skipping() -> None:
+    """Default candidate_builder=None must pass finiteness L0 and update LoRA weights (P0-01)."""
+    from synapse.rl.flow_grpo import _build_default_latent_candidate
+    from synapse.rl.sde_explorer import SDEStepTransition
+
+    model = build_mock_dit_backbone(dim=32)
+    lora_tr = StatelessLoRATrainer(LoRATrainConfig(category="motion", rank=4))
+    lora_tr.inject_lora(model, resolve_target_modules(model, "motion"))
+    lora_tr.freeze_backbone(model)
+
+    initial_b_norm = sum(
+        float(p.detach().abs().sum().item())
+        for n, p in model.named_parameters()
+        if "lora_B" in n
+    )
+    assert initial_b_norm == pytest.approx(0.0)
+
+    trainer = FlowGRPOTrainer(
+        FlowGRPOConfig(
+            group_size=3,
+            rollout_steps=3,
+            micro_batch_size=2,
+            sde_noise_level=0.3,
+            lr=1e-3,
+            seed=7,
+        )
+    )
+    results = trainer.run_steps(model, steps=2)
+    assert len(results) == 2
+    assert all(not r.skipped for r in results)
+    assert all(r.layer0_pass_rate == pytest.approx(1.0) for r in results)
+    assert all(r.reward_std > 0.0 for r in results)
+
+    updated_b_norm = sum(
+        float(p.detach().abs().sum().item())
+        for n, p in model.named_parameters()
+        if "lora_B" in n
+    )
+    assert updated_b_norm > 0.0
+
+    # Non-finite or collapsed default latents fail closed at Layer 0
+    nan_traj = SDETrajectory(
+        member_idx=0,
+        initial_noise=torch.zeros(1, 8),
+        final_latent=torch.tensor([[float("nan"), 1.0, 2.0, 3.0]]),
+        transitions=[
+            SDEStepTransition(
+                step_idx=0,
+                t=0.0,
+                dt=0.5,
+                sigma_t=0.5,
+                sigma_step=0.25,
+                is_sde_step=True,
+                x_t=torch.zeros(1, 4),
+                x_next=torch.zeros(1, 4),
+                log_prob_old=torch.zeros(1),
+                prompt_batch={},
+            )
+        ],
+        mean_log_prob=0.0,
+    )
+    nan_cand = _build_default_latent_candidate(nan_traj, 0, 0)
+    assert nan_cand["metrics"]["finite_ratio"] < 1.0
+
+    flat_traj = SDETrajectory(
+        member_idx=1,
+        initial_noise=torch.zeros(1, 8),
+        final_latent=torch.ones(1, 8),
+        transitions=[],
+        mean_log_prob=0.0,
+    )
+    flat_cand = _build_default_latent_candidate(flat_traj, 1, 0)
+    assert flat_cand.get("layer0_passed") is False
