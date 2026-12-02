@@ -1,4 +1,7 @@
-"""Tests for RFC 0094 PR-131-03: 12 dervgen_serving adapters, real PyTorch CAS, and Exit 30."""
+"""Tests for RFC 0094 PR-131-03 & PLAN-0136 PR-136-07:
+12 dervgen_serving real PyTorch nn.Module adapters, strict=True CAS loading,
+input-dependent inference (G136-07), and fail-closed scalar-stub rejection (NEG-136-01).
+"""
 
 from __future__ import annotations
 
@@ -18,8 +21,10 @@ from dervgen_serving import (
     ServiceWeightsUnavailableError,
     create_http_server,
     decode_ndarray,
+    encode_ndarray,
     get_adapter,
 )
+from dervgen_serving.adapters import export_reference_checkpoint
 from dervgen_serving.server import main as serving_main
 
 EXPECTED_TWELVE_SERVICES: tuple[str, ...] = (
@@ -83,14 +88,115 @@ def test_real_pytorch_cas_inference_never_hits_synthetic(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """PR-131-03: All 12 adapters load real PyTorch CAS weights and bypass _infer_synthetic."""
+    """G136-07: All 12 adapters load real nn.Module state_dict checkpoints (strict=True)
+    and produce genuinely input-dependent neural outputs without hitting _infer_synthetic.
+    """
     try:
-        torch: Any = importlib.import_module("torch")
+        importlib.import_module("torch")
     except ImportError:
         pytest.skip("torch is required to test real PyTorch CAS weight inference")
 
     cas_dir = tmp_path / "cas"
+    for idx, svc in enumerate(EXPECTED_TWELVE_SERVICES):
+        export_reference_checkpoint(svc, cas_dir / svc / "model.pt", seed=100 + idx)
+
+    rng = np.random.default_rng(7)
+    frames_a = rng.integers(0, 120, size=(3, 24, 24, 3), dtype=np.uint8)
+    frames_b = rng.integers(140, 255, size=(3, 24, 24, 3), dtype=np.uint8)
+
     for svc in EXPECTED_TWELVE_SERVICES:
+        adapter = get_adapter(svc, cas_dir=cas_dir, allow_mock=False)
+
+        def _forbid_mock(*_args: Any, _svc: str = svc, **_kwargs: Any) -> dict[str, Any]:
+            raise AssertionError(f"{_svc} fell back to _infer_synthetic despite materialized weights")
+
+        monkeypatch.setattr(adapter, "_infer_synthetic", _forbid_mock)
+        out = adapter.infer({"frames": encode_ndarray(frames_a)}, {"return_probs": True})
+        assert out["weights_loaded"] is True
+        assert out["device"].startswith(("cuda", "cpu"))
+
+    # Verify input-dependent outputs across the 5 core RFC 0093 adapters (G136-07)
+    sam_a = get_adapter("sam2", cas_dir=cas_dir, allow_mock=False).infer(
+        {"frames": encode_ndarray(frames_a)}, {}
+    )
+    sam_b = get_adapter("sam2", cas_dir=cas_dir, allow_mock=False).infer(
+        {"frames": encode_ndarray(frames_b)}, {}
+    )
+    assert sam_a["scores"] != sam_b["scores"]
+
+    hp_a = get_adapter("human_parsing", cas_dir=cas_dir, allow_mock=False).infer(
+        {"frames": encode_ndarray(frames_a)}, {"return_probs": True}
+    )
+    hp_b = get_adapter("human_parsing", cas_dir=cas_dir, allow_mock=False).infer(
+        {"frames": encode_ndarray(frames_b)}, {"return_probs": True}
+    )
+    probs_a = decode_ndarray(hp_a["class_probabilities"])
+    probs_b = decode_ndarray(hp_b["class_probabilities"])
+    assert probs_a.shape == (3, 15, 24, 24)
+    assert float(np.max(np.abs(probs_a - probs_b))) > 1e-4
+
+    tr_a = get_adapter("trellis", cas_dir=cas_dir, allow_mock=False).infer(
+        {"frames": encode_ndarray(frames_a)}, {}
+    )
+    tr_b = get_adapter("trellis", cas_dir=cas_dir, allow_mock=False).infer(
+        {"frames": encode_ndarray(frames_b)}, {}
+    )
+    assert float(np.max(np.abs(decode_ndarray(tr_a["vertices"]) - decode_ndarray(tr_b["vertices"])))) > 1e-5
+
+    wh_a = get_adapter("wham", cas_dir=cas_dir, allow_mock=False).infer(
+        {"frames": encode_ndarray(frames_a)}, {}
+    )
+    wh_b = get_adapter("wham", cas_dir=cas_dir, allow_mock=False).infer(
+        {"frames": encode_ndarray(frames_b)}, {}
+    )
+    assert float(np.max(np.abs(decode_ndarray(wh_a["joint_positions"]) - decode_ndarray(wh_b["joint_positions"])))) > 1e-5
+
+    verts_a = rng.uniform(-0.5, 0.5, size=(32, 3)).astype(np.float32)
+    verts_b = rng.uniform(0.2, 1.8, size=(32, 3)).astype(np.float32)
+    ur_a = get_adapter("unirig", cas_dir=cas_dir, allow_mock=False).infer(
+        {"vertices": encode_ndarray(verts_a)}, {}
+    )
+    ur_b = get_adapter("unirig", cas_dir=cas_dir, allow_mock=False).infer(
+        {"vertices": encode_ndarray(verts_b)}, {}
+    )
+    assert int(ur_a["num_joints"]) == 65
+    weights_a = decode_ndarray(ur_a["bone_weights"])
+    weights_b = decode_ndarray(ur_b["bone_weights"])
+    assert np.allclose(weights_a.sum(axis=1), 1.0, atol=1e-4)
+    assert float(np.max(np.abs(weights_a - weights_b))) > 1e-5
+
+    # Spot-check RFC 0094 tensor shapes
+    gvhmr_out = get_adapter("gvhmr", cas_dir=cas_dir, allow_mock=False).infer(
+        {"frames": encode_ndarray(frames_a)}, {}
+    )
+    assert decode_ndarray(gvhmr_out["joint_positions"]).shape == (3, 65, 3)
+
+    hamer_out = get_adapter("hamer", cas_dir=cas_dir, allow_mock=False).infer(
+        {"frames": encode_ndarray(frames_a)}, {}
+    )
+    assert decode_ndarray(hamer_out["left_hand_joints"]).shape == (3, 15, 3)
+
+    smirk_out = get_adapter("smirk", cas_dir=cas_dir, allow_mock=False).infer(
+        {"frames": encode_ndarray(frames_a)}, {}
+    )
+    assert decode_ndarray(smirk_out["arkit52_weights"]).shape == (3, 52)
+    assert len(smirk_out["blendshape_names"]) == 52
+
+    buddi_out = get_adapter("buddi", cas_dir=cas_dir, allow_mock=False).infer({}, {})
+    assert float(buddi_out["interpenetration_ratio"]) < 0.005
+
+
+def test_neg_136_01_scalar_stub_checkpoint_rejected_with_exit_30_and_http_503(
+    tmp_path: Path,
+) -> None:
+    """NEG-136-01: Legacy scalar-stub checkpoints must fail closed (Exit 30 / HTTP 503)."""
+    try:
+        torch: Any = importlib.import_module("torch")
+    except ImportError:
+        pytest.skip("torch is required to test scalar-stub checkpoint rejection")
+
+    cas_dir = tmp_path / "scalar_stub_cas"
+    for svc in ("sam2", "human_parsing", "trellis", "wham", "unirig"):
         svc_dir = cas_dir / svc
         svc_dir.mkdir(parents=True)
         torch.save(
@@ -100,52 +206,40 @@ def test_real_pytorch_cas_inference_never_hits_synthetic(
                 "slat_scale": torch.tensor([1.0]),
                 "traj_scale": torch.tensor([0.5]),
                 "skin_temp": torch.tensor([2.0]),
-                "gravity_gain": torch.tensor([1.0]),
-                "mano_beta": torch.tensor([0.5]),
-                "expr_proj": torch.tensor([0.4]),
-                "depth_bias": torch.tensor([0.5]),
-                "contact_prior": torch.tensor([0.2]),
-                "albedo_bias": torch.tensor([0.1]),
-                "inpaint_gain": torch.tensor([1.0]),
             },
             svc_dir / "model.pt",
         )
 
-    for svc in EXPECTED_TWELVE_SERVICES:
-        adapter = get_adapter(svc, cas_dir=cas_dir, allow_mock=False)
+    for svc in ("sam2", "human_parsing", "trellis", "wham", "unirig"):
+        adp = get_adapter(svc, cas_dir=cas_dir, allow_mock=False)
+        with pytest.raises(ServiceWeightsUnavailableError) as exc_info:
+            adp.infer({"frame_shape": [2, 16, 16, 3]}, {})
+        assert exc_info.value.exit_code == 30
+        assert "ERR_MODEL_WEIGHTS_INVALID" in str(exc_info.value)
 
-        def _forbid_mock(*_args: Any, _svc: str = svc, **_kwargs: Any) -> dict[str, Any]:
-            raise AssertionError(f"{_svc} fell back to _infer_synthetic despite materialized weights")
+    # Also verify HTTP 503 via live server
+    server = create_http_server("127.0.0.1", 0, cas_dir=cas_dir, allow_mock=False)
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    try:
+        base = f"http://127.0.0.1:{server.server_address[1]}"
+        code, resp = _http_post(
+            f"{base}/v1/sam2",
+            {"inputs": {"frame_shape": [2, 16, 16, 3]}, "params": {}},
+        )
+        assert code == 503
+        assert resp["status"] == "error"
+        assert resp["error_code"] == "ERR_MODEL_WEIGHTS_INVALID"
+    finally:
+        server.shutdown()
+        server.server_close()
+        thread.join(timeout=2.0)
 
-        monkeypatch.setattr(adapter, "_infer_synthetic", _forbid_mock)
-        out = adapter.infer({"frame_shape": [3, 24, 24, 3]}, {"return_probs": True})
-        assert out["weights_loaded"] is True
-        assert out["device"].startswith(("cuda", "cpu"))
-
-    # Spot-check key tensor outputs for RFC 0094 adapters
-    gvhmr_out = get_adapter("gvhmr", cas_dir=cas_dir, allow_mock=False).infer(
-        {"frame_shape": [3, 16, 16, 3]}, {}
-    )
-    assert decode_ndarray(gvhmr_out["joint_positions"]).shape == (3, 65, 3)
-
-    hamer_out = get_adapter("hamer", cas_dir=cas_dir, allow_mock=False).infer(
-        {"frame_shape": [3, 16, 16, 3]}, {}
-    )
-    assert decode_ndarray(hamer_out["left_hand_joints"]).shape == (3, 15, 3)
-
-    smirk_out = get_adapter("smirk", cas_dir=cas_dir, allow_mock=False).infer(
-        {"frame_shape": [3, 16, 16, 3]}, {}
-    )
-    assert decode_ndarray(smirk_out["arkit52_weights"]).shape == (3, 52)
-    assert len(smirk_out["blendshape_names"]) == 52
-
-    buddi_out = get_adapter("buddi", cas_dir=cas_dir, allow_mock=False).infer({}, {})
-    assert float(buddi_out["interpenetration_ratio"]) < 0.005
-
-    unirig_out = get_adapter("unirig", cas_dir=cas_dir, allow_mock=False).infer({}, {})
-    assert int(unirig_out["num_joints"]) == 65
-    weights = decode_ndarray(unirig_out["bone_weights"])
-    assert np.allclose(weights.sum(axis=1), 1.0, atol=1e-4)
+    # Verify zero _extract_weight_scalar remnants in adapters.py
+    adapters_src = (
+        Path(__file__).resolve().parent.parent / "python" / "dervgen_serving" / "adapters.py"
+    ).read_text(encoding="utf-8")
+    assert "_extract_weight_scalar" not in adapters_src
 
 
 def test_neg_131_02_fail_closed_exit_30_on_missing_or_corrupt_cas(
@@ -160,18 +254,10 @@ def test_neg_131_02_fail_closed_exit_30_on_missing_or_corrupt_cas(
     assert captured["exit_code"] == 30
     assert "gvhmr" in captured["missing_services"]
 
-    # Corrupt checkpoint must also raise ServiceWeightsUnavailableError (exit_code=30)
     corrupt_cas = tmp_path / "corrupt_cas"
     (corrupt_cas / "gvhmr").mkdir(parents=True)
     (corrupt_cas / "gvhmr" / "model.pt").write_bytes(b"not-a-valid-pytorch-archive")
     adp = get_adapter("gvhmr", cas_dir=corrupt_cas, allow_mock=False)
-    try:
-        importlib.import_module("torch")
-    except ImportError:
-        with pytest.raises(ServiceWeightsUnavailableError) as exc_info:
-            adp.infer({}, {})
-        assert exc_info.value.exit_code == 30
-    else:
-        with pytest.raises(ServiceWeightsUnavailableError) as exc_info:
-            adp.infer({}, {})
-        assert exc_info.value.exit_code == 30
+    with pytest.raises(ServiceWeightsUnavailableError) as exc_info:
+        adp.infer({}, {})
+    assert exc_info.value.exit_code == 30
