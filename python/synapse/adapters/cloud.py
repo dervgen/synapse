@@ -898,18 +898,117 @@ class KlingAdapter(_BaseCloudAdapter):
         return False
 
 
+class CommercialPolicyRefusalError(BackendUnavailableError):
+    """Raised when a closed commercial API refuses a benign PG-13 prompt (triggers Wan+VACE fallback)."""
+
+    def __init__(self, message: str, *, provider: str = "veo") -> None:
+        super().__init__(
+            message,
+            agent_fix_hint="Route segment automatically to local Wan 2.1 + VACE fallback.",
+            details={"provider": provider, "fallback_route": "wan_vace"},
+        )
+
+
+class GoogleGenAITransport(CloudApiTransport):
+    """Cloud transport backed by ``google-genai`` SDK (lazy-imported)."""
+
+    def __init__(
+        self,
+        *,
+        api_key: str = "",
+        model: str = "veo-2.0-generate-001",
+    ) -> None:
+        self._api_key = (
+            api_key
+            or os.environ.get("GEMINI_API_KEY", "")
+            or os.environ.get("GOOGLE_API_KEY", "")
+        )
+        self._model = model
+
+    @property
+    def provider_name(self) -> str:
+        return "google_genai"
+
+    def is_available(self) -> bool:
+        return bool(self._api_key)
+
+    def submit_segment(
+        self,
+        segment: DegradedSegment,
+        config: VideoGenerationConfig,
+    ) -> np.ndarray:
+        if not self._api_key:
+            raise BackendUnavailableError(
+                "GEMINI_API_KEY / GOOGLE_API_KEY is required for GoogleGenAITransport.",
+                agent_fix_hint="Export GEMINI_API_KEY or route through Wan+VACE fallback.",
+            )
+        import importlib
+
+        try:
+            genai = importlib.import_module("google.genai")
+        except ImportError as exc:
+            raise BackendUnavailableError(
+                "google-genai package is not installed in this environment.",
+                agent_fix_hint="Install google-genai>=1.0.0 or use Wan+VACE fallback.",
+            ) from exc
+
+        client = genai.Client(api_key=self._api_key)
+        prompt = (
+            config.extra.get("text_prompt", "")
+            or getattr(config, "prompt", "")
+            or segment.text_prompt
+            or "Cinematic character staging shot"
+        )
+        try:
+            op = client.models.generate_videos(
+                model=self._model,
+                prompt=prompt,
+            )
+        except Exception as exc:
+            msg = str(exc).lower()
+            if any(tok in msg for tok in ("safety", "policy", "blocked", "rai", "prohibited")):
+                raise CommercialPolicyRefusalError(
+                    f"Commercial google-genai safety refusal: {exc}",
+                    provider=self.provider_name,
+                ) from exc
+            raise BackendUnavailableError(
+                f"google-genai video generation error: {exc}",
+                agent_fix_hint="Retry request or fall back to Wan+VACE.",
+            ) from exc
+
+        frames = getattr(op, "frames", None)
+        if frames is not None:
+            return np.asarray(frames, dtype=np.uint8)
+        raise CommercialPolicyRefusalError(
+            "Commercial google-genai returned empty video payload.",
+            provider=self.provider_name,
+        )
+
+
 # ---------------------------------------------------------------------------
-# VeoAdapter — Veo
+# VeoAdapter — Veo (with optional GoogleGenAITransport)
 # ---------------------------------------------------------------------------
 
 
 @register_adapter
 class VeoAdapter(_BaseCloudAdapter):
-    """Blackbox adapter for Veo cloud API.
+    """Blackbox adapter for Veo cloud API (supports HTTP endpoint or google-genai SDK)."""
 
-    Supports camera trajectory matrix and depth guide, but not normal
-    edge guide.
-    """
+    def __init__(
+        self,
+        transport: CloudApiTransport | None = None,
+        api_token: str | None = None,
+        *,
+        use_google_genai: bool = False,
+    ) -> None:
+        resolved_token = (
+            api_token
+            or os.environ.get("VEO_API_TOKEN", "")
+            or os.environ.get("GEMINI_API_KEY", "")
+        )
+        if transport is None and use_google_genai:
+            transport = GoogleGenAITransport(api_key=resolved_token)
+        super().__init__(transport=transport, api_token=resolved_token)
 
     @property
     def adapter_id(self) -> str:
@@ -930,6 +1029,46 @@ class VeoAdapter(_BaseCloudAdapter):
     @property
     def _supports_normal_guide(self) -> bool:
         return False
+
+
+@register_adapter
+class GeminiOmniAdapter(_BaseCloudAdapter):
+    """Gemini Omni multimodal video/reasoning adapter via google-genai SDK (RFC 0094 PR-131-04)."""
+
+    def __init__(
+        self,
+        transport: CloudApiTransport | None = None,
+        api_token: str | None = None,
+    ) -> None:
+        resolved = (
+            api_token
+            or os.environ.get("GEMINI_API_KEY", "")
+            or os.environ.get("GOOGLE_API_KEY", "")
+        )
+        super().__init__(
+            transport=transport if transport is not None else GoogleGenAITransport(api_key=resolved),
+            api_token=resolved,
+        )
+
+    @property
+    def adapter_id(self) -> str:
+        return "gemini_omni"
+
+    @property
+    def _env_var_name(self) -> str:
+        return "GEMINI_API_KEY"
+
+    @property
+    def _anchor_interval(self) -> int:
+        return DEFAULT_PHYSICAL_ANCHOR_INTERVAL_FRAMES
+
+    @property
+    def _supports_depth_guide(self) -> bool:
+        return True
+
+    @property
+    def _supports_normal_guide(self) -> bool:
+        return True
 
 
 # Alias for backward and cross-subsystem compatibility

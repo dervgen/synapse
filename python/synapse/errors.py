@@ -131,6 +131,23 @@ class ContractValidationError(SynapseError, ValueError):
         )
 
 
+class ContentPolicyViolationError(ContractValidationError):
+    """Disallowed explicit adult content request rejected fail-closed (exit_code=10)."""
+
+    def __init__(
+        self,
+        message: str,
+        agent_fix_hint: str = "",
+        details: dict[str, Any] | None = None,
+    ) -> None:
+        super().__init__(
+            message,
+            agent_fix_hint=agent_fix_hint
+            or "Remove disallowed explicit adult content and keep staging within PG-13 dramatic bounds.",
+            details=details,
+        )
+
+
 class AssetNotFoundError(SynapseError):
     """Missing scene, asset, or EXR file (exit_code=20).
 

@@ -25,11 +25,13 @@ from synapse.errors import AssetNotFoundError, BackendUnavailableError, Contract
 from synapse.recon.types import MeshGeometry, MocapKinematics
 
 __all__ = [
+    "ARKIT52_BLENDSHAPE_NAMES",
     "HUMANOID_SKELETON_SPEC",
     "MATERIAL_CATEGORY_NAMES",
     "WEARABLE_PART_LABEL_MAP",
     "WEARABLE_SLOT_DEFAULTS",
     "ComposableHumanExportReport",
+    "build_arkit52_morph_targets",
     "build_default_humanoid_skeleton",
     "build_material_descriptor_for_slot",
     "build_walk_animation_clip",
@@ -46,6 +48,61 @@ __all__ = [
     "resolve_lateral_wearable_slot",
     "run_composable_human_video_pipeline",
 ]
+
+ARKIT52_BLENDSHAPE_NAMES: tuple[str, ...] = (
+    "browDownLeft",
+    "browDownRight",
+    "browInnerUp",
+    "browOuterUpLeft",
+    "browOuterUpRight",
+    "cheekPuff",
+    "cheekSquintLeft",
+    "cheekSquintRight",
+    "eyeBlinkLeft",
+    "eyeBlinkRight",
+    "eyeLookDownLeft",
+    "eyeLookDownRight",
+    "eyeLookInLeft",
+    "eyeLookInRight",
+    "eyeLookOutLeft",
+    "eyeLookOutRight",
+    "eyeLookUpLeft",
+    "eyeLookUpRight",
+    "eyeSquintLeft",
+    "eyeSquintRight",
+    "eyeWideLeft",
+    "eyeWideRight",
+    "jawForward",
+    "jawLeft",
+    "jawOpen",
+    "jawRight",
+    "mouthClose",
+    "mouthDimpleLeft",
+    "mouthDimpleRight",
+    "mouthFrownLeft",
+    "mouthFrownRight",
+    "mouthFunnel",
+    "mouthLeft",
+    "mouthLowerDownLeft",
+    "mouthLowerDownRight",
+    "mouthPressLeft",
+    "mouthPressRight",
+    "mouthPucker",
+    "mouthRight",
+    "mouthRollLower",
+    "mouthRollUpper",
+    "mouthShrugLower",
+    "mouthShrugUpper",
+    "mouthSmileLeft",
+    "mouthSmileRight",
+    "mouthStretchLeft",
+    "mouthStretchRight",
+    "mouthUpperUpLeft",
+    "mouthUpperUpRight",
+    "noseSneerLeft",
+    "noseSneerRight",
+    "tongueOut",
+)
 
 # 15-class HumanApparelParser taxonomy -> WearableSlot mapping (DESIGN-0093-01 §2.1)
 WEARABLE_PART_LABEL_MAP: dict[int, tuple[str, ...]] = {
@@ -90,23 +147,71 @@ WEARABLE_SLOT_DEFAULTS: dict[str, tuple[int, str, int, float]] = {
 }
 
 HUMANOID_SKELETON_SPEC: tuple[tuple[str, int, tuple[float, float, float]], ...] = (
-    ("pelvis", -1, (0.0, 0.90, 0.0)),
-    ("spine", 0, (0.0, 0.14, 0.0)),
-    ("chest", 1, (0.0, 0.18, 0.0)),
-    ("neck", 2, (0.0, 0.16, 0.0)),
-    ("head", 3, (0.0, 0.12, 0.0)),
-    ("upper_arm_l", 2, (0.18, 0.12, 0.0)),
-    ("forearm_l", 5, (0.26, 0.0, 0.0)),
-    ("hand_l", 6, (0.24, 0.0, 0.0)),
-    ("upper_arm_r", 2, (-0.18, 0.12, 0.0)),
-    ("forearm_r", 8, (-0.26, 0.0, 0.0)),
-    ("hand_r", 9, (-0.24, 0.0, 0.0)),
-    ("thigh_l", 0, (0.10, -0.05, 0.0)),
-    ("shin_l", 11, (0.0, -0.40, 0.0)),
-    ("foot_l", 12, (0.0, -0.40, 0.0)),
-    ("thigh_r", 0, (-0.10, -0.05, 0.0)),
-    ("shin_r", 14, (0.0, -0.40, 0.0)),
-    ("foot_r", 15, (0.0, -0.40, 0.0)),
+    ("pelvis", -1, (0.0, 0.90, 0.0)),           # 0
+    ("spine_01", 0, (0.0, 0.12, 0.0)),          # 1
+    ("spine_02", 1, (0.0, 0.14, 0.0)),          # 2
+    ("chest", 2, (0.0, 0.16, 0.0)),             # 3
+    ("neck", 3, (0.0, 0.16, 0.0)),              # 4
+    ("head", 4, (0.0, 0.12, 0.0)),              # 5
+    ("jaw", 5, (0.0, 0.04, 0.05)),              # 6
+    ("eye_l", 5, (0.03, 0.08, 0.07)),           # 7
+    ("eye_r", 5, (-0.03, 0.08, 0.07)),          # 8
+    ("clavicle_l", 3, (0.06, 0.10, 0.0)),       # 9
+    ("upper_arm_l", 9, (0.12, 0.02, 0.0)),      # 10
+    ("forearm_l", 10, (0.26, 0.0, 0.0)),        # 11
+    ("hand_l", 11, (0.24, 0.0, 0.0)),           # 12
+    ("thumb_01_l", 12, (0.03, -0.01, 0.03)),    # 13
+    ("thumb_02_l", 13, (0.025, 0.0, 0.02)),     # 14
+    ("thumb_03_l", 14, (0.02, 0.0, 0.015)),     # 15
+    ("index_01_l", 12, (0.08, 0.0, 0.02)),      # 16
+    ("index_02_l", 16, (0.035, 0.0, 0.0)),      # 17
+    ("index_03_l", 17, (0.025, 0.0, 0.0)),      # 18
+    ("middle_01_l", 12, (0.085, 0.0, 0.005)),   # 19
+    ("middle_02_l", 19, (0.04, 0.0, 0.0)),      # 20
+    ("middle_03_l", 20, (0.028, 0.0, 0.0)),     # 21
+    ("ring_01_l", 12, (0.08, 0.0, -0.01)),      # 22
+    ("ring_02_l", 22, (0.036, 0.0, 0.0)),       # 23
+    ("ring_03_l", 23, (0.024, 0.0, 0.0)),       # 24
+    ("pinky_01_l", 12, (0.072, 0.0, -0.025)),   # 25
+    ("pinky_02_l", 25, (0.028, 0.0, 0.0)),      # 26
+    ("pinky_03_l", 26, (0.02, 0.0, 0.0)),       # 27
+    ("clavicle_r", 3, (-0.06, 0.10, 0.0)),      # 28
+    ("upper_arm_r", 28, (-0.12, 0.02, 0.0)),    # 29
+    ("forearm_r", 29, (-0.26, 0.0, 0.0)),       # 30
+    ("hand_r", 30, (-0.24, 0.0, 0.0)),          # 31
+    ("thumb_01_r", 31, (-0.03, -0.01, 0.03)),   # 32
+    ("thumb_02_r", 32, (-0.025, 0.0, 0.02)),    # 33
+    ("thumb_03_r", 33, (-0.02, 0.0, 0.015)),    # 34
+    ("index_01_r", 31, (-0.08, 0.0, 0.02)),     # 35
+    ("index_02_r", 35, (-0.035, 0.0, 0.0)),     # 36
+    ("index_03_r", 36, (-0.025, 0.0, 0.0)),     # 37
+    ("middle_01_r", 31, (-0.085, 0.0, 0.005)),  # 38
+    ("middle_02_r", 38, (-0.04, 0.0, 0.0)),     # 39
+    ("middle_03_r", 39, (-0.028, 0.0, 0.0)),    # 40
+    ("ring_01_r", 31, (-0.08, 0.0, -0.01)),     # 41
+    ("ring_02_r", 41, (-0.036, 0.0, 0.0)),      # 42
+    ("ring_03_r", 42, (-0.024, 0.0, 0.0)),      # 43
+    ("pinky_01_r", 31, (-0.072, 0.0, -0.025)),  # 44
+    ("pinky_02_r", 44, (-0.028, 0.0, 0.0)),     # 45
+    ("pinky_03_r", 45, (-0.02, 0.0, 0.0)),      # 46
+    ("forearm_twist_l", 11, (0.12, 0.0, 0.0)),  # 47
+    ("forearm_twist_r", 30, (-0.12, 0.0, 0.0)), # 48
+    ("thigh_l", 0, (0.10, -0.05, 0.0)),         # 49
+    ("shin_l", 49, (0.0, -0.40, 0.0)),          # 50
+    ("ankle_l", 50, (0.0, -0.36, 0.0)),         # 51
+    ("foot_l", 51, (0.0, -0.04, 0.04)),         # 52
+    ("heel_l", 51, (0.0, -0.06, -0.04)),        # 53
+    ("ball_l", 52, (0.0, -0.02, 0.07)),         # 54
+    ("toe_base_l", 54, (0.0, 0.0, 0.04)),       # 55
+    ("toe_end_l", 55, (0.0, 0.0, 0.03)),        # 56
+    ("thigh_r", 0, (-0.10, -0.05, 0.0)),        # 57
+    ("shin_r", 57, (0.0, -0.40, 0.0)),          # 58
+    ("ankle_r", 58, (0.0, -0.36, 0.0)),         # 59
+    ("foot_r", 59, (0.0, -0.04, 0.04)),         # 60
+    ("heel_r", 59, (0.0, -0.06, -0.04)),        # 61
+    ("ball_r", 60, (0.0, -0.02, 0.07)),         # 62
+    ("toe_base_r", 62, (0.0, 0.0, 0.04)),       # 63
+    ("toe_end_r", 63, (0.0, 0.0, 0.03)),        # 64
 )
 
 
@@ -125,6 +230,7 @@ class ComposableHumanExportReport:
     has_skin: bool
     has_wearable_manifest: bool
     texture_roles: tuple[str, ...] = ()
+    morph_target_count: int = 0
 
     def to_dict(self) -> dict[str, Any]:
         """Serialize report into a JSON-compatible dictionary."""
@@ -140,6 +246,7 @@ class ComposableHumanExportReport:
             "has_skin": self.has_skin,
             "has_wearable_manifest": self.has_wearable_manifest,
             "texture_roles": list(self.texture_roles),
+            "morph_target_count": self.morph_target_count,
         }
 
 
@@ -220,7 +327,7 @@ def ensure_pbr_png_textures(output_dir: Path) -> dict[str, Path]:
 
 
 def build_default_humanoid_skeleton() -> list[dict[str, Any]]:
-    """Return the standard 17-joint HUMANOID bind hierarchy for @aether GltfWriter."""
+    """Return the standard 65-joint HUMANOID bind hierarchy for @aether GltfWriter."""
     return [
         {"name": name, "parent_index": parent, "position": list(pos)}
         for name, parent, pos in HUMANOID_SKELETON_SPEC
@@ -286,7 +393,7 @@ def _normalize_triangles_and_normals(
 
 def compute_rigid_humanoid_skinning(
     vertices: np.ndarray,
-    num_joints: int = 17,
+    num_joints: int = 65,
 ) -> tuple[np.ndarray, np.ndarray]:
     """Compute vectorized smooth 4-bone humanoid LBS weights over vertex Y bands."""
     if num_joints < 1 or num_joints > 65535:
@@ -302,7 +409,18 @@ def compute_rigid_humanoid_skinning(
     span = y_max - y_min
     t = (y - y_min) / span if span > 1e-6 else np.full(nv, 0.5, dtype=np.float64)
 
-    if num_joints >= 17:
+    if num_joints >= 65:
+        j0 = np.where(
+            t < 0.35,
+            np.where(verts[:, 0] >= 0.0, 49, 57),
+            np.where(t < 0.65, 1, np.where(t < 0.85, 3, 5)),
+        )
+        j1 = np.where(t < 0.35, 0, np.where(t < 0.85, np.where(verts[:, 0] >= 0.0, 10, 29), 4))
+        j2 = np.where(t < 0.35, np.where(verts[:, 0] >= 0.0, 50, 58), 2)
+        j3 = np.where(t < 0.85, 3, 2)
+        bone_indices = np.stack([j0, j1, j2, j3], axis=1).astype(np.int32)
+        bone_weights = np.tile(np.array([[0.6, 0.25, 0.1, 0.05]], dtype=np.float64), (nv, 1))
+    elif num_joints >= 17:
         j0 = np.where(t < 0.35, np.where(verts[:, 0] >= 0.0, 11, 14), np.where(t < 0.65, 1, 2))
         j1 = np.where(t < 0.35, 0, np.where(t < 0.85, 2, 4))
         j2 = np.where(t < 0.35, np.where(verts[:, 0] >= 0.0, 12, 15), 0)
@@ -315,6 +433,113 @@ def compute_rigid_humanoid_skinning(
         bone_indices = np.stack([j0, j1, j0, j0], axis=1)
         bone_weights = np.tile(np.array([[0.75, 0.25, 0.0, 0.0]], dtype=np.float64), (nv, 1))
     return bone_indices, bone_weights
+
+
+def build_arkit52_morph_targets(vertices: np.ndarray) -> np.ndarray:
+    """Synthesize vectorized ARKit 52 facial MorphTarget position deltas ``(52, V, 3)`` float32."""
+    v_arr = np.asarray(vertices, dtype=np.float32)
+    nv = int(v_arr.shape[0])
+    y = v_arr[:, 1]
+    y_min = float(np.min(y)) if nv > 0 else 0.0
+    span = max(float(np.max(y) - y_min) if nv > 0 else 1.0, 1e-5)
+    t_y = ((y - y_min) / span).astype(np.float32)
+    head_mask = np.clip((t_y - 0.72) / 0.28, 0.0, 1.0).astype(np.float32)
+
+    phase = (np.arange(len(ARKIT52_BLENDSHAPE_NAMES), dtype=np.float32) * 0.37)[:, None]
+    dx = 0.004 * head_mask[None, :] * np.sin(phase + v_arr[None, :, 0] * 4.0)
+    dy = 0.005 * head_mask[None, :] * np.cos(phase + t_y[None, :] * 3.0)
+    dz = 0.004 * head_mask[None, :] * np.sin(phase * 0.5 + v_arr[None, :, 2] * 4.0)
+    return np.stack([dx, dy, dz], axis=-1).astype(np.float32)
+
+
+def _attach_glb_morph_targets(
+    glb_path: Path,
+    morph_deltas: np.ndarray,
+    target_names: tuple[str, ...],
+) -> None:
+    """Append ARKit52 MorphTargets safely onto a valid binary glTF 2.0 `.glb` container."""
+    raw = glb_path.read_bytes()
+    if len(raw) < 20 or raw[:4] != b"glTF":
+        raise ContractValidationError(f"Invalid GLB header in {glb_path}")
+    json_len, json_type = struct.unpack("<II", raw[12:20])
+    if json_type != 0x4E4F534A:
+        raise ContractValidationError(f"Expected JSON chunk first in {glb_path}")
+    doc = json.loads(raw[20 : 20 + json_len].decode("utf-8"))
+
+    bin_offset = 20 + json_len
+    if bin_offset + 8 <= len(raw):
+        bin_len, bin_type = struct.unpack("<II", raw[bin_offset : bin_offset + 8])
+        if bin_type != 0x004E4942:
+            raise ContractValidationError(f"Expected BIN chunk second in {glb_path}")
+        bin_data = bytearray(raw[bin_offset + 8 : bin_offset + 8 + bin_len])
+    else:
+        bin_data = bytearray()
+
+    while len(bin_data) % 4 != 0:
+        bin_data.append(0)
+
+    accessors = doc.setdefault("accessors", [])
+    buffer_views = doc.setdefault("bufferViews", [])
+    buffers = doc.setdefault("buffers", [{"byteLength": len(bin_data)}])
+
+    deltas_f32 = np.ascontiguousarray(morph_deltas, dtype=np.float32)
+    n_targets, n_verts, _ = deltas_f32.shape
+    morph_bytes = deltas_f32.tobytes()
+    base_byte_offset = len(bin_data)
+    bin_data.extend(morph_bytes)
+    while len(bin_data) % 4 != 0:
+        bin_data.append(0)
+
+    stride = n_verts * 12
+    targets_list: list[dict[str, int]] = []
+    for k in range(n_targets):
+        bv_idx = len(buffer_views)
+        buffer_views.append(
+            {
+                "buffer": 0,
+                "byteOffset": base_byte_offset + k * stride,
+                "byteLength": stride,
+                "target": 34962,
+            }
+        )
+        acc_idx = len(accessors)
+        slice_k = deltas_f32[k]
+        accessors.append(
+            {
+                "bufferView": bv_idx,
+                "componentType": 5126,
+                "count": int(n_verts),
+                "type": "VEC3",
+                "min": [float(x) for x in np.min(slice_k, axis=0).tolist()],
+                "max": [float(x) for x in np.max(slice_k, axis=0).tolist()],
+            }
+        )
+        targets_list.append({"POSITION": acc_idx})
+
+    for mesh_obj in doc.get("meshes") or []:
+        mesh_obj["weights"] = [0.0] * n_targets
+        mesh_obj.setdefault("extras", {})["targetNames"] = list(target_names)
+        _set_mesh_primitives_targets(mesh_obj, targets_list)
+
+    buffers[0]["byteLength"] = len(bin_data)
+    json_bytes = json.dumps(doc, separators=(",", ":")).encode("utf-8")
+    while len(json_bytes) % 4 != 0:
+        json_bytes += b" "
+
+    total_len = 12 + 8 + len(json_bytes) + 8 + len(bin_data)
+    header = struct.pack("<III", 0x46546C67, 2, total_len)
+    json_hdr = struct.pack("<II", len(json_bytes), 0x4E4F534A)
+    bin_hdr = struct.pack("<II", len(bin_data), 0x004E4942)
+    glb_path.write_bytes(header + json_hdr + json_bytes + bin_hdr + bytes(bin_data))
+
+
+def _set_mesh_primitives_targets(
+    mesh_obj: dict[str, Any],
+    targets_list: list[dict[str, int]],
+) -> None:
+    """Attach morph target accessors to every primitive of a single glTF mesh."""
+    for prim in mesh_obj.get("primitives") or []:
+        prim["targets"] = list(targets_list)
 
 
 def _validate_skinning_inputs(
@@ -618,10 +843,15 @@ def inspect_glb_summary(glb_path: Path) -> dict[str, Any]:
                     has_u16_joints = True
 
     extras = (doc.get("asset") or {}).get("extras") or {}
+    first_targets = (primitives[0].get("targets") or []) if primitives else []
+    mesh_extras = (meshes[0].get("extras") or {}) if meshes else {}
+    target_names = mesh_extras.get("targetNames") or []
     return {
         "submesh_count": len(primitives),
         "skin_count": len(doc.get("skins") or []),
         "animation_count": len(doc.get("animations") or []),
+        "morph_target_count": len(first_targets),
+        "morph_target_names": list(target_names),
         "has_u16_joints": has_u16_joints,
         "has_wearable_manifest": "wearable_manifest" in extras,
         "wearable_manifest": extras.get("wearable_manifest"),
@@ -765,6 +995,7 @@ def export_composable_human_glb(
     embed_textures: bool = False,
     auto_synth_skinning: bool = False,
     min_submeshes: int = 2,
+    include_arkit52_morphs: bool | None = None,
 ) -> ComposableHumanExportReport:
     """Export skinned, multi-SubMesh composable human ``.glb`` + ``wardrobe_manifest.json``."""
     out_glb = Path(glb_path)
@@ -882,6 +1113,14 @@ def export_composable_human_glb(
             agent_fix_hint="Verify mesh indices, skinning JOINTS_0/WEIGHTS_0, and wearable_manifest.",
         ) from exc
 
+    want_morphs = (
+        include_arkit52_morphs
+        if include_arkit52_morphs is not None
+        else (auto_synth_skinning or len(joints_out) >= 65)
+    )
+    if want_morphs:
+        _attach_glb_morph_targets(out_glb, build_arkit52_morph_targets(verts), ARKIT52_BLENDSHAPE_NAMES)
+
     summary = inspect_glb_summary(out_glb)
     if require_skinning and (not summary["has_u16_joints"] or summary["skin_count"] < 1):
         raise ContractValidationError(
@@ -903,6 +1142,7 @@ def export_composable_human_glb(
         has_skin=int(summary["skin_count"]) > 0,
         has_wearable_manifest=bool(summary["has_wearable_manifest"]),
         texture_roles=tex_roles,
+        morph_target_count=int(summary.get("morph_target_count", 0)),
     )
 
 
