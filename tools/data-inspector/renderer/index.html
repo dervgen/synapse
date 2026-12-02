@@ -7,25 +7,27 @@
         content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline';">
   <title>Synapse Data Inspector</title>
   <style>
-    /* ─── Forge Dark Neutral theme tokens ─── */
-    :root {
-      --bg-deep:      #0a0e17;
-      --bg-base:      #0d1117;
-      --bg-surface:   #161b22;
-      --bg-raised:    #1c2333;
-      --bg-hover:     #21262d;
-      --border:       #21262d;
-      --border-light: #30363d;
-      --text-primary: #e6edf3;
-      --text-secondary: #8b949e;
-      --text-muted:   #6e7681;
-      --accent:       #0f7ae5;
-      --accent-glow:  rgba(15, 122, 229, 0.25);
-      --danger:       #f85149;
-      --success:      #3fb950;
-      --warning:      #d29922;
-      --font-sans:    'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
-      --font-mono:    'JetBrains Mono', 'SF Mono', 'Cascadia Code', monospace;
+    /* ─── Tecton Canonical Dark & Light Neutral/Indigo Tokens ─── */
+    :root,
+    :root[data-theme="dark"] {
+      color-scheme: dark;
+      --bg-deep:      #0c0d10;
+      --bg-base:      #111216;
+      --bg-surface:   #16171d;
+      --bg-raised:    #1b1c23;
+      --bg-hover:     #313442;
+      --border:       rgba(236, 238, 245, 0.08);
+      --border-light: #3d4152;
+      --text-primary: #eceef5;
+      --text-secondary: #b8bdd0;
+      --text-muted:   #959bad;
+      --accent:       #5258e2;
+      --accent-glow:  #20234d;
+      --danger:       #ef4444;
+      --success:      #22c55e;
+      --warning:      #f59e0b;
+      --font-sans:    'Inter Variable', 'Inter', -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
+      --font-mono:    'JetBrains Mono Variable', 'JetBrains Mono', ui-monospace, monospace;
       --sidebar-w:    240px;
       --right-w:      300px;
       --toolbar-h:    40px;
@@ -33,6 +35,25 @@
       --radius-sm:    4px;
       /* H6-P2-01: macOS traffic light inset (76px left offset for hiddenInset). */
       --traffic-light-inset: 0px;
+    }
+
+    :root[data-theme="light"] {
+      color-scheme: light;
+      --bg-deep:      #eef0f5;
+      --bg-base:      #f5f6fa;
+      --bg-surface:   #ffffff;
+      --bg-raised:    #f7f8fc;
+      --bg-hover:     #e8eaf2;
+      --border:       rgba(17, 19, 28, 0.09);
+      --border-light: #d5d9e5;
+      --text-primary: #14161f;
+      --text-secondary: #4a5063;
+      --text-muted:   #6b7285;
+      --accent:       #4a50db;
+      --accent-glow:  #e9ebfc;
+      --danger:       #dc2626;
+      --success:      #16a34a;
+      --warning:      #d97706;
     }
 
     * { margin: 0; padding: 0; box-sizing: border-box; }
@@ -290,7 +311,7 @@
       </div>
       <canvas id="viewport-canvas" style="display: none;"></canvas>
       <div class="viewport-overlay" id="viewport-overlay"></div>
-      <div id="timeline-controls" style="position: absolute; bottom: 8px; left: 12px; right: 12px; display: none; align-items: center; gap: 8px; background: rgba(22, 27, 34, 0.9); padding: 6px 10px; border-radius: 6px; border: 1px solid var(--border-light);"></div>
+      <div id="timeline-controls" style="position: absolute; bottom: 8px; left: 12px; right: 12px; display: none; align-items: center; gap: 8px; background: var(--bg-surface); padding: 6px 10px; border-radius: var(--radius); border: 1px solid var(--border-light);"></div>
     </div>
 
     <!-- Right panel: mesh/material stats -->
