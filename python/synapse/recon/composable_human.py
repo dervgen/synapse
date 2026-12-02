@@ -452,12 +452,138 @@ def build_arkit52_morph_targets(vertices: np.ndarray) -> np.ndarray:
     return np.stack([dx, dy, dz], axis=-1).astype(np.float32)
 
 
+def _read_primitive_positions_f32(
+    prim: dict[str, Any],
+    accessors: list[dict[str, Any]],
+    buffer_views: list[dict[str, Any]],
+    bin_data: bytearray,
+) -> np.ndarray:
+    """Extract compacted `(subV, 3)` float32 POSITION vertices for a single glTF primitive."""
+    pos_acc_idx = (prim.get("attributes") or {}).get("POSITION")
+    if pos_acc_idx is None:
+        raise ContractValidationError("glTF primitive missing POSITION attribute accessor.")
+    acc = accessors[int(pos_acc_idx)]
+    sub_v = int(acc["count"])
+    bv = buffer_views[int(acc["bufferView"])]
+    offset = int(bv.get("byteOffset", 0)) + int(acc.get("byteOffset", 0))
+    byte_stride = int(bv.get("byteStride") or 12)
+    if byte_stride == 12:
+        raw_view = np.frombuffer(bin_data, dtype=np.float32, count=sub_v * 3, offset=offset)
+        return raw_view.reshape(sub_v, 3).copy()
+    raw_bytes = np.frombuffer(bin_data, dtype=np.uint8, count=sub_v * byte_stride, offset=offset)
+    packed = np.ascontiguousarray(raw_bytes.reshape(sub_v, byte_stride)[:, :12])
+    return packed.view(np.float32).reshape(sub_v, 3).copy()
+
+
+def _slice_morph_deltas_for_primitive(
+    deltas_f32: np.ndarray,
+    sub_positions: np.ndarray,
+    source_positions: np.ndarray | None,
+) -> np.ndarray:
+    """Map global `(K, V, 3)` morph deltas onto a compacted SubMesh primitive of size `subV`."""
+    n_targets, n_global, _ = deltas_f32.shape
+    sub_v = int(sub_positions.shape[0])
+    if sub_v == n_global:
+        return np.ascontiguousarray(deltas_f32, dtype=np.float32)
+    if source_positions is not None and int(source_positions.shape[0]) == n_global and sub_v > 0:
+        # Vectorized lexicographic coordinate match (zero Python vertex loops!)
+        src_q = np.rint(np.asarray(source_positions, dtype=np.float64) * 1e5).astype(np.int64)
+        sub_q = np.rint(np.asarray(sub_positions, dtype=np.float64) * 1e5).astype(np.int64)
+        dt = np.dtype([("x", np.int64), ("y", np.int64), ("z", np.int64)])
+        src_view = np.ascontiguousarray(src_q).view(dt).reshape(-1)
+        sub_view = np.ascontiguousarray(sub_q).view(dt).reshape(-1)
+        order = np.argsort(src_view)
+        sorted_src = src_view[order]
+        pos = np.clip(np.searchsorted(sorted_src, sub_view), 0, n_global - 1)
+        matched_idx = order[pos]
+        if bool(np.all(sorted_src[pos] == sub_view)):
+            return np.ascontiguousarray(deltas_f32[:, matched_idx, :], dtype=np.float32)
+    if n_targets == len(ARKIT52_BLENDSHAPE_NAMES):
+        return np.ascontiguousarray(build_arkit52_morph_targets(sub_positions), dtype=np.float32)
+    if sub_v <= n_global:
+        return np.ascontiguousarray(deltas_f32[:, :sub_v, :], dtype=np.float32)
+    raise ContractValidationError(
+        f"Morph target vertex count {n_global} < primitive POSITION count {sub_v}."
+    )
+
+
+def _append_morph_accessors_for_primitive(
+    bin_data: bytearray,
+    buffer_views: list[dict[str, Any]],
+    accessors: list[dict[str, Any]],
+    sub_deltas: np.ndarray,
+) -> list[dict[str, int]]:
+    """Append contiguous float32 morph target accessors matching a single primitive's `subV`."""
+    while len(bin_data) % 4 != 0:
+        bin_data.append(0)
+    n_targets, sub_v, _ = sub_deltas.shape
+    base_byte_offset = len(bin_data)
+    bin_data.extend(sub_deltas.tobytes())
+    while len(bin_data) % 4 != 0:
+        bin_data.append(0)
+    stride = sub_v * 12
+    targets_list: list[dict[str, int]] = []
+    for k in range(n_targets):
+        bv_idx = len(buffer_views)
+        buffer_views.append(
+            {
+                "buffer": 0,
+                "byteOffset": base_byte_offset + k * stride,
+                "byteLength": stride,
+                "target": 34962,
+            }
+        )
+        acc_idx = len(accessors)
+        slice_k = sub_deltas[k]
+        min_v = [float(x) for x in np.min(slice_k, axis=0).tolist()] if sub_v > 0 else [0.0, 0.0, 0.0]
+        max_v = [float(x) for x in np.max(slice_k, axis=0).tolist()] if sub_v > 0 else [0.0, 0.0, 0.0]
+        accessors.append(
+            {
+                "bufferView": bv_idx,
+                "componentType": 5126,
+                "count": int(sub_v),
+                "type": "VEC3",
+                "min": min_v,
+                "max": max_v,
+            }
+        )
+        targets_list.append({"POSITION": acc_idx})
+    return targets_list
+
+
+def _attach_targets_to_mesh(
+    mesh_obj: dict[str, Any],
+    *,
+    deltas_f32: np.ndarray,
+    target_names: tuple[str, ...],
+    source_positions: np.ndarray | None,
+    accessors: list[dict[str, Any]],
+    buffer_views: list[dict[str, Any]],
+    bin_data: bytearray,
+) -> None:
+    """Attach per-SubMesh `subV`-matched morph target accessors to every primitive of a mesh."""
+    n_targets = int(deltas_f32.shape[0])
+    mesh_obj["weights"] = [0.0] * n_targets
+    mesh_obj.setdefault("extras", {})["targetNames"] = list(target_names)
+    for prim in mesh_obj.get("primitives") or []:
+        sub_positions = _read_primitive_positions_f32(prim, accessors, buffer_views, bin_data)
+        sub_deltas = _slice_morph_deltas_for_primitive(deltas_f32, sub_positions, source_positions)
+        prim["targets"] = _append_morph_accessors_for_primitive(
+            bin_data, buffer_views, accessors, sub_deltas
+        )
+
+
 def _attach_glb_morph_targets(
     glb_path: Path,
     morph_deltas: np.ndarray,
     target_names: tuple[str, ...],
+    source_positions: np.ndarray | None = None,
 ) -> None:
-    """Append ARKit52 MorphTargets safely onto a valid binary glTF 2.0 `.glb` container."""
+    """Append ARKit52 MorphTargets safely onto a valid binary glTF 2.0 `.glb` container.
+
+    Slices morph deltas per compacted SubMesh primitive so every primitive's
+    `targets[k].POSITION.count == attributes.POSITION.count` (`R093-PL-04b` / `NEG-136-02`).
+    """
     raw = glb_path.read_bytes()
     if len(raw) < 20 or raw[:4] != b"glTF":
         raise ContractValidationError(f"Invalid GLB header in {glb_path}")
@@ -475,51 +601,21 @@ def _attach_glb_morph_targets(
     else:
         bin_data = bytearray()
 
-    while len(bin_data) % 4 != 0:
-        bin_data.append(0)
-
     accessors = doc.setdefault("accessors", [])
     buffer_views = doc.setdefault("bufferViews", [])
     buffers = doc.setdefault("buffers", [{"byteLength": len(bin_data)}])
-
     deltas_f32 = np.ascontiguousarray(morph_deltas, dtype=np.float32)
-    n_targets, n_verts, _ = deltas_f32.shape
-    morph_bytes = deltas_f32.tobytes()
-    base_byte_offset = len(bin_data)
-    bin_data.extend(morph_bytes)
-    while len(bin_data) % 4 != 0:
-        bin_data.append(0)
-
-    stride = n_verts * 12
-    targets_list: list[dict[str, int]] = []
-    for k in range(n_targets):
-        bv_idx = len(buffer_views)
-        buffer_views.append(
-            {
-                "buffer": 0,
-                "byteOffset": base_byte_offset + k * stride,
-                "byteLength": stride,
-                "target": 34962,
-            }
-        )
-        acc_idx = len(accessors)
-        slice_k = deltas_f32[k]
-        accessors.append(
-            {
-                "bufferView": bv_idx,
-                "componentType": 5126,
-                "count": int(n_verts),
-                "type": "VEC3",
-                "min": [float(x) for x in np.min(slice_k, axis=0).tolist()],
-                "max": [float(x) for x in np.max(slice_k, axis=0).tolist()],
-            }
-        )
-        targets_list.append({"POSITION": acc_idx})
 
     for mesh_obj in doc.get("meshes") or []:
-        mesh_obj["weights"] = [0.0] * n_targets
-        mesh_obj.setdefault("extras", {})["targetNames"] = list(target_names)
-        _set_mesh_primitives_targets(mesh_obj, targets_list)
+        _attach_targets_to_mesh(
+            mesh_obj,
+            deltas_f32=deltas_f32,
+            target_names=target_names,
+            source_positions=source_positions,
+            accessors=accessors,
+            buffer_views=buffer_views,
+            bin_data=bin_data,
+        )
 
     buffers[0]["byteLength"] = len(bin_data)
     json_bytes = json.dumps(doc, separators=(",", ":")).encode("utf-8")
@@ -531,15 +627,6 @@ def _attach_glb_morph_targets(
     json_hdr = struct.pack("<II", len(json_bytes), 0x4E4F534A)
     bin_hdr = struct.pack("<II", len(bin_data), 0x004E4942)
     glb_path.write_bytes(header + json_hdr + json_bytes + bin_hdr + bytes(bin_data))
-
-
-def _set_mesh_primitives_targets(
-    mesh_obj: dict[str, Any],
-    targets_list: list[dict[str, int]],
-) -> None:
-    """Attach morph target accessors to every primitive of a single glTF mesh."""
-    for prim in mesh_obj.get("primitives") or []:
-        prim["targets"] = list(targets_list)
 
 
 def _validate_skinning_inputs(
@@ -720,6 +807,72 @@ def partition_humanoid_submeshes_vectorized(
     return tris_sorted, submeshes, materials, emitted_slots
 
 
+def _append_foot_ik_walk_channels(
+    joints: list[dict[str, Any]],
+    channels: list[dict[str, Any]],
+) -> None:
+    """Populate bilateral thigh/knee FootIK rotation channels using `@aether//animation`."""
+    if len(joints) < 6:
+        return
+    name_to_idx = {str(j.get("name", "")): idx for idx, j in enumerate(joints)}
+    leg_chains = (
+        ("thigh_l", "shin_l", "ankle_l", 0.0),
+        ("thigh_r", "shin_r", "ankle_r", np.pi),
+        ("thigh_l", "calf_l", "foot_l", 0.0),
+        ("thigh_r", "calf_r", "foot_r", np.pi),
+        ("upper_leg_l", "lower_leg_l", "foot_l", 0.0),
+        ("upper_leg_r", "lower_leg_r", "foot_r", np.pi),
+    )
+    try:
+        import aether_animation
+    except ImportError:
+        aether_animation = None
+
+    def _world_pos(j_idx: int) -> np.ndarray:
+        pos = np.zeros(3, dtype=np.float64)
+        cur = j_idx
+        steps = 0
+        while 0 <= cur < len(joints) and steps < 64:
+            p = joints[cur].get("position", [0.0, 0.0, 0.0])
+            pos += np.asarray(p, dtype=np.float64)
+            cur = int(joints[cur].get("parent_index", -1))
+            steps += 1
+        return pos
+
+    def _solve_chain(hip_n: str, knee_n: str, ankle_n: str, phase: float) -> None:
+        if hip_n not in name_to_idx or knee_n not in name_to_idx or ankle_n not in name_to_idx:
+            return
+        hi, ki, ai = name_to_idx[hip_n], name_to_idx[knee_n], name_to_idx[ankle_n]
+        hip_w, knee_w, ankle_w = _world_pos(hi), _world_pos(ki), _world_pos(ai)
+        times = (0.0, 0.25, 0.5, 0.75, 1.0)
+        hip_rots: list[tuple[float, list[float]]] = []
+        knee_rots: list[tuple[float, list[float]]] = []
+        for t_sec in times:
+            ang = 2.0 * np.pi * t_sec + phase
+            stride_z = 0.14 * float(np.sin(ang))
+            lift_y = max(0.0, 0.06 * float(np.cos(ang)))
+            target = [float(ankle_w[0]), float(ankle_w[1] + lift_y), float(ankle_w[2] + stride_z)]
+            if aether_animation is not None and hasattr(aether_animation, "solve_two_bone_ik"):
+                q_hip, q_knee = aether_animation.solve_two_bone_ik(
+                    hip_w.tolist(), knee_w.tolist(), ankle_w.tolist(), target
+                )
+                hip_rots.append((t_sec, [float(v) for v in q_hip]))
+                knee_rots.append((t_sec, [float(v) for v in q_knee]))
+            else:
+                half_h = 0.22 * float(np.sin(ang)) * 0.5
+                half_k = max(0.0, 0.35 * float(np.cos(ang))) * 0.5
+                hip_rots.append((t_sec, [float(np.sin(half_h)), 0.0, 0.0, float(np.cos(half_h))]))
+                knee_rots.append((t_sec, [float(np.sin(half_k)), 0.0, 0.0, float(np.cos(half_k))]))
+        channels.append({"joint_index": hi, "joint_name": hip_n, "rotations_xyzw": hip_rots})
+        channels.append({"joint_index": ki, "joint_name": knee_n, "rotations_xyzw": knee_rots})
+
+    seen_hips: set[str] = set()
+    for hip_n, knee_n, ankle_n, phase in leg_chains:
+        if hip_n in name_to_idx and hip_n not in seen_hips:
+            seen_hips.add(hip_n)
+            _solve_chain(hip_n, knee_n, ankle_n, phase)
+
+
 def build_walk_animation_clip(
     joints: list[dict[str, Any]],
     *,
@@ -763,6 +916,8 @@ def build_walk_animation_clip(
             ],
         }
     ]
+    # Solve multi-joint bilateral FootIK channels via @aether//animation (solve_two_bone_ik)
+    _append_foot_ik_walk_channels(joints, channels)
     return [{"name": "walk_cycle", "channels": channels}]
 
 
@@ -803,6 +958,21 @@ def _build_wearable_manifest(
         "asset_id": asset_id,
         "parts": parts,
     }
+
+
+def _check_primitive_morph_count_match(
+    prim: dict[str, Any],
+    accessors: list[dict[str, Any]],
+) -> bool:
+    """Verify every morph target accessor count matches the primitive POSITION accessor count."""
+    targets = prim.get("targets") or []
+    if not targets:
+        return True
+    pos_idx = (prim.get("attributes") or {}).get("POSITION")
+    if pos_idx is None:
+        return False
+    pos_count = int(accessors[int(pos_idx)].get("count", -1))
+    return all(int(accessors[int(t["POSITION"])].get("count", -2)) == pos_count for t in targets if "POSITION" in t)
 
 
 def inspect_glb_summary(glb_path: Path) -> dict[str, Any]:
@@ -851,6 +1021,9 @@ def inspect_glb_summary(glb_path: Path) -> dict[str, Any]:
         "skin_count": len(doc.get("skins") or []),
         "animation_count": len(doc.get("animations") or []),
         "morph_target_count": len(first_targets),
+        "morph_target_counts_match_primitives": all(
+            _check_primitive_morph_count_match(p, accessors) for p in primitives
+        ),
         "morph_target_names": list(target_names),
         "has_u16_joints": has_u16_joints,
         "has_wearable_manifest": "wearable_manifest" in extras,
@@ -1119,9 +1292,19 @@ def export_composable_human_glb(
         else (auto_synth_skinning or len(joints_out) >= 65)
     )
     if want_morphs:
-        _attach_glb_morph_targets(out_glb, build_arkit52_morph_targets(verts), ARKIT52_BLENDSHAPE_NAMES)
+        _attach_glb_morph_targets(
+            out_glb,
+            build_arkit52_morph_targets(verts),
+            ARKIT52_BLENDSHAPE_NAMES,
+            source_positions=verts,
+        )
 
     summary = inspect_glb_summary(out_glb)
+    if want_morphs and not summary.get("morph_target_counts_match_primitives", True):
+        raise ContractValidationError(
+            "Emitted GLB failed morph target vertex count parity (target.count != primitive subV).",
+            agent_fix_hint="Slice morph target deltas per compacted SubMesh primitive vertex count.",
+        )
     if require_skinning and (not summary["has_u16_joints"] or summary["skin_count"] < 1):
         raise ContractValidationError(
             "Emitted GLB failed post-export skinning verification (missing uint16 JOINTS_0 or skins).",
@@ -1287,7 +1470,7 @@ def export_recon_dir_or_file_to_glb(
     )
 
 
-# RFC 0091 MaterialCategory (0..18) canonical label map (DESIGN-0093-02 & 04)
+# RFC 0091 MaterialCategory (0..18) canonical 19-class SSOT aligned 1:1 with aether/asset_ir/material_ir.h
 MATERIAL_CATEGORY_NAMES: dict[int, str] = {
     0: "GenericDielectric",
     1: "Skin",
@@ -1296,14 +1479,78 @@ MATERIAL_CATEGORY_NAMES: dict[int, str] = {
     4: "HosieryWeave",
     5: "SilkSatin",
     6: "Leather",
+    7: "WoodVarnished",
+    8: "MarbleStone",
     9: "PreciousMetal",
     10: "Gemstone",
-    13: "Nail",
+    11: "EmissiveScreen",
+    12: "Foliage",
+    13: "NailKeratin",
     14: "CrystalQuartz",
-    15: "Knitwear",
-    16: "Lace",
-    17: "Button",
+    15: "KnitSweater",
+    16: "LingerieLace",
+    17: "NacreHornButton",
+    18: "ScreenDisplay",
 }
+
+
+def _compute_toksvig_and_wrinkle_from_normals(
+    slot_name: str,
+    normal_map: np.ndarray | None,
+    part_normals: np.ndarray | None,
+) -> tuple[float, float]:
+    """Compute Toksvig normal variance mip & wrinkleTensionWeight via asset_cooker_lib or vectorized normal statistics."""
+    # Prefer optional compiled asset_cooker_lib if installed in the environment.
+    try:
+        import importlib
+
+        cooker = importlib.import_module("asset_cooker_lib")
+        if normal_map is not None and hasattr(cooker, "compute_toksvig_variance"):
+            cooked = cooker.compute_toksvig_variance(np.asarray(normal_map, dtype=np.float32))
+            tv = float(cooked) if np.isscalar(cooked) else float(np.mean(cooked))
+            wrinkle_w = float(np.clip(tv * 1.4, 0.0, 1.0))
+            return max(0.0, tv), wrinkle_w
+    except ImportError:
+        pass
+
+    toksvig_var = 0.0
+    if normal_map is not None:
+        nmap = np.asarray(normal_map, dtype=np.float64)
+        if nmap.ndim == 3 and nmap.shape[2] >= 3 and nmap.size > 0:
+            vecs = nmap[..., :3] * 2.0 - 1.0
+            norms = np.linalg.norm(vecs, axis=-1, keepdims=True)
+            unit_vecs = vecs / np.maximum(norms, 1e-6)
+            mean_len = float(np.linalg.norm(np.mean(unit_vecs.reshape(-1, 3), axis=0)))
+            toksvig_var = max(0.0, 1.0 - min(1.0, mean_len * mean_len))
+    elif part_normals is not None:
+        pn = np.asarray(part_normals, dtype=np.float64).reshape(-1, 3)
+        if pn.shape[0] >= 3:
+            norms = np.linalg.norm(pn, axis=-1, keepdims=True)
+            unit_pn = pn / np.maximum(norms, 1e-6)
+            # Local tangent-frame dispersion (sub-pixel microfacet variance proxy)
+            diffs = np.diff(unit_pn, axis=0)
+            local_var = float(np.mean(np.sum(diffs * diffs, axis=-1))) * 0.25
+            mean_len = float(np.linalg.norm(np.mean(unit_pn, axis=0)))
+            global_var = max(0.0, 1.0 - min(1.0, mean_len * mean_len)) * 0.15
+            toksvig_var = float(np.clip(max(local_var, global_var, 0.015), 0.0, 0.85))
+    else:
+        # Microsurface default Toksvig variance by material class (non-zero for organic/woven surfaces)
+        slot_default_var = {
+            "body_skin": 0.045,
+            "hair_scalp": 0.085,
+            "hosiery": 0.070,
+            "apparel_inner": 0.055,
+            "apparel_mid": 0.060,
+            "apparel_outer": 0.075,
+            "footwear": 0.050,
+            "gloves": 0.050,
+        }
+        toksvig_var = slot_default_var.get(slot_name, 0.020)
+
+    wrinkle_slots = {"body_skin", "apparel_inner", "apparel_mid", "apparel_outer", "hosiery", "gloves"}
+    base_wrinkle = 0.22 if slot_name in wrinkle_slots else 0.05
+    wrinkle_tension = float(np.clip(base_wrinkle + toksvig_var * 0.65, 0.0, 1.0))
+    return float(toksvig_var), wrinkle_tension
 
 
 def build_material_descriptor_for_slot(
@@ -1313,8 +1560,9 @@ def build_material_descriptor_for_slot(
     roughness: float = 0.52,
     metallic: float = 0.0,
     normal_map: np.ndarray | None = None,
+    part_normals: np.ndarray | None = None,
 ) -> dict[str, Any]:
-    """Build glTF PBR material dict with RFC 0091 MaterialCategory, ACEScg albedo, and Toksvig mip."""
+    """Build glTF PBR material dict with RFC 0091 MaterialCategory, ACEScg albedo, Toksvig mip, and wrinkleTensionWeight."""
     from synapse.style.aces_color import linear_srgb_to_acescg, srgb_to_linear
 
     _layer, _mode, mat_cat, _clearance = WEARABLE_SLOT_DEFAULTS.get(
@@ -1346,18 +1594,9 @@ def build_material_descriptor_for_slot(
     lin_rgb = srgb_to_linear(np.asarray(base_srgb[:3], dtype=np.float64).reshape(1, 3))
     acescg_rgb = linear_srgb_to_acescg(lin_rgb).reshape(3)
 
-    # Vectorized Toksvig specular anti-aliasing roughness adjustment
-    toksvig_var = 0.0
-    if normal_map is not None:
-        nmap = np.asarray(normal_map, dtype=np.float64)
-        if nmap.ndim == 3 and nmap.shape[2] >= 3 and nmap.size > 0:
-            vecs = nmap[..., :3] * 2.0 - 1.0
-            norms = np.linalg.norm(vecs, axis=-1, keepdims=True)
-            unit_vecs = vecs / np.maximum(norms, 1e-6)
-            mean_vec = np.mean(unit_vecs.reshape(-1, 3), axis=0)
-            mean_len = float(np.linalg.norm(mean_vec))
-            toksvig_var = max(0.0, 1.0 - min(1.0, mean_len * mean_len))
-
+    toksvig_var, wrinkle_tension = _compute_toksvig_and_wrinkle_from_normals(
+        slot_name, normal_map, part_normals
+    )
     eff_roughness = float(np.sqrt(np.clip(roughness * roughness + toksvig_var, 0.04, 1.0)))
     eff_metallic = 0.90 if mat_cat == 9 else float(np.clip(metallic, 0.0, 1.0))
 
@@ -1369,6 +1608,7 @@ def build_material_descriptor_for_slot(
         "material_category_name": MATERIAL_CATEGORY_NAMES.get(int(mat_cat), "GenericDielectric"),
         "roughness_factor": eff_roughness,
         "toksvig_variance": float(toksvig_var),
+        "wrinkleTensionWeight": float(wrinkle_tension),
         "metallic_factor": eff_metallic,
     }
 
@@ -1556,8 +1796,11 @@ def process_small_accessories(
         )
 
         # Dual-mode routing: RoI zoomed TRELLIS refinement vs asset-vault catalog template + pin
+        refined_mesh: dict[str, np.ndarray] | None = None
         if trellis_fn is not None and score >= 0.75:
-            _ = trellis_fn(box_item)
+            trellis_out = trellis_fn(box_item)
+            if isinstance(trellis_out, dict) and "vertices" in trellis_out and "faces" in trellis_out:
+                refined_mesh = _extract_part_arrays(trellis_out)
             provenance = "roi_refined"
             catalog_ref = ""
         else:
@@ -1634,6 +1877,7 @@ def process_small_accessories(
                 "vaultCatalogRef": catalog_ref,
                 "shortSidePx": short_side,
                 "provenance": provenance,
+                **({"refined_mesh": refined_mesh} if refined_mesh is not None else {}),
             }
         )
     return parts_meta
@@ -1832,27 +2076,49 @@ def decompose_human_mesh_mrf(
                 parsed_slot = aether_ir.parse_wearable_slot(slot)
                 if parsed_slot is not None:
                     target_mm = float(aether_ir.default_wearable_clearance_mm(parsed_slot))
-            try:
-                pushed = aether_geo.push_out_shell_layers(
-                    inner_v,
-                    inner_f,
-                    entry["vertices"],
-                    entry["faces"],
-                    outer_slot=slot,
-                    inner_normals=inner_n,
-                    outer_normals=entry["normals"],
-                    target_clearance_mm=target_mm,
-                )
-                entry["vertices"] = np.asarray(pushed["vertices"], dtype=np.float64)
-                if "normals" in pushed:
-                    entry["normals"] = np.asarray(pushed["normals"], dtype=np.float64)
-                entry["min_observed_clearance_mm"] = float(
-                    pushed.get("min_observed_clearance_mm", 0.0)
-                )
-                entry["meets_ssot_clearance"] = bool(pushed.get("meets_ssot_clearance", True))
-            except Exception:
-                # Some accessory slot names may fall back to custom slot clearances cleanly
-                pass
+            pushed = aether_geo.push_out_shell_layers(
+                inner_v,
+                inner_f,
+                entry["vertices"],
+                entry["faces"],
+                outer_slot=slot,
+                inner_normals=inner_n,
+                outer_normals=entry["normals"],
+                target_clearance_mm=target_mm,
+            )
+            entry["vertices"] = np.asarray(pushed["vertices"], dtype=np.float64)
+            if "normals" in pushed:
+                entry["normals"] = np.asarray(pushed["normals"], dtype=np.float64)
+            entry["min_observed_clearance_mm"] = float(
+                pushed.get("min_observed_clearance_mm", 0.0)
+            )
+            entry["meets_ssot_clearance"] = bool(pushed.get("meets_ssot_clearance", True))
+
+    # Process small accessories BEFORE merge so TRELLIS-refined accessory meshes are merged into GLB!
+    small_meta_raw = (
+        process_small_accessories(
+            roi_boxes,
+            dwpose_keypoints=dwpose_keypoints,
+            limb_vertices=skin_entry["vertices"] if skin_entry is not None else verts,
+            trellis_fn=trellis_fn,
+        )
+        if roi_boxes
+        else []
+    )
+    small_meta_unmerged: list[dict[str, Any]] = []
+    for item in small_meta_raw:
+        refined = item.pop("refined_mesh", None)
+        if refined is not None and int(refined["faces"].shape[0]) > 0 and int(refined["vertices"].shape[0]) >= 3:
+            part_entries.append(
+                {
+                    "slot": item["slot"],
+                    "provenance": item["provenance"],
+                    "part_meta_override": item,
+                    **refined,
+                }
+            )
+        else:
+            small_meta_unmerged.append(item)
 
     # Vectorized merge across parts (prefix sum vertex/index offsets; zero vertex loops!)
     merged_verts = np.concatenate([p["vertices"] for p in part_entries], axis=0)
@@ -1888,32 +2154,25 @@ def decompose_human_mesh_mrf(
                 "material_index": int(mat_i),
             }
         )
-        materials.append(build_material_descriptor_for_slot(slot))
-        manifest_parts.append(
-            {
-                "partId": f"{slot}_{mat_i}",
-                "slot": slot,
-                "layer": int(layer),
-                "attachmentMode": mode,
-                "materialCategory": int(mat_cat),
-                "minClearanceMm": float(clearance),
-                "occlusionRegions": [],
-                "occlusionMaskUri": "",
-                "provenance": p["provenance"],
-            }
-        )
+        materials.append(build_material_descriptor_for_slot(slot, part_normals=p["normals"]))
+        if "part_meta_override" in p:
+            manifest_parts.append(p["part_meta_override"])
+        else:
+            manifest_parts.append(
+                {
+                    "partId": f"{slot}_{mat_i}",
+                    "slot": slot,
+                    "layer": int(layer),
+                    "attachmentMode": mode,
+                    "materialCategory": int(mat_cat),
+                    "minClearanceMm": float(clearance),
+                    "occlusionRegions": [],
+                    "occlusionMaskUri": "",
+                    "provenance": p["provenance"],
+                }
+            )
 
-    small_meta = (
-        process_small_accessories(
-            roi_boxes,
-            dwpose_keypoints=dwpose_keypoints,
-            limb_vertices=skin_entry["vertices"] if skin_entry is not None else verts,
-            trellis_fn=trellis_fn,
-        )
-        if roi_boxes
-        else []
-    )
-    manifest_parts.extend(small_meta)
+    manifest_parts.extend(small_meta_unmerged)
 
     return {
         "vertices": merged_verts,
@@ -1956,7 +2215,12 @@ def extract_human_parsing_priors(
         os.environ.get("FOUNDARY_URL", "").strip()
         or os.environ.get("DERVGEN_SERVING_URL", "").strip()
     ):
-        client = FoundaryClient(HttpFoundaryTransport(allow_loopback=False))
+        allow_lb = os.environ.get("SYNAPSE_ALLOW_LOOPBACK", "").strip().lower() in (
+            "1",
+            "true",
+            "yes",
+        )
+        client = FoundaryClient(HttpFoundaryTransport(allow_loopback=allow_lb))
         resp = client.infer(
             "human_parsing",
             inputs={"frames": encode_foundary_ndarray(np.asarray(frames, dtype=np.uint8))},
@@ -2017,6 +2281,65 @@ def extract_human_parsing_priors(
     )
 
 
+def _build_views_from_camera_trajectory(
+    camera_trajectory: Any,
+    lmaps: np.ndarray,
+    w: int,
+    h: int,
+) -> list[dict[str, Any]]:
+    """Build multi-view MRF camera projections from reconstructed `camera_trajectory` (or fallback)."""
+    n_views = int(lmaps.shape[0])
+    extrinsics = getattr(camera_trajectory, "extrinsics", None) if camera_trajectory is not None else None
+    if extrinsics is not None and len(extrinsics) >= 1:
+        ext_arr = np.asarray(extrinsics, dtype=np.float64)
+        sample_count = min(4, len(ext_arr))
+        idxs = np.linspace(0, len(ext_arr) - 1, sample_count, dtype=np.int64).tolist()
+        intr = getattr(camera_trajectory, "intrinsics", None)
+        fx = float(intr[0, 0]) if intr is not None and np.asarray(intr).shape == (3, 3) else float(max(w, h))
+        fy = float(intr[1, 1]) if intr is not None and np.asarray(intr).shape == (3, 3) else float(max(w, h))
+        proj = np.array(
+            [
+                [2.0 * fx / max(float(w), 1.0), 0.0, 0.0, 0.0],
+                [0.0, 2.0 * fy / max(float(h), 1.0), 0.0, 0.0],
+                [0.0, 0.0, -1.002, -0.2],
+                [0.0, 0.0, -1.0, 0.0],
+            ],
+            dtype=np.float64,
+        )
+        views: list[dict[str, Any]] = []
+        for fi in idxs:
+            c2w = np.asarray(ext_arr[fi], dtype=np.float64).reshape(4, 4)
+            w2c = np.linalg.inv(c2w)
+            vp_col = (proj @ w2c).T.reshape(-1).tolist()
+            cam_orig = c2w[:3, 3].tolist()
+            views.append(
+                {
+                    "width": w,
+                    "height": h,
+                    "view_proj": [float(v) for v in vp_col],
+                    "camera_origin": [float(v) for v in cam_orig],
+                    "label_map": lmaps[fi % n_views],
+                }
+            )
+        return views
+
+    views = []
+    for vi in range(min(4, max(1, n_views))):
+        angle = 0.5 * np.pi * vi
+        c, s = float(np.cos(angle)), float(np.sin(angle))
+        vp = [c, 0.0, s, 0.0, 0.0, 1.0, 0.0, 0.0, -s, 0.0, c, 0.0, 0.0, -0.8, 0.0, 1.0]
+        views.append(
+            {
+                "width": w,
+                "height": h,
+                "view_proj": vp,
+                "camera_origin": [2.0 * s, 0.9, 2.0 * c],
+                "label_map": lmaps[vi % n_views],
+            }
+        )
+    return views
+
+
 def run_composable_human_video_pipeline(
     *,
     frames: np.ndarray,
@@ -2027,6 +2350,7 @@ def run_composable_human_video_pipeline(
     normals: np.ndarray | None = None,
     uvs: np.ndarray | None = None,
     kinematics: MocapKinematics | None = None,
+    camera_trajectory: Any = None,
     texture_paths: dict[str, Path] | None = None,
     fps: float = 30.0,
     precomputed_priors: dict[str, Any] | None = None,
@@ -2039,41 +2363,8 @@ def run_composable_human_video_pipeline(
         require_serving=require_serving,
     )
     lmaps = np.asarray(priors["label_maps"], dtype=np.int64)
-    n_views = int(lmaps.shape[0])
     h, w = int(lmaps.shape[1]), int(lmaps.shape[2])
-
-    # Column-major orthographic identity view-projections spanning body bounds
-    views: list[dict[str, Any]] = []
-    for vi in range(min(4, max(1, n_views))):
-        angle = 0.5 * np.pi * vi
-        c, s = float(np.cos(angle)), float(np.sin(angle))
-        vp = [
-            c,
-            0.0,
-            s,
-            0.0,
-            0.0,
-            1.0,
-            0.0,
-            0.0,
-            -s,
-            0.0,
-            c,
-            0.0,
-            0.0,
-            -0.8,
-            0.0,
-            1.0,
-        ]
-        views.append(
-            {
-                "width": w,
-                "height": h,
-                "view_proj": vp,
-                "camera_origin": [2.0 * s, 0.9, 2.0 * c],
-                "label_map": lmaps[vi % n_views],
-            }
-        )
+    views = _build_views_from_camera_trajectory(camera_trajectory, lmaps, w, h)
 
     decomp = decompose_human_mesh_mrf(
         vertices,

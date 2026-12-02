@@ -187,6 +187,7 @@ def _cmd_recon_invert_video(
                     glb_path=output_dir / "character.glb",
                     manifest_path=output_dir / "wardrobe_manifest.json",
                     kinematics=result.kinematics,
+                    camera_trajectory=result.camera_trajectory,
                     texture_paths=tex_paths or None,
                     fps=video_meta.fps,
                     precomputed_priors=precomputed_priors,
@@ -273,21 +274,34 @@ def _write_obj(
     faces: np.ndarray,
     uvs: np.ndarray | None = None,
 ) -> None:
-    """Write a simple Wavefront OBJ file."""
-    with open(path, "w", encoding="utf-8") as f:
-        f.write("# Synapse reconstructed mesh\n")
-        for v in np.asarray(vertices):
-            f.write(f"v {v[0]:.6f} {v[1]:.6f} {v[2]:.6f}\n")
-        if uvs is not None:
-            for uv in np.asarray(uvs):
-                f.write(f"vt {uv[0]:.6f} {uv[1]:.6f}\n")
-        for face in np.asarray(faces):
-            indices = [str(int(idx) + 1) for idx in face]
-            if uvs is not None:
-                face_str = " ".join(f"{idx}/{idx}" for idx in indices)
+    """Write a Wavefront OBJ file using vectorized NumPy serialization (zero Python loops)."""
+    import io
+
+    buf = io.StringIO()
+    buf.write("# Synapse reconstructed mesh\n")
+    v_arr = np.asarray(vertices, dtype=np.float64).reshape(-1, 3)
+    if v_arr.size > 0:
+        np.savetxt(buf, v_arr, fmt="v %.6f %.6f %.6f")
+    has_uv = uvs is not None and np.asarray(uvs).size > 0
+    if has_uv:
+        uv_arr = np.asarray(uvs, dtype=np.float64).reshape(-1, 2)
+        np.savetxt(buf, uv_arr, fmt="vt %.6f %.6f")
+    f_arr = np.asarray(faces, dtype=np.int64)
+    if f_arr.size > 0:
+        f1 = f_arr + 1
+        if f1.ndim == 2 and f1.shape[1] == 3:
+            if has_uv:
+                f_dup = np.repeat(f1, 2, axis=1)
+                np.savetxt(buf, f_dup, fmt="f %d/%d %d/%d %d/%d")
             else:
-                face_str = " ".join(indices)
-            f.write(f"f {face_str}\n")
+                np.savetxt(buf, f1, fmt="f %d %d %d")
+        elif f1.ndim == 2 and f1.shape[1] == 4:
+            if has_uv:
+                f_dup = np.repeat(f1, 2, axis=1)
+                np.savetxt(buf, f_dup, fmt="f %d/%d %d/%d %d/%d %d/%d")
+            else:
+                np.savetxt(buf, f1, fmt="f %d %d %d %d")
+    path.write_text(buf.getvalue(), encoding="utf-8")
 
 
 def _cmd_recon_compress_3dgs(
