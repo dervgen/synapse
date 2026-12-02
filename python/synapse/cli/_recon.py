@@ -777,6 +777,145 @@ def _cmd_recon_run_interaction_experiment(
     return payload
 
 
+def _cmd_recon_track_combat_weapons(
+    args: argparse.Namespace,
+) -> dict[str, Any]:
+    """Run RFC 0096 high-speed martial-arts motion deblur and multi-weapon 6DoF tracking CLI."""
+    from synapse.recon.combat_tracking import (
+        SUPPORTED_WEAPON_KINDS,
+        WeaponKind,
+        deblur_combat_frames,
+        estimate_multi_weapon_6dof,
+    )
+    from synapse.recon.io import load_video_frames
+
+    output_dir = Path(getattr(args, "output", "./output/combat_tracking"))
+    output_dir.mkdir(parents=True, exist_ok=True)
+    fps = float(getattr(args, "fps", 60.0))
+    subframe_factor = int(getattr(args, "subframe_factor", 2))
+    device_choice = str(getattr(args, "device", "auto"))
+    demo_mode = bool(getattr(args, "demo_sequence", False))
+
+    weapon_raw = str(getattr(args, "weapon_kinds", "") or "").strip()
+    requested_kinds: list[WeaponKind] | None = None
+    if weapon_raw:
+        parsed_kinds: list[WeaponKind] = []
+        for item in weapon_raw.split(","):
+            tok = item.strip()
+            if tok:
+                matched = next((w for w in SUPPORTED_WEAPON_KINDS if w == tok), None)
+                if matched is None:
+                    raise ContractValidationError(
+                        f"Unsupported weapon kind {tok!r}; expected one of {SUPPORTED_WEAPON_KINDS}.",
+                        agent_fix_hint="Pass valid comma-separated --weapon-kinds.",
+                    )
+                parsed_kinds.append(matched)
+        requested_kinds = parsed_kinds
+
+    if demo_mode:
+        t_cnt, h, w = 8, 64, 64
+        frames = np.zeros((t_cnt, h, w, 3), dtype=np.uint8)
+        yy, xx = np.mgrid[:h, :w]
+        for idx in range(t_cnt):
+            cx = 16 + idx * 4
+            cy = 32
+            blade = (np.abs(yy - cy) <= 2) & (xx >= cx - 8) & (xx <= cx + 10)
+            frames[idx, blade] = np.array([235, 240, 245], dtype=np.uint8)
+        ts = np.arange(t_cnt, dtype=np.float32) / max(fps, 1.0)
+        keypoints: dict[str, Any] = {}
+        for k_i, wkind in enumerate(SUPPORTED_WEAPON_KINDS):
+            angle = ts * (2.5 + 0.3 * k_i)
+            hilt = np.stack(
+                [0.2 * np.cos(angle) + k_i * 0.4, np.full(t_cnt, 1.2, dtype=np.float32), 0.2 * np.sin(angle)],
+                axis=1,
+            )
+            tip = hilt + np.stack([0.8 * np.cos(angle + 0.4), np.full(t_cnt, 0.3, dtype=np.float32), 0.8 * np.sin(angle + 0.4)], axis=1)
+            keypoints[wkind] = {
+                "hilt": hilt.tolist(),
+                "tip": tip.tolist(),
+                "confidence": [0.95] * t_cnt,
+            }
+    else:
+        video_raw = getattr(args, "video", None)
+        if not video_raw:
+            raise AssetNotFoundError(
+                "Missing required '--video' argument for track-combat-weapons.",
+                agent_fix_hint="Pass '--video <path>' or use '--demo-sequence' for synthetic martial-arts validation.",
+            )
+        vid_path = Path(str(video_raw))
+        if not vid_path.exists():
+            raise AssetNotFoundError(
+                f"Video file not found: {video_raw!r}",
+                agent_fix_hint="Provide existing '--video <path>'.",
+            )
+        frames, vid_meta = load_video_frames(vid_path)
+        if vid_meta.fps > 0:
+            fps = float(vid_meta.fps)
+
+        kp_raw = getattr(args, "keypoints_json", None)
+        if not kp_raw:
+            raise ContractValidationError(
+                "Missing required '--keypoints-json' for combat weapon tracking (NEG-133-02).",
+                agent_fix_hint="Provide '--keypoints-json <path>' with weapon hilt/tip/confidence tracks.",
+            )
+        kp_path = Path(str(kp_raw))
+        if not kp_path.is_file():
+            raise AssetNotFoundError(
+                f"Keypoints JSON not found: {kp_raw!r}",
+                agent_fix_hint="Provide valid '--keypoints-json <path>'.",
+            )
+        keypoints = json.loads(kp_path.read_text(encoding="utf-8"))
+
+    blur_kernel: np.ndarray | None = None
+    kernel_raw = getattr(args, "blur_kernel_json", None)
+    if kernel_raw:
+        k_path = Path(str(kernel_raw))
+        if not k_path.is_file():
+            raise AssetNotFoundError(
+                f"Blur kernel JSON not found: {kernel_raw!r}",
+                agent_fix_hint="Provide valid '--blur-kernel-json <path>'.",
+            )
+        blur_kernel = np.asarray(json.loads(k_path.read_text(encoding="utf-8")), dtype=np.float32)
+
+    deblur_res = deblur_combat_frames(
+        frames,
+        blur_kernel=blur_kernel,
+        device=device_choice,
+    )
+    track_res = estimate_multi_weapon_6dof(
+        deblur_res.frames,
+        keypoints,
+        weapon_kinds=requested_kinds,
+        fps=fps,
+        subframe_factor=subframe_factor,
+    )
+
+    tracks_path = output_dir / "combat_weapon_tracks.json"
+    tracks_path.write_text(json.dumps(track_res.to_dict(), indent=2), encoding="utf-8")
+
+    summary_tracks = {
+        k: {
+            "subframe_count": int(v.poses_se3.shape[0]),
+            "is_continuous": bool(v.is_continuous),
+            "max_position_jump_m": float(v.max_position_jump_m),
+            "max_angular_jump_deg": float(v.max_angular_jump_deg),
+            "peak_tip_speed_mps": float(v.peak_tip_speed_mps),
+        }
+        for k, v in track_res.tracks.items()
+    }
+    return {
+        "status": "ok",
+        "output_dir": str(output_dir),
+        "tracks_json": str(tracks_path),
+        "deblur": deblur_res.to_dict(),
+        "fps": track_res.fps,
+        "subframe_factor": track_res.subframe_factor,
+        "used_aether_c2": track_res.used_aether_c2,
+        "weapon_count": len(track_res.tracks),
+        "tracks_summary": summary_tracks,
+    }
+
+
 def register_recon_subparser(
     subparsers: argparse._SubParsersAction,  # type: ignore[type-arg]
     json_parent: argparse.ArgumentParser | None = None,
@@ -1072,6 +1211,62 @@ def register_recon_subparser(
         default=30.0,
         help="Sequence frame rate (default: 30.0)",
     )
+
+    recon_combat = recon_sub.add_parser(
+        "track-combat-weapons",
+        help="Run RFC 0096 high-speed combat motion deblur and multi-weapon 6DoF tracking",
+        parents=parents,
+    )
+    recon_combat.add_argument(
+        "--video",
+        default=None,
+        help="Input .npy/.mp4 martial-arts video frames",
+    )
+    recon_combat.add_argument(
+        "--keypoints-json",
+        default=None,
+        help="JSON file mapping weapon kind to hilt/tip/confidence arrays",
+    )
+    recon_combat.add_argument(
+        "--blur-kernel-json",
+        default=None,
+        help="Optional 2D PSF blur kernel JSON override",
+    )
+    recon_combat.add_argument(
+        "--weapon-kinds",
+        default="",
+        help="Comma-separated weapon kinds (sword,flexible_sword,spear,nunchaku,firearm)",
+    )
+    recon_combat.add_argument(
+        "--fps",
+        type=float,
+        default=60.0,
+        help="Source camera FPS (default: 60.0)",
+    )
+    recon_combat.add_argument(
+        "--subframe-factor",
+        type=int,
+        default=2,
+        help="Sub-frame temporal resampling factor (default: 2)",
+    )
+    recon_combat.add_argument(
+        "--device",
+        choices=["auto", "cuda", "cpu"],
+        default="auto",
+        help="Execution device for directional deblurring",
+    )
+    recon_combat.add_argument(
+        "--demo-sequence",
+        action="store_true",
+        default=False,
+        help="Run on built-in synthetic blurred martial-arts sequence with 5 weapons",
+    )
+    recon_combat.add_argument(
+        "--output",
+        "-o",
+        default="./output/combat_tracking",
+        help="Output directory for combat weapon tracks",
+    )
     return cast(argparse.ArgumentParser, recon_parser)
 
 
@@ -1128,6 +1323,13 @@ def dispatch_recon(
     elif recon_cmd == "run-interaction-experiment":
         return _run_with_json_mode(
             _cmd_recon_run_interaction_experiment,
+            parsed,
+            json_mode,
+            trace_ctx,
+        )
+    elif recon_cmd == "track-combat-weapons":
+        return _run_with_json_mode(
+            _cmd_recon_track_combat_weapons,
             parsed,
             json_mode,
             trace_ctx,
