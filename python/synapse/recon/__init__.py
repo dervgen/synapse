@@ -12,10 +12,12 @@ from synapse.recon.backend import (
     get_recon_backend,
 )
 from synapse.recon.composable_human import (
+    ARKIT52_BLENDSHAPE_NAMES,
     HUMANOID_SKELETON_SPEC,
     WEARABLE_PART_LABEL_MAP,
     WEARABLE_SLOT_DEFAULTS,
     ComposableHumanExportReport,
+    build_arkit52_morph_targets,
     build_default_humanoid_skeleton,
     build_walk_animation_clip,
     compute_rigid_humanoid_skinning,
@@ -31,6 +33,14 @@ from synapse.recon.delight import (
     delight,
     delight_multiview_albedo,
     evaluate_spherical_harmonics_basis,
+)
+from synapse.recon.flow_ingest import (
+    ContentPolicyState,
+    FlowIngestResult,
+    assign_dual_tone_actor_reid,
+    classify_content_policy,
+    detect_shot_cuts,
+    ingest_performance_video,
 )
 from synapse.recon.geometry import (
     check_degenerate_faces,
@@ -75,6 +85,10 @@ from synapse.recon.gs_quantizer import (
     quantize_3dgs,
     render_3dgs_preview,
 )
+from synapse.recon.interaction_solver import (
+    InteractionSolveResult,
+    solve_multi_actor_interaction,
+)
 from synapse.recon.io import (
     VideoMetadata,
     export_recon_fgpp_sequence,
@@ -92,6 +106,11 @@ from synapse.recon.multiview import (
     select_adaptive_keyframes,
 )
 from synapse.recon.pipeline import ReconPipeline
+from synapse.recon.tactile_solver import (
+    TactilePhase,
+    TactileSequenceResult,
+    solve_tactile_contact_sequence,
+)
 from synapse.recon.tracking import (
     anchor_metric_scale,
     solve_camera_trajectory,
@@ -150,15 +169,28 @@ __all__ = [
     "TrellisReconstructionAdapter",
     "UsdPackageSpec",
     "UsdPackageValidationResult",
+    "ARKIT52_BLENDSHAPE_NAMES",
     "ComposableHumanExportReport",
+    "ContentPolicyState",
+    "FlowIngestResult",
     "HUMANOID_SKELETON_SPEC",
+    "InteractionSolveResult",
+    "TactilePhase",
+    "TactileSequenceResult",
     "WEARABLE_PART_LABEL_MAP",
     "WEARABLE_SLOT_DEFAULTS",
     "VideoMetadata",
     "anchor_metric_scale",
+    "assign_dual_tone_actor_reid",
     "blend_multiview_seams",
+    "build_arkit52_morph_targets",
     "build_rfc0058_usda",
+    "classify_content_policy",
+    "detect_shot_cuts",
     "get_recon_backend",
+    "ingest_performance_video",
+    "solve_multi_actor_interaction",
+    "solve_tactile_contact_sequence",
     "check_degenerate_faces",
     "check_manifold",
     "check_self_intersections",
