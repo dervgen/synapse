@@ -25,10 +25,13 @@ from dervgen_serving.adapters import (
 from dervgen_serving.cas import resolve_cas_dir
 from dervgen_serving.schemas import (
     SERVING_SERVICES,
+    STUDIO_MODEL_PROFILES,
     ServingJobStatus,
     ServingRequest,
     ServingResponse,
 )
+from dervgen_serving.studio_adapters import ModelWeightsInvalidError
+from dervgen_serving.vram_manager import VRAMBudgetManager
 
 logger = logging.getLogger("dervgen_serving.server")
 
@@ -64,10 +67,62 @@ class ServingEngine:
         self._lock = threading.Lock()
         self._jobs: OrderedDict[str, ServingJobStatus] = OrderedDict()
         self._idempotency: OrderedDict[tuple[str, str], dict[str, Any]] = OrderedDict()
+        self.vram_manager = VRAMBudgetManager(max_vram_gb=22.5)
         self._executor = ThreadPoolExecutor(
             max_workers=max(1, max_workers),
             thread_name_prefix="dervgen-serving",
         )
+
+    def list_models(self) -> dict[str, Any]:
+        """Return ModelProfileV1 registry plus live VRAMBudgetManager slot status (RFC 0099)."""
+        models = [p.model_dump() for p in STUDIO_MODEL_PROFILES.values()]
+        return {
+            "status": "ok",
+            "models": models,
+            "count": len(models),
+            "vram": self.vram_manager.snapshot(),
+        }
+
+    def stream_job_events(
+        self,
+        service: str,
+        payload: dict[str, Any],
+    ) -> tuple[int, list[dict[str, Any]]]:
+        """Execute a job and return ordered NDJSON progress frames for POST /v1/{service}/jobs?stream=ndjson."""
+        t0 = time.perf_counter()
+        events: list[dict[str, Any]] = [
+            {
+                "stage": "queued",
+                "pct": 10,
+                "elapsed_ms": int((time.perf_counter() - t0) * 1000),
+                "vram_used_gb": self.vram_manager.used_vram_gb(),
+                "preview_path": None,
+            }
+        ]
+        code, resp = self.infer(service, payload)
+        elapsed_ms = int((time.perf_counter() - t0) * 1000)
+        if code >= 400:
+            events.append(
+                {
+                    "stage": "failed",
+                    "pct": 100,
+                    "elapsed_ms": elapsed_ms,
+                    "vram_used_gb": self.vram_manager.used_vram_gb(),
+                    "error_code": resp.get("error_code", "ERR_SERVING_FAILED"),
+                    "error_message": resp.get("error_message", ""),
+                }
+            )
+            return code, events
+        events.append(
+            {
+                "stage": "completed",
+                "pct": 100,
+                "elapsed_ms": elapsed_ms,
+                "vram_used_gb": self.vram_manager.used_vram_gb(),
+                "outputs": resp.get("outputs", {}),
+            }
+        )
+        return int(HTTPStatus.OK), events
 
     def close(self) -> None:
         """Shutdown background worker pool cleanly."""
@@ -139,6 +194,7 @@ class ServingEngine:
                 error_message=f"{exc} Hint: {exc.agent_fix_hint}",
                 elapsed_seconds=elapsed,
             ).model_dump()
+            body["error_code"] = getattr(exc, "error_code", "ERR_MODEL_WEIGHTS_INVALID")
             return int(HTTPStatus.SERVICE_UNAVAILABLE), body
         except Exception as exc:
             elapsed = time.monotonic() - t0
@@ -282,11 +338,22 @@ class _ServingRequestHandler(BaseHTTPRequestHandler):
             raise ValueError("JSON body must be an object.")
         return parsed
 
+    def _send_ndjson(self, status_code: int, events: list[dict[str, Any]]) -> None:
+        raw = "".join(json.dumps(ev) + "\n" for ev in events).encode("utf-8")
+        self.send_response(status_code)
+        self.send_header("Content-Type", "application/x-ndjson; charset=utf-8")
+        self.send_header("Content-Length", str(len(raw)))
+        self.end_headers()
+        self.wfile.write(raw)
+
     def do_GET(self) -> None:
-        """Handle ``GET /healthz`` and ``GET /v1/jobs/{job_id}``."""
+        """Handle ``GET /healthz``, ``GET /v1/models``, and ``GET /v1/jobs/{job_id}``."""
         path = self.path.split("?", 1)[0].rstrip("/") or "/"
         if path in ("/healthz", "/health"):
             self._send_json(int(HTTPStatus.OK), self.server.engine.health())
+            return
+        if path == "/v1/models":
+            self._send_json(int(HTTPStatus.OK), self.server.engine.list_models())
             return
         if path.startswith("/v1/jobs/"):
             job_id = path[len("/v1/jobs/") :].strip()
@@ -299,8 +366,9 @@ class _ServingRequestHandler(BaseHTTPRequestHandler):
         self._send_json(int(HTTPStatus.NOT_FOUND), {"error": f"Unknown path: {path}"})
 
     def do_POST(self) -> None:
-        """Handle ``POST /v1/{service}`` and ``POST /v1/{service}/jobs``."""
-        path = self.path.split("?", 1)[0].rstrip("/")
+        """Handle ``POST /v1/{service}`` and ``POST /v1/{service}/jobs[?stream=ndjson]``."""
+        path_only, _, query = self.path.partition("?")
+        path = path_only.rstrip("/")
         if not path.startswith("/v1/"):
             self._send_json(int(HTTPStatus.NOT_FOUND), {"error": f"Unknown path: {path}"})
             return
@@ -323,6 +391,10 @@ class _ServingRequestHandler(BaseHTTPRequestHandler):
             self._send_json(code, resp)
             return
         if len(parts) == 2 and parts[1] == "jobs":
+            if "stream=ndjson" in query:
+                code, events = self.server.engine.stream_job_events(parts[0], body)
+                self._send_ndjson(code, events)
+                return
             code, resp = self.server.engine.submit_job(parts[0], body)
             self._send_json(code, resp)
             return

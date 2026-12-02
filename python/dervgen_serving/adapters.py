@@ -1014,6 +1014,14 @@ _ADAPTER_CLASSES: dict[str, type[BaseServingAdapter]] = {
 }
 
 
+def _ensure_studio_adapters_registered() -> None:
+    if "trellis2" in _ADAPTER_CLASSES:
+        return
+    from dervgen_serving.studio_adapters import STUDIO_ADAPTER_CLASSES
+
+    _ADAPTER_CLASSES.update(STUDIO_ADAPTER_CLASSES)
+
+
 def get_adapter(
     service: str,
     *,
@@ -1022,6 +1030,7 @@ def get_adapter(
     runner: RunnerCallable | None = None,
 ) -> BaseServingAdapter:
     """Instantiate a registered service adapter by normalized name."""
+    _ensure_studio_adapters_registered()
     key = service.strip().lower()
     cls = _ADAPTER_CLASSES.get(key)
     if cls is None:
@@ -1037,6 +1046,7 @@ def build_default_adapters(
     allow_mock: bool = False,
 ) -> dict[str, BaseServingAdapter]:
     """Instantiate either a single selected adapter or all registered adapters."""
+    _ensure_studio_adapters_registered()
     if service.strip():
         key = service.strip().lower()
         return {key: get_adapter(key, cas_dir=cas_dir, allow_mock=allow_mock)}
