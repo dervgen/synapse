@@ -211,3 +211,99 @@ def test_small_accessories_roi_vs_vault_and_require_serving_fail_closed(
             require_serving=True,
         )
     assert exc.value.exit_code == 30
+
+
+def test_pr136_06_morph_subv_parity_toksvig_trellis_merge_foot_ik_and_neg13606(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """G136-06 & NEG-136-06: per-SubMesh morph count == subV, 19 MaterialCategory, Toksvig/wrinkle, TRELLIS merge, FootIK, no silent swallow."""
+    import aether_geo
+    from synapse.recon.composable_human import (
+        MATERIAL_CATEGORY_NAMES,
+        build_default_humanoid_skeleton,
+        build_walk_animation_clip,
+        export_composable_human_glb,
+    )
+
+    # 1. All 19 MaterialCategory names aligned 1:1 with aether/asset_ir/material_ir.h
+    assert len(MATERIAL_CATEGORY_NAMES) == 19
+    assert MATERIAL_CATEGORY_NAMES[7] == "WoodVarnished"
+    assert MATERIAL_CATEGORY_NAMES[13] == "NailKeratin"
+    assert MATERIAL_CATEGORY_NAMES[15] == "KnitSweater"
+    assert MATERIAL_CATEGORY_NAMES[16] == "LingerieLace"
+    assert MATERIAL_CATEGORY_NAMES[17] == "NacreHornButton"
+    assert MATERIAL_CATEGORY_NAMES[18] == "ScreenDisplay"
+
+    # 2. Multi-joint FootIK walk animation clip emits >1 joint channel (pelvis + legs)
+    skel = build_default_humanoid_skeleton()
+    clip = build_walk_animation_clip(skel)
+    assert len(clip[0]["channels"]) >= 5
+
+    # 3. Multi-SubMesh GLB with 65-bone + ARKit52 morph targets: every primitive morph count == subV
+    prim = aether_geo.create_primitive_mesh("sphere", radius=0.45)
+    verts = np.asarray(prim["vertices"], dtype=np.float64) * np.array([0.8, 1.8, 0.6]) + np.array([0.0, 0.85, 0.0])
+    faces = np.asarray(prim["faces"], dtype=np.int32)
+    norms = np.asarray(prim["normals"], dtype=np.float64)
+    uvs = np.asarray(prim["uvs"], dtype=np.float64)
+    out_glb = tmp_path / "multi_submesh_morph.glb"
+    rep = export_composable_human_glb(
+        glb_path=out_glb,
+        vertices=verts,
+        faces=faces,
+        normals=norms,
+        uvs=uvs,
+        include_arkit52_morphs=True,
+        auto_synth_skinning=True,
+    )
+    summary = inspect_glb_summary(rep.glb_path)
+    assert summary["submesh_count"] >= 2
+    assert summary["morph_target_count"] == 52
+    assert summary["morph_target_counts_match_primitives"] is True
+
+    # 4. TRELLIS refined accessory mesh IS merged into vertices/submeshes AND non-zero toksvig/wrinkle
+    h, w = 16, 16
+    lmap = np.full((h, w), 5, dtype=np.int64)
+    vp = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, -0.85, 0, 1]
+    views = [{"width": w, "height": h, "view_proj": vp, "camera_origin": [0.0, 0.85, 2.0], "label_map": lmap}]
+    rois = [{"label": "brooch", "bbox": [6.0, 6.0, 10.0, 10.0], "score": 0.92, "short_side_px": 4.0}]
+
+    brooch_mesh = {
+        "vertices": np.array([[0.0, 1.2, 0.25], [0.02, 1.2, 0.25], [0.01, 1.22, 0.25]], dtype=np.float64),
+        "faces": np.array([[0, 1, 2]], dtype=np.int32),
+        "normals": np.array([[0.0, 0.0, 1.0], [0.0, 0.0, 1.0], [0.0, 0.0, 1.0]], dtype=np.float64),
+        "uvs": np.array([[0.0, 0.0], [1.0, 0.0], [0.5, 1.0]], dtype=np.float64),
+    }
+    decomp = decompose_human_mesh_mrf(
+        verts,
+        faces,
+        views,
+        normals=norms,
+        uvs=uvs,
+        roi_boxes=rois,
+        complete_body_skin=True,
+        push_out_shells=True,
+        trellis_fn=lambda _b: brooch_mesh,
+    )
+    assert any(sm["name"] == "brooch" for sm in decomp["submeshes"])
+    assert all(m["toksvig_variance"] > 0.0 for m in decomp["materials"])
+    assert all("wrinkleTensionWeight" in m and m["wrinkleTensionWeight"] > 0.0 for m in decomp["materials"])
+
+    # 5. NEG-136-06: push_out_shell_layers failure and trellis_fn exception MUST propagate (zero silent pass)
+    with pytest.raises(RuntimeError, match="trellis boom"):
+        decompose_human_mesh_mrf(
+            verts,
+            faces,
+            views,
+            normals=norms,
+            uvs=uvs,
+            roi_boxes=rois,
+            trellis_fn=lambda _b: (_ for _ in ()).throw(RuntimeError("trellis boom")),
+        )
+
+    def _boom_push(*_args: Any, **_kwargs: Any) -> dict[str, Any]:
+        raise RuntimeError("push_out_shell_layers forced failure")
+
+    monkeypatch.setattr(aether_geo, "push_out_shell_layers", _boom_push)
+    with pytest.raises(RuntimeError, match="push_out_shell_layers forced failure"):
+        decompose_human_mesh_mrf(verts, faces, views, normals=norms, uvs=uvs, push_out_shells=True)
