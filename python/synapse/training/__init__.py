@@ -82,6 +82,23 @@ from synapse.training.trainer import (
     LoRATrainConfig,
     StatelessLoRATrainer,
 )
+from synapse.training.ui_causal_distillation import (
+    ALLOWED_CAUSAL_TRIGGERS,
+    ALLOWED_PROVENANCES,
+    COLAB_EPHEMERAL_WORKDIR,
+    COLAB_RCLONE_TEMP_CONF,
+    DRIVE_UI_DISTILLATION_ROOT,
+    SCHEMA_VERSION_V3,
+    CausalRationaleRecord,
+    HumanAuditDecision,
+    UiCausalGroupRecord,
+    UiDistillationPackageStats,
+    UiDistillationPackager,
+    VlmCausalBacktranslator,
+    apply_human_audit_promotions,
+    build_colab_distillation_plan,
+    sanitize_distillation_text,
+)
 
 __all__ = [
     "CATEGORY_DEFAULT_TARGETS",
@@ -137,4 +154,19 @@ __all__ = [
     "CorpusProvenanceRecord",
     "ExternalCorpusIngestor",
     "list_supported_external_sources",
+    "ALLOWED_CAUSAL_TRIGGERS",
+    "ALLOWED_PROVENANCES",
+    "COLAB_EPHEMERAL_WORKDIR",
+    "COLAB_RCLONE_TEMP_CONF",
+    "DRIVE_UI_DISTILLATION_ROOT",
+    "SCHEMA_VERSION_V3",
+    "CausalRationaleRecord",
+    "HumanAuditDecision",
+    "UiCausalGroupRecord",
+    "UiDistillationPackageStats",
+    "UiDistillationPackager",
+    "VlmCausalBacktranslator",
+    "apply_human_audit_promotions",
+    "build_colab_distillation_plan",
+    "sanitize_distillation_text",
 ]
