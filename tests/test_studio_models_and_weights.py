@@ -15,7 +15,11 @@ import numpy as np
 from dervgen_serving.adapters import get_adapter
 from dervgen_serving.schemas import SERVING_SERVICES, STUDIO_MODEL_PROFILES, decode_ndarray
 from dervgen_serving.server import ServingEngine, create_http_server
-from dervgen_serving.studio_adapters import ModelWeightsInvalidError, validate_finite_mesh
+from dervgen_serving.studio_adapters import (
+    ModelWeightsInvalidError,
+    depth_map_to_watertight_mesh,
+    validate_finite_mesh,
+)
 
 
 class TestStudioModelsAndWeights(unittest.TestCase):
@@ -112,6 +116,28 @@ class TestStudioModelsAndWeights(unittest.TestCase):
             finally:
                 srv.shutdown()
                 srv.server_close()
+
+    def test_pretrained_dir_rejects_empty_config_and_depth_lift_watertight(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            cas = Path(tmp)
+            # Config without real weight blob must NOT mark weights_ready() (NEG-099-01)
+            empty_dir = cas / "flux"
+            empty_dir.mkdir(parents=True)
+            (empty_dir / "model_index.json").write_text("{}", encoding="utf-8")
+            adp = get_adapter("flux", cas_dir=cas, allow_mock=False)
+            self.assertFalse(adp.weights_ready())
+
+            # Adding a valid >1KB safetensors/bin blob marks pretrained dir ready
+            (empty_dir / "model.safetensors").write_bytes(b"\x01" * 2048)
+            self.assertTrue(adp.weights_ready())
+
+        # Vectorized depth-to-mesh lifting produces a closed finite triangle mesh
+        yy, xx = np.mgrid[0:64, 0:64]
+        depth = np.exp(-(((xx - 32.0) ** 2 + (yy - 32.0) ** 2) / 256.0)).astype(np.float32)
+        verts, faces = depth_map_to_watertight_mesh(depth, grid_res=16)
+        validate_finite_mesh(verts, faces)
+        self.assertEqual(verts.shape, (16 * 16 * 2, 3))
+        self.assertGreater(faces.shape[0], 900)
 
 
 if __name__ == "__main__":
