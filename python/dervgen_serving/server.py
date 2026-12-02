@@ -6,6 +6,7 @@ import argparse
 import json
 import logging
 import os
+import sys
 import threading
 import time
 import uuid
@@ -378,6 +379,11 @@ def _parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         action="store_true",
         help="Enable schema-valid synthetic outputs when GPU/CAS weights are absent (test only).",
     )
+    parser.add_argument(
+        "--check-weights",
+        action="store_true",
+        help="Verify CAS weights for active services and exit 0 (ready) or 30 (unavailable).",
+    )
     return parser.parse_args(argv)
 
 
@@ -386,6 +392,34 @@ def main(argv: list[str] | None = None) -> int:
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
     args = _parse_args(argv)
     cas_path = Path(args.cas_dir) if args.cas_dir else None
+    if bool(args.check_weights):
+        engine = ServingEngine(
+            cas_dir=cas_path,
+            service_filter=args.service,
+            allow_mock=bool(args.allow_mock),
+        )
+        try:
+            health = engine.health()
+            missing = [k for k, ok in sorted(health["weights_ready"].items()) if not ok]
+            ready = len(missing) == 0
+            exit_code = 0 if (ready or bool(args.allow_mock)) else 30
+            sys.stdout.write(
+                json.dumps(
+                    {
+                        "status": "ok" if exit_code == 0 else "error",
+                        "exit_code": exit_code,
+                        "cas_dir": health["cas_dir"],
+                        "missing_services": missing,
+                        "weights_ready": health["weights_ready"],
+                    }
+                )
+                + "\n"
+            )
+            sys.stdout.flush()
+            return exit_code
+        finally:
+            engine.close()
+
     server = create_http_server(
         args.host,
         args.port,

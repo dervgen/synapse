@@ -5,9 +5,16 @@ from __future__ import annotations
 from dervgen_serving.adapters import (
     AdapterMetadata,
     BaseServingAdapter,
+    BuddiAdapter,
+    DeclothAdapter,
+    GvhmrAdapter,
+    HamerAdapter,
     HumanParsingAdapter,
+    MultiHmrAdapter,
+    MvAdapterTextureAdapter,
     SAM2Adapter,
     ServiceWeightsUnavailableError,
+    SmirkAdapter,
     TrellisAdapter,
     UnirigAdapter,
     WhamAdapter,
@@ -22,6 +29,7 @@ from dervgen_serving.cas import (
     verify_blob_sha256,
 )
 from dervgen_serving.schemas import (
+    ARKIT52_NAMES,
     SERVING_SERVICES,
     WEARABLE_PART_LABELS,
     ServingJobStatus,
@@ -32,15 +40,22 @@ from dervgen_serving.schemas import (
 )
 from dervgen_serving.server import ServingEngine, ServingHTTPServer, create_http_server
 
-__version__ = "0.1.0"
+__version__ = "0.2.0"
 
 __all__ = [
+    "ARKIT52_NAMES",
     "DEFAULT_CAS_DIR",
     "SERVING_SERVICES",
     "WEARABLE_PART_LABELS",
     "AdapterMetadata",
     "BaseServingAdapter",
+    "BuddiAdapter",
+    "DeclothAdapter",
+    "GvhmrAdapter",
+    "HamerAdapter",
     "HumanParsingAdapter",
+    "MultiHmrAdapter",
+    "MvAdapterTextureAdapter",
     "SAM2Adapter",
     "ServiceWeightsUnavailableError",
     "ServingEngine",
@@ -48,6 +63,7 @@ __all__ = [
     "ServingJobStatus",
     "ServingRequest",
     "ServingResponse",
+    "SmirkAdapter",
     "TrellisAdapter",
     "UnirigAdapter",
     "WhamAdapter",
