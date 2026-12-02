@@ -39,21 +39,34 @@ from dervgen_serving.schemas import (
     encode_ndarray,
 )
 from dervgen_serving.server import ServingEngine, ServingHTTPServer, create_http_server
+from dervgen_serving.vram_manager import (
+    GPU_BUDGET_PROFILES,
+    GpuBudgetProfile,
+    InsufficientVramError,
+    LoadedModelSlot,
+    VRAMBudgetManager,
+    VramBusyRetryError,
+    ephemeral_rclone_config,
+)
 
 __version__ = "0.2.0"
 
 __all__ = [
     "ARKIT52_NAMES",
     "DEFAULT_CAS_DIR",
+    "GPU_BUDGET_PROFILES",
     "SERVING_SERVICES",
     "WEARABLE_PART_LABELS",
     "AdapterMetadata",
     "BaseServingAdapter",
     "BuddiAdapter",
     "DeclothAdapter",
+    "GpuBudgetProfile",
     "GvhmrAdapter",
     "HamerAdapter",
     "HumanParsingAdapter",
+    "InsufficientVramError",
+    "LoadedModelSlot",
     "MultiHmrAdapter",
     "MvAdapterTextureAdapter",
     "SAM2Adapter",
@@ -66,6 +79,8 @@ __all__ = [
     "SmirkAdapter",
     "TrellisAdapter",
     "UnirigAdapter",
+    "VRAMBudgetManager",
+    "VramBusyRetryError",
     "WhamAdapter",
     "__version__",
     "build_default_adapters",
@@ -73,6 +88,7 @@ __all__ = [
     "create_http_server",
     "decode_ndarray",
     "encode_ndarray",
+    "ephemeral_rclone_config",
     "get_adapter",
     "resolve_cas_blob",
     "resolve_cas_dir",
