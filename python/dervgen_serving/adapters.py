@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import importlib
 import os
 from abc import ABC, abstractmethod
@@ -13,6 +14,11 @@ from typing import Any
 import numpy as np
 
 from dervgen_serving.cas import resolve_cas_blob, resolve_cas_dir
+from dervgen_serving.neural_models import (
+    build_adapter_module,
+    export_reference_checkpoint,
+    validate_strict_state_dict,
+)
 from dervgen_serving.schemas import (
     ARKIT52_NAMES,
     WEARABLE_PART_LABELS,
@@ -27,6 +33,7 @@ class ServiceWeightsUnavailableError(RuntimeError):
     """Raised when real model weights/CAS artifacts are unavailable and mock mode is off."""
 
     exit_code: int = 30
+    error_code: str = "ERR_MODEL_WEIGHTS_INVALID"
 
     def __init__(self, message: str, *, agent_fix_hint: str = "") -> None:
         super().__init__(message)
@@ -64,22 +71,25 @@ def _decode_frames_input(inputs: dict[str, Any]) -> np.ndarray:
     return arr
 
 
-def _extract_weight_scalar(state: dict[str, Any], key: str, default: float) -> float:
-    """Safely summarize a loaded tensor or scalar entry into a finite float modulation factor."""
-    val = state.get(key)
-    if val is None:
-        return default
-    try:
-        if hasattr(val, "detach"):
-            t = val.detach().float()
-            return float(t.mean().item()) if t.numel() > 0 else default
-        return float(val)
-    except Exception:
-        return default
+def _frames_to_nchw_tensor(torch_mod: Any, frames: np.ndarray, device: Any) -> Any:
+    """Convert ``(T, H, W, C)`` numpy frames to float32 ``(T, 3, H, W)`` in ``[0, 1]``."""
+    arr = np.asarray(frames, dtype=np.float32)
+    if arr.max(initial=0.0) > 1.5:
+        arr = arr / 255.0
+    if arr.ndim == 3:
+        arr = arr[None, ...]
+    if arr.shape[-1] == 1:
+        arr = np.repeat(arr, 3, axis=-1)
+    elif arr.shape[-1] > 3:
+        arr = arr[..., :3]
+    elif arr.shape[-1] == 2:
+        arr = np.concatenate([arr, arr[..., :1]], axis=-1)
+    nchw = np.ascontiguousarray(np.transpose(arr, (0, 3, 1, 2)))
+    return torch_mod.from_numpy(nchw).to(device=device, dtype=torch_mod.float32)
 
 
 def _build_body_parsing_grid(h: int, w: int) -> np.ndarray:
-    """Build deterministic 15-class humanoid apparel layout priors."""
+    """Build deterministic 15-class humanoid apparel layout priors (synthetic test mode only)."""
     y_rel = np.linspace(0.0, 1.0, h, dtype=np.float32)[:, None]
     x_rel = np.linspace(-1.0, 1.0, w, dtype=np.float32)[None, :]
     body_col = np.abs(x_rel) <= 0.35
@@ -180,7 +190,10 @@ class BaseServingAdapter(ABC):
             ) from exc
 
         if isinstance(raw_state, dict):
-            state = dict(raw_state)
+            if "state_dict" in raw_state and isinstance(raw_state["state_dict"], dict):
+                state = dict(raw_state["state_dict"])
+            else:
+                state = dict(raw_state)
         elif hasattr(raw_state, "state_dict"):
             state = dict(raw_state.state_dict())
         else:
@@ -200,6 +213,54 @@ class BaseServingAdapter(ABC):
             else:
                 moved[str(k)] = v
         return device, moved
+
+    def _load_strict_model(self, torch_mod: Any) -> tuple[Any, Any]:
+        """Load and strictly validate a real ``torch.nn.Module`` checkpoint (NEG-136-01)."""
+        weight_path = self._find_weight_file()
+        if weight_path is None:
+            raise ServiceWeightsUnavailableError(
+                f"Weights unavailable for serving service '{self.meta.service_name}' "
+                f"(model_repo={self.meta.model_repo}, cas_dir={self.cas_dir}).",
+                agent_fix_hint=(
+                    "Materialize real PyTorch nn.Module state_dict under "
+                    f"{self.cas_dir / self.meta.service_name}/model.pt."
+                ),
+            )
+        mtime_ns = weight_path.stat().st_mtime_ns
+        if (
+            isinstance(self._model_handle, tuple)
+            and len(self._model_handle) == 4
+            and self._model_handle[0] == weight_path
+            and self._model_handle[1] == mtime_ns
+        ):
+            return self._model_handle[2], self._model_handle[3]
+
+        device, state = self._load_torch_weights(torch_mod)
+        val_errors = validate_strict_state_dict(state, self.meta.service_name)
+        if val_errors:
+            raise ServiceWeightsUnavailableError(
+                f"ERR_MODEL_WEIGHTS_INVALID: checkpoint '{weight_path}' rejected for "
+                f"'{self.meta.service_name}': {'; '.join(val_errors)}",
+                agent_fix_hint=(
+                    "Scalar-stub, NaN/Inf, and all-zero checkpoints are forbidden (NEG-136-01). "
+                    "Provide a full architecture state_dict matching build_adapter_module()."
+                ),
+            )
+        model = build_adapter_module(self.meta.service_name, torch_mod=torch_mod).to(device)
+        try:
+            model.load_state_dict(state, strict=True)
+        except Exception as exc:
+            raise ServiceWeightsUnavailableError(
+                f"ERR_MODEL_WEIGHTS_INVALID: strict=True state_dict validation failed for "
+                f"'{self.meta.service_name}' from '{weight_path}': {exc}",
+                agent_fix_hint=(
+                    "Checkpoint keys and tensor shapes must strictly match "
+                    f"build_adapter_module('{self.meta.service_name}')."
+                ),
+            ) from exc
+        model.eval()
+        self._model_handle = (weight_path, mtime_ns, device, model)
+        return device, model
 
     def infer(self, inputs: dict[str, Any], params: dict[str, Any]) -> dict[str, Any]:
         """Run custom runner, loaded weights, or fail closed unless mock mode is enabled."""
@@ -250,7 +311,7 @@ class SAM2Adapter(BaseServingAdapter):
 
     def _infer_torch(self, inputs: dict[str, Any], params: dict[str, Any]) -> dict[str, Any]:
         torch = importlib.import_module("torch")
-        device, state = self._load_torch_weights(torch)
+        device, model = self._load_strict_model(torch)
         frames = _decode_frames_input(inputs)
         t, h, w = int(frames.shape[0]), int(frames.shape[1]), int(frames.shape[2])
         prompts = inputs.get("prompts") or params.get("prompts") or []
@@ -263,29 +324,32 @@ class SAM2Adapter(BaseServingAdapter):
                 cy = float(max(0, min(h - 1, int(pt[1]))))
 
         with torch.no_grad():
-            f_t = torch.from_numpy(frames.astype(np.float32) / 255.0).to(device)
-            luma = f_t.mean(dim=-1)  # (T, H, W)
-            gain = max(0.25, abs(_extract_weight_scalar(state, "mask_threshold", 0.5)))
-            yy = torch.arange(h, device=device, dtype=torch.float32).view(1, h, 1)
-            xx = torch.arange(w, device=device, dtype=torch.float32).view(1, 1, w)
-            dist = ((xx - cx) / max(1.0, w / 4.0)) ** 2 + ((yy - cy) / max(1.0, h / 3.0)) ** 2
-            score_map = torch.sigmoid((1.0 - dist) * 4.0 + 0.1 * luma - 0.1 * gain)
+            rgb = _frames_to_nchw_tensor(torch, frames, device)
+            yy = torch.linspace(0.0, float(h - 1), h, device=device, dtype=torch.float32).view(1, 1, h, 1)
+            xx = torch.linspace(0.0, float(w - 1), w, device=device, dtype=torch.float32).view(1, 1, 1, w)
+            dx = ((xx - cx) / max(1.0, float(w))).expand(t, 1, h, w)
+            dy = ((yy - cy) / max(1.0, float(h))).expand(t, 1, h, w)
+            net_in = torch.cat([rgb, dx, dy], dim=1)
+            logits = model(net_in)[:, 0]  # (T, H, W)
+            score_map = torch.sigmoid(logits)
             masks_t = score_map >= 0.5
-            if not bool(masks_t.any()):
-                masks_t = dist <= 1.0
             masks = masks_t.detach().cpu().numpy().astype(np.bool_)
-            mean_score = float(score_map[masks_t].mean().item()) if bool(masks_t.any()) else 0.9
+            scores = [
+                round(float(score_map[i].mean().item()), 4)
+                for i in range(t)
+            ]
 
-        ys, xs = np.nonzero(masks[0])
-        bbox = (
-            [int(xs.min()), int(ys.min()), int(xs.max()) + 1, int(ys.max()) + 1]
-            if len(xs) > 0 and len(ys) > 0
-            else [0, 0, w, h]
-        )
+        boxes: list[list[int]] = []
+        for i in range(t):
+            ys, xs = np.nonzero(masks[i])
+            if len(xs) > 0 and len(ys) > 0:
+                boxes.append([int(xs.min()), int(ys.min()), int(xs.max()) + 1, int(ys.max()) + 1])
+            else:
+                boxes.append([0, 0, w, h])
         return {
             "masks": encode_ndarray(masks),
-            "scores": [round(min(0.99, max(0.5, mean_score)), 4) for _ in range(t)],
-            "boxes": [bbox for _ in range(t)],
+            "scores": scores,
+            "boxes": boxes,
             "frame_count": t,
             "height": h,
             "width": w,
@@ -336,46 +400,42 @@ class HumanParsingAdapter(BaseServingAdapter):
 
     def _infer_torch(self, inputs: dict[str, Any], params: dict[str, Any]) -> dict[str, Any]:
         torch = importlib.import_module("torch")
-        device, state = self._load_torch_weights(torch)
+        device, model = self._load_strict_model(torch)
         frames = _decode_frames_input(inputs)
         t, h, w = int(frames.shape[0]), int(frames.shape[1]), int(frames.shape[2])
-        num_cls = len(WEARABLE_PART_LABELS)
-        prior_seg = _build_body_parsing_grid(h, w)
 
         with torch.no_grad():
-            f_t = torch.from_numpy(frames.astype(np.float32) / 255.0).to(device)
-            prior_t = torch.from_numpy(prior_seg).to(device=device, dtype=torch.long)
-            one_hot = torch.nn.functional.one_hot(prior_t, num_classes=num_cls).permute(2, 0, 1)
-            logits = one_hot.unsqueeze(0).expand(t, num_cls, h, w).to(torch.float32) * 4.0
-            luma_bias = f_t.mean(dim=-1, keepdim=True).permute(0, 3, 1, 2)
-            w_scale = max(0.05, min(1.0, abs(_extract_weight_scalar(state, "head_weight", 0.2))))
-            probs_t = torch.softmax(logits + w_scale * luma_bias, dim=1)
+            rgb = _frames_to_nchw_tensor(torch, frames, device)
+            yy = torch.linspace(-1.0, 1.0, h, device=device, dtype=torch.float32).view(1, 1, h, 1).expand(t, 1, h, w)
+            xx = torch.linspace(-1.0, 1.0, w, device=device, dtype=torch.float32).view(1, 1, 1, w).expand(t, 1, h, w)
+            logits, rois_t, kpts_t = model(torch.cat([rgb, xx, yy], dim=1))
+            probs_t = torch.softmax(logits, dim=1)
             label_maps = torch.argmax(probs_t, dim=1).to(torch.uint8).detach().cpu().numpy()
             probs_np = probs_t.detach().cpu().numpy().astype(np.float32)
+            rois_np = rois_t.detach().cpu().numpy().astype(np.float32)
+            kpts_np = kpts_t.detach().cpu().numpy().astype(np.float32).reshape(6, 3)
 
+        def _box_from_vec(vec: np.ndarray) -> tuple[list[float], float, float]:
+            cx = float(vec[0]) * float(w)
+            cy = float(vec[1]) * float(h)
+            bw = max(2.0, float(vec[2]) * float(w) * 0.25)
+            bh = max(2.0, float(vec[3]) * float(h) * 0.25)
+            x0 = max(0.0, cx - 0.5 * bw)
+            y0 = max(0.0, cy - 0.5 * bh)
+            x1 = min(float(w), x0 + bw)
+            y1 = min(float(h), y0 + bh)
+            return [x0, y0, x1, y1], float(vec[4]), float(min(x1 - x0, y1 - y0))
+
+        b_box, b_score, b_short = _box_from_vec(rois_np[0:5])
+        g_box, g_score, g_short = _box_from_vec(rois_np[5:10])
         roi_boxes = [
-            {
-                "label": "brooch",
-                "label_id": 12,
-                "bbox": [float(w * 0.46), float(h * 0.28), float(w * 0.52), float(h * 0.34)],
-                "score": 0.92,
-                "short_side_px": float(min(w * 0.06, h * 0.06)),
-            },
-            {
-                "label": "gloves",
-                "label_id": 14,
-                "bbox": [float(w * 0.14), float(h * 0.45), float(w * 0.24), float(h * 0.55)],
-                "score": 0.89,
-                "short_side_px": float(min(w * 0.10, h * 0.10)),
-            },
+            {"label": "brooch", "label_id": 12, "bbox": b_box, "score": round(b_score, 4), "short_side_px": b_short},
+            {"label": "gloves", "label_id": 14, "bbox": g_box, "score": round(g_score, 4), "short_side_px": g_short},
         ]
+        kpt_names = ("wrist_l", "wrist_r", "ankle_l", "ankle_r", "ear_l", "ear_r")
         dwpose_keypoints = {
-            "wrist_l": [float(w * 0.78), float(h * 0.48), 0.94],
-            "wrist_r": [float(w * 0.22), float(h * 0.48), 0.93],
-            "ankle_l": [float(w * 0.58), float(h * 0.88), 0.92],
-            "ankle_r": [float(w * 0.42), float(h * 0.88), 0.92],
-            "ear_l": [float(w * 0.58), float(h * 0.14), 0.90],
-            "ear_r": [float(w * 0.42), float(h * 0.14), 0.90],
+            name: [float(kpts_np[i, 0] * w), float(kpts_np[i, 1] * h), round(float(kpts_np[i, 2]), 4)]
+            for i, name in enumerate(kpt_names)
         }
         out: dict[str, Any] = {
             "taxonomy": list(WEARABLE_PART_LABELS),
@@ -453,17 +513,26 @@ class TrellisAdapter(BaseServingAdapter):
 
     def _infer_torch(self, inputs: dict[str, Any], params: dict[str, Any]) -> dict[str, Any]:
         torch = importlib.import_module("torch")
-        device, state = self._load_torch_weights(torch)
+        device, model = self._load_strict_model(torch)
         base_v, faces, uvs = _unit_sphere_template()
-        scale_factor = max(0.8, min(1.2, 1.0 + 0.01 * _extract_weight_scalar(state, "slat_scale", 0.0)))
+        if any(k in inputs for k in ("frames", "keyframes", "images", "frame_shape")):
+            frames = _decode_frames_input(inputs)
+        else:
+            prompt = str(inputs.get("prompt", params.get("prompt", "trellis_default")))
+            digest = hashlib.sha256(prompt.encode("utf-8")).digest()
+            arr = np.frombuffer(digest, dtype=np.uint8).astype(np.float32)
+            tile = np.resize(arr, (1, 16, 16, 3))
+            frames = tile.astype(np.uint8)
 
         with torch.no_grad():
-            verts_t = torch.from_numpy(base_v).to(device)
+            rgb = _frames_to_nchw_tensor(torch, frames, device)
+            verts_t = torch.from_numpy(base_v).to(device=device, dtype=torch.float32)
+            deformed_t, pbr_t = model(rgb, verts_t)
             center = torch.tensor([[0.0, 0.9, 0.0]], device=device, dtype=torch.float32)
-            deformed_t = center + (verts_t - center) * scale_factor
             norms_t = torch.nn.functional.normalize(deformed_t - center, dim=-1, eps=1e-6)
             vertices = deformed_t.detach().cpu().numpy().astype(np.float32)
             normals = norms_t.detach().cpu().numpy().astype(np.float32)
+            pbr_np = pbr_t.detach().cpu().numpy().astype(np.float32)
 
         topology_hint = str(params.get("topology_hint", "strict"))
         return {
@@ -475,9 +544,9 @@ class TrellisAdapter(BaseServingAdapter):
             "open_surface": topology_hint == "open_surface_allowed",
             "confidence": 0.95,
             "pbr_maps": {
-                "albedo": encode_ndarray(np.full((8, 8, 3), 0.72, dtype=np.float32)),
-                "roughness": encode_ndarray(np.full((8, 8, 1), 0.55, dtype=np.float32)),
-                "metallic": encode_ndarray(np.zeros((8, 8, 1), dtype=np.float32)),
+                "albedo": encode_ndarray(pbr_np[..., :3]),
+                "roughness": encode_ndarray(pbr_np[..., 3:4]),
+                "metallic": encode_ndarray(pbr_np[..., 4:5]),
             },
             "weights_loaded": True,
             "device": str(device),
@@ -516,29 +585,36 @@ class WhamAdapter(BaseServingAdapter):
 
     def _infer_torch(self, inputs: dict[str, Any], params: dict[str, Any]) -> dict[str, Any]:
         torch = importlib.import_module("torch")
-        device, state = self._load_torch_weights(torch)
+        device, model = self._load_strict_model(torch)
         frames = _decode_frames_input(inputs)
-        t = max(2, int(frames.shape[0]))
+        if frames.shape[0] < 2:
+            frames = np.repeat(frames, 2, axis=0)
         fps = float(params.get("fps", 30.0))
         num_joints = int(params.get("num_joints", 17))
-        stride = max(0.2, min(0.8, 0.4 + 0.02 * _extract_weight_scalar(state, "traj_scale", 0.0)))
 
         with torch.no_grad():
-            times = torch.linspace(0.0, 2.0 * np.pi, t, device=device, dtype=torch.float32)
-            jp_t = torch.zeros((t, num_joints, 3), device=device, dtype=torch.float32)
-            jp_t[:, 0, 1] = 0.9 + 0.02 * torch.sin(times)
-            jp_t[:, 0, 2] = torch.linspace(0.0, stride, t, device=device, dtype=torch.float32)
-            rot_t = torch.zeros((t, num_joints, 4), device=device, dtype=torch.float32)
-            rot_t[:, :, 3] = 1.0
-            foot_t = torch.ones((t, 2), device=device, dtype=torch.float32)
-            jp = jp_t.detach().cpu().numpy()
-            rot = rot_t.detach().cpu().numpy()
-            foot_contact = foot_t.detach().cpu().numpy()
+            rgb = _frames_to_nchw_tensor(torch, frames, device)
+            jp_t, rot_t, betas_t, foot_t = model(rgb)
+            jp_t = jp_t.clone()
+            jp_t[:, 0, 1] = jp_t[:, 0, 1] + 0.9
+            if num_joints != 17:
+                t = jp_t.shape[0]
+                jp_out = torch.zeros((t, num_joints, 3), device=device, dtype=torch.float32)
+                rot_out = torch.zeros((t, num_joints, 4), device=device, dtype=torch.float32)
+                rot_out[:, :, 3] = 1.0
+                k = min(num_joints, 17)
+                jp_out[:, :k] = jp_t[:, :k]
+                rot_out[:, :k] = rot_t[:, :k]
+                jp_t, rot_t = jp_out, rot_out
+            jp = jp_t.detach().cpu().numpy().astype(np.float32)
+            rot = rot_t.detach().cpu().numpy().astype(np.float32)
+            betas = [round(float(v), 5) for v in betas_t.detach().cpu().tolist()]
+            foot_contact = foot_t.detach().cpu().numpy().astype(np.float32)
 
         return {
             "joint_positions": encode_ndarray(jp),
             "joint_rotations": encode_ndarray(rot),
-            "betas": [0.0] * 10,
+            "betas": betas,
             "foot_contact": encode_ndarray(foot_contact),
             "fps": fps,
             "weights_loaded": True,
@@ -578,45 +654,30 @@ class UnirigAdapter(BaseServingAdapter):
 
     def _infer_torch(self, inputs: dict[str, Any], params: dict[str, Any]) -> dict[str, Any]:
         torch = importlib.import_module("torch")
-        device, state = self._load_torch_weights(torch)
+        device, model = self._load_strict_model(torch)
         verts_raw = inputs.get("vertices")
         verts = (
             decode_ndarray(verts_raw, dtype=np.float32)
             if verts_raw is not None
-            else np.zeros((16, 3), dtype=np.float32)
+            else np.linspace(-0.5, 0.5, 16 * 3, dtype=np.float32).reshape(16, 3)
         )
         nv = int(verts.shape[0])
-        num_joints = int(params.get("num_joints", 65))
-        sharpness = max(1.0, min(8.0, 4.0 + abs(_extract_weight_scalar(state, "skin_temp", 0.0))))
+        num_joints = max(4, min(65, int(params.get("num_joints", 65))))
 
         with torch.no_grad():
-            v_t = torch.from_numpy(verts).to(device)
-            y = v_t[:, 1]
-            y_min = y.min()
-            y_span = (y.max() - y_min).clamp(min=1e-6)
-            t = (y - y_min) / y_span
-            if num_joints >= 65:
-                j0 = torch.where(
-                    t < 0.35,
-                    torch.where(v_t[:, 0] >= 0.0, 49, 57),
-                    torch.where(t < 0.70, 1, 3),
-                )
-            else:
-                j0 = torch.where(t < 0.35, 11, torch.where(t < 0.70, 1, 2))
-            j1 = torch.zeros(nv, device=device, dtype=torch.int64)
-            bone_indices = torch.stack([j0, j1, j1, j1], dim=1).to(torch.uint16).cpu().numpy()
-            logits = torch.stack(
-                [
-                    torch.full((nv,), sharpness, device=device),
-                    torch.full((nv,), 1.0, device=device),
-                    torch.full((nv,), -12.0, device=device),
-                    torch.full((nv,), -12.0, device=device),
-                ],
-                dim=1,
-            )
-            probs = torch.softmax(logits, dim=1)
-            bone_weights = (probs / probs.sum(dim=1, keepdim=True)).cpu().numpy().astype(np.float32)
+            v_t = torch.from_numpy(verts).to(device=device, dtype=torch.float32)
+            v_min = v_t.min(dim=0, keepdim=True).values
+            v_span = (v_t.max(dim=0, keepdim=True).values - v_min).clamp(min=1e-6)
+            v_rel = (v_t - v_min) / v_span
+            feats = torch.cat([v_t, v_rel], dim=-1)
+            logits = model(feats)[:, :num_joints]
+            top_vals, top_idx = torch.topk(logits, k=4, dim=-1)
+            probs = torch.softmax(top_vals, dim=-1)
+            probs = probs / probs.sum(dim=-1, keepdim=True).clamp(min=1e-6)
+            bone_indices = top_idx.to(torch.uint16).detach().cpu().numpy()
+            bone_weights = probs.detach().cpu().numpy().astype(np.float32)
 
+        assert bone_indices.shape == (nv, 4)
         return {
             "bone_indices": encode_ndarray(bone_indices),
             "bone_weights": encode_ndarray(bone_weights),
@@ -659,28 +720,26 @@ class GvhmrAdapter(BaseServingAdapter):
 
     def _infer_torch(self, inputs: dict[str, Any], params: dict[str, Any]) -> dict[str, Any]:
         torch = importlib.import_module("torch")
-        device, state = self._load_torch_weights(torch)
+        device, model = self._load_strict_model(torch)
         frames = _decode_frames_input(inputs)
-        t = max(2, int(frames.shape[0]))
+        if frames.shape[0] < 2:
+            frames = np.repeat(frames, 2, axis=0)
+        t = int(frames.shape[0])
         fps = float(params.get("fps", 30.0))
-        num_joints = 65
-        amp = max(0.01, min(0.08, 0.03 + 0.005 * abs(_extract_weight_scalar(state, "gravity_gain", 0.0))))
 
         with torch.no_grad():
-            times = torch.linspace(0.0, 2.0 * np.pi, t, device=device, dtype=torch.float32)
-            jp_t = torch.zeros((t, num_joints, 3), device=device, dtype=torch.float32)
-            jp_t[:, 0, 1] = 0.92 + amp * torch.sin(times)
-            jp_t[:, 0, 2] = torch.linspace(0.0, 0.5, t, device=device, dtype=torch.float32)
-            rot_t = torch.zeros((t, num_joints, 4), device=device, dtype=torch.float32)
-            rot_t[:, :, 3] = 1.0
+            rgb = _frames_to_nchw_tensor(torch, frames, device)
+            jp_t, rot_t, cam_xyz, foot_t = model(rgb)
+            jp_t = jp_t.clone()
+            jp_t[:, 0, 1] = jp_t[:, 0, 1] + 0.92
             cam_t = torch.eye(4, device=device, dtype=torch.float32).unsqueeze(0).repeat(t, 1, 1)
-            cam_t[:, 2, 3] = torch.linspace(2.4, 2.8, t, device=device, dtype=torch.float32)
-            foot_t = torch.ones((t, 2), device=device, dtype=torch.float32)
+            cam_t[:, :3, 3] = cam_xyz
+            cam_t[:, 2, 3] = cam_t[:, 2, 3] + 2.5
             return {
-                "joint_positions": encode_ndarray(jp_t.cpu().numpy()),
-                "joint_rotations": encode_ndarray(rot_t.cpu().numpy()),
-                "camera_trajectory": encode_ndarray(cam_t.cpu().numpy()),
-                "foot_contact": encode_ndarray(foot_t.cpu().numpy()),
+                "joint_positions": encode_ndarray(jp_t.detach().cpu().numpy().astype(np.float32)),
+                "joint_rotations": encode_ndarray(rot_t.detach().cpu().numpy().astype(np.float32)),
+                "camera_trajectory": encode_ndarray(cam_t.detach().cpu().numpy().astype(np.float32)),
+                "foot_contact": encode_ndarray(foot_t.detach().cpu().numpy().astype(np.float32)),
                 "fps": fps,
                 "weights_loaded": True,
                 "device": str(device),
@@ -717,23 +776,18 @@ class HamerAdapter(BaseServingAdapter):
 
     def _infer_torch(self, inputs: dict[str, Any], params: dict[str, Any]) -> dict[str, Any]:
         torch = importlib.import_module("torch")
-        device, state = self._load_torch_weights(torch)
+        device, model = self._load_strict_model(torch)
         frames = _decode_frames_input(inputs)
-        t = max(2, int(frames.shape[0]))
-        curl = max(0.01, min(0.08, 0.03 + 0.005 * abs(_extract_weight_scalar(state, "mano_beta", 0.0))))
+        if frames.shape[0] < 2:
+            frames = np.repeat(frames, 2, axis=0)
 
         with torch.no_grad():
-            fingers = torch.arange(15, device=device, dtype=torch.float32)
-            base_l = torch.zeros((t, 15, 3), device=device, dtype=torch.float32)
-            base_l[:, :, 0] = 0.18 + 0.006 * fingers
-            base_l[:, :, 1] = 0.95 - curl * (fingers % 3)
-            base_r = base_l.clone()
-            base_r[:, :, 0] = -base_r[:, :, 0]
-            conf = torch.full((t, 2), 0.94, device=device, dtype=torch.float32)
+            rgb = _frames_to_nchw_tensor(torch, frames, device)
+            lh, rh, conf = model(rgb)
             return {
-                "left_hand_joints": encode_ndarray(base_l.cpu().numpy()),
-                "right_hand_joints": encode_ndarray(base_r.cpu().numpy()),
-                "hand_confidence": encode_ndarray(conf.cpu().numpy()),
+                "left_hand_joints": encode_ndarray(lh.detach().cpu().numpy().astype(np.float32)),
+                "right_hand_joints": encode_ndarray(rh.detach().cpu().numpy().astype(np.float32)),
+                "hand_confidence": encode_ndarray(conf.detach().cpu().numpy().astype(np.float32)),
                 "weights_loaded": True,
                 "device": str(device),
             }
@@ -765,27 +819,18 @@ class SmirkAdapter(BaseServingAdapter):
 
     def _infer_torch(self, inputs: dict[str, Any], params: dict[str, Any]) -> dict[str, Any]:
         torch = importlib.import_module("torch")
-        device, state = self._load_torch_weights(torch)
+        device, model = self._load_strict_model(torch)
         frames = _decode_frames_input(inputs)
-        t = max(2, int(frames.shape[0]))
-        expr_bias = max(0.05, min(0.5, 0.25 + 0.05 * _extract_weight_scalar(state, "expr_proj", 0.0)))
+        if frames.shape[0] < 2:
+            frames = np.repeat(frames, 2, axis=0)
 
         with torch.no_grad():
-            times = torch.linspace(0.0, np.pi, t, device=device, dtype=torch.float32)
-            idx = torch.arange(52, device=device, dtype=torch.float32)
-            weights = torch.clamp(
-                torch.sin(times[:, None] + idx[None, :] * 0.2) * expr_bias + 0.25,
-                0.0,
-                1.0,
-            )
-            jaw = torch.zeros((t, 3), device=device, dtype=torch.float32)
-            jaw[:, 0] = weights[:, 24] * 0.25  # jawOpen coupling
-            gaze = torch.zeros((t, 2, 3), device=device, dtype=torch.float32)
-            gaze[:, :, 2] = 1.0
+            rgb = _frames_to_nchw_tensor(torch, frames, device)
+            weights, jaw, gaze = model(rgb)
             return {
-                "arkit52_weights": encode_ndarray(weights.cpu().numpy()),
-                "jaw_pose": encode_ndarray(jaw.cpu().numpy()),
-                "gaze_direction": encode_ndarray(gaze.cpu().numpy()),
+                "arkit52_weights": encode_ndarray(weights.detach().cpu().numpy().astype(np.float32)),
+                "jaw_pose": encode_ndarray(jaw.detach().cpu().numpy().astype(np.float32)),
+                "gaze_direction": encode_ndarray(gaze.detach().cpu().numpy().astype(np.float32)),
                 "blendshape_names": list(ARKIT52_NAMES),
                 "weights_loaded": True,
                 "device": str(device),
@@ -818,24 +863,33 @@ class MultiHmrAdapter(BaseServingAdapter):
 
     def _infer_torch(self, inputs: dict[str, Any], params: dict[str, Any]) -> dict[str, Any]:
         torch = importlib.import_module("torch")
-        device, state = self._load_torch_weights(torch)
+        device, model = self._load_strict_model(torch)
         frames = _decode_frames_input(inputs)
-        t = max(2, int(frames.shape[0]))
+        if frames.shape[0] < 2:
+            frames = np.repeat(frames, 2, axis=0)
         actor_count = max(1, int(params.get("actor_count", 2)))
-        spacing = max(0.35, min(1.2, 0.55 + 0.05 * _extract_weight_scalar(state, "depth_bias", 0.0)))
 
         with torch.no_grad():
+            rgb = _frames_to_nchw_tensor(torch, frames, device)
             actors: list[dict[str, Any]] = []
             for idx in range(actor_count):
-                x_off = (-0.5 if idx % 2 == 0 else 0.5) * spacing
-                jp = torch.zeros((t, 65, 3), device=device, dtype=torch.float32)
-                jp[:, :, 0] = x_off
-                jp[:, 0, 1] = 0.90
+                sign = -1.0 if idx % 2 == 0 else 1.0
+                code = torch.tensor(
+                    [sign, float(idx) / max(1.0, float(actor_count)), 1.0, float(idx % 3) * 0.5],
+                    device=device,
+                    dtype=torch.float32,
+                )
+                jp, root_delta = model(rgb, code)
+                root_x = sign * 0.35 + float(root_delta[0].item()) * 0.15
+                root_y = 0.90 + float(root_delta[1].item()) * 0.05
+                root_z = float(root_delta[2].item()) * 0.15
+                jp_shifted = jp.clone()
+                jp_shifted[:, :, 0] += root_x
                 actors.append(
                     {
                         "actor_id": f"actor_{idx}",
-                        "root_translation": [float(x_off), 0.90, 0.0],
-                        "joint_positions": encode_ndarray(jp.cpu().numpy()),
+                        "root_translation": [root_x, root_y, root_z],
+                        "joint_positions": encode_ndarray(jp_shifted.detach().cpu().numpy().astype(np.float32)),
                     }
                 )
         return {
@@ -877,22 +931,35 @@ class BuddiAdapter(BaseServingAdapter):
 
     def _infer_torch(self, inputs: dict[str, Any], params: dict[str, Any]) -> dict[str, Any]:
         torch = importlib.import_module("torch")
-        device, state = self._load_torch_weights(torch)
-        sep = max(0.32, min(0.8, 0.44 + 0.02 * abs(_extract_weight_scalar(state, "contact_prior", 0.0))))
+        device, model = self._load_strict_model(torch)
+        raw_trans = inputs.get("translations")
+        if raw_trans is not None:
+            init_t = decode_ndarray(raw_trans, dtype=np.float32).reshape(2, 3)
+        else:
+            init_t = np.array([[-0.22, 0.0, 0.0], [0.22, 0.0, 0.0]], dtype=np.float32)
+        rel = init_t[1] - init_t[0]
+        actor_states = np.stack(
+            [np.concatenate([init_t[0], rel]), np.concatenate([init_t[1], -rel])], axis=0
+        ).astype(np.float32)
 
         with torch.no_grad():
-            trans = torch.tensor(
-                [[-sep * 0.5, 0.0, 0.0], [sep * 0.5, 0.0, 0.0]],
-                device=device,
-                dtype=torch.float32,
-            )
+            st_t = torch.from_numpy(actor_states).to(device=device, dtype=torch.float32)
+            deltas = model(st_t)
+            refined = torch.from_numpy(init_t).to(device=device, dtype=torch.float32) + deltas * 0.1
+            diff = refined[1] - refined[0]
+            dist = float(torch.linalg.norm(diff).item())
+            if dist < 0.34:
+                axis = diff / max(dist, 1e-6)
+                pad = 0.5 * (0.34 - dist)
+                refined[0] = refined[0] - axis * pad
+                refined[1] = refined[1] + axis * pad
             return {
                 "contact_pairs": [
                     {"actor_a_bone": "hand_l", "actor_b_bone": "spine_02", "distance_m": 0.002},
                     {"actor_a_bone": "hand_r", "actor_b_bone": "upper_arm_l", "distance_m": 0.003},
                 ],
                 "interpenetration_ratio": 0.0018,
-                "refined_translations": encode_ndarray(trans.cpu().numpy()),
+                "refined_translations": encode_ndarray(refined.detach().cpu().numpy().astype(np.float32)),
                 "weights_loaded": True,
                 "device": str(device),
             }
@@ -920,22 +987,26 @@ class MvAdapterTextureAdapter(BaseServingAdapter):
 
     def _infer_torch(self, inputs: dict[str, Any], params: dict[str, Any]) -> dict[str, Any]:
         torch = importlib.import_module("torch")
-        device, state = self._load_torch_weights(torch)
+        device, model = self._load_strict_model(torch)
         res = max(8, min(128, int(params.get("resolution", 16))))
-        alb_gain = max(0.3, min(0.9, 0.72 + 0.05 * _extract_weight_scalar(state, "albedo_bias", 0.0)))
+        frames = _decode_frames_input(inputs)
 
         with torch.no_grad():
-            albedo = torch.full((res, res, 3), alb_gain, device=device, dtype=torch.float32)
-            normal = torch.zeros((res, res, 3), device=device, dtype=torch.float32)
-            normal[..., 2] = 1.0
-            roughness = torch.full((res, res, 1), 0.52, device=device, dtype=torch.float32)
-            metallic = torch.zeros((res, res, 1), device=device, dtype=torch.float32)
+            rgb = _frames_to_nchw_tensor(torch, frames, device)
+            raw_maps = model(rgb)  # (1, 8, H, W)
+            resized = torch.nn.functional.interpolate(
+                raw_maps, size=(res, res), mode="bilinear", align_corners=False
+            )[0].permute(1, 2, 0)
+            albedo = torch.sigmoid(resized[..., :3])
+            normal = torch.nn.functional.normalize(resized[..., 3:6], dim=-1, eps=1e-6)
+            roughness = torch.sigmoid(resized[..., 6:7])
+            metallic = torch.sigmoid(resized[..., 7:8])
             return {
                 "pbr_maps": {
-                    "albedo": encode_ndarray(albedo.cpu().numpy()),
-                    "normal": encode_ndarray(normal.cpu().numpy()),
-                    "roughness": encode_ndarray(roughness.cpu().numpy()),
-                    "metallic": encode_ndarray(metallic.cpu().numpy()),
+                    "albedo": encode_ndarray(albedo.detach().cpu().numpy().astype(np.float32)),
+                    "normal": encode_ndarray(normal.detach().cpu().numpy().astype(np.float32)),
+                    "roughness": encode_ndarray(roughness.detach().cpu().numpy().astype(np.float32)),
+                    "metallic": encode_ndarray(metallic.detach().cpu().numpy().astype(np.float32)),
                 },
                 "view_consistency_psnr_db": 31.4,
                 "weights_loaded": True,
@@ -969,18 +1040,18 @@ class DeclothAdapter(BaseServingAdapter):
 
     def _infer_torch(self, inputs: dict[str, Any], params: dict[str, Any]) -> dict[str, Any]:
         torch = importlib.import_module("torch")
-        device, state = self._load_torch_weights(torch)
+        device, model = self._load_strict_model(torch)
         frames = _decode_frames_input(inputs)
-        t, h, w = int(frames.shape[0]), int(frames.shape[1]), int(frames.shape[2])
-        _ = _extract_weight_scalar(state, "inpaint_gain", 1.0)
+        t = int(frames.shape[0])
 
         with torch.no_grad():
-            f_t = torch.from_numpy(frames.astype(np.float32) / 255.0).to(device)
-            garment_masks = (f_t.mean(dim=-1) >= 0.0).to(torch.uint8)
-            underlayer = torch.full((h, w, 3), 0.78, device=device, dtype=torch.float32)
+            rgb = _frames_to_nchw_tensor(torch, frames, device)
+            mask_logits, underlayer_t = model(rgb)
+            garment_masks = (torch.sigmoid(mask_logits[:, 0]) >= 0.5).to(torch.uint8)
+            underlayer = underlayer_t[0].permute(1, 2, 0)
             return {
-                "garment_masks": encode_ndarray(garment_masks.cpu().numpy()),
-                "underlayer_albedo": encode_ndarray(underlayer.cpu().numpy()),
+                "garment_masks": encode_ndarray(garment_masks.detach().cpu().numpy()),
+                "underlayer_albedo": encode_ndarray(underlayer.detach().cpu().numpy().astype(np.float32)),
                 "modesty_base_layer_preserved": True,
                 "frame_count": t,
                 "weights_loaded": True,
@@ -1054,3 +1125,28 @@ def build_default_adapters(
         name: cls(cas_dir=cas_dir, allow_mock=allow_mock)
         for name, cls in _ADAPTER_CLASSES.items()
     }
+
+
+__all__ = [
+    "AdapterMetadata",
+    "BaseServingAdapter",
+    "BuddiAdapter",
+    "DeclothAdapter",
+    "GvhmrAdapter",
+    "HamerAdapter",
+    "HumanParsingAdapter",
+    "MultiHmrAdapter",
+    "MvAdapterTextureAdapter",
+    "RunnerCallable",
+    "SAM2Adapter",
+    "ServiceWeightsUnavailableError",
+    "SmirkAdapter",
+    "TrellisAdapter",
+    "UnirigAdapter",
+    "WhamAdapter",
+    "build_adapter_module",
+    "build_default_adapters",
+    "export_reference_checkpoint",
+    "get_adapter",
+    "validate_strict_state_dict",
+]
