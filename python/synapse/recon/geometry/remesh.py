@@ -1,6 +1,9 @@
-"""Quad-dominant mesh remeshing utilities.
+"""Quad-dominant mesh remeshing utilities (RFC 0100 test-reference fallback).
 
-Extracted from ``synapse.recon.geometry``.
+Production serving paths MUST route through compiled C++20 ``@aether//geo`` via
+``dervgen_serving.postprocess.optimize_studio_mesh`` or ``AetherGeoWorkerClient``
+(``INV-0100-01`` / ``NEG-0100-07``).  The pure-Python coplanar triangle-pairing
+loop below is demoted to a small-mesh unit-test reference oracle only.
 """
 
 from __future__ import annotations

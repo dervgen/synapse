@@ -18,6 +18,7 @@ silently succeed with exit code ``0``.
 
 from __future__ import annotations
 
+import json
 import os
 import shutil
 import struct
@@ -329,13 +330,13 @@ class AetherGeoWorkerClient:
             )
             if proc.returncode != 0:
                 stderr = (proc.stderr or proc.stdout or "").strip()
-                if algorithm == "quadriflow" or "not implemented" in stderr.lower() or "stub" in stderr.lower():
+                if "not implemented" in stderr.lower() or "stub" in stderr.lower():
                     raise NotImplementedStageError(
                         f"aether_geo_worker --algorithm {algorithm} is unimplemented / failed closed "
                         f"(exit_code={proc.returncode}): {stderr or 'contract stub'}",
                         agent_fix_hint=(
-                            "Implement upstream @aether//tools:aether_geo_worker quadriflow backend "
-                            "or invoke quad_remesh with strict_native=False."
+                            "Rebuild upstream @aether//tools:aether_geo_worker with RFC 0100 "
+                            "remeshCrossFieldQuad support or invoke quad_remesh with strict_native=False."
                         ),
                         details={"algorithm": algorithm, "worker_returncode": proc.returncode},
                     )
@@ -374,11 +375,11 @@ class AetherGeoWorkerClient:
         uvs: np.ndarray | None = None,
         timeout_s: float = 120.0,
     ) -> FMeshData:
-        """Invoke native quadriflow remeshing (fail-closed ``NEG-100-08`` exit 50 on stub).
+        """Invoke native cross-field quad remeshing (``--algorithm quadriflow``).
 
-        Raises:
-            NotImplementedStageError: Always raised with ``exit_code=50`` when the
-                native worker binary is unavailable or exits non-zero as a contract stub.
+        Passes ``--params '{"targetFaceCount": ...}'`` per RFC 0100 / ``aether#729``.
+        Fails closed with ``NotImplementedStageError`` (exit code ``50``) only when
+        running against a legacy stub worker or when the worker binary is unavailable.
         """
         try:
             return self._run_algorithm(
@@ -387,14 +388,14 @@ class AetherGeoWorkerClient:
                 faces,
                 normals=normals,
                 uvs=uvs,
-                extra_args=["--target-faces", str(int(target_faces))],
+                extra_args=["--params", json.dumps({"targetFaceCount": int(target_faces)})],
                 timeout_s=timeout_s,
             )
         except BackendUnavailableError as exc:
             raise NotImplementedStageError(
                 f"Native quadriflow worker unavailable: {exc}",
                 agent_fix_hint=(
-                    "Upstream quadriflow in aether_geo_worker is a contract stub. "
-                    "Use Python Oracle quad_remesh(strict_native=False) or build worker."
+                    "Build @aether//tools:aether_geo_worker or use reference-only "
+                    "quad_remesh(strict_native=False) in tests."
                 ),
             ) from exc
