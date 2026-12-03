@@ -277,6 +277,7 @@ class ServingRequest(BaseModel):
     job_id: str = ""
     inputs: dict[str, Any] = Field(default_factory=dict)
     params: dict[str, Any] = Field(default_factory=dict)
+    fauna_archetype: str | None = None
 
 
 class ServingResponse(BaseModel):
@@ -300,8 +301,25 @@ class ServingJobStatus(BaseModel):
     error_message: str = ""
 
 
+class PostProcessRequestV1(BaseModel):
+    """RFC 0100 / RFC 0101 typed post-processing request options (backward compatible when fauna_archetype=None)."""
+
+    model_id: str = "trellis2"
+    preset: str = "game_ready"
+    policy: str | None = None
+    target_faces: int | None = None
+    texture_resolution: int = 2048
+    gutter_px: int = 8
+    export_formats: tuple[str, ...] = ("glb",)
+    generate_lods: bool = True
+    fauna_archetype: str | None = None
+    body_length_m: float = 2.0
+    enforce_x_symmetry: bool = True
+    seal_boundary_holes: bool | None = None
+
+
 class RigOutputV1(BaseModel):
-    """PLAN-0141 PR-141-04b full skeleton + skinning output wire contract for UniRig."""
+    """PLAN-0141 PR-141-04b + PLAN-0142 PR-142-13 full skeleton + skinning output wire contract for UniRig."""
 
     schema_version: Literal["rig_output_v1"] = "rig_output_v1"
     skeleton_kind: Literal["humanoid", "general"] = "humanoid"
@@ -313,6 +331,10 @@ class RigOutputV1(BaseModel):
     bone_indices: Any
     bone_weights: Any
     exported_glb_path: str | None = None
+    fauna_archetype: str | None = None
+    archetype_hint: str | None = None
+    rig_mode: Literal["humanoid_4pose", "general_articulated"] | None = None
+    fauna_prior: dict[str, Any] | None = None
 
 
 def encode_ndarray(arr: np.ndarray) -> dict[str, Any]:

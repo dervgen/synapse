@@ -170,9 +170,12 @@ class ServingEngine:
         req_data = dict(payload)
         req_data.setdefault("service", key)
         req = ServingRequest.model_validate(req_data)
+        effective_params = dict(req.params)
+        if req.fauna_archetype is not None and "fauna_archetype" not in effective_params:
+            effective_params["fauna_archetype"] = req.fauna_archetype
         t0 = time.monotonic()
         try:
-            outputs = adapter.infer(req.inputs, req.params)
+            outputs = adapter.infer(req.inputs, effective_params)
             elapsed = time.monotonic() - t0
             body = ServingResponse(
                 status="ok",
@@ -248,7 +251,10 @@ class ServingEngine:
             if cur is not None:
                 self._jobs[job_id] = cur.model_copy(update={"state": "running", "progress": 0.1})
         try:
-            outputs = adapter.infer(req.inputs, req.params)
+            effective_params = dict(req.params)
+            if req.fauna_archetype is not None and "fauna_archetype" not in effective_params:
+                effective_params["fauna_archetype"] = req.fauna_archetype
+            outputs = adapter.infer(req.inputs, effective_params)
             done = ServingJobStatus(
                 job_id=job_id,
                 service=req.service,

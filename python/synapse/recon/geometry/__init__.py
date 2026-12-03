@@ -37,12 +37,18 @@ from synapse.recon.geometry.metrics import (
 )
 from synapse.recon.geometry.remesh import quad_remesh
 from synapse.recon.geometry.topology import (
+    CANONICAL_FAUNA_ARCHETYPES,
+    OpenSurfaceSealingViolationError,
+    canonicalize_fauna_archetype,
     check_degenerate_faces,
     check_manifold,
     check_watertight,
     compute_normals,
     find_connected_components,
+    guard_fauna_open_surface_policy,
     prune_floating_islands,
+    resolve_fauna_open_surface_policy,
+    resolve_fauna_topology_guide,
     validate_recon_mesh_manifold,
 )
 from synapse.recon.geometry.uv import (
@@ -56,12 +62,15 @@ from synapse.recon.geometry.uv import (
 )
 
 __all__ = [
+    "CANONICAL_FAUNA_ARCHETYPES",
+    "OpenSurfaceSealingViolationError",
     "_compute_face_normals",
     "_generate_uvs",
     "_qem_decimate",
     "_triangulate_faces",
     "_unwrap_uv_atlas_with_seams",
     "_weld_vertex_positions",
+    "canonicalize_fauna_archetype",
     "check_degenerate_faces",
     "check_manifold",
     "check_self_intersections",
@@ -78,10 +87,13 @@ __all__ = [
     "discrete_mean_curvature_variance",
     "extract_defect_face_mask",
     "find_connected_components",
+    "guard_fauna_open_surface_policy",
     "project_face_mask_to_frames",
     "prune_floating_islands",
     "quad_remesh",
     "refine_pose_6dof",
+    "resolve_fauna_open_surface_policy",
+    "resolve_fauna_topology_guide",
     "surface_roughness_var",
     "validate_recon_mesh_manifold",
 ]

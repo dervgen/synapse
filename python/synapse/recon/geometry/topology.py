@@ -10,6 +10,31 @@ from typing import Any
 
 import numpy as np
 
+from synapse.recon.geometry.fauna_priors import (
+    CANONICAL_FAUNA_ARCHETYPES,
+    OpenSurfaceSealingViolationError,
+    canonicalize_fauna_archetype,
+    guard_fauna_open_surface_policy,
+    resolve_fauna_open_surface_policy,
+    resolve_fauna_topology_guide,
+)
+
+__all__ = [
+    "CANONICAL_FAUNA_ARCHETYPES",
+    "OpenSurfaceSealingViolationError",
+    "canonicalize_fauna_archetype",
+    "check_degenerate_faces",
+    "check_manifold",
+    "check_watertight",
+    "compute_normals",
+    "find_connected_components",
+    "guard_fauna_open_surface_policy",
+    "prune_floating_islands",
+    "resolve_fauna_open_surface_policy",
+    "resolve_fauna_topology_guide",
+    "validate_recon_mesh_manifold",
+]
+
 
 def _coerce_topology_policy(topology_policy: Any) -> str:
     """Normalise a ``TopologyPolicy`` enum or string to canonical str."""
