@@ -1281,7 +1281,74 @@ def register_recon_subparser(
         default="./output/combat_tracking",
         help="Output directory for combat weapon tracks",
     )
+
+    # PLAN-0141 PR-141-06: synapse recon eval-e2e
+    recon_e2e = recon_sub.add_parser(
+        "eval-e2e",
+        help="Run PLAN-0141 E2E-ReconRig-Bench Stage 1->5 evaluation with Delta Attribution",
+        parents=parent_list,
+    )
+    recon_e2e.add_argument("--task-id", default="T-E2E-CLI", help="Evaluation task ID")
+    recon_e2e.add_argument(
+        "--suite",
+        choices=["E1", "E2", "E3", "E4"],
+        default="E2",
+        help="E2E-ReconRig-Bench bucket (E1..E4)",
+    )
+    recon_e2e.add_argument("--model-id", default="trellis2", help="Stage 1 recon model ID")
+    recon_e2e.add_argument(
+        "--oracle-injection",
+        choices=["none", "stage1_gt", "stage2_gt", "stage3_gt", "stage4_gt"],
+        default="none",
+        help="Optional GT stage injection for Delta Attribution",
+    )
+    recon_e2e.add_argument("--pred-mesh", default=None, help="Predicted mesh path (.glb/.fmesh.bin)")
+    recon_e2e.add_argument("--gt-mesh", default=None, help="Ground-truth mesh path")
+    recon_e2e.add_argument("--pred-rig", default=None, help="Predicted rig JSON/GLB path")
+    recon_e2e.add_argument("--gt-rig", default=None, help="Ground-truth rig JSON/GLB path")
+    recon_e2e.add_argument(
+        "--stage-metrics-json",
+        default=None,
+        help="Optional JSON file containing precomputed per-stage metrics",
+    )
+    recon_e2e.add_argument("--output-dir", "-o", default=None, help="Output directory for JSON/HTML report")
+    recon_e2e.add_argument("--html", action="store_true", default=False, help="Emit HTML summary report")
+    recon_e2e.add_argument(
+        "--fail-on-gate",
+        action="store_true",
+        default=False,
+        help="Exit with code 40 (QualityGateError) when any E2E gate fails",
+    )
     return cast(argparse.ArgumentParser, recon_parser)
+
+
+def _cmd_recon_eval_e2e(args: argparse.Namespace) -> dict[str, Any]:
+    """Run PLAN-0141 E2E-ReconRig-Bench Stage 1->5 evaluation."""
+    from synapse.pipeline.recon_e2e_eval import E2EEvalRequest, run_e2e_eval
+
+    overrides: dict[str, dict[str, Any]] = {}
+    metrics_json = getattr(args, "stage_metrics_json", None)
+    if metrics_json:
+        p = Path(metrics_json)
+        if not p.is_file():
+            raise AssetNotFoundError(f"stage-metrics-json file not found: {p}")
+        overrides = json.loads(p.read_text(encoding="utf-8"))
+
+    req = E2EEvalRequest(
+        task_id=str(getattr(args, "task_id", "T-E2E-CLI")),
+        suite_bucket=str(getattr(args, "suite", "E2")),
+        model_id=str(getattr(args, "model_id", "trellis2")),
+        oracle_injection=str(getattr(args, "oracle_injection", "none")),
+        pred_mesh_path=Path(args.pred_mesh) if getattr(args, "pred_mesh", None) else None,
+        gt_mesh_path=Path(args.gt_mesh) if getattr(args, "gt_mesh", None) else None,
+        pred_rig_path=Path(args.pred_rig) if getattr(args, "pred_rig", None) else None,
+        gt_rig_path=Path(args.gt_rig) if getattr(args, "gt_rig", None) else None,
+        stage_metrics_override=overrides,
+        output_dir=Path(args.output_dir) if getattr(args, "output_dir", None) else None,
+        emit_html=bool(getattr(args, "html", False)),
+        fail_on_gate=bool(getattr(args, "fail_on_gate", False)),
+    )
+    return run_e2e_eval(req)
 
 
 def dispatch_recon(
@@ -1344,6 +1411,13 @@ def dispatch_recon(
     elif recon_cmd == "track-combat-weapons":
         return _run_with_json_mode(
             _cmd_recon_track_combat_weapons,
+            parsed,
+            json_mode,
+            trace_ctx,
+        )
+    elif recon_cmd == "eval-e2e":
+        return _run_with_json_mode(
+            _cmd_recon_eval_e2e,
             parsed,
             json_mode,
             trace_ctx,
