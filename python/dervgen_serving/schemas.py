@@ -300,6 +300,21 @@ class ServingJobStatus(BaseModel):
     error_message: str = ""
 
 
+class RigOutputV1(BaseModel):
+    """PLAN-0141 PR-141-04b full skeleton + skinning output wire contract for UniRig."""
+
+    schema_version: Literal["rig_output_v1"] = "rig_output_v1"
+    skeleton_kind: Literal["humanoid", "general"] = "humanoid"
+    num_joints: int
+    joint_names: list[str]
+    bone_parents: list[int]
+    joint_positions: Any
+    inverse_bind_matrices: Any
+    bone_indices: Any
+    bone_weights: Any
+    exported_glb_path: str | None = None
+
+
 def encode_ndarray(arr: np.ndarray) -> dict[str, Any]:
     """Encode a NumPy array as zlib-compressed base64 JSON envelope."""
     contiguous = np.ascontiguousarray(arr)

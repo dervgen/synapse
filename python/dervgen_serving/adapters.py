@@ -642,14 +642,194 @@ class WhamAdapter(BaseServingAdapter):
         }
 
 
+_HUMANOID_17_SPEC: tuple[tuple[str, int, tuple[float, float, float]], ...] = (
+    ("Hips", -1, (0.0, 0.52, 0.0)),
+    ("Spine", 0, (0.0, 0.62, 0.0)),
+    ("Chest", 1, (0.0, 0.72, 0.0)),
+    ("Neck", 2, (0.0, 0.82, 0.0)),
+    ("Head", 3, (0.0, 0.91, 0.0)),
+    ("LeftUpperArm", 2, (-0.18, 0.77, 0.0)),
+    ("LeftLowerArm", 5, (-0.34, 0.77, 0.0)),
+    ("LeftHand", 6, (-0.48, 0.77, 0.0)),
+    ("RightUpperArm", 2, (0.18, 0.77, 0.0)),
+    ("RightLowerArm", 8, (0.34, 0.77, 0.0)),
+    ("RightHand", 9, (0.48, 0.77, 0.0)),
+    ("LeftUpperLeg", 0, (-0.11, 0.49, 0.0)),
+    ("LeftLowerLeg", 11, (-0.11, 0.27, 0.0)),
+    ("LeftFoot", 12, (-0.11, 0.05, 0.04)),
+    ("RightUpperLeg", 0, (0.11, 0.49, 0.0)),
+    ("RightLowerLeg", 14, (0.11, 0.27, 0.0)),
+    ("RightFoot", 15, (0.11, 0.05, 0.04)),
+)
+
+
+def validate_skeleton_tree(bone_parents: list[int] | np.ndarray) -> None:
+    """Enforce single-root acyclic skeleton tree topology (NEG-141-02)."""
+    parents = [int(p) for p in bone_parents]
+    n = len(parents)
+    if n == 0:
+        raise ValueError("ERR_INVALID_SKELETON_TREE: skeleton has zero bones")
+    roots = [i for i, p in enumerate(parents) if p == -1]
+    if len(roots) != 1:
+        raise ValueError(
+            f"ERR_INVALID_SKELETON_TREE: expected exactly 1 root bone (parent=-1), found {len(roots)}"
+        )
+    children: list[list[int]] = [[] for _ in range(n)]
+    for i, p in enumerate(parents):
+        if p == -1:
+            continue
+        if p < 0 or p >= n or p == i:
+            raise ValueError(
+                f"ERR_INVALID_SKELETON_TREE: bone {i} has invalid/self parent_index={p}"
+            )
+        children[p].append(i)
+    visited = [False] * n
+    stack = [roots[0]]
+    while stack:
+        cur = stack.pop()
+        if visited[cur]:
+            raise ValueError(f"ERR_INVALID_SKELETON_TREE: cycle detected at bone {cur}")
+        visited[cur] = True
+        stack.extend(children[cur])
+    if not all(visited):
+        unreachable = [i for i, v in enumerate(visited) if not v]
+        raise ValueError(
+            f"ERR_INVALID_SKELETON_TREE: disconnected/cyclic bones not reachable from root: {unreachable[:5]}"
+        )
+
+
+def build_canonical_skeleton_layout(
+    num_joints: int,
+    skeleton_kind: str,
+    bbox_min: np.ndarray,
+    bbox_max: np.ndarray,
+    joint_offsets: np.ndarray | None = None,
+) -> tuple[list[str], list[int], np.ndarray, np.ndarray]:
+    """Build single-root acyclic skeleton names, parents, world positions, and column-major IBMs."""
+    j_count = max(4, min(65, int(num_joints)))
+    bmin = np.asarray(bbox_min, dtype=np.float32)
+    bmax = np.asarray(bbox_max, dtype=np.float32)
+    span = np.maximum(bmax - bmin, np.array([0.2, 0.2, 0.2], dtype=np.float32))
+    center = 0.5 * (bmin + bmax)
+
+    names: list[str] = []
+    parents: list[int] = []
+    positions = np.zeros((j_count, 3), dtype=np.float32)
+
+    if skeleton_kind == "general":
+        names.append("Root")
+        parents.append(-1)
+        positions[0] = np.array([center[0], bmin[1] + 0.5 * span[1], center[2]], dtype=np.float32)
+        for i in range(1, j_count):
+            branch = (i - 1) % 3
+            depth = (i - 1) // 3
+            parent_idx = 0 if depth == 0 else i - 3
+            names.append(f"Articulated_B{branch}_L{depth + 1}")
+            parents.append(parent_idx)
+            frac = float(depth + 1) / float(max(1, (j_count + 2) // 3))
+            x_off = (branch - 1) * 0.25 * span[0] * frac
+            y_off = (0.35 - 0.15 * branch) * span[1] * frac
+            z_off = 0.10 * span[2] * (frac if branch != 1 else -frac)
+            positions[i] = positions[0] + np.array([x_off, y_off, z_off], dtype=np.float32)
+    else:
+        base_n = min(j_count, len(_HUMANOID_17_SPEC))
+        for i in range(base_n):
+            bname, bparent, rel = _HUMANOID_17_SPEC[i]
+            names.append(bname)
+            parents.append(bparent if bparent < base_n else 0)
+            positions[i] = np.array(
+                [
+                    center[0] + rel[0] * span[0],
+                    bmin[1] + rel[1] * span[1],
+                    center[2] + rel[2] * span[2],
+                ],
+                dtype=np.float32,
+            )
+        aux_parents = (7, 10, 4, 2)  # LeftHand, RightHand, Head, Chest
+        for i in range(base_n, j_count):
+            p_idx = aux_parents[(i - base_n) % len(aux_parents)]
+            p_idx = p_idx if p_idx < base_n else 0
+            names.append(f"AuxJoint_{i:02d}")
+            parents.append(p_idx)
+            step = ((i - base_n) // len(aux_parents) + 1) * 0.02
+            sign = -1.0 if (i % 2 == 0) else 1.0
+            positions[i] = positions[p_idx] + np.array(
+                [sign * step * span[0], 0.01 * step * span[1], 0.0], dtype=np.float32
+            )
+
+    if joint_offsets is not None:
+        offs = np.asarray(joint_offsets, dtype=np.float32)[:j_count]
+        positions = positions + offs * span[None, :]
+
+    validate_skeleton_tree(parents)
+
+    # Column-major 4x4 inverse bind matrices (translation = -world_position).
+    ibms = np.tile(np.eye(4, dtype=np.float32).reshape(1, 16), (j_count, 1))
+    ibms[:, 12] = -positions[:, 0]
+    ibms[:, 13] = -positions[:, 1]
+    ibms[:, 14] = -positions[:, 2]
+    return names, parents, positions.astype(np.float32), ibms.astype(np.float32)
+
+
+def export_rigged_glb(
+    path: str | Path,
+    vertices: np.ndarray,
+    faces: np.ndarray,
+    rig_output: dict[str, Any],
+    *,
+    normals: np.ndarray | None = None,
+    uvs: np.ndarray | None = None,
+) -> str:
+    """Export skinned GLB via compiled C++20 aether_geo.export_mesh_glb(require_skinning=True)."""
+    aether_geo = importlib.import_module("aether_geo")
+    joint_names = list(rig_output["joint_names"])
+    bone_parents = [int(p) for p in rig_output["bone_parents"]]
+    validate_skeleton_tree(bone_parents)
+    joint_positions = decode_ndarray(rig_output["joint_positions"], dtype=np.float32)
+    ibms = decode_ndarray(rig_output["inverse_bind_matrices"], dtype=np.float32)
+    bone_indices = decode_ndarray(rig_output["bone_indices"], dtype=np.int32)
+    bone_weights = decode_ndarray(rig_output["bone_weights"], dtype=np.float32)
+
+    joints_payload = []
+    for i, name in enumerate(joint_names):
+        p_idx = bone_parents[i]
+        local_pos = (
+            joint_positions[i] - joint_positions[p_idx] if p_idx >= 0 else joint_positions[i]
+        )
+        joints_payload.append(
+            {
+                "name": name,
+                "parent_index": p_idx,
+                "translation": [float(local_pos[0]), float(local_pos[1]), float(local_pos[2])],
+                "rotation": [0.0, 0.0, 0.0, 1.0],
+                "scale": [1.0, 1.0, 1.0],
+                "inverse_bind_matrix": [float(x) for x in ibms[i].reshape(16)],
+            }
+        )
+
+    out_path = str(Path(path).resolve())
+    aether_geo.export_mesh_glb(
+        out_path,
+        np.asarray(vertices, dtype=np.float32),
+        np.asarray(faces, dtype=np.int32),
+        normals=np.asarray(normals, dtype=np.float32) if normals is not None else None,
+        uvs=np.asarray(uvs, dtype=np.float32) if uvs is not None else None,
+        joints=joints_payload,
+        bone_indices=bone_indices,
+        bone_weights=bone_weights,
+        require_skinning=True,
+    )
+    return out_path
+
+
 class UnirigAdapter(BaseServingAdapter):
-    """UniRig automated humanoid skeleton & skinning adapter."""
+    """UniRig automated humanoid & articulated skeleton + skinning adapter (PLAN-0141 PR-141-04b)."""
 
     meta = AdapterMetadata(
         service_name="unirig",
         model_repo="VAST-AI/UniRig",
         role="autorig",
-        min_vram_gb=24,
+        min_vram_gb=10,
     )
 
     def _infer_torch(self, inputs: dict[str, Any], params: dict[str, Any]) -> dict[str, Any]:
@@ -662,6 +842,9 @@ class UnirigAdapter(BaseServingAdapter):
             else np.linspace(-0.5, 0.5, 16 * 3, dtype=np.float32).reshape(16, 3)
         )
         nv = int(verts.shape[0])
+        skeleton_kind = str(params.get("skeleton_kind", "humanoid"))
+        if skeleton_kind not in ("humanoid", "general"):
+            raise ValueError(f"Unsupported skeleton_kind: {skeleton_kind!r}")
         num_joints = max(4, min(65, int(params.get("num_joints", 65))))
 
         with torch.no_grad():
@@ -670,7 +853,14 @@ class UnirigAdapter(BaseServingAdapter):
             v_span = (v_t.max(dim=0, keepdim=True).values - v_min).clamp(min=1e-6)
             v_rel = (v_t - v_min) / v_span
             feats = torch.cat([v_t, v_rel], dim=-1)
-            logits = model(feats)[:, :num_joints]
+            raw_out = model(feats)
+            if isinstance(raw_out, tuple):
+                logits_all, joint_offsets_t = raw_out
+                joint_offsets = joint_offsets_t.detach().cpu().numpy().astype(np.float32)
+            else:
+                logits_all = raw_out
+                joint_offsets = None
+            logits = logits_all[:, :num_joints]
             top_vals, top_idx = torch.topk(logits, k=4, dim=-1)
             probs = torch.softmax(top_vals, dim=-1)
             probs = probs / probs.sum(dim=-1, keepdim=True).clamp(min=1e-6)
@@ -678,34 +868,94 @@ class UnirigAdapter(BaseServingAdapter):
             bone_weights = probs.detach().cpu().numpy().astype(np.float32)
 
         assert bone_indices.shape == (nv, 4)
-        return {
+        joint_names, bone_parents, joint_positions, ibms = build_canonical_skeleton_layout(
+            num_joints=num_joints,
+            skeleton_kind=skeleton_kind,
+            bbox_min=verts.min(axis=0),
+            bbox_max=verts.max(axis=0),
+            joint_offsets=joint_offsets,
+        )
+        out: dict[str, Any] = {
+            "schema_version": "rig_output_v1",
+            "skeleton_kind": skeleton_kind,
+            "num_joints": num_joints,
+            "joint_names": joint_names,
+            "bone_parents": bone_parents,
+            "joint_positions": encode_ndarray(joint_positions),
+            "inverse_bind_matrices": encode_ndarray(ibms),
             "bone_indices": encode_ndarray(bone_indices),
             "bone_weights": encode_ndarray(bone_weights),
-            "num_joints": num_joints,
             "weights_loaded": True,
             "device": str(device),
+            "exported_glb_path": None,
         }
+        export_path = params.get("export_glb_path")
+        if export_path and inputs.get("faces") is not None:
+            faces = decode_ndarray(inputs["faces"], dtype=np.int32)
+            normals = (
+                decode_ndarray(inputs["normals"], dtype=np.float32)
+                if inputs.get("normals") is not None
+                else None
+            )
+            uvs = (
+                decode_ndarray(inputs["uvs"], dtype=np.float32)
+                if inputs.get("uvs") is not None
+                else None
+            )
+            out["exported_glb_path"] = export_rigged_glb(
+                export_path, verts, faces, out, normals=normals, uvs=uvs
+            )
+        return out
 
     def _infer_synthetic(self, inputs: dict[str, Any], params: dict[str, Any]) -> dict[str, Any]:
+        if not self.allow_mock:
+            raise ServiceWeightsUnavailableError(
+                f"{ServiceWeightsUnavailableError.error_code}: UniRig real weights missing and "
+                "allow_mock=False (fail-closed)",
+                agent_fix_hint="Stage real UniRig weights into CAS or explicitly pass allow_mock=True for tests.",
+            )
         verts_raw = inputs.get("vertices")
         if verts_raw is not None:
             verts = decode_ndarray(verts_raw, dtype=np.float32)
             nv = int(verts.shape[0])
         else:
             nv = 16
-            verts = np.zeros((nv, 3), dtype=np.float32)
+            verts = np.linspace(-0.5, 0.5, nv * 3, dtype=np.float32).reshape(nv, 3)
+        skeleton_kind = str(params.get("skeleton_kind", "humanoid"))
+        num_joints = max(4, min(65, int(params.get("num_joints", 17))))
         y = verts[:, 1]
         y_span = float(np.max(y) - np.min(y)) if nv > 0 else 1.0
         t = (y - float(np.min(y))) / y_span if y_span > 1e-6 else np.full(nv, 0.5, dtype=np.float32)
-        j0 = np.where(t < 0.35, 11, np.where(t < 0.70, 1, 2)).astype(np.uint16)
+        low_j = min(11, num_joints - 1)
+        mid_j = min(1, num_joints - 1)
+        hi_j = min(2, num_joints - 1)
+        j0 = np.where(t < 0.35, low_j, np.where(t < 0.70, mid_j, hi_j)).astype(np.uint16)
         j1 = np.zeros(nv, dtype=np.uint16)
         bone_indices = np.stack([j0, j1, j1, j1], axis=1)
         bone_weights = np.tile(np.array([[0.75, 0.25, 0.0, 0.0]], dtype=np.float32), (nv, 1))
-        return {
+        joint_names, bone_parents, joint_positions, ibms = build_canonical_skeleton_layout(
+            num_joints=num_joints,
+            skeleton_kind=skeleton_kind,
+            bbox_min=verts.min(axis=0),
+            bbox_max=verts.max(axis=0),
+        )
+        out: dict[str, Any] = {
+            "schema_version": "rig_output_v1",
+            "skeleton_kind": skeleton_kind,
+            "num_joints": num_joints,
+            "joint_names": joint_names,
+            "bone_parents": bone_parents,
+            "joint_positions": encode_ndarray(joint_positions),
+            "inverse_bind_matrices": encode_ndarray(ibms),
             "bone_indices": encode_ndarray(bone_indices),
             "bone_weights": encode_ndarray(bone_weights),
-            "num_joints": int(params.get("num_joints", 17)),
+            "exported_glb_path": None,
         }
+        export_path = params.get("export_glb_path")
+        if export_path and inputs.get("faces") is not None:
+            faces = decode_ndarray(inputs["faces"], dtype=np.int32)
+            out["exported_glb_path"] = export_rigged_glb(export_path, verts, faces, out)
+        return out
 
 
 class GvhmrAdapter(BaseServingAdapter):

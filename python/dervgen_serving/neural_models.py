@@ -124,8 +124,8 @@ def build_adapter_module(service_name: str, torch_mod: Any | None = None) -> Any
         return WhamKinematicsNet()
 
     if key == "unirig":
-        class UniRigSkinNet(nn.Module):
-            """PointNet-style per-vertex skinning weight predictor (up to 65 bones)."""
+        class UniRigSkeletonSkinNet(nn.Module):
+            """PointNet-style per-vertex skinning weight + 3D joint-offset predictor (up to 65 bones)."""
 
             def __init__(self) -> None:
                 super().__init__()
@@ -134,13 +134,17 @@ def build_adapter_module(service_name: str, torch_mod: Any | None = None) -> Any
                 self.fc2 = nn.Linear(48, 48)
                 self.ln2 = nn.LayerNorm(48)
                 self.bone_logits = nn.Linear(48, 65)
+                self.joint_offset_head = nn.Linear(48, 65 * 3)
 
-            def forward(self, vertex_feats: Any) -> Any:
+            def forward(self, vertex_feats: Any) -> tuple[Any, Any]:
                 h = torch.nn.functional.silu(self.ln1(self.fc1(vertex_feats)))
                 h = torch.nn.functional.silu(self.ln2(self.fc2(h)))
-                return self.bone_logits(h)
+                logits = self.bone_logits(h)
+                pooled = h.mean(dim=0)
+                joint_offsets = torch.tanh(self.joint_offset_head(pooled)).view(65, 3) * 0.04
+                return logits, joint_offsets
 
-        return UniRigSkinNet()
+        return UniRigSkeletonSkinNet()
 
     if key == "gvhmr":
         class GvhmrWorldMocapNet(nn.Module):
