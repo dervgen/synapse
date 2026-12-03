@@ -22,16 +22,16 @@ namespace synapse::inspector {
 
 /// @brief Configuration for the inspector native process.
 struct InspectorConfig {
-  std::string bundlePath;           ///< Path to the InspectionBundle dir.
-  std::string rhiBackend = "null";  ///< "vulkan", "metal", "d3d12", "null".
-  std::string shmName = std::string(kDefaultShmName);
-  std::string shmFilePath;  ///< Path for file-backed SHM mapping.
+  std::string bundle_path;           ///< Path to the InspectionBundle dir.
+  std::string rhi_backend = "null";  ///< "vulkan", "metal", "d3d12", "null".
+  std::string shm_name = std::string(kDefaultShmName);
+  std::string shm_file_path;  ///< Path for file-backed SHM mapping.
   uint32_t width = 1280;
   uint32_t height = 720;
-  uint32_t maxFrames = 0;   ///< 0 = continuous loop; >0 = exit after N frames.
-  bool headless = true;     ///< Run without a visible window.
-  bool keepShm = false;     ///< Keep SHM segment after exit (for CLI/test verification).
-  bool useShmFile = false;  ///< Use file-backed SHM instead of POSIX shm_open.
+  uint32_t max_frames = 0;    ///< 0 = continuous loop; >0 = exit after N frames.
+  bool headless = true;       ///< Run without a visible window.
+  bool keep_shm = false;      ///< Keep SHM segment after exit (for CLI/test verification).
+  bool use_shm_file = false;  ///< Use file-backed SHM instead of POSIX shm_open.
 };
 
 struct StdinQueueState;
@@ -52,45 +52,45 @@ class InspectorApp {
   void run();
 
   /// @brief Signal the frame loop to exit after the current frame.
-  void requestQuit() noexcept { running_.store(false, std::memory_order_release); }
+  void request_quit() noexcept { running_.store(false, std::memory_order_release); }
 
   /// @brief Process a single JSON command line from the Electron host.
-  void handleCommand(std::string_view jsonCmd);
+  void handle_command(std::string_view json_cmd);
 
   /// @brief Direct access to SHM server (for testing).
-  [[nodiscard]] InspectorShmServer& shmServer() noexcept { return shm_; }
-  [[nodiscard]] const InspectorShmServer& shmServer() const noexcept { return shm_; }
+  [[nodiscard]] InspectorShmServer& shm_server() noexcept { return shm_; }
+  [[nodiscard]] const InspectorShmServer& shm_server() const noexcept { return shm_; }
 
   /// @brief Direct render a single frame into SHM (for testing).
-  void renderFrame(float deltaTime);
+  void render_frame(float delta_time);
 
   /// @brief Export current published buffer as a PPM image file.
-  [[nodiscard]] bool exportScreenshotPpm(std::string_view outputPath) const;
+  [[nodiscard]] bool export_screenshot_ppm(std::string_view output_path) const;
 
   /// @brief Diagnostic accessors for testing and inspection.
-  [[nodiscard]] size_t vertexCount() const noexcept { return mesh_.vertices.size() / 3; }
-  [[nodiscard]] size_t faceCount() const noexcept { return mesh_.faces.size() / 3; }
-  [[nodiscard]] DebugViewMode debugViewMode() const noexcept { return debug_view_; }
-  [[nodiscard]] bool hasCustomMesh() const noexcept { return has_custom_mesh_; }
+  [[nodiscard]] size_t vertex_count() const noexcept { return mesh_.vertices.size() / 3; }
+  [[nodiscard]] size_t face_count() const noexcept { return mesh_.faces.size() / 3; }
+  [[nodiscard]] DebugViewMode debug_view_mode() const noexcept { return debug_view_; }
+  [[nodiscard]] bool has_custom_mesh() const noexcept { return has_custom_mesh_; }
 
   /// @brief Multi-entity mesh management accessors.
-  [[nodiscard]] size_t entityCount() const noexcept { return entities_.size(); }
+  [[nodiscard]] size_t entity_count() const noexcept { return entities_.size(); }
   [[nodiscard]] const std::vector<MeshEntity>& entities() const noexcept { return entities_; }
-  [[nodiscard]] const MeshEntity* findEntity(std::string_view name) const noexcept;
-  [[nodiscard]] MeshEntity* findEntity(std::string_view name) noexcept;
-  bool setEntityVisible(std::string_view name, bool visible) noexcept;
-  [[nodiscard]] bool isEntityVisible(std::string_view name) const noexcept;
+  [[nodiscard]] const MeshEntity* find_entity(std::string_view name) const noexcept;
+  [[nodiscard]] MeshEntity* find_entity(std::string_view name) noexcept;
+  bool set_entity_visible(std::string_view name, bool visible) noexcept;
+  [[nodiscard]] bool is_entity_visible(std::string_view name) const noexcept;
 
   /// @brief Active navigation tab & current timeline frame index.
-  [[nodiscard]] const std::string& activeTab() const noexcept { return active_tab_; }
-  void setActiveTab(std::string_view tab) noexcept;
-  [[nodiscard]] uint32_t currentFrame() const noexcept { return current_frame_; }
+  [[nodiscard]] const std::string& active_tab() const noexcept { return active_tab_; }
+  void set_active_tab(std::string_view tab) noexcept;
+  [[nodiscard]] uint32_t current_frame() const noexcept { return current_frame_; }
 
   /// @brief Dynamically resize viewport and recreate SHM framebuffer.
-  [[nodiscard]] bool resizeViewport(uint32_t width, uint32_t height);
+  [[nodiscard]] bool resize_viewport(uint32_t width, uint32_t height);
 
   /// @brief FGPP 15-channel AOV container access.
-  [[nodiscard]] const FgppAovData& fgppAov() const noexcept { return fgpp_aov_; }
+  [[nodiscard]] const FgppAovData& fgpp_aov() const noexcept { return fgpp_aov_; }
 
  private:
   InspectorConfig config_;
@@ -116,14 +116,14 @@ class InspectorApp {
   std::shared_ptr<StdinQueueState> stdin_state_;
   std::thread stdin_thread_;
 
-  [[nodiscard]] bool validateAndLoadBundle(std::string_view bundlePath);
-  void initDefaultMesh();
-  bool loadObjMesh(std::string_view objPath, InspectorMesh& outMesh);
-  bool loadGlbMesh(std::string_view glbPath, InspectorMesh& outMesh);
-  bool loadObjMesh(std::string_view objPath) { return loadObjMesh(objPath, mesh_); }
-  bool loadGlbMesh(std::string_view glbPath) { return loadGlbMesh(glbPath, mesh_); }
-  bool loadExrAov(const std::string& path);
-  bool pollStdinCommands();
+  [[nodiscard]] bool validate_and_load_bundle(std::string_view bundle_path);
+  void init_default_mesh();
+  bool load_obj_mesh(std::string_view obj_path, InspectorMesh& out_mesh);
+  bool load_glb_mesh(std::string_view glb_path, InspectorMesh& out_mesh);
+  bool load_obj_mesh(std::string_view obj_path) { return load_obj_mesh(obj_path, mesh_); }
+  bool load_glb_mesh(std::string_view glb_path) { return load_glb_mesh(glb_path, mesh_); }
+  bool load_exr_aov(const std::string& path);
+  bool poll_stdin_commands();
 };
 
 }  // namespace synapse::inspector
