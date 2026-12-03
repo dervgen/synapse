@@ -31,24 +31,24 @@ constexpr size_t kMaxMeshIndices = 48u * 1024u * 1024u;
 
 }  // namespace
 
-void normalizeMeshToUnitCube(std::vector<float>& vertices) noexcept {
+void normalize_mesh_to_unit_cube(std::vector<float>& vertices) noexcept {
   if (vertices.size() < 3u) return;
 
-  float minB[3] = {1e9f, 1e9f, 1e9f};
-  float maxB[3] = {-1e9f, -1e9f, -1e9f};
+  float min_b[3] = {1e9f, 1e9f, 1e9f};
+  float max_b[3] = {-1e9f, -1e9f, -1e9f};
   for (size_t i = 0; i + 2 < vertices.size(); i += 3u) {
     for (size_t c = 0; c < 3u; ++c) {
-      minB[c] = std::min(minB[c], vertices[i + c]);
-      maxB[c] = std::max(maxB[c], vertices[i + c]);
+      min_b[c] = std::min(min_b[c], vertices[i + c]);
+      max_b[c] = std::max(max_b[c], vertices[i + c]);
     }
   }
   const float center[3] = {
-      (minB[0] + maxB[0]) * 0.5f,
-      (minB[1] + maxB[1]) * 0.5f,
-      (minB[2] + maxB[2]) * 0.5f,
+      (min_b[0] + max_b[0]) * 0.5f,
+      (min_b[1] + max_b[1]) * 0.5f,
+      (min_b[2] + max_b[2]) * 0.5f,
   };
-  const float maxDim = std::max({maxB[0] - minB[0], maxB[1] - minB[1], maxB[2] - minB[2]});
-  const float scale = maxDim > 1e-6f ? (2.0f / maxDim) : 1.0f;
+  const float max_dim = std::max({max_b[0] - min_b[0], max_b[1] - min_b[1], max_b[2] - min_b[2]});
+  const float scale = max_dim > 1e-6f ? (2.0f / max_dim) : 1.0f;
 
   for (size_t i = 0; i + 2 < vertices.size(); i += 3u) {
     vertices[i + 0u] = (vertices[i + 0u] - center[0]) * scale;
@@ -57,21 +57,21 @@ void normalizeMeshToUnitCube(std::vector<float>& vertices) noexcept {
   }
 }
 
-void computeFaceNormals(InspectorMesh& mesh) {
-  mesh.faceNormals.clear();
-  const size_t vertexCount = mesh.vertices.size();
-  mesh.faceNormals.reserve(mesh.faces.size());
+void compute_face_normals(InspectorMesh& mesh) {
+  mesh.face_normals.clear();
+  const size_t vertex_count = mesh.vertices.size();
+  mesh.face_normals.reserve(mesh.faces.size());
 
   for (size_t f = 0; f + 2 < mesh.faces.size(); f += 3u) {
     const uint32_t i0 = mesh.faces[f + 0u];
     const uint32_t i1 = mesh.faces[f + 1u];
     const uint32_t i2 = mesh.faces[f + 2u];
-    if (static_cast<size_t>(i0) * 3u + 2u >= vertexCount ||
-        static_cast<size_t>(i1) * 3u + 2u >= vertexCount ||
-        static_cast<size_t>(i2) * 3u + 2u >= vertexCount) {
-      mesh.faceNormals.push_back(0.0f);
-      mesh.faceNormals.push_back(1.0f);
-      mesh.faceNormals.push_back(0.0f);
+    if (static_cast<size_t>(i0) * 3u + 2u >= vertex_count ||
+        static_cast<size_t>(i1) * 3u + 2u >= vertex_count ||
+        static_cast<size_t>(i2) * 3u + 2u >= vertex_count) {
+      mesh.face_normals.push_back(0.0f);
+      mesh.face_normals.push_back(1.0f);
+      mesh.face_normals.push_back(0.0f);
       continue;
     }
     const float v0x = mesh.vertices[static_cast<size_t>(i0) * 3u + 0u];
@@ -92,18 +92,18 @@ void computeFaceNormals(InspectorMesh& mesh) {
       ny /= len;
       nz /= len;
     }
-    mesh.faceNormals.push_back(nx);
-    mesh.faceNormals.push_back(ny);
-    mesh.faceNormals.push_back(nz);
+    mesh.face_normals.push_back(nx);
+    mesh.face_normals.push_back(ny);
+    mesh.face_normals.push_back(nz);
   }
 }
 
-void buildDefaultCubeMesh(InspectorMesh& outMesh) {
-  outMesh.vertices = {
+void build_default_cube_mesh(InspectorMesh& out_mesh) {
+  out_mesh.vertices = {
       -1.0f, -1.0f, -1.0f, 1.0f, -1.0f, -1.0f, 1.0f, 1.0f, -1.0f, -1.0f, 1.0f, -1.0f,
       -1.0f, -1.0f, 1.0f,  1.0f, -1.0f, 1.0f,  1.0f, 1.0f, 1.0f,  -1.0f, 1.0f, 1.0f,
   };
-  outMesh.faces = {
+  out_mesh.faces = {
       0, 2, 1, 0, 3, 2,  // Front (-Z)
       4, 5, 6, 4, 6, 7,  // Back (+Z)
       0, 1, 5, 0, 5, 4,  // Bottom (-Y)
@@ -111,26 +111,26 @@ void buildDefaultCubeMesh(InspectorMesh& outMesh) {
       0, 4, 7, 0, 7, 3,  // Left (-X)
       1, 2, 6, 1, 6, 5,  // Right (+X)
   };
-  outMesh.uvs.clear();
-  outMesh.albedoColors.clear();
-  computeFaceNormals(outMesh);
+  out_mesh.uvs.clear();
+  out_mesh.albedo_colors.clear();
+  compute_face_normals(out_mesh);
 }
 
-bool loadObjMeshFromFile(std::string_view objPath, InspectorMesh& outMesh) {
-  auto sizeRes = aether::fs::getFileSize(objPath);
-  if (sizeRes.isError()) return false;
-  if (sizeRes.value() > kMaxObjSize) {
-    std::cerr << "[inspector] OBJ file rejected (size=" << sizeRes.value()
-              << ", limit=" << kMaxObjSize << "): " << objPath << "\n";
+bool load_obj_mesh_from_file(std::string_view obj_path, InspectorMesh& out_mesh) {
+  auto size_res = aether::fs::get_file_size(obj_path);
+  if (size_res.is_error()) return false;
+  if (size_res.value() > kMaxObjSize) {
+    std::cerr << "[inspector] OBJ file rejected (size=" << size_res.value()
+              << ", limit=" << kMaxObjSize << "): " << obj_path << "\n";
     return false;
   }
 
-  auto textRes = aether::fs::readAllText(objPath);
-  if (textRes.isError()) return false;
+  auto text_res = aether::fs::read_all_text(obj_path);
+  if (text_res.is_error()) return false;
 
-  std::vector<float> loadedVerts;
-  std::vector<uint32_t> loadedFaces;
-  std::istringstream stream(textRes.value());
+  std::vector<float> loaded_verts;
+  std::vector<uint32_t> loaded_faces;
+  std::istringstream stream(text_res.value());
   std::string line;
 
   while (std::getline(stream, line)) {
@@ -140,71 +140,71 @@ bool loadObjMeshFromFile(std::string_view objPath, InspectorMesh& outMesh) {
       float x = 0.0f, y = 0.0f, z = 0.0f;
       if (iss >> x >> y >> z) {
         if (std::isfinite(x) && std::isfinite(y) && std::isfinite(z)) {
-          loadedVerts.push_back(x);
-          loadedVerts.push_back(y);
-          loadedVerts.push_back(z);
+          loaded_verts.push_back(x);
+          loaded_verts.push_back(y);
+          loaded_verts.push_back(z);
         } else {
           // Preserve OBJ vertex index order when encountering non-finite coordinates.
-          loadedVerts.push_back(0.0f);
-          loadedVerts.push_back(0.0f);
-          loadedVerts.push_back(0.0f);
+          loaded_verts.push_back(0.0f);
+          loaded_verts.push_back(0.0f);
+          loaded_verts.push_back(0.0f);
         }
       }
     } else if (line[0] == 'f' && line[1] == ' ') {
       std::istringstream iss(line.substr(2));
-      std::vector<uint32_t> faceIndices;
+      std::vector<uint32_t> face_indices;
       std::string token;
-      const auto vertCount = static_cast<int64_t>(loadedVerts.size() / 3u);
+      const auto vert_count = static_cast<int64_t>(loaded_verts.size() / 3u);
 
       while (iss >> token) {
-        char* endPtr = nullptr;
-        const int64_t idx = std::strtoll(token.c_str(), &endPtr, 10);
+        char* end_ptr = nullptr;
+        const int64_t idx = std::strtoll(token.c_str(), &end_ptr, 10);
         if (idx == 0) continue;
 
         uint32_t resolved = 0;
         if (idx > 0) {
           resolved = static_cast<uint32_t>(idx - 1);
         } else {
-          const int64_t absIdx = vertCount + idx;
-          if (absIdx < 0) continue;
-          resolved = static_cast<uint32_t>(absIdx);
+          const int64_t abs_idx = vert_count + idx;
+          if (abs_idx < 0) continue;
+          resolved = static_cast<uint32_t>(abs_idx);
         }
-        if (resolved >= static_cast<uint32_t>(vertCount)) continue;
-        faceIndices.push_back(resolved);
+        if (resolved >= static_cast<uint32_t>(vert_count)) continue;
+        face_indices.push_back(resolved);
       }
 
-      if (faceIndices.size() >= 3u) {
-        for (size_t i = 1u; i + 1u < faceIndices.size(); ++i) {
-          loadedFaces.push_back(faceIndices[0]);
-          loadedFaces.push_back(faceIndices[i]);
-          loadedFaces.push_back(faceIndices[i + 1u]);
+      if (face_indices.size() >= 3u) {
+        for (size_t i = 1u; i + 1u < face_indices.size(); ++i) {
+          loaded_faces.push_back(face_indices[0]);
+          loaded_faces.push_back(face_indices[i]);
+          loaded_faces.push_back(face_indices[i + 1u]);
         }
       }
     }
   }
 
-  if (loadedVerts.empty() || loadedFaces.empty()) return false;
+  if (loaded_verts.empty() || loaded_faces.empty()) return false;
 
-  normalizeMeshToUnitCube(loadedVerts);
-  outMesh.vertices = std::move(loadedVerts);
-  outMesh.faces = std::move(loadedFaces);
-  computeFaceNormals(outMesh);
+  normalize_mesh_to_unit_cube(loaded_verts);
+  out_mesh.vertices = std::move(loaded_verts);
+  out_mesh.faces = std::move(loaded_faces);
+  compute_face_normals(out_mesh);
   return true;
 }
 
-bool loadGlbMeshFromFile(std::string_view glbPath, InspectorMesh& outMesh) {
-  auto sizeRes = aether::fs::getFileSize(glbPath);
-  if (sizeRes.isError()) return false;
-  const aether::u64 fileSize = sizeRes.value();
-  if (fileSize < 12u) return false;
-  if (fileSize > kMaxGlbSize) {
-    std::cerr << "[inspector] GLB file exceeds 256 MiB limit: " << glbPath << "\n";
+bool load_glb_mesh_from_file(std::string_view glb_path, InspectorMesh& out_mesh) {
+  auto size_res = aether::fs::get_file_size(glb_path);
+  if (size_res.is_error()) return false;
+  const aether::u64 file_size = size_res.value();
+  if (file_size < 12u) return false;
+  if (file_size > kMaxGlbSize) {
+    std::cerr << "[inspector] GLB file exceeds 256 MiB limit: " << glb_path << "\n";
     return false;
   }
 
-  auto bytesRes = aether::fs::readAllBytes(glbPath);
-  if (bytesRes.isError()) return false;
-  const std::vector<aether::u8>& buffer = bytesRes.value();
+  auto bytes_res = aether::fs::read_all_bytes(glb_path);
+  if (bytes_res.is_error()) return false;
+  const std::vector<aether::u8>& buffer = bytes_res.value();
   if (buffer.size() < 12u) return false;
 
   const uint8_t* ptr = buffer.data();
@@ -217,262 +217,272 @@ bool loadGlbMeshFromFile(std::string_view glbPath, InspectorMesh& outMesh) {
     return false;
   }
 
-  std::string_view jsonChunk;
-  std::span<const uint8_t> binChunk;
+  std::string_view json_chunk;
+  std::span<const uint8_t> bin_chunk;
 
   size_t pos = 12u;
   while (pos + 8u <= buffer.size()) {
-    uint32_t chunkLength = 0;
-    uint32_t chunkType = 0;
-    std::memcpy(&chunkLength, ptr + pos, 4);
-    std::memcpy(&chunkType, ptr + pos + 4, 4);
+    uint32_t chunk_length = 0;
+    uint32_t chunk_type = 0;
+    std::memcpy(&chunk_length, ptr + pos, 4);
+    std::memcpy(&chunk_type, ptr + pos + 4, 4);
     pos += 8u;
 
-    if (pos + chunkLength > buffer.size()) break;
+    if (pos + chunk_length > buffer.size()) break;
 
-    if (chunkType == 0x4E4F534Au && jsonChunk.empty()) {
-      jsonChunk = std::string_view(reinterpret_cast<const char*>(ptr + pos), chunkLength);
-    } else if (chunkType == 0x004E4942u && binChunk.empty()) {
-      binChunk = std::span<const uint8_t>(ptr + pos, chunkLength);
+    if (chunk_type == 0x4E4F534Au && json_chunk.empty()) {
+      json_chunk = std::string_view(reinterpret_cast<const char*>(ptr + pos), chunk_length);
+    } else if (chunk_type == 0x004E4942u && bin_chunk.empty()) {
+      bin_chunk = std::span<const uint8_t>(ptr + pos, chunk_length);
     }
 
-    pos += (chunkLength + 3u) & ~3u;
+    pos += (chunk_length + 3u) & ~3u;
   }
 
-  if (jsonChunk.empty()) return false;
+  if (json_chunk.empty()) return false;
 
-  auto docRes = aether::json::JsonDocument::parse(jsonChunk);
-  if (docRes.isError()) return false;
-  const auto& root = docRes.value().root();
-  if (!root.isObject()) return false;
+  auto doc_res = aether::json::JsonDocument::parse(json_chunk);
+  if (doc_res.is_error()) return false;
+  const auto& root = doc_res.value().root();
+  if (!root.is_object()) return false;
 
   const auto accessors = root["accessors"];
-  const auto bufferViews = root["bufferViews"];
+  const auto buffer_views = root["bufferViews"];
   const auto meshes = root["meshes"];
 
-  if (!accessors.isArray() || !bufferViews.isArray() || !meshes.isArray() || meshes.size() == 0u) {
+  if (!accessors.is_array() || !buffer_views.is_array() || !meshes.is_array() ||
+      meshes.size() == 0u) {
     return false;
   }
 
-  std::vector<float> loadedVerts;
-  std::vector<uint32_t> loadedFaces;
+  std::vector<float> loaded_verts;
+  std::vector<uint32_t> loaded_faces;
 
   for (size_t m = 0; m < meshes.size(); ++m) {
     const auto mesh = meshes[m];
-    if (!mesh.isObject()) continue;
+    if (!mesh.is_object()) continue;
     const auto prims = mesh["primitives"];
-    if (!prims.isArray()) continue;
+    if (!prims.is_array()) continue;
 
     for (size_t p = 0; p < prims.size(); ++p) {
       const auto prim = prims[p];
-      if (!prim.isObject()) continue;
+      if (!prim.is_object()) continue;
 
-      if (prim["mode"].getIntOr(4) != 4) continue;
+      if (prim["mode"].get_int_or(4) != 4) continue;
 
       const auto attrs = prim["attributes"];
-      if (!attrs.isObject() || !attrs.hasKey("POSITION")) continue;
+      if (!attrs.is_object() || !attrs.has_key("POSITION")) continue;
 
-      const int64_t rawPosAccIdx = attrs["POSITION"].getIntOr(-1);
-      if (rawPosAccIdx < 0) continue;
-      const uint32_t posAccIdx = static_cast<uint32_t>(rawPosAccIdx);
-      if (posAccIdx >= accessors.size()) continue;
+      const int64_t raw_pos_acc_idx = attrs["POSITION"].get_int_or(-1);
+      if (raw_pos_acc_idx < 0) continue;
+      const uint32_t pos_acc_idx = static_cast<uint32_t>(raw_pos_acc_idx);
+      if (pos_acc_idx >= accessors.size()) continue;
 
-      const auto posAcc = accessors[posAccIdx];
-      if (!posAcc.isObject() || posAcc["type"].getStringOr("") != "VEC3") continue;
+      const auto pos_acc = accessors[pos_acc_idx];
+      if (!pos_acc.is_object() || pos_acc["type"].get_string_or("") != "VEC3") continue;
 
-      const int64_t rawPosCount = posAcc["count"].getIntOr(0);
-      const int64_t rawPosCompType = posAcc["componentType"].getIntOr(0);
-      const int64_t rawPosViewIdx = posAcc["bufferView"].getIntOr(-1);
-      const int64_t rawPosAccOffset = posAcc["byteOffset"].getIntOr(0);
+      const int64_t raw_pos_count = pos_acc["count"].get_int_or(0);
+      const int64_t raw_pos_comp_type = pos_acc["componentType"].get_int_or(0);
+      const int64_t raw_pos_view_idx = pos_acc["bufferView"].get_int_or(-1);
+      const int64_t raw_pos_acc_offset = pos_acc["byteOffset"].get_int_or(0);
 
-      if (rawPosCount <= 0 || rawPosCompType < 0 || rawPosViewIdx < 0 || rawPosAccOffset < 0) {
+      if (raw_pos_count <= 0 || raw_pos_comp_type < 0 || raw_pos_view_idx < 0 ||
+          raw_pos_acc_offset < 0) {
         continue;
       }
 
-      const size_t currentVerts = loadedVerts.size() / 3u;
-      if (static_cast<uint64_t>(rawPosCount) > kMaxMeshVertices ||
-          static_cast<uint64_t>(rawPosCount) > (kMaxMeshVertices - currentVerts)) {
-        std::cerr << "[inspector] GLB vertex count exceeds 16M limit: " << rawPosCount << "\n";
+      const size_t current_verts = loaded_verts.size() / 3u;
+      if (static_cast<uint64_t>(raw_pos_count) > kMaxMeshVertices ||
+          static_cast<uint64_t>(raw_pos_count) > (kMaxMeshVertices - current_verts)) {
+        std::cerr << "[inspector] GLB vertex count exceeds 16M limit: " << raw_pos_count << "\n";
         continue;
       }
 
-      const uint32_t posCount = static_cast<uint32_t>(rawPosCount);
-      const uint32_t posCompType = static_cast<uint32_t>(rawPosCompType);
-      const uint32_t posViewIdx = static_cast<uint32_t>(rawPosViewIdx);
-      const size_t posAccOffset = static_cast<size_t>(rawPosAccOffset);
+      const uint32_t pos_count = static_cast<uint32_t>(raw_pos_count);
+      const uint32_t pos_comp_type = static_cast<uint32_t>(raw_pos_comp_type);
+      const uint32_t pos_view_idx = static_cast<uint32_t>(raw_pos_view_idx);
+      const size_t pos_acc_offset = static_cast<size_t>(raw_pos_acc_offset);
 
-      if (posCompType != 5126u || posViewIdx >= bufferViews.size()) continue;
+      if (pos_comp_type != 5126u || pos_view_idx >= buffer_views.size()) continue;
 
-      const auto posView = bufferViews[posViewIdx];
-      if (!posView.isObject()) continue;
+      const auto pos_view = buffer_views[pos_view_idx];
+      if (!pos_view.is_object()) continue;
 
-      const int64_t rawPosViewOffset = posView["byteOffset"].getIntOr(0);
-      const int64_t rawPosViewByteLength = posView["byteLength"].getIntOr(0);
-      if (rawPosViewOffset < 0 || rawPosViewByteLength <= 0) continue;
+      const int64_t raw_pos_view_offset = pos_view["byteOffset"].get_int_or(0);
+      const int64_t raw_pos_view_byte_length = pos_view["byteLength"].get_int_or(0);
+      if (raw_pos_view_offset < 0 || raw_pos_view_byte_length <= 0) continue;
 
-      const size_t posViewOffset = static_cast<size_t>(rawPosViewOffset);
-      const size_t posViewByteLength = static_cast<size_t>(rawPosViewByteLength);
+      const size_t pos_view_offset = static_cast<size_t>(raw_pos_view_offset);
+      const size_t pos_view_byte_length = static_cast<size_t>(raw_pos_view_byte_length);
 
-      if (posViewOffset > binChunk.size() || posViewByteLength > binChunk.size() - posViewOffset) {
+      if (pos_view_offset > bin_chunk.size() ||
+          pos_view_byte_length > bin_chunk.size() - pos_view_offset) {
         continue;
       }
-      if (posAccOffset > posViewByteLength) continue;
-      const size_t posByteOffset = posViewOffset + posAccOffset;
+      if (pos_acc_offset > pos_view_byte_length) continue;
+      const size_t pos_byte_offset = pos_view_offset + pos_acc_offset;
 
-      const int64_t rawByteStride = posView["byteStride"].getIntOr(0);
-      if (rawByteStride < 0) continue;
-      const size_t byteStride =
-          (rawByteStride > 0) ? static_cast<size_t>(rawByteStride) : (3u * sizeof(float));
-      if (byteStride < 3u * sizeof(float)) continue;
+      const int64_t raw_byte_stride = pos_view["byteStride"].get_int_or(0);
+      if (raw_byte_stride < 0) continue;
+      const size_t byte_stride =
+          (raw_byte_stride > 0) ? static_cast<size_t>(raw_byte_stride) : (3u * sizeof(float));
+      if (byte_stride < 3u * sizeof(float)) continue;
 
-      const size_t lastStrideBytes =
-          (posCount > 1u) ? (static_cast<size_t>(posCount - 1u) * byteStride) : 0u;
-      if (lastStrideBytes > posViewByteLength - posAccOffset ||
-          (3u * sizeof(float)) > (posViewByteLength - posAccOffset - lastStrideBytes)) {
+      const size_t last_stride_bytes =
+          (pos_count > 1u) ? (static_cast<size_t>(pos_count - 1u) * byte_stride) : 0u;
+      if (last_stride_bytes > pos_view_byte_length - pos_acc_offset ||
+          (3u * sizeof(float)) > (pos_view_byte_length - pos_acc_offset - last_stride_bytes)) {
         continue;
       }
 
-      const uint32_t baseVertex = static_cast<uint32_t>(loadedVerts.size() / 3u);
-      bool vertsOk = true;
-      for (size_t vi = 0; vi < posCount; ++vi) {
-        if (byteStride != 0u && vi > (binChunk.size() / byteStride)) {
-          vertsOk = false;
+      const uint32_t base_vertex = static_cast<uint32_t>(loaded_verts.size() / 3u);
+      bool verts_ok = true;
+      for (size_t vi = 0; vi < pos_count; ++vi) {
+        if (byte_stride != 0u && vi > (bin_chunk.size() / byte_stride)) {
+          verts_ok = false;
           break;
         }
-        const size_t strideOffset = vi * byteStride;
-        if (strideOffset > binChunk.size() || posByteOffset > binChunk.size() - strideOffset) {
-          vertsOk = false;
+        const size_t stride_offset = vi * byte_stride;
+        if (stride_offset > bin_chunk.size() ||
+            pos_byte_offset > bin_chunk.size() - stride_offset) {
+          verts_ok = false;
           break;
         }
-        const size_t srcOffset = posByteOffset + strideOffset;
-        if (srcOffset + 3u * sizeof(float) > binChunk.size()) {
-          vertsOk = false;
+        const size_t src_offset = pos_byte_offset + stride_offset;
+        if (src_offset + 3u * sizeof(float) > bin_chunk.size()) {
+          verts_ok = false;
           break;
         }
         float vx = 0.0f, vy = 0.0f, vz = 0.0f;
-        std::memcpy(&vx, binChunk.data() + srcOffset + 0u, sizeof(float));
-        std::memcpy(&vy, binChunk.data() + srcOffset + sizeof(float), sizeof(float));
-        std::memcpy(&vz, binChunk.data() + srcOffset + 2u * sizeof(float), sizeof(float));
+        std::memcpy(&vx, bin_chunk.data() + src_offset + 0u, sizeof(float));
+        std::memcpy(&vy, bin_chunk.data() + src_offset + sizeof(float), sizeof(float));
+        std::memcpy(&vz, bin_chunk.data() + src_offset + 2u * sizeof(float), sizeof(float));
         if (!std::isfinite(vx) || !std::isfinite(vy) || !std::isfinite(vz)) {
-          vertsOk = false;
+          verts_ok = false;
           break;
         }
-        loadedVerts.push_back(vx);
-        loadedVerts.push_back(vy);
-        loadedVerts.push_back(vz);
+        loaded_verts.push_back(vx);
+        loaded_verts.push_back(vy);
+        loaded_verts.push_back(vz);
       }
-      if (!vertsOk) {
-        loadedVerts.resize(static_cast<size_t>(baseVertex) * 3u);
+      if (!verts_ok) {
+        loaded_verts.resize(static_cast<size_t>(base_vertex) * 3u);
         continue;
       }
 
-      if (prim.hasKey("indices")) {
-        const int64_t rawIdxAccIdx = prim["indices"].getIntOr(-1);
-        if (rawIdxAccIdx < 0) continue;
-        const uint32_t idxAccIdx = static_cast<uint32_t>(rawIdxAccIdx);
-        if (idxAccIdx >= accessors.size()) continue;
-        const auto idxAcc = accessors[idxAccIdx];
+      if (prim.has_key("indices")) {
+        const int64_t raw_idx_acc_idx = prim["indices"].get_int_or(-1);
+        if (raw_idx_acc_idx < 0) continue;
+        const uint32_t idx_acc_idx = static_cast<uint32_t>(raw_idx_acc_idx);
+        if (idx_acc_idx >= accessors.size()) continue;
+        const auto idx_acc = accessors[idx_acc_idx];
 
-        const int64_t rawIdxCount = idxAcc["count"].getIntOr(0);
-        const int64_t rawIdxCompType = idxAcc["componentType"].getIntOr(0);
-        const int64_t rawIdxViewIdx = idxAcc["bufferView"].getIntOr(-1);
-        const int64_t rawIdxAccOffset = idxAcc["byteOffset"].getIntOr(0);
+        const int64_t raw_idx_count = idx_acc["count"].get_int_or(0);
+        const int64_t raw_idx_comp_type = idx_acc["componentType"].get_int_or(0);
+        const int64_t raw_idx_view_idx = idx_acc["bufferView"].get_int_or(-1);
+        const int64_t raw_idx_acc_offset = idx_acc["byteOffset"].get_int_or(0);
 
-        if (rawIdxCount <= 0 || rawIdxCompType < 0 || rawIdxViewIdx < 0 || rawIdxAccOffset < 0) {
+        if (raw_idx_count <= 0 || raw_idx_comp_type < 0 || raw_idx_view_idx < 0 ||
+            raw_idx_acc_offset < 0) {
           continue;
         }
 
-        if (static_cast<uint64_t>(rawIdxCount) > kMaxMeshIndices ||
-            static_cast<uint64_t>(rawIdxCount) > (kMaxMeshIndices - loadedFaces.size())) {
-          std::cerr << "[inspector] GLB index count exceeds 48M limit: " << rawIdxCount << "\n";
+        if (static_cast<uint64_t>(raw_idx_count) > kMaxMeshIndices ||
+            static_cast<uint64_t>(raw_idx_count) > (kMaxMeshIndices - loaded_faces.size())) {
+          std::cerr << "[inspector] GLB index count exceeds 48M limit: " << raw_idx_count << "\n";
           continue;
         }
 
-        const uint32_t idxCount = static_cast<uint32_t>(rawIdxCount);
-        const uint32_t idxCompType = static_cast<uint32_t>(rawIdxCompType);
-        const uint32_t idxViewIdx = static_cast<uint32_t>(rawIdxViewIdx);
-        const size_t idxAccOffset = static_cast<size_t>(rawIdxAccOffset);
-        if (idxViewIdx >= bufferViews.size()) continue;
+        const uint32_t idx_count = static_cast<uint32_t>(raw_idx_count);
+        const uint32_t idx_comp_type = static_cast<uint32_t>(raw_idx_comp_type);
+        const uint32_t idx_view_idx = static_cast<uint32_t>(raw_idx_view_idx);
+        const size_t idx_acc_offset = static_cast<size_t>(raw_idx_acc_offset);
+        if (idx_view_idx >= buffer_views.size()) continue;
 
-        const auto idxView = bufferViews[idxViewIdx];
-        const int64_t rawIdxViewOffset = idxView["byteOffset"].getIntOr(0);
-        const int64_t rawIdxViewByteLength = idxView["byteLength"].getIntOr(0);
-        if (rawIdxViewOffset < 0 || rawIdxViewByteLength <= 0) continue;
-        const size_t idxViewOffset = static_cast<size_t>(rawIdxViewOffset);
-        const size_t idxViewByteLength = static_cast<size_t>(rawIdxViewByteLength);
+        const auto idx_view = buffer_views[idx_view_idx];
+        const int64_t raw_idx_view_offset = idx_view["byteOffset"].get_int_or(0);
+        const int64_t raw_idx_view_byte_length = idx_view["byteLength"].get_int_or(0);
+        if (raw_idx_view_offset < 0 || raw_idx_view_byte_length <= 0) continue;
+        const size_t idx_view_offset = static_cast<size_t>(raw_idx_view_offset);
+        const size_t idx_view_byte_length = static_cast<size_t>(raw_idx_view_byte_length);
 
-        if (idxViewOffset > binChunk.size() || idxViewByteLength > binChunk.size() - idxViewOffset) {
+        if (idx_view_offset > bin_chunk.size() ||
+            idx_view_byte_length > bin_chunk.size() - idx_view_offset) {
           continue;
         }
-        if (idxAccOffset > idxViewByteLength) continue;
-        const size_t idxByteOffset = idxViewOffset + idxAccOffset;
-        const size_t idxViewRemaining = idxViewByteLength - idxAccOffset;
+        if (idx_acc_offset > idx_view_byte_length) continue;
+        const size_t idx_byte_offset = idx_view_offset + idx_acc_offset;
+        const size_t idx_view_remaining = idx_view_byte_length - idx_acc_offset;
 
-        if (idxCompType == 5121u) {
-          const size_t totalIdxBytes = static_cast<size_t>(idxCount);
-          if (totalIdxBytes > idxViewRemaining) continue;
-          const uint8_t* idxData = binChunk.data() + idxByteOffset;
-          for (size_t i = 0; i + 2u < idxCount; i += 3u) {
-            if (idxData[i] < posCount && idxData[i + 1u] < posCount &&
-                idxData[i + 2u] < posCount) {
-              loadedFaces.push_back(baseVertex + idxData[i]);
-              loadedFaces.push_back(baseVertex + idxData[i + 1u]);
-              loadedFaces.push_back(baseVertex + idxData[i + 2u]);
+        if (idx_comp_type == 5121u) {
+          const size_t total_idx_bytes = static_cast<size_t>(idx_count);
+          if (total_idx_bytes > idx_view_remaining) continue;
+          const uint8_t* idx_data = bin_chunk.data() + idx_byte_offset;
+          for (size_t i = 0; i + 2u < idx_count; i += 3u) {
+            if (idx_data[i] < pos_count && idx_data[i + 1u] < pos_count &&
+                idx_data[i + 2u] < pos_count) {
+              loaded_faces.push_back(base_vertex + idx_data[i]);
+              loaded_faces.push_back(base_vertex + idx_data[i + 1u]);
+              loaded_faces.push_back(base_vertex + idx_data[i + 2u]);
             }
           }
-        } else if (idxCompType == 5123u) {
-          const size_t totalIdxBytes = static_cast<size_t>(idxCount) * sizeof(uint16_t);
-          if (totalIdxBytes > idxViewRemaining) continue;
-          for (size_t i = 0; i + 2u < idxCount; i += 3u) {
+        } else if (idx_comp_type == 5123u) {
+          const size_t total_idx_bytes = static_cast<size_t>(idx_count) * sizeof(uint16_t);
+          if (total_idx_bytes > idx_view_remaining) continue;
+          for (size_t i = 0; i + 2u < idx_count; i += 3u) {
             uint16_t idx0 = 0, idx1 = 0, idx2 = 0;
-            std::memcpy(&idx0, binChunk.data() + idxByteOffset + i * 2u, sizeof(uint16_t));
-            std::memcpy(&idx1, binChunk.data() + idxByteOffset + (i + 1u) * 2u, sizeof(uint16_t));
-            std::memcpy(&idx2, binChunk.data() + idxByteOffset + (i + 2u) * 2u, sizeof(uint16_t));
-            if (idx0 < posCount && idx1 < posCount && idx2 < posCount) {
-              loadedFaces.push_back(baseVertex + idx0);
-              loadedFaces.push_back(baseVertex + idx1);
-              loadedFaces.push_back(baseVertex + idx2);
+            std::memcpy(&idx0, bin_chunk.data() + idx_byte_offset + i * 2u, sizeof(uint16_t));
+            std::memcpy(&idx1, bin_chunk.data() + idx_byte_offset + (i + 1u) * 2u,
+                        sizeof(uint16_t));
+            std::memcpy(&idx2, bin_chunk.data() + idx_byte_offset + (i + 2u) * 2u,
+                        sizeof(uint16_t));
+            if (idx0 < pos_count && idx1 < pos_count && idx2 < pos_count) {
+              loaded_faces.push_back(base_vertex + idx0);
+              loaded_faces.push_back(base_vertex + idx1);
+              loaded_faces.push_back(base_vertex + idx2);
             }
           }
-        } else if (idxCompType == 5125u) {
-          const size_t totalIdxBytes = static_cast<size_t>(idxCount) * sizeof(uint32_t);
-          if (totalIdxBytes > idxViewRemaining) continue;
-          for (size_t i = 0; i + 2u < idxCount; i += 3u) {
+        } else if (idx_comp_type == 5125u) {
+          const size_t total_idx_bytes = static_cast<size_t>(idx_count) * sizeof(uint32_t);
+          if (total_idx_bytes > idx_view_remaining) continue;
+          for (size_t i = 0; i + 2u < idx_count; i += 3u) {
             uint32_t idx0 = 0, idx1 = 0, idx2 = 0;
-            std::memcpy(&idx0, binChunk.data() + idxByteOffset + i * 4u, sizeof(uint32_t));
-            std::memcpy(&idx1, binChunk.data() + idxByteOffset + (i + 1u) * 4u, sizeof(uint32_t));
-            std::memcpy(&idx2, binChunk.data() + idxByteOffset + (i + 2u) * 4u, sizeof(uint32_t));
-            if (idx0 < posCount && idx1 < posCount && idx2 < posCount) {
-              loadedFaces.push_back(baseVertex + idx0);
-              loadedFaces.push_back(baseVertex + idx1);
-              loadedFaces.push_back(baseVertex + idx2);
+            std::memcpy(&idx0, bin_chunk.data() + idx_byte_offset + i * 4u, sizeof(uint32_t));
+            std::memcpy(&idx1, bin_chunk.data() + idx_byte_offset + (i + 1u) * 4u,
+                        sizeof(uint32_t));
+            std::memcpy(&idx2, bin_chunk.data() + idx_byte_offset + (i + 2u) * 4u,
+                        sizeof(uint32_t));
+            if (idx0 < pos_count && idx1 < pos_count && idx2 < pos_count) {
+              loaded_faces.push_back(base_vertex + idx0);
+              loaded_faces.push_back(base_vertex + idx1);
+              loaded_faces.push_back(base_vertex + idx2);
             }
           }
         }
       } else {
-        for (uint32_t i = 0; i + 2u < posCount; i += 3u) {
-          loadedFaces.push_back(baseVertex + i);
-          loadedFaces.push_back(baseVertex + i + 1u);
-          loadedFaces.push_back(baseVertex + i + 2u);
+        for (uint32_t i = 0; i + 2u < pos_count; i += 3u) {
+          loaded_faces.push_back(base_vertex + i);
+          loaded_faces.push_back(base_vertex + i + 1u);
+          loaded_faces.push_back(base_vertex + i + 2u);
         }
       }
     }
   }
 
-  if (loadedVerts.empty() || loadedFaces.empty()) return false;
+  if (loaded_verts.empty() || loaded_faces.empty()) return false;
 
-  normalizeMeshToUnitCube(loadedVerts);
-  outMesh.vertices = std::move(loadedVerts);
-  outMesh.faces = std::move(loadedFaces);
-  computeFaceNormals(outMesh);
+  normalize_mesh_to_unit_cube(loaded_verts);
+  out_mesh.vertices = std::move(loaded_verts);
+  out_mesh.faces = std::move(loaded_faces);
+  compute_face_normals(out_mesh);
   return true;
 }
 
-bool loadExrAovFromFile(std::string_view path, FgppAovData& outAov,
-                        std::vector<float>& outLegacyRgba, uint32_t& outWidth,
-                        uint32_t& outHeight) {
-  auto result = aether::io::ExrIO::loadExr(std::string(path));
-  if (result.isError()) {
+bool load_exr_aov_from_file(std::string_view path, FgppAovData& out_aov,
+                            std::vector<float>& out_legacy_rgba, uint32_t& out_width,
+                            uint32_t& out_height) {
+  auto result = aether::io::ExrIO::load_exr(std::string(path));
+  if (result.is_error()) {
     std::cerr << "[inspector] EXR load error: " << result.error() << "\n";
     return false;
   }
@@ -480,110 +490,110 @@ bool loadExrAovFromFile(std::string_view path, FgppAovData& outAov,
   const auto& img = result.value();
   if (img.width == 0u || img.height == 0u) return false;
 
-  const size_t pixelCount = static_cast<size_t>(img.width) * img.height;
+  const size_t pixel_count = static_cast<size_t>(img.width) * img.height;
 
-  auto extractFloat = [&](const std::string& chName) -> std::vector<float> {
-    const auto* ch = img.findChannel(chName);
+  auto extract_float = [&](const std::string& ch_name) -> std::vector<float> {
+    const auto* ch = img.find_channel(ch_name);
     if (!ch) return {};
-    std::vector<float> out(pixelCount);
-    if (ch->pixelType == aether::io::ExrPixelType::Float) {
-      const float* src = ch->asFloat();
-      if (src) std::memcpy(out.data(), src, pixelCount * sizeof(float));
-    } else if (ch->pixelType == aether::io::ExrPixelType::Half) {
-      const uint16_t* src = ch->asHalf();
+    std::vector<float> out(pixel_count);
+    if (ch->pixel_type == aether::io::ExrPixelType::kFloat) {
+      const float* src = ch->as_float();
+      if (src) std::memcpy(out.data(), src, pixel_count * sizeof(float));
+    } else if (ch->pixel_type == aether::io::ExrPixelType::kHalf) {
+      const uint16_t* src = ch->as_half();
       if (src) {
-        for (size_t i = 0; i < pixelCount; ++i) {
-          out[i] = aether::io::float16ToFloat32(src[i]);
+        for (size_t i = 0; i < pixel_count; ++i) {
+          out[i] = aether::io::float16_to_float32(src[i]);
         }
       }
     }
     return out;
   };
 
-  auto extractUint32 = [&](const std::string& chName) -> std::vector<uint32_t> {
-    const auto* ch = img.findChannel(chName);
-    if (!ch || ch->pixelType != aether::io::ExrPixelType::Uint32) return {};
-    std::vector<uint32_t> out(pixelCount);
-    const uint32_t* src = ch->asUint32();
-    if (src) std::memcpy(out.data(), src, pixelCount * sizeof(uint32_t));
+  auto extract_uint32 = [&](const std::string& ch_name) -> std::vector<uint32_t> {
+    const auto* ch = img.find_channel(ch_name);
+    if (!ch || ch->pixel_type != aether::io::ExrPixelType::kUint32) return {};
+    std::vector<uint32_t> out(pixel_count);
+    const uint32_t* src = ch->as_uint32();
+    if (src) std::memcpy(out.data(), src, pixel_count * sizeof(uint32_t));
     return out;
   };
 
-  outAov = FgppAovData{};
-  outAov.width = img.width;
-  outAov.height = img.height;
+  out_aov = FgppAovData{};
+  out_aov.width = img.width;
+  out_aov.height = img.height;
 
-  auto radR = extractFloat("DirectRadiance.R");
-  auto radG = extractFloat("DirectRadiance.G");
-  auto radB = extractFloat("DirectRadiance.B");
-  if (!radR.empty() && !radG.empty() && !radB.empty()) {
-    outAov.radiance.resize(pixelCount * 3u);
-    for (size_t i = 0; i < pixelCount; ++i) {
-      outAov.radiance[i * 3u + 0u] = radR[i];
-      outAov.radiance[i * 3u + 1u] = radG[i];
-      outAov.radiance[i * 3u + 2u] = radB[i];
+  auto rad_r = extract_float("DirectRadiance.R");
+  auto rad_g = extract_float("DirectRadiance.G");
+  auto rad_b = extract_float("DirectRadiance.B");
+  if (!rad_r.empty() && !rad_g.empty() && !rad_b.empty()) {
+    out_aov.radiance.resize(pixel_count * 3u);
+    for (size_t i = 0; i < pixel_count; ++i) {
+      out_aov.radiance[i * 3u + 0u] = rad_r[i];
+      out_aov.radiance[i * 3u + 1u] = rad_g[i];
+      out_aov.radiance[i * 3u + 2u] = rad_b[i];
     }
   }
 
-  outAov.depth = extractFloat("CameraLinearDepth.Z");
+  out_aov.depth = extract_float("CameraLinearDepth.Z");
 
-  auto normX = extractFloat("WorldNormal.X");
-  auto normY = extractFloat("WorldNormal.Y");
-  auto normZ = extractFloat("WorldNormal.Z");
-  if (!normX.empty() && !normY.empty() && !normZ.empty()) {
-    outAov.normal.resize(pixelCount * 3u);
-    for (size_t i = 0; i < pixelCount; ++i) {
-      outAov.normal[i * 3u + 0u] = normX[i];
-      outAov.normal[i * 3u + 1u] = normY[i];
-      outAov.normal[i * 3u + 2u] = normZ[i];
+  auto norm_x = extract_float("WorldNormal.X");
+  auto norm_y = extract_float("WorldNormal.Y");
+  auto norm_z = extract_float("WorldNormal.Z");
+  if (!norm_x.empty() && !norm_y.empty() && !norm_z.empty()) {
+    out_aov.normal.resize(pixel_count * 3u);
+    for (size_t i = 0; i < pixel_count; ++i) {
+      out_aov.normal[i * 3u + 0u] = norm_x[i];
+      out_aov.normal[i * 3u + 1u] = norm_y[i];
+      out_aov.normal[i * 3u + 2u] = norm_z[i];
     }
   }
 
-  auto motX = extractFloat("MotionVector.X");
-  auto motY = extractFloat("MotionVector.Y");
-  if (!motX.empty() && !motY.empty()) {
-    outAov.motion.resize(pixelCount * 2u);
-    for (size_t i = 0; i < pixelCount; ++i) {
-      outAov.motion[i * 2u + 0u] = motX[i];
-      outAov.motion[i * 2u + 1u] = motY[i];
+  auto mot_x = extract_float("MotionVector.X");
+  auto mot_y = extract_float("MotionVector.Y");
+  if (!mot_x.empty() && !mot_y.empty()) {
+    out_aov.motion.resize(pixel_count * 2u);
+    for (size_t i = 0; i < pixel_count; ++i) {
+      out_aov.motion[i * 2u + 0u] = mot_x[i];
+      out_aov.motion[i * 2u + 1u] = mot_y[i];
     }
   }
 
-  auto bcR = extractFloat("BaseColor.R");
-  auto bcG = extractFloat("BaseColor.G");
-  auto bcB = extractFloat("BaseColor.B");
-  if (!bcR.empty() && !bcG.empty() && !bcB.empty()) {
-    outAov.baseColor.resize(pixelCount * 3u);
-    for (size_t i = 0; i < pixelCount; ++i) {
-      outAov.baseColor[i * 3u + 0u] = bcR[i];
-      outAov.baseColor[i * 3u + 1u] = bcG[i];
-      outAov.baseColor[i * 3u + 2u] = bcB[i];
+  auto bc_r = extract_float("BaseColor.R");
+  auto bc_g = extract_float("BaseColor.G");
+  auto bc_b = extract_float("BaseColor.B");
+  if (!bc_r.empty() && !bc_g.empty() && !bc_b.empty()) {
+    out_aov.base_color.resize(pixel_count * 3u);
+    for (size_t i = 0; i < pixel_count; ++i) {
+      out_aov.base_color[i * 3u + 0u] = bc_r[i];
+      out_aov.base_color[i * 3u + 1u] = bc_g[i];
+      out_aov.base_color[i * 3u + 2u] = bc_b[i];
     }
   }
 
-  auto rmR = extractFloat("RoughnessMetallic.R");
-  auto rmG = extractFloat("RoughnessMetallic.G");
-  if (!rmR.empty() && !rmG.empty()) {
-    outAov.roughnessMetallic.resize(pixelCount * 2u);
-    for (size_t i = 0; i < pixelCount; ++i) {
-      outAov.roughnessMetallic[i * 2u + 0u] = rmR[i];
-      outAov.roughnessMetallic[i * 2u + 1u] = rmG[i];
+  auto rm_r = extract_float("RoughnessMetallic.R");
+  auto rm_g = extract_float("RoughnessMetallic.G");
+  if (!rm_r.empty() && !rm_g.empty()) {
+    out_aov.roughness_metallic.resize(pixel_count * 2u);
+    for (size_t i = 0; i < pixel_count; ++i) {
+      out_aov.roughness_metallic[i * 2u + 0u] = rm_r[i];
+      out_aov.roughness_metallic[i * 2u + 1u] = rm_g[i];
     }
   }
 
-  outAov.cryptomatte = extractUint32("Cryptomatte.ID");
-  outAov.hasData = !outAov.radiance.empty() || !outAov.depth.empty();
+  out_aov.cryptomatte = extract_uint32("Cryptomatte.ID");
+  out_aov.has_data = !out_aov.radiance.empty() || !out_aov.depth.empty();
 
-  if (!radR.empty()) {
-    outLegacyRgba.resize(pixelCount * 4u);
-    for (size_t i = 0; i < pixelCount; ++i) {
-      outLegacyRgba[i * 4u + 0u] = radR[i];
-      outLegacyRgba[i * 4u + 1u] = !radG.empty() ? radG[i] : 0.0f;
-      outLegacyRgba[i * 4u + 2u] = !radB.empty() ? radB[i] : 0.0f;
-      outLegacyRgba[i * 4u + 3u] = 1.0f;
+  if (!rad_r.empty()) {
+    out_legacy_rgba.resize(pixel_count * 4u);
+    for (size_t i = 0; i < pixel_count; ++i) {
+      out_legacy_rgba[i * 4u + 0u] = rad_r[i];
+      out_legacy_rgba[i * 4u + 1u] = !rad_g.empty() ? rad_g[i] : 0.0f;
+      out_legacy_rgba[i * 4u + 2u] = !rad_b.empty() ? rad_b[i] : 0.0f;
+      out_legacy_rgba[i * 4u + 3u] = 1.0f;
     }
-    outWidth = img.width;
-    outHeight = img.height;
+    out_width = img.width;
+    out_height = img.height;
   }
 
   std::cerr << "[inspector] Loaded EXR AOV: " << path << " (" << img.width << "x" << img.height
@@ -591,38 +601,39 @@ bool loadExrAovFromFile(std::string_view path, FgppAovData& outAov,
   return true;
 }
 
-bool exportScreenshotPpmFile(std::string_view outputPath, const uint8_t* rgbaPixels, uint32_t width,
-                             uint32_t height) {
-  if (outputPath.empty() || !rgbaPixels || width == 0u || height == 0u) return false;
+bool export_screenshot_ppm_file(std::string_view output_path, const uint8_t* rgba_pixels,
+                                uint32_t width, uint32_t height) {
+  if (output_path.empty() || !rgba_pixels || width == 0u || height == 0u) return false;
 
-  auto streamRes = aether::fs::NativeFileStream::open(outputPath, aether::fs::FileMode::Write);
-  if (streamRes.isError()) return false;
-  auto& stream = streamRes.value();
+  auto stream_res = aether::fs::NativeFileStream::open(output_path, aether::fs::FileMode::kWrite);
+  if (stream_res.is_error()) return false;
+  auto& stream = stream_res.value();
 
   const std::string header =
       "P6\n" + std::to_string(width) + " " + std::to_string(height) + "\n255\n";
-  if (stream.write(aether::ByteSpan(reinterpret_cast<const aether::u8*>(header.data()),
-                                    header.size()))
-          .isError()) {
+  if (stream
+          .write(
+              aether::ByteSpan(reinterpret_cast<const aether::u8*>(header.data()), header.size()))
+          .is_error()) {
     stream.close();
     return false;
   }
 
-  std::vector<uint8_t> rgbRow(static_cast<size_t>(width) * 3u);
+  std::vector<uint8_t> rgb_row(static_cast<size_t>(width) * 3u);
   for (uint32_t y = 0; y < height; ++y) {
     for (uint32_t x = 0; x < width; ++x) {
-      const size_t srcOff = (static_cast<size_t>(y) * width + x) * 4u;
-      const size_t dstOff = static_cast<size_t>(x) * 3u;
-      rgbRow[dstOff + 0u] = rgbaPixels[srcOff + 0u];
-      rgbRow[dstOff + 1u] = rgbaPixels[srcOff + 1u];
-      rgbRow[dstOff + 2u] = rgbaPixels[srcOff + 2u];
+      const size_t src_off = (static_cast<size_t>(y) * width + x) * 4u;
+      const size_t dst_off = static_cast<size_t>(x) * 3u;
+      rgb_row[dst_off + 0u] = rgba_pixels[src_off + 0u];
+      rgb_row[dst_off + 1u] = rgba_pixels[src_off + 1u];
+      rgb_row[dst_off + 2u] = rgba_pixels[src_off + 2u];
     }
-    if (stream.write(aether::ByteSpan(rgbRow.data(), rgbRow.size())).isError()) {
+    if (stream.write(aether::ByteSpan(rgb_row.data(), rgb_row.size())).is_error()) {
       stream.close();
       return false;
     }
   }
-  const bool flushed = stream.flush().isOk();
+  const bool flushed = stream.flush().is_ok();
   stream.close();
   return flushed;
 }

@@ -26,22 +26,24 @@ enum class DebugViewMode : uint8_t {
 
 /// @brief Orbit camera state used by software projection.
 struct CameraState {
-  float orbitYaw = 0.4f;
-  float orbitPitch = 0.35f;
-  float orbitDistance = 3.5f;
-  float panX = 0.0f;
-  float panY = 0.0f;
+  float orbit_yaw = 0.4f;
+  float orbit_pitch = 0.35f;
+  float orbit_distance = 3.5f;
+  float pan_x = 0.0f;
+  float pan_y = 0.0f;
 };
 
 /// @brief Map screen-space coordinates to a bounded FGPP AOV pixel index.
-[[nodiscard]] size_t sampleAovIndexAtScreenPos(uint32_t aovWidth, uint32_t aovHeight,
-                                               float screenX, float screenY, uint32_t screenWidth,
-                                               uint32_t screenHeight) noexcept;
+[[nodiscard]] size_t sample_aov_index_at_screen_pos(uint32_t aov_width, uint32_t aov_height,
+                                                    float screen_x, float screen_y,
+                                                    uint32_t screen_width,
+                                                    uint32_t screen_height) noexcept;
 
 /// @brief Render one diagnostic RGBA8 frame into *buf* and reuse *zBuffer*.
-void rasterizeSceneFrame(uint8_t* buf, uint32_t width, uint32_t height, DebugViewMode debugView,
-                         std::string_view activeTab, bool entityVisible, const CameraState& camera,
-                         const std::vector<MeshEntity>& entities, const InspectorMesh& fallbackMesh,
-                         const FgppAovData& fgppAov, std::vector<float>& zBuffer);
+void rasterize_scene_frame(uint8_t* buf, uint32_t width, uint32_t height, DebugViewMode debug_view,
+                           std::string_view active_tab, bool entity_visible,
+                           const CameraState& camera, const std::vector<MeshEntity>& entities,
+                           const InspectorMesh& fallback_mesh, const FgppAovData& fgpp_aov,
+                           std::vector<float>& z_buffer);
 
 }  // namespace synapse::inspector

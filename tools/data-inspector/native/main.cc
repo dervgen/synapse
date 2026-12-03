@@ -27,8 +27,8 @@
 
 namespace {
 
-[[nodiscard]] std::string getArg(int argc, char** argv, std::string_view key,
-                                 std::string_view fallback = "") {
+[[nodiscard]] std::string get_arg(int argc, char** argv, std::string_view key,
+                                  std::string_view fallback = "") {
   const std::string prefix = "--" + std::string(key) + "=";
   for (int i = 1; i < argc; ++i) {
     std::string_view arg(argv[i]);
@@ -39,7 +39,7 @@ namespace {
   return std::string(fallback);
 }
 
-[[nodiscard]] bool hasFlag(int argc, char** argv, std::string_view flag) {
+[[nodiscard]] bool has_flag(int argc, char** argv, std::string_view flag) {
   const std::string full = "--" + std::string(flag);
   for (int i = 1; i < argc; ++i) {
     if (std::string_view(argv[i]) == full) return true;
@@ -47,7 +47,7 @@ namespace {
   return false;
 }
 
-[[nodiscard]] bool parseUint32(std::string_view text, uint32_t& out) noexcept {
+[[nodiscard]] bool parse_uint32(std::string_view text, uint32_t& out) noexcept {
   if (text.empty()) return false;
   uint32_t val = 0;
   const char* begin = text.data();
@@ -68,30 +68,30 @@ int main(int argc, char** argv) {
   using synapse::inspector::kDefaultShmName;
 
   InspectorConfig config;
-  config.rhiBackend = getArg(argc, argv, "rhi", "null");
-  config.headless = hasFlag(argc, argv, "headless") || !hasFlag(argc, argv, "windowed");
-  config.keepShm = hasFlag(argc, argv, "keep-shm");
-  config.shmName = getArg(argc, argv, "shm-name", std::string(kDefaultShmName));
-  config.bundlePath = getArg(argc, argv, "bundle", "");
+  config.rhi_backend = get_arg(argc, argv, "rhi", "null");
+  config.headless = has_flag(argc, argv, "headless") || !has_flag(argc, argv, "windowed");
+  config.keep_shm = has_flag(argc, argv, "keep-shm");
+  config.shm_name = get_arg(argc, argv, "shm-name", std::string(kDefaultShmName));
+  config.bundle_path = get_arg(argc, argv, "bundle", "");
 
   // Parse --shm-file=<path> for file-backed shared memory (macOS / Windows).
-  const std::string shmFileArg = getArg(argc, argv, "shm-file", "");
-  if (!shmFileArg.empty()) {
-    config.shmFilePath = shmFileArg;
-    config.useShmFile = true;
+  const std::string shm_file_arg = get_arg(argc, argv, "shm-file", "");
+  if (!shm_file_arg.empty()) {
+    config.shm_file_path = shm_file_arg;
+    config.use_shm_file = true;
   }
 
-  const std::string wStr = getArg(argc, argv, "width", "1280");
-  const std::string hStr = getArg(argc, argv, "height", "720");
-  const std::string framesStr = getArg(argc, argv, "frames", "0");
+  const std::string w_str = get_arg(argc, argv, "width", "1280");
+  const std::string h_str = get_arg(argc, argv, "height", "720");
+  const std::string frames_str = get_arg(argc, argv, "frames", "0");
 
-  if (!parseUint32(wStr, config.width) || !parseUint32(hStr, config.height)) {
-    std::cerr << "[inspector] Invalid width/height: " << wStr << "x" << hStr << "\n";
+  if (!parse_uint32(w_str, config.width) || !parse_uint32(h_str, config.height)) {
+    std::cerr << "[inspector] Invalid width/height: " << w_str << "x" << h_str << "\n";
     return 1;
   }
 
-  if (!parseUint32(framesStr, config.maxFrames)) {
-    std::cerr << "[inspector] Invalid frames count: " << framesStr << "\n";
+  if (!parse_uint32(frames_str, config.max_frames)) {
+    std::cerr << "[inspector] Invalid frames count: " << frames_str << "\n";
     return 1;
   }
 
