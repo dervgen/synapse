@@ -908,7 +908,7 @@ class UnirigAdapter(BaseServingAdapter):
         return out
 
     def _infer_synthetic(self, inputs: dict[str, Any], params: dict[str, Any]) -> dict[str, Any]:
-        if not self._allow_mock:
+        if not self.allow_mock:
             raise ServiceWeightsUnavailableError(
                 f"{ServiceWeightsUnavailableError.error_code}: UniRig real weights missing and "
                 "allow_mock=False (fail-closed)",
