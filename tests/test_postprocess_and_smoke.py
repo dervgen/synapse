@@ -9,10 +9,9 @@ from pathlib import Path
 from typing import Any
 
 import numpy as np
-
+import pytest
 from dervgen_serving.postprocess import (
     SUPPORTED_EXPORT_FORMATS,
-    NativeGeometryBackendUnavailableError,
     PostProcessConfig,
     postprocess_and_export_mesh,
 )
@@ -64,17 +63,17 @@ class TestPostprocessAndSmoke(unittest.TestCase):
                 config=PostProcessConfig(export_formats=SUPPORTED_EXPORT_FORMATS),
                 backend=_StubNativeGeoBackend(),
             )
-            self.assertEqual(set(out["exported_files"].keys()), set(SUPPORTED_EXPORT_FORMATS))
+            assert set(out["exported_files"].keys()) == set(SUPPORTED_EXPORT_FORMATS)
             for fp in out["exported_files"].values():
-                self.assertTrue(Path(fp).exists())
-            self.assertGreaterEqual(out["quad_ratio"], 0.85)
-            self.assertEqual(out["topology_stats"]["non_manifold_edges"], 0)
+                assert Path(fp).exists()
+            assert out["quad_ratio"] >= 0.85
+            assert out["topology_stats"]["non_manifold_edges"] == 0
 
     def test_postprocess_rejects_non_finite_mesh(self) -> None:
         verts = np.array([[np.nan, 0, 0], [1, 0, 0], [0, 1, 0]], dtype=np.float32)
         faces = np.array([[0, 1, 2]], dtype=np.int32)
         with tempfile.TemporaryDirectory() as tmp:
-            with self.assertRaises(ValueError):
+            with pytest.raises(ValueError):
                 postprocess_and_export_mesh(verts, faces, Path(tmp), "bad", backend=_StubNativeGeoBackend())
 
     def test_multi_model_smoke_script_t4_rotation(self) -> None:
@@ -89,9 +88,9 @@ class TestPostprocessAndSmoke(unittest.TestCase):
             profile="colab-t4",
             generate_test_checkpoints=True,
         )
-        self.assertEqual(report["status"], "ok")
-        self.assertLessEqual(report["peak_vram_ratio"], 0.92)
-        self.assertEqual(len(report["models_verified"]), 4)
+        assert report["status"] == "ok"
+        assert report["peak_vram_ratio"] <= 0.92
+        assert len(report["models_verified"]) == 4
 
 
 if __name__ == "__main__":

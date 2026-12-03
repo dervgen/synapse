@@ -8,7 +8,6 @@ import struct
 
 import numpy as np
 import pytest
-
 from synapse.metrics import (
     bake_static_posed_mesh,
     canonicalize_humanoid_bone_name,
@@ -93,7 +92,7 @@ def _make_skinned_column() -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarr
     ring_bones = [9, 0, 1]
     verts, joints, weights = [], [], []
     r, n_seg = 0.14, 6
-    for y, b in zip(rings_y, ring_bones):
+    for y, b in zip(rings_y, ring_bones, strict=True):
         for k in range(n_seg):
             ang = 2.0 * math.pi * k / n_seg
             verts.append([r * math.cos(ang), y, r * math.sin(ang)])

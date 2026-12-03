@@ -10,7 +10,7 @@ REPO_ROOT = Path(__file__).resolve().parents[1]
 if str(REPO_ROOT / "python") not in sys.path:
     sys.path.insert(0, str(REPO_ROOT / "python"))
 
-from synapse.cli._app import main_synapse  # noqa: E402
+from synapse.cli._app import main_synapse
 
 
 def main(argv: list[str] | None = None) -> int:

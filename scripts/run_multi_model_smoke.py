@@ -20,7 +20,6 @@ from pathlib import Path
 from typing import Any
 
 import numpy as np
-
 from dervgen_serving.adapters import get_adapter
 from dervgen_serving.schemas import STUDIO_MODEL_PROFILES
 from dervgen_serving.studio_adapters import Base3DModelAdapter, ModelWeightsInvalidError
@@ -74,7 +73,7 @@ def run_smoke(
             if pretrained_dir is None and generate_test_checkpoints and isinstance(adp, Base3DModelAdapter):
                 weight_path.parent.mkdir(parents=True, exist_ok=True)
                 rng = np.random.default_rng(42)
-                tensors = {
+                tensors: dict[str, Any] = {
                     k: rng.standard_normal((16, 16)).astype(np.float32)
                     for k in adp.required_state_dict_keys
                 }

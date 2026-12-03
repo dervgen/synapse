@@ -22,7 +22,7 @@ import subprocess
 from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any
+from typing import Any, ClassVar
 
 import numpy as np
 
@@ -171,7 +171,7 @@ def _invoke_isolated_worker(
         "inputs": inputs,
         "params": {k: v for k, v in params.items() if k != "worker_cmd"},
     }
-    proc = subprocess.run(
+    proc = subprocess.run(  # noqa: S603
         argv,
         input=json.dumps(req_payload),
         capture_output=True,
@@ -242,7 +242,7 @@ def _invoke_native_3d_package(
 class ReconModelRunnerRegistry:
     """Registry routing 3D reconstruction adapters to native Python pipelines or isolated workers."""
 
-    _custom_runners: dict[str, ReconRunnerCallable] = {}
+    _custom_runners: ClassVar[dict[str, ReconRunnerCallable]] = {}
 
     @classmethod
     def list_supported_models(cls) -> tuple[str, ...]:
