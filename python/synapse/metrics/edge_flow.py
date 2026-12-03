@@ -121,12 +121,18 @@ def compute_surface_reconstruction_metrics(
     gv = np.ascontiguousarray(gt_vertices, dtype=np.float32)
     gf = np.ascontiguousarray(gt_faces, dtype=np.int32)
 
-    pred_pts = np.asarray(
-        am.sample_mesh_surface_area_weighted(pv, pf, int(num_samples), int(seed)),
+    pred_sample = am.sample_mesh_surface_area_weighted(
+        pv, pf.reshape(-1).tolist(), int(num_samples), int(seed)
+    )
+    gt_sample = am.sample_mesh_surface_area_weighted(
+        gv, gf.reshape(-1).tolist(), int(num_samples), int(seed)
+    )
+    pred_pts = np.ascontiguousarray(
+        pred_sample["points"] if isinstance(pred_sample, dict) else pred_sample,
         dtype=np.float32,
     )
-    gt_pts = np.asarray(
-        am.sample_mesh_surface_area_weighted(gv, gf, int(num_samples), int(seed)),
+    gt_pts = np.ascontiguousarray(
+        gt_sample["points"] if isinstance(gt_sample, dict) else gt_sample,
         dtype=np.float32,
     )
 
@@ -134,8 +140,9 @@ def compute_surface_reconstruction_metrics(
     bbox_diag = float(np.linalg.norm(gt_span))
     scale = max(bbox_diag, 1e-6)
 
-    cd_raw = float(am.chamfer_distance(pred_pts, gt_pts))
-    hd95_raw = float(am.hausdorff95(pred_pts, gt_pts))
+    ch_res = am.compute_chamfer_hausdorff(pred_pts, gt_pts)
+    cd_raw = float(ch_res["chamfer_distance"])
+    hd95_raw = float(ch_res["hausdorff95"])
     f_res = am.compute_f_score_at_tau(pred_pts, gt_pts, float(tau) * scale)
     f_score = float(f_res["f_score"]) if isinstance(f_res, dict) else float(f_res)
 
