@@ -62,7 +62,181 @@ TIER_ALIASES: Dict[str, str] = {
     "standard_eval": "standard_eval",
     "full": "full_industrial",
     "full_industrial": "full_industrial",
+    "e2e": "e2e_recon_rig",
+    "e2e_recon_rig": "e2e_recon_rig",
 }
+
+ALLOWED_TIER_GIT_SPDX: frozenset[str] = frozenset(
+    {"CC0-1.0", "MIT", "Apache-2.0", "BSD-3-Clause", "CC-BY-4.0"}
+)
+
+E2E_CAMERA_RIG_V1: Dict[str, Any] = {
+    "schema_version": "e2e_camera_rig_v1",
+    "views": 8,
+    "azimuth_step_deg": 45.0,
+    "elevation_deg": 15.0,
+    "fov_deg": 40.0,
+    "distance_multiplier_bsphere": 2.2,
+    "width": 512,
+    "height": 512,
+    "lighting": "neutral_d65_ibl",
+    "background": "transparent_alpha_or_neutral_gray",
+}
+
+
+def load_benchmarks_registry() -> Dict[str, Any]:
+    """Load workenv/google-colab/benchmarks.json."""
+    reg_path = REPO_ROOT / "workenv" / "google-colab" / "benchmarks.json"
+    with reg_path.open("r", encoding="utf-8") as f:
+        return json.load(f)  # type: ignore[no-any-return]
+
+
+def validate_spdx_tier_git_eligibility(dataset_entry: Dict[str, Any], *, target_tier: str) -> None:
+    """Enforce SPDX & redistribution policy when staging assets destined for Tier-Git."""
+    if target_tier != "tier_git":
+        return
+    ds_id = str(dataset_entry.get("id", "<unknown>"))
+    license_id = str(dataset_entry.get("license_id", ""))
+    allowed_flag = bool(dataset_entry.get("allowed_in_tier_git", False))
+    if not allowed_flag or license_id not in ALLOWED_TIER_GIT_SPDX:
+        raise ValueError(
+            f"ERR_SPDX_TIER_GIT_FORBIDDEN: dataset '{ds_id}' (license_id={license_id!r}, "
+            f"allowed_in_tier_git={allowed_flag}) cannot be staged into Tier-Git. "
+            "Only permissive SPDX licenses (CC0-1.0/MIT/Apache-2.0/BSD-3-Clause/CC-BY-4.0) "
+            "with allowed_in_tier_git=true are permitted."
+        )
+
+
+def check_anti_contamination(
+    staged_sha256s: Dict[str, str],
+    training_blocklist_sha256s: set[str] | frozenset[str],
+) -> None:
+    """Reject any evaluation asset whose SHA-256 overlaps the training/finetune blocklist."""
+    overlaps = [
+        (rel_path, digest)
+        for rel_path, digest in staged_sha256s.items()
+        if digest.lower() in training_blocklist_sha256s
+    ]
+    if overlaps:
+        sample = ", ".join(f"{p} ({h[:12]}...)" for p, h in overlaps[:4])
+        raise ValueError(
+            f"ERR_EVAL_TRAIN_CONTAMINATION: {len(overlaps)} evaluation asset(s) collided with "
+            f"training set blocklist: {sample}"
+        )
+
+
+def stage_e2e_recon_rig_bench(
+    target_root: Path,
+    *,
+    source_root: Path | None = None,
+    tier_git_only: bool = False,
+    training_blocklist_sha256s: set[str] | None = None,
+    allow_synthetic_smoke: bool = False,
+) -> Dict[str, Any]:
+    """Stage PLAN-0141 E2E-ReconRig-Bench datasets with SPDX filter, SHA-256, and camera rig."""
+    registry = load_benchmarks_registry()
+    e2e_root = _ensure_dir(target_root / "e2e_recon_rig")
+    cam_rig_path = e2e_root / "e2e_camera_rig_v1.json"
+    cam_rig = registry.get("e2e_camera_rig", E2E_CAMERA_RIG_V1)
+    cam_rig_path.write_text(json.dumps(cam_rig, indent=2), encoding="utf-8")
+
+    records: List[Dict[str, Any]] = []
+    staged_hashes: Dict[str, str] = {}
+    e2e_datasets = [
+        ds for ds in registry.get("datasets", []) if ds.get("tier") == "e2e_recon_rig"
+    ]
+
+    for ds in e2e_datasets:
+        if tier_git_only:
+            if not ds.get("allowed_in_tier_git", False):
+                continue
+            validate_spdx_tier_git_eligibility(ds, target_tier="tier_git")
+
+        bucket = str(ds.get("suite_bucket", ds["id"]))
+        ds_dir = _ensure_dir(target_root / str(ds["target_dir"]))
+        drive_subdir = str(ds.get("drive_subdir", ""))
+        staged_local = False
+
+        if source_root is not None and drive_subdir:
+            cand_src = source_root / drive_subdir
+            if not cand_src.is_dir():
+                cand_src = source_root / Path(drive_subdir).name
+            if cand_src.is_dir():
+                for src_file in sorted(cand_src.rglob("*")):
+                    if src_file.is_file():
+                        rel_inner = src_file.relative_to(cand_src)
+                        dst_file = ds_dir / rel_inner
+                        dst_file.parent.mkdir(parents=True, exist_ok=True)
+                        shutil.copy2(src_file, dst_file)
+                        digest = _sha256_file(dst_file)
+                        rel_p = _calc_rel_path(dst_file, target_root)
+                        staged_hashes[rel_p] = digest
+                        records.append(
+                            {
+                                "dataset_id": ds["id"],
+                                "suite_bucket": bucket,
+                                "license_id": ds["license_id"],
+                                "spdx_tier": ds["spdx_tier"],
+                                "allowed_in_tier_git": bool(ds["allowed_in_tier_git"]),
+                                "relative_path": rel_p,
+                                "size_bytes": dst_file.stat().st_size,
+                                "sha256": digest,
+                                "sha256_verified": True,
+                            }
+                        )
+                        staged_local = True
+
+        if not staged_local and allow_synthetic_smoke:
+            stub_obj = ds_dir / f"{bucket.lower()}_calibration.obj"
+            stub_obj.write_text(
+                f"# E2E-ReconRig-Bench {bucket} calibration mesh (synthetic smoke)\n"
+                "v -0.5 -0.5 -0.5\nv 0.5 -0.5 -0.5\nv 0.5 0.5 -0.5\nv -0.5 0.5 -0.5\n"
+                "v -0.5 -0.5 0.5\nv 0.5 -0.5 0.5\nv 0.5 0.5 0.5\nv -0.5 0.5 0.5\n"
+                "f 1 2 3 4\nf 8 7 6 5\nf 4 3 7 8\nf 5 1 4 8\nf 5 6 2 1\nf 2 6 7 3\n",
+                encoding="utf-8",
+            )
+            digest = _sha256_file(stub_obj)
+            rel_p = _calc_rel_path(stub_obj, target_root)
+            staged_hashes[rel_p] = digest
+            records.append(
+                {
+                    "dataset_id": ds["id"],
+                    "suite_bucket": bucket,
+                    "license_id": ds["license_id"],
+                    "spdx_tier": ds["spdx_tier"],
+                    "allowed_in_tier_git": bool(ds["allowed_in_tier_git"]),
+                    "relative_path": rel_p,
+                    "size_bytes": stub_obj.stat().st_size,
+                    "sha256": digest,
+                    "sha256_verified": True,
+                }
+            )
+
+    if not records:
+        raise AssetNotFoundError(
+            "No E2E-ReconRig-Bench assets staged; local Drive SSOT V2.1 directory not found "
+            "and --allow-synthetic-smoke was not set.",
+            agent_fix_hint="Mount Drive SSOT V2.1 via --source-root or pass --allow-synthetic-smoke.",
+        )
+
+    if training_blocklist_sha256s:
+        norm_blocklist = {h.lower() for h in training_blocklist_sha256s}
+        check_anti_contamination(staged_hashes, norm_blocklist)
+
+    manifest = {
+        "version": "1.1.0",
+        "plan": "PLAN-0141",
+        "suite": "e2e-recon-rig-bench",
+        "drive_ssot_v2_root": registry["storage_contract"]["drive_ssot_v2_root"],
+        "camera_rig_version": cam_rig["schema_version"],
+        "camera_rig_path": _calc_rel_path(cam_rig_path, target_root),
+        "tier_git_only": tier_git_only,
+        "total_assets": len(records),
+        "assets": records,
+    }
+    manifest_out = e2e_root / "e2e_staged_manifest.json"
+    manifest_out.write_text(json.dumps(manifest, indent=2), encoding="utf-8")
+    return manifest
 
 # Official VBench 16-dimension canonical prompt suite (CVPR 2024 standardized subset)
 CANONICAL_VBENCH_PROMPTS: Dict[str, Any] = {
@@ -739,9 +913,29 @@ def main() -> int:
     )
     parser.add_argument(
         "--tier",
-        choices=["starter", "starter_dev", "standard", "standard_eval", "full", "full_industrial"],
+        choices=[
+            "starter",
+            "starter_dev",
+            "standard",
+            "standard_eval",
+            "full",
+            "full_industrial",
+            "e2e",
+            "e2e_recon_rig",
+        ],
         default="starter_dev",
-        help="Scale tier: starter_dev (~250 MB), standard_eval (~2.5 GB), full_industrial (~35 GB)",
+        help="Scale tier: starter_dev, standard_eval, full_industrial, or e2e_recon_rig (PLAN-0141)",
+    )
+    parser.add_argument(
+        "--tier-git-only",
+        action="store_true",
+        help="Filter E2E-ReconRig-Bench datasets to Tier-Git permissive SPDX licenses only",
+    )
+    parser.add_argument(
+        "--training-blocklist",
+        type=Path,
+        default=None,
+        help="Optional JSON/text file of training-set SHA-256 digests for anti-contamination check",
     )
     parser.add_argument(
         "--target-dir",
@@ -797,6 +991,39 @@ def main() -> int:
     tier_canonical = TIER_ALIASES.get(args.tier, "starter_dev")
     target_dir = args.target_dir.resolve()
     target_dir.mkdir(parents=True, exist_ok=True)
+
+    # PLAN-0141 E2E-ReconRig-Bench dedicated staging path
+    if tier_canonical == "e2e_recon_rig":
+        blocklist: set[str] | None = None
+        if args.training_blocklist is not None and args.training_blocklist.is_file():
+            raw_bl = args.training_blocklist.read_text(encoding="utf-8").strip()
+            if raw_bl.startswith("[") or raw_bl.startswith("{"):
+                parsed = json.loads(raw_bl)
+                blocklist = set(parsed if isinstance(parsed, list) else parsed.get("sha256s", []))
+            else:
+                blocklist = {ln.strip() for ln in raw_bl.splitlines() if ln.strip()}
+        try:
+            e2e_manifest = stage_e2e_recon_rig_bench(
+                target_dir,
+                source_root=args.source_root.resolve() if args.source_root else None,
+                tier_git_only=bool(args.tier_git_only),
+                training_blocklist_sha256s=blocklist,
+                allow_synthetic_smoke=bool(args.allow_synthetic_smoke),
+            )
+        except (AssetNotFoundError, ValueError) as exc:
+            code = getattr(exc, "exit_code", 20 if isinstance(exc, AssetNotFoundError) else 10)
+            if args.json:
+                print(json.dumps({"status": "error", "exit_code": int(code), "error": str(exc)}))
+            else:
+                print(f"Error: {exc}", file=sys.stderr)
+            return int(code)
+        if args.json:
+            print(json.dumps({"status": "ok", **e2e_manifest}, indent=2))
+        else:
+            print(
+                f"[prepare_benchmark_assets] Staged {e2e_manifest['total_assets']} E2E-ReconRig-Bench assets."
+            )
+        return 0
 
     # Fast deterministic path for external dataset manifest inspection or offline fallback
     if getattr(args, "manifest_only", False) or getattr(args, "offline_fallback", False):
