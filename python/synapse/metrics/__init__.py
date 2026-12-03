@@ -15,6 +15,11 @@ Pillars:
 
 from __future__ import annotations
 
+from synapse.metrics.edge_flow import (
+    compute_edge_flow_cosine,
+    compute_surface_reconstruction_metrics,
+    evaluate_quad_flow_metrics,
+)
 from synapse.metrics.fgpp_fidelity import (
     depth_rmse_m,
     flow_endpoint_error_px,
@@ -51,6 +56,14 @@ from synapse.metrics.profiles import (
     evaluate_gate,
     evaluate_metrics_gate,
     get_profile_thresholds,
+)
+from synapse.metrics.rigging import (
+    bake_static_posed_mesh,
+    canonicalize_humanoid_bone_name,
+    evaluate_skeleton_metrics,
+    evaluate_skin_weight_metrics,
+    evaluate_stress_pose_metrics,
+    run_anima_rig_eval,
 )
 from synapse.metrics.roundtrip import (
     add_s_norm,
@@ -136,4 +149,15 @@ __all__ = [
     "histogram_intersection",
     "light_dir_error_deg",
     "tone_curve_rmse",
+    # edge_flow (PLAN-0141 PR-141-05)
+    "compute_edge_flow_cosine",
+    "evaluate_quad_flow_metrics",
+    "compute_surface_reconstruction_metrics",
+    # rigging (PLAN-0141 PR-141-05)
+    "canonicalize_humanoid_bone_name",
+    "evaluate_skeleton_metrics",
+    "evaluate_skin_weight_metrics",
+    "evaluate_stress_pose_metrics",
+    "bake_static_posed_mesh",
+    "run_anima_rig_eval",
 ]

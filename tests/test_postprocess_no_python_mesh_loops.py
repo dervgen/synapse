@@ -8,6 +8,9 @@ from pathlib import Path
 _REPO_ROOT = Path(__file__).resolve().parents[1]
 _PROTECTED_SERVING_FILES = (
     _REPO_ROOT / "python" / "dervgen_serving" / "postprocess.py",
+    _REPO_ROOT / "python" / "dervgen_serving" / "studio_adapters.py",
+    _REPO_ROOT / "python" / "synapse" / "metrics" / "edge_flow.py",
+    _REPO_ROOT / "python" / "synapse" / "metrics" / "rigging.py",
 )
 
 
