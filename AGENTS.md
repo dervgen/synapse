@@ -7,7 +7,7 @@
 - **上下游协同**：
   - 底层 SSOT `@aether`（`../aether`）：`scripts/build_native.py` 委托编译安装 `aether_geo` / `aether_metrics` 原生扩展，`@aether//fgpp` 锁定 15 标量 EXR 通道（`34 B/px`），`@aether//style`（规划中，现由 `synapse.style` 镜像 `StyleProfile`）；Python `synapse.recon.geometry` 仅作对比 Oracle。
   - 输入端：`fulgur`（Track B）与 `caelum-core`（Track A）导出多通道 OpenEXR + `metadata.json`。
-  - 调度与上层：`render-farm` / `narrative-rail` (Go) 通过 `JobBundle` 调度 `foundary` 容器内无状态 CLI Worker；`grand-studio` / `*forge` 桌面端严禁直接内嵌重型 PyTorch 环境。
+  - 调度与上层：`render-farm` (Go) 通过 `JobBundle` 调度 `foundary` 容器内无状态 CLI Worker（承接 `film-studio` / `grand-studio` 创作任务）；`grand-studio` / `*forge` 桌面端严禁直接内嵌重型 PyTorch 环境。
 - **四条绝对红线**：
   1. **非服务端 (`R-OPS-04`)**：严禁常驻 HTTP/WebSocket 微服务、数据库连接池或任务队列守护进程，仅作纯 SDK + 单次退出 CLI Worker。
   2. **FGPP 契约零漂移**：15 通道名、米制 `CameraLinearDepth.Z`、`WorldNormal.XYZ`、`UINT32` 无插值 `Cryptomatte.ID` 与矩阵主序须 100% 对齐 `aether/fgpp/include/aether/fgpp/fgpp_types.h`。
