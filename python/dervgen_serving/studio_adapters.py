@@ -503,6 +503,16 @@ class Base3DModelAdapter(BaseServingAdapter):
             None,
         )
 
+    def _find_weight_file(self) -> Path | None:
+        """Locate standalone checkpoint file (safetensors/pt/pth/bin/npz) under CAS service dir."""
+        found = super()._find_weight_file()
+        if found is not None:
+            return found
+        svc_dir = self.cas_dir / self.meta.service_name
+        if not svc_dir.is_dir():
+            return None
+        return next((p for p in sorted(svc_dir.glob("*.npz")) if p.is_file()), None)
+
     def weights_ready(self) -> bool:
         """True if custom runner, real-3D registry runner, pretrained HF dir, or checkpoint exists."""
         if self._runner is not None:
