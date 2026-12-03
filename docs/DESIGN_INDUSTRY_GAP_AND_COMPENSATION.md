@@ -30,7 +30,7 @@ stale_after: 2027-11-19T00:00:00Z
 3. **工业级游戏与虚拟制片管线**：Epic Games Unreal Engine 5（MetaHuman、Movie Render Queue、Substrate、Lumen、Chaos Physics）；
 4. **生成式 3D 资产与反投重构管线**：Kaedim、Meshy、Rodin、Tencent Hunyuan3D、Microsoft TRELLIS、Adobe Substance 3D。
 
-`synapse` 依托 sautille-stroke / DervGen 生态（`fulgur` 现代 C++20 AAA 渲染引擎、`caelum-core` 高精度光追内核、`vg-core` 纯 C++ 几何算法核），其定位不是单一的 2D 文本生成视频，也不是孤立的 3D 网格生成器，而是**“Layer 2 3D↔神经视频互操作算法 SDK、无状态推理容器执行核与双向往返跨模态基准”**。
+`synapse` 依托 sautille-stroke / DervGen 生态（`fulgur` 现代 C++20 AAA 渲染引擎、`caelum-core` 高精度光追内核、`@aether//geo` 原生几何与度量底座），其定位不是单一的 2D 文本生成视频，也不是孤立的 3D 网格生成器，而是**“Layer 2 3D↔神经视频互操作算法 SDK、无状态推理容器执行核与双向往返跨模态基准”**。
 
 本规范客观剖析我们与行业成熟体系的六大核心差距，并确立**在当前团队资源与工程范围内切实可行的六大代偿性系统设计（Compensatory Architectural Designs）**，同时固化近期现存具体代码缺陷的修补设计规范。
 
@@ -164,7 +164,7 @@ flowchart TD
 ---
 
 ### 3.5 代偿设计 5：以“无状态自洽作业闭包与自愈总线”代偿重型服务端运维复杂度（Stateless JobBundle & Remediation Bus）
-- **核心思想**：坚决遵守 **Rule 11（Server-side Zero-Python）**，严禁在 `synapse` 中维护常驻 HTTP/gRPC 服务或分布式任务调度系统，将调度与编排完全交给 Go 语言成熟组件（`narrative-rail` / `render-farm`）。
+- **核心思想**：坚决遵守 **Rule 11（Server-side Zero-Python）**，严禁在 `synapse` 中维护常驻 HTTP/gRPC 服务或分布式任务调度系统，将调度与编排完全交给 Go 语言成熟组件（`render-farm`）。
 - **落地方案（对齐 AUDIT_AND_ARCHITECTURE §2.1 与 AGENTS.md）**：
   1. **自洽闭包执行（RFC 0039 JobBundle）**：单次任务仅需一个自包含的 `JobBundle`（含输入 EXR 路径、参数 JSON、输出目标），容器启动、计算、落盘后立即退出；
   2. **确定性状态码契约**：

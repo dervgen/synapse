@@ -36,26 +36,25 @@ flowchart TD
         GS["grand-studio (DervGen Studio)<br/>HITL 审阅面板 / JobBundle 签发"]
         FS_SF["film-studio + scene-forge + wgp<br/>阶段①: 白模布景 / 运镜规划 / metadata.json"]
         AF["asset-forge<br/>阶段③: 水密重拓扑修线 / 去光照笔刷修脏"]
-        NR["narrative-rail (Go)<br/>13 阶段影视双轨生产编排 & API 网关"]
-        AV["asset-vault (Go)<br/>OpenUSD 资产库 / D_pair 训练对归档"]
+        AV["asset-vault (Go :8083)<br/>OpenUSD 资产库 / D_pair 训练对归档"]
     end
 
     subgraph L2_Compute ["Layer 2: 渲染内核、C++ 视觉核与分布式农场"]
-        RF["render-farm (Go)<br/>NewHybridVideoRenderDAG 分布式调度"]
+        RF["render-farm (Go :8084)<br/>NewHybridVideoRenderDAG 分布式调度"]
         FUL["fulgur (C++20)<br/>Track B 毫秒级 (<2ms) 光栅 FGPP EXR 导出"]
         CC["caelum-core (C++20/CUDA)<br/>Track A 16-64 SPP 光追 FGPP & 光学增量层"]
         SYN["★ synapse (Python SDK & Stateless Worker)<br/>render_core 底层光栅 · FGPP PySDK · 双轨模型 Adapter<br/>风格提取对齐 · 3D+SAM2 局部合成 · 物理驱动 RSI · Synapse-Bench 评测"]
     end
 
     subgraph L1_L0 ["Layer 1 & 0: 算力底座与跨语言契约 SSOT"]
-        FD["foundary (Go)<br/>Wan 2.1 / TRELLIS / SAM2 容器池调度"]
+        FD["foundary (Go :8082)<br/>Wan 2.1 / TRELLIS / SAM2 容器池调度"]
         AE["@aether//fgpp (已落地) & @aether//style (规划中)<br/>FGPP 15 通道 EXR 线格式 SSOT & StyleProfile Schema 镜像"]
         GEO["@aether//geo & @aether//math<br/>原生拓扑流形核与向量数学底座"]
     end
 
     GS --> FS_SF
     GS -->|"提交 JobBundle"| RF
-    NR -->|"提交 JobBundle"| RF
+    FS_SF -->|"提交 JobBundle"| RF
     RF -->|"Track B 烘焙"| FUL
     RF -->|"Track A 烘焙"| CC
     RF -->|"容器单步调度"| FD
@@ -73,7 +72,7 @@ flowchart TD
 
 | 编号 | 严禁越界行为 | 正确归属仓库 | 违反的生态铁律 |
 | :---: | :--- | :--- | :--- |
-| **NG-1** | ❌ **严禁将 `synapse` 写成常驻 HTTP/gRPC 业务微服务或分布式任务队列** | `narrative-rail` (Go) / `render-farm` (Go) / `foundary` (Go) | **Rule 11: Server-side Zero-Python**（服务端全面禁 Python） |
+| **NG-1** | ❌ **严禁将 `synapse` 写成常驻 HTTP/gRPC 业务微服务或分布式任务队列** | `render-farm` (Go) / `foundary` (Go) | **Rule 11: Server-side Zero-Python**（服务端全面禁 Python） |
 | **NG-2** | ❌ **严禁在 `synapse` 中另起炉灶重新定义 FGPP 线格式字段或脱离 `@aether//fgpp` 演进** | `@aether//fgpp` (`fgpp_types.h`) 为唯一跨语言 Wire SSOT | **`rfc-design-governance` §5.1**（跨语言契约收敛至 Layer 0 `aether`） |
 | **NG-3** | ❌ **严禁在生产管线手写低效几何循环**；核心拓扑、流形闭合与网格 IO 已全面收口至 Layer 0 **`@aether//geo` / `@aether//math`**（由 `synapse.bridge.aether_bridge` 零拷贝绑定 `aether_geo` 与 `aether_metrics`）并保留 `synapse.recon.geometry` 纯 Python 参考 Oracle；重型四边面重拓扑由 `synapse.recon` 或 `@aether//tools:aether_geo_worker` 委托处理 | `@aether//geo` (`aether_geo`) + `synapse.recon` | **零外部强依赖与跨仓能力复用铁律** |
 | **NG-4** | ❌ **严禁在 `synapse` 内直连 `asset-vault` 数据库/API 或硬编码存储凭证** | 通过 `JobBundle` 传入本地挂载路径或 Presigned URLs | **RFC 0039**（资产/算力解耦与自洽作业闭包） |
