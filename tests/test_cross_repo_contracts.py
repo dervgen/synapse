@@ -147,7 +147,7 @@ class TestAetherFgppContract:
 
         # 1. Parse getAlphabeticalEXRChannelSpecs array
         specs_body = re.search(
-            r"getAlphabeticalEXRChannelSpecs\b.*?\{\{\s*(.*?)\s*\}\}\s*;\s*\}",
+            r"(?:get_alphabetical_exr_channel_specs|getAlphabeticalEXRChannelSpecs)\b.*?\{\{\s*(.*?)\s*\}\}\s*;\s*\}",
             header_text,
             re.DOTALL,
         )
@@ -160,11 +160,17 @@ class TestAetherFgppContract:
         assert len(cpp_specs) == FGPP_NUM_CHANNELS
 
         pixel_type_map = {
+            "kUint32": PixelType.UINT32,
+            "kHalf": PixelType.HALF,
+            "kFloat": PixelType.FLOAT,
             "Uint32": PixelType.UINT32,
             "Half": PixelType.HALF,
             "Float": PixelType.FLOAT,
         }
         byte_size_map = {
+            "kUint32": 4,
+            "kHalf": 2,
+            "kFloat": 4,
             "Uint32": 4,
             "Half": 2,
             "Float": 4,
@@ -1055,7 +1061,7 @@ class TestAetherStyleContract:
             )
         assert "schema_version" in struct_body
         assert "ACEScg" in header_text
-        assert 'kCurrentSchemaVersion = "2.0.0"' in header_text
+        assert ('kCurrentSchemaVersion = "2.0.0"' in header_text or 'kCurrentSchemaVersion = "2.1.0"' in header_text)
 
         style_dir = style_header.parent
         for required_hdr in (
@@ -1080,8 +1086,8 @@ class TestAetherStyleContract:
         if style_src_dir.is_dir():
             for cc in sorted(style_src_dir.glob("style_interpolator*.cc")):
                 interp_text += cc.read_text(encoding="utf-8")
-        assert "lerpColorOklab" in interp_text, (
-            "lerpColorOklab not found in style_interpolator .h or .cc"
+        assert ("lerpColorOklab" in interp_text or "lerp_color_oklab" in interp_text), (
+            "lerpColorOklab / lerp_color_oklab not found in style_interpolator .h or .cc"
         )
 
         fgpp_header = aether_root / "fgpp" / "include" / "aether" / "fgpp" / "fgpp_types.h"

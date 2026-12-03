@@ -360,10 +360,10 @@ class TestCppHeaderExtendedValidation:
     def test_parse_header_extracts_pixel_types_and_specs(self, aether_header_path: Path) -> None:
         """_parse_header extracts non-empty pixel_type_values (3 items) and 15 channel specs."""
         parsed = wire_guard._parse_header(aether_header_path)
-        assert parsed["pixel_type_values"] == {"Uint32": 0, "Half": 1, "Float": 2}
+        assert parsed["pixel_type_values"] == {"kUint32": 0, "kHalf": 1, "kFloat": 2}
         assert len(parsed["channel_specs"]) == 15
         assert parsed["channel_specs"][4]["name"] == "Cryptomatte.ID"
-        assert parsed["channel_specs"][4]["pixel_type"] == "Uint32"
+        assert parsed["channel_specs"][4]["pixel_type"] == "kUint32"
         assert parsed["channel_specs"][4]["allow_spatial_filtering"] is False
 
     def test_check_against_header_passes(self, aether_header_path: Path) -> None:
@@ -376,13 +376,13 @@ class TestCppHeaderExtendedValidation:
     ) -> None:
         """Tampered PixelType enum value in C++ header is caught."""
         content = aether_header_path.read_text(encoding="utf-8")
-        tampered_content = content.replace("Uint32 = 0", "Uint32 = 99")
+        tampered_content = content.replace("kUint32 = 0", "kUint32 = 99")
         assert tampered_content != content
         temp_header = tmp_path / "fgpp_types.h"
         temp_header.write_text(tampered_content, encoding="utf-8")
 
         errors = wire_guard._check_against_header(temp_header)
-        assert any("PixelType::Uint32 value mismatch" in e for e in errors), (
+        assert any("PixelType::kUint32 value mismatch" in e for e in errors), (
             f"Expected error, got: {errors}"
         )
 
@@ -392,8 +392,8 @@ class TestCppHeaderExtendedValidation:
         """Tampered channel PixelType in getAlphabeticalEXRChannelSpecs is caught."""
         content = aether_header_path.read_text(encoding="utf-8")
         tampered_content = re.sub(
-            r'("Cryptomatte\.ID",\s*ChannelNames::kCryptomatteId,\s*0u,\s*)PixelType::Uint32',
-            r"\1PixelType::Float",
+            r'("Cryptomatte\.ID",\s*ChannelNames::kCryptomatteId,\s*0u,\s*)PixelType::kUint32',
+            r"\1PixelType::kFloat",
             content,
             count=1,
         )
@@ -412,7 +412,7 @@ class TestCppHeaderExtendedValidation:
         """Tampered allow_spatial_filtering flag in C++ header is caught."""
         content = aether_header_path.read_text(encoding="utf-8")
         tampered_content = re.sub(
-            r'("Cryptomatte\.ID",\s*ChannelNames::kCryptomatteId,\s*0u,\s*PixelType::Uint32,\s*)false(\s*\})',
+            r'("Cryptomatte\.ID",\s*ChannelNames::kCryptomatteId,\s*0u,\s*PixelType::kUint32,\s*)false(\s*\})',
             r"\1true\2",
             content,
             count=1,

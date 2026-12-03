@@ -611,7 +611,7 @@ def _check_json_schemas() -> list[str]:
 
 _RE_CHANNEL_NAME = re.compile(r'"([A-Za-z]+\.[A-Z]+)"')
 _RE_EXR_SPECS_BODY = re.compile(
-    r"getAlphabeticalEXRChannelSpecs\b.*?\{\s*\{\s*(.*?)\s*\}\s*\}\s*;\s*\}",
+    r"(?:get_alphabetical_exr_channel_specs|getAlphabeticalEXRChannelSpecs)\b.*?\{\s*\{\s*(.*?)\s*\}\s*\}\s*;\s*\}",
     re.DOTALL,
 )
 _RE_CHANNEL_SPEC_ENTRY = re.compile(
@@ -721,17 +721,18 @@ def _check_against_header(header_path: Path) -> list[str]:
     if not cpp_pt:
         errors.append("PixelType enum values could not be parsed from C++ header")
     else:
-        py_pt_map = {
-            "Uint32": PixelType.UINT32,
-            "Half": PixelType.HALF,
-            "Float": PixelType.FLOAT,
-        }
-        for cpp_name, expected_py_enum in py_pt_map.items():
-            if cpp_name not in cpp_pt:
-                errors.append(f"PixelType::{cpp_name} missing in C++ header enum")
-            elif cpp_pt[cpp_name] != int(expected_py_enum):
+        py_pt_specs = (
+            (("kUint32", "Uint32"), PixelType.UINT32),
+            (("kHalf", "Half"), PixelType.HALF),
+            (("kFloat", "Float"), PixelType.FLOAT),
+        )
+        for candidates, expected_py_enum in py_pt_specs:
+            matched = next((name for name in candidates if name in cpp_pt), None)
+            if matched is None:
+                errors.append(f"PixelType::{candidates[0]} missing in C++ header enum")
+            elif cpp_pt[matched] != int(expected_py_enum):
                 errors.append(
-                    f"PixelType::{cpp_name} value mismatch: C++={cpp_pt[cpp_name]}, "
+                    f"PixelType::{matched} value mismatch: C++={cpp_pt[matched]}, "
                     f"Python={int(expected_py_enum)}"
                 )
 
@@ -744,6 +745,9 @@ def _check_against_header(header_path: Path) -> list[str]:
         )
     else:
         pt_str_to_enum = {
+            "kUint32": PixelType.UINT32,
+            "kHalf": PixelType.HALF,
+            "kFloat": PixelType.FLOAT,
             "Uint32": PixelType.UINT32,
             "Half": PixelType.HALF,
             "Float": PixelType.FLOAT,

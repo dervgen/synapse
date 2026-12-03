@@ -6,7 +6,6 @@ import json
 from pathlib import Path
 
 import pytest
-
 from synapse.cli._app import main_synapse
 from synapse.errors import ExitCode, QualityGateError, RewardHackingError
 from synapse.pipeline.recon_e2e_eval import (

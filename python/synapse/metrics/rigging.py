@@ -176,7 +176,7 @@ def run_anima_rig_eval(
         str(float(min_mapping_rate)),
         "--json",
     ]
-    proc = subprocess.run(
+    proc = subprocess.run(  # noqa: S603
         cmd,
         capture_output=True,
         text=True,

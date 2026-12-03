@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import hashlib
-import json
 import sys
 from pathlib import Path
 
@@ -13,6 +12,8 @@ REPO_ROOT = Path(__file__).resolve().parents[1]
 if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
+from synapse.errors import AssetNotFoundError  # noqa: E402
+
 from scripts.prepare_benchmark_assets import (  # noqa: E402
     ALLOWED_TIER_GIT_SPDX,
     check_anti_contamination,
@@ -20,7 +21,6 @@ from scripts.prepare_benchmark_assets import (  # noqa: E402
     stage_e2e_recon_rig_bench,
     validate_spdx_tier_git_eligibility,
 )
-from synapse.errors import AssetNotFoundError  # noqa: E402
 
 
 def test_benchmarks_json_v1_1_drive_ssot_v2_and_camera_rig() -> None:

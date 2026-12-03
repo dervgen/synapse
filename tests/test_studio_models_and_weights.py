@@ -9,13 +9,15 @@ import unittest
 import urllib.error
 import urllib.request
 from pathlib import Path
+from typing import Any
 
 import numpy as np
-
+import pytest
 from dervgen_serving.adapters import get_adapter
 from dervgen_serving.schemas import SERVING_SERVICES, STUDIO_MODEL_PROFILES, decode_ndarray
 from dervgen_serving.server import ServingEngine, create_http_server
 from dervgen_serving.studio_adapters import (
+    Base3DModelAdapter,
     ModelWeightsInvalidError,
     depth_map_to_watertight_mesh,
     validate_finite_mesh,
@@ -28,23 +30,24 @@ class TestStudioModelsAndWeights(unittest.TestCase):
             "sam2", "human_parsing", "trellis", "wham", "unirig", "gvhmr",
             "hamer", "smirk", "multi_hmr", "buddi", "mv_adapter", "decloth",
         }
-        self.assertTrue(legacy.issubset(set(SERVING_SERVICES)))
-        self.assertEqual(len(STUDIO_MODEL_PROFILES), 10)
+        assert legacy.issubset(set(SERVING_SERVICES))
+        assert len(STUDIO_MODEL_PROFILES) == 10
         families = {p.family for p in STUDIO_MODEL_PROFILES.values()}
-        self.assertEqual(len(families), 9)
+        assert len(families) == 9
 
     def test_neg099_01_rejects_scalar_stub_and_zero_weights(self) -> None:
         adp = get_adapter("trellis2")
+        assert isinstance(adp, Base3DModelAdapter)
         # 1. Scalar stub (R093-PL-01) rejected
-        with self.assertRaises(ModelWeightsInvalidError) as ctx1:
+        with pytest.raises(ModelWeightsInvalidError) as ctx1:
             adp.validate_real_weights({
                 "slat_flow.blocks.0.attn.qkv.weight": np.array(1.0, dtype=np.float32),
                 "pbr_decoder.head.weight": np.ones((4, 4), dtype=np.float32),
             })
-        self.assertIn("ERR_MODEL_WEIGHTS_INVALID", str(ctx1.exception))
+        assert "ERR_MODEL_WEIGHTS_INVALID" in str(ctx1.value)
 
         # 2. All-zero placeholder weights rejected
-        with self.assertRaises(ModelWeightsInvalidError):
+        with pytest.raises(ModelWeightsInvalidError):
             adp.validate_real_weights({
                 "slat_flow.blocks.0.attn.qkv.weight": np.zeros((4, 4), dtype=np.float32),
                 "pbr_decoder.head.weight": np.ones((4, 4), dtype=np.float32),
@@ -55,8 +58,8 @@ class TestStudioModelsAndWeights(unittest.TestCase):
             engine = ServingEngine(cas_dir=Path(tmp), allow_mock=False)
             try:
                 code, resp = engine.infer("trellis2", {"service": "trellis2", "inputs": {"prompt": "helmet"}})
-                self.assertEqual(code, 503)
-                self.assertEqual(resp["error_code"], "ERR_MODEL_WEIGHTS_INVALID")
+                assert code == 503
+                assert resp["error_code"] == "ERR_MODEL_WEIGHTS_INVALID"
             finally:
                 engine.close()
 
@@ -67,14 +70,13 @@ class TestStudioModelsAndWeights(unittest.TestCase):
             model_dir = cas / "trellis2"
             model_dir.mkdir(parents=True)
             rng = np.random.default_rng(7)
-            np.savez(
-                model_dir / "weights.npz",
-                **{
-                    "slat_flow.blocks.0.attn.qkv.weight": rng.standard_normal((16, 16)).astype(np.float32),
-                    "pbr_decoder.head.weight": rng.standard_normal((8, 8)).astype(np.float32),
-                },
-            )
+            weights_payload: dict[str, Any] = {
+                "slat_flow.blocks.0.attn.qkv.weight": rng.standard_normal((16, 16)).astype(np.float32),
+                "pbr_decoder.head.weight": rng.standard_normal((8, 8)).astype(np.float32),
+            }
+            np.savez(model_dir / "weights.npz", **weights_payload)
             adp = get_adapter("trellis2", cas_dir=cas)
+            assert isinstance(adp, Base3DModelAdapter)
             out = adp._infer_torch(
                 {"prompt": "sci-fi helmet"},
                 {"seed": 42},
@@ -83,8 +85,8 @@ class TestStudioModelsAndWeights(unittest.TestCase):
             verts = decode_ndarray(out["vertices"])
             faces = decode_ndarray(out["faces"])
             validate_finite_mesh(verts, faces)
-            self.assertEqual(out["license_id"], "MIT")
-            self.assertTrue(out["t4_fp32_safe"])
+            assert out["license_id"] == "MIT"
+            assert out["t4_fp32_safe"]
 
             # HTTP server: GET /v1/models and POST /v1/trellis2/jobs?stream=ndjson
             srv = create_http_server("127.0.0.1", 0, cas_dir=cas, allow_mock=False)
@@ -94,8 +96,8 @@ class TestStudioModelsAndWeights(unittest.TestCase):
             try:
                 with urllib.request.urlopen(f"http://127.0.0.1:{port}/v1/models", timeout=5) as r:
                     data = json.loads(r.read().decode("utf-8"))
-                    self.assertEqual(data["count"], 10)
-                    self.assertIn("vram", data)
+                    assert data["count"] == 10
+                    assert "vram" in data
 
                 # NEG-099-01 over HTTP NDJSON when weights missing -> 503
                 req = urllib.request.Request(
@@ -104,15 +106,15 @@ class TestStudioModelsAndWeights(unittest.TestCase):
                     headers={"Content-Type": "application/json"},
                     method="POST",
                 )
-                with self.assertRaises(urllib.error.HTTPError) as http_err:
+                with pytest.raises(urllib.error.HTTPError) as http_err:
                     urllib.request.urlopen(req, timeout=5)
-                self.assertEqual(http_err.exception.code, 503)
+                assert http_err.value.code == 503
                 lines = [
                     json.loads(line)
-                    for line in http_err.exception.read().decode("utf-8").splitlines()
+                    for line in http_err.value.read().decode("utf-8").splitlines()
                     if line.strip()
                 ]
-                self.assertEqual(lines[-1]["error_code"], "ERR_MODEL_WEIGHTS_INVALID")
+                assert lines[-1]["error_code"] == "ERR_MODEL_WEIGHTS_INVALID"
             finally:
                 srv.shutdown()
                 srv.server_close()
@@ -125,19 +127,19 @@ class TestStudioModelsAndWeights(unittest.TestCase):
             empty_dir.mkdir(parents=True)
             (empty_dir / "model_index.json").write_text("{}", encoding="utf-8")
             adp = get_adapter("flux", cas_dir=cas, allow_mock=False)
-            self.assertFalse(adp.weights_ready())
+            assert not adp.weights_ready()
 
             # Adding a valid >1KB safetensors/bin blob marks pretrained dir ready
             (empty_dir / "model.safetensors").write_bytes(b"\x01" * 2048)
-            self.assertTrue(adp.weights_ready())
+            assert adp.weights_ready()
 
         # Vectorized depth-to-mesh lifting produces a closed finite triangle mesh
         yy, xx = np.mgrid[0:64, 0:64]
         depth = np.exp(-(((xx - 32.0) ** 2 + (yy - 32.0) ** 2) / 256.0)).astype(np.float32)
         verts, faces = depth_map_to_watertight_mesh(depth, grid_res=16)
         validate_finite_mesh(verts, faces)
-        self.assertEqual(verts.shape, (16 * 16 * 2, 3))
-        self.assertGreater(faces.shape[0], 900)
+        assert verts.shape == (16 * 16 * 2, 3)
+        assert faces.shape[0] > 900
 
 
 if __name__ == "__main__":

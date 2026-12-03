@@ -6,10 +6,10 @@ import importlib
 import io
 import json
 from pathlib import Path
-from typing import Any
 from unittest.mock import patch
 
 import pytest
+from dervgen_serving.neural_models import export_reference_checkpoint
 from synapse.cli import main_synapse
 from synapse.errors import ExitCode
 
@@ -107,7 +107,7 @@ def test_run_interaction_experiment_cli_negative_adult_exit_10_and_missing_cas_e
 def test_run_interaction_experiment_cli_with_real_pytorch_cas(tmp_path: Path) -> None:
     """G131-02 / G131-07: Real PyTorch CAS weights run cleanly with allow_mock=False."""
     try:
-        torch: Any = importlib.import_module("torch")
+        importlib.import_module("torch")
     except ImportError:
         pytest.skip("torch required for real CAS CLI test")
 
@@ -115,7 +115,7 @@ def test_run_interaction_experiment_cli_with_real_pytorch_cas(tmp_path: Path) ->
     for svc in ("multi_hmr", "buddi", "hamer", "smirk"):
         d = cas_dir / svc
         d.mkdir(parents=True)
-        torch.save({"scale": torch.tensor([1.0])}, d / "model.pt")
+        export_reference_checkpoint(svc, d / "model.pt")
 
     out_dir = tmp_path / "exp_cas"
     cap = io.StringIO()

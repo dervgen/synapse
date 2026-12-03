@@ -8,6 +8,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
+import pytest
 from dervgen_serving.vram_manager import (
     InsufficientVramError,
     VRAMBudgetManager,
@@ -27,24 +28,24 @@ class TestVRAMBudgetManager(unittest.TestCase):
         ]
         for model_id, vram_gb in sequence:
             with mgr.pin_model(model_id, vram_gb) as slot:
-                self.assertEqual(slot.model_id, model_id)
-                self.assertLessEqual(mgr.used_vram_gb(), 14.5)
-        self.assertLessEqual(mgr.peak_vram_gb() / 16.0, 0.92)
-        self.assertGreaterEqual(mgr.eviction_count(), 3)
+                assert slot.model_id == model_id
+                assert mgr.used_vram_gb() <= 14.5
+        assert mgr.peak_vram_gb() / 16.0 <= 0.92
+        assert mgr.eviction_count() >= 3
 
     def test_neg099_07_t4_rejects_oversized_non_offload_model(self) -> None:
         mgr = VRAMBudgetManager.for_profile("colab-t4", cuda_cleanup_hook=lambda: None)
-        with self.assertRaises(InsufficientVramError):
+        with pytest.raises(InsufficientVramError):
             mgr.acquire_model("hunyuan3d", 19.5, allow_offload=False)
 
     def test_pinned_model_cannot_be_evicted(self) -> None:
         mgr = VRAMBudgetManager(max_vram_gb=14.5, cuda_cleanup_hook=lambda: None)
         mgr.acquire_model("trellis", 12.0)
-        with self.assertRaises(VramBusyRetryError):
+        with pytest.raises(VramBusyRetryError):
             mgr.acquire_model("triposg", 10.0)
         mgr.release_model("trellis")
         mgr.acquire_model("triposg", 10.0)
-        self.assertEqual(mgr.snapshot()["loaded_models"], ["triposg"])
+        assert mgr.snapshot()["loaded_models"] == ["triposg"]
 
     def test_fragmentation_watchdog_flags_graceful_restart(self) -> None:
         # Simulate 2.0 GiB leaked residual VRAM on every eviction.
@@ -58,7 +59,7 @@ class TestVRAMBudgetManager(unittest.TestCase):
         for mid in ("m1", "m2", "m3", "m4"):
             with mgr.pin_model(mid, 10.0):
                 pass
-        self.assertTrue(mgr.needs_graceful_restart)
+        assert mgr.needs_graceful_restart
 
     def test_nvme_lru_eviction(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
@@ -75,20 +76,20 @@ class TestVRAMBudgetManager(unittest.TestCase):
             mgr.mark_nvme_cached("old_model")
             mgr.mark_nvme_cached("new_model")
             evicted = mgr.evict_nvme_lru_if_needed(free_space_gb_override=5.0)
-            self.assertEqual(evicted, ["old_model"])
-            self.assertFalse((cache_dir / "old_model").exists())
-            self.assertTrue((cache_dir / "new_model").exists())
+            assert evicted == ["old_model"]
+            assert not (cache_dir / "old_model").exists()
+            assert (cache_dir / "new_model").exists()
 
     def test_neg099_03_ephemeral_rclone_config_wiped_on_exception(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             conf = Path(tmp) / ".rclone_drive.conf"
-            with self.assertRaises(RuntimeError):
+            with pytest.raises(RuntimeError):
                 with ephemeral_rclone_config(conf, "[gdrive]\ntype = drive\ntoken = secret\n"):
-                    self.assertTrue(conf.exists())
+                    assert conf.exists()
                     mode = stat.S_IMODE(os.stat(conf).st_mode)
-                    self.assertEqual(mode, 0o600)
+                    assert mode == 384
                     raise RuntimeError("simulated pull interruption")
-            self.assertFalse(conf.exists())
+            assert not conf.exists()
 
 
 if __name__ == "__main__":

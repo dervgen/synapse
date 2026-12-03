@@ -9,7 +9,6 @@ from typing import Any
 
 import numpy as np
 import pytest
-
 from dervgen_serving.postprocess import (
     STUDIO_MESH_OPT_RECIPES,
     NativeGeometryBackendUnavailableError,

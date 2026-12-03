@@ -132,6 +132,8 @@ module = [
     "pybind11",
     "pybind11.*",
     "aether_asset_ir",
+    "aether_animation",
+    "aether_animation.*",
     "aether_asset_ir.*",
     "aether_geo",
     "aether_geo.*",

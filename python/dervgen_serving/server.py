@@ -30,7 +30,6 @@ from dervgen_serving.schemas import (
     ServingRequest,
     ServingResponse,
 )
-from dervgen_serving.studio_adapters import ModelWeightsInvalidError
 from dervgen_serving.vram_manager import VRAMBudgetManager
 
 logger = logging.getLogger("dervgen_serving.server")

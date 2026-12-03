@@ -264,8 +264,8 @@ def test_gate_rl7_and_rl8_cold_import_e7_wire_guard_and_v7_release() -> None:
     )
 
     py_ver = tomllib.loads((_REPO_ROOT / "pyproject.toml").read_text(encoding="utf-8"))["project"]["version"]
-    assert synapse.__version__ == "7.0.0"
-    assert py_ver == "7.0.0"
+    assert synapse.__version__ == py_ver
+    assert tuple(int(x) for x in synapse.__version__.split(".")[:3]) >= (7, 0, 0)
 
     assert _check_horizon14_contracts() == []
     assert _check_horizon15_contracts() == []

@@ -3,20 +3,18 @@
 from __future__ import annotations
 
 import ast
-import json
 import sys
-import tempfile
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
 
 import numpy as np
 import pytest
-
 from dervgen_serving.adapters import get_adapter
 from dervgen_serving.schemas import decode_ndarray, encode_ndarray
 from dervgen_serving.server import ServingEngine
 from dervgen_serving.studio_adapters import (
+    Base3DModelAdapter,
     Real3DRuntimeUnavailableError,
     ReconModelRunnerRegistry,
     _select_cuda_device_and_dtype,
@@ -84,15 +82,14 @@ def test_neg141_01_strict_real_3d_rejects_projection_fallback(tmp_path: Path) ->
     model_dir = tmp_path / "trellis2"
     model_dir.mkdir(parents=True)
     rng = np.random.default_rng(11)
-    np.savez(
-        model_dir / "weights.npz",
-        **{
-            "slat_flow.blocks.0.attn.qkv.weight": rng.standard_normal((16, 16)).astype(np.float32),
-            "pbr_decoder.head.weight": rng.standard_normal((8, 8)).astype(np.float32),
-        },
-    )
+    weights_payload: dict[str, Any] = {
+        "slat_flow.blocks.0.attn.qkv.weight": rng.standard_normal((16, 16)).astype(np.float32),
+        "pbr_decoder.head.weight": rng.standard_normal((8, 8)).astype(np.float32),
+    }
+    np.savez(model_dir / "weights.npz", **weights_payload)
 
     adp = get_adapter("trellis2", cas_dir=tmp_path, allow_mock=False)
+    assert isinstance(adp, Base3DModelAdapter)
     # Non-strict preserves backward compatibility
     non_strict = adp._infer_torch({"prompt": "helmet"}, {"seed": 7}, model_dir / "weights.npz")
     assert non_strict["inference_backend"] == "verified_checkpoint_projection"

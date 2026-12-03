@@ -410,7 +410,9 @@ def test_pr027_21_render_and_grad_tv_parity_and_nan_guard() -> None:
                 self.kwargs = kwargs
 
         @staticmethod
-        def optimize_albedo(obs, nrm, uvs, l_dirs, num_views, dr_cfg, mask=None):
+        def optimize_albedo(
+            obs: Any, nrm: Any, uvs: Any, l_dirs: Any, num_views: int, dr_cfg: Any, mask: Any = None
+        ) -> SimpleNamespace:
             _ = (obs, nrm, uvs, l_dirs, num_views, dr_cfg)
             captured["mask"] = mask
             return SimpleNamespace(
