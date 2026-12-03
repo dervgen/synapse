@@ -1286,7 +1286,7 @@ def register_recon_subparser(
     recon_e2e = recon_sub.add_parser(
         "eval-e2e",
         help="Run PLAN-0141 E2E-ReconRig-Bench Stage 1->5 evaluation with Delta Attribution",
-        parents=parent_list,
+        parents=parents,
     )
     recon_e2e.add_argument("--task-id", default="T-E2E-CLI", help="Evaluation task ID")
     recon_e2e.add_argument(
