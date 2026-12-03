@@ -18,6 +18,12 @@ from pathlib import Path
 from typing import Any
 
 import numpy as np
+from synapse.recon.geometry.fauna_priors import (
+    OpenSurfaceSealingViolationError,
+    guard_fauna_open_surface_policy,
+    resolve_fauna_open_surface_policy,
+    resolve_fauna_topology_guide,
+)
 
 from dervgen_serving.studio_adapters import validate_finite_mesh
 
@@ -39,13 +45,17 @@ class NativeGeometryBackendUnavailableError(RuntimeError):
 
 @dataclass(frozen=True)
 class PostProcessConfig:
-    """Configuration for RFC 0099 Studio mesh post-processing and multi-format export."""
+    """Configuration for RFC 0099 / RFC 0101 Studio mesh post-processing and multi-format export."""
 
     target_quads: int = 15000
     feature_angle_deg: float = 35.0
     repair_for_print: bool = True
     weld_epsilon_mm: float = 0.01
     export_formats: tuple[str, ...] = ("glb",)
+    fauna_archetype: str | None = None
+    body_length_m: float = 2.0
+    enforce_x_symmetry: bool = True
+    seal_boundary_holes: bool | None = None
 
 
 @dataclass(frozen=True)
@@ -210,10 +220,14 @@ def optimize_studio_mesh(
     export_formats: tuple[str, ...] = ("glb",),
     generate_lods: bool = True,
     enable_uv_delight: bool | None = None,
+    fauna_archetype: str | None = None,
+    body_length_m: float = 2.0,
+    enforce_x_symmetry: bool = True,
+    seal_boundary_holes: bool | None = None,
     backend: Any | None = None,
     delight_fn: Any | None = None,
 ) -> dict[str, Any]:
-    """Run RFC 0100 MeshOpt-Pipe via native ``aether_geo`` using model-family routing."""
+    """Run RFC 0100 / RFC 0101 MeshOpt-Pipe via native ``aether_geo`` using model-family routing."""
     recipe = get_studio_mesh_opt_recipe(model_id)
     if recipe.route != "mesh_opt":
         return {
@@ -232,10 +246,33 @@ def optimize_studio_mesh(
         raise ValueError(f"Unsupported export formats: {invalid_fmts!r}")
 
     geo = _load_aether_geo(backend)
+
+    fauna_policy: dict[str, Any] | None = None
+    fauna_guide: dict[str, Any] | None = None
+    if fauna_archetype is not None:
+        fauna_policy = guard_fauna_open_surface_policy(
+            fauna_archetype,
+            policy=policy,
+            preset=preset,
+            seal_boundary_holes=seal_boundary_holes,
+            backend=geo,
+        )
+        fauna_guide = resolve_fauna_topology_guide(
+            fauna_archetype,
+            body_length_m=body_length_m,
+            enforce_x_symmetry=enforce_x_symmetry,
+            target_quads=int(target_faces) if target_faces is not None else 20000,
+            backend=geo,
+        )
+
     output_dir.mkdir(parents=True, exist_ok=True)
     src = str(input_path_or_bytes) if isinstance(input_path_or_bytes, Path) else input_path_or_bytes
 
-    effective_policy = policy or recipe.default_policy
+    if fauna_policy is not None and fauna_policy["requires_open_surface"]:
+        effective_policy = "open_surface_allowed"
+    else:
+        effective_policy = policy or recipe.default_policy
+
     report = dict(
         geo.optimize_reconstructed_mesh(
             src,
@@ -253,6 +290,13 @@ def optimize_studio_mesh(
     report["bypassed"] = False
     report["route"] = recipe.route
     report["recipe_symmetry"] = recipe.symmetry
+    if fauna_policy is not None and fauna_guide is not None:
+        report["effective_policy"] = effective_policy
+        report["fauna_archetype"] = fauna_policy["archetype"]
+        report["fauna_open_surface_policy"] = fauna_policy
+        report["fauna_topology_guide"] = fauna_guide
+        report["topology_guide_spec"] = fauna_guide
+        report["seal_boundary_holes"] = bool(fauna_policy["seal_boundary_holes"])
 
     should_delight = recipe.apply_uv_delight if enable_uv_delight is None else enable_uv_delight
     baked_maps = dict(report.get("baked_maps") or {})
@@ -278,7 +322,7 @@ def postprocess_and_export_mesh(
     config: PostProcessConfig | None = None,
     backend: Any | None = None,
 ) -> dict[str, Any]:
-    """Run native @aether//geo remesh + manifold repair + multi-format export (RFC 0099 API)."""
+    """Run native @aether//geo remesh + manifold repair + multi-format export (RFC 0099 / RFC 0101)."""
     cfg = config or PostProcessConfig()
     verts = np.asarray(vertices, dtype=np.float32)
     tris = np.asarray(faces, dtype=np.int32)
@@ -289,6 +333,24 @@ def postprocess_and_export_mesh(
         raise ValueError(f"Unsupported export format: {invalid_fmts[0]!r}")
 
     geo = _load_aether_geo(backend)
+
+    fauna_policy: dict[str, Any] | None = None
+    fauna_guide: dict[str, Any] | None = None
+    if cfg.fauna_archetype is not None:
+        fauna_policy = guard_fauna_open_surface_policy(
+            cfg.fauna_archetype,
+            repair_for_print=cfg.repair_for_print,
+            seal_boundary_holes=cfg.seal_boundary_holes,
+            backend=geo,
+        )
+        fauna_guide = resolve_fauna_topology_guide(
+            cfg.fauna_archetype,
+            body_length_m=cfg.body_length_m,
+            enforce_x_symmetry=cfg.enforce_x_symmetry,
+            target_quads=cfg.target_quads,
+            backend=geo,
+        )
+
     output_dir.mkdir(parents=True, exist_ok=True)
 
     cur_v, cur_f = verts, tris
@@ -303,15 +365,22 @@ def postprocess_and_export_mesh(
             "non_manifold_edges": int(rep["non_manifold_edges"]),
         }
 
+    effective_feature_angle = (
+        float(fauna_guide["feature_angle_deg"])
+        if fauna_guide is not None and cfg.feature_angle_deg == 35.0
+        else cfg.feature_angle_deg
+    )
     remeshed = geo.remesh_quad_dominant(
         cur_v,
         cur_f,
         target_quads=cfg.target_quads,
-        feature_angle_deg=cfg.feature_angle_deg,
+        feature_angle_deg=effective_feature_angle,
     )
     out_v = np.asarray(remeshed["vertices"], dtype=np.float32)
     out_f = np.asarray(remeshed["faces"], dtype=np.int32)
     stats = geo.compute_topology_stats(out_v, out_f)
+
+    forbid_watertight = bool(fauna_policy is not None and fauna_policy["requires_open_surface"])
 
     def _export_one(fmt: str) -> tuple[str, str]:
         ext = fmt.lower()
@@ -320,16 +389,40 @@ def postprocess_and_export_mesh(
             str(dest),
             out_v,
             out_f,
-            require_watertight_stl=(ext == "stl" and cfg.repair_for_print),
+            require_watertight_stl=(ext == "stl" and cfg.repair_for_print and not forbid_watertight),
         )
         return ext, str(dest)
 
     exported = dict(_export_one(fmt) for fmt in cfg.export_formats)
 
-    return {
+    result: dict[str, Any] = {
         "exported_files": exported,
         "quad_ratio": float(remeshed.get("quad_ratio", 0.0)),
         "total_polygons": int(remeshed.get("total_polygons", len(out_f))),
         "repair": repaired_stats,
         "topology_stats": dict(stats),
     }
+    if fauna_policy is not None and fauna_guide is not None:
+        result["fauna_archetype"] = fauna_policy["archetype"]
+        result["fauna_open_surface_policy"] = fauna_policy
+        result["fauna_topology_guide"] = fauna_guide
+        result["topology_guide_spec"] = fauna_guide
+        result["seal_boundary_holes"] = bool(fauna_policy["seal_boundary_holes"])
+    return result
+
+
+__all__ = [
+    "NativeGeometryBackendUnavailableError",
+    "OpenSurfaceSealingViolationError",
+    "PostProcessConfig",
+    "STUDIO_MESH_OPT_RECIPES",
+    "SUPPORTED_EXPORT_FORMATS",
+    "SUPPORTED_OPT_PRESETS",
+    "StudioMeshOptRecipe",
+    "apply_uv_space_delight",
+    "get_studio_mesh_opt_recipe",
+    "optimize_studio_mesh",
+    "postprocess_and_export_mesh",
+    "resolve_fauna_open_surface_policy",
+    "resolve_fauna_topology_guide",
+]

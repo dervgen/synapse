@@ -12,6 +12,11 @@ from pathlib import Path
 from typing import Any
 
 import numpy as np
+from synapse.recon.geometry.fauna_priors import (
+    canonicalize_fauna_archetype,
+    resolve_fauna_open_surface_policy,
+    resolve_fauna_topology_guide,
+)
 
 from dervgen_serving.cas import resolve_cas_blob, resolve_cas_dir
 from dervgen_serving.neural_models import (
@@ -822,8 +827,47 @@ def export_rigged_glb(
     return out_path
 
 
+def _resolve_unirig_fauna_context(
+    inputs: dict[str, Any],
+    params: dict[str, Any],
+) -> tuple[str, str, str | None, dict[str, Any] | None]:
+    """Resolve skeleton_kind, rig_mode, and optional weak fauna anatomical prior for UniRig.
+
+    Backward compatible: when ``fauna_archetype`` is omitted or ``None``, preserves
+    exact PLAN-0141 humanoid/general behavior. When set, canonicalizes the fauna clade
+    and selects ``rig_mode="general_articulated"`` (aligned with ``kGeneralArticulated``).
+    """
+    raw_fauna = params.get("fauna_archetype")
+    if raw_fauna is None:
+        raw_fauna = inputs.get("fauna_archetype")
+
+    if raw_fauna is None or (isinstance(raw_fauna, str) and not raw_fauna.strip()):
+        skeleton_kind = str(params.get("skeleton_kind", "humanoid"))
+        if skeleton_kind not in ("humanoid", "general"):
+            raise ValueError(f"Unsupported skeleton_kind: {skeleton_kind!r}")
+        rig_mode = "humanoid_4pose" if skeleton_kind == "humanoid" else "general_articulated"
+        return skeleton_kind, rig_mode, None, None
+
+    canonical_fauna = canonicalize_fauna_archetype(str(raw_fauna))
+    policy = resolve_fauna_open_surface_policy(canonical_fauna)
+    guide = resolve_fauna_topology_guide(canonical_fauna)
+    skeleton_kind = str(params.get("skeleton_kind", "general"))
+    if skeleton_kind not in ("humanoid", "general"):
+        raise ValueError(f"Unsupported skeleton_kind: {skeleton_kind!r}")
+    rig_mode = "general_articulated"
+    fauna_prior: dict[str, Any] = {
+        "archetype": canonical_fauna,
+        "requested_archetype": str(raw_fauna),
+        "rig_mode": rig_mode,
+        "requires_open_surface": bool(policy["requires_open_surface"]),
+        "topology_policy": str(policy["topology_policy"]),
+        "joint_ring_labels": list(guide["joint_ring_labels"]),
+    }
+    return skeleton_kind, rig_mode, canonical_fauna, fauna_prior
+
+
 class UnirigAdapter(BaseServingAdapter):
-    """UniRig automated humanoid & articulated skeleton + skinning adapter (PLAN-0141 PR-141-04b)."""
+    """UniRig automated humanoid & articulated skeleton + skinning adapter (PLAN-0141 / PLAN-0142)."""
 
     meta = AdapterMetadata(
         service_name="unirig",
@@ -842,9 +886,9 @@ class UnirigAdapter(BaseServingAdapter):
             else np.linspace(-0.5, 0.5, 16 * 3, dtype=np.float32).reshape(16, 3)
         )
         nv = int(verts.shape[0])
-        skeleton_kind = str(params.get("skeleton_kind", "humanoid"))
-        if skeleton_kind not in ("humanoid", "general"):
-            raise ValueError(f"Unsupported skeleton_kind: {skeleton_kind!r}")
+        skeleton_kind, rig_mode, canonical_fauna, fauna_prior = _resolve_unirig_fauna_context(
+            inputs, params
+        )
         num_joints = max(4, min(65, int(params.get("num_joints", 65))))
 
         with torch.no_grad():
@@ -888,6 +932,10 @@ class UnirigAdapter(BaseServingAdapter):
             "weights_loaded": True,
             "device": str(device),
             "exported_glb_path": None,
+            "fauna_archetype": canonical_fauna,
+            "archetype_hint": canonical_fauna,
+            "rig_mode": rig_mode,
+            "fauna_prior": fauna_prior,
         }
         export_path = params.get("export_glb_path")
         if export_path and inputs.get("faces") is not None:
@@ -921,7 +969,9 @@ class UnirigAdapter(BaseServingAdapter):
         else:
             nv = 16
             verts = np.linspace(-0.5, 0.5, nv * 3, dtype=np.float32).reshape(nv, 3)
-        skeleton_kind = str(params.get("skeleton_kind", "humanoid"))
+        skeleton_kind, rig_mode, canonical_fauna, fauna_prior = _resolve_unirig_fauna_context(
+            inputs, params
+        )
         num_joints = max(4, min(65, int(params.get("num_joints", 17))))
         y = verts[:, 1]
         y_span = float(np.max(y) - np.min(y)) if nv > 0 else 1.0
@@ -950,6 +1000,10 @@ class UnirigAdapter(BaseServingAdapter):
             "bone_indices": encode_ndarray(bone_indices),
             "bone_weights": encode_ndarray(bone_weights),
             "exported_glb_path": None,
+            "fauna_archetype": canonical_fauna,
+            "archetype_hint": canonical_fauna,
+            "rig_mode": rig_mode,
+            "fauna_prior": fauna_prior,
         }
         export_path = params.get("export_glb_path")
         if export_path and inputs.get("faces") is not None:

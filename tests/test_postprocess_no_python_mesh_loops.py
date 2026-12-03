@@ -11,6 +11,7 @@ _PROTECTED_SERVING_FILES = (
     _REPO_ROOT / "python" / "dervgen_serving" / "studio_adapters.py",
     _REPO_ROOT / "python" / "synapse" / "metrics" / "edge_flow.py",
     _REPO_ROOT / "python" / "synapse" / "metrics" / "rigging.py",
+    _REPO_ROOT / "python" / "synapse" / "recon" / "geometry" / "fauna_priors.py",
 )
 
 
@@ -23,8 +24,22 @@ def _find_python_loops(source: str) -> list[tuple[int, str]]:
     return violations
 
 
+def _find_forbidden_gpl_imports(source: str) -> list[tuple[int, str]]:
+    tree = ast.parse(source)
+    violations: list[tuple[int, str]] = []
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Import):
+            for alias in node.names:
+                if alias.name.split(".")[0].lower() == "pymeshlab":
+                    violations.append((node.lineno, alias.name))
+        elif isinstance(node, ast.ImportFrom) and node.module:
+            if node.module.split(".")[0].lower() == "pymeshlab":
+                violations.append((node.lineno, node.module))
+    return violations
+
+
 def test_serving_postprocess_has_zero_python_mesh_loops() -> None:
-    """INV-0100-01 / NEG-0100-07: serving postprocess must delegate all geometry to C++ aether_geo."""
+    """INV-0100-01 / NEG-0100-07 / G142-08: serving & fauna modules must have zero Python mesh loops."""
     for file_path in _PROTECTED_SERVING_FILES:
         assert file_path.is_file(), f"Missing protected file: {file_path}"
         source = file_path.read_text(encoding="utf-8")
@@ -32,6 +47,10 @@ def test_serving_postprocess_has_zero_python_mesh_loops() -> None:
         assert not loops, (
             f"NEG-0100-07 violation: imperative Python loop(s) detected in {file_path.name}: {loops}. "
             "Delegate mesh/vertex/face iteration to compiled C++20 @aether//geo."
+        )
+        gpl_imports = _find_forbidden_gpl_imports(source)
+        assert not gpl_imports, (
+            f"GPL violation: forbidden pymeshlab import detected in {file_path.name}: {gpl_imports}."
         )
 
 
