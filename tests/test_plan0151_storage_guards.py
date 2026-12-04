@@ -9,7 +9,6 @@ from typing import Any
 
 import numpy as np
 import pytest
-
 from dervgen_serving.vram_manager import VRAMBudgetManager, open_weight_mmap
 from synapse.errors import ContractValidationError
 from synapse.training.feature_store import (
@@ -62,7 +61,10 @@ class TestPlan0151StorageGuards:
         class _Proc:
             returncode = 0
 
-        monkeypatch.setattr(shutil, "which", lambda name: "/usr/bin/rclone" if name == "rclone" else None)
+        def _fake_which(name: str) -> str | None:
+            return "/usr/bin/rclone" if name == "rclone" else None
+
+        monkeypatch.setattr(shutil, "which", _fake_which)
 
         def fake_run(cmd: list[str], **kwargs: Any) -> _Proc:
             rclone_cmds.append(cmd)

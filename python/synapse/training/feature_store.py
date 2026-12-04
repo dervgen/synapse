@@ -1011,7 +1011,7 @@ def stage_feature_shards_to_nvme(
             ]
             if conf_valid:
                 cmd.extend(["--config", rclone_conf])
-            proc = subprocess.run(cmd, capture_output=True, text=True, check=False)
+            proc = subprocess.run(cmd, capture_output=True, text=True, check=False)  # noqa: S603
             if proc.returncode == 0 and tmp_part.is_file() and tmp_part.stat().st_size > 0:
                 pulled = True
             else:
