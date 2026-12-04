@@ -20,7 +20,7 @@ import shutil
 import subprocess
 import tarfile
 import threading
-from collections.abc import Iterator, Sequence
+from collections.abc import Iterator, Mapping, Sequence
 from pathlib import Path
 from typing import Any, Protocol, runtime_checkable
 
@@ -949,10 +949,61 @@ class FeatureStoreBuilder:
 # -------------------------------------------------------------------
 
 
-def is_drive_fuse_path(path: Path | str) -> bool:
-    """Return True if path resides inside Google Colab Drive FUSE mount."""
-    normalized = str(path).replace("\\", "/")
+_STAGE_LOCKS_GUARD = threading.Lock()
+_STAGE_TARGET_LOCKS: dict[str, threading.Lock] = {}
+
+
+def _get_stage_lock(target: Path) -> threading.Lock:
+    """Return per-target singleflight lock keyed by canonical destination path."""
+    key = os.path.realpath(str(target))
+    with _STAGE_LOCKS_GUARD:
+        lock = _STAGE_TARGET_LOCKS.get(key)
+        if lock is None:
+            lock = threading.Lock()
+            _STAGE_TARGET_LOCKS[key] = lock
+        return lock
+
+
+def _compute_sha256(path: Path) -> str:
+    """Return lowercase hexadecimal SHA-256 digest of ``path`` using 1 MiB chunked reads."""
+    digest = hashlib.sha256()
+    with path.open("rb") as fh:
+        while True:
+            block = fh.read(1024 * 1024)
+            if not block:
+                break
+            digest.update(block)
+    return digest.hexdigest()
+
+
+def _lookup_expected_sha256(
+    expected_sha256: Mapping[str, str] | None,
+    src: Path,
+    dst: Path,
+) -> str | None:
+    if not expected_sha256:
+        return None
+    for candidate in (str(src), src.as_posix(), src.name, str(dst), dst.name):
+        if candidate in expected_sha256:
+            return expected_sha256[candidate].strip().lower()
+    return None
+
+
+def _is_under_drive_fuse(candidate: str) -> bool:
+    normalized = candidate.replace("\\", "/")
     return normalized == "/content/drive" or normalized.startswith("/content/drive/")
+
+
+def is_drive_fuse_path(path: Path | str) -> bool:
+    """Return True if path (or its resolved symlink target) resides inside Google Drive FUSE mount."""
+    raw = str(path)
+    if _is_under_drive_fuse(raw):
+        return True
+    try:
+        resolved = os.path.realpath(raw)
+    except OSError:
+        return False
+    return _is_under_drive_fuse(resolved)
 
 
 def stage_feature_shards_to_nvme(
@@ -964,8 +1015,9 @@ def stage_feature_shards_to_nvme(
     drive_prefix: str = "dervgen",
     chunk_size_mb: int = 64,
     transfers: int = 4,
+    expected_sha256: Mapping[str, str] | None = None,
 ) -> list[Path]:
-    """Copy DriveFS shards onto local NVMe using single-stream pull before iteration."""
+    """Copy DriveFS shards onto local NVMe using single-stream singleflight pull before iteration."""
     if chunk_size_mb <= 0 or transfers <= 0:
         raise ContractValidationError(
             "chunk_size_mb and transfers must be positive integers",
@@ -985,52 +1037,78 @@ def stage_feature_shards_to_nvme(
             continue
 
         dst = cache_root / src.name
-        if dst.is_file() and dst.stat().st_size > 0:
-            staged.append(dst)
-            continue
+        want_sha = _lookup_expected_sha256(expected_sha256, src, dst)
 
-        tmp_part = cache_root / f".{src.name}.{os.getpid()}.{threading.get_ident()}.part"
-        tmp_part.unlink(missing_ok=True)
-        pulled = False
+        with _get_stage_lock(dst):
+            if dst.is_file() and dst.stat().st_size > 0:
+                if want_sha is None:
+                    staged.append(dst)
+                    continue
+                if _compute_sha256(dst) == want_sha:
+                    staged.append(dst)
+                    continue
+                logger.warning("Corrupt cached shard %s (SHA-256 mismatch); re-staging", dst)
+                dst.unlink(missing_ok=True)
 
-        try:
-            if drive_remote and rclone_bin:
-                norm = src.as_posix()
-                marker = "/content/drive/MyDrive/"
-                rel = norm[len(marker) :] if norm.startswith(marker) else src.name
-                remote_spec = f"{drive_remote}:{rel}" if rel.startswith(f"{drive_prefix}/") else (
-                    f"{drive_remote}:{drive_prefix}/{rel}"
-                )
-                cmd = [
-                    rclone_bin,
-                    "copyto",
-                    remote_spec,
-                    str(tmp_part),
-                    "--drive-chunk-size",
-                    f"{chunk_size_mb}M",
-                    "--transfers",
-                    str(transfers),
-                ]
-                if conf_valid:
-                    cmd.extend(["--config", rclone_conf])
-                proc = subprocess.run(cmd, capture_output=True, text=True, check=False)  # noqa: S603
-                if proc.returncode == 0 and tmp_part.is_file() and tmp_part.stat().st_size > 0:
-                    pulled = True
-                else:
-                    tmp_part.unlink(missing_ok=True)
-
-            if not pulled:
-                if not src.is_file():
-                    raise AssetNotFoundError(
-                        f"Shard file not found for staging: {src}",
-                        agent_fix_hint=f"Ensure shard exists at '{src}' or provide drive_remote.",
-                    )
-                shutil.copy2(src, tmp_part)
-
-            os.replace(tmp_part, dst)
-        except Exception:
+            tmp_part = cache_root / f".{src.name}.{os.getpid()}.{threading.get_ident()}.part"
             tmp_part.unlink(missing_ok=True)
-            raise
+            pulled = False
+
+            try:
+                if drive_remote and rclone_bin:
+                    norm = (
+                        src.as_posix()
+                        if _is_under_drive_fuse(str(src))
+                        else os.path.realpath(str(src)).replace("\\", "/")
+                    )
+                    marker = "/content/drive/MyDrive/"
+                    rel = norm[len(marker) :] if norm.startswith(marker) else src.name
+                    remote_spec = (
+                        f"{drive_remote}:{rel}"
+                        if rel.startswith(f"{drive_prefix}/")
+                        else f"{drive_remote}:{drive_prefix}/{rel}"
+                    )
+                    cmd = [
+                        rclone_bin,
+                        "copyto",
+                        remote_spec,
+                        str(tmp_part),
+                        "--drive-chunk-size",
+                        f"{chunk_size_mb}M",
+                        "--transfers",
+                        str(transfers),
+                    ]
+                    if conf_valid:
+                        cmd.extend(["--config", rclone_conf])
+                    proc = subprocess.run(cmd, capture_output=True, text=True, check=False)  # noqa: S603
+                    if proc.returncode == 0 and tmp_part.is_file() and tmp_part.stat().st_size > 0:
+                        pulled = True
+                    else:
+                        tmp_part.unlink(missing_ok=True)
+
+                if not pulled:
+                    if not src.is_file():
+                        raise AssetNotFoundError(
+                            f"Shard file not found for staging: {src}",
+                            agent_fix_hint=f"Ensure shard exists at '{src}' or provide drive_remote.",
+                        )
+                    shutil.copy2(src, tmp_part)
+
+                if want_sha is not None:
+                    actual_sha = _compute_sha256(tmp_part)
+                    if actual_sha != want_sha:
+                        raise ContractValidationError(
+                            f"SHA-256 verification failed for staged shard '{dst.name}': "
+                            f"expected {want_sha}, got {actual_sha} (NEG-153-09).",
+                            agent_fix_hint=(
+                                "Re-upload shard to Google Drive or invalidate corrupted staged cache."
+                            ),
+                        )
+
+                os.replace(tmp_part, dst)
+            except Exception:
+                tmp_part.unlink(missing_ok=True)
+                raise
         staged.append(dst)
 
     return staged
@@ -1048,6 +1126,8 @@ def iter_feature_shards(
     allow_drive_fuse: bool = False,
     drive_remote: str = "",
     rclone_conf: str = "",
+    expected_sha256: Mapping[str, str] | None = None,
+    respect_worker_info: bool = True,
 ) -> Iterator[dict[str, Any]]:
     """Stream samples from WebDataset-compatible ``.tar`` shards.
 
@@ -1065,13 +1145,15 @@ def iter_feature_shards(
         allow_drive_fuse: Unsafe opt-out bypassing the DriveFS direct-read guard (testing only).
         drive_remote: Optional rclone remote name for single-stream DriveFS pull.
         rclone_conf: Optional rclone config file path.
+        expected_sha256: Optional SHA-256 hex digest map (by path or filename) checked after staging.
+        respect_worker_info: Partition shards/samples deterministically across PyTorch DataLoader workers.
 
     Yields:
-        One dict per sample across all shards.
+        One dict per sample across all shards assigned to this worker.
 
     Raises:
         ContractValidationError: If any shard resides under ``/content/drive/`` without
-            ``stage_dir`` prefetch (``NEG-151-05``).
+            ``stage_dir`` prefetch (``NEG-151-05``) or fails SHA-256 check (``NEG-153-09``).
         AssetNotFoundError: If any shard file does not exist.
     """
     import re
@@ -1091,15 +1173,37 @@ def iter_feature_shards(
                     ),
                 )
 
+    worker_shards = list(shard_paths)
+    sample_modulo: tuple[int, int] | None = None
+    if respect_worker_info and worker_shards:
+        worker_info: Any = None
+        try:
+            from torch.utils.data import get_worker_info
+
+            worker_info = get_worker_info()
+        except ImportError:
+            worker_info = None
+        if worker_info is not None:
+            num_workers = int(getattr(worker_info, "num_workers", 1))
+            worker_id = int(getattr(worker_info, "id", 0))
+            if num_workers > 1 and 0 <= worker_id < num_workers:
+                if len(worker_shards) >= num_workers:
+                    worker_shards = [
+                        p for idx, p in enumerate(worker_shards) if (idx % num_workers) == worker_id
+                    ]
+                else:
+                    sample_modulo = (worker_id, num_workers)
+
     resolved_shards = (
         stage_feature_shards_to_nvme(
-            shard_paths,
+            worker_shards,
             stage_dir,
             drive_remote=drive_remote,
             rclone_conf=rclone_conf,
+            expected_sha256=expected_sha256,
         )
         if stage_dir is not None
-        else [Path(p) for p in shard_paths]
+        else [Path(p) for p in worker_shards]
     )
 
     known_suffixes = (
@@ -1114,6 +1218,7 @@ def iter_feature_shards(
         ".meta.json",
     )
 
+    sample_idx = 0
     for shard_path in resolved_shards:
         shard_path = Path(shard_path)
         if not shard_path.is_file():
@@ -1188,14 +1293,21 @@ def iter_feature_shards(
                         completed_parts = pending.pop(matched_sid)
                         sample = _assemble_sample(matched_sid, completed_parts)
                         if sample is not None:
-                            yield sample
+                            if (
+                                sample_modulo is None
+                                or (sample_idx % sample_modulo[1]) == sample_modulo[0]
+                            ):
+                                yield sample
+                            sample_idx += 1
 
         # Flush any remaining pending samples in insertion order (e.g. tars without meta.json
         # or out-of-order trailing members).
         for sid, parts in pending.items():
             sample = _assemble_sample(sid, parts)
             if sample is not None:
-                yield sample
+                if sample_modulo is None or (sample_idx % sample_modulo[1]) == sample_modulo[0]:
+                    yield sample
+                sample_idx += 1
 
 
 def _assemble_sample(
