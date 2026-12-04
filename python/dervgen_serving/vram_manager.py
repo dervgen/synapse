@@ -11,13 +11,15 @@ from __future__ import annotations
 
 import contextlib
 import gc
+import mmap
 import os
 import shutil
 import signal
+import tarfile
 import threading
 import time
 from collections import OrderedDict
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Iterator, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -63,6 +65,93 @@ class LoadedModelSlot:
     last_used_ts: float = field(default_factory=time.monotonic)
     active_refs: int = 0
     offloaded: bool = False
+
+
+@dataclass(frozen=True)
+class ModelBundleLayout:
+    """Zero-copy mmap model weights + extracted metadata directory (PLAN-0151 PR-151-05)."""
+
+    model_id: str
+    meta_dir: Path
+    weight_paths: tuple[Path, ...]
+    mmap_views: tuple[mmap.mmap | memoryview, ...]
+    uses_pak_mmap: bool = False
+    _closers: tuple[Callable[[], None], ...] = field(default=(), repr=False, compare=False)
+
+    def close(self) -> None:
+        """Release open memory mappings and underlying descriptors cleanly."""
+        for closer in self._closers:
+            closer()
+
+
+def _safe_extract_meta_tar(tar_path: Path, meta_dir: Path) -> Path:
+    """Safely extract `meta_bundle.tar` (tokenizer/config/json) rejecting path traversal."""
+    meta_dir.mkdir(parents=True, exist_ok=True)
+    meta_root = meta_dir.resolve()
+    with tarfile.open(tar_path, "r:*") as tf:
+        for member in tf.getmembers():
+            member_path = Path(member.name)
+            if member_path.is_absolute() or ".." in member_path.parts:
+                raise ValueError(f"Unsafe path traversal entry in meta bundle: {member.name!r}")
+            target = (meta_root / member_path).resolve()
+            if target != meta_root and meta_root not in target.parents:
+                raise ValueError(f"Escaping archive path in meta bundle: {member.name!r}")
+            if member.isdir():
+                target.mkdir(parents=True, exist_ok=True)
+            elif member.isfile():
+                target.parent.mkdir(parents=True, exist_ok=True)
+                src_f = tf.extractfile(member)
+                if src_f is not None:
+                    with src_f, target.open("wb") as out_f:
+                        shutil.copyfileobj(src_f, out_f)
+    return meta_dir
+
+
+def open_weight_mmap(
+    path: Path, *, pak_entry: str | None = None
+) -> tuple[mmap.mmap | memoryview, Callable[[], None]]:
+    """Map a single weight file (or uncompressed PAK v5 entry) read-only with zero payload copies."""
+    low = path.name.lower()
+    if low.endswith((".tar.gz", ".tgz", ".zip")):
+        raise ValueError(
+            f"Refusing mmap on compressed weight archive '{path.name}'; "
+            "keep .safetensors/.bin uncompressed for zero-copy mmap."
+        )
+    if low.endswith((".pak", ".flpk")) and pak_entry is not None:
+        try:
+            import aether_fs  # type: ignore[import-not-found]
+        except ImportError as exc:
+            raise RuntimeError(
+                "aether_fs extension is required to memory-map entries inside .pak/.flpk"
+            ) from exc
+        reader = aether_fs.PakArchiveReader()
+        reader.open(str(path))
+        view = reader.view_entry(pak_entry)
+        mv = memoryview(view)
+
+        def _close_pak() -> None:
+            mv.release()
+            reader.close()
+
+        return mv, _close_pak
+
+    fh = path.open("rb")
+    try:
+        file_size = path.stat().st_size
+        if file_size == 0:
+            raise ValueError(f"Cannot mmap empty weight file: {path}")
+        mm = mmap.mmap(fh.fileno(), 0, access=mmap.ACCESS_READ)
+    except Exception:
+        fh.close()
+        raise
+
+    def _close_mmap() -> None:
+        try:
+            mm.close()
+        finally:
+            fh.close()
+
+    return mm, _close_mmap
 
 
 class VRAMBudgetManager:
@@ -166,6 +255,63 @@ class VRAMBudgetManager:
         with self._lock:
             self._nvme_cached[model_id] = time.monotonic()
             self._nvme_cached.move_to_end(model_id)
+
+    def stage_model_bundle(
+        self,
+        model_id: str,
+        meta_bundle_tar: Path | None = None,
+        weight_files: Sequence[Path] = (),
+        *,
+        meta_dir: Path | None = None,
+        pak_entry_map: dict[Path, str] | None = None,
+        mmap_weights: bool = True,
+        cleanup_meta_tar: bool = False,
+    ) -> ModelBundleLayout:
+        """Stage split `meta_bundle.tar` + single-file zero-copy `mmap` weights (PLAN-0151)."""
+        target_meta = meta_dir or (
+            (self.nvme_cache_dir / model_id / "meta")
+            if self.nvme_cache_dir is not None
+            else (
+                (meta_bundle_tar.parent / f"{model_id}_meta")
+                if meta_bundle_tar is not None
+                else Path(model_id)
+            )
+        )
+        if meta_bundle_tar is not None:
+            _safe_extract_meta_tar(Path(meta_bundle_tar), target_meta)
+            if cleanup_meta_tar:
+                Path(meta_bundle_tar).unlink(missing_ok=True)
+        else:
+            target_meta.mkdir(parents=True, exist_ok=True)
+
+        views: list[mmap.mmap | memoryview] = []
+        closers: list[Callable[[], None]] = []
+        used_pak = False
+        resolved_weights = tuple(Path(p) for p in weight_files)
+        try:
+            if mmap_weights:
+                for wp in resolved_weights:
+                    entry_name = pak_entry_map.get(wp) if pak_entry_map else None
+                    if entry_name is not None:
+                        used_pak = True
+                    mv, closer = open_weight_mmap(wp, pak_entry=entry_name)
+                    views.append(mv)
+                    closers.append(closer)
+        except Exception:
+            for closer in closers:
+                closer()
+            raise
+
+        self.mark_nvme_cached(model_id)
+        self.evict_nvme_lru_if_needed()
+        return ModelBundleLayout(
+            model_id=model_id,
+            meta_dir=target_meta,
+            weight_paths=resolved_weights,
+            mmap_views=tuple(views),
+            uses_pak_mmap=used_pak,
+            _closers=tuple(closers),
+        )
 
     def _pick_unpinned_lru_locked(self) -> str | None:
         for mid, slot in self._vram_slots.items():

@@ -14,7 +14,10 @@ import hashlib
 import io
 import json
 import logging
+import os
 import re
+import shutil
+import subprocess
 import tarfile
 from collections.abc import Iterator, Sequence
 from pathlib import Path
@@ -941,12 +944,105 @@ class FeatureStoreBuilder:
 
 
 # -------------------------------------------------------------------
+# Shard staging & FUSE direct-read guard (PLAN-0151 PR-151-05)
+# -------------------------------------------------------------------
+
+
+def is_drive_fuse_path(path: Path | str) -> bool:
+    """Return True if path resides inside Google Colab Drive FUSE mount."""
+    normalized = str(path).replace("\\", "/")
+    return normalized == "/content/drive" or normalized.startswith("/content/drive/")
+
+
+def stage_feature_shards_to_nvme(
+    shard_paths: Sequence[Path | str],
+    cache_dir: Path | str,
+    *,
+    drive_remote: str = "",
+    rclone_conf: str = "",
+    drive_prefix: str = "dervgen",
+    chunk_size_mb: int = 64,
+    transfers: int = 4,
+) -> list[Path]:
+    """Copy DriveFS shards onto local NVMe using single-stream pull before iteration."""
+    if chunk_size_mb <= 0 or transfers <= 0:
+        raise ContractValidationError(
+            "chunk_size_mb and transfers must be positive integers",
+            agent_fix_hint="Pass positive chunk_size_mb (e.g. 64) and transfers (e.g. 4).",
+        )
+
+    cache_root = Path(cache_dir)
+    cache_root.mkdir(parents=True, exist_ok=True)
+    rclone_bin = shutil.which("rclone")
+    conf_valid = bool(rclone_conf) and Path(rclone_conf).is_file()
+    staged: list[Path] = []
+
+    for raw in shard_paths:
+        src = Path(raw)
+        if not is_drive_fuse_path(src):
+            staged.append(src)
+            continue
+
+        dst = cache_root / src.name
+        if dst.is_file() and dst.stat().st_size > 0:
+            staged.append(dst)
+            continue
+
+        tmp_part = cache_root / f".{src.name}.part"
+        tmp_part.unlink(missing_ok=True)
+        pulled = False
+
+        if drive_remote and rclone_bin:
+            norm = src.as_posix()
+            marker = "/content/drive/MyDrive/"
+            rel = norm[len(marker) :] if norm.startswith(marker) else src.name
+            remote_spec = f"{drive_remote}:{rel}" if rel.startswith(f"{drive_prefix}/") else (
+                f"{drive_remote}:{drive_prefix}/{rel}"
+            )
+            cmd = [
+                rclone_bin,
+                "copyto",
+                remote_spec,
+                str(tmp_part),
+                "--drive-chunk-size",
+                f"{chunk_size_mb}M",
+                "--transfers",
+                str(transfers),
+            ]
+            if conf_valid:
+                cmd.extend(["--config", rclone_conf])
+            proc = subprocess.run(cmd, capture_output=True, text=True, check=False)  # noqa: S603
+            if proc.returncode == 0 and tmp_part.is_file() and tmp_part.stat().st_size > 0:
+                pulled = True
+            else:
+                tmp_part.unlink(missing_ok=True)
+
+        if not pulled:
+            if not src.is_file():
+                raise AssetNotFoundError(
+                    f"Shard file not found for staging: {src}",
+                    agent_fix_hint=f"Ensure shard exists at '{src}' or provide drive_remote.",
+                )
+            shutil.copy2(src, tmp_part)
+
+        os.replace(tmp_part, dst)
+        staged.append(dst)
+
+    return staged
+
+
+# -------------------------------------------------------------------
 # Shard reader / iterator
 # -------------------------------------------------------------------
 
 
 def iter_feature_shards(
-    shard_paths: list[Path],
+    shard_paths: Sequence[Path],
+    *,
+    stage_dir: Path | str | None = None,
+    allow_drive_fuse: bool = False,
+    drive_remote: str = "",
+    rclone_conf: str = "",
 ) -> Iterator[dict[str, Any]]:
     """Stream samples from WebDataset-compatible ``.tar`` shards.
 
@@ -960,17 +1056,46 @@ def iter_feature_shards(
 
     Args:
         shard_paths: List of ``.tar`` shard file paths to read.
+        stage_dir: Optional local NVMe directory for prefetching DriveFS shards before reading.
+        allow_drive_fuse: Unsafe opt-out bypassing the DriveFS direct-read guard (testing only).
+        drive_remote: Optional rclone remote name for single-stream DriveFS pull.
+        rclone_conf: Optional rclone config file path.
 
     Yields:
         One dict per sample across all shards.
 
     Raises:
+        ContractValidationError: If any shard resides under ``/content/drive/`` without
+            ``stage_dir`` prefetch (``NEG-151-05``).
         AssetNotFoundError: If any shard file does not exist.
     """
     import re
 
     _SID_RE = re.compile(r"^[A-Za-z0-9_.\-]+$")
     _MAX_MEMBER_BYTES = 512 * 1024 * 1024  # 512 MiB per-member limit
+
+    if stage_dir is None and not allow_drive_fuse:
+        for p in shard_paths:
+            if is_drive_fuse_path(p):
+                raise ContractValidationError(
+                    f"Refusing direct streaming read on Google Drive FUSE shard '{p}' "
+                    "without local NVMe staging (NEG-151-05).",
+                    agent_fix_hint=(
+                        "Pass stage_dir=<local_nvme_dir> to iter_feature_shards() so shards are "
+                        "staged once via single-stream transfer before tar streaming."
+                    ),
+                )
+
+    resolved_shards = (
+        stage_feature_shards_to_nvme(
+            shard_paths,
+            stage_dir,
+            drive_remote=drive_remote,
+            rclone_conf=rclone_conf,
+        )
+        if stage_dir is not None
+        else [Path(p) for p in shard_paths]
+    )
 
     known_suffixes = (
         ".latent.npy",
@@ -984,7 +1109,7 @@ def iter_feature_shards(
         ".meta.json",
     )
 
-    for shard_path in shard_paths:
+    for shard_path in resolved_shards:
         shard_path = Path(shard_path)
         if not shard_path.is_file():
             raise AssetNotFoundError(
