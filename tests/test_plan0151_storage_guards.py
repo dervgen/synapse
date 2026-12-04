@@ -2,8 +2,12 @@
 
 from __future__ import annotations
 
+import concurrent.futures
+import json
 import shutil
+import struct
 import tarfile
+import time
 from pathlib import Path
 from typing import Any
 
@@ -19,6 +23,31 @@ from synapse.training.feature_store import (
     iter_feature_shards,
     stage_feature_shards_to_nvme,
 )
+
+
+def _write_valid_safetensors(path: Path, tensors: dict[str, np.ndarray[Any, Any]]) -> None:
+    """Serialize numpy arrays into standard HuggingFace .safetensors binary format."""
+    dtype_codes = {
+        np.dtype(np.float16): "F16",
+        np.dtype(np.float32): "F32",
+        np.dtype(np.int64): "I64",
+    }
+    header: dict[str, Any] = {"__metadata__": {"format": "pt"}}
+    body = bytearray()
+    for name, arr in tensors.items():
+        contig = np.ascontiguousarray(arr)
+        raw = contig.tobytes()
+        start = len(body)
+        body.extend(raw)
+        header[name] = {
+            "dtype": dtype_codes[contig.dtype],
+            "shape": list(contig.shape),
+            "data_offsets": [start, len(body)],
+        }
+    hdr_bytes = json.dumps(header, separators=(",", ":")).encode("utf-8")
+    pad = (8 - (len(hdr_bytes) % 8)) % 8
+    hdr_bytes += b" " * pad
+    path.write_bytes(struct.pack("<Q", len(hdr_bytes)) + hdr_bytes + bytes(body))
 
 
 def _create_meta_tar(tar_path: Path, files: dict[str, bytes]) -> None:
@@ -136,3 +165,100 @@ class TestPlan0151StorageGuards:
         bad_weight.write_bytes(b"fake_gz")
         with pytest.raises(ValueError, match="compressed"):
             open_weight_mmap(bad_weight)
+
+    def test_valid_safetensors_binary_mmap_zero_copy_slices(self, tmp_path: Path) -> None:
+        w1 = np.arange(128, dtype=np.float16).reshape(8, 16)
+        w2 = np.linspace(-1.0, 1.0, 64, dtype=np.float32).reshape(4, 16)
+        sf_path = tmp_path / "model.safetensors"
+        _write_valid_safetensors(sf_path, {"proj.weight": w1, "norm.scale": w2})
+
+        mm_view, closer = open_weight_mmap(sf_path)
+        flat_w1: np.ndarray[Any, Any] | None = None
+        flat_w2: np.ndarray[Any, Any] | None = None
+        try:
+            hdr_len = struct.unpack("<Q", mm_view[:8])[0]
+            hdr = json.loads(bytes(mm_view[8 : 8 + hdr_len]).decode("utf-8"))
+            data_base = 8 + hdr_len
+            s0, e0 = hdr["proj.weight"]["data_offsets"]
+            flat_w1 = np.frombuffer(mm_view, dtype=np.float16, count=w1.size, offset=data_base + s0)
+            assert isinstance(flat_w1.base, memoryview) and flat_w1.base.obj is mm_view
+            assert np.array_equal(flat_w1.reshape(w1.shape), w1)
+            assert e0 - s0 == w1.nbytes
+            s1, e1 = hdr["norm.scale"]["data_offsets"]
+            flat_w2 = np.frombuffer(mm_view, dtype=np.float32, count=w2.size, offset=data_base + s1)
+            assert isinstance(flat_w2.base, memoryview) and flat_w2.base.obj is mm_view
+            assert np.allclose(flat_w2.reshape(w2.shape), w2)
+            assert e1 - s1 == w2.nbytes
+        finally:
+            flat_w1 = None
+            flat_w2 = None
+            closer()
+
+        try:
+            import safetensors
+        except ImportError:
+            pass
+        else:
+            with safetensors.safe_open(str(sf_path), framework="numpy") as f:
+                assert np.array_equal(f.get_tensor("proj.weight"), w1)
+                assert np.allclose(f.get_tensor("norm.scale"), w2)
+
+    def test_concurrent_four_worker_shard_staging_and_streaming(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        builder = FeatureStoreBuilder(
+            LinearProjectionEncoder(),
+            LinearProjectionTextEncoder(),
+            max_shard_bytes=1024,
+        )
+        rng = np.random.RandomState(11)
+        expected_ids: set[str] = set()
+        for idx in range(8):
+            sid = f"sample_{idx:03d}"
+            expected_ids.add(sid)
+            builder.add_sample(
+                sample_id=sid,
+                video_frames=rng.randint(0, 256, (9, 16, 16, 3), dtype=np.uint8),
+                caption=f"clip {idx}",
+            )
+        local_shards = builder.build_shards(tmp_path / "src_shards")
+        assert len(local_shards) >= 2
+
+        fake_drive_shards = [
+            Path(f"/content/drive/MyDrive/dervgen/data/shards/{p.name}") for p in local_shards
+        ]
+        by_name = {p.name: p.read_bytes() for p in local_shards}
+        nvme_stage = tmp_path / "nvme_concurrent"
+
+        class _Proc:
+            returncode = 0
+
+        monkeypatch.setattr(
+            shutil, "which", lambda n: "/usr/bin/rclone" if n == "rclone" else None
+        )
+
+        def fake_run(cmd: list[str], **kwargs: Any) -> _Proc:
+            dst = Path(cmd[cmd.index("copyto") + 2])
+            remote_name = Path(cmd[cmd.index("copyto") + 1]).name
+            time.sleep(0.01)  # induce thread overlap during .part writes
+            dst.write_bytes(by_name[remote_name])
+            return _Proc()
+
+        monkeypatch.setattr("synapse.training.feature_store.subprocess.run", fake_run)
+
+        def _worker(shard_subset: list[Path]) -> list[str]:
+            out: list[str] = []
+            for sample in iter_feature_shards(
+                shard_subset, stage_dir=nvme_stage, drive_remote="gdrive"
+            ):
+                out.append(str(sample["sample_id"]))
+            return out
+
+        with concurrent.futures.ThreadPoolExecutor(max_workers=4) as pool:
+            futs = [pool.submit(_worker, fake_drive_shards) for _ in range(4)]
+            worker_results = [fut.result() for fut in futs]
+
+        for got_ids in worker_results:
+            assert set(got_ids) == expected_ids
+            assert len(got_ids) == len(expected_ids)
+        assert list(nvme_stage.glob(".*.part")) == []

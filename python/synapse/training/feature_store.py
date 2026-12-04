@@ -19,6 +19,7 @@ import re
 import shutil
 import subprocess
 import tarfile
+import threading
 from collections.abc import Iterator, Sequence
 from pathlib import Path
 from typing import Any, Protocol, runtime_checkable
@@ -988,44 +989,48 @@ def stage_feature_shards_to_nvme(
             staged.append(dst)
             continue
 
-        tmp_part = cache_root / f".{src.name}.part"
+        tmp_part = cache_root / f".{src.name}.{os.getpid()}.{threading.get_ident()}.part"
         tmp_part.unlink(missing_ok=True)
         pulled = False
 
-        if drive_remote and rclone_bin:
-            norm = src.as_posix()
-            marker = "/content/drive/MyDrive/"
-            rel = norm[len(marker) :] if norm.startswith(marker) else src.name
-            remote_spec = f"{drive_remote}:{rel}" if rel.startswith(f"{drive_prefix}/") else (
-                f"{drive_remote}:{drive_prefix}/{rel}"
-            )
-            cmd = [
-                rclone_bin,
-                "copyto",
-                remote_spec,
-                str(tmp_part),
-                "--drive-chunk-size",
-                f"{chunk_size_mb}M",
-                "--transfers",
-                str(transfers),
-            ]
-            if conf_valid:
-                cmd.extend(["--config", rclone_conf])
-            proc = subprocess.run(cmd, capture_output=True, text=True, check=False)  # noqa: S603
-            if proc.returncode == 0 and tmp_part.is_file() and tmp_part.stat().st_size > 0:
-                pulled = True
-            else:
-                tmp_part.unlink(missing_ok=True)
-
-        if not pulled:
-            if not src.is_file():
-                raise AssetNotFoundError(
-                    f"Shard file not found for staging: {src}",
-                    agent_fix_hint=f"Ensure shard exists at '{src}' or provide drive_remote.",
+        try:
+            if drive_remote and rclone_bin:
+                norm = src.as_posix()
+                marker = "/content/drive/MyDrive/"
+                rel = norm[len(marker) :] if norm.startswith(marker) else src.name
+                remote_spec = f"{drive_remote}:{rel}" if rel.startswith(f"{drive_prefix}/") else (
+                    f"{drive_remote}:{drive_prefix}/{rel}"
                 )
-            shutil.copy2(src, tmp_part)
+                cmd = [
+                    rclone_bin,
+                    "copyto",
+                    remote_spec,
+                    str(tmp_part),
+                    "--drive-chunk-size",
+                    f"{chunk_size_mb}M",
+                    "--transfers",
+                    str(transfers),
+                ]
+                if conf_valid:
+                    cmd.extend(["--config", rclone_conf])
+                proc = subprocess.run(cmd, capture_output=True, text=True, check=False)  # noqa: S603
+                if proc.returncode == 0 and tmp_part.is_file() and tmp_part.stat().st_size > 0:
+                    pulled = True
+                else:
+                    tmp_part.unlink(missing_ok=True)
 
-        os.replace(tmp_part, dst)
+            if not pulled:
+                if not src.is_file():
+                    raise AssetNotFoundError(
+                        f"Shard file not found for staging: {src}",
+                        agent_fix_hint=f"Ensure shard exists at '{src}' or provide drive_remote.",
+                    )
+                shutil.copy2(src, tmp_part)
+
+            os.replace(tmp_part, dst)
+        except Exception:
+            tmp_part.unlink(missing_ok=True)
+            raise
         staged.append(dst)
 
     return staged
