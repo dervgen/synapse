@@ -19,19 +19,50 @@ common --enable_platform_specific_config
 # 2. Build mode & RelWithDebInfo baseline
 build:opt --compilation_mode=opt
 build:opt --strip=never
+build:opt --copt=-g
 build:reldbg --config=opt
+build:dbg --compilation_mode=dbg
+build --config=opt
 
-# 3. Exceptions/RTTI configuration
-build:macos --per_file_copt=^(?!.*[^/][+]/).*@-fno-exceptions,-fno-rtti
-build:linux --per_file_copt=^(?!.*[^/][+]/).*@-fno-exceptions,-fno-rtti
-build:windows --per_file_copt=^(?!.*[^/][+]/).*@/EHs-c-,/GR-,/D_HAS_EXCEPTIONS=0
+# 3. Hermetic LLVM C++ toolchain fallback (when env.bazelrc is absent)
+build:hermetic --extra_toolchains=@llvm_toolchain//:cc-toolchain-x86_64-linux
+build:hermetic --incompatible_enable_cc_toolchain_resolution
 
-# 4. C++20 platform-scoped fallback for standalone builds (never bare global -std=c++20)
+# 4. Exceptions/RTTI/Warnings configuration (excluding external/non_bcr_deps/third_party)
+build:linux --features=external_include_paths
+build:linux --linkopt=-pthread
+build:linux --dynamic_mode=off
+build:macos --features=external_include_paths
+build:windows --features=external_include_paths
+build:windows --enable_runfiles
+build:windows --action_env=USE_CLANG_CL=1
+build:windows --repo_env=USE_CLANG_CL=1
+build:windows --action_env=CC=clang-cl
+build:windows --action_env=CXX=clang-cl
+build:windows --repo_env=CC=clang-cl
+build:windows --repo_env=CXX=clang-cl
+build:macos --per_file_copt=^(?!.*(?:external/|[^/][+]/|non_bcr_deps/|third_party/)).*@-fno-exceptions,-fno-rtti,-Werror
+build:linux --per_file_copt=^(?!.*(?:external/|[^/][+]/|non_bcr_deps/|third_party/)).*@-fno-exceptions,-fno-rtti,-Werror
+build:windows --per_file_copt=^(?!.*(?:external/|[^/][+]/|non_bcr_deps/|third_party/)).*@/EHs-c-,/GR-,/D_HAS_EXCEPTIONS=0,-Werror
+
+# 5. C++20 & MSVC driver platform-scoped fallback for standalone builds (never bare global -std=c++20)
 build:linux --cxxopt=-std=c++20
 build:linux --host_cxxopt=-std=c++20
 build:macos --cxxopt=-std=c++20
 build:macos --host_cxxopt=-std=c++20
 build:windows --cxxopt=/std:c++20
 build:windows --host_cxxopt=/std:c++20
+build:windows --cxxopt=/permissive-
+build:windows --host_cxxopt=/permissive-
+build:windows --cxxopt=/utf-8
+build:windows --host_cxxopt=/utf-8
+build:windows --cxxopt=/Zc:__cplusplus
+build:windows --host_cxxopt=/Zc:__cplusplus
+build:windows --cxxopt=/Zc:inline
+build:windows --host_cxxopt=/Zc:inline
+build:windows --cxxopt=/DNOMINMAX
+build:windows --host_cxxopt=/DNOMINMAX
+build:windows --cxxopt=/D_CRT_SECURE_NO_WARNINGS
+build:windows --host_cxxopt=/D_CRT_SECURE_NO_WARNINGS
 
 try-import %workspace%/.bazelrc.user
