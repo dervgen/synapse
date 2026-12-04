@@ -3,17 +3,26 @@
 from __future__ import annotations
 
 import concurrent.futures
+import hashlib
 import json
+import os
 import shutil
 import struct
+import sys
 import tarfile
+import threading
 import time
+import types
 from pathlib import Path
 from typing import Any
 
 import numpy as np
 import pytest
-from dervgen_serving.vram_manager import VRAMBudgetManager, open_weight_mmap
+from dervgen_serving.vram_manager import (
+    VRAMBudgetManager,
+    clear_pak_reader_cache,
+    open_weight_mmap,
+)
 from synapse.errors import ContractValidationError
 from synapse.training.feature_store import (
     FeatureStoreBuilder,
@@ -237,10 +246,15 @@ class TestPlan0151StorageGuards:
             shutil, "which", lambda n: "/usr/bin/rclone" if n == "rclone" else None
         )
 
+        rclone_lock = threading.Lock()
+        rclone_calls: list[str] = []
+
         def fake_run(cmd: list[str], **kwargs: Any) -> _Proc:
             dst = Path(cmd[cmd.index("copyto") + 2])
             remote_name = Path(cmd[cmd.index("copyto") + 1]).name
-            time.sleep(0.01)  # induce thread overlap during .part writes
+            with rclone_lock:
+                rclone_calls.append(remote_name)
+            time.sleep(0.02)  # induce thread overlap during .part writes
             dst.write_bytes(by_name[remote_name])
             return _Proc()
 
@@ -261,4 +275,224 @@ class TestPlan0151StorageGuards:
         for got_ids in worker_results:
             assert set(got_ids) == expected_ids
             assert len(got_ids) == len(expected_ids)
+        assert sorted(rclone_calls) == sorted(by_name.keys())
         assert list(nvme_stage.glob(".*.part")) == []
+
+    def test_symlink_into_drive_fuse_blocked_via_realpath_neg_153_09(
+        self, tmp_path: Path
+    ) -> None:
+        alias_dir = tmp_path / "local_mount"
+        alias_dir.mkdir(parents=True)
+        symlink_shard = alias_dir / "linked_shard.tar"
+        try:
+            symlink_shard.symlink_to("/content/drive/MyDrive/dervgen/data/shards/shard_001.tar")
+        except OSError as exc:
+            pytest.skip(f"Symlink creation unsupported on filesystem: {exc}")
+
+        assert is_drive_fuse_path(symlink_shard)
+        with pytest.raises(ContractValidationError, match="NEG-151-05"):
+            list(iter_feature_shards([symlink_shard]))
+
+    def test_stage_feature_shards_sha256_verification_and_self_heal_neg_153_09(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        builder = FeatureStoreBuilder(
+            LinearProjectionEncoder(),
+            LinearProjectionTextEncoder(),
+        )
+        rng = np.random.RandomState(23)
+        builder.add_sample(
+            sample_id="sha_000",
+            video_frames=rng.randint(0, 256, (9, 16, 16, 3), dtype=np.uint8),
+            caption="amber glass",
+        )
+        local_shard = builder.build_shards(tmp_path / "src")[0]
+        payload = local_shard.read_bytes()
+        want_sha = hashlib.sha256(payload).hexdigest()
+
+        drive_shard = Path(f"/content/drive/MyDrive/dervgen/data/shards/{local_shard.name}")
+        nvme_stage = tmp_path / "nvme_sha"
+
+        class _Proc:
+            returncode = 0
+
+        pull_count = 0
+        monkeypatch.setattr(
+            shutil, "which", lambda n: "/usr/bin/rclone" if n == "rclone" else None
+        )
+
+        def fake_run(cmd: list[str], **kwargs: Any) -> _Proc:
+            nonlocal pull_count
+            pull_count += 1
+            Path(cmd[cmd.index("copyto") + 2]).write_bytes(payload)
+            return _Proc()
+
+        monkeypatch.setattr("synapse.training.feature_store.subprocess.run", fake_run)
+
+        staged = stage_feature_shards_to_nvme(
+            [drive_shard],
+            nvme_stage,
+            drive_remote="gdrive",
+            expected_sha256={drive_shard.name: want_sha},
+        )
+        assert len(staged) == 1
+        assert pull_count == 1
+
+        # Corrupt staged cache on NVMe: next stage detects SHA-256 mismatch and self-heals.
+        staged[0].write_bytes(b"corrupted_bytes")
+        healed = stage_feature_shards_to_nvme(
+            [drive_shard],
+            nvme_stage,
+            drive_remote="gdrive",
+            expected_sha256={drive_shard.name: want_sha},
+        )
+        assert pull_count == 2
+        assert healed[0].read_bytes() == payload
+
+        # Corrupt upstream checksum fails closed and deletes any bad file/part.
+        healed[0].unlink()
+        with pytest.raises(ContractValidationError, match="NEG-153-09"):
+            stage_feature_shards_to_nvme(
+                [drive_shard],
+                nvme_stage,
+                drive_remote="gdrive",
+                expected_sha256={drive_shard.name: "0" * 64},
+            )
+        assert not healed[0].exists()
+        assert list(nvme_stage.glob(".*.part")) == []
+
+    def test_iter_feature_shards_deterministic_worker_info_partitioning(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        builder = FeatureStoreBuilder(
+            LinearProjectionEncoder(),
+            LinearProjectionTextEncoder(),
+            max_shard_bytes=512,
+        )
+        rng = np.random.RandomState(42)
+        all_ids: list[str] = []
+        for i in range(6):
+            sid = f"worker_sample_{i:02d}"
+            all_ids.append(sid)
+            builder.add_sample(
+                sample_id=sid,
+                video_frames=rng.randint(0, 256, (9, 16, 16, 3), dtype=np.uint8),
+                caption=f"sample {i}",
+            )
+        many_shards = builder.build_shards(tmp_path / "many_shards")
+        assert len(many_shards) >= 3
+
+        fake_torch = types.ModuleType("torch")
+        fake_utils = types.ModuleType("torch.utils")
+        fake_data = types.ModuleType("torch.utils.data")
+        worker_state = {"id": 0, "num_workers": 3}
+
+        fake_data.get_worker_info = lambda: types.SimpleNamespace(  # type: ignore[attr-defined]
+            id=worker_state["id"], num_workers=worker_state["num_workers"]
+        )
+        fake_utils.data = fake_data  # type: ignore[attr-defined]
+        fake_torch.utils = fake_utils  # type: ignore[attr-defined]
+
+        monkeypatch.setitem(sys.modules, "torch", fake_torch)
+        monkeypatch.setitem(sys.modules, "torch.utils", fake_utils)
+        monkeypatch.setitem(sys.modules, "torch.utils.data", fake_data)
+
+        per_worker_shard_mode: list[list[str]] = []
+        for wid in range(3):
+            worker_state["id"] = wid
+            got = [s["sample_id"] for s in iter_feature_shards(many_shards)]
+            per_worker_shard_mode.append(got)
+
+        flattened = [sid for part in per_worker_shard_mode for sid in part]
+        assert sorted(flattened) == sorted(all_ids)
+        assert len(flattened) == len(set(flattened))
+
+        # Single-shard fallback when shards < num_workers: sample-level modulo split.
+        single_builder = FeatureStoreBuilder(
+            LinearProjectionEncoder(),
+            LinearProjectionTextEncoder(),
+            max_shard_bytes=64 * 1024 * 1024,
+        )
+        for i in range(5):
+            single_builder.add_sample(
+                sample_id=f"single_{i:02d}",
+                video_frames=rng.randint(0, 256, (9, 16, 16, 3), dtype=np.uint8),
+                caption=f"single {i}",
+            )
+        one_shard = single_builder.build_shards(tmp_path / "one_shard")
+        assert len(one_shard) == 1
+
+        worker_state["num_workers"] = 4
+        per_worker_single: list[list[str]] = []
+        for wid in range(4):
+            worker_state["id"] = wid
+            per_worker_single.append([s["sample_id"] for s in iter_feature_shards(one_shard)])
+        flat_single = [sid for part in per_worker_single for sid in part]
+        assert sorted(flat_single) == [f"single_{i:02d}" for i in range(5)]
+        assert all(len(part) >= 1 for part in per_worker_single)
+
+    def test_pak_archive_reader_pooled_reuse_and_invalidation(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        pak_file = tmp_path / "weights.flpk"
+        pak_file.write_bytes(b"PAK_STUB_V1")
+        symlink_pak = tmp_path / "weights_link.flpk"
+        try:
+            symlink_pak.symlink_to(pak_file)
+            alias_path = symlink_pak
+        except OSError:
+            alias_path = pak_file
+
+        events: dict[str, int] = {"open": 0, "close": 0, "view": 0}
+        pool_lock = threading.Lock()
+        entries = {"layer0.bin": bytearray(b"WEIGHT_ZERO"), "layer1.bin": bytearray(b"WEIGHT_ONE_")}
+
+        class _FakePakReader:
+            def open(self, p: str) -> None:
+                with pool_lock:
+                    events["open"] += 1
+                self.path = p
+
+            def view_entry(self, name: str) -> memoryview:
+                with pool_lock:
+                    events["view"] += 1
+                if name not in entries:
+                    raise KeyError(name)
+                return memoryview(entries[name])
+
+            def close(self) -> None:
+                with pool_lock:
+                    events["close"] += 1
+
+        fake_aether_fs = types.ModuleType("aether_fs")
+        fake_aether_fs.PakArchiveReader = _FakePakReader  # type: ignore[attr-defined]
+        monkeypatch.setitem(sys.modules, "aether_fs", fake_aether_fs)
+        clear_pak_reader_cache()
+
+        try:
+            mv0, c0 = open_weight_mmap(pak_file, pak_entry="layer0.bin")
+            mv1, c1 = open_weight_mmap(alias_path, pak_entry="layer1.bin")
+            assert bytes(mv0) == b"WEIGHT_ZERO"
+            assert bytes(mv1) == b"WEIGHT_ONE_"
+            assert events["open"] == 1
+            assert events["view"] == 2
+
+            with pytest.raises(KeyError):
+                open_weight_mmap(pak_file, pak_entry="missing.bin")
+
+            c0()
+            c1()
+            assert events["close"] == 0
+
+            # Replace archive on disk (size + mtime change) -> invalidates stale reader safely.
+            time.sleep(0.01)
+            pak_file.write_bytes(b"PAK_STUB_V2_LARGER")
+            mv2, c2 = open_weight_mmap(pak_file, pak_entry="layer0.bin")
+            assert events["open"] == 2
+            assert events["close"] == 1
+            c2()
+
+            clear_pak_reader_cache(pak_file)
+            assert events["close"] == 2
+        finally:
+            clear_pak_reader_cache()

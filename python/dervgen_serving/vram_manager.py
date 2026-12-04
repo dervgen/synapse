@@ -9,6 +9,7 @@ Implements DESIGN-0099-01 §3.1:
 
 from __future__ import annotations
 
+import atexit
 import contextlib
 import gc
 import mmap
@@ -107,8 +108,134 @@ def _safe_extract_meta_tar(tar_path: Path, meta_dir: Path) -> Path:
     return meta_dir
 
 
+@dataclass
+class _PakReaderEntry:
+    """Thread-safe refcounted open PakArchiveReader cache entry."""
+
+    reader: Any
+    refcount: int = 0
+    stale: bool = False
+
+
+class _PakReaderPool:
+    """Process-local LRU + refcounted pool of open ``PakArchiveReader`` instances."""
+
+    def __init__(self, max_cached: int = 16) -> None:
+        self._lock = threading.Lock()
+        self._entries: OrderedDict[tuple[str, int, int], _PakReaderEntry] = OrderedDict()
+        self._by_realpath: dict[str, tuple[str, int, int]] = {}
+        self._max_cached = max(1, int(max_cached))
+
+    def acquire(self, path: Path) -> tuple[tuple[str, int, int], _PakReaderEntry]:
+        """Return an open ``PakArchiveReader`` slot keyed by canonical path and stat stamp."""
+        real_path = os.path.realpath(str(path))
+        st = os.stat(real_path)
+        key = (real_path, int(st.st_mtime_ns), int(st.st_size))
+        stale_to_close: list[Any] = []
+
+        with self._lock:
+            entry = self._entries.get(key)
+            if entry is not None:
+                entry.refcount += 1
+                self._entries.move_to_end(key)
+                return key, entry
+
+            prev_key = self._by_realpath.get(real_path)
+            if prev_key is not None and prev_key != key:
+                prev_entry = self._entries.pop(prev_key, None)
+                if prev_entry is not None:
+                    prev_entry.stale = True
+                    if prev_entry.refcount == 0:
+                        stale_to_close.append(prev_entry.reader)
+
+            while len(self._entries) >= self._max_cached:
+                evict_key = next(
+                    (k for k, v in self._entries.items() if v.refcount == 0),
+                    None,
+                )
+                if evict_key is None:
+                    break
+                evict_entry = self._entries.pop(evict_key)
+                if self._by_realpath.get(evict_key[0]) == evict_key:
+                    self._by_realpath.pop(evict_key[0], None)
+                evict_entry.stale = True
+                stale_to_close.append(evict_entry.reader)
+
+        for old_reader in stale_to_close:
+            with contextlib.suppress(Exception):
+                old_reader.close()
+
+        import aether_fs  # type: ignore[import-not-found]
+
+        new_reader = aether_fs.PakArchiveReader()
+        new_reader.open(real_path)
+
+        created_duplicate_to_close: Any | None = None
+        with self._lock:
+            existing = self._entries.get(key)
+            if existing is not None:
+                existing.refcount += 1
+                self._entries.move_to_end(key)
+                created_duplicate_to_close = new_reader
+                chosen_entry = existing
+            else:
+                chosen_entry = _PakReaderEntry(reader=new_reader, refcount=1, stale=False)
+                self._entries[key] = chosen_entry
+                self._by_realpath[real_path] = key
+
+        if created_duplicate_to_close is not None:
+            with contextlib.suppress(Exception):
+                created_duplicate_to_close.close()
+
+        return key, chosen_entry
+
+    def release(self, key: tuple[str, int, int], entry: _PakReaderEntry) -> None:
+        """Decrement refcount for ``entry`` and close if invalidated and unreferenced."""
+        reader_to_close: Any | None = None
+        with self._lock:
+            if entry.refcount > 0:
+                entry.refcount -= 1
+            if entry.stale and entry.refcount == 0:
+                reader_to_close = entry.reader
+        if reader_to_close is not None:
+            with contextlib.suppress(Exception):
+                reader_to_close.close()
+
+    def clear(self, path: Path | str | None = None) -> None:
+        """Close all idle cached readers (optionally scoped to ``path``)."""
+        target_real = os.path.realpath(str(path)) if path is not None else None
+        to_close: list[Any] = []
+        with self._lock:
+            keys = [
+                k for k in list(self._entries.keys()) if target_real is None or k[0] == target_real
+            ]
+            for k in keys:
+                entry = self._entries.pop(k)
+                if self._by_realpath.get(k[0]) == k:
+                    self._by_realpath.pop(k[0], None)
+                entry.stale = True
+                if entry.refcount == 0:
+                    to_close.append(entry.reader)
+        for r in to_close:
+            with contextlib.suppress(Exception):
+                r.close()
+
+
+_PAK_READER_POOL = _PakReaderPool()
+atexit.register(_PAK_READER_POOL.clear)
+
+
+def clear_pak_reader_cache(path: Path | str | None = None) -> None:
+    """Release cached open ``PakArchiveReader`` descriptors (optionally scoped to one archive)."""
+    _PAK_READER_POOL.clear(path)
+
+
 def open_weight_mmap(
-    path: Path, *, pak_entry: str | None = None
+    path: Path,
+    *,
+    pak_entry: str | None = None,
+    pak_reader: Any | None = None,
+    cache_reader: bool = True,
 ) -> tuple[mmap.mmap | memoryview, Callable[[], None]]:
     """Map a single weight file (or uncompressed PAK v5 entry) read-only with zero payload copies."""
     low = path.name.lower()
@@ -118,20 +245,50 @@ def open_weight_mmap(
             "keep .safetensors/.bin uncompressed for zero-copy mmap."
         )
     if low.endswith((".pak", ".flpk")) and pak_entry is not None:
+        if pak_reader is not None:
+            view = pak_reader.view_entry(pak_entry)
+            mv = memoryview(view)
+            return mv, mv.release
+
         try:
-            import aether_fs  # type: ignore[import-not-found]
+            import aether_fs  # noqa: F401  # type: ignore[import-not-found]
         except ImportError as exc:
             raise RuntimeError(
                 "aether_fs extension is required to memory-map entries inside .pak/.flpk"
             ) from exc
+
+        if cache_reader:
+            key, entry = _PAK_READER_POOL.acquire(path)
+            try:
+                view = entry.reader.view_entry(pak_entry)
+                mv = memoryview(view)
+            except Exception:
+                _PAK_READER_POOL.release(key, entry)
+                raise
+
+            def _close_cached_pak() -> None:
+                try:
+                    mv.release()
+                finally:
+                    _PAK_READER_POOL.release(key, entry)
+
+            return mv, _close_cached_pak
+
         reader = aether_fs.PakArchiveReader()
-        reader.open(str(path))
-        view = reader.view_entry(pak_entry)
-        mv = memoryview(view)
+        reader.open(os.path.realpath(str(path)))
+        try:
+            view = reader.view_entry(pak_entry)
+            mv = memoryview(view)
+        except Exception:
+            with contextlib.suppress(Exception):
+                reader.close()
+            raise
 
         def _close_pak() -> None:
-            mv.release()
-            reader.close()
+            try:
+                mv.release()
+            finally:
+                reader.close()
 
         return mv, _close_pak
 
