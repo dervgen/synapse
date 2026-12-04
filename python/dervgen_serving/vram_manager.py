@@ -22,7 +22,7 @@ import time
 from collections import OrderedDict
 from collections.abc import Callable, Iterator, Sequence
 from dataclasses import dataclass, field
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 from typing import Any
 
 
@@ -85,26 +85,58 @@ class ModelBundleLayout:
             closer()
 
 
+def _assert_no_symlink_components(rel_posix: str, root: Path) -> None:
+    cur = root
+    for part in PurePosixPath(rel_posix).parts:
+        if part in {"", "."}:
+            continue
+        cur = cur / part
+        if os.path.islink(cur):
+            raise ValueError(f"Blocked two-step symlink traversal in meta bundle: {cur}")
+
+
 def _safe_extract_meta_tar(tar_path: Path, meta_dir: Path) -> Path:
-    """Safely extract `meta_bundle.tar` (tokenizer/config/json) rejecting path traversal."""
-    meta_dir.mkdir(parents=True, exist_ok=True)
-    meta_root = meta_dir.resolve()
-    with tarfile.open(tar_path, "r:*") as tf:
-        for member in tf.getmembers():
-            member_path = Path(member.name)
-            if member_path.is_absolute() or ".." in member_path.parts:
-                raise ValueError(f"Unsafe path traversal entry in meta bundle: {member.name!r}")
-            target = (meta_root / member_path).resolve()
-            if target != meta_root and meta_root not in target.parents:
-                raise ValueError(f"Escaping archive path in meta bundle: {member.name!r}")
-            if member.isdir():
-                target.mkdir(parents=True, exist_ok=True)
-            elif member.isfile():
-                target.parent.mkdir(parents=True, exist_ok=True)
-                src_f = tf.extractfile(member)
-                if src_f is not None:
-                    with src_f, target.open("wb") as out_f:
-                        shutil.copyfileobj(src_f, out_f)
+    """Safely extract `meta_bundle.tar` atomically via temp staging, rejecting links & traversal."""
+    meta_dir.parent.mkdir(parents=True, exist_ok=True)
+    unpack_tmp = meta_dir.parent / f".{meta_dir.name}.{os.getpid()}.{threading.get_ident()}.meta_tmp"
+    shutil.rmtree(unpack_tmp, ignore_errors=True)
+    unpack_tmp.mkdir(parents=True, exist_ok=True)
+    unpack_root = unpack_tmp.resolve()
+    try:
+        with tarfile.open(tar_path, "r:*") as tf:
+            for member in tf.getmembers():
+                norm = member.name.replace("\\", "/").strip()
+                if norm in {"", ".", "./"}:
+                    continue
+                if norm.startswith("/") or (len(norm) >= 2 and norm[1] == ":"):
+                    raise ValueError(f"Unsafe path traversal entry in meta bundle: {member.name!r}")
+                member_path = PurePosixPath(norm)
+                if ".." in member_path.parts:
+                    raise ValueError(f"Unsafe path traversal entry in meta bundle: {member.name!r}")
+                if member.issym() or member.islnk() or member.isdev() or member.ischr() or member.isblk() or member.isfifo():
+                    raise ValueError(f"Blocked unsafe non-regular tar member in meta bundle: {member.name!r}")
+                parent_rel = member_path.parent.as_posix()
+                if parent_rel not in {"", "."}:
+                    _assert_no_symlink_components(parent_rel, unpack_root)
+                target = (unpack_root / norm).resolve()
+                if target != unpack_root and unpack_root not in target.parents:
+                    raise ValueError(f"Escaping archive path in meta bundle: {member.name!r}")
+                if member.isdir():
+                    target.mkdir(parents=True, exist_ok=True)
+                elif member.isfile():
+                    target.parent.mkdir(parents=True, exist_ok=True)
+                    src_f = tf.extractfile(member)
+                    if src_f is not None:
+                        with src_f, target.open("wb") as out_f:
+                            shutil.copyfileobj(src_f, out_f)
+        if meta_dir.exists() or meta_dir.is_symlink():
+            if meta_dir.is_symlink() or meta_dir.is_file():
+                meta_dir.unlink()
+            else:
+                shutil.rmtree(meta_dir)
+        os.replace(unpack_tmp, meta_dir)
+    finally:
+        shutil.rmtree(unpack_tmp, ignore_errors=True)
     return meta_dir
 
 
@@ -220,9 +252,17 @@ class _PakReaderPool:
             with contextlib.suppress(Exception):
                 r.close()
 
+    def reset_after_fork(self) -> None:
+        """Reset inherited pool state after POSIX fork without closing parent FDs/mmaps."""
+        self._lock = threading.Lock()
+        self._entries.clear()
+        self._by_realpath.clear()
+
 
 _PAK_READER_POOL = _PakReaderPool()
 atexit.register(_PAK_READER_POOL.clear)
+if hasattr(os, "register_at_fork"):
+    os.register_at_fork(after_in_child=_PAK_READER_POOL.reset_after_fork)
 
 
 def clear_pak_reader_cache(path: Path | str | None = None) -> None:
