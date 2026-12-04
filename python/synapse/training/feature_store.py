@@ -1073,8 +1073,10 @@ def stage_feature_shards_to_nvme(
                         "copyto",
                         remote_spec,
                         str(tmp_part),
-                        "--drive-chunk-size",
-                        f"{chunk_size_mb}M",
+                        "--multi-thread-streams",
+                        "4",
+                        "--multi-thread-cutoff",
+                        "8M",
                         "--transfers",
                         str(transfers),
                     ]
@@ -1092,7 +1094,7 @@ def stage_feature_shards_to_nvme(
                             f"Shard file not found for staging: {src}",
                             agent_fix_hint=f"Ensure shard exists at '{src}' or provide drive_remote.",
                         )
-                    shutil.copy2(src, tmp_part)
+                    shutil.copyfile(src, tmp_part)
 
                 if want_sha is not None:
                     actual_sha = _compute_sha256(tmp_part)

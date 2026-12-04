@@ -122,7 +122,9 @@ class TestPlan0151StorageGuards:
         assert len(samples) == 1
         assert samples[0]["sample_id"] == "s_000"
         assert len(rclone_cmds) == 1
-        assert "--drive-chunk-size" in rclone_cmds[0]
+        assert "--multi-thread-streams" in rclone_cmds[0]
+        assert "--multi-thread-cutoff" in rclone_cmds[0]
+        assert "--drive-chunk-size" not in rclone_cmds[0]
 
         # Second stage hits NVMe cache with zero remote pulls.
         staged_again = stage_feature_shards_to_nvme(
@@ -317,6 +319,7 @@ class TestPlan0151StorageGuards:
             returncode = 0
 
         pull_count = 0
+        seen_cmds: list[list[str]] = []
         monkeypatch.setattr(
             shutil, "which", lambda n: "/usr/bin/rclone" if n == "rclone" else None
         )
@@ -324,6 +327,7 @@ class TestPlan0151StorageGuards:
         def fake_run(cmd: list[str], **kwargs: Any) -> _Proc:
             nonlocal pull_count
             pull_count += 1
+            seen_cmds.append(cmd)
             Path(cmd[cmd.index("copyto") + 2]).write_bytes(payload)
             return _Proc()
 
@@ -337,6 +341,8 @@ class TestPlan0151StorageGuards:
         )
         assert len(staged) == 1
         assert pull_count == 1
+        assert "--multi-thread-streams" in seen_cmds[0]
+        assert "--drive-chunk-size" not in seen_cmds[0]
 
         # Corrupt staged cache on NVMe: next stage detects SHA-256 mismatch and self-heals.
         staged[0].write_bytes(b"corrupted_bytes")
@@ -496,3 +502,64 @@ class TestPlan0151StorageGuards:
             assert events["close"] == 2
         finally:
             clear_pak_reader_cache()
+
+    def test_pak_pool_fork_reset_and_atomic_meta_tar_guards(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        import io
+        import tarfile
+        from dervgen_serving.vram_manager import _PAK_READER_POOL, _safe_extract_meta_tar
+
+        pak_file = tmp_path / "fork_weights.flpk"
+        pak_file.write_bytes(b"PAK_FORK")
+        closes: list[str] = []
+        views = {"w": bytearray(b"FORK_BYTES")}
+
+        class _Reader:
+            def open(self, p: str) -> None:
+                self.p = p
+
+            def view_entry(self, name: str) -> memoryview:
+                return memoryview(views[name])
+
+            def close(self) -> None:
+                closes.append(self.p)
+
+        fake_aether_fs = types.ModuleType("aether_fs")
+        fake_aether_fs.PakArchiveReader = _Reader  # type: ignore[attr-defined]
+        monkeypatch.setitem(sys.modules, "aether_fs", fake_aether_fs)
+        clear_pak_reader_cache()
+        try:
+            mv, release = open_weight_mmap(pak_file, pak_entry="w")
+            assert bytes(mv) == b"FORK_BYTES"
+            release()
+            # Simulating child post-fork cleanup clears table without closing parent reader.
+            _PAK_READER_POOL.reset_after_fork()
+            assert closes == []
+            mv2, release2 = open_weight_mmap(pak_file, pak_entry="w")
+            release2()
+            clear_pak_reader_cache()
+            assert len(closes) == 1
+        finally:
+            clear_pak_reader_cache()
+
+        # Atomic meta tar rejects symlinks and rolls back partial files without touching destination.
+        meta_dir = tmp_path / "model" / "meta"
+        meta_dir.mkdir(parents=True)
+        (meta_dir / "existing.txt").write_text("KEEP", encoding="utf-8")
+        evil_tar = tmp_path / "evil_meta.tar"
+        with tarfile.open(evil_tar, "w") as tf:
+            ok_ti = tarfile.TarInfo(name="config.json")
+            ok_b = b"{}"
+            ok_ti.size = len(ok_b)
+            tf.addfile(ok_ti, io.BytesIO(ok_b))
+            sym_ti = tarfile.TarInfo(name="evil_link")
+            sym_ti.type = tarfile.SYMTYPE
+            sym_ti.linkname = "/etc/passwd"
+            tf.addfile(sym_ti)
+
+        with pytest.raises(ValueError, match="non-regular"):
+            _safe_extract_meta_tar(evil_tar, meta_dir)
+        assert (meta_dir / "existing.txt").read_text(encoding="utf-8") == "KEEP"
+        assert not (meta_dir / "config.json").exists()
+        assert list((tmp_path / "model").glob("*.meta_tmp")) == []
