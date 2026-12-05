@@ -22,13 +22,13 @@ jobs:
     env:
       AETHER_ROOT: ${{ github.workspace }}/aether
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           path: synapse
 
       - name: Checkout dervgen/aether (sibling)
         id: checkout-aether
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           repository: dervgen/aether
           path: aether
@@ -40,15 +40,15 @@ jobs:
         run: |
           echo "::warning::dervgen/aether checkout skipped (private repo requires DERVGEN_PAT secret). Running in pure-Python Oracle mode."
 
+      - uses: astral-sh/setup-uv@d4b2f3b6ecc6e67c4457f6d3e41ec42d3d0fcb86 # v5
       - name: Set up Python 3.12
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
         with:
           python-version: "3.12"
-          cache: "pip"
 
       - name: Install Bazel (when aether is available)
         if: steps.checkout-aether.outcome == 'success'
-        uses: bazel-contrib/setup-bazel@0.14.0
+        uses: bazel-contrib/setup-bazel@e8776f58fb6a6e9055cbaf1b38c52ccc5247e9c4 # 0.14.0
         with:
           bazelisk-cache: true
           disk-cache: ${{ github.workflow }}-pyfast
@@ -63,13 +63,12 @@ jobs:
         id: install-deps
         working-directory: synapse
         run: |
-          python -m pip install --upgrade pip
-          pip install torch --index-url https://download.pytorch.org/whl/cpu
-          pip install -e ".[dev,image,metrics,train,mesh,physics]"
+          uv pip install --system torch --index-url https://download.pytorch.org/whl/cpu
+          uv pip install --system -e ".[dev,image,metrics,train,mesh,physics]"
           if [ -d "../aether/traceboard/python" ]; then
-            pip install -e ../aether/traceboard/python
+            uv pip install --system -e ../aether/traceboard/python
           else
-            pip install --extra-index-url https://pypi.global.dervgen.com/simple/ "aether-traceboard>=0.8.1"
+            uv pip install --system --extra-index-url https://pypi.global.dervgen.com/simple/ "aether-traceboard>=0.8.1"
           fi
           if python -c "import aether_traceboard" 2>/dev/null; then
             echo "has_tb=true" >> "$GITHUB_OUTPUT"
@@ -80,8 +79,7 @@ jobs:
       - name: Audit Python dependencies
         working-directory: synapse
         run: |
-          pip install pip-audit 2>/dev/null || python -m pip install pip-audit
-          pip-audit --desc
+          uvx pip-audit --desc
         continue-on-error: true  # Phase 1: warning mode
 
       - name: Build native extensions (aether_geo + aether_metrics)
@@ -178,7 +176,7 @@ jobs:
 
       - name: Upload Traceboard CI smoke artifact
         if: steps.install-deps.outputs.has_tb == 'true' && always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: ci-traceboard-smoke-tbevt
           path: ${{ runner.temp }}/tb_smoke/*.tbevt
@@ -199,28 +197,28 @@ jobs:
       SYNAPSE_CI_STRICT_DEPS: "1"
       AETHER_ROOT: ${{ github.workspace }}/aether
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           path: synapse
 
       - name: Checkout dervgen/aether (sibling)
         id: checkout-aether
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           repository: dervgen/aether
           path: aether
           token: ${{ secrets.DERVGEN_PAT || github.token }}
         continue-on-error: true
 
+      - uses: astral-sh/setup-uv@d4b2f3b6ecc6e67c4457f6d3e41ec42d3d0fcb86 # v5
       - name: Set up Python 3.12
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
         with:
           python-version: "3.12"
-          cache: "pip"
 
       - name: Install Bazel (when aether is available)
         if: steps.checkout-aether.outcome == 'success'
-        uses: bazel-contrib/setup-bazel@0.14.0
+        uses: bazel-contrib/setup-bazel@e8776f58fb6a6e9055cbaf1b38c52ccc5247e9c4 # 0.14.0
         with:
           bazelisk-cache: true
           disk-cache: ${{ github.workflow }}-pyslow
@@ -235,13 +233,12 @@ jobs:
         id: install-deps
         working-directory: synapse
         run: |
-          python -m pip install --upgrade pip
-          pip install torch --index-url https://download.pytorch.org/whl/cpu
-          pip install -e ".[dev,image,metrics,train,mesh,physics]"
+          uv pip install --system torch --index-url https://download.pytorch.org/whl/cpu
+          uv pip install --system -e ".[dev,image,metrics,train,mesh,physics]"
           if [ -d "../aether/traceboard/python" ]; then
-            pip install -e ../aether/traceboard/python
+            uv pip install --system -e ../aether/traceboard/python
           else
-            pip install --extra-index-url https://pypi.global.dervgen.com/simple/ "aether-traceboard>=0.8.1"
+            uv pip install --system --extra-index-url https://pypi.global.dervgen.com/simple/ "aether-traceboard>=0.8.1"
           fi
           if python -c "import aether_traceboard" 2>/dev/null; then
             echo "has_tb=true" >> "$GITHUB_OUTPUT"
@@ -265,13 +262,13 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           path: synapse
 
       - name: Checkout dervgen/aether (sibling)
         id: checkout-aether
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           repository: dervgen/aether
           path: aether
@@ -285,7 +282,7 @@ jobs:
 
       - name: Install Bazel
         if: steps.checkout-aether.outcome == 'success'
-        uses: bazel-contrib/setup-bazel@0.14.0
+        uses: bazel-contrib/setup-bazel@e8776f58fb6a6e9055cbaf1b38c52ccc5247e9c4 # 0.14.0
         with:
           bazelisk-cache: true
           disk-cache: ${{ github.workflow }}
@@ -308,13 +305,13 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           path: synapse
 
       - name: Checkout dervgen/aether (sibling)
         id: checkout-aether
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           repository: dervgen/aether
           path: aether
@@ -323,7 +320,7 @@ jobs:
 
       - name: Install Bazel
         if: steps.checkout-aether.outcome == 'success'
-        uses: bazel-contrib/setup-bazel@0.14.0
+        uses: bazel-contrib/setup-bazel@e8776f58fb6a6e9055cbaf1b38c52ccc5247e9c4 # 0.14.0
         with:
           bazelisk-cache: true
           disk-cache: ${{ github.workflow }}
@@ -334,14 +331,19 @@ jobs:
         working-directory: synapse/tools/data-inspector/native
         run: bazel build //:data-inspector-native --config=opt
 
+      - name: Set up pnpm
+        uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4
+        with:
+          version: "9.15.4"
+
       - name: Set up Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: "22"
 
       - name: Install Electron dependencies
         working-directory: synapse/tools/data-inspector
-        run: npm ci --ignore-scripts
+        run: if [ -f pnpm-lock.yaml ]; then pnpm install --frozen-lockfile --ignore-scripts; else pnpm import && pnpm install --frozen-lockfile --ignore-scripts; fi
 
       - name: Bundle loading test
         working-directory: synapse
@@ -359,15 +361,15 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           path: synapse
 
+      - uses: astral-sh/setup-uv@d4b2f3b6ecc6e67c4457f6d3e41ec42d3d0fcb86 # v5
       - name: Set up Python 3.12
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
         with:
           python-version: "3.12"
-          cache: "pip"
 
       - name: Markdown broken-link scan
         working-directory: synapse
@@ -376,6 +378,5 @@ jobs:
       - name: Benchmark timing gate
         working-directory: synapse
         run: |
-          python -m pip install --upgrade pip
-          pip install -e ".[dev]"
+          uv pip install --system -e ".[dev]"
           timeout 120 pytest tests/test_bench.py -k "test_scenario_create" -v --timeout=60
