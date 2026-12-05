@@ -38,8 +38,14 @@ from synapse.inspect.geometry_gate import (
     validate_mesh_geometry,
 )
 from synapse.inspect.jev_critic import (
+    PROBE_REGISTRY,
+    CascadeJevTransport,
     EnsembleJevCritic,
+    HttpJevTransport,
+    JevProbeSpec,
+    JevViewBundle,
     MockJevTransport,
+    QuadJevCritic,
     VisualJevCritic,
 )
 from synapse.inspect.macro import (
@@ -53,17 +59,31 @@ from synapse.inspect.model_evaluator import (
     normalize_eval_profile,
 )
 from synapse.inspect.schemas import (
+    CalibrationProfileV1,
     CameraPose,
     DefectAnnotation3D,
+    DefectCategory,
     GeometricValidationResult,
     InspectionReport,
+    SuggestedAction,
+    ViewMode,
 )
 
 __all__ = [
+    "CalibrationProfileV1",
     "CameraPose",
+    "CascadeJevTransport",
     "DefectAnnotation3D",
+    "DefectCategory",
     "GeometricValidationResult",
+    "HttpJevTransport",
     "InspectionReport",
+    "JevProbeSpec",
+    "JevViewBundle",
+    "PROBE_REGISTRY",
+    "QuadJevCritic",
+    "SuggestedAction",
+    "ViewMode",
     "align_reference_image_to_mesh",
     "compute_isotopic_residual_heatmap",
     "compute_silhouette",

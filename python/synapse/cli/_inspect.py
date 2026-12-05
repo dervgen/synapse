@@ -123,29 +123,99 @@ def _cmd_inspect_align(args: argparse.Namespace) -> dict[str, Any]:
 
 
 def _cmd_inspect_eval(args: argparse.Namespace) -> dict[str, Any]:
-    """Evaluate asset using Visual Jev critic."""
-    from synapse.errors import NotImplementedStageError
+    """Evaluate asset using Visual Jev / QuadJev critic via real HTTP or explicit --mock."""
+    from synapse.inspect.jev_critic import (
+        CascadeJevTransport,
+        HttpJevTransport,
+        JevTransportProtocol,
+        MockJevTransport,
+        QuadJevCritic,
+        VisualJevCritic,
+    )
+    from synapse.inspect.schemas import CalibrationProfileV1
 
     is_mock = bool(getattr(args, "mock", False))
-    if not is_mock:
+    endpoint = str(getattr(args, "endpoint", "") or "").strip()
+    cascade_endpoint = str(getattr(args, "cascade_endpoint", "") or "").strip()
+
+    if not is_mock and not endpoint:
         raise NotImplementedStageError(
-            "CLI 'synapse inspect eval' requires real VLM transport; "
-            "silent MockJevTransport injection is forbidden in non-mock mode.",
-            agent_fix_hint="Pass '--mock' to explicitly enable MockJevTransport for local evaluation.",
+            "CLI 'synapse inspect eval' requires '--endpoint <url>' for real VLM transport; "
+            "silent MockJevTransport injection is forbidden in non-mock mode (NEG-106-02).",
+            agent_fix_hint=(
+                "Pass '--endpoint http://host:8000/v1/chat/completions' for real inference, "
+                "or '--mock' to explicitly enable non-production MockJevTransport."
+            ),
         )
 
-    from synapse.inspect.jev_critic import MockJevTransport, VisualJevCritic
+    calib_profile: CalibrationProfileV1 | None = None
+    calib_path_raw = getattr(args, "calibration_profile", None)
+    if calib_path_raw:
+        calib_path = Path(str(calib_path_raw))
+        if not calib_path.is_file():
+            raise AssetNotFoundError(
+                f"Calibration profile not found: {calib_path}",
+                agent_fix_hint="Pass a valid CalibrationProfileV1 JSON via '--calibration-profile'.",
+            )
+        try:
+            calib_profile = CalibrationProfileV1.model_validate_json(
+                calib_path.read_text(encoding="utf-8")
+            )
+        except Exception as exc:
+            raise ContractValidationError(
+                f"Invalid CalibrationProfileV1 in '{calib_path}': {exc}",
+                agent_fix_hint="Ensure --calibration-profile matches CalibrationProfileV1 schema.",
+            ) from exc
+
+    transport: JevTransportProtocol
+    if is_mock:
+        transport = MockJevTransport()
+        transport_kind = "mock"
+        production_eligible = False
+    else:
+        model = str(getattr(args, "model", "visual_jev") or "visual_jev")
+        api_key = str(getattr(args, "api_key", "") or "")
+        timeout = float(getattr(args, "timeout", 30.0))
+        lite_http = HttpJevTransport(
+            endpoint_url=endpoint,
+            model=model,
+            api_key=api_key,
+            timeout=timeout,
+            top_logprobs=5,
+        )
+        if cascade_endpoint:
+            cascade_model = str(getattr(args, "cascade_model", "qwen2.5-vl-72b") or "qwen2.5-vl-72b")
+            heavy_http = HttpJevTransport(
+                endpoint_url=cascade_endpoint,
+                model=cascade_model,
+                api_key=api_key,
+                timeout=timeout,
+                top_logprobs=5,
+            )
+            transport = CascadeJevTransport(lite_transport=lite_http, heavy_transport=heavy_http)
+            transport_kind = "cascade_http"
+        else:
+            transport = lite_http
+            transport_kind = "http"
+        production_eligible = True
+
+    critic_kind = str(getattr(args, "critic_kind", "visual") or "visual")
+    critic: VisualJevCritic
+    if critic_kind == "quad":
+        critic = QuadJevCritic(transport=transport, calibration_profile=calib_profile)
+    else:
+        critic = VisualJevCritic(transport=transport, calibration_profile=calib_profile)
 
     asset_id = getattr(args, "asset_id", "unknown")
     asset_name = getattr(args, "asset_name", "Unknown")
-    image_uris = getattr(args, "image_uris", None) or []
-    transport = MockJevTransport()
-    critic = VisualJevCritic(transport=transport)
+    image_uris = list(getattr(args, "image_uris", None) or [])
     report = critic.evaluate(asset_id, asset_name, image_uris)
     return {
         "report": report.model_dump(),
         "overall_quality": report.overall_quality_score,
-        "transport_kind": "mock",
+        "transport_kind": transport_kind,
+        "critic_kind": critic_kind,
+        "production_eligible": production_eligible,
     }
 
 
@@ -264,6 +334,39 @@ def register_inspect_subparser(
     ev.add_argument("--asset-id", default="unknown", help="Asset identifier")
     ev.add_argument("--asset-name", default="Unknown", help="Human-readable asset name")
     ev.add_argument("--mock", action="store_true", help="Enable MockJevTransport for testing")
+    ev.add_argument(
+        "--endpoint",
+        default="",
+        help="Remote OpenAI/vLLM chat completions endpoint URL for real HTTP logprobs queries",
+    )
+    ev.add_argument(
+        "--model",
+        default="visual_jev",
+        help="Served model or LoRA adapter name for --endpoint (default: visual_jev)",
+    )
+    ev.add_argument("--api-key", default="", help="Optional bearer API key for --endpoint")
+    ev.add_argument("--timeout", type=float, default=30.0, help="HTTP request timeout seconds")
+    ev.add_argument(
+        "--cascade-endpoint",
+        default="",
+        help="Optional 72B escalation endpoint URL enabling 7B->72B CascadeJevTransport",
+    )
+    ev.add_argument(
+        "--cascade-model",
+        default="qwen2.5-vl-72b",
+        help="Served model name for --cascade-endpoint (default: qwen2.5-vl-72b)",
+    )
+    ev.add_argument(
+        "--calibration-profile",
+        default=None,
+        help="Optional path to CalibrationProfileV1 JSON for per-probe T_{c,k} scaling",
+    )
+    ev.add_argument(
+        "--critic-kind",
+        default="visual",
+        choices=["visual", "quad"],
+        help="Critic taxonomy: 'visual' (6 base probes, v2.0.0) or 'quad' (13 probes, v2.1.0)",
+    )
     ev.add_argument(
         "--image-uris",
         nargs="*",
