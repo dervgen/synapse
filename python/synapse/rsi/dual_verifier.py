@@ -523,3 +523,159 @@ class DualVerifierEngine:
                 ],
                 step=step,
             )
+
+
+# -------------------------------------------------------------------
+# QuadForge Tri-Domain Mesh Physics Checker (RFC 0105 PR-160-16)
+# -------------------------------------------------------------------
+
+
+class MeshTriDomainPhysicsThresholds(BaseModel):
+    """Deterministic closed-form thresholds for Quad + Rig + UV RSI candidates."""
+
+    min_scaled_jacobian: float = Field(default=0.0, ge=-1.0)
+    max_self_intersections: int = Field(default=0, ge=0)
+    max_hausdorff_p95: float = Field(default=0.01, gt=0.0)
+    min_quad_score: float = Field(default=0.70, ge=0.0, le=1.0)
+    min_rig_stress_score: float = Field(default=0.70, ge=0.0, le=1.0)
+    min_uv_bake_score: float = Field(default=0.70, ge=0.0, le=1.0)
+    max_dual_diagonal_diff_p95: float = Field(default=0.08, ge=0.0)
+
+
+class MeshTriDomainPhysicsChecker:
+    """Enforces ``NEG-105-08``: physical 3D mesh/rig/UV failures ALWAYS map to ``HARD_NEGATIVE``.
+
+    Never allows a physically invalid mesh into the SFT positive pool even if the
+    Visual-JEV neural critic assigns a high score. Routes failure attributions via
+    Tier-1 ``synapse.metrics.attribution.attribute_tridomain_failure_to_track``.
+    """
+
+    def __init__(
+        self,
+        thresholds: MeshTriDomainPhysicsThresholds | None = None,
+        *,
+        jev_accept_threshold: float = 0.75,
+        jev_reject_threshold: float = 0.35,
+    ) -> None:
+        self._thresholds = thresholds or MeshTriDomainPhysicsThresholds()
+        self._jev_accept = jev_accept_threshold
+        self._jev_reject = jev_reject_threshold
+
+    def verify_mesh_candidate(
+        self,
+        sample_id: str,
+        metrics: dict[str, Any],
+        *,
+        jev_score: float,
+    ) -> VerificationVerdict:
+        """Run deterministic Quad/Rig/UV physics checks before considering ``jev_score``."""
+        if not math.isfinite(jev_score) or not (0.0 <= jev_score <= 1.0):
+            raise ContractValidationError(
+                f"Invalid jev_score={jev_score!r} for mesh sample '{sample_id}'; expected [0, 1].",
+                agent_fix_hint="Provide a calibrated finite jev_score in [0, 1].",
+            )
+
+        required = (
+            "is_manifold",
+            "scaled_jacobian_min",
+            "self_intersection_count",
+            "hausdorff_p95",
+            "quad_score_total",
+            "rig_stress_score",
+            "uv_bake_score",
+        )
+        missing = [k for k in required if k not in metrics]
+        if missing:
+            raise ContractValidationError(
+                f"Missing required tri-domain physics metrics for '{sample_id}': {missing}.",
+                agent_fix_hint="Run @aether//geo diagnostics + rig/UV checks before RSI verification.",
+            )
+
+        t = self._thresholds
+        failures: list[str] = []
+        is_manifold = bool(metrics["is_manifold"])
+        scaled_jac = float(metrics["scaled_jacobian_min"])
+        self_intersections = int(metrics["self_intersection_count"])
+        hd95 = float(metrics["hausdorff_p95"])
+        quad_sc = float(metrics["quad_score_total"])
+        rig_sc = float(metrics["rig_stress_score"])
+        uv_sc = float(metrics["uv_bake_score"])
+        dual_diag = float(metrics.get("dual_diagonal_diff_p95", 0.0))
+
+        if not is_manifold:
+            failures.append("NON_MANIFOLD")
+        if scaled_jac <= t.min_scaled_jacobian:
+            failures.append("NEGATIVE_SCALED_JACOBIAN")
+        if self_intersections > t.max_self_intersections:
+            failures.append("SELF_INTERSECTION")
+        if hd95 > t.max_hausdorff_p95:
+            failures.append("HAUSDORFF_REGRESSION")
+        if quad_sc < t.min_quad_score:
+            failures.append("QUAD_TOPOLOGY_DEFICIT")
+        if rig_sc < t.min_rig_stress_score:
+            failures.append("RIG_STRESS_COLLAPSE")
+        if uv_sc < t.min_uv_bake_score:
+            failures.append("UV_BAKE_DEFICIT")
+        if dual_diag > t.max_dual_diagonal_diff_p95:
+            failures.append("DUAL_DIAGONAL_ASYMMETRY")
+
+        from synapse.metrics.attribution import attribute_tridomain_failure_to_track
+
+        attr = attribute_tridomain_failure_to_track(
+            stage_scores={
+                "stage2_retopo": quad_sc,
+                "stage3_bake": uv_sc,
+                "stage4_rig": rig_sc,
+                "stage5_visual": jev_score,
+            },
+            quad_diag_metrics={
+                "quad_score_total": quad_sc,
+                "dual_diagonal_diff_p95": dual_diag,
+                "pole_on_deform_zone_count": float(metrics.get("pole_on_deform_zone_count", 0.0)),
+                "spiral_ring_count": float(metrics.get("spiral_ring_count", 0.0)),
+            },
+            pass_threshold=t.min_quad_score,
+        )
+        target_buckets: list[str] = [str(attr.target_track)] if attr.target_track != "none" else []
+
+        physics_details: dict[str, Any] = {
+            "is_manifold": is_manifold,
+            "scaled_jacobian_min": scaled_jac,
+            "self_intersection_count": self_intersections,
+            "hausdorff_p95": hd95,
+            "quad_score_total": quad_sc,
+            "rig_stress_score": rig_sc,
+            "uv_bake_score": uv_sc,
+            "dual_diagonal_diff_p95": dual_diag,
+            "attributed_track": attr.target_track,
+        }
+
+        if failures:
+            # NEG-105-08: physics failure ALWAYS maps to HARD_NEGATIVE (never SFT positive)
+            return VerificationVerdict(
+                sample_id=sample_id,
+                physics_passed=False,
+                prm_score=jev_score,
+                verdict="HARD_NEGATIVE",
+                failure_attributions=failures,
+                target_lora_buckets=target_buckets,
+                physics_details=physics_details,
+            )
+
+        verdict: Literal["ACCEPT", "HARD_NEGATIVE", "REJECT"]
+        if jev_score >= self._jev_accept:
+            verdict = "ACCEPT"
+        elif jev_score < self._jev_reject:
+            verdict = "REJECT"
+        else:
+            verdict = "HARD_NEGATIVE"
+
+        return VerificationVerdict(
+            sample_id=sample_id,
+            physics_passed=True,
+            prm_score=jev_score,
+            verdict=verdict,
+            failure_attributions=[],
+            target_lora_buckets=target_buckets if verdict != "ACCEPT" else [],
+            physics_details=physics_details,
+        )
