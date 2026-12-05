@@ -33,7 +33,18 @@ from synapse.rl.schemas import (
 
 __all__ = [
     "CompositeRewardModel",
+    "compute_step_prm_reward",
 ]
+
+
+def compute_step_prm_reward(
+    prev_potential: float,
+    next_potential: float,
+    *,
+    step_cost: float = 0.01,
+) -> float:
+    """Compute dense Step-PRM surgery reward `Phi(M_t) - Phi(M_{t-1}) - step_cost`."""
+    return round(float(next_potential) - float(prev_potential) - float(step_cost), 6)
 
 
 def _score_lower_is_better(value: float, threshold: float) -> float:
@@ -362,6 +373,11 @@ class CompositeRewardModel:
             if isinstance(v, (int, float, np.floating, np.integer))
         }
 
+        if self.config.reward_profile == "quadforge_tridomain":
+            return self._evaluate_quadforge_tridomain(
+                cand_dict, metrics, weights=weights, step=step
+            )
+
         w_used = self._active_weights(weights)
         l0_passed, veto_reasons, l0_metrics = self._evaluate_layer0(cand_dict, metrics)
         metrics.update(l0_metrics)
@@ -452,6 +468,131 @@ class CompositeRewardModel:
             weights_used=w_used,
             mode=self.config.mode,
             layer_verdicts=verdicts,
+            metrics=metrics,
+        )
+        self._log_to_traceboard(breakdown, step=step)
+        return breakdown
+
+    def _evaluate_quadforge_tridomain(
+        self,
+        cand_dict: dict[str, Any],
+        metrics: dict[str, float],
+        *,
+        weights: dict[str, float] | None = None,
+        step: int | None = None,
+    ) -> CompositeRewardBreakdown:
+        """Evaluate RFC 0105/0106 4-layer lexicographic `quadforge_tridomain` reward."""
+        qf = self.config.quadforge_weights
+        reasons: list[str] = []
+
+        # Layer 0: Deterministic manifold, Jacobian, self-intersection, boundary & <=15% face budget (NEG-105-03).
+        if metrics.get("is_manifold", 1.0) < 0.5 or metrics.get("non_manifold_edges", 0.0) > 0.0:
+            reasons.append("L0:non_manifold_mesh")
+        if metrics.get("scaled_jacobian_min", 1.0) <= 0.0:
+            reasons.append(f"L0:scaled_jacobian_min={metrics.get('scaled_jacobian_min')}<=0")
+        if metrics.get("self_intersections", 0.0) > 0.0:
+            reasons.append(f"L0:self_intersections={metrics['self_intersections']}>0")
+        if metrics.get("boundary_preserved", 1.0) < 0.5:
+            reasons.append("L0:boundary_vertex_lock_violated")
+
+        num_faces = metrics.get("num_faces")
+        target_faces = metrics.get("target_faces")
+        if num_faces is not None and target_faces is not None and target_faces > 0.0:
+            dev = abs(num_faces - target_faces) / target_faces
+            metrics["face_budget_deviation"] = round(dev, 6)
+            if dev > qf.max_face_budget_deviation:
+                reasons.append(
+                    f"NEG-105-03:face_budget_deviation={dev:.3f}>max={qf.max_face_budget_deviation:.2f}"
+                )
+
+        if reasons:
+            # Strict lexicographic barrier (< 0.0) and skip Layer 3 VLM call completely.
+            penalty = round(-1.0 - 0.1 * len(reasons), 6)
+            breakdown = CompositeRewardBreakdown(
+                total_reward=penalty,
+                layer0_passed=False,
+                layer0_penalty=penalty,
+                l3_jev_skipped=True,
+                veto_reasons=reasons,
+                weights_used=self._active_weights(weights),
+                mode=self.config.mode,
+                layer_verdicts=[
+                    LayerVerdict(
+                        layer_name="layer0_quadforge_barrier",
+                        passed=False,
+                        score=-1.0,
+                        veto_reasons=reasons,
+                    )
+                ],
+                metrics=metrics,
+            )
+            self._log_to_traceboard(breakdown, step=step)
+            return breakdown
+
+        # Layer 1: Quad quality + UV/Bake fidelity.
+        quad_s = float(np.clip(metrics.get("quad_score_total", 0.8), 0.0, 1.0))
+        hd95_s = _score_lower_is_better(metrics.get("hd95", 0.002), 0.004)
+        uv_util_s = _score_higher_is_better(metrics.get("uv_utilization", 0.72), 0.65)
+        uv_overlap_pen = 1.0 if metrics.get("uv_overlap_ratio", 0.0) <= 1e-6 else 0.0
+        acmr_s = _score_lower_is_better(metrics.get("acmr", 0.68), 0.72)
+        bake_s = float(np.clip(metrics.get("bake_ssim", 0.90), 0.0, 1.0))
+        l1_quad = float(np.clip(0.65 * quad_s + 0.35 * hd95_s, 0.0, 1.0))
+        l1_uv = float(
+            np.clip(0.35 * uv_util_s + 0.25 * uv_overlap_pen + 0.20 * acmr_s + 0.20 * bake_s, 0.0, 1.0)
+        )
+        l1_combined = 0.55 * l1_quad + 0.45 * l1_uv
+
+        # Layer 2: Rig stress-pose deformation & dual-diagonal split stability.
+        skel_s = float(np.clip(metrics.get("skeleton_accuracy", 0.85), 0.0, 1.0))
+        skin_s = float(np.clip(metrics.get("skin_weight_score", 0.85), 0.0, 1.0))
+        flip_ok = 1.0 if metrics.get("jacobian_flip_count", 0.0) <= 0.0 else 0.0
+        stretch_ok = _score_lower_is_better(max(0.0, metrics.get("max_edge_stretch_ratio", 1.2) - 1.0), 0.65)
+        pen_ok = 1.0 if metrics.get("bone_penetration_count", 0.0) <= 0.0 else 0.0
+        dual_s = _score_lower_is_better(metrics.get("dual_diagonal_diff_p95", 0.03), 0.08)
+        l2_rig = float(
+            np.clip(
+                0.20 * skel_s + 0.20 * skin_s + 0.20 * flip_ok + 0.15 * stretch_ok + 0.10 * pen_ok + 0.15 * dual_s,
+                0.0,
+                1.0,
+            )
+        )
+
+        # Layer 3: Query Visual-JEV ONLY when L0 passed AND L1/L2 >= min_l1_l2_for_jev (0.55).
+        l3_skipped = l1_combined < qf.min_l1_l2_for_jev or l2_rig < qf.min_l1_l2_for_jev
+        if l3_skipped:
+            l3_neural = 0.0
+            jev_w = 0.0
+        else:
+            l3_neural = self._evaluate_layer3(cand_dict, metrics)
+            raw_w = self._active_weights(weights)
+            jev_w = min(qf.l3_jev_max_weight, raw_w.get("neural", qf.l3_jev_max_weight))
+
+        phys_scale = 1.0 - jev_w
+        phys_total = (
+            (qf.w_d1_cell + qf.w_d2_flow) * l1_quad
+            + qf.w_d3_rig_deform * l2_rig
+            + qf.w_d4_uv_bake * l1_uv
+        )
+        total_reward = float(np.clip(phys_scale * phys_total + jev_w * l3_neural, 0.0, 1.0))
+
+        breakdown = CompositeRewardBreakdown(
+            total_reward=round(total_reward, 6),
+            layer0_passed=True,
+            layer0_penalty=0.0,
+            layer1_geom=round(l1_quad, 6),
+            layer1_texture=round(l1_uv, 6),
+            layer2_physics=round(l2_rig, 6),
+            layer3_neural=round(l3_neural, 6),
+            l3_jev_skipped=l3_skipped,
+            veto_reasons=[],
+            weights_used={"geom": l1_quad, "uv": l1_uv, "rig": l2_rig, "neural_cap": jev_w},
+            mode=self.config.mode,
+            layer_verdicts=[
+                LayerVerdict(layer_name="layer0_quadforge_barrier", passed=True, score=1.0),
+                LayerVerdict(layer_name="layer1_quad_uv", passed=l1_combined >= qf.min_l1_l2_for_jev, score=l1_combined),
+                LayerVerdict(layer_name="layer2_rig_deform", passed=l2_rig >= qf.min_l1_l2_for_jev, score=l2_rig),
+                LayerVerdict(layer_name="layer3_jev_critic", passed=not l3_skipped, score=l3_neural),
+            ],
             metrics=metrics,
         )
         self._log_to_traceboard(breakdown, step=step)

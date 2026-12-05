@@ -16,6 +16,7 @@ __all__ = [
     "HackingReport",
     "LayerVerdict",
     "PreferencePairRecord",
+    "QuadForgeRewardWeights",
     "RLRolloutSample",
     "RLTrack",
     "SchedulerConfig",
@@ -50,10 +51,24 @@ class LayerVerdict(BaseModel):
     metrics: dict[str, float] = Field(default_factory=dict)
 
 
+class QuadForgeRewardWeights(BaseModel):
+    """RFC 0105 DESIGN-0105-03 tri-domain reward weights & L0/L3 caps."""
+
+    w_d1_cell: float = Field(default=0.30, ge=0.0, le=1.0)
+    w_d2_flow: float = Field(default=0.25, ge=0.0, le=1.0)
+    w_d3_rig_deform: float = Field(default=0.25, ge=0.0, le=1.0)
+    w_d4_uv_bake: float = Field(default=0.20, ge=0.0, le=1.0)
+    max_face_budget_deviation: float = Field(default=0.15, gt=0.0, le=1.0)
+    l3_jev_max_weight: float = Field(default=0.20, ge=0.0, le=0.20)
+    min_l1_l2_for_jev: float = Field(default=0.55, ge=0.0, le=1.0)
+
+
 class CompositeRewardConfig(BaseModel):
     """Configuration for 4-layer lexicographic CompositeRewardModel."""
 
     gate_profile: GateProfileName = "track_a_asset"
+    reward_profile: Literal["default", "quadforge_tridomain"] = "default"
+    quadforge_weights: QuadForgeRewardWeights = Field(default_factory=QuadForgeRewardWeights)
     mode: Literal["hard_veto", "grpo_shaped"] = "hard_veto"
     geometry_backend: Literal["auto", "native", "python"] = "auto"
     require_watertight: bool = False
@@ -81,6 +96,7 @@ class CompositeRewardBreakdown(BaseModel):
     layer1_texture: float = 0.0
     layer2_physics: float = 0.0
     layer3_neural: float = 0.0
+    l3_jev_skipped: bool = False
     veto_reasons: list[str] = Field(default_factory=list)
     weights_used: dict[str, float] = Field(default_factory=dict)
     mode: Literal["hard_veto", "grpo_shaped"] = "hard_veto"

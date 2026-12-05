@@ -230,3 +230,27 @@ class RewardHackingDetector:
             )
 
         return report
+
+    def observe_quadforge_step(
+        self,
+        *,
+        step: int,
+        group_rewards: list[float] | np.ndarray,
+        l3_jev_score: float,
+        l1_score: float,
+        l2_score: float,
+        layer0_pass_rate: float,
+        kl_divergence: float = 0.0,
+        scheduler: Any | None = None,
+    ) -> HackingReport:
+        """Observe a QuadForge RLVR step (`phys_geom = 0.5 * (L1 + L2)`) for Goodhart divergence (`NEG-105-04`)."""
+        phys_geom = 0.5 * (float(l1_score) + float(l2_score))
+        return self.observe(
+            step=step,
+            group_rewards=group_rewards,
+            neural_score=float(l3_jev_score),
+            phys_geom_score=phys_geom,
+            layer0_pass_rate=layer0_pass_rate,
+            kl_divergence=kl_divergence,
+            scheduler=scheduler,
+        )
