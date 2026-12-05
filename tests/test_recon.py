@@ -227,6 +227,84 @@ class TestReconKinematics:
         assert result["joints"] == [1, 2, 3]
         assert "telemetry" in result
 
+    def test_plan0165_pelvis_overreach_compensation_and_jerk_reduction(self) -> None:
+        """G165-03 / NEG-165-04: Pelvis lowering prevents overreach foot drag & smooths onset jerk."""
+        num_frames = 50
+        joint_positions = np.zeros((num_frames, 11, 3), dtype=np.float64)
+        foot_contacts = np.zeros((num_frames, 2), dtype=np.float32)
+        foot_contacts[15:38, 0] = 1.0
+
+        for t in range(num_frames):
+            planted = 15 <= t < 38
+            hip_y = 0.86
+            if planted:
+                # Raise hip +6% beyond (l1+l2)=0.90m leg length during mid-stance
+                phase = (t - 15) / 23.0
+                hip_y = 0.86 + 0.095 * math.sin(phase * math.pi)
+            joint_positions[t, 0] = [0.0, hip_y, 0.008 * t]
+            joint_positions[t, 1] = [-0.12, hip_y, 0.008 * t]
+            if planted:
+                u = (t - 15) / 23.0
+                # Rigid bone lengths (l1=0.45, l2=0.45): when hip rises above 0.90m,
+                # raw mocap leg floats with the hip while sliding horizontally.
+                raw_ankle_y = max(0.0, hip_y - 0.90)
+                joint_positions[t, 4] = [-0.12, raw_ankle_y + 0.45, 0.12 + 0.04 * u]
+                joint_positions[t, 7] = [-0.12, raw_ankle_y, 0.12 + 0.04 * u]
+                yaw = 0.4 * math.sin(u * math.pi)
+                joint_positions[t, 9] = joint_positions[t, 7] + [
+                    0.14 * math.sin(yaw),
+                    0.0,
+                    0.14 * math.cos(yaw),
+                ]
+            else:
+                # Keep rigid swing leg lengths (l1=0.45, l2=0.45) with a bent knee.
+                sw_ankle = np.array(
+                    [-0.18 if t < 15 else -0.12, 0.12, 0.05 + 0.006 * t], dtype=np.float64
+                )
+                hip_p = joint_positions[t, 1]
+                mid = 0.5 * (hip_p + sw_ankle)
+                half_d = 0.5 * float(np.linalg.norm(sw_ankle - hip_p))
+                bend = math.sqrt(max(0.0, 0.45 * 0.45 - half_d * half_d))
+                joint_positions[t, 4] = mid + np.array([0.0, 0.0, bend], dtype=np.float64)
+                joint_positions[t, 7] = sw_ankle
+                joint_positions[t, 9] = sw_ankle + [0.0, 0.0, 0.14]
+        # Exact rest lengths on frame 0: l1=0.45, l2=0.45
+        joint_positions[0, 1] = [-0.12, 0.90, 0.0]
+        joint_positions[0, 4] = [-0.12, 0.45, 0.0]
+        joint_positions[0, 7] = [-0.12, 0.00, 0.0]
+        joint_positions[0, 9] = [-0.12, 0.00, 0.14]
+
+        res_comp = solve_zero_slip_ik(
+            {"joint_positions": joint_positions},
+            foot_contacts,
+            fps=30.0,
+            backend="python",
+            strict_slip_gate=True,
+            max_foot_slide_cm=0.2,
+            enable_pelvis_compensation=True,
+            enable_heel_toe_roll=True,
+            anticipation_frames=8,
+            follow_through_frames=8,
+        )
+        assert res_comp["telemetry"]["max_foot_slide_cm"] <= 0.2
+        assert res_comp["telemetry"]["clamped_foot_sliding_cm_per_sec"] <= 0.15
+        assert res_comp["telemetry"]["max_pelvis_drop_m"] > 0.02
+
+        # Disabling pelvis compensation causes hip overreach to drag the locked foot > 0.2 cm
+        res_nocomp = solve_zero_slip_ik(
+            {"joint_positions": joint_positions},
+            foot_contacts,
+            fps=30.0,
+            backend="python",
+            enable_pelvis_compensation=False,
+            anticipation_frames=0,
+            follow_through_frames=0,
+        )
+        assert res_nocomp["telemetry"]["max_foot_slide_cm"] > 0.2
+        assert res_comp["telemetry"]["peak_onset_jerk_mps3"] < (
+            res_nocomp["telemetry"]["peak_onset_jerk_mps3"] * 0.5
+        )
+
 
 # ===================================================================
 # TestReconDelight
