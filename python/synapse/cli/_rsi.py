@@ -161,8 +161,43 @@ def _cmd_rsi_gate_promote(
     from synapse.rsi.promotion_gate import (
         BenchReport,
         BenchScenarioScore,
+        ReconTriDomainBenchReport,
         evaluate_monotonic_promotion,
+        evaluate_recon_rsi_promotion,
     )
+
+    profile = str(getattr(args, "profile", "video_default"))
+    if profile == "recon_tridomain":
+        baseline_report_raw = getattr(args, "baseline_report", None)
+        candidate_report_raw = getattr(args, "candidate_report", None)
+        if not baseline_report_raw or not candidate_report_raw:
+            raise ContractValidationError(
+                "Profile 'recon_tridomain' requires --baseline-report and --candidate-report.",
+                agent_fix_hint="Pass JSON paths to ReconTriDomainBenchReport files.",
+            )
+        base_tri = ReconTriDomainBenchReport.model_validate_json(
+            Path(baseline_report_raw).read_text(encoding="utf-8")
+        )
+        cand_tri = ReconTriDomainBenchReport.model_validate_json(
+            Path(candidate_report_raw).read_text(encoding="utf-8")
+        )
+        q_raw = getattr(args, "quarantine_out", None)
+        q_path = Path(q_raw) if q_raw else None
+        noise_tol = getattr(args, "noise_tolerance", None)
+        tri_res = evaluate_recon_rsi_promotion(
+            baseline=base_tri,
+            candidate=cand_tri,
+            noise_tolerance=0.002 if noise_tol is None else float(noise_tol),
+            quarantine_out_path=q_path,
+            raise_on_reject=bool(getattr(args, "strict", False)),
+        )
+        return {
+            "profile": "recon_tridomain",
+            "promoted": tri_res.promoted,
+            "conditions": tri_res.conditions,
+            "failures": tri_res.failures,
+            "quarantine_count": len(tri_res.quarantine),
+        }
 
     baseline_report_raw = getattr(args, "baseline_report", None)
     candidate_report_raw = getattr(args, "candidate_report", None)
@@ -487,6 +522,17 @@ def register_rsi_subparser(
         type=float,
         default=None,
         help="Noise tolerance for promotion gate comparison",
+    )
+    rsi_gate.add_argument(
+        "--profile",
+        choices=("video_default", "recon_tridomain"),
+        default="video_default",
+        help="Promotion gate profile (default: video_default; use recon_tridomain for QuadForge)",
+    )
+    rsi_gate.add_argument(
+        "--quarantine-out",
+        default=None,
+        help="Optional path to write quarantine_manifest.json when recon_tridomain gate rejects",
     )
     return rsi_parser
 

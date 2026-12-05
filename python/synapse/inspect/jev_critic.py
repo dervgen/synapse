@@ -1148,6 +1148,8 @@ class EnsembleJevCritic:
         self,
         critics: Sequence[VisualJevCritic],
         weights: Sequence[float] | None = None,
+        *,
+        require_heterogeneous: bool = False,
     ) -> None:
         if not critics:
             raise ContractValidationError(
@@ -1155,6 +1157,35 @@ class EnsembleJevCritic:
                 agent_fix_hint="Pass a non-empty list of VisualJevCritic instances.",
             )
         self._critics = list(critics)
+        if require_heterogeneous:
+            if len(self._critics) < 2:
+                raise ContractValidationError(
+                    "ADR-106-04 / NEG-106-08 violation: require_heterogeneous=True requires "
+                    "at least 2 independent critics.",
+                    agent_fix_hint=(
+                        "Provide at least two critics with distinct (model_id, calibration_sha256) "
+                        "identities (e.g. frozen Round k-1 Qwen2.5-VL + InternVL2.5-8B)."
+                    ),
+                )
+            identities: set[tuple[str, str]] = set()
+            for c in self._critics:
+                cal = getattr(c, "_calibration_profile", None)
+                cal_sha = str(getattr(cal, "val_calib_sha256", "")) if cal is not None else ""
+                cal_model_raw: Any = getattr(cal, "model_id", None) if cal is not None else None
+                transport_model_raw: Any = getattr(
+                    getattr(c, "_transport", None), "model", type(c).__name__
+                )
+                model_id = str(cal_model_raw) if cal_model_raw else str(transport_model_raw)
+                identities.add((model_id, cal_sha))
+            if len(identities) < 2:
+                raise ContractValidationError(
+                    "ADR-106-04 / NEG-106-08 violation: homogeneous EnsembleJevCritic detected "
+                    f"(all critics share identical identity {next(iter(identities))!r}). "
+                    "Same-family echo-chamber self-judging is FORBIDDEN.",
+                    agent_fix_hint=(
+                        "Pair heterogeneous critics with distinct model_id or calibration_sha256."
+                    ),
+                )
         if weights is not None:
             if len(weights) != len(self._critics):
                 raise ContractValidationError(

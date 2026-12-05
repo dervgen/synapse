@@ -433,3 +433,142 @@ def write_quarantine_manifest(
         encoding="utf-8",
     )
     return output_path.resolve()
+
+
+# -------------------------------------------------------------------
+# QuadForge Tri-Domain Monotonic Promotion Gate (RFC 0105 PR-160-16)
+# -------------------------------------------------------------------
+
+
+class ReconTriDomainBenchReport(BaseModel):
+    """Tri-domain Quad/Rig/UV + Visual-JEV benchmark report for QuadForge RSI rounds."""
+
+    round_id: int = Field(..., ge=0)
+    s_quadflow: float = Field(..., ge=0.0, le=1.0)
+    s_rig_stress: float = Field(..., ge=0.0, le=1.0)
+    s_uv_bake: float = Field(..., ge=0.0, le=1.0)
+    s_e2e: float = Field(..., ge=0.0, le=1.0)
+    jev_macro_auroc: float = Field(..., ge=0.0, le=1.0)
+    jev_ece: float = Field(..., ge=0.0, le=1.0)
+    anchor_mix_ratio: float = Field(..., ge=0.0, le=1.0)
+    per_task_scores: dict[str, float] = Field(default_factory=dict)
+    adapter_bundle_sha256: str = Field(..., min_length=8)
+
+
+def evaluate_recon_rsi_promotion(
+    *,
+    baseline: ReconTriDomainBenchReport,
+    candidate: ReconTriDomainBenchReport,
+    max_jev_ece: float = 0.05,
+    min_jev_auroc: float = 0.85,
+    min_anchor_ratio: float = 0.30,
+    noise_tolerance: float = 0.002,
+    quarantine_out_path: Path | None = None,
+    raise_on_reject: bool = True,
+) -> PromotionResult:
+    """Enforce monotonic tri-domain promotion with Jev calibration & anchor-mix gates."""
+    base_keys = set(baseline.per_task_scores.keys())
+    cand_keys = set(candidate.per_task_scores.keys())
+    if base_keys != cand_keys:
+        raise ContractValidationError(
+            "Baseline and candidate per_task_scores keys mismatch: "
+            f"missing={sorted(base_keys - cand_keys)}, extra={sorted(cand_keys - base_keys)}.",
+            agent_fix_hint="Evaluate both rounds on the identical frozen tri-domain task set.",
+        )
+
+    failures: list[str] = []
+    conditions: dict[str, bool] = {}
+    quarantine: list[QuarantineEntry] = []
+
+    e2e_ok = candidate.s_e2e > baseline.s_e2e
+    conditions["s_e2e_monotonic_improvement"] = e2e_ok
+    if not e2e_ok:
+        failures.append(f"s_e2e {candidate.s_e2e:.4f} not > baseline {baseline.s_e2e:.4f}")
+
+    for axis in ("s_quadflow", "s_rig_stress", "s_uv_bake"):
+        b_val = float(getattr(baseline, axis))
+        c_val = float(getattr(candidate, axis))
+        reg = b_val - c_val
+        ok = reg <= noise_tolerance
+        conditions[f"{axis}_non_regression"] = ok
+        if not ok:
+            failures.append(
+                f"{axis} regressed by {reg:.4f} ({b_val:.4f} -> {c_val:.4f}) > tol {noise_tolerance:.4f}"
+            )
+            quarantine.append(
+                QuarantineEntry(
+                    scenario_id=f"axis:{axis}",
+                    metric=axis,
+                    baseline_value=b_val,
+                    candidate_value=c_val,
+                    regression=round(reg, 6),
+                    diagnosis=f"Tri-domain axis '{axis}' regressed; quarantine Round {candidate.round_id}.",
+                )
+            )
+
+    ece_ok = candidate.jev_ece <= max_jev_ece
+    conditions["jev_ece_calibrated"] = ece_ok
+    if not ece_ok:
+        failures.append(f"jev_ece {candidate.jev_ece:.4f} > max {max_jev_ece:.4f}")
+
+    auroc_ok = candidate.jev_macro_auroc >= min_jev_auroc
+    conditions["jev_macro_auroc_gate"] = auroc_ok
+    if not auroc_ok:
+        failures.append(
+            f"jev_macro_auroc {candidate.jev_macro_auroc:.4f} < min {min_jev_auroc:.4f}"
+        )
+
+    anchor_ok = candidate.anchor_mix_ratio >= min_anchor_ratio
+    conditions["anchor_mix_ratio_ge_30pct"] = anchor_ok
+    if not anchor_ok:
+        failures.append(
+            f"NEG-105-07 anchor_mix_ratio {candidate.anchor_mix_ratio:.4f} < min {min_anchor_ratio:.4f}"
+        )
+
+    per_task_ok = True
+    for task_id in sorted(base_keys):
+        b_sc = float(baseline.per_task_scores[task_id])
+        c_sc = float(candidate.per_task_scores[task_id])
+        reg = b_sc - c_sc
+        if reg > noise_tolerance:
+            per_task_ok = False
+            quarantine.append(
+                QuarantineEntry(
+                    scenario_id=task_id,
+                    metric="task_score",
+                    baseline_value=b_sc,
+                    candidate_value=c_sc,
+                    regression=round(reg, 6),
+                    diagnosis=(
+                        f"Task '{task_id}' regressed by {reg:.4f} ({b_sc:.4f} -> {c_sc:.4f})."
+                    ),
+                )
+            )
+    conditions["zero_per_task_regression"] = per_task_ok
+    if not per_task_ok:
+        failures.append(
+            f"{sum(1 for q in quarantine if not q.scenario_id.startswith('axis:'))} task(s) regressed"
+        )
+
+    promoted = len(failures) == 0
+    result = PromotionResult(
+        promoted=promoted,
+        conditions=conditions,
+        failures=failures,
+        quarantine=quarantine,
+        lora_sha256=candidate.adapter_bundle_sha256,
+    )
+
+    if not promoted:
+        if quarantine_out_path is not None:
+            write_quarantine_manifest(result, quarantine_out_path)
+        if raise_on_reject:
+            raise QualityGateError(
+                "QuadForge tri-domain RSI promotion gate failed: " + "; ".join(failures),
+                agent_fix_hint=(
+                    "Inspect quarantine_manifest.json, recalibrate Visual-JEV or increase "
+                    "anchor mix >= 30%, and re-train the attributed track."
+                ),
+                details=result.model_dump(),
+            )
+    return result
