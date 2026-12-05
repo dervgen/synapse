@@ -89,7 +89,24 @@ def _cmd_lora_prepare_data(
 def _cmd_lora_train(
     args: argparse.Namespace,
 ) -> dict[str, Any]:
-    """Run LoRA training from CLI config."""
+    """Run LoRA training from CLI config (or RFC 0105/0106 `--track` recipe)."""
+    track = getattr(args, "track", None)
+    if track == "c_jev":
+        from synapse.training.jev_trainer import JevTrainConfig
+
+        cfg = JevTrainConfig()
+        return {
+            "track": "c_jev",
+            "model_id": cfg.model_id,
+            "adapter_name": cfg.adapter_name,
+            "lora_rank": cfg.lora_rank,
+            "lora_alpha": cfg.lora_alpha,
+            "max_new_tokens": cfg.max_new_tokens,
+            "freeze_vision_tower": cfg.freeze_vision_tower,
+            "target_modules": list(cfg.target_modules),
+            "output_dir": str(getattr(args, "output", "output/weights")),
+        }
+
     from synapse.training.trainer import LoRATrainConfig
 
     config_str = getattr(args, "config", "{}")
@@ -604,6 +621,12 @@ def register_lora_subparser(
         ],
         default=None,
         help="Training objective mode (overrides --config loss_mode)",
+    )
+    lora_train.add_argument(
+        "--track",
+        choices=["a1", "a2", "b", "c_jev", "r", "u"],
+        default=None,
+        help="RFC 0105 / 0106 QuadForge & Visual-JEV QLoRA track selector",
     )
 
     lora_eval = lora_sub.add_parser(
