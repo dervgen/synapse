@@ -95,6 +95,10 @@ class ReconPipeline:
         elapsed_seconds_override: float | None = None,
         inverse_backend: Literal["classical", "diffusion_renderer", "dual_track"] | None = None,
         diffusion_renderer_transport: Any | None = None,
+        hybrid_surgery_solver: Any | None = None,
+        hybrid_initial_hotspots: list[Any] | None = None,
+        allow_classical_fallback: bool = False,
+        max_surgery_iters: int = 6,
     ) -> ReconResult:
         """Execute the end-to-end reconstruction pipeline.
 
@@ -422,6 +426,42 @@ class ReconPipeline:
                     agent_fix_hint="Route asset to grand-studio L2 refinement or re-run with cleaner views.",
                 )
 
+        # 6b. Optional Judge–Solver Hybrid (H3) bounded local quad surgery (PLAN-0160 PR-160-15)
+        hybrid_summary: dict[str, Any] | None = None
+        if hybrid_surgery_solver is not None:
+            from synapse.recon.judge_solver_hybrid import (
+                MeshSurgeryState,
+                run_bounded_hybrid_surgery,
+            )
+
+            init_state = MeshSurgeryState(
+                asset_id="recon_asset",
+                quad_score=1.0 if final_mesh.is_quad_dominant else 0.65,
+                hausdorff_p95=0.004,
+                scaled_jacobian_min=0.45 if is_manifold else -0.1,
+                is_manifold=is_manifold,
+                hotspots=list(hybrid_initial_hotspots or []),
+                mesh_payload=final_mesh,
+            )
+            hybrid_res = run_bounded_hybrid_surgery(
+                init_state,
+                hybrid_surgery_solver,
+                jev_critic=jev_critic,
+                max_surgery_iters=max_surgery_iters,
+                allow_classical_fallback=allow_classical_fallback,
+            )
+            if isinstance(hybrid_res.best_state.mesh_payload, MeshGeometry):
+                final_mesh = hybrid_res.best_state.mesh_payload
+            hybrid_summary = {
+                "initial_quad_score": hybrid_res.initial_quad_score,
+                "final_quad_score": hybrid_res.final_quad_score,
+                "iterations_executed": hybrid_res.iterations_executed,
+                "applied_steps": hybrid_res.applied_steps,
+                "rolled_back_steps": hybrid_res.rolled_back_steps,
+                "requires_hitl": hybrid_res.requires_hitl,
+                "degraded_no_jev": hybrid_res.degraded_no_jev,
+            }
+
         # 7. Build consolidated result
         telemetry: dict[str, Any] = {
             "num_frames": num_frames,
@@ -441,6 +481,8 @@ class ReconPipeline:
             telemetry["dual_track_comparison"] = dual_track_telemetry
         if jev_summary is not None:
             telemetry["jev_inspection"] = jev_summary
+        if hybrid_summary is not None:
+            telemetry["hybrid_surgery"] = hybrid_summary
 
         # --- Traceboard instrumentation ---
         probe = get_probe()
