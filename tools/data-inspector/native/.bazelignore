@@ -1,6 +1,5 @@
 # Bazel workspace ignore file (tools/data-inspector/native)
 # Exclude convenience symlinks, build artifacts, environments, and non-Bazel directories.
-bazel-*
 bazel-native
 bazel-bin
 bazel-out

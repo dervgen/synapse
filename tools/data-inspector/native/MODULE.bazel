@@ -2,7 +2,7 @@
 
 Standalone Bazel module for the Synapse Data Inspector's C++20 native
 rendering process. Depends on @aether (PAL shared-memory, core types)
-via local_path_override.
+via private BCR.
 """
 
 module(
@@ -12,7 +12,7 @@ module(
 
 bazel_dep(name = "rules_cc", version = "0.2.26")
 bazel_dep(name = "platforms", version = "1.1.0")
-bazel_dep(name = "aether", version = "0.10.2")
+bazel_dep(name = "aether", version = "0.13.1")
 bazel_dep(name = "googletest", version = "1.18.0", dev_dependency = True)
 
 # Hermetic C++ Toolchain (Linux x86_64 LLVM 19.1.7; opt-in via --config=hermetic)

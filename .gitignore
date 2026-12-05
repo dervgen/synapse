@@ -77,8 +77,7 @@ node_modules/
 # Ruff cache
 .ruff_cache/
 
-# uv lock (local-only, not version-tracked per pyproject.toml strategy)
-uv.lock
+# uv lock is version-tracked per RFC 0087 / PLAN-0129 G129-09
 
 # Evaluation output
 eval_output/
