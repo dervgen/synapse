@@ -12,6 +12,45 @@ from typing import Literal
 
 from pydantic import BaseModel, Field, field_validator
 
+DefectCategory = Literal[
+    # Base 6 appearance & geometry probes
+    "mesh_crumple",
+    "texture_stretch",
+    "seam_tearing",
+    "floating_debris",
+    "anatomical_distortion",
+    "plastic_shading",
+    # RFC 0105/0106 +7 Quad / Rig / UV structural probes
+    "quad_pinch_or_bowtie",
+    "quad_spiral_loop",
+    "quad_joint_pole",
+    "quad_semantic_flow_mismatch",
+    "rig_joint_collapse_or_candy_wrapper",
+    "rig_clipping_self_penetration",
+    "uv_checker_distortion_or_mip_bleed",
+]
+
+SuggestedAction = Literal[
+    "accept",
+    "auto_remesh",
+    "auto_inpaint_texture",
+    "manual_hitl",
+    "mesh_edit_quad_flow",
+    "re_cut_uv_seam",
+    "adjust_rig_weights",
+]
+
+ViewMode = Literal[
+    "ref_rgb",
+    "global_4view_grid",
+    "clay_normal",
+    "wireframe_overlay",
+    "zebra_subd1",
+    "stress_pose_grid",
+    "uv_checker_render",
+    "macro_roi",
+]
+
 
 class CameraPose(BaseModel):
     """Camera pose used during inspection evaluation.
@@ -86,14 +125,7 @@ class DefectAnnotation3D(BaseModel):
     """
 
     defect_id: str
-    category: Literal[
-        "mesh_crumple",
-        "texture_stretch",
-        "seam_tearing",
-        "floating_debris",
-        "anatomical_distortion",
-        "plastic_shading",
-    ]
+    category: DefectCategory
     severity: float = Field(..., ge=0.0, le=1.0)
     confidence: float = Field(..., ge=0.0, le=1.0)
     center_3d: list[float] = Field(
@@ -105,12 +137,7 @@ class DefectAnnotation3D(BaseModel):
     affected_vertices_count: int = Field(..., ge=0)
     macro_camera: CameraPose | None = None
     macro_crop_uri: str | None = None
-    suggested_action: Literal[
-        "auto_remesh",
-        "auto_inpaint_texture",
-        "manual_hitl",
-        "accept",
-    ] = "accept"
+    suggested_action: SuggestedAction = "accept"
 
 
 class InspectionReportV1(BaseModel):
@@ -154,7 +181,7 @@ class InspectionReport(BaseModel):
         Key-value summary of computed quality metrics.
     """
 
-    schema_version: str = "2.0.0"
+    schema_version: Literal["2.0.0", "2.1.0"] = "2.0.0"
     asset_id: str
     asset_name: str
     inspection_timestamp: str
@@ -165,6 +192,31 @@ class InspectionReport(BaseModel):
         default_factory=list,
     )
     metrics_summary: dict[str, float] = Field(default_factory=dict)
+    probe_severities: dict[str, float] = Field(default_factory=dict)
+    probe_temperatures: dict[str, float] = Field(default_factory=dict)
+    production_eligible: bool = True
+
+
+class CalibrationProfileV1(BaseModel):
+    """Per-probe temperature calibration artifact exported from ``val_calib`` (RFC 0106)."""
+
+    schema_version: Literal["jev_calibration_v1"] = "jev_calibration_v1"
+    model_id: str
+    val_calib_sha256: str
+    ece_10bin: float = Field(..., ge=0.0, le=1.0)
+    macro_auroc: float = Field(..., ge=0.0, le=1.0)
+    probe_temperatures: dict[str, float] = Field(default_factory=dict)
+    fallback_priors: dict[str, bool] = Field(default_factory=dict)
+
+    @field_validator("probe_temperatures")
+    @classmethod
+    def _validate_temperatures(cls, v: dict[str, float]) -> dict[str, float]:
+        for k, temp in v.items():
+            if not math.isfinite(temp) or temp < 0.3 or temp > 5.0:
+                raise ValueError(
+                    f"Calibration temperature for probe '{k}' must be finite in [0.3, 5.0]; got {temp}"
+                )
+        return v
 
 
 class GeometricValidationResult(BaseModel):

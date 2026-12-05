@@ -9,9 +9,9 @@
   "properties": {
     "schema_version": {
       "type": "string",
-      "const": "2.0.0",
+      "enum": ["2.0.0", "2.1.0"],
       "default": "2.0.0",
-      "description": "Report schema version string."
+      "description": "Report schema version string (2.0.0 base 6-probe or 2.1.0 13-probe QuadJevCritic)."
     },
     "asset_id": {
       "type": "string",
@@ -59,6 +59,23 @@
       "additionalProperties": { "type": "number" },
       "default": {},
       "description": "Key-value summary of computed quality metrics."
+    },
+    "probe_severities": {
+      "type": "object",
+      "additionalProperties": { "type": "number" },
+      "default": {},
+      "description": "Calibrated per-probe defect probabilities keyed by probe category."
+    },
+    "probe_temperatures": {
+      "type": "object",
+      "additionalProperties": { "type": "number" },
+      "default": {},
+      "description": "Per-probe calibration temperatures T_{c,k} applied during scoring."
+    },
+    "production_eligible": {
+      "type": "boolean",
+      "default": true,
+      "description": "False when produced by MockJevTransport or uncalibrated preview fallbacks."
     }
   },
   "$defs": {
@@ -117,9 +134,16 @@
             "seam_tearing",
             "floating_debris",
             "anatomical_distortion",
-            "plastic_shading"
+            "plastic_shading",
+            "quad_pinch_or_bowtie",
+            "quad_spiral_loop",
+            "quad_joint_pole",
+            "quad_semantic_flow_mismatch",
+            "rig_joint_collapse_or_candy_wrapper",
+            "rig_clipping_self_penetration",
+            "uv_checker_distortion_or_mip_bleed"
           ],
-          "description": "Defect taxonomy category."
+          "description": "Defect taxonomy category (6 base + 7 RFC 0105/0106 Quad/Rig/UV probes)."
         },
         "severity": {
           "type": "number",
@@ -165,7 +189,15 @@
         },
         "suggested_action": {
           "type": "string",
-          "enum": ["auto_remesh", "auto_inpaint_texture", "manual_hitl", "accept"],
+          "enum": [
+            "accept",
+            "auto_remesh",
+            "auto_inpaint_texture",
+            "manual_hitl",
+            "mesh_edit_quad_flow",
+            "re_cut_uv_seam",
+            "adjust_rig_weights"
+          ],
           "default": "accept",
           "description": "Recommended remediation action."
         }

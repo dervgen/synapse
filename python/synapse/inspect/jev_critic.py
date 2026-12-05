@@ -1,13 +1,17 @@
-"""Visual Jev calibrated logits critic for 3D asset defect detection.
+"""Visual Jev & QuadJev calibrated logits critic for 3D asset defect detection.
 
 Provides:
 - ``JevTransportProtocol``: Protocol for VLM logprobs endpoints
 - ``HttpJevTransport``: HTTP transport for remote VLM logprobs endpoints (OpenAI/vLLM)
-- ``MockJevTransport``: Deterministic test transport
-- ``VisualJevCritic``: Temperature-scaled binary defect probe
-  evaluator with severity-based action routing
+- ``CascadeJevTransport``: 7B -> 72B gray-zone escalating transport
+- ``MockJevTransport``: Deterministic 13-probe test transport
+- ``JevProbeSpec`` & ``PROBE_REGISTRY``: 13-probe taxonomy across geometry/topology/rigging/texture
+- ``JevViewBundle``: <=8-image per-request multimodal view router with prefix-cache grouping
+- ``VisualJevCritic``: Backward-compatible 6-probe temperature-scaled critic (v2.0.0)
+- ``QuadJevCritic``: Full 13-probe Quad/Rig/UV + appearance critic (v2.1.0)
+- ``EnsembleJevCritic``: Multi-critic weighted ensemble with partial-failure tolerance
 
-Heavy dependencies are NOT required for this module (pure math).
+Heavy dependencies are NOT required for this module (pure math + stdlib + numpy + pydantic).
 """
 
 from __future__ import annotations
@@ -17,8 +21,9 @@ import json
 import math
 import urllib.error
 import urllib.request
-from collections.abc import Sequence
-from typing import Any, ClassVar, Literal, Protocol, runtime_checkable
+from collections.abc import Mapping, Sequence
+from dataclasses import dataclass
+from typing import Any, ClassVar, Literal, Protocol, cast, runtime_checkable
 
 import numpy as np
 
@@ -27,19 +32,311 @@ from synapse.errors import (
     ContractValidationError,
 )
 from synapse.inspect.schemas import (
+    CalibrationProfileV1,
     DefectAnnotation3D,
+    DefectCategory,
     InspectionReport,
+    SuggestedAction,
+    ViewMode,
 )
 from synapse.observability import get_probe
 
-DefectCategory = Literal[
+MAX_IMAGES_PER_PROMPT: int = 8
+MAX_MACRO_ROIS_PER_PROBE: int = 2
+
+ProbeDomain = Literal["geometry", "topology", "rigging", "texture"]
+
+# -------------------------------------------------------------------
+# 13-probe registry (RFC 0105 / RFC 0106 DESIGN-0106-03)
+# -------------------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class JevProbeSpec:
+    """Declarative specification for a single calibrated binary defect probe."""
+
+    probe_id: DefectCategory
+    domain: ProbeDomain
+    required_views: tuple[ViewMode, ...]
+    prompt: str
+    medium_action: SuggestedAction
+    default_temperature: float = 1.5
+
+
+BASE_DEFECT_PROBES: tuple[DefectCategory, ...] = (
     "mesh_crumple",
     "texture_stretch",
     "seam_tearing",
     "floating_debris",
     "anatomical_distortion",
     "plastic_shading",
-]
+)
+
+QUAD_EXTRA_PROBES: tuple[DefectCategory, ...] = (
+    "quad_pinch_or_bowtie",
+    "quad_spiral_loop",
+    "quad_joint_pole",
+    "quad_semantic_flow_mismatch",
+    "rig_joint_collapse_or_candy_wrapper",
+    "rig_clipping_self_penetration",
+    "uv_checker_distortion_or_mip_bleed",
+)
+
+ALL_DEFECT_PROBES: tuple[DefectCategory, ...] = BASE_DEFECT_PROBES + QUAD_EXTRA_PROBES
+
+PROBE_REGISTRY: dict[DefectCategory, JevProbeSpec] = {
+    "mesh_crumple": JevProbeSpec(
+        probe_id="mesh_crumple",
+        domain="geometry",
+        required_views=("global_4view_grid", "clay_normal"),
+        prompt=(
+            "Does this 3D rendered image show mesh crumpling, "
+            "folding, or self-intersection artifacts? "
+            "Answer Yes or No."
+        ),
+        medium_action="auto_remesh",
+    ),
+    "texture_stretch": JevProbeSpec(
+        probe_id="texture_stretch",
+        domain="texture",
+        required_views=("global_4view_grid", "uv_checker_render"),
+        prompt=(
+            "Does this 3D rendered image show texture "
+            "stretching, distortion, or UV mapping artifacts? "
+            "Answer Yes or No."
+        ),
+        medium_action="auto_inpaint_texture",
+    ),
+    "seam_tearing": JevProbeSpec(
+        probe_id="seam_tearing",
+        domain="texture",
+        required_views=("global_4view_grid", "uv_checker_render"),
+        prompt=(
+            "Does this 3D rendered image show visible seam "
+            "tearing or edge discontinuity artifacts? "
+            "Answer Yes or No."
+        ),
+        medium_action="auto_inpaint_texture",
+    ),
+    "floating_debris": JevProbeSpec(
+        probe_id="floating_debris",
+        domain="geometry",
+        required_views=("global_4view_grid", "clay_normal"),
+        prompt=(
+            "Does this 3D rendered image show floating debris, "
+            "disconnected mesh fragments, or stray vertices? "
+            "Answer Yes or No."
+        ),
+        medium_action="auto_remesh",
+    ),
+    "anatomical_distortion": JevProbeSpec(
+        probe_id="anatomical_distortion",
+        domain="geometry",
+        required_views=("ref_rgb", "global_4view_grid", "clay_normal"),
+        prompt=(
+            "Does this 3D rendered image show anatomical "
+            "distortion such as abnormal proportions, "
+            "missing limbs, or impossible joint angles? "
+            "Answer Yes or No."
+        ),
+        medium_action="manual_hitl",
+    ),
+    "plastic_shading": JevProbeSpec(
+        probe_id="plastic_shading",
+        domain="texture",
+        required_views=("ref_rgb", "global_4view_grid"),
+        prompt=(
+            "Does this 3D rendered image show unrealistic "
+            "plastic-like shading or overly smooth specular "
+            "highlights? Answer Yes or No."
+        ),
+        medium_action="auto_inpaint_texture",
+    ),
+    "quad_pinch_or_bowtie": JevProbeSpec(
+        probe_id="quad_pinch_or_bowtie",
+        domain="topology",
+        required_views=("wireframe_overlay", "zebra_subd1"),
+        prompt=(
+            "Inspect the quad wireframe and subdivision zebra stripes. "
+            "Is there a quad pinch, high-valence star crease, or bowtie self-fold? "
+            "Answer Yes or No."
+        ),
+        medium_action="mesh_edit_quad_flow",
+    ),
+    "quad_spiral_loop": JevProbeSpec(
+        probe_id="quad_spiral_loop",
+        domain="topology",
+        required_views=("wireframe_overlay",),
+        prompt=(
+            "Inspect the wireframe edge loops around limbs and cylinders. "
+            "Is there a quad spiral loop that fails to close into a ring? "
+            "Answer Yes or No."
+        ),
+        medium_action="mesh_edit_quad_flow",
+    ),
+    "quad_joint_pole": JevProbeSpec(
+        probe_id="quad_joint_pole",
+        domain="topology",
+        required_views=("wireframe_overlay", "clay_normal"),
+        prompt=(
+            "Inspect the deformation joint bands in the wireframe overlay. "
+            "Is there a singular quad joint pole placed on an active bending zone? "
+            "Answer Yes or No."
+        ),
+        medium_action="mesh_edit_quad_flow",
+    ),
+    "quad_semantic_flow_mismatch": JevProbeSpec(
+        probe_id="quad_semantic_flow_mismatch",
+        domain="topology",
+        required_views=("wireframe_overlay", "clay_normal"),
+        prompt=(
+            "Inspect the overall wireframe topology against surface silhouettes and creases. "
+            "Is there a quad semantic flow mismatch ignoring major anatomical or hard-surface edges? "
+            "Answer Yes or No."
+        ),
+        medium_action="mesh_edit_quad_flow",
+    ),
+    "rig_joint_collapse_or_candy_wrapper": JevProbeSpec(
+        probe_id="rig_joint_collapse_or_candy_wrapper",
+        domain="rigging",
+        required_views=("stress_pose_grid", "clay_normal"),
+        prompt=(
+            "Inspect the bent stress-pose renders of the skinned character. "
+            "Is there a rig joint collapse or candy wrapper twisting artifact at a joint? "
+            "Answer Yes or No."
+        ),
+        medium_action="adjust_rig_weights",
+    ),
+    "rig_clipping_self_penetration": JevProbeSpec(
+        probe_id="rig_clipping_self_penetration",
+        domain="rigging",
+        required_views=("stress_pose_grid",),
+        prompt=(
+            "Inspect the posed renders for limb or garment contact. "
+            "Is there rig clipping self penetration where geometry passes through itself? "
+            "Answer Yes or No."
+        ),
+        medium_action="adjust_rig_weights",
+    ),
+    "uv_checker_distortion_or_mip_bleed": JevProbeSpec(
+        probe_id="uv_checker_distortion_or_mip_bleed",
+        domain="texture",
+        required_views=("uv_checker_render", "global_4view_grid"),
+        prompt=(
+            "Inspect the UV checker render and highlighted seams. "
+            "Is there severe uv checker distortion or mip bleed across seam boundaries? "
+            "Answer Yes or No."
+        ),
+        medium_action="re_cut_uv_seam",
+    ),
+}
+
+_PROBE_REGISTRY_BY_STR: Mapping[str, JevProbeSpec] = cast(
+    Mapping[str, JevProbeSpec], PROBE_REGISTRY
+)
+
+_DEFECT_CATEGORIES: list[DefectCategory] = list(BASE_DEFECT_PROBES)
+
+# -------------------------------------------------------------------
+# Multimodal view bundle (R1056-F04: <= 8 images per vLLM prompt)
+# -------------------------------------------------------------------
+
+
+class JevViewBundle:
+    """View-mode keyed image router enforcing Foundary's ``<= 8`` image-per-prompt quota."""
+
+    def __init__(
+        self,
+        views: Mapping[ViewMode, Sequence[str]] | None = None,
+        *,
+        macro_rois: Mapping[str, Sequence[str]] | None = None,
+        max_images: int = MAX_IMAGES_PER_PROMPT,
+    ) -> None:
+        if max_images < 1 or max_images > MAX_IMAGES_PER_PROMPT:
+            raise ContractValidationError(
+                f"JevViewBundle max_images must be in [1, {MAX_IMAGES_PER_PROMPT}], got {max_images}",
+                agent_fix_hint="Foundary vLLM enforces --limit-mm-per-prompt image=8.",
+            )
+        self._max_images = int(max_images)
+        self._views: dict[ViewMode, tuple[str, ...]] = {}
+        if views:
+            for mode, uris in views.items():
+                cleaned = tuple(u for u in uris if isinstance(u, str) and u.strip())
+                if cleaned:
+                    self._views[mode] = cleaned
+        self._macro_rois: dict[str, tuple[str, ...]] = {}
+        if macro_rois:
+            for probe_key, uris in macro_rois.items():
+                cleaned = tuple(u for u in uris if isinstance(u, str) and u.strip())
+                if cleaned:
+                    self._macro_rois[str(probe_key)] = cleaned[:MAX_MACRO_ROIS_PER_PROBE]
+
+    @classmethod
+    def from_flat_uris(
+        cls,
+        image_uris: Sequence[str],
+        *,
+        max_images: int = MAX_IMAGES_PER_PROMPT,
+        strict_limit: bool = False,
+    ) -> JevViewBundle:
+        """Build a view bundle from a legacy flat list of image URIs."""
+        uris = [u for u in image_uris if isinstance(u, str) and u.strip()]
+        if strict_limit and len(uris) > max_images:
+            raise ContractValidationError(
+                f"Received {len(uris)} images exceeding Foundary vLLM limit ({max_images}).",
+                agent_fix_hint="Route views via JevViewBundle so each probe sends <= 8 images.",
+            )
+        return cls(views={"global_4view_grid": uris[:max_images]}, max_images=max_images)
+
+    @property
+    def all_uris(self) -> list[str]:
+        """Return deduplicated list of all URIs in bundle order."""
+        seen: set[str] = set()
+        out: list[str] = []
+        for uris in self._views.values():
+            for u in uris:
+                if u not in seen:
+                    seen.add(u)
+                    out.append(u)
+        return out
+
+    def select_for_probe(self, spec: JevProbeSpec) -> list[str]:
+        """Select ``<= max_images`` URIs tailored to ``spec.required_views`` plus matched macro ROIs."""
+        selected: list[str] = []
+        seen: set[str] = set()
+
+        def _append(uri: str) -> None:
+            if uri not in seen and len(selected) < self._max_images:
+                seen.add(uri)
+                selected.append(uri)
+
+        # Reserve slots for probe-matched macro crops (<= 2)
+        matched_macros = list(self._macro_rois.get(spec.probe_id, ()))[:MAX_MACRO_ROIS_PER_PROBE]
+        global_cap = max(1, self._max_images - len(matched_macros))
+
+        for mode in spec.required_views:
+            for uri in self._views.get(mode, ()):
+                if len(selected) >= global_cap:
+                    break
+                _append(uri)
+
+        # Fallback to available global views if a specialized diagnostic render wasn't supplied.
+        if not selected:
+            for uri in self.all_uris:
+                if len(selected) >= global_cap:
+                    break
+                _append(uri)
+
+        for m_uri in matched_macros:
+            _append(m_uri)
+
+        if len(selected) > self._max_images:
+            raise ContractValidationError(
+                f"Selected {len(selected)} images for probe '{spec.probe_id}' > {self._max_images}",
+                agent_fix_hint="Ensure JevViewBundle respects Foundary's image=8 quota.",
+            )
+        return selected
+
 
 # -------------------------------------------------------------------
 # Transport protocol
@@ -58,7 +355,7 @@ class JevTransportProtocol(Protocol):
         """Return top-token log-probabilities.
 
         Args:
-            image_uris: URIs to inspection images.
+            image_uris: URIs to inspection images (``<= 8``).
             prompt: Binary Yes/No probe prompt.
 
         Returns:
@@ -74,17 +371,10 @@ class JevTransportProtocol(Protocol):
 
 
 class HttpJevTransport:
-    """HTTP transport for remote VLM logprobs endpoints (e.g. vLLM / OpenAI).
+    """HTTP transport for remote VLM logprobs endpoints (e.g. Foundary vLLM / OpenAI).
 
     Queries OpenAI-compatible ``/v1/chat/completions`` endpoint requesting
     first-token logprobs with ``top_logprobs``.
-
-    Args:
-        endpoint_url: Remote endpoint URL (e.g. ``http://localhost:8000/v1/chat/completions``).
-        model: VLM model name.
-        api_key: Optional API key / bearer token.
-        timeout: Request timeout in seconds.
-        top_logprobs: Number of top logprobs to request (default 5).
     """
 
     def __init__(
@@ -95,6 +385,7 @@ class HttpJevTransport:
         timeout: float = 30.0,
         top_logprobs: int = 5,
         allow_loopback: bool = True,
+        max_images_per_prompt: int = MAX_IMAGES_PER_PROMPT,
     ) -> None:
         self.endpoint_url = endpoint_url
         self.model = model
@@ -102,6 +393,7 @@ class HttpJevTransport:
         self.timeout = float(timeout)
         self.top_logprobs = int(top_logprobs)
         self.allow_loopback = allow_loopback
+        self.max_images_per_prompt = int(max_images_per_prompt)
 
     def query_logprobs(
         self,
@@ -109,6 +401,13 @@ class HttpJevTransport:
         prompt: str,
     ) -> dict[str, float]:
         """Query remote endpoint for top-token logprobs."""
+        if len(image_uris) > self.max_images_per_prompt:
+            raise ContractValidationError(
+                f"HttpJevTransport received {len(image_uris)} images, exceeding Foundary vLLM "
+                f"limit ({self.max_images_per_prompt}).",
+                agent_fix_hint="Route views via JevViewBundle so each probe sends <= 8 images.",
+            )
+
         content: list[dict[str, Any]] = [{"type": "text", "text": prompt}]
         for uri in image_uris:
             content.append({"type": "image_url", "image_url": {"url": uri}})
@@ -158,12 +457,20 @@ class HttpJevTransport:
 
         result_map: dict[str, float] = {}
         if isinstance(logprobs_obj, dict):
-            if "content" in logprobs_obj and isinstance(logprobs_obj["content"], list) and logprobs_obj["content"]:
+            if (
+                "content" in logprobs_obj
+                and isinstance(logprobs_obj["content"], list)
+                and logprobs_obj["content"]
+            ):
                 top_items = logprobs_obj["content"][0].get("top_logprobs", [])
                 for item in top_items:
                     if isinstance(item, dict) and "token" in item and "logprob" in item:
                         result_map[str(item["token"])] = float(item["logprob"])
-            elif "top_logprobs" in logprobs_obj and isinstance(logprobs_obj["top_logprobs"], list) and logprobs_obj["top_logprobs"]:
+            elif (
+                "top_logprobs" in logprobs_obj
+                and isinstance(logprobs_obj["top_logprobs"], list)
+                and logprobs_obj["top_logprobs"]
+            ):
                 top_dict = logprobs_obj["top_logprobs"][0]
                 if isinstance(top_dict, dict):
                     for tok, lp in top_dict.items():
@@ -179,34 +486,92 @@ class HttpJevTransport:
 
 
 # -------------------------------------------------------------------
-# Mock transport for testing
+# Cascade 7B -> 72B transport (RFC 0106)
 # -------------------------------------------------------------------
 
 
-_DEFECT_CATEGORIES: list[DefectCategory] = [
-    "mesh_crumple",
-    "texture_stretch",
-    "seam_tearing",
-    "floating_debris",
-    "anatomical_distortion",
-    "plastic_shading",
-]
+class CascadeJevTransport:
+    """Two-tier cascading transport escalating ambiguous 7B queries to a 72B referee."""
+
+    def __init__(
+        self,
+        lite_transport: JevTransportProtocol,
+        heavy_transport: JevTransportProtocol,
+        *,
+        gray_zone: tuple[float, float] = (0.25, 0.75),
+        temperature: float = 1.5,
+    ) -> None:
+        lo, hi = gray_zone
+        if not (0.0 <= lo <= hi <= 1.0):
+            raise ValueError(f"gray_zone must satisfy 0 <= lo <= hi <= 1; got {gray_zone}")
+        if temperature <= 0.0 or not math.isfinite(temperature):
+            raise ValueError("temperature must be a positive finite float")
+        self._lite = lite_transport
+        self._heavy = heavy_transport
+        self._gray_low = float(lo)
+        self._gray_high = float(hi)
+        self._temperature = float(temperature)
+        self.total_queries: int = 0
+        self.escalated_queries: int = 0
+
+    @property
+    def escalation_rate(self) -> float:
+        """Fraction of queries escalated from lite (7B) to heavy (72B)."""
+        if self.total_queries == 0:
+            return 0.0
+        return self.escalated_queries / self.total_queries
+
+    def query_logprobs(
+        self,
+        image_uris: list[str],
+        prompt: str,
+    ) -> dict[str, float]:
+        """Query lite transport first and escalate to heavy transport if inside gray zone."""
+        self.total_queries += 1
+        lite_lp = self._lite.query_logprobs(image_uris, prompt)
+        z_yes, z_no = _extract_yes_no_logprobs(lite_lp, "cascade_lite")
+        diff = (z_yes - z_no) / self._temperature
+        if diff >= 0.0:
+            prob = 1.0 / (1.0 + math.exp(-diff))
+        else:
+            ez = math.exp(diff)
+            prob = ez / (1.0 + ez)
+
+        if self._gray_low <= prob <= self._gray_high:
+            self.escalated_queries += 1
+            return self._heavy.query_logprobs(image_uris, prompt)
+        return lite_lp
+
+
+# -------------------------------------------------------------------
+# Mock transport for testing (all 13 probes)
+# -------------------------------------------------------------------
+
+_EXTRA_PROBE_MATCHERS: tuple[tuple[DefectCategory, tuple[str, ...]], ...] = (
+    ("quad_pinch_or_bowtie", ("quad pinch", "bowtie", "quad_pinch_or_bowtie")),
+    ("quad_spiral_loop", ("quad spiral", "spiral loop", "quad_spiral_loop")),
+    ("quad_joint_pole", ("quad joint pole", "joint pole", "quad_joint_pole")),
+    (
+        "quad_semantic_flow_mismatch",
+        ("quad semantic flow", "semantic flow mismatch", "quad_semantic_flow_mismatch"),
+    ),
+    (
+        "rig_joint_collapse_or_candy_wrapper",
+        ("rig joint collapse", "candy wrapper", "rig_joint_collapse_or_candy_wrapper"),
+    ),
+    (
+        "rig_clipping_self_penetration",
+        ("rig clipping", "self penetration", "rig_clipping_self_penetration"),
+    ),
+    (
+        "uv_checker_distortion_or_mip_bleed",
+        ("uv checker distortion", "mip bleed", "uv_checker_distortion_or_mip_bleed"),
+    ),
+)
 
 
 class MockJevTransport:
-    """Deterministic test transport returning fake logprobs.
-
-    For defect probes, returns configurable Yes/No logprobs based
-    on per-category severity overrides.  Default behaviour returns
-    a clean asset (No logprob >> Yes logprob).
-
-    Args:
-        defect_overrides: Mapping of category name to severity
-            score in ``[0, 1]``.  Higher severity produces a
-            higher ``Yes`` logprob.
-        raise_on_connect: If ``True``, all queries raise
-            ``ConnectionError`` to simulate network failure.
-    """
+    """Deterministic test transport returning synthetic logprobs for all 13 probes."""
 
     def __init__(
         self,
@@ -215,42 +580,37 @@ class MockJevTransport:
     ) -> None:
         self._overrides = defect_overrides or {}
         self._raise_on_connect = raise_on_connect
+        self.recorded_calls: list[tuple[list[str], str]] = []
 
     def query_logprobs(
         self,
         image_uris: list[str],
         prompt: str,
     ) -> dict[str, float]:
-        """Return synthetic logprobs for a defect probe.
-
-        Raises:
-            ConnectionError: If ``raise_on_connect`` is ``True``.
-        """
+        """Return synthetic logprobs for a defect probe."""
         if self._raise_on_connect:
             raise ConnectionError("Mock connection failure: endpoint unreachable")
 
+        self.recorded_calls.append((list(image_uris), prompt))
         category = self._extract_category(prompt)
         severity = self._overrides.get(category, 0.05)
 
-        # Clamp to avoid log(0)
         severity = max(min(severity, 1.0 - 1e-10), 1e-10)
-
         yes_lp = math.log(severity)
         no_lp = math.log(1.0 - severity)
         return {"Yes": yes_lp, "No": no_lp}
 
     @staticmethod
     def _extract_category(prompt: str) -> str:
-        """Parse probe prompt to identify defect category."""
+        """Parse probe prompt to identify defect category across all 13 probes."""
         prompt_lower = prompt.lower()
-        for cat in _DEFECT_CATEGORIES:
-            # Normalise underscores to spaces for matching
+        for cat, keywords in _EXTRA_PROBE_MATCHERS:
+            if any(kw in prompt_lower for kw in keywords):
+                return cat
+        for cat in BASE_DEFECT_PROBES:
             cat_spaced = cat.replace("_", " ")
-            if cat_spaced in prompt_lower:
+            if cat_spaced in prompt_lower or cat in prompt_lower:
                 return cat
-            if cat in prompt_lower:
-                return cat
-            # Also match word stems: e.g. "crumpl" in "crumpling"
             words = cat.split("_")
             if all(w[:5] in prompt_lower for w in words):
                 return cat
@@ -258,25 +618,34 @@ class MockJevTransport:
 
 
 # -------------------------------------------------------------------
-# Token normalization helpers
+# Token normalization helpers (R1056-F03: unified logsumexp)
 # -------------------------------------------------------------------
 
 _YES_TOKENS = frozenset({"yes", "y", "true"})
 _NO_TOKENS = frozenset({"no", "n", "false"})
 
 
+def _logsumexp(values: Sequence[float]) -> float:
+    """Numerically stable log-sum-exp matching QLoRA training logit aggregation."""
+    m = max(values)
+    if len(values) == 1:
+        return float(m)
+    acc = sum(math.exp(v - m) for v in values)
+    return float(m + math.log(acc))
+
+
 def _extract_yes_no_logprobs(
     logprobs: dict[str, float],
     category: str,
 ) -> tuple[float, float]:
-    """Extract normalized Yes/No log-probabilities from VLM response.
+    """Extract normalized Yes/No log-probabilities via numerically stable ``logsumexp``.
 
-    Normalizes token keys by stripping whitespace and case-folding so
-    that variants like ``" Yes"``, ``"yes"``, ``"NO"`` are matched.
+    Normalizes token keys by stripping whitespace and case-folding so variants like
+    ``" Yes"``, ``"yes"``, ``"Y"`` aggregate probability mass identically to training.
 
     Raises:
         ContractValidationError: If either Yes or No token logprob is
-            missing or non-finite (anti-silent-pass enforcement).
+            missing or non-finite (anti-silent-pass enforcement, NEG-106-01).
     """
     yes_candidates: list[float] = []
     no_candidates: list[float] = []
@@ -306,105 +675,77 @@ def _extract_yes_no_logprobs(
             ),
         )
 
-    return max(yes_candidates), max(no_candidates)
+    return _logsumexp(yes_candidates), _logsumexp(no_candidates)
 
 
 # -------------------------------------------------------------------
-# Visual Jev Critic
+# Visual Jev Critic (base 6 probes, v2.0.0) & QuadJevCritic (13 probes, v2.1.0)
 # -------------------------------------------------------------------
 
 
 class VisualJevCritic:
-    """Calibrated VLM-based 3D asset defect detector.
+    """Calibrated VLM-based 3D asset defect detector with per-probe temperatures."""
 
-    Uses temperature-scaled logprobs from a visual language model
-    to detect 6 categories of 3D asset defects.  Each defect
-    probe is a binary Yes/No question; the first-token logprobs
-    are converted to a calibrated probability via:
-
-    .. math::
-
-        P_{\\text{defect}} = \\frac{e^{z_{\\text{yes}}/T_c}}
-        {e^{z_{\\text{yes}}/T_c} + e^{z_{\\text{no}}/T_c}}
-
-    Severity is then routed to one of:
-    ``accept``, ``auto_remesh``, ``auto_inpaint_texture``,
-    or ``manual_hitl``.
-
-    Args:
-        transport: VLM logprobs transport backend.
-        calibration_temperature: Temperature scaling factor
-            for logprob calibration (default 1.5).
-    """
-
-    DEFECT_PROBES: ClassVar[list[DefectCategory]] = list(_DEFECT_CATEGORIES)
+    DEFECT_PROBES: ClassVar[list[DefectCategory]] = list(BASE_DEFECT_PROBES)
+    REPORT_SCHEMA_VERSION: ClassVar[Literal["2.0.0", "2.1.0"]] = "2.0.0"
 
     SEVERITY_HITL_THRESHOLD: float = 0.7
     SEVERITY_AUTO_THRESHOLD: float = 0.3
     SEVERITY_REPORT_THRESHOLD: float = 0.1
 
     _PROBE_PROMPTS: ClassVar[dict[DefectCategory, str]] = {
-        "mesh_crumple": (
-            "Does this 3D rendered image show mesh crumpling, "
-            "folding, or self-intersection artifacts? "
-            "Answer Yes or No."
-        ),
-        "texture_stretch": (
-            "Does this 3D rendered image show texture "
-            "stretching, distortion, or UV mapping artifacts? "
-            "Answer Yes or No."
-        ),
-        "seam_tearing": (
-            "Does this 3D rendered image show visible seam "
-            "tearing or edge discontinuity artifacts? "
-            "Answer Yes or No."
-        ),
-        "floating_debris": (
-            "Does this 3D rendered image show floating debris, "
-            "disconnected mesh fragments, or stray vertices? "
-            "Answer Yes or No."
-        ),
-        "anatomical_distortion": (
-            "Does this 3D rendered image show anatomical "
-            "distortion such as abnormal proportions, "
-            "missing limbs, or impossible joint angles? "
-            "Answer Yes or No."
-        ),
-        "plastic_shading": (
-            "Does this 3D rendered image show unrealistic "
-            "plastic-like shading or overly smooth specular "
-            "highlights? Answer Yes or No."
-        ),
+        k: v.prompt for k, v in PROBE_REGISTRY.items()
     }
 
     def __init__(
         self,
         transport: JevTransportProtocol,
         calibration_temperature: float = 1.5,
+        *,
+        probe_temperatures: Mapping[str, float] | None = None,
+        calibration_profile: CalibrationProfileV1 | None = None,
+        active_probes: Sequence[DefectCategory] | None = None,
     ) -> None:
         if calibration_temperature <= 0.0 or not math.isfinite(calibration_temperature):
             raise ValueError("calibration_temperature must be a positive finite float")
         self._transport = transport
-        self._tc = calibration_temperature
+        self._tc = float(calibration_temperature)
+        self._probe_temperatures: dict[str, float] = {}
+        if calibration_profile is not None:
+            for k, t_val in calibration_profile.probe_temperatures.items():
+                self._probe_temperatures[str(k)] = float(t_val)
+        if probe_temperatures is not None:
+            for k, t_val in probe_temperatures.items():
+                if t_val <= 0.0 or not math.isfinite(t_val):
+                    raise ValueError(f"probe_temperature for '{k}' must be positive finite")
+                self._probe_temperatures[str(k)] = float(t_val)
+        self._active_probes: list[DefectCategory] = (
+            list(active_probes) if active_probes is not None else list(self.DEFECT_PROBES)
+        )
         self._traceboard_step: int = 0
+
+    @property
+    def active_probes(self) -> tuple[DefectCategory, ...]:
+        """Tuple of defect probes executed by this critic instance."""
+        return tuple(self._active_probes)
+
+    def probe_temperature(self, category: str | None = None) -> float:
+        """Resolve per-probe calibration temperature ``T_{c,k}`` or global fallback."""
+        if category is not None and category in self._probe_temperatures:
+            return self._probe_temperatures[category]
+        return self._tc
 
     def calibrated_probability(
         self,
         z_yes: float,
         z_no: float,
+        *,
+        category: str | None = None,
     ) -> float:
-        """Compute temperature-scaled defect probability.
-
-        Args:
-            z_yes: Log-probability of ``Yes`` token.
-            z_no: Log-probability of ``No`` token.
-
-        Returns:
-            Calibrated probability of defect presence in [0, 1].
-        """
-        # Numerically stable softmax with temperature
-        a = z_yes / self._tc
-        b = z_no / self._tc
+        """Compute temperature-scaled defect probability in ``[0, 1]``."""
+        tc = self.probe_temperature(category)
+        a = z_yes / tc
+        b = z_no / tc
         z_max = max(a, b)
         e_yes = math.exp(a - z_max)
         e_no = math.exp(b - z_max)
@@ -414,36 +755,63 @@ class VisualJevCritic:
         self,
         category: str,
         severity: float,
-    ) -> Literal[
-        "auto_remesh",
-        "auto_inpaint_texture",
-        "manual_hitl",
-        "accept",
-    ]:
-        """Route defect to remediation action by severity.
-
-        Args:
-            category: Defect taxonomy category.
-            severity: Calibrated severity score in [0, 1].
-
-        Returns:
-            Suggested remediation action string.
-        """
+    ) -> SuggestedAction:
+        """Route defect to one of 7 remediation actions by severity and probe spec."""
         if severity >= self.SEVERITY_HITL_THRESHOLD:
             return "manual_hitl"
         if severity < self.SEVERITY_AUTO_THRESHOLD:
             return "accept"
-        # Medium severity: auto-fix based on category
-        if category in ("mesh_crumple", "floating_debris"):
-            return "auto_remesh"
-        if category in (
-            "texture_stretch",
-            "seam_tearing",
-            "plastic_shading",
-        ):
-            return "auto_inpaint_texture"
-        # anatomical_distortion at medium -> HITL
+        spec = _PROBE_REGISTRY_BY_STR.get(category)
+        if spec is not None:
+            return spec.medium_action
         return "manual_hitl"
+
+    def _plan_probe_queries(
+        self,
+        image_uris: list[str],
+        view_bundle: JevViewBundle | Mapping[ViewMode, Sequence[str]] | None,
+    ) -> list[tuple[DefectCategory, list[str], str]]:
+        """Plan per-probe ``(category, <=8 uris, prompt)`` grouped by image prefix for KV cache."""
+        bundle: JevViewBundle | None = None
+        if isinstance(view_bundle, JevViewBundle):
+            bundle = view_bundle
+        elif isinstance(view_bundle, Mapping):
+            bundle = JevViewBundle(views=view_bundle)
+        elif len(image_uris) > MAX_IMAGES_PER_PROMPT:
+            bundle = JevViewBundle.from_flat_uris(image_uris, strict_limit=True)
+
+        planned: list[tuple[DefectCategory, list[str], str]] = []
+        for cat in self._active_probes:
+            spec = PROBE_REGISTRY.get(cat)
+            prompt = (
+                spec.prompt
+                if spec is not None
+                else self._PROBE_PROMPTS.get(
+                    cat, f"Is there a {cat} defect? Answer Yes or No."
+                )
+            )
+            if bundle is not None and spec is not None:
+                uris = bundle.select_for_probe(spec)
+            else:
+                uris = list(image_uris[:MAX_IMAGES_PER_PROMPT])
+            planned.append((cat, uris, prompt))
+
+        # Group queries sharing identical image prefix together to maximize vLLM KV prefix cache.
+        grouped_order: list[tuple[tuple[str, ...], list[tuple[DefectCategory, list[str], str]]]] = []
+        key_to_idx: dict[tuple[str, ...], int] = {}
+        for item in planned:
+            key = tuple(item[1])
+            idx = key_to_idx.get(key)
+            if idx is None:
+                key_to_idx[key] = len(grouped_order)
+                grouped_order.append((key, [item]))
+            else:
+                grouped_order[idx][1].append(item)
+
+        ordered: list[tuple[DefectCategory, list[str], str]] = []
+        for _, bucket in grouped_order:
+            ordered.extend(bucket)
+        return ordered
 
     def evaluate(
         self,
@@ -454,54 +822,24 @@ class VisualJevCritic:
         defect_rois: list[dict[str, Any]] | None = None,
         mesh_vertices: Any | None = None,
         macro_cameras: dict[str, Any] | None = None,
+        view_bundle: JevViewBundle | Mapping[ViewMode, Sequence[str]] | None = None,
     ) -> InspectionReport:
-        """Run all 6 defect probes and assemble a report.
-
-        Args:
-            asset_id: Unique asset identifier.
-            asset_name: Human-readable asset name.
-            image_uris: URIs to rendered inspection images.
-            defect_rois: Optional list of 3D defect ROIs from macro inspection.
-            mesh_vertices: Optional mesh vertices for centroid/extent alignment.
-            macro_cameras: Optional mapping of category to macro CameraPose.
-
-        Returns:
-            :class:`InspectionReport` with defect annotations.
-
-        Raises:
-            BackendUnavailableError: If the transport connection
-                fails (exit code 30).
-            ContractValidationError: If logprob tokens are missing or
-                non-finite (exit code 10).
-        """
+        """Run all active defect probes and assemble an ``InspectionReport``."""
         try:
+            planned = self._plan_probe_queries(image_uris, view_bundle)
             defects: list[DefectAnnotation3D] = []
+            probe_severities: dict[str, float] = {}
+            probe_temps: dict[str, float] = {}
 
-            for i, category in enumerate(self.DEFECT_PROBES):
-                prompt = self._PROBE_PROMPTS.get(
-                    category,
-                    f"Is there a {category} defect? Answer Yes or No.",
-                )
-                logprobs = self._transport.query_logprobs(
-                    image_uris,
-                    prompt,
-                )
-
-                z_yes, z_no = _extract_yes_no_logprobs(
-                    logprobs,
-                    category,
-                )
-                severity = self.calibrated_probability(
-                    z_yes,
-                    z_no,
-                )
+            for i, (category, probe_uris, prompt) in enumerate(planned):
+                logprobs = self._transport.query_logprobs(probe_uris, prompt)
+                z_yes, z_no = _extract_yes_no_logprobs(logprobs, category)
+                severity = self.calibrated_probability(z_yes, z_no, category=category)
+                probe_severities[category] = round(severity, 6)
+                probe_temps[category] = round(self.probe_temperature(category), 6)
 
                 if severity > self.SEVERITY_REPORT_THRESHOLD:
-                    action = self._route_action(
-                        category,
-                        severity,
-                    )
-                    # Calibrate confidence using normalized Shannon entropy
+                    action = self._route_action(category, severity)
                     p = severity
                     if p <= 1e-12 or p >= 1.0 - 1e-12:
                         entropy = 0.0
@@ -510,7 +848,6 @@ class VisualJevCritic:
                     entropy_conf = 1.0 - (entropy / math.log(2.0))
                     confidence = max(0.0, min(1.0, entropy_conf))
 
-                    # 3D ROI alignment with macro inspection
                     center_3d = [0.0, 0.0, 0.0]
                     radius_m = 0.05
                     affected_verts = 0
@@ -532,7 +869,9 @@ class VisualJevCritic:
                         verts_arr = np.asarray(mesh_vertices, dtype=np.float64)
                         if verts_arr.ndim == 2 and verts_arr.shape[0] > 0:
                             center_3d = verts_arr.mean(axis=0).tolist()
-                            radius_m = float(np.max(np.linalg.norm(verts_arr - center_3d, axis=1))) * 0.1
+                            radius_m = (
+                                float(np.max(np.linalg.norm(verts_arr - center_3d, axis=1))) * 0.1
+                            )
                         if macro_cameras and category in macro_cameras:
                             macro_cam = macro_cameras[category]
                     elif macro_cameras and category in macro_cameras:
@@ -540,7 +879,7 @@ class VisualJevCritic:
 
                     defects.append(
                         DefectAnnotation3D(
-                            defect_id=(f"{asset_id}_defect_{i:03d}"),
+                            defect_id=f"{asset_id}_defect_{i:03d}",
                             category=category,
                             severity=round(severity, 6),
                             confidence=round(confidence, 6),
@@ -556,26 +895,23 @@ class VisualJevCritic:
                 d.severity >= 0.8 and d.category == "anatomical_distortion" for d in defects
             ) or any(d.suggested_action == "manual_hitl" for d in defects)
 
-            max_sev = max(
-                (d.severity for d in defects),
-                default=0.0,
-            )
+            max_sev = max((d.severity for d in defects), default=0.0)
             overall = max(0.0, 1.0 - max_sev)
-
-            ts = datetime.datetime.now(
-                datetime.UTC,
-            ).isoformat()
+            ts = datetime.datetime.now(datetime.UTC).isoformat()
 
             report = InspectionReport(
+                schema_version=self.REPORT_SCHEMA_VERSION,
                 asset_id=asset_id,
                 asset_name=asset_name,
                 inspection_timestamp=ts,
                 overall_quality_score=round(overall, 6),
                 defects=defects,
                 requires_hitl=requires_hitl,
+                probe_severities=probe_severities,
+                probe_temperatures=probe_temps,
+                production_eligible=not isinstance(self._transport, MockJevTransport),
             )
 
-            # --- Traceboard instrumentation (low-cardinality tags + explicit step) ---
             step = self._traceboard_step
             self._traceboard_step += 1
             probe = get_probe()
@@ -626,18 +962,19 @@ class VisualJevCritic:
     def _probe_all_severities(
         self,
         image_uris: list[str],
+        *,
+        view_bundle: JevViewBundle | Mapping[ViewMode, Sequence[str]] | None = None,
     ) -> dict[str, float]:
-        """Query all 6 defect probes and return continuous calibrated severities in [0, 1]."""
+        """Query all active defect probes and return continuous calibrated severities in [0, 1]."""
         severities: dict[str, float] = {}
         try:
-            for category in self.DEFECT_PROBES:
-                prompt = self._PROBE_PROMPTS.get(
-                    category,
-                    f"Is there a {category} defect? Answer Yes or No.",
-                )
-                logprobs = self._transport.query_logprobs(image_uris, prompt)
+            planned = self._plan_probe_queries(image_uris, view_bundle)
+            for category, probe_uris, prompt in planned:
+                logprobs = self._transport.query_logprobs(probe_uris, prompt)
                 z_yes, z_no = _extract_yes_no_logprobs(logprobs, category)
-                severities[category] = float(self.calibrated_probability(z_yes, z_no))
+                severities[category] = float(
+                    self.calibrated_probability(z_yes, z_no, category=category)
+                )
         except ConnectionError as exc:
             raise BackendUnavailableError(
                 f"Jev transport connection failed during continuous probe: {exc}",
@@ -645,53 +982,78 @@ class VisualJevCritic:
             ) from exc
         return severities
 
-    def evaluate_hi3deval(
+    def _aggregate_domain_scores(
         self,
-        asset_id: str,
-        image_uris: list[str],
+        severities: Mapping[str, float],
         *,
+        image_uris: list[str],
         prompt: str = "",
+        raise_on_semantic_conn_err: bool = False,
     ) -> dict[str, float]:
-        """Compute Hi3DEval fine-grained sub-dimension scores in ``[0, 1]``."""
-        del asset_id
-        severities = self._probe_all_severities(image_uris)
-        geom = float(
-            max(
-                0.0,
-                1.0
-                - np.mean(
-                    [
-                        severities["mesh_crumple"],
-                        severities["floating_debris"],
-                        severities["anatomical_distortion"],
-                    ]
-                ),
-            )
+        """Dynamically aggregate probe severities by domain (supports 6-probe and 13-probe sets)."""
+        domain_buckets: dict[str, list[float]] = {
+            "geometry": [],
+            "texture": [],
+            "topology": [],
+            "rigging": [],
+        }
+        for cat, sev in severities.items():
+            spec = _PROBE_REGISTRY_BY_STR.get(cat)
+            dom = spec.domain if spec is not None else "geometry"
+            domain_buckets[dom].append(float(sev))
+
+        geom = (
+            float(max(0.0, 1.0 - float(np.mean(domain_buckets["geometry"]))))
+            if domain_buckets["geometry"]
+            else 1.0
         )
-        tex = float(
-            max(
-                0.0,
-                1.0
-                - np.mean(
-                    [
-                        severities["texture_stretch"],
-                        severities["seam_tearing"],
-                        severities["plastic_shading"],
-                    ]
-                ),
-            )
+        tex = (
+            float(max(0.0, 1.0 - float(np.mean(domain_buckets["texture"]))))
+            if domain_buckets["texture"]
+            else 1.0
         )
+        has_topo = bool(domain_buckets["topology"])
+        has_rig = bool(domain_buckets["rigging"])
+        topo = float(max(0.0, 1.0 - float(np.mean(domain_buckets["topology"])))) if has_topo else 1.0
+        rig = float(max(0.0, 1.0 - float(np.mean(domain_buckets["rigging"])))) if has_rig else 1.0
+
         semantic = 0.5 * (geom + tex)
         if prompt.strip():
             try:
                 lp = self._transport.query_logprobs(
-                    image_uris,
+                    list(image_uris[:MAX_IMAGES_PER_PROMPT]),
                     f"Does this rendered 3D asset faithfully depict '{prompt}'? Answer Yes or No.",
                 )
                 z_y, z_n = _extract_yes_no_logprobs(lp, "semantic_alignment")
                 semantic = float(self.calibrated_probability(z_y, z_n))
-            except (ConnectionError, ContractValidationError):
+            except ConnectionError as exc:
+                if raise_on_semantic_conn_err:
+                    raise BackendUnavailableError(
+                        f"Jev transport connection failed on semantic probe: {exc}",
+                        agent_fix_hint="Verify the VLM/Jev endpoint is reachable and responding.",
+                    ) from exc
+            except ContractValidationError:
                 pass
+
+        if has_topo or has_rig:
+            overall = float(
+                max(
+                    0.0,
+                    min(
+                        1.0,
+                        0.25 * geom + 0.20 * tex + 0.25 * topo + 0.15 * rig + 0.15 * semantic,
+                    ),
+                )
+            )
+            return {
+                "geometry": round(geom, 6),
+                "texture": round(tex, 6),
+                "topology": round(topo, 6),
+                "rigging": round(rig, 6),
+                "semantic": round(semantic, 6),
+                "overall": round(overall, 6),
+            }
+
         overall = float(max(0.0, min(1.0, 0.40 * geom + 0.35 * tex + 0.25 * semantic)))
         return {
             "geometry": round(geom, 6),
@@ -700,6 +1062,24 @@ class VisualJevCritic:
             "overall": round(overall, 6),
         }
 
+    def evaluate_hi3deval(
+        self,
+        asset_id: str,
+        image_uris: list[str],
+        *,
+        prompt: str = "",
+        view_bundle: JevViewBundle | Mapping[ViewMode, Sequence[str]] | None = None,
+    ) -> dict[str, float]:
+        """Compute Hi3DEval fine-grained domain scores in ``[0, 1]``."""
+        del asset_id
+        severities = self._probe_all_severities(image_uris, view_bundle=view_bundle)
+        return self._aggregate_domain_scores(
+            severities,
+            image_uris=image_uris,
+            prompt=prompt,
+            raise_on_semantic_conn_err=False,
+        )
+
     def compute_reward_score(
         self,
         asset_id: str,
@@ -707,10 +1087,11 @@ class VisualJevCritic:
         *,
         prompt: str = "",
         weights: dict[str, float] | None = None,
+        view_bundle: JevViewBundle | Mapping[ViewMode, Sequence[str]] | None = None,
     ) -> dict[str, Any]:
         """Compute continuous calibrated RL reward score in ``[0, 1]`` without HITL binarization."""
-        severities = self._probe_all_severities(image_uris)
-        w_map = weights or {cat: 1.0 for cat in self.DEFECT_PROBES}
+        severities = self._probe_all_severities(image_uris, view_bundle=view_bundle)
+        w_map = weights or {cat: 1.0 for cat in self._active_probes}
         total_w = 0.0
         weighted_sev = 0.0
         entropies: list[float] = []
@@ -727,51 +1108,13 @@ class VisualJevCritic:
         worst_sev = max(severities.values(), default=0.0)
         continuous_quality = max(0.0, min(1.0, 1.0 - (0.65 * mean_sev + 0.35 * worst_sev)))
 
-        # Compute Hi3DEval sub-scores cleanly reusing already-probed severities
-        geom = float(
-            max(
-                0.0,
-                1.0
-                - np.mean(
-                    [
-                        severities["mesh_crumple"],
-                        severities["floating_debris"],
-                        severities["anatomical_distortion"],
-                    ]
-                ),
-            )
+        hi3d = self._aggregate_domain_scores(
+            severities,
+            image_uris=image_uris,
+            prompt=prompt,
+            raise_on_semantic_conn_err=True,
         )
-        tex = float(
-            max(
-                0.0,
-                1.0
-                - np.mean(
-                    [
-                        severities["texture_stretch"],
-                        severities["seam_tearing"],
-                        severities["plastic_shading"],
-                    ]
-                ),
-            )
-        )
-        semantic = 0.5 * (geom + tex)
-        if prompt.strip():
-            try:
-                lp = self._transport.query_logprobs(
-                    image_uris,
-                    f"Does this rendered 3D asset faithfully depict '{prompt}'? Answer Yes or No.",
-                )
-                z_y, z_n = _extract_yes_no_logprobs(lp, "semantic_alignment")
-                semantic = float(self.calibrated_probability(z_y, z_n))
-            except ConnectionError as exc:
-                raise BackendUnavailableError(
-                    f"Jev transport connection failed on semantic probe: {exc}",
-                    agent_fix_hint="Verify the VLM/Jev endpoint is reachable and responding.",
-                ) from exc
-            except ContractValidationError:
-                pass
-        hi3d_overall = float(max(0.0, min(1.0, 0.40 * geom + 0.35 * tex + 0.25 * semantic)))
-
+        hi3d_overall = float(hi3d["overall"])
         blended = float(max(0.0, min(1.0, 0.5 * continuous_quality + 0.5 * hi3d_overall)))
         conf = float(np.mean(entropies)) if entropies else 0.0
 
@@ -786,13 +1129,16 @@ class VisualJevCritic:
             "overall_score": round(blended, 6),
             "confidence": round(conf, 6),
             "category_severities": {k: round(v, 6) for k, v in severities.items()},
-            "hi3deval": {
-                "geometry": round(geom, 6),
-                "texture": round(tex, 6),
-                "semantic": round(semantic, 6),
-                "overall": round(hi3d_overall, 6),
-            },
+            "hi3deval": hi3d,
+            "production_eligible": not isinstance(self._transport, MockJevTransport),
         }
+
+
+class QuadJevCritic(VisualJevCritic):
+    """RFC 0105 / 0106 full 13-probe Quad/Rig/UV + appearance calibrated critic (v2.1.0)."""
+
+    DEFECT_PROBES: ClassVar[list[DefectCategory]] = list(ALL_DEFECT_PROBES)
+    REPORT_SCHEMA_VERSION: ClassVar[Literal["2.0.0", "2.1.0"]] = "2.1.0"
 
 
 class EnsembleJevCritic:
@@ -825,12 +1171,9 @@ class EnsembleJevCritic:
         image_uris: list[str],
         *,
         prompt: str = "",
+        view_bundle: JevViewBundle | Mapping[ViewMode, Sequence[str]] | None = None,
     ) -> dict[str, Any]:
-        """Aggregate continuous Jev reward scores across ensemble members.
-
-        Raises:
-            BackendUnavailableError: If every ensemble member is unreachable (ExitCode 30).
-        """
+        """Aggregate continuous Jev reward scores across ensemble members."""
         results: list[dict[str, Any]] = []
         active_weights: list[float] = []
         errors: list[str] = []
@@ -838,7 +1181,10 @@ class EnsembleJevCritic:
         for critic, weight in zip(self._critics, self._weights, strict=True):
             try:
                 res = critic.compute_reward_score(
-                    asset_id=asset_id, image_uris=image_uris, prompt=prompt
+                    asset_id=asset_id,
+                    image_uris=image_uris,
+                    prompt=prompt,
+                    view_bundle=view_bundle,
                 )
                 results.append(res)
                 active_weights.append(weight)
@@ -862,6 +1208,7 @@ class EnsembleJevCritic:
         agg_conf = float(
             sum(w * float(r["confidence"]) for w, r in zip(norm_w, results, strict=True))
         )
+        all_dims = ("geometry", "texture", "semantic", "overall")
         hi3d = {
             dim: round(
                 float(
@@ -872,7 +1219,7 @@ class EnsembleJevCritic:
                 ),
                 6,
             )
-            for dim in ("geometry", "texture", "semantic", "overall")
+            for dim in all_dims
         }
         return {
             "asset_id": asset_id,
@@ -882,4 +1229,5 @@ class EnsembleJevCritic:
             "active_critics": len(results),
             "total_critics": len(self._critics),
             "hi3deval": hi3d,
+            "production_eligible": all(bool(r.get("production_eligible", False)) for r in results),
         }

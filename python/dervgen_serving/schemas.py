@@ -337,6 +337,24 @@ class RigOutputV1(BaseModel):
     fauna_prior: dict[str, Any] | None = None
 
 
+class VisualJevAdapterSpecV1(BaseModel):
+    """RFC 0106 vLLM LoRA critic adapter serving metadata aligned with Foundary recipes."""
+
+    schema_version: Literal["visual_jev_adapter_v1"] = "visual_jev_adapter_v1"
+    adapter_name: str = "visual_jev"
+    base_recipes: tuple[str, ...] = ("qwen2.5-vl-7b", "qwen2.5-vl-72b")
+    max_lora_rank: int = 32
+    max_images_per_prompt: int = 8
+    sampling_preset: str = "visual_jev_logprobs"
+    top_logprobs: int = 5
+    max_tokens: int = 1
+    temperature: float = 0.0
+    calibration_profile_uri: str | None = None
+
+
+VISUAL_JEV_SERVING_METADATA: VisualJevAdapterSpecV1 = VisualJevAdapterSpecV1()
+
+
 def encode_ndarray(arr: np.ndarray) -> dict[str, Any]:
     """Encode a NumPy array as zlib-compressed base64 JSON envelope."""
     contiguous = np.ascontiguousarray(arr)
