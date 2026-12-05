@@ -112,6 +112,18 @@ class UiCausalGroupRecord:
     prompt: str | None = None
     pre_action_screenshot_ref: str | None = None
     post_action_screenshot_ref: str | None = None
+    capture_fidelity: str | None = None
+
+
+HIGH_FIDELITY_CAPTURE_MODES: frozenset[str] = frozenset({"gpu", "native"})
+
+
+def is_high_fidelity_visual_eligible(group: UiCausalGroupRecord) -> bool:
+    """Enforce INV-098-12 + INV-106-08 (NEG-106-06) for Engine E8 visual distillation."""
+    rationale = group.causal_rationale
+    if rationale is None or not rationale.is_golden_sft_eligible():
+        return False
+    return group.capture_fidelity in HIGH_FIDELITY_CAPTURE_MODES
 
 
 @dataclass(frozen=True)
