@@ -15,6 +15,12 @@ Pillars:
 
 from __future__ import annotations
 
+from synapse.metrics.attribution import (
+    TriDomainAttributionResult,
+    TriDomainTrack,
+    attribute_tridomain_failure_to_track,
+    compute_delta_attribution,
+)
 from synapse.metrics.edge_flow import (
     compute_edge_flow_cosine,
     compute_surface_reconstruction_metrics,
@@ -149,6 +155,11 @@ __all__ = [
     "histogram_intersection",
     "light_dir_error_deg",
     "tone_curve_rmse",
+    # attribution (PLAN-0160 PR-160-10)
+    "TriDomainAttributionResult",
+    "TriDomainTrack",
+    "attribute_tridomain_failure_to_track",
+    "compute_delta_attribution",
     # edge_flow (PLAN-0141 PR-141-05)
     "compute_edge_flow_cosine",
     "evaluate_quad_flow_metrics",
