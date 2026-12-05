@@ -1,0 +1,293 @@
+"""RFC 0105 (PLAN-0160 PR-160-12 / DESIGN-0105-03): Five-Track Commercial-Safe QLoRA Recipes.
+
+Defines the orthogonal Tier-C QLoRA adapter recipes sharing `synapse.training.qlora`
+(`NF4QuantizedTensor` + `QLoRALinear`) within single-GPU 16-24 GB budgets:
+- Track A1 (`a1`): `TripoSG` / `TRELLIS` (MIT), <= 4k face native quad sequence (`r=32, alpha=64`)
+- Track A2 (`a2`): `TRELLIS.2` (MIT), > 4k sparse-voxel `4-RoSy` + sizing field (`r=32, alpha=64`)
+- Track B  (`b`):  `Qwen2.5-VL-7B` (Apache-2.0), OODA `CausalRationale` + `mesh_edit_quad_flow` (`r=32, alpha=64`)
+- Track C-Jev (`c_jev`): `Qwen2.5-VL-7B` (Apache-2.0), `max_new_tokens=0` visual critic (`r=32, alpha=64`)
+- Track R  (`r`):  `VAST-AI/UniRig` (MIT), joint-ring-aware auto-rig & skinning (`r=16, alpha=32`)
+- Track U  (`u`):  `TRELLIS` Half-Edge Seam Head (MIT), `seam_edge_mask` Focal-BCE (`r=16, alpha=32`)
+
+Mechanical safety gates:
+- `NEG-105-01`: Strictly forbids non-commercial backbones (`MeshAnything V2`, `hunyuan3d`,
+  `dust3r_sam2`, `composable_human`) in `Tier-C`.
+- `NEG-105-07`: Enforces `>= 30%` Tier-C ground-truth anchor mix ratio prior to training.
+- Zero top-level `torch` import for fast zero-GPU CI importability.
+"""
+
+from __future__ import annotations
+
+import math
+from collections.abc import Sequence
+from dataclasses import dataclass
+from typing import Literal
+
+from pydantic import BaseModel, Field
+
+from synapse.errors import ContractValidationError
+from synapse.training.jev_calibrator import _softplus, sigmoid_stable
+from synapse.training.quad_corpus_ingestor import is_commercial_spdx
+
+__all__ = [
+    "MIN_GROUND_TRUTH_ANCHOR_RATIO",
+    "QUADFORGE_TRACK_RECIPES",
+    "TIER_C_FORBIDDEN_BASE_MODELS",
+    "QuadForgeTrackId",
+    "QuadForgeTrackRecipe",
+    "QuadForgeTrackRunPlan",
+    "QuadForgeTrackTrainer",
+    "compute_focal_bce_seam_loss",
+    "compute_four_rosy_loss",
+    "get_quadforge_track_recipe",
+    "validate_anchor_mix_ratio",
+    "validate_track_commercial_safety",
+]
+
+QuadForgeTrackId = Literal["a1", "a2", "b", "c_jev", "r", "u"]
+
+MIN_GROUND_TRUTH_ANCHOR_RATIO: float = 0.30
+
+TIER_C_FORBIDDEN_BASE_MODELS: frozenset[str] = frozenset(
+    {
+        "meshanything_v2",
+        "meshanything-v2",
+        "meshanythingv2",
+        "hunyuan3d",
+        "dust3r_sam2",
+        "composable_human",
+    }
+)
+
+
+class QuadForgeTrackRecipe(BaseModel):
+    """Canonical QLoRA architecture and supervision specification for one QuadForge track."""
+
+    track_id: QuadForgeTrackId
+    display_name: str
+    base_model_id: str
+    base_model_license: str
+    commercial_allowed: bool = True
+    lora_rank: int = Field(..., ge=4, le=128)
+    lora_alpha: int = Field(..., ge=4, le=256)
+    qlora_block_size: int = Field(default=64, ge=16)
+    target_modules: tuple[str, ...]
+    input_representation: str
+    supervision_objective: str
+    max_faces_limit: int | None = None
+    estimated_vram_gb: float = Field(..., gt=0.0, le=24.0)
+
+
+QUADFORGE_TRACK_RECIPES: dict[QuadForgeTrackId, QuadForgeTrackRecipe] = {
+    "a1": QuadForgeTrackRecipe(
+        track_id="a1",
+        display_name="Track A1: Native <=4k Quad Sequence",
+        base_model_id="VAST-AI/TripoSG",
+        base_model_license="MIT",
+        lora_rank=32,
+        lora_alpha=64,
+        target_modules=("q_proj", "k_proj", "v_proj", "o_proj"),
+        input_representation="local_sdf_pointcloud_le_4096_faces",
+        supervision_objective="quad_polygon_sequence_ce_plus_edge_regularization",
+        max_faces_limit=4096,
+        estimated_vram_gb=14.5,
+    ),
+    "a2": QuadForgeTrackRecipe(
+        track_id="a2",
+        display_name="Track A2: Sparse-Voxel 4-RoSy & Sizing Field",
+        base_model_id="microsoft/TRELLIS.2-large",
+        base_model_license="MIT",
+        lora_rank=32,
+        lora_alpha=64,
+        target_modules=("sparse_attn.q_proj", "sparse_attn.k_proj", "sparse_attn.v_proj", "sparse_attn.o_proj", "rosy_head"),
+        input_representation="sparse_voxel_features_gt_4096_faces",
+        supervision_objective="four_rosy_cosine_plus_sizing_l1_plus_joint_ring_bce",
+        max_faces_limit=None,
+        estimated_vram_gb=18.0,
+    ),
+    "b": QuadForgeTrackRecipe(
+        track_id="b",
+        display_name="Track B: VLM OODA Quad Topology Planner",
+        base_model_id="Qwen/Qwen2.5-VL-7B-Instruct",
+        base_model_license="Apache-2.0",
+        lora_rank=32,
+        lora_alpha=64,
+        target_modules=("visual.merger.mlp", "q_proj", "k_proj", "v_proj", "o_proj"),
+        input_representation="4view_wireframe_heatmap_plus_quaddiag_json",
+        supervision_objective="schema_v3_causal_rationale_sft_plus_undo_dpo",
+        estimated_vram_gb=15.0,
+    ),
+    "c_jev": QuadForgeTrackRecipe(
+        track_id="c_jev",
+        display_name="Track C-Jev: 13-Probe Calibrated Visual Critic",
+        base_model_id="Qwen/Qwen2.5-VL-7B-Instruct",
+        base_model_license="Apache-2.0",
+        lora_rank=32,
+        lora_alpha=64,
+        target_modules=("visual.merger.mlp", "q_proj", "k_proj", "v_proj", "o_proj"),
+        input_representation="jev_view_bundle_le_8_images",
+        supervision_objective="stage_a_logits_bce_to_stage_b_margin_rank_plus_temp_calib",
+        estimated_vram_gb=15.0,
+    ),
+    "r": QuadForgeTrackRecipe(
+        track_id="r",
+        display_name="Track R: Joint-Ring-Aware Auto-Rig & Skinning",
+        base_model_id="VAST-AI/UniRig",
+        base_model_license="MIT",
+        lora_rank=16,
+        lora_alpha=32,
+        target_modules=("joint_cross_attn.q_proj", "joint_cross_attn.k_proj", "joint_cross_attn.v_proj", "skin_head"),
+        input_representation="polymesh_ir_vertices_normals_joint_ring_mask",
+        supervision_objective="hungarian_joint_l2_plus_skin_kl_plus_stress_jacobian",
+        estimated_vram_gb=11.5,
+    ),
+    "u": QuadForgeTrackRecipe(
+        track_id="u",
+        display_name="Track U: Feature-Aware UV Seam Edge Predictor",
+        base_model_id="microsoft/TRELLIS-image-large",
+        base_model_license="MIT",
+        lora_rank=16,
+        lora_alpha=32,
+        target_modules=("halfedge_attn.q_proj", "halfedge_attn.k_proj", "halfedge_attn.v_proj", "seam_mlp"),
+        input_representation="halfedge_dihedral_dual_chord_boundary_lock_mask",
+        supervision_objective="per_edge_seam_mask_focal_bce",
+        estimated_vram_gb=10.5,
+    ),
+}
+
+
+def get_quadforge_track_recipe(track_id: QuadForgeTrackId) -> QuadForgeTrackRecipe:
+    """Return the canonical `QuadForgeTrackRecipe` for `track_id`."""
+    return QUADFORGE_TRACK_RECIPES[track_id]
+
+
+def validate_anchor_mix_ratio(
+    *,
+    anchor_count: int,
+    synthetic_count: int,
+    min_anchor_ratio: float = MIN_GROUND_TRUTH_ANCHOR_RATIO,
+) -> float:
+    """Enforce NEG-105-07: Tier-C ground-truth anchor mix ratio MUST be >= 30%."""
+    if anchor_count < 0 or synthetic_count < 0:
+        raise ContractValidationError("anchor_count and synthetic_count must be >= 0")
+    total = anchor_count + synthetic_count
+    if total == 0:
+        raise ContractValidationError("Dataset batch cannot be empty (0 total samples)")
+    ratio = anchor_count / float(total)
+    if ratio < min_anchor_ratio - 1e-9:
+        raise ContractValidationError(
+            f"NEG-105-07 violation: Tier-C ground-truth anchor mix ratio {ratio:.3f} < "
+            f"required floor {min_anchor_ratio:.2f} (anchor={anchor_count}, synthetic={synthetic_count})",
+            agent_fix_hint=(
+                "Increase Tier-C human-authored ground-truth anchor samples to >= 30% of the "
+                "training mixture before starting QLoRA fine-tuning."
+            ),
+        )
+    return round(ratio, 6)
+
+
+def validate_track_commercial_safety(
+    recipe: QuadForgeTrackRecipe,
+    *,
+    target_tier: Literal["Tier-C", "Tier-R"] = "Tier-C",
+    base_model_override: str | None = None,
+) -> None:
+    """Enforce NEG-105-01: reject MeshAnything V2 and non-commercial models in Tier-C."""
+    model_name = (base_model_override or recipe.base_model_id).strip()
+    norm = model_name.lower().replace(" ", "_")
+    if target_tier == "Tier-C":
+        if any(bad in norm for bad in TIER_C_FORBIDDEN_BASE_MODELS):
+            raise ContractValidationError(
+                f"NEG-105-01 violation: base model {model_name!r} is forbidden in commercial Tier-C "
+                f"(track={recipe.track_id})",
+                agent_fix_hint=(
+                    "Use commercial-safe MIT/Apache-2.0 backbones (TripoSG, TRELLIS/TRELLIS.2, "
+                    "Qwen2.5-VL, UniRig) for Tier-C; restrict MeshAnything V2 to Tier-R."
+                ),
+            )
+        if not recipe.commercial_allowed or not is_commercial_spdx(recipe.base_model_license):
+            raise ContractValidationError(
+                f"NEG-105-01 violation: license {recipe.base_model_license!r} not in Tier-C allowlist"
+            )
+
+
+def compute_four_rosy_loss(
+    pred_angles_rad: Sequence[float],
+    gt_angles_rad: Sequence[float],
+) -> float:
+    """Compute 4-RoSy tangent-field loss `mean(1 - cos(4 * (pred - gt)))` (90-deg invariant)."""
+    if len(pred_angles_rad) != len(gt_angles_rad) or not pred_angles_rad:
+        raise ContractValidationError("pred_angles_rad and gt_angles_rad must be non-empty and equal length")
+    total = 0.0
+    for p, g in zip(pred_angles_rad, gt_angles_rad, strict=True):
+        total += 1.0 - math.cos(4.0 * (float(p) - float(g)))
+    return total / len(pred_angles_rad)
+
+
+def compute_focal_bce_seam_loss(
+    edge_logits: Sequence[float],
+    edge_targets: Sequence[float],
+    *,
+    gamma: float = 2.0,
+) -> float:
+    """Compute Track-U per-edge UV seam mask Focal-BCE loss."""
+    if len(edge_logits) != len(edge_targets) or not edge_logits:
+        raise ContractValidationError("edge_logits and edge_targets must be non-empty and equal length")
+    total = 0.0
+    for z, y in zip(edge_logits, edge_targets, strict=True):
+        zf = float(z)
+        yf = max(0.0, min(1.0, float(y)))
+        bce = _softplus(zf) - yf * zf
+        p = sigmoid_stable(zf)
+        pt = p if yf >= 0.5 else (1.0 - p)
+        focal = ((1.0 - pt) ** gamma) * bce
+        total += focal
+    return total / len(edge_logits)
+
+
+@dataclass(frozen=True)
+class QuadForgeTrackRunPlan:
+    """Validated execution plan ready for Colab / Foundary QLoRA launch."""
+
+    recipe: QuadForgeTrackRecipe
+    target_tier: Literal["Tier-C", "Tier-R"]
+    resolved_base_model: str
+    anchor_mix_ratio: float
+    total_samples: int
+    vram_budget_gb: float
+    fits_vram_budget: bool
+
+
+class QuadForgeTrackTrainer:
+    """Validates commercial safety, >=30% anchor mix, and VRAM fit across all QuadForge tracks."""
+
+    def prepare_run_plan(
+        self,
+        track_id: QuadForgeTrackId,
+        *,
+        anchor_count: int,
+        synthetic_count: int,
+        target_tier: Literal["Tier-C", "Tier-R"] = "Tier-C",
+        base_model_override: str | None = None,
+        vram_budget_gb: float = 24.0,
+    ) -> QuadForgeTrackRunPlan:
+        recipe = get_quadforge_track_recipe(track_id)
+        validate_track_commercial_safety(
+            recipe,
+            target_tier=target_tier,
+            base_model_override=base_model_override,
+        )
+        anchor_ratio = validate_anchor_mix_ratio(
+            anchor_count=anchor_count,
+            synthetic_count=synthetic_count,
+        )
+        resolved = base_model_override or recipe.base_model_id
+        return QuadForgeTrackRunPlan(
+            recipe=recipe,
+            target_tier=target_tier,
+            resolved_base_model=resolved,
+            anchor_mix_ratio=anchor_ratio,
+            total_samples=anchor_count + synthetic_count,
+            vram_budget_gb=vram_budget_gb,
+            fits_vram_budget=recipe.estimated_vram_gb <= vram_budget_gb,
+        )
