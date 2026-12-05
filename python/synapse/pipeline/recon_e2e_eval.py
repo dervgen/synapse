@@ -25,6 +25,7 @@ from synapse.errors import (
     QualityGateError,
     RewardHackingError,
 )
+from synapse.metrics.attribution import compute_delta_attribution
 
 VALID_ORACLE_INJECTIONS: frozenset[str] = frozenset(
     {"none", "stage1_gt", "stage2_gt", "stage3_gt", "stage4_gt"}
@@ -79,41 +80,18 @@ def check_gt_hash_anti_cheat(
     }
 
 
-def compute_delta_attribution(
-    stage_scores: dict[str, float | None],
-    oracle_injected_scores: dict[str, float | None] | None = None,
-) -> dict[str, Any]:
-    """Compute per-stage deficit and optional oracle-injection lift for bottleneck attribution."""
-    stage_deficits: dict[str, float | None] = {}
-    measured: list[tuple[str, float]] = []
-    for stage_name, score in stage_scores.items():
-        if score is None:
-            stage_deficits[stage_name] = None
-        else:
-            deficit = max(0.0, 1.0 - float(score))
-            stage_deficits[stage_name] = round(deficit, 6)
-            measured.append((stage_name, deficit))
-
-    dominant: str | None = None
-    if measured:
-        measured.sort(key=lambda kv: kv[1], reverse=True)
-        dominant = measured[0][0] if measured[0][1] > 1e-6 else None
-
-    injection_deltas: dict[str, float | None] | None = None
-    if oracle_injected_scores is not None:
-        injection_deltas = {}
-        for stage_name, base_val in stage_scores.items():
-            inj_val = oracle_injected_scores.get(stage_name)
-            if base_val is None or inj_val is None:
-                injection_deltas[stage_name] = None
-            else:
-                injection_deltas[stage_name] = round(float(inj_val) - float(base_val), 6)
-
-    return {
-        "stage_deficits": stage_deficits,
-        "dominant_bottleneck_stage": dominant,
-        "oracle_injection_deltas": injection_deltas,
-    }
+# compute_delta_attribution is canonically hosted in Tier-1 `synapse.metrics.attribution`
+# (PLAN-0160 PR-160-10) and re-exported here for 100% backward compatibility.
+__all__ = [
+    "E2EEvalRequest",
+    "VALID_ORACLE_INJECTIONS",
+    "VALID_SUITE_BUCKETS",
+    "check_gt_hash_anti_cheat",
+    "compute_delta_attribution",
+    "render_e2e_html_report",
+    "run_e2e_eval",
+    "sha256_file",
+]
 
 
 @dataclass
