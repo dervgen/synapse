@@ -26,30 +26,30 @@ from synapse.recon.motion_extract import (
 from synapse.recon.retargeting import SMPL22_CANONICAL_ALIASES, normalize_bone_name
 from synapse.recon.types import MocapKinematics
 
-# Additional classic BVH (CMU / LaFAN1 / SFU) aliases on top of SMPL22_CANONICAL_ALIASES.
+# Additional classic BVH (CMU / LaFAN1 / SFU / Bandai Namco / 100STYLE) aliases.
 _BVH_EXTRA_ALIASES: dict[str, tuple[str, ...]] = {
-    "pelvis": ("hips", "hip", "root"),
+    "pelvis": ("hips", "hip", "root", "jointroot"),
     "spine1": ("lowerback", "spine", "abdomen"),
     "spine2": ("spine1", "chest"),
     "spine3": ("spine2", "upperback", "chest2", "thorax"),
     "neck": ("neck", "neck1", "lowerneck"),
     "head": ("head", "upperneck"),
-    "left_collar": ("leftshoulder", "lcollar", "leftclavicle"),
-    "right_collar": ("rightshoulder", "rcollar", "rightclavicle"),
-    "left_shoulder": ("leftarm", "lshldr", "lupperarm"),
-    "right_shoulder": ("rightarm", "rshldr", "rupperarm"),
-    "left_elbow": ("leftforearm", "lforearm"),
-    "right_elbow": ("rightforearm", "rforearm"),
-    "left_wrist": ("lefthand", "lhand"),
-    "right_wrist": ("righthand", "rhand"),
-    "left_hip": ("leftupleg", "lhipjoint", "lthigh", "leftthigh"),
-    "right_hip": ("rightupleg", "rhipjoint", "rthigh", "rightthigh"),
-    "left_knee": ("leftleg", "lshin", "leftshin"),
-    "right_knee": ("rightleg", "rshin", "rightshin"),
-    "left_ankle": ("leftfoot", "lfoot"),
-    "right_ankle": ("rightfoot", "rfoot"),
-    "left_foot": ("lefttoebase", "ltoebase", "lefttoe", "ltoe"),
-    "right_foot": ("righttoebase", "rtoebase", "righttoe", "rtoe"),
+    "left_collar": ("leftshoulder", "lcollar", "leftclavicle", "shoulderl", "claviclel"),
+    "right_collar": ("rightshoulder", "rcollar", "rightclavicle", "shoulderr", "clavicler"),
+    "left_shoulder": ("leftarm", "lshldr", "lupperarm", "upperarml", "arml"),
+    "right_shoulder": ("rightarm", "rshldr", "rupperarm", "upperarmr", "armr"),
+    "left_elbow": ("leftforearm", "lforearm", "lowerarml", "forearml"),
+    "right_elbow": ("rightforearm", "rforearm", "lowerarmr", "forearmr"),
+    "left_wrist": ("lefthand", "lhand", "handl", "wristl"),
+    "right_wrist": ("righthand", "rhand", "handr", "wristr"),
+    "left_hip": ("leftupleg", "lhipjoint", "lthigh", "leftthigh", "upperlegl", "uplegl"),
+    "right_hip": ("rightupleg", "rhipjoint", "rthigh", "rightthigh", "upperlegr", "uplegr"),
+    "left_knee": ("leftleg", "lshin", "leftshin", "lowerlegl", "legl"),
+    "right_knee": ("rightleg", "rshin", "rightshin", "lowerlegr", "legr"),
+    "left_ankle": ("leftfoot", "lfoot", "footl", "anklel"),
+    "right_ankle": ("rightfoot", "rfoot", "footr", "ankler"),
+    "left_foot": ("lefttoebase", "ltoebase", "lefttoe", "ltoe", "toesl", "toel"),
+    "right_foot": ("righttoebase", "rtoebase", "righttoe", "rtoe", "toesr", "toer"),
 }
 
 
@@ -244,10 +244,81 @@ def parse_bvh_file(bvh_path: str | Path) -> tuple[list[BvhJoint], np.ndarray, fl
     return joints, np.asarray(raw_rows, dtype=np.float64), 1.0 / frame_time
 
 
+def _infer_bvh_metre_scale(joints: list[BvhJoint]) -> float:
+    """Orientation-independent metre scale inference for cm (Bandai/LaFAN1), inch (SFU/CMU), or m."""
+    norm_to_idx = {normalize_bone_name(j.name): i for i, j in enumerate(joints)}
+    leg_lengths: list[float] = []
+    for knee_key, ankle_key in (("left_knee", "left_ankle"), ("right_knee", "right_ankle")):
+        k_cands = (
+            normalize_bone_name(knee_key),
+            *SMPL22_CANONICAL_ALIASES.get(knee_key, ()),
+            *_BVH_EXTRA_ALIASES.get(knee_key, ()),
+        )
+        a_cands = (
+            normalize_bone_name(ankle_key),
+            *SMPL22_CANONICAL_ALIASES.get(ankle_key, ()),
+            *_BVH_EXTRA_ALIASES.get(ankle_key, ()),
+        )
+        ki = next((norm_to_idx[al] for al in k_cands if al in norm_to_idx), None)
+        ai = next((norm_to_idx[al] for al in a_cands if al in norm_to_idx), None)
+        if ki is not None and ai is not None:
+            thigh = float(np.linalg.norm(joints[ki].offset))
+            shin = float(np.linalg.norm(joints[ai].offset))
+            if thigh + shin > 1e-4:
+                leg_lengths.append(thigh + shin)
+
+    if leg_lengths:
+        leg = float(np.mean(leg_lengths))
+        if leg > 50.0:
+            return 0.01  # centimetres (LaFAN1 ~85.9 cm, Bandai Namco ~82 cm)
+        if 20.0 <= leg <= 50.0:
+            return 0.0254  # inches (SFU ~32.4 in -> 0.822 m)
+        if 5.0 <= leg < 20.0:
+            return 0.85 / leg  # CMU (~15 units -> ~0.05644 m/unit)
+        return 1.0
+
+    # Fallback: orientation-independent max axis span across X, Y, Z
+    j_count = len(joints)
+    w_rest = np.zeros((j_count, 3), dtype=np.float64)
+    for j_i, jnt in enumerate(joints):
+        off = np.asarray(jnt.offset, dtype=np.float64)
+        w_rest[j_i] = off if jnt.parent < 0 else (w_rest[jnt.parent] + off)
+    max_span = float(max(np.ptp(w_rest[:, 0]), np.ptp(w_rest[:, 1]), np.ptp(w_rest[:, 2])))
+    if max_span > 50.0:
+        return 0.01
+    if max_span > 12.0:
+        return 1.65 / max_span
+    return 1.0
+
+
+def _fk_with_local_translations(
+    local_pos: np.ndarray,
+    local_rots_xyzw: np.ndarray,
+    parents: list[int],
+) -> np.ndarray:
+    """Exact per-frame FK supporting per-frame local translations on both root & child joints."""
+    t_count, j_count, _ = local_pos.shape
+    world_pos = np.zeros((t_count, j_count, 3), dtype=np.float64)
+    world_rot = np.zeros((t_count, j_count, 3, 3), dtype=np.float64)
+
+    for f in range(t_count):
+        for j in range(j_count):
+            rmat = _q_to_mat3(local_rots_xyzw[f, j])
+            p = int(parents[j])
+            if p < 0:
+                world_pos[f, j] = local_pos[f, j]
+                world_rot[f, j] = rmat
+            else:
+                world_pos[f, j] = world_pos[f, p] + world_rot[f, p] @ local_pos[f, j]
+                world_rot[f, j] = world_rot[f, p] @ rmat
+    return world_pos.astype(np.float32)
+
+
 def load_bvh_as_kinematics(
     bvh_path: str | Path,
     *,
     target_fps: float = 30.0,
+    start_frame: int = 0,
     max_frames: int | None = None,
     unit_scale: float | None = None,
     map_to_smpl22: bool = True,
@@ -255,10 +326,12 @@ def load_bvh_as_kinematics(
     """Load a classic ``.bvh`` mocap file into canonical Y-up metre ``MocapKinematics``."""
     joints, frames_raw, src_fps = parse_bvh_file(bvh_path)
 
-    # Subsample cleanly when source mocap is 120fps (CMU) -> 30fps
+    # Subsample cleanly when source mocap is 120fps (CMU / SFU) -> 30fps
     stride = max(1, round(src_fps / max(target_fps, 1.0))) if src_fps > target_fps * 1.35 else 1
     frames = frames_raw[::stride]
     out_fps = src_fps / float(stride)
+    if start_frame > 0 and start_frame < frames.shape[0]:
+        frames = frames[start_frame:]
     if max_frames is not None and max_frames > 0:
         frames = frames[:max_frames]
 
@@ -266,25 +339,12 @@ def load_bvh_as_kinematics(
     j_count = len(joints)
     parents = [j.parent for j in joints]
     raw_rest = np.asarray([j.offset for j in joints], dtype=np.float64)
-
-    # Auto-infer metre scale (CMU=0.05644m/unit or cm=0.01 or m=1.0) from standing skeleton span
-    if unit_scale is None:
-        w_rest = np.zeros((j_count, 3), dtype=np.float64)
-        for j_i, jnt in enumerate(joints):
-            w_rest[j_i] = raw_rest[j_i] if jnt.parent < 0 else (w_rest[jnt.parent] + raw_rest[j_i])
-        y_span = float(np.max(w_rest[:, 1]) - np.min(w_rest[:, 1]))
-        if y_span > 50.0:
-            scale = 0.01  # centimetres -> metres
-        elif y_span > 12.0:
-            scale = 1.65 / y_span  # CMU inch/decimetre units -> ~1.65m adult
-        else:
-            scale = 1.0
-    else:
-        scale = float(unit_scale)
+    scale = float(unit_scale) if unit_scale is not None else _infer_bvh_metre_scale(joints)
 
     rest_m = (raw_rest * scale).astype(np.float32)
     rots = np.zeros((t_count, j_count, 4), dtype=np.float32)
     rots[..., 3] = 1.0
+    local_pos = np.broadcast_to((raw_rest * scale)[None, :, :], (t_count, j_count, 3)).copy()
     root_t = np.zeros((t_count, 3), dtype=np.float32)
 
     for f in range(t_count):
@@ -293,21 +353,29 @@ def load_bvh_as_kinematics(
             c0 = jnt.channel_start
             c1 = c0 + len(jnt.channels)
             seg = row[c0:c1]
-            if jnt.parent < 0:
-                pos = np.array(jnt.offset, dtype=np.float64)
-                for k, ch in enumerate(jnt.channels):
-                    cl = ch.lower()
-                    if cl == "xposition":
-                        pos[0] = float(seg[k])
-                    elif cl == "yposition":
-                        pos[1] = float(seg[k])
-                    elif cl == "zposition":
-                        pos[2] = float(seg[k])
+            has_pos = False
+            pos = np.array(jnt.offset, dtype=np.float64)
+            for k, ch in enumerate(jnt.channels):
+                cl = ch.lower()
+                if cl == "xposition":
+                    pos[0] = float(seg[k])
+                    has_pos = True
+                elif cl == "yposition":
+                    pos[1] = float(seg[k])
+                    has_pos = True
+                elif cl == "zposition":
+                    pos[2] = float(seg[k])
+                    has_pos = True
+            if has_pos:
+                local_pos[f, j_i] = pos * scale
+                if jnt.parent < 0:
+                    root_t[f] = (pos * scale).astype(np.float32)
+            elif jnt.parent < 0:
                 root_t[f] = (pos * scale).astype(np.float32)
             rots[f, j_i] = _euler_channels_to_quat(jnt.channels, seg).astype(np.float32)
 
-    world_pos = forward_kinematics_positions(root_t, rots, parents, rest_m)
-    min_y = float(np.min(world_pos[:, :, 1]))
+    world_pos = _fk_with_local_translations(local_pos, rots, parents)
+    min_y = float(np.percentile(np.min(world_pos[:, :, 1], axis=-1), 5.0))
     root_t[:, 1] -= min_y
     world_pos[:, :, 1] -= min_y
 
@@ -758,13 +826,15 @@ def _map_skeleton_to_smpl22(
     norm_to_idx = {normalize_bone_name(n): i for i, n in enumerate(src_names)}
 
     src_map: list[int] = []
-    for canon in SMPL22_JOINT_NAMES:
+    for j_idx, canon in enumerate(SMPL22_JOINT_NAMES):
         cands = (
             normalize_bone_name(canon),
             *SMPL22_CANONICAL_ALIASES.get(canon, ()),
             *_BVH_EXTRA_ALIASES.get(canon, ()),
         )
-        found = next((norm_to_idx[al] for al in cands if al in norm_to_idx), 0)
+        par_idx = SMPL22_PARENTS[j_idx]
+        fallback = src_map[par_idx] if (par_idx >= 0 and par_idx < len(src_map)) else 0
+        found = next((norm_to_idx[al] for al in cands if al in norm_to_idx), fallback)
         src_map.append(found)
 
     pos_22 = world_pos[:, src_map, :].astype(np.float32)

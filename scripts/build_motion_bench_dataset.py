@@ -79,6 +79,8 @@ GT_CLIP_RECIPES: dict[str, dict[str, Any]] = {
     "A06": {
         "kind": "classic_mocap",
         "preset": "jump_landing",
+        "bvh_file": "SFU05_parkour_roll.bvh",
+        "bvh_start_frame": 60,
         "glb": "Michelle.glb",
         "yaw_deg": 25.0,
         "orbit_deg": 0.0,
@@ -86,6 +88,8 @@ GT_CLIP_RECIPES: dict[str, dict[str, Any]] = {
     "C01": {
         "kind": "classic_mocap",
         "preset": "jog_turn",
+        "bvh_file": "LF03_obstacles_parkour.bvh",
+        "bvh_start_frame": 150,
         "glb": "Soldier.glb",
         "yaw_deg": 25.0,
         "orbit_deg": 0.0,
@@ -93,6 +97,8 @@ GT_CLIP_RECIPES: dict[str, dict[str, Any]] = {
     "C02": {
         "kind": "classic_mocap",
         "preset": "squat_reach",
+        "bvh_file": "SFU06_yoga_balance.bvh",
+        "bvh_start_frame": 90,
         "glb": "Michelle.glb",
         "yaw_deg": 32.0,
         "orbit_deg": 0.0,
@@ -100,6 +106,8 @@ GT_CLIP_RECIPES: dict[str, dict[str, Any]] = {
     "C03": {
         "kind": "classic_mocap",
         "preset": "punch_kick",
+        "bvh_file": "BN02_kick_combo.bvh",
+        "bvh_start_frame": 15,
         "glb": "Soldier.glb",
         "yaw_deg": 22.0,
         "orbit_deg": 0.0,
@@ -115,6 +123,8 @@ GT_CLIP_RECIPES: dict[str, dict[str, Any]] = {
     "E01": {
         "kind": "classic_mocap",
         "preset": "boxing_combo",
+        "bvh_file": "BN01_punch_combo.bvh",
+        "bvh_start_frame": 15,
         "glb": "Soldier.glb",
         "yaw_deg": 28.0,
         "orbit_deg": 0.0,
@@ -122,6 +132,8 @@ GT_CLIP_RECIPES: dict[str, dict[str, Any]] = {
     "E02": {
         "kind": "classic_mocap",
         "preset": "wushu_spinning_kick",
+        "bvh_file": "SFU01_wushu_kicks.bvh",
+        "bvh_start_frame": 120,
         "glb": "Michelle.glb",
         "yaw_deg": 20.0,
         "orbit_deg": 0.0,
@@ -129,6 +141,8 @@ GT_CLIP_RECIPES: dict[str, dict[str, Any]] = {
     "E03": {
         "kind": "classic_mocap",
         "preset": "taichi_cloud_hands",
+        "bvh_file": "SFU03_chinese_dance.bvh",
+        "bvh_start_frame": 90,
         "glb": "Michelle.glb",
         "yaw_deg": 18.0,
         "orbit_deg": 0.0,
@@ -661,11 +675,20 @@ def build_gt_clip(
         return clip, {"clip_id": clip.clip_id, "status": "skipped_non_gt"}
 
     # 1. Obtain exact 3D SMPL-22 GT kinematics (prefer classic BVH -> embedded GLB anim -> classic preset)
-    bvh_candidate = (bvh_dir / f"{clip.clip_id}.bvh") if bvh_dir is not None else None
+    bvh_candidate: Path | None = None
+    if bvh_dir is not None:
+        cands = [bvh_dir / f"{clip.clip_id}.bvh"]
+        bvh_file = recipe.get("bvh_file")
+        if bvh_file:
+            cands.extend([bvh_dir / "raw" / str(bvh_file), bvh_dir / str(bvh_file)])
+        bvh_candidate = next((p for p in cands if p.is_file()), None)
     hero_glb = hero_rigs_dir / str(recipe["glb"])
     if bvh_candidate is not None and bvh_candidate.is_file():
         gt_kin = load_bvh_as_kinematics(
-            bvh_candidate, target_fps=clip.fps, max_frames=clip.frame_count
+            bvh_candidate,
+            target_fps=clip.fps,
+            start_frame=int(recipe.get("bvh_start_frame", 0)),
+            max_frames=clip.frame_count,
         )
         gt_source = f"bvh:{bvh_candidate.name}"
     elif recipe["kind"] == "glb_anim" and hero_glb.is_file():
