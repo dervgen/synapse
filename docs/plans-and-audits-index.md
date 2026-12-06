@@ -38,6 +38,7 @@ stale_after: 2028-11-13T00:00:00Z
 - **ForgeKit 解剖局部精修工具链设计规范**：[DESIGN_FORGEKIT_ANATOMICAL_REFINE_TOOLING.md](DESIGN_FORGEKIT_ANATOMICAL_REFINE_TOOLING.md)
 - **3D 动画引导生成、可微逆向渲染与局部修补双向闭环设计规范 (SYN-RFC-0062)**：[SYN-RFC-0062 规范](SYN-RFC-0062-INVERSE-RENDERING-AND-3D-NEURAL-CLOSED-LOOP.md) · [详细设计](DESIGN_INVERSE_RENDERING_CLOSED_LOOP.md)
 - **质量保障、测试验证机制与行业横向评测基准规范 (SYN-RFC-0063)**：[SYN-RFC-0063 规范](SYN-RFC-0063-TESTING-CORRECTNESS-AND-BENCHMARKS.md) · [详细设计](DESIGN_INDUSTRY_GAP_AND_COMPENSATION.md) · [落地计划 (PLAN-M17-M20)](archive/plans/PLAN-M17-M20-QUALITY-GOVERNANCE-AND-BENCHMARK-LANDING.md)
+- **MotionBench-v1.1 / v2 视频动作矩阵评估与开源数据集接入改进计划**：[PLAN-MOTION-MATRIX-BENCHMARK-V2.md](plans/PLAN-MOTION-MATRIX-BENCHMARK-V2.md)
 - **3D 多视角生成与逆向重建闭环验证计划**：[PLAN-3D-ROUNDTRIP-RECONSTRUCTION-VERIFICATION.md](archive/plans/PLAN-3D-ROUNDTRIP-RECONSTRUCTION-VERIFICATION.md)
 - **Traceboard Python SDK 与 Synapse 可观测性集成 Plan 与落地总结**：[集成计划与落地台账](archive/plans/PLAN-TRACEBOARD-PYTHON-AND-SYNAPSE.md) · [集成架构设计](DESIGN_TRACEBOARD_INTEGRATION.md) · [PR #213 深度评审报告](archive/audits/REVIEW-PR213-TRACEBOARD-INTEGRATION-2026-11.md) · [整改与硬化落地计划](archive/plans/PLAN-TRACEBOARD-REMEDIATION-AND-HARDENING.md)
 - **Google Colab 实验与微调运行环境指南**：[workenv/google-colab/README.md](../workenv/google-colab/README.md)

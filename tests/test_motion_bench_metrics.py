@@ -16,17 +16,22 @@ from synapse.bench.motion_bench import (
     MotionBenchScorecard,
     compare_scorecard_to_baseline,
 )
+from synapse.bench.motion_report import render_motion_bench_html
 from synapse.metrics.motion_fidelity import (
     check_retarget_orientation_sanity,
     compute_gait_phase_correlation,
     compute_joint_geodesic_error_deg,
     compute_motion_composite_score,
+    compute_motion_matrix_rotation_errors,
     compute_mpjpe_pelvis_rigid,
     compute_per_region_pa_mpjpe,
     compute_swing_lift_preservation,
+    compute_world_trajectory_errors,
     evaluate_motion_fidelity,
+    matrices_to_quats_xyzw,
+    quats_xyzw_to_matrices,
 )
-from synapse.recon.motion_extract import _synthesize_oracle_motion
+from synapse.recon.motion_extract import SMPL22_PARENTS, _synthesize_oracle_motion
 
 
 def test_mpjpe_pelvis_rigid_is_rotation_invariant_but_detects_scale_error() -> None:
@@ -249,3 +254,119 @@ def test_scorecard_hard_gates_and_baseline_delta_regression() -> None:
     rep_slip = evaluate_motion_fidelity(gt, fps=30.0, foot_sliding_cm=0.8, gt_joints_3d=gt)
     hard_v = policy.evaluate_clip_hard_gates(rep_slip, clip)
     assert any("foot_sliding_cm" in msg for msg in hard_v)
+
+
+def test_world_trajectory_errors_world_frame_invariant_and_detects_drift() -> None:
+    kin, _ = _synthesize_oracle_motion(60, 30.0, 640, 360)
+    gt = kin.joint_positions.astype(np.float64)
+
+    # Arbitrary world yaw (+55 deg) and origin shift (+3m, 0, -2m): WA-MPJPE / W-MPJPE-first / RTE == 0!
+    ang = math.radians(55.0)
+    rot_y = np.array(
+        [[math.cos(ang), 0.0, math.sin(ang)], [0.0, 1.0, 0.0], [-math.sin(ang), 0.0, math.cos(ang)]]
+    )
+    pred_shifted = gt @ rot_y.T + np.array([3.0, 0.0, -2.0])
+    w_ok = compute_world_trajectory_errors(pred_shifted, gt)
+    assert w_ok["wa_mpjpe_mm"] == pytest.approx(0.0, abs=1e-3)
+    assert w_ok["w_mpjpe_first_mm"] == pytest.approx(0.0, abs=1e-3)
+    assert w_ok["rte_pct"] is not None and w_ok["rte_pct"] == pytest.approx(0.0, abs=1e-3)
+
+    # Progressive linear world drift (0 -> 0.5m along X): W-MPJPE-first catches full drift (>150mm),
+    # while WA-MPJPE catches residual heading/body mismatch (>25mm) and RTE% catches root drift.
+    pred_drift = gt.copy()
+    pred_drift[:, :, 0] += np.linspace(0.0, 0.50, gt.shape[0])[:, None]
+    w_bad = compute_world_trajectory_errors(pred_drift, gt)
+    assert w_bad["wa_mpjpe_mm"] is not None and w_bad["wa_mpjpe_mm"] > 25.0
+    assert w_bad["w_mpjpe_first_mm"] is not None and w_bad["w_mpjpe_first_mm"] > 150.0
+    assert w_bad["rte_pct"] is not None and w_bad["rte_pct"] > 0.5
+
+    # Walking-speed scale error (0.5x world path speed): WA-MPJPE cannot absorb speed error (>200mm)
+    pred_slow = gt.copy()
+    root_delta = gt[:, 0:1, :] - gt[0:1, 0:1, :]
+    pred_slow -= 0.5 * root_delta
+    w_slow = compute_world_trajectory_errors(pred_slow, gt)
+    assert w_slow["wa_mpjpe_mm"] is not None and w_slow["wa_mpjpe_mm"] > 200.0
+    assert w_slow["rte_pct"] is not None and w_slow["rte_pct"] > 10.0
+
+
+def test_motion_matrix_rotation_errors_so3_se3_and_root_local_split() -> None:
+    kin, _ = _synthesize_oracle_motion(24, 30.0, 640, 360)
+    assert kin.joint_rotations_xyzw is not None
+    q_gt = kin.joint_rotations_xyzw.astype(np.float64)
+    r_gt = quats_xyzw_to_matrices(q_gt)
+    assert np.allclose(quats_xyzw_to_matrices(matrices_to_quats_xyzw(r_gt)), r_gt, atol=1e-10)
+
+    # Apply constant 90-deg global yaw offset ONLY to root (joint 0):
+    # local_joint_geodesic, root_rot_err_deg, global_bone_geodesic, angular_vel_err must ALL stay ~0!
+    r_yaw = np.array([[0.0, 0.0, 1.0], [0.0, 1.0, 0.0], [-1.0, 0.0, 0.0]])
+    r_pred = r_gt.copy()
+    r_pred[:, 0] = r_yaw[None, :, :] @ r_pred[:, 0]
+
+    # Wrap as 4x4 SE(3) homogeneous motion matrices to test direct 4x4 input support
+    se3_pred = np.broadcast_to(np.eye(4), (*r_pred.shape[:2], 4, 4)).copy()
+    se3_pred[..., :3, :3] = r_pred
+    se3_gt = np.broadcast_to(np.eye(4), (*r_gt.shape[:2], 4, 4)).copy()
+    se3_gt[..., :3, :3] = r_gt
+
+    res = compute_motion_matrix_rotation_errors(
+        se3_pred, se3_gt, parent_indices=SMPL22_PARENTS, fps=30.0
+    )
+    assert res["local_joint_geodesic_err_deg"] == pytest.approx(0.0, abs=1e-4)
+    assert res["root_rot_err_deg"] == pytest.approx(0.0, abs=1e-4)
+    assert res["global_bone_geodesic_err_deg"] == pytest.approx(0.0, abs=1e-4)
+    assert res["angular_vel_err_deg_s"] == pytest.approx(0.0, abs=1e-4)
+
+    # Perturb joint 4 (left_knee) by 20 deg around X -> caught in local & FK-global & angular vel
+    ang = math.radians(20.0)
+    r_x20 = np.array(
+        [[1.0, 0.0, 0.0], [0.0, math.cos(ang), -math.sin(ang)], [0.0, math.sin(ang), math.cos(ang)]]
+    )
+    r_bad = r_gt.copy()
+    r_bad[12:, 4] = r_bad[12:, 4] @ r_x20
+    res_bad = compute_motion_matrix_rotation_errors(
+        r_bad, r_gt, parent_indices=SMPL22_PARENTS, fps=30.0
+    )
+    assert res_bad["local_joint_geodesic_err_deg"] is not None
+    assert res_bad["local_joint_geodesic_err_deg"] > 0.4
+    assert res_bad["global_bone_geodesic_err_deg"] is not None
+    assert res_bad["global_bone_geodesic_err_deg"] > res_bad["local_joint_geodesic_err_deg"]
+    assert res_bad["angular_vel_err_deg_s"] is not None and res_bad["angular_vel_err_deg_s"] > 0.5
+
+
+def test_rms_jerk_gate_is_enforced_and_radar_marks_missing_axes_na() -> None:
+    kin, _ = _synthesize_oracle_motion(20, 30.0, 640, 360)
+    jittery = kin.joint_positions.astype(np.float64).copy()
+    # Inject high-frequency alternating spike -> massive RMS jerk (> 250 m/s^3)
+    jittery[::2] += 0.05
+    rep = evaluate_motion_fidelity(jittery, fps=30.0, gt_joints_3d=kin.joint_positions)
+    clip = MotionBenchClip(
+        clip_id="A01",
+        name="jitter_test",
+        tier="tier_a_gt",
+        source_type="3d_render_gt",
+        character_rig="Soldier.glb",
+        camera_mode="static",
+        frame_count=20,
+        fps=30.0,
+        has_3d_gt=True,
+    )
+    policy = MotionBenchGatePolicy()
+    violations = policy.evaluate_clip_hard_gates(rep, clip)
+    assert any("rms_jerk_mps3" in msg for msg in violations)
+
+    # Radar chart must show Reprojection (N/A) instead of faking 85 when unmeasured!
+    sc = MotionBenchScorecard(
+        manifest_version="1.0.0",
+        suite_mode="fast",
+        backend="gvhmr",
+        renderer="fulgur",
+        git_sha="test123",
+        timestamp_utc="2026-12-07T00:00:00Z",
+        outcomes=[
+            ClipEvalOutcome(clip_id="A01", clip_name="jitter_test", tier="tier_a_gt", report=rep)
+        ],
+    )
+    sc.recompute_aggregates()
+    html_text = render_motion_bench_html(sc)
+    assert "Reprojection (N/A)" in html_text
+    assert "Reprojection (85)" not in html_text

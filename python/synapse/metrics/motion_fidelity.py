@@ -35,6 +35,9 @@ class MotionFidelityReport:
     reprojection_rmse_px: float | None = None
     silhouette_iou_mean: float | None = None
     w_mpjpe_mm: float | None = None
+    wa_mpjpe_mm: float | None = None
+    w_mpjpe_first_mm: float | None = None
+    rte_pct: float | None = None
     mpjpe_mm: float | None = None
     mpjpe_pelvis_rigid_mm: float | None = None
     pa_mpjpe_mm: float | None = None
@@ -42,6 +45,10 @@ class MotionFidelityReport:
     pa_mpjpe_upper_body_mm: float | None = None
     pa_mpjpe_torso_mm: float | None = None
     joint_geodesic_err_deg: float | None = None
+    local_joint_geodesic_err_deg: float | None = None
+    root_rot_err_deg: float | None = None
+    global_bone_geodesic_err_deg: float | None = None
+    angular_vel_err_deg_s: float | None = None
     per_frame_scale_mean: float | None = None
     scale_abs_err: float | None = None
     gait_ankle_z_corr: float | None = None
@@ -72,6 +79,9 @@ class MotionFidelityReport:
             "reprojection_rmse_px": _r(self.reprojection_rmse_px, 3),
             "silhouette_iou_mean": _r(self.silhouette_iou_mean, 4),
             "w_mpjpe_mm": _r(self.w_mpjpe_mm, 2),
+            "wa_mpjpe_mm": _r(self.wa_mpjpe_mm, 2),
+            "w_mpjpe_first_mm": _r(self.w_mpjpe_first_mm, 2),
+            "rte_pct": _r(self.rte_pct, 3),
             "mpjpe_mm": _r(self.mpjpe_mm, 2),
             "mpjpe_pelvis_rigid_mm": _r(self.mpjpe_pelvis_rigid_mm, 2),
             "pa_mpjpe_mm": _r(self.pa_mpjpe_mm, 2),
@@ -79,6 +89,10 @@ class MotionFidelityReport:
             "pa_mpjpe_upper_body_mm": _r(self.pa_mpjpe_upper_body_mm, 2),
             "pa_mpjpe_torso_mm": _r(self.pa_mpjpe_torso_mm, 2),
             "joint_geodesic_err_deg": _r(self.joint_geodesic_err_deg, 3),
+            "local_joint_geodesic_err_deg": _r(self.local_joint_geodesic_err_deg, 3),
+            "root_rot_err_deg": _r(self.root_rot_err_deg, 3),
+            "global_bone_geodesic_err_deg": _r(self.global_bone_geodesic_err_deg, 3),
+            "angular_vel_err_deg_s": _r(self.angular_vel_err_deg_s, 3),
             "per_frame_scale_mean": _r(self.per_frame_scale_mean, 4),
             "scale_abs_err": _r(self.scale_abs_err, 4),
             "gait_ankle_z_corr": _r(self.gait_ankle_z_corr, 4),
@@ -303,19 +317,289 @@ def compute_per_region_pa_mpjpe(
     return out
 
 
+def quats_xyzw_to_matrices(quats_xyzw: np.ndarray) -> np.ndarray:
+    """Convert ``(..., 4)`` unit quaternions ``(x, y, z, w)`` to ``(..., 3, 3)`` SO(3) matrices."""
+    q = np.asarray(quats_xyzw, dtype=np.float64)
+    if q.ndim < 1 or q.shape[-1] != 4:
+        raise ValueError(f"Expected quaternion array with last dim 4, got shape {q.shape}.")
+    norms = np.linalg.norm(q, axis=-1, keepdims=True)
+    qn = np.where(norms > 1e-12, q / np.maximum(norms, 1e-12), np.array([0.0, 0.0, 0.0, 1.0]))
+    x, y, z, w = qn[..., 0], qn[..., 1], qn[..., 2], qn[..., 3]
+    xx, yy, zz = x * x, y * y, z * z
+    xy, xz, yz = x * y, x * z, y * z
+    xw, yw, zw = x * w, y * w, z * w
+
+    out = np.empty((*q.shape[:-1], 3, 3), dtype=np.float64)
+    out[..., 0, 0] = 1.0 - 2.0 * (yy + zz)
+    out[..., 0, 1] = 2.0 * (xy - zw)
+    out[..., 0, 2] = 2.0 * (xz + yw)
+    out[..., 1, 0] = 2.0 * (xy + zw)
+    out[..., 1, 1] = 1.0 - 2.0 * (xx + zz)
+    out[..., 1, 2] = 2.0 * (yz - xw)
+    out[..., 2, 0] = 2.0 * (xz - yw)
+    out[..., 2, 1] = 2.0 * (yz + xw)
+    out[..., 2, 2] = 1.0 - 2.0 * (xx + yy)
+    return out
+
+
+def matrices_to_quats_xyzw(matrices: np.ndarray) -> np.ndarray:
+    """Convert ``(..., 3, 3)`` SO(3) or ``(..., 4, 4)`` SE(3) arrays to ``(..., 4)`` xyzw quats."""
+    arr = np.asarray(matrices, dtype=np.float64)
+    if arr.ndim < 2 or arr.shape[-2:] not in ((3, 3), (4, 4)):
+        raise ValueError(f"Expected (..., 3, 3) or (..., 4, 4) matrices, got shape {arr.shape}.")
+    rot = arr[..., :3, :3]
+    lead = rot.shape[:-2]
+    flat = rot.reshape(-1, 3, 3)
+    out = np.empty((flat.shape[0], 4), dtype=np.float64)
+
+    for i in range(flat.shape[0]):
+        m = flat[i]
+        tr = float(m[0, 0] + m[1, 1] + m[2, 2])
+        if tr > 0.0:
+            s = math.sqrt(max(tr + 1.0, 1e-15)) * 2.0
+            w = 0.25 * s
+            x = (m[2, 1] - m[1, 2]) / s
+            y = (m[0, 2] - m[2, 0]) / s
+            z = (m[1, 0] - m[0, 1]) / s
+        elif m[0, 0] >= m[1, 1] and m[0, 0] >= m[2, 2]:
+            s = math.sqrt(max(1.0 + m[0, 0] - m[1, 1] - m[2, 2], 1e-15)) * 2.0
+            w = (m[2, 1] - m[1, 2]) / s
+            x = 0.25 * s
+            y = (m[0, 1] + m[1, 0]) / s
+            z = (m[0, 2] + m[2, 0]) / s
+        elif m[1, 1] >= m[2, 2]:
+            s = math.sqrt(max(1.0 + m[1, 1] - m[0, 0] - m[2, 2], 1e-15)) * 2.0
+            w = (m[0, 2] - m[2, 0]) / s
+            x = (m[0, 1] + m[1, 0]) / s
+            y = 0.25 * s
+            z = (m[1, 2] + m[2, 1]) / s
+        else:
+            s = math.sqrt(max(1.0 + m[2, 2] - m[0, 0] - m[1, 1], 1e-15)) * 2.0
+            w = (m[1, 0] - m[0, 1]) / s
+            x = (m[0, 2] + m[2, 0]) / s
+            y = (m[1, 2] + m[2, 1]) / s
+            z = 0.25 * s
+        q = np.array([x, y, z, w], dtype=np.float64)
+        n = float(np.linalg.norm(q))
+        out[i] = q / n if n > 1e-12 else np.array([0.0, 0.0, 0.0, 1.0], dtype=np.float64)
+    return out.reshape(*lead, 4)
+
+
+def _as_so3_matrices(rots: np.ndarray) -> np.ndarray:
+    """Normalize ``(T, J, 4)`` quats, ``(T, J, 3, 3)`` SO(3), or ``(T, J, 4, 4)`` SE(3) to ``(T, J, 3, 3)``."""
+    arr = np.asarray(rots, dtype=np.float64)
+    if arr.ndim == 3 and arr.shape[-1] == 4:
+        return quats_xyzw_to_matrices(arr)
+    if arr.ndim == 4 and arr.shape[-2:] in ((3, 3), (4, 4)):
+        return np.asarray(arr[..., :3, :3], dtype=np.float64)
+    raise ValueError(
+        f"Expected rotation array of shape (T, J, 4), (T, J, 3, 3), or (T, J, 4, 4), got {arr.shape}."
+    )
+
+
+def _so3_geodesic_angles_deg(rot_a: np.ndarray, rot_b: np.ndarray) -> np.ndarray:
+    """Compute elementwise SO(3) geodesic angles (degrees) between ``(..., 3, 3)`` matrices."""
+    trace = np.sum(rot_a * rot_b, axis=(-2, -1))
+    cos_val = np.clip(0.5 * (trace - 1.0), -1.0, 1.0)
+    return np.asarray(np.degrees(np.arccos(cos_val)), dtype=np.float64)
+
+
+def _project_so3(mat3: np.ndarray) -> np.ndarray:
+    """Project a 3x3 matrix onto the nearest proper rotation matrix in SO(3)."""
+    u, _, vt = np.linalg.svd(mat3)
+    rot = u @ vt
+    if float(np.linalg.det(rot)) < 0.0:
+        u[:, -1] *= -1.0
+        rot = u @ vt
+    return np.asarray(rot, dtype=np.float64)
+
+
+def compute_fk_global_rotations(
+    local_rots: np.ndarray,
+    parent_indices: Sequence[int],
+) -> np.ndarray:
+    """Accumulate local ``(T, J, 3, 3)`` (or quat/SE3) rotations along ``parent_indices`` into global SO(3)."""
+    local_m = _as_so3_matrices(local_rots)
+    t_count, j_count = local_m.shape[:2]
+    glob = np.zeros((t_count, j_count, 3, 3), dtype=np.float64)
+    computed = [False] * j_count
+
+    def _resolve(idx: int, stack: set[int]) -> np.ndarray:
+        if computed[idx]:
+            return glob[:, idx]
+        p = int(parent_indices[idx]) if idx < len(parent_indices) else -1
+        if p < 0 or p >= j_count or p == idx or p in stack:
+            glob[:, idx] = local_m[:, idx]
+        else:
+            stack.add(idx)
+            p_rot = _resolve(p, stack)
+            stack.remove(idx)
+            glob[:, idx] = p_rot @ local_m[:, idx]
+        computed[idx] = True
+        return glob[:, idx]
+
+    for j in range(j_count):
+        _resolve(j, set())
+    return glob
+
+
+def compute_world_trajectory_errors(
+    pred_3d: np.ndarray,
+    gt_3d: np.ndarray,
+    *,
+    chunk_size: int = 100,
+    root_index: int = 0,
+    min_path_len_m: float = 0.25,
+) -> dict[str, float | None]:
+    """Compute world-grounded trajectory metrics (GVHMR / WHAM / EMDB standard).
+
+    Returns:
+      - ``wa_mpjpe_mm``: Whole-chunk rigid SE(3)-aligned MPJPE (no scale cheating).
+      - ``w_mpjpe_first_mm``: First-2-frame rigid SE(3)-aligned MPJPE (world drift).
+      - ``rte_pct``: Sequence-rigid-aligned Root Translation Error (% of GT path length),
+        or ``None`` for in-place motions with total root path < ``min_path_len_m``.
+    """
+    p = np.asarray(pred_3d, dtype=np.float64)
+    g = np.asarray(gt_3d, dtype=np.float64)
+    n = min(p.shape[0], g.shape[0])
+    j_count = min(p.shape[1], g.shape[1]) if (p.ndim == 3 and g.ndim == 3) else 0
+    if n < 1 or j_count < 1:
+        return {"wa_mpjpe_mm": 0.0, "w_mpjpe_first_mm": 0.0, "rte_pct": None}
+
+    p = p[:n, :j_count, :]
+    g = g[:n, :j_count, :]
+
+    step = max(int(chunk_size), 2)
+    chunks: list[tuple[int, int]] = []
+    start = 0
+    while start < n:
+        end = min(start + step, n)
+        if chunks and (end - start) < 2:
+            prev_s, _ = chunks[-1]
+            chunks[-1] = (prev_s, end)
+        else:
+            chunks.append((start, end))
+        start = end
+
+    wa_errs: list[float] = []
+    w_first_errs: list[float] = []
+    for s, e in chunks:
+        pc = p[s:e]
+        gc = g[s:e]
+        xp = pc.reshape(-1, 3)
+        yg = gc.reshape(-1, 3)
+        cp = np.mean(xp, axis=0)
+        cg = np.mean(yg, axis=0)
+        rot_wa = _kabsch_rotation(xp - cp, yg - cg)
+        p_wa = (pc - cp) @ rot_wa.T + cg
+        wa_errs.append(float(np.mean(np.linalg.norm(p_wa - gc, axis=-1)) * 1000.0))
+
+        init_k = min(2, e - s)
+        xp0 = pc[:init_k].reshape(-1, 3)
+        yg0 = gc[:init_k].reshape(-1, 3)
+        cp0 = np.mean(xp0, axis=0)
+        cg0 = np.mean(yg0, axis=0)
+        rot_w = _kabsch_rotation(xp0 - cp0, yg0 - cg0)
+        p_w = (pc - cp0) @ rot_w.T + cg0
+        w_first_errs.append(float(np.mean(np.linalg.norm(p_w - gc, axis=-1)) * 1000.0))
+
+    rte_pct: float | None = None
+    if n >= 2 and 0 <= root_index < j_count:
+        g_root = g[:, root_index, :]
+        path_len = float(np.sum(np.linalg.norm(g_root[1:] - g_root[:-1], axis=-1)))
+        if path_len >= min_path_len_m:
+            xp_all = p.reshape(-1, 3)
+            yg_all = g.reshape(-1, 3)
+            cp_all = np.mean(xp_all, axis=0)
+            cg_all = np.mean(yg_all, axis=0)
+            rot_all = _kabsch_rotation(xp_all - cp_all, yg_all - cg_all)
+            p_root_al = (p[:, root_index, :] - cp_all) @ rot_all.T + cg_all
+            mean_root_err_m = float(np.mean(np.linalg.norm(p_root_al - g_root, axis=-1)))
+            rte_pct = 100.0 * mean_root_err_m / path_len
+
+    return {
+        "wa_mpjpe_mm": float(np.mean(wa_errs)),
+        "w_mpjpe_first_mm": float(np.mean(w_first_errs)),
+        "rte_pct": rte_pct,
+    }
+
+
+def compute_motion_matrix_rotation_errors(
+    pred_rots: np.ndarray,
+    gt_rots: np.ndarray,
+    *,
+    parent_indices: Sequence[int] | None = None,
+    fps: float = 30.0,
+) -> dict[str, float | None]:
+    """Evaluate SO(3)/SE(3) motion matrices separated into local, root, FK-global, and angular velocity.
+
+    Accepts ``(T, J, 4)`` xyzw quaternions, ``(T, J, 3, 3)`` rotation matrices, or
+    ``(T, J, 4, 4)`` homogeneous transform matrices.
+    """
+    rp_all = _as_so3_matrices(pred_rots)
+    rg_all = _as_so3_matrices(gt_rots)
+    n = min(rp_all.shape[0], rg_all.shape[0])
+    j = min(rp_all.shape[1], rg_all.shape[1])
+    if n < 1 or j < 1:
+        return {
+            "joint_geodesic_err_deg": 0.0,
+            "local_joint_geodesic_err_deg": 0.0,
+            "root_rot_err_deg": 0.0,
+            "global_bone_geodesic_err_deg": None,
+            "angular_vel_err_deg_s": None,
+        }
+    rp = rp_all[:n, :j]
+    rg = rg_all[:n, :j]
+
+    all_deg = _so3_geodesic_angles_deg(rp, rg)
+    joint_geo = float(np.mean(all_deg))
+    local_geo = float(np.mean(all_deg[:, 1:])) if j > 1 else joint_geo
+
+    # Optimal constant world-frame offset R_offset aligning root orientation sequence: R_offset @ Rp0 ~= Rg0
+    m_root = np.sum(rg[:, 0] @ rp[:, 0].swapaxes(-1, -2), axis=0)
+    r_offset = _project_so3(m_root)
+    rp_root_al = r_offset[None, :, :] @ rp[:, 0]
+    root_err_deg = float(np.mean(_so3_geodesic_angles_deg(rp_root_al, rg[:, 0])))
+
+    global_bone_deg: float | None = None
+    if parent_indices is not None and len(parent_indices) >= j:
+        gp = compute_fk_global_rotations(rp, parent_indices[:j])
+        gg = compute_fk_global_rotations(rg, parent_indices[:j])
+        gp_al = r_offset[None, None, :, :] @ gp
+        global_bone_deg = float(np.mean(_so3_geodesic_angles_deg(gp_al, gg)))
+
+    ang_vel_err: float | None = None
+    if n >= 2:
+        drp = rp[:-1].swapaxes(-1, -2) @ rp[1:]
+        drg = rg[:-1].swapaxes(-1, -2) @ rg[1:]
+        rel_deg = _so3_geodesic_angles_deg(drp, drg)
+        ang_vel_err = float(np.mean(rel_deg) * max(float(fps), 1.0))
+
+    return {
+        "joint_geodesic_err_deg": joint_geo,
+        "local_joint_geodesic_err_deg": local_geo,
+        "root_rot_err_deg": root_err_deg,
+        "global_bone_geodesic_err_deg": global_bone_deg,
+        "angular_vel_err_deg_s": ang_vel_err,
+    }
+
+
 def compute_joint_geodesic_error_deg(
     pred_quats_xyzw: np.ndarray,
     gt_quats_xyzw: np.ndarray,
 ) -> float:
-    """Compute mean SO(3) geodesic rotation angle error (degrees) over ``(T, J, 4)``."""
-    qp = np.asarray(pred_quats_xyzw, dtype=np.float64)
-    qg = np.asarray(gt_quats_xyzw, dtype=np.float64)
-    n = min(qp.shape[0], qg.shape[0])
-    j = min(qp.shape[1], qg.shape[1])
+    """Compute mean SO(3) geodesic rotation angle error (degrees) over ``(T, J, 4)`` or ``(T, J, 3, 3)``."""
+    arr_p = np.asarray(pred_quats_xyzw, dtype=np.float64)
+    arr_g = np.asarray(gt_quats_xyzw, dtype=np.float64)
+    if arr_p.ndim == 4 or arr_g.ndim == 4:
+        res = compute_motion_matrix_rotation_errors(arr_p, arr_g)
+        return float(res["joint_geodesic_err_deg"] or 0.0)
+    n = min(arr_p.shape[0], arr_g.shape[0])
+    j = min(arr_p.shape[1], arr_g.shape[1])
     if n < 1 or j < 1:
         return 0.0
-    qp = qp[:n, :j, :4]
-    qg = qg[:n, :j, :4]
+    qp = arr_p[:n, :j, :4]
+    qg = arr_g[:n, :j, :4]
     qp = qp / np.maximum(np.linalg.norm(qp, axis=-1, keepdims=True), 1e-12)
     qg = qg / np.maximum(np.linalg.norm(qg, axis=-1, keepdims=True), 1e-12)
     abs_dot = np.clip(np.abs(np.sum(qp * qg, axis=-1)), 0.0, 1.0)
@@ -579,14 +863,20 @@ def compute_motion_composite_score(report: MotionFidelityReport) -> float:
 
     pillar_scores: list[tuple[float, float]] = []
 
-    # Pillar 1: 3D geometric accuracy (35%)
+    # Pillar 1: 3D geometric, world-trajectory & SO(3) matrix accuracy (35%)
     p1_items: list[float] = []
     if report.pa_mpjpe_mm is not None:
         p1_items.append(_lower_score(report.pa_mpjpe_mm, 30.0, 120.0))
     if report.mpjpe_pelvis_rigid_mm is not None:
         p1_items.append(_lower_score(report.mpjpe_pelvis_rigid_mm, 40.0, 150.0))
-    if report.joint_geodesic_err_deg is not None:
+    if report.wa_mpjpe_mm is not None:
+        p1_items.append(_lower_score(report.wa_mpjpe_mm, 45.0, 220.0))
+    if report.local_joint_geodesic_err_deg is not None:
+        p1_items.append(_lower_score(report.local_joint_geodesic_err_deg, 6.0, 35.0))
+    elif report.joint_geodesic_err_deg is not None:
         p1_items.append(_lower_score(report.joint_geodesic_err_deg, 8.0, 45.0))
+    if report.root_rot_err_deg is not None:
+        p1_items.append(_lower_score(report.root_rot_err_deg, 6.0, 35.0))
     if report.scale_abs_err is not None:
         p1_items.append(_lower_score(report.scale_abs_err, 0.02, 0.25))
     if p1_items:
@@ -641,6 +931,10 @@ def evaluate_motion_fidelity(
     gt_joints_3d: np.ndarray | None = None,
     pred_quats_xyzw: np.ndarray | None = None,
     gt_quats_xyzw: np.ndarray | None = None,
+    pred_rot_matrices: np.ndarray | None = None,
+    gt_rot_matrices: np.ndarray | None = None,
+    parent_indices: Sequence[int] | None = None,
+    world_chunk_size: int = 100,
     raw_joints_3d: np.ndarray | None = None,
     foot_contacts: np.ndarray | None = None,
     retargeted_joints_3d: np.ndarray | None = None,
@@ -665,13 +959,17 @@ def evaluate_motion_fidelity(
     t_count = int(jp.shape[0]) if jp.ndim == 3 else 0
     mean_acc, rms_jerk = compute_acceleration_jitter(jp, fps=fps)
 
-    w_mpjpe = mpjpe = pa_mpjpe = None
+    w_mpjpe = wa_mpjpe = w_mpjpe_first = rte_pct = mpjpe = pa_mpjpe = None
     mpjpe_rigid = per_frame_scale = scale_err = None
     pa_lower = pa_upper = pa_torso = None
     gait_ankle_corr = gait_knee_corr = None
     if gt_joints_3d is not None:
         gt = np.asarray(gt_joints_3d, dtype=np.float64)
         w_mpjpe, mpjpe, pa_mpjpe = compute_mpjpe_and_pa_mpjpe(jp, gt)
+        world_errs = compute_world_trajectory_errors(jp, gt, chunk_size=world_chunk_size)
+        wa_mpjpe = world_errs["wa_mpjpe_mm"]
+        w_mpjpe_first = world_errs["w_mpjpe_first_mm"]
+        rte_pct = world_errs["rte_pct"]
         mpjpe_rigid, _, per_frame_scale = compute_mpjpe_pelvis_rigid(jp, gt)
         scale_err = abs(per_frame_scale - 1.0)
         regions = compute_per_region_pa_mpjpe(jp, gt)
@@ -684,8 +982,24 @@ def evaluate_motion_fidelity(
             gait_knee_corr = gait["knee_angle_corr_mean"]
 
     geodesic_deg: float | None = None
-    if pred_quats_xyzw is not None and gt_quats_xyzw is not None:
-        geodesic_deg = compute_joint_geodesic_error_deg(pred_quats_xyzw, gt_quats_xyzw)
+    local_geodesic_deg: float | None = None
+    root_rot_deg: float | None = None
+    global_bone_deg: float | None = None
+    ang_vel_deg_s: float | None = None
+    pred_rot_src = pred_rot_matrices if pred_rot_matrices is not None else pred_quats_xyzw
+    gt_rot_src = gt_rot_matrices if gt_rot_matrices is not None else gt_quats_xyzw
+    if pred_rot_src is not None and gt_rot_src is not None:
+        rot_metrics = compute_motion_matrix_rotation_errors(
+            pred_rot_src,
+            gt_rot_src,
+            parent_indices=parent_indices,
+            fps=fps,
+        )
+        geodesic_deg = rot_metrics["joint_geodesic_err_deg"]
+        local_geodesic_deg = rot_metrics["local_joint_geodesic_err_deg"]
+        root_rot_deg = rot_metrics["root_rot_err_deg"]
+        global_bone_deg = rot_metrics["global_bone_geodesic_err_deg"]
+        ang_vel_deg_s = rot_metrics["angular_vel_err_deg_s"]
 
     swing_pres: float | None = None
     if raw_joints_3d is not None and foot_contacts is not None:
@@ -754,6 +1068,9 @@ def evaluate_motion_fidelity(
         reprojection_rmse_px=rmse_px,
         silhouette_iou_mean=sil_iou,
         w_mpjpe_mm=w_mpjpe,
+        wa_mpjpe_mm=wa_mpjpe,
+        w_mpjpe_first_mm=w_mpjpe_first,
+        rte_pct=rte_pct,
         mpjpe_mm=mpjpe,
         mpjpe_pelvis_rigid_mm=mpjpe_rigid,
         pa_mpjpe_mm=pa_mpjpe,
@@ -761,6 +1078,10 @@ def evaluate_motion_fidelity(
         pa_mpjpe_upper_body_mm=pa_upper,
         pa_mpjpe_torso_mm=pa_torso,
         joint_geodesic_err_deg=geodesic_deg,
+        local_joint_geodesic_err_deg=local_geodesic_deg,
+        root_rot_err_deg=root_rot_deg,
+        global_bone_geodesic_err_deg=global_bone_deg,
+        angular_vel_err_deg_s=ang_vel_deg_s,
         per_frame_scale_mean=per_frame_scale,
         scale_abs_err=scale_err,
         gait_ankle_z_corr=gait_ankle_corr,
@@ -785,6 +1106,9 @@ def evaluate_motion_fidelity(
         reprojection_rmse_px=base_report.reprojection_rmse_px,
         silhouette_iou_mean=base_report.silhouette_iou_mean,
         w_mpjpe_mm=base_report.w_mpjpe_mm,
+        wa_mpjpe_mm=base_report.wa_mpjpe_mm,
+        w_mpjpe_first_mm=base_report.w_mpjpe_first_mm,
+        rte_pct=base_report.rte_pct,
         mpjpe_mm=base_report.mpjpe_mm,
         mpjpe_pelvis_rigid_mm=base_report.mpjpe_pelvis_rigid_mm,
         pa_mpjpe_mm=base_report.pa_mpjpe_mm,
@@ -792,6 +1116,10 @@ def evaluate_motion_fidelity(
         pa_mpjpe_upper_body_mm=base_report.pa_mpjpe_upper_body_mm,
         pa_mpjpe_torso_mm=base_report.pa_mpjpe_torso_mm,
         joint_geodesic_err_deg=base_report.joint_geodesic_err_deg,
+        local_joint_geodesic_err_deg=base_report.local_joint_geodesic_err_deg,
+        root_rot_err_deg=base_report.root_rot_err_deg,
+        global_bone_geodesic_err_deg=base_report.global_bone_geodesic_err_deg,
+        angular_vel_err_deg_s=base_report.angular_vel_err_deg_s,
         per_frame_scale_mean=base_report.per_frame_scale_mean,
         scale_abs_err=base_report.scale_abs_err,
         gait_ankle_z_corr=base_report.gait_ankle_z_corr,
@@ -1213,16 +1541,21 @@ __all__ = [
     "check_retarget_orientation_sanity",
     "compute_acceleration_jitter",
     "compute_cross_renderer_parity",
+    "compute_fk_global_rotations",
     "compute_gait_phase_correlation",
     "compute_joint_geodesic_error_deg",
     "compute_motion_composite_score",
+    "compute_motion_matrix_rotation_errors",
     "compute_mpjpe_and_pa_mpjpe",
     "compute_mpjpe_pelvis_rigid",
     "compute_per_region_pa_mpjpe",
     "compute_reprojection_pck",
     "compute_swing_lift_preservation",
+    "compute_world_trajectory_errors",
     "evaluate_motion_fidelity",
     "evaluate_multi_person_fidelity",
     "match_multi_person_tracks",
+    "matrices_to_quats_xyzw",
     "project_joints_to_2d",
+    "quats_xyzw_to_matrices",
 ]

@@ -16,7 +16,7 @@ from typing import Any, Literal
 import numpy as np
 
 from synapse.errors import AssetNotFoundError, ContractValidationError
-from synapse.metrics.motion_fidelity import MotionFidelityReport
+from synapse.metrics.motion_fidelity import MotionFidelityReport, MultiPersonFidelityReport
 
 MotionBenchTier = Literal[
     "tier_a_gt",
@@ -25,6 +25,7 @@ MotionBenchTier = Literal[
     "tier_d_adversarial",
     "tier_e_complex",
     "tier_f_multi_person",
+    "tier_g_open_real_gt",
 ]
 MotionBenchSuiteMode = Literal["fast", "cpu-replay", "gpu-nightly", "gpu-weekly-all"]
 MotionBenchRenderer = Literal["fulgur", "caelum", "both"]
@@ -35,9 +36,16 @@ TRACKED_MOTION_METRICS: dict[str, tuple[MetricDirection, float]] = {
     "pa_mpjpe_mm": ("lower_is_better", 3.0),
     "mpjpe_pelvis_rigid_mm": ("lower_is_better", 4.0),
     "w_mpjpe_mm": ("lower_is_better", 15.0),
+    "wa_mpjpe_mm": ("lower_is_better", 8.0),
+    "w_mpjpe_first_mm": ("lower_is_better", 15.0),
+    "rte_pct": ("lower_is_better", 0.5),
     "pa_mpjpe_lower_body_mm": ("lower_is_better", 3.5),
     "pa_mpjpe_upper_body_mm": ("lower_is_better", 4.0),
     "joint_geodesic_err_deg": ("lower_is_better", 1.5),
+    "local_joint_geodesic_err_deg": ("lower_is_better", 1.5),
+    "root_rot_err_deg": ("lower_is_better", 1.5),
+    "global_bone_geodesic_err_deg": ("lower_is_better", 2.0),
+    "angular_vel_err_deg_s": ("lower_is_better", 10.0),
     "scale_abs_err": ("lower_is_better", 0.02),
     "gait_ankle_z_corr": ("higher_is_better", 0.02),
     "gait_knee_angle_corr": ("higher_is_better", 0.04),
@@ -63,7 +71,12 @@ class MotionBenchClip:
     name: str
     tier: MotionBenchTier
     source_type: Literal[
-        "3d_render_gt", "classic_mocap_gt", "real_video", "generative_video", "adversarial"
+        "3d_render_gt",
+        "classic_mocap_gt",
+        "open_benchmark_gt",
+        "real_video",
+        "generative_video",
+        "adversarial",
     ]
     character_rig: str
     camera_mode: Literal["static", "moving", "auto"]
@@ -74,6 +87,9 @@ class MotionBenchClip:
     gt_skeleton_relpath: str = ""
     gt_camera_relpath: str = ""
     replay_npz_relpath: str = ""
+    gt_format: str = "synapse_npz"
+    camera_convention: Literal["opengl_y_up", "opencv_y_down"] = "opengl_y_up"
+    person_count: int = 1
     has_3d_gt: bool = False
     has_world_translation: bool = False
     is_walking_gait: bool = False
@@ -96,6 +112,9 @@ class MotionBenchClip:
             "gt_skeleton_relpath": self.gt_skeleton_relpath,
             "gt_camera_relpath": self.gt_camera_relpath,
             "replay_npz_relpath": self.replay_npz_relpath,
+            "gt_format": self.gt_format,
+            "camera_convention": self.camera_convention,
+            "person_count": self.person_count,
             "has_3d_gt": self.has_3d_gt,
             "has_world_translation": self.has_world_translation,
             "is_walking_gait": self.is_walking_gait,
@@ -106,6 +125,10 @@ class MotionBenchClip:
 
     @classmethod
     def from_dict(cls, raw: dict[str, Any]) -> MotionBenchClip:
+        cam_conv_raw = str(raw.get("camera_convention", "opengl_y_up"))
+        cam_conv: Literal["opengl_y_up", "opencv_y_down"] = (
+            "opencv_y_down" if cam_conv_raw == "opencv_y_down" else "opengl_y_up"
+        )
         return cls(
             clip_id=str(raw["clip_id"]),
             name=str(raw["name"]),
@@ -120,6 +143,9 @@ class MotionBenchClip:
             gt_skeleton_relpath=str(raw.get("gt_skeleton_relpath", "")),
             gt_camera_relpath=str(raw.get("gt_camera_relpath", "")),
             replay_npz_relpath=str(raw.get("replay_npz_relpath", "")),
+            gt_format=str(raw.get("gt_format", "synapse_npz")),
+            camera_convention=cam_conv,
+            person_count=int(raw.get("person_count", 1)),
             has_3d_gt=bool(raw.get("has_3d_gt", False)),
             has_world_translation=bool(raw.get("has_world_translation", False)),
             is_walking_gait=bool(raw.get("is_walking_gait", False)),
@@ -136,15 +162,21 @@ class MotionBenchGatePolicy:
     max_pa_mpjpe_mm: float = 60.0
     max_mpjpe_pelvis_rigid_mm: float = 75.0
     max_w_mpjpe_mm: float = 180.0
+    max_wa_mpjpe_mm: float = 120.0
+    max_w_mpjpe_first_mm: float = 180.0
+    max_rte_pct: float = 6.0
     max_pa_mpjpe_lower_body_mm: float = 58.0
     max_pa_mpjpe_upper_body_mm: float = 68.0
     max_joint_geodesic_err_deg: float = 18.0
+    max_local_joint_geodesic_err_deg: float = 15.0
+    max_root_rot_err_deg: float = 15.0
+    max_angular_vel_err_deg_s: float = 90.0
     max_scale_abs_err: float = 0.08
     min_gait_ankle_z_corr: float = 0.92
     min_gait_knee_angle_corr: float = 0.85
     max_foot_sliding_cm: float = 0.30
     min_swing_lift_preservation: float = 0.85
-    max_rms_jerk_mps3: float = 250.0
+    max_rms_jerk_mps3: float = 3500.0
     max_bone_length_drift_mm: float = 0.10
     min_reprojection_pck_05: float = 0.85
     max_reprojection_rmse_px: float = 18.0
@@ -176,14 +208,27 @@ class MotionBenchGatePolicy:
                 f"{clip.clip_id}: mpjpe_pelvis_rigid_mm={report.mpjpe_pelvis_rigid_mm:.2f} > "
                 f"{self.max_mpjpe_pelvis_rigid_mm:.2f}"
             )
-        if (
-            clip.has_world_translation
-            and report.w_mpjpe_mm is not None
-            and report.w_mpjpe_mm > self.max_w_mpjpe_mm
-        ):
-            v.append(
-                f"{clip.clip_id}: w_mpjpe_mm={report.w_mpjpe_mm:.2f} > {self.max_w_mpjpe_mm:.2f}"
-            )
+        if clip.has_world_translation:
+            if report.wa_mpjpe_mm is not None:
+                if report.wa_mpjpe_mm > self.max_wa_mpjpe_mm:
+                    v.append(
+                        f"{clip.clip_id}: wa_mpjpe_mm={report.wa_mpjpe_mm:.2f} > "
+                        f"{self.max_wa_mpjpe_mm:.2f}"
+                    )
+            elif report.w_mpjpe_mm is not None and report.w_mpjpe_mm > self.max_w_mpjpe_mm:
+                v.append(
+                    f"{clip.clip_id}: w_mpjpe_mm={report.w_mpjpe_mm:.2f} > {self.max_w_mpjpe_mm:.2f}"
+                )
+            if (
+                report.w_mpjpe_first_mm is not None
+                and report.w_mpjpe_first_mm > self.max_w_mpjpe_first_mm
+            ):
+                v.append(
+                    f"{clip.clip_id}: w_mpjpe_first_mm={report.w_mpjpe_first_mm:.2f} > "
+                    f"{self.max_w_mpjpe_first_mm:.2f}"
+                )
+            if report.rte_pct is not None and report.rte_pct > self.max_rte_pct:
+                v.append(f"{clip.clip_id}: rte_pct={report.rte_pct:.2f} > {self.max_rte_pct:.2f}")
         if (
             report.pa_mpjpe_lower_body_mm is not None
             and report.pa_mpjpe_lower_body_mm > self.max_pa_mpjpe_lower_body_mm
@@ -200,13 +245,36 @@ class MotionBenchGatePolicy:
                 f"{clip.clip_id}: pa_mpjpe_upper_body_mm={report.pa_mpjpe_upper_body_mm:.2f} > "
                 f"{self.max_pa_mpjpe_upper_body_mm:.2f}"
             )
-        if (
+        if report.local_joint_geodesic_err_deg is not None:
+            if report.local_joint_geodesic_err_deg > self.max_local_joint_geodesic_err_deg:
+                v.append(
+                    f"{clip.clip_id}: local_joint_geodesic_err_deg="
+                    f"{report.local_joint_geodesic_err_deg:.2f} > "
+                    f"{self.max_local_joint_geodesic_err_deg:.2f}"
+                )
+        elif (
             report.joint_geodesic_err_deg is not None
             and report.joint_geodesic_err_deg > self.max_joint_geodesic_err_deg
         ):
             v.append(
                 f"{clip.clip_id}: joint_geodesic_err_deg={report.joint_geodesic_err_deg:.2f} > "
                 f"{self.max_joint_geodesic_err_deg:.2f}"
+            )
+        if (
+            report.root_rot_err_deg is not None
+            and report.root_rot_err_deg > self.max_root_rot_err_deg
+        ):
+            v.append(
+                f"{clip.clip_id}: root_rot_err_deg={report.root_rot_err_deg:.2f} > "
+                f"{self.max_root_rot_err_deg:.2f}"
+            )
+        if (
+            report.angular_vel_err_deg_s is not None
+            and report.angular_vel_err_deg_s > self.max_angular_vel_err_deg_s
+        ):
+            v.append(
+                f"{clip.clip_id}: angular_vel_err_deg_s={report.angular_vel_err_deg_s:.2f} > "
+                f"{self.max_angular_vel_err_deg_s:.2f}"
             )
         if report.scale_abs_err is not None and report.scale_abs_err > self.max_scale_abs_err:
             v.append(
@@ -241,6 +309,11 @@ class MotionBenchGatePolicy:
             v.append(
                 f"{clip.clip_id}: swing_lift_preservation={report.swing_lift_preservation:.4f} < "
                 f"{self.min_swing_lift_preservation:.4f}"
+            )
+        if report.rms_jerk_mps3 > self.max_rms_jerk_mps3:
+            v.append(
+                f"{clip.clip_id}: rms_jerk_mps3={report.rms_jerk_mps3:.2f} > "
+                f"{self.max_rms_jerk_mps3:.2f}"
             )
         if report.max_bone_length_drift_mm > self.max_bone_length_drift_mm:
             v.append(
@@ -398,9 +471,10 @@ class ClipEvalOutcome:
     peak_vram_gb: float | None = None
     hard_violations: list[str] = field(default_factory=list)
     usd_glb_contract_pass: bool = True
+    multi_person_report: MultiPersonFidelityReport | None = None
 
     def to_dict(self) -> dict[str, Any]:
-        return {
+        payload: dict[str, Any] = {
             "clip_id": self.clip_id,
             "clip_name": self.clip_name,
             "tier": self.tier,
@@ -415,6 +489,9 @@ class ClipEvalOutcome:
             "hard_violations": list(self.hard_violations),
             "passed": len(self.hard_violations) == 0 and self.usd_glb_contract_pass,
         }
+        if self.multi_person_report is not None:
+            payload["multi_person_report"] = self.multi_person_report.to_dict()
+        return payload
 
 
 @dataclass

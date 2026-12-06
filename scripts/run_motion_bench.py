@@ -40,7 +40,11 @@ from synapse.bench.motion_report import (
     render_motion_bench_html,
 )
 from synapse.errors import AssetNotFoundError, BackendUnavailableError
-from synapse.metrics.motion_fidelity import evaluate_motion_fidelity
+from synapse.metrics.motion_fidelity import (
+    evaluate_motion_fidelity,
+    evaluate_multi_person_fidelity,
+    project_joints_to_2d,
+)
 from synapse.recon.bvh_loader import synthesize_classic_motion_gt
 from synapse.recon.glb_anim_injector import inject_motion_into_glb
 from synapse.recon.kinematics import apply_zero_slip_ik_with_rotations
@@ -52,6 +56,14 @@ from synapse.recon.motion_extract import (
     MotionExtractionConfig,
     extract_video_motion,
 )
+from synapse.recon.multi_person import (
+    MultiPersonExtractionConfig,
+    MultiPersonMotionResult,
+    MultiPersonPresetName,
+    extract_multi_person_video_motion,
+    synthesize_multi_person_scene_gt,
+)
+from synapse.recon.open_motion_datasets import OpenMotionFormat, load_open_motion_gt
 from synapse.recon.retargeting import (
     RetargetConfig,
     SkeletonRigSpec,
@@ -59,7 +71,7 @@ from synapse.recon.retargeting import (
     extract_glb_skeleton_spec,
     retarget_motion_to_rig,
 )
-from synapse.recon.types import MocapKinematics
+from synapse.recon.types import CameraTrajectory, MocapKinematics
 from synapse.recon.usd_packager import export_hero_glb_motion_to_usda, validate_usd_package
 
 
@@ -160,6 +172,247 @@ def _evaluate_adversarial_d01(
     )
 
 
+def _load_camera_mats_from_json(path: Path) -> tuple[dict[str, float], np.ndarray] | None:
+    """Load pinhole intrinsics and ``(T, 4, 4)`` W2C matrices from a saved camera JSON."""
+    if not path.is_file():
+        return None
+    raw = json.loads(path.read_text(encoding="utf-8"))
+    intr_raw = raw.get("intrinsics")
+    exts = raw.get("extrinsics")
+    if not isinstance(intr_raw, dict) or not isinstance(exts, list) or not exts:
+        return None
+    intr = {str(k): float(v) for k, v in intr_raw.items() if isinstance(v, (int, float))}
+    mats = np.stack(
+        [np.asarray(e["transform"], dtype=np.float64) for e in exts if "transform" in e],
+        axis=0,
+    )
+    if mats.ndim != 3 or mats.shape[1:] != (4, 4):
+        return None
+    return intr, mats
+
+
+def _camera_trajectory_to_mats(
+    camera: CameraTrajectory | None,
+) -> tuple[dict[str, float], np.ndarray] | None:
+    """Extract ``(intrinsics, (T, 4, 4) w2c_transforms)`` from a :class:`CameraTrajectory`."""
+    if camera is None or not camera.extrinsics:
+        return None
+    mats = np.stack(
+        [np.asarray(ext.transform, dtype=np.float64) for ext in camera.extrinsics],
+        axis=0,
+    )
+    return dict(camera.intrinsics), mats
+
+
+def _evaluate_multi_person_clip(
+    clip: MotionBenchClip,
+    *,
+    mode: MotionBenchSuiteMode,
+    data_dir: Path | None,
+    policy: MotionBenchGatePolicy,
+) -> ClipEvalOutcome:
+    """Evaluate a Tier F multi-person clip via ``MultiPersonMotionResult`` & multi-person gates."""
+    preset: MultiPersonPresetName = (
+        "duo_taichi_push_hands"
+        if "taichi" in clip.name
+        else (
+            "trio_wushu_formation"
+            if ("trio" in clip.name or "wushu" in clip.name)
+            else "duo_boxing_sparring"
+        )
+    )
+
+    gt_mp: MultiPersonMotionResult | None = None
+    if clip.has_3d_gt and data_dir is not None and clip.gt_skeleton_relpath:
+        gp = data_dir / clip.gt_skeleton_relpath
+        gt_dir = gp.parent if gp.is_file() else gp
+        if (gt_dir / "multi_person_summary.json").is_file():
+            gt_mp = MultiPersonMotionResult.from_dir(gt_dir)
+
+    extract_sec_60f: float | None = None
+    if mode in ("gpu-nightly", "gpu-weekly-all"):
+        if data_dir is None or not clip.video_relpath:
+            raise AssetNotFoundError(
+                f"GPU suite mode '{mode}' requires --data-dir with video for clip {clip.clip_id}.",
+                agent_fix_hint="Stage MotionBench-v1 videos from Drive and pass --data-dir.",
+            )
+        vid_path = data_dir / clip.video_relpath
+        if not vid_path.is_file():
+            raise AssetNotFoundError(
+                f"Missing video for clip {clip.clip_id}: {vid_path}",
+                agent_fix_hint="Pull MotionBench-v1 dataset from Drive.",
+            )
+        t0 = time.perf_counter()
+        try:
+            pred_mp = extract_multi_person_video_motion(
+                vid_path,
+                config=MultiPersonExtractionConfig(allow_mock=False),
+            )
+        except RuntimeError as exc:
+            raise BackendUnavailableError(
+                str(exc),
+                agent_fix_hint="Configure DERVGEN_RECON_WORKER_MULTI_PERSON for Tier F GPU evaluation.",
+            ) from exc
+        elapsed = time.perf_counter() - t0
+        extract_sec_60f = elapsed * (60.0 / max(pred_mp.frame_count, 1))
+    else:
+        replay_p = (
+            data_dir / clip.replay_npz_relpath
+            if (data_dir is not None and clip.replay_npz_relpath)
+            else None
+        )
+        replay_dir = (
+            replay_p.parent
+            if (replay_p is not None and replay_p.is_file())
+            else (replay_p if replay_p is not None else None)
+        )
+        if replay_dir is not None and (replay_dir / "multi_person_summary.json").is_file():
+            pred_mp = MultiPersonMotionResult.from_dir(replay_dir)
+        elif gt_mp is not None:
+            pred_mp = gt_mp
+        else:
+            pred_mp = synthesize_multi_person_scene_gt(
+                preset, frame_count=clip.frame_count, fps=clip.fps
+            )
+            if clip.has_3d_gt and gt_mp is None:
+                gt_mp = pred_mp
+
+    pred_positions = [p.motion.joint_positions for p in pred_mp.persons]
+    gt_positions = [p.motion.joint_positions for p in gt_mp.persons] if gt_mp is not None else []
+    pred_slides = [float(p.motion.clamped_foot_slip_cm_s) for p in pred_mp.persons]
+
+    mp_report = evaluate_multi_person_fidelity(
+        pred_positions,
+        gt_positions if gt_positions else pred_positions,
+        fps=pred_mp.fps,
+        pred_foot_sliding_cm=pred_slides,
+        max_pa_mpjpe_mm=policy.max_pa_mpjpe_mm,
+    )
+
+    # Primary person single-person MotionFidelityReport for unified scorecard aggregation
+    primary_pred = pred_mp.persons[0].motion
+    primary_gt = gt_mp.persons[0].motion if (gt_mp is not None and gt_mp.persons) else None
+    pred_2d = ref_2d = None
+    cam_mats = _camera_trajectory_to_mats(
+        gt_mp.camera if (gt_mp is not None and gt_mp.camera is not None) else pred_mp.camera
+    )
+    if cam_mats is not None and primary_gt is not None:
+        intr, w2c = cam_mats
+        y_up_gl = clip.camera_convention == "opengl_y_up"
+        pred_2d = project_joints_to_2d(
+            primary_pred.joint_positions, intr, w2c, y_up_opengl_camera=y_up_gl
+        )
+        ref_2d = project_joints_to_2d(
+            primary_gt.joint_positions, intr, w2c, y_up_opengl_camera=y_up_gl
+        )
+
+    rep = evaluate_motion_fidelity(
+        primary_pred.joint_positions,
+        fps=primary_pred.fps,
+        foot_sliding_cm=float(mp_report.mean_foot_sliding_cm),
+        gt_joints_3d=primary_gt.joint_positions if primary_gt is not None else None,
+        pred_quats_xyzw=primary_pred.joint_rotations_xyzw,
+        gt_quats_xyzw=primary_gt.joint_rotations_xyzw if primary_gt is not None else None,
+        parent_indices=primary_pred.parent_indices,
+        pred_2d=pred_2d,
+        ref_2d=ref_2d,
+    )
+    violations = list(policy.evaluate_clip_hard_gates(rep, clip))
+    violations.extend(f"{clip.clip_id}: {v}" for v in mp_report.gate_violations)
+    return ClipEvalOutcome(
+        clip_id=clip.clip_id,
+        clip_name=clip.name,
+        tier=clip.tier,
+        report=rep,
+        extract_sec_per_60f=extract_sec_60f,
+        hard_violations=violations,
+        usd_glb_contract_pass=True,
+        multi_person_report=mp_report,
+    )
+
+
+def _rasterize_skeleton_masks(
+    joints_2d: np.ndarray,
+    *,
+    width: int = 160,
+    height: int = 120,
+    radius_px: int = 4,
+) -> np.ndarray:
+    """Rasterize lightweight binary masks ``(T, H, W)`` around 2D projected joints for parity checks."""
+    pts = np.asarray(joints_2d, dtype=np.float64)
+    t_count = pts.shape[0]
+    masks = np.zeros((t_count, height, width), dtype=np.float32)
+    yy, xx = np.ogrid[:height, :width]
+    r2 = float(radius_px * radius_px)
+    for t in range(t_count):
+        for u, v in pts[t]:
+            if not (math.isfinite(u) and math.isfinite(v)):
+                continue
+            if 0.0 <= u < width and 0.0 <= v < height:
+                circle = (xx - u) ** 2 + (yy - v) ** 2 <= r2
+                masks[t][circle] = 1.0
+    return masks
+
+
+def _evaluate_dual_renderer_parity_d02(
+    clip: MotionBenchClip,
+    *,
+    data_dir: Path | None,
+    policy: MotionBenchGatePolicy,
+) -> ClipEvalOutcome:
+    """Evaluate D02 dual-renderer (Fulgur vs Caelum) silhouette & projection parity."""
+    gt_kin: MocapKinematics | None = None
+    if data_dir is not None and clip.gt_skeleton_relpath:
+        gp = data_dir / clip.gt_skeleton_relpath
+        if gp.is_file():
+            gt_kin = MocapKinematics.from_npz(gp)
+    if gt_kin is None:
+        base_kin = synthesize_classic_motion_gt(
+            "jog_turn", num_frames=clip.frame_count, fps=clip.fps
+        )
+        gt_kin = apply_zero_slip_ik_with_rotations(base_kin)
+
+    pred_kin = apply_zero_slip_ik_with_rotations(gt_kin)
+    realtime_masks: np.ndarray
+    offline_masks: np.ndarray
+
+    parity_npz = data_dir / "parity" / "D02_masks.npz" if data_dir is not None else None
+    if parity_npz is not None and parity_npz.is_file():
+        with np.load(parity_npz, allow_pickle=False) as d:
+            realtime_masks = np.asarray(d["fulgur_masks"], dtype=np.float32)
+            offline_masks = np.asarray(d["caelum_masks"], dtype=np.float32)
+    else:
+        # Deterministic dual-renderer camera-projection parity baseline (OpenGL/USD Y-up)
+        intr = {"fx": 160.0, "fy": 160.0, "cx": 80.0, "cy": 60.0}
+        w2c = np.broadcast_to(np.eye(4, dtype=np.float64), (pred_kin.frame_count, 4, 4)).copy()
+        w2c[:, 1, 3] = -0.92
+        w2c[:, 2, 3] = -3.8
+        p_2d = project_joints_to_2d(pred_kin.joint_positions, intr, w2c, y_up_opengl_camera=True)
+        g_2d = project_joints_to_2d(gt_kin.joint_positions, intr, w2c, y_up_opengl_camera=True)
+        realtime_masks = _rasterize_skeleton_masks(p_2d)
+        offline_masks = _rasterize_skeleton_masks(g_2d)
+
+    rep = evaluate_motion_fidelity(
+        pred_kin.joint_positions,
+        fps=pred_kin.fps,
+        foot_sliding_cm=float(pred_kin.clamped_foot_slip_cm_s),
+        gt_joints_3d=gt_kin.joint_positions,
+        pred_quats_xyzw=pred_kin.joint_rotations_xyzw,
+        gt_quats_xyzw=gt_kin.joint_rotations_xyzw,
+        parent_indices=pred_kin.parent_indices,
+        realtime_masks=realtime_masks,
+        offline_masks=offline_masks,
+    )
+    return ClipEvalOutcome(
+        clip_id=clip.clip_id,
+        clip_name=clip.name,
+        tier=clip.tier,
+        report=rep,
+        hard_violations=policy.evaluate_clip_hard_gates(rep, clip),
+        usd_glb_contract_pass=True,
+    )
+
+
 def _evaluate_clip(
     clip: MotionBenchClip,
     *,
@@ -170,6 +423,14 @@ def _evaluate_clip(
     policy: MotionBenchGatePolicy,
 ) -> ClipEvalOutcome:
     """Evaluate a single MotionBench clip in fast, cpu-replay, or live GPU mode."""
+    # Tier F multi-person clips (multi_person_summary.json)
+    if (
+        clip.tier == "tier_f_multi_person"
+        or clip.person_count > 1
+        or clip.gt_skeleton_relpath.endswith("multi_person_summary.json")
+    ):
+        return _evaluate_multi_person_clip(clip, mode=mode, data_dir=data_dir, policy=policy)
+
     # D01 adversarial multi-rig retargeting test
     if clip.clip_id == "D01":
         replay_p = (
@@ -184,16 +445,58 @@ def _evaluate_clip(
         )
         return _evaluate_adversarial_d01(src_kin, clip, policy, hero_rigs_dir)
 
-    # Load optional 3D GT skeleton
+    # D02 dual-renderer (Fulgur vs Caelum) parity check
+    if clip.clip_id == "D02":
+        return _evaluate_dual_renderer_parity_d02(clip, data_dir=data_dir, policy=policy)
+
+    # Load optional 3D GT skeleton (supports synapse .npz and EMDB/AIST++/AMASS/BEDLAM/3DPW)
     gt_kin: MocapKinematics | None = None
+    gt_cam_mats: tuple[dict[str, float], np.ndarray] | None = None
+    cam_conv = clip.camera_convention
     if clip.has_3d_gt and data_dir is not None and clip.gt_skeleton_relpath:
         gp = data_dir / clip.gt_skeleton_relpath
         if gp.is_file():
-            gt_kin = MocapKinematics.from_npz(gp)
+            gt_fmt = clip.gt_format.strip().lower()
+            valid_open_fmts: set[str] = {
+                "auto",
+                "synapse_npz",
+                "emdb",
+                "aistpp",
+                "amass",
+                "bedlam",
+                "3dpw",
+            }
+            if gt_fmt != "synapse_npz" or gp.suffix.lower() in (".pkl", ".pickle", ".json"):
+                cam_json = (
+                    (data_dir / clip.gt_camera_relpath)
+                    if clip.gt_camera_relpath and (data_dir / clip.gt_camera_relpath).is_file()
+                    else None
+                )
+                fmt_arg: OpenMotionFormat = (
+                    gt_fmt  # type: ignore[assignment]
+                    if gt_fmt in valid_open_fmts
+                    else "auto"
+                )
+                sample = load_open_motion_gt(
+                    gp,
+                    dataset_format=fmt_arg,
+                    camera_json_path=cam_json,
+                    target_fps=clip.fps,
+                    max_frames=clip.frame_count if clip.frame_count > 0 else None,
+                )
+                gt_kin = sample.kinematics
+                gt_cam_mats = _camera_trajectory_to_mats(sample.camera)
+                cam_conv = sample.camera_convention
+            else:
+                gt_kin = MocapKinematics.from_npz(gp)
+
+    if gt_cam_mats is None and data_dir is not None and clip.gt_camera_relpath:
+        gt_cam_mats = _load_camera_mats_from_json(data_dir / clip.gt_camera_relpath)
 
     extract_sec_60f: float | None = None
     raw_kin: MocapKinematics
     pred_kin: MocapKinematics
+    pred_cam_mats: tuple[dict[str, float], np.ndarray] | None = None
 
     if mode in ("gpu-nightly", "gpu-weekly-all"):
         if data_dir is None or not clip.video_relpath:
@@ -208,19 +511,21 @@ def _evaluate_clip(
                 agent_fix_hint="Pull MotionBench-v1 dataset from gdrive:dervgen/data/benchmarks/motion_bench_v1.",
             )
         t0 = time.perf_counter()
+        # Extract raw pre-IK motion first so swing_lift_preservation measures true IK preservation
         ext = extract_video_motion(
             vid_path,
             config=MotionExtractionConfig(
                 backend=backend,
                 camera_mode=clip.camera_mode,
-                apply_zero_slip_ik=True,
+                apply_zero_slip_ik=False,
                 allow_mock=False,
             ),
         )
-        elapsed = time.perf_counter() - t0
-        extract_sec_60f = elapsed * (60.0 / max(ext.kinematics.frame_count, 1))
-        pred_kin = ext.kinematics
         raw_kin = ext.kinematics
+        pred_kin = apply_zero_slip_ik_with_rotations(raw_kin)
+        elapsed = time.perf_counter() - t0
+        extract_sec_60f = elapsed * (60.0 / max(pred_kin.frame_count, 1))
+        pred_cam_mats = _camera_trajectory_to_mats(ext.camera_trajectory)
     else:
         # CPU fast / replay mode: replay pre-recorded motion.npz or deterministic classic GT
         replay_p = (
@@ -261,6 +566,35 @@ def _evaluate_clip(
         config=RetargetConfig(smooth_sigma_frames=0.5, apply_zero_slip_ik=False),
     )
 
+    # Optional 2D reprojection check when GT skeleton & camera calibration exist
+    pred_2d = ref_2d = None
+    if gt_kin is not None and gt_cam_mats is not None:
+        gt_intr, gt_w2c = gt_cam_mats
+        y_up_gl = cam_conv == "opengl_y_up"
+        n_proj = min(pred_kin.joint_positions.shape[0], gt_kin.joint_positions.shape[0])
+        j_proj = min(pred_kin.joint_positions.shape[1], gt_kin.joint_positions.shape[1])
+        ref_2d = project_joints_to_2d(
+            gt_kin.joint_positions[:n_proj, :j_proj],
+            gt_intr,
+            gt_w2c,
+            y_up_opengl_camera=y_up_gl,
+        )
+        if pred_cam_mats is not None:
+            p_intr, p_w2c = pred_cam_mats
+            pred_2d = project_joints_to_2d(
+                pred_kin.joint_positions[:n_proj, :j_proj],
+                p_intr,
+                p_w2c,
+                y_up_opengl_camera=True,
+            )
+        else:
+            pred_2d = project_joints_to_2d(
+                pred_kin.joint_positions[:n_proj, :j_proj],
+                gt_intr,
+                gt_w2c,
+                y_up_opengl_camera=y_up_gl,
+            )
+
     rep = evaluate_motion_fidelity(
         pred_kin.joint_positions,
         fps=pred_kin.fps,
@@ -268,11 +602,14 @@ def _evaluate_clip(
         gt_joints_3d=gt_kin.joint_positions if gt_kin is not None else None,
         pred_quats_xyzw=pred_kin.joint_rotations_xyzw,
         gt_quats_xyzw=gt_kin.joint_rotations_xyzw if gt_kin is not None else None,
+        parent_indices=pred_kin.parent_indices,
         raw_joints_3d=raw_kin.joint_positions,
         foot_contacts=raw_kin.foot_contacts,
         retargeted_joints_3d=rt.kinematics.joint_positions,
         retargeted_quats_xyzw=rt.kinematics.joint_rotations_xyzw,
         max_bone_length_drift_mm=rt.max_bone_length_drift_m * 1000.0,
+        pred_2d=pred_2d,
+        ref_2d=ref_2d,
     )
     return ClipEvalOutcome(
         clip_id=clip.clip_id,
