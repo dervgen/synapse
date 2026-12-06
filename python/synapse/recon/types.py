@@ -7,7 +7,7 @@ and intrinsic material de-lighting.
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import Any
+from typing import Any, cast
 
 import numpy as np
 
@@ -132,18 +132,25 @@ class FootContactInterval:
 
 @dataclass
 class MocapKinematics:
-    """Kinematic motion capture data with foot slip telemetry.
+    """Kinematic motion capture data with joint rotations, root trajectory, and foot slip telemetry.
 
     Attributes:
         frame_count: Number of frames.
         joint_names: List of skeletal joint names.
-        joint_positions: Joint 3D coordinates, shape (T, J, 3).
-        foot_contacts: Per-frame foot contact mask, shape (T, 2).
+        joint_positions: World-space joint 3D coordinates, shape (T, J, 3), Y-up metres.
+        foot_contacts: Per-frame foot contact probability/mask, shape (T, 2) [left, right].
         raw_foot_slip_cm_s: Mean horizontal foot slip speed before IK (cm/s).
         clamped_foot_slip_cm_s: Mean horizontal foot slip speed after IK (cm/s).
         max_foot_slip_cm_s: Peak foot slip speed during stance after IK (cm/s).
         raw_sdf_penetration_mm: Max hand-prop/cloth SDF interpenetration (mm).
         resolved_sdf_penetration_mm: Resolved SDF interpenetration (mm).
+        joint_rotations_xyzw: Local joint rotations as unit quaternions (x, y, z, w), shape (T, J, 4).
+        root_translations: World-space root joint translations, shape (T, 3), Y-up metres.
+        parent_indices: Acyclic parent index per joint (-1 for root), length J.
+        rest_local_positions: Rest-pose local bone offsets from parent, shape (J, 3), metres.
+        fps: Animation sample rate in frames per second.
+        skeleton_convention: Source/target topology identifier (e.g. ``smpl22``, ``mixamo65``, ``humanoid65``).
+        smpl_betas: Optional SMPL/SMPL-X body shape coefficients, shape (B,).
     """
 
     frame_count: int
@@ -157,11 +164,40 @@ class MocapKinematics:
     max_foot_slip_cm_s: float = 0.0
     raw_sdf_penetration_mm: float = 0.0
     resolved_sdf_penetration_mm: float = 0.0
+    joint_rotations_xyzw: np.ndarray | None = None
+    root_translations: np.ndarray | None = None
+    parent_indices: list[int] = field(default_factory=list)
+    rest_local_positions: np.ndarray | None = None
+    fps: float = 30.0
+    skeleton_convention: str = "unknown"
+    smpl_betas: np.ndarray | None = None
 
     def to_telemetry(self) -> dict[str, Any]:
         """Convert kinematics metrics into evaluation telemetry dict."""
+        has_rot = (
+            self.joint_rotations_xyzw is not None
+            and np.asarray(self.joint_rotations_xyzw).ndim == 3
+            and int(np.asarray(self.joint_rotations_xyzw).shape[0]) > 0
+        )
+        joint_count = (
+            len(self.joint_names)
+            if self.joint_names
+            else (
+                int(np.asarray(self.joint_rotations_xyzw).shape[1])
+                if has_rot and self.joint_rotations_xyzw is not None
+                else (
+                    int(np.asarray(self.joint_positions).shape[1])
+                    if np.asarray(self.joint_positions).ndim == 3
+                    else 0
+                )
+            )
+        )
         return {
             "frame_count": self.frame_count,
+            "joint_count": joint_count,
+            "fps": round(float(self.fps), 3),
+            "skeleton_convention": self.skeleton_convention,
+            "has_joint_rotations": has_rot,
             "raw_foot_sliding_cm_per_sec": round(self.raw_foot_slip_cm_s, 3),
             "clamped_foot_sliding_cm_per_sec": round(self.clamped_foot_slip_cm_s, 3),
             "max_foot_slip_cm_per_sec": round(self.max_foot_slip_cm_s, 3),
@@ -169,6 +205,95 @@ class MocapKinematics:
             "resolved_sdf_penetration_mm": round(self.resolved_sdf_penetration_mm, 2),
             "zero_slip_verified": self.clamped_foot_slip_cm_s < 0.3,
         }
+
+    def to_npz(self, path: str | Any) -> Any:
+        """Persist motion kinematics losslessly to a pickle-free ``.npz`` archive."""
+        import json
+        from pathlib import Path
+
+        out = Path(path)
+        out.parent.mkdir(parents=True, exist_ok=True)
+        meta = {
+            "frame_count": int(self.frame_count),
+            "joint_names": list(self.joint_names),
+            "parent_indices": [int(p) for p in self.parent_indices],
+            "fps": float(self.fps),
+            "skeleton_convention": str(self.skeleton_convention),
+            "raw_foot_slip_cm_s": float(self.raw_foot_slip_cm_s),
+            "clamped_foot_slip_cm_s": float(self.clamped_foot_slip_cm_s),
+            "max_foot_slip_cm_s": float(self.max_foot_slip_cm_s),
+            "raw_sdf_penetration_mm": float(self.raw_sdf_penetration_mm),
+            "resolved_sdf_penetration_mm": float(self.resolved_sdf_penetration_mm),
+        }
+        payload: dict[str, np.ndarray] = {
+            "meta_json": np.array(json.dumps(meta), dtype=np.str_),
+            "joint_positions": np.asarray(self.joint_positions, dtype=np.float32),
+            "foot_contacts": np.asarray(self.foot_contacts, dtype=np.float32),
+        }
+        if self.joint_rotations_xyzw is not None:
+            payload["joint_rotations_xyzw"] = np.asarray(
+                self.joint_rotations_xyzw, dtype=np.float32
+            )
+        if self.root_translations is not None:
+            payload["root_translations"] = np.asarray(self.root_translations, dtype=np.float32)
+        if self.rest_local_positions is not None:
+            payload["rest_local_positions"] = np.asarray(
+                self.rest_local_positions, dtype=np.float32
+            )
+        if self.smpl_betas is not None:
+            payload["smpl_betas"] = np.asarray(self.smpl_betas, dtype=np.float32)
+        cast(Any, np.savez_compressed)(str(out), **payload)
+        return out
+
+    @classmethod
+    def from_npz(cls, path: str | Any) -> MocapKinematics:
+        """Load :class:`MocapKinematics` from a pickle-free ``.npz`` archive."""
+        import json
+        from pathlib import Path
+
+        p = Path(path)
+        with np.load(str(p), allow_pickle=False) as data:
+            meta = json.loads(str(data["meta_json"].item()))
+            jp = np.asarray(data["joint_positions"], dtype=np.float32)
+            fc = np.asarray(data["foot_contacts"], dtype=np.float32)
+            rot = (
+                np.asarray(data["joint_rotations_xyzw"], dtype=np.float32)
+                if "joint_rotations_xyzw" in data
+                else None
+            )
+            rt = (
+                np.asarray(data["root_translations"], dtype=np.float32)
+                if "root_translations" in data
+                else None
+            )
+            rest = (
+                np.asarray(data["rest_local_positions"], dtype=np.float32)
+                if "rest_local_positions" in data
+                else None
+            )
+            betas = (
+                np.asarray(data["smpl_betas"], dtype=np.float32)
+                if "smpl_betas" in data
+                else None
+            )
+        return cls(
+            frame_count=int(meta.get("frame_count", jp.shape[0] if jp.ndim == 3 else 0)),
+            joint_names=[str(n) for n in meta.get("joint_names", [])],
+            joint_positions=jp,
+            foot_contacts=fc,
+            raw_foot_slip_cm_s=float(meta.get("raw_foot_slip_cm_s", 0.0)),
+            clamped_foot_slip_cm_s=float(meta.get("clamped_foot_slip_cm_s", 0.0)),
+            max_foot_slip_cm_s=float(meta.get("max_foot_slip_cm_s", 0.0)),
+            raw_sdf_penetration_mm=float(meta.get("raw_sdf_penetration_mm", 0.0)),
+            resolved_sdf_penetration_mm=float(meta.get("resolved_sdf_penetration_mm", 0.0)),
+            joint_rotations_xyzw=rot,
+            root_translations=rt,
+            parent_indices=[int(i) for i in meta.get("parent_indices", [])],
+            rest_local_positions=rest,
+            fps=float(meta.get("fps", 30.0)),
+            skeleton_convention=str(meta.get("skeleton_convention", "unknown")),
+            smpl_betas=betas,
+        )
 
 
 @dataclass

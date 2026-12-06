@@ -536,10 +536,65 @@ def build_walk_animation_clip(
     kinematics: MocapKinematics | None = None,
     fps: float = 30.0,
 ) -> list[dict[str, Any]]:
-    """Construct ``animations[0]`` gait clip compatible with ``aether_geo.export_mesh_glb``."""
+    """Construct ``animations[0]`` clip compatible with ``aether_geo.export_mesh_glb``.
+
+    When ``kinematics.joint_rotations_xyzw`` is present, emits real per-frame
+    root translations and full-body joint quaternion rotation channels across
+    all frames; otherwise falls back to the legacy procedural walk preview.
+    """
     safe_fps = fps if fps > 0.0 and np.isfinite(fps) else 30.0
+    if kinematics is not None and kinematics.fps > 0.0 and np.isfinite(kinematics.fps):
+        safe_fps = float(kinematics.fps)
     root_pos = list(joints[0].get("position", [0.0, 0.9, 0.0])) if joints else [0.0, 0.9, 0.0]
     root_name = str(joints[0].get("name", "pelvis")) if joints else "pelvis"
+
+    if (
+        kinematics is not None
+        and kinematics.joint_rotations_xyzw is not None
+        and np.asarray(kinematics.joint_rotations_xyzw).ndim == 3
+        and np.asarray(kinematics.joint_rotations_xyzw).shape[0] >= 1
+    ):
+        rots = np.asarray(kinematics.joint_rotations_xyzw, dtype=np.float64)
+        t_count, kin_j, _ = rots.shape
+        rt = (
+            np.asarray(kinematics.root_translations, dtype=np.float64)
+            if kinematics.root_translations is not None
+            and np.asarray(kinematics.root_translations).shape == (t_count, 3)
+            else (
+                np.asarray(kinematics.joint_positions[:, 0, :], dtype=np.float64)
+                if kinematics.joint_positions is not None
+                and np.asarray(kinematics.joint_positions).ndim == 3
+                and np.asarray(kinematics.joint_positions).shape[0] == t_count
+                and np.asarray(kinematics.joint_positions).shape[1] >= 1
+                else np.tile(np.asarray(root_pos, dtype=np.float64), (t_count, 1))
+            )
+        )
+        kin_name_to_idx = {str(n): idx for idx, n in enumerate(kinematics.joint_names)}
+        real_channels: list[dict[str, Any]] = []
+        for j_idx, j_entry in enumerate(joints):
+            j_name = str(j_entry.get("name", f"joint_{j_idx:02d}"))
+            src_idx = kin_name_to_idx.get(j_name)
+            if src_idx is None and j_idx < kin_j and len(joints) == kin_j:
+                src_idx = j_idx
+            if src_idx is None or src_idx >= kin_j:
+                continue
+            rot_samples = [
+                (float(f) / safe_fps, [float(v) for v in rots[f, src_idx].tolist()])
+                for f in range(t_count)
+            ]
+            ch: dict[str, Any] = {
+                "joint_index": j_idx,
+                "joint_name": j_name,
+                "rotations_xyzw": rot_samples,
+            }
+            if j_idx == 0:
+                ch["translations"] = [
+                    (float(f) / safe_fps, [float(v) for v in rt[f].tolist()])
+                    for f in range(t_count)
+                ]
+            real_channels.append(ch)
+        if real_channels:
+            return [{"name": "extracted_motion", "channels": real_channels}]
 
     if (
         kinematics is not None

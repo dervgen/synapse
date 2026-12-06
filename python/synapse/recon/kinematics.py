@@ -643,3 +643,223 @@ def solve_zero_slip_ik(
         )
 
     return res
+
+
+def _quat_normalize_xyzw(q: np.ndarray) -> np.ndarray:
+    arr = np.asarray(q, dtype=np.float64)
+    n = float(np.linalg.norm(arr))
+    if n < 1e-12:
+        return np.array([0.0, 0.0, 0.0, 1.0], dtype=np.float64)
+    return arr / n
+
+
+def _quat_mul_xyzw(a: np.ndarray, b: np.ndarray) -> np.ndarray:
+    ax, ay, az, aw = float(a[0]), float(a[1]), float(a[2]), float(a[3])
+    bx, by, bz, bw = float(b[0]), float(b[1]), float(b[2]), float(b[3])
+    return np.array(
+        [
+            aw * bx + ax * bw + ay * bz - az * by,
+            aw * by - ax * bz + ay * bw + az * bx,
+            aw * bz + ax * by - ay * bx + az * bw,
+            aw * bw - ax * bx - ay * by - az * bz,
+        ],
+        dtype=np.float64,
+    )
+
+
+def _quat_conj_xyzw(q: np.ndarray) -> np.ndarray:
+    return np.array([-q[0], -q[1], -q[2], q[3]], dtype=np.float64)
+
+
+def _quat_from_two_vectors_xyzw(v_from: np.ndarray, v_to: np.ndarray) -> np.ndarray:
+    """Minimal-arc unit quaternion ``(x, y, z, w)`` rotating unit *v_from* onto *v_to*."""
+    u = np.asarray(v_from, dtype=np.float64)
+    v = np.asarray(v_to, dtype=np.float64)
+    un = float(np.linalg.norm(u))
+    vn = float(np.linalg.norm(v))
+    if un < 1e-10 or vn < 1e-10:
+        return np.array([0.0, 0.0, 0.0, 1.0], dtype=np.float64)
+    u = u / un
+    v = v / vn
+    dot = float(np.clip(np.dot(u, v), -1.0, 1.0))
+    if dot > 0.999999:
+        return np.array([0.0, 0.0, 0.0, 1.0], dtype=np.float64)
+    if dot < -0.999999:
+        ortho = np.array([1.0, 0.0, 0.0], dtype=np.float64)
+        if abs(float(np.dot(u, ortho))) > 0.9:
+            ortho = np.array([0.0, 0.0, 1.0], dtype=np.float64)
+        axis = np.cross(u, ortho)
+        axis = axis / max(float(np.linalg.norm(axis)), 1e-12)
+        return np.array([axis[0], axis[1], axis[2], 0.0], dtype=np.float64)
+    cross = np.cross(u, v)
+    q = np.array([cross[0], cross[1], cross[2], 1.0 + dot], dtype=np.float64)
+    return _quat_normalize_xyzw(q)
+
+
+def recover_two_bone_local_rotations(
+    orig_hip_pos: np.ndarray,
+    orig_knee_pos: np.ndarray,
+    orig_ankle_pos: np.ndarray,
+    new_hip_pos: np.ndarray,
+    new_knee_pos: np.ndarray,
+    new_ankle_pos: np.ndarray,
+    parent_world_rot_xyzw: np.ndarray,
+    orig_hip_local_rot_xyzw: np.ndarray,
+    orig_knee_local_rot_xyzw: np.ndarray,
+) -> tuple[np.ndarray, np.ndarray]:
+    """Recover updated hip & knee local quaternions ``(x, y, z, w)`` matching IK positions.
+
+    Applies minimal-arc world-space delta rotations so forward kinematics reproduces
+    ``(new_knee_pos, new_ankle_pos)`` while preserving original limb axial twist.
+    """
+    p_w = _quat_normalize_xyzw(parent_world_rot_xyzw)
+    q_h_loc = _quat_normalize_xyzw(orig_hip_local_rot_xyzw)
+    q_k_loc = _quat_normalize_xyzw(orig_knee_local_rot_xyzw)
+
+    w_hip_old = _quat_mul_xyzw(p_w, q_h_loc)
+    w_knee_old = _quat_mul_xyzw(w_hip_old, q_k_loc)
+
+    # 1. Thigh world delta: (orig_knee - orig_hip) -> (new_knee - new_hip)
+    d_thigh = _quat_from_two_vectors_xyzw(
+        np.asarray(orig_knee_pos, dtype=np.float64) - np.asarray(orig_hip_pos, dtype=np.float64),
+        np.asarray(new_knee_pos, dtype=np.float64) - np.asarray(new_hip_pos, dtype=np.float64),
+    )
+    w_hip_new = _quat_normalize_xyzw(_quat_mul_xyzw(d_thigh, w_hip_old))
+    q_hip_new = _quat_normalize_xyzw(_quat_mul_xyzw(_quat_conj_xyzw(p_w), w_hip_new))
+
+    # 2. Shin vector after hip update, then world delta to (new_ankle - new_knee)
+    orig_shin_vec = np.asarray(orig_ankle_pos, dtype=np.float64) - np.asarray(
+        orig_knee_pos, dtype=np.float64
+    )
+    # Rotate orig_shin_vec by d_thigh to find where shin points before knee adjustment
+    qv = d_thigh[:3]
+    qw = float(d_thigh[3])
+    t_vec = 2.0 * np.cross(qv, orig_shin_vec)
+    shin_after_hip = orig_shin_vec + qw * t_vec + np.cross(qv, t_vec)
+
+    d_shin = _quat_from_two_vectors_xyzw(
+        shin_after_hip,
+        np.asarray(new_ankle_pos, dtype=np.float64) - np.asarray(new_knee_pos, dtype=np.float64),
+    )
+    w_knee_after_hip = _quat_mul_xyzw(d_thigh, w_knee_old)
+    w_knee_new = _quat_normalize_xyzw(_quat_mul_xyzw(d_shin, w_knee_after_hip))
+    q_knee_new = _quat_normalize_xyzw(_quat_mul_xyzw(_quat_conj_xyzw(w_hip_new), w_knee_new))
+
+    if float(np.dot(q_hip_new, q_h_loc)) < 0.0:
+        q_hip_new = -q_hip_new
+    if float(np.dot(q_knee_new, q_k_loc)) < 0.0:
+        q_knee_new = -q_knee_new
+    return q_hip_new.astype(np.float32), q_knee_new.astype(np.float32)
+
+
+def apply_zero_slip_ik_with_rotations(
+    kinematics: Any,
+    *,
+    backend: Literal["auto", "native", "python"] = "auto",
+    strict_slip_gate: bool = False,
+    max_foot_slide_cm: float = 0.5,
+    joint_indices: dict[str, int] | None = None,
+) -> Any:
+    """Run ``solve_zero_slip_ik`` and write recovered leg local rotations back into ``MocapKinematics``."""
+    from synapse.recon.motion_extract import _infer_leg_joint_indices, forward_kinematics_positions
+
+    res = copy.deepcopy(kinematics)
+    if res.joint_positions is None or np.asarray(res.joint_positions).ndim != 3:
+        return res
+
+    j_map = joint_indices
+    if j_map is None:
+        name_to_idx = {str(n): i for i, n in enumerate(res.joint_names)}
+        j_map = _infer_leg_joint_indices(name_to_idx)
+    if j_map is None:
+        return res
+
+    raw_pos = np.asarray(res.joint_positions, dtype=np.float64).copy()
+    contacts = (
+        np.asarray(res.foot_contacts, dtype=np.float32)
+        if res.foot_contacts is not None and np.asarray(res.foot_contacts).shape == (res.frame_count, 2)
+        else np.zeros((res.frame_count, 2), dtype=np.float32)
+    )
+    solved = solve_zero_slip_ik(
+        {"joint_positions": raw_pos, "joint_indices": j_map},
+        contacts,
+        fps=float(res.fps),
+        backend=backend,
+        strict_slip_gate=strict_slip_gate,
+        max_foot_slide_cm=max_foot_slide_cm,
+    )
+    new_pos = np.asarray(solved["joint_positions"], dtype=np.float64)
+    telem = solved.get("telemetry") or {}
+    res.raw_foot_slip_cm_s = float(telem.get("raw_foot_sliding_cm_per_sec", 0.0))
+    res.clamped_foot_slip_cm_s = float(telem.get("clamped_foot_sliding_cm_per_sec", 0.0))
+    res.max_foot_slip_cm_s = float(telem.get("max_foot_slip_cm_per_sec", 0.0))
+
+    if (
+        res.joint_rotations_xyzw is not None
+        and res.parent_indices
+        and len(res.parent_indices) == raw_pos.shape[1]
+    ):
+        rots = np.asarray(res.joint_rotations_xyzw, dtype=np.float64).copy()
+        num_frames, num_joints, _ = rots.shape
+        parents = [int(p) for p in res.parent_indices]
+
+        # Precompute original world rotations for every joint
+        world_rots = np.zeros((num_frames, num_joints, 4), dtype=np.float64)
+        world_rots[..., 3] = 1.0
+        for f in range(num_frames):
+            for j in range(num_joints):
+                p = parents[j]
+                ql = _quat_normalize_xyzw(rots[f, j])
+                world_rots[f, j] = ql if p < 0 else _quat_mul_xyzw(world_rots[f, p], ql)
+
+        for hip_k, knee_k, foot_k in (
+            ("left_hip", "left_knee", "left_foot"),
+            ("right_hip", "right_knee", "right_foot"),
+        ):
+            jh = int(j_map[hip_k])
+            jk = int(j_map[knee_k])
+            jf = int(j_map[foot_k])
+            p_hip = parents[jh]
+            for f in range(num_frames):
+                p_w = (
+                    world_rots[f, p_hip]
+                    if p_hip >= 0
+                    else np.array([0.0, 0.0, 0.0, 1.0], dtype=np.float64)
+                )
+                q_h, q_k = recover_two_bone_local_rotations(
+                    raw_pos[f, jh],
+                    raw_pos[f, jk],
+                    raw_pos[f, jf],
+                    new_pos[f, jh],
+                    new_pos[f, jk],
+                    new_pos[f, jf],
+                    p_w,
+                    rots[f, jh],
+                    rots[f, jk],
+                )
+                rots[f, jh] = q_h
+                rots[f, jk] = q_k
+
+        res.joint_rotations_xyzw = rots.astype(np.float32)
+        if res.root_translations is not None:
+            pelvis_idx = int(j_map["pelvis"])
+            pelvis_delta = new_pos[:, pelvis_idx, :] - raw_pos[:, pelvis_idx, :]
+            res.root_translations = (
+                np.asarray(res.root_translations, dtype=np.float64) + pelvis_delta
+            ).astype(np.float32)
+            if res.rest_local_positions is not None:
+                res.joint_positions = forward_kinematics_positions(
+                    res.root_translations,
+                    res.joint_rotations_xyzw,
+                    parents,
+                    res.rest_local_positions,
+                )
+            else:
+                res.joint_positions = new_pos.astype(np.float32)
+        else:
+            res.joint_positions = new_pos.astype(np.float32)
+    else:
+        res.joint_positions = new_pos.astype(np.float32)
+        if res.root_translations is not None and new_pos.shape[1] > 0:
+            res.root_translations = new_pos[:, 0, :].astype(np.float32)
+    return res

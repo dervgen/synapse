@@ -44,6 +44,15 @@ from synapse.metrics.image_quality import (
     tiled_psnr,
     validate_output_non_degenerate,
 )
+from synapse.metrics.motion_fidelity import (
+    MotionFidelityReport,
+    compute_acceleration_jitter,
+    compute_cross_renderer_parity,
+    compute_mpjpe_and_pa_mpjpe,
+    compute_reprojection_pck,
+    evaluate_motion_fidelity,
+    project_joints_to_2d,
+)
 from synapse.metrics.perceptual import (
     dino_cosine_sim,
     identity_embedding_sim,
@@ -171,4 +180,12 @@ __all__ = [
     "evaluate_stress_pose_metrics",
     "bake_static_posed_mesh",
     "run_anima_rig_eval",
+    # motion_fidelity
+    "MotionFidelityReport",
+    "compute_acceleration_jitter",
+    "compute_cross_renderer_parity",
+    "compute_mpjpe_and_pa_mpjpe",
+    "compute_reprojection_pck",
+    "evaluate_motion_fidelity",
+    "project_joints_to_2d",
 ]
