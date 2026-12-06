@@ -1,0 +1,697 @@
+#!/usr/bin/env python3
+"""Build MotionBench-v1 classic-skeleton GT dataset (default renderer: fulgur, also supports caelum-core).
+
+Generates exact 3D Ground-Truth skeletons (``gt/*.npz``), camera trajectories
+(``gt/*.json``), CPU replay slices (``replay/*.npz``), animated dual-renderer
+assets (``.glb`` + ``.usda``), and rendered MP4 videos (``clips/*.mp4``) with
+SHA256 digests recorded into a verified ``manifest_v1.json``.
+"""
+
+from __future__ import annotations
+
+import argparse
+import hashlib
+import json
+import math
+import os
+import subprocess
+from pathlib import Path
+from typing import Any
+
+import numpy as np
+from synapse.bench.motion_bench import MotionBenchClip, MotionBenchManifest, MotionBenchRenderer
+from synapse.recon.bvh_loader import (
+    extract_glb_animation_gt,
+    load_bvh_as_kinematics,
+    synthesize_classic_motion_gt,
+)
+from synapse.recon.glb_anim_injector import inject_motion_into_glb
+from synapse.recon.retargeting import (
+    RetargetConfig,
+    extract_glb_skeleton_spec,
+    retarget_motion_to_rig,
+)
+from synapse.recon.types import CameraExtrinsics, CameraTrajectory, MocapKinematics
+from synapse.recon.usd_packager import export_hero_glb_motion_to_usda
+
+# Mapping from MotionBench-v1 GT clip IDs to source animation recipe.
+GT_CLIP_RECIPES: dict[str, dict[str, Any]] = {
+    "A01": {
+        "kind": "glb_anim",
+        "glb": "Soldier.glb",
+        "anim": "Walk",
+        "forward_speed_mps": 0.0,
+        "yaw_deg": 28.0,
+        "orbit_deg": 0.0,
+    },
+    "A02": {
+        "kind": "glb_anim",
+        "glb": "Soldier.glb",
+        "anim": "Walk",
+        "forward_speed_mps": 1.05,
+        "yaw_deg": 35.0,
+        "orbit_deg": 0.0,
+    },
+    "A03": {
+        "kind": "glb_anim",
+        "glb": "Michelle.glb",
+        "anim": "SambaDance",
+        "forward_speed_mps": 0.0,
+        "yaw_deg": 15.0,
+        "orbit_deg": 65.0,
+    },
+    "A04": {
+        "kind": "glb_anim",
+        "glb": "Soldier.glb",
+        "anim": "Run",
+        "forward_speed_mps": 0.0,
+        "yaw_deg": 88.0,
+        "orbit_deg": 0.0,
+    },
+    "A05": {
+        "kind": "glb_anim",
+        "glb": "Michelle.glb",
+        "anim": "SambaDance",
+        "forward_speed_mps": 0.0,
+        "yaw_deg": 8.0,
+        "orbit_deg": 0.0,
+    },
+    "A06": {
+        "kind": "classic_mocap",
+        "preset": "jump_landing",
+        "glb": "Michelle.glb",
+        "yaw_deg": 25.0,
+        "orbit_deg": 0.0,
+    },
+    "C01": {
+        "kind": "classic_mocap",
+        "preset": "jog_turn",
+        "glb": "Soldier.glb",
+        "yaw_deg": 25.0,
+        "orbit_deg": 0.0,
+    },
+    "C02": {
+        "kind": "classic_mocap",
+        "preset": "squat_reach",
+        "glb": "Michelle.glb",
+        "yaw_deg": 32.0,
+        "orbit_deg": 0.0,
+    },
+    "C03": {
+        "kind": "classic_mocap",
+        "preset": "punch_kick",
+        "glb": "Soldier.glb",
+        "yaw_deg": 22.0,
+        "orbit_deg": 0.0,
+    },
+    "C04": {
+        "kind": "glb_anim",
+        "glb": "Michelle.glb",
+        "anim": "SambaDance",
+        "forward_speed_mps": 0.0,
+        "yaw_deg": -20.0,
+        "orbit_deg": 25.0,
+    },
+}
+
+
+def _sha256_file(path: Path) -> str:
+    h = hashlib.sha256()
+    with path.open("rb") as f:
+        for chunk in iter(lambda: f.read(1 << 20), b""):
+            h.update(chunk)
+    return h.hexdigest()
+
+
+def _build_studio_camera_trajectory(
+    gt_kin: MocapKinematics,
+    *,
+    width: int,
+    height: int,
+    fov_deg: float,
+    yaw_deg: float,
+    orbit_deg: float,
+) -> CameraTrajectory:
+    """Build deterministic Y-up studio camera trajectory facing the character's front-3/4."""
+    jp = gt_kin.joint_positions.astype(np.float64)
+    n_frames = gt_kin.frame_count
+    fwd = np.cross(jp[0, 1] - jp[0, 2], np.array([0.0, 1.0, 0.0]))
+    fwd[1] = 0.0
+    fwd = fwd / max(float(np.linalg.norm(fwd)), 1e-6)
+    right = np.cross(np.array([0.0, 1.0, 0.0]), fwd)
+    right = right / max(float(np.linalg.norm(right)), 1e-6)
+
+    pelvis_center = np.mean(jp[:, 0, :], axis=0)
+    target = np.array([float(pelvis_center[0]), 0.92, float(pelvis_center[2])], dtype=np.float64)
+    fy = 0.5 * float(height) / math.tan(math.radians(fov_deg) * 0.5)
+
+    extrinsics: list[CameraExtrinsics] = []
+    for f in range(n_frames):
+        u = float(f) / max(n_frames - 1, 1)
+        ang = math.radians(yaw_deg + orbit_deg * (u - 0.5))
+        c_dir = math.cos(ang) * fwd + math.sin(ang) * right
+        eye = target + 3.65 * c_dir + np.array([0.0, 0.28, 0.0], dtype=np.float64)
+        z_axis = eye - target
+        z_axis /= max(float(np.linalg.norm(z_axis)), 1e-8)
+        x_axis = np.cross(np.array([0.0, 1.0, 0.0]), z_axis)
+        x_axis /= max(float(np.linalg.norm(x_axis)), 1e-8)
+        y_axis = np.cross(z_axis, x_axis)
+        r_wc = np.stack([x_axis, y_axis, z_axis], axis=0)
+        w2c = np.eye(4, dtype=np.float32)
+        w2c[:3, :3] = r_wc.astype(np.float32)
+        w2c[:3, 3] = (-r_wc @ eye).astype(np.float32)
+        extrinsics.append(
+            CameraExtrinsics(
+                frame=f,
+                transform=w2c,
+                position=eye.astype(np.float32),
+                rotation_matrix=r_wc.T.astype(np.float32),
+                yaw_rad=float(ang),
+            )
+        )
+
+    return CameraTrajectory(
+        frame_count=n_frames,
+        intrinsics={
+            "fx": float(fy),
+            "fy": float(fy),
+            "cx": float(width) * 0.5,
+            "cy": float(height) * 0.5,
+            "width": float(width),
+            "height": float(height),
+        },
+        extrinsics=extrinsics,
+        metric_scale=1.0,
+        ground_plane_normal=np.array([0.0, 1.0, 0.0], dtype=np.float32),
+        ground_height_m=0.0,
+        reprojection_error_px=0.0,
+    )
+
+
+def _find_fulgur_binary(explicit: str | None) -> Path | None:
+    candidates: list[Path] = []
+    if explicit:
+        candidates.append(Path(explicit))
+    env_bin = os.environ.get("FULGUR_ASSET_VIEWER", "").strip()
+    if env_bin:
+        candidates.append(Path(env_bin))
+    candidates.extend(
+        [
+            Path(r"H:\dervgen\fulgur\bazel-bin\tools\asset-viewer.exe"),
+            Path("/root/work/dervgen/fulgur/bazel-bin/tools/asset-viewer"),
+            Path("../fulgur/bazel-bin/tools/asset-viewer"),
+            Path("../fulgur/bazel-bin/tools/asset-viewer.exe"),
+        ]
+    )
+    for c in candidates:
+        if c.is_file():
+            return c
+    return None
+
+
+def _render_clip_with_fulgur(
+    fulgur_bin: Path,
+    animated_glb: Path,
+    cam_traj: CameraTrajectory,
+    out_mp4: Path,
+    *,
+    width: int,
+    height: int,
+    fps: float,
+    rhi: str = "vulkan",
+) -> bool:
+    """Render an animated GLB sequence using real-time fulgur headless asset-viewer."""
+    import struct
+
+    try:
+        import imageio.v3 as iio
+    except Exception:
+        return False
+
+    n_frames = cam_traj.frame_count
+    cmd = [
+        str(fulgur_bin),
+        "--headless",
+        "--asset",
+        str(animated_glb),
+        "--width",
+        str(width),
+        "--height",
+        str(height),
+        "--frames",
+        str(n_frames),
+        "--rhi",
+        rhi,
+    ]
+    proc = subprocess.Popen(
+        cmd,
+        stdin=subprocess.PIPE,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+    )
+    assert proc.stdin is not None
+    assert proc.stdout is not None
+    frames: list[np.ndarray] = []
+    try:
+        for f in range(n_frames):
+            ext = cam_traj.extrinsics[min(f, len(cam_traj.extrinsics) - 1)]
+            eye = ext.position.tolist()
+            msg = json.dumps(
+                {
+                    "type": "camera",
+                    "eye": eye,
+                    "target": [0.0, 0.92, 0.0],
+                    "time": float(f) / max(fps, 1.0),
+                }
+            )
+            proc.stdin.write((msg + "\n").encode("utf-8"))
+            proc.stdin.flush()
+            hdr = proc.stdout.read(16)
+            if len(hdr) < 16:
+                break
+            fw, fh, _fmt, byte_len = struct.unpack("<IIII", hdr)
+            payload = proc.stdout.read(byte_len)
+            if len(payload) < byte_len:
+                break
+            rgba = np.frombuffer(payload, dtype=np.uint8).reshape(fh, fw, 4)
+            frames.append(rgba[:, :, :3].copy())
+        proc.stdin.close()
+        proc.wait(timeout=30)
+    except Exception:
+        proc.kill()
+        return False
+
+    if len(frames) < n_frames:
+        return False
+    out_mp4.parent.mkdir(parents=True, exist_ok=True)
+    iio.imwrite(str(out_mp4), np.stack(frames, axis=0), fps=fps, codec="libx264")
+    return out_mp4.is_file()
+
+
+def _render_clip_with_caelum(
+    hero_glb: Path,
+    retargeted_kin: MocapKinematics,
+    cam_traj: CameraTrajectory,
+    out_mp4: Path,
+    *,
+    width: int,
+    height: int,
+    fps: float,
+    spp: int = 16,
+) -> bool:
+    """Render skinned character sequence using offline caelum-core path tracer when available."""
+    try:
+        import imageio.v3 as iio
+        from caelum._native import require_backend
+        from caelum.camera.camera import PinholeCamera
+        from caelum.config import RenderConfig
+        from caelum.engine import Engine
+        from caelum.geometry.mesh import TriangleMesh
+        from caelum.lights.lights import DirectionalLight, PointLight
+        from caelum.materials.openpbr import OpenPBRBSDF
+        from caelum.math.vec import Vec3
+        from caelum.scene.scene import Scene
+    except Exception:
+        return False
+
+    from synapse.recon.glb_anim_injector import extract_glb_skinned_mesh
+
+    _ = require_backend()
+    skinned = extract_glb_skinned_mesh(hero_glb)
+    if retargeted_kin.joint_rotations_xyzw is None or retargeted_kin.root_translations is None:
+        return False
+
+    parents = list(skinned.rig_spec.parent_indices)
+    rest_pos = np.asarray(skinned.rig_spec.rest_local_positions, dtype=np.float64)
+    rest_rots = np.asarray(skinned.rig_spec.rest_local_rotations_xyzw, dtype=np.float64)
+    j_count = len(parents)
+
+    def _q2m(q: np.ndarray) -> np.ndarray:
+        x, y, z, w = q / max(float(np.linalg.norm(q)), 1e-12)
+        return np.array(
+            [
+                [1 - 2 * (y * y + z * z), 2 * (x * y - z * w), 2 * (x * z + y * w)],
+                [2 * (x * y + z * w), 1 - 2 * (x * x + z * z), 2 * (y * z - x * w)],
+                [2 * (x * z - y * w), 2 * (y * z + x * w), 1 - 2 * (x * x + y * y)],
+            ],
+            dtype=np.float64,
+        )
+
+    def _fk(rots_xyzw: np.ndarray, root_t: np.ndarray) -> np.ndarray:
+        wm = np.zeros((j_count, 4, 4), dtype=np.float64)
+        done = [False] * j_count
+
+        def _r(j: int, d: int = 0) -> np.ndarray:
+            if done[j] or d > j_count:
+                return np.asarray(wm[j], dtype=np.float64)
+            lm = np.eye(4, dtype=np.float64)
+            lm[:3, :3] = _q2m(rots_xyzw[j])
+            p = parents[j]
+            lm[:3, 3] = root_t if p < 0 else rest_pos[j]
+            wm[j] = lm if p < 0 else (_r(p, d + 1) @ lm)
+            done[j] = True
+            return np.asarray(wm[j], dtype=np.float64)
+
+        for j in range(j_count):
+            _r(j)
+        return wm
+
+    inv_bind = np.linalg.inv(_fk(rest_rots, rest_pos[0]))
+    v_h = np.concatenate(
+        [
+            skinned.mesh.vertices.astype(np.float64),
+            np.ones((skinned.mesh.vertices.shape[0], 1), dtype=np.float64),
+        ],
+        axis=1,
+    )
+    ji = skinned.joint_indices
+    jw = skinned.joint_weights.astype(np.float64)
+    faces = skinned.mesh.faces.astype(np.int32)
+    uvs = skinned.mesh.uvs.astype(np.float32) if skinned.mesh.uvs is not None else None
+
+    engine = Engine(RenderConfig(width=width, height=height, spp=spp, max_depth=4))
+    out_frames: list[np.ndarray] = []
+    rt_rots = np.asarray(retargeted_kin.joint_rotations_xyzw, dtype=np.float64)
+    rt_roots = np.asarray(retargeted_kin.root_translations, dtype=np.float64)
+
+    for f in range(retargeted_kin.frame_count):
+        wf = _fk(rt_rots[f], rt_roots[f])
+        skin_m = np.einsum("jab,jbc->jac", wf, inv_bind)
+        posed = np.zeros((len(v_h), 3), dtype=np.float64)
+        for k in range(4):
+            idx_k = np.clip(ji[:, k], 0, j_count - 1)
+            posed += jw[:, k : k + 1] * np.einsum("vij,vj->vi", skin_m[idx_k, :3, :], v_h)
+        pf32 = posed.astype(np.float32)
+        fn = np.cross(pf32[faces[:, 1]] - pf32[faces[:, 0]], pf32[faces[:, 2]] - pf32[faces[:, 0]])
+        vn = np.zeros_like(pf32)
+        np.add.at(vn, faces[:, 0], fn)
+        np.add.at(vn, faces[:, 1], fn)
+        np.add.at(vn, faces[:, 2], fn)
+        nf32 = (vn / np.maximum(np.linalg.norm(vn, axis=1, keepdims=True), 1e-8)).astype(np.float32)
+
+        ext = cam_traj.extrinsics[min(f, len(cam_traj.extrinsics) - 1)]
+        cam = PinholeCamera.from_look_at(
+            eye=Vec3(*ext.position.tolist()),
+            target=Vec3(0.0, 0.92, 0.0),
+            up=Vec3(0.0, 1.0, 0.0),
+            width=width,
+            height=height,
+            fov_degrees=42.0,
+        )
+        scene = Scene(camera=cam)
+        mid = scene.add_openpbr_material(
+            OpenPBRBSDF(base_color=Vec3(*skinned.base_color_rgb), specular_roughness=0.42)
+        )
+        floor_mid = scene.add_openpbr_material(
+            OpenPBRBSDF(base_color=Vec3(0.26, 0.27, 0.30), specular_roughness=0.72)
+        )
+        scene.add_mesh(
+            TriangleMesh(pf32, faces, normals=nf32, uvs=uvs, material_id=mid), material_id=mid
+        )
+        scene.add_quad(Vec3(-8.0, 0.0, -8.0), Vec3(16.0, 0.0, 0.0), Vec3(0.0, 0.0, 16.0), floor_mid)
+        scene.add_light(
+            DirectionalLight(direction=Vec3(-0.4, -0.8, -0.4), radiance=Vec3(3.0, 2.9, 2.8))
+        )
+        scene.add_light(PointLight(position=Vec3(2.2, 2.0, 2.2), intensity=Vec3(8.0, 9.0, 10.5)))
+        scene.build_bvh()
+        film = engine.render(scene)
+        rgb = np.asarray(film.to_srgb_uint8(), dtype=np.uint8)
+        out_frames.append(rgb)
+
+    out_mp4.parent.mkdir(parents=True, exist_ok=True)
+    iio.imwrite(str(out_mp4), np.stack(out_frames, axis=0), fps=fps, codec="libx264")
+    return out_mp4.is_file()
+
+
+def _write_cpu_preview_video(
+    gt_kin: MocapKinematics,
+    cam_traj: CameraTrajectory,
+    out_path: Path,
+    *,
+    width: int,
+    height: int,
+) -> Path:
+    """Write deterministic CPU skeleton preview clip (.npy or .mp4) for offline CI smoke tests."""
+    from synapse.metrics.motion_fidelity import project_joints_to_2d
+
+    w2c = np.stack([e.transform for e in cam_traj.extrinsics], axis=0)
+    p2d = project_joints_to_2d(gt_kin.joint_positions, cam_traj.intrinsics, w2c)
+    frames = np.full((gt_kin.frame_count, height, width, 3), 24, dtype=np.uint8)
+    for t in range(gt_kin.frame_count):
+        for j, par in enumerate(gt_kin.parent_indices):
+            if par < 0:
+                continue
+            x0, y0 = float(p2d[t, par, 0]), float(p2d[t, par, 1])
+            x1, y1 = float(p2d[t, j, 0]), float(p2d[t, j, 1])
+            steps = max(2, int(max(abs(x1 - x0), abs(y1 - y0)) * 1.5))
+            xs = np.clip(np.round(np.linspace(x0, x1, steps)).astype(np.int32), 0, width - 1)
+            ys = np.clip(np.round(np.linspace(y0, y1, steps)).astype(np.int32), 0, height - 1)
+            frames[t, ys, xs] = (70, 225, 130)
+
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+    try:
+        import imageio.v3 as iio
+
+        iio.imwrite(str(out_path), frames, fps=gt_kin.fps, codec="libx264")
+    except Exception:
+        npy_path = out_path.with_suffix(".npy")
+        np.save(str(npy_path), frames)
+        return npy_path
+    return out_path
+
+
+def build_gt_clip(
+    clip: MotionBenchClip,
+    *,
+    output_dir: Path,
+    hero_rigs_dir: Path,
+    bvh_dir: Path | None,
+    renderer: MotionBenchRenderer,
+    fulgur_bin: Path | None,
+    width: int,
+    height: int,
+    allow_cpu_preview: bool,
+) -> tuple[MotionBenchClip, dict[str, Any]]:
+    """Build GT skeleton, camera, dual-renderer assets, and rendered video for one clip."""
+    recipe = GT_CLIP_RECIPES.get(clip.clip_id)
+    if recipe is None:
+        return clip, {"clip_id": clip.clip_id, "status": "skipped_non_gt"}
+
+    # 1. Obtain exact 3D SMPL-22 GT kinematics (prefer classic BVH -> embedded GLB anim -> classic preset)
+    bvh_candidate = (bvh_dir / f"{clip.clip_id}.bvh") if bvh_dir is not None else None
+    hero_glb = hero_rigs_dir / str(recipe["glb"])
+    if bvh_candidate is not None and bvh_candidate.is_file():
+        gt_kin = load_bvh_as_kinematics(
+            bvh_candidate, target_fps=clip.fps, max_frames=clip.frame_count
+        )
+        gt_source = f"bvh:{bvh_candidate.name}"
+    elif recipe["kind"] == "glb_anim" and hero_glb.is_file():
+        gt_kin = extract_glb_animation_gt(
+            hero_glb,
+            clip_name=str(recipe["anim"]),
+            num_frames=clip.frame_count,
+            fps=clip.fps,
+            forward_speed_mps=float(recipe.get("forward_speed_mps", 0.0)),
+        )
+        gt_source = f"glb_anim:{hero_glb.name}:{recipe['anim']}"
+    else:
+        gt_kin = synthesize_classic_motion_gt(
+            str(recipe.get("preset", "jog_turn")),
+            num_frames=clip.frame_count,
+            fps=clip.fps,
+        )
+        gt_source = f"classic_preset:{recipe.get('preset', 'jog_turn')}"
+
+    # 2. Save exact GT skeleton, camera trajectory & lightweight CPU replay slice
+    gt_skel_path = output_dir / clip.gt_skeleton_relpath
+    gt_cam_path = output_dir / clip.gt_camera_relpath
+    replay_path = output_dir / clip.replay_npz_relpath
+    gt_skel_path.parent.mkdir(parents=True, exist_ok=True)
+    replay_path.parent.mkdir(parents=True, exist_ok=True)
+
+    cam_traj = _build_studio_camera_trajectory(
+        gt_kin,
+        width=width,
+        height=height,
+        fov_deg=42.0,
+        yaw_deg=float(recipe.get("yaw_deg", 25.0)),
+        orbit_deg=float(recipe.get("orbit_deg", 0.0)),
+    )
+    gt_kin.to_npz(gt_skel_path)
+    gt_cam_path.write_text(json.dumps(cam_traj.to_dict(), indent=2), encoding="utf-8")
+    gt_kin.to_npz(replay_path)
+
+    # 3. Export synchronized animated GLB (fulgur) & OpenUSD UsdSkel (caelum-core) when hero GLB exists
+    anim_glb_path: Path | None = None
+    anim_usda_path: Path | None = None
+    rt_kin: MocapKinematics | None = None
+    if hero_glb.is_file():
+        rig_spec = extract_glb_skeleton_spec(hero_glb)
+        rt = retarget_motion_to_rig(
+            gt_kin,
+            rig_spec,
+            config=RetargetConfig(smooth_sigma_frames=0.5, apply_zero_slip_ik=False),
+        )
+        rt_kin = rt.kinematics
+        assets_dir = output_dir / "assets" / clip.clip_id
+        assets_dir.mkdir(parents=True, exist_ok=True)
+        anim_glb_path = assets_dir / f"{clip.clip_id}_animated.glb"
+        inject_motion_into_glb(hero_glb, rt.kinematics, anim_glb_path)
+        anim_usda_path = export_hero_glb_motion_to_usda(
+            hero_glb,
+            rt.kinematics,
+            assets_dir,
+            camera_trajectory=cam_traj,
+            filename=f"{clip.clip_id}_animated.usda",
+            include_studio_stage=True,
+        )
+
+    # 4. Render video via fulgur (default), caelum-core, or both (CPU preview only when opted in)
+    vid_path = output_dir / clip.video_relpath
+    rendered_backends: list[str] = []
+    if (
+        renderer in ("fulgur", "both")
+        and fulgur_bin is not None
+        and anim_glb_path is not None
+        and _render_clip_with_fulgur(
+            fulgur_bin, anim_glb_path, cam_traj, vid_path, width=width, height=height, fps=clip.fps
+        )
+    ):
+        rendered_backends.append("fulgur")
+    if renderer in ("caelum", "both") and hero_glb.is_file() and rt_kin is not None:
+        caelum_out = (
+            vid_path.with_name(f"{vid_path.stem}_caelum.mp4") if renderer == "both" else vid_path
+        )
+        if _render_clip_with_caelum(
+            hero_glb, rt_kin, cam_traj, caelum_out, width=width, height=height, fps=clip.fps
+        ):
+            rendered_backends.append("caelum")
+    rendered_by = "+".join(rendered_backends) if rendered_backends else "none"
+    if rendered_by == "none" and allow_cpu_preview:
+        vid_path = _write_cpu_preview_video(gt_kin, cam_traj, vid_path, width=width, height=height)
+        rendered_by = "cpu_preview"
+
+    sha = _sha256_file(vid_path) if vid_path.is_file() else ""
+    rel_vid = (
+        vid_path.relative_to(output_dir).as_posix() if vid_path.is_file() else clip.video_relpath
+    )
+    updated_clip = MotionBenchClip(
+        clip_id=clip.clip_id,
+        name=clip.name,
+        tier=clip.tier,
+        source_type=clip.source_type,
+        character_rig=clip.character_rig,
+        camera_mode=clip.camera_mode,
+        frame_count=gt_kin.frame_count,
+        fps=float(gt_kin.fps),
+        video_relpath=rel_vid,
+        video_sha256=sha,
+        gt_skeleton_relpath=clip.gt_skeleton_relpath,
+        gt_camera_relpath=clip.gt_camera_relpath,
+        replay_npz_relpath=clip.replay_npz_relpath,
+        has_3d_gt=clip.has_3d_gt,
+        has_world_translation=clip.has_world_translation,
+        is_walking_gait=clip.is_walking_gait,
+        suites=clip.suites,
+        tags=clip.tags,
+        license=clip.license,
+    )
+    return updated_clip, {
+        "clip_id": clip.clip_id,
+        "gt_source": gt_source,
+        "rendered_by": rendered_by,
+        "video_sha256": sha[:12],
+        "animated_glb": str(anim_glb_path) if anim_glb_path else None,
+        "animated_usda": str(anim_usda_path) if anim_usda_path else None,
+    }
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description="Build MotionBench-v1 GT dataset artifacts.")
+    parser.add_argument(
+        "--manifest",
+        default="benchmarks/motion_bench/manifest_v1.json",
+        help="Input manifest JSON path.",
+    )
+    parser.add_argument("--output-dir", required=True, help="Output directory for dataset assets.")
+    parser.add_argument(
+        "--hero-rigs-dir",
+        default=r"h:\dervgen\fulgur\samples\assets\models",
+        help="Directory containing rigged Soldier.glb and Michelle.glb.",
+    )
+    parser.add_argument(
+        "--bvh-dir", default="", help="Optional directory containing classic .bvh clips."
+    )
+    parser.add_argument(
+        "--renderer",
+        choices=("fulgur", "caelum", "both"),
+        default="fulgur",
+        help="Renderer backend (default: fulgur).",
+    )
+    parser.add_argument(
+        "--fulgur-bin", default="", help="Explicit path to fulgur asset-viewer binary."
+    )
+    parser.add_argument("--width", type=int, default=640)
+    parser.add_argument("--height", type=int, default=360)
+    parser.add_argument(
+        "--clips", default="", help="Comma-separated clip IDs to build (default: all GT)."
+    )
+    parser.add_argument(
+        "--allow-cpu-preview",
+        action="store_true",
+        help="Emit deterministic CPU skeleton preview videos when GPU renderers are unavailable.",
+    )
+    parser.add_argument("--json", action="store_true", help="Emit pure JSON summary to stdout.")
+    args = parser.parse_args(argv)
+
+    manifest = MotionBenchManifest.from_json(args.manifest)
+    out_dir = Path(args.output_dir)
+    out_dir.mkdir(parents=True, exist_ok=True)
+    rigs_dir = Path(args.hero_rigs_dir)
+    bvh_dir = Path(args.bvh_dir) if args.bvh_dir else None
+    fulgur_bin = _find_fulgur_binary(args.fulgur_bin or None)
+    selected_ids = {s.strip() for s in args.clips.split(",") if s.strip()}
+
+    new_clips: list[MotionBenchClip] = []
+    summaries: list[dict[str, Any]] = []
+    for clip in manifest.clips:
+        if selected_ids and clip.clip_id not in selected_ids:
+            new_clips.append(clip)
+            continue
+        updated, info = build_gt_clip(
+            clip,
+            output_dir=out_dir,
+            hero_rigs_dir=rigs_dir,
+            bvh_dir=bvh_dir,
+            renderer=args.renderer,
+            fulgur_bin=fulgur_bin,
+            width=args.width,
+            height=args.height,
+            allow_cpu_preview=args.allow_cpu_preview,
+        )
+        new_clips.append(updated)
+        summaries.append(info)
+
+    out_manifest = MotionBenchManifest(
+        version=manifest.version,
+        drive_root=manifest.drive_root,
+        default_renderer=args.renderer,
+        clips=tuple(new_clips),
+    )
+    out_manifest_path = out_manifest.to_json(out_dir / "manifest_v1.json")
+    payload = {
+        "status": "ok",
+        "renderer": args.renderer,
+        "manifest": str(out_manifest_path),
+        "built_count": len(summaries),
+        "clips": summaries,
+    }
+    if args.json:
+        print(json.dumps(payload, indent=2))
+    else:
+        print(f"MotionBench-v1 dataset built ({len(summaries)} entries) -> {out_manifest_path}")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

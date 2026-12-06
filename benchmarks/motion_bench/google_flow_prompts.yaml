@@ -1,0 +1,37 @@
+# Google Flow / Veo 3 Prompt Bank for MotionBench-v1 Generative Video Expansion
+# Drop generated MP4 clips into gdrive:dervgen/data/benchmarks/motion_bench_v1/clips/
+# and register them in manifest_v1.json with source_type: "generative_video".
+
+version: "1.0"
+recommended_settings:
+  aspect_ratio: "16:9"
+  resolution: "1280x720"
+  fps: 24
+  duration_s: 4
+
+prompts:
+  - slot_id: "G01_flow_studio_walk"
+    camera_mode: "static"
+    prompt: >
+      Static tripod full-body studio shot on a neutral matte gray cyclorama floor with soft
+      three-point lighting. An athletic person wearing fitted dark activewear and sneakers walks
+      naturally from left to right at steady pace across the frame, full head-to-toe always visible,
+      crisp floor contact shadows, photorealistic, 35mm lens, zero camera shake.
+  - slot_id: "G02_flow_tracking_run"
+    camera_mode: "moving"
+    prompt: >
+      Smooth lateral dolly tracking shot following a runner jogging at medium speed along a sunlit
+      outdoor athletic track. Full body visible from head to shoes with clear foot strikes on the
+      ground, fitted sportswear, natural arm swing, clean uncluttered background, 50mm lens.
+  - slot_id: "G03_flow_turn_gesture"
+    camera_mode: "static"
+    prompt: >
+      Locked tripod medium-wide full-body shot in a bright architectural studio. A performer stands
+      centered, raises both arms smoothly overhead, performs a controlled 180-degree spin, and
+      crouches into an athletic squat before standing upright. Fitted clothing, crisp floor shadows.
+  - slot_id: "G04_flow_boxing_combo"
+    camera_mode: "static"
+    prompt: >
+      Static tripod full-body shot in a minimalist gym with clean hardwood floor. A boxer in fitted
+      training shorts and tank top throws a fast jab-cross-hook combination with pivot footwork
+      and a controlled front kick, full body inside frame at all times, high shutter clarity.
