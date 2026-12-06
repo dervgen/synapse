@@ -1,0 +1,216 @@
+{
+  "schema_version": "1.0",
+  "catalog_name": "MotionBench-v1 Curated Real Optical Mocap BVH Catalog",
+  "description": "Verified open-access optical motion capture BVH clips from Bandai Namco Research Motion Dataset-1, SFU Motion Capture Database, and Ubisoft LAFAN1 (streamed per-clip via HTTP Range from GitHub LFS).",
+  "clip_count": 15,
+  "sources": {
+    "bandai": {
+      "name": "Bandai Namco Research Motion Dataset-1",
+      "repo": "https://github.com/BandaiNamcoResearchInc/Bandai-Namco-Research-Motiondataset",
+      "license": "CC BY-NC-ND 4.0 (Non-commercial research)",
+      "native_fps": 30.0,
+      "units": "cm"
+    },
+    "sfu": {
+      "name": "SFU Motion Capture Database",
+      "repo": "https://mocap.cs.sfu.ca/",
+      "license": "Academic Research (SFU)",
+      "native_fps": 120.0,
+      "units": "inch"
+    },
+    "lafan1": {
+      "name": "Ubisoft La Forge Animation Dataset (LAFAN1)",
+      "repo": "https://github.com/ubisoft/ubisoft-laforge-animation-dataset",
+      "archive_url": "https://media.githubusercontent.com/media/ubisoft/ubisoft-laforge-animation-dataset/master/lafan1/lafan1.zip",
+      "license": "CC BY-NC-ND 4.0 (Non-commercial research)",
+      "native_fps": 30.0,
+      "units": "cm"
+    }
+  },
+  "clips": [
+    {
+      "clip_id": "BN01_punch_combo",
+      "source": "bandai",
+      "category": "boxing",
+      "retarget_profile": "boxing",
+      "motion_bench_slot": "E01",
+      "url": "https://raw.githubusercontent.com/BandaiNamcoResearchInc/Bandai-Namco-Research-Motiondataset/master/dataset/Bandai-Namco-Research-Motiondataset-1/data/dataset-1_punch_normal_001.bvh",
+      "start_frame": 15,
+      "max_frames": 120,
+      "license": "CC-BY-NC-ND-4.0",
+      "tags": ["boxing", "punch", "optical_mocap", "bandai"]
+    },
+    {
+      "clip_id": "BN02_kick_combo",
+      "source": "bandai",
+      "category": "martial_arts",
+      "retarget_profile": "martial_arts",
+      "motion_bench_slot": null,
+      "url": "https://raw.githubusercontent.com/BandaiNamcoResearchInc/Bandai-Namco-Research-Motiondataset/master/dataset/Bandai-Namco-Research-Motiondataset-1/data/dataset-1_kick_normal_001.bvh",
+      "start_frame": 15,
+      "max_frames": 120,
+      "license": "CC-BY-NC-ND-4.0",
+      "tags": ["kick", "martial_arts", "optical_mocap", "bandai"]
+    },
+    {
+      "clip_id": "BN03_sword_slash",
+      "source": "bandai",
+      "category": "martial_arts",
+      "retarget_profile": "martial_arts",
+      "motion_bench_slot": null,
+      "url": "https://raw.githubusercontent.com/BandaiNamcoResearchInc/Bandai-Namco-Research-Motiondataset/master/dataset/Bandai-Namco-Research-Motiondataset-1/data/dataset-1_slash_normal_001.bvh",
+      "start_frame": 15,
+      "max_frames": 120,
+      "license": "CC-BY-NC-ND-4.0",
+      "tags": ["sword", "slash", "combat", "optical_mocap", "bandai"]
+    },
+    {
+      "clip_id": "BN04_dance_long",
+      "source": "bandai",
+      "category": "dance",
+      "retarget_profile": "standard",
+      "motion_bench_slot": null,
+      "url": "https://raw.githubusercontent.com/BandaiNamcoResearchInc/Bandai-Namco-Research-Motiondataset/master/dataset/Bandai-Namco-Research-Motiondataset-1/data/dataset-1_dance-long_normal_001.bvh",
+      "start_frame": 30,
+      "max_frames": 150,
+      "license": "CC-BY-NC-ND-4.0",
+      "tags": ["dance", "rhythm", "optical_mocap", "bandai"]
+    },
+    {
+      "clip_id": "BN05_dash_sprint",
+      "source": "bandai",
+      "category": "locomotion",
+      "retarget_profile": "standard",
+      "motion_bench_slot": null,
+      "url": "https://raw.githubusercontent.com/BandaiNamcoResearchInc/Bandai-Namco-Research-Motiondataset/master/dataset/Bandai-Namco-Research-Motiondataset-1/data/dataset-1_dash_normal_001.bvh",
+      "start_frame": 10,
+      "max_frames": 120,
+      "license": "CC-BY-NC-ND-4.0",
+      "tags": ["dash", "sprint", "locomotion", "optical_mocap", "bandai"]
+    },
+    {
+      "clip_id": "SFU01_wushu_kicks",
+      "source": "sfu",
+      "category": "martial_arts",
+      "retarget_profile": "martial_arts",
+      "motion_bench_slot": "E02",
+      "url": "https://mocap.cs.sfu.ca/nusmocap/0017_WushuKicks001.bvh",
+      "start_frame": 120,
+      "max_frames": 120,
+      "license": "SFU-Academic",
+      "tags": ["wushu", "spinning_kick", "airborne", "optical_mocap", "sfu"]
+    },
+    {
+      "clip_id": "SFU02_kendo_kata",
+      "source": "sfu",
+      "category": "martial_arts",
+      "retarget_profile": "martial_arts",
+      "motion_bench_slot": null,
+      "url": "https://mocap.cs.sfu.ca/nusmocap/0015_KendoKata001.bvh",
+      "start_frame": 90,
+      "max_frames": 120,
+      "license": "SFU-Academic",
+      "tags": ["kendo", "sword", "martial_arts", "optical_mocap", "sfu"]
+    },
+    {
+      "clip_id": "SFU03_chinese_dance",
+      "source": "sfu",
+      "category": "taichi",
+      "retarget_profile": "taichi",
+      "motion_bench_slot": "E03",
+      "url": "https://mocap.cs.sfu.ca/nusmocap/0018_TraditionalChineseDance001.bvh",
+      "start_frame": 90,
+      "max_frames": 120,
+      "license": "SFU-Academic",
+      "tags": ["chinese_dance", "fluid", "taichi_style", "optical_mocap", "sfu"]
+    },
+    {
+      "clip_id": "SFU04_cartwheel",
+      "source": "sfu",
+      "category": "acrobatics",
+      "retarget_profile": "martial_arts",
+      "motion_bench_slot": null,
+      "url": "https://mocap.cs.sfu.ca/nusmocap/0007_Cartwheel001.bvh",
+      "start_frame": 30,
+      "max_frames": 90,
+      "license": "SFU-Academic",
+      "tags": ["cartwheel", "inversion", "acrobatics", "optical_mocap", "sfu"]
+    },
+    {
+      "clip_id": "SFU05_parkour_roll",
+      "source": "sfu",
+      "category": "acrobatics",
+      "retarget_profile": "martial_arts",
+      "motion_bench_slot": null,
+      "url": "https://mocap.cs.sfu.ca/nusmocap/0017_ParkourRoll001.bvh",
+      "start_frame": 60,
+      "max_frames": 120,
+      "license": "SFU-Academic",
+      "tags": ["parkour", "roll", "ground_contact", "optical_mocap", "sfu"]
+    },
+    {
+      "clip_id": "SFU06_yoga_balance",
+      "source": "sfu",
+      "category": "taichi",
+      "retarget_profile": "taichi",
+      "motion_bench_slot": null,
+      "url": "https://mocap.cs.sfu.ca/nusmocap/0008_Yoga001.bvh",
+      "start_frame": 90,
+      "max_frames": 120,
+      "license": "SFU-Academic",
+      "tags": ["yoga", "balance", "slow_fluid", "optical_mocap", "sfu"]
+    },
+    {
+      "clip_id": "LF01_fight_combat",
+      "source": "lafan1",
+      "category": "boxing",
+      "retarget_profile": "boxing",
+      "motion_bench_slot": null,
+      "archive_url": "https://media.githubusercontent.com/media/ubisoft/ubisoft-laforge-animation-dataset/master/lafan1/lafan1.zip",
+      "zip_member": "fight1_subject2.bvh",
+      "start_frame": 200,
+      "max_frames": 120,
+      "license": "CC-BY-NC-ND-4.0",
+      "tags": ["fight", "combat", "long_sequence", "optical_mocap", "lafan1"]
+    },
+    {
+      "clip_id": "LF02_fight_and_sports",
+      "source": "lafan1",
+      "category": "martial_arts",
+      "retarget_profile": "martial_arts",
+      "motion_bench_slot": null,
+      "archive_url": "https://media.githubusercontent.com/media/ubisoft/ubisoft-laforge-animation-dataset/master/lafan1/lafan1.zip",
+      "zip_member": "fightAndSports1_subject1.bvh",
+      "start_frame": 200,
+      "max_frames": 120,
+      "license": "CC-BY-NC-ND-4.0",
+      "tags": ["fight", "sports", "long_sequence", "optical_mocap", "lafan1"]
+    },
+    {
+      "clip_id": "LF03_obstacles_parkour",
+      "source": "lafan1",
+      "category": "locomotion",
+      "retarget_profile": "standard",
+      "motion_bench_slot": null,
+      "archive_url": "https://media.githubusercontent.com/media/ubisoft/ubisoft-laforge-animation-dataset/master/lafan1/lafan1.zip",
+      "zip_member": "obstacles1_subject1.bvh",
+      "start_frame": 150,
+      "max_frames": 120,
+      "license": "CC-BY-NC-ND-4.0",
+      "tags": ["obstacles", "jump", "zero_slip", "optical_mocap", "lafan1"]
+    },
+    {
+      "clip_id": "LF04_dance_turns",
+      "source": "lafan1",
+      "category": "dance",
+      "retarget_profile": "standard",
+      "motion_bench_slot": null,
+      "archive_url": "https://media.githubusercontent.com/media/ubisoft/ubisoft-laforge-animation-dataset/master/lafan1/lafan1.zip",
+      "zip_member": "dance1_subject1.bvh",
+      "start_frame": 150,
+      "max_frames": 120,
+      "license": "CC-BY-NC-ND-4.0",
+      "tags": ["dance", "turns", "long_sequence", "optical_mocap", "lafan1"]
+    }
+  ]
+}
