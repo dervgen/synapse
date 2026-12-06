@@ -1186,7 +1186,7 @@ def _invoke_multi_person_subprocess(
     if proc.returncode != 0:
         raise RuntimeError(
             f"[EXIT 30] Multi-person worker exited with code {proc.returncode}: "
-            f"{proc.stderr.strip()[:500]}"
+            f"{proc.stderr.strip()[-1500:]}"
         )
     return MultiPersonMotionResult.from_dir(out_dir)
 
