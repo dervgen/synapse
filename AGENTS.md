@@ -20,7 +20,7 @@
 - **`synapse-colab-gpu` / Colab GPU**：常驻 CPU 回归（`ssh root@synapse-colab-gpu`）；真实 Wan 2.1 / SAM2 / E1–E4 实验按 [synapse-colab-testing](.agents/skills/synapse-colab-testing/SKILL.md) 与 [workenv/google-colab/README.md](workenv/google-colab/README.md) 执行（算存分离于 `MyDrive/dervgen/work/{user}/synapse/`，结束务必 `runtime.unassign`）。
 - **`win-dev` / macOS**：`win-dev` 按需跨平台 GPU 联调；本地 macOS 仅允许毫秒级单测冒烟（如 `pytest tests/test_bench.py -k "test_scenario_create" -v`）。
 - **常用 `just` 任务与 Git 契约 (`R-GIT-01`~`03`)**：
-  - `just py-lint`（`ruff check` + `ruff format --check`）、`just py-test`（`uv run pytest`）、`just build-native`（构建 `@aether//geo` + `@aether//metrics` 原生扩展）。
+  - `just py-lint`（`ruff check` + `ruff format --check`）、`just py-test`（`uv run pytest`）、`just build-native`（构建 `@aether//geo` + `@aether//metrics` 原生扩展）、`just recon-bench-fast` / `just recon-bench-replay`（`ReconBench-v1` 3D 重建快速/全量回放门禁）。
   - 严禁直推 `main`（`git worktree` → PR → Squash Merge）；Commit/PR 标题遵循 `<type>(<scope>): <desc> [<model-tag>]`，PR 正文首行写 ``> **Operated by**: `<model-tag>` ``，单 PLAN 每日 `<= 12 PR`（`R-GIT-02`）；忽略 GitHub Actions CI 状态，合入前自跑 Tier 1 静态门禁与单测（`R-GIT-03`）。
 
 ## 3. Python 编码与 Agent-Native 接口规范
@@ -45,5 +45,5 @@
 ## 4. 文档索引与 Built-in Skills 导航
 
 - **架构与文档索引**：总览见 [ARCHITECTURE.md](ARCHITECTURE.md) · 全仓目录见 [docs/index.md](docs/index.md) · 全部 Plan/Audit/Design/Synapse-RFC 清单见 [docs/plans-and-audits-index.md](docs/plans-and-audits-index.md)。
-- **仓库内置 Skills（`.agents/skills/`）**：`synapse-overview`（全模块/`aether_bridge`/退出码）、`synapse-fgpp-and-datasets`（EXR 线格式与 Colab 数据包）、`synapse-adapters-and-experiments`（Wan 7 通道与 W=97 滑窗实验）、`synapse-lora-and-flywheel`（LoRA/RSI 飞轮）、`synapse-colab-testing`、`google-colab-environment`。
+- **仓库内置 Skills（`.agents/skills/`）**：`synapse-overview`（全模块/`aether_bridge`/退出码）、`synapse-fgpp-and-datasets`（EXR 线格式与 Colab 数据包）、`synapse-adapters-and-experiments`（Wan 7 通道与 W=97 滑窗实验）、`synapse-lora-and-flywheel`（LoRA/RSI 飞轮）、`synapse-recon-bench`（`ReconBench-v1` 24 资产四模型 3D 重建评测与前后处理消融）、`synapse-colab-testing`、`google-colab-environment`。
 - **生态入口**：`../all-overview/workenv/machines.md` · `../all-overview/architecture/toolchains-and-environments-overview.md` · `../all-overview/architecture/bcr-and-tooling-distribution-matrix.md`

@@ -147,6 +147,13 @@ colab --auth=adc sessions   # -> [colab] No active sessions found on server.
 colab --auth=adc usage      # -> Active assignments: 0
 ```
 
+### 3.6 `ReconBench-v1` 3D 重建四模型全量实测（NVIDIA L4 / T4 High-RAM）
+
+完整 24 资产 6 梯度 × 4 模型（**Microsoft TRELLIS-image-large**、**Tencent Hunyuan3D-2mini-Turbo**、**VAST AI TripoSG 1.5B**、**VisualHull-SDF**）× 4 配方 = **384 组评测 + 25 张对比/误差热力图 + 7 段 360° MP4 转盘视频**的详细操作规程已独立沉淀至 **[synapse-recon-bench](../synapse-recon-bench/SKILL.md)** 与 [docs/recon-bench-testing-guide.md](../../../docs/recon-bench-testing-guide.md)。要点速查：
+- **推荐 Runtime**：优先 `--gpu L4`（24 GB VRAM，全量 384 组 + 25 图 + 7 视频约耗时 30 分钟 / **`2.41 CU`**；`TRELLIS ~6.0s/资产`、`Hunyuan3D ~4.6s/资产`、`TripoSG ~7.9s/资产`），降级至 `T4 --high-mem` 时全线使用 `float16`。
+- **必备额外预编译包**：`spconv-cu126`、`open3d`、`xformers` + `mslk --index-url https://download.pytorch.org/whl/cu132`（TRELLIS 稀疏注意力）、`pymeshlab`（Hunyuan3D-2 & QEM）、`typeguard`（TripoSG）、`imageio[ffmpeg]`。
+- **单测双模式验证**：Colab `/content/venv312` 加载 Ubuntu 原生 `aether_geo.so` 后，执行 `pytest -n auto -q tests/test_recon_*.py` 应达到 **47/47 全部通过**（`~26s`）。
+
 ---
 
 ## 四、常见踩坑点与已知边界清单
@@ -160,3 +167,6 @@ colab --auth=adc usage      # -> Active assignments: 0
 | **`0.00 CU` 免费 T4 ~14 分钟报 `404/401`** | 免费层临时算力被服务端回收 | 切换有算力余额的 Colab 账号，关键实验及时落盘检查点 |
 | **`Cannot find patch_embed on transformer`** | Diffusers `WanTransformer3DModel` 属性名为 `patch_embedding` 而非 `patch_embed` | 在 `wan_diffusers.py` 兼容探测 `patch_embedding` 后即可消除警告 |
 | **`test_benchmark_assets.py` / `test_gradscaler_created_for_fp16` / `test_pr200_3dgs` 失败** | 上游存在 HF 401 未豁免回退、`GradScaler` 用例未将模型 `.cuda()`、`aether_compress` Draco ΔPSNR≈0.908 | 属于真实代码/阈值待修项，跑测报告中应如实单列，不得放宽断言掩盖 |
+| **Microsoft `TRELLIS` 报缺 `flexicubes` / `kaolin` / `mslk`** | `flexicubes` 为 git 子模块；稀疏注意力需 `xformers` + `cu132` `mslk`；`flexicubes.py` 仅引用 `kaolin.utils.testing.check_tensor` | 执行 `git submodule update --init --recursive`，装 `mslk --index-url https://download.pytorch.org/whl/cu132`，稠密设 `ATTN_BACKEND=sdpa`、稀疏走 `xformers`，注入 3 行 `kaolin` shim（详见 `synapse-recon-bench`） |
+| **`TripoSG` 启用 `flash_extract_geometry` 产出全 `NaN` 网格** | 稀疏八叉树未访问体素被置为 `NaN`，直接送入 `skimage.marching_cubes` 会扩散 NaN | 推理时显式传 `use_flash_decoder=False, dense_octree_depth=7, hierarchical_octree_depth=7`，稳定产出 100% 有限网格 |
+| **`colab exec` 偶发 `RuntimeError: Connection was lost.`** | WebSocket 握手瞬断或长时间无 stdout 刷新 | 将长任务拆分为多阶段并按资产写 `.npz` 检查点断点续跑，同时在子进程流式 `print(..., flush=True)` 保活 |
