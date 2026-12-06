@@ -61,11 +61,7 @@ def _unwrap_uv_atlas_with_seams(
 
             if uvs.shape[0] == len(v) and uvs.shape[1] == 2:
                 return v, f, uvs
-            elif (
-                uvs.shape[0] > len(v)
-                and uvs.shape[1] == 2
-                and original_vertex_map is not None
-            ):
+            elif uvs.shape[0] > len(v) and uvs.shape[1] == 2 and original_vertex_map is not None:
                 ovm = np.asarray(original_vertex_map, dtype=np.int64)
                 if expand_seams and new_indices is not None:
                     idx_arr = np.asarray(new_indices, dtype=np.int32)
@@ -150,7 +146,9 @@ def compute_uv_area_distortion_ratio(
     area_3d = 0.5 * np.linalg.norm(cross_3d, axis=-1)
 
     u0, u1, u2 = uv[uf[:, 0]], uv[uf[:, 1]], uv[uf[:, 2]]
-    cross_2d = (u1[:, 0] - u0[:, 0]) * (u2[:, 1] - u0[:, 1]) - (u1[:, 1] - u0[:, 1]) * (u2[:, 0] - u0[:, 0])
+    cross_2d = (u1[:, 0] - u0[:, 0]) * (u2[:, 1] - u0[:, 1]) - (u1[:, 1] - u0[:, 1]) * (
+        u2[:, 0] - u0[:, 0]
+    )
     area_uv = 0.5 * np.abs(cross_2d)
 
     total_3d = float(np.sum(area_3d))
@@ -354,7 +352,9 @@ def compute_texel_density_variance(
     area_3d = 0.5 * np.linalg.norm(np.cross(v1 - v0, v2 - v0), axis=-1)
 
     u0, u1, u2 = uv[uf[:, 0]], uv[uf[:, 1]], uv[uf[:, 2]]
-    cross_2d = (u1[:, 0] - u0[:, 0]) * (u2[:, 1] - u0[:, 1]) - (u1[:, 1] - u0[:, 1]) * (u2[:, 0] - u0[:, 0])
+    cross_2d = (u1[:, 0] - u0[:, 0]) * (u2[:, 1] - u0[:, 1]) - (u1[:, 1] - u0[:, 1]) * (
+        u2[:, 0] - u0[:, 0]
+    )
     area_uv_norm = 0.5 * np.abs(cross_2d)
     area_uv_pixels = area_uv_norm * (texture_resolution**2)
 
@@ -362,7 +362,9 @@ def compute_texel_density_variance(
     if not np.any(valid):
         return 0.0
 
-    densities = np.sqrt(np.maximum(area_uv_pixels[valid], 0.0)) / np.sqrt(np.maximum(area_3d[valid], 1e-12))
+    densities = np.sqrt(np.maximum(area_uv_pixels[valid], 0.0)) / np.sqrt(
+        np.maximum(area_3d[valid], 1e-12)
+    )
     mu = float(np.mean(densities))
     if mu <= 1e-12:
         return 0.0

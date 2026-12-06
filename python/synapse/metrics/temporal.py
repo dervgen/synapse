@@ -13,19 +13,20 @@ See: https://github.com/sautille-stroke/synapse/issues/34
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import dataclass
-from typing import Any, Callable, Literal
+from typing import Any, Literal
 
 import numpy as np
 
 from synapse.bridge.aether_bridge import get_aether_metrics
 
 __all__ = [
-    "temporal_warp_error",
+    "FVDResult",
+    "compute_fvd_from_videos",
     "flicker_score",
     "fvd_feature_distance",
-    "compute_fvd_from_videos",
-    "FVDResult",
+    "temporal_warp_error",
 ]
 
 
@@ -460,8 +461,12 @@ def _build_r3d18_extractor(
     model = model.to(device)
 
     # Normalization parameters on [3, 1, 1, 1] channel axis
-    mean = torch.tensor([0.43216, 0.394666, 0.37645], dtype=torch.float32).view(3, 1, 1, 1).to(device)
-    std = torch.tensor([0.22803, 0.22145, 0.216989], dtype=torch.float32).view(3, 1, 1, 1).to(device)
+    mean = (
+        torch.tensor([0.43216, 0.394666, 0.37645], dtype=torch.float32).view(3, 1, 1, 1).to(device)
+    )
+    std = (
+        torch.tensor([0.22803, 0.22145, 0.216989], dtype=torch.float32).view(3, 1, 1, 1).to(device)
+    )
 
     def _extract(vids: np.ndarray | list[np.ndarray], batch_size: int = 4) -> np.ndarray:
         arr = np.asarray(vids)

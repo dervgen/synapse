@@ -97,7 +97,9 @@ def test_export_recon_fgpp_sequence_roundtrip(tmp_path: Path) -> None:
         )
         for i in range(2)
     ]
-    traj = CameraTrajectory(frame_count=2, intrinsics={"fx": 32.0, "fy": 32.0, "cx": 16.0, "cy": 16.0}, extrinsics=exts)
+    traj = CameraTrajectory(
+        frame_count=2, intrinsics={"fx": 32.0, "fy": 32.0, "cx": 16.0, "cy": 16.0}, extrinsics=exts
+    )
     out_dir = tmp_path / "fgpp_out"
     paths = export_recon_fgpp_sequence(frames, traj, mesh, out_dir, fps=24.0)
     assert len(paths) == 2
@@ -154,7 +156,9 @@ def test_foundary_client_10_services_async_and_tracking_scale() -> None:
     frames = np.zeros((4, 32, 32, 3), dtype=np.uint8)
     tracks, vis = solve_point_tracks(frames, num_points=8, foundary_client=stub)
     assert tracks.shape == (4, 8, 2) and vis.all()
-    traj = solve_camera_trajectory(tracks, frame_height=32, frame_width=32, visibility=vis, foundary_client=stub)
+    traj = solve_camera_trajectory(
+        tracks, frame_height=32, frame_width=32, visibility=vis, foundary_client=stub
+    )
     assert traj.metric_scale == pytest.approx(2.5)
 
     rel_depths = np.full((2, 8, 8), 2.0, dtype=np.float32)

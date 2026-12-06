@@ -126,4 +126,6 @@ def test_per_probe_temperature_calibrator_reduces_nll_and_ece_below_005(tmp_path
     )
     assert loaded.probe_temperatures["small_probe"] == DEFAULT_PRIOR_TEMP
     assert "small_probe" in report.fallback_prior_probes
-    assert compute_ece_10bin([sigmoid_stable(z / outcome.temperature) for z in logits], labels) <= 0.05
+    assert (
+        compute_ece_10bin([sigmoid_stable(z / outcome.temperature) for z in logits], labels) <= 0.05
+    )

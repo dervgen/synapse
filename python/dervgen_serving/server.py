@@ -279,7 +279,7 @@ class ServingEngine:
                 elapsed_seconds=elapsed,
             ).model_dump()
             if hasattr(exc, "error_code"):
-                body["error_code"] = getattr(exc, "error_code")
+                body["error_code"] = exc.error_code
             return int(HTTPStatus.BAD_REQUEST), body
 
     def submit_job(self, service: str, payload: dict[str, Any]) -> tuple[int, dict[str, Any]]:
@@ -553,7 +553,9 @@ def _parse_args(argv: list[str] | None = None) -> argparse.Namespace:
 
 def main(argv: list[str] | None = None) -> int:
     """Run blocking HTTP inference server until SIGINT/SIGTERM."""
-    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
+    logging.basicConfig(
+        level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s"
+    )
     args = _parse_args(argv)
     cas_path = Path(args.cas_dir) if args.cas_dir else None
     if bool(args.check_weights):

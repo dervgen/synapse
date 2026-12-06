@@ -188,7 +188,9 @@ def test_gate_rl2_and_rl4_composite_reward_physics_and_hacking() -> None:
     assert rep.action == "none"
 
     # G-RL6: non-finite / severe anomaly fails closed with RewardHackingError(60)
-    strict_det = RewardHackingDetector(HackingDetectorConfig(max_consecutive_violations=1, raise_on_halt=True))
+    strict_det = RewardHackingDetector(
+        HackingDetectorConfig(max_consecutive_violations=1, raise_on_halt=True)
+    )
     with pytest.raises(RewardHackingError) as exc_hack:
         strict_det.observe(step=0, group_rewards=[float("nan"), 0.5])
     assert exc_hack.value.exit_code == ExitCode.REWARD_HACKING
@@ -236,20 +238,37 @@ def test_gate_rl5_and_rl6_corpora_orchestrator_cli_and_stages() -> None:
 
     def _mk(v: float, sha: str) -> BenchReport:
         sc = [
-            BenchScenarioScore(scenario_id=f"S{i + 1:02d}", overall=v, geom=v, temporal=v, style=v, fgpp_fidelity=v)
+            BenchScenarioScore(
+                scenario_id=f"S{i + 1:02d}", overall=v, geom=v, temporal=v, style=v, fgpp_fidelity=v
+            )
             for i in range(50)
         ]
-        return BenchReport(overall_score=v, geom_score=v, temporal_score=v, style_score=v, fgpp_fidelity_score=v, scenarios=sc, lora_sha256=sha)
+        return BenchReport(
+            overall_score=v,
+            geom_score=v,
+            temporal_score=v,
+            style_score=v,
+            fgpp_fidelity_score=v,
+            scenarios=sc,
+            lora_sha256=sha,
+        )
 
     orch = RLRSIClosedLoopOrchestrator(
         RLRSILoopConfig(min_scenarios=50),
         baseline_report=_mk(0.7, "b0"),
     )
-    summary = orch.run_round(round_idx=1, mode="dpo", candidate_weights_id="c1", candidate_report=_mk(0.75, "c1"))
+    summary = orch.run_round(
+        round_idx=1, mode="dpo", candidate_weights_id="c1", candidate_report=_mk(0.75, "c1")
+    )
     assert summary.promoted is True
 
     stages = set(get_registered_stages())
-    assert {"rl_reward_eval", "rl_local_dpo_construct", "rl_flow_grpo_train", "rl_pair_mine"}.issubset(stages)
+    assert {
+        "rl_reward_eval",
+        "rl_local_dpo_construct",
+        "rl_flow_grpo_train",
+        "rl_pair_mine",
+    }.issubset(stages)
 
 
 def test_gate_rl7_and_rl8_cold_import_e7_wire_guard_and_v7_release() -> None:
@@ -263,7 +282,9 @@ def test_gate_rl7_and_rl8_cold_import_e7_wire_guard_and_v7_release() -> None:
         _check_horizon16_contracts,
     )
 
-    py_ver = tomllib.loads((_REPO_ROOT / "pyproject.toml").read_text(encoding="utf-8"))["project"]["version"]
+    py_ver = tomllib.loads((_REPO_ROOT / "pyproject.toml").read_text(encoding="utf-8"))["project"][
+        "version"
+    ]
     assert synapse.__version__ == py_ver
     assert tuple(int(x) for x in synapse.__version__.split(".")[:3]) >= (7, 0, 0)
 
@@ -282,7 +303,9 @@ def test_gate_rl7_and_rl8_cold_import_e7_wire_guard_and_v7_release() -> None:
     )
     env = os.environ.copy()
     py_dir = str(_REPO_ROOT / "python")
-    env["PYTHONPATH"] = f"{py_dir}{os.pathsep}{env["PYTHONPATH"]}" if env.get("PYTHONPATH") else py_dir
+    env["PYTHONPATH"] = (
+        f"{py_dir}{os.pathsep}{env['PYTHONPATH']}" if env.get("PYTHONPATH") else py_dir
+    )
     proc = subprocess.run(
         [sys.executable, "-c", probe_code],
         cwd=str(_REPO_ROOT),
@@ -291,4 +314,6 @@ def test_gate_rl7_and_rl8_cold_import_e7_wire_guard_and_v7_release() -> None:
         text=True,
         check=False,
     )
-    assert proc.returncode == 0, f"Cold import leaked heavy dependencies: {proc.stderr or proc.stdout}"
+    assert proc.returncode == 0, (
+        f"Cold import leaked heavy dependencies: {proc.stderr or proc.stdout}"
+    )

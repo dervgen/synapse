@@ -108,7 +108,9 @@ def test_real_pytorch_cas_inference_never_hits_synthetic(
         adapter = get_adapter(svc, cas_dir=cas_dir, allow_mock=False)
 
         def _forbid_mock(*_args: Any, _svc: str = svc, **_kwargs: Any) -> dict[str, Any]:
-            raise AssertionError(f"{_svc} fell back to _infer_synthetic despite materialized weights")
+            raise AssertionError(
+                f"{_svc} fell back to _infer_synthetic despite materialized weights"
+            )
 
         monkeypatch.setattr(adapter, "_infer_synthetic", _forbid_mock)
         out = adapter.infer({"frames": encode_ndarray(frames_a)}, {"return_probs": True})
@@ -141,7 +143,10 @@ def test_real_pytorch_cas_inference_never_hits_synthetic(
     tr_b = get_adapter("trellis", cas_dir=cas_dir, allow_mock=False).infer(
         {"frames": encode_ndarray(frames_b)}, {}
     )
-    assert float(np.max(np.abs(decode_ndarray(tr_a["vertices"]) - decode_ndarray(tr_b["vertices"])))) > 1e-5
+    assert (
+        float(np.max(np.abs(decode_ndarray(tr_a["vertices"]) - decode_ndarray(tr_b["vertices"]))))
+        > 1e-5
+    )
 
     wh_a = get_adapter("wham", cas_dir=cas_dir, allow_mock=False).infer(
         {"frames": encode_ndarray(frames_a)}, {}
@@ -149,7 +154,17 @@ def test_real_pytorch_cas_inference_never_hits_synthetic(
     wh_b = get_adapter("wham", cas_dir=cas_dir, allow_mock=False).infer(
         {"frames": encode_ndarray(frames_b)}, {}
     )
-    assert float(np.max(np.abs(decode_ndarray(wh_a["joint_positions"]) - decode_ndarray(wh_b["joint_positions"])))) > 1e-5
+    assert (
+        float(
+            np.max(
+                np.abs(
+                    decode_ndarray(wh_a["joint_positions"])
+                    - decode_ndarray(wh_b["joint_positions"])
+                )
+            )
+        )
+        > 1e-5
+    )
 
     verts_a = rng.uniform(-0.5, 0.5, size=(32, 3)).astype(np.float32)
     verts_b = rng.uniform(0.2, 1.8, size=(32, 3)).astype(np.float32)

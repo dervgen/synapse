@@ -27,7 +27,9 @@ def test_benchmarks_json_v1_1_drive_ssot_v2_and_camera_rig() -> None:
     """Registry v1.1.0 declares Drive SSOT V2.1 path, e2e_camera_rig_v1, and SPDX metadata."""
     reg = load_benchmarks_registry()
     assert reg["version"] == "1.1.0"
-    assert reg["storage_contract"]["drive_ssot_v2_root"] == "data/3d/evaluations/e2e-recon-rig-bench"
+    assert (
+        reg["storage_contract"]["drive_ssot_v2_root"] == "data/3d/evaluations/e2e-recon-rig-bench"
+    )
 
     rig = reg["e2e_camera_rig"]
     assert rig["schema_version"] == "e2e_camera_rig_v1"
@@ -58,7 +60,9 @@ def test_spdx_filter_rejects_mixamo_and_non_commercial_for_tier_git() -> None:
 
     # Mixamo NC & ChronoMagic CC-BY-NC rejected for Tier-Git
     with pytest.raises(ValueError, match="ERR_SPDX_TIER_GIT_FORBIDDEN"):
-        validate_spdx_tier_git_eligibility(by_id["e2e_mixamo_drive_only_nc"], target_tier="tier_git")
+        validate_spdx_tier_git_eligibility(
+            by_id["e2e_mixamo_drive_only_nc"], target_tier="tier_git"
+        )
     with pytest.raises(ValueError, match="ERR_SPDX_TIER_GIT_FORBIDDEN"):
         validate_spdx_tier_git_eligibility(by_id["chronomagic_physics_50"], target_tier="tier_git")
 

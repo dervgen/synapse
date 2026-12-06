@@ -275,7 +275,9 @@ def test_pr027_21_slang_ad_gradient_and_fd_parity(monkeypatch: pytest.MonkeyPatc
             diff = (pred - obs.astype(np.float64)) * m[..., None]
             inv_n = 1.0 / float(obs.size)
             loss = float(np.sum(diff * diff) * inv_n)
-            grad = np.sum(2.0 * inv_n * (m * m * ndotl)[..., None] * (pred - obs.astype(np.float64)), axis=0)
+            grad = np.sum(
+                2.0 * inv_n * (m * m * ndotl)[..., None] * (pred - obs.astype(np.float64)), axis=0
+            )
             if config.tv_weight > 0.0 and res >= 2:
                 inv_tv = float(config.tv_weight) / float(res * res * 3)
                 dx = alb_f64[:, 1:, :] - alb_f64[:, :-1, :]
@@ -423,7 +425,9 @@ def test_pr027_21_render_and_grad_tv_parity_and_nan_guard() -> None:
             )
 
     mask_adapter = FulgurSlangADRendererAdapter(cfg, slang_backend=_MaskCapturingDiffRaster())
-    mask_adapter.optimize_material_from_video(frames, normals, uv_maps, light_dirs=light_dirs, mask=mask)
+    mask_adapter.optimize_material_from_video(
+        frames, normals, uv_maps, light_dirs=light_dirs, mask=mask
+    )
     assert captured["mask"] is not None
     assert captured["mask"].size == n_views * res * res
 
@@ -507,7 +511,9 @@ def test_pr199_seam_blending_rfc0058_usd_and_jev_hitl(tmp_path: Path) -> None:
     assert e40.value.exit_code == 40
 
 
-def test_pr200_3dgs_quantizer_draco_and_cli(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+def test_pr200_3dgs_quantizer_draco_and_cli(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
     """PR-200: 3DGS compression >= 70%, ΔPSNR <= 0.5 dB, Draco exit 30, CLI compress-3dgs."""
     reset_aether_cache()
     n = 512
@@ -547,13 +553,17 @@ def test_pr200_3dgs_quantizer_draco_and_cli(tmp_path: Path, capsys: pytest.Captu
         npz_path,
         xyz=cloud.xyz,
         sh_dc=cloud.sh_dc,
-        sh_rest=cloud.sh_rest if cloud.sh_rest is not None else np.zeros((n, 0, 3), dtype=np.float32),
+        sh_rest=cloud.sh_rest
+        if cloud.sh_rest is not None
+        else np.zeros((n, 0, 3), dtype=np.float32),
         scales=cloud.scales,
         rotations=cloud.rotations,
         opacities=cloud.opacities,
     )
     capsys.readouterr()
-    rc = cli_main(["recon", "compress-3dgs", "--input", str(npz_path), "--output", str(out_s3dgs), "--json"])
+    rc = cli_main(
+        ["recon", "compress-3dgs", "--input", str(npz_path), "--output", str(out_s3dgs), "--json"]
+    )
     assert rc == 0
     payload = json.loads(capsys.readouterr().out)
     assert payload["status"] == "ok"
@@ -564,7 +574,16 @@ def test_pr200_3dgs_quantizer_draco_and_cli(tmp_path: Path, capsys: pytest.Captu
     with mock.patch("synapse.bridge.aether_bridge.get_aether_compress", return_value=None):
         capsys.readouterr()
         rc_draco_missing = cli_main(
-            ["recon", "compress-3dgs", "--input", str(npz_path), "--output", str(out_s3dgs), "--require-draco", "--json"]
+            [
+                "recon",
+                "compress-3dgs",
+                "--input",
+                str(npz_path),
+                "--output",
+                str(out_s3dgs),
+                "--require-draco",
+                "--json",
+            ]
         )
         assert rc_draco_missing == 30
 
@@ -572,7 +591,16 @@ def test_pr200_3dgs_quantizer_draco_and_cli(tmp_path: Path, capsys: pytest.Captu
     if has_aether_compress():
         capsys.readouterr()
         rc_draco_ok = cli_main(
-            ["recon", "compress-3dgs", "--input", str(npz_path), "--output", str(out_s3dgs), "--require-draco", "--json"]
+            [
+                "recon",
+                "compress-3dgs",
+                "--input",
+                str(npz_path),
+                "--output",
+                str(out_s3dgs),
+                "--require-draco",
+                "--json",
+            ]
         )
         assert rc_draco_ok == 0
         draco_payload = json.loads(capsys.readouterr().out)

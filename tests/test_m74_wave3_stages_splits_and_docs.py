@@ -136,8 +136,14 @@ def test_td_p1_03_modern_stages_registered_and_executable_via_worker(tmp_path: P
 def test_td_p2_01_composable_human_split_reexports_and_line_budget() -> None:
     """TD-P2-01: composable_human facade preserves identity and all split modules stay <= 800 LOC."""
     assert composable_human.ARKIT52_BLENDSHAPE_NAMES is ARKIT52_NAMES
-    assert composable_human.build_default_humanoid_skeleton is _human_rig.build_default_humanoid_skeleton
-    assert composable_human.build_material_descriptor_for_slot is _human_materials.build_material_descriptor_for_slot
+    assert (
+        composable_human.build_default_humanoid_skeleton
+        is _human_rig.build_default_humanoid_skeleton
+    )
+    assert (
+        composable_human.build_material_descriptor_for_slot
+        is _human_materials.build_material_descriptor_for_slot
+    )
     assert composable_human.export_composable_human_glb is _human_glb_io.export_composable_human_glb
     assert composable_human.decompose_human_mesh_mrf is _human_mrf_pipeline.decompose_human_mesh_mrf
 

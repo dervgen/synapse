@@ -185,7 +185,10 @@ class TestNonDegenerateQualityGate:
         rng = np.random.Generator(np.random.PCG64(42))
         varied_backend = LocalCallableBackend(
             lambda payload, config: rng.integers(
-                10, 246, size=(8, 32, 32, 3), dtype=np.uint8,
+                10,
+                246,
+                size=(8, 32, 32, 3),
+                dtype=np.uint8,
             )
         )
         adapter_ok = WanAdapter(backend=varied_backend)

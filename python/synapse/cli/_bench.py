@@ -55,10 +55,7 @@ def _cmd_bench_run(args: argparse.Namespace) -> dict[str, Any]:
     # Create adapter
     adapter_name = getattr(args, "adapter", "mock")
     adapter: Any
-    if adapter_name == "mock":
-        adapter = MockVideoAdapter()
-    else:
-        adapter = create_adapter(adapter_name)
+    adapter = MockVideoAdapter() if adapter_name == "mock" else create_adapter(adapter_name)
 
     gate_profile = getattr(args, "profile", None)
     tb_media = bool(getattr(args, "tb_media", False))

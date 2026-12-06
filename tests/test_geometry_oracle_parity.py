@@ -604,18 +604,25 @@ class TestNativeVsPythonOracleParity:
         # 2. Catmull-Clark
         cube_v = np.array(
             [
-                [-1.0, -1.0, -1.0], [1.0, -1.0, -1.0],
-                [1.0, 1.0, -1.0], [-1.0, 1.0, -1.0],
-                [-1.0, -1.0, 1.0], [1.0, -1.0, 1.0],
-                [1.0, 1.0, 1.0], [-1.0, 1.0, 1.0],
+                [-1.0, -1.0, -1.0],
+                [1.0, -1.0, -1.0],
+                [1.0, 1.0, -1.0],
+                [-1.0, 1.0, -1.0],
+                [-1.0, -1.0, 1.0],
+                [1.0, -1.0, 1.0],
+                [1.0, 1.0, 1.0],
+                [-1.0, 1.0, 1.0],
             ],
             dtype=np.float64,
         )
         cube_f = np.array(
             [
-                [0, 3, 2, 1], [4, 5, 6, 7],
-                [0, 1, 5, 4], [2, 3, 7, 6],
-                [0, 4, 7, 3], [1, 2, 6, 5],
+                [0, 3, 2, 1],
+                [4, 5, 6, 7],
+                [0, 1, 5, 4],
+                [2, 3, 7, 6],
+                [0, 4, 7, 3],
+                [1, 2, 6, 5],
             ],
             dtype=np.int64,
         )
@@ -662,9 +669,7 @@ class TestNativeVsPythonOracleParity:
         # Small rotation (~15 degrees around Z)
         theta = np.radians(15.0)
         c, s = np.cos(theta), np.sin(theta)
-        r_true = np.array(
-            [[c, -s, 0.0], [s, c, 0.0], [0.0, 0.0, 1.0]], dtype=np.float64
-        )
+        r_true = np.array([[c, -s, 0.0], [s, c, 0.0], [0.0, 0.0, 1.0]], dtype=np.float64)
         t_true = np.array([0.3, -0.2, 0.1], dtype=np.float64)
         tgt = (r_true @ src.T).T + t_true
         # Add far-away outlier points to target so point counts differ

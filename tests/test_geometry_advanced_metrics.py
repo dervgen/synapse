@@ -28,41 +28,53 @@ from synapse.recon.geometry import (
 def test_euler_characteristic_tetrahedron_and_cube() -> None:
     """Euler characteristic should satisfy V - E + F = 2 for genus-0 closed surfaces."""
     # Tetrahedron: V=4, E=6, F=4 -> chi = 2
-    tet_verts = np.array([
-        [1.0, 1.0, 1.0],
-        [-1.0, -1.0, 1.0],
-        [-1.0, 1.0, -1.0],
-        [1.0, -1.0, -1.0],
-    ], dtype=np.float64)
-    tet_faces = np.array([
-        [0, 1, 2],
-        [0, 3, 1],
-        [0, 2, 3],
-        [1, 3, 2],
-    ], dtype=np.int64)
+    tet_verts = np.array(
+        [
+            [1.0, 1.0, 1.0],
+            [-1.0, -1.0, 1.0],
+            [-1.0, 1.0, -1.0],
+            [1.0, -1.0, -1.0],
+        ],
+        dtype=np.float64,
+    )
+    tet_faces = np.array(
+        [
+            [0, 1, 2],
+            [0, 3, 1],
+            [0, 2, 3],
+            [1, 3, 2],
+        ],
+        dtype=np.int64,
+    )
 
     chi_tet = compute_euler_characteristic(tet_verts, tet_faces)
     assert chi_tet == 2
 
     # Cube with 6 quad faces: V=8, E=12, F=6 -> chi = 8 - 12 + 6 = 2
-    cube_verts = np.array([
-        [-1.0, -1.0, -1.0],
-        [1.0, -1.0, -1.0],
-        [1.0, 1.0, -1.0],
-        [-1.0, 1.0, -1.0],
-        [-1.0, -1.0, 1.0],
-        [1.0, -1.0, 1.0],
-        [1.0, 1.0, 1.0],
-        [-1.0, 1.0, 1.0],
-    ], dtype=np.float64)
-    cube_faces = np.array([
-        [0, 3, 2, 1],  # -Z
-        [4, 5, 6, 7],  # +Z
-        [0, 1, 5, 4],  # -Y
-        [2, 3, 7, 6],  # +Y
-        [0, 4, 7, 3],  # -X
-        [1, 2, 6, 5],  # +X
-    ], dtype=np.int64)
+    cube_verts = np.array(
+        [
+            [-1.0, -1.0, -1.0],
+            [1.0, -1.0, -1.0],
+            [1.0, 1.0, -1.0],
+            [-1.0, 1.0, -1.0],
+            [-1.0, -1.0, 1.0],
+            [1.0, -1.0, 1.0],
+            [1.0, 1.0, 1.0],
+            [-1.0, 1.0, 1.0],
+        ],
+        dtype=np.float64,
+    )
+    cube_faces = np.array(
+        [
+            [0, 3, 2, 1],  # -Z
+            [4, 5, 6, 7],  # +Z
+            [0, 1, 5, 4],  # -Y
+            [2, 3, 7, 6],  # +Y
+            [0, 4, 7, 3],  # -X
+            [1, 2, 6, 5],  # +X
+        ],
+        dtype=np.int64,
+    )
     chi_cube = compute_euler_characteristic(cube_verts, cube_faces)
     assert chi_cube == 2
 
@@ -73,74 +85,101 @@ def test_euler_characteristic_tetrahedron_and_cube() -> None:
 def test_count_non_manifold_edges() -> None:
     """Branching edges (shared by >2 faces) and orientation conflicts should be counted."""
     # 2-manifold closed tetrahedron has 0 non-manifold edges
-    tet_verts = np.array([
-        [0.0, 0.0, 0.0],
-        [1.0, 0.0, 0.0],
-        [0.0, 1.0, 0.0],
-        [0.0, 0.0, 1.0],
-    ], dtype=np.float64)
-    tet_faces = np.array([
-        [0, 2, 1],
-        [0, 1, 3],
-        [0, 3, 2],
-        [1, 2, 3],
-    ], dtype=np.int64)
+    tet_verts = np.array(
+        [
+            [0.0, 0.0, 0.0],
+            [1.0, 0.0, 0.0],
+            [0.0, 1.0, 0.0],
+            [0.0, 0.0, 1.0],
+        ],
+        dtype=np.float64,
+    )
+    tet_faces = np.array(
+        [
+            [0, 2, 1],
+            [0, 1, 3],
+            [0, 3, 2],
+            [1, 2, 3],
+        ],
+        dtype=np.int64,
+    )
     assert count_non_manifold_edges(tet_verts, tet_faces) == 0
 
     # 3 triangles sharing edge (0, 1) -> 1 non-manifold edge
-    branching_faces = np.array([
-        [0, 1, 2],
-        [0, 3, 1],
-        [0, 1, 4],
-    ], dtype=np.int64)
-    branching_verts = np.array([
-        [0.0, 0.0, 0.0],
-        [1.0, 0.0, 0.0],
-        [0.0, 1.0, 0.0],
-        [0.0, -1.0, 0.0],
-        [0.0, 0.0, 1.0],
-    ], dtype=np.float64)
+    branching_faces = np.array(
+        [
+            [0, 1, 2],
+            [0, 3, 1],
+            [0, 1, 4],
+        ],
+        dtype=np.int64,
+    )
+    branching_verts = np.array(
+        [
+            [0.0, 0.0, 0.0],
+            [1.0, 0.0, 0.0],
+            [0.0, 1.0, 0.0],
+            [0.0, -1.0, 0.0],
+            [0.0, 0.0, 1.0],
+        ],
+        dtype=np.float64,
+    )
     assert count_non_manifold_edges(branching_verts, branching_faces) == 1
 
     # Orientation conflict: edge (0, 1) traversed in same direction [0, 1, 2] and [0, 1, 3]
-    conflict_faces = np.array([
-        [0, 1, 2],
-        [0, 1, 3],
-    ], dtype=np.int64)
+    conflict_faces = np.array(
+        [
+            [0, 1, 2],
+            [0, 1, 3],
+        ],
+        dtype=np.int64,
+    )
     assert count_non_manifold_edges(branching_verts[:4], conflict_faces) == 1
 
 
 def test_uv_area_distortion_ratio() -> None:
     """UV area distortion ratio should be ~1.0 for isometric UVs and large when stretched."""
     # Two identical 3D triangles
-    verts = np.array([
-        [0.0, 0.0, 0.0],
-        [1.0, 0.0, 0.0],
-        [0.0, 1.0, 0.0],
-        [1.0, 1.0, 0.0],
-    ], dtype=np.float64)
-    faces = np.array([
-        [0, 1, 2],
-        [1, 3, 2],
-    ], dtype=np.int64)
+    verts = np.array(
+        [
+            [0.0, 0.0, 0.0],
+            [1.0, 0.0, 0.0],
+            [0.0, 1.0, 0.0],
+            [1.0, 1.0, 0.0],
+        ],
+        dtype=np.float64,
+    )
+    faces = np.array(
+        [
+            [0, 1, 2],
+            [1, 3, 2],
+        ],
+        dtype=np.int64,
+    )
 
     # Perfectly proportional UVs
-    iso_uvs = np.array([
-        [0.0, 0.0],
-        [1.0, 0.0],
-        [0.0, 1.0],
-        [1.0, 1.0],
-    ], dtype=np.float64)
+    iso_uvs = np.array(
+        [
+            [0.0, 0.0],
+            [1.0, 0.0],
+            [0.0, 1.0],
+            [1.0, 1.0],
+        ],
+        dtype=np.float64,
+    )
     ratio_iso = compute_uv_area_distortion_ratio(verts, faces, iso_uvs)
     assert 0.99 <= ratio_iso <= 1.01
 
     # Stretched UVs: triangle 1 is 4x larger in UV space than triangle 0
-    distorted_uvs = np.array([
-        [0.0, 0.0],
-        [0.5, 0.0],
-        [0.0, 0.5],
-        [2.0, 2.0],
-    ], dtype=np.float64)
+    distorted_uvs = np.array(
+        [
+            [0.0, 0.0],
+            [0.5, 0.0],
+            [0.0, 0.5],
+            [2.0, 2.0],
+        ],
+        dtype=np.float64,
+    )
     ratio_distorted = compute_uv_area_distortion_ratio(verts, faces, distorted_uvs)
     assert ratio_distorted > 2.0
 
@@ -151,30 +190,42 @@ def test_uv_area_distortion_ratio() -> None:
 def test_seam_discontinuity_and_texel_density() -> None:
     """Test seam normal jump and texel density variance metrics."""
     # 2 triangles sharing an edge in 3D but split in UV space
-    verts = np.array([
-        [0.0, 0.0, 0.0],
-        [1.0, 0.0, 0.0],
-        [0.0, 1.0, 0.0],
-        [1.0, 1.0, 0.0],
-    ], dtype=np.float64)
-    faces = np.array([
-        [0, 1, 2],
-        [1, 3, 2],
-    ], dtype=np.int64)
+    verts = np.array(
+        [
+            [0.0, 0.0, 0.0],
+            [1.0, 0.0, 0.0],
+            [0.0, 1.0, 0.0],
+            [1.0, 1.0, 0.0],
+        ],
+        dtype=np.float64,
+    )
+    faces = np.array(
+        [
+            [0, 1, 2],
+            [1, 3, 2],
+        ],
+        dtype=np.int64,
+    )
 
     # 4 distinct UV vertices (shared edge 1-2 has different UVs in face 0 vs face 1)
-    uvs = np.array([
-        [0.0, 0.0],
-        [0.5, 0.0],
-        [0.0, 0.5],
-        [1.0, 1.0],
-        [0.6, 0.0],  # split UV for vert 1
-        [0.0, 0.6],  # split UV for vert 2
-    ], dtype=np.float64)
-    uv_faces = np.array([
-        [0, 1, 2],
-        [4, 3, 5],
-    ], dtype=np.int64)
+    uvs = np.array(
+        [
+            [0.0, 0.0],
+            [0.5, 0.0],
+            [0.0, 0.5],
+            [1.0, 1.0],
+            [0.6, 0.0],  # split UV for vert 1
+            [0.0, 0.6],  # split UV for vert 2
+        ],
+        dtype=np.float64,
+    )
+    uv_faces = np.array(
+        [
+            [0, 1, 2],
+            [4, 3, 5],
+        ],
+        dtype=np.int64,
+    )
 
     discontinuity = compute_seam_discontinuity_deg(verts, faces, uvs, uv_faces=uv_faces)
     assert 0.0 <= discontinuity <= 180.0

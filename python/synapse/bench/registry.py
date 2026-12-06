@@ -7,6 +7,7 @@ for scanning and querying the built-in scenario catalogue.
 
 from __future__ import annotations
 
+import contextlib
 import hashlib
 import logging
 import os
@@ -260,7 +261,9 @@ class AssetRegistry:
             )
 
         src_sub = source.value if isinstance(source, AssetSource) else str(source or "")
-        scan_base = root_path / src_sub if (src_sub and (root_path / src_sub).is_dir()) else root_path
+        scan_base = (
+            root_path / src_sub if (src_sub and (root_path / src_sub).is_dir()) else root_path
+        )
         ext_set = {e.lower() if e.startswith(".") else f".{e.lower()}" for e in extensions}
 
         discovered: list[dict[str, Any]] = []
@@ -389,7 +392,9 @@ class AssetRegistry:
         if fallback_procedural and fallback_procedural in _BUILTIN_PROCEDURAL:
             self.last_resolution_meta["fallback_used"] = True
             self.last_resolution_meta["resolved_via"] = f"fallback_procedural:{fallback_procedural}"
-            return self._resolve_builtin(AssetEntry(name=fallback_procedural, builtin=True), cache_dir)
+            return self._resolve_builtin(
+                AssetEntry(name=fallback_procedural, builtin=True), cache_dir
+            )
 
         if name in _BUILTIN_PROCEDURAL:
             return self._resolve_builtin(AssetEntry(name=name, builtin=True), cache_dir)
@@ -544,10 +549,8 @@ class AssetRegistry:
                     f.write(chunk)
         except Exception as exc:
             if local_path.is_file():
-                try:
+                with contextlib.suppress(OSError):
                     local_path.unlink()
-                except OSError:
-                    pass
             # Offline fallback: try procedural
             fallback_name = entry.name
             if fallback_name.startswith("gso_") or fallback_name.startswith("objaverse_"):
@@ -574,10 +577,8 @@ class AssetRegistry:
             entry.sha256,
         ):
             if local_path.is_file():
-                try:
+                with contextlib.suppress(OSError):
                     local_path.unlink()
-                except OSError:
-                    pass
             raise ValueError(f"SHA256 mismatch for {entry.name}: expected {entry.sha256}")
 
         return local_path

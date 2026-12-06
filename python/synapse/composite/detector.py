@@ -178,10 +178,7 @@ def _detect_temporal_flicker(
 
         # Motion-compensate frame_a → frame_b using FGPP motion vectors.
         mv_next = fgpp_frames[t + 1].motion_vector if t + 1 < len(fgpp_frames) else None
-        if mv_next is not None:
-            warped = _simple_warp(frame_a, mv_next)
-        else:
-            warped = frame_a
+        warped = _simple_warp(frame_a, mv_next) if mv_next is not None else frame_a
 
         diff = np.abs(frame_b - warped)
         bmean = _block_mean(diff, _BLOCK_SIZE)
@@ -364,10 +361,8 @@ def _detect_ground_violation(
             fy = float(h) / (2.0 * math.tan(math.radians(cam.fov_degrees / 2.0)))
         else:
             fy = float(h) / (2.0 * math.tan(math.radians(30.0)))
-        if cam.fx > 0:
-            fx = float(cam.fx)
-        else:
-            fx = fy  # fov_degrees is vertical → fx = fy for square pixels
+        # fov_degrees is vertical -> fx = fy for square pixels
+        fx = float(cam.fx) if cam.fx > 0 else fy
         x_cam = ((xx.astype(np.float64) + 0.5) - cam.cx) * z / fx
         y_cam = -((yy.astype(np.float64) + 0.5) - cam.cy) * z / fy
         z_cam = -z
@@ -496,10 +491,7 @@ def detect_video_artifacts(
             frame_a = gray_prev
             frame_b = gray_curr
             mv_next = fgpp_frames[t].motion_vector if t < len(fgpp_frames) else None
-            if mv_next is not None:
-                warped = _simple_warp(frame_a, mv_next)
-            else:
-                warped = frame_a
+            warped = _simple_warp(frame_a, mv_next) if mv_next is not None else frame_a
             diff = np.abs(frame_b - warped)
             bmean = _block_mean(diff, _BLOCK_SIZE)
             if bmean.size > 0:

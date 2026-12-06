@@ -136,11 +136,11 @@ def _disable_lora_adapters(module: Any) -> Iterator[None]:
     prev_states = [bool(getattr(m, "lora_enabled", True)) for m in lora_modules]
     try:
         for m in lora_modules:
-            setattr(m, "lora_enabled", False)
+            m.lora_enabled = False
         yield
     finally:
         for m, state in zip(lora_modules, prev_states, strict=False):
-            setattr(m, "lora_enabled", state)
+            m.lora_enabled = state
 
 
 def _temporal_compress_and_spatial_ds(x: Any, dev: Any) -> Any:

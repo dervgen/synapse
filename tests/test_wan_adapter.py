@@ -560,15 +560,18 @@ class TestWanSlidingWindowAndGuards:
         # Typed stub pipeline that simulates diffusers WanPipeline interface
         class _StubTransformer:
             """Minimal stub for Wan transformer module."""
+
             pass
 
         class _StubPipelineOutput:
             """Stub for diffusers pipeline output."""
+
             def __init__(self, frames: list[np.ndarray]) -> None:
                 self.frames = frames
 
         class _StubPipeline:
             """Typed stub for diffusers WanPipeline with explicit interface."""
+
             def __init__(self, transformer: _StubTransformer) -> None:
                 self.device = "cpu"
                 self.transformer = transformer
@@ -576,9 +579,7 @@ class TestWanSlidingWindowAndGuards:
 
             def __call__(self, **kwargs: Any) -> _StubPipelineOutput:
                 self._called = True
-                return _StubPipelineOutput(
-                    frames=[np.ones((4, 16, 16, 3), dtype=np.float32)]
-                )
+                return _StubPipelineOutput(frames=[np.ones((4, 16, 16, 3), dtype=np.float32)])
 
             @property
             def called(self) -> bool:
@@ -629,5 +630,3 @@ class TestWanSlidingWindowAndGuards:
 
         result = adapter.generate(payload, config, fgpp_frames=seq.frames)
         assert result.frames_srgb_u8.shape == (total, 16, 16, 3)
-
-

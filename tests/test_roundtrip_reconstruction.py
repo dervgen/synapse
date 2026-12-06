@@ -379,7 +379,9 @@ def corrupted_cd_a(
             T[:3, :3] = R
             T[:3, 3] = -R @ pos
             cams_a.append(
-                CameraExtrinsics(frame=i, transform=T, position=pos, rotation_matrix=R, yaw_rad=theta)
+                CameraExtrinsics(
+                    frame=i, transform=T, position=pos, rotation_matrix=R, yaw_rad=theta
+                )
             )
 
         depths_a = _make_sphere_depth_maps(cams_a, h=32, w=32, sphere_radius=0.5)
@@ -693,11 +695,10 @@ class TestColorDeviationDefect:
         )
         checker = (((x // 4) + (y // 4)) % 2).astype(np.float32)
         tex = pattern * 0.7 + checker * 0.3
-        ref = np.stack([tex, np.roll(tex, 2, axis=0), np.roll(tex, 2, axis=1)],
-                       axis=-1).astype(np.float32)
-        clean_rendered = np.clip(
-            ref + rng.normal(0, 0.01, ref.shape).astype(np.float32), 0.0, 1.0
+        ref = np.stack([tex, np.roll(tex, 2, axis=0), np.roll(tex, 2, axis=1)], axis=-1).astype(
+            np.float32
         )
+        clean_rendered = np.clip(ref + rng.normal(0, 0.01, ref.shape).astype(np.float32), 0.0, 1.0)
 
         clean_psnr = psnr_db(clean_rendered, ref)
         clean_ssim_val = ssim(clean_rendered, ref)

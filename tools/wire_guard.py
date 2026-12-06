@@ -142,9 +142,7 @@ _EXPECTED_PIXEL_TYPES: dict[str, set[PixelType]] = {
 def _check_pixel_types() -> list[str]:
     """Validate per-channel PixelType against the normative contract."""
     errors: list[str] = []
-    spec_map: dict[str, PixelType] = {
-        name: ptype for name, ptype, _ in FGPP_CHANNEL_SPECS
-    }
+    spec_map: dict[str, PixelType] = {name: ptype for name, ptype, _ in FGPP_CHANNEL_SPECS}
 
     for channel_name, allowed_types in _EXPECTED_PIXEL_TYPES.items():
         actual = spec_map.get(channel_name)
@@ -212,9 +210,7 @@ def _check_style_profile(
     extra = model_fields - expected_fields
 
     if missing:
-        errors.append(
-            f"StyleProfile v2.0.0: missing fields in Python model: {sorted(missing)}"
-        )
+        errors.append(f"StyleProfile v2.0.0: missing fields in Python model: {sorted(missing)}")
     if extra:
         pass
 
@@ -243,10 +239,18 @@ def _check_style_profile(
                 / "style"
                 / "style_types.h"
             )
-        _aether_style_probes.extend([
-            _REPO_ROOT.parent / "aether" / "style" / "include" / "aether" / "style" / "style_types.h",
-            Path("../aether/style/include/aether/style/style_types.h"),
-        ])
+        _aether_style_probes.extend(
+            [
+                _REPO_ROOT.parent
+                / "aether"
+                / "style"
+                / "include"
+                / "aether"
+                / "style"
+                / "style_types.h",
+                Path("../aether/style/include/aether/style/style_types.h"),
+            ]
+        )
 
     aether_style_path = None
     for probe in _aether_style_probes:
@@ -358,20 +362,26 @@ _SCHEMA_PYTHON_ALIGNMENT: dict[str, tuple[str, str, list[str]]] = {
     "lora.v1.0.schema.json": (
         "synapse.adapters.lora.manifest",
         "LoRAManifest",
-        ["schema_version", "name", "category", "rank", "alpha",
-         "adapter_path", "adapter_sha256", "target_modules"],
+        [
+            "schema_version",
+            "name",
+            "category",
+            "rank",
+            "alpha",
+            "adapter_path",
+            "adapter_sha256",
+            "target_modules",
+        ],
     ),
     "inspection.v1.0.schema.json": (
         "synapse.inspect.schemas",
         "InspectionReportV1",
-        ["asset_id", "asset_name", "inspection_timestamp",
-         "overall_quality_score"],
+        ["asset_id", "asset_name", "inspection_timestamp", "overall_quality_score"],
     ),
     "inspection.v2.0.schema.json": (
         "synapse.inspect.schemas",
         "InspectionReport",
-        ["asset_id", "asset_name", "inspection_timestamp",
-         "overall_quality_score"],
+        ["asset_id", "asset_name", "inspection_timestamp", "overall_quality_score"],
     ),
     "refine_session.v1.0.schema.json": (
         "synapse.refine.pipeline",
@@ -391,18 +401,20 @@ _SCHEMA_PYTHON_ALIGNMENT: dict[str, tuple[str, str, list[str]]] = {
 }
 
 # FGPP metadata schema fields emitted by FGPPSequence.save_metadata()
-_FGPP_METADATA_TOP_LEVEL_KEYS: frozenset[str] = frozenset({
-    "schema_version",
-    "scene_id",
-    "fps",
-    "total_frames",
-    "num_frames",
-    "resolution",
-    "z_near_meters",
-    "z_far_meters",
-    "anchor_interval_frames",
-    "frames",
-})
+_FGPP_METADATA_TOP_LEVEL_KEYS: frozenset[str] = frozenset(
+    {
+        "schema_version",
+        "scene_id",
+        "fps",
+        "total_frames",
+        "num_frames",
+        "resolution",
+        "z_near_meters",
+        "z_far_meters",
+        "anchor_interval_frames",
+        "frames",
+    }
+)
 
 
 def _check_json_schemas() -> list[str]:
@@ -438,7 +450,9 @@ def _check_json_schemas() -> list[str]:
         schema_required = set(schema.get("required", []))
         if not props and "oneOf" in schema:
             for sub in schema["oneOf"]:
-                if isinstance(sub, dict) and meta.get("expected_version_field") in sub.get("properties", {}):
+                if isinstance(sub, dict) and meta.get("expected_version_field") in sub.get(
+                    "properties", {}
+                ):
                     props = sub.get("properties", {})
                     schema_required = set(sub.get("required", []))
                     break
@@ -471,6 +485,7 @@ def _check_json_schemas() -> list[str]:
             mod_path, cls_name, _ = _SCHEMA_PYTHON_ALIGNMENT[filename]
             try:
                 import importlib
+
                 mod = importlib.import_module(mod_path)
                 cls = getattr(mod, cls_name)
 
@@ -509,9 +524,7 @@ def _check_json_schemas() -> list[str]:
                                 f"JSON Schema properties drift: {sorted(schema_diff)}"
                             )
                     except Exception as e:
-                        errors.append(
-                            f"Schema '{filename}': model_json_schema() failed: {e}"
-                        )
+                        errors.append(f"Schema '{filename}': model_json_schema() failed: {e}")
 
                 # Validate default instantiated schema_version
                 inst = None
@@ -531,9 +544,7 @@ def _check_json_schemas() -> list[str]:
                             f"is '{inst_ver}', expected '{meta['expected_version_value']}'"
                         )
             except (ImportError, AttributeError) as e:
-                errors.append(
-                    f"Schema '{filename}': cannot import {mod_path}.{cls_name}: {e}"
-                )
+                errors.append(f"Schema '{filename}': cannot import {mod_path}.{cls_name}: {e}")
 
         # Validate fgpp.v1.0.schema.json properties match FGPPSequence.save_metadata() keys
         if filename == "fgpp.v1.0.schema.json":
@@ -552,7 +563,9 @@ def _check_json_schemas() -> list[str]:
                 )
 
         # Deep constraint validation
-        def _validate_sub_constraints(obj_schema: dict[str, Any], path_prefix: str, filename: str = filename) -> None:
+        def _validate_sub_constraints(
+            obj_schema: dict[str, Any], path_prefix: str, filename: str = filename
+        ) -> None:
             for sub_schema in obj_schema.get("oneOf", []):
                 if isinstance(sub_schema, dict):
                     _validate_sub_constraints(sub_schema, path_prefix, filename)
@@ -564,20 +577,28 @@ def _check_json_schemas() -> list[str]:
                 min_val = prop_spec.get("minimum")
                 max_val = prop_spec.get("maximum")
                 if min_val is not None and max_val is not None and min_val > max_val:
-                    errors.append(f"Schema '{filename}' {curr_path}: minimum ({min_val}) > maximum ({max_val})")
+                    errors.append(
+                        f"Schema '{filename}' {curr_path}: minimum ({min_val}) > maximum ({max_val})"
+                    )
                 min_i = prop_spec.get("minItems")
                 max_i = prop_spec.get("maxItems")
                 if min_i is not None and max_i is not None and min_i > max_i:
-                    errors.append(f"Schema '{filename}' {curr_path}: minItems ({min_i}) > maxItems ({max_i})")
+                    errors.append(
+                        f"Schema '{filename}' {curr_path}: minItems ({min_i}) > maxItems ({max_i})"
+                    )
                 pat = prop_spec.get("pattern")
                 if pat is not None:
                     try:
                         re.compile(pat)
                     except re.error as err:
-                        errors.append(f"Schema '{filename}' {curr_path}: invalid regex pattern '{pat}': {err}")
+                        errors.append(
+                            f"Schema '{filename}' {curr_path}: invalid regex pattern '{pat}': {err}"
+                        )
                 one_of = prop_spec.get("oneOf")
                 if one_of is not None and (not isinstance(one_of, list) or len(one_of) < 2):
-                    errors.append(f"Schema '{filename}' {curr_path}: 'oneOf' must be a list with at least 2 branches")
+                    errors.append(
+                        f"Schema '{filename}' {curr_path}: 'oneOf' must be a list with at least 2 branches"
+                    )
 
             for def_name, def_spec in obj_schema.get("$defs", {}).items():
                 if isinstance(def_spec, dict):
@@ -617,19 +638,13 @@ _RE_EXR_SPECS_BODY = re.compile(
 _RE_CHANNEL_SPEC_ENTRY = re.compile(
     r'\{\s*"([^"]+)"\s*,\s*[^,]+,\s*(\d+)u\s*,\s*PixelType::(\w+)\s*,\s*(true|false)\s*\}'
 )
-_RE_MIN_VERTS = re.compile(
-    r"kMinCharacterWhiteboxVertices\s*=\s*(\d+)"
-)
-_RE_ANCHOR_INTERVAL = re.compile(
-    r"kDefaultPhysicalAnchorIntervalFrames\s*=\s*(\d+)"
-)
+_RE_MIN_VERTS = re.compile(r"kMinCharacterWhiteboxVertices\s*=\s*(\d+)")
+_RE_ANCHOR_INTERVAL = re.compile(r"kDefaultPhysicalAnchorIntervalFrames\s*=\s*(\d+)")
 _RE_PIXEL_TYPE_BLOCK = re.compile(
     r"enum\s+class\s+PixelType\s*:[^{]+\{(.*?)\};",
     re.DOTALL,
 )
-_RE_ENUM_MEMBER = re.compile(
-    r"(\w+)\s*=\s*(\d+)"
-)
+_RE_ENUM_MEMBER = re.compile(r"(\w+)\s*=\s*(\d+)")
 
 
 def _parse_header(path: Path) -> dict[str, Any]:
@@ -641,12 +656,14 @@ def _parse_header(path: Path) -> dict[str, Any]:
     if m_body:
         specs_body = m_body.group(1)
         for m_spec in _RE_CHANNEL_SPEC_ENTRY.finditer(specs_body):
-            channel_specs.append({
-                "name": m_spec.group(1),
-                "component_index": int(m_spec.group(2)),
-                "pixel_type": m_spec.group(3),
-                "allow_spatial_filtering": m_spec.group(4) == "true",
-            })
+            channel_specs.append(
+                {
+                    "name": m_spec.group(1),
+                    "component_index": int(m_spec.group(2)),
+                    "pixel_type": m_spec.group(3),
+                    "allow_spatial_filtering": m_spec.group(4) == "true",
+                }
+            )
 
     channel_names: list[str] = [spec["name"] for spec in channel_specs]
     if not channel_names:
@@ -691,9 +708,7 @@ def _check_against_header(header_path: Path) -> list[str]:
     cpp_names = parsed["channel_names"]
     if cpp_names != py_names:
         errors.append(
-            f"Channel name/ordering mismatch:\n"
-            f"  Python: {py_names}\n"
-            f"  C++:    {cpp_names}"
+            f"Channel name/ordering mismatch:\n  Python: {py_names}\n  C++:    {cpp_names}"
         )
 
     # 2. Min vertices
@@ -740,8 +755,7 @@ def _check_against_header(header_path: Path) -> list[str]:
     cpp_specs = parsed.get("channel_specs", [])
     if len(cpp_specs) != len(FGPP_CHANNEL_SPECS):
         errors.append(
-            f"Channel specs count mismatch: C++={len(cpp_specs)}, "
-            f"Python={len(FGPP_CHANNEL_SPECS)}"
+            f"Channel specs count mismatch: C++={len(cpp_specs)}, Python={len(FGPP_CHANNEL_SPECS)}"
         )
     else:
         pt_str_to_enum = {
@@ -815,9 +829,9 @@ def _check_horizon14_contracts() -> list[str]:
 
     # Version parity (pyproject.toml == synapse.__version__ == 6.0.0)
     pyproject_ver = str(
-        tomllib.loads((_REPO_ROOT / "pyproject.toml").read_text(encoding="utf-8"))[
-            "project"
-        ]["version"]
+        tomllib.loads((_REPO_ROOT / "pyproject.toml").read_text(encoding="utf-8"))["project"][
+            "version"
+        ]
     )
     if synapse.__version__ != pyproject_ver:
         errs.append(
@@ -826,9 +840,7 @@ def _check_horizon14_contracts() -> list[str]:
     _min_ver = (6, 0, 0)
     _parts = tuple(int(x) for x in synapse.__version__.split(".")[:3])
     if _parts < _min_ver:
-        errs.append(
-            f"Version {synapse.__version__!r} below Horizon 14 floor {_min_ver}"
-        )
+        errs.append(f"Version {synapse.__version__!r} below Horizon 14 floor {_min_ver}")
 
     # M53 VACE & FLF2V
     if "vace" not in list_adapters():
@@ -891,9 +903,9 @@ def _check_horizon15_contracts() -> list[str]:
         return errs
 
     pyproject_ver = str(
-        tomllib.loads((_REPO_ROOT / "pyproject.toml").read_text(encoding="utf-8"))[
-            "project"
-        ]["version"]
+        tomllib.loads((_REPO_ROOT / "pyproject.toml").read_text(encoding="utf-8"))["project"][
+            "version"
+        ]
     )
     if synapse.__version__ != pyproject_ver:
         errs.append(
@@ -969,9 +981,9 @@ def _check_horizon16_contracts() -> list[str]:
         return errs
 
     pyproject_ver = str(
-        tomllib.loads((_REPO_ROOT / "pyproject.toml").read_text(encoding="utf-8"))[
-            "project"
-        ]["version"]
+        tomllib.loads((_REPO_ROOT / "pyproject.toml").read_text(encoding="utf-8"))["project"][
+            "version"
+        ]
     )
     if synapse.__version__ != pyproject_ver:
         errs.append(
@@ -1132,7 +1144,12 @@ def main(argv: list[str] | None = None) -> int:
     probes: list[Path] = []
     if os.environ.get("AETHER_ROOT"):
         probes.append(
-            Path(os.environ["AETHER_ROOT"]) / "fgpp" / "include" / "aether" / "fgpp" / "fgpp_types.h"
+            Path(os.environ["AETHER_ROOT"])
+            / "fgpp"
+            / "include"
+            / "aether"
+            / "fgpp"
+            / "fgpp_types.h"
         )
     probes.extend(_DEFAULT_HEADER_PROBES)
     if header_path is None:
@@ -1155,7 +1172,9 @@ def main(argv: list[str] | None = None) -> int:
     if header_is_file and header_path is not None:
         print(f"=== Cross-language check against {header_path} ===")
         parsed = _parse_header(header_path)
-        print(f"  Parsed PixelType values ({len(parsed.get('pixel_type_values', {}))} items): {parsed.get('pixel_type_values')}")
+        print(
+            f"  Parsed PixelType values ({len(parsed.get('pixel_type_values', {}))} items): {parsed.get('pixel_type_values')}"
+        )
         print(f"  Parsed {len(parsed.get('channel_specs', []))} ordered EXR channel specs")
         cpp_errors = _check_against_header(header_path)
         all_errors.extend(cpp_errors)

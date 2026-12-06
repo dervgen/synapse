@@ -60,8 +60,8 @@ def _directional_structuring_element(
     dx = math.cos(angle_rad)
     dy = math.sin(angle_rad)
     for i in range(-back, forward + 1):
-        x = int(round(cx + i * dx))
-        y = int(round(cy + i * dy))
+        x = round(cx + i * dx)
+        y = round(cy + i * dy)
         if 0 <= x < size and 0 <= y < size:
             se[y, x] = True
 
@@ -258,9 +258,7 @@ def generate_surgical_mask_sequence(
             seg_end = boundaries[seg_idx + 1]
             seg_video = frames_arr[seg_start:seg_end]
             seg_prompts = (
-                prompts_by_segment.get(seg_start)
-                if prompts_by_segment is not None
-                else None
+                prompts_by_segment.get(seg_start) if prompts_by_segment is not None else None
             )
             seg_result = sam2_transport.segment_video(seg_video, prompts=seg_prompts)
             segment_count += 1
@@ -274,9 +272,7 @@ def generate_surgical_mask_sequence(
                         sam2_combined,
                         cryptomatte_ids[global_t],
                         target_instance_ids=(
-                            sorted(target_instance_ids)
-                            if target_instance_ids is not None
-                            else None
+                            sorted(target_instance_ids) if target_instance_ids is not None else None
                         ),
                         dilation_px=dilation_px,
                     )
@@ -292,7 +288,9 @@ def generate_surgical_mask_sequence(
     for t in range(t_len):
         m_old = masks_sam2_old[t] if masks_sam2_old is not None else None
         mv = motion_vectors[t] if motion_vectors is not None else None
-        m_vos = vos_fused[t] if (sam2_transport is not None or cryptomatte_ids is not None) else None
+        m_vos = (
+            vos_fused[t] if (sam2_transport is not None or cryptomatte_ids is not None) else None
+        )
         alphas[t] = generate_surgical_mask(
             m3d[t],
             mask_sam2_old=m_old,

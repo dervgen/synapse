@@ -95,9 +95,7 @@ def _build_rasterizer_kwargs(
             r_c = max(0.0, min(255.0, 329.698727446 * ((temp - 60) ** -0.1332047592)))
             g_c = max(0.0, min(255.0, 288.1221695283 * ((temp - 60) ** -0.0755148492)))
             b_c = 255.0
-        kwargs["light_color"] = np.array(
-            [r_c / 255.0, g_c / 255.0, b_c / 255.0], dtype=np.float64
-        )
+        kwargs["light_color"] = np.array([r_c / 255.0, g_c / 255.0, b_c / 255.0], dtype=np.float64)
     elif style == "ambient_only":
         direct = float(conditions.get("direct_intensity", 0.0))
         kwargs["light_color"] = np.full(3, max(0.0, direct), dtype=np.float64)
@@ -161,9 +159,7 @@ def _build_scene_mesh(
         for idx in range(count):
             x_off = -0.6 + 1.2 * idx / max(count - 1, 1)
             z_off = -0.25 if idx % 2 == 0 else 0.25
-            placements.append(
-                (base_mesh, np.array([x_off, 0.0, z_off], dtype=np.float32), 0.55)
-            )
+            placements.append((base_mesh, np.array([x_off, 0.0, z_off], dtype=np.float32), 0.55))
     else:
         return base_mesh, [(0, len(base_mesh.vertices))]
 

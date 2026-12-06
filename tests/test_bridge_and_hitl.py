@@ -470,7 +470,10 @@ class TestHttpSecurityAndLedger:
         transport.submit(FoundaryRequest(service="trellis", inputs={"prompt": "test"}))
 
         assert len(captured_reqs) == 1
-        assert "Idempotency-key" in captured_reqs[0].headers or "Idempotency-Key" in captured_reqs[0].headers
+        assert (
+            "Idempotency-key" in captured_reqs[0].headers
+            or "Idempotency-Key" in captured_reqs[0].headers
+        )
 
     def test_foundary_error_status_raises_backend_unavailable(
         self, monkeypatch: pytest.MonkeyPatch

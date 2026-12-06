@@ -212,22 +212,27 @@ class MockSAM2Backend(SAM2Transport):
             for inst_id in range(num_instances):
                 # Elliptical mask with slight per-frame drift
                 mask = _generate_elliptical_mask(
-                    h, w,
+                    h,
+                    w,
                     cx=w // 2 + inst_id * (w // 4) + fi * 2,
                     cy=h // 2 + fi,
                     rx=w // 6,
                     ry=h // 4,
                 )
-                instances.append(SAM2InstanceMask(
-                    instance_id=inst_id,
-                    mask=mask,
-                    confidence=0.95 - fi * 0.001,  # Slight decay
-                    is_occluded=False,
-                ))
-            frame_results.append(SAM2FrameResult(
-                frame_index=fi,
-                instances=instances,
-            ))
+                instances.append(
+                    SAM2InstanceMask(
+                        instance_id=inst_id,
+                        mask=mask,
+                        confidence=0.95 - fi * 0.001,  # Slight decay
+                        is_occluded=False,
+                    )
+                )
+            frame_results.append(
+                SAM2FrameResult(
+                    frame_index=fi,
+                    instances=instances,
+                )
+            )
 
         return SAM2SequenceResult(
             frames=frame_results,
@@ -246,9 +251,12 @@ class MockSAM2Backend(SAM2Transport):
 
 
 def _generate_elliptical_mask(
-    h: int, w: int,
-    cx: int, cy: int,
-    rx: int, ry: int,
+    h: int,
+    w: int,
+    cx: int,
+    cy: int,
+    rx: int,
+    ry: int,
 ) -> np.ndarray:
     """Generate a filled elliptical boolean mask.
 
@@ -472,12 +480,7 @@ def _box_dilate(mask: np.ndarray, radius: int) -> np.ndarray:
     cs = np.cumsum(np.cumsum(padded, axis=0), axis=1)
     r = radius
     # Compute box sum
-    result = (
-        cs[2 * r:, 2 * r:]
-        - cs[:h, 2 * r:]
-        - cs[2 * r:, :w]
-        + cs[:h, :w]
-    )
+    result = cs[2 * r :, 2 * r :] - cs[:h, 2 * r :] - cs[2 * r :, :w] + cs[:h, :w]
     return result > 0
 
 

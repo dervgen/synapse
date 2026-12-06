@@ -359,7 +359,9 @@ def register_rl_subparser(
         parents=parents,
     )
     mine_p.add_argument("--groups-json", required=True, help="Rollout groups JSON string or path")
-    mine_p.add_argument("--golden-json", default=None, help="Optional golden anchor pairs JSON/path")
+    mine_p.add_argument(
+        "--golden-json", default=None, help="Optional golden anchor pairs JSON/path"
+    )
     mine_p.add_argument("--category", default="motion", help="LoRA category")
     mine_p.add_argument("--min-margin", type=float, default=0.05, help="Minimum reward margin")
     mine_p.add_argument("--min-golden-ratio", type=float, default=0.20, help="Min R2 golden ratio")
@@ -377,7 +379,9 @@ def register_rl_subparser(
     )
     sched_p.add_argument("--state-in", default=None, help="Optional input scheduler state JSON")
     sched_p.add_argument("--state-out", default=None, help="Optional output scheduler state JSON")
-    sched_p.add_argument("--r5-boost", type=float, default=None, help="Optional R5 L0+L2 multiplier")
+    sched_p.add_argument(
+        "--r5-boost", type=float, default=None, help="Optional R5 L0+L2 multiplier"
+    )
     sched_p.add_argument("--step-start", type=int, default=0, help="Starting step index")
 
     return rl_parser

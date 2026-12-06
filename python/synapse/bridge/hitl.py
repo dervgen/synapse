@@ -14,6 +14,7 @@ domain-specific fallback recommendation.
 
 from __future__ import annotations
 
+import contextlib
 import json
 import math
 import os
@@ -250,10 +251,8 @@ class PersistentHitlLedger:
                 os.replace(str(tmp_path), str(self.ledger_path))
             except Exception:
                 if tmp_path.is_file():
-                    try:
+                    with contextlib.suppress(OSError):
                         tmp_path.unlink()
-                    except OSError:
-                        pass
                 raise
         finally:
             self._unlock(lock_handle)

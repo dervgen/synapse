@@ -414,7 +414,9 @@ def test_g125_13_ast_no_python_mesh_loops_in_composable_human() -> None:
         if isinstance(node, ast.For):
             iter_dump = ast.dump(node.iter)
             for name in banned_targets:
-                assert name not in iter_dump, f"Disallowed mesh loop over {name} at line {node.lineno}"
+                assert name not in iter_dump, (
+                    f"Disallowed mesh loop over {name} at line {node.lineno}"
+                )
 
 
 def test_neg_125_01_fail_closed_validation_and_backend_unavailable(
@@ -429,20 +431,17 @@ def test_neg_125_01_fail_closed_validation_and_backend_unavailable(
     # Stripped skinning must raise ContractValidationError (10)
     stripped_npz = tmp_path / "stripped_ci.npz"
     np.savez(stripped_npz, vertices=verts, faces=faces, normals=normals, uvs=uvs)
-    assert (
-        main_synapse(
-            [
-                "--json",
-                "recon",
-                "export-glb",
-                "--input",
-                str(stripped_npz),
-                "--output",
-                str(tmp_path / "out.glb"),
-            ]
-        )
-        == int(ExitCode.CONTRACT_ERROR)
-    )
+    assert main_synapse(
+        [
+            "--json",
+            "recon",
+            "export-glb",
+            "--input",
+            str(stripped_npz),
+            "--output",
+            str(tmp_path / "out.glb"),
+        ]
+    ) == int(ExitCode.CONTRACT_ERROR)
 
     # NaN / negative / OOB joints must raise ContractValidationError (10)
     for bad_val in (float("nan"), -1.0, 99.0):

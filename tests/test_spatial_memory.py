@@ -95,7 +95,9 @@ class TestSpatialPointCloud:
         normals = np.zeros((50, 3), dtype=np.float32)
         cloud_no_normals = SpatialPointCloud(positions=pts, frame_ids=fids)
         cloud_with = SpatialPointCloud(
-            positions=pts, normals=normals, frame_ids=fids,
+            positions=pts,
+            normals=normals,
+            frame_ids=fids,
         )
         assert cloud_with.memory_bytes > cloud_no_normals.memory_bytes
 
@@ -173,7 +175,9 @@ class TestSpatialMemory:
 
     def test_multiple_frames_accumulate(self) -> None:
         cfg = SpatialMemoryConfig(
-            subsample_stride=16, voxel_size=1.0, normal_estimation=False,
+            subsample_stride=16,
+            voxel_size=1.0,
+            normal_estimation=False,
         )
         mem = SpatialMemory(cfg)
         # Two frames from different camera positions → different voxels
@@ -191,7 +195,9 @@ class TestSpatialMemory:
     def test_voxel_dedup_reduces_points(self) -> None:
         """Same camera position → overlapping voxels → fewer new points."""
         cfg = SpatialMemoryConfig(
-            subsample_stride=16, voxel_size=0.5, normal_estimation=False,
+            subsample_stride=16,
+            voxel_size=0.5,
+            normal_estimation=False,
         )
         mem = SpatialMemory(cfg)
         cam = _StubCamera()
@@ -237,7 +243,8 @@ class TestSpatialMemory:
     def test_zero_depth_frame_adds_no_points(self) -> None:
         """Frame with all-zero depth should add 0 points (below min)."""
         cfg = SpatialMemoryConfig(
-            subsample_stride=4, normal_estimation=False,
+            subsample_stride=4,
+            normal_estimation=False,
         )
         mem = SpatialMemory(cfg)
         frame = _make_frame(depth_value=0.0, h=32, w=32)
@@ -247,7 +254,9 @@ class TestSpatialMemory:
     def test_deterministic(self) -> None:
         """Identical inputs → identical point counts."""
         cfg = SpatialMemoryConfig(
-            subsample_stride=8, voxel_size=0.5, normal_estimation=False,
+            subsample_stride=8,
+            voxel_size=0.5,
+            normal_estimation=False,
         )
         mem1 = SpatialMemory(cfg)
         mem2 = SpatialMemory(cfg)
@@ -260,7 +269,9 @@ class TestSpatialMemory:
     def test_partial_invalid_depth_with_normals_does_not_crash(self) -> None:
         """Mixed valid/invalid depth with normal_estimation=True aligns arrays."""
         cfg = SpatialMemoryConfig(
-            subsample_stride=4, voxel_size=0.05, normal_estimation=True,
+            subsample_stride=4,
+            voxel_size=0.05,
+            normal_estimation=True,
         )
         mem = SpatialMemory(cfg)
         cam = _StubCamera(width=32, height=32, cx=16, cy=16)
@@ -307,7 +318,9 @@ class TestSpatialMemory:
     def test_render_reference_roundtrip_depth_accuracy(self) -> None:
         """Rasterised reference depth matches original planar depth for hit pixels."""
         cfg = SpatialMemoryConfig(
-            subsample_stride=1, voxel_size=0.005, normal_estimation=True,
+            subsample_stride=1,
+            voxel_size=0.005,
+            normal_estimation=True,
         )
         mem = SpatialMemory(cfg)
         cam = _StubCamera(width=32, height=32, cx=16.0, cy=16.0)
@@ -332,7 +345,8 @@ class TestNormalEstimation:
 
     def test_normals_computed_when_enabled(self) -> None:
         cfg = SpatialMemoryConfig(
-            subsample_stride=8, normal_estimation=True,
+            subsample_stride=8,
+            normal_estimation=True,
         )
         mem = SpatialMemory(cfg)
         frame = _make_frame(depth_value=5.0, h=32, w=32)
@@ -342,7 +356,8 @@ class TestNormalEstimation:
 
     def test_normals_not_computed_when_disabled(self) -> None:
         cfg = SpatialMemoryConfig(
-            subsample_stride=8, normal_estimation=False,
+            subsample_stride=8,
+            normal_estimation=False,
         )
         mem = SpatialMemory(cfg)
         frame = _make_frame(depth_value=5.0, h=32, w=32)
@@ -351,7 +366,8 @@ class TestNormalEstimation:
 
     def test_normals_are_unit_length(self) -> None:
         cfg = SpatialMemoryConfig(
-            subsample_stride=8, normal_estimation=True,
+            subsample_stride=8,
+            normal_estimation=True,
         )
         mem = SpatialMemory(cfg)
         frame = _make_frame(depth_value=5.0, h=32, w=32)
@@ -379,7 +395,8 @@ class TestRenderReference:
 
     def test_renders_nonzero_after_ingest(self) -> None:
         cfg = SpatialMemoryConfig(
-            subsample_stride=4, normal_estimation=False,
+            subsample_stride=4,
+            normal_estimation=False,
         )
         mem = SpatialMemory(cfg)
         cam = _StubCamera(width=64, height=48, cx=32, cy=24)
@@ -392,7 +409,8 @@ class TestRenderReference:
 
     def test_render_with_normals(self) -> None:
         cfg = SpatialMemoryConfig(
-            subsample_stride=4, normal_estimation=True,
+            subsample_stride=4,
+            normal_estimation=True,
         )
         mem = SpatialMemory(cfg)
         cam = _StubCamera(width=64, height=48, cx=32, cy=24)

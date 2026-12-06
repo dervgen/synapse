@@ -215,7 +215,9 @@ class TestReconKinematics:
         # Enhanced stance detection (ankle height + velocity heuristic) may detect
         # more stance frames than the binary contact mask alone provides.
         assert telemetry["stance_frames"] >= 30
-        assert telemetry["raw_foot_sliding_cm_per_sec"] > 1.0  # lowered: enhanced stance detection reduces raw slip
+        assert (
+            telemetry["raw_foot_sliding_cm_per_sec"] > 1.0
+        )  # lowered: enhanced stance detection reduces raw slip
         assert telemetry["clamped_foot_sliding_cm_per_sec"] < 0.3
         assert telemetry["zero_slip_verified"] is True
 
@@ -267,7 +269,7 @@ class TestReconKinematics:
                 bend = math.sqrt(max(0.0, 0.45 * 0.45 - half_d * half_d))
                 joint_positions[t, 4] = mid + np.array([0.0, 0.0, bend], dtype=np.float64)
                 joint_positions[t, 7] = sw_ankle
-                joint_positions[t, 9] = sw_ankle + [0.0, 0.0, 0.14]
+                joint_positions[t, 9] = [*sw_ankle, 0.0, 0.0, 0.14]
         # Exact rest lengths on frame 0: l1=0.45, l2=0.45
         joint_positions[0, 1] = [-0.12, 0.90, 0.0]
         joint_positions[0, 4] = [-0.12, 0.45, 0.0]
@@ -657,9 +659,18 @@ class TestReconPipelineEndToEnd:
         phi = (1.0 + np.sqrt(5.0)) / 2.0
         verts = np.array(
             [
-                [-1, phi, 0], [1, phi, 0], [-1, -phi, 0], [1, -phi, 0],
-                [0, -1, phi], [0, 1, phi], [0, -1, -phi], [0, 1, -phi],
-                [phi, 0, -1], [phi, 0, 1], [-phi, 0, -1], [-phi, 0, 1],
+                [-1, phi, 0],
+                [1, phi, 0],
+                [-1, -phi, 0],
+                [1, -phi, 0],
+                [0, -1, phi],
+                [0, 1, phi],
+                [0, -1, -phi],
+                [0, 1, -phi],
+                [phi, 0, -1],
+                [phi, 0, 1],
+                [-phi, 0, -1],
+                [-phi, 0, 1],
             ],
             dtype=np.float64,
         )
@@ -669,10 +680,26 @@ class TestReconPipelineEndToEnd:
 
         faces = np.array(
             [
-                [0,11,5],[0,5,1],[0,1,7],[0,7,10],[0,10,11],
-                [1,5,9],[5,11,4],[11,10,2],[10,7,6],[7,1,8],
-                [3,9,4],[3,4,2],[3,2,6],[3,6,8],[3,8,9],
-                [4,9,5],[2,4,11],[6,2,10],[8,6,7],[9,8,1],
+                [0, 11, 5],
+                [0, 5, 1],
+                [0, 1, 7],
+                [0, 7, 10],
+                [0, 10, 11],
+                [1, 5, 9],
+                [5, 11, 4],
+                [11, 10, 2],
+                [10, 7, 6],
+                [7, 1, 8],
+                [3, 9, 4],
+                [3, 4, 2],
+                [3, 2, 6],
+                [3, 6, 8],
+                [3, 8, 9],
+                [4, 9, 5],
+                [2, 4, 11],
+                [6, 2, 10],
+                [8, 6, 7],
+                [9, 8, 1],
             ],
             dtype=np.int32,
         )
@@ -703,9 +730,14 @@ class TestReconPipelineEndToEnd:
                 a = _get_mid(v0, v1, new_verts_list, edge_midpoints)
                 b = _get_mid(v1, v2, new_verts_list, edge_midpoints)
                 c = _get_mid(v0, v2, new_verts_list, edge_midpoints)
-                new_faces.extend([
-                    [v0, a, c], [a, v1, b], [c, b, v2], [a, b, c],
-                ])
+                new_faces.extend(
+                    [
+                        [v0, a, c],
+                        [a, v1, b],
+                        [c, b, v2],
+                        [a, b, c],
+                    ]
+                )
 
             verts = np.array(new_verts_list, dtype=np.float64)
             faces = np.array(new_faces, dtype=np.int32)
@@ -730,16 +762,31 @@ class TestReconPipelineEndToEnd:
         # --- Redline #3 rejection test: 8-vertex coarse whitebox is blocked ---
         cube_v = np.array(
             [
-                [-1, -1, -1], [1, -1, -1], [1, 1, -1], [-1, 1, -1],
-                [-1, -1, 1], [1, -1, 1], [1, 1, 1], [-1, 1, 1],
+                [-1, -1, -1],
+                [1, -1, -1],
+                [1, 1, -1],
+                [-1, 1, -1],
+                [-1, -1, 1],
+                [1, -1, 1],
+                [1, 1, 1],
+                [-1, 1, 1],
             ],
             dtype=np.float32,
         )
         cube_f = np.array(
             [
-                [0, 2, 1], [0, 3, 2], [4, 5, 6], [4, 6, 7],
-                [0, 1, 5], [0, 5, 4], [2, 3, 7], [2, 7, 6],
-                [0, 4, 7], [0, 7, 3], [1, 2, 6], [1, 6, 5],
+                [0, 2, 1],
+                [0, 3, 2],
+                [4, 5, 6],
+                [4, 6, 7],
+                [0, 1, 5],
+                [0, 5, 4],
+                [2, 3, 7],
+                [2, 7, 6],
+                [0, 4, 7],
+                [0, 7, 3],
+                [1, 2, 6],
+                [1, 6, 5],
             ],
             dtype=np.int32,
         )
@@ -795,16 +842,31 @@ class TestReconPipelineEndToEnd:
         # --- Redline #3 rejection: 8-vertex cube blocked by geometry gate ---
         cube_v = np.array(
             [
-                [-1, -1, -1], [1, -1, -1], [1, 1, -1], [-1, 1, -1],
-                [-1, -1, 1], [1, -1, 1], [1, 1, 1], [-1, 1, 1],
+                [-1, -1, -1],
+                [1, -1, -1],
+                [1, 1, -1],
+                [-1, 1, -1],
+                [-1, -1, 1],
+                [1, -1, 1],
+                [1, 1, 1],
+                [-1, 1, 1],
             ],
             dtype=np.float32,
         )
         cube_f = np.array(
             [
-                [0, 2, 1], [0, 3, 2], [4, 5, 6], [4, 6, 7],
-                [0, 1, 5], [0, 5, 4], [2, 3, 7], [2, 7, 6],
-                [0, 4, 7], [0, 7, 3], [1, 2, 6], [1, 6, 5],
+                [0, 2, 1],
+                [0, 3, 2],
+                [4, 5, 6],
+                [4, 6, 7],
+                [0, 1, 5],
+                [0, 5, 4],
+                [2, 3, 7],
+                [2, 7, 6],
+                [0, 4, 7],
+                [0, 7, 3],
+                [1, 2, 6],
+                [1, 6, 5],
             ],
             dtype=np.int32,
         )
@@ -1211,4 +1273,3 @@ class TestPR188ReconHardening:
                 has_gen3d_highpoly=False,
                 mesh_vertex_count=8,
             )
-

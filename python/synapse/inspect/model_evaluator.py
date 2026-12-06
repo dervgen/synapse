@@ -12,9 +12,10 @@ import logging
 import struct
 import zlib
 from collections import Counter
+from collections.abc import Callable
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import Any, Callable, Literal
+from typing import Any, Literal
 
 import numpy as np
 
@@ -524,9 +525,7 @@ def evaluate_single_model(
                 ref_v_center = reference_mesh.vertices.mean(axis=0)
                 ref_v_centered = reference_mesh.vertices - ref_v_center
                 ref_max_r = float(np.max(np.linalg.norm(ref_v_centered, axis=-1)))
-                ref_v_render = (
-                    ref_v_centered / ref_max_r if ref_max_r > 1e-8 else ref_v_centered
-                )
+                ref_v_render = ref_v_centered / ref_max_r if ref_max_r > 1e-8 else ref_v_centered
                 ref_rgb, _, _ = render_orbit_views(
                     ref_v_render,
                     reference_mesh.faces,
@@ -543,14 +542,22 @@ def evaluate_single_model(
                     metrics["lpips_vgg"] = lpips_vgg(pred_rgb, ref_rgb)
                     metrics["patch_lpips"] = patch_lpips(pred_rgb, ref_rgb)
                     hist_pred = np.concatenate(
-                        [np.histogram(pred_rgb[..., c], bins=64, range=(0, 256))[0] for c in range(3)]
+                        [
+                            np.histogram(pred_rgb[..., c], bins=64, range=(0, 256))[0]
+                            for c in range(3)
+                        ]
                     )
                     hist_ref = np.concatenate(
-                        [np.histogram(ref_rgb[..., c], bins=64, range=(0, 256))[0] for c in range(3)]
+                        [
+                            np.histogram(ref_rgb[..., c], bins=64, range=(0, 256))[0]
+                            for c in range(3)
+                        ]
                     )
                     metrics["histogram_intersection"] = histogram_intersection(hist_ref, hist_pred)
             except Exception as exc:
-                logger.warning("Failed to compute multi-view comparison for %s: %s", effective_name, exc)
+                logger.warning(
+                    "Failed to compute multi-view comparison for %s: %s", effective_name, exc
+                )
                 if log_fn:
                     log_fn(
                         f"  Warning: failed to compute multi-view comparison for {effective_name}: {exc}"

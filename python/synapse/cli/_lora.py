@@ -242,7 +242,8 @@ def _cmd_lora_train(
         )
         trainer.flush_gradients(model)
         weights_path = trainer.export_checkpoint(
-            model, output_dir / "adapter_model.safetensors",
+            model,
+            output_dir / "adapter_model.safetensors",
         )
     elif validated.loss_mode == "grpo":
         from synapse.rl.flow_grpo import run_flow_grpo_training
@@ -300,7 +301,8 @@ def _cmd_lora_train(
             steps_completed += 1
         trainer.flush_gradients(model)
         weights_path = trainer.export_checkpoint(
-            model, output_dir / "adapter_model.safetensors",
+            model,
+            output_dir / "adapter_model.safetensors",
         )
 
     return {
@@ -440,7 +442,9 @@ def _cmd_lora_merge(
             or ["blocks.*.cross_attn.to_k", "blocks.*.cross_attn.to_v", "blocks.*.ffn.*"],
         )
         manifests_with_scales.append((manifest, scale))
-        tensors = {k: np.asarray(v, dtype=np.float32) for k, v in load_file(str(weights_path)).items()}
+        tensors = {
+            k: np.asarray(v, dtype=np.float32) for k, v in load_file(str(weights_path)).items()
+        }
         bundle_tensors.append((tensors, manifest, scale))
 
     manager = MultiLoRAManager(lora_bundles=manifests_with_scales)

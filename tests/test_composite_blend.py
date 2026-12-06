@@ -711,7 +711,9 @@ class TestPR96BlendHardening:
         # Different entities should have different colors
         color_1000 = guide[0, 0]  # left half
         color_2000 = guide[0, 16]  # right half
-        assert not np.allclose(color_1000, color_2000), "Different entities must have different guide colors"
+        assert not np.allclose(color_1000, color_2000), (
+            "Different entities must have different guide colors"
+        )
         # All pixels in left half should have same color
         assert np.allclose(guide[:, :16], color_1000)
         # All pixels in right half should have same color

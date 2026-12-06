@@ -175,7 +175,7 @@ class TestValidateOutputNonDegenerate:
 
         frames = np.zeros((4, 16, 16, 3), dtype=np.uint8)
         frames[..., 0] = 255  # pure red on all frames
-        with pytest.raises(QualityGateError, match="channel.*variance"):
+        with pytest.raises(QualityGateError, match=r"channel.*variance"):
             validate_output_non_degenerate(frames)
 
     def test_all_zero_blocked(self) -> None:

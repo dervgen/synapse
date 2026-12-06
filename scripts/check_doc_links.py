@@ -12,9 +12,7 @@ def main() -> int:
     root = pathlib.Path(__file__).resolve().parent.parent
     ignored = {"bazel-", "node_modules", ".git", "venv", ".pytest_cache"}
     md_files = [
-        f
-        for f in root.rglob("*.md")
-        if not any(any(ign in p for ign in ignored) for p in f.parts)
+        f for f in root.rglob("*.md") if not any(any(ign in p for ign in ignored) for p in f.parts)
     ]
     broken: list[str] = []
     link_re = re.compile(r"\[([^\]]*)\]\(([^)]+)\)")

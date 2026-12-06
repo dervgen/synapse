@@ -41,9 +41,7 @@ CLOSURE_TYPE_MAP: dict[str, str] = {
 """Mapping from RFC 0039 ``closure_type`` to synapse stage names."""
 
 # W3C traceparent pattern: version-trace_id-parent_id-trace_flags
-_TRACEPARENT_RE = re.compile(
-    r"^[0-9a-f]{2}-[0-9a-f]{32}-[0-9a-f]{16}-[0-9a-f]{2}$"
-)
+_TRACEPARENT_RE = re.compile(r"^[0-9a-f]{2}-[0-9a-f]{32}-[0-9a-f]{16}-[0-9a-f]{2}$")
 
 
 class HardwareBudget(BaseModel):
@@ -133,9 +131,7 @@ class SceneSpec(BaseModel):
     frame_range: list[int] | None = Field(default=None, alias="frameRange")
     camera: str | dict[str, Any] | None = None
     crop_window: list[float] | None = Field(default=None, alias="cropWindow")
-    target_crypto_ids: list[int] | None = Field(
-        default=None, alias="targetCryptoIds"
-    )
+    target_crypto_ids: list[int] | None = Field(default=None, alias="targetCryptoIds")
 
 
 class BundleManifest(BaseModel):
@@ -276,7 +272,9 @@ class BundleManifest(BaseModel):
         input_sha256s: dict[str, str] = raw.get("input_sha256s", {}) or {}
         output_sink_raw = raw.get("output_sink", {}) or {}
 
-        inputs: dict[str, str] = {str(k): str(v) for k, v in inputs_raw.items() if isinstance(v, str)}
+        inputs: dict[str, str] = {
+            str(k): str(v) for k, v in inputs_raw.items() if isinstance(v, str)
+        }
         outputs: dict[str, str] = {}
         params: dict[str, Any] = {}
         if input_sha256s:
@@ -345,9 +343,12 @@ class BundleManifest(BaseModel):
 
             outputsink_meta_keys = frozenset({"format", "channels", "write_capability"})
             for k, v in output_sink_raw.items():
-                if isinstance(v, str) and k not in outputsink_meta_keys:
-                    if os.sep in v or "/" in v or "." in v:
-                        outputs[k] = v
+                if (
+                    isinstance(v, str)
+                    and k not in outputsink_meta_keys
+                    and (os.sep in v or "/" in v or "." in v)
+                ):
+                    outputs[k] = v
 
             if output_sink is not None:
                 if output_sink.format:
@@ -388,7 +389,9 @@ class BundleManifest(BaseModel):
                 )
 
         traceparent = (
-            raw.get("traceparent") or payload_raw.get("traceparent") or os.environ.get("TRACEPARENT")
+            raw.get("traceparent")
+            or payload_raw.get("traceparent")
+            or os.environ.get("TRACEPARENT")
         )
         if traceparent and not _TRACEPARENT_RE.match(traceparent):
             traceparent = None

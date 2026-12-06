@@ -229,7 +229,7 @@ def _generate_mock_pbr_maps(
         opacity = np.ones((tex_size, tex_size), dtype=np.float32)
         # Create a gradient transparency band
         opacity[tex_size // 4 : tex_size // 2, :] = 0.5
-        opacity[:tex_size // 8, :] = 0.0
+        opacity[: tex_size // 8, :] = 0.0
     else:
         opacity = np.ones((tex_size, tex_size), dtype=np.float32)
 

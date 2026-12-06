@@ -72,14 +72,8 @@ def _to_float_images(
 
     eff_range = float(data_range)
     # Normalise each image independently by its own dtype
-    if p_raw.dtype == np.uint8:
-        p = p_raw.astype(np.float64) / 255.0
-    else:
-        p = p_raw.astype(np.float64)
-    if g_raw.dtype == np.uint8:
-        g = g_raw.astype(np.float64) / 255.0
-    else:
-        g = g_raw.astype(np.float64)
+    p = p_raw.astype(np.float64) / 255.0 if p_raw.dtype == np.uint8 else p_raw.astype(np.float64)
+    g = g_raw.astype(np.float64) / 255.0 if g_raw.dtype == np.uint8 else g_raw.astype(np.float64)
     if p_raw.dtype == np.uint8 or g_raw.dtype == np.uint8:
         eff_range = 1.0
 
@@ -488,10 +482,7 @@ def lpips(
         abs_diff = np.abs(cur_p - cur_g)
         if _has_mask and cur_mask is not None:
             lvl_valid = int(np.count_nonzero(cur_mask))
-            if lvl_valid > 0:
-                l1_val = float(np.sum(abs_diff[cur_mask])) / lvl_valid
-            else:
-                l1_val = 0.0
+            l1_val = float(np.sum(abs_diff[cur_mask])) / lvl_valid if lvl_valid > 0 else 0.0
         else:
             l1_val = float(np.mean(abs_diff))
 
@@ -633,10 +624,7 @@ def validate_output_non_degenerate(
             details={"min_variance": min_variance},
         )
 
-    if arr.dtype == np.uint8:
-        arr_norm = arr.astype(np.float64) / 255.0
-    else:
-        arr_norm = arr.astype(np.float64)
+    arr_norm = arr.astype(np.float64) / 255.0 if arr.dtype == np.uint8 else arr.astype(np.float64)
 
     # Ensure 4D [T, H, W, C]
     if arr_norm.ndim == 3:
@@ -698,7 +686,9 @@ def flip_error(
     """Compute perceptual FLIP error in ``[0, 1]`` (``aether_metrics`` or NumPy fallback)."""
     p, g, _ = _to_float_images(pred, gt)
     if p.ndim == 4:
-        return float(np.mean([flip_error(p[i], g[i], use_native=use_native) for i in range(p.shape[0])]))
+        return float(
+            np.mean([flip_error(p[i], g[i], use_native=use_native) for i in range(p.shape[0])])
+        )
 
     if use_native:
         native_val = native_compute_flip(p, g, detailed=False)
@@ -747,7 +737,9 @@ def tiled_psnr(
             patch_p = p[y0 : min(y0 + ts, h), x0 : min(x0 + ts, w)]
             patch_g = g[y0 : min(y0 + ts, h), x0 : min(x0 + ts, w)]
             mse = float(np.mean((patch_p - patch_g) ** 2))
-            t_psnr = 100.0 if mse <= 1e-12 else float(10.0 * np.log10((eff_range * eff_range) / mse))
+            t_psnr = (
+                100.0 if mse <= 1e-12 else float(10.0 * np.log10((eff_range * eff_range) / mse))
+            )
             tile_vals.append(t_psnr)
             if t_psnr < defect_threshold:
                 defect_count += 1
@@ -789,7 +781,9 @@ def error_heatmap(
             return native_hm
 
     mag = np.mean(np.abs(p - g), axis=-1) if p.ndim == 3 else np.abs(p - g)
-    scale = float(amplification) if amplification > 0.0 else max(float(np.percentile(mag, 99)), 1e-6)
+    scale = (
+        float(amplification) if amplification > 0.0 else max(float(np.percentile(mag, 99)), 1e-6)
+    )
     norm = np.clip(mag / scale, 0.0, 1.0).astype(np.float32)
     return np.stack([norm, norm * 0.4, 1.0 - norm], axis=-1).astype(np.float32)
 

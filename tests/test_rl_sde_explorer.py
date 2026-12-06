@@ -36,9 +36,7 @@ def test_denoising_reduction_schedules_and_hybrid_sde_steps() -> None:
 
 def test_sde_explorer_boundary_sigma_ode_equiv_dim_norm_and_analytical_kl() -> None:
     exp = SDEExplorer(
-        SDEExplorerConfig(
-            rollout_steps=5, sde_noise_level=0.3, sde_t_clamp_min=0.02, seed=42
-        )
+        SDEExplorerConfig(rollout_steps=5, sde_noise_level=0.3, sde_t_clamp_min=0.02, seed=42)
     )
     # t=0 clamped denominator prevents division-by-zero blowup; t=1 reaches exact 0
     s0 = exp.sigma_t(0.0)

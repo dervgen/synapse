@@ -165,17 +165,11 @@ class LoRAManifest(BaseModel):
             )
         # Path traversal protection: reject .., absolute paths, and Windows drive letters
         if ".." in v:
-            raise ValueError(
-                f"adapter_path must not contain '..': got '{v}'."
-            )
+            raise ValueError(f"adapter_path must not contain '..': got '{v}'.")
         if v.startswith("/") or v.startswith("\\"):
-            raise ValueError(
-                f"adapter_path must be relative, not absolute: got '{v}'."
-            )
+            raise ValueError(f"adapter_path must be relative, not absolute: got '{v}'.")
         if len(v) >= 2 and v[1] == ":" and v[0].isalpha():
-            raise ValueError(
-                f"adapter_path must not contain Windows drive letters: got '{v}'."
-            )
+            raise ValueError(f"adapter_path must not contain Windows drive letters: got '{v}'.")
         return v
 
     @field_validator("adapter_sha256")

@@ -120,7 +120,13 @@ def _validate_finite_report(
     label: str,
 ) -> None:
     """Ensure all aggregate and scenario scores are finite."""
-    for name in ("overall_score", "geom_score", "temporal_score", "style_score", "fgpp_fidelity_score"):
+    for name in (
+        "overall_score",
+        "geom_score",
+        "temporal_score",
+        "style_score",
+        "fgpp_fidelity_score",
+    ):
         val = getattr(report, name)
         if not math.isfinite(val):
             raise ContractValidationError(
@@ -332,7 +338,14 @@ def evaluate_monotonic_promotion(
         if bs.style > 0.0 or cs.style > 0.0:
             regressions.append(("style", bs.style - cs.style, bs.style, cs.style))
         if bs.fgpp_fidelity > 0.0 or cs.fgpp_fidelity > 0.0:
-            regressions.append(("fgpp_fidelity", bs.fgpp_fidelity - cs.fgpp_fidelity, bs.fgpp_fidelity, cs.fgpp_fidelity))
+            regressions.append(
+                (
+                    "fgpp_fidelity",
+                    bs.fgpp_fidelity - cs.fgpp_fidelity,
+                    bs.fgpp_fidelity,
+                    cs.fgpp_fidelity,
+                )
+            )
         active_regs = [r for r in regressions if r[1] > noise_tolerance]
         if active_regs:
             per_scenario_ok = False

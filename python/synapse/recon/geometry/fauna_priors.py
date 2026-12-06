@@ -268,35 +268,132 @@ def _build_fallback_spec_components(
         limb_r = (0.14 if is_gravi else 0.08) * length_m
         segs = 16 if is_gravi else 12
         rings: list[dict[str, Any]] = [
-            _make_joint_ring("shoulder_L", [-0.18 * length_m, 0.22 * length_m, 0.28 * length_m], [0.0, -1.0, 0.0], limb_r, segs, 3),
-            _make_joint_ring("shoulder_R", [0.18 * length_m, 0.22 * length_m, 0.28 * length_m], [0.0, -1.0, 0.0], limb_r, segs, 3),
-            _make_joint_ring("hip_L", [-0.18 * length_m, 0.22 * length_m, -0.28 * length_m], [0.0, -1.0, 0.0], limb_r, segs, 3),
-            _make_joint_ring("hip_R", [0.18 * length_m, 0.22 * length_m, -0.28 * length_m], [0.0, -1.0, 0.0], limb_r, segs, 3),
-            _make_joint_ring("neck", [0.0, 0.28 * length_m, 0.42 * length_m], [0.0, 0.3, 0.95], 1.2 * limb_r, segs, 3),
-            _make_joint_ring("tail_base", [0.0, 0.24 * length_m, -0.45 * length_m], [0.0, -0.1, -0.99], 0.6 * limb_r, 8, 3),
+            _make_joint_ring(
+                "shoulder_L",
+                [-0.18 * length_m, 0.22 * length_m, 0.28 * length_m],
+                [0.0, -1.0, 0.0],
+                limb_r,
+                segs,
+                3,
+            ),
+            _make_joint_ring(
+                "shoulder_R",
+                [0.18 * length_m, 0.22 * length_m, 0.28 * length_m],
+                [0.0, -1.0, 0.0],
+                limb_r,
+                segs,
+                3,
+            ),
+            _make_joint_ring(
+                "hip_L",
+                [-0.18 * length_m, 0.22 * length_m, -0.28 * length_m],
+                [0.0, -1.0, 0.0],
+                limb_r,
+                segs,
+                3,
+            ),
+            _make_joint_ring(
+                "hip_R",
+                [0.18 * length_m, 0.22 * length_m, -0.28 * length_m],
+                [0.0, -1.0, 0.0],
+                limb_r,
+                segs,
+                3,
+            ),
+            _make_joint_ring(
+                "neck",
+                [0.0, 0.28 * length_m, 0.42 * length_m],
+                [0.0, 0.3, 0.95],
+                1.2 * limb_r,
+                segs,
+                3,
+            ),
+            _make_joint_ring(
+                "tail_base",
+                [0.0, 0.24 * length_m, -0.45 * length_m],
+                [0.0, -0.1, -0.99],
+                0.6 * limb_r,
+                8,
+                3,
+            ),
         ]
         if is_gravi:
             rings.append(
-                _make_joint_ring("proboscis_trunk", [0.0, 0.22 * length_m, 0.62 * length_m], [0.0, -0.8, 0.6], 0.07 * length_m, 12, 5)
+                _make_joint_ring(
+                    "proboscis_trunk",
+                    [0.0, 0.22 * length_m, 0.62 * length_m],
+                    [0.0, -0.8, 0.6],
+                    0.07 * length_m,
+                    12,
+                    5,
+                )
             )
         poles = [
-            _make_pole_zone("shoulder_avoid_L", [-0.18 * length_m, 0.24 * length_m, 0.28 * length_m], 1.3 * limb_r),
-            _make_pole_zone("shoulder_avoid_R", [0.18 * length_m, 0.24 * length_m, 0.28 * length_m], 1.3 * limb_r),
-            _make_pole_zone("hip_avoid_L", [-0.18 * length_m, 0.24 * length_m, -0.28 * length_m], 1.3 * limb_r),
-            _make_pole_zone("hip_avoid_R", [0.18 * length_m, 0.24 * length_m, -0.28 * length_m], 1.3 * limb_r),
+            _make_pole_zone(
+                "shoulder_avoid_L",
+                [-0.18 * length_m, 0.24 * length_m, 0.28 * length_m],
+                1.3 * limb_r,
+            ),
+            _make_pole_zone(
+                "shoulder_avoid_R",
+                [0.18 * length_m, 0.24 * length_m, 0.28 * length_m],
+                1.3 * limb_r,
+            ),
+            _make_pole_zone(
+                "hip_avoid_L", [-0.18 * length_m, 0.24 * length_m, -0.28 * length_m], 1.3 * limb_r
+            ),
+            _make_pole_zone(
+                "hip_avoid_R", [0.18 * length_m, 0.24 * length_m, -0.28 * length_m], 1.3 * limb_r
+            ),
         ]
         return [dorsal_spine], rings, poles
 
     if canonical == "theropod":
         rings = [
-            _make_joint_ring("pelvis_hip_L", [-0.14 * length_m, 0.26 * length_m, -0.05 * length_m], [0.0, -1.0, 0.0], 0.11 * length_m, 16, 3),
-            _make_joint_ring("pelvis_hip_R", [0.14 * length_m, 0.26 * length_m, -0.05 * length_m], [0.0, -1.0, 0.0], 0.11 * length_m, 16, 3),
-            _make_joint_ring("tail_cantilever", [0.0, 0.26 * length_m, -0.35 * length_m], [0.0, 0.0, -1.0], 0.10 * length_m, 12, 5),
-            _make_joint_ring("neck_s_curve", [0.0, 0.34 * length_m, 0.32 * length_m], [0.0, 0.4, 0.91], 0.08 * length_m, 12, 3),
+            _make_joint_ring(
+                "pelvis_hip_L",
+                [-0.14 * length_m, 0.26 * length_m, -0.05 * length_m],
+                [0.0, -1.0, 0.0],
+                0.11 * length_m,
+                16,
+                3,
+            ),
+            _make_joint_ring(
+                "pelvis_hip_R",
+                [0.14 * length_m, 0.26 * length_m, -0.05 * length_m],
+                [0.0, -1.0, 0.0],
+                0.11 * length_m,
+                16,
+                3,
+            ),
+            _make_joint_ring(
+                "tail_cantilever",
+                [0.0, 0.26 * length_m, -0.35 * length_m],
+                [0.0, 0.0, -1.0],
+                0.10 * length_m,
+                12,
+                5,
+            ),
+            _make_joint_ring(
+                "neck_s_curve",
+                [0.0, 0.34 * length_m, 0.32 * length_m],
+                [0.0, 0.4, 0.91],
+                0.08 * length_m,
+                12,
+                3,
+            ),
         ]
         poles = [
-            _make_pole_zone("pelvis_hip_avoid_L", [-0.14 * length_m, 0.26 * length_m, -0.05 * length_m], 0.15 * length_m),
-            _make_pole_zone("pelvis_hip_avoid_R", [0.14 * length_m, 0.26 * length_m, -0.05 * length_m], 0.15 * length_m),
+            _make_pole_zone(
+                "pelvis_hip_avoid_L",
+                [-0.14 * length_m, 0.26 * length_m, -0.05 * length_m],
+                0.15 * length_m,
+            ),
+            _make_pole_zone(
+                "pelvis_hip_avoid_R",
+                [0.14 * length_m, 0.26 * length_m, -0.05 * length_m],
+                0.15 * length_m,
+            ),
         ]
         return [dorsal_spine], rings, poles
 
@@ -313,9 +410,30 @@ def _build_fallback_spec_components(
             "weight": 8.0,
         }
         rings = [
-            _make_joint_ring("caudal_peduncle", [0.0, 0.0, -0.38 * length_m], [0.0, 0.0, -1.0], 0.04 * length_m, 12, 4),
-            _make_joint_ring("pectoral_fin_root_L", [-0.09 * length_m, -0.04 * length_m, 0.18 * length_m], [-1.0, 0.0, 0.0], 0.03 * length_m, 8, 2),
-            _make_joint_ring("pectoral_fin_root_R", [0.09 * length_m, -0.04 * length_m, 0.18 * length_m], [1.0, 0.0, 0.0], 0.03 * length_m, 8, 2),
+            _make_joint_ring(
+                "caudal_peduncle",
+                [0.0, 0.0, -0.38 * length_m],
+                [0.0, 0.0, -1.0],
+                0.04 * length_m,
+                12,
+                4,
+            ),
+            _make_joint_ring(
+                "pectoral_fin_root_L",
+                [-0.09 * length_m, -0.04 * length_m, 0.18 * length_m],
+                [-1.0, 0.0, 0.0],
+                0.03 * length_m,
+                8,
+                2,
+            ),
+            _make_joint_ring(
+                "pectoral_fin_root_R",
+                [0.09 * length_m, -0.04 * length_m, 0.18 * length_m],
+                [1.0, 0.0, 0.0],
+                0.03 * length_m,
+                8,
+                2,
+            ),
         ]
         poles = [
             _make_pole_zone("caudal_peduncle_avoid", [0.0, 0.0, -0.38 * length_m], 0.06 * length_m),
@@ -335,23 +453,87 @@ def _build_fallback_spec_components(
             "weight": 12.0,
         }
         rings = [
-            _make_joint_ring("wing_shoulder_L", [-0.15 * length_m, 0.20 * length_m, 0.12 * length_m], [-1.0, 0.0, 0.0], 0.07 * length_m, 12, 3),
-            _make_joint_ring("wing_shoulder_R", [0.15 * length_m, 0.20 * length_m, 0.12 * length_m], [1.0, 0.0, 0.0], 0.07 * length_m, 12, 3),
-            _make_joint_ring("wing_wrist_L", [-0.48 * length_m, 0.19 * length_m, 0.14 * length_m], [-1.0, 0.0, 0.0], 0.05 * length_m, 10, 3),
-            _make_joint_ring("wing_wrist_R", [0.48 * length_m, 0.19 * length_m, 0.14 * length_m], [1.0, 0.0, 0.0], 0.05 * length_m, 10, 3),
+            _make_joint_ring(
+                "wing_shoulder_L",
+                [-0.15 * length_m, 0.20 * length_m, 0.12 * length_m],
+                [-1.0, 0.0, 0.0],
+                0.07 * length_m,
+                12,
+                3,
+            ),
+            _make_joint_ring(
+                "wing_shoulder_R",
+                [0.15 * length_m, 0.20 * length_m, 0.12 * length_m],
+                [1.0, 0.0, 0.0],
+                0.07 * length_m,
+                12,
+                3,
+            ),
+            _make_joint_ring(
+                "wing_wrist_L",
+                [-0.48 * length_m, 0.19 * length_m, 0.14 * length_m],
+                [-1.0, 0.0, 0.0],
+                0.05 * length_m,
+                10,
+                3,
+            ),
+            _make_joint_ring(
+                "wing_wrist_R",
+                [0.48 * length_m, 0.19 * length_m, 0.14 * length_m],
+                [1.0, 0.0, 0.0],
+                0.05 * length_m,
+                10,
+                3,
+            ),
         ]
         poles = [
-            _make_pole_zone("wing_shoulder_avoid_L", [-0.15 * length_m, 0.20 * length_m, 0.12 * length_m], 0.09 * length_m),
-            _make_pole_zone("wing_shoulder_avoid_R", [0.15 * length_m, 0.20 * length_m, 0.12 * length_m], 0.09 * length_m),
+            _make_pole_zone(
+                "wing_shoulder_avoid_L",
+                [-0.15 * length_m, 0.20 * length_m, 0.12 * length_m],
+                0.09 * length_m,
+            ),
+            _make_pole_zone(
+                "wing_shoulder_avoid_R",
+                [0.15 * length_m, 0.20 * length_m, 0.12 * length_m],
+                0.09 * length_m,
+            ),
         ]
         return [dorsal_spine, wing_leading], rings, poles
 
     # arthropod_segmented (4 thoracic/abdominal segment rings matching fauna_topology_priors.cc)
     rings = [
-        _make_joint_ring("segment_ring", [0.0, 0.10 * length_m, 0.30 * length_m], [0.0, 0.0, 1.0], 0.12 * length_m, 12, 2),
-        _make_joint_ring("segment_ring", [0.0, 0.10 * length_m, 0.10 * length_m], [0.0, 0.0, 1.0], 0.12 * length_m, 12, 2),
-        _make_joint_ring("segment_ring", [0.0, 0.10 * length_m, -0.10 * length_m], [0.0, 0.0, 1.0], 0.12 * length_m, 12, 2),
-        _make_joint_ring("segment_ring", [0.0, 0.10 * length_m, -0.30 * length_m], [0.0, 0.0, 1.0], 0.12 * length_m, 12, 2),
+        _make_joint_ring(
+            "segment_ring",
+            [0.0, 0.10 * length_m, 0.30 * length_m],
+            [0.0, 0.0, 1.0],
+            0.12 * length_m,
+            12,
+            2,
+        ),
+        _make_joint_ring(
+            "segment_ring",
+            [0.0, 0.10 * length_m, 0.10 * length_m],
+            [0.0, 0.0, 1.0],
+            0.12 * length_m,
+            12,
+            2,
+        ),
+        _make_joint_ring(
+            "segment_ring",
+            [0.0, 0.10 * length_m, -0.10 * length_m],
+            [0.0, 0.0, 1.0],
+            0.12 * length_m,
+            12,
+            2,
+        ),
+        _make_joint_ring(
+            "segment_ring",
+            [0.0, 0.10 * length_m, -0.30 * length_m],
+            [0.0, 0.0, 1.0],
+            0.12 * length_m,
+            12,
+            2,
+        ),
     ]
     poles = [
         _make_pole_zone("carapace_center_avoid", [0.0, 0.10 * length_m, 0.0], 0.14 * length_m),

@@ -94,7 +94,7 @@ def _apply_silhouette_shift(
     if shift_px == 0 or not np.any(mask):
         return frame
 
-    h, w, _ = frame.shape
+    _h, w, _ = frame.shape
     shifted = np.zeros_like(frame)
 
     if shift_px > 0:

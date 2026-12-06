@@ -449,7 +449,9 @@ class JevTwoStageTrainer:
         if not batches:
             raise ContractValidationError("batches must be non-empty for train_qlora_module")
         if not yes_token_ids or not no_token_ids:
-            raise ContractValidationError("NEG-106-01: yes_token_ids and no_token_ids must be non-empty")
+            raise ContractValidationError(
+                "NEG-106-01: yes_token_ids and no_token_ids must be non-empty"
+            )
 
         try:
             import torch
@@ -481,7 +483,9 @@ class JevTwoStageTrainer:
 
         yes_idx = torch.tensor(list(yes_token_ids), dtype=torch.long)
         no_idx = torch.tensor(list(no_token_ids), dtype=torch.long)
-        opt = torch.optim.AdamW(trainable, lr=float(lr if lr is not None else self.config.learning_rate))
+        opt = torch.optim.AdamW(
+            trainable, lr=float(lr if lr is not None else self.config.learning_rate)
+        )
 
         def _delta_logit(inp: Any) -> Any:
             raw = module(inp)

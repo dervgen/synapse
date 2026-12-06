@@ -162,7 +162,11 @@ def export_fgpp(
                             f"Strict export: frame {frame.frame_index} {field_name} contains NaN/Inf.",
                             agent_fix_hint="Sanitize channels with sanitize_fgpp_frame() before export.",
                         )
-                    if pt == PixelType.HALF and arr_f.size > 0 and float(np.max(np.abs(arr_f))) > _HALF_MAX:
+                    if (
+                        pt == PixelType.HALF
+                        and arr_f.size > 0
+                        and float(np.max(np.abs(arr_f))) > _HALF_MAX
+                    ):
                         raise ContractValidationError(
                             f"Strict export: frame {frame.frame_index} {field_name} exceeds IEEE float16 max ({_HALF_MAX}).",
                             agent_fix_hint="Clamp or tonemap HALF channel values within [-65504, 65504] before export.",
@@ -373,7 +377,10 @@ def _read_exr_frame(
                             stacklevel=2,
                         )
                         arr = (
-                            np.frombuffer(raw_bytes, dtype=np.float32).reshape(h, w).view(np.uint32).copy()
+                            np.frombuffer(raw_bytes, dtype=np.float32)
+                            .reshape(h, w)
+                            .view(np.uint32)
+                            .copy()
                         )
                     else:
                         arr = np.frombuffer(raw_bytes, dtype=np.uint32).reshape(h, w).copy()

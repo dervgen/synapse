@@ -243,9 +243,7 @@ class TestPlan0151StorageGuards:
         class _Proc:
             returncode = 0
 
-        monkeypatch.setattr(
-            shutil, "which", lambda n: "/usr/bin/rclone" if n == "rclone" else None
-        )
+        monkeypatch.setattr(shutil, "which", lambda n: "/usr/bin/rclone" if n == "rclone" else None)
 
         rclone_lock = threading.Lock()
         rclone_calls: list[str] = []
@@ -279,9 +277,7 @@ class TestPlan0151StorageGuards:
         assert sorted(rclone_calls) == sorted(by_name.keys())
         assert list(nvme_stage.glob(".*.part")) == []
 
-    def test_symlink_into_drive_fuse_blocked_via_realpath_neg_153_09(
-        self, tmp_path: Path
-    ) -> None:
+    def test_symlink_into_drive_fuse_blocked_via_realpath_neg_153_09(self, tmp_path: Path) -> None:
         alias_dir = tmp_path / "local_mount"
         alias_dir.mkdir(parents=True)
         symlink_shard = alias_dir / "linked_shard.tar"
@@ -319,9 +315,7 @@ class TestPlan0151StorageGuards:
 
         pull_count = 0
         seen_cmds: list[list[str]] = []
-        monkeypatch.setattr(
-            shutil, "which", lambda n: "/usr/bin/rclone" if n == "rclone" else None
-        )
+        monkeypatch.setattr(shutil, "which", lambda n: "/usr/bin/rclone" if n == "rclone" else None)
 
         def fake_run(cmd: list[str], **kwargs: Any) -> _Proc:
             nonlocal pull_count
@@ -492,7 +486,7 @@ class TestPlan0151StorageGuards:
             # Replace archive on disk (size + mtime change) -> invalidates stale reader safely.
             time.sleep(0.01)
             pak_file.write_bytes(b"PAK_STUB_V2_LARGER")
-            mv2, c2 = open_weight_mmap(pak_file, pak_entry="layer0.bin")
+            _mv2, c2 = open_weight_mmap(pak_file, pak_entry="layer0.bin")
             assert events["open"] == 2
             assert events["close"] == 1
             c2()
@@ -536,7 +530,7 @@ class TestPlan0151StorageGuards:
             # Simulating child post-fork cleanup clears table without closing parent reader.
             _PAK_READER_POOL.reset_after_fork()
             assert closes == []
-            mv2, release2 = open_weight_mmap(pak_file, pak_entry="w")
+            _mv2, release2 = open_weight_mmap(pak_file, pak_entry="w")
             release2()
             clear_pak_reader_cache()
             assert len(closes) == 1

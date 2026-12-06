@@ -55,7 +55,11 @@ def _find_aether_root(repo_root: Path) -> Path | None:
         if not env_val:
             return None
         cand = Path(env_val).resolve()
-        return cand if (cand / "MODULE.bazel").is_file() or (cand / "python" / "BUILD.bazel").is_file() else None
+        return (
+            cand
+            if (cand / "MODULE.bazel").is_file() or (cand / "python" / "BUILD.bazel").is_file()
+            else None
+        )
 
     for parent in (repo_root.parent, repo_root):
         cand = parent / "aether"
@@ -173,7 +177,9 @@ def _install_extension(
     return installed
 
 
-def _load_validate_func(target_dir: Path | None, repo_root: Path, quiet: bool) -> Callable[..., Any] | None:
+def _load_validate_func(
+    target_dir: Path | None, repo_root: Path, quiet: bool
+) -> Callable[..., Any] | None:
     """Load validate_mesh_geometry from target_dir or via aether_bridge."""
     if target_dir is not None:
         ext_suffix = sysconfig.get_config_var("EXT_SUFFIX") or (
@@ -222,7 +228,10 @@ def _smoke_test(target_dir: Path | None, repo_root: Path, quiet: bool = False) -
     validate_func = _load_validate_func(target_dir=target_dir, repo_root=repo_root, quiet=quiet)
     if validate_func is None:
         if not quiet:
-            print("[build_native] Smoke test could not load aether_geo.validate_mesh_geometry", file=sys.stderr)
+            print(
+                "[build_native] Smoke test could not load aether_geo.validate_mesh_geometry",
+                file=sys.stderr,
+            )
         return False
 
     verts = np.array(
@@ -245,7 +254,9 @@ def _smoke_test(target_dir: Path | None, repo_root: Path, quiet: bool = False) -
         )
         if not res.get("is_manifold") or not res.get("passed"):
             if not quiet:
-                print(f"[build_native] Smoke test returned unexpected result: {res}", file=sys.stderr)
+                print(
+                    f"[build_native] Smoke test returned unexpected result: {res}", file=sys.stderr
+                )
             return False
     except Exception as exc:
         if not quiet:
@@ -344,14 +355,18 @@ def main() -> int:
         return 30
 
     build_targets: tuple[str, ...] = (
-        "//python:aether_geo",
-        "//python:aether_metrics",
-        "//python:aether_asset_ir",
-        "//python:aether_animation",
-        "//python:aether_compress",
-    ) if args.all_extensions else (
-        "//python:aether_geo",
-        "//python:aether_metrics",
+        (
+            "//python:aether_geo",
+            "//python:aether_metrics",
+            "//python:aether_asset_ir",
+            "//python:aether_animation",
+            "//python:aether_compress",
+        )
+        if args.all_extensions
+        else (
+            "//python:aether_geo",
+            "//python:aether_metrics",
+        )
     )
 
     if args.dry_run:

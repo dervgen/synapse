@@ -133,7 +133,7 @@ def validate_mesh_geometry(
         )
         si_pairs = check_self_intersections(v, f)
         components = find_connected_components(f) if f.ndim == 2 and len(f) > 0 else []
-        num_faces = int(len(f)) if f.ndim == 2 else 0
+        num_faces = len(f) if f.ndim == 2 else 0
         num_components = len(components)
         floating_island_indices = _floating_island_indices_from_components(
             components,
@@ -174,7 +174,7 @@ def validate_mesh_geometry(
     return GeometricValidationResult(
         is_manifold=is_manifold,
         is_watertight=is_watertight,
-        num_vertices=int(len(v)),
+        num_vertices=len(v),
         num_faces=num_faces,
         degenerate_face_indices=degenerate_list,
         self_intersecting_pairs=si_pairs,

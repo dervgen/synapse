@@ -259,7 +259,18 @@ def _project_mesh_to_view(
 
     if faces is not None and len(faces) > 0:
         normal_map, weight_map, _depth = _rasterize_triangles(
-            verts, nrms, faces, R, t, cam_pos, h, w, fx, fy, cx, cy,
+            verts,
+            nrms,
+            faces,
+            R,
+            t,
+            cam_pos,
+            h,
+            w,
+            fx,
+            fy,
+            cx,
+            cy,
         )
     else:
         normal_map = np.zeros((h, w, 3), dtype=np.float64)

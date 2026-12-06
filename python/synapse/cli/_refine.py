@@ -31,7 +31,9 @@ def _cmd_refine_anatomical(
             agent_fix_hint="Provide a valid shot identifier, e.g. '--shot-id shot_001'.",
         )
 
-    group_id = str(shot_id or getattr(args, "asset_id", None) or output_dir.name or "default_refine")
+    group_id = str(
+        shot_id or getattr(args, "asset_id", None) or output_dir.name or "default_refine"
+    )
     region_str: str = getattr(args, "regions", "HAND,FACE")
     region_names = [r.strip() for r in region_str.split(",") if r.strip()]
     fusion_name = str(getattr(args, "fusion_method", "LAPLACIAN_FREQUENCY"))

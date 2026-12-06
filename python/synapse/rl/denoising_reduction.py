@@ -56,14 +56,12 @@ def select_sde_active_steps(
     if active_fraction >= 1.0 or n <= 1:
         return list(range(n))
 
-    k = max(1, min(n, int(round(n * float(active_fraction)))))
+    k = max(1, min(n, round(n * float(active_fraction))))
     lo, hi = float(focus_mid_window[0]), float(focus_mid_window[1])
     t_sched = build_timestep_schedule(n)
 
     # Candidate step midpoints prioritizing the high-leverage mid-trajectory window
-    in_window = [
-        idx for idx in range(n - 1) if lo <= 0.5 * (t_sched[idx] + t_sched[idx + 1]) <= hi
-    ]
+    in_window = [idx for idx in range(n - 1) if lo <= 0.5 * (t_sched[idx] + t_sched[idx + 1]) <= hi]
     if not in_window:
         in_window = list(range(max(1, n - 1)))
 
@@ -76,9 +74,7 @@ def select_sde_active_steps(
     remaining = [idx for idx in range(n) if idx not in set(in_window)]
     extra_needed = min(k - len(in_window), len(remaining))
     extra = (
-        list(rng.choice(remaining, size=extra_needed, replace=False))
-        if extra_needed > 0
-        else []
+        list(rng.choice(remaining, size=extra_needed, replace=False)) if extra_needed > 0 else []
     )
     return sorted([int(i) for i in in_window] + [int(i) for i in extra])
 

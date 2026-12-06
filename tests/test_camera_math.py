@@ -149,7 +149,7 @@ class TestViewMatrixRoundtrip:
         pos = [0.0, 0.0, 5.0]
         q = [0.0, 0.0, 0.0, 1.0]  # identity quaternion
         view = view_matrix_from_pose(pos, q)
-        pos_out, rot_out = pose_from_view_matrix(view)
+        pos_out, _rot_out = pose_from_view_matrix(view)
         np.testing.assert_allclose(pos_out, pos, atol=1e-10)
 
 
@@ -217,7 +217,9 @@ class TestNativeNumpyParity:
             native_pos_out, native_rot_out = pose_from_view_matrix(native_view_q)
             native_look_zenith = look_at(np.array([0.0, 0.0, 0.0]), np.array([0.0, 2.0, 0.0]))
             native_look_nadir = look_at(np.array([0.0, 5.0, 0.0]), np.array([0.0, 0.0, 0.0]))
-            native_look_rot_coinc = look_at_rotation(np.array([1.0, 2.0, 3.0]), np.array([1.0, 2.0, 3.0]))
+            native_look_rot_coinc = look_at_rotation(
+                np.array([1.0, 2.0, 3.0]), np.array([1.0, 2.0, 3.0])
+            )
             native_proj = perspective_projection(53.0, 1280, 720, 0.2, 500.0)
 
         monkeypatch.setattr(camera_math, "get_aether_geo", lambda: None)
@@ -242,7 +244,11 @@ class TestNativeNumpyParity:
 
         # Verify non-zero skew-symmetric part (r != r.T)
         r_yaw = np.array(
-            [[math.cos(angle), 0.0, math.sin(angle)], [0.0, 1.0, 0.0], [-math.sin(angle), 0.0, math.cos(angle)]],
+            [
+                [math.cos(angle), 0.0, math.sin(angle)],
+                [0.0, 1.0, 0.0],
+                [-math.sin(angle), 0.0, math.cos(angle)],
+            ],
             dtype=np.float64,
         )
         v_yaw = view_matrix_from_pose(pos, r_yaw.flatten(order="F"))
@@ -260,7 +266,9 @@ class TestNativeNumpyParity:
             np.testing.assert_allclose(np_look_rot_coinc, native_look_rot_coinc, atol=1e-12)
             np.testing.assert_allclose(np_proj, native_proj, atol=1e-12)
 
-    def test_numpy_primitives_outward_winding_and_uvs(self, monkeypatch: pytest.MonkeyPatch) -> None:
+    def test_numpy_primitives_outward_winding_and_uvs(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
         """NumPy fallback closed primitives must have positive signed volume (outward CCW) and UVs."""
         from synapse.render_core import procedural
 
@@ -271,7 +279,9 @@ class TestNativeNumpyParity:
             f = mesh.faces
             v0, v1, v2 = v[f[:, 0]], v[f[:, 1]], v[f[:, 2]]
             signed_vol = float(np.sum(np.einsum("ij,ij->i", v0, np.cross(v1, v2))) / 6.0)
-            assert signed_vol > 0.0, f"{prim} NumPy fallback has inverted CW winding (vol={signed_vol})"
+            assert signed_vol > 0.0, (
+                f"{prim} NumPy fallback has inverted CW winding (vol={signed_vol})"
+            )
             assert mesh.uvs is not None and mesh.uvs.shape == (mesh.num_vertices, 2)
             assert mesh.vertices.dtype == np.float64
 
@@ -296,7 +306,9 @@ class TestNativeNumpyParity:
         mid_cam = cams[1]  # pan_deg == 0.0 -> looking directly through origin
         # Camera forward in world space is -view[2, :3]
         forward = -mid_cam.view_matrix[2, :3]
-        assert forward[1] < -0.2, f"Expected downward pitch for +15 deg elevation, got forward={forward}"
+        assert forward[1] < -0.2, (
+            f"Expected downward pitch for +15 deg elevation, got forward={forward}"
+        )
         # Ray from camera position along forward should pass close to origin (0, 0, 0)
         eye = -(mid_cam.view_matrix[:3, :3].T @ mid_cam.view_matrix[:3, 3])
         closest = eye + float(np.dot(-eye, forward)) * forward

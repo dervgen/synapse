@@ -552,7 +552,11 @@ class ConditionScheduler:
             if has_discontinuity and window_reanchors:
                 # Find the earliest discontinuity in this window
                 earliest_cut = min(
-                    (r.frame_index for r in window_reanchors if r.frame_index in detector_flagged_frames),
+                    (
+                        r.frame_index
+                        for r in window_reanchors
+                        if r.frame_index in detector_flagged_frames
+                    ),
                     default=None,
                 )
                 if earliest_cut is not None:
@@ -670,9 +674,7 @@ def inject_spatial_memory_control(
     """
     ctrl = np.asarray(control_tensor, dtype=np.float32).copy()
     if ctrl.ndim != 4 or ctrl.shape[0] < 1:
-        raise ValueError(
-            f"Expected 4-D control_tensor [C, T, H, W], got shape {ctrl.shape}."
-        )
+        raise ValueError(f"Expected 4-D control_tensor [C, T, H, W], got shape {ctrl.shape}.")
 
     ref_d = np.asarray(spatial_ref_depth, dtype=np.float32)
     _, t_len, h, w = ctrl.shape
@@ -693,27 +695,23 @@ def inject_spatial_memory_control(
     safe_depth = np.where(hit, np.clip(ref_d, z_near, z_far), z_near).astype(np.float32)
     ref_log_d = linear_to_log_normalized_depth(safe_depth, z_near, z_far).astype(np.float32)
     ctrl_d_ov = ctrl[0, :n_ov]
-    ctrl_d_ov[:, hit] = (
-        (1.0 - w_blend) * ctrl_d_ov[:, hit]
-        + w_blend * ref_log_d[hit][np.newaxis, :]
-    )
+    ctrl_d_ov[:, hit] = (1.0 - w_blend) * ctrl_d_ov[:, hit] + w_blend * ref_log_d[hit][
+        np.newaxis, :
+    ]
 
     if spatial_ref_normal is not None and ctrl.shape[0] >= 4:
         ref_n = np.asarray(spatial_ref_normal, dtype=np.float32)
         if ref_n.shape != (h, w, 3):
-            raise ValueError(
-                f"spatial_ref_normal shape {ref_n.shape} does not match {(h, w, 3)}."
-            )
+            raise ValueError(f"spatial_ref_normal shape {ref_n.shape} does not match {(h, w, 3)}.")
         # Check non-zero valid normals inside hit mask
         n_mag = np.linalg.norm(ref_n, axis=-1)
         n_hit = hit & (n_mag > 1e-4) & np.all(np.isfinite(ref_n), axis=-1)
         if np.any(n_hit):
             ref_n_chw = np.transpose(ref_n, (2, 0, 1))  # (3, H, W)
             ctrl_n_ov = ctrl[1:4, :n_ov]
-            blended_n = (
-                (1.0 - w_blend) * ctrl_n_ov[:, :, n_hit]
-                + w_blend * ref_n_chw[:, n_hit][:, np.newaxis, :]
-            )
+            blended_n = (1.0 - w_blend) * ctrl_n_ov[:, :, n_hit] + w_blend * ref_n_chw[:, n_hit][
+                :, np.newaxis, :
+            ]
             norms = np.linalg.norm(blended_n, axis=0, keepdims=True)
             norms = np.maximum(norms, 1e-8)
             ctrl_n_ov[:, :, n_hit] = blended_n / norms
@@ -839,7 +837,7 @@ def cross_dissolve_pixels(
         Fused pixel frames with length `overlap_steps`.
     """
     if overlap_steps <= 0:
-        return np.empty((0,) + p_prev.shape[1:], dtype=p_prev.dtype)
+        return np.empty((0, *p_prev.shape[1:]), dtype=p_prev.dtype)
     if p_prev.shape[0] < overlap_steps:
         raise ValueError(f"p_prev has {p_prev.shape[0]} frames, need >= {overlap_steps}")
     if p_curr.shape[0] < overlap_steps:

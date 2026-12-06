@@ -8,6 +8,7 @@ Coverage matrix:
 - End-to-end: write .tbevt → read back → verify records
 - CLI --traceboard flag integration
 """
+
 from __future__ import annotations
 
 import logging
@@ -54,13 +55,15 @@ class TestGetProbe:
         mock_probe_cls.return_value = mock_probe_instance
         mock_collector_cls = MagicMock()
 
-        with patch.object(obs, "_try_import_probe", return_value=mock_probe_cls):
-            with patch.dict(
+        with (
+            patch.object(obs, "_try_import_probe", return_value=mock_probe_cls),
+            patch.dict(
                 "sys.modules",
                 {"aether_traceboard": MagicMock(FileCollector=mock_collector_cls)},
-            ):
-                obs.init_traceboard(str(tmp_path), "test_run")
-                assert obs.get_probe() is mock_probe_instance
+            ),
+        ):
+            obs.init_traceboard(str(tmp_path), "test_run")
+            assert obs.get_probe() is mock_probe_instance
 
     def test_returns_none_after_shutdown(self) -> None:
         obs = _reset_obs()
@@ -85,12 +88,14 @@ class TestInitTraceboard:
         mock_probe_cls.return_value = mock_probe_instance
         mock_collector_cls = MagicMock()
 
-        with patch.object(obs, "_try_import_probe", return_value=mock_probe_cls):
-            with patch.dict(
+        with (
+            patch.object(obs, "_try_import_probe", return_value=mock_probe_cls),
+            patch.dict(
                 "sys.modules",
                 {"aether_traceboard": MagicMock(FileCollector=mock_collector_cls)},
-            ):
-                result = obs.init_traceboard(str(tmp_path), "test_run", spp="64")
+            ),
+        ):
+            result = obs.init_traceboard(str(tmp_path), "test_run", spp="64")
 
         assert result is mock_probe_instance
         assert obs._initialized is True
@@ -105,14 +110,14 @@ class TestInitTraceboard:
         mock_probe_cls.return_value = mock_probe_instance
         mock_collector_cls = MagicMock()
 
-        with patch.object(obs, "_try_import_probe", return_value=mock_probe_cls):
-            with patch.dict(
+        with (
+            patch.object(obs, "_try_import_probe", return_value=mock_probe_cls),
+            patch.dict(
                 "sys.modules",
                 {"aether_traceboard": MagicMock(FileCollector=mock_collector_cls)},
-            ):
-                result = obs.init_traceboard(
-                    str(tmp_path), "test_run", auto_activate=False
-                )
+            ),
+        ):
+            result = obs.init_traceboard(str(tmp_path), "test_run", auto_activate=False)
 
         assert result is mock_probe_instance
         mock_probe_instance.activate.assert_not_called()
@@ -124,14 +129,14 @@ class TestInitTraceboard:
         mock_probe_cls.return_value = mock_probe_instance
         mock_collector_cls = MagicMock()
 
-        with patch.object(obs, "_try_import_probe", return_value=mock_probe_cls):
-            with patch.dict(
+        with (
+            patch.object(obs, "_try_import_probe", return_value=mock_probe_cls),
+            patch.dict(
                 "sys.modules",
                 {"aether_traceboard": MagicMock(FileCollector=mock_collector_cls)},
-            ):
-                obs.init_traceboard(
-                    str(tmp_path), "run_1", engine="fulgur", backend="vulkan"
-                )
+            ),
+        ):
+            obs.init_traceboard(str(tmp_path), "run_1", engine="fulgur", backend="vulkan")
 
         # Verify engine and config kwargs are forwarded
         call_args = mock_probe_instance.begin_run.call_args
@@ -154,13 +159,13 @@ class TestInitTraceboard:
         result = obs.init_traceboard("/tmp/tblog", "test_run")
         assert result is existing_probe
 
-    def test_init_missing_dependency_logs_info(
-        self, caplog: pytest.LogCaptureFixture
-    ) -> None:
+    def test_init_missing_dependency_logs_info(self, caplog: pytest.LogCaptureFixture) -> None:
         obs = _reset_obs()
-        with patch.object(obs, "_try_import_probe", return_value=None):
-            with caplog.at_level(logging.INFO):
-                result = obs.init_traceboard("/tmp/tblog", "test_run")
+        with (
+            patch.object(obs, "_try_import_probe", return_value=None),
+            caplog.at_level(logging.INFO),
+        ):
+            result = obs.init_traceboard("/tmp/tblog", "test_run")
         assert result is None
         assert obs._initialized is True
         assert "not installed" in caplog.text
@@ -174,13 +179,15 @@ class TestInitTraceboard:
         mock_probe_instance.add_collector.side_effect = RuntimeError("disk full")
         mock_probe_cls.return_value = mock_probe_instance
 
-        with patch.object(obs, "_try_import_probe", return_value=mock_probe_cls):
-            with patch.dict(
+        with (
+            patch.object(obs, "_try_import_probe", return_value=mock_probe_cls),
+            patch.dict(
                 "sys.modules",
                 {"aether_traceboard": MagicMock(FileCollector=MagicMock())},
-            ):
-                with caplog.at_level(logging.WARNING):
-                    result = obs.init_traceboard(str(tmp_path), "test_run")
+            ),
+            caplog.at_level(logging.WARNING),
+        ):
+            result = obs.init_traceboard(str(tmp_path), "test_run")
 
         assert result is None
         assert obs._initialized is True
@@ -193,12 +200,14 @@ class TestInitTraceboard:
         mock_probe_cls.return_value = mock_probe_instance
         mock_collector_cls = MagicMock()
 
-        with patch.object(obs, "_try_import_probe", return_value=mock_probe_cls):
-            with patch.dict(
+        with (
+            patch.object(obs, "_try_import_probe", return_value=mock_probe_cls),
+            patch.dict(
                 "sys.modules",
                 {"aether_traceboard": MagicMock(FileCollector=mock_collector_cls)},
-            ):
-                result = obs.init_traceboard(tmp_path, "test_run")  # Path, not str
+            ),
+        ):
+            result = obs.init_traceboard(tmp_path, "test_run")  # Path, not str
 
         assert result is mock_probe_instance
 
@@ -233,9 +242,7 @@ class TestShutdown:
         assert obs._probe is None
         assert obs._initialized is False
 
-    def test_shutdown_handles_end_run_exception(
-        self, caplog: pytest.LogCaptureFixture
-    ) -> None:
+    def test_shutdown_handles_end_run_exception(self, caplog: pytest.LogCaptureFixture) -> None:
         obs = _reset_obs()
         mock_probe = MagicMock(spec=obs.ProbeProtocol)
         mock_probe.end_run.side_effect = RuntimeError("flush failed")
@@ -304,9 +311,7 @@ class TestTraceboardStage:
         obs._probe = mock_probe
         with obs.traceboard_stage("train", epoch="1", lr="0.001", batch="32") as ctx:
             assert ctx is mock_stage
-        mock_probe.begin_stage.assert_called_once_with(
-            "train", epoch="1", lr="0.001", batch="32"
-        )
+        mock_probe.begin_stage.assert_called_once_with("train", epoch="1", lr="0.001", batch="32")
 
 
 # ══════════════════════════════════════════════════════════════════════
@@ -367,9 +372,7 @@ class TestEndToEndIntegration:
         obs = _reset_obs()
 
         # Initialize
-        probe = obs.init_traceboard(
-            str(tmp_path), "e2e_test_run", engine="synapse-test", spp="64"
-        )
+        probe = obs.init_traceboard(str(tmp_path), "e2e_test_run", engine="synapse-test", spp="64")
         assert probe is not None
         assert obs.get_probe() is probe
         assert probe.active is True
@@ -425,7 +428,7 @@ class TestEndToEndIntegration:
         from aether_traceboard._types import EventType
         from aether_traceboard.reader import read_events
 
-        records = read_events(list(tmp_path.glob("*.tbevt"))[0])
+        records = read_events(next(iter(tmp_path.glob("*.tbevt"))))
         stage_begins = [r for r in records if r.event_type == EventType.STAGE_BEGIN]
         stage_ends = [r for r in records if r.event_type == EventType.STAGE_END]
         assert len(stage_begins) == 1
@@ -472,7 +475,7 @@ class TestEndToEndIntegration:
             unpack_record_header,
         )
 
-        data = list(tmp_path.glob("*.tbevt"))[0].read_bytes()
+        data = next(iter(tmp_path.glob("*.tbevt"))).read_bytes()
         pos = _FILE_HEADER_FMT.size
         idx = 0
         while pos + _RECORD_HEADER_FMT.size <= len(data):
@@ -567,7 +570,11 @@ class TestHardenedObservabilityAndCliRouting:
             patch.object(obs, "_try_import_probe", return_value=mock_probe_cls),
             patch.dict(
                 "sys.modules",
-                {"aether_traceboard": MagicMock(FileCollector=MagicMock(return_value=mock_collector))},
+                {
+                    "aether_traceboard": MagicMock(
+                        FileCollector=MagicMock(return_value=mock_collector)
+                    )
+                },
             ),
         ):
             result = obs.init_traceboard(str(tmp_path), "broken_run", trace_id="tr_123")
@@ -587,10 +594,12 @@ class TestHardenedObservabilityAndCliRouting:
         mock_probe.begin_stage.return_value = mock_stage
         obs._probe = mock_probe
 
-        with pytest.raises(ValueError, match="domain failure"):
-            with obs.traceboard_stage("failing_stage") as st:
-                assert st is mock_stage
-                raise ValueError("domain failure")
+        with (
+            pytest.raises(ValueError, match="domain failure"),
+            obs.traceboard_stage("failing_stage") as st,
+        ):
+            assert st is mock_stage
+            raise ValueError("domain failure")
 
     def test_safe_log_scalar_ignores_nan_and_inf(self) -> None:
         obs = _reset_obs()
@@ -688,9 +697,7 @@ class TestAcceptsKwargExplicitOnly:
         def legacy_begin(run_name: str, **config: str) -> None:
             _ = (run_name, config)
 
-        def modern_begin(
-            run_name: str, *, auto_activate: bool = True, **config: str
-        ) -> None:
+        def modern_begin(run_name: str, *, auto_activate: bool = True, **config: str) -> None:
             _ = (run_name, auto_activate, config)
 
         assert obs._accepts_kwarg(legacy_begin, "auto_activate") is False
@@ -712,9 +719,7 @@ class TestAcceptsKwargExplicitOnly:
             def activate(self) -> None:
                 self.active = True
 
-            def begin_run(
-                self, run_name: str, engine: str = "unknown", **config: Any
-            ) -> None:
+            def begin_run(self, run_name: str, engine: str = "unknown", **config: Any) -> None:
                 _ = (run_name, engine)
                 captured_config.update(config)
 
@@ -722,17 +727,19 @@ class TestAcceptsKwargExplicitOnly:
                 self.active = False
 
         try:
-            with patch.object(obs, "_try_import_probe", return_value=_LegacyProbe):
-                with patch.dict(
+            with (
+                patch.object(obs, "_try_import_probe", return_value=_LegacyProbe),
+                patch.dict(
                     "sys.modules",
                     {"aether_traceboard": MagicMock(FileCollector=MagicMock())},
-                ):
-                    probe = obs.init_traceboard(
-                        tmp_path / "legacy_tb",
-                        "legacy_run",
-                        auto_activate=True,
-                    )
-                    assert probe is not None
-                    assert "auto_activate" not in captured_config
+                ),
+            ):
+                probe = obs.init_traceboard(
+                    tmp_path / "legacy_tb",
+                    "legacy_run",
+                    auto_activate=True,
+                )
+                assert probe is not None
+                assert "auto_activate" not in captured_config
         finally:
             obs.shutdown_traceboard()

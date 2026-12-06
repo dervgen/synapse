@@ -36,9 +36,9 @@ from synapse.observability import get_probe
 from synapse.render_core.mesh import load_obj
 
 __all__ = [
+    "EXTERNAL_CORPUS_CATALOG",
     "CorpusIngestionResult",
     "CorpusProvenanceRecord",
-    "EXTERNAL_CORPUS_CATALOG",
     "ExternalCorpusIngestor",
     "list_supported_external_sources",
 ]
@@ -308,11 +308,11 @@ class ExternalCorpusIngestor:
                         up_axis=spec.up_axis,
                         target_radius=1.0,
                     )
-                    v_count = int(len(norm_v))
-                    f_count = int(len(norm_f))
+                    v_count = len(norm_v)
+                    f_count = len(norm_f)
                 else:
-                    v_count = int(len(mesh.vertices))
-                    f_count = int(len(mesh.faces))
+                    v_count = len(mesh.vertices)
+                    f_count = len(mesh.faces)
 
             if fallback_used:
                 fallback_count += 1

@@ -134,7 +134,7 @@ def bake_uv_normal_map(
 
         # Strip [0,0,0] background pixels — these carry no geometry info
         # and would bias the accumulated normals toward zero.
-        pixel_energy = np.sum(wn ** 2, axis=-1)
+        pixel_energy = np.sum(wn**2, axis=-1)
         fg_mask = pixel_energy > 1e-6
 
         flat_idx_all = ty.ravel() * resolution + tx.ravel()

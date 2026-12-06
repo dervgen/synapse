@@ -49,11 +49,19 @@ def _make_five_weapon_keypoints(t_cnt: int = 8, fps: float = 60.0) -> dict[str, 
     for k_i, kind in enumerate(SUPPORTED_WEAPON_KINDS):
         ang = ts * (2.4 + 0.25 * k_i)
         hilt = np.stack(
-            [0.25 * np.cos(ang) + 0.5 * k_i, np.full(t_cnt, 1.15, dtype=np.float32), 0.25 * np.sin(ang)],
+            [
+                0.25 * np.cos(ang) + 0.5 * k_i,
+                np.full(t_cnt, 1.15, dtype=np.float32),
+                0.25 * np.sin(ang),
+            ],
             axis=1,
         )
         tip = hilt + np.stack(
-            [0.85 * np.cos(ang + 0.35), np.full(t_cnt, 0.25, dtype=np.float32), 0.85 * np.sin(ang + 0.35)],
+            [
+                0.85 * np.cos(ang + 0.35),
+                np.full(t_cnt, 0.25, dtype=np.float32),
+                0.85 * np.sin(ang + 0.35),
+            ],
             axis=1,
         )
         data[kind] = {
@@ -148,7 +156,9 @@ def test_neg_133_02_zero_kernel_or_masked_keypoints_fail_closed(tmp_path: Path) 
     }
     kp_path.write_text(json.dumps(kp_serializable), encoding="utf-8")
     bad_kernel_path = tmp_path / "zero_kernel.json"
-    bad_kernel_path.write_text(json.dumps([[0.0, 0.0, 0.0], [0.0, 0.0, 0.0], [0.0, 0.0, 0.0]]), encoding="utf-8")
+    bad_kernel_path.write_text(
+        json.dumps([[0.0, 0.0, 0.0], [0.0, 0.0, 0.0], [0.0, 0.0, 0.0]]), encoding="utf-8"
+    )
 
     cap = io.StringIO()
     with patch("sys.stdout", cap):

@@ -240,10 +240,7 @@ def parse_rois_json(
 
     # Normalize into list of items or list of frame lists
     if isinstance(meta_content, dict):
-        if "rois" in meta_content:
-            raw_items = meta_content["rois"]
-        else:
-            raw_items = [meta_content]
+        raw_items = meta_content.get("rois", [meta_content])
     elif isinstance(meta_content, list):
         raw_items = meta_content
     else:
@@ -266,10 +263,10 @@ def parse_rois_json(
                     item.get("bbox_xyxy", item.get("bbox", [0, 0, width, height])),
                     dtype=np.float32,
                 )
-                x1 = max(0, min(width - 1, int(round(float(bbox[0])))))
-                y1 = max(0, min(height - 1, int(round(float(bbox[1])))))
-                x2 = max(x1 + 1, min(width, int(round(float(bbox[2])))))
-                y2 = max(y1 + 1, min(height, int(round(float(bbox[3])))))
+                x1 = max(0, min(width - 1, round(float(bbox[0]))))
+                y1 = max(0, min(height - 1, round(float(bbox[1]))))
+                x2 = max(x1 + 1, min(width, round(float(bbox[2]))))
+                y2 = max(y1 + 1, min(height, round(float(bbox[3]))))
                 clipped_bbox = np.array([x1, y1, x2, y2], dtype=np.float32)
 
                 if frames is not None and t_idx < frames.shape[0]:
@@ -303,10 +300,10 @@ def parse_rois_json(
                 item.get("bbox_xyxy", item.get("bbox", [0, 0, width, height])),
                 dtype=np.float32,
             )
-            x1 = max(0, min(width - 1, int(round(float(bbox[0])))))
-            y1 = max(0, min(height - 1, int(round(float(bbox[1])))))
-            x2 = max(x1 + 1, min(width, int(round(float(bbox[2])))))
-            y2 = max(y1 + 1, min(height, int(round(float(bbox[3])))))
+            x1 = max(0, min(width - 1, round(float(bbox[0]))))
+            y1 = max(0, min(height - 1, round(float(bbox[1]))))
+            x2 = max(x1 + 1, min(width, round(float(bbox[2]))))
+            y2 = max(y1 + 1, min(height, round(float(bbox[3]))))
             clipped_bbox = np.array([x1, y1, x2, y2], dtype=np.float32)
 
             if frames is not None and t_idx < frames.shape[0]:

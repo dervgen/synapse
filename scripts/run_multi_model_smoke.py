@@ -30,13 +30,14 @@ def _make_cuda_hooks() -> tuple[Any, Any]:
     try:
         torch = importlib.import_module("torch")
         if torch.cuda.is_available():
+
             def _cleanup() -> None:
                 gc.collect()
                 torch.cuda.synchronize()
                 torch.cuda.empty_cache()
 
             def _probe() -> float:
-                return float(torch.cuda.memory_allocated(0)) / float(1024 ** 3)
+                return float(torch.cuda.memory_allocated(0)) / float(1024**3)
 
             return _probe, _cleanup
     except ImportError:
@@ -68,9 +69,15 @@ def run_smoke(
             spec = STUDIO_MODEL_PROFILES[model_id]
             adp = get_adapter(model_id, cas_dir=root_cas, allow_mock=False)
             weight_path = root_cas / model_id / "weights.npz"
-            pretrained_dir = adp._find_pretrained_dir() if isinstance(adp, Base3DModelAdapter) else None
+            pretrained_dir = (
+                adp._find_pretrained_dir() if isinstance(adp, Base3DModelAdapter) else None
+            )
 
-            if pretrained_dir is None and generate_test_checkpoints and isinstance(adp, Base3DModelAdapter):
+            if (
+                pretrained_dir is None
+                and generate_test_checkpoints
+                and isinstance(adp, Base3DModelAdapter)
+            ):
                 weight_path.parent.mkdir(parents=True, exist_ok=True)
                 rng = np.random.default_rng(42)
                 tensors: dict[str, Any] = {

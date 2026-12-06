@@ -203,7 +203,9 @@ class TestHypothesisFgppSanitization:
         roughness_metallic = np.array(rm_raw, dtype=np.float16).reshape((H, W, 2))
         cryptomatte_id = np.arange(16, dtype=np.uint32).reshape((H, W))
 
-        cam = CameraParams(fx=500.0, fy=500.0, cx=2.0, cy=2.0, width=W, height=H, z_near=0.1, z_far=100.0)
+        cam = CameraParams(
+            fx=500.0, fy=500.0, cx=2.0, cy=2.0, width=W, height=H, z_near=0.1, z_far=100.0
+        )
         raw_frame = FGPPFrame(
             camera=cam,
             depth=depth,
@@ -264,10 +266,18 @@ class TestHypothesisJsonSchemaParity:
 
     @pytest.fixture(autouse=True)
     def setup_schemas(self) -> None:
-        self.lora_schema = json.loads((_SCHEMAS_DIR / "lora.v1.0.schema.json").read_text(encoding="utf-8"))
-        self.job_bundle_schema = json.loads((_SCHEMAS_DIR / "job_bundle.v1.0.schema.json").read_text(encoding="utf-8"))
-        self.inspection_bundle_schema = json.loads((_SCHEMAS_DIR / "bundle.v1.0.schema.json").read_text(encoding="utf-8"))
-        self.inspection_report_schema = json.loads((_SCHEMAS_DIR / "inspection.v2.0.schema.json").read_text(encoding="utf-8"))
+        self.lora_schema = json.loads(
+            (_SCHEMAS_DIR / "lora.v1.0.schema.json").read_text(encoding="utf-8")
+        )
+        self.job_bundle_schema = json.loads(
+            (_SCHEMAS_DIR / "job_bundle.v1.0.schema.json").read_text(encoding="utf-8")
+        )
+        self.inspection_bundle_schema = json.loads(
+            (_SCHEMAS_DIR / "bundle.v1.0.schema.json").read_text(encoding="utf-8")
+        )
+        self.inspection_report_schema = json.loads(
+            (_SCHEMAS_DIR / "inspection.v2.0.schema.json").read_text(encoding="utf-8")
+        )
 
     @settings(max_examples=10, derandomize=True, deadline=None)
     @given(

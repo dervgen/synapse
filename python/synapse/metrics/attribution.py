@@ -134,10 +134,7 @@ def attribute_tridomain_failure_to_track(
         float(quad_m.get("pole_on_deform_zone_count", 0.0)) > 0.0
         or float(quad_m.get("spiral_ring_count", 0.0)) > 0.0
         or float(quad_m.get("dual_diagonal_diff_p95", 0.0)) > 0.08
-        or (
-            "quad_score_total" in quad_m
-            and float(quad_m["quad_score_total"]) < pass_threshold
-        )
+        or ("quad_score_total" in quad_m and float(quad_m["quad_score_total"]) < pass_threshold)
     )
     uv_defect_signals = (
         float(uv_m.get("uv_stretch_p95", 1.0)) > 2.5
@@ -183,9 +180,11 @@ def attribute_tridomain_failure_to_track(
         )
 
     # Case B: Stage 3 (UV / Bake) dominates or exhibits UV seam/stretch failure.
-    if dominant == "stage3_bake" or (
-        stage3_sc is not None and stage3_sc < pass_threshold
-    ) or uv_defect_signals:
+    if (
+        dominant == "stage3_bake"
+        or (stage3_sc is not None and stage3_sc < pass_threshold)
+        or uv_defect_signals
+    ):
         return TriDomainAttributionResult(
             target_track="Track U",
             root_cause="uv_seam_or_stretch_defect",
@@ -199,9 +198,11 @@ def attribute_tridomain_failure_to_track(
         )
 
     # Case C: Stage 2 (Retopo / EdgeFlow) dominates or topology signals fail.
-    if dominant == "stage2_retopo" or (
-        stage2_sc is not None and stage2_sc < pass_threshold
-    ) or topology_defect_signals:
+    if (
+        dominant == "stage2_retopo"
+        or (stage2_sc is not None and stage2_sc < pass_threshold)
+        or topology_defect_signals
+    ):
         return TriDomainAttributionResult(
             target_track="Track A/B",
             root_cause="quad_topology_or_edge_flow_defect",

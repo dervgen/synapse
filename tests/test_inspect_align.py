@@ -305,7 +305,7 @@ class TestAlignPose:
         assert ref_sil.any(), "Reference silhouette is empty"
 
         # Run alignment
-        best_pose, best_iou = align_reference_image_to_mesh(
+        _best_pose, best_iou = align_reference_image_to_mesh(
             ref_sil,
             verts,
             faces,

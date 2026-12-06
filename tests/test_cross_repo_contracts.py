@@ -112,8 +112,15 @@ def _resolve_inspector_native_binary() -> Path | None:
     """Find the built data-inspector-native binary."""
     candidates = [
         _REPO_ROOT / "tools" / "data-inspector" / "native" / "bazel-bin" / "data-inspector-native",
-        _REPO_ROOT / "tools" / "data-inspector" / "native" / "bazel-bin" / "data-inspector-native.exe",
-        Path("/root/work/dervgen/synapse/tools/data-inspector/native/bazel-bin/data-inspector-native"),
+        _REPO_ROOT
+        / "tools"
+        / "data-inspector"
+        / "native"
+        / "bazel-bin"
+        / "data-inspector-native.exe",
+        Path(
+            "/root/work/dervgen/synapse/tools/data-inspector/native/bazel-bin/data-inspector-native"
+        ),
     ]
     for c in candidates:
         try:
@@ -187,7 +194,7 @@ class TestAetherFgppContract:
 
         # 2. Verify total byte size per pixel == 34 B/px
         assert total_bytes == 34
-        assert FGPP_BYTES_PER_PIXEL == total_bytes
+        assert total_bytes == FGPP_BYTES_PER_PIXEL
 
         # 3. Verify min character whitebox vertices == 1500
         min_verts_match = re.search(r"kMinCharacterWhiteboxVertices\s*=\s*(\d+)", header_text)
@@ -244,14 +251,20 @@ class TestAetherFgppContract:
             # (width, height, cx, cy, fx, fy)
             (1920, 1080, 960.0, 540.0, 1200.0, 1200.0),  # centered
             (1920, 1080, 800.0, 400.0, 1200.0, 1200.0),  # offset
-            (640, 480, 100.0, 50.0, 500.0, 500.0),        # extreme offset
-            (1024, 768, 512.0, 384.0, 800.0, 900.0),      # non-square focal
-            (832, 480, 400.0, 250.0, 600.0, 600.0),       # original test case
+            (640, 480, 100.0, 50.0, 500.0, 500.0),  # extreme offset
+            (1024, 768, 512.0, 384.0, 800.0, 900.0),  # non-square focal
+            (832, 480, 400.0, 250.0, 600.0, 600.0),  # original test case
         ]
         for width, height, cx, cy, fx, fy in configs:
             cam = CameraParams(
-                fx=fx, fy=fy, cx=cx, cy=cy,
-                width=width, height=height, z_near=0.1, z_far=100.0,
+                fx=fx,
+                fy=fy,
+                cx=cx,
+                cy=cy,
+                width=width,
+                height=height,
+                z_near=0.1,
+                z_far=100.0,
             )
             proj = cam.projection_matrix()
 
@@ -467,7 +480,9 @@ class TestAetherColorContract:
             re.MULTILINE,
         )
         match = pattern.search(color_sources)
-        assert match is not None, "kSrgbToAcesCg matrix definition not found in color_space.h or color_space.cc"
+        assert match is not None, (
+            "kSrgbToAcesCg matrix definition not found in color_space.h or color_space.cc"
+        )
 
         cols = [float(match.group(i)) for i in range(1, 10)]
         cpp_matrix = np.array(
@@ -608,7 +623,7 @@ class TestRenderFarmJobBundleContract:
         }
         mapped_keys = set(CLOSURE_TYPE_MAP.keys())
         assert expected_closure_types.issubset(mapped_keys)
-        for ctype, stage in CLOSURE_TYPE_MAP.items():
+        for _ctype, stage in CLOSURE_TYPE_MAP.items():
             assert isinstance(stage, str) and len(stage) > 0
 
     @pytest.mark.external_data
@@ -634,7 +649,9 @@ class TestRenderFarmJobBundleContract:
         }
         for const_name, const_val in expected_constants.items():
             pattern = rf'{const_name}\s+ClosureType\s*=\s*"{const_val}"'
-            assert re.search(pattern, content) is not None, f"Constant {const_name} not found in models.go"
+            assert re.search(pattern, content) is not None, (
+                f"Constant {const_name} not found in models.go"
+            )
 
     def test_rfc0039_job_bundle_e2e_cli_execution(self) -> None:
         """Run run_worker_cli on valid and tampered RFC 0039 JobBundles."""
@@ -723,8 +740,13 @@ class TestRenderFarmJobBundleContract:
         """Validate RFC 0039 JobBundle JSON schema has all required top-level keys."""
         required_keys = {"job_id", "closure_type"}
         allowed_optional_keys = {
-            "project_name", "engine", "scene_spec", "asset_manifest",
-            "output_sink", "payload", "hardware_budget",
+            "project_name",
+            "engine",
+            "scene_spec",
+            "asset_manifest",
+            "output_sink",
+            "payload",
+            "hardware_budget",
         }
         valid_bundle = {
             "job_id": "job-schema-test-001",
@@ -777,7 +799,11 @@ class TestRenderFarmJobBundleContract:
                 "closure_type": "neural_video",
                 "scene_spec": {"fgpp_dir": str(fgpp_dir), "fps": 24, "frames": 1},
                 "asset_manifest": [
-                    {"path": str(meta_file), "sha256": meta_sha, "byte_size": meta_file.stat().st_size}
+                    {
+                        "path": str(meta_file),
+                        "sha256": meta_sha,
+                        "byte_size": meta_file.stat().st_size,
+                    }
                 ],
                 "output_sink": {"result_video": str(out_dir / "out.mp4")},
                 "payload": {"seed": 42, "adapter": "mock", "num_frames": 1},
@@ -897,7 +923,7 @@ class TestDataInspectorShmContract:
                 mm[buf0_offset : buf0_offset + frame_bytes] = pixels0.tobytes()
 
                 # 3. Simulate reader
-                h_magic, h_ver, h_w, h_h, h_widx, h_bc, h_fr, h_fps, h_dt, h_dv = (
+                h_magic, h_ver, h_w, h_h, h_widx, _h_bc, h_fr, _h_fps, _h_dt, _h_dv = (
                     struct.unpack_from("<IIIIIIQffB", mm, 0)
                 )
                 assert h_magic == self.INSPECTOR_SHM_MAGIC
@@ -925,7 +951,9 @@ class TestDataInspectorShmContract:
         native_bin = _resolve_inspector_native_binary()
         if native_bin is None:
             if _require_siblings():
-                pytest.fail("SYNAPSE_CI_REQUIRE_SIBLINGS=1: data-inspector-native binary not found.")
+                pytest.fail(
+                    "SYNAPSE_CI_REQUIRE_SIBLINGS=1: data-inspector-native binary not found."
+                )
             pytest.skip("data-inspector-native binary not built; skipping live binary test.")
 
         with tempfile.TemporaryDirectory() as tmp_dir:
@@ -944,7 +972,9 @@ class TestDataInspectorShmContract:
                 f"--shm-file={shm_file}",
             ]
             res = subprocess.run(cmd, capture_output=True, text=True, timeout=15)
-            assert res.returncode == 0, f"data-inspector-native exited with {res.returncode}: {res.stderr}"
+            assert res.returncode == 0, (
+                f"data-inspector-native exited with {res.returncode}: {res.stderr}"
+            )
             assert shm_file.is_file(), f"Output SHM file missing at {shm_file}"
 
             expected_bytes = self.HEADER_SIZE + self.BUFFER_COUNT * width * height * 4
@@ -952,7 +982,7 @@ class TestDataInspectorShmContract:
 
             with open(shm_file, "rb") as f:
                 header_data = f.read(self.HEADER_SIZE)
-                magic, ver, w, h, widx, bc, fr, fps, dt, dv = struct.unpack_from(
+                magic, ver, w, h, widx, bc, fr, _fps, _dt, _dv = struct.unpack_from(
                     "<IIIIIIQffB", header_data, 0
                 )
                 assert magic == self.INSPECTOR_SHM_MAGIC
@@ -964,7 +994,9 @@ class TestDataInspectorShmContract:
 
                 # Read published frame buffer
                 f.seek(self.HEADER_SIZE + widx * (width * height * 4))
-                pixels = np.frombuffer(f.read(width * height * 4), dtype=np.uint8).reshape(height, width, 4)
+                pixels = np.frombuffer(f.read(width * height * 4), dtype=np.uint8).reshape(
+                    height, width, 4
+                )
                 # Ensure frame is rendered and non-empty (diagnostic test pattern or clear color)
                 assert pixels.shape == (height, width, 4)
 
@@ -1061,7 +1093,10 @@ class TestAetherStyleContract:
             )
         assert "schema_version" in struct_body
         assert "ACEScg" in header_text
-        assert ('kCurrentSchemaVersion = "2.0.0"' in header_text or 'kCurrentSchemaVersion = "2.1.0"' in header_text)
+        assert (
+            'kCurrentSchemaVersion = "2.0.0"' in header_text
+            or 'kCurrentSchemaVersion = "2.1.0"' in header_text
+        )
 
         style_dir = style_header.parent
         for required_hdr in (
@@ -1086,7 +1121,7 @@ class TestAetherStyleContract:
         if style_src_dir.is_dir():
             for cc in sorted(style_src_dir.glob("style_interpolator*.cc")):
                 interp_text += cc.read_text(encoding="utf-8")
-        assert ("lerpColorOklab" in interp_text or "lerp_color_oklab" in interp_text), (
+        assert "lerpColorOklab" in interp_text or "lerp_color_oklab" in interp_text, (
             "lerpColorOklab / lerp_color_oklab not found in style_interpolator .h or .cc"
         )
 
@@ -1107,4 +1142,3 @@ class TestAetherStyleContract:
             f"wire_guard --require-style failed:\n{res.stdout}\n{res.stderr}"
         )
         assert "SKIPPED" not in res.stdout
-

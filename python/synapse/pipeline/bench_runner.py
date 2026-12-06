@@ -255,10 +255,7 @@ class BenchPipelineRunner:
             if stage is not None:
                 if report.error is not None:
                     stage.set_fail(report.error)
-                elif (
-                    report.gate_verdict is not None
-                    and not report.gate_verdict.passed
-                ):
+                elif report.gate_verdict is not None and not report.gate_verdict.passed:
                     stage.set_fail("gate_failed")
                 else:
                     stage.set_pass()
@@ -349,8 +346,7 @@ class BenchPipelineRunner:
         base_rasterizer = _get_rasterizer(rasterizer_kwargs)
         fps = float(scenario.camera_params.get("fps", 24.0))
         has_motion = bool(scenario.conditions.get("animation")) or (
-            scenario.tier in ("T2", "T3")
-            or getattr(scenario.tier, "value", "") in ("T2", "T3")
+            scenario.tier in ("T2", "T3") or getattr(scenario.tier, "value", "") in ("T2", "T3")
         )
 
         fgpp_frames: list[FGPPFrame] = []
@@ -366,9 +362,7 @@ class BenchPipelineRunner:
                 entity_slices=entity_slices,
             )
             curr_normals = (
-                _compute_vertex_normals(curr_verts, mesh.faces)
-                if has_motion
-                else mesh.normals
+                _compute_vertex_normals(curr_verts, mesh.faces) if has_motion else mesh.normals
             )
             if multi_light_count > 1:
                 az = 2.0 * np.pi * (i % multi_light_count) / float(multi_light_count)
@@ -489,7 +483,7 @@ class BenchPipelineRunner:
             # resolving aliases so e.g. "style_color_de" also adds
             # "border_ring_ciede2000" and vice versa.
             if scenario.expected:
-                for exp_key in scenario.expected.to_dict().keys():
+                for exp_key in scenario.expected.to_dict():
                     applicable_keys.add(exp_key)
                     # Forward alias: alias -> canonical
                     if exp_key in METRIC_ALIASES:
@@ -633,9 +627,7 @@ class BenchPipelineRunner:
                 safe_log_scalar("bench/summary/total_scenarios", float(len(reports)))
                 safe_log_scalar("bench/summary/passed", float(n_pass))
                 safe_log_scalar("bench/summary/failed", float(n_fail))
-                safe_log_scalar(
-                    "bench/summary/pass_rate", float(n_pass) / max(len(reports), 1)
-                )
+                safe_log_scalar("bench/summary/pass_rate", float(n_pass) / max(len(reports), 1))
                 for pillar, score in sorted(compute_pillar_scores(reports).items()):
                     safe_log_scalar(f"bench/pillar/{pillar}", float(score))
                 if n_fail > 0:
@@ -644,4 +636,3 @@ class BenchPipelineRunner:
                     all_stage.set_pass()
 
         return reports
-

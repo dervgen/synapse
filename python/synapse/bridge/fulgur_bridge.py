@@ -8,6 +8,7 @@ All imports of ``fulgur`` are strictly deferred until runtime use so cold
 
 from __future__ import annotations
 
+import contextlib
 import importlib
 import inspect
 from pathlib import Path
@@ -146,7 +147,11 @@ class FulgurHeadlessAovProvider:
         try:
             sig_params = inspect.signature(dev_cls).parameters
             dev_cfg_cls = getattr(types_mod, "DeviceConfig", None)
-            if dev_cfg_cls is not None and chosen_backend is not None and "preferred_backend" not in sig_params:
+            if (
+                dev_cfg_cls is not None
+                and chosen_backend is not None
+                and "preferred_backend" not in sig_params
+            ):
                 cfg = dev_cfg_cls(backend=chosen_backend, headless=True)
                 dev = dev_cls(cfg)
             elif "preferred_backend" in sig_params and chosen_backend is not None:
@@ -364,10 +369,8 @@ def render_gaussian_splats(
         finally:
             if graph is not None:
                 if hasattr(graph, "bind_external_gaussians"):
-                    try:
+                    with contextlib.suppress(Exception):
                         graph.bind_external_gaussians("Splat", None, 0)
-                    except Exception:
-                        pass
                 if hasattr(graph, "destroy"):
                     graph.destroy()
             if ssbo is not None and hasattr(ssbo, "destroy"):

@@ -3,7 +3,8 @@
 from __future__ import annotations
 
 import os
-from typing import Any, Generator
+from collections.abc import Generator
+from typing import Any
 
 # Prevent OpenMP / OpenBLAS / PyTorch thread oversubscription under pytest-xdist
 # (e.g. 16 workers x 16 threads = 256 threads thrashing 16 cores).
@@ -21,6 +22,7 @@ import pytest
 # due to missing optional dependencies (torch, trimesh, safetensors, etc.)
 # will FAIL instead.  This ensures CI catches missing dep installations.
 # ---------------------------------------------------------------------------
+
 
 def _is_strict_deps() -> bool:
     val = os.environ.get("SYNAPSE_CI_STRICT_DEPS", "").strip().lower()

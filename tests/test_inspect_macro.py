@@ -69,7 +69,7 @@ class TestResidualHeatmap:
             )
             .astype(np.float32)
         )
-        heatmap, rois = compute_isotopic_residual_heatmap(
+        heatmap, _rois = compute_isotopic_residual_heatmap(
             img,
             img,
             top_k=3,
@@ -90,7 +90,7 @@ class TestResidualHeatmap:
         rendered[48:80, 48:80, 1] = 0.0
         rendered[48:80, 48:80, 2] = 0.0
 
-        heatmap, rois = compute_isotopic_residual_heatmap(
+        _heatmap, rois = compute_isotopic_residual_heatmap(
             ref,
             rendered,
             top_k=3,
@@ -134,7 +134,7 @@ class TestResidualHeatmap:
         depth_ren = depth_ref.copy()
         depth_ren[:, 32:] += 2.0
 
-        heatmap, rois = compute_isotopic_residual_heatmap(
+        heatmap, _rois = compute_isotopic_residual_heatmap(
             ref,
             rendered,
             depth_reference=depth_ref,
@@ -166,7 +166,7 @@ class TestResidualHeatmap:
         n_ren[20:40, 20:40, 0] = 0.5
         n_ren[20:40, 20:40, 2] = 0.866
 
-        heatmap, rois = compute_isotopic_residual_heatmap(
+        heatmap, _rois = compute_isotopic_residual_heatmap(
             ref,
             rendered,
             normals_reference=n_ref,

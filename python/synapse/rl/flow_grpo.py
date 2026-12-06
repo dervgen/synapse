@@ -243,11 +243,7 @@ class FlowGRPOTrainer:
         std_r = float(np.std(rewards))
         l0_rate = float(np.mean([1.0 if bd.layer0_passed else 0.0 for bd in breakdowns]))
 
-        if (
-            update_scheduler
-            and self.scheduler is not None
-            and hasattr(self.scheduler, "update")
-        ):
+        if update_scheduler and self.scheduler is not None and hasattr(self.scheduler, "update"):
             self.scheduler.update(l0_rate, step=step)
 
         if std_r < float(self.config.min_advantage_std):
@@ -295,9 +291,7 @@ class FlowGRPOTrainer:
                 raise EmptyAdvantageGroupError(
                     f"Flow-GRPO step {cur_step}: ALL candidates failed Layer-0 "
                     f"topological gate (l0_rate=0.0).",
-                    agent_fix_hint=(
-                        "Check candidate geometry quality or relax L0 thresholds."
-                    ),
+                    agent_fix_hint=("Check candidate geometry quality or relax L0 thresholds."),
                 )
             self._step_count = cur_step + 1
             return GRPOStepResult(
@@ -408,9 +402,7 @@ class FlowGRPOTrainer:
         if observe_hacking and self.hacking_detector is not None:
             mean_neural = float(np.mean([bd.layer3_neural for bd in breakdowns]))
             mean_phys_geom = float(
-                np.mean(
-                    [0.5 * (bd.layer1_geom + bd.layer2_physics) for bd in breakdowns]
-                )
+                np.mean([0.5 * (bd.layer1_geom + bd.layer2_physics) for bd in breakdowns])
             )
             self.hacking_detector.observe(
                 step=cur_step,
@@ -468,11 +460,7 @@ class FlowGRPOTrainer:
 
         results: list[GRPOStepResult] = []
         for idx in range(steps):
-            noise = (
-                base_noise
-                if base_noise is not None
-                else torch.randn(1, dim, device=device)
-            )
+            noise = base_noise if base_noise is not None else torch.randn(1, dim, device=device)
             results.append(
                 self.train_step(
                     module,
@@ -538,9 +526,7 @@ class FlowGRPOTrainer:
                             param = getattr(child, attr, None)
                             if param is not None and key in adapter_state:
                                 param.copy_(
-                                    adapter_state[key].to(
-                                        device=param.device, dtype=param.dtype
-                                    )
+                                    adapter_state[key].to(device=param.device, dtype=param.dtype)
                                 )
 
         if "optimizer_state_dict" in state:

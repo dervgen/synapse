@@ -32,10 +32,7 @@ from synapse.recon.types import CameraExtrinsics, CameraTrajectory
 
 def _to_gray(frame: np.ndarray) -> np.ndarray:
     """Convert an (H, W, 3) uint8/float frame to float32 grayscale."""
-    if frame.dtype == np.uint8:
-        f = frame.astype(np.float32) / 255.0
-    else:
-        f = frame.astype(np.float32)
+    f = frame.astype(np.float32) / 255.0 if frame.dtype == np.uint8 else frame.astype(np.float32)
     gray: np.ndarray = 0.299 * f[..., 0] + 0.587 * f[..., 1] + 0.114 * f[..., 2]
     return gray
 
@@ -126,7 +123,7 @@ def _harris_corners(
 
     if len(selected) < num_points:
         # Fill with grid points if not enough corners
-        grid_dim = int(math.ceil(math.sqrt(num_points - len(selected))))
+        grid_dim = math.ceil(math.sqrt(num_points - len(selected)))
         xs = np.linspace(w * 0.1, w * 0.9, grid_dim)
         ys = np.linspace(h * 0.1, h * 0.9, grid_dim)
         for gx in xs:
@@ -217,8 +214,8 @@ def _lucas_kanade_track(
             fy = flow[pi, 1] / scale
 
             # Window bounds in previous image
-            x0 = int(round(px)) - half_win
-            y0 = int(round(py)) - half_win
+            x0 = round(px) - half_win
+            y0 = round(py) - half_win
             x1 = x0 + lvl_win
             y1 = y0 + lvl_win
 
@@ -599,7 +596,9 @@ def _fit_homography_dlt(pts1: np.ndarray, pts2: np.ndarray) -> np.ndarray | None
         centered = pts - mean
         avg_d = float(np.mean(np.linalg.norm(centered, axis=1)))
         s = math.sqrt(2.0) / max(avg_d, 1e-10)
-        T = np.array([[s, 0.0, -s * mean[0]], [0.0, s, -s * mean[1]], [0.0, 0.0, 1.0]], dtype=np.float64)
+        T = np.array(
+            [[s, 0.0, -s * mean[0]], [0.0, s, -s * mean[1]], [0.0, 0.0, 1.0]], dtype=np.float64
+        )
         ph = np.column_stack([pts, np.ones(len(pts), dtype=np.float64)])
         return (T @ ph.T).T[:, :2], T
 
@@ -677,8 +676,16 @@ def _is_pure_rotation_parallax_gric(
     lambda2 = math.log(max(4 * n, 8))
     lambda3 = 2.0
     # Homography: d=2, k=8; Fundamental: d=3, k=7
-    gric_h = float(np.sum(np.minimum(err_h_sq / sigma2, lambda3 * (4 - 2)))) + lambda1 * 2 * n + lambda2 * 8
-    gric_f = float(np.sum(np.minimum(err_f_sq / sigma2, lambda3 * (4 - 3)))) + lambda1 * 3 * n + lambda2 * 7
+    gric_h = (
+        float(np.sum(np.minimum(err_h_sq / sigma2, lambda3 * (4 - 2))))
+        + lambda1 * 2 * n
+        + lambda2 * 8
+    )
+    gric_f = (
+        float(np.sum(np.minimum(err_f_sq / sigma2, lambda3 * (4 - 3))))
+        + lambda1 * 3 * n
+        + lambda2 * 7
+    )
     med_err_h = float(np.sqrt(np.median(err_h_sq)))
     return bool(gric_h < gric_f and med_err_h < 1.5)
 
@@ -837,9 +844,7 @@ def solve_camera_trajectory(
                                 curr_3d_map = {k: v * median_scale for k, v in curr_3d_map.items()}
                     if curr_3d_map:
                         # Transform landmarks into current frame coordinates for step t+1
-                        prev_3d_map = {
-                            k: R_rel @ p + t_rel for k, p in curr_3d_map.items()
-                        }
+                        prev_3d_map = {k: R_rel @ p + t_rel for k, p in curr_3d_map.items()}
         else:
             # Not enough points — assume identity relative pose
             R_rel = np.eye(3, dtype=np.float64)
@@ -978,7 +983,9 @@ def anchor_metric_scale(
         if np.any(valid):
             scale = float(np.median(d_met[valid] / d_rel[valid]))
     elif known_height_m is not None and known_height_m > 0.0 and camera_trajectory.extrinsics:
-        ys = np.array([float(e.position[1]) for e in camera_trajectory.extrinsics], dtype=np.float64)
+        ys = np.array(
+            [float(e.position[1]) for e in camera_trajectory.extrinsics], dtype=np.float64
+        )
         span = float(np.max(ys) - np.min(ys))
         if span > 1e-6:
             scale = float(known_height_m) / span

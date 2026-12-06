@@ -99,7 +99,9 @@ def assign_dual_tone_actor_reid(frames: np.ndarray) -> dict[str, Any]:
     }
 
 
-def _synthesize_wan_vace_fallback_frames(prompt: str, num_frames: int = 8, h: int = 64, w: int = 64) -> np.ndarray:
+def _synthesize_wan_vace_fallback_frames(
+    prompt: str, num_frames: int = 8, h: int = 64, w: int = 64
+) -> np.ndarray:
     """Produce deterministic dual-tone dramatic staging conditioning frames when Wan+VACE routes locally."""
     frames = np.zeros((num_frames, h, w, 3), dtype=np.uint8)
     yy, xx = np.mgrid[:h, :w].astype(np.float32)

@@ -165,9 +165,7 @@ def evaluate_refinement_gates(
             # Heavy deps unavailable — fall back to pass (graceful
             # degradation in CPU-only CI environments) and record skipped check.
             verdict.skipped_checks.append(f"tier2_neural:backend_unavailable:{exc}")
-            _logger.warning(
-                "Tier 2 neural LPIPS gate skipped (dependency unavailable): %s", exc
-            )
+            _logger.warning("Tier 2 neural LPIPS gate skipped (dependency unavailable): %s", exc)
     else:
         verdict.skipped_checks.append("tier2_neural:patches_not_provided")
         _logger.debug(

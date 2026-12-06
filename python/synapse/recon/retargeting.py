@@ -341,7 +341,7 @@ def smooth_so3_rotations_zero_phase(
         return enforce_quaternion_hemisphere_continuity(q)
 
     # 2. Zero-phase Gaussian kernel in tangent space around each frame's reference quaternion
-    radius = max(1, int(math.ceil(2.5 * sigma_frames)))
+    radius = max(1, math.ceil(2.5 * sigma_frames))
     offsets = np.arange(-radius, radius + 1, dtype=np.float64)
     weights = np.exp(-0.5 * (offsets / sigma_frames) ** 2)
     weights = weights / np.sum(weights)
@@ -491,7 +491,7 @@ def retarget_motion_to_rig(
     src_parents = (
         list(source.parent_indices)
         if len(source.parent_indices) == src_j
-        else [-1] + list(range(src_j - 1))
+        else [-1, *list(range(src_j - 1))]
     )
     src_rest_rot = np.zeros((src_j, 4), dtype=np.float64)
     src_rest_rot[:, 3] = 1.0
@@ -668,9 +668,9 @@ def _measure_max_bone_length_drift(
 
 
 __all__ = [
+    "SMPL22_CANONICAL_ALIASES",
     "RetargetConfig",
     "RetargetResult",
-    "SMPL22_CANONICAL_ALIASES",
     "SkeletonRigSpec",
     "build_humanoid65_rig_spec",
     "enforce_quaternion_hemisphere_continuity",

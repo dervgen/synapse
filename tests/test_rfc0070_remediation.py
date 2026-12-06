@@ -98,8 +98,13 @@ class TestPRFIX01DPOLossFormula:
         r2[:, :, 2:, :] = 1.0
 
         loss = DiffusionDPOLoss(beta=100.0, background_weight=0.0)(
-            v_tw, v_tl, torch.tensor(v_rw), torch.tensor(v_rl),
-            torch.tensor(tw), torch.tensor(tl), region_masks=[r1, r2],
+            v_tw,
+            v_tl,
+            torch.tensor(v_rw),
+            torch.tensor(v_rl),
+            torch.tensor(tw),
+            torch.tensor(tl),
+            region_masks=[r1, r2],
         )
         loss.backward()
         assert v_tw.grad is not None
@@ -159,9 +164,16 @@ class TestPRFIX03GRPOCLIPath:
         except ImportError:
             has_st = False
 
-        args = ["--json", "lora", "train", "--config",
-                '{"category": "motion", "rank": 4, "max_steps": 2}',
-                "--mode", "grpo", "--mock-backbone"]
+        args = [
+            "--json",
+            "lora",
+            "train",
+            "--config",
+            '{"category": "motion", "rank": 4, "max_steps": 2}',
+            "--mode",
+            "grpo",
+            "--mock-backbone",
+        ]
 
         if has_st:
             rc = main_synapse(args)
@@ -211,12 +223,8 @@ class TestPRFIX05EmptyCandidate:
         assert any("No geometry" in r for r in bd.veto_reasons)
 
     def test_precomputed_is_watertight_false_fails(self) -> None:
-        rm = CompositeRewardModel(
-            CompositeRewardConfig(mode="hard_veto", require_watertight=True)
-        )
-        bd = rm.evaluate({
-            "metrics": {"is_watertight": 0.0, "is_manifold": 1.0}
-        })
+        rm = CompositeRewardModel(CompositeRewardConfig(mode="hard_veto", require_watertight=True))
+        bd = rm.evaluate({"metrics": {"is_watertight": 0.0, "is_manifold": 1.0}})
         assert not bd.layer0_passed
         assert any("is_watertight" in r for r in bd.veto_reasons)
 
@@ -234,10 +242,20 @@ class TestPRFIX06GoldenPairs:
     ) -> None:
         groups = [
             [
-                {"sample_id": "a", "prompt": "walk", "seed": 1,
-                 "reward": 0.95, "layer0_passed": True},
-                {"sample_id": "b", "prompt": "walk", "seed": 2,
-                 "reward": 0.1, "layer0_passed": False},
+                {
+                    "sample_id": "a",
+                    "prompt": "walk",
+                    "seed": 1,
+                    "reward": 0.95,
+                    "layer0_passed": True,
+                },
+                {
+                    "sample_id": "b",
+                    "prompt": "walk",
+                    "seed": 2,
+                    "reward": 0.1,
+                    "layer0_passed": False,
+                },
             ]
         ]
         golden = [
@@ -252,12 +270,19 @@ class TestPRFIX06GoldenPairs:
             }
         ]
         out_jsonl = tmp_path / "mined_with_golden.jsonl"
-        rc = main_synapse([
-            "--json", "rl", "mine-pairs",
-            "--groups-json", json.dumps(groups),
-            "--golden-json", json.dumps(golden),
-            "--output", str(out_jsonl),
-        ])
+        rc = main_synapse(
+            [
+                "--json",
+                "rl",
+                "mine-pairs",
+                "--groups-json",
+                json.dumps(groups),
+                "--golden-json",
+                json.dumps(golden),
+                "--output",
+                str(out_jsonl),
+            ]
+        )
         assert rc == 0
         payload = json.loads(capsys.readouterr().out)
         assert payload["golden_count"] >= 1
@@ -293,13 +318,13 @@ class TestPRFIX07FlowGRPO:
                 "metrics": {"non_manifold_edges": 5.0, "chamfer_mm": 1.0},
             }
 
-        trainer = FlowGRPOTrainer(
-            FlowGRPOConfig(group_size=3, on_degenerate_group="raise")
-        )
+        trainer = FlowGRPOTrainer(FlowGRPOConfig(group_size=3, on_degenerate_group="raise"))
         with pytest.raises(EmptyAdvantageGroupError) as exc_info:
             trainer.train_step(
-                model, torch.randn(1, 32),
-                candidate_builder=_all_fail_candidate, step=0,
+                model,
+                torch.randn(1, 32),
+                candidate_builder=_all_fail_candidate,
+                step=0,
             )
         assert exc_info.value.exit_code == ExitCode.EMPTY_ADVANTAGE_GROUP
 
@@ -320,12 +345,12 @@ class TestPRFIX07FlowGRPO:
                 "metrics": {"non_manifold_edges": 5.0, "chamfer_mm": 1.0},
             }
 
-        trainer = FlowGRPOTrainer(
-            FlowGRPOConfig(group_size=3, on_degenerate_group="skip")
-        )
+        trainer = FlowGRPOTrainer(FlowGRPOConfig(group_size=3, on_degenerate_group="skip"))
         res = trainer.train_step(
-            model, torch.randn(1, 32),
-            candidate_builder=_all_fail_candidate, step=0,
+            model,
+            torch.randn(1, 32),
+            candidate_builder=_all_fail_candidate,
+            step=0,
         )
         assert res.skipped
         assert res.skip_reason == "all_candidates_failed_layer0"
@@ -416,15 +441,15 @@ class TestPRFIX08PhysicsTorsoAABB:
             seq[:, i, :] = [0.0, 1.0 + 0.05 * i, 0.0]
 
         # Limbs: clearly outside the torso AABB
-        seq[:, 10, :] = [-0.6, 1.0, 0.0]   # left_hand
+        seq[:, 10, :] = [-0.6, 1.0, 0.0]  # left_hand
         seq[:, 11, :] = [-0.7, 1.1, 0.0]
         seq[:, 12, :] = [-0.8, 0.9, 0.0]
-        seq[:, 13, :] = [0.6, 1.0, 0.0]    # right_hand
+        seq[:, 13, :] = [0.6, 1.0, 0.0]  # right_hand
         seq[:, 14, :] = [0.7, 1.1, 0.0]
         seq[:, 15, :] = [0.8, 0.9, 0.0]
-        seq[:, 16, :] = [-0.3, 0.1, 0.0]   # left_foot
+        seq[:, 16, :] = [-0.3, 0.1, 0.0]  # left_foot
         seq[:, 17, :] = [-0.3, 0.05, 0.0]
-        seq[:, 18, :] = [0.3, 0.1, 0.0]    # right_foot
+        seq[:, 18, :] = [0.3, 0.1, 0.0]  # right_foot
         seq[:, 19, :] = [0.3, 0.05, 0.0]
 
         # Apply rigid +2m X translation per frame
@@ -475,8 +500,8 @@ class TestPRFIX08PhysicsTorsoAABB:
         seq[0, 10, :] = [-0.5, 1.0, 0.0]  # outside
         seq[0, 11, :] = [-0.6, 1.1, 0.0]  # outside
         seq[0, 12, :] = [-0.4, 0.9, 0.0]  # outside
-        seq[1, 10, :] = [0.0, 1.1, 0.0]   # INSIDE torso
-        seq[1, 11, :] = [0.0, 1.0, 0.0]   # INSIDE torso
+        seq[1, 10, :] = [0.0, 1.1, 0.0]  # INSIDE torso
+        seq[1, 11, :] = [0.0, 1.0, 0.0]  # INSIDE torso
         seq[1, 12, :] = [0.0, 1.05, 0.0]  # INSIDE torso
 
         # Other limbs stay outside

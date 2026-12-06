@@ -15,4 +15,4 @@ from synapse.cli._app import main_bench, main_synapse
 # Legacy compat: ``python -m synapse.cli`` still works
 main = main_synapse
 
-__all__ = ["main_synapse", "main_bench", "main"]
+__all__ = ["main", "main_bench", "main_synapse"]

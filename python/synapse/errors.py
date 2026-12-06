@@ -19,6 +19,7 @@ Exit code mapping::
 
 from __future__ import annotations
 
+import contextlib
 import math
 from enum import IntEnum
 from typing import Any, Literal
@@ -87,10 +88,8 @@ class SynapseError(Exception):
                     return str(obj)
             # NumPy scalar → Python scalar
             if hasattr(obj, "item"):
-                try:
+                with contextlib.suppress(ValueError, AttributeError):
                     obj = obj.item()
-                except (ValueError, AttributeError):
-                    pass
             # NaN / Inf → None (JSON null)
             if isinstance(obj, float) and not math.isfinite(obj):
                 return None

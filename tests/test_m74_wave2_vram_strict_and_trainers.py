@@ -91,7 +91,10 @@ def test_td_p0_03_strict_real_3d_defaults_true_and_covers_all_studio_3d_models(
     for model_id, keys in (
         ("trellis2", ("slat_flow.blocks.0.attn.qkv.weight", "pbr_decoder.head.weight")),
         ("composable_human", ("part_encoder.blocks.0.attn.weight", "garment_head.proj.weight")),
-        ("mv_adapter_iclight", ("mv_unet.mid_block.attentions.0.to_q.weight", "iclight.relight.weight")),
+        (
+            "mv_adapter_iclight",
+            ("mv_unet.mid_block.attentions.0.to_q.weight", "iclight.relight.weight"),
+        ),
     ):
         assert ReconModelRunnerRegistry.get_spec(model_id) is not None
         mdir = tmp_path / model_id
@@ -269,7 +272,12 @@ def test_td_p0_05_real_pytorch_qlora_jev_and_quadforge_trainers(tmp_path: Path) 
     seam_res = track_trainer.train_track_qlora(
         "u",
         _MiniSeamHead(),
-        batches=[{"inputs": torch.randn(2, 8), "targets": torch.tensor([[1.0, 0.0, 1.0, 0.0], [0.0, 1.0, 0.0, 1.0]])}],
+        batches=[
+            {
+                "inputs": torch.randn(2, 8),
+                "targets": torch.tensor([[1.0, 0.0, 1.0, 0.0], [0.0, 1.0, 0.0, 1.0]]),
+            }
+        ],
         anchor_count=4,
         synthetic_count=6,
         steps=3,
@@ -277,4 +285,6 @@ def test_td_p0_05_real_pytorch_qlora_jev_and_quadforge_trainers(tmp_path: Path) 
     )
     assert seam_res.injected_layers == 1
     assert seam_res.trainable_params > 0
-    assert seam_res.adapter_weights_path is not None and Path(seam_res.adapter_weights_path).is_file()
+    assert (
+        seam_res.adapter_weights_path is not None and Path(seam_res.adapter_weights_path).is_file()
+    )

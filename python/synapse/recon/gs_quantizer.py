@@ -167,7 +167,7 @@ def _kmeans_quantize_sh_rest(
 ) -> tuple[str, dict[str, Any], bytes]:
     """Quantize SH1..3 ``(N, K, 3)`` using K-Means VQ or symmetric ``int8``."""
     arr = np.asarray(sh_rest, dtype=np.float32)
-    n, k, _ = arr.shape
+    _n, k, _ = arr.shape
     flat = arr.reshape(-1, 3)
     m = flat.shape[0]
     if m == 0 or k == 0:
@@ -184,7 +184,11 @@ def _kmeans_quantize_sh_rest(
         for _ in range(iters):
             # Chunked squared Euclidean distance to keep memory tiny
             c_sq = np.sum(centroids * centroids, axis=1)
-            dists = np.sum(flat_f64 * flat_f64, axis=1, keepdims=True) + c_sq[np.newaxis, :] - 2.0 * (flat_f64 @ centroids.T)
+            dists = (
+                np.sum(flat_f64 * flat_f64, axis=1, keepdims=True)
+                + c_sq[np.newaxis, :]
+                - 2.0 * (flat_f64 @ centroids.T)
+            )
             labels = np.argmin(dists, axis=1).astype(np.uint8)
             for ci in range(c_count):
                 mask = labels == ci
@@ -304,11 +308,7 @@ def _resolve_preview_camera(
 
     if isinstance(camera, dict):
         pos_raw = camera.get("position") or [0.0, 0.0, 3.0]
-        rot_raw = (
-            camera.get("rotation_xyzw")
-            or camera.get("rotationXYZW")
-            or [0.0, 0.0, 0.0, 1.0]
-        )
+        rot_raw = camera.get("rotation_xyzw") or camera.get("rotationXYZW") or [0.0, 0.0, 0.0, 1.0]
         fov_raw = camera.get("fov_deg")
         if fov_raw is None:
             fov_raw = camera.get("fov_degrees")
@@ -432,11 +432,11 @@ def render_3dgs_preview(
             ux = float(u_f[idx])
             vy = float(v_f[idx])
             sig = float(sigmas[idx])
-            rad = int(math.ceil(sig * 3.0))
-            x0 = max(0, int(math.floor(ux)) - rad)
-            x1 = min(width, int(math.ceil(ux)) + rad + 1)
-            y0 = max(0, int(math.floor(vy)) - rad)
-            y1 = min(height, int(math.ceil(vy)) + rad + 1)
+            rad = math.ceil(sig * 3.0)
+            x0 = max(0, math.floor(ux) - rad)
+            x1 = min(width, math.ceil(ux) + rad + 1)
+            y0 = max(0, math.floor(vy) - rad)
+            y1 = min(height, math.ceil(vy) + rad + 1)
             if x0 >= x1 or y0 >= y1:
                 continue
             dx = xx[y0:y1, x0:x1] - ux
@@ -528,7 +528,9 @@ def quantize_3dgs(
     scales_bytes = scales_q.tobytes()
 
     # Opacities -> linear uint8
-    op_q = np.rint(np.clip(np.asarray(cloud.opacities, dtype=np.float64), 0.0, 1.0) * 255.0).astype(np.uint8)
+    op_q = np.rint(np.clip(np.asarray(cloud.opacities, dtype=np.float64), 0.0, 1.0) * 255.0).astype(
+        np.uint8
+    )
     op_bytes = op_q.tobytes()
 
     raw_stream = xyz_bytes + sh_dc_bytes + sh_rest_bytes + rot_bytes + scales_bytes + op_bytes
@@ -616,7 +618,11 @@ def dequantize_3dgs(blob: bytes) -> GaussianSplatCloud:
         xyz = (xyz_min + (xyz_q / 65535.0) * xyz_span).astype(np.float32)
 
     sh_dc_len = int(header["sh_dc_len"])
-    sh_dc = np.frombuffer(payload[pos : pos + sh_dc_len], dtype=np.float16).reshape(n, 3).astype(np.float32)
+    sh_dc = (
+        np.frombuffer(payload[pos : pos + sh_dc_len], dtype=np.float16)
+        .reshape(n, 3)
+        .astype(np.float32)
+    )
     pos += sh_dc_len
 
     sh_meta = header["sh_rest"]
@@ -629,7 +635,11 @@ def dequantize_3dgs(blob: bytes) -> GaussianSplatCloud:
     elif sh_meta["mode"] == "kmeans_vq":
         c_count = int(sh_meta["clusters"])
         cent_bytes = c_count * 3 * 2
-        centroids = np.frombuffer(sh_raw[:cent_bytes], dtype=np.float16).reshape(c_count, 3).astype(np.float32)
+        centroids = (
+            np.frombuffer(sh_raw[:cent_bytes], dtype=np.float16)
+            .reshape(c_count, 3)
+            .astype(np.float32)
+        )
         labels = np.frombuffer(sh_raw[cent_bytes:], dtype=np.uint8)
         sh_rest = centroids[labels].reshape(n, sh_bands, 3)
     else:
@@ -644,7 +654,9 @@ def dequantize_3dgs(blob: bytes) -> GaussianSplatCloud:
 
     sc_meta = header["scales"]
     sc_len = int(sc_meta["len"])
-    sc_q = np.frombuffer(payload[pos : pos + sc_len], dtype=np.uint8).reshape(n, 3).astype(np.float64)
+    sc_q = (
+        np.frombuffer(payload[pos : pos + sc_len], dtype=np.uint8).reshape(n, 3).astype(np.float64)
+    )
     pos += sc_len
     ls_min = np.asarray(sc_meta["min"], dtype=np.float64)
     ls_span = np.asarray(sc_meta["span"], dtype=np.float64)

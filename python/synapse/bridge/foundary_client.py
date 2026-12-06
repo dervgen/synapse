@@ -273,14 +273,29 @@ class MockFoundaryTransport(FoundaryTransport):
             {"id": "sam2", "role": "segmentation", "rfc_anchor": "RFC-0060", "engine": "container"},
             {"id": "dust3r", "role": "sfm", "rfc_anchor": "RFC-0060", "engine": "container"},
             {"id": "metric3d-v2", "role": "depth", "rfc_anchor": "RFC-0060", "engine": "container"},
-            {"id": "cotracker3", "role": "tracking", "rfc_anchor": "RFC-0060", "engine": "container"},
+            {
+                "id": "cotracker3",
+                "role": "tracking",
+                "rfc_anchor": "RFC-0060",
+                "engine": "container",
+            },
             {"id": "wham", "role": "mocap", "rfc_anchor": "RFC-0060", "engine": "container"},
             {"id": "trellis", "role": "gen3d", "rfc_anchor": "RFC-0060", "engine": "container"},
-            {"id": "intrinsic-image", "role": "intrinsic", "rfc_anchor": "RFC-0060", "engine": "container"},
+            {
+                "id": "intrinsic-image",
+                "role": "intrinsic",
+                "rfc_anchor": "RFC-0060",
+                "engine": "container",
+            },
             {"id": "deepseek-r1", "role": "planner", "rfc_anchor": "RFC-0053", "engine": "vllm"},
             {"id": "deepseek-v3", "role": "actor", "rfc_anchor": "RFC-0053", "engine": "vllm"},
             {"id": "qwen2.5-vl-72b", "role": "critic", "rfc_anchor": "RFC-0053", "engine": "vllm"},
-            {"id": "qwen2.5-vl-7b", "role": "critic_lite", "rfc_anchor": "RFC-0053", "engine": "vllm"},
+            {
+                "id": "qwen2.5-vl-7b",
+                "role": "critic_lite",
+                "rfc_anchor": "RFC-0053",
+                "engine": "vllm",
+            },
         ]
         rfc_norm = rfc.strip().upper()
         role_norm = role.strip().lower()

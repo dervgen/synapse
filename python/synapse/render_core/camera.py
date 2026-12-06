@@ -150,10 +150,7 @@ def _generate_orbit(
     cameras: list[CameraParams] = []
 
     for i in range(num_frames):
-        if endpoint:
-            t = i / max(num_frames - 1, 1)
-        else:
-            t = i / max(num_frames, 1)
+        t = i / max(num_frames - 1, 1) if endpoint else i / max(num_frames, 1)
         az_deg = azimuth_start_deg + t * azimuth_range_deg
         az_rad = math.radians(az_deg)
 
@@ -423,11 +420,14 @@ def generate_cameras(
             params.pop(alias)
 
     # Derive azimuth_range_deg from start/end if both present
-    if "azimuth_start_deg" in params and "azimuth_end_deg" in params:
-        if "azimuth_range_deg" not in params:
-            params["azimuth_range_deg"] = float(params["azimuth_end_deg"]) - float(
-                params["azimuth_start_deg"]
-            )
+    if (
+        "azimuth_start_deg" in params
+        and "azimuth_end_deg" in params
+        and "azimuth_range_deg" not in params
+    ):
+        params["azimuth_range_deg"] = float(params["azimuth_end_deg"]) - float(
+            params["azimuth_start_deg"]
+        )
 
     generator = _GENERATORS.get(traj_type)
     if generator is None:

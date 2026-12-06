@@ -117,9 +117,7 @@ class TestTrainerTrainStepLogging:
 
         # Verify Traceboard step + scalars logged with explicit step=5
         mock_probe.set_step.assert_called_with(5)
-        scalar_tags = [
-            call.args[0] for call in mock_probe.log_scalar.call_args_list
-        ]
+        scalar_tags = [call.args[0] for call in mock_probe.log_scalar.call_args_list]
         assert "train/loss" in scalar_tags
         assert "train/step" in scalar_tags
         assert "train/lr_multiplier" in scalar_tags
@@ -149,9 +147,7 @@ class TestTrainerInjectLoraLogging:
         injected = trainer.inject_lora(model, ["0"])
 
         assert injected == 1
-        scalar_tags = [
-            call.args[0] for call in mock_probe.log_scalar.call_args_list
-        ]
+        scalar_tags = [call.args[0] for call in mock_probe.log_scalar.call_args_list]
         assert "train/lora_injected_layers" in scalar_tags
         assert "train/total_params" in scalar_tags
         assert "train/trainable_params" in scalar_tags
@@ -167,9 +163,7 @@ class TestTrainerCheckpointLogging:
 
     @_needs_torch
     @pytest.mark.usefixtures("_set_probe")
-    def test_save_state_dict_logs_step(
-        self, mock_probe: MagicMock, tmp_path: Path
-    ) -> None:
+    def test_save_state_dict_logs_step(self, mock_probe: MagicMock, tmp_path: Path) -> None:
         """save_state_dict should log checkpoint_step scalar."""
         import torch
         from synapse.training.trainer import LoRATrainConfig, StatelessLoRATrainer
@@ -183,9 +177,7 @@ class TestTrainerCheckpointLogging:
         trainer.save_state_dict(checkpoint_path, model)
 
         assert checkpoint_path.exists()
-        scalar_tags = [
-            call.args[0] for call in mock_probe.log_scalar.call_args_list
-        ]
+        scalar_tags = [call.args[0] for call in mock_probe.log_scalar.call_args_list]
         assert "train/checkpoint_step" in scalar_tags
         # Verify correct step value and step kwarg
         for call in mock_probe.log_scalar.call_args_list:
@@ -235,9 +227,7 @@ class TestPackagerLogging:
     @_needs_torch
     @_needs_safetensors
     @pytest.mark.usefixtures("_set_probe")
-    def test_package_logs_gate_result(
-        self, mock_probe: MagicMock, tmp_path: Path
-    ) -> None:
+    def test_package_logs_gate_result(self, mock_probe: MagicMock, tmp_path: Path) -> None:
         """Successful packaging should log package_passed scalar."""
         import torch
         from safetensors.torch import save_file
@@ -265,9 +255,7 @@ class TestPackagerLogging:
         )
         assert result["passed"] is True
 
-        scalar_tags = [
-            call.args[0] for call in mock_probe.log_scalar.call_args_list
-        ]
+        scalar_tags = [call.args[0] for call in mock_probe.log_scalar.call_args_list]
         assert "train/package_passed" in scalar_tags
 
 
@@ -297,17 +285,13 @@ class TestDPOLossLogging:
         )
         assert result.ndim == 0  # scalar
 
-        scalar_tags = [
-            call.args[0] for call in mock_probe.log_scalar.call_args_list
-        ]
+        scalar_tags = [call.args[0] for call in mock_probe.log_scalar.call_args_list]
         assert "train/dpo_preferred_err" in scalar_tags
         assert "train/dpo_rejected_err" in scalar_tags
 
     @_needs_torch
     @pytest.mark.usefixtures("_set_probe")
-    def test_trainer_dpo_step_forwards_step_to_loss_logging(
-        self, mock_probe: MagicMock
-    ) -> None:
+    def test_trainer_dpo_step_forwards_step_to_loss_logging(self, mock_probe: MagicMock) -> None:
         """StatelessLoRATrainer DPO train_step must forward step to DPO loss scalars."""
         import torch
         from synapse.training.trainer import LoRATrainConfig, StatelessLoRATrainer
@@ -342,9 +326,7 @@ class TestDPOLossLogging:
             if c.args[0] == "train/dpo_preferred_err"
         ]
         dpo_rej_calls = [
-            c
-            for c in mock_probe.log_scalar.call_args_list
-            if c.args[0] == "train/dpo_rejected_err"
+            c for c in mock_probe.log_scalar.call_args_list if c.args[0] == "train/dpo_rejected_err"
         ]
         assert len(dpo_pref_calls) == 1
         assert len(dpo_rej_calls) == 1

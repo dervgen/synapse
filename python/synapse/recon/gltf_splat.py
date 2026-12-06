@@ -272,9 +272,9 @@ def decode_spz_payload(payload: bytes) -> GaussianSplatCloud:
 
     sh_rest: np.ndarray | None = None
     if k_rest > 0:
-        q_rest = np.frombuffer(raw_body, dtype=np.uint8, count=n * k_rest * 3, offset=offset).reshape(
-            n, k_rest, 3
-        )
+        q_rest = np.frombuffer(
+            raw_body, dtype=np.uint8, count=n * k_rest * 3, offset=offset
+        ).reshape(n, k_rest, 3)
         sh_rest = _dequantize_affine_uint8(q_rest, rest_min, rest_span).astype(np.float32)
 
     return GaussianSplatCloud(
@@ -398,9 +398,7 @@ def export_gltf_gaussian_splat(
         attributes[f"{KHR_GS_EXTENSION}:OPACITY"] = _append_accessor(
             cloud.opacities.reshape(n, 1), "SCALAR"
         )
-        attributes[f"{KHR_GS_EXTENSION}:SH_DEGREE_0_COEF_0"] = _append_accessor(
-            cloud.sh_dc, "VEC3"
-        )
+        attributes[f"{KHR_GS_EXTENSION}:SH_DEGREE_0_COEF_0"] = _append_accessor(cloud.sh_dc, "VEC3")
         if cloud.sh_rest is not None and k_rest > 0:
             coef_cursor = 0
             for deg, deg_count in _SH_BAND_COUNTS:
@@ -559,7 +557,13 @@ def load_gltf_gaussian_splat(path: str | Path) -> GaussianSplatCloud:
         return decode_spz_payload(bin_data[bv_off : bv_off + bv_len])
 
     attrs = prim.get("attributes", {})
-    req = ("POSITION", f"{KHR_GS_EXTENSION}:ROTATION", f"{KHR_GS_EXTENSION}:SCALE", f"{KHR_GS_EXTENSION}:OPACITY", f"{KHR_GS_EXTENSION}:SH_DEGREE_0_COEF_0")
+    req = (
+        "POSITION",
+        f"{KHR_GS_EXTENSION}:ROTATION",
+        f"{KHR_GS_EXTENSION}:SCALE",
+        f"{KHR_GS_EXTENSION}:OPACITY",
+        f"{KHR_GS_EXTENSION}:SH_DEGREE_0_COEF_0",
+    )
     for key in req:
         if key not in attrs:
             raise ContractValidationError(
@@ -568,14 +572,10 @@ def load_gltf_gaussian_splat(path: str | Path) -> GaussianSplatCloud:
             )
 
     xyz = _read_accessor_array(gltf, bin_data, int(attrs["POSITION"]))
-    rots_xyzw = _read_accessor_array(
-        gltf, bin_data, int(attrs[f"{KHR_GS_EXTENSION}:ROTATION"])
-    )
+    rots_xyzw = _read_accessor_array(gltf, bin_data, int(attrs[f"{KHR_GS_EXTENSION}:ROTATION"]))
     # glTF XYZW -> Synapse WXYZ
     rots_wxyz = np.concatenate([rots_xyzw[:, 3:4], rots_xyzw[:, 0:3]], axis=-1)
-    scales = _read_accessor_array(
-        gltf, bin_data, int(attrs[f"{KHR_GS_EXTENSION}:SCALE"])
-    )
+    scales = _read_accessor_array(gltf, bin_data, int(attrs[f"{KHR_GS_EXTENSION}:SCALE"]))
     opacities = _read_accessor_array(
         gltf, bin_data, int(attrs[f"{KHR_GS_EXTENSION}:OPACITY"])
     ).reshape(-1)
@@ -588,9 +588,7 @@ def load_gltf_gaussian_splat(path: str | Path) -> GaussianSplatCloud:
         for m_idx in range(deg_count):
             attr_name = f"{KHR_GS_EXTENSION}:SH_DEGREE_{deg}_COEF_{m_idx}"
             if attr_name in attrs:
-                sh_rest_cols.append(
-                    _read_accessor_array(gltf, bin_data, int(attrs[attr_name]))
-                )
+                sh_rest_cols.append(_read_accessor_array(gltf, bin_data, int(attrs[attr_name])))
 
     sh_rest = np.stack(sh_rest_cols, axis=1).astype(np.float32) if sh_rest_cols else None
     return GaussianSplatCloud(
@@ -650,9 +648,7 @@ def save_ply_3dgs(cloud: GaussianSplatCloud, output_path: str | Path) -> Path:
     ]
     if cloud.sh_rest is not None and k_rest > 0:
         # Inria PLY stores f_rest in channel-major planar order: [N, 3, K] flattened
-        cols.append(
-            np.transpose(cloud.sh_rest, (0, 2, 1)).reshape(n, n_rest_scalars).astype("<f4")
-        )
+        cols.append(np.transpose(cloud.sh_rest, (0, 2, 1)).reshape(n, n_rest_scalars).astype("<f4"))
     cols.extend(
         [
             cloud.opacities.reshape(n, 1).astype("<f4"),
@@ -755,11 +751,9 @@ def load_ply_3dgs(path: str | Path) -> GaussianSplatCloud:
             return np.asarray(structured[name], dtype=np.float32)
 
     else:
-        rows = [
-            line.split()
-            for line in body.decode("ascii").splitlines()
-            if line.strip()
-        ][:num_vertices]
+        rows = [line.split() for line in body.decode("ascii").splitlines() if line.strip()][
+            :num_vertices
+        ]
         arr = np.asarray(rows, dtype=np.float32)
 
         def _col(name: str) -> np.ndarray:

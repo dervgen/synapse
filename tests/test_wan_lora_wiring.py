@@ -69,21 +69,15 @@ class _LoRAManagerMethodTracker:
         return len(self.calls)
 
     def assert_called_once(self) -> None:
-        assert self.call_count == 1, (
-            f"Expected exactly 1 call, got {self.call_count}"
-        )
+        assert self.call_count == 1, f"Expected exactly 1 call, got {self.call_count}"
 
     def assert_not_called(self) -> None:
-        assert self.call_count == 0, (
-            f"Expected no calls, got {self.call_count}"
-        )
+        assert self.call_count == 0, f"Expected no calls, got {self.call_count}"
 
     def assert_called_once_with(self, *args: Any, **kwargs: Any) -> None:
         self.assert_called_once()
         actual_args, actual_kwargs = self.calls[0]
-        assert actual_args == args, (
-            f"Positional args mismatch: expected {args}, got {actual_args}"
-        )
+        assert actual_args == args, f"Positional args mismatch: expected {args}, got {actual_args}"
         assert actual_kwargs == kwargs, (
             f"Keyword args mismatch: expected {kwargs}, got {actual_kwargs}"
         )
@@ -117,6 +111,7 @@ class _SpatialHooksTracker:
         actual_args, actual_kwargs = self.calls[0]
         assert actual_args == args
         assert actual_kwargs == kwargs
+
 
 # ---------------------------------------------------------------------------
 # Helpers
@@ -270,6 +265,7 @@ class TestWanAdapterLoRAGenerate:
         # Create a typed stub for the model (instead of MagicMock)
         class _StubModel:
             """Minimal typed stub for a PyTorch-like nn.Module."""
+
             pass
 
         mock_model = _StubModel()
@@ -448,7 +444,9 @@ class TestWanAdapterLoRAGenerate:
             inp = torch.ones(1, 8, 8, dtype=torch.float32)
             out = model.attn1.to_q(inp)
             captured_outputs.append(out.detach().clone())
-            return rng_out.integers(10, 240, size=(cfg.num_frames, cfg.height, cfg.width, 3), dtype=np.uint8)
+            return rng_out.integers(
+                10, 240, size=(cfg.num_frames, cfg.height, cfg.width, 3), dtype=np.uint8
+            )
 
         adapter = WanAdapter(
             backend=LocalCallableBackend(pipeline_fn=forward_backend_fn),

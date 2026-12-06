@@ -16,7 +16,8 @@ refinements* of the **same** region before that compositing step.
 
 from __future__ import annotations
 
-from typing import Any, ClassVar, Sequence
+from collections.abc import Sequence
+from typing import Any, ClassVar
 
 import numpy as np
 
@@ -76,7 +77,7 @@ def _fuse_laplacian_frequency(
     so that the fusion is no longer a uniform linear interpolation at
     every level.
     """
-    h, w, c = candidates[0].shape
+    h, w, _c = candidates[0].shape
     min_dim = min(h, w)
     max_levels = max(int(np.floor(np.log2(max(min_dim, 1)))), 1)
     n_levels = min(n_levels, max_levels)
@@ -106,11 +107,8 @@ def _fuse_laplacian_frequency(
             # Coarse levels (high level index) → favour smooth candidates
             # Exponent: positive for fine (favour high energy), negative
             # for coarse (favour low energy).  Linear schedule from +1 to -1.
-            if n_entries > 2:
-                alpha = 1.0 - 2.0 * level / (n_entries - 2)
-            else:
-                alpha = 1.0
-            modulated = sharpness ** alpha
+            alpha = 1.0 - 2.0 * level / (n_entries - 2) if n_entries > 2 else 1.0
+            modulated = sharpness**alpha
 
             # Combine with input weights
             level_weights = np.asarray(weights, dtype=np.float64) * modulated
@@ -146,7 +144,7 @@ def _fuse_cascade(
     producing genuine multi-resolution synthesis.
     """
     order = np.argsort(weights)
-    h, w, c = candidates[0].shape
+    _h, _w, _c = candidates[0].shape
 
     n_cands = len(candidates)
     if n_cands == 1:
@@ -191,7 +189,7 @@ def _fuse_latent_timestep_switch(
     (1.0 * structure + detail) to eliminate brightness attenuation.
     """
     n = len(candidates)
-    h, w, c = candidates[0].shape
+    h, w, _c = candidates[0].shape
 
     structure_sigma = max(h, w) * 0.05
     structure = separable_gaussian(candidates[0], structure_sigma)
@@ -233,7 +231,7 @@ def _fuse_uncertainty(
     consensus_mean = np.mean(stack, axis=0)  # (H, W, C)
 
     # Per-candidate spatial variance (disagreement from consensus)
-    local_vars = np.zeros((k_count,) + candidates[0].shape[:2], dtype=np.float32)
+    local_vars = np.zeros((k_count, *candidates[0].shape[:2]), dtype=np.float32)
     for k in range(k_count):
         disagreement = np.mean((stack[k] - consensus_mean) ** 2, axis=-1)  # (H, W)
         smoothed = separable_gaussian(disagreement[:, :, np.newaxis], sigma=1.5)
@@ -288,7 +286,7 @@ def _fuse_poisson_gradient(
     all candidates are preserved in the fused result, unlike simple
     weighted-average gradients which blur competing edges.
     """
-    h, w, c = candidates[0].shape
+    h, w, _c = candidates[0].shape
 
     # Compute per-candidate forward-difference gradients
     n_cands = len(candidates)
@@ -464,10 +462,7 @@ class MultiModelRefineFusion:
             if len(w) != n:
                 raise ValueError(f"weights length {len(w)} != candidates count {n}")
             w_sum = float(np.sum(w))
-            if w_sum > 0:
-                w = w / w_sum
-            else:
-                w = np.ones(n, dtype=np.float32) / n
+            w = w / w_sum if w_sum > 0 else np.ones(n, dtype=np.float32) / n
 
         # Dispatch
         handler_name = self._DISPATCH.get(method)

@@ -421,9 +421,7 @@ class VaceAdapter(VideoModelAdapter):
         n_frames = len(fgpp_sequence.frames)
         crypto_id: np.ndarray | None = None
         crypto_maps: list[np.ndarray] = [
-            f.cryptomatte_id
-            for f in fgpp_sequence.frames
-            if f.cryptomatte_id is not None
+            f.cryptomatte_id for f in fgpp_sequence.frames if f.cryptomatte_id is not None
         ]
         if len(crypto_maps) == n_frames and n_frames > 0:
             crypto_id = np.stack(crypto_maps, axis=0)

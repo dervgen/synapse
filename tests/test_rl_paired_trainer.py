@@ -73,9 +73,7 @@ def test_feature_store_paired_preference_shards_and_streaming(tmp_path: Path) ->
     # R8 violation (< 0.01) is rejected into rejected_count
     tiny_mask = np.zeros((10, 100, 100), dtype=np.float32)
     tiny_mask[0, 0, 0] = 1.0
-    builder.add_preference_sample(
-        "pref_bad_cov", chosen, rejected, "bad cov", mask=tiny_mask
-    )
+    builder.add_preference_sample("pref_bad_cov", chosen, rejected, "bad cov", mask=tiny_mask)
     assert builder.rejected_count == 1
 
     # Shape mismatch raises ContractValidationError

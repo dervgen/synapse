@@ -128,6 +128,7 @@ def _build_icosphere(subdivisions: int = 3) -> tuple[np.ndarray, np.ndarray]:
     )
 
     verts_list = verts.tolist()
+
     def _mid(
         a: int,
         b: int,
@@ -197,7 +198,12 @@ def _write_minimal_gltf_quad(path: Path) -> None:
         "buffers": [{"uri": uri, "byteLength": len(blob)}],
         "bufferViews": [
             {"buffer": 0, "byteOffset": 0, "byteLength": len(positions), "target": 34962},
-            {"buffer": 0, "byteOffset": len(positions), "byteLength": len(indices), "target": 34963},
+            {
+                "buffer": 0,
+                "byteOffset": len(positions),
+                "byteLength": len(indices),
+                "target": 34963,
+            },
         ],
         "accessors": [
             {
@@ -306,7 +312,7 @@ def test_ru_gate_qem_simplify_manifold_and_chamfer_parity() -> None:
     target_faces = 320
 
     v_nat, f_nat = decimate_mesh(verts, faces, target_faces, backend="native")
-    v_py, f_py = decimate_mesh(verts, faces, target_faces, backend="python")
+    v_py, _f_py = decimate_mesh(verts, faces, target_faces, backend="python")
 
     assert 0 < len(f_nat) <= target_faces + 32
     assert check_manifold(v_nat, f_nat) is True
@@ -679,7 +685,11 @@ def test_ru_gate_3dgs_256b_pack_and_live_gpu_preview_parity() -> None:
     n = 12
     angles = np.linspace(0.0, 2.0 * math.pi, n, endpoint=False, dtype=np.float32)
     xyz = np.stack(
-        [0.25 + 0.14 * np.cos(angles), -0.12 + 0.14 * np.sin(angles), np.zeros(n, dtype=np.float32)],
+        [
+            0.25 + 0.14 * np.cos(angles),
+            -0.12 + 0.14 * np.sin(angles),
+            np.zeros(n, dtype=np.float32),
+        ],
         axis=-1,
     )
     sh_dc = np.full((n, 3), 1.4, dtype=np.float32)
@@ -792,7 +802,9 @@ def test_ru_gate_cold_import_zero_heavy_deps() -> None:
     )
     env = os.environ.copy()
     py_dir = str(_REPO_ROOT / "python")
-    env["PYTHONPATH"] = f"{py_dir}{os.pathsep}{env["PYTHONPATH"]}" if env.get("PYTHONPATH") else py_dir
+    env["PYTHONPATH"] = (
+        f"{py_dir}{os.pathsep}{env['PYTHONPATH']}" if env.get("PYTHONPATH") else py_dir
+    )
     proc = subprocess.run(
         [sys.executable, "-c", probe],
         check=True,

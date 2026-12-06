@@ -141,12 +141,13 @@ class CompositeRewardModel:
         if self.config.require_watertight and "watertight_pct" in metrics:
             wt_thresh = self._thresholds.get("watertight_pct", 98.0)
             if metrics["watertight_pct"] < wt_thresh:
-                reasons.append(
-                    f"watertight_pct={metrics['watertight_pct']:.2f} < {wt_thresh:.2f}."
-                )
-        elif self.config.require_watertight and "is_watertight" in metrics:
-            if float(metrics["is_watertight"]) < 0.5:
-                reasons.append("is_watertight=False flagged in precomputed metrics.")
+                reasons.append(f"watertight_pct={metrics['watertight_pct']:.2f} < {wt_thresh:.2f}.")
+        elif (
+            self.config.require_watertight
+            and "is_watertight" in metrics
+            and float(metrics["is_watertight"]) < 0.5
+        ):
+            reasons.append("is_watertight=False flagged in precomputed metrics.")
         if metrics.get("finite_ratio", 1.0) < 1.0:
             reasons.append(f"finite_ratio={metrics['finite_ratio']:.3f} < 1.0.")
 
@@ -174,9 +175,7 @@ class CompositeRewardModel:
             )
         )
         if not has_live_geo and not has_precomputed and not reasons:
-            reasons.append(
-                "No geometry data or precomputed topology metrics for L0 validation."
-            )
+            reasons.append("No geometry data or precomputed topology metrics for L0 validation.")
 
         passed = len(reasons) == 0
         return passed, reasons, l0_metrics
@@ -219,19 +218,29 @@ class CompositeRewardModel:
         th = self._thresholds
         geom_scores: list[float] = []
         if "chamfer_mm" in working:
-            geom_scores.append(_score_lower_is_better(working["chamfer_mm"], th.get("chamfer_mm", 4.0)))
+            geom_scores.append(
+                _score_lower_is_better(working["chamfer_mm"], th.get("chamfer_mm", 4.0))
+            )
         if "hausdorff_mm" in working:
             # Anchor Hausdorff multiplier to official profile Chamfer scale
             hd_scale = th.get("chamfer_mm", 4.0) * 4.0
             geom_scores.append(_score_lower_is_better(working["hausdorff_mm"], hd_scale))
         if "f_score_1mm" in working:
-            geom_scores.append(_score_higher_is_better(working["f_score_1mm"], th.get("f_score_1mm", 0.78)))
+            geom_scores.append(
+                _score_higher_is_better(working["f_score_1mm"], th.get("f_score_1mm", 0.78))
+            )
         if "f_score_5mm" in working:
-            geom_scores.append(_score_higher_is_better(working["f_score_5mm"], th.get("f_score_5mm", 0.90)))
+            geom_scores.append(
+                _score_higher_is_better(working["f_score_5mm"], th.get("f_score_5mm", 0.90))
+            )
         if "silhouette_iou" in working:
-            geom_scores.append(_score_higher_is_better(working["silhouette_iou"], th.get("silhouette_iou", 0.85)))
+            geom_scores.append(
+                _score_higher_is_better(working["silhouette_iou"], th.get("silhouette_iou", 0.85))
+            )
         if "depth_rmse_m" in working:
-            geom_scores.append(_score_lower_is_better(working["depth_rmse_m"], th.get("depth_rmse_m", 0.15)))
+            geom_scores.append(
+                _score_lower_is_better(working["depth_rmse_m"], th.get("depth_rmse_m", 0.15))
+            )
         if "normal_angular_error_deg" in working:
             geom_scores.append(
                 _score_lower_is_better(
@@ -239,8 +248,10 @@ class CompositeRewardModel:
                     th.get("normal_angular_error_deg", 15.0),
                 )
             )
-        geom_val = float(np.mean(geom_scores)) if geom_scores else float(
-            np.clip(working.get("geom_score", 0.75), 0.0, 1.0)
+        geom_val = (
+            float(np.mean(geom_scores))
+            if geom_scores
+            else float(np.clip(working.get("geom_score", 0.75), 0.0, 1.0))
         )
 
         tex_scores: list[float] = []
@@ -262,8 +273,10 @@ class CompositeRewardModel:
             )
         if "ciede2000" in working:
             tex_scores.append(_score_lower_is_better(working["ciede2000"], 5.0))
-        tex_val = float(np.mean(tex_scores)) if tex_scores else float(
-            np.clip(working.get("texture_score", 0.75), 0.0, 1.0)
+        tex_val = (
+            float(np.mean(tex_scores))
+            if tex_scores
+            else float(np.clip(working.get("texture_score", 0.75), 0.0, 1.0))
         )
         return geom_val, tex_val, working
 
@@ -344,7 +357,9 @@ class CompositeRewardModel:
         return float(np.clip(metrics.get("neural_score", 0.75), 0.0, 1.0))
 
     def _active_weights(self, override: dict[str, float] | None) -> dict[str, float]:
-        raw = dict(override or (self._scheduler.get_weights() if self._scheduler else self.config.weights))
+        raw = dict(
+            override or (self._scheduler.get_weights() if self._scheduler else self.config.weights)
+        )
         keys = ("geom", "texture", "physics", "neural")
         vals = {k: max(0.0, float(raw.get(k, 0.25))) for k in keys}
         tot = sum(vals.values())
@@ -362,9 +377,7 @@ class CompositeRewardModel:
     ) -> CompositeRewardBreakdown:
         """Score a candidate generation across Layers 0 -> 3 enforcing lexicographic order."""
         cand_dict = (
-            candidate.model_dump()
-            if isinstance(candidate, RLRolloutSample)
-            else dict(candidate)
+            candidate.model_dump() if isinstance(candidate, RLRolloutSample) else dict(candidate)
         )
         raw_metrics = dict(cand_dict.get("metrics") or {})
         metrics: dict[str, float] = {
@@ -538,7 +551,9 @@ class CompositeRewardModel:
         bake_s = float(np.clip(metrics.get("bake_ssim", 0.90), 0.0, 1.0))
         l1_quad = float(np.clip(0.65 * quad_s + 0.35 * hd95_s, 0.0, 1.0))
         l1_uv = float(
-            np.clip(0.35 * uv_util_s + 0.25 * uv_overlap_pen + 0.20 * acmr_s + 0.20 * bake_s, 0.0, 1.0)
+            np.clip(
+                0.35 * uv_util_s + 0.25 * uv_overlap_pen + 0.20 * acmr_s + 0.20 * bake_s, 0.0, 1.0
+            )
         )
         l1_combined = 0.55 * l1_quad + 0.45 * l1_uv
 
@@ -546,12 +561,19 @@ class CompositeRewardModel:
         skel_s = float(np.clip(metrics.get("skeleton_accuracy", 0.85), 0.0, 1.0))
         skin_s = float(np.clip(metrics.get("skin_weight_score", 0.85), 0.0, 1.0))
         flip_ok = 1.0 if metrics.get("jacobian_flip_count", 0.0) <= 0.0 else 0.0
-        stretch_ok = _score_lower_is_better(max(0.0, metrics.get("max_edge_stretch_ratio", 1.2) - 1.0), 0.65)
+        stretch_ok = _score_lower_is_better(
+            max(0.0, metrics.get("max_edge_stretch_ratio", 1.2) - 1.0), 0.65
+        )
         pen_ok = 1.0 if metrics.get("bone_penetration_count", 0.0) <= 0.0 else 0.0
         dual_s = _score_lower_is_better(metrics.get("dual_diagonal_diff_p95", 0.03), 0.08)
         l2_rig = float(
             np.clip(
-                0.20 * skel_s + 0.20 * skin_s + 0.20 * flip_ok + 0.15 * stretch_ok + 0.10 * pen_ok + 0.15 * dual_s,
+                0.20 * skel_s
+                + 0.20 * skin_s
+                + 0.20 * flip_ok
+                + 0.15 * stretch_ok
+                + 0.10 * pen_ok
+                + 0.15 * dual_s,
                 0.0,
                 1.0,
             )
@@ -589,9 +611,19 @@ class CompositeRewardModel:
             mode=self.config.mode,
             layer_verdicts=[
                 LayerVerdict(layer_name="layer0_quadforge_barrier", passed=True, score=1.0),
-                LayerVerdict(layer_name="layer1_quad_uv", passed=l1_combined >= qf.min_l1_l2_for_jev, score=l1_combined),
-                LayerVerdict(layer_name="layer2_rig_deform", passed=l2_rig >= qf.min_l1_l2_for_jev, score=l2_rig),
-                LayerVerdict(layer_name="layer3_jev_critic", passed=not l3_skipped, score=l3_neural),
+                LayerVerdict(
+                    layer_name="layer1_quad_uv",
+                    passed=l1_combined >= qf.min_l1_l2_for_jev,
+                    score=l1_combined,
+                ),
+                LayerVerdict(
+                    layer_name="layer2_rig_deform",
+                    passed=l2_rig >= qf.min_l1_l2_for_jev,
+                    score=l2_rig,
+                ),
+                LayerVerdict(
+                    layer_name="layer3_jev_critic", passed=not l3_skipped, score=l3_neural
+                ),
             ],
             metrics=metrics,
         )

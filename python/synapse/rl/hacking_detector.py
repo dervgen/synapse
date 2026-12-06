@@ -118,8 +118,16 @@ class RewardHackingDetector:
         )
         self._l0_pass_hist.append(float(layer0_pass_rate))
 
-        reward_std = float(np.std(rewards)) if rewards.size > 0 and bool(np.all(np.isfinite(rewards))) else 0.0
-        mean_reward = float(np.mean(rewards)) if rewards.size > 0 and bool(np.all(np.isfinite(rewards))) else float("nan")
+        reward_std = (
+            float(np.std(rewards))
+            if rewards.size > 0 and bool(np.all(np.isfinite(rewards)))
+            else 0.0
+        )
+        mean_reward = (
+            float(np.mean(rewards))
+            if rewards.size > 0 and bool(np.all(np.isfinite(rewards)))
+            else float("nan")
+        )
 
         if reward_std < float(self.config.collapse_std_threshold):
             self._low_std_streak += 1
@@ -150,7 +158,11 @@ class RewardHackingDetector:
                 triggered_signals.append("goodhart_divergence")
 
         # Signal 2: Variance / entropy collapse
-        if not in_warmup and rewards.size >= 2 and self._low_std_streak >= int(self.config.collapse_patience):
+        if (
+            not in_warmup
+            and rewards.size >= 2
+            and self._low_std_streak >= int(self.config.collapse_patience)
+        ):
             triggered_signals.append("variance_collapse")
 
         # Signal 3: Rule R7 static freeze despite positive reward

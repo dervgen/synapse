@@ -108,7 +108,9 @@ def _build_body_parsing_grid(h: int, w: int) -> np.ndarray:
     return seg
 
 
-def _unit_sphere_template(n_lat: int = 12, n_lon: int = 16) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+def _unit_sphere_template(
+    n_lat: int = 12, n_lon: int = 16
+) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
     """Generate canonical closed humanoid proxy sphere vertices, UVs, and triangle faces."""
     theta = np.linspace(0.05, np.pi - 0.05, n_lat)
     phi = np.linspace(0.0, 2.0 * np.pi, n_lon, endpoint=False)
@@ -345,8 +347,12 @@ class SAM2Adapter(BaseServingAdapter):
 
         with torch.no_grad():
             rgb = _frames_to_nchw_tensor(torch, frames, device)
-            yy = torch.linspace(0.0, float(h - 1), h, device=device, dtype=torch.float32).view(1, 1, h, 1)
-            xx = torch.linspace(0.0, float(w - 1), w, device=device, dtype=torch.float32).view(1, 1, 1, w)
+            yy = torch.linspace(0.0, float(h - 1), h, device=device, dtype=torch.float32).view(
+                1, 1, h, 1
+            )
+            xx = torch.linspace(0.0, float(w - 1), w, device=device, dtype=torch.float32).view(
+                1, 1, 1, w
+            )
             dx = ((xx - cx) / max(1.0, float(w))).expand(t, 1, h, w)
             dy = ((yy - cy) / max(1.0, float(h))).expand(t, 1, h, w)
             net_in = torch.cat([rgb, dx, dy], dim=1)
@@ -354,10 +360,7 @@ class SAM2Adapter(BaseServingAdapter):
             score_map = torch.sigmoid(logits)
             masks_t = score_map >= 0.5
             masks = masks_t.detach().cpu().numpy().astype(np.bool_)
-            scores = [
-                round(float(score_map[i].mean().item()), 4)
-                for i in range(t)
-            ]
+            scores = [round(float(score_map[i].mean().item()), 4) for i in range(t)]
 
         boxes: list[list[int]] = []
         for i in range(t):
@@ -426,8 +429,16 @@ class HumanParsingAdapter(BaseServingAdapter):
 
         with torch.no_grad():
             rgb = _frames_to_nchw_tensor(torch, frames, device)
-            yy = torch.linspace(-1.0, 1.0, h, device=device, dtype=torch.float32).view(1, 1, h, 1).expand(t, 1, h, w)
-            xx = torch.linspace(-1.0, 1.0, w, device=device, dtype=torch.float32).view(1, 1, 1, w).expand(t, 1, h, w)
+            yy = (
+                torch.linspace(-1.0, 1.0, h, device=device, dtype=torch.float32)
+                .view(1, 1, h, 1)
+                .expand(t, 1, h, w)
+            )
+            xx = (
+                torch.linspace(-1.0, 1.0, w, device=device, dtype=torch.float32)
+                .view(1, 1, 1, w)
+                .expand(t, 1, h, w)
+            )
             logits, rois_t, kpts_t = model(torch.cat([rgb, xx, yy], dim=1))
             probs_t = torch.softmax(logits, dim=1)
             label_maps = torch.argmax(probs_t, dim=1).to(torch.uint8).detach().cpu().numpy()
@@ -449,12 +460,28 @@ class HumanParsingAdapter(BaseServingAdapter):
         b_box, b_score, b_short = _box_from_vec(rois_np[0:5])
         g_box, g_score, g_short = _box_from_vec(rois_np[5:10])
         roi_boxes = [
-            {"label": "brooch", "label_id": 12, "bbox": b_box, "score": round(b_score, 4), "short_side_px": b_short},
-            {"label": "gloves", "label_id": 14, "bbox": g_box, "score": round(g_score, 4), "short_side_px": g_short},
+            {
+                "label": "brooch",
+                "label_id": 12,
+                "bbox": b_box,
+                "score": round(b_score, 4),
+                "short_side_px": b_short,
+            },
+            {
+                "label": "gloves",
+                "label_id": 14,
+                "bbox": g_box,
+                "score": round(g_score, 4),
+                "short_side_px": g_short,
+            },
         ]
         kpt_names = ("wrist_l", "wrist_r", "ankle_l", "ankle_r", "ear_l", "ear_r")
         dwpose_keypoints = {
-            name: [float(kpts_np[i, 0] * w), float(kpts_np[i, 1] * h), round(float(kpts_np[i, 2]), 4)]
+            name: [
+                float(kpts_np[i, 0] * w),
+                float(kpts_np[i, 1] * h),
+                round(float(kpts_np[i, 2]), 4),
+            ]
             for i, name in enumerate(kpt_names)
         }
         out: dict[str, Any] = {
@@ -1053,9 +1080,9 @@ class GvhmrAdapter(BaseServingAdapter):
                 ),
             )
             cam_mats = (
-                np.stack([ext.transform for ext in res.camera_trajectory.extrinsics], axis=0).astype(
-                    np.float32
-                )
+                np.stack(
+                    [ext.transform for ext in res.camera_trajectory.extrinsics], axis=0
+                ).astype(np.float32)
                 if res.camera_trajectory.extrinsics
                 else np.repeat(
                     np.eye(4, dtype=np.float32)[None, :, :], res.kinematics.frame_count, axis=0
@@ -1102,7 +1129,9 @@ class GvhmrAdapter(BaseServingAdapter):
             return {
                 "joint_positions": encode_ndarray(jp_t.detach().cpu().numpy().astype(np.float32)),
                 "joint_rotations": encode_ndarray(rot_t.detach().cpu().numpy().astype(np.float32)),
-                "camera_trajectory": encode_ndarray(cam_t.detach().cpu().numpy().astype(np.float32)),
+                "camera_trajectory": encode_ndarray(
+                    cam_t.detach().cpu().numpy().astype(np.float32)
+                ),
                 "foot_contact": encode_ndarray(foot_t.detach().cpu().numpy().astype(np.float32)),
                 "fps": fps,
                 "weights_loaded": True,
@@ -1192,7 +1221,9 @@ class SmirkAdapter(BaseServingAdapter):
             rgb = _frames_to_nchw_tensor(torch, frames, device)
             weights, jaw, gaze = model(rgb)
             return {
-                "arkit52_weights": encode_ndarray(weights.detach().cpu().numpy().astype(np.float32)),
+                "arkit52_weights": encode_ndarray(
+                    weights.detach().cpu().numpy().astype(np.float32)
+                ),
                 "jaw_pose": encode_ndarray(jaw.detach().cpu().numpy().astype(np.float32)),
                 "gaze_direction": encode_ndarray(gaze.detach().cpu().numpy().astype(np.float32)),
                 "blendshape_names": list(ARKIT52_NAMES),
@@ -1253,7 +1284,9 @@ class MultiHmrAdapter(BaseServingAdapter):
                     {
                         "actor_id": f"actor_{idx}",
                         "root_translation": [root_x, root_y, root_z],
-                        "joint_positions": encode_ndarray(jp_shifted.detach().cpu().numpy().astype(np.float32)),
+                        "joint_positions": encode_ndarray(
+                            jp_shifted.detach().cpu().numpy().astype(np.float32)
+                        ),
                     }
                 )
         return {
@@ -1334,7 +1367,9 @@ class BuddiAdapter(BaseServingAdapter):
                     },
                 ],
                 "interpenetration_ratio": round(penetration, 6),
-                "refined_translations": encode_ndarray(refined.detach().cpu().numpy().astype(np.float32)),
+                "refined_translations": encode_ndarray(
+                    refined.detach().cpu().numpy().astype(np.float32)
+                ),
                 "weights_loaded": True,
                 "device": str(device),
             }
@@ -1369,10 +1404,14 @@ class MvAdapterTextureAdapter(BaseServingAdapter):
         with torch.no_grad():
             rgb = _frames_to_nchw_tensor(torch, frames, device)
             raw_maps = model(rgb)  # (1, 8, H, W)
-            per_frame_mse = float(
-                ((rgb - rgb.mean(dim=0, keepdim=True)) ** 2).mean().item()
-            ) if rgb.shape[0] > 1 else 0.0
-            psnr_db = 40.0 if per_frame_mse <= 1e-8 else float(min(60.0, -10.0 * np.log10(per_frame_mse)))
+            per_frame_mse = (
+                float(((rgb - rgb.mean(dim=0, keepdim=True)) ** 2).mean().item())
+                if rgb.shape[0] > 1
+                else 0.0
+            )
+            psnr_db = (
+                40.0 if per_frame_mse <= 1e-8 else float(min(60.0, -10.0 * np.log10(per_frame_mse)))
+            )
             resized = torch.nn.functional.interpolate(
                 raw_maps, size=(res, res), mode="bilinear", align_corners=False
             )[0].permute(1, 2, 0)
@@ -1384,7 +1423,9 @@ class MvAdapterTextureAdapter(BaseServingAdapter):
                 "pbr_maps": {
                     "albedo": encode_ndarray(albedo.detach().cpu().numpy().astype(np.float32)),
                     "normal": encode_ndarray(normal.detach().cpu().numpy().astype(np.float32)),
-                    "roughness": encode_ndarray(roughness.detach().cpu().numpy().astype(np.float32)),
+                    "roughness": encode_ndarray(
+                        roughness.detach().cpu().numpy().astype(np.float32)
+                    ),
                     "metallic": encode_ndarray(metallic.detach().cpu().numpy().astype(np.float32)),
                 },
                 "view_consistency_psnr_db": round(psnr_db, 4),
@@ -1430,7 +1471,9 @@ class DeclothAdapter(BaseServingAdapter):
             underlayer = underlayer_t[0].permute(1, 2, 0)
             return {
                 "garment_masks": encode_ndarray(garment_masks.detach().cpu().numpy()),
-                "underlayer_albedo": encode_ndarray(underlayer.detach().cpu().numpy().astype(np.float32)),
+                "underlayer_albedo": encode_ndarray(
+                    underlayer.detach().cpu().numpy().astype(np.float32)
+                ),
                 "modesty_base_layer_preserved": True,
                 "frame_count": t,
                 "weights_loaded": True,
@@ -1501,8 +1544,7 @@ def build_default_adapters(
         key = service.strip().lower()
         return {key: get_adapter(key, cas_dir=cas_dir, allow_mock=allow_mock)}
     return {
-        name: cls(cas_dir=cas_dir, allow_mock=allow_mock)
-        for name, cls in _ADAPTER_CLASSES.items()
+        name: cls(cas_dir=cas_dir, allow_mock=allow_mock) for name, cls in _ADAPTER_CLASSES.items()
     }
 
 

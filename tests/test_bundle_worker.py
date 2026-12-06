@@ -1265,21 +1265,23 @@ class TestNeuralVideoGenerateTrueEXR:
         np.save(bad_rois_npy, np.zeros((2, 3), dtype=np.float32))
 
         cli_out = tmp_path / "cli_refine"
-        rc_cli = main_synapse([
-            "--json",
-            "refine",
-            "anatomical",
-            "--video",
-            str(frames_npy),
-            "--roi-meta",
-            str(rois_npy),
-            "--regions",
-            "HAND",
-            "--shot-id",
-            "shot_cli_parity",
-            "--output",
-            str(cli_out),
-        ])
+        rc_cli = main_synapse(
+            [
+                "--json",
+                "refine",
+                "anatomical",
+                "--video",
+                str(frames_npy),
+                "--roi-meta",
+                str(rois_npy),
+                "--regions",
+                "HAND",
+                "--shot-id",
+                "shot_cli_parity",
+                "--output",
+                str(cli_out),
+            ]
+        )
         assert rc_cli == 0
         assert (cli_out / "refined_frames.npy").is_file()
 

@@ -455,5 +455,3 @@ def test_colab_runner_auto_mode_falls_back_to_mock_when_weights_absent(tmp_path:
         )
         assert "e1" in state["completed"]
         assert state["completed"]["e1"]["status"] == "PASS"
-
-

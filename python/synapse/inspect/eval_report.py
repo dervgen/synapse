@@ -438,9 +438,7 @@ def _append_model_card(parts: list[str], m: ModelEvalResult) -> None:
     )
     parts.append(f"<tr><td>Boundary Edges</td><td>{t.num_boundary_edges}</td></tr>")
     euler_str = str(t.euler_characteristic) if t.euler_characteristic is not None else "N/A"
-    nm_edges_str = (
-        str(t.num_non_manifold_edges) if t.num_non_manifold_edges is not None else "N/A"
-    )
+    nm_edges_str = str(t.num_non_manifold_edges) if t.num_non_manifold_edges is not None else "N/A"
     nm_verts_str = (
         str(t.num_non_manifold_vertices) if t.num_non_manifold_vertices is not None else "N/A"
     )
@@ -464,10 +462,7 @@ def _append_model_card(parts: list[str], m: ModelEvalResult) -> None:
                 status_html = _status_badge(gate_passed)
             else:
                 status_html = '<span style="color:#94a3b8;">—</span>'
-            if isinstance(mv, float):
-                val_str = f"{mv:.4f}"
-            else:
-                val_str = str(mv)
+            val_str = f"{mv:.4f}" if isinstance(mv, float) else str(mv)
             parts.append(
                 f"<tr><td>{html.escape(mk, quote=True)}</td>"
                 f"<td>{val_str}</td>"

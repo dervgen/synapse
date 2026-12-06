@@ -254,9 +254,7 @@ class RLRSIClosedLoopOrchestrator:
                 for sample in grp:
                     meta = dict(sample.metadata or {})
                     sample_dis = float(meta.get("disagreement_std", disagreement_std))
-                    boundary = float(
-                        meta.get("zmp_margin_m", meta.get("boundary_margin", 0.2))
-                    )
+                    boundary = float(meta.get("zmp_margin_m", meta.get("boundary_margin", 0.2)))
                     al_items.append(
                         {
                             "sample_id": sample.sample_id,
@@ -338,8 +336,6 @@ class RLRSIClosedLoopOrchestrator:
             probe.log_scalar("rl/rsi/rolled_back", float(rolled_back))
             probe.log_scalar("rl/rsi/quarantine_count", float(len(promo.quarantine)))
             probe.log_scalar("rl/rsi/overall_candidate", float(resolved_candidate.overall_score))
-            probe.log_scalar(
-                "rl/rsi/active_learning_count", float(len(active_learning_candidates))
-            )
+            probe.log_scalar("rl/rsi/active_learning_count", float(len(active_learning_candidates)))
 
         return summary

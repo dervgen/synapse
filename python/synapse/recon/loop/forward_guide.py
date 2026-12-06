@@ -103,14 +103,23 @@ class ForwardGuide:
         # --- Synthesise frames (mock / adapter) ------------------------------
         if adapter is not None:
             frames = self._run_adapter(
-                adapter, conditioning, total_locked, h, w,
-                n_preroll=actual_preroll, kappa=cfg.kappa,
+                adapter,
+                conditioning,
+                total_locked,
+                h,
+                w,
+                n_preroll=actual_preroll,
+                kappa=cfg.kappa,
             )
         else:
             # No adapter: perform true material inversion on source frames
             # from conditioning instead of returning a gray placeholder.
             frames = self._material_inversion_fallback(
-                conditioning, total_locked, h, w, n_preroll=actual_preroll,
+                conditioning,
+                total_locked,
+                h,
+                w,
+                n_preroll=actual_preroll,
             )
 
         # --- κ re-anchoring --------------------------------------------------
@@ -236,7 +245,11 @@ class ForwardGuide:
         if source_frames is None:
             # No source frames available — produce mock output
             return ForwardGuide._mock_generate(
-                conditioning, total_frames, h, w, n_preroll=n_preroll,
+                conditioning,
+                total_frames,
+                h,
+                w,
+                n_preroll=n_preroll,
             )
 
         # Perform per-frame intrinsic decomposition via SH de-lighting
@@ -297,11 +310,13 @@ class ForwardGuide:
                 if hasattr(scheduler, "add_reanchor"):
                     from synapse.adapters.scheduler import ReanchorRequest
 
-                    scheduler.add_reanchor(ReanchorRequest(
-                        frame_index=n_preroll,
-                        subframe_window=(-2, 2),
-                        kappa=kappa,
-                    ))
+                    scheduler.add_reanchor(
+                        ReanchorRequest(
+                            frame_index=n_preroll,
+                            subframe_window=(-2, 2),
+                            kappa=kappa,
+                        )
+                    )
                 # No fallback to non-existent set_cut_scene
             elif hasattr(adapter, "set_preroll_boundary"):
                 adapter.set_preroll_boundary(

@@ -65,26 +65,35 @@ def _make_closed_mesh(n_verts: int = 200) -> MeshGeometry:
 
 def _make_open_mesh() -> MeshGeometry:
     """Create a simple open surface (a quad plane) for testing."""
-    verts = np.array([
-        [0.0, 0.0, 0.0],
-        [1.0, 0.0, 0.0],
-        [1.0, 1.0, 0.0],
-        [0.0, 1.0, 0.0],
-    ], dtype=np.float32)
-    faces = np.array([
-        [0, 1, 2],
-        [0, 2, 3],
-    ], dtype=np.int32)
+    verts = np.array(
+        [
+            [0.0, 0.0, 0.0],
+            [1.0, 0.0, 0.0],
+            [1.0, 1.0, 0.0],
+            [0.0, 1.0, 0.0],
+        ],
+        dtype=np.float32,
+    )
+    faces = np.array(
+        [
+            [0, 1, 2],
+            [0, 2, 3],
+        ],
+        dtype=np.int32,
+    )
     return MeshGeometry(vertices=verts, faces=faces)
 
 
 def _make_degenerate_mesh() -> MeshGeometry:
     """Create a mesh with NaN vertices."""
-    verts = np.array([
-        [float("nan"), 0.0, 0.0],
-        [1.0, 0.0, 0.0],
-        [0.0, 1.0, 0.0],
-    ], dtype=np.float32)
+    verts = np.array(
+        [
+            [float("nan"), 0.0, 0.0],
+            [1.0, 0.0, 0.0],
+            [0.0, 1.0, 0.0],
+        ],
+        dtype=np.float32,
+    )
     faces = np.array([[0, 1, 2]], dtype=np.int32)
     return MeshGeometry(vertices=verts, faces=faces)
 
@@ -182,7 +191,8 @@ class TestMockBackend:
         backend = MockTrellis2Backend()
         keyframes = _make_keyframes()
         result = backend.reconstruct(
-            keyframes, topology_hint=TopologyPolicy.OPEN_SURFACE_ALLOWED,
+            keyframes,
+            topology_hint=TopologyPolicy.OPEN_SURFACE_ALLOWED,
         )
         assert result.topology_policy == TopologyPolicy.OPEN_SURFACE_ALLOWED
         assert result.metadata["open_surface"]
@@ -232,7 +242,8 @@ class TestMockBackend:
     def test_reconstruct_with_prompts(self) -> None:
         backend = MockTrellis2Backend()
         result = backend.reconstruct(
-            _make_keyframes(), prompts=["a wooden chair"],
+            _make_keyframes(),
+            prompts=["a wooden chair"],
         )
         assert result.mesh.vertex_count > 0
 
@@ -292,7 +303,9 @@ class TestValidateMeshTopology:
     def test_open_surface_policy_accepts_plane(self) -> None:
         mesh = _make_open_mesh()
         result = validate_mesh_topology(
-            mesh, TopologyPolicy.OPEN_SURFACE_ALLOWED, min_vertices=2,
+            mesh,
+            TopologyPolicy.OPEN_SURFACE_ALLOWED,
+            min_vertices=2,
         )
         # A simple quad plane IS manifold (each edge shared by 1-2 faces)
         assert result["is_manifold"]
@@ -301,7 +314,9 @@ class TestValidateMeshTopology:
     def test_permissive_accepts_anything(self) -> None:
         mesh = _make_open_mesh()
         result = validate_mesh_topology(
-            mesh, TopologyPolicy.PERMISSIVE, min_vertices=2,
+            mesh,
+            TopologyPolicy.PERMISSIVE,
+            min_vertices=2,
         )
         assert result["valid"]
         assert result["is_manifold"] is None  # Not checked
@@ -317,7 +332,9 @@ class TestValidateMeshTopology:
     def test_min_vertices_enforcement(self) -> None:
         mesh = _make_open_mesh()
         result = validate_mesh_topology(
-            mesh, TopologyPolicy.PERMISSIVE, min_vertices=1000,
+            mesh,
+            TopologyPolicy.PERMISSIVE,
+            min_vertices=1000,
         )
         assert not result["valid"]
         assert any("Vertex count" in e for e in result["errors"])

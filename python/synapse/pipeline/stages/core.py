@@ -148,10 +148,7 @@ def handle_neural_video_generate(
         fallback_level = "LEVEL_1_SPATIAL_TILE_2X2"
 
     adapter: Any
-    if adapter_name == "mock":
-        adapter = MockVideoAdapter()
-    else:
-        adapter = create_adapter(adapter_name)
+    adapter = MockVideoAdapter() if adapter_name == "mock" else create_adapter(adapter_name)
 
     gen_cfg = VideoGenerationConfig(
         seed=int(params.get("seed", 42)),

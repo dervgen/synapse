@@ -19,7 +19,9 @@ from synapse.training.ui_causal_distillation import (
 )
 
 
-def test_vlm_backtranslation_always_emits_unverified_and_blocks_sft_until_audited(tmp_path: Path) -> None:
+def test_vlm_backtranslation_always_emits_unverified_and_blocks_sft_until_audited(
+    tmp_path: Path,
+) -> None:
     unlabeled = UiCausalGroupRecord(
         group_id="grp-vlm-1",
         schema_version=SCHEMA_VERSION_V3,
@@ -28,7 +30,11 @@ def test_vlm_backtranslation_always_emits_unverified_and_blocks_sft_until_audite
         post_action_screenshot_ref="cas://sha256/post512.webp",
     )
     backtranslator = VlmCausalBacktranslator(
-        infer_fn=lambda _g: ("visual_defect_fix", "Fix inverted normals on /Users/alice/chest.glb", 0.88)
+        infer_fn=lambda _g: (
+            "visual_defect_fix",
+            "Fix inverted normals on /Users/alice/chest.glb",
+            0.88,
+        )
     )
     candidates = backtranslator.backtranslate_unlabeled([unlabeled])
     assert len(candidates) == 1

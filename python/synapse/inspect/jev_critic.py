@@ -787,9 +787,7 @@ class VisualJevCritic:
             prompt = (
                 spec.prompt
                 if spec is not None
-                else self._PROBE_PROMPTS.get(
-                    cat, f"Is there a {cat} defect? Answer Yes or No."
-                )
+                else self._PROBE_PROMPTS.get(cat, f"Is there a {cat} defect? Answer Yes or No.")
             )
             if bundle is not None and spec is not None:
                 uris = bundle.select_for_probe(spec)
@@ -798,7 +796,9 @@ class VisualJevCritic:
             planned.append((cat, uris, prompt))
 
         # Group queries sharing identical image prefix together to maximize vLLM KV prefix cache.
-        grouped_order: list[tuple[tuple[str, ...], list[tuple[DefectCategory, list[str], str]]]] = []
+        grouped_order: list[
+            tuple[tuple[str, ...], list[tuple[DefectCategory, list[str], str]]]
+        ] = []
         key_to_idx: dict[tuple[str, ...], int] = {}
         for item in planned:
             key = tuple(item[1])
@@ -1015,7 +1015,9 @@ class VisualJevCritic:
         )
         has_topo = bool(domain_buckets["topology"])
         has_rig = bool(domain_buckets["rigging"])
-        topo = float(max(0.0, 1.0 - float(np.mean(domain_buckets["topology"])))) if has_topo else 1.0
+        topo = (
+            float(max(0.0, 1.0 - float(np.mean(domain_buckets["topology"])))) if has_topo else 1.0
+        )
         rig = float(max(0.0, 1.0 - float(np.mean(domain_buckets["rigging"])))) if has_rig else 1.0
 
         semantic = 0.5 * (geom + tex)
@@ -1244,10 +1246,7 @@ class EnsembleJevCritic:
         hi3d = {
             dim: round(
                 float(
-                    sum(
-                        w * float(r["hi3deval"][dim])
-                        for w, r in zip(norm_w, results, strict=True)
-                    )
+                    sum(w * float(r["hi3deval"][dim]) for w, r in zip(norm_w, results, strict=True))
                 ),
                 6,
             )

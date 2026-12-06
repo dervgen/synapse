@@ -62,9 +62,7 @@ class NF4QuantizedTensor:
 
     def memory_bytes(self) -> int:
         """Return total storage footprint in bytes (packed nibbles + absmax)."""
-        packed_bytes = int(self.packed_uint8.numel()) * int(
-            self.packed_uint8.element_size()
-        )
+        packed_bytes = int(self.packed_uint8.numel()) * int(self.packed_uint8.element_size())
         scale_bytes = int(self.absmax.numel()) * int(self.absmax.element_size())
         return packed_bytes + scale_bytes
 
@@ -81,9 +79,7 @@ def has_bitsandbytes() -> bool:
 
 def _validate_block_size(block_size: int) -> int:
     if block_size < 2 or block_size % 2 != 0:
-        raise ValueError(
-            f"qlora_block_size must be an even integer >= 2, got {block_size}"
-        )
+        raise ValueError(f"qlora_block_size must be an even integer >= 2, got {block_size}")
     return block_size
 
 
@@ -109,10 +105,7 @@ def quantize_nf4_blockwise(
     numel = int(flat.numel())
 
     pad_len = (bs - (numel % bs)) % bs
-    if pad_len > 0:
-        flat_padded = torch.nn.functional.pad(flat, (0, pad_len), value=0.0)
-    else:
-        flat_padded = flat
+    flat_padded = torch.nn.functional.pad(flat, (0, pad_len), value=0.0) if pad_len > 0 else flat
 
     blocks = flat_padded.reshape(-1, bs)
     absmax = blocks.abs().amax(dim=-1, keepdim=True)
@@ -210,23 +203,18 @@ def _get_qlora_linear_class() -> type:
             )
             self.weight_numel: int = int(orig.weight.numel())
 
-            qtensor = quantize_nf4_blockwise(
-                orig.weight.data, block_size=self.block_size
-            )
+            qtensor = quantize_nf4_blockwise(orig.weight.data, block_size=self.block_size)
             self.register_buffer("qweight", qtensor.packed_uint8.to(device=dev))
             self.register_buffer("weight_absmax", qtensor.absmax.to(device=dev))
 
             if orig.bias is not None:
-                self.register_buffer(
-                    "bias", orig.bias.data.detach().clone().to(device=dev)
-                )
+                self.register_buffer("bias", orig.bias.data.detach().clone().to(device=dev))
             else:
                 self.register_buffer("bias", None)
 
             # Match LoRALinear parameter naming & float32 precision
             self.lora_A = torch.nn.Parameter(
-                torch.randn(self.rank, self.in_features, device=dev, dtype=torch.float32)
-                * 0.01
+                torch.randn(self.rank, self.in_features, device=dev, dtype=torch.float32) * 0.01
             )
             self.lora_B = torch.nn.Parameter(
                 torch.zeros(self.out_features, self.rank, device=dev, dtype=torch.float32)
@@ -258,9 +246,7 @@ def _get_qlora_linear_class() -> type:
             base_w = self.dequantize_base_weight().to(dtype=x.dtype, device=x.device)
             bias_buf: Any = self.bias
             bias: Any = (
-                bias_buf.to(dtype=x.dtype, device=x.device)
-                if bias_buf is not None
-                else None
+                bias_buf.to(dtype=x.dtype, device=x.device) if bias_buf is not None else None
             )
             base = torch.nn.functional.linear(x, base_w, bias)
             if not self.lora_enabled:
@@ -268,9 +254,7 @@ def _get_qlora_linear_class() -> type:
             lora_a: Any = self.lora_A
             lora_b: Any = self.lora_B
             x_f32 = x.to(dtype=torch.float32)
-            lora_out = (x_f32 @ lora_a.T @ lora_b.T) * (
-                self.alpha / self.rank
-            )
+            lora_out = (x_f32 @ lora_a.T @ lora_b.T) * (self.alpha / self.rank)
             return base + lora_out.to(dtype=base.dtype)
 
     _qlora_linear_cls = QLoRALinear
@@ -323,10 +307,15 @@ def _try_create_bnb_qlora_linear(
                 for p in self.base_layer.parameters():
                     p.requires_grad = False
                 self.lora_A = torch.nn.Parameter(
-                    torch.randn(self.rank, self.in_features, device=orig.weight.device, dtype=torch.float32) * 0.01
+                    torch.randn(
+                        self.rank, self.in_features, device=orig.weight.device, dtype=torch.float32
+                    )
+                    * 0.01
                 )
                 self.lora_B = torch.nn.Parameter(
-                    torch.zeros(self.out_features, self.rank, device=orig.weight.device, dtype=torch.float32)
+                    torch.zeros(
+                        self.out_features, self.rank, device=orig.weight.device, dtype=torch.float32
+                    )
                 )
 
             def forward(self, x: Any) -> Any:

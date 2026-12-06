@@ -45,7 +45,7 @@ def _get_validation_result() -> tuple[Any, Any, Any, Any]:
 
 def test_no_import_cycles() -> None:
     """Assert that the synapse import DAG contains no circular dependencies."""
-    cycles, tier_violations, _edges, errors = _get_validation_result()
+    cycles, _tier_violations, _edges, errors = _get_validation_result()
 
     if errors:
         raise AssertionError(

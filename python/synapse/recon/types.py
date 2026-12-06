@@ -272,9 +272,7 @@ class MocapKinematics:
                 else None
             )
             betas = (
-                np.asarray(data["smpl_betas"], dtype=np.float32)
-                if "smpl_betas" in data
-                else None
+                np.asarray(data["smpl_betas"], dtype=np.float32) if "smpl_betas" in data else None
             )
         return cls(
             frame_count=int(meta.get("frame_count", jp.shape[0] if jp.ndim == 3 else 0)),

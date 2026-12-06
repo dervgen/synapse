@@ -21,20 +21,20 @@ def _standing_skeleton_seq(num_t: int = 8) -> np.ndarray:
     """Create a physically valid 16-joint standing humanoid sequence (Y-up meters)."""
     base = np.array(
         [
-            [0.0, 0.90, 0.0],    # 0 pelvis
-            [0.0, 1.22, 0.0],    # 1 torso
-            [0.0, 1.52, 0.0],    # 2 neck
-            [0.0, 1.70, 0.0],    # 3 head
+            [0.0, 0.90, 0.0],  # 0 pelvis
+            [0.0, 1.22, 0.0],  # 1 torso
+            [0.0, 1.52, 0.0],  # 2 neck
+            [0.0, 1.70, 0.0],  # 3 head
             [-0.23, 1.42, 0.0],  # 4 left_upper_arm
             [-0.25, 1.15, 0.0],  # 5 left_forearm
-            [-0.26, 0.95, 0.05], # 6 left_hand
-            [0.23, 1.42, 0.0],   # 7 right_upper_arm
-            [0.25, 1.15, 0.0],   # 8 right_forearm
+            [-0.26, 0.95, 0.05],  # 6 left_hand
+            [0.23, 1.42, 0.0],  # 7 right_upper_arm
+            [0.25, 1.15, 0.0],  # 8 right_forearm
             [0.26, 0.95, 0.05],  # 9 right_hand
             [-0.10, 0.62, 0.0],  # 10 left_thigh
-            [-0.10, 0.28, 0.02], # 11 left_shin
-            [-0.10, 0.02, 0.05], # 12 left_foot
-            [0.10, 0.62, 0.0],   # 13 right_thigh
+            [-0.10, 0.28, 0.02],  # 11 left_shin
+            [-0.10, 0.02, 0.05],  # 12 left_foot
+            [0.10, 0.62, 0.0],  # 13 right_thigh
             [0.10, 0.28, 0.02],  # 14 right_shin
             [0.10, 0.02, 0.05],  # 15 right_foot
         ],
@@ -137,18 +137,20 @@ def test_analytical_physics_yup_zmp_penetration_and_reward_wiring() -> None:
 
     # CompositeRewardModel Layer 2 integration via skeleton input
     rm = CompositeRewardModel(CompositeRewardConfig(mode="hard_veto"))
-    bd = rm.evaluate({
-        "skeleton": clean_seq,
-        "metrics": {
-            "chamfer_mm": 1.0,
-            "neural_score": 0.9,
-            # L0 topology keys so skeleton-only candidate passes L0 gate
-            "non_manifold_edges": 0.0,
-            "degenerate_faces": 0.0,
-            "self_intersections": 0.0,
-            "finite_ratio": 1.0,
-        },
-    })
+    bd = rm.evaluate(
+        {
+            "skeleton": clean_seq,
+            "metrics": {
+                "chamfer_mm": 1.0,
+                "neural_score": 0.9,
+                # L0 topology keys so skeleton-only candidate passes L0 gate
+                "non_manifold_edges": 0.0,
+                "degenerate_faces": 0.0,
+                "self_intersections": 0.0,
+                "finite_ratio": 1.0,
+            },
+        }
+    )
     assert bd.layer0_passed
     assert "zmp_margin_m" in bd.metrics
     assert bd.layer2_physics > 0.6

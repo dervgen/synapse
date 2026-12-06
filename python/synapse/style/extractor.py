@@ -191,10 +191,12 @@ def _solve_half_cosine_light_irls(
         # Zero out normal Jacobian for backlit faces (dot_nl <= 0)
         # but preserve their ambient contribution via piecewise-linear
         # Jacobian: normals contribute only where dot_nl > 0.
-        A_irls = np.column_stack([
-            np.ones(m, dtype=np.float64),
-            np.where(dot_nl[:, np.newaxis] > 0, A[:, 1:4], 0.0),
-        ])
+        A_irls = np.column_stack(
+            [
+                np.ones(m, dtype=np.float64),
+                np.where(dot_nl[:, np.newaxis] > 0, A[:, 1:4], 0.0),
+            ]
+        )
 
         w_sqrt = np.sqrt(np.clip(huber_w, 1e-4, 1.0))[:, np.newaxis]
         A_w = A_irls * w_sqrt

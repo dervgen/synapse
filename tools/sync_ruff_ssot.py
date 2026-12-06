@@ -70,6 +70,7 @@ def _loads_toml(text: str) -> dict[str, Any]:
             continue
     return _parse_toml_fallback(text)
 
+
 _REPO_ROOT = Path(__file__).resolve().parent.parent
 _DEFAULT_PYPROJECT = _REPO_ROOT / "pyproject.toml"
 _DEFAULT_SSOT_PROBES = [
@@ -154,6 +155,7 @@ def check_ruff_ssot_parity(
         errors.append(
             f"line-length drift: local={local_cfg['line_length']} vs ssot={ssot_cfg['line_length']}"
         )
+
     def _is_rule_covered(rule: str, selected: list[str]) -> bool:
         for sel in selected:
             if rule == sel:
@@ -162,9 +164,7 @@ def check_ruff_ssot_parity(
                 return True
         return False
 
-    missing_rules = [
-        r for r in ssot_cfg["select"] if not _is_rule_covered(r, local_cfg["select"])
-    ]
+    missing_rules = [r for r in ssot_cfg["select"] if not _is_rule_covered(r, local_cfg["select"])]
     if missing_rules:
         errors.append(f"Missing SSOT lint.select rule(s) in pyproject.toml: {missing_rules}")
 
@@ -213,7 +213,9 @@ def main(argv: list[str] | None = None) -> int:
         action="store_true",
         help="Fail closed if ../rules_dervgen_env/config/ruff.toml is absent.",
     )
-    parser.add_argument("--ssot-path", type=Path, default=None, help="Explicit SSOT ruff.toml path.")
+    parser.add_argument(
+        "--ssot-path", type=Path, default=None, help="Explicit SSOT ruff.toml path."
+    )
     parser.add_argument(
         "--pyproject",
         type=Path,

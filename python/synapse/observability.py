@@ -87,9 +87,7 @@ class ProbeProtocol(Protocol):
 
     def log_image(self, tag: str, image: Any, step: int | None = None) -> None: ...
 
-    def log_histogram(
-        self, tag: str, edges: Any, counts: Any, step: int | None = None
-    ) -> None: ...
+    def log_histogram(self, tag: str, edges: Any, counts: Any, step: int | None = None) -> None: ...
 
     def log_text(self, tag: str, text: str, step: int | None = None) -> None: ...
 
@@ -127,9 +125,7 @@ class ProbeProtocol(Protocol):
         self, tag: str, series: list[dict[str, Any]], step: int | None = None
     ) -> None: ...
 
-    def log_config(
-        self, tag: str, kv: dict[str, str], step: int | None = None
-    ) -> None: ...
+    def log_config(self, tag: str, kv: dict[str, str], step: int | None = None) -> None: ...
 
     def begin_stage(self, name: str, **params: str) -> StageProtocol: ...
 
@@ -246,9 +242,7 @@ def init_traceboard(
 
             _probe = local_probe
             _initialized = True
-            logger.info(
-                "Traceboard initialized: run=%r log_dir=%s", run_name, log_dir
-            )
+            logger.info("Traceboard initialized: run=%r log_dir=%s", run_name, log_dir)
             return _probe
         except Exception:
             logger.warning("Failed to initialize Traceboard", exc_info=True)
@@ -279,9 +273,7 @@ def shutdown_traceboard(*, status: str = "finished") -> None:
 
 
 @contextlib.contextmanager
-def traceboard_stage(
-    name: str, **params: str
-) -> Iterator[StageProtocol | None]:
+def traceboard_stage(name: str, **params: str) -> Iterator[StageProtocol | None]:
     """Fail-safe context manager for a Traceboard stage.
 
     Yields ``None`` if Traceboard is inactive or initialization fails.
@@ -312,9 +304,7 @@ def traceboard_stage(
             logger.warning("Failed to exit Traceboard stage %r", name, exc_info=True)
 
 
-def safe_log_scalar(
-    tag: str, value: float, *, step: int | None = None
-) -> None:
+def safe_log_scalar(tag: str, value: float, *, step: int | None = None) -> None:
     """Fail-safe scalar logger that ignores inactive probes and non-finite floats."""
     probe = get_probe()
     if probe is None or not probe.active:

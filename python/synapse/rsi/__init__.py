@@ -35,6 +35,8 @@ from synapse.rsi.promotion_gate import (
 )
 
 __all__ = [
+    "BenchReport",
+    "BenchScenarioScore",
     "ChallengeScenario",
     "CurriculumConfig",
     "CurriculumManager",
@@ -42,13 +44,11 @@ __all__ = [
     "DualVerifierEngine",
     "PhysicsCheckResult",
     "PhysicsThresholds",
-    "VerificationVerdict",
     "PreferenceDatasetBuilder",
     "PreferencePair",
-    "BenchReport",
-    "BenchScenarioScore",
     "PromotionResult",
     "QuarantineEntry",
+    "VerificationVerdict",
     "evaluate_monotonic_promotion",
     "write_quarantine_manifest",
 ]

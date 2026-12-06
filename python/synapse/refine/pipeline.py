@@ -196,9 +196,9 @@ def _pad_to_canonical(patch: np.ndarray, target_size: int) -> np.ndarray:
 
     copy_h = min(h, target_size)
     copy_w = min(w, target_size)
-    out[dst_y0:dst_y0 + copy_h, dst_x0:dst_x0 + copy_w] = (
-        patch[src_y0:src_y0 + copy_h, src_x0:src_x0 + copy_w]
-    )
+    out[dst_y0 : dst_y0 + copy_h, dst_x0 : dst_x0 + copy_w] = patch[
+        src_y0 : src_y0 + copy_h, src_x0 : src_x0 + copy_w
+    ]
     return out
 
 
@@ -287,7 +287,7 @@ class LocalRefinementPipeline:
             used_track_ids: set[str] = set()
 
             # Predict existing trackers for frame t
-            for tid, trk in self._bbox_trackers.items():
+            for _tid, trk in self._bbox_trackers.items():
                 trk.predict()
 
             for roi_idx, roi in enumerate(rois):
@@ -334,10 +334,10 @@ class LocalRefinementPipeline:
 
                     # Re-crop frames_acescg[t] based on smoothed_bbox
                     _h, _w = frames_acescg.shape[1], frames_acescg.shape[2]
-                    sx1 = max(0, min(_w - 1, int(round(float(smoothed_bbox[0])))))
-                    sy1 = max(0, min(_h - 1, int(round(float(smoothed_bbox[1])))))
-                    sx2 = max(sx1 + 1, min(_w, int(round(float(smoothed_bbox[2])))))
-                    sy2 = max(sy1 + 1, min(_h, int(round(float(smoothed_bbox[3])))))
+                    sx1 = max(0, min(_w - 1, round(float(smoothed_bbox[0]))))
+                    sy1 = max(0, min(_h - 1, round(float(smoothed_bbox[1]))))
+                    sx2 = max(sx1 + 1, min(_w, round(float(smoothed_bbox[2]))))
+                    sy2 = max(sy1 + 1, min(_h, round(float(smoothed_bbox[3]))))
                     smoothed_crop = frames_acescg[t, sy1:sy2, sx1:sx2, :].copy()
 
                     roi_smoothed = RefinementROI(

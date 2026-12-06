@@ -19,9 +19,7 @@ class TestHorizon14ReleaseSeal:
     def test_version_parity_and_semver_floor(self) -> None:
         """pyproject.toml and synapse.__version__ must match and be >= 6.0.0."""
         repo_root = Path(__file__).resolve().parents[1]
-        pyproject_data = tomllib.loads(
-            (repo_root / "pyproject.toml").read_text(encoding="utf-8")
-        )
+        pyproject_data = tomllib.loads((repo_root / "pyproject.toml").read_text(encoding="utf-8"))
         pyproject_ver = pyproject_data["project"]["version"]
         assert synapse.__version__ == pyproject_ver, (
             f"synapse.__version__={synapse.__version__!r} != pyproject={pyproject_ver!r}"

@@ -240,8 +240,15 @@ def test_diffusion_dpo_loss_variants_and_numpy_parity() -> None:
     bg_grad = float(v_tw.grad[:, :, :, 4:, 4:].abs().mean().item())
     assert fg_grad > bg_grad * 5.0
     np_m_loss = diffusion_dpo_loss(
-        vtw_np, vtl_np, vrw_np, vrl_np, beta=50.0, target_w=tw_np, target_l=tl_np,
-        mask=mask_np, background_weight=0.05,
+        vtw_np,
+        vtl_np,
+        vrw_np,
+        vrl_np,
+        beta=50.0,
+        target_w=tw_np,
+        target_l=tl_np,
+        mask=mask_np,
+        background_weight=0.05,
     )
     assert float(m_loss.item()) == pytest.approx(np_m_loss, abs=1e-4)
 
@@ -251,12 +258,25 @@ def test_diffusion_dpo_loss_variants_and_numpy_parity() -> None:
     r2 = np.zeros((2, 4, 8, 8), dtype=np.float32)
     r2[:, :, 4:, 4:] = 1.0
     loc_loss = loss_fn(
-        v_tw.detach(), v_tl.detach(), v_rw, v_rl, t_w, t_l,
-        region_masks=[r1, r2], background_weight=0.05,
+        v_tw.detach(),
+        v_tl.detach(),
+        v_rw,
+        v_rl,
+        t_w,
+        t_l,
+        region_masks=[r1, r2],
+        background_weight=0.05,
     )
     np_loc_loss = diffusion_dpo_loss(
-        vtw_np, vtl_np, vrw_np, vrl_np, beta=50.0, target_w=tw_np, target_l=tl_np,
-        region_masks=[r1, r2], background_weight=0.05,
+        vtw_np,
+        vtl_np,
+        vrw_np,
+        vrl_np,
+        beta=50.0,
+        target_w=tw_np,
+        target_l=tl_np,
+        region_masks=[r1, r2],
+        background_weight=0.05,
     )
     assert float(loc_loss.item()) == pytest.approx(np_loc_loss, abs=1e-4)
 
@@ -264,21 +284,29 @@ def test_diffusion_dpo_loss_variants_and_numpy_parity() -> None:
     v_tw_d = torch.tensor(vtw_np, requires_grad=True)
     v_tl_d = torch.tensor(vtl_np, requires_grad=True)
     seg_w = np.array([1.0, 0.0, -1.0, 1.0], dtype=np.float32)
-    dense_loss = loss_fn(
-        v_tw_d, v_tl_d, v_rw, v_rl, t_w, t_l, segment_weights=seg_w
-    )
+    dense_loss = loss_fn(v_tw_d, v_tl_d, v_rw, v_rl, t_w, t_l, segment_weights=seg_w)
     dense_loss.backward()
     assert v_tw_d.grad is not None
     # Segment index 1 has weight 0.0 -> zero gradient on frame t=1!
     assert float(v_tw_d.grad[:, :, 1, :, :].abs().max().item()) == pytest.approx(0.0, abs=1e-7)
     np_dense_loss = diffusion_dpo_loss(
-        vtw_np, vtl_np, vrw_np, vrl_np, beta=50.0, target_w=tw_np, target_l=tl_np,
+        vtw_np,
+        vtl_np,
+        vrw_np,
+        vrl_np,
+        beta=50.0,
+        target_w=tw_np,
+        target_l=tl_np,
         segment_weights=seg_w,
     )
     assert float(dense_loss.item()) == pytest.approx(np_dense_loss, abs=1e-4)
 
     # Verify negative polarity reverses preference ordering on that segment
     pref_flip_l = t_l.clone()
-    pos_flip = loss_fn(v_tw.detach(), pref_flip_l, v_rw, v_rl, t_w, t_l, segment_weights=[1.0, 1.0, 1.0, 1.0])
-    neg_flip = loss_fn(v_tw.detach(), pref_flip_l, v_rw, v_rl, t_w, t_l, segment_weights=[-1.0, -1.0, -1.0, -1.0])
+    pos_flip = loss_fn(
+        v_tw.detach(), pref_flip_l, v_rw, v_rl, t_w, t_l, segment_weights=[1.0, 1.0, 1.0, 1.0]
+    )
+    neg_flip = loss_fn(
+        v_tw.detach(), pref_flip_l, v_rw, v_rl, t_w, t_l, segment_weights=[-1.0, -1.0, -1.0, -1.0]
+    )
     assert float(neg_flip.item()) != pytest.approx(float(pos_flip.item()), abs=1e-3)

@@ -96,7 +96,9 @@ def test_recipes_match_all_10_studio_model_profiles_exactly() -> None:
     assert "hunyuan3d_mv" not in STUDIO_MESH_OPT_RECIPES
 
     mesh_models = {k for k, v in STUDIO_MESH_OPT_RECIPES.items() if v.route == "mesh_opt"}
-    bypass_models = {k: v.route for k, v in STUDIO_MESH_OPT_RECIPES.items() if v.route != "mesh_opt"}
+    bypass_models = {
+        k: v.route for k, v in STUDIO_MESH_OPT_RECIPES.items() if v.route != "mesh_opt"
+    }
     assert mesh_models == {
         "trellis2",
         "trellis",
@@ -170,7 +172,9 @@ def test_mesh_profiles_route_to_aether_geo_and_apply_uv_delight(tmp_path: Path) 
     assert get_studio_mesh_opt_recipe("instantmesh").default_policy == "strict"
 
 
-def test_missing_native_backend_fails_closed(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_missing_native_backend_fails_closed(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     import importlib
 
     real_import = importlib.import_module

@@ -100,7 +100,7 @@ def quad_remesh(
     paired_faces: set[int] = set()
     quad_faces: list[list[int]] = []
 
-    for dot, edge, f1, f2 in candidates:
+    for _dot, edge, f1, f2 in candidates:
         if f1 in paired_faces or f2 in paired_faces:
             continue
         if target_faces > 0 and len(quad_faces) >= target_faces:
@@ -112,17 +112,14 @@ def quad_remesh(
         tri2 = list(f[f2])
 
         # Opposite vertices
-        opp1 = [idx for idx in tri1 if idx != u and idx != w][0]
-        opp2 = [idx for idx in tri2 if idx != u and idx != w][0]
+        opp1 = next(idx for idx in tri1 if idx != u and idx != w)
+        opp2 = next(idx for idx in tri2 if idx != u and idx != w)
 
         # Order quad vertices cyclically: opp1 -> u -> opp2 -> w
         # Check orientation with respect to tri1
         idx_u = tri1.index(u)
         next_after_u = tri1[(idx_u + 1) % 3]
-        if next_after_u == w:
-            quad = [opp1, u, opp2, w]
-        else:
-            quad = [opp1, w, opp2, u]
+        quad = [opp1, u, opp2, w] if next_after_u == w else [opp1, w, opp2, u]
 
         # Convexity and orientation check
         qp = v[quad]
@@ -248,7 +245,5 @@ def quad_remesh(
         new_faces = f
 
     # Generate UV coordinates via xatlas binding or projection unwrap fallback
-    v, new_faces, uvs = _unwrap_uv_atlas_with_seams(
-        v, new_faces, expand_seams=expand_uv_seams
-    )
+    v, new_faces, uvs = _unwrap_uv_atlas_with_seams(v, new_faces, expand_seams=expand_uv_seams)
     return v, new_faces, uvs

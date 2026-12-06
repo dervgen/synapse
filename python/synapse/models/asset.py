@@ -89,7 +89,9 @@ class ModelAsset(MeshData):
             faces=self.faces,
             normals=self.normals,
             uvs=self.uvs,
-            base_color=self.vertex_colors[:, :3] if self.vertex_colors is not None else self.base_color,
+            base_color=self.vertex_colors[:, :3]
+            if self.vertex_colors is not None
+            else self.base_color,
             topology_vertices=self.topology_vertices,
             topology_faces=self.topology_faces,
             is_normalized=self.is_normalized,

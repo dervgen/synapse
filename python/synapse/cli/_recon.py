@@ -647,7 +647,9 @@ def _cmd_recon_run_interaction_experiment(
     for svc in ("multi_hmr", "buddi", "hamer", "smirk"):
         adapter = get_adapter(svc, cas_dir=cas_dir, allow_mock=allow_mock)
         try:
-            serving_outputs[svc] = adapter.infer(serving_payload["inputs"], serving_payload["params"])
+            serving_outputs[svc] = adapter.infer(
+                serving_payload["inputs"], serving_payload["params"]
+            )
         except ServiceWeightsUnavailableError as exc:
             raise BackendUnavailableError(
                 str(exc),
@@ -660,14 +662,18 @@ def _cmd_recon_run_interaction_experiment(
     theta = np.linspace(0.2, np.pi - 0.2, 8)
     phi = np.linspace(0.0, 2.0 * np.pi, 8, endpoint=False)
     tt, pp = np.meshgrid(theta, phi, indexing="ij")
-    base_cloud = np.stack(
-        [
-            0.18 * np.sin(tt) * np.cos(pp),
-            0.85 + 0.75 * np.cos(tt),
-            0.16 * np.sin(tt) * np.sin(pp),
-        ],
-        axis=-1,
-    ).reshape(n_pts, 3).astype(np.float32)
+    base_cloud = (
+        np.stack(
+            [
+                0.18 * np.sin(tt) * np.cos(pp),
+                0.85 + 0.75 * np.cos(tt),
+                0.16 * np.sin(tt) * np.sin(pp),
+            ],
+            axis=-1,
+        )
+        .reshape(n_pts, 3)
+        .astype(np.float32)
+    )
     actor_a = base_cloud + np.array([-0.02, 0.0, 0.0], dtype=np.float32)
     actor_b = base_cloud + np.array([0.02, 0.0, 0.0], dtype=np.float32)
     inter_res = solve_multi_actor_interaction(
@@ -739,7 +745,9 @@ def _cmd_recon_run_interaction_experiment(
         idx_g = np.arange(n_lat * n_lon, dtype=np.int32).reshape(n_lat, n_lon)
         r0, r1 = idx_g[:-1, :], idx_g[1:, :]
         f1 = np.stack([r0, r1, np.roll(r0, -1, axis=1)], axis=-1).reshape(-1, 3)
-        f2 = np.stack([np.roll(r0, -1, axis=1), r1, np.roll(r1, -1, axis=1)], axis=-1).reshape(-1, 3)
+        f2 = np.stack([np.roll(r0, -1, axis=1), r1, np.roll(r1, -1, axis=1)], axis=-1).reshape(
+            -1, 3
+        )
         faces = np.concatenate([f1, f2], axis=0).astype(np.int32)
         report = export_composable_human_glb(
             glb_path=output_dir / "character.glb",
@@ -840,10 +848,21 @@ def _cmd_recon_track_combat_weapons(
         for k_i, wkind in enumerate(SUPPORTED_WEAPON_KINDS):
             angle = ts * (2.5 + 0.3 * k_i)
             hilt = np.stack(
-                [0.2 * np.cos(angle) + k_i * 0.4, np.full(t_cnt, 1.2, dtype=np.float32), 0.2 * np.sin(angle)],
+                [
+                    0.2 * np.cos(angle) + k_i * 0.4,
+                    np.full(t_cnt, 1.2, dtype=np.float32),
+                    0.2 * np.sin(angle),
+                ],
                 axis=1,
             )
-            tip = hilt + np.stack([0.8 * np.cos(angle + 0.4), np.full(t_cnt, 0.3, dtype=np.float32), 0.8 * np.sin(angle + 0.4)], axis=1)
+            tip = hilt + np.stack(
+                [
+                    0.8 * np.cos(angle + 0.4),
+                    np.full(t_cnt, 0.3, dtype=np.float32),
+                    0.8 * np.sin(angle + 0.4),
+                ],
+                axis=1,
+            )
             keypoints[wkind] = {
                 "hilt": hilt.tolist(),
                 "tip": tip.tolist(),
@@ -1302,7 +1321,9 @@ def register_recon_subparser(
         default="none",
         help="Optional GT stage injection for Delta Attribution",
     )
-    recon_e2e.add_argument("--pred-mesh", default=None, help="Predicted mesh path (.glb/.fmesh.bin)")
+    recon_e2e.add_argument(
+        "--pred-mesh", default=None, help="Predicted mesh path (.glb/.fmesh.bin)"
+    )
     recon_e2e.add_argument("--gt-mesh", default=None, help="Ground-truth mesh path")
     recon_e2e.add_argument("--pred-rig", default=None, help="Predicted rig JSON/GLB path")
     recon_e2e.add_argument("--gt-rig", default=None, help="Ground-truth rig JSON/GLB path")
@@ -1311,8 +1332,12 @@ def register_recon_subparser(
         default=None,
         help="Optional JSON file containing precomputed per-stage metrics",
     )
-    recon_e2e.add_argument("--output-dir", "-o", default=None, help="Output directory for JSON/HTML report")
-    recon_e2e.add_argument("--html", action="store_true", default=False, help="Emit HTML summary report")
+    recon_e2e.add_argument(
+        "--output-dir", "-o", default=None, help="Output directory for JSON/HTML report"
+    )
+    recon_e2e.add_argument(
+        "--html", action="store_true", default=False, help="Emit HTML summary report"
+    )
     recon_e2e.add_argument(
         "--fail-on-gate",
         action="store_true",

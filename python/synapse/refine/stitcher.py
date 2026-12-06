@@ -118,7 +118,7 @@ class ScalpelStitcher:
             Tuple of stitched ``(T, H, W, 3)`` float32 ACEScg frames
             and a :class:`StitchReport`.
         """
-        t_count, h, w, c = frames_acescg.shape
+        t_count, h, w, _c = frames_acescg.shape
         result = frames_acescg.copy()
 
         total_patches = 0
@@ -208,8 +208,7 @@ class ScalpelStitcher:
                     # Smooth blend between matched (SDR-corrected) and
                     # original composite (preserving HDR radiance)
                     matched_acescg = (
-                        (1.0 - hdr_weight_3) * matched_acescg
-                        + hdr_weight_3 * composite_full
+                        (1.0 - hdr_weight_3) * matched_acescg + hdr_weight_3 * composite_full
                     ).astype(np.float32)
 
                 # -------------------------------------------------------

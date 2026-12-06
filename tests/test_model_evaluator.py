@@ -84,7 +84,7 @@ class TestModelEvaluatorGateProfiles:
             assert len(p_dict) >= 16
             for metric_key, expected_thresh in p_dict.items():
                 assert metric_key in gate, f"{metric_key} missing from {name}"
-                thresh, op = gate[metric_key]
+                thresh, _op = gate[metric_key]
                 assert thresh == float(expected_thresh)
 
     def test_profile_normalization(self) -> None:

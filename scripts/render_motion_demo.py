@@ -106,7 +106,7 @@ def _render_skeleton_preview_frames(
             x1, y1 = float(proj_2d[t, j, 0]), float(proj_2d[t, j, 1])
             _draw_line_rgb(canvas, x0, y0, x1, y1, bone_rgb, thickness=4)
         for j in range(proj_2d.shape[1]):
-            cx, cy = int(round(float(proj_2d[t, j, 0]))), int(round(float(proj_2d[t, j, 1])))
+            cx, cy = round(float(proj_2d[t, j, 0])), round(float(proj_2d[t, j, 1]))
             y_lo, y_hi = max(0, cy - 3), min(height, cy + 4)
             x_lo, x_hi = max(0, cx - 3), min(width, cx + 4)
             if y_lo < y_hi and x_lo < x_hi:

@@ -358,16 +358,20 @@ def prepare_lora_training_batch(sample: dict[str, Any], torch_mod: Any) -> dict[
 
     reg_raw = sample.get("region_masks")
     if reg_raw is not None:
-        reg_arr = list(reg_raw) if not hasattr(reg_raw, "ndim") else [reg_raw[i] for i in range(reg_raw.shape[0])]
+        reg_arr = (
+            list(reg_raw)
+            if not hasattr(reg_raw, "ndim")
+            else [reg_raw[i] for i in range(reg_raw.shape[0])]
+        )
         batch["region_masks"] = [
             torch_mod.as_tensor(rm, dtype=torch_mod.float32).unsqueeze(0) for rm in reg_arr
         ]
 
     seg_raw = sample.get("segment_weights")
     if seg_raw is not None:
-        batch["segment_weights"] = torch_mod.as_tensor(
-            seg_raw, dtype=torch_mod.float32
-        ).unsqueeze(0)
+        batch["segment_weights"] = torch_mod.as_tensor(seg_raw, dtype=torch_mod.float32).unsqueeze(
+            0
+        )
 
     return batch
 

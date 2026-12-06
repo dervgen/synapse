@@ -13,14 +13,24 @@ def test_multi_seed_variation_miner_enforces_l0_and_r2_golden() -> None:
     groups = [
         [
             # Highest reward numerically, but failed Layer 0 -> MUST NEVER be chosen!
-            RLRolloutSample(sample_id="g0_invalid", prompt="hero walk", seed=1, reward=0.95, layer0_passed=False),
-            RLRolloutSample(sample_id="g0_valid", prompt="hero walk", seed=2, reward=0.80, layer0_passed=True),
-            RLRolloutSample(sample_id="g0_weak", prompt="hero walk", seed=3, reward=0.30, layer0_passed=True),
+            RLRolloutSample(
+                sample_id="g0_invalid", prompt="hero walk", seed=1, reward=0.95, layer0_passed=False
+            ),
+            RLRolloutSample(
+                sample_id="g0_valid", prompt="hero walk", seed=2, reward=0.80, layer0_passed=True
+            ),
+            RLRolloutSample(
+                sample_id="g0_weak", prompt="hero walk", seed=3, reward=0.30, layer0_passed=True
+            ),
         ],
         [
             # Margin too small (< 0.10) -> ignored
-            RLRolloutSample(sample_id="g1_a", prompt="cup", seed=1, reward=0.70, layer0_passed=True),
-            RLRolloutSample(sample_id="g1_b", prompt="cup", seed=2, reward=0.65, layer0_passed=True),
+            RLRolloutSample(
+                sample_id="g1_a", prompt="cup", seed=1, reward=0.70, layer0_passed=True
+            ),
+            RLRolloutSample(
+                sample_id="g1_b", prompt="cup", seed=2, reward=0.65, layer0_passed=True
+            ),
         ],
     ]
     golden = [

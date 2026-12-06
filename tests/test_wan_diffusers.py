@@ -225,7 +225,9 @@ def test_default_cuda_dtype_avoids_turing_bf16_emulation() -> None:
         float16="float16",
         bfloat16="bfloat16",
         float32="float32",
-        cuda=SimpleNamespace(is_bf16_supported=lambda: True, get_device_capability=lambda _idx=0: (7, 5)),
+        cuda=SimpleNamespace(
+            is_bf16_supported=lambda: True, get_device_capability=lambda _idx=0: (7, 5)
+        ),
     )
     assert _select_default_cuda_dtype(t4_torch, "cpu") == "float32"
     assert _select_default_cuda_dtype(t4_torch, "cuda:0") == "float16"
@@ -234,7 +236,9 @@ def test_default_cuda_dtype_avoids_turing_bf16_emulation() -> None:
         float16="float16",
         bfloat16="bfloat16",
         float32="float32",
-        cuda=SimpleNamespace(is_bf16_supported=lambda: True, get_device_capability=lambda _idx=0: (8, 9)),
+        cuda=SimpleNamespace(
+            is_bf16_supported=lambda: True, get_device_capability=lambda _idx=0: (8, 9)
+        ),
     )
     assert _select_default_cuda_dtype(l4_torch, "cuda:0") == "bfloat16"
 

@@ -235,7 +235,7 @@ class TestValidateBundle:
         bd.mkdir(parents=True, exist_ok=True)
         with pytest.raises(
             ContractValidationError,
-            match="bundle.json",
+            match=r"bundle\.json",
         ):
             validate_inspection_bundle(bd)
 

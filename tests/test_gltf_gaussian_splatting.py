@@ -27,9 +27,7 @@ def _sample_cloud(num_splats: int = 256, *, with_sh_rest: bool = True) -> Gaussi
     rots = rng.normal(size=(num_splats, 4)).astype(np.float32)
     rots /= np.maximum(np.linalg.norm(rots, axis=-1, keepdims=True), 1e-6)
     sh_rest = (
-        rng.normal(0.0, 0.05, size=(num_splats, 15, 3)).astype(np.float32)
-        if with_sh_rest
-        else None
+        rng.normal(0.0, 0.05, size=(num_splats, 15, 3)).astype(np.float32) if with_sh_rest else None
     )
     return GaussianSplatCloud(
         xyz=rng.uniform(-1.0, 1.0, size=(num_splats, 3)).astype(np.float32),

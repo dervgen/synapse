@@ -112,8 +112,8 @@ def _resolve_bounded_dimensions(
     if height <= max_h and width <= max_w:
         return None
     scale = min(float(max_h) / float(height), float(max_w) / float(width))
-    new_w = max(1, min(max_w, int(round(float(width) * scale))))
-    new_h = max(1, min(max_h, int(round(float(height) * scale))))
+    new_w = max(1, min(max_w, round(float(width) * scale)))
+    new_h = max(1, min(max_h, round(float(height) * scale)))
     return (new_w, new_h)
 
 
@@ -219,7 +219,7 @@ def _load_image_directory(
         width=int(w),
         height=int(h),
         fps=30.0,
-        frame_count=int(len(stacked)),
+        frame_count=len(stacked),
         codec="image_sequence",
         source_path=str(dir_path),
     )
@@ -404,7 +404,7 @@ def load_video_frames(
         elif suffix == ".npz":
             try:
                 with np.load(p, allow_pickle=False) as z:
-                    key = "frames" if "frames" in z else (list(z.files)[0] if z.files else "")
+                    key = "frames" if "frames" in z else (next(iter(z.files)) if z.files else "")
                     if not key:
                         raise ContractValidationError(
                             f"Empty .npz archive: {p}",

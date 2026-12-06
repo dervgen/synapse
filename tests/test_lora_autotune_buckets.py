@@ -170,14 +170,22 @@ class TestAutoTuneLoRAConfig:
     def test_cli_triple_flag_combo_argparse_no_torch(self) -> None:
         """--auto-tune + --mask-aware + --use-qlora must not conflict at argparse level."""
         with pytest.raises(SystemExit) as se:
-            main_synapse([
-                "lora", "train",
-                "--auto-tune", "--mask-aware", "--use-qlora",
-                "--vram-gb", "24",
-                "--config", '{"category":"style","max_steps":1}',
-                "--output", "/tmp/nonexistent",
-                "--mock-backbone",
-                "--help",
-            ])
+            main_synapse(
+                [
+                    "lora",
+                    "train",
+                    "--auto-tune",
+                    "--mask-aware",
+                    "--use-qlora",
+                    "--vram-gb",
+                    "24",
+                    "--config",
+                    '{"category":"style","max_steps":1}',
+                    "--output",
+                    "/tmp/nonexistent",
+                    "--mock-backbone",
+                    "--help",
+                ]
+            )
         # --help triggers SystemExit(0); if flags conflicted, argparse would exit(2)
         assert se.value.code == 0

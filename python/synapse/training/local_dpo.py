@@ -162,14 +162,14 @@ def _ensure_bboxes_coverage(
         for y0, x0, y1, x1 in boxes:
             cy = 0.5 * (y0 + y1)
             cx = 0.5 * (x0 + x1)
-            half_h = max(1, int(round(0.5 * (y1 - y0) * factor)))
-            half_w = max(1, int(round(0.5 * (x1 - x0) * factor)))
-            ny0 = max(0, int(round(cy)) - half_h)
-            nx0 = max(0, int(round(cx)) - half_w)
+            half_h = max(1, round(0.5 * (y1 - y0) * factor))
+            half_w = max(1, round(0.5 * (x1 - x0) * factor))
+            ny0 = max(0, round(cy) - half_h)
+            nx0 = max(0, round(cx) - half_w)
             ny1 = min(height, ny0 + max(2, 2 * half_h))
             nx1 = min(width, nx0 + max(2, 2 * half_w))
             if ny1 <= ny0:
-                ny0, ny1 = 0, min(height, max(1, int(round(total_px * min_cov))))
+                ny0, ny1 = 0, min(height, max(1, round(total_px * min_cov)))
             if nx1 <= nx0:
                 nx0, nx1 = 0, min(width, 2)
             new_boxes.append((ny0, nx0, ny1, nx1))
@@ -230,7 +230,12 @@ def generate_spatiotemporal_roi_masks(
                             if np.any(sub > 0.5):
                                 sy, sx = np.nonzero(np.any(sub > 0.5, axis=0))
                                 bboxes.append(
-                                    (int(sy.min()), int(sx.min()), int(sy.max()) + 1, int(sx.max()) + 1)
+                                    (
+                                        int(sy.min()),
+                                        int(sx.min()),
+                                        int(sy.max()) + 1,
+                                        int(sx.max()) + 1,
+                                    )
                                 )
                                 region_masks.append(sub)
                     if region_masks:
@@ -241,8 +246,8 @@ def generate_spatiotemporal_roi_masks(
     target_total = 0.5 * (min_coverage + max_coverage)
     per_region_area = max(min_coverage, target_total / max(num_regions, 1))
     side_frac = float(np.sqrt(per_region_area))
-    patch_h = max(2, min(height - 1, int(round(height * side_frac))))
-    patch_w = max(2, min(width - 1, int(round(width * side_frac))))
+    patch_h = max(2, min(height - 1, round(height * side_frac)))
+    patch_w = max(2, min(width - 1, round(width * side_frac)))
 
     initial_boxes: list[tuple[int, int, int, int]] = []
     for _ in range(num_regions):
@@ -258,17 +263,15 @@ def generate_spatiotemporal_roi_masks(
         drift_y = int(rng.integers(-2, 3)) if height > (y1 - y0) + 4 else 0
         for t in range(num_frames):
             phase = (t / max(num_frames - 1, 1)) if num_frames > 1 else 0.0
-            dy = int(round(drift_y * phase * (1 if r_idx % 2 == 0 else -1)))
-            dx = int(round(drift_x * phase * (1 if r_idx % 2 == 0 else -1)))
+            dy = round(drift_y * phase * (1 if r_idx % 2 == 0 else -1))
+            dx = round(drift_x * phase * (1 if r_idx % 2 == 0 else -1))
             ty0 = max(0, min(height - (y1 - y0), y0 + dy))
             tx0 = max(0, min(width - (x1 - x0), x0 + dx))
             rm[t, ty0 : ty0 + (y1 - y0), tx0 : tx0 + (x1 - x0)] = 1.0
         region_masks_out.append(rm)
 
     union_mask = np.clip(np.max(region_masks_out, axis=0), 0.0, 1.0).astype(np.float32)
-    validate_roi_mask_coverage(
-        union_mask, min_coverage=min_coverage, max_coverage=max_coverage
-    )
+    validate_roi_mask_coverage(union_mask, min_coverage=min_coverage, max_coverage=max_coverage)
     return region_masks_out, union_mask, boxes
 
 
@@ -445,7 +448,11 @@ class LocalDPOPairConstructor:
 
         # Blend back strictly inside ROI + border ring
         out = f32_chosen.copy()
-        ring_px = max(1, min(self.config.border_ring_px, max(h, w) // 4)) if self.config.border_ring_px > 0 else 0
+        ring_px = (
+            max(1, min(self.config.border_ring_px, max(h, w) // 4))
+            if self.config.border_ring_px > 0
+            else 0
+        )
         for t in range(num_t):
             bin_m = union_mask[t] > 0.5
             if not np.any(bin_m):
@@ -476,7 +483,9 @@ class LocalDPOPairConstructor:
                 ref_lists.append(frame_refs)
             stitched, _ = self._stitcher.stitch_sequence(out, ref_lists)
             # Re-lock outside dilated region so untouched pixels remain bit-clean
-            ring_alpha = _feather_mask_2d(union_mask.max(axis=0) > 0.5, radius=max(1, ring_px // 4)) > 1e-4
+            ring_alpha = (
+                _feather_mask_2d(union_mask.max(axis=0) > 0.5, radius=max(1, ring_px // 4)) > 1e-4
+            )
             out[:, ring_alpha] = np.clip(stitched[:, ring_alpha], 0.0, 1.0)
         return out
 
@@ -492,7 +501,11 @@ class LocalDPOPairConstructor:
         rng = np.random.default_rng(int(seed))
         num_t, h, w, _ = f32_chosen.shape
         out = f32_chosen.copy()
-        ring_px = max(1, min(self.config.border_ring_px, max(h, w) // 4)) if self.config.border_ring_px > 0 else 0
+        ring_px = (
+            max(1, min(self.config.border_ring_px, max(h, w) // 4))
+            if self.config.border_ring_px > 0
+            else 0
+        )
         defects = self.config.defect_types or ("quantize", "blur", "seam_noise")
 
         for r_idx, rm in enumerate(region_masks):
@@ -533,7 +546,10 @@ class LocalDPOPairConstructor:
         # Guarantee zero leakage far outside ROI union
         union_feather_r = max(1, ring_px // 4) if ring_px > 0 else 0
         dilated = np.stack(
-            [_feather_mask_2d(union_mask[t] > 0.5, radius=union_feather_r) > 1e-5 for t in range(num_t)],
+            [
+                _feather_mask_2d(union_mask[t] > 0.5, radius=union_feather_r) > 1e-5
+                for t in range(num_t)
+            ],
             axis=0,
         )
         out[~dilated] = f32_chosen[~dilated]

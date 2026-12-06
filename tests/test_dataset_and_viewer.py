@@ -48,7 +48,7 @@ class TestModels:
         model = load_model(target, normalize=True, target_radius=1.0)
         assert model.num_vertices > 100
         assert model.num_faces > 100
-        center, radius = model.bounding_sphere()
+        _center, radius = model.bounding_sphere()
         assert abs(radius - 1.0) < 1e-3
 
     def test_model_export_obj(self, tmp_path: Any) -> None:
