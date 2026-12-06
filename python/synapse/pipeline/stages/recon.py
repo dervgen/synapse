@@ -424,3 +424,103 @@ def handle_delight_albedo(
         np.save(f_out, albedo_res.albedo)
 
     return {"output_paths": {"albedo": str(p_albedo)}}
+
+
+@register_stage("composable_human_export")
+def handle_composable_human_export(
+    manifest: BundleManifest,
+) -> dict[str, Any]:
+    """Export a reconstructed mesh or recon directory as a composable human GLB (RFC 0093)."""
+    from synapse.errors import AssetNotFoundError
+    from synapse.recon.composable_human import export_recon_dir_or_file_to_glb
+
+    params = dict(manifest.params)
+    src_path_str = (
+        manifest.inputs.get("recon_input")
+        or manifest.inputs.get("mesh")
+        or str(params.get("input_path", ""))
+    )
+    if not src_path_str or not Path(src_path_str).exists():
+        raise AssetNotFoundError(
+            f"Composable human input not found: {src_path_str!r}",
+            agent_fix_hint="Provide manifest.inputs['recon_input'] pointing to a .json/.npz or recon directory.",
+        )
+
+    out_glb = Path(manifest.outputs.get("glb", str(Path("output") / "composable_human.glb")))
+    out_glb.parent.mkdir(parents=True, exist_ok=True)
+    manifest_out = manifest.outputs.get("wearable_manifest")
+    report = export_recon_dir_or_file_to_glb(
+        input_path=Path(src_path_str),
+        glb_path=out_glb,
+        manifest_path=Path(manifest_out) if manifest_out else None,
+        fps=float(params.get("fps", 30.0)),
+        require_skinning=bool(params.get("require_skinning", True)),
+        embed_textures=bool(params.get("embed_textures", False)),
+    )
+    output_paths = {"glb": str(report.glb_path)}
+    if report.manifest_path:
+        output_paths["wearable_manifest"] = str(report.manifest_path)
+    return {
+        "output_paths": output_paths,
+        "submesh_count": int(report.submesh_count),
+        "bone_count": int(report.bone_count),
+    }
+
+
+@register_stage("judge_solver_hybrid")
+def handle_judge_solver_hybrid(
+    manifest: BundleManifest,
+) -> dict[str, Any]:
+    """Run H1 Best-of-N physical + capped Visual-JEV candidate reranking (RFC 0105 / PLAN-0160)."""
+    from synapse.errors import ContractValidationError
+    from synapse.recon.judge_solver_hybrid import (
+        HybridMeshCandidate,
+        rerank_best_of_n_candidates,
+    )
+
+    params = dict(manifest.params)
+    raw_cands = params.get("candidates")
+    cand_file = manifest.inputs.get("candidates_json")
+    if raw_cands is None and cand_file and Path(cand_file).is_file():
+        raw_cands = json.loads(Path(cand_file).read_text(encoding="utf-8"))
+    if not isinstance(raw_cands, list) or not raw_cands:
+        raise ContractValidationError(
+            "judge_solver_hybrid stage requires non-empty 'candidates' list in params or inputs['candidates_json'].",
+            agent_fix_hint="Provide candidate dicts with candidate_id, is_manifold, scaled_jacobian_min, hausdorff_p95, quad_score.",
+        )
+
+    candidates = [
+        HybridMeshCandidate(
+            candidate_id=str(c["candidate_id"]),
+            is_manifold=bool(c["is_manifold"]),
+            scaled_jacobian_min=float(c["scaled_jacobian_min"]),
+            hausdorff_p95=float(c["hausdorff_p95"]),
+            quad_score=float(c["quad_score"]),
+            rig_stress_score=float(c.get("rig_stress_score", 0.85)),
+            uv_bake_score=float(c.get("uv_bake_score", 0.85)),
+            view_uris=tuple(str(u) for u in c.get("view_uris", ())),
+        )
+        for c in raw_cands
+    ]
+    res = rerank_best_of_n_candidates(
+        candidates,
+        w_jev=float(params.get("w_jev", 0.0)),
+        allow_classical_fallback=bool(params.get("allow_classical_fallback", True)),
+    )
+    payload = {
+        "selected_id": res.selected.candidate_id,
+        "ranked_ids": list(res.ranked_ids),
+        "scores": dict(res.scores),
+        "degraded_no_jev": res.degraded_no_jev,
+    }
+    output_paths: dict[str, str] = {}
+    out_target = manifest.outputs.get("selection_report")
+    if out_target:
+        p_out = Path(out_target)
+        p_out.parent.mkdir(parents=True, exist_ok=True)
+        p_out.write_text(json.dumps(payload, indent=2), encoding="utf-8")
+        output_paths["selection_report"] = str(p_out)
+    return {
+        "output_paths": output_paths,
+        **payload,
+    }

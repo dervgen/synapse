@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# EXCEPTION: Python-First Policy — reason: Google Colab Linux/CUDA bootstrap executed via !bash before Python venv exists
 # ==============================================================================
 # Turnkey Environment Setup Script for Synapse on Google Colab (Linux / CUDA)
 # ==============================================================================

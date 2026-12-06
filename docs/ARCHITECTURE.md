@@ -79,7 +79,7 @@ flowchart TD
 | **NG-5** | ❌ **严禁在桌面客户端（`grand-studio` / `scene-forge` / `asset-forge`）内直接 `import synapse` 拉起 PyTorch** | 客户端仅组装 JSON `JobBundle` 发往远端 `render-farm` | **RFC 0044 §3.1**（桌面端零重型 Python 依赖） |
 
 > [!NOTE]
-> **NG-1 落地执行**：`synapse.viewer` 模块为纯静态自包含 HTML 报告导出器（`export_static_html`），零常驻服务进程，100% 恪守 NG-1 的“Server-side Zero-Python”红线。
+> **NG-1 落地执行**：`synapse.viewer` 模块为纯静态自包含 HTML 报告导出器（`export_static_html`），零常驻服务进程；同仓独立子包 `python/dervgen_serving/`（`v0.2.0`，`RFC 0093 / 0099`）仅作受控于 Go `foundary` 的单卡 GPU 推理侧车（`127.0.0.1:8080`，无数据库与业务编排，单向依赖 `synapse`）。
 
 ---
 
@@ -95,11 +95,12 @@ synapse/
 ├── tools/
 │   ├── wire_guard.py                    # 从 @aether//fgpp (fgpp_types.h) 生成并校验 schema.py
 │   ├── import_dag_guard.py              # 5-Tier 架构导入分层守护器
-│   └── data-inspector/                  # Electron + fulgur Native SHM 可视化检查器
-│       ├── package.json                 # Electron 33 + @dervgen/electronkit + @dervgen/forgekit
+│   └── data-inspector/                  # Electron + @aether//pal:shm Native C++ 检查器
+│       ├── package.json                 # Electron 33 + pnpm-lock.yaml (Apache-2.0)
 │       ├── electron/                    # 主进程 (SHM 读取、Bundle 管理、synapse-bench CLI 桥接)
 │       ├── renderer/                    # 5 大视图 (Source / Anim / Video+FGPP / Recon / Compare)
-│       └── native/                      # 独立 MODULE.bazel C++20 渲染进程 (依赖 @fulgur/@aether::pal::shm)
+│       └── native/                      # 独立 MODULE.bazel C++20 渲染进程 (依赖 @aether//pal:shm)
+├── python/dervgen_serving/              # [独立子包 v0.2.0] 受控于 Go foundary 的 GPU 推理侧车 (单向依赖 synapse)
 ├── ../aether/                           # [Layer 0 跨仓原生核] `aether_geo` / `aether_metrics` / `@aether//fgpp` / `@aether//render_math` / `@aether//io`
 ├── python/synapse/
 │   ├── py.typed                         # PEP 561 强类型标记
@@ -138,7 +139,7 @@ synapse/
 │   │   ├── fgpp_fidelity.py             # depth_rmse, normal_angular_error_deg, flow_endpoint_error_px, silhouette_iou
 │   │   ├── roundtrip.py                 # chamfer_mm, f_score_1mm, volume_breathing_pct, foot_sliding_cm, bone_drift
 │   │   └── style_consistency.py         # ciede2000, light_dir_error_deg, tone_curve_rmse, histogram_intersection
-│   ├── models/                          # [Tier 1] 资产加载与网格解析兼容层 (委托 render_core.mesh)
+│   ├── models/                          # [Tier 1] 资产加载、网格解析与 Studio/ARKit52/Wearable 共享档案 SSOT (`profiles.py`)
 │   ├── adapters/                        # [Tier 2] 双轨视频生成适配与运行时 Multi-LoRA
 │   │   ├── base.py                      # VideoModelAdapter 抽象基类、VideoResult、注册表
 │   │   ├── mock.py                      # 零 GPU 确定性合成器 + 可控缺陷注入器 (DefectInjectionConfig)
@@ -208,7 +209,6 @@ synapse/
 │   │   ├── flow_grpo.py                 # 三阶段内存安全在线 Flow-GRPO LoRA 训练器 (含 QLoRA 与微批梯度累积)
 │   │   ├── data_mining.py               # 多随机种子偏好对挖掘与 4 因子主动学习样本选择器
 │   │   └── orchestrator.py              # 50 场景 RL+RSI 闭环自演进与单调回滚总控编排器
-│   ├── generators/                      # [Tier 3] 数据集生成兼容垫片（委托 render_core.rasterizer，计划 v7.0.0 移除）
 │   ├── pipeline/                        # [Tier 4] 无状态单步 Worker 与离线评测串联器
 │   │   ├── bench_runner.py              # BenchPipelineRunner (本地/CI 场景串联与 Bundle 导出)
 │   │   ├── bundle_worker.py             # JobBundleWorker (消费 RFC 0039 bundle_manifest.json)
@@ -265,6 +265,9 @@ synapse/
 | `rl_local_dpo_construct` | `video` (可选), `strategy`, `seed` | `pairs_dir/` (`chosen.npy`, `rejected.npy`, `region_masks.npy`) | `synapse.training` |
 | `rl_flow_grpo_train` | `category`, `rank`, `steps`, `base_model`/`mock_backbone` | `weights_dir/adapter_model.safetensors`, Flow-GRPO 步遥测 | `synapse.rl` |
 | `rl_pair_mine` | `rollout_groups` / `groups_json`, `min_margin` | `pairs.jsonl` (受 Layer-0 底线与 R2 黄金锚保护) | `synapse.rl` |
+| `composable_human_export` | `recon_input` (`.json`/`.npz`/目录) | `composable_human.glb`, `wearable_manifest.json` | `synapse.recon` |
+| `judge_solver_hybrid` | `candidates` / `candidates_json`, `w_jev` | `selection_report.json` (H1 Best-of-N 物理+Jev 排序) | `synapse.recon` |
+| `rsi_quadforge_round` | `round_payload_json` (双判官/候选/基线报告) | `round_ledger.json`, 可选 `quarantine_manifest.json` | `synapse.pipeline.rsi_quadforge` |
 
 ### 3.4 三级质量门禁统一阈值矩阵（Reconciled Quality Gate Profiles）
 

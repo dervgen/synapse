@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# EXCEPTION: Python-First Policy — reason: Google Colab Linux Tailscale daemon bootstrap executed via !bash in notebook shell
 # ==============================================================================
 # DervGen Workspace: Tailscale & Tailscale SSH Setup for Google Colab
 # Connect directly from your local desktop / terminal to Colab GPU via Tailscale!

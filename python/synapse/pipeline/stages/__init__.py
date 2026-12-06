@@ -21,8 +21,10 @@ from synapse.pipeline.stages.inspect import (
     handle_inspect_refine,
 )
 from synapse.pipeline.stages.recon import (
+    handle_composable_human_export,
     handle_delight_albedo,
     handle_inverse_render_loop,
+    handle_judge_solver_hybrid,
     handle_video_to_3d_invert,
 )
 from synapse.pipeline.stages.refine import handle_anatomical_refine
@@ -32,7 +34,10 @@ from synapse.pipeline.stages.rl import (
     handle_rl_pair_mine,
     handle_rl_reward_eval,
 )
-from synapse.pipeline.stages.rsi import handle_rsi_dual_verify
+from synapse.pipeline.stages.rsi import (
+    handle_rsi_dual_verify,
+    handle_rsi_quadforge_round,
+)
 from synapse.pipeline.stages.training import (
     handle_lora_package,
     handle_lora_preencode,
@@ -42,11 +47,13 @@ from synapse.pipeline.stages.training import (
 __all__ = [
     "handle_anatomical_refine",
     "handle_asset_inspect_3d",
+    "handle_composable_human_export",
     "handle_delight_albedo",
     "handle_fgpp_validate",
     "handle_inspect_export_rl",
     "handle_inspect_refine",
     "handle_inverse_render_loop",
+    "handle_judge_solver_hybrid",
     "handle_lora_package",
     "handle_lora_preencode",
     "handle_lora_train",
@@ -56,6 +63,7 @@ __all__ = [
     "handle_rl_pair_mine",
     "handle_rl_reward_eval",
     "handle_rsi_dual_verify",
+    "handle_rsi_quadforge_round",
     "handle_style_extract_and_map",
     "handle_surgical_composite",
     "handle_video_to_3d_invert",
