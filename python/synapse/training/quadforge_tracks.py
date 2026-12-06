@@ -19,14 +19,20 @@ Mechanical safety gates:
 from __future__ import annotations
 
 import math
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
-from typing import Literal
+from pathlib import Path
+from typing import Any, Literal
 
 from pydantic import BaseModel, Field
 
-from synapse.errors import ContractValidationError
+from synapse.errors import BackendUnavailableError, ContractValidationError
 from synapse.training.jev_calibrator import _softplus, sigmoid_stable
+from synapse.training.jev_trainer import (
+    FROZEN_VISION_PREFIXES,
+    _export_lora_adapter_bundle,
+    _inject_qlora_into_module,
+)
 from synapse.training.quad_corpus_ingestor import is_commercial_spdx
 
 __all__ = [
@@ -36,6 +42,7 @@ __all__ = [
     "QuadForgeTrackId",
     "QuadForgeTrackRecipe",
     "QuadForgeTrackRunPlan",
+    "QuadForgeTrackTrainResult",
     "QuadForgeTrackTrainer",
     "compute_focal_bce_seam_loss",
     "compute_four_rosy_loss",
@@ -258,8 +265,20 @@ class QuadForgeTrackRunPlan:
     fits_vram_budget: bool
 
 
+@dataclass(frozen=True)
+class QuadForgeTrackTrainResult:
+    """Structured outcome of real PyTorch QLoRA execution on a QuadForge track."""
+
+    plan: QuadForgeTrackRunPlan
+    injected_layers: int
+    trainable_params: int
+    step_losses: tuple[float, ...]
+    adapter_weights_path: str | None = None
+    adapter_config_path: str | None = None
+
+
 class QuadForgeTrackTrainer:
-    """Validates commercial safety, >=30% anchor mix, and VRAM fit across all QuadForge tracks."""
+    """Validates commercial safety, >=30% anchor mix, and executes QLoRA training across tracks."""
 
     def prepare_run_plan(
         self,
@@ -290,4 +309,109 @@ class QuadForgeTrackTrainer:
             total_samples=anchor_count + synthetic_count,
             vram_budget_gb=vram_budget_gb,
             fits_vram_budget=recipe.estimated_vram_gb <= vram_budget_gb,
+        )
+
+    def train_track_qlora(
+        self,
+        track_id: QuadForgeTrackId,
+        module: Any,
+        batches: Sequence[Mapping[str, Any]],
+        *,
+        anchor_count: int,
+        synthetic_count: int,
+        target_tier: Literal["Tier-C", "Tier-R"] = "Tier-C",
+        base_model_override: str | None = None,
+        vram_budget_gb: float = 24.0,
+        steps: int = 3,
+        lr: float = 1e-2,
+        output_dir: Path | None = None,
+    ) -> QuadForgeTrackTrainResult:
+        """Gate via ``prepare_run_plan`` and run real PyTorch 4-bit ``QLoRALinear`` optimization."""
+        plan = self.prepare_run_plan(
+            track_id,
+            anchor_count=anchor_count,
+            synthetic_count=synthetic_count,
+            target_tier=target_tier,
+            base_model_override=base_model_override,
+            vram_budget_gb=vram_budget_gb,
+        )
+        if not plan.fits_vram_budget:
+            raise ContractValidationError(
+                f"Track {track_id!r} requires {plan.recipe.estimated_vram_gb} GiB > "
+                f"vram_budget_gb={vram_budget_gb} GiB."
+            )
+        if not batches:
+            raise ContractValidationError("batches must be non-empty for train_track_qlora")
+
+        try:
+            import torch
+            import torch.nn.functional as fn
+        except ImportError as exc:
+            raise BackendUnavailableError(
+                "PyTorch is required for QuadForgeTrackTrainer.train_track_qlora",
+                agent_fix_hint="Install synapse[gpu] or CPU PyTorch before running track training.",
+            ) from exc
+
+        if not isinstance(module, torch.nn.Module):
+            raise ContractValidationError("module must be a torch.nn.Module")
+
+        injected, _frozen_v = _inject_qlora_into_module(
+            module,
+            target_modules=plan.recipe.target_modules,
+            frozen_prefixes=FROZEN_VISION_PREFIXES,
+            freeze_vision=True,
+            rank=plan.recipe.lora_rank,
+            alpha=float(plan.recipe.lora_alpha),
+            block_size=plan.recipe.qlora_block_size,
+        )
+        trainable = [p for p in module.parameters() if p.requires_grad]
+        if injected == 0 or not trainable:
+            raise ContractValidationError(
+                f"No nn.Linear layers matched track {track_id!r} targets {plan.recipe.target_modules}"
+            )
+
+        opt = torch.optim.AdamW(trainable, lr=float(lr))
+        module.train()
+        step_losses: list[float] = []
+        for _step in range(max(1, int(steps))):
+            opt.zero_grad()
+            losses = []
+            for item in batches:
+                pred = module(item["inputs"])
+                tgt = torch.as_tensor(item["targets"], dtype=pred.dtype, device=pred.device)
+                if track_id == "a2":
+                    losses.append((1.0 - torch.cos(4.0 * (pred - tgt))).mean())
+                elif track_id == "u":
+                    bce = fn.binary_cross_entropy_with_logits(pred, tgt, reduction="none")
+                    pt = torch.where(tgt >= 0.5, torch.sigmoid(pred), 1.0 - torch.sigmoid(pred))
+                    losses.append((((1.0 - pt) ** 2.0) * bce).mean())
+                else:
+                    losses.append(fn.mse_loss(pred, tgt))
+            total_loss = torch.stack(losses).mean()
+            total_loss.backward()
+            opt.step()
+            step_losses.append(round(float(total_loss.detach().item()), 6))
+
+        weights_path: str | None = None
+        config_path: str | None = None
+        if output_dir is not None:
+            w_path, c_path = _export_lora_adapter_bundle(
+                module,
+                Path(output_dir),
+                model_id=plan.resolved_base_model,
+                adapter_name=f"quadforge_{track_id}",
+                lora_rank=plan.recipe.lora_rank,
+                lora_alpha=plan.recipe.lora_alpha,
+                target_modules=plan.recipe.target_modules,
+            )
+            weights_path = str(w_path)
+            config_path = str(c_path)
+
+        return QuadForgeTrackTrainResult(
+            plan=plan,
+            injected_layers=injected,
+            trainable_params=sum(int(p.numel()) for p in trainable),
+            step_losses=tuple(step_losses),
+            adapter_weights_path=weights_path,
+            adapter_config_path=config_path,
         )

@@ -364,6 +364,7 @@ class VRAMBudgetManager:
         fragmentation_limit_switches: int = 3,
         allocated_vram_probe: Callable[[], float] | None = None,
         cuda_cleanup_hook: Callable[[], None] | None = None,
+        on_evict: Callable[[str], None] | None = None,
     ) -> None:
         if max_vram_gb <= 0:
             raise ValueError("max_vram_gb must be positive")
@@ -374,6 +375,7 @@ class VRAMBudgetManager:
         self.fragmentation_limit_switches = int(fragmentation_limit_switches)
         self._allocated_vram_probe = allocated_vram_probe
         self._cuda_cleanup_hook = cuda_cleanup_hook or self._default_cuda_cleanup
+        self._on_evict = on_evict
 
         self._lock = threading.Lock()
         self._vram_slots: OrderedDict[str, LoadedModelSlot] = OrderedDict()
@@ -519,6 +521,8 @@ class VRAMBudgetManager:
     def _evict_from_vram_locked(self, model_id: str) -> None:
         slot = self._vram_slots.pop(model_id)
         del slot.handle
+        if self._on_evict is not None:
+            self._on_evict(model_id)
         self._eviction_count += 1
         self._cuda_cleanup_hook()
 

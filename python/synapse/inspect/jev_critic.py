@@ -710,6 +710,7 @@ class VisualJevCritic:
             raise ValueError("calibration_temperature must be a positive finite float")
         self._transport = transport
         self._tc = float(calibration_temperature)
+        self._calibration_profile: CalibrationProfileV1 | None = calibration_profile
         self._probe_temperatures: dict[str, float] = {}
         if calibration_profile is not None:
             for k, t_val in calibration_profile.probe_temperatures.items():

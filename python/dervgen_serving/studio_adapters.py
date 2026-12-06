@@ -107,6 +107,18 @@ _RECON_MODEL_SPECS: dict[str, ReconModelRunnerSpec] = {
         pipeline_attr="inference",
         env_worker_var="DERVGEN_RECON_WORKER_DUST3R_SAM2",
     ),
+    "composable_human": ReconModelRunnerSpec(
+        model_id="composable_human",
+        native_module="composable_human.pipelines",
+        pipeline_attr="ComposableHumanPipeline",
+        env_worker_var="DERVGEN_RECON_WORKER_COMPOSABLE_HUMAN",
+    ),
+    "mv_adapter_iclight": ReconModelRunnerSpec(
+        model_id="mv_adapter_iclight",
+        native_module="mvadapter.pipelines.pipeline_mvadapter_i2mv_sdxl",
+        pipeline_attr="MVAdapterI2MVSDXLPipeline",
+        env_worker_var="DERVGEN_RECON_WORKER_MV_ADAPTER_ICLIGHT",
+    ),
 }
 
 
@@ -252,7 +264,12 @@ def _invoke_native_3d_package(
     params: dict[str, Any],
 ) -> dict[str, Any]:
     """Invoke a real installed native 3D model Python package (TRELLIS/Hunyuan3D/TripoSG/etc.)."""
-    torch = importlib.import_module("torch")
+    try:
+        torch = importlib.import_module("torch")
+    except ImportError as exc:
+        raise Real3DRuntimeUnavailableError(
+            f"{Real3DRuntimeUnavailableError.error_code}: PyTorch unavailable for native 3D package '{spec.model_id}'"
+        ) from exc
     device, dtype = _select_cuda_device_and_dtype(torch)
     mod = importlib.import_module(spec.native_module)
     pipeline_cls = getattr(mod, spec.pipeline_attr, None)
@@ -520,7 +537,7 @@ class Base3DModelAdapter(BaseServingAdapter):
     ) -> None:
         super().__init__(cas_dir=cas_dir, allow_mock=allow_mock, runner=runner)
         if strict_real_3d is None:
-            self._strict_real_3d = os.environ.get("DERVGEN_STRICT_REAL_3D", "0") == "1"
+            self._strict_real_3d = os.environ.get("DERVGEN_STRICT_REAL_3D", "1") == "1"
         else:
             self._strict_real_3d = bool(strict_real_3d)
 

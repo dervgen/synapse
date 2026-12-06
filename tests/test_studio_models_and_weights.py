@@ -79,7 +79,7 @@ class TestStudioModelsAndWeights(unittest.TestCase):
             assert isinstance(adp, Base3DModelAdapter)
             out = adp._infer_torch(
                 {"prompt": "sci-fi helmet"},
-                {"seed": 42},
+                {"seed": 42, "strict_real_3d": False},
                 model_dir / "weights.npz",
             )
             verts = decode_ndarray(out["vertices"])
