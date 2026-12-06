@@ -45,11 +45,19 @@ from synapse.metrics.image_quality import (
     validate_output_non_degenerate,
 )
 from synapse.metrics.motion_fidelity import (
+    SMPL22_REGION_INDICES,
     MotionFidelityReport,
+    check_retarget_orientation_sanity,
     compute_acceleration_jitter,
     compute_cross_renderer_parity,
+    compute_gait_phase_correlation,
+    compute_joint_geodesic_error_deg,
+    compute_motion_composite_score,
     compute_mpjpe_and_pa_mpjpe,
+    compute_mpjpe_pelvis_rigid,
+    compute_per_region_pa_mpjpe,
     compute_reprojection_pck,
+    compute_swing_lift_preservation,
     evaluate_motion_fidelity,
     project_joints_to_2d,
 )
@@ -111,6 +119,8 @@ __all__ = [
     "METRIC_ALIASES",
     "RSI_PROMOTION",
     "RSI_PROMOTION_TARGET",
+    # motion_fidelity
+    "SMPL22_REGION_INDICES",
     "TRACK_A_ASSET",
     "TRACK_B_VIDEO",
     "FVDResult",
@@ -118,7 +128,6 @@ __all__ = [
     "GateProfileName",
     "GateVerdict",
     "GateViolation",
-    # motion_fidelity
     "MotionFidelityReport",
     # attribution (PLAN-0160 PR-160-10)
     "TriDomainAttributionResult",
@@ -134,6 +143,7 @@ __all__ = [
     # rigging (PLAN-0141 PR-141-05)
     "canonicalize_humanoid_bone_name",
     "chamfer_mm",
+    "check_retarget_orientation_sanity",
     "ciede2000",
     "compare_hdr_frames",
     "compute_acceleration_jitter",
@@ -142,9 +152,15 @@ __all__ = [
     # edge_flow (PLAN-0141 PR-141-05)
     "compute_edge_flow_cosine",
     "compute_fvd_from_videos",
+    "compute_gait_phase_correlation",
+    "compute_joint_geodesic_error_deg",
+    "compute_motion_composite_score",
     "compute_mpjpe_and_pa_mpjpe",
+    "compute_mpjpe_pelvis_rigid",
+    "compute_per_region_pa_mpjpe",
     "compute_reprojection_pck",
     "compute_surface_reconstruction_metrics",
+    "compute_swing_lift_preservation",
     # fgpp_fidelity
     "depth_rmse_m",
     # perceptual
