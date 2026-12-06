@@ -521,3 +521,153 @@ def test_real_fulgur_michelle_glb_retarget_and_dual_export_if_present(tmp_path: 
     )
     val = validate_usd_package(usda, strict=True)
     assert val.valid and val.has_usd_skel
+
+
+def test_retarget_neg_z_facing_armature_rig_preserves_downward_arms_and_facing(
+    tmp_path: Path,
+) -> None:
+    """Regression for Soldier.glb (-Z rest facing + -90deg X Armature): arms must hang DOWN, not flip overhead."""
+    from synapse.recon.motion_extract import (
+        SMPL22_JOINT_NAMES,
+        SMPL22_PARENTS,
+        SMPL22_REST_LOCAL_POSITIONS_M,
+    )
+    from synapse.recon.retargeting import SkeletonRigSpec
+
+    vid = _create_dummy_video_npy(tmp_path / "walk.npy", num_frames=12)
+    ext = extract_video_motion(vid, config=MotionExtractionConfig(allow_mock=True))
+
+    # Build a -Z facing T-pose target rig (180-deg yaw rotated around Y vs SMPL-22 +Z rest pose,
+    # matching Mixamo Soldier.glb where left_hip is -X and right_hip is +X).
+    rest_neg_z = np.asarray(SMPL22_REST_LOCAL_POSITIONS_M, dtype=np.float32).copy()
+    rest_neg_z[:, 0] = -rest_neg_z[:, 0]
+    rest_neg_z[:, 2] = -rest_neg_z[:, 2]
+    rest_rots = np.zeros((len(SMPL22_JOINT_NAMES), 4), dtype=np.float32)
+    # Give root a non-identity rest rotation (e.g. rotated Y-180) to mirror Armature-composed Soldier rig
+    rest_rots[:, 3] = 1.0
+    neg_z_rig = SkeletonRigSpec(
+        convention="mixamo_neg_z_test",
+        joint_names=SMPL22_JOINT_NAMES,
+        parent_indices=SMPL22_PARENTS,
+        rest_local_positions=rest_neg_z,
+        rest_local_rotations_xyzw=rest_rots,
+        armature_scale=0.01,
+        armature_rotation_xyzw=(-math.sqrt(0.5), 0.0, 0.0, math.sqrt(0.5)),
+    )
+
+    rt = retarget_motion_to_rig(
+        ext.kinematics,
+        neg_z_rig,
+        config=RetargetConfig(smooth_sigma_frames=0.0, apply_zero_slip_ik=False),
+    )
+    assert abs(abs(float(rt.telemetry["rest_facing_alignment_deg"])) - 180.0) < 1e-2
+
+    # In oracle walk motion, both upper arms hang DOWNWARD (-Y relative to shoulders).
+    # Before the canonical facing-alignment fix, -Z rigs flipped both arms UPWARD (+Y overhead).
+    jp = rt.kinematics.joint_positions
+    l_sh = SMPL22_JOINT_NAMES.index("left_shoulder")
+    r_sh = SMPL22_JOINT_NAMES.index("right_shoulder")
+    l_el = SMPL22_JOINT_NAMES.index("left_elbow")
+    r_el = SMPL22_JOINT_NAMES.index("right_elbow")
+    l_hip = SMPL22_JOINT_NAMES.index("left_hip")
+    r_hip = SMPL22_JOINT_NAMES.index("right_hip")
+
+    assert float(np.mean(jp[:, l_el, 1] - jp[:, l_sh, 1])) < -0.15
+    assert float(np.mean(jp[:, r_el, 1] - jp[:, r_sh, 1])) < -0.15
+
+    # Retargeted character facing (left_hip - right_hip) x +Y must align with source facing (+Z)!
+    tgt_fwd = np.cross(jp[0, l_hip] - jp[0, r_hip], np.array([0.0, 1.0, 0.0]))
+    src_fwd = np.cross(
+        ext.kinematics.joint_positions[0, l_hip] - ext.kinematics.joint_positions[0, r_hip],
+        np.array([0.0, 1.0, 0.0]),
+    )
+    cos_fwd = float(
+        np.dot(tgt_fwd, src_fwd) / max(np.linalg.norm(tgt_fwd) * np.linalg.norm(src_fwd), 1e-8)
+    )
+    assert cos_fwd > 0.98
+    assert rt.max_bone_length_drift_m < 1e-4
+
+
+def test_zero_slip_ik_preserves_unpinned_and_swing_phase_trajectories() -> None:
+    """Regression: solve_zero_slip_ik must not Laplacian-flatten unpinned or mid-swing foot arcs."""
+    from synapse.recon.kinematics import solve_zero_slip_ik
+
+    # Case 1: Zero stance frames (all feet elevated & zero contacts) -> exact identity preservation
+    n_f = 40
+    pos = np.zeros((n_f, 11, 3), dtype=np.float64)
+    for f in range(n_f):
+        phase = 2.0 * math.pi * f / 20.0
+        pos[f, 0] = [0.0, 1.05, 0.03 * f]
+        pos[f, 1] = [-0.10, 1.00, 0.03 * f]
+        pos[f, 4] = [-0.10, 0.58, 0.03 * f + 0.06 * math.sin(phase)]
+        pos[f, 7] = [-0.10, 0.22 + 0.12 * abs(math.sin(phase)), 0.03 * f + 0.15 * math.sin(phase)]
+        pos[f, 2] = [0.10, 1.00, 0.03 * f]
+        pos[f, 5] = [0.10, 0.58, 0.03 * f - 0.06 * math.sin(phase)]
+        pos[f, 8] = [0.10, 0.22 + 0.12 * abs(math.cos(phase)), 0.03 * f - 0.15 * math.sin(phase)]
+    zero_contacts = np.zeros((n_f, 2), dtype=np.float32)
+    solved_unpinned = solve_zero_slip_ik(
+        {"joint_positions": pos},
+        zero_contacts,
+        fps=30.0,
+        backend="python",
+    )
+    assert solved_unpinned["telemetry"]["stance_frames"] == 0
+    assert float(np.max(np.abs(solved_unpinned["joint_positions"] - pos))) < 1e-10
+
+    # Case 2: Alternating stance (0..14, 30..44) + 15-frame swing (15..29) with 15cm lift -> preserve lift!
+    n_walk = 45
+    wpos = np.zeros((n_walk, 9, 3), dtype=np.float64)
+    wcontacts = np.zeros((n_walk, 2), dtype=np.float32)
+    wcontacts[:15, 0] = 1.0
+    wcontacts[30:, 0] = 1.0
+    l1 = 0.45
+    for f in range(n_walk):
+        z_hip = 0.015 * f
+        wpos[f, 0] = [0.0, 0.88, z_hip]
+        wpos[f, 1] = [-0.10, 0.86, z_hip]
+        wpos[f, 2] = [0.10, 0.86, z_hip]
+        if f < 15:
+            ank_l = np.array([-0.10, 0.02, 0.0], dtype=np.float64)
+        elif f < 30:
+            u = (f - 15) / 14.0
+            ank_l = np.array(
+                [-0.10, 0.02 + 0.15 * math.sin(u * math.pi), 0.60 * u], dtype=np.float64
+            )
+        else:
+            ank_l = np.array([-0.10, 0.02, 0.60], dtype=np.float64)
+        # Consistent bent knee for left leg
+        mid = 0.5 * (wpos[f, 1] + ank_l)
+        hd = min(l1 - 1e-4, 0.5 * float(np.linalg.norm(ank_l - wpos[f, 1])))
+        bend = math.sqrt(max(0.0, l1 * l1 - hd * hd))
+        wpos[f, 4] = mid + np.array([0.0, 0.0, bend], dtype=np.float64)
+        wpos[f, 7] = ank_l
+        # Right leg elevated off ground (not under test)
+        wpos[f, 5] = [0.10, 0.48, z_hip]
+        wpos[f, 8] = [0.10, 0.18, z_hip]
+    solved_walk = solve_zero_slip_ik(
+        {"joint_positions": wpos},
+        wcontacts,
+        fps=30.0,
+        backend="python",
+    )
+    swing_peak_y = float(np.max(solved_walk["joint_positions"][15:30, 7, 1]))
+    assert (
+        swing_peak_y >= 0.155
+    )  # Must preserve >= 90% of true 0.17m peak lift (old 96-iter dropped to 0.06m)
+
+
+def test_gvhmr_worker_extracts_nested_static_conf_logits() -> None:
+    """Verify gvhmr_worker resolves static_conf_logits from both top-level and net_outputs."""
+    import importlib.util
+
+    worker_path = Path(__file__).resolve().parents[1] / "scripts" / "workers" / "gvhmr_worker.py"
+    spec = importlib.util.spec_from_file_location("gvhmr_worker_mod", worker_path)
+    assert spec is not None and spec.loader is not None
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+
+    logits_nested = np.ones((1, 10, 6), dtype=np.float32) * 2.5
+    arr = mod._extract_static_conf_logits({"net_outputs": {"static_conf_logits": logits_nested}})
+    assert arr is not None
+    assert arr.shape == (10, 6)
+    assert float(arr[0, 0]) == pytest.approx(2.5)

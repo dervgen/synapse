@@ -273,6 +273,102 @@ def _q_conj(q: np.ndarray) -> np.ndarray:
     return out
 
 
+def _q_rot_vec(q_xyzw: np.ndarray, v: np.ndarray) -> np.ndarray:
+    """Rotate 3-vector *v* by unit quaternion ``(x, y, z, w)``."""
+    qv = np.asarray(q_xyzw[:3], dtype=np.float64)
+    qw = float(q_xyzw[3])
+    vv = np.asarray(v, dtype=np.float64)
+    t_v = 2.0 * np.cross(qv, vv)
+    return vv + qw * t_v + np.cross(qv, t_v)
+
+
+def _quat_yaw_xyzw(angle_rad: float) -> np.ndarray:
+    """Unit quaternion ``(x, y, z, w)`` for right-handed Y-up yaw rotation."""
+    half = 0.5 * float(angle_rad)
+    return np.array([0.0, math.sin(half), 0.0, math.cos(half)], dtype=np.float64)
+
+
+def _compute_world_rest_positions(
+    parent_indices: list[int] | tuple[int, ...],
+    rest_local_positions: np.ndarray,
+    rest_local_rotations_xyzw: np.ndarray | None = None,
+) -> np.ndarray:
+    """Compute world-space rest joint positions ``(J, 3)`` respecting parent rest rotations."""
+    j_count = len(parent_indices)
+    if rest_local_rotations_xyzw is None:
+        rots = np.zeros((j_count, 4), dtype=np.float64)
+        rots[:, 3] = 1.0
+    else:
+        rots = np.asarray(rest_local_rotations_xyzw, dtype=np.float64)
+    world_r = _compute_world_rest_rotations(parent_indices, rots)
+    w_pos = np.zeros((j_count, 3), dtype=np.float64)
+    done = [False] * j_count
+
+    def _wp(j: int, depth: int = 0) -> np.ndarray:
+        if done[j] or depth > j_count:
+            return np.asarray(w_pos[j], dtype=np.float64)
+        p = int(parent_indices[j])
+        lp = np.asarray(rest_local_positions[j], dtype=np.float64)
+        w_pos[j] = lp if p < 0 else (_wp(p, depth + 1) + _q_rot_vec(world_r[p], lp))
+        done[j] = True
+        return np.asarray(w_pos[j], dtype=np.float64)
+
+    for j in range(j_count):
+        _wp(j)
+    return w_pos
+
+
+def _estimate_rest_forward_yaw(
+    joint_names: list[str] | tuple[str, ...],
+    parent_indices: list[int] | tuple[int, ...],
+    rest_local_positions: np.ndarray,
+    rest_local_rotations_xyzw: np.ndarray | None = None,
+) -> float | None:
+    """Estimate character rest-pose horizontal forward yaw (radians; ``+Z`` = 0, ``-Z`` = ±pi).
+
+    Uses bilateral ``(left - right) x +Y`` from hips and shoulders in Y-up world rest space
+    so retargeting automatically aligns rigs whose bind pose faces ``-Z`` (e.g. Mixamo
+    ``Soldier.glb``) or ``±X`` onto canonical ``+Z`` SMPL source space.
+    """
+    norm_map = {normalize_bone_name(n): i for i, n in enumerate(joint_names)}
+
+    def _find(canon_key: str) -> int | None:
+        cands = (normalize_bone_name(canon_key), *SMPL22_CANONICAL_ALIASES[canon_key])
+        for al in cands:
+            if al in norm_map:
+                return norm_map[al]
+        return None
+
+    w_pos = _compute_world_rest_positions(
+        parent_indices, rest_local_positions, rest_local_rotations_xyzw
+    )
+    up = np.array([0.0, 1.0, 0.0], dtype=np.float64)
+    fwd_accum = np.zeros(3, dtype=np.float64)
+    pair_count = 0
+    for left_k, right_k in (("left_hip", "right_hip"), ("left_shoulder", "right_shoulder")):
+        il = _find(left_k)
+        ir = _find(right_k)
+        if il is None or ir is None:
+            continue
+        v_left = w_pos[il] - w_pos[ir]
+        v_left[1] = 0.0
+        n_left = float(np.linalg.norm(v_left))
+        if n_left > 0.04:
+            fwd_i = np.cross(v_left / n_left, up)
+            fwd_i[1] = 0.0
+            n_fwd = float(np.linalg.norm(fwd_i))
+            if n_fwd > 1e-4:
+                fwd_accum += fwd_i / n_fwd
+                pair_count += 1
+    if pair_count == 0:
+        return None
+    n_tot = float(np.linalg.norm(fwd_accum))
+    if n_tot < 1e-4:
+        return None
+    fwd = fwd_accum / n_tot
+    return float(math.atan2(float(fwd[0]), float(fwd[2])))
+
+
 def _q_log_so3(q: np.ndarray) -> np.ndarray:
     """Log map from unit quaternion ``(..., 4)`` (xyzw) to axis-angle ``(..., 3)``."""
     qn = _q_norm(np.asarray(q, dtype=np.float64))
@@ -424,41 +520,30 @@ def _estimate_leg_length(
     joint_names: list[str] | tuple[str, ...],
     parent_indices: list[int] | tuple[int, ...],
     rest_local_positions: np.ndarray,
+    rest_local_rotations_xyzw: np.ndarray | None = None,
 ) -> float:
     """Estimate nominal single-leg length (hip->knee + knee->ankle) in metres."""
     norm_map = {normalize_bone_name(n): i for i, n in enumerate(joint_names)}
 
-    def _find(aliases: tuple[str, ...]) -> int | None:
-        for al in aliases:
+    def _find(canon_key: str) -> int | None:
+        cands = (normalize_bone_name(canon_key), *SMPL22_CANONICAL_ALIASES[canon_key])
+        for al in cands:
             if al in norm_map:
                 return norm_map[al]
         return None
 
-    # Compute world rest positions for leg joints
-    j_count = len(joint_names)
-    w_pos = np.zeros((j_count, 3), dtype=np.float64)
-    done = [False] * j_count
-
-    def _wp(j: int, depth: int = 0) -> np.ndarray:
-        if done[j] or depth > j_count:
-            return np.asarray(w_pos[j], dtype=np.float64)
-        p = int(parent_indices[j])
-        lp = np.asarray(rest_local_positions[j], dtype=np.float64)
-        w_pos[j] = lp if p < 0 else (_wp(p, depth + 1) + lp)
-        done[j] = True
-        return np.asarray(w_pos[j], dtype=np.float64)
-
-    for j in range(j_count):
-        _wp(j)
+    w_pos = _compute_world_rest_positions(
+        parent_indices, rest_local_positions, rest_local_rotations_xyzw
+    )
 
     lengths: list[float] = []
     for hip_k, knee_k, ankle_k in (
         ("left_hip", "left_knee", "left_ankle"),
         ("right_hip", "right_knee", "right_ankle"),
     ):
-        ih = _find(SMPL22_CANONICAL_ALIASES[hip_k])
-        ik = _find(SMPL22_CANONICAL_ALIASES[knee_k])
-        ia = _find(SMPL22_CANONICAL_ALIASES[ankle_k])
+        ih = _find(hip_k)
+        ik = _find(knee_k)
+        ia = _find(ankle_k)
         if ih is not None and ik is not None and ia is not None:
             l1 = float(np.linalg.norm(w_pos[ik] - w_pos[ih]))
             l2 = float(np.linalg.norm(w_pos[ia] - w_pos[ik]))
@@ -501,6 +586,37 @@ def retarget_motion_to_rig(
     tgt_parents = list(target_rig.parent_indices)
     tgt_w_rest = _compute_world_rest_rotations(tgt_parents, target_rig.rest_local_rotations_xyzw)
 
+    # Align target rest-pose facing yaw onto source rest-pose facing yaw (+Z for SMPL-22).
+    # Without this canonical alignment, rigs whose rest pose faces -Z (e.g. Soldier.glb)
+    # experience 180-deg yaw inversion and overhead arm flips when applying SMPL world deltas.
+    src_rest_yaw = (
+        _estimate_rest_forward_yaw(
+            source.joint_names, src_parents, source.rest_local_positions, src_rest_rot
+        )
+        if source.rest_local_positions is not None
+        else 0.0
+    )
+    tgt_rest_yaw = _estimate_rest_forward_yaw(
+        target_rig.joint_names,
+        tgt_parents,
+        target_rig.rest_local_positions,
+        target_rig.rest_local_rotations_xyzw,
+    )
+    align_yaw = (
+        math.atan2(
+            math.sin((src_rest_yaw if src_rest_yaw is not None else 0.0) - tgt_rest_yaw),
+            math.cos((src_rest_yaw if src_rest_yaw is not None else 0.0) - tgt_rest_yaw),
+        )
+        if tgt_rest_yaw is not None
+        else 0.0
+    )
+    q_align_inv = (
+        _quat_yaw_xyzw(align_yaw)
+        if abs(align_yaw) > 1e-4
+        else np.array([0.0, 0.0, 0.0, 1.0], dtype=np.float64)
+    )
+    tgt_w_rest_aligned = _q_norm(_q_mul(q_align_inv[None, :], tgt_w_rest))
+
     tgt_to_src = _build_source_to_target_map(source.joint_names, target_rig.joint_names)
     mapped_names = {
         target_rig.joint_names[t_i]: source.joint_names[s_i] for t_i, s_i in tgt_to_src.items()
@@ -534,7 +650,7 @@ def retarget_motion_to_rig(
             else:
                 delta_w = np.array([0.0, 0.0, 0.0, 1.0], dtype=np.float64)
             tgt_delta_by_j[j] = delta_w
-            tgt_w_rot[f, j] = _q_norm(_q_mul(delta_w, tgt_w_rest[j]))
+            tgt_w_rot[f, j] = _q_norm(_q_mul(delta_w, tgt_w_rest_aligned[j]))
             if p < 0:
                 tgt_local_rot[f, j] = tgt_w_rot[f, j]
             else:
@@ -550,12 +666,17 @@ def retarget_motion_to_rig(
 
     # Proportion-aware root translation scaling
     src_leg = (
-        _estimate_leg_length(source.joint_names, src_parents, source.rest_local_positions)
+        _estimate_leg_length(
+            source.joint_names, src_parents, source.rest_local_positions, src_rest_rot
+        )
         if source.rest_local_positions is not None
         else 0.81
     )
     tgt_leg = _estimate_leg_length(
-        target_rig.joint_names, tgt_parents, target_rig.rest_local_positions
+        target_rig.joint_names,
+        tgt_parents,
+        target_rig.rest_local_positions,
+        target_rig.rest_local_rotations_xyzw,
     )
     leg_ratio = (
         float(np.clip(tgt_leg / max(src_leg, 0.1), 0.4, 2.5))
@@ -633,6 +754,7 @@ def retarget_motion_to_rig(
             "mapped_joint_count": len(mapped_names),
             "target_joint_count": tgt_j,
             "leg_scale_ratio": round(leg_ratio, 4),
+            "rest_facing_alignment_deg": round(math.degrees(align_yaw), 2),
             "max_bone_length_drift_m": round(max_drift, 6),
             "clamped_foot_slip_cm_s": round(out_kin.clamped_foot_slip_cm_s, 4),
         },

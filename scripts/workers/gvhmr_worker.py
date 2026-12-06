@@ -45,6 +45,138 @@ def _axis_angle_to_quat_xyzw(aa: np.ndarray) -> np.ndarray:
     return np.asarray(q / np.maximum(norms, 1e-12), dtype=np.float32)
 
 
+def _find_smplx_model_root() -> Path | None:
+    """Locate staged SMPL-X body_models root directory if available."""
+    candidates: list[Path] = []
+    env_dir = os.environ.get("SYNAPSE_SMPLX_MODEL_DIR", "").strip()
+    if env_dir:
+        candidates.append(Path(env_dir))
+    gvhmr_repo = Path(os.environ.get("GVHMR_REPO_DIR", "/content/GVHMR"))
+    candidates.append(gvhmr_repo / "inputs" / "checkpoints" / "body_models")
+    ckpt_dir = os.environ.get("GVHMR_CKPT_DIR", "").strip()
+    if ckpt_dir:
+        candidates.append(Path(ckpt_dir) / "body_models")
+
+    for root in candidates:
+        if (root / "smplx" / "SMPLX_NEUTRAL.npz").is_file() or (
+            root / "smplx" / "SMPLX_NEUTRAL.pkl"
+        ).is_file():
+            return root
+        if (root / "SMPLX_NEUTRAL.npz").is_file() or (root / "SMPLX_NEUTRAL.pkl").is_file():
+            return root.parent
+    return None
+
+
+def _evaluate_smplx_joints_and_rest(
+    body_pose: np.ndarray,
+    global_orient: np.ndarray,
+    transl: np.ndarray,
+    betas_raw: np.ndarray | None,
+    smpl22_parents: tuple[int, ...],
+) -> tuple[np.ndarray, np.ndarray] | None:
+    """Evaluate real SMPL-X J_regressor world joints ``(T, 22, 3)`` and subject T-pose rest offsets."""
+    bm_root = _find_smplx_model_root()
+    if bm_root is None:
+        return None
+    try:
+        import smplx  # type: ignore[import-not-found]
+        import torch  # type: ignore[import-not-found]
+    except Exception:
+        return None
+
+    t_count = int(body_pose.shape[0])
+    bp = body_pose.reshape(t_count, -1)[:, :63].astype(np.float32)
+    go = global_orient.reshape(t_count, 3).astype(np.float32)
+    tr = transl.reshape(t_count, 3).astype(np.float32)
+    if betas_raw is not None:
+        b_arr = np.asarray(betas_raw, dtype=np.float32)
+        if b_arr.ndim == 1:
+            b_t = np.repeat(b_arr[:10][None, :], t_count, axis=0)
+        elif b_arr.shape[0] == 1:
+            b_t = np.repeat(b_arr[:, :10], t_count, axis=0)
+        else:
+            b_t = b_arr[:t_count, :10]
+    else:
+        b_t = np.zeros((t_count, 10), dtype=np.float32)
+    if b_t.shape[1] < 10:
+        b_t = np.pad(b_t, ((0, 0), (0, 10 - b_t.shape[1])))
+
+    smplx_file = bm_root / "smplx" / "SMPLX_NEUTRAL.npz"
+    if not smplx_file.is_file():
+        smplx_file = bm_root / "smplx" / "SMPLX_NEUTRAL.pkl"
+    if not smplx_file.is_file():
+        return None
+
+    try:
+        layer = smplx.SMPLX(
+            model_path=str(smplx_file),
+            gender="neutral",
+            num_betas=10,
+            use_pca=False,
+            flat_hand_mean=True,
+        )
+        with torch.no_grad():
+            out = layer(
+                global_orient=torch.from_numpy(go),
+                body_pose=torch.from_numpy(bp),
+                transl=torch.from_numpy(tr),
+                betas=torch.from_numpy(b_t),
+                left_hand_pose=torch.zeros((t_count, 45), dtype=torch.float32),
+                right_hand_pose=torch.zeros((t_count, 45), dtype=torch.float32),
+                jaw_pose=torch.zeros((t_count, 3), dtype=torch.float32),
+                leye_pose=torch.zeros((t_count, 3), dtype=torch.float32),
+                reye_pose=torch.zeros((t_count, 3), dtype=torch.float32),
+                expression=torch.zeros((t_count, 10), dtype=torch.float32),
+            )
+            jpos = np.asarray(out.joints[:, :22, :].detach().cpu().numpy(), dtype=np.float32)
+
+            # Evaluate zero-pose T-pose with mean subject betas for exact rest_local_positions
+            b_mean = np.mean(b_t, axis=0, keepdims=True).astype(np.float32)
+            out0 = layer(
+                global_orient=torch.zeros((1, 3), dtype=torch.float32),
+                body_pose=torch.zeros((1, 63), dtype=torch.float32),
+                transl=torch.zeros((1, 3), dtype=torch.float32),
+                betas=torch.from_numpy(b_mean),
+                left_hand_pose=torch.zeros((1, 45), dtype=torch.float32),
+                right_hand_pose=torch.zeros((1, 45), dtype=torch.float32),
+                jaw_pose=torch.zeros((1, 3), dtype=torch.float32),
+                leye_pose=torch.zeros((1, 3), dtype=torch.float32),
+                reye_pose=torch.zeros((1, 3), dtype=torch.float32),
+                expression=torch.zeros((1, 10), dtype=torch.float32),
+            )
+            tpose = np.asarray(out0.joints[0, :22, :].detach().cpu().numpy(), dtype=np.float32)
+    except Exception:
+        return None
+
+    if jpos.shape != (t_count, 22, 3) or not bool(np.all(np.isfinite(jpos))):
+        return None
+
+    rest = np.zeros((22, 3), dtype=np.float32)
+    floor_y = float(min(tpose[10, 1], tpose[11, 1], tpose[7, 1], tpose[8, 1]))
+    rest[0] = np.array([0.0, float(tpose[0, 1] - floor_y), 0.0], dtype=np.float32)
+    for j in range(1, 22):
+        rest[j] = (tpose[j] - tpose[smpl22_parents[j]]).astype(np.float32)
+    return jpos, rest
+
+
+def _extract_static_conf_logits(data: dict[str, Any]) -> np.ndarray | None:
+    """Resolve GVHMR static foot-contact logits from top-level or nested ``net_outputs``."""
+    raw = data.get("static_conf_logits")
+    if raw is None and isinstance(data.get("net_outputs"), dict):
+        net_out = data["net_outputs"]
+        raw = net_out.get("static_conf_logits")
+        if raw is None:
+            raw = net_out.get("pred_static_conf_logits")
+    if raw is None:
+        return None
+    arr = np.asarray(
+        raw.detach().cpu().numpy() if hasattr(raw, "detach") else raw, dtype=np.float64
+    )
+    if arr.ndim == 3 and arr.shape[0] == 1:
+        arr = arr[0]
+    return arr
+
+
 def _convert_gvhmr_pt_to_synapse(
     hmr_pt_path: Path,
     out_motion_npz: Path,
@@ -55,7 +187,7 @@ def _convert_gvhmr_pt_to_synapse(
     height: int,
 ) -> dict[str, Any]:
     """Convert GVHMR ``hmr4d_results.pt`` into Synapse Y-up ``motion.npz`` & ``camera_trajectory.json``."""
-    import torch  # type: ignore[import-not-found]
+    import torch
     from synapse.recon.motion_extract import (
         SMPL22_JOINT_NAMES,
         SMPL22_PARENTS,
@@ -75,10 +207,19 @@ def _convert_gvhmr_pt_to_synapse(
     )
     transl = np.asarray(smpl_global["transl"].detach().cpu().numpy(), dtype=np.float64)
     betas_raw = smpl_global.get("betas")
-    betas = (
-        np.asarray(betas_raw.detach().cpu().numpy(), dtype=np.float32).reshape(-1)[:10]
+    betas_np = (
+        np.asarray(betas_raw.detach().cpu().numpy(), dtype=np.float32)
         if betas_raw is not None
-        else np.zeros((10,), dtype=np.float32)
+        else None
+    )
+    betas = (
+        np.mean(betas_np.reshape(-1, betas_np.shape[-1]), axis=0)[:10].astype(np.float32)
+        if betas_np is not None and betas_np.ndim >= 2
+        else (
+            betas_np.reshape(-1)[:10].astype(np.float32)
+            if betas_np is not None
+            else np.zeros((10,), dtype=np.float32)
+        )
     )
 
     t_count = int(body_pose.shape[0])
@@ -89,26 +230,38 @@ def _convert_gvhmr_pt_to_synapse(
     )
     rots_xyzw = _axis_angle_to_quat_xyzw(aa_22)
     rest = np.asarray(SMPL22_REST_LOCAL_POSITIONS_M, dtype=np.float32)
+    joints_source = "nominal_fk"
 
-    # World joint positions via FK (or directly from GVHMR joints_global if present)
+    # Prefer explicit joints_global -> real SMPL-X betas J_regressor -> nominal FK fallback
     if "joints_global" in data:
         jpos = np.asarray(data["joints_global"].detach().cpu().numpy(), dtype=np.float32)[:, :22, :]
         root_t = jpos[:, 0, :].copy()
+        joints_source = "joints_global"
     else:
-        root_t = transl.astype(np.float32)
-        jpos = forward_kinematics_positions(root_t, rots_xyzw, SMPL22_PARENTS, rest)
-
-    # Foot contact probabilities from GVHMR (or velocity-based fallback)
-    if "static_conf_logits" in data:
-        logits = np.asarray(data["static_conf_logits"].detach().cpu().numpy(), dtype=np.float64)
-        probs = 1.0 / (1.0 + np.exp(-np.clip(logits, -20.0, 20.0)))
-        # GVHMR predicts [l_ankle, l_toe, r_ankle, r_toe] or 6 static joints
-        if probs.ndim == 2 and probs.shape[1] >= 4:
-            left_c = np.maximum(probs[:, 0], probs[:, 1])
-            right_c = np.maximum(probs[:, 2], probs[:, 3])
-            foot_contacts = np.stack([left_c, right_c], axis=-1).astype(np.float32)
+        smplx_eval = _evaluate_smplx_joints_and_rest(
+            body_pose, global_orient, transl, betas_np, SMPL22_PARENTS
+        )
+        if smplx_eval is not None:
+            jpos, rest = smplx_eval
+            root_t = jpos[:, 0, :].copy()
+            joints_source = "smplx_betas"
         else:
-            foot_contacts = np.zeros((t_count, 2), dtype=np.float32)
+            root_t = transl.astype(np.float32)
+            jpos = forward_kinematics_positions(root_t, rots_xyzw, SMPL22_PARENTS, rest)
+
+    # Foot contact probabilities from GVHMR (top-level or net_outputs.static_conf_logits)
+    logits = _extract_static_conf_logits(data)
+    if (
+        logits is not None
+        and logits.ndim == 2
+        and logits.shape[0] >= t_count
+        and logits.shape[1] >= 4
+    ):
+        probs = 1.0 / (1.0 + np.exp(-np.clip(logits[:t_count], -20.0, 20.0)))
+        # GVHMR predicts [l_ankle, l_toe, r_ankle, r_toe, ...]
+        left_c = np.maximum(probs[:, 0], probs[:, 1])
+        right_c = np.maximum(probs[:, 2], probs[:, 3])
+        foot_contacts = np.stack([left_c, right_c], axis=-1).astype(np.float32)
     else:
         foot_contacts = np.zeros((t_count, 2), dtype=np.float32)
 
@@ -189,6 +342,8 @@ def _convert_gvhmr_pt_to_synapse(
         "telemetry": {
             "source_pt": str(hmr_pt_path),
             "frame_count": t_count,
+            "joints_source": joints_source,
+            "foot_contact_mean": [round(float(x), 4) for x in foot_contacts.mean(axis=0).tolist()],
             "fx": fx,
             "fy": fy,
         },
