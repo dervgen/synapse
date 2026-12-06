@@ -9,7 +9,7 @@ description = "DervGen GPU container serving adapters and HTTP inference runtime
 requires-python = ">=3.12"
 license = { text = "Apache-2.0" }
 authors = [
-    { name = "sautille-stroke", email = "dev@dervgen.org" },
+    { name = "DervGen", email = "dev@dervgen.org" },
 ]
 dependencies = [
     "numpy>=1.24.0",

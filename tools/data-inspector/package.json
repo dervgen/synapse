@@ -3,6 +3,10 @@
   "version": "0.1.0",
   "description": "Synapse Data Inspector — 3D training data inspection and comparison tool",
   "main": "electron/main.js",
+  "packageManager": "pnpm@9.15.4",
+  "engines": {
+    "node": ">=22.0.0"
+  },
   "scripts": {
     "start": "electron .",
     "test": "node test/test-bundle-loading.js"

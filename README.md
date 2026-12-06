@@ -16,7 +16,7 @@ stale_after: 2027-11-19T00:00:00Z
 ## 1. 核心定位与生态边界
 
 当前 3D 物理渲染（确定性时空几何与辐射度量）与生成式视频扩散模型（潜空间时序分布）存在根本性的表示鸿沟。  
-**`synapse`** 位于 DervGen 生态 **Layer 2**，扮演连接两者的“神经突触”算法与评测层（落实 **RFC 0044** 神经-物理混合工业流水线）：
+**`synapse`** 位于 DervGen 生态 **Layer 2.5**，扮演连接两者的“神经突触”算法与评测层（落实 **RFC 0044** 神经-物理混合工业流水线）：
 
 - **向上承接编排**：作为无状态单步 GPU Worker（消费 **RFC 0039 `JobBundle`**），由 Go 分布式农场 `render-farm` 在 `foundary` 推理容器中按需拉起执行（配合上层 `film-studio` / `grand-studio`），**绝不自建常驻 Python 服务端**；
 - **向下严守契约**：Python 端 `synapse.fgpp` 严格镜像 Layer 0 **`@aether//fgpp`** C++20 线格式 SSOT，与 `fulgur`（Track B 毫秒级光栅）和 `caelum-core`（Track A 物理光追）实现多通道 OpenEXR 2.0 零歧义互通；
@@ -50,9 +50,9 @@ flowchart LR
 
 ## 3. 模块架构与当前就绪状态
 
-> 全系统权威架构设计见 [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)，跨语言线格式与协议规约见 [docs/WIRE_CONTRACTS.md](docs/WIRE_CONTRACTS.md)，历史阶段审计见 [docs/archive/](docs/archive/README.md)，全景实施总计划见 [docs/IMPLEMENTATION_PLAN.md](docs/IMPLEMENTATION_PLAN.md)。在 **`Release v7.0.0`** 基线上，基于 `v6.1.0`（Horizon 14 9 大前沿能力 / **50** 套 `Synapse-Bench` 场景 + Horizon 15 Layer-0 `@aether` C++20 加速桥、`caelum-core` `FGPPBatchSession` 与 `fulgur` 双轨闭环）全面交付 **Horizon 16 / `SYN-RFC-0070`**（M-DPO/Local-DPO/Dense-DPO 离线轨迹、4 层词典序复合奖励、3 阶段 `Flow-GRPO`、Y-Up ZMP + MuJoCo 物理评估、6 大外部 3D 语料、`synapse rl` CLI、`E7` 闭环及 50 场景单调回滚总控），全套 `pytest`、`mypy --strict`、`ruff`、`wire_guard`、`import_dag_guard` 与 Markdown 链接检查全绿。
+> 全系统权威架构设计见 [ARCHITECTURE.md](ARCHITECTURE.md)，跨语言线格式与协议规约见 [docs/WIRE_CONTRACTS.md](docs/WIRE_CONTRACTS.md)，历史阶段审计见 [docs/archive/](docs/archive/README.md)，全景实施总计划见 [docs/IMPLEMENTATION_PLAN.md](docs/IMPLEMENTATION_PLAN.md)。在 **`Release v7.0.1`** 基线上，基于 `v6.1.0`（Horizon 14 9 大前沿能力 / **50** 套 `Synapse-Bench` 场景 + Horizon 15 Layer-0 `@aether` C++20 加速桥、`caelum-core` `FGPPBatchSession` 与 `fulgur` 双轨闭环）全面交付 **Horizon 16 / `SYN-RFC-0070`**（M-DPO/Local-DPO/Dense-DPO 离线轨迹、4 层词典序复合奖励、3 阶段 `Flow-GRPO`、Y-Up ZMP + MuJoCo 物理评估、6 大外部 3D 语料、`synapse rl` CLI、`E7` 闭环及 50 场景单调回滚总控），全套 `pytest`、`mypy --strict`、`ruff`、`wire_guard`、`import_dag_guard` 与 Markdown 链接检查全绿。
 
-| 模块路径 | 核心职责 | 当前状态 (`Release v7.0.0`) | 交付与收口里程碑 |
+| 模块路径 | 核心职责 | 当前状态 (`Release v7.0.1`) | 交付与收口里程碑 |
 | :--- | :--- | :---: | :---: |
 | `python/dervgen_serving/` | 受控于 Go `foundary` 的单卡 GPU 推理侧车（`v0.2.0`，`RFC 0093/0099/0100`）：`VRAMBudgetManager` LRU、10 档 Studio 档案、默认 `strict_real_3d=True` Fail-Closed 与安全输入沙箱 | ✅ 全面就绪 | `RFC-0093/0099/0100`, `PLAN-M74` |
 | `python/synapse/bridge/aether_bridge.py` | Layer 0 `@aether//geo`、`@aether//metrics`、`@aether//color` C++20 原生扩展统一桥接（支持 `scripts/build_native.py` 自动编译与纯 Python Oracle 零依赖回退） | ✅ 全面就绪 | `RFC-0071`, `PR-153..192`, `PR-RU03..RU13` |
@@ -69,6 +69,7 @@ flowchart LR
 | `python/synapse/composite/` | 穿模/闪烁检测、`3D ∪ SAM2` 膨胀掩膜、16px 环带 LAB 与光学增量拉普拉斯金字塔融合 | ✅ 全面就绪 | `PR-10..114`, `PR-137`, `PR-148` |
 | `python/synapse/bridge/` | `foundary` 客户端、HITL 15m 熔断账本与 `vg_bridge` | ✅ 全面就绪 | `PR-12..116`, `PR-139`, `PR-143` |
 | `python/synapse/metrics/` | 四维 16+ 项指标、Hausdorff / Identity 相似度与三级质量门禁档位（`track_b` / `track_a` / `rsi_promotion`） | ✅ 全面就绪 | `PR-13..120`, `PR-144`, `PR-148`, `M65..66` |
+| `python/synapse/models/` | 资产加载、网格解析与 Studio / ARKit-52 / Wearable 共享配置档案 SSOT（`asset.py`, `loader.py`, `profiles.py`） | ✅ 全面就绪 | `RFC-0093`, `PLAN-M74` |
 | `python/synapse/pipeline/` | 无状态 `JobBundleWorker` 容器执行核、`BenchPipelineRunner` 与解耦 Stage 适配器（含 `rl_*` Stage） | ✅ 全面就绪 | `PR-14a..124`, `PR-135`, `PR-144`, `M70` |
 | `python/synapse/training/` | 3D VAE / FGPP 离线潜空间 `WebDataset` 缓存、6 大外部语料接入与 SFT/DPO/M-DPO/Local-DPO/Dense-DPO/GRPO 训练器 | ✅ 全面就绪 | `PR-17..117`, `PR-140`, `M65`, `M69..70` |
 | `python/synapse/inspect/` | Tier 0 几何硬门禁、配准、微距反投、Visual Jev (含 Hi3DEval Ensemble) 与 3D 模型评估报告 | ✅ 全面就绪 | `PR-20..124`, `PR-145`, `PR-150`, `M66` |
@@ -81,9 +82,9 @@ flowchart LR
 ## 4. 文档导航
 
 - **[AGENTS.md](AGENTS.md)**：AI Agent 与开发者行为铁律、测试机器分工与编码规范
-- **[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)**：**全系统权威架构设计总纲（SSOT）**（模块目录树、统一 CLI 语法树、三级门禁阈值表）
+- **[ARCHITECTURE.md](ARCHITECTURE.md)**：**全系统权威架构设计总纲（SSOT）**（Layer 2.5 分层拓扑、模块目录树、统一 CLI 语法树、三级门禁阈值表）
 - **[docs/WIRE_CONTRACTS.md](docs/WIRE_CONTRACTS.md)**：**跨语言线格式与协议规约（SSOT）**（FGPP 15ch EXR 34B/px、JobBundle 退出码、ACEScg 有理软肩、SHM Seqlock）
-- **[docs/IMPLEMENTATION_PLAN.md](docs/IMPLEMENTATION_PLAN.md)**：**全景实施总计划 (`Release v7.0.0`)** 及最新执行蓝图 [PLAN-M65-M70](docs/archive/plans/PLAN-M65-M70-RL-AUGMENTED-LORA-TRAINING.md)
+- **[docs/IMPLEMENTATION_PLAN.md](docs/IMPLEMENTATION_PLAN.md)**：**全景实施总计划 (`Release v7.0.1`)** 及最新执行蓝图 [PLAN-M65-M70](docs/archive/plans/PLAN-M65-M70-RL-AUGMENTED-LORA-TRAINING.md)
 - **[SYN-RFC-0070](docs/SYN-RFC-0070-RL-AUGMENTED-LORA-TRAINING.md)** · [详细设计](docs/DESIGN_RL_AUGMENTED_LORA_TRAINING.md)：RL 增强 3D 模型 LoRA 训练与数据收集框架
 - **[SYN-RFC-0060](docs/SYN-RFC-0060-REAL-VIDEO-TO-3D-DIGITAL-TWIN.md)** · [详细设计](docs/DESIGN_REAL_VIDEO_TO_3D_INVERSE_RENDERING.md)：真实视频逆向 3D 动态数字孪生与联合反演规范
 - **[SYN-RFC-0061](docs/SYN-RFC-0061-LOCAL-REFINEMENT-AND-MULTI-MODEL-FUSION.md)** · [详细设计](docs/DESIGN_LOCAL_REFINEMENT_AND_MULTI_MODEL_FUSION.md) · [ForgeKit 工具链](docs/DESIGN_FORGEKIT_ANATOMICAL_REFINE_TOOLING.md)：局部解剖智能修正、多模型融合与手术刀缝合
@@ -96,17 +97,19 @@ flowchart LR
 ## 5. 快速上手
 
 ```bash
-# 1. 安装开发环境 (含图像、指标与网格扩展)
-pip install -e ".[dev,image,metrics,mesh]"
+# 1. 使用 uv 安装锁定的开发环境 (Python 3.12 + uv SSOT，含图像、指标与网格扩展)
+uv sync --extra dev --extra image --extra metrics --extra mesh
+# 或可编辑安装: uv pip install -e ".[dev,image,metrics,mesh]"
 
 # 2. 编译原生几何核 (委托 @aether//geo)
-python scripts/build_native.py
+just build-native          # 等价于 python3 scripts/build_native.py --backend=auto
 
-# 3. 运行极速单测套件
-pytest tests/ -m "not slow" -q
+# 3. 运行静态检查与极速单测套件
+just py-lint               # ruff check + ruff format --check
+just py-test tests/ -m "not slow" -q
 
 # 4. 执行跨引擎基线校验
-python scripts/run_cpu_verification.py
+uv run python scripts/run_cpu_verification.py
 ```
 
 ---

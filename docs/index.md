@@ -11,7 +11,8 @@ status: active
 
 | 文档 | 类型 | 状态 | Tags |
 |---|---|---|---|
-| [ARCHITECTURE.md](ARCHITECTURE.md) | Guide | active | synapse |
+| [../ARCHITECTURE.md](../ARCHITECTURE.md) | Guide | active | synapse, architecture |
+| [ARCHITECTURE.md](ARCHITECTURE.md) | Guide | deprecated | synapse |
 | [archive/audits/AUDIT-POST-HORIZON5-2026-11.md](archive/audits/AUDIT-POST-HORIZON5-2026-11.md) | Guide | active | synapse |
 | [archive/audits/AUDIT-POST-HORIZON6-2026-11.md](archive/audits/AUDIT-POST-HORIZON6-2026-11.md) | Guide | active | synapse |
 | [archive/audits/AUDIT-POST-HORIZON7-2026-11.md](archive/audits/AUDIT-POST-HORIZON7-2026-11.md) | Guide | active | synapse |
@@ -32,7 +33,7 @@ status: active
 | [archive/plans/PLAN-M9-M12-HORIZON3-LANDING.md](archive/plans/PLAN-M9-M12-HORIZON3-LANDING.md) | Guide | active | synapse |
 | [archive/README.md](archive/README.md) | Guide | active | synapse |
 | [archive/REVIEW_3D_EVAL_DELIVERY.md](archive/REVIEW_3D_EVAL_DELIVERY.md) | Guide | active | synapse |
-| [AUDIT_AND_ARCHITECTURE.md](AUDIT_AND_ARCHITECTURE.md) | Guide | active | synapse |
+| [AUDIT_AND_ARCHITECTURE.md](AUDIT_AND_ARCHITECTURE.md) | Guide | deprecated | synapse |
 | [archive/audits/AUDIT-POST-HORIZON9-2026-11.md](archive/audits/AUDIT-POST-HORIZON9-2026-11.md) | Guide | active | synapse |
 | [archive/audits/REVIEW-POST-HORIZON10-2026-11.md](archive/audits/REVIEW-POST-HORIZON10-2026-11.md) | Guide | active | synapse |
 | [archive/audits/REVIEW-PR213-TRACEBOARD-INTEGRATION-2026-11.md](archive/audits/REVIEW-PR213-TRACEBOARD-INTEGRATION-2026-11.md) | Guide | active | synapse, traceboard, observability, aether, review, audit |
@@ -45,7 +46,7 @@ status: active
 | [DESIGN_LOCAL_REFINEMENT_AND_MULTI_MODEL_FUSION.md](DESIGN_LOCAL_REFINEMENT_AND_MULTI_MODEL_FUSION.md) | Guide | active | synapse |
 | [DESIGN_LORA_PIPELINE.md](DESIGN_LORA_PIPELINE.md) | Guide | active | synapse |
 | [DESIGN_REAL_VIDEO_TO_3D_INVERSE_RENDERING.md](DESIGN_REAL_VIDEO_TO_3D_INVERSE_RENDERING.md) | Guide | active | rendering, synapse |
-| [DESIGN_REVIEW_AND_ALIGNMENT.md](DESIGN_REVIEW_AND_ALIGNMENT.md) | Guide | active | synapse |
+| [DESIGN_REVIEW_AND_ALIGNMENT.md](DESIGN_REVIEW_AND_ALIGNMENT.md) | Guide | deprecated | synapse |
 | [DESIGN_RL_AUGMENTED_LORA_TRAINING.md](DESIGN_RL_AUGMENTED_LORA_TRAINING.md) | Design | active | synapse, rl, lora, rsi, physics, training |
 | [DESIGN_RSI_FLYWHEEL.md](DESIGN_RSI_FLYWHEEL.md) | Guide | active | synapse |
 | [DESIGN_SYSTEM_ENHANCEMENT.md](DESIGN_SYSTEM_ENHANCEMENT.md) | Guide | active | synapse |
