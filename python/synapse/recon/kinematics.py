@@ -672,17 +672,49 @@ def solve_zero_slip_ik(
                         tau = 1.0 - float(step) / float(follow_through_frames + 1)
                         t_ank[idx] = t_ank[idx] + delta_e * _quintic_minimum_jerk(tau)
 
-            # Global non-causal jerk-minimizing smoothing on unpinned swing frames
-            # within the anticipation/follow-through neighborhoods of stance boundaries.
-            if num_frames >= 3 and (anticipation_frames > 0 or follow_through_frames > 0):
-                for _ in range(max(48, 6 * (anticipation_frames + follow_through_frames))):
-                    nxt = np.copy(t_ank)
-                    for f in range(1, num_frames - 1):
-                        if pinned[f]:
-                            continue
-                        lap = 0.5 * (t_ank[f - 1] + t_ank[f + 1])
-                        nxt[f] = 0.5 * t_ank[f] + 0.5 * lap
-                    t_ank = nxt
+            # Screened non-causal jerk-minimizing smoothing strictly within the
+            # anticipation/follow-through neighborhoods of stance boundaries.
+            # Skipping when no frames are pinned and anchoring mid-swing frames back
+            # toward t_ank_base preserves full swing foot lift and stride trajectories.
+            if (
+                num_frames >= 3
+                and bool(np.any(pinned))
+                and (anticipation_frames > 0 or follow_through_frames > 0)
+            ):
+                t_ank_base = np.copy(t_ank)
+                band_w = np.zeros(num_frames, dtype=np.float64)
+                pinned_idxs = np.flatnonzero(pinned)
+                for f in range(num_frames):
+                    if pinned[f]:
+                        continue
+                    w_f = 0.0
+                    if anticipation_frames > 0:
+                        fut = pinned_idxs[pinned_idxs > f]
+                        if fut.size > 0:
+                            d_ant = int(fut[0] - f)
+                            if d_ant <= anticipation_frames:
+                                sigma_a = max(1.0, 0.275 * float(anticipation_frames))
+                                w_f = max(w_f, math.exp(-(((d_ant - 1) / sigma_a) ** 2)))
+                    if follow_through_frames > 0:
+                        past = pinned_idxs[pinned_idxs < f]
+                        if past.size > 0:
+                            d_fol = int(f - past[-1])
+                            if d_fol <= follow_through_frames:
+                                sigma_f = max(1.0, 0.275 * float(follow_through_frames))
+                                w_f = max(w_f, math.exp(-(((d_fol - 1) / sigma_f) ** 2)))
+                    band_w[f] = w_f
+
+                if bool(np.any(band_w > 1e-4)):
+                    n_iters = max(16, min(32, 3 * (anticipation_frames + follow_through_frames)))
+                    for _ in range(n_iters):
+                        nxt = np.copy(t_ank)
+                        for f in range(1, num_frames - 1):
+                            wf = float(band_w[f])
+                            if pinned[f] or wf <= 1e-4:
+                                continue
+                            lap = 0.5 * (t_ank[f - 1] + t_ank[f + 1])
+                            nxt[f] = (1.0 - wf) * t_ank_base[f] + wf * (0.5 * t_ank[f] + 0.5 * lap)
+                        t_ank = nxt
 
             target_ankles.append(t_ank)
             target_toes.append(t_toe)
@@ -729,27 +761,28 @@ def solve_zero_slip_ik(
             t_ank = target_ankles[foot_idx]
             t_toe = target_toes[foot_idx]
             for f in range(num_frames):
-                if jk != jf and jh != jk:
-                    if use_native_two_bone:
-                        nk_raw, na_raw = native_mod.solve_two_bone_ik(
-                            positions[f, jh],
-                            positions[f, jk],
-                            positions[f, jf],
-                            t_ank[f],
-                        )
-                        positions[f, jk] = np.asarray(nk_raw, dtype=positions.dtype)
-                        positions[f, jf] = np.asarray(na_raw, dtype=positions.dtype)
+                if float(np.linalg.norm(t_ank[f] - positions[f, jf])) > 1e-9:
+                    if jk != jf and jh != jk:
+                        if use_native_two_bone:
+                            nk_raw, na_raw = native_mod.solve_two_bone_ik(
+                                positions[f, jh],
+                                positions[f, jk],
+                                positions[f, jf],
+                                t_ank[f],
+                            )
+                            positions[f, jk] = np.asarray(nk_raw, dtype=positions.dtype)
+                            positions[f, jf] = np.asarray(na_raw, dtype=positions.dtype)
+                        else:
+                            nk, na = solve_two_bone_ik(
+                                positions[f, jh],
+                                positions[f, jk],
+                                positions[f, jf],
+                                t_ank[f],
+                            )
+                            positions[f, jk] = nk
+                            positions[f, jf] = na
                     else:
-                        nk, na = solve_two_bone_ik(
-                            positions[f, jh],
-                            positions[f, jk],
-                            positions[f, jf],
-                            t_ank[f],
-                        )
-                        positions[f, jk] = nk
-                        positions[f, jf] = na
-                else:
-                    positions[f, jf] = t_ank[f]
+                        positions[f, jf] = t_ank[f]
                 if jt is not None and t_toe is not None:
                     positions[f, jt] = t_toe[f]
 
@@ -982,6 +1015,9 @@ def apply_zero_slip_ik_with_rotations(
     res.raw_foot_slip_cm_s = float(telem.get("raw_foot_sliding_cm_per_sec", 0.0))
     res.clamped_foot_slip_cm_s = float(telem.get("clamped_foot_sliding_cm_per_sec", 0.0))
     res.max_foot_slip_cm_s = float(telem.get("max_foot_slip_cm_per_sec", 0.0))
+
+    if float(np.max(np.abs(new_pos - raw_pos))) < 1e-7:
+        return res
 
     if (
         res.joint_rotations_xyzw is not None

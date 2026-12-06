@@ -649,32 +649,23 @@ def extract_video_motion(
         # Optional zero-slip foot contact IK post-processing using model's REAL contact probs
         ik_telemetry: dict[str, Any] = {}
         if cfg.apply_zero_slip_ik and kin.foot_contacts.shape[0] == kin.frame_count:
-            from synapse.recon.kinematics import solve_zero_slip_ik
+            from synapse.recon.kinematics import apply_zero_slip_ik_with_rotations
 
             name_to_idx = {n: i for i, n in enumerate(kin.joint_names)}
             j_idx_map = _infer_leg_joint_indices(name_to_idx)
             if j_idx_map is not None:
-                skel_dict: dict[str, Any] = {
-                    "joint_positions": np.asarray(kin.joint_positions, dtype=np.float64),
-                    "joint_indices": j_idx_map,
-                }
-                solved = solve_zero_slip_ik(
-                    skel_dict,
-                    kin.foot_contacts,
-                    fps=kin.fps,
+                kin = apply_zero_slip_ik_with_rotations(
+                    kin,
                     strict_slip_gate=cfg.strict_slip_gate,
                     max_foot_slide_cm=cfg.max_foot_slide_cm,
+                    joint_indices=j_idx_map,
                 )
-                solved_pos = np.asarray(solved["joint_positions"], dtype=np.float32)
-                ik_telemetry = dict(solved.get("telemetry") or {})
-                kin.joint_positions = solved_pos
-                if kin.root_translations is not None and solved_pos.shape[1] > 0:
-                    kin.root_translations = solved_pos[:, 0, :].copy()
-                kin.raw_foot_slip_cm_s = float(ik_telemetry.get("raw_foot_sliding_cm_per_sec", 0.0))
-                kin.clamped_foot_slip_cm_s = float(
-                    ik_telemetry.get("clamped_foot_sliding_cm_per_sec", 0.0)
-                )
-                kin.max_foot_slip_cm_s = float(ik_telemetry.get("max_foot_slip_cm_per_sec", 0.0))
+                ik_telemetry = {
+                    "raw_foot_sliding_cm_per_sec": round(kin.raw_foot_slip_cm_s, 3),
+                    "clamped_foot_sliding_cm_per_sec": round(kin.clamped_foot_slip_cm_s, 3),
+                    "max_foot_slip_cm_per_sec": round(kin.max_foot_slip_cm_s, 3),
+                    "zero_slip_verified": kin.clamped_foot_slip_cm_s < 0.3,
+                }
 
         saved_npz: Path | None = None
         saved_cam: Path | None = None
