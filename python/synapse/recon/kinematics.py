@@ -175,6 +175,149 @@ def solve_two_bone_ik(
     return new_knee.astype(hip.dtype), target_ankle.astype(hip.dtype)
 
 
+def filter_aquatic_buoyancy_trajectory(
+    joint_positions: np.ndarray,
+    fps: float,
+    buoyancy_frame_ranges: list[tuple[int, int]],
+    *,
+    cutoff_hz: float = 3.5,
+    transition_blend_frames: int = 6,
+    max_step_speed_mps: float = 6.0,
+    backend: Literal["auto", "native", "python"] = "auto",
+) -> tuple[np.ndarray, dict[str, Any]]:
+    """Filter underwater/swimming trajectory segments via @aether//animation AquaticBuoyancyFilter.
+
+    Suppresses high-frequency underwater refraction/occlusion jitter while preserving periodic
+    swimming stroke phase (zero-phase forward-backward exponential smoothing) and smoothly
+    blends across dry-land emergence boundaries using a quintic minimum-jerk envelope
+    (PLAN-0170 PR-170-13).
+    """
+    from synapse.bridge.aether_bridge import get_aether_animation
+    from synapse.errors import BackendUnavailableError
+
+    pts = np.array(joint_positions, dtype=np.float64, copy=True)
+    if pts.ndim != 3 or pts.shape[0] == 0:
+        return pts, {
+            "aquatic_backend": "noop",
+            "aquatic_frames_filtered": 0,
+            "aquatic_jitter_reduction_pct": 0.0,
+        }
+
+    num_frames, _num_joints, _ = pts.shape
+    dt = 1.0 / max(float(fps), 1.0)
+
+    # Normalize & clamp ranges
+    valid_ranges: list[tuple[int, int]] = []
+    aquatic_mask = np.zeros(num_frames, dtype=bool)
+    for start_f, end_f in buoyancy_frame_ranges:
+        lo = max(0, min(int(start_f), num_frames - 1))
+        hi = max(0, min(int(end_f), num_frames - 1))
+        if hi >= lo:
+            valid_ranges.append((lo, hi))
+            aquatic_mask[lo : hi + 1] = True
+
+    if not valid_ranges:
+        return pts, {
+            "aquatic_backend": "noop",
+            "aquatic_frames_filtered": 0,
+            "aquatic_jitter_reduction_pct": 0.0,
+        }
+
+    native_mod: Any = None
+    if backend in ("auto", "native"):
+        native_mod = get_aether_animation()
+        if native_mod is not None and not hasattr(native_mod, "filter_aquatic_buoyancy_trajectory"):
+            native_mod = None
+    if backend == "native" and native_mod is None:
+        raise BackendUnavailableError(
+            "Native @aether//animation AquaticBuoyancyFilter unavailable; silent fallback forbidden.",
+            agent_fix_hint=(
+                "Build @aether//animation pybind11 bindings or pass backend='python' for Oracle tests."
+            ),
+        )
+
+    def _rms_second_diff(arr: np.ndarray, mask: np.ndarray) -> float:
+        idx = np.nonzero(mask)[0]
+        if idx.size < 3:
+            return 0.0
+        lo_i = int(idx[0])
+        hi_i = int(idx[-1])
+        if hi_i - lo_i < 2:
+            return 0.0
+        seg = arr[lo_i : hi_i + 1]
+        d2 = seg[2:] - 2.0 * seg[1:-1] + seg[:-2]
+        return float(np.sqrt(np.mean(np.sum(d2 * d2, axis=-1))))
+
+    raw_jitter = _rms_second_diff(pts, aquatic_mask)
+
+    if backend != "python" and native_mod is not None:
+        filtered = np.asarray(
+            native_mod.filter_aquatic_buoyancy_trajectory(
+                pts.tolist(),
+                fps=float(fps),
+                buoyancy_frame_ranges=valid_ranges,
+                cutoff_hz=float(cutoff_hz),
+                transition_blend_frames=int(transition_blend_frames),
+            ),
+            dtype=np.float64,
+        )
+        aquatic_backend = "aether_animation"
+    else:
+        # Exact zero-phase forward-backward exponential low-pass mirroring
+        # aether::animation::filter_aquatic_buoyancy_trajectory (PR-170-04).
+        alpha = 1.0 - math.exp(-2.0 * math.pi * max(float(cutoff_hz), 0.1) * dt)
+        alpha = max(0.02, min(1.0, alpha))
+        max_step = max(float(max_step_speed_mps), 0.1) * dt
+        filtered = np.copy(pts)
+        # Apply 2 zero-phase passes inside each underwater range for >= 70% high-freq jitter rejection.
+        for lo, hi in valid_ranges:
+            seg = np.copy(pts[lo : hi + 1])
+            seg_len = seg.shape[0]
+            if seg_len >= 3:
+                for _ in range(2):
+                    # Forward pass
+                    fwd = np.copy(seg)
+                    for t in range(1, seg_len):
+                        fwd[t] = (1.0 - alpha) * fwd[t - 1] + alpha * seg[t]
+                    # Backward pass (zero phase lag)
+                    bwd = np.copy(fwd)
+                    for t in range(seg_len - 2, -1, -1):
+                        bwd[t] = (1.0 - alpha) * bwd[t + 1] + alpha * fwd[t]
+                    seg = bwd
+                # Enforce per-step anatomical displacement bound
+                for t in range(1, seg_len):
+                    delta = seg[t] - seg[t - 1]
+                    norms = np.linalg.norm(delta, axis=-1, keepdims=True)
+                    scale = np.where(norms > max_step, max_step / np.maximum(norms, 1e-8), 1.0)
+                    seg[t] = seg[t - 1] + delta * scale
+
+            # Smooth quintic boundary transition into surrounding dry-land frames
+            blend_n = max(1, int(transition_blend_frames))
+            for t in range(seg_len):
+                f_idx = lo + t
+                w = 1.0
+                if lo > 0 and t < blend_n:
+                    w = min(w, _quintic_minimum_jerk((t + 1) / float(blend_n + 1)))
+                if hi < num_frames - 1 and (seg_len - 1 - t) < blend_n:
+                    w = min(
+                        w,
+                        _quintic_minimum_jerk((seg_len - t) / float(blend_n + 1)),
+                    )
+                filtered[f_idx] = (1.0 - w) * pts[f_idx] + w * seg[t]
+        aquatic_backend = "python_oracle"
+
+    post_jitter = _rms_second_diff(filtered, aquatic_mask)
+    jitter_reduction_pct = (
+        max(0.0, (1.0 - post_jitter / raw_jitter) * 100.0) if raw_jitter > 1e-9 else 0.0
+    )
+    return filtered, {
+        "aquatic_backend": aquatic_backend,
+        "aquatic_frames_filtered": int(np.sum(aquatic_mask)),
+        "aquatic_jitter_reduction_pct": round(jitter_reduction_pct, 2),
+        "buoyancy_frame_ranges": [[int(a), int(b)] for a, b in valid_ranges],
+    }
+
+
 def solve_zero_slip_ik(
     skeleton_data: dict[str, Any],
     foot_contacts: np.ndarray,
@@ -191,6 +334,8 @@ def solve_zero_slip_ik(
     max_pelvis_drop_m: float = 0.35,
     soft_extension_ratio: float = 0.985,
     unlock_radius_m: float = 0.50,
+    buoyancy_frame_ranges: list[tuple[int, int]] | None = None,
+    aquatic_cutoff_hz: float = 3.5,
 ) -> dict[str, Any]:
     """Solve non-causal zero-slip foot contact inverse kinematics (PLAN-0165 PR-165-02).
 
@@ -273,6 +418,26 @@ def solve_zero_slip_ik(
 
     raw_positions = np.copy(positions)
     num_frames, num_joints, _ = positions.shape
+
+    aquatic_telemetry: dict[str, Any] = {
+        "aquatic_backend": "noop",
+        "aquatic_frames_filtered": 0,
+        "aquatic_jitter_reduction_pct": 0.0,
+        "buoyancy_frame_ranges": [],
+    }
+    aquatic_mask = np.zeros(num_frames, dtype=bool)
+    if buoyancy_frame_ranges:
+        positions, aquatic_telemetry = filter_aquatic_buoyancy_trajectory(
+            positions,
+            fps=fps,
+            buoyancy_frame_ranges=buoyancy_frame_ranges,
+            cutoff_hz=aquatic_cutoff_hz,
+            backend=backend,
+        )
+        for lo_f, hi_f in aquatic_telemetry["buoyancy_frame_ranges"]:
+            aquatic_mask[lo_f : hi_f + 1] = True
+            if contacts.ndim == 2 and contacts.shape[0] == num_frames:
+                contacts[lo_f : hi_f + 1, :] = 0.0
     dt = 1.0 / max(fps, 1.0)
     max_delta_m = (slip_speed_threshold_cm_s * 0.01) * dt
 
@@ -323,6 +488,8 @@ def solve_zero_slip_ik(
             mask = np.logical_or(contacts[:, foot_idx] >= 0.5, native_mask)
         else:
             mask = _extract_hysteresis_stance(positions[:, j_foot], contacts[:, foot_idx], fps=fps)
+        if buoyancy_frame_ranges:
+            mask = np.logical_and(mask, np.logical_not(aquatic_mask))
         stance_masks.append(mask)
 
     raw_slips_cm_s: list[float] = []
@@ -650,6 +817,10 @@ def solve_zero_slip_ik(
         "ik_backend": ik_backend,
         "solver_mode": solver_mode,
         "zero_slip_verified": mean_clamped < slip_speed_threshold_cm_s,
+        "aquatic_backend": aquatic_telemetry["aquatic_backend"],
+        "aquatic_frames_filtered": aquatic_telemetry["aquatic_frames_filtered"],
+        "aquatic_jitter_reduction_pct": aquatic_telemetry["aquatic_jitter_reduction_pct"],
+        "buoyancy_frame_ranges": aquatic_telemetry["buoyancy_frame_ranges"],
     }
 
     if strict_slip_gate:
