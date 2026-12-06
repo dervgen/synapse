@@ -133,3 +133,174 @@ def test_motion_bench_multi_backend_leaderboard_and_trend_html(tmp_path: Path) -
     assert "Multi-Backend Algorithm Leaderboard" in html_out
     assert "prompthmr" in html_out
     assert "caelum" in html_out
+
+
+def test_motion_bench_runner_tier_f_multi_person_and_open_emdb_gt(tmp_path: Path) -> None:
+    import importlib.util
+
+    import numpy as np
+    from synapse.bench.motion_bench import MotionBenchClip
+    from synapse.recon.multi_person import synthesize_multi_person_scene_gt
+
+    repo_root = Path(__file__).resolve().parents[1]
+    spec = importlib.util.spec_from_file_location(
+        "run_motion_bench_mod2", repo_root / "scripts" / "run_motion_bench.py"
+    )
+    assert spec is not None and spec.loader is not None
+    run_motion_bench = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(run_motion_bench)
+
+    data_dir = tmp_path / "staged_data"
+    # Stage Tier F multi-person summary JSON (previously crashed MocapKinematics.from_npz!)
+    mp_scene = synthesize_multi_person_scene_gt("duo_boxing_sparring", frame_count=24, fps=30.0)
+    mp_gt_dir = data_dir / "gt" / "F01_gt_multi_person"
+    mp_scene.to_dir(mp_gt_dir)
+    mp_replay_dir = data_dir / "replay" / "F01_replay_multi_person"
+    mp_scene.to_dir(mp_replay_dir)
+
+    # Stage an open-source EMDB-formatted .npz GT clip with moving OpenCV camera
+    emdb_gt = data_dir / "gt" / "G01_emdb_walk.npz"
+    emdb_gt.parent.mkdir(parents=True, exist_ok=True)
+    t = 24
+    cam_ext = np.broadcast_to(np.eye(4, dtype=np.float32), (t, 4, 4)).copy()
+    cam_ext[:, 2, 3] = 4.0
+    cam_int = np.array(
+        [[1000.0, 0.0, 640.0], [0.0, 1000.0, 360.0], [0.0, 0.0, 1.0]], dtype=np.float32
+    )
+    trans = np.zeros((t, 3), dtype=np.float32)
+    trans[:, 1] = 0.92
+    trans[:, 2] = np.linspace(0.0, 1.2, t, dtype=np.float32)
+    np.savez(
+        emdb_gt,
+        poses_root=np.zeros((t, 3), dtype=np.float32),
+        poses_body=np.zeros((t, 69), dtype=np.float32),
+        trans=trans,
+        cam_extrinsics=cam_ext,
+        cam_intrinsics=cam_int,
+        good_frames_mask=np.ones(t, dtype=bool),
+        fps=np.array(30.0, dtype=np.float32),
+    )
+
+    manifest = MotionBenchManifest(
+        version="1.1.0",
+        drive_root="gdrive:dervgen/data/benchmarks/motion_bench_v1",
+        default_renderer="fulgur",
+        clips=(
+            MotionBenchClip(
+                clip_id="F01",
+                name="duo_boxing_sparring",
+                tier="tier_f_multi_person",
+                source_type="classic_mocap_gt",
+                character_rig="Soldier.glb+Michelle.glb",
+                camera_mode="static",
+                frame_count=24,
+                fps=30.0,
+                gt_skeleton_relpath="gt/F01_gt_multi_person/multi_person_summary.json",
+                replay_npz_relpath="replay/F01_replay_multi_person/multi_person_summary.json",
+                person_count=2,
+                has_3d_gt=True,
+                suites=("cpu-replay", "gpu-weekly-all"),
+            ),
+            MotionBenchClip(
+                clip_id="G01",
+                name="emdb_outdoor_walk",
+                tier="tier_g_open_real_gt",
+                source_type="open_benchmark_gt",
+                character_rig="smpl22",
+                camera_mode="moving",
+                frame_count=24,
+                fps=30.0,
+                gt_skeleton_relpath="gt/G01_emdb_walk.npz",
+                gt_format="emdb",
+                camera_convention="opencv_y_down",
+                has_3d_gt=True,
+                has_world_translation=True,
+                suites=("cpu-replay", "gpu-weekly-all"),
+                license="Non-Commercial Academic Research (ETH Zurich)",
+            ),
+        ),
+    )
+
+    scorecards, comp = run_motion_bench.run_benchmark_suite(
+        manifest,
+        mode="cpu-replay",
+        backends=["gvhmr"],
+        renderer="fulgur",
+        data_dir=data_dir,
+        hero_rigs_dir=None,
+        baseline_path=None,
+        history_dir=None,
+        output_dir=tmp_path / "f_and_g_out",
+    )
+    assert len(scorecards) == 1
+    sc = scorecards[0]
+    assert len(sc.outcomes) == 2
+
+    f01_out = sc.outcomes[0]
+    assert f01_out.clip_id == "F01"
+    assert f01_out.multi_person_report is not None
+    assert f01_out.multi_person_report.matched_count == 2
+    assert f01_out.multi_person_report.id_switch_count == 0
+    assert (
+        f01_out.report.reprojection_pck_05 is not None and f01_out.report.reprojection_pck_05 > 0.99
+    )
+
+    g01_out = sc.outcomes[1]
+    assert g01_out.clip_id == "G01"
+    assert g01_out.report.wa_mpjpe_mm is not None and g01_out.report.wa_mpjpe_mm < 5.0
+    assert g01_out.report.local_joint_geodesic_err_deg is not None
+    assert g01_out.report.root_rot_err_deg is not None
+    assert (
+        g01_out.report.reprojection_pck_05 is not None and g01_out.report.reprojection_pck_05 > 0.95
+    )
+    assert comp.passed is True
+
+
+def test_motion_bench_runner_d02_dual_renderer_parity(tmp_path: Path) -> None:
+    import importlib.util
+
+    from synapse.bench.motion_bench import MotionBenchClip
+
+    repo_root = Path(__file__).resolve().parents[1]
+    spec = importlib.util.spec_from_file_location(
+        "run_motion_bench_mod3", repo_root / "scripts" / "run_motion_bench.py"
+    )
+    assert spec is not None and spec.loader is not None
+    run_motion_bench = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(run_motion_bench)
+
+    manifest = MotionBenchManifest(
+        version="1.1.0",
+        drive_root="gdrive:dervgen/data/benchmarks/motion_bench_v1",
+        default_renderer="fulgur",
+        clips=(
+            MotionBenchClip(
+                clip_id="D02",
+                name="adv_dual_renderer_parity",
+                tier="tier_d_adversarial",
+                source_type="adversarial",
+                character_rig="Soldier.glb",
+                camera_mode="static",
+                frame_count=20,
+                fps=30.0,
+                has_3d_gt=True,
+                suites=("cpu-replay", "gpu-weekly-all"),
+            ),
+        ),
+    )
+    scorecards, comp = run_motion_bench.run_benchmark_suite(
+        manifest,
+        mode="cpu-replay",
+        backends=["gvhmr"],
+        renderer="both",
+        data_dir=None,
+        hero_rigs_dir=None,
+        baseline_path=None,
+        history_dir=None,
+        output_dir=tmp_path / "d02_out",
+    )
+    assert comp.passed is True
+    d02_out = scorecards[0].outcomes[0]
+    assert d02_out.clip_id == "D02"
+    assert d02_out.report.cross_renderer_iou is not None
+    assert d02_out.report.cross_renderer_iou >= 0.95

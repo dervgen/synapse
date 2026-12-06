@@ -10,13 +10,13 @@ from typing import Any
 from synapse.bench.motion_bench import BaselineComparisonResult, MotionBenchScorecard
 
 
-def _pillar_scores_for_radar(scorecard: MotionBenchScorecard) -> list[tuple[str, float]]:
-    """Derive 5 normalized 0..100 pillar axes for the SVG radar chart."""
+def _pillar_scores_for_radar(scorecard: MotionBenchScorecard) -> list[tuple[str, float | None]]:
+    """Derive 5 normalized 0..100 pillar axes for the SVG radar chart (``None`` when unmeasured)."""
     m = scorecard.aggregate_metrics
 
-    def _low(k: str, ideal: float, ceil: float, default: float = 85.0) -> float:
+    def _low(k: str, ideal: float, ceil: float) -> float | None:
         if k not in m:
-            return default
+            return None
         v = float(m[k])
         if v <= ideal:
             return 100.0
@@ -24,9 +24,9 @@ def _pillar_scores_for_radar(scorecard: MotionBenchScorecard) -> list[tuple[str,
             return 0.0
         return 100.0 * (ceil - v) / max(ceil - ideal, 1e-8)
 
-    def _high(k: str, floor: float, ideal: float, default: float = 85.0) -> float:
+    def _high(k: str, floor: float, ideal: float) -> float | None:
         if k not in m:
-            return default
+            return None
         v = float(m[k])
         if v >= ideal:
             return 100.0
@@ -34,27 +34,54 @@ def _pillar_scores_for_radar(scorecard: MotionBenchScorecard) -> list[tuple[str,
             return 0.0
         return 100.0 * (v - floor) / max(ideal - floor, 1e-8)
 
-    acc_3d = 0.5 * (_low("pa_mpjpe_mm", 30.0, 110.0) + _low("mpjpe_pelvis_rigid_mm", 40.0, 140.0))
-    dynamics = 0.5 * (_low("foot_sliding_cm", 0.15, 1.5) + _high("gait_ankle_z_corr", 0.65, 0.99))
-    reproj = 0.5 * (
-        _high("reprojection_pck_05", 0.65, 0.95) + _high("silhouette_iou_mean", 0.60, 0.92)
+    def _mean_opt(vals: list[float | None]) -> float | None:
+        present = [v for v in vals if v is not None]
+        if not present:
+            return None
+        return round(sum(present) / len(present), 1)
+
+    acc_3d = _mean_opt(
+        [
+            _low("pa_mpjpe_mm", 30.0, 110.0),
+            _low("mpjpe_pelvis_rigid_mm", 40.0, 140.0),
+            _low("wa_mpjpe_mm", 45.0, 220.0),
+            _low("local_joint_geodesic_err_deg", 6.0, 35.0),
+        ]
     )
-    retarget = 0.5 * (
-        _high("retarget_facing_cos", 0.60, 0.99) + _low("max_bone_length_drift_mm", 0.01, 1.5)
+    dynamics = _mean_opt(
+        [
+            _low("foot_sliding_cm", 0.15, 1.5),
+            _high("gait_ankle_z_corr", 0.65, 0.99),
+        ]
     )
-    stability = 0.5 * (
-        _low("rms_jerk_mps3", 100.0, 600.0) + _high("swing_lift_preservation", 0.55, 0.95)
+    reproj = _mean_opt(
+        [
+            _high("reprojection_pck_05", 0.65, 0.95),
+            _high("silhouette_iou_mean", 0.60, 0.92),
+        ]
+    )
+    retarget = _mean_opt(
+        [
+            _high("retarget_facing_cos", 0.60, 0.99),
+            _low("max_bone_length_drift_mm", 0.01, 1.5),
+        ]
+    )
+    stability = _mean_opt(
+        [
+            _low("rms_jerk_mps3", 100.0, 600.0),
+            _high("swing_lift_preservation", 0.55, 0.95),
+        ]
     )
     return [
-        ("3D Accuracy", round(acc_3d, 1)),
-        ("Dynamics/Gait", round(dynamics, 1)),
-        ("Reprojection", round(reproj, 1)),
-        ("Retarget/Rig", round(retarget, 1)),
-        ("Stability", round(stability, 1)),
+        ("3D Accuracy", acc_3d),
+        ("Dynamics/Gait", dynamics),
+        ("Reprojection", reproj),
+        ("Retarget/Rig", retarget),
+        ("Stability", stability),
     ]
 
 
-def _render_radar_svg(axes: list[tuple[str, float]], size: int = 280) -> str:
+def _render_radar_svg(axes: list[tuple[str, float | None]], size: int = 280) -> str:
     cx = cy = size / 2.0
     radius = size * 0.34
     n = len(axes)
@@ -77,14 +104,16 @@ def _render_radar_svg(axes: list[tuple[str, float]], size: int = 280) -> str:
             'stroke="#334155" stroke-width="1"/>'
         )
         lx, ly = _pt(i, 1.24)
+        val_txt = f"{val:.0f}" if val is not None else "N/A"
+        fill_col = "#cbd5e1" if val is not None else "#64748b"
         labels.append(
-            f'<text x="{lx:.1f}" y="{ly:.1f}" text-anchor="middle" fill="#cbd5e1" '
-            f'font-size="11">{html.escape(name)} ({val:.0f})</text>'
+            f'<text x="{lx:.1f}" y="{ly:.1f}" text-anchor="middle" fill="{fill_col}" '
+            f'font-size="11">{html.escape(name)} ({val_txt})</text>'
         )
 
     poly_pts = " ".join(
-        f"{_pt(i, max(0.0, min(1.0, val / 100.0)))[0]:.1f},"
-        f"{_pt(i, max(0.0, min(1.0, val / 100.0)))[1]:.1f}"
+        f"{_pt(i, max(0.0, min(1.0, (val if val is not None else 0.0) / 100.0)))[0]:.1f},"
+        f"{_pt(i, max(0.0, min(1.0, (val if val is not None else 0.0) / 100.0)))[1]:.1f}"
         for i, (_, val) in enumerate(axes)
     )
     data_poly = (
@@ -218,12 +247,21 @@ def render_motion_bench_html(
         st_txt = "PASS" if st_cls == "ok" else "FAIL"
         pa_txt = f"{r.pa_mpjpe_mm:.2f}" if r.pa_mpjpe_mm is not None else "—"
         mp_txt = f"{r.mpjpe_pelvis_rigid_mm:.2f}" if r.mpjpe_pelvis_rigid_mm is not None else "—"
+        wa_txt = f"{r.wa_mpjpe_mm:.2f}" if r.wa_mpjpe_mm is not None else "—"
+        so3_txt = (
+            f"{r.local_joint_geodesic_err_deg:.2f}°"
+            if r.local_joint_geodesic_err_deg is not None
+            else (
+                f"{r.joint_geodesic_err_deg:.2f}°" if r.joint_geodesic_err_deg is not None else "—"
+            )
+        )
         gait_txt = f"{r.gait_ankle_z_corr:.4f}" if r.gait_ankle_z_corr is not None else "—"
         sc_txt = f"{r.composite_score:.1f}" if r.composite_score is not None else "—"
         viol_txt = html.escape("; ".join(out.hard_violations)) if out.hard_violations else "—"
         clip_rows += (
             f"<tr><td>{html.escape(out.clip_id)}</td><td>{html.escape(out.clip_name)}</td>"
             f"<td>{html.escape(out.tier)}</td><td>{pa_txt}</td><td>{mp_txt}</td>"
+            f"<td>{wa_txt}</td><td>{so3_txt}</td>"
             f"<td>{gait_txt}</td><td>{r.foot_sliding_cm:.3f}</td><td>{sc_txt}</td>"
             f'<td class="{st_cls}">{st_txt}</td><td class="err">{viol_txt}</td></tr>'
         )
@@ -257,8 +295,8 @@ Composite Score: <b>{comp_score:.2f} / 100</b></p>
 {"<h2>Baseline Delta Gate</h2><table><thead><tr><th>Metric</th><th>Baseline</th><th>Current</th><th>Delta</th><th>Status</th></tr></thead><tbody>" + delta_rows + "</tbody></table>" if delta_rows else ""}
 <h2>Per-Clip Results ({len(scorecard.outcomes)} clips)</h2>
 <table><thead><tr><th>ID</th><th>Scene</th><th>Tier</th><th>PA-MPJPE (mm)</th>
-<th>MPJPE Rigid (mm)</th><th>Gait Corr</th><th>Foot Slide (cm/s)</th>
-<th>Score</th><th>Status</th><th>Violations</th></tr></thead>
+<th>MPJPE Rigid (mm)</th><th>WA-MPJPE (mm)</th><th>Local SO(3)</th><th>Gait Corr</th>
+<th>Foot Slide (cm/s)</th><th>Score</th><th>Status</th><th>Violations</th></tr></thead>
 <tbody>{clip_rows}</tbody></table>
 </body></html>
 """
