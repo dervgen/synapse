@@ -460,6 +460,95 @@ def register_bench_subparsers(
         help="Optional output JSON path for leaderboard",
     )
 
+    recon_parser = subparsers.add_parser(
+        "recon",
+        help="Run ReconBench-v1 whitebox multi-view 3D reconstruction & ablation benchmark (SYN-RFC-0071)",
+        parents=parents,
+    )
+    recon_parser.add_argument(
+        "--manifest",
+        default=str(Path("benchmarks") / "recon_bench" / "manifest_v1.json"),
+        help="Path to ReconBench-v1 manifest_v1.json",
+    )
+    recon_parser.add_argument(
+        "--recipes-file",
+        default=str(Path("benchmarks") / "recon_bench" / "recipes_v1.yaml"),
+        help="Path to ReconBench-v1 recipes_v1.yaml",
+    )
+    recon_parser.add_argument(
+        "--mode",
+        choices=("fast", "cpu-replay", "gpu-nightly", "gpu-weekly-all"),
+        default="fast",
+    )
+    recon_parser.add_argument("--renderer", choices=("fulgur", "caelum", "both"), default="fulgur")
+    recon_parser.add_argument(
+        "--shading-mode",
+        choices=("clay_matte", "clay_normal", "textured_pbr"),
+        default="clay_matte",
+    )
+    recon_parser.add_argument(
+        "--models", default="replay", help="Comma-separated model adapter IDs"
+    )
+    recon_parser.add_argument(
+        "--recipes",
+        default="raw_baseline,post_meshopt_game",
+        help="Comma-separated ablation recipe IDs",
+    )
+    recon_parser.add_argument("--tiers", default="", help="Optional comma-separated tier filter")
+    recon_parser.add_argument("--commercial-only", action="store_true", default=False)
+    recon_parser.add_argument("--data-dir", default=None)
+    recon_parser.add_argument("--baseline", default=None)
+    recon_parser.add_argument("--output-dir", default=None)
+    recon_parser.add_argument("--serving-url", default="")
+    recon_parser.add_argument("--eval-resolution", type=int, default=64)
+    recon_parser.add_argument("--allow-synthetic-replay", action="store_true", default=False)
+    recon_parser.add_argument("--export-traceboard", action="store_true", default=False)
+
+
+def _cmd_bench_recon(args: argparse.Namespace) -> dict[str, Any]:
+    """Run ReconBench-v1 3D reconstruction evaluation & pre/post ablation suite."""
+    from synapse.bench.recon_runner import ReconBenchRunConfig, run_recon_bench
+
+    def _csv(raw: Any) -> tuple[str, ...]:
+        return tuple(x.strip() for x in str(raw or "").split(",") if x.strip())
+
+    baseline_raw = getattr(args, "baseline", None)
+    data_raw = getattr(args, "data_dir", None)
+    out_raw = getattr(args, "output_dir", None)
+    cfg = ReconBenchRunConfig(
+        manifest_path=Path(str(args.manifest)),
+        recipes_path=Path(str(args.recipes_file)),
+        mode=args.mode,
+        renderer=args.renderer,
+        shading_mode=args.shading_mode,
+        models=_csv(getattr(args, "models", "replay")),
+        recipes=_csv(getattr(args, "recipes", "raw_baseline")),
+        tiers=_csv(getattr(args, "tiers", "")),
+        commercial_only=bool(getattr(args, "commercial_only", False)),
+        data_dir=Path(str(data_raw)) if data_raw else None,
+        baseline_path=Path(str(baseline_raw)) if baseline_raw else None,
+        output_dir=Path(str(out_raw)) if out_raw else None,
+        serving_url=str(getattr(args, "serving_url", "")),
+        eval_resolution=int(getattr(args, "eval_resolution", 64)),
+        allow_synthetic_replay=bool(getattr(args, "allow_synthetic_replay", False)),
+        export_traceboard=bool(getattr(args, "export_traceboard", False)),
+    )
+    res = run_recon_bench(cfg)
+    if not args.json:
+        for sc in res["scorecards"]:
+            agg = sc["aggregate_metrics"]
+            print(
+                f"  [{sc['model_id']} / {sc['recipe_id']}] passed={sc['passed']} "
+                f"composite={agg.get('composite_score', 0.0):.2f}"
+            )
+    if int(res["exit_code"]) == 40:
+        raise QualityGateError(
+            "ReconBench-v1 Hard Gate or Baseline Delta Gate failed.",
+            agent_fix_hint="Inspect scorecards and comparisons in output_dir/ablation_summary.json.",
+            details=res,
+        )
+    return res
+
 
 def register_bench_subparser(
     subparsers: argparse._SubParsersAction,  # type: ignore[type-arg]
@@ -519,6 +608,14 @@ def dispatch_bench(
         parsed.json = json_mode
         return _run_with_json_mode(
             _cmd_bench_compare,
+            parsed,
+            json_mode,
+            trace_ctx,
+        )
+    elif cmd == "recon":
+        parsed.json = json_mode
+        return _run_with_json_mode(
+            _cmd_bench_recon,
             parsed,
             json_mode,
             trace_ctx,
