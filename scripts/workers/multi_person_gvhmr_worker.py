@@ -31,6 +31,8 @@ from typing import Any
 
 import numpy as np
 
+os.environ.setdefault("MPLBACKEND", "Agg")
+
 
 def _axis_angle_to_quat_xyzw(aa: np.ndarray) -> np.ndarray:
     """Convert axis-angle vectors ``(..., 3)`` to unit quaternions ``(..., 4)`` (x, y, z, w)."""
@@ -238,7 +240,9 @@ def _extract_static_conf_logits(pred: dict[str, Any]) -> np.ndarray | None:
     raw = pred.get("static_conf_logits")
     if raw is None and isinstance(pred.get("net_outputs"), dict):
         net_out = pred["net_outputs"]
-        raw = net_out.get("static_conf_logits") or net_out.get("pred_static_conf_logits")
+        raw = net_out.get("static_conf_logits")
+        if raw is None:
+            raw = net_out.get("pred_static_conf_logits")
     if raw is None:
         return None
     arr = np.asarray(
@@ -247,6 +251,23 @@ def _extract_static_conf_logits(pred: dict[str, Any]) -> np.ndarray | None:
     if arr.ndim == 3 and arr.shape[0] == 1:
         arr = arr[0]
     return arr
+
+
+def _smooth_gaussian_1d(arr: np.ndarray, sigma: float = 1.0) -> np.ndarray:
+    """Zero-phase temporal Gaussian smoothing on ``(T, ...)`` array (reduces incam Z-jitter)."""
+    t_cnt = arr.shape[0]
+    if t_cnt < 3 or sigma <= 0.0:
+        return arr
+    rad = max(1, math.ceil(2.5 * sigma))
+    offsets = np.arange(-rad, rad + 1, dtype=np.float64)
+    kernel = np.exp(-0.5 * (offsets / sigma) ** 2)
+    kernel /= float(np.sum(kernel))
+    flat = arr.reshape(t_cnt, -1).astype(np.float64)
+    padded = np.pad(flat, ((rad, rad), (0, 0)), mode="edge")
+    out = np.zeros_like(flat)
+    for k_i, w in enumerate(kernel):
+        out += float(w) * padded[k_i : k_i + t_cnt]
+    return out.reshape(arr.shape).astype(arr.dtype)
 
 
 def run_multi_person_gvhmr_inprocess(
@@ -261,7 +282,7 @@ def run_multi_person_gvhmr_inprocess(
     import hydra  # type: ignore[import-not-found]
     import smplx  # type: ignore[import-not-found]
     import torch
-    from hydra import compose, initialize_config_dir
+    from hydra import compose, initialize_config_module
     from synapse.recon.motion_extract import (
         SMPL22_JOINT_NAMES,
         SMPL22_PARENTS,
@@ -357,7 +378,11 @@ def run_multi_person_gvhmr_inprocess(
         raise RuntimeError(f"No valid human tracks detected in {video_path}")
 
     # Step 3: Load GVHMR components ONCE into GPU VRAM
+    from hmr4d.configs import register_store_gvhmr  # type: ignore[import-not-found]
     from hmr4d.model.gvhmr.gvhmr_pl_demo import DemoPL  # type: ignore[import-not-found]
+    from hmr4d.utils.geo.hmr_cam import (  # type: ignore[import-not-found]
+        get_bbx_xys_from_xyxy,
+    )
     from hmr4d.utils.geo_transform import (  # type: ignore[import-not-found]
         compute_cam_angvel,
     )
@@ -365,7 +390,7 @@ def run_multi_person_gvhmr_inprocess(
         Extractor,
         VitPoseExtractor,
     )
-    from hmr4d.utils.vis.cv2_utils import (  # type: ignore[import-not-found]
+    from hmr4d.utils.video_io_utils import (  # type: ignore[import-not-found]
         get_video_lwh,
     )
 
@@ -390,15 +415,17 @@ def run_multi_person_gvhmr_inprocess(
         vitpose = VitPoseExtractor()
         hmr2_extractor = Extractor()
 
-        with initialize_config_dir(
-            version_base="1.3",
-            config_dir=str(gvhmr_repo / "hmr4d" / "configs"),
-        ):
-            hydra_cfg = compose(config_name="demo", overrides=["model=gvhmr"])
+        with initialize_config_module(version_base="1.3", config_module="hmr4d.configs"):
+            register_store_gvhmr()
+            hydra_cfg = compose(
+                config_name="demo",
+                overrides=[
+                    f"video_name={video_path.stem}",
+                    f"static_cam={camera_mode == 'static'}",
+                ],
+            )
         model: DemoPL = hydra.utils.instantiate(hydra_cfg.model, _recursive_=False)
-        model.load_pretrained_model(
-            str(gvhmr_repo / "inputs" / "checkpoints" / "gvhmr" / "gvhmr_siga24_release.ckpt")
-        )
+        model.load_pretrained_model(hydra_cfg.ckpt_path)
         model = model.eval().cuda()
 
         # Load SMPL-X layer once on CPU for exact J_regressor evaluation
@@ -426,8 +453,9 @@ def run_multi_person_gvhmr_inprocess(
 
         for idx, (tid, evs) in enumerate(valid_tracks):
             bboxes_xyxy, present_mask = _interpolate_track_bboxes(evs, t_count)
-            bbx_xys_np = _xyxy_to_bbx_xys(bboxes_xyxy, scale_factor=1.2)
-            bbx_xys = torch.from_numpy(bbx_xys_np).float()
+            bbx_xys = get_bbx_xys_from_xyxy(
+                torch.from_numpy(bboxes_xyxy).float(), base_enlarge=1.2
+            ).float()
 
             kp2d = vitpose.extract(str(video_path), bbx_xys)
             f_imgseq = hmr2_extractor.extract_video_features(str(video_path), bbx_xys)
@@ -448,7 +476,10 @@ def run_multi_person_gvhmr_inprocess(
 
             bp_in = np.asarray(smpl_incam["body_pose"].detach().cpu().numpy(), dtype=np.float64)
             go_in = np.asarray(smpl_incam["global_orient"].detach().cpu().numpy(), dtype=np.float64)
-            tr_in = np.asarray(smpl_incam["transl"].detach().cpu().numpy(), dtype=np.float64)
+            tr_in = _smooth_gaussian_1d(
+                np.asarray(smpl_incam["transl"].detach().cpu().numpy(), dtype=np.float64),
+                sigma=1.0,
+            )
             betas_raw = smpl_incam.get("betas")
             betas_np = (
                 np.asarray(betas_raw.detach().cpu().numpy(), dtype=np.float32)
