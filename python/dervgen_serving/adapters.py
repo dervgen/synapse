@@ -1038,6 +1038,51 @@ class GvhmrAdapter(BaseServingAdapter):
     )
 
     def _infer_torch(self, inputs: dict[str, Any], params: dict[str, Any]) -> dict[str, Any]:
+        # Real upstream GVHMR isolated worker path when DERVGEN_RECON_WORKER_GVHMR & video_path are provided
+        if os.environ.get("DERVGEN_RECON_WORKER_GVHMR", "").strip() and inputs.get("video_path"):
+            from synapse.recon.motion_extract import MotionExtractionConfig, extract_video_motion
+
+            res = extract_video_motion(
+                str(inputs["video_path"]),
+                config=MotionExtractionConfig(
+                    backend="gvhmr",
+                    camera_mode=str(params.get("camera_mode", "auto")),  # type: ignore[arg-type]
+                    fps_override=float(params["fps"]) if params.get("fps") else None,
+                    apply_zero_slip_ik=bool(params.get("apply_zero_slip_ik", True)),
+                    allow_mock=False,
+                ),
+            )
+            cam_mats = (
+                np.stack([ext.transform for ext in res.camera_trajectory.extrinsics], axis=0).astype(
+                    np.float32
+                )
+                if res.camera_trajectory.extrinsics
+                else np.repeat(
+                    np.eye(4, dtype=np.float32)[None, :, :], res.kinematics.frame_count, axis=0
+                )
+            )
+            rots = (
+                np.asarray(res.kinematics.joint_rotations_xyzw, dtype=np.float32)
+                if res.kinematics.joint_rotations_xyzw is not None
+                else np.zeros((res.kinematics.frame_count, 22, 4), dtype=np.float32)
+            )
+            return {
+                "joint_positions": encode_ndarray(
+                    np.asarray(res.kinematics.joint_positions, dtype=np.float32)
+                ),
+                "joint_rotations": encode_ndarray(rots),
+                "camera_trajectory": encode_ndarray(cam_mats),
+                "foot_contact": encode_ndarray(
+                    np.asarray(res.kinematics.foot_contacts, dtype=np.float32)
+                ),
+                "fps": float(res.kinematics.fps),
+                "joint_names": list(res.kinematics.joint_names),
+                "parent_indices": list(res.kinematics.parent_indices),
+                "skeleton_convention": res.kinematics.skeleton_convention,
+                "weights_loaded": True,
+                "inference_backend": "isolated_worker_gvhmr",
+            }
+
         torch = importlib.import_module("torch")
         device, model = self._load_strict_model(torch)
         frames = _decode_frames_input(inputs)

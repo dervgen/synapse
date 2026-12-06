@@ -72,6 +72,11 @@ from synapse.recon.geometry import (
     surface_roughness_var,
     validate_recon_mesh_manifold,
 )
+from synapse.recon.glb_anim_injector import (
+    GlbSkinnedMeshData,
+    extract_glb_skinned_mesh,
+    inject_motion_into_glb,
+)
 from synapse.recon.gltf_splat import (
     KHR_GS_EXTENSION,
     KHR_GS_SPZ_EXTENSION,
@@ -105,9 +110,26 @@ from synapse.recon.io import (
     load_video_frames,
 )
 from synapse.recon.kinematics import (
+    apply_zero_slip_ik_with_rotations,
+    recover_two_bone_local_rotations,
     solve_two_bone_ik,
     solve_zero_slip_ik,
     validate_foot_slide_gate,
+)
+from synapse.recon.motion_extract import (
+    MOTION_WORKER_SPECS,
+    SMPL22_JOINT_NAMES,
+    SMPL22_PARENTS,
+    SMPL22_REST_LOCAL_POSITIONS_M,
+    CameraMode,
+    MotionBackendName,
+    MotionExtractionConfig,
+    MotionExtractionResult,
+    MotionWorkerCallable,
+    MotionWorkerRegistry,
+    MotionWorkerSpec,
+    extract_video_motion,
+    forward_kinematics_positions,
 )
 from synapse.recon.multiview import (
     Hunyuan3DReconstructionAdapter,
@@ -116,6 +138,18 @@ from synapse.recon.multiview import (
     select_adaptive_keyframes,
 )
 from synapse.recon.pipeline import ReconPipeline
+from synapse.recon.retargeting import (
+    SMPL22_CANONICAL_ALIASES,
+    RetargetConfig,
+    RetargetResult,
+    SkeletonRigSpec,
+    build_humanoid65_rig_spec,
+    enforce_quaternion_hemisphere_continuity,
+    extract_glb_skeleton_spec,
+    normalize_bone_name,
+    retarget_motion_to_rig,
+    smooth_so3_rotations_zero_phase,
+)
 from synapse.recon.tactile_solver import (
     TactilePhase,
     TactileSequenceResult,
@@ -148,6 +182,7 @@ from synapse.recon.usd_packager import (
     UsdPackageSpec,
     UsdPackageValidationResult,
     build_rfc0058_usda,
+    export_hero_glb_motion_to_usda,
     validate_usd_package,
 )
 
@@ -257,6 +292,35 @@ __all__ = [
     "solve_point_tracks",
     "solve_two_bone_ik",
     "solve_zero_slip_ik",
+    "apply_zero_slip_ik_with_rotations",
+    "recover_two_bone_local_rotations",
+    "CameraMode",
+    "GlbSkinnedMeshData",
+    "MOTION_WORKER_SPECS",
+    "MotionBackendName",
+    "MotionExtractionConfig",
+    "MotionExtractionResult",
+    "MotionWorkerCallable",
+    "MotionWorkerRegistry",
+    "MotionWorkerSpec",
+    "RetargetConfig",
+    "RetargetResult",
+    "SMPL22_CANONICAL_ALIASES",
+    "SMPL22_JOINT_NAMES",
+    "SMPL22_PARENTS",
+    "SMPL22_REST_LOCAL_POSITIONS_M",
+    "SkeletonRigSpec",
+    "build_humanoid65_rig_spec",
+    "enforce_quaternion_hemisphere_continuity",
+    "export_hero_glb_motion_to_usda",
+    "extract_glb_skeleton_spec",
+    "extract_glb_skinned_mesh",
+    "extract_video_motion",
+    "forward_kinematics_positions",
+    "inject_motion_into_glb",
+    "normalize_bone_name",
+    "retarget_motion_to_rig",
+    "smooth_so3_rotations_zero_phase",
     "validate_foot_slide_gate",
     "validate_mesh_topology",
     "validate_recon_mesh_manifold",

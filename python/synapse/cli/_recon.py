@@ -1319,7 +1319,136 @@ def register_recon_subparser(
         default=False,
         help="Exit with code 40 (QualityGateError) when any E2E gate fails",
     )
+
+    recon_motion = recon_sub.add_parser(
+        "extract-motion",
+        help="Extract world-grounded 3D human motion from video with optional dual GLB+UsdSkel export",
+        parents=parents,
+    )
+    recon_motion.add_argument(
+        "--video",
+        required=True,
+        help="Input .mp4/.mov/.npy video or image sequence directory",
+    )
+    recon_motion.add_argument(
+        "--backend",
+        choices=["gvhmr", "prompthmr", "wham", "sam3d_body"],
+        default="gvhmr",
+        help="World-grounded 3D motion capture backend (default: gvhmr)",
+    )
+    recon_motion.add_argument(
+        "--camera-mode",
+        choices=["auto", "static", "moving"],
+        default="auto",
+        help="Camera motion assumption for SLAM / world alignment (default: auto)",
+    )
+    recon_motion.add_argument(
+        "--hero-glb",
+        default=None,
+        help="Optional rigged Hero .glb to retarget and export synchronized .glb + .usda UsdSkel",
+    )
+    recon_motion.add_argument(
+        "--fps",
+        type=float,
+        default=None,
+        help="Optional FPS override",
+    )
+    recon_motion.add_argument(
+        "--max-frames",
+        type=int,
+        default=None,
+        help="Optional frame count cap",
+    )
+    recon_motion.add_argument(
+        "--output",
+        "-o",
+        default="./output/motion_extract",
+        help="Output directory for motion.npz, camera_trajectory.json, and animated assets",
+    )
+    recon_motion.add_argument(
+        "--allow-mock",
+        action="store_true",
+        default=False,
+        help="Permit synthetic oracle motion in isolated CPU tests when no GPU worker is set",
+    )
+    recon_motion.add_argument(
+        "--strict-slip-gate",
+        action="store_true",
+        default=False,
+        help="Fail with exit 40 if post-IK foot sliding exceeds 0.5 cm",
+    )
     return cast(argparse.ArgumentParser, recon_parser)
+
+
+def _cmd_recon_extract_motion(args: argparse.Namespace) -> dict[str, Any]:
+    """Extract world-grounded 3D skeleton motion and optionally export dual GLB + UsdSkel."""
+    from synapse.recon.glb_anim_injector import inject_motion_into_glb
+    from synapse.recon.motion_extract import (
+        CameraMode,
+        MotionBackendName,
+        MotionExtractionConfig,
+        extract_video_motion,
+    )
+    from synapse.recon.retargeting import (
+        RetargetConfig,
+        extract_glb_skeleton_spec,
+        retarget_motion_to_rig,
+    )
+    from synapse.recon.usd_packager import export_hero_glb_motion_to_usda, validate_usd_package
+
+    out_dir = Path(str(getattr(args, "output", "./output/motion_extract")))
+    backend_val = cast(MotionBackendName, str(getattr(args, "backend", "gvhmr")))
+    cam_mode_val = cast(CameraMode, str(getattr(args, "camera_mode", "auto")))
+    cfg = MotionExtractionConfig(
+        backend=backend_val,
+        camera_mode=cam_mode_val,
+        fps_override=getattr(args, "fps", None),
+        max_frames=getattr(args, "max_frames", None),
+        apply_zero_slip_ik=True,
+        strict_slip_gate=bool(getattr(args, "strict_slip_gate", False)),
+        allow_mock=bool(getattr(args, "allow_mock", False)),
+    )
+    ext = extract_video_motion(Path(str(args.video)), output_dir=out_dir, config=cfg)
+    payload = ext.to_summary_dict()
+
+    hero_raw = getattr(args, "hero_glb", None)
+    if hero_raw:
+        hero_path = Path(str(hero_raw))
+        target_rig = extract_glb_skeleton_spec(hero_path)
+        rt_res = retarget_motion_to_rig(
+            ext.kinematics,
+            target_rig,
+            config=RetargetConfig(
+                apply_zero_slip_ik=True,
+                strict_slip_gate=bool(getattr(args, "strict_slip_gate", False)),
+            ),
+        )
+        rt_npz = rt_res.kinematics.to_npz(out_dir / "retargeted_motion.npz")
+        glb_info = inject_motion_into_glb(
+            hero_path, rt_res.kinematics, out_dir / "animated_hero.glb"
+        )
+        usda_path = export_hero_glb_motion_to_usda(
+            hero_path,
+            rt_res.kinematics,
+            out_dir,
+            camera_trajectory=ext.camera_trajectory,
+            filename="animated_hero.usda",
+            include_studio_stage=True,
+        )
+        usd_val = validate_usd_package(usda_path, strict=True)
+        payload["retargeting"] = {
+            "retargeted_npz": str(rt_npz),
+            "target_convention": target_rig.convention,
+            "mapped_joint_count": len(rt_res.mapped_joint_pairs),
+            "leg_scale_ratio": round(rt_res.leg_scale_ratio, 4),
+            "max_bone_length_drift_m": round(rt_res.max_bone_length_drift_m, 6),
+        }
+        payload["dual_export"] = {
+            **glb_info,
+            "output_usda": str(usda_path),
+            "usd_valid": bool(usd_val.valid and usd_val.has_usd_skel),
+        }
+    return payload
 
 
 def _cmd_recon_eval_e2e(args: argparse.Namespace) -> dict[str, Any]:
@@ -1418,6 +1547,13 @@ def dispatch_recon(
     elif recon_cmd == "eval-e2e":
         return _run_with_json_mode(
             _cmd_recon_eval_e2e,
+            parsed,
+            json_mode,
+            trace_ctx,
+        )
+    elif recon_cmd == "extract-motion":
+        return _run_with_json_mode(
+            _cmd_recon_extract_motion,
             parsed,
             json_mode,
             trace_ctx,
