@@ -54,16 +54,33 @@ def test_crossing_3person_track_association_zero_id_switches() -> None:
         bx = 1050.0 - 30.0 * f
         cx = 600.0 + 6.0 * math.sin(0.2 * f)
         dets = [
-            {"bbox_xyxy": [ax - 40, 200.0, ax + 40, 520.0], "conf": 0.95, "embedding": embs[0], "gt_id": 0},
-            {"bbox_xyxy": [bx - 40, 205.0, bx + 40, 525.0], "conf": 0.94, "embedding": embs[1], "gt_id": 1},
-            {"bbox_xyxy": [cx - 40, 220.0, cx + 40, 540.0], "conf": 0.93, "embedding": embs[2], "gt_id": 2},
+            {
+                "bbox_xyxy": [ax - 40, 200.0, ax + 40, 520.0],
+                "conf": 0.95,
+                "embedding": embs[0],
+                "gt_id": 0,
+            },
+            {
+                "bbox_xyxy": [bx - 40, 205.0, bx + 40, 525.0],
+                "conf": 0.94,
+                "embedding": embs[1],
+                "gt_id": 1,
+            },
+            {
+                "bbox_xyxy": [cx - 40, 220.0, cx + 40, 540.0],
+                "conf": 0.93,
+                "embedding": embs[2],
+                "gt_id": 2,
+            },
         ]
         # Scramble detection order every frame to stress association
         if f % 2 == 1:
             dets = list(reversed(dets))
         frame_dets.append(dets)
 
-    tracks = associate_detections_hungarian(frame_dets, image_width=1280, image_height=720, max_persons=4)
+    tracks = associate_detections_hungarian(
+        frame_dets, image_width=1280, image_height=720, max_persons=4
+    )
     assert len(tracks) == 3
     for _tid, events in tracks.items():
         assert len(events) == 30
@@ -124,7 +141,11 @@ def test_shared_world_alignment_and_collision_resolution_preserve_bone_lengths()
     # Apply a 60-degree shared rotation + floor alignment
     ang = math.radians(60.0)
     rot_y = np.array(
-        [[math.cos(ang), 0.0, math.sin(ang)], [0.0, 1.0, 0.0], [-math.sin(ang), 0.0, math.cos(ang)]],
+        [
+            [math.cos(ang), 0.0, math.sin(ang)],
+            [0.0, 1.0, 0.0],
+            [-math.sin(ang), 0.0, math.cos(ang)],
+        ],
         dtype=np.float64,
     )
     aligned = align_multi_person_world_space(scene.persons, floor_y=0.0, shared_rotation_3x3=rot_y)
@@ -173,8 +194,14 @@ def test_shared_world_alignment_and_collision_resolution_preserve_bone_lengths()
     assert adjustments > 0
 
     # Torso separation now >= 0.44 m across all frames, and bone length drift == 0
-    c0 = 0.5 * (resolved[0].motion.joint_positions[:, 0, [0, 2]] + resolved[0].motion.joint_positions[:, 6, [0, 2]])
-    c1 = 0.5 * (resolved[1].motion.joint_positions[:, 0, [0, 2]] + resolved[1].motion.joint_positions[:, 6, [0, 2]])
+    c0 = 0.5 * (
+        resolved[0].motion.joint_positions[:, 0, [0, 2]]
+        + resolved[0].motion.joint_positions[:, 6, [0, 2]]
+    )
+    c1 = 0.5 * (
+        resolved[1].motion.joint_positions[:, 0, [0, 2]]
+        + resolved[1].motion.joint_positions[:, 6, [0, 2]]
+    )
     sep_after = np.linalg.norm(c0 - c1, axis=-1)
     assert float(np.min(sep_after)) >= 0.44
 
@@ -193,7 +220,11 @@ def test_multi_person_metrics_catch_midclip_id_switch_and_handle_global_yaw() ->
     # Permute order AND rotate entire predicted 3P scene by 115 degrees around Y
     ang = math.radians(115.0)
     rot_y = np.array(
-        [[math.cos(ang), 0.0, math.sin(ang)], [0.0, 1.0, 0.0], [-math.sin(ang), 0.0, math.cos(ang)]],
+        [
+            [math.cos(ang), 0.0, math.sin(ang)],
+            [0.0, 1.0, 0.0],
+            [-math.sin(ang), 0.0, math.cos(ang)],
+        ],
         dtype=np.float32,
     )
     pred_rotated = [gt_pos[2] @ rot_y.T, gt_pos[0] @ rot_y.T, gt_pos[1] @ rot_y.T]

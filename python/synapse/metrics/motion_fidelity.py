@@ -1047,7 +1047,9 @@ def match_multi_person_tracks(
                 axis=-1,
             )  # (Kp, Kg)
             rows, cols = _hungarian_min_assignment(dmat)
-            curr_assign = {int(r): int(c) for r, c in zip(rows.tolist(), cols.tolist(), strict=True)}
+            curr_assign = {
+                int(r): int(c) for r, c in zip(rows.tolist(), cols.tolist(), strict=True)
+            }
             if t > 0:
                 for pi, new_gi in curr_assign.items():
                     old_gi = prev_assign.get(pi)
@@ -1168,9 +1170,7 @@ def evaluate_multi_person_fidelity(
     if idsw > max_id_switches:
         violations.append(f"id_switch_count={idsw} > {max_id_switches}")
     if completeness < min_track_completeness:
-        violations.append(
-            f"track_completeness={completeness:.3f} < {min_track_completeness:.3f}"
-        )
+        violations.append(f"track_completeness={completeness:.3f} < {min_track_completeness:.3f}")
     if pen_rate > max_penetration_rate:
         violations.append(
             f"inter_person_penetration_rate={pen_rate:.4f} > {max_penetration_rate:.4f}"

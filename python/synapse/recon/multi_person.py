@@ -314,7 +314,9 @@ def linear_sum_assignment_min(cost_matrix: np.ndarray) -> tuple[np.ndarray, np.n
     return rows, cols
 
 
-def bbox_iou_xyxy(box_a: Sequence[float] | np.ndarray, box_b: Sequence[float] | np.ndarray) -> float:
+def bbox_iou_xyxy(
+    box_a: Sequence[float] | np.ndarray, box_b: Sequence[float] | np.ndarray
+) -> float:
     """Compute Intersection-over-Union for ``[x1, y1, x2, y2]`` bounding boxes."""
     ax1, ay1, ax2, ay2 = float(box_a[0]), float(box_a[1]), float(box_a[2]), float(box_a[3])
     bx1, by1, bx2, by2 = float(box_b[0]), float(box_b[1]), float(box_b[2]), float(box_b[3])
@@ -548,9 +550,7 @@ def align_multi_person_world_space(
         m = person.motion
         pos = np.asarray(m.joint_positions, dtype=np.float64) @ rot.T
         raw_root = (
-            m.root_translations
-            if m.root_translations is not None
-            else m.joint_positions[:, 0, :]
+            m.root_translations if m.root_translations is not None else m.joint_positions[:, 0, :]
         )
         root_t = np.asarray(raw_root, dtype=np.float64) @ rot.T
         if m.joint_rotations_xyzw is not None:
@@ -657,8 +657,14 @@ def resolve_inter_person_collisions(
                     # Torso center: midpoint of pelvis (0) and upper spine (6 if available)
                     sp_i = min(6, positions[i].shape[1] - 1)
                     sp_j = min(6, positions[j].shape[1] - 1)
-                    ci = 0.5 * (positions[i][t, 0, [0, 2]] + positions[i][t, sp_i, [0, 2]]) + offsets_xz[i, t]
-                    cj = 0.5 * (positions[j][t, 0, [0, 2]] + positions[j][t, sp_j, [0, 2]]) + offsets_xz[j, t]
+                    ci = (
+                        0.5 * (positions[i][t, 0, [0, 2]] + positions[i][t, sp_i, [0, 2]])
+                        + offsets_xz[i, t]
+                    )
+                    cj = (
+                        0.5 * (positions[j][t, 0, [0, 2]] + positions[j][t, sp_j, [0, 2]])
+                        + offsets_xz[j, t]
+                    )
                     diff = cj - ci
                     dist = float(np.linalg.norm(diff))
                     if dist < min_torso_separation_m:
@@ -691,9 +697,7 @@ def resolve_inter_person_collisions(
         m = person.motion
         pos_full = np.asarray(m.joint_positions, dtype=np.float64).copy()
         raw_root = (
-            m.root_translations
-            if m.root_translations is not None
-            else m.joint_positions[:, 0, :]
+            m.root_translations if m.root_translations is not None else m.joint_positions[:, 0, :]
         )
         root_full = np.asarray(raw_root, dtype=np.float64).copy()
         pos_full[:t_count, :, 0] += offsets_xz[k, :, 0:1]
@@ -926,13 +930,34 @@ def synthesize_multi_person_scene_gt(
     elif preset == "duo_taichi_push_hands":
         specs = [
             ("Person_00", "taichi_cloud_hands", 0.5 * math.pi, (-0.58, 0.0, 0.0), 0, "taichi"),
-            ("Person_01", "taichi_cloud_hands", -0.5 * math.pi, (0.58, 0.0, 0.0), t_count // 3, "taichi"),
+            (
+                "Person_01",
+                "taichi_cloud_hands",
+                -0.5 * math.pi,
+                (0.58, 0.0, 0.0),
+                t_count // 3,
+                "taichi",
+            ),
         ]
     elif preset == "trio_wushu_formation":
         specs = [
             ("Person_00", "wushu_spinning_kick", 0.0, (0.0, 0.0, 0.45), 0, "martial_arts"),
-            ("Person_01", "wushu_spinning_kick", 0.08, (-1.45, 0.0, -0.70), t_count // 3, "martial_arts"),
-            ("Person_02", "wushu_spinning_kick", -0.08, (1.45, 0.0, -0.70), (2 * t_count) // 3, "martial_arts"),
+            (
+                "Person_01",
+                "wushu_spinning_kick",
+                0.08,
+                (-1.45, 0.0, -0.70),
+                t_count // 3,
+                "martial_arts",
+            ),
+            (
+                "Person_02",
+                "wushu_spinning_kick",
+                -0.08,
+                (1.45, 0.0, -0.70),
+                (2 * t_count) // 3,
+                "martial_arts",
+            ),
         ]
     else:
         raise ValueError(f"Unsupported multi-person preset: {preset!r}")
@@ -1015,7 +1040,7 @@ def export_multi_person_usda(result: MultiPersonMotionResult, output_path: Path)
         '    defaultPrim = "World"',
         "    metersPerUnit = 1.0",
         '    upAxis = "Y"',
-        f"    startTimeCode = 0",
+        "    startTimeCode = 0",
         f"    endTimeCode = {end_tc}",
         f"    timeCodesPerSecond = {result.fps:.3f}",
         ")",
@@ -1037,9 +1062,7 @@ def export_multi_person_usda(result: MultiPersonMotionResult, output_path: Path)
             else np.asarray(SMPL22_REST_LOCAL_POSITIONS_M, dtype=np.float32)
         )
         root_trans = (
-            m.root_translations
-            if m.root_translations is not None
-            else m.joint_positions[:, 0, :]
+            m.root_translations if m.root_translations is not None else m.joint_positions[:, 0, :]
         )
         rots_arr = (
             m.joint_rotations_xyzw
@@ -1058,23 +1081,25 @@ def export_multi_person_usda(result: MultiPersonMotionResult, output_path: Path)
                 float(rest_local[j, 1]),
                 float(rest_local[j, 2]),
             )
-            rest_mats.append(f"( (1, 0, 0, 0), (0, 1, 0, 0), (0, 0, 1, 0), ({rx:.5f}, {ry:.5f}, {rz:.5f}, 1) )")
+            rest_mats.append(
+                f"( (1, 0, 0, 0), (0, 1, 0, 0), (0, 0, 1, 0), ({rx:.5f}, {ry:.5f}, {rz:.5f}, 1) )"
+            )
         rest_str = ", ".join(rest_mats)
 
         lines.extend(
             [
                 f'    def SkelRoot "{prim_name}"',
                 "    {",
-                f'        custom int synapse:trackId = {int(person.track_id)}',
+                f"        custom int synapse:trackId = {int(person.track_id)}",
                 f'        custom string synapse:retargetProfile = "{person.retarget_profile}"',
-                f'        def Skeleton "Skeleton" (',
+                '        def Skeleton "Skeleton" (',
                 '            prepend apiSchemas = ["SkelBindingAPI"]',
                 "        )",
                 "        {",
                 f"            uniform token[] joints = [{joints_tok}]",
                 f"            uniform matrix4d[] bindTransforms = [{rest_str}]",
                 f"            uniform matrix4d[] restTransforms = [{rest_str}]",
-                f'            rel skel:animationSource = </World/{prim_name}/Animation>',
+                f"            rel skel:animationSource = </World/{prim_name}/Animation>",
                 "        }",
                 '        def SkelAnimation "Animation"',
                 "        {",

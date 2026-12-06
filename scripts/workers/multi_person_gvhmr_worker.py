@@ -262,8 +262,6 @@ def run_multi_person_gvhmr_inprocess(
     import smplx  # type: ignore[import-not-found]
     import torch
     from hydra import compose, initialize_config_dir
-    from ultralytics import YOLO  # type: ignore[import-not-found]
-
     from synapse.recon.motion_extract import (
         SMPL22_JOINT_NAMES,
         SMPL22_PARENTS,
@@ -276,6 +274,7 @@ def run_multi_person_gvhmr_inprocess(
         resolve_inter_person_collisions,
     )
     from synapse.recon.types import CameraExtrinsics, CameraTrajectory, MocapKinematics
+    from ultralytics import YOLO  # type: ignore[import-not-found]
 
     cfg = config_dict or {}
     max_persons = int(cfg.get("max_persons", 4))
@@ -345,19 +344,13 @@ def run_multi_person_gvhmr_inprocess(
         max_match_cost=float(cfg.get("max_match_cost", 0.85)),
         max_persons=max_persons,
     )
-    valid_tracks = [
-        (tid, evs)
-        for tid, evs in raw_tracks.items()
-        if len(evs) >= min_track_frames
-    ]
+    valid_tracks = [(tid, evs) for tid, evs in raw_tracks.items() if len(evs) >= min_track_frames]
     # Keep top max_persons by hit count, then sort left-to-right by initial x center
     valid_tracks.sort(key=lambda item: len(item[1]), reverse=True)
     valid_tracks = valid_tracks[:max_persons]
     valid_tracks.sort(
-        key=lambda item: 0.5
-        * (
-            float(item[1][0][1]["bbox_xyxy"][0])
-            + float(item[1][0][1]["bbox_xyxy"][2])
+        key=lambda item: (
+            0.5 * (float(item[1][0][1]["bbox_xyxy"][0]) + float(item[1][0][1]["bbox_xyxy"][2]))
         )
     )
     if not valid_tracks:
@@ -532,8 +525,18 @@ def run_multi_person_gvhmr_inprocess(
             contacts[:, 0] = np.maximum(probs[:, 0], probs[:, 1]).astype(np.float32)
             contacts[:, 1] = np.maximum(probs[:, 2], probs[:, 3]).astype(np.float32)
         else:
-            vel_l = np.linalg.norm(np.diff(jpos_world[:, 7, :], axis=0, prepend=jpos_world[:1, 7, :]), axis=-1) * fps
-            vel_r = np.linalg.norm(np.diff(jpos_world[:, 8, :], axis=0, prepend=jpos_world[:1, 8, :]), axis=-1) * fps
+            vel_l = (
+                np.linalg.norm(
+                    np.diff(jpos_world[:, 7, :], axis=0, prepend=jpos_world[:1, 7, :]), axis=-1
+                )
+                * fps
+            )
+            vel_r = (
+                np.linalg.norm(
+                    np.diff(jpos_world[:, 8, :], axis=0, prepend=jpos_world[:1, 8, :]), axis=-1
+                )
+                * fps
+            )
             contacts[:, 0] = (vel_l < 0.18).astype(np.float32)
             contacts[:, 1] = (vel_r < 0.18).astype(np.float32)
 
