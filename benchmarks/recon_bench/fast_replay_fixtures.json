@@ -1,0 +1,26 @@
+{
+  "schema_version": "recon_fast_replay_v1",
+  "description": "Deterministic fast-mode replay perturbation parameters for PR gate (<30s CPU).",
+  "fixtures": {
+    "R01": {
+      "procedural_recipe": "chamfer_cube",
+      "noise_std_m": 0.0025,
+      "scale_jitter": 1.02
+    },
+    "R02": {
+      "procedural_recipe": "torus_genus1",
+      "noise_std_m": 0.003,
+      "scale_jitter": 0.98
+    },
+    "R04": {
+      "procedural_recipe": "humanoid_53",
+      "noise_std_m": 0.0035,
+      "scale_jitter": 1.01
+    },
+    "R15": {
+      "procedural_recipe": "humanoid_53",
+      "noise_std_m": 0.0035,
+      "scale_jitter": 0.99
+    }
+  }
+}
