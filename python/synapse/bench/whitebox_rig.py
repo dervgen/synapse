@@ -23,6 +23,7 @@ import numpy as np
 
 from synapse.errors import ContractValidationError
 from synapse.metrics.recon_fidelity import ShadingMode
+from synapse.render_core.mesh import weld_positional_topology
 from synapse.render_core.procedural import (
     ProceduralMeshType,
     generate_humanoid_proxy,
@@ -179,14 +180,16 @@ def build_camera_rig(
     *,
     bbox_center: tuple[float, float, float] = (0.0, 0.5, 0.0),
     bsphere_radius: float = 0.85,
-    distance_multiplier: float = 2.4,
+    distance_multiplier: float = 3.2,
     width: int = 512,
     height: int = 512,
     fov_deg: float = 40.0,
 ) -> CameraRigSpec:
     """Generate a deterministic Y-up studio camera rig for *preset*."""
     target = np.asarray(bbox_center, dtype=np.float64)
-    radius = max(float(bsphere_radius) * float(distance_multiplier), 0.5)
+    half_fov_rad = math.radians(max(float(fov_deg), 5.0)) * 0.5
+    min_fit_radius = float(bsphere_radius) / math.sin(half_fov_rad) * 1.08
+    radius = max(float(bsphere_radius) * float(distance_multiplier), min_fit_radius, 0.5)
     fy = 0.5 * float(height) / math.tan(math.radians(fov_deg) * 0.5)
     fx = fy
     cx = 0.5 * float(width)
@@ -297,17 +300,19 @@ def generate_recon_bench_procedural_mesh(
     *,
     metric_height_m: float = 1.0,
 ) -> tuple[np.ndarray, np.ndarray]:
-    """Generate deterministic canonical Y-up ``Y_min=0`` GT meshes for offline/fast ReconBench."""
+    """Generate deterministic canonical Y-up ``Y_min=0`` GT meshes for offline/fast ReconBench.
+
+    Always welds coincident UV/normal seam vertices via ``weld_positional_topology`` so that
+    native ``aether_geo.so`` and pure-Python fallbacks yield identical manifold topology.
+    """
     key = recipe.strip().lower()
     if key == "chamfer_cube":
         m = generate_procedural_mesh(ProceduralMeshType.CUBE)
-        v = _normalize_y_up_ground(m.vertices, metric_height_m)
-        return v, m.faces.astype(np.int32)
-    if key == "torus_genus1":
+        v, f = _normalize_y_up_ground(m.vertices, metric_height_m), m.faces.astype(np.int32)
+    elif key == "torus_genus1":
         m = generate_procedural_mesh(ProceduralMeshType.TORUS)
-        v = _normalize_y_up_ground(m.vertices, metric_height_m)
-        return v, m.faces.astype(np.int32)
-    if key == "boolean_step_block":
+        v, f = _normalize_y_up_ground(m.vertices, metric_height_m), m.faces.astype(np.int32)
+    elif key == "boolean_step_block":
         b1 = generate_procedural_mesh(ProceduralMeshType.CUBE)
         v1 = b1.vertices.astype(np.float64) * np.array([1.0, 1.4, 0.7])
         f1 = b1.faces.astype(np.int32)
@@ -316,31 +321,33 @@ def generate_recon_bench_procedural_mesh(
             [0.55, -0.45, 0.0]
         )
         f2 = b2.faces.astype(np.int32) + len(v1)
-        return _normalize_y_up_ground(np.vstack([v1, v2]), metric_height_m), np.vstack([f1, f2])
-    if key in ("humanoid_53", "humanoid_53_proxy"):
+        v, f = _normalize_y_up_ground(np.vstack([v1, v2]), metric_height_m), np.vstack([f1, f2])
+    elif key in ("humanoid_53", "humanoid_53_proxy"):
         hv, hf, _ = generate_humanoid_proxy()
-        return _normalize_y_up_ground(hv, metric_height_m), hf.astype(np.int32)
-    if key == "open_leaf_patch":
+        v, f = _normalize_y_up_ground(hv, metric_height_m), hf.astype(np.int32)
+    elif key == "open_leaf_patch":
         m = generate_procedural_mesh(ProceduralMeshType.PLANE)
-        v = m.vertices.astype(np.float64).copy()
+        v_raw = m.vertices.astype(np.float64).copy()
         # Gently curve plane in Y/Z so silhouette is visible from all studio azimuths
-        v[:, 1] = 0.25 * np.sin(v[:, 0] * math.pi) + 0.35 * (v[:, 2] + 0.5)
-        return _normalize_y_up_ground(v, metric_height_m), m.faces.astype(np.int32)
-    if key == "slender_blade":
+        v_raw[:, 1] = 0.25 * np.sin(v_raw[:, 0] * math.pi) + 0.35 * (v_raw[:, 2] + 0.5)
+        v, f = _normalize_y_up_ground(v_raw, metric_height_m), m.faces.astype(np.int32)
+    elif key == "slender_blade":
         c = generate_procedural_mesh(ProceduralMeshType.CYLINDER)
-        v = c.vertices.astype(np.float64) * np.array([0.12, 1.6, 0.06])
-        return _normalize_y_up_ground(v, metric_height_m), c.faces.astype(np.int32)
-    if key in ("spiral_nested_shell", "parity_hero_bust"):
+        v_raw = c.vertices.astype(np.float64) * np.array([0.12, 1.6, 0.06])
+        v, f = _normalize_y_up_ground(v_raw, metric_height_m), c.faces.astype(np.int32)
+    elif key in ("spiral_nested_shell", "parity_hero_bust"):
         s1 = generate_procedural_mesh(ProceduralMeshType.SPHERE)
         v1 = s1.vertices.astype(np.float64) * np.array([0.7, 0.95, 0.7])
         f1 = s1.faces.astype(np.int32)
         c2 = generate_procedural_mesh(ProceduralMeshType.CONE)
         v2 = c2.vertices.astype(np.float64) * np.array([0.5, 0.7, 0.5]) + np.array([0.0, 0.85, 0.0])
         f2 = c2.faces.astype(np.int32) + len(v1)
-        return _normalize_y_up_ground(np.vstack([v1, v2]), metric_height_m), np.vstack([f1, f2])
-    # Fallback canonical sphere for any unmapped catalog proxy in fast synthetic mode
-    s = generate_procedural_mesh(ProceduralMeshType.SPHERE)
-    return _normalize_y_up_ground(s.vertices, metric_height_m), s.faces.astype(np.int32)
+        v, f = _normalize_y_up_ground(np.vstack([v1, v2]), metric_height_m), np.vstack([f1, f2])
+    else:
+        # Fallback canonical sphere for any unmapped catalog proxy in fast synthetic mode
+        s = generate_procedural_mesh(ProceduralMeshType.SPHERE)
+        v, f = _normalize_y_up_ground(s.vertices, metric_height_m), s.faces.astype(np.int32)
+    return weld_positional_topology(v, f)
 
 
 @dataclass(frozen=True)

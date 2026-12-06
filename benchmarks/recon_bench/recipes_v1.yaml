@@ -10,11 +10,10 @@
     },
     {
       "recipe_id": "pre_classical",
-      "description": "Classical CV pre-processing (alpha crop/center + D65 exposure norm + clay CLAHE) before reconstruction.",
+      "description": "Neural-friendly classical CV pre-processing (lossless alpha crop/center + gentle D65 exposure norm; avoids CLAHE clay gradient distortion).",
       "pre_stages": [
         "alpha_crop_center",
-        "d65_exposure_norm",
-        "clahe_clay_enhance"
+        "d65_exposure_norm"
       ],
       "post_stages": [],
       "requires_gpu_stages": false
