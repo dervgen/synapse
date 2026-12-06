@@ -133,7 +133,7 @@ def test_manifest_v1_schema_and_suite_coverage() -> None:
     )
     manifest = MotionBenchManifest.from_json(manifest_path)
     assert manifest.default_renderer == "fulgur"
-    assert len(manifest.clips) >= 19
+    assert len(manifest.clips) >= 22
     assert len(manifest.select_clips("fast")) >= 3
     assert len(manifest.select_clips("gpu-nightly")) == 4
     assert len(manifest.select_clips("gpu-weekly-all")) == len(manifest.clips)
