@@ -23,3 +23,17 @@ python scripts/build_motion_bench_dataset.py \
 ```
 
 Large MP4/GLB/NPZ artifacts are archived on Google Drive (`gdrive:dervgen/data/benchmarks/motion_bench_v1/`) — never commit large binary assets to Git.
+
+## Unified Scheduler Entrypoints (Stateless / Deterministic Exit Codes)
+
+No cron/systemd timers are installed automatically; wire these commands into your unified scheduler:
+
+| Tier | Suggested Cadence | Command | Exit Codes |
+|---|---|---|---|
+| **PR Fast Gate (`<30s` CPU)** | Every PR | `just motion-bench-fast` | `0` pass / `40` gate fail |
+| **Daily CPU Replay (16 clips)** | Daily `02:00 CST` (`ubuntu24`) | `just motion-bench-replay --output-dir out/daily_cpu` | `0` / `20` / `40` |
+| **Daily GPU Smoke (4 core clips)** | Daily `03:00 CST` (Colab T4) | `python3 scripts/run_motion_bench_nightly_gpu.py --suite nightly-4 --renderer fulgur --json` | `0` / `20` / `30` / `40` |
+| **Sunday Full GPU Matrix (All 16 clips)** | Sunday `04:00 CST` (Colab GPU) | `python3 scripts/run_motion_bench_nightly_gpu.py --suite weekly-all --renderer fulgur --backends gvhmr,prompthmr --json` | `0` / `20` / `30` / `40` |
+
+Pass `--renderer caelum` or `--renderer both` on any command to switch from the default `fulgur` renderer to offline `caelum-core` or dual-renderer parity mode.
+
