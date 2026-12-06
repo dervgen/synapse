@@ -409,7 +409,9 @@ def build_rfc0058_usda(
 
             lines.extend(
                 [
-                    '    def Skeleton "Skeleton"',
+                    '    def Skeleton "Skeleton" (',
+                    '        prepend apiSchemas = ["SkelBindingAPI"]',
+                    "    )",
                     "    {",
                     f"        uniform token[] joints = [{joint_tokens}]",
                     f"        uniform matrix4d[] bindTransforms = [{bind_str}]",
@@ -450,7 +452,9 @@ def build_rfc0058_usda(
             mats = ", ".join(ident_mat for _ in range(n_joints))
             lines.extend(
                 [
-                    '    def Skeleton "Skeleton"',
+                    '    def Skeleton "Skeleton" (',
+                    '        prepend apiSchemas = ["SkelBindingAPI"]',
+                    "    )",
                     "    {",
                     f"        uniform token[] joints = [{joint_tokens}]",
                     f"        uniform matrix4d[] bindTransforms = [{mats}]",
