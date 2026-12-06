@@ -165,8 +165,7 @@ def validate_safe_url(
                 f"DNS resolution failed for hostname '{hostname}': {exc}. "
                 "Fail-closed: blocking request.",
                 agent_fix_hint=(
-                    f"Ensure hostname '{hostname}' resolves to a valid, "
-                    "non-blocked IP address."
+                    f"Ensure hostname '{hostname}' resolves to a valid, non-blocked IP address."
                 ),
             ) from exc
 

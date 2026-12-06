@@ -270,17 +270,16 @@ class FaceRefiner:
 
         active_gallery = gallery or self._gallery
 
-        if self._strict:
-            if active_gallery is None or active_gallery.num_anchors == 0:
-                raise ContractValidationError(
-                    "FaceRefiner strict mode: identity anchor gallery "
-                    "is missing or empty.  Cannot refine face without "
-                    "identity priors.",
-                    agent_fix_hint=(
-                        "Populate a CanonicalAnchorGallery with at least "
-                        "one reference embedding, or set strict=False."
-                    ),
-                )
+        if self._strict and (active_gallery is None or active_gallery.num_anchors == 0):
+            raise ContractValidationError(
+                "FaceRefiner strict mode: identity anchor gallery "
+                "is missing or empty.  Cannot refine face without "
+                "identity priors.",
+                agent_fix_hint=(
+                    "Populate a CanonicalAnchorGallery with at least "
+                    "one reference embedding, or set strict=False."
+                ),
+            )
 
         refined = roi.crop_acescg.copy()
         quality = 1.0

@@ -48,7 +48,9 @@ def test_e2e_eval_report_json_html_and_null_unmeasured_stages(tmp_path: Path) ->
     assert report["stages"]["stage3_bake"]["score"] is None
     assert report["stages"]["stage5_visual"]["score"] is None
     assert report["delta_attribution"]["dominant_bottleneck_stage"] == "stage4_rig"
-    assert report["delta_attribution"]["oracle_injection_deltas"]["stage1_recon"] == pytest.approx(0.08)
+    assert report["delta_attribution"]["oracle_injection_deltas"]["stage1_recon"] == pytest.approx(
+        0.08
+    )
     assert Path(report["report_json_path"]).is_file()
     assert Path(report["report_html_path"]).is_file()
 
@@ -158,6 +160,8 @@ def test_neg141_03_empty_stages_fail_closed_and_cli_exit_codes(
 
 
 def test_delta_attribution_handles_nulls_cleanly() -> None:
-    attr = compute_delta_attribution({"stage1_recon": 0.95, "stage2_retopo": None, "stage4_rig": 0.62})
+    attr = compute_delta_attribution(
+        {"stage1_recon": 0.95, "stage2_retopo": None, "stage4_rig": 0.62}
+    )
     assert attr["dominant_bottleneck_stage"] == "stage4_rig"
     assert attr["stage_deficits"]["stage2_retopo"] is None

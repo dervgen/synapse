@@ -261,37 +261,71 @@ def _np_generate_cube(size: float = 1.0) -> dict[str, Any]:
     """Pure NumPy cube generation with outward CCW winding and per-face UVs."""
     s = size / 2.0
     # 24 vertices (4 per face for distinct normals)
-    verts = np.array([
-        # Front (+Z)
-        [-s, -s, s], [s, -s, s], [s, s, s], [-s, s, s],
-        # Back (-Z)
-        [s, -s, -s], [-s, -s, -s], [-s, s, -s], [s, s, -s],
-        # Top (+Y)
-        [-s, s, s], [s, s, s], [s, s, -s], [-s, s, -s],
-        # Bottom (-Y)
-        [-s, -s, -s], [s, -s, -s], [s, -s, s], [-s, -s, s],
-        # Right (+X)
-        [s, -s, s], [s, -s, -s], [s, s, -s], [s, s, s],
-        # Left (-X)
-        [-s, -s, -s], [-s, -s, s], [-s, s, s], [-s, s, -s],
-    ], dtype=np.float64)
-    normals = np.array([
-        [0, 0, 1]] * 4 + [[0, 0, -1]] * 4 + [[0, 1, 0]] * 4 +
-        [[0, -1, 0]] * 4 + [[1, 0, 0]] * 4 + [[-1, 0, 0]] * 4,
+    verts = np.array(
+        [
+            # Front (+Z)
+            [-s, -s, s],
+            [s, -s, s],
+            [s, s, s],
+            [-s, s, s],
+            # Back (-Z)
+            [s, -s, -s],
+            [-s, -s, -s],
+            [-s, s, -s],
+            [s, s, -s],
+            # Top (+Y)
+            [-s, s, s],
+            [s, s, s],
+            [s, s, -s],
+            [-s, s, -s],
+            # Bottom (-Y)
+            [-s, -s, -s],
+            [s, -s, -s],
+            [s, -s, s],
+            [-s, -s, s],
+            # Right (+X)
+            [s, -s, s],
+            [s, -s, -s],
+            [s, s, -s],
+            [s, s, s],
+            # Left (-X)
+            [-s, -s, -s],
+            [-s, -s, s],
+            [-s, s, s],
+            [-s, s, -s],
+        ],
+        dtype=np.float64,
+    )
+    normals = np.array(
+        [[0, 0, 1]] * 4
+        + [[0, 0, -1]] * 4
+        + [[0, 1, 0]] * 4
+        + [[0, -1, 0]] * 4
+        + [[1, 0, 0]] * 4
+        + [[-1, 0, 0]] * 4,
         dtype=np.float64,
     )
     uvs = np.tile(
         np.array([[0.0, 0.0], [1.0, 0.0], [1.0, 1.0], [0.0, 1.0]], dtype=np.float64),
         (6, 1),
     )
-    faces = np.array([
-        [0, 1, 2], [0, 2, 3],
-        [4, 5, 6], [4, 6, 7],
-        [8, 9, 10], [8, 10, 11],
-        [12, 13, 14], [12, 14, 15],
-        [16, 17, 18], [16, 18, 19],
-        [20, 21, 22], [20, 22, 23],
-    ], dtype=np.int32)
+    faces = np.array(
+        [
+            [0, 1, 2],
+            [0, 2, 3],
+            [4, 5, 6],
+            [4, 6, 7],
+            [8, 9, 10],
+            [8, 10, 11],
+            [12, 13, 14],
+            [12, 14, 15],
+            [16, 17, 18],
+            [16, 18, 19],
+            [20, 21, 22],
+            [20, 22, 23],
+        ],
+        dtype=np.int32,
+    )
     return {"vertices": verts, "faces": faces, "normals": normals, "uvs": uvs}
 
 
@@ -399,7 +433,9 @@ def _np_generate_torus(
             idx = i * minor_segments + j
             n = verts_arr[idx] - np.array([cx, 0.0, cz], dtype=np.float64)
             length = float(np.linalg.norm(n))
-            norms[idx] = n / length if length > 1e-12 else np.array([0.0, 1.0, 0.0], dtype=np.float64)
+            norms[idx] = (
+                n / length if length > 1e-12 else np.array([0.0, 1.0, 0.0], dtype=np.float64)
+            )
 
     return {"vertices": verts_arr, "faces": faces_arr, "normals": norms, "uvs": uvs_arr}
 
@@ -526,9 +562,7 @@ def _generate_cube(size: float = 1.0, **kwargs: Any) -> ProceduralMesh:
     d = _create_primitive_mesh("cube", size=size, **kwargs)
     if d is None:
         d = _np_generate_cube(size=size)
-    return _build_closed_procedural_mesh(
-        "cube", d["vertices"], d["faces"], d["normals"], d["uvs"]
-    )
+    return _build_closed_procedural_mesh("cube", d["vertices"], d["faces"], d["normals"], d["uvs"])
 
 
 def _generate_sphere(
@@ -541,14 +575,10 @@ def _generate_sphere(
     d = _create_primitive_mesh("sphere", radius=radius, segments=segments, rings=rings, **kwargs)
     if d is not None:
         verts, faces = _remove_degenerate_sphere_faces(d["vertices"], d["faces"])
-        return _build_closed_procedural_mesh(
-            "sphere", verts, faces, d["normals"], d["uvs"]
-        )
+        return _build_closed_procedural_mesh("sphere", verts, faces, d["normals"], d["uvs"])
     d = _np_generate_sphere(radius=radius, segments=segments, rings=rings)
     verts, faces = _remove_degenerate_sphere_faces(d["vertices"], d["faces"])
-    return _build_closed_procedural_mesh(
-        "sphere", verts, faces, d["normals"], d["uvs"]
-    )
+    return _build_closed_procedural_mesh("sphere", verts, faces, d["normals"], d["uvs"])
 
 
 def _generate_cylinder(
@@ -558,7 +588,9 @@ def _generate_cylinder(
     **kwargs: Any,
 ) -> ProceduralMesh:
     """Cylinder centered at origin, axis along Y."""
-    d = _create_primitive_mesh("cylinder", radius=radius, height=height, segments=segments, **kwargs)
+    d = _create_primitive_mesh(
+        "cylinder", radius=radius, height=height, segments=segments, **kwargs
+    )
     if d is None:
         d = _np_generate_cylinder(radius=radius, height=height, segments=segments)
     return _build_closed_procedural_mesh(
@@ -589,10 +621,7 @@ def _generate_torus(
             major_segments=major_segments,
             minor_segments=minor_segments,
         )
-    return _build_closed_procedural_mesh(
-        "torus", d["vertices"], d["faces"], d["normals"], d["uvs"]
-    )
-
+    return _build_closed_procedural_mesh("torus", d["vertices"], d["faces"], d["normals"], d["uvs"])
 
 
 def _generate_plane(
@@ -640,13 +669,9 @@ def _generate_cone(
     )
     if d is not None:
         verts, faces = _weld_cone_caps(d["vertices"], d["faces"])
-        return _build_closed_procedural_mesh(
-            "cone", verts, faces, d["normals"], d["uvs"]
-        )
+        return _build_closed_procedural_mesh("cone", verts, faces, d["normals"], d["uvs"])
     d = _np_generate_cone(radius=radius, height=height, segments=segments)
-    return _build_closed_procedural_mesh(
-        "cone", d["vertices"], d["faces"], d["normals"], d["uvs"]
-    )
+    return _build_closed_procedural_mesh("cone", d["vertices"], d["faces"], d["normals"], d["uvs"])
 
 
 _GENERATORS: dict[ProceduralMeshType, Callable[..., ProceduralMesh]] = {

@@ -55,22 +55,19 @@ def compute_euler_characteristic(vertices: np.ndarray, faces: np.ndarray) -> int
         return 0
 
     k = f.shape[1]
-    edges_parts = [
-        np.stack([f[:, i], f[:, (i + 1) % k]], axis=1)
-        for i in range(k)
-    ]
+    edges_parts = [np.stack([f[:, i], f[:, (i + 1) % k]], axis=1) for i in range(k)]
     all_edges = np.concatenate(edges_parts, axis=0)
     # Exclude self-loops, canonicalise undirected edges, deduplicate vectorised
     all_edges = all_edges[all_edges[:, 0] != all_edges[:, 1]]
     if len(all_edges) > 0:
         sorted_edges = np.sort(all_edges, axis=1)
         unique_edges = np.unique(sorted_edges, axis=0)
-        num_e = int(len(unique_edges))
+        num_e = len(unique_edges)
     else:
         num_e = 0
 
     num_v = int(np.unique(f).size)
-    num_f = int(len(f))
+    num_f = len(f)
     return int(num_v - num_e + num_f)
 
 
@@ -104,7 +101,9 @@ def count_non_manifold_edges(vertices: np.ndarray, faces: np.ndarray) -> int:
             f_arr = np.ascontiguousarray(f, dtype=np.int64)
             return int(geo.count_non_manifold_edges(v_arr, f_arr))
         except (RuntimeError, TypeError, ValueError, AttributeError) as exc:
-            logger.debug("aether_geo count_non_manifold_edges failed, falling back to Python: %s", exc)
+            logger.debug(
+                "aether_geo count_non_manifold_edges failed, falling back to Python: %s", exc
+            )
 
     edge_face_count: dict[tuple[int, int], int] = defaultdict(int)
     directed_half_edges: set[tuple[int, int]] = set()
@@ -309,11 +308,7 @@ def discrete_mean_curvature_variance(
     # Projecting onto smooth vertex normals eliminates in-plane tangential drift
     # on non-uniform triangulations while capturing hills (+) vs valleys (-).
     v_norms = np.asarray(compute_normals(v, f), dtype=np.float64)
-    h_vals = (
-        0.5
-        * np.sum(laplacian[eval_mask] * v_norms[eval_mask], axis=1)
-        / vert_area[eval_mask]
-    )
+    h_vals = 0.5 * np.sum(laplacian[eval_mask] * v_norms[eval_mask], axis=1) / vert_area[eval_mask]
     h_vals = h_vals[np.isfinite(h_vals)]
     if len(h_vals) < 2:
         return 0.0

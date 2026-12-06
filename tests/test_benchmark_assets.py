@@ -109,7 +109,7 @@ def _run_script(args: list[str]) -> subprocess.CompletedProcess[str]:
     stdout_buf = io.StringIO()
     stderr_buf = io.StringIO()
     old_argv = sys.argv
-    sys.argv = [str(SCRIPT_PATH)] + args
+    sys.argv = [str(SCRIPT_PATH), *args]
     try:
         with redirect_stdout(stdout_buf), redirect_stderr(stderr_buf):
             ret = main()
@@ -118,7 +118,7 @@ def _run_script(args: list[str]) -> subprocess.CompletedProcess[str]:
     finally:
         sys.argv = old_argv
     return subprocess.CompletedProcess(
-        args=[sys.executable, str(SCRIPT_PATH)] + args,
+        args=[sys.executable, str(SCRIPT_PATH), *args],
         returncode=ret,
         stdout=stdout_buf.getvalue(),
         stderr=stderr_buf.getvalue(),
@@ -357,9 +357,9 @@ def test_stage_from_remote_huggingface_rejects_sha256_mismatch(tmp_path: Path) -
             "sys.modules",
             {"huggingface_hub": mock.MagicMock(hf_hub_download=mock_hf_hub_download)},
         ),
+        pytest.raises(ValueError, match="SHA-256 mismatch"),
     ):
-        with pytest.raises(ValueError, match="SHA-256 mismatch"):
-            stage_from_remote_huggingface(target_root, tier="starter_dev", verbose=False)
+        stage_from_remote_huggingface(target_root, tier="starter_dev", verbose=False)
 
 
 def test_allow_synthetic_smoke_tolerates_hf_silent_local_fallback(tmp_path: Path) -> None:

@@ -88,7 +88,15 @@ class _MockAetherGeoWithFauna:
             "joint_ring_count": 7 if archetype == "quadruped_gravigrade" else 4,
             "pole_zone_count": 4 if archetype.startswith("quadruped") else 2,
             "joint_ring_labels": (
-                ["shoulder_L", "shoulder_R", "hip_L", "hip_R", "neck", "tail_base", "proboscis_trunk"]
+                [
+                    "shoulder_L",
+                    "shoulder_R",
+                    "hip_L",
+                    "hip_R",
+                    "neck",
+                    "tail_base",
+                    "proboscis_trunk",
+                ]
                 if archetype == "quadruped_gravigrade"
                 else ["ring_0", "ring_1"]
             ),
@@ -196,8 +204,8 @@ def test_all_six_canonical_archetypes_resolve_valid_topology_guides() -> None:
         "avian_winged",
         "arthropod_segmented",
     )
-    assert CANONICAL_FAUNA_ARCHETYPES == expected_six
-    assert PKG_CANONICAL_FAUNA_ARCHETYPES == expected_six
+    assert expected_six == CANONICAL_FAUNA_ARCHETYPES
+    assert expected_six == PKG_CANONICAL_FAUNA_ARCHETYPES
 
     for archetype in expected_six:
         guide = resolve_fauna_topology_guide(
@@ -226,7 +234,9 @@ def test_all_six_canonical_archetypes_resolve_valid_topology_guides() -> None:
         encoded = json.dumps(guide)
         assert json.loads(encoded)["archetype"] == archetype
 
-    mammoth = resolve_fauna_topology_guide("quadruped_gravigrade", body_length_m=5.2, backend=object())
+    mammoth = resolve_fauna_topology_guide(
+        "quadruped_gravigrade", body_length_m=5.2, backend=object()
+    )
     assert "proboscis_trunk" in mammoth["joint_ring_labels"]
     assert mammoth["requires_open_surface"] is False
 
@@ -290,7 +300,9 @@ def test_neg0142_08_open_surface_guard_enforces_and_rejects_sealing(
     assert policy["cpp_topology_policy"] == "kOpenSurfaceAllowed"
 
     # Reject forced watertight policy, preset, repair_for_print, or seal_boundary_holes
-    with pytest.raises(OpenSurfaceSealingViolationError, match="ERR_OPEN_SURFACE_SEALING_FORBIDDEN"):
+    with pytest.raises(
+        OpenSurfaceSealingViolationError, match="ERR_OPEN_SURFACE_SEALING_FORBIDDEN"
+    ):
         guard_fauna_open_surface_policy(raw_archetype, policy="strict", backend=mock_geo)
     with pytest.raises(OpenSurfaceSealingViolationError, match="NEG-0142-08"):
         guard_fauna_open_surface_policy(raw_archetype, preset="print_watertight", backend=mock_geo)
@@ -460,7 +472,9 @@ def test_integration_with_plan0141_edge_flow_and_rigging_metrics(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """Reuse PLAN-0141 synapse/metrics/{edge_flow,rigging}.py with fauna guides & RigOutputV1."""
-    guide = resolve_fauna_topology_guide("quadruped_gravigrade", body_length_m=5.0, backend=object())
+    guide = resolve_fauna_topology_guide(
+        "quadruped_gravigrade", body_length_m=5.0, backend=object()
+    )
     guides_json = json.dumps(guide)
 
     # Build a synthetic UnirigAdapter fauna rig output
@@ -491,7 +505,9 @@ def test_integration_with_plan0141_edge_flow_and_rigging_metrics(
             "parent_index": int(parent),
             "position": [float(jp[idx, 0]), float(jp[idx, 1]), float(jp[idx, 2])],
         }
-        for idx, (name, parent) in enumerate(zip(parsed.joint_names, parsed.bone_parents, strict=True))
+        for idx, (name, parent) in enumerate(
+            zip(parsed.joint_names, parsed.bone_parents, strict=True)
+        )
     ]
 
     # Inject a lightweight aether_geo module verifying exact PLAN-0141 call signatures

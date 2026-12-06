@@ -89,9 +89,7 @@ def refine_pose_6dof(
     # iteration (forward NN + reverse NN both query the target tree).
     _tree_cache: dict[int, Any] = {}  # id(array) -> tree
 
-    def _find_nn(
-        source: np.ndarray, target: np.ndarray
-    ) -> tuple[np.ndarray, np.ndarray]:
+    def _find_nn(source: np.ndarray, target: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
         """Find nearest-neighbor indices and distances from source to target."""
         if _has_cg_bvh:
             assert _cg is not None
@@ -118,7 +116,7 @@ def refine_pose_6dof(
                 nn_dist[i : i + batch_size] = np.sqrt(np.min(sq_dist, axis=1))
             return nn_idx, nn_dist
 
-    for it in range(max_iterations):
+    for _it in range(max_iterations):
         # Invalidate tree cache each iteration since source points changed
         _tree_cache.clear()
 
@@ -146,9 +144,7 @@ def refine_pose_6dof(
             inlier_mask[order[:trim_k]] = True
 
         # Step transformation (using only inlier correspondences)
-        step_r, step_t = _solve_kabsch(
-            transformed_src[inlier_mask], matched_tgt[inlier_mask]
-        )
+        step_r, step_t = _solve_kabsch(transformed_src[inlier_mask], matched_tgt[inlier_mask])
 
         # Update transformed points
         transformed_src = (step_r @ transformed_src.T).T + step_t

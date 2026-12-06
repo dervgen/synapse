@@ -113,7 +113,9 @@ def test_flow_grpo_zero_variance_skip_and_raise_modes() -> None:
 
     # Skip mode skips cleanly with skipped=True and zero NaNs
     skip_tr = FlowGRPOTrainer(FlowGRPOConfig(group_size=3, on_degenerate_group="skip"))
-    res_skip = skip_tr.train_step(model, torch.randn(1, 32), candidate_builder=_constant_candidate, step=0)
+    res_skip = skip_tr.train_step(
+        model, torch.randn(1, 32), candidate_builder=_constant_candidate, step=0
+    )
     assert res_skip.skipped
     assert res_skip.skip_reason == "zero_advantage_variance"
     assert res_skip.loss == 0.0
@@ -121,7 +123,9 @@ def test_flow_grpo_zero_variance_skip_and_raise_modes() -> None:
     # Raise mode raises EmptyAdvantageGroupError (ExitCode 61)
     raise_tr = FlowGRPOTrainer(FlowGRPOConfig(group_size=3, on_degenerate_group="raise"))
     with pytest.raises(EmptyAdvantageGroupError) as exc_info:
-        raise_tr.train_step(model, torch.randn(1, 32), candidate_builder=_constant_candidate, step=0)
+        raise_tr.train_step(
+            model, torch.randn(1, 32), candidate_builder=_constant_candidate, step=0
+        )
     assert exc_info.value.exit_code == ExitCode.EMPTY_ADVANTAGE_GROUP
 
 
@@ -136,9 +140,7 @@ def test_flow_grpo_default_candidate_builder_updates_weights_without_skipping() 
     lora_tr.freeze_backbone(model)
 
     initial_b_norm = sum(
-        float(p.detach().abs().sum().item())
-        for n, p in model.named_parameters()
-        if "lora_B" in n
+        float(p.detach().abs().sum().item()) for n, p in model.named_parameters() if "lora_B" in n
     )
     assert initial_b_norm == pytest.approx(0.0)
 
@@ -159,9 +161,7 @@ def test_flow_grpo_default_candidate_builder_updates_weights_without_skipping() 
     assert all(r.reward_std > 0.0 for r in results)
 
     updated_b_norm = sum(
-        float(p.detach().abs().sum().item())
-        for n, p in model.named_parameters()
-        if "lora_B" in n
+        float(p.detach().abs().sum().item()) for n, p in model.named_parameters() if "lora_B" in n
     )
     assert updated_b_norm > 0.0
 

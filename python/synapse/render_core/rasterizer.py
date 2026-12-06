@@ -91,11 +91,11 @@ def _murmurhash3_32(key: bytes, seed: int = 0) -> int:
 
     # Finalization mix (fmix32)
     h ^= length
-    h ^= (h >> 16)
+    h ^= h >> 16
     h = (h * 0x85EBCA6B) & _MASK32
-    h ^= (h >> 13)
+    h ^= h >> 13
     h = (h * 0xC2B2AE35) & _MASK32
-    h ^= (h >> 16)
+    h ^= h >> 16
 
     return h
 
@@ -134,7 +134,9 @@ def _extract_caelum_crypto_hash(caelum_native: object, name: str) -> int | None:
         native_ext = getattr(caelum_native, "_native", object())
         be = get_be() if (callable(get_be) and native_ext is not None) else None
         integrators = getattr(be, "integrators", None) if be is not None else None
-        fn = getattr(integrators, "cryptomatte_name_hash", None) if integrators is not None else None
+        fn = (
+            getattr(integrators, "cryptomatte_name_hash", None) if integrators is not None else None
+        )
         if callable(fn):
             f_id = float(fn(name))
             return int(struct.unpack("<I", struct.pack("<f", f_id))[0])
@@ -546,10 +548,10 @@ class SoftwareRasterizer:
         z1 = -float(v1.view_z)
         z2 = -float(v2.view_z)
 
-        min_x = max(0, int(math.floor(min(sx0, sx1, sx2))))
-        max_x = min(W - 1, int(math.ceil(max(sx0, sx1, sx2))))
-        min_y = max(0, int(math.floor(min(sy0, sy1, sy2))))
-        max_y = min(H - 1, int(math.ceil(max(sy0, sy1, sy2))))
+        min_x = max(0, math.floor(min(sx0, sx1, sx2)))
+        max_x = min(W - 1, math.ceil(max(sx0, sx1, sx2)))
+        min_y = max(0, math.floor(min(sy0, sy1, sy2)))
+        max_y = min(H - 1, math.ceil(max(sy0, sy1, sy2)))
 
         if min_x > max_x or min_y > max_y:
             return

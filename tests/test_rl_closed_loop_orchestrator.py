@@ -93,8 +93,9 @@ def test_orchestrator_promotes_monotonically_improving_50_scenarios(tmp_path: Pa
     assert summary.active_weights_id == "v1_grpo"
     assert summary.mined_pair_count == 1
     assert len(summary.active_learning_candidates) == 2
-    assert summary.active_learning_candidates[0]["uncertainty_score"] >= (
-        summary.active_learning_candidates[1]["uncertainty_score"]
+    assert (
+        summary.active_learning_candidates[0]["uncertainty_score"]
+        >= (summary.active_learning_candidates[1]["uncertainty_score"])
     )
     assert orch.active_weights_id == "v1_grpo"
     assert orch.baseline_report is candidate
@@ -104,7 +105,9 @@ def test_orchestrator_rolls_back_on_single_scenario_regression(tmp_path: Path) -
     """Regressing even 1 of 50 scenarios triggers automatic rollback & quarantine manifest."""
     q_dir = tmp_path / "quarantine"
     baseline = _make_report(50, base=0.70, sha="base0")
-    regressed = _make_report(50, base=0.70, delta=0.05, regress_idx=17, regress_amount=0.12, sha="bad1")
+    regressed = _make_report(
+        50, base=0.70, delta=0.05, regress_idx=17, regress_amount=0.12, sha="bad1"
+    )
 
     orch = RLRSIClosedLoopOrchestrator(
         RLRSILoopConfig(category="motion", min_scenarios=50, quarantine_dir=q_dir),
@@ -230,8 +233,12 @@ def test_orchestrator_wires_ensemble_critic_and_active_learning() -> None:
     )
     groups = [
         [
-            RLRolloutSample(sample_id="low_unc", prompt="walk", seed=1, reward=0.95, layer0_passed=True),
-            RLRolloutSample(sample_id="high_unc", prompt="walk", seed=2, reward=0.50, layer0_passed=True),
+            RLRolloutSample(
+                sample_id="low_unc", prompt="walk", seed=1, reward=0.95, layer0_passed=True
+            ),
+            RLRolloutSample(
+                sample_id="high_unc", prompt="walk", seed=2, reward=0.50, layer0_passed=True
+            ),
         ]
     ]
     summary = orch.run_round(

@@ -89,7 +89,7 @@ def solve_multi_actor_interaction(
             cb = cur_b[min_idx[pen_mask]]
             vec = ca - cb
             norm = torch.linalg.norm(vec, dim=-1, keepdim=True).clamp(min=1e-6)
-            fallback_dir = (cur_a.mean(dim=0) - cur_b.mean(dim=0))
+            fallback_dir = cur_a.mean(dim=0) - cur_b.mean(dim=0)
             if float(torch.linalg.norm(fallback_dir).item()) < 1e-6:
                 fallback_dir = torch.tensor([1.0, 0.0, 0.0], device=dev)
             else:
@@ -136,7 +136,9 @@ def solve_multi_actor_interaction(
             if float(np.linalg.norm(dir_mean_np)) < 1e-4:
                 fb = np.mean(cur_a_np, axis=0) - np.mean(cur_b_np, axis=0)
                 fb_n = float(np.linalg.norm(fb))
-                dir_mean_np = fb / fb_n if fb_n >= 1e-6 else np.array([1.0, 0.0, 0.0], dtype=np.float32)
+                dir_mean_np = (
+                    fb / fb_n if fb_n >= 1e-6 else np.array([1.0, 0.0, 0.0], dtype=np.float32)
+                )
             else:
                 dir_mean_np = dir_mean_np / np.linalg.norm(dir_mean_np)
             step = max(0.002, float(clearance_m - np.mean(min_vals_np[pen_mask_np])) * 0.75)

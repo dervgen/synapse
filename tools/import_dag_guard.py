@@ -77,9 +77,11 @@ _PRIVATE_PREFIX = "_"
 # Files allowed to use non-constant ``importlib.import_module(var)`` with an
 # explicit ``# dag-guard: external-only`` annotation because they are dynamic
 # external C++ extension loaders by design.
-_DYNAMIC_IMPORT_ALLOWLIST: frozenset[str] = frozenset({
-    "bridge/aether_bridge.py",
-})
+_DYNAMIC_IMPORT_ALLOWLIST: frozenset[str] = frozenset(
+    {
+        "bridge/aether_bridge.py",
+    }
+)
 
 
 # ---------------------------------------------------------------------------
@@ -212,7 +214,9 @@ class _ImportVisitor(ast.NodeVisitor):
         # Resolve relative imports (node.level > 0) to absolute paths
         if node.level > 0:
             resolved = _resolve_relative_import(
-                node.module, node.level, self.file_package,
+                node.module,
+                node.level,
+                self.file_package,
             )
             if resolved:
                 if resolved == "synapse" and node.names:
@@ -247,7 +251,11 @@ class _ImportVisitor(ast.NodeVisitor):
 
         if (isinstance(func, ast.Name) and func.id == "__import__") or is_import_builtin:
             # Check positional args
-            if node.args and isinstance(node.args[0], ast.Constant) and isinstance(node.args[0].value, str):
+            if (
+                node.args
+                and isinstance(node.args[0], ast.Constant)
+                and isinstance(node.args[0].value, str)
+            ):
                 module_name = node.args[0].value
             elif node.args:
                 is_dynamic_non_constant = True
@@ -261,16 +269,28 @@ class _ImportVisitor(ast.NodeVisitor):
                             is_dynamic_non_constant = True
                         break
         elif isinstance(func, ast.Name) and func.id == "import_module":
-            if node.args and isinstance(node.args[0], ast.Constant) and isinstance(node.args[0].value, str):
+            if (
+                node.args
+                and isinstance(node.args[0], ast.Constant)
+                and isinstance(node.args[0].value, str)
+            ):
                 val = node.args[0].value
                 if val.startswith("."):
                     # Relative import_module(".x", pkg) — resolve via 2nd arg
                     pkg_arg: str | None = None
-                    if len(node.args) >= 2 and isinstance(node.args[1], ast.Constant) and isinstance(node.args[1].value, str):
+                    if (
+                        len(node.args) >= 2
+                        and isinstance(node.args[1], ast.Constant)
+                        and isinstance(node.args[1].value, str)
+                    ):
                         pkg_arg = node.args[1].value
                     else:
                         for kw in node.keywords:
-                            if kw.arg == "package" and isinstance(kw.value, ast.Constant) and isinstance(kw.value.value, str):
+                            if (
+                                kw.arg == "package"
+                                and isinstance(kw.value, ast.Constant)
+                                and isinstance(kw.value.value, str)
+                            ):
                                 pkg_arg = kw.value.value
                                 break
                     if pkg_arg is not None:
@@ -302,16 +322,28 @@ class _ImportVisitor(ast.NodeVisitor):
             elif node.args:
                 is_dynamic_non_constant = True
         elif isinstance(func, ast.Attribute) and func.attr == "import_module":
-            if node.args and isinstance(node.args[0], ast.Constant) and isinstance(node.args[0].value, str):
+            if (
+                node.args
+                and isinstance(node.args[0], ast.Constant)
+                and isinstance(node.args[0].value, str)
+            ):
                 val = node.args[0].value
                 if val.startswith("."):
                     # Relative import_module(".x", pkg) via attribute form
                     pkg_arg_attr: str | None = None
-                    if len(node.args) >= 2 and isinstance(node.args[1], ast.Constant) and isinstance(node.args[1].value, str):
+                    if (
+                        len(node.args) >= 2
+                        and isinstance(node.args[1], ast.Constant)
+                        and isinstance(node.args[1].value, str)
+                    ):
                         pkg_arg_attr = node.args[1].value
                     else:
                         for kw in node.keywords:
-                            if kw.arg == "package" and isinstance(kw.value, ast.Constant) and isinstance(kw.value.value, str):
+                            if (
+                                kw.arg == "package"
+                                and isinstance(kw.value, ast.Constant)
+                                and isinstance(kw.value.value, str)
+                            ):
                                 pkg_arg_attr = kw.value.value
                                 break
                     if pkg_arg_attr is not None:
@@ -345,9 +377,7 @@ class _ImportVisitor(ast.NodeVisitor):
                 is_dynamic_non_constant = True
 
         if is_dynamic_non_constant and not self._has_inline_suppression(node.lineno):
-            self.errors.append(
-                f"Non-constant dynamic import at line {node.lineno}"
-            )
+            self.errors.append(f"Non-constant dynamic import at line {node.lineno}")
 
         if module_name is not None:
             self._record(module_name)
@@ -391,22 +421,15 @@ def scan_import_dag(
 
         # Determine the source sub-package
         if len(parts) < 2:
-            if py_file.name == "__init__.py":
-                # synapse/__init__.py — scan it (no longer skipped).
-                source_pkg = "__init__"
-            else:
-                # Top-level synapse module (e.g. synapse/errors.py)
-                source_pkg = py_file.stem
+            # synapse/__init__.py or top-level synapse module (e.g. synapse/errors.py)
+            source_pkg = "__init__" if py_file.name == "__init__.py" else py_file.stem
         else:
             source_pkg = parts[0]
 
         pkg_files[source_pkg].add(str(rel))
 
         # Compute the dotted package path for relative import resolution
-        if rel.parent.parts:
-            file_package = "synapse." + ".".join(rel.parent.parts)
-        else:
-            file_package = "synapse"
+        file_package = "synapse." + ".".join(rel.parent.parts) if rel.parent.parts else "synapse"
 
         try:
             source = py_file.read_text(encoding="utf-8")
@@ -549,7 +572,7 @@ def validate(
     errors:
         Fatal errors (SyntaxError, non-constant dynamic imports, unregistered packages).
     """
-    all_edges, toplevel_edges, pkg_files, errors = scan_import_dag(root)
+    all_edges, _toplevel_edges, pkg_files, errors = scan_import_dag(root)
 
     # Verify all discovered sub-packages in pkg_files are registered in TIER_MAP
     for pkg_name in sorted(pkg_files.keys()):
@@ -571,7 +594,9 @@ def validate(
         if pkg == "__init__" or pkg.startswith(_PRIVATE_PREFIX):
             continue
         if pkg not in TIER_MAP:
-            errors.append(f"Package {pkg!r} is not registered in TIER_MAP (add it to TIER_MAP or mark as private)")
+            errors.append(
+                f"Package {pkg!r} is not registered in TIER_MAP (add it to TIER_MAP or mark as private)"
+            )
 
     sccs = _tarjan_scc(all_pkgs, all_edges)
     cycles = [scc for scc in sccs if len(scc) > 1]

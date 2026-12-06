@@ -82,14 +82,8 @@ def extract_defect_face_mask(
     """
     v = np.asarray(vertices, dtype=np.float64)
     f = np.asarray(faces, dtype=np.int64)
-    num_faces = int(len(f)) if f.ndim == 2 else 0
-    if (
-        num_faces == 0
-        or v.ndim != 2
-        or v.shape[1] != 3
-        or f.ndim != 2
-        or f.shape[1] < 3
-    ):
+    num_faces = len(f) if f.ndim == 2 else 0
+    if num_faces == 0 or v.ndim != 2 or v.shape[1] != 3 or f.ndim != 2 or f.shape[1] < 3:
         empty_mask = np.zeros(num_faces, dtype=bool)
         empty_idx = np.array([], dtype=np.intp)
         return {
@@ -110,9 +104,7 @@ def extract_defect_face_mask(
         }
 
     # 1. Degenerate faces
-    degen_arr = check_degenerate_faces(
-        v, f, min_area=min_area, max_aspect_ratio=max_aspect_ratio
-    )
+    degen_arr = check_degenerate_faces(v, f, min_area=min_area, max_aspect_ratio=max_aspect_ratio)
     degen_set = {int(idx) for idx in degen_arr}
 
     # 2. Edge/vertex manifold & boundary analysis
@@ -212,7 +204,7 @@ def extract_defect_face_mask(
             face_mask[fi] = True
 
     defect_faces = np.nonzero(face_mask)[0].astype(np.intp)
-    num_defect = int(len(defect_faces))
+    num_defect = len(defect_faces)
     boundary_ratio = compute_boundary_edge_ratio(v, f)
 
     return {
@@ -306,7 +298,7 @@ def _extract_camera_matrices_and_size(
     w = int(64 if raw_w is None else raw_w)
     h = int(64 if raw_h is None else raw_h)
     view = np.asarray(cam.view_matrix, dtype=np.float64)
-    proj_attr = getattr(cam, "projection_matrix")
+    proj_attr = cam.projection_matrix
     proj = np.asarray(proj_attr() if callable(proj_attr) else proj_attr, dtype=np.float64)
     z_far = float(getattr(cam, "z_far", 1000.0))
     return view, proj, w, h, z_far
@@ -374,10 +366,7 @@ def project_face_mask_to_frames(
         parent_ids = np.asarray(parent_list, dtype=np.int64)
 
     num_verts = len(v)
-    valid_tri = (
-        np.all(tri_faces >= 0, axis=1)
-        & np.all(tri_faces < num_verts, axis=1)
-    )
+    valid_tri = np.all(tri_faces >= 0, axis=1) & np.all(tri_faces < num_verts, axis=1)
     tri_faces = tri_faces[valid_tri]
     parent_ids = parent_ids[valid_tri]
 
@@ -386,9 +375,7 @@ def project_face_mask_to_frames(
     masks_out = np.zeros((num_frames, first_h, first_w), dtype=np.float32)
 
     for frame_idx, cam in enumerate(cameras):
-        view, proj, w_px, h_px, z_far = _extract_camera_matrices_and_size(
-            cam, first_w, first_h
-        )
+        view, proj, w_px, h_px, z_far = _extract_camera_matrices_and_size(cam, first_w, first_h)
         mvp = proj @ view
         verts_clip = (mvp @ verts_h.T).T
         verts_view = (view @ verts_h.T).T
@@ -430,10 +417,10 @@ def project_face_mask_to_frames(
 
                 z0, z1, z2 = -float(c0.view_z), -float(c1.view_z), -float(c2.view_z)
 
-                min_x = max(0, int(math.floor(min(sx0, sx1, sx2))))
-                max_x = min(w_px - 1, int(math.ceil(max(sx0, sx1, sx2))))
-                min_y = max(0, int(math.floor(min(sy0, sy1, sy2))))
-                max_y = min(h_px - 1, int(math.ceil(max(sy0, sy1, sy2))))
+                min_x = max(0, math.floor(min(sx0, sx1, sx2)))
+                max_x = min(w_px - 1, math.ceil(max(sx0, sx1, sx2)))
+                min_y = max(0, math.floor(min(sy0, sy1, sy2)))
+                max_y = min(h_px - 1, math.ceil(max(sy0, sy1, sy2)))
                 if min_x > max_x or min_y > max_y:
                     continue
 
@@ -468,12 +455,7 @@ def project_face_mask_to_frames(
                 ) * w_corr[valid_w]
 
                 depth_box = depth_buf[min_y : max_y + 1, min_x : max_x + 1]
-                closer = (
-                    valid_w
-                    & (lin_z > 0.0)
-                    & (lin_z <= z_far)
-                    & (lin_z < depth_box)
-                )
+                closer = valid_w & (lin_z > 0.0) & (lin_z <= z_far) & (lin_z < depth_box)
                 if not np.any(closer):
                     continue
 

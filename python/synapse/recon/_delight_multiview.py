@@ -217,7 +217,9 @@ def delight_multiview_albedo(
                         albedo_uv_flat[:, c], flat_uv_idx, flat_w * view_albedo[valid_pixels][:, c]
                     )
                     np.add.at(
-                        shading_uv_flat[:, c], flat_uv_idx, flat_w * view_shading[valid_pixels][:, c]
+                        shading_uv_flat[:, c],
+                        flat_uv_idx,
+                        flat_w * view_shading[valid_pixels][:, c],
                     )
                     np.add.at(
                         radiance_uv_flat[:, c], flat_uv_idx, flat_w * frame_rgb[valid_pixels][:, c]

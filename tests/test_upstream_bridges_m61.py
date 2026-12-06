@@ -63,7 +63,9 @@ class TestColdImportIsolation:
         repo_python = str(Path(__file__).resolve().parent.parent / "python")
         env = dict(os.environ)
         existing_pp = env.get("PYTHONPATH", "")
-        env["PYTHONPATH"] = f"{repo_python}{os.pathsep}{existing_pp}" if existing_pp else repo_python
+        env["PYTHONPATH"] = (
+            f"{repo_python}{os.pathsep}{existing_pp}" if existing_pp else repo_python
+        )
         proc = subprocess.run(
             [sys.executable, "-c", code],
             capture_output=True,
@@ -197,7 +199,9 @@ class TestAetherGeoShAndCryptoWrappers:
 
         class _FakeGeo:
             @staticmethod
-            def evaluate_sh_irradiance_batch(sh: np.ndarray, flat_normals: np.ndarray) -> np.ndarray:
+            def evaluate_sh_irradiance_batch(
+                sh: np.ndarray, flat_normals: np.ndarray
+            ) -> np.ndarray:
                 calls.append("irradiance")
                 assert sh.shape == (9, 3)
                 assert flat_normals.ndim == 2 and flat_normals.shape[1] == 3
@@ -221,7 +225,9 @@ class TestAetherGeoShAndCryptoWrappers:
             [[[0.0, 0.0, 1.0], [0.0, 1.0, 0.0]], [[1.0, 0.0, 0.0], [0.0, 0.0, 1.0]]],
             dtype=np.float64,
         )
-        assert native_evaluate_sh_irradiance(np.zeros((3, 9)), normals_2x2) is None  # wrong SH shape
+        assert (
+            native_evaluate_sh_irradiance(np.zeros((3, 9)), normals_2x2) is None
+        )  # wrong SH shape
         assert native_evaluate_sh_irradiance(np.full((9, 3), np.nan), normals_2x2) is None
         empty = native_evaluate_sh_irradiance(np.zeros((9, 3)), np.zeros((0, 3)))
         assert empty is not None and empty.shape == (0, 3)
@@ -240,7 +246,13 @@ class TestAetherGeoShAndCryptoWrappers:
 
         assert native_cryptomatte_name_hash_u32("Wall_Test") == 0x12345678
         assert entity_hash("Wall_Test") == 0x12345678
-        assert calls == ["irradiance", "rotate_sh", "rotate_sh", "crypto:Wall_Test", "crypto:Wall_Test"]
+        assert calls == [
+            "irradiance",
+            "rotate_sh",
+            "rotate_sh",
+            "crypto:Wall_Test",
+            "crypto:Wall_Test",
+        ]
 
 
 class TestCaelumBridge:
@@ -264,7 +276,11 @@ class TestCaelumBridge:
 
         fake_cm = SimpleNamespace(
             _caelum_diag=object(),
-            decompose_noise_and_bias=lambda _r, _t, sigma=2.5: {"noise": 0.01, "bias": 0.002, "sigma": sigma},
+            decompose_noise_and_bias=lambda _r, _t, sigma=2.5: {
+                "noise": 0.01,
+                "bias": 0.002,
+                "sigma": sigma,
+            },
             compute_outlier_clipped_relmse=lambda _r, _t, **_kw: {"rel_mse": 0.004},
         )
         monkeypatch.setitem(sys.modules, "caelum.metrics", fake_cm)
@@ -320,7 +336,9 @@ class TestCaelumBridge:
         assert str(fake_repo) not in sys.path
 
         # Even when native backend succeeds, restore_sys_path=True keeps sys.path clean.
-        (pkg / "_native.py").write_text("def get_backend():\n    return object()\n", encoding="utf-8")
+        (pkg / "_native.py").write_text(
+            "def get_backend():\n    return object()\n", encoding="utf-8"
+        )
         for mod_name in ("caelum", "caelum.engine", "caelum._native"):
             monkeypatch.delitem(sys.modules, mod_name, raising=False)
         mod2, _hb2, reason2 = prep._probe_caelum_backend(fake_repo, restore_sys_path=True)
@@ -407,7 +425,9 @@ class TestFulgurBridgeFailClosed:
 
         class _FakeRG:
             def readback_aov_ex(self, kind: Any, _dev: Any, w: int, h: int) -> np.ndarray:
-                return np.ones((h, w, 3), dtype=np.float32) * float(kind if isinstance(kind, int) else 2)
+                return np.ones((h, w, 3), dtype=np.float32) * float(
+                    kind if isinstance(kind, int) else 2
+                )
 
             def readback_pin_float(self, _pin: str, _dev: Any, w: int, h: int) -> np.ndarray:
                 return np.full((h, w, 4), 0.75, dtype=np.float32)

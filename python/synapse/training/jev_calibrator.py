@@ -299,7 +299,9 @@ def calibrate_jev_probes(
         output_path.parent.mkdir(parents=True, exist_ok=True)
         payload: dict[str, Any] = profile.model_dump()
         payload["fallback_prior_probes"] = list(fallbacks)
-        output_path.write_text(json.dumps(payload, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+        output_path.write_text(
+            json.dumps(payload, indent=2, sort_keys=True) + "\n", encoding="utf-8"
+        )
 
     return JevCalibrationReport(
         profile=profile,

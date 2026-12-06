@@ -98,7 +98,7 @@ class TestBenchCliExitCodes:
 
     def test_bench_run_gate_failure_exit_40(self) -> None:
         """Running with strict gate profile should exit 40 if thresholds fail."""
-        code, out, err = _capture_bench(
+        code, out, _err = _capture_bench(
             [
                 "--json",
                 "run",
@@ -125,7 +125,7 @@ class TestBenchCliExitCodes:
             json.dumps({"schema_version": "bundle.v1.0", "sources": []}),
             encoding="utf-8",
         )
-        code, out, err = _capture_bench(
+        code, out, _err = _capture_bench(
             [
                 "--json",
                 "evaluate",
@@ -149,7 +149,7 @@ class TestFgppCliExrValidation:
     def test_fgpp_validate_check_exr_missing_files_exit_20(self, tmp_path: Path) -> None:
         """Specifying --check-exr when no EXR files exist should exit 20."""
         fgpp_dir = _make_minimal_fgpp_dir(tmp_path)
-        code, out, err = _capture_synapse(
+        code, out, _err = _capture_synapse(
             [
                 "--json",
                 "fgpp",
@@ -197,7 +197,7 @@ class TestFgppCliExrValidation:
         out_dir = tmp_path / "valid_fgpp_export"
         export_fgpp(seq, out_dir)
 
-        code, out, err = _capture_synapse(
+        code, out, _err = _capture_synapse(
             [
                 "--json",
                 "fgpp",
@@ -236,7 +236,7 @@ class TestFgppCliExrValidation:
         exr.writePixels({"R": pixels, "G": pixels, "B": pixels})
         exr.close()
 
-        code, out, err = _capture_synapse(
+        code, out, _err = _capture_synapse(
             [
                 "--json",
                 "fgpp",
@@ -290,7 +290,7 @@ class TestFgppCliExrValidation:
         exr_path = out_dir / "frame_000000.exr"
         exr_in = OpenEXR.InputFile(str(exr_path))
         header = exr_in.header()
-        chan_data = {cn: exr_in.channel(cn) for cn in header["channels"].keys()}
+        chan_data = {cn: exr_in.channel(cn) for cn in header["channels"]}
         exr_in.close()
 
         header["channels"]["Cryptomatte.ID"] = Imath.Channel(Imath.PixelType(Imath.PixelType.FLOAT))
@@ -298,7 +298,7 @@ class TestFgppCliExrValidation:
         exr_out.writePixels(chan_data)
         exr_out.close()
 
-        code, out, err = _capture_synapse(
+        code, out, _err = _capture_synapse(
             [
                 "--json",
                 "fgpp",
@@ -322,7 +322,7 @@ class TestFgppCliExrValidation:
         from unittest.mock import patch
 
         with patch.dict(sys.modules, {"OpenEXR": None}):
-            code, out, err = _capture_synapse(
+            code, out, _err = _capture_synapse(
                 [
                     "--json",
                     "fgpp",
@@ -344,7 +344,7 @@ class TestRsiCliPromotionGate:
 
     def test_rsi_gate_promote_multi_axis_success(self) -> None:
         """All axes improving should promote and exit 0."""
-        code, out, err = _capture_synapse(
+        code, out, _err = _capture_synapse(
             [
                 "--json",
                 "rsi",
@@ -372,7 +372,7 @@ class TestRsiCliPromotionGate:
 
     def test_rsi_gate_promote_strict_regression_exit_40(self) -> None:
         """Regressed candidate with --strict should exit 40."""
-        code, out, err = _capture_synapse(
+        code, out, _err = _capture_synapse(
             [
                 "--json",
                 "rsi",
@@ -409,7 +409,7 @@ class TestGenerateCliJsonEnvelopes:
         pytest.importorskip("cv2", reason="cv2 not installed (needed for dataset rendering)")
         pytest.importorskip("PIL", reason="Pillow not installed (needed for dataset rendering)")
         out_dir = tmp_path / "gen_output"
-        code, out, err = _capture_synapse(
+        code, out, _err = _capture_synapse(
             [
                 "--json",
                 "generate",
@@ -437,7 +437,7 @@ class TestGenerateCliJsonEnvelopes:
         """'synapse-data-gen --json' should emit 100% parseable JSON to stdout."""
         pytest.importorskip("cv2", reason="cv2 not installed (needed for dataset rendering)")
         out_dir = tmp_path / "data_gen_out"
-        code, out, err = _capture_data_gen(
+        code, out, _err = _capture_data_gen(
             [
                 "--json",
                 "--model",
@@ -493,7 +493,7 @@ class TestCliJsonHardening:
             ),
             encoding="utf-8",
         )
-        code, out, _ = _capture_synapse(
+        _code, out, _ = _capture_synapse(
             [
                 "worker",
                 "run",

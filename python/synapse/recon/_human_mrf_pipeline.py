@@ -62,7 +62,11 @@ def process_small_accessories(
         refined_mesh: dict[str, np.ndarray] | None = None
         if trellis_fn is not None and score >= 0.75:
             trellis_out = trellis_fn(box_item)
-            if isinstance(trellis_out, dict) and "vertices" in trellis_out and "faces" in trellis_out:
+            if (
+                isinstance(trellis_out, dict)
+                and "vertices" in trellis_out
+                and "faces" in trellis_out
+            ):
                 refined_mesh = _extract_part_arrays(trellis_out)
             provenance = "roi_refined"
             catalog_ref = ""
@@ -352,9 +356,7 @@ def decompose_human_mesh_mrf(
             entry["vertices"] = np.asarray(pushed["vertices"], dtype=np.float64)
             if "normals" in pushed:
                 entry["normals"] = np.asarray(pushed["normals"], dtype=np.float64)
-            entry["min_observed_clearance_mm"] = float(
-                pushed.get("min_observed_clearance_mm", 0.0)
-            )
+            entry["min_observed_clearance_mm"] = float(pushed.get("min_observed_clearance_mm", 0.0))
             entry["meets_ssot_clearance"] = bool(pushed.get("meets_ssot_clearance", True))
 
     # Process small accessories BEFORE merge so TRELLIS-refined accessory meshes are merged into GLB!
@@ -371,7 +373,11 @@ def decompose_human_mesh_mrf(
     small_meta_unmerged: list[dict[str, Any]] = []
     for item in small_meta_raw:
         refined = item.pop("refined_mesh", None)
-        if refined is not None and int(refined["faces"].shape[0]) > 0 and int(refined["vertices"].shape[0]) >= 3:
+        if (
+            refined is not None
+            and int(refined["faces"].shape[0]) > 0
+            and int(refined["vertices"].shape[0]) >= 3
+        ):
             part_entries.append(
                 {
                     "slot": item["slot"],
@@ -392,8 +398,8 @@ def decompose_human_mesh_mrf(
 
     v_counts = [int(p["vertices"].shape[0]) for p in part_entries]
     f_counts = [int(p["faces"].shape[0]) for p in part_entries]
-    v_offsets = np.cumsum([0] + v_counts[:-1]).tolist()
-    f_offsets = np.cumsum([0] + f_counts[:-1]).tolist()
+    v_offsets = np.cumsum([0, *v_counts[:-1]]).tolist()
+    f_offsets = np.cumsum([0, *f_counts[:-1]]).tolist()
 
     merged_faces = np.concatenate(
         [p["faces"] + int(v_off) for p, v_off in zip(part_entries, v_offsets, strict=True)],
@@ -552,14 +558,24 @@ def _build_views_from_camera_trajectory(
 ) -> list[dict[str, Any]]:
     """Build multi-view MRF camera projections from reconstructed `camera_trajectory` (or fallback)."""
     n_views = int(lmaps.shape[0])
-    extrinsics = getattr(camera_trajectory, "extrinsics", None) if camera_trajectory is not None else None
+    extrinsics = (
+        getattr(camera_trajectory, "extrinsics", None) if camera_trajectory is not None else None
+    )
     if extrinsics is not None and len(extrinsics) >= 1:
         ext_arr = np.asarray(extrinsics, dtype=np.float64)
         sample_count = min(4, len(ext_arr))
         idxs = np.linspace(0, len(ext_arr) - 1, sample_count, dtype=np.int64).tolist()
         intr = getattr(camera_trajectory, "intrinsics", None)
-        fx = float(intr[0, 0]) if intr is not None and np.asarray(intr).shape == (3, 3) else float(max(w, h))
-        fy = float(intr[1, 1]) if intr is not None and np.asarray(intr).shape == (3, 3) else float(max(w, h))
+        fx = (
+            float(intr[0, 0])
+            if intr is not None and np.asarray(intr).shape == (3, 3)
+            else float(max(w, h))
+        )
+        fy = (
+            float(intr[1, 1])
+            if intr is not None and np.asarray(intr).shape == (3, 3)
+            else float(max(w, h))
+        )
         proj = np.array(
             [
                 [2.0 * fx / max(float(w), 1.0), 0.0, 0.0, 0.0],

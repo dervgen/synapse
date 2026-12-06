@@ -62,7 +62,7 @@ def _make_fgpp_sequence(
         if with_cryptomatte:
             crypto = np.full((height, width), i + 1, dtype=np.uint32)
             # Set some background pixels
-            crypto[:height // 4, :] = 0
+            crypto[: height // 4, :] = 0
 
         frame = FGPPFrame(
             camera=cam,
@@ -72,16 +72,22 @@ def _make_fgpp_sequence(
                 (height, width, 1),
             ),
             direct_radiance=np.full(
-                (height, width, 3), 0.5, dtype=np.float32,
+                (height, width, 3),
+                0.5,
+                dtype=np.float32,
             ),
             base_color=np.full(
-                (height, width, 3), 0.7, dtype=np.float32,
+                (height, width, 3),
+                0.7,
+                dtype=np.float32,
             ),
             roughness_metallic=np.zeros(
-                (height, width, 2), dtype=np.float32,
+                (height, width, 2),
+                dtype=np.float32,
             ),
             motion_vector=np.zeros(
-                (height, width, 2), dtype=np.float32,
+                (height, width, 2),
+                dtype=np.float32,
             ),
             cryptomatte_id=crypto,
             frame_index=i,
@@ -199,9 +205,7 @@ class TestVCUPayloadConstruction:
         assert np.all(vcu.spatiotemporal_mask[:, :8, :] == 0.0)
         assert np.all(vcu.spatiotemporal_mask[:, 8:, :] == 1.0)
 
-    def test_mv2v_target_entity_ids(
-        self, fgpp_seq: object, config: VideoGenerationConfig
-    ) -> None:
+    def test_mv2v_target_entity_ids(self, fgpp_seq: object, config: VideoGenerationConfig) -> None:
         adapter = VaceAdapter(
             backend=MockVaceBackend(),
             task_mode=VaceTaskMode.MASKED_VIDEO_TO_VIDEO,
@@ -231,9 +235,7 @@ class TestPrepareConditions:
         assert payload.extra["condition_mode"] == "vcu_unified"
         assert payload.extra["task_mode"] == "r2v"
 
-    def test_cryptomatte_passthrough(
-        self, fgpp_seq: object, config: VideoGenerationConfig
-    ) -> None:
+    def test_cryptomatte_passthrough(self, fgpp_seq: object, config: VideoGenerationConfig) -> None:
         adapter = VaceAdapter(backend=MockVaceBackend())
         payload = adapter.prepare_conditions(fgpp_seq, config)  # type: ignore[arg-type]
         assert payload.cryptomatte_id is not None

@@ -142,7 +142,9 @@ class HybridSurgeryStepRecord:
     surgery_op: str | None
     jev_severity: float | None
     ortho_verified: bool
-    action_taken: Literal["applied", "rolled_back", "manual_hitl", "skipped_low_severity", "skipped_tabu"]
+    action_taken: Literal[
+        "applied", "rolled_back", "manual_hitl", "skipped_low_severity", "skipped_tabu"
+    ]
     before_quad_score: float
     after_quad_score: float
     before_hd95: float
@@ -214,9 +216,7 @@ def rerank_best_of_n_candidates(
         )
 
     # Hard L0 physical filter before any VLM call
-    valid = [
-        c for c in candidates if c.is_manifold and c.scaled_jacobian_min > 0.0
-    ]
+    valid = [c for c in candidates if c.is_manifold and c.scaled_jacobian_min > 0.0]
     if not valid:
         raise QualityGateError(
             "H1 physical L0 filter rejected all candidates (non-manifold or scaled_jacobian_min <= 0).",
@@ -229,9 +229,7 @@ def rerank_best_of_n_candidates(
 
     for cand in valid:
         phys_score = (
-            0.50 * cand.quad_score
-            + 0.25 * cand.rig_stress_score
-            + 0.25 * cand.uv_bake_score
+            0.50 * cand.quad_score + 0.25 * cand.rig_stress_score + 0.25 * cand.uv_bake_score
         )
         jev_val: float | None = None
         if jev_critic is not None and not degraded:
@@ -345,9 +343,7 @@ def run_bounded_hybrid_surgery(
     degraded_no_jev = jev_critic is None
 
     for iteration in range(1, max_surgery_iters + 1):
-        candidates = [
-            h for h in current.hotspots if h.representative_edge_id not in tabu_edges
-        ]
+        candidates = [h for h in current.hotspots if h.representative_edge_id not in tabu_edges]
         if not candidates:
             break
         hotspot = max(candidates, key=lambda h: h.severity_prior)

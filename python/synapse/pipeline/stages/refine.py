@@ -31,7 +31,7 @@ def handle_anatomical_refine(
             "Missing required 'shot_id' or 'job_id' identifier for anatomical refinement stage. "
             "HITL budget tracking requires a non-empty identifier.",
             agent_fix_hint=(
-                "Add params.shot_id to the bundle manifest, e.g. '\"shot_id\": \"shot_001\"'."
+                'Add params.shot_id to the bundle manifest, e.g. \'"shot_id": "shot_001"\'.'
             ),
         )
 

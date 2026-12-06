@@ -92,13 +92,18 @@ def _make_fgpp_sequence_with_cut(
             depth=np.full((height, width), 5.0, dtype=np.float32),
             world_normal=normal,
             direct_radiance=np.full(
-                (height, width, 3), 0.5, dtype=np.float32,
+                (height, width, 3),
+                0.5,
+                dtype=np.float32,
             ),
             base_color=np.full(
-                (height, width, 3), 0.7, dtype=np.float32,
+                (height, width, 3),
+                0.7,
+                dtype=np.float32,
             ),
             roughness_metallic=np.zeros(
-                (height, width, 2), dtype=np.float32,
+                (height, width, 2),
+                dtype=np.float32,
             ),
             motion_vector=mv,
             cryptomatte_id=crypto,
@@ -134,7 +139,8 @@ class TestConditionSchedulerFLF2V:
                 camera=cam,
                 depth=np.full((8, 8), 5.0, dtype=np.float32),
                 world_normal=np.tile(
-                    np.array([0.0, 1.0, 0.0], dtype=np.float32), (8, 8, 1),
+                    np.array([0.0, 1.0, 0.0], dtype=np.float32),
+                    (8, 8, 1),
                 ),
                 direct_radiance=np.full((8, 8, 3), 0.5, dtype=np.float32),
                 base_color=np.full((8, 8, 3), 0.7, dtype=np.float32),
@@ -146,7 +152,10 @@ class TestConditionSchedulerFLF2V:
         seq = FGPPSequence(frames=frames, fps=24.0)
 
         plan = CausalWindowPlan(
-            window_frames=10, stride_frames=7, overlap_frames=3, total_frames=20,
+            window_frames=10,
+            stride_frames=7,
+            overlap_frames=3,
+            total_frames=20,
         )
         scheduler = ConditionScheduler(
             plan=plan,
@@ -163,7 +172,10 @@ class TestConditionSchedulerFLF2V:
         seq = _make_fgpp_sequence_with_cut(n_frames=20, cut_at=10)
 
         plan = CausalWindowPlan(
-            window_frames=20, stride_frames=20, overlap_frames=0, total_frames=20,
+            window_frames=20,
+            stride_frames=20,
+            overlap_frames=0,
+            total_frames=20,
         )
         scheduler = ConditionScheduler(
             plan=plan,
@@ -185,7 +197,10 @@ class TestConditionSchedulerFLF2V:
         seq = _make_fgpp_sequence_with_cut(n_frames=20, cut_at=10)
 
         plan = CausalWindowPlan(
-            window_frames=12, stride_frames=10, overlap_frames=2, total_frames=20,
+            window_frames=12,
+            stride_frames=10,
+            overlap_frames=2,
+            total_frames=20,
         )
         scheduler = ConditionScheduler(
             plan=plan,

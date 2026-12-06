@@ -159,9 +159,7 @@ def _generate_rasterized_frames(
             camera=cam,
             entity_name="gt_mesh",
         )
-        frames[i] = np.clip(
-            np.asarray(result.direct_radiance, dtype=np.float32), 0.0, 1.0
-        )
+        frames[i] = np.clip(np.asarray(result.direct_radiance, dtype=np.float32), 0.0, 1.0)
     return frames
 
 
@@ -373,7 +371,10 @@ def run_roundtrip_comparison(config: RoundtripConfig | None = None) -> dict[str,
     # Run clean pipeline
     cameras = _ring_cameras(n)
     clean_metrics = run_single_pipeline(
-        clean_frames, gt_verts, label="clean", cameras=cameras,
+        clean_frames,
+        gt_verts,
+        label="clean",
+        cameras=cameras,
     )
 
     # Run corrupted pipelines — pass damaged cameras through transparently
@@ -386,7 +387,10 @@ def run_roundtrip_comparison(config: RoundtripConfig | None = None) -> dict[str,
     ]:
         corr_frames, corr_cameras = inject_fn(clean_frames, cameras)
         metrics = run_single_pipeline(
-            corr_frames, gt_verts, label=defect_name, cameras=corr_cameras,
+            corr_frames,
+            gt_verts,
+            label=defect_name,
+            cameras=corr_cameras,
         )
         corrupted_results[defect_name] = metrics
 

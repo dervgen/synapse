@@ -262,7 +262,11 @@ def load_obj(path: str | Path) -> MeshData:
     except (RuntimeError, ValueError, TypeError):
         native = None
 
-    if native is not None and len(native.get("vertices", ())) > 0 and len(native.get("faces", ())) > 0:
+    if (
+        native is not None
+        and len(native.get("vertices", ())) > 0
+        and len(native.get("faces", ())) > 0
+    ):
         return mesh_data_from_native(p.stem, native)
 
     raw_vertices: list[list[float]] = []
@@ -270,7 +274,7 @@ def load_obj(path: str | Path) -> MeshData:
     raw_uvs: list[list[float]] = []
     polygon_faces: list[list[tuple[int, int, int]]] = []
 
-    with open(p, "r", encoding="utf-8") as f:
+    with open(p, encoding="utf-8") as f:
         for line in f:
             line = line.strip()
             if not line or line.startswith("#"):
@@ -353,7 +357,9 @@ def load_obj(path: str | Path) -> MeshData:
             faces.append(tri_indices)
 
     raw_verts_arr = (
-        np.array(raw_vertices, dtype=np.float32) if raw_vertices else np.zeros((0, 3), dtype=np.float32)
+        np.array(raw_vertices, dtype=np.float32)
+        if raw_vertices
+        else np.zeros((0, 3), dtype=np.float32)
     )
     if new_vertices:
         verts_arr = np.array(new_vertices, dtype=np.float32)
@@ -361,14 +367,18 @@ def load_obj(path: str | Path) -> MeshData:
         topo_faces_arr: np.ndarray | None = np.array(topo_faces, dtype=np.int32)
         topo_verts_arr: np.ndarray | None = raw_verts_arr
         uvs_arr = np.array(new_uvs, dtype=np.float32) if has_any_uv else None
-        norms_arr = np.array(new_normals, dtype=np.float32) if has_any_normal else np.zeros_like(verts_arr)
+        norms_arr = (
+            np.array(new_normals, dtype=np.float32) if has_any_normal else np.zeros_like(verts_arr)
+        )
     else:
         verts_arr = raw_verts_arr
         faces_arr = np.zeros((0, 3), dtype=np.int32)
         topo_faces_arr = None
         topo_verts_arr = None
         uvs_arr = np.array(raw_uvs, dtype=np.float32) if raw_uvs else None
-        norms_arr = np.array(raw_normals, dtype=np.float32) if raw_normals else np.zeros_like(verts_arr)
+        norms_arr = (
+            np.array(raw_normals, dtype=np.float32) if raw_normals else np.zeros_like(verts_arr)
+        )
 
     mesh = MeshData(
         name=p.stem,

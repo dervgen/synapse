@@ -168,7 +168,7 @@ def evaluate_bundle(
         if canonical in resolved_metrics:
             resolved_metrics.add(alias)
 
-    required_keys = [k for k in _PROFILES[norm_profile].keys() if k in resolved_metrics]
+    required_keys = [k for k in _PROFILES[norm_profile] if k in resolved_metrics]
     gate = evaluate_gate(
         measured=metrics,
         profile=norm_profile,

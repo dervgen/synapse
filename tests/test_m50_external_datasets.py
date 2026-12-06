@@ -110,7 +110,9 @@ def test_filter_stage0_quality_gates_corrupt_and_degenerate_meshes() -> None:
         dtype=np.float32,
     )
     tet_f = np.array([[0, 2, 1], [0, 1, 3], [0, 3, 2], [1, 2, 3]], dtype=np.int32)
-    ok, reasons = filter_stage0_quality(tet_v, tet_f, require_manifold=True, require_watertight=True)
+    ok, reasons = filter_stage0_quality(
+        tet_v, tet_f, require_manifold=True, require_watertight=True
+    )
     assert ok is True
     assert reasons == []
 

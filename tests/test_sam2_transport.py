@@ -85,9 +85,9 @@ class TestDataclasses:
 
     def test_frame_result_combined_mask(self) -> None:
         m1 = np.zeros((H, W), dtype=bool)
-        m1[:H // 2, :] = True
+        m1[: H // 2, :] = True
         m2 = np.zeros((H, W), dtype=bool)
-        m2[H // 2:, :] = True
+        m2[H // 2 :, :] = True
         fr = SAM2FrameResult(
             frame_index=0,
             instances=[
@@ -203,9 +203,9 @@ class TestCryptomatteFusion:
 
     def test_union_of_masks(self) -> None:
         sam2 = np.zeros((H, W), dtype=bool)
-        sam2[:H // 2, :] = True
+        sam2[: H // 2, :] = True
         crypto = np.zeros((H, W), dtype=np.uint32)
-        crypto[H // 2:, :] = 1
+        crypto[H // 2 :, :] = 1
         fused = fuse_sam2_cryptomatte(sam2, crypto, dilation_px=0)
         # Union should cover entire image
         assert np.all(fused)
@@ -213,14 +213,17 @@ class TestCryptomatteFusion:
     def test_target_instance_filtering(self) -> None:
         sam2 = np.zeros((H, W), dtype=bool)
         crypto = np.zeros((H, W), dtype=np.uint32)
-        crypto[:H // 2, :] = 1  # Instance 1
-        crypto[H // 2:, :] = 2  # Instance 2
+        crypto[: H // 2, :] = 1  # Instance 1
+        crypto[H // 2 :, :] = 2  # Instance 2
         fused = fuse_sam2_cryptomatte(
-            sam2, crypto, target_instance_ids=[1], dilation_px=0,
+            sam2,
+            crypto,
+            target_instance_ids=[1],
+            dilation_px=0,
         )
         # Only instance 1 region should be True
-        assert np.all(fused[:H // 2, :])
-        assert not np.any(fused[H // 2:, :])
+        assert np.all(fused[: H // 2, :])
+        assert not np.any(fused[H // 2 :, :])
 
     def test_dilation_expands_mask(self) -> None:
         sam2 = np.zeros((H, W), dtype=bool)
@@ -260,8 +263,8 @@ class TestMaskIoU:
     def test_disjoint_masks(self) -> None:
         a = np.zeros((H, W), dtype=bool)
         b = np.zeros((H, W), dtype=bool)
-        a[:H // 2, :] = True
-        b[H // 2:, :] = True
+        a[: H // 2, :] = True
+        b[H // 2 :, :] = True
         assert compute_mask_iou(a, b) == 0.0
 
     def test_partial_overlap(self) -> None:

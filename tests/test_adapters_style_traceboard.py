@@ -171,7 +171,8 @@ class TestStyleExtractorTraceboard:
                     camera=cam,
                     depth=rng.random((h, w), dtype=np.float32) * 10.0 + 0.5,
                     world_normal=np.tile(
-                        np.array([0.0, 1.0, 0.0], dtype=np.float32), (h, w, 1),
+                        np.array([0.0, 1.0, 0.0], dtype=np.float32),
+                        (h, w, 1),
                     ),
                     base_color=rng.random((h, w, 3)).astype(np.float32) * 0.8 + 0.1,
                 ),

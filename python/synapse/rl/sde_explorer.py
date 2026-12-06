@@ -214,9 +214,7 @@ class SDEExplorer:
                         )
 
                         if is_sde and sig_step > 1e-12:
-                            eps_cpu = torch.randn(
-                                x_curr.shape, generator=gen, dtype=dtype
-                            )
+                            eps_cpu = torch.randn(x_curr.shape, generator=gen, dtype=dtype)
                             x_next = mean_next + sig_step * eps_cpu.to(device=device)
                             lp = self.dim_mean_log_prob(x_next, mean_next, sig_step)
                         else:

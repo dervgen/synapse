@@ -282,7 +282,9 @@ def _invoke_native_3d_package(
         pipe = pipe.to(device)
     try:
         with torch.inference_mode():
-            raw_out = pipe.run(inputs=inputs, params=params) if hasattr(pipe, "run") else pipe(inputs)
+            raw_out = (
+                pipe.run(inputs=inputs, params=params) if hasattr(pipe, "run") else pipe(inputs)
+            )
         if not isinstance(raw_out, dict):
             raise Real3DRuntimeUnavailableError(
                 f"ERR_REAL_3D_RUNTIME_UNAVAILABLE: native runner '{spec.model_id}' returned unsupported output"
@@ -336,7 +338,9 @@ class ReconModelRunnerRegistry:
         return cls._custom_runners.get(model_id)
 
     @classmethod
-    def resolve_worker_cmd(cls, model_id: str, params: dict[str, Any] | None = None) -> str | list[str] | None:
+    def resolve_worker_cmd(
+        cls, model_id: str, params: dict[str, Any] | None = None
+    ) -> str | list[str] | None:
         """Resolve server-side environment-configured isolated worker command (forbids untrusted params)."""
         _reject_untrusted_worker_cmd(params)
         spec = _RECON_MODEL_SPECS.get(model_id)
@@ -500,11 +504,7 @@ def depth_map_to_watertight_mesh(
 
 def _validate_single_weight_tensor(service_name: str, key: str, tensor: Any) -> None:
     """Validate one required checkpoint tensor (rank >= 2, finite, non-zero)."""
-    arr = (
-        tensor.detach().float().cpu().numpy()
-        if hasattr(tensor, "detach")
-        else np.asarray(tensor)
-    )
+    arr = tensor.detach().float().cpu().numpy() if hasattr(tensor, "detach") else np.asarray(tensor)
     if arr.ndim < 2 or arr.size < 4:
         raise ModelWeightsInvalidError(
             f"{ModelWeightsInvalidError.error_code}: key {key!r} is scalar/rank<2 stub "
@@ -550,7 +550,9 @@ class Base3DModelAdapter(BaseServingAdapter):
         svc_dir = self.cas_dir / self.meta.service_name
         if not svc_dir.is_dir():
             return None
-        has_manifest = (svc_dir / "model_index.json").is_file() or (svc_dir / "config.json").is_file()
+        has_manifest = (svc_dir / "model_index.json").is_file() or (
+            svc_dir / "config.json"
+        ).is_file()
         if not has_manifest:
             return None
         return next(
@@ -681,7 +683,9 @@ class Base3DModelAdapter(BaseServingAdapter):
         torch = importlib.import_module("torch")
         device, dtype = _select_cuda_device_and_dtype(torch)
         seed = int(params.get("seed", 42))
-        prompt = str(inputs.get("prompt", params.get("prompt", "detailed 3d sci-fi asset, studio lighting")))
+        prompt = str(
+            inputs.get("prompt", params.get("prompt", "detailed 3d sci-fi asset, studio lighting"))
+        )
 
         if (model_dir / "model_index.json").is_file():
             diffusers = importlib.import_module("diffusers")
@@ -735,7 +739,9 @@ class Base3DModelAdapter(BaseServingAdapter):
         # Transformers pretrained vision/depth-to-3D pipeline (non-strict fallback only)
         transformers = importlib.import_module("transformers")
         pil_mod = importlib.import_module("PIL.Image")
-        processor = transformers.AutoImageProcessor.from_pretrained(str(model_dir), local_files_only=True)
+        processor = transformers.AutoImageProcessor.from_pretrained(
+            str(model_dir), local_files_only=True
+        )
         model = transformers.AutoModelForDepthEstimation.from_pretrained(
             str(model_dir),
             torch_dtype=dtype,
@@ -754,20 +760,27 @@ class Base3DModelAdapter(BaseServingAdapter):
             if rgb_img is None and inputs.get("image_path"):
                 extra_root_raw = os.environ.get("DERVGEN_SERVING_INPUT_ROOT", "").strip()
                 allowed_roots = (
-                    (self.cas_dir, Path(extra_root_raw))
-                    if extra_root_raw
-                    else (self.cas_dir,)
+                    (self.cas_dir, Path(extra_root_raw)) if extra_root_raw else (self.cas_dir,)
                 )
                 safe_img_path = _resolve_safe_image_path(str(inputs["image_path"]), allowed_roots)
                 rgb_img = np.asarray(pil_mod.open(safe_img_path).convert("RGB"), dtype=np.uint8)
             if rgb_img is None:
                 yy, xx = np.mgrid[0:256, 0:256]
-                r = np.clip(255.0 * np.exp(-(((xx - 128.0) ** 2 + (yy - 128.0) ** 2) / (2.0 * 64.0 ** 2))), 0, 255)
-                rgb_img = np.stack([r, np.roll(r, 12, axis=1), np.roll(r, -12, axis=0)], axis=-1).astype(np.uint8)
+                r = np.clip(
+                    255.0 * np.exp(-(((xx - 128.0) ** 2 + (yy - 128.0) ** 2) / (2.0 * 64.0**2))),
+                    0,
+                    255,
+                )
+                rgb_img = np.stack(
+                    [r, np.roll(r, 12, axis=1), np.roll(r, -12, axis=0)], axis=-1
+                ).astype(np.uint8)
 
             pil_in = pil_mod.fromarray(rgb_img.astype(np.uint8), mode="RGB")
             enc = processor(images=pil_in, return_tensors="pt")
-            enc = {k: v.to(device=device, dtype=dtype if v.is_floating_point() else v.dtype) for k, v in enc.items()}
+            enc = {
+                k: v.to(device=device, dtype=dtype if v.is_floating_point() else v.dtype)
+                for k, v in enc.items()
+            }
             with torch.inference_mode():
                 pred = model(**enc)
                 depth = pred.predicted_depth.float().squeeze(0).detach().cpu().numpy()
@@ -802,7 +815,9 @@ class Base3DModelAdapter(BaseServingAdapter):
         _reject_untrusted_worker_cmd(params)
         if self.meta.service_name in _RECON_MODEL_SPECS:
             if ReconModelRunnerRegistry.is_native_runtime_available(
-                self.meta.service_name, params=params, model_dir=weight_path.parent if weight_path else None
+                self.meta.service_name,
+                params=params,
+                model_dir=weight_path.parent if weight_path else None,
             ):
                 out = ReconModelRunnerRegistry.run_real_3d(
                     self.meta.service_name,
@@ -858,10 +873,14 @@ class Base3DModelAdapter(BaseServingAdapter):
         mod = 0.08 * np.tanh(projected[flat_idx])
         rr = np.maximum(0.08, radius + mod).astype(np.float32)
 
-        verts_arr = np.stack(
-            [rr * np.cos(tt_grid), yy_grid, rr * np.sin(tt_grid)],
-            axis=-1,
-        ).reshape(-1, 3).astype(np.float32)
+        verts_arr = (
+            np.stack(
+                [rr * np.cos(tt_grid), yy_grid, rr * np.sin(tt_grid)],
+                axis=-1,
+            )
+            .reshape(-1, 3)
+            .astype(np.float32)
+        )
 
         r_idx = np.arange(n_rings - 1, dtype=np.int32)[:, None]
         a_idx = np.arange(n_ang, dtype=np.int32)[None, :]

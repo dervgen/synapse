@@ -199,7 +199,7 @@ def _verify_e1_conditioning_ablation(
     for i in range(1, len(norm_values)):
         assert norm_values[i] >= norm_values[i - 1], (
             f"Ablation norm monotonicity violated: "
-            f"{list(ablation_norms.keys())[i-1]}={norm_values[i-1]:.4f} > "
+            f"{list(ablation_norms.keys())[i - 1]}={norm_values[i - 1]:.4f} > "
             f"{list(ablation_norms.keys())[i]}={norm_values[i]:.4f}"
         )
 
@@ -554,8 +554,12 @@ def _verify_e7_rl_augmented_lora() -> dict[str, Any]:
         candidate_report=_mk_report(0.70, 0.05),
         rollout_groups=[
             [
-                RLRolloutSample(sample_id="a", prompt="walk", seed=1, reward=0.85, layer0_passed=True),
-                RLRolloutSample(sample_id="b", prompt="walk", seed=2, reward=0.35, layer0_passed=False),
+                RLRolloutSample(
+                    sample_id="a", prompt="walk", seed=1, reward=0.85, layer0_passed=True
+                ),
+                RLRolloutSample(
+                    sample_id="b", prompt="walk", seed=2, reward=0.35, layer0_passed=False
+                ),
             ]
         ],
         group_rewards=[0.85, 0.35],
@@ -731,21 +735,43 @@ def main() -> int:
             assert seq_b_17f is not None
             assert seq_a_17f is not None
             b17, a17 = seq_b_17f, seq_a_17f
-            stage_specs.append(("E1_fgpp_conditioning_ablation", lambda: _verify_e1_conditioning_ablation(b17, a17)))
+            stage_specs.append(
+                (
+                    "E1_fgpp_conditioning_ablation",
+                    lambda: _verify_e1_conditioning_ablation(b17, a17),
+                )
+            )
         if args.exp in ("all", "e2"):
             assert seq_a_17f is not None
             a17_2 = seq_a_17f
-            stage_specs.append(("E2_acescg_style_and_surgical_composite", lambda: _verify_e2_style_and_composite(a17_2)))
+            stage_specs.append(
+                (
+                    "E2_acescg_style_and_surgical_composite",
+                    lambda: _verify_e2_style_and_composite(a17_2),
+                )
+            )
         if args.exp in ("all", "e3"):
             assert seq_b_97f is not None
             b97 = seq_b_97f
-            stage_specs.append(("E3_causal_sliding_window_and_shot_cut", lambda: _verify_e3_long_horizon_scheduler(b97)))
+            stage_specs.append(
+                (
+                    "E3_causal_sliding_window_and_shot_cut",
+                    lambda: _verify_e3_long_horizon_scheduler(b97),
+                )
+            )
         if args.exp in ("all", "e4"):
             assert seq_a_17f is not None
             a17_4 = seq_a_17f
-            stage_specs.append(("E4_feature_store_and_cryptomatte_lora", lambda: _verify_e4_feature_store_and_multi_lora(a17_4)))
+            stage_specs.append(
+                (
+                    "E4_feature_store_and_cryptomatte_lora",
+                    lambda: _verify_e4_feature_store_and_multi_lora(a17_4),
+                )
+            )
         if args.exp in ("all", "e5"):
-            stage_specs.append(("E5_whitebox_floor_and_synapse_bench", _verify_e5_whitebox_and_synapse_bench))
+            stage_specs.append(
+                ("E5_whitebox_floor_and_synapse_bench", _verify_e5_whitebox_and_synapse_bench)
+            )
         if args.exp in ("all", "e7"):
             stage_specs.append(("E7_rl_augmented_lora_closed_loop", _verify_e7_rl_augmented_lora))
         for exp_idx, (exp_name, runner_fn) in enumerate(stage_specs):

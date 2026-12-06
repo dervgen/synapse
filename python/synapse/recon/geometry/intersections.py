@@ -178,7 +178,7 @@ def check_self_intersections(
     global_max = tri_max[valid_ids].max(axis=0) + 1e-6
     extent = np.maximum(global_max - global_min, 1e-6)
 
-    num_cells = max(min(int(round(len(valid_ids) ** (1.0 / 3.0))), 256), 4)
+    num_cells = max(min(round(len(valid_ids) ** (1.0 / 3.0)), 256), 4)
     cell_size = extent / num_cells
 
     _MAX_CELLS_PER_FACE = 512  # prevent memory explosion for large faces
@@ -197,9 +197,7 @@ def check_self_intersections(
             0,
             num_cells - 1,
         )
-        total_cells = int(
-            (hi[0] - lo[0] + 1) * (hi[1] - lo[1] + 1) * (hi[2] - lo[2] + 1)
-        )
+        total_cells = int((hi[0] - lo[0] + 1) * (hi[1] - lo[1] + 1) * (hi[2] - lo[2] + 1))
         if total_cells > _MAX_CELLS_PER_FACE:
             large_faces.append(fi)
             continue

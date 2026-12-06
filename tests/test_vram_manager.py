@@ -83,12 +83,14 @@ class TestVRAMBudgetManager(unittest.TestCase):
     def test_neg099_03_ephemeral_rclone_config_wiped_on_exception(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             conf = Path(tmp) / ".rclone_drive.conf"
-            with pytest.raises(RuntimeError):
-                with ephemeral_rclone_config(conf, "[gdrive]\ntype = drive\ntoken = secret\n"):
-                    assert conf.exists()
-                    mode = stat.S_IMODE(os.stat(conf).st_mode)
-                    assert mode == 384
-                    raise RuntimeError("simulated pull interruption")
+            with (
+                pytest.raises(RuntimeError),
+                ephemeral_rclone_config(conf, "[gdrive]\ntype = drive\ntoken = secret\n"),
+            ):
+                assert conf.exists()
+                mode = stat.S_IMODE(os.stat(conf).st_mode)
+                assert mode == 384
+                raise RuntimeError("simulated pull interruption")
             assert not conf.exists()
 
 

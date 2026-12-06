@@ -212,8 +212,7 @@ class AnalyticalPhysicsEvaluator:
 
         name_to_idx = {n: i for i, n in enumerate(skel_obj.joint_names)}
         foot_idxs = [
-            i for n, i in name_to_idx.items()
-            if "foot" in n.lower() or "ankle" in n.lower()
+            i for n, i in name_to_idx.items() if "foot" in n.lower() or "ankle" in n.lower()
         ]
         if not foot_idxs and joints.shape[1] >= 2:
             # Lowest-Y two joints act as support feet if unnamed custom skeleton
@@ -257,9 +256,10 @@ class AnalyticalPhysicsEvaluator:
 
                 if t > 0:
                     for f_idx in foot_idxs:
-                        if (
-                            joints[t, f_idx, 1] <= (y_floor + self.config.foot_contact_height_m)
-                            and joints[t - 1, f_idx, 1] <= (y_floor + self.config.foot_contact_height_m)
+                        if joints[t, f_idx, 1] <= (
+                            y_floor + self.config.foot_contact_height_m
+                        ) and joints[t - 1, f_idx, 1] <= (
+                            y_floor + self.config.foot_contact_height_m
                         ):
                             dx = float(joints[t, f_idx, 0] - joints[t - 1, f_idx, 0])
                             dz = float(joints[t, f_idx, 2] - joints[t - 1, f_idx, 2])
@@ -310,10 +310,22 @@ class AnalyticalPhysicsEvaluator:
         # Smooth physics quality score in [0, 1]
         s_zmp = 0.5 + 0.5 * math.tanh((zmp_margin - self.config.zmp_margin_min_m) * 8.0)
         s_pen = 1.0 / (1.0 + (pen_cm / max(self.config.max_penetration_depth_cm, 1e-3)))
-        s_slip = 1.0 / (1.0 + (kin_res.foot_sliding_cm / max(self.config.max_foot_sliding_cm, 1e-3)))
-        s_bone = 1.0 / (1.0 + (kin_res.bone_length_drift_pct / max(self.config.max_bone_length_drift_pct, 1e-3)))
-        s_ang = 1.0 if not kin_res.joint_limit_violations else max(0.2, 1.0 - 0.25 * len(kin_res.joint_limit_violations))
-        score = float(np.clip(0.30 * s_zmp + 0.25 * s_pen + 0.25 * s_slip + 0.10 * s_bone + 0.10 * s_ang, 0.0, 1.0))
+        s_slip = 1.0 / (
+            1.0 + (kin_res.foot_sliding_cm / max(self.config.max_foot_sliding_cm, 1e-3))
+        )
+        s_bone = 1.0 / (
+            1.0 + (kin_res.bone_length_drift_pct / max(self.config.max_bone_length_drift_pct, 1e-3))
+        )
+        s_ang = (
+            1.0
+            if not kin_res.joint_limit_violations
+            else max(0.2, 1.0 - 0.25 * len(kin_res.joint_limit_violations))
+        )
+        score = float(
+            np.clip(
+                0.30 * s_zmp + 0.25 * s_pen + 0.25 * s_slip + 0.10 * s_bone + 0.10 * s_ang, 0.0, 1.0
+            )
+        )
 
         metrics = {
             "zmp_margin_m": round(zmp_margin, 6),

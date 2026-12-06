@@ -171,7 +171,9 @@ def decode_ndarray(
             raise ValueError("ERR_NDARRAY_DECOMPRESS_LIMIT: max_bytes must be positive.")
         raw_shape = value.get("shape")
         if not isinstance(raw_shape, (list, tuple)):
-            raise ValueError("ERR_NDARRAY_SHAPE_INVALID: 'shape' must be a list of non-negative ints.")
+            raise ValueError(
+                "ERR_NDARRAY_SHAPE_INVALID: 'shape' must be a list of non-negative ints."
+            )
         shape = tuple(int(d) for d in raw_shape)
         if any(d < 0 for d in shape):
             raise ValueError(f"ERR_NDARRAY_SHAPE_INVALID: negative dimension in shape {shape}.")

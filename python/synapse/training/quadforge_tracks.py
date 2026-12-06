@@ -106,7 +106,13 @@ QUADFORGE_TRACK_RECIPES: dict[QuadForgeTrackId, QuadForgeTrackRecipe] = {
         base_model_license="MIT",
         lora_rank=32,
         lora_alpha=64,
-        target_modules=("sparse_attn.q_proj", "sparse_attn.k_proj", "sparse_attn.v_proj", "sparse_attn.o_proj", "rosy_head"),
+        target_modules=(
+            "sparse_attn.q_proj",
+            "sparse_attn.k_proj",
+            "sparse_attn.v_proj",
+            "sparse_attn.o_proj",
+            "rosy_head",
+        ),
         input_representation="sparse_voxel_features_gt_4096_faces",
         supervision_objective="four_rosy_cosine_plus_sizing_l1_plus_joint_ring_bce",
         max_faces_limit=None,
@@ -143,7 +149,12 @@ QUADFORGE_TRACK_RECIPES: dict[QuadForgeTrackId, QuadForgeTrackRecipe] = {
         base_model_license="MIT",
         lora_rank=16,
         lora_alpha=32,
-        target_modules=("joint_cross_attn.q_proj", "joint_cross_attn.k_proj", "joint_cross_attn.v_proj", "skin_head"),
+        target_modules=(
+            "joint_cross_attn.q_proj",
+            "joint_cross_attn.k_proj",
+            "joint_cross_attn.v_proj",
+            "skin_head",
+        ),
         input_representation="polymesh_ir_vertices_normals_joint_ring_mask",
         supervision_objective="hungarian_joint_l2_plus_skin_kl_plus_stress_jacobian",
         estimated_vram_gb=11.5,
@@ -155,7 +166,12 @@ QUADFORGE_TRACK_RECIPES: dict[QuadForgeTrackId, QuadForgeTrackRecipe] = {
         base_model_license="MIT",
         lora_rank=16,
         lora_alpha=32,
-        target_modules=("halfedge_attn.q_proj", "halfedge_attn.k_proj", "halfedge_attn.v_proj", "seam_mlp"),
+        target_modules=(
+            "halfedge_attn.q_proj",
+            "halfedge_attn.k_proj",
+            "halfedge_attn.v_proj",
+            "seam_mlp",
+        ),
         input_representation="halfedge_dihedral_dual_chord_boundary_lock_mask",
         supervision_objective="per_edge_seam_mask_focal_bce",
         estimated_vram_gb=10.5,
@@ -224,7 +240,9 @@ def compute_four_rosy_loss(
 ) -> float:
     """Compute 4-RoSy tangent-field loss `mean(1 - cos(4 * (pred - gt)))` (90-deg invariant)."""
     if len(pred_angles_rad) != len(gt_angles_rad) or not pred_angles_rad:
-        raise ContractValidationError("pred_angles_rad and gt_angles_rad must be non-empty and equal length")
+        raise ContractValidationError(
+            "pred_angles_rad and gt_angles_rad must be non-empty and equal length"
+        )
     total = 0.0
     for p, g in zip(pred_angles_rad, gt_angles_rad, strict=True):
         total += 1.0 - math.cos(4.0 * (float(p) - float(g)))
@@ -239,7 +257,9 @@ def compute_focal_bce_seam_loss(
 ) -> float:
     """Compute Track-U per-edge UV seam mask Focal-BCE loss."""
     if len(edge_logits) != len(edge_targets) or not edge_logits:
-        raise ContractValidationError("edge_logits and edge_targets must be non-empty and equal length")
+        raise ContractValidationError(
+            "edge_logits and edge_targets must be non-empty and equal length"
+        )
     total = 0.0
     for z, y in zip(edge_logits, edge_targets, strict=True):
         zf = float(z)

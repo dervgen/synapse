@@ -32,6 +32,7 @@ def build_adapter_module(service_name: str, torch_mod: Any | None = None) -> Any
     key = service_name.strip().lower()
 
     if key == "sam2":
+
         class SAM2SegNet(_BaseModule):
             """Spatiotemporal 2D convolutional mask decoder conditioned on RGB + prompt coords."""
 
@@ -53,6 +54,7 @@ def build_adapter_module(service_name: str, torch_mod: Any | None = None) -> Any
         return SAM2SegNet()
 
     if key == "human_parsing":
+
         class HumanParsingNet(_BaseModule):
             """15-class wearable part segmentation + RoI + DWPose keypoint network."""
 
@@ -78,6 +80,7 @@ def build_adapter_module(service_name: str, torch_mod: Any | None = None) -> Any
         return HumanParsingNet()
 
     if key == "trellis":
+
         class TrellisGeoNet(_BaseModule):
             """Image-conditioned 3D canonical mesh deformation & PBR synthesis decoder."""
 
@@ -97,13 +100,16 @@ def build_adapter_module(service_name: str, torch_mod: Any | None = None) -> Any
                 z = torch.tanh(self.latent_proj(pooled))
                 z_exp = z.unsqueeze(0).expand(template_verts.shape[0], -1)
                 v_in = torch.cat([template_verts, z_exp], dim=-1)
-                delta = 0.12 * torch.tanh(self.vert_fc2(torch.nn.functional.silu(self.vert_fc1(v_in))))
+                delta = 0.12 * torch.tanh(
+                    self.vert_fc2(torch.nn.functional.silu(self.vert_fc1(v_in)))
+                )
                 pbr = torch.sigmoid(self.pbr_fc(z)).view(8, 8, 5)
                 return template_verts + delta, pbr
 
         return TrellisGeoNet()
 
     if key == "wham":
+
         class WhamKinematicsNet(_BaseModule):
             """Temporal CNN + GRU humanoid kinematics & world trajectory regressor."""
 
@@ -132,6 +138,7 @@ def build_adapter_module(service_name: str, torch_mod: Any | None = None) -> Any
         return WhamKinematicsNet()
 
     if key == "unirig":
+
         class UniRigSkeletonSkinNet(_BaseModule):
             """PointNet-style per-vertex skinning weight + 3D joint-offset predictor (up to 65 bones)."""
 
@@ -155,6 +162,7 @@ def build_adapter_module(service_name: str, torch_mod: Any | None = None) -> Any
         return UniRigSkeletonSkinNet()
 
     if key == "gvhmr":
+
         class GvhmrWorldMocapNet(_BaseModule):
             """Gravity-grounded 65-bone world mocap + camera trajectory temporal network."""
 
@@ -184,6 +192,7 @@ def build_adapter_module(service_name: str, torch_mod: Any | None = None) -> Any
         return GvhmrWorldMocapNet()
 
     if key == "hamer":
+
         class HamerHandNet(_BaseModule):
             """Dexterous 15-bone bilateral hand pose network."""
 
@@ -206,6 +215,7 @@ def build_adapter_module(service_name: str, torch_mod: Any | None = None) -> Any
         return HamerHandNet()
 
     if key == "smirk":
+
         class SmirkFaceNet(_BaseModule):
             """Facial ARKit52 blendshape + jaw + gaze neural encoder."""
 
@@ -222,12 +232,15 @@ def build_adapter_module(service_name: str, torch_mod: Any | None = None) -> Any
                 h = torch.nn.functional.silu(self.fc(feat))
                 arkit = torch.sigmoid(self.arkit_head(h))
                 jaw = torch.tanh(self.jaw_head(h)) * 0.35
-                gaze = torch.nn.functional.normalize(self.gaze_head(h).view(-1, 2, 3), dim=-1, eps=1e-6)
+                gaze = torch.nn.functional.normalize(
+                    self.gaze_head(h).view(-1, 2, 3), dim=-1, eps=1e-6
+                )
                 return arkit, jaw, gaze
 
         return SmirkFaceNet()
 
     if key == "multi_hmr":
+
         class MultiHmrNet(_BaseModule):
             """Multi-person 3D coordinated reconstruction network."""
 
@@ -250,6 +263,7 @@ def build_adapter_module(service_name: str, torch_mod: Any | None = None) -> Any
         return MultiHmrNet()
 
     if key == "buddi":
+
         class BuddiInteractionNet(_BaseModule):
             """Two-person close-interaction refinement MLP."""
 
@@ -267,6 +281,7 @@ def build_adapter_module(service_name: str, torch_mod: Any | None = None) -> Any
         return BuddiInteractionNet()
 
     if key == "mv_adapter":
+
         class MvAdapterTextureNet(_BaseModule):
             """Multi-view consistent PBR texture synthesis network."""
 
@@ -284,6 +299,7 @@ def build_adapter_module(service_name: str, torch_mod: Any | None = None) -> Any
         return MvAdapterTextureNet()
 
     if key == "decloth":
+
         class DeclothDecompNet(_BaseModule):
             """Layered garment segmentation + modesty base-layer completion network."""
 

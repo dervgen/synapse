@@ -71,7 +71,10 @@ def test_attach_glb_morph_targets_updates_binary_gltf_container(tmp_path: Path) 
     pos = np.zeros((nv, 3), dtype=np.float32)
     pos[:, 1] = np.linspace(0.0, 1.7, nv, dtype=np.float32)
     doc = {
-        "asset": {"version": "2.0", "extras": {"wearable_manifest": {"schema_version": 1, "parts": []}}},
+        "asset": {
+            "version": "2.0",
+            "extras": {"wearable_manifest": {"schema_version": 1, "parts": []}},
+        },
         "buffers": [{"byteLength": nv * 12}],
         "bufferViews": [{"buffer": 0, "byteOffset": 0, "byteLength": nv * 12, "target": 34962}],
         "accessors": [
@@ -117,7 +120,9 @@ def test_flow_ingest_three_state_policy_shot_cuts_and_reid() -> None:
         classify_content_policy("Shoulder strap slip by bedside", commercial_refused=True)
         == "fallback_wan_vace"
     )
-    assert classify_content_policy("Explicit adult porn scene", commercial_refused=False) == "blocked"
+    assert (
+        classify_content_policy("Explicit adult porn scene", commercial_refused=False) == "blocked"
+    )
 
     with pytest.raises(ContentPolicyViolationError) as exc_info:
         ingest_performance_video("explicit adult pornographic scene")
@@ -191,7 +196,9 @@ def test_interaction_solver_and_tactile_solver_contracts() -> None:
     rng = np.random.default_rng(11)
     actor_a = rng.uniform([-0.15, 0.0, -0.15], [0.15, 1.7, 0.15], size=(64, 3)).astype(np.float32)
     actor_b = actor_a + np.array([0.002, 0.0, 0.0], dtype=np.float32)
-    res = solve_multi_actor_interaction(actor_a, actor_b, max_iters=32, clearance_m=0.012, device="cpu")
+    res = solve_multi_actor_interaction(
+        actor_a, actor_b, max_iters=32, clearance_m=0.012, device="cpu"
+    )
     assert res.final_interpenetration_ratio < 0.005
     assert len(res.contact_pairs) > 0
 
@@ -199,11 +206,11 @@ def test_interaction_solver_and_tactile_solver_contracts() -> None:
     surf_nrm = np.tile(np.array([[0.0, 0.0, 1.0]], dtype=np.float32), (3, 1))
     hands = np.array(
         [
-            [0.0, 1.5, 0.095],     # HoverApproach
-            [0.02, 1.5, 0.079],    # LightStroke
-            [0.06, 1.5, 0.0765],   # KneadCycle
-            [0.06, 1.5, 0.0765],   # SustainedPress
-            [0.06, 1.5, 0.092],    # ViscoelasticRelease
+            [0.0, 1.5, 0.095],  # HoverApproach
+            [0.02, 1.5, 0.079],  # LightStroke
+            [0.06, 1.5, 0.0765],  # KneadCycle
+            [0.06, 1.5, 0.0765],  # SustainedPress
+            [0.06, 1.5, 0.092],  # ViscoelasticRelease
         ],
         dtype=np.float32,
     )
@@ -223,4 +230,6 @@ def test_composable_human_ast_zero_mesh_loops_preserved() -> None:
         if isinstance(node, ast.For):
             iter_dump = ast.dump(node.iter)
             for name in banned_targets:
-                assert name not in iter_dump, f"Disallowed mesh loop over {name} at line {node.lineno}"
+                assert name not in iter_dump, (
+                    f"Disallowed mesh loop over {name} at line {node.lineno}"
+                )

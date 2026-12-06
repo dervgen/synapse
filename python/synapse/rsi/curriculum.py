@@ -153,11 +153,8 @@ class CurriculumSampler:
                 weights[factor] = 1.0
                 continue
             raw_score = float(bench_scores[factor])
-            if not math.isfinite(raw_score):
-                # NaN / Inf: treat as maximum weakness / failure (score = 0.0)
-                score = 0.0
-            else:
-                score = max(0.0, min(1.0, raw_score))
+            # NaN / Inf: treat as maximum weakness / failure (score = 0.0)
+            score = 0.0 if not math.isfinite(raw_score) else max(0.0, min(1.0, raw_score))
             if score < threshold:
                 deficit = (threshold - score) / max(threshold, 0.01)
                 weights[factor] = 1.0 + (boost - 1.0) * deficit
@@ -209,10 +206,7 @@ class CurriculumSampler:
             for i, level in enumerate(_DIFFICULTY_LEVELS):
                 if i > self._config.max_level:
                     break
-                if is_weak:
-                    level_w = w * (1.0 + i * 0.5)
-                else:
-                    level_w = w
+                level_w = w * (1.0 + i * 0.5) if is_weak else w
                 pool.append((factor, level, level_w))
 
         if not pool:
@@ -251,9 +245,7 @@ class CurriculumSampler:
         probe = get_probe()
         if probe is not None and probe.active:
             probe.log_scalar("rsi/curriculum/round_idx", float(round_idx), step=round_idx)
-            probe.log_scalar(
-                "rsi/curriculum/num_scenarios", float(len(scenarios)), step=round_idx
-            )
+            probe.log_scalar("rsi/curriculum/num_scenarios", float(len(scenarios)), step=round_idx)
             if scenarios:
                 factor_counts: dict[str, int] = {}
                 for sc in scenarios:
@@ -469,9 +461,7 @@ def scenario_reports_to_bench_report(
                 )
                 if ok
             ]
-            overall_score = (
-                sum(present_pillars) / len(present_pillars) if present_pillars else 0.0
-            )
+            overall_score = sum(present_pillars) / len(present_pillars) if present_pillars else 0.0
 
         scenario_scores.append(
             BenchScenarioScore(

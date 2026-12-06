@@ -78,7 +78,9 @@ def test_iter_fgpp_frames_streams_exported_sequence(tmp_path: Path) -> None:
                 view_matrix=np.eye(4, dtype=np.float64),
             ),
             depth=np.full((h, w), 2.0 + i, dtype=np.float32),
-            world_normal=np.broadcast_to(np.array([0.0, 0.0, 1.0], dtype=np.float16), (h, w, 3)).copy(),
+            world_normal=np.broadcast_to(
+                np.array([0.0, 0.0, 1.0], dtype=np.float16), (h, w, 3)
+            ).copy(),
             direct_radiance=np.full((h, w, 3), 0.25, dtype=np.float16),
             motion_vector=np.zeros((h, w, 2), dtype=np.float16),
             base_color=np.full((h, w, 3), 0.5, dtype=np.float16),

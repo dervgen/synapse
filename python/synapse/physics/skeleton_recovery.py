@@ -47,19 +47,19 @@ HUMANOID16_JOINTS: tuple[str, ...] = (
 
 HUMANOID16_PARENTS: tuple[int, ...] = (
     -1,  # 0 pelvis
-    0,   # 1 torso -> pelvis
-    1,   # 2 neck -> torso
-    2,   # 3 head -> neck
-    1,   # 4 left_upper_arm -> torso
-    4,   # 5 left_forearm -> left_upper_arm
-    5,   # 6 left_hand -> left_forearm
-    1,   # 7 right_upper_arm -> torso
-    7,   # 8 right_forearm -> right_upper_arm
-    8,   # 9 right_hand -> right_forearm
-    0,   # 10 left_thigh -> pelvis
+    0,  # 1 torso -> pelvis
+    1,  # 2 neck -> torso
+    2,  # 3 head -> neck
+    1,  # 4 left_upper_arm -> torso
+    4,  # 5 left_forearm -> left_upper_arm
+    5,  # 6 left_hand -> left_forearm
+    1,  # 7 right_upper_arm -> torso
+    7,  # 8 right_forearm -> right_upper_arm
+    8,  # 9 right_hand -> right_forearm
+    0,  # 10 left_thigh -> pelvis
     10,  # 11 left_shin -> left_thigh
     11,  # 12 left_foot -> left_shin
-    0,   # 13 right_thigh -> pelvis
+    0,  # 13 right_thigh -> pelvis
     13,  # 14 right_shin -> right_thigh
     14,  # 15 right_foot -> right_shin
 )
@@ -123,13 +123,13 @@ class Humanoid53SkeletonFitter:
                 p_idx = list(HUMANOID16_PARENTS)
             else:
                 j_names = [f"joint_{i:02d}" for i in range(num_j)]
-                p_idx = [-1] + list(range(num_j - 1))
+                p_idx = [-1, *list(range(num_j - 1))]
         else:
             j_names = list(joint_names)
             p_idx = (
                 list(parent_indices)
                 if parent_indices is not None
-                else [-1] + list(range(num_j - 1))
+                else [-1, *list(range(num_j - 1))]
             )
 
         bone_lengths = _compute_bone_lengths(arr, j_names, p_idx)
@@ -210,22 +210,22 @@ class Humanoid53SkeletonFitter:
                     dx = -0.1 if side == "left" else (0.1 if side == "right" else 0.0)
                     return np.array([_xc + dx, mid_y, _zc], dtype=np.float64)
 
-                joints[t, 0] = _band(0.45, 0.56)           # pelvis
-                joints[t, 1] = _band(0.56, 0.80)           # torso
-                joints[t, 2] = _band(0.80, 0.88)           # neck
-                joints[t, 3] = _band(0.88, 1.00)           # head
-                joints[t, 4] = _band(0.70, 0.82, "left")   # left_upper_arm
-                joints[t, 5] = _band(0.55, 0.70, "left")   # left_forearm
-                joints[t, 6] = _band(0.42, 0.55, "left")   # left_hand
+                joints[t, 0] = _band(0.45, 0.56)  # pelvis
+                joints[t, 1] = _band(0.56, 0.80)  # torso
+                joints[t, 2] = _band(0.80, 0.88)  # neck
+                joints[t, 3] = _band(0.88, 1.00)  # head
+                joints[t, 4] = _band(0.70, 0.82, "left")  # left_upper_arm
+                joints[t, 5] = _band(0.55, 0.70, "left")  # left_forearm
+                joints[t, 6] = _band(0.42, 0.55, "left")  # left_hand
                 joints[t, 7] = _band(0.70, 0.82, "right")  # right_upper_arm
                 joints[t, 8] = _band(0.55, 0.70, "right")  # right_forearm
                 joints[t, 9] = _band(0.42, 0.55, "right")  # right_hand
                 joints[t, 10] = _band(0.28, 0.45, "left")  # left_thigh
                 joints[t, 11] = _band(0.08, 0.28, "left")  # left_shin
                 joints[t, 12] = _band(0.00, 0.08, "left")  # left_foot
-                joints[t, 13] = _band(0.28, 0.45, "right") # right_thigh
-                joints[t, 14] = _band(0.08, 0.28, "right") # right_shin
-                joints[t, 15] = _band(0.00, 0.08, "right") # right_foot
+                joints[t, 13] = _band(0.28, 0.45, "right")  # right_thigh
+                joints[t, 14] = _band(0.08, 0.28, "right")  # right_shin
+                joints[t, 15] = _band(0.00, 0.08, "right")  # right_foot
             conf = 0.8
 
         return self.fit_from_keypoints(

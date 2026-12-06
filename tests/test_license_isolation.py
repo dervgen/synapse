@@ -47,9 +47,13 @@ def test_python_sources_do_not_import_banned_gpl_mesh_libs() -> None:
                 for alias in node.names:
                     top = alias.name.split(".", 1)[0].lower()
                     if top in _BANNED_MODULES:
-                        violations.append(f"{py_file.relative_to(_REPO_ROOT)}:{node.lineno} import {alias.name}")
+                        violations.append(
+                            f"{py_file.relative_to(_REPO_ROOT)}:{node.lineno} import {alias.name}"
+                        )
             elif isinstance(node, ast.ImportFrom) and node.module:
                 top = node.module.split(".", 1)[0].lower()
                 if top in _BANNED_MODULES:
-                    violations.append(f"{py_file.relative_to(_REPO_ROOT)}:{node.lineno} from {node.module}")
+                    violations.append(
+                        f"{py_file.relative_to(_REPO_ROOT)}:{node.lineno} from {node.module}"
+                    )
     assert not violations, f"NEG-0100-01 banned GPL imports found: {violations}"

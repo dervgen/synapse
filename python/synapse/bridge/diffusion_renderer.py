@@ -152,7 +152,8 @@ def gbuffer_to_fgpp_channels(gbuf: GBufferResult) -> dict[str, np.ndarray]:
 
     # Pack roughness + metallic → [T, H, W, 2]
     roughness_metallic = np.stack(
-        [gbuf.roughness, gbuf.metallic], axis=-1,
+        [gbuf.roughness, gbuf.metallic],
+        axis=-1,
     ).astype(np.float32)
 
     return {
@@ -378,8 +379,7 @@ class FoundaryDiffusionRendererBackend(DiffusionRendererTransport):
             BackendUnavailableError: Always — not yet implemented.
         """
         raise BackendUnavailableError(
-            "FoundaryDiffusionRendererBackend.inverse_render not yet "
-            "connected to live endpoint.",
+            "FoundaryDiffusionRendererBackend.inverse_render not yet connected to live endpoint.",
             agent_fix_hint=(
                 "Use MockDiffusionRendererBackend for testing, or "
                 "configure foundary_url to point at a running "
@@ -398,8 +398,7 @@ class FoundaryDiffusionRendererBackend(DiffusionRendererTransport):
             BackendUnavailableError: Always — not yet implemented.
         """
         raise BackendUnavailableError(
-            "FoundaryDiffusionRendererBackend.forward_render not yet "
-            "connected to live endpoint.",
+            "FoundaryDiffusionRendererBackend.forward_render not yet connected to live endpoint.",
             agent_fix_hint=(
                 "Use MockDiffusionRendererBackend for testing, or "
                 "configure foundary_url to point at a running "
@@ -459,13 +458,12 @@ def compare_inverse_rendering_tracks(
         :class:`DualTrackComparisonResult` with per-channel metrics.
     """
     # Albedo PSNR
-    mse_albedo = float(np.mean(
-        (classical_albedo.astype(np.float64) - neural_gbuffer.albedo.astype(np.float64)) ** 2,
-    ))
-    if mse_albedo < 1e-12:
-        albedo_psnr = 100.0  # Perfect match
-    else:
-        albedo_psnr = float(10.0 * np.log10(1.0 / mse_albedo))
+    mse_albedo = float(
+        np.mean(
+            (classical_albedo.astype(np.float64) - neural_gbuffer.albedo.astype(np.float64)) ** 2,
+        )
+    )
+    albedo_psnr = 100.0 if mse_albedo < 1e-12 else float(10.0 * np.log10(1.0 / mse_albedo))
 
     # Normal cosine similarity
     cn = classical_normals.astype(np.float64).reshape(-1, 3)
@@ -479,7 +477,7 @@ def compare_inverse_rendering_tracks(
 
     # Depth RMSE
     depth_diff = classical_depth.astype(np.float64) - neural_gbuffer.depth.astype(np.float64)
-    depth_rmse = float(np.sqrt(np.mean(depth_diff ** 2)))
+    depth_rmse = float(np.sqrt(np.mean(depth_diff**2)))
 
     # Composite agreement: weighted average
     # Higher PSNR → better, higher cosine → better, lower RMSE → better

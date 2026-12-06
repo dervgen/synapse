@@ -32,7 +32,9 @@ def test_all_five_tracks_are_commercial_safe_and_fit_24gb_vram() -> None:
         assert plan.anchor_mix_ratio == pytest.approx(0.35)
 
 
-def test_neg_105_01_forbids_meshanything_v2_in_tier_c_and_neg_105_07_enforces_anchor_ratio() -> None:
+def test_neg_105_01_forbids_meshanything_v2_in_tier_c_and_neg_105_07_enforces_anchor_ratio() -> (
+    None
+):
     trainer = QuadForgeTrackTrainer()
 
     # NEG-105-01: MeshAnything V2 is forbidden in Tier-C commercial training.

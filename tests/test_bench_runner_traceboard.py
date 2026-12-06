@@ -126,8 +126,7 @@ class TestBenchRunnerTraceboardE2E:
             assert "bench/scenario/t1_rigid_cube_orbit/passed" in scalar_tags
             assert "bench/scenario/t1_rigid_cube_orbit/num_frames" in scalar_tags
             assert any(
-                t.startswith("bench/scenario/t1_rigid_cube_orbit/metrics/")
-                for t in scalar_tags
+                t.startswith("bench/scenario/t1_rigid_cube_orbit/metrics/") for t in scalar_tags
             )
             assert "bench/summary/total_scenarios" in scalar_tags
             assert "bench/pillar/roundtrip" in scalar_tags
@@ -362,7 +361,9 @@ class TestRunnerScriptsTraceboard:
             assert unpack_run_end(recs[-1].payload) == "failed"
         else:
             with (
-                patch.object(obs, "init_traceboard", return_value=MagicMock(spec=obs.ProbeProtocol)),
+                patch.object(
+                    obs, "init_traceboard", return_value=MagicMock(spec=obs.ProbeProtocol)
+                ),
                 patch.object(obs, "shutdown_traceboard") as m_shut,
                 patch.object(sys, "argv", argv),
             ):

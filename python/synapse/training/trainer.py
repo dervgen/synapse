@@ -350,16 +350,15 @@ class StatelessLoRATrainer:
             lora_state: dict[str, Any] = {}
             for name, child in target_mod.named_modules():
                 if _is_lora_adapter(child):
-                    lora_a: Any = getattr(child, "lora_A")
-                    lora_b: Any = getattr(child, "lora_B")
+                    lora_a: Any = child.lora_A
+                    lora_b: Any = child.lora_B
                     lora_state[f"{name}.lora_A"] = lora_a.data.detach().cpu().clone()
                     lora_state[f"{name}.lora_B"] = lora_b.data.detach().cpu().clone()
             state["lora_state_dict"] = lora_state
 
         if self._geometry_probe is not None and hasattr(self._geometry_probe, "state_dict"):
             state["geometry_probe_state_dict"] = {
-                k: v.detach().cpu().clone()
-                for k, v in self._geometry_probe.state_dict().items()
+                k: v.detach().cpu().clone() for k, v in self._geometry_probe.state_dict().items()
             }
             state["geometry_probe_meta"] = {
                 "in_channels": int(getattr(self._geometry_probe, "in_channels", 16)),
@@ -409,21 +408,17 @@ class StatelessLoRATrainer:
             with torch.no_grad():
                 for name, child in module.named_modules():
                     if _is_lora_adapter(child):
-                        lora_a: Any = getattr(child, "lora_A")
-                        lora_b: Any = getattr(child, "lora_B")
+                        lora_a: Any = child.lora_A
+                        lora_b: Any = child.lora_B
                         key_a = f"{name}.lora_A"
                         key_b = f"{name}.lora_B"
                         if key_a in lora_state:
                             lora_a.copy_(
-                                lora_state[key_a].to(
-                                    device=lora_a.device, dtype=lora_a.dtype
-                                )
+                                lora_state[key_a].to(device=lora_a.device, dtype=lora_a.dtype)
                             )
                         if key_b in lora_state:
                             lora_b.copy_(
-                                lora_state[key_b].to(
-                                    device=lora_b.device, dtype=lora_b.dtype
-                                )
+                                lora_state[key_b].to(device=lora_b.device, dtype=lora_b.dtype)
                             )
 
         # Restore geometry probe weights if present
@@ -534,9 +529,9 @@ class StatelessLoRATrainer:
             from synapse.training.losses import LatentGeometryProbe
 
             in_ch = int(work_batch["latent"].shape[1])
-            self._geometry_probe = LatentGeometryProbe(
-                in_channels=in_ch, out_channels=3
-            ).to(device=model_device)
+            self._geometry_probe = LatentGeometryProbe(in_channels=in_ch, out_channels=3).to(
+                device=model_device
+            )
             if self._optimizer is not None:
                 self._optimizer.add_param_group(
                     {
@@ -568,7 +563,7 @@ class StatelessLoRATrainer:
         # GradScaler for fp16 to prevent gradient underflow (device-aware)
         use_scaler = autocast_enabled and self._config.mixed_precision == "fp16"
         if use_scaler and not hasattr(self, "_grad_scaler"):
-            grad_scaler_cls = getattr(torch.amp, "GradScaler")
+            grad_scaler_cls = torch.amp.GradScaler
             self._grad_scaler = grad_scaler_cls(device=device_type)
 
         # Move batch tensors to same device as module
@@ -643,8 +638,8 @@ class StatelessLoRATrainer:
 
         for name, child in module.named_modules():
             if _is_lora_adapter(child):
-                lora_a: Any = getattr(child, "lora_A")
-                lora_b: Any = getattr(child, "lora_B")
+                lora_a: Any = child.lora_A
+                lora_b: Any = child.lora_B
                 # Export both canonical PEFT keys (.weight) and short keys for compatibility
                 lora_state[f"{name}.lora_A.weight"] = lora_a.data.detach().cpu().contiguous()
                 lora_state[f"{name}.lora_B.weight"] = lora_b.data.detach().cpu().contiguous()

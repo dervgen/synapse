@@ -16,9 +16,10 @@ from __future__ import annotations
 import hashlib
 import json
 import re
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any, Callable, Mapping, Sequence
+from typing import Any
 
 SCHEMA_VERSION_V3 = "3.0"
 DRIVE_UI_DISTILLATION_ROOT = "/dervgen/data/3d/ui-distillation"
@@ -59,7 +60,9 @@ _SANITIZE_PATTERNS: tuple[re.Pattern[str], ...] = (
     re.compile(r"\b[Bb]earer\s+[A-Za-z0-9\-_.~+/]+=*\b"),
     re.compile(r"[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}"),
     re.compile(r"/(?:Users|Volumes|home|var|tmp|etc|opt|private)/[^\s,;'\"\)\]\}>]+"),
-    re.compile(r"[A-Z]:\\(?:Users|Documents|AppData|Program Files)[^\s,;'\"\)\]\}>]*", re.IGNORECASE),
+    re.compile(
+        r"[A-Z]:\\(?:Users|Documents|AppData|Program Files)[^\s,;'\"\)\]\}>]*", re.IGNORECASE
+    ),
 )
 
 
@@ -273,16 +276,25 @@ class UiDistillationPackager:
             rationale = group.causal_rationale
             if rationale is None or not rationale.is_golden_sft_eligible():
                 stats.rejected_missing_rationale += 1
-                if rationale is not None and rationale.provenance == "vlm_backtranslated_unverified":
+                if (
+                    rationale is not None
+                    and rationale.provenance == "vlm_backtranslated_unverified"
+                ):
                     stats.rejected_unverified_vlm += 1
                 continue
 
             safe_purpose = sanitize_distillation_text(rationale.purpose.strip())
-            safe_evidence = _deep_sanitize(dict(rationale.observed_evidence)) if rationale.observed_evidence else None
+            safe_evidence = (
+                _deep_sanitize(dict(rationale.observed_evidence))
+                if rationale.observed_evidence
+                else None
+            )
             safe_calls = _deep_sanitize([dict(c) for c in group.mcp_calls])
             safe_perceptual = _deep_sanitize([dict(p) for p in group.perceptual_actions])
 
-            evidence_txt = f" Evidence: {json.dumps(safe_evidence, sort_keys=True)}." if safe_evidence else ""
+            evidence_txt = (
+                f" Evidence: {json.dumps(safe_evidence, sort_keys=True)}." if safe_evidence else ""
+            )
             sft_row = {
                 "schema_version": SCHEMA_VERSION_V3,
                 "group_id": group.group_id,

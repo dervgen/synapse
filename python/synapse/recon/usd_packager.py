@@ -69,10 +69,7 @@ def _fmt_quatf_wxyz_list(quats_xyzw: np.ndarray) -> str:
 def _fmt_usd_matrix4d(mat_col_vec: np.ndarray) -> str:
     """Format a standard column-vector 4x4 matrix into OpenUSD row-vector ``matrix4d``."""
     m = np.asarray(mat_col_vec, dtype=np.float64).reshape(4, 4).T
-    rows = [
-        f"({m[r, 0]:.6f}, {m[r, 1]:.6f}, {m[r, 2]:.6f}, {m[r, 3]:.6f})"
-        for r in range(4)
-    ]
+    rows = [f"({m[r, 0]:.6f}, {m[r, 1]:.6f}, {m[r, 2]:.6f}, {m[r, 3]:.6f})" for r in range(4)]
     return "(" + ", ".join(rows) + ")"
 
 
@@ -188,8 +185,12 @@ def build_rfc0058_usda(
     has_skel = has_rot_skel or has_pos_skel
     root_type = "SkelRoot" if has_skel else "Xform"
 
-    fps_val = float(kinematics.fps) if (kinematics is not None and kinematics.fps > 0) else float(cfg.fps)
-    end_time = max(0, (int(kinematics.frame_count) - 1) if (has_skel and kinematics is not None) else 0)
+    fps_val = (
+        float(kinematics.fps) if (kinematics is not None and kinematics.fps > 0) else float(cfg.fps)
+    )
+    end_time = max(
+        0, (int(kinematics.frame_count) - 1) if (has_skel and kinematics is not None) else 0
+    )
 
     # Relative asset references for existing texture files
     rel_textures: dict[str, str] = {}
@@ -219,9 +220,11 @@ def build_rfc0058_usda(
     ]
 
     # Mesh prim
-    mesh_apis = ['prepend apiSchemas = ["MaterialBindingAPI", "SkelBindingAPI"]'] if has_skel else [
-        'prepend apiSchemas = ["MaterialBindingAPI"]'
-    ]
+    mesh_apis = (
+        ['prepend apiSchemas = ["MaterialBindingAPI", "SkelBindingAPI"]']
+        if has_skel
+        else ['prepend apiSchemas = ["MaterialBindingAPI"]']
+    )
     lines.extend(
         [
             '    def Mesh "Mesh" (',
@@ -234,15 +237,11 @@ def build_rfc0058_usda(
         ]
     )
     if mesh.normals is not None and len(mesh.normals) > 0:
-        lines.append(
-            f'        normal3f[] normals = {_fmt_vec3_list(np.asarray(mesh.normals))} ('
-        )
+        lines.append(f"        normal3f[] normals = {_fmt_vec3_list(np.asarray(mesh.normals))} (")
         lines.append('            interpolation = "vertex"')
         lines.append("        )")
     if mesh.uvs is not None and len(mesh.uvs) > 0:
-        lines.append(
-            f'        texCoord2f[] primvars:st = {_fmt_vec2_list(np.asarray(mesh.uvs))} ('
-        )
+        lines.append(f"        texCoord2f[] primvars:st = {_fmt_vec2_list(np.asarray(mesh.uvs))} (")
         lines.append('            interpolation = "vertex"')
         lines.append("        )")
 
@@ -267,12 +266,10 @@ def build_rfc0058_usda(
             ]
         )
 
-    lines.append(
-        f'        rel material:binding = </{safe_name}/Looks/OpenPBRMaterial>'
-    )
+    lines.append(f"        rel material:binding = </{safe_name}/Looks/OpenPBRMaterial>")
     if has_skel:
-        lines.append(f'        rel skel:skeleton = </{safe_name}/Skeleton>')
-        lines.append(f'        rel skel:animationSource = </{safe_name}/Skeleton/Anim>')
+        lines.append(f"        rel skel:skeleton = </{safe_name}/Skeleton>")
+        lines.append(f"        rel skel:animationSource = </{safe_name}/Skeleton/Anim>")
     lines.extend(["    }", ""])
 
     # OpenPBR Material scope
@@ -285,8 +282,8 @@ def build_rfc0058_usda(
             "        {",
             '            custom string shaderModel = "OpenPBR"',
             (
-                f'            token outputs:surface.connect = '
-                f'</{safe_name}/Looks/OpenPBRMaterial/OpenPBRSurface.outputs:surface>'
+                f"            token outputs:surface.connect = "
+                f"</{safe_name}/Looks/OpenPBRMaterial/OpenPBRSurface.outputs:surface>"
             ),
             '            def Shader "OpenPBRSurface"',
             "            {",
@@ -299,20 +296,22 @@ def build_rfc0058_usda(
     )
     if "albedo" in rel_textures:
         lines.append(
-            f'                color3f inputs:diffuseColor.connect = '
-            f'</{safe_name}/Looks/OpenPBRMaterial/AlbedoTexture.outputs:rgb>'
+            f"                color3f inputs:diffuseColor.connect = "
+            f"</{safe_name}/Looks/OpenPBRMaterial/AlbedoTexture.outputs:rgb>"
         )
     else:
-        lines.append(f"                color3f inputs:diffuseColor = ({bc[0]:.4f}, {bc[1]:.4f}, {bc[2]:.4f})")
+        lines.append(
+            f"                color3f inputs:diffuseColor = ({bc[0]:.4f}, {bc[1]:.4f}, {bc[2]:.4f})"
+        )
     if "normal" in rel_textures:
         lines.append(
-            f'                normal3f inputs:normal.connect = '
-            f'</{safe_name}/Looks/OpenPBRMaterial/NormalTexture.outputs:rgb>'
+            f"                normal3f inputs:normal.connect = "
+            f"</{safe_name}/Looks/OpenPBRMaterial/NormalTexture.outputs:rgb>"
         )
     if "opacity" in rel_textures:
         lines.append(
-            f'                float inputs:opacity.connect = '
-            f'</{safe_name}/Looks/OpenPBRMaterial/OpacityTexture.outputs:r>'
+            f"                float inputs:opacity.connect = "
+            f"</{safe_name}/Looks/OpenPBRMaterial/OpacityTexture.outputs:r>"
         )
     lines.extend(
         [
@@ -334,7 +333,7 @@ def build_rfc0058_usda(
                     f'            def Shader "{shader_name}"',
                     "            {",
                     '                uniform token info:id = "UsdUVTexture"',
-                    f'                asset inputs:file = @{rel_textures[role]}@',
+                    f"                asset inputs:file = @{rel_textures[role]}@",
                     "                float3 outputs:rgb",
                     "            }",
                 ]
@@ -354,7 +353,7 @@ def build_rfc0058_usda(
             parents = (
                 [int(p) for p in kinematics.parent_indices]
                 if len(kinematics.parent_indices) == n_joints
-                else [-1] + list(range(n_joints - 1))
+                else [-1, *list(range(n_joints - 1))]
             )
             joint_paths = _build_usd_hierarchical_joint_paths(raw_names, parents)
             joint_tokens = ", ".join(f'"{jp}"' for jp in joint_paths)
@@ -373,9 +372,10 @@ def build_rfc0058_usda(
             )
             rest_mats = [_trs_to_mat4(rest_pos[j], rest_rot[j]) for j in range(n_joints)]
 
-            if (
-                inverse_bind_matrices is not None
-                and np.asarray(inverse_bind_matrices).shape == (n_joints, 4, 4)
+            if inverse_bind_matrices is not None and np.asarray(inverse_bind_matrices).shape == (
+                n_joints,
+                4,
+                4,
             ):
                 ibms = np.asarray(inverse_bind_matrices, dtype=np.float64)
                 bind_mats = [np.linalg.inv(ibms[j]) for j in range(n_joints)]
@@ -416,7 +416,7 @@ def build_rfc0058_usda(
                     f"        uniform token[] joints = [{joint_tokens}]",
                     f"        uniform matrix4d[] bindTransforms = [{bind_str}]",
                     f"        uniform matrix4d[] restTransforms = [{rest_str}]",
-                    f'        rel skel:animationSource = </{safe_name}/Skeleton/Anim>',
+                    f"        rel skel:animationSource = </{safe_name}/Skeleton/Anim>",
                     '        def SkelAnimation "Anim"',
                     "        {",
                     f"            uniform token[] joints = [{joint_tokens}]",
@@ -459,7 +459,7 @@ def build_rfc0058_usda(
                     f"        uniform token[] joints = [{joint_tokens}]",
                     f"        uniform matrix4d[] bindTransforms = [{mats}]",
                     f"        uniform matrix4d[] restTransforms = [{mats}]",
-                    f'        rel skel:animationSource = </{safe_name}/Skeleton/Anim>',
+                    f"        rel skel:animationSource = </{safe_name}/Skeleton/Anim>",
                     '        def SkelAnimation "Anim"',
                     "        {",
                     f"            uniform token[] joints = [{joint_tokens}]",
@@ -516,7 +516,7 @@ def build_rfc0058_usda(
                 "        int[] faceVertexCounts = [4]",
                 "        int[] faceVertexIndices = [0, 1, 2, 3]",
                 "        point3f[] points = [(-12.0, 0.0, -12.0), (12.0, 0.0, -12.0), (12.0, 0.0, 12.0), (-12.0, 0.0, 12.0)]",
-                '        rel material:binding = </' + safe_name + "/Looks/StudioFloorMat>",
+                "        rel material:binding = </" + safe_name + "/Looks/StudioFloorMat>",
                 "    }",
                 '    def DistantLight "KeyLight"',
                 "    {",
@@ -541,7 +541,7 @@ def build_rfc0058_usda(
             [
                 '        def Material "StudioFloorMat"',
                 "        {",
-                f'            token outputs:surface.connect = </{safe_name}/Looks/StudioFloorMat/FloorSurface.outputs:surface>',
+                f"            token outputs:surface.connect = </{safe_name}/Looks/StudioFloorMat/FloorSurface.outputs:surface>",
                 '            def Shader "FloorSurface"',
                 "            {",
                 '                uniform token info:id = "UsdPreviewSurface"',
@@ -554,7 +554,7 @@ def build_rfc0058_usda(
             ]
         )
         full_text = "\n".join(lines) + "\n"
-        full_text = full_text.replace('        }\n    }\n', f'        }}\n{mat_block}\n    }}\n', 1)
+        full_text = full_text.replace("        }\n    }\n", f"        }}\n{mat_block}\n    }}\n", 1)
         usda_path.write_text(full_text, encoding="utf-8")
         return usda_path
 
@@ -638,9 +638,8 @@ def validate_usd_package(
     if not has_mesh:
         errors.append("Missing UsdGeom Mesh prim with faceVertexIndices and points")
 
-    has_openpbr = (
-        'def Material "' in text
-        and ('shaderModel = "OpenPBR"' in text or "UsdPreviewSurface" in text)
+    has_openpbr = 'def Material "' in text and (
+        'shaderModel = "OpenPBR"' in text or "UsdPreviewSurface" in text
     )
     if not has_openpbr:
         errors.append("Missing UsdShade OpenPBR / UsdPreviewSurface material binding")

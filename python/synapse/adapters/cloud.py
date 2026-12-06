@@ -205,10 +205,7 @@ def _fit_camera_motion(
     # under positive (+theta) rotation around +Y, which is counter-clockwise (CCW)
     # when viewed from +Y looking down onto the XZ plane.
     if yaw_magnitude > 0.1:
-        if total_yaw > 0:
-            motion = "orbit_ccw"
-        else:
-            motion = "orbit_cw"
+        motion = "orbit_ccw" if total_yaw > 0 else "orbit_cw"
         # Intensity from yaw magnitude
         raw_intensity = yaw_magnitude / np.pi * 10.0
     elif displacement > 0.01:
@@ -220,18 +217,12 @@ def _fit_camera_motion(
 
         if abs(forward_vel) > abs(lateral_vel):
             # Dolly motion (along camera Z axis)
-            if forward_vel > 0:
-                motion = "dolly_out"
-            else:
-                motion = "dolly_in"
+            motion = "dolly_out" if forward_vel > 0 else "dolly_in"
             raw_intensity = abs(forward_vel) / max(mean_speed, 1e-8)
             raw_intensity *= 10.0
         else:
             # Pan motion (lateral camera X axis)
-            if lateral_vel > 0:
-                motion = "pan_right"
-            else:
-                motion = "pan_left"
+            motion = "pan_right" if lateral_vel > 0 else "pan_left"
             raw_intensity = abs(lateral_vel) / max(mean_speed, 1e-8)
             raw_intensity *= 10.0
     else:
@@ -919,9 +910,7 @@ class GoogleGenAITransport(CloudApiTransport):
         model: str = "veo-2.0-generate-001",
     ) -> None:
         self._api_key = (
-            api_key
-            or os.environ.get("GEMINI_API_KEY", "")
-            or os.environ.get("GOOGLE_API_KEY", "")
+            api_key or os.environ.get("GEMINI_API_KEY", "") or os.environ.get("GOOGLE_API_KEY", "")
         )
         self._model = model
 
@@ -1002,9 +991,7 @@ class VeoAdapter(_BaseCloudAdapter):
         use_google_genai: bool = False,
     ) -> None:
         resolved_token = (
-            api_token
-            or os.environ.get("VEO_API_TOKEN", "")
-            or os.environ.get("GEMINI_API_KEY", "")
+            api_token or os.environ.get("VEO_API_TOKEN", "") or os.environ.get("GEMINI_API_KEY", "")
         )
         if transport is None and use_google_genai:
             transport = GoogleGenAITransport(api_key=resolved_token)
@@ -1046,7 +1033,9 @@ class GeminiOmniAdapter(_BaseCloudAdapter):
             or os.environ.get("GOOGLE_API_KEY", "")
         )
         super().__init__(
-            transport=transport if transport is not None else GoogleGenAITransport(api_key=resolved),
+            transport=transport
+            if transport is not None
+            else GoogleGenAITransport(api_key=resolved),
             api_token=resolved,
         )
 
@@ -1073,5 +1062,3 @@ class GeminiOmniAdapter(_BaseCloudAdapter):
 
 # Alias for backward and cross-subsystem compatibility
 HttpSegmentTransport = HttpCloudTransport
-
-

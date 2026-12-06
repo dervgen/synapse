@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import contextlib
 import hashlib
 import json
 import logging
@@ -72,17 +73,13 @@ def _run_subprocess_with_pgkill(
         )
     except subprocess.TimeoutExpired:
         if os.name == "posix":
-            try:
+            with contextlib.suppress(ProcessLookupError):
                 os.killpg(proc.pid, signal.SIGTERM)
-            except ProcessLookupError:
-                pass
             try:
                 proc.wait(timeout=3.0)
             except subprocess.TimeoutExpired:
-                try:
+                with contextlib.suppress(ProcessLookupError):
                     os.killpg(proc.pid, signal.SIGKILL)
-                except ProcessLookupError:
-                    pass
                 proc.wait(timeout=5.0)
         else:
             proc.kill()
@@ -364,10 +361,22 @@ def _try_export_fulgur_in_process(
 
                 def _col_major_translate(tx: float, ty: float, tz: float) -> list[float]:
                     return [
-                        1.0, 0.0, 0.0, 0.0,
-                        0.0, 1.0, 0.0, 0.0,
-                        0.0, 0.0, 1.0, 0.0,
-                        tx, ty, tz, 1.0,
+                        1.0,
+                        0.0,
+                        0.0,
+                        0.0,
+                        0.0,
+                        1.0,
+                        0.0,
+                        0.0,
+                        0.0,
+                        0.0,
+                        1.0,
+                        0.0,
+                        tx,
+                        ty,
+                        tz,
+                        1.0,
                     ]
 
                 gpu_scene.upsert_entity(1, _col_major_translate(-0.7, 0.65, 0.0), hero_mesh_idx, 0)
@@ -552,9 +561,7 @@ def _export_fulgur_course102(
         try:
             bazel_env = dict(os.environ)
             bazel_env.setdefault("USE_BAZEL_VERSION", "9.3.1")
-            bazel_cache = Path(
-                bazel_env.get("BAZEL_OUTPUT_USER_ROOT", "/root/work/cache/bazel")
-            )
+            bazel_cache = Path(bazel_env.get("BAZEL_OUTPUT_USER_ROOT", "/root/work/cache/bazel"))
             if bazel_cache.exists() and not os.access(bazel_cache, os.W_OK):
                 logger.warning(
                     "Bazel cache %s exists but is not writable; "
@@ -633,8 +640,7 @@ def _export_fulgur_course102(
         _export_software_rasterizer_fallback(out_dir, num_frames, width, height)
     except subprocess.TimeoutExpired:
         logger.warning(
-            "fulgur course_102 export timed out after 300s; "
-            "falling back to SoftwareRasterizer.",
+            "fulgur course_102 export timed out after 300s; falling back to SoftwareRasterizer.",
         )
         _export_software_rasterizer_fallback(out_dir, num_frames, width, height)
 

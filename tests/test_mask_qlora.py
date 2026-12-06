@@ -227,14 +227,10 @@ class TestTrainerMaskAwareAndQLoRAIntegration:
             def set_step(self, step: int) -> None:
                 _ = step
 
-            def log_scalar(
-                self, name: str, value: float, step: int | None = None
-            ) -> None:
+            def log_scalar(self, name: str, value: float, step: int | None = None) -> None:
                 logged_scalars.append((name, float(value), step))
 
-        monkeypatch.setattr(
-            "synapse.training.trainer.get_probe", lambda: _RecordingProbe()
-        )
+        monkeypatch.setattr("synapse.training.trainer.get_probe", lambda: _RecordingProbe())
         res = trainer.train_step(model, batch, step=1)
         assert np.isfinite(res["loss"])
 

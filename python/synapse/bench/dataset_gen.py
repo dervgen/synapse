@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import contextlib
 import json
 import math
 from dataclasses import dataclass
@@ -167,7 +168,7 @@ class DatasetGenerator:
         # 3. Partition train / val split
         num_frames = len(cameras)
         if cfg.val_ratio > 0.0:
-            num_val = max(1, int(round(num_frames * cfg.val_ratio)))
+            num_val = max(1, round(num_frames * cfg.val_ratio))
             val_step = max(1, num_frames // num_val)
             val_indices = set(range(0, num_frames, val_step)[:num_val])
         else:
@@ -210,10 +211,8 @@ class DatasetGenerator:
             """Safely release all VideoWriter handles."""
             for wr in (video_writer, train_writer, val_writer):
                 if wr is not None:
-                    try:
+                    with contextlib.suppress(Exception):
                         wr.release()
-                    except Exception:
-                        pass
 
         writers_ok = (
             video_writer.isOpened()

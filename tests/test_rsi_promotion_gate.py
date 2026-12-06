@@ -618,10 +618,16 @@ class TestCurriculumManager:
         assert bench_sc.conditions == {"lighting": "L3"}
 
         mock_reports_base = [
-            {"scenario_name": "c01", "metrics": {"f_score_1mm": 0.70, "temporal_consistency": 0.70}},
+            {
+                "scenario_name": "c01",
+                "metrics": {"f_score_1mm": 0.70, "temporal_consistency": 0.70},
+            },
         ]
         mock_reports_cand = [
-            {"scenario_name": "c01", "metrics": {"f_score_1mm": 0.85, "temporal_consistency": 0.85}},
+            {
+                "scenario_name": "c01",
+                "metrics": {"f_score_1mm": 0.85, "temporal_consistency": 0.85},
+            },
         ]
         base_rep = scenario_reports_to_bench_report(mock_reports_base, lora_sha256="base")
         cand_rep = scenario_reports_to_bench_report(mock_reports_cand, lora_sha256="cand")
@@ -725,9 +731,7 @@ class TestPR190BenchAndRsiIntegrity:
         )
 
         # T4 styles produce distinct lighting configs
-        kw_amb = _build_rasterizer_kwargs(
-            load_scenario("t4_ambient_only_soft").conditions, 64, 64
-        )
+        kw_amb = _build_rasterizer_kwargs(load_scenario("t4_ambient_only_soft").conditions, 64, 64)
         kw_back = _build_rasterizer_kwargs(
             load_scenario("t4_backlit_silhouette").conditions, 64, 64
         )

@@ -289,7 +289,9 @@ def generate_html_report(
         name_esc = html.escape(r.scenario_name)
         adapter_esc = html.escape(r.adapter_id)
         total_ms_raw = r.timings.get("total_ms", 0.0)
-        total_ms = 0.0 if (total_ms_raw is None or math.isnan(total_ms_raw)) else float(total_ms_raw)
+        total_ms = (
+            0.0 if (total_ms_raw is None or math.isnan(total_ms_raw)) else float(total_ms_raw)
+        )
         parts.append(
             f"<tr><td>{name_esc}</td>"
             f"<td>{_status_badge(passed)}</td>"
@@ -503,11 +505,7 @@ def render_comparison_html(
         str(r.get("model_name", "")): round(float(r.get("overall_score", 0.0)) * 100.0, 2)
         for r in rows
     }
-    svg_chart = (
-        _svg_bar_chart(bar_data, title="Overall 4-Track Score (0-100)")
-        if bar_data
-        else ""
-    )
+    svg_chart = _svg_bar_chart(bar_data, title="Overall 4-Track Score (0-100)") if bar_data else ""
 
     row_html: list[str] = []
     for rank, r in enumerate(rows, start=1):
@@ -518,7 +516,9 @@ def render_comparison_html(
             f"<td>{float(ts.get(tid, {}).get('score', 0.0)) * 100.0:.1f}</td>"
             for tid in TRACK_DEFINITIONS
         )
-        row_html.append(f"<tr><td>#{rank}</td><td><strong>{name}</strong></td><td>{overall:.1f}</td>{t_cells}</tr>")
+        row_html.append(
+            f"<tr><td>#{rank}</td><td><strong>{name}</strong></td><td>{overall:.1f}</td>{t_cells}</tr>"
+        )
 
     winner_items = "".join(
         f"<li><strong>{html.escape(str(TRACK_DEFINITIONS[tid]['title']))}</strong>: "

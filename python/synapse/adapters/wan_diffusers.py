@@ -95,9 +95,8 @@ def _select_default_cuda_dtype(torch_mod: Any, device: str) -> Any:
     if bf16_supported:
         try:
             cap = torch_mod.cuda.get_device_capability(0)
-            if isinstance(cap, tuple) and len(cap) >= 1 and isinstance(cap[0], int):
-                if cap[0] < 8:
-                    return torch_mod.float16
+            if isinstance(cap, tuple) and len(cap) >= 1 and isinstance(cap[0], int) and cap[0] < 8:
+                return torch_mod.float16
         except (RuntimeError, AttributeError, AssertionError, ValueError):
             pass
         return torch_mod.bfloat16
@@ -253,11 +252,20 @@ class DiffusersWanBackend(WanBackendTransport):
                     )
                     # Apply CPU offload if requested (before .to(device) to let
                     # accelerate manage device placement automatically)
-                    if self._enable_cpu_offload and hasattr(self._pipeline, "enable_model_cpu_offload"):
+                    if self._enable_cpu_offload and hasattr(
+                        self._pipeline, "enable_model_cpu_offload"
+                    ):
                         self._pipeline.enable_model_cpu_offload()
                     else:
                         self._pipeline = self._pipeline.to(device)
-                except (OSError, RuntimeError, ValueError, TypeError, AttributeError, ImportError) as exc:
+                except (
+                    OSError,
+                    RuntimeError,
+                    ValueError,
+                    TypeError,
+                    AttributeError,
+                    ImportError,
+                ) as exc:
                     fix_hint = "Verify model path/id or download Wan 2.1 weights."
                     if Path(self.model_id_or_path).is_file():
                         fix_hint = (
@@ -349,7 +357,9 @@ class DiffusersWanBackend(WanBackendTransport):
             if self._control_weights_path.suffix == ".safetensors":
                 from safetensors.torch import load_file
 
-                state_dict = load_file(str(self._control_weights_path), device=str(control_tensor.device))
+                state_dict = load_file(
+                    str(self._control_weights_path), device=str(control_tensor.device)
+                )
             else:
                 state_dict = torch.load(
                     str(self._control_weights_path),
@@ -361,12 +371,18 @@ class DiffusersWanBackend(WanBackendTransport):
             # Deterministic non-zero small initialization for explicit allow_untrained_control tests
             gen = torch.Generator(device="cpu").manual_seed(42)
             with torch.no_grad():
-                w_init = torch.randn(stem.proj.weight.shape, generator=gen, dtype=torch.float32) * 0.02
-                stem.proj.weight.copy_(w_init.to(device=control_tensor.device, dtype=control_tensor.dtype))
+                w_init = (
+                    torch.randn(stem.proj.weight.shape, generator=gen, dtype=torch.float32) * 0.02
+                )
+                stem.proj.weight.copy_(
+                    w_init.to(device=control_tensor.device, dtype=control_tensor.dtype)
+                )
 
         self._control_stem = stem
         with torch.no_grad():
-            projected_ctrl = stem(control_tensor) * self._control_scale  # [1, hidden_dim, tau, H', W']
+            projected_ctrl = (
+                stem(control_tensor) * self._control_scale
+            )  # [1, hidden_dim, tau, H', W']
 
         def _hook(module: Any, inputs: Any, output: Any) -> Any:
             _ = (module, inputs)
@@ -453,9 +469,9 @@ class DiffusersWanBackend(WanBackendTransport):
         frames_np = np.stack(warm_start_frames, axis=0).astype(np.float32) / 255.0
         frames_np = frames_np * 2.0 - 1.0  # [0,1] → [-1,1]
         # [T, H, W, 3] → [1, 3, T, H, W]
-        frames_t = torch.from_numpy(
-            np.transpose(frames_np, (3, 0, 1, 2))[np.newaxis]
-        ).to(device=device, dtype=dtype)
+        frames_t = torch.from_numpy(np.transpose(frames_np, (3, 0, 1, 2))[np.newaxis]).to(
+            device=device, dtype=dtype
+        )
 
         with torch.no_grad():
             latent_dist = self._vae.encode(frames_t)
@@ -545,7 +561,8 @@ class DiffusersWanBackend(WanBackendTransport):
                 pipe_device = next(self._transformer.parameters()).device
                 pipe_dtype = next(self._transformer.parameters()).dtype
                 ctrl = torch.from_numpy(payload.control_tensor).to(
-                    device=pipe_device, dtype=pipe_dtype,
+                    device=pipe_device,
+                    dtype=pipe_dtype,
                 )
                 # Add batch dimension: [C, T, H, W] → [1, C, T, H, W]
                 if ctrl.ndim == 4:
@@ -588,7 +605,9 @@ class DiffusersWanBackend(WanBackendTransport):
                         gen_np[:overlap] = fused
                     # Back to [1, C, T, H, W]
                     gen_np = gen_np.transpose(1, 0, 2, 3)[np.newaxis]
-                    latents = torch.from_numpy(gen_np).to(device=latents.device, dtype=latents.dtype)
+                    latents = torch.from_numpy(gen_np).to(
+                        device=latents.device, dtype=latents.dtype
+                    )
 
                 # Decode latents through VAE for final pixel output
                 if self._vae is not None and isinstance(latents, torch.Tensor):
@@ -617,9 +636,7 @@ class DiffusersWanBackend(WanBackendTransport):
                     return arr
             else:
                 frames = output.frames[0]  # [T, H, W, 3] in [0, 1] float
-                frames_u8 = np.asarray(
-                    np.clip(np.rint(frames * 255.0), 0, 255).astype(np.uint8)
-                )
+                frames_u8 = np.asarray(np.clip(np.rint(frames * 255.0), 0, 255).astype(np.uint8))
                 return frames_u8
         except (RuntimeError, ValueError, TypeError, AttributeError, OSError, MemoryError) as exc:
             raise BackendUnavailableError(

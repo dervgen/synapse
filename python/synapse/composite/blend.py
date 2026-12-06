@@ -90,7 +90,7 @@ def _box_filter(src: np.ndarray, radius: int) -> np.ndarray:
         return np.asarray(src.copy())
 
     arr = src.astype(np.float64)
-    h, w = arr.shape[:2]
+    _h, _w = arr.shape[:2]
     r = radius
 
     def _cumsum_mean_1d(
@@ -163,7 +163,7 @@ def _guided_filter_box(
     else:
         squeeze = False
 
-    h, w, c = src.shape
+    _h, _w, _c = src.shape
 
     mean_I = _box_filter(guide, radius)
     mean_p = _box_filter(src, radius)

@@ -79,10 +79,7 @@ class MultiLoRAManager:
         # Resolve relative paths against bundle_dir (if set), not CWD
         if not os.path.isabs(raw_path):
             bundle_dir = getattr(manifest, "bundle_dir", None)
-            if bundle_dir:
-                path = os.path.join(str(bundle_dir), raw_path)
-            else:
-                path = raw_path
+            path = os.path.join(str(bundle_dir), raw_path) if bundle_dir else raw_path
         else:
             path = raw_path
 
@@ -657,7 +654,8 @@ def _extract_lora_ab(
                 if block_idx is not None:
                     # Only accept candidates from the same block
                     matching = {
-                        k: v for k, v in candidates.items()
+                        k: v
+                        for k, v in candidates.items()
                         if f"blocks.{block_idx}." in k or f"block.{block_idx}." in k
                     }
                 else:

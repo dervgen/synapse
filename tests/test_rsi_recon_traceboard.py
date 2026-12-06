@@ -74,8 +74,7 @@ class TestPromotionGateTraceboard:
         assert result.promoted
         # Check that log_scalar was called with promoted=1.0
         promoted_calls = [
-            c for c in mock_probe.log_scalar.call_args_list
-            if c.args[0] == "rsi/promotion/promoted"
+            c for c in mock_probe.log_scalar.call_args_list if c.args[0] == "rsi/promotion/promoted"
         ]
         assert len(promoted_calls) == 1
         assert promoted_calls[0].args[1] == 1.0
@@ -111,10 +110,7 @@ class TestPromotionGateTraceboard:
 
         assert not result.promoted
         # Quarantine table should be logged with (tag, columns, rows) matching Probe.log_table
-        table_calls = [
-            c for c in mock_probe.log_table.call_args_list
-            if "quarantine" in c.args[0]
-        ]
+        table_calls = [c for c in mock_probe.log_table.call_args_list if "quarantine" in c.args[0]]
         assert len(table_calls) >= 1
         tag, cols, rows = table_calls[0].args
         assert isinstance(tag, str)
@@ -160,15 +156,11 @@ class TestCurriculumTraceboard:
         assert "lighting" in weights
         # Check weight scalars were logged
         weight_calls = [
-            c for c in mock_probe.log_scalar.call_args_list
-            if "curriculum/weight" in c.args[0]
+            c for c in mock_probe.log_scalar.call_args_list if "curriculum/weight" in c.args[0]
         ]
         assert len(weight_calls) > 0
         # Check weak factors text was logged
-        text_calls = [
-            c for c in mock_probe.log_text.call_args_list
-            if "weak_factors" in c.args[0]
-        ]
+        text_calls = [c for c in mock_probe.log_text.call_args_list if "weak_factors" in c.args[0]]
         assert len(text_calls) >= 1
 
     def test_sample_scenarios_logs_distribution(self, mock_probe: MagicMock) -> None:
@@ -183,7 +175,8 @@ class TestCurriculumTraceboard:
 
         assert len(scenarios) == 5
         round_calls = [
-            c for c in mock_probe.log_scalar.call_args_list
+            c
+            for c in mock_probe.log_scalar.call_args_list
             if c.args[0] == "rsi/curriculum/round_idx"
         ]
         assert len(round_calls) == 1
@@ -220,7 +213,8 @@ class TestDualVerifierTraceboard:
         assert result.passed
         # Check low-cardinality physics_passed scalar and monotonic step
         passed_calls = [
-            c for c in mock_probe.log_scalar.call_args_list
+            c
+            for c in mock_probe.log_scalar.call_args_list
             if c.args[0] == "rsi/verifier/physics_passed"
         ]
         assert len(passed_calls) == 1
@@ -241,15 +235,13 @@ class TestDualVerifierTraceboard:
         assert verdict0.verdict == "ACCEPT"
         assert verdict1.verdict == "ACCEPT"
         text_calls = [
-            c for c in mock_probe.log_text.call_args_list
-            if c.args[0] == "rsi/verifier/verdict"
+            c for c in mock_probe.log_text.call_args_list if c.args[0] == "rsi/verifier/verdict"
         ]
         assert len(text_calls) == 2
         assert text_calls[0].args[1] == "ACCEPT"
         assert [c.kwargs.get("step") for c in text_calls] == [0, 1]
         table_calls = [
-            c for c in mock_probe.log_table.call_args_list
-            if c.args[0] == "rsi/verifier/verdicts"
+            c for c in mock_probe.log_table.call_args_list if c.args[0] == "rsi/verifier/verdicts"
         ]
         assert len(table_calls) == 2
         assert table_calls[0].args[2][0][0] == "sample_002"
@@ -328,14 +320,16 @@ class TestJevCriticTraceboard:
 
         # Overall quality should be logged under low-cardinality tag with step=0
         quality_calls = [
-            c for c in mock_probe.log_scalar.call_args_list
+            c
+            for c in mock_probe.log_scalar.call_args_list
             if c.args[0] == "inspect/jev/overall_quality"
         ]
         assert len(quality_calls) == 1
         assert quality_calls[0].kwargs.get("step") == 0
         # Defect count should be logged
         defect_count_calls = [
-            c for c in mock_probe.log_scalar.call_args_list
+            c
+            for c in mock_probe.log_scalar.call_args_list
             if c.args[0] == "inspect/jev/defect_count"
         ]
         assert len(defect_count_calls) == 1
@@ -360,8 +354,7 @@ class TestJevCriticTraceboard:
 
         assert len(report.defects) > 0
         table_calls = [
-            c for c in mock_probe.log_table.call_args_list
-            if c.args[0] == "inspect/jev/defects"
+            c for c in mock_probe.log_table.call_args_list if c.args[0] == "inspect/jev/defects"
         ]
         assert len(table_calls) >= 1
         tag, cols, rows = table_calls[0].args

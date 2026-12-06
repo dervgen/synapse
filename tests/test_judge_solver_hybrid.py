@@ -143,9 +143,7 @@ def test_h3_bounded_surgery_rollback_tabu_and_anytime_monotonicity() -> None:
             ),
         ],
     )
-    critic = _StubReadOnlyCritic(
-        per_probe={"quad_pinch_or_bowtie": 0.50, "quad_spiral_loop": 0.48}
-    )
+    critic = _StubReadOnlyCritic(per_probe={"quad_pinch_or_bowtie": 0.50, "quad_spiral_loop": 0.48})
     solver = _StubDeterministicSolver(sabotage_edges={101})
 
     res = run_bounded_hybrid_surgery(

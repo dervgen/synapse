@@ -72,8 +72,16 @@ class KinematicValidator:
             if joints.ndim == 2:
                 joints = joints[np.newaxis, :, :]
             num_j = int(joints.shape[1]) if joints.ndim >= 2 else 0
-            names = list(joint_names) if joint_names is not None else [f"joint_{i:02d}" for i in range(num_j)]
-            parents = list(parent_indices) if parent_indices is not None else [-1] + list(range(max(0, num_j - 1)))
+            names = (
+                list(joint_names)
+                if joint_names is not None
+                else [f"joint_{i:02d}" for i in range(num_j)]
+            )
+            parents = (
+                list(parent_indices)
+                if parent_indices is not None
+                else [-1, *list(range(max(0, num_j - 1)))]
+            )
             fps = float(self.config.frame_rate)
 
         num_t, num_j, _ = joints.shape
@@ -133,8 +141,7 @@ class KinematicValidator:
 
         # 4. Foot stance contact and sliding (Y-up!)
         foot_idxs = [
-            i for n, i in name_to_idx.items()
-            if "foot" in n.lower() or "ankle" in n.lower()
+            i for n, i in name_to_idx.items() if "foot" in n.lower() or "ankle" in n.lower()
         ]
         contact_frames: list[int] = []
         slip_cm = 0.0

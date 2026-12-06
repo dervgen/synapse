@@ -456,7 +456,10 @@ def compile_jev_defect_corpus(
             continue
 
         # Engine E8 capture fidelity gate (NEG-106-06 / INV-106-08).
-        if raw_sample.engine == "E8" and raw_sample.capture_fidelity not in HIGH_FIDELITY_CAPTURE_MODES:
+        if (
+            raw_sample.engine == "E8"
+            and raw_sample.capture_fidelity not in HIGH_FIDELITY_CAPTURE_MODES
+        ):
             rejected_fidelity.append(
                 {
                     "sample_id": raw_sample.sample_id,
@@ -545,9 +548,7 @@ def compile_jev_defect_corpus(
     }
     manifest_path = config.output_dir / "manifest.json"
     manifest_path.write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
-    sha_lines.append(
-        f"{hashlib.sha256(manifest_path.read_bytes()).hexdigest()}  manifest.json"
-    )
+    sha_lines.append(f"{hashlib.sha256(manifest_path.read_bytes()).hexdigest()}  manifest.json")
     sha256sums_path = config.output_dir / "SHA256SUMS"
     sha256sums_path.write_text("\n".join(sha_lines) + "\n", encoding="utf-8")
 

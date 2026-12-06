@@ -53,6 +53,7 @@ def reset_aether_cache() -> None:
     _aether_metrics_mod = None
     _aether_color_mod = None
 
+
 _AETHER_PY_SUBMODULES: dict[str, str] = {
     "aether_asset_ir": "asset_ir",
     "aether_geo": "geo",
@@ -819,7 +820,7 @@ def native_compact_mesh(
     simplified = native_simplify_mesh(
         v,
         f,
-        target_faces=int(len(f)),
+        target_faces=len(f),
         target_error=0.0,
         preserve_boundary=preserve_boundary,
     )
@@ -836,4 +837,3 @@ def native_load_mesh(path: str | Path, *, format_hint: str = "") -> dict[str, An
         return None
     res = fn(str(path), str(format_hint))
     return dict(res)
-

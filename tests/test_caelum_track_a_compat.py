@@ -123,7 +123,9 @@ def _write_4digit_caelum_v1_dir(
             "projection_matrix": proj_row.reshape(-1).tolist(),
         }
         if include_explicit_file:
-            fr_entry["file"] = explicit_file_override if explicit_file_override is not None else fname
+            fr_entry["file"] = (
+                explicit_file_override if explicit_file_override is not None else fname
+            )
         frames_meta.append(fr_entry)
 
     # Caelum fgpp.v1 omits top-level resolution, num_frames, total_frames
@@ -274,7 +276,9 @@ class TestCaelumFgppV1ExrAndCli:
 
         w, h = 64, 48
         fx, fy, cx, cy = 72.0, 68.0, 27.5, 29.25
-        base_cam = CameraParams(fx=fx, fy=fy, cx=cx, cy=cy, width=w, height=h, z_near=0.2, z_far=200.0)
+        base_cam = CameraParams(
+            fx=fx, fy=fy, cx=cx, cy=cy, width=w, height=h, z_near=0.2, z_far=200.0
+        )
         proj_row = base_cam.projection_matrix()
         if vulkan_y_flip:
             # Flip clip-space Y row (negates p11 and p12) and remap z to [0, 1].
@@ -283,7 +287,11 @@ class TestCaelumFgppV1ExrAndCli:
             proj_row[2, 3] = -(200.0 * 0.2) / (200.0 - 0.2)
 
         seq_dir, _, _ = _write_4digit_caelum_v1_dir(
-            tmp_path / f"off_axis_flip_{vulkan_y_flip}", num_frames=1, w=w, h=h, include_explicit_file=True
+            tmp_path / f"off_axis_flip_{vulkan_y_flip}",
+            num_frames=1,
+            w=w,
+            h=h,
+            include_explicit_file=True,
         )
         meta_path = seq_dir / "metadata.json"
         meta = json.loads(meta_path.read_text(encoding="utf-8"))
@@ -313,15 +321,20 @@ class TestCaelumFgppV1ExrAndCli:
 class TestPrepareDatasetsTrackACaelumProbe:
     """Tests for prepare_datasets.py 3-tier Track-A routing and fail-closed gates."""
 
-    def test_require_real_caelum_flags_fail_closed(
-        self, tmp_path: Path, monkeypatch: Any
-    ) -> None:
+    def test_require_real_caelum_flags_fail_closed(self, tmp_path: Path, monkeypatch: Any) -> None:
         import scripts.prepare_datasets as prep
 
-        monkeypatch.setattr(prep, "_probe_caelum_backend", lambda _repo: (None, False, "no _caelum_core"))
+        monkeypatch.setattr(
+            prep, "_probe_caelum_backend", lambda _repo: (None, False, "no _caelum_core")
+        )
         with pytest.raises(SystemExit) as exc1:
             prep._export_caelum_track_a_17f(
-                tmp_path, tmp_path / "out1", num_frames=1, width=32, height=24, require_real_caelum=True
+                tmp_path,
+                tmp_path / "out1",
+                num_frames=1,
+                width=32,
+                height=24,
+                require_real_caelum=True,
             )
         assert exc1.value.code == int(ExitCode.BACKEND_UNAVAILABLE)
 
@@ -401,7 +414,9 @@ class TestPrepareDatasetsTrackACaelumProbe:
                 pass
 
         class _FakeRenderConfig:
-            def __init__(self, width: int, height: int, aovs: list[str] | None = None, **_kw: Any) -> None:
+            def __init__(
+                self, width: int, height: int, aovs: list[str] | None = None, **_kw: Any
+            ) -> None:
                 self.width = width
                 self.height = height
                 recorded_aovs.append(list(aovs or []))
@@ -422,7 +437,9 @@ class TestPrepareDatasetsTrackACaelumProbe:
             Engine = _FakeEngine
             RenderConfig = _FakeRenderConfig
 
-        monkeypatch.setattr(prep, "_probe_caelum_backend", lambda _repo: (_FakeCaelumMod(), False, "ok"))
+        monkeypatch.setattr(
+            prep, "_probe_caelum_backend", lambda _repo: (_FakeCaelumMod(), False, "ok")
+        )
         out_dir = tmp_path / "caelum_tier_a2"
         res = prep._export_caelum_track_a_17f(
             tmp_path, out_dir, num_frames=2, width=32, height=24, require_real_caelum=True

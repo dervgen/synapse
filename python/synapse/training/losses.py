@@ -61,11 +61,7 @@ def _align_mask_for_loss(mask: Any, target: Any, torch_mod: Any) -> Any:
         return m.clamp(0.0, 1.0)
 
     if m.ndim == target.ndim - 1:
-        if (
-            target.ndim >= 3
-            and m.shape[0] == target.shape[0]
-            and m.shape[1:] == target.shape[2:]
-        ):
+        if target.ndim >= 3 and m.shape[0] == target.shape[0] and m.shape[1:] == target.shape[2:]:
             m = m.unsqueeze(1)
         elif m.shape == target.shape[1:]:
             m = m.unsqueeze(0)
@@ -80,9 +76,7 @@ def _align_mask_for_loss(mask: Any, target: Any, torch_mod: Any) -> Any:
     elif m.ndim == 4 and m.shape[2:] != target.shape[2:]:
         m = torch_mod.nn.functional.adaptive_avg_pool2d(m, target.shape[2:])
     elif m.ndim == 3 and m.shape[1:] != target.shape[1:]:
-        m = torch_mod.nn.functional.adaptive_avg_pool2d(
-            m.unsqueeze(1), target.shape[1:]
-        ).squeeze(1)
+        m = torch_mod.nn.functional.adaptive_avg_pool2d(m.unsqueeze(1), target.shape[1:]).squeeze(1)
 
     return m.clamp(0.0, 1.0)
 
@@ -419,9 +413,7 @@ class DiffusionDPOLoss:
         dims = tuple(range(1, v_tw.ndim)) if v_tw.ndim > 1 else (0,)
 
         if segment_weights is not None:
-            sw = torch_mod.as_tensor(
-                segment_weights, dtype=torch_mod.float32, device=v_tw.device
-            )
+            sw = torch_mod.as_tensor(segment_weights, dtype=torch_mod.float32, device=v_tw.device)
             if sw.ndim == 0:
                 sw = sw.unsqueeze(0)
             bsz = v_tw.shape[0] if v_tw.ndim > 1 else 1
@@ -547,11 +539,7 @@ class DiffusionDPOLoss:
         tw = torch.as_tensor(target_w).float()
         tl = torch.as_tensor(target_l).float()
 
-        eff_bg = (
-            self.background_weight
-            if background_weight is None
-            else float(background_weight)
-        )
+        eff_bg = self.background_weight if background_weight is None else float(background_weight)
 
         base_mask: Any | None = None
         if mask is not None:
@@ -587,9 +575,7 @@ class DiffusionDPOLoss:
             mean_rej = torch.mean(torch.stack(region_rej_errs))
         else:
             w_map: Any | None = (
-                (base_mask + (1.0 - base_mask) * eff_bg)
-                if base_mask is not None
-                else None
+                (base_mask + (1.0 - base_mask) * eff_bg) if base_mask is not None else None
             )
             result, mean_pref, mean_rej = self._compute_single_weight_dpo(
                 v_tw, v_tl, v_rw, v_rl, tw, tl, w_map, segment_weights, torch
@@ -643,7 +629,11 @@ def flow_matching_loss(
 
     m = np.clip(np.asarray(mask, dtype=np.float64), 0.0, 1.0)
     if m.ndim == diff_sq.ndim - 1:
-        if diff_sq.ndim >= 3 and m.shape[0] == diff_sq.shape[0] and m.shape[1:] == diff_sq.shape[2:]:
+        if (
+            diff_sq.ndim >= 3
+            and m.shape[0] == diff_sq.shape[0]
+            and m.shape[1:] == diff_sq.shape[2:]
+        ):
             m = np.expand_dims(m, axis=1)
         elif m.shape == diff_sq.shape[1:]:
             m = np.expand_dims(m, axis=0)
@@ -757,7 +747,12 @@ def _align_mask_np(mask: Any, target: np.ndarray) -> np.ndarray:
         return m
     if target.ndim == 3 and m.ndim == 2 and m.shape == target.shape[:2]:
         return np.broadcast_to(m[..., np.newaxis], target.shape)
-    if target.ndim == 5 and m.ndim == 3 and m.shape[0] == target.shape[0] and m.shape[1:] == target.shape[3:]:
+    if (
+        target.ndim == 5
+        and m.ndim == 3
+        and m.shape[0] == target.shape[0]
+        and m.shape[1:] == target.shape[3:]
+    ):
         return np.broadcast_to(m[:, np.newaxis, np.newaxis, :, :], target.shape)
     if target.ndim == 5 and m.ndim == 2 and m.shape == target.shape[3:]:
         return np.broadcast_to(m[np.newaxis, np.newaxis, np.newaxis, :, :], target.shape)

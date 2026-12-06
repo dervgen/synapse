@@ -71,7 +71,7 @@ def test_feature_store_rejects_corrupt_meta_json(tmp_path: Path) -> None:
             info.size = len(data)
             tf.addfile(info, io.BytesIO(data))
 
-    with pytest.raises(ContractValidationError, match="Corrupt meta.json"):
+    with pytest.raises(ContractValidationError, match=r"Corrupt meta\.json"):
         list(iter_feature_shards([shard_path]))
 
 
@@ -158,6 +158,7 @@ def test_cli_bench_logs_fallback_when_scenario_unresolved(
         json=True,
         gate=False,
     )
+
     class _DummyAdapter:
         adapter_id = "mock"
 

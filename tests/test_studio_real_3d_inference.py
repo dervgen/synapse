@@ -113,7 +113,11 @@ def test_neg141_01_strict_real_3d_rejects_projection_fallback(tmp_path: Path) ->
     try:
         code, resp = engine.infer(
             "trellis2",
-            {"service": "trellis2", "inputs": {"prompt": "helmet"}, "params": {"strict_real_3d": True}},
+            {
+                "service": "trellis2",
+                "inputs": {"prompt": "helmet"},
+                "params": {"strict_real_3d": True},
+            },
         )
         assert code == 503
         assert resp["error_code"] == "ERR_REAL_3D_RUNTIME_UNAVAILABLE"
@@ -184,7 +188,9 @@ def test_recon_runner_registry_isolated_subprocess_worker(
 
 def test_studio_adapters_zero_python_loops_ast() -> None:
     """R-PY-01 / NEG-0100-07: studio_adapters.py must contain zero imperative Python loops."""
-    src = (_REPO_ROOT / "python" / "dervgen_serving" / "studio_adapters.py").read_text(encoding="utf-8")
+    src = (_REPO_ROOT / "python" / "dervgen_serving" / "studio_adapters.py").read_text(
+        encoding="utf-8"
+    )
     tree = ast.parse(src)
     loops = [
         (node.lineno, type(node).__name__)

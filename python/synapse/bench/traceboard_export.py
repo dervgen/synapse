@@ -85,9 +85,8 @@ def export_reports_to_traceboard(
         n_pass = 0
         n_fail = 0
         for report in reports:
-            passed = (
-                report.error is None
-                and (report.gate_verdict is None or report.gate_verdict.passed)
+            passed = report.error is None and (
+                report.gate_verdict is None or report.gate_verdict.passed
             )
             if passed:
                 n_pass += 1

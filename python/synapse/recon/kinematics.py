@@ -82,8 +82,8 @@ def _extract_hysteresis_stance(
                 planted = False
         inferred[f] = planted
 
-    _suppress_short_runs(inferred, False, int(math.ceil(min_swing_sec * fps)))
-    _suppress_short_runs(inferred, True, int(math.ceil(min_planted_sec * fps)))
+    _suppress_short_runs(inferred, False, math.ceil(min_swing_sec * fps))
+    _suppress_short_runs(inferred, True, math.ceil(min_planted_sec * fps))
     return np.logical_or(explicit_contacts >= 0.5, inferred)
 
 
@@ -224,11 +224,11 @@ def solve_zero_slip_ik(
         and hasattr(native_mod, "solve_spacetime_trajectory")
     )
     use_native_two_bone = (
-        backend != "python"
-        and native_mod is not None
-        and hasattr(native_mod, "solve_two_bone_ik")
+        backend != "python" and native_mod is not None and hasattr(native_mod, "solve_two_bone_ik")
     )
-    ik_backend = "aether_animation" if (use_native_spacetime or use_native_two_bone) else "python_oracle"
+    ik_backend = (
+        "aether_animation" if (use_native_spacetime or use_native_two_bone) else "python_oracle"
+    )
     solver_mode = (
         "aether_spacetime_trajectory"
         if use_native_spacetime
@@ -350,8 +350,7 @@ def solve_zero_slip_ik(
                 if f > start_t:
                     raw_d = float(
                         np.linalg.norm(
-                            raw_positions[f, j_foot, [0, 2]]
-                            - raw_positions[f - 1, j_foot, [0, 2]]
+                            raw_positions[f, j_foot, [0, 2]] - raw_positions[f - 1, j_foot, [0, 2]]
                         )
                     )
                     raw_slips_cm_s.append((raw_d / dt) * 100.0)
@@ -368,7 +367,11 @@ def solve_zero_slip_ik(
             jk = int(joint_indices.get(knee_k, 0))
             jf = int(joint_indices.get(foot_k, 0))
             jt_raw = joint_indices.get(toe_k)
-            jt = int(jt_raw) if (jt_raw is not None and int(jt_raw) < num_joints and int(jt_raw) != jf) else None
+            jt = (
+                int(jt_raw)
+                if (jt_raw is not None and int(jt_raw) < num_joints and int(jt_raw) != jf)
+                else None
+            )
             valid_feet.append((foot_idx, jh, jk, jf, jt))
             entry: dict[str, Any] = {
                 "hips": positions[:, jh].tolist(),
@@ -416,7 +419,11 @@ def solve_zero_slip_ik(
             jk = int(joint_indices.get(knee_k, 0))
             jf = int(joint_indices.get(foot_k, 0))
             jt_raw = joint_indices.get(toe_k)
-            jt = int(jt_raw) if (jt_raw is not None and int(jt_raw) < num_joints and int(jt_raw) != jf) else None
+            jt = (
+                int(jt_raw)
+                if (jt_raw is not None and int(jt_raw) < num_joints and int(jt_raw) != jf)
+                else None
+            )
 
             l1 = float(np.linalg.norm(raw_positions[0, jk] - raw_positions[0, jh]))
             l2 = float(np.linalg.norm(raw_positions[0, jf] - raw_positions[0, jk]))
@@ -471,7 +478,9 @@ def solve_zero_slip_ik(
                         if dist > reach_limit:
                             horiz_hip = float(math.hypot(float(delta[0]), float(delta[2])))
                             if horiz_hip < reach_limit:
-                                max_vert = math.sqrt(max(0.0, reach_limit * reach_limit - horiz_hip * horiz_hip))
+                                max_vert = math.sqrt(
+                                    max(0.0, reach_limit * reach_limit - horiz_hip * horiz_hip)
+                                )
                                 req = max(0.0, -float(delta[1]) - max_vert)
                                 req = min(req, float(max_pelvis_drop_m))
                                 pelvis_req_drop[f] = max(pelvis_req_drop[f], req)
@@ -518,7 +527,11 @@ def solve_zero_slip_ik(
             for _ in range(max(8, anticipation_frames + follow_through_frames)):
                 nxt_d = np.copy(smooth_drop)
                 for f in range(1, num_frames - 1):
-                    avg = 0.25 * smooth_drop[f - 1] + 0.50 * smooth_drop[f] + 0.25 * smooth_drop[f + 1]
+                    avg = (
+                        0.25 * smooth_drop[f - 1]
+                        + 0.50 * smooth_drop[f]
+                        + 0.25 * smooth_drop[f + 1]
+                    )
                     nxt_d[f] = max(pelvis_req_drop[f], avg)
                 smooth_drop = nxt_d
             max_pelvis_drop_applied = float(np.max(smooth_drop))
@@ -541,7 +554,11 @@ def solve_zero_slip_ik(
             jk = int(joint_indices.get(knee_k, 0))
             jf = int(joint_indices.get(foot_k, 0))
             jt_raw = joint_indices.get(toe_k)
-            jt = int(jt_raw) if (jt_raw is not None and int(jt_raw) < num_joints and int(jt_raw) != jf) else None
+            jt = (
+                int(jt_raw)
+                if (jt_raw is not None and int(jt_raw) < num_joints and int(jt_raw) != jf)
+                else None
+            )
             t_ank = target_ankles[foot_idx]
             t_toe = target_toes[foot_idx]
             for f in range(num_frames):
@@ -777,7 +794,8 @@ def apply_zero_slip_ik_with_rotations(
     raw_pos = np.asarray(res.joint_positions, dtype=np.float64).copy()
     contacts = (
         np.asarray(res.foot_contacts, dtype=np.float32)
-        if res.foot_contacts is not None and np.asarray(res.foot_contacts).shape == (res.frame_count, 2)
+        if res.foot_contacts is not None
+        and np.asarray(res.foot_contacts).shape == (res.frame_count, 2)
         else np.zeros((res.frame_count, 2), dtype=np.float32)
     )
     solved = solve_zero_slip_ik(

@@ -34,9 +34,7 @@ def tmp_bundle_dir(tmp_path: Path) -> Path:
 @pytest.fixture
 def fake_weights(tmp_path: Path) -> Path:
     """Create a real safetensors file with valid LoRA weights."""
-    pytest.importorskip(
-        "safetensors.numpy", reason="safetensors not installed"
-    )
+    pytest.importorskip("safetensors.numpy", reason="safetensors not installed")
     from safetensors.numpy import save_file
 
     p = tmp_path / "weights.safetensors"
@@ -927,8 +925,20 @@ class TestPR117GateKeyEnforcement:
         a2 = a1 * 0.9 + rng.standard_normal((4, 16)).astype(np.float32) * 0.05
         b2 = b1 * 0.9 + rng.standard_normal((16, 4)).astype(np.float32) * 0.05
 
-        save_file({"blocks.0.cross_attn.to_k.lora_A.weight": a1, "blocks.0.cross_attn.to_k.lora_B.weight": b1}, str(w1_path))
-        save_file({"blocks.0.cross_attn.to_k.lora_A.weight": a2, "blocks.0.cross_attn.to_k.lora_B.weight": b2}, str(w2_path))
+        save_file(
+            {
+                "blocks.0.cross_attn.to_k.lora_A.weight": a1,
+                "blocks.0.cross_attn.to_k.lora_B.weight": b1,
+            },
+            str(w1_path),
+        )
+        save_file(
+            {
+                "blocks.0.cross_attn.to_k.lora_A.weight": a2,
+                "blocks.0.cross_attn.to_k.lora_B.weight": b2,
+            },
+            str(w2_path),
+        )
 
         package_and_gate_lora_bundle(
             weights_path=w1_path,
@@ -974,4 +984,3 @@ class TestPR117GateKeyEnforcement:
         merged = load_file(str(out_dir / "adapter_model.safetensors"))
         assert "blocks.0.cross_attn.to_k.lora_A.weight" in merged
         assert float(np.abs(merged["blocks.0.cross_attn.to_k.lora_B.weight"]).max()) > 0.0
-

@@ -364,7 +364,11 @@ class FeatureStoreBuilder:
         if self._streaming and self._stream_output_dir is not None:
             # Streaming mode: write directly to tar shard, no buffering
             entries = self._serialize_sample(
-                sample_id, latent, prompt, fgpp_cond, source_sha256,
+                sample_id,
+                latent,
+                prompt,
+                fgpp_cond,
+                source_sha256,
             )
             sample_size = sum(len(d) for _, d in entries)
             # Rotate shard if needed
@@ -575,16 +579,12 @@ class FeatureStoreBuilder:
             if d_max <= 1.0 and d_min >= 0.0:
                 log_span = d_max - d_min
                 if log_span < 0.005:
-                    return False, (
-                        f"Gate 2w (Wan log-depth span): {log_span:.4f} < 0.005"
-                    )
+                    return False, (f"Gate 2w (Wan log-depth span): {log_span:.4f} < 0.005")
             else:
                 # Metric-space depth: apply standard 0.1m span check
                 span = d_max - d_min
                 if span < 0.1:
-                    return False, (
-                        f"Gate 2w (Wan depth span): {span:.4f} m < 0.1 m"
-                    )
+                    return False, (f"Gate 2w (Wan depth span): {span:.4f} m < 0.1 m")
             wan_normals = fgpp[1:4]  # [3, T, H, W]
             wan_norms = np.linalg.norm(wan_normals, axis=0)  # [T, H, W]
             active_w = wan_norms > 0.01
@@ -747,9 +747,7 @@ class FeatureStoreBuilder:
                 return
 
         seg_arr = (
-            np.asarray(segment_weights, dtype=np.float32)
-            if segment_weights is not None
-            else None
+            np.asarray(segment_weights, dtype=np.float32) if segment_weights is not None else None
         )
 
         chosen_lat = self._lat_enc.encode(chosen_arr)
@@ -801,7 +799,6 @@ class FeatureStoreBuilder:
         shard_idx = 0
         current_size = 0
         current_tar: tarfile.TarFile | None = None
-        current_path: Path | None = None
 
         def _open_new_shard() -> tuple[tarfile.TarFile, Path]:
             nonlocal shard_idx
@@ -812,7 +809,7 @@ class FeatureStoreBuilder:
             shard_paths.append(path)
             return tf, path
 
-        current_tar, current_path = _open_new_shard()
+        current_tar, _current_path = _open_new_shard()
 
         all_entries: list[list[tuple[str, bytes]]] = [
             self._serialize_sample(sid, lat, prm, cond, sha)
@@ -826,7 +823,7 @@ class FeatureStoreBuilder:
             # Check if we need a new shard
             if current_size > 0 and current_size + sample_size > self._max_shard:
                 current_tar.close()
-                current_tar, current_path = _open_new_shard()
+                current_tar, _current_path = _open_new_shard()
                 current_size = 0
 
             for entry_name, data in entries:
@@ -1289,7 +1286,10 @@ def iter_feature_shards(
                         ("fgpp_cond_shape" not in meta_obj or "fgpp_cond.npy" in parts)
                         and ("mask_shape" not in meta_obj or "mask.npy" in parts)
                         and ("region_masks_shape" not in meta_obj or "region_masks.npy" in parts)
-                        and ("segment_weights_shape" not in meta_obj or "segment_weights.npy" in parts)
+                        and (
+                            "segment_weights_shape" not in meta_obj
+                            or "segment_weights.npy" in parts
+                        )
                     )
                     if ready:
                         completed_parts = pending.pop(matched_sid)
@@ -1349,9 +1349,7 @@ def _assemble_sample(
     if "region_masks.npy" in parts:
         region_masks = np.load(io.BytesIO(parts["region_masks.npy"]), allow_pickle=False)
     if "segment_weights.npy" in parts:
-        segment_weights = np.load(
-            io.BytesIO(parts["segment_weights.npy"]), allow_pickle=False
-        )
+        segment_weights = np.load(io.BytesIO(parts["segment_weights.npy"]), allow_pickle=False)
     if "meta.json" in parts:
         meta = json.loads(
             parts["meta.json"].decode("utf-8"),

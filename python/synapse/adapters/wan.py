@@ -249,7 +249,9 @@ class FoundaryHttpTransport(WanBackendTransport):
         try:
             validate_safe_url(self.endpoint_url, allow_loopback=self._allow_loopback)
         except (ValueError, Exception) as exc:
-            logger.debug("Foundary endpoint URL validation failed for %r: %s", self.endpoint_url, exc)
+            logger.debug(
+                "Foundary endpoint URL validation failed for %r: %s", self.endpoint_url, exc
+            )
             return False
 
         parsed = urllib.parse.urlparse(self.endpoint_url)
@@ -525,7 +527,7 @@ class WanAdapter(VideoModelAdapter):
 
         for frame in fgpp_sequence.frames:
             # 1. Depth — log-normalised, preserving float64 precision
-            depth_norm_f64, depth_norm = _encode_depth(
+            _depth_norm_f64, depth_norm = _encode_depth(
                 frame.depth,
                 frame.camera.z_near,
                 frame.camera.z_far,
@@ -628,7 +630,7 @@ class WanAdapter(VideoModelAdapter):
         h, w = frame.height, frame.width
 
         # 1. Depth (float64 calculation -> float32 tensor)
-        depth_norm_f64, depth_norm = _encode_depth(
+        _depth_norm_f64, depth_norm = _encode_depth(
             frame.depth,
             frame.camera.z_near,
             frame.camera.z_far,
@@ -736,11 +738,18 @@ class WanAdapter(VideoModelAdapter):
         if working_control is not None:
             working_control = working_control.copy()
             # Keep control spatial dimensions synchronized with aligned config
-            if working_control.ndim == 4 and (
-                working_control.shape[2] != config.height or working_control.shape[3] != config.width
+            if (
+                working_control.ndim == 4
+                and (
+                    working_control.shape[2] != config.height
+                    or working_control.shape[3] != config.width
+                )
+                and (
+                    working_control.shape[2] >= config.height
+                    and working_control.shape[3] >= config.width
+                )
             ):
-                if working_control.shape[2] >= config.height and working_control.shape[3] >= config.width:
-                    working_control = working_control[:, :, : config.height, : config.width].copy()
+                working_control = working_control[:, :, : config.height, : config.width].copy()
 
         # Apply reanchoring for physical anchor frames
         if fgpp_frames and conditions.extra.get("physical_anchor_indices"):
@@ -752,7 +761,9 @@ class WanAdapter(VideoModelAdapter):
                     )
                     if working_control is not None and anchor_idx < working_control.shape[1]:
                         if reanchored.shape[1:] != working_control.shape[2:]:
-                            reanchored = reanchored[:, : working_control.shape[2], : working_control.shape[3]]
+                            reanchored = reanchored[
+                                :, : working_control.shape[2], : working_control.shape[3]
+                            ]
                         working_control[:, anchor_idx] = reanchored
 
         conditions_to_use = PreparedConditionPayload(
@@ -776,9 +787,7 @@ class WanAdapter(VideoModelAdapter):
                     depth = np.stack(depth_maps, axis=0)
             if mv is None and fgpp_frames:
                 mv_maps = [
-                    m
-                    for f in fgpp_frames
-                    if (m := getattr(f, "motion_vector", None)) is not None
+                    m for f in fgpp_frames if (m := getattr(f, "motion_vector", None)) is not None
                 ]
                 if len(mv_maps) == len(fgpp_frames):
                     mv = np.stack(mv_maps, axis=0)
@@ -799,7 +808,8 @@ class WanAdapter(VideoModelAdapter):
                     import logging
 
                     logging.getLogger(__name__).warning(
-                        "compute_latent_flow_operator failed: %s", exc,
+                        "compute_latent_flow_operator failed: %s",
+                        exc,
                     )
 
         # Determine whether LoRA application is needed this call
@@ -808,11 +818,7 @@ class WanAdapter(VideoModelAdapter):
 
         if self._lora_manager is not None and model is not None:
             if fgpp_frames:
-                crypt_maps = [
-                    f.cryptomatte_id
-                    for f in fgpp_frames
-                    if f.cryptomatte_id is not None
-                ]
+                crypt_maps = [f.cryptomatte_id for f in fgpp_frames if f.cryptomatte_id is not None]
                 if crypt_maps:
                     cryptomatte_ids = np.stack(crypt_maps, axis=0)
             elif conditions_to_use.cryptomatte_id is not None:
@@ -928,14 +934,8 @@ class WanAdapter(VideoModelAdapter):
                     if sw.needs_reanchor and w_idx > 0:
                         warm_start = []
                         prev_window_tail = []
-                    elif (
-                        w_idx > 0
-                        and sw.window.causal_warmup_prefix_indices
-                        and prev_window_tail
-                    ):
-                        warm_start = list(
-                            prev_window_tail[max(0, stride - 3) : stride]
-                        )
+                    elif w_idx > 0 and sw.window.causal_warmup_prefix_indices and prev_window_tail:
+                        warm_start = list(prev_window_tail[max(0, stride - 3) : stride])
                     else:
                         warm_start = []
 
@@ -948,25 +948,13 @@ class WanAdapter(VideoModelAdapter):
                         fgpp_frames=sub_fgpp,
                         extra=dict(conditions_to_use.extra),
                     )
-                    if (
-                        sw.spatial_ref_depth is not None
-                        and not sw.needs_reanchor
-                        and w_idx > 0
-                    ):
+                    if sw.spatial_ref_depth is not None and not sw.needs_reanchor and w_idx > 0:
                         if (
                             sub_control is not None
                             and sub_control.shape[2:] == sw.spatial_ref_depth.shape
                         ):
-                            z_near = (
-                                float(sub_fgpp[0].camera.z_near)
-                                if sub_fgpp
-                                else 0.1
-                            )
-                            z_far = (
-                                float(sub_fgpp[0].camera.z_far)
-                                if sub_fgpp
-                                else 100.0
-                            )
+                            z_near = float(sub_fgpp[0].camera.z_near) if sub_fgpp else 0.1
+                            z_far = float(sub_fgpp[0].camera.z_far) if sub_fgpp else 100.0
                             sub_control = inject_spatial_memory_control(
                                 sub_control,
                                 sw.spatial_ref_depth,
@@ -1024,13 +1012,9 @@ class WanAdapter(VideoModelAdapter):
                             axis=0,
                         )
                     else:
-                        actual_overlap = min(
-                            overlap, len(accumulated_frames), len(sub_result)
-                        )
+                        actual_overlap = min(overlap, len(accumulated_frames), len(sub_result))
                         if actual_overlap > 0:
-                            prev_tail = accumulated_frames[-actual_overlap:].astype(
-                                np.float32
-                            )
+                            prev_tail = accumulated_frames[-actual_overlap:].astype(np.float32)
                             curr_head = sub_result[:actual_overlap].astype(np.float32)
                             fused = cross_dissolve_pixels(
                                 prev_tail,
@@ -1099,7 +1083,8 @@ class WanAdapter(VideoModelAdapter):
             probe.log_scalar("adapter/wan/seed", float(config.seed))
             probe.log_scalar("adapter/wan/gamma_flow_bias", self._gamma_flow_bias)
             probe.log_scalar(
-                "adapter/wan/has_lora", float(self._lora_manager is not None),
+                "adapter/wan/has_lora",
+                float(self._lora_manager is not None),
             )
             probe.log_scalar("adapter/wan/total_frames", float(total_frames))
             probe.log_scalar("adapter/wan/window_size", float(window_size))

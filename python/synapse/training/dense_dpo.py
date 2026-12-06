@@ -227,9 +227,9 @@ class DenseDPOAligner:
 
         min_allowed = ref_motion * float(self.config.static_motion_ratio_threshold)
         is_static = seg_motion < min_allowed
-        weights = np.where(
-            is_static, float(self.config.static_penalty_weight), 1.0
-        ).astype(np.float32)
+        weights = np.where(is_static, float(self.config.static_penalty_weight), 1.0).astype(
+            np.float32
+        )
 
         probe = get_probe()
         if probe is not None and probe.active:
@@ -269,7 +269,11 @@ class DenseDPOAligner:
         polarities[diff < -eps] = -1.0
 
         if chosen_frames is not None or flow is not None:
-            dummy = chosen_frames if chosen_frames is not None else np.zeros((k + 1, 1), dtype=np.float32)
+            dummy = (
+                chosen_frames
+                if chosen_frames is not None
+                else np.zeros((k + 1, 1), dtype=np.float32)
+            )
             r7_weights = self.compute_motion_stratification_weights(
                 dummy, gt_motion=gt_motion, flow=flow, step=step
             )

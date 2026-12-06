@@ -239,9 +239,7 @@ class TestProfilesDocSync:
 
         core_fields = ["working_colorspace", "color_temp_kelvin", "exposure_ev"]
         for field in core_fields:
-            assert field in combined, (
-                f"StyleDescriptor field {field!r} missing from documentation"
-            )
+            assert field in combined, f"StyleDescriptor field {field!r} missing from documentation"
 
     def test_wire_contracts_15ch_table_matches_fgpp_schema(self) -> None:
         """Verify WIRE_CONTRACTS.md §1.1 channel table aligns with FGPP_CHANNEL_SPECS."""

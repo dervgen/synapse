@@ -485,7 +485,7 @@ class TestStatelessLoRATrainer:
 
         # After training, check that the original Linear weights
         # inside LoRA wrappers are unchanged.
-        for name, child in model.named_modules():
+        for _name, child in model.named_modules():
             if hasattr(child, "orig") and hasattr(child, "lora_A"):
                 # This is a LoRA wrapper; check orig's params
                 orig_w = child.orig.weight.data
@@ -688,7 +688,7 @@ class TestStatelessLoRATrainer:
         ]
         assert len(lora_params) > 0, "No LoRA parameters found"
 
-        for name, p in lora_params:
+        for _name, _p in lora_params:
             # After optimizer.step() + zero_grad(), grads are zeroed.
             # But the parameter values should have changed from initial.
             # For lora_A (initialised with N(0, 0.01)) the values
@@ -698,11 +698,10 @@ class TestStatelessLoRATrainer:
         # Better: verify that after a step, lora_B (initially 0) has
         # non-zero values (proving backprop + optimizer actually ran).
         has_nonzero_lora_b = False
-        for name, child in model.named_modules():
-            if hasattr(child, "lora_B"):
-                if child.lora_B.data.abs().max().item() > 0:
-                    has_nonzero_lora_b = True
-                    break
+        for _name, child in model.named_modules():
+            if hasattr(child, "lora_B") and child.lora_B.data.abs().max().item() > 0:
+                has_nonzero_lora_b = True
+                break
         assert has_nonzero_lora_b, "lora_B remained zero after train_step — backprop did not run"
 
     def test_differentiable_flow_matching_loss_class(self) -> None:
@@ -1164,7 +1163,9 @@ class TestPR186CheckpointAndLossHardening:
         assert float((expected_out - corrupted_out).abs().max().item()) > 1e-5
 
         # Restore into fresh trainer and verify exact parity < 1e-7
-        restored_trainer = StatelessLoRATrainer(LoRATrainConfig(category="style", rank=4, alpha=4.0))
+        restored_trainer = StatelessLoRATrainer(
+            LoRATrainConfig(category="style", rank=4, alpha=4.0)
+        )
         step_restored = restored_trainer.load_state_dict(ckpt, model)
         assert step_restored == 2
         with torch.no_grad():
@@ -1220,9 +1221,7 @@ class TestPR186CheckpointAndLossHardening:
         mag = EdgePreservingLoss._sobel_magnitude_batch(flat, torch_f)
         assert float(mag.max().item()) < 1e-3
 
-    def test_auto_instantiated_geometry_probe_and_checkpoint_roundtrip(
-        self, tmp_path: Any
-    ) -> None:
+    def test_auto_instantiated_geometry_probe_and_checkpoint_roundtrip(self, tmp_path: Any) -> None:
         """normal_loss_weight > 0 auto-creates LatentGeometryProbe, trains & persists it."""
         pytest.importorskip("torch")
         import torch
@@ -1267,9 +1266,7 @@ class TestPR186CheckpointAndLossHardening:
 class TestPRTD01BackboneLoading:
     """PR-TD01: Real --base-model loading fails closed and never falls back to _WhitelistDiT."""
 
-    def test_resolve_training_backbone_rejects_ambiguous_or_invalid(
-        self, tmp_path: Any
-    ) -> None:
+    def test_resolve_training_backbone_rejects_ambiguous_or_invalid(self, tmp_path: Any) -> None:
         from pathlib import Path
 
         from synapse.errors import (
@@ -1381,9 +1378,7 @@ class TestPRTD01BackboneLoading:
                                         "to_v": torch.nn.Linear(64, 64),
                                     }
                                 ),
-                                "ffn": torch.nn.ModuleDict(
-                                    {"proj": torch.nn.Linear(64, 64)}
-                                ),
+                                "ffn": torch.nn.ModuleDict({"proj": torch.nn.Linear(64, 64)}),
                             }
                         )
                     ]
@@ -1509,9 +1504,7 @@ class TestPRTD01BackboneLoading:
                                         "to_v": torch.nn.Linear(64, 64),
                                     }
                                 ),
-                                "ffn": torch.nn.ModuleDict(
-                                    {"proj": torch.nn.Linear(64, 64)}
-                                ),
+                                "ffn": torch.nn.ModuleDict({"proj": torch.nn.Linear(64, 64)}),
                             }
                         )
                     ]
@@ -1538,7 +1531,11 @@ class TestPRTD01BackboneLoading:
                 h = hidden_states.reshape(orig_shape[0], -1, 64)
                 txt = self.txt_proj(encoder_hidden_states)
                 blk: Any = self.blocks[0]
-                h = h + blk["attn2"]["to_k"](h) + blk["attn2"]["to_v"](txt.expand(-1, h.shape[1], -1))
+                h = (
+                    h
+                    + blk["attn2"]["to_k"](h)
+                    + blk["attn2"]["to_v"](txt.expand(-1, h.shape[1], -1))
+                )
                 out = (h + blk["ffn"]["proj"](h)).reshape(orig_shape)
                 if return_dict:
                     return types.SimpleNamespace(sample=out)
@@ -1572,4 +1569,3 @@ class TestPRTD01BackboneLoading:
         assert all(enc_shape == (1, 1, 512) for _, _, enc_shape, _ in observed)
         assert all(len(ts_shape) == 1 for _, ts_shape, _, _ in observed)
         assert all(rd is False for _, _, _, rd in observed)
-

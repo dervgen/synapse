@@ -81,8 +81,7 @@ class ModelComparisonRow:
             "model_name": self.model_name,
             "overall_score": self.overall_score,
             "track_scores": {
-                k: {"score": v.score, "metrics": v.metrics}
-                for k, v in self.track_scores.items()
+                k: {"score": v.score, "metrics": v.metrics} for k, v in self.track_scores.items()
             },
             "raw_metrics": self.raw_metrics,
         }
@@ -171,9 +170,7 @@ def aggregate_four_track_scores(
                 active_track_vals.append(score)
 
         overall = (
-            round(sum(active_track_vals) / len(active_track_vals), 6)
-            if active_track_vals
-            else 0.0
+            round(sum(active_track_vals) / len(active_track_vals), 6) if active_track_vals else 0.0
         )
         rows.append(
             ModelComparisonRow(

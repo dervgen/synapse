@@ -15,9 +15,9 @@ import numpy as np
 
 __all__ = [
     "depth_rmse_m",
-    "scale_invariant_depth_error",
-    "normal_angular_error_deg",
     "flow_endpoint_error_px",
+    "normal_angular_error_deg",
+    "scale_invariant_depth_error",
     "silhouette_iou",
 ]
 

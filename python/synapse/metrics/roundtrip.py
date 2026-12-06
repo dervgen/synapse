@@ -12,19 +12,19 @@ from typing import Any, Literal
 import numpy as np
 
 __all__ = [
+    "add_s_norm",
+    "albedo_delta_e00",
+    "bone_length_drift_pct",
     "chamfer_mm",
     "compute_chamfer_distance_mm",
-    "hausdorff_mm",
-    "sample_mesh_surface",
     "f_score_1mm",
     "f_score_5mm",
-    "watertight_pct",
-    "volume_breathing_pct",
     "foot_sliding_cm",
-    "bone_length_drift_pct",
-    "albedo_delta_e00",
-    "add_s_norm",
+    "hausdorff_mm",
     "reprojection_error_px",
+    "sample_mesh_surface",
+    "volume_breathing_pct",
+    "watertight_pct",
 ]
 
 # ── Geometry metrics ─────────────────────────────────────────────────
@@ -70,7 +70,7 @@ def _nearest_neighbor_distances(
     for i in range(0, len(s), chunk):
         end = min(i + chunk, len(s))
         diff = s[i:end, np.newaxis, :] - t[np.newaxis, :, :]  # [chunk, M, 3]
-        result[i:end] = np.sqrt(np.sum(diff ** 2, axis=-1).min(axis=1))
+        result[i:end] = np.sqrt(np.sum(diff**2, axis=-1).min(axis=1))
     return result
 
 
@@ -100,9 +100,7 @@ def chamfer_mm(
         Symmetric Chamfer distance in **millimetres** (scalar float).
     """
     if reduction not in ("mean", "sum"):
-        raise ValueError(
-            f"Unsupported reduction: {reduction!r}. Choose 'mean' or 'sum'."
-        )
+        raise ValueError(f"Unsupported reduction: {reduction!r}. Choose 'mean' or 'sum'.")
 
     a = np.asarray(points_a, dtype=np.float64)
     b = np.asarray(points_b, dtype=np.float64)
@@ -169,7 +167,6 @@ def hausdorff_mm(
     d_a2b = _nearest_neighbor_distances(a, b) * 1000.0
     d_b2a = _nearest_neighbor_distances(b, a) * 1000.0
     return float(max(float(np.max(d_a2b)), float(np.max(d_b2a))))
-
 
 
 def _triangulate_polygons(faces: Any) -> np.ndarray:
@@ -356,16 +353,13 @@ def f_score_1mm(
     Returns:
         F-score in [0, 1] (harmonic mean of precision and recall).
     """
-    is_self = (
-        points_a is points_b
-        or (
-            isinstance(points_a, (tuple, list))
-            and isinstance(points_b, (tuple, list))
-            and len(points_a) == 2
-            and len(points_b) == 2
-            and points_a[0] is points_b[0]
-            and points_a[1] is points_b[1]
-        )
+    is_self = points_a is points_b or (
+        isinstance(points_a, (tuple, list))
+        and isinstance(points_b, (tuple, list))
+        and len(points_a) == 2
+        and len(points_b) == 2
+        and points_a[0] is points_b[0]
+        and points_a[1] is points_b[1]
     )
     if is_self and seed_b is None:
         eff_seed_b = seed
@@ -858,7 +852,11 @@ def reprojection_error_px(
 
     if R is None:
         r_mat = np.eye(3, dtype=np.float64)
-        t_vec = np.zeros(3, dtype=np.float64) if t is None else np.asarray(t, dtype=np.float64).reshape(3)
+        t_vec = (
+            np.zeros(3, dtype=np.float64)
+            if t is None
+            else np.asarray(t, dtype=np.float64).reshape(3)
+        )
     else:
         r_arr = np.asarray(R, dtype=np.float64)
         if r_arr.shape == (4, 4):
@@ -866,7 +864,11 @@ def reprojection_error_px(
             t_vec = r_arr[:3, 3] if t is None else np.asarray(t, dtype=np.float64).reshape(3)
         elif r_arr.shape == (3, 3):
             r_mat = r_arr
-            t_vec = np.zeros(3, dtype=np.float64) if t is None else np.asarray(t, dtype=np.float64).reshape(3)
+            t_vec = (
+                np.zeros(3, dtype=np.float64)
+                if t is None
+                else np.asarray(t, dtype=np.float64).reshape(3)
+            )
         else:
             raise ValueError(f"Expected 3x3 or 4x4 matrix R, got shape {r_arr.shape}.")
 
@@ -881,4 +883,3 @@ def reprojection_error_px(
     uv = proj_h[:, :2] / p_valid[:, 2:3]
     err = np.linalg.norm(uv - obs_flat[valid], axis=1)
     return float(np.mean(err))
-

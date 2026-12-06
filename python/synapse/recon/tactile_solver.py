@@ -48,8 +48,12 @@ class TactileSequenceResult:
             "frame_count": int(self.indentation_mm.shape[0]),
             "tissue_zone": self.tissue_zone,
             "tissue_zone_id": int(self.tissue_zone_id),
-            "peak_indentation_mm": float(np.max(self.indentation_mm)) if self.indentation_mm.size else 0.0,
-            "mean_slide_speed_mps": float(np.mean(self.slide_speed_mps)) if self.slide_speed_mps.size else 0.0,
+            "peak_indentation_mm": float(np.max(self.indentation_mm))
+            if self.indentation_mm.size
+            else 0.0,
+            "mean_slide_speed_mps": float(np.mean(self.slide_speed_mps))
+            if self.slide_speed_mps.size
+            else 0.0,
             "phases": list(self.phases),
             "surface_anchors": self.surface_anchors.tolist(),
         }

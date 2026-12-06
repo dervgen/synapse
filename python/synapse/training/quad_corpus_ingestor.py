@@ -204,7 +204,9 @@ class QuadCorpusRecord(BaseModel):
     def _reject_glb_member_path(cls, value: str) -> str:
         low = value.lower()
         if low.endswith(".glb") or low.endswith(".gltf"):
-            raise ValueError("fmesh_rel_path must never reference triangulated .glb/.gltf (NEG-105-02)")
+            raise ValueError(
+                "fmesh_rel_path must never reference triangulated .glb/.gltf (NEG-105-02)"
+            )
         if not low.endswith(".fmesh.bin"):
             raise ValueError("fmesh_rel_path must end with '.fmesh.bin'")
         return value
@@ -347,9 +349,7 @@ def read_fmesh_v2(raw: bytes) -> FMeshV2Data:
     pos_raw = stream_map[SEMANTIC_POSITION]
     if len(pos_raw) != v_cnt * 12:
         raise ContractValidationError("FMESH POSITION byte length mismatch")
-    verts = tuple(
-        struct.unpack_from("<3f", pos_raw, i * 12) for i in range(v_cnt)
-    )
+    verts = tuple(struct.unpack_from("<3f", pos_raw, i * 12) for i in range(v_cnt))
 
     idx_raw = stream_map[SEMANTIC_INDICES]
     if len(idx_raw) != idx_cnt * 4:
@@ -431,7 +431,9 @@ def validate_lossless_quad_source(
                     "source instead of triangulated .glb."
                 ),
             )
-        raise ContractValidationError(f"Unsupported glTF reader in pure ingestor: {source_path.name}")
+        raise ContractValidationError(
+            f"Unsupported glTF reader in pure ingestor: {source_path.name}"
+        )
 
     if name_low.endswith(".fmesh.bin"):
         mesh = read_fmesh_v2(source_path.read_bytes())

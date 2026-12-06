@@ -27,8 +27,18 @@ from dervgen_serving.studio_adapters import (
 class TestStudioModelsAndWeights(unittest.TestCase):
     def test_superset_preserves_12_legacy_and_adds_10_studio_profiles(self) -> None:
         legacy = {
-            "sam2", "human_parsing", "trellis", "wham", "unirig", "gvhmr",
-            "hamer", "smirk", "multi_hmr", "buddi", "mv_adapter", "decloth",
+            "sam2",
+            "human_parsing",
+            "trellis",
+            "wham",
+            "unirig",
+            "gvhmr",
+            "hamer",
+            "smirk",
+            "multi_hmr",
+            "buddi",
+            "mv_adapter",
+            "decloth",
         }
         assert legacy.issubset(set(SERVING_SERVICES))
         assert len(STUDIO_MODEL_PROFILES) == 10
@@ -40,24 +50,30 @@ class TestStudioModelsAndWeights(unittest.TestCase):
         assert isinstance(adp, Base3DModelAdapter)
         # 1. Scalar stub (R093-PL-01) rejected
         with pytest.raises(ModelWeightsInvalidError) as ctx1:
-            adp.validate_real_weights({
-                "slat_flow.blocks.0.attn.qkv.weight": np.array(1.0, dtype=np.float32),
-                "pbr_decoder.head.weight": np.ones((4, 4), dtype=np.float32),
-            })
+            adp.validate_real_weights(
+                {
+                    "slat_flow.blocks.0.attn.qkv.weight": np.array(1.0, dtype=np.float32),
+                    "pbr_decoder.head.weight": np.ones((4, 4), dtype=np.float32),
+                }
+            )
         assert "ERR_MODEL_WEIGHTS_INVALID" in str(ctx1.value)
 
         # 2. All-zero placeholder weights rejected
         with pytest.raises(ModelWeightsInvalidError):
-            adp.validate_real_weights({
-                "slat_flow.blocks.0.attn.qkv.weight": np.zeros((4, 4), dtype=np.float32),
-                "pbr_decoder.head.weight": np.ones((4, 4), dtype=np.float32),
-            })
+            adp.validate_real_weights(
+                {
+                    "slat_flow.blocks.0.attn.qkv.weight": np.zeros((4, 4), dtype=np.float32),
+                    "pbr_decoder.head.weight": np.ones((4, 4), dtype=np.float32),
+                }
+            )
 
         # 3. Missing weights via HTTP returns 503 + ERR_MODEL_WEIGHTS_INVALID
         with tempfile.TemporaryDirectory() as tmp:
             engine = ServingEngine(cas_dir=Path(tmp), allow_mock=False)
             try:
-                code, resp = engine.infer("trellis2", {"service": "trellis2", "inputs": {"prompt": "helmet"}})
+                code, resp = engine.infer(
+                    "trellis2", {"service": "trellis2", "inputs": {"prompt": "helmet"}}
+                )
                 assert code == 503
                 assert resp["error_code"] == "ERR_MODEL_WEIGHTS_INVALID"
             finally:
@@ -71,7 +87,9 @@ class TestStudioModelsAndWeights(unittest.TestCase):
             model_dir.mkdir(parents=True)
             rng = np.random.default_rng(7)
             weights_payload: dict[str, Any] = {
-                "slat_flow.blocks.0.attn.qkv.weight": rng.standard_normal((16, 16)).astype(np.float32),
+                "slat_flow.blocks.0.attn.qkv.weight": rng.standard_normal((16, 16)).astype(
+                    np.float32
+                ),
                 "pbr_decoder.head.weight": rng.standard_normal((8, 8)).astype(np.float32),
             }
             np.savez(model_dir / "weights.npz", **weights_payload)
@@ -102,7 +120,9 @@ class TestStudioModelsAndWeights(unittest.TestCase):
                 # NEG-099-01 over HTTP NDJSON when weights missing -> 503
                 req = urllib.request.Request(
                     f"http://127.0.0.1:{port}/v1/hunyuan3d/jobs?stream=ndjson",
-                    data=json.dumps({"service": "hunyuan3d", "inputs": {"prompt": "knight"}}).encode("utf-8"),
+                    data=json.dumps(
+                        {"service": "hunyuan3d", "inputs": {"prompt": "knight"}}
+                    ).encode("utf-8"),
                     headers={"Content-Type": "application/json"},
                     method="POST",
                 )

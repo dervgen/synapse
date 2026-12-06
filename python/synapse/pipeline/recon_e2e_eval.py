@@ -83,9 +83,9 @@ def check_gt_hash_anti_cheat(
 # compute_delta_attribution is canonically hosted in Tier-1 `synapse.metrics.attribution`
 # (PLAN-0160 PR-160-10) and re-exported here for 100% backward compatibility.
 __all__ = [
-    "E2EEvalRequest",
     "VALID_ORACLE_INJECTIONS",
     "VALID_SUITE_BUCKETS",
+    "E2EEvalRequest",
     "check_gt_hash_anti_cheat",
     "compute_delta_attribution",
     "render_e2e_html_report",
@@ -129,11 +129,10 @@ def render_e2e_html_report(report: dict[str, Any]) -> str:
     for stage_key, stage_data in report.get("stages", {}).items():
         status_txt = "UNMEASURED"
         score_txt = "null"
-        if isinstance(stage_data, dict):
-            if stage_data.get("measured"):
-                status_txt = "PASS" if stage_data.get("passed") else "FAIL"
-                sc = stage_data.get("score")
-                score_txt = f"{sc:.4f}" if isinstance(sc, (int, float)) else "null"
+        if isinstance(stage_data, dict) and stage_data.get("measured"):
+            status_txt = "PASS" if stage_data.get("passed") else "FAIL"
+            sc = stage_data.get("score")
+            score_txt = f"{sc:.4f}" if isinstance(sc, (int, float)) else "null"
         rows.append(
             f"<tr><td>{html.escape(stage_key)}</td><td>{html.escape(status_txt)}</td>"
             f"<td>{html.escape(score_txt)}</td></tr>"

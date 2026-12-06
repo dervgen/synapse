@@ -542,7 +542,7 @@ class TestDegenerateOutputValidation:
         )
         conditions = adapter.prepare_conditions(seq, config)
 
-        with pytest.raises(QualityGateError, match="channel.*variance"):
+        with pytest.raises(QualityGateError, match=r"channel.*variance"):
             adapter.generate(conditions, config)
 
     def test_generate_and_validate_on_base_adapter(self) -> None:

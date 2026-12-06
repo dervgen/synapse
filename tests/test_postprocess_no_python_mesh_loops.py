@@ -32,9 +32,12 @@ def _find_forbidden_gpl_imports(source: str) -> list[tuple[int, str]]:
             for alias in node.names:
                 if alias.name.split(".")[0].lower() == "pymeshlab":
                     violations.append((node.lineno, alias.name))
-        elif isinstance(node, ast.ImportFrom) and node.module:
-            if node.module.split(".")[0].lower() == "pymeshlab":
-                violations.append((node.lineno, node.module))
+        elif (
+            isinstance(node, ast.ImportFrom)
+            and node.module
+            and node.module.split(".")[0].lower() == "pymeshlab"
+        ):
+            violations.append((node.lineno, node.module))
     return violations
 
 

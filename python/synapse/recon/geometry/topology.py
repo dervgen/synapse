@@ -242,7 +242,7 @@ def check_watertight(
             undirected_edges[(min(u, w), max(u, w))] += 1
 
     # Every edge must be shared by exactly 2 faces
-    for edge, count in undirected_edges.items():
+    for _edge, count in undirected_edges.items():
         if count != 2:
             return False  # Boundary edge or isolated edge
 
@@ -399,7 +399,8 @@ def find_connected_components(
             # aether_geo.find_connected_components returns a list of int arrays
             if hasattr(geo, "find_connected_components"):
                 native_comps = geo.find_connected_components(
-                    f_2d, verts_per_face=effective_vpf,
+                    f_2d,
+                    verts_per_face=effective_vpf,
                 )
                 # Convert to list[np.ndarray] sorted largest-first
                 result: list[np.ndarray] = []

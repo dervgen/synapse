@@ -278,7 +278,11 @@ def load_model(
             native = native_load_mesh(path, format_hint=ext)
         except (RuntimeError, ValueError, TypeError):
             native = None
-        if native is not None and len(native.get("vertices", ())) > 0 and len(native.get("faces", ())) > 0:
+        if (
+            native is not None
+            and len(native.get("vertices", ())) > 0
+            and len(native.get("faces", ())) > 0
+        ):
             native_fallback = _load_from_native_dict(path.stem, native)
             # Use @aether//geo directly for OBJ or untextured assets without incurring trimesh import.
             if ext == "obj" or int(native.get("material_count", 0)) == 0:

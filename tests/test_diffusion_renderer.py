@@ -124,11 +124,13 @@ class TestGBufferFGPPMapping:
         assert channels["roughness_metallic"].shape == (T, H, W, 2)
         # Verify roughness is first channel
         np.testing.assert_array_equal(
-            channels["roughness_metallic"][..., 0], gbuf.roughness,
+            channels["roughness_metallic"][..., 0],
+            gbuf.roughness,
         )
         # Verify metallic is second channel
         np.testing.assert_array_equal(
-            channels["roughness_metallic"][..., 1], gbuf.metallic,
+            channels["roughness_metallic"][..., 1],
+            gbuf.metallic,
         )
 
     def test_gbuffer_to_fgpp_validation_normals_mismatch(self) -> None:

@@ -389,7 +389,9 @@ def postprocess_and_export_mesh(
             str(dest),
             out_v,
             out_f,
-            require_watertight_stl=(ext == "stl" and cfg.repair_for_print and not forbid_watertight),
+            require_watertight_stl=(
+                ext == "stl" and cfg.repair_for_print and not forbid_watertight
+            ),
         )
         return ext, str(dest)
 
@@ -412,12 +414,12 @@ def postprocess_and_export_mesh(
 
 
 __all__ = [
-    "NativeGeometryBackendUnavailableError",
-    "OpenSurfaceSealingViolationError",
-    "PostProcessConfig",
     "STUDIO_MESH_OPT_RECIPES",
     "SUPPORTED_EXPORT_FORMATS",
     "SUPPORTED_OPT_PRESETS",
+    "NativeGeometryBackendUnavailableError",
+    "OpenSurfaceSealingViolationError",
+    "PostProcessConfig",
     "StudioMeshOptRecipe",
     "apply_uv_space_delight",
     "get_studio_mesh_opt_recipe",

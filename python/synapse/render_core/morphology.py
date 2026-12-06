@@ -12,9 +12,9 @@ from __future__ import annotations
 import numpy as np
 
 __all__ = [
-    "circular_structuring_element",
     "binary_dilation",
     "binary_erosion",
+    "circular_structuring_element",
     "exact_euclidean_distance_transform",
 ]
 

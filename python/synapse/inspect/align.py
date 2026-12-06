@@ -165,7 +165,9 @@ def compute_silhouette(
 
         z_faces = sz[faces_arr]  # [F, 3]
         # Skip triangles fully behind camera (near-plane clip)
-        valid_tri_mask = ~((z_faces[:, 0] > -z_near) & (z_faces[:, 1] > -z_near) & (z_faces[:, 2] > -z_near))
+        valid_tri_mask = ~(
+            (z_faces[:, 0] > -z_near) & (z_faces[:, 1] > -z_near) & (z_faces[:, 2] > -z_near)
+        )
         valid_faces = faces_arr[valid_tri_mask]
         if valid_faces.shape[0] == 0:
             return np.zeros((H, W), dtype=bool)
@@ -200,10 +202,10 @@ def compute_silhouette(
             continue
 
         # Bounding box
-        min_x = max(0, int(math.floor(min(x0, x1, x2))))
-        max_x = min(W - 1, int(math.ceil(max(x0, x1, x2))))
-        min_y = max(0, int(math.floor(min(y0, y1, y2))))
-        max_y = min(H - 1, int(math.ceil(max(y0, y1, y2))))
+        min_x = max(0, math.floor(min(x0, x1, x2)))
+        max_x = min(W - 1, math.ceil(max(x0, x1, x2)))
+        min_y = max(0, math.floor(min(y0, y1, y2)))
+        max_y = min(H - 1, math.ceil(max(y0, y1, y2)))
 
         if min_x > max_x or min_y > max_y:
             continue
@@ -357,7 +359,7 @@ def align_reference_image_to_mesh(
     best_iou = -1.0
     best_pose: CameraPose = candidates[0][0]
 
-    for ci, (cam, c_point, _) in enumerate(candidates):
+    for _ci, (cam, c_point, _) in enumerate(candidates):
         cam_fov = cam.fov_deg
         # Parameterise as spherical coords relative to c_point (theta, phi, radius)
         pos = np.array(cam.position, dtype=np.float64) - c_point
@@ -365,7 +367,9 @@ def align_reference_image_to_mesh(
         theta = math.acos(np.clip(pos[1] / max(r, 1e-10), -1, 1))
         phi = math.atan2(pos[2], pos[0])
 
-        def _neg_iou(params: np.ndarray, fov: float = cam_fov, cur_c: np.ndarray = c_point) -> float:
+        def _neg_iou(
+            params: np.ndarray, fov: float = cam_fov, cur_c: np.ndarray = c_point
+        ) -> float:
             th, ph, rad = params
             x = cur_c[0] + rad * math.sin(th) * math.cos(ph)
             y = cur_c[1] + rad * math.cos(th)

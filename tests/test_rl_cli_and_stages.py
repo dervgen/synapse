@@ -243,11 +243,19 @@ def test_rl_cli_missing_subcommand_and_rfc0039_stages(
     m_eval = BundleManifest(
         job_id="m70-eval",
         stage="rl_reward_eval",
-        params={"candidate": {"sample_id": "s1", "metrics": {
-            "geom_score": 0.85, "silhouette_iou": 0.95,
-            "non_manifold_edges": 0.0, "degenerate_faces": 0.0,
-            "self_intersections": 0.0, "finite_ratio": 1.0,
-        }}},
+        params={
+            "candidate": {
+                "sample_id": "s1",
+                "metrics": {
+                    "geom_score": 0.85,
+                    "silhouette_iou": 0.95,
+                    "non_manifold_edges": 0.0,
+                    "degenerate_faces": 0.0,
+                    "self_intersections": 0.0,
+                    "finite_ratio": 1.0,
+                },
+            }
+        },
         outputs={"reward_report": str(tmp_path / "r.json")},
     )
     assert handle_rl_reward_eval(m_eval)["layer0_passed"] is True
@@ -266,8 +274,20 @@ def test_rl_cli_missing_subcommand_and_rfc0039_stages(
         params={
             "rollout_groups": [
                 [
-                    {"sample_id": "x", "prompt": "p", "seed": 1, "reward": 0.8, "layer0_passed": True},
-                    {"sample_id": "y", "prompt": "p", "seed": 2, "reward": 0.3, "layer0_passed": False},
+                    {
+                        "sample_id": "x",
+                        "prompt": "p",
+                        "seed": 1,
+                        "reward": 0.8,
+                        "layer0_passed": True,
+                    },
+                    {
+                        "sample_id": "y",
+                        "prompt": "p",
+                        "seed": 2,
+                        "reward": 0.3,
+                        "layer0_passed": False,
+                    },
                 ]
             ],
             "golden_pairs": [

@@ -26,7 +26,7 @@ from dervgen_serving.server import ServingEngine
 def test_unirig_vram_reconciled_with_studio_profile() -> None:
     """UnirigAdapter.meta.min_vram_gb must reconcile with STUDIO_MODEL_PROFILES['unirig'] (9.8 -> 10)."""
     profile_vram = STUDIO_MODEL_PROFILES["unirig"].min_vram_gb
-    assert UnirigAdapter.meta.min_vram_gb == int(math.ceil(profile_vram))
+    assert UnirigAdapter.meta.min_vram_gb == math.ceil(profile_vram)
     assert UnirigAdapter.meta.min_vram_gb == 10
 
 

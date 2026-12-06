@@ -112,9 +112,9 @@ def _extract_foreground_mask_for_loss(
 
     for key in ("mask", "foreground_mask", "sam2_mask"):
         if key in batch and batch[key] is not None:
-            m = torch.as_tensor(
-                batch[key], dtype=torch.float32, device=target_latent.device
-            ).clamp(0.0, 1.0)
+            m = torch.as_tensor(batch[key], dtype=torch.float32, device=target_latent.device).clamp(
+                0.0, 1.0
+            )
             return m, float(m.mean().item())
 
     fgpp_raw = batch.get("fgpp_cond")
@@ -214,9 +214,7 @@ def run_sft_step(trainer: Any, module: Any, batch: dict[str, Any]) -> Any:
     z_pred: Any | None = None
     if trainer._config.edge_loss_weight > 0.0:
         depth_key = (
-            "depth_latent"
-            if "depth_latent" in batch
-            else ("depth" if "depth" in batch else None)
+            "depth_latent" if "depth_latent" in batch else ("depth" if "depth" in batch else None)
         )
         if depth_key is not None:
             import torch as _torch
@@ -243,8 +241,10 @@ def run_sft_step(trainer: Any, module: Any, batch: dict[str, Any]) -> Any:
             else:
                 n_pred = batch.get("normal_pred")
             if n_pred is not None:
-                loss = loss + trainer._config.normal_loss_weight * trainer._normal_reconstruction_loss(
-                    n_pred, batch[norm_key], mask=mask
+                loss = (
+                    loss
+                    + trainer._config.normal_loss_weight
+                    * trainer._normal_reconstruction_loss(n_pred, batch[norm_key], mask=mask)
                 )
             else:
                 logger.debug(

@@ -24,20 +24,19 @@ Safety Contract:
 from __future__ import annotations
 
 import argparse
+import contextlib
 import hashlib
 import json
 import os
 import shutil
 import sys
 from pathlib import Path
-from typing import Any, Dict, List
+from typing import Any
 
 # Ensure terminal UTF-8 output
 if hasattr(sys.stdout, "reconfigure"):
-    try:
+    with contextlib.suppress(Exception):
         sys.stdout.reconfigure(encoding="utf-8")
-    except Exception:
-        pass
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 if str(REPO_ROOT / "python") not in sys.path:
@@ -55,7 +54,7 @@ DEFAULT_LOCAL_OPEN_DATA = Path(
     )
 )
 
-TIER_ALIASES: Dict[str, str] = {
+TIER_ALIASES: dict[str, str] = {
     "starter": "starter_dev",
     "starter_dev": "starter_dev",
     "standard": "standard_eval",
@@ -70,7 +69,7 @@ ALLOWED_TIER_GIT_SPDX: frozenset[str] = frozenset(
     {"CC0-1.0", "MIT", "Apache-2.0", "BSD-3-Clause", "CC-BY-4.0"}
 )
 
-E2E_CAMERA_RIG_V1: Dict[str, Any] = {
+E2E_CAMERA_RIG_V1: dict[str, Any] = {
     "schema_version": "e2e_camera_rig_v1",
     "views": 8,
     "azimuth_step_deg": 45.0,
@@ -84,14 +83,14 @@ E2E_CAMERA_RIG_V1: Dict[str, Any] = {
 }
 
 
-def load_benchmarks_registry() -> Dict[str, Any]:
+def load_benchmarks_registry() -> dict[str, Any]:
     """Load workenv/google-colab/benchmarks.json."""
     reg_path = REPO_ROOT / "workenv" / "google-colab" / "benchmarks.json"
     with reg_path.open("r", encoding="utf-8") as f:
         return json.load(f)  # type: ignore[no-any-return]
 
 
-def validate_spdx_tier_git_eligibility(dataset_entry: Dict[str, Any], *, target_tier: str) -> None:
+def validate_spdx_tier_git_eligibility(dataset_entry: dict[str, Any], *, target_tier: str) -> None:
     """Enforce SPDX & redistribution policy when staging assets destined for Tier-Git."""
     if target_tier != "tier_git":
         return
@@ -108,7 +107,7 @@ def validate_spdx_tier_git_eligibility(dataset_entry: Dict[str, Any], *, target_
 
 
 def check_anti_contamination(
-    staged_sha256s: Dict[str, str],
+    staged_sha256s: dict[str, str],
     training_blocklist_sha256s: set[str] | frozenset[str],
 ) -> None:
     """Reject any evaluation asset whose SHA-256 overlaps the training/finetune blocklist."""
@@ -132,7 +131,7 @@ def stage_e2e_recon_rig_bench(
     tier_git_only: bool = False,
     training_blocklist_sha256s: set[str] | None = None,
     allow_synthetic_smoke: bool = False,
-) -> Dict[str, Any]:
+) -> dict[str, Any]:
     """Stage PLAN-0141 E2E-ReconRig-Bench datasets with SPDX filter, SHA-256, and camera rig."""
     registry = load_benchmarks_registry()
     e2e_root = _ensure_dir(target_root / "e2e_recon_rig")
@@ -140,11 +139,9 @@ def stage_e2e_recon_rig_bench(
     cam_rig = registry.get("e2e_camera_rig", E2E_CAMERA_RIG_V1)
     cam_rig_path.write_text(json.dumps(cam_rig, indent=2), encoding="utf-8")
 
-    records: List[Dict[str, Any]] = []
-    staged_hashes: Dict[str, str] = {}
-    e2e_datasets = [
-        ds for ds in registry.get("datasets", []) if ds.get("tier") == "e2e_recon_rig"
-    ]
+    records: list[dict[str, Any]] = []
+    staged_hashes: dict[str, str] = {}
+    e2e_datasets = [ds for ds in registry.get("datasets", []) if ds.get("tier") == "e2e_recon_rig"]
 
     for ds in e2e_datasets:
         if tier_git_only:
@@ -238,8 +235,9 @@ def stage_e2e_recon_rig_bench(
     manifest_out.write_text(json.dumps(manifest, indent=2), encoding="utf-8")
     return manifest
 
+
 # Official VBench 16-dimension canonical prompt suite (CVPR 2024 standardized subset)
-CANONICAL_VBENCH_PROMPTS: Dict[str, Any] = {
+CANONICAL_VBENCH_PROMPTS: dict[str, Any] = {
     "version": "vbench-v1.0-rfc0063",
     "total_dimensions": 16,
     "dimensions": {
@@ -470,7 +468,7 @@ def _calc_rel_path(dst: Path, target_root: Path) -> str:
         return dst.name
 
 
-def stage_vbench_prompts(out_dir: Path, target_root: Path) -> List[Dict[str, Any]]:
+def stage_vbench_prompts(out_dir: Path, target_root: Path) -> list[dict[str, Any]]:
     """Stage official VBench 16-dimension prompt suite JSON.
 
     If the target file already exists and its SHA-256 matches, the write is
@@ -486,19 +484,18 @@ def stage_vbench_prompts(out_dir: Path, target_root: Path) -> List[Dict[str, Any
     expected_content = json.dumps(CANONICAL_VBENCH_PROMPTS, indent=2, ensure_ascii=False)
     expected_sha = hashlib.sha256(expected_content.encode("utf-8")).hexdigest()
 
-    if target_file.is_file():
-        if _sha256_file(target_file) == expected_sha:
-            logger.info("Skipping %s (SHA matches)", target_file.name)
-            size_bytes = target_file.stat().st_size
-            return [
-                {
-                    "category": "video_generation",
-                    "relative_path": _calc_rel_path(target_file, target_root),
-                    "size_bytes": size_bytes,
-                    "sha256": expected_sha,
-                    "sha256_verified": True,
-                }
-            ]
+    if target_file.is_file() and _sha256_file(target_file) == expected_sha:
+        logger.info("Skipping %s (SHA matches)", target_file.name)
+        size_bytes = target_file.stat().st_size
+        return [
+            {
+                "category": "video_generation",
+                "relative_path": _calc_rel_path(target_file, target_root),
+                "size_bytes": size_bytes,
+                "sha256": expected_sha,
+                "sha256_verified": True,
+            }
+        ]
 
     with target_file.open("w", encoding="utf-8") as f:
         f.write(expected_content)
@@ -521,9 +518,9 @@ def stage_from_local_open_data(
     tier: str = "starter_dev",
     force: bool = False,
     verbose: bool = True,
-) -> List[Dict[str, Any]]:
+) -> list[dict[str, Any]]:
     """Stage assets from local authoritative open_data store."""
-    records: List[Dict[str, Any]] = []
+    records: list[dict[str, Any]] = []
 
     # 1. Staging Stanford & Poly Haven Scanned Objects (gso_starter / ~140 MB)
     gso_dir = _ensure_dir(target_root / "gso_starter")
@@ -678,7 +675,7 @@ def stage_from_local_open_data(
     return records
 
 
-def _load_assets_manifest() -> Dict[str, Any]:
+def _load_assets_manifest() -> dict[str, Any]:
     """Load the L-Asset manifest from ``assets/assets_manifest.json``."""
     manifest_path = REPO_ROOT / "assets" / "assets_manifest.json"
     if not manifest_path.is_file():
@@ -693,7 +690,7 @@ def stage_from_remote_huggingface(
     force: bool = False,
     verbose: bool = True,
     allow_synthetic_smoke: bool = False,
-) -> List[Dict[str, Any]]:
+) -> list[dict[str, Any]]:
     """Stage benchmark assets from Hugging Face Hub with per-file SHA-256 verification.
 
     Downloads files listed in ``assets/assets_manifest.json`` using the
@@ -701,7 +698,7 @@ def stage_from_remote_huggingface(
     ``sha256`` declared in the manifest's ``vital_file`` entry, and mismatches
     cause an immediate error to prevent silent data corruption.
     """
-    records: List[Dict[str, Any]] = []
+    records: list[dict[str, Any]] = []
 
     # Check for Human3.6M token if standard_eval
     if tier in ("standard_eval", "full_industrial"):
@@ -769,7 +766,7 @@ def stage_from_remote_huggingface(
 
         # Track pre-existing files so we can detect when hf_hub_download silently
         # returns an untouched local file upon Hub 401/offline errors (hf_hub >= 0.23).
-        pre_existing: Dict[Path, tuple[str, int]] = {}
+        pre_existing: dict[Path, tuple[str, int]] = {}
         if vital_name:
             for cand in (install_dir / vital_name, target_root / hf_filename):
                 if cand.is_file():
@@ -864,9 +861,9 @@ def stage_from_remote_huggingface(
     return records
 
 
-def stage_procedural_synthetic(target_root: Path) -> List[Dict[str, Any]]:
+def stage_procedural_synthetic(target_root: Path) -> list[dict[str, Any]]:
     """Generate canonical calibration geometry for smoke tests."""
-    records: List[Dict[str, Any]] = []
+    records: list[dict[str, Any]] = []
     gso_dir = _ensure_dir(target_root / "gso_starter")
 
     # 1. Canonical 1m cube
@@ -1037,9 +1034,9 @@ def main() -> int:
             and (args.dataset == "all" or s.asset.source.value == args.dataset)
         ]
         registry = AssetRegistry()
-        ext_records: List[Dict[str, Any]] = []
+        ext_records: list[dict[str, Any]] = []
         for s in ext_scenarios:
-            rec: Dict[str, Any] = {
+            rec: dict[str, Any] = {
                 "scenario_id": s.id,
                 "source": s.asset.source.value,
                 "asset_id": s.asset.id,
@@ -1060,11 +1057,13 @@ def main() -> int:
             else target_dir / "external_datasets_manifest.json"
         )
         manifest_path.parent.mkdir(parents=True, exist_ok=True)
-        payload: Dict[str, Any] = {
+        payload: dict[str, Any] = {
             "version": "1.0.0",
             "rfc": "RFC-0063",
             "dataset_filter": args.dataset,
-            "mode": "offline_fallback" if getattr(args, "offline_fallback", False) else "manifest_only",
+            "mode": "offline_fallback"
+            if getattr(args, "offline_fallback", False)
+            else "manifest_only",
             "count": len(ext_records),
             "scenarios": ext_records,
         }
@@ -1072,7 +1071,9 @@ def main() -> int:
         if args.json:
             print(json.dumps({"status": "ok", "manifest": str(manifest_path), **payload}, indent=2))
         else:
-            print(f"[prepare_benchmark_assets] Wrote {len(ext_records)} external scenarios to {manifest_path}")
+            print(
+                f"[prepare_benchmark_assets] Wrote {len(ext_records)} external scenarios to {manifest_path}"
+            )
         return 0
 
     source_root = args.source_root.resolve() if args.source_root else DEFAULT_LOCAL_OPEN_DATA
@@ -1085,7 +1086,7 @@ def main() -> int:
         print(f">>> Source Root: {source_root}")
         print("======================================================================")
 
-    all_records: List[Dict[str, Any]] = []
+    all_records: list[dict[str, Any]] = []
 
     # 1. Stage VBench Prompts (all 16 dimensions)
     vbench_records = stage_vbench_prompts(target_dir / "vbench_prompts", target_dir)

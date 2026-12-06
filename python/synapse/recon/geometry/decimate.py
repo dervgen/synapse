@@ -239,7 +239,9 @@ def _qem_decimate(
                     edge_counts[ek] = edge_counts.get(ek, 0) + 1
         return any(cnt == 1 for cnt in edge_counts.values())
 
-    def _link_and_normal_safe(va: int, vb: int, nx_pos: float, ny_pos: float, nz_pos: float) -> bool:
+    def _link_and_normal_safe(
+        va: int, vb: int, nx_pos: float, ny_pos: float, nz_pos: float
+    ) -> bool:
         """Dey-Edelsbrunner Link Condition + boundary pinch + normal-flip guard."""
         inc_a = vert_to_faces[va]
         inc_b = vert_to_faces[vb]

@@ -51,7 +51,11 @@ def _compute_toksvig_and_wrinkle_from_normals(
         cooker = importlib.import_module("asset_cooker_lib")
         if normal_map is not None and hasattr(cooker, "compute_toksvig_variance"):
             cooked = cooker.compute_toksvig_variance(np.asarray(normal_map, dtype=np.float32))
-            tv = float(cooked) if isinstance(cooked, (int, float, np.integer, np.floating)) else float(np.mean(cooked))
+            tv = (
+                float(cooked)
+                if isinstance(cooked, (int, float, np.integer, np.floating))
+                else float(np.mean(cooked))
+            )
             wrinkle_w = float(np.clip(tv * 1.4, 0.0, 1.0))
             return max(0.0, tv), wrinkle_w
     except ImportError:
@@ -91,7 +95,14 @@ def _compute_toksvig_and_wrinkle_from_normals(
         }
         toksvig_var = slot_default_var.get(slot_name, 0.020)
 
-    wrinkle_slots = {"body_skin", "apparel_inner", "apparel_mid", "apparel_outer", "hosiery", "gloves"}
+    wrinkle_slots = {
+        "body_skin",
+        "apparel_inner",
+        "apparel_mid",
+        "apparel_outer",
+        "hosiery",
+        "gloves",
+    }
     base_wrinkle = 0.22 if slot_name in wrinkle_slots else 0.05
     wrinkle_tension = float(np.clip(base_wrinkle + toksvig_var * 0.65, 0.0, 1.0))
     return float(toksvig_var), wrinkle_tension

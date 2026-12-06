@@ -53,7 +53,9 @@ def _start_control_plane(serving_url: str, *, malicious_ssrf: bool = False) -> A
                     "data": {
                         "service": svc,
                         "endpoint_url": ep,
-                        "endpoints": [{"service_name": svc, "endpoint_url": ep, "status": "healthy"}],
+                        "endpoints": [
+                            {"service_name": svc, "endpoint_url": ep, "status": "healthy"}
+                        ],
                     },
                 }
             else:

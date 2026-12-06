@@ -41,10 +41,7 @@ def _check_ancestor_symlinks(p: Path) -> str | None:
     for i in range(1, len(parts) + 1):
         ancestor = Path(*parts[:i])
         if ancestor.is_symlink():
-            return (
-                f"Symlink traversal blocked: ancestor '{ancestor}' "
-                f"in path '{p}' is a symlink."
-            )
+            return f"Symlink traversal blocked: ancestor '{ancestor}' in path '{p}' is a symlink."
     return None
 
 
@@ -70,9 +67,7 @@ def _validate_manifest_traceboard_dir(
     if not isinstance(tb_param, str) or not tb_param.strip():
         raise ContractValidationError(
             "Traceboard log directory must be a non-empty string path.",
-            agent_fix_hint=(
-                "Set a valid directory path for traceboard_dir (or _traceboard_dir)."
-            ),
+            agent_fix_hint=("Set a valid directory path for traceboard_dir (or _traceboard_dir)."),
         )
 
     raw = Path(tb_param)
@@ -127,10 +122,7 @@ def validate_io_mappings(
                 return SandboxViolation(
                     exit_code=10,
                     error_type="ContractValidationError",
-                    message=(
-                        f"Empty path in {label}['{key}']. "
-                        "Paths must be non-empty strings."
-                    ),
+                    message=(f"Empty path in {label}['{key}']. Paths must be non-empty strings."),
                     agent_fix_hint=f"Provide a non-empty path for {label}['{key}'].",
                 )
 
@@ -157,9 +149,7 @@ def validate_io_mappings(
                     exit_code=10,
                     error_type="ContractValidationError",
                     message=ancestor_err,
-                    agent_fix_hint=(
-                        "Remove symlinks from path ancestors. Use real paths only."
-                    ),
+                    agent_fix_hint=("Remove symlinks from path ancestors. Use real paths only."),
                 )
 
             resolved = raw.resolve()
@@ -201,8 +191,7 @@ def validate_params_paths(
                     exit_code=10,
                     error_type="ContractValidationError",
                     message=(
-                        f"Symlinks are forbidden in params: "
-                        f"'{pkey}' -> '{pval}' is a symlink."
+                        f"Symlinks are forbidden in params: '{pkey}' -> '{pval}' is a symlink."
                     ),
                     agent_fix_hint="Use real paths only in params.",
                 )
@@ -269,8 +258,7 @@ def validate_deferred_asset_manifest(
                         f"outside workspace root '{workspace_root}'."
                     ),
                     agent_fix_hint=(
-                        f"Ensure all asset paths are within "
-                        f"the workspace root '{workspace_root}'."
+                        f"Ensure all asset paths are within the workspace root '{workspace_root}'."
                     ),
                 )
             if p.is_file():
@@ -285,8 +273,7 @@ def validate_deferred_asset_manifest(
                             f"got {actual[:16]}..."
                         ),
                         agent_fix_hint=(
-                            f"Re-download or re-export '{asset_path}' "
-                            "with the correct contents."
+                            f"Re-download or re-export '{asset_path}' with the correct contents."
                         ),
                     )
             elif not p.exists():
@@ -295,8 +282,7 @@ def validate_deferred_asset_manifest(
                     error_type="AssetNotFoundError",
                     message=f"Asset file not found: {asset_path!r}",
                     agent_fix_hint=(
-                        f"Ensure '{asset_path}' exists on disk "
-                        "before submitting the JobBundle."
+                        f"Ensure '{asset_path}' exists on disk before submitting the JobBundle."
                     ),
                 )
     return None

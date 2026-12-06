@@ -60,8 +60,20 @@ def _make_grid_fmesh_v2(nx: int = 4, ny: int = 4, rotate_deg: float = 0.0) -> by
         off = pad
     hdr = struct.pack(
         "<IHHIIII3f3f16s",
-        0x48534D46, 2, 0, v_count, len(poly_idx), 1, len(streams),
-        -1.0, -1.0, -0.1, 1.0, 1.0, 0.1, b"\x00" * 16,
+        0x48534D46,
+        2,
+        0,
+        v_count,
+        len(poly_idx),
+        1,
+        len(streams),
+        -1.0,
+        -1.0,
+        -0.1,
+        1.0,
+        1.0,
+        0.1,
+        b"\x00" * 16,
     )
     gap = ((hdr_sz + desc_sz + 15) & ~15) - (hdr_sz + desc_sz)
     return bytes(hdr) + bytes(descs) + (b"\x00" * gap) + bytes(payload)
@@ -197,7 +209,10 @@ def test_rigging_metrics_neg141_05_and_neg141_09() -> None:
         joints,
         weights,
         skel,
-        {"name": "turn_45", "rotations": [{"joint_name": "Hips", "axis": [0.0, 1.0, 0.0], "angle_deg": 45.0}]},
+        {
+            "name": "turn_45",
+            "rotations": [{"joint_name": "Hips", "axis": [0.0, 1.0, 0.0], "angle_deg": 45.0}],
+        },
     )
     assert np.asarray(posed["vertices"]).shape == verts.shape
     assert np.asarray(posed["normals"]).shape == verts.shape

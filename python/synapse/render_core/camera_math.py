@@ -12,7 +12,8 @@ Coordinate conventions:
 from __future__ import annotations
 
 import math
-from typing import Literal, Sequence
+from collections.abc import Sequence
+from typing import Literal
 
 import numpy as np
 
@@ -82,13 +83,17 @@ def _np_compute_look_at_basis(
         if abs(float(forward[1])) < 0.9999:
             alt_up = np.array([0.0, 1.0, 0.0], dtype=np.float64)
         else:
-            alt_up = np.array([0.0, 0.0, -1.0 if float(forward[1]) > 0.0 else 1.0], dtype=np.float64)
+            alt_up = np.array(
+                [0.0, 0.0, -1.0 if float(forward[1]) > 0.0 else 1.0], dtype=np.float64
+            )
         right = np.cross(forward, alt_up)
         right_len = float(np.linalg.norm(right))
         if right_len < 1e-12:
             right = np.cross(forward, np.array([1.0, 0.0, 0.0], dtype=np.float64))
             right_len = float(np.linalg.norm(right))
-    right = (right / right_len) if right_len > 1e-12 else np.array([1.0, 0.0, 0.0], dtype=np.float64)
+    right = (
+        (right / right_len) if right_len > 1e-12 else np.array([1.0, 0.0, 0.0], dtype=np.float64)
+    )
     cam_up = np.cross(right, forward)
     cam_up_len = float(np.linalg.norm(cam_up))
     if cam_up_len > 1e-12:
@@ -185,7 +190,12 @@ def _np_quat_to_matrix(q: np.ndarray) -> np.ndarray:
     if norm < 1e-12:
         return np.eye(3, dtype=np.float64)
     inv = 1.0 / norm
-    x, y, z, w = float(q_arr[0] * inv), float(q_arr[1] * inv), float(q_arr[2] * inv), float(q_arr[3] * inv)
+    x, y, z, w = (
+        float(q_arr[0] * inv),
+        float(q_arr[1] * inv),
+        float(q_arr[2] * inv),
+        float(q_arr[3] * inv),
+    )
     mat = np.empty((3, 3), dtype=np.float64)
     mat[0, 0] = 1.0 - 2.0 * (y * y + z * z)
     mat[0, 1] = 2.0 * (x * y - z * w)

@@ -184,7 +184,9 @@ def _cmd_inspect_eval(args: argparse.Namespace) -> dict[str, Any]:
             top_logprobs=5,
         )
         if cascade_endpoint:
-            cascade_model = str(getattr(args, "cascade_model", "qwen2.5-vl-72b") or "qwen2.5-vl-72b")
+            cascade_model = str(
+                getattr(args, "cascade_model", "qwen2.5-vl-72b") or "qwen2.5-vl-72b"
+            )
             heavy_http = HttpJevTransport(
                 endpoint_url=cascade_endpoint,
                 model=cascade_model,

@@ -145,10 +145,7 @@ def decompose_intrinsic(
     rad = _ensure_linear(rad, is_uint8=is_uint8)
     h, w, _ = rad.shape
 
-    if normal is None:
-        norm_map = _pseudo_normal_map(rad)
-    else:
-        norm_map = np.asarray(normal, dtype=np.float64)
+    norm_map = _pseudo_normal_map(rad) if normal is None else np.asarray(normal, dtype=np.float64)
 
     nrm_vec = _normalize_normals(norm_map)
     chroma_mask = _build_chromaticity_mask(rad)
@@ -202,10 +199,7 @@ def decompose_intrinsic(
 
     albedo_map = rad / shading_map
 
-    if is_uint8:
-        albedo_map = np.clip(albedo_map, 0.0, 1.0)
-    else:
-        albedo_map = np.clip(albedo_map, 0.0, None)
+    albedo_map = np.clip(albedo_map, 0.0, 1.0) if is_uint8 else np.clip(albedo_map, 0.0, None)
     albedo_map = albedo_map.astype(np.float32)
 
     shading_out = np.clip(shading_map, 0.0, e_max).astype(np.float32)

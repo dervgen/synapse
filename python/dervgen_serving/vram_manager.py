@@ -98,7 +98,9 @@ def _assert_no_symlink_components(rel_posix: str, root: Path) -> None:
 def _safe_extract_meta_tar(tar_path: Path, meta_dir: Path) -> Path:
     """Safely extract `meta_bundle.tar` atomically via temp staging, rejecting links & traversal."""
     meta_dir.parent.mkdir(parents=True, exist_ok=True)
-    unpack_tmp = meta_dir.parent / f".{meta_dir.name}.{os.getpid()}.{threading.get_ident()}.meta_tmp"
+    unpack_tmp = (
+        meta_dir.parent / f".{meta_dir.name}.{os.getpid()}.{threading.get_ident()}.meta_tmp"
+    )
     shutil.rmtree(unpack_tmp, ignore_errors=True)
     unpack_tmp.mkdir(parents=True, exist_ok=True)
     unpack_root = unpack_tmp.resolve()
@@ -113,8 +115,17 @@ def _safe_extract_meta_tar(tar_path: Path, meta_dir: Path) -> Path:
                 member_path = PurePosixPath(norm)
                 if ".." in member_path.parts:
                     raise ValueError(f"Unsafe path traversal entry in meta bundle: {member.name!r}")
-                if member.issym() or member.islnk() or member.isdev() or member.ischr() or member.isblk() or member.isfifo():
-                    raise ValueError(f"Blocked unsafe non-regular tar member in meta bundle: {member.name!r}")
+                if (
+                    member.issym()
+                    or member.islnk()
+                    or member.isdev()
+                    or member.ischr()
+                    or member.isblk()
+                    or member.isfifo()
+                ):
+                    raise ValueError(
+                        f"Blocked unsafe non-regular tar member in meta bundle: {member.name!r}"
+                    )
                 parent_rel = member_path.parent.as_posix()
                 if parent_rel not in {"", "."}:
                     _assert_no_symlink_components(parent_rel, unpack_root)
@@ -663,10 +674,8 @@ def _secure_wipe_file(path: Path) -> None:
                     os.fsync(fh.fileno())
             path.unlink(missing_ok=True)
     except OSError:
-        try:
+        with contextlib.suppress(OSError):
             path.unlink(missing_ok=True)
-        except OSError:
-            pass
 
 
 @contextlib.contextmanager

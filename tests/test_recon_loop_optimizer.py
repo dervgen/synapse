@@ -143,7 +143,7 @@ def test_analytic_optimizer_convergence() -> None:
     Plan spec: psnr_after - psnr_before >= 10.0, psnr_after >= 28.5,
     ciede2000_after <= 2.5.
     """
-    frames, normals, uv_maps, light_dirs, gt_albedo = _make_synthetic_scene()
+    frames, normals, uv_maps, light_dirs, _gt_albedo = _make_synthetic_scene()
 
     config = InverseOptimConfig(
         max_iterations=50,
@@ -344,7 +344,7 @@ def test_vectorized_uv_accumulation_512() -> None:
 
 def test_photometric_gradient_decreases_mse() -> None:
     """Optimiser iterations decrease photometric MSE (not just TV smoothing)."""
-    frames, normals, uv_maps, light_dirs, gt_albedo = _make_synthetic_scene()
+    frames, normals, uv_maps, light_dirs, _gt_albedo = _make_synthetic_scene()
 
     # Run with very few iterations to check MSE at iteration 1 vs 10.
     config_few = InverseOptimConfig(

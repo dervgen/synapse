@@ -63,7 +63,7 @@ class TestDomainRandomizer:
 
     def test_factor_keys_match_conditions_module(self) -> None:
         """FACTOR_KEYS must match conditions.RENDERING_CONDITION_FACTORS."""
-        assert FACTOR_KEYS == sorted(RENDERING_CONDITION_FACTORS.keys())
+        assert sorted(RENDERING_CONDITION_FACTORS.keys()) == FACTOR_KEYS
 
     def test_custom_base_scenarios(self) -> None:
         """Custom base scenarios are reflected in variants."""

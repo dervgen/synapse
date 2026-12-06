@@ -50,7 +50,9 @@ def _write_lock(path: Path) -> Path:
 
 def test_engine_ratios_and_commercial_model_gate_neg_106_04() -> None:
     assert sum(ENGINE_TARGET_RATIOS.values()) == pytest.approx(1.0)
-    assert COMMERCIAL_RECON_MODEL_IDS == frozenset({"instantmesh", "triposg", "trellis", "trellis2"})
+    assert (
+        frozenset({"instantmesh", "triposg", "trellis", "trellis2"}) == COMMERCIAL_RECON_MODEL_IDS
+    )
     for ok_model in ("instantmesh", "triposg", "trellis", "trellis2"):
         assert is_commercial_recon_model(ok_model)
     for nc_model in ("dust3r_sam2", "hunyuan3d", "composable_human", "unknown_model"):
@@ -83,7 +85,9 @@ def test_single_view_backface_mask_and_macro_16px_gate_and_neg_106_05() -> None:
 
     # NEG-106-05: Oracle 3D numeric metrics must never leak into VLM prompts.
     with pytest.raises(ContractValidationError, match="NEG-106-05"):
-        assert_zero_numeric_shortcut_prompt("The mesh has hd95=0.042 and quad_score=0.51; is it bad?")
+        assert_zero_numeric_shortcut_prompt(
+            "The mesh has hd95=0.042 and quad_score=0.51; is it bad?"
+        )
 
 
 def test_e2_five_level_ladder_generates_ten_strict_preference_pairs() -> None:
@@ -238,7 +242,9 @@ def test_compile_8_engine_corpus_gates_splits_and_tar_zst_roundtrip(tmp_path: Pa
                 spdx_license="CC0-1.0",
                 geometry_simhash64=f"0x{(0xABCD123456780000 + idx * 0x1111):016x}",
                 prompt_text="Check for plastic shading under studio HDRI lighting.",
-                probe_severities={"plastic_shading": 0.99},  # E4 must zero counterfactual negatives!
+                probe_severities={
+                    "plastic_shading": 0.99
+                },  # E4 must zero counterfactual negatives!
                 hdri_preset=f"polyhaven_studio_{idx}",
                 is_counterfactual_negative=True,
                 view_payloads={"pbr": _TINY_PNG},

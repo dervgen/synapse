@@ -25,7 +25,9 @@ _PROBES = (
 )
 
 
-def _make_clean_bundle(*, production_eligible: bool = True, inject_collision: bool = False) -> JevEvalBundle:
+def _make_clean_bundle(
+    *, production_eligible: bool = True, inject_collision: bool = False
+) -> JevEvalBundle:
     # Distinct 64-bit SimHashes separated by >= 16 bits from train/val hashes
     train_hashes = [0x0000_0000_0000_0000, 0x0000_0000_0000_000F]
     base_blind_hash = 0xFFFF_FFFF_0000_0000

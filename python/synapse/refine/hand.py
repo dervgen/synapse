@@ -328,7 +328,7 @@ class HandRefiner:
         if binary.sum() < 10:
             return 0, False
 
-        h, w = binary.shape
+        _h, _w = binary.shape
 
         # Find the vertical extent of the hand
         rows_with_pixels = np.any(binary > 0, axis=1)

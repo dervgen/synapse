@@ -103,9 +103,9 @@ def _coerce_sample_descriptor(idx: int, item: Any) -> FrameBucketSample:
             num_frames=int(item[2]),
             payload=item,
         )
-    h = int(getattr(item, "height"))
-    w = int(getattr(item, "width"))
-    t = int(getattr(item, "num_frames"))
+    h = int(item.height)
+    w = int(item.width)
+    t = int(item.num_frames)
     sid = str(getattr(item, "sample_id", f"sample_{idx}"))
     return FrameBucketSample(sample_id=sid, height=h, width=w, num_frames=t, payload=item)
 
@@ -333,7 +333,7 @@ def auto_tune_lora_config(
         if target_steps is not None
         else max(200, min(4000, int(math.ceil(n_samples * 10 / 50.0) * 50)))
     )
-    warmup_steps = max(1, min(max_steps - 1, int(round(0.05 * max_steps))))
+    warmup_steps = max(1, min(max_steps - 1, round(0.05 * max_steps)))
 
     return AutoTuneRecommendation(
         category=category,

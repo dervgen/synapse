@@ -526,7 +526,7 @@ class TestHumanoidKinematicChain:
         verts_neutral, _, bones_neutral = generate_humanoid_proxy(
             pose_params={"phase": 0.0, "left_thigh": 0.0},
         )
-        verts_bent, _, bones_bent = generate_humanoid_proxy(
+        verts_bent, _, _bones_bent = generate_humanoid_proxy(
             pose_params={"phase": 0.0, "left_thigh": 0.8},
         )
 
@@ -694,13 +694,7 @@ class TestWave33PR138Enhancements:
         """OBJ with vn definitions but face lines lacking normal indices still computes valid normals."""
         from synapse.render_core.mesh import load_obj
 
-        obj_content = (
-            "v 0.0 0.0 0.0\n"
-            "v 1.0 0.0 0.0\n"
-            "v 0.0 1.0 0.0\n"
-            "vn 0.0 0.0 1.0\n"
-            "f 1 2 3\n"
-        )
+        obj_content = "v 0.0 0.0 0.0\nv 1.0 0.0 0.0\nv 0.0 1.0 0.0\nvn 0.0 0.0 1.0\nf 1 2 3\n"
         obj_file = tmp_path / "no_face_normals.obj"
         obj_file.write_text(obj_content, encoding="utf-8")
 
@@ -816,5 +810,9 @@ class TestWave33PR138Enhancements:
             nat_mesh = load_obj(obj_file)
             assert nat_mesh.num_faces == 2
             assert nat_mesh.uvs is not None and len(nat_mesh.uvs) == nat_mesh.num_vertices
-            np.testing.assert_allclose(nat_mesh.bounding_box()[0], py_mesh.bounding_box()[0], atol=1e-5)
-            np.testing.assert_allclose(nat_mesh.bounding_box()[1], py_mesh.bounding_box()[1], atol=1e-5)
+            np.testing.assert_allclose(
+                nat_mesh.bounding_box()[0], py_mesh.bounding_box()[0], atol=1e-5
+            )
+            np.testing.assert_allclose(
+                nat_mesh.bounding_box()[1], py_mesh.bounding_box()[1], atol=1e-5
+            )

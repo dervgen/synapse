@@ -25,6 +25,7 @@ def _load_tool(name: str) -> Any:
     spec.loader.exec_module(mod)
     return mod
 
+
 _STYLE_FIELDS = (
     "schema_version",
     "working_colorspace",
@@ -51,9 +52,7 @@ def test_pr210_gpu_smoke_dry_run_and_missing_cuda(
         "scripts.run_gpu_smoke._probe_gpu",
         return_value={"cuda_available": False, "device_name": "cpu", "vram_gb": 0.0},
     ):
-        rc_dry = gpu_smoke_main(
-            ["--dry-run", "--json", "--output-json", str(out_json)]
-        )
+        rc_dry = gpu_smoke_main(["--dry-run", "--json", "--output-json", str(out_json)])
         assert rc_dry == int(ExitCode.OK)
         payload = json.loads(capsys.readouterr().out)
         assert payload["status"] == "DRY_RUN"
@@ -150,6 +149,7 @@ def test_td05_gpu_smoke_stages_align_and_safetensors_reload(
     pytest.importorskip("torch")
     pytest.importorskip("safetensors")
     import torch
+
     monkeypatch.delenv("WAN_MODEL_PATH", raising=False)
 
     out_json = tmp_path / "smoke_cuda.json"
@@ -167,7 +167,9 @@ def test_td05_gpu_smoke_stages_align_and_safetensors_reload(
     assert payload["status"] == "PASS"
     assert tuple(payload["planned_stages"]) == PLANNED_STAGES
     assert set(payload["stages"].keys()) == set(PLANNED_STAGES)
-    assert payload["stages"]["diffusers_wan_backend_single_window"]["status"] == "skipped_no_weights"
+    assert (
+        payload["stages"]["diffusers_wan_backend_single_window"]["status"] == "skipped_no_weights"
+    )
     assert payload["stages"]["controlnext_patchify_stem_forward"]["status"] == "passed"
     assert payload["stages"]["stateless_lora_trainer_grad_step"]["status"] == "passed"
     assert payload["stages"]["stateless_lora_trainer_grad_step"]["backbone_kind"] == "mock"
@@ -206,7 +208,10 @@ def test_td05_gpu_smoke_with_wan_weights_runs_diffusers_and_refine(
             rng = np.random.default_rng(7)
             return np.asarray(
                 rng.integers(
-                    20, 220, size=(config.num_frames, config.height, config.width, 3), dtype=np.uint8
+                    20,
+                    220,
+                    size=(config.num_frames, config.height, config.width, 3),
+                    dtype=np.uint8,
                 ),
                 dtype=np.uint8,
             )
@@ -300,7 +305,9 @@ def test_td05_gpu_smoke_uses_real_backbone_when_wan_weights_present(
 
     monkeypatch.setenv("WAN_MODEL_PATH", str(model_dir))
     monkeypatch.setattr("synapse.adapters.wan_diffusers.DiffusersWanBackend", _FakeWanBackend)
-    monkeypatch.setitem(sys.modules, "diffusers", types.SimpleNamespace(WanTransformer3DModel=_WanLoader))
+    monkeypatch.setitem(
+        sys.modules, "diffusers", types.SimpleNamespace(WanTransformer3DModel=_WanLoader)
+    )
 
     with (
         mock.patch(
@@ -339,9 +346,10 @@ def test_td05_four_track_baseline_artifacts_and_generator(tmp_path: Path) -> Non
     assert rep.overall_winner == "mock_clean"
 
     gen_dir = tmp_path / "baseline_smoke"
-    gen_res = generate_four_track_baseline(output_dir=gen_dir, seed=42, resolution=32, num_frames=4, limit=2)
+    gen_res = generate_four_track_baseline(
+        output_dir=gen_dir, seed=42, resolution=32, num_frames=4, limit=2
+    )
     assert gen_res["status"] == "ok"
     assert gen_res["scenario_count"] == 2
     assert gen_res["overall_winner"] == "mock_clean"
     assert Path(gen_res["leaderboard_html"]).is_file()
-

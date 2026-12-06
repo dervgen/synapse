@@ -155,7 +155,9 @@ def test_td_p0_01_resolve_safe_image_path_blocks_traversal(tmp_path: Path) -> No
 
 def test_td_p1_01_packaging_version_and_one_way_profiles_ssot(tmp_path: Path) -> None:
     """TD-P1-01: dervgen-serving declares synapse dependency, version matches health(), SSOT shared."""
-    serving_toml = tomllib.loads((_REPO_ROOT / "python" / "pyproject.toml").read_text(encoding="utf-8"))
+    serving_toml = tomllib.loads(
+        (_REPO_ROOT / "python" / "pyproject.toml").read_text(encoding="utf-8")
+    )
     deps = serving_toml["project"]["dependencies"]
     assert any(d.startswith("synapse") for d in deps), f"Missing synapse dependency in {deps}"
     declared_version = serving_toml["project"]["version"]

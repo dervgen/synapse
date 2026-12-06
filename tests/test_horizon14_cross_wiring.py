@@ -235,7 +235,9 @@ class TestPR220ReconPipelineDiffusionRenderer:
             pipe.run(frames, initial_mesh=_closed_tetrahedron(), track="track_a")
         assert exc.value.exit_code == 30
 
-    def test_cli_recon_invert_video_help_exposes_inverse_backend(self, capsys: pytest.CaptureFixture[str]) -> None:
+    def test_cli_recon_invert_video_help_exposes_inverse_backend(
+        self, capsys: pytest.CaptureFixture[str]
+    ) -> None:
         with pytest.raises(SystemExit) as se:
             main_synapse(["recon", "invert-video", "--help"])
         assert se.value.code == 0
@@ -254,10 +256,7 @@ class TestPR221FeatureStoreRelightAugmentation:
     def test_generates_eight_lighting_variants_passing_shards(self, tmp_path: Path) -> None:
         out_dir = tmp_path / "shards"
         frames = np.full((4, 16, 16, 3), 140, dtype=np.uint8)
-        envs = [
-            np.full((4, 8, 3), 0.25 + 0.1 * i, dtype=np.float32)
-            for i in range(8)
-        ]
+        envs = [np.full((4, 8, 3), 0.25 + 0.1 * i, dtype=np.float32) for i in range(8)]
 
         builder = FeatureStoreBuilder(LinearProjectionEncoder(), LinearProjectionTextEncoder())
         accepted = builder.add_relight_augmented_samples(

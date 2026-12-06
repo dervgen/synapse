@@ -129,13 +129,9 @@ class SpatialMemory:
     def __init__(self, config: SpatialMemoryConfig | None = None) -> None:
         self._config = config or SpatialMemoryConfig()
         if self._config.voxel_size <= 0.0:
-            raise ValueError(
-                f"voxel_size must be > 0, got {self._config.voxel_size}."
-            )
+            raise ValueError(f"voxel_size must be > 0, got {self._config.voxel_size}.")
         if self._config.max_points < 0:
-            raise ValueError(
-                f"max_points must be >= 0, got {self._config.max_points}."
-            )
+            raise ValueError(f"max_points must be >= 0, got {self._config.max_points}.")
         self._cloud = SpatialPointCloud()
         self._ingested_frames: set[int] = set()
         # Voxel occupancy: packed int (or fallback 3-tuple) -> True for dedup,
@@ -192,22 +188,16 @@ class SpatialMemory:
                 the frame lacks required depth / camera data.
         """
         if frame_index in self._ingested_frames:
-            raise ValueError(
-                f"Frame {frame_index} already ingested into SpatialMemory."
-            )
+            raise ValueError(f"Frame {frame_index} already ingested into SpatialMemory.")
 
         depth = getattr(fgpp_frame, "depth", None)
         camera = getattr(fgpp_frame, "camera", None)
         if depth is None or camera is None:
-            raise ValueError(
-                "FGPPFrame must have .depth (H,W) and .camera (CameraParams)."
-            )
+            raise ValueError("FGPPFrame must have .depth (H,W) and .camera (CameraParams).")
 
         depth = np.asarray(depth, dtype=np.float32)
         if depth.ndim != 2:
-            raise ValueError(
-                f"Depth must be 2-D (H, W), got shape {depth.shape}."
-            )
+            raise ValueError(f"Depth must be 2-D (H, W), got shape {depth.shape}.")
 
         h, w = depth.shape
         cfg = self._config
@@ -257,14 +247,15 @@ class SpatialMemory:
         normals_valid: np.ndarray | None = None
         if cfg.normal_estimation:
             normals_grid = self._estimate_normals_from_depth(
-                depth_sub, camera, world_matrix, stride=stride,
+                depth_sub,
+                camera,
+                world_matrix,
+                stride=stride,
             )
             normals_valid = normals_grid[valid]
 
         # Vectorised intra-frame voxel deduplication, then global voxel set check.
-        voxel_indices = np.floor(
-            world_pts.astype(np.float64) / cfg.voxel_size
-        ).astype(np.int64)
+        voxel_indices = np.floor(world_pts.astype(np.float64) / cfg.voxel_size).astype(np.int64)
 
         contiguous_voxels = np.ascontiguousarray(voxel_indices)
         voxel_view = contiguous_voxels.view(np.dtype((np.void, 24))).ravel()
@@ -295,17 +286,20 @@ class SpatialMemory:
 
         self._voxel_keys.extend(new_keys)
         self._cloud.positions = np.concatenate(
-            [self._cloud.positions, new_pts], axis=0,
+            [self._cloud.positions, new_pts],
+            axis=0,
         )
         self._cloud.frame_ids = np.concatenate(
-            [self._cloud.frame_ids, new_fids], axis=0,
+            [self._cloud.frame_ids, new_fids],
+            axis=0,
         )
 
         if cfg.normal_estimation and normals_valid is not None:
             new_normals_filtered = normals_valid[keep_arr]
             if self._cloud.normals is not None:
                 self._cloud.normals = np.concatenate(
-                    [self._cloud.normals, new_normals_filtered], axis=0,
+                    [self._cloud.normals, new_normals_filtered],
+                    axis=0,
                 )
             else:
                 self._cloud.normals = new_normals_filtered

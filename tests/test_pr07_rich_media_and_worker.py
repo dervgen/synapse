@@ -144,7 +144,7 @@ class TestBundleWorkerTraceboard:
                 _hdr, recs, stats = read_file(files[0])
                 assert stats.crc_errors == 0
                 assert unpack_run_end(recs[-1].payload) == "finished"
-                se = [r for r in recs if r.event_type == EventType.STAGE_END][0]
+                se = next(r for r in recs if r.event_type == EventType.STAGE_END)
                 _, meta = unpack_stage_end(se.payload)
                 assert meta is not None and meta["status"] == int(StageStatus.PASS)
                 exit_vals = [
@@ -171,9 +171,15 @@ class TestBundleWorkerTraceboard:
         monkeypatch.setenv("SYNAPSE_TRACEBOARD_DIR", str(tb_dir_20))
 
         if _has_aether_traceboard():
-            EventType, _ss, _uc, _uh, _ui, unpack_run_end, (unpack_scalar, unpack_stage_end, read_file) = (
-                _load_reader()
-            )
+            (
+                EventType,
+                _ss,
+                _uc,
+                _uh,
+                _ui,
+                unpack_run_end,
+                (unpack_scalar, unpack_stage_end, read_file),
+            ) = _load_reader()
             rc20 = run_worker_cli(str(tmp_path / "missing_bundle"), json_mode=False)
             assert rc20 == 20
             files20 = list(tb_dir_20.glob("*.tbevt"))
@@ -202,7 +208,7 @@ class TestBundleWorkerTraceboard:
             _hdr10, recs10, stats10 = read_file(files10[0])
             assert stats10.crc_errors == 0
             assert unpack_run_end(recs10[-1].payload) == "failed"
-            se10 = [r for r in recs10 if r.event_type == EventType.STAGE_END][0]
+            se10 = next(r for r in recs10 if r.event_type == EventType.STAGE_END)
             _, meta10 = unpack_stage_end(se10.payload)
             assert meta10 is not None and "exit_10" in meta10["reason"]
         else:
@@ -314,15 +320,15 @@ class TestConditionSchedulerTraceboard:
             )
         seq = FGPPSequence(frames=frames, fps=24.0, scene_id="sched_test")
         scheduler = ConditionScheduler(
-            plan=CausalWindowPlan(window_frames=65, stride_frames=48, overlap_frames=17, total_frames=n_frames),
+            plan=CausalWindowPlan(
+                window_frames=65, stride_frames=48, overlap_frames=17, total_frames=n_frames
+            ),
             detector=DiscontinuityDetector(threshold=0.5),
             anchor_interval=48,
         )
 
         if _has_aether_traceboard():
-            EventType, _ss, _uc, _uh, _ui, _ure, (unpack_scalar, _use, read_file) = (
-                _load_reader()
-            )
+            EventType, _ss, _uc, _uh, _ui, _ure, (unpack_scalar, _use, read_file) = _load_reader()
             tb_dir = tmp_path / "sched_tb"
             obs.init_traceboard(str(tb_dir), "sched_run")
             try:
@@ -464,9 +470,8 @@ class TestRichMediaEventsEndToEnd:
             meta = unpack_comparison(comp_recs[0].payload)
             assert meta["pass"] is False
         else:
-            with _typed_fallback_probe() as (mock_probe, _stages):
-                with pytest.raises(QualityGateError):
-                    pipe.run(frames, [[roi], []])
+            with _typed_fallback_probe() as (mock_probe, _stages), pytest.raises(QualityGateError):
+                pipe.run(frames, [[roi], []])
             mock_probe.log_scalar.assert_any_call("refine/passed", 0.0, step=None)
             mock_probe.log_comparison.assert_called_once()
             assert mock_probe.log_comparison.call_args.kwargs.get("passed") is False
@@ -534,7 +539,12 @@ class TestRichMediaEventsEndToEnd:
         _reset_obs()
         comparison_data = {
             "overall_winner": "model_a",
-            "track_winners": {"track_a": "model_a", "track_b": "model_a", "track_c": "model_a", "track_d": "model_a"},
+            "track_winners": {
+                "track_a": "model_a",
+                "track_b": "model_a",
+                "track_c": "model_a",
+                "track_d": "model_a",
+            },
             "rows": [
                 {
                     "model_name": "model_a",
@@ -562,7 +572,7 @@ class TestRichMediaEventsEndToEnd:
             arts = [r for r in recs if r.event_type == EventType.ARTIFACT]
             assert any(r.tag == "bench/compare_report" for r in arts)
             art_meta, blob = unpack_artifact(
-                [r for r in arts if r.tag == "bench/compare_report"][0].payload
+                next(r for r in arts if r.tag == "bench/compare_report").payload
             )
             assert art_meta["mime_type"] == "text/html"
             assert art_meta["size_bytes"] == len(html_str.encode("utf-8"))

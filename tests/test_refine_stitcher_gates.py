@@ -183,7 +183,7 @@ def test_stitcher_border_psnr() -> None:
     )
     refinements = [[ref_result], []]
 
-    result, report = stitcher.stitch_sequence(frames, refinements)
+    _result, report = stitcher.stitch_sequence(frames, refinements)
     # The compositing pipeline introduces LAB matching + Laplacian pyramid
     # blend with colour-space roundtrips.  PSNR should be finite and positive.
     assert report.mean_border_psnr_db > 0.0

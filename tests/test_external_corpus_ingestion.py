@@ -64,7 +64,9 @@ def test_scan_local_corpus_and_strict_local_ingestion(tmp_path: Path) -> None:
     _write_tetrahedron_obj(local_mesh)
 
     reg = AssetRegistry()
-    scanned = reg.scan_local_corpus(tmp_path, source=AssetSource.TANKS_AND_TEMPLES, verify_stage0=True)
+    scanned = reg.scan_local_corpus(
+        tmp_path, source=AssetSource.TANKS_AND_TEMPLES, verify_stage0=True
+    )
     assert len(scanned) == 1
     assert scanned[0]["asset_id"] == "tnt_sculpture_plinth"
     assert scanned[0]["stage0_passed"] is True
@@ -77,7 +79,9 @@ def test_scan_local_corpus_and_strict_local_ingestion(tmp_path: Path) -> None:
         up_axis="Z",
         require_watertight=True,
     )
-    res = ingestor.ingest_from_specs([spec], local_root=tmp_path, strict_external=True, allow_fallback=False)
+    res = ingestor.ingest_from_specs(
+        [spec], local_root=tmp_path, strict_external=True, allow_fallback=False
+    )
     assert res.ingested_count == 1
     assert res.fallback_count == 0
     assert res.records[0].fallback_used is False
@@ -113,7 +117,9 @@ def test_degenerate_local_mesh_rejected_by_stage0(tmp_path: Path) -> None:
         license="CC-BY-4.0",
         require_watertight=False,
     )
-    res = ingestor.ingest_from_specs([spec], local_root=tmp_path, strict_external=True, allow_fallback=False)
+    res = ingestor.ingest_from_specs(
+        [spec], local_root=tmp_path, strict_external=True, allow_fallback=False
+    )
     assert res.ingested_count == 0
     assert res.rejected_count == 1
     assert any("zero" in r or "degenerate" in r for r in res.rejected_assets[0]["reasons"])

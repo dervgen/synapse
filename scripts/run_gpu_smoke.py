@@ -227,7 +227,9 @@ def _run_lora_smoke_stage(
         backbone_kind = "real"
         cfg_obj = getattr(backbone, "config", None)
         in_channels = int(getattr(cfg_obj, "in_channels", 16) or 16)
-        text_dim = int(getattr(cfg_obj, "text_dim", 64) or getattr(cfg_obj, "cross_attention_dim", 64) or 64)
+        text_dim = int(
+            getattr(cfg_obj, "text_dim", 64) or getattr(cfg_obj, "cross_attention_dim", 64) or 64
+        )
         sample_batch: dict[str, Any] = {
             "latent": torch.randn(1, in_channels, 2, 8, 8, device=device),
             "noise": torch.randn(1, in_channels, 2, 8, 8, device=device),
@@ -278,7 +280,9 @@ def run_gpu_smoke(
     """Execute or dry-run the real CUDA Wan2.1 + LoRA smoke verification."""
     t0 = time.monotonic()
     gpu_profile = _probe_gpu()
-    resolved_wan_path = wan_model_path if wan_model_path is not None else os.environ.get("WAN_MODEL_PATH")
+    resolved_wan_path = (
+        wan_model_path if wan_model_path is not None else os.environ.get("WAN_MODEL_PATH")
+    )
 
     if dry_run:
         summary: dict[str, Any] = {

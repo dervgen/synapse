@@ -47,17 +47,13 @@ def test_r8_mask_coverage_generation_and_validation() -> None:
     # Defect face mask alignment respected when inside [0.01, 0.65]
     dfm = np.zeros((6, 32, 32), dtype=np.float32)
     dfm[:, 8:20, 8:20] = 1.0
-    m2, u2, b2 = generate_spatiotemporal_roi_masks(
-        32, 32, 6, num_regions=2, defect_face_mask=dfm
-    )
+    m2, u2, b2 = generate_spatiotemporal_roi_masks(32, 32, 6, num_regions=2, defect_face_mask=dfm)
     assert np.allclose(u2, dfm)
     assert len(m2) == 2 and len(b2) == 2
 
 
 def test_local_dpo_model_inpaint_fails_closed_without_vace() -> None:
-    constructor = LocalDPOPairConstructor(
-        LocalCorruptConfig(strategy="model_inpaint")
-    )
+    constructor = LocalDPOPairConstructor(LocalCorruptConfig(strategy="model_inpaint"))
     frames = _synthetic_video()
     with pytest.raises(BackendUnavailableError) as exc_info:
         constructor.construct_pair(frames)

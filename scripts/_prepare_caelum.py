@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import contextlib
 import importlib
 import json
 import math
@@ -51,10 +52,8 @@ def _probe_caelum_backend(
         return None, False, f"{type(exc).__name__}: {exc}"
     finally:
         if inserted_path and (restore_sys_path or not succeeded):
-            try:
+            with contextlib.suppress(ValueError):
                 sys.path.remove(repo_str)
-            except ValueError:
-                pass
 
     has_batch = (
         hasattr(caelum_mod, "FGPPBatchSession") and hasattr(caelum_mod, "FGPPBatchConfig")
@@ -233,9 +232,7 @@ def _export_caelum_track_a_17f(
         Vec3 = _resolve_vec3(caelum_mod)
         Engine = getattr(caelum_mod, "Engine", None) or engine_mod.Engine
         RenderConfig = caelum_mod.RenderConfig
-        FGPPBatchConfig = (
-            getattr(caelum_mod, "FGPPBatchConfig", None) or engine_mod.FGPPBatchConfig
-        )
+        FGPPBatchConfig = getattr(caelum_mod, "FGPPBatchConfig", None) or engine_mod.FGPPBatchConfig
         FGPPBatchSession = (
             getattr(caelum_mod, "FGPPBatchSession", None) or engine_mod.FGPPBatchSession
         )

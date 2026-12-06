@@ -123,23 +123,23 @@ class TestExitCodes:
     """Verify deterministic exit codes from CLI entry points."""
 
     def test_synapse_no_command_exits_zero(self) -> None:
-        code, out, err = _capture_main_synapse([])
+        code, _out, _err = _capture_main_synapse([])
         assert code == 0
 
     def test_bench_no_command_exits_zero(self) -> None:
-        code, out, err = _capture_main_bench([])
+        code, _out, _err = _capture_main_bench([])
         assert code == 0
 
     def test_bench_list_exits_zero(self) -> None:
-        code, out, err = _capture_main_bench(["list"])
+        code, _out, _err = _capture_main_bench(["list"])
         assert code == 0
 
     def test_fgpp_validate_missing_dir_exits_20(self) -> None:
-        code, out, err = _capture_main_synapse(["fgpp", "validate", "/nonexistent/path/xyz"])
+        code, _out, _err = _capture_main_synapse(["fgpp", "validate", "/nonexistent/path/xyz"])
         assert code == ExitCode.RESOURCE_MISSING
 
     def test_fgpp_validate_json_mode(self) -> None:
-        code, out, err = _capture_main_synapse(
+        code, out, _err = _capture_main_synapse(
             ["--json", "fgpp", "validate", "/nonexistent/path/xyz"]
         )
         assert code == ExitCode.RESOURCE_MISSING
@@ -148,7 +148,7 @@ class TestExitCodes:
         assert "trace_id" in data
 
     def test_bench_list_json_mode(self) -> None:
-        code, out, err = _capture_main_bench(["--json", "list"])
+        code, out, _err = _capture_main_bench(["--json", "list"])
         assert code == 0
         data = json.loads(out)
         assert data["status"] == "ok"
@@ -165,7 +165,7 @@ class TestJsonOutput:
 
     def test_json_no_noise_on_success(self) -> None:
         """Successful --json output must be a single JSON object."""
-        code, out, err = _capture_main_bench(["--json", "list"])
+        code, out, _err = _capture_main_bench(["--json", "list"])
         assert code == 0
         # Must parse as JSON — exactly one object on stdout
         lines = [ln for ln in out.strip().splitlines() if ln.strip()]
@@ -175,20 +175,20 @@ class TestJsonOutput:
 
     def test_json_error_has_fix_hint(self) -> None:
         """Error JSON must include agent_fix_hint field."""
-        code, out, err = _capture_main_synapse(["--json", "fgpp", "validate", "/no/such/dir"])
+        code, out, _err = _capture_main_synapse(["--json", "fgpp", "validate", "/no/such/dir"])
         assert code != 0
         data = json.loads(out)
         assert "agent_fix_hint" in data
         assert len(data["agent_fix_hint"]) > 0
 
     def test_json_success_has_trace_id(self) -> None:
-        code, out, err = _capture_main_bench(["--json", "list"])
+        _code, out, _err = _capture_main_bench(["--json", "list"])
         data = json.loads(out)
         assert "trace_id" in data
         assert len(data["trace_id"]) == 32  # 16 bytes hex
 
     def test_json_no_command_is_valid(self) -> None:
-        code, out, err = _capture_main_synapse(["--json"])
+        code, out, _err = _capture_main_synapse(["--json"])
         assert code == 0
         data = json.loads(out)
         assert data["status"] == "ok"
@@ -204,7 +204,7 @@ class TestFgppCommands:
 
     def test_fgpp_validate_valid_dir(self, tmp_path: Path) -> None:
         fgpp_dir = _make_fgpp_dir(tmp_path)
-        code, out, err = _capture_main_synapse(["--json", "fgpp", "validate", str(fgpp_dir)])
+        code, out, _err = _capture_main_synapse(["--json", "fgpp", "validate", str(fgpp_dir)])
         assert code == 0
         data = json.loads(out)
         assert data["valid"] is True
@@ -212,7 +212,7 @@ class TestFgppCommands:
 
     def test_fgpp_validate_schema_mismatch(self, tmp_path: Path) -> None:
         fgpp_dir = _make_fgpp_dir(tmp_path, schema_version="fgpp.v999")
-        code, out, err = _capture_main_synapse(["--json", "fgpp", "validate", str(fgpp_dir)])
+        code, out, _err = _capture_main_synapse(["--json", "fgpp", "validate", str(fgpp_dir)])
         assert code == ExitCode.CONTRACT_ERROR
         data = json.loads(out)
         assert data["error_type"] == "ContractValidationError"
@@ -231,19 +231,19 @@ class TestFgppCommands:
             json.dumps(raw, indent=2),
             encoding="utf-8",
         )
-        code, out, err = _capture_main_synapse(["--json", "fgpp", "validate", str(fgpp_dir)])
+        code, _out, _err = _capture_main_synapse(["--json", "fgpp", "validate", str(fgpp_dir)])
         assert code == ExitCode.CONTRACT_ERROR
 
     def test_fgpp_inspect_valid_dir(self, tmp_path: Path) -> None:
         fgpp_dir = _make_fgpp_dir(tmp_path, num_frames=5)
-        code, out, err = _capture_main_synapse(["--json", "fgpp", "inspect", str(fgpp_dir)])
+        code, out, _err = _capture_main_synapse(["--json", "fgpp", "inspect", str(fgpp_dir)])
         assert code == 0
         data = json.loads(out)
         assert data["num_frames"] == 5
         assert data["scene_id"] == "test_scene"
 
     def test_fgpp_inspect_missing_dir(self) -> None:
-        code, out, err = _capture_main_synapse(["--json", "fgpp", "inspect", "/no/such/fgpp"])
+        code, _out, _err = _capture_main_synapse(["--json", "fgpp", "inspect", "/no/such/fgpp"])
         assert code == ExitCode.RESOURCE_MISSING
 
 
@@ -418,11 +418,11 @@ class TestBenchCommands:
     """Test synapse-bench CLI sub-commands."""
 
     def test_bench_list_text_mode(self) -> None:
-        code, out, err = _capture_main_bench(["list"])
+        code, _out, _err = _capture_main_bench(["list"])
         assert code == 0
 
     def test_bench_list_json_returns_array(self) -> None:
-        code, out, err = _capture_main_bench(["--json", "list"])
+        code, out, _err = _capture_main_bench(["--json", "list"])
         assert code == 0
         data = json.loads(out)
         assert isinstance(data["scenarios"], list)
@@ -432,7 +432,7 @@ class TestBenchCommands:
     def test_bench_export_fgpp_json_mode(self, tmp_path: Path) -> None:
         pytest.importorskip("OpenEXR", reason="OpenEXR not installed")
         out_dir = tmp_path / "exported_fgpp"
-        code, out, err = _capture_main_bench(
+        code, out, _err = _capture_main_bench(
             [
                 "--json",
                 "export-fgpp",
@@ -462,7 +462,7 @@ class TestReconInvertVideo:
 
     def test_invert_video_missing_video_exits_20(self) -> None:
         """Without --video, recon invert-video must exit with code 20."""
-        code, out, err = _capture_main_synapse(["--json", "recon", "invert-video"])
+        code, out, _err = _capture_main_synapse(["--json", "recon", "invert-video"])
         assert code == ExitCode.RESOURCE_MISSING
         data = json.loads(out)
         assert data["exit_code"] == ExitCode.RESOURCE_MISSING
@@ -470,7 +470,7 @@ class TestReconInvertVideo:
 
     def test_invert_video_nonexistent_file_exits_20(self) -> None:
         """With --video pointing to nonexistent file, exit code 20."""
-        code, out, err = _capture_main_synapse(
+        code, _out, _err = _capture_main_synapse(
             [
                 "--json",
                 "recon",
@@ -492,7 +492,7 @@ class TestRsiGatePromote:
 
     def test_gate_promote_without_args_exits_10(self) -> None:
         """Without --baseline-overall / --candidate-overall, exit 10."""
-        code, out, err = _capture_main_synapse(["--json", "rsi", "gate-promote"])
+        code, out, _err = _capture_main_synapse(["--json", "rsi", "gate-promote"])
         assert code == ExitCode.CONTRACT_ERROR
         data = json.loads(out)
         assert data["exit_code"] == ExitCode.CONTRACT_ERROR
@@ -501,7 +501,7 @@ class TestRsiGatePromote:
 
     def test_gate_promote_missing_candidate_exits_10(self) -> None:
         """With only --baseline-overall, exit 10."""
-        code, out, err = _capture_main_synapse(
+        code, _out, _err = _capture_main_synapse(
             [
                 "--json",
                 "rsi",
@@ -514,7 +514,7 @@ class TestRsiGatePromote:
 
     def test_gate_promote_omitting_geom_exits_10(self) -> None:
         """With only overall scores and no geom/temporal, exit 10 (broadcast forbidden)."""
-        code, out, err = _capture_main_synapse(
+        code, out, _err = _capture_main_synapse(
             [
                 "--json",
                 "rsi",
@@ -532,7 +532,7 @@ class TestRsiGatePromote:
 
     def test_gate_promote_with_both_args_succeeds(self) -> None:
         """With independent 3-axis args provided, gate-promote should succeed."""
-        code, out, err = _capture_main_synapse(
+        code, out, _err = _capture_main_synapse(
             [
                 "--json",
                 "rsi",
@@ -573,7 +573,7 @@ class TestAntiSilentFailureCLI:
 
         video_file = tmp_path / "frames.npy"
         np.save(str(video_file), np.zeros((2, 32, 32, 3), dtype=np.float32))
-        code, out, err = _capture_main_synapse(
+        code, out, _err = _capture_main_synapse(
             [
                 "--json",
                 "recon",
@@ -593,7 +593,7 @@ class TestAntiSilentFailureCLI:
 
         video_file = tmp_path / "video.npy"
         np.save(str(video_file), np.zeros((2, 32, 32, 3), dtype=np.float32))
-        code, out, err = _capture_main_synapse(
+        code, out, _err = _capture_main_synapse(
             [
                 "--json",
                 "refine",
@@ -609,7 +609,7 @@ class TestAntiSilentFailureCLI:
 
     def test_inspect_eval_without_mock_exits_50(self) -> None:
         """synapse inspect eval in non-mock mode forbids silent mock injection → exit_code=50."""
-        code, out, err = _capture_main_synapse(
+        code, out, _err = _capture_main_synapse(
             [
                 "--json",
                 "inspect",
@@ -624,7 +624,7 @@ class TestAntiSilentFailureCLI:
 
     def test_inspect_eval_with_mock_succeeds(self) -> None:
         """synapse inspect eval --mock succeeds → exit_code=0."""
-        code, out, err = _capture_main_synapse(
+        code, out, _err = _capture_main_synapse(
             [
                 "--json",
                 "inspect",
@@ -652,7 +652,7 @@ class TestCliView:
         manifest = {"dataset_id": "cli_test", "frames": []}
         (tmp_path / "manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
 
-        code, out, err = _capture_main_synapse(["view", str(tmp_path)])
+        code, out, _err = _capture_main_synapse(["view", str(tmp_path)])
         assert code == 0
         assert "[Synapse Viewer] Exported self-contained HTML viewer to:" in out
         expected_html = tmp_path / "viewer.html"
@@ -664,7 +664,7 @@ class TestCliView:
         manifest = {"dataset_id": "cli_json_test", "frames": []}
         (tmp_path / "manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
 
-        code, out, err = _capture_main_synapse(["--json", "view", str(tmp_path)])
+        code, out, _err = _capture_main_synapse(["--json", "view", str(tmp_path)])
         assert code == 0
         data = json.loads(out)
         assert data["status"] == "ok"
@@ -677,7 +677,7 @@ class TestCliView:
         manifest = {"dataset_id": "cli_mutex_test", "frames": []}
         (tmp_path / "manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
 
-        code, out, err = _capture_main_synapse(["--json", "view", str(tmp_path), "--serve-local"])
+        code, out, _err = _capture_main_synapse(["--json", "view", str(tmp_path), "--serve-local"])
         assert code == ExitCode.CONTRACT_ERROR
         data = json.loads(out)
         assert data["exit_code"] == ExitCode.CONTRACT_ERROR
@@ -687,7 +687,7 @@ class TestCliView:
 
     def test_view_missing_dataset_exits_20(self, tmp_path: Path) -> None:
         """synapse view with nonexistent directory exits with code 20."""
-        code, out, err = _capture_main_synapse(["--json", "view", str(tmp_path / "nonexistent")])
+        code, out, _err = _capture_main_synapse(["--json", "view", str(tmp_path / "nonexistent")])
         assert code == ExitCode.RESOURCE_MISSING
         data = json.loads(out)
         assert data["exit_code"] == ExitCode.RESOURCE_MISSING
@@ -698,7 +698,7 @@ class TestCliView:
         (tmp_path / "manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
         custom_out = tmp_path / "custom_viewer_report.html"
 
-        code, out, err = _capture_main_synapse(
+        code, out, _err = _capture_main_synapse(
             ["--json", "view", str(tmp_path), "--output", str(custom_out)]
         )
         assert code == 0

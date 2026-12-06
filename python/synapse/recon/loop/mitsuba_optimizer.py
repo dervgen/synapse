@@ -141,7 +141,7 @@ class AnalyticUVInverseOptimizer:
         Returns:
             :class:`InverseOptimResult` with the recovered albedo map.
         """
-        n_views, h, w, _ = frames.shape
+        n_views, _h, _w, _ = frames.shape
         res = self.config.texture_resolution
 
         if light_dirs is None:
@@ -208,7 +208,7 @@ class AnalyticUVInverseOptimizer:
             for _ in range(4):
                 new_albedo = np.copy(albedo)
                 new_valid = np.copy(valid)
-                h_tex, w_tex = valid.shape
+                _h_tex, _w_tex = valid.shape
                 for dy, dx in [(-1, 0), (1, 0), (0, -1), (0, 1)]:
                     shifted_valid = np.zeros_like(valid)
                     if dy == -1:
@@ -467,8 +467,10 @@ class MitsubaInverseOptimizer:
             total_loss = mi.Float(0.0)
 
             for v in range(n_views):
-                l_dir_np = light_dirs[v] if light_dirs is not None else np.array(
-                    [0.0, 0.0, 1.0], dtype=np.float32
+                l_dir_np = (
+                    light_dirs[v]
+                    if light_dirs is not None
+                    else np.array([0.0, 0.0, 1.0], dtype=np.float32)
                 )
                 n_map = normals[v]
                 uv = uv_maps[v]
@@ -476,7 +478,8 @@ class MitsubaInverseOptimizer:
                 # Compute N·L shading as DrJit tensor
                 ndotl_np = np.clip(
                     np.sum(n_map * l_dir_np[np.newaxis, np.newaxis, :], axis=-1),
-                    0.05, 1.0,
+                    0.05,
+                    1.0,
                 )
 
                 # Sample albedo from texture using DrJit native indexing
@@ -527,9 +530,9 @@ class MitsubaInverseOptimizer:
                 diff_r = rendered_r - target_r
                 diff_g = rendered_g - target_g
                 diff_b = rendered_b - target_b
-                loss_v = (dr.mean(diff_r * diff_r) +
-                          dr.mean(diff_g * diff_g) +
-                          dr.mean(diff_b * diff_b)) / mi.Float(3.0)
+                loss_v = (
+                    dr.mean(diff_r * diff_r) + dr.mean(diff_g * diff_g) + dr.mean(diff_b * diff_b)
+                ) / mi.Float(3.0)
                 total_loss = total_loss + loss_v
 
             # Gradient step — dr.backward computes gradients through
@@ -557,16 +560,19 @@ class MitsubaInverseOptimizer:
         analytic = AnalyticUVInverseOptimizer(cfg)
         initial_render = analytic._render(
             np.full((res, res, 3), 0.5, dtype=np.float32),
-            normals, uv_maps,
-            light_dirs if light_dirs is not None else np.tile(
-                np.array([0.0, 0.0, 1.0], dtype=np.float32), (n_views, 1)
-            ),
+            normals,
+            uv_maps,
+            light_dirs
+            if light_dirs is not None
+            else np.tile(np.array([0.0, 0.0, 1.0], dtype=np.float32), (n_views, 1)),
         )
         final_render = analytic._render(
-            albedo_final, normals, uv_maps,
-            light_dirs if light_dirs is not None else np.tile(
-                np.array([0.0, 0.0, 1.0], dtype=np.float32), (n_views, 1)
-            ),
+            albedo_final,
+            normals,
+            uv_maps,
+            light_dirs
+            if light_dirs is not None
+            else np.tile(np.array([0.0, 0.0, 1.0], dtype=np.float32), (n_views, 1)),
         )
 
         psnr_before = _psnr_db(initial_render, frames)
@@ -636,9 +642,7 @@ class FulgurSlangADRendererAdapter:
     ) -> None:
         self.config = config or InverseOptimConfig(renderer_backend="fulgur_slang_ad")
         self._slang = (
-            slang_backend
-            if slang_backend is not None
-            else _probe_fulgur_diff_raster_module()
+            slang_backend if slang_backend is not None else _probe_fulgur_diff_raster_module()
         )
 
     def is_available(self) -> bool:
@@ -736,7 +740,9 @@ class FulgurSlangADRendererAdapter:
             self._slang, "DiffRasterConfig"
         ):
             dr_cfg = self._build_diff_raster_config(cfg, width, height)
-            mask_c = np.ascontiguousarray(mask, dtype=np.float32).ravel() if mask is not None else None
+            mask_c = (
+                np.ascontiguousarray(mask, dtype=np.float32).ravel() if mask is not None else None
+            )
             dr_res = self._slang.evaluate_albedo_gradient(
                 albedo_c,
                 np.ascontiguousarray(frames, dtype=np.float32),
@@ -844,7 +850,9 @@ class FulgurSlangADRendererAdapter:
 
         if hasattr(self._slang, "optimize_albedo") and hasattr(self._slang, "DiffRasterConfig"):
             dr_cfg = self._build_diff_raster_config(cfg, width, height)
-            mask_c = np.ascontiguousarray(mask, dtype=np.float32).ravel() if mask is not None else None
+            mask_c = (
+                np.ascontiguousarray(mask, dtype=np.float32).ravel() if mask is not None else None
+            )
             dr_res = self._slang.optimize_albedo(
                 np.ascontiguousarray(frames, dtype=np.float32),
                 np.ascontiguousarray(normals, dtype=np.float32),
@@ -945,7 +953,9 @@ def verify_slang_ad_gradient_finite_diff(
         config=cfg,
         mask=mask,
     )
-    non_finite_count = int(np.size(baseline.albedo_grad) - np.count_nonzero(np.isfinite(baseline.albedo_grad)))
+    non_finite_count = int(
+        np.size(baseline.albedo_grad) - np.count_nonzero(np.isfinite(baseline.albedo_grad))
+    )
     if not math.isfinite(baseline.loss):
         non_finite_count += 1
 
@@ -953,8 +963,7 @@ def verify_slang_ad_gradient_finite_diff(
         total = res * res * 3
         step = max(1, total // 24)
         sample_indices = [
-            (idx // (res * 3), (idx // 3) % res, idx % 3)
-            for idx in range(0, total, step)
+            (idx // (res * 3), (idx // 3) % res, idx % 3) for idx in range(0, total, step)
         ][:24]
 
     max_abs_err = 0.0

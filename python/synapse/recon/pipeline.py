@@ -167,7 +167,9 @@ class ReconPipeline:
                 depths=depths,
             )
             if require_character_floor or (
-                track == "track_b_whitebox" and skeleton_template is not None and not has_gen3d_highpoly
+                track == "track_b_whitebox"
+                and skeleton_template is not None
+                and not has_gen3d_highpoly
             ):
                 from synapse.bridge.vg_bridge import enforce_distillation_geometry_gate
 
@@ -263,7 +265,9 @@ class ReconPipeline:
             kinematics = None
 
         # 5. Intrinsic Albedo De-lighting / DiffusionRenderer Dual-Track (PR-220)
-        active_inv_backend = inverse_backend if inverse_backend is not None else self.inverse_backend
+        active_inv_backend = (
+            inverse_backend if inverse_backend is not None else self.inverse_backend
+        )
         active_dr_transport = (
             diffusion_renderer_transport
             if diffusion_renderer_transport is not None
@@ -273,7 +277,11 @@ class ReconPipeline:
         active_cams = (
             cameras
             if (cameras is not None and len(cameras) == num_frames)
-            else (camera_traj.extrinsics if (camera_traj is not None and len(camera_traj.extrinsics) == num_frames) else None)
+            else (
+                camera_traj.extrinsics
+                if (camera_traj is not None and len(camera_traj.extrinsics) == num_frames)
+                else None
+            )
         )
 
         dual_track_telemetry: dict[str, Any] | None = None
@@ -494,11 +502,13 @@ class ReconPipeline:
             probe.log_scalar("recon/pipeline/mesh_face_count", float(final_mesh.face_count))
             probe.log_scalar("recon/pipeline/is_manifold", float(is_manifold))
             probe.log_scalar(
-                "recon/pipeline/albedo_delta_e", delight_result.delta_e_residual,
+                "recon/pipeline/albedo_delta_e",
+                delight_result.delta_e_residual,
             )
             if kinematics is not None:
                 probe.log_scalar(
-                    "recon/pipeline/foot_slip_cm_s", kinematics.clamped_foot_slip_cm_s,
+                    "recon/pipeline/foot_slip_cm_s",
+                    kinematics.clamped_foot_slip_cm_s,
                 )
             if jev_summary is not None:
                 probe.log_scalar(

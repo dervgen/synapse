@@ -771,9 +771,7 @@ class TestPR117FeatureStoreEnhancements:
         ids = {s["sample_id"] for s in samples}
         assert ids == {"alpha", "beta", "gamma"}
 
-    def test_pr187_streaming_requires_output_dir_and_context_manager(
-        self, tmp_path: Path
-    ) -> None:
+    def test_pr187_streaming_requires_output_dir_and_context_manager(self, tmp_path: Path) -> None:
         """PR-187: streaming=True without output_dir raises; context manager closes tar."""
         with pytest.raises(ContractValidationError, match="output_dir"):
             FeatureStoreBuilder(
@@ -811,9 +809,7 @@ class TestPR117FeatureStoreEnhancements:
 
     def test_pr187_zero_depth_and_zero_normal_rejected(self) -> None:
         """PR-187: All-zero depth or all-zero normals must be rejected by ingestion gates."""
-        builder = FeatureStoreBuilder(
-            LinearProjectionEncoder(), LinearProjectionTextEncoder()
-        )
+        builder = FeatureStoreBuilder(LinearProjectionEncoder(), LinearProjectionTextEncoder())
         frames = np.zeros((5, 16, 16, 3), dtype=np.uint8)
 
         # Raw FGPP with all-zero depth
@@ -858,4 +854,3 @@ class TestPR117FeatureStoreEnhancements:
         samples = list(iter_feature_shards([shard_path]))
         assert len(samples) == 2
         assert {s["sample_id"] for s in samples} == {"s1", "s2"}
-

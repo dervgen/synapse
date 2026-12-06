@@ -168,12 +168,9 @@ exclude = ["._*"]
 [tool.ruff.lint]
 select = ["E", "F", "W", "I", "N", "UP", "B", "A", "SIM", "T20", "RUF", "PT", "S108", "S202", "S301", "S310", "S602", "S603"]
 ignore = [
-    "E501",
-    "B007", "B009", "B010",
-    "N803", "N806",
-    "SIM102", "SIM105", "SIM108", "SIM117", "SIM118", "SIM300",
-    "UP006", "UP007", "UP015", "UP035",
-    "RUF001", "RUF002", "RUF003", "RUF005", "RUF015", "RUF022", "RUF043", "RUF046", "RUF059",
+    "E501",    # Line length handled by ruff format
+    "N803", "N806",  # ML math / tensor uppercase symbols (B, C, H, W, X, R, T)
+    "RUF001", "RUF002", "RUF003",  # Ambiguous Unicode characters in CJK strings/docstrings/comments
 ]
 
 [tool.ruff.lint.per-file-ignores]

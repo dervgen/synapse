@@ -474,7 +474,10 @@ def _verify_e6_real_video_twin(
             axis=-1,
         )
         frames = np.stack(
-            [np.clip(base + 0.015 * np.sin(0.5 * i + x_grid[..., None]), 0.0, 1.0) for i in range(4)],
+            [
+                np.clip(base + 0.015 * np.sin(0.5 * i + x_grid[..., None]), 0.0, 1.0)
+                for i in range(4)
+            ],
             axis=0,
         ).astype(np.float32)
         fps = 24.0
@@ -563,7 +566,9 @@ def _verify_e7_rl_augmented_lora(
         from synapse.training.trainer import LoRATrainConfig, StatelessLoRATrainer
 
         model = build_mock_dit_backbone(dim=16)
-        lora_trainer = StatelessLoRATrainer(LoRATrainConfig(category="motion", rank=4, loss_mode="grpo"))
+        lora_trainer = StatelessLoRATrainer(
+            LoRATrainConfig(category="motion", rank=4, loss_mode="grpo")
+        )
         lora_trainer.inject_lora(model, resolve_target_modules(model, "motion"))
         lora_trainer.freeze_backbone(model)
         if mode == "real-gpu" and torch.cuda.is_available():
@@ -809,9 +814,7 @@ def run_colab_suite(
                         exp_stage.set_pass()
                     else:
                         exp_stage.set_fail("experiment_failed")
-                safe_log_scalar(
-                    f"colab/{exp}/elapsed_sec", float(elapsed_exp), step=exp_idx
-                )
+                safe_log_scalar(f"colab/{exp}/elapsed_sec", float(elapsed_exp), step=exp_idx)
                 for mk, mv in res.items():
                     if not isinstance(mv, bool) and isinstance(mv, (int, float)):
                         safe_log_scalar(f"colab/{exp}/{mk}", float(mv), step=exp_idx)

@@ -426,13 +426,8 @@ def evaluate_jev_eval_bench(
     agent_forge_rho = round(compute_spearman_rho(oracle_scores, jev_scores), 6)
 
     pass1_delta: float | None = None
-    if (
-        bundle.repair_bench_baseline_pass1 is not None
-        and bundle.repair_bench_jev_pass1 is not None
-    ):
-        pass1_delta = round(
-            bundle.repair_bench_jev_pass1 - bundle.repair_bench_baseline_pass1, 6
-        )
+    if bundle.repair_bench_baseline_pass1 is not None and bundle.repair_bench_jev_pass1 is not None:
+        pass1_delta = round(bundle.repair_bench_jev_pass1 - bundle.repair_bench_baseline_pass1, 6)
 
     metrics = JevEvalMetrics(
         macro_auroc=macro_auroc,

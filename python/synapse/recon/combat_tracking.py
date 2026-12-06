@@ -140,8 +140,8 @@ def build_directional_motion_kernel(
     half_len = min(float(center), max(1.0, norm * 0.5))
     ux, uy = vx / norm, vy / norm
     for s in np.linspace(-half_len, half_len, steps):
-        px = int(round(center + float(s) * ux))
-        py = int(round(center + float(s) * uy))
+        px = round(center + float(s) * ux)
+        py = round(center + float(s) * uy)
         if 0 <= px < size and 0 <= py < size:
             kernel[py, px] += 1.0
     total = float(np.sum(kernel))
@@ -209,7 +209,7 @@ def deblur_combat_frames(
             out_f32 = est.permute(0, 2, 3, 1).cpu().numpy().astype(np.float32)
     else:
         # FFT Wiener + iterative residual sharpening fallback on CPU
-        t, h, w, c = f32.shape
+        _t, h, w, c = f32.shape
         psf_pad = np.zeros((h, w), dtype=np.float32)
         kh, kw = psf.shape
         ph, pw = min(h, kh), min(w, kw)
@@ -226,9 +226,7 @@ def deblur_combat_frames(
 
     sharp_after = _mean_laplacian_variance(out_f32)
     gain = float(sharp_after / max(sharp_before, 1e-8)) if sharp_before > 0.0 else 1.0
-    out_frames = (
-        np.clip(np.round(out_f32 * 255.0), 0, 255).astype(np.uint8) if is_u8 else out_f32
-    )
+    out_frames = np.clip(np.round(out_f32 * 255.0), 0, 255).astype(np.uint8) if is_u8 else out_f32
     return DeblurResult(
         frames=out_frames,
         sharpness_before=sharp_before,
@@ -339,7 +337,9 @@ def _resample_se3_subframes(
         i0 = max(0, i1 - 1)
         i1 = min(len(timestamps) - 1, i1)
         denom = max(float(timestamps[i1] - timestamps[i0]), 1e-8)
-        alpha = max(0.0, min(1.0, (float(t_sec) - float(timestamps[i0])) / denom)) if i1 != i0 else 0.0
+        alpha = (
+            max(0.0, min(1.0, (float(t_sec) - float(timestamps[i0])) / denom)) if i1 != i0 else 0.0
+        )
         q0 = quats_wxyz[i0].astype(np.float64)
         q1 = quats_wxyz[i1].astype(np.float64)
         if float(np.dot(q0, q1)) < 0.0:
@@ -376,9 +376,7 @@ def estimate_multi_weapon_6dof(
     selected: tuple[WeaponKind, ...] = (
         tuple(weapon_kinds)
         if weapon_kinds is not None
-        else tuple(
-            k for k in SUPPORTED_WEAPON_KINDS if k in weapon_keypoints
-        )
+        else tuple(k for k in SUPPORTED_WEAPON_KINDS if k in weapon_keypoints)
     )
     if not selected:
         raise ContractValidationError(
@@ -444,7 +442,9 @@ def estimate_multi_weapon_6dof(
         pos_deltas = np.linalg.norm(np.diff(poses[:, :3, 3], axis=0), axis=1)
         max_pos_jump = float(np.max(pos_deltas)) if pos_deltas.size else 0.0
         # Also validate raw inter-frame jump to reject corrupted tracking jumps cleanly
-        raw_jump = float(np.max(np.linalg.norm(np.diff(hilt, axis=0), axis=1))) if t_count > 1 else 0.0
+        raw_jump = (
+            float(np.max(np.linalg.norm(np.diff(hilt, axis=0), axis=1))) if t_count > 1 else 0.0
+        )
         if raw_jump > float(max_jump_m):
             raise ContractValidationError(
                 f"Tracking jump {raw_jump:.3f} m exceeds continuity threshold {max_jump_m} m for '{kind}'.",
@@ -459,10 +459,7 @@ def estimate_multi_weapon_6dof(
         max_ang_jump = max(ang_deltas) if ang_deltas else 0.0
         dt_sub = float(target_times[1] - target_times[0]) if n_sub > 1 else (1.0 / safe_fps)
         tip_sub = np.stack(
-            [
-                np.interp(target_times, timestamps, tip[:, ax])
-                for ax in range(3)
-            ],
+            [np.interp(target_times, timestamps, tip[:, ax]) for ax in range(3)],
             axis=1,
         )
         tip_speeds = (

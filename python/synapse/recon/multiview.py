@@ -401,10 +401,7 @@ class MultiViewInitializer:
             # (foreground object usually occupies < 50% of image).
             bright_frac = np.mean(mask_bright)
             if 0.05 < bright_frac < 0.95:
-                if bright_frac < 0.5:
-                    mask = mask_bright
-                else:
-                    mask = mask_dark
+                mask = mask_bright if bright_frac < 0.5 else mask_dark
             else:
                 # Nearly uniform — Otsu cannot separate.
                 # Try cross-frame variance if available.
@@ -483,7 +480,8 @@ class MultiViewInitializer:
         # directions from the centroid are zero or near-zero.  Instead, we use
         # the camera's forward (Z-axis) direction from the rotation matrix.
         view_dirs = np.array(
-            [c.rotation_matrix[2, :] for c in cameras], dtype=np.float64,
+            [c.rotation_matrix[2, :] for c in cameras],
+            dtype=np.float64,
         )
         view_norms = np.linalg.norm(view_dirs, axis=1, keepdims=True)
         view_norms = np.clip(view_norms, 1e-12, None)
@@ -695,11 +693,14 @@ class MultiViewInitializer:
             # Simple 6-connected flood fill from surface-inside to unobserved
             unobserved = ~observed
             fill_mask = np.zeros_like(unobserved)
+
             # Seed: unobserved voxels adjacent to observed-inside voxels.
             # Use slicing instead of np.roll to avoid wrap-around leakage
             # across opposite volume boundaries.
             def _shift_no_wrap(
-                arr: np.ndarray, direction: int, axis: int,
+                arr: np.ndarray,
+                direction: int,
+                axis: int,
             ) -> np.ndarray:
                 """Shift array along axis without wrapping (fill with False)."""
                 result = np.zeros_like(arr)
@@ -759,7 +760,10 @@ class MultiViewInitializer:
                 # Our volume is stored as (nx, ny, nz), so transpose axes.
                 tsdf_zyx = np.ascontiguousarray(np.transpose(tsdf, (2, 1, 0)))
                 mc_result = _cg.marching_cubes(
-                    tsdf_zyx, 0.0, effective_voxel, mc_origin.tolist(),
+                    tsdf_zyx,
+                    0.0,
+                    effective_voxel,
+                    mc_origin.tolist(),
                 )
                 # C++ binding returns dict {"vertices": ..., "faces": ...}
                 if isinstance(mc_result, dict):
@@ -894,7 +898,10 @@ class MultiViewInitializer:
                 # C++ marching_cubes expects Z-major layout (nz, ny, nx).
                 sdf_zyx = np.ascontiguousarray(np.transpose(sdf, (2, 1, 0)))
                 mc_result = _cg_hull.marching_cubes(
-                    sdf_zyx, 0.0, effective_voxel, mc_origin.tolist(),
+                    sdf_zyx,
+                    0.0,
+                    effective_voxel,
+                    mc_origin.tolist(),
                 )
                 if isinstance(mc_result, dict):
                     verts = np.asarray(mc_result["vertices"], dtype=np.float32)
@@ -937,16 +944,14 @@ def _laplacian_sharpness(frame: np.ndarray) -> float:
     gray = (
         0.299 * arr[..., 0] + 0.587 * arr[..., 1] + 0.114 * arr[..., 2]
         if arr.ndim == 3 and arr.shape[-1] >= 3
-        else arr[..., 0] if arr.ndim == 3 else arr
+        else arr[..., 0]
+        if arr.ndim == 3
+        else arr
     )
     if gray.shape[0] < 3 or gray.shape[1] < 3:
         return 0.0
     lap = (
-        gray[:-2, 1:-1]
-        + gray[2:, 1:-1]
-        + gray[1:-1, :-2]
-        + gray[1:-1, 2:]
-        - 4.0 * gray[1:-1, 1:-1]
+        gray[:-2, 1:-1] + gray[2:, 1:-1] + gray[1:-1, :-2] + gray[1:-1, 2:] - 4.0 * gray[1:-1, 1:-1]
     )
     return float(np.var(lap))
 
@@ -972,7 +977,9 @@ def select_adaptive_keyframes(
     if num_frames <= k:
         return list(range(num_frames))
 
-    sharpness = np.array([_laplacian_sharpness(arr[i]) for i in range(num_frames)], dtype=np.float64)
+    sharpness = np.array(
+        [_laplacian_sharpness(arr[i]) for i in range(num_frames)], dtype=np.float64
+    )
     s_max = float(np.max(sharpness))
     sharp_norm = sharpness / max(s_max, 1e-12)
 
@@ -994,7 +1001,10 @@ def select_adaptive_keyframes(
             if idx in selected:
                 continue
             if view_dirs is not None:
-                dots = [float(np.clip(np.dot(view_dirs[idx], view_dirs[s]), -1.0, 1.0)) for s in selected]
+                dots = [
+                    float(np.clip(np.dot(view_dirs[idx], view_dirs[s]), -1.0, 1.0))
+                    for s in selected
+                ]
                 min_ang_deg = min(float(np.degrees(np.arccos(d))) for d in dots)
                 coverage_bonus = min(min_ang_deg / max(min_baseline_deg, 1.0), 2.0)
             else:
@@ -1083,7 +1093,7 @@ class _FoundaryGen3DAdapter:
         if self._client is not None:
             resp = self._client.infer(
                 self.service_name,
-                inputs={"num_views": int(len(keyframes)), "prompts": prompts or []},
+                inputs={"num_views": len(keyframes), "prompts": prompts or []},
             )
             out = getattr(resp, "outputs", {})
             if isinstance(out, dict) and "vertices" in out and "faces" in out:

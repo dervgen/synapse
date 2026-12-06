@@ -268,7 +268,7 @@ def _extract_rois_nms(
         candidates.append(
             {
                 "roi_id": comp_id,
-                "center_uv": (int(round(center_x)), int(round(center_y))),
+                "center_uv": (round(center_x), round(center_y)),
                 "bounding_radius_px": bounding_radius,
                 "mean_severity": mean_sev,
                 "pixel_count": pixel_count,
@@ -404,10 +404,7 @@ def plan_macro_camera_for_roi(
     )
     n_avg = local_normals.mean(axis=0).astype(np.float64)
     n_len = np.linalg.norm(n_avg)
-    if n_len < 1e-8:
-        n_avg = np.array([0.0, 0.0, 1.0], dtype=np.float64)
-    else:
-        n_avg = n_avg / n_len
+    n_avg = np.array([0.0, 0.0, 1.0], dtype=np.float64) if n_len < 1e-08 else n_avg / n_len
 
     # Estimate 3D defect radius
     r_px = roi.get("bounding_radius_px", 16.0)

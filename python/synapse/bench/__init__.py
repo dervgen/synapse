@@ -89,15 +89,15 @@ from synapse.render_core.rasterizer import (
 )
 
 __all__ = [
+    "ALLOWED_EXTERNAL_LICENSES",
     "CROSS_CONDITIONS",
     "RENDERING_CONDITION_FACTORS",
     "SINGLE_FACTOR_CONDITIONS",
-    "ALLOWED_EXTERNAL_LICENSES",
+    "TRACK_DEFINITIONS",
     "Asset",
     "AssetEntry",
     "AssetRegistry",
     "AssetSource",
-    "ExternalDatasetSpec",
     "CameraTrajectoryType",
     "ConditionLevel",
     "Conditions",
@@ -106,6 +106,7 @@ __all__ = [
     "DomainRandomizationConfig",
     "DomainRandomizer",
     "ExpectedMetrics",
+    "ExternalDatasetSpec",
     "FourTrackComparisonReport",
     "InspectionBundleManifest",
     "MeshData",
@@ -118,7 +119,6 @@ __all__ = [
     "ScenarioTier",
     "SoftwareRasterizer",
     "SourceEntry",
-    "TRACK_DEFINITIONS",
     "TrackScore",
     "aggregate_four_track_scores",
     "colorize_depth",

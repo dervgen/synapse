@@ -242,7 +242,9 @@ def test_pr136_06_morph_subv_parity_toksvig_trellis_merge_foot_ik_and_neg13606(
 
     # 3. Multi-SubMesh GLB with 65-bone + ARKit52 morph targets: every primitive morph count == subV
     prim = aether_geo.create_primitive_mesh("sphere", radius=0.45)
-    verts = np.asarray(prim["vertices"], dtype=np.float64) * np.array([0.8, 1.8, 0.6]) + np.array([0.0, 0.85, 0.0])
+    verts = np.asarray(prim["vertices"], dtype=np.float64) * np.array([0.8, 1.8, 0.6]) + np.array(
+        [0.0, 0.85, 0.0]
+    )
     faces = np.asarray(prim["faces"], dtype=np.int32)
     norms = np.asarray(prim["normals"], dtype=np.float64)
     uvs = np.asarray(prim["uvs"], dtype=np.float64)
@@ -265,11 +267,23 @@ def test_pr136_06_morph_subv_parity_toksvig_trellis_merge_foot_ik_and_neg13606(
     h, w = 16, 16
     lmap = np.full((h, w), 5, dtype=np.int64)
     vp = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, -0.85, 0, 1]
-    views = [{"width": w, "height": h, "view_proj": vp, "camera_origin": [0.0, 0.85, 2.0], "label_map": lmap}]
-    rois = [{"label": "brooch", "bbox": [6.0, 6.0, 10.0, 10.0], "score": 0.92, "short_side_px": 4.0}]
+    views = [
+        {
+            "width": w,
+            "height": h,
+            "view_proj": vp,
+            "camera_origin": [0.0, 0.85, 2.0],
+            "label_map": lmap,
+        }
+    ]
+    rois = [
+        {"label": "brooch", "bbox": [6.0, 6.0, 10.0, 10.0], "score": 0.92, "short_side_px": 4.0}
+    ]
 
     brooch_mesh = {
-        "vertices": np.array([[0.0, 1.2, 0.25], [0.02, 1.2, 0.25], [0.01, 1.22, 0.25]], dtype=np.float64),
+        "vertices": np.array(
+            [[0.0, 1.2, 0.25], [0.02, 1.2, 0.25], [0.01, 1.22, 0.25]], dtype=np.float64
+        ),
         "faces": np.array([[0, 1, 2]], dtype=np.int32),
         "normals": np.array([[0.0, 0.0, 1.0], [0.0, 0.0, 1.0], [0.0, 0.0, 1.0]], dtype=np.float64),
         "uvs": np.array([[0.0, 0.0], [1.0, 0.0], [0.5, 1.0]], dtype=np.float64),
@@ -287,7 +301,9 @@ def test_pr136_06_morph_subv_parity_toksvig_trellis_merge_foot_ik_and_neg13606(
     )
     assert any(sm["name"] == "brooch" for sm in decomp["submeshes"])
     assert all(m["toksvig_variance"] > 0.0 for m in decomp["materials"])
-    assert all("wrinkleTensionWeight" in m and m["wrinkleTensionWeight"] > 0.0 for m in decomp["materials"])
+    assert all(
+        "wrinkleTensionWeight" in m and m["wrinkleTensionWeight"] > 0.0 for m in decomp["materials"]
+    )
 
     # 5. NEG-136-06: push_out_shell_layers failure and trellis_fn exception MUST propagate (zero silent pass)
     with pytest.raises(RuntimeError, match="trellis boom"):

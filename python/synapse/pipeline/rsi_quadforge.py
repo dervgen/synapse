@@ -89,7 +89,10 @@ def validate_heterogeneous_judges(
     current_round_id: int,
 ) -> None:
     """Enforce ``ADR-106-04`` / ``NEG-106-08``: frozen previous-round heterogeneous dual judges."""
-    if primary.trained_round_id >= current_round_id or secondary.trained_round_id >= current_round_id:
+    if (
+        primary.trained_round_id >= current_round_id
+        or secondary.trained_round_id >= current_round_id
+    ):
         raise ContractValidationError(
             f"ADR-106-04 violation: RSI Round {current_round_id} must be judged by frozen "
             f"prior-round critics (< {current_round_id}), got primary={primary.trained_round_id}, "
@@ -168,7 +171,9 @@ def run_quadforge_rsi_round(
                 track_counts[bucket] += 1
 
     # Step 4: Anchor mix computation across accepted SFT pool (plus report check)
-    anchor_in_pool = sum(1 for c in candidates if c.is_anchor_sample and c.sample_id in set(accepted))
+    anchor_in_pool = sum(
+        1 for c in candidates if c.is_anchor_sample and c.sample_id in set(accepted)
+    )
     pool_anchor_ratio = (
         round(anchor_in_pool / len(accepted), 6) if accepted else candidate_report.anchor_mix_ratio
     )

@@ -75,8 +75,13 @@ def test_bundle_worker_split_reexports_and_line_budget() -> None:
     assert bundle_worker.ClosureType is manifest.ClosureType
     assert bundle_worker._compute_sha256 is sandbox._compute_sha256
     assert bundle_worker._check_ancestor_symlinks is sandbox._check_ancestor_symlinks
-    assert bundle_worker._extract_manifest_traceboard_param is sandbox._extract_manifest_traceboard_param
-    assert bundle_worker._validate_manifest_traceboard_dir is sandbox._validate_manifest_traceboard_dir
+    assert (
+        bundle_worker._extract_manifest_traceboard_param
+        is sandbox._extract_manifest_traceboard_param
+    )
+    assert (
+        bundle_worker._validate_manifest_traceboard_dir is sandbox._validate_manifest_traceboard_dir
+    )
 
     pipeline_dir = REPO_ROOT / "python" / "synapse" / "pipeline"
     for rel, max_lines in (

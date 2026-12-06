@@ -20,7 +20,9 @@ from dervgen_serving.postprocess import (
 class _StubNativeGeoBackend:
     """In-memory test double matching the compiled aether_geo cp312 API contract."""
 
-    def repair_manifold_for_print(self, v: Any, f: Any, weld_epsilon_mm: float = 0.01) -> dict[str, Any]:
+    def repair_manifold_for_print(
+        self, v: Any, f: Any, weld_epsilon_mm: float = 0.01
+    ) -> dict[str, Any]:
         return {
             "vertices": v,
             "faces": f,
@@ -29,7 +31,9 @@ class _StubNativeGeoBackend:
             "non_manifold_edges": 0,
         }
 
-    def remesh_quad_dominant(self, v: Any, f: Any, target_quads: int = 15000, feature_angle_deg: float = 35.0) -> dict[str, Any]:
+    def remesh_quad_dominant(
+        self, v: Any, f: Any, target_quads: int = 15000, feature_angle_deg: float = 35.0
+    ) -> dict[str, Any]:
         return {
             "vertices": v,
             "faces": f,
@@ -46,7 +50,9 @@ class _StubNativeGeoBackend:
             "is_watertight": True,
         }
 
-    def export_mesh_multi_format(self, path: str, v: Any, f: Any, require_watertight_stl: bool = False) -> None:
+    def export_mesh_multi_format(
+        self, path: str, v: Any, f: Any, require_watertight_stl: bool = False
+    ) -> None:
         Path(path).write_bytes(b"OK:" + Path(path).suffix.encode("ascii"))
 
 
@@ -72,9 +78,10 @@ class TestPostprocessAndSmoke(unittest.TestCase):
     def test_postprocess_rejects_non_finite_mesh(self) -> None:
         verts = np.array([[np.nan, 0, 0], [1, 0, 0], [0, 1, 0]], dtype=np.float32)
         faces = np.array([[0, 1, 2]], dtype=np.int32)
-        with tempfile.TemporaryDirectory() as tmp:
-            with pytest.raises(ValueError):
-                postprocess_and_export_mesh(verts, faces, Path(tmp), "bad", backend=_StubNativeGeoBackend())
+        with tempfile.TemporaryDirectory() as tmp, pytest.raises(ValueError):
+            postprocess_and_export_mesh(
+                verts, faces, Path(tmp), "bad", backend=_StubNativeGeoBackend()
+            )
 
     def test_multi_model_smoke_script_t4_rotation(self) -> None:
         script_path = Path(__file__).resolve().parents[1] / "scripts" / "run_multi_model_smoke.py"

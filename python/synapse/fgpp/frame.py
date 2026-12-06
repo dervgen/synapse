@@ -699,7 +699,7 @@ class FGPPSequence:
                     )
                 view_row = col_flat.reshape((4, 4)).T
 
-                _validate_view_matrix_so3(view_row, fr.get('frame_index', '?'))
+                _validate_view_matrix_so3(view_row, fr.get("frame_index", "?"))
 
                 cam.view_matrix = view_row
                 cam.world_matrix = np.linalg.inv(view_row)

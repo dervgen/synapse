@@ -100,7 +100,11 @@ def load_mesh(name_or_path: str, normalize: bool = True) -> MeshData:
             native = native_load_mesh(path, format_hint=ext)
         except (RuntimeError, ValueError, TypeError):
             native = None
-        if native is not None and len(native.get("vertices", ())) > 0 and len(native.get("faces", ())) > 0:
+        if (
+            native is not None
+            and len(native.get("vertices", ())) > 0
+            and len(native.get("faces", ())) > 0
+        ):
             from synapse.render_core.mesh import mesh_data_from_native
 
             mesh = mesh_data_from_native(path.stem, native)
@@ -122,7 +126,7 @@ def load_mesh(name_or_path: str, normalize: bool = True) -> MeshData:
     if hasattr(scene_or_mesh, "vertices"):
         geom: Any = scene_or_mesh
     else:
-        geom = list(scene_or_mesh.geometry.values())[0]
+        geom = next(iter(scene_or_mesh.geometry.values()))
 
     mesh = MeshData(
         name=path.stem,

@@ -127,9 +127,7 @@ def _build_articulated_mjcf(
 
         if is_root:
             pos = p0[j_idx]
-            lines.append(
-                f'{pad}<body name="{bname}" pos="{pos[0]:.5f} {pos[1]:.5f} {pos[2]:.5f}">'
-            )
+            lines.append(f'{pad}<body name="{bname}" pos="{pos[0]:.5f} {pos[1]:.5f} {pos[2]:.5f}">')
             lines.append(f'{pad}  <joint type="free" name="{bname}_free"/>')
             lines.append(
                 f'{pad}  <inertial pos="0 0 0" mass="{mass:.3f}" '
@@ -325,7 +323,11 @@ class MuJoCoPhysicsEvaluator:
         mean_qacc_rms = float(np.mean(qacc_rms_vals)) if qacc_rms_vals else 0.0
         final_qacc_norm = qacc_norms[-1] if qacc_norms else 0.0
         max_com_drift = float(max(com_drifts)) if com_drifts else 0.0
-        if not (math.isfinite(final_qacc_norm) and math.isfinite(mean_qacc_norm) and math.isfinite(max_com_drift)):
+        if not (
+            math.isfinite(final_qacc_norm)
+            and math.isfinite(mean_qacc_norm)
+            and math.isfinite(max_com_drift)
+        ):
             raise PhysicsSolverError(
                 "MuJoCo final dynamic residual is non-finite.",
                 agent_fix_hint="Verify initial contact clearances.",

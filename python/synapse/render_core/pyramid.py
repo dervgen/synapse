@@ -82,7 +82,7 @@ def separable_gaussian(
         pass
 
     # Pure NumPy separable convolution.
-    radius = max(int(round(3.0 * sigma)), 1)
+    radius = max(round(3.0 * sigma), 1)
     kernel = gaussian_kernel_1d(sigma, radius)
 
     def _convolve_axis(arr: np.ndarray, axis: int) -> np.ndarray:
@@ -164,14 +164,22 @@ def upsample2x(
     if img.ndim == 2:
         rf_2d = rf[:, np.newaxis]
         cf_2d = cf[np.newaxis, :]
-        top = (1.0 - cf_2d) * img_f[r0[:, None], c0[None, :]] + cf_2d * img_f[r0[:, None], c1[None, :]]
-        bottom = (1.0 - cf_2d) * img_f[r1[:, None], c0[None, :]] + cf_2d * img_f[r1[:, None], c1[None, :]]
+        top = (1.0 - cf_2d) * img_f[r0[:, None], c0[None, :]] + cf_2d * img_f[
+            r0[:, None], c1[None, :]
+        ]
+        bottom = (1.0 - cf_2d) * img_f[r1[:, None], c0[None, :]] + cf_2d * img_f[
+            r1[:, None], c1[None, :]
+        ]
         out = (1.0 - rf_2d) * top + rf_2d * bottom
     else:
         rf_3d = rf[:, np.newaxis, np.newaxis]
         cf_3d = cf[np.newaxis, :, np.newaxis]
-        top = (1.0 - cf_3d) * img_f[r0[:, None], c0[None, :], :] + cf_3d * img_f[r0[:, None], c1[None, :], :]
-        bottom = (1.0 - cf_3d) * img_f[r1[:, None], c0[None, :], :] + cf_3d * img_f[r1[:, None], c1[None, :], :]
+        top = (1.0 - cf_3d) * img_f[r0[:, None], c0[None, :], :] + cf_3d * img_f[
+            r0[:, None], c1[None, :], :
+        ]
+        bottom = (1.0 - cf_3d) * img_f[r1[:, None], c0[None, :], :] + cf_3d * img_f[
+            r1[:, None], c1[None, :], :
+        ]
         out = (1.0 - rf_3d) * top + rf_3d * bottom
 
     if np.issubdtype(orig_dtype, np.integer):

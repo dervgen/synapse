@@ -258,7 +258,8 @@ def handle_lora_train(
         step, final_loss = run_lora_shard_training(trainer, model, shard_paths, config.max_steps)
         trainer.flush_gradients(model)
         weights_path = trainer.export_checkpoint(
-            model, output_dir / "adapter_model.safetensors",
+            model,
+            output_dir / "adapter_model.safetensors",
         )
 
     return {

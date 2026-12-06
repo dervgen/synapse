@@ -48,10 +48,16 @@ def _normalize_batch_rgb(img_a: np.ndarray, img_b: np.ndarray) -> tuple[np.ndarr
     return a, b
 
 
-def _extract_hog_spatial_descriptor(img: np.ndarray, grid_levels: tuple[int, ...] = (4, 8)) -> np.ndarray:
+def _extract_hog_spatial_descriptor(
+    img: np.ndarray, grid_levels: tuple[int, ...] = (4, 8)
+) -> np.ndarray:
     """Compute a deterministic L2-normalized multi-scale HOG + color descriptor."""
     h, w, c = img.shape
-    luma = 0.2126 * img[..., 0] + 0.7152 * img[..., 1] + 0.0722 * img[..., 2] if c >= 3 else img[..., 0]
+    luma = (
+        0.2126 * img[..., 0] + 0.7152 * img[..., 1] + 0.0722 * img[..., 2]
+        if c >= 3
+        else img[..., 0]
+    )
 
     # Spatial image gradients
     gx = np.zeros_like(luma)
@@ -179,9 +185,7 @@ def lpips_vgg(
     multi-scale gradient perceptual metric :func:`synapse.metrics.image_quality.lpips`.
     """
     if backend not in ("auto", "proxy", "vgg"):
-        raise ValueError(
-            f"Unsupported backend {backend!r}; expected 'auto', 'proxy', or 'vgg'."
-        )
+        raise ValueError(f"Unsupported backend {backend!r}; expected 'auto', 'proxy', or 'vgg'.")
 
     if backend == "vgg":
         from synapse.errors import BackendUnavailableError
@@ -295,9 +299,7 @@ def identity_embedding_sim(
     ``BackendUnavailableError`` if unavailable).
     """
     if backend not in ("auto", "proxy", "dinov2"):
-        raise ValueError(
-            f"Unsupported backend {backend!r}; expected 'auto', 'proxy', or 'dinov2'."
-        )
+        raise ValueError(f"Unsupported backend {backend!r}; expected 'auto', 'proxy', or 'dinov2'.")
 
     if backend == "dinov2":
         raw_sim = dino_cosine_sim(img_a, img_b, backend="dinov2")

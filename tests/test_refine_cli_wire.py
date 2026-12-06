@@ -194,7 +194,7 @@ def test_method_map_all_five() -> None:
         "UNCERTAINTY_WEIGHTED": FusionMethod.UNCERTAINTY_WEIGHTED,
         "POISSON_GRADIENT": FusionMethod.POISSON_GRADIENT,
     }
-    assert _METHOD_MAP == expected
+    assert expected == _METHOD_MAP
 
 
 # -------------------------------------------------------------------

@@ -122,7 +122,9 @@ class LoRAPatchHook:
                     b_dim, l_dim, _ = lora_contrib.shape
                     # Check if m is a 3D video-space mask [T, Hm, Wm]
                     # (skip when already shaped as token mask [1/B, L, 1])
-                    if m.dim() == 3 and not (m.shape[1] == l_dim and m.shape[2] == 1 and m.shape[0] in (1, b_dim)):
+                    if m.dim() == 3 and not (
+                        m.shape[1] == l_dim and m.shape[2] == 1 and m.shape[0] in (1, b_dim)
+                    ):
                         t_m, h_m, w_m = m.shape
                         tau = (t_m - 1) // 4 + 1
                         h16 = max(h_m // 2, 1)

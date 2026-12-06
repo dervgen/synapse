@@ -190,8 +190,12 @@ def _append_morph_accessors_for_primitive(
         )
         acc_idx = len(accessors)
         slice_k = sub_deltas[k]
-        min_v = [float(x) for x in np.min(slice_k, axis=0).tolist()] if sub_v > 0 else [0.0, 0.0, 0.0]
-        max_v = [float(x) for x in np.max(slice_k, axis=0).tolist()] if sub_v > 0 else [0.0, 0.0, 0.0]
+        min_v = (
+            [float(x) for x in np.min(slice_k, axis=0).tolist()] if sub_v > 0 else [0.0, 0.0, 0.0]
+        )
+        max_v = (
+            [float(x) for x in np.max(slice_k, axis=0).tolist()] if sub_v > 0 else [0.0, 0.0, 0.0]
+        )
         accessors.append(
             {
                 "bufferView": bv_idx,
@@ -296,7 +300,11 @@ def _check_primitive_morph_count_match(
     if pos_idx is None:
         return False
     pos_count = int(accessors[int(pos_idx)].get("count", -1))
-    return all(int(accessors[int(t["POSITION"])].get("count", -2)) == pos_count for t in targets if "POSITION" in t)
+    return all(
+        int(accessors[int(t["POSITION"])].get("count", -2)) == pos_count
+        for t in targets
+        if "POSITION" in t
+    )
 
 
 def inspect_glb_summary(glb_path: Path) -> dict[str, Any]:

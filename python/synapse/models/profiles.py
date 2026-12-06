@@ -235,19 +235,19 @@ ARKIT52_NAMES: tuple[str, ...] = (
 
 # 15-class HumanApparelParser taxonomy (RFC 0093 DESIGN-0093-01 section 2.1)
 WEARABLE_PART_LABELS: tuple[str, ...] = (
-    "background",       # 0
-    "body_skin",        # 1
-    "hair_scalp",       # 2
-    "hair_accessory",   # 3
-    "apparel_inner",    # 4
-    "apparel_mid",      # 5
-    "apparel_outer",    # 6
-    "hosiery",          # 7
-    "footwear",         # 8
-    "necklace",         # 9
-    "bracelet",         # 10
-    "anklet",           # 11
-    "brooch",           # 12
+    "background",  # 0
+    "body_skin",  # 1
+    "hair_scalp",  # 2
+    "hair_accessory",  # 3
+    "apparel_inner",  # 4
+    "apparel_mid",  # 5
+    "apparel_outer",  # 6
+    "hosiery",  # 7
+    "footwear",  # 8
+    "necklace",  # 9
+    "bracelet",  # 10
+    "anklet",  # 11
+    "brooch",  # 12
     "earring_or_ring",  # 13
-    "gloves",           # 14
+    "gloves",  # 14
 )

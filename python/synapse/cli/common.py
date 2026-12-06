@@ -26,26 +26,26 @@ from synapse.errors import (
 from synapse.telemetry import TraceContext
 
 __all__ = [
-    "argparse",
-    "json",
-    "os",
-    "sys",
-    "Path",
     "Any",
-    "Literal",
     "AssetNotFoundError",
     "BackendUnavailableError",
     "ContractValidationError",
     "ExitCode",
+    "Literal",
     "NotImplementedStageError",
+    "Path",
     "QualityGateError",
+    "SynapseArgumentParser",
     "SynapseError",
     "TraceContext",
-    "SynapseArgumentParser",
+    "_run_with_json_mode",
     "add_traceboard_args",
+    "argparse",
     "get_common_parent_parser",
     "get_json_parent_parser",
-    "_run_with_json_mode",
+    "json",
+    "os",
+    "sys",
 ]
 
 
