@@ -84,3 +84,31 @@ def test_fulgur_render_command_protocol() -> None:
     assert "--require-rhi" in cmd
     assert "--camera-path-json" in cmd
     assert "--override-material" in cmd and "clay_matte_d65" in cmd
+
+
+def test_humanoid_framing_has_zero_border_clipping_and_torus_is_welded() -> None:
+    # Tall 1.75 m humanoid must fit inside studio frame with zero top/bottom silhouette clipping
+    hv, hf = generate_recon_bench_procedural_mesh("humanoid_53", metric_height_m=1.75)
+    bmin, bmax = hv.min(axis=0), hv.max(axis=0)
+    mid = 0.5 * (bmin + bmax)
+    ctr = (float(mid[0]), float(mid[1]), float(mid[2]))
+    rad = float(np.linalg.norm(bmax - bmin) * 0.5)
+    rig = build_camera_rig(
+        "rig_8v_studio", bbox_center=ctr, bsphere_radius=rad, width=128, height=128
+    )
+    views = render_whitebox_views_software(hv, hf, rig, shading_mode="clay_matte")
+    for vw in views:
+        assert not np.any(vw.mask[0, :]), f"Top border clipped on view {vw.name}"
+        assert not np.any(vw.mask[-1, :]), f"Bottom border clipped on view {vw.name}"
+        assert not np.any(vw.mask[:, 0]), f"Left border clipped on view {vw.name}"
+        assert not np.any(vw.mask[:, -1]), f"Right border clipped on view {vw.name}"
+
+    # Welded torus must keep every edge shared by exactly 2 faces (aether_geo vs Python parity)
+    tv, tf = generate_recon_bench_procedural_mesh("torus_genus1", metric_height_m=1.0)
+    e01 = np.sort(tf[:, [0, 1]], axis=1)
+    e12 = np.sort(tf[:, [1, 2]], axis=1)
+    e20 = np.sort(tf[:, [2, 0]], axis=1)
+    edges = np.vstack([e01, e12, e20])
+    keys = edges[:, 0].astype(np.int64) * len(tv) + edges[:, 1].astype(np.int64)
+    _, counts = np.unique(keys, return_counts=True)
+    assert np.all(counts == 2)
