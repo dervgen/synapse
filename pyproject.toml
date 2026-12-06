@@ -57,9 +57,6 @@ invrender = [
     "mitsuba>=3.5.0",
     "drjit>=0.4.5",
 ]
-jit = [
-    "numba>=0.58.0",
-]
 train = [
     "safetensors>=0.4.0",
     "pyyaml>=6.0",
@@ -75,7 +72,7 @@ geo = [
     "aether-py>=0.9.1",
 ]
 full = [
-    "synapse[image,metrics,gpu,mesh,invrender,jit,train,traceboard,physics,geo,dev]",
+    "synapse[image,metrics,gpu,mesh,invrender,train,traceboard,physics,geo,dev]",
 ]
 
 [project.scripts]

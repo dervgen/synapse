@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# EXCEPTION: Python-First Policy — reason: Google Colab Linux VS Code tunnel bootstrap executed via !bash in notebook shell
 # ==============================================================================
 # DervGen Workspace: Visual Studio Code Tunnel Setup for Google Colab
 # Connect directly from your local desktop VS Code / Antigravity to Colab GPU!

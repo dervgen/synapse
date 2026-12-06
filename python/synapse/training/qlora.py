@@ -277,6 +277,71 @@ def _get_qlora_linear_class() -> type:
     return _qlora_linear_cls
 
 
+def _try_create_bnb_qlora_linear(
+    orig: Any,
+    rank: int,
+    alpha: float,
+    *,
+    quantization_bits: int = 4,
+) -> Any | None:
+    """Delegate 4-bit NF4 base storage to ``bitsandbytes.nn.Linear4bit`` on CUDA when installed."""
+    if quantization_bits != 4 or not has_bitsandbytes():
+        return None
+    if not getattr(orig.weight, "is_cuda", False):
+        return None
+    try:
+        import importlib
+
+        import torch
+
+        bnb_nn = importlib.import_module("bitsandbytes.nn")
+        linear4bit_cls = getattr(bnb_nn, "Linear4bit", None)
+        if linear4bit_cls is None:
+            return None
+
+        class _BnbQLoRALinear(torch.nn.Module):
+            is_qlora_linear: bool = True
+
+            def __init__(self) -> None:
+                super().__init__()
+                self.in_features = int(orig.in_features)
+                self.out_features = int(orig.out_features)
+                self.rank = int(rank)
+                self.alpha = float(alpha)
+                self.quantization_bits = 4
+                self.lora_enabled: bool = True
+                self.uses_bitsandbytes: bool = True
+                self.base_layer = linear4bit_cls(
+                    self.in_features,
+                    self.out_features,
+                    bias=orig.bias is not None,
+                    compute_dtype=orig.weight.dtype,
+                    quant_type="nf4",
+                )
+                self.base_layer.load_state_dict(orig.state_dict(), strict=False)
+                self.base_layer = self.base_layer.to(orig.weight.device)
+                for p in self.base_layer.parameters():
+                    p.requires_grad = False
+                self.lora_A = torch.nn.Parameter(
+                    torch.randn(self.rank, self.in_features, device=orig.weight.device, dtype=torch.float32) * 0.01
+                )
+                self.lora_B = torch.nn.Parameter(
+                    torch.zeros(self.out_features, self.rank, device=orig.weight.device, dtype=torch.float32)
+                )
+
+            def forward(self, x: Any) -> Any:
+                base = self.base_layer(x)
+                if not self.lora_enabled:
+                    return base
+                x_f32 = x.to(dtype=torch.float32)
+                lora_out = (x_f32 @ self.lora_A.T @ self.lora_B.T) * (self.alpha / self.rank)
+                return base + lora_out.to(dtype=base.dtype)
+
+        return _BnbQLoRALinear()
+    except Exception:
+        return None
+
+
 def create_qlora_linear(
     orig: Any,
     rank: int,
@@ -284,8 +349,18 @@ def create_qlora_linear(
     *,
     block_size: int = 64,
     quantization_bits: int = 4,
+    prefer_bitsandbytes: bool = True,
 ) -> Any:
-    """Wrap an existing ``torch.nn.Linear`` in a :class:`QLoRALinear` adapter."""
+    """Wrap an existing ``torch.nn.Linear`` in a QLoRA adapter (fused bnb on CUDA or pure-PyTorch NF4)."""
+    if prefer_bitsandbytes:
+        bnb_mod = _try_create_bnb_qlora_linear(
+            orig,
+            rank=rank,
+            alpha=alpha,
+            quantization_bits=quantization_bits,
+        )
+        if bnb_mod is not None:
+            return bnb_mod
     cls = _get_qlora_linear_class()
     return cls(
         orig,

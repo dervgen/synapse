@@ -9,14 +9,14 @@
   - 输入端：`fulgur`（Track B）与 `caelum-core`（Track A）导出多通道 OpenEXR + `metadata.json`。
   - 调度与上层：`render-farm` (Go) 通过 `JobBundle` 调度 `foundary` 容器内无状态 CLI Worker（承接 `film-studio` / `grand-studio` 创作任务）；`grand-studio` / `*forge` 桌面端严禁直接内嵌重型 PyTorch 环境。
 - **四条绝对红线**：
-  1. **非服务端 (`R-OPS-04`)**：严禁常驻 HTTP/WebSocket 微服务、数据库连接池或任务队列守护进程，仅作纯 SDK + 单次退出 CLI Worker。
+  1. **非服务端 (`R-GO-01` / `R-OPS-04`)**：`synapse` 主包严禁常驻 HTTP/WebSocket 业务微服务、数据库连接池或任务队列守护进程，仅作纯 SDK + 单次退出 CLI Worker；同仓子包 `python/dervgen_serving/`（`v0.2.0`，`RFC 0093 / 0099`）仅作为受控于 Go `foundary` 的单卡 GPU 推理侧车（`127.0.0.1:8080`，`VRAMBudgetManager` LRU，严禁业务 BFF/数据库），且单向依赖 `synapse`。
   2. **FGPP 契约零漂移**：15 通道名、米制 `CameraLinearDepth.Z`、`WorldNormal.XYZ`、`UINT32` 无插值 `Cryptomatte.ID` 与矩阵主序须 100% 对齐 `aether/fgpp/include/aether/fgpp/fgpp_types.h`。
   3. **白模反投防呆 (`RFC 0044 §4.1 & §4.4`)**：角色白模顶点数 $\ge 1500$ 且含铰接四肢（`validate_whitebox_coarseness_floor`）；Track B 粗白模禁直接反投 AI 视频回 UV（须先生成式 3D 重建 + 重拓扑）；单资产/镜头精修超时 **15 分钟**熔断降级。
   4. **防静默失败三问 (`R-GOV-03`)**：验收须过存在问、接线问、执行问（非空有效张量 + 阈值断言）。
 
 ## 2. 测试环境调度 (`R-ENV-03`)
 
-- **`ubuntu24` (`P0`)**：默认全量闭环（`pytest tests/ -q`、`ruff check python/ tests/ scripts/`、`mypy --strict python/synapse tests/ scripts/ tools/`、`prepare_datasets.py`、`run_cpu_verification.py`），在 `/root/work/workspaces/{user}/{task}/` 隔离运行（依赖同级 `../aether`，共享 `/root/work/cache/bazel`）。
+- **`ubuntu24` (`P0`)**：默认全量闭环（`pytest tests/ -q`、`ruff check python/ tests/ scripts/ tools/`、`mypy --strict python/synapse python/dervgen_serving tests/ scripts/ tools/`、`prepare_datasets.py`、`run_cpu_verification.py`），在 `/root/work/workspaces/{user}/{task}/` 隔离运行（依赖同级 `../aether`，共享 `/root/work/cache/bazel`）。
 - **`synapse-colab-gpu` / Colab GPU**：常驻 CPU 回归（`ssh root@synapse-colab-gpu`）；真实 Wan 2.1 / SAM2 / E1–E4 实验按 [synapse-colab-testing](.agents/skills/synapse-colab-testing/SKILL.md) 与 [workenv/google-colab/README.md](workenv/google-colab/README.md) 执行（算存分离于 `MyDrive/dervgen/work/{user}/synapse/`，结束务必 `runtime.unassign`）。
 - **`win-dev` / macOS**：`win-dev` 按需跨平台 GPU 联调；本地 macOS 仅允许毫秒级单测冒烟（如 `pytest tests/test_bench.py -k "test_scenario_create" -v`）。
 
@@ -37,7 +37,7 @@
      - `60`：`RewardHackingDetector` 检出 Goodhart/NaN/崩溃或连续违例熔断；
      - `61`：`Flow-GRPO` Rollout 组全空或全零方差退化无法更新；
      - `62`：物理仿真求解器（Y-Up ZMP / MuJoCo）发散或步长超限。
-5. **`uv.lock` 本地解耦**：依赖由 `pyproject.toml` 声明，本地 `uv.lock` 不纳入 Git 强锁，避免与 `foundary` 容器 / Colab 环境冲突。
+5. **`uv.lock` 版本锁定 (`RFC 0087 / PLAN-0129`)**：根 `pyproject.toml` 与 `uv.lock` 共同纳入 Git 追踪以确保 `ubuntu24` / CI 确定性解析；子包 `python/pyproject.toml`（`dervgen-serving`）显式声明 `synapse>=7.0.1` 单向依赖。
 
 ## 4. 文档索引与 Built-in Skills 导航
 

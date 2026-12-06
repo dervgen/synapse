@@ -54,9 +54,10 @@ flowchart LR
 
 | 模块路径 | 核心职责 | 当前状态 (`Release v7.0.0`) | 交付与收口里程碑 |
 | :--- | :--- | :---: | :---: |
+| `python/dervgen_serving/` | 受控于 Go `foundary` 的单卡 GPU 推理侧车（`v0.2.0`，`RFC 0093/0099/0100`）：`VRAMBudgetManager` LRU、10 档 Studio 档案、默认 `strict_real_3d=True` Fail-Closed 与安全输入沙箱 | ✅ 全面就绪 | `RFC-0093/0099/0100`, `PLAN-M74` |
 | `python/synapse/bridge/aether_bridge.py` | Layer 0 `@aether//geo`、`@aether//metrics`、`@aether//color` C++20 原生扩展统一桥接（支持 `scripts/build_native.py` 自动编译与纯 Python Oracle 零依赖回退） | ✅ 全面就绪 | `RFC-0071`, `PR-153..192`, `PR-RU03..RU13` |
 | `python/synapse/render_core/` | 无状态底层纯 CPU 软光栅化、相机投影模型与基础几何生成原语 | ✅ 全面就绪 | `PR-48..114`, `PR-138`, `PR-RU02`, `PR-RU13` |
-| `python/synapse/recon/` | Video-to-3D 几何逆向重建与可微闭环（RFC 0060/0062）：4D 追踪、6-DoF 运镜、流形拓扑、Quad 重拓扑、足底防滑 IK、去光照 | ✅ 全面就绪 | `SYN-RFC-0060/0062`, `PR-142..202`, `PR-RU04..RU13` |
+| `python/synapse/recon/` | Video-to-3D 几何逆向重建、可换装数字人拆解 (`_human_*`)、非因果时空零滑步 IK (`PLAN-0165`)、H1–H3 判官-求解器混合手术 (`RFC 0105`) 与可微闭环 | ✅ 全面就绪 | `SYN-RFC-0060/0062`, `RFC 0093/0105`, `PLAN-0165`, `PLAN-M74` |
 | `python/synapse/refine/` | 局部解剖智能修正与多模型融合（RFC 0061）：MANO/Face、多模型融合、512×512 瓦片与手术刀缝合 | ✅ 全面就绪 | `SYN-RFC-0061`, `PR-143`, `PR-148`, `M55` |
 | `python/synapse/physics/` | Apache-2.0 `Humanoid-53` 骨骼恢复、解析式 Y-Up ZMP / BVH 穿透检测与可选 `[physics]` MuJoCo 刚体仿真评估 | ✅ 全面就绪 | `SYN-RFC-0070`, `M68` (`PR-RL11..12`) |
 | `python/synapse/rl/` | 4 层词典序复合奖励、自步进课程调度、4 信号防破解、在线 3 阶段 `Flow-GRPO` 与 50 场景 `RLRSIClosedLoopOrchestrator` | ✅ 全面就绪 | `SYN-RFC-0070`, `M66..M70` (`PR-RL05..16`) |
