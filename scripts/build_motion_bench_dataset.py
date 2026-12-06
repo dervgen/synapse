@@ -209,9 +209,87 @@ def _find_fulgur_binary(explicit: str | None) -> Path | None:
     return None
 
 
+def _bake_posed_glb_for_fulgur(
+    base_gltf: dict[str, Any],
+    base_bin: bytearray,
+    skin_mats: np.ndarray,
+    out_glb: Path,
+) -> None:
+    """Bake per-frame LBS skinning into a static Y-up GLB preserving all PBR textures/materials."""
+    import copy
+
+    from synapse.recon.glb_anim_injector import _read_accessor, _write_glb_chunks
+
+    gltf = copy.deepcopy(base_gltf)
+    buf = bytearray(base_bin)
+    j_count = int(skin_mats.shape[0])
+
+    def _replace_accessor(acc_idx: int, arr: np.ndarray, *, set_bounds: bool) -> None:
+        acc = gltf["accessors"][acc_idx]
+        bv = gltf["bufferViews"][int(acc["bufferView"])]
+        raw_bytes = np.ascontiguousarray(arr, dtype=np.float32).tobytes()
+        while len(buf) % 4 != 0:
+            buf.append(0)
+        new_off = len(buf)
+        buf.extend(raw_bytes)
+        bv["byteOffset"] = new_off
+        bv["byteLength"] = len(raw_bytes)
+        bv.pop("byteStride", None)
+        acc["byteOffset"] = 0
+        acc["count"] = int(arr.shape[0])
+        if set_bounds and arr.size > 0:
+            acc["min"] = [float(v) for v in np.min(arr, axis=0).tolist()]
+            acc["max"] = [float(v) for v in np.max(arr, axis=0).tolist()]
+
+    mesh_nodes: list[dict[str, Any]] = []
+    for m_idx, mesh_obj in enumerate(gltf.get("meshes") or []):
+        for prim in mesh_obj.get("primitives") or []:
+            attrs = prim.get("attributes") or {}
+            if "POSITION" not in attrs or "JOINTS_0" not in attrs or "WEIGHTS_0" not in attrs:
+                continue
+            pos_acc = int(attrs["POSITION"])
+            raw_pos = _read_accessor(base_gltf, base_bin, pos_acc).astype(np.float64)
+            ji = np.clip(
+                _read_accessor(base_gltf, base_bin, int(attrs["JOINTS_0"])).astype(np.int32),
+                0,
+                j_count - 1,
+            )
+            jw = _read_accessor(base_gltf, base_bin, int(attrs["WEIGHTS_0"])).astype(np.float64)
+            jw = jw / np.maximum(np.sum(jw, axis=1, keepdims=True), 1e-8)
+
+            v_h = np.concatenate([raw_pos, np.ones((len(raw_pos), 1), dtype=np.float64)], axis=1)
+            posed_pos = np.zeros((len(raw_pos), 3), dtype=np.float64)
+            for k in range(4):
+                posed_pos += jw[:, k : k + 1] * np.einsum(
+                    "vij,vj->vi", skin_mats[ji[:, k], :3, :], v_h
+                )
+            _replace_accessor(pos_acc, posed_pos.astype(np.float32), set_bounds=True)
+
+            if "NORMAL" in attrs:
+                nrm_acc = int(attrs["NORMAL"])
+                raw_nrm = _read_accessor(base_gltf, base_bin, nrm_acc).astype(np.float64)
+                posed_nrm = np.zeros_like(raw_nrm)
+                for k in range(4):
+                    posed_nrm += jw[:, k : k + 1] * np.einsum(
+                        "vij,vj->vi", skin_mats[ji[:, k], :3, :3], raw_nrm
+                    )
+                n_len = np.maximum(np.linalg.norm(posed_nrm, axis=-1, keepdims=True), 1e-8)
+                _replace_accessor(nrm_acc, (posed_nrm / n_len).astype(np.float32), set_bounds=False)
+        mesh_nodes.append({"name": f"PosedMesh_{m_idx}", "mesh": m_idx})
+
+    gltf["nodes"] = mesh_nodes
+    gltf["scenes"] = [{"name": "Scene", "nodes": list(range(len(mesh_nodes)))}]
+    gltf["scene"] = 0
+    gltf.pop("skins", None)
+    gltf.pop("animations", None)
+    gltf["buffers"][0]["byteLength"] = len(buf)
+    _write_glb_chunks(out_glb, gltf, buf)
+
+
 def _render_clip_with_fulgur(
     fulgur_bin: Path,
-    animated_glb: Path,
+    hero_glb: Path,
+    retargeted_kin: MocapKinematics,
     cam_traj: CameraTrajectory,
     out_mp4: Path,
     *,
@@ -220,69 +298,153 @@ def _render_clip_with_fulgur(
     fps: float,
     rhi: str = "vulkan",
 ) -> bool:
-    """Render an animated GLB sequence using real-time fulgur headless asset-viewer."""
-    import struct
+    """Render an animated character sequence using real-time fulgur headless asset-viewer."""
+    import tempfile
 
     try:
         import imageio.v3 as iio
     except Exception:
         return False
 
-    n_frames = cam_traj.frame_count
-    cmd = [
-        str(fulgur_bin),
-        "--headless",
-        "--asset",
-        str(animated_glb),
-        "--width",
-        str(width),
-        "--height",
-        str(height),
-        "--frames",
-        str(n_frames),
-        "--rhi",
-        rhi,
-    ]
-    proc = subprocess.Popen(
-        cmd,
-        stdin=subprocess.PIPE,
-        stdout=subprocess.PIPE,
-        stderr=subprocess.PIPE,
-    )
-    assert proc.stdin is not None
-    assert proc.stdout is not None
-    frames: list[np.ndarray] = []
-    try:
-        for f in range(n_frames):
-            ext = cam_traj.extrinsics[min(f, len(cam_traj.extrinsics) - 1)]
-            eye = ext.position.tolist()
-            msg = json.dumps(
-                {
-                    "type": "camera",
-                    "eye": eye,
-                    "target": [0.0, 0.92, 0.0],
-                    "time": float(f) / max(fps, 1.0),
-                }
-            )
-            proc.stdin.write((msg + "\n").encode("utf-8"))
-            proc.stdin.flush()
-            hdr = proc.stdout.read(16)
-            if len(hdr) < 16:
-                break
-            fw, fh, _fmt, byte_len = struct.unpack("<IIII", hdr)
-            payload = proc.stdout.read(byte_len)
-            if len(payload) < byte_len:
-                break
-            rgba = np.frombuffer(payload, dtype=np.uint8).reshape(fh, fw, 4)
-            frames.append(rgba[:, :, :3].copy())
-        proc.stdin.close()
-        proc.wait(timeout=30)
-    except Exception:
-        proc.kill()
+    from synapse.recon.glb_anim_injector import _parse_glb_chunks, extract_glb_skinned_mesh
+
+    if retargeted_kin.joint_rotations_xyzw is None or retargeted_kin.root_translations is None:
         return False
 
-    if len(frames) < n_frames:
-        return False
+    skinned = extract_glb_skinned_mesh(hero_glb)
+    base_gltf, base_bin = _parse_glb_chunks(hero_glb)
+    parents = list(skinned.rig_spec.parent_indices)
+    rest_pos = np.asarray(skinned.rig_spec.rest_local_positions, dtype=np.float64)
+    rest_rots = np.asarray(skinned.rig_spec.rest_local_rotations_xyzw, dtype=np.float64)
+    j_count = len(parents)
+
+    def _q2m(q: np.ndarray) -> np.ndarray:
+        x, y, z, w = q / max(float(np.linalg.norm(q)), 1e-12)
+        return np.array(
+            [
+                [1 - 2 * (y * y + z * z), 2 * (x * y - z * w), 2 * (x * z + y * w)],
+                [2 * (x * y + z * w), 1 - 2 * (x * x + z * z), 2 * (y * z - x * w)],
+                [2 * (x * z - y * w), 2 * (y * z + x * w), 1 - 2 * (x * x + y * y)],
+            ],
+            dtype=np.float64,
+        )
+
+    def _fk(rots_xyzw: np.ndarray, root_t: np.ndarray) -> np.ndarray:
+        wm = np.zeros((j_count, 4, 4), dtype=np.float64)
+        done = [False] * j_count
+
+        def _r(j: int, d: int = 0) -> np.ndarray:
+            if done[j] or d > j_count:
+                return np.asarray(wm[j], dtype=np.float64)
+            lm = np.eye(4, dtype=np.float64)
+            lm[:3, :3] = _q2m(rots_xyzw[j])
+            p = parents[j]
+            lm[:3, 3] = root_t if p < 0 else rest_pos[j]
+            wm[j] = lm if p < 0 else (_r(p, d + 1) @ lm)
+            done[j] = True
+            return np.asarray(wm[j], dtype=np.float64)
+
+        for j in range(j_count):
+            _r(j)
+        return wm
+
+    nodes = base_gltf.get("nodes") or []
+    node_parent: dict[int, int] = {}
+    for ni, nd in enumerate(nodes):
+        for ch in nd.get("children") or []:
+            node_parent[int(ch)] = ni
+
+    def _node_w(ni: int) -> np.ndarray:
+        chain: list[int] = []
+        cur = ni
+        while cur >= 0 and len(chain) < 64:
+            chain.append(cur)
+            cur = node_parent.get(cur, -1)
+        acc = np.eye(4, dtype=np.float64)
+        for cid in reversed(chain):
+            nd = nodes[cid]
+            if "matrix" in nd:
+                m = np.asarray(nd["matrix"], dtype=np.float64).reshape(4, 4).T
+            else:
+                m = np.eye(4, dtype=np.float64)
+                s = np.asarray(nd.get("scale", [1.0, 1.0, 1.0]), dtype=np.float64)[:3]
+                q = np.asarray(nd.get("rotation", [0.0, 0.0, 0.0, 1.0]), dtype=np.float64)[:4]
+                m[:3, :3] = _q2m(q) * s[None, :]
+                m[:3, 3] = np.asarray(nd.get("translation", [0.0, 0.0, 0.0]), dtype=np.float64)[:3]
+            acc = acc @ m
+        return acc
+
+    glb_bind_j = np.stack([_node_w(int(nid)) for nid in skinned.rig_spec.node_indices], axis=0)
+    bind_x_ibm = np.einsum(
+        "jik,jkl->jil", glb_bind_j, skinned.inverse_bind_matrices.astype(np.float64)
+    )
+    inv_bind_y = np.linalg.inv(_fk(rest_rots, rest_pos[0]))
+
+    n_frames = min(retargeted_kin.frame_count, cam_traj.frame_count)
+    rt_rots = np.asarray(retargeted_kin.joint_rotations_xyzw, dtype=np.float64)
+    rt_roots = np.asarray(retargeted_kin.root_translations, dtype=np.float64)
+    pelvis_center = np.mean(rt_roots[:n_frames], axis=0)
+    frames: list[np.ndarray] = []
+
+    with tempfile.TemporaryDirectory(prefix="mbench_fulgur_") as td:
+        tdir = Path(td)
+        for f in range(n_frames):
+            wf = _fk(rt_rots[f], rt_roots[f])
+            skin_m = np.einsum("jab,jbc,jcd->jad", wf, inv_bind_y, bind_x_ibm)
+            posed_glb = tdir / f"posed_{f:03d}.glb"
+            out_rgba = tdir / f"frame_{f:03d}.rgba"
+            _bake_posed_glb_for_fulgur(base_gltf, base_bin, skin_m, posed_glb)
+
+            ext = cam_traj.extrinsics[min(f, len(cam_traj.extrinsics) - 1)]
+            eye = ext.position.tolist()
+            cmd = [
+                str(fulgur_bin),
+                "--headless",
+                f"--rhi={rhi}",
+                "--width",
+                str(width),
+                "--height",
+                str(height),
+                "--asset",
+                str(posed_glb),
+                "--camera-pos",
+                f"{eye[0]:.4f},{eye[1]:.4f},{eye[2]:.4f}",
+                "--camera-target",
+                f"{pelvis_center[0]:.4f},0.9200,{pelvis_center[2]:.4f}",
+                "--frames",
+                "2",
+                "--save-frame",
+                str(out_rgba),
+            ]
+            fulgur_cwd = (
+                str(fulgur_bin.parents[2])
+                if len(fulgur_bin.parents) >= 3 and (fulgur_bin.parents[2] / "engine").is_dir()
+                else None
+            )
+            proc = subprocess.run(
+                cmd,
+                cwd=fulgur_cwd,
+                stdin=subprocess.DEVNULL,
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+                timeout=60,
+                check=False,
+            )
+            if proc.returncode != 0 or not out_rgba.is_file():
+                return False
+            raw = out_rgba.read_bytes()
+            expected_bytes = width * height * 4
+            if len(raw) < 24 + expected_bytes:
+                return False
+            rgb = (
+                np.frombuffer(raw[24 : 24 + expected_bytes], dtype=np.uint8)
+                .reshape(height, width, 4)[:, :, :3]
+                .copy()
+            )
+            frames.append(rgb)
+            posed_glb.unlink(missing_ok=True)
+            out_rgba.unlink(missing_ok=True)
+
     out_mp4.parent.mkdir(parents=True, exist_ok=True)
     iio.imwrite(str(out_mp4), np.stack(frames, axis=0), fps=fps, codec="libx264")
     return out_mp4.is_file()
@@ -552,9 +714,17 @@ def build_gt_clip(
     if (
         renderer in ("fulgur", "both")
         and fulgur_bin is not None
-        and anim_glb_path is not None
+        and hero_glb.is_file()
+        and rt_kin is not None
         and _render_clip_with_fulgur(
-            fulgur_bin, anim_glb_path, cam_traj, vid_path, width=width, height=height, fps=clip.fps
+            fulgur_bin,
+            hero_glb,
+            rt_kin,
+            cam_traj,
+            vid_path,
+            width=width,
+            height=height,
+            fps=clip.fps,
         )
     ):
         rendered_backends.append("fulgur")
