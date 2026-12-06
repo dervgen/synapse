@@ -412,6 +412,8 @@ def test_dual_export_glb_injection_and_caelum_usdskel(tmp_path: Path) -> None:
     assert "float[] primvars:skel:jointWeights" in text
     assert 'def Camera "MainCamera"' in text
     assert 'def Mesh "StudioFloor"' in text
+    # Skeleton prim MUST apply SkelBindingAPI so pxr.UsdSkel.Cache resolves skel:animationSource
+    assert 'def Skeleton "Skeleton" (\n        prepend apiSchemas = ["SkelBindingAPI"]' in text
     # Verify OpenUSD quatf (w, x, y, z) convention: identity/small rotation has w near 1.0 first!
     assert "0: (" in text
 
