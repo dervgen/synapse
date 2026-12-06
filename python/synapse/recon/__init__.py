@@ -116,6 +116,14 @@ from synapse.recon.kinematics import (
     solve_zero_slip_ik,
     validate_foot_slide_gate,
 )
+from synapse.recon.mocap_library import (
+    DEFAULT_GDRIVE_MOCAP_LIBRARY_URI,
+    DEFAULT_LOCAL_CACHE_DIR,
+    MocapLibraryClient,
+    MocapLibraryEntry,
+    MocapLibraryIndex,
+    slice_peak_motion_window,
+)
 from synapse.recon.motion_extract import (
     MOTION_WORKER_SPECS,
     SMPL22_JOINT_NAMES,
@@ -204,6 +212,8 @@ from synapse.recon.usd_packager import (
 
 __all__ = [
     "ARKIT52_BLENDSHAPE_NAMES",
+    "DEFAULT_GDRIVE_MOCAP_LIBRARY_URI",
+    "DEFAULT_LOCAL_CACHE_DIR",
     "HUMANOID_SKELETON_SPEC",
     "KHR_GS_EXTENSION",
     "KHR_GS_SPZ_EXTENSION",
@@ -234,6 +244,9 @@ __all__ = [
     "InteractionSolveResult",
     "MeshGeometry",
     "MocapKinematics",
+    "MocapLibraryClient",
+    "MocapLibraryEntry",
+    "MocapLibraryIndex",
     "MockTrellis2Backend",
     "MotionBackendName",
     "MotionExtractionConfig",
@@ -342,6 +355,7 @@ __all__ = [
     "retarget_motion_to_rig",
     "save_ply_3dgs",
     "select_adaptive_keyframes",
+    "slice_peak_motion_window",
     "smooth_so3_rotations_zero_phase",
     "solve_camera_trajectory",
     "solve_multi_actor_interaction",
