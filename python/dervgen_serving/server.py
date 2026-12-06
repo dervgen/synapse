@@ -31,7 +31,11 @@ from dervgen_serving.schemas import (
     ServingRequest,
     ServingResponse,
 )
-from dervgen_serving.vram_manager import VRAMBudgetManager
+from dervgen_serving.vram_manager import (
+    InsufficientVramError,
+    VRAMBudgetManager,
+    VramBusyRetryError,
+)
 
 logger = logging.getLogger("dervgen_serving.server")
 
@@ -60,6 +64,7 @@ class ServingEngine:
         service_filter: str = "",
         allow_mock: bool = False,
         max_workers: int = 2,
+        vram_manager: VRAMBudgetManager | None = None,
     ) -> None:
         self.cas_dir = resolve_cas_dir(cas_dir)
         self.service_filter = service_filter.strip().lower()
@@ -76,11 +81,35 @@ class ServingEngine:
         self._lock = threading.Lock()
         self._jobs: OrderedDict[str, ServingJobStatus] = OrderedDict()
         self._idempotency: OrderedDict[tuple[str, str], dict[str, Any]] = OrderedDict()
-        self.vram_manager = VRAMBudgetManager(max_vram_gb=22.5)
+        self.vram_manager = (
+            vram_manager
+            if vram_manager is not None
+            else VRAMBudgetManager(
+                max_vram_gb=22.5,
+                on_evict=self._evict_adapter_handle,
+            )
+        )
         self._executor = ThreadPoolExecutor(
             max_workers=max(1, max_workers),
             thread_name_prefix="dervgen-serving",
         )
+
+    def _evict_adapter_handle(self, service_name: str) -> None:
+        """Release resident adapter weight handle when LRU-evicted from VRAMBudgetManager."""
+        adapter = self.adapters.get(service_name)
+        if adapter is not None and hasattr(adapter, "_model_handle"):
+            adapter._model_handle = None
+
+    def _vram_requirement_for(
+        self,
+        service_name: str,
+        adapter: BaseServingAdapter,
+    ) -> tuple[float, bool]:
+        """Resolve (required_vram_gb, allow_offload) for a serving service."""
+        profile = STUDIO_MODEL_PROFILES.get(service_name)
+        if profile is not None:
+            return float(profile.min_vram_gb), bool(profile.supports_offload)
+        return float(max(1, getattr(adapter.meta, "min_vram_gb", 4))), True
 
     def list_models(self) -> dict[str, Any]:
         """Return ModelProfileV1 registry plus live VRAMBudgetManager slot status (RFC 0099)."""
@@ -194,8 +223,10 @@ class ServingEngine:
         if req.fauna_archetype is not None and "fauna_archetype" not in effective_params:
             effective_params["fauna_archetype"] = req.fauna_archetype
         t0 = time.monotonic()
+        req_gb, allow_offload = self._vram_requirement_for(key, adapter)
         try:
-            outputs = adapter.infer(req.inputs, effective_params)
+            with self.vram_manager.pin_model(key, req_gb, allow_offload=allow_offload):
+                outputs = adapter.infer(req.inputs, effective_params)
             elapsed = time.monotonic() - t0
             body = ServingResponse(
                 status="ok",
@@ -209,6 +240,26 @@ class ServingEngine:
                     while len(self._idempotency) > _MAX_IDEMPOTENCY:
                         self._idempotency.popitem(last=False)
             return int(HTTPStatus.OK), body
+        except InsufficientVramError as exc:
+            elapsed = time.monotonic() - t0
+            body = ServingResponse(
+                status="error",
+                service=key,
+                error_message=str(exc),
+                elapsed_seconds=elapsed,
+            ).model_dump()
+            body["error_code"] = "ERR_INSUFFICIENT_VRAM"
+            return int(HTTPStatus.SERVICE_UNAVAILABLE), body
+        except VramBusyRetryError as exc:
+            elapsed = time.monotonic() - t0
+            body = ServingResponse(
+                status="error",
+                service=key,
+                error_message=str(exc),
+                elapsed_seconds=elapsed,
+            ).model_dump()
+            body["error_code"] = "ERR_VRAM_BUSY"
+            return int(HTTPStatus.SERVICE_UNAVAILABLE), body
         except ServiceWeightsUnavailableError as exc:
             elapsed = time.monotonic() - t0
             body = ServingResponse(
@@ -287,7 +338,9 @@ class ServingEngine:
             effective_params = dict(req.params)
             if req.fauna_archetype is not None and "fauna_archetype" not in effective_params:
                 effective_params["fauna_archetype"] = req.fauna_archetype
-            outputs = adapter.infer(req.inputs, effective_params)
+            req_gb, allow_offload = self._vram_requirement_for(req.service, adapter)
+            with self.vram_manager.pin_model(req.service, req_gb, allow_offload=allow_offload):
+                outputs = adapter.infer(req.inputs, effective_params)
             done = ServingJobStatus(
                 job_id=job_id,
                 service=req.service,

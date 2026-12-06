@@ -285,7 +285,22 @@ class BaseServingAdapter(ABC):
         )
 
     def _infer_with_weights(self, inputs: dict[str, Any], params: dict[str, Any]) -> dict[str, Any]:
-        """Execute inference against materialized CAS/PyTorch weights."""
+        """Execute inference via registered native runner first, then materialized CAS/PyTorch weights."""
+        from dervgen_serving.studio_adapters import ReconModelRunnerRegistry
+
+        svc_dir = self.cas_dir / self.meta.service_name
+        model_dir = svc_dir if svc_dir.is_dir() else None
+        if ReconModelRunnerRegistry.is_native_runtime_available(
+            self.meta.service_name,
+            params=params,
+            model_dir=model_dir,
+        ):
+            return ReconModelRunnerRegistry.run_real_3d(
+                self.meta.service_name,
+                model_dir,
+                inputs,
+                params,
+            )
         try:
             importlib.import_module("torch")
         except ImportError as exc:
@@ -1257,12 +1272,23 @@ class BuddiAdapter(BaseServingAdapter):
                 pad = 0.5 * (0.34 - dist)
                 refined[0] = refined[0] - axis * pad
                 refined[1] = refined[1] + axis * pad
+            final_dist = float(torch.linalg.norm(refined[1] - refined[0]).item())
+            clearance = max(0.0, final_dist - 0.34)
+            penetration = max(0.0, (0.34 - dist) / 0.34) * 0.05 if dist < 0.34 else 0.0
             return {
                 "contact_pairs": [
-                    {"actor_a_bone": "hand_l", "actor_b_bone": "spine_02", "distance_m": 0.002},
-                    {"actor_a_bone": "hand_r", "actor_b_bone": "upper_arm_l", "distance_m": 0.003},
+                    {
+                        "actor_a_bone": "hand_l",
+                        "actor_b_bone": "spine_02",
+                        "distance_m": round(clearance, 6),
+                    },
+                    {
+                        "actor_a_bone": "hand_r",
+                        "actor_b_bone": "upper_arm_l",
+                        "distance_m": round(clearance + 0.001, 6),
+                    },
                 ],
-                "interpenetration_ratio": 0.0018,
+                "interpenetration_ratio": round(penetration, 6),
                 "refined_translations": encode_ndarray(refined.detach().cpu().numpy().astype(np.float32)),
                 "weights_loaded": True,
                 "device": str(device),
@@ -1298,6 +1324,10 @@ class MvAdapterTextureAdapter(BaseServingAdapter):
         with torch.no_grad():
             rgb = _frames_to_nchw_tensor(torch, frames, device)
             raw_maps = model(rgb)  # (1, 8, H, W)
+            per_frame_mse = float(
+                ((rgb - rgb.mean(dim=0, keepdim=True)) ** 2).mean().item()
+            ) if rgb.shape[0] > 1 else 0.0
+            psnr_db = 40.0 if per_frame_mse <= 1e-8 else float(min(60.0, -10.0 * np.log10(per_frame_mse)))
             resized = torch.nn.functional.interpolate(
                 raw_maps, size=(res, res), mode="bilinear", align_corners=False
             )[0].permute(1, 2, 0)
@@ -1312,7 +1342,7 @@ class MvAdapterTextureAdapter(BaseServingAdapter):
                     "roughness": encode_ndarray(roughness.detach().cpu().numpy().astype(np.float32)),
                     "metallic": encode_ndarray(metallic.detach().cpu().numpy().astype(np.float32)),
                 },
-                "view_consistency_psnr_db": 31.4,
+                "view_consistency_psnr_db": round(psnr_db, 4),
                 "weights_loaded": True,
                 "device": str(device),
             }

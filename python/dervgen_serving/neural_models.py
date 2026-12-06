@@ -1,16 +1,23 @@
-"""Concrete PyTorch nn.Module architectures for dervgen_serving adapters (PLAN-0136 PR-136-07).
+"""Synthetic reference PyTorch nn.Module architectures for dervgen_serving test harnesses.
 
-Replaces all legacy scalar-modulation stubs with real convolutional, recurrent, and
-MLP neural networks loaded strictly via ``load_state_dict(..., strict=True)``.
+NOTE (TD-P0-02): These compact convolutional/GRU/MLP architectures are strictly
+lightweight test-harness reference networks for deterministic CPU/CI contract
+testing. Production inference MUST dispatch to real upstream checkpoints via
+``ReconModelRunnerRegistry`` or ``DERVGEN_RECON_WORKER_*`` isolated workers.
 """
 
 from __future__ import annotations
 
 import importlib
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 import numpy as np
+
+if TYPE_CHECKING:
+    import torch.nn as _torch_nn
+
+IS_SYNTHETIC_REFERENCE_MODULE: bool = True
 
 
 def _require_torch() -> Any:
@@ -18,13 +25,14 @@ def _require_torch() -> Any:
 
 
 def build_adapter_module(service_name: str, torch_mod: Any | None = None) -> Any:
-    """Construct the concrete ``torch.nn.Module`` architecture for a serving service."""
+    """Construct the synthetic test-harness ``torch.nn.Module`` for a serving service."""
     torch = torch_mod if torch_mod is not None else _require_torch()
-    nn = torch.nn
+    nn: Any = torch.nn
+    _BaseModule: type[Any] = _torch_nn.Module if TYPE_CHECKING else nn.Module
     key = service_name.strip().lower()
 
     if key == "sam2":
-        class SAM2SegNet(nn.Module):
+        class SAM2SegNet(_BaseModule):
             """Spatiotemporal 2D convolutional mask decoder conditioned on RGB + prompt coords."""
 
             def __init__(self) -> None:
@@ -45,7 +53,7 @@ def build_adapter_module(service_name: str, torch_mod: Any | None = None) -> Any
         return SAM2SegNet()
 
     if key == "human_parsing":
-        class HumanParsingNet(nn.Module):
+        class HumanParsingNet(_BaseModule):
             """15-class wearable part segmentation + RoI + DWPose keypoint network."""
 
             def __init__(self) -> None:
@@ -70,7 +78,7 @@ def build_adapter_module(service_name: str, torch_mod: Any | None = None) -> Any
         return HumanParsingNet()
 
     if key == "trellis":
-        class TrellisGeoNet(nn.Module):
+        class TrellisGeoNet(_BaseModule):
             """Image-conditioned 3D canonical mesh deformation & PBR synthesis decoder."""
 
             def __init__(self) -> None:
@@ -96,7 +104,7 @@ def build_adapter_module(service_name: str, torch_mod: Any | None = None) -> Any
         return TrellisGeoNet()
 
     if key == "wham":
-        class WhamKinematicsNet(nn.Module):
+        class WhamKinematicsNet(_BaseModule):
             """Temporal CNN + GRU humanoid kinematics & world trajectory regressor."""
 
             def __init__(self) -> None:
@@ -124,7 +132,7 @@ def build_adapter_module(service_name: str, torch_mod: Any | None = None) -> Any
         return WhamKinematicsNet()
 
     if key == "unirig":
-        class UniRigSkeletonSkinNet(nn.Module):
+        class UniRigSkeletonSkinNet(_BaseModule):
             """PointNet-style per-vertex skinning weight + 3D joint-offset predictor (up to 65 bones)."""
 
             def __init__(self) -> None:
@@ -147,7 +155,7 @@ def build_adapter_module(service_name: str, torch_mod: Any | None = None) -> Any
         return UniRigSkeletonSkinNet()
 
     if key == "gvhmr":
-        class GvhmrWorldMocapNet(nn.Module):
+        class GvhmrWorldMocapNet(_BaseModule):
             """Gravity-grounded 65-bone world mocap + camera trajectory temporal network."""
 
             def __init__(self) -> None:
@@ -176,7 +184,7 @@ def build_adapter_module(service_name: str, torch_mod: Any | None = None) -> Any
         return GvhmrWorldMocapNet()
 
     if key == "hamer":
-        class HamerHandNet(nn.Module):
+        class HamerHandNet(_BaseModule):
             """Dexterous 15-bone bilateral hand pose network."""
 
             def __init__(self) -> None:
@@ -198,7 +206,7 @@ def build_adapter_module(service_name: str, torch_mod: Any | None = None) -> Any
         return HamerHandNet()
 
     if key == "smirk":
-        class SmirkFaceNet(nn.Module):
+        class SmirkFaceNet(_BaseModule):
             """Facial ARKit52 blendshape + jaw + gaze neural encoder."""
 
             def __init__(self) -> None:
@@ -220,7 +228,7 @@ def build_adapter_module(service_name: str, torch_mod: Any | None = None) -> Any
         return SmirkFaceNet()
 
     if key == "multi_hmr":
-        class MultiHmrNet(nn.Module):
+        class MultiHmrNet(_BaseModule):
             """Multi-person 3D coordinated reconstruction network."""
 
             def __init__(self) -> None:
@@ -242,7 +250,7 @@ def build_adapter_module(service_name: str, torch_mod: Any | None = None) -> Any
         return MultiHmrNet()
 
     if key == "buddi":
-        class BuddiInteractionNet(nn.Module):
+        class BuddiInteractionNet(_BaseModule):
             """Two-person close-interaction refinement MLP."""
 
             def __init__(self) -> None:
@@ -259,7 +267,7 @@ def build_adapter_module(service_name: str, torch_mod: Any | None = None) -> Any
         return BuddiInteractionNet()
 
     if key == "mv_adapter":
-        class MvAdapterTextureNet(nn.Module):
+        class MvAdapterTextureNet(_BaseModule):
             """Multi-view consistent PBR texture synthesis network."""
 
             def __init__(self) -> None:
@@ -276,7 +284,7 @@ def build_adapter_module(service_name: str, torch_mod: Any | None = None) -> Any
         return MvAdapterTextureNet()
 
     if key == "decloth":
-        class DeclothDecompNet(nn.Module):
+        class DeclothDecompNet(_BaseModule):
             """Layered garment segmentation + modesty base-layer completion network."""
 
             def __init__(self) -> None:

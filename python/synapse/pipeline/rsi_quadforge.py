@@ -55,12 +55,14 @@ class JudgeIdentitySpec:
 
 @dataclass(frozen=True)
 class QuadForgeRsiCandidate:
-    """Single Round-k rollout candidate carrying physical metrics and visual Jev score."""
+    """Single Round-k rollout candidate carrying physical metrics and visual Jev score/views."""
 
     sample_id: str
     physics_metrics: dict[str, Any]
-    jev_score: float
+    jev_score: float = 0.0
     is_anchor_sample: bool = False
+    image_uris: tuple[str, ...] = ()
+    prompt: str = ""
 
 
 @dataclass
@@ -76,6 +78,8 @@ class QuadForgeRsiRoundResult:
     verdicts: list[VerificationVerdict] = field(default_factory=list)
     promotion: PromotionResult | None = None
     quarantine_manifest_path: str | None = None
+    live_judged_count: int = 0
+    live_judge_scores: dict[str, float] = field(default_factory=dict)
 
 
 def validate_heterogeneous_judges(
@@ -118,22 +122,38 @@ def run_quadforge_rsi_round(
     raise_on_reject: bool = True,
 ) -> QuadForgeRsiRoundResult:
     """Execute the 6-step anti-collapse tri-domain RSI loop for ``Round k -> k+1``."""
-    # Step 1: Heterogeneous frozen dual-judge guard
+    # Step 1: Heterogeneous frozen dual-judge guard (and construct live EnsembleJevCritic when critics provided)
     validate_heterogeneous_judges(primary_judge, secondary_judge, current_round_id=round_id)
+    live_ensemble: EnsembleJevCritic | None = None
+    if primary_judge.critic is not None and secondary_judge.critic is not None:
+        live_ensemble = EnsembleJevCritic(
+            [primary_judge.critic, secondary_judge.critic],
+            require_heterogeneous=True,
+        )
 
-    # Step 2 & 3: Deterministic physics-first verification (NEG-105-08) + Tier-1 track attribution
+    # Step 2 & 3: Deterministic physics-first verification (NEG-105-08) + live dual-judge + Tier-1 track attribution
     checker = MeshTriDomainPhysicsChecker(thresholds=physics_thresholds)
     accepted: list[str] = []
     hard_negatives: list[str] = []
     rejected: list[str] = []
     track_counts: Counter[str] = Counter()
     verdicts: list[VerificationVerdict] = []
+    live_judge_scores: dict[str, float] = {}
 
     for cand in candidates:
+        effective_jev = float(cand.jev_score)
+        if live_ensemble is not None and cand.image_uris:
+            ens_out = live_ensemble.compute_reward_score(
+                cand.sample_id,
+                list(cand.image_uris),
+                prompt=cand.prompt,
+            )
+            effective_jev = float(ens_out.get("overall_score", effective_jev))
+            live_judge_scores[cand.sample_id] = round(effective_jev, 6)
         vd = checker.verify_mesh_candidate(
             cand.sample_id,
             cand.physics_metrics,
-            jev_score=cand.jev_score,
+            jev_score=effective_jev,
         )
         verdicts.append(vd)
         if vd.verdict == "ACCEPT":
@@ -181,4 +201,6 @@ def run_quadforge_rsi_round(
         verdicts=verdicts,
         promotion=promotion,
         quarantine_manifest_path=q_path,
+        live_judged_count=len(live_judge_scores),
+        live_judge_scores=live_judge_scores,
     )
