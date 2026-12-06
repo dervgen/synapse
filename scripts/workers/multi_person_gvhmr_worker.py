@@ -258,7 +258,7 @@ def _smooth_gaussian_1d(arr: np.ndarray, sigma: float = 1.0) -> np.ndarray:
     t_cnt = arr.shape[0]
     if t_cnt < 3 or sigma <= 0.0:
         return arr
-    rad = max(1, int(math.ceil(2.5 * sigma)))
+    rad = max(1, math.ceil(2.5 * sigma))
     offsets = np.arange(-rad, rad + 1, dtype=np.float64)
     kernel = np.exp(-0.5 * (offsets / sigma) ** 2)
     kernel /= float(np.sum(kernel))
