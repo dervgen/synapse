@@ -259,6 +259,18 @@ class TestJsonSchemas:
             "anatomical_distortion",
             "plastic_shading",
         ]
+        if filename == "inspection.v2.0.schema.json":
+            expected.extend(
+                [
+                    "quad_pinch_or_bowtie",
+                    "quad_spiral_loop",
+                    "quad_joint_pole",
+                    "quad_semantic_flow_mismatch",
+                    "rig_joint_collapse_or_candy_wrapper",
+                    "rig_clipping_self_penetration",
+                    "uv_checker_distortion_or_mip_bleed",
+                ]
+            )
         assert categories == expected
 
     def test_refine_session_regions_enum(self) -> None:

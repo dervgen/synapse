@@ -27,11 +27,11 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Literal
 
-from dervgen_serving.schemas import STUDIO_MODEL_PROFILES
 from pydantic import BaseModel, Field
 
 from synapse.errors import ContractValidationError
 from synapse.inspect.jev_critic import PROBE_REGISTRY
+from synapse.models.profiles import STUDIO_MODEL_PROFILES
 from synapse.training.quad_corpus_ingestor import (
     DEFAULT_SHARD_TARGET_BYTES,
     MAX_SHARD_BYTES,

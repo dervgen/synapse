@@ -291,7 +291,7 @@ def open_weight_mmap(
             return mv, mv.release
 
         try:
-            import aether_fs  # noqa: F401  # type: ignore[import-not-found]
+            import aether_fs  # type: ignore[import-not-found]
         except ImportError as exc:
             raise RuntimeError(
                 "aether_fs extension is required to memory-map entries inside .pak/.flpk"

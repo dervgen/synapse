@@ -140,8 +140,11 @@ def test_recon_runner_registry_native_dispatch(tmp_path: Path) -> None:
         ReconModelRunnerRegistry.clear_custom_runners()
 
 
-def test_recon_runner_registry_isolated_subprocess_worker(tmp_path: Path) -> None:
-    """Isolated worker subprocess executes real JSON+ndarray IPC and returns validated 3D mesh."""
+def test_recon_runner_registry_isolated_subprocess_worker(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Isolated worker subprocess configured via server-side env executes JSON+ndarray IPC."""
     ReconModelRunnerRegistry.clear_custom_runners()
     worker_script = tmp_path / "mock_trellis2_worker.py"
     worker_script.write_text(
@@ -160,11 +163,12 @@ def test_recon_runner_registry_isolated_subprocess_worker(tmp_path: Path) -> Non
         ),
         encoding="utf-8",
     )
+    monkeypatch.setenv("DERVGEN_RECON_WORKER_TRELLIS2", f"{sys.executable} {worker_script}")
 
     adp = get_adapter("trellis2", cas_dir=tmp_path, allow_mock=False)
     out = adp._infer_with_weights(
         {"prompt": "robot"},
-        {"strict_real_3d": True, "worker_cmd": [sys.executable, str(worker_script)]},
+        {"strict_real_3d": True},
     )
     assert out["real_3d_model"] is True
     assert out["inference_backend"] == "isolated_worker_3d"
