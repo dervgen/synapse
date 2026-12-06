@@ -524,3 +524,49 @@ def handle_judge_solver_hybrid(
         "output_paths": output_paths,
         **payload,
     }
+
+
+@register_stage("recon_bench_eval")
+def handle_recon_bench_eval(manifest: BundleManifest) -> dict[str, Any]:
+    """Execute stateless ReconBench-v1 evaluation & ablation stage (SYN-RFC-0071 / PR-RB12)."""
+    from synapse.bench.recon_runner import ReconBenchRunConfig, run_recon_bench
+
+    params = dict(manifest.params)
+    manifest_p = Path(
+        str(
+            params.get("manifest_path")
+            or manifest.inputs.get("manifest")
+            or "benchmarks/recon_bench/manifest_v1.json"
+        )
+    )
+    recipes_p = Path(
+        str(
+            params.get("recipes_path")
+            or manifest.inputs.get("recipes")
+            or "benchmarks/recon_bench/recipes_v1.yaml"
+        )
+    )
+    out_dir_raw = manifest.outputs.get("report_dir") or params.get("output_dir")
+    models_raw = params.get("models", ["replay"])
+    recipes_raw = params.get("recipes", ["raw_baseline", "post_meshopt_game"])
+    tiers_raw = params.get("tiers", [])
+
+    cfg = ReconBenchRunConfig(
+        manifest_path=manifest_p,
+        recipes_path=recipes_p,
+        mode=params.get("mode", "fast"),
+        renderer=params.get("renderer", "fulgur"),
+        shading_mode=params.get("shading_mode", "clay_matte"),
+        models=tuple(str(m) for m in models_raw),
+        recipes=tuple(str(r) for r in recipes_raw),
+        tiers=tuple(str(t) for t in tiers_raw),
+        commercial_only=bool(params.get("commercial_only", False)),
+        data_dir=Path(str(params["data_dir"])) if params.get("data_dir") else None,
+        baseline_path=Path(str(params["baseline_path"])) if params.get("baseline_path") else None,
+        output_dir=Path(str(out_dir_raw)) if out_dir_raw else None,
+        serving_url=str(params.get("serving_url", "")),
+        eval_resolution=int(params.get("eval_resolution", 64)),
+        allow_synthetic_replay=bool(params.get("allow_synthetic_replay", False)),
+        export_traceboard=bool(params.get("export_traceboard", False)),
+    )
+    return run_recon_bench(cfg)

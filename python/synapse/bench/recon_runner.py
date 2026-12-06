@@ -1,0 +1,561 @@
+"""Unified ReconBench-v1 multi-model × multi-recipe execution engine (PR-RB10).
+
+Shared Tier-3 core consumed by ``scripts/run_recon_bench.py``, the ``synapse bench recon``
+CLI subcommand, and the ``recon_bench_eval`` JobBundleWorker stage.
+"""
+
+from __future__ import annotations
+
+import base64
+import json
+import struct
+import subprocess
+import zlib
+from dataclasses import dataclass
+from datetime import UTC, datetime
+from pathlib import Path
+from typing import Any
+
+import numpy as np
+
+from synapse.bench.recon_bench import (
+    AssetEvalOutcome,
+    ReconBaselineComparisonResult,
+    ReconBenchAsset,
+    ReconBenchGatePolicy,
+    ReconBenchManifest,
+    ReconBenchRenderer,
+    ReconBenchScorecard,
+    ReconBenchSuiteMode,
+    audit_recon_simhash_zero_collision,
+    compare_recon_scorecard_to_baseline,
+)
+from synapse.bench.recon_report import (
+    export_recon_scorecard_to_traceboard,
+    render_recon_bench_html,
+)
+from synapse.bench.whitebox_rig import (
+    CameraRigPreset,
+    assert_novel_views_disjoint,
+    build_camera_rig,
+    generate_recon_bench_procedural_mesh,
+    render_whitebox_views_software,
+)
+from synapse.errors import AssetNotFoundError, BackendUnavailableError, ContractValidationError
+from synapse.inspect.mesh_align_3d import align_mesh_to_gt
+from synapse.metrics.recon_fidelity import (
+    ShadingMode,
+    compute_novel_view_visual_metrics,
+    evaluate_recon_fidelity,
+)
+from synapse.recon.bench_adapters import RECON_ADAPTER_REGISTRY
+from synapse.recon.postprocess_pipeline import (
+    ReconPipelineRecipe,
+    execute_recon_recipe,
+    load_recipes_file,
+)
+from synapse.recon.preprocess import ReconStageContext
+from synapse.render_core.mesh import load_obj, weld_positional_topology
+
+
+def _encode_png_rgb_b64(rgb: np.ndarray) -> str:
+    arr = np.asarray(rgb, dtype=np.uint8)
+    h, w = arr.shape[:2]
+
+    def _chunk(ctype: bytes, data: bytes) -> bytes:
+        raw = ctype + data
+        return struct.pack(">I", len(data)) + raw + struct.pack(">I", zlib.crc32(raw) & 0xFFFFFFFF)
+
+    ihdr = struct.pack(">IIBBBBB", w, h, 8, 2, 0, 0, 0)
+    rows = [b"\x00" + arr[y].tobytes() for y in range(h)]
+    png = (
+        b"\x89PNG\r\n\x1a\n"
+        + _chunk(b"IHDR", ihdr)
+        + _chunk(b"IDAT", zlib.compress(b"".join(rows), level=6))
+        + _chunk(b"IEND", b"")
+    )
+    return base64.b64encode(png).decode("ascii")
+
+
+def _detect_git_sha() -> str:
+    try:
+        proc = subprocess.run(
+            ["git", "rev-parse", "--short", "HEAD"],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        if proc.returncode == 0 and proc.stdout.strip():
+            return proc.stdout.strip()
+    except Exception:
+        pass
+    return "unknown"
+
+
+@dataclass(frozen=True)
+class ReconBenchRunConfig:
+    """Configuration for one stateless ReconBench-v1 execution."""
+
+    manifest_path: Path
+    recipes_path: Path
+    mode: ReconBenchSuiteMode = "fast"
+    renderer: ReconBenchRenderer = "fulgur"
+    shading_mode: ShadingMode = "clay_matte"
+    models: tuple[str, ...] = ("replay",)
+    recipes: tuple[str, ...] = ("raw_baseline", "post_meshopt_game")
+    tiers: tuple[str, ...] = ()
+    commercial_only: bool = False
+    data_dir: Path | None = None
+    baseline_path: Path | None = None
+    output_dir: Path | None = None
+    serving_url: str = ""
+    train_simhashes: tuple[int, ...] = ()
+    eval_resolution: int = 64
+    surface_samples: int = 1024
+    allow_synthetic_replay: bool = False
+    render_thumbnails: bool = True
+    export_traceboard: bool = False
+
+
+def _load_gt_mesh(asset: ReconBenchAsset, data_dir: Path | None) -> tuple[np.ndarray, np.ndarray]:
+    if data_dir is not None and asset.gt_mesh_relpath:
+        p = data_dir / asset.gt_mesh_relpath
+        if p.is_file() and p.suffix.lower() == ".obj":
+            md = load_obj(p)
+            return md.vertices.astype(np.float32), md.faces.astype(np.int32)
+    recipe = asset.procedural_recipe or "chamfer_cube"
+    return generate_recon_bench_procedural_mesh(recipe, metric_height_m=asset.metric_height_m)
+
+
+def _synthesize_fast_replay_mesh(
+    asset: ReconBenchAsset,
+    gt_verts: np.ndarray,
+    gt_faces: np.ndarray,
+) -> tuple[np.ndarray, np.ndarray]:
+    wv, wf = weld_positional_topology(gt_verts.astype(np.float32), gt_faces.astype(np.int32))
+    seed = abs(hash(f"recon_fast_{asset.asset_id}")) % (2**31)
+    rng = np.random.default_rng(seed)
+    perturbed = wv.astype(np.float64) * 1.01 + rng.normal(0.0, 0.0025, size=wv.shape)
+    return perturbed.astype(np.float32), wf.astype(np.int32)
+
+
+def _load_baseline_metrics(
+    baseline_path: Path | None,
+    *,
+    mode: str,
+    model_id: str,
+    recipe_id: str,
+) -> dict[str, float] | None:
+    if baseline_path is None or not baseline_path.is_file():
+        return None
+    raw = json.loads(baseline_path.read_text(encoding="utf-8"))
+    if not isinstance(raw, dict):
+        return None
+    # Support nested baseline[mode][f"{model_id}:{recipe_id}"] or flat dict
+    mode_block = raw.get(mode)
+    if isinstance(mode_block, dict):
+        pair = mode_block.get(f"{model_id}:{recipe_id}") or mode_block.get(model_id)
+        if isinstance(pair, dict):
+            return {str(k): float(v) for k, v in pair.items() if isinstance(v, (int, float))}
+    if "sim3_chamfer_mm" in raw or "composite_score" in raw:
+        return {str(k): float(v) for k, v in raw.items() if isinstance(v, (int, float))}
+    return None
+
+
+def run_recon_bench(
+    config: ReconBenchRunConfig,
+    *,
+    policy: ReconBenchGatePolicy | None = None,
+    recon_transport: Any | None = None,
+    preprocess_transport: Any | None = None,
+) -> dict[str, Any]:
+    """Execute ReconBench-v1 across ``models × recipes`` and return structured verdict envelope."""
+    manifest = ReconBenchManifest.from_json(config.manifest_path)
+    all_recipes = load_recipes_file(config.recipes_path)
+
+    selected_recipes: list[ReconPipelineRecipe] = []
+    for rid in config.recipes:
+        if rid not in all_recipes:
+            raise ContractValidationError(
+                f"Unknown recipe '{rid}'. Valid: {sorted(all_recipes)}",
+                agent_fix_hint="Pass recipe IDs defined in benchmarks/recon_bench/recipes_v1.yaml.",
+            )
+        selected_recipes.append(all_recipes[rid])
+
+    assets = manifest.select_assets(
+        config.mode,
+        tiers=config.tiers or None,
+        commercial_only=config.commercial_only,
+    )
+    if not assets:
+        raise AssetNotFoundError(
+            f"No ReconBench assets matched mode={config.mode!r}, tiers={config.tiers!r}.",
+            agent_fix_hint="Check manifest suites and tier filter.",
+        )
+
+    # NEG-RB02: SimHash64 zero-collision anti-contamination guard
+    audit_recon_simhash_zero_collision(assets, config.train_simhashes, min_hamming=6)
+
+    # Verify local assets when running strict data-backed modes
+    if config.mode in ("gpu-nightly", "gpu-weekly-all") and config.data_dir is not None:
+        errs = manifest.verify_local_assets(config.data_dir, suite_mode=config.mode)
+        if errs:
+            raise AssetNotFoundError(
+                "ReconBench asset verification failed: " + "; ".join(errs[:5]),
+                agent_fix_hint="Stage missing assets via scripts/build_recon_bench_dataset.py or rclone.",
+            )
+
+    # Fail-closed GPU model check in GPU suite modes (NEG-RB04)
+    for mid in config.models:
+        if mid not in RECON_ADAPTER_REGISTRY:
+            raise ContractValidationError(
+                f"Unknown ReconBench model '{mid}'. Valid: {sorted(RECON_ADAPTER_REGISTRY)}",
+                agent_fix_hint="Select registered model IDs from RECON_ADAPTER_REGISTRY.",
+            )
+        spec = RECON_ADAPTER_REGISTRY[mid]
+        if config.commercial_only and not spec.commercial_allowed:
+            raise ContractValidationError(
+                f"Model '{mid}' is not commercially licensed (NEG-RB01).",
+                agent_fix_hint="Remove non-commercial models or omit --commercial-only.",
+            )
+        if (
+            config.mode in ("gpu-nightly", "gpu-weekly-all")
+            and spec.requires_gpu
+            and not config.serving_url
+            and recon_transport is None
+        ):
+            raise BackendUnavailableError(
+                f"GPU suite mode '{config.mode}' requires live serving for '{mid}' (NEG-RB04).",
+                agent_fix_hint="Pass --serving-url http://127.0.0.1:8080 or run on a Colab GPU node.",
+            )
+
+    pol = policy or ReconBenchGatePolicy()
+    git_sha = _detect_git_sha()
+    ts_utc = datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+    # Pre-load GT meshes & render held-out evaluation views once per asset
+    asset_cache: dict[str, dict[str, Any]] = {}
+    for asset in assets:
+        gt_v, gt_f = _load_gt_mesh(asset, config.data_dir)
+        vmin = np.min(gt_v, axis=0)
+        vmax = np.max(gt_v, axis=0)
+        center = tuple(float(x) for x in (0.5 * (vmin + vmax)))
+        bsphere = float(np.max(np.linalg.norm(gt_v - np.asarray(center), axis=1)))
+        in_rig_preset: CameraRigPreset = (
+            "rig_4v_ortho" if config.mode == "fast" else asset.default_camera_rig  # type: ignore[assignment]
+        )
+        in_rig = build_camera_rig(
+            in_rig_preset,
+            bbox_center=(center[0], center[1], center[2]),
+            bsphere_radius=bsphere,
+            width=config.eval_resolution,
+            height=config.eval_resolution,
+        )
+        ev_rig = build_camera_rig(
+            "rig_eval_novel_12v",
+            bbox_center=(center[0], center[1], center[2]),
+            bsphere_radius=bsphere,
+            width=config.eval_resolution,
+            height=config.eval_resolution,
+        )
+        # NEG-RB03 hard separation check against the full 12-view novel rig
+        assert_novel_views_disjoint(in_rig, ev_rig, min_angle_deg=15.0)
+        # In fast mode, slice evaluation rig to 3 representative views BEFORE rendering (<12s budget)
+        if config.mode == "fast":
+            ev_rig_sub = type(ev_rig)(
+                preset=ev_rig.preset,
+                width=ev_rig.width,
+                height=ev_rig.height,
+                fov_deg=ev_rig.fov_deg,
+                fx=ev_rig.fx,
+                fy=ev_rig.fy,
+                cx=ev_rig.cx,
+                cy=ev_rig.cy,
+                radius=ev_rig.radius,
+                target=ev_rig.target,
+                convention=ev_rig.convention,
+                views=ev_rig.views[:3],
+            )
+            in_rig_render = (
+                type(in_rig)(
+                    preset=in_rig.preset,
+                    width=in_rig.width,
+                    height=in_rig.height,
+                    fov_deg=in_rig.fov_deg,
+                    fx=in_rig.fx,
+                    fy=in_rig.fy,
+                    cx=in_rig.cx,
+                    cy=in_rig.cy,
+                    radius=in_rig.radius,
+                    target=in_rig.target,
+                    convention=in_rig.convention,
+                    views=in_rig.views[:1],
+                )
+                if config.models == ("replay",)
+                else in_rig
+            )
+        else:
+            ev_rig_sub = ev_rig
+            in_rig_render = in_rig
+
+        in_views = render_whitebox_views_software(
+            gt_v, gt_f, in_rig_render, shading_mode=config.shading_mode
+        )
+        ev_views = render_whitebox_views_software(
+            gt_v, gt_f, ev_rig_sub, shading_mode=config.shading_mode
+        )
+        asset_cache[asset.asset_id] = {
+            "gt_v": gt_v,
+            "gt_f": gt_f,
+            "in_rig": in_rig_render,
+            "in_views": in_views,
+            "ev_rig": ev_rig_sub,
+            "ev_views": ev_views,
+        }
+
+    scorecards: list[ReconBenchScorecard] = []
+    comparisons: dict[str, ReconBaselineComparisonResult] = {}
+    worst_exit = 0
+
+    for model_id in config.models:
+        spec = RECON_ADAPTER_REGISTRY[model_id]
+        for recipe in selected_recipes:
+            sc = ReconBenchScorecard(
+                manifest_version=manifest.version,
+                suite_mode=config.mode,
+                model_id=model_id,
+                recipe_id=recipe.recipe_id,
+                renderer=config.renderer,
+                shading_mode=config.shading_mode,
+                git_sha=git_sha,
+                timestamp_utc=ts_utc,
+                commercial_allowed=spec.commercial_allowed,
+            )
+
+            for asset in assets:
+                cached = asset_cache[asset.asset_id]
+                gt_v = cached["gt_v"]
+                gt_f = cached["gt_f"]
+                in_rig = cached["in_rig"]
+                in_views = cached["in_views"]
+                ev_rig = cached["ev_rig"]
+                ev_views = cached["ev_views"]
+
+                base_ctx = ReconStageContext(
+                    asset_id=asset.asset_id,
+                    views_rgba=[v.rgba for v in in_views],
+                    camera_rig=in_rig.to_dict(),
+                    topology_policy=asset.topology_policy,
+                    shading_mode=config.shading_mode,
+                    is_humanoid=asset.is_humanoid,
+                    is_symmetric_x=asset.is_symmetric_x,
+                )
+
+                recon_params: dict[str, Any] = {
+                    "serving_url": config.serving_url,
+                    "transport": recon_transport,
+                    "grid_res": 24 if config.mode == "fast" else 32,
+                }
+                if model_id == "replay":
+                    replay_file = (
+                        (config.data_dir / asset.replay_mesh_relpath)
+                        if (config.data_dir is not None and asset.replay_mesh_relpath)
+                        else None
+                    )
+                    if replay_file is not None and replay_file.is_file():
+                        recon_params["replay_mesh_path"] = str(replay_file)
+                    elif config.mode == "fast" or config.allow_synthetic_replay:
+                        # Inject deterministic fast-replay mesh directly via synthetic transport
+                        rv, rf = _synthesize_fast_replay_mesh(asset, gt_v, gt_f)
+
+                        def _fast_replay(
+                            c: ReconStageContext,
+                            _p: dict[str, Any],
+                            _v: np.ndarray = rv,
+                            _f: np.ndarray = rf,
+                        ) -> ReconStageContext:
+                            c.mesh_vertices = _v
+                            c.mesh_faces = _f
+                            c.stage_metadata["recon"] = {
+                                "model_id": "replay",
+                                "source": "fast_fixture",
+                            }
+                            return c
+
+                        # Run pre -> synthetic replay -> post cleanly
+                        from synapse.recon.postprocess_pipeline import run_postprocess_chain
+                        from synapse.recon.preprocess import run_preprocess_chain
+
+                        after_pre = run_preprocess_chain(
+                            base_ctx, recipe.pre_stages, transport=preprocess_transport
+                        )
+                        after_recon = _fast_replay(after_pre, {})
+                        out_ctx = run_postprocess_chain(after_recon, recipe.post_stages)
+                    else:
+                        raise AssetNotFoundError(
+                            f"Missing replay mesh for '{asset.asset_id}' under {config.data_dir}.",
+                            agent_fix_hint="Generate replay pack via build_recon_bench_dataset.py --emit-replay-pack.",
+                        )
+                if not (
+                    model_id == "replay"
+                    and (config.mode == "fast" or config.allow_synthetic_replay)
+                    and "replay_mesh_path" not in recon_params
+                ):
+                    out_ctx = execute_recon_recipe(
+                        base_ctx,
+                        model_id,
+                        recipe,
+                        commercial_only=config.commercial_only,
+                        recon_params=recon_params,
+                        preprocess_transport=preprocess_transport,
+                    )
+
+                assert out_ctx.mesh_vertices is not None
+                assert out_ctx.mesh_faces is not None
+                pred_v = out_ctx.mesh_vertices
+                pred_f = out_ctx.mesh_faces
+
+                # Step 0: Canonical SE(3) + Sim(3) registration
+                aln = align_mesh_to_gt(
+                    pred_v,
+                    pred_f,
+                    gt_v,
+                    gt_f,
+                    n_samples=min(config.surface_samples, 512 if config.mode == "fast" else 1024),
+                    coarse_samples=160 if config.mode == "fast" else 256,
+                    top_k_starts=2 if config.mode == "fast" else 4,
+                    max_icp_iters=12 if config.mode == "fast" else 20,
+                )
+
+                # Held-out novel view re-rendering on Sim(3)-aligned mesh
+                pred_ev_views = render_whitebox_views_software(
+                    aln.aligned_verts_sim3, pred_f, ev_rig, shading_mode=config.shading_mode
+                )
+                novel_vis = compute_novel_view_visual_metrics(
+                    [v.rgba[..., :3] for v in pred_ev_views],
+                    [v.rgba[..., :3] for v in ev_views],
+                    [v.mask for v in pred_ev_views],
+                    [v.mask for v in ev_views],
+                    pred_depths=[v.depth for v in pred_ev_views],
+                    gt_depths=[v.depth for v in ev_views],
+                    pred_normals=[v.normal for v in pred_ev_views],
+                    gt_normals=[v.normal for v in ev_views],
+                )
+
+                quad_score = out_ctx.stage_metadata.get("quad_retopo", {}).get(
+                    "quad_score_composite"
+                )
+                report = evaluate_recon_fidelity(
+                    aln.aligned_verts_sim3,
+                    pred_f,
+                    gt_v,
+                    gt_f,
+                    topology_policy=asset.topology_policy,
+                    shading_mode=config.shading_mode,
+                    metric_scale_abs_err=aln.metric_scale_abs_err,
+                    is_humanoid=asset.is_humanoid,
+                    anatomy_rois=asset.anatomy_rois or None,
+                    novel_view_metrics=novel_vis,
+                    quad_score_composite=quad_score,
+                    cross_renderer_iou=1.0 if config.renderer == "both" else None,
+                    n_samples=config.surface_samples,
+                )
+                viols = pol.evaluate_asset_hard_gates(report, asset)
+
+                pre_sec = sum(
+                    v for k, v in out_ctx.stage_timings_sec.items() if k.startswith("pre:")
+                )
+                rec_sec = sum(
+                    v for k, v in out_ctx.stage_timings_sec.items() if k.startswith("recon:")
+                )
+                post_sec = sum(
+                    v for k, v in out_ctx.stage_timings_sec.items() if k.startswith("post:")
+                )
+
+                thumbs: dict[str, str] = {}
+                if config.render_thumbnails and in_views and ev_views and pred_ev_views:
+                    thumbs = {
+                        "Input Whitebox": _encode_png_rgb_b64(in_views[0].rgba[..., :3]),
+                        "GT Novel View": _encode_png_rgb_b64(ev_views[0].rgba[..., :3]),
+                        "Pred Novel View": _encode_png_rgb_b64(pred_ev_views[0].rgba[..., :3]),
+                    }
+
+                sc.outcomes.append(
+                    AssetEvalOutcome(
+                        asset_id=asset.asset_id,
+                        asset_name=asset.name,
+                        tier=asset.tier,
+                        report=report,
+                        pre_sec=pre_sec,
+                        recon_sec=rec_sec,
+                        post_sec=post_sec,
+                        peak_vram_gb=out_ctx.stage_metadata.get("recon", {}).get("peak_vram_gb"),
+                        hard_violations=viols,
+                        preview_thumbnails_b64=thumbs,
+                    )
+                )
+
+            sc.recompute_aggregates()
+            scorecards.append(sc)
+            pair_key = f"{model_id}:{recipe.recipe_id}"
+            base_m = _load_baseline_metrics(
+                config.baseline_path,
+                mode=config.mode,
+                model_id=model_id,
+                recipe_id=recipe.recipe_id,
+            )
+            cmp = compare_recon_scorecard_to_baseline(sc, base_m, policy=pol)
+            comparisons[pair_key] = cmp
+            if cmp.exit_code != 0:
+                worst_exit = max(worst_exit, cmp.exit_code)
+
+    out_paths: dict[str, str] = {}
+    if config.output_dir is not None:
+        odir = config.output_dir
+        odir.mkdir(parents=True, exist_ok=True)
+        for sc in scorecards:
+            sp = odir / f"scorecard_{sc.model_id}_{sc.recipe_id}.json"
+            sp.write_text(json.dumps(sc.to_dict(), indent=2), encoding="utf-8")
+        html_path = odir / "report.html"
+        primary_cmp = comparisons.get(f"{scorecards[0].model_id}:{scorecards[0].recipe_id}")
+        render_recon_bench_html(scorecards, primary_cmp, output_path=html_path)
+        out_paths["report_html"] = str(html_path)
+
+        summary_path = odir / "ablation_summary.json"
+        summary_payload = {
+            "status": "ok" if worst_exit == 0 else "gate_failed",
+            "exit_code": worst_exit,
+            "suite_mode": config.mode,
+            "renderer": config.renderer,
+            "shading_mode": config.shading_mode,
+            "git_sha": git_sha,
+            "timestamp_utc": ts_utc,
+            "scorecards": [sc.to_dict() for sc in scorecards],
+            "comparisons": {k: v.to_dict() for k, v in comparisons.items()},
+        }
+        summary_path.write_text(json.dumps(summary_payload, indent=2), encoding="utf-8")
+        out_paths["ablation_summary"] = str(summary_path)
+
+        if config.export_traceboard:
+            tb_ok = export_recon_scorecard_to_traceboard(scorecards[0], log_dir=odir / "traceboard")
+            out_paths["traceboard_exported"] = str(tb_ok)
+
+    return {
+        "status": "ok" if worst_exit == 0 else "gate_failed",
+        "exit_code": worst_exit,
+        "suite_mode": config.mode,
+        "renderer": config.renderer,
+        "shading_mode": config.shading_mode,
+        "models": list(config.models),
+        "recipes": list(config.recipes),
+        "asset_count": len(assets),
+        "scorecards": [sc.to_dict() for sc in scorecards],
+        "comparisons": {k: v.to_dict() for k, v in comparisons.items()},
+        "output_paths": out_paths,
+    }
+
+
+__all__ = [
+    "ReconBenchRunConfig",
+    "run_recon_bench",
+]

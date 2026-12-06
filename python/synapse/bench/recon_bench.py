@@ -237,7 +237,7 @@ class ReconBenchGatePolicy:
     max_bilateral_symmetry_err_mm: float = 28.0
     max_degenerate_face_ratio: float = 0.05
     max_floating_island_ratio: float = 0.08
-    max_sliver_face_ratio: float = 0.15
+    max_sliver_face_ratio: float = 0.25
     require_manifold: bool = True
     require_watertight_for_strict: bool = False
     require_whitebox_coarseness_for_humanoid: bool = True

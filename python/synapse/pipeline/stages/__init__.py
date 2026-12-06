@@ -25,6 +25,7 @@ from synapse.pipeline.stages.recon import (
     handle_delight_albedo,
     handle_inverse_render_loop,
     handle_judge_solver_hybrid,
+    handle_recon_bench_eval,
     handle_video_to_3d_invert,
 )
 from synapse.pipeline.stages.refine import handle_anatomical_refine
@@ -58,6 +59,7 @@ __all__ = [
     "handle_lora_preencode",
     "handle_lora_train",
     "handle_neural_video_generate",
+    "handle_recon_bench_eval",
     "handle_rl_flow_grpo_train",
     "handle_rl_local_dpo_construct",
     "handle_rl_pair_mine",

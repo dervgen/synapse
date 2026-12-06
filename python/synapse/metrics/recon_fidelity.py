@@ -31,7 +31,7 @@ import numpy as np
 from synapse.bridge.aether_bridge import get_aether_geo
 from synapse.fgpp.schema import validate_whitebox_coarseness_floor
 from synapse.metrics.image_quality import psnr_db, ssim
-from synapse.metrics.roundtrip import _nearest_neighbor_distances, sample_mesh_surface
+from synapse.metrics.roundtrip import sample_mesh_surface
 from synapse.render_core.mesh import weld_positional_topology
 
 TopologyPolicyMode = Literal["strict", "open_surface_allowed"]
@@ -539,25 +539,30 @@ def compute_humanoid_anatomy_metrics(
             ),
         }
 
+    p_face_nrm, _ = _triangle_normals_and_areas(pv, pf)
+    g_face_nrm, _ = _triangle_normals_and_areas(gv, gf)
+
     roi_chamfers: list[float] = []
     for lo_arr, hi_arr in resolved_rois.values():
         g_in = g_pts[np.all((g_pts >= lo_arr) & (g_pts <= hi_arr), axis=1)]
-        if len(g_in) < 16:
+        if len(g_in) < 8:
             continue
         p_in = p_pts[np.all((p_pts >= lo_arr) & (p_pts <= hi_arr), axis=1)]
-        # Completeness from GT ROI to full pred + accuracy from pred ROI to GT ROI (if present)
-        d_g2p = float(np.mean(_nearest_neighbor_distances(g_in, p_pts))) * 1000.0
-        if len(p_in) >= 16:
-            d_p2g = float(np.mean(_nearest_neighbor_distances(p_in, g_in))) * 1000.0
+        d_g2p_arr, _ = _point_to_mesh_surface_distances(g_in, pv, pf, p_face_nrm)
+        d_g2p = float(np.mean(d_g2p_arr)) * 1000.0
+        if len(p_in) >= 8:
+            d_p2g_arr, _ = _point_to_mesh_surface_distances(p_in, gv, gf, g_face_nrm)
+            d_p2g = float(np.mean(d_p2g_arr)) * 1000.0
             roi_chamfers.append(0.5 * (d_g2p + d_p2g))
         else:
             roi_chamfers.append(d_g2p)
 
-    # Bilateral X-symmetry error relative to GT mid-plane
+    # Bilateral X-symmetry error relative to GT mid-plane (exact point-to-surface)
     mid_x = 0.5 * (float(gt_min[0]) + float(gt_max[0]))
     mirrored = p_pts.copy()
     mirrored[:, 0] = 2.0 * mid_x - mirrored[:, 0]
-    sym_err_mm = float(np.mean(_nearest_neighbor_distances(p_pts, mirrored))) * 1000.0
+    sym_d, _ = _point_to_mesh_surface_distances(mirrored, pv, pf, p_face_nrm)
+    sym_err_mm = float(np.mean(sym_d)) * 1000.0
 
     # Envelope axis proportion error (%)
     p_ext = np.maximum(np.max(pv, axis=0) - np.min(pv, axis=0), 1e-6)
@@ -674,8 +679,16 @@ def _analyze_mesh_topology_fast(
     comp_face_counts: Counter[int] = Counter()
     for tri in f:
         comp_face_counts[_find(int(tri[0]))] += 1
-    largest_comp = max(comp_face_counts.values()) if comp_face_counts else 0
-    floating_faces = n_faces - largest_comp
+    if len(comp_face_counts) <= 1:
+        floating_faces = 0
+    else:
+        largest_id, _ = comp_face_counts.most_common(1)[0]
+        debris_thresh = max(24, int(0.02 * n_faces))
+        floating_faces = sum(
+            cnt
+            for cid, cnt in comp_face_counts.items()
+            if cid != largest_id and cnt < debris_thresh
+        )
     floating_ratio = float(floating_faces / max(n_faces, 1))
 
     # Surface roughness variance via adjacent face normal dihedral variance

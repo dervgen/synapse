@@ -129,7 +129,11 @@ def _stage_sanitize_cull_shells(
     comp_counts: Counter[int] = Counter(_find(int(tri[0])) for tri in f)
     if comp_counts:
         main_comp = comp_counts.most_common(1)[0][0]
-        f = np.asarray([tri for tri in f if _find(int(tri[0])) == main_comp], dtype=np.int64)
+        debris_thresh = max(24, int(0.02 * len(f)))
+        keep_comps = {
+            cid for cid, cnt in comp_counts.items() if cid == main_comp or cnt >= debris_thresh
+        }
+        f = np.asarray([tri for tri in f if _find(int(tri[0])) in keep_comps], dtype=np.int64)
 
     # Compact unused vertices
     used = np.unique(f.ravel())
@@ -147,33 +151,56 @@ def _stage_sanitize_cull_shells(
 def _stage_taubin_isotropic_remesh(
     ctx: ReconStageContext, params: dict[str, Any]
 ) -> ReconStageContext:
-    """Volume-preserving Taubin smoothing to remove staircase artifacts (Stage 3a)."""
+    """Feature-aware volume-preserving Taubin smoothing (RFC 0100 Stage 3a)."""
     verts, faces = _require_mesh(ctx, "taubin_isotropic_remesh")
     iters = int(params.get("iterations", 3))
     lam = float(params.get("lambda", 0.45))
     mu = float(params.get("mu", -0.48))
+    hard_edge_deg = float(params.get("hard_edge_angle_deg", 40.0))
 
-    # Preserve boundary vertices untouched when open_surface_allowed
-    boundary_mask: np.ndarray | None = None
+    n_v = len(verts)
+    pinned = np.zeros(n_v, dtype=bool)
+    e01 = np.sort(faces[:, [0, 1]], axis=1)
+    e12 = np.sort(faces[:, [1, 2]], axis=1)
+    e20 = np.sort(faces[:, [2, 0]], axis=1)
+    all_e = np.vstack([e01, e12, e20])
+    keys = all_e[:, 0] * np.int64(n_v) + all_e[:, 1]
+
+    # 1. Preserve open boundary vertices untouched when open_surface_allowed (NEG-RB06)
     if ctx.topology_policy == "open_surface_allowed":
-        n_v = len(verts)
-        e01 = np.sort(faces[:, [0, 1]], axis=1)
-        e12 = np.sort(faces[:, [1, 2]], axis=1)
-        e20 = np.sort(faces[:, [2, 0]], axis=1)
-        all_e = np.vstack([e01, e12, e20])
-        keys = all_e[:, 0] * np.int64(n_v) + all_e[:, 1]
         uniq, cnts = np.unique(keys, return_counts=True)
         b_keys = uniq[cnts == 1]
-        boundary_mask = np.zeros(n_v, dtype=bool)
         if len(b_keys) > 0:
-            boundary_mask[b_keys // n_v] = True
-            boundary_mask[b_keys % n_v] = True
+            pinned[b_keys // n_v] = True
+            pinned[b_keys % n_v] = True
+
+    # 2. Pin vertices on sharp feature creases (> hard_edge_angle_deg)
+    if hard_edge_deg < 179.0 and len(faces) > 0:
+        v0, v1, v2 = verts[faces[:, 0]], verts[faces[:, 1]], verts[faces[:, 2]]
+        fn = np.cross(v1 - v0, v2 - v0)
+        fn_len = np.linalg.norm(fn, axis=1, keepdims=True)
+        fn = fn / np.where(fn_len > 1e-12, fn_len, 1.0)
+        cos_thresh = float(np.cos(np.radians(hard_edge_deg)))
+        edge_faces: dict[int, list[int]] = {}
+        nf = len(faces)
+        for fi in range(nf):
+            for k in (int(keys[fi]), int(keys[fi + nf]), int(keys[fi + 2 * nf])):
+                fl = edge_faces.setdefault(k, [])
+                if len(fl) < 2:
+                    fl.append(fi)
+        for k, fl in edge_faces.items():
+            if len(fl) == 2 and float(np.dot(fn[fl[0]], fn[fl[1]])) < cos_thresh:
+                pinned[k // n_v] = True
+                pinned[k % n_v] = True
 
     smoothed = _taubin_smooth_vertices(verts, faces, iterations=iters, lam=lam, mu=mu)
-    if boundary_mask is not None:
-        smoothed[boundary_mask] = verts[boundary_mask].astype(np.float32)
+    if np.any(pinned):
+        smoothed[pinned] = verts[pinned].astype(np.float32)
     ctx.mesh_vertices = smoothed
-    ctx.stage_metadata["taubin_isotropic_remesh"] = {"iterations": iters}
+    ctx.stage_metadata["taubin_isotropic_remesh"] = {
+        "iterations": iters,
+        "pinned_feature_vertices": int(np.sum(pinned)),
+    }
     return ctx
 
 
