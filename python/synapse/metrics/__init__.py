@@ -47,6 +47,8 @@ from synapse.metrics.image_quality import (
 from synapse.metrics.motion_fidelity import (
     SMPL22_REGION_INDICES,
     MotionFidelityReport,
+    MultiPersonFidelityReport,
+    MultiPersonTrackMetrics,
     check_retarget_orientation_sanity,
     compute_acceleration_jitter,
     compute_cross_renderer_parity,
@@ -59,6 +61,8 @@ from synapse.metrics.motion_fidelity import (
     compute_reprojection_pck,
     compute_swing_lift_preservation,
     evaluate_motion_fidelity,
+    evaluate_multi_person_fidelity,
+    match_multi_person_tracks,
     project_joints_to_2d,
 )
 from synapse.metrics.perceptual import (
@@ -129,6 +133,8 @@ __all__ = [
     "GateVerdict",
     "GateViolation",
     "MotionFidelityReport",
+    "MultiPersonFidelityReport",
+    "MultiPersonTrackMetrics",
     # attribution (PLAN-0160 PR-160-10)
     "TriDomainAttributionResult",
     "TriDomainTrack",
@@ -169,6 +175,7 @@ __all__ = [
     "evaluate_gate",
     "evaluate_metrics_gate",
     "evaluate_motion_fidelity",
+    "evaluate_multi_person_fidelity",
     "evaluate_quad_flow_metrics",
     "evaluate_skeleton_metrics",
     "evaluate_skin_weight_metrics",
@@ -187,6 +194,7 @@ __all__ = [
     "light_dir_error_deg",
     "lpips",
     "lpips_vgg",
+    "match_multi_person_tracks",
     "normal_angular_error_deg",
     "patch_lpips",
     "project_joints_to_2d",
