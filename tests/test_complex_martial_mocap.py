@@ -5,7 +5,6 @@ from __future__ import annotations
 import math
 
 import numpy as np
-
 from synapse.metrics.motion_fidelity import (
     compute_acceleration_jitter,
     evaluate_motion_fidelity,
