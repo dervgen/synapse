@@ -199,6 +199,13 @@ class _ImportVisitor(ast.NodeVisitor):
                     f"Bare 'import synapse' at line {node.lineno} "
                     f"(bypasses DAG via PEP 562 __getattr__)"
                 )
+            if self._scope_depth == 0 and (
+                alias.name == "dervgen_serving" or alias.name.startswith("dervgen_serving.")
+            ):
+                self.errors.append(
+                    f"Forbidden top-level cross-package import '{alias.name}' at line {node.lineno} "
+                    f"(synapse must not depend on downstream dervgen_serving)"
+                )
         self.generic_visit(node)
 
     def visit_ImportFrom(self, node: ast.ImportFrom) -> None:
@@ -214,6 +221,13 @@ class _ImportVisitor(ast.NodeVisitor):
                 else:
                     self._record(resolved)
         elif node.module:
+            if self._scope_depth == 0 and (
+                node.module == "dervgen_serving" or node.module.startswith("dervgen_serving.")
+            ):
+                self.errors.append(
+                    f"Forbidden top-level cross-package import 'from {node.module}' at line {node.lineno} "
+                    f"(synapse must not depend on downstream dervgen_serving)"
+                )
             if node.module == "synapse":
                 for alias in node.names:
                     self._record(f"synapse.{alias.name}")

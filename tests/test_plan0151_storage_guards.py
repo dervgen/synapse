@@ -5,7 +5,6 @@ from __future__ import annotations
 import concurrent.futures
 import hashlib
 import json
-import os
 import shutil
 import struct
 import sys
@@ -508,6 +507,7 @@ class TestPlan0151StorageGuards:
     ) -> None:
         import io
         import tarfile
+
         from dervgen_serving.vram_manager import _PAK_READER_POOL, _safe_extract_meta_tar
 
         pak_file = tmp_path / "fork_weights.flpk"

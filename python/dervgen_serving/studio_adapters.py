@@ -110,6 +110,50 @@ _RECON_MODEL_SPECS: dict[str, ReconModelRunnerSpec] = {
 }
 
 
+class UntrustedWorkerCommandError(ValueError):
+    """Raised when an untrusted per-request payload attempts to inject ``worker_cmd``."""
+
+    error_code: str = "ERR_UNTRUSTED_WORKER_CMD"
+    http_status: int = 400
+
+
+class UnsafeImagePathError(ValueError):
+    """Raised when ``inputs['image_path']`` escapes the configured serving sandbox roots."""
+
+    error_code: str = "ERR_UNSAFE_IMAGE_PATH"
+    http_status: int = 400
+
+
+def _resolve_safe_image_path(raw_path: str, allowed_roots: tuple[Path, ...]) -> Path:
+    """Validate that ``raw_path`` resolves inside an authorized serving directory (zero loops)."""
+    raw_str = str(raw_path).strip()
+    if not raw_str or "\x00" in raw_str:
+        raise UnsafeImagePathError(
+            f"{UnsafeImagePathError.error_code}: invalid empty or NUL image_path"
+        )
+    candidate = Path(raw_str).expanduser().resolve()
+    resolved_roots = tuple(root.expanduser().resolve() for root in allowed_roots)
+    if not any(candidate.is_relative_to(root) for root in resolved_roots):
+        raise UnsafeImagePathError(
+            f"{UnsafeImagePathError.error_code}: image_path '{raw_str}' escapes allowed serving roots"
+        )
+    if not candidate.is_file():
+        raise UnsafeImagePathError(
+            f"{UnsafeImagePathError.error_code}: image_path '{raw_str}' does not exist"
+        )
+    return candidate
+
+
+def _reject_untrusted_worker_cmd(params: dict[str, Any] | None) -> None:
+    """Reject per-request ``worker_cmd`` injection (must be configured server-side via env/registry)."""
+    if params is not None and "worker_cmd" in params:
+        raise UntrustedWorkerCommandError(
+            f"{UntrustedWorkerCommandError.error_code}: per-request params['worker_cmd'] is "
+            "forbidden; configure isolated workers via server-side DERVGEN_RECON_WORKER_* env "
+            "variables or ReconModelRunnerRegistry.register()"
+        )
+
+
 def validate_finite_mesh(vertices: np.ndarray, faces: np.ndarray) -> None:
     """Enforce zero NaN/Inf vertices and valid face bounds (T4 fp16 safety gate)."""
     verts = np.asarray(vertices, dtype=np.float32)
@@ -276,9 +320,8 @@ class ReconModelRunnerRegistry:
 
     @classmethod
     def resolve_worker_cmd(cls, model_id: str, params: dict[str, Any] | None = None) -> str | list[str] | None:
-        """Resolve explicit per-call or environment-configured isolated worker command."""
-        if params and params.get("worker_cmd"):
-            return params["worker_cmd"]
+        """Resolve server-side environment-configured isolated worker command (forbids untrusted params)."""
+        _reject_untrusted_worker_cmd(params)
         spec = _RECON_MODEL_SPECS.get(model_id)
         if spec is None:
             return None
@@ -585,6 +628,7 @@ class Base3DModelAdapter(BaseServingAdapter):
 
     def _infer_with_weights(self, inputs: dict[str, Any], params: dict[str, Any]) -> dict[str, Any]:
         """Route 3D models to native/worker real-3D runners first; fail-closed in strict_real_3d mode."""
+        _reject_untrusted_worker_cmd(params)
         pretrained_dir = self._find_pretrained_dir()
         if self.meta.service_name in _RECON_MODEL_SPECS:
             if ReconModelRunnerRegistry.is_native_runtime_available(
@@ -691,7 +735,14 @@ class Base3DModelAdapter(BaseServingAdapter):
                 None,
             )
             if rgb_img is None and inputs.get("image_path"):
-                rgb_img = np.asarray(pil_mod.open(str(inputs["image_path"])).convert("RGB"), dtype=np.uint8)
+                extra_root_raw = os.environ.get("DERVGEN_SERVING_INPUT_ROOT", "").strip()
+                allowed_roots = (
+                    (self.cas_dir, Path(extra_root_raw))
+                    if extra_root_raw
+                    else (self.cas_dir,)
+                )
+                safe_img_path = _resolve_safe_image_path(str(inputs["image_path"]), allowed_roots)
+                rgb_img = np.asarray(pil_mod.open(safe_img_path).convert("RGB"), dtype=np.uint8)
             if rgb_img is None:
                 yy, xx = np.mgrid[0:256, 0:256]
                 r = np.clip(255.0 * np.exp(-(((xx - 128.0) ** 2 + (yy - 128.0) ** 2) / (2.0 * 64.0 ** 2))), 0, 255)
@@ -731,6 +782,7 @@ class Base3DModelAdapter(BaseServingAdapter):
         params: dict[str, Any],
         weight_path: Path | None = None,
     ) -> dict[str, Any]:
+        _reject_untrusted_worker_cmd(params)
         if self.meta.service_name in _RECON_MODEL_SPECS:
             if ReconModelRunnerRegistry.is_native_runtime_available(
                 self.meta.service_name, params=params, model_dir=weight_path.parent if weight_path else None

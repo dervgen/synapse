@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import importlib.metadata
 import json
 import logging
 import os
@@ -37,6 +38,15 @@ logger = logging.getLogger("dervgen_serving.server")
 _MAX_JOBS = 1024
 _MAX_IDEMPOTENCY = 512
 _MAX_BODY_BYTES = 32 * 1024 * 1024
+_DEFAULT_SERVING_VERSION = "0.2.0"
+
+
+def _resolve_serving_version() -> str:
+    """Return installed ``dervgen-serving`` package version (aligned with python/pyproject.toml)."""
+    try:
+        return importlib.metadata.version("dervgen-serving")
+    except importlib.metadata.PackageNotFoundError:
+        return _DEFAULT_SERVING_VERSION
 
 
 class ServingEngine:
@@ -132,7 +142,7 @@ class ServingEngine:
         weights = {name: adp.weights_ready() for name, adp in sorted(self.adapters.items())}
         return {
             "status": "ok",
-            "version": "0.1.0",
+            "version": _resolve_serving_version(),
             "service": self.service_filter or "all",
             "services": sorted(self.adapters.keys()),
             "supported_services": list(SERVING_SERVICES),
@@ -169,6 +179,17 @@ class ServingEngine:
         req_data = dict(payload)
         req_data.setdefault("service", key)
         req = ServingRequest.model_validate(req_data)
+        if "worker_cmd" in req.params:
+            body = ServingResponse(
+                status="error",
+                service=key,
+                error_message=(
+                    "ERR_UNTRUSTED_WORKER_CMD: per-request params['worker_cmd'] is forbidden; "
+                    "configure isolated workers via server-side DERVGEN_RECON_WORKER_* env vars."
+                ),
+            ).model_dump()
+            body["error_code"] = "ERR_UNTRUSTED_WORKER_CMD"
+            return int(HTTPStatus.BAD_REQUEST), body
         effective_params = dict(req.params)
         if req.fauna_archetype is not None and "fauna_archetype" not in effective_params:
             effective_params["fauna_archetype"] = req.fauna_archetype
@@ -206,6 +227,8 @@ class ServingEngine:
                 error_message=str(exc),
                 elapsed_seconds=elapsed,
             ).model_dump()
+            if hasattr(exc, "error_code"):
+                body["error_code"] = getattr(exc, "error_code")
             return int(HTTPStatus.BAD_REQUEST), body
 
     def submit_job(self, service: str, payload: dict[str, Any]) -> tuple[int, dict[str, Any]]:
@@ -224,6 +247,17 @@ class ServingEngine:
         req_data = dict(payload)
         req_data.setdefault("service", key)
         req = ServingRequest.model_validate(req_data)
+        if "worker_cmd" in req.params:
+            rejected = ServingJobStatus(
+                job_id=req.job_id.strip(),
+                service=key,
+                state="failed",
+                error_message=(
+                    "ERR_UNTRUSTED_WORKER_CMD: per-request params['worker_cmd'] is forbidden."
+                ),
+            ).model_dump()
+            rejected["error_code"] = "ERR_UNTRUSTED_WORKER_CMD"
+            return int(HTTPStatus.BAD_REQUEST), rejected
         jid = req.job_id.strip() or f"job-{uuid.uuid4().hex[:16]}"
         initial = ServingJobStatus(
             job_id=jid,
