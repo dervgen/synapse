@@ -377,9 +377,13 @@ class MocapLibraryClient:
             )
         local_npz = self.cache_dir / entry.smpl22_npz_relpath
         need_fetch = force or not local_npz.is_file() or local_npz.stat().st_size == 0
-        if not need_fetch and self.verify_sha256 and entry.smpl22_npz_sha256:
-            if _sha256_file(local_npz) != entry.smpl22_npz_sha256:
-                need_fetch = True
+        if (
+            not need_fetch
+            and self.verify_sha256
+            and entry.smpl22_npz_sha256
+            and _sha256_file(local_npz) != entry.smpl22_npz_sha256
+        ):
+            need_fetch = True
         if need_fetch:
             self._rclone_copyto(entry.smpl22_npz_relpath, local_npz)
             if self.verify_sha256 and entry.smpl22_npz_sha256:
