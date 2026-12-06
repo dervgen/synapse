@@ -940,7 +940,7 @@ def synthesize_multi_person_scene_gt(
     persons: list[TrackedPersonMotion] = []
     for tid, (label, base_preset, yaw_rad, offset_xyz, shift_f, profile) in enumerate(specs):
         base_gt = synthesize_classic_motion_gt(
-            base_preset,  # type: ignore[arg-type]
+            base_preset,
             num_frames=t_count,
             fps=fps,
         )

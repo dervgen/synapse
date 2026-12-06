@@ -177,7 +177,7 @@ def _evaluate_smplx_joints(
     smpl22_parents: tuple[int, ...],
 ) -> tuple[np.ndarray, np.ndarray]:
     """Evaluate real SMPL-X ``J_regressor`` joints ``(T, 22, 3)`` and rest local offsets."""
-    import torch
+    import torch  # type: ignore[import-not-found]
 
     t_count = int(body_pose.shape[0])
     bp = body_pose.reshape(t_count, -1)[:, :63].astype(np.float32)
@@ -257,17 +257,16 @@ def run_multi_person_gvhmr_inprocess(
     fov_y_deg: float | None = None,
 ) -> dict[str, Any]:
     """Run multi-person YOLOv8x + Hungarian Tracking + Single-Load GVHMR + Shared World Alignment."""
-    import cv2  # type: ignore[import-not-found]
+    import cv2
     import hydra  # type: ignore[import-not-found]
     import smplx  # type: ignore[import-not-found]
     import torch
-    from hydra import compose, initialize_config_dir  # type: ignore[import-not-found]
+    from hydra import compose, initialize_config_dir
     from ultralytics import YOLO  # type: ignore[import-not-found]
 
     from synapse.recon.motion_extract import (
         SMPL22_JOINT_NAMES,
         SMPL22_PARENTS,
-        SMPL22_REST_LOCAL_POSITIONS_M,
     )
     from synapse.recon.multi_person import (
         MultiPersonMotionResult,
