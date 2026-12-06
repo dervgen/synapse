@@ -58,6 +58,10 @@ from synapse.bench.motion_bench import (
     MotionBenchTier,
     compare_scorecard_to_baseline,
 )
+from synapse.bench.motion_report import (
+    export_motion_scorecard_to_traceboard,
+    render_motion_bench_html,
+)
 from synapse.bench.registry import (
     AssetEntry,
     AssetRegistry,
@@ -156,6 +160,7 @@ __all__ = [
     "compare_scorecard_to_baseline",
     "entity_hash",
     "export_inspection_bundle",
+    "export_motion_scorecard_to_traceboard",
     "filter_stage0_quality",
     "generate_cameras",
     "generate_html_report",
@@ -171,6 +176,7 @@ __all__ = [
     "make_contact_sheet",
     "normalize_external_mesh",
     "render_comparison_html",
+    "render_motion_bench_html",
     "validate_external_license",
     "validate_inspection_bundle",
 ]
