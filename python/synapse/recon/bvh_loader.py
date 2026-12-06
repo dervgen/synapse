@@ -314,6 +314,116 @@ def _fk_with_local_translations(
     return world_pos.astype(np.float32)
 
 
+_SMPL22_PRIMARY_CHILD: dict[int, int] = {
+    1: 4,
+    2: 5,
+    4: 7,
+    5: 8,
+    7: 10,
+    8: 11,
+    3: 6,
+    6: 9,
+    9: 12,
+    12: 15,
+    13: 16,
+    14: 17,
+    16: 18,
+    17: 19,
+    18: 20,
+    19: 21,
+}
+
+
+def _shortest_arc_rotmat(u: np.ndarray, v: np.ndarray) -> np.ndarray:
+    u_n = u / max(float(np.linalg.norm(u)), 1e-12)
+    v_n = v / max(float(np.linalg.norm(v)), 1e-12)
+    c = float(np.clip(np.dot(u_n, v_n), -1.0, 1.0))
+    if c > 0.999999:
+        return np.eye(3, dtype=np.float64)
+    if c < -0.999999:
+        axis = np.cross(u_n, np.array([1.0, 0.0, 0.0], dtype=np.float64))
+        if float(np.linalg.norm(axis)) < 1e-5:
+            axis = np.cross(u_n, np.array([0.0, 1.0, 0.0], dtype=np.float64))
+        axis = axis / max(float(np.linalg.norm(axis)), 1e-12)
+        return _q_to_mat3(np.array([axis[0], axis[1], axis[2], 0.0], dtype=np.float64))
+    axis = np.cross(u_n, v_n)
+    s = float(np.linalg.norm(axis))
+    axis = axis / s
+    half = 0.5 * math.atan2(s, c)
+    return _q_to_mat3(
+        np.array(
+            [
+                axis[0] * math.sin(half),
+                axis[1] * math.sin(half),
+                axis[2] * math.sin(half),
+                math.cos(half),
+            ],
+            dtype=np.float64,
+        )
+    )
+
+
+def canonicalize_smpl22_rotations_from_positions(world_pos_22: np.ndarray) -> np.ndarray:
+    """Reconstruct canonical SMPL-22 T-pose-relative local unit quaternions ``(T, 22, 4)`` (xyzw).
+
+    Makes retargeting invariant to source BVH rest-pose bone-axis conventions
+    (e.g. LAFAN1 ``+X`` rest legs, Bandai Namco A-pose, SFU inches, CMU rigs)
+    and enforces temporal quaternion hemisphere continuity across frames.
+    """
+    pos = np.asarray(world_pos_22, dtype=np.float64)
+    t_cnt = int(pos.shape[0])
+    rest = np.asarray(SMPL22_REST_LOCAL_POSITIONS_M, dtype=np.float64)
+    rots = np.zeros((t_cnt, 22, 4), dtype=np.float32)
+    rots[..., 3] = 1.0
+
+    for f in range(t_cnt):
+        r_world = [np.eye(3, dtype=np.float64) for _ in range(22)]
+        x_ax = pos[f, 1] - pos[f, 2]
+        y_raw = pos[f, 3] - pos[f, 0]
+        if float(np.linalg.norm(x_ax)) > 1e-4 and float(np.linalg.norm(y_raw)) > 1e-4:
+            x_ax = x_ax / float(np.linalg.norm(x_ax))
+            z_ax = np.cross(x_ax, y_raw)
+            if float(np.linalg.norm(z_ax)) > 1e-4:
+                z_ax = z_ax / float(np.linalg.norm(z_ax))
+                y_ax = np.cross(z_ax, x_ax)
+                r_pelvis = np.stack([x_ax, y_ax, z_ax], axis=1)
+                if float(np.linalg.det(r_pelvis)) < 0.0:
+                    r_pelvis[:, 2] *= -1.0
+                r_world[0] = r_pelvis
+        rots[f, 0] = _mat3_to_q(r_world[0]).astype(np.float32)
+
+        for j in range(1, 22):
+            p = int(SMPL22_PARENTS[j])
+            r_par = r_world[p]
+            c = _SMPL22_PRIMARY_CHILD.get(j)
+            if c is None:
+                r_world[j] = r_par
+                continue
+            v_tgt = pos[f, c] - pos[f, j]
+            v_rest = rest[c]
+            if float(np.linalg.norm(v_tgt)) < 1e-4 or float(np.linalg.norm(v_rest)) < 1e-4:
+                if j == 6:
+                    v_tgt = pos[f, 12] - pos[f, 6]
+                    v_rest = rest[9] + rest[12]
+                elif j == 9:
+                    v_tgt = pos[f, 12] - pos[f, 6]
+                    v_rest = rest[12]
+            if float(np.linalg.norm(v_tgt)) < 1e-4 or float(np.linalg.norm(v_rest)) < 1e-4:
+                r_world[j] = r_par
+                continue
+            v_cur_w = r_par @ v_rest
+            r_delta = _shortest_arc_rotmat(v_cur_w, v_tgt)
+            r_world[j] = r_delta @ r_par
+            rots[f, j] = _mat3_to_q(r_par.T @ r_world[j]).astype(np.float32)
+
+        if f > 0:
+            for j in range(22):
+                if float(np.dot(rots[f, j], rots[f - 1, j])) < 0.0:
+                    rots[f, j] = -rots[f, j]
+
+    return rots
+
+
 def load_bvh_as_kinematics(
     bvh_path: str | Path,
     *,
@@ -322,6 +432,7 @@ def load_bvh_as_kinematics(
     max_frames: int | None = None,
     unit_scale: float | None = None,
     map_to_smpl22: bool = True,
+    canonicalize_rotations: bool = True,
 ) -> MocapKinematics:
     """Load a classic ``.bvh`` mocap file into canonical Y-up metre ``MocapKinematics``."""
     joints, frames_raw, src_fps = parse_bvh_file(bvh_path)
@@ -400,6 +511,7 @@ def load_bvh_as_kinematics(
         rots,
         parents,
         out_fps,
+        canonicalize_rotations=canonicalize_rotations,
     )
 
 
@@ -820,6 +932,8 @@ def _map_skeleton_to_smpl22(
     local_rots: np.ndarray,
     src_parents: list[int],
     fps: float,
+    *,
+    canonicalize_rotations: bool = False,
 ) -> MocapKinematics:
     """Map arbitrary parsed skeleton joints onto canonical SMPL-22 ordering."""
     t_count = int(world_pos.shape[0])
@@ -838,12 +952,21 @@ def _map_skeleton_to_smpl22(
         src_map.append(found)
 
     pos_22 = world_pos[:, src_map, :].astype(np.float32)
-    rot_22 = local_rots[:, src_map, :].astype(np.float32)
+    rot_22 = (
+        canonicalize_smpl22_rotations_from_positions(pos_22)
+        if canonicalize_rotations
+        else local_rots[:, src_map, :].astype(np.float32)
+    )
     root_t = pos_22[:, 0, :].copy()
-    rest_22 = np.zeros((22, 3), dtype=np.float32)
-    rest_22[0] = pos_22[0, 0]
-    for j in range(1, 22):
-        rest_22[j] = pos_22[0, j] - pos_22[0, SMPL22_PARENTS[j]]
+    rest_22 = (
+        np.asarray(SMPL22_REST_LOCAL_POSITIONS_M, dtype=np.float32).copy()
+        if canonicalize_rotations
+        else np.zeros((22, 3), dtype=np.float32)
+    )
+    if not canonicalize_rotations:
+        rest_22[0] = pos_22[0, 0]
+        for j in range(1, 22):
+            rest_22[j] = pos_22[0, j] - pos_22[0, SMPL22_PARENTS[j]]
     contacts = _estimate_foot_contacts_from_pos(pos_22, list(SMPL22_JOINT_NAMES), fps)
     _ = src_parents
     return MocapKinematics(
@@ -887,6 +1010,7 @@ def _estimate_foot_contacts_from_pos(
 
 __all__ = [
     "BvhJoint",
+    "canonicalize_smpl22_rotations_from_positions",
     "extract_glb_animation_gt",
     "load_bvh_as_kinematics",
     "parse_bvh_file",

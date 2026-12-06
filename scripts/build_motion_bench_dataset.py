@@ -26,6 +26,7 @@ from synapse.recon.bvh_loader import (
     synthesize_classic_motion_gt,
 )
 from synapse.recon.glb_anim_injector import inject_motion_into_glb
+from synapse.recon.mocap_library import MocapLibraryClient
 from synapse.recon.retargeting import (
     RetargetConfig,
     extract_glb_skeleton_spec,
@@ -81,6 +82,7 @@ GT_CLIP_RECIPES: dict[str, dict[str, Any]] = {
         "preset": "jump_landing",
         "bvh_file": "SFU05_parkour_roll.bvh",
         "bvh_start_frame": 60,
+        "gdrive_clip_id": "sfu_0017_ParkourRoll001",
         "glb": "Michelle.glb",
         "yaw_deg": 25.0,
         "orbit_deg": 0.0,
@@ -90,6 +92,7 @@ GT_CLIP_RECIPES: dict[str, dict[str, Any]] = {
         "preset": "jog_turn",
         "bvh_file": "LF03_obstacles_parkour.bvh",
         "bvh_start_frame": 150,
+        "gdrive_clip_id": "lafan1_obstacles1_subject1",
         "glb": "Soldier.glb",
         "yaw_deg": 25.0,
         "orbit_deg": 0.0,
@@ -99,6 +102,7 @@ GT_CLIP_RECIPES: dict[str, dict[str, Any]] = {
         "preset": "squat_reach",
         "bvh_file": "SFU06_yoga_balance.bvh",
         "bvh_start_frame": 90,
+        "gdrive_clip_id": "sfu_0008_Yoga001",
         "glb": "Michelle.glb",
         "yaw_deg": 32.0,
         "orbit_deg": 0.0,
@@ -108,6 +112,7 @@ GT_CLIP_RECIPES: dict[str, dict[str, Any]] = {
         "preset": "punch_kick",
         "bvh_file": "BN02_kick_combo.bvh",
         "bvh_start_frame": 15,
+        "gdrive_clip_id": "bandai_1_kick_normal_001",
         "glb": "Soldier.glb",
         "yaw_deg": 22.0,
         "orbit_deg": 0.0,
@@ -125,6 +130,7 @@ GT_CLIP_RECIPES: dict[str, dict[str, Any]] = {
         "preset": "boxing_combo",
         "bvh_file": "BN01_punch_combo.bvh",
         "bvh_start_frame": 15,
+        "gdrive_clip_id": "bandai_1_punch_normal_001",
         "glb": "Soldier.glb",
         "yaw_deg": 28.0,
         "orbit_deg": 0.0,
@@ -134,6 +140,7 @@ GT_CLIP_RECIPES: dict[str, dict[str, Any]] = {
         "preset": "wushu_spinning_kick",
         "bvh_file": "SFU01_wushu_kicks.bvh",
         "bvh_start_frame": 120,
+        "gdrive_clip_id": "sfu_0017_WushuKicks001",
         "glb": "Michelle.glb",
         "yaw_deg": 20.0,
         "orbit_deg": 0.0,
@@ -143,6 +150,7 @@ GT_CLIP_RECIPES: dict[str, dict[str, Any]] = {
         "preset": "taichi_cloud_hands",
         "bvh_file": "SFU03_chinese_dance.bvh",
         "bvh_start_frame": 90,
+        "gdrive_clip_id": "sfu_0018_TraditionalChineseDance001",
         "glb": "Michelle.glb",
         "yaw_deg": 18.0,
         "orbit_deg": 0.0,
@@ -668,13 +676,14 @@ def build_gt_clip(
     width: int,
     height: int,
     allow_cpu_preview: bool,
+    gdrive_library: MocapLibraryClient | None = None,
 ) -> tuple[MotionBenchClip, dict[str, Any]]:
     """Build GT skeleton, camera, dual-renderer assets, and rendered video for one clip."""
     recipe = GT_CLIP_RECIPES.get(clip.clip_id)
     if recipe is None:
         return clip, {"clip_id": clip.clip_id, "status": "skipped_non_gt"}
 
-    # 1. Obtain exact 3D SMPL-22 GT kinematics (prefer classic BVH -> embedded GLB anim -> classic preset)
+    # 1. Obtain exact 3D SMPL-22 GT kinematics (prefer local BVH -> GDrive library -> GLB anim -> preset)
     bvh_candidate: Path | None = None
     if bvh_dir is not None:
         cands = [bvh_dir / f"{clip.clip_id}.bvh"]
@@ -683,6 +692,7 @@ def build_gt_clip(
             cands.extend([bvh_dir / "raw" / str(bvh_file), bvh_dir / str(bvh_file)])
         bvh_candidate = next((p for p in cands if p.is_file()), None)
     hero_glb = hero_rigs_dir / str(recipe["glb"])
+    gdrive_clip_id = recipe.get("gdrive_clip_id")
     if bvh_candidate is not None and bvh_candidate.is_file():
         gt_kin = load_bvh_as_kinematics(
             bvh_candidate,
@@ -691,6 +701,11 @@ def build_gt_clip(
             max_frames=clip.frame_count,
         )
         gt_source = f"bvh:{bvh_candidate.name}"
+    elif gdrive_library is not None and gdrive_clip_id:
+        gt_kin = gdrive_library.load_clip(
+            str(gdrive_clip_id), max_frames=clip.frame_count, peak_window=True
+        )
+        gt_source = f"gdrive_library:{gdrive_clip_id}"
     elif recipe["kind"] == "glb_anim" and hero_glb.is_file():
         gt_kin = extract_glb_animation_gt(
             hero_glb,
@@ -837,6 +852,11 @@ def main(argv: list[str] | None = None) -> int:
         "--bvh-dir", default="", help="Optional directory containing classic .bvh clips."
     )
     parser.add_argument(
+        "--gdrive-library",
+        default="",
+        help="Optional Google Drive mocap library URI (e.g. gdrive:dervgen/data/datasets/mocap_library_v1) for on-demand GT pulls.",
+    )
+    parser.add_argument(
         "--renderer",
         choices=("fulgur", "caelum", "both"),
         default="fulgur",
@@ -863,6 +883,7 @@ def main(argv: list[str] | None = None) -> int:
     out_dir.mkdir(parents=True, exist_ok=True)
     rigs_dir = Path(args.hero_rigs_dir)
     bvh_dir = Path(args.bvh_dir) if args.bvh_dir else None
+    gdrive_lib = MocapLibraryClient(remote_uri=args.gdrive_library) if args.gdrive_library else None
     fulgur_bin = _find_fulgur_binary(args.fulgur_bin or None)
     selected_ids = {s.strip() for s in args.clips.split(",") if s.strip()}
 
@@ -882,6 +903,7 @@ def main(argv: list[str] | None = None) -> int:
             width=args.width,
             height=args.height,
             allow_cpu_preview=args.allow_cpu_preview,
+            gdrive_library=gdrive_lib,
         )
         new_clips.append(updated)
         summaries.append(info)

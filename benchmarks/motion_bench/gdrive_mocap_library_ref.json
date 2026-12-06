@@ -1,0 +1,52 @@
+{
+  "schema_version": "1.0",
+  "library_name": "Synapse Optical Mocap Library v1",
+  "remote_uri": "gdrive:dervgen/data/datasets/mocap_library_v1",
+  "index_relpath": "library_index.json",
+  "index_sha256": "1b3e2baa3d561edb79fc7c5cae7b5f9f0b6b53255371570bfcfd3c1c3a6f8de9",
+  "stats": {
+    "remote_uri": "gdrive:dervgen/data/datasets/mocap_library_v1",
+    "clip_count": 3194,
+    "total_frames": 575902,
+    "total_duration_minutes": 319.95,
+    "by_source": {
+      "bandai_1": 175,
+      "bandai_2": 2902,
+      "lafan1": 74,
+      "sfu": 43
+    },
+    "by_category": {
+      "acrobatics": 25,
+      "boxing": 7,
+      "dance": 17,
+      "expressive": 2019,
+      "locomotion": 1115,
+      "martial_arts": 7,
+      "taichi": 4
+    },
+    "by_profile": {
+      "boxing": 7,
+      "martial_arts": 32,
+      "standard": 3151,
+      "taichi": 4
+    }
+  },
+  "sources": {
+    "bandai_1": {
+      "repo": "https://github.com/BandaiNamcoResearchInc/Bandai-Namco-Research-Motiondataset",
+      "license": "CC-BY-NC-ND-4.0"
+    },
+    "bandai_2": {
+      "repo": "https://github.com/BandaiNamcoResearchInc/Bandai-Namco-Research-Motiondataset",
+      "license": "CC-BY-NC-ND-4.0"
+    },
+    "sfu": {
+      "repo": "https://mocap.cs.sfu.ca/",
+      "license": "SFU-Academic"
+    },
+    "lafan1": {
+      "repo": "https://github.com/ubisoft/ubisoft-laforge-animation-dataset",
+      "license": "CC-BY-NC-ND-4.0"
+    }
+  }
+}
