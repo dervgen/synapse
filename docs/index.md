@@ -65,10 +65,11 @@ status: active
 | [plans-and-audits-index.md](plans-and-audits-index.md) | Index | active | synapse, index |
 | [archive/plans/PLAN-M65-M70-RL-AUGMENTED-LORA-TRAINING.md](archive/plans/PLAN-M65-M70-RL-AUGMENTED-LORA-TRAINING.md) | Guide | active | synapse, rl, lora, rsi, physics, plan |
 | [plans/PLAN-M71-M73-TECH-DEBT-CLOSURE.md](plans/PLAN-M71-M73-TECH-DEBT-CLOSURE.md) | Plan | completed | synapse, tech-debt, governance, plan, remediation |
-| [plans/PLAN-M77-M81-RECON-BENCH-V1.md](plans/PLAN-M77-M81-RECON-BENCH-V1.md) | Plan | active | synapse, plan, benchmark, 3d_reconstruction, recon_bench, whitebox, ablation |
+| [plans/PLAN-M77-M81-RECON-BENCH-V1.md](plans/PLAN-M77-M81-RECON-BENCH-V1.md) | Plan | completed | synapse, plan, benchmark, 3d_reconstruction, recon_bench, whitebox, ablation |
 | [plans/PLAN-MOTION-MATRIX-BENCHMARK-V2.md](plans/PLAN-MOTION-MATRIX-BENCHMARK-V2.md) | Plan | completed | synapse, benchmark, motion, recon, metrics, plan |
 | [archive/plans/PLAN-TRACEBOARD-PYTHON-AND-SYNAPSE.md](archive/plans/PLAN-TRACEBOARD-PYTHON-AND-SYNAPSE.md) | Guide | active | synapse, traceboard, observability |
 | [archive/plans/PLAN-TRACEBOARD-REMEDIATION-AND-HARDENING.md](archive/plans/PLAN-TRACEBOARD-REMEDIATION-AND-HARDENING.md) | Guide | active | synapse, traceboard, observability, aether, plan, remediation |
+| [recon-bench-testing-guide.md](recon-bench-testing-guide.md) | Guide | active | synapse, benchmark, testing, 3d_reconstruction, recon_bench, colab, ablation, guide |
 | [SYN-RFC-0060-REAL-VIDEO-TO-3D-DIGITAL-TWIN.md](SYN-RFC-0060-REAL-VIDEO-TO-3D-DIGITAL-TWIN.md) | Guide | active | synapse |
 | [SYN-RFC-0061-LOCAL-REFINEMENT-AND-MULTI-MODEL-FUSION.md](SYN-RFC-0061-LOCAL-REFINEMENT-AND-MULTI-MODEL-FUSION.md) | Guide | active | synapse |
 | [SYN-RFC-0062-INVERSE-RENDERING-AND-3D-NEURAL-CLOSED-LOOP.md](SYN-RFC-0062-INVERSE-RENDERING-AND-3D-NEURAL-CLOSED-LOOP.md) | Guide | active | rendering, synapse |
@@ -77,4 +78,4 @@ status: active
 | [SYN-RFC-0071-3D-MODEL-RECONSTRUCTION-BENCHMARK.md](SYN-RFC-0071-3D-MODEL-RECONSTRUCTION-BENCHMARK.md) | RFC | active | synapse, rfc, benchmark, 3d_reconstruction, whitebox, multi_view, ablation, evaluation, recon_bench |
 | [WIRE_CONTRACTS.md](WIRE_CONTRACTS.md) | Guide | active | synapse |
 
-> 本索引由 OKF Index Generator 自动生成，共 64 篇文档。
+> 本索引由 OKF Index Generator 自动生成，共 65 篇文档。
