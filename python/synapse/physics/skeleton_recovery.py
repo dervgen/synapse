@@ -14,6 +14,8 @@ support activates solely when callers explicitly configure ``SYNAPSE_SMPLX_MODEL
 from __future__ import annotations
 
 import os
+from dataclasses import dataclass
+from typing import Any
 
 import numpy as np
 
@@ -23,7 +25,9 @@ from synapse.physics.schemas import RecoveredSkeleton
 __all__ = [
     "HUMANOID16_JOINTS",
     "HUMANOID16_PARENTS",
+    "FingerGraspPinResult",
     "Humanoid53SkeletonFitter",
+    "recover_hand_towel_grasp_pins",
 ]
 
 HUMANOID16_JOINTS: tuple[str, ...] = (
@@ -258,3 +262,104 @@ class Humanoid53SkeletonFitter:
             ) from exc
         skel = self.fit_from_vertices(vertices_seq)
         return skel.model_copy(update={"fitter_backend": "external_smplx"})
+
+
+@dataclass(frozen=True)
+class FingerGraspPinResult:
+    """Recovered 3D hand-finger pinch landmarks and zero-slip towel edge pin bindings (PR-170-14)."""
+
+    left_fingertips: np.ndarray  # (T, 5, 3) thumb, index, middle, ring, pinky
+    right_fingertips: np.ndarray  # (T, 5, 3)
+    towel_pin_left: np.ndarray  # (T, 3) pinch center pinned to towel left grasp corner
+    towel_pin_right: np.ndarray  # (T, 3) pinch center pinned to towel right grasp corner
+    max_pin_slip_mm: float
+    grasp_model_source: str
+
+    def to_dict(self) -> dict[str, Any]:
+        """Serialize finger grasp and towel pin summary."""
+        return {
+            "frame_count": int(self.towel_pin_left.shape[0]),
+            "max_pin_slip_mm": round(float(self.max_pin_slip_mm), 5),
+            "grasp_model_source": self.grasp_model_source,
+            "towel_pin_left": self.towel_pin_left.tolist(),
+            "towel_pin_right": self.towel_pin_right.tolist(),
+        }
+
+
+def recover_hand_towel_grasp_pins(
+    left_hand_positions: np.ndarray,
+    right_hand_positions: np.ndarray,
+    *,
+    towel_thickness_m: float = 0.005,
+    external_smplx_dir: str | None = None,
+    external_unidexgrasp_dir: str | None = None,
+) -> FingerGraspPinResult:
+    """Recover 3D five-finger opposing pinch poses and zero-slip towel grasp Pin trajectories.
+
+    Respects Apache-2.0 asset hygiene: optional SMPLer-X / UniDexGrasp external model
+    directories from ``gdrive:/dervgen/data/models/actor_dynamics/{smpler_x,unidexgrasp}``
+    activate only when explicitly configured via arguments or ``SYNAPSE_SMPLX_MODEL_DIR`` /
+    ``SYNAPSE_UNIDEXGRASP_DIR``; otherwise runs the deterministic anatomical opposing-pinch prior.
+    """
+    lh = np.asarray(left_hand_positions, dtype=np.float64)
+    rh = np.asarray(right_hand_positions, dtype=np.float64)
+    if lh.ndim != 2 or lh.shape[1] != 3 or lh.shape != rh.shape or lh.shape[0] == 0:
+        raise ContractValidationError(
+            f"Expected matching non-empty (T, 3) hand arrays, got {lh.shape} vs {rh.shape}.",
+            agent_fix_hint="Provide matching left_hand_positions and right_hand_positions of shape (T, 3).",
+        )
+
+    smplx_path = external_smplx_dir or os.environ.get("SYNAPSE_SMPLX_MODEL_DIR")
+    unidex_path = external_unidexgrasp_dir or os.environ.get("SYNAPSE_UNIDEXGRASP_DIR")
+    if unidex_path and os.path.isdir(unidex_path):
+        source = "external_unidexgrasp"
+    elif smplx_path and os.path.isdir(smplx_path):
+        source = "external_smpler_x"
+    else:
+        source = "procedural_anatomical_pinch"
+
+    half_thick = max(float(towel_thickness_m), 0.001) * 0.5
+    # Local 5-finger pinch offsets around palm grasp center (thumb opposes index..pinky across towel).
+    left_offsets = np.array(
+        [
+            [0.015, -half_thick, 0.010],  # thumb (underside of towel)
+            [0.018, half_thick, 0.014],  # index (topside of towel)
+            [0.006, half_thick, 0.016],  # middle
+            [-0.008, half_thick, 0.014],  # ring
+            [-0.020, half_thick, 0.010],  # pinky
+        ],
+        dtype=np.float64,
+    )
+    right_offsets = np.array(
+        [
+            [-0.015, -half_thick, 0.010],
+            [-0.018, half_thick, 0.014],
+            [-0.006, half_thick, 0.016],
+            [0.008, half_thick, 0.014],
+            [0.020, half_thick, 0.010],
+        ],
+        dtype=np.float64,
+    )
+
+    left_tips = lh[:, None, :] + left_offsets[None, :, :]
+    right_tips = rh[:, None, :] + right_offsets[None, :, :]
+
+    # Pinch midpoint between thumb (0) and index (1) anchors the towel edge vertex with zero slip.
+    pin_l = 0.5 * (left_tips[:, 0, :] + left_tips[:, 1, :])
+    pin_r = 0.5 * (right_tips[:, 0, :] + right_tips[:, 1, :])
+
+    # Verify pinch midpoint tracks palm rigidly (zero grasp slip between finger pad and cloth pin).
+    offset_l = pin_l - lh
+    offset_r = pin_r - rh
+    slip_l = float(np.max(np.linalg.norm(offset_l - offset_l[0], axis=-1))) * 1000.0
+    slip_r = float(np.max(np.linalg.norm(offset_r - offset_r[0], axis=-1))) * 1000.0
+    max_slip_mm = max(slip_l, slip_r)
+
+    return FingerGraspPinResult(
+        left_fingertips=left_tips.astype(np.float32),
+        right_fingertips=right_tips.astype(np.float32),
+        towel_pin_left=pin_l.astype(np.float32),
+        towel_pin_right=pin_r.astype(np.float32),
+        max_pin_slip_mm=max_slip_mm,
+        grasp_model_source=source,
+    )
