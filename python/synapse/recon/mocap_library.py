@@ -198,7 +198,7 @@ class MocapLibraryIndex:
             matches.append(c)
 
         matches.sort(
-            key=lambda x: (x.peak_wrist_speed_mps + x.peak_ankle_speed_mps),
+            key=lambda x: x.peak_wrist_speed_mps + x.peak_ankle_speed_mps,
             reverse=True,
         )
         return matches[:limit] if limit is not None and limit > 0 else matches

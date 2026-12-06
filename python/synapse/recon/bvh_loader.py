@@ -352,7 +352,12 @@ def _shortest_arc_rotmat(u: np.ndarray, v: np.ndarray) -> np.ndarray:
     half = 0.5 * math.atan2(s, c)
     return _q_to_mat3(
         np.array(
-            [axis[0] * math.sin(half), axis[1] * math.sin(half), axis[2] * math.sin(half), math.cos(half)],
+            [
+                axis[0] * math.sin(half),
+                axis[1] * math.sin(half),
+                axis[2] * math.sin(half),
+                math.cos(half),
+            ],
             dtype=np.float64,
         )
     )

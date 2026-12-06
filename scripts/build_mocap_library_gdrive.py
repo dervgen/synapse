@@ -35,15 +35,17 @@ REPO_ROOT = Path(__file__).resolve().parent.parent
 if str(REPO_ROOT / "python") not in sys.path:
     sys.path.insert(0, str(REPO_ROOT / "python"))
 
-from synapse.recon.bvh_loader import load_bvh_as_kinematics  # noqa: E402
-from synapse.recon.mocap_library import (  # noqa: E402
+from synapse.recon.bvh_loader import load_bvh_as_kinematics
+from synapse.recon.mocap_library import (
     DEFAULT_GDRIVE_MOCAP_LIBRARY_URI,
     MocapLibraryEntry,
     MocapLibraryIndex,
 )
-from synapse.recon.retargeting import RetargetProfileName  # noqa: E402
+from synapse.recon.retargeting import RetargetProfileName
 
-BANDAI_REPO_URL = "https://github.com/BandaiNamcoResearchInc/Bandai-Namco-Research-Motiondataset.git"
+BANDAI_REPO_URL = (
+    "https://github.com/BandaiNamcoResearchInc/Bandai-Namco-Research-Motiondataset.git"
+)
 LAFAN1_ZIP_URL = (
     "https://media.githubusercontent.com/media/ubisoft/ubisoft-laforge-animation-dataset/"
     "master/lafan1/lafan1.zip"
@@ -89,7 +91,9 @@ def _classify_clip(source: str, stem: str) -> tuple[str, str, RetargetProfileNam
     elif any(k in low for k in ("dance", "chacha", "xinjiang", "moonwalk", "catwalk")):
         cat = "dance"
         prof = "standard"
-    elif any(k in low for k in ("dash", "sprint", "run", "jog", "trot", "walk", "skip", "crawl", "obst")):
+    elif any(
+        k in low for k in ("dash", "sprint", "run", "jog", "trot", "walk", "skip", "crawl", "obst")
+    ):
         cat = "locomotion"
         prof = "standard"
     else:
@@ -97,7 +101,23 @@ def _classify_clip(source: str, stem: str) -> tuple[str, str, RetargetProfileNam
         prof = "standard"
 
     tags.add(cat)
-    for kw in ("punch", "kick", "slash", "wushu", "kendo", "dance", "sprint", "run", "walk", "jump", "fight", "roll", "vault", "yoga", "balance"):
+    for kw in (
+        "punch",
+        "kick",
+        "slash",
+        "wushu",
+        "kendo",
+        "dance",
+        "sprint",
+        "run",
+        "walk",
+        "jump",
+        "fight",
+        "roll",
+        "vault",
+        "yoga",
+        "balance",
+    ):
         if kw in low:
             tags.add(kw)
     return cat, style, prof, tuple(sorted(tags))
@@ -125,7 +145,11 @@ def _convert_single_bvh_task(task: dict[str, Any]) -> dict[str, Any]:
         )
         pos = np.asarray(kin.joint_positions, dtype=np.float64)
         if pos.shape[0] < 5 or pos.shape[1] != 22 or not bool(np.all(np.isfinite(pos))):
-            return {"ok": False, "clip_id": clip_id, "error": f"invalid shape/non-finite {pos.shape}"}
+            return {
+                "ok": False,
+                "clip_id": clip_id,
+                "error": f"invalid shape/non-finite {pos.shape}",
+            }
 
         head_foot_h = float(np.median(pos[:, 15, 1] - np.minimum(pos[:, 10, 1], pos[:, 11, 1])))
         pelvis_y = float(np.median(pos[:, 0, 1]))
@@ -136,7 +160,11 @@ def _convert_single_bvh_task(task: dict[str, Any]) -> dict[str, Any]:
             np.max(np.linalg.norm(np.diff(pos[:, [7, 8], :], axis=0), axis=-1) * kin.fps)
         )
         if not (0.40 <= head_foot_h <= 2.40):
-            return {"ok": False, "clip_id": clip_id, "error": f"bad standing span {head_foot_h:.3f}m"}
+            return {
+                "ok": False,
+                "clip_id": clip_id,
+                "error": f"bad standing span {head_foot_h:.3f}m",
+            }
 
         npz_path.parent.mkdir(parents=True, exist_ok=True)
         kin.to_npz(npz_path)
@@ -165,11 +193,13 @@ def _convert_single_bvh_task(task: dict[str, Any]) -> dict[str, Any]:
         return {"ok": False, "clip_id": clip_id, "error": str(exc)}
 
 
-def _stage_bandai(work_dir: Path, lib_dir: Path, tasks: list[dict[str, Any]], max_frames: int) -> None:
+def _stage_bandai(
+    work_dir: Path, lib_dir: Path, tasks: list[dict[str, Any]], max_frames: int
+) -> None:
     repo_dir = work_dir / "bandai_repo"
     if not repo_dir.is_dir():
         print(f"[STAGE] Cloning {BANDAI_REPO_URL} (depth=1)...", flush=True)
-        subprocess.run(  # noqa: S603
+        subprocess.run(
             ["git", "clone", "--depth", "1", BANDAI_REPO_URL, str(repo_dir)],
             check=True,
         )
@@ -222,7 +252,7 @@ def _download_one_sfu(fname: str, dst_raw: Path) -> Path | None:
 
 def _stage_sfu(lib_dir: Path, tasks: list[dict[str, Any]], max_frames: int) -> None:
     print(f"[STAGE] Indexing {SFU_INDEX_URL}...", flush=True)
-    req = urllib.request.Request(SFU_INDEX_URL, headers={"User-Agent": USER_AGENT})  # noqa: S310
+    req = urllib.request.Request(SFU_INDEX_URL, headers={"User-Agent": USER_AGENT})
     with urllib.request.urlopen(req, timeout=30) as resp:  # noqa: S310
         html = resp.read().decode("utf-8", errors="ignore")
     fnames = sorted({m.split("/")[-1] for m in re.findall(r"nusmocap/[\w.-]+\.bvh", html, re.I)})
@@ -252,11 +282,13 @@ def _stage_sfu(lib_dir: Path, tasks: list[dict[str, Any]], max_frames: int) -> N
         )
 
 
-def _stage_lafan1(work_dir: Path, lib_dir: Path, tasks: list[dict[str, Any]], max_frames: int) -> None:
+def _stage_lafan1(
+    work_dir: Path, lib_dir: Path, tasks: list[dict[str, Any]], max_frames: int
+) -> None:
     zip_path = work_dir / "lafan1.zip"
     if not zip_path.is_file() or zip_path.stat().st_size < 100_000_000:
         print(f"[STAGE] Downloading LAFAN1 archive ({LAFAN1_ZIP_URL})...", flush=True)
-        req = urllib.request.Request(LAFAN1_ZIP_URL, headers={"User-Agent": USER_AGENT})  # noqa: S310
+        req = urllib.request.Request(LAFAN1_ZIP_URL, headers={"User-Agent": USER_AGENT})
         with urllib.request.urlopen(req, timeout=180) as resp, zip_path.open("wb") as fh:  # noqa: S310
             shutil.copyfileobj(resp, fh, length=1 << 20)
     dst_raw = lib_dir / "lafan1" / "raw"
@@ -344,7 +376,10 @@ def main() -> int:
     if "lafan1" in enabled:
         _stage_lafan1(work_dir, lib_dir, tasks, args.max_frames)
 
-    print(f"\n[CONVERT] Converting {len(tasks)} optical BVH clips using {args.workers} workers...", flush=True)
+    print(
+        f"\n[CONVERT] Converting {len(tasks)} optical BVH clips using {args.workers} workers...",
+        flush=True,
+    )
     entries: list[MocapLibraryEntry] = []
     failures: list[dict[str, str]] = []
     done_n = 0
@@ -356,7 +391,9 @@ def main() -> int:
             if res.get("ok"):
                 entries.append(MocapLibraryEntry.from_dict(res["entry"]))
             else:
-                failures.append({"clip_id": str(res.get("clip_id")), "error": str(res.get("error"))})
+                failures.append(
+                    {"clip_id": str(res.get("clip_id")), "error": str(res.get("error"))}
+                )
             if done_n % 100 == 0 or done_n == len(tasks):
                 print(
                     f"  progress: {done_n}/{len(tasks)} (ok={len(entries)}, failed={len(failures)})",
@@ -431,7 +468,7 @@ def main() -> int:
                 args.remote_uri.rstrip("/"),
             ]
         )
-        subprocess.run(cmd, check=True)  # noqa: S603
+        subprocess.run(cmd, check=True)
         print(f"[UPLOAD DONE] Library live at {args.remote_uri}", flush=True)
 
     return 0
