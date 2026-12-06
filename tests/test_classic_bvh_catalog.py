@@ -5,7 +5,6 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-import numpy as np
 from synapse.recon.bvh_loader import load_bvh_as_kinematics
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
@@ -296,7 +295,9 @@ def test_bandai_namco_6ch_child_hips_and_suffix_bones_parse_in_metres(tmp_path: 
     # Left/right wrist mapped from Hand_L / Hand_R (distinct X coordinates!)
     lw_x = float(kin.joint_positions[0, 20, 0])
     rw_x = float(kin.joint_positions[0, 21, 0])
-    assert lw_x - rw_x > 1.2, f"Expected symmetric Bandai _L/_R arms (~1.44m span), got {lw_x - rw_x:.3f}m"
+    assert lw_x - rw_x > 1.2, (
+        f"Expected symmetric Bandai _L/_R arms (~1.44m span), got {lw_x - rw_x:.3f}m"
+    )
 
     # Standing height in metres (NOT cm)
     head_y = float(kin.joint_positions[0, 15, 1])
@@ -307,7 +308,9 @@ def test_lafan1_x_aligned_cm_auto_scale_and_start_frame_slicing(tmp_path: Path) 
     """LAFAN1 X-aligned rest pose auto-scales cm -> m (never 100m!) and respects start_frame."""
     bvh = tmp_path / "lafan1_sample.bvh"
     _write_lafan1_x_aligned_cm_bvh(bvh)
-    kin = load_bvh_as_kinematics(bvh, target_fps=30.0, start_frame=3, max_frames=4, map_to_smpl22=True)
+    kin = load_bvh_as_kinematics(
+        bvh, target_fps=30.0, start_frame=3, max_frames=4, map_to_smpl22=True
+    )
     assert kin.frame_count == 4
     # Thigh (43.5cm) + Shin (42.3cm) -> 0.858m -> standing head_y ~ 1.64m
     head_y = float(kin.joint_positions[0, 15, 1])

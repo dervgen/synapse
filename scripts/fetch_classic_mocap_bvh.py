@@ -27,7 +27,7 @@ REPO_ROOT = Path(__file__).resolve().parent.parent
 if str(REPO_ROOT / "python") not in sys.path:
     sys.path.insert(0, str(REPO_ROOT / "python"))
 
-from synapse.recon.bvh_loader import load_bvh_as_kinematics  # noqa: E402
+from synapse.recon.bvh_loader import load_bvh_as_kinematics
 
 DEFAULT_CATALOG_PATH = REPO_ROOT / "benchmarks" / "motion_bench" / "classic_bvh_catalog.json"
 USER_AGENT = "synapse-motion-bench/1.0"
@@ -294,7 +294,7 @@ def main() -> int:
         if args.rclone_config:
             rcmd.extend(["--config", args.rclone_config])
         rcmd.extend(["copy", "--stats", "0", str(args.output_dir), args.upload_gdrive])
-        proc = subprocess.run(rcmd, capture_output=True, text=True, check=False)  # noqa: S603
+        proc = subprocess.run(rcmd, capture_output=True, text=True, check=False)
         summary["gdrive_upload"] = {
             "remote": args.upload_gdrive,
             "returncode": proc.returncode,
