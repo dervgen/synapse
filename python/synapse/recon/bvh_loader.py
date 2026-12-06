@@ -484,10 +484,11 @@ def synthesize_classic_motion_gt(
     num_frames: int = 72,
     fps: float = 30.0,
 ) -> MocapKinematics:
-    """Generate deterministic SMPL-22 classic mocap primitives (squat, jump, punch_kick, jog_turn).
+    """Generate deterministic SMPL-22 classic & complex martial arts mocap primitives.
 
-    Used as reproducible offline classic-skeleton GT fallbacks when external CMU/LaFAN1
-    BVH archives are not staged locally.
+    Supported presets:
+      - Locomotion & general: ``jog_turn``, ``squat_reach``, ``punch_kick``, ``jump_landing``
+      - Complex martial arts: ``boxing_combo``, ``wushu_spinning_kick``, ``taichi_cloud_hands``
     """
     t_count = max(8, int(num_frames))
     j_count = len(SMPL22_JOINT_NAMES)
@@ -505,16 +506,140 @@ def synthesize_classic_motion_gt(
         r_arm_z = 1.20
         l_arm_x = 0.0
         r_arm_x = 0.0
+        l_arm_y = 0.0
+        r_arm_y = 0.0
         l_elb_y = -0.25
         r_elb_y = 0.25
         l_hip_x = r_hip_x = 0.0
+        l_hip_z = r_hip_z = 0.0
         l_knee_x = r_knee_x = 0.0
+        spine_yaw = 0.0
+        spine_pitch = 0.0
         pelvis_yaw = 0.0
         pelvis_y = 0.92
         pelvis_x = 0.0
         pelvis_z = 0.0
 
-        if preset == "squat_reach":
+        if preset == "boxing_combo":
+            # Orthodox guard -> rapid jab (u~0.18) -> power cross (u~0.38) ->
+            # slip/duck (u~0.58) -> left hook (u~0.76) -> right uppercut (u~0.90)
+            jab = math.exp(-(((u - 0.18) / 0.040) ** 2))
+            cross = math.exp(-(((u - 0.38) / 0.042) ** 2))
+            slip = math.exp(-(((u - 0.58) / 0.080) ** 2))
+            hook = math.exp(-(((u - 0.76) / 0.045) ** 2))
+            upper = math.exp(-(((u - 0.90) / 0.045) ** 2))
+
+            pelvis_yaw = -0.35 + 0.35 * cross - 0.30 * hook + 0.25 * upper
+            spine_yaw = 0.30 * cross - 0.55 * hook + 0.35 * upper
+            spine_pitch = 0.15 + 0.38 * slip
+            pelvis_y = 0.87 - 0.18 * slip
+            pelvis_x = -0.14 * slip
+            l_hip_x = -0.28 - 0.45 * slip
+            r_hip_x = -0.22 - 0.45 * slip
+            l_knee_x = 0.42 + 0.75 * slip
+            r_knee_x = 0.38 + 0.75 * slip
+
+            # Left arm: high guard -> snap jab -> horizontal hook
+            l_arm_z = -0.55 + 0.55 * max(jab, hook)
+            l_arm_x = -0.55 - 1.05 * jab - 0.65 * hook
+            l_arm_y = 0.95 * hook
+            l_elb_y = -1.65 * (1.0 - 0.90 * jab) + 0.25 * hook
+            # Right arm: high guard -> power cross -> rising uppercut
+            r_arm_z = 0.55 - 0.55 * max(cross, upper)
+            r_arm_x = -0.55 - 1.15 * cross - 1.25 * upper
+            r_arm_y = -0.25 * cross
+            r_elb_y = 1.65 * (1.0 - 0.92 * cross) - 0.35 * upper
+            contacts[i] = [1.0, 0.0 if (cross > 0.5 or upper > 0.5) else 1.0]
+        elif preset == "wushu_spinning_kick":
+            # Bow stance punch (0..0.24) -> coil (0.24..0.34) ->
+            # 360-deg airborne spinning tornado kick (0.34..0.72, zero contacts!) ->
+            # low horse stance (Ma Bu) landing (0.72..1.0)
+            if u < 0.26:
+                bow = math.sin((u / 0.26) * math.pi)
+                pelvis_y = 0.90 - 0.22 * bow
+                l_hip_x = -0.85 * bow
+                l_knee_x = 1.15 * bow
+                r_hip_x = 0.35 * bow
+                r_knee_x = 0.20 * bow
+                r_arm_z = 0.15
+                r_arm_x = -1.45 * bow
+                r_elb_y = 0.20
+                l_arm_z = -0.85
+                l_elb_y = -1.35
+                contacts[i] = [1.0, 1.0]
+            elif u < 0.72:
+                spin_u = (u - 0.26) / 0.46
+                # Smooth full 360-degree continuous yaw spin!
+                pelvis_yaw = 2.0 * math.pi * (0.5 - 0.5 * math.cos(spin_u * math.pi))
+                air = math.sin(spin_u * math.pi)
+                pelvis_y = 0.90 + 0.46 * air
+                # Right leg whips high into spinning crescent/hook kick
+                r_hip_x = -1.65 * air
+                r_hip_z = -0.45 * air
+                r_knee_x = 0.25 * (1.0 - air)
+                # Left leg tucks mid-air
+                l_hip_x = -0.95 * air
+                l_knee_x = 1.45 * air
+                l_arm_z = -0.35
+                r_arm_z = 0.35
+                l_elb_y = -0.55
+                r_elb_y = 0.55
+                contacts[i] = [0.0, 0.0] if air > 0.25 else [1.0, 0.0]
+            else:
+                land_u = (u - 0.72) / 0.28
+                mabu = math.sin(min(1.0, land_u * 1.4) * math.pi * 0.5)
+                pelvis_yaw = 2.0 * math.pi
+                pelvis_y = 0.90 - 0.28 * mabu
+                l_hip_x = r_hip_x = -0.85 * mabu
+                l_hip_z = 0.42 * mabu
+                r_hip_z = -0.42 * mabu
+                l_knee_x = r_knee_x = 1.35 * mabu
+                l_arm_z = -0.25 * mabu
+                r_arm_z = 0.85
+                l_arm_x = -1.15 * mabu
+                r_elb_y = 1.45 * mabu
+                contacts[i] = [1.0, 1.0]
+        elif preset == "taichi_cloud_hands":
+            # Fluid slow Cloud Hands (Yun Shou, 0..0.60) -> Single Whip ->
+            # Golden Rooster Stands on One Leg (Jin Ji Du Li, 0.65..1.0)
+            if u < 0.62:
+                cu = u / 0.62
+                sway = math.sin(2.0 * math.pi * cu)
+                pelvis_x = 0.26 * sway
+                pelvis_y = 0.78 + 0.025 * math.cos(4.0 * math.pi * cu)
+                pelvis_yaw = 0.38 * sway
+                spine_yaw = 0.28 * sway
+                l_hip_x = -0.52 - 0.14 * sway
+                r_hip_x = -0.52 + 0.14 * sway
+                l_knee_x = 0.82 + 0.18 * sway
+                r_knee_x = 0.82 - 0.18 * sway
+                # Opposing circular sweeping arms
+                l_arm_z = -0.65 + 0.35 * math.sin(2.0 * math.pi * cu)
+                r_arm_z = 0.65 + 0.35 * math.sin(2.0 * math.pi * cu)
+                l_arm_x = -0.75 - 0.25 * math.cos(2.0 * math.pi * cu)
+                r_arm_x = -0.75 + 0.25 * math.cos(2.0 * math.pi * cu)
+                l_elb_y = -0.65
+                r_elb_y = 0.65
+                contacts[i] = [1.0, 1.0]
+            else:
+                gu = (u - 0.62) / 0.38
+                rooster = 0.5 * (1.0 - math.cos(min(1.0, gu * 1.35) * math.pi))
+                pelvis_x = -0.10 * rooster
+                pelvis_y = 0.78 + 0.14 * rooster
+                # Left support leg straightens & plants firmly; right knee lifts high!
+                l_hip_x = -0.52 * (1.0 - 0.80 * rooster)
+                l_knee_x = 0.82 * (1.0 - 0.80 * rooster)
+                r_hip_x = -0.52 - 1.08 * rooster
+                r_knee_x = 0.82 + 0.95 * rooster
+                # Right arm rises vertically above head; left palm presses down beside hip
+                r_arm_z = 0.65 - 1.15 * rooster
+                r_arm_x = -0.75 - 0.65 * rooster
+                r_elb_y = 0.45
+                l_arm_z = -0.65 - 0.45 * rooster
+                l_arm_x = -0.30
+                l_elb_y = -0.40
+                contacts[i] = [1.0, 0.0 if rooster > 0.25 else 1.0]
+        elif preset == "squat_reach":
             sq = 0.5 * (1.0 - math.cos(2.0 * math.pi * u * 2.0))
             pelvis_y = 0.92 - 0.34 * sq
             l_hip_x = r_hip_x = -1.15 * sq
@@ -569,17 +694,33 @@ def synthesize_classic_motion_gt(
 
         root_t[i] = [pelvis_x, pelvis_y, pelvis_z]
         rots[i, 0] = _axis_angle_q((0.0, 1.0, 0.0), pelvis_yaw).astype(np.float32)
-        rots[i, 1] = _axis_angle_q((1.0, 0.0, 0.0), l_hip_x).astype(np.float32)
-        rots[i, 2] = _axis_angle_q((1.0, 0.0, 0.0), r_hip_x).astype(np.float32)
+        rots[i, 1] = _q_mul(
+            _axis_angle_q((0.0, 0.0, 1.0), l_hip_z),
+            _axis_angle_q((1.0, 0.0, 0.0), l_hip_x),
+        ).astype(np.float32)
+        rots[i, 2] = _q_mul(
+            _axis_angle_q((0.0, 0.0, 1.0), r_hip_z),
+            _axis_angle_q((1.0, 0.0, 0.0), r_hip_x),
+        ).astype(np.float32)
+        rots[i, 3] = _q_mul(
+            _axis_angle_q((0.0, 1.0, 0.0), spine_yaw),
+            _axis_angle_q((1.0, 0.0, 0.0), spine_pitch),
+        ).astype(np.float32)
         rots[i, 4] = _axis_angle_q((1.0, 0.0, 0.0), l_knee_x).astype(np.float32)
         rots[i, 5] = _axis_angle_q((1.0, 0.0, 0.0), r_knee_x).astype(np.float32)
         rots[i, 16] = _q_mul(
-            _axis_angle_q((0.0, 0.0, 1.0), l_arm_z),
-            _axis_angle_q((1.0, 0.0, 0.0), l_arm_x),
+            _q_mul(
+                _axis_angle_q((0.0, 0.0, 1.0), l_arm_z),
+                _axis_angle_q((1.0, 0.0, 0.0), l_arm_x),
+            ),
+            _axis_angle_q((0.0, 1.0, 0.0), l_arm_y),
         ).astype(np.float32)
         rots[i, 17] = _q_mul(
-            _axis_angle_q((0.0, 0.0, 1.0), r_arm_z),
-            _axis_angle_q((1.0, 0.0, 0.0), r_arm_x),
+            _q_mul(
+                _axis_angle_q((0.0, 0.0, 1.0), r_arm_z),
+                _axis_angle_q((1.0, 0.0, 0.0), r_arm_x),
+            ),
+            _axis_angle_q((0.0, 1.0, 0.0), r_arm_y),
         ).astype(np.float32)
         rots[i, 18] = _axis_angle_q((0.0, 1.0, 0.0), l_elb_y).astype(np.float32)
         rots[i, 19] = _axis_angle_q((0.0, 1.0, 0.0), r_elb_y).astype(np.float32)

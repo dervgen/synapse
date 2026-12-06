@@ -112,6 +112,27 @@ GT_CLIP_RECIPES: dict[str, dict[str, Any]] = {
         "yaw_deg": -20.0,
         "orbit_deg": 25.0,
     },
+    "E01": {
+        "kind": "classic_mocap",
+        "preset": "boxing_combo",
+        "glb": "Soldier.glb",
+        "yaw_deg": 28.0,
+        "orbit_deg": 0.0,
+    },
+    "E02": {
+        "kind": "classic_mocap",
+        "preset": "wushu_spinning_kick",
+        "glb": "Michelle.glb",
+        "yaw_deg": 20.0,
+        "orbit_deg": 0.0,
+    },
+    "E03": {
+        "kind": "classic_mocap",
+        "preset": "taichi_cloud_hands",
+        "glb": "Michelle.glb",
+        "yaw_deg": 18.0,
+        "orbit_deg": 0.0,
+    },
 }
 
 
