@@ -3,7 +3,7 @@ type: Plan
 title: "M77–M81 ReconBench-v1 白模多视角与视频 3D 重建评测基准落地计划 (PR-RB01 ~ PR-RB14)"
 description: "承接 SYN-RFC-0071，将 ReconBench-v1 拆解为 5 个里程碑（M77–M81 · Waves W64–W68）共 14 个可独立评审与合入的原子 PR（PR-RB01 ~ PR-RB14），覆盖 6 级 24 模型 GT 资产集、双渲染器白模渲染工厂、Sim(3) 配准与双维指标、可插拔前后处理消融管线、HTML/Traceboard 仪表盘、CLI/Worker 集成及 Colab GPU Nightly/Weekly 闭环。"
 tags: [synapse, plan, benchmark, 3d_reconstruction, recon_bench, whitebox, ablation]
-status: active
+status: completed
 created_date: "2026-12-07"
 last_revised: "2026-12-07"
 stale_after: 2028-12-07T00:00:00Z
@@ -320,12 +320,12 @@ flowchart LR
 
 | 验收项 | 覆盖 PR | 验证方式 | 状态 |
 |---|---|---|:---:|
-| `G-RB01` 清单 / SPDX / `SimHash64` / SHA256 | `PR-RB01`, `PR-RB04` | `test_recon_bench_schema.py` + `test_recon_bench_catalog.py` | 🔲 |
-| `G-RB02` 双渲染器白模多视角与环绕视频 | `PR-RB05`, `PR-RB06` | `test_recon_whitebox_renderer.py` + `test_recon_parity_and_replay.py` | 🔲 |
-| `G-RB03` `Sim(3)`/`SE(3)` 规范配准精度 | `PR-RB02` | `test_recon_align_and_metrics.py`（自配准 `<= 0.5 mm`） | 🔲 |
-| `G-RB04` 纯 CPU `visual_hull_sdf` 重建闭环 | `PR-RB08` | `test_recon_bench_adapters.py`（`novel_silhouette_iou >= 0.85`） | 🔲 |
-| `G-RB05` 前/后处理消融可观测净增益 | `PR-RB07`, `PR-RB09` | `test_recon_preprocess_stages.py` + `test_recon_postprocess_ablation.py` | 🔲 |
-| `G-RB06` `< 30s` PR Fast Gate 与退出码契约 | `PR-RB10`, `PR-RB12` | `just recon-bench-fast` + `test_recon_bench_runner.py` | 🔲 |
-| `G-RB07` 自包含 HTML 仪表盘与 Traceboard | `PR-RB11` | `test_recon_bench_report.py` | 🔲 |
-| `G-RB08` 全套 Lint / Mypy / DAG / 链接门禁 | 全 PR / `PR-RB14` | `just py-lint && mypy --strict && import_dag_guard && check_doc_links` | 🔲 |
-| `NEG-RB01 ~ NEG-RB07` 7 项负向防作弊红线 | `PR-RB01..14` | `test_recon_bench_anticheat.py` 集中回归 | 🔲 |
+| `G-RB01` 清单 / SPDX / `SimHash64` / SHA256 | `PR-RB01`, `PR-RB04` | `test_recon_bench_schema.py` + `test_recon_bench_catalog.py` | ✅ |
+| `G-RB02` 双渲染器白模多视角与环绕视频 | `PR-RB05`, `PR-RB06` | `test_recon_whitebox_renderer.py` + `test_recon_parity_and_replay.py` | ✅ |
+| `G-RB03` `Sim(3)`/`SE(3)` 规范配准精度 | `PR-RB02` | `test_recon_align_and_metrics.py`（自配准 `<= 0.5 mm`） | ✅ |
+| `G-RB04` 纯 CPU `visual_hull_sdf` 重建闭环 | `PR-RB08` | `test_recon_bench_adapters.py`（`novel_silhouette_iou >= 0.85`） | ✅ |
+| `G-RB05` 前/后处理消融可观测净增益 | `PR-RB07`, `PR-RB09` | `test_recon_preprocess_stages.py` + `test_recon_postprocess_ablation.py` | ✅ |
+| `G-RB06` `< 30s` PR Fast Gate 与退出码契约 | `PR-RB10`, `PR-RB12` | `just recon-bench-fast` + `test_recon_bench_runner.py` | ✅ |
+| `G-RB07` 自包含 HTML 仪表盘与 Traceboard | `PR-RB11` | `test_recon_bench_report.py` | ✅ |
+| `G-RB08` 全套 Lint / Mypy / DAG / 链接门禁 | 全 PR / `PR-RB14` | `just py-lint && mypy --strict && import_dag_guard && check_doc_links` | ✅ |
+| `NEG-RB01 ~ NEG-RB07` 7 项负向防作弊红线 | `PR-RB01..14` | `test_recon_bench_anticheat.py` 集中回归 | ✅ |
