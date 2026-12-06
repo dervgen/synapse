@@ -2,10 +2,14 @@
 type: Guide
 title: "Synapse 整体目标审查与生态架构定界报告 (Architecture & Goal Audit)"
 tags: [synapse]
-status: active
+status: deprecated
+superseded_by: [ARCHITECTURE.md]
 stale_after: 2027-11-19T00:00:00Z
 ---
 # Synapse 整体目标审查与生态架构定界报告 (Architecture & Goal Audit)
+
+> [!WARNING]
+> **Historical Document (`status: deprecated`)**: 本文档已被根目录权威架构总纲 **[ARCHITECTURE.md](../ARCHITECTURE.md)** 取代，仅保留作历史阶段审计参考。
 
 - **文档状态**: Accepted Baseline (`v1.2 — Horizon-8 Release v3.6.0 Sealed`)
 - **审查范围**: `synapse` 仓库整体目标、代码基线架构、继承自 `RFC 0044` 与 `RFC 0059` 的演进计划

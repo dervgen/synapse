@@ -18,10 +18,19 @@ from synapse.rsi.dual_verifier import DualVerifierEngine, PhysicsThresholds
 from synapse.training.packager import LoRAGateThresholds
 
 
-def _parse_doc_threshold_table() -> dict[str, dict[str, float]]:
-    """Parse §3.4 threshold matrix from docs/ARCHITECTURE.md (or DESIGN_REVIEW_AND_ALIGNMENT.md)."""
+def _get_architecture_doc_path() -> Path:
+    """Return canonical root ARCHITECTURE.md (with fallback to docs/ARCHITECTURE.md)."""
     repo_root = Path(__file__).resolve().parent.parent
-    doc_path = repo_root / "docs" / "ARCHITECTURE.md"
+    root_doc = repo_root / "ARCHITECTURE.md"
+    if root_doc.is_file():
+        return root_doc
+    return repo_root / "docs" / "ARCHITECTURE.md"
+
+
+def _parse_doc_threshold_table() -> dict[str, dict[str, float]]:
+    """Parse §3.4 threshold matrix from root ARCHITECTURE.md (or docs/ARCHITECTURE.md)."""
+    repo_root = Path(__file__).resolve().parent.parent
+    doc_path = _get_architecture_doc_path()
     if not doc_path.is_file():
         doc_path = repo_root / "docs" / "DESIGN_REVIEW_AND_ALIGNMENT.md"
     text = doc_path.read_text(encoding="utf-8")
@@ -142,10 +151,9 @@ class TestProfilesDocSync:
         assert v_nan.passed is False
 
     def test_architecture_doc_table_matches_profiles(self) -> None:
-        """Verify docs/ARCHITECTURE.md §3.4 table matches profiles.py."""
-        repo_root = Path(__file__).resolve().parent.parent
-        doc_path = repo_root / "docs" / "ARCHITECTURE.md"
-        assert doc_path.is_file(), "docs/ARCHITECTURE.md must exist as canonical SSOT"
+        """Verify ARCHITECTURE.md §3.4 table matches profiles.py."""
+        doc_path = _get_architecture_doc_path()
+        assert doc_path.is_file(), "ARCHITECTURE.md must exist as canonical SSOT"
         text = doc_path.read_text(encoding="utf-8")
         row_pattern = re.compile(
             r"^\|\s*`([a-z0-9_]+)`\s*\|[^|]+\|\s*([^|]+)\|\s*([^|]+)\|\s*([^|]+)\|",
@@ -185,9 +193,8 @@ class TestProfilesDocSync:
             assert RSI_PROMOTION[metric] == pytest.approx(parsed["rsi_promotion"][metric])
 
     def test_cli_subcommands_documented_in_architecture(self) -> None:
-        """Verify all registered CLI domain subcommands are present in docs/ARCHITECTURE.md."""
-        repo_root = Path(__file__).resolve().parent.parent
-        arch_text = (repo_root / "docs" / "ARCHITECTURE.md").read_text(encoding="utf-8")
+        """Verify all registered CLI domain subcommands are present in ARCHITECTURE.md."""
+        arch_text = _get_architecture_doc_path().read_text(encoding="utf-8")
 
         expected_subcommands = [
             "fgpp",
@@ -214,19 +221,19 @@ class TestProfilesDocSync:
             sys.path.insert(0, str(repo_root))
         from tools.import_dag_guard import TIER_MAP
 
-        arch_text = (repo_root / "docs" / "ARCHITECTURE.md").read_text(encoding="utf-8")
+        arch_text = _get_architecture_doc_path().read_text(encoding="utf-8")
         for pkg in TIER_MAP:
             assert (
                 f"── {pkg}/" in arch_text
                 or f"── {pkg}.py" in arch_text
                 or f"`{pkg}`" in arch_text
                 or f"synapse.{pkg}" in arch_text
-            ), f"TIER_MAP package {pkg!r} not referenced in docs/ARCHITECTURE.md"
+            ), f"TIER_MAP package {pkg!r} not referenced in ARCHITECTURE.md"
 
     def test_style_descriptor_fields_documented(self) -> None:
         """Verify StyleDescriptor fields are reflected in docs."""
         repo_root = Path(__file__).resolve().parent.parent
-        arch_text = (repo_root / "docs" / "ARCHITECTURE.md").read_text(encoding="utf-8")
+        arch_text = _get_architecture_doc_path().read_text(encoding="utf-8")
         wire_text = (repo_root / "docs" / "WIRE_CONTRACTS.md").read_text(encoding="utf-8")
         combined = arch_text + "\n" + wire_text
 
@@ -295,11 +302,11 @@ class TestProfilesDocSync:
             )
 
     def test_readme_status_markers_clean_and_released(self) -> None:
-        """Verify README.md contains no unmerged '待 PR-' markers and shows Release v7.0.0."""
+        """Verify README.md contains no unmerged '待 PR-' markers and shows Release v7.0.1."""
         repo_root = Path(__file__).resolve().parent.parent
         readme_text = (repo_root / "README.md").read_text(encoding="utf-8")
 
-        assert "Release v7.0.0" in readme_text, "README.md must announce Release v7.0.0"
+        assert "Release v7.0.1" in readme_text, "README.md must announce Release v7.0.1"
         assert "待 PR-" not in readme_text, (
             "README.md status table still contains unmerged '待 PR-' placeholder markers"
         )

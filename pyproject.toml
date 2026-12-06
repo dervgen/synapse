@@ -10,7 +10,7 @@ readme = "README.md"
 requires-python = ">=3.12"
 license = { text = "Apache-2.0" }
 authors = [
-    { name = "sautille-stroke", email = "dev@dervgen.org" },
+    { name = "DervGen", email = "dev@dervgen.org" },
 ]
 keywords = [
     "rendering", "video-generation", "interoperability", "3d", "cg",

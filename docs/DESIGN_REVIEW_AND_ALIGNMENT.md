@@ -2,10 +2,14 @@
 type: Guide
 title: "Synapse 整体架构设计深度评审与跨文档对齐决议 (Design Review & Cross-Spec Alignment)"
 tags: [synapse]
-status: active
+status: deprecated
+superseded_by: [ARCHITECTURE.md]
 stale_after: 2027-11-19T00:00:00Z
 ---
 # Synapse 整体架构设计深度评审与跨文档对齐决议 (Design Review & Cross-Spec Alignment)
+
+> [!WARNING]
+> **Historical Document (`status: deprecated`)**: 本文档已被根目录权威架构总纲 **[ARCHITECTURE.md](../ARCHITECTURE.md)** 取代，仅保留作历史阶段对齐决议参考。
 
 - **文档状态**: `Approved Review & Alignment Baseline (v3.1 — Horizon-3 & Horizon-4 Aligned)`
 - **评审日期**: 2026-11-14
