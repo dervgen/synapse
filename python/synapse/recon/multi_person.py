@@ -1150,7 +1150,7 @@ def _invoke_multi_person_subprocess(
         "config": config.to_dict(),
     }
     cmd_parts = worker_cmd.split() if " " in worker_cmd else [sys.executable, worker_cmd]
-    proc = subprocess.run(
+    proc = subprocess.run(  # noqa: S603
         cmd_parts,
         input=json.dumps(payload),
         text=True,
