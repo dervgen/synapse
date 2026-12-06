@@ -94,7 +94,11 @@ def run_smoke(
                             raise ModelWeightsInvalidError(
                                 f"ERR_MODEL_WEIGHTS_INVALID: checkpoint missing at {weight_path}"
                             )
-                        out = adp._infer_torch(dict(shared_inputs), {"seed": 42}, weight_path)
+                        out = adp._infer_torch(
+                            dict(shared_inputs),
+                            {"seed": 42, "strict_real_3d": not generate_test_checkpoints},
+                            weight_path,
+                        )
                 else:
                     out = {
                         "model_id": model_id,
