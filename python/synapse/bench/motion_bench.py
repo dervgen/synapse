@@ -23,6 +23,8 @@ MotionBenchTier = Literal[
     "tier_b_real",
     "tier_c_mocap_gt",
     "tier_d_adversarial",
+    "tier_e_complex",
+    "tier_f_multi_person",
 ]
 MotionBenchSuiteMode = Literal["fast", "cpu-replay", "gpu-nightly", "gpu-weekly-all"]
 MotionBenchRenderer = Literal["fulgur", "caelum", "both"]

@@ -133,10 +133,10 @@ def test_manifest_v1_schema_and_suite_coverage() -> None:
     )
     manifest = MotionBenchManifest.from_json(manifest_path)
     assert manifest.default_renderer == "fulgur"
-    assert len(manifest.clips) == 16
+    assert len(manifest.clips) >= 19
     assert len(manifest.select_clips("fast")) >= 3
     assert len(manifest.select_clips("gpu-nightly")) == 4
-    assert len(manifest.select_clips("gpu-weekly-all")) == 16
+    assert len(manifest.select_clips("gpu-weekly-all")) == len(manifest.clips)
     # Tier A (6) + Tier C (4) + D02 all provide 3D GT skeletons
     gt_clips = [c for c in manifest.clips if c.has_3d_gt]
     assert len(gt_clips) >= 10

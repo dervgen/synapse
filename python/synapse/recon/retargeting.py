@@ -14,7 +14,7 @@ import math
 import struct
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 
 import numpy as np
 
@@ -50,6 +50,42 @@ class RetargetConfig:
     apply_zero_slip_ik: bool = True
     strict_slip_gate: bool = False
     max_foot_slide_cm: float = 0.5
+
+
+RetargetProfileName = Literal["standard", "boxing", "martial_arts", "taichi"]
+
+RETARGET_PROFILES: dict[RetargetProfileName, dict[str, Any]] = {
+    "standard": {
+        "smooth_sigma_frames": 1.0,
+        "max_angular_velocity_rad_s": 18.0,
+        "apply_zero_slip_ik": True,
+    },
+    "boxing": {
+        "smooth_sigma_frames": 0.45,
+        "max_angular_velocity_rad_s": 34.0,
+        "apply_zero_slip_ik": True,
+    },
+    "martial_arts": {
+        "smooth_sigma_frames": 0.5,
+        "max_angular_velocity_rad_s": 36.0,
+        "apply_zero_slip_ik": True,
+    },
+    "taichi": {
+        "smooth_sigma_frames": 1.6,
+        "max_angular_velocity_rad_s": 12.0,
+        "apply_zero_slip_ik": True,
+    },
+}
+
+
+def build_retarget_config(
+    profile: RetargetProfileName = "standard",
+    **overrides: Any,
+) -> RetargetConfig:
+    """Construct a dynamics-tuned :class:`RetargetConfig` for *profile*."""
+    params = dict(RETARGET_PROFILES[profile])
+    params.update(overrides)
+    return RetargetConfig(**params)
 
 
 @dataclass
@@ -790,11 +826,14 @@ def _measure_max_bone_length_drift(
 
 
 __all__ = [
+    "RETARGET_PROFILES",
     "SMPL22_CANONICAL_ALIASES",
     "RetargetConfig",
+    "RetargetProfileName",
     "RetargetResult",
     "SkeletonRigSpec",
     "build_humanoid65_rig_spec",
+    "build_retarget_config",
     "enforce_quaternion_hemisphere_continuity",
     "extract_glb_skeleton_spec",
     "normalize_bone_name",
