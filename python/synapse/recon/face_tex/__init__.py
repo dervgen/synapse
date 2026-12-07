@@ -3,6 +3,15 @@
 
 from __future__ import annotations
 
+from synapse.recon.face_tex.delight_pbr import (
+    build_prior_dynamic_wrinkles,
+    complete_occluded_uv_classical,
+    decompose_skin_pbr_classical,
+    delight_facial_uv_analytical,
+    extract_eye_iris_subpack,
+    extract_video_dynamic_wrinkles,
+    run_delight_and_pbr_stage,
+)
 from synapse.recon.face_tex.fitting import (
     FaceFittingBackend,
     LandmarkPcaBaFitter,
@@ -58,6 +67,14 @@ from synapse.recon.face_tex.topology import (
     transfer_scalar_or_color_map,
     transfer_tangent_normal_map,
 )
+from synapse.recon.face_tex.uv_bake import (
+    UVBakeResult,
+    bake_multiview_facial_uv,
+    fuse_multiview_uv_laplacian,
+    hard_stitch_multiview_uv,
+    project_frame_to_uv,
+    super_resolve_video_uv,
+)
 
 __all__ = [
     "CANONICAL_UV_SPECS",
@@ -93,18 +110,31 @@ __all__ = [
     "NormalConvention",
     "ServingFaceFitter",
     "ServingFaceParser",
+    "UVBakeResult",
     "UVTransferLUT",
     "WrinkleSource",
+    "bake_multiview_facial_uv",
     "build_anatomical_pbr_priors",
     "build_anatomical_region_masks",
     "build_canonical_head_template",
     "build_clean_skin_mask",
+    "build_prior_dynamic_wrinkles",
     "build_uv_transfer_lut",
+    "complete_occluded_uv_classical",
     "compute_laplacian_sharpness",
     "compute_vertex_tangent_frame",
     "create_face_fitting_backend",
+    "decompose_skin_pbr_classical",
+    "delight_facial_uv_analytical",
+    "extract_eye_iris_subpack",
+    "extract_video_dynamic_wrinkles",
+    "fuse_multiview_uv_laplacian",
+    "hard_stitch_multiview_uv",
     "ingest_facial_inputs",
+    "project_frame_to_uv",
+    "run_delight_and_pbr_stage",
     "select_fitting_backend_for_config",
+    "super_resolve_video_uv",
     "transfer_scalar_or_color_map",
     "transfer_tangent_normal_map",
 ]
