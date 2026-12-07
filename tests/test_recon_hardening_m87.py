@@ -125,10 +125,11 @@ def test_p1_preflight_smoke_catches_winding_tears_and_flat_card_collapse() -> No
     res_ok = run_recon_preflight_smoke("hi3dgen", {"R01": (v_ok, f_ok)})
     assert res_ok.passed is True
 
-    # Simulate O-Voxel mixed winding (flip half the triangles) -> high surface_roughness_var
-    f_mixed = f_ok.copy()
-    f_mixed[::2] = f_mixed[::2, ::-1]
-    res_wind = run_recon_preflight_smoke("trellis2", {"R15": (v_ok, f_mixed)})
+    # Simulate O-Voxel mixed winding (flip 1/3 of triangles on smooth bust) -> high roughness_var
+    v_bust, f_bust = generate_recon_bench_procedural_mesh("parity_hero_bust", metric_height_m=1.0)
+    f_mixed = f_bust.copy()
+    f_mixed[::3] = f_mixed[::3, ::-1]
+    res_wind = run_recon_preflight_smoke("trellis2", {"R15": (v_bust, f_mixed)})
     assert res_wind.passed is False
     assert any("surface_roughness_var" in msg for msg in res_wind.failures)
 
