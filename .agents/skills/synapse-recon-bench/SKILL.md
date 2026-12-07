@@ -2,8 +2,9 @@
 name: synapse-recon-bench
 description: >-
   ReconBench-v1（SYN-RFC-0071）3D 模型重建全量评测基准与前后处理消融测试实战指南。涵盖 24 资产 6 梯度白模多视角构建、
-  ubuntu24 双模式单测（原生 aether_geo.so + 纯 Python 回退 47/47）、Google Colab NVIDIA L4/T4 四模型
-  （Microsoft TRELLIS-image-large、Tencent Hunyuan3D-2mini-Turbo、VAST AI TripoSG 1.5B、VisualHull-SDF）
+  ubuntu24 双模式单测（原生 aether_geo.so + 纯 Python 回退 49/49）、Google Colab NVIDIA A100/L4/T4 两代共 8 模型
+  （Gen-2 SOTA: MS TRELLIS.2-4B、Tencent Hunyuan3D-2mv 4-View、ByteDance Hi3DGen、Meta VGGT-1B；
+  Gen-1: TRELLIS v1、Hunyuan3D-2mini-Turbo、TripoSG 1.5B、VisualHull-SDF）
   384 组全量实卡推理 SOP、各模型专属依赖与前处理边距避坑、以及带高清对比图/3D 误差热力图/360° H.264 转盘视频的
   HTML 报告生成与 NEG-RB01~07 防作弊门禁。在运行 3D 重建模型对比、前后处理消融或维护 ReconBench-v1 时使用。
 ---
@@ -101,6 +102,15 @@ PYTHONPATH=python "$VENV/pytest" -n auto -q "${RECON_TESTS[@]}"
 | **Tencent `Hunyuan3D-2mini-Turbo`** | Drive `gdrive:dervgen/data/models/3d_recon/hunyuan3d_2mini`（仅 `--include` `*-turbo/*.fp16.safetensors` + `config.yaml`，`4.0 GB`） | `~4.6s` / `4.48 GB` | 1. 装预编译 `pymeshlab`；<br>2. 显式 `dtype=torch.float16`（尤其在 T4 上严禁 `bfloat16`）；<br>3. `num_inference_steps=6`, `octree_resolution=128`, `num_chunks=12000`；<br>4. 输入为 **白底 RGB (`512×512`)**；原始网格 ~5–20 万面，评测前可用 C++ `pymeshlab` QEM 压至 `12,000` 面（亚毫米误差）。 |
 | **VAST AI `TripoSG 1.5B` (MIT)** | Drive `gdrive:dervgen/data/models/3d_recon/triposg`（`7.5 GB`） | `~7.9s` / `5.14 GB` | 1. 装 `typeguard`；<br>2. 推理务必传 **`use_flash_decoder=False`, `dense_octree_depth=7`, `hierarchical_octree_depth=7`**（规避 `flash_extract_geometry` 稀疏空体素 `NaN` 导致 `marching_cubes` 顶点全 NaN）；<br>3. `torch_dtype=torch.float16`，输入为 **白底 RGB (`512×512`)**；<br>4. **关键边距特征**：TripoSG 训练时假设宽留白，**严禁对高瘦人体做紧凑 `alpha_crop_center`**（会导致截腿幻觉，应使用原始宽边距或 `pad_ratio >= 0.25`）。 |
 | **Classical `VisualHull-SDF` (Apache-2.0)** | 内建纯 CPU 向量化 | `~0.15s` / CPU | 8 核并行 `reconstruct_visual_hull_cpu(..., grid_res=42)`；叠加 `full_classical` 后流形率由 `54.2% → 100.0%`。 |
+
+### 3.1B Next-Gen SOTA 四模型专属环境与实测避坑（A100-40GB / CUDA 13.0）
+
+| 模型 | 权重来源与体积 | A100 均速 / 显存 | 必配运行时依赖与关键避坑 |
+| :--- | :--- | :--- | :--- |
+| **Tencent `Hunyuan3D-2mv-Turbo` (真 4 视角)** | Drive `gdrive:dervgen/data/models/3d_recon/hunyuan3d_2mv` (`tencent/Hunyuan3D-2mv`, `hunyuan3d-dit-v2-mv-turbo`) | `6.0s` / `5.4 GB` | 1. 输入字典 `{"front", "left", "back", "right"}` 4 张白底正交图，`octree_resolution=256`, `num_inference_steps=6`；<br>2. 在 `transformers >= 5.x` 下需修补 `hy3dgen/shapegen/pipelines.py` 将 DINOv2-SwiGLU 旧权重键（`.attention.attention.{query,key,value}` / `.mlp.weights_in`）重映射到新版 `q/k/v_proj` 与 `gate_proj/up_proj`；<br>3. 综合 **76.71**、人体 **91.12**、100% 流形（`post_meshopt_game`），全场 #1。 |
+| **ByteDance `Hi3DGen` (MIT 单视角冠军)** | HF `Stable-X/trellis-normal-v0-1` + `Stable-X/yoso-normal-v1-8-1` | `4.8s` / `14.1 GB` | 1. 需对新版 `diffusers` 注入模块别名 `sys.modules["diffusers.models.controlnet"] = diffusers.models.controlnets.controlnet`；<br>2. 建软链 `yoso-normal-v1-8-1 -> yoso_normal`；白模 RGBA 经精确白底 Alpha 合成后传 `data_type="indoor"` 调 `StableNormal_turbo`（避开 `BiRefNet` fp16 报错）；<br>3. 配合 `post_meshopt_game` 达 **73.94**（`+4.60`）、100% 流形，MIT 协议最优。 |
+| **Meta / Oxford `VGGT-1B` (12 视角前馈)** | Drive `gdrive:dervgen/data/models/3d_recon/vggt_1b` (`facebook/VGGT-1B`) | `6.8s` / `9.6 GB` | 1. 8–12 张多视角白模图前馈预测稠密点云 + 前景 Alpha 掩码过滤 + Open3D Screened Poisson (`depth=8`)；<br>2. 原始 Poisson 仅 4.2% 流形，**必接 `post_meshopt_game`**（流形提至 95.8%、Tier-C 高亏格 **73.92** #1）；<br>3. 纯无纹理对称基础几何（`R01`/`R02`）存在对应点退化，真实复杂资产零背面幻觉。 |
+| **Microsoft `TRELLIS.2-4B` (MIT 4B O-Voxel)** | Drive `trellis2_4b` + HF `Comfy-Org/TRELLIS.2` 公开 `dino_v3_vit_l.safetensors`（免 gated 审批） | `9.1s` / `3.0 GB` | 1. **严禁使用 `SPARSE_CONV_BACKEND=spconv`**（会静默崩坏 `shape_dec_next_dc` 仅输出残片、得分 47.22）；必须在匹配宿主机 `nvcc` 版本（如 `cu130`）下以 `-std=c++20` 编译官方 **`FlexGEMM`** 与 **`o-voxel`**；<br>2. **强烈建议同时编译官方 `CuMesh`** 做 O-Voxel 绕序统一与简化（仅用 Open3D QEM 简化百万面 O-Voxel 会跨相反绕序壳面折叠导致法线撕裂，且 `pymeshlab.meshing_merge_close_vertices()` 默认 1% 阈值会摧毁几何）；<br>3. `pre_classical` 将 Chamfer 从 `22.18 mm → 10.29 mm`（`-53.6%`），`full_classical` 达 `9.09 mm` 但需防 QEM 破流形。 |
 
 ### 3.2 分阶段断点续跑与防断连规范
 
