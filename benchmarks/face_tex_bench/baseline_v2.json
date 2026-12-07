@@ -1,0 +1,41 @@
+{
+  "schema_version": "face_tex_baseline.v2",
+  "anchored_date": "2026-12-07",
+  "calibrated_on": "ubuntu24 CPU (FaceTexBench-v2 true 3D->2D->Pipeline->3D roundtrip, F1 Fitz I/III/IV/VI)",
+  "baselines": {
+    "fast": {
+      "cpu_classical": {
+        "R5_cross_topo_glb": {
+          "metrics": {
+            "light_flip_albedo_delta_e00": 2.8,
+            "relight_ssim": 0.81,
+            "id_cosine_sim": 0.95,
+            "albedo_phys_range_pass": 0.99,
+            "normal_unit_err": 0.002,
+            "uv_valid_coverage": 0.99,
+            "transfer_normal_err_deg": 0.5,
+            "material_ir_v2_contract_pass": 1.0,
+            "composite_score": 82.0
+          }
+        }
+      }
+    },
+    "cpu-replay": {
+      "cpu_classical": {
+        "R5_cross_topo_glb": {
+          "metrics": {
+            "light_flip_albedo_delta_e00": 3.2,
+            "relight_ssim": 0.79,
+            "id_cosine_sim": 0.90,
+            "albedo_phys_range_pass": 0.99,
+            "normal_unit_err": 0.002,
+            "uv_valid_coverage": 0.99,
+            "transfer_normal_err_deg": 0.8,
+            "material_ir_v2_contract_pass": 1.0,
+            "composite_score": 80.0
+          }
+        }
+      }
+    }
+  }
+}

@@ -3,7 +3,7 @@ type: Plan
 title: "PLAN-FACE-TEX-BENCH-V2: 写实人脸 PBR 贴图重建完整评估体系分阶段落地计划 (Phase E1–E4)"
 description: "基于 DESIGN_FACIAL_TEXTURE_EVALUATION_PIPELINE.md 与 SYN-RFC-0072 的 FaceTexBench-v2 实施蓝图：按 Phase E1–E4（4 个原子阶段 / PR-FTE01..08）增量落地真 3D→2D→重建→3D 重打光往返工厂（NEG-FT08）、Model × R0..R5 二维消融引擎与 Track A 20 例 + Track B 8 例双轨数据集（Holdout-CV + Fitzpatrick I–VI 公平性护栏 NEG-FT09）、FaceJevCritic 10 探针 VLM/物理双审 + UV 热力图 + 4×微距切片 + 360° Light-Sweep/ARKit52 视频与 HTML v2 仪表盘，以及 baseline_v2 标定、测试指南与内置 Skill 封板。"
 tags: [synapse, plan, benchmark, facial_texture, face_tex_bench, pbr, relighting, ablation, vlm_critic, evaluation]
-status: active
+status: completed
 created_date: "2026-12-07"
 last_revised: "2026-12-07"
 stale_after: 2028-12-07T00:00:00Z
@@ -34,11 +34,11 @@ related_repos: [synapse, aether, fulgur, caelum-core, foundary]
 
 | 阶段 | 原子任务 | 目标分支 / 范围 | 核心产出文件 | 量化验收门禁 | 状态 |
 |---|---|---|---|---|:---:|
-| **Prep** | **设计 & 计划入库** | `docs/face-tex-bench-v2-plan` | `docs/DESIGN_FACIAL_TEXTURE_EVALUATION_PIPELINE.md`、`docs/plans/PLAN-FACE-TEX-BENCH-V2.md`、`docs/index.md`、`docs/plans-and-audits-index.md` | `scripts/check_doc_links.py` 0 断链 | 🔄 进行中 |
-| **Phase E1** | **`PR-FTE01..02`: 真 3D 往返渲染工厂 & 双域指标** | `feat/face-tex-bench-v2-e1` | `python/synapse/bench/face_tex_rig.py`、`python/synapse/metrics/face_texture.py`、`scripts/build_face_tex_bench_dataset.py`、`tests/test_face_tex_rig_and_roundtrip.py` | 真实 `3D GT → 2D 渲染 → FaceTexturePipeline Stage 1..5 → 新视角×新光场重渲染` 跑通；`NEG-FT08` 视角夹角 $\ge 15^\circ$ 与光场/目录隔离单测全绿；SSS 背面光对 `thickness_map` 敏感度验证通过 | ⏳ 待执行 |
-| **Phase E2** | **`PR-FTE03..04`: `R0..R5` 二维消融引擎 & Track A/B 双轨数据集** | `feat/face-tex-bench-v2-e2` | `benchmarks/face_tex_bench/recipes_v2.yaml`、`benchmarks/face_tex_bench/manifest_v2.json`、`python/synapse/bench/face_tex_ablation.py`、`scripts/fetch_face_tex_bench_assets.py`、`tests/test_face_tex_ablation_v2.py` | Track A 20 例（`FT01–FT20`）+ Track B 8 例（`RB01–RB08`）SPDX 校验通过；实测 `R1` 相对 `R0` 将 `light_flip_albedo_delta_e00` 显著降低（`>= 40%`）；Track B `Holdout-CV >= 15°` 与 `NEG-FT09` 肤色公平性守卫全绿 | ⏳ 待执行 |
-| **Phase E3** | **`PR-FTE05..06`: `FaceJevCritic` 10 探针 + 热力图 + 4×微距 + 扫光/表情 MP4 + HTML v2** | `feat/face-tex-bench-v2-e3` | `python/synapse/inspect/face_jev_critic.py`、`python/synapse/bench/face_tex_report.py`、`tests/test_face_jev_and_report_v2.py` | 10 探针结构化 JSON + `NEG-FT09` 不可覆盖硬门禁单测全绿；生成 UV $\Delta E_{00}$/法线热力图、4×毛孔/眼角/虹膜切片、H.264 `light_sweep_360.mp4` / `expr_turntable.mp4`（FFmpeg 可用时）与零 CDN 交互 HTML v2 仪表盘 | ⏳ 待执行 |
-| **Phase E4** | **`PR-FTE07..08`: v2 CLI 接入、`baseline_v2` 标定、测试指南与内置 Skill 封板** | `feat/face-tex-bench-v2-e4` | `scripts/run_face_tex_bench.py`、`scripts/run_face_tex_bench_nightly_gpu.py`、`benchmarks/face_tex_bench/{baseline_v2.json,README.md}`、`justfile`、`docs/face-tex-bench-testing-guide.md`、`.agents/skills/synapse-face-tex-bench/SKILL.md`、`AGENTS.md` | `ubuntu24` 实跑 `FaceTexBench-v2 --mode fast`（`<25s`）与 `--mode cpu-replay` 0 回归 + 生成完整 HTML/热力图/视频；`ruff` / `mypy --strict` / `import_dag_guard` / `check_doc_links` 全绿封板 | ⏳ 待执行 |
+| **Prep** | **设计 & 计划入库** | `docs/face-tex-bench-v2-plan` | `docs/DESIGN_FACIAL_TEXTURE_EVALUATION_PIPELINE.md`、`docs/plans/PLAN-FACE-TEX-BENCH-V2.md`、`docs/index.md`、`docs/plans-and-audits-index.md` | `scripts/check_doc_links.py` 0 断链 | ✅ `PR #392` |
+| **Phase E1** | **`PR-FTE01..02`: 真 3D 往返渲染工厂 & 双域指标** | `feat/face-tex-bench-v2-e1` | `python/synapse/bench/face_tex_rig.py`、`python/synapse/metrics/face_texture.py`、`scripts/build_face_tex_bench_dataset.py`、`tests/test_face_tex_rig_and_roundtrip.py` | 真实 `3D GT → 2D 渲染 → FaceTexturePipeline Stage 1..5 → 新视角×新光场重渲染` 跑通；`NEG-FT08` 视角夹角 `23.0° >= 15°` 与光场/目录隔离单测全绿；SSS 背面光对 `thickness_map` 敏感度验证通过 | ✅ `PR #394` |
+| **Phase E2** | **`PR-FTE03..04`: `R0..R5` 二维消融引擎 & Track A/B 双轨数据集** | `feat/face-tex-bench-v2-e2` | `benchmarks/face_tex_bench/recipes_v2.yaml`、`benchmarks/face_tex_bench/manifest_v2.json`、`python/synapse/bench/face_tex_ablation.py`、`scripts/fetch_face_tex_bench_assets.py`、`tests/test_face_tex_ablation_v2.py` | Track A 20 例（`FT01–FT20`）+ Track B 8 例（`RB01–RB08`）SPDX/SimHash64 校验通过；实测 `R1` 相对 `R0` 将 `light_flip_albedo_delta_e00` 降低 **82.2%**（`19.91 → 3.55`）；`NEG-FT09` 捕获并修复深肤色 `fitz_vi` 亮度截断偏差，极差降至 **`2.00 <= 2.5`** | ✅ `PR #396` |
+| **Phase E3** | **`PR-FTE05..06`: `FaceJevCritic` 10 探针 + 热力图 + 4×微距 + 扫光/表情 MP4 + HTML v2** | `feat/face-tex-bench-v2-e3` | `python/synapse/inspect/face_jev_critic.py`、`python/synapse/bench/face_tex_report.py`、`tests/test_face_jev_and_report_v2.py` | 10 探针结构化 JSON + `NEG-FT09` 不可覆盖硬门禁单测全绿；生成 UV $\Delta E_{00}$/法线热力图、4×毛孔/眼角/虹膜切片、H.264 扫光/表情动画与零 CDN 交互 HTML v2 仪表盘 | ✅ `PR #397` |
+| **Phase E4** | **`PR-FTE07..08`: v2 CLI 接入、`baseline_v2` 标定、测试指南与内置 Skill 封板** | `feat/face-tex-bench-v2-e4` | `scripts/run_face_tex_bench.py`、`scripts/run_face_tex_bench_nightly_gpu.py`、`benchmarks/face_tex_bench/{baseline_v2.json,README.md}`、`justfile`、`docs/face-tex-bench-testing-guide.md`、`.agents/skills/synapse-face-tex-bench/SKILL.md`、`AGENTS.md`、`tests/test_face_tex_bench_v2_cli.py` | `ubuntu24` 实跑 `FaceTexBench-v2 --mode fast`（`exit_code=0`, `composite_score=84.27`, `fairness_spread=2.00`）+ 全量 52 项单测与 `ruff` / `mypy --strict` / `import_dag_guard` / `check_doc_links` 全绿封板 | ✅ 本 PR 封板 |
 
 ---
 
@@ -81,8 +81,8 @@ related_repos: [synapse, aether, fulgur, caelum-core, foundary]
 
 ## §4 闭环验收清单
 
-- [ ] **Prep**：设计文档与本计划 PR 合入，0 断链。
-- [ ] **Phase E1**：3D→2D→Pipeline→3D 全链路往返 + `NEG-FT08` 单测全绿，PR 合入。
-- [ ] **Phase E2**：`R0..R5` 二维消融 + Track A 20 例 / Track B 8 例 + `Holdout-CV` + `NEG-FT09` 肤色公平性守卫全绿，PR 合入。
-- [ ] **Phase E3**：`FaceJevCritic` 10 探针 + 热力图 + 4×微距 + `360° Light-Sweep` / `ARKit52` MP4 + HTML v2 全绿，PR 合入。
-- [ ] **Phase E4**：v2 CLI + `baseline_v2.json` + `justfile` + 测试指南 + Skill 封板，`ubuntu24` 实跑产出可浏览的 HTML v2 报告与 MP4 视频，PR 合入。
+- [x] **Prep**：设计文档与本计划 PR 合入（`PR #392`），0 断链。
+- [x] **Phase E1**：3D→2D→Pipeline→3D 全链路往返 + `NEG-FT08` 单测全绿，PR 合入（`PR #394`）。
+- [x] **Phase E2**：`R0..R5` 二维消融 + Track A 20 例 / Track B 8 例 + `Holdout-CV` + `NEG-FT09` 肤色公平性守卫与深肤色修复全绿，PR 合入（`PR #396`）。
+- [x] **Phase E3**：`FaceJevCritic` 10 探针 + 热力图 + 4×微距 + `360° Light-Sweep` / `ARKit52` 动画/MP4 + HTML v2 全绿，PR 合入（`PR #397`）。
+- [x] **Phase E4**：v2 CLI + `baseline_v2.json` + `justfile` + 测试指南 + Skill 封板，`ubuntu24` 实跑产出可浏览的 HTML v2 报告与诊断动画，全量 52 项单测与静态门禁全绿。

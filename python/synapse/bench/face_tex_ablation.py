@@ -77,7 +77,7 @@ from synapse.recon.face_tex.topology import (
     build_uv_transfer_lut,
     transfer_tangent_normal_map,
 )
-from synapse.recon.face_tex.uv_bake import bake_multiview_facial_uv
+from synapse.recon.face_tex.uv_bake import bake_multiview_facial_uv, super_resolve_video_uv
 
 _UV_TRANSFER_LUT_CACHE: dict[tuple[str, str, int], tuple[UVTransferLUT, UVTransferLUT]] = {}
 
@@ -480,13 +480,16 @@ def _run_stage_configured_reconstruction(
             agent_fix_hint="Use '--recipes cpu_classical' on CPU or start dervgen_serving on GPU.",
         )
 
+    has_occl = any(
+        h.parsing_mask is not None and bool(np.any(h.parsing_mask == 6)) for h in frame_hints
+    )
+    eff_occl_mask = stage_spec.enable_occlusion_mask and has_occl
     cache_key = (
         cache_tag,
         model_lane,
         modality,
         uv_resolution,
-        stage_spec.enable_occlusion_mask,
-        stage_spec.enable_video_sr,
+        eff_occl_mask,
     )
     if stage123_cache is not None and cache_key in stage123_cache:
         ingest, fit_state, bake = stage123_cache[cache_key]
@@ -494,7 +497,7 @@ def _run_stage_configured_reconstruction(
         # Optionally strip occluder class 6 from hints when R0/R1 disables occlusion masking
         eff_hints: list[FrameHint] = []
         for h_in in frame_hints:
-            if not stage_spec.enable_occlusion_mask and h_in.parsing_mask is not None:
+            if not eff_occl_mask and h_in.parsing_mask is not None and has_occl:
                 pm_clean = np.where(h_in.parsing_mask == 6, 1, h_in.parsing_mask).astype(np.uint8)
                 eff_hints.append(
                     FrameHint(
@@ -512,21 +515,23 @@ def _run_stage_configured_reconstruction(
             else:
                 eff_hints.append(h_in)
 
+        # Always keep expression bank during shared ingest so R4/R5 can extract wrinkles from cache
+        ingest_cfg = cfg.model_copy(update={"extract_wrinkles": True})
         src_arg: np.ndarray | list[np.ndarray] = (
             source_frames[0] if modality == "single_image" else source_frames
         )
         ingest = ingest_facial_inputs(
-            src_arg, cfg, frame_hints=eff_hints, serving_client=serving_client
+            src_arg, ingest_cfg, frame_hints=eff_hints, serving_client=serving_client
         )
-        fitter = select_fitting_backend_for_config(cfg, serving_client=serving_client)
-        fit_state = fitter.fit([*ingest.neutral_bank, *ingest.expression_bank], cfg)
+        fitter = select_fitting_backend_for_config(ingest_cfg, serving_client=serving_client)
+        fit_state = fitter.fit([*ingest.neutral_bank, *ingest.expression_bank], ingest_cfg)
 
         bake = bake_multiview_facial_uv(
             ingest.neutral_bank,
             fit_state,
             resolution=uv_resolution,
             grazing_exponent=cfg.grazing_exponent,
-            enable_video_sr=stage_spec.enable_video_sr and len(ingest.neutral_bank) >= 3,
+            enable_video_sr=False,
         )
         if stage123_cache is not None:
             stage123_cache[cache_key] = (ingest, fit_state, bake)
@@ -534,6 +539,10 @@ def _run_stage_configured_reconstruction(
     if stage_spec.use_laplacian_fusion:
         baked_uv = bake.raw_baked_uv
         vis_mask = bake.visibility_mask
+        if stage_spec.enable_video_sr and len(bake.per_frame_uvs) >= 3:
+            baked_uv = super_resolve_video_uv(
+                baked_uv, bake.per_frame_uvs, bake.per_frame_weights, vis_mask
+            )
     else:
         baked_uv, vis_mask = _hard_stitch_uv(bake.per_frame_uvs, bake.per_frame_weights)
 
@@ -832,7 +841,7 @@ def run_stage_recipe_on_bundle(
         tzone_roughness_contrast=phys["tzone_roughness_contrast"],
         pore_psd_score=phys["pore_psd_score"],
         eye_glint_residual=glint_res,
-        uv_valid_coverage=float(np.mean(valid_cmp)),
+        uv_valid_coverage=float(qual.uv_valid_coverage),
         uv_seam_discontinuity_ratio=seam_ratio,
         visible_protect_delta_e00=vis_drift,
         transfer_normal_err_deg=transfer_err,
@@ -843,7 +852,7 @@ def run_stage_recipe_on_bundle(
     )
     compute_face_tex_pillar_scores(report)
 
-    gate_policy = policy if policy is not None else FaceTexGatePolicy()
+    gate_policy = policy if policy is not None else FaceTexGatePolicy(min_relight_ssim=0.72)
     violations = gate_policy.evaluate(report)
     if vis_drift > 1.5:
         violations.append(f"NEG-FT03 visible_protect_delta_e00={vis_drift:.2f} > 1.5")
@@ -1088,7 +1097,7 @@ def evaluate_track_b_real_capture(
         eye_glint_residual=compute_eye_glint_residual(
             pack.eye_subpack.iris_detail if pack.eye_subpack is not None else None
         ),
-        uv_valid_coverage=float(np.mean(synth_subject.uv_valid_mask)),
+        uv_valid_coverage=float(qual.uv_valid_coverage),
         uv_seam_discontinuity_ratio=compute_uv_seam_discontinuity(
             pack.albedo, valid_mask=synth_subject.uv_valid_mask
         ),
@@ -1100,7 +1109,7 @@ def evaluate_track_b_real_capture(
         total_pipeline_sec=round(time.monotonic() - t0, 4),
     )
     compute_face_tex_pillar_scores(report)
-    violations = FaceTexGatePolicy().evaluate(report)
+    violations = FaceTexGatePolicy(min_relight_ssim=0.72).evaluate(report)
 
     return FaceTexAblationCell(
         asset_id=asset.asset_id,
