@@ -185,7 +185,8 @@ def test_hausdorff_mm_fallback_and_native() -> None:
     assert math.isnan(hausdorff_mm(np.zeros((0, 3)), pts_b))
 
     fake_mod = mock.MagicMock()
-    fake_mod.compute_chamfer_distance.return_value = {
+    fake_mod.compute_chamfer_hausdorff.return_value = {
+        "valid": True,
         "chamfer_mm": 1.25,
         "hausdorff_mm": 42.5,
     }

@@ -198,7 +198,7 @@ class FulgurHeadlessAovProvider:
             norm = aov_kind.strip().upper()
             try:
                 types_mod = importlib.import_module("fulgur.types")
-                aov_enum = getattr(types_mod, "AOVKind", None)
+                aov_enum = getattr(types_mod, "AovKind", None)
                 if aov_enum is not None and hasattr(aov_enum, norm):
                     kind_arg = getattr(aov_enum, norm)
             except Exception:

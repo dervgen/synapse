@@ -498,6 +498,14 @@ class CompositeRewardModel:
         qf = self.config.quadforge_weights
         reasons: list[str] = []
 
+        # Layer 0: Fail-closed on empty or non-finite metrics before deterministic checks.
+        if not metrics:
+            reasons.append("L0:empty_metrics")
+        else:
+            for m_key, m_val in metrics.items():
+                if not math.isfinite(float(m_val)):
+                    reasons.append(f"L0:non_finite_metric:{m_key}")
+
         # Layer 0: Deterministic manifold, Jacobian, self-intersection, boundary & <=15% face budget (NEG-105-03).
         if metrics.get("is_manifold", 1.0) < 0.5 or metrics.get("non_manifold_edges", 0.0) > 0.0:
             reasons.append("L0:non_manifold_mesh")
@@ -510,7 +518,13 @@ class CompositeRewardModel:
 
         num_faces = metrics.get("num_faces")
         target_faces = metrics.get("target_faces")
-        if num_faces is not None and target_faces is not None and target_faces > 0.0:
+        if (
+            num_faces is not None
+            and target_faces is not None
+            and math.isfinite(num_faces)
+            and math.isfinite(target_faces)
+            and target_faces > 0.0
+        ):
             dev = abs(num_faces - target_faces) / target_faces
             metrics["face_budget_deviation"] = round(dev, 6)
             if dev > qf.max_face_budget_deviation:
@@ -607,7 +621,12 @@ class CompositeRewardModel:
             layer3_neural=round(l3_neural, 6),
             l3_jev_skipped=l3_skipped,
             veto_reasons=[],
-            weights_used={"geom": l1_quad, "uv": l1_uv, "rig": l2_rig, "neural_cap": jev_w},
+            weights_used={
+                "geom": round(phys_scale * (qf.w_d1_cell + qf.w_d2_flow), 6),
+                "uv": round(phys_scale * qf.w_d4_uv_bake, 6),
+                "rig": round(phys_scale * qf.w_d3_rig_deform, 6),
+                "neural_cap": round(jev_w, 6),
+            },
             mode=self.config.mode,
             layer_verdicts=[
                 LayerVerdict(layer_name="layer0_quadforge_barrier", passed=True, score=1.0),

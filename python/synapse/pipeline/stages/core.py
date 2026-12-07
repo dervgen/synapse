@@ -10,6 +10,7 @@ from typing import Any
 import numpy as np
 
 from synapse.pipeline.bundle_worker import BundleManifest, register_stage
+from synapse.pipeline.sandbox import resolve_stage_output_path
 
 
 @register_stage("fgpp_validate")
@@ -205,15 +206,12 @@ def handle_neural_video_generate(
         config=gen_cfg,
     )
 
-    ws_root = params.get("_workspace_root")
-    default_out = (
-        (Path(ws_root) / "output" / "video.npy") if ws_root else (Path("output") / "video.npy")
-    )
-    output_path = manifest.outputs.get(
+    out_p = resolve_stage_output_path(
+        manifest,
         "video",
-        manifest.outputs.get("result_video", str(default_out)),
+        Path("output") / "video.npy",
+        fallback_keys=("result_video",),
     )
-    out_p = Path(output_path)
     if out_p.suffix != ".npy":
         out_p = out_p.with_suffix(out_p.suffix + ".npy")
     out_p.parent.mkdir(parents=True, exist_ok=True)
@@ -292,11 +290,11 @@ def handle_style_extract_and_map(
 
     descriptor = extract_style_optical(np.asarray(frames, dtype=np.uint8))
 
-    output_path = manifest.outputs.get(
+    out_p = resolve_stage_output_path(
+        manifest,
         "style_profile",
-        str(Path("output") / "style_profile.yaml"),
+        Path("output") / "style_profile.yaml",
     )
-    out_p = Path(output_path)
     out_p.parent.mkdir(parents=True, exist_ok=True)
 
     saved_path = save_style_profile_yaml(descriptor, out_p)
@@ -420,11 +418,11 @@ def handle_surgical_composite(
         masks,
     )
 
-    output_path = manifest.outputs.get(
+    out_p = resolve_stage_output_path(
+        manifest,
         "composited",
-        str(Path("output") / "composited.npy"),
+        Path("output") / "composited.npy",
     )
-    out_p = Path(output_path)
     if out_p.suffix != ".npy":
         out_p = out_p.with_suffix(out_p.suffix + ".npy")
     out_p.parent.mkdir(parents=True, exist_ok=True)

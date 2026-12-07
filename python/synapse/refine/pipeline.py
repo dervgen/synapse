@@ -373,6 +373,7 @@ class LocalRefinementPipeline:
                                         crop_acescg=tile_img,
                                         region=curr_roi.region,
                                         confidence=curr_roi.confidence,
+                                        anatomical_quality_score=curr_roi.anatomical_quality_score,
                                         frame_index=curr_roi.frame_index,
                                     )
                                     return self.hand_refiner.refine(t_roi).refined_acescg
@@ -396,6 +397,7 @@ class LocalRefinementPipeline:
                                         crop_acescg=tile_img,
                                         region=curr_roi.region,
                                         confidence=curr_roi.confidence,
+                                        anatomical_quality_score=curr_roi.anatomical_quality_score,
                                         frame_index=curr_roi.frame_index,
                                     )
                                     return self.face_refiner.refine(t_roi).refined_acescg
@@ -704,7 +706,8 @@ def _load_rois_from_file(
                         {
                             "bbox_xyxy": arr[t_idx].astype(np.float32).tolist(),
                             "region": resolved_regions[0],
-                            "confidence": 0.9,
+                            "confidence": 0.5,
+                            "anatomical_quality_score": 0.0,
                         }
                     ]
                 )
@@ -716,7 +719,8 @@ def _load_rois_from_file(
                         {
                             "bbox_xyxy": arr[t_idx, k].astype(np.float32).tolist(),
                             "region": resolved_regions[k % len(resolved_regions)],
-                            "confidence": 0.9,
+                            "confidence": 0.5,
+                            "anatomical_quality_score": 0.0,
                         }
                     )
                 rois_list.append(frame_rois)

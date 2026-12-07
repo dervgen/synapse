@@ -55,6 +55,62 @@ GPU_BUDGET_PROFILES: dict[str, GpuBudgetProfile] = {
     "colab-a100-80g": GpuBudgetProfile("NVIDIA A100-80G", 80.0, 74.0, True),
 }
 
+_GPU_PROFILE_ALIASES: dict[str, str] = {
+    "t4": "colab-t4",
+    "colab-t4": "colab-t4",
+    "l4": "colab-l4",
+    "colab-l4": "colab-l4",
+    "a100": "colab-a100-40g",
+    "a100-40g": "colab-a100-40g",
+    "colab-a100-40g": "colab-a100-40g",
+    "a100-80g": "colab-a100-80g",
+    "colab-a100-80g": "colab-a100-80g",
+}
+
+
+def resolve_gpu_budget_profile(gpu_profile: str | None = None) -> tuple[str, float]:
+    """Resolve ``(profile_name, safe_budget_gb)`` from explicit profile, env, or CUDA probe.
+
+    Supports ``auto`` (default), ``t4``, ``l4``, ``a100`` (plus canonical ``colab-*`` keys).
+    In ``auto`` mode, probes ``torch.cuda`` total VRAM and applies the 91% safety ceiling;
+    falls back to ``colab-l4`` (22.5 GiB) when CUDA is unavailable.
+    """
+    raw = (
+        gpu_profile
+        if gpu_profile is not None and gpu_profile.strip()
+        else os.environ.get("DERVGEN_GPU_PROFILE", "auto")
+    )
+    key = raw.strip().lower() or "auto"
+    if key != "auto":
+        canonical = _GPU_PROFILE_ALIASES.get(key)
+        if canonical is None:
+            supported = ", ".join(("auto", "t4", "l4", "a100"))
+            raise ValueError(
+                f"Unsupported GPU profile {raw!r}; expected one of: {supported} "
+                f"(or canonical keys {sorted(GPU_BUDGET_PROFILES)})"
+            )
+        return canonical, GPU_BUDGET_PROFILES[canonical].safe_budget_gb
+
+    try:
+        import importlib
+
+        torch = importlib.import_module("torch")
+        if torch.cuda.is_available():
+            props = torch.cuda.get_device_properties(0)
+            total_gb = float(props.total_memory) / float(1024**3)
+            if total_gb >= 70.0:
+                return "colab-a100-80g", GPU_BUDGET_PROFILES["colab-a100-80g"].safe_budget_gb
+            if total_gb >= 35.0:
+                return "colab-a100-40g", GPU_BUDGET_PROFILES["colab-a100-40g"].safe_budget_gb
+            if total_gb >= 20.0:
+                return "colab-l4", GPU_BUDGET_PROFILES["colab-l4"].safe_budget_gb
+            if total_gb >= 12.0:
+                return "colab-t4", GPU_BUDGET_PROFILES["colab-t4"].safe_budget_gb
+            return "auto", round(max(1.0, total_gb * 0.91), 2)
+    except Exception:
+        pass
+    return "colab-l4", GPU_BUDGET_PROFILES["colab-l4"].safe_budget_gb
+
 
 @dataclass
 class LoadedModelSlot:

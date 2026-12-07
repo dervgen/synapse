@@ -295,6 +295,40 @@ class JobBundleWorker:
         output_files: dict[str, OutputFileEntry] = {}
         for key, fpath in output_paths.items():
             p = Path(fpath)
+            if self.workspace_root is not None and (p.exists() or p.is_symlink()):
+                if p.is_symlink() or _check_ancestor_symlinks(p):
+                    return _violation_to_result(
+                        manifest,
+                        SandboxViolation(
+                            exit_code=10,
+                            error_type="ContractValidationError",
+                            message=(
+                                f"Stage output '{key}' contains forbidden symlink: '{fpath}'."
+                            ),
+                            agent_fix_hint=(
+                                f"Ensure stage output '{key}' is a real path inside "
+                                f"workspace root '{self.workspace_root}'."
+                            ),
+                        ),
+                        t_start,
+                    )
+                if not p.resolve().is_relative_to(self.workspace_root):
+                    return _violation_to_result(
+                        manifest,
+                        SandboxViolation(
+                            exit_code=10,
+                            error_type="ContractValidationError",
+                            message=(
+                                f"Stage output '{key}' = '{fpath}' escapes workspace sandbox "
+                                f"'{self.workspace_root}'."
+                            ),
+                            agent_fix_hint=(
+                                f"Ensure stage output '{key}' stays within "
+                                f"workspace root '{self.workspace_root}'."
+                            ),
+                        ),
+                        t_start,
+                    )
             if p.is_file():
                 output_files[key] = OutputFileEntry(
                     path=str(p),
@@ -506,6 +540,7 @@ def run_worker_cli(
                 )
                 tb_started_here = probe_inst is not None
 
+        manifest.params.setdefault("_bundle_dir", str(bp.resolve()))
         worker = JobBundleWorker(workspace_root=workspace_root)
         result = worker.execute(manifest)
         tb_exit_code = int(result.exit_code)

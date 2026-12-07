@@ -599,10 +599,15 @@ def _cmd_recon_run_interaction_experiment(
     """Run RFC 0094 dual-actor interaction, tactile contact, and 65-bone GLB experiment CLI."""
     import hashlib
     import importlib
-
-    from dervgen_serving import ServiceWeightsUnavailableError, get_adapter
+    import os
 
     from synapse.bridge.aether_bridge import has_aether_geo
+    from synapse.bridge.foundary_client import (
+        FoundaryRequest,
+        FoundaryServiceName,
+        HttpFoundaryTransport,
+        encode_foundary_ndarray,
+    )
     from synapse.errors import BackendUnavailableError
     from synapse.recon.composable_human import export_composable_human_glb
     from synapse.recon.flow_ingest import ingest_performance_video
@@ -619,6 +624,11 @@ def _cmd_recon_run_interaction_experiment(
     device_choice = str(getattr(args, "device", "auto"))
     cas_raw = getattr(args, "cas_dir", None)
     cas_dir = Path(str(cas_raw)) if cas_raw else None
+    serving_url = str(
+        getattr(args, "serving_url", None)
+        or os.environ.get("DERVGEN_SERVING_URL", "")
+        or os.environ.get("FOUNDARY_URL", "")
+    ).strip()
 
     frames: np.ndarray | None = None
     video_raw = getattr(args, "video", None)
@@ -641,21 +651,50 @@ def _cmd_recon_run_interaction_experiment(
         commercial_refused=commercial_refused,
     )
 
-    # 2. Query serving adapters (fail closed with Exit 30 unless CAS ready or --allow-mock)
+    # 2. Query serving services via Foundary/HTTP data plane (zero reverse import of dervgen_serving)
+    required_services: tuple[FoundaryServiceName, ...] = (
+        "multi_hmr",
+        "buddi",
+        "hamer",
+        "smirk",
+    )
     serving_outputs: dict[str, Any] = {}
-    serving_payload = {"inputs": {"frames": ingest_res.frames.tolist()}, "params": {"fps": fps}}
-    for svc in ("multi_hmr", "buddi", "hamer", "smirk"):
-        adapter = get_adapter(svc, cas_dir=cas_dir, allow_mock=allow_mock)
-        try:
-            serving_outputs[svc] = adapter.infer(
-                serving_payload["inputs"], serving_payload["params"]
+    if serving_url:
+        transport = HttpFoundaryTransport(
+            serving_url=serving_url,
+            allow_loopback=True,
+        )
+        encoded_frames = encode_foundary_ndarray(ingest_res.frames)
+        for svc in required_services:
+            req = FoundaryRequest(
+                service=svc,
+                inputs={"frames": encoded_frames},
+                params={"fps": fps},
             )
-        except ServiceWeightsUnavailableError as exc:
-            raise BackendUnavailableError(
-                str(exc),
-                agent_fix_hint=exc.agent_fix_hint or "Mount CAS weights or pass --allow-mock.",
-                details={"service": svc, "cas_dir": str(adapter.cas_dir)},
-            ) from exc
+            resp = transport.submit(req)
+            serving_outputs[svc] = dict(resp.outputs)
+    elif allow_mock:
+        for svc in required_services:
+            serving_outputs[svc] = {
+                "service": svc,
+                "weights_loaded": False,
+                "mode": "mock",
+                "frame_count": int(ingest_res.frames.shape[0]),
+            }
+    else:
+        raise BackendUnavailableError(
+            "Interaction experiment requires a reachable dervgen_serving HTTP endpoint "
+            "for multi_hmr/buddi/hamer/smirk, or --allow-mock for offline synthetic mode.",
+            agent_fix_hint=(
+                "Start dervgen-serving with CAS weights mounted and pass --serving-url "
+                "(or set DERVGEN_SERVING_URL / FOUNDARY_URL), or pass --allow-mock in "
+                "isolated test harnesses."
+            ),
+            details={
+                "services": list(required_services),
+                "cas_dir": str(cas_dir) if cas_dir is not None else "",
+            },
+        )
 
     # 3. Dual-actor SDF proxy de-penetration solver
     n_pts = 64
@@ -1213,6 +1252,11 @@ def register_recon_subparser(
         "--cas-dir",
         default=None,
         help="Override CAS weights root directory",
+    )
+    recon_inter.add_argument(
+        "--serving-url",
+        default=None,
+        help="Optional dervgen_serving HTTP endpoint URL (or set DERVGEN_SERVING_URL / FOUNDARY_URL)",
     )
     recon_inter.add_argument(
         "--allow-mock",

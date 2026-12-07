@@ -12,6 +12,7 @@ from pathlib import Path
 from typing import Any
 
 from synapse.pipeline.bundle_worker import BundleManifest, register_stage
+from synapse.pipeline.sandbox import resolve_stage_output_path
 
 
 @register_stage("anatomical_refine")
@@ -45,11 +46,15 @@ def handle_anatomical_refine(
         group_id=group_id,
         regions=[str(r) for r in region_names],
         fusion_method_name=str(params.get("fusion_method", "LAPLACIAN_FREQUENCY")),
-        refined_frames_path=Path(
-            manifest.outputs.get("refined_frames", str(Path("output") / "refined_frames.npy"))
+        refined_frames_path=resolve_stage_output_path(
+            manifest,
+            "refined_frames",
+            Path("output") / "refined_frames.npy",
         ),
-        diagnostics_path=Path(
-            manifest.outputs.get("diagnostics", str(Path("output") / "refine_diagnostics.json"))
+        diagnostics_path=resolve_stage_output_path(
+            manifest,
+            "diagnostics",
+            Path("output") / "refine_diagnostics.json",
         ),
         hitl_ledger_path=params.get("hitl_ledger_path"),
         hitl_intent="anatomical_refine_stage",

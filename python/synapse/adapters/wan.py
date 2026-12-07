@@ -258,7 +258,7 @@ class FoundaryHttpTransport(WanBackendTransport):
         health_url = urllib.parse.urlunparse((parsed.scheme, parsed.netloc, "/healthz", "", "", ""))
         for url in (health_url, self.endpoint_url):
             try:
-                with safe_urlopen(url, timeout=5.0) as resp:
+                with safe_urlopen(url, timeout=5.0, allow_loopback=self._allow_loopback) as resp:
                     if resp.status in (200, 204):
                         return True
             except urllib.error.HTTPError as exc:

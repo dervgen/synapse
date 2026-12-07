@@ -8,6 +8,7 @@ from typing import Any, Literal
 
 from synapse.errors import AssetNotFoundError, ContractValidationError
 from synapse.pipeline.bundle_worker import BundleManifest, register_stage
+from synapse.pipeline.sandbox import resolve_stage_output_path
 
 
 @register_stage("rl_reward_eval")
@@ -69,7 +70,11 @@ def handle_rl_local_dpo_construct(manifest: BundleManifest) -> dict[str, Any]:
     from synapse.training.local_dpo import run_local_dpo_construct_job
 
     params = dict(manifest.params)
-    out_dir = Path(manifest.outputs.get("pairs_dir", "output/local_dpo_pairs"))
+    out_dir = resolve_stage_output_path(
+        manifest,
+        "pairs_dir",
+        Path("output") / "local_dpo_pairs",
+    )
     res = run_local_dpo_construct_job(
         strategy=str(params.get("strategy", "procedural_artifact")),
         video_path=manifest.inputs.get("video", "") or None,
@@ -97,7 +102,11 @@ def handle_rl_flow_grpo_train(manifest: BundleManifest) -> dict[str, Any]:
     from synapse.rl.flow_grpo import run_flow_grpo_training
 
     params = dict(manifest.params)
-    out_dir = Path(manifest.outputs.get("weights_dir", "output/rl_grpo_weights"))
+    out_dir = resolve_stage_output_path(
+        manifest,
+        "weights_dir",
+        Path("output") / "rl_grpo_weights",
+    )
     res = run_flow_grpo_training(
         category=str(params.get("category", "motion")),
         rank=int(params.get("rank", 4)),

@@ -43,6 +43,17 @@ FOUNDARY_SERVICE_NAMES: tuple[str, ...] = (
     "diffusion_renderer",
     "human_parsing",
     "unirig",
+    "hamer",
+    "smirk",
+    "multi_hmr",
+    "buddi",
+    "mv_adapter",
+    "decloth",
+    "face_parsing",
+    "face_flame_fit",
+    "face_delight_iclight",
+    "face_uv_inpaint",
+    "face_pbr_decompose",
 )
 
 FoundaryServiceName = Literal[
@@ -65,6 +76,17 @@ FoundaryServiceName = Literal[
     "diffusion_renderer",
     "human_parsing",
     "unirig",
+    "hamer",
+    "smirk",
+    "multi_hmr",
+    "buddi",
+    "mv_adapter",
+    "decloth",
+    "face_parsing",
+    "face_flame_fit",
+    "face_delight_iclight",
+    "face_uv_inpaint",
+    "face_pbr_decompose",
 ]
 
 

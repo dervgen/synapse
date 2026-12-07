@@ -186,6 +186,29 @@ def test_syntax_error_treated_as_failure(tmp_path: Path) -> None:
     assert any("SyntaxError" in e for e in errors), f"Expected SyntaxError. Got: {errors}"
 
 
+def test_import_dag_guard_blocks_local_dervgen_serving_imports(tmp_path: Path) -> None:
+    """All-scope enforcement: function-local and dynamic dervgen_serving imports are forbidden."""
+    mod = _load_guard()
+
+    mock_synapse = tmp_path / "python" / "synapse"
+    (mock_synapse / "cli").mkdir(parents=True)
+    (mock_synapse / "cli" / "leaky.py").write_text(
+        (
+            "import importlib\n"
+            "def f():\n"
+            "    from dervgen_serving import get_adapter\n"
+            "    import dervgen_serving.server\n"
+            '    importlib.import_module("dervgen_serving.adapters")\n'
+            "    return get_adapter\n"
+        ),
+        encoding="utf-8",
+    )
+
+    _, _toplevel, _, errors = mod.scan_import_dag(tmp_path)
+    serving_errors = [e for e in errors if "dervgen_serving" in e]
+    assert len(serving_errors) == 3, f"Expected 3 dervgen_serving errors, got: {errors}"
+
+
 def test_lazy_init_no_eager_cli_pipeline() -> None:
     """``import synapse.fgpp.schema`` must NOT pull in synapse.cli or synapse.pipeline.
 

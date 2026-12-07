@@ -441,33 +441,44 @@ def native_compute_chamfer(
     points_b: np.ndarray,
     reduction: str = "mean",
 ) -> float | None:
-    """Compute Chamfer distance via aether_metrics.compute_chamfer_distance if available.
+    """Compute Chamfer distance via ``aether_metrics.compute_chamfer_hausdorff`` if available.
 
     Returns distance in millimetres (consistent with synapse convention), or None
     when the native extension is not installed.
 
-    ``aether_metrics.ChamferResult`` additionally provides ``hausdorff_mm`` and
-    ``normal_angle_rmse_deg`` but only the scalar Chamfer distance is returned here.
+    ``aether_metrics.compute_chamfer_hausdorff`` additionally provides
+    ``hausdorff_distance`` and ``normal_angle_rmse`` but only the scalar Chamfer
+    distance is returned here.
     """
     mod = get_aether_metrics()
     if mod is None:
         return None
 
-    a = np.asarray(points_a, dtype=np.float64)
-    b = np.asarray(points_b, dtype=np.float64)
+    a = np.ascontiguousarray(points_a, dtype=np.float64)
+    b = np.ascontiguousarray(points_b, dtype=np.float64)
 
     if a.ndim != 2 or b.ndim != 2 or a.shape[1] != 3 or b.shape[1] != 3:
         return None
 
     try:
-        result = mod.compute_chamfer_distance(a, b, reduction=reduction)
-        # Result may be a scalar or a ChamferResult dict with 'chamfer_mm' key.
+        result = mod.compute_chamfer_hausdorff(a, b)
         if isinstance(result, dict):
-            raw_val = result.get("chamfer_mm")
-            if raw_val is None:
-                raw_val = result.get("chamfer")
-            return float(0.0 if raw_val is None else raw_val)
-        return float(result)
+            if "valid" in result and not result["valid"]:
+                return None
+            if result.get("chamfer_mm") is not None:
+                val = float(result["chamfer_mm"])
+            elif result.get("chamfer_distance") is not None:
+                # aether_metrics returns mean squared L2 in metres^2; convert to linear mm.
+                val = math.sqrt(max(0.0, float(result["chamfer_distance"]))) * 1000.0
+                if reduction == "sum":
+                    val *= 2.0
+            elif result.get("chamfer") is not None:
+                val = float(result["chamfer"])
+            else:
+                return None
+            return val if math.isfinite(val) else None
+        val = float(result)
+        return val if math.isfinite(val) else None
     except Exception:
         return None
 
@@ -478,15 +489,16 @@ def native_compute_hausdorff(
 ) -> float | None:
     """Compute symmetric Hausdorff distance (mm) via ``aether_metrics`` when available.
 
-    Reads the ``hausdorff_mm`` field from ``aether_metrics.compute_chamfer_distance``
-    and returns ``None`` if the native extension is absent or does not expose it.
+    Reads ``hausdorff_mm`` or ``hausdorff_distance`` (metres -> mm) from
+    ``aether_metrics.compute_chamfer_hausdorff`` and returns ``None`` if the
+    native extension is absent or does not expose it.
     """
     mod = get_aether_metrics()
     if mod is None:
         return None
 
-    a = np.asarray(points_a, dtype=np.float64)
-    b = np.asarray(points_b, dtype=np.float64)
+    a = np.ascontiguousarray(points_a, dtype=np.float64)
+    b = np.ascontiguousarray(points_b, dtype=np.float64)
     if (
         a.ndim != 2
         or b.ndim != 2
@@ -498,14 +510,25 @@ def native_compute_hausdorff(
         return None
 
     try:
-        result = mod.compute_chamfer_distance(a, b, reduction="mean")
+        result = mod.compute_chamfer_hausdorff(a, b)
         if isinstance(result, dict):
-            raw_val = result.get("hausdorff_mm")
+            if "valid" in result and not result["valid"]:
+                return None
+            if result.get("hausdorff_mm") is not None:
+                val = float(result["hausdorff_mm"])
+            elif result.get("hausdorff_distance") is not None:
+                val = float(result["hausdorff_distance"]) * 1000.0
+            else:
+                return None
         else:
-            raw_val = getattr(result, "hausdorff_mm", None)
-        if raw_val is None:
-            return None
-        val = float(raw_val)
+            raw_mm = getattr(result, "hausdorff_mm", None)
+            if raw_mm is not None:
+                val = float(raw_mm)
+            else:
+                raw_m = getattr(result, "hausdorff_distance", None)
+                if raw_m is None:
+                    return None
+                val = float(raw_m) * 1000.0
         return val if np.isfinite(val) else None
     except Exception:
         return None

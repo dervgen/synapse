@@ -47,6 +47,7 @@ from dervgen_serving.vram_manager import (
     VRAMBudgetManager,
     VramBusyRetryError,
     ephemeral_rclone_config,
+    resolve_gpu_budget_profile,
 )
 
 __version__ = "0.2.0"
@@ -92,5 +93,6 @@ __all__ = [
     "get_adapter",
     "resolve_cas_blob",
     "resolve_cas_dir",
+    "resolve_gpu_budget_profile",
     "verify_blob_sha256",
 ]

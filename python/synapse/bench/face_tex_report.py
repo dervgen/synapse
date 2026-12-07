@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import base64
+import contextlib
 import html
 import math
 import tempfile
@@ -223,19 +224,41 @@ def export_face_tex_scorecard_to_traceboard(
 ) -> bool:
     """Export FaceTexBench-v1 scalar metrics to aether-traceboard ``.tbevt`` if installed."""
     try:
-        from aether_traceboard import SummaryWriter
+        from aether_traceboard import FileCollector, Probe
     except ImportError:
         return False
 
     out_dir = Path(log_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
-    writer = SummaryWriter(str(out_dir))
+    probe = Probe()
+    collector = FileCollector(out_dir)
+    run_opened = False
+    had_error = False
     try:
+        probe.add_collector(collector)
+        probe.activate()
+        probe.begin_run(
+            f"face_tex_bench_{scorecard.recipe}",
+            engine="synapse-face-tex-bench",
+            suite_mode=scorecard.suite_mode,
+        )
+        run_opened = True
         for k, v in scorecard.aggregate_metrics.items():
-            writer.add_scalar(f"face_tex_bench/{scorecard.recipe}/{k}", float(v), step)
+            fv = float(v)
+            if math.isfinite(fv):
+                probe.log_scalar(f"face_tex_bench/{scorecard.recipe}/{k}", fv, step=step)
         for pk, pv in scorecard.pillar_scores.items():
-            writer.add_scalar(f"face_tex_bench/pillar/{pk}", float(pv), step)
-        writer.flush()
+            fpv = float(pv)
+            if math.isfinite(fpv):
+                probe.log_scalar(f"face_tex_bench/pillar/{pk}", fpv, step=step)
+        return True
+    except Exception:
+        had_error = True
+        return False
     finally:
-        writer.close()
-    return True
+        if run_opened:
+            with contextlib.suppress(Exception):
+                probe.end_run("failed" if had_error else "finished")
+        else:
+            with contextlib.suppress(Exception):
+                collector.on_run_close()

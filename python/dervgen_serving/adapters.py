@@ -1508,11 +1508,15 @@ _ADAPTER_CLASSES: dict[str, type[BaseServingAdapter]] = {
 
 
 def _ensure_studio_adapters_registered() -> None:
-    if "trellis2" in _ADAPTER_CLASSES:
+    if "trellis2" in _ADAPTER_CLASSES and "face_parsing" in _ADAPTER_CLASSES:
         return
-    from dervgen_serving.studio_adapters import STUDIO_ADAPTER_CLASSES
+    from dervgen_serving.studio_adapters import (
+        FACE_TEX_ADAPTER_CLASSES,
+        STUDIO_ADAPTER_CLASSES,
+    )
 
     _ADAPTER_CLASSES.update(STUDIO_ADAPTER_CLASSES)
+    _ADAPTER_CLASSES.update(FACE_TEX_ADAPTER_CLASSES)
 
 
 def get_adapter(
