@@ -1,0 +1,36 @@
+{
+  "schema_version": "face_tex_baseline.v1",
+  "anchored_date": "2026-12-07",
+  "baselines": {
+    "fast": {
+      "cpu_classical": {
+        "metrics": {
+          "light_flip_albedo_delta_e00": 3.0,
+          "relight_ssim": 0.85,
+          "id_cosine_sim": 0.85,
+          "albedo_phys_range_pass": 0.99,
+          "normal_unit_err": 0.002,
+          "uv_valid_coverage": 0.99,
+          "transfer_normal_err_deg": 0.8,
+          "material_ir_v2_contract_pass": 1.0,
+          "composite_score": 80.0
+        }
+      }
+    },
+    "cpu-replay": {
+      "cpu_classical": {
+        "metrics": {
+          "light_flip_albedo_delta_e00": 3.5,
+          "relight_ssim": 0.83,
+          "id_cosine_sim": 0.82,
+          "albedo_phys_range_pass": 0.99,
+          "normal_unit_err": 0.002,
+          "uv_valid_coverage": 0.99,
+          "transfer_normal_err_deg": 0.8,
+          "material_ir_v2_contract_pass": 1.0,
+          "composite_score": 78.0
+        }
+      }
+    }
+  }
+}
