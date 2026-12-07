@@ -1231,6 +1231,17 @@ def main(argv: list[str] | None = None) -> int:
     else:
         print("  OK: Horizon 16 RL/Physics modules, stages, corpora, and v7.0.0 parity verified")
 
+    # --- Section 9: SYN-RFC-0072 FaceTexRecon-v1 contract parity ---
+    print()
+    print("=== FaceTexRecon-v1 (SYN-RFC-0072) contract parity check ===")
+    ft_errors = _check_face_tex_contracts()
+    all_errors.extend(ft_errors)
+    if ft_errors:
+        for e in ft_errors:
+            print(f"  FAIL: {e}")
+    else:
+        print("  OK: FaceTexRecon-v1 profiles, MaterialIR v2 slots, and serving routes verified")
+
     print()
     if all_errors:
         print(f"RESULT: {len(all_errors)} error(s) found")
@@ -1238,6 +1249,64 @@ def main(argv: list[str] | None = None) -> int:
     else:
         print("RESULT: All checks passed")
         return 0
+
+
+def _check_face_tex_contracts() -> list[str]:
+    """Validate SYN-RFC-0072 FaceTexRecon-v1 profile, MaterialIR v2 slot & serving route parity."""
+    errors: list[str] = []
+    try:
+        from synapse.models.profiles import FACE_TEX_MODEL_PROFILES
+        from synapse.recon.face_tex.schemas import (
+            MATERIAL_IR_SKIN_TEXTURE_SLOTS,
+            RECIPE_REQUIRED_MODELS,
+        )
+    except Exception as exc:
+        return [f"Failed to import FaceTexRecon-v1 modules: {exc}"]
+
+    for recipe, mids in RECIPE_REQUIRED_MODELS.items():
+        for mid in mids:
+            if mid not in FACE_TEX_MODEL_PROFILES:
+                errors.append(f"Recipe '{recipe}' references unknown model profile '{mid}'")
+
+    expected_slots = {
+        "base_color_map",
+        "normal_map",
+        "coat_normal_map",
+        "metallic_roughness_map",
+        "ao_map",
+        "displacement_map",
+        "thickness_map",
+        "fuzz_mask_map",
+        "wrinkle_map",
+    }
+    actual_slots = set(MATERIAL_IR_SKIN_TEXTURE_SLOTS.values())
+    if actual_slots != expected_slots:
+        errors.append(
+            f"MATERIAL_IR_SKIN_TEXTURE_SLOTS mismatch: missing={expected_slots - actual_slots}, "
+            f"extra={actual_slots - expected_slots}"
+        )
+
+    try:
+        from dervgen_serving.studio_adapters import (
+            FACE_TEX_ADAPTER_CLASSES,
+            FACE_TEX_SERVING_SPECS,
+        )
+
+        expected_services = {
+            "face_parsing",
+            "face_flame_fit",
+            "face_delight_iclight",
+            "face_uv_inpaint",
+            "face_pbr_decompose",
+        }
+        if set(FACE_TEX_SERVING_SPECS) != expected_services:
+            errors.append(f"FACE_TEX_SERVING_SPECS mismatch: {set(FACE_TEX_SERVING_SPECS)}")
+        if set(FACE_TEX_ADAPTER_CLASSES) != expected_services:
+            errors.append(f"FACE_TEX_ADAPTER_CLASSES mismatch: {set(FACE_TEX_ADAPTER_CLASSES)}")
+    except Exception as exc:
+        errors.append(f"Failed to verify dervgen_serving face routes: {exc}")
+
+    return errors
 
 
 if __name__ == "__main__":
