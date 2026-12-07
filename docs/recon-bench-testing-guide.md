@@ -154,9 +154,9 @@ just recon-bench-replay
 2. **#2 `Hunyuan3D-2mini-Turbo` (Gen-1)**：`84.59` (`Med 88.16` | `CD 6.77 / Med 5.30 / P90 12.9 mm` | `P1=77.6, P3=94.7` | `3D-IoU=0.705`)
 3. **#3 `ByteDance Hi3DGen` (Gen-2, MIT 冠军)**：**`78.20`** (`Med 80.49` | `CD 8.27 / Med 7.76 / P90 14.4 mm` | `P1=71.2, P3=88.4` | `3D-IoU=0.659`)
 4. **#4 `MS TRELLIS v1` (Gen-1, MIT)**：`74.87` (`Med 77.88` | `CD 12.49 / Med 8.37 / P90 21.5 mm` | `P1=63.3, P3=91.6`)
-5. **#5 `Meta VGGT-1B` (Gen-2, 12-View)**：`70.78` (`Med 74.63` | `CD 22.45 / Med 6.43 / P90 32.3 mm` | `P1=63.3, P3=81.0`)
-6. **#6 `VAST AI TripoSG 1.5B` (Gen-1, MIT)**：`70.26` (`Med 76.68` | `CD 13.00 / Med 8.88 / P90 22.4 mm` | `P1=63.0, P3=82.3`)
-7. **#7 `MS TRELLIS.2-4B` (Gen-2, MIT, 缺 `CuMesh`)**：`68.54` (`Med 74.47` | `CD 10.29 / Med 6.31 / P90 24.9 mm` | **`P1=67.8` 纯几何第 3**，受缺 `CuMesh` 影响 `P3=66.9`)
+5. **#5 `MS TRELLIS.2-4B` (Gen-2, MIT, `FlexGEMM + CuMesh + transformers==4.57.6`)**：**`74.77`**（`full_classical`, `Med 78.18` | `pre_classical` `CD 8.71 mm / P90 17.0 mm / F@1%=0.744 / 2D-IoU=0.798` | `P1=68.3, P3=83.9` | 仅 **`2.77 GB`** 显存）— 补齐 `CuMesh` 与原生 `DINOv3-L RoPE` 后较初版暴涨 **`+6.23`**、表面粗糙度下降 **19 倍**（`0.580 → 0.031`），`R24` 运动鞋达 **`0.3 mm / F@1%=0.997 / 2D-IoU=0.99`**，`R13` 穿山甲从 `49.2 mm → 9.6 mm`；归档于 `gdrive:dervgen/work/recon_bench_runs/reconbench_v3_trellis2_cumesh_20261207_065139`
+6. **#6 `Meta VGGT-1B` (Gen-2, 12-View)**：`70.78` (`Med 74.63` | `CD 22.45 / Med 6.43 / P90 32.3 mm` | `P1=63.3, P3=81.0`)
+7. **#7 `VAST AI TripoSG 1.5B` (Gen-1, MIT)**：`70.26` (`Med 76.68` | `CD 13.00 / Med 8.88 / P90 22.4 mm` | `P1=63.0, P3=82.3`)
 8. **#8 `VisualHull-SDF` (Classical)**：`63.22` (`Med 67.32` | `CD 20.29 / Med 14.79 / P90 35.4 mm` | `P1=45.3, P3=85.5`)
 
 > **SSOT 评测入口（防 Colab 漂移）**：后续 Colab 推理脚本仅保存原始 `.npz/.obj` 预测，统一调用 `python scripts/run_recon_bench_from_predictions.py --predictions-dir <dir> --output-dir <out>` 先跑 3 资产前置冒烟门禁（`run_recon_preflight_smoke`），再严格经 `recipes_v1.yaml` + `run_recon_bench`（必含 Pillar 2 新视角）+ `render_recon_bench_html` 出报告。
