@@ -258,10 +258,7 @@ def compute_skin_physical_plausibility(
     if tzone_mask is not None and cheek_mask is not None:
         tz = np.asarray(tzone_mask, dtype=np.float64) > 0.4
         ck = np.asarray(cheek_mask, dtype=np.float64) > 0.4
-        if np.any(tz) and np.any(ck):
-            contrast = float(np.mean(rgh[ck]) - np.mean(rgh[tz]))
-        else:
-            contrast = 0.0
+        contrast = float(np.mean(rgh[ck]) - np.mean(rgh[tz])) if np.any(tz) and np.any(ck) else 0.0
     else:
         contrast = float(np.std(rgh[m]))
 
@@ -345,9 +342,172 @@ def compute_wrinkle_correlation(
     return float(np.clip(np.dot(pv, gv) / denom, -1.0, 1.0))
 
 
+def compute_uv_channel_gt_metrics(
+    pred_albedo: np.ndarray,
+    gt_albedo: np.ndarray,
+    pred_normal: np.ndarray,
+    gt_normal: np.ndarray,
+    pred_roughness: np.ndarray,
+    gt_roughness: np.ndarray,
+    *,
+    visible_mask: np.ndarray | None = None,
+    valid_mask: np.ndarray | None = None,
+) -> tuple[dict[str, float], np.ndarray, np.ndarray]:
+    """Compute UV-space per-channel GT error metrics and dense error maps (FaceTexBench-v2).
+
+    Returns ``(metrics_dict, albedo_delta_e00_map, normal_angle_err_deg_map)``.
+    """
+    pa = np.clip(np.asarray(pred_albedo, dtype=np.float64), 0.0, 1.0)
+    ga = np.clip(np.asarray(gt_albedo, dtype=np.float64), 0.0, 1.0)
+    de_map = np.asarray(ciede2000_delta_e(rgb_to_cielab(pa), rgb_to_cielab(ga)), dtype=np.float32)
+
+    pn = np.asarray(pred_normal, dtype=np.float64)
+    gn = np.asarray(gt_normal, dtype=np.float64)
+    pn_u = pn / np.maximum(np.linalg.norm(pn, axis=-1, keepdims=True), 1e-8)
+    gn_u = gn / np.maximum(np.linalg.norm(gn, axis=-1, keepdims=True), 1e-8)
+    dots = np.clip(np.sum(pn_u * gn_u, axis=-1), -1.0, 1.0)
+    nrm_deg_map = np.asarray(np.rad2deg(np.arccos(dots)), dtype=np.float32)
+
+    pr = np.clip(np.asarray(pred_roughness, dtype=np.float64), 0.0, 1.0)
+    gr = np.clip(np.asarray(gt_roughness, dtype=np.float64), 0.0, 1.0)
+    rgh_abs = np.abs(pr - gr)
+
+    valid = (
+        np.asarray(valid_mask, dtype=bool)
+        if valid_mask is not None
+        else np.ones(de_map.shape, dtype=bool)
+    )
+    if not np.any(valid):
+        valid = np.ones(de_map.shape, dtype=bool)
+
+    if visible_mask is not None:
+        vis = (np.asarray(visible_mask, dtype=np.float64) > 0.35) & valid
+        occ = (~vis) & valid
+    else:
+        vis = valid
+        occ = np.zeros_like(valid)
+
+    vis_de = float(np.mean(de_map[vis])) if np.any(vis) else float(np.mean(de_map[valid]))
+    occ_de = float(np.mean(de_map[occ])) if np.any(occ) else vis_de
+    nrm_err = float(np.mean(nrm_deg_map[valid]))
+    rgh_mae = float(np.mean(rgh_abs[valid]))
+
+    metrics = {
+        "uv_albedo_visible_delta_e00": vis_de,
+        "uv_albedo_occluded_delta_e00": occ_de,
+        "uv_normal_err_deg": nrm_err,
+        "uv_roughness_mae": rgh_mae,
+    }
+    return metrics, de_map, nrm_deg_map
+
+
+def compute_relight_flip_proxy(
+    pred_rgb: np.ndarray,
+    gt_rgb: np.ndarray,
+    mask: np.ndarray | None = None,
+) -> float:
+    """Compute perceptual FLIP-like error in ``[0, 1]`` (lower is better; pure NumPy fallback)."""
+    p = np.clip(np.asarray(pred_rgb, dtype=np.float64), 0.0, 1.0)
+    g = np.clip(np.asarray(gt_rgb, dtype=np.float64), 0.0, 1.0)
+    de = ciede2000_delta_e(rgb_to_cielab(p), rgb_to_cielab(g))
+    # Combine perceptual color difference (scaled by JND ~ 12.0) with luminance gradient difference
+    p_lum = 0.2126 * p[..., 0] + 0.7152 * p[..., 1] + 0.0722 * p[..., 2]
+    g_lum = 0.2126 * g[..., 0] + 0.7152 * g[..., 1] + 0.0722 * g[..., 2]
+    pgx = np.diff(p_lum, axis=1, prepend=p_lum[:, :1])
+    pgy = np.diff(p_lum, axis=0, prepend=p_lum[:1, :])
+    ggx = np.diff(g_lum, axis=1, prepend=g_lum[:, :1])
+    ggy = np.diff(g_lum, axis=0, prepend=g_lum[:1, :])
+    grad_diff = np.hypot(pgx - ggx, pgy - ggy)
+    flip_map = np.clip(
+        0.65 * (1.0 - np.exp(-de / 12.0)) + 0.35 * np.clip(grad_diff * 4.0, 0.0, 1.0), 0.0, 1.0
+    )
+    if mask is not None:
+        m = np.asarray(mask, dtype=np.float64) > 0.5
+        if np.any(m):
+            return float(np.mean(flip_map[m]))
+    return float(np.mean(flip_map))
+
+
+def compute_lpips_feature_proxy(
+    pred_rgb: np.ndarray,
+    gt_rgb: np.ndarray,
+    mask: np.ndarray | None = None,
+) -> float:
+    """Multi-scale spatial frequency & chromatic perceptual distance in ``[0, 1]`` (CPU LPIPS proxy)."""
+    p = np.clip(np.asarray(pred_rgb, dtype=np.float64), 0.0, 1.0)
+    g = np.clip(np.asarray(gt_rgb, dtype=np.float64), 0.0, 1.0)
+    if mask is not None:
+        m = (np.asarray(mask, dtype=np.float64) > 0.5)[..., None]
+        p = p * m
+        g = g * m
+    dists: list[float] = []
+    cur_p, cur_g = p, g
+    for _ in range(3):
+        if min(cur_p.shape[:2]) < 4:
+            break
+        dx_p = np.diff(cur_p, axis=1, prepend=cur_p[:, :1, :])
+        dy_p = np.diff(cur_p, axis=0, prepend=cur_p[:1, :, :])
+        dx_g = np.diff(cur_g, axis=1, prepend=cur_g[:, :1, :])
+        dy_g = np.diff(cur_g, axis=0, prepend=cur_g[:1, :, :])
+        f_p = np.concatenate([cur_p, dx_p, dy_p], axis=-1)
+        f_g = np.concatenate([cur_g, dx_g, dy_g], axis=-1)
+        rms = float(np.sqrt(np.mean((f_p - f_g) ** 2)))
+        dists.append(min(1.0, rms * 2.5))
+        cur_p = cur_p[::2, ::2]
+        cur_g = cur_g[::2, ::2]
+    return float(np.mean(dists)) if dists else 0.0
+
+
+def compute_sss_backlight_consistency(
+    pred_rim_rgb: np.ndarray,
+    gt_rim_rgb: np.ndarray,
+    rim_mask: np.ndarray | None = None,
+) -> float:
+    """Measure SSS transmission & grazing sheen consistency under rim backlighting in ``[0, 1]``."""
+    photo = compute_face_roi_photometric_metrics(pred_rim_rgb, gt_rim_rgb, face_mask=rim_mask)
+    p = np.clip(np.asarray(pred_rim_rgb, dtype=np.float64), 0.0, 1.0)
+    g = np.clip(np.asarray(gt_rim_rgb, dtype=np.float64), 0.0, 1.0)
+    if rim_mask is not None:
+        m = np.asarray(rim_mask, dtype=np.float64) > 0.5
+        if np.any(m):
+            p_r = float(np.mean(p[..., 0][m] / np.maximum(p[..., 2][m] + 0.05, 0.05)))
+            g_r = float(np.mean(g[..., 0][m] / np.maximum(g[..., 2][m] + 0.05, 0.05)))
+        else:
+            p_r = float(np.mean(p[..., 0] / np.maximum(p[..., 2] + 0.05, 0.05)))
+            g_r = float(np.mean(g[..., 0] / np.maximum(g[..., 2] + 0.05, 0.05)))
+    else:
+        p_r = float(np.mean(p[..., 0] / np.maximum(p[..., 2] + 0.05, 0.05)))
+        g_r = float(np.mean(g[..., 0] / np.maximum(g[..., 2] + 0.05, 0.05)))
+    rb_sim = float(np.clip(1.0 - abs(p_r - g_r) / max(abs(g_r) + 0.25, 0.5), 0.0, 1.0))
+    return float(np.clip(0.75 * photo["recon_ssim"] + 0.25 * rb_sim, 0.0, 1.0))
+
+
+def compute_fitzpatrick_fairness_spread(
+    per_skin_light_flip_de00: dict[str, list[float]],
+    *,
+    max_allowed_spread: float = 2.5,
+) -> dict[str, Any]:
+    """Check NEG-FT09 cross-skin-tone fairness: max-min spread of light-flip ΔE00 <= 2.5."""
+    group_means: dict[str, float] = {}
+    for skin_id, vals in sorted(per_skin_light_flip_de00.items()):
+        if vals:
+            group_means[skin_id] = round(float(np.mean(vals)), 4)
+    if len(group_means) < 2:
+        spread = 0.0
+    else:
+        vals_list = list(group_means.values())
+        spread = round(max(vals_list) - min(vals_list), 4)
+    return {
+        "group_means": group_means,
+        "max_min_spread": spread,
+        "max_allowed_spread": float(max_allowed_spread),
+        "fairness_passed": spread <= max_allowed_spread,
+    }
+
+
 @dataclass
 class FaceTexMetricsReport:
-    """Aggregated 5-pillar facial PBR texture evaluation report (SYN-RFC-0072 §7.2)."""
+    """Aggregated 5-pillar facial PBR texture evaluation report (SYN-RFC-0072 §7.2 & v2)."""
 
     # P1: Photometric & ID
     recon_psnr_db: float = 0.0
@@ -355,24 +515,38 @@ class FaceTexMetricsReport:
     face_roi_delta_e00: float = 0.0
     id_cosine_sim: float = 0.0
     id_backend: str = "cpu_spatial_descriptor"
+    relight_psnr_db: float = 0.0
+    relight_flip: float = 0.0
+    relight_lpips_proxy: float = 0.0
+    uv_albedo_visible_delta_e00: float = 0.0
+    uv_albedo_occluded_delta_e00: float = 0.0
     # P2: Delighting & Relight Invariance
     light_flip_albedo_delta_e00: float = 0.0
     relight_ssim: float = 0.0
+    opposite_light_relight_ssim: float = 0.0
     specular_leak_ratio: float = 0.0
+    sss_rim_backlight_ssim: float = 0.0
     # P3: Physical Plausibility & Micro-Detail
     albedo_phys_range_pass: float = 1.0
     normal_unit_err: float = 0.0
+    uv_normal_err_deg: float = 0.0
+    uv_roughness_mae: float = 0.0
     tzone_roughness_contrast: float = 0.0
     pore_psd_score: float = 0.0
     eye_glint_residual: float = 0.0
     # P4: UV Coverage, Seam, Cross-Topology Transfer & Dynamic Wrinkles
     uv_valid_coverage: float = 1.0
     uv_seam_discontinuity_ratio: float = 1.0
+    visible_protect_delta_e00: float = 0.0
     transfer_normal_err_deg: float = 0.0
     wrinkle_corr: float = 0.0
-    # P5: Engine Readiness & Performance
+    # P5: Engine Readiness, FaceJevCritic & Performance
+    face_jev_cleanliness_score: float | None = None
     material_ir_v2_contract_pass: float = 1.0
     glb_attach_pass: float = 1.0
+    cross_renderer_ssim: float | None = None
+    holdout_cv_ssim: float | None = None
+    holdout_cv_id_cos: float | None = None
     total_pipeline_sec: float = 0.0
     peak_vram_gb: float = 0.0
     # Computed scores
@@ -381,27 +555,46 @@ class FaceTexMetricsReport:
 
     def to_flat_metrics(self) -> dict[str, float]:
         """Return flat numeric dictionary for baseline comparison and Traceboard export."""
-        return {
+        out: dict[str, float] = {
             "recon_psnr_db": float(self.recon_psnr_db),
             "recon_ssim": float(self.recon_ssim),
             "face_roi_delta_e00": float(self.face_roi_delta_e00),
             "id_cosine_sim": float(self.id_cosine_sim),
+            "relight_psnr_db": float(self.relight_psnr_db),
+            "relight_flip": float(self.relight_flip),
+            "relight_lpips_proxy": float(self.relight_lpips_proxy),
+            "uv_albedo_visible_delta_e00": float(self.uv_albedo_visible_delta_e00),
+            "uv_albedo_occluded_delta_e00": float(self.uv_albedo_occluded_delta_e00),
             "light_flip_albedo_delta_e00": float(self.light_flip_albedo_delta_e00),
             "relight_ssim": float(self.relight_ssim),
+            "opposite_light_relight_ssim": float(self.opposite_light_relight_ssim),
             "specular_leak_ratio": float(self.specular_leak_ratio),
+            "sss_rim_backlight_ssim": float(self.sss_rim_backlight_ssim),
             "albedo_phys_range_pass": float(self.albedo_phys_range_pass),
             "normal_unit_err": float(self.normal_unit_err),
+            "uv_normal_err_deg": float(self.uv_normal_err_deg),
+            "uv_roughness_mae": float(self.uv_roughness_mae),
             "tzone_roughness_contrast": float(self.tzone_roughness_contrast),
             "pore_psd_score": float(self.pore_psd_score),
             "eye_glint_residual": float(self.eye_glint_residual),
             "uv_valid_coverage": float(self.uv_valid_coverage),
             "uv_seam_discontinuity_ratio": float(self.uv_seam_discontinuity_ratio),
+            "visible_protect_delta_e00": float(self.visible_protect_delta_e00),
             "transfer_normal_err_deg": float(self.transfer_normal_err_deg),
             "wrinkle_corr": float(self.wrinkle_corr),
             "material_ir_v2_contract_pass": float(self.material_ir_v2_contract_pass),
             "glb_attach_pass": float(self.glb_attach_pass),
             "composite_score": float(self.composite_score),
         }
+        if self.face_jev_cleanliness_score is not None:
+            out["face_jev_cleanliness_score"] = float(self.face_jev_cleanliness_score)
+        if self.cross_renderer_ssim is not None:
+            out["cross_renderer_ssim"] = float(self.cross_renderer_ssim)
+        if self.holdout_cv_ssim is not None:
+            out["holdout_cv_ssim"] = float(self.holdout_cv_ssim)
+        if self.holdout_cv_id_cos is not None:
+            out["holdout_cv_id_cos"] = float(self.holdout_cv_id_cos)
+        return out
 
     def to_dict(self) -> dict[str, Any]:
         """Serialize report to JSON-compatible dictionary."""
@@ -415,7 +608,7 @@ class FaceTexMetricsReport:
 
 
 def compute_face_tex_pillar_scores(report: FaceTexMetricsReport) -> tuple[dict[str, float], float]:
-    """Compute normalized ``0..100`` scores across the 5 FaceTexBench-v1 pillars."""
+    """Compute normalized ``0..100`` scores across the 5 FaceTexBench pillars (v1 & v2 compatible)."""
     # P1: Photometric & ID (25%)
     s_psnr = float(np.clip((report.recon_psnr_db - 15.0) / 25.0, 0.0, 1.0))
     s_ssim = float(np.clip(report.recon_ssim, 0.0, 1.0))
@@ -427,7 +620,11 @@ def compute_face_tex_pillar_scores(report: FaceTexMetricsReport) -> tuple[dict[s
     s_flip = float(np.clip(1.0 - report.light_flip_albedo_delta_e00 / 12.0, 0.0, 1.0))
     s_relight = float(np.clip(report.relight_ssim, 0.0, 1.0))
     s_spec = float(np.clip(1.0 - report.specular_leak_ratio * 8.0, 0.0, 1.0))
-    p2 = 100.0 * (0.50 * s_flip + 0.35 * s_relight + 0.15 * s_spec)
+    if report.sss_rim_backlight_ssim > 0.0:
+        s_sss = float(np.clip(report.sss_rim_backlight_ssim, 0.0, 1.0))
+        p2 = 100.0 * (0.45 * s_flip + 0.30 * s_relight + 0.10 * s_spec + 0.15 * s_sss)
+    else:
+        p2 = 100.0 * (0.50 * s_flip + 0.35 * s_relight + 0.15 * s_spec)
 
     # P3: Physical Plausibility & Micro-Detail (20%)
     s_alb = float(np.clip(report.albedo_phys_range_pass, 0.0, 1.0))
@@ -446,11 +643,15 @@ def compute_face_tex_pillar_scores(report: FaceTexMetricsReport) -> tuple[dict[s
     s_wrk = float(np.clip((report.wrinkle_corr + 1.0) * 0.5, 0.0, 1.0))
     p4 = 100.0 * (0.30 * s_cov + 0.30 * s_seam + 0.20 * s_xfer + 0.20 * s_wrk)
 
-    # P5: Engine Readiness & Performance (15%)
+    # P5: Engine Readiness, FaceJevCritic & Performance (15%)
     s_ir = float(np.clip(report.material_ir_v2_contract_pass, 0.0, 1.0))
     s_glb = float(np.clip(report.glb_attach_pass, 0.0, 1.0))
     s_time = float(np.clip(1.0 - max(0.0, report.total_pipeline_sec - 25.0) / 95.0, 0.0, 1.0))
-    p5 = 100.0 * (0.50 * s_ir + 0.30 * s_glb + 0.20 * s_time)
+    if report.face_jev_cleanliness_score is not None:
+        s_jev = float(np.clip(report.face_jev_cleanliness_score, 0.0, 1.0))
+        p5 = 100.0 * (0.35 * s_ir + 0.25 * s_glb + 0.25 * s_jev + 0.15 * s_time)
+    else:
+        p5 = 100.0 * (0.50 * s_ir + 0.30 * s_glb + 0.20 * s_time)
 
     pillars = {
         "photometric_id": round(p1, 2),
