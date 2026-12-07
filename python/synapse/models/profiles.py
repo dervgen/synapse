@@ -8,13 +8,19 @@ cross-package circular imports or constant duplication.
 
 from __future__ import annotations
 
+from collections.abc import Mapping, Sequence
+
 from pydantic import BaseModel
+
+from synapse.errors import ContractValidationError
 
 __all__ = [
     "ARKIT52_NAMES",
+    "FACE_TEX_MODEL_PROFILES",
     "STUDIO_MODEL_PROFILES",
     "WEARABLE_PART_LABELS",
     "ModelProfileV1",
+    "assert_commercial_compliance",
 ]
 
 
@@ -251,3 +257,187 @@ WEARABLE_PART_LABELS: tuple[str, ...] = (
     "earring_or_ring",  # 13
     "gloves",  # 14
 )
+
+# Facial PBR texture reconstruction model profiles (SYN-RFC-0072 §2.1 & §6.1)
+FACE_TEX_MODEL_PROFILES: dict[str, ModelProfileV1] = {
+    "mediapipe_face_landmarker": ModelProfileV1(
+        model_id="mediapipe_face_landmarker",
+        family="face_detect_landmark",
+        display_name="MediaPipe Face Landmarker (478 pts + ARKit52)",
+        model_repo="google/mediapipe-face-landmarker-v2",
+        input_modalities=("single_image", "multi_view", "video"),
+        nvme_gb=0.04,
+        min_vram_gb=0.5,
+        supports_offload=True,
+        license_id="Apache-2.0",
+        commercial_allowed=True,
+        base_credits=1,
+        outputs=("landmarks_478", "arkit52_weights", "head_pose"),
+    ),
+    "segformer_face_parsing": ModelProfileV1(
+        model_id="segformer_face_parsing",
+        family="face_parsing",
+        display_name="SegFormer-B2 19-Class Face Parsing",
+        model_repo="jonathandinu/face-parsing",
+        input_modalities=("single_image", "multi_view", "video"),
+        nvme_gb=0.11,
+        min_vram_gb=1.2,
+        supports_offload=True,
+        license_id="Apache-2.0",
+        commercial_allowed=True,
+        base_credits=1,
+        outputs=("parsing_19class", "clean_skin_mask", "occluder_mask"),
+    ),
+    "iclight_face_delight": ModelProfileV1(
+        model_id="iclight_face_delight",
+        family="face_delight",
+        display_name="IC-Light / DiffusionRenderer Facial Delight",
+        model_repo="lllyasviel/ic-light",
+        input_modalities=("single_image", "multi_view", "video"),
+        nvme_gb=4.2,
+        min_vram_gb=8.5,
+        supports_offload=True,
+        license_id="Apache-2.0",
+        commercial_allowed=True,
+        base_credits=4,
+        outputs=("delit_albedo", "irradiance_sh"),
+    ),
+    "controlnet_uv_inpaint": ModelProfileV1(
+        model_id="controlnet_uv_inpaint",
+        family="face_uv_inpaint",
+        display_name="ControlNet-UV Masked Facial Inpainter",
+        model_repo="dervgen/controlnet-face-uv-inpaint-v1",
+        input_modalities=("uv_map",),
+        nvme_gb=5.8,
+        min_vram_gb=10.5,
+        supports_offload=True,
+        license_id="Apache-2.0",
+        commercial_allowed=True,
+        base_credits=5,
+        outputs=("completed_uv_albedo",),
+    ),
+    "skin_pbr_commercial": ModelProfileV1(
+        model_id="skin_pbr_commercial",
+        family="face_pbr_decompose",
+        display_name="OpenSkin PBR & Pore Micro-Normal Estimator",
+        model_repo="dervgen/openskin-pbr-2k-v1",
+        input_modalities=("uv_map",),
+        nvme_gb=2.4,
+        min_vram_gb=7.5,
+        supports_offload=True,
+        license_id="MIT",
+        commercial_allowed=True,
+        base_credits=4,
+        outputs=("micro_normal", "roughness", "specular", "displacement", "ao_cavity"),
+    ),
+    "vhap_flame_fit": ModelProfileV1(
+        model_id="vhap_flame_fit",
+        family="face_3dmm_fit",
+        display_name="VHAP Multi-Frame Photometric FLAME 2023 BA",
+        model_repo="ShenhanQian/VHAP",
+        input_modalities=("multi_view", "video"),
+        nvme_gb=1.6,
+        min_vram_gb=8.0,
+        supports_offload=True,
+        license_id="FLAME-NonCommercial",
+        commercial_allowed=False,
+        base_credits=6,
+        outputs=("flame_identity", "flame_expr", "flame_pose", "camera_poses"),
+    ),
+    "smirk_flame_fit": ModelProfileV1(
+        model_id="smirk_flame_fit",
+        family="face_3dmm_fit",
+        display_name="MICA + SMIRK Single-Image FLAME Regressor",
+        model_repo="georgeretsi/smirk",
+        input_modalities=("single_image",),
+        nvme_gb=1.4,
+        min_vram_gb=6.5,
+        supports_offload=True,
+        license_id="FLAME-NonCommercial",
+        commercial_allowed=False,
+        base_credits=4,
+        outputs=("flame_identity", "flame_expr", "flame_pose"),
+    ),
+    "ffhq_uv_inpaint": ModelProfileV1(
+        model_id="ffhq_uv_inpaint",
+        family="face_uv_inpaint",
+        display_name="FFHQ-UV / Relightify Canonical UV Completer",
+        model_repo="csbhr/FFHQ-UV",
+        input_modalities=("uv_map",),
+        nvme_gb=3.2,
+        min_vram_gb=9.0,
+        supports_offload=True,
+        license_id="NonCommercial-Research",
+        commercial_allowed=False,
+        base_credits=5,
+        outputs=("completed_uv_albedo", "delit_albedo"),
+    ),
+    "hifi3d_pbr_skin": ModelProfileV1(
+        model_id="hifi3d_pbr_skin",
+        family="face_pbr_decompose",
+        display_name="HiFi3D++ / ID2PBR 4K Skin Pore & Reflectance",
+        model_repo="tencent-ailab/hifi3dface",
+        input_modalities=("uv_map",),
+        nvme_gb=4.6,
+        min_vram_gb=11.5,
+        supports_offload=True,
+        license_id="NonCommercial-Research",
+        commercial_allowed=False,
+        base_credits=8,
+        outputs=("albedo", "normal", "micro_normal", "roughness", "specular", "displacement"),
+    ),
+    "arcface_r100": ModelProfileV1(
+        model_id="arcface_r100",
+        family="face_identity",
+        display_name="InsightFace ArcFace ResNet-100 Identity Encoder",
+        model_repo="insightface/buffalo_l",
+        input_modalities=("single_image", "multi_view", "video"),
+        nvme_gb=0.32,
+        min_vram_gb=1.5,
+        supports_offload=True,
+        license_id="InsightFace-NonCommercial",
+        commercial_allowed=False,
+        base_credits=1,
+        outputs=("identity_embedding_512",),
+    ),
+}
+
+
+def assert_commercial_compliance(
+    model_ids: Sequence[str],
+    *,
+    commercial_only: bool = True,
+    catalog: Mapping[str, ModelProfileV1] | None = None,
+) -> None:
+    """Enforce commercial license gate across studio and facial model catalogs (NEG-FT01).
+
+    Raises :class:`~synapse.errors.ContractValidationError` (ExitCode 10) if
+    ``commercial_only`` is enabled and any requested model is unknown or marked
+    ``commercial_allowed=False``.
+    """
+    if not commercial_only:
+        return
+
+    merged: dict[str, ModelProfileV1]
+    if catalog is not None:
+        merged = dict(catalog)
+    else:
+        merged = {**STUDIO_MODEL_PROFILES, **FACE_TEX_MODEL_PROFILES}
+
+    violations: list[str] = []
+    for mid in model_ids:
+        prof = merged.get(mid)
+        if prof is None:
+            violations.append(f"{mid} (unknown profile)")
+        elif not prof.commercial_allowed:
+            violations.append(f"{mid} (license={prof.license_id})")
+
+    if violations:
+        raise ContractValidationError(
+            "Commercial-only policy blocked non-commercial or unregistered model(s): "
+            + ", ".join(violations),
+            agent_fix_hint=(
+                "Use '--recipe cpu_classical' or '--recipe gpu_commercial' with commercial-safe "
+                "models, or omit '--commercial-only' for internal research evaluation."
+            ),
+        )
