@@ -50,13 +50,13 @@ Re-scored under unified `PLAN-M87` pillars across the exact same 24 real high-pr
 | #2 | Gen-1 (L4) | Tencent `Hunyuan3D-2mini-Turbo` | Non-Comm / 1-View | `full_classical` | 84.59 (88.16) | 6.77 / **5.30** / 12.9 mm | **0.797** | 0.705 | 77.6 / 94.7 | **100.0%** |
 | **#3** | Gen-2 (A100) | **ByteDance `Hi3DGen` (MIT #1)** | **MIT** / 1-View Normal | `post_meshopt_game` | **78.20** (80.49) | **8.27 / 7.76 / 14.4 mm** | 0.731 | 0.659 | 71.2 / 88.4 | **100.0%** |
 | #4 | Gen-1 (L4) | Microsoft `TRELLIS-image-large` (v1) | **MIT** / 1-View SLAT | `full_classical` | 74.87 (77.88) | 12.49 / 8.37 / 21.5 mm | 0.643 | 0.581 | 63.3 / 91.6 | **100.0%** |
-| **#5** | Gen-2 (A100) | **Meta / Oxford `VGGT-1B`** | Non-Comm / **12-View** | `post_meshopt_game` | **70.78** (74.63) | 22.45* / **6.43** / 32.3 mm | 0.703 | 0.598 | 63.3 / 81.0 | 95.8% |
-| #6 | Gen-1 (L4) | VAST AI `TripoSG 1.5B` | **MIT** / 1-View SDF | `raw_baseline` | 70.26 (76.68) | 13.00 / 8.88 / 22.4 mm | 0.657 | 0.565 | 63.0 / 82.3 | 66.7% |
-| **#7** | Gen-2 (A100) | **Microsoft `TRELLIS.2-4B` (`FlexGEMM`)** | **MIT** / 4B O-Voxel | `pre_classical` | **68.54** (74.47) | 10.29 / **6.31** / 24.9 mm | 0.712 | 0.629 | **67.8** / 66.9† | **100.0%** |
+| **#5** | Gen-2 (A100) | **Microsoft `TRELLIS.2-4B` (`FlexGEMM+CuMesh`)** | **MIT** / 4B O-Voxel | `full_classical` | **74.77** (78.18)† | **9.23** (`pre` **8.71**) / 7.11 / **18.0 mm** | **0.729** (`pre` **0.744**) | 0.574 (`pre` 0.586) | **68.3 / 83.9** | 87.5% (`post` **100%**) |
+| **#6** | Gen-2 (A100) | **Meta / Oxford `VGGT-1B`** | Non-Comm / **12-View** | `post_meshopt_game` | **70.78** (74.63) | 22.45* / **6.43** / 32.3 mm | 0.703 | 0.598 | 63.3 / 81.0 | 95.8% |
+| #7 | Gen-1 (L4) | VAST AI `TripoSG 1.5B` | **MIT** / 1-View SDF | `raw_baseline` | 70.26 (76.68) | 13.00 / 8.88 / 22.4 mm | 0.657 | 0.565 | 63.0 / 82.3 | 66.7% |
 | #8 | Gen-1 (L4) | Classical `VisualHull-SDF` | **Apache-2.0** / 12-View | `full_classical` | 63.22 (67.32) | 20.29 / 14.79 / 35.4 mm | 0.488 | 0.464 | 45.3 / 85.5 | **100.0%** |
 
-> \* `VGGT-1B` degrades only on textureless symmetric primitives (`R01` 145 mm / `R02` 211 mm); its Median Chamfer (`6.43 mm`) ranks #4 overall and Tier-C High-Genus leads at `73.92`.
-> † `TRELLIS.2-4B` ranks **#3 in pure `P1 Geometry` (`67.8` / `69.5 full_classical`)** and **#3 in Median Chamfer (`6.31 mm`)**, but without official `CuMesh` GPU remeshing its O-Voxel winding tears depress `P3 Topology` (`66.9`).
+> \* `VGGT-1B` degrades only on textureless symmetric primitives (`R01` 145 mm / `R02` 211 mm); its Median Chamfer (`6.43 mm`) ranks #3 overall and Tier-C High-Genus leads at `73.92`.
+> † Verified A100 re-run (`gdrive:dervgen/work/recon_bench_runs/reconbench_v3_trellis2_cumesh_20261207_065139`) with official **`CuMesh` + `FlexGEMM` + `transformers==4.57.6`** (native `DINOv3-L` RoPE): boosted `TRELLIS.2-4B` from `68.54 → 74.77` (`+6.23`), cut `Roughness Var` **19×** (`0.580 → 0.031`), achieved **`F@1% = 0.744`** & **2D Novel IoU `0.798`** (`pre_classical`), and reached **`0.3 mm / F@1%=0.997 / 2D-IoU=0.99`** on `R24` Sneaker at just `2.77 GB` VRAM (`9.1s`).
 
 ### Gen-1 Historical L4 Reference (Original `v1.1.0` Run Including 2D Novel-View Pillar 2)
 
