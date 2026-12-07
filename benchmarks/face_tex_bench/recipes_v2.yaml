@@ -1,0 +1,85 @@
+# FaceTexBench-v2 Declarative 2D Ablation Matrix (Model Lane x Stage Recipe R0..R5)
+# Reference: docs/DESIGN_FACIAL_TEXTURE_EVALUATION_PIPELINE.md §4
+schema_version: "face_tex_recipes.v2"
+
+model_lanes:
+  cpu_classical:
+    commercial_allowed: true
+    hardware: "cpu"
+    description: "Pure-CPU Apache-2.0 baseline (SH2 Huber delighting + bilateral/Poisson completion + classical PBR)."
+  gpu_commercial:
+    commercial_allowed: true
+    hardware: "gpu"
+    description: "Commercial production GPU lane (MediaPipe + SegFormer + IC-Light + ControlNet-UV + OpenSkin PBR)."
+  gpu_sota_research:
+    commercial_allowed: false
+    hardware: "gpu"
+    description: "Research upper-bound teacher lane (MICA/SMIRK + VHAP-FLAME + FFHQ-UV + HiFi3D++ + ArcFace)."
+
+stage_recipes:
+  R0_raw_uv_bake:
+    order: 0
+    label: "R0 Raw UV Bake (Hard Stitch)"
+    use_laplacian_fusion: false
+    enable_delight: false
+    enable_occlusion_mask: false
+    enable_uv_completion: false
+    enable_full_pbr: false
+    enable_video_sr: false
+    enable_wrinkles: false
+    enable_cross_topo_glb: false
+  R1_laplacian_delight:
+    order: 1
+    label: "R1 + Laplacian & Delighting"
+    use_laplacian_fusion: true
+    enable_delight: true
+    enable_occlusion_mask: false
+    enable_uv_completion: false
+    enable_full_pbr: false
+    enable_video_sr: false
+    enable_wrinkles: false
+    enable_cross_topo_glb: false
+  R2_masked_complete:
+    order: 2
+    label: "R2 + 19-Class Mask & UV Completion"
+    use_laplacian_fusion: true
+    enable_delight: true
+    enable_occlusion_mask: true
+    enable_uv_completion: true
+    enable_full_pbr: false
+    enable_video_sr: false
+    enable_wrinkles: false
+    enable_cross_topo_glb: false
+  R3_full_pbr_2k:
+    order: 3
+    label: "R3 + 10-Map OpenPBR & Eye De-glint"
+    use_laplacian_fusion: true
+    enable_delight: true
+    enable_occlusion_mask: true
+    enable_uv_completion: true
+    enable_full_pbr: true
+    enable_video_sr: false
+    enable_wrinkles: false
+    enable_cross_topo_glb: false
+  R4_video_sr_wrinkles:
+    order: 4
+    label: "R4 + Video UV SR & ARKit52 Wrinkles"
+    use_laplacian_fusion: true
+    enable_delight: true
+    enable_occlusion_mask: true
+    enable_uv_completion: true
+    enable_full_pbr: true
+    enable_video_sr: true
+    enable_wrinkles: true
+    enable_cross_topo_glb: false
+  R5_cross_topo_glb:
+    order: 5
+    label: "R5 + Cross-Topo LUT, 16px Gutter & GLB"
+    use_laplacian_fusion: true
+    enable_delight: true
+    enable_occlusion_mask: true
+    enable_uv_completion: true
+    enable_full_pbr: true
+    enable_video_sr: true
+    enable_wrinkles: true
+    enable_cross_topo_glb: true

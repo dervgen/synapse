@@ -281,9 +281,9 @@ def project_frame_to_uv(
     sat = (np.max(uv_rgb, axis=-1) - np.min(uv_rgb, axis=-1)) / np.maximum(
         np.max(uv_rgb, axis=-1), 1e-6
     )
-    # Penalize specular blown-out hotspots and crushed dark shadows
+    # Penalize specular blown-out hotspots and crushed black shadows (skin-tone safe floor)
     w_exposure = np.where((lum > 0.92) & (sat < 0.16), 0.05, 1.0)
-    w_exposure = np.where(lum < 0.03, 0.10, w_exposure)
+    w_exposure = np.where(lum < 0.008, 0.10, w_exposure)
 
     sharp_scale = float(np.clip(0.5 + 25.0 * keyframe.sharpness_score, 0.5, 2.0))
     total_w = np.where(
