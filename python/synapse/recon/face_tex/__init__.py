@@ -3,6 +3,23 @@
 
 from __future__ import annotations
 
+from synapse.recon.face_tex.fitting import (
+    FaceFittingBackend,
+    LandmarkPcaBaFitter,
+    ServingFaceFitter,
+    create_face_fitting_backend,
+    select_fitting_backend_for_config,
+)
+from synapse.recon.face_tex.ingest import (
+    CpuHeuristicFaceParser,
+    FaceDetectorParser,
+    FaceIngestBundle,
+    FrameHint,
+    ServingFaceParser,
+    build_clean_skin_mask,
+    compute_laplacian_sharpness,
+    ingest_facial_inputs,
+)
 from synapse.recon.face_tex.schemas import (
     CANONICAL_UV_SPECS,
     EYE_PARSING_IDS,
@@ -56,10 +73,14 @@ __all__ = [
     "CanonicalHeadTemplate",
     "CanonicalUVSpace",
     "CanonicalUVSpec",
+    "CpuHeuristicFaceParser",
     "DynamicWrinkleBank",
     "EyeTextureSubPack",
+    "FaceDetectorParser",
     "FaceFitState",
+    "FaceFittingBackend",
     "FaceFrameFit",
+    "FaceIngestBundle",
     "FaceInputModality",
     "FaceKeyframe",
     "FaceTexConfig",
@@ -67,14 +88,23 @@ __all__ = [
     "FaceTexRecipe",
     "FaceTexResult",
     "FacialPBRPack",
+    "FrameHint",
+    "LandmarkPcaBaFitter",
     "NormalConvention",
+    "ServingFaceFitter",
+    "ServingFaceParser",
     "UVTransferLUT",
     "WrinkleSource",
     "build_anatomical_pbr_priors",
     "build_anatomical_region_masks",
     "build_canonical_head_template",
+    "build_clean_skin_mask",
     "build_uv_transfer_lut",
+    "compute_laplacian_sharpness",
     "compute_vertex_tangent_frame",
+    "create_face_fitting_backend",
+    "ingest_facial_inputs",
+    "select_fitting_backend_for_config",
     "transfer_scalar_or_color_map",
     "transfer_tangent_normal_map",
 ]
