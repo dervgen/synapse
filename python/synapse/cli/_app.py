@@ -33,6 +33,10 @@ from synapse.cli._refine import (
 )
 from synapse.cli._rl import dispatch_rl, register_rl_subparser
 from synapse.cli._rsi import dispatch_rsi, register_rsi_subparser
+from synapse.cli._video_to_asset import (
+    dispatch_video_to_asset,
+    register_video_to_asset_subparser,
+)
 from synapse.cli._worker import (
     dispatch_worker,
     register_worker_subparser,
@@ -79,6 +83,7 @@ def main_synapse(args: list[str] | None = None) -> int:
     refine_parser = register_refine_subparser(subparsers, json_parent=json_parent)
     rsi_parser = register_rsi_subparser(subparsers, json_parent=json_parent)
     rl_parser = register_rl_subparser(subparsers, json_parent=json_parent)
+    v2a_parser = register_video_to_asset_subparser(subparsers, json_parent=json_parent)
 
     raw_args = list(args) if args is not None else list(sys.argv[1:])
     is_json_in_raw = "--json" in raw_args
@@ -173,6 +178,8 @@ def main_synapse(args: list[str] | None = None) -> int:
             exit_code = dispatch_rsi(parsed, json_mode, trace_ctx, rsi_parser)
         elif parsed.command == "rl":
             exit_code = dispatch_rl(parsed, json_mode, trace_ctx, rl_parser)
+        elif parsed.command == "video-to-asset":
+            exit_code = dispatch_video_to_asset(parsed, json_mode, trace_ctx, v2a_parser)
         else:
             parser.print_help()
             exit_code = 0

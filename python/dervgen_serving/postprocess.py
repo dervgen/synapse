@@ -7,7 +7,7 @@ Strictly adheres to INV-099-08 / INV-0100-01 / R-PY-01:
   ``aether_geo`` cp312 extension.
 - Never implements Python per-vertex / per-face fallback loops; fails closed if
   ``aether_geo`` is missing.
-- Routes all 10 ``STUDIO_MODEL_PROFILES`` explicitly (7 mesh recipes + 3 non-mesh bypasses).
+- Routes all 14 ``STUDIO_MODEL_PROFILES`` explicitly (7 mesh recipes + 7 non-mesh bypasses).
 """
 
 from __future__ import annotations
@@ -139,6 +139,26 @@ STUDIO_MESH_OPT_RECIPES: dict[str, StudioMeshOptRecipe] = {
         model_id="unirig",
         route="bypass_rig",
         notes="Auto-rigging service; bypasses MeshOpt-Pipe (optional verify_deform_flow check).",
+    ),
+    "wan4_open": StudioMeshOptRecipe(
+        model_id="wan4_open",
+        route="bypass_video",
+        notes="RFC 0116 self-hosted video/multiview frame synthesis; bypasses 3D MeshOpt-Pipe.",
+    ),
+    "diffusion_renderer": StudioMeshOptRecipe(
+        model_id="diffusion_renderer",
+        route="bypass_intrinsic",
+        notes="RFC 0116 physical de-lighting & intrinsic PBR estimation; bypasses 3D MeshOpt-Pipe.",
+    ),
+    "gvhmr_motion": StudioMeshOptRecipe(
+        model_id="gvhmr_motion",
+        route="bypass_mocap",
+        notes="RFC 0116 world-space skeletal motion extraction; bypasses 3D MeshOpt-Pipe.",
+    ),
+    "vdm_upscaler_8k": StudioMeshOptRecipe(
+        model_id="vdm_upscaler_8k",
+        route="bypass_upscale",
+        notes="RFC 0116 8K displacement/VDM texture upscaler; bypasses 3D MeshOpt-Pipe.",
     ),
 }
 
