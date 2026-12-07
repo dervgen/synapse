@@ -45,6 +45,18 @@ recon-bench-replay *args:
 recon-bench-weekly *args:
     PYTHONPATH=python python3 scripts/run_recon_bench.py --mode gpu-weekly-all --renderer fulgur --json {{args}}
 
+# FaceTexBench-v1 fast PR gate (<20s CPU, Fitzpatrick I-VI light-flip invariance + UV transfer)
+face-tex-bench-fast *args:
+    PYTHONPATH=python python3 scripts/run_face_tex_bench.py --mode fast --recipes cpu_classical --baseline benchmarks/face_tex_bench/baseline_v1.json --json {{args}}
+
+# FaceTexBench-v1 full 16-case CPU replay & HTML dashboard gate
+face-tex-bench-replay *args:
+    PYTHONPATH=python python3 scripts/run_face_tex_bench.py --mode cpu-replay --recipes cpu_classical --baseline benchmarks/face_tex_bench/baseline_v1.json --json {{args}}
+
+# FaceTexBench-v1 Colab GPU weekly multi-recipe benchmark
+face-tex-bench-weekly *args:
+    PYTHONPATH=python python3 scripts/run_face_tex_bench_nightly_gpu.py --suite weekly-all --json {{args}}
+
 # Import shared recipes (optional so standalone checkouts work without rules_dervgen_env)
 import? '../rules_dervgen_env/just/common.just'
 import? '../rules_dervgen_env/just/python.just'

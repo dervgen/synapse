@@ -3,7 +3,7 @@ type: Plan
 title: "M82–M86 FaceTexRecon-v1 人脸 PBR 贴图重建管线与评测基准落地计划 (PR-FT01 ~ PR-FT14)"
 description: "承接 SYN-RFC-0072，将面向单图、多视角与视频的写实人脸 PBR 贴图重建管线与 FaceTexBench-v1 评测体系拆解为 5 个里程碑（M82–M86 · Waves W69–W73）共 14 个可独立评审与合入的原子 PR（PR-FT01 ~ PR-FT14），覆盖规范 UV 与跨拓扑重心迁移、三模态摄取与关键帧优选、3D 头部拟合、多视角拉普拉斯 UV 烘焙、分析+神经双轨皮肤去光照与 10+1 通道 PBR/动态皱纹/眼眸分解、MaterialIR v2/EXR/GLB 打包、CLI/Worker/Serving 接线及多光源重打光回归闭环。"
 tags: [synapse, plan, facial_texture, face_reconstruction, pbr, skin, openpbr, uv_baking, delighting, benchmark]
-status: active
+status: completed
 created_date: "2026-12-07"
 last_revised: "2026-12-07"
 stale_after: 2028-12-07T00:00:00Z
@@ -337,12 +337,12 @@ flowchart LR
 
 | 验收项 | 覆盖 PR | 验证方式 | 状态 |
 |---|---|---|:---:|
-| `G-FT01` `FacialPBRPack` 与 `MaterialIR v2` 10+1 通道对齐 | `PR-FT01`, `PR-FT10` | `test_face_tex_schemas.py` + `test_face_tex_pipeline.py` | 📋 |
-| `G-FT02` 跨拓扑 UV 迁移与切空间法线旋正 (`<= 1.5°`) | `PR-FT02` | `test_face_tex_topology.py` | 📋 |
-| `G-FT03` 三模态摄取、19 类解析与双 Bank 关键帧分流 | `PR-FT04` | `test_face_tex_ingest.py` | 📋 |
-| `G-FT04` 多视角 UV 烘焙、接缝降噪 `>= 40%` 与 16px Gutter | `PR-FT07`, `PR-FT10` | `test_face_tex_uv_bake.py` + `test_face_tex_pipeline.py` | 📋 |
-| `G-FT05` 去光照换光不变性 (`light_flip_albedo_delta_e00`) | `PR-FT03`, `PR-FT08` | `test_face_tex_delight_classical.py` + `face-tex-bench-fast` | 📋 |
-| `G-FT06` 视频表情差分动态皱纹与眼眸去角膜高光 | `PR-FT09` | `test_face_tex_neural_wrinkle_eye.py` | 📋 |
-| `G-FT07` `< 20s` PR Fast Gate、HTML 仪表盘与 Traceboard | `PR-FT12`, `PR-FT13` | `just face-tex-bench-fast` + `test_face_tex_report.py` | 📋 |
-| `G-FT08` 全套 Lint / Mypy / DAG / Wire / 链接门禁 | 全 PR / `PR-FT14` | `just py-lint && mypy --strict && import_dag_guard && check_doc_links` | 📋 |
-| `NEG-FT01 ~ NEG-FT07` 7 项负向防作弊红线 | `PR-FT01..14` | `test_face_tex_anticheat.py` 集中回归 | 📋 |
+| `G-FT01` `FacialPBRPack` 与 `MaterialIR v2` 10+1 通道对齐 | `PR-FT01`, `PR-FT10` | `test_face_tex_schemas.py` + `test_face_tex_pipeline.py` | ✅ |
+| `G-FT02` 跨拓扑 UV 迁移与切空间法线旋正 (`<= 1.5°`) | `PR-FT02` | `test_face_tex_topology.py` | ✅ |
+| `G-FT03` 三模态摄取、19 类解析与双 Bank 关键帧分流 | `PR-FT04` | `test_face_tex_ingest.py` | ✅ |
+| `G-FT04` 多视角 UV 烘焙、接缝降噪 `>= 40%` 与 16px Gutter | `PR-FT07`, `PR-FT10` | `test_face_tex_uv_bake.py` + `test_face_tex_pipeline.py` | ✅ |
+| `G-FT05` 去光照换光不变性 (`light_flip_albedo_delta_e00`) | `PR-FT03`, `PR-FT08` | `test_face_tex_delight_classical.py` + `face-tex-bench-fast` | ✅ |
+| `G-FT06` 视频表情差分动态皱纹与眼眸去角膜高光 | `PR-FT09` | `test_face_tex_neural_wrinkle_eye.py` | ✅ |
+| `G-FT07` `< 20s` PR Fast Gate、HTML 仪表盘与 Traceboard | `PR-FT12`, `PR-FT13` | `just face-tex-bench-fast` + `test_face_tex_report.py` | ✅ |
+| `G-FT08` 全套 Lint / Mypy / DAG / Wire / 链接门禁 | 全 PR / `PR-FT14` | `just py-lint && mypy --strict && import_dag_guard && check_doc_links` | ✅ |
+| `NEG-FT01 ~ NEG-FT07` 7 项负向防作弊红线 | `PR-FT01..14` | `test_face_tex_anticheat.py` 集中回归 | ✅ |
