@@ -29,6 +29,14 @@ from synapse.recon.face_tex.ingest import (
     compute_laplacian_sharpness,
     ingest_facial_inputs,
 )
+from synapse.recon.face_tex.packager import (
+    attach_facial_pbr_to_human_glb,
+    dilate_uv_gutter,
+    export_facial_pbr_pack,
+    transfer_facial_pbr_pack,
+    validate_facial_pbr_pack,
+)
+from synapse.recon.face_tex.pipeline import FaceTexturePipeline
 from synapse.recon.face_tex.schemas import (
     CANONICAL_UV_SPECS,
     EYE_PARSING_IDS,
@@ -104,6 +112,7 @@ __all__ = [
     "FaceTexQualityReport",
     "FaceTexRecipe",
     "FaceTexResult",
+    "FaceTexturePipeline",
     "FacialPBRPack",
     "FrameHint",
     "LandmarkPcaBaFitter",
@@ -113,6 +122,7 @@ __all__ = [
     "UVBakeResult",
     "UVTransferLUT",
     "WrinkleSource",
+    "attach_facial_pbr_to_human_glb",
     "bake_multiview_facial_uv",
     "build_anatomical_pbr_priors",
     "build_anatomical_region_masks",
@@ -126,6 +136,8 @@ __all__ = [
     "create_face_fitting_backend",
     "decompose_skin_pbr_classical",
     "delight_facial_uv_analytical",
+    "dilate_uv_gutter",
+    "export_facial_pbr_pack",
     "extract_eye_iris_subpack",
     "extract_video_dynamic_wrinkles",
     "fuse_multiview_uv_laplacian",
@@ -135,6 +147,8 @@ __all__ = [
     "run_delight_and_pbr_stage",
     "select_fitting_backend_for_config",
     "super_resolve_video_uv",
+    "transfer_facial_pbr_pack",
     "transfer_scalar_or_color_map",
     "transfer_tangent_normal_map",
+    "validate_facial_pbr_pack",
 ]

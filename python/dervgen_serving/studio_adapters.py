@@ -25,6 +25,7 @@ from pathlib import Path
 from typing import Any, ClassVar
 
 import numpy as np
+from synapse.models.profiles import FACE_TEX_MODEL_PROFILES
 
 from dervgen_serving.adapters import (
     AdapterMetadata,
@@ -969,4 +970,87 @@ STUDIO_ADAPTER_CLASSES: dict[str, type[Base3DModelAdapter]] = {
     "dust3r_sam2": Dust3rSam2Adapter,
     "composable_human": ComposableHumanAdapter,
     "mv_adapter_iclight": MvAdapterICLightAdapter,
+}
+
+# FaceTexRecon-v1 stateless GPU serving routes (SYN-RFC-0072 §6.1 / PR-FT11)
+FACE_TEX_SERVING_SPECS: dict[str, ReconModelRunnerSpec] = {
+    "face_parsing": ReconModelRunnerSpec(
+        model_id="segformer_face_parsing",
+        native_module="transformers",
+        pipeline_attr="SegformerForSemanticSegmentation",
+        env_worker_var="DERVGEN_FACE_WORKER_PARSING",
+        required_outputs=("landmarks_2d", "parsing_mask"),
+    ),
+    "face_flame_fit": ReconModelRunnerSpec(
+        model_id="mediapipe_face_landmarker",
+        native_module="mediapipe.tasks.python.vision",
+        pipeline_attr="FaceLandmarker",
+        env_worker_var="DERVGEN_FACE_WORKER_FLAME_FIT",
+        required_outputs=("identity_coeffs", "frame_fits"),
+    ),
+    "face_delight_iclight": ReconModelRunnerSpec(
+        model_id="iclight_face_delight",
+        native_module="diffusers",
+        pipeline_attr="StableDiffusionPipeline",
+        env_worker_var="DERVGEN_FACE_WORKER_DELIGHT",
+        required_outputs=("delit_albedo",),
+    ),
+    "face_uv_inpaint": ReconModelRunnerSpec(
+        model_id="controlnet_uv_inpaint",
+        native_module="diffusers",
+        pipeline_attr="StableDiffusionControlNetInpaintPipeline",
+        env_worker_var="DERVGEN_FACE_WORKER_UV_INPAINT",
+        required_outputs=("completed_uv_albedo",),
+    ),
+    "face_pbr_decompose": ReconModelRunnerSpec(
+        model_id="skin_pbr_commercial",
+        native_module="openskin.pipelines",
+        pipeline_attr="SkinPBRDecomposePipeline",
+        env_worker_var="DERVGEN_FACE_WORKER_PBR_DECOMPOSE",
+        required_outputs=("normal", "micro_normal", "roughness", "specular"),
+    ),
+}
+
+
+def _make_face_tex_adapter_class(
+    service_name: str,
+    profile_id: str,
+    required_keys: tuple[str, ...],
+) -> type[Base3DModelAdapter]:
+    profile = FACE_TEX_MODEL_PROFILES[profile_id]
+    meta = AdapterMetadata(
+        service_name=service_name,
+        model_repo=profile.model_repo,
+        role=profile.family,
+        min_vram_gb=max(1, int(np.ceil(profile.min_vram_gb))),
+    )
+    return type(
+        f"{service_name.title().replace('_', '')}ServingAdapter",
+        (Base3DModelAdapter,),
+        {
+            "meta": meta,
+            "profile": profile,
+            "required_state_dict_keys": required_keys,
+        },
+    )
+
+
+FACE_TEX_ADAPTER_CLASSES: dict[str, type[Base3DModelAdapter]] = {
+    "face_parsing": _make_face_tex_adapter_class(
+        "face_parsing",
+        "segformer_face_parsing",
+        ("segformer.encoder.patch_embeddings.0.proj.weight",),
+    ),
+    "face_flame_fit": _make_face_tex_adapter_class(
+        "face_flame_fit", "mediapipe_face_landmarker", ("flame_regressor.shape_head.weight",)
+    ),
+    "face_delight_iclight": _make_face_tex_adapter_class(
+        "face_delight_iclight", "iclight_face_delight", ("unet.conv_in.weight",)
+    ),
+    "face_uv_inpaint": _make_face_tex_adapter_class(
+        "face_uv_inpaint", "controlnet_uv_inpaint", ("controlnet.conv_in.weight",)
+    ),
+    "face_pbr_decompose": _make_face_tex_adapter_class(
+        "face_pbr_decompose", "skin_pbr_commercial", ("pbr_decoder.micro_normal_head.weight",)
+    ),
 }

@@ -1402,6 +1402,87 @@ def register_recon_subparser(
         default=False,
         help="Fail with exit 40 if post-IK foot sliding exceeds 0.5 cm",
     )
+
+    recon_face_tex = recon_sub.add_parser(
+        "face-texture",
+        help="Reconstruct facial OpenPBR MaterialIR v2 texture pack from image, multi-view, or video (SYN-RFC-0072)",
+        parents=parents,
+    )
+    recon_face_tex.add_argument(
+        "--input",
+        "-i",
+        required=True,
+        help="Input portrait image (.png/.jpg/.npy), multi-view directory, or video (.mp4/.mov)",
+    )
+    recon_face_tex.add_argument(
+        "--mode",
+        choices=["single_image", "multi_view", "video"],
+        default="single_image",
+        help="Input modality (default: single_image)",
+    )
+    recon_face_tex.add_argument(
+        "--recipe",
+        choices=["cpu_classical", "gpu_commercial", "gpu_sota_research"],
+        default="cpu_classical",
+        help="Facial texture reconstruction recipe lane (default: cpu_classical)",
+    )
+    recon_face_tex.add_argument(
+        "--uv-space",
+        choices=["dervgen_head_v1", "flame_2023", "mpfb2_head", "metahuman_compat"],
+        default="dervgen_head_v1",
+        help="Target canonical head UV layout (default: dervgen_head_v1)",
+    )
+    recon_face_tex.add_argument(
+        "--resolution",
+        type=int,
+        default=2048,
+        help="Output UV texture resolution (power of two in 64..4096, default: 2048)",
+    )
+    recon_face_tex.add_argument(
+        "--normal-convention",
+        choices=["opengl_plus_y", "directx_minus_y"],
+        default="opengl_plus_y",
+        help="Tangent-space normal Y convention (default: opengl_plus_y)",
+    )
+    recon_face_tex.add_argument(
+        "--commercial-only",
+        action=argparse.BooleanOptionalAction,
+        default=True,
+        help="Enforce commercial-only license gate (NEG-FT01, default: True)",
+    )
+    recon_face_tex.add_argument(
+        "--extract-wrinkles",
+        action=argparse.BooleanOptionalAction,
+        default=True,
+        help="Extract dynamic ARKit52 wrinkle normal maps (default: True)",
+    )
+    recon_face_tex.add_argument(
+        "--extract-eye",
+        action=argparse.BooleanOptionalAction,
+        default=True,
+        help="Extract de-glinted iris sub-pack (default: True)",
+    )
+    recon_face_tex.add_argument(
+        "--export-exr",
+        action="store_true",
+        help="Also export linear 16F OpenEXR albedo and displacement maps",
+    )
+    recon_face_tex.add_argument(
+        "--attach-glb",
+        default=None,
+        help="Optional ComposableHuman .glb to attach reconstructed facial MaterialIR v2 metadata",
+    )
+    recon_face_tex.add_argument(
+        "--serving-url",
+        default=None,
+        help="Optional dervgen_serving URL for GPU facial inference",
+    )
+    recon_face_tex.add_argument(
+        "--output",
+        "-o",
+        default="./output/face_texture",
+        help="Output directory for PNG/EXR textures, material_ir_v2.json, and manifest",
+    )
     return cast(argparse.ArgumentParser, recon_parser)
 
 
@@ -1505,6 +1586,57 @@ def _cmd_recon_eval_e2e(args: argparse.Namespace) -> dict[str, Any]:
     return run_e2e_eval(req)
 
 
+def _cmd_recon_face_texture(args: argparse.Namespace) -> dict[str, Any]:
+    """Run FaceTexRecon-v1 facial PBR texture reconstruction (SYN-RFC-0072 / PR-FT11)."""
+    from synapse.recon.face_tex.pipeline import FaceTexturePipeline
+    from synapse.recon.face_tex.schemas import FaceTexConfig
+
+    input_raw = str(getattr(args, "input", "") or "")
+    if not input_raw or not Path(input_raw).exists():
+        raise AssetNotFoundError(
+            f"Facial texture input path not found: {input_raw!r}",
+            agent_fix_hint="Provide '--input <path>' pointing to an image, multi-view directory, or video.",
+        )
+
+    cfg = FaceTexConfig(
+        modality=getattr(args, "mode", "single_image"),
+        recipe=getattr(args, "recipe", "cpu_classical"),
+        uv_space=getattr(args, "uv_space", "dervgen_head_v1"),
+        resolution=int(getattr(args, "resolution", 2048)),
+        normal_convention=getattr(args, "normal_convention", "opengl_plus_y"),
+        commercial_only=bool(getattr(args, "commercial_only", True)),
+        extract_wrinkles=bool(getattr(args, "extract_wrinkles", True)),
+        extract_eye=bool(getattr(args, "extract_eye", True)),
+        export_exr=bool(getattr(args, "export_exr", False)),
+        serving_url=getattr(args, "serving_url", None),
+    )
+    out_dir = Path(str(getattr(args, "output", "./output/face_texture")))
+    attach_glb_raw = getattr(args, "attach_glb", None)
+
+    pipe = FaceTexturePipeline(cfg)
+    result = pipe.run(
+        Path(input_raw),
+        output_dir=out_dir,
+        attach_glb=Path(attach_glb_raw) if attach_glb_raw else None,
+    )
+    qr = result.quality_report
+    return {
+        "uv_space": result.pbr_pack.uv_space,
+        "resolution": result.pbr_pack.resolution,
+        "recipe": cfg.recipe,
+        "modality": cfg.modality,
+        "neutral_keyframes": result.neutral_keyframe_count,
+        "expression_keyframes": result.expr_keyframe_count,
+        "wrinkle_source": result.pbr_pack.wrinkle_bank.source,
+        "has_eye_subpack": result.pbr_pack.eye_subpack is not None,
+        "toksvig_variance": result.pbr_pack.toksvig_variance,
+        "stage_timings_sec": result.stage_timings_sec,
+        "quality_passed": qr.passed if qr is not None else True,
+        "output_paths": result.output_paths,
+        "warnings": result.warnings,
+    }
+
+
 def dispatch_recon(
     parsed: argparse.Namespace,
     json_mode: bool,
@@ -1579,6 +1711,13 @@ def dispatch_recon(
     elif recon_cmd == "extract-motion":
         return _run_with_json_mode(
             _cmd_recon_extract_motion,
+            parsed,
+            json_mode,
+            trace_ctx,
+        )
+    elif recon_cmd == "face-texture":
+        return _run_with_json_mode(
+            _cmd_recon_face_texture,
             parsed,
             json_mode,
             trace_ctx,

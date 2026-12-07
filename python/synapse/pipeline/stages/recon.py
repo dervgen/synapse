@@ -570,3 +570,62 @@ def handle_recon_bench_eval(manifest: BundleManifest) -> dict[str, Any]:
         export_traceboard=bool(params.get("export_traceboard", False)),
     )
     return run_recon_bench(cfg)
+
+
+@register_stage("face_texture_recon")
+def handle_face_texture_recon(manifest: BundleManifest) -> dict[str, Any]:
+    """Execute stateless FaceTexRecon-v1 facial PBR texture reconstruction stage (SYN-RFC-0072)."""
+    from synapse.errors import AssetNotFoundError
+    from synapse.recon.face_tex.pipeline import FaceTexturePipeline
+    from synapse.recon.face_tex.schemas import FaceTexConfig
+
+    params = dict(manifest.params)
+    input_path = str(
+        manifest.inputs.get("face_input")
+        or manifest.inputs.get("video_frames")
+        or manifest.inputs.get("image")
+        or params.get("input")
+        or ""
+    )
+    if not input_path or not Path(input_path).exists():
+        raise AssetNotFoundError(
+            f"Facial texture stage input not found: {input_path!r}",
+            agent_fix_hint="Provide manifest.inputs['face_input'] pointing to an image, directory, or video.",
+        )
+
+    cfg = FaceTexConfig(
+        modality=params.get("modality", "single_image"),
+        recipe=params.get("recipe", "cpu_classical"),
+        uv_space=params.get("uv_space", "dervgen_head_v1"),
+        resolution=int(params.get("resolution", 512)),
+        normal_convention=params.get("normal_convention", "opengl_plus_y"),
+        commercial_only=bool(params.get("commercial_only", True)),
+        extract_wrinkles=bool(params.get("extract_wrinkles", True)),
+        extract_eye=bool(params.get("extract_eye", True)),
+        export_exr=bool(params.get("export_exr", False)),
+        serving_url=params.get("serving_url"),
+    )
+    out_dir = Path(
+        str(
+            manifest.outputs.get("face_texture_dir")
+            or params.get("output_dir")
+            or "output/face_texture"
+        )
+    )
+    attach_glb_raw = manifest.inputs.get("human_glb") or params.get("attach_glb")
+
+    pipe = FaceTexturePipeline(cfg)
+    result = pipe.run(
+        Path(input_path),
+        output_dir=out_dir,
+        attach_glb=Path(str(attach_glb_raw)) if attach_glb_raw else None,
+    )
+    return {
+        "output_paths": result.output_paths,
+        "uv_space": result.pbr_pack.uv_space,
+        "resolution": result.pbr_pack.resolution,
+        "recipe": cfg.recipe,
+        "wrinkle_source": result.pbr_pack.wrinkle_bank.source,
+        "stage_timings_sec": result.stage_timings_sec,
+        "quality_passed": result.quality_report.passed if result.quality_report else True,
+    }
