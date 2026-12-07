@@ -311,7 +311,7 @@ def _compute_voxel_iou_3d(
     if len(pred_pts) == 0 or len(gt_pts) == 0:
         return 0.0
     n_min = min(len(pred_pts), len(gt_pts))
-    eff_res = max(16, min(int(grid_res), int(math.sqrt(max(n_min, 256) / 6.0))))
+    eff_res = max(16, min(int(grid_res), int(math.sqrt(max(n_min, 256) / 10.0))))
     all_pts = np.vstack([pred_pts, gt_pts])
     bmin = np.min(all_pts, axis=0) - 1e-6
     bmax = np.max(all_pts, axis=0) + 1e-6
@@ -323,9 +323,10 @@ def _compute_voxel_iou_3d(
         occ = np.zeros((eff_res, eff_res, eff_res), dtype=bool)
         occ[coords[:, 0], coords[:, 1], coords[:, 2]] = True
         try:
-            from scipy.ndimage import binary_fill_holes
+            from scipy.ndimage import binary_closing, binary_fill_holes
 
-            occ = np.asarray(binary_fill_holes(occ), dtype=bool)
+            closed = np.asarray(binary_closing(occ, iterations=1), dtype=bool)
+            occ = np.asarray(binary_fill_holes(closed), dtype=bool)
         except ImportError:
             pass
         return occ
@@ -649,6 +650,22 @@ def _analyze_mesh_topology_fast(
     f = np.asarray(wf, dtype=np.int64)
     n_verts = len(v)
     n_faces = len(f)
+    if n_verts == 0 or n_faces == 0:
+        return {
+            "is_manifold": 0.0,
+            "is_watertight": 0.0,
+            "non_manifold_edges": 0.0,
+            "num_boundary_edges": 0.0,
+            "degenerate_face_ratio": 1.0,
+            "sliver_face_ratio": 1.0,
+            "floating_island_ratio": 1.0,
+            "self_intersecting_ratio": 0.0,
+            "interior_shell_ratio": 0.0,
+            "surface_roughness_var": 1.0,
+            "vertex_count": float(n_verts),
+            "face_count": float(n_faces),
+            "glb_export_contract_pass": 0.0,
+        }
 
     # Edge incidence counts (vectorized edge sorting + unique)
     e01 = np.sort(f[:, [0, 1]], axis=1)

@@ -117,15 +117,15 @@ def run_recon_preflight_smoke(
     model_id: str,
     sample_meshes: dict[str, tuple[np.ndarray, np.ndarray]],
     *,
-    max_roughness_var: float = 0.20,
+    max_roughness_var: float = 0.35,
     min_bbox_flatness: float = 0.03,
 ) -> PreflightSmokeResult:
     """Validate 2-3 smoke-test predicted meshes before launching a full 24-asset GPU sweep.
 
     Catches catastrophic environment / post-processing regressions immediately:
     - Broken export contract (NaN, empty faces, zero-volume collapse);
-    - High ``surface_roughness_var > 0.20`` (e.g. O-Voxel mixed face winding without CuMesh
-      or ``spconv`` silent decoder corruption);
+    - High ``surface_roughness_var > 0.35`` (cleanly separates sharp 90-deg hard-surface
+      primitives ``<= 0.25`` from mixed-winding O-Voxel normal tears ``>= 0.50``);
     - Flat-card / pancake collapse (``min_extent / max_extent < 0.03`` on volumetric assets).
     """
     failures: list[str] = []

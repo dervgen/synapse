@@ -122,7 +122,7 @@ PYTHONPATH=python "$VENV/pytest" -n auto -q "${RECON_TESTS[@]}"
      --models hunyuan3d_2mv,hi3dgen,vggt_1b,trellis2 \
      --preflight-only --json
    ```
-   若捕获 `surface_roughness_var > 0.20`（如 `TRELLIS.2` 缺 `CuMesh` 或误走 `spconv`）或 `bbox_flatness < 0.03`（扁平画框坍缩），门禁立即以退出码 `40` 拦停，避免浪费 A100 算力。
+   若捕获 `surface_roughness_var > 0.35`（如 `TRELLIS.2` 缺 `CuMesh` 或误走 `spconv`）或 `bbox_flatness < 0.03`（扁平画框坍缩），门禁立即以退出码 `40` 拦停，避免浪费 A100 算力。
 2. **放量推理 + 仓内 SSOT 全量评测**：通过前置冒烟后跑完 24 资产，调用 `scripts/run_recon_bench_from_predictions.py`（去掉 `--preflight-only`），由仓内 `run_recon_bench` 严格按 `recipes_v1.yaml` 执行前后处理、对称双向 `Sim(3)` 配准、必选 Pillar 2 隔离新视角评测、Median/P90 统计与多模型叠加雷达 HTML 仪表盘。
 
 ### 3.2B 分阶段断点续跑与防断连规范

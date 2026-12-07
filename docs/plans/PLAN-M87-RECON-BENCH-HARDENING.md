@@ -20,7 +20,7 @@ stale_after: 2027-12-07T00:00:00Z
 | **P0-3** | 文档中 Gen-1 `3D IoU` 列错标为 2D `novel_silhouette_iou`（`0.857` vs 实际 `0.705`） | `benchmarks/recon_bench/README.md`<br>`docs/recon-bench-testing-guide.md` | 严格分列 `3D Vol IoU` 与 `Novel 2D IoU`，并同步 `PLAN-M87` 同口径重算 8 模型榜 |
 | **P0-4** | Colab 临时脚本绕开 `recipes_v1.yaml` 导致 `post_meshopt_game` 跳过 `alpha_crop_center` 且漏跑 Pillar 2 新视角 | `scripts/run_recon_bench_from_predictions.py` | 提供薄 SSOT 评估入口，将外部 GPU 原始预测 `.npz/.obj` 全部接入 `run_recon_bench` + `recipes_v1.yaml` + 强制 Pillar 2 |
 | **P1-2** | `R08`/`R05` 垂直或近球形对称物体仍偶发 `Sim(3)` 180° 倒置或 90° 侧翻 | `python/synapse/inspect/mesh_align_3d.py` | `_run_trimmed_icp` 升级为**对称双向对应 ICP** + 尺度坍缩护栏（`[0.65, 1.55]`）；新增 45° 步进 yaw 候选与 `top_k_starts=8`；输出 `alignment_warning` |
-| **P1-3** | Colab 跑完 30 分钟 A100 后才发现 `TRELLIS.2` 缺 `CuMesh` 法线撕裂或画框坍缩 | `python/synapse/bench/recon_runner.py` | 新增 `run_recon_preflight_smoke` 3 资产前置健康门禁（检查 `surface_roughness_var <= 0.20` 与 `bbox_flatness >= 0.03`） |
+| **P1-3** | Colab 跑完 30 分钟 A100 后才发现 `TRELLIS.2` 缺 `CuMesh` 法线撕裂或画框坍缩 | `python/synapse/bench/recon_runner.py` | 新增 `run_recon_preflight_smoke` 3 资产前置健康门禁（检查 `surface_roughness_var <= 0.35` 与 `bbox_flatness >= 0.03`） |
 | **P1-4** | `_compute_voxel_iou_3d` 仅 `16³` 无填充体素 | `python/synapse/metrics/recon_fidelity.py` | 升级为采样密度自适应 `32³` + `binary_fill_holes` 实心体积占用 IoU |
 | **P2-1~3** | 缺少 Median/P90 鲁棒统计；HTML 退化为单模型雷达与单表 | `python/synapse/bench/recon_bench.py`<br>`python/synapse/bench/recon_report.py` | `recompute_aggregates` 输出 `sim3_chamfer_median_mm`/`p90_mm` 与 `composite_score_median`；HTML 升级多模型叠加 5 维 SVG 雷达、Median/P90 列、Tier A–F 横评表与 Tier 筛选 |
 
