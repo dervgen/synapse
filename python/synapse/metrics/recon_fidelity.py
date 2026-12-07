@@ -300,21 +300,34 @@ def _point_to_mesh_surface_distances(
 def _compute_voxel_iou_3d(
     pred_pts: np.ndarray,
     gt_pts: np.ndarray,
-    grid_res: int = 16,
+    grid_res: int = 32,
 ) -> float:
-    """Compute approximate 3D volumetric occupancy IoU on a shared canonical grid."""
+    """Compute 3D volumetric occupancy IoU on a shared canonical grid.
+
+    Adapts effective voxel resolution to sample density (avoiding sampling-gap
+    dropouts when ``n_samples`` is small) and applies 3D hole-filling when
+    ``scipy.ndimage`` is available so closed meshes measure true solid volume.
+    """
     if len(pred_pts) == 0 or len(gt_pts) == 0:
         return 0.0
+    n_min = min(len(pred_pts), len(gt_pts))
+    eff_res = max(16, min(int(grid_res), int(math.sqrt(max(n_min, 256) / 6.0))))
     all_pts = np.vstack([pred_pts, gt_pts])
     bmin = np.min(all_pts, axis=0) - 1e-6
     bmax = np.max(all_pts, axis=0) + 1e-6
     span = np.maximum(bmax - bmin, 1e-6)
 
     def _vox(pts: np.ndarray) -> np.ndarray:
-        coords = np.floor((pts - bmin) / span * (grid_res - 1)).astype(np.int32)
-        coords = np.clip(coords, 0, grid_res - 1)
-        occ = np.zeros((grid_res, grid_res, grid_res), dtype=bool)
+        coords = np.floor((pts - bmin) / span * (eff_res - 1)).astype(np.int32)
+        coords = np.clip(coords, 0, eff_res - 1)
+        occ = np.zeros((eff_res, eff_res, eff_res), dtype=bool)
         occ[coords[:, 0], coords[:, 1], coords[:, 2]] = True
+        try:
+            from scipy.ndimage import binary_fill_holes
+
+            occ = np.asarray(binary_fill_holes(occ), dtype=bool)
+        except ImportError:
+            pass
         return occ
 
     vp = _vox(pred_pts)
@@ -334,7 +347,7 @@ def compute_surface_comparison_metrics(
     *,
     n_samples: int = 8192,
     seed: int = 42,
-    voxel_res: int = 16,
+    voxel_res: int = 32,
 ) -> dict[str, float]:
     """Compute Axis-1 reference-based 3D surface comparison metrics between aligned meshes."""
     pv = np.asarray(pred_verts, dtype=np.float64)
@@ -731,6 +744,15 @@ def _analyze_mesh_topology_fast(
             except (RuntimeError, ValueError, TypeError, AttributeError):
                 pass
 
+    bbox_span = np.max(v, axis=0) - np.min(v, axis=0)
+    bbox_diag = float(np.linalg.norm(bbox_span))
+    export_contract_ok = (
+        n_verts >= 3
+        and n_faces >= 1
+        and bbox_diag > 1e-6
+        and float(np.mean(degen_mask)) < 0.99
+    )
+
     res: dict[str, float] = {
         "is_manifold": 1.0 if is_manifold else 0.0,
         "is_watertight": 1.0 if is_watertight else 0.0,
@@ -744,7 +766,7 @@ def _analyze_mesh_topology_fast(
         "surface_roughness_var": round(roughness_var, 5),
         "vertex_count": float(n_verts),
         "face_count": float(n_faces),
-        "glb_export_contract_pass": 1.0,
+        "glb_export_contract_pass": 1.0 if export_contract_ok else 0.0,
     }
     if quad_score is not None:
         res["quad_score_composite"] = round(quad_score, 4)
@@ -863,12 +885,22 @@ def compute_recon_pillar_scores(
     report: ReconFidelityReport,
     *,
     topology_policy: TopologyPolicyMode = "strict",
+    evaluate_metric_scale: bool = False,
 ) -> tuple[dict[str, float | None], float, bool]:
     """Compute 5 normalized ``0..100`` pillar scores, weighted composite, and Tier-0 pass flag.
 
     Enforces ``NEG-RB05``: if Tier-0 topological integrity fails (non-manifold or
     invalid GLB contract), ``tier0_topology_passed`` is strictly ``False`` regardless
     of Visual-JEV score.
+
+    Note on ``PLAN-M87`` scoring integrity:
+    - ``metric_scale_abs_err`` is included in ``Anatomy & Detail`` ONLY when
+      ``evaluate_metric_scale=True`` (calibrated multi-view / metric models), preventing
+      arbitrary generator unit-box conventions (``[-1, 1]`` vs ``[-0.5, 0.5]``) from
+      acting as a random ±18-point lottery on non-humanoid assets.
+    - When neither ``jev_cleanliness_score`` nor ``acmr_vcache`` is supplied,
+      ``Visual-JEV & Readiness`` is ``None`` if the export contract passed (no free
+      100-point inflation) and ``0.0`` if the export contract failed.
     """
 
     def _low(val: float | None, ideal: float, ceil: float) -> float | None:
@@ -943,17 +975,22 @@ def compute_recon_pillar_scores(
             100.0 * report.whitebox_coarseness_pass
             if report.whitebox_coarseness_pass is not None
             else None,
-            _low(report.metric_scale_abs_err, 0.02, 0.40),
+            _low(report.metric_scale_abs_err, 0.02, 0.40) if evaluate_metric_scale else None,
         ]
     )
 
-    p5_readiness = _mean(
-        [
-            _high(report.jev_cleanliness_score, 0.30, 0.95),
-            100.0 * report.glb_export_contract_pass,
-            _low(report.acmr_vcache, 0.65, 1.40),
-        ]
-    )
+    if report.glb_export_contract_pass < 0.5:
+        p5_readiness: float | None = 0.0
+    elif report.jev_cleanliness_score is None and report.acmr_vcache is None:
+        p5_readiness = None
+    else:
+        p5_readiness = _mean(
+            [
+                _high(report.jev_cleanliness_score, 0.30, 0.95),
+                100.0 * report.glb_export_contract_pass,
+                _low(report.acmr_vcache, 0.65, 1.40),
+            ]
+        )
 
     pillars: dict[str, float | None] = {
         "3D Geometry": p1_geom,
@@ -1001,6 +1038,7 @@ def evaluate_recon_fidelity(
     topology_policy: TopologyPolicyMode = "strict",
     shading_mode: ShadingMode = "clay_matte",
     metric_scale_abs_err: float | None = None,
+    evaluate_metric_scale: bool = False,
     is_humanoid: bool = False,
     anatomy_rois: Mapping[str, tuple[Sequence[float], Sequence[float]]] | None = None,
     novel_view_metrics: Mapping[str, float] | None = None,
@@ -1096,6 +1134,7 @@ def evaluate_recon_fidelity(
     pillars, composite, tier0_ok = compute_recon_pillar_scores(
         rep,
         topology_policy=topology_policy,
+        evaluate_metric_scale=evaluate_metric_scale,
     )
     rep.pillar_scores = pillars
     rep.composite_score = composite

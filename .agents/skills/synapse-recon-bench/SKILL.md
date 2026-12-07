@@ -112,7 +112,20 @@ PYTHONPATH=python "$VENV/pytest" -n auto -q "${RECON_TESTS[@]}"
 | **Meta / Oxford `VGGT-1B` (12 视角前馈)** | Drive `gdrive:dervgen/data/models/3d_recon/vggt_1b` (`facebook/VGGT-1B`) | `6.8s` / `9.6 GB` | 1. 8–12 张多视角白模图前馈预测稠密点云 + 前景 Alpha 掩码过滤 + Open3D Screened Poisson (`depth=8`)；<br>2. 原始 Poisson 仅 4.2% 流形，**必接 `post_meshopt_game`**（流形提至 95.8%、Tier-C 高亏格 **73.92** #1）；<br>3. 纯无纹理对称基础几何（`R01`/`R02`）存在对应点退化，真实复杂资产零背面幻觉。 |
 | **Microsoft `TRELLIS.2-4B` (MIT 4B O-Voxel)** | Drive `trellis2_4b` + HF `Comfy-Org/TRELLIS.2` 公开 `dino_v3_vit_l.safetensors`（免 gated 审批） | `9.1s` / `3.0 GB` | 1. **严禁使用 `SPARSE_CONV_BACKEND=spconv`**（会静默崩坏 `shape_dec_next_dc` 仅输出残片、得分 47.22）；必须在匹配宿主机 `nvcc` 版本（如 `cu130`）下以 `-std=c++20` 编译官方 **`FlexGEMM`** 与 **`o-voxel`**；<br>2. **强烈建议同时编译官方 `CuMesh`** 做 O-Voxel 绕序统一与简化（仅用 Open3D QEM 简化百万面 O-Voxel 会跨相反绕序壳面折叠导致法线撕裂，且 `pymeshlab.meshing_merge_close_vertices()` 默认 1% 阈值会摧毁几何）；<br>3. `pre_classical` 将 Chamfer 从 `22.18 mm → 10.29 mm`（`-53.6%`），`full_classical` 达 `9.09 mm` 但需防 QEM 破流形。 |
 
-### 3.2 分阶段断点续跑与防断连规范
+### 3.2 SSOT 统一评测入口与 3 资产前置冒烟门禁 (`PLAN-M87`)
+
+> **严禁在 Colab 侧重写评测循环或 HTML 模板**（否则易引发配方漂移、漏跑 Pillar 2 新视角或指标列错位）。标准流程为：
+1. **Colab 仅做薄推理 + 前置冒烟**：每模型先跑 3 个代表资产（`R08`、`R14`、`R15`）落盘至 `<pred_dir>/<model_id>/<asset_id>_raw.npz`，立即运行：
+   ```bash
+   python scripts/run_recon_bench_from_predictions.py \
+     --predictions-dir /content/recon_sota/raw_preds \
+     --models hunyuan3d_2mv,hi3dgen,vggt_1b,trellis2 \
+     --preflight-only --json
+   ```
+   若捕获 `surface_roughness_var > 0.20`（如 `TRELLIS.2` 缺 `CuMesh` 或误走 `spconv`）或 `bbox_flatness < 0.03`（扁平画框坍缩），门禁立即以退出码 `40` 拦停，避免浪费 A100 算力。
+2. **放量推理 + 仓内 SSOT 全量评测**：通过前置冒烟后跑完 24 资产，调用 `scripts/run_recon_bench_from_predictions.py`（去掉 `--preflight-only`），由仓内 `run_recon_bench` 严格按 `recipes_v1.yaml` 执行前后处理、对称双向 `Sim(3)` 配准、必选 Pillar 2 隔离新视角评测、Median/P90 统计与多模型叠加雷达 HTML 仪表盘。
+
+### 3.2B 分阶段断点续跑与防断连规范
 
 为防止 `colab exec` 长耗时或偶发 websocket 瞬断导致重跑，全量 24 资产测试必须拆为 3 个可断点续跑的阶段（每资产推理完成即写 `.npz` 落盘，并持续 `print(..., flush=True)` 保活）：
 1. **Stage 1**：并行构建 24 资产白模多视角与 `≥20°` 隔离新视角（验证 `border_clipped == 0/24`）→ 跑完 `TRELLIS`（48 次）与 `Hunyuan3D-2mini`（48 次）；

@@ -45,6 +45,7 @@ from synapse.errors import AssetNotFoundError, BackendUnavailableError, Contract
 from synapse.inspect.mesh_align_3d import align_mesh_to_gt
 from synapse.metrics.recon_fidelity import (
     ShadingMode,
+    compute_intrinsic_mesh_quality,
     compute_novel_view_visual_metrics,
     evaluate_recon_fidelity,
 )
@@ -90,6 +91,109 @@ def _detect_git_sha() -> str:
     except Exception:
         pass
     return "unknown"
+
+
+@dataclass(frozen=True)
+class PreflightSmokeResult:
+    """Result of the 3-asset preflight smoke gate preventing blind GPU runs (PLAN-M87)."""
+
+    model_id: str
+    passed: bool
+    checked_assets: tuple[str, ...]
+    failures: tuple[str, ...]
+    remediation_hints: tuple[str, ...]
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "model_id": self.model_id,
+            "passed": self.passed,
+            "checked_assets": list(self.checked_assets),
+            "failures": list(self.failures),
+            "remediation_hints": list(self.remediation_hints),
+        }
+
+
+def run_recon_preflight_smoke(
+    model_id: str,
+    sample_meshes: dict[str, tuple[np.ndarray, np.ndarray]],
+    *,
+    max_roughness_var: float = 0.20,
+    min_bbox_flatness: float = 0.03,
+) -> PreflightSmokeResult:
+    """Validate 2-3 smoke-test predicted meshes before launching a full 24-asset GPU sweep.
+
+    Catches catastrophic environment / post-processing regressions immediately:
+    - Broken export contract (NaN, empty faces, zero-volume collapse);
+    - High ``surface_roughness_var > 0.20`` (e.g. O-Voxel mixed face winding without CuMesh
+      or ``spconv`` silent decoder corruption);
+    - Flat-card / pancake collapse (``min_extent / max_extent < 0.03`` on volumetric assets).
+    """
+    failures: list[str] = []
+    hints: list[str] = []
+    checked = tuple(sorted(sample_meshes.keys()))
+    if not checked:
+        return PreflightSmokeResult(
+            model_id=model_id,
+            passed=False,
+            checked_assets=(),
+            failures=("preflight_empty: no smoke meshes provided",),
+            remediation_hints=("Run 2-3 hero assets (e.g. R08, R14, R15) before full sweep.",),
+        )
+
+    for aid in checked:
+        verts, faces = sample_meshes[aid]
+        v = np.asarray(verts, dtype=np.float64)
+        f = np.asarray(faces, dtype=np.int64)
+        q = compute_intrinsic_mesh_quality(v, f)
+        if q.get("glb_export_contract_pass", 0.0) < 0.5:
+            failures.append(f"{aid}: export_contract_failed (verts={len(v)}, faces={len(f)})")
+            hints.append("Check model decoder dtype/NaN handling and non-empty mesh extraction.")
+            continue
+        rough = float(q.get("surface_roughness_var", 0.0))
+        if rough > max_roughness_var:
+            failures.append(
+                f"{aid}: surface_roughness_var={rough:.4f} > {max_roughness_var:.2f} "
+                "(suspected mixed face winding / normal tears)"
+            )
+            hints.append(
+                "Verify sparse conv backend (e.g. FlexGEMM not spconv) and enable "
+                "winding-preserving remeshing (CuMesh / consistent orientation) before QEM."
+            )
+        span = np.max(v, axis=0) - np.min(v, axis=0)
+        max_dim = float(np.max(span))
+        min_dim = float(np.min(span))
+        flatness = min_dim / max(max_dim, 1e-8)
+        if flatness < min_bbox_flatness:
+            failures.append(
+                f"{aid}: bbox_flatness={flatness:.4f} < {min_bbox_flatness:.2f} "
+                "(suspected flat-card / 2D-plane collapse)"
+            )
+            hints.append(
+                "Check image preprocessing alpha mask compositing and vision encoder "
+                "(DINOv2/DINOv3 RoPE) version compatibility."
+            )
+
+    dedup_hints = tuple(dict.fromkeys(hints))
+    return PreflightSmokeResult(
+        model_id=model_id,
+        passed=len(failures) == 0,
+        checked_assets=checked,
+        failures=tuple(failures),
+        remediation_hints=dedup_hints,
+    )
+
+
+def _classify_outcome_failure(
+    report: Any,
+    alignment_warning: str | None,
+) -> str | None:
+    if alignment_warning is not None:
+        return "alignment_warning"
+    if not report.tier0_topology_passed:
+        return "topology_failure"
+    if report.sim3_chamfer_mm is not None and report.sim3_chamfer_mm > 25.0:
+        return "geometric_collapse"
+    return None
 
 
 @dataclass(frozen=True)
@@ -423,8 +527,8 @@ def run_recon_bench(
                     gt_f,
                     n_samples=min(config.surface_samples, 512 if config.mode == "fast" else 1024),
                     coarse_samples=160 if config.mode == "fast" else 256,
-                    top_k_starts=2 if config.mode == "fast" else 4,
-                    max_icp_iters=12 if config.mode == "fast" else 20,
+                    top_k_starts=2 if config.mode == "fast" else 8,
+                    max_icp_iters=12 if config.mode == "fast" else 25,
                 )
 
                 # Held-out novel view re-rendering on Sim(3)-aligned mesh
@@ -453,6 +557,7 @@ def run_recon_bench(
                     topology_policy=asset.topology_policy,
                     shading_mode=config.shading_mode,
                     metric_scale_abs_err=aln.metric_scale_abs_err,
+                    evaluate_metric_scale=spec.metric_scale_calibrated,
                     is_humanoid=asset.is_humanoid,
                     anatomy_rois=asset.anatomy_rois or None,
                     novel_view_metrics=novel_vis,
@@ -461,6 +566,7 @@ def run_recon_bench(
                     n_samples=config.surface_samples,
                 )
                 viols = pol.evaluate_asset_hard_gates(report, asset)
+                fail_cat = _classify_outcome_failure(report, aln.alignment_warning)
 
                 pre_sec = sum(
                     v for k, v in out_ctx.stage_timings_sec.items() if k.startswith("pre:")
@@ -492,6 +598,8 @@ def run_recon_bench(
                         peak_vram_gb=out_ctx.stage_metadata.get("recon", {}).get("peak_vram_gb"),
                         hard_violations=viols,
                         preview_thumbnails_b64=thumbs,
+                        alignment_warning=aln.alignment_warning,
+                        failure_category=fail_cat,
                     )
                 )
 
@@ -556,6 +664,8 @@ def run_recon_bench(
 
 
 __all__ = [
+    "PreflightSmokeResult",
     "ReconBenchRunConfig",
     "run_recon_bench",
+    "run_recon_preflight_smoke",
 ]

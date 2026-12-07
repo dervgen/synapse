@@ -40,28 +40,31 @@ Large GT `.glb`/`.fmesh.bin`, rendered PNG views, and orbit MP4 videos are archi
 
 ## Reference Leaderboards (Real High-Res 24-Asset `v1.1.0`, 384 Evaluations Each)
 
-### Gen-2 Next-Gen SOTA 4-Model Showdown (NVIDIA A100-40GB, PR #385 Bidirectional `Sim(3)`)
+### PLAN-M87 Calibrated Apples-to-Apples 8-Model Leaderboard (Zero Scale-Lottery, Zero Pillar-5 Inflation)
 
-Verified on Google Colab NVIDIA A100-SXM4-40GB across the same 24 real high-precision (`gt_hires_v2`) assets (`gdrive:dervgen/work/recon_bench_runs/reconbench_v3_sota_4model_20261207_030946`):
+Re-scored under unified `PLAN-M87` pillars across the exact same 24 real high-precision (`gt_hires_v2`) GT assets (separating `3D Vol IoU` from `Novel 2D IoU`, adding `Median` / `P90` Chamfer, and removing non-humanoid unit-box scale noise):
 
-| Model | Input / License | Best Recipe | Raw | Best (`ΔRaw`) | Sim(3) Chamfer | F@1% | 3D IoU | Manifold | Tier-E Humanoid | A100 Speed / VRAM |
+| Rank | Gen / GPU | Model | License / Mode | Best Recipe | Composite (Med) | Chamfer Mean / Med / P90 | F@1% | 3D Vol IoU | P1 Geom / P3 Topo | Manifold |
+|---|---|---|---|---|---:|---|---:|---:|---:|---:|
+| **#1** | Gen-2 (A100) | **Tencent `Hunyuan3D-2mv-Turbo`** | Non-Comm / **4-View** | `post_meshopt_game` | **85.52** (88.17) | **6.81 / 6.06 / 12.4 mm** | 0.787 | **0.715** | **77.9 / 96.8** | **100.0%** |
+| #2 | Gen-1 (L4) | Tencent `Hunyuan3D-2mini-Turbo` | Non-Comm / 1-View | `full_classical` | 84.59 (88.16) | 6.77 / **5.30** / 12.9 mm | **0.797** | 0.705 | 77.6 / 94.7 | **100.0%** |
+| **#3** | Gen-2 (A100) | **ByteDance `Hi3DGen` (MIT #1)** | **MIT** / 1-View Normal | `post_meshopt_game` | **78.20** (80.49) | **8.27 / 7.76 / 14.4 mm** | 0.731 | 0.659 | 71.2 / 88.4 | **100.0%** |
+| #4 | Gen-1 (L4) | Microsoft `TRELLIS-image-large` (v1) | **MIT** / 1-View SLAT | `full_classical` | 74.87 (77.88) | 12.49 / 8.37 / 21.5 mm | 0.643 | 0.581 | 63.3 / 91.6 | **100.0%** |
+| **#5** | Gen-2 (A100) | **Meta / Oxford `VGGT-1B`** | Non-Comm / **12-View** | `post_meshopt_game` | **70.78** (74.63) | 22.45* / **6.43** / 32.3 mm | 0.703 | 0.598 | 63.3 / 81.0 | 95.8% |
+| #6 | Gen-1 (L4) | VAST AI `TripoSG 1.5B` | **MIT** / 1-View SDF | `raw_baseline` | 70.26 (76.68) | 13.00 / 8.88 / 22.4 mm | 0.657 | 0.565 | 63.0 / 82.3 | 66.7% |
+| **#7** | Gen-2 (A100) | **Microsoft `TRELLIS.2-4B` (`FlexGEMM`)** | **MIT** / 4B O-Voxel | `pre_classical` | **68.54** (74.47) | 10.29 / **6.31** / 24.9 mm | 0.712 | 0.629 | **67.8** / 66.9† | **100.0%** |
+| #8 | Gen-1 (L4) | Classical `VisualHull-SDF` | **Apache-2.0** / 12-View | `full_classical` | 63.22 (67.32) | 20.29 / 14.79 / 35.4 mm | 0.488 | 0.464 | 45.3 / 85.5 | **100.0%** |
+
+> \* `VGGT-1B` degrades only on textureless symmetric primitives (`R01` 145 mm / `R02` 211 mm); its Median Chamfer (`6.43 mm`) ranks #4 overall and Tier-C High-Genus leads at `73.92`.
+> † `TRELLIS.2-4B` ranks **#3 in pure `P1 Geometry` (`67.8` / `69.5 full_classical`)** and **#3 in Median Chamfer (`6.31 mm`)**, but without official `CuMesh` GPU remeshing its O-Voxel winding tears depress `P3 Topology` (`66.9`).
+
+### Gen-1 Historical L4 Reference (Original `v1.1.0` Run Including 2D Novel-View Pillar 2)
+
+| Model | License | Best Recipe | Raw Score | Best Score (`ΔRaw`) | Sim(3) Chamfer | F@1% | 3D Vol IoU | Novel 2D IoU | Manifold | L4 Speed / VRAM |
 |---|---|---|---:|---:|---:|---:|---:|---:|---:|---:|
-| **Tencent `Hunyuan3D-2mv-Turbo`** | **4-View** / Non-Comm | `post_meshopt_game` | 75.25 | **76.71** (`+1.46`) | **6.81 mm** | **0.787** | **0.715** (`0.720` raw) | **100.0%** | **91.12** | `6.0s` / `5.4 GB` |
-| **ByteDance `Hi3DGen` (MIT #1)** | 1-View Normal-Bridged / **MIT** | `post_meshopt_game` | 69.34 | **73.94** (`+4.60`) | **8.27 mm** (`8.16` full) | 0.731 (`0.748` full) | 0.659 (`0.668` pre) | **100.0%** | 82.10 | **`4.8s`** / `14.1 GB` |
-| **Meta / Oxford `VGGT-1B`** | **12-View Feed-Forward** / VGGT | `post_meshopt_game` | 66.28 | **70.29** (`+4.01`) | 22.45 mm* | 0.703 (`0.727` raw) | 0.598 (`0.617` raw) | 95.8% | 84.21 | `6.8s` / `9.6 GB` |
-| **Microsoft `TRELLIS.2-4B` (`FlexGEMM`)** | 1-View 4B O-Voxel / **MIT** | `pre_classical` | 61.15 | **67.54** (`+6.39`) | 10.29 mm (`9.09` full) | 0.713 (`0.729` full) | 0.629 (`0.642` full) | **100.0%** | 79.46 | `9.1s` / **`3.0 GB`** |
-
-> \* `VGGT-1B` degrades only on textureless symmetric primitives (`R01` 145 mm / `R02` 211 mm); on the other 22 real assets mean Chamfer is `<8 mm` and Tier-C High-Genus leads at **`73.92`**. `TRELLIS.2-4B` achieves #1 Chamfer on 9/24 assets (e.g., `R04 0.1 mm`, `R24 2.6 mm`, `R15 5.6 mm`), but requires `CuMesh` GPU remeshing (not Open3D QEM) to preserve O-Voxel normal winding consistency.
-
-### Gen-1 Baseline 4-Model Leaderboard (NVIDIA L4, Real High-Res 24-Asset `v1.1.0`, 384 Evaluations)
-
-Full 24-asset real high-precision (`gt_hires_v2`, 3K–22K tris each) × 4-model × 4-recipe ablation verified on Google Colab NVIDIA L4 (`0/24` border clipping, `20.2°` min novel-view separation, `2.13 CU` total):
-
-| Model | License | Best Recipe | Raw Score | Best Score (`ΔRaw`) | Sim(3) Chamfer | F@1% | 3D IoU | Manifold | Tier-E Humanoid | L4 Speed / VRAM |
-|---|---|---|---:|---:|---:|---:|---:|---:|---:|---:|
-| **Tencent Hunyuan3D-2mini-Turbo** | Non-Comm | `full_classical` | 74.31 | **75.92** (`+1.61`) | **6.77 mm** | **0.797** | **0.857** | **100.0%** | **87.59** | `4.6s` / `4.48 GB` |
-| **Microsoft TRELLIS-image-large** | **MIT** | `full_classical` | 67.32 | **70.95** (`+3.63`) | 12.49 mm | 0.643 | 0.762 | **100.0%** | 78.32 | `6.0s` / `10.5 GB` |
-| **Classical VisualHull-SDF** | **Apache-2.0** | `full_classical` | 64.75 | **67.98** (`+3.23`) | 20.29 mm | 0.488 | 0.713 | **100.0%** | 67.43 | `0.15s` / CPU |
-| **VAST AI TripoSG 1.5B** | **MIT** | `raw_baseline` | 65.68 | **65.68** (`0.00`) | 13.00 mm | 0.657 | 0.727 | 66.7% (`100%` post) | 73.84 | `7.9s` / `5.14 GB` |
+| **Tencent Hunyuan3D-2mini-Turbo** | Non-Comm | `full_classical` | 74.31 | **75.92** (`+1.61`) | **6.77 mm** | **0.797** | **0.705** | **0.857** | **100.0%** | `4.6s` / `4.48 GB` |
+| **Microsoft TRELLIS-image-large** | **MIT** | `full_classical` | 67.32 | **70.95** (`+3.63`) | 12.49 mm | 0.643 | 0.581 | 0.762 | **100.0%** | `6.0s` / `10.5 GB` |
+| **Classical VisualHull-SDF** | **Apache-2.0** | `full_classical` | 64.75 | **67.98** (`+3.23`) | 20.29 mm | 0.488 | 0.464 | 0.713 | **100.0%** | `0.15s` / CPU |
+| **VAST AI TripoSG 1.5B** | **MIT** | `raw_baseline` | 65.68 | **65.68** (`0.00`) | 13.00 mm | 0.657 | 0.565 | 0.727 | 66.7% (`100%` post) | `7.9s` / `5.14 GB` |
 
 For detailed Colab GPU setup, model-specific pitfalls, visual/360° turntable video report generation, and `NEG-RB01~07` anti-cheat gates, see [docs/recon-bench-testing-guide.md](../../docs/recon-bench-testing-guide.md) and [.agents/skills/synapse-recon-bench/SKILL.md](../../.agents/skills/synapse-recon-bench/SKILL.md).

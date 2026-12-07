@@ -510,6 +510,8 @@ class AssetEvalOutcome:
     peak_vram_gb: float | None = None
     hard_violations: list[str] = field(default_factory=list)
     preview_thumbnails_b64: dict[str, str] = field(default_factory=dict)
+    alignment_warning: str | None = None
+    failure_category: str | None = None
 
     @property
     def total_sec(self) -> float:
@@ -529,6 +531,8 @@ class AssetEvalOutcome:
                 round(self.peak_vram_gb, 3) if self.peak_vram_gb is not None else None
             ),
             "hard_violations": list(self.hard_violations),
+            "alignment_warning": self.alignment_warning,
+            "failure_category": self.failure_category,
             "passed": len(self.hard_violations) == 0,
         }
 
@@ -574,6 +578,16 @@ class ReconBenchScorecard:
         self.aggregate_metrics = {
             k: round(float(np.mean(vals)), 4) for k, vals in buckets.items() if vals
         }
+        # PLAN-M87: Always emit robust outlier-resistant percentiles alongside arithmetic means
+        if buckets.get("sim3_chamfer_mm"):
+            cd_vals = buckets["sim3_chamfer_mm"]
+            self.aggregate_metrics["sim3_chamfer_median_mm"] = round(float(np.median(cd_vals)), 4)
+            self.aggregate_metrics["sim3_chamfer_p90_mm"] = round(
+                float(np.percentile(cd_vals, 90)), 4
+            )
+        if buckets.get("composite_score"):
+            comp_vals = buckets["composite_score"]
+            self.aggregate_metrics["composite_score_median"] = round(float(np.median(comp_vals)), 4)
         self.tier_scores = {
             t: round(float(np.mean(vals)), 2) for t, vals in tier_buckets.items() if vals
         }

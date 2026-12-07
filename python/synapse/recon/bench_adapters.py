@@ -222,6 +222,7 @@ class ReconAdapterSpec:
     requires_gpu: bool
     input_modalities: tuple[str, ...]
     runner: Callable[[ReconStageContext, dict[str, Any]], ReconStageContext]
+    metric_scale_calibrated: bool = False
 
 
 def _run_visual_hull_adapter(ctx: ReconStageContext, params: dict[str, Any]) -> ReconStageContext:
@@ -354,6 +355,7 @@ def _build_adapter_registry() -> dict[str, ReconAdapterSpec]:
             requires_gpu=False,
             input_modalities=("multi_view",),
             runner=_run_visual_hull_adapter,
+            metric_scale_calibrated=True,
         ),
         "synapse_recon": ReconAdapterSpec(
             model_id="synapse_recon",
@@ -363,6 +365,38 @@ def _build_adapter_registry() -> dict[str, ReconAdapterSpec]:
             requires_gpu=False,
             input_modalities=("multi_view", "video_scan"),
             runner=_run_visual_hull_adapter,
+            metric_scale_calibrated=True,
+        ),
+        # Next-Gen SOTA adapters (PLAN-M87 unified SSOT registry)
+        "hunyuan3d_2mv": ReconAdapterSpec(
+            model_id="hunyuan3d_2mv",
+            display_name="Tencent Hunyuan3D-2mv-Turbo (4-View)",
+            commercial_allowed=False,
+            license_id="Tencent-Hunyuan3D-NonComm",
+            requires_gpu=True,
+            input_modalities=("multi_view",),
+            runner=_make_serving_adapter("hunyuan3d_2mv"),
+            metric_scale_calibrated=False,
+        ),
+        "hi3dgen": ReconAdapterSpec(
+            model_id="hi3dgen",
+            display_name="ByteDance Hi3DGen (Normal-Bridged, MIT)",
+            commercial_allowed=True,
+            license_id="MIT",
+            requires_gpu=True,
+            input_modalities=("single_image",),
+            runner=_make_serving_adapter("hi3dgen"),
+            metric_scale_calibrated=False,
+        ),
+        "vggt_1b": ReconAdapterSpec(
+            model_id="vggt_1b",
+            display_name="Meta / Oxford VGGT-1B (Multi-View Feed-Forward)",
+            commercial_allowed=False,
+            license_id="VGGT-NonComm",
+            requires_gpu=True,
+            input_modalities=("multi_view",),
+            runner=_make_serving_adapter("vggt_1b"),
+            metric_scale_calibrated=False,
         ),
     }
     for model_id in (

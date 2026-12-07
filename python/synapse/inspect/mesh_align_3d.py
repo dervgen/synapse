@@ -108,19 +108,38 @@ def _run_trimmed_icp(
     prev_err = float("inf")
     converged = False
 
-    n_keep = max(math.floor(len(src_pts) * trim_ratio), min(len(src_pts), 16))
+    n_keep_a = max(math.floor(len(src_pts) * trim_ratio), min(len(src_pts), 16))
+    n_keep_b = max(math.floor(len(dst_pts) * trim_ratio), min(len(dst_pts), 16))
+    min_scale = max(float(init_scale) * 0.65, 1e-6)
+    max_scale = float(init_scale) * 1.55
+
     for _ in range(max_iters):
         cur = scale * (src_pts @ rot.T) + trans
-        idx, dists = _nearest_indices_fast(cur, dst_pts)
-        order = np.argsort(dists)[:n_keep]
-        err = float(np.mean(dists[order]))
+        idx_a, dists_a = _nearest_indices_fast(cur, dst_pts)
+        idx_b, dists_b = _nearest_indices_fast(dst_pts, cur)
+        order_a = np.argsort(dists_a)[:n_keep_a]
+        order_b = np.argsort(dists_b)[:n_keep_b]
+        err = 0.5 * (float(np.mean(dists_a[order_a])) + float(np.mean(dists_b[order_b])))
+
+        pair_src = np.vstack([cur[order_a], cur[idx_b[order_b]]])
+        pair_dst = np.vstack([dst_pts[idx_a[order_a]], dst_pts[order_b]])
         s_step, r_step, t_step = _umeyama_transform(
-            cur[order],
-            dst_pts[idx[order]],
+            pair_src,
+            pair_dst,
             with_scale=with_scale,
         )
-        # Compose transform: cur' = s_step * R_step @ (scale * R @ p + trans) + t_step
-        scale = scale * s_step
+        if with_scale:
+            s_step = float(np.clip(s_step, 0.75, 1.35))
+            new_scale = float(np.clip(scale * s_step, min_scale, max_scale))
+            eff_step = new_scale / max(scale, 1e-12)
+            # Re-center translation after scale clamping so centroids stay locked
+            c_src = np.mean(pair_src, axis=0)
+            c_dst = np.mean(pair_dst, axis=0)
+            t_step = c_dst - eff_step * (r_step @ c_src)
+            scale = new_scale
+            s_step = eff_step
+        else:
+            scale = scale * s_step
         rot = r_step @ rot
         trans = s_step * (r_step @ trans) + t_step
 
@@ -290,6 +309,7 @@ class MeshAlignmentResult:
     se3_chamfer_m: float
     sim3_chamfer_m: float
     converged: bool
+    alignment_warning: str | None = None
 
 
 def align_mesh_to_gt(
@@ -300,7 +320,7 @@ def align_mesh_to_gt(
     *,
     n_samples: int = 2048,
     coarse_samples: int = 512,
-    top_k_starts: int = 4,
+    top_k_starts: int = 8,
     max_icp_iters: int = 35,
     trim_ratio: float = 0.90,
     seed: int = 42,
@@ -337,8 +357,13 @@ def align_mesh_to_gt(
     g_rms = max(float(np.sqrt(np.mean(np.sum(g_c * g_c, axis=1)))), 1e-8)
     init_scale = g_rms / p_rms
 
-    # Build candidate initial rotations: 24 octahedral + PCA principal-axis alignments (4 sign flips)
+    # Build candidate initial rotations: 24 octahedral + 8 intermediate Y-yaw (45-deg steps)
+    # + PCA principal-axis alignments (4 proper sign flips)
     cand_rots: list[np.ndarray] = list(_OCTAHEDRAL_ROTATIONS)
+    for deg in (45.0, 135.0, 225.0, 315.0):
+        rad = math.radians(deg)
+        c_a, s_a = math.cos(rad), math.sin(rad)
+        cand_rots.append(np.array([[c_a, 0.0, s_a], [0.0, 1.0, 0.0], [-s_a, 0.0, c_a]], dtype=np.float64))
     _, _, vt_p = np.linalg.svd(p_c, full_matrices=False)
     _, _, vt_g = np.linalg.svd(g_c, full_matrices=False)
     u_p = vt_p.T
@@ -406,7 +431,20 @@ def align_mesh_to_gt(
         trim_ratio=trim_ratio,
     )
     if p_err <= sim_err + 1e-6:
-        sim_s, sim_r, sim_t, sim_err, sim_conv = p_s, p_r, p_t, p_err, (sim_conv or p_conv)
+        p_cand_pts = p_s * (p_pts @ p_r.T) + p_t
+        p_bidir_err = 0.5 * (
+            float(np.mean(_nearest_neighbor_distances(p_cand_pts, g_pts)))
+            + float(np.mean(_nearest_neighbor_distances(g_pts, p_cand_pts)))
+        )
+        scale_ratio = p_s / max(sim_s, 1e-8)
+        if p_bidir_err <= best_bidir_err + 1e-4 and 0.85 <= scale_ratio <= 1.15:
+            sim_s, sim_r, sim_t, sim_err, sim_conv = (
+                p_s,
+                p_r,
+                p_t,
+                p_err,
+                (sim_conv or p_conv),
+            )
 
     # Rigid SE(3) refinement starting from the winning orientation (scale locked to 1.0)
     t_rigid0 = g_mu - (sim_r @ p_mu)
@@ -424,17 +462,27 @@ def align_mesh_to_gt(
     aligned_sim3 = (sim_s * (pv @ sim_r.T) + sim_t).astype(np.float32)
     aligned_se3 = ((pv @ se3_r.T) + se3_t).astype(np.float32)
 
+    rot_deg = round(_rotation_angle_deg(sim_r), 3)
+    scale_rel_drift = abs(float(sim_s) - init_scale) / max(init_scale, 1e-8)
+    aln_warn: str | None = None
+    if sim_err > 0.015 and (scale_rel_drift > 0.25 or rot_deg > 135.0):
+        aln_warn = (
+            f"suspected_pose_or_scale_flip (chamfer={sim_err * 1000.0:.1f}mm, "
+            f"rot={rot_deg:.1f}deg, scale_drift={scale_rel_drift:.2f})"
+        )
+
     return MeshAlignmentResult(
         se3_matrix=_compose_mat4(1.0, se3_r, se3_t),
         sim3_matrix=_compose_mat4(sim_s, sim_r, sim_t),
         estimated_scale=round(float(sim_s), 5),
         metric_scale_abs_err=round(abs(float(sim_s) - 1.0), 5),
-        rotation_angle_deg=round(_rotation_angle_deg(sim_r), 3),
+        rotation_angle_deg=rot_deg,
         aligned_verts_se3=aligned_se3,
         aligned_verts_sim3=aligned_sim3,
         se3_chamfer_m=round(float(se3_err), 6),
         sim3_chamfer_m=round(float(sim_err), 6),
         converged=sim_conv,
+        alignment_warning=aln_warn,
     )
 
 
