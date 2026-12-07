@@ -53,12 +53,12 @@ jobs:
             exit 0
           fi
           if [ -z "${PYPI_DERVGEN_TOKEN:-}" ]; then
-            echo "::error::PYPI_DERVGEN_TOKEN secret is required to publish synapse and dervgen-serving to https://pypi.global.dervgen.com/" >&2
+            echo "::error::PYPI_DERVGEN_TOKEN secret is required to publish synapse and dervgen-serving to https://pypi.dervgen.com/" >&2
             exit 1
           fi
           python -m twine upload \
             --non-interactive \
-            --repository-url https://pypi.global.dervgen.com/ \
+            --repository-url https://pypi.dervgen.com/ \
             --username __token__ \
             --password "${PYPI_DERVGEN_TOKEN}" \
             dist/*.whl dist/*.tar.gz dist/serving/*.whl dist/serving/*.tar.gz
