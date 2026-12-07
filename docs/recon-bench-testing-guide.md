@@ -111,3 +111,37 @@ just recon-bench-replay
 3. **TripoSG 1.5B 的高亏格/细杆断裂崩塌（`R21` 骨骼 / `R23` 太阳镜 / `R08` 头盔薄壳）**：在骨骼肋骨/四肢（`CD=60.0mm`）与极薄眼镜框（`IoU=0.01`）上出现严重碎片化或几乎完全消失，且手背皮肤带有竖向高频条纹噪声。
 4. **评测管线自查捕获的 `Sim(3)` 单向裁剪上下翻转 Bug（`R08 flight_helmet`）**：原 `align_mesh_to_gt` 在多起点 ICP 择优时使用了单向裁剪 `pred→gt` 距离，在底座与头盔质量近似的垂直对称资产上会诱导 `180°` 倒置收缩。已在 `mesh_align_3d.py` 修复为**完整双向 Chamfer (`0.5*(d_p2g + d_g2p)`) 择优**并增补回归单测。
 5. **前/后处理稳健结论**：`MeshOpt-Pipe` 将全部 4 个模型的流形率稳定提升至 **100.0%**；`pre_classical`（无损 `alpha_crop_center + d65_exposure_norm`）令 `Hunyuan3D` Chamfer 由 `7.64mm → 6.77mm`、`TRELLIS` 提分 `+3.63`；`TripoSG` 须保留原始宽留白构图（禁紧裁剪）。
+
+---
+
+## 5. NVIDIA A100-40GB Next-Gen SOTA 四模型标定与两代横评（`v1.1.0`, 384 组评测）
+
+> 在相同 24 个真实高精度商用 GT 资产（`gt_hires_v2`）与 PR #385 双向 `Sim(3)` 对齐核上，实卡完成了新一代四强 **Tencent `Hunyuan3D-2mv-Turbo`（真 4 视角）**、**ByteDance `Hi3DGen`（MIT 法线桥接）**、**Meta `VGGT-1B`（12 视角前馈点云 + Screened Poisson）** 与 **Microsoft `TRELLIS.2-4B`（MIT 4B O-Voxel `FlexGEMM`）** 全量 384 组评测与视觉/视频归档（`gdrive:dervgen/work/recon_bench_runs/reconbench_v3_sota_4model_20261207_030946`）。
+
+### 5.1 Next-Gen SOTA 四模型总体成绩（A100-40GB）
+
+| 模型 | 输入范式 & 协议 | 最优配方 | Raw | Best (`ΔRaw`) | Sim(3) Chamfer | F@1% | 3D IoU | 流形率 | Tier-E 人体 | A100 均速 / 显存 |
+|---|---|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| **Tencent `Hunyuan3D-2mv-Turbo`** | **真 4 视角正交** (Non-Comm) | `post_meshopt_game` | 75.25 | **76.71** (`+1.46`) | **6.81 mm** | **0.787** | **0.715** (`0.720` raw) | **100.0%** | **91.12** | `6.0s` / `5.4 GB` |
+| **ByteDance `Hi3DGen` (MIT 冠军)** | 单视角 **Normal-Bridged** (**MIT**) | `post_meshopt_game` | 69.34 | **73.94** (`+4.60`) | **8.27 mm** (`8.16` full) | 0.731 (`0.748` full) | 0.659 (`0.668` pre) | **100.0%** | 82.10 | **`4.8s`** / `14.1 GB` |
+| **Meta / Oxford `VGGT-1B`** | **12 视角前馈 + Poisson** (VGGT) | `post_meshopt_game` | 66.28 | **70.29** (`+4.01`) | 22.45 mm* | 0.703 (`0.727` raw) | 0.598 (`0.617` raw) | 95.8% | 84.21 | `6.8s` / `9.6 GB` |
+| **Microsoft `TRELLIS.2-4B` (`FlexGEMM`)** | 单视角 4B **O-Voxel** (**MIT**) | `pre_classical` | 61.15 | **67.54** (`+6.39`) | 10.29 mm (`9.09` full) | 0.713 (`0.729` full) | 0.629 (`0.642` full) | **100.0%** | 79.46 | `9.1s` / **`3.0 GB`** |
+
+### 5.2 分梯度优势分布与关键工程诊断
+
+| 梯度 | `Hunyuan3D-2mv` (4V) | `Hi3DGen` (MIT) | `VGGT-1B` (12V) | `TRELLIS.2-4B` (MIT) |
+|---|---:|---:|---:|---:|
+| **Tier A 基础几何 (`R01–R04`)** | 74.79 | **79.56** | 57.09 | 77.27 |
+| **Tier B 硬表面 (`R05–R08`)** | 63.88 | **64.03** | 60.43 | 54.07 |
+| **Tier C 高亏格薄壳 (`R09–R11`)** | 68.27 | 67.64 | **73.92** | 62.44 |
+| **Tier D 有机雕刻 (`R12–R14`)** | **74.45** | 70.79 | 68.60 | 53.17 |
+| **Tier E 人体与五指 (`R15–R21`)** | **91.12** | 82.10 | 84.21 | 79.46 |
+| **Tier F 对抗薄框 (`R22–R24`)** | **73.45** | 70.07 | 66.61 | 64.17 |
+
+1. **多视角真 4 视角根治背面幻觉与菲涅尔环**：`Hunyuan3D-2mv` 在 `R15/R16` 写实人体达 `95.2 / 95.3`、`R18` 五指手部达 `89.8 (1.4 mm)`、`R21` 骨架达 `84.8 (7.3 mm)`、`R23` 太阳镜达 `76.4 (1.4 mm)`，彻底消除单视角模型的背面飘移和同心环振铃。
+2. **MIT 协议单视角新标杆**：`ByteDance Hi3DGen` 相比 Gen-1 MIT 模型 `TRELLIS v1`（`70.95 / 12.49 mm`）提分 **`+2.99`**、Chamfer 暴降 **`-33.8%`**，且 `R23` 太阳镜取得全场最高 **`IoU = 0.81 (1.5 mm)`**，推理耗时仅 **`4.8s`**。
+3. **`TRELLIS.2-4B` 部署三大工程避坑（实测定位）**：
+   - 严禁使用 `SPARSE_CONV_BACKEND=spconv`（会静默破坏 `shape_dec_next_dc` 退化为残片，得分仅 `47.22`），必须编译官方 **`FlexGEMM`**（CUDA 13 宿主机需补丁 `-std=c++20`）；
+   - `TRELLIS.2-4B` 在 9/24 资产上实际取得**全场最低 Chamfer**（`R04 0.1 mm`、`R24 2.6 mm / IoU 0.79`、`R15 5.6 mm / IoU 0.82`、`R16 4.3 mm`），但缺失官方 `CuMesh` 时直接用 Open3D 对百万面 O-Voxel 双重轮廓网格 QEM 简化会触发跨壳面绕序翻转、压低法线一致性；生产部署务必补齐 `CuMesh`；
+   - `transformers 5.26` 对 `DINOv3-L` RoPE 接口改名后的 `hidden_states[-1]` 回退会在复杂多部件物体（`R08/R13/R14`）引起条件特征衰减，建议锁定 `TRELLIS.2` 官方依赖栈。
+4. **`VGGT-1B` 特征匹配边界**：纯无纹理对称体素（`R01/R02`）会因缺乏视觉对应而匹配退化；在其余 22 个真实复杂物体上其零幻觉几何优势极为突出（`R08 4.6 mm`、`R13 3.5 mm`、`R14 7.4 mm`、`R18 1.3 mm`、`R22 3.2 mm`）。

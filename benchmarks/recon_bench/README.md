@@ -38,7 +38,22 @@ Large GT `.glb`/`.fmesh.bin`, rendered PNG views, and orbit MP4 videos are archi
 | **Daily GPU Smoke (6 core assets)** | Daily `03:30 CST` (Colab T4/L4) | `python3 scripts/run_recon_bench_nightly_gpu.py --suite nightly-6 --renderer fulgur --json` | `0` / `20` / `30` / `40` / `60` |
 | **Sunday Full GPU Ablation (24 assets)** | Sunday `05:00 CST` (Colab L4/A100) | `python3 scripts/run_recon_bench_nightly_gpu.py --suite weekly-all --renderer fulgur --json` | `0` / `20` / `30` / `40` / `60` |
 
-## Reference 4-Model Leaderboard (NVIDIA L4, Real High-Res 24-Asset `v1.1.0`, 384 Evaluations)
+## Reference Leaderboards (Real High-Res 24-Asset `v1.1.0`, 384 Evaluations Each)
+
+### Gen-2 Next-Gen SOTA 4-Model Showdown (NVIDIA A100-40GB, PR #385 Bidirectional `Sim(3)`)
+
+Verified on Google Colab NVIDIA A100-SXM4-40GB across the same 24 real high-precision (`gt_hires_v2`) assets (`gdrive:dervgen/work/recon_bench_runs/reconbench_v3_sota_4model_20261207_030946`):
+
+| Model | Input / License | Best Recipe | Raw | Best (`ΔRaw`) | Sim(3) Chamfer | F@1% | 3D IoU | Manifold | Tier-E Humanoid | A100 Speed / VRAM |
+|---|---|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| **Tencent `Hunyuan3D-2mv-Turbo`** | **4-View** / Non-Comm | `post_meshopt_game` | 75.25 | **76.71** (`+1.46`) | **6.81 mm** | **0.787** | **0.715** (`0.720` raw) | **100.0%** | **91.12** | `6.0s` / `5.4 GB` |
+| **ByteDance `Hi3DGen` (MIT #1)** | 1-View Normal-Bridged / **MIT** | `post_meshopt_game` | 69.34 | **73.94** (`+4.60`) | **8.27 mm** (`8.16` full) | 0.731 (`0.748` full) | 0.659 (`0.668` pre) | **100.0%** | 82.10 | **`4.8s`** / `14.1 GB` |
+| **Meta / Oxford `VGGT-1B`** | **12-View Feed-Forward** / VGGT | `post_meshopt_game` | 66.28 | **70.29** (`+4.01`) | 22.45 mm* | 0.703 (`0.727` raw) | 0.598 (`0.617` raw) | 95.8% | 84.21 | `6.8s` / `9.6 GB` |
+| **Microsoft `TRELLIS.2-4B` (`FlexGEMM`)** | 1-View 4B O-Voxel / **MIT** | `pre_classical` | 61.15 | **67.54** (`+6.39`) | 10.29 mm (`9.09` full) | 0.713 (`0.729` full) | 0.629 (`0.642` full) | **100.0%** | 79.46 | `9.1s` / **`3.0 GB`** |
+
+> \* `VGGT-1B` degrades only on textureless symmetric primitives (`R01` 145 mm / `R02` 211 mm); on the other 22 real assets mean Chamfer is `<8 mm` and Tier-C High-Genus leads at **`73.92`**. `TRELLIS.2-4B` achieves #1 Chamfer on 9/24 assets (e.g., `R04 0.1 mm`, `R24 2.6 mm`, `R15 5.6 mm`), but requires `CuMesh` GPU remeshing (not Open3D QEM) to preserve O-Voxel normal winding consistency.
+
+### Gen-1 Baseline 4-Model Leaderboard (NVIDIA L4, Real High-Res 24-Asset `v1.1.0`, 384 Evaluations)
 
 Full 24-asset real high-precision (`gt_hires_v2`, 3K–22K tris each) × 4-model × 4-recipe ablation verified on Google Colab NVIDIA L4 (`0/24` border clipping, `20.2°` min novel-view separation, `2.13 CU` total):
 
