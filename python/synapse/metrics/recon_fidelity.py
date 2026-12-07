@@ -764,10 +764,7 @@ def _analyze_mesh_topology_fast(
     bbox_span = np.max(v, axis=0) - np.min(v, axis=0)
     bbox_diag = float(np.linalg.norm(bbox_span))
     export_contract_ok = (
-        n_verts >= 3
-        and n_faces >= 1
-        and bbox_diag > 1e-6
-        and float(np.mean(degen_mask)) < 0.99
+        n_verts >= 3 and n_faces >= 1 and bbox_diag > 1e-6 and float(np.mean(degen_mask)) < 0.99
     )
 
     res: dict[str, float] = {

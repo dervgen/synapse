@@ -363,7 +363,9 @@ def align_mesh_to_gt(
     for deg in (45.0, 135.0, 225.0, 315.0):
         rad = math.radians(deg)
         c_a, s_a = math.cos(rad), math.sin(rad)
-        cand_rots.append(np.array([[c_a, 0.0, s_a], [0.0, 1.0, 0.0], [-s_a, 0.0, c_a]], dtype=np.float64))
+        cand_rots.append(
+            np.array([[c_a, 0.0, s_a], [0.0, 1.0, 0.0], [-s_a, 0.0, c_a]], dtype=np.float64)
+        )
     _, _, vt_p = np.linalg.svd(p_c, full_matrices=False)
     _, _, vt_g = np.linalg.svd(g_c, full_matrices=False)
     u_p = vt_p.T

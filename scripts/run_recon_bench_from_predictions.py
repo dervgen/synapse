@@ -25,7 +25,6 @@ from pathlib import Path
 from typing import Any
 
 import numpy as np
-
 from synapse.bench.recon_runner import (
     ReconBenchRunConfig,
     run_recon_bench,

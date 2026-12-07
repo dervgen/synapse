@@ -214,8 +214,7 @@ def _render_tier_comparison_table(best_per_model: Sequence[ReconBenchScorecard])
                 cells.append(f"<td>{v:.2f}</td>")
         rows.append(f"<tr><td>{html.escape(tier)}</td>{''.join(cells)}</tr>")
     return (
-        f"<table><thead><tr><th>Tier</th>{hdr}</tr></thead>"
-        f"<tbody>{''.join(rows)}</tbody></table>"
+        f"<table><thead><tr><th>Tier</th>{hdr}</tr></thead><tbody>{''.join(rows)}</tbody></table>"
     )
 
 
@@ -236,9 +235,7 @@ def _render_thumbnails_section(scorecard: ReconBenchScorecard) -> str:
         if imgs:
             warn_badge = ""
             if out.failure_category:
-                warn_badge = (
-                    f' <span class="badge-down">{html.escape(out.failure_category)}</span>'
-                )
+                warn_badge = f' <span class="badge-down">{html.escape(out.failure_category)}</span>'
             elif out.alignment_warning:
                 warn_badge = ' <span class="badge-down">alignment_warning</span>'
             cards.append(
@@ -284,9 +281,7 @@ def render_recon_bench_html(
     best_list = list(best_by_model.values())
 
     primary = scorecards[0]
-    radar_overlays = [
-        (f"{sc.model_id} ({sc.recipe_id})", sc.pillar_scores) for sc in best_list
-    ]
+    radar_overlays = [(f"{sc.model_id} ({sc.recipe_id})", sc.pillar_scores) for sc in best_list]
     radar_svg = _render_radar_svg(primary.pillar_scores, overlays=radar_overlays)
     trend_svg = _render_trend_svg(history or [])
     ablation_tbl = _render_ablation_table(scorecards)

@@ -5,7 +5,6 @@ from __future__ import annotations
 from pathlib import Path
 
 import numpy as np
-
 from synapse.bench.recon_bench import AssetEvalOutcome, ReconBenchScorecard
 from synapse.bench.recon_report import render_recon_bench_html
 from synapse.bench.recon_runner import run_recon_preflight_smoke
@@ -107,11 +106,15 @@ def test_p1_symmetric_alignment_resists_180deg_pedestal_flip() -> None:
     gt_v, gt_f = _make_pedestal_helmet_mesh()
     # Rotate by 180 deg around X (upside-down) + 45 deg around Y + 2.2x arbitrary scale + shift
     ang = np.deg2rad(45.0)
-    r_y = np.array([[np.cos(ang), 0.0, np.sin(ang)], [0.0, 1.0, 0.0], [-np.sin(ang), 0.0, np.cos(ang)]])
+    r_y = np.array(
+        [[np.cos(ang), 0.0, np.sin(ang)], [0.0, 1.0, 0.0], [-np.sin(ang), 0.0, np.cos(ang)]]
+    )
     r_x = np.array([[1.0, 0.0, 0.0], [0.0, -1.0, 0.0], [0.0, 0.0, -1.0]])
     pred_v = (2.2 * (gt_v @ (r_y @ r_x).T) + np.array([0.5, -0.3, 0.2])).astype(np.float32)
 
-    aln = align_mesh_to_gt(pred_v, gt_f, gt_v, gt_f, n_samples=1024, top_k_starts=8, max_icp_iters=30)
+    aln = align_mesh_to_gt(
+        pred_v, gt_f, gt_v, gt_f, n_samples=1024, top_k_starts=8, max_icp_iters=30
+    )
     assert aln.sim3_chamfer_m * 1000.0 < 3.0
     assert aln.alignment_warning is None
 
