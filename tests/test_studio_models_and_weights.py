@@ -41,9 +41,9 @@ class TestStudioModelsAndWeights(unittest.TestCase):
             "decloth",
         }
         assert legacy.issubset(set(SERVING_SERVICES))
-        assert len(STUDIO_MODEL_PROFILES) == 10
+        assert len(STUDIO_MODEL_PROFILES) == 14
         families = {p.family for p in STUDIO_MODEL_PROFILES.values()}
-        assert len(families) == 9
+        assert len(families) == 13
 
     def test_neg099_01_rejects_scalar_stub_and_zero_weights(self) -> None:
         adp = get_adapter("trellis2")
@@ -114,7 +114,7 @@ class TestStudioModelsAndWeights(unittest.TestCase):
             try:
                 with urllib.request.urlopen(f"http://127.0.0.1:{port}/v1/models", timeout=5) as r:
                     data = json.loads(r.read().decode("utf-8"))
-                    assert data["count"] == 15
+                    assert data["count"] == 19
                     model_ids = {m["model_id"] for m in data["models"]}
                     assert set(STUDIO_MODEL_PROFILES.keys()).issubset(model_ids)
                     assert "segformer_face_parsing" in model_ids

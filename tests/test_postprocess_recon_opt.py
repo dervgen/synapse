@@ -92,7 +92,7 @@ class _FakeAetherGeoBackend:
 def test_recipes_match_all_10_studio_model_profiles_exactly() -> None:
     """R100-F06: All 10 STUDIO_MODEL_PROFILES are routed explicitly (7 mesh_opt + 3 bypass)."""
     assert set(STUDIO_MESH_OPT_RECIPES.keys()) == set(STUDIO_MODEL_PROFILES.keys())
-    assert len(STUDIO_MESH_OPT_RECIPES) == 10
+    assert len(STUDIO_MESH_OPT_RECIPES) == 14
     assert "hunyuan3d_mv" not in STUDIO_MESH_OPT_RECIPES
 
     mesh_models = {k for k, v in STUDIO_MESH_OPT_RECIPES.items() if v.route == "mesh_opt"}
@@ -112,6 +112,10 @@ def test_recipes_match_all_10_studio_model_profiles_exactly() -> None:
         "flux": "bypass_2d",
         "mv_adapter_iclight": "bypass_texture",
         "unirig": "bypass_rig",
+        "wan4_open": "bypass_video",
+        "diffusion_renderer": "bypass_intrinsic",
+        "gvhmr_motion": "bypass_mocap",
+        "vdm_upscaler_8k": "bypass_upscale",
     }
 
 
