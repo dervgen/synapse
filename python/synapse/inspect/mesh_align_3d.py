@@ -364,8 +364,11 @@ def align_mesh_to_gt(
         scored.append((0.5 * (d_ab + d_ba), rot))
     scored.sort(key=lambda item: item[0])
 
-    # Multi-start Sim(3) ICP from top-K candidates
+    # Multi-start Sim(3) ICP from top-K candidates, ranked by FULL bidirectional Chamfer
+    # (prevents one-sided pred->gt trimming from rewarding upside-down or scale-collapsed fits
+    # on vertically asymmetric assets such as pedestals/helmets).
     best_sim3: tuple[float, np.ndarray, np.ndarray, float, bool] | None = None
+    best_bidir_err = float("inf")
     for _, r0 in scored[: max(top_k_starts, 1)]:
         t0 = g_mu - init_scale * (r0 @ p_mu)
         cand = _run_trimmed_icp(
@@ -378,8 +381,15 @@ def align_mesh_to_gt(
             max_iters=max_icp_iters,
             trim_ratio=trim_ratio,
         )
-        if best_sim3 is None or cand[3] < best_sim3[3]:
+        c_s, c_r, c_t, _, _ = cand
+        cand_pts = c_s * (p_pts @ c_r.T) + c_t
+        bidir_err = 0.5 * (
+            float(np.mean(_nearest_neighbor_distances(cand_pts, g_pts)))
+            + float(np.mean(_nearest_neighbor_distances(g_pts, cand_pts)))
+        )
+        if best_sim3 is None or bidir_err < best_bidir_err:
             best_sim3 = cand
+            best_bidir_err = bidir_err
 
     assert best_sim3 is not None
     sim_s, sim_r, sim_t, sim_err, sim_conv = best_sim3

@@ -56,3 +56,24 @@ def test_procedural_only_fetcher_stages_verified_meshes_with_simhash(tmp_path: P
         )
         == []
     )
+
+
+def test_source_root_stages_external_meshes_without_procedural_overwrite(tmp_path: Path) -> None:
+    catalog_path = REPO_ROOT / "benchmarks" / "recon_bench" / "gt_asset_catalog.json"
+    manifest = ReconBenchManifest.from_json(catalog_path)
+    src_dir = tmp_path / "src_hires"
+    src_dir.mkdir()
+    marker = "# sentinel high-res real mesh\nv 0 0 0\nv 1 0 0\nv 0 1 0\nf 1 2 3\n"
+    for a in manifest.assets:
+        p = src_dir / a.gt_mesh_relpath
+        p.parent.mkdir(parents=True, exist_ok=True)
+        p.write_text(marker, encoding="utf-8")
+
+    out_dir = tmp_path / "staged"
+    staged = stage_recon_bench_assets(
+        catalog_path, out_dir, procedural_only=False, source_root=src_dir
+    )
+    assert len(staged.assets) == 24
+    for a in staged.assets:
+        content = (out_dir / a.gt_mesh_relpath).read_text(encoding="utf-8")
+        assert content.startswith("# sentinel high-res real mesh")

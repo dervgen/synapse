@@ -1,6 +1,6 @@
 {
-  "version": "1.0.0",
-  "drive_root": "gdrive:dervgen/data/benchmarks/recon_bench_v1",
+  "version": "1.1.0",
+  "drive_root": "gdrive:dervgen/data/benchmarks/recon_bench_v1/gt_hires_v2",
   "default_renderer": "fulgur",
   "default_shading": "clay_matte",
   "asset_count": 24,
@@ -23,19 +23,19 @@
       "tags": [
         "primitive",
         "hard_edge",
-        "sharp_90"
+        "chamfer_bevel"
       ],
       "license_spdx": "Apache-2.0",
       "topology_policy": "strict",
       "gt_mesh_relpath": "gt/R01_chamfer_cube.obj",
-      "gt_mesh_sha256": "",
+      "gt_mesh_sha256": "48bece823a7c391ea965352d55d317ca92778631e0824f54a37f4d99ca7c5ecf",
       "views_dir_relpath": "views/R01/rig_8v_studio",
       "eval_views_dir_relpath": "views_eval/R01",
       "camera_rig_relpath": "gt/R01_camera_rig.json",
       "orbit_video_relpath": "",
       "orbit_video_sha256": "",
       "replay_mesh_relpath": "replay/R01_replay.npz",
-      "simhash64": 0,
+      "simhash64": 17800485079269224454,
       "is_humanoid": false,
       "anatomy_rois": {},
       "commercial_allowed": true
@@ -62,174 +62,24 @@
       "license_spdx": "Apache-2.0",
       "topology_policy": "strict",
       "gt_mesh_relpath": "gt/R02_torus_genus1.obj",
-      "gt_mesh_sha256": "",
+      "gt_mesh_sha256": "b480a43ec3aaa64dba34f043587b29aceaf92c7a7f1d8a3468ce75b879ffd6e8",
       "views_dir_relpath": "views/R02/rig_8v_studio",
       "eval_views_dir_relpath": "views_eval/R02",
       "camera_rig_relpath": "gt/R02_camera_rig.json",
       "orbit_video_relpath": "",
       "orbit_video_sha256": "",
       "replay_mesh_relpath": "replay/R02_replay.npz",
-      "simhash64": 0,
+      "simhash64": 8870004798175689890,
       "is_humanoid": false,
       "anatomy_rois": {},
       "commercial_allowed": true
     },
     {
       "asset_id": "R03",
-      "name": "boolean_step_block",
+      "name": "utah_teapot",
       "tier": "tier_a_primitives",
-      "source_kind": "procedural",
-      "procedural_recipe": "boolean_step_block",
-      "default_camera_rig": "rig_8v_studio",
-      "metric_height_m": 1.0,
-      "is_symmetric_x": false,
-      "suites": [
-        "cpu-replay",
-        "gpu-weekly-all"
-      ],
-      "tags": [
-        "primitive",
-        "asymmetric",
-        "boolean_concave"
-      ],
-      "license_spdx": "Apache-2.0",
-      "topology_policy": "strict",
-      "gt_mesh_relpath": "gt/R03_boolean_step_block.obj",
-      "gt_mesh_sha256": "",
-      "views_dir_relpath": "views/R03/rig_8v_studio",
-      "eval_views_dir_relpath": "views_eval/R03",
-      "camera_rig_relpath": "gt/R03_camera_rig.json",
-      "orbit_video_relpath": "",
-      "orbit_video_sha256": "",
-      "replay_mesh_relpath": "replay/R03_replay.npz",
-      "simhash64": 0,
-      "is_humanoid": false,
-      "anatomy_rois": {},
-      "commercial_allowed": true
-    },
-    {
-      "asset_id": "R04",
-      "name": "humanoid_53_proxy",
-      "tier": "tier_a_primitives",
-      "source_kind": "procedural",
-      "procedural_recipe": "humanoid_53",
-      "default_camera_rig": "rig_8v_studio",
-      "metric_height_m": 1.75,
-      "is_humanoid": true,
-      "is_symmetric_x": true,
-      "anatomy_rois": {
-        "head": [
-          [
-            -0.22,
-            1.44,
-            -0.22
-          ],
-          [
-            0.22,
-            1.75,
-            0.22
-          ]
-        ],
-        "left_hand": [
-          [
-            0.45,
-            0.72,
-            -0.2
-          ],
-          [
-            0.92,
-            1.4,
-            0.2
-          ]
-        ],
-        "right_hand": [
-          [
-            -0.92,
-            0.72,
-            -0.2
-          ],
-          [
-            -0.45,
-            1.4,
-            0.2
-          ]
-        ],
-        "feet": [
-          [
-            -0.35,
-            0.0,
-            -0.25
-          ],
-          [
-            0.35,
-            0.2,
-            0.25
-          ]
-        ]
-      },
-      "suites": [
-        "fast",
-        "cpu-replay",
-        "gpu-weekly-all"
-      ],
-      "tags": [
-        "humanoid",
-        "articulated",
-        "procedural_gt"
-      ],
-      "license_spdx": "Apache-2.0",
-      "topology_policy": "strict",
-      "gt_mesh_relpath": "gt/R04_humanoid_53_proxy.obj",
-      "gt_mesh_sha256": "",
-      "views_dir_relpath": "views/R04/rig_8v_studio",
-      "eval_views_dir_relpath": "views_eval/R04",
-      "camera_rig_relpath": "gt/R04_camera_rig.json",
-      "orbit_video_relpath": "",
-      "orbit_video_sha256": "",
-      "replay_mesh_relpath": "replay/R04_replay.npz",
-      "simhash64": 0,
-      "commercial_allowed": true
-    },
-    {
-      "asset_id": "R05",
-      "name": "ceramic_mug_handle",
-      "tier": "tier_b_hardsurface",
       "source_kind": "open_3d_catalog",
-      "procedural_recipe": "torus_genus1",
-      "default_camera_rig": "rig_8v_studio",
-      "metric_height_m": 0.25,
-      "is_symmetric_x": false,
-      "suites": [
-        "cpu-replay",
-        "gpu-nightly",
-        "gpu-weekly-all"
-      ],
-      "tags": [
-        "hardsurface",
-        "handle_cavity",
-        "gso"
-      ],
-      "license_spdx": "CC-BY-4.0",
-      "topology_policy": "strict",
-      "gt_mesh_relpath": "gt/R05_ceramic_mug_handle.obj",
-      "gt_mesh_sha256": "",
-      "views_dir_relpath": "views/R05/rig_8v_studio",
-      "eval_views_dir_relpath": "views_eval/R05",
-      "camera_rig_relpath": "gt/R05_camera_rig.json",
-      "orbit_video_relpath": "",
-      "orbit_video_sha256": "",
-      "replay_mesh_relpath": "replay/R05_replay.npz",
-      "simhash64": 0,
-      "is_humanoid": false,
-      "anatomy_rois": {},
-      "commercial_allowed": true
-    },
-    {
-      "asset_id": "R06",
-      "name": "vintage_camera_gear",
-      "tier": "tier_b_hardsurface",
-      "source_kind": "open_3d_catalog",
-      "procedural_recipe": "boolean_step_block",
+      "procedural_recipe": "chamfer_cube",
       "default_camera_rig": "rig_8v_studio",
       "metric_height_m": 0.35,
       "is_symmetric_x": false,
@@ -238,33 +88,134 @@
         "gpu-weekly-all"
       ],
       "tags": [
-        "hardsurface",
-        "fine_mechanical",
-        "polyhaven"
+        "primitive",
+        "classic_cg",
+        "utah_teapot",
+        "handle_spout"
       ],
       "license_spdx": "CC0-1.0",
       "topology_policy": "strict",
-      "gt_mesh_relpath": "gt/R06_vintage_camera_gear.obj",
-      "gt_mesh_sha256": "",
+      "gt_mesh_relpath": "gt/R03_utah_teapot.obj",
+      "gt_mesh_sha256": "c651b2d225658d9575633f1400bcbde56f50f54785acc415995af4c0980687e1",
+      "views_dir_relpath": "views/R03/rig_8v_studio",
+      "eval_views_dir_relpath": "views_eval/R03",
+      "camera_rig_relpath": "gt/R03_camera_rig.json",
+      "orbit_video_relpath": "",
+      "orbit_video_sha256": "",
+      "replay_mesh_relpath": "replay/R03_replay.npz",
+      "simhash64": 17440197111233622022,
+      "is_humanoid": false,
+      "anatomy_rois": {},
+      "commercial_allowed": true
+    },
+    {
+      "asset_id": "R04",
+      "name": "stanford_bunny",
+      "tier": "tier_a_primitives",
+      "source_kind": "open_3d_catalog",
+      "procedural_recipe": "parity_hero_bust",
+      "default_camera_rig": "rig_8v_studio",
+      "metric_height_m": 0.4,
+      "is_symmetric_x": false,
+      "suites": [
+        "cpu-replay",
+        "gpu-weekly-all"
+      ],
+      "tags": [
+        "primitive",
+        "classic_scan",
+        "stanford_bunny",
+        "open3d"
+      ],
+      "license_spdx": "MIT",
+      "topology_policy": "strict",
+      "gt_mesh_relpath": "gt/R04_stanford_bunny.obj",
+      "gt_mesh_sha256": "2ab63ceb8bf40f9cabefbfa875be43282d4389f5f230596268fa1bea48944bc7",
+      "views_dir_relpath": "views/R04/rig_8v_studio",
+      "eval_views_dir_relpath": "views_eval/R04",
+      "camera_rig_relpath": "gt/R04_camera_rig.json",
+      "orbit_video_relpath": "",
+      "orbit_video_sha256": "",
+      "replay_mesh_relpath": "replay/R04_replay.npz",
+      "simhash64": 18089840804565596194,
+      "is_humanoid": false,
+      "anatomy_rois": {},
+      "commercial_allowed": true
+    },
+    {
+      "asset_id": "R05",
+      "name": "damaged_helmet",
+      "tier": "tier_b_hardsurface",
+      "source_kind": "open_3d_catalog",
+      "procedural_recipe": "parity_hero_bust",
+      "default_camera_rig": "rig_8v_studio",
+      "metric_height_m": 0.32,
+      "is_symmetric_x": true,
+      "suites": [
+        "cpu-replay",
+        "gpu-weekly-all"
+      ],
+      "tags": [
+        "hardsurface",
+        "khronos_gltf",
+        "visor_detail"
+      ],
+      "license_spdx": "CC-BY-4.0",
+      "topology_policy": "strict",
+      "gt_mesh_relpath": "gt/R05_damaged_helmet.obj",
+      "gt_mesh_sha256": "ea3259547ccee606eaaa5e126c8934f18f0bcca8d6c8473ef5e29c645144794e",
+      "views_dir_relpath": "views/R05/rig_8v_studio",
+      "eval_views_dir_relpath": "views_eval/R05",
+      "camera_rig_relpath": "gt/R05_camera_rig.json",
+      "orbit_video_relpath": "",
+      "orbit_video_sha256": "",
+      "replay_mesh_relpath": "replay/R05_replay.npz",
+      "simhash64": 17512395440603772930,
+      "is_humanoid": false,
+      "anatomy_rois": {},
+      "commercial_allowed": true
+    },
+    {
+      "asset_id": "R06",
+      "name": "antique_camera",
+      "tier": "tier_b_hardsurface",
+      "source_kind": "open_3d_catalog",
+      "procedural_recipe": "boolean_step_block",
+      "default_camera_rig": "rig_8v_studio",
+      "metric_height_m": 0.3,
+      "is_symmetric_x": false,
+      "suites": [
+        "cpu-replay",
+        "gpu-weekly-all"
+      ],
+      "tags": [
+        "hardsurface",
+        "khronos_gltf",
+        "tripod_slender_legs"
+      ],
+      "license_spdx": "CC-BY-4.0",
+      "topology_policy": "strict",
+      "gt_mesh_relpath": "gt/R06_antique_camera.obj",
+      "gt_mesh_sha256": "737851f21fafe8a660bb60c41f95eeeabc3cdf55d81e580ea1a70e75d11da883",
       "views_dir_relpath": "views/R06/rig_8v_studio",
       "eval_views_dir_relpath": "views_eval/R06",
       "camera_rig_relpath": "gt/R06_camera_rig.json",
       "orbit_video_relpath": "",
       "orbit_video_sha256": "",
       "replay_mesh_relpath": "replay/R06_replay.npz",
-      "simhash64": 0,
+      "simhash64": 18017782935380278434,
       "is_humanoid": false,
       "anatomy_rois": {},
       "commercial_allowed": true
     },
     {
       "asset_id": "R07",
-      "name": "wood_chair_negative_space",
+      "name": "sheen_chair",
       "tier": "tier_b_hardsurface",
       "source_kind": "open_3d_catalog",
       "procedural_recipe": "boolean_step_block",
       "default_camera_rig": "rig_12v_multielev",
-      "metric_height_m": 0.95,
+      "metric_height_m": 0.9,
       "is_symmetric_x": true,
       "suites": [
         "cpu-replay",
@@ -272,66 +223,100 @@
       ],
       "tags": [
         "hardsurface",
-        "thin_legs",
-        "negative_space"
+        "khronos_gltf",
+        "furniture_legs"
       ],
-      "license_spdx": "CC0-1.0",
+      "license_spdx": "CC-BY-4.0",
       "topology_policy": "strict",
-      "gt_mesh_relpath": "gt/R07_wood_chair_negative_space.obj",
-      "gt_mesh_sha256": "",
+      "gt_mesh_relpath": "gt/R07_sheen_chair.obj",
+      "gt_mesh_sha256": "e2d85e5b6bc1544dcc93a5a02a5879fd17b49488bae95669b729dc03a0b01937",
       "views_dir_relpath": "views/R07/rig_12v_multielev",
       "eval_views_dir_relpath": "views_eval/R07",
       "camera_rig_relpath": "gt/R07_camera_rig.json",
       "orbit_video_relpath": "",
       "orbit_video_sha256": "",
       "replay_mesh_relpath": "replay/R07_replay.npz",
-      "simhash64": 0,
+      "simhash64": 18017800802443180066,
       "is_humanoid": false,
       "anatomy_rois": {},
       "commercial_allowed": true
     },
     {
       "asset_id": "R08",
-      "name": "sci_fi_helmet_hardedge",
+      "name": "flight_helmet",
       "tier": "tier_b_hardsurface",
       "source_kind": "open_3d_catalog",
       "procedural_recipe": "parity_hero_bust",
       "default_camera_rig": "rig_8v_studio",
-      "metric_height_m": 0.38,
+      "metric_height_m": 0.36,
       "is_symmetric_x": true,
       "suites": [
         "cpu-replay",
+        "gpu-nightly",
         "gpu-weekly-all"
       ],
       "tags": [
         "hardsurface",
-        "smooth_plus_crease",
-        "abc_mit"
+        "khronos_gltf",
+        "multi_part_hose_goggles"
       ],
-      "license_spdx": "MIT",
+      "license_spdx": "CC0-1.0",
       "topology_policy": "strict",
-      "gt_mesh_relpath": "gt/R08_sci_fi_helmet_hardedge.obj",
-      "gt_mesh_sha256": "",
+      "gt_mesh_relpath": "gt/R08_flight_helmet.obj",
+      "gt_mesh_sha256": "7a465d227d348d71716caf3d3a3c5503f0327bcbd5b4dd0a8338a488957467c2",
       "views_dir_relpath": "views/R08/rig_8v_studio",
       "eval_views_dir_relpath": "views_eval/R08",
       "camera_rig_relpath": "gt/R08_camera_rig.json",
       "orbit_video_relpath": "",
       "orbit_video_sha256": "",
       "replay_mesh_relpath": "replay/R08_replay.npz",
-      "simhash64": 0,
+      "simhash64": 18017782936454020258,
       "is_humanoid": false,
       "anatomy_rois": {},
       "commercial_allowed": true
     },
     {
       "asset_id": "R09",
-      "name": "potted_broadleaf_open",
+      "name": "potted_plant_open",
       "tier": "tier_c_thin_and_topo",
       "source_kind": "open_3d_catalog",
-      "topology_policy": "open_surface_allowed",
-      "procedural_recipe": "open_leaf_patch",
+      "procedural_recipe": "open_garment_shell",
       "default_camera_rig": "rig_12v_multielev",
-      "metric_height_m": 0.75,
+      "metric_height_m": 0.65,
+      "is_symmetric_x": false,
+      "suites": [
+        "cpu-replay",
+        "gpu-weekly-all"
+      ],
+      "tags": [
+        "thin_shell",
+        "open_surface",
+        "khronos_gltf",
+        "foliage"
+      ],
+      "license_spdx": "CC0-1.0",
+      "topology_policy": "open_surface_allowed",
+      "gt_mesh_relpath": "gt/R09_potted_plant_open.obj",
+      "gt_mesh_sha256": "b034b76d018abd39cb6c09112b18c6e572244d242341c137901fe899777f1e6e",
+      "views_dir_relpath": "views/R09/rig_12v_multielev",
+      "eval_views_dir_relpath": "views_eval/R09",
+      "camera_rig_relpath": "gt/R09_camera_rig.json",
+      "orbit_video_relpath": "",
+      "orbit_video_sha256": "",
+      "replay_mesh_relpath": "replay/R09_replay.npz",
+      "simhash64": 13406098293489875170,
+      "is_humanoid": false,
+      "anatomy_rois": {},
+      "commercial_allowed": true
+    },
+    {
+      "asset_id": "R10",
+      "name": "lantern_cage_high_genus",
+      "tier": "tier_c_thin_and_topo",
+      "source_kind": "open_3d_catalog",
+      "procedural_recipe": "torus_genus1",
+      "default_camera_rig": "rig_12v_multielev",
+      "metric_height_m": 0.55,
       "is_symmetric_x": false,
       "suites": [
         "cpu-replay",
@@ -339,31 +324,32 @@
         "gpu-weekly-all"
       ],
       "tags": [
-        "foliage",
-        "open_surface",
-        "thin_shell"
+        "high_genus",
+        "khronos_gltf",
+        "hollow_cage"
       ],
       "license_spdx": "CC0-1.0",
-      "gt_mesh_relpath": "gt/R09_potted_broadleaf_open.obj",
-      "gt_mesh_sha256": "",
-      "views_dir_relpath": "views/R09/rig_12v_multielev",
-      "eval_views_dir_relpath": "views_eval/R09",
-      "camera_rig_relpath": "gt/R09_camera_rig.json",
+      "topology_policy": "strict",
+      "gt_mesh_relpath": "gt/R10_lantern_cage_high_genus.obj",
+      "gt_mesh_sha256": "c55636d5909fe6af4af8bbd926386c24d94e22ed6681a1ffa91b3460f5a83216",
+      "views_dir_relpath": "views/R10/rig_12v_multielev",
+      "eval_views_dir_relpath": "views_eval/R10",
+      "camera_rig_relpath": "gt/R10_camera_rig.json",
       "orbit_video_relpath": "",
       "orbit_video_sha256": "",
-      "replay_mesh_relpath": "replay/R09_replay.npz",
-      "simhash64": 0,
+      "replay_mesh_relpath": "replay/R10_replay.npz",
+      "simhash64": 18022286535005550594,
       "is_humanoid": false,
       "anatomy_rois": {},
       "commercial_allowed": true
     },
     {
-      "asset_id": "R10",
-      "name": "lattice_lantern_high_genus",
+      "asset_id": "R11",
+      "name": "corset_thin_garment",
       "tier": "tier_c_thin_and_topo",
       "source_kind": "open_3d_catalog",
-      "procedural_recipe": "torus_genus1",
-      "default_camera_rig": "rig_12v_multielev",
+      "procedural_recipe": "open_garment_shell",
+      "default_camera_rig": "rig_8v_studio",
       "metric_height_m": 0.55,
       "is_symmetric_x": true,
       "suites": [
@@ -371,133 +357,34 @@
         "gpu-weekly-all"
       ],
       "tags": [
-        "high_genus",
-        "perforated",
-        "thin_struts"
-      ],
-      "license_spdx": "CC-BY-4.0",
-      "topology_policy": "strict",
-      "gt_mesh_relpath": "gt/R10_lattice_lantern_high_genus.obj",
-      "gt_mesh_sha256": "",
-      "views_dir_relpath": "views/R10/rig_12v_multielev",
-      "eval_views_dir_relpath": "views_eval/R10",
-      "camera_rig_relpath": "gt/R10_camera_rig.json",
-      "orbit_video_relpath": "",
-      "orbit_video_sha256": "",
-      "replay_mesh_relpath": "replay/R10_replay.npz",
-      "simhash64": 0,
-      "is_humanoid": false,
-      "anatomy_rois": {},
-      "commercial_allowed": true
-    },
-    {
-      "asset_id": "R11",
-      "name": "draped_cape_thin_cloth",
-      "tier": "tier_c_thin_and_topo",
-      "source_kind": "open_3d_catalog",
-      "topology_policy": "open_surface_allowed",
-      "procedural_recipe": "open_leaf_patch",
-      "default_camera_rig": "rig_12v_multielev",
-      "metric_height_m": 1.2,
-      "is_symmetric_x": true,
-      "suites": [
-        "cpu-replay",
-        "gpu-weekly-all"
-      ],
-      "tags": [
-        "cloth",
+        "thin_shell",
         "open_surface",
-        "deep_folds"
+        "khronos_gltf",
+        "garment"
       ],
       "license_spdx": "CC0-1.0",
-      "gt_mesh_relpath": "gt/R11_draped_cape_thin_cloth.obj",
-      "gt_mesh_sha256": "",
-      "views_dir_relpath": "views/R11/rig_12v_multielev",
+      "topology_policy": "open_surface_allowed",
+      "gt_mesh_relpath": "gt/R11_corset_thin_garment.obj",
+      "gt_mesh_sha256": "0a6edd47213dd3a13533d7ce0fb1a782315970c9f2935208677d9c7cf15938dc",
+      "views_dir_relpath": "views/R11/rig_8v_studio",
       "eval_views_dir_relpath": "views_eval/R11",
       "camera_rig_relpath": "gt/R11_camera_rig.json",
       "orbit_video_relpath": "",
       "orbit_video_sha256": "",
       "replay_mesh_relpath": "replay/R11_replay.npz",
-      "simhash64": 0,
+      "simhash64": 18089858397555898402,
       "is_humanoid": false,
       "anatomy_rois": {},
       "commercial_allowed": true
     },
     {
       "asset_id": "R12",
-      "name": "plaster_bust_sculpt",
+      "name": "barramundi_fish",
       "tier": "tier_d_organic_sculpt",
       "source_kind": "open_3d_catalog",
       "procedural_recipe": "parity_hero_bust",
       "default_camera_rig": "rig_8v_studio",
-      "metric_height_m": 0.65,
-      "is_symmetric_x": true,
-      "suites": [
-        "cpu-replay",
-        "gpu-nightly",
-        "gpu-weekly-all"
-      ],
-      "tags": [
-        "organic",
-        "high_freq_relief",
-        "sculpt"
-      ],
-      "license_spdx": "CC0-1.0",
-      "topology_policy": "strict",
-      "gt_mesh_relpath": "gt/R12_plaster_bust_sculpt.obj",
-      "gt_mesh_sha256": "",
-      "views_dir_relpath": "views/R12/rig_8v_studio",
-      "eval_views_dir_relpath": "views_eval/R12",
-      "camera_rig_relpath": "gt/R12_camera_rig.json",
-      "orbit_video_relpath": "",
-      "orbit_video_sha256": "",
-      "replay_mesh_relpath": "replay/R12_replay.npz",
-      "simhash64": 0,
-      "is_humanoid": false,
-      "anatomy_rois": {},
-      "commercial_allowed": true
-    },
-    {
-      "asset_id": "R13",
-      "name": "quadruped_fox_organic",
-      "tier": "tier_d_organic_sculpt",
-      "source_kind": "open_3d_catalog",
-      "procedural_recipe": "parity_hero_bust",
-      "default_camera_rig": "rig_12v_multielev",
-      "metric_height_m": 0.6,
-      "is_symmetric_x": true,
-      "suites": [
-        "cpu-replay",
-        "gpu-weekly-all"
-      ],
-      "tags": [
-        "organic",
-        "quadruped",
-        "ears_tail"
-      ],
-      "license_spdx": "CC-BY-4.0",
-      "topology_policy": "strict",
-      "gt_mesh_relpath": "gt/R13_quadruped_fox_organic.obj",
-      "gt_mesh_sha256": "",
-      "views_dir_relpath": "views/R13/rig_12v_multielev",
-      "eval_views_dir_relpath": "views_eval/R13",
-      "camera_rig_relpath": "gt/R13_camera_rig.json",
-      "orbit_video_relpath": "",
-      "orbit_video_sha256": "",
-      "replay_mesh_relpath": "replay/R13_replay.npz",
-      "simhash64": 0,
-      "is_humanoid": false,
-      "anatomy_rois": {},
-      "commercial_allowed": true
-    },
-    {
-      "asset_id": "R14",
-      "name": "dragon_statue_multi_limb",
-      "tier": "tier_d_organic_sculpt",
-      "source_kind": "open_3d_catalog",
-      "procedural_recipe": "spiral_nested_shell",
-      "default_camera_rig": "rig_12v_multielev",
-      "metric_height_m": 1.1,
+      "metric_height_m": 0.35,
       "is_symmetric_x": false,
       "suites": [
         "cpu-replay",
@@ -505,84 +392,103 @@
       ],
       "tags": [
         "organic",
-        "multi_limb",
-        "self_occlusion"
+        "khronos_gltf",
+        "fins"
+      ],
+      "license_spdx": "CC0-1.0",
+      "topology_policy": "strict",
+      "gt_mesh_relpath": "gt/R12_barramundi_fish.obj",
+      "gt_mesh_sha256": "46f0ebd3f2730c598554b0af29d090b7e6358f67f7323c4417a5ebf37953e590",
+      "views_dir_relpath": "views/R12/rig_8v_studio",
+      "eval_views_dir_relpath": "views_eval/R12",
+      "camera_rig_relpath": "gt/R12_camera_rig.json",
+      "orbit_video_relpath": "",
+      "orbit_video_sha256": "",
+      "replay_mesh_relpath": "replay/R12_replay.npz",
+      "simhash64": 13406097191830788322,
+      "is_humanoid": false,
+      "anatomy_rois": {},
+      "commercial_allowed": true
+    },
+    {
+      "asset_id": "R13",
+      "name": "stanford_armadillo",
+      "tier": "tier_d_organic_sculpt",
+      "source_kind": "open_3d_catalog",
+      "procedural_recipe": "parity_hero_bust",
+      "default_camera_rig": "rig_12v_multielev",
+      "metric_height_m": 0.65,
+      "is_symmetric_x": false,
+      "suites": [
+        "cpu-replay",
+        "gpu-weekly-all"
+      ],
+      "tags": [
+        "organic",
+        "classic_scan",
+        "stanford_armadillo",
+        "open3d",
+        "multi_limb"
       ],
       "license_spdx": "MIT",
       "topology_policy": "strict",
-      "gt_mesh_relpath": "gt/R14_dragon_statue_multi_limb.obj",
-      "gt_mesh_sha256": "",
+      "gt_mesh_relpath": "gt/R13_stanford_armadillo.obj",
+      "gt_mesh_sha256": "cccb3426448c1232857b529344df8fce5d8c8ce114c9b88489b4f961131d147d",
+      "views_dir_relpath": "views/R13/rig_12v_multielev",
+      "eval_views_dir_relpath": "views_eval/R13",
+      "camera_rig_relpath": "gt/R13_camera_rig.json",
+      "orbit_video_relpath": "",
+      "orbit_video_sha256": "",
+      "replay_mesh_relpath": "replay/R13_replay.npz",
+      "simhash64": 18017783210259232866,
+      "is_humanoid": false,
+      "anatomy_rois": {},
+      "commercial_allowed": true
+    },
+    {
+      "asset_id": "R14",
+      "name": "stanford_dragon_hires",
+      "tier": "tier_d_organic_sculpt",
+      "source_kind": "open_3d_catalog",
+      "procedural_recipe": "parity_hero_bust",
+      "default_camera_rig": "rig_12v_multielev",
+      "metric_height_m": 0.6,
+      "is_symmetric_x": false,
+      "suites": [
+        "cpu-replay",
+        "gpu-nightly",
+        "gpu-weekly-all"
+      ],
+      "tags": [
+        "organic",
+        "classic_scan",
+        "stanford_dragon",
+        "s_curve_high_detail"
+      ],
+      "license_spdx": "CC0-1.0",
+      "topology_policy": "strict",
+      "gt_mesh_relpath": "gt/R14_stanford_dragon_hires.obj",
+      "gt_mesh_sha256": "9bae1bb5c5f853ab8c01a789045e0f1e73fdcf45b8026381ebc971337dc4e5ca",
       "views_dir_relpath": "views/R14/rig_12v_multielev",
       "eval_views_dir_relpath": "views_eval/R14",
       "camera_rig_relpath": "gt/R14_camera_rig.json",
       "orbit_video_relpath": "",
       "orbit_video_sha256": "",
       "replay_mesh_relpath": "replay/R14_replay.npz",
-      "simhash64": 0,
+      "simhash64": 18017783210258184194,
       "is_humanoid": false,
       "anatomy_rois": {},
       "commercial_allowed": true
     },
     {
       "asset_id": "R15",
-      "name": "human_apose_mpfb2",
+      "name": "human_realistic_male",
       "tier": "tier_e_humanoid",
       "source_kind": "humanoid_rig",
       "procedural_recipe": "humanoid_53",
       "default_camera_rig": "rig_12v_multielev",
-      "metric_height_m": 1.75,
-      "is_humanoid": true,
+      "metric_height_m": 1.78,
       "is_symmetric_x": true,
-      "anatomy_rois": {
-        "head": [
-          [
-            -0.22,
-            1.44,
-            -0.22
-          ],
-          [
-            0.22,
-            1.75,
-            0.22
-          ]
-        ],
-        "left_hand": [
-          [
-            0.45,
-            0.72,
-            -0.2
-          ],
-          [
-            0.92,
-            1.4,
-            0.2
-          ]
-        ],
-        "right_hand": [
-          [
-            -0.92,
-            0.72,
-            -0.2
-          ],
-          [
-            -0.45,
-            1.4,
-            0.2
-          ]
-        ],
-        "feet": [
-          [
-            -0.35,
-            0.0,
-            -0.25
-          ],
-          [
-            0.35,
-            0.2,
-            0.25
-          ]
-        ]
-      },
       "suites": [
         "fast",
         "cpu-replay",
@@ -591,558 +497,613 @@
       ],
       "tags": [
         "humanoid",
-        "a_pose",
-        "mpfb2",
-        "proportion_baseline"
+        "blender_studio_cc0",
+        "realistic_male",
+        "full_body"
       ],
       "license_spdx": "CC0-1.0",
       "topology_policy": "strict",
-      "gt_mesh_relpath": "gt/R15_human_apose_mpfb2.obj",
-      "gt_mesh_sha256": "",
+      "gt_mesh_relpath": "gt/R15_human_realistic_male.obj",
+      "gt_mesh_sha256": "d82103bb2f4cecb1968732bcf3fa26e431eb9155373602ae89e8f0e5600a8358",
       "views_dir_relpath": "views/R15/rig_12v_multielev",
       "eval_views_dir_relpath": "views_eval/R15",
       "camera_rig_relpath": "gt/R15_camera_rig.json",
       "orbit_video_relpath": "",
       "orbit_video_sha256": "",
       "replay_mesh_relpath": "replay/R15_replay.npz",
-      "simhash64": 0,
-      "commercial_allowed": true
-    },
-    {
-      "asset_id": "R16",
-      "name": "human_tpose_facial_detail",
-      "tier": "tier_e_humanoid",
-      "source_kind": "humanoid_rig",
-      "procedural_recipe": "humanoid_53",
-      "default_camera_rig": "rig_12v_multielev",
-      "metric_height_m": 1.72,
+      "simhash64": 18017783210258184418,
       "is_humanoid": true,
-      "is_symmetric_x": true,
       "anatomy_rois": {
         "head": [
           [
-            -0.22,
-            1.44,
-            -0.22
+            -0.16,
+            1.4596,
+            -0.16
           ],
           [
-            0.22,
-            1.75,
-            0.22
+            0.16,
+            1.78,
+            0.16
           ]
         ],
         "left_hand": [
           [
-            0.45,
-            0.72,
-            -0.2
+            0.22,
+            0.6408,
+            -0.18
           ],
           [
-            0.92,
-            1.4,
-            0.2
+            0.6,
+            1.1036,
+            0.18
           ]
         ],
         "right_hand": [
           [
-            -0.92,
-            0.72,
-            -0.2
+            -0.6,
+            0.6408,
+            -0.18
           ],
           [
-            -0.45,
-            1.4,
-            0.2
+            -0.22,
+            1.1036,
+            0.18
           ]
         ],
         "feet": [
           [
-            -0.35,
+            -0.25,
             0.0,
-            -0.25
+            -0.22
           ],
           [
-            0.35,
-            0.2,
-            0.25
+            0.25,
+            0.21359999999999998,
+            0.22
           ]
         ]
       },
+      "commercial_allowed": true
+    },
+    {
+      "asset_id": "R16",
+      "name": "human_realistic_female",
+      "tier": "tier_e_humanoid",
+      "source_kind": "humanoid_rig",
+      "procedural_recipe": "humanoid_53",
+      "default_camera_rig": "rig_12v_multielev",
+      "metric_height_m": 1.66,
+      "is_symmetric_x": true,
       "suites": [
         "cpu-replay",
         "gpu-weekly-all"
       ],
       "tags": [
         "humanoid",
-        "t_pose",
-        "face_ear_detail"
+        "blender_studio_cc0",
+        "realistic_female",
+        "full_body"
       ],
       "license_spdx": "CC0-1.0",
       "topology_policy": "strict",
-      "gt_mesh_relpath": "gt/R16_human_tpose_facial_detail.obj",
-      "gt_mesh_sha256": "",
+      "gt_mesh_relpath": "gt/R16_human_realistic_female.obj",
+      "gt_mesh_sha256": "d2fbfe8f72ed3c011dd1ee6b8a42c6168a0ab14f1e0aa5c453e90f6041b47ba3",
       "views_dir_relpath": "views/R16/rig_12v_multielev",
       "eval_views_dir_relpath": "views_eval/R16",
       "camera_rig_relpath": "gt/R16_camera_rig.json",
       "orbit_video_relpath": "",
       "orbit_video_sha256": "",
       "replay_mesh_relpath": "replay/R16_replay.npz",
-      "simhash64": 0,
-      "commercial_allowed": true
-    },
-    {
-      "asset_id": "R17",
-      "name": "human_spread_hands_fingers",
-      "tier": "tier_e_humanoid",
-      "source_kind": "humanoid_rig",
-      "procedural_recipe": "humanoid_53",
-      "default_camera_rig": "rig_12v_multielev",
-      "metric_height_m": 1.74,
+      "simhash64": 13406097193978271970,
       "is_humanoid": true,
-      "is_symmetric_x": true,
       "anatomy_rois": {
         "head": [
           [
-            -0.22,
-            1.44,
-            -0.22
+            -0.16,
+            1.3611999999999997,
+            -0.16
           ],
           [
-            0.22,
-            1.75,
-            0.22
+            0.16,
+            1.66,
+            0.16
           ]
         ],
         "left_hand": [
           [
-            0.45,
-            0.72,
-            -0.2
+            0.22,
+            0.5975999999999999,
+            -0.18
           ],
           [
-            0.92,
-            1.4,
-            0.2
+            0.6,
+            1.0292,
+            0.18
           ]
         ],
         "right_hand": [
           [
-            -0.92,
-            0.72,
-            -0.2
+            -0.6,
+            0.5975999999999999,
+            -0.18
           ],
           [
-            -0.45,
-            1.4,
-            0.2
+            -0.22,
+            1.0292,
+            0.18
           ]
         ],
         "feet": [
           [
-            -0.35,
+            -0.25,
             0.0,
-            -0.25
+            -0.22
           ],
           [
-            0.35,
-            0.2,
-            0.25
+            0.25,
+            0.1992,
+            0.22
           ]
         ]
       },
+      "commercial_allowed": true
+    },
+    {
+      "asset_id": "R17",
+      "name": "human_head_facial_sculpt",
+      "tier": "tier_e_humanoid",
+      "source_kind": "humanoid_rig",
+      "procedural_recipe": "humanoid_53",
+      "default_camera_rig": "rig_8v_studio",
+      "metric_height_m": 0.34,
+      "is_symmetric_x": true,
       "suites": [
         "cpu-replay",
-        "gpu-nightly",
         "gpu-weekly-all"
       ],
       "tags": [
         "humanoid",
-        "five_fingers",
-        "hand_separation"
+        "blender_studio_cc0",
+        "facial_anatomy",
+        "head_sculpt"
       ],
       "license_spdx": "CC0-1.0",
-      "topology_policy": "strict",
-      "gt_mesh_relpath": "gt/R17_human_spread_hands_fingers.obj",
-      "gt_mesh_sha256": "",
-      "views_dir_relpath": "views/R17/rig_12v_multielev",
+      "topology_policy": "open_surface_allowed",
+      "gt_mesh_relpath": "gt/R17_human_head_facial_sculpt.obj",
+      "gt_mesh_sha256": "c80354ecd39a2155a8075930d65a49b01b5892bd81349b3e5a0d267f6790b2fb",
+      "views_dir_relpath": "views/R17/rig_8v_studio",
       "eval_views_dir_relpath": "views_eval/R17",
       "camera_rig_relpath": "gt/R17_camera_rig.json",
       "orbit_video_relpath": "",
       "orbit_video_sha256": "",
       "replay_mesh_relpath": "replay/R17_replay.npz",
-      "simhash64": 0,
+      "simhash64": 18017923947753748482,
+      "is_humanoid": true,
+      "anatomy_rois": {
+        "head": [
+          [
+            -0.14,
+            0.0,
+            -0.14
+          ],
+          [
+            0.14,
+            0.34,
+            0.14
+          ]
+        ],
+        "left_hand": [
+          [
+            -0.14,
+            0.0,
+            -0.14
+          ],
+          [
+            0.0,
+            0.051000000000000004,
+            0.14
+          ]
+        ],
+        "right_hand": [
+          [
+            0.0,
+            0.0,
+            -0.14
+          ],
+          [
+            0.14,
+            0.051000000000000004,
+            0.14
+          ]
+        ],
+        "feet": [
+          [
+            -0.12,
+            0.0,
+            -0.12
+          ],
+          [
+            0.12,
+            0.051000000000000004,
+            0.12
+          ]
+        ]
+      },
       "commercial_allowed": true
     },
     {
       "asset_id": "R18",
-      "name": "human_dynamic_stride_pose",
-      "tier": "tier_e_humanoid",
-      "source_kind": "humanoid_rig",
-      "procedural_recipe": "humanoid_53",
-      "default_camera_rig": "rig_orbit_60f",
-      "metric_height_m": 1.76,
-      "is_humanoid": true,
-      "is_symmetric_x": false,
-      "anatomy_rois": {
-        "head": [
-          [
-            -0.22,
-            1.44,
-            -0.22
-          ],
-          [
-            0.22,
-            1.75,
-            0.22
-          ]
-        ],
-        "left_hand": [
-          [
-            0.45,
-            0.72,
-            -0.2
-          ],
-          [
-            0.92,
-            1.4,
-            0.2
-          ]
-        ],
-        "right_hand": [
-          [
-            -0.92,
-            0.72,
-            -0.2
-          ],
-          [
-            -0.45,
-            1.4,
-            0.2
-          ]
-        ],
-        "feet": [
-          [
-            -0.35,
-            0.0,
-            -0.25
-          ],
-          [
-            0.35,
-            0.2,
-            0.25
-          ]
-        ]
-      },
-      "suites": [
-        "cpu-replay",
-        "gpu-weekly-all"
-      ],
-      "tags": [
-        "humanoid",
-        "dynamic_pose",
-        "limb_occlusion",
-        "orbit_video"
-      ],
-      "license_spdx": "MIT",
-      "topology_policy": "strict",
-      "gt_mesh_relpath": "gt/R18_human_dynamic_stride_pose.obj",
-      "gt_mesh_sha256": "",
-      "views_dir_relpath": "views/R18/rig_orbit_60f",
-      "eval_views_dir_relpath": "views_eval/R18",
-      "camera_rig_relpath": "gt/R18_camera_rig.json",
-      "orbit_video_relpath": "videos/R18_orbit_60f.mp4",
-      "orbit_video_sha256": "",
-      "replay_mesh_relpath": "replay/R18_replay.npz",
-      "simhash64": 0,
-      "commercial_allowed": true
-    },
-    {
-      "asset_id": "R19",
-      "name": "human_clothed_soldier",
+      "name": "human_spread_hand_5finger",
       "tier": "tier_e_humanoid",
       "source_kind": "humanoid_rig",
       "procedural_recipe": "humanoid_53",
       "default_camera_rig": "rig_12v_multielev",
-      "metric_height_m": 1.78,
-      "is_humanoid": true,
+      "metric_height_m": 0.22,
       "is_symmetric_x": false,
-      "anatomy_rois": {
-        "head": [
-          [
-            -0.22,
-            1.44,
-            -0.22
-          ],
-          [
-            0.22,
-            1.75,
-            0.22
-          ]
-        ],
-        "left_hand": [
-          [
-            0.45,
-            0.72,
-            -0.2
-          ],
-          [
-            0.92,
-            1.4,
-            0.2
-          ]
-        ],
-        "right_hand": [
-          [
-            -0.92,
-            0.72,
-            -0.2
-          ],
-          [
-            -0.45,
-            1.4,
-            0.2
-          ]
-        ],
-        "feet": [
-          [
-            -0.35,
-            0.0,
-            -0.25
-          ],
-          [
-            0.35,
-            0.2,
-            0.25
-          ]
-        ]
-      },
       "suites": [
         "cpu-replay",
         "gpu-weekly-all"
       ],
       "tags": [
         "humanoid",
-        "clothed",
-        "hair_silhouette"
+        "blender_studio_cc0",
+        "five_finger_hand",
+        "janus_probe"
       ],
-      "license_spdx": "MIT",
+      "license_spdx": "CC0-1.0",
+      "topology_policy": "open_surface_allowed",
+      "gt_mesh_relpath": "gt/R18_human_spread_hand_5finger.obj",
+      "gt_mesh_sha256": "b15b20bad648aa87e3b6115b2b45d8937dd67f4f774a8aaf17a4096bef5db13f",
+      "views_dir_relpath": "views/R18/rig_12v_multielev",
+      "eval_views_dir_relpath": "views_eval/R18",
+      "camera_rig_relpath": "gt/R18_camera_rig.json",
+      "orbit_video_relpath": "",
+      "orbit_video_sha256": "",
+      "replay_mesh_relpath": "replay/R18_replay.npz",
+      "simhash64": 18022287634519136480,
+      "is_humanoid": true,
+      "anatomy_rois": {
+        "head": [
+          [
+            -0.08,
+            0.154,
+            -0.06
+          ],
+          [
+            0.08,
+            0.22,
+            0.06
+          ]
+        ],
+        "left_hand": [
+          [
+            -0.1,
+            0.0,
+            -0.06
+          ],
+          [
+            0.0,
+            0.14300000000000002,
+            0.06
+          ]
+        ],
+        "right_hand": [
+          [
+            0.0,
+            0.0,
+            -0.06
+          ],
+          [
+            0.1,
+            0.14300000000000002,
+            0.06
+          ]
+        ],
+        "feet": [
+          [
+            -0.08,
+            0.0,
+            -0.06
+          ],
+          [
+            0.08,
+            0.055,
+            0.06
+          ]
+        ]
+      },
+      "commercial_allowed": true
+    },
+    {
+      "asset_id": "R19",
+      "name": "human_stylized_female",
+      "tier": "tier_e_humanoid",
+      "source_kind": "humanoid_rig",
+      "procedural_recipe": "humanoid_53",
+      "default_camera_rig": "rig_12v_multielev",
+      "metric_height_m": 1.7,
+      "is_symmetric_x": true,
+      "suites": [
+        "cpu-replay",
+        "gpu-weekly-all"
+      ],
+      "tags": [
+        "humanoid",
+        "blender_studio_cc0",
+        "stylized_female",
+        "full_body"
+      ],
+      "license_spdx": "CC0-1.0",
       "topology_policy": "strict",
-      "gt_mesh_relpath": "gt/R19_human_clothed_soldier.obj",
-      "gt_mesh_sha256": "",
+      "gt_mesh_relpath": "gt/R19_human_stylized_female.obj",
+      "gt_mesh_sha256": "95d5a59f897bc0cf0c746dc9a84ce5afb17423a44399ff5e25888bc6b1470f35",
       "views_dir_relpath": "views/R19/rig_12v_multielev",
       "eval_views_dir_relpath": "views_eval/R19",
       "camera_rig_relpath": "gt/R19_camera_rig.json",
       "orbit_video_relpath": "",
       "orbit_video_sha256": "",
       "replay_mesh_relpath": "replay/R19_replay.npz",
-      "simhash64": 0,
-      "commercial_allowed": true
-    },
-    {
-      "asset_id": "R20",
-      "name": "human_long_coat_skirt",
-      "tier": "tier_e_humanoid",
-      "source_kind": "humanoid_rig",
-      "procedural_recipe": "humanoid_53",
-      "default_camera_rig": "rig_12v_multielev",
-      "metric_height_m": 1.68,
+      "simhash64": 13406096919098268898,
       "is_humanoid": true,
-      "is_symmetric_x": true,
       "anatomy_rois": {
         "head": [
           [
-            -0.22,
-            1.44,
-            -0.22
+            -0.16,
+            1.394,
+            -0.16
           ],
           [
-            0.22,
-            1.75,
-            0.22
+            0.16,
+            1.7,
+            0.16
           ]
         ],
         "left_hand": [
           [
-            0.45,
-            0.72,
-            -0.2
+            0.22,
+            0.612,
+            -0.18
           ],
           [
-            0.92,
-            1.4,
-            0.2
+            0.6,
+            1.054,
+            0.18
           ]
         ],
         "right_hand": [
           [
-            -0.92,
-            0.72,
-            -0.2
+            -0.6,
+            0.612,
+            -0.18
           ],
           [
-            -0.45,
-            1.4,
-            0.2
+            -0.22,
+            1.054,
+            0.18
           ]
         ],
         "feet": [
           [
-            -0.35,
+            -0.25,
             0.0,
-            -0.25
+            -0.22
           ],
           [
-            0.35,
-            0.2,
-            0.25
+            0.25,
+            0.204,
+            0.22
           ]
         ]
       },
+      "commercial_allowed": true
+    },
+    {
+      "asset_id": "R20",
+      "name": "human_stylized_male",
+      "tier": "tier_e_humanoid",
+      "source_kind": "humanoid_rig",
+      "procedural_recipe": "humanoid_53",
+      "default_camera_rig": "rig_12v_multielev",
+      "metric_height_m": 1.76,
+      "is_symmetric_x": true,
       "suites": [
         "cpu-replay",
         "gpu-weekly-all"
       ],
       "tags": [
         "humanoid",
-        "skirt_cavity",
-        "garment_folds"
+        "blender_studio_cc0",
+        "stylized_male",
+        "full_body"
       ],
-      "license_spdx": "CC-BY-4.0",
+      "license_spdx": "CC0-1.0",
       "topology_policy": "strict",
-      "gt_mesh_relpath": "gt/R20_human_long_coat_skirt.obj",
-      "gt_mesh_sha256": "",
+      "gt_mesh_relpath": "gt/R20_human_stylized_male.obj",
+      "gt_mesh_sha256": "27a7beadcad2505c909fa896ad947c4c4967ee732670ea7d539d16ea5c069ea7",
       "views_dir_relpath": "views/R20/rig_12v_multielev",
       "eval_views_dir_relpath": "views_eval/R20",
       "camera_rig_relpath": "gt/R20_camera_rig.json",
       "orbit_video_relpath": "",
       "orbit_video_sha256": "",
       "replay_mesh_relpath": "replay/R20_replay.npz",
-      "simhash64": 0,
-      "commercial_allowed": true
-    },
-    {
-      "asset_id": "R21",
-      "name": "human_prop_interaction_staff",
-      "tier": "tier_e_humanoid",
-      "source_kind": "humanoid_rig",
-      "procedural_recipe": "humanoid_53",
-      "default_camera_rig": "rig_orbit_60f",
-      "metric_height_m": 1.75,
+      "simhash64": 18017782935380270306,
       "is_humanoid": true,
-      "is_symmetric_x": false,
       "anatomy_rois": {
         "head": [
           [
-            -0.22,
-            1.44,
-            -0.22
+            -0.16,
+            1.4431999999999998,
+            -0.16
           ],
           [
-            0.22,
-            1.75,
-            0.22
+            0.16,
+            1.76,
+            0.16
           ]
         ],
         "left_hand": [
           [
-            0.45,
-            0.72,
-            -0.2
+            0.22,
+            0.6335999999999999,
+            -0.18
           ],
           [
-            0.92,
-            1.4,
-            0.2
+            0.6,
+            1.0912,
+            0.18
           ]
         ],
         "right_hand": [
           [
-            -0.92,
-            0.72,
-            -0.2
+            -0.6,
+            0.6335999999999999,
+            -0.18
           ],
           [
-            -0.45,
-            1.4,
-            0.2
+            -0.22,
+            1.0912,
+            0.18
           ]
         ],
         "feet": [
           [
-            -0.35,
+            -0.25,
             0.0,
-            -0.25
+            -0.22
           ],
           [
-            0.35,
-            0.2,
-            0.25
+            0.25,
+            0.2112,
+            0.22
           ]
         ]
       },
+      "commercial_allowed": true
+    },
+    {
+      "asset_id": "R21",
+      "name": "human_anatomical_skeleton",
+      "tier": "tier_e_humanoid",
+      "source_kind": "humanoid_rig",
+      "procedural_recipe": "humanoid_53",
+      "default_camera_rig": "rig_12v_multielev",
+      "metric_height_m": 1.75,
+      "is_symmetric_x": true,
       "suites": [
         "cpu-replay",
         "gpu-weekly-all"
       ],
       "tags": [
         "humanoid",
-        "prop_contact",
-        "orbit_video"
+        "blender_studio_cc0",
+        "anatomical_skeleton",
+        "high_genus_ribs"
       ],
-      "license_spdx": "Apache-2.0",
+      "license_spdx": "CC0-1.0",
       "topology_policy": "strict",
-      "gt_mesh_relpath": "gt/R21_human_prop_interaction_staff.obj",
-      "gt_mesh_sha256": "",
-      "views_dir_relpath": "views/R21/rig_orbit_60f",
+      "gt_mesh_relpath": "gt/R21_human_anatomical_skeleton.obj",
+      "gt_mesh_sha256": "3bdca9ef1900c30180a9b4d63763e165036c3fe9758a4e73132616feecda1cd5",
+      "views_dir_relpath": "views/R21/rig_12v_multielev",
       "eval_views_dir_relpath": "views_eval/R21",
       "camera_rig_relpath": "gt/R21_camera_rig.json",
-      "orbit_video_relpath": "videos/R21_orbit_60f.mp4",
+      "orbit_video_relpath": "",
       "orbit_video_sha256": "",
       "replay_mesh_relpath": "replay/R21_replay.npz",
-      "simhash64": 0,
+      "simhash64": 13406114509136583874,
+      "is_humanoid": true,
+      "anatomy_rois": {
+        "head": [
+          [
+            -0.16,
+            1.4349999999999998,
+            -0.16
+          ],
+          [
+            0.16,
+            1.75,
+            0.16
+          ]
+        ],
+        "left_hand": [
+          [
+            0.22,
+            0.63,
+            -0.18
+          ],
+          [
+            0.6,
+            1.085,
+            0.18
+          ]
+        ],
+        "right_hand": [
+          [
+            -0.6,
+            0.63,
+            -0.18
+          ],
+          [
+            -0.22,
+            1.085,
+            0.18
+          ]
+        ],
+        "feet": [
+          [
+            -0.25,
+            0.0,
+            -0.22
+          ],
+          [
+            0.25,
+            0.21,
+            0.22
+          ]
+        ]
+      },
       "commercial_allowed": true
     },
     {
       "asset_id": "R22",
-      "name": "spiral_nested_shell_adv",
+      "name": "barn_lamp_hollow_cage",
       "tier": "tier_f_adversarial",
       "source_kind": "adversarial",
-      "procedural_recipe": "spiral_nested_shell",
+      "procedural_recipe": "torus_genus1",
       "default_camera_rig": "rig_12v_multielev",
-      "metric_height_m": 1.0,
-      "is_symmetric_x": false,
+      "metric_height_m": 0.45,
+      "is_symmetric_x": true,
       "suites": [
         "cpu-replay",
         "gpu-weekly-all"
       ],
       "tags": [
         "adversarial",
-        "nested_shell",
-        "inner_culling"
+        "khronos_gltf",
+        "hollow_lamp"
       ],
-      "license_spdx": "Apache-2.0",
+      "license_spdx": "CC0-1.0",
       "topology_policy": "strict",
-      "gt_mesh_relpath": "gt/R22_spiral_nested_shell_adv.obj",
-      "gt_mesh_sha256": "",
+      "gt_mesh_relpath": "gt/R22_barn_lamp_hollow_cage.obj",
+      "gt_mesh_sha256": "d22a7be349869388cd9344b0b921afce5e7f54dcf8e8cbda2a5bec45a0327b80",
       "views_dir_relpath": "views/R22/rig_12v_multielev",
       "eval_views_dir_relpath": "views_eval/R22",
       "camera_rig_relpath": "gt/R22_camera_rig.json",
       "orbit_video_relpath": "",
       "orbit_video_sha256": "",
       "replay_mesh_relpath": "replay/R22_replay.npz",
-      "simhash64": 0,
+      "simhash64": 18017783210259232770,
       "is_humanoid": false,
       "anatomy_rois": {},
       "commercial_allowed": true
     },
     {
       "asset_id": "R23",
-      "name": "slender_sword_high_aspect",
+      "name": "sunglasses_thin_frames",
       "tier": "tier_f_adversarial",
       "source_kind": "adversarial",
       "procedural_recipe": "slender_blade",
-      "default_camera_rig": "rig_8v_studio",
-      "metric_height_m": 1.5,
+      "default_camera_rig": "rig_12v_multielev",
+      "metric_height_m": 0.06,
       "is_symmetric_x": true,
       "suites": [
         "cpu-replay",
@@ -1150,53 +1111,56 @@
       ],
       "tags": [
         "adversarial",
-        "high_aspect_ratio",
-        "thin_blade"
+        "khronos_gltf",
+        "ultra_thin_frames",
+        "sdf_ringing_probe"
       ],
-      "license_spdx": "Apache-2.0",
+      "license_spdx": "CC0-1.0",
       "topology_policy": "strict",
-      "gt_mesh_relpath": "gt/R23_slender_sword_high_aspect.obj",
-      "gt_mesh_sha256": "",
-      "views_dir_relpath": "views/R23/rig_8v_studio",
+      "gt_mesh_relpath": "gt/R23_sunglasses_thin_frames.obj",
+      "gt_mesh_sha256": "24844ceb504cc8f2aab8523050edebda88719c2427abef6a3e41c7b7936b55cc",
+      "views_dir_relpath": "views/R23/rig_12v_multielev",
       "eval_views_dir_relpath": "views_eval/R23",
       "camera_rig_relpath": "gt/R23_camera_rig.json",
       "orbit_video_relpath": "",
       "orbit_video_sha256": "",
       "replay_mesh_relpath": "replay/R23_replay.npz",
-      "simhash64": 0,
+      "simhash64": 18022287909398223010,
       "is_humanoid": false,
       "anatomy_rois": {},
       "commercial_allowed": true
     },
     {
       "asset_id": "R24",
-      "name": "dual_renderer_parity_gold",
+      "name": "sneaker_detailed_shoe",
       "tier": "tier_f_adversarial",
       "source_kind": "adversarial",
       "procedural_recipe": "parity_hero_bust",
-      "default_camera_rig": "rig_8v_studio",
-      "metric_height_m": 1.0,
-      "is_symmetric_x": true,
+      "default_camera_rig": "rig_12v_multielev",
+      "metric_height_m": 0.16,
+      "is_symmetric_x": false,
       "suites": [
+        "fast",
         "cpu-replay",
+        "gpu-nightly",
         "gpu-weekly-all"
       ],
       "tags": [
         "adversarial",
-        "dual_renderer_parity",
-        "fulgur_vs_caelum"
+        "khronos_gltf",
+        "footwear_laces_eyelets"
       ],
       "license_spdx": "CC0-1.0",
       "topology_policy": "strict",
-      "gt_mesh_relpath": "gt/R24_dual_renderer_parity_gold.obj",
-      "gt_mesh_sha256": "",
-      "views_dir_relpath": "views/R24/rig_8v_studio",
+      "gt_mesh_relpath": "gt/R24_sneaker_detailed_shoe.obj",
+      "gt_mesh_sha256": "931eb4c7f3fc80b294936c2c6ef506002ca526ecf64cccd8beb73d9058786f05",
+      "views_dir_relpath": "views/R24/rig_12v_multielev",
       "eval_views_dir_relpath": "views_eval/R24",
       "camera_rig_relpath": "gt/R24_camera_rig.json",
       "orbit_video_relpath": "",
       "orbit_video_sha256": "",
       "replay_mesh_relpath": "replay/R24_replay.npz",
-      "simhash64": 0,
+      "simhash64": 18017784309779118304,
       "is_humanoid": false,
       "anatomy_rois": {},
       "commercial_allowed": true
