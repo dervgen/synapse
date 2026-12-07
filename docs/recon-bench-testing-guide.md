@@ -80,30 +80,34 @@ just recon-bench-replay
 
 ---
 
-## 4. NVIDIA L4 实卡四模型参考标定结果（`synapse@9f55bf3`, 384 组评测）
+## 4. NVIDIA L4 实卡四模型参考标定结果（`v1.1.0` 真实高精度 24 资产, 384 组评测）
 
-### 4.1 总体消融汇总（24 资产均值）
+> 资产包 `gt_hires_v2` 全部由真实高精度商用 SPDX 模型构成（12 个 Khronos glTF-Sample-Assets + 7 个 Blender Studio CC0 Human Base Meshes v1.4.1 写实人体/头雕/5 指手部/完整骨骼 + 871K Stanford Dragon + 346K Stanford Armadillo + 69K Stanford Bunny + 细分 Utah Teapot，经 Open3D QEM 精准规整至 `3K–22K` 三角面并归档于 `gdrive:dervgen/data/benchmarks/recon_bench_v1/gt_hires_v2/`）。总计耗用 **`2.13 CU`**，停机核验 `Active assignments: 0`。
 
-| 模型 | 许可 | 最优配方 | 原始综合分 | 最优综合分 (`ΔRaw`) | Sim(3) Chamfer | F@1% | 隔离新视角 IoU | 流形率 | L4 单次耗时 / 显存 |
+### 4.1 总体消融汇总（真实高精度 24 资产均值）
+
+| 模型 | 许可 | 最优配方 | 原始综合分 | 最优综合分 (`ΔRaw`) | Sim(3) Chamfer | F@1% | 3D IoU | 流形率 | L4 单次耗时 / 显存 |
 |---|---|---|---:|---:|---:|---:|---:|---:|---:|
-| **Tencent Hunyuan3D-2mini-Turbo** | Non-Comm | `post_meshopt_game` | 76.50 | **78.82** (`+2.32`) | **23.45 mm** | **0.866** | **0.891** | **100.0%** | `4.6s` / `4.48 GB` |
-| **VAST AI TripoSG 1.5B** | **MIT** | `raw_baseline` | 73.00 | **73.00** (`0.00`) | 33.70 mm | 0.688 | 0.804 | **100.0%** | `7.9s` / `5.14 GB` |
-| **Classical VisualHull-SDF** | **Apache-2.0** | `full_classical` | 65.82 | **69.55** (`+3.73`) | 36.24 mm | 0.538 | 0.807 | **100.0%** | `0.15s` / CPU |
-| **Microsoft TRELLIS-image-large** | **MIT** | `post_meshopt_game` | 65.48 | **67.76** (`+2.28`) | 53.80 mm | 0.532 | 0.766 | **100.0%** | `6.0s` / `10.5 GB` |
+| **Tencent Hunyuan3D-2mini-Turbo** | Non-Comm | `full_classical` | 74.31 | **75.92** (`+1.61`) | **6.77 mm** | **0.797** | **0.857** | **100.0%** | `4.6s` / `4.48 GB` |
+| **Microsoft TRELLIS-image-large** | **MIT** | `full_classical` | 67.32 | **70.95** (`+3.63`) | 12.49 mm | 0.643 | 0.762 | **100.0%** | `6.0s` / `10.5 GB` |
+| **Classical VisualHull-SDF** | **Apache-2.0** | `full_classical` | 64.75 | **67.98** (`+3.23`) | 20.29 mm | 0.488 | 0.713 | **100.0%** | `0.15s` / CPU |
+| **VAST AI TripoSG 1.5B** | **MIT** | `raw_baseline` | 65.68 | **65.68** (`0.00`) | 13.00 mm | 0.657 | 0.727 | 66.7% (`100%` post) | `7.9s` / `5.14 GB` |
 
-### 4.2 Tier-E 7 个人体资产解剖专项指标（`R15–R21`）
+### 4.2 分梯度综合得分（`Tier A–F` 最优配方均值）
 
-| 模型（最优配方） | 头/手/脚 ROI Chamfer | 左右镜像对称误差 | 肢体比例误差 | RFC-0044 白模底线通过率 |
-|---|---:|---:|---:|---:|
-| **Hunyuan3D-2mini-Turbo** (`post_meshopt_game`) | **7.44 mm** | **0.63 mm** | **9.30%** | **100.0%** |
-| **TripoSG 1.5B** (`raw_baseline`) | **8.53 mm** | 2.67 mm | 10.05% | **100.0%** |
-| **Microsoft TRELLIS-image-large** (`post_meshopt_game`) | 15.25 mm | 2.07 mm | 14.42% | **100.0%** |
-| **VisualHull-SDF** (`full_classical`) | 19.59 mm | 11.17 mm | 16.07% | 0.0% |
+| 梯度 | 代表真实资产 | Hunyuan3D-2mini | MS TRELLIS (MIT) | TripoSG 1.5B (MIT) | VisualHull-SDF |
+|---|---|---:|---:|---:|---:|
+| **Tier A 基础/经典扫描 (`R01–R04`)** | Teapot, 69K Bunny | **79.56** | 73.75 | 76.70 | 72.97 |
+| **Tier B 硬表面 (`R05–R08`)** | DamagedHelmet, AntiqueCamera, FlightHelmet | **62.46** | 57.35 | 50.61 | 60.05 |
+| **Tier C 薄壁/开放/高亏格 (`R09–R11`)** | PottedPlant, Lantern, Corset | 67.49 | **71.87** | 54.10 | **72.42** |
+| **Tier D 高精度有机雕塑 (`R12–R14`)** | BarramundiFish, 346K Armadillo, 871K Dragon | 73.96 | **75.71** | 69.93 | 73.36 |
+| **Tier E Blender CC0 人体与骨骼 (`R15–R21`)** | 写实男女/头雕/5 指手部/完整人体骨骼 | **87.59** | 78.32 | 73.84 | 67.43 |
+| **Tier F 对抗薄框/细饰 (`R22–R24`)** | BarnLamp, Sunglasses, Detailed Sneaker | **72.20** | 62.49 | 59.41 | 63.38 |
 
-### 4.3 工程关键结论（直接指导生产管线配置）
+### 4.3 高精度真值直接暴露的真实工程缺陷（定位问题清单）
 
-1. **`MeshOpt-Pipe` 后处理稳定拉满流形健康**：对全部 4 个模型均能将流形率稳定提升至 **100.0%**（`VisualHull-SDF` 由 `54.2% → 100.0%`，`Hunyuan3D` 由 `91.7% → 100.0%`），并显著消除 Marching Cubes 阶梯纹。
-2. **模型级前处理边距分化**：
-   - `Hunyuan3D-2mini` 与 `Microsoft TRELLIS` 显著受益于无损 `alpha_crop_center + d65_exposure_norm`（分别提分 `+1.47` 与 `+1.49`，TRELLIS Chamfer 降低 `7.51 mm`）；
-   - `TripoSG 1.5B` 对高瘦人体的紧裁剪高度敏感（会产生截腿幻觉，由 `73.00` 降至 `55.98`），生产调用必须保留宽留白原始构图（`pad_ratio >= 0.25`）。
-3. **禁止对干净白模做激进 CLAHE**：早先在 `pre_classical` 中默认启用 `clahe_clay_enhance` 会扰动 D65 粘土明暗梯度；PR #381 移除后 `pre_classical` 立即由负增益转为净提分。
+1. **Microsoft TRELLIS 的单视角手部 Janus 多手幻觉（`R18 human_spread_hand_5finger`）**：在孤立 5 指写实手部输入下，TRELLIS 沿正交方向幻觉出 3 只星形分叉手（`CD=8.4mm, IoU=0.41`），并在写实头雕颈部（`R17`）出现细小穿孔；但在薄叶（`R09`）、薄服装（`R11`）、极薄太阳镜镜片（`R23`）与高细节龙雕塑（`R14`）上表现领先。
+2. **Hunyuan3D-2mini 的极薄曲面 SDF 同心圆振铃（`R23 sunglasses_thin_frames`）**：`128³` Marching Cubes 隐式场在极薄弧形镜片上产生明显的同心 Fresnel 环状波纹；但在人体全身（`R15 95.9 / 4.8mm`, `R16 95.5 / 4.2mm`）、5 指手部（`R18 1.5mm`）与 135 块骨骼解剖骨架（`R21 81.1 / 7.1mm`）上全面领先。
+3. **TripoSG 1.5B 的高亏格/细杆断裂崩塌（`R21` 骨骼 / `R23` 太阳镜 / `R08` 头盔薄壳）**：在骨骼肋骨/四肢（`CD=60.0mm`）与极薄眼镜框（`IoU=0.01`）上出现严重碎片化或几乎完全消失，且手背皮肤带有竖向高频条纹噪声。
+4. **评测管线自查捕获的 `Sim(3)` 单向裁剪上下翻转 Bug（`R08 flight_helmet`）**：原 `align_mesh_to_gt` 在多起点 ICP 择优时使用了单向裁剪 `pred→gt` 距离，在底座与头盔质量近似的垂直对称资产上会诱导 `180°` 倒置收缩。已在 `mesh_align_3d.py` 修复为**完整双向 Chamfer (`0.5*(d_p2g + d_g2p)`) 择优**并增补回归单测。
+5. **前/后处理稳健结论**：`MeshOpt-Pipe` 将全部 4 个模型的流形率稳定提升至 **100.0%**；`pre_classical`（无损 `alpha_crop_center + d65_exposure_norm`）令 `Hunyuan3D` Chamfer 由 `7.64mm → 6.77mm`、`TRELLIS` 提分 `+3.63`；`TripoSG` 须保留原始宽留白构图（禁紧裁剪）。

@@ -89,7 +89,36 @@ def stage_recon_bench_assets(
         out_path = output_dir / out_rel
         simhash = asset.simhash64
 
-        if procedural_only or asset.source_kind == "procedural" or asset.procedural_recipe:
+        use_external = (not procedural_only) and (source_root is not None or bool(drive_root))
+        if use_external and source_root is not None:
+            src_cand = source_root / out_rel
+            if not src_cand.is_file():
+                alt_cand = source_root / Path(out_rel).name
+                if alt_cand.is_file():
+                    src_cand = alt_cand
+            if not src_cand.is_file():
+                raise AssetNotFoundError(
+                    f"Missing source GT asset for '{asset.asset_id}': {src_cand}",
+                    agent_fix_hint="Stage source assets in --source-root or pass --procedural-only.",
+                )
+            out_path.parent.mkdir(parents=True, exist_ok=True)
+            out_path.write_bytes(src_cand.read_bytes())
+        elif use_external and drive_root:
+            cmd = ["rclone"]
+            if rclone_config is not None:
+                cmd.extend(["--config", str(rclone_config)])
+            out_path.parent.mkdir(parents=True, exist_ok=True)
+            remote_name = (
+                Path(out_rel).name if drive_root.rstrip("/").endswith("gt_hires_v2") else out_rel
+            )
+            cmd.extend(["copyto", f"{drive_root.rstrip('/')}/{remote_name}", str(out_path)])
+            proc = subprocess.run(cmd, check=False, capture_output=True, text=True)
+            if proc.returncode != 0:
+                raise AssetNotFoundError(
+                    f"rclone failed for '{asset.asset_id}': {proc.stderr.strip()}",
+                    agent_fix_hint="Verify rclone credentials and Drive path.",
+                )
+        elif procedural_only or asset.source_kind == "procedural" or asset.procedural_recipe:
             recipe = asset.procedural_recipe or "chamfer_cube"
             verts, faces = generate_recon_bench_procedural_mesh(
                 recipe, metric_height_m=asset.metric_height_m
@@ -99,26 +128,6 @@ def stage_recon_bench_assets(
                 out_rel = str(out_path.relative_to(output_dir)).replace("\\", "/")
             write_obj_mesh(out_path, verts, faces)
             simhash = compute_geometry_simhash64(verts, faces)
-        elif source_root is not None:
-            src_cand = source_root / out_rel
-            if not src_cand.is_file():
-                raise AssetNotFoundError(
-                    f"Missing source GT asset for '{asset.asset_id}': {src_cand}",
-                    agent_fix_hint="Stage source assets in --source-root or pass --procedural-only.",
-                )
-            out_path.parent.mkdir(parents=True, exist_ok=True)
-            out_path.write_bytes(src_cand.read_bytes())
-        elif drive_root:
-            cmd = ["rclone"]
-            if rclone_config is not None:
-                cmd.extend(["--config", str(rclone_config)])
-            cmd.extend(["copyto", f"{drive_root.rstrip('/')}/{out_rel}", str(out_path)])
-            proc = subprocess.run(cmd, check=False, capture_output=True, text=True)
-            if proc.returncode != 0:
-                raise AssetNotFoundError(
-                    f"rclone failed for '{asset.asset_id}': {proc.stderr.strip()}",
-                    agent_fix_hint="Verify rclone credentials and Drive path.",
-                )
 
         sha = _sha256_file(out_path) if out_path.is_file() else asset.gt_mesh_sha256
         d = asset.to_dict()

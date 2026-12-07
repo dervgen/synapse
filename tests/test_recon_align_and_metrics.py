@@ -5,6 +5,7 @@ from __future__ import annotations
 import math
 
 import numpy as np
+from synapse.bench.whitebox_rig import generate_recon_bench_procedural_mesh
 from synapse.inspect.mesh_align_3d import align_mesh_to_gt
 from synapse.metrics.recon_fidelity import (
     compute_geometry_simhash64,
@@ -124,3 +125,28 @@ def test_novel_view_visual_metrics_exact_and_perturbed() -> None:
     degraded = compute_novel_view_visual_metrics([noisy_img], [img], [shifted_mask], [mask])
     assert degraded["novel_silhouette_iou"] < 0.80
     assert degraded["novel_ssim"] < perfect["novel_ssim"]
+
+
+def test_sim3_bidirectional_selection_prevents_upside_down_flip() -> None:
+    """Asymmetric top-heavy bust (dome + base) must align upright instead of flipping 180 deg."""
+    gt_v, gt_f = generate_recon_bench_procedural_mesh("parity_hero_bust", metric_height_m=0.5)
+    # Apply an arbitrary 180-deg flip + scale + translation, plus slight geometric noise
+    rot_180 = np.array([[1.0, 0.0, 0.0], [0.0, -1.0, 0.0], [0.0, 0.0, -1.0]], dtype=np.float64)
+    rng = np.random.default_rng(7)
+    pred_v = (
+        1.35 * (gt_v.astype(np.float64) @ rot_180.T)
+        + np.array([0.2, -0.3, 0.15])
+        + rng.normal(0.0, 0.002, size=gt_v.shape)
+    ).astype(np.float32)
+
+    aln = align_mesh_to_gt(pred_v, gt_f, gt_v, gt_f, n_samples=1024, max_icp_iters=25)
+    surf = compute_surface_comparison_metrics(
+        aln.aligned_verts_sim3, gt_f, gt_v, gt_f, n_samples=2048
+    )
+    # Verify the 180-deg inverted input is restored upright (+Y matches +Y)
+    recovered_up = (aln.sim3_matrix[:3, :3] @ np.array([0.0, -1.0, 0.0])) / max(
+        aln.estimated_scale, 1e-8
+    )
+    assert float(recovered_up[1]) > 0.98
+    assert surf["sim3_chamfer_mm"] < 5.0
+    assert surf["volumetric_iou_3d"] > 0.70

@@ -26,7 +26,7 @@ description: >-
 | **多模型适配器** | `python/synapse/recon/bench_adapters.py` | 对齐 `STUDIO_MODEL_PROFILES` 的统一适配器注册表（`trellis`, `trellis2`, `hunyuan3d`, `triposg`, `instantmesh`, `visual_hull_sdf`, `replay`），支持 `commercial_only` 拦截 (`NEG-RB01`) 与 `transport` 回调注入 |
 | **可插拔后处理与配方** | `python/synapse/recon/postprocess_pipeline.py`<br>`benchmarks/recon_bench/recipes_v1.yaml` | `@aether//geo` `MeshOpt-Pipe`（40° 二面角特征边锚定 Taubin 平滑、多部件碎片阈值防误删人体四肢、QEM 简化）、Judge-Solver Hybrid H1/H3、6 套标准配方 |
 | **评测引擎、报告与调度** | `python/synapse/bench/recon_runner.py`<br>`python/synapse/bench/recon_report.py`<br>`scripts/run_recon_bench.py`<br>`scripts/run_recon_bench_nightly_gpu.py` | 统一多模型×多配方执行引擎、零 CDN HTML 消融仪表盘（五维 SVG 雷达/Delta 矩阵/趋势图）、Traceboard `.tbevt` 导出、`synapse bench recon` CLI、`recon_bench_eval` Pipeline Stage 与 Colab 无状态调度器 (`NEG-RB07`) |
-| **黄金目录与基线** | `benchmarks/recon_bench/{gt_asset_catalog,manifest_v1,fast_replay_fixtures,baseline_v1}.json` | 24 个全商用 SPDX 资产（`R01–R24`，含 7 个带 `anatomy_rois` 的 `Tier E` 人体）与回归基线 |
+| **黄金目录与基线** | `benchmarks/recon_bench/{gt_asset_catalog,manifest_v1,fast_replay_fixtures,baseline_v1}.json` | `v1.1.0` 24 个真实高精度全商用 SPDX 资产（12 Khronos + 7 Blender Studio CC0 人体/头/手/骨骼 + 871K Dragon / 346K Armadillo / 69K Bunny / Teapot，Drive `gt_hires_v2/` 归档，CI 支持 `--procedural-only` 回退） |
 
 ---
 
