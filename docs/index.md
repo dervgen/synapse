@@ -52,6 +52,7 @@ status: active
 | [DESIGN_RSI_FLYWHEEL.md](DESIGN_RSI_FLYWHEEL.md) | Guide | active | synapse |
 | [DESIGN_SYSTEM_ENHANCEMENT.md](DESIGN_SYSTEM_ENHANCEMENT.md) | Guide | active | synapse |
 | [DESIGN_TRACEBOARD_INTEGRATION.md](DESIGN_TRACEBOARD_INTEGRATION.md) | Design | active | synapse, traceboard, observability |
+| [face-tex-bench-testing-guide.md](face-tex-bench-testing-guide.md) | Guide | active | synapse, benchmark, testing, facial_texture, face_tex_bench, colab, ablation, vlm_critic, guide |
 | [IMPLEMENTATION_PLAN.md](IMPLEMENTATION_PLAN.md) | Guide | active | synapse |
 | [INDUSTRY_TRACKING_AND_TRENDS.md](INDUSTRY_TRACKING_AND_TRENDS.md) | Guide | deprecated | synapse |
 | [PLAN-ALGO-TRAINING-DATA-PIPELINE.md](PLAN-ALGO-TRAINING-DATA-PIPELINE.md) | Guide | active | synapse |
@@ -65,7 +66,7 @@ status: active
 | [archive/plans/PLAN-M61-M63-UPSTREAM-REUSE-AND-DEDUPLICATION.md](archive/plans/PLAN-M61-M63-UPSTREAM-REUSE-AND-DEDUPLICATION.md) | Guide | active | synapse, fulgur, caelum-core, aether, reuse, deduplication, plan |
 | [plans-and-audits-index.md](plans-and-audits-index.md) | Index | active | synapse, index |
 | [archive/plans/PLAN-M65-M70-RL-AUGMENTED-LORA-TRAINING.md](archive/plans/PLAN-M65-M70-RL-AUGMENTED-LORA-TRAINING.md) | Guide | active | synapse, rl, lora, rsi, physics, plan |
-| [plans/PLAN-FACE-TEX-BENCH-V2.md](plans/PLAN-FACE-TEX-BENCH-V2.md) | Plan | active | synapse, plan, benchmark, facial_texture, face_tex_bench, pbr, relighting, ablation, vlm_critic, evaluation |
+| [plans/PLAN-FACE-TEX-BENCH-V2.md](plans/PLAN-FACE-TEX-BENCH-V2.md) | Plan | completed | synapse, plan, benchmark, facial_texture, face_tex_bench, pbr, relighting, ablation, vlm_critic, evaluation |
 | [plans/PLAN-M71-M73-TECH-DEBT-CLOSURE.md](plans/PLAN-M71-M73-TECH-DEBT-CLOSURE.md) | Plan | completed | synapse, tech-debt, governance, plan, remediation |
 | [plans/PLAN-M77-M81-RECON-BENCH-V1.md](plans/PLAN-M77-M81-RECON-BENCH-V1.md) | Plan | completed | synapse, plan, benchmark, 3d_reconstruction, recon_bench, whitebox, ablation |
 | [plans/PLAN-M82-M86-FACIAL-TEXTURE-RECONSTRUCTION.md](plans/PLAN-M82-M86-FACIAL-TEXTURE-RECONSTRUCTION.md) | Plan | completed | synapse, plan, facial_texture, face_reconstruction, pbr, skin, openpbr, uv_baking, delighting, benchmark |

@@ -45,5 +45,5 @@
 ## 4. 文档索引与 Built-in Skills 导航
 
 - **架构与文档索引**：总览见 [ARCHITECTURE.md](ARCHITECTURE.md) · 全仓目录见 [docs/index.md](docs/index.md) · 全部 Plan/Audit/Design/Synapse-RFC 清单见 [docs/plans-and-audits-index.md](docs/plans-and-audits-index.md)。
-- **仓库内置 Skills（`.agents/skills/`）**：`synapse-overview`（全模块/`aether_bridge`/退出码）、`synapse-fgpp-and-datasets`（EXR 线格式与 Colab 数据包）、`synapse-adapters-and-experiments`（Wan 7 通道与 W=97 滑窗实验）、`synapse-lora-and-flywheel`（LoRA/RSI 飞轮）、`synapse-recon-bench`（`ReconBench-v1` 24 资产四模型 3D 重建评测与前后处理消融）、`synapse-colab-testing`、`google-colab-environment`。
+- **仓库内置 Skills（`.agents/skills/`）**：`synapse-overview`（全模块/`aether_bridge`/退出码）、`synapse-fgpp-and-datasets`（EXR 线格式与 Colab 数据包）、`synapse-adapters-and-experiments`（Wan 7 通道与 W=97 滑窗实验）、`synapse-lora-and-flywheel`（LoRA/RSI 飞轮）、`synapse-recon-bench`（`ReconBench-v1` 24 资产四模型 3D 重建评测与前后处理消融）、`synapse-face-tex-bench`（`FaceTexBench-v2` 双轨人脸 PBR 贴图 3D 往返评测、二维消融与 `FaceJevCritic`）、`synapse-colab-testing`、`google-colab-environment`。
 - **生态入口**：`../all-overview/workenv/machines.md` · `../all-overview/architecture/toolchains-and-environments-overview.md` · `../all-overview/architecture/bcr-and-tooling-distribution-matrix.md`

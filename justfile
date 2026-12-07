@@ -57,6 +57,18 @@ face-tex-bench-replay *args:
 face-tex-bench-weekly *args:
     PYTHONPATH=python python3 scripts/run_face_tex_bench_nightly_gpu.py --suite weekly-all --json {{args}}
 
+# FaceTexBench-v2 fast PR gate (3D->2D->Pipeline->3D roundtrip, R0 vs R5 ablation, NEG-FT08/09)
+face-tex-bench-v2-fast *args:
+    PYTHONPATH=python python3 scripts/run_face_tex_bench.py --version v2 --mode fast --resolution 64 --render-size 96 --stage-recipes R0_raw_uv_bake,R5_cross_topo_glb --baseline benchmarks/face_tex_bench/baseline_v2.json --json {{args}}
+
+# FaceTexBench-v2 full Track A 20 + Track B 8 CPU replay, FaceJevCritic & animated HTML v2 dashboard
+face-tex-bench-v2-replay *args:
+    PYTHONPATH=python python3 scripts/run_face_tex_bench.py --version v2 --mode cpu-replay --resolution 128 --render-size 128 --baseline benchmarks/face_tex_bench/baseline_v2.json --render-videos --json {{args}}
+
+# FaceTexBench-v2 Colab GPU weekly dual-track multi-lane ablation with 360 light-sweep MP4 videos
+face-tex-bench-v2-weekly *args:
+    PYTHONPATH=python python3 scripts/run_face_tex_bench_nightly_gpu.py --version v2 --suite weekly-all --render-videos --json {{args}}
+
 # Import shared recipes (optional so standalone checkouts work without rules_dervgen_env)
 import? '../rules_dervgen_env/just/common.just'
 import? '../rules_dervgen_env/just/python.just'

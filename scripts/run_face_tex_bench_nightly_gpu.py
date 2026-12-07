@@ -31,15 +31,28 @@ class ColabFaceTexRunPlan:
     session_name: str
     drive_archive_dir: str
     git_sha: str
+    version: Literal["v1", "v2"] = "v1"
+    render_videos: bool = False
 
 
 def build_remote_driver_script(plan: ColabFaceTexRunPlan) -> str:
     """Construct the self-contained remote bash command with mandatory credential cleanup."""
+    v2_flags = (
+        f"--version {plan.version} "
+        + (
+            "--render-videos --enable-face-jev "
+            if plan.version == "v2" and plan.render_videos
+            else ""
+        )
+        if plan.version == "v2"
+        else ""
+    )
     return (
         "set -euo pipefail; "
         "trap 'rm -f /content/.rclone_drive.conf' EXIT; "
         "cd /content/synapse; "
         f"/content/venv312/bin/python scripts/run_face_tex_bench.py "
+        f"{v2_flags}"
         f"--mode {plan.mode} --recipes {plan.recipes} "
         f"--output-dir /content/out_face_tex_{plan.suite} --export-traceboard --json"
     )
@@ -131,6 +144,8 @@ def main(argv: list[str] | None = None) -> int:
     )
     p.add_argument("--git-sha", default="HEAD")
     p.add_argument("--last-archived-sha", default="")
+    p.add_argument("--version", choices=["v1", "v2"], default="v1")
+    p.add_argument("--render-videos", action="store_true")
     p.add_argument("--skip-if-unchanged", action="store_true")
     p.add_argument("--dry-run", action="store_true")
     p.add_argument("--json", action="store_true")
@@ -151,6 +166,8 @@ def main(argv: list[str] | None = None) -> int:
         session_name=str(args.session),
         drive_archive_dir=str(args.drive_archive_dir),
         git_sha=str(args.git_sha),
+        version="v2" if args.version == "v2" else "v1",
+        render_videos=bool(args.render_videos),
     )
     result = execute_colab_face_tex_bench(
         plan,
