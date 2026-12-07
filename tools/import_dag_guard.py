@@ -201,11 +201,10 @@ class _ImportVisitor(ast.NodeVisitor):
                     f"Bare 'import synapse' at line {node.lineno} "
                     f"(bypasses DAG via PEP 562 __getattr__)"
                 )
-            if self._scope_depth == 0 and (
-                alias.name == "dervgen_serving" or alias.name.startswith("dervgen_serving.")
-            ):
+            if alias.name == "dervgen_serving" or alias.name.startswith("dervgen_serving."):
+                scope_label = "top-level" if self._scope_depth == 0 else "local"
                 self.errors.append(
-                    f"Forbidden top-level cross-package import '{alias.name}' at line {node.lineno} "
+                    f"Forbidden {scope_label} cross-package import '{alias.name}' at line {node.lineno} "
                     f"(synapse must not depend on downstream dervgen_serving)"
                 )
         self.generic_visit(node)
@@ -225,11 +224,10 @@ class _ImportVisitor(ast.NodeVisitor):
                 else:
                     self._record(resolved)
         elif node.module:
-            if self._scope_depth == 0 and (
-                node.module == "dervgen_serving" or node.module.startswith("dervgen_serving.")
-            ):
+            if node.module == "dervgen_serving" or node.module.startswith("dervgen_serving."):
+                scope_label = "top-level" if self._scope_depth == 0 else "local"
                 self.errors.append(
-                    f"Forbidden top-level cross-package import 'from {node.module}' at line {node.lineno} "
+                    f"Forbidden {scope_label} cross-package import 'from {node.module}' at line {node.lineno} "
                     f"(synapse must not depend on downstream dervgen_serving)"
                 )
             if node.module == "synapse":
@@ -380,6 +378,12 @@ class _ImportVisitor(ast.NodeVisitor):
             self.errors.append(f"Non-constant dynamic import at line {node.lineno}")
 
         if module_name is not None:
+            if module_name == "dervgen_serving" or module_name.startswith("dervgen_serving."):
+                scope_label = "top-level" if self._scope_depth == 0 else "local"
+                self.errors.append(
+                    f"Forbidden {scope_label} dynamic cross-package import '{module_name}' "
+                    f"at line {node.lineno} (synapse must not depend on downstream dervgen_serving)"
+                )
             self._record(module_name)
         self.generic_visit(node)
 

@@ -71,10 +71,17 @@ def separable_gaussian(
         from scipy.ndimage import gaussian_filter
 
         mode = "nearest" if min(img.shape[:2]) <= 1 else "reflect"
+        sigma_arg: float | tuple[float, ...] = (
+            (sigma, sigma, 0.0)
+            if img.ndim == 3
+            else (sigma, sigma, *([0.0] * (img.ndim - 2)))
+            if img.ndim > 3
+            else sigma
+        )
         return np.asarray(
             gaussian_filter(
                 img.astype(np.float64),
-                sigma=sigma,
+                sigma=sigma_arg,
                 mode=mode,
             ).astype(orig_dtype)
         )

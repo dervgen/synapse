@@ -18,6 +18,8 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any
 
+from pydantic import ValidationError
+
 from dervgen_serving.adapters import (
     BaseServingAdapter,
     ServiceWeightsUnavailableError,
@@ -35,6 +37,7 @@ from dervgen_serving.vram_manager import (
     InsufficientVramError,
     VRAMBudgetManager,
     VramBusyRetryError,
+    resolve_gpu_budget_profile,
 )
 
 logger = logging.getLogger("dervgen_serving.server")
@@ -65,6 +68,7 @@ class ServingEngine:
         allow_mock: bool = False,
         max_workers: int = 2,
         vram_manager: VRAMBudgetManager | None = None,
+        gpu_profile: str | None = None,
     ) -> None:
         self.cas_dir = resolve_cas_dir(cas_dir)
         self.service_filter = service_filter.strip().lower()
@@ -81,14 +85,16 @@ class ServingEngine:
         self._lock = threading.Lock()
         self._jobs: OrderedDict[str, ServingJobStatus] = OrderedDict()
         self._idempotency: OrderedDict[tuple[str, str], dict[str, Any]] = OrderedDict()
-        self.vram_manager = (
-            vram_manager
-            if vram_manager is not None
-            else VRAMBudgetManager(
-                max_vram_gb=22.5,
+        if vram_manager is not None:
+            self.gpu_profile = (gpu_profile or "custom").strip().lower()
+            self.vram_manager = vram_manager
+        else:
+            resolved_profile, budget_gb = resolve_gpu_budget_profile(gpu_profile)
+            self.gpu_profile = resolved_profile
+            self.vram_manager = VRAMBudgetManager(
+                max_vram_gb=budget_gb,
                 on_evict=self._evict_adapter_handle,
             )
-        )
         self._executor = ThreadPoolExecutor(
             max_workers=max(1, max_workers),
             thread_name_prefix="dervgen-serving",
@@ -107,17 +113,30 @@ class ServingEngine:
     ) -> tuple[float, bool]:
         """Resolve (required_vram_gb, allow_offload) for a serving service."""
         profile = STUDIO_MODEL_PROFILES.get(service_name)
+        if profile is None:
+            profile = getattr(adapter, "profile", None)
         if profile is not None:
             return float(profile.min_vram_gb), bool(profile.supports_offload)
         return float(max(1, getattr(adapter.meta, "min_vram_gb", 4))), True
 
     def list_models(self) -> dict[str, Any]:
-        """Return ModelProfileV1 registry plus live VRAMBudgetManager slot status (RFC 0099)."""
+        """Return ModelProfileV1 registry plus live VRAMBudgetManager slot status (RFC 0099 / SYN-RFC-0072)."""
+        from dervgen_serving.studio_adapters import FACE_TEX_ADAPTER_CLASSES
+
         models = [p.model_dump() for p in STUDIO_MODEL_PROFILES.values()]
+        seen_ids = {str(m["model_id"]) for m in models}
+        for svc_name, adapter_cls in FACE_TEX_ADAPTER_CLASSES.items():
+            prof = getattr(adapter_cls, "profile", None)
+            if prof is not None and prof.model_id not in seen_ids:
+                entry = prof.model_dump()
+                entry["service_name"] = svc_name
+                models.append(entry)
+                seen_ids.add(prof.model_id)
         return {
             "status": "ok",
             "models": models,
             "count": len(models),
+            "gpu_profile": self.gpu_profile,
             "vram": self.vram_manager.snapshot(),
         }
 
@@ -178,6 +197,8 @@ class ServingEngine:
             "cas_dir": str(self.cas_dir),
             "weights_ready": weights,
             "allow_mock": self.allow_mock,
+            "gpu_profile": self.gpu_profile,
+            "vram_budget_gb": self.vram_manager.max_vram_gb,
         }
 
     def infer(
@@ -207,7 +228,16 @@ class ServingEngine:
 
         req_data = dict(payload)
         req_data.setdefault("service", key)
-        req = ServingRequest.model_validate(req_data)
+        try:
+            req = ServingRequest.model_validate(req_data)
+        except (ValidationError, ValueError) as exc:
+            body = ServingResponse(
+                status="error",
+                service=key,
+                error_message=str(exc),
+            ).model_dump()
+            body["error_code"] = "ERR_INVALID_REQUEST"
+            return int(HTTPStatus.BAD_REQUEST), body
         if "worker_cmd" in req.params:
             body = ServingResponse(
                 status="error",
@@ -270,7 +300,7 @@ class ServingEngine:
             ).model_dump()
             body["error_code"] = getattr(exc, "error_code", "ERR_MODEL_WEIGHTS_INVALID")
             return int(HTTPStatus.SERVICE_UNAVAILABLE), body
-        except Exception as exc:
+        except (ValueError, ValidationError) as exc:
             elapsed = time.monotonic() - t0
             body = ServingResponse(
                 status="error",
@@ -278,9 +308,19 @@ class ServingEngine:
                 error_message=str(exc),
                 elapsed_seconds=elapsed,
             ).model_dump()
-            if hasattr(exc, "error_code"):
-                body["error_code"] = exc.error_code
+            body["error_code"] = getattr(exc, "error_code", "ERR_INVALID_REQUEST")
             return int(HTTPStatus.BAD_REQUEST), body
+        except Exception as exc:
+            elapsed = time.monotonic() - t0
+            logger.exception("Unhandled internal error during inference for service '%s'", key)
+            body = ServingResponse(
+                status="error",
+                service=key,
+                error_message=str(exc),
+                elapsed_seconds=elapsed,
+            ).model_dump()
+            body["error_code"] = getattr(exc, "error_code", "ERR_INTERNAL_SERVER_ERROR")
+            return int(HTTPStatus.INTERNAL_SERVER_ERROR), body
 
     def submit_job(self, service: str, payload: dict[str, Any]) -> tuple[int, dict[str, Any]]:
         """Enqueue asynchronous ``POST /v1/{service}/jobs`` inference."""
@@ -297,7 +337,17 @@ class ServingEngine:
 
         req_data = dict(payload)
         req_data.setdefault("service", key)
-        req = ServingRequest.model_validate(req_data)
+        try:
+            req = ServingRequest.model_validate(req_data)
+        except (ValidationError, ValueError) as exc:
+            rejected = ServingJobStatus(
+                job_id="",
+                service=key,
+                state="failed",
+                error_message=str(exc),
+            ).model_dump()
+            rejected["error_code"] = "ERR_INVALID_REQUEST"
+            return int(HTTPStatus.BAD_REQUEST), rejected
         if "worker_cmd" in req.params:
             rejected = ServingJobStatus(
                 job_id=req.job_id.strip(),
@@ -501,6 +551,7 @@ def create_http_server(
     cas_dir: Path | None = None,
     allow_mock: bool = False,
     adapters: dict[str, BaseServingAdapter] | None = None,
+    gpu_profile: str | None = None,
 ) -> ServingHTTPServer:
     """Create a configured threaded HTTP serving instance."""
     engine = ServingEngine(
@@ -508,6 +559,7 @@ def create_http_server(
         cas_dir=cas_dir,
         service_filter=service,
         allow_mock=allow_mock,
+        gpu_profile=gpu_profile,
     )
     return ServingHTTPServer((host, port), engine)
 
@@ -548,6 +600,21 @@ def _parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         action="store_true",
         help="Verify CAS weights for active services and exit 0 (ready) or 30 (unavailable).",
     )
+    parser.add_argument(
+        "--gpu-profile",
+        default=os.environ.get("DERVGEN_GPU_PROFILE", "auto"),
+        choices=[
+            "auto",
+            "t4",
+            "l4",
+            "a100",
+            "colab-t4",
+            "colab-l4",
+            "colab-a100-40g",
+            "colab-a100-80g",
+        ],
+        help="GPU VRAM budget profile (auto, t4, l4, a100; default: DERVGEN_GPU_PROFILE or auto).",
+    )
     return parser.parse_args(argv)
 
 
@@ -563,6 +630,7 @@ def main(argv: list[str] | None = None) -> int:
             cas_dir=cas_path,
             service_filter=args.service,
             allow_mock=bool(args.allow_mock),
+            gpu_profile=args.gpu_profile,
         )
         try:
             health = engine.health()
@@ -592,6 +660,7 @@ def main(argv: list[str] | None = None) -> int:
         service=args.service,
         cas_dir=cas_path,
         allow_mock=bool(args.allow_mock),
+        gpu_profile=args.gpu_profile,
     )
     logger.info(
         "dervgen_serving listening on %s:%s (services=%s, cas_dir=%s)",

@@ -17,6 +17,7 @@ from typing import Any
 import numpy as np
 
 from synapse.pipeline.bundle_worker import BundleManifest, register_stage
+from synapse.pipeline.sandbox import resolve_stage_optional_path, resolve_stage_output_path
 
 logger = logging.getLogger(__name__)
 
@@ -91,11 +92,11 @@ def handle_video_to_3d_invert(
     output_paths: dict[str, str] = {}
 
     # Save mesh
-    mesh_path = manifest.outputs.get(
+    p_mesh = resolve_stage_output_path(
+        manifest,
         "mesh",
-        str(Path("output") / "reconstructed_mesh.npy"),
+        Path("output") / "reconstructed_mesh.npy",
     )
-    p_mesh = Path(mesh_path)
     p_mesh.parent.mkdir(parents=True, exist_ok=True)
     if result.mesh is not None:
         # Save full mesh geometry: vertices, faces, and uvs (if available)
@@ -116,11 +117,11 @@ def handle_video_to_3d_invert(
         output_paths["mesh"] = npz_path
 
     # Save trajectory
-    traj_path = manifest.outputs.get(
+    p_traj = resolve_stage_output_path(
+        manifest,
         "trajectory",
-        str(Path("output") / "camera_trajectory.json"),
+        Path("output") / "camera_trajectory.json",
     )
-    p_traj = Path(traj_path)
     p_traj.parent.mkdir(parents=True, exist_ok=True)
     if result.camera_trajectory:
         with open(p_traj, "w", encoding="utf-8") as f:
@@ -134,25 +135,26 @@ def handle_video_to_3d_invert(
             cameras=result.camera_trajectory.extrinsics if result.camera_trajectory else [],
             mesh=result.mesh,
         )
-        albedo_path = manifest.outputs.get(
+        p_albedo = resolve_stage_output_path(
+            manifest,
             "albedo",
-            str(Path("output") / "albedo.npy"),
+            Path("output") / "albedo.npy",
         )
-        p_albedo = Path(albedo_path)
         p_albedo.parent.mkdir(parents=True, exist_ok=True)
         np.save(str(p_albedo), albedo_res.albedo)
         output_paths["albedo"] = str(p_albedo)
 
-    fgpp_out_dir = params.get("fgpp_out", "") or manifest.outputs.get("fgpp_dir", "")
-    if fgpp_out_dir and result.mesh is not None:
+    fgpp_out_raw = params.get("fgpp_out", "") or manifest.outputs.get("fgpp_dir", "")
+    fgpp_out_path = resolve_stage_optional_path(manifest, fgpp_out_raw, label="fgpp_dir")
+    if fgpp_out_path is not None and result.mesh is not None:
         exr_paths = export_recon_fgpp_sequence(
             frames=frames,
             camera_trajectory=result.camera_trajectory,
             mesh=result.mesh,
-            output_dir=Path(fgpp_out_dir),
+            output_dir=fgpp_out_path,
             fps=video_meta.fps,
         )
-        output_paths["fgpp_dir"] = str(fgpp_out_dir)
+        output_paths["fgpp_dir"] = str(fgpp_out_path)
         output_paths["fgpp_exr_count"] = str(len(exr_paths))
 
     # HITL circuit breaker — enforce 15-min ceiling via PersistentHitlLedger
@@ -223,11 +225,11 @@ def handle_kinematic_distill(
     )
 
     output_paths: dict[str, str] = {}
-    out_path = manifest.outputs.get(
+    p_out = resolve_stage_output_path(
+        manifest,
         "ik_skeleton",
-        str(Path("output") / "ik_solved_skeleton.json"),
+        Path("output") / "ik_solved_skeleton.json",
     )
-    p_out = Path(out_path)
     p_out.parent.mkdir(parents=True, exist_ok=True)
 
     # Serialise — joint_positions are ndarray → convert to list
@@ -330,21 +332,21 @@ def handle_inverse_render_loop(
     output_paths: dict[str, str] = {}
 
     # Save output frames
-    out_path = manifest.outputs.get(
+    p_out = resolve_stage_output_path(
+        manifest,
         "output_frames",
-        str(Path("output") / "closed_loop_frames.npy"),
+        Path("output") / "closed_loop_frames.npy",
     )
-    p_out = Path(out_path)
     p_out.parent.mkdir(parents=True, exist_ok=True)
     np.save(str(p_out), result.output_frames)
     output_paths["output_frames"] = str(p_out)
 
     # Save diagnostics
-    diag_path = manifest.outputs.get(
+    p_diag = resolve_stage_output_path(
+        manifest,
         "diagnostics",
-        str(Path("output") / "closed_loop_diagnostics.json"),
+        Path("output") / "closed_loop_diagnostics.json",
     )
-    p_diag = Path(diag_path)
     p_diag.parent.mkdir(parents=True, exist_ok=True)
     diag = result.to_dict()
     with open(p_diag, "w", encoding="utf-8") as f:
@@ -410,11 +412,11 @@ def handle_delight_albedo(
         cameras=(result.camera_trajectory.extrinsics if result.camera_trajectory else []),
         mesh=result.mesh,
     )
-    albedo_path = manifest.outputs.get(
+    p_albedo = resolve_stage_output_path(
+        manifest,
         "albedo",
-        str(Path("output") / "delighted_albedo.npy"),
+        Path("output") / "delighted_albedo.npy",
     )
-    p_albedo = Path(albedo_path)
     # Normalize suffix — np.save auto-appends .npy if missing, so ensure
     # output_paths matches the actual file on disk.
     if p_albedo.suffix != ".npy":
@@ -446,13 +448,21 @@ def handle_composable_human_export(
             agent_fix_hint="Provide manifest.inputs['recon_input'] pointing to a .json/.npz or recon directory.",
         )
 
-    out_glb = Path(manifest.outputs.get("glb", str(Path("output") / "composable_human.glb")))
+    out_glb = resolve_stage_output_path(
+        manifest,
+        "glb",
+        Path("output") / "composable_human.glb",
+    )
     out_glb.parent.mkdir(parents=True, exist_ok=True)
-    manifest_out = manifest.outputs.get("wearable_manifest")
+    manifest_out = resolve_stage_optional_path(
+        manifest,
+        manifest.outputs.get("wearable_manifest"),
+        label="wearable_manifest",
+    )
     report = export_recon_dir_or_file_to_glb(
         input_path=Path(src_path_str),
         glb_path=out_glb,
-        manifest_path=Path(manifest_out) if manifest_out else None,
+        manifest_path=manifest_out,
         fps=float(params.get("fps", 30.0)),
         require_skinning=bool(params.get("require_skinning", True)),
         embed_textures=bool(params.get("embed_textures", False)),
@@ -547,6 +557,7 @@ def handle_recon_bench_eval(manifest: BundleManifest) -> dict[str, Any]:
         )
     )
     out_dir_raw = manifest.outputs.get("report_dir") or params.get("output_dir")
+    out_dir_resolved = resolve_stage_optional_path(manifest, out_dir_raw, label="report_dir")
     models_raw = params.get("models", ["replay"])
     recipes_raw = params.get("recipes", ["raw_baseline", "post_meshopt_game"])
     tiers_raw = params.get("tiers", [])
@@ -563,7 +574,7 @@ def handle_recon_bench_eval(manifest: BundleManifest) -> dict[str, Any]:
         commercial_only=bool(params.get("commercial_only", False)),
         data_dir=Path(str(params["data_dir"])) if params.get("data_dir") else None,
         baseline_path=Path(str(params["baseline_path"])) if params.get("baseline_path") else None,
-        output_dir=Path(str(out_dir_raw)) if out_dir_raw else None,
+        output_dir=out_dir_resolved,
         serving_url=str(params.get("serving_url", "")),
         eval_resolution=int(params.get("eval_resolution", 64)),
         allow_synthetic_replay=bool(params.get("allow_synthetic_replay", False)),
@@ -605,12 +616,11 @@ def handle_face_texture_recon(manifest: BundleManifest) -> dict[str, Any]:
         export_exr=bool(params.get("export_exr", False)),
         serving_url=params.get("serving_url"),
     )
-    out_dir = Path(
-        str(
-            manifest.outputs.get("face_texture_dir")
-            or params.get("output_dir")
-            or "output/face_texture"
-        )
+    out_dir = resolve_stage_output_path(
+        manifest,
+        "face_texture_dir",
+        Path("output") / "face_texture",
+        param_keys=("output_dir",),
     )
     attach_glb_raw = manifest.inputs.get("human_glb") or params.get("attach_glb")
 

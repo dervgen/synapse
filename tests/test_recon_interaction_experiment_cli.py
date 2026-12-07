@@ -5,10 +5,12 @@ from __future__ import annotations
 import importlib
 import io
 import json
+import threading
 from pathlib import Path
 from unittest.mock import patch
 
 import pytest
+from dervgen_serving import create_http_server
 from dervgen_serving.neural_models import export_reference_checkpoint
 from synapse.cli import main_synapse
 from synapse.errors import ExitCode
@@ -105,7 +107,7 @@ def test_run_interaction_experiment_cli_negative_adult_exit_10_and_missing_cas_e
 
 
 def test_run_interaction_experiment_cli_with_real_pytorch_cas(tmp_path: Path) -> None:
-    """G131-02 / G131-07: Real PyTorch CAS weights run cleanly with allow_mock=False."""
+    """G131-02 / G131-07: Real PyTorch CAS weights run cleanly over HTTP serving without reverse import."""
     try:
         importlib.import_module("torch")
     except ImportError:
@@ -117,20 +119,29 @@ def test_run_interaction_experiment_cli_with_real_pytorch_cas(tmp_path: Path) ->
         d.mkdir(parents=True)
         export_reference_checkpoint(svc, d / "model.pt")
 
-    out_dir = tmp_path / "exp_cas"
-    cap = io.StringIO()
-    with patch("sys.stdout", cap):
-        rc = main_synapse(
-            [
-                "--json",
-                "recon",
-                "run-interaction-experiment",
-                "--cas-dir",
-                str(cas_dir),
-                "--output",
-                str(out_dir),
-            ]
-        )
-    assert rc == 0, cap.getvalue()
-    data = json.loads(cap.getvalue().strip())
-    assert data["weights_mode"] == "real_cas"
+    server = create_http_server("127.0.0.1", 0, cas_dir=cas_dir, allow_mock=False)
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    try:
+        serving_url = f"http://127.0.0.1:{server.server_address[1]}"
+        out_dir = tmp_path / "exp_cas"
+        cap = io.StringIO()
+        with patch("sys.stdout", cap):
+            rc = main_synapse(
+                [
+                    "--json",
+                    "recon",
+                    "run-interaction-experiment",
+                    "--serving-url",
+                    serving_url,
+                    "--output",
+                    str(out_dir),
+                ]
+            )
+        assert rc == 0, cap.getvalue()
+        data = json.loads(cap.getvalue().strip())
+        assert data["weights_mode"] == "real_cas"
+    finally:
+        server.shutdown()
+        server.server_close()
+        thread.join(timeout=2.0)

@@ -258,10 +258,7 @@ def compute_skin_physical_plausibility(
     if tzone_mask is not None and cheek_mask is not None:
         tz = np.asarray(tzone_mask, dtype=np.float64) > 0.4
         ck = np.asarray(cheek_mask, dtype=np.float64) > 0.4
-        if np.any(tz) and np.any(ck):
-            contrast = float(np.mean(rgh[ck]) - np.mean(rgh[tz]))
-        else:
-            contrast = 0.0
+        contrast = float(np.mean(rgh[ck]) - np.mean(rgh[tz])) if np.any(tz) and np.any(ck) else 0.0
     else:
         contrast = float(np.std(rgh[m]))
 

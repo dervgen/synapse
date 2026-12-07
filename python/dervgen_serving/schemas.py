@@ -13,6 +13,9 @@ from synapse.models.profiles import (
     ARKIT52_NAMES as ARKIT52_NAMES,
 )
 from synapse.models.profiles import (
+    FACE_TEX_MODEL_PROFILES as FACE_TEX_MODEL_PROFILES,
+)
+from synapse.models.profiles import (
     STUDIO_MODEL_PROFILES as STUDIO_MODEL_PROFILES,
 )
 from synapse.models.profiles import (
@@ -47,6 +50,12 @@ SERVING_SERVICES: tuple[str, ...] = (
     "dust3r_sam2",
     "composable_human",
     "mv_adapter_iclight",
+    # SYN-RFC-0072 Facial PBR Texture Reconstruction services (5 services)
+    "face_parsing",
+    "face_flame_fit",
+    "face_delight_iclight",
+    "face_uv_inpaint",
+    "face_pbr_decompose",
 )
 
 

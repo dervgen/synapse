@@ -234,7 +234,42 @@ def parse_rois_json(
     region_map = {
         "HAND": AnatomicalRegion.HAND,
         "FACE": AnatomicalRegion.FACE,
+        "FOOT": AnatomicalRegion.FOOT,
+        "HAIR": AnatomicalRegion.HAIR,
+        "FULL_BODY": AnatomicalRegion.FULL_BODY,
     }
+
+    def _build_roi(item: dict[str, Any], t_idx: int) -> RefinementROI:
+        rname = str(item.get("region", "HAND")).upper()
+        region = region_map.get(rname, AnatomicalRegion.HAND)
+        bbox = np.asarray(
+            item.get("bbox_xyxy", item.get("bbox", [0, 0, width, height])),
+            dtype=np.float32,
+        )
+        x1 = max(0, min(width - 1, round(float(bbox[0]))))
+        y1 = max(0, min(height - 1, round(float(bbox[1]))))
+        x2 = max(x1 + 1, min(width, round(float(bbox[2]))))
+        y2 = max(y1 + 1, min(height, round(float(bbox[3]))))
+        clipped_bbox = np.array([x1, y1, x2, y2], dtype=np.float32)
+
+        if frames is not None and t_idx < frames.shape[0]:
+            crop = frames[t_idx, y1:y2, x1:x2, :].copy()
+        else:
+            crop = np.zeros((y2 - y1, x2 - x1, 3), dtype=np.float32)
+
+        raw_quality = item.get("anatomical_quality_score")
+        # Default anatomical_quality_score to 0.0 when unassessed so high detector
+        # confidence does not cause TiledBypassExecutor to skip 100% of parsed ROIs.
+        quality_score = float(raw_quality) if raw_quality is not None else 0.0
+
+        return RefinementROI(
+            region=region,
+            bbox_xyxy=clipped_bbox,
+            crop_acescg=crop,
+            confidence=float(item.get("confidence", 0.5)),
+            anatomical_quality_score=quality_score,
+            frame_index=t_idx,
+        )
 
     rois_per_frame: list[list[RefinementROI]] = [[] for _ in range(num_frames)]
 
@@ -257,32 +292,7 @@ def parse_rois_json(
             for item in frame_items:
                 if not isinstance(item, dict):
                     continue
-                rname = str(item.get("region", "HAND")).upper()
-                region = region_map.get(rname, AnatomicalRegion.HAND)
-                bbox = np.asarray(
-                    item.get("bbox_xyxy", item.get("bbox", [0, 0, width, height])),
-                    dtype=np.float32,
-                )
-                x1 = max(0, min(width - 1, round(float(bbox[0]))))
-                y1 = max(0, min(height - 1, round(float(bbox[1]))))
-                x2 = max(x1 + 1, min(width, round(float(bbox[2]))))
-                y2 = max(y1 + 1, min(height, round(float(bbox[3]))))
-                clipped_bbox = np.array([x1, y1, x2, y2], dtype=np.float32)
-
-                if frames is not None and t_idx < frames.shape[0]:
-                    crop = frames[t_idx, y1:y2, x1:x2, :].copy()
-                else:
-                    crop = np.zeros((y2 - y1, x2 - x1, 3), dtype=np.float32)
-
-                rois_per_frame[t_idx].append(
-                    RefinementROI(
-                        region=region,
-                        bbox_xyxy=clipped_bbox,
-                        crop_acescg=crop,
-                        confidence=float(item.get("confidence", 0.9)),
-                        frame_index=t_idx,
-                    )
-                )
+                rois_per_frame[t_idx].append(_build_roi(item, t_idx))
     else:
         # Flat list of items
         for item in raw_items:
@@ -294,32 +304,7 @@ def parse_rois_json(
             t_idx = int(raw_t)
             if t_idx < 0 or t_idx >= num_frames:
                 continue
-            rname = str(item.get("region", "HAND")).upper()
-            region = region_map.get(rname, AnatomicalRegion.HAND)
-            bbox = np.asarray(
-                item.get("bbox_xyxy", item.get("bbox", [0, 0, width, height])),
-                dtype=np.float32,
-            )
-            x1 = max(0, min(width - 1, round(float(bbox[0]))))
-            y1 = max(0, min(height - 1, round(float(bbox[1]))))
-            x2 = max(x1 + 1, min(width, round(float(bbox[2]))))
-            y2 = max(y1 + 1, min(height, round(float(bbox[3]))))
-            clipped_bbox = np.array([x1, y1, x2, y2], dtype=np.float32)
-
-            if frames is not None and t_idx < frames.shape[0]:
-                crop = frames[t_idx, y1:y2, x1:x2, :].copy()
-            else:
-                crop = np.zeros((y2 - y1, x2 - x1, 3), dtype=np.float32)
-
-            rois_per_frame[t_idx].append(
-                RefinementROI(
-                    region=region,
-                    bbox_xyxy=clipped_bbox,
-                    crop_acescg=crop,
-                    confidence=float(item.get("confidence", 0.9)),
-                    frame_index=t_idx,
-                )
-            )
+            rois_per_frame[t_idx].append(_build_roi(item, t_idx))
 
     total_parsed = sum(len(f_rois) for f_rois in rois_per_frame)
     if total_parsed == 0:

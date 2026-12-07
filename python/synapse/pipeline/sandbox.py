@@ -286,3 +286,128 @@ def validate_deferred_asset_manifest(
                     ),
                 )
     return None
+
+
+def _resolve_sandbox_base(params: dict[str, Any]) -> tuple[Path | None, Path | None]:
+    """Return ``(workspace_root, bundle_dir)`` resolved from internal manifest params."""
+    ws_raw = params.get("_workspace_root")
+    ws_root = Path(str(ws_raw)).resolve() if ws_raw else None
+    bd_raw = params.get("_bundle_dir")
+    bundle_dir = Path(str(bd_raw)).resolve() if bd_raw else None
+    return ws_root, bundle_dir
+
+
+def resolve_stage_output_path(
+    manifest: Any,
+    key: str,
+    default_rel: str | Path,
+    *,
+    fallback_keys: tuple[str, ...] = (),
+    param_keys: tuple[str, ...] = (),
+) -> Path:
+    """Resolve a stage output path, anchoring defaults to ``workspace_root`` / ``bundle_dir``."""
+    from synapse.errors import ContractValidationError
+
+    ws_root, bundle_dir = _resolve_sandbox_base(manifest.params)
+    sandbox_root = ws_root or bundle_dir
+
+    raw_val: str | None = None
+    for k in (key, *fallback_keys):
+        cand = manifest.outputs.get(k)
+        if cand:
+            raw_val = str(cand)
+            break
+    if raw_val is None:
+        for pk in param_keys:
+            cand = manifest.params.get(pk)
+            if cand:
+                raw_val = str(cand)
+                break
+
+    raw_path = Path(default_rel) if raw_val is None else Path(raw_val)
+    if not raw_path.is_absolute() and sandbox_root is not None:
+        raw_path = sandbox_root / raw_path
+
+    if ws_root is not None:
+        if raw_path.is_symlink():
+            raise ContractValidationError(
+                f"Symlinks are forbidden in stage output '{key}': '{raw_path}' is a symlink.",
+                agent_fix_hint=f"Use a real non-symlink output path inside '{ws_root}'.",
+            )
+        ancestor_err = _check_ancestor_symlinks(raw_path)
+        if ancestor_err:
+            raise ContractValidationError(
+                ancestor_err,
+                agent_fix_hint=f"Remove symlinks from output path ancestors inside '{ws_root}'.",
+            )
+        resolved = raw_path.resolve()
+        if not resolved.is_relative_to(ws_root):
+            raise ContractValidationError(
+                f"Stage output '{key}' escapes workspace sandbox: "
+                f"'{raw_path}' resolves to '{resolved}' which is outside "
+                f"workspace root '{ws_root}'.",
+                agent_fix_hint=(
+                    f"Ensure output '{key}' resolves inside workspace root '{ws_root}'."
+                ),
+            )
+        return resolved
+
+    if bundle_dir is not None and raw_val is None:
+        resolved = raw_path.resolve()
+        if not resolved.is_relative_to(bundle_dir):
+            raise ContractValidationError(
+                f"Default stage output '{key}' escapes bundle directory '{bundle_dir}'.",
+                agent_fix_hint=(
+                    f"Use a relative default output path inside bundle directory '{bundle_dir}'."
+                ),
+            )
+        return resolved
+
+    return raw_path
+
+
+def resolve_stage_optional_path(
+    manifest: Any,
+    raw_val: str | Path | None,
+    *,
+    label: str = "path",
+    default_rel: str | Path | None = None,
+) -> Path | None:
+    """Resolve an optional stage path against ``workspace_root`` / ``bundle_dir`` with sandbox check."""
+    from synapse.errors import ContractValidationError
+
+    ws_root, bundle_dir = _resolve_sandbox_base(manifest.params)
+    sandbox_root = ws_root or bundle_dir
+
+    if not raw_val:
+        if default_rel is None:
+            return None
+        raw_path = Path(default_rel)
+    else:
+        raw_path = Path(raw_val)
+
+    if not raw_path.is_absolute() and sandbox_root is not None:
+        raw_path = sandbox_root / raw_path
+
+    if ws_root is not None:
+        if raw_path.is_symlink():
+            raise ContractValidationError(
+                f"Symlinks are forbidden in stage {label}: '{raw_path}' is a symlink.",
+                agent_fix_hint=f"Use a real non-symlink path inside '{ws_root}'.",
+            )
+        ancestor_err = _check_ancestor_symlinks(raw_path)
+        if ancestor_err:
+            raise ContractValidationError(
+                ancestor_err,
+                agent_fix_hint=f"Remove symlinks from path ancestors inside '{ws_root}'.",
+            )
+        resolved = raw_path.resolve()
+        if not resolved.is_relative_to(ws_root):
+            raise ContractValidationError(
+                f"Stage {label} escapes workspace sandbox: "
+                f"'{raw_path}' resolves to '{resolved}' outside workspace root '{ws_root}'.",
+                agent_fix_hint=f"Ensure stage {label} stays within workspace root '{ws_root}'.",
+            )
+        return resolved
+
+    return raw_path

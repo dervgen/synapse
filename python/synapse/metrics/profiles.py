@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import math
 from dataclasses import dataclass, field
-from typing import Literal
+from typing import Any, Literal
 
 # ── Public type alias ────────────────────────────────────────────────
 GateProfileName = Literal[
@@ -228,8 +228,19 @@ class GateVerdict:
 # ── Evaluation entry-point ───────────────────────────────────────────
 
 
+def _extract_metric_value(raw_val: Any) -> float:
+    """Extract a scalar float from a raw metric value or result container (e.g. ``FVDResult``)."""
+    if isinstance(raw_val, (int, float)) and not isinstance(raw_val, bool):
+        return float(raw_val)
+    for attr in ("value", "fvd", "score"):
+        candidate = getattr(raw_val, attr, None)
+        if candidate is not None and not callable(candidate):
+            return float(candidate)
+    return float(raw_val)
+
+
 def evaluate_metrics_gate(
-    measured: dict[str, float],
+    measured: dict[str, Any],
     profile: GateProfileName | str,
     scenario_overrides: dict[str, float] | None = None,
 ) -> GateVerdict:
@@ -302,7 +313,7 @@ def evaluate_metrics_gate(
                 )
             )
             continue
-        value = float(raw_val)
+        value = _extract_metric_value(raw_val)
         direction = _METRIC_DIRECTIONS.get(name, _LOWER)
         violated = False
         if (

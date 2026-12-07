@@ -188,9 +188,10 @@ class AnalyticalPhysicsEvaluator:
             )
         else:
             return PhysicsEvaluationResult(
-                passed=True,
-                physics_score=0.8,
+                passed=False,
+                physics_score=0.0,
                 backend="analytical",
+                failure_reasons=["Empty physics input: provide either skeleton or vertices_seq."],
             )
 
         kin_res = self._kinematic.validate(skel_obj)
@@ -305,6 +306,11 @@ class AnalyticalPhysicsEvaluator:
                 failure_reasons.append(
                     f"Foot sliding {kin_res.foot_sliding_cm:.2f}cm > {self.config.max_foot_sliding_cm:.2f}cm."
                 )
+            if kin_res.max_angular_velocity_rad_s > self.config.max_angular_velocity_rad_s:
+                failure_reasons.append(
+                    f"Angular velocity {kin_res.max_angular_velocity_rad_s:.2f} rad/s > "
+                    f"max {self.config.max_angular_velocity_rad_s:.2f} rad/s."
+                )
             failure_reasons.extend(kin_res.joint_limit_violations)
 
         # Smooth physics quality score in [0, 1]
@@ -316,11 +322,18 @@ class AnalyticalPhysicsEvaluator:
         s_bone = 1.0 / (
             1.0 + (kin_res.bone_length_drift_pct / max(self.config.max_bone_length_drift_pct, 1e-3))
         )
-        s_ang = (
+        s_ang_limit = (
             1.0
             if not kin_res.joint_limit_violations
             else max(0.2, 1.0 - 0.25 * len(kin_res.joint_limit_violations))
         )
+        ang_vel_excess = max(
+            0.0, kin_res.max_angular_velocity_rad_s - self.config.max_angular_velocity_rad_s
+        )
+        s_ang_vel = 1.0 / (
+            1.0 + (ang_vel_excess / max(self.config.max_angular_velocity_rad_s, 1e-3))
+        )
+        s_ang = min(s_ang_limit, s_ang_vel)
         score = float(
             np.clip(
                 0.30 * s_zmp + 0.25 * s_pen + 0.25 * s_slip + 0.10 * s_bone + 0.10 * s_ang, 0.0, 1.0
@@ -334,6 +347,7 @@ class AnalyticalPhysicsEvaluator:
             "skating_velocity_cm_s": round(skating_vel, 6),
             "foot_sliding_cm": kin_res.foot_sliding_cm,
             "bone_length_drift_pct": kin_res.bone_length_drift_pct,
+            "max_angular_velocity_rad_s": kin_res.max_angular_velocity_rad_s,
             "physics_score": round(score, 6),
         }
 

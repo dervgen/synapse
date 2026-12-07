@@ -15,6 +15,7 @@ from synapse.pipeline.bundle_worker import (
     BundleManifest,
     register_stage,
 )
+from synapse.pipeline.sandbox import resolve_stage_output_path
 from synapse.training.backbone import (
     resolve_target_modules,
     resolve_training_backbone,
@@ -38,8 +39,10 @@ def handle_lora_preencode(
     params = dict(manifest.params)
     int(params.get("num_frames", 17))
 
-    output_dir = Path(
-        manifest.outputs.get("shards_dir", "output/shards"),
+    output_dir = resolve_stage_output_path(
+        manifest,
+        "shards_dir",
+        Path("output") / "shards",
     )
 
     # Load real dataset — no synthetic fallback
@@ -225,7 +228,11 @@ def handle_lora_train(
     trainer.freeze_backbone(model)
     trainer.enable_gradient_checkpointing(model)
 
-    output_dir = Path(manifest.outputs.get("weights_dir", "output/weights"))
+    output_dir = resolve_stage_output_path(
+        manifest,
+        "weights_dir",
+        Path("output") / "weights",
+    )
     output_dir.mkdir(parents=True, exist_ok=True)
 
     skipped_steps = 0
@@ -279,8 +286,11 @@ def handle_lora_package(
 ) -> dict[str, Any]:
     """Package LoRA weights from a job bundle manifest."""
     params = dict(manifest.params)
-    output_dir = Path(
-        manifest.outputs.get("bundle", params.get("output_dir", "output/lora_bundle")),
+    output_dir = resolve_stage_output_path(
+        manifest,
+        "bundle",
+        Path("output") / "lora_bundle",
+        param_keys=("output_dir",),
     )
     weights_path = Path(
         manifest.inputs.get("weights", params.get("weights_path", "adapter_model.safetensors")),

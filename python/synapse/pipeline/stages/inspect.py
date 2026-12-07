@@ -21,6 +21,7 @@ from synapse.pipeline.bundle_worker import (
     BundleManifest,
     register_stage,
 )
+from synapse.pipeline.sandbox import resolve_stage_optional_path, resolve_stage_output_path
 
 
 @register_stage("asset_inspect_3d")
@@ -112,8 +113,19 @@ def handle_inspect_export_rl(
 ) -> dict[str, Any]:
     """Export RL flywheel data from a job bundle manifest."""
     params = dict(manifest.params)
-    log_dir = Path(params.get("log_dir", "."))
-    output_path = Path(params.get("output_path", "rl_data.jsonl"))
+    log_dir = resolve_stage_optional_path(
+        manifest,
+        params.get("log_dir"),
+        label="log_dir",
+        default_rel=".",
+    )
+    assert log_dir is not None
+    output_path = resolve_stage_output_path(
+        manifest,
+        "rl_data",
+        "rl_data.jsonl",
+        param_keys=("output_path",),
+    )
     fmt = params.get("format", "dpo")
 
     result = export_rl_flywheel_dataset(

@@ -379,7 +379,7 @@ class VaceAdapter(VideoModelAdapter):
 
         # 4. Optional FGPP 7-channel control tensor for hybrid mode
         fgpp_control: np.ndarray | None = None
-        if self._condition_mode == ConditionMode.VCU_UNIFIED and n_frames > 0:
+        if self._condition_mode == ConditionMode.FGPP_7CH and n_frames > 0:
             # Build 7ch control via WanAdapter's internal method
             from synapse.adapters.wan import WanAdapter
 

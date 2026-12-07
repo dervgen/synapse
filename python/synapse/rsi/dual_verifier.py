@@ -595,44 +595,74 @@ class MeshTriDomainPhysicsChecker:
         failures: list[str] = []
         is_manifold = bool(metrics["is_manifold"])
         scaled_jac = float(metrics["scaled_jacobian_min"])
-        self_intersections = int(metrics["self_intersection_count"])
+        raw_self_inter = metrics["self_intersection_count"]
         hd95 = float(metrics["hausdorff_p95"])
         quad_sc = float(metrics["quad_score_total"])
         rig_sc = float(metrics["rig_stress_score"])
         uv_sc = float(metrics["uv_bake_score"])
         dual_diag = float(metrics.get("dual_diagonal_diff_p95", 0.0))
+        pole_cnt = float(metrics.get("pole_on_deform_zone_count", 0.0))
+        spiral_cnt = float(metrics.get("spiral_ring_count", 0.0))
+
+        numeric_fields: dict[str, float] = {
+            "scaled_jacobian_min": scaled_jac,
+            "hausdorff_p95": hd95,
+            "quad_score_total": quad_sc,
+            "rig_stress_score": rig_sc,
+            "uv_bake_score": uv_sc,
+            "dual_diagonal_diff_p95": dual_diag,
+            "pole_on_deform_zone_count": pole_cnt,
+            "spiral_ring_count": spiral_cnt,
+        }
+        for m_name, m_val in numeric_fields.items():
+            if not math.isfinite(m_val):
+                failures.append(f"NON_FINITE_METRIC:{m_name}")
+
+        raw_self_inter_f = float(raw_self_inter)
+        if not math.isfinite(raw_self_inter_f):
+            failures.append("NON_FINITE_METRIC:self_intersection_count")
+            self_intersections = -1
+        else:
+            self_intersections = int(raw_self_inter_f)
 
         if not is_manifold:
             failures.append("NON_MANIFOLD")
-        if scaled_jac <= t.min_scaled_jacobian:
+        if not math.isfinite(scaled_jac) or scaled_jac <= t.min_scaled_jacobian:
             failures.append("NEGATIVE_SCALED_JACOBIAN")
-        if self_intersections > t.max_self_intersections:
+        if self_intersections < 0 or self_intersections > t.max_self_intersections:
             failures.append("SELF_INTERSECTION")
-        if hd95 > t.max_hausdorff_p95:
+        if not math.isfinite(hd95) or hd95 > t.max_hausdorff_p95:
             failures.append("HAUSDORFF_REGRESSION")
-        if quad_sc < t.min_quad_score:
+        if not math.isfinite(quad_sc) or quad_sc < t.min_quad_score:
             failures.append("QUAD_TOPOLOGY_DEFICIT")
-        if rig_sc < t.min_rig_stress_score:
+        if not math.isfinite(rig_sc) or rig_sc < t.min_rig_stress_score:
             failures.append("RIG_STRESS_COLLAPSE")
-        if uv_sc < t.min_uv_bake_score:
+        if not math.isfinite(uv_sc) or uv_sc < t.min_uv_bake_score:
             failures.append("UV_BAKE_DEFICIT")
-        if dual_diag > t.max_dual_diagonal_diff_p95:
+        if not math.isfinite(dual_diag) or dual_diag > t.max_dual_diagonal_diff_p95:
             failures.append("DUAL_DIAGONAL_ASYMMETRY")
 
         from synapse.metrics.attribution import attribute_tridomain_failure_to_track
 
+        safe_quad = quad_sc if math.isfinite(quad_sc) else 0.0
+        safe_uv = uv_sc if math.isfinite(uv_sc) else 0.0
+        safe_rig = rig_sc if math.isfinite(rig_sc) else 0.0
+        safe_dual = dual_diag if math.isfinite(dual_diag) else 1.0
+        safe_pole = pole_cnt if math.isfinite(pole_cnt) else 0.0
+        safe_spiral = spiral_cnt if math.isfinite(spiral_cnt) else 0.0
+
         attr = attribute_tridomain_failure_to_track(
             stage_scores={
-                "stage2_retopo": quad_sc,
-                "stage3_bake": uv_sc,
-                "stage4_rig": rig_sc,
+                "stage2_retopo": safe_quad,
+                "stage3_bake": safe_uv,
+                "stage4_rig": safe_rig,
                 "stage5_visual": jev_score,
             },
             quad_diag_metrics={
-                "quad_score_total": quad_sc,
-                "dual_diagonal_diff_p95": dual_diag,
-                "pole_on_deform_zone_count": float(metrics.get("pole_on_deform_zone_count", 0.0)),
-                "spiral_ring_count": float(metrics.get("spiral_ring_count", 0.0)),
+                "quad_score_total": safe_quad,
+                "dual_diagonal_diff_p95": safe_dual,
+                "pole_on_deform_zone_count": safe_pole,
+                "spiral_ring_count": safe_spiral,
             },
             pass_threshold=t.min_quad_score,
         )

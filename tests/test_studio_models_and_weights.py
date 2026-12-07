@@ -114,7 +114,10 @@ class TestStudioModelsAndWeights(unittest.TestCase):
             try:
                 with urllib.request.urlopen(f"http://127.0.0.1:{port}/v1/models", timeout=5) as r:
                     data = json.loads(r.read().decode("utf-8"))
-                    assert data["count"] == 10
+                    assert data["count"] == 15
+                    model_ids = {m["model_id"] for m in data["models"]}
+                    assert set(STUDIO_MODEL_PROFILES.keys()).issubset(model_ids)
+                    assert "segformer_face_parsing" in model_ids
                     assert "vram" in data
 
                 # NEG-099-01 over HTTP NDJSON when weights missing -> 503

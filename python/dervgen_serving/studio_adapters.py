@@ -208,6 +208,33 @@ def _extract_mesh_from_payload(payload: dict[str, Any]) -> tuple[np.ndarray, np.
     return np.asarray(verts, dtype=np.float32), np.asarray(faces, dtype=np.int32)
 
 
+def _validate_single_output_array(key: str, val: Any) -> None:
+    """Validate that a single ndarray output contains only finite values."""
+    if isinstance(val, np.ndarray) or (isinstance(val, dict) and val.get("__ndarray__")):
+        arr = decode_ndarray(val)
+        if np.issubdtype(arr.dtype, np.floating) and not np.all(np.isfinite(arr)):
+            raise ValueError(f"ERR_OUTPUT_NON_FINITE: output '{key}' contains NaN or Inf values")
+
+
+def _validate_runner_output_payload(
+    payload: dict[str, Any],
+    spec: ReconModelRunnerSpec | None = None,
+) -> None:
+    """Validate runner output according to ``spec.required_outputs`` (mesh or non-mesh)."""
+    req_outputs = spec.required_outputs if spec is not None else ("vertices", "faces")
+    if "vertices" in req_outputs and "faces" in req_outputs:
+        _extract_mesh_from_payload(payload)
+        return
+    missing = [key for key in req_outputs if key not in payload]
+    if missing:
+        model_label = spec.model_id if spec is not None else "unknown"
+        raise Real3DRuntimeUnavailableError(
+            f"ERR_REAL_3D_RUNTIME_UNAVAILABLE: runner output for '{model_label}' "
+            f"missing required output key(s): {missing}"
+        )
+    tuple(map(lambda k: _validate_single_output_array(k, payload[k]), req_outputs))
+
+
 def _invoke_isolated_worker(
     worker_cmd: str | list[str],
     model_id: str,
@@ -215,6 +242,7 @@ def _invoke_isolated_worker(
     inputs: dict[str, Any],
     params: dict[str, Any],
     timeout_sec: float = 300.0,
+    spec: ReconModelRunnerSpec | None = None,
 ) -> dict[str, Any]:
     """Execute an isolated 3D reconstruction subprocess worker via JSON stdin/stdout IPC."""
     argv = shlex.split(worker_cmd) if isinstance(worker_cmd, str) else list(worker_cmd)
@@ -252,7 +280,7 @@ def _invoke_isolated_worker(
         raise Real3DRuntimeUnavailableError(
             f"ERR_REAL_3D_RUNTIME_UNAVAILABLE: isolated worker for '{model_id}' must emit a JSON object"
         )
-    _extract_mesh_from_payload(out)
+    _validate_runner_output_payload(out, spec or _RECON_MODEL_SPECS.get(model_id))
     out.setdefault("inference_backend", "isolated_worker_3d")
     out["real_3d_model"] = True
     return out
@@ -290,7 +318,7 @@ def _invoke_native_3d_package(
             raise Real3DRuntimeUnavailableError(
                 f"ERR_REAL_3D_RUNTIME_UNAVAILABLE: native runner '{spec.model_id}' returned unsupported output"
             )
-        _extract_mesh_from_payload(raw_out)
+        _validate_runner_output_payload(raw_out, spec)
         raw_out.setdefault("inference_backend", f"native_3d_{spec.model_id}")
         raw_out["real_3d_model"] = True
         raw_out["device"] = str(device)
@@ -379,10 +407,11 @@ class ReconModelRunnerRegistry:
         params: dict[str, Any],
     ) -> dict[str, Any]:
         """Dispatch to a registered native runner, isolated worker subprocess, or native package."""
+        spec = _RECON_MODEL_SPECS.get(model_id)
         custom = cls._custom_runners.get(model_id)
         if custom is not None:
             out = dict(custom(model_dir, inputs, params))
-            _extract_mesh_from_payload(out)
+            _validate_runner_output_payload(out, spec)
             out.setdefault("inference_backend", f"native_3d_{model_id}")
             out["real_3d_model"] = True
             return out
@@ -397,9 +426,9 @@ class ReconModelRunnerRegistry:
                 inputs=inputs,
                 params=params,
                 timeout_sec=timeout_sec,
+                spec=spec,
             )
 
-        spec = _RECON_MODEL_SPECS.get(model_id)
         if spec is not None and model_dir is not None:
             try:
                 has_pkg = importlib.util.find_spec(spec.native_module) is not None
@@ -1010,6 +1039,8 @@ FACE_TEX_SERVING_SPECS: dict[str, ReconModelRunnerSpec] = {
         required_outputs=("normal", "micro_normal", "roughness", "specular"),
     ),
 }
+
+_RECON_MODEL_SPECS.update(FACE_TEX_SERVING_SPECS)
 
 
 def _make_face_tex_adapter_class(
