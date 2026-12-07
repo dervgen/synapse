@@ -78,6 +78,7 @@ status: active
 | [SYN-RFC-0070-RL-AUGMENTED-LORA-TRAINING.md](SYN-RFC-0070-RL-AUGMENTED-LORA-TRAINING.md) | RFC | active | synapse, rl, lora, rsi, training |
 | [SYN-RFC-0071-3D-MODEL-RECONSTRUCTION-BENCHMARK.md](SYN-RFC-0071-3D-MODEL-RECONSTRUCTION-BENCHMARK.md) | RFC | active | synapse, rfc, benchmark, 3d_reconstruction, whitebox, multi_view, ablation, evaluation, recon_bench |
 | [SYN-RFC-0072-FACIAL-PBR-TEXTURE-RECONSTRUCTION.md](SYN-RFC-0072-FACIAL-PBR-TEXTURE-RECONSTRUCTION.md) | RFC | draft | synapse, rfc, facial_texture, face_reconstruction, pbr, skin, openpbr, material_ir, uv_baking, delighting, flame, mediapipe, arkit52, benchmark |
+| [SYN-RFC-0073-HAUTE-COUTURE-HERO-ASSET-SYNTHESIS.md](SYN-RFC-0073-HAUTE-COUTURE-HERO-ASSET-SYNTHESIS.md) | RFC | draft | synapse, rfc, 3d_generation, haute_couture, hero_asset, trellis2, hunyuan3d, flux, diffusion_renderer, openpbr, wearable, footwear, jewelry |
 | [WIRE_CONTRACTS.md](WIRE_CONTRACTS.md) | Guide | active | synapse |
 
-> 本索引由 OKF Index Generator 自动生成，共 67 篇文档。
+> 本索引由 OKF Index Generator 自动生成，共 68 篇文档。
