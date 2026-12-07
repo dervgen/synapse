@@ -122,9 +122,11 @@ def delight_facial_uv_analytical(
     flat_vis = vis.ravel()
     flat_rgb = diffuse_rad.reshape(-1, 3)
 
-    # Filter to well-visible chromatic skin pixels (ignore dark hair/brows/extreme shadows for SH fit).
+    # Filter to well-visible chromatic skin pixels using a skin-tone-adaptive floor
+    # so deep Fitzpatrick V-VI skin shadow halves remain inside the SH2 irradiance fit (NEG-FT09).
     flat_lum = 0.2126 * flat_rgb[:, 0] + 0.7152 * flat_rgb[:, 1] + 0.0722 * flat_rgb[:, 2]
-    fit_mask = (flat_vis > 0.25) & (flat_lum > 0.05) & (flat_lum < 0.92)
+    min_fit_lum = max(0.008, min(0.05, 0.18 * med_lum))
+    fit_mask = (flat_vis > 0.25) & (flat_lum > min_fit_lum) & (flat_lum < 0.92)
     idx = np.flatnonzero(fit_mask)
     if idx.size < 32:
         idx = np.flatnonzero(flat_vis > 0.1)
@@ -135,7 +137,7 @@ def delight_facial_uv_analytical(
     basis_sub = evaluate_spherical_harmonics_basis(flat_nrm[idx])
     obs_sub = flat_rgb[idx]
     # Normalize each channel by its median visible skin reflectance to separate lighting color/direction.
-    med_rgb = np.maximum(np.median(obs_sub, axis=0), 0.06)
+    med_rgb = np.maximum(np.median(obs_sub, axis=0), 0.015)
     target_e = obs_sub / med_rgb[None, :]  # Normalized irradiance ~ 1.0 on average
 
     w_irls = flat_vis[idx].copy()

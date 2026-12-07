@@ -704,25 +704,28 @@ def _apply_glasses_occluder_2d(
     return out, (occl_mask | (lens_glare & fg_mask))
 
 
-def render_textured_head_view(
+@dataclass
+class HeadGBuffer:
+    """Pre-rasterized per-pixel 3D head G-buffer enabling millisecond multi-light shading."""
+
+    camera: FaceCameraView
+    fg: np.ndarray  # (H, W) bool
+    px_uv: np.ndarray  # (H, W, 2) float64
+    px_pos: np.ndarray  # (H, W, 3) float64
+    px_nrm: np.ndarray  # (H, W, 3) float64
+    px_tan: np.ndarray  # (H, W, 3) float64
+    px_bit: np.ndarray  # (H, W, 3) float64
+    expr_weights: dict[str, float] = field(default_factory=dict)
+
+
+def rasterize_head_gbuffer(
     template: CanonicalHeadTemplate,
-    pbr_pack: FacialPBRPack,
     camera: FaceCameraView,
-    light_suite: FaceLightSuite,
     *,
     id_coeffs: np.ndarray | None = None,
     expr_weights: dict[str, float] | None = None,
-    add_glasses_occluder: bool = False,
-    background_rgb: tuple[float, float, float] = (0.06, 0.07, 0.09),
-    renderer: FaceRendererBackend = "preview_sw",
-) -> tuple[np.ndarray, np.ndarray, dict[str, Any]]:
-    """Render a 3D UV-textured facial head under ``camera`` and ``light_suite``.
-
-    Returns ``(rgb_linear (H,W,3) float32, fg_mask (H,W) bool, render_meta)``.
-    Physically models Albedo, Macro+Micro+Wrinkle normals, dual-lobe GGX-like specular
-    driven by ``roughness``/``specular``, ``ao_cavity``, backlight SSS driven by
-    ``thickness``, and grazing sheen driven by ``fuzz_mask``.
-    """
+) -> HeadGBuffer:
+    """Rasterize 3D head geometry once into a view-space G-buffer (depth, UV, pos, T, B, N)."""
     h, w = camera.height, camera.width
     ew = expr_weights if expr_weights is not None else camera.expr_dict()
     expr_vec: np.ndarray | None = None
@@ -743,23 +746,6 @@ def render_textured_head_view(
     v_tan = np.asarray(template.tangents, dtype=np.float64)
     v_bit = np.asarray(template.bitangents, dtype=np.float64)
 
-    # Pre-blend active dynamic wrinkle normal map if expressions are active
-    active_wrinkle: np.ndarray | None = None
-    if ew and pbr_pack.wrinkle_bank.normal_deltas:
-        w_map = np.zeros((pbr_pack.resolution, pbr_pack.resolution, 3), dtype=np.float64)
-        w_map[..., 2] = 1.0
-        has_any = False
-        for zone_key in ("brow_raise", "brow_frown", "eye_squint", "nasolabial_smile"):
-            z_tex = pbr_pack.wrinkle_bank.normal_deltas.get(zone_key)
-            z_wt = float(ew.get(zone_key, 0.0))
-            if z_tex is not None and z_wt > 1e-3:
-                w_map[..., :2] += z_wt * np.asarray(z_tex[..., :2], dtype=np.float64)
-                has_any = True
-        if has_any:
-            w_map /= np.maximum(np.linalg.norm(w_map, axis=-1, keepdims=True), 1e-8)
-            active_wrinkle = w_map
-
-    # Rasterize per-pixel G-buffer (depth, UV, world pos, T, B, N)
     zbuf = np.full((h, w), np.inf, dtype=np.float64)
     fg = np.zeros((h, w), dtype=bool)
     px_uv = np.zeros((h, w, 2), dtype=np.float64)
@@ -774,7 +760,6 @@ def render_textured_head_view(
         p2[:, 0] - p0[:, 0]
     )
 
-    # Face normal culling (skip back-facing triangles relative to camera eye)
     v0_w, v1_w, v2_w = verts[f[:, 0]], verts[f[:, 1]], verts[f[:, 2]]
     face_c = (v0_w + v1_w + v2_w) / 3.0
     face_n = np.cross(v1_w - v0_w, v2_w - v0_w)
@@ -841,10 +826,53 @@ def render_textured_head_view(
             bw0[:, None] * v_bit[i0] + bw1[:, None] * v_bit[i1] + bw2[:, None] * v_bit[i2]
         )
 
+    return HeadGBuffer(
+        camera=camera,
+        fg=fg,
+        px_uv=px_uv,
+        px_pos=px_pos,
+        px_nrm=px_nrm,
+        px_tan=px_tan,
+        px_bit=px_bit,
+        expr_weights=dict(ew),
+    )
+
+
+def shade_head_gbuffer(
+    gbuf: HeadGBuffer,
+    pbr_pack: FacialPBRPack,
+    light_suite: FaceLightSuite,
+    *,
+    add_glasses_occluder: bool = False,
+    background_rgb: tuple[float, float, float] = (0.06, 0.07, 0.09),
+    renderer: FaceRendererBackend = "preview_sw",
+) -> tuple[np.ndarray, np.ndarray, dict[str, Any]]:
+    """Shade a pre-rasterized ``HeadGBuffer`` with ``pbr_pack`` and ``light_suite`` (~2 ms)."""
+    camera = gbuf.camera
+    h, w = camera.height, camera.width
+    eye = camera.eye_array()
+    fg = gbuf.fg
+    ew = gbuf.expr_weights
+
+    active_wrinkle: np.ndarray | None = None
+    if ew and pbr_pack.wrinkle_bank.normal_deltas:
+        w_map = np.zeros((pbr_pack.resolution, pbr_pack.resolution, 3), dtype=np.float64)
+        w_map[..., 2] = 1.0
+        has_any = False
+        for zone_key in ("brow_raise", "brow_frown", "eye_squint", "nasolabial_smile"):
+            z_tex = pbr_pack.wrinkle_bank.normal_deltas.get(zone_key)
+            z_wt = float(ew.get(zone_key, 0.0))
+            if z_tex is not None and z_wt > 1e-3:
+                w_map[..., :2] += z_wt * np.asarray(z_tex[..., :2], dtype=np.float64)
+                has_any = True
+        if has_any:
+            w_map /= np.maximum(np.linalg.norm(w_map, axis=-1, keepdims=True), 1e-8)
+            active_wrinkle = w_map
+
     rgb = np.broadcast_to(np.asarray(background_rgb, dtype=np.float64), (h, w, 3)).copy()
     if np.any(fg):
-        u_fg = px_uv[fg, 0]
-        v_fg = px_uv[fg, 1]
+        u_fg = gbuf.px_uv[fg, 0]
+        v_fg = gbuf.px_uv[fg, 1]
         albedo = np.clip(_sample_uv_bilinear(pbr_pack.albedo, u_fg, v_fg), 0.0, 1.0)
         n_ts = _sample_uv_bilinear(pbr_pack.normal, u_fg, v_fg)
         mn_ts = _sample_uv_bilinear(pbr_pack.micro_normal, u_fg, v_fg)
@@ -854,7 +882,6 @@ def render_textured_head_view(
         thick = np.clip(_sample_uv_bilinear(pbr_pack.thickness, u_fg, v_fg), 0.0, 1.0)
         fuzz = np.clip(_sample_uv_bilinear(pbr_pack.fuzz_mask, u_fg, v_fg), 0.0, 1.0)
 
-        # Combine tangent-space macro + micro + optional wrinkle normal
         comb_ts = n_ts.copy()
         comb_ts[:, :2] += 0.35 * mn_ts[:, :2]
         if active_wrinkle is not None:
@@ -862,24 +889,28 @@ def render_textured_head_view(
             comb_ts[:, :2] += 0.65 * wr_ts[:, :2]
         comb_ts /= np.maximum(np.linalg.norm(comb_ts, axis=-1, keepdims=True), 1e-8)
 
-        n_geo = px_nrm[fg] / np.maximum(np.linalg.norm(px_nrm[fg], axis=-1, keepdims=True), 1e-8)
-        t_geo = px_tan[fg] / np.maximum(np.linalg.norm(px_tan[fg], axis=-1, keepdims=True), 1e-8)
-        b_geo = px_bit[fg] / np.maximum(np.linalg.norm(px_bit[fg], axis=-1, keepdims=True), 1e-8)
+        n_geo = gbuf.px_nrm[fg] / np.maximum(
+            np.linalg.norm(gbuf.px_nrm[fg], axis=-1, keepdims=True), 1e-8
+        )
+        t_geo = gbuf.px_tan[fg] / np.maximum(
+            np.linalg.norm(gbuf.px_tan[fg], axis=-1, keepdims=True), 1e-8
+        )
+        b_geo = gbuf.px_bit[fg] / np.maximum(
+            np.linalg.norm(gbuf.px_bit[fg], axis=-1, keepdims=True), 1e-8
+        )
         n_world = comb_ts[:, 0:1] * t_geo + comb_ts[:, 1:2] * b_geo + comb_ts[:, 2:3] * n_geo
         n_world /= np.maximum(np.linalg.norm(n_world, axis=-1, keepdims=True), 1e-8)
 
-        view_vec = eye[None, :] - px_pos[fg]
+        view_vec = eye[None, :] - gbuf.px_pos[fg]
         view_vec /= np.maximum(np.linalg.norm(view_vec, axis=-1, keepdims=True), 1e-8)
         ndotv = np.clip(np.sum(n_world * view_vec, axis=-1), 0.0, 1.0)
 
-        # Hemispherical ambient fill
         hemi = 0.5 * (n_world[:, 1] + 1.0)
         amb_sky = np.asarray(light_suite.ambient_sky, dtype=np.float64)
         amb_gnd = np.asarray(light_suite.ambient_ground, dtype=np.float64)
         amb = hemi[:, None] * amb_sky[None, :] + (1.0 - hemi[:, None]) * amb_gnd[None, :]
         shaded = albedo * amb * ao[:, None]
 
-        # Directional lights: wrapped diffuse + dual-lobe specular + thickness-driven SSS backlight
         sss_tint = np.array([1.0, 0.32, 0.14], dtype=np.float64)
         for lt in light_suite.lights:
             l_dir = lt.dir_unit()
@@ -889,7 +920,6 @@ def render_textured_head_view(
             ndotl_wrap = np.clip((ndotl_raw + wrap) / (1.0 + wrap), 0.0, 1.0)
             shaded += albedo * l_col[None, :] * (ndotl_wrap * ao)[:, None]
 
-            # Dual-lobe skin specular (tight oily lobe + softer micro-roughness lobe)
             half_v = view_vec + l_dir[None, :]
             half_v /= np.maximum(np.linalg.norm(half_v, axis=-1, keepdims=True), 1e-8)
             ndoth = np.clip(np.sum(n_world * half_v, axis=-1), 0.0, 1.0)
@@ -909,14 +939,12 @@ def render_textured_head_view(
             )
             shaded += l_col[None, :] * spec_lobe[:, None]
 
-            # Backlight SSS transmission (activated strongly by Eval-Rim-Backlight-SSS)
             trans_dir = -l_dir[None, :] + 0.35 * n_world
             trans_dir /= np.maximum(np.linalg.norm(trans_dir, axis=-1, keepdims=True), 1e-8)
             v_dot_t = np.clip(np.sum(view_vec * trans_dir, axis=-1), 0.0, 1.0)
             sss_term = (v_dot_t**2.2) * thick * light_suite.sss_strength
             shaded += (albedo * 0.4 + 0.6) * sss_tint[None, :] * l_col[None, :] * sss_term[:, None]
 
-        # Peach fuzz grazing sheen (driven by fuzz_mask)
         sheen = ((1.0 - ndotv) ** 3.2) * fuzz * 0.16
         shaded += sheen[:, None] * amb_sky[None, :]
 
@@ -936,6 +964,30 @@ def render_textured_head_view(
         "view_name": camera.name,
     }
     return rgb_f32, fg, meta
+
+
+def render_textured_head_view(
+    template: CanonicalHeadTemplate,
+    pbr_pack: FacialPBRPack,
+    camera: FaceCameraView,
+    light_suite: FaceLightSuite,
+    *,
+    id_coeffs: np.ndarray | None = None,
+    expr_weights: dict[str, float] | None = None,
+    add_glasses_occluder: bool = False,
+    background_rgb: tuple[float, float, float] = (0.06, 0.07, 0.09),
+    renderer: FaceRendererBackend = "preview_sw",
+) -> tuple[np.ndarray, np.ndarray, dict[str, Any]]:
+    """Render a 3D UV-textured facial head under ``camera`` and ``light_suite``."""
+    gbuf = rasterize_head_gbuffer(template, camera, id_coeffs=id_coeffs, expr_weights=expr_weights)
+    return shade_head_gbuffer(
+        gbuf,
+        pbr_pack,
+        light_suite,
+        add_glasses_occluder=add_glasses_occluder,
+        background_rgb=background_rgb,
+        renderer=renderer,
+    )
 
 
 def build_frame_hints_from_views(
@@ -991,6 +1043,7 @@ class FaceBenchmarkBundle:
     eval_gt_renders: dict[str, list[np.ndarray]]  # light_name -> list of (H,W,3) for eval_views
     eval_gt_masks: dict[str, list[np.ndarray]]
     min_view_separation_deg: float
+    eval_gbuffers: list[HeadGBuffer] = field(default_factory=list)
     input_dir: Path | None = None
     eval_dir: Path | None = None
 
@@ -1037,6 +1090,16 @@ def render_face_benchmark_bundle(
         eval_dir=ev_dir,
     )
 
+    # Rasterize geometry ONCE per camera view and reuse G-buffer across all lighting suites!
+    in_gbuffers = [
+        rasterize_head_gbuffer(gt_head.template, cam, id_coeffs=gt_head.id_coeffs)
+        for cam in in_views
+    ]
+    ev_gbuffers = [
+        rasterize_head_gbuffer(gt_head.template, cam, id_coeffs=gt_head.id_coeffs)
+        for cam in ev_views
+    ]
+
     in_renders: dict[str, list[np.ndarray]] = {}
     in_masks: dict[str, list[np.ndarray]] = {}
     in_hints: dict[str, list[FrameHint]] = {}
@@ -1044,13 +1107,11 @@ def render_face_benchmark_bundle(
         suite = INPUT_LIGHT_SUITES[l_name]
         imgs: list[np.ndarray] = []
         masks: list[np.ndarray] = []
-        for cam in in_views:
-            rgb, fg, _ = render_textured_head_view(
-                gt_head.template,
+        for cam, gbuf in zip(in_views, in_gbuffers, strict=True):
+            rgb, fg, _ = shade_head_gbuffer(
+                gbuf,
                 gt_head.gt_pack,
-                cam,
                 suite,
-                id_coeffs=gt_head.id_coeffs,
                 add_glasses_occluder=add_glasses_occluder,
                 renderer=renderer,
             )
@@ -1071,13 +1132,11 @@ def render_face_benchmark_bundle(
         suite = EVAL_LIGHT_SUITES[l_name]
         imgs = []
         masks = []
-        for cam in ev_views:
-            rgb, fg, _ = render_textured_head_view(
-                gt_head.template,
+        for cam, gbuf in zip(ev_views, ev_gbuffers, strict=True):
+            rgb, fg, _ = shade_head_gbuffer(
+                gbuf,
                 gt_head.gt_pack,
-                cam,
                 suite,
-                id_coeffs=gt_head.id_coeffs,
                 add_glasses_occluder=False,
                 renderer=renderer,
             )
@@ -1122,6 +1181,7 @@ def render_face_benchmark_bundle(
         eval_gt_renders=ev_renders,
         eval_gt_masks=ev_masks,
         min_view_separation_deg=min_sep,
+        eval_gbuffers=ev_gbuffers,
         input_dir=in_dir,
         eval_dir=ev_dir,
     )
