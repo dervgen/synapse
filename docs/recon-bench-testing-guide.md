@@ -86,12 +86,12 @@ just recon-bench-replay
 
 ### 4.1 总体消融汇总（真实高精度 24 资产均值）
 
-| 模型 | 许可 | 最优配方 | 原始综合分 | 最优综合分 (`ΔRaw`) | Sim(3) Chamfer | F@1% | 3D IoU | 流形率 | L4 单次耗时 / 显存 |
-|---|---|---|---:|---:|---:|---:|---:|---:|---:|
-| **Tencent Hunyuan3D-2mini-Turbo** | Non-Comm | `full_classical` | 74.31 | **75.92** (`+1.61`) | **6.77 mm** | **0.797** | **0.857** | **100.0%** | `4.6s` / `4.48 GB` |
-| **Microsoft TRELLIS-image-large** | **MIT** | `full_classical` | 67.32 | **70.95** (`+3.63`) | 12.49 mm | 0.643 | 0.762 | **100.0%** | `6.0s` / `10.5 GB` |
-| **Classical VisualHull-SDF** | **Apache-2.0** | `full_classical` | 64.75 | **67.98** (`+3.23`) | 20.29 mm | 0.488 | 0.713 | **100.0%** | `0.15s` / CPU |
-| **VAST AI TripoSG 1.5B** | **MIT** | `raw_baseline` | 65.68 | **65.68** (`0.00`) | 13.00 mm | 0.657 | 0.727 | 66.7% (`100%` post) | `7.9s` / `5.14 GB` |
+| 模型 | 许可 | 最优配方 | 原始综合分 | 最优综合分 (`ΔRaw`) | Sim(3) Chamfer | F@1% | 3D Vol IoU | Novel 2D IoU | 流形率 | L4 单次耗时 / 显存 |
+|---|---|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| **Tencent Hunyuan3D-2mini-Turbo** | Non-Comm | `full_classical` | 74.31 | **75.92** (`+1.61`) | **6.77 mm** | **0.797** | **0.705** | **0.857** | **100.0%** | `4.6s` / `4.48 GB` |
+| **Microsoft TRELLIS-image-large** | **MIT** | `full_classical` | 67.32 | **70.95** (`+3.63`) | 12.49 mm | 0.643 | 0.581 | 0.762 | **100.0%** | `6.0s` / `10.5 GB` |
+| **Classical VisualHull-SDF** | **Apache-2.0** | `full_classical` | 64.75 | **67.98** (`+3.23`) | 20.29 mm | 0.488 | 0.464 | 0.713 | **100.0%** | `0.15s` / CPU |
+| **VAST AI TripoSG 1.5B** | **MIT** | `raw_baseline` | 65.68 | **65.68** (`0.00`) | 13.00 mm | 0.657 | 0.565 | 0.727 | 66.7% (`100%` post) | `7.9s` / `5.14 GB` |
 
 ### 4.2 分梯度综合得分（`Tier A–F` 最优配方均值）
 
@@ -145,3 +145,18 @@ just recon-bench-replay
    - `TRELLIS.2-4B` 在 9/24 资产上实际取得**全场最低 Chamfer**（`R04 0.1 mm`、`R24 2.6 mm / IoU 0.79`、`R15 5.6 mm / IoU 0.82`、`R16 4.3 mm`），但缺失官方 `CuMesh` 时直接用 Open3D 对百万面 O-Voxel 双重轮廓网格 QEM 简化会触发跨壳面绕序翻转、压低法线一致性；生产部署务必补齐 `CuMesh`；
    - `transformers 5.26` 对 `DINOv3-L` RoPE 接口改名后的 `hidden_states[-1]` 回退会在复杂多部件物体（`R08/R13/R14`）引起条件特征衰减，建议锁定 `TRELLIS.2` 官方依赖栈。
 4. **`VGGT-1B` 特征匹配边界**：纯无纹理对称体素（`R01/R02`）会因缺乏视觉对应而匹配退化；在其余 22 个真实复杂物体上其零幻觉几何优势极为突出（`R08 4.6 mm`、`R13 3.5 mm`、`R14 7.4 mm`、`R18 1.3 mm`、`R22 3.2 mm`）。
+
+### 5.3 PLAN-M87 审计加固与两代 8 模型同口径校准榜
+
+经 [PLAN-M87-RECON-BENCH-HARDENING.md](plans/PLAN-M87-RECON-BENCH-HARDENING.md) 去除非人体 `metric_scale` 抽签、移除未接 JEV 时的 Pillar 5 固定 100 分注水、并统一两代支柱口径与 Median/P90 统计后，两代 8 模型在相同 24 个真实高精度 GT 资产上的权威纯净排序为：
+
+1. **#1 `Hunyuan3D-2mv-Turbo` (Gen-2, 4-View)**：**`85.52`** (`Med 88.17` | `CD 6.81 / Med 6.06 / P90 12.4 mm` | `P1=77.9, P3=96.8` | `3D-IoU=0.715`)
+2. **#2 `Hunyuan3D-2mini-Turbo` (Gen-1)**：`84.59` (`Med 88.16` | `CD 6.77 / Med 5.30 / P90 12.9 mm` | `P1=77.6, P3=94.7` | `3D-IoU=0.705`)
+3. **#3 `ByteDance Hi3DGen` (Gen-2, MIT 冠军)**：**`78.20`** (`Med 80.49` | `CD 8.27 / Med 7.76 / P90 14.4 mm` | `P1=71.2, P3=88.4` | `3D-IoU=0.659`)
+4. **#4 `MS TRELLIS v1` (Gen-1, MIT)**：`74.87` (`Med 77.88` | `CD 12.49 / Med 8.37 / P90 21.5 mm` | `P1=63.3, P3=91.6`)
+5. **#5 `Meta VGGT-1B` (Gen-2, 12-View)**：`70.78` (`Med 74.63` | `CD 22.45 / Med 6.43 / P90 32.3 mm` | `P1=63.3, P3=81.0`)
+6. **#6 `VAST AI TripoSG 1.5B` (Gen-1, MIT)**：`70.26` (`Med 76.68` | `CD 13.00 / Med 8.88 / P90 22.4 mm` | `P1=63.0, P3=82.3`)
+7. **#7 `MS TRELLIS.2-4B` (Gen-2, MIT, 缺 `CuMesh`)**：`68.54` (`Med 74.47` | `CD 10.29 / Med 6.31 / P90 24.9 mm` | **`P1=67.8` 纯几何第 3**，受缺 `CuMesh` 影响 `P3=66.9`)
+8. **#8 `VisualHull-SDF` (Classical)**：`63.22` (`Med 67.32` | `CD 20.29 / Med 14.79 / P90 35.4 mm` | `P1=45.3, P3=85.5`)
+
+> **SSOT 评测入口（防 Colab 漂移）**：后续 Colab 推理脚本仅保存原始 `.npz/.obj` 预测，统一调用 `python scripts/run_recon_bench_from_predictions.py --predictions-dir <dir> --output-dir <out>` 先跑 3 资产前置冒烟门禁（`run_recon_preflight_smoke`），再严格经 `recipes_v1.yaml` + `run_recon_bench`（必含 Pillar 2 新视角）+ `render_recon_bench_html` 出报告。

@@ -23,10 +23,25 @@ _PILLAR_ORDER: tuple[str, ...] = (
 )
 
 
-def _render_radar_svg(pillars: dict[str, float | None], size: int = 300) -> str:
+_RADAR_PALETTE: tuple[tuple[str, str], ...] = (
+    ("#38bdf8", "rgba(56,189,248,0.22)"),
+    ("#a78bfa", "rgba(167,139,250,0.20)"),
+    ("#34d399", "rgba(52,211,153,0.18)"),
+    ("#fbbf24", "rgba(251,191,36,0.18)"),
+    ("#f87171", "rgba(248,113,113,0.18)"),
+    ("#f472b6", "rgba(244,114,182,0.18)"),
+)
+
+
+def _render_radar_svg(
+    pillars: dict[str, float | None],
+    size: int = 300,
+    *,
+    overlays: Sequence[tuple[str, dict[str, float | None]]] | None = None,
+) -> str:
     axes = [(name, pillars.get(name)) for name in _PILLAR_ORDER]
     cx = cy = size / 2.0
-    radius = size * 0.33
+    radius = size * 0.31
     n = len(axes)
 
     def _pt(idx: int, frac: float) -> tuple[float, float]:
@@ -46,30 +61,48 @@ def _render_radar_svg(pillars: dict[str, float | None], size: int = 300) -> str:
             f'<line x1="{cx:.1f}" y1="{cy:.1f}" x2="{px:.1f}" y2="{py:.1f}" '
             'stroke="#334155" stroke-width="1"/>'
         )
-        lx, ly = _pt(i, 1.24)
+        lx, ly = _pt(i, 1.26)
         val_txt = f"{val:.0f}" if val is not None else "N/A"
         col = "#cbd5e1" if val is not None else "#64748b"
         labels.append(
             f'<text x="{lx:.1f}" y="{ly:.1f}" text-anchor="middle" fill="{col}" '
-            f'font-size="11">{html.escape(name)} ({val_txt})</text>'
+            f'font-size="10.5">{html.escape(name)} ({val_txt})</text>'
         )
 
-    poly_pts = " ".join(
-        f"{_pt(i, max(0.0, min(1.0, (val if val is not None else 0.0) / 100.0)))[0]:.1f},"
-        f"{_pt(i, max(0.0, min(1.0, (val if val is not None else 0.0) / 100.0)))[1]:.1f}"
-        for i, (_, val) in enumerate(axes)
-    )
-    data_poly = (
-        f'<polygon points="{poly_pts}" fill="rgba(56,189,248,0.28)" '
-        'stroke="#38bdf8" stroke-width="2"/>'
+    series = list(overlays) if overlays else [("primary", pillars)]
+    polys: list[str] = []
+    legend_items: list[str] = []
+    for si, (label, pdict) in enumerate(series[: len(_RADAR_PALETTE)]):
+        stroke, fill = _RADAR_PALETTE[si]
+        poly_pts = " ".join(
+            f"{_pt(i, max(0.0, min(1.0, (pdict.get(name) or 0.0) / 100.0)))[0]:.1f},"
+            f"{_pt(i, max(0.0, min(1.0, (pdict.get(name) or 0.0) / 100.0)))[1]:.1f}"
+            for i, (name, _) in enumerate(axes)
+        )
+        polys.append(
+            f'<polygon points="{poly_pts}" fill="{fill}" stroke="{stroke}" stroke-width="2">'
+            f"<title>{html.escape(label)}</title></polygon>"
+        )
+        if len(series) > 1:
+            legend_items.append(
+                f'<span style="display:inline-flex;align-items:center;gap:4px;margin-right:10px;font-size:11px;">'
+                f'<i style="width:10px;height:10px;background:{stroke};display:inline-block;border-radius:2px;"></i>'
+                f"{html.escape(label)}</span>"
+            )
+
+    legend_html = (
+        f'<div style="margin-top:6px;display:flex;flex-wrap:wrap;">{"".join(legend_items)}</div>'
+        if legend_items
+        else ""
     )
     return (
         f'<svg width="{size}" height="{size}" viewBox="0 0 {size} {size}" '
         'xmlns="http://www.w3.org/2000/svg">'
         + "".join(rings + spokes)
-        + data_poly
+        + "".join(polys)
         + "".join(labels)
         + "</svg>"
+        + legend_html
     )
 
 
@@ -142,8 +175,9 @@ def _render_ablation_table(scorecards: Sequence[ReconBenchScorecard]) -> str:
             f"<td>{html.escape(sc.recipe_id)}</td>"
             f"<td>{status_badge}</td>"
             f"<td><b>{comp:.2f}</b> {delta_html}</td>"
-            f"<td>{_fmt('sim3_chamfer_mm')}</td>"
+            f"<td>{_fmt('sim3_chamfer_mm')} / {_fmt('sim3_chamfer_median_mm')} / {_fmt('sim3_chamfer_p90_mm')}</td>"
             f"<td>{_fmt('f_score_1pct', '{:.3f}')}</td>"
+            f"<td>{_fmt('volumetric_iou_3d', '{:.3f}')}</td>"
             f"<td>{_fmt('novel_silhouette_iou', '{:.3f}')}</td>"
             f"<td>{_fmt('is_manifold', '{:.2f}')}</td>"
             f"<td>{_fmt('roi_head_hand_foot_chamfer_mm')}</td>"
@@ -152,15 +186,44 @@ def _render_ablation_table(scorecards: Sequence[ReconBenchScorecard]) -> str:
     return (
         "<table><thead><tr>"
         "<th>Model</th><th>Recipe</th><th>Gate</th><th>Composite (Δ)</th>"
-        "<th>Chamfer (mm)</th><th>F-Score@1%</th><th>Novel IoU</th>"
-        "<th>Manifold</th><th>Humanoid ROI (mm)</th>"
+        "<th>Chamfer Mean / Med / P90 (mm)</th><th>F-Score@1%</th><th>3D Vol IoU</th>"
+        "<th>Novel 2D IoU</th><th>Manifold</th><th>Humanoid ROI (mm)</th>"
         "</tr></thead><tbody>" + "".join(rows) + "</tbody></table>"
+    )
+
+
+def _render_tier_comparison_table(best_per_model: Sequence[ReconBenchScorecard]) -> str:
+    all_tiers = sorted({t for sc in best_per_model for t in sc.tier_scores})
+    if not all_tiers:
+        return '<div class="muted">No tier scores recorded.</div>'
+    hdr = "".join(
+        f"<th>{html.escape(sc.model_id)}<br><span class='muted'>{html.escape(sc.recipe_id)}</span></th>"
+        for sc in best_per_model
+    )
+    rows: list[str] = []
+    for tier in all_tiers:
+        vals = [sc.tier_scores.get(tier) for sc in best_per_model]
+        best_v = max((v for v in vals if v is not None), default=None)
+        cells = []
+        for v in vals:
+            if v is None:
+                cells.append("<td>N/A</td>")
+            elif best_v is not None and abs(v - best_v) < 1e-6 and len(best_per_model) > 1:
+                cells.append(f"<td><b>{v:.2f}</b></td>")
+            else:
+                cells.append(f"<td>{v:.2f}</td>")
+        rows.append(f"<tr><td>{html.escape(tier)}</td>{''.join(cells)}</tr>")
+    return (
+        f"<table><thead><tr><th>Tier</th>{hdr}</tr></thead><tbody>{''.join(rows)}</tbody></table>"
     )
 
 
 def _render_thumbnails_section(scorecard: ReconBenchScorecard) -> str:
     cards: list[str] = []
+    tiers_seen: list[str] = []
     for out in scorecard.outcomes:
+        if out.tier not in tiers_seen:
+            tiers_seen.append(out.tier)
         imgs: list[str] = []
         for label, b64 in out.preview_thumbnails_b64.items():
             if not b64 or not _B64_RE.match(b64):
@@ -170,14 +233,30 @@ def _render_thumbnails_section(scorecard: ReconBenchScorecard) -> str:
                 f"<figcaption>{html.escape(label)}</figcaption></figure>"
             )
         if imgs:
+            warn_badge = ""
+            if out.failure_category:
+                warn_badge = f' <span class="badge-down">{html.escape(out.failure_category)}</span>'
+            elif out.alignment_warning:
+                warn_badge = ' <span class="badge-down">alignment_warning</span>'
             cards.append(
-                f'<div class="thumb-card"><h4>{html.escape(out.asset_id)} ({html.escape(out.asset_name)}) '
-                f"— {out.report.composite_score:.1f}</h4>"
+                f'<div class="thumb-card" data-tier="{html.escape(out.tier)}">'
+                f"<h4>{html.escape(out.asset_id)} ({html.escape(out.asset_name)}) "
+                f"— {out.report.composite_score:.1f}{warn_badge}</h4>"
                 f'<div class="thumb-row">{"".join(imgs)}</div></div>'
             )
     if not cards:
         return '<div class="muted">No preview thumbnails embedded in this run.</div>'
-    return "".join(cards)
+    filter_btns = (
+        '<div style="margin-bottom:12px;display:flex;gap:6px;flex-wrap:wrap;">'
+        '<button type="button" class="tier-btn" onclick="filterTier(\'all\')">All Tiers</button>'
+        + "".join(
+            f'<button type="button" class="tier-btn" onclick="filterTier(\'{html.escape(t)}\')">'
+            f"{html.escape(t)}</button>"
+            for t in sorted(tiers_seen)
+        )
+        + "</div>"
+    )
+    return filter_btns + "".join(cards)
 
 
 def render_recon_bench_html(
@@ -190,16 +269,25 @@ def render_recon_bench_html(
     """Render a zero-external-dependency HTML ablation dashboard for ReconBench-v1."""
     if not scorecards:
         raise ValueError("render_recon_bench_html requires at least one ReconBenchScorecard.")
+
+    # Select best recipe per distinct model for multi-model radar & Tier comparison
+    best_by_model: dict[str, ReconBenchScorecard] = {}
+    for sc in scorecards:
+        cur = best_by_model.get(sc.model_id)
+        if cur is None or sc.aggregate_metrics.get(
+            "composite_score", -1.0
+        ) > cur.aggregate_metrics.get("composite_score", -1.0):
+            best_by_model[sc.model_id] = sc
+    best_list = list(best_by_model.values())
+
     primary = scorecards[0]
-    radar_svg = _render_radar_svg(primary.pillar_scores)
+    radar_overlays = [(f"{sc.model_id} ({sc.recipe_id})", sc.pillar_scores) for sc in best_list]
+    radar_svg = _render_radar_svg(primary.pillar_scores, overlays=radar_overlays)
     trend_svg = _render_trend_svg(history or [])
     ablation_tbl = _render_ablation_table(scorecards)
+    tier_tbl = _render_tier_comparison_table(best_list)
     thumbs_html = _render_thumbnails_section(primary)
 
-    tier_rows = "".join(
-        f"<tr><td>{html.escape(t)}</td><td>{score:.2f}</td></tr>"
-        for t, score in sorted(primary.tier_scores.items())
-    )
     viols = list(comparison.hard_violations) if comparison else list(primary.hard_violations)
     regs = list(comparison.delta_regressions) if comparison else []
     issues_html = (
@@ -230,7 +318,16 @@ th {{ color:#94a3b8; font-weight:600; }}
 figure {{ margin:0; text-align:center; }}
 figure img {{ width:96px; height:96px; border-radius:6px; border:1px solid #334155; }}
 figcaption {{ font-size:11px; color:#94a3b8; margin-top:4px; }}
+.tier-btn {{ background:#0f172a; color:#cbd5e1; border:1px solid #334155; border-radius:6px; padding:4px 10px; cursor:pointer; font-size:12px; }}
+.tier-btn:hover {{ border-color:#38bdf8; color:#f8fafc; }}
 </style>
+<script>
+function filterTier(tier) {{
+  document.querySelectorAll('.thumb-card').forEach(function(el) {{
+    el.style.display = (tier === 'all' || el.getAttribute('data-tier') === tier) ? '' : 'none';
+  }});
+}}
+</script>
 </head>
 <body>
 <h1>ReconBench-v1 Evaluation &amp; Ablation Dashboard</h1>
@@ -238,7 +335,7 @@ figcaption {{ font-size:11px; color:#94a3b8; margin-top:4px; }}
 
 <div class="grid">
   <div class="card">
-    <h3>5-Pillar Radar ({html.escape(primary.model_id)} / {html.escape(primary.recipe_id)})</h3>
+    <h3>5-Pillar Radar Overlay (Best Recipe per Model)</h3>
     {radar_svg}
   </div>
   <div class="card">
@@ -248,8 +345,8 @@ figcaption {{ font-size:11px; color:#94a3b8; margin-top:4px; }}
     {issues_html}
   </div>
   <div class="card">
-    <h3>Per-Tier Scores (Tier A–F)</h3>
-    <table><thead><tr><th>Tier</th><th>Mean Composite</th></tr></thead><tbody>{tier_rows}</tbody></table>
+    <h3>Per-Tier Comparison (Tier A–F)</h3>
+    {tier_tbl}
   </div>
 </div>
 
