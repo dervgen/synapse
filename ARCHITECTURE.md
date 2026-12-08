@@ -9,7 +9,7 @@ stale_after: 2027-11-19T00:00:00Z
 ---
 # Synapse 整体目标审查、系统架构与跨文档对齐总纲 (Architecture & System Design SSOT)
 
-- **文档状态**: `Approved Architecture Baseline (v7.1.0 — Horizon 16 + RFC 0116 & 0120 / SYN-RFC-0070..0074 Sealed)`
+- **文档状态**: `Approved Architecture Baseline (v7.2.0 — Horizon 16 + RFC 0116, 0120 & 0124 / SYN-RFC-0070..0074 Sealed)`
 - **操作模型标识**: `[opus4.6]` / `[gemini4-hydrogen]` / `[gemini4]` / `[gpt-5.2]`
 - **权威范围**:
   - `synapse` 仓库整体目标、系统分层架构、代码基线命名与跨仓定界；
