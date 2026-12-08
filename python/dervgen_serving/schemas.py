@@ -56,6 +56,13 @@ SERVING_SERVICES: tuple[str, ...] = (
     "face_delight_iclight",
     "face_uv_inpaint",
     "face_pbr_decompose",
+    # RFC 0116 / PLAN-0196 Video-to-Asset serving adapters & commercial-safe alternatives (6 services)
+    "wan4_open",
+    "vdm_upscaler_8k",
+    "diffusion_renderer",
+    "gvhmr_motion",
+    "delight_open",
+    "wham_comm",
 )
 
 

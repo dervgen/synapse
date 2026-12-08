@@ -60,6 +60,37 @@ CLOUD_CLOSED_PROVIDERS: dict[str, CloudProviderSpec] = {
     ),
 }
 
+COMMERCIAL_SAFE_ALTERNATIVE_PROFILES: dict[str, ModelProfileV1] = {
+    "delight_open": ModelProfileV1(
+        model_id="delight_open",
+        family="intrinsic_delight",
+        display_name="OpenDelight Intrinsic PBR De-Lighter (Commercial-Safe)",
+        model_repo="dervgen/open-delight-pbr-v1",
+        input_modalities=("multi_view", "video"),
+        nvme_gb=8.5,
+        min_vram_gb=12.0,
+        supports_offload=True,
+        license_id="Apache-2.0",
+        commercial_allowed=True,
+        base_credits=8,
+        outputs=("albedo", "roughness", "metallic", "normal", "env_radiance"),
+    ),
+    "wham_comm": ModelProfileV1(
+        model_id="wham_comm",
+        family="world_mocap",
+        display_name="WHAM Commercial World-Space Motion Estimator",
+        model_repo="dervgen/wham-commercial-v1",
+        input_modalities=("video",),
+        nvme_gb=4.2,
+        min_vram_gb=10.0,
+        supports_offload=True,
+        license_id="Apache-2.0",
+        commercial_allowed=True,
+        base_credits=6,
+        outputs=("smplx_world_motion", "camera_gravity_poses"),
+    ),
+}
+
 
 @dataclass(frozen=True, slots=True)
 class ProviderRouteDecision:
@@ -86,8 +117,10 @@ class ProviderRouter:
         self._cloud: dict[str, CloudProviderSpec] = dict(
             cloud_providers if cloud_providers is not None else CLOUD_CLOSED_PROVIDERS
         )
-        self._local: dict[str, ModelProfileV1] = dict(
-            local_profiles if local_profiles is not None else STUDIO_MODEL_PROFILES
+        self._local: dict[str, ModelProfileV1] = (
+            dict(local_profiles)
+            if local_profiles is not None
+            else {**STUDIO_MODEL_PROFILES, **COMMERCIAL_SAFE_ALTERNATIVE_PROFILES}
         )
 
     def resolve(

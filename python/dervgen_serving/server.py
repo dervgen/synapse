@@ -33,6 +33,7 @@ from dervgen_serving.schemas import (
     ServingRequest,
     ServingResponse,
 )
+from dervgen_serving.studio_adapters import CommercialLicenseViolationError
 from dervgen_serving.vram_manager import (
     InsufficientVramError,
     VRAMBudgetManager,
@@ -66,6 +67,8 @@ class ServingEngine:
         cas_dir: Path | None = None,
         service_filter: str = "",
         allow_mock: bool = False,
+        commercial_only: bool | None = None,
+        allow_non_commercial: bool = False,
         max_workers: int = 2,
         vram_manager: VRAMBudgetManager | None = None,
         gpu_profile: str | None = None,
@@ -73,6 +76,8 @@ class ServingEngine:
         self.cas_dir = resolve_cas_dir(cas_dir)
         self.service_filter = service_filter.strip().lower()
         self.allow_mock = allow_mock or os.environ.get("DERVGEN_SERVING_ALLOW_MOCK", "") == "1"
+        self.commercial_only = commercial_only
+        self.allow_non_commercial = bool(allow_non_commercial)
         self.adapters: dict[str, BaseServingAdapter] = (
             dict(adapters)
             if adapters is not None
@@ -80,6 +85,7 @@ class ServingEngine:
                 service=self.service_filter,
                 cas_dir=self.cas_dir,
                 allow_mock=self.allow_mock,
+                allow_non_commercial=self.allow_non_commercial,
             )
         )
         self._lock = threading.Lock()
@@ -252,7 +258,27 @@ class ServingEngine:
         effective_params = dict(req.params)
         if req.fauna_archetype is not None and "fauna_archetype" not in effective_params:
             effective_params["fauna_archetype"] = req.fauna_archetype
+        if self.commercial_only is not None and "commercial_only" not in effective_params:
+            effective_params["commercial_only"] = self.commercial_only
+        if self.allow_non_commercial and "allow_non_commercial" not in effective_params:
+            effective_params["allow_non_commercial"] = True
         t0 = time.monotonic()
+        if hasattr(adapter, "assert_commercial_policy"):
+            try:
+                adapter.assert_commercial_policy(effective_params)
+            except CommercialLicenseViolationError as exc:
+                elapsed = time.monotonic() - t0
+                body = ServingResponse(
+                    status="error",
+                    service=key,
+                    error_message=f"{exc} Hint: {exc.agent_fix_hint}",
+                    elapsed_seconds=elapsed,
+                ).model_dump()
+                body["error_code"] = exc.error_code
+                body["exit_code"] = int(exc.exit_code)
+                body["commercial_allowed"] = False
+                body["agent_fix_hint"] = exc.agent_fix_hint
+                return int(HTTPStatus.FORBIDDEN), body
         req_gb, allow_offload = self._vram_requirement_for(key, adapter)
         try:
             with self.vram_manager.pin_model(key, req_gb, allow_offload=allow_offload):
@@ -270,6 +296,19 @@ class ServingEngine:
                     while len(self._idempotency) > _MAX_IDEMPOTENCY:
                         self._idempotency.popitem(last=False)
             return int(HTTPStatus.OK), body
+        except CommercialLicenseViolationError as exc:
+            elapsed = time.monotonic() - t0
+            body = ServingResponse(
+                status="error",
+                service=key,
+                error_message=f"{exc} Hint: {exc.agent_fix_hint}",
+                elapsed_seconds=elapsed,
+            ).model_dump()
+            body["error_code"] = exc.error_code
+            body["exit_code"] = int(exc.exit_code)
+            body["commercial_allowed"] = False
+            body["agent_fix_hint"] = exc.agent_fix_hint
+            return int(HTTPStatus.FORBIDDEN), body
         except InsufficientVramError as exc:
             elapsed = time.monotonic() - t0
             body = ServingResponse(
@@ -388,6 +427,10 @@ class ServingEngine:
             effective_params = dict(req.params)
             if req.fauna_archetype is not None and "fauna_archetype" not in effective_params:
                 effective_params["fauna_archetype"] = req.fauna_archetype
+            if self.commercial_only is not None and "commercial_only" not in effective_params:
+                effective_params["commercial_only"] = self.commercial_only
+            if self.allow_non_commercial and "allow_non_commercial" not in effective_params:
+                effective_params["allow_non_commercial"] = True
             req_gb, allow_offload = self._vram_requirement_for(req.service, adapter)
             with self.vram_manager.pin_model(req.service, req_gb, allow_offload=allow_offload):
                 outputs = adapter.infer(req.inputs, effective_params)
@@ -550,6 +593,8 @@ def create_http_server(
     service: str = "",
     cas_dir: Path | None = None,
     allow_mock: bool = False,
+    commercial_only: bool | None = None,
+    allow_non_commercial: bool = False,
     adapters: dict[str, BaseServingAdapter] | None = None,
     gpu_profile: str | None = None,
 ) -> ServingHTTPServer:
@@ -559,6 +604,8 @@ def create_http_server(
         cas_dir=cas_dir,
         service_filter=service,
         allow_mock=allow_mock,
+        commercial_only=commercial_only,
+        allow_non_commercial=allow_non_commercial,
         gpu_profile=gpu_profile,
     )
     return ServingHTTPServer((host, port), engine)
@@ -594,6 +641,12 @@ def _parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         "--allow-mock",
         action="store_true",
         help="Enable schema-valid synthetic outputs when GPU/CAS weights are absent (test only).",
+    )
+    parser.add_argument(
+        "--commercial-only",
+        action=argparse.BooleanOptionalAction,
+        default=True,
+        help="Enforce commercial licensing firewall (default: true; pass --no-commercial-only to allow Research-NC models).",
     )
     parser.add_argument(
         "--check-weights",
@@ -660,6 +713,8 @@ def main(argv: list[str] | None = None) -> int:
         service=args.service,
         cas_dir=cas_path,
         allow_mock=bool(args.allow_mock),
+        commercial_only=bool(args.commercial_only),
+        allow_non_commercial=not bool(args.commercial_only),
         gpu_profile=args.gpu_profile,
     )
     logger.info(

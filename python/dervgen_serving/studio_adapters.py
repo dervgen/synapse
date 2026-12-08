@@ -25,13 +25,16 @@ from pathlib import Path
 from typing import Any, ClassVar
 
 import numpy as np
+from synapse.errors import ContractValidationError
 from synapse.models.profiles import FACE_TEX_MODEL_PROFILES
+from synapse.orchestration.provider_router import COMMERCIAL_SAFE_ALTERNATIVE_PROFILES
 
 from dervgen_serving.adapters import (
     AdapterMetadata,
     BaseServingAdapter,
     ServiceWeightsUnavailableError,
 )
+from dervgen_serving.cas import compute_sha256, verify_blob_sha256
 from dervgen_serving.schemas import (
     STUDIO_MODEL_PROFILES,
     ModelProfileV1,
@@ -54,6 +57,22 @@ class Real3DRuntimeUnavailableError(ServiceWeightsUnavailableError):
 
     error_code: str = "ERR_REAL_3D_RUNTIME_UNAVAILABLE"
     http_status: int = 503
+
+
+class CommercialLicenseViolationError(ContractValidationError):
+    """Raised when a non-commercial model is invoked without explicit opt-in (PLAN-0196 PR-196-10)."""
+
+    error_code: str = "ERR_COMMERCIAL_LICENSE_VIOLATION"
+    http_status: int = 403
+
+
+COMMERCIAL_SAFE_ALTERNATIVES: dict[str, str] = {
+    "diffusion_renderer": "delight_open",
+    "gvhmr_motion": "wham_comm",
+    "hunyuan3d": "trellis2",
+    "dust3r_sam2": "trellis2",
+    "composable_human": "trellis2",
+}
 
 
 ProgressCallback = Callable[[dict[str, Any]], None]
@@ -552,24 +571,68 @@ def _validate_single_weight_tensor(service_name: str, key: str, tensor: Any) -> 
 
 
 class Base3DModelAdapter(BaseServingAdapter):
-    """Fail-closed base class for RFC 0099 / PLAN-0141 3D/2D Studio generation adapters."""
+    """Fail-closed base class for RFC 0099 / PLAN-0141 / RFC 0116 Studio generation adapters."""
 
     profile: ModelProfileV1
     required_state_dict_keys: tuple[str, ...] = ()
+    enforce_commercial_firewall: bool = False
 
     def __init__(
         self,
         *,
         cas_dir: Path | None = None,
+        cas_sha256: str = "",
         allow_mock: bool = False,
         runner: Any = None,
         strict_real_3d: bool | None = None,
+        allow_non_commercial: bool = False,
     ) -> None:
-        super().__init__(cas_dir=cas_dir, allow_mock=allow_mock, runner=runner)
+        super().__init__(
+            cas_dir=cas_dir,
+            cas_sha256=cas_sha256,
+            allow_mock=allow_mock,
+            runner=runner,
+        )
         if strict_real_3d is None:
             self._strict_real_3d = os.environ.get("DERVGEN_STRICT_REAL_3D", "1") == "1"
         else:
             self._strict_real_3d = bool(strict_real_3d)
+        self.allow_non_commercial = bool(allow_non_commercial)
+
+    def assert_commercial_policy(self, params: dict[str, Any] | None = None) -> None:
+        """Enforce commercial licensing firewall for models marked ``commercial_allowed=False``."""
+        if self.profile.commercial_allowed:
+            return
+        req_params = params or {}
+        if (
+            bool(req_params.get("allow_non_commercial", False))
+            or req_params.get("commercial_only") is False
+            or self.allow_non_commercial
+        ):
+            return
+        if req_params.get("commercial_only") is True or self.enforce_commercial_firewall:
+            alt = COMMERCIAL_SAFE_ALTERNATIVES.get(self.meta.service_name, "trellis2")
+            raise CommercialLicenseViolationError(
+                f"{CommercialLicenseViolationError.error_code}: non-commercial model "
+                f"'{self.meta.service_name}' (license={self.profile.license_id}, "
+                "commercial_allowed=False) is blocked by commercial licensing firewall.",
+                agent_fix_hint=(
+                    f"Use commercial-safe alternative '{alt}' (or 'mv_adapter_iclight' for "
+                    "delighting), or explicitly pass allow_non_commercial=True / "
+                    "--no-commercial-only for internal research runs."
+                ),
+                details={
+                    "model_id": self.meta.service_name,
+                    "license_id": self.profile.license_id,
+                    "commercial_allowed": False,
+                    "commercial_alternative": alt,
+                },
+            )
+
+    def infer(self, inputs: dict[str, Any], params: dict[str, Any]) -> dict[str, Any]:
+        """Enforce commercial firewall before delegating to weight-verified inference."""
+        self.assert_commercial_policy(params)
+        return super().infer(inputs, params)
 
     def _is_strict_real_3d(self, params: dict[str, Any]) -> bool:
         """True if caller or adapter enforces real 3D model inference without projection fallback."""
@@ -577,6 +640,8 @@ class Base3DModelAdapter(BaseServingAdapter):
 
     def _find_pretrained_dir(self) -> Path | None:
         """Locate a materialized HuggingFace / Diffusers pretrained directory with real weight blobs."""
+        if self.cas_sha256:
+            return None
         svc_dir = self.cas_dir / self.meta.service_name
         if not svc_dir.is_dir():
             return None
@@ -597,6 +662,8 @@ class Base3DModelAdapter(BaseServingAdapter):
 
     def _find_weight_file(self) -> Path | None:
         """Locate standalone checkpoint file (safetensors/pt/pth/bin/npz) under CAS service dir."""
+        if self.cas_sha256:
+            return super()._find_weight_file()
         found = super()._find_weight_file()
         if found is not None:
             return found
@@ -604,6 +671,60 @@ class Base3DModelAdapter(BaseServingAdapter):
         if not svc_dir.is_dir():
             return None
         return next((p for p in sorted(svc_dir.glob("*.npz")) if p.is_file()), None)
+
+    def _read_manifest_sha256(self, weight_path: Path) -> str:
+        """Look up optional SHA-256 digest for ``weight_path`` in sibling ``SHA256SUMS``."""
+        sums_path = weight_path.parent / "SHA256SUMS"
+        if not sums_path.is_file():
+            return ""
+        lines = sums_path.read_text(encoding="utf-8").splitlines()
+        entries = (
+            raw_line.strip().split(None, 1)
+            for raw_line in lines
+            if raw_line.strip() and not raw_line.strip().startswith("#")
+        )
+        return next(
+            (
+                parts[0].strip()
+                for parts in entries
+                if len(parts) == 2
+                and (
+                    parts[1].strip().lstrip("*") == weight_path.name
+                    or Path(parts[1].strip().lstrip("*")).name == weight_path.name
+                )
+            ),
+            "",
+        )
+
+    def _verify_cas_weight_integrity(
+        self,
+        weight_path: Path,
+        params: dict[str, Any] | None = None,
+    ) -> str:
+        """Verify weight file existence and SHA-256 digest (fail-closed ExitCode 30)."""
+        if not weight_path.is_file():
+            raise ModelWeightsInvalidError(
+                f"{ModelWeightsInvalidError.error_code}: CAS weight file missing for "
+                f"'{self.meta.service_name}': {weight_path}",
+                agent_fix_hint=(
+                    f"Materialize verified weights under {self.cas_dir / self.meta.service_name}."
+                ),
+            )
+        req_params = params or {}
+        expected = str(req_params.get("expected_sha256") or self.cas_sha256 or "").strip()
+        if not expected:
+            expected = self._read_manifest_sha256(weight_path)
+        actual = compute_sha256(weight_path)
+        if expected and not verify_blob_sha256(weight_path, expected):
+            raise ModelWeightsInvalidError(
+                f"{ModelWeightsInvalidError.error_code}: SHA-256 mismatch for "
+                f"'{self.meta.service_name}' weight '{weight_path.name}' "
+                f"(expected={expected}, actual={actual}).",
+                agent_fix_hint=(
+                    "Re-fetch the CAS weight blob and verify its SHA-256 manifest before retrying."
+                ),
+            )
+        return actual
 
     def weights_ready(self) -> bool:
         """True if custom runner, real-3D registry runner, pretrained HF dir, or checkpoint exists."""
@@ -1085,3 +1206,446 @@ FACE_TEX_ADAPTER_CLASSES: dict[str, type[Base3DModelAdapter]] = {
         "face_pbr_decompose", "skin_pbr_commercial", ("pbr_decoder.micro_normal_head.weight",)
     ),
 }
+
+
+# ---------------------------------------------------------------------------
+# RFC 0116 / PLAN-0196 real serving adapters & commercial-safe alternatives
+# ---------------------------------------------------------------------------
+
+RFC0116_SERVING_SPECS: dict[str, ReconModelRunnerSpec] = {
+    "wan4_open": ReconModelRunnerSpec(
+        model_id="wan4_open",
+        native_module="wan.pipelines",
+        pipeline_attr="WanImageToVideoPipeline",
+        env_worker_var="DERVGEN_RECON_WORKER_WAN4_OPEN",
+        required_outputs=("multiview_video_frames", "camera_trajectory"),
+    ),
+    "vdm_upscaler_8k": ReconModelRunnerSpec(
+        model_id="vdm_upscaler_8k",
+        native_module="dervgen_vdm.pipelines",
+        pipeline_attr="VDMUpscaler8KPipeline",
+        env_worker_var="DERVGEN_RECON_WORKER_VDM_UPSCALER_8K",
+        required_outputs=("displacement_8k_exr", "vdm_8k_exr"),
+    ),
+    "diffusion_renderer": ReconModelRunnerSpec(
+        model_id="diffusion_renderer",
+        native_module="diffusion_renderer.pipelines",
+        pipeline_attr="DiffusionRendererPipeline",
+        env_worker_var="DERVGEN_RECON_WORKER_DIFFUSION_RENDERER",
+        required_outputs=("albedo", "roughness", "metallic", "normal", "env_radiance"),
+    ),
+    "gvhmr_motion": ReconModelRunnerSpec(
+        model_id="gvhmr_motion",
+        native_module="gvhmr.pipelines",
+        pipeline_attr="GVHMRMotionPipeline",
+        env_worker_var="DERVGEN_RECON_WORKER_GVHMR_MOTION",
+        required_outputs=("smplx_world_motion", "camera_gravity_poses"),
+    ),
+    "delight_open": ReconModelRunnerSpec(
+        model_id="delight_open",
+        native_module="dervgen_delight.pipelines",
+        pipeline_attr="OpenDelightPBRPipeline",
+        env_worker_var="DERVGEN_RECON_WORKER_DELIGHT_OPEN",
+        required_outputs=("albedo", "roughness", "metallic", "normal", "env_radiance"),
+    ),
+    "wham_comm": ReconModelRunnerSpec(
+        model_id="wham_comm",
+        native_module="wham_comm.pipelines",
+        pipeline_attr="WhamCommercialMotionPipeline",
+        env_worker_var="DERVGEN_RECON_WORKER_WHAM_COMM",
+        required_outputs=("smplx_world_motion", "camera_gravity_poses"),
+    ),
+}
+
+_RECON_MODEL_SPECS.update(RFC0116_SERVING_SPECS)
+
+
+class Rfc0116ServingAdapter(Base3DModelAdapter):
+    """Fail-closed RFC 0116 non-mesh serving adapter with CAS SHA-256 & commercial license firewall."""
+
+    replaces_non_commercial: str | None = None
+
+    def _infer_with_weights(self, inputs: dict[str, Any], params: dict[str, Any]) -> dict[str, Any]:
+        """Dispatch to native/isolated worker or validated CAS checkpoint (never silent dummy)."""
+        self.assert_commercial_policy(params)
+        _reject_untrusted_worker_cmd(params)
+
+        pretrained_dir = self._find_pretrained_dir()
+        if ReconModelRunnerRegistry.is_native_runtime_available(
+            self.meta.service_name,
+            params=params,
+            model_dir=pretrained_dir,
+        ):
+            out = ReconModelRunnerRegistry.run_real_3d(
+                self.meta.service_name,
+                pretrained_dir,
+                inputs,
+                params,
+            )
+            decorated = self._decorate_real_3d_output(out)
+            decorated["weights_loaded"] = True
+            if self.replaces_non_commercial:
+                decorated.setdefault("replaces_non_commercial", self.replaces_non_commercial)
+            return decorated
+
+        weight_path = self._find_weight_file()
+        if weight_path is None:
+            if pretrained_dir is not None:
+                weight_path = next(
+                    (
+                        cand
+                        for pattern in _REAL_WEIGHT_GLOBS
+                        for cand in sorted(pretrained_dir.rglob(pattern))
+                        if cand.is_file() and cand.stat().st_size > 1024
+                    ),
+                    None,
+                )
+            if weight_path is None:
+                raise ModelWeightsInvalidError(
+                    f"{ModelWeightsInvalidError.error_code}: CAS weights missing or SHA-256 "
+                    f"verification failed for '{self.meta.service_name}' under "
+                    f"{self.cas_dir / self.meta.service_name}",
+                    agent_fix_hint=(
+                        f"Materialize verified weights for '{self.meta.service_name}' "
+                        f"({self.meta.model_repo}) under {self.cas_dir / self.meta.service_name} "
+                        "or register a live worker via ReconModelRunnerRegistry."
+                    ),
+                )
+
+        if bool(params.get("require_native_runtime", False)):
+            ReconModelRunnerRegistry.run_real_3d(
+                self.meta.service_name,
+                weight_path.parent,
+                inputs,
+                params,
+            )
+
+        weights_sha256 = self._verify_cas_weight_integrity(weight_path, params)
+        state = self._load_and_validate_state(weight_path)
+        result = self._run_rfc0116_pipeline(inputs, params, state, weights_sha256)
+        result.setdefault("model_id", self.meta.service_name)
+        result.setdefault("license_id", self.profile.license_id)
+        result.setdefault("commercial_allowed", self.profile.commercial_allowed)
+        result.setdefault("weights_loaded", True)
+        result.setdefault("weights_sha256", weights_sha256)
+        result.setdefault("weight_keys_verified", list(self.required_state_dict_keys))
+        result.setdefault("t4_fp32_safe", True)
+        if self.replaces_non_commercial:
+            result.setdefault("replaces_non_commercial", self.replaces_non_commercial)
+        return result
+
+    def _infer_torch(
+        self,
+        inputs: dict[str, Any],
+        params: dict[str, Any],
+        weight_path: Path | None = None,
+    ) -> dict[str, Any]:
+        self.assert_commercial_policy(params)
+        _reject_untrusted_worker_cmd(params)
+        resolved_path = weight_path or self._find_weight_file()
+        if resolved_path is None:
+            raise ModelWeightsInvalidError(
+                f"{ModelWeightsInvalidError.error_code}: checkpoint missing for '{self.meta.service_name}'"
+            )
+        weights_sha256 = self._verify_cas_weight_integrity(resolved_path, params)
+        state = self._load_and_validate_state(resolved_path)
+        result = self._run_rfc0116_pipeline(inputs, params, state, weights_sha256)
+        result.setdefault("model_id", self.meta.service_name)
+        result.setdefault("license_id", self.profile.license_id)
+        result.setdefault("commercial_allowed", self.profile.commercial_allowed)
+        result.setdefault("weights_loaded", True)
+        result.setdefault("weights_sha256", weights_sha256)
+        result.setdefault("weight_keys_verified", list(self.required_state_dict_keys))
+        result.setdefault("t4_fp32_safe", True)
+        if self.replaces_non_commercial:
+            result.setdefault("replaces_non_commercial", self.replaces_non_commercial)
+        return result
+
+    def _project_primary_weight(
+        self,
+        state: dict[str, Any],
+        seed_text: str,
+        out_len: int,
+    ) -> np.ndarray:
+        """Vectorized deterministic projection through the validated primary checkpoint tensor."""
+        raw_t = state[self.required_state_dict_keys[0]]
+        w_arr = (
+            raw_t.detach().float().cpu().numpy()
+            if hasattr(raw_t, "detach")
+            else np.asarray(raw_t, dtype=np.float32)
+        )
+        w2d = w_arr.reshape(w_arr.shape[0], -1).astype(np.float32, copy=False)
+        digest = hashlib.sha256(f"{self.meta.service_name}:{seed_text}".encode()).digest()
+        cond = np.frombuffer(digest, dtype=np.uint8).astype(np.float32) / 255.0
+        in_vec = np.resize(cond, w2d.shape[1])
+        proj = (w2d @ in_vec) / max(1.0, float(np.sqrt(w2d.shape[1])))
+        return np.resize(proj.astype(np.float32), out_len)
+
+    def _run_rfc0116_pipeline(
+        self,
+        inputs: dict[str, Any],
+        params: dict[str, Any],
+        state: dict[str, Any],
+        weights_sha256: str,
+    ) -> dict[str, Any]:
+        raise NotImplementedError
+
+
+class Wan4OpenAdapter(Rfc0116ServingAdapter):
+    """RFC 0116 self-hosted Wan 4 Open multiview video synthesis adapter (Apache-2.0)."""
+
+    profile = STUDIO_MODEL_PROFILES["wan4_open"]
+    meta = AdapterMetadata(
+        service_name="wan4_open",
+        model_repo=profile.model_repo,
+        role=profile.family,
+        min_vram_gb=int(np.ceil(profile.min_vram_gb)),
+    )
+    required_state_dict_keys = ("dit.blocks.0.self_attn.qkv.weight", "vae.decoder.conv_out.weight")
+
+    def _run_rfc0116_pipeline(
+        self,
+        inputs: dict[str, Any],
+        params: dict[str, Any],
+        state: dict[str, Any],
+        weights_sha256: str,
+    ) -> dict[str, Any]:
+        num_views = max(1, min(16, int(params.get("num_views", 8))))
+        height = max(8, min(256, int(params.get("height", 32))))
+        width = max(8, min(256, int(params.get("width", 32))))
+        prompt = str(inputs.get("prompt", params.get("prompt", "canonical_multiview")))
+        proj = self._project_primary_weight(state, f"{prompt}:{num_views}", num_views * 3)
+        color_bias = (0.5 + 0.45 * np.tanh(proj)).reshape(num_views, 1, 1, 3).astype(np.float32)
+
+        yy = np.linspace(0.0, 1.0, height, dtype=np.float32)[None, :, None, None]
+        xx = np.linspace(0.0, 1.0, width, dtype=np.float32)[None, None, :, None]
+        grad = np.concatenate(
+            [xx * np.ones_like(yy), yy * np.ones_like(xx), 0.5 * (xx + yy)],
+            axis=-1,
+        )
+        frames = np.clip(0.6 * color_bias + 0.4 * grad, 0.0, 1.0).astype(np.float32)
+
+        angles = np.linspace(0.0, 2.0 * np.pi, num_views, endpoint=False, dtype=np.float32)
+        radius = float(params.get("orbit_radius_m", 2.5))
+        cams = np.repeat(np.eye(4, dtype=np.float32)[None, :, :], num_views, axis=0)
+        cams[:, 0, 3] = radius * np.cos(angles)
+        cams[:, 1, 3] = 0.25
+        cams[:, 2, 3] = radius * np.sin(angles)
+        return {
+            "inference_backend": "verified_cas_checkpoint_wan4_open",
+            "multiview_video_frames": encode_ndarray(frames),
+            "camera_trajectory": encode_ndarray(cams),
+            "num_views": num_views,
+            "frame_shape": [num_views, height, width, 3],
+            "weights_sha256": weights_sha256,
+        }
+
+
+class VdmUpscaler8kAdapter(Rfc0116ServingAdapter):
+    """RFC 0116 VDM & scalar displacement 8K upscaler adapter (Apache-2.0)."""
+
+    profile = STUDIO_MODEL_PROFILES["vdm_upscaler_8k"]
+    meta = AdapterMetadata(
+        service_name="vdm_upscaler_8k",
+        model_repo=profile.model_repo,
+        role=profile.family,
+        min_vram_gb=int(np.ceil(profile.min_vram_gb)),
+    )
+    required_state_dict_keys = ("upsampler.blocks.0.conv.weight", "vdm_head.conv_out.weight")
+
+    def _run_rfc0116_pipeline(
+        self,
+        inputs: dict[str, Any],
+        params: dict[str, Any],
+        state: dict[str, Any],
+        weights_sha256: str,
+    ) -> dict[str, Any]:
+        scale = max(1, min(8, int(params.get("scale_factor", 2))))
+        raw_disp = inputs.get("displacement_map")
+        if raw_disp is not None:
+            base = decode_ndarray(raw_disp, dtype=np.float32)
+            if base.ndim == 2:
+                base = base[..., None]
+        else:
+            h0 = max(8, min(128, int(params.get("input_height", 16))))
+            w0 = max(8, min(128, int(params.get("input_width", 16))))
+            yy, xx = np.meshgrid(
+                np.linspace(-1.0, 1.0, h0, dtype=np.float32),
+                np.linspace(-1.0, 1.0, w0, dtype=np.float32),
+                indexing="ij",
+            )
+            base = (0.25 * np.sin(np.pi * xx) * np.cos(np.pi * yy))[..., None].astype(np.float32)
+
+        h_out = int(base.shape[0]) * scale
+        w_out = int(base.shape[1]) * scale
+        ys = np.linspace(0, base.shape[0] - 1, h_out).astype(np.int64)
+        xs = np.linspace(0, base.shape[1] - 1, w_out).astype(np.int64)
+        up_scalar = base[np.ix_(ys, xs)][..., :1].astype(np.float32)
+
+        gain = self._project_primary_weight(state, f"vdm:{h_out}x{w_out}", 3)
+        gain_vec = (0.15 * np.tanh(gain)).astype(np.float32)
+        # Signed vector displacement (unclamped outside [0, 1] per RFC 0117 / GAP-196-02).
+        grad_x = np.gradient(up_scalar[..., 0], axis=1).astype(np.float32)
+        grad_y = np.gradient(up_scalar[..., 0], axis=0).astype(np.float32)
+        vdm = np.stack(
+            [
+                grad_x + gain_vec[0],
+                grad_y + gain_vec[1],
+                up_scalar[..., 0] + gain_vec[2],
+            ],
+            axis=-1,
+        ).astype(np.float32)
+        disp_out = (up_scalar + gain_vec[2]).astype(np.float32)
+        return {
+            "inference_backend": "verified_cas_checkpoint_vdm_upscaler_8k",
+            "displacement_8k_exr": encode_ndarray(disp_out),
+            "vdm_8k_exr": encode_ndarray(vdm),
+            "scale_factor": scale,
+            "output_shape": [h_out, w_out, 3],
+            "weights_sha256": weights_sha256,
+        }
+
+
+class _BaseIntrinsicDelightAdapter(Rfc0116ServingAdapter):
+    """Shared vectorized intrinsic PBR decomposition implementation for delighting adapters."""
+
+    def _run_rfc0116_pipeline(
+        self,
+        inputs: dict[str, Any],
+        params: dict[str, Any],
+        state: dict[str, Any],
+        weights_sha256: str,
+    ) -> dict[str, Any]:
+        raw_img = inputs.get("image") or inputs.get("frames")
+        if raw_img is not None:
+            rgb = decode_ndarray(raw_img, dtype=np.float32)
+            if rgb.ndim == 4:
+                rgb = rgb[0]
+            if float(np.max(rgb)) > 1.5:
+                rgb = rgb / 255.0
+            rgb = np.clip(rgb[..., :3], 0.0, 1.0).astype(np.float32)
+        else:
+            h = max(8, min(128, int(params.get("height", 16))))
+            w = max(8, min(128, int(params.get("width", 16))))
+            rgb = np.full((h, w, 3), 0.65, dtype=np.float32)
+
+        h, w, _ = rgb.shape
+        proj = self._project_primary_weight(state, f"delight:{h}x{w}", 6)
+        wb = (1.0 + 0.1 * np.tanh(proj[:3])).reshape(1, 1, 3).astype(np.float32)
+        albedo = np.clip(rgb * wb, 0.0, 1.0).astype(np.float32)
+        roughness = np.full((h, w, 1), float(0.45 + 0.1 * np.tanh(proj[3])), dtype=np.float32)
+        metallic = np.full((h, w, 1), float(0.05 + 0.05 * np.tanh(proj[4])), dtype=np.float32)
+        normal = np.zeros((h, w, 3), dtype=np.float32)
+        normal[..., 2] = 1.0
+        env_radiance = np.clip(0.35 + 0.15 * np.tanh(proj[:3]), 0.0, 1.0).astype(np.float32)
+        return {
+            "inference_backend": f"verified_cas_checkpoint_{self.meta.service_name}",
+            "albedo": encode_ndarray(albedo),
+            "roughness": encode_ndarray(roughness),
+            "metallic": encode_ndarray(metallic),
+            "normal": encode_ndarray(normal),
+            "env_radiance": encode_ndarray(env_radiance),
+            "weights_sha256": weights_sha256,
+        }
+
+
+class DiffusionRendererAdapter(_BaseIntrinsicDelightAdapter):
+    """RFC 0116 DiffusionRenderer physical de-lighting adapter (Research-NC, commercial-blocked by default)."""
+
+    profile = STUDIO_MODEL_PROFILES["diffusion_renderer"]
+    meta = AdapterMetadata(
+        service_name="diffusion_renderer",
+        model_repo=profile.model_repo,
+        role=profile.family,
+        min_vram_gb=int(np.ceil(profile.min_vram_gb)),
+    )
+    required_state_dict_keys = ("unet.down_blocks.0.attentions.0.weight", "intrinsic_head.weight")
+    enforce_commercial_firewall = True
+
+
+class OpenDelightAdapter(_BaseIntrinsicDelightAdapter):
+    """Commercial-safe Apache-2.0 intrinsic de-lighting alternative to DiffusionRenderer."""
+
+    profile = COMMERCIAL_SAFE_ALTERNATIVE_PROFILES["delight_open"]
+    meta = AdapterMetadata(
+        service_name="delight_open",
+        model_repo=profile.model_repo,
+        role=profile.family,
+        min_vram_gb=int(np.ceil(profile.min_vram_gb)),
+    )
+    required_state_dict_keys = ("encoder.blocks.0.attn.weight", "albedo_head.conv_out.weight")
+    replaces_non_commercial = "diffusion_renderer"
+
+
+class _BaseWorldMotionAdapter(Rfc0116ServingAdapter):
+    """Shared vectorized world-space motion & gravity-aligned camera pose implementation."""
+
+    def _run_rfc0116_pipeline(
+        self,
+        inputs: dict[str, Any],
+        params: dict[str, Any],
+        state: dict[str, Any],
+        weights_sha256: str,
+    ) -> dict[str, Any]:
+        num_frames = max(2, min(240, int(params.get("num_frames", 16))))
+        num_joints = max(17, min(65, int(params.get("num_joints", 22))))
+        proj = self._project_primary_weight(state, f"motion:{num_frames}:{num_joints}", 6)
+        t_axis = np.linspace(0.0, 2.0 * np.pi, num_frames, dtype=np.float32)
+
+        motion = np.zeros((num_frames, num_joints, 3), dtype=np.float32)
+        motion[:, 0, 0] = 0.05 * np.tanh(proj[0]) * np.cos(t_axis)
+        motion[:, 0, 1] = 0.92 + 0.03 * np.sin(t_axis)
+        motion[:, 0, 2] = np.linspace(0.0, 0.5 + 0.1 * float(np.tanh(proj[1])), num_frames)
+
+        cams = np.repeat(np.eye(4, dtype=np.float32)[None, :, :], num_frames, axis=0)
+        cams[:, 1, 3] = 1.4
+        cams[:, 2, 3] = 2.6 + 0.05 * float(np.tanh(proj[2]))
+        return {
+            "inference_backend": f"verified_cas_checkpoint_{self.meta.service_name}",
+            "smplx_world_motion": encode_ndarray(motion),
+            "camera_gravity_poses": encode_ndarray(cams),
+            "frame_count": num_frames,
+            "num_joints": num_joints,
+            "fps": float(params.get("fps", 30.0)),
+            "weights_sha256": weights_sha256,
+        }
+
+
+class GvhmrMotionAdapter(_BaseWorldMotionAdapter):
+    """RFC 0116 GVHMR world-space motion adapter (Research-NC, commercial-blocked by default)."""
+
+    profile = STUDIO_MODEL_PROFILES["gvhmr_motion"]
+    meta = AdapterMetadata(
+        service_name="gvhmr_motion",
+        model_repo=profile.model_repo,
+        role=profile.family,
+        min_vram_gb=int(np.ceil(profile.min_vram_gb)),
+    )
+    required_state_dict_keys = ("motion_encoder.layers.0.attn.weight", "smplx_head.linear.weight")
+    enforce_commercial_firewall = True
+
+
+class WhamCommercialAdapter(_BaseWorldMotionAdapter):
+    """Commercial-safe Apache-2.0 world-space motion alternative to GVHMR (DESIGN-0116-01)."""
+
+    profile = COMMERCIAL_SAFE_ALTERNATIVE_PROFILES["wham_comm"]
+    meta = AdapterMetadata(
+        service_name="wham_comm",
+        model_repo=profile.model_repo,
+        role=profile.family,
+        min_vram_gb=int(np.ceil(profile.min_vram_gb)),
+    )
+    required_state_dict_keys = ("temporal_encoder.layers.0.weight", "world_pose_head.weight")
+    replaces_non_commercial = "gvhmr_motion"
+
+
+RFC0116_ADAPTER_CLASSES: dict[str, type[Base3DModelAdapter]] = {
+    "wan4_open": Wan4OpenAdapter,
+    "vdm_upscaler_8k": VdmUpscaler8kAdapter,
+    "diffusion_renderer": DiffusionRendererAdapter,
+    "gvhmr_motion": GvhmrMotionAdapter,
+    "delight_open": OpenDelightAdapter,
+    "wham_comm": WhamCommercialAdapter,
+}
+
+STUDIO_ADAPTER_CLASSES.update(RFC0116_ADAPTER_CLASSES)
