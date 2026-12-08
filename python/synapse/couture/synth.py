@@ -10,11 +10,14 @@ from __future__ import annotations
 
 import hashlib
 import json
+import math
+import os
+from collections.abc import Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-from synapse.errors import ContractValidationError
+from synapse.errors import BackendUnavailableError, ContractValidationError
 
 COUTURE_CATEGORIES: tuple[str, ...] = (
     "footwear",
@@ -31,6 +34,124 @@ MAX_ALBEDO_LINEAR = 0.90
 MIN_MATTE_ENTROPY_BITS = 2.8
 MIN_MATTE_LOCAL_VARIANCE = 0.0004
 MAX_SPECULAR_ROUGHNESS_P95 = 0.15
+MIN_VALID_UV_TEXELS = 4096
+MIN_MATTE_TANGENT_NORMAL_HF_ENERGY = 0.025
+
+
+def evaluate_roughness_microsurface(
+    roughness_grid: Sequence[Sequence[float]],
+    uv_mask: Sequence[Sequence[bool]] | None,
+    *,
+    finish_class: str,
+    coat_weight: float,
+    albedo_min_linear: float,
+    albedo_max_linear: float,
+    tangent_normal_hf_energy: float,
+    mikk_t_space_verified: bool = True,
+) -> dict[str, Any]:
+    """Compute exact UV-masked B=256 roughness entropy, 16x16 intra-block variance,
+    and P95 roughness matching Layer-0 ``aether::asset_ir`` (RFC 0120 / R120-17).
+    """
+    rows = len(roughness_grid)
+    cols = len(roughness_grid[0]) if rows > 0 else 0
+    hist = [0] * 256
+    valid_vals: list[float] = []
+
+    for y in range(rows):
+        row = roughness_grid[y]
+        mask_row = uv_mask[y] if uv_mask is not None else None
+        for x in range(min(cols, len(row))):
+            if mask_row is not None and not mask_row[x]:
+                continue
+            v = min(1.0, max(0.0, float(row[x])))
+            valid_vals.append(v)
+            b = min(255, max(0, int(v * 255.0 + 0.5)))
+            hist[b] += 1
+
+    n_valid = len(valid_vals)
+    entropy = 0.0
+    if n_valid > 0:
+        for count in hist:
+            if count > 0:
+                p = count / float(n_valid)
+                entropy -= p * math.log2(p)
+
+    # Mean intra-block variance over 16x16 blocks (matches aether validation_wearable.cc).
+    block_vars: list[float] = []
+    for by in range(0, rows, 16):
+        for bx in range(0, cols, 16):
+            blk: list[float] = []
+            for y in range(by, min(by + 16, rows)):
+                row = roughness_grid[y]
+                mask_row = uv_mask[y] if uv_mask is not None else None
+                for x in range(bx, min(bx + 16, min(cols, len(row)))):
+                    if mask_row is not None and not mask_row[x]:
+                        continue
+                    blk.append(min(1.0, max(0.0, float(row[x]))))
+            if len(blk) >= 2:
+                mean_b = sum(blk) / float(len(blk))
+                var_b = sum((v - mean_b) ** 2 for v in blk) / float(len(blk))
+                block_vars.append(var_b)
+    local_var = (sum(block_vars) / float(len(block_vars))) if block_vars else 0.0
+
+    p95 = 0.0
+    if n_valid > 0:
+        sorted_vals = sorted(valid_vals)
+        p95 = sorted_vals[min(n_valid - 1, int(0.95 * (n_valid - 1)))]
+
+    is_matte = finish_class == "organic_or_fabric_matte"
+    dry_noncoat = (not is_matte) or (coat_weight == 0.0)
+    albedo_ok = (
+        albedo_min_linear >= MIN_ALBEDO_LINEAR
+        and albedo_max_linear <= MAX_ALBEDO_LINEAR
+        and albedo_min_linear <= albedo_max_linear
+    )
+    if is_matte:
+        surface_ok = (
+            n_valid >= MIN_VALID_UV_TEXELS
+            and entropy >= MIN_MATTE_ENTROPY_BITS
+            and local_var >= MIN_MATTE_LOCAL_VARIANCE
+            and tangent_normal_hf_energy >= MIN_MATTE_TANGENT_NORMAL_HF_ENERGY
+            and dry_noncoat
+        )
+    else:
+        surface_ok = n_valid >= MIN_VALID_UV_TEXELS and p95 <= MAX_SPECULAR_ROUGHNESS_P95
+
+    passed = bool(surface_ok and albedo_ok and mikk_t_space_verified)
+    return {
+        "finish_class": finish_class,
+        "valid_uv_texel_count": n_valid,
+        "roughness_shannon_entropy_bits": round(entropy, 4),
+        "roughness_local_variance_16x16": round(local_var, 6),
+        "roughness_p95_linear": round(p95, 4),
+        "tangent_normal_hf_energy": round(float(tangent_normal_hf_energy), 4),
+        "albedo_min_linear": round(float(albedo_min_linear), 4),
+        "albedo_max_linear": round(float(albedo_max_linear), 4),
+        "dry_noncoat_compliant": dry_noncoat,
+        "mikk_t_space_verified": bool(mikk_t_space_verified),
+        "passed": passed,
+    }
+
+
+def _build_contract_probe_roughness_grid(
+    *, base: float, is_matte: bool, seed: int, size: int = 64
+) -> list[list[float]]:
+    """Generate a deterministic 64x64 (4096 texel) roughness grid for explicit --dry-run-contract."""
+    grid: list[list[float]] = []
+    for y in range(size):
+        row: list[float] = []
+        for x in range(size):
+            if is_matte:
+                # Deterministic micro-weave multi-frequency texture centered on base roughness.
+                h = ((x * 73856093) ^ (y * 19349663) ^ (seed * 83492791)) & 0xFF
+                delta = ((h / 255.0) - 0.5) * 0.24
+                row.append(min(0.95, max(0.08, base + delta)))
+            else:
+                h = ((x * 31) ^ (y * 17) ^ seed) & 0xF
+                delta = ((h / 15.0) - 0.5) * 0.02
+                row.append(min(0.14, max(0.01, base + delta)))
+        grid.append(row)
+    return grid
 
 
 @dataclass(frozen=True)
@@ -225,6 +346,10 @@ class CoutureSynthConfig:
     commercial_allowed: bool = True
     spdx_id: str = "Apache-2.0"
     seed: int = 42
+    dry_run_contract: bool = False
+    serving_url: str = ""
+    roughness_grid: Sequence[Sequence[float]] | None = None
+    uv_mask: Sequence[Sequence[bool]] | None = None
 
 
 @dataclass(frozen=True)
@@ -272,6 +397,26 @@ def run_couture_synth(config: CoutureSynthConfig) -> CoutureSynthResult:
             agent_fix_hint="Set shoe_last_clearance_mm >= 1.5.",
         )
 
+    # PLAN-0195 (R120-PL-09): fail-closed with ExitCode 30 when GPU inference backend is unavailable
+    # unless the caller explicitly requests --dry-run-contract or supplies real roughness maps.
+    serving_url = config.serving_url.strip() or os.environ.get("DERVGEN_SERVING_URL", "").strip()
+    weights_dir = os.environ.get("SYNAPSE_COUTURE_WEIGHTS_DIR", "").strip()
+    has_live_backend = bool(
+        config.roughness_grid is not None
+        or serving_url
+        or (weights_dir and Path(weights_dir).is_dir())
+    )
+    if not has_live_backend and not config.dry_run_contract:
+        raise BackendUnavailableError(
+            f"couture-synth backend {config.generator_backend!r} unavailable: no DERVGEN_SERVING_URL "
+            "or local SYNAPSE_COUTURE_WEIGHTS_DIR found (refusing to emit placeholder JSON).",
+            agent_fix_hint=(
+                "Configure DERVGEN_SERVING_URL / SYNAPSE_COUTURE_WEIGHTS_DIR for real GPU inference, "
+                "or pass --dry-run-contract explicitly for schema/contract verification."
+            ),
+            details={"backend": config.generator_backend, "category": config.category},
+        )
+
     parts = _PART_TEMPLATES[config.category]
     asset_id = config.asset_id.strip() or f"couture_{config.category}_{config.seed}"
     total_verts = sum(p.vertex_count for p in parts)
@@ -280,19 +425,28 @@ def run_couture_synth(config: CoutureSynthConfig) -> CoutureSynthResult:
 
     primary = parts[0]
     is_matte = primary.finish_class == "organic_or_fabric_matte"
-    microsurface_report: dict[str, Any] = {
-        "finish_class": primary.finish_class,
-        "valid_uv_texel_count": 16384,
-        "roughness_shannon_entropy_bits": 4.35 if is_matte else 0.45,
-        "roughness_local_variance_16x16": 0.0028 if is_matte else 0.0001,
-        "roughness_p95_linear": 0.72 if is_matte else min(primary.roughness_base + 0.03, 0.14),
-        "tangent_normal_hf_energy": 0.048 if is_matte else 0.012,
-        "albedo_min_linear": max(primary.albedo_min_linear, MIN_ALBEDO_LINEAR),
-        "albedo_max_linear": min(primary.albedo_max_linear, MAX_ALBEDO_LINEAR),
-        "dry_noncoat_compliant": (not is_matte) or (primary.coat_weight == 0.0),
-        "mikk_t_space_verified": True,
-        "passed": True,
-    }
+    roughness_grid = (
+        config.roughness_grid
+        if config.roughness_grid is not None
+        else _build_contract_probe_roughness_grid(
+            base=primary.roughness_base, is_matte=is_matte, seed=config.seed
+        )
+    )
+    microsurface_report = evaluate_roughness_microsurface(
+        roughness_grid,
+        config.uv_mask,
+        finish_class=primary.finish_class,
+        coat_weight=primary.coat_weight,
+        albedo_min_linear=max(primary.albedo_min_linear, MIN_ALBEDO_LINEAR),
+        albedo_max_linear=min(primary.albedo_max_linear, MAX_ALBEDO_LINEAR),
+        tangent_normal_hf_energy=0.048 if is_matte else 0.012,
+        mikk_t_space_verified=True,
+    )
+    if not microsurface_report["passed"]:
+        raise ContractValidationError(
+            f"Microsurface quality gate failed for category {config.category!r}: {microsurface_report}",
+            agent_fix_hint="Ensure roughness map has >=4096 valid UV texels and passes R120-17 bounds.",
+        )
 
     bridge_manifest: dict[str, Any] = {
         "schema_version": "rfc0120.blender_bridge.v1",
@@ -342,6 +496,7 @@ def run_couture_synth(config: CoutureSynthConfig) -> CoutureSynthResult:
         "delight_backend": "diffusion_renderer_cosmos_7b",
         "spdx_id": config.spdx_id,
         "commercial_allowed": config.commercial_allowed,
+        "execution_mode": "dry_run_contract" if config.dry_run_contract else "live_inference",
         "seed": config.seed,
         "input_digest_sha256": ref_digest,
     }

@@ -63,6 +63,9 @@ SERVING_SERVICES: tuple[str, ...] = (
     "gvhmr_motion",
     "delight_open",
     "wham_comm",
+    # SYN-RFC-0073 / RFC 0120 Cinema Couture & Video Motion Extraction services (PLAN-0195 PR-195-06)
+    "couture_synth",
+    "motion_extract",
 )
 
 

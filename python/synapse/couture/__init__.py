@@ -5,6 +5,7 @@ from synapse.couture.synth import (
     CouturePartSpec,
     CoutureSynthConfig,
     CoutureSynthResult,
+    evaluate_roughness_microsurface,
     run_couture_synth,
 )
 
@@ -13,5 +14,6 @@ __all__ = [
     "CouturePartSpec",
     "CoutureSynthConfig",
     "CoutureSynthResult",
+    "evaluate_roughness_microsurface",
     "run_couture_synth",
 ]

@@ -10,13 +10,16 @@ Tier-1 production baseline (OQ-0120-06 / R120-04 / X189-07):
 
 from __future__ import annotations
 
+import importlib
 import json
 import math
+import struct
+import wave
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from synapse.errors import ContractValidationError
+from synapse.errors import AssetNotFoundError, BackendUnavailableError, ContractValidationError
 
 STANDARD_VISEMES: tuple[str, ...] = (
     "sil",
@@ -244,3 +247,111 @@ def build_wgp21_performance_track(
         )
 
     return track
+
+
+def _compute_wav_window_rms(
+    samples: list[float], sample_rate: int, start_s: float, end_s: float
+) -> float:
+    """Compute normalized RMS energy in [0, 1] over [start_s, end_s] from PCM float samples."""
+    if not samples or sample_rate <= 0 or end_s <= start_s:
+        return 0.0
+    i0 = max(0, int(start_s * sample_rate))
+    i1 = min(len(samples), max(i0 + 1, int(end_s * sample_rate)))
+    if i1 <= i0:
+        return 0.0
+    mean_sq = sum(s * s for s in samples[i0:i1]) / float(i1 - i0)
+    return min(1.0, math.sqrt(max(0.0, mean_sq)) * 2.5)
+
+
+def extract_word_timings_from_audio(
+    audio_path: Path,
+    *,
+    backend: str = "whisper_g2p_ctc",
+    transcript_hint: str = "",
+) -> tuple[list[WordTiming], int]:
+    """Extract word-level timings and real PCM RMS energy from a WAV audio file.
+
+    - Reads real PCM frames via stdlib ``wave`` to measure per-word RMS energy and exact sample rate.
+    - Uses ``faster_whisper`` or ``whisper`` when installed; otherwise requires an explicit
+      ``transcript_hint`` or fails closed with ``BackendUnavailableError`` (ExitCode 30).
+    """
+    if not audio_path.is_file():
+        raise AssetNotFoundError(
+            f"Audio file not found: {audio_path}",
+            agent_fix_hint="Provide an existing PCM WAV audio path.",
+        )
+
+    with wave.open(str(audio_path), "rb") as wf:
+        sample_rate = wf.getframerate()
+        n_channels = wf.getnchannels()
+        sampwidth = wf.getsampwidth()
+        n_frames = wf.getnframes()
+        raw = wf.readframes(n_frames)
+
+    if sample_rate <= 0 or n_frames <= 0:
+        raise ContractValidationError(
+            f"Empty or invalid WAV audio stream: {audio_path}",
+            agent_fix_hint="Provide a non-empty 16-bit PCM WAV file (48 kHz recommended).",
+        )
+    if sampwidth != 2:
+        raise ContractValidationError(
+            f"Unsupported WAV sample width {sampwidth} bytes (expected 16-bit PCM).",
+            agent_fix_hint="Convert audio to 16-bit PCM WAV (48 kHz mono/stereo).",
+        )
+
+    total_ints = len(raw) // 2
+    pcm = struct.unpack(f"<{total_ints}h", raw[: total_ints * 2])
+    mono_samples = [
+        sum(pcm[i + ch] for ch in range(n_channels)) / (32768.0 * float(n_channels))
+        for i in range(0, len(pcm), n_channels)
+    ]
+    duration_s = len(mono_samples) / float(sample_rate)
+
+    # Attempt real Whisper / faster-whisper word timestamp inference when available.
+    if not transcript_hint.strip():
+        if backend == "whisper_g2p_ctc":
+            for mod_name in ("faster_whisper", "whisper"):
+                try:
+                    mod = importlib.import_module(mod_name)
+                except ImportError:
+                    continue
+                if mod_name == "faster_whisper" and hasattr(mod, "WhisperModel"):
+                    model = mod.WhisperModel("large-v3-turbo", device="auto")
+                    segments, _info = model.transcribe(str(audio_path), word_timestamps=True)
+                    extracted: list[WordTiming] = []
+                    for seg in segments:
+                        for w in getattr(seg, "words", None) or []:
+                            rms = _compute_wav_window_rms(mono_samples, sample_rate, w.start, w.end)
+                            extracted.append(
+                                WordTiming(
+                                    word=str(w.word).strip(),
+                                    start_s=float(w.start),
+                                    end_s=float(w.end),
+                                    rms_energy=rms,
+                                )
+                            )
+                    if extracted:
+                        return extracted, sample_rate
+        raise BackendUnavailableError(
+            f"Audio-to-viseme backend {backend!r} unavailable: neither faster_whisper nor whisper "
+            "is installed and no explicit transcript_hint was provided.",
+            agent_fix_hint=(
+                "Install faster-whisper / openai-whisper with large-v3-turbo weights, "
+                "or supply an explicit aligned transcript_hint."
+            ),
+        )
+
+    tokens = [tok for tok in transcript_hint.strip().split() if tok]
+    if not tokens:
+        raise ContractValidationError("transcript_hint must contain at least one word.")
+    slot = duration_s / float(len(tokens))
+    timings = [
+        WordTiming(
+            word=tok,
+            start_s=i * slot,
+            end_s=(i + 1) * slot,
+            rms_energy=_compute_wav_window_rms(mono_samples, sample_rate, i * slot, (i + 1) * slot),
+        )
+        for i, tok in enumerate(tokens)
+    ]
+    return timings, sample_rate
