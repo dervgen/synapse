@@ -12,7 +12,7 @@ stale_after: 2028-11-13T00:00:00Z
 > 全仓活文档 SSOT 与设计规约导航；按字母序自动清单见 [index.md](index.md)，已封板历史计划（`M1–M87`）与审计总目见 [archive/README.md](archive/README.md)。
 
 - **系统架构与设计权威总纲（必读 SSOT）**：[ARCHITECTURE.md](../ARCHITECTURE.md) · [WIRE_CONTRACTS.md](WIRE_CONTRACTS.md)
-- **全景可落地实施总计划（M1–M87 · `v7.1.0` 基线封板）**：[IMPLEMENTATION_PLAN.md](IMPLEMENTATION_PLAN.md)
+- **全景可落地实施总计划（M1–M87 + `RFC 0116/0120/0124` · `v7.2.0` 基线及 `#409–#410` 收口）**：[IMPLEMENTATION_PLAN.md](IMPLEMENTATION_PLAN.md)
   - 已封板历史子计划（已统一归档至 `docs/archive/plans/`）：[M1–M63 早期演进](archive/README.md#3-已封板阶段实施子计划docsarchiveplans--31-篇) · [PLAN-M65-M70 (SYN-RFC-0070 RL LoRA)](archive/plans/PLAN-M65-M70-RL-AUGMENTED-LORA-TRAINING.md) · [PLAN-M71-M73 (Post-v7.0.0 技术债收口)](archive/plans/PLAN-M71-M73-TECH-DEBT-CLOSURE.md) · [PLAN-M74-M76 (Post-RFC0106 安全加固与架构收口)](archive/plans/PLAN-M74-M76-ARCHITECTURE-AND-DEBT-CLOSURE.md) · [PLAN-M77-M81 (ReconBench-v1)](archive/plans/PLAN-M77-M81-RECON-BENCH-V1.md) · [PLAN-M87 (ReconBench-v1.2 加固)](archive/plans/PLAN-M87-RECON-BENCH-HARDENING.md) · [PLAN-M82-M86 (FaceTexRecon-v1)](archive/plans/PLAN-M82-M86-FACIAL-TEXTURE-RECONSTRUCTION.md) · [PLAN-FACE-TEX-BENCH-V2](archive/plans/PLAN-FACE-TEX-BENCH-V2.md) · [PLAN-MOTION-MATRIX-BENCHMARK-V2](archive/plans/PLAN-MOTION-MATRIX-BENCHMARK-V2.md)
 - **历史总览审计与跨文档对齐决议（已归档）**：[DESIGN_REVIEW_AND_ALIGNMENT.md](archive/audits/DESIGN_REVIEW_AND_ALIGNMENT.md) · [AUDIT_AND_ARCHITECTURE.md](archive/audits/AUDIT_AND_ARCHITECTURE.md) · [M1–M16 与 Horizon 5–10 审计合集](archive/README.md#2-历史审计与阶段复审报告docsarchiveaudits--11-篇)
 - **行业成熟流水线对比差距与代偿设计规范**：[DESIGN_INDUSTRY_GAP_AND_COMPENSATION.md](DESIGN_INDUSTRY_GAP_AND_COMPENSATION.md)
@@ -26,9 +26,10 @@ stale_after: 2028-11-13T00:00:00Z
 - **RL 增强 3D 模型 LoRA 训练与数据收集框架 (SYN-RFC-0070)**：[SYN-RFC-0070 规范](SYN-RFC-0070-RL-AUGMENTED-LORA-TRAINING.md) · [详细设计 (v2.0)](DESIGN_RL_AUGMENTED_LORA_TRAINING.md) · [落地计划 (PLAN-M65-M70)](archive/plans/PLAN-M65-M70-RL-AUGMENTED-LORA-TRAINING.md)
 - **面向白模多视角与视频的 3D 模型重建评测基准与全链路消融框架 (SYN-RFC-0071 / ReconBench-v1)**：[SYN-RFC-0071 规范](SYN-RFC-0071-3D-MODEL-RECONSTRUCTION-BENCHMARK.md) · [测试与消融指南](recon-bench-testing-guide.md) · [M87 排行榜 README](../benchmarks/recon_bench/README.md) · [落地与加固计划 (归档)](archive/plans/PLAN-M87-RECON-BENCH-HARDENING.md)
 - **面向单图、多视角与视频的写实人脸 PBR 贴图重建管线与评测规范 (SYN-RFC-0072 / FaceTexRecon-v1 & FaceTexBench-v2)**：[SYN-RFC-0072 规范](SYN-RFC-0072-FACIAL-PBR-TEXTURE-RECONSTRUCTION.md) · [完整评估体系设计 (FaceTexBench-v2)](DESIGN_FACIAL_TEXTURE_EVALUATION_PIPELINE.md) · [测试与消融指南](face-tex-bench-testing-guide.md) · [FaceTexBench README](../benchmarks/face_tex_bench/README.md)
-- **面向电影特写级高定服饰、鞋履与微距珠宝的神经 3D 英雄资产合成管线 (SYN-RFC-0073 / CoutureHeroSynth-v1)**：[SYN-RFC-0073 规范](SYN-RFC-0073-HAUTE-COUTURE-HERO-ASSET-SYNTHESIS.md)
-- **「公共骨架 + 品类特化插件」多品类 3D 模型重建、评估与迭代体系架构设计（毛发/衣物/鞋履/饰品）**：[DESIGN_DOMAIN_AWARE_3D_RECONSTRUCTION_PIPELINE.md](DESIGN_DOMAIN_AWARE_3D_RECONSTRUCTION_PIPELINE.md)
-- **面向影视级发丝曲线与实时发片的毛发 3D 重建与评测规范 (SYN-RFC-0074 / HairGroomPack-v1)**：[SYN-RFC-0074 规范](SYN-RFC-0074-HAIR-GROOM-RECONSTRUCTION.md)
+- **面向电影特写级高定服饰、鞋履与微距珠宝的神经 3D 英雄资产合成管线 (`SYN-RFC-0073` / `RFC 0120`)**：[SYN-RFC-0073 规范](SYN-RFC-0073-HAUTE-COUTURE-HERO-ASSET-SYNTHESIS.md)（已合入 `PR #402` + `PR #410` Fail-Closed 门禁与 serving 适配）
+- **「公共骨架 + 品类特化插件」多品类 3D 模型重建、评估与迭代体系架构设计（毛发/衣物/鞋履/饰品 · `PR #404`）**：[DESIGN_DOMAIN_AWARE_3D_RECONSTRUCTION_PIPELINE.md](DESIGN_DOMAIN_AWARE_3D_RECONSTRUCTION_PIPELINE.md)
+- **面向影视级发丝曲线与实时发片的毛发 3D 重建与评测规范 (SYN-RFC-0074 / HairGroomPack-v1 · `PR #404`)**：[SYN-RFC-0074 规范](SYN-RFC-0074-HAIR-GROOM-RECONSTRUCTION.md)
+- **OmniMorph-Forge 多模态参考形态迁移、解剖适配与一致性闭环 (`RFC 0124` / `PLAN-0192` · `v7.2.0`)**：[DESIGN_OMNIMORPH_ASSET_MORPHING.md](DESIGN_OMNIMORPH_ASSET_MORPHING.md)（`PR #405, #407, #408` 已封板合入）
 - **局部解剖智能修正与多模型融合设计规范 (SYN-RFC-0061)**：[SYN-RFC-0061 规范](SYN-RFC-0061-LOCAL-REFINEMENT-AND-MULTI-MODEL-FUSION.md) · [详细设计](DESIGN_LOCAL_REFINEMENT_AND_MULTI_MODEL_FUSION.md)
 - **ForgeKit 解剖局部精修工具链设计规范**：[DESIGN_FORGEKIT_ANATOMICAL_REFINE_TOOLING.md](DESIGN_FORGEKIT_ANATOMICAL_REFINE_TOOLING.md)
 - **3D 动画引导生成、可微逆向渲染与局部修补双向闭环设计规范 (SYN-RFC-0062)**：[SYN-RFC-0062 规范](SYN-RFC-0062-INVERSE-RENDERING-AND-3D-NEURAL-CLOSED-LOOP.md) · [详细设计](DESIGN_INVERSE_RENDERING_CLOSED_LOOP.md)

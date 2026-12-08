@@ -69,6 +69,7 @@ last_revised: "2026-12-08"
 | [DESIGN_INVERSE_RENDERING_CLOSED_LOOP.md](DESIGN_INVERSE_RENDERING_CLOSED_LOOP.md) | Design | active | rendering, synapse, design, closed-loop |
 | [DESIGN_LOCAL_REFINEMENT_AND_MULTI_MODEL_FUSION.md](DESIGN_LOCAL_REFINEMENT_AND_MULTI_MODEL_FUSION.md) | Design | active | synapse, design, refine, anatomical |
 | [DESIGN_LORA_PIPELINE.md](DESIGN_LORA_PIPELINE.md) | Design | active | synapse, design, lora, training |
+| [DESIGN_OMNIMORPH_ASSET_MORPHING.md](DESIGN_OMNIMORPH_ASSET_MORPHING.md) | Design | active | synapse, design, rfc_0124, omnimorph, morph, evaluation, benchmark, revolve, face, anatomy, spdx |
 | [DESIGN_REAL_VIDEO_TO_3D_INVERSE_RENDERING.md](DESIGN_REAL_VIDEO_TO_3D_INVERSE_RENDERING.md) | Design | active | rendering, synapse, design, recon |
 | [DESIGN_RL_AUGMENTED_LORA_TRAINING.md](DESIGN_RL_AUGMENTED_LORA_TRAINING.md) | Design | active | synapse, rl, lora, rsi, physics, training |
 | [DESIGN_RSI_FLYWHEEL.md](DESIGN_RSI_FLYWHEEL.md) | Design | active | synapse, design, rsi, rl, evaluation |
@@ -86,8 +87,8 @@ last_revised: "2026-12-08"
 | [SYN-RFC-0070-RL-AUGMENTED-LORA-TRAINING.md](SYN-RFC-0070-RL-AUGMENTED-LORA-TRAINING.md) | RFC | active | synapse, rl, lora, rsi, training |
 | [SYN-RFC-0071-3D-MODEL-RECONSTRUCTION-BENCHMARK.md](SYN-RFC-0071-3D-MODEL-RECONSTRUCTION-BENCHMARK.md) | RFC | active | synapse, rfc, benchmark, 3d_reconstruction, whitebox, multi_view, ablation, evaluation, recon_bench |
 | [SYN-RFC-0072-FACIAL-PBR-TEXTURE-RECONSTRUCTION.md](SYN-RFC-0072-FACIAL-PBR-TEXTURE-RECONSTRUCTION.md) | RFC | active | synapse, rfc, facial_texture, face_reconstruction, pbr, skin, openpbr, material_ir, uv_baking, delighting, flame, mediapipe, arkit52, benchmark |
-| [SYN-RFC-0073-HAUTE-COUTURE-HERO-ASSET-SYNTHESIS.md](SYN-RFC-0073-HAUTE-COUTURE-HERO-ASSET-SYNTHESIS.md) | RFC | draft | synapse, rfc, 3d_generation, haute_couture, hero_asset, trellis2, hunyuan3d, flux, diffusion_renderer, openpbr, wearable, footwear, jewelry |
+| [SYN-RFC-0073-HAUTE-COUTURE-HERO-ASSET-SYNTHESIS.md](SYN-RFC-0073-HAUTE-COUTURE-HERO-ASSET-SYNTHESIS.md) | RFC | active | synapse, rfc, 3d_generation, haute_couture, hero_asset, trellis2, hunyuan3d, flux, diffusion_renderer, openpbr, wearable, footwear, jewelry |
 | [SYN-RFC-0074-HAIR-GROOM-RECONSTRUCTION.md](SYN-RFC-0074-HAIR-GROOM-RECONSTRUCTION.md) | RFC | active | synapse, rfc, hair_groom, strand_curves, hair_cards, domain_pack, 3d_reconstruction, openpbr, marschner |
 | [WIRE_CONTRACTS.md](WIRE_CONTRACTS.md) | Standard | active | synapse, wire-contract, fgpp |
 
-> 本索引共收录 77 篇文档，与仓库内文件列表及 OKF frontmatter 一致。
+> 本索引共收录 78 篇文档，与仓库内文件列表及 OKF frontmatter 一致。

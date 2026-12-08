@@ -305,8 +305,8 @@ xychart-beta
 | **§4 契约自动生成器** | `wire_guard.py` 工具链<br/>黄金契约断言测试 | `tools/wire_guard.py`<br/>`python/synapse/fgpp/schema.py`<br/>`tests/test_fgpp_contract.py` | `PR-02`<br/>`PR-03` | CI 阶段与 `@aether//fgpp` 字节级比对 100% 通过，杜绝任何字段漂移 |
 | **§5 显存前瞻预测** | `MemoryForecaster`<br/>三级弹性降级决策树 | `python/synapse/telemetry.py`<br/>`python/synapse/pipeline/bundle_worker.py` | `PR-04`<br/>`PR-14b` | 在 24GB (RTX 4090) 与 80GB (A100) 显卡上预测误差 $<8\%$，0 发生未捕获 CUDA OOM |
 | **§6 软肩逆色调映射** | `soft_knee_inverse_tonemap`<br/>ACEScg 辐射度守卫 | `python/synapse/style/aces_color.py`<br/>`python/synapse/composite/blend.py` | `PR-09`<br/>`PR-11` | 极端高光测试场景下辐射度 $\le 12.0$，无 NaN/Inf 传染，导数平滑连续 |
-| **§7 分布式自愈总线** | W3C Trace 上下文解析<br/>`agent_fix_hint` 输出 | `python/synapse/errors.py` & `telemetry.py`<br/>`python/synapse/cli/__init__.py` | `PR-04`<br/>`PR-14b` | `--json` 模式下输出纯标准 JSON，非零退出时必须包含 `agent_fix_hint` 字段 |
-| **§8 物理驱动 RSI 飞轮** | 双重验算与偏好对提纯<br/>单调递增防退化门禁 | `python/synapse/rsi/`<br/>`docs/plans/PLAN-M6-M7-INSPECTION-AND-RSI-FLYWHEEL.md` | `PR-24`<br/>`PR-25` | 自动化生成 $\mathcal{D}_{\text{self}}$ 偏好对，保留 $\ge 20\%$ L0 锚点，Synapse-Bench 单调递增 |
+| **§7 分布式自愈总线** | W3C Trace 上下文解析<br/>`agent_fix_hint` 输出 | `python/synapse/errors.py` & `telemetry.py`<br/>`python/synapse/cli/_app.py` | `PR-04`<br/>`PR-14b` | `--json` 模式下输出纯标准 JSON，非零退出时必须包含 `agent_fix_hint` 字段 |
+| **§8 物理驱动 RSI 飞轮** | 双重验算与偏好对提纯<br/>单调递增防退化门禁 | `python/synapse/rsi/`<br/>`docs/archive/plans/PLAN-M6-M7-INSPECTION-AND-RSI-FLYWHEEL.md` | `PR-24`<br/>`PR-25` | 自动化生成 $\mathcal{D}_{\text{self}}$ 偏好对，保留 $\ge 20\%$ L0 锚点，Synapse-Bench 单调递增 |
 
 ---
 

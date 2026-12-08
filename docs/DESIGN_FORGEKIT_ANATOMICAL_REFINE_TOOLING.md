@@ -285,4 +285,4 @@ export interface RefinementTrackFrame {
 | **Phase B** | 视口手术刀与微距 PIP | `UI 组件已合入 (待接真实 FGPP)` | 实现 `ScalpelViewportOverlay`，接入 Cryptomatte 拾取与 $16\text{px}$ 边界环 Canvas 渲染，完成 $512 \times 512$ 画中画视口 | 鼠标绘制遮罩流畅度稳定在 $60\text{ fps}$ |
 | **Phase C** | 姿态库与多模型监视器 | `UI 组件已合入 (待接真实模型)` | 实现 `PoseLibraryShelf`（悬停拖动插值）与 `MultiModelBlendInspector`（A/B 卷帘对比与频带滑块） | 姿态插值视口响应延迟 $< 16\text{ms}$ |
 | **Phase D** | 时间轴轨与熔断器 | `UI 组件已合入 (待接熔断协议)` | 实现 `RefineTimelineTrack`，接入缺陷标记染色条、EMA 阻尼调节与 15 分钟熔断状态机 | 模拟 900 秒超时正确触发 `refine.meltdown.checkpoint` |
-| **Phase E (`PR-37`)** | 跨端 Wire 联调与回灌 | `Planned (M10 PR-37)` | 打通 `synapse.refine_session.v1.0`、`anatomical_refine` Worker Stage 与 `hard_negatives.jsonl` 导出闭环 | 端到端 Mock/真值联合测试通过，协议零字段漂移 |
+| **Phase E (`PR-37` / `PR #297`)** | 跨端 Wire 联调与回灌 | `✅ 后端 CLI & Stage 已合入 (M10 PR-37, M71 PR-297)` | 打通 `synapse.refine_session.v1.0`、`anatomical_refine` Worker Stage、`run_anatomical_refine_job` 共享执行核与 `hard_negatives.jsonl` 导出闭环 | 端到端 Mock/真值联合测试通过，协议零字段漂移 |

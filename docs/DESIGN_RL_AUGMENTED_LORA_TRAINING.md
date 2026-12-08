@@ -4,13 +4,14 @@ title: "RL 增强 3D 模型 LoRA 训练与数据收集框架详细设计 (SYN-RF
 description: "SYN-RFC-0070 v2.0 详细工程设计规范：涵盖 RV-RL01~RV-RL18 源码级评审纠偏、5-Tier 无环 DAG、Rectified Flow t:0->1 数学闭式推导、M-DPO/LocalDPO/DenseDPO、Flow-GRPO 三阶段内存优化执行核、四层复合奖励、PhyMotion 物理验证与防坍塌红线。"
 tags: [synapse, rl, lora, rsi, physics, training]
 status: active
+last_revised: "2026-12-08"
 stale_after: 2027-11-30T00:00:00Z
 ---
 # RL 增强 3D 模型 LoRA 训练与数据收集框架详细设计 (SYN-RFC-0070 Layer B)
 
 > **Namespace Alias**: `SYN-RFC-0070` (repo-local design RFC). Not to be confused with ecosystem-canonical `all-overview/rfcs/0070` (`fulgur-web-core-and-web-runtime-architecture.md`).
 
-- **设计版本**: `v2.0`（基于 `synapse` `v6.1.0` @ `7ea0d61` 源码逐行复核修订）
+- **设计版本**: `v2.0`（立项评审基于 `v6.1.0` @ `7ea0d61`；**现已于 `Horizon 16` (`M65–M70` · `PR #282, #284–#287`) 全量落地并随 `Release v7.0.0` 封板**，`M71–M73` (`PR #295, #297`) 进一步补齐 16 刚体 MuJoCo 与工作流聚合）
 - **关联规范 (Layer A)**: [SYN-RFC-0070-RL-AUGMENTED-LORA-TRAINING.md](SYN-RFC-0070-RL-AUGMENTED-LORA-TRAINING.md)
 - **关联实施计划 (Layer C)**: [plans/PLAN-M65-M70-RL-AUGMENTED-LORA-TRAINING.md](archive/plans/PLAN-M65-M70-RL-AUGMENTED-LORA-TRAINING.md)（Horizon 16 · `M65–M70` · Waves 58–63 · `PR-RL01 ~ PR-RL16`）
 - **基线前序文档**: [DESIGN_LORA_PIPELINE.md](DESIGN_LORA_PIPELINE.md) · [DESIGN_RSI_FLYWHEEL.md](DESIGN_RSI_FLYWHEEL.md) · [PLAN-ALGO-TRAINING-DATA-PIPELINE.md](archive/plans/PLAN-ALGO-TRAINING-DATA-PIPELINE.md)
@@ -19,9 +20,9 @@ stale_after: 2027-11-30T00:00:00Z
 ---
 
 <a id="rv-rl-ledger"></a>
-## 0. v1.0 → v2.0 源码级深度评审纠偏台账 (`RV-RL01 ~ RV-RL18`)
+## 0. v1.0 → v2.0 源码级深度评审纠偏台账 (`RV-RL01 ~ RV-RL18` · ✅ 均已随 M65–M70 落地收口)
 
-对照 `synapse` `v6.1.0` 现网源码及兄弟仓库实态，对 v1.0 草案实施逐条审计并锁死以下 18 项纠偏：
+对照立项时 `synapse` `v6.1.0` 源码及兄弟仓库基线，对 v1.0 草案实施逐条审计并锁死以下 18 项纠偏（以下 `RV-RL01 ~ RV-RL18` 均已在 `Release v7.0.0` M65–M70 合入代码中修复交付）：
 
 | 纠偏编号 | 严重度 | v1.0 问题与实证位置 | v2.0 精确工程修正 |
 | :---: | :---: | :--- | :--- |

@@ -396,3 +396,13 @@ synapse recon invert-video \
    - 负样本（Rejected）：存在足底滑移（$>0.2\text{cm}$）或网格非流形的直接反投模型；
    - 正样本（Chosen）：经 IK 约束、四边面重拓扑并去光照的规范化资产；
    - 持续反哺 `synapse.training` 与 `synapse.adapters.lora` 微调管线，实现物理逆向建模能力的自动进化。
+
+---
+
+## 8. 后续演进：Agentic `video-to-asset` 跨仓编排扩展 (`RFC 0116` · `PR #400, #409`)
+
+在 M9 落地 `synapse recon invert-video` 单机逆向反演核的基础上，`v7.1.0`（`PR #400`）与 `PLAN-0196 PR-196-10`（`PR #409`）新增了面向**视频生成 → 电影级资产**全自动闭环的上层编排入口 **`synapse video-to-asset <plan|probe|run>`**：
+
+1. **商业合规路由 (`synapse.orchestration.ProviderRouter`)**：根据 `--commercial-only` 与 `STUDIO_MODEL_PROFILES`（含 `wan4_open`, `diffusion_renderer`, `gvhmr_motion`, `vdm_upscaler_8k` 等 14 档配置档案）执行 Zero-GPU 占用选型；
+2. **768 维供体检索三路分流 (`synapse.recon.DonorProbeRouter`)**：`dinov2_torch` 强制 Fail-Closed 探针（缺模型不静默假通过），按余弦相似度与特征尺度路由至模板变形 / 重建融合 / 新资产合成；
+3. **四阶段 Live 服务编排 (`python/synapse/cli/_video_to_asset.py`)**：支持对接 `--foundary-url`、`--asset-vault-url`（`/api/v1/donor-templates/query`）、`--forgekit-gateway-url`（ARAP/sculpt/bake HTTP 握手或 `--aether-geo-worker-bin`）与 `--render-farm-url`（提交 `video_to_asset` Job，保留 Stage 2 `900s` 退出码 `40` 熔断与 `--require-live-gpu` 退出码 `30` 门禁），以及 `dervgen_serving.studio_adapters` 的 `wan4_open` / `vdm_upscaler_8k` 推理适配。

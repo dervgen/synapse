@@ -14,11 +14,17 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Post-v7.2.0 Remediation & Fail-Closed Closure (`synapse#409, #410`)
+- **Live `video-to-asset` CLI, `wan4`/`vdm` Serving & Fail-Closed DINOv2 (`PR #409` / `PLAN-0196 PR-196-10`)**: Wired live Foundary/Asset-Vault/ForgeKit-Gateway/Render-Farm HTTP orchestration into `synapse video-to-asset <plan|probe|run>`, added `wan4_open` and `vdm_upscaler_8k` serving adapters in `dervgen_serving.studio_adapters`, and enforced fail-closed `dinov2_torch` probing in `DonorProbeRouter`.
+- **Fail-Closed `couture-synth`, WAV RMS Visemes & Serving Adapters (`PR #410`)**: Enforced `ExitCode.BACKEND_UNAVAILABLE (30)` in `run_couture_synth` unless `--serving-url` / `DERVGEN_SERVING_URL` / `SYNAPSE_COUTURE_WEIGHTS_DIR` or explicit `--dry-run-contract` is provided; added `trellis2_4b` & `hunyuan3d_part` serving adapters and WAV RMS energy-to-viseme extraction in `synapse.recon.viseme_performance`.
+
 ## [7.2.0] — 2026-12-08
 
 ### RFC 0124 OmniMorph & Domain-Aware 3D Recon Release (`synapse#404, #405, #407`)
 - **OmniMorph Phase 0–2 Core (`PR #405`)**: Implemented RFC 0124 Phase 0–2 sanitizer, dual-ellipse calibrator, and 5D attribution (`synapse.morph`).
-- **OmniMorph Controller, CLI, Slice-0 & Benchmarks (`PR #407`)**: Added `OmniMorphController`, `synapse omnimorph` CLI, Slice-0 pilots, and 46-case benchmarks (`tests/test_omnimorph_*.py`).
+- **OmniMorph Controller, CLI, Slice-0 & Benchmarks (`PR #407`)**: Added `OmniMorphController`, `synapse morph` CLI, Slice-0 pilots, and 46-case benchmarks (`tests/test_omnimorph_*.py`).
 - **Domain-Aware 3D Recon (`PR #404`)**: Added domain-aware 3D recon `DomainPacks`, domain benchmark, and `SYN-RFC-0074`.
 
 ## [7.1.0] — 2026-12-08
