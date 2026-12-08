@@ -51,9 +51,9 @@ flowchart LR
 
 ## 3. 模块架构与当前就绪状态
 
-> 全系统权威架构设计见 [ARCHITECTURE.md](ARCHITECTURE.md)，跨语言线格式与协议规约见 [docs/WIRE_CONTRACTS.md](docs/WIRE_CONTRACTS.md)，历史阶段审计见 [docs/archive/](docs/archive/README.md)，全景实施总计划见 [docs/IMPLEMENTATION_PLAN.md](docs/IMPLEMENTATION_PLAN.md)。在 **`Release v7.1.0`** 基线上，基于 `v6.1.0`（Horizon 14 9 大前沿能力 / **50** 套 `Synapse-Bench` 场景 + Horizon 15 Layer-0 `@aether` C++20 加速桥、`caelum-core` `FGPPBatchSession` 与 `fulgur` 双轨闭环）全面交付 **Horizon 16 / `SYN-RFC-0070`** 及 `RFC 0116 / SYN-RFC-0073`（M-DPO/Local-DPO/Dense-DPO、4 层词典序复合奖励、`Flow-GRPO`、Y-Up ZMP + MuJoCo、`synapse rl`/`video-to-asset`/`couture-synth` CLI 与多品类 3D 重建），全套 `pytest`、`mypy --strict`、`ruff`、`wire_guard`、`import_dag_guard` 与 Markdown 链接检查全绿。
+> 全系统权威架构设计见 [ARCHITECTURE.md](ARCHITECTURE.md)，跨语言线格式与协议规约见 [docs/WIRE_CONTRACTS.md](docs/WIRE_CONTRACTS.md)，历史阶段审计见 [docs/archive/](docs/archive/README.md)，全景实施总计划见 [docs/IMPLEMENTATION_PLAN.md](docs/IMPLEMENTATION_PLAN.md)。在 **`Release v7.2.0`** 基线上，基于 `v6.1.0`（Horizon 14 9 大前沿能力 / **50** 套 `Synapse-Bench` 场景 + Horizon 15 Layer-0 `@aether` C++20 加速桥、`caelum-core` `FGPPBatchSession` 与 `fulgur` 双轨闭环）全面交付 **Horizon 16 / `SYN-RFC-0070`** 及 `RFC 0116 / SYN-RFC-0073`（M-DPO/Local-DPO/Dense-DPO、4 层词典序复合奖励、`Flow-GRPO`、Y-Up ZMP + MuJoCo、`synapse rl`/`video-to-asset`/`couture-synth` CLI 与多品类 3D 重建），全套 `pytest`、`mypy --strict`、`ruff`、`wire_guard`、`import_dag_guard` 与 Markdown 链接检查全绿。
 
-| 模块路径 | 核心职责 | 当前状态 (`Release v7.1.0`) | 交付与收口里程碑 |
+| 模块路径 | 核心职责 | 当前状态 (`Release v7.2.0`) | 交付与收口里程碑 |
 | :--- | :--- | :---: | :---: |
 | `python/dervgen_serving/` | 受控于 Go `foundary` 的单卡 GPU 推理侧车（`v0.2.1`，`RFC 0093/0099/0100/0116`）：`VRAMBudgetManager` LRU、14 档 Studio 档案、默认 `strict_real_3d=True` Fail-Closed 与安全输入沙箱 | ✅ 全面就绪 | `RFC-0093/0099/0100/0116`, `PLAN-M74` |
 | `python/synapse/bridge/aether_bridge.py` | Layer 0 `@aether//geo`、`@aether//metrics`、`@aether//color` C++20 原生扩展统一桥接（支持 `scripts/build_native.py` 自动编译与纯 Python Oracle 零依赖回退） | ✅ 全面就绪 | `RFC-0071`, `PR-153..192`, `PR-RU03..RU13` |
@@ -88,7 +88,7 @@ flowchart LR
 - **[ARCHITECTURE.md](ARCHITECTURE.md)**：**全系统权威架构设计总纲（SSOT）**（Layer 2.5 分层拓扑、模块目录树、统一 CLI 语法树、28 个 Stage 与三级门禁阈值表）
 - **[docs/WIRE_CONTRACTS.md](docs/WIRE_CONTRACTS.md)**：**跨语言线格式与协议规约（SSOT）**（FGPP 15ch EXR 34B/px、JobBundle 退出码、ACEScg C1 二次双射软肩、SHM Seqlock）
 - **[docs/index.md](docs/index.md)** & **[docs/plans-and-audits-index.md](docs/plans-and-audits-index.md)**：全仓文档总索引与 Plan/Audit/RFC 清单
-- **[docs/IMPLEMENTATION_PLAN.md](docs/IMPLEMENTATION_PLAN.md)**：**全景实施总计划 (`Release v7.1.0`)**
+- **[docs/IMPLEMENTATION_PLAN.md](docs/IMPLEMENTATION_PLAN.md)**：**全景实施总计划 (`Release v7.2.0`)**
 - **[SYN-RFC-0060](docs/SYN-RFC-0060-REAL-VIDEO-TO-3D-DIGITAL-TWIN.md)**..**[0063](docs/SYN-RFC-0063-TESTING-CORRECTNESS-AND-BENCHMARKS.md)** · **[SYN-RFC-0070](docs/SYN-RFC-0070-RL-AUGMENTED-LORA-TRAINING.md)**..**[0074](docs/SYN-RFC-0074-HAIR-GROOM-RECONSTRUCTION.md)**：视频逆向数字孪生、局部修正、可微闭环、横向基准、RL-LoRA、ReconBench-v1、FaceTexRecon-v1、CoutureHeroSynth-v1 与 HairGroomPack-v1 领域规约
 - **[多品类 3D 重建架构](docs/DESIGN_DOMAIN_AWARE_3D_RECONSTRUCTION_PIPELINE.md)** · **[ReconBench 测试指南](docs/recon-bench-testing-guide.md)** · **[FaceTexBench 测试指南](docs/face-tex-bench-testing-guide.md)**
 - **[docs/archive/](docs/archive/README.md)**：**历史计划与审计归档总索引**（包含 `M1–M87` 已封板子计划与历次基线审查）
