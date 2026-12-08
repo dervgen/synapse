@@ -6,7 +6,7 @@ description: "基于工业界成熟人脸 3DMM/FLAME 参数化拟合、19 类人
 tags: [synapse, rfc, facial_texture, face_reconstruction, pbr, skin, openpbr, material_ir, uv_baking, delighting, flame, mediapipe, arkit52, benchmark]
 status: active
 created_date: "2026-12-07"
-last_revised: "2026-12-07"
+last_revised: "2026-12-08"
 stale_after: 2028-12-07T00:00:00Z
 related_repos: [synapse, aether, fulgur, caelum-core, foundary, asset-forge, avatar-stage, all-overview]
 ---
@@ -16,12 +16,12 @@ related_repos: [synapse, aether, fulgur, caelum-core, foundary, asset-forge, ava
 
 - **RFC 编号**: `SYN-RFC-0072`
 - **标题**: 面向单图、多视角与视频的写实人脸 PBR 贴图重建管线与评测规范 (`FaceTexRecon-v1`)
-- **状态**: `Implemented (v1.0 — PLAN-M82-M86 M82–M86 全量落地封板)`
+- **状态**: `Implemented (v1.0 — PLAN-M82-M86 M82–M86 全量落地封板，PR #394–#398 升级至 FaceTexBench-v2)`
 - **创建日期**: `2026-12-07`
-- **最后修订**: `2026-12-07 (v1.0 — M82–M86 代码、单测、CLI/Stage/Serving 与 FaceTexBench-v1 全量落地封板)`
+- **最后修订**: `2026-12-08 (v1.1 — 同步 M82–M86 + Phase E1–E4 合入 main 与 v7.1.0/v7.2.0 基线)`
 - **发起方**: DervGen 数字人与神经逆渲染架构组 (`[gemini4-neon]`)
-- **关联 PR / Issue**: `PR #383`（RFC/Plan）、`PR #384`（M82）、`PR #386`（M83）、`PR #388`（M84）、`PR #389`（M85）及 M86 封板 PR
-- **关联落地计划 (Layer C)**: [PLAN-M82-M86-FACIAL-TEXTURE-RECONSTRUCTION.md](archive/plans/PLAN-M82-M86-FACIAL-TEXTURE-RECONSTRUCTION.md)（`M82–M86` · Waves `W69–W73` · 14 项原子 PR `PR-FT01 ~ PR-FT14` · 目标封板 `Release v7.3.0`）
+- **关联 PR / Issue**: `PR #383`（RFC/Plan）、`PR #384`（M82）、`PR #386`（M83）、`PR #388`（M84）、`PR #389`（M85）、`PR #390`（M86）及 `PR #394–#398`（`FaceTexBench-v2`）
+- **关联落地计划 (Layer C)**: [PLAN-M82-M86-FACIAL-TEXTURE-RECONSTRUCTION.md](archive/plans/PLAN-M82-M86-FACIAL-TEXTURE-RECONSTRUCTION.md)（`M82–M86` · Waves `W69–W73` · 14 项原子 PR `PR-FT01 ~ PR-FT14`，随 `v7.1.0` 周期交付 `main`） + [PLAN-FACE-TEX-BENCH-V2.md](archive/plans/PLAN-FACE-TEX-BENCH-V2.md)
 - **仓库内既有底座**: [face.py](../python/synapse/refine/face.py) · [delight.py](../python/synapse/recon/delight.py) · [_delight_multiview.py](../python/synapse/recon/_delight_multiview.py) · [texture_extractor.py](../python/synapse/recon/loop/texture_extractor.py) · [composable_human.py](../python/synapse/recon/composable_human.py) · [_human_materials.py](../python/synapse/recon/_human_materials.py) · [profiles.py](../python/synapse/models/profiles.py) · [pyramid.py](../python/synapse/render_core/pyramid.py) · [aces_color.py](../python/synapse/style/aces_color.py)
 - **关联仓库与生态规约**: `synapse`, `aether`, `fulgur`, `caelum-core`, `foundary`, `asset-forge`, `avatar-stage`, `all-overview` · [SYN-RFC-0060](SYN-RFC-0060-REAL-VIDEO-TO-3D-DIGITAL-TWIN.md) · [SYN-RFC-0061](SYN-RFC-0061-LOCAL-REFINEMENT-AND-MULTI-MODEL-FUSION.md) · [SYN-RFC-0062](SYN-RFC-0062-INVERSE-RENDERING-AND-3D-NEURAL-CLOSED-LOOP.md) · [SYN-RFC-0071](SYN-RFC-0071-3D-MODEL-RECONSTRUCTION-BENCHMARK.md) · 生态 `RFC 0023` / `RFC 0039` / `RFC 0044` / `RFC 0091` / `RFC 0093` / `RFC 0094` / `RFC 0099` / `RFC 0102`
 
@@ -389,4 +389,4 @@ synapse recon face-texture \
 | **`M83`** | `W70` | `PR-FT04 ~ FT06` | ✅ 已完成 | 三模态摄取/19 类解析/关键帧分桶、CPU 商用 BA 拟合与 GPU SOTA 拟合适配 | [PLAN-M82-M86 §4](archive/plans/PLAN-M82-M86-FACIAL-TEXTURE-RECONSTRUCTION.md#m83) | `2026-12-07` | PR #386 (`f71b371`) |
 | **`M84`** | `W71` | `PR-FT07 ~ FT09` | ✅ 已完成 | 多视角光度 UV 烘焙融合、分析+神经双轨皮肤去光照/10 通道 PBR、动态皱纹与眼眸提取 | [PLAN-M82-M86 §5](archive/plans/PLAN-M82-M86-FACIAL-TEXTURE-RECONSTRUCTION.md#m84) | `2026-12-07` | PR #388 (`830d0e9`) |
 | **`M85`** | `W72` | `PR-FT10 ~ FT11` | ✅ 已完成 | 16px Gutter 与 `MaterialIR v2`/EXR/GLB 打包、`ComposableHuman` 挂接、CLI/Stage/Serving | [PLAN-M82-M86 §6](archive/plans/PLAN-M82-M86-FACIAL-TEXTURE-RECONSTRUCTION.md#m85) | `2026-12-07` | PR #389 (`bd4dcfe`) |
-| **`M86`** | `W73` | `PR-FT12 ~ FT14` | ✅ 已完成 | `FaceTexBench-v1` 重打光基准、HTML/Traceboard 报告、Colab GPU 包装、反作弊套件与 `v7.3.0` 封板 | [PLAN-M82-M86 §7](archive/plans/PLAN-M82-M86-FACIAL-TEXTURE-RECONSTRUCTION.md#m86) | `2026-12-07` | 本收官 PR |
+| **`M86`** | `W73` | `PR-FT12 ~ FT14` | ✅ 已完成 | `FaceTexBench-v1` 重打光基准、HTML/Traceboard 报告、Colab GPU 包装与反作弊套件（`PR #390`；随后 `PR #394–#398` 扩展至 `FaceTexBench-v2`） | [PLAN-M82-M86 §7](archive/plans/PLAN-M82-M86-FACIAL-TEXTURE-RECONSTRUCTION.md#m86) | `2026-12-07` | PR #390 (`adf0f32`) |

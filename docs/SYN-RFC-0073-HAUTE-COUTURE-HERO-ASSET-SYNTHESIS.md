@@ -4,7 +4,7 @@ rfc_id: "SYN-RFC-0073"
 title: "SYN-RFC-0073: 面向电影特写级高定服饰、鞋履与微距珠宝的神经 3D 英雄资产合成管线 (CoutureHeroSynth-v1)"
 description: "定义基于 FLUX.1 [dev] + TRELLIS.2-4B / Hunyuan3D-2.1 / Hunyuan3D-Part + DiffusionRenderer (Cosmos 7B) + @aether//geo MeshOpt-Pipe 的电影近景级高定英雄资产（水晶高跟鞋、细跟漆皮靴、真丝礼服、立体皮衣、宽檐礼帽及耳环/项链/脖圈/手镯/脚链）自动化合成、物理材质反演、人体槽位精准配准与 OpenPBR 导出规范。"
 tags: [synapse, rfc, 3d_generation, haute_couture, hero_asset, trellis2, hunyuan3d, flux, diffusion_renderer, openpbr, wearable, footwear, jewelry]
-status: draft
+status: active
 created_date: "2026-12-06"
 last_revised: "2026-12-08"
 stale_after: 2028-12-06T00:00:00Z
@@ -12,11 +12,11 @@ related_repos: [synapse, aether, caelum-core, fulgur, asset-vault, vfx-showcase,
 ---
 # SYN-RFC-0073: 面向电影特写级高定服饰、鞋履与微距珠宝的神经 3D 英雄资产合成管线 (`CoutureHeroSynth-v1`)
 
-> **Namespace Alias**: `SYN-RFC-0073` (repo-local design RFC). 与生态级 `all-overview/rfcs/0073` 独立编号，互补承接 [SYN-RFC-0071](SYN-RFC-0071-3D-MODEL-RECONSTRUCTION-BENCHMARK.md) (`ReconBench-v1`) 与 [SYN-RFC-0072](SYN-RFC-0072-FACIAL-PBR-TEXTURE-RECONSTRUCTION.md) (`FaceTexRecon-v1`)。
+> **Namespace Alias**: `SYN-RFC-0073` (repo-local design RFC). 与生态级 `all-overview/rfcs/0073` 独立编号，互补承接 [SYN-RFC-0071](SYN-RFC-0071-3D-MODEL-RECONSTRUCTION-BENCHMARK.md) (`ReconBench-v1`)、[SYN-RFC-0072](SYN-RFC-0072-FACIAL-PBR-TEXTURE-RECONSTRUCTION.md) (`FaceTexRecon-v1`) 与 [SYN-RFC-0074](SYN-RFC-0074-HAIR-GROOM-RECONSTRUCTION.md) (`HairGroomPack`)。
 
 - **RFC 编号**: `SYN-RFC-0073`
 - **标题**: 面向电影特写级高定服饰、鞋履与微距珠宝的神经 3D 英雄资产合成管线 (`CoutureHeroSynth-v1`)
-- **状态**: `Partial / Baseline Landed (`PR #402` 已合入 `synapse.couture.synth` 与 `synapse couture-synth`，全量 S1–S6 多阶段 GPU Orchestration 与 `batch` 子命令为规划目标)`
+- **状态**: `Partial / Fail-Closed Baseline & DomainPacks Landed (`PR #402` 合入 `synapse.couture.synth` 与 `synapse couture-synth`；`PR #404` 收敛三大 DomainPack 插件至 `synapse.recon.domains`；`PR #410` 合入 Fail-Closed 门禁、`dervgen_serving` `trellis2_4b`/`hunyuan3d_part` 适配与 WAV RMS 视素；全量 S1–S6 多阶段端到端 GPU Orchestration 与 `batch` 子命令为后续 M88–M90 演进目标)`
 - **创建日期**: `2026-12-06`
 - **发起方**: DervGen 3D 生成与高定资产架构组 (`[gemini4-neon]`)
 - **关联仓内规范**: [SYN-RFC-0061](SYN-RFC-0061-LOCAL-REFINEMENT-AND-MULTI-MODEL-FUSION.md) · [SYN-RFC-0062](SYN-RFC-0062-INVERSE-RENDERING-AND-3D-NEURAL-CLOSED-LOOP.md) · [SYN-RFC-0071](SYN-RFC-0071-3D-MODEL-RECONSTRUCTION-BENCHMARK.md) · [SYN-RFC-0072](SYN-RFC-0072-FACIAL-PBR-TEXTURE-RECONSTRUCTION.md) · [profiles.py](../python/synapse/models/profiles.py) · [postprocess.py](../python/dervgen_serving/postprocess.py)
@@ -131,21 +131,34 @@ flowchart LR
 
 ### 4.2 CLI-First 接口与确定性退出码
 
-已落地基线入口 `synapse couture-synth`（`PR #402` / `RFC 0120`，对齐 `AGENTS.md §3` 退出码契约，实现于 `python/synapse/cli/_couture.py` 与 `python/synapse/couture/synth.py`）：
+已落地基线入口 `synapse couture-synth`（`PR #402` + `PR #410` / `RFC 0120`，对齐 `AGENTS.md §3` 退出码契约，实现于 `python/synapse/cli/_couture.py` 与 `python/synapse/couture/synth.py`；并由 `PR #404` 在 `synapse.recon.domains` 落地 `ApparelPack`/`FootwearPack`/`JewelryPack` 统一插件）：
 
 ```bash
-# 当前已合入基线 CLI（单件部件感知高定合成、去光照校验与微表面报告）
+# 1. Fail-Closed 真实 GPU Serving 推理（未配置 --serving-url / DERVGEN_SERVING_URL / SYNAPSE_COUTURE_WEIGHTS_DIR 时严格退码 30）
 synapse couture-synth \
   --category footwear.crystal_stiletto \
   --ref specs/look01_crystal_stiletto.png \
   --out /tmp/couture_out/look01_crystal_stiletto \
   --backend trellis2_4b \
+  --serving-url http://127.0.0.1:8080 \
   --shoe-last-clearance-mm 1.8 \
   --seed 42 \
   --json
+
+# 2. 显式纯 CPU 契约/微表面/门禁干跑模式（execution_mode="dry_run_contract"）
+synapse couture-synth \
+  --category footwear.crystal_stiletto \
+  --ref specs/look01_crystal_stiletto.png \
+  --out /tmp/couture_out/look01_crystal_stiletto \
+  --backend trellis2_4b \
+  --dry-run-contract \
+  --json
 ```
 
-> **规划态声明**：下文中的分拆子命令（`validate --spec` / `run --spec` / `batch --manifest`）与独立的 `schemas/couture_asset_spec.v1.schema.json` 属于后续 Multi-Stage `M88–M90` 演进目标，目前尚在规划中（注：多品类统一 Spec Schema 已优先落地于 `schemas/asset_recon_spec.v1.schema.json`）。
+> **实现进度与规划态边界说明**：
+> 1. **`PR #410` 已收紧 Fail-Closed 语义**：默认不再静默生成合成占位输出；缺省无 GPU Serving 端点/权重且未传 `--dry-run-contract` 时严格返回 `ExitCode.BACKEND_UNAVAILABLE (30)`，同时 `dervgen_serving.adapters` 已注册 `trellis2_4b` 与 `hunyuan3d_part` 路由（跨仓实卡全链路捕捉追踪于生态 `PLAN-0195`）。
+> 2. **已收敛至统一 DomainPack (`PR #404`)**：服饰/鞋履/珠宝的部件 OpenPBR 预设、镜像对称、鞋楦挖腔、硬门禁与 L1 自愈已收敛入 [DESIGN_DOMAIN_AWARE_3D_RECONSTRUCTION_PIPELINE.md](DESIGN_DOMAIN_AWARE_3D_RECONSTRUCTION_PIPELINE.md)，可通过 `synapse recon run-domain` 与 `synapse bench recon-domain` 调用。
+> 3. **规划态范围**：下文中的分拆子命令（`validate --spec` / `run --spec` / `batch --manifest`）与独立 `schemas/couture_asset_spec.v1.schema.json` 属于后续 `M88–M90` 演进目标，尚未实施（多品类统一 Spec Schema 已优先落地于 `schemas/asset_recon_spec.v1.schema.json`）。
 
 ```bash
 # [Planned M88–M90] 后续分拆工作流示例（尚待实施）

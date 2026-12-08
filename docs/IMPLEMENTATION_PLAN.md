@@ -1,7 +1,7 @@
 ---
 type: Implementation
 title: "Synapse 全景可落地工程实施总计划 (Master Actionable Implementation Plan)"
-description: "Synapse 从 M1 基础底座至 v7.0.1（M71–M73）及 Post-v7.0.1 阶段（M74–M87、ReconBench-v1、FaceTexBench-v2、MotionBench 与高定/多品类重建）的全景工程实施总台账。"
+description: "Synapse 从 M1 基础底座至 v7.0.0（Horizon 16）、M71–M87（ReconBench-v1 / FaceTexBench-v2 / MotionBench-v1.1）、多品类重建与 RFC 0116 / 0120 / 0124（Release v7.2.0 及 #409–#410）的全景工程实施总台账。"
 tags: [synapse, plan, roadmap]
 status: active
 last_revised: "2026-12-08"
@@ -9,10 +9,10 @@ stale_after: 2027-11-19T00:00:00Z
 ---
 # Synapse 全景可落地工程实施总计划 (Master Actionable Implementation Plan)
 
-- **计划版本**: `v7.1.0`（全量统合 **M1–M73** 基线 + **M74–M87** `ReconBench-v1` / `FaceTexRecon-v1` / `MotionBench-v1.1` / `RFC 0116 & 0120` / 多品类重建演进）
+- **计划版本**: `v7.2.0`（全量统合 **M1–M73** 基线 + **M74–M87** `ReconBench-v1` / `FaceTexBench-v2` / `MotionBench-v1.1` + 多品类重建 / `SYN-RFC-0074` + `RFC 0116 & 0120` + **`RFC 0124 OmniMorph`** 及 `PR #409–#410`）
 - **修订日期**: 2026-12-08
-- **操作模型标识**: `[gemini4]` / `[gemini3.8]` / `[opus4.6]` / `[gemini4-hydrogen]` / `[gpt-5.2]`
-- **发布状态**: ✅ **`Release v7.1.0` 与多品类重建 (`PR #404`) 已封板合入 `main`**（全量 2,422+ 测试用例 / 50 套 `Synapse-Bench` 场景 / 28 个注册 Stage）
+- **操作模型标识**: `[gemini4]` / `[gemini3.8]` / `[opus4.6]` / `[gemini4-hydrogen]` / `[gemini4-neon]` / `[gpt-5.2]`
+- **发布状态**: ✅ **`Release v7.2.0`（含 `RFC 0124 OmniMorph`、`PR #404` 多品类重建与后续 `#409–#410` 收口）已合入 `main`**（200+ 测试文件 / 50 套 `Synapse-Bench` + `ReconBench` 24 资产 + `FaceTexBench-v2` 28 例 + `OmniMorph` 46 用例 / 28 个注册 Stage；待收口项：`tools/import_dag_guard.py` 待登记新子包 `couture`/`morph`/`orchestration`）
 - **现行权威总纲与前置历史审计（审计原文已归档至 `docs/archive/audits/`）**:
   - **[ARCHITECTURE.md](../ARCHITECTURE.md)** & **[WIRE_CONTRACTS.md](WIRE_CONTRACTS.md)**（现行活文档 SSOT：五条负向红线、权威目录树、28 个 Stage、三级门禁与 ACEScg $C^1$ 二次双射软肩）
   - **[archive/audits/DESIGN_REVIEW_AND_ALIGNMENT.md](archive/audits/DESIGN_REVIEW_AND_ALIGNMENT.md)**（历史跨文档冲突纠偏 `RV-01~RV-17`，已由根目录 `ARCHITECTURE.md` 吸收替代）
@@ -47,11 +47,11 @@ stale_after: 2027-11-19T00:00:00Z
   19. ↳ **[PLAN-M61-M63 (Horizon 15 · 跨仓能力复用、上游下沉与去重落地 `v2.0`)](archive/plans/PLAN-M61-M63-UPSTREAM-REUSE-AND-DEDUPLICATION.md)**：Layer-0 直连 `aether_metrics`（FLIP/Tiled PSNR/Heatmap/HDR-ACES1.3/Tonemap）与 `aether_geo`（`@aether//render_math` L2 SH、`meshoptimizer` QEM + 顶点紧缩、`@aether//io` 网格加载、Cryptomatte MD5）；打通 `caelum` `FGPPBatchSession` + `fgpp.v1`↔`v1.0` 全链兼容（严禁 `MaterialId` 错映）与可选 MC 诊断/OCIO 桥；落地 `fulgur` `DifferentiableRasterResidualPass`（消灭 `import fulgur_slang`）、`R32_UINT` 无损回读/`FgppPackager` C-ABI、`GaussianSplatPass::setGaussians` 256B 打包器（`(w,x,y,z)→(x,y,z,w)` + 通道优先 SH）及无头 AOV 桥（强拒 `Backend.NULL`），并固化 `SYNAPSE-ONLY` 保留清单与 6 项反作弊门禁 `G-RU1 ~ G-RU6`（`M61–M63` ✅ `10/10` 合入 + `M64` `PR-RU11..RU14` 闭环加固，正式封板 **`Release v6.1.0`**）
   20. ↳ **[PLAN-M65-M70 (Horizon 16 · `SYN-RFC-0070` RL 增强 3D 模型 LoRA 训练与数据飞轮)](archive/plans/PLAN-M65-M70-RL-AUGMENTED-LORA-TRAINING.md)**：承接 [`SYN-RFC-0070`](SYN-RFC-0070-RL-AUGMENTED-LORA-TRAINING.md) 与 [`DESIGN_RL_AUGMENTED_LORA_TRAINING.md`](DESIGN_RL_AUGMENTED_LORA_TRAINING.md) (`v2.0`)，落地 Track 1 离线局部偏好（掩码内加权 `M-DPO`、双轨 `VaceAdapter` `LocalDPO`、`DenseDPO` 时序分层与成对 WebDataset 分片）、Track 2 在线探索（锁定 `t: 0→1` `Flow-GRPO` 三阶段执行核、去噪步裁剪与带迟滞/冷却 `SelfPacedRewardScheduler`）、Track 3 四层复合奖励（Layer-0 词典序硬屏障、`EnsembleJevCritic` Hi3DEval、`synapse.physics` Tier-2 ZMP/BVH Oracle + 可选 `[physics]` MuJoCo）、4 信号 `RewardHackingDetector`（`ExitCode 60/61/62`）、基于 `AssetRegistry` 的 6 大外部 3D 语料流式训练与 `E7` 双端闭环（`M65–M70` · Waves 58–63 · `PR-RL01 ~ PR-RL16` ✅ 已全量交付并封板 **`Release v7.0.0`**）
   21. ↳ **[PLAN-M71-M73 (Post-v7.0.0 · 全仓技术债务审计与治理收口)](archive/plans/PLAN-M71-M73-TECH-DEBT-CLOSURE.md)**：完成 `v7.0.0` 审计识别的 12 项系统性技术债务清理（`P0-01 ~ P2-04`，`PR #295 ~ #299`, `#301`）：补全 `FlowGRPOTrainer` 默认候选路径与全 16 刚体 `MuJoCo` 评估、移除 `data-inspector` OS 原始头并拆分 C++/Python 单体文件（均 `<= 722 LOC`）、收敛精修与 GRPO 作业共享管道、下线 `v7.0.0` 日落垫片、解除 `/var/cache/bazel` 硬编码并升级 CI `mypy` 下限至 `300+`（实测 `326` 源文件全绿）、归档 7 份已完成计划（✅ 已完成并完成全量单项与整体实测核验）
-  22. ↳ **[PLAN-M74-M76 (`v7.0.1` + Post-RFC0106 安全加固、真模型收口与架构债务治理)](archive/plans/PLAN-M74-M76-ARCHITECTURE-AND-DEBT-CLOSURE.md)**：3 波次安全加固、同仓 GPU 推理侧车 `python/dervgen_serving/` (`v0.2.0`) `VRAMBudgetManager` 接线、`strict_real_3d=True` Fail-Closed 门禁、QLoRA 实训器、ComposableHuman 与 Stage 对齐（✅ 已完成）
+  22. ↳ **[PLAN-M74-M76 (`v7.0.1` + Post-RFC0106 安全加固、真模型收口与架构债务治理)](archive/plans/PLAN-M74-M76-ARCHITECTURE-AND-DEBT-CLOSURE.md)**：3 波次安全加固、同仓 GPU 推理侧车 `python/dervgen_serving/` (`v0.2.1`) `VRAMBudgetManager` 接线、`strict_real_3d=True` Fail-Closed 门禁、QLoRA 实训器、ComposableHuman 与 Stage 对齐（✅ 已完成）
   23. ↳ **[PLAN-M77-M81 (`SYN-RFC-0071` ReconBench-v1 白模多视角 3D 重建评测基准)](archive/plans/PLAN-M77-M81-RECON-BENCH-V1.md)** + **[PLAN-M87 (`ReconBench-v1.2` 全链路加固)](archive/plans/PLAN-M87-RECON-BENCH-HARDENING.md)**：落地 24 资产 6 梯度商业真值集、双向 `Sim(3)` 对齐核、两代 8 模型 A100/L4 384 组实卡校准榜与 HTML/360° 视频仪表盘（✅ 已完成）
   24. ↳ **[PLAN-M82-M86 (`SYN-RFC-0072` FaceTexRecon-v1 人脸 PBR 贴图重建)](archive/plans/PLAN-M82-M86-FACIAL-TEXTURE-RECONSTRUCTION.md)** + **[PLAN-FACE-TEX-BENCH-V2 (`FaceTexBench-v2` 评估升级)](archive/plans/PLAN-FACE-TEX-BENCH-V2.md)**：落地 10+1 通道 OpenPBR 皮肤重光贴图与 ARKit52 动态皱纹管线，以及 Track A 20 例 + Track B 8 例二维消融与 `FaceJevCritic` 双轨评测基准（✅ 已完成）
   25. ↳ **[PLAN-MOTION-MATRIX-BENCHMARK-V2 (`MotionBench-v1.1 / v2` 动作矩阵改进)](archive/plans/PLAN-MOTION-MATRIX-BENCHMARK-V2.md)**：升级 `SO(3)/SE(3)` 动作矩阵指标并接入 EMDB/AIST++/AMASS/BEDLAM/3DPW 标准化套件（✅ 已完成）
-  26. ↳ **扩展中前沿域**：[SYN-RFC-0073 高定英雄资产 (`synapse.couture` / `couture-synth`)](SYN-RFC-0073-HAUTE-COUTURE-HERO-ASSET-SYNTHESIS.md)（基线 `PR #402` 已合入）· [多品类 3D 重建架构 (`recon/domains/`)](DESIGN_DOMAIN_AWARE_3D_RECONSTRUCTION_PIPELINE.md) · [SYN-RFC-0074 毛发重建](SYN-RFC-0074-HAIR-GROOM-RECONSTRUCTION.md)
+  26. ↳ **v7.1.0–v7.2.0 与前沿域落地 (`#400–#410`)**：[SYN-RFC-0073 高定英雄资产 (`synapse.couture` / `couture-synth`)](SYN-RFC-0073-HAUTE-COUTURE-HERO-ASSET-SYNTHESIS.md)（`PR #402, #410`）· [多品类 3D 重建架构 (`recon/domains/`)](DESIGN_DOMAIN_AWARE_3D_RECONSTRUCTION_PIPELINE.md) + [SYN-RFC-0074 毛发重建](SYN-RFC-0074-HAIR-GROOM-RECONSTRUCTION.md)（`PR #404`）· [`RFC 0116` `video-to-asset` 实时编排 (`PR #400, #409`)](DESIGN_REAL_VIDEO_TO_3D_INVERSE_RENDERING.md) · [`RFC 0124 OmniMorph-Forge` (`synapse.morph`, `PR #405, #407, #408`)](DESIGN_OMNIMORPH_ASSET_MORPHING.md)（✅ 底座与单测全绿合入）
 - **专项聚焦与规范索引（Focused Plans & Domain RFCs）**:
   - ↳ **[PLAN-ALGO-TRAINING-DATA-PIPELINE (归档)](archive/plans/PLAN-ALGO-TRAINING-DATA-PIPELINE.md)** (`v2.0`)：早期三战役攻坚计划（`D1/D4/A1/T1` 已收编入 `M12 PR-41~43`）
   - ↳ **[PLAN-REVIEW-PR17-PR18 (归档)](archive/PLAN-REVIEW-PR17-PR18.md)**：PR #17 与 PR #18 联合评审与改进计划（✅ 已归档）
@@ -558,11 +558,11 @@ flowchart LR
 > [!NOTE]
 > **波次排程与依赖管理说明**：
 > 1. **波次与 PR 编号说明**：Wave 24–27 对应 Horizon 7（M25–M28，涵盖 PR-93 ~ PR-110；PR-92 与 PR-111 分别在 Horizon 6 与 Horizon 7 规划中吸收合并至相邻 PR，无逻辑遗漏）；Wave 28–31 对应 Horizon 8（M29–M32，涵盖 PR-112 ~ PR-129）；Wave 32–35 对应 Horizon 9（M33–M36，涵盖 PR-133 ~ PR-152，紧接 Post-H8 整体审查与规划 PR `#132`）；Wave 36–39 对应 Horizon 10（M37–M40，涵盖 PR-153 ~ PR-172，`Release v4.1.0`）；Wave 40–43 对应 Horizon 11（M41–M44，内部编号 PR-173 ~ PR-192 / GH `#165–#184` 及随后 `#185–#189`，`Release v4.2.0`）；Wave 44–51 对应 Horizon 12–13B（M45–M52，涵盖 PR-193 ~ PR-215）。
-> 2. **`uv.lock` 纳管策略**：本仓依赖版本统一由 `pyproject.toml` 标准声明，保持跨平台（Linux x86_64 / ARM64, macOS, Windows）灵活性；本地开发若使用 `uv` 产生的 `uv.lock` 属于本地临时文件，不纳入 Git 强锁版本追踪，以避免与下游生态（`foundary` 容器、Colab 预装环境）产生版本锁定冲突。
+> 2. **`uv.lock` 纳管策略 (`RFC 0087 / PLAN-0129`)**：根 `pyproject.toml` 与 `uv.lock` 共同纳入 Git 追踪，确保 `ubuntu24` / CI 可通过 `uv sync --frozen` 确定性复现依赖解析；`python/pyproject.toml`（`dervgen-serving`）独立声明可选 `[gpu]`/`[geo]` extra 与 `synapse>=7.1.0` 单向依赖。
 
 ---
 
-## 4. 全量 149-PR 落地追踪与“防静默失败三问”验收总表
+## 4. 全量多地平线落地追踪与“防静默失败三问”验收总表
 
 ### 4.1 Horizon 1：核心互操作 SDK、无状态 Worker 与 `Synapse-Bench`（M1–M4，共 16 PRs，约 21.5 人天）
 
@@ -802,39 +802,39 @@ flowchart LR
 
 | PR 编号 | 阶段 | 核心交付摘要（点击跳转 [PLAN-M45-M48](archive/plans/PLAN-M45-M48-PLAN0100-WAVE4-INVERSE-TWIN-AND-3DGS.md) 查看详情） | 跨仓源编号 | 前置依赖 | 预估规模 | 验收门禁 | 状态 |
 | :---: | :---: | :--- | :---: | :---: | :---: | :--- | :---: |
-| **[PR-193](archive/plans/PLAN-M45-M48-PLAN0100-WAVE4-INVERSE-TWIN-AND-3DGS.md#pr-193)** | M45 | `cli/_recon.py` 支持 MP4/MOV/MKV 流式解封装并输出 `@aether//fgpp` 15ch EXR 序列 | `PR-100-14` | `45b8461` | ~420 行 | `test_recon_invert_cli.py`, `test_fgpp_io.py` | 📋 待启动 |
-| **[PR-194](archive/plans/PLAN-M45-M48-PLAN0100-WAVE4-INVERSE-TWIN-AND-3DGS.md#pr-194)** | M45 | `foundary_client.py` 扩齐 `dust3r`/`metric3d`/`cotracker3`/`wham`/`delight` + `tracking.py` 仿射尺度锚定（`<= 3%`） | `PR-100-14` | PR-193 | ~480 行 | `G100-10`（SAM2 `>= 98%`, 重投影 `<= 1.2 px`） | 📋 待启动 |
-| **[PR-195](archive/plans/PLAN-M45-M48-PLAN0100-WAVE4-INVERSE-TWIN-AND-3DGS.md#pr-195)** | M46 | 自适应视点覆盖关键帧挑选 + `foundary` TRELLIS/Hunyuan3D 生成接入与严格红线 #3 | `PR-100-15` | PR-193, 194 | ~440 行 | `test_recon_multiview.py`, `test_recon_closed_loop_e2e.py` | 📋 待启动 |
-| **[PR-196](archive/plans/PLAN-M45-M48-PLAN0100-WAVE4-INVERSE-TWIN-AND-3DGS.md#pr-196)** | M46 | 封装 `aether_geo_worker`（消费 `aether#477` `remediate` 与 `quadriflow` 契约，桩/缺件按 `NEG-100-08` 严格退 `50`/`10`） | `PR-100-15` | PR-195 | ~460 行 | `G100-10`, `NEG-100-08` | 📋 待启动 |
-| **[PR-197](archive/plans/PLAN-M45-M48-PLAN0100-WAVE4-INVERSE-TWIN-AND-3DGS.md#pr-197)** | M47 | `kinematics.py` 清除过时注释，生产路径强制桥接 `@aether//animation` / `fulgur::animation` C++ IK（Python 仅留 Oracle） | `PR-100-16` | PR-194, 196 | ~420 行 | `G100-11`（足滑 `<= 0.2 cm`）, `NEG-100-08/09` | 📋 待启动 |
-| **[PR-198](archive/plans/PLAN-M45-M48-PLAN0100-WAVE4-INVERSE-TWIN-AND-3DGS.md#pr-198)** | M47 | `recon.loop` 对接 `fulgur` Slang `[Differentiable]` 无头可微光栅残差 Pass（保留 Mitsuba/CPU 对照） | `PR-100-16` | PR-197 | ~460 行 | `G100-11`（IoU `>= 0.90`, Depth RMSE `<= 0.03 m`） | 📋 待启动 |
-| **[PR-199](archive/plans/PLAN-M45-M48-PLAN0100-WAVE4-INVERSE-TWIN-AND-3DGS.md#pr-199)** | M47 | `delight.py` 接入 C++ Graph-Cut 缝合与扩散去光照；替换 `_write_minimal_usda` 为 RFC 0058 OpenUSD/OpenPBR + Visual-JEV/HITL | `PR-100-17` | PR-198 | ~520 行 | `G100-11`（缝 `ΔE00 <= 2.0`, Jev `>= 0.85`） | 📋 待启动 |
-| **[PR-200](archive/plans/PLAN-M45-M48-PLAN0100-WAVE4-INVERSE-TWIN-AND-3DGS.md#pr-200)** | M47 | `RFC 0061 Phase 4`：3DGS 球谐/方差分级量化 + `@aether//compress` 点云 Draco 桥接（协同 `PR-98-07`） | `PR-100-17` | PR-196 | ~420 行 | `G100-12`（压缩比 `>= 70%`, `ΔPSNR <= 0.5 dB`） | 📋 待启动 |
-| **[PR-201](archive/plans/PLAN-M45-M48-PLAN0100-WAVE4-INVERSE-TWIN-AND-3DGS.md#pr-201)** | M48 | `colab_runner.py` 新增 `E6` 野生真实视频数字孪生与 3DGS 压缩端到端基准（Drive SSOT V2.0 + `runtime.unassign`） | `PR-100-18` | PR-199, 200 | ~380 行 | `colab-gpu` 实跑 E6 + `test_colab_runner.py` | 📋 待启动 |
-| **[PR-202](archive/plans/PLAN-M45-M48-PLAN0100-WAVE4-INVERSE-TWIN-AND-3DGS.md#pr-202)** | M48 | 固化 `NEG-100-08/09` 负向变异测试、同步文档并生成回填 `all-overview` `IMPL-0060/0061/0063/0065` 签收证据 | `PR-100-18/19` | PR-201 | ~320 行 | 16 项硬门禁 + `NEG-100-08/09` 全绿 | 📋 待启动 |
+| **[PR-193](archive/plans/PLAN-M45-M48-PLAN0100-WAVE4-INVERSE-TWIN-AND-3DGS.md#pr-193)** | M45 | `cli/_recon.py` 支持 MP4/MOV/MKV 流式解封装并输出 `@aether//fgpp` 15ch EXR 序列 | `PR-100-14` | `45b8461` | ~420 行 | `test_recon_invert_cli.py`, `test_fgpp_io.py` | ✅ 已交付 (v5.0.0) |
+| **[PR-194](archive/plans/PLAN-M45-M48-PLAN0100-WAVE4-INVERSE-TWIN-AND-3DGS.md#pr-194)** | M45 | `foundary_client.py` 扩齐 `dust3r`/`metric3d`/`cotracker3`/`wham`/`delight` + `tracking.py` 仿射尺度锚定（`<= 3%`） | `PR-100-14` | PR-193 | ~480 行 | `G100-10`（SAM2 `>= 98%`, 重投影 `<= 1.2 px`） | ✅ 已交付 (v5.0.0) |
+| **[PR-195](archive/plans/PLAN-M45-M48-PLAN0100-WAVE4-INVERSE-TWIN-AND-3DGS.md#pr-195)** | M46 | 自适应视点覆盖关键帧挑选 + `foundary` TRELLIS/Hunyuan3D 生成接入与严格红线 #3 | `PR-100-15` | PR-193, 194 | ~440 行 | `test_recon_multiview.py`, `test_recon_closed_loop_e2e.py` | ✅ 已交付 (v5.0.0) |
+| **[PR-196](archive/plans/PLAN-M45-M48-PLAN0100-WAVE4-INVERSE-TWIN-AND-3DGS.md#pr-196)** | M46 | 封装 `aether_geo_worker`（消费 `aether#477` `remediate` 与 `quadriflow` 契约，桩/缺件按 `NEG-100-08` 严格退 `50`/`10`） | `PR-100-15` | PR-195 | ~460 行 | `G100-10`, `NEG-100-08` | ✅ 已交付 (v5.0.0) |
+| **[PR-197](archive/plans/PLAN-M45-M48-PLAN0100-WAVE4-INVERSE-TWIN-AND-3DGS.md#pr-197)** | M47 | `kinematics.py` 清除过时注释，生产路径强制桥接 `@aether//animation` / `fulgur::animation` C++ IK（Python 仅留 Oracle） | `PR-100-16` | PR-194, 196 | ~420 行 | `G100-11`（足滑 `<= 0.2 cm`）, `NEG-100-08/09` | ✅ 已交付 (v5.0.0) |
+| **[PR-198](archive/plans/PLAN-M45-M48-PLAN0100-WAVE4-INVERSE-TWIN-AND-3DGS.md#pr-198)** | M47 | `recon.loop` 对接 `fulgur` Slang `[Differentiable]` 无头可微光栅残差 Pass（保留 Mitsuba/CPU 对照） | `PR-100-16` | PR-197 | ~460 行 | `G100-11`（IoU `>= 0.90`, Depth RMSE `<= 0.03 m`） | ✅ 已交付 (v5.0.0) |
+| **[PR-199](archive/plans/PLAN-M45-M48-PLAN0100-WAVE4-INVERSE-TWIN-AND-3DGS.md#pr-199)** | M47 | `delight.py` 接入 C++ Graph-Cut 缝合与扩散去光照；替换 `_write_minimal_usda` 为 RFC 0058 OpenUSD/OpenPBR + Visual-JEV/HITL | `PR-100-17` | PR-198 | ~520 行 | `G100-11`（缝 `ΔE00 <= 2.0`, Jev `>= 0.85`） | ✅ 已交付 (v5.0.0) |
+| **[PR-200](archive/plans/PLAN-M45-M48-PLAN0100-WAVE4-INVERSE-TWIN-AND-3DGS.md#pr-200)** | M47 | `RFC 0061 Phase 4`：3DGS 球谐/方差分级量化 + `@aether//compress` 点云 Draco 桥接（协同 `PR-98-07`） | `PR-100-17` | PR-196 | ~420 行 | `G100-12`（压缩比 `>= 70%`, `ΔPSNR <= 0.5 dB`） | ✅ 已交付 (v5.0.0) |
+| **[PR-201](archive/plans/PLAN-M45-M48-PLAN0100-WAVE4-INVERSE-TWIN-AND-3DGS.md#pr-201)** | M48 | `colab_runner.py` 新增 `E6` 野生真实视频数字孪生与 3DGS 压缩端到端基准（Drive SSOT V2.0 + `runtime.unassign`） | `PR-100-18` | PR-199, 200 | ~380 行 | `colab-gpu` 实跑 E6 + `test_colab_runner.py` | ✅ 已交付 (v5.0.0) |
+| **[PR-202](archive/plans/PLAN-M45-M48-PLAN0100-WAVE4-INVERSE-TWIN-AND-3DGS.md#pr-202)** | M48 | 固化 `NEG-100-08/09` 负向变异测试、同步文档并生成回填 `all-overview` `IMPL-0060/0061/0063/0065` 签收证据 | `PR-100-18/19` | PR-201 | ~320 行 | 16 项硬门禁 + `NEG-100-08/09` 全绿 | ✅ 已交付 (v5.0.0) |
 
-### 4.13 Horizon 13A：PR #189 缺陷加固、3D 评估全指标闭环与外部基准数据集（M49–M50，共 7 PRs，详见 [PLAN-M49-M50](archive/plans/PLAN-M49-M50-EVAL-METRICS-PR189-AND-EXTERNAL-DATASETS.md)） 📋 规划就绪
+### 4.13 Horizon 13A：PR #189 缺陷加固、3D 评估全指标闭环与外部基准数据集（M49–M50，共 7 PRs，详见 [PLAN-M49-M50](archive/plans/PLAN-M49-M50-EVAL-METRICS-PR189-AND-EXTERNAL-DATASETS.md)） ✅ 已完成 (`Release v5.0.0`)
 
 | PR 编号 | 阶段 | 核心交付摘要（点击跳转 [PLAN-M49-M50](archive/plans/PLAN-M49-M50-EVAL-METRICS-PR189-AND-EXTERNAL-DATASETS.md) 查看详情） | 对应 Backlog | 前置依赖 | 预估规模 | 验收门禁 | 状态 |
 | :---: | :---: | :--- | :---: | :---: | :---: | :--- | :---: |
-| **[PR-203](archive/plans/PLAN-M49-M50-EVAL-METRICS-PR189-AND-EXTERNAL-DATASETS.md#pr-203)** | M49 | 加固 PR #189 5 项实现缺陷（孤立顶点 $\chi$、bowtie 顶点、3D 焊接接缝法线跳变、无 UV Fail-Closed、HTML 渲染与 `profiles` 门禁） | `#189` 复核 | `45b8461` | ~420 行 | `test_geometry_advanced_metrics.py`, `test_eval_report.py` | 📋 待启动 |
-| **[PR-204](archive/plans/PLAN-M49-M50-EVAL-METRICS-PR189-AND-EXTERNAL-DATASETS.md#pr-204)** | M49 | 实现 `metrics/perceptual.py` 懒加载 `dino_cosine_sim` (`>= 0.85`) 与 `lpips_vgg` (`<= 0.15`) 并挂载 `model_evaluator` | `P0-Perceptual` | PR-203 | ~380 行 | `test_metrics_perceptual.py`（快测 0 torch import） | 📋 待启动 |
-| **[PR-205](archive/plans/PLAN-M49-M50-EVAL-METRICS-PR189-AND-EXTERNAL-DATASETS.md#pr-205)** | M49 | 实现 `discrete_mean_curvature_variance`、`surface_roughness_var` (`<= 0.08`) 与 `macro.py` `patch_lpips` (`<= 0.12`) | `P1-Curvature` | PR-203 | ~420 行 | `test_geometry_advanced_metrics.py`, `test_inspect_macro.py` | 📋 待启动 |
-| **[PR-206](archive/plans/PLAN-M49-M50-EVAL-METRICS-PR189-AND-EXTERNAL-DATASETS.md#pr-206)** | M49 | 实现 `align.py` `add_s_norm` (`<= 0.05`) 与 `reprojection_error_px` (`<= 4.0 px`)；补齐 `histogram_intersection` 门禁 | `P2-Misc` | PR-203 | ~340 行 | `test_inspect_align.py`, `test_profiles_doc_sync.py` | 📋 待启动 |
-| **[PR-207](archive/plans/PLAN-M49-M50-EVAL-METRICS-PR189-AND-EXTERNAL-DATASETS.md#pr-207)** | M50 | 扩展 `AssetSource`（`GSO`/`ABO`/`OMNIOBJECT3D`/`THINGI10K`）、许可证/拓扑入库预检与离线 `fallback_procedural` | `P1-Data` | PR-203 | ~420 行 | `test_bench.py`, `wire_guard.py --check` | 📋 待启动 |
-| **[PR-208](archive/plans/PLAN-M49-M50-EVAL-METRICS-PR189-AND-EXTERNAL-DATASETS.md#pr-208)** | M50 | 接入 P0 外部扫描/长尾资产（GSO + Objaverse-XL，+6 套 T1/T2 场景，场景总数 `30 → 36`） | `P1-Data` | PR-207 | ~380 行 | `test_bench_runner.py`, `prepare_benchmark_assets.py` | 📋 待启动 |
-| **[PR-209](archive/plans/PLAN-M49-M50-EVAL-METRICS-PR189-AND-EXTERNAL-DATASETS.md#pr-209)** | M50 | 接入 ABO/OmniObject3D/Thingi10K（+4 套至 **40 套**）并校验 `evaluate_metrics_gate(..., "rsi_promotion")` 全指标覆盖 | `P1-Data` | PR-204..206, 208 | ~360 行 | `test_rfc0063_metrics.py`, `check_doc_links.py` | 📋 待启动 |
+| **[PR-203](archive/plans/PLAN-M49-M50-EVAL-METRICS-PR189-AND-EXTERNAL-DATASETS.md#pr-203)** | M49 | 加固 PR #189 5 项实现缺陷（孤立顶点 $\chi$、bowtie 顶点、3D 焊接接缝法线跳变、无 UV Fail-Closed、HTML 渲染与 `profiles` 门禁） | `#189` 复核 | `45b8461` | ~420 行 | `test_geometry_advanced_metrics.py`, `test_eval_report.py` | ✅ 已交付 (v5.0.0) |
+| **[PR-204](archive/plans/PLAN-M49-M50-EVAL-METRICS-PR189-AND-EXTERNAL-DATASETS.md#pr-204)** | M49 | 实现 `metrics/perceptual.py` 懒加载 `dino_cosine_sim` (`>= 0.85`) 与 `lpips_vgg` (`<= 0.15`) 并挂载 `model_evaluator` | `P0-Perceptual` | PR-203 | ~380 行 | `test_metrics_perceptual.py`（快测 0 torch import） | ✅ 已交付 (v5.0.0) |
+| **[PR-205](archive/plans/PLAN-M49-M50-EVAL-METRICS-PR189-AND-EXTERNAL-DATASETS.md#pr-205)** | M49 | 实现 `discrete_mean_curvature_variance`、`surface_roughness_var` (`<= 0.08`) 与 `macro.py` `patch_lpips` (`<= 0.12`) | `P1-Curvature` | PR-203 | ~420 行 | `test_geometry_advanced_metrics.py`, `test_inspect_macro.py` | ✅ 已交付 (v5.0.0) |
+| **[PR-206](archive/plans/PLAN-M49-M50-EVAL-METRICS-PR189-AND-EXTERNAL-DATASETS.md#pr-206)** | M49 | 实现 `align.py` `add_s_norm` (`<= 0.05`) 与 `reprojection_error_px` (`<= 4.0 px`)；补齐 `histogram_intersection` 门禁 | `P2-Misc` | PR-203 | ~340 行 | `test_inspect_align.py`, `test_profiles_doc_sync.py` | ✅ 已交付 (v5.0.0) |
+| **[PR-207](archive/plans/PLAN-M49-M50-EVAL-METRICS-PR189-AND-EXTERNAL-DATASETS.md#pr-207)** | M50 | 扩展 `AssetSource`（`GSO`/`ABO`/`OMNIOBJECT3D`/`THINGI10K`）、许可证/拓扑入库预检与离线 `fallback_procedural` | `P1-Data` | PR-203 | ~420 行 | `test_bench.py`, `wire_guard.py --check` | ✅ 已交付 (v5.0.0) |
+| **[PR-208](archive/plans/PLAN-M49-M50-EVAL-METRICS-PR189-AND-EXTERNAL-DATASETS.md#pr-208)** | M50 | 接入 P0 外部扫描/长尾资产（GSO + Objaverse-XL，+6 套 T1/T2 场景，场景总数 `30 → 36`） | `P1-Data` | PR-207 | ~380 行 | `test_bench_runner.py`, `prepare_benchmark_assets.py` | ✅ 已交付 (v5.0.0) |
+| **[PR-209](archive/plans/PLAN-M49-M50-EVAL-METRICS-PR189-AND-EXTERNAL-DATASETS.md#pr-209)** | M50 | 接入 ABO/OmniObject3D/Thingi10K（+4 套至 **40 套**）并校验 `evaluate_metrics_gate(..., "rsi_promotion")` 全指标覆盖 | `P1-Data` | PR-204..206, 208 | ~360 行 | `test_rfc0063_metrics.py`, `check_doc_links.py` | ✅ 已交付 (v5.0.0) |
 
-### 4.14 Horizon 13B：Post-H10 战略待办收口与 4 轨道行业横向评测（M51–M52，共 6 PRs，详见 [PLAN-M51-M52](archive/plans/PLAN-M51-M52-POST-H10-STRATEGIC-GOVERNANCE-AND-BENCH.md)） 📋 规划就绪
+### 4.14 Horizon 13B：Post-H10 战略待办收口与 4 轨道行业横向评测（M51–M52，共 6 PRs，详见 [PLAN-M51-M52](archive/plans/PLAN-M51-M52-POST-H10-STRATEGIC-GOVERNANCE-AND-BENCH.md)） ✅ 已完成 (`Release v5.0.0`)
 
 | PR 编号 | 阶段 | 核心交付摘要（点击跳转 [PLAN-M51-M52](archive/plans/PLAN-M51-M52-POST-H10-STRATEGIC-GOVERNANCE-AND-BENCH.md) 查看详情） | 对应行动项 | 前置依赖 | 预估规模 | 验收门禁 | 状态 |
 | :---: | :---: | :--- | :---: | :---: | :---: | :--- | :---: |
-| **[PR-210](archive/plans/PLAN-M51-M52-POST-H10-STRATEGIC-GOVERNANCE-AND-BENCH.md#pr-210)** | M51 | 新增 `run_gpu_smoke.py` 建立每周 Colab/CUDA 真实 `Wan 2.1 + ControlNeXt + LoRA` 自动化烟测闭环 | Post-H10 `P0` | `45b8461` | ~380 行 | `test_gpu_smoke_cli.py` + `colab-gpu` 实跑 JSON | 📋 待启动 |
-| **[PR-211](archive/plans/PLAN-M51-M52-POST-H10-STRATEGIC-GOVERNANCE-AND-BENCH.md#pr-211)** | M51 | 协同上游 `@aether//style` `style_types.h` 落地后激活 `wire_guard --require-style` 双向硬校验 | Post-H10 `P1` | `45b8461` | ~320 行 | `wire_guard.py --check --require-aether --require-style` | 📋 待启动 |
-| **[PR-212](archive/plans/PLAN-M51-M52-POST-H10-STRATEGIC-GOVERNANCE-AND-BENCH.md#pr-212)** | M51 | 新增 `tools/sync_ruff_ssot.py` 安全校验 `rules_dervgen_env` Ruff SSOT 一致性并关闭挂起 Open PR `#163` | Open PR `#163` | `45b8461` | ~220 行 | `ruff check` + `sync_ruff_ssot.py --check` | 📋 待启动 |
-| **[PR-213](archive/plans/PLAN-M51-M52-POST-H10-STRATEGIC-GOVERNANCE-AND-BENCH.md#pr-213)** | M52 | 将 `synapse.generators` 与 `synapse.models` 遗留模块收编入 `synapse.bench`（保留零警告兼容 shim） | Post-H10 `P2` | `45b8461` | ~420 行 | `test_dataset_and_viewer.py`, `import_dag_guard.py` | 📋 待启动 |
-| **[PR-214](archive/plans/PLAN-M51-M52-POST-H10-STRATEGIC-GOVERNANCE-AND-BENCH.md#pr-214)** | M52 | 在 `colab-gpu` 用真实非 Mock 大模型权重验证 `SYN-RFC-0061` 解剖修补融合与 `SYN-RFC-0062` LookDev 可微闭环 | Post-H10 `P1` | PR-210 | ~440 行 | `test_refine_fusion.py`, `test_recon_closed_loop_e2e.py` | 📋 待启动 |
-| **[PR-215](archive/plans/PLAN-M51-M52-POST-H10-STRATEGIC-GOVERNANCE-AND-BENCH.md#pr-215)** | M52 | 落地 `Synapse-Bench` 4 轨道行业横向评测排行榜与 `synapse-bench compare`，全 16 门禁全绿封板 **`Release v5.0.0`** | Post-H10 `P2` | PR-211..214 | ~480 行 | `test_bench_runner.py`, `test_rfc0063_metrics.py`, 16 门禁 | 📋 待启动 |
+| **[PR-210](archive/plans/PLAN-M51-M52-POST-H10-STRATEGIC-GOVERNANCE-AND-BENCH.md#pr-210)** | M51 | 新增 `run_gpu_smoke.py` 建立每周 Colab/CUDA 真实 `Wan 2.1 + ControlNeXt + LoRA` 自动化烟测闭环 | Post-H10 `P0` | `45b8461` | ~380 行 | `test_gpu_smoke_cli.py` + `colab-gpu` 实跑 JSON | ✅ 已交付 (v5.0.0) |
+| **[PR-211](archive/plans/PLAN-M51-M52-POST-H10-STRATEGIC-GOVERNANCE-AND-BENCH.md#pr-211)** | M51 | 协同上游 `@aether//style` `style_types.h` 落地后激活 `wire_guard --require-style` 双向硬校验 | Post-H10 `P1` | `45b8461` | ~320 行 | `wire_guard.py --check --require-aether --require-style` | ✅ 已交付 (v5.0.0) |
+| **[PR-212](archive/plans/PLAN-M51-M52-POST-H10-STRATEGIC-GOVERNANCE-AND-BENCH.md#pr-212)** | M51 | 新增 `tools/sync_ruff_ssot.py` 安全校验 `rules_dervgen_env` Ruff SSOT 一致性并关闭挂起 Open PR `#163` | Open PR `#163` | `45b8461` | ~220 行 | `ruff check` + `sync_ruff_ssot.py --check` | ✅ 已交付 (v5.0.0) |
+| **[PR-213](archive/plans/PLAN-M51-M52-POST-H10-STRATEGIC-GOVERNANCE-AND-BENCH.md#pr-213)** | M52 | 将 `synapse.generators` 与 `synapse.models` 遗留模块收编入 `synapse.bench`（保留零警告兼容 shim） | Post-H10 `P2` | `45b8461` | ~420 行 | `test_dataset_and_viewer.py`, `import_dag_guard.py` | ✅ 已交付 (v5.0.0) |
+| **[PR-214](archive/plans/PLAN-M51-M52-POST-H10-STRATEGIC-GOVERNANCE-AND-BENCH.md#pr-214)** | M52 | 在 `colab-gpu` 用真实非 Mock 大模型权重验证 `SYN-RFC-0061` 解剖修补融合与 `SYN-RFC-0062` LookDev 可微闭环 | Post-H10 `P1` | PR-210 | ~440 行 | `test_refine_fusion.py`, `test_recon_closed_loop_e2e.py` | ✅ 已交付 (v5.0.0) |
+| **[PR-215](archive/plans/PLAN-M51-M52-POST-H10-STRATEGIC-GOVERNANCE-AND-BENCH.md#pr-215)** | M52 | 落地 `Synapse-Bench` 4 轨道行业横向评测排行榜与 `synapse-bench compare`，全 16 门禁全绿封板 **`Release v5.0.0`** | Post-H10 `P2` | PR-211..214 | ~480 行 | `test_bench_runner.py`, `test_rfc0063_metrics.py`, 16 门禁 | ✅ 已交付 (v5.0.0) |
 
 ### 4.15 Post-v5.0.0 专项集成：Traceboard Python SDK 与 Synapse 可观测性闭环（详见 [PLAN-TRACEBOARD-PYTHON-AND-SYNAPSE](archive/plans/PLAN-TRACEBOARD-PYTHON-AND-SYNAPSE.md)） ✅ 已完成
 
@@ -912,6 +912,27 @@ flowchart LR
 
 ---
 
+### 4.20 Post-v7.0.0 演进汇总：`M71–M87`、`v7.1.0`、多品类 3D 重建、`RFC 0124 OmniMorph` (`v7.2.0`) 与 `#409–#410` ✅ 已合入 `main`
+
+| 阶段 / 批次 | 代表 PR (`Commit`) | 核心交付与能力落地 | 配套规范与文档 | 状态 |
+| :--- | :---: | :--- | :--- | :---: |
+| **`M71–M73`** | `#295–#299`, `#301` | 16 刚体 MuJoCo、`@aether//pal:shm` 迁移与 `inspector_app` 拆解、单体文件拆分、`326` 文件 `mypy` 基线 | [PLAN-M71-M73](archive/plans/PLAN-M71-M73-TECH-DEBT-CLOSURE.md) | ✅ 已合入 |
+| **`M74–M76`** | `v7.0.1` 周期 | `dervgen_serving` LRU 侧车、`strict_real_3d=True` Fail-Closed、安全加固、`ComposableHuman` 与 Stage 对齐 | [PLAN-M74-M76](archive/plans/PLAN-M74-M76-ARCHITECTURE-AND-DEBT-CLOSURE.md) | ✅ 已合入 |
+| **`MotionBench-v1.1/v2`** | `#366–#375` | `SO(3)/SE(3)` 动作矩阵、`GVHMR` 2P/3P 多人动捕、EMDB/AIST++/AMASS/BEDLAM/3DPW、Drive 3,194 片段库 | [PLAN-MOTION-MATRIX-BENCHMARK-V2](archive/plans/PLAN-MOTION-MATRIX-BENCHMARK-V2.md) | ✅ 已合入 |
+| **`M77–M81 + M87`** (`SYN-RFC-0071`) | `#374–#382`, `#385`, `#391`, `#393`, `#399` | **`ReconBench-v1`**：24 资产 6 梯度白模多视角、双向 `Sim(3)`、两代 8 模型 A100/L4 384 组实卡榜、SVG/360° MP4 | [SYN-RFC-0071](SYN-RFC-0071-3D-MODEL-RECONSTRUCTION-BENCHMARK.md) · [PLAN-M87](archive/plans/PLAN-M87-RECON-BENCH-HARDENING.md) | ✅ 已合入 |
+| **`M82–M86 + E1–E4`** (`SYN-RFC-0072`) | `#383–#390`, `#392`, `#394–#398` | **`FaceTexRecon-v1` & `FaceTexBench-v2`**：3D→2D→3D 隔离往返、R0..R5 消融、`FaceJevCritic` 10 探针、`NEG-FT09` | [SYN-RFC-0072](SYN-RFC-0072-FACIAL-PBR-TEXTURE-RECONSTRUCTION.md) · [DESIGN_FACIAL_TEXTURE_EVALUATION_PIPELINE](DESIGN_FACIAL_TEXTURE_EVALUATION_PIPELINE.md) | ✅ 已合入 |
+| **`RFC 0116` + `PLAN-0196`** | `#400`, `#409` | `synapse video-to-asset <plan\|probe\|run>` Live HTTP 编排、`ProviderRouter`、`DonorProbeRouter` (`dinov2_torch` Fail-Closed)、`wan4_open`/`vdm_upscaler_8k` serving | [DESIGN_REAL_VIDEO_TO_3D_INVERSE_RENDERING §8](DESIGN_REAL_VIDEO_TO_3D_INVERSE_RENDERING.md) | ✅ 已合入 |
+| **`SYN-RFC-0073` / `RFC 0120`** | `#402`, `#410` | `synapse.couture`、`synapse couture-synth` Fail-Closed (`--dry-run-contract`/`--serving-url`)、WAV RMS 15 视素、`trellis2_4b`/`hunyuan3d_part` serving | [SYN-RFC-0073](SYN-RFC-0073-HAUTE-COUTURE-HERO-ASSET-SYNTHESIS.md) | ✅ 基线已合入 (`PLAN-0195` 跨仓跟踪) |
+| **`v7.1.0`** | `#403` (`f77dbc3`) | 封板 `synapse 7.1.0` & `dervgen-serving 0.2.1` | [`CHANGELOG.md`](../CHANGELOG.md) | ✅ 已发版 |
+| **多品类 3D 重建 + `SYN-RFC-0074`** | `#404` (`dc98831`) | `recon/domains/`（Generic/Hair/Apparel/Footwear/Jewelry）、4 域套件、`domain_recon_bench.py`、`domain_flywheel.py`、`bench recon-domain`、`recon run-domain`/`list-domains` | [DESIGN_DOMAIN_AWARE_3D_RECONSTRUCTION_PIPELINE](DESIGN_DOMAIN_AWARE_3D_RECONSTRUCTION_PIPELINE.md) · [SYN-RFC-0074](SYN-RFC-0074-HAIR-GROOM-RECONSTRUCTION.md) | ✅ 已合入 |
+| **`RFC 0124 OmniMorph` (`PLAN-0192` + `v7.2.0`)** | `#405`, `#407`, `#408` (`e3c691c`) | **`synapse.morph`**（9 模块）、`synapse morph` CLI、双椭圆旋转轴标定、5D 归因、5 路由控制器、`Slice-0` 6/6 先导切片与 46 用例黄金基准、发版 **`7.2.0`** | [DESIGN_OMNIMORPH_ASSET_MORPHING](DESIGN_OMNIMORPH_ASSET_MORPHING.md) | ✅ 已发版 (`v7.2.0`) |
+
+> **当前静态与实卡待收敛项 (`R-GOV-03`)**：
+> 1. `tools/import_dag_guard.py --check` 当前检出 `couture`、`morph`、`orchestration` 尚未登记进 `TIER_MAP`，且 `recon/viseme_performance.py:315` 含动态导入，需在后续工程 PR 登记并加固；
+> 2. `dervgen_serving` `wan4_open` / `vdm_upscaler_8k` / `trellis2_4b` / `hunyuan3d_part` 跨仓重模型实卡捕捉与 `ReconBench` Domain 套件夜跑持续由 Colab 算力窗口承接。
+
+---
+
 ## 5. 全局关键风险与防御机制矩阵 (Master Risk Register)
 
 | 风险编号 | 风险描述 | 触发阶段 | 已锁死的工程防御机制 |
@@ -920,7 +941,7 @@ flowchart LR
 | **RK-02** | 干净虚拟环境缺失 `numba`/`trimesh`/`openexr` 导致导入即崩 | M1 (`PR-01`) | 软光栅提供纯 NumPy 向量化默认路径（`RV-08`），所有重型库一律函数内懒加载，缺失时抛出带安装指令 `agent_fix_hint` 的结构化错误 |
 | **RK-03** | `Wan 2.1` 3D 因果 VAE 滑窗首帧单帧压缩引发重叠区 3 帧错相模糊 | M2 (`PR-06`) | 引入 3 帧因果前导暖启动 `[64k-3..64k-1]` 与首潜步 $\alpha(0)=0$ 边界锚定（`RV-05`），确保重叠潜步 `100%` 四帧同相 |
 | **RK-04** | 多 LoRA 叠加导致角色面部被风格滤镜偏色或参数冲突崩坏 | M5 (`PR-16`) | `MultiLoRAManager` 利用 `Cryptomatte.ID` 在潜空间做前景角色与背景风格掩膜隔离，并实施正交投影去冲突 |
-| **RK-05** | 自生成数据自训引发回音室效应与灾难性遗忘（Model Collapse） | M7 (`PR-24/25`) | 强制要求通过物理闭式验算方可入池，强制混入 $\ge 20\%$ 人类专家 L0 黄金样本，且 30 场景单调递增零退化才允许晋升 |
+| **RK-05** | 自生成数据自训引发回音室效应与灾难性遗忘（Model Collapse） | M7 (`PR-24/25`) | 强制要求通过物理闭式验算方可入池，强制混入 $\ge 20\%$ 人类专家 L0 黄金样本，且 `Synapse-Bench`（立项 30 场景，现 50 场景）单调递增零退化才允许晋升 |
 | **RK-06** | `tools/data-inspector` 跨仓引用 `fulgur` 私有目标导致构建断裂 | M8 (`PR-27`) | 独立 `native/MODULE.bazel` 仅依赖 `@fulgur` 和 `@aether//pal:shm` 公开目标（`RV-03`） |
 | **RK-07** | `ReconPipeline` 缺少 `initial_mesh` 时退回硬编码 8 顶点盒，导致往返差分呈 `1.0x` 伪 PASS | M9 (`PR-30/31`) | 落地 `MultiViewInitializer` 并通过 `>= 3.0x` 缺陷注入差分比强断言（`RV-13`） |
 | **RK-08** | RFC 0062 LookDev 预卷破坏 3D Causal VAE $T=4k+1$ 且 5500K 棚光污染正片 | M11 (`PR-38`) | 强制 `n_preroll in {0, 4, 8}`，并在正片首帧注入 $\kappa=1.0$ 硬切镜重锚定彻底隔断跨窗棚光渗漏（`RV-15`） |

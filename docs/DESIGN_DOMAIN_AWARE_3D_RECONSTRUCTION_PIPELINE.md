@@ -5,34 +5,35 @@ description: "系统剖析毛发、衣物、鞋履、饰品等垂类 3D 重建�
 tags: [synapse, design, 3d_reconstruction, domain_pack, hair_groom, apparel, footwear, jewelry, recon_bench, evaluation, rsi_flywheel, openpbr]
 status: active
 created_date: "2026-12-07"
-last_revised: "2026-12-07"
+last_revised: "2026-12-08"
 stale_after: "2028-12-07T00:00:00Z"
 related_repos: [synapse, aether, fulgur, caelum-core, foundary, asset-vault]
 ---
 # 「公共骨架 + 品类特化插件」多品类 3D 模型重建、评估与迭代体系架构设计
 
-- **文档编号 / 形态**：`DESIGN-RECON-DOMAIN-UNIFIED-v1`（架构设计总纲，承上启下收敛多品类 3D 重建规范）
+- **文档编号 / 形态**：`DESIGN-RECON-DOMAIN-UNIFIED-v1`（架构设计总纲，承上启下收敛多品类 3D 重建规范；底座与 5 大插件基线已随 `PR #404` / `v7.2.0` 合入）
 - **关联仓内核心规范**：
   - 通用几何重建基准：[SYN-RFC-0071: ReconBench-v1](SYN-RFC-0071-3D-MODEL-RECONSTRUCTION-BENCHMARK.md)
   - 人脸 PBR 贴图专轨：[SYN-RFC-0072: FaceTexRecon-v1](SYN-RFC-0072-FACIAL-PBR-TEXTURE-RECONSTRUCTION.md) · [FaceTexBench-v2 评估设计](DESIGN_FACIAL_TEXTURE_EVALUATION_PIPELINE.md)
   - 高定服饰/鞋履/珠宝专轨：[SYN-RFC-0073: CoutureHeroSynth-v1](SYN-RFC-0073-HAUTE-COUTURE-HERO-ASSET-SYNTHESIS.md)
+  - 毛发重建专轨：[SYN-RFC-0074: HairGroomPack-v1](SYN-RFC-0074-HAIR-GROOM-RECONSTRUCTION.md)
   - 质检、RL 与自演进飞轮：[DESIGN_3D_INSPECTION_AND_REFINEMENT.md](DESIGN_3D_INSPECTION_AND_REFINEMENT.md) · [DESIGN_RSI_FLYWHEEL.md](DESIGN_RSI_FLYWHEEL.md) · [SYN-RFC-0070: RL-Augmented LoRA](SYN-RFC-0070-RL-AUGMENTED-LORA-TRAINING.md)
-- **关联代码基线**：[recon_bench.py](../python/synapse/bench/recon_bench.py) · [recon_runner.py](../python/synapse/bench/recon_runner.py) · [preprocess.py](../python/synapse/recon/preprocess.py) · [bench_adapters.py](../python/synapse/recon/bench_adapters.py) · [postprocess_pipeline.py](../python/synapse/recon/postprocess_pipeline.py) · [mesh_align_3d.py](../python/synapse/inspect/mesh_align_3d.py) · [model_evaluator.py](../python/synapse/inspect/model_evaluator.py) · [composable_human.py](../python/synapse/recon/composable_human.py)
+- **关联代码基线**：[recon/domains/](../python/synapse/recon/domains/__init__.py) · [domain_recon_bench.py](../python/synapse/bench/domain_recon_bench.py) · [domain_flywheel.py](../python/synapse/rsi/domain_flywheel.py) · [recon_bench.py](../python/synapse/bench/recon_bench.py) · [recon_runner.py](../python/synapse/bench/recon_runner.py) · [preprocess.py](../python/synapse/recon/preprocess.py) · [bench_adapters.py](../python/synapse/recon/bench_adapters.py) · [postprocess_pipeline.py](../python/synapse/recon/postprocess_pipeline.py) · [mesh_align_3d.py](../python/synapse/inspect/mesh_align_3d.py) · [model_evaluator.py](../python/synapse/inspect/model_evaluator.py) · [composable_human.py](../python/synapse/recon/composable_human.py)
 - **创建日期**：`2026-12-07` · **维护方**：DervGen 3D 重建与评测架构组
 
 ---
 
 ## §0 仓库现状盘点与设计动因
 
-截至 `2026-12-07`，`synapse` 生态在 3D 重建、评估与迭代方向已具备扎实积木，但同时也进入了**从“单点突破”向“多品类规模化生产”过渡的架构分叉口**：
+> **基线落地说明 (`2026-12-08` · `PR #404` / `v7.2.0`)**：本文 §3–§7 定义的「公共骨架 + 五大 `DomainPack` 插件」已于 `PR #404` 落地确定性 CPU 架构、Schema、4 套件基准清单、`L0/L1/L2` 自愈、CLI 与 Stage 接线（真实重模型 GPU 实卡标定见各域夜跑任务）。
 
-| 模块 / 规范 | 当前状态 | 已解决的问题 | 尚未统一或缺失的缺口 |
+| 模块 / 规范 | 当前状态 | 已解决的问题 | 尚未统一或待推进项 |
 |---|:---:|---|---|
-| **`ReconBench-v1` (`SYN-RFC-0071`)** | 🟢 已落地 | 通用 6-Tier 白模基准、可插拔 `Pre → Recon → Post` 消融引擎、`Sim(3)` 配准、双轴评测、7 大防作弊门禁（`NEG-RB01~07`） | 仅针对通用网格与整身白模，缺乏针对穿戴部件的专属几何/物理/光学门禁与 L1 自愈钩子 |
-| **`FaceTexRecon-v1` / `FaceTexBench-v2` (`SYN-RFC-0072`)** | 🟢 已落地 | 写实人脸 10+1 通道 PBR 贴图重建、3D→2D→3D 隔离重打光往返与 `FaceJevCritic` 10 项探针 | 作为皮肤材质专项已自成闭环，需与统一资产契约和槽位装配对齐 |
-| **`CoutureHeroSynth-v1` (`SYN-RFC-0073`)** | 🟡 Draft | 面向高定服饰、鞋履、帽饰、微距珠宝的 6 阶段合成、分部件 OpenPBR 与槽位对齐草案 | 尚未抽象为可复用的插件体系，若单独实现评测器和 Runner 将与 `ReconBench-v1` 产生严重重复建设 |
-| **毛发重建与评测 (`Hair / Groom`)** | 🔴 空白 | 仅在 `aether::wearables` 侧存在 `HatCrownSuppressionSDF` 避让接口 | 缺少发丝曲线（Strands）/ 发片（Hair Cards）专用重建管线、方向场评测与防穿模门禁 |
-| **质检与迭代飞轮 (`inspect` / `rsi` / `rl`)** | 🟢 已落地 | L0/L1/L2 分级质检、15 分钟人工精修熔断、DPO/GRPO 微调与单调晋级门禁 | 尚未按资产域（Domain）细分 L1 自动修复器与分域偏好数据回流路由 |
+| **`ReconBench-v1` (`SYN-RFC-0071`)** | 🟢 已落地 | 通用 6-Tier 白模基准、可插拔 `Pre → Recon → Post` 消融引擎、`Sim(3)` 配准、双轴评测、7 大防作弊门禁（`NEG-RB01~07`） | 作为 `GenericRigidPack` 复用为 Common Backbone |
+| **`FaceTexRecon-v1` / `FaceTexBench-v2` (`SYN-RFC-0072`)** | 🟢 已落地 | 写实人脸 10+1 通道 PBR 贴图重建、3D→2D→3D 隔离重打光往返与 `FaceJevCritic` 10 项探针 | 作为皮肤材质专项已自成闭环，按需对齐统一资产契约 |
+| **`CoutureHeroSynth-v1` (`SYN-RFC-0073`)** | 🟢 基线 + 插件已落地 | `PR #402/#410` 落地 Fail-Closed `couture-synth` 与 `trellis2_4b`/`hunyuan3d_part` serving 适配；`PR #404` 已收敛 `ApparelPack`/`FootwearPack`/`JewelryPack` 插件、`apparel/footwear/jewelry_suite_v1.json` 与 `G-AP/FW/JW` 硬门禁 | S1–S6 多阶段端到端重模型 Colab 实跑与跨仓秀场标定持续推进（见生态 `PLAN-0195`） |
+| **毛发重建与评测 (`SYN-RFC-0074`)** | 🟢 规范 + 插件已落地 | `PR #404` 已立项 [SYN-RFC-0074](SYN-RFC-0074-HAIR-GROOM-RECONSTRUCTION.md) 并落地 `HairGroomPack`（`strand_curves`/`hair_cards`、`G-HR-01..05` 门禁、头皮 Root Snapping L1 修复）与 `hair_suite_v1.json` | 真实重型神经毛发后端（`HairStep`/`NeuralHaircut`）GPU 权重实测标定待挂载 |
+| **质检与迭代飞轮 (`inspect` / `rsi` / `rl`)** | 🟢 已落地 | L0/L1/L2 分级质检、15 分钟人工精修熔断、DPO/GRPO 微调、单调晋级门禁及 `rsi/domain_flywheel.py` 分域回流 | 接入生产大规模 L2 实拍/人工精修回流样本 |
 
 **核心问题**：如果不提前建立「公共 + 特殊」的统一架构，后续每新增一个高价值品类（鞋履、成衣、珠宝、毛发、帽饰等）都会在**流水线编排、评测报告、门禁退出码、Colab 显存调度、数据飞轮回流**上重复造轮子；反之，如果强行用一套通用水密网格重建和全局 Chamfer 指标去约束所有品类，又会导致**重建翻车、指标失真、好资产被误杀、穿模/粘连废品漏网**。
 
@@ -227,7 +228,7 @@ flowchart TB
 
 ### 5.1 标准 `DomainPack` 插件接口协议
 
-建议新增 `python/synapse/recon/domains/` 子包，定义统一抽象协议与注册表：
+在 `python/synapse/recon/domains/` 子包中定义统一抽象协议、注册表（`registry.py`）与 6 阶段编排器（`orchestrator.py`，`PR #404` 已合入）：
 
 ```python
 from typing import Protocol, Sequence
@@ -419,18 +420,20 @@ benchmarks/recon_bench/
 ### 6.4 统一 CLI 与四档回归门禁
 
 ```bash
-# 1. 单件生产级重建（自动按 Spec 内 domain 路由插件 + L1 自愈 + 门禁）
-synapse recon run --spec specs/look01_crystal_stiletto.json --output-dir out/look01 --json
+# 0. 查看全部已注册 DomainPack 插件
+synapse recon list-domains --json
+
+# 1. 单件多品类 3D 重建（自动按 Spec 内 domain 路由插件 + Tier-0 L1 自愈 + 硬门禁）
+synapse recon run-domain --spec specs/look01_crystal_stiletto.json --output-dir out/look01 --json
 
 # 2. PR 极速门禁 (<30s, 纯 CPU 契约/拓扑/程序化夹具校验)
-synapse bench recon --domain all --mode fast --json
+synapse bench recon-domain --domain all --mode fast --json
 
-# 3. 每日 CPU 确定性回放（含所有 Domain 硬门禁与 L1 自愈单测回归）
-synapse bench recon --domain footwear,apparel,jewelry,hair --mode cpu-replay --json
-
-# 4. Colab GPU 实卡消融（支持按域抽测或全量周报）
-python scripts/run_recon_bench_nightly_gpu.py --domain footwear --suite nightly-6 --json
+# 3. 全量域基准回归（含所有 Domain 硬门禁与 L1 自愈与降级注入测试）
+synapse bench recon-domain --domain footwear,apparel,jewelry,hair_groom --mode full --json
 ```
+
+> 注：Colab GPU 实卡消融调度可通过 `scripts/run_recon_bench_nightly_gpu.py` 执行（多品类外部重模型实卡跑分持续补齐中）。
 
 ---
 
@@ -488,17 +491,17 @@ flowchart LR
 | [SYN-RFC-0071](SYN-RFC-0071-3D-MODEL-RECONSTRUCTION-BENCHMARK.md) (`ReconBench-v1`) | **公共底座（Common Backbone）** | 抽出 `DomainPack` 协议与 `DomainReconContext`；现有 24 资产与代码直接封装为默认 `GenericRigidPack`，**零破坏性变更** |
 | [SYN-RFC-0073](SYN-RFC-0073-HAUTE-COUTURE-HERO-ASSET-SYNTHESIS.md) (`CoutureHeroSynth-v1`) | **三大穿戴插件实现** (`ApparelPack` / `FootwearPack` / `JewelryPack`) | 不再另起炉灶写独立评测器与 HTML 模板；直接挂载至 `ReconBench` Runner、Scorecard 与 `synapse recon` 统一 CLI |
 | [SYN-RFC-0072](SYN-RFC-0072-FACIAL-PBR-TEXTURE-RECONSTRUCTION.md) (`FaceTexRecon-v1`) | **人脸材质特化域** (`FaceTexPack` 薄桥接) | 保留现有成熟的 UV×重渲染独立评测管线，向上对齐 `AssetReconSpec` 与统一 `Scorecard` 汇总视图，并向 `HairGroomPack` 复出 FLAME 头皮配准能力 |
-| **`SYN-RFC-0074`（规划新建）** | **毛发专轨** (`HairGroomPack` + `HairBench-v1`) | 补齐 2D 方向图、发丝曲线/发片重建适配、`G-HR-01..05` 门禁与 L1 头皮吸附自愈 |
-| [SYN-RFC-0070](SYN-RFC-0070-RL-AUGMENTED-LORA-TRAINING.md) & [DESIGN_RSI_FLYWHEEL.md](DESIGN_RSI_FLYWHEEL.md) | **Tier-2 分域迭代引擎** | `FeatureStoreBuilder` 与 `PreferenceDatasetBuilder` 增加 `domain` 分片标签，按 Domain 执行单调晋级 |
+| [SYN-RFC-0074](SYN-RFC-0074-HAIR-GROOM-RECONSTRUCTION.md) | **毛发专轨** (`HairGroomPack` + `HairBench-v1`) | 已落地 2D 方向图接口、发丝曲线/发片 `HairGroomPack`、`G-HR-01..05` 门禁与 L1 头皮吸附自愈（`PR #404`） |
+| [SYN-RFC-0070](SYN-RFC-0070-RL-AUGMENTED-LORA-TRAINING.md) & [DESIGN_RSI_FLYWHEEL.md](DESIGN_RSI_FLYWHEEL.md) | **Tier-2 分域迭代引擎** | `domain_flywheel.py` 支持按 `domain` 分片回流样本并执行双集单调晋级校验 |
 
-### 8.2 四阶段渐进式实施路线图
+### 8.2 四阶段实施路线图与落地状态 (`PR #404` 基线已交付)
 
-| 阶段 | 核心交付范围 | 关键代码与资产落点 | 验收标准（`R-GOV-03` 防静默失败） |
+| 阶段 | 核心交付范围 | 关键代码与资产落点 | 落地状态与验收 |
 |---|---|---|---|
-| **Phase 1：抽象公共底座与插件协议**（`1–2 PR`） | 1. 定义 `AssetReconSpec v1` Schema 与 `DomainReconContext`（向后兼容 `ReconStageContext`）<br>2. 定义 `DomainPack` Protocol 与 `DomainPackRegistry`<br>3. 将现有 `ReconBench-v1` 封装为 `GenericRigidPack` | `python/synapse/recon/domains/{base,registry,generic_rigid}.py`<br>`schemas/asset_recon_spec.v1.schema.json` | 现有 `ReconBench-v1` 49 项 + M87 5 项共 **54 项**双模式单测（`aether_geo.so` + 纯 Python，全部 `test_recon_*.py` 共 162 项）100% 零回归；`ruff`/`mypy --strict` 全绿 |
-| **Phase 2：收敛 RFC-0073 落地三大穿戴插件**（`3–4 PR`） | 1. 实现 `ApparelPack`、`FootwearPack`、`JewelryPack`（含 `G-AP/FW/JW` 硬门禁与 L1 自动修复）<br>2. 构建每类 8–10 例分级基准清单与 `recipes_domains_v1.yaml`<br>3. 扩展 `recon_report.py` 支持 Domain 专属诊断视图 | `python/synapse/recon/domains/{apparel,footwear,jewelry}.py`<br>`benchmarks/recon_bench/domains/{apparel,footwear,jewelry}_suite_v1.json` | `fast` 与 `cpu-replay` 门禁全绿；Colab L4 实卡跑通水晶高跟鞋、真丝礼服、吊灯耳环全链路并通过 `caelum-core` OpenPBR 门禁 |
-| **Phase 3：补齐毛发专轨 (`HairGroomPack`)**（`2–3 PR`） | 1. 正式起草 `SYN-RFC-0074`<br>2. 复用 `FaceTex` 头模配准，接入方向图提取与发丝曲线/发片适配器<br>3. 落地 `G-HR-01..05` 门禁、头皮吸附自愈与 8 例 `hair_suite_v1.json` | `docs/SYN-RFC-0074-HAIR-GROOM-RECONSTRUCTION.md`<br>`python/synapse/recon/domains/hair_groom.py`<br>`benchmarks/recon_bench/domains/hair_suite_v1.json` | 真实多视角头模样本产出发丝曲线 `.abc` 与发片 `.glb`，发根附着率 `>= 98%`、穿模 `< 0.5%` |
-| **Phase 4：打通分域 L1/L2 飞轮与 RSI 晋级**（`2 PR`） | 1. 接入 `synapse.inspect` 三级分流自动触发 `DomainPack.plan_l1_auto_repair`<br>2. L2 人工精修差值按 `domain` 回流 `FeatureStore`<br>3. 接入 `evaluate_monotonic_promotion` 双集（Domain + Core）自动门禁 | `python/synapse/rsi/domain_flywheel.py`<br>`python/synapse/pipeline/stages/recon_domain.py` | 端到端闭环演练：构造退化样本 → 门禁拦截（`40`）→ L1 自愈通过（`0`）或 L2 导出回流 → 晋级门禁验证防遗忘 |
+| **Phase 1：抽象公共底座与插件协议** | 1. `AssetReconSpec v1` Schema 与 `DomainReconContext`（向后兼容 `ReconStageContext`）<br>2. `DomainPack` Protocol、`DomainPackRegistry` 与 6 阶段 `orchestrator.py`<br>3. 将 `ReconBench-v1` 封装为 `GenericRigidPack` | `python/synapse/recon/domains/{base,registry,orchestrator,generic_rigid}.py`<br>`schemas/asset_recon_spec.v1.schema.json` | ✅ **已交付 (`PR #404`)**：`tests/test_domain_recon_packs.py` 全绿；与 `ReconBench-v1` 零回归 |
+| **Phase 2：收敛 RFC-0073 落地三大穿戴插件** | 1. 实现 `ApparelPack`、`FootwearPack`、`JewelryPack`（含 `G-AP/FW/JW` 硬门禁与 L1 自动修复）<br>2. 构建分级基准清单与 `recipes_domains_v1.yaml` | `python/synapse/recon/domains/{apparel,footwear,jewelry}.py`<br>`benchmarks/recon_bench/domains/{apparel,footwear,jewelry}_suite_v1.json` | ✅ **CPU/契约与流程已交付 (`PR #404`)**（Colab GPU 重模型实卡跑分持续校准中） |
+| **Phase 3：补齐毛发专轨 (`HairGroomPack`)** | 1. 正式立项 `SYN-RFC-0074`<br>2. 实现 `HairGroomPack`、`G-HR-01..05` 门禁、头皮吸附自愈与 `hair_suite_v1.json` | `docs/SYN-RFC-0074-HAIR-GROOM-RECONSTRUCTION.md`<br>`python/synapse/recon/domains/hair_groom.py`<br>`benchmarks/recon_bench/domains/hair_suite_v1.json` | ✅ **规范与 CPU 插件已交付 (`PR #404`)**（外部真实神经毛发模型接入待挂载） |
+| **Phase 4：打通分域 L1/L2 飞轮与 RSI 晋级** | 1. 接入 `DomainPack.plan_l1_auto_repair` 自愈与 `domain_recon_run` / `domain_recon_bench` Stage<br>2. `domain_flywheel.py` 支持 `evaluate_domain_monotonic_promotion` 双集防遗忘校验 | `python/synapse/rsi/domain_flywheel.py`<br>`python/synapse/pipeline/stages/recon.py` (`domain_recon_run`, `domain_recon_bench`) | ✅ **已交付 (`PR #404`)**：`tests/test_domain_recon_bench_and_flywheel.py` 端到端闭环通过 |
 
 ### 8.3 不可违反的工程约束底线
 

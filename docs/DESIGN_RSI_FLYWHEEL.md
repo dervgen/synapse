@@ -247,7 +247,7 @@ DiT Backbone (Frozen Weights W_0)
 $$\mathcal{L}_{\text{DPO}}(\theta) = -\mathbb{E}_{(x, y_w, y_l) \sim \mathcal{D}_{\text{pair}}} \left[ \log \sigma \left( \beta \log \frac{\pi_\theta(y_w \mid x)}{\pi_{\text{ref}}(y_w \mid x)} - \beta \log \frac{\pi_\theta(y_l \mid x)}{\pi_{\text{ref}}(y_l \mid x)} \right) \right]$$
 
 #### 2. 自动化基准测试发布硬门禁 (Monotonic Gatekeeping via Synapse-Bench)
-微调产出的候选权重 $G_{t+1}$ 绝不能直接部署上线。必须进入隔离测试沙箱，全量运行包含 30 个生产级严苛场景的 `Synapse-Bench`（T1–T5 全套往返评测）：
+微调产出的候选权重 $G_{t+1}$ 绝不能直接部署上线。必须进入隔离测试沙箱，全量运行包含 **50 个生产级严苛场景**的 `Synapse-Bench`（T1–T5 全套往返评测；早期立项基线为 30 场景，现由 `promotion_gate.py` `min_scenarios=50` 锁死，详见 `PLAN-M53-M60` 与 `SYN-RFC-0070`）：
 
 $$\text{PromoteCondition} \iff \begin{cases} 
 \text{OverallScore}(G_{t+1}) > \text{OverallScore}(G_t) \\

@@ -332,7 +332,7 @@ class GeometricValidationResult(BaseModel):
 
 ## 6. CLI 命令行与容器执行规范 (Stateless CLI Specification)
 
-遵循 `synapse` 无服务端铁律，质检与修复作为无状态 CLI 命令运行在容器内，参数名严格对齐 [`python/synapse/cli/__init__.py`](../python/synapse/cli/__init__.py)。
+遵循 `synapse` 无服务端铁律，质检与修复作为无状态 CLI 命令运行在容器内，参数树由 [`python/synapse/cli/_app.py`](../python/synapse/cli/_app.py) 与 [`python/synapse/cli/_inspect.py`](../python/synapse/cli/_inspect.py) 分发。
 
 ### 6.1 常用命令清单
 
@@ -354,7 +354,7 @@ synapse inspect evaluate \
   --num-views 8 \
   --json
 
-# 2. 单图相机位姿对齐与视锥反求
+# 2. 单图相机位姿对齐与视锥反求（注：standalone CLI 当前显式触发 ExitCode 50；Python API 见 synapse.inspect.align）
 synapse inspect align \
   --mesh assets/model.glb \
   --image assets/concept_art.png \
@@ -366,7 +366,7 @@ synapse inspect eval \
   --asset-name "Armored Knight" \
   --json
 
-# 4. 根据质检报告自动执行目标精修路由
+# 4. 根据质检报告执行目标精修路由（若存在需自动修复缺陷但未注册后端，严格退码 50）
 synapse inspect refine \
   --report run/inspection_report.json \
   --json
@@ -379,6 +379,11 @@ synapse inspect export-rl-data \
   --json
 ```
 
+> **当前 CLI 实现诚实边界 (`_inspect.py`)**：
+> - `synapse inspect mesh`、`eval`、`evaluate`（以及 `synapse recon eval-e2e`）、`export-rl-data` 已全量打通；
+> - `synapse inspect align` 的独立 CLI 入口当前按 Fail-Closed 抛出 `NotImplementedStageError`（退出码 `50`），调用方可在 Python 中直接调用 `synapse.inspect.align`（`generate_fibonacci_sphere_cameras` / `compute_silhouette_iou`）；
+> - `synapse inspect refine` 会真实解析 `--report` 并调用 `run_targeted_refinement`，当报告中存在 `unfixed_auto_count > 0`（独立 CLI 暂无自动网格/贴图修补后端）时同样显式返回退出码 `50`；完整解剖局部修补请使用 `synapse refine anatomical`。
+
 ### 6.2 确定性退出状态码 (Exit Codes)
 
 | 退出码 | 状态含义 | 触发场景 | `agent_fix_hint` 处理指引 |
@@ -388,6 +393,7 @@ synapse inspect export-rl-data \
 | **`20`** | 输入文件缺失 | 参考图/网格路径不存在，或 VFS 资产哈希校验失败 | 确认输入资产已挂载并在 VFS 中建立索引 |
 | **`30`** | GPU 算力故障 | 姿态估计显存不足 (OOM)，或 Jev 推理后端离线 | 降低批量视角切片尺寸，或检查 vLLM 实例健康度 |
 | **`40`** | 质检门禁未达标 / HITL 熔断 | Tier 0 拓扑/穿插硬门禁未通过、存在重度结构缺陷，或人工精修超 15 分钟 | 执行拓扑清洗自愈，或唤起 3D 编辑器微距机位卡片手工精修 |
+| **`50`** | 阶段/子命令未实现 | `inspect align` 独立 CLI 或 `inspect refine` 缺少自动修补后端时禁止假冒 `0` 退出 | 改调 Python `synapse.inspect.align` API 或切换 `synapse refine anatomical` / HITL 人工精修 |
 
 ---
 

@@ -6,7 +6,7 @@ description: "参照 MotionBench-v1 骨骼动画重建评测范式，构建涵�
 tags: [synapse, rfc, benchmark, 3d_reconstruction, whitebox, multi_view, ablation, evaluation, recon_bench]
 status: active
 created_date: "2026-12-07"
-last_revised: "2026-12-07"
+last_revised: "2026-12-08"
 stale_after: 2028-12-07T00:00:00Z
 related_repos: [synapse, aether, fulgur, caelum-core, foundary, all-overview]
 ---
@@ -450,4 +450,4 @@ class ReconStageContext:
 | **`M78`** | `W65` | `PR-RB04 ~ RB06` | ✅ 已完成 | 24 模型 6 级 GT 目录、双渲染器白模多视角/环绕视频工厂与回放包 | [PLAN-M77-M81 §4](archive/plans/PLAN-M77-M81-RECON-BENCH-V1.md#m78) | `2026-12-07` | PR #377 (`29ace36`) |
 | **`M79`** | `W66` | `PR-RB07 ~ RB09` | ✅ 已完成 | 可插拔前处理、多模型适配器（含 CPU `visual_hull_sdf`）与后处理消融引擎 | [PLAN-M77-M81 §5](archive/plans/PLAN-M77-M81-RECON-BENCH-V1.md#m79) | `2026-12-07` | PR #378 (`72e157c`) |
 | **`M80`** | `W67` | `PR-RB10 ~ RB12` | ✅ 已完成 | 统一 Runner、HTML 消融仪表盘、Traceboard、CLI、`JobBundle` Stage 与 `just` | [PLAN-M77-M81 §6](archive/plans/PLAN-M77-M81-RECON-BENCH-V1.md#m80) | `2026-12-07` | PR #379 (`c7f1fb8`) |
-| **`M81`** | `W68` | `PR-RB13 ~ RB14` | ✅ 已完成 | Colab GPU Nightly/Weekly 调度包装、全量反作弊套件与 `v7.2.0` 封板 | [PLAN-M77-M81 §7](archive/plans/PLAN-M77-M81-RECON-BENCH-V1.md#m81) | `2026-12-07` | 本收官 PR |
+| **`M81`** | `W68` | `PR-RB13 ~ RB14` | ✅ 已完成 | Colab GPU Nightly/Weekly 调度包装、全量反作弊套件与 M81 收官（随后 `PR #393` 完成 `PLAN-M87` 全链路加固并合入 `v7.1.0`） | [PLAN-M77-M81 §7](archive/plans/PLAN-M77-M81-RECON-BENCH-V1.md#m81) | `2026-12-07` | PR #380 (`c7f1b50`) |

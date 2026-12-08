@@ -22,7 +22,7 @@ stale_after: 2027-11-19T00:00:00Z
 
 ### 1.1 问题陈述
 
-Synapse 的神经-物理混合管线产出大量训练与评测数据：原始 3D 模型、骨骼动画、FGPP 多通道 EXR 序列、AI 生成视频、以及逆向重建的 3D 模型。当前 `synapse.viewer` 仅提供 2D 图片画廊式预览（纯 HTML + HTTP，无 3D 渲染能力），无法满足以下核心需求：
+Synapse 的神经-物理混合管线产出大量训练与评测数据：原始 3D 模型、骨骼动画、FGPP 多通道 EXR 序列、AI 生成视频、以及逆向重建的 3D 模型。早期 `synapse.viewer` 曾规划 HTTP 画廊预览（注：已在 `PR #96` 为严守 Server-side Zero-Python 红线而移除常驻 `ViewerServer`，现 `synapse view` 为纯静态 HTML 导出），仍无法替代交互式 3D 视口检查，无法满足以下核心需求：
 
 1. **原始资产检视**：交互式 3D 查看原始模型（网格、材质、包围盒）与骨骼动画（播放、时间轴 scrub、骨骼叠加可视化）
 2. **生成结果审阅**：并排查看 AI 生成视频与 FGPP 先验通道（深度、法线、运动向量）叠加
@@ -551,7 +551,9 @@ async function computeMetrics(bundlePath) {
 
 ---
 
-## 8. 实施阶段规划
+## 8. 实施阶段规划（历史路线图与当前落地状态）
+
+> **当前落地状态 (`PR #26~#29` → `M23/M27/M31/M40` → `M71 PR #296`)**：Data Inspector 已完成脚手架、三端 `--shm-file` + `@aether//pal:shm` 迁移、`renderFrame()` 真实消费 15ch EXR / 多实体槽 / 4-Tab，以及 `M71` C++ 模块拆解（`inspector_mesh_io` / `inspector_rasterizer` / `inspector_app <= 625 LOC`）与去 TinyEXR；下表保留原四阶段工程拆解作为历史参考。
 
 ### Phase 1：项目脚手架 + 单模型视口（2 周）
 

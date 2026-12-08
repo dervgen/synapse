@@ -5,7 +5,7 @@ description: "面向 SYN-RFC-0072 (FaceTexRecon-v1) 的完整工业级人脸贴�
 tags: [synapse, design, evaluation, benchmark, facial_texture, pbr, relighting, ablation, vlm_critic, face_tex_bench]
 status: active
 created_date: "2026-12-07"
-last_revised: "2026-12-07"
+last_revised: "2026-12-08"
 stale_after: 2028-12-07T00:00:00Z
 related_repos: [synapse, aether, fulgur, caelum-core, foundary]
 ---
@@ -208,10 +208,10 @@ flowchart TB
 
 | 档位 (`--mode`) | 触发频次与节点 | 覆盖范围 | 耗时预算 | 退出码 |
 |---|---|---|---|---|
-| **`fast`** (`just face-tex-bench-fast`) | 每个 PR（`ubuntu24` CPU） | `F1` 4 肤色真 3D 渲染往返 × `cpu_classical`（`R0` vs `R5` 消融）+ `NEG-FT01~09` 门禁 | **`< 25s` CPU** | `0` / `40` |
-| **`cpu-replay`** (`just face-tex-bench-replay`) | 每日 `02:45 CST`（`ubuntu24` CPU） | Track A 20 例全量 × `cpu_classical` (`R0..R5`) + 误差热力图 + HTML/Traceboard | `< 4 min` CPU | `0` / `20` / `40` / `60` |
+| **`fast`** (`just face-tex-bench-v2-fast`) | 每个 PR（`ubuntu24` CPU） | `F1` 4 肤色真 3D 渲染往返 × `cpu_classical`（`R0` vs `R5` 消融）+ `NEG-FT01~09` 门禁 | **`< 25s` CPU** | `0` / `40` |
+| **`cpu-replay`** (`just face-tex-bench-v2-replay`) | 每日 `02:45 CST`（`ubuntu24` CPU） | Track A 20 例 + Track B 8 例 × `cpu_classical` (`R0..R5`) + 误差热力图 + HTML/动画报告 | `< 4 min` CPU | `0` / `20` / `40` / `60` |
 | **`gpu-nightly`** | 每日 `03:45 CST`（Colab L4/T4） | 6 例跨层代表（含 2 例 Track B 实拍）× `cpu_classical, gpu_commercial` × `fulgur` 扫光视频 | `< 15 min` GPU | `0` / `20` / `30` / `40` / `60` |
-| **`gpu-weekly-all`** | 每周日 `05:30 CST`（Colab L4/A100） | Track A 20 例 + Track B 8–12 例 × 全模型轨 × `R0–R5` × `fulgur/caelum` 双渲染 + `FaceJevCritic` VLM + 全套 MP4 报告 | `< 45 min` GPU | `0` / `20` / `30` / `40` / `60` |
+| **`gpu-weekly-all`** (`just face-tex-bench-v2-weekly`) | 每周日 `05:30 CST`（Colab L4/A100） | Track A 20 例 + Track B 8 例 × 全模型轨 × `R0–R5` × `fulgur/caelum` 双渲染 + `FaceJevCritic` VLM + 全套 MP4 报告 | `< 45 min` GPU | `0` / `20` / `30` / `40` / `60` |
 
 ### 7.2 完整 9 条防作弊红线 (`NEG-FT01 ~ NEG-FT09`)
 
@@ -221,13 +221,13 @@ flowchart TB
 
 ---
 
-## §8 分阶段演进落地路线图 (`FaceTexBench-v1 → v2`)
+## §8 实施落地现状 (`FaceTexBench-v1 → v2` · Phase E1–E4 已完成)
 
-本设计可在现有已合入的 `FaceTexBench-v1`（`PR #384–#390`）底座上分 **4 个增量阶段（约 8 个原子 PR）** 平滑升级，零破坏性变更：
+> **当前落地状态 (`PR #394, #396, #397, #398` ✅ 已全量合入 `main`)**：Phase E1–E4 全部代码、28 例双轨清单（Track A 20 + Track B 8）、二维消融引擎、`FaceJevCritic` 10 探针（含启发式规则回退）与 `ubuntu24` `cpu_classical` 标定基线（[baseline_v2.json](../benchmarks/face_tex_bench/baseline_v2.json)）已合入并收录于操作指南 [face-tex-bench-testing-guide.md](face-tex-bench-testing-guide.md)（Colab L4/A100 多模型实卡对比由周度 GPU 作业按需运行）。
 
-| 阶段 | 里程碑目标 | 核心交付物 | 验收门禁 |
+| 阶段 | 里程碑目标 | 实际交付 PR 与核心落点 | 落地与验收状态 |
 |---|---|---|---|
-| **Phase E1** | **真 3D 往返输入渲染工厂与隔离校验** | `scripts/build_face_tex_bench_dataset.py`（`fulgur` / `caelum` 渲染 2D 输入图/视频 + 隔离 `Rig-Eval-Novel-8V` & `Light-Eval-4Suite`）；升级 `face_tex_bench.py` 走完整 `FaceTexturePipeline` Stage 1→5 端到端往返 | `NEG-FT08` 视角夹角 `>=15°`；`fulgur` vs `caelum` 双渲染 `SSIM >= 0.94` |
-| **Phase E2** | **二维消融引擎与双轨数据集 (`Track A 20 + Track B 8`)** | `benchmarks/face_tex_bench/recipes_v2.yaml`（`R0..R5` 消融执行器）；`scripts/fetch_face_tex_bench_assets.py`（20 例高精 `gt_face_hires_v2` SPDX/`SimHash64` 审核入库 + Track B `Holdout-CV` 评估器） | 证明 `R1` 相对 `R0` 将 `light_flip_delta_e00` 降幅 `>= 60%`；Fitzpatrick I–VI 极差 `<= 2.5` |
-| **Phase E3** | **`FaceJevCritic` + 热力图 + `360° Light-Sweep` 视频与 HTML v2** | `python/synapse/inspect/face_jev_critic.py`（10 探针 VLM 客户端 + 结构化规则降级）；`face_tex_report.py` 升级（UV $\Delta E_{00}$/法线误差热力图、4× 微距切片、FFmpeg H.264 扫光 & 表情 MP4 视频生成与内嵌播放器） | `NEG-FT09` 单测通过；离线单文件 HTML + MP4 完整渲染 |
-| **Phase E4** | **Colab L4/A100 实卡标定与操作指南封板** | 在 Colab L4/A100 实跑 `cpu_classical` vs `gpu_commercial` vs `gpu_sota_research` 全量对比；回填 `baseline_v2.json`；沉淀 `docs/face-tex-bench-testing-guide.md` 与 `.agents/skills/synapse-face-tex-bench/SKILL.md` | 归档 Drive + 实测 `Active assignments: 0`（`NEG-FT07`） |
+| **Phase E1** | **真 3D 往返输入渲染工厂与隔离校验** | `PR #394`：`face_tex_rig.py` + `face_tex_bench.py` 走完整 `FaceTexturePipeline` Stage 1→5 端到端往返 + `NEG-FT08` 视角夹角隔离 | ✅ **已合入**（`tests/test_face_tex_*.py` 通过） |
+| **Phase E2** | **二维消融引擎与双轨数据集 (`Track A 20 + Track B 8`)** | `PR #396`：`benchmarks/face_tex_bench/manifest_v2.json`、`recipes_v2.yaml`、`python/synapse/bench/face_tex_ablation.py`、`scripts/fetch_face_tex_bench_assets.py`、`NEG-FT09` 肤色极差守护 | ✅ **已合入**（`tests/test_face_tex_ablation_v2.py` 全绿） |
+| **Phase E3** | **`FaceJevCritic` + 热力图 + `360° Light-Sweep` 视频与 HTML v2** | `PR #397`：`python/synapse/inspect/face_jev_critic.py`、`face_tex_report.py`（UV 热力图、4× 微距切片、360° 扫光/表情 MP4 与离线 HTML v2） | ✅ **已合入**（`tests/test_face_jev_and_report_v2.py` 全绿） |
+| **Phase E4** | **CLI、标定 `baseline_v2.json`、操作指南与 Skill 封板** | `PR #398`：`scripts/run_face_tex_bench.py` (`--version v2`)、`just face-tex-bench-v2-*`、`baseline_v2.json`、`face-tex-bench-testing-guide.md` 与 `synapse-face-tex-bench` Skill | ✅ **已合入**（`ubuntu24` `cpu_classical` `R0..R5` 实测标定；Colab 多卡 SOTA 按周跑） |

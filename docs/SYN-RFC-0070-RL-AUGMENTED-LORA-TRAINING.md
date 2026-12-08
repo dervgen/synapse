@@ -4,6 +4,7 @@ title: "SYN-RFC-0070: RL 增强 3D 模型 LoRA 训练与数据收集框架 (RL-A
 description: "确立 Synapse Horizon 16 (M65–M70) 三轨强化学习（离线局部偏好 M-DPO/LocalDPO/DenseDPO、在线 Flow-GRPO 与四层复合奖励）及正交 LoRA 自演进数据闭环的顶层架构决策与跨模块契约。"
 tags: [synapse, rl, lora, rsi, training]
 status: active
+last_revised: "2026-12-08"
 stale_after: 2027-11-30T00:00:00Z
 ---
 # SYN-RFC-0070: RL 增强 3D 模型 LoRA 训练与数据收集框架
@@ -12,7 +13,7 @@ stale_after: 2027-11-30T00:00:00Z
 > **Namespace Alias**: `SYN-RFC-0070` (repo-local design RFC). Not to be confused with ecosystem-canonical `all-overview/rfcs/0070` (`fulgur-web-core-and-web-runtime-architecture.md`).
 
 - **RFC 编号**: `SYN-RFC-0070`
-- **文档状态**: `Accepted Blueprint (v2.0 — Reviewed & Decomposed for Horizon 16)`
+- **文档状态**: `Implemented (v2.0 — Horizon 16 M65–M70 已合入并随 Release v7.0.0 封板；M71–M73 完成 MuJoCo 16 刚体与工作流加固)`
 - **创建与修订**: v1.0 (`2026-11-30`, `[opus4.6]`) → **v2.0 源码级评审与三层拆分 (`2026-11-30`, `[gemini4]`)**
 - **关联详细设计 (Layer B)**: [DESIGN_RL_AUGMENTED_LORA_TRAINING.md](DESIGN_RL_AUGMENTED_LORA_TRAINING.md)（完整数学公式、接口签名、状态机与纠偏台账 `RV-RL01 ~ RV-RL18`）
 - **关联落地计划 (Layer C)**: [plans/PLAN-M65-M70-RL-AUGMENTED-LORA-TRAINING.md](archive/plans/PLAN-M65-M70-RL-AUGMENTED-LORA-TRAINING.md)（`M65–M70` · Waves 58–63 · `PR-RL01 ~ PR-RL16`）
@@ -116,9 +117,9 @@ flowchart LR
 
 ---
 
-## 5. 分阶段实施路线图 (Horizon 16 · M65–M70)
+## 5. 分阶段实施路线图 (Horizon 16 · M65–M70 ✅ 已随 `Release v7.0.0` 封板)
 
-总工程量拆解为 **6 个里程碑（`M65–M70` / Waves 58–63）、16 个原子 PR（`PR-RL01 ~ PR-RL16`，单 PR `300~650` 行）**，目标封板 **`Release v7.0.0`**：
+总工程量已按 **6 个里程碑（`M65–M70` / Waves 58–63）、16 个原子 PR（`PR-RL01 ~ PR-RL16`）**全量交付并封板 **`Release v7.0.0`**（`PR #282, #284–#287`；后续 `M71–M73` / `PR #295, #297` 完成 16 刚体 `MuJoCoPhysicsEvaluator` 与共享作业封装）：
 
 | 里程碑 / Wave | PR 范围 | 核心交付物 | 前置条件 | 关键门禁 |
 | :--- | :--- | :--- | :--- | :--- |

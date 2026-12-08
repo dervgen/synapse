@@ -11,7 +11,7 @@ stale_after: 2027-11-19T00:00:00Z
 ## 3D Model Quality Enhancement & Training Data Specification Guide
 
 - **文档状态**: `Approved Technical Guide v2.2`
-- **发布日期**: 2026-11-12 (`2026-12-08` 同步 `v7.0.1` 代码实现状态)
+- **发布日期**: 2026-11-12 (`2026-12-08` 同步至 **`v7.2.0`** 指标与评测基准实现状态；§6.1.1/6.2 对应通用 3D 评估核心指标，多品类/人脸/OmniMorph 专项评测见对应专题文档)
 - **所属生态**: `DervGen`
 - **关联子系统**:
   - `synapse`（3D CG 渲染与神经生成互操作 SDK、无状态推理 Worker、`Synapse-Bench`）
@@ -397,7 +397,7 @@ $$\text{DataPoint} = \left\langle \mathbf{x}, \mathbf{y}_{\text{rejected}}, \mat
 
 ## 6. 3D 模型评估指标全景矩阵与实现状态 (Evaluation Metrics Matrix)
 
-> **代码实现同步基线 (`2026-12-08` v7.0.1)**：基于 `synapse/python/synapse/metrics/`、`inspect/`、`recon/`、`rsi/`、`bench/`、`training/dataset_ingestion.py` 与 Layer 0 `@aether//geo` (`synapse.bridge.aether_bridge`) 的全量校验（注：早期 `csrc/geometry/` 原型已于 `v4.0.0` 迁至 `@aether//geo`）。
+> **代码实现同步基线 (`2026-12-08` · `v7.2.0`)**：基于 `synapse/python/synapse/metrics/`、`inspect/`、`recon/`（含 `domains/` & `face_tex/`）、`morph/`、`rsi/`、`bench/`、`training/dataset_ingestion.py` 与 Layer 0 `@aether//geo` (`synapse.bridge.aether_bridge`) 的全量校验（注：早期 `csrc/geometry/` 原型已于 `v4.0.0` 迁至 `@aether//geo`）。
 
 ### 6.1 已完整实现的门禁指标（16 个核心 Profile 指标 + 4 个 P0 渲染画质指标 + 10 个辅助质检算子）
 
@@ -569,12 +569,12 @@ $$\text{DataPoint} = \left\langle \mathbf{x}, \mathbf{y}_{\text{rejected}}, \mat
 
 | 阶段 | 要做什么 | 状态 / 工时 | 产出 |
 |:---|:---|:---|:---|
-| **P0-Image & Alias** | 实现 `psnr_db` / `ssim` / `lpips` / `ciede2000` 计算函数（`metrics/image_quality.py`）；在 `metrics/profiles.py` 中增设 `METRIC_ALIASES`（`style_color_de`, `style_light_error_deg`）并接入 `bench_runner.py` 与 `model_evaluator.py` | **✅ 已完成** | 30 套基准场景的渲染画质指标与 T4 风格别名全部打通 |
+| **P0-Image & Alias** | 实现 `psnr_db` / `ssim` / `lpips` / `ciede2000` 计算函数（`metrics/image_quality.py`）；在 `metrics/profiles.py` 中增设 `METRIC_ALIASES`（`style_color_de`, `style_light_error_deg`）并接入 `bench_runner.py` 与 `model_evaluator.py` | **✅ 已完成** | 初期 30 套（现已扩展至 50 套）基准场景的渲染画质指标与 T4 风格别名全部打通 |
 | **P0-Perceptual** | 实现预训练骨干感知语义指标 `dino_cosine_sim` / `lpips_vgg`（`metrics/perceptual.py`，可选依赖 `torch`/`timm`） | **✅ 已完成** (`PR #191`, M49) | 高层视觉语义嵌入距离对标行业论文 |
 | **P1-Topo** | 导出 `euler_characteristic` 与 `non_manifold_edges_count`；修复孤立顶点 $\chi$、补齐 bowtie 非单伞顶点、接通 `@aether//geo` 原生双轨与 HTML 报告渲染 | **✅ 已完成** (`PR #189` + `PR #191`, M49) | 3D 网格入库门禁全部量化指标完备 |
 | **P1-UV** | 实现 `uv_area_distortion_ratio`、`seam_discontinuity_deg`、`texel_density_variance`；修复无 `uv_faces` 接缝零返回/端点误算、无 UV 网格假满分及 `profiles.py` 门禁接入 | **✅ 已完成** (`PR #189` + `PR #191`, M49) | 材质贴图质量首次有自动化评测 |
 | **P1-Curvature** | 实现 `discrete_mean_curvature_variance`、`surface_roughness_var`、`patch_lpips` | **✅ 已完成** (`PR #191`, M49) | 微观表面缺陷检测（阶梯网格、凹坑、过平滑）可量化定位 |
-| **P1-Data** | 集成 GSO + Objaverse + ABO + OmniObject3D + Thingi10K 外部 3D 资产，新增 10 套 T1–T4 外部数据场景（30 → 40 套） | **✅ 已完成** (M50) | 评测从纯程序化几何扩展到真实长尾资产 |
+| **P1-Data** | 集成 GSO + Objaverse + ABO + OmniObject3D + Thingi10K 外部 3D 资产，新增外部数据场景（30 → 40 套，现 `M60` 已扩至 **50 套**，外加 `ReconBench-v1` 24 例 / 4 域、`FaceTexBench-v2` 28 例、`OmniMorph` 46 例） | **✅ 已完成** (M50 / M60+) | 评测从纯程序化几何扩展到真实长尾资产与多专项黄金基准 |
 | **P2-Misc** | 补充 `histogram_intersection` 门禁阈值；实现 `add_s_norm`、`reprojection_error_px` | **✅ 已完成** (`PR #191`, M49) | 消除姿态与直方图分布评估盲区 |
 
 ### 8.2 各阶段完成验收标准
