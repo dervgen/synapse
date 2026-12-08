@@ -11,7 +11,7 @@ related_repos: [synapse, aether, fulgur, caelum-core, foundary]
 ---
 # 写实人脸 PBR 贴图重建完整评估体系架构设计 (`FaceTexBench-v2`)
 
-- **关联架构规约**：[SYN-RFC-0072: FaceTexRecon-v1](SYN-RFC-0072-FACIAL-PBR-TEXTURE-RECONSTRUCTION.md) · [PLAN-M82-M86](plans/PLAN-M82-M86-FACIAL-TEXTURE-RECONSTRUCTION.md)
+- **关联架构规约**：[SYN-RFC-0072: FaceTexRecon-v1](SYN-RFC-0072-FACIAL-PBR-TEXTURE-RECONSTRUCTION.md) · [PLAN-M82-M86](archive/plans/PLAN-M82-M86-FACIAL-TEXTURE-RECONSTRUCTION.md)
 - **对标成熟范式**：[SYN-RFC-0071: ReconBench-v1](SYN-RFC-0071-3D-MODEL-RECONSTRUCTION-BENCHMARK.md) · [ReconBench-v1 测试与四模型消融指南](recon-bench-testing-guide.md)
 - **当前基线 (`v1.0`)**：[face_tex_bench.py](../python/synapse/bench/face_tex_bench.py) · [face_tex_report.py](../python/synapse/bench/face_tex_report.py) · [face_texture.py](../python/synapse/metrics/face_texture.py) · [run_face_tex_bench.py](../scripts/run_face_tex_bench.py)
 - **设计日期**：`2026-12-07` · **设计方**：DervGen 数字人与评测架构组 (`[gemini4-neon]`)

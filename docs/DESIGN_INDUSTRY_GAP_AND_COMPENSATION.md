@@ -1,23 +1,25 @@
 ---
-type: Guide
+type: Design
 title: "Synapse 行业成熟流水线对比差距与当前范围代偿性系统设计规范 (Industry Pipeline Gap Analysis & Architectural Compensation Specification)"
-tags: [synapse]
+description: "对标商业视频、数字替身、虚幻引擎与生成式 3D 行业标杆，分析六大差距并确立 DervGen 生态 Synapse Layer 2.5 的六大代偿架构与实操规范。"
+tags: [synapse, design, benchmark]
 status: active
+last_revised: "2026-12-08"
 stale_after: 2027-11-19T00:00:00Z
 ---
 # Synapse 行业成熟流水线对比差距与当前范围代偿性系统设计规范 (Industry Pipeline Gap Analysis & Architectural Compensation Specification)
 
-- **文档状态**: `Approved Specification (v1.0)`
-- **修订日期**: 2026-11-11
-- **责任体系**: sautille-stroke / DervGen 核心架构组
+- **文档状态**: `Approved Specification (v1.1)`
+- **修订日期**: 2026-12-08
+- **责任体系**: DervGen 核心架构组
 - **关联基线**:
-  - [docs/AUDIT_AND_ARCHITECTURE.md](AUDIT_AND_ARCHITECTURE.md) (整体目标审查与生态架构定界)
-  - [docs/IMPLEMENTATION_PLAN.md](IMPLEMENTATION_PLAN.md) (M1–M16 58-PR 实施总计划)
-  - [docs/DESIGN_REVIEW_AND_ALIGNMENT.md](DESIGN_REVIEW_AND_ALIGNMENT.md) (整体设计评审与跨文档对齐决议)
+  - [ARCHITECTURE.md](../ARCHITECTURE.md) (系统分层架构与设计 SSOT)
+  - [docs/IMPLEMENTATION_PLAN.md](IMPLEMENTATION_PLAN.md)
   - [docs/DESIGN_SYSTEM_ENHANCEMENT.md](DESIGN_SYSTEM_ENHANCEMENT.md) (系统设计增强与工业级鲁棒性演进)
   - [docs/DESIGN_LORA_PIPELINE.md](DESIGN_LORA_PIPELINE.md) (合成数据 LoRA 微调流水线设计)
   - [docs/DESIGN_3D_INSPECTION_AND_REFINEMENT.md](DESIGN_3D_INSPECTION_AND_REFINEMENT.md) (3D 质检、多尺度对齐与精修飞轮)
   - [docs/INDUSTRY_TRACKING_AND_TRENDS.md](INDUSTRY_TRACKING_AND_TRENDS.md) (行业前沿追踪、趋势演进与架构启示录)
+  - 历史评审归档：[AUDIT_AND_ARCHITECTURE.md](archive/audits/AUDIT_AND_ARCHITECTURE.md) · [DESIGN_REVIEW_AND_ALIGNMENT.md](archive/audits/DESIGN_REVIEW_AND_ALIGNMENT.md)
 
 ---
 
@@ -30,7 +32,7 @@ stale_after: 2027-11-19T00:00:00Z
 3. **工业级游戏与虚拟制片管线**：Epic Games Unreal Engine 5（MetaHuman、Movie Render Queue、Substrate、Lumen、Chaos Physics）；
 4. **生成式 3D 资产与反投重构管线**：Kaedim、Meshy、Rodin、Tencent Hunyuan3D、Microsoft TRELLIS、Adobe Substance 3D。
 
-`synapse` 依托 sautille-stroke / DervGen 生态（`fulgur` 现代 C++20 AAA 渲染引擎、`caelum-core` 高精度光追内核、`@aether//geo` 原生几何与度量底座），其定位不是单一的 2D 文本生成视频，也不是孤立的 3D 网格生成器，而是**“Layer 2 3D↔神经视频互操作算法 SDK、无状态推理容器执行核与双向往返跨模态基准”**。
+`synapse` 依托 DervGen 生态（`fulgur` 现代 C++20 AAA 渲染引擎、`caelum-core` 高精度光追内核、`@aether//geo` 原生几何与度量底座），其定位不是单一的 2D 文本生成视频，也不是孤立的 3D 网格生成器，而是**“Layer 2.5 3D↔神经视频互操作算法 SDK、无状态推理容器执行核与双向往返跨模态基准”**。
 
 本规范客观剖析我们与行业成熟体系的六大核心差距，并确立**在当前团队资源与工程范围内切实可行的六大代偿性系统设计（Compensatory Architectural Designs）**，同时固化近期现存具体代码缺陷的修补设计规范。
 
@@ -84,7 +86,7 @@ stale_after: 2027-11-19T00:00:00Z
 
 ## 3. 当前范围内的六大代偿性系统设计 (Compensatory Architectural Designs within Current Scope)
 
-针对上述客观差距，在当前硬件算力与团队工程范围内，我们严禁盲目复制大厂“烧上万张卡训千亿通用底模”的不可行路径，而是**依托 sautille-stroke 的 C++ AAA 物理底座，实施差异化的“六大代偿性架构设计”**：
+针对上述客观差距，在当前硬件算力与团队工程范围内，我们严禁盲目复制大厂“烧上万张卡训千亿通用底模”的不可行路径，而是**依托 DervGen 生态的 C++20 AAA 物理底座，实施差异化的“六大代偿性架构设计”**：
 
 ```mermaid
 flowchart TD
@@ -101,7 +103,7 @@ flowchart TD
         C1["【代偿 1: 合成数据反哺飞轮】<br/>fulgur 毫秒级生成成对 FGPP，5维解耦 LoRA 定向增肌"]
         C2["【代偿 2: 48f 物理锚点 & 因果光流】<br/>硬性物理重置切断误差，因果滑动窗口突破显存限制"]
         C3["【代偿 3: 同位解耦与 Visual Jev 强类型质检】<br/>微距视锥自适应对齐，Logits 直读校准置信度拦截"]
-        C4["【代偿 4: ACEScg 软肩逆色调映射】<br/>双曲正切软肩延伸，保持辐射能量严格守恒杜绝 NaN"]
+        C4["【代偿 4: ACEScg 软肩色调映射】<br/>C1 二次双射精确可逆，能量守恒杜绝 NaN"]
         C5["【代偿 5: 无状态自洽 JobBundle & 自愈总线】<br/>确定性退出码 0/10/20/30/40 与 agent_fix_hint 闭环"]
         C6["【代偿 6: 零 GPU 阻塞 CI 与 Mock 回归】<br/>确定性 MockVideoAdapter + 黄金契约测试守死线格式"]
     end
@@ -150,29 +152,21 @@ flowchart TD
 
 ---
 
-### 3.4 代偿设计 4：以“双曲正切软肩逆色调映射”代偿 AI 视频的非物理光照（Soft-Knee ACEScg Guard）
+### 3.4 代偿设计 4：以“$C^1$ 二次双射软肩逆色调映射”代偿 AI 视频的非物理光照（Soft-Knee ACEScg Guard）
 - **核心思想**：开源视频模型生成的画面均经过 sRGB 8-bit 显示压缩（LDR），逆色调映射在高光处极易因分母趋零而发散，产生数值溢出。
-- **落地方案（对齐 DESIGN_SYSTEM_ENHANCEMENT §6）**：
-  1. 引入双曲正切软肩延伸约束：
-     $$L_{\text{stable}} = \begin{cases} 
-     L_{\text{linear}}, & L_{\text{linear}} \le 4.0 \\
-     4.0 + 8.0 \cdot \tanh\left(\frac{L_{\text{linear}} - 4.0}{8.0}\right), & L_{\text{linear}} > 4.0
-     \end{cases}$$
-  2. 将最大物理辐射度平滑限制在 $12.0$ 范围，既保留了激发 Bloom 与高光的高动态能量，又在 $\mathcal{C}^1$ 连续性下杜绝了 NaN/Inf 浮点污染；
+- **落地方案（对齐 [WIRE_CONTRACTS.md §3.2](WIRE_CONTRACTS.md#32-c1-二次双射软肩压缩算子-ty实现-ssotsynapsestyleaces_color) 与 DESIGN_SYSTEM_ENHANCEMENT §6）**：
+  1. 引入解析严格可逆的 $C^1$ 二次双射软肩延伸约束（默认 $t_{\text{knee}} = 0.8, a = 1.0$，实现于 `synapse.style.aces_color`）：
+     $$T(y) = \begin{cases} y, & y \le t_{\text{knee}} \\ t_{\text{knee}} + \frac{2v}{1 + \sqrt{1 + 4 a v}}, & v = y - t_{\text{knee}} > 0 \end{cases} \qquad T^{-1}(x) = \begin{cases} x, & x \le t_{\text{knee}} \\ t_{\text{knee}} + u + a u^2, & u = x - t_{\text{knee}} > 0 \end{cases}$$
+  2. 全正域严格单调递增且拐点 $C^1$ 连续（$T'(t_{\text{knee}}) = 1$），高动态峰值辐射度平滑约束且完全杜绝 NaN/Inf 浮点污染；
   3. 严格对齐 RFC 0043 四层 `StyleProfile`，无损将提取的色温、主光方向与 3D LUT 回传给 `fulgur` 与 `caelum-core`。
 
 ---
 
 ### 3.5 代偿设计 5：以“无状态自洽作业闭包与自愈总线”代偿重型服务端运维复杂度（Stateless JobBundle & Remediation Bus）
-- **核心思想**：坚决遵守 **Rule 11（Server-side Zero-Python）**，严禁在 `synapse` 中维护常驻 HTTP/gRPC 服务或分布式任务调度系统，将调度与编排完全交给 Go 语言成熟组件（`render-farm`）。
-- **落地方案（对齐 AUDIT_AND_ARCHITECTURE §2.1 与 AGENTS.md）**：
+- **核心思想**：坚决遵守 **`R-GO-01` / `R-OPS-04`（Server-side Zero-Python）**，严禁在 `synapse` 中维护常驻 HTTP/gRPC 服务或分布式任务调度系统，将调度与编排完全交给 Go 语言成熟组件（`render-farm`）。
+- **落地方案（对齐 [ARCHITECTURE.md §2](../ARCHITECTURE.md) 与 [AGENTS.md](../AGENTS.md)）**：
   1. **自洽闭包执行（RFC 0039 JobBundle）**：单次任务仅需一个自包含的 `JobBundle`（含输入 EXR 路径、参数 JSON、输出目标），容器启动、计算、落盘后立即退出；
-  2. **确定性状态码契约**：
-     - `0`：成功退出；
-     - `10`：参数契约或 FGPP Wire Format 校验失败；
-     - `20`：资产或场景文件缺失 / SHA256 校验失败；
-     - `30`：GPU 显存超限或推理后端不可达；
-     - `40`：HITL 超时 15 分钟熔断或质量门禁不达标；
+  2. **确定性状态码契约**：详见 [WIRE_CONTRACTS.md §2.2](WIRE_CONTRACTS.md#22-统一确定性退出状态码)（统一退出码 `0 / 10 / 20 / 30 / 40 / 50 / 60 / 61 / 62`）；
   3. **机器可读 `agent_fix_hint`**：所有非零退出 JSON 必须附带明确、确定、可执行的修复动作建议，供上层调度系统或开发 Agent 自动化重试自愈。
 
 ---
@@ -274,7 +268,7 @@ flowchart LR
 | **基础模型先验不足** | 烧千张卡预训练专有底模 | `fulgur` 成对 FGPP + 5 维解耦 LoRA | **物理真值无限反哺，用特化数据击破通用底模** |
 | **时空不一致与潜空间蠕动** | 复杂 Mocap 关键帧打磨 | 48 帧物理锚点 + 潜空间因果光流积分 | **把误差通过硬锚点截断，防止无限累积** |
 | **全链路双向往返误差** | 回避闭环，仅做单向生成 | 同位解耦 + Visual Jev 强类型微距质检 | **在 2D 阶段前置拦截缺陷，守死反投防呆门禁** |
-| **极端光学色彩溢出** | 手动调色与线性钳位 | 双曲正切软肩逆色调映射 + ACEScg 规范 | **从色彩科学与数学连续性上杜绝 NaN/Inf** |
+| **极端光学色彩溢出** | 手动调色与线性钳位 | $C^1$ 二次双射软肩逆色调映射 + ACEScg 规范 | **解析可逆，从色彩科学与连续性上杜绝 NaN/Inf** |
 | **工程实现存在缺陷** | 堆砌人力测试修补 | 零 GPU Mock 回归 + Wire Guard 黄金断言 | **以最小计算成本实现协议 100% 字节级锁死** |
 
 全体开发者与协作 Agent 在推进后续代码实施（M1–M4）时，应以本规范作为对标基线与代偿设计指导，严守物理边界，稳步缩小与行业标杆的实质差距。

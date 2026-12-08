@@ -1,23 +1,26 @@
 ---
-type: Guide
+type: Design
 title: "Synapse 真实视频逆向 3D 动态数字孪生与联合反演设计规范 (Real-World Video-to-3D Dynamic Digital Twin & Joint Inverse Rendering Specification)"
-tags: [rendering, synapse]
+description: "详述 SYN-RFC-0060 真实视频逆向 3D 重建的动静时空耦分解、规范空间变形场联合优化泛函、五轮自愈状态机与 @aether//geo + synapse.recon 算子协同契约。"
+tags: [rendering, synapse, design, recon]
 status: active
+last_revised: "2026-12-08"
 stale_after: 2027-11-19T00:00:00Z
 ---
 # Synapse 真实视频逆向 3D 动态数字孪生与联合反演设计规范 (Real-World Video-to-3D Dynamic Digital Twin & Joint Inverse Rendering Specification)
 
-- **文档状态**: `Approved Design Spec (v1.1)`
+- **文档状态**: `Approved Design Spec (v1.2 — Reconciled with @aether//geo & synapse.recon)`
 - **关联 RFC**: [SYN-RFC-0060: 真实视频逆向 3D 动态数字孪生与联合反演架构规范](SYN-RFC-0060-REAL-VIDEO-TO-3D-DIGITAL-TWIN.md)
 - **关联实施计划**: [PLAN-M9-M12-HORIZON3-LANDING.md](archive/plans/PLAN-M9-M12-HORIZON3-LANDING.md) (`M9: PR-30 ~ PR-32`)
-- **修订日期**: 2026-11-13
-- **责任体系**: sautille-stroke / DervGen 核心架构组 (`synapse`, `fulgur`, `caelum-core`, `aether`)
+- **修订日期**: 2026-12-08
+- **责任体系**: DervGen 核心架构组 (`synapse`, `fulgur`, `caelum-core`, `aether`)
 - **关联基线**:
-  - [docs/AUDIT_AND_ARCHITECTURE.md](AUDIT_AND_ARCHITECTURE.md) (整体目标审查与生态架构定界)
+  - [ARCHITECTURE.md](../ARCHITECTURE.md) (系统分层架构与设计 SSOT)
   - [docs/DESIGN_INDUSTRY_GAP_AND_COMPENSATION.md](DESIGN_INDUSTRY_GAP_AND_COMPENSATION.md) (行业差距分析与代偿设计)
   - [docs/DESIGN_3D_INSPECTION_AND_REFINEMENT.md](DESIGN_3D_INSPECTION_AND_REFINEMENT.md) (3D 质检与多尺度对齐)
   - [docs/DESIGN_RSI_FLYWHEEL.md](DESIGN_RSI_FLYWHEEL.md) (物理驱动自演进飞轮)
   - [docs/INDUSTRY_TRACKING_AND_TRENDS.md](INDUSTRY_TRACKING_AND_TRENDS.md) (行业前沿追踪)
+  - 历史总体审计（归档）：[AUDIT_AND_ARCHITECTURE.md](archive/audits/AUDIT_AND_ARCHITECTURE.md)
 
 ---
 
@@ -42,7 +45,7 @@ $$\text{野生真实视频 (In-the-Wild Video)} \xrightarrow{\text{Synapse Inver
 - **SAM 2** 提供时空记忆注意力分割，实现动静绝对分离与虚拟 Cryptomatte 生成；
 - **六位一体辅助模型**（DUST3R, Metric3D v2, CoTracker3, WHAM, TRELLIS, IntrinsicImage）提供多模态连续物理初解；
 - **规范空间（Canonical Space）与时序变形场（Deformation Field）** 联合参数化表达；
-- **`vg-core` 纯 C++ 算法核** 硬锁足底零滑移（$\le 0.2\text{cm}$）、刚体骨长恒定与四边面流形拓扑；
+- **`@aether//geo` 与 `synapse.recon` 算法核** 硬锁足底零滑移（$\le 0.2\text{cm}$）、刚体骨长恒定与四边面流形拓扑（外部 `vg-core` 仓库已退役，接口由 `synapse.bridge.vg_bridge` 统一委派给 `SynapseReconBackend` 与 Layer 0 `aether_geo`）；
 - **五轮递进状态机** 实施闭环质检、HITL 15 分钟熔断与数据飞轮沉淀。
 
 ---
@@ -103,7 +106,7 @@ flowchart TD
 | **Metric3D v2** | 单目绝对米制深度与单位法线 | 前景裁剪帧 $I_{\text{crop}}(t)$ | 米制深度 $Z(u,v,t)$、法线 $\mathbf{n}(u,v,t)$ | 结合 DUST3R 稀疏深度通过 RANSAC 拟合尺度因子 $s^*$ 与平移 $t^*$ |
 | **CoTracker3** | 跨帧表面微小特征点追踪 | 前景序列 + 规则网格点采样 | 亚像素轨迹 $\mathbf{p}_i(t) \in \mathbb{R}^2$、可见性 $V_i(t)$ | 过滤可见性低于 $0.8$ 的漂移点 |
 | **WHAM / HMR 2.0** | 3D 人体运动学姿态与根节点解算 | 前景人体 Bounding Box 序列 | SMPL-X / Humanoid-53 关节角 $\theta_t$、根位姿 $T_t$ | 通过时间维 Savitzky-Golay 滤波器平滑高频抖动 |
-| **TRELLIS / Hunyuan3D** | 规范空间结构化流形水密网格生成 | 3~6 个精选关键视角的去光照图 | 初始水密三角网格 $\mathcal{M}_{\text{init}} = (\mathbf{V}, \mathbf{F})$ | 若网格非流形，调用 `vg-core` 自动体素修补 |
+| **TRELLIS / Hunyuan3D** | 规范空间结构化流形水密网格生成 | 3~6 个精选关键视角的去光照图 | 初始水密三角网格 $\mathcal{M}_{\text{init}} = (\mathbf{V}, \mathbf{F})$ | 若网格非流形，调用 `@aether//geo` / `synapse.recon` 自动流形修补 |
 | **IntrinsicImage** | 单/多帧物理去光照与微表面解耦 | 多帧 RGB 观测与估计法线 | 漫反射 BaseColor、粗糙度、金属度 | 引入 ACEScg 能量守恒软肩延伸，防止颜色溢出截断 |
 
 ---
@@ -150,7 +153,7 @@ $$\mathcal{L}_{\text{depth}} = \frac{1}{T} \sum_{t=1}^{T} \frac{1}{|\Omega_t|} \
 设 $i$ 为规范表面点，其在时间 $t$ 的投影坐标为 $\pi(P_t \cdot \mathbf{v}_i^{(t)})$：
 $$\mathcal{L}_{\text{track}} = \frac{1}{K} \sum_{k=1}^K \sum_{t=1}^T V_k(t) \cdot \left\| \pi(P_t \cdot \mathbf{v}_{\text{idx}(k)}^{(t)}) - \mathbf{p}_k(t) \right\|_2$$
 
-#### 5. 物理动力学硬规则项 ($\mathcal{L}_{\text{phys}}$) — 由 `vg-core` 验证
+#### 5. 物理动力学硬规则项 ($\mathcal{L}_{\text{phys}}$) — 由 `synapse.recon.kinematics` & `synapse.physics` 验证
 $$\mathcal{L}_{\text{phys}} = \lambda_{\text{foot}} \mathcal{L}_{\text{foot}} + \lambda_{\text{bone}} \mathcal{L}_{\text{bone}} + \lambda_{\text{joint}} \mathcal{L}_{\text{joint}}$$
 - **足底接触零相对位移**：
   $$\mathcal{L}_{\text{foot}} = \sum_{t \in \text{Contact}} \left\| \mathbf{v}_{\text{heel/toe}}^{(t)} - \mathbf{v}_{\text{heel/toe}}^{(t-1)} \right\|_2^2 \quad (\text{硬门禁: } \le 0.2\text{cm})$$
@@ -185,7 +188,7 @@ stateDiagram-v2
     state R2_CanonicalGen {
         [*] --> KeyframeSelect: 自适应挑选最优 3~6 视角帧
         KeyframeSelect --> TrellisGen: TRELLIS / Hunyuan3D 生成水密网格
-        TrellisGen --> QuadRemesh: vg-core QuadWild 四边面重拓扑
+        TrellisGen --> QuadRemesh: @aether//geo & synapse.recon 四边面重拓扑
         QuadRemesh --> SkinningRig: 自动绑定 Humanoid-53 骨架与蒙皮权重
         SkinningRig --> Gate2_Check: 门禁 2: 顶点 ≥ 1500, 流形度 100%
     }
@@ -196,7 +199,7 @@ stateDiagram-v2
     state R3_ArticulatedFit {
         [*] --> DifferentiableRaster: 冻结拓扑, 释放 θ_t, t_t, ΔV_t
         DifferentiableRaster --> LossBackprop: Mitsuba 3 / 解析 Jacobian 残差反传
-        LossBackprop --> IK_Constraint: vg-core 硬锁足底零滑移与骨长
+        LossBackprop --> IK_Constraint: kinematics.py & physics 硬锁足底零滑移与骨长
         IK_Constraint --> Gate3_Check: 门禁 3: Silhouette IoU ≥ 0.90, 滑步 ≤ 0.2cm
     }
 
@@ -205,7 +208,7 @@ stateDiagram-v2
 
     state R4_DelightPBR {
         [*] --> InverseProject: 多帧像素投影至规范 UV
-        InverseProject --> GraphCutStitch: vg-core MRF Graph-Cut 消缝拼接
+        InverseProject --> GraphCutStitch: synapse.recon MRF Graph-Cut 消缝拼接
         GraphCutStitch --> IntrinsicDecomp: 扩散先验去光照与微表面解耦
         IntrinsicDecomp --> Gate4_Check: 门禁 4: BaseColor 无残留阴影, ACEScg 能量守恒
     }
@@ -229,36 +232,36 @@ stateDiagram-v2
 | 轮次 | 门禁关键指标 | 阈值标准 (REVIEW SSOT) | 失败处置与自愈逻辑 |
 | :---: | :--- | :---: | :--- |
 | **Round 1** | 相机静态重投影误差 (`reproj_error_px`)<br/>SAM 2 视频跟踪一致性 (`mask_stability`) | $\le 1.5\text{px}$<br/>$\ge 0.95$ | 扩大静态区域范围，重采样背景特征点；若仍发散触发门禁熔断返回退出码 `40`（输入视频缺失或损坏才返回退出码 `20`） |
-| **Round 2** | 网格流形度 (`is_watertight_manifold`)<br/>四边面顶点规模 (`vertex_count`)<br/>简并面比例 (`degenerate_faces_pct`) | `True` (100% 流形)<br/>$\ge 1500$ 且 $\le 8000$<br/>$= 0.0\%$ | 先经本仓自包含 `csrc/geometry/` Tier 0 拓扑核校验，未通过则调用重拓扑算子执行 QuadWild 四边面重拓扑 |
-| **Round 3** | 轮廓重叠度 (`silhouette_iou`)<br/>足底着地水平位移 (`foot_sliding_cm`)<br/>深度均方根误差 (`depth_rmse_m`) | $\ge 0.90$<br/>$\le 0.2\text{cm}$<br/>$\le 0.03\text{m}$ | 增大 $\lambda_{\text{foot}}$ 权重并启动 `vg-core` 两级互补 IK 调整关节根位姿 |
-| **Round 4** | 贴图接缝色差 (`seam_delta_e`)<br/>去光照阴影残留度 (`residual_shadow_pct`) | $\Delta E_{00} \le 2.0$<br/>$\le 3.0\%$ | 重新分配 Graph-Cut 视向独占权重，重跑局部内生分解扩散 Pass |
+| **Round 2** | 网格流形度 (`is_watertight_manifold`)<br/>四边面顶点规模 (`vertex_count`)<br/>简并面比例 (`degenerate_faces_pct`) | `True` (100% 流形)<br/>$\ge 1500$ 且 $\le 8000$<br/>$= 0.0\%$ | 经 `@aether//geo`（`aether_geo`）Tier 0 拓扑核校验，未通过则调用重拓扑算子执行四边面重拓扑 |
+| **Round 3** | 轮廓重叠度 (`silhouette_iou`)<br/>足底着地水平位移 (`foot_sliding_cm`)<br/>深度均方根误差 (`depth_rmse_m`) | $\ge 0.90$<br/>$\le 0.2\text{cm}$<br/>$\le 0.03\text{m}$ | 增大 $\lambda_{\text{foot}}$ 权重并启动两级互补零滑移 IK 调整关节根位姿 |
+| **Round 4** | 贴图接缝色差 (`seam_delta_e`)<br/>去光照阴影残留度 (`residual_shadow_pct`) | $\Delta E_{00} \le 2.0$<br/>$\le 3.0\%$ | 重新分配 Graph-Cut 视向独占权重，重跑局部内生分解去光照 Pass |
 | **Round 5** | Visual Jev 置信度 (`confidence_score`)<br/>单镜头人工精修耗时 (`hitl_elapsed_sec`) | $\ge 0.85$<br/>$\le 900\text{s}$ (15 分钟) | 若耗时超过 15 分钟，触发 RFC 0044 熔断，返回退出码 `40` 并生成降级白模 |
 
 ---
 
-## 5. C++ 与 Python 跨语言算子协同契约 (`csrc/geometry/`, `vg-core` & `fulgur`)
+## 5. C++ 与 Python 跨语言算子协同契约 (`@aether//geo`, `synapse.recon` & `fulgur`)
 
-按照架构铁律，**严禁在 Python 中进行生产级密集顶点变形、网格重拓扑与大矩阵 IK 迭代**：
-- **Tier 0 几何拓扑与穿插校验**：由 `@aether//geo` C++20 原生扩展（`aether_geo`，通过 `synapse.bridge.aether_bridge` 绑定）承载，与 `synapse.recon.geometry` Python Oracle 双轨互验；
-- **重型重拓扑 / 关节刚体 IK / 多视角贴图缝合**：在生产容器中通过 `synapse.bridge.vg_bridge` 调用 C++20/CUDA 重型算子。
+按照架构铁律，**严禁在 Python 主路径手写低效拓扑大循环**：
+- **Tier 0 几何拓扑与穿插校验**：由 Layer 0 `@aether//geo` C++20 原生扩展（`aether_geo`，通过 `synapse.bridge.aether_bridge` 绑定）承载，与 `synapse.recon.geometry` Python Oracle 双轨互验；
+- **重拓扑 / 关节刚体 IK / 多视角贴图缝合**：已全面收口至 `synapse.recon`（`kinematics.py`, `delight.py`, `multiview.py`）与 `@aether//geo`，通过 `synapse.bridge.vg_bridge` (`SynapseReconBackend`) 提供统一兼容抽象（外部 `vg-core` 仓库已退役）。
 
 ```
                     Python (synapse.recon)
-                         │ (PyCapsule / NumPy Buffer 零拷贝)
+                         │ (pybind11 / NumPy Buffer 零拷贝)
                          ▼
 ┌────────────────────────────────────────────────────────────────────────┐
-│                        vg-core (C++20 Shared Library)                  │
+│            @aether//geo (aether_geo) + SynapseReconBackend             │
 ├────────────────────────────────────────────────────────────────────────┤
-│ 1. QuadWildRemesher::Process(const MeshBuffer& in, MeshBuffer& out)    │
-│    - 拓扑保真四边面重拓扑，确保顶点数 ≥ 1500，严格消除简并三角面      │
-│ 2. ArticulatedIK::SolveZeroFootSliding(SkeletonState& state, float dt) │
-│    - 刚体骨长恒定，接触相地面零速度约束求解 (误差 ≤ 0.2cm)            │
-│ 3. GraphCutStitcher::BlendTextures(const std::vector<ViewProjection>&) │
-│    - 马尔可夫随机场 (MRF) 最优视向缝合，消除跨帧曝光与视差裂纹        │
+│ 1. aether_geo::topology_gate / remesh_quads                            │
+│    - 2-流形/水密/自相交拓扑校验与 QEM/Quad 重拓扑 (顶点数 >= 1500)      │
+│ 2. synapse.recon.kinematics::solve_zero_slip_ik (+ @aether/animation) │
+│    - 刚体骨长恒定，接触相地面零速度约束求解 (误差 <= 0.2cm)            │
+│ 3. synapse.recon.delight::delight_multiview_albedo                     │
+│    - 多视角 MRF 视向拼接与球谐/Retinex 去光照                           │
 └────────────────────────────────────────────────────────────────────────┘
 ```
 
-### 5.1 C++ 核心接口签名规范 (`vg-core`)
+### 5.1 跨语言接口抽象规范 (`VgBackend` 兼容协议)
 
 ```cpp
 namespace vg::inversion {

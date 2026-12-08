@@ -1,16 +1,18 @@
 ---
-type: Guide
+type: Design
 title: "Synapse Data Inspector — 训练数据可视化工具设计方案"
-tags: [synapse]
+description: "Electron 33 + @aether//pal:shm 原生 C++ 检查器设计规范，覆盖 Source/Anim/Video+FGPP/Recon/Compare 五大视图与 Seqlock 零拷贝通信。"
+tags: [synapse, design, data-inspector, shm]
 status: active
+last_revised: "2026-12-08"
 stale_after: 2027-11-19T00:00:00Z
 ---
 # Synapse Data Inspector — 训练数据可视化工具设计方案
 
 - **文档状态**: `Approved Design Specification (v1.1)`
 - **关联仓库**: `synapse`（宿主）, `fulgur`（渲染引擎）, `aether`（基础层）
-- **关联实施计划**: [docs/IMPLEMENTATION_PLAN.md](IMPLEMENTATION_PLAN.md) (`M8: PR-26 ~ PR-29` & `M16: PR-55`)
-- **关联子计划**: [docs/plans/PLAN-M8-DATA-INSPECTOR-DESKTOP.md](archive/plans/PLAN-M8-DATA-INSPECTOR-DESKTOP.md)
+- **关联实施计划**: [IMPLEMENTATION_PLAN.md](IMPLEMENTATION_PLAN.md) (`M8: PR-26 ~ PR-29` & `M16: PR-55`)
+- **关联子计划（归档）**: [PLAN-M8-DATA-INSPECTOR-DESKTOP.md](archive/plans/PLAN-M8-DATA-INSPECTOR-DESKTOP.md)
 - **前置依赖**: fulgur `explorer/` Electron↔C++ SHM 集成架构、`@dervgen/tecton-*` 设计系统
 - **目标产物**: `synapse/tools/data-inspector/` — 独立 Electron 桌面应用
 

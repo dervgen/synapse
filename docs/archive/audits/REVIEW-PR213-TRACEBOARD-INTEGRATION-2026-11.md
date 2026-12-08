@@ -1,9 +1,9 @@
 ---
-type: Guide
+type: Review
 title: "PR #213 (Aether Traceboard Python SDK 与 Synapse 集成) 深度代码评审与改进建议报告"
 description: "对 sautille-stroke/synapse#204–#213 与 dervgen/aether#523–#525 全链路代码、.tbevt 线格式、打包发布与文档实态的深度评审报告，共识别 20 项缺陷（6 P0 / 9 P1 / 5 P2）并给出系统化改进建议。"
 tags: [synapse, traceboard, observability, aether, review, audit]
-status: active
+status: deprecated
 stale_after: 2027-11-25T00:00:00Z
 ---
 # PR #213 (`Aether Traceboard` Python SDK 与 `Synapse` 集成) 深度代码评审与改进建议报告

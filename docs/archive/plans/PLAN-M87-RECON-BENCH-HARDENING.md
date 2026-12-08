@@ -1,15 +1,17 @@
 ---
-type: Plan
+type: Implementation
 title: "PLAN-M87: ReconBench-v1.2 评测核、对齐器与全流程整体修复计划"
 description: "针对 ReconBench-v1 Next-Gen SOTA 四模型 A100 评测审查发现的 P0/P1/P2 问题（非人体 metric_scale 抽签、Pillar 5 注水、Gen-1 3D IoU 勘误、Sim(3) 对齐翻转、Colab SSOT 漂移与 3 资产前置冒烟门禁），制定并落地全链路加固计划。"
 tags: [synapse, plan, recon_bench, benchmark, hardening, m87]
-status: active
+status: superseded
 stale_after: 2027-12-07T00:00:00Z
+superseded_by: [../../SYN-RFC-0071-3D-MODEL-RECONSTRUCTION-BENCHMARK.md]
+last_revised: "2026-12-08"
 ---
 
 # PLAN-M87: ReconBench-v1.2 评测核、对齐器与全流程整体修复计划
 
-> **上游规范**：[SYN-RFC-0071-3D-MODEL-RECONSTRUCTION-BENCHMARK.md](../SYN-RFC-0071-3D-MODEL-RECONSTRUCTION-BENCHMARK.md) · [PLAN-M77-M81-RECON-BENCH-V1.md](PLAN-M77-M81-RECON-BENCH-V1.md)
+> **上游规范**：[SYN-RFC-0071-3D-MODEL-RECONSTRUCTION-BENCHMARK.md](../../SYN-RFC-0071-3D-MODEL-RECONSTRUCTION-BENCHMARK.md) · [PLAN-M77-M81-RECON-BENCH-V1.md](PLAN-M77-M81-RECON-BENCH-V1.md)
 
 ## 1. 审查根因清单与修复映射
 

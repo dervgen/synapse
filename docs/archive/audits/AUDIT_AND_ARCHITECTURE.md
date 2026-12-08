@@ -1,31 +1,33 @@
 ---
-type: Guide
+type: Audit
 title: "Synapse 整体目标审查与生态架构定界报告 (Architecture & Goal Audit)"
+description: "历史归档文档：Synapse 整体目标审查与生态架构定界报告 (Architecture & Goal Audit)。"
 tags: [synapse]
 status: deprecated
-superseded_by: [ARCHITECTURE.md]
+superseded_by: [../../../ARCHITECTURE.md]
 stale_after: 2027-11-19T00:00:00Z
+last_revised: "2026-12-08"
 ---
 # Synapse 整体目标审查与生态架构定界报告 (Architecture & Goal Audit)
 
 > [!WARNING]
-> **Historical Document (`status: deprecated`)**: 本文档已被根目录权威架构总纲 **[ARCHITECTURE.md](../ARCHITECTURE.md)** 取代，仅保留作历史阶段审计参考。
+> **Historical Document (`status: deprecated`)**: 本文档已被根目录权威架构总纲 **[ARCHITECTURE.md](../../../ARCHITECTURE.md)** 取代，仅保留作历史阶段审计参考。
 
 - **文档状态**: Accepted Baseline (`v1.2 — Horizon-8 Release v3.6.0 Sealed`)
 - **审查范围**: `synapse` 仓库整体目标、代码基线架构、继承自 `RFC 0044` 与 `RFC 0059` 的演进计划
-- **关联落地计划**: [docs/IMPLEMENTATION_PLAN.md](IMPLEMENTATION_PLAN.md) (`v3.6`, M1–M32, 129 PRs ✅ 全部完成)
+- **关联落地计划**: [docs/IMPLEMENTATION_PLAN.md](../../IMPLEMENTATION_PLAN.md) (`v3.6`, M1–M32, 129 PRs ✅ 全部完成)
 - **关联跨文档评审与对齐决议**: [docs/DESIGN_REVIEW_AND_ALIGNMENT.md](DESIGN_REVIEW_AND_ALIGNMENT.md) (`RV-01~RV-17` 契约锁死)
-- **关联重构后深度审计**: [docs/audits/AUDIT-POST-REFACTOR-2026-11.md](archive/audits/AUDIT-POST-REFACTOR-2026-11.md)
+- **关联重构后深度审计**: [docs/audits/AUDIT-POST-REFACTOR-2026-11.md](AUDIT-POST-REFACTOR-2026-11.md)
 - **关联设计规范**:
-  - **行业差距与代偿设计规范**: [docs/DESIGN_INDUSTRY_GAP_AND_COMPENSATION.md](DESIGN_INDUSTRY_GAP_AND_COMPENSATION.md)
-  - **全系统设计增强规范**: [docs/DESIGN_SYSTEM_ENHANCEMENT.md](DESIGN_SYSTEM_ENHANCEMENT.md)
-  - **LoRA 微调流水线设计**: [docs/DESIGN_LORA_PIPELINE.md](DESIGN_LORA_PIPELINE.md)
-  - **数据检查器方案**: [docs/DESIGN_DATA_INSPECTOR.md](DESIGN_DATA_INSPECTOR.md)
-  - **3D 质检与精修飞轮**: [docs/DESIGN_3D_INSPECTION_AND_REFINEMENT.md](DESIGN_3D_INSPECTION_AND_REFINEMENT.md)
-  - **递归自我提升 RSI 飞轮**: [docs/DESIGN_RSI_FLYWHEEL.md](DESIGN_RSI_FLYWHEEL.md)
-  - **3D 逆向反演 (RFC 0060)**: [docs/DESIGN_REAL_VIDEO_TO_3D_INVERSE_RENDERING.md](DESIGN_REAL_VIDEO_TO_3D_INVERSE_RENDERING.md)
-  - **局部解剖精修 (RFC 0061)**: [docs/DESIGN_LOCAL_REFINEMENT_AND_MULTI_MODEL_FUSION.md](DESIGN_LOCAL_REFINEMENT_AND_MULTI_MODEL_FUSION.md) · [docs/DESIGN_FORGEKIT_ANATOMICAL_REFINE_TOOLING.md](DESIGN_FORGEKIT_ANATOMICAL_REFINE_TOOLING.md)
-  - **可微闭环 (RFC 0062)**: [docs/DESIGN_INVERSE_RENDERING_CLOSED_LOOP.md](DESIGN_INVERSE_RENDERING_CLOSED_LOOP.md)
+  - **行业差距与代偿设计规范**: [docs/DESIGN_INDUSTRY_GAP_AND_COMPENSATION.md](../../DESIGN_INDUSTRY_GAP_AND_COMPENSATION.md)
+  - **全系统设计增强规范**: [docs/DESIGN_SYSTEM_ENHANCEMENT.md](../../DESIGN_SYSTEM_ENHANCEMENT.md)
+  - **LoRA 微调流水线设计**: [docs/DESIGN_LORA_PIPELINE.md](../../DESIGN_LORA_PIPELINE.md)
+  - **数据检查器方案**: [docs/DESIGN_DATA_INSPECTOR.md](../../DESIGN_DATA_INSPECTOR.md)
+  - **3D 质检与精修飞轮**: [docs/DESIGN_3D_INSPECTION_AND_REFINEMENT.md](../../DESIGN_3D_INSPECTION_AND_REFINEMENT.md)
+  - **递归自我提升 RSI 飞轮**: [docs/DESIGN_RSI_FLYWHEEL.md](../../DESIGN_RSI_FLYWHEEL.md)
+  - **3D 逆向反演 (RFC 0060)**: [docs/DESIGN_REAL_VIDEO_TO_3D_INVERSE_RENDERING.md](../../DESIGN_REAL_VIDEO_TO_3D_INVERSE_RENDERING.md)
+  - **局部解剖精修 (RFC 0061)**: [docs/DESIGN_LOCAL_REFINEMENT_AND_MULTI_MODEL_FUSION.md](../../DESIGN_LOCAL_REFINEMENT_AND_MULTI_MODEL_FUSION.md) · [docs/DESIGN_FORGEKIT_ANATOMICAL_REFINE_TOOLING.md](../../DESIGN_FORGEKIT_ANATOMICAL_REFINE_TOOLING.md)
+  - **可微闭环 (RFC 0062)**: [docs/DESIGN_INVERSE_RENDERING_CLOSED_LOOP.md](../../DESIGN_INVERSE_RENDERING_CLOSED_LOOP.md)
 - **关联生态规约**:
   - **RFC 0039**: 资产解耦、自洽作业闭包 (`JobBundle`) 与 DCC 连接器架构
   - **RFC 0043**: 全生态同场景多风格渲染架构与 `aether//style` `StyleProfile` SSOT（规划中；当前由 `synapse.style` 镜像维护 Schema）
@@ -50,7 +52,7 @@ stale_after: 2027-11-19T00:00:00Z
 ### 1.2 核心风险诊断：存在 4 项 P0 级架构越界与契约漂移
 在审查当前仓库（`README.md`、`python/synapse/*`、`data/scenarios/*`）及原 `RFC 0059` 草案时，发现若直接按原计划推进实现，将触发 **跨语言契约断裂、与 Go 调度层职责冲突、与 C++ 核心库重复造轮子、以及色彩/风格体系脱节** 四大系统性风险。
 
-本报告在 §2 确立 `synapse` 的严格生态边界，并在 §3 逐项列出 **10 项审计发现（4×P0 + 4×P1 + 2×P2）** 及其纠偏决议，作为 [IMPLEMENTATION_PLAN.md](IMPLEMENTATION_PLAN.md) 的架构前提。
+本报告在 §2 确立 `synapse` 的严格生态边界，并在 §3 逐项列出 **10 项审计发现（4×P0 + 4×P1 + 2×P2）** 及其纠偏决议，作为 [IMPLEMENTATION_PLAN.md](../../IMPLEMENTATION_PLAN.md) 的架构前提。
 
 ---
 
@@ -126,7 +128,7 @@ flowchart TD
 #### [P0-1] FGPP SSOT 双头分裂与现存代码静默契约漂移
 - **现状问题**：
   1. 在清理历史 `nexus` 引用时（提交 `194987c`），`synapse` 注释被改为 *"synapse is now the authoritative SSOT for the FGPP specification"*。但实际上根据 **RFC 0048**，原 `nexus//fgpp` 已正式迁入 Layer 0 **`aether/fgpp/include/aether/fgpp/fgpp_types.h`**，且已被 `caelum-core`（`fgpp_batch_session.cc`）、`fulgur` 与 `render-farm`（Go EXR 合成器）直接引用。Layer 0 C++ 绝不可能反向依赖 Layer 2 Python。
-  2. **代码已发生严重静默漂移**：对比 `aether/fgpp/fgpp_types.h`（及 `DESIGN-0044-01`）与当前 [`python/synapse/fgpp/frame.py`](../python/synapse/fgpp/frame.py)：
+  2. **代码已发生严重静默漂移**：对比 `aether/fgpp/fgpp_types.h`（及 `DESIGN-0044-01`）与当前 [`python/synapse/fgpp/frame.py`](../../../python/synapse/fgpp/frame.py)：
      - **EXR 通道命名不一致**：`aether::fgpp` 规定了严格的 7 个逻辑组（如 `CameraLinearDepth.Z`、`WorldNormal.XYZ`、`DirectRadiance.RGB`）及按 ASCII 字典序排列的 **15 个 OpenEXR 标量通道**（`BaseColor.B/G/R`, `CameraLinearDepth.Z`, `Cryptomatte.ID`, ... 共 `34 Bytes/pixel`）；而 `frame.py` 使用 Python 属性名（`depth`, `direct_radiance`）写入 `metadata.json` 的 `channels` 字段，且完全缺失 OpenEXR 读写实现。
      - **`metadata.json` Schema 与矩阵主序冲突**：`DESIGN-0044-01` 与 `aether::fgpp::CameraFrameMetadata` 规定顶层字段为 `schema_version: "fgpp.v1.0"`、`total_frames`、`resolution`、`z_near_meters`、`z_far_meters`、`anchor_interval_frames: 48` 及逐帧 `is_physical_anchor`、**列主序（Column-Major）** `view_matrix_col_major` / `proj_matrix_col_major`；而 `frame.py` 输出 `version: "1.0"`、`num_frames`，存的是 **行主序（Row-Major）** `view_matrix` / `world_matrix`，且无锚点帧标记——直接对接 `caelum-core` 或 `fulgur` 会导致相机旋转转置、平移丢失！
      - **缺失核心物理守卫函数**：未实现 `linear_to_log_normalized_depth`、白模粗糙度下限校验（角色顶点数 $\ge 1500$ 且含独立四肢）以及 `Cryptomatte.ID` 禁止线性滤波（`allow_spatial_filtering = False`）契约。
@@ -148,7 +150,7 @@ flowchart TD
   - 原 `RFC 0059` §5 规划在 Python 中实现几何重建、物理比值+残差去光照、多视角材质提取与运动蒸馏，而在拆出 `synapse` 时甚至遗漏了 `inverse` 与 `hitl` 目录。与此同时，（历史上）`vg-core` 与 `caelum-core`（已退役的 `computeDelightPrior` / `SubFrustumMaskBaker`）曾承载同类原生算子。
 - **纠偏与终态决议**：
   - 通过薄桥接层 `synapse.bridge`（`aether_bridge` / `caelum_bridge` / `fulgur_bridge` / `foundary_client`）统一委托 `@aether` / `fulgur` / `caelum-core` 原生能力与 `foundary` 容器服务（`TRELLIS` / `GVHMR` / `SAM2`），不再引用已退役的 `vg-core` 或 `caelum` 废弃算子。
-  - **永久留存白名单（`SYNAPSE-ONLY`）**：`render_core/rasterizer.py`（零 GPU 测试替身）、`recon/tracking.py`、`recon/multiview.py`、`recon/loop/texture_extractor.py`、`recon/gltf_splat.py`、`recon/usd_packager.py`、`render_core/{pyramid,morphology}.py` 以及 `adapters/`、`composite/`、`refine/`、`rsi/`、`training/`、`inspect/`、`bench/` 永久保留在 `synapse`（详见 [ARCHITECTURE.md](ARCHITECTURE.md#35-禁止迁出白名单synapse-only-architectural-allowlist--horizon-15-locked)）。
+  - **永久留存白名单（`SYNAPSE-ONLY`）**：`render_core/rasterizer.py`（零 GPU 测试替身）、`recon/tracking.py`、`recon/multiview.py`、`recon/loop/texture_extractor.py`、`recon/gltf_splat.py`、`recon/usd_packager.py`、`render_core/{pyramid,morphology}.py` 以及 `adapters/`、`composite/`、`refine/`、`rsi/`、`training/`、`inspect/`、`bench/` 永久保留在 `synapse`（详见 [ARCHITECTURE.md](../../ARCHITECTURE.md#35-禁止迁出白名单synapse-only-architectural-allowlist--horizon-15-locked)）。
   - 强制内置 **RFC 0044 §4.4 白模反投防呆门禁**：在 Track B（粗白模流）下，严禁直接将生成视频反投回粗糙白模 UV，必须先经过 `Gen3D` 高模生成 + 重拓扑步骤后才允许进入贴图烘焙。
 
 #### [P0-4] `synapse.style` 与生态 `StyleProfile`（RFC 0043）及 ACEScg 色彩空间（RFC 0058）脱节
@@ -183,13 +185,13 @@ flowchart TD
   - 标准连续镜头基准帧数统一调整为 **`97` 帧**（24fps 下约 4.04 秒，$\tau = 25$，完美对齐 `0 / 48 / 96` 三个物理锚点帧）或短镜头 **`49` 帧**（`0 / 48` 双端物理锚点）；离散多视角重建（如 `sparse_8view`）在 `Scenario` 中显式标记 `temporal_mode: "discrete_views"` 与 `temporal_mode: "continuous_clip"` 区分处理。
 
 #### [P1-7] 现存 `synapse.bench` 代码中的 4 处具体实现缺陷（已定位，列入 Phase M1 首要修复）
-1. **环绕轨迹首尾帧重合 Bug**（`bench/camera.py:114`，已迁至 [`render_core/camera.py`](../python/synapse/render_core/camera.py) 修复）：
+1. **环绕轨迹首尾帧重合 Bug**（`bench/camera.py:114`，已迁至 [`render_core/camera.py`](../../../python/synapse/render_core/camera.py) 修复）：
    `_generate_orbit` 使用 `t = i / max(num_frames - 1, 1)` 计算方位角。当 `azimuth_range_deg = 360.0` 时，第 `0` 帧（`0°`）与最后一帧（`360°`）相机位姿 **100% 重合**！这不仅导致 `t1_rigid_sphere_sparse.json`（`num_frames=8`）实际只有 **7 个独立视角**（间隔 `51.4°` 而非 `conditions.py` 定义的 8 视角间隔 `45°`），还导致循环视频在接缝处停顿 1 帧。满圈 `360°` 应默认 `endpoint=False`（`t = i / num_frames`），部分圆弧（`< 360°`）才使用 `endpoint=True`。
-2. **天顶/天底奇异矩阵崩溃 Bug**（`bench/camera.py:50`，现位于 [`render_core/camera.py`](../python/synapse/render_core/camera.py)）：
+2. **天顶/天底奇异矩阵崩溃 Bug**（`bench/camera.py:50`，现位于 [`render_core/camera.py`](../../../python/synapse/render_core/camera.py)）：
    `_look_at` 中固定 `up = [0, 1, 0]`，当 `_generate_arc` 仰角达到 `±90°` 时，`forward` 与 `up` 共线，`np.cross(forward, up)` 退化为零向量，随后 `bench/camera.py:73` 的 `np.linalg.inv(view)` 直接抛出 `LinAlgError: Singular matrix`。需引入共线检测与备用正交 `up` 轴（如 `[0, 0, 1]` 或局部切向连续标架）。
-3. **渲染条件因子与轨迹生成器断联 Bug**（`bench/camera.py:308-314`，现位于 [`render_core/camera.py`](../python/synapse/render_core/camera.py)）：
+3. **渲染条件因子与轨迹生成器断联 Bug**（`bench/camera.py:308-314`，现位于 [`render_core/camera.py`](../../../python/synapse/render_core/camera.py)）：
    `generate_cameras(scenario)` 完全忽略了 `scenario.conditions`！在场景 JSON 中配置 `{"F01_viewpoint": "L3", "F08_scale": "L2", "F09_dof": "L3"}` 不会改变生成的相机帧数、距离倍率（`camera_distance_multiplier`）或景深光圈（`aperture`），且 `Scenario.from_dict` 未校验非法因子键名。
-4. **非 Editable 安装时场景目录寻址失效 Bug**（[`scenario.py:168-171`](../python/synapse/bench/scenario.py#L168-L171)）：
+4. **非 Editable 安装时场景目录寻址失效 Bug**（[`scenario.py:168-171`](../../../python/synapse/bench/scenario.py#L168-L171)）：
    `_scenarios_dir()` 通过 `Path(__file__).resolve().parent.parent.parent.parent / "data" / "scenarios"` 硬编码回溯源码仓库根目录。一旦在 `foundary` 容器中通过 `pip install .`（wheel 包）安装，`data/scenarios` 既未被打包进 wheel，路径也会指飞到 `/usr/local/lib/data/scenarios`，导致 `list_scenarios()` 静默返回空列表 `[]`！必须迁移至包内资源 + `importlib.resources` 并开启严格存在性断言。
 
 #### [P1-8] 角色白模粗糙度下限（Coarseness Floor）数据集与门禁缺失
@@ -287,7 +289,7 @@ synapse/
 
 ## 5. Synapse 2.0 系统设计增强与工业级鲁棒性演进
 
-为确保从原型研发向工业级生产环境平稳演进，针对长视频时序生成、极端拓扑形变、显存 OOM 弹性容错与跨语言黄金守卫等深水区挑战，全系统正式确立 **[docs/DESIGN_SYSTEM_ENHANCEMENT.md](DESIGN_SYSTEM_ENHANCEMENT.md)** 作为架构级增强规范：
+为确保从原型研发向工业级生产环境平稳演进，针对长视频时序生成、极端拓扑形变、显存 OOM 弹性容错与跨语言黄金守卫等深水区挑战，全系统正式确立 **[docs/DESIGN_SYSTEM_ENHANCEMENT.md](../../DESIGN_SYSTEM_ENHANCEMENT.md)** 作为架构级增强规范：
 
 1. **长镜头因果流式切片 (`Causal Latent Streaming`)**：以 $W=97$ 因果滑动窗口、$S=64$ 步长与 $\Delta=33$ 帧因果重叠带打破显存限制，采用 Sigmoid 因果退火实现长视频无缝融合；
 2. **拓扑突变检测与自适应重锚定 (`Topological Discontinuity Protection`)**：通过几何-光学梯度突变指数 $\kappa_{\text{frame}}$ 实时检测网格剧烈变形与遮挡，动态插入物理强锚点并重置光流累积，彻底消除局部伪影；
@@ -300,7 +302,7 @@ synapse/
 
 ## 6. 行业成熟流水线对比、核心差距与当前范围内的代偿性架构设计
 
-对标 Wonder Studio、Unreal Engine 5、Runway Gen-3 与 TRELLIS 等行业成熟生产体系，本系统客观剖析六大核心差距（底模先验、几何度量控制、双向往返闭环误差累积、DCC 视口交互、工业抗压覆盖、基础代码成熟度），并正式确立 **[docs/DESIGN_INDUSTRY_GAP_AND_COMPENSATION.md](DESIGN_INDUSTRY_GAP_AND_COMPENSATION.md)** 作为当前工程范围内的代偿性架构设计基线：
+对标 Wonder Studio、Unreal Engine 5、Runway Gen-3 与 TRELLIS 等行业成熟生产体系，本系统客观剖析六大核心差距（底模先验、几何度量控制、双向往返闭环误差累积、DCC 视口交互、工业抗压覆盖、基础代码成熟度），并正式确立 **[docs/DESIGN_INDUSTRY_GAP_AND_COMPENSATION.md](../../DESIGN_INDUSTRY_GAP_AND_COMPENSATION.md)** 作为当前工程范围内的代偿性架构设计基线：
 
 1. **合成数据反哺飞轮 (`Synthetic Data Loop`)**：以 `fulgur` 毫秒级 15 通道 FGPP 生成无穷成对数据，通过 5 维解耦 LoRA 定向提升开源 DiT 的几何服从度，绕开通用千万卡底模军备竞赛；
 2. **48 帧物理强锚点与因果光流积分 (`Physical Anchors & Latent Flow Warping`)**：以 48 帧硬性重置截断误差累积，以 $W=97, S=64, \Delta=33$ 因果滑动窗口突破时间限制；
@@ -316,9 +318,9 @@ synapse/
 针对多篇专项设计与重构演进过程中产生的跨文档契约对齐与架构硬化问题，全仓通过以下四层治理体系完成架构收口与原子化排期：
 
 - **全域设计审查与契约对齐总纲**：**[docs/DESIGN_REVIEW_AND_ALIGNMENT.md](DESIGN_REVIEW_AND_ALIGNMENT.md)**（识别并解决 `RV-01` ~ `RV-17` 共 17 项关键架构决议，锁定唯一目录树、双入口 CLI 语法、`JobBundleWorker` 契约与三级分级评测门禁）。
-- **重构后全库架构与技术债务深度审计报告**：**[docs/audits/AUDIT-POST-REFACTOR-2026-11.md](archive/audits/AUDIT-POST-REFACTOR-2026-11.md)**（针对 Horizon 1–3 全量代码基线的多维 AST 静态审计与技术债务诊断）。
-- **全景三十二阶段 129-PR 实施总计划 (`v3.6` ✅ Sealed)**：**[docs/IMPLEMENTATION_PLAN.md](IMPLEMENTATION_PLAN.md)** 与 `docs/plans/` 下的 11 份精细化子计划（覆盖 `M1`–`M32`，共 `129` 个可独立合入的原子 PR，Horizon 1–8 全部完成）。
-- **重构后解耦与工程硬化子计划**：**[docs/plans/PLAN-M13-M16-POST-REFACTOR-REMEDIATION.md](archive/plans/PLAN-M13-M16-POST-REFACTOR-REMEDIATION.md)**（覆盖 M13–M16 共 14 个原子 PR，全面落实防静默失败清零、包级 DAG 解耦、原生多边形算子修复与严苛 CI 门禁）。
+- **重构后全库架构与技术债务深度审计报告**：**[docs/audits/AUDIT-POST-REFACTOR-2026-11.md](AUDIT-POST-REFACTOR-2026-11.md)**（针对 Horizon 1–3 全量代码基线的多维 AST 静态审计与技术债务诊断）。
+- **全景三十二阶段 129-PR 实施总计划 (`v3.6` ✅ Sealed)**：**[docs/IMPLEMENTATION_PLAN.md](../../IMPLEMENTATION_PLAN.md)** 与 `docs/plans/` 下的 11 份精细化子计划（覆盖 `M1`–`M32`，共 `129` 个可独立合入的原子 PR，Horizon 1–8 全部完成）。
+- **重构后解耦与工程硬化子计划**：**[docs/plans/PLAN-M13-M16-POST-REFACTOR-REMEDIATION.md](../plans/PLAN-M13-M16-POST-REFACTOR-REMEDIATION.md)**（覆盖 M13–M16 共 14 个原子 PR，全面落实防静默失败清零、包级 DAG 解耦、原生多边形算子修复与严苛 CI 门禁）。
 
 ---
 
@@ -328,8 +330,8 @@ synapse/
 
 | 仓内专项规约 | 规约文档文件名 | 权威状态 | 核心规约职责与生态标准承接 |
 |---|---|---|---|
-| `SYN-RFC-0060` | [SYN-RFC-0060-REAL-VIDEO-TO-3D-DIGITAL-TWIN.md](SYN-RFC-0060-REAL-VIDEO-TO-3D-DIGITAL-TWIN.md) | Accepted | 真实视频逆向 3D 动态数字孪生与联合反演架构规范（承接 RFC 0044 §4.1/§4.4 反投防呆与 3D 重建） |
-| `SYN-RFC-0061` | [SYN-RFC-0061-LOCAL-REFINEMENT-AND-MULTI-MODEL-FUSION.md](SYN-RFC-0061-LOCAL-REFINEMENT-AND-MULTI-MODEL-FUSION.md) | Accepted | 局部解剖智能修正、多模型协同融合与手术刀逆向缝合规范（承接 RFC 0044 §4.2 局部精修与 ForgeKit） |
-| `SYN-RFC-0062` | [SYN-RFC-0062-INVERSE-RENDERING-AND-3D-NEURAL-CLOSED-LOOP.md](SYN-RFC-0062-INVERSE-RENDERING-AND-3D-NEURAL-CLOSED-LOOP.md) | Accepted | 3D 动画引导生成、可微逆向渲染与局部修补双向闭环设计规范（承接 RFC 0039 容器作业与 RFC 0044 闭环） |
-| `SYN-RFC-0063` | [SYN-RFC-0063-TESTING-CORRECTNESS-AND-BENCHMARKS.md](SYN-RFC-0063-TESTING-CORRECTNESS-AND-BENCHMARKS.md) | Accepted (v1.1) | 质量保障、测试验证机制与行业横向评测基准规范（承接 Horizon-5 落地与 4 轨道行业评测） |
+| `SYN-RFC-0060` | [SYN-RFC-0060-REAL-VIDEO-TO-3D-DIGITAL-TWIN.md](../../SYN-RFC-0060-REAL-VIDEO-TO-3D-DIGITAL-TWIN.md) | Accepted | 真实视频逆向 3D 动态数字孪生与联合反演架构规范（承接 RFC 0044 §4.1/§4.4 反投防呆与 3D 重建） |
+| `SYN-RFC-0061` | [SYN-RFC-0061-LOCAL-REFINEMENT-AND-MULTI-MODEL-FUSION.md](../../SYN-RFC-0061-LOCAL-REFINEMENT-AND-MULTI-MODEL-FUSION.md) | Accepted | 局部解剖智能修正、多模型协同融合与手术刀逆向缝合规范（承接 RFC 0044 §4.2 局部精修与 ForgeKit） |
+| `SYN-RFC-0062` | [SYN-RFC-0062-INVERSE-RENDERING-AND-3D-NEURAL-CLOSED-LOOP.md](../../SYN-RFC-0062-INVERSE-RENDERING-AND-3D-NEURAL-CLOSED-LOOP.md) | Accepted | 3D 动画引导生成、可微逆向渲染与局部修补双向闭环设计规范（承接 RFC 0039 容器作业与 RFC 0044 闭环） |
+| `SYN-RFC-0063` | [SYN-RFC-0063-TESTING-CORRECTNESS-AND-BENCHMARKS.md](../../SYN-RFC-0063-TESTING-CORRECTNESS-AND-BENCHMARKS.md) | Accepted (v1.1) | 质量保障、测试验证机制与行业横向评测基准规范（承接 Horizon-5 落地与 4 轨道行业评测） |
 

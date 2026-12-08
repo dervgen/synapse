@@ -1,27 +1,30 @@
 ---
-type: Guide
+type: Implementation
 title: "Synapse 全景可落地工程实施总计划 (Master Actionable Implementation Plan)"
-tags: [synapse]
+description: "Synapse 从 M1 基础底座至 v7.0.1（M71–M73）及 Post-v7.0.1 阶段（M74–M87、ReconBench-v1、FaceTexBench-v2、MotionBench 与高定/多品类重建）的全景工程实施总台账。"
+tags: [synapse, plan, roadmap]
 status: active
+last_revised: "2026-12-08"
 stale_after: 2027-11-19T00:00:00Z
 ---
 # Synapse 全景可落地工程实施总计划 (Master Actionable Implementation Plan)
 
-- **计划版本**: `v7.0.1`（全量统合 **M1–M70** 已封板里程碑 + **M71–M73 Post-v7.0.0 全仓技术债治理收口**）
-- **修订日期**: 2026-12-01
-- **操作模型标识**: `[gemini4]` / `[gemini3.8]` / `[opus4.6]` / `[gemini4-hydrogen]`
-- **发布状态**: ✅ **`Release v7.0.0` 已全量封板并完成 `PLAN-M71-M73` 12 项全仓技术债治理收口 (`PR #295 ~ #299`, `#301`)**
-- **前置架构审查与跨文档对齐决议**:
-  - **[docs/DESIGN_REVIEW_AND_ALIGNMENT.md](DESIGN_REVIEW_AND_ALIGNMENT.md)**（跨文档冲突纠偏 `RV-01~RV-17`、权威目录树、统一 CLI 语法树、三级门禁阈值表）
-  - **[docs/AUDIT_AND_ARCHITECTURE.md](AUDIT_AND_ARCHITECTURE.md)**（五条绝对负向红线 `NG-1~NG-5` 与跨仓边界定界）
-  - **[docs/audits/AUDIT-POST-REFACTOR-2026-11.md](archive/audits/AUDIT-POST-REFACTOR-2026-11.md)**（Horizon 1–3 大规模重构后全库架构、工程实现与技术债务深度审计报告）
-  - **[docs/audits/AUDIT-RFC0063-AND-CODEBASE-2026-11.md](archive/audits/AUDIT-RFC0063-AND-CODEBASE-2026-11.md)**（`RFC-0063` 深度评审、Colab/L-Asset 断裂定位与 `PR-44~57` 实态审计报告）
-  - **[docs/audits/AUDIT-POST-HORIZON5-2026-11.md](archive/audits/AUDIT-POST-HORIZON5-2026-11.md)**（`e37bfa6` Horizon-5 收官后全库深度复审、宣称 vs 实态核验与 `10×P0 + 10×P1 + 5×P2 + 2×P3` 缺陷台账）
-  - **[docs/audits/AUDIT-POST-HORIZON6-2026-11.md](archive/audits/AUDIT-POST-HORIZON6-2026-11.md)**（`46b3bda` Horizon-6 合入后全库五切片审计与 `ubuntu24` 十项实测、`12×P0 + 16×P1 + 10×P2 + 4×P3 = 42` 项缺陷台账，综合评分 `60/100`）
-  - **[docs/audits/AUDIT-POST-HORIZON7-2026-11.md](archive/audits/AUDIT-POST-HORIZON7-2026-11.md)**（`cf2a49f` Horizon-7 合入后全库五切片逐行审计、跨仓 `JobBundle`/`aether` 核验与 `ubuntu24` 十项门禁真值复核，`14×P0 + 18×P1 + 12×P2 + 5×P3 = 49` 项缺陷台账，综合评分 `68/100`）
-  - **[docs/audits/AUDIT-POST-HORIZON8-AND-HOLISTIC-REVIEW-2026-11.md](archive/audits/AUDIT-POST-HORIZON8-AND-HOLISTIC-REVIEW-2026-11.md)**（`df93ac7` Horizon-8 后全库整体审查、七大战略级整体改进支柱、12 项反作弊硬门禁实测复核与 `18×P0 + 24×P1 + 12×P2 + 4×P3 = 58` 项缺陷台账，综合评分 `67/100`）
-  - **[docs/audits/AUDIT-POST-HORIZON9-2026-11.md](archive/audits/AUDIT-POST-HORIZON9-2026-11.md)**（`5c6e3e6` `v4.0.0` + `RFC-0071` 合流后全库五切片深度审计、远端 Actions 与 `ubuntu24` 14 项反作弊硬门禁实测真值复核及 `22×P0 + 18×P1 + 16×P2 = 56` 项缺陷台账，综合评分 `61/100`）
-  - **[docs/audits/REVIEW-POST-HORIZON10-2026-11.md](archive/audits/REVIEW-POST-HORIZON10-2026-11.md)**（`6d50c17` `v4.1.0` Horizon-10 封板复审报告：14 门禁全绿、综合健康度 `≥95/100` 及 Post-H10 5 项战略行动建议）
+- **计划版本**: `v7.1.0`（全量统合 **M1–M73** 基线 + **M74–M87** `ReconBench-v1` / `FaceTexRecon-v1` / `MotionBench-v1.1` / `RFC 0116 & 0120` / 多品类重建演进）
+- **修订日期**: 2026-12-08
+- **操作模型标识**: `[gemini4]` / `[gemini3.8]` / `[opus4.6]` / `[gemini4-hydrogen]` / `[gpt-5.2]`
+- **发布状态**: ✅ **`Release v7.1.0` 与多品类重建 (`PR #404`) 已封板合入 `main`**（全量 2,422+ 测试用例 / 50 套 `Synapse-Bench` 场景 / 28 个注册 Stage）
+- **现行权威总纲与前置历史审计（审计原文已归档至 `docs/archive/audits/`）**:
+  - **[ARCHITECTURE.md](../ARCHITECTURE.md)** & **[WIRE_CONTRACTS.md](WIRE_CONTRACTS.md)**（现行活文档 SSOT：五条负向红线、权威目录树、28 个 Stage、三级门禁与 ACEScg $C^1$ 二次双射软肩）
+  - **[archive/audits/DESIGN_REVIEW_AND_ALIGNMENT.md](archive/audits/DESIGN_REVIEW_AND_ALIGNMENT.md)**（历史跨文档冲突纠偏 `RV-01~RV-17`，已由根目录 `ARCHITECTURE.md` 吸收替代）
+  - **[archive/audits/AUDIT_AND_ARCHITECTURE.md](archive/audits/AUDIT_AND_ARCHITECTURE.md)**（早期整体审查与跨仓边界定界，已归档）
+  - **[archive/audits/AUDIT-POST-REFACTOR-2026-11.md](archive/audits/AUDIT-POST-REFACTOR-2026-11.md)**（Horizon 1–3 大规模重构后全库架构、工程实现与技术债务深度审计报告）
+  - **[archive/audits/AUDIT-RFC0063-AND-CODEBASE-2026-11.md](archive/audits/AUDIT-RFC0063-AND-CODEBASE-2026-11.md)**（`RFC-0063` 深度评审、Colab/L-Asset 断裂定位与 `PR-44~57` 实态审计报告）
+  - **[archive/audits/AUDIT-POST-HORIZON5-2026-11.md](archive/audits/AUDIT-POST-HORIZON5-2026-11.md)**（`e37bfa6` Horizon-5 收官后全库深度复审、宣称 vs 实态核验与 `10×P0 + 10×P1 + 5×P2 + 2×P3` 缺陷台账）
+  - **[archive/audits/AUDIT-POST-HORIZON6-2026-11.md](archive/audits/AUDIT-POST-HORIZON6-2026-11.md)**（`46b3bda` Horizon-6 合入后全库五切片审计与 `ubuntu24` 十项实测、`12×P0 + 16×P1 + 10×P2 + 4×P3 = 42` 项缺陷台账，综合评分 `60/100`）
+  - **[archive/audits/AUDIT-POST-HORIZON7-2026-11.md](archive/audits/AUDIT-POST-HORIZON7-2026-11.md)**（`cf2a49f` Horizon-7 合入后全库五切片逐行审计、跨仓 `JobBundle`/`aether` 核验与 `ubuntu24` 十项门禁真值复核，`14×P0 + 18×P1 + 12×P2 + 5×P3 = 49` 项缺陷台账，综合评分 `68/100`）
+  - **[archive/audits/AUDIT-POST-HORIZON8-AND-HOLISTIC-REVIEW-2026-11.md](archive/audits/AUDIT-POST-HORIZON8-AND-HOLISTIC-REVIEW-2026-11.md)**（`df93ac7` Horizon-8 后全库整体审查、七大战略级整体改进支柱、12 项反作弊硬门禁实测复核与 `18×P0 + 24×P1 + 12×P2 + 4×P3 = 58` 项缺陷台账，综合评分 `67/100`）
+  - **[archive/audits/AUDIT-POST-HORIZON9-2026-11.md](archive/audits/AUDIT-POST-HORIZON9-2026-11.md)**（`5c6e3e6` `v4.0.0` + `RFC-0071` 合流后全库五切片深度审计、远端 Actions 与 `ubuntu24` 14 项反作弊硬门禁实测真值复核及 `22×P0 + 18×P1 + 16×P2 = 56` 项缺陷台账，综合评分 `61/100`）
+  - **[archive/audits/REVIEW-POST-HORIZON10-2026-11.md](archive/audits/REVIEW-POST-HORIZON10-2026-11.md)**（`6d50c17` `v4.1.0` Horizon-10 封板复审报告：14 门禁全绿、综合健康度 `≥95/100` 及 Post-H10 5 项战略行动建议）
 - **细分可执行子计划导航（Subdivided Actionable Sub-Plans）**:
   1. ↳ **[PLAN-M1-M2](archive/plans/PLAN-M1-M2-FOUNDATION-AND-ADAPTERS.md)**：地基清零、`@aether//fgpp` 线格式闭环、CLI 基座与双轨视频生成适配器（`PR-01` ~ `PR-08` ✅）
   2. ↳ **[PLAN-M3-M4](archive/plans/PLAN-M3-M4-STYLE-COMPOSITE-AND-BENCH.md)**：软肩 ACEScg 风格对齐、`3D ∪ SAM2` 手术刀合成、`vg-core` 桥接、`JobBundleWorker` 与 30 场景基准（`PR-09` ~ `PR-15` ✅）
@@ -43,16 +46,22 @@ stale_after: 2027-11-19T00:00:00Z
   18. ↳ **[PLAN-M53-M60 (Horizon 14 · 9 大行业前沿集成与 v6.0.0 演进)](archive/plans/PLAN-M53-M60-HORIZON14-INDUSTRY-INTEGRATION.md)**：落地 `Wan2.1-VACE` / `FLF2V` (`synapse#229`)、`NVIDIA DiffusionRenderer` 双轨逆渲染与 8 光照增强 (`synapse#231`, `synapse#238`)、`TRELLIS.2` O-Voxel + `TopologyPolicy` (`synapse#232`, `synapse#238`)、`SAM 2.1` 视频分割与 LoRA 空域门控 (`synapse#235`, `synapse#238`)、`Spatia` 3D 空间记忆 (`synapse#236`, `synapse#237`)、`Mask-Aware LoRA` / `4-bit NF4 QLoRA` / `FrameBucketSampler` 自动调优 (`synapse#239`, `synapse#241`)、`KHR_gaussian_splatting` glTF 2.0 (`.glb`/SPZ) 与 `.ply` 双向转换 (`synapse#240`) 及 `50` 场景 `Synapse-Bench` 封板 `v6.0.0`（`M53–M60` ✅ 已完成，`Release v6.0.0` 封板）
   19. ↳ **[PLAN-M61-M63 (Horizon 15 · 跨仓能力复用、上游下沉与去重落地 `v2.0`)](archive/plans/PLAN-M61-M63-UPSTREAM-REUSE-AND-DEDUPLICATION.md)**：Layer-0 直连 `aether_metrics`（FLIP/Tiled PSNR/Heatmap/HDR-ACES1.3/Tonemap）与 `aether_geo`（`@aether//render_math` L2 SH、`meshoptimizer` QEM + 顶点紧缩、`@aether//io` 网格加载、Cryptomatte MD5）；打通 `caelum` `FGPPBatchSession` + `fgpp.v1`↔`v1.0` 全链兼容（严禁 `MaterialId` 错映）与可选 MC 诊断/OCIO 桥；落地 `fulgur` `DifferentiableRasterResidualPass`（消灭 `import fulgur_slang`）、`R32_UINT` 无损回读/`FgppPackager` C-ABI、`GaussianSplatPass::setGaussians` 256B 打包器（`(w,x,y,z)→(x,y,z,w)` + 通道优先 SH）及无头 AOV 桥（强拒 `Backend.NULL`），并固化 `SYNAPSE-ONLY` 保留清单与 6 项反作弊门禁 `G-RU1 ~ G-RU6`（`M61–M63` ✅ `10/10` 合入 + `M64` `PR-RU11..RU14` 闭环加固，正式封板 **`Release v6.1.0`**）
   20. ↳ **[PLAN-M65-M70 (Horizon 16 · `SYN-RFC-0070` RL 增强 3D 模型 LoRA 训练与数据飞轮)](archive/plans/PLAN-M65-M70-RL-AUGMENTED-LORA-TRAINING.md)**：承接 [`SYN-RFC-0070`](SYN-RFC-0070-RL-AUGMENTED-LORA-TRAINING.md) 与 [`DESIGN_RL_AUGMENTED_LORA_TRAINING.md`](DESIGN_RL_AUGMENTED_LORA_TRAINING.md) (`v2.0`)，落地 Track 1 离线局部偏好（掩码内加权 `M-DPO`、双轨 `VaceAdapter` `LocalDPO`、`DenseDPO` 时序分层与成对 WebDataset 分片）、Track 2 在线探索（锁定 `t: 0→1` `Flow-GRPO` 三阶段执行核、去噪步裁剪与带迟滞/冷却 `SelfPacedRewardScheduler`）、Track 3 四层复合奖励（Layer-0 词典序硬屏障、`EnsembleJevCritic` Hi3DEval、`synapse.physics` Tier-2 ZMP/BVH Oracle + 可选 `[physics]` MuJoCo）、4 信号 `RewardHackingDetector`（`ExitCode 60/61/62`）、基于 `AssetRegistry` 的 6 大外部 3D 语料流式训练与 `E7` 双端闭环（`M65–M70` · Waves 58–63 · `PR-RL01 ~ PR-RL16` ✅ 已全量交付并封板 **`Release v7.0.0`**）
-  21. ↳ **[PLAN-M71-M73 (Post-v7.0.0 · 全仓技术债务审计与治理收口)](plans/PLAN-M71-M73-TECH-DEBT-CLOSURE.md)**：完成 `v7.0.0` 审计识别的 12 项系统性技术债务清理（`P0-01 ~ P2-04`，`PR #295 ~ #299`, `#301`）：补全 `FlowGRPOTrainer` 默认候选路径与全 16 刚体 `MuJoCo` 评估、移除 `data-inspector` OS 原始头并拆分 C++/Python 单体文件（均 `<= 722 LOC`）、收敛精修与 GRPO 作业共享管道、下线 `v7.0.0` 日落垫片、解除 `/var/cache/bazel` 硬编码并升级 CI `mypy` 下限至 `300+`（实测 `326` 源文件全绿）、归档 7 份已完成计划（✅ 已完成并完成全量单项与整体实测核验）
-- **专项聚焦与规范索引（Focused Plans & Horizon-3 RFCs）**:
-  - ↳ **[PLAN-ALGO-TRAINING-DATA-PIPELINE](PLAN-ALGO-TRAINING-DATA-PIPELINE.md)** (`v2.0`)：算法核心、LoRA 训练与数据流水线三战役攻坚计划（`D1/D4/A1/T1` 收编入 `M12 PR-41~43`）
+  21. ↳ **[PLAN-M71-M73 (Post-v7.0.0 · 全仓技术债务审计与治理收口)](archive/plans/PLAN-M71-M73-TECH-DEBT-CLOSURE.md)**：完成 `v7.0.0` 审计识别的 12 项系统性技术债务清理（`P0-01 ~ P2-04`，`PR #295 ~ #299`, `#301`）：补全 `FlowGRPOTrainer` 默认候选路径与全 16 刚体 `MuJoCo` 评估、移除 `data-inspector` OS 原始头并拆分 C++/Python 单体文件（均 `<= 722 LOC`）、收敛精修与 GRPO 作业共享管道、下线 `v7.0.0` 日落垫片、解除 `/var/cache/bazel` 硬编码并升级 CI `mypy` 下限至 `300+`（实测 `326` 源文件全绿）、归档 7 份已完成计划（✅ 已完成并完成全量单项与整体实测核验）
+  22. ↳ **[PLAN-M74-M76 (`v7.0.1` + Post-RFC0106 安全加固、真模型收口与架构债务治理)](archive/plans/PLAN-M74-M76-ARCHITECTURE-AND-DEBT-CLOSURE.md)**：3 波次安全加固、同仓 GPU 推理侧车 `python/dervgen_serving/` (`v0.2.0`) `VRAMBudgetManager` 接线、`strict_real_3d=True` Fail-Closed 门禁、QLoRA 实训器、ComposableHuman 与 Stage 对齐（✅ 已完成）
+  23. ↳ **[PLAN-M77-M81 (`SYN-RFC-0071` ReconBench-v1 白模多视角 3D 重建评测基准)](archive/plans/PLAN-M77-M81-RECON-BENCH-V1.md)** + **[PLAN-M87 (`ReconBench-v1.2` 全链路加固)](archive/plans/PLAN-M87-RECON-BENCH-HARDENING.md)**：落地 24 资产 6 梯度商业真值集、双向 `Sim(3)` 对齐核、两代 8 模型 A100/L4 384 组实卡校准榜与 HTML/360° 视频仪表盘（✅ 已完成）
+  24. ↳ **[PLAN-M82-M86 (`SYN-RFC-0072` FaceTexRecon-v1 人脸 PBR 贴图重建)](archive/plans/PLAN-M82-M86-FACIAL-TEXTURE-RECONSTRUCTION.md)** + **[PLAN-FACE-TEX-BENCH-V2 (`FaceTexBench-v2` 评估升级)](archive/plans/PLAN-FACE-TEX-BENCH-V2.md)**：落地 10+1 通道 OpenPBR 皮肤重光贴图与 ARKit52 动态皱纹管线，以及 Track A 20 例 + Track B 8 例二维消融与 `FaceJevCritic` 双轨评测基准（✅ 已完成）
+  25. ↳ **[PLAN-MOTION-MATRIX-BENCHMARK-V2 (`MotionBench-v1.1 / v2` 动作矩阵改进)](archive/plans/PLAN-MOTION-MATRIX-BENCHMARK-V2.md)**：升级 `SO(3)/SE(3)` 动作矩阵指标并接入 EMDB/AIST++/AMASS/BEDLAM/3DPW 标准化套件（✅ 已完成）
+  26. ↳ **扩展中前沿域**：[SYN-RFC-0073 高定英雄资产 (`synapse.couture` / `couture-synth`)](SYN-RFC-0073-HAUTE-COUTURE-HERO-ASSET-SYNTHESIS.md)（基线 `PR #402` 已合入）· [多品类 3D 重建架构 (`recon/domains/`)](DESIGN_DOMAIN_AWARE_3D_RECONSTRUCTION_PIPELINE.md) · [SYN-RFC-0074 毛发重建](SYN-RFC-0074-HAIR-GROOM-RECONSTRUCTION.md)
+- **专项聚焦与规范索引（Focused Plans & Domain RFCs）**:
+  - ↳ **[PLAN-ALGO-TRAINING-DATA-PIPELINE (归档)](archive/plans/PLAN-ALGO-TRAINING-DATA-PIPELINE.md)** (`v2.0`)：早期三战役攻坚计划（`D1/D4/A1/T1` 已收编入 `M12 PR-41~43`）
   - ↳ **[PLAN-REVIEW-PR17-PR18 (归档)](archive/PLAN-REVIEW-PR17-PR18.md)**：PR #17 与 PR #18 联合评审与改进计划（✅ 已归档）
-  - ↳ **[PLAN-3D-ROUNDTRIP-VERIFICATION](archive/plans/PLAN-3D-ROUNDTRIP-RECONSTRUCTION-VERIFICATION.md)** (`v1.1`)：3D 多视角生成与逆向重建 `>= 3.0x` 差分验证计划（绑定 `M9 PR-30~31`）
+  - ↳ **[PLAN-3D-ROUNDTRIP-VERIFICATION (归档)](archive/plans/PLAN-3D-ROUNDTRIP-RECONSTRUCTION-VERIFICATION.md)** (`v1.1`)：3D 多视角生成与逆向重建 `>= 3.0x` 差分验证计划（绑定 `M9 PR-30~31`）
   - ↳ **[SYN-RFC-0060](SYN-RFC-0060-REAL-VIDEO-TO-3D-DIGITAL-TWIN.md)** · **[DESIGN (SYN-RFC-0060)](DESIGN_REAL_VIDEO_TO_3D_INVERSE_RENDERING.md)**：真实视频逆向 3D 动态数字孪生 (`M9`)
   - ↳ **[SYN-RFC-0061](SYN-RFC-0061-LOCAL-REFINEMENT-AND-MULTI-MODEL-FUSION.md)** · **[DESIGN (SYN-RFC-0061)](DESIGN_LOCAL_REFINEMENT_AND_MULTI_MODEL_FUSION.md)** · **[ForgeKit Tooling](DESIGN_FORGEKIT_ANATOMICAL_REFINE_TOOLING.md)**：局部解剖修正与手术刀缝合 (`M10`)
   - ↳ **[SYN-RFC-0062](SYN-RFC-0062-INVERSE-RENDERING-AND-3D-NEURAL-CLOSED-LOOP.md)** · **[DESIGN (SYN-RFC-0062)](DESIGN_INVERSE_RENDERING_CLOSED_LOOP.md)**：3D 引导生成与可微逆向双向闭环 (`M11`)
   - ↳ **[SYN-RFC-0063](SYN-RFC-0063-TESTING-CORRECTNESS-AND-BENCHMARKS.md)** · **[DESIGN (Gap & Benchmarks)](DESIGN_INDUSTRY_GAP_AND_COMPENSATION.md)** · **[PLAN-M17-M20](archive/plans/PLAN-M17-M20-QUALITY-GOVERNANCE-AND-BENCHMARK-LANDING.md)**：质量保障、5 层测试金字塔与 4 轨道横向评测基准 (`M17–M20`)
   - ↳ **[SYN-RFC-0070](SYN-RFC-0070-RL-AUGMENTED-LORA-TRAINING.md)** · **[DESIGN (SYN-RFC-0070 v2.0)](DESIGN_RL_AUGMENTED_LORA_TRAINING.md)** · **[PLAN-M65-M70](archive/plans/PLAN-M65-M70-RL-AUGMENTED-LORA-TRAINING.md)**：RL 增强 3D 模型 LoRA 训练与数据收集飞轮 (`M65–M70`, ✅ `Release v7.0.0` 已封板)
+  - ↳ **[SYN-RFC-0071](SYN-RFC-0071-3D-MODEL-RECONSTRUCTION-BENCHMARK.md)** · **[SYN-RFC-0072](SYN-RFC-0072-FACIAL-PBR-TEXTURE-RECONSTRUCTION.md)** · **[SYN-RFC-0073](SYN-RFC-0073-HAUTE-COUTURE-HERO-ASSET-SYNTHESIS.md)** · **[SYN-RFC-0074](SYN-RFC-0074-HAIR-GROOM-RECONSTRUCTION.md)**：3D 重建基准、人脸 PBR 贴图、高定资产与毛发重建专题规范
 
 ---
 
@@ -789,7 +798,7 @@ flowchart LR
 | **`PR-188 ~ PR-192` + `#185–#188`** | M44 | 无旋转视差 6-DoF + QEM Link Condition、精确 DST-I Poisson 融合、激活全 30 场景、4-Tab `Data Inspector`、15× QEM & 13.5× EXR 读提速、LF 行尾规范与 16 项硬门禁封板 **`v4.2.0`** | PR-187 | ✅ 已合入 (`v4.2.0`) |
 | **`GH #189`** | Post-H11 | 在 `recon/geometry.py` 落地 `compute_euler_characteristic`、`count_non_manifold_edges`、`compute_uv_area_distortion_ratio`、`compute_seam_discontinuity_deg`、`compute_texel_density_variance` 并接入 `model_evaluator.py`（其余缺陷加固见 `PR-203`） | `v4.2.0` | ✅ 已合入 (`45b8461`) |
 
-### 4.12 Horizon 12：`PLAN-0100 Wave 4` 跨 RFC 视频逆向数字孪生与 3DGS 压缩（M45–M48，共 10 PRs，详见 [PLAN-M45-M48](archive/plans/PLAN-M45-M48-PLAN0100-WAVE4-INVERSE-TWIN-AND-3DGS.md)） 📋 规划就绪
+### 4.12 Horizon 12：`PLAN-0100 Wave 4` 跨 RFC 视频逆向数字孪生与 3DGS 压缩（M45–M48，共 10 PRs，详见 [PLAN-M45-M48](archive/plans/PLAN-M45-M48-PLAN0100-WAVE4-INVERSE-TWIN-AND-3DGS.md)） ✅ 已完成
 
 | PR 编号 | 阶段 | 核心交付摘要（点击跳转 [PLAN-M45-M48](archive/plans/PLAN-M45-M48-PLAN0100-WAVE4-INVERSE-TWIN-AND-3DGS.md) 查看详情） | 跨仓源编号 | 前置依赖 | 预估规模 | 验收门禁 | 状态 |
 | :---: | :---: | :--- | :---: | :---: | :---: | :--- | :---: |
@@ -963,14 +972,14 @@ flowchart LR
 
 | 交付项目 | 合入时间 / Commit | 核心交付摘要 | 涉及模块与文件 | 验收状态 |
 | :--- | :---: | :--- | :--- | :---: |
-| **Tier 0 确定性几何拓扑门禁与双轨一致性加固** | 2026-11-13 (`3abf20a`, `819d38c`, `01440f8`, `PR #35`) | 自包含现代 C++20 几何算子核（Bazel 构建，使用 `@aether//math` DVec3，兼容 MSVC）与 Python Oracle 双轨架构，毫秒级流形/闭合/简并/共面 2D SAT+Möller–Trumbore 自交校验及 UV 接缝分裂顶点兼容 | `csrc/geometry/`, `synapse.recon.geometry`, `synapse.inspect.geometry_gate`, `tests/test_geometry_tier0.py`, `tests/test_geometry_oracle_parity.py` | ✅ 已合入 (100% 双轨互验) |
+| **Tier 0 确定性几何拓扑门禁与双轨一致性加固** | 2026-11-13 (`3abf20a`, `819d38c`, `01440f8`, `PR #35`) | 自包含现代 C++20 几何算子核（历史原型 `csrc/geometry/`，已于 `v4.0.0` 迁至 Layer 0 `@aether//geo`）与 Python Oracle 双轨架构，毫秒级流形/闭合/简并/共面 2D SAT+Möller–Trumbore 自交校验及 UV 接缝分裂顶点兼容 | `csrc/geometry/` (历史 → 现 `@aether//geo`), `synapse.recon.geometry`, `synapse.inspect.geometry_gate`, `tests/test_geometry_tier0.py`, `tests/test_geometry_oracle_parity.py` | ✅ 已合入 (100% 双轨互验) |
 | **3D 模型评估系统与 P0 渲染画质指标补齐** | 2026-11-12/13 (`PR #31`, `PR #35`) | 零外部依赖确定性 3D 模型评估与 CLI 统一挂载（`synapse inspect evaluate`）：扫描→拓扑检查→多视角截图→几何/画质多维指标（含 `psnr_db`, `ssim`, `ciede2000`, `lpips`）→三级门禁→自包含 HTML 正向归一化 SVG 雷达图报告 | `synapse.inspect.model_evaluator`, `synapse.inspect.eval_report`, `synapse.metrics.image_quality`, `scripts/evaluate_3d_models.py`, `tests/test_eval_report.py`, `tests/test_metrics_image_quality.py` | ✅ 已合入 (全绿) |
 | **真实视频逆向 3D 联合反演 (RFC 0060)** | 2026-11-12 (`PR #25`, `6c744a4`) | Video-to-3D 动态数字孪生与反演 SDK：4D 点追踪、6-DoF 运镜解算、流形闭合、Quad 重拓扑、足底防滑零位移 IK 与本征去光照 | `python/synapse/recon/`, `tests/test_recon.py`, `docs/DESIGN_REAL_VIDEO_TO_3D_INVERSE_RENDERING.md` | ✅ 已合入 |
 | **退出码 50 与 Fail-Closed 门禁加固** | 2026-11-12 (`PR #21`~`PR #24`) | 补齐 `ExitCode.NOT_IMPLEMENTED = 50` 彻底消除桩代码假成功隐患；门禁指标缺失时严格 fail-closed；解耦 `pipeline.stages` 适配器 | `synapse.errors`, `synapse.pipeline.stages`, `synapse.cli`, `tests/test_cli.py`, `tests/test_pipeline_stage_adapters.py` | ✅ 已合入 |
-| **门禁阈值 SSOT 完全对齐** | 2026-11-12 (`PR #23`, `dfd04f2`) | `profiles.py` 完全对齐 `DESIGN_REVIEW_AND_ALIGNMENT.md §3.4`（含场景别名 `METRIC_ALIASES`），远期指标保存在 `RSI_PROMOTION_TARGET` | `synapse.metrics.profiles`, `tests/test_profiles_doc_sync.py` | ✅ 已合入 (双向断言全绿) |
+| **门禁阈值 SSOT 完全对齐** | 2026-11-12 (`PR #23`, `dfd04f2`) | `profiles.py` 完全对齐原 `DESIGN_REVIEW_AND_ALIGNMENT.md §3.4`（现行 SSOT 已收敛至根目录 `ARCHITECTURE.md §3.4`，含场景别名 `METRIC_ALIASES`），远期指标保存在 `RSI_PROMOTION_TARGET` | `synapse.metrics.profiles`, `tests/test_profiles_doc_sync.py` | ✅ 已合入 (双向断言全绿) |
 | **参考锚定 Diffusion-DPO** | 2026-11-12 (`PR #27`, `5dcb8c1`) | 修复 DPO 符号与参考模型项，实现严格 Diffusion-DPO 闭式公式 | `synapse.training.losses`, `synapse.training.trainer`, `tests/test_lora_trainer.py` | ✅ 已合入 |
 | **Data Inspector SHM 加固** | 2026-11-12 (`PR #30`, `1202fae`) | 迁移至 `@aether//pal:shm`，修复 Bazel 跨仓依赖，强化 IPC/DOM 安全沙箱 | `tools/data-inspector/native/`, `electron/` | ✅ 已合入 |
 
 **影响的计划条目**：
-- `PR-20~23`（M6：3D 质检与精修飞轮）中的模型评估核心功能与自包含双轨 Tier 0 几何门禁（`csrc/geometry/` C++20 + `synapse.inspect.geometry_gate` + `synapse.inspect.model_evaluator`）已提前交付并统一挂载至 `synapse inspect evaluate`。
+- `PR-20~23`（M6：3D 质检与精修飞轮）中的模型评估核心功能与自包含双轨 Tier 0 几何门禁（历史 `csrc/geometry/`，现 `@aether//geo` + `synapse.inspect.geometry_gate` + `synapse.inspect.model_evaluator`）已提前交付并统一挂载至 `synapse inspect evaluate`。
 - `PR-13`（M4：四维指标与三级门禁档位）中的 3D 网格评估、P0 渲染画质指标（`metrics/image_quality.py`: `psnr_db`, `ssim`, `ciede2000`, `lpips`）及场景别名映射（`METRIC_ALIASES`）已与 `synapse.metrics` 全面打通复用。

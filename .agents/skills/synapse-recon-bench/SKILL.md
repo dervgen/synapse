@@ -35,7 +35,7 @@ description: >-
 
 ### 2.1 `ubuntu24` Tier-1 双模式单测与静态门禁（每次修改必跑）
 
-> **铁律**：必须同时在「加载原生 `aether_geo.so`」与「纯 Python 回退」两种模式下验证全部 14 套共 **47 项** `ReconBench-v1` 单测全绿，杜绝原生与 Python 拓扑计数漂移。
+> **铁律**：必须同时在「加载原生 `aether_geo.so`」与「纯 Python 回退」两种模式下验证全部 14 套共 **49 项** `ReconBench-v1` 核心单测（连同 `tests/test_recon_hardening_m87.py` 共 **54 项**；全部 22 个 `tests/test_recon_*.py` 共 **162 项**）全绿，杜绝原生与 Python 拓扑计数漂移。
 
 ```bash
 # 隔离工作区（严禁修改 /root/work/dervgen/*）
@@ -72,11 +72,11 @@ RECON_TESTS=(
 "$VENV/python" tools/import_dag_guard.py --check
 "$VENV/python" scripts/check_doc_links.py
 
-# 2. 原生 aether_geo.so 模式 (47/47)
-PYTHONPATH=python:../aether/bazel-bin/python "$VENV/pytest" -n auto -q "${RECON_TESTS[@]}"
+# 2. 原生 aether_geo.so 模式 (49/49; 含 M87 5 项共 54/54)
+PYTHONPATH=python:../aether/bazel-bin/python "$VENV/pytest" -n auto -q "${RECON_TESTS[@]}" tests/test_recon_hardening_m87.py
 
-# 3. 纯 Python 回退模式 (47/47)
-PYTHONPATH=python "$VENV/pytest" -n auto -q "${RECON_TESTS[@]}"
+# 3. 纯 Python 回退模式 (49/49; 含 M87 5 项共 54/54)
+PYTHONPATH=python "$VENV/pytest" -n auto -q "${RECON_TESTS[@]}" tests/test_recon_hardening_m87.py
 ```
 
 ### 2.2 日常与定时调度入口

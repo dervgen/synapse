@@ -1,8 +1,9 @@
 ---
-type: Guide
+type: Audit
 title: "Synapse Horizon-5 收官后全库深度复审报告（2026-11）"
+description: "历史归档文档：Synapse Horizon-5 收官后全库深度复审报告（2026-11）。"
 tags: [synapse]
-status: active
+status: deprecated
 stale_after: 2027-11-19T00:00:00Z
 ---
 # Synapse Horizon-5 收官后全库深度复审报告（2026-11）

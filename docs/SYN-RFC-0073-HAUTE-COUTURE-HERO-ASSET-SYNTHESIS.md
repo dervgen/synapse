@@ -6,7 +6,7 @@ description: "定义基于 FLUX.1 [dev] + TRELLIS.2-4B / Hunyuan3D-2.1 / Hunyuan
 tags: [synapse, rfc, 3d_generation, haute_couture, hero_asset, trellis2, hunyuan3d, flux, diffusion_renderer, openpbr, wearable, footwear, jewelry]
 status: draft
 created_date: "2026-12-06"
-last_revised: "2026-12-06"
+last_revised: "2026-12-08"
 stale_after: 2028-12-06T00:00:00Z
 related_repos: [synapse, aether, caelum-core, fulgur, asset-vault, vfx-showcase, foundary]
 ---
@@ -16,7 +16,7 @@ related_repos: [synapse, aether, caelum-core, fulgur, asset-vault, vfx-showcase,
 
 - **RFC 编号**: `SYN-RFC-0073`
 - **标题**: 面向电影特写级高定服饰、鞋履与微距珠宝的神经 3D 英雄资产合成管线 (`CoutureHeroSynth-v1`)
-- **状态**: `Draft (v0.1 — 承接 PLAN-0173 走秀 T 台方案 B 英雄单品定制需求)`
+- **状态**: `Partial / Baseline Landed (`PR #402` 已合入 `synapse.couture.synth` 与 `synapse couture-synth`，全量 S1–S6 多阶段 GPU Orchestration 与 `batch` 子命令为规划目标)`
 - **创建日期**: `2026-12-06`
 - **发起方**: DervGen 3D 生成与高定资产架构组 (`[gemini4-neon]`)
 - **关联仓内规范**: [SYN-RFC-0061](SYN-RFC-0061-LOCAL-REFINEMENT-AND-MULTI-MODEL-FUSION.md) · [SYN-RFC-0062](SYN-RFC-0062-INVERSE-RENDERING-AND-3D-NEURAL-CLOSED-LOOP.md) · [SYN-RFC-0071](SYN-RFC-0071-3D-MODEL-RECONSTRUCTION-BENCHMARK.md) · [SYN-RFC-0072](SYN-RFC-0072-FACIAL-PBR-TEXTURE-RECONSTRUCTION.md) · [profiles.py](../python/synapse/models/profiles.py) · [postprocess.py](../python/dervgen_serving/postprocess.py)
@@ -131,21 +131,26 @@ flowchart LR
 
 ### 4.2 CLI-First 接口与确定性退出码
 
-新增子命令组 `synapse couture-synth`（对齐 `AGENTS.md §3` 退出码契约）：
+已落地基线入口 `synapse couture-synth`（`PR #402` / `RFC 0120`，对齐 `AGENTS.md §3` 退出码契约，实现于 `python/synapse/cli/_couture.py` 与 `python/synapse/couture/synth.py`）：
 
 ```bash
-# 1. 离线契约校验与显存/预算干跑（纯 CPU，< 1s）
-synapse couture-synth validate --spec specs/look01_crystal_stiletto.json --json
-
-# 2. 单件高定英雄资产全链路合成（Colab L4/A100 或分段 T4 High-RAM）
-synapse couture-synth run \
-  --spec specs/look01_crystal_stiletto.json \
-  --body-anchor-json anchors/supermodel_a_anchors.json \
-  --output-dir /tmp/couture_out/look01_crystal_stiletto \
-  --renderer caelum \
+# 当前已合入基线 CLI（单件部件感知高定合成、去光照校验与微表面报告）
+synapse couture-synth \
+  --category footwear.crystal_stiletto \
+  --ref specs/look01_crystal_stiletto.png \
+  --out /tmp/couture_out/look01_crystal_stiletto \
+  --backend trellis2_4b \
+  --shoe-last-clearance-mm 1.8 \
+  --seed 42 \
   --json
+```
 
-# 3. 批量秀场衣橱合成（复用单实例权重热池，顺序卸载释放显存）
+> **规划态声明**：下文中的分拆子命令（`validate --spec` / `run --spec` / `batch --manifest`）与独立的 `schemas/couture_asset_spec.v1.schema.json` 属于后续 Multi-Stage `M88–M90` 演进目标，目前尚在规划中（注：多品类统一 Spec Schema 已优先落地于 `schemas/asset_recon_spec.v1.schema.json`）。
+
+```bash
+# [Planned M88–M90] 后续分拆工作流示例（尚待实施）
+synapse couture-synth validate --spec specs/look01_crystal_stiletto.json --json
+synapse couture-synth run --spec specs/look01_crystal_stiletto.json --body-anchor-json anchors/supermodel_a_anchors.json --output-dir /tmp/couture_out/look01_crystal_stiletto --renderer caelum --json
 synapse couture-synth batch --manifest specs/runway_wardrobe_v4.json --json
 ```
 

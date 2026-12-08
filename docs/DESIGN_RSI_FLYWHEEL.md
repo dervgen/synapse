@@ -1,19 +1,21 @@
 ---
-type: Guide
+type: Design
 title: "Synapse 递归自我提升 (RSI) 与物理驱动自演进飞轮设计规范 (Recursive Self-Improvement & Physics-Driven Evolution Specification)"
-tags: [synapse]
+description: "定义基于 3D 物理硬验算（@aether//geo, fulgur, synapse.physics）与 Visual Jev PRM 双重判别的递归自我提升飞轮、偏好对提纯、20% 黄金锚回放与单调递增晋升门禁。"
+tags: [synapse, design, rsi, rl, evaluation]
 status: active
+last_revised: "2026-12-08"
 stale_after: 2027-11-19T00:00:00Z
 ---
 # Synapse 递归自我提升 (RSI) 与物理驱动自演进飞轮设计规范 (Recursive Self-Improvement & Physics-Driven Evolution Specification)
 
-- **文档状态**: `Approved Specification v1.0`
-- **修订日期**: 2026-11-11
+- **文档状态**: `Approved Specification v1.1`
+- **修订日期**: 2026-12-08
 - **关联仓库**: 
-  - `synapse`（执行核心、CLI、无状态 Worker 与 Synapse-Bench 评测套件）
+  - `synapse`（执行核心、CLI、无状态 Worker、`Synapse-Bench` 评测套件与 `synapse.recon`）
   - `fulgur`（现代 C++20 AAA 渲染引擎、15 通道 FGPP 提取器与离屏物理世界模拟器）
   - `caelum-core`（高保真光追渲染核与光学增量层）
-  - `vg-core`（C++20/CUDA 核心几何算子、物理去光照、四边面重拓扑、Humanoid-53 刚体与足底零滑动 IK）
+  - `aether`（`@aether//geo` C++20 核心几何与度量算子，原 `vg-core` 仓库已退役并由 `synapse.recon` / `synapse.bridge.vg_bridge` 接管）
   - `foundary`（GPU 训练集群与无状态推理容器池）
   - `render-farm`（Go 生产级 DAG 调度引擎）
   - `asset-vault`（OpenUSD 资产中枢与偏好对 $\mathcal{D}_{\text{pair}}$ 归档库）
@@ -27,13 +29,13 @@ stale_after: 2027-11-19T00:00:00Z
   - **RFC 0044**: 神经-物理混合工业流水线、FGPP 与人机协同 (HITL 15 分钟熔断与白模粗糙度下限)
   - **RFC 0058**: OpenUSD Hydra、MaterialX / OpenPBR 1.0 与 ACEScg 跨平台架构
 - **前置设计规范**:
-  - [docs/AUDIT_AND_ARCHITECTURE.md](AUDIT_AND_ARCHITECTURE.md) (整体目标审查与生态架构定界)
+  - [ARCHITECTURE.md](../ARCHITECTURE.md) (系统分层架构与设计 SSOT)
   - [docs/DESIGN_SYSTEM_ENHANCEMENT.md](DESIGN_SYSTEM_ENHANCEMENT.md) (全系统工程设计增强规范)
   - [docs/DESIGN_LORA_PIPELINE.md](DESIGN_LORA_PIPELINE.md) (LoRA & PEFT 微调流水线设计)
   - [docs/DESIGN_3D_INSPECTION_AND_REFINEMENT.md](DESIGN_3D_INSPECTION_AND_REFINEMENT.md) (3D 质检与精修飞轮)
   - [docs/DESIGN_DATA_INSPECTOR.md](DESIGN_DATA_INSPECTOR.md) (训练数据检查器方案)
-  - [docs/IMPLEMENTATION_PLAN.md](IMPLEMENTATION_PLAN.md) (M1–M16 58-PR 实施总计划)
-  - [docs/DESIGN_REVIEW_AND_ALIGNMENT.md](DESIGN_REVIEW_AND_ALIGNMENT.md) (整体设计评审与跨文档对齐决议)
+  - [docs/IMPLEMENTATION_PLAN.md](IMPLEMENTATION_PLAN.md)
+  - 历史评审归档：[AUDIT_AND_ARCHITECTURE.md](archive/audits/AUDIT_AND_ARCHITECTURE.md) · [DESIGN_REVIEW_AND_ALIGNMENT.md](archive/audits/DESIGN_REVIEW_AND_ALIGNMENT.md)
 
 ---
 
@@ -52,7 +54,7 @@ stale_after: 2027-11-19T00:00:00Z
 ```
                 ┌──────────────────────────────────────────────┐
                 │          3D 物理可执行世界模拟器              │
-                │ (fulgur / caelum-core / vg-core / PhysX)     │
+                │ (fulgur / caelum-core / @aether//geo / physics) │
                 └──────────────────────┬───────────────────────┘
                                        │ 确定性真理 (15通道 FGPP / 几何流形)
                                        ▼
@@ -104,7 +106,7 @@ flowchart TD
 
     subgraph Stage2 ["Stage 2: 确定性物理与多模态双重验算 (Dual Verifier)"]
         Cands --> FGPP_Sim["fulgur 离屏渲染与几何回读<br/>(生成 15 通道真值 FGPP)"]
-        FGPP_Sim --> Phys_Check["vg-core 几何/动力学绝对检验<br/>水密性 · 零穿模 · 足底零滑步 · 拓扑流形"]
+        FGPP_Sim --> Phys_Check["@aether//geo & physics 几何/动力学绝对检验<br/>水密性 · 零穿模 · 足底零滑步 · 拓扑流形"]
         FGPP_Sim --> Opt_Check["光学几何量化残差比对<br/>Silhouette IoU · 深度 RMSE · 法线角偏差"]
         FGPP_Sim --> PRM_Check["Stage 4 Visual Jev 强类型判别器<br/>微距自适应放大 · 概率校准置信度"]
     end
@@ -158,7 +160,7 @@ $$\theta = \langle \mathbf{C}_{\text{traj}}, \mathbf{L}_{\text{env}}, \mathbf{M}
 这是阻断模型崩溃（Model Collapse）的核心防火墙。任何候选生成物必须依次经受**确定性物理判决器**与**多模态过程奖励模型（PRM）**的双重审查。
 
 #### 1. 物理几何绝对判决器（Deterministic Physical Verifier, $V_{\text{phys}}$）
-由 `vg-core` 与 `fulgur` 原生算子执行零容忍硬验算：
+由 `@aether//geo`（`aether_geo` via `aether_bridge.py`）、`synapse.physics` 与 `fulgur` 原生算子执行零容忍硬验算：
 
 | 检验维度 | 量化算子与判定公式 | 物理合格门禁阈值 | 失败归因标记 |
 | :--- | :--- | :---: | :--- |
@@ -188,7 +190,7 @@ $$\theta = \langle \mathbf{C}_{\text{traj}}, \mathbf{L}_{\text{env}}, \mathbf{M}
                            │ Level 1: 算法自修正流水线       │
                            │ - Trellis-Refine 局部重建       │
                            │ - Inpainting 纹理补全           │
-                           │ - vg-core 足底零速度 IK 光顺    │
+                           │ - synapse.recon 足底零速度 IK 光顺│
                            └────────────────┬────────────────┘
                                             │
                              ┌──────────────┴──────────────┐
@@ -209,7 +211,7 @@ $$\theta = \langle \mathbf{C}_{\text{traj}}, \mathbf{L}_{\text{env}}, \mathbf{M}
 ```
 
 #### 1. 算法级自修正 (Autonomous Self-Refinement)
-- 对于局部法线扭曲或小面积深度残差，调用生成式局部补全模型与 `vg-core` 几何光顺算子进行靶向修复；
+- 对于局部法线扭曲或小面积深度残差，调用生成式局部补全模型与 `@aether//geo` / `synapse.recon` 几何光顺算子进行靶向修复；
 - 修复后的资产再次送入 Stage 2 物理验算。若各项指标成功转绿（通过全部门禁），系统在**零人工成本**下自动构建高质量 DPO 偏好对：
   $$\mathcal{D}_{\text{self}} = \left\{ \left( x_{\text{FGPP}}, y_{\text{refined}}, y_{\text{rejected}} \right) \right\}$$
 
@@ -266,7 +268,7 @@ RSI 是跨越 Layer 0 至 Layer 4 的全生态协同工程，各系统职责分�
 | :--- | :--- | :--- | :--- |
 | **自博弈场景编排** | `scene-forge` + `fulgur` | C++20 / Headless 渲染进程 | 输出程序化 FGPP 15 通道 OpenEXR 序列与 `metadata.json` (`fgpp.v1.0`) |
 | **候选样本生成** | `synapse` (Worker) | 无状态 GPU 容器 (`foundary`) | 读取 FGPP，执行 DiT 推演生成视频帧，写入无状态挂载区 |
-| **物理几何验算** | `vg-core` + `fulgur` | C++20 共享库 / pybind11 零拷贝 | 执行拓扑流形度、穿模量、足底滑动量计算，输出结构化验算 JSON |
+| **物理几何验算** | `@aether//geo` + `synapse.recon` + `fulgur` | C++20 扩展 / 零拷贝 | 执行拓扑流形度、穿模量、足底滑动量计算，输出结构化验算 JSON |
 | **多尺度过程奖励** | `synapse.bench` | Python 算法核 + Visual Jev | 调度虚拟微距相机，输出置信度评分与 2D/3D 残差热力图 |
 | **人机精修数据捕获** | `grand-studio` / `asset-forge` | Web / Electron 桌面端 (TypeScript) | 捕获不可变 `CommandIR` 时间轴与五元组，存入 `asset-vault` |
 | **解耦 LoRA 训练** | `synapse` + `foundary` | PyTorch 单次 CLI Worker 任务 | 读取潜空间离线缓存与 $\mathcal{D}_{\text{pair}}$，输出 LoRA 权重文件 |
@@ -279,7 +281,7 @@ RSI 是跨越 Layer 0 至 Layer 4 的全生态协同工程，各系统职责分�
 为了防止系统在长期自迭代过程中产生不可逆的漂移或隐性崩溃，系统强制执行以下五大防御性铁律：
 
 1. **绝对禁绝纯神经自评自训回音室（No Pure-Neural Echo Chamber）**：
-   严禁使用未经物理校准的纯神经模型为生成结果做唯一裁判。任何进入训练集的正样本，**必须至少通过一项来自 `fulgur` 渲染回读或 `vg-core` 物理算子的闭式验算**。
+   严禁使用未经物理校准的纯神经模型为生成结果做唯一裁判。任何进入训练集的正样本，**必须至少通过一项来自 `fulgur` 渲染回读或 `@aether//geo` / `synapse.physics` 物理算子的闭式验算**。
 2. **严守非服务端与无状态铁律（Server-side Zero-Python）**：
    RSI 飞轮中的所有 Python 逻辑只能以“单次执行即退出的 CLI / 容器 Worker”形态存在。长驻状态维护、分布式重试与任务 DAG 调度统一由 Go（`render-farm`）承载。
 3. **经验回放与锚点回放正则化（Retention Experience Replay）**：
@@ -293,18 +295,18 @@ RSI 是跨越 Layer 0 至 Layer 4 的全生态协同工程，各系统职责分�
 
 ## 6. 与工程实施总计划 (`IMPLEMENTATION_PLAN.md` v2.0) 的落地映射
 
-> 详细类/函数级实施规范见 [docs/plans/PLAN-M6-M7-INSPECTION-AND-RSI-FLYWHEEL.md](archive/plans/PLAN-M6-M7-INSPECTION-AND-RSI-FLYWHEEL.md)。
+> 详细类/函数级实施规范见 [PLAN-M6-M7-INSPECTION-AND-RSI-FLYWHEEL.md](archive/plans/PLAN-M6-M7-INSPECTION-AND-RSI-FLYWHEEL.md)。
 
 | RSI 飞轮能力 | 支撑 PR 矩阵 | 权威代码承载路径 | 验收里程碑 |
 | :--- | :--- | :--- | :---: |
 | **FGPP 物理真值提取与比对** | `PR-02`, `PR-03` | `python/synapse/fgpp/` | 15 通道 OpenEXR 零拷贝读写，几何对齐无漂移 |
 | **自探索视频生成推理** | `PR-05` ~ `PR-07` | `python/synapse/adapters/` | 结合 ControlNeXt 与光流先验稳定推演 |
 | **残差定位与局部自修正** | `PR-10`, `PR-11` | `python/synapse/composite/` | `3D ∪ SAM2` 掩膜生成与 16px 环带泊松融合 |
-| **物理验算与 C++ 算子桥接** | `PR-12` | `python/synapse/bridge/vg_bridge.py` | 零拷贝调用 `vg-core` 流形度与足底零滑动 IK 检验 |
+| **物理验算与 C++ 算子桥接** | `PR-12` | `aether_bridge.py` & `vg_bridge.py` | 零拷贝调用 `@aether//geo` 流形度与足底零滑动 IK 检验 |
 | **四维跨模态指标与三级门禁** | `PR-13` | `python/synapse/metrics/` | `rsi_promotion` 严苛档位阈值统一 |
 | **解耦 LoRA 增量进化微调** | `PR-16` ~ `PR-19` | `python/synapse/training/` & `adapters/lora/` | 潜空间离线缓存，5 大专用 LoRA 矩阵靶向更新（含 DPO 损失） |
 | **课程生成 + 双重验算 + 偏好配对** | **`PR-24`** | `python/synapse/rsi/curriculum.py`, `dual_verifier.py`, `pair_builder.py` | 自动构建 $\mathcal{D}_{\text{self}}$ 并强制混入 $\ge 20\%$ L0 黄金锚点 |
-| **单调递增准出门禁与隔离回滚**| **`PR-25`** | `python/synapse/rsi/promotion_gate.py` & `synapse rsi ...` CLI | 30 场景零退化硬门禁通过后晋升，否则自动 Quarantine 回滚 |
+| **单调递增准出门禁与隔离回滚**| **`PR-25`** | `python/synapse/rsi/promotion_gate.py` & `synapse rsi ...` CLI | 全量基准场景（初始 30 场景，现已扩至 50 场景）零退化硬门禁通过后晋升，否则自动 Quarantine 回滚 |
 
 ---
 

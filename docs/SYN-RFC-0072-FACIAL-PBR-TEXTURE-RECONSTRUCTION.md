@@ -21,7 +21,7 @@ related_repos: [synapse, aether, fulgur, caelum-core, foundary, asset-forge, ava
 - **最后修订**: `2026-12-07 (v1.0 — M82–M86 代码、单测、CLI/Stage/Serving 与 FaceTexBench-v1 全量落地封板)`
 - **发起方**: DervGen 数字人与神经逆渲染架构组 (`[gemini4-neon]`)
 - **关联 PR / Issue**: `PR #383`（RFC/Plan）、`PR #384`（M82）、`PR #386`（M83）、`PR #388`（M84）、`PR #389`（M85）及 M86 封板 PR
-- **关联落地计划 (Layer C)**: [PLAN-M82-M86-FACIAL-TEXTURE-RECONSTRUCTION.md](plans/PLAN-M82-M86-FACIAL-TEXTURE-RECONSTRUCTION.md)（`M82–M86` · Waves `W69–W73` · 14 项原子 PR `PR-FT01 ~ PR-FT14` · 目标封板 `Release v7.3.0`）
+- **关联落地计划 (Layer C)**: [PLAN-M82-M86-FACIAL-TEXTURE-RECONSTRUCTION.md](archive/plans/PLAN-M82-M86-FACIAL-TEXTURE-RECONSTRUCTION.md)（`M82–M86` · Waves `W69–W73` · 14 项原子 PR `PR-FT01 ~ PR-FT14` · 目标封板 `Release v7.3.0`）
 - **仓库内既有底座**: [face.py](../python/synapse/refine/face.py) · [delight.py](../python/synapse/recon/delight.py) · [_delight_multiview.py](../python/synapse/recon/_delight_multiview.py) · [texture_extractor.py](../python/synapse/recon/loop/texture_extractor.py) · [composable_human.py](../python/synapse/recon/composable_human.py) · [_human_materials.py](../python/synapse/recon/_human_materials.py) · [profiles.py](../python/synapse/models/profiles.py) · [pyramid.py](../python/synapse/render_core/pyramid.py) · [aces_color.py](../python/synapse/style/aces_color.py)
 - **关联仓库与生态规约**: `synapse`, `aether`, `fulgur`, `caelum-core`, `foundary`, `asset-forge`, `avatar-stage`, `all-overview` · [SYN-RFC-0060](SYN-RFC-0060-REAL-VIDEO-TO-3D-DIGITAL-TWIN.md) · [SYN-RFC-0061](SYN-RFC-0061-LOCAL-REFINEMENT-AND-MULTI-MODEL-FUSION.md) · [SYN-RFC-0062](SYN-RFC-0062-INVERSE-RENDERING-AND-3D-NEURAL-CLOSED-LOOP.md) · [SYN-RFC-0071](SYN-RFC-0071-3D-MODEL-RECONSTRUCTION-BENCHMARK.md) · 生态 `RFC 0023` / `RFC 0039` / `RFC 0044` / `RFC 0091` / `RFC 0093` / `RFC 0094` / `RFC 0099` / `RFC 0102`
 
@@ -385,8 +385,8 @@ synapse recon face-texture \
 
 | 里程碑 | Wave | PR 范围 | 状态 | 核心交付物 | 详细计划锚点 | 目标完成 | 备注 |
 |---|---|:---:|:---:|---|---|:---:|---|
-| **`M82`** | `W69` | `PR-FT01 ~ FT03` | ✅ 已完成 | `FacialPBRPack` Schema、规范 UV 与 `UVTransferLUT`、5 支柱评测指标核 | [PLAN-M82-M86 §3](plans/PLAN-M82-M86-FACIAL-TEXTURE-RECONSTRUCTION.md#m82) | `2026-12-07` | PR #384 (`a7f64b3`) |
-| **`M83`** | `W70` | `PR-FT04 ~ FT06` | ✅ 已完成 | 三模态摄取/19 类解析/关键帧分桶、CPU 商用 BA 拟合与 GPU SOTA 拟合适配 | [PLAN-M82-M86 §4](plans/PLAN-M82-M86-FACIAL-TEXTURE-RECONSTRUCTION.md#m83) | `2026-12-07` | PR #386 (`f71b371`) |
-| **`M84`** | `W71` | `PR-FT07 ~ FT09` | ✅ 已完成 | 多视角光度 UV 烘焙融合、分析+神经双轨皮肤去光照/10 通道 PBR、动态皱纹与眼眸提取 | [PLAN-M82-M86 §5](plans/PLAN-M82-M86-FACIAL-TEXTURE-RECONSTRUCTION.md#m84) | `2026-12-07` | PR #388 (`830d0e9`) |
-| **`M85`** | `W72` | `PR-FT10 ~ FT11` | ✅ 已完成 | 16px Gutter 与 `MaterialIR v2`/EXR/GLB 打包、`ComposableHuman` 挂接、CLI/Stage/Serving | [PLAN-M82-M86 §6](plans/PLAN-M82-M86-FACIAL-TEXTURE-RECONSTRUCTION.md#m85) | `2026-12-07` | PR #389 (`bd4dcfe`) |
-| **`M86`** | `W73` | `PR-FT12 ~ FT14` | ✅ 已完成 | `FaceTexBench-v1` 重打光基准、HTML/Traceboard 报告、Colab GPU 包装、反作弊套件与 `v7.3.0` 封板 | [PLAN-M82-M86 §7](plans/PLAN-M82-M86-FACIAL-TEXTURE-RECONSTRUCTION.md#m86) | `2026-12-07` | 本收官 PR |
+| **`M82`** | `W69` | `PR-FT01 ~ FT03` | ✅ 已完成 | `FacialPBRPack` Schema、规范 UV 与 `UVTransferLUT`、5 支柱评测指标核 | [PLAN-M82-M86 §3](archive/plans/PLAN-M82-M86-FACIAL-TEXTURE-RECONSTRUCTION.md#m82) | `2026-12-07` | PR #384 (`a7f64b3`) |
+| **`M83`** | `W70` | `PR-FT04 ~ FT06` | ✅ 已完成 | 三模态摄取/19 类解析/关键帧分桶、CPU 商用 BA 拟合与 GPU SOTA 拟合适配 | [PLAN-M82-M86 §4](archive/plans/PLAN-M82-M86-FACIAL-TEXTURE-RECONSTRUCTION.md#m83) | `2026-12-07` | PR #386 (`f71b371`) |
+| **`M84`** | `W71` | `PR-FT07 ~ FT09` | ✅ 已完成 | 多视角光度 UV 烘焙融合、分析+神经双轨皮肤去光照/10 通道 PBR、动态皱纹与眼眸提取 | [PLAN-M82-M86 §5](archive/plans/PLAN-M82-M86-FACIAL-TEXTURE-RECONSTRUCTION.md#m84) | `2026-12-07` | PR #388 (`830d0e9`) |
+| **`M85`** | `W72` | `PR-FT10 ~ FT11` | ✅ 已完成 | 16px Gutter 与 `MaterialIR v2`/EXR/GLB 打包、`ComposableHuman` 挂接、CLI/Stage/Serving | [PLAN-M82-M86 §6](archive/plans/PLAN-M82-M86-FACIAL-TEXTURE-RECONSTRUCTION.md#m85) | `2026-12-07` | PR #389 (`bd4dcfe`) |
+| **`M86`** | `W73` | `PR-FT12 ~ FT14` | ✅ 已完成 | `FaceTexBench-v1` 重打光基准、HTML/Traceboard 报告、Colab GPU 包装、反作弊套件与 `v7.3.0` 封板 | [PLAN-M82-M86 §7](archive/plans/PLAN-M82-M86-FACIAL-TEXTURE-RECONSTRUCTION.md#m86) | `2026-12-07` | 本收官 PR |

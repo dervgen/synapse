@@ -1,10 +1,11 @@
 ---
-type: Plan
+type: Implementation
 title: "Post-v7.0.0 全仓技术债务审计与治理收口落地计划 (PLAN-M71-M73 · PR-TD201 ~ PR-TD206)"
 description: "记录 2026-12 对 synapse v7.0.0 代码库开展的 12 项系统性技术债务清理、架构解耦、静态与真值验证及文档归档全量落地台账。"
 tags: [synapse, tech-debt, governance, plan, remediation]
-status: completed
+status: superseded
 stale_after: 2027-12-01T00:00:00Z
+last_revised: "2026-12-08"
 ---
 # Post-v7.0.0 全仓技术债务审计与治理收口落地计划 (`PLAN-M71-M73`)
 

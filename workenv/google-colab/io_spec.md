@@ -1,6 +1,15 @@
+---
+type: Standard
+title: "Synapse Google Colab 各环节输入与输出规范字典 (I/O Specification)"
+description: "Google Colab GPU 节点执行 Synapse 微调、推理与 E1–E5/E7 实验的数据线格式、张量维度、断点续跑状态与全量退出状态码（0/10/20/30/40/50/60/61/62）字典。"
+tags: [synapse, colab, io-spec, standard]
+status: active
+last_revised: "2026-12-08"
+stale_after: 2027-11-19T00:00:00Z
+---
 # Synapse Google Colab 各环节输入与输出规范字典 (I/O Specification)
 
-> 本文档详细定义在 Google Colab GPU 节点上执行 Synapse 算法微调、推理与实验阶段（E1–E5）的数据线格式、张量维度、元数据 Schema、检查点结构及异常退出码契约。
+> 本文档详细定义在 Google Colab GPU 节点上执行 Synapse 算法微调、推理与实验阶段（E1–E5, E7）的数据线格式、张量维度、元数据 Schema、检查点结构及异常退出码契约。
 
 ---
 
@@ -119,12 +128,12 @@
 
 ---
 
-### 6. E5 阶段：30 个场景评测基准 (`Synapse-Bench`)
+### 6. E5 阶段：50 个场景评测基准 (`Synapse-Bench`)
 
 > **注意**：E5 为纯 CPU 软光栅评测，当前仅在 `ubuntu24` 上通过 `scripts/run_cpu_verification.py` 执行。`colab_runner.py` 不调度 E5。
 
 #### 输入 (Inputs)
-- 场景定义：`data/bench/scenarios/T1_sphere_direct.json` .. `T5_bistro_interior.json` (共 30 个场景)
+- 场景定义：`python/synapse/bench/scenarios/*.json`（T1–T5 共 50 个标准场景）
 - 角色白模代理：顶点数 $\ge 1500$ 且具备铰接四肢的 Humanoid-53 Mesh
 
 #### 输出 (Outputs)
@@ -187,4 +196,7 @@
 | **20** | `AssetNotFoundError` | `synapse_colab_bundle_v1.tar.gz` 缺失或 SHA256 校验和失效 | 重新在 `ubuntu24` 运行 `prepare_datasets.py` 导出数据包 |
 | **30** | `BackendUnavailableError` | CUDA OOM 显存耗尽或 Diffusers 后端加载超时 | 启用 `--enable_model_cpu_offload`，或将模型从 14B 降级至 1.3B |
 | **40** | `CircuitBreakerError` / `QualityGateError` | 白模顶点数 $<1500$、合成色差 $>3.0$ 或精修超时 15 分钟 | 触发工程熔断降级，回退至上一版稳定几何资产 |
-| **50** | `FeatureNotImplementedError` | 命令、阶段或后端特性尚未实现（严禁桩代码以 0 静默退出） | 检查特性路线图或切换为已支持的后端与参数 |
+| **50** | `NotImplementedStageError` | 命令、阶段或后端特性尚未实现（严禁桩代码以 0 静默退出） | 检查特性路线图或切换为已支持的后端与参数 |
+| **60** | `RewardHackingError` | `RewardHackingDetector` 检出 Goodhart/NaN/退化或连续违例熔断 | 启用 R5 增权 L0+L2，检查奖励曲线与 KL 散度 |
+| **61** | `EmptyAdvantageGroupError` | `Flow-GRPO` Rollout 组全空或全零方差退化组无法更新 | 扩大采样多样度、`group_size` 或检查硬门禁 |
+| **62** | `PhysicsSolverError` | 物理仿真器（Y-Up ZMP / MuJoCo）发散或步长超限 | 缩小仿真步长 `dt` 或检查骨骼初始姿态穿模 |

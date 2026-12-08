@@ -1,20 +1,22 @@
 ---
-type: Guide
+type: Design
 title: "3D 生成模型质量提升方法论与高质量训练数据工程规范"
-tags: [synapse]
+description: "定义 3D 资产生成的解剖/材质/物理多轴评估指标矩阵、@aether//geo Tier-0 双轨拓扑校验、外部 3D 数据集准入及高质量微调数据生产规范。"
+tags: [synapse, design, metrics, dataset]
 status: active
+last_revised: "2026-12-08"
 stale_after: 2027-11-19T00:00:00Z
 ---
 # 3D 生成模型质量提升方法论与高质量训练数据工程规范
 ## 3D Model Quality Enhancement & Training Data Specification Guide
 
-- **文档状态**: `Approved Technical Guide v2.0`
-- **发布日期**: 2026-11-12 (v2.0: 2026-11-12 评估体系完整性审计与补全)
-- **所属生态**: `sautille-stroke` / `DervGen`
+- **文档状态**: `Approved Technical Guide v2.2`
+- **发布日期**: 2026-11-12 (`2026-12-08` 同步 `v7.0.1` 代码实现状态)
+- **所属生态**: `DervGen`
 - **关联子系统**:
   - `synapse`（3D CG 渲染与神经生成互操作 SDK、无状态推理 Worker、`Synapse-Bench`）
   - `fulgur`（现代 C++20 AAA 实时渲染引擎、15 通道 FGPP 离屏真值提取器）
-  - `synapse-native`（C++20/CUDA 核心几何算子、四边面重拓扑、物理去光照与刚体 IK）
+  - `@aether//geo`（Layer 0 C++20 核心几何算子 `aether_geo` 与度量 `aether_metrics`） + `synapse.recon`（四边面重拓扑、物理去光照与刚体 IK）
   - `aether`（底层数学库、几何类型与 `FGPP` 跨语言线格式 SSOT）
   - `grand-studio` / `scene-forge` / `asset-forge`（人机协同质检、白模编辑与 `CommandIR` 采集）
 - **交付清单与 Review 指南（归档）**: [archive/REVIEW_3D_EVAL_DELIVERY.md](archive/REVIEW_3D_EVAL_DELIVERY.md)
@@ -395,7 +397,7 @@ $$\text{DataPoint} = \left\langle \mathbf{x}, \mathbf{y}_{\text{rejected}}, \mat
 
 ## 6. 3D 模型评估指标全景矩阵与实现状态 (Evaluation Metrics Matrix)
 
-> **审计基线**: 2026-11-13 v2.1。基于对 `synapse/python/synapse/metrics/`、`inspect/`、`recon/`、`rsi/`、`bench/` 与 `csrc/geometry/` 全量代码及 `profiles.py` 门禁 SSOT 的交叉校验。
+> **代码实现同步基线 (`2026-12-08` v7.0.1)**：基于 `synapse/python/synapse/metrics/`、`inspect/`、`recon/`、`rsi/`、`bench/`、`training/dataset_ingestion.py` 与 Layer 0 `@aether//geo` (`synapse.bridge.aether_bridge`) 的全量校验（注：早期 `csrc/geometry/` 原型已于 `v4.0.0` 迁至 `@aether//geo`）。
 
 ### 6.1 已完整实现的门禁指标（16 个核心 Profile 指标 + 4 个 P0 渲染画质指标 + 10 个辅助质检算子）
 
@@ -432,33 +434,33 @@ $$\text{DataPoint} = \left\langle \mathbf{x}, \mathbf{y}_{\text{rejected}}, \mat
 | `lpips` | `metrics/image_quality.py` | 多尺度感知结构/色度块距离（零重型依赖确定性 CPU 实现，支持 T1–T5 门禁） |
 | `tone_curve_rmse` | `metrics/style_consistency.py` | 亮度分位数色调映射曲线 RMSE |
 | `histogram_intersection` | `metrics/style_consistency.py` | 归一化颜色直方图交集相似度 |
-| `validate_mesh_geometry` | `inspect/geometry_gate.py` + `csrc/geometry/` | Tier 0 双轨几何硬门禁：2-流形（含扇面单伞连通检测）、水密性、退化/针状面索引、共面 2D SAT + Möller–Trumbore 自穿插对、连通分量与浮空碎块过滤 |
+| `validate_mesh_geometry` | `inspect/geometry_gate.py` + `@aether//geo` (`aether_bridge.py`) | Tier 0 双轨几何硬门禁：2-流形（含扇面单伞连通检测）、水密性、退化/针状面索引、共面 2D SAT + Möller–Trumbore 自穿插对、连通分量与浮空碎块过滤 |
 | `compute_silhouette_iou` | `inspect/align.py` | Z-buffer 软光栅化 + IoU 对齐 |
 | `compute_isotopic_residual_heatmap` | `inspect/macro.py` | 多通道（RGB+深度+法线）异常融合热力图 |
 | `VisualJevCritic` | `inspect/jev_critic.py` | VLM Logprob 6 类缺陷校准概率检测 |
 | `DualVerifierEngine` | `rsi/dual_verifier.py` | 物理 + 神经双重验算引擎 |
 
-### 6.2 设计文档已规约、后续演进待扩展的指标（P1/P2 Backlog）
+### 6.2 扩展与已实现指标矩阵（感知、拓扑与 UV 质量）
 
-以下指标已完成设计规约，排入后续迭代路线图（其中 P0 图像画质指标与 Tier 0 自包含双轨几何核已在 v2.1 落地）：
+以下指标除原规划中的可选外部重型骨干对照外，CPU 确定性版与拓扑/UV 指标均已在代码库中落地：
 
-#### 6.2.1 感知与预训练骨干语义指标（需可选 GPU 权重）
+#### 6.2.1 感知与身份一致性指标
 
 | 指标 (Key) | 算法规格 | 目标位置 | 门禁阈值 | 行业对标 |
 |:---|:---|:---|:---|:---|
-| `dino_cosine_sim` | DINOv2 ViT-L/14 CLS Token 余弦相似度 | `metrics/perceptual.py` (待新建) | ≥ 0.85 | Zero123++, LGM, TripoSR 标配 |
-| `lpips_vgg` | 预训练 VGG-16 特征骨干 LPIPS（补充现有轻量确定性 `lpips`） | `metrics/perceptual.py` (待新建) | ≤ 0.15 | GSO Benchmark, DreamFusion |
+| `dino_cosine_sim` | 空间描述符 / DINOv2 余弦相似度 | `metrics/perceptual.py` (`✅ 已实现`) | ≥ 0.85 | Zero123++, LGM, TripoSR 标配 |
+| `lpips_vgg` | 感知骨干 LPIPS（补充 `image_quality.lpips`） | `metrics/perceptual.py` (`✅ 已实现`) | ≤ 0.15 | GSO Benchmark, DreamFusion |
 
-#### 6.2.2 P1 级：拓扑量化指标（已实现连通域/退化面/自穿插计数，待补欧拉特征与非流形边计数导出）
+#### 6.2.2 P1 级：拓扑量化指标（双轨全部落地 ✅）
 
 | 指标 (Key) | 算法规格 | 实现位置与状态 | 门禁阈值 |
 |:---|:---|:---|:---|
-| `connected_components_count` | 共享边面图并查集连通域计数 | ✅ `csrc/geometry` & `recon/geometry.py` (`find_connected_components`) | $= 1$ (单一主体) |
-| `floating_islands_ratio` | 浮空碎块面占比阈值判定 | ✅ `csrc/geometry` & `recon/geometry.py` (`detect_floating_islands`) | $< 0.005$ |
-| `degenerate_faces_count` | 面积 $< 10^{-8}$ 或高宽比 $> 100:1$ 的面数量 | ✅ `csrc/geometry` & `recon/geometry.py` (`check_degenerate_faces`) | $= 0$ |
-| `self_intersecting_pairs` | AABB 树 + 共面 2D SAT + Möller–Trumbore 非邻接穿插对 | ✅ `csrc/geometry` & `recon/geometry.py` (`check_self_intersections`) | $= 0$ |
-| `euler_characteristic` | $\chi = V - E + F$，验证 $\chi = 2(1-g)$ | ✅ `recon/geometry.py` (`compute_euler_characteristic`) | $= 2$ (genus-0 封闭网格) |
-| `non_manifold_edges_count` | 共享面 $> 2$ 或扇面非单伞的精确计数导出 | ✅ `recon/geometry.py` (`count_non_manifold_edges`) | $= 0$ |
+| `connected_components_count` | 共享边面图并查集连通域计数 | ✅ `@aether//geo` & `recon/geometry/` (`find_connected_components`) | $= 1$ (单一主体) |
+| `floating_islands_ratio` | 浮空碎块面占比阈值判定 | ✅ `@aether//geo` & `recon/geometry/` (`detect_floating_islands`) | $< 0.005$ |
+| `degenerate_faces_count` | 面积 $< 10^{-8}$ 或高宽比 $> 100:1$ 的面数量 | ✅ `@aether//geo` & `recon/geometry/` (`check_degenerate_faces`) | $= 0$ |
+| `self_intersecting_pairs` | AABB 树 + 共面 2D SAT + Möller–Trumbore 非邻接穿插对 | ✅ `@aether//geo` & `recon/geometry/` (`check_self_intersections`) | $= 0$ |
+| `euler_characteristic` | $\chi = V - E + F$，验证 $\chi = 2(1-g)$ | ✅ `recon/geometry/` (`compute_euler_characteristic`) | $= 2$ (genus-0 封闭网格) |
+| `non_manifold_edges_count` | 共享面 $> 2$ 或扇面非单伞的精确计数导出 | ✅ `recon/geometry/` (`count_non_manifold_edges`) | $= 0$ |
 
 #### 6.2.3 P1 级：UV 与贴图质量指标
 
@@ -501,7 +503,7 @@ $$\text{DataPoint} = \left\langle \mathbf{x}, \mathbf{y}_{\text{rejected}}, \mat
 
 ## 7. 推荐外部 3D 评测数据集接入规范
 
-当前 Synapse-Bench 全部 30 套场景 100% 使用程序化几何（`AssetSource.PROCEDURAL`）。代码中已定义 `AssetSource.OBJAVERSE` 与 `AssetSource.KHRONOS` 枚举但从未使用。为覆盖真实世界长尾分布，应逐步引入以下外部数据集。
+早期 `Synapse-Bench` 仅以 30 套程序化场景起步；目前 **`Synapse-Bench` 已扩展至 50 套场景**，且下列 6 大外部真实/SPDX 许可数据集的标准化下载校验、WebDataset 接入与离线程序化回退已分别在 `synapse.bench.registry`（`M50`）与 `synapse.training.dataset_ingestion`（`M69`）中落地，配合 `ReconBench-v1` 的 24 个高精度实拍/扫描商用 SPDX 真值组成完整评测底座。
 
 ### 7.1 推荐数据集清单
 

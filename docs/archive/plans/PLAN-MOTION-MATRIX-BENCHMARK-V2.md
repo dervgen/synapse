@@ -1,10 +1,11 @@
 ---
-type: Plan
+type: Implementation
 title: "MotionBench-v1.1 / v2 视频动作矩阵评估与开源数据集接入改进计划"
 description: "修复 MotionBench-v1 评估管线中的 6 项设计缺陷与静默失败隐患，升级 SO(3)/SE(3) 动作矩阵与世界轨迹指标，并落地 EMDB/AIST++/AMASS/BEDLAM/3DPW 标准化适配器与 Staging CLI。"
 tags: [synapse, benchmark, motion, recon, metrics, plan]
-status: completed
+status: superseded
 stale_after: 2027-12-07T00:00:00Z
+last_revised: "2026-12-08"
 ---
 # MotionBench-v1.1 / v2 视频动作矩阵评估与开源数据集接入改进计划
 

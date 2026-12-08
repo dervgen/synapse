@@ -1,8 +1,10 @@
 ---
-type: Guide
+type: RFC
 title: "SYN-RFC-0063: Synapse 质量保障、测试验证机制与行业横向评测基准规范"
-tags: [synapse, testing]
+description: "确立 Synapse 四级测试金字塔、防静默失败三问门禁、@aether//geo 双轨几何校验、ACEScg 软肩守恒及四赛道行业横向评测协议。"
+tags: [synapse, testing, rfc, benchmark]
 status: active
+last_revised: "2026-12-08"
 stale_after: 2027-11-19T00:00:00Z
 ---
 # SYN-RFC-0063: Synapse 质量保障、测试验证机制与行业横向评测基准规范
@@ -10,15 +12,15 @@ stale_after: 2027-11-19T00:00:00Z
 > **Namespace Alias**: `SYN-RFC-0063` (repo-local design RFC). Not to be confused with ecosystem-canonical `all-overview/rfcs/0063`.
 
 - **RFC 编号**: `SYN-RFC-0063`
-- **文档状态**: `Implemented (v1.1)`
-- **作者**: sautille-stroke / DervGen 核心架构组
+- **文档状态**: `Implemented (v1.2 — Aligned with v7.0.1)`
+- **作者**: DervGen 核心架构组
 - **创建日期**: 2026-10
-- **最后更新**: 2026-11-14
-- **责任体系**: sautille-stroke / DervGen 核心架构组 (`synapse`, `fulgur`, `caelum-core`, `aether`)
+- **最后更新**: 2026-12-08
+- **责任体系**: DervGen 核心架构组 (`synapse`, `fulgur`, `caelum-core`, `aether`)
 - **关联详细设计 (Layer B)**: [DESIGN_INDUSTRY_GAP_AND_COMPENSATION.md](DESIGN_INDUSTRY_GAP_AND_COMPENSATION.md) · [DESIGN_3D_MODEL_ENHANCEMENT_AND_DATA_SPEC.md](DESIGN_3D_MODEL_ENHANCEMENT_AND_DATA_SPEC.md)
 - **关联架构审计**: [audits/AUDIT-POST-REFACTOR-2026-11.md](archive/audits/AUDIT-POST-REFACTOR-2026-11.md) · [audits/AUDIT-RFC0063-AND-CODEBASE-2026-11.md](archive/audits/AUDIT-RFC0063-AND-CODEBASE-2026-11.md)
 - **关联实施计划 (Layer C)**: [plans/PLAN-M13-M16-POST-REFACTOR-REMEDIATION.md](archive/plans/PLAN-M13-M16-POST-REFACTOR-REMEDIATION.md) (`PR-44 ~ PR-57`) · [plans/PLAN-M17-M20-QUALITY-GOVERNANCE-AND-BENCHMARK-LANDING.md](archive/plans/PLAN-M17-M20-QUALITY-GOVERNANCE-AND-BENCHMARK-LANDING.md) (`PR-58 ~ PR-73`)
-- **跨仓 SSOT 契约**: `@aether//fgpp` (`fgpp.v1.0`), `@aether//style`, `synapse.bench` (30 黄金场景 / 16 维质量门禁)
+- **跨仓 SSOT 契约**: `@aether//fgpp` (`fgpp.v1.0`), `@aether//style`, `synapse.bench` (当前已扩展至 **50 黄金场景** / 16+ 维质量门禁；立项初期基线为 30 场景)
 
 ---
 
@@ -54,8 +56,8 @@ stale_after: 2027-11-19T00:00:00Z
 
 ```
                             ┌──────────────────────────────────────────┐
-                            │    Tier-3: Synapse-Bench 30 黄金基准     │
-                            │   (T1~T5 场景, 16 维门禁, 慢测隔离)      │
+                            │   Tier-3: Synapse-Bench 50 黄金基准      │
+                            │   (T1~T5 场景, 16+ 维门禁, 慢测隔离)     │
                             └────────────────────▲─────────────────────┘
                                                  │
                             ┌────────────────────┴─────────────────────┐
@@ -76,12 +78,12 @@ stale_after: 2027-11-19T00:00:00Z
 
 ### 3.1 Tier-0：跨语言契约与双轨算子对抗
 - **Wire Guard 自动化静态守卫**：`tools/wire_guard.py` 对比 `@aether//fgpp` C++ 头文件，锁死 15 标量通道 ASCII 序、`34 B/px` 内存步进及 `UINT32` Cryptomatte ID 逐 bit 完整性。
-- **双轨几何算子数值互验**：`csrc/geometry`（纯 C++20，零异常）与 `synapse.recon.geometry`（Python Oracle）构建全对称校验用例。强制覆盖四边面（Quad）双三角形扇形拆分、共面不相交网格、完全重叠退化面、蝶形非流形拓扑及非水密边界。
+- **双轨几何算子数值互验**：`@aether//geo`（`aether_geo` C++20 原生内核，经 `synapse.bridge.aether_bridge` 零拷贝调用；历史原型为 `csrc/geometry`，已于 `v4.0.0` 迁至 Layer 0 `@aether//geo`）与 `synapse.recon.geometry`（Python Oracle）构建全对称校验用例。强制覆盖四边面（Quad）双三角形扇形拆分、共面不相交网格、完全重叠退化面、蝶形非流形拓扑及非水密边界。
 
 ### 3.2 Tier-1：物理与数值守恒单测
 - **深度无损映射可逆性**：米制线性深度 $z \in [z_{\text{near}}, z_{\text{far}}]$ 与对数归一化深度 $d_{\text{norm}}$ 满足双向变换误差 $\le 10^{-12}$：
   $$d_{\text{norm}} = \frac{\ln(z) - \ln(z_{\text{near}})}{\ln(z_{\text{far}}) - \ln(z_{\text{near}})}$$
-- **辐射能量守恒与 NaN 免疫**：ACEScg 双曲正切软肩逆色调映射在高光过曝区间必须严格平滑收敛，单测断言在全动态范围输入下零 `NaN` / `Inf`。
+- **辐射能量守恒与 NaN 免疫**：ACEScg $C^1$ 二次双射软肩色调映射（$t_{\text{knee}} = 0.8, a = 1.0$）在高光区间严格单调递增、可零误差解析可逆，单测断言在全动态范围输入下零 `NaN` / `Inf`。
 - **白模反投防呆**：强制拦截顶点数 $<1500$ 或缺失铰接四肢的输入，返回校验失败。
 
 ### 3.3 Tier-2：闭环工作流与有效方差门禁
@@ -91,10 +93,10 @@ stale_after: 2027-11-19T00:00:00Z
 - **工程熔断穿透断言**：人工精修介入超过 900 秒必须穿透抛出 `CircuitBreakerError` / `QualityGateError`（确定性退出码 `40`），禁止被宽泛 `except` 静默捕获。
 
 ### 3.4 Tier-3：Synapse-Bench 黄金基准套件与分层
-- **30 个黄金场景矩阵**：涵盖 T1 刚体几何、T2 运动轨迹、T3 复杂遮挡、T4 极限光影与 T5 97 帧长时序运镜。
+- **50 个黄金场景矩阵（立项期为 30 场景）**：涵盖 T1 刚体几何、T2 运动轨迹、T3 复杂遮挡、T4 极限光影与 T5 97 帧长时序运镜。
 - **测试快慢分层规范**：
   - **Fast 单测集**（`pytest -m "not slow"`）：控制在 **$\le 20\text{s}$**，执行 Tier-0 到 Tier-2 核心逻辑，作为本地与 PR 提交门禁；
-  - **Slow 基准集**（`pytest -m "slow"`）：包含 30 场景纯 CPU 软光栅长测，交由云端主机（`ubuntu24`）夜间或全量回归执行。
+  - **Slow 基准集**（`pytest -m "slow"`）：包含全量场景纯 CPU 软光栅长测，交由云端主机（`ubuntu24`）夜间或全量回归执行。
 
 ---
 
@@ -103,10 +105,10 @@ stale_after: 2027-11-19T00:00:00Z
 | 保障层级 | 核心机制 | 对应代码位置 | 正确性验证标准 |
 | :--- | :--- | :--- | :--- |
 | **契约层** | 跨语言线格式 SSOT | `fgpp/schema.py`<br>`tools/wire_guard.py` | 15 通道 / 34 B/px / 列主序 $4\times 4$ 矩阵无偏差 |
-| **算法层** | 双轨几何算子对抗 | `csrc/geometry/`<br>`recon/geometry.py` | C++20 与 Python Oracle 对退化/共面网格判定 100% 对齐 |
+| **算法层** | 双轨几何算子对抗 | `@aether//geo` (`aether_bridge.py`)<br>`recon/geometry/` | C++20 与 Python Oracle 对退化/共面网格判定 100% 对齐 |
 | **物理层** | 48 帧物理强锚点截断 | `fgpp/schema.py`<br>`adapters/wan.py` | $T=97$ 时第 `0, 48, 96` 帧注入渲染真值，切断蠕动累积 |
-| **光学层** | ACEScg 软肩逆色调映射 | `style/aces_color.py`<br>`composite/blend.py` | 双曲正切平滑过渡，能量守恒，消除高光除零与溢出 |
-| **执行层** | 确定性状态码与防静默三问 | `errors.py`<br>`telemetry.py` | 严格区分 `0/10/20/30/40/50`，包含 `agent_fix_hint` |
+| **光学层** | ACEScg $C^1$ 二次双射软肩 | `style/aces_color.py`<br>`composite/blend.py` | $t_{\text{knee}}=0.8, a=1.0$ 严格解析可逆，消除高光除零与溢出 |
+| **执行层** | 确定性状态码与防静默三问 | `errors.py`<br>`telemetry.py` | 严格区分 `0/10/20/30/40/50/60/61/62`，包含 `agent_fix_hint` |
 
 ---
 

@@ -21,7 +21,7 @@ related_repos: [synapse, aether, fulgur, caelum-core, foundary, all-overview]
 - **最后修订**: `2026-12-07 (v1.0 — 全量 M77–M81 代码、测试与门禁落地完成)`
 - **发起方**: DervGen 三维重建与评测架构组 (`[gemini4-neon]`)
 - **关联 PR / Issue**: `PR #374`（RFC/Plan）、`PR #376`（M77）、`PR #377`（M78）、`PR #378`（M79）、`PR #379`（M80）及 M81 封板 PR
-- **关联落地计划 (Layer C)**: [PLAN-M77-M81-RECON-BENCH-V1.md](plans/PLAN-M77-M81-RECON-BENCH-V1.md)（`M77–M81` · Waves `W64–W68` · 14 项原子 PR `PR-RB01 ~ PR-RB14`）
+- **关联落地计划 (Layer C)**: [PLAN-M77-M81-RECON-BENCH-V1.md](archive/plans/PLAN-M77-M81-RECON-BENCH-V1.md)（`M77–M81` · Waves `W64–W68` · 14 项原子 PR `PR-RB01 ~ PR-RB14`）
 - **参照范式与仓库内基线**: [MotionBench-v1 README](../benchmarks/motion_bench/README.md) · [motion_bench.py](../python/synapse/bench/motion_bench.py) · [model_evaluator.py](../python/synapse/inspect/model_evaluator.py) · [profiles.py](../python/synapse/models/profiles.py) · [postprocess.py](../python/dervgen_serving/postprocess.py)
 - **关联仓库与生态规约**: `synapse`, `aether`, `fulgur`, `caelum-core`, `foundary`, `all-overview` · [SYN-RFC-0060](SYN-RFC-0060-REAL-VIDEO-TO-3D-DIGITAL-TWIN.md) · [SYN-RFC-0062](SYN-RFC-0062-INVERSE-RENDERING-AND-3D-NEURAL-CLOSED-LOOP.md) · [SYN-RFC-0063](SYN-RFC-0063-TESTING-CORRECTNESS-AND-BENCHMARKS.md) · [SYN-RFC-0070](SYN-RFC-0070-RL-AUGMENTED-LORA-TRAINING.md) · 生态 `RFC 0039` / `RFC 0044` / `RFC 0098` / `RFC 0099` / `RFC 0100` / `RFC 0105` / `RFC 0106`
 
@@ -446,8 +446,8 @@ class ReconStageContext:
 
 | 里程碑 | Wave | PR 范围 | 状态 | 核心交付物 | 详细计划锚点 | 完成日期 | 备注 |
 |---|---|:---:|:---:|---|---|:---:|---|
-| **`M77`** | `W64` | `PR-RB01 ~ RB03` | ✅ 已完成 | 清单/门禁 Schema、`Sim(3)` 配准与双维指标聚合核 | [PLAN-M77-M81 §3](plans/PLAN-M77-M81-RECON-BENCH-V1.md#m77) | `2026-12-07` | PR #376 (`382024c`) |
-| **`M78`** | `W65` | `PR-RB04 ~ RB06` | ✅ 已完成 | 24 模型 6 级 GT 目录、双渲染器白模多视角/环绕视频工厂与回放包 | [PLAN-M77-M81 §4](plans/PLAN-M77-M81-RECON-BENCH-V1.md#m78) | `2026-12-07` | PR #377 (`29ace36`) |
-| **`M79`** | `W66` | `PR-RB07 ~ RB09` | ✅ 已完成 | 可插拔前处理、多模型适配器（含 CPU `visual_hull_sdf`）与后处理消融引擎 | [PLAN-M77-M81 §5](plans/PLAN-M77-M81-RECON-BENCH-V1.md#m79) | `2026-12-07` | PR #378 (`72e157c`) |
-| **`M80`** | `W67` | `PR-RB10 ~ RB12` | ✅ 已完成 | 统一 Runner、HTML 消融仪表盘、Traceboard、CLI、`JobBundle` Stage 与 `just` | [PLAN-M77-M81 §6](plans/PLAN-M77-M81-RECON-BENCH-V1.md#m80) | `2026-12-07` | PR #379 (`c7f1fb8`) |
-| **`M81`** | `W68` | `PR-RB13 ~ RB14` | ✅ 已完成 | Colab GPU Nightly/Weekly 调度包装、全量反作弊套件与 `v7.2.0` 封板 | [PLAN-M77-M81 §7](plans/PLAN-M77-M81-RECON-BENCH-V1.md#m81) | `2026-12-07` | 本收官 PR |
+| **`M77`** | `W64` | `PR-RB01 ~ RB03` | ✅ 已完成 | 清单/门禁 Schema、`Sim(3)` 配准与双维指标聚合核 | [PLAN-M77-M81 §3](archive/plans/PLAN-M77-M81-RECON-BENCH-V1.md#m77) | `2026-12-07` | PR #376 (`382024c`) |
+| **`M78`** | `W65` | `PR-RB04 ~ RB06` | ✅ 已完成 | 24 模型 6 级 GT 目录、双渲染器白模多视角/环绕视频工厂与回放包 | [PLAN-M77-M81 §4](archive/plans/PLAN-M77-M81-RECON-BENCH-V1.md#m78) | `2026-12-07` | PR #377 (`29ace36`) |
+| **`M79`** | `W66` | `PR-RB07 ~ RB09` | ✅ 已完成 | 可插拔前处理、多模型适配器（含 CPU `visual_hull_sdf`）与后处理消融引擎 | [PLAN-M77-M81 §5](archive/plans/PLAN-M77-M81-RECON-BENCH-V1.md#m79) | `2026-12-07` | PR #378 (`72e157c`) |
+| **`M80`** | `W67` | `PR-RB10 ~ RB12` | ✅ 已完成 | 统一 Runner、HTML 消融仪表盘、Traceboard、CLI、`JobBundle` Stage 与 `just` | [PLAN-M77-M81 §6](archive/plans/PLAN-M77-M81-RECON-BENCH-V1.md#m80) | `2026-12-07` | PR #379 (`c7f1fb8`) |
+| **`M81`** | `W68` | `PR-RB13 ~ RB14` | ✅ 已完成 | Colab GPU Nightly/Weekly 调度包装、全量反作弊套件与 `v7.2.0` 封板 | [PLAN-M77-M81 §7](archive/plans/PLAN-M77-M81-RECON-BENCH-V1.md#m81) | `2026-12-07` | 本收官 PR |

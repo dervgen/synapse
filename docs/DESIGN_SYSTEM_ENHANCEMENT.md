@@ -1,23 +1,26 @@
 ---
-type: Guide
+type: Design
 title: "Synapse 2.0 工业级混合渲染与神经互操作系统设计增强规范 (System Architecture Enhancement & Robustness Specification)"
-tags: [synapse]
+description: "解决 Synapse 1.0 长镜头切片、拓扑突变重锚定、Wire Guard 代码生成、显存前瞻降级、ACEScg C1 二次双射软肩、W3C 自愈控制面与 RSI 闭环七大增强架构。"
+tags: [synapse, design, enhancement]
 status: active
+last_revised: "2026-12-08"
 stale_after: 2027-11-19T00:00:00Z
 ---
 # Synapse 2.0 工业级混合渲染与神经互操作系统设计增强规范 (System Architecture Enhancement & Robustness Specification)
 
-- **文档状态**: Approved Specification (`v2.0`)
-- **修订日期**: 2026-11-11
-- **责任体系**: sautille-stroke / DervGen 核心架构组
+- **文档状态**: `Approved Specification (v2.1 — Reconciled with v7.0.1)`
+- **修订日期**: 2026-12-08
+- **责任体系**: DervGen 核心架构组
 - **关联基线**:
-  - [docs/AUDIT_AND_ARCHITECTURE.md](AUDIT_AND_ARCHITECTURE.md) (整体目标审查与生态架构定界)
-  - [docs/IMPLEMENTATION_PLAN.md](IMPLEMENTATION_PLAN.md) (M1–M16 58-PR 实施总计划)
-  - [docs/DESIGN_REVIEW_AND_ALIGNMENT.md](DESIGN_REVIEW_AND_ALIGNMENT.md) (整体设计评审与跨文档对齐决议)
+  - [ARCHITECTURE.md](../ARCHITECTURE.md) (系统分层架构与设计 SSOT)
+  - [docs/WIRE_CONTRACTS.md](WIRE_CONTRACTS.md) (跨语言线格式与 C1 二次双射软肩 SSOT)
+  - [docs/IMPLEMENTATION_PLAN.md](IMPLEMENTATION_PLAN.md)
   - [docs/DESIGN_LORA_PIPELINE.md](DESIGN_LORA_PIPELINE.md) (LoRA 微调流水线设计)
   - [docs/DESIGN_RSI_FLYWHEEL.md](DESIGN_RSI_FLYWHEEL.md) (递归自我提升 RSI 飞轮设计)
   - [docs/DESIGN_DATA_INSPECTOR.md](DESIGN_DATA_INSPECTOR.md) (数据检查器方案)
   - [docs/DESIGN_3D_INSPECTION_AND_REFINEMENT.md](DESIGN_3D_INSPECTION_AND_REFINEMENT.md) (3D 质检与精修飞轮)
+  - 历史评审归档：[AUDIT_AND_ARCHITECTURE.md](archive/audits/AUDIT_AND_ARCHITECTURE.md) · [DESIGN_REVIEW_AND_ALIGNMENT.md](archive/audits/DESIGN_REVIEW_AND_ALIGNMENT.md)
 
 ---
 
@@ -42,7 +45,7 @@ flowchart TD
         S2["§3 拓扑突变保护 & 动态重锚定<br/>(突破空间运动形变瓶颈)"]
         S3["§4 契约自动生成器 & 黄金守卫<br/>(跨语言 Wire SSOT 100% 锁死)"]
         S4["§5 显存前瞻预测 & 三级弹性降级<br/>(消除 GPU OOM 进程崩溃)"]
-        S5["§6 双曲正切软肩逆映射<br/>(高动态 ACEScg 辐射能量守恒)"]
+        S5["§6 C1 二次双射软肩逆映射<br/>(高动态 ACEScg 精确可逆能量守恒)"]
         S6["§7 W3C 分布式追踪 & 自愈控制面<br/>(确定性退出码 + agent_fix_hint)"]
         S7["§8 物理渲染驱动自演进飞轮<br/>(递归自我提升 RSI 闭环)"]
     end
@@ -150,7 +153,7 @@ stateDiagram-v2
 ## 4. 契约零漂移自闭环：跨语言契约代码生成与黄金守卫 (Wire Guard & Automated Contract Codegen)
 
 ### 4.1 痛点与破局
-为彻底杜绝 Layer 0 C++20（`@aether//fgpp`）与 Layer 2 Python（`synapse.fgpp`）之间的人工同步失误（如行列主序反转、通道名大小写漂移、数据类型字节偏差），系统确立 **“单向编译生成，双向黄金断言 (Codegen & Wire Guard)”** 机制。
+为彻底杜绝 Layer 0 C++20（`@aether//fgpp`）与 Layer 2.5 Python（`synapse.fgpp`）之间的人工同步失误（如行列主序反转、通道名大小写漂移、数据类型字节偏差），系统确立 **“单向编译生成，双向黄金断言 (Codegen & Wire Guard)”** 机制。
 
 ### 4.2 Wire Guard 自动化工具链架构
 在构建与测试流水线中植入契约守卫工具 `synapse-wire-guard`：
@@ -207,36 +210,38 @@ flowchart TD
 
 ---
 
-## 6. 极端光学稳定性：双曲正切软肩逆色调映射与 ACEScg 辐射度保护 (Soft-Knee HDR Regularization)
+## 6. 极端光学稳定性：$C^1$ 二次双射软肩色调映射与 ACEScg 辐射度保护 (Soft-Knee HDR Regularization)
 
-### 6.1 逆色调映射高光发散机理
-在将 AI 视频模型生成的 LDR sRGB 帧反向映射为物理渲染器可用的高动态 HDR 辐射度时，常用的反向 Filmic / Reinhard 公式为：
+### 6.1 高光发散机理
+在将 AI 视频模型生成的 LDR sRGB 帧反向映射为物理渲染器可用的高动态 HDR 辐射度时，朴素反向压榨极易在高光边缘发散：
 
-$$L_{\text{linear}} = \frac{L_{\text{ldr}}}{1 - L_{\text{ldr}} + \epsilon}$$
-
-当像素值逼近纯白高光（$L_{\text{ldr}} \to 1.0$）时，分母趋向于 0，计算出的物理辐射度会发散至数百甚至数千，直接导致：
 1. 局部重渲染时在物体高光轮廓处产生刺眼的纯黑/纯白噪点火花（Fireflies）；
-2. ACEScg 宽色域转换矩阵浮点数值溢出，污染下游 `caelum-core` 的多跳全局光照积分。
+2. ACEScg 宽色域转换矩阵数值失稳，污染下游 `caelum-core` 的多跳全局光照积分。
 
-### 6.2 双曲正切软肩延伸函数 (Hyperbolic Soft-Knee Extension)
-系统强制在逆色调映射输出端引入**双曲正切软肩物理保真约束**：
+### 6.2 解析可逆 $C^1$ 二次双射软肩算子（实现 SSOT：`synapse.style.aces_color`）
+系统在 `synapse.style.aces_color` 与 `synapse.recon.loop.radiometric` 中引入解析严格互逆的 **$C^1$ 二次双射软肩算子**（取代早期 `tanh` 草案，默认拐点 $t_{\text{knee}} = 0.8$，压缩强度 $a = 1.0$）：
 
-$$L_{\text{stable}} = \begin{cases} 
-L_{\text{linear}}, & L_{\text{linear}} \le L_{\text{threshold}} \\
-L_{\text{threshold}} + \Delta L \cdot \tanh\left(\frac{L_{\text{linear}} - L_{\text{threshold}}}{\Delta L}\right), & L_{\text{linear}} > L_{\text{threshold}}
+$$T(y) = \begin{cases}
+y, & y \le t_{\text{knee}} \\
+t_{\text{knee}} + \frac{2v}{1 + \sqrt{1 + 4 a v}}, & v = y - t_{\text{knee}} > 0
+\end{cases}
+\qquad
+T^{-1}(x) = \begin{cases}
+x, & x \le t_{\text{knee}} \\
+t_{\text{knee}} + u + a u^2, & u = x - t_{\text{knee}} > 0
 \end{cases}$$
 
 其中：
-- 线性阈值 $L_{\text{threshold}} = 4.0$（保留绝大多数高动态漫反射与合理镜面反射）；
-- 延伸上限跨度 $\Delta L = 8.0$（软约束最大辐射度在 $12.0$ 以内，物理上足以激发高光辉光 Bloom，又绝不产生浮点溢出）；
-- 导数连续性：在 $L_{\text{threshold}}$ 处满足 $\mathcal{C}^1$ 连续，保证光照优化求解器梯度稳定。
+- **精确可逆性**：$T^{-1}(T(y)) \equiv y$ 在机器精度内严格闭合；
+- **全正域严格递增与 $C^1$ 光滑性**：$T'(t_{\text{knee}}^-) = T'(t_{\text{knee}}^+) = 1$，无硬截断也无渐变梯度消失；
+- **规范 SSOT 互锁**：数值契约与公式统一锁死于 [WIRE_CONTRACTS.md §3.2](WIRE_CONTRACTS.md#32-c1-二次双射软肩压缩算子-ty实现-ssotsynapsestyleaces_color)。
 
 ```mermaid
 xychart-beta
-    title "逆色调映射辐射度稳定曲线 (Soft-Knee vs Raw Inverse)"
-    x-axis "原始线性辐射估算 L_linear" [0, 2, 4, 6, 8, 10, 15, 20]
-    y-axis "稳定后输出物理辐射度 L_stable" 0 --> 14
-    line [0, 2, 4, 5.9, 7.5, 8.8, 10.5, 11.4]
+    title "ACEScg C1 二次双射软肩前向压缩曲线 (t_knee=0.8, a=1.0)"
+    x-axis "输入线性辐射度 y" [0, 0.4, 0.8, 1.5, 3.0, 6.0, 10.0, 15.0]
+    y-axis "压缩输出 T(y)" 0 --> 5
+    line [0, 0.4, 0.8, 1.24, 1.88, 2.66, 3.39, 4.09]
 ```
 
 ---
@@ -273,8 +278,8 @@ xychart-beta
 ### 8.1 物理模拟与确定性 Verifier 的核心范式
 在通用大模型领域，递归自我提升（Recursive Self-Improvement, RSI）面临的核心死结是**缺乏客观世界的 Ground-Truth 验证器**，导致模型在自生成数据自训时不可避免地走向自食性退化（Model Collapse）。
 
-而在 `synapse` + `fulgur` + `vg-core` 体系中，渲染物理学、几何拓扑学与刚体动力学为系统提供了绝对不可欺骗的客观物理真理锚：
-- **物理绝对验算（vg-core / fulgur）**：流形度 $100\%$ 水密、穿模体积比 $\le 0.001$、运动学足底零滑步（$\|\mathbf{v}_{\text{foot}}\| \le 0.02\text{ m/s}$）、重投影深度残差 $\text{RMSE} \le 0.03\text{m}$；
+而在 `synapse` + `fulgur` + `@aether//geo` 体系中，渲染物理学、几何拓扑学与刚体动力学为系统提供了绝对不可欺骗的客观物理真理锚：
+- **物理绝对验算（`@aether//geo` / `synapse.recon` / `fulgur`）**：流形度 $100\%$ 水密、穿模体积比 $\le 0.001$、运动学足底零滑步（$\|\mathbf{v}_{\text{foot}}\| \le 0.02\text{ m/s}$）、重投影深度残差 $\text{RMSE} \le 0.03\text{m}$；
 - **多尺度过程奖励（PRM / Visual Jev）**：在全局残差热区调度虚拟微距相机（Macro Camera）捕获局部 Patch，通过校准置信度给出结构化判决；
 - **两级修复与数据沉淀**：通过 Trellis-Refine 算法自修正沉淀无人工偏好对 $\mathcal{D}_{\text{self}}$；通过 RFC 0044 15分钟熔断由 L2 美术介入，利用 RFC 0020 `CommandIR` 探针捕获专家五元组 $\mathcal{D}_{\text{human}}$。
 
@@ -291,7 +296,7 @@ xychart-beta
 
 ## 9. 工程实施映射与 PR 责任矩阵
 
-本设计增强规范全量吸收并对齐至 [docs/DESIGN_REVIEW_AND_ALIGNMENT.md](DESIGN_REVIEW_AND_ALIGNMENT.md) 与 [docs/IMPLEMENTATION_PLAN.md](IMPLEMENTATION_PLAN.md)（`v2.0`，M1–M8 阶段），各模块与权威文件路径及原子 PR 的对应落地责任如下：
+本设计增强规范全量吸收并对齐至 [docs/DESIGN_REVIEW_AND_ALIGNMENT.md](archive/audits/DESIGN_REVIEW_AND_ALIGNMENT.md) 与 [docs/IMPLEMENTATION_PLAN.md](IMPLEMENTATION_PLAN.md)（`v2.0`，M1–M8 阶段），各模块与权威文件路径及原子 PR 的对应落地责任如下：
 
 | 增强模块 | 对应技术实现 | 权威承载文件路径 | 归属 PR | 阶段验收门禁标准 |
 | :--- | :--- | :--- | :---: | :--- |

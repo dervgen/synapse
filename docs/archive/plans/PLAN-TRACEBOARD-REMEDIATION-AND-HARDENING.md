@@ -1,9 +1,9 @@
 ---
-type: Guide
+type: Implementation
 title: "Traceboard Python SDK 与 Synapse 可观测性深度整改与硬化落地计划 (Actionable Remediation Blueprint)"
 description: "承接 PR #213 深度评审报告的 20 项缺陷（6 P0 / 9 P1 / 5 P2），规划跨 dervgen/aether 与 sautille-stroke/synapse 共 3 个 Wave、8 个原子 PR（PR-TR01 ~ PR-TR08）及 10 项反作弊验收门禁。"
 tags: [synapse, traceboard, observability, aether, plan, remediation]
-status: active
+status: superseded
 stale_after: 2027-11-25T00:00:00Z
 ---
 # Traceboard Python SDK 与 Synapse 可观测性深度整改与硬化落地计划 (`Actionable Remediation Blueprint`)

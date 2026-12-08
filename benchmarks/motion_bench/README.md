@@ -1,3 +1,12 @@
+---
+type: Guide
+title: "MotionBench-v1.1: Video-to-3D Motion Matrix Benchmark & Nightly Suite"
+description: "MotionBench-v1.1 22-clip Tier A-G benchmark catalog, SO(3)/SE(3) trajectory metrics, and open-source dataset staging guide."
+tags: [synapse, benchmark, motion_bench, recon]
+status: active
+last_revised: "2026-12-08"
+stale_after: 2028-12-07T00:00:00Z
+---
 # MotionBench-v1.1: Video-to-3D Motion Matrix Benchmark & Nightly Suite
 
 Versioned 22-clip benchmark (+ extensible Tier G open-source real-video GT manifests) covering:

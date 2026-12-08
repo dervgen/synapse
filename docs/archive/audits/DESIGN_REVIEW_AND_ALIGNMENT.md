@@ -1,15 +1,17 @@
 ---
-type: Guide
+type: Review
 title: "Synapse 整体架构设计深度评审与跨文档对齐决议 (Design Review & Cross-Spec Alignment)"
+description: "历史归档文档：Synapse 整体架构设计深度评审与跨文档对齐决议 (Design Review & Cross-Spec Alignment)。"
 tags: [synapse]
 status: deprecated
-superseded_by: [ARCHITECTURE.md]
+superseded_by: [../../../ARCHITECTURE.md]
 stale_after: 2027-11-19T00:00:00Z
+last_revised: "2026-12-08"
 ---
 # Synapse 整体架构设计深度评审与跨文档对齐决议 (Design Review & Cross-Spec Alignment)
 
 > [!WARNING]
-> **Historical Document (`status: deprecated`)**: 本文档已被根目录权威架构总纲 **[ARCHITECTURE.md](../ARCHITECTURE.md)** 取代，仅保留作历史阶段对齐决议参考。
+> **Historical Document (`status: deprecated`)**: 本文档已被根目录权威架构总纲 **[ARCHITECTURE.md](../../../ARCHITECTURE.md)** 取代，仅保留作历史阶段对齐决议参考。
 
 - **文档状态**: `Approved Review & Alignment Baseline (v3.1 — Horizon-3 & Horizon-4 Aligned)`
 - **评审日期**: 2026-11-14
@@ -18,8 +20,8 @@ stale_after: 2027-11-19T00:00:00Z
   - 仓内全部架构与专项设计文档（`AUDIT_AND_ARCHITECTURE.md`、`DESIGN_SYSTEM_ENHANCEMENT.md`、`DESIGN_INDUSTRY_GAP_AND_COMPENSATION.md`、`INDUSTRY_TRACKING_AND_TRENDS.md`、`DESIGN_LORA_PIPELINE.md`、`DESIGN_3D_INSPECTION_AND_REFINEMENT.md`、`DESIGN_3D_MODEL_ENHANCEMENT_AND_DATA_SPEC.md`、`archive/REVIEW_3D_EVAL_DELIVERY.md`、`RFC-0060` / `DESIGN_REAL_VIDEO_TO_3D_INVERSE_RENDERING.md`、`RFC-0061` / `DESIGN_LOCAL_REFINEMENT_AND_MULTI_MODEL_FUSION.md` / `DESIGN_FORGEKIT_ANATOMICAL_REFINE_TOOLING.md`、`RFC-0062` / `DESIGN_INVERSE_RENDERING_CLOSED_LOOP.md`、`DESIGN_RSI_FLYWHEEL.md`、`DESIGN_DATA_INSPECTOR.md`、`PLAN-ALGO-TRAINING-DATA-PIPELINE.md`）；
   - 仓内代码基线（`python/synapse/**`、`csrc/geometry/**`、`tools/data-inspector/**`、`pyproject.toml`、`tests/**`、`../forgekit/packages/anatomical-refine/**`）；
   - 同级跨仓契约真值源：`@aether//fgpp`、`@aether//style`、`fulgur`、`caelum-core` 及生态架构规约（RFC 0039 / 0043 / 0044 / 0048 / 0050 / 0052 / 0053 / 0058 / 0060 / 0061 / 0062）。
-- **关联主实施计划**: [docs/IMPLEMENTATION_PLAN.md](IMPLEMENTATION_PLAN.md) (`v3.1`, M1–M16 共 58 个原子 PR) · [PLAN-M9-M12-HORIZON3-LANDING.md](archive/plans/PLAN-M9-M12-HORIZON3-LANDING.md) · [PLAN-M13-M16-POST-REFACTOR-REMEDIATION.md](archive/plans/PLAN-M13-M16-POST-REFACTOR-REMEDIATION.md)
-- **关联专项复核与审计**: [docs/audits/AUDIT-POST-REFACTOR-2026-11.md](archive/audits/AUDIT-POST-REFACTOR-2026-11.md) · [docs/archive/PLAN-REVIEW-PR17-PR18.md](archive/PLAN-REVIEW-PR17-PR18.md) · [docs/archive/plans/PLAN-3D-ROUNDTRIP-RECONSTRUCTION-VERIFICATION.md](archive/plans/PLAN-3D-ROUNDTRIP-RECONSTRUCTION-VERIFICATION.md)
+- **关联主实施计划**: [docs/IMPLEMENTATION_PLAN.md](../../IMPLEMENTATION_PLAN.md) (`v3.1`, M1–M16 共 58 个原子 PR) · [PLAN-M9-M12-HORIZON3-LANDING.md](../plans/PLAN-M9-M12-HORIZON3-LANDING.md) · [PLAN-M13-M16-POST-REFACTOR-REMEDIATION.md](../plans/PLAN-M13-M16-POST-REFACTOR-REMEDIATION.md)
+- **关联专项复核与审计**: [docs/audits/AUDIT-POST-REFACTOR-2026-11.md](AUDIT-POST-REFACTOR-2026-11.md) · [docs/archive/PLAN-REVIEW-PR17-PR18.md](../PLAN-REVIEW-PR17-PR18.md) · [docs/archive/plans/PLAN-3D-ROUNDTRIP-RECONSTRUCTION-VERIFICATION.md](../plans/PLAN-3D-ROUNDTRIP-RECONSTRUCTION-VERIFICATION.md)
 
 ---
 
@@ -142,7 +144,7 @@ stale_after: 2027-11-19T00:00:00Z
 
 #### [RV-13 | P0] RFC 0060 Layer-A 补齐、消除 `fulgur` 可微误写与 `ReconPipeline` 空盒陷阱
 - **问题定位**：`RFC-0060` 指向不存在的跨仓断链；`DESIGN_REAL_VIDEO_TO_3D_INVERSE_RENDERING.md` 误称 `fulgur` C++20 提供可微光栅化且使用虚构命名 `synapse.inversion` / `synapse invert video`；`ReconPipeline.run()` 在 `initial_mesh=None` 时直接返回硬编码 8 顶点盒，导致往返测试存在“恒等 `1.0x` 伪 PASS”隐患。
-- **对齐决议**：补齐仓内 [SYN-RFC-0060-REAL-VIDEO-TO-3D-DIGITAL-TWIN.md](SYN-RFC-0060-REAL-VIDEO-TO-3D-DIGITAL-TWIN.md)；明确可微求导归属 `Mitsuba 3` / CPU 解析 Jacobian（`fulgur` 仅做前向校验）；CLI 统一为 `synapse recon invert-video --json`（`"status": "ok"`）；在 `M9 PR-30` 落地 `recon/multiview.py` 彻底替换 8 顶点空盒回退，并在 `PR-31` 用 $\ge 3.0\times$ 破坏性差分测试锁死。
+- **对齐决议**：补齐仓内 [SYN-RFC-0060-REAL-VIDEO-TO-3D-DIGITAL-TWIN.md](../../SYN-RFC-0060-REAL-VIDEO-TO-3D-DIGITAL-TWIN.md)；明确可微求导归属 `Mitsuba 3` / CPU 解析 Jacobian（`fulgur` 仅做前向校验）；CLI 统一为 `synapse recon invert-video --json`（`"status": "ok"`）；在 `M9 PR-30` 落地 `recon/multiview.py` 彻底替换 8 顶点空盒回退，并在 `PR-31` 用 $\ge 3.0\times$ 破坏性差分测试锁死。
 
 #### [RV-14 | P0] RFC 0061 算子复用纠偏、线性 ACEScg 主链与 PR 编号消歧
 - **问题定位**：`RFC 0061`（`PR-REFINE-01..06` + `hitl_meltdown.py`）与 `DESIGN_LOCAL_REFINEMENT`（`PR-22..24`，与 `M6` 撞车）两套 PR 方案分裂；设计稿使用 `uint8` `crop_rgb`、调用不存在的函数 `laplacian_blend` / `match_border_ring_lab` / `surgical_sequence_composite`；现有 `blend.py` 中 `composite_surgical_sequence` 忽略 `motion_vectors` 参数。
@@ -150,7 +152,7 @@ stale_after: 2027-11-19T00:00:00Z
 
 #### [RV-15 | P0] RFC 0062 因果 VAE $T=4k+1$ 相位锁死、防漏光重锚定与光度学域对齐
 - **问题定位**：`RFC 0062` 缺少 Layer-B 设计文档；§5.1 拟注入 `3~5 帧` LookDev 预卷，破坏 `Wan 2.1` 3D Causal VAE $T=4k+1$ 时域步长契约，且缺少分界处 $\kappa=1.0$ 硬切镜导致 5500K 棚光污染正片；$\mathcal{L}_1$ 混合线性渲染图与非线性 sRGB 目标图。
-- **对齐决议**：新建 [DESIGN_INVERSE_RENDERING_CLOSED_LOOP.md](DESIGN_INVERSE_RENDERING_CLOSED_LOOP.md) 并收编为 **`M11 (PR-38 ~ PR-40)`**；锁死 `n_preroll in {0, 4, 8}` 且正片首帧强制 `cut_score = 1.0`；建立 `radiometric.py` 隔离线性 ACEScg $\mathcal{L}_1$ 与 sRGB `LPIPS`；新增 `[invrender]` extra 与 CPU `AnalyticUVInverseOptimizer` 双轨测试。
+- **对齐决议**：新建 [DESIGN_INVERSE_RENDERING_CLOSED_LOOP.md](../../DESIGN_INVERSE_RENDERING_CLOSED_LOOP.md) 并收编为 **`M11 (PR-38 ~ PR-40)`**；锁死 `n_preroll in {0, 4, 8}` 且正片首帧强制 `cut_score = 1.0`；建立 `radiometric.py` 隔离线性 ACEScg $\mathcal{L}_1$ 与 sRGB `LPIPS`；新增 `[invrender]` extra 与 CPU `AnalyticUVInverseOptimizer` 双轨测试。
 
 #### [RV-16 | P1] ForgeKit `anatomical-refine` 类型同步与 Wire 契约补全
 - **问题定位**：`DESIGN_FORGEKIT_ANATOMICAL_REFINE_TOOLING.md` 将 `RefinementTrackFrame.metrics` 写成必填，而实际 `forgekit/packages/anatomical-refine/src/types.ts` 已将其设为可选 `metrics?:` 且 5 大 UI 组件脚手架（`v0.1.0`）已落盘但缺跨端 Wire 契约。
