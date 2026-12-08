@@ -1,8 +1,10 @@
 ---
 type: Guide
 title: "Changelog"
-tags: [synapse]
+description: "Synapse release changelog covering v3.6.0 through v7.1.0 and unreleased history."
+tags: [synapse, changelog]
 status: active
+last_revised: "2026-12-08"
 stale_after: 2027-11-19T00:00:00Z
 ---
 # Changelog
@@ -26,7 +28,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Job & Orchestrator Consolidation (`PR #297`)**: Unified anatomical refine jobs into `run_anatomical_refine_job` and RL/LoRA training into `run_flow_grpo_training` / `run_local_dpo_construct_job` (removing `cli/_lora.py` `min(max_steps, 5)` cap); wired `EnsembleJevCritic` and `ActiveLearningSelector` into `RLRSIRoundSummary`.
 - **Sunset Shims, Infra & Gates (`PR #298`)**: Removed `v7.0.0` sunset shims (`synapse.generators/`, `bench/{camera,conditions,procedural,rasterizer}.py`, `_lab_to_srgb_float`, `to_preference_pair`); unpinned `/var/cache/bazel` and added `--all-extensions` in `build_native.py`; shared `build_mock_dit_backbone` in `colab_runner.py`, thread-safe LPIPS cache, and `GateVerdict.skipped_checks`.
 - **Python Monolith Splits & Strict Typing (`PR #299`)**: Split `bench_runner.py`, `recon/delight.py`, `training/trainer.py`, and `scripts/prepare_datasets.py` (`<= 722` LOC per module with full re-export facades); narrowed `except Exception` catches in 5 modules; eliminated CLI/camera `# type: ignore[arg-type]`/`[type-arg]` suppressions.
-- **CI Hardening, Doc Sync & Plan Archival (`PR #301`)**: Raised `.github/workflows/ci.yml` mypy floor to `300+` (`326` files checked), removed silent `npm ci` fallback, synced `AGENTS.md` to `>=3.12`, cleaned stale `synapse._c_geometry` references, archived 7 completed plans, and landed [`docs/plans/PLAN-M71-M73-TECH-DEBT-CLOSURE.md`](docs/plans/PLAN-M71-M73-TECH-DEBT-CLOSURE.md).
+- **CI Hardening, Doc Sync & Plan Archival (`PR #301`)**: Raised `.github/workflows/ci.yml` mypy floor to `300+` (`326` files checked), removed silent `npm ci` fallback, synced `AGENTS.md` to `>=3.12`, cleaned stale `synapse._c_geometry` references, archived 7 completed plans, and landed [`docs/plans/PLAN-M71-M73-TECH-DEBT-CLOSURE.md`](docs/archive/plans/PLAN-M71-M73-TECH-DEBT-CLOSURE.md).
 
 ## [7.0.0] — 2026-11-30
 

@@ -10,7 +10,7 @@ stale_after: 2028-12-07T00:00:00Z
 ---
 # FaceTexBench-v2 写实人脸 PBR 贴图双轨评测与二维消融操作指南
 
-> 本指南沉淀了 [DESIGN_FACIAL_TEXTURE_EVALUATION_PIPELINE.md](DESIGN_FACIAL_TEXTURE_EVALUATION_PIPELINE.md) 与 [PLAN-FACE-TEX-BENCH-V2](plans/PLAN-FACE-TEX-BENCH-V2.md) 全四阶段落地后的完整评测闭环、实测 `R0..R5` 消融基线以及开发者/Agent 操作 SOP。配套内置技能见 [synapse-face-tex-bench](../.agents/skills/synapse-face-tex-bench/SKILL.md)。
+> 本指南沉淀了 [DESIGN_FACIAL_TEXTURE_EVALUATION_PIPELINE.md](DESIGN_FACIAL_TEXTURE_EVALUATION_PIPELINE.md) 与 [PLAN-FACE-TEX-BENCH-V2](archive/plans/PLAN-FACE-TEX-BENCH-V2.md) 全四阶段落地后的完整评测闭环、实测 `R0..R5` 消融基线以及开发者/Agent 操作 SOP。配套内置技能见 [synapse-face-tex-bench](../.agents/skills/synapse-face-tex-bench/SKILL.md)。
 
 ---
 

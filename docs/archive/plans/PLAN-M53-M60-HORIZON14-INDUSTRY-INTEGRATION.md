@@ -1,8 +1,9 @@
 ---
-type: Guide
+type: Implementation
 title: "Horizon 14: 行业前沿全量纳入路线图 (M53–M60)"
+description: "历史归档文档：Horizon 14: 行业前沿全量纳入路线图 (M53–M60)。"
 tags: [synapse, horizon-14]
-status: active
+status: superseded
 stale_after: 2028-06-01T00:00:00Z
 ---
 # Horizon 14: 行业前沿全量纳入路线图 (M53–M60)

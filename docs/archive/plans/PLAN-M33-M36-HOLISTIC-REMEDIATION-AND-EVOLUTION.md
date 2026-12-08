@@ -1,9 +1,9 @@
 ---
-type: Guide
+type: Implementation
 title: "M33–M36 Post-Horizon-8 全域复盘整改、原生扩围与真白盒演进计划 (Actionable Horizon-9 Blueprint)"
 description: "- 计划版本: `v1.0`（对应主总纲 `IMPLEMENTATION_PLAN.md` `v3.7`）"
 tags: [synapse]
-status: active
+status: superseded
 stale_after: 2027-11-19T00:00:00Z
 ---
 # M33–M36 Post-Horizon-8 全域复盘整改、原生扩围与真白盒演进计划 (Actionable Horizon-9 Blueprint)

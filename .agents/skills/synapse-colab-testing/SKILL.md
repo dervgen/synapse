@@ -8,7 +8,7 @@ description: >-
 
 # Synapse Google Colab 云端全量测试与真卡验证指南
 
-> 本技能为 DervGen 生态 **Layer 2 算法中枢 `synapse`** 在 **Google Colab 云端 GPU 节点**上执行全量测试、真实模型 GPU 冒烟 (`run_gpu_smoke.py`) 与 E1–E4 实验的标准操作规程。通用 `colab-cli` 与双账号认证规程请参阅 [google-colab-environment](../google-colab-environment/SKILL.md)。
+> 本技能为 DervGen 生态 **Layer 2.5 算法中枢 `synapse`** 在 **Google Colab 云端 GPU 节点**上执行全量测试、真实模型 GPU 冒烟 (`run_gpu_smoke.py`) 与 E1–E4 实验的标准操作规程。通用 `colab-cli` 与双账号认证规程请参阅 [google-colab-environment](../google-colab-environment/SKILL.md)。
 
 ---
 
@@ -131,7 +131,7 @@ snapshot_download(
 
 随后在 `/content/venv312/bin/python` 下运行以下验证（`-f test_script.py` 并流式转发子进程 stdout）：
 1. **GPU 与适配器核心回归**：`pytest tests/test_gpu_smoke.py tests/test_colab_runner.py tests/test_wan_adapter.py tests/test_wan_lora_wiring.py -v`（58 项）。
-2. **全量 pytest 分段回归（~1,976 项收集用例）**：
+2. **全量 pytest 分段回归（2,422 项收集用例 / 201 个测试文件）**：
    - 快速集：`pytest tests -m "not slow" -q --timeout=120 --tb=short`（约 ~28s）
    - 慢速集：`pytest tests -m slow -q --timeout=180 --tb=short`（8 核 High-RAM 上约 ~136s）
 3. **E1–E5 Golden FGPP 验证**：`python scripts/run_cpu_verification.py --dataset-root /content/datasets/synapse --report-out /content/reports/cpu_verify.json`。
@@ -147,12 +147,12 @@ colab --auth=adc sessions   # -> [colab] No active sessions found on server.
 colab --auth=adc usage      # -> Active assignments: 0
 ```
 
-### 3.6 `ReconBench-v1` 3D 重建四模型全量实测（NVIDIA L4 / T4 High-RAM）
+### 3.6 `ReconBench-v1` 3D 重建实测与两代 8 模型校准（NVIDIA L4 / A100 / T4 High-RAM）
 
-完整 24 资产 6 梯度 × 4 模型（**Microsoft TRELLIS-image-large**、**Tencent Hunyuan3D-2mini-Turbo**、**VAST AI TripoSG 1.5B**、**VisualHull-SDF**）× 4 配方 = **384 组评测 + 25 张对比/误差热力图 + 7 段 360° MP4 转盘视频**的详细操作规程已独立沉淀至 **[synapse-recon-bench](../synapse-recon-bench/SKILL.md)** 与 [docs/recon-bench-testing-guide.md](../../../docs/recon-bench-testing-guide.md)。要点速查：
-- **推荐 Runtime**：优先 `--gpu L4`（24 GB VRAM，全量 384 组 + 25 图 + 7 视频约耗时 30 分钟 / **`2.41 CU`**；`TRELLIS ~6.0s/资产`、`Hunyuan3D ~4.6s/资产`、`TripoSG ~7.9s/资产`），降级至 `T4 --high-mem` 时全线使用 `float16`。
-- **必备额外预编译包**：`spconv-cu126`、`open3d`、`xformers` + `mslk --index-url https://download.pytorch.org/whl/cu132`（TRELLIS 稀疏注意力）、`pymeshlab`（Hunyuan3D-2 & QEM）、`typeguard`（TripoSG）、`imageio[ffmpeg]`。
-- **单测双模式验证**：Colab `/content/venv312` 加载 Ubuntu 原生 `aether_geo.so` 后，执行 `pytest -n auto -q tests/test_recon_*.py` 应达到 **47/47 全部通过**（`~26s`）。
+完整 24 资产 6 梯度 × 两代 8 模型（Gen-1: **Microsoft TRELLIS v1** / **Hunyuan3D-2mini-Turbo** / **TripoSG 1.5B** / **VisualHull-SDF**；Gen-2 SOTA: **Hunyuan3D-2mv 4-View** / **ByteDance Hi3DGen** / **MS TRELLIS.2-4B** / **Meta VGGT-1B**）× 4 配方 = **384 组评测 + 25 张对比/误差热力图 + 7 段 360° MP4 转盘视频**的详细操作规程与依赖避坑已独立沉淀至 **[synapse-recon-bench](../synapse-recon-bench/SKILL.md)**、**[benchmarks/recon_bench/README.md](../../../benchmarks/recon_bench/README.md)**（排行榜 SSOT）与 **[docs/recon-bench-testing-guide.md](../../../docs/recon-bench-testing-guide.md)**。要点速查：
+- **推荐 Runtime**：Gen-1 推荐 `--gpu L4`（24 GB VRAM，全量 384 组约耗时 30 分钟 / **`2.41 CU`**），Gen-2 SOTA（如 `TRELLIS.2-4B + FlexGEMM + CuMesh`）推荐 `--gpu A100`；降级至 `T4 --high-mem` 时全线使用 `float16`。
+- **统一 SSOT 评测脚本**：仅在 Colab 输出原始 `.npz/.obj` 预测，统一交由 `scripts/run_recon_bench_from_predictions.py` 走前置 3 资产健康门禁与 M87 同口径计算。
+- **单测双模式验证**：Colab `/content/venv312` 加载 Ubuntu 原生 `aether_geo.so` 后，执行 `pytest -n auto -q tests/test_recon_bench_*.py ...` 14 套 `ReconBench-v1` 单测达 **49/49**（含 `test_recon_hardening_m87.py` 共 **54/54**；全部 22 个 `tests/test_recon_*.py` 共 **162/162**）。
 
 ---
 

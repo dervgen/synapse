@@ -46,7 +46,7 @@ description: >-
 ## 二、双阶段实验执行工作流
 
 ### 阶段 A：在 `ubuntu24` 上执行 E1–E5 全链路无卡基线验证
-任何实验代码修改后，首先在 `ubuntu24` 上运行 [`scripts/run_cpu_verification.py`](../../../scripts/run_cpu_verification.py)，一次性验证 E1–E5 的张量形状、色差收敛、滑窗切镜检测、分片打包与 30 场景基准：
+任何实验代码修改后，首先在 `ubuntu24` 上运行 [`scripts/run_cpu_verification.py`](../../../scripts/run_cpu_verification.py)，一次性验证 E1–E5 的张量形状、色差收敛、滑窗切镜检测、分片打包与 50 场景基准：
 
 ```bash
 ssh ubuntu24 "cd /root/work/workspaces/<user>/<task>/synapse && /root/venv-synapse/bin/python scripts/run_cpu_verification.py"
@@ -71,7 +71,7 @@ chmod +x workenv/google-colab/setup_colab.sh
 # 2. 检查 Colab GPU 显存与推荐配置
 python scripts/colab_runner.py --check-env
 
-# 3. 运行全量单测回归 (1,510+ 项用例)
+# 3. 运行全量单测回归 (2,422 项收集用例)
 pytest tests/ -v --durations=10
 
 # 4. 解压数据包并带 Google Drive 断点续跑执行全部实验 (E1-E4)

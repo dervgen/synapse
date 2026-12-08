@@ -1,9 +1,9 @@
 ---
-type: Guide
+type: Audit
 title: "Synapse Horizon-6 收官后全库深度复审报告（2026-11）"
 description: "1. `tests/test_domain_randomizer_and_gate.py::TestIngestionGates::test_ingestion_gate_rejects_bad_rotation`：`assert not True`（FeatureStoreBuilder 对单独传入的非正交/坏旋转 `camera_matrices` 未拒收）；"
 tags: [synapse]
-status: active
+status: deprecated
 stale_after: 2027-11-19T00:00:00Z
 ---
 # Synapse Horizon-6 收官后全库深度复审报告（2026-11）
@@ -115,7 +115,7 @@ stale_after: 2027-11-19T00:00:00Z
 | **1. 2D 光流方向与 Warp 网格** | [rasterizer.py](../../../python/synapse/render_core/rasterizer.py#L586-L589)：`mv[t] = p_t - p_{t-1}`（定义于第 `t` 帧网格）。将 `prev(t-1)` 对齐至 `curr(t)` 的正确后向采样坐标为 **`(x - mv_x, y - mv_y)`** | 1. [detector.py](../../../python/synapse/composite/detector.py#L134-L135) 用 `xx + mv_x`；<br>2. [blend.py](../../../python/synapse/composite/blend.py#L466-L490) 用 `mv[t]` 在 `(x,y)` 前向 splat `prev`；<br>3. [stitcher.py](../../../python/synapse/refine/stitcher.py#L556-L560) 用 `xx + fl_x`；<br>4. [metrics/temporal.py](../../../python/synapse/metrics/temporal.py#L89-L99) 把 `t->t+1` 前向流当 `frames[t][gx + mv]` 后向索引 | 所有移动物体在闪烁检测、手术刀 EMA、精修缝合与 `temporal_warp_error` 中全部被反向平移 **`2×`** 错位（`Tests` 仅用全零光流掩盖） | `PR-95, PR-100, PR-101` |
 | **2. 3D 相机坐标系与上方向** | [fgpp/frame.py](../../../python/synapse/fgpp/frame.py#L29-L69) & `render_core`：**右手系 `+Y up`，相机沿 `-Z` 前望**，`w2c` 为 `view_matrix`；人体骨骼以 `Y` 为垂直轴（接地 XZ 平面） | 1. [detector.py](../../../python/synapse/composite/detector.py#L325-L327) 反投影用 `+y` 向下与 `+z` 向前；<br>2. [recon/types.py](../../../python/synapse/recon/types.py#L21-L43) 与 `tracking/multiview/delight` 用 OpenCV Y-down `+Z` 前望且 `PR-80` 切 `w2c` 未改剪影雕刻投影；<br>3. [roundtrip.py](../../../python/synapse/metrics/roundtrip.py#L419) 用 Z-up `XY` 滑移 vs [kinematics.py](../../../python/synapse/recon/kinematics.py#L197) 用 Y-up `XZ` 滑移 | 穿地检测 0% 召回 + 误报；`test_recon_invert_cli.py` 两项 CLI 慢测 100% 雕刻出空网格退出 `10`；足底滑移正交轴错配 | `PR-95, PR-99, PR-101` |
 | **3. 相机内参与投影构建** | `(fx, fy, cx, cy, width, height, z_near, z_far)` 由 `metadata.json` (`proj_matrix_col_major` / `fov_y_deg`) 精确恢复并构建非对称裁剪投影矩阵 | 1. [fgpp/frame.py](../../../python/synapse/fgpp/frame.py#L288-L293) 无 `"camera"` 键时置 `fx=fy=cx=cy=0`；<br>2. `CameraParams.projection_matrix()` 与 `SoftwareRasterizer._build_projection()` 忽略 `(fx, fy, cx, cy)`；<br>3. `tracking.py` 硬编码 `1050`、`multiview.py` 用 `w`、`delight.py` 用 `max(h,w)` | 读取 `@aether//fgpp` 标准 C++ 输出后穿地反投影除 `1e-6` 爆炸；偏心主点/非正方形像元全量失效；三模块反投互不对齐 | `PR-93, PR-94, PR-99` |
-| **4. Wan 7 通道控制张量语义** | [DESIGN_REVIEW_AND_ALIGNMENT.md](../../DESIGN_REVIEW_AND_ALIGNMENT.md) 须裁定唯一 7 通道 SSOT 并全仓锁定 | [wan.py](../../../python/synapse/adapters/wan.py#L313-L335) 打包 `[depth(1), cam_normal(3), soft_knee_radiance(3)]`（丢弃光流与遮挡）；而 [run_cpu_verification.py](../../../scripts/run_cpu_verification.py#L108-L120) 与 [io_spec.md](../../../workenv/google-colab/io_spec.md#L50-L62) 仍按 `[depth(1), world_normal(3), motion_vec(2), occlusion(1)]` 做 E1 消融 | `E1-A_rgb_only` 实际清零 `ch 4..6` 输出全黑帧（L2 范数 `0.0`），`E1-D` 把光追亮度误当成光流+遮挡矩阵 | `PR-97, PR-106` |
+| **4. Wan 7 通道控制张量语义** | [DESIGN_REVIEW_AND_ALIGNMENT.md](DESIGN_REVIEW_AND_ALIGNMENT.md) 须裁定唯一 7 通道 SSOT 并全仓锁定 | [wan.py](../../../python/synapse/adapters/wan.py#L313-L335) 打包 `[depth(1), cam_normal(3), soft_knee_radiance(3)]`（丢弃光流与遮挡）；而 [run_cpu_verification.py](../../../scripts/run_cpu_verification.py#L108-L120) 与 [io_spec.md](../../../workenv/google-colab/io_spec.md#L50-L62) 仍按 `[depth(1), world_normal(3), motion_vec(2), occlusion(1)]` 做 E1 消融 | `E1-A_rgb_only` 实际清零 `ch 4..6` 输出全黑帧（L2 范数 `0.0`），`E1-D` 把光追亮度误当成光流+遮挡矩阵 | `PR-97, PR-106` |
 
 ---
 

@@ -1,9 +1,9 @@
 ---
-type: Guide
+type: Implementation
 title: "Traceboard Python SDK 与 Synapse 可观测性集成：完整 Plan 与落地总结"
 description: "跨 aether (Layer 0) 与 synapse (Layer 2) 引入纯 Python Traceboard SDK、CLI --traceboard、全模块非侵入埋点、Colab/CI 集成与双轨导出的工程计划、实际落地台账及 Reviewer 审查指南。"
 tags: [synapse, traceboard, observability, aether, plan, implementation]
-status: active
+status: superseded
 stale_after: 2027-11-26T00:00:00Z
 ---
 # Traceboard Python SDK 与 Synapse 可观测性集成：完整 Plan 与落地总结

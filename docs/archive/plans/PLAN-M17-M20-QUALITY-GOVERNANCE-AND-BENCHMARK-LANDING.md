@@ -1,8 +1,9 @@
 ---
-type: Guide
+type: Implementation
 title: "细分实施计划：Horizon-5 质量治理、架构收口与 RFC-0063 基准落地 (M17–M20: PR-58 ~ PR-73)"
+description: "历史归档文档：细分实施计划：Horizon-5 质量治理、架构收口与 RFC-0063 基准落地 (M17–M20: PR-58 ~ PR-73)。"
 tags: [benchmark, synapse]
-status: active
+status: superseded
 stale_after: 2027-11-19T00:00:00Z
 ---
 # 细分实施计划：Horizon-5 质量治理、架构收口与 RFC-0063 基准落地 (M17–M20: PR-58 ~ PR-73)

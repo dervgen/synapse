@@ -1,15 +1,17 @@
 ---
-type: Guide
+type: Design
 title: "Synapse LoRA & PEFT 微调流水线设计规范 (LoRA & PEFT Pipeline Specification)"
-tags: [synapse]
+description: "定义五维正交解耦 LoRA、离线 3D Causal VAE WebDataset 潜空间分片缓存、参考锚定 DPO 与 Cryptomatte 空域注意力门控规范。"
+tags: [synapse, design, lora, training]
 status: active
+last_revised: "2026-12-08"
 stale_after: 2027-11-19T00:00:00Z
 ---
 # Synapse LoRA & PEFT 微调流水线设计规范 (LoRA & PEFT Pipeline Specification)
 
 - **文档状态**: `Approved Technical Spec (v1.1)`
-- **关联实施计划**: [docs/IMPLEMENTATION_PLAN.md](IMPLEMENTATION_PLAN.md) (`M5: PR-16 ~ PR-19`)
-- **关联对齐决议**: [docs/DESIGN_REVIEW_AND_ALIGNMENT.md](DESIGN_REVIEW_AND_ALIGNMENT.md) (`RV-02`, `RV-03`)
+- **关联主规范**: [ARCHITECTURE.md](../ARCHITECTURE.md) · [IMPLEMENTATION_PLAN.md](IMPLEMENTATION_PLAN.md) (`M5: PR-16 ~ PR-19`)
+- **历史对齐决议（归档）**: [DESIGN_REVIEW_AND_ALIGNMENT.md](archive/audits/DESIGN_REVIEW_AND_ALIGNMENT.md) (`RV-02`, `RV-03`)
 - **关联仓库**: `synapse`（执行核心与评测 SDK）、`fulgur`（3D 合成数据与渲染引擎）、`aether`（FGPP 与 StyleProfile SSOT）、`foundary`（GPU 训练容器调度）
 - **关联生态规约**:
   - **RFC 0039**: 资产解耦、自洽作业闭包 (`JobBundle`) 与 DCC 连接器架构

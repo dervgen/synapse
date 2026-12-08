@@ -1,8 +1,10 @@
 ---
-type: Guide
+type: RFC
 title: "SYN-RFC-0061: 局部解剖智能修正、多模型协同融合与工业级手术刀缝合规范与规划"
-tags: [synapse]
+description: "确立面向手部、面部与毛发局部解剖缺陷的 Tiled Bypass 切片精修、硬几何先验注入、五类多模型融合矩阵及 ACEScg 手术刀缝合标准。"
+tags: [synapse, rfc, refine]
 status: active
+last_revised: "2026-12-08"
 stale_after: 2027-11-19T00:00:00Z
 ---
 # SYN-RFC-0061: 局部解剖智能修正、多模型协同融合与工业级手术刀缝合规范与规划
@@ -12,7 +14,7 @@ stale_after: 2027-11-19T00:00:00Z
 
 - **RFC 编号**: `SYN-RFC-0061`
 - **文档状态**: `Accepted (v1.1 — Aligned with M10)`
-- **责任体系**: sautille-stroke / DervGen 核心架构组 (`synapse`, `fulgur`, `caelum-core`, `aether`, `foundary`, `forgekit`)
+- **责任体系**: DervGen 核心架构组 (`synapse`, `fulgur`, `caelum-core`, `aether`, `foundary`, `forgekit`)
 - **关联设计文档 (Layer B)**:
   - [DESIGN_LOCAL_REFINEMENT_AND_MULTI_MODEL_FUSION.md](DESIGN_LOCAL_REFINEMENT_AND_MULTI_MODEL_FUSION.md)
   - [DESIGN_FORGEKIT_ANATOMICAL_REFINE_TOOLING.md](DESIGN_FORGEKIT_ANATOMICAL_REFINE_TOOLING.md)

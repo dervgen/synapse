@@ -1,8 +1,9 @@
 ---
-type: Guide
+type: Audit
 title: "Synapse Horizon-7 收官后全库深度复审报告（2026-11）"
+description: "历史归档文档：Synapse Horizon-7 收官后全库深度复审报告（2026-11）。"
 tags: [synapse]
-status: active
+status: deprecated
 stale_after: 2027-11-19T00:00:00Z
 ---
 # Synapse Horizon-7 收官后全库深度复审报告（2026-11）
@@ -247,7 +248,7 @@ stale_after: 2027-11-19T00:00:00Z
 9. **`[H8-P2-09]` [tools/data-inspector/native/inspector_app.cc](../../../tools/data-inspector/native/inspector_app.cc#L134-L180,L540-L550,L796-L977) (`PR-122`)**：`projectPoint` 对跨出视口边缘单顶点的整个三角形全量丢弃；线性 Z 缺 `1/z`；OBJ `NaN` 顶点偏移后继索引；`.exr` 未真接入 `tinyexr` 渲染。
 10. **`[H8-P2-10]` [rsi/dual_verifier.py](../../../python/synapse/rsi/dual_verifier.py#L243-L336)、[rsi/pair_builder.py](../../../python/synapse/rsi/pair_builder.py#L49-L305)、[inspect/eval_report.py](../../../python/synapse/inspect/eval_report.py#L409-L412)、[inspect/align.py](../../../python/synapse/inspect/align.py#L129-L446)、[bench/bundle_exporter.py](../../../python/synapse/bench/bundle_exporter.py#L236-L256) & [cli/_bench.py](../../../python/synapse/cli/_bench.py#L81-L95) (`PR-124`)**：`DualVerifier` 拒收 NumPy 标量且漏 `abs(vol_pct)`；`PreferencePair` 放行空 URI 且缺跨分片去重混洗；`eval_report` 未转义 `img_b64`；`bundle_exporter` 未防符号链接；`align.py` 锚定原点非质心且允许无效旋转长度；`bench run --export-bundle` 找不存在的 `source.glb` 且 `evaluate_bundle` 只评首帧、97 帧驻留 6–8GB 内存。
 11. **`[H8-P2-11]` [tests/test_bench_full_suite.py](../../../tests/test_bench_full_suite.py#L18)、[tests/test_domain_randomizer_and_gate.py](../../../tests/test_domain_randomizer_and_gate.py#L23)、[tests/test_metrics.py](../../../tests/test_metrics.py#L282) & [scripts/run_cpu_verification.py](../../../scripts/run_cpu_verification.py#L291-L295) (`PR-125, PR-126`)**：30 场景单函数串行饿死 xdist、14 项快测仍错标 `slow`、`test_metrics.py:282` 与真实 R3D-18 冲突；`prepare_datasets` 缺 `"camera"` `KeyError` 与 `_verify_e3` 内存改帧。
-12. **`[H8-P2-12]` [docs/AUDIT_AND_ARCHITECTURE.md](../../AUDIT_AND_ARCHITECTURE.md#L315-L320)、[.agents/skills/synapse-overview/SKILL.md](../../../.agents/skills/synapse-overview/SKILL.md#L17-L55) & [AGENTS.md](../../../AGENTS.md#L49) (`PR-127`)**：错将 `SYN-RFC-0061..0063` 映射到无关的 `all-overview` RFC、`synapse-overview` 含 `HITLSession`/`FoundaryClient`/`NativeVgBackend` 等虚构类名与伪技术栈、`AGENTS.md` 仍留 `--checkpoint-dir` 且缺 `ubuntu24` `/var/cache/bazel` 共享缓存与磁盘配额铁律。
+12. **`[H8-P2-12]` [docs/AUDIT_AND_ARCHITECTURE.md](AUDIT_AND_ARCHITECTURE.md#L315-L320)、[.agents/skills/synapse-overview/SKILL.md](../../../.agents/skills/synapse-overview/SKILL.md#L17-L55) & [AGENTS.md](../../../AGENTS.md#L49) (`PR-127`)**：错将 `SYN-RFC-0061..0063` 映射到无关的 `all-overview` RFC、`synapse-overview` 含 `HITLSession`/`FoundaryClient`/`NativeVgBackend` 等虚构类名与伪技术栈、`AGENTS.md` 仍留 `--checkpoint-dir` 且缺 `ubuntu24` `/var/cache/bazel` 共享缓存与磁盘配额铁律。
 
 ---
 

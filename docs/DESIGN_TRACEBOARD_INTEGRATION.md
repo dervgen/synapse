@@ -18,14 +18,14 @@ Traceboard is a lightweight, structured experiment-tracking and observability
 platform originating in `aether` (Layer 0) as a C++20 SDK (`@aether//traceboard`)
 and distributed for Python as `aether-traceboard` (released at `traceboard-python-v0.1.0`
 with zero runtime dependencies beyond `numpy>=1.24.0`). This design documents
-how Traceboard integrates into `synapse` (Layer 2) while strictly preserving the
-DervGen ecosystem's unidirectional dependency rule (Layer 0 -> Layer 2).
+how Traceboard integrates into `synapse` (Layer 2.5) while strictly preserving the
+DervGen ecosystem's unidirectional dependency rule (Layer 0 -> Layer 2.5).
 
 ## 2. Architecture & Lifecycle Contracts
 
 ```
 ┌──────────────────────────────────────────────────────────────────────┐
-│                        synapse (Layer 2)                              │
+│                        synapse (Layer 2.5)                            │
 │                                                                      │
 │  synapse.observability (Tier 0, PEP 562 lazy)                        │
 │    ├── ProbeProtocol / StageProtocol (@runtime_checkable Protocols)  │

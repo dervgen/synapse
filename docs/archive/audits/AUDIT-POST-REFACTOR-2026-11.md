@@ -1,8 +1,9 @@
 ---
-type: Guide
+type: Audit
 title: "Synapse 大规模重构后全库架构、工程实现与技术债务深度审计报告"
+description: "历史归档文档：Synapse 大规模重构后全库架构、工程实现与技术债务深度审计报告。"
 tags: [synapse]
-status: active
+status: deprecated
 stale_after: 2027-11-19T00:00:00Z
 ---
 # Synapse 大规模重构后全库架构、工程实现与技术债务深度审计报告
@@ -13,7 +14,7 @@ stale_after: 2027-11-19T00:00:00Z
 - **操作模型标识**: `[gemini4]`
 - **关联修复计划**: [docs/plans/PLAN-M13-M16-POST-REFACTOR-REMEDIATION.md](../plans/PLAN-M13-M16-POST-REFACTOR-REMEDIATION.md)（Horizon 4: `M13–M16` / `PR-44 ~ PR-57`）
 - **关联总计划**: [docs/IMPLEMENTATION_PLAN.md](../../IMPLEMENTATION_PLAN.md)
-- **前序基线审计**: [docs/AUDIT_AND_ARCHITECTURE.md](../../AUDIT_AND_ARCHITECTURE.md) · [docs/DESIGN_REVIEW_AND_ALIGNMENT.md](../../DESIGN_REVIEW_AND_ALIGNMENT.md)
+- **前序基线审计**: [docs/AUDIT_AND_ARCHITECTURE.md](AUDIT_AND_ARCHITECTURE.md) · [docs/DESIGN_REVIEW_AND_ALIGNMENT.md](DESIGN_REVIEW_AND_ALIGNMENT.md)
 
 ---
 
@@ -121,7 +122,7 @@ flowchart TD
 
 #### `[P1-ARCH-04]` `synapse.viewer.server` 常驻 HTTP Daemon 风险重审
 - **定位**: `python/synapse/viewer/server.py:14,55-96`；`python/synapse/cli/__init__.py:118-163,1410-1419`。
-- **现象**: 尽管 [AUDIT_AND_ARCHITECTURE.md §2.3](../../AUDIT_AND_ARCHITECTURE.md) 对 `synapse view` 给予了本地调试豁免，但当前实现存在三项硬伤：
+- **现象**: 尽管 [AUDIT_AND_ARCHITECTURE.md §2.3](AUDIT_AND_ARCHITECTURE.md) 对 `synapse view` 给予了本地调试豁免，但当前实现存在三项硬伤：
   1. `server.py:64` 篡改全局类属性 `socketserver.TCPServer.allow_reuse_address = True`；
   2. 直接通过 `SimpleHTTPRequestHandler` 暴露目标目录文件且未对 `host` 强制锁死回环地址 `127.0.0.1`；
   3. `while True: time.sleep(1)` 常驻进程阻塞，与 `--json` Agent 无头契约冲突。

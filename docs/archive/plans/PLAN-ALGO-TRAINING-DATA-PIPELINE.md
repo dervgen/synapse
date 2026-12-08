@@ -1,10 +1,12 @@
 ---
-type: Guide
+type: Implementation
 title: "算法、训练与数据流水线攻坚执行计划 (Algorithm, Training & Data Pipeline Assault Plan)"
 description: "本章节记录对原始三战役攻坚计划的自审结论——发现 5 项需纠正的参数错误 与 3 项跨文档未收敛的指标矛盾，以及 4 项需要补充锁定的缺失超参数。所有纠偏已在后续正文中同步修正。"
 tags: [synapse]
-status: active
+status: superseded
 stale_after: 2027-11-19T00:00:00Z
+superseded_by: [../../IMPLEMENTATION_PLAN.md]
+last_revised: "2026-12-08"
 ---
 # 算法、训练与数据流水线攻坚执行计划 (Algorithm, Training & Data Pipeline Assault Plan)
 
@@ -13,13 +15,13 @@ stale_after: 2027-11-19T00:00:00Z
 - **修订日期**: 2026-11-13
 - **定位**: 本文档是对 `IMPLEMENTATION_PLAN.md` 中 **M2/M3/M5/M6–M7 实跑闭环** 与 **M12（`PR-41 ~ PR-43`）** 遗留算法工程项的专项聚焦执行计划，侧重于在真实权重与千级规模数据集上跑通端到端训练与 RSI 数据飞轮。
 - **关联文档**:
-  - [docs/IMPLEMENTATION_PLAN.md](IMPLEMENTATION_PLAN.md) — 全局 M1–M16 实施总计划 (`v3.1`)
-  - [docs/plans/PLAN-M9-M12-HORIZON3-LANDING.md](archive/plans/PLAN-M9-M12-HORIZON3-LANDING.md) — Horizon-3 落地详案 (`M12: PR-41 ~ PR-43`)
-  - [docs/DESIGN_LORA_PIPELINE.md](DESIGN_LORA_PIPELINE.md) — LoRA 微调设计规范
-  - [docs/DESIGN_RSI_FLYWHEEL.md](DESIGN_RSI_FLYWHEEL.md) — 物理驱动 RSI 自演进规范
-  - [docs/DESIGN_REVIEW_AND_ALIGNMENT.md](DESIGN_REVIEW_AND_ALIGNMENT.md) — 跨文档对齐决议（§3.4 三级门禁）
-  - [docs/DESIGN_3D_INSPECTION_AND_REFINEMENT.md](DESIGN_3D_INSPECTION_AND_REFINEMENT.md) — 3D 质检与精修飞轮
-  - [docs/DESIGN_SYSTEM_ENHANCEMENT.md](DESIGN_SYSTEM_ENHANCEMENT.md) — 流式切片与拓扑突变保护
+  - [docs/IMPLEMENTATION_PLAN.md](../../IMPLEMENTATION_PLAN.md) — 全局 M1–M16 实施总计划 (`v3.1`)
+  - [docs/plans/PLAN-M9-M12-HORIZON3-LANDING.md](PLAN-M9-M12-HORIZON3-LANDING.md) — Horizon-3 落地详案 (`M12: PR-41 ~ PR-43`)
+  - [docs/DESIGN_LORA_PIPELINE.md](../../DESIGN_LORA_PIPELINE.md) — LoRA 微调设计规范
+  - [docs/DESIGN_RSI_FLYWHEEL.md](../../DESIGN_RSI_FLYWHEEL.md) — 物理驱动 RSI 自演进规范
+  - [docs/DESIGN_REVIEW_AND_ALIGNMENT.md](../audits/DESIGN_REVIEW_AND_ALIGNMENT.md) — 跨文档对齐决议（§3.4 三级门禁）
+  - [docs/DESIGN_3D_INSPECTION_AND_REFINEMENT.md](../../DESIGN_3D_INSPECTION_AND_REFINEMENT.md) — 3D 质检与精修飞轮
+  - [docs/DESIGN_SYSTEM_ENHANCEMENT.md](../../DESIGN_SYSTEM_ENHANCEMENT.md) — 流式切片与拓扑突变保护
 
 ---
 

@@ -1,9 +1,10 @@
 ---
-type: Guide
+type: Standard
 title: "Synapse Wire Contracts & Interop Specifications (SSOT)"
 description: "本文件为 Synapse 与上游渲染引擎（`fulgur`, `caelum-core`）、下游调度农场（`render-farm`）及基础库（`@aether`）交互的跨语言唯一事实源（Canonical Wire SSOT）。"
-tags: [synapse]
+tags: [synapse, wire-contract, fgpp]
 status: active
+last_revised: 2026-12-08
 stale_after: 2027-11-19T00:00:00Z
 ---
 # Synapse Wire Contracts & Interop Specifications (SSOT)
@@ -78,6 +79,8 @@ FGPP（Forward-Guided Production Package）是 3D CG 渲染引擎导出供神经
       └── report.json
 ```
 
+> 全仓 JSON Schema 契约统一收口于 `schemas/`（共 9 份：`fgpp.v1.0`、`bundle.v1.0`、`job_bundle.v1.0`、`inspection.v1.0/v2.0`、`lora.v1.0`、`refine_session.v1.0`、`style_profile.v2.0.0`、`asset_recon_spec.v1`）。
+
 ### 2.2 统一确定性退出状态码
 
 | 状态码 | 常量名 | 触发语义 | Agent 修复指引 |
@@ -94,21 +97,26 @@ FGPP（Forward-Guided Production Package）是 3D CG 渲染引擎导出供神经
 
 ---
 
-## 3. ACEScg 线性色彩主链与有理软肩（Rational Soft-Shoulder）
+## 3. ACEScg 线性色彩主链与 C1 二次双射软肩（Quadratic Soft-Knee）
 
 ### 3.1 色彩空间拓扑
 
 全系统图像与色彩运算严格在 **ACEScg (AP1 Linear)** 色彩空间内进行，严禁混入 sRGB Gamma 压缩空间进行线性代数或卷积运算：
 $$\text{sRGB Input} \xrightarrow{\text{sRGB-to-ACEScg}} \text{ACEScg Linear (Work Space)} \xrightarrow{\text{ACEScg-to-sRGB}} \text{sRGB Output}$$
 
-### 3.2 有理软肩压缩算子 $T(y)$
+### 3.2 C1 二次双射软肩压缩算子 $T(y)$（实现 SSOT：`synapse.style.aces_color`）
 
-取代旧有饱和度衰减严重的 `tanh` 算子，采用物理保真有理软肩压缩：
+取代旧有饱和度衰减严重的 `tanh` 算子，采用解析严格可逆的 C1 二次双射软肩压缩（默认拐点 $t_{\text{knee}} = 0.8$，压缩强度 $a = 1.0$）：
 $$T(y) = \begin{cases}
-y, & y \le y_{\text{knee}} \\
-y_{\text{knee}} + \frac{y - y_{\text{knee}}}{1.0 + \frac{y - y_{\text{knee}}}{1.0 - y_{\text{knee}}}}, & y > y_{\text{knee}}
+y, & y \le t_{\text{knee}} \\
+t_{\text{knee}} + \frac{2v}{1 + \sqrt{1 + 4 a v}}, & v = y - t_{\text{knee}} > 0
 \end{cases}$$
-其中 $y_{\text{knee}} = 0.85$。该算子确保 $T(y) \in [0, 1)$，在一阶导数处 $C^1$ 连续，并有效保留高光梯度。
+精确解析逆映射 $T^{-1}(x)$（用于还原线性亮度）：
+$$T^{-1}(x) = \begin{cases}
+x, & x \le t_{\text{knee}} \\
+t_{\text{knee}} + u + a u^2, & u = x - t_{\text{knee}} > 0
+\end{cases}$$
+该算子确保全正域严格单调递增、在拐点处 $C^1$ 连续（$T'(t_{\text{knee}}) = 1$）、无高光截断且可精确无损逆推还原线性辐射亮度。
 
 ### 3.3 StyleProfile v2.0.0 (`StyleDescriptor`) 字段规约
 

@@ -1,8 +1,10 @@
 ---
-type: Guide
+type: RFC
 title: "SYN-RFC-0060: 真实视频逆向 3D 动态数字孪生与联合反演架构规范"
-tags: [synapse]
+description: "确立 synapse.recon 真实视频逆向 3D 重建与联合反演体系，规范 MultiViewInitializer、Mitsuba 3/AnalyticUV 可微优化与 OpenUSD/OpenPBR 资产导出。"
+tags: [synapse, rfc, recon]
 status: active
+last_revised: "2026-12-08"
 stale_after: 2027-11-19T00:00:00Z
 ---
 # SYN-RFC-0060: 真实视频逆向 3D 动态数字孪生与联合反演架构规范
@@ -10,8 +12,8 @@ stale_after: 2027-11-19T00:00:00Z
 > **Namespace Alias**: `SYN-RFC-0060` (repo-local design RFC). Not to be confused with ecosystem-canonical `all-overview/rfcs/0060`.
 
 - **RFC 编号**: `SYN-RFC-0060`
-- **文档状态**: `Accepted (v1.1 — Aligned with M9)`
-- **责任体系**: sautille-stroke / DervGen 核心架构组 (`synapse`, `fulgur`, `caelum-core`, `aether`)
+- **文档状态**: `Accepted (v1.1 — Aligned with M9+)`
+- **责任体系**: DervGen 核心架构组 (`synapse`, `fulgur`, `caelum-core`, `aether`)
 - **关联设计文档 (Layer B)**: [DESIGN_REAL_VIDEO_TO_3D_INVERSE_RENDERING.md](DESIGN_REAL_VIDEO_TO_3D_INVERSE_RENDERING.md)
 - **关联实施计划 (Layer C)**: [PLAN-M9-M12-HORIZON3-LANDING.md](archive/plans/PLAN-M9-M12-HORIZON3-LANDING.md) (`M9: PR-30 ~ PR-32`)
 - **关联下游闭环**: [SYN-RFC-0062: 3D 动画引导生成、可微逆向渲染与局部修补双向闭环规范](SYN-RFC-0062-INVERSE-RENDERING-AND-3D-NEURAL-CLOSED-LOOP.md)
@@ -48,7 +50,7 @@ stale_after: 2027-11-19T00:00:00Z
 ## 3. 核心架构契约与决策 (Architecture & Decisions)
 
 ### 3.1 统一模块归属：`synapse.recon`
-所有视频逆向重建与反演能力统一收敛于 `python/synapse/recon/`（配合 `csrc/geometry/` 原生加速核），弃用早期的 `synapse.inversion` 假想命名。阶段职责边界如下：
+所有视频逆向重建与反演能力统一收敛于 `python/synapse/recon/`（配合 Layer 0 `@aether//geo` 原生几何加速核与 `synapse.bridge.aether_bridge`，`synapse.recon.geometry` 作为 Python Oracle），弃用早期的 `synapse.inversion` 假想命名。阶段职责边界如下：
 
 | Stage | 模块职责 | 关键输出与约束 |
 |---|---|---|

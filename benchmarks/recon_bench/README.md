@@ -1,3 +1,12 @@
+---
+type: Guide
+title: "ReconBench-v1: Whitebox Multi-View & Video 3D Reconstruction Benchmark"
+description: "ReconBench-v1 (SYN-RFC-0071) 24-asset 6-tier dataset catalog, M87 calibrated 8-model leaderboard SSOT, and dataset/ablation commands."
+tags: [synapse, benchmark, recon_bench, 3d_reconstruction]
+status: active
+last_revised: "2026-12-08"
+stale_after: 2028-12-07T00:00:00Z
+---
 # ReconBench-v1: Whitebox Multi-View & Video 3D Reconstruction Benchmark
 
 Versioned 24-asset, 6-tier **real high-precision** 3D model reconstruction benchmark & pre/post-processing ablation suite (`SYN-RFC-0071`, catalog `v1.1.0`), mirroring `MotionBench-v1`:

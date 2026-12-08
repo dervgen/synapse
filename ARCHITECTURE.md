@@ -1,19 +1,21 @@
 ---
-type: Guide
+type: Architecture
 title: "Synapse 整体目标审查、系统架构与跨文档对齐总纲 (Architecture & System Design SSOT)"
-tags: [synapse]
+description: "synapse (Layer 2.5) 系统分层架构、五条负向边界、模块目录树、统一 CLI 语法、28 项 JobBundle Stage、三级质量门禁与 ACEScg 色彩主链的唯一权威事实源（SSOT）。"
+tags: [synapse, architecture, ssot]
 status: active
+last_revised: 2026-12-08
 stale_after: 2027-11-19T00:00:00Z
 ---
 # Synapse 整体目标审查、系统架构与跨文档对齐总纲 (Architecture & System Design SSOT)
 
-- **文档状态**: `Approved Architecture Baseline (v7.1.0 — Horizon 16 + RFC 0116 / SYN-RFC-0073 Sealed)`
-- **操作模型标识**: `[opus4.6]` / `[gemini4-hydrogen]` / `[gemini4]`
+- **文档状态**: `Approved Architecture Baseline (v7.1.0 — Horizon 16 + RFC 0116 & 0120 / SYN-RFC-0070..0074 Sealed)`
+- **操作模型标识**: `[opus4.6]` / `[gemini4-hydrogen]` / `[gemini4]` / `[gpt-5.2]`
 - **权威范围**:
   - `synapse` 仓库整体目标、系统分层架构、代码基线命名与跨仓定界；
-  - 整合并替代原 `docs/AUDIT_AND_ARCHITECTURE.md` 与 `docs/DESIGN_REVIEW_AND_ALIGNMENT.md`，作为 Layer 2.5 唯一的架构与设计权威事实源（SSOT）；
+  - 整合并替代已归档的历史审计 `docs/archive/audits/AUDIT_AND_ARCHITECTURE.md` 与 `docs/archive/audits/DESIGN_REVIEW_AND_ALIGNMENT.md`，作为 Layer 2.5 唯一的架构与设计权威事实源（SSOT）；
   - 关联线格式与跨仓协议详见 [docs/WIRE_CONTRACTS.md](docs/WIRE_CONTRACTS.md)；
-  - 关联主实施计划详见 [docs/IMPLEMENTATION_PLAN.md](docs/IMPLEMENTATION_PLAN.md) 与 [docs/archive/plans/PLAN-M33-M36-HOLISTIC-REMEDIATION-AND-EVOLUTION.md](docs/archive/plans/PLAN-M33-M36-HOLISTIC-REMEDIATION-AND-EVOLUTION.md)；
+  - 关联主实施计划与全域规划索引详见 [docs/IMPLEMENTATION_PLAN.md](docs/IMPLEMENTATION_PLAN.md) 与 [docs/plans-and-audits-index.md](docs/plans-and-audits-index.md)；
   - 历史阶段计划与审计详见 [docs/archive/](docs/archive/README.md)。
 
 ---
@@ -79,14 +81,14 @@ flowchart TD
 
 | 编号 | 严禁越界行为 | 正确归属仓库 | 违反的生态铁律 |
 | :---: | :--- | :--- | :--- |
-| **NG-1** | ❌ **严禁将 `synapse` 写成常驻 HTTP/gRPC 业务微服务或分布式任务队列** | `render-farm` (Go) / `foundary` (Go) | **Rule 11: Server-side Zero-Python**（服务端全面禁 Python） |
+| **NG-1** | ❌ **严禁将 `synapse` 写成常驻 HTTP/gRPC 业务微服务或分布式任务队列** | `render-farm` (Go) / `foundary` (Go) | **`R-GO-01` / `R-OPS-04`（服务端零 Python 规范）** |
 | **NG-2** | ❌ **严禁在 `synapse` 中另起炉灶重新定义 FGPP 线格式字段或脱离 `@aether//fgpp` 演进** | `@aether//fgpp` (`fgpp_types.h`) 为唯一跨语言 Wire SSOT | **`rfc-design-governance` §5.1**（跨语言契约收敛至 Layer 0 `aether`） |
 | **NG-3** | ❌ **严禁在生产管线手写低效几何循环**；核心拓扑、流形闭合与网格 IO 已全面收口至 Layer 0 **`@aether//geo` / `@aether//math`**（由 `synapse.bridge.aether_bridge` 零拷贝绑定 `aether_geo` 与 `aether_metrics`）并保留 `synapse.recon.geometry` 纯 Python 参考 Oracle；重型四边面重拓扑由 `synapse.recon` 或 `@aether//tools:aether_geo_worker` 委托处理 | `@aether//geo` (`aether_geo`) + `synapse.recon` | **零外部强依赖与跨仓能力复用铁律** |
 | **NG-4** | ❌ **严禁在 `synapse` 内直连 `asset-vault` 数据库/API 或硬编码存储凭证** | 通过 `JobBundle` 传入本地挂载路径或 Presigned URLs | **RFC 0039**（资产/算力解耦与自洽作业闭包） |
 | **NG-5** | ❌ **严禁在桌面客户端（`grand-studio` / `scene-forge` / `asset-forge`）内直接 `import synapse` 拉起 PyTorch** | 客户端仅组装 JSON `JobBundle` 发往远端 `render-farm` | **RFC 0044 §3.1**（桌面端零重型 Python 依赖） |
 
 > [!NOTE]
-> **NG-1 落地执行**：`synapse.viewer` 模块为纯静态自包含 HTML 报告导出器（`export_static_html`），零常驻服务进程；同仓独立子包 `python/dervgen_serving/`（`v0.2.0`，`RFC 0093 / 0099`）仅作受控于 Go `foundary` 的单卡 GPU 推理侧车（`127.0.0.1:8080`，无数据库与业务编排，单向依赖 `synapse`）。
+> **NG-1 落地执行**：`synapse.viewer` 模块为纯静态自包含 HTML 报告导出器（`export_static_html`），零常驻服务进程；同仓独立子包 `python/dervgen_serving/`（`v0.2.1`，`RFC 0093 / 0099 / 0116`）仅作受控于 Go `foundary` 的单卡 GPU 推理侧车（`127.0.0.1:8080`，无数据库与业务编排，单向依赖 `synapse`）。
 
 ---
 
@@ -100,15 +102,17 @@ synapse/
 ├── ARCHITECTURE.md                      # 全系统权威架构与设计总纲 (Layer 2.5 SSOT)
 ├── README.md                            # 仓库总览与导航
 ├── pyproject.toml                       # 依赖分层: core / image / mesh / metrics / gpu / train / invrender / physics / traceboard / dev
+├── schemas/                             # 9 个 JSON Schema 契约（FGPP, Bundle, JobBundle, Inspection v1/v2, LoRA, Refine, StyleProfile, AssetReconSpec）
 ├── tools/
 │   ├── wire_guard.py                    # 从 @aether//fgpp (fgpp_types.h) 生成并校验 schema.py
 │   ├── import_dag_guard.py              # 5-Tier 架构导入分层守护器
+│   ├── sync_ruff_ssot.py                # 同步并校验 @rules_dervgen_env//config/ruff.toml SSOT
 │   └── data-inspector/                  # Electron + @aether//pal:shm Native C++ 检查器
 │       ├── package.json                 # Electron 33 + pnpm-lock.yaml (Apache-2.0)
 │       ├── electron/                    # 主进程 (SHM 读取、Bundle 管理、synapse-bench CLI 桥接)
 │       ├── renderer/                    # 5 大视图 (Source / Anim / Video+FGPP / Recon / Compare)
 │       └── native/                      # 独立 MODULE.bazel C++20 渲染进程 (依赖 @aether//pal:shm)
-├── python/dervgen_serving/              # [独立子包 v0.2.0] 受控于 Go foundary 的 GPU 推理侧车 (单向依赖 synapse)
+├── python/dervgen_serving/              # [独立子包 v0.2.1] 受控于 Go foundary 的 GPU 推理侧车 (单向依赖 synapse)
 ├── ../aether/                           # [Layer 0 跨仓原生核] `aether_geo` / `aether_metrics` / `@aether//fgpp` / `@aether//render_math` / `@aether//io`
 ├── python/synapse/
 │   ├── py.typed                         # PEP 561 强类型标记
@@ -136,8 +140,8 @@ synapse/
 │   │   ├── vg_bridge.py                 # 兼容接口注册表（外部 vg-core 已退役，统一委派 SynapseReconBackend）
 │   │   ├── foundary_client.py           # 调用 foundary (TRELLIS/Hunyuan3D/SAM2/GVHMR/Visual-Jev) 客户端
 │   │   └── hitl.py                      # RFC 0020 CommandIRRecord 与 15 分钟 (900s) 熔断状态机
-│   ├── style/                           # [Tier 1] 风格提取、有理软肩 ACEScg 与 RFC 0043 映射
-│   │   ├── aces_color.py                # sRGB <-> ACEScg 变换、有理软肩逆色调映射 T(y)、CIEDE2000
+│   ├── style/                           # [Tier 1] 风格提取、C1 二次双射软肩 ACEScg 与 RFC 0043 映射
+│   │   ├── aces_color.py                # sRGB <-> ACEScg 变换、C1 二次双射软肩 T(y)/T⁻¹(x)、CIEDE2000
 │   │   ├── descriptor.py                # StyleDescriptor 强类型数据模型
 │   │   ├── extractor.py                 # histogram_optical & fgpp_intrinsic 球谐主光提取
 │   │   └── profile_mapper.py            # 导出 @aether//style StyleProfile v2.0.0 (YAML/JSON)
@@ -159,14 +163,20 @@ synapse/
 │   │   ├── detector.py                  # 闪烁、轮廓漂移、浮空穿地自动异常区域检测
 │   │   ├── mask.py                      # M_3D ∪ M_SAM2 联合掩膜 + 光流自适应膨胀算子
 │   │   └── blend.py                     # 16px 环带 CIE LAB 直方图匹配、时域泊松融合、Cryptomatte 引导光学合成
-│   ├── recon/                           # [Tier 2] [RFC 0060/0062] Video-to-3D 几何逆向重建与可微闭环
-│   │   ├── geometry.py                  # 2-流形/水密闭合/简并面/自相交 Python Oracle (双轨真值基准)
+│   ├── recon/                           # [Tier 2] [RFC 0060/0062/0072/0074/0116] Video-to-3D、多品类重建与闭环
+│   │   ├── geometry/                    # 2-流形/水密闭合/简并面/自相交 Python Oracle (双轨真值基准)
+│   │   ├── domains/                     # 公共骨架 + 品类特化 DomainPack (hair_groom/apparel/footwear/jewelry/generic_rigid)
+│   │   ├── face_tex/                    # [SYN-RFC-0072] FaceTexRecon-v1 写实人脸 OpenPBR 贴图重建管线
 │   │   ├── multiview.py                 # MultiViewInitializer (轮廓刻蚀/TSDF 初始化)
 │   │   ├── delight.py                   # Retinex & 球谐本征去光照
 │   │   ├── kinematics.py                # TwoBoneIK & 足底零位移防滑 IK (<0.2cm)
 │   │   ├── tracking.py                  # 4D 稠密点追踪与 6-DoF 相机位姿轨迹求解
+│   │   ├── motion_extract.py / interaction_solver.py / combat_tracking.py / viseme_performance.py  # 世界系动作/交互/武器追踪/15-Viseme 口型
+│   │   ├── composable_human.py / judge_solver_hybrid.py / donor_probe_router.py / trellis2.py
 │   │   ├── pipeline.py                  # ReconPipeline 端到端逆向反演串联器
 │   │   └── loop/                        # 可微逆向与主动协同闭环 (Mitsuba 3 + AnalyticUV)
+│   ├── couture/                         # [SYN-RFC-0073 / RFC 0120] 部件感知高定服饰/鞋履/珠宝英雄资产合成
+│   ├── orchestration/                   # [RFC 0116] 云端 HTTP 与 Foundary GPU 商业合规路由编排 (`provider_router.py`)
 │   ├── refine/                          # [Tier 2] [RFC 0061] 局部解剖修正与多模型手术刀融合
 │   │   ├── types.py                     # RefinementROI (crop_acescg), FusionMethod, RefinementResult
 │   │   ├── roi_tracker.py               # Kalman 平滑 BBox + 2x3 仿射矩阵 M / M⁻¹
@@ -186,18 +196,22 @@ synapse/
 │   │   ├── skeleton_recovery.py         # Apache-2.0 Humanoid53 骨骼恢复 (+可选 SMPL-X 隔离适配器)
 │   │   ├── analytical_evaluator.py      # 零 MuJoCo 解析式 Y-up ZMP 稳定裕度与连续穿透深度评估
 │   │   └── mujoco_evaluator.py          # 可选 [physics] MuJoCo 刚体仿真评估 (惰性导入, Exit 30/62)
-│   ├── bench/                           # [Tier 3] Synapse-Bench 30+ 场景、测试运行与报告
-│   │   ├── scenarios/*.json             # T1–T5 标准场景 JSON
+│   ├── bench/                           # [Tier 3] Synapse-Bench (50 场景)、ReconBench-v1、FaceTexBench-v2 与 MotionBench
+│   │   ├── scenarios/*.json             # T1–T5 共 50 个标准场景 JSON
 │   │   ├── scenario.py                  # Scenario 模型 (含 temporal_mode 与资源寻址)
 │   │   ├── registry.py                  # 外部测试资产 SHA256 缓存拉取器
 │   │   ├── domain_randomizer.py         # 11 因子课程域随机化场景生成器
 │   │   ├── bundle_exporter.py           # 导出标准化 InspectionBundle
 │   │   ├── compare.py                   # 4 轨道行业横向对比排行聚合
+│   │   ├── recon_bench.py / recon_runner.py / recon_report.py / domain_recon_bench.py  # 3D 重建与多品类评测基准
+│   │   ├── face_tex_bench.py / face_tex_ablation.py / face_tex_report.py  # 写实人脸 PBR 贴图双轨评测基准
+│   │   ├── motion_bench.py / motion_report.py  # MotionBench 世界系动作评测与报告
 │   │   ├── report.py                    # 零外部依赖自包含离线 HTML 报告生成器
 │   │   └── traceboard_export.py         # Benchmark 报告向 Traceboard .tbevt 双轨导出器
 │   ├── rsi/                             # [Tier 3] 物理驱动递归自我提升 (RSI) 无状态阶段算子
 │   │   ├── curriculum.py                # 自博弈课程域随机化参数采样器
 │   │   ├── dual_verifier.py             # 融合物理硬判决与 Visual Jev 的双重验算器
+│   │   ├── domain_flywheel.py           # 品类级难例挖掘与微调准出回放门禁
 │   │   ├── pair_builder.py              # D_self / D_human 偏好对提纯与 >=20% L0 黄金锚点回放
 │   │   └── promotion_gate.py            # Synapse-Bench T1-T5 全量单调递增防退化准出守门器
 │   ├── training/                        # [Tier 3] 无状态 LoRA 离线特征预编码与 PEFT 训练核
@@ -220,12 +234,12 @@ synapse/
 │   ├── pipeline/                        # [Tier 4] 无状态单步 Worker 与离线评测串联器
 │   │   ├── bench_runner.py              # BenchPipelineRunner (本地/CI 场景串联与 Bundle 导出)
 │   │   ├── bundle_worker.py             # JobBundleWorker (消费 RFC 0039 bundle_manifest.json)
-│   │   └── stages/                      # 解耦的 Stage 适配器 (inspect.py, rl.py, rsi.py, training.py)
+│   │   └── stages/                      # 解耦的 Stage 适配器 (core, inspect, recon, refine, rl, rsi, training — 共 28 个注册阶段)
 │   ├── viewer/                          # [Tier 4] 纯静态自包含 HTML 报告导出器 (零常驻服务)
 │   └── cli/                             # [Tier 4] 统一 CLI 路由层
 │       ├── _app.py                      # `synapse` 与 `synapse-bench` 双入口分发与参数树构建
-│       └── ...                          # 领域子命令处理器 (_fgpp, _worker, _lora, _rl, _inspect, _rsi, _recon, _refine)
-├── tests/                               # 单元、跨语言黄金契约与端到端 Mock 回归套件 (1,580+ 测试全绿)
+│       └── ...                          # 领域子命令处理器 (_fgpp, _bench, _worker, _lora, _rl, _inspect, _rsi, _recon, _refine, _video_to_asset, _couture, _generate)
+├── tests/                               # 单元、跨语言黄金契约与端到端 Mock 回归套件 (201 个测试文件 / 2,422 项测试)
 └── scripts/
     ├── prepare_datasets.py               # FGPP 黄金数据集准备
     ├── run_cpu_verification.py            # E1–E5 & E7 无卡 CPU 基线验证
@@ -242,16 +256,18 @@ synapse/
 | **`synapse`** | `worker` | `synapse worker run --bundle <manifest_or_dir> [--json]` | 消费 RFC 0039 JobBundle 执行单步计算并退出 |
 | **`synapse`** | `lora` | `synapse lora prepare-data --video <path> --fgpp-dir <dir> --output <wds> [--json]`<br/>`synapse lora train --config <json> --mode sft\|dpo\|mdpo\|local-dpo\|dense-dpo\|grpo [--json]`<br/>`synapse lora eval --lora-bundle <dir> --scenario <id> [--json]`<br/>`synapse lora merge --base <ckpt> --lora <dir:scale>... --output <ckpt> [--json]` | LoRA 潜空间分片打包、SFT/DPO/GRPO 训练、评测与权重合并 |
 | **`synapse`** | `rl` | `synapse rl eval-reward --sample-json <json> [--mode hard_veto\|grpo_shaped] [--json]`<br/>`synapse rl construct-local --strategy procedural\|model_inpaint [--json]`<br/>`synapse rl train-grpo --config <json> [--mock-backbone\|--base-model <p>] [--json]`<br/>`synapse rl mine-pairs --groups-json <json> [--golden-json <json>] [--json]`<br/>`synapse rl schedule --pass-rates <csv> [--r5-boost <k>] [--json]` | 4 层复合奖励评判、局部 DPO 构建、Flow-GRPO 在线微调、偏好对挖掘与课程调度 |
-| **`synapse`** | `inspect` | `synapse inspect align --ref-image <img> --mesh <glb> --output <pose.json> [--json]`<br/>`synapse inspect eval --ref-image <img> --mesh <glb> --camera <pose.json> [--json]`<br/>`synapse inspect refine --mesh <glb> --report <rep.json> --output <glb> [--json]`<br/>`synapse inspect export-rl-data --journal-dir <dir> --format dpo\|prm --output <jsonl> [--json]`<br/>`synapse inspect evaluate --input-dir <dir> --output-dir <dir> --gate-profile <p> [--json]` | 3D 资产多视角智能质检、精配准与自愈修线 |
+| **`synapse`** | `inspect` | `synapse inspect mesh <mesh_path> [--backend native\|python] [--require-watertight] [--report <json>] [--json]`<br/>`synapse inspect align --mesh <glb> --image <img> [--json]`<br/>`synapse inspect eval --asset-id <id> [--mock] [--json]`<br/>`synapse inspect refine --mesh <glb> --report <rep.json> --output <glb> [--json]`<br/>`synapse inspect export-rl-data --journal-dir <dir> --format dpo\|prm --output <jsonl> [--json]`<br/>`synapse inspect evaluate --input-dir <dir> --output-dir <dir> --gate-profile <p> [--json]` | Tier 0 拓扑门禁、`Visual Jev` 3D 质检、精配准、自愈修线与 RL 数据导出 |
 | **`synapse`** | `rsi` | `synapse rsi sample-curriculum --round <t> --count <n> --output <dir> [--json]`<br/>`synapse rsi verify --candidate-dir <dir> --fgpp-dir <dir> [--json]`<br/>`synapse rsi build-pairs --verified-dir <dir> --l0-golden <dir> --output <dir> [--json]`<br/>`synapse rsi gate-promote --baseline <json> --candidate <json> [--json]` | 课程域随机化采样、物理+PRM 双验算与单调晋级门禁 |
-| **`synapse`** | `recon` | `synapse recon invert-video --video <npy> [--output <dir>] [--target-faces N] [--fgpp-dir <dir>] [--json]`<br/>`synapse recon closed-loop --mesh <obj> --cameras <json> --video <npy> [--output <dir>] [--variant analytic_cpu\|cuda_ad_rgb] [--json]` | 视频逆向 3D 动态数字孪生与可微闭环反演 |
+| **`synapse`** | `recon` | `synapse recon invert-video ...` / `closed-loop ...` / `eval-e2e ...`<br/>`synapse recon compress-3dgs ...` / `export-gltf-3dgs ...` / `convert-3dgs ...` / `export-glb ...`<br/>`synapse recon run-interaction-experiment ...` / `track-combat-weapons ...` / `extract-motion ...`<br/>`synapse recon face-texture -i <input> [--mode single_image\|multi_view\|video] [--recipe cpu_classical\|gpu_commercial\|gpu_sota_research] [--json]`<br/>`synapse recon list-domains [--json]`<br/>`synapse recon run-domain --spec <json> [--inject-degradation] [-o <dir>] [--json]` | 视频逆向 3D 数字孪生、可微闭环、3DGS 导出、世界系动作提取、人脸 PBR 贴图与多品类 3D 重建 |
 | **`synapse`** | `refine` | `synapse refine anatomical --video <mp4\|dir> --region <face\|left_hand\|right_hand\|all> [--output <dir>] [--fgpp-dir <dir>] [--json]` | 手部/面部局部解剖高保真瓦片修正与手术刀缝合 |
-| **`synapse`** | `generate` / `view` | `synapse generate ...`（离线生成合成数据集）<br/>`synapse view [dataset] [--output <html_file>]`（导出纯静态自包含 HTML 报告） | 本地离线合成与静态报告导出 |
-| **`synapse-bench`** | 评测基准套件 | `synapse-bench list [--tier T1..T5] [--json]`<br/>`synapse-bench export-fgpp --scenario <id> --output <dir> [--json]`<br/>`synapse-bench run [--scenario <id> \| --tier <T> \| --all] --adapter <id> [--profile <p>] [--report <html_path>] [--output-bundle <dir>] [--json]`<br/>`synapse-bench evaluate --bundle <inspection_bundle_dir> [--profile <p>] [--json]` | 跨引擎/跨模态正向生成与逆向重建全链路评测 |
+| **`synapse`** | `video-to-asset` | `synapse video-to-asset <plan\|probe\|run> [--models ...] [--commercial-only] [--input <path>] [--json]` | RFC 0116 视频转影视资产商业合规路由、Clay 探针与管线编排 |
+| **`synapse`** | `couture-synth` | `synapse couture-synth --category <cat> --ref <path_or_prompt> --out <dir> [--backend trellis2_4b\|hunyuan3d_part] [--json]` | SYN-RFC-0073 / RFC 0120 部件感知高定英雄资产合成与微表面质检 |
+| **`synapse`** | `bench` / `generate` / `view` | `synapse bench <list\|export-fgpp\|run\|evaluate\|compare\|recon\|recon-domain> ... [--json]`<br/>`synapse generate ...`（离线生成合成数据集）<br/>`synapse view [dataset] [--output <html_file>]`（导出纯静态自包含 HTML 报告） | 复用 `synapse-bench` 全量评测子命令树、离线合成与静态报告导出 |
+| **`synapse-bench`** | 评测基准套件 | `synapse-bench list [--tier T1..T5] [--json]`<br/>`synapse-bench export-fgpp --scenario <id> --output <dir> [--json]`<br/>`synapse-bench run [--scenario <id> \| --tier <T> \| --all] --adapter <id> [--profile <p>] [--report <html_path>] [--output-bundle <dir>] [--json]`<br/>`synapse-bench evaluate --bundle <inspection_bundle_dir> [--profile <p>] [--json]`<br/>`synapse-bench compare --inputs <a.json> <b.json>... [--output-html <html>] [--json]`<br/>`synapse-bench recon [--mode fast\|cpu-replay\|gpu-nightly\|gpu-weekly-all] [--models <csv>] [--recipes <csv>] [--json]`<br/>`synapse-bench recon-domain [--domain <all\|csv>] [--mode fast\|full] [--inject-degradation] [--json]` | 跨引擎/跨模态正向生成、4 轨道横向对比、ReconBench-v1 与多品类 3D 重建全链路评测 |
 
 ### 3.3 `JobBundleWorker` 统一无状态容器阶段契约（RFC 0039）
 
-`render-farm`（Go）通过 `synapse worker run --bundle <dir> --json` 统一调度全部单次容器计算阶段：
+`render-farm`（Go）通过 `synapse worker run --bundle <dir> --json` 统一调度全部 **28 个已注册**单次容器计算阶段（`python/synapse/pipeline/stages/`）：
 
 | `stage` 枚举值 | 核心输入载荷 (`inputs`) | 核心输出产物 (`outputs`) | 落地模块 |
 | :--- | :--- | :--- | :---: |
@@ -266,7 +282,9 @@ synapse/
 | `inspect_refine` | `mesh_glb`, `inspection_report` | `refined_mesh.glb` (L1 算法自愈修线) | `synapse.inspect` |
 | `inspect_export_rl` | `journal_dir`, `format` (`dpo`\|`prm`) | `rl_dataset.jsonl` (RFC 0020/0021 训练对) | `synapse.inspect` |
 | `rsi_dual_verify` | `candidate_dir`, `gt_fgpp_dir`, `l0_anchor_manifest` | `verification_verdict.json` + 提纯偏好对记录 | `synapse.rsi` |
-| `video_to_3d_invert` | `video_path`, `sam2_mask_dir`, `rig_type` | `character_asset.usda`, `canonical_mesh.obj`, PBR maps | `synapse.recon` |
+| `video_to_3d_invert`（别名 `inverse_reconstruct`） | `video_path`, `sam2_mask_dir`, `rig_type` | `character_asset.usda`, `canonical_mesh.obj`, PBR maps | `synapse.recon` |
+| `kinematic_distill` | `skeleton`, `foot_contacts` | `ik_solved_skeleton.json` (零足底滑动 IK 骨骼) | `synapse.recon` |
+| `delight_albedo` | `video_frames` (`.npy`) | `delighted_albedo.npy` (多视角本征去光照反照率) | `synapse.recon` |
 | `anatomical_refine` | `video_frames`, `fgpp_dir`, `anchor_gallery`, `command_ir[]` | `refined_video.mp4`, `refine_session.json`, `hard_negatives.jsonl` | `synapse.refine` |
 | `inverse_render_loop` | `mesh_obj`, `camera_traj`, `target_video`, `preroll_spec` | `optimized_pbr_maps/`, `patched_video.mp4`, `closed_loop_report.json` | `synapse.recon.loop` |
 | `rl_reward_eval` | `candidate` / `candidate_json`, `reference`, `mode` | `reward_report.json`, 4 层词典序拆解与 Layer-0 判决 | `synapse.rl` |
@@ -275,7 +293,11 @@ synapse/
 | `rl_pair_mine` | `rollout_groups` / `groups_json`, `min_margin` | `pairs.jsonl` (受 Layer-0 底线与 R2 黄金锚保护) | `synapse.rl` |
 | `composable_human_export` | `recon_input` (`.json`/`.npz`/目录) | `composable_human.glb`, `wearable_manifest.json` | `synapse.recon` |
 | `judge_solver_hybrid` | `candidates` / `candidates_json`, `w_jev` | `selection_report.json` (H1 Best-of-N 物理+Jev 排序) | `synapse.recon` |
-| `rsi_quadforge_round` | `round_payload_json` (双判官/候选/基线报告) | `round_ledger.json`, 可选 `quarantine_manifest.json` | `synapse.pipeline.rsi_quadforge` |
+| `rsi_quadforge_round` | `round_payload_json` (双判官/候选/基线报告) | `round_ledger.json`, 可选 `quarantine_manifest.json` | `synapse.pipeline` |
+| `recon_bench_eval` | `manifest`, `recipes`, `models[]`, `tiers[]` | ReconBench-v1 消融评测 JSON 与 HTML/Traceboard 报告 | `synapse.bench` |
+| `face_texture_recon` | `face_input` / `video_frames` / `image`, `human_glb` (可选) | `face_texture_dir/` (MaterialIR v2 贴图包 + ARKit52 皱纹法线) | `synapse.recon.face_tex` |
+| `domain_recon_run` | `spec` (`AssetReconSpec` JSON) | `domain_run_result.json` (6 阶段品类特化重建与 L1 修复报告) | `synapse.recon.domains` |
+| `domain_recon_bench` | `suite_paths` / `suites_dir` (`*_suite_v1.json`) | `domain_bench_dir/` (4 品类套件对比评测结果) | `synapse.bench` |
 
 ### 3.4 三级质量门禁统一阈值矩阵（Reconciled Quality Gate Profiles）
 
@@ -326,13 +348,18 @@ synapse/
 1. **Level-A 容器自愈**：将当前帧提升为动态物理强锚点，清空潜空间光流积分缓冲；
 2. **Level-B 调度重算**：若超出单帧自愈容限，上报 `reanchor_requests` 请求 Go 调度层重算子帧 FGPP。
 
-### 4.3 线性 ACEScg 色彩主链与有理软肩逆色调映射
-全链路严格在 ACEScg (AP1 Linear) 色彩空间中运算。针对高光溢出，摒弃造成色偏的 `tanh` 算子，采用物理保真的有理软肩算子：
+### 4.3 线性 ACEScg 色彩主链与 C1 二次双射软肩色调映射
+全链路严格在 ACEScg (AP1 Linear) 色彩空间中运算（实现于 `synapse.style.aces_color`）。针对高光溢出，摒弃造成色偏的 `tanh` 算子，采用物理保真且**严格解析可逆**的 C1 二次双射软肩算子（默认拐点 $t_{\text{knee}} = 0.8$，压缩强度 $a = 1.0$）：
 $$T(y) = \begin{cases}
-y, & y \le y_{\text{knee}} \\
-y_{\text{knee}} + \frac{y - y_{\text{knee}}}{1.0 + \frac{y - y_{\text{knee}}}{1.0 - y_{\text{knee}}}}, & y > y_{\text{knee}}
-\end{cases} \quad (y_{\text{knee}} = 0.85)$$
-保证 $T(y) \in [0, 1)$ 且在 $y_{\text{knee}}$ 处 $C^1$ 连续。
+y, & y \le t_{\text{knee}} \\
+t_{\text{knee}} + \frac{2 v}{1 + \sqrt{1 + 4 a v}}, & v = y - t_{\text{knee}} > 0
+\end{cases}$$
+精确逆变换 $T^{-1}(x)$（用于还原线光亮度）：
+$$T^{-1}(x) = \begin{cases}
+x, & x \le t_{\text{knee}} \\
+t_{\text{knee}} + u + a u^2, & u = x - t_{\text{knee}} > 0
+\end{cases}$$
+保证全正域严格递增、$T(y) \in [0, \infty)$ 在 $t_{\text{knee}}$ 处 $C^1$ 连续（$T'(t_{\text{knee}}) = 1$）且可零误差还原线光。
 
 ### 4.4 跨仓双轨计算与闭环反演
 为兼顾无 GPU CI 确定性与生产高性能：
@@ -356,24 +383,22 @@ flowchart TD
     end
 
     subgraph SpecLevel ["第二层：领域设计规约 (Domain RFCs & Specs)"]
-        RFC60["SYN-RFC-0060 & 详细设计<br/>(真实视频逆向 3D 动态数字孪生)"]
-        RFC61["SYN-RFC-0061 & 详细设计<br/>(局部解剖智能修正与手术刀缝合)"]
-        RFC62["SYN-RFC-0062 & 详细设计<br/>(可微逆向渲染与双向闭环)"]
-        RFC63["SYN-RFC-0063 & 详细设计<br/>(测试验证机制与行业横向评测基准)"]
-        PLAN["docs/IMPLEMENTATION_PLAN.md<br/>(实施总计划 & Wave 路线图)"]
+        RFC60["SYN-RFC-0060..0063<br/>(逆向孪生 / 局部修正 / 闭环 / 横向基准)"]
+        RFC70["SYN-RFC-0070..0074<br/>(RL-RSI / ReconBench / FaceTex / Couture / Hair)"]
+        DOM["DESIGN_DOMAIN_AWARE &<br/>DESIGN_FACIAL_TEXTURE / TRACEBOARD"]
+        PLAN["IMPLEMENTATION_PLAN.md &<br/>plans-and-audits-index.md"]
     end
 
     subgraph ArchiveLevel ["第三层：历史封板归档 (Historical Archive)"]
-        ARCH_PLANS["docs/archive/plans/<br/>(PLAN-M1-M2 至 PLAN-M29-M32 已封板子计划)"]
-        ARCH_AUDITS["docs/archive/audits/<br/>(AUDIT-POST-REFACTOR 至 AUDIT-POST-HORIZON8)"]
+        ARCH_PLANS["docs/archive/plans/<br/>(M1–M87 已封板实施子计划)"]
+        ARCH_AUDITS["docs/archive/audits/<br/>(历史审查、评审与审计报告)"]
         ARCH_README["docs/archive/README.md<br/>(归档总索引与历史里程碑检索)"]
     end
 
     ARCH --> WIRE
     ARCH --> RFC60
-    ARCH --> RFC61
-    ARCH --> RFC62
-    ARCH --> RFC63
+    ARCH --> RFC70
+    ARCH --> DOM
     ARCH --> PLAN
     PLAN --> ARCH_PLANS
     ARCH --> ARCH_README
@@ -383,12 +408,15 @@ flowchart TD
   - [ARCHITECTURE.md](ARCHITECTURE.md)：全系统架构与设计总纲（本文档）；
   - [docs/WIRE_CONTRACTS.md](docs/WIRE_CONTRACTS.md)：底层跨语言线格式与协议规范；
   - [README.md](README.md)：仓库介绍与最新就绪矩阵；
-  - [AGENTS.md](AGENTS.md)：开发者与 Agent 最高准则。
+  - [AGENTS.md](AGENTS.md)：开发者与 Agent 最高准则；
+  - [docs/index.md](docs/index.md)：全仓文档总索引；[docs/plans-and-audits-index.md](docs/plans-and-audits-index.md)：全仓计划/审计/RFC 索引。
 - **第二层：领域设计规约 (Domain Specs)**
   - [SYN-RFC-0060](docs/SYN-RFC-0060-REAL-VIDEO-TO-3D-DIGITAL-TWIN.md) · [详细设计](docs/DESIGN_REAL_VIDEO_TO_3D_INVERSE_RENDERING.md)
   - [SYN-RFC-0061](docs/SYN-RFC-0061-LOCAL-REFINEMENT-AND-MULTI-MODEL-FUSION.md) · [详细设计](docs/DESIGN_LOCAL_REFINEMENT_AND_MULTI_MODEL_FUSION.md) · [ForgeKit 工具链](docs/DESIGN_FORGEKIT_ANATOMICAL_REFINE_TOOLING.md)
   - [SYN-RFC-0062](docs/SYN-RFC-0062-INVERSE-RENDERING-AND-3D-NEURAL-CLOSED-LOOP.md) · [详细设计](docs/DESIGN_INVERSE_RENDERING_CLOSED_LOOP.md)
   - [SYN-RFC-0063](docs/SYN-RFC-0063-TESTING-CORRECTNESS-AND-BENCHMARKS.md) · [行业对比设计](docs/DESIGN_INDUSTRY_GAP_AND_COMPENSATION.md)
+  - [SYN-RFC-0070](docs/SYN-RFC-0070-RL-AUGMENTED-LORA-TRAINING.md) · [SYN-RFC-0071](docs/SYN-RFC-0071-3D-MODEL-RECONSTRUCTION-BENCHMARK.md) · [SYN-RFC-0072](docs/SYN-RFC-0072-FACIAL-PBR-TEXTURE-RECONSTRUCTION.md) · [SYN-RFC-0073](docs/SYN-RFC-0073-HAUTE-COUTURE-HERO-ASSET-SYNTHESIS.md) · [SYN-RFC-0074](docs/SYN-RFC-0074-HAIR-GROOM-RECONSTRUCTION.md)
+  - [多品类 3D 重建架构](docs/DESIGN_DOMAIN_AWARE_3D_RECONSTRUCTION_PIPELINE.md) · [人脸贴图评测体系](docs/DESIGN_FACIAL_TEXTURE_EVALUATION_PIPELINE.md) · [Traceboard 集成](docs/DESIGN_TRACEBOARD_INTEGRATION.md) · [3D 质检与修线](docs/DESIGN_3D_INSPECTION_AND_REFINEMENT.md) · [3D 增强与数据契约](docs/DESIGN_3D_MODEL_ENHANCEMENT_AND_DATA_SPEC.md)
   - [docs/IMPLEMENTATION_PLAN.md](docs/IMPLEMENTATION_PLAN.md)
 - **第三层：历史封板归档 (Historical Archive)**
-  - [docs/archive/README.md](docs/archive/README.md)：归档总索引。
+  - [docs/archive/README.md](docs/archive/README.md)：已封板阶段计划（`M1–M87`）与历史审计报告总索引。

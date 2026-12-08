@@ -1,8 +1,10 @@
 ---
-type: Guide
+type: Design
 title: "SYN-RFC-0062 详细设计规范：3D 引导生成、可微逆向渲染与局部修补双向闭环"
-tags: [rendering, synapse]
+description: "定义 python/synapse/recon/loop/ 的 ACEScg 辐射一致性变换、LookDev 预卷相位锁、AnalyticCPU/Mitsuba3 双轨可微优化器与 CLI/Worker 契约。"
+tags: [rendering, synapse, design, closed-loop]
 status: active
+last_revised: "2026-12-08"
 stale_after: 2027-11-19T00:00:00Z
 ---
 # SYN-RFC-0062 详细设计规范：3D 引导生成、可微逆向渲染与局部修补双向闭环
@@ -123,7 +125,7 @@ class OptimizedMaterialResult:
 
 ### 4.1 场景线性与显示域双向变换 (`radiometric.py`)
 1. **`srgb_to_linear_rgb(x: np.ndarray) -> np.ndarray`**：标准 IEC 61966-2-1 分段逆 EOTF（阈值 $0.04045$，线性段 `/12.92`，幂次段 `((x + 0.055) / 1.055) ** 2.4`）。
-2. **`soft_knee_inverse_tonemap(x_lin_ldr: np.ndarray, shoulder: float = 0.85, max_radiance: float = 8.0) -> np.ndarray`**：当输入为经过 Filmic/ACES 色调映射的压缩 sRGB 视频时，对高于 `shoulder` 的高光膝部执行平滑可逆压缩还原 $L = \text{shoulder} + (1 - \text{shoulder}) \cdot \text{arctanh}(\dots)$，使 Mitsuba/Analytic 优化器能无偏拟合高动态镜面粗糙度 $\alpha$。
+2. **`soft_knee_inverse_tonemap(x_lin_ldr: np.ndarray, knee: float = 0.8, a: float = 1.0) -> np.ndarray`**（统一委托 `synapse.style.aces_color.soft_knee_inverse_tonemap`）：当输入为经过软肩压缩的线性高光响应时，执行精确 $C^1$ 二次双射逆映射 $T^{-1}(x) = t_{\text{knee}} + u + a u^2 \; (u = x - t_{\text{knee}} > 0)$，使 Mitsuba/Analytic 优化器能无偏还原线性镜面高光并拟合粗糙度 $\alpha$。
 3. **`linear_to_srgb_rgb(x_lin: np.ndarray) -> np.ndarray`**：前向 EOTF 映射至 `[0, 1]` 显示域，供 `SSIM`、`CIEDE2000` 及 `LPIPS` 感知项计算。
 
 ### 4.2 3D Causal VAE 相位锁定与切镜防漏光 (`forward_guide.py`)

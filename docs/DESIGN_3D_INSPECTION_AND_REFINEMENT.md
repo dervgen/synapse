@@ -1,8 +1,10 @@
 ---
-type: Guide
+type: Design
 title: "Synapse 3D 建模智能质检、多尺度对齐与精修数据飞轮设计规范 (3D Quality Inspection, Multi-scale Alignment & Refinement Flywheel Specification)"
-tags: [synapse]
+description: "定义 Visual Jev 强类型质检、Tier 0 @aether//geo 双轨拓扑门禁、DINOv2/6DoF 位姿对齐、虚拟微距反投定界与 RFC 0020/0021 RL 数据飞轮导出规范。"
+tags: [synapse, design, inspect, geometry]
 status: active
+last_revised: "2026-12-08"
 stale_after: 2027-11-19T00:00:00Z
 ---
 # Synapse 3D 建模智能质检、多尺度对齐与精修数据飞轮设计规范 (3D Quality Inspection, Multi-scale Alignment & Refinement Flywheel Specification)
@@ -50,10 +52,10 @@ stale_after: 2027-11-19T00:00:00Z
 
 ## 2. 自包含双轨几何算子体系与端到端六阶质检架构
 
-### 2.1 架构设计原则：全仓自包含与双轨互验 (Dual-Track Architecture)
+### 2.1 架构设计原则：双轨互验与 `@aether//geo` 统一收敛 (Dual-Track Architecture)
 
-为杜绝对外仓 `vg-core` 的强耦合，`synapse` 采取**全仓自包含（Self-Contained）**设计：
-* **Track B: C++ Native Kernels (`csrc/geometry/`)**：作为生产级高性能执行核心。以现代 C++20 编写，包含轻量 AABB/BVH 空间树、无分支简并面与连通并查集，直接编译为极轻量的 C 扩展或纯 C-ABI 动态链接库，确保十万面级网格检查在 50ms 内完成；
+为彻底解耦外部退役仓库 `vg-core` 并复用生态 Layer 0 原生几何能力，`synapse` 采取**`@aether//geo` 原生算子 + Python Oracle 双轨互验**架构：
+* **Track B: Layer 0 C++ Native Kernels (`@aether//geo`, `aether_geo` via `synapse.bridge.aether_bridge`)**：作为生产级高性能执行核心（历史原型曾位于 `csrc/geometry/`，自 `v4.0.0` 起已统一迁入 Layer 0 `@aether//geo`）。以现代 C++20 编写，包含轻量 AABB/BVH 空间树、无分支简并面与连通并查集，确保十万面级网格检查在 50ms 内完成；
 * **Track A: Python Oracle (`synapse.recon.geometry`)**：作为算法正确性验证的标准基准（Ground Truth Oracle）。代码数学公式透明、零编译黑盒，便于开发期快速推导与单步调试；
 * **Parity 跨语言黄金测试 (`tests/test_geometry_oracle_parity.py`)**：在自动化 CI 中，随机生成及人工构造破损 Mesh，严格断言 Python 与 C++ 算子输出的异常面索引、穿插对与拓扑状态 100% 吻合。
 
@@ -62,8 +64,8 @@ stale_after: 2027-11-19T00:00:00Z
                                         │
                  ┌──────────────────────┴──────────────────────┐
                  ▼                                             ▼
-       【Track A: Python Oracle】                     【Track B: C++ Native】
-    synapse.recon.geometry (NumPy)                  csrc/geometry/ (Modern C++20)
+       【Track A: Python Oracle】                     【Track B: @aether//geo】
+    synapse.recon.geometry (NumPy)                 aether_geo (Layer 0 C++20)
   ┌──────────────────────────────┐              ┌──────────────────────────────┐
   │ • 数学定义清晰，便于调试与推导 │              │ • SIMD / 多线程 / AABB 树加速  │
   │ • 零编译依赖，作为 CI 正确性真值│              │ • 毫秒级处理百万级三角面      │
@@ -89,7 +91,7 @@ stale_after: 2027-11-19T00:00:00Z
        ▼
 ┌────────────────────────────────────────────────────────────────────────┐
 │ Stage 0: 几何拓扑硬防线门禁 (Tier 0 Deterministic Geometric Gates)    │
-│ - 引擎: 自包含 csrc/geometry/ 原生算子 (Python Oracle 作验证基准)      │
+│ - 引擎: @aether//geo (`aether_geo`) 原生算子 (Python Oracle 作验证基准) │
 │ - 检查: 2-Manifold 流形、AABB+MT 自穿插检测、退化面/针状面、浮空废渣   │
 │ - 耗时: 纯 CPU < 50ms (十万面网格)                                     │
 └──────────────────────────────────┬─────────────────────────────────────┘

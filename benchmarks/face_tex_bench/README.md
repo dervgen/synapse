@@ -8,7 +8,7 @@ stale_after: 2028-12-07T00:00:00Z
 ---
 # FaceTexBench-v1 / v2：写实人脸 PBR 贴图重建双轨评测基准
 
-> 关联文档：[SYN-RFC-0072](../../docs/SYN-RFC-0072-FACIAL-PBR-TEXTURE-RECONSTRUCTION.md) · [FaceTexBench-v2 完整评估架构设计](../../docs/DESIGN_FACIAL_TEXTURE_EVALUATION_PIPELINE.md) · [落地计划 (PLAN-FACE-TEX-BENCH-V2)](../../docs/plans/PLAN-FACE-TEX-BENCH-V2.md) · [详细测试与实卡指南](../../docs/face-tex-bench-testing-guide.md)
+> 关联文档：[SYN-RFC-0072](../../docs/SYN-RFC-0072-FACIAL-PBR-TEXTURE-RECONSTRUCTION.md) · [FaceTexBench-v2 完整评估架构设计](../../docs/DESIGN_FACIAL_TEXTURE_EVALUATION_PIPELINE.md) · [落地计划 (PLAN-FACE-TEX-BENCH-V2)](../../docs/archive/plans/PLAN-FACE-TEX-BENCH-V2.md) · [详细测试与实卡指南](../../docs/face-tex-bench-testing-guide.md)
 
 ## 清单与配方总览
 

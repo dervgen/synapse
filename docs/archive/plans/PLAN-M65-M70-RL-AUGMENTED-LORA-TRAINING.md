@@ -1,9 +1,9 @@
 ---
-type: Guide
+type: Implementation
 title: "M65–M70 RL 增强 3D 模型 LoRA 训练与数据飞轮落地计划 (Horizon 16 Blueprint v1.0)"
 description: "承接 SYN-RFC-0070 (v2.0) 与 DESIGN_RL_AUGMENTED_LORA_TRAINING (v2.0)，将三轨 RL（离线 M-DPO/LocalDPO/DenseDPO、在线 Flow-GRPO、四层复合奖励与 PhyMotion 物理验证）拆解为 Horizon 16 (M65–M70 · Waves 58–63) 共 16 个可独立验收的原子 PR (PR-RL01 ~ PR-RL16)，目标封板 Release v7.0.0。"
 tags: [synapse, rl, lora, rsi, physics, plan]
-status: active
+status: superseded
 stale_after: 2027-11-30T00:00:00Z
 ---
 # M65–M70 RL 增强 3D 模型 LoRA 训练与数据飞轮落地计划 (Horizon 16 Blueprint v1.0)

@@ -1,21 +1,22 @@
 ---
 type: Guide
 title: "Synapse 行业前沿追踪、趋势演进与架构启示录 (Industry Technology Radar, Trends & Architectural Insights)"
-description: "- docs/AUDIT_AND_ARCHITECTURE.md (整体目标审查与生态架构定界)"
-tags: [synapse]
+description: "跟踪 Wan 2.1-VACE、DiffusionRenderer、TRELLIS.2、SAM 2.1、Spatia 与 3DGS 等行业前沿趋势，为 Synapse Layer 2.5 提供架构演化坐标与技术选型决策参考。"
+tags: [synapse, radar, industry]
 status: active
+last_revised: "2026-12-08"
 stale_after: 2028-06-01T00:00:00Z
 ---
 # Synapse 行业前沿追踪、趋势演进与架构启示录 (Industry Technology Radar, Trends & Architectural Insights)
 
-> **文档定位**：Layer 2 算法 SDK、推理容器核与评测基准的行业坐标雷达与演进指南  
+> **文档定位**：Layer 2.5 算法 SDK、推理容器核与评测基准的行业坐标雷达与演进指南  
 > **初始基线时间戳**：`2026-11-11T23:15:00+08:00` (2026 Q4)  
 > **审阅周期与维护机制**：每双月度迭代审查（Bi-monthly Cadence），严格依据时间戳标注技术时效与有效性  
 > **关联顶层基线**：
-> - [docs/AUDIT_AND_ARCHITECTURE.md](AUDIT_AND_ARCHITECTURE.md) (整体目标审查与生态架构定界)
+> - [ARCHITECTURE.md](../ARCHITECTURE.md) (系统分层架构与设计 SSOT)
 > - [docs/DESIGN_INDUSTRY_GAP_AND_COMPENSATION.md](DESIGN_INDUSTRY_GAP_AND_COMPENSATION.md) (行业差距分析与代偿设计规范)
-> - [docs/DESIGN_REVIEW_AND_ALIGNMENT.md](DESIGN_REVIEW_AND_ALIGNMENT.md) (架构设计深度评审与对齐决议)
-> - [docs/IMPLEMENTATION_PLAN.md](IMPLEMENTATION_PLAN.md) (M1–M16 实施总计划)
+> - [docs/IMPLEMENTATION_PLAN.md](IMPLEMENTATION_PLAN.md) (全景实施总计划)
+> - 历史审计归档：[AUDIT_AND_ARCHITECTURE.md](archive/audits/AUDIT_AND_ARCHITECTURE.md) · [DESIGN_REVIEW_AND_ALIGNMENT.md](archive/audits/DESIGN_REVIEW_AND_ALIGNMENT.md)
 
 ---
 
@@ -177,7 +178,7 @@ mindmap
 
 ## 3. 行业前沿对 Synapse 的六大战略启发与架构定调 (Strategic Insights & Directives)
 
-行业最新趋势充分验证了 `synapse` 在 sautille-stroke / DervGen 生态中的顶层架构决策是极其前瞻且正确的。针对大厂技术路线与开源前沿，我们确立**六大战略定力与差异化落地指引**：
+行业最新趋势充分验证了 `synapse` 在 DervGen 生态中的顶层架构决策是极其前瞻且正确的。针对大厂技术路线与开源前沿，我们确立**六大战略定力与差异化落地指引**：
 
 ```mermaid
 flowchart TD
@@ -256,9 +257,9 @@ flowchart TD
 ### 3.6 启发 6：坚守 Server-side Zero-Python，极致收敛为无状态 CLI Worker
 
 - **战略剖析**：复杂的微服务架构、常驻常态化 Python 服务往往伴随着内存泄漏、CUDA 驱动死锁与复杂的分布式运维黑洞。
-- **落地指引（Rule 11 & NG-5）**：
-  - `synapse` 绝不编写 HTTP/WebSocket 服务端守护进程，生产调度统一交由 Go（`render-farm`）承载；
-  - `synapse` 保持为**纯无状态 CLI Worker**（输入一个自洽的 `JobBundle` 目录，单次执行完毕后立即释放全部 GPU 显存并退出），统一采用确定性退出状态码（`0/10/20/30/40`）与 `agent_fix_hint`，完美适配 Kubernetes/Slurm 等弹性算力编排。
+- **落地指引（`R-GO-01` & `NG-5`）**：
+  - `synapse` 绝不编写有状态业务 HTTP/WebSocket 守护进程，生产调度统一交由 Go（`render-farm`）承载（注：受控于 `foundary` 的独立 GPU 推理侧车 `python/dervgen_serving/` 例外）；
+  - `synapse` 主干保持为**纯无状态 CLI Worker**（输入自洽 `JobBundle`，单次执行后释放显存退出），统一采用确定性退出状态码（`0/10/20/30/40/50/60/61/62`）与 `agent_fix_hint`，适配弹性算力编排。
 
 ---
 
@@ -270,7 +271,7 @@ flowchart TD
 | :--- | :--- | :--- | :--- | :--- |
 | **Wan 2.1 / DiT 适配** | 3D 因果 VAE、流式滑窗 | `synapse.adapters.wan21` | `PR-05`, `PR-06` | 支持 Wan 2.1 14B 本地与云端推理，支持 48f 滑窗与因果退火 |
 | **FGPP 物理多通道校验** | 15 通道 ASCII 字典序、34B/px | `synapse.fgpp` | `PR-02` | 与 `@aether//fgpp` C++ 跨语言黄金测试字节级 100% 对齐 |
-| **绝对相机控制与去色调** | 6-DoF 矩阵外参、ACEScg 双曲软肩 | `synapse.composite` | `PR-07`, `PR-08` | 辐射能量严格守恒，杜绝极端高光 NaN 溢出，对齐视图投影矩阵 |
+| **绝对相机控制与去色调** | 6-DoF 矩阵外参、ACEScg $C^1$ 二次双射软肩 | `synapse.style`, `synapse.composite` | `PR-07`–`PR-09` | 辐射能量严格守恒，解析可逆杜绝极端高光 NaN 溢出 |
 | **跨模态基准与对齐评测** | 几何、时序、风格三级质检 | `synapse.bench` | `PR-09`–`PR-14b` | 场景创建、指标流水线、HTML/Markdown 报告与 CLI `evaluate` |
 | **5 维解耦 LoRA 飞轮** | 几何/质感/光影/时序分层微调 | `synapse.lora` | `PR-16`–`PR-20` | 支持成对 FGPP 合成数据打包、分层 LoRA 训练与权重合并导出 |
 | **白模反投与 3D 质检门禁** | 顶点下限、拓扑流形、15分钟熔断 | `synapse.inspect` | `PR-21`–`PR-23` | 1500 顶点粗糙度下限防呆，四边面重拓扑对接，HITL 熔断监控 |
@@ -292,9 +293,9 @@ flowchart TD
 
 | 修订时间 (ISO-8601) | 审阅责任人 / 模型标识 | 追踪技术事件 / 论文 / 工业发布 | 状态评级变动 | 对主架构影响与决策记录 |
 | :--- | :--- | :--- | :---: | :--- |
-| `2026-11-11T23:15:00+08:00` | sautille-stroke 核心架构组 / `[gemini3.8]` | **文档初始化**：全面梳理 2026 Q4 行业前沿格局（Wan 2.1, Sora 2, TRELLIS, UE 5.6 等），建立时效追踪体系与六大架构启发 | `🟢 Baseline Established` | 确立 3D 物理底座代偿路线；锁死 FGPP 15 通道；固化白模反投四边面门禁与 15 分钟熔断 |
-| `2026-11-28T07:15:00+08:00` | sautille-stroke 核心架构组 / `[opus4.6]` | **Horizon 14 路线立项与 M53–M56 桥接落地**：引入 `Wan2.1-VACE` / `FLF2V`、`NVIDIA DiffusionRenderer`、`TRELLIS.2`、`SAM 2.1` | `🟢 Adopted (M53–M56)` | 建立零 GPU `Mock*` 双轨契约；打通 VCU 多任务注入、O-Voxel 开曲面重建与 VOS 实例追踪 |
-| `2026-11-28T21:45:00+08:00` | sautille-stroke 核心架构组 / `[gemini4-hydrogen]` | **Horizon 14 全域闭环集成 (M54–M60)**：打通 `Spatia` 3D 空间记忆、跨管线接线、`Mask-Aware LoRA`、`NF4 QLoRA`、Wan `4k+1` 帧桶自适应与 `KHR_gaussian_splatting` (`.glb`/SPZ) | `🟢 Landed (Horizon 14)` | 显存 `<=48 GB` 自动切换 QLoRA；SPZ v2 实现 `>=3.0x` 压缩且 `PSNR>=50 dB`；Docs 升级 `active` |
+| `2026-11-11T23:15:00+08:00` | DervGen 核心架构组 / `[gemini3.8]` | **文档初始化**：全面梳理 2026 Q4 行业前沿格局（Wan 2.1, Sora 2, TRELLIS, UE 5.6 等），建立时效追踪体系与六大架构启发 | `🟢 Baseline Established` | 确立 3D 物理底座代偿路线；锁死 FGPP 15 通道；固化白模反投四边面门禁与 15 分钟熔断 |
+| `2026-11-28T07:15:00+08:00` | DervGen 核心架构组 / `[opus4.6]` | **Horizon 14 路线立项与 M53–M56 桥接落地**：引入 `Wan2.1-VACE` / `FLF2V`、`NVIDIA DiffusionRenderer`、`TRELLIS.2`、`SAM 2.1` | `🟢 Adopted (M53–M56)` | 建立零 GPU `Mock*` 双轨契约；打通 VCU 多任务注入、O-Voxel 开曲面重建与 VOS 实例追踪 |
+| `2026-11-28T21:45:00+08:00` | DervGen 核心架构组 / `[gemini4-hydrogen]` | **Horizon 14 全域闭环集成 (M54–M60)**：打通 `Spatia` 3D 空间记忆、跨管线接线、`Mask-Aware LoRA`、`NF4 QLoRA`、Wan `4k+1` 帧桶自适应与 `KHR_gaussian_splatting` (`.glb`/SPZ) | `🟢 Landed (Horizon 14)` | 显存 `<=48 GB` 自动切换 QLoRA；SPZ v2 实现 `>=3.0x` 压缩且 `PSNR>=50 dB`；Docs 升级 `active` |
 | *待定 (2027 Q1 预定)* | *待定* | *追踪 Wan 2.2 / Sora 2 API 开放情况与实时 4DGS 流式光栅规范* | *待审阅* | *评估端到端世界模型与实时辐射场交互流协议扩展* |
 
 ---

@@ -1,8 +1,10 @@
 ---
-type: Guide
+type: RFC
 title: "SYN-RFC-0062: 3D 动画引导生成、可微逆向渲染与局部修补双向闭环设计规范"
-tags: [rendering, synapse]
+description: "确立 3D 引导生成、可微逆向渲染回收与局部纹理几何修补双向协同飞轮的规范、状态契约与闭环收口路径。"
+tags: [rendering, synapse, rfc, closed-loop]
 status: active
+last_revised: "2026-12-08"
 stale_after: 2027-11-19T00:00:00Z
 ---
 # SYN-RFC-0062: 3D 动画引导生成、可微逆向渲染与局部修补双向闭环设计规范
@@ -12,7 +14,7 @@ stale_after: 2027-11-19T00:00:00Z
 
 - **RFC 编号**: `SYN-RFC-0062`
 - **文档状态**: `Accepted (v1.1 — Aligned with M11)`
-- **责任体系**: sautille-stroke / DervGen 核心架构组 (`synapse`, `fulgur`, `caelum-core`, `aether`, `foundary`)
+- **责任体系**: DervGen 核心架构组 (`synapse`, `fulgur`, `caelum-core`, `aether`, `foundary`)
 - **关联设计文档 (Layer B)**: [DESIGN_INVERSE_RENDERING_CLOSED_LOOP.md](DESIGN_INVERSE_RENDERING_CLOSED_LOOP.md)
 - **关联实施计划 (Layer C)**: [PLAN-M9-M12-HORIZON3-LANDING.md](archive/plans/PLAN-M9-M12-HORIZON3-LANDING.md) (`M11: PR-38 ~ PR-40`)
 - **关联生态规约**:
@@ -157,7 +159,7 @@ $$\min_{T} \sum_{t=1}^{N} \left( \lambda_1 \| I_{mit,\text{lin}}(t; T) - \mathca
 
 传统逆向渲染在工业界的最大死穴是：**假定输入视频来自不可控的第三方黑盒，强硬光、死黑阴影与复杂环境反光高度耦合在 RGB 像素中，导致材质去光照（De-lighting）极易退化，贴图满是脏斑。**
 
-然而在 DervGen / sautille-stroke 生态中，**视频生成模型（Wan 2.1 / Seedance）与正向 3D 渲染（Fulgur / Caelum-core）全栈完全自研且源码级可控**。我们可以实施**“软硬件级协同设计（Co-Design）”**，在视频生成阶段有意识地引导生成有利于逆向渲染的特殊场景，将求解难度从“不可控盲解”降低为“良态快速收敛”：
+然而在 DervGen 生态中，**视频生成模型（Wan 2.1 / Seedance）与正向 3D 渲染（Fulgur / Caelum-core）全栈完全自研且源码级可控**。我们可以实施**“软硬件级协同设计（Co-Design）”**，在视频生成阶段有意识地引导生成有利于逆向渲染的特殊场景，将求解难度从“不可控盲解”降低为“良态快速收敛”：
 
 ```
 ┌─────────────────────────────────────────────────────────────────────────────┐

@@ -1,21 +1,55 @@
 ---
-type: Guide
+type: Index
 title: "Synapse 文档归档中枢 (Documentation Archive)"
-tags: [synapse]
+description: "Synapse 已封板阶段实施计划（M1–M87）、已由根架构总纲替代的早期总体审查报告，以及历史基线审计与专项交付评审的完整归档索引。"
+tags: [synapse, archive, index]
 status: active
+last_revised: 2026-12-08
 stale_after: 2027-11-19T00:00:00Z
 ---
 # Synapse 文档归档中枢 (Documentation Archive)
 
-本目录（`docs/archive/`）用于归档已完成历史使命、已被主干规范完全吸收、或属于特定历史会话阶段性交付评审的文档。
+本目录（`docs/archive/`）用于归档已完成历史使命（`M1–M87`）、已被主干规范完全吸收（由根目录 [ARCHITECTURE.md](../../ARCHITECTURE.md) 与 [docs/WIRE_CONTRACTS.md](../WIRE_CONTRACTS.md) 取代）、或属于特定历史会话阶段性交付评审的文档。
 
-归档文档保留供历史审计与技术追溯，**日常架构设计、代码开发与 Agent 任务执行请直接查阅 `docs/` 根目录下的现行规范与主计划**。
+归档文档仅保留作历史审计与技术追溯，**日常架构设计、代码开发与 Agent 任务执行请直接查阅根目录 [ARCHITECTURE.md](../../ARCHITECTURE.md) 与 [docs/index.md](../index.md)**。
 
 ---
 
-## 归档文档清单
+## 1. 核心早期综述与专项交付评审（归档根目录 & `audits/`）
 
-| 归档文档 | 原始位置 | 归档日期 | 历史归档说明 | 现行替代规范 (SSOT) |
-| :--- | :--- | :---: | :--- | :--- |
-| **[`REVIEW_3D_EVAL_DELIVERY.md`](REVIEW_3D_EVAL_DELIVERY.md)** | `docs/` | 2026-11-14 | 2026-11-12 某次具体会话中产出的 3 个 Commit（`7777201`, `7c3a7f0`, `caa6a8d`）的交付清单与复盘检查单 | [DESIGN_3D_MODEL_ENHANCEMENT_AND_DATA_SPEC.md](../DESIGN_3D_MODEL_ENHANCEMENT_AND_DATA_SPEC.md) · `synapse.inspect.model_evaluator` |
-| **[`PLAN-REVIEW-PR17-PR18.md`](PLAN-REVIEW-PR17-PR18.md)** | `docs/plans/` | 2026-11-14 | PR #17 与 PR #18 合入后整改的专项建议与缺陷分析；相关建议已于 PR #21 ~ PR #27 全量合入并关闭 | [IMPLEMENTATION_PLAN.md](../IMPLEMENTATION_PLAN.md) · [PLAN-M5-LORA-TRAINING-PIPELINE.md](plans/PLAN-M5-LORA-TRAINING-PIPELINE.md) |
+| 归档文档 | 原始位置 | 状态 | 历史说明与现行替代规范 (SSOT) |
+| :--- | :--- | :---: | :--- |
+| **[`AUDIT_AND_ARCHITECTURE.md`](audits/AUDIT_AND_ARCHITECTURE.md)** | `docs/` | `deprecated` | Horizon-8 早期整体审查与定界 → 现行 SSOT：[ARCHITECTURE.md](../../ARCHITECTURE.md) |
+| **[`DESIGN_REVIEW_AND_ALIGNMENT.md`](audits/DESIGN_REVIEW_AND_ALIGNMENT.md)** | `docs/` | `deprecated` | `RV-01~RV-17` 跨文档对齐决议 → 现行 SSOT：[ARCHITECTURE.md](../../ARCHITECTURE.md) §3.4 |
+| **[`REVIEW_3D_EVAL_DELIVERY.md`](REVIEW_3D_EVAL_DELIVERY.md)** | `docs/` | `deprecated` | 2026-11-12 专项 3D 评估交付检查单 → 现行：[DESIGN_3D_MODEL_ENHANCEMENT_AND_DATA_SPEC.md](../DESIGN_3D_MODEL_ENHANCEMENT_AND_DATA_SPEC.md) |
+| **[`PLAN-REVIEW-PR17-PR18.md`](PLAN-REVIEW-PR17-PR18.md)** | `docs/plans/` | `deprecated` | PR #17–18 联合整改建议（已全量合入关闭） → 现行：[IMPLEMENTATION_PLAN.md](../IMPLEMENTATION_PLAN.md) |
+
+---
+
+## 2. 历史审计与阶段复审报告（`docs/archive/audits/` · 11 篇）
+
+| 文档 | 说明 | 现行参考 |
+| :--- | :--- | :--- |
+| [`AUDIT-POST-REFACTOR-2026-11.md`](audits/AUDIT-POST-REFACTOR-2026-11.md) | 重构后全库架构与技术债深度审计（2026-11） | [ARCHITECTURE.md](../../ARCHITECTURE.md) |
+| [`AUDIT-RFC0063-AND-CODEBASE-2026-11.md`](audits/AUDIT-RFC0063-AND-CODEBASE-2026-11.md) | SYN-RFC-0063 与全库质量基线深度评审（`b98c6e5`） | [SYN-RFC-0063](../SYN-RFC-0063-TESTING-CORRECTNESS-AND-BENCHMARKS.md) |
+| [`AUDIT-POST-HORIZON5-2026-11.md`](audits/AUDIT-POST-HORIZON5-2026-11.md) | Horizon-5 后全库复审与生产硬化审计（`e37bfa6`） | [ARCHITECTURE.md](../../ARCHITECTURE.md) |
+| [`AUDIT-POST-HORIZON6-2026-11.md`](audits/AUDIT-POST-HORIZON6-2026-11.md) | Horizon-6 后全库深度复审（`46b3bda`） | [ARCHITECTURE.md](../../ARCHITECTURE.md) |
+| [`AUDIT-POST-HORIZON7-2026-11.md`](audits/AUDIT-POST-HORIZON7-2026-11.md) | Horizon-7 后全库深度复审（`cf2a49f`） | [ARCHITECTURE.md](../../ARCHITECTURE.md) |
+| [`AUDIT-POST-HORIZON8-AND-HOLISTIC-REVIEW-2026-11.md`](audits/AUDIT-POST-HORIZON8-AND-HOLISTIC-REVIEW-2026-11.md) | Horizon-8 全库审查与真值复核（`df93ac7`） | [ARCHITECTURE.md](../../ARCHITECTURE.md) |
+| [`AUDIT-POST-HORIZON9-2026-11.md`](audits/AUDIT-POST-HORIZON9-2026-11.md) | Horizon-9 后全库审查与整改核验 | [ARCHITECTURE.md](../../ARCHITECTURE.md) |
+| [`REVIEW-POST-HORIZON10-2026-11.md`](audits/REVIEW-POST-HORIZON10-2026-11.md) | Horizon-10 (`v4.1.0`) 封板后整体复审（`6d50c17`） | [ARCHITECTURE.md](../../ARCHITECTURE.md) |
+| [`REVIEW-PR213-TRACEBOARD-INTEGRATION-2026-11.md`](audits/REVIEW-PR213-TRACEBOARD-INTEGRATION-2026-11.md) | PR #213 Traceboard 集成深度评审 | [DESIGN_TRACEBOARD_INTEGRATION.md](../DESIGN_TRACEBOARD_INTEGRATION.md) |
+
+---
+
+## 3. 已封板阶段实施子计划（`docs/archive/plans/` · 31 篇）
+
+| 里程碑 / 主题 | 归档计划文件 | 关联现行主规约 |
+| :--- | :--- | :--- |
+| **M1–M8 基础底座与桌面端** | [`PLAN-M1-M2`](plans/PLAN-M1-M2-FOUNDATION-AND-ADAPTERS.md) · [`PLAN-M3-M4`](plans/PLAN-M3-M4-STYLE-COMPOSITE-AND-BENCH.md) · [`PLAN-M5`](plans/PLAN-M5-LORA-TRAINING-PIPELINE.md) · [`PLAN-M6-M7`](plans/PLAN-M6-M7-INSPECTION-AND-RSI-FLYWHEEL.md) · [`PLAN-M8`](plans/PLAN-M8-DATA-INSPECTOR-DESKTOP.md) | [IMPLEMENTATION_PLAN.md](../IMPLEMENTATION_PLAN.md) |
+| **M9–M16 早期攻坚与整改** | [`PLAN-ALGO-TRAINING-DATA-PIPELINE`](plans/PLAN-ALGO-TRAINING-DATA-PIPELINE.md) · [`PLAN-M9-M12`](plans/PLAN-M9-M12-HORIZON3-LANDING.md) · [`PLAN-M13-M16`](plans/PLAN-M13-M16-POST-REFACTOR-REMEDIATION.md) | [IMPLEMENTATION_PLAN.md](../IMPLEMENTATION_PLAN.md) |
+| **M17–M40 质量门禁与生产收口** | [`PLAN-M17-M20`](plans/PLAN-M17-M20-QUALITY-GOVERNANCE-AND-BENCHMARK-LANDING.md) · [`PLAN-M21-M24`](plans/PLAN-M21-M24-POST-H5-PRODUCTION-HARDENING.md) · [`PLAN-M25-M28`](plans/PLAN-M25-M28-POST-H6-TRUE-CLOSURE.md) · [`PLAN-M29-M32`](plans/PLAN-M29-M32-POST-H7-PRODUCTION-CLOSURE.md) · [`PLAN-M33-M36`](plans/PLAN-M33-M36-HOLISTIC-REMEDIATION-AND-EVOLUTION.md) · [`PLAN-M37-M40`](plans/PLAN-M37-M40-POST-RECONCILIATION-TRUE-CLOSURE.md) | [SYN-RFC-0063](../SYN-RFC-0063-TESTING-CORRECTNESS-AND-BENCHMARKS.md) |
+| **M45–M63 逆向孪生、H14 与跨仓去重** | [`PLAN-M45-M48`](plans/PLAN-M45-M48-PLAN0100-WAVE4-INVERSE-TWIN-AND-3DGS.md) · [`PLAN-M49-M50`](plans/PLAN-M49-M50-EVAL-METRICS-PR189-AND-EXTERNAL-DATASETS.md) · [`PLAN-M51-M52`](plans/PLAN-M51-M52-POST-H10-STRATEGIC-GOVERNANCE-AND-BENCH.md) · [`PLAN-M53-M54`](plans/PLAN-M53-M54-TECH-DEBT-VERIFICATION-AND-REMEDIATION.md) · [`PLAN-M53-M60`](plans/PLAN-M53-M60-HORIZON14-INDUSTRY-INTEGRATION.md) · [`PLAN-M61-M63`](plans/PLAN-M61-M63-UPSTREAM-REUSE-AND-DEDUPLICATION.md) | [SYN-RFC-0060](../SYN-RFC-0060-REAL-VIDEO-TO-3D-DIGITAL-TWIN.md) · [IMPLEMENTATION_PLAN.md](../IMPLEMENTATION_PLAN.md) |
+| **M65–M76 RL-LoRA 与技术债收口** | [`PLAN-M65-M70`](plans/PLAN-M65-M70-RL-AUGMENTED-LORA-TRAINING.md) · [`PLAN-M71-M73`](plans/PLAN-M71-M73-TECH-DEBT-CLOSURE.md) · [`PLAN-M74-M76`](plans/PLAN-M74-M76-ARCHITECTURE-AND-DEBT-CLOSURE.md) | [SYN-RFC-0070](../SYN-RFC-0070-RL-AUGMENTED-LORA-TRAINING.md) |
+| **M77–M87 ReconBench 与 FaceTexRecon** | [`PLAN-M77-M81`](plans/PLAN-M77-M81-RECON-BENCH-V1.md) · [`PLAN-M87`](plans/PLAN-M87-RECON-BENCH-HARDENING.md) · [`PLAN-M82-M86`](plans/PLAN-M82-M86-FACIAL-TEXTURE-RECONSTRUCTION.md) · [`PLAN-FACE-TEX-BENCH-V2`](plans/PLAN-FACE-TEX-BENCH-V2.md) | [SYN-RFC-0071](../SYN-RFC-0071-3D-MODEL-RECONSTRUCTION-BENCHMARK.md) · [SYN-RFC-0072](../SYN-RFC-0072-FACIAL-PBR-TEXTURE-RECONSTRUCTION.md) |
+| **专项闭环与可观测性计划** | [`PLAN-MOTION-MATRIX-BENCHMARK-V2`](plans/PLAN-MOTION-MATRIX-BENCHMARK-V2.md) · [`PLAN-3D-ROUNDTRIP-RECONSTRUCTION-VERIFICATION`](plans/PLAN-3D-ROUNDTRIP-RECONSTRUCTION-VERIFICATION.md) · [`PLAN-TRACEBOARD-PYTHON-AND-SYNAPSE`](plans/PLAN-TRACEBOARD-PYTHON-AND-SYNAPSE.md) · [`PLAN-TRACEBOARD-REMEDIATION-AND-HARDENING`](plans/PLAN-TRACEBOARD-REMEDIATION-AND-HARDENING.md) | [MotionBench README](../../benchmarks/motion_bench/README.md) · [DESIGN_TRACEBOARD_INTEGRATION.md](../DESIGN_TRACEBOARD_INTEGRATION.md) |

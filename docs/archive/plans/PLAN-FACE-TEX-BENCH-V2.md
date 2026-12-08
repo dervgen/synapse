@@ -1,19 +1,19 @@
 ---
-type: Plan
+type: Implementation
 title: "PLAN-FACE-TEX-BENCH-V2: 写实人脸 PBR 贴图重建完整评估体系分阶段落地计划 (Phase E1–E4)"
 description: "基于 DESIGN_FACIAL_TEXTURE_EVALUATION_PIPELINE.md 与 SYN-RFC-0072 的 FaceTexBench-v2 实施蓝图：按 Phase E1–E4（4 个原子阶段 / PR-FTE01..08）增量落地真 3D→2D→重建→3D 重打光往返工厂（NEG-FT08）、Model × R0..R5 二维消融引擎与 Track A 20 例 + Track B 8 例双轨数据集（Holdout-CV + Fitzpatrick I–VI 公平性护栏 NEG-FT09）、FaceJevCritic 10 探针 VLM/物理双审 + UV 热力图 + 4×微距切片 + 360° Light-Sweep/ARKit52 视频与 HTML v2 仪表盘，以及 baseline_v2 标定、测试指南与内置 Skill 封板。"
 tags: [synapse, plan, benchmark, facial_texture, face_tex_bench, pbr, relighting, ablation, vlm_critic, evaluation]
-status: completed
+status: superseded
 created_date: "2026-12-07"
-last_revised: "2026-12-07"
+last_revised: "2026-12-08"
 stale_after: 2028-12-07T00:00:00Z
 related_repos: [synapse, aether, fulgur, caelum-core, foundary]
 ---
 # PLAN-FACE-TEX-BENCH-V2：写实人脸 PBR 贴图完整评估体系落地计划 (`Phase E1–E4`)
 
-- **设计依据**：[DESIGN: FaceTexBench-v2 完整评估体系架构设计](../DESIGN_FACIAL_TEXTURE_EVALUATION_PIPELINE.md) · [SYN-RFC-0072: FaceTexRecon-v1](../SYN-RFC-0072-FACIAL-PBR-TEXTURE-RECONSTRUCTION.md)
+- **设计依据**：[DESIGN: FaceTexBench-v2 完整评估体系架构设计](../../DESIGN_FACIAL_TEXTURE_EVALUATION_PIPELINE.md) · [SYN-RFC-0072: FaceTexRecon-v1](../../SYN-RFC-0072-FACIAL-PBR-TEXTURE-RECONSTRUCTION.md)
 - **前置已封板底座**：[PLAN-M82-M86](PLAN-M82-M86-FACIAL-TEXTURE-RECONSTRUCTION.md)（`PR #383–#390`，已合入 `FaceTexturePipeline` Stage 1–5 + `FaceTexBench-v1`）
-- **对标成熟规范**：[PLAN-M77-M81: ReconBench-v1](PLAN-M77-M81-RECON-BENCH-V1.md) · [ReconBench-v1 测试指南](../recon-bench-testing-guide.md)
+- **对标成熟规范**：[PLAN-M77-M81: ReconBench-v1](PLAN-M77-M81-RECON-BENCH-V1.md) · [ReconBench-v1 测试指南](../../recon-bench-testing-guide.md)
 - **日期**：`2026-12-07` · **执行标识**：`[gemini4-neon]`
 
 ---

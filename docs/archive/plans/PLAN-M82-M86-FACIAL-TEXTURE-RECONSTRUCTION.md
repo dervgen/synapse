@@ -1,31 +1,31 @@
 ---
-type: Plan
+type: Implementation
 title: "M82–M86 FaceTexRecon-v1 人脸 PBR 贴图重建管线与评测基准落地计划 (PR-FT01 ~ PR-FT14)"
 description: "承接 SYN-RFC-0072，将面向单图、多视角与视频的写实人脸 PBR 贴图重建管线与 FaceTexBench-v1 评测体系拆解为 5 个里程碑（M82–M86 · Waves W69–W73）共 14 个可独立评审与合入的原子 PR（PR-FT01 ~ PR-FT14），覆盖规范 UV 与跨拓扑重心迁移、三模态摄取与关键帧优选、3D 头部拟合、多视角拉普拉斯 UV 烘焙、分析+神经双轨皮肤去光照与 10+1 通道 PBR/动态皱纹/眼眸分解、MaterialIR v2/EXR/GLB 打包、CLI/Worker/Serving 接线及多光源重打光回归闭环。"
 tags: [synapse, plan, facial_texture, face_reconstruction, pbr, skin, openpbr, uv_baking, delighting, benchmark]
-status: completed
+status: superseded
 created_date: "2026-12-07"
-last_revised: "2026-12-07"
+last_revised: "2026-12-08"
 stale_after: 2028-12-07T00:00:00Z
 ---
 # M82–M86 `FaceTexRecon-v1` 人脸 PBR 贴图重建管线与评测基准落地计划
 
-> **Namespace Alias**: 关联仓库内架构规约 [`SYN-RFC-0072`](../SYN-RFC-0072-FACIAL-PBR-TEXTURE-RECONSTRUCTION.md)（区别于生态 `all-overview/rfcs/0072` `0072-vfx-showcase-and-dual-track-visual-benchmark.md`）。
+> **Namespace Alias**: 关联仓库内架构规约 [`SYN-RFC-0072`](../../SYN-RFC-0072-FACIAL-PBR-TEXTURE-RECONSTRUCTION.md)（区别于生态 `all-overview/rfcs/0072` `0072-vfx-showcase-and-dual-track-visual-benchmark.md`）。
 
 - **计划版本**: `v1.0`
 - **基线起点**: `sautille-stroke/synapse` @ `40812c9`（`ReconBench-v1` `M77–M81` 封板后主干）
-- **前置架构规约**: [`SYN-RFC-0072-FACIAL-PBR-TEXTURE-RECONSTRUCTION.md`](../SYN-RFC-0072-FACIAL-PBR-TEXTURE-RECONSTRUCTION.md)
-- **参照工程标杆**: [`PLAN-M77-M81-RECON-BENCH-V1.md`](PLAN-M77-M81-RECON-BENCH-V1.md) · [`composable_human.py`](../../python/synapse/recon/composable_human.py) · [`delight.py`](../../python/synapse/recon/delight.py) · `aether/asset_ir/include/aether/asset_ir/material_ir.h`
+- **前置架构规约**: [`SYN-RFC-0072-FACIAL-PBR-TEXTURE-RECONSTRUCTION.md`](../../SYN-RFC-0072-FACIAL-PBR-TEXTURE-RECONSTRUCTION.md)
+- **参照工程标杆**: [`PLAN-M77-M81-RECON-BENCH-V1.md`](PLAN-M77-M81-RECON-BENCH-V1.md) · [`composable_human.py`](../../../python/synapse/recon/composable_human.py) · [`delight.py`](../../../python/synapse/recon/delight.py) · `aether/asset_ir/include/aether/asset_ir/material_ir.h`
 - **创建日期**: `2026-12-07` · **操作模型标识**: `[gemini4-neon]`
 - **交付规模**: **5 个里程碑（`M82–M86` · Waves `W69–W73`）· `14` 个原子 PR（`PR-FT01 ~ PR-FT14`，单 PR 净增 `300~600` 行）· 目标封板 `Release v7.3.0`**
 
 > [!IMPORTANT]
-> **执行铁律（对齐 [`AGENTS.md`](../../AGENTS.md) 与全局 `00-global-core`）**：
+> **执行铁律（对齐 [`AGENTS.md`](../../../AGENTS.md) 与全局 `00-global-core`）**：
 > 1. **Worktree 隔离与提交契约 (`R-GIT-01`~`03`)**：每张卡在独立 `git worktree` 中开发，禁直推 `main`；Commit 与 PR 标题严格遵循 `<type>(<scope>): <desc> [PLAN-M82-M86 PR-FTxx] [<model-tag>]`，PR 正文首行写 ``> **Operated by**: `<model-tag>` ``；单日同一 PLAN `<= 12 PR`；合入前自跑 `ubuntu24` Tier-1 全套静态门禁与单测（忽略 GitHub Actions CI 状态）。
-> 2. **轻量基础依赖与零 Python 逐像素/逐面大循环 (`R-PY-01`)**：[`pyproject.toml`](../../pyproject.toml) 基础依赖保持 `[numpy, pydantic]`；重型/可选库（`cv2`, `scipy`, `torch`, `mediapipe`, `diffusers`, `OpenEXR`）全部函数内懒加载；UV 采样、重心映射与 SH 运算全程向量化或经 `aether_bridge` 调 `@aether//geo` C++20 核。
-> 3. **5-Tier Import DAG 严格合规**：所有核心算法收敛于 Tier-2 `` `synapse.recon.face_tex` ``（零新增顶级包），每次改动必过 [`tools/import_dag_guard.py`](../../tools/import_dag_guard.py) `--check` 与 [`tools/wire_guard.py`](../../tools/wire_guard.py) `--check`。
+> 2. **轻量基础依赖与零 Python 逐像素/逐面大循环 (`R-PY-01`)**：[`pyproject.toml`](../../../pyproject.toml) 基础依赖保持 `[numpy, pydantic]`；重型/可选库（`cv2`, `scipy`, `torch`, `mediapipe`, `diffusers`, `OpenEXR`）全部函数内懒加载；UV 采样、重心映射与 SH 运算全程向量化或经 `aether_bridge` 调 `@aether//geo` C++20 核。
+> 3. **5-Tier Import DAG 严格合规**：所有核心算法收敛于 Tier-2 `` `synapse.recon.face_tex` ``（零新增顶级包），每次改动必过 [`tools/import_dag_guard.py`](../../../tools/import_dag_guard.py) `--check` 与 [`tools/wire_guard.py`](../../../tools/wire_guard.py) `--check`。
 > 4. **商用许可隔离与 Fail-Closed (`R-LIC-01` / `R-GOV-03`)**：`--commercial-only` 强拦截非商用研究模型（`ExitCode=10`）；`gpu_*` 配方缺失推理服务/权重严禁静默降级为占位图（必退 `30`）；可见皮肤区严禁被扩散补全篡改（`NEG-FT03`）。
-> 5. **文档链接卫生**：尚未落地的代码/配置文件路径在文档中统一使用反引号标注，确保 [`scripts/check_doc_links.py`](../../scripts/check_doc_links.py) 始终保持 `0 broken links`。
+> 5. **文档链接卫生**：尚未落地的代码/配置文件路径在文档中统一使用反引号标注，确保 [`scripts/check_doc_links.py`](../../../scripts/check_doc_links.py) 始终保持 `0 broken links`。
 
 ---
 
@@ -113,7 +113,7 @@ flowchart LR
      - 定义 `FaceTexConfig`（含 `resolution: Literal[1024, 2048, 4096]`, `commercial_only: bool`, `extract_wrinkles: bool`, `extract_eye: bool`, `export_exr: bool`, `gutter_px: int = 16`, `max_neutral_keyframes: int = 12`, `max_expr_keyframes: int = 8`）；
      - 定义 `FaceKeyframe`、`FaceFitState`（共享 $\beta_{\text{id}}$、逐帧 $\psi_t$ / $[R_t|t_t]$ / $K$ / SH2 系数 $\gamma_t$）、`DynamicWrinkleBank`（`brow_raise`, `brow_frown`, `eye_squint`, `nasolabial_smile` 与 `ARKit52` 权重映射）、`EyeTextureSubPack`（`iris_detail`, `eye_iris_depth`, `eye_limbus_darkening`, `eye_cornea_ior`）、`FacialPBRPack`（完整 10 通道皮肤贴图 + 眼眸子包 + `visibility_mask` + `toksvig_variance` + `wrinkle_source`）与 `FaceTexResult`；
      - 定义 19 类人脸语义标签常量 `FACE_PARSING_LABELS`（对齐 CelebAMask-HQ）与 12 类 UV 解剖分区常量 `FACE_UV_REGIONS`。
-  2. 在 [`python/synapse/models/profiles.py`](../../python/synapse/models/profiles.py) 新增 `FACE_TEX_MODEL_PROFILES`（并合并入统一许可校验辅助函数 `assert_commercial_compliance(model_ids, commercial_only=True)`，落实 `NEG-FT01`）：
+  2. 在 [`python/synapse/models/profiles.py`](../../../python/synapse/models/profiles.py) 新增 `FACE_TEX_MODEL_PROFILES`（并合并入统一许可校验辅助函数 `assert_commercial_compliance(model_ids, commercial_only=True)`，落实 `NEG-FT01`）：
      - 商用允许 (`commercial_allowed=True`)：`mediapipe_face_landmarker` (`Apache-2.0`)、`segformer_face_parsing` (`Apache-2.0`)、`iclight_face_delight` (`Apache-2.0`)、`controlnet_uv_inpaint` (`Apache-2.0`)、`skin_pbr_commercial` (`MIT`)；
      - 研究限用 (`commercial_allowed=False`)：`vhap_flame_fit` (`FLAME-NonCommercial`)、`smirk_flame_fit` (`NonCommercial`)、`ffhq_uv_inpaint` (`NonCommercial`)、`hifi3d_pbr_skin` (`NonCommercial`)、`arcface_r100` (`InsightFace-NonCommercial`)。
   3. 新增 `` `tests/test_face_tex_schemas.py` ``：覆盖 Schema 序列化/校验、`NEG-FT01` 商业许可硬拦截（退出码 `10`）、法线/分辨率契约边界检查。
@@ -155,7 +155,7 @@ flowchart LR
 - **分支**: `feat/ft04-face-ingest-parsing-and-keyframes` · 预估 ~580 行 · 2.0d
 - **核心交付**:
   1. 新增 `` `python/synapse/recon/face_tex/ingest.py` ``：
-     - **统一输入加载**：支持单图（`.png`/`.jpg`/`.exr`/`.npy`）、多视角图片目录（自动读取可选 `cameras.json`）及视频（复用 [`synapse/recon/io.py`](../../python/synapse/recon/io.py) `load_video_frames`）；
+     - **统一输入加载**：支持单图（`.png`/`.jpg`/`.exr`/`.npy`）、多视角图片目录（自动读取可选 `cameras.json`）及视频（复用 [`synapse/recon/io.py`](../../../python/synapse/recon/io.py) `load_video_frames`）；
      - **人脸检测、关键点与 19 类语义解析**：
        - 可插拔 `FaceDetectorParser` 接口：内建轻量 CPU 确定性解析器（肤色 YCbCr/Lab 聚类 + 轮廓/眼唇几何启发式 + 外部关键点 JSON 透传，供无卡测试与合成基准）及可选懒加载 `MediaPipe Face Landmarker`（478 点 + 52 ARKit 表情分）与 `SegFormer/BiSeNet` 19 类语义分割（经 `dervgen_serving` 或本地权重）；
        - 生成二值与软权重 `clean_skin_mask`（自动剔除眼镜 `eye_g`、头发 `hair`、帽子 `hat`、衣物 `cloth`、口腔内部与背景）；
@@ -163,7 +163,7 @@ flowchart LR
        - 逐帧计算拉普拉斯清晰度分 `sharpness_score`、有效皮肤占比 `visibility_score`、头部欧拉角 `(yaw_deg, pitch_deg, roll_deg)` 与表情强度 `expression_magnitude`；
        - 按 Yaw `[-75°, +75°]`（5 桶）× Pitch `[-30°, +30°]`（3 桶）网格精选最清晰、无闭眼、低表情幅度的至多 `max_neutral_keyframes` 帧入 **`Neutral Bank`**；
        - 精选抬眉/皱眉/大笑/眯眼峰值清晰帧入 **`Expression Bank`**；
-     - **身份一致校验与 D65/ACEScg 校准**：剔除低分辨率（`< 64×64`）与离群人物帧（`NEG-FT05`），并经 [`aces_color.py`](../../python/synapse/style/aces_color.py) 转换至线性 ACEScg 工作空间。
+     - **身份一致校验与 D65/ACEScg 校准**：剔除低分辨率（`< 64×64`）与离群人物帧（`NEG-FT05`），并经 [`aces_color.py`](../../../python/synapse/style/aces_color.py) 转换至线性 ACEScg 工作空间。
   2. 新增 `` `tests/test_face_tex_ingest.py` ``：覆盖 `G-FT03`（60 帧合成视频注入模糊/遮挡/眼镜/峰值表情帧，验证双 Bank 分流与遮挡剔除率 `>= 95%`）及 `NEG-FT05`（无人脸/过小人脸抛 `ContractValidationError(10)`）。
 - **验收命令**: `pytest tests/test_face_tex_ingest.py -v`
 
@@ -207,7 +207,7 @@ flowchart LR
        2. 掠射角衰减 $\max(0, \mathbf{n}_t \cdot \mathbf{v}_t)^\alpha$（$\alpha = 2.5$）；
        3. 19 类人脸语义洁净皮肤掩码权重（眼镜/刘海/手部权重置 0）；
        4. 帧清晰度权重 × 过曝高光/死黑惩罚因子；
-     - **拉普拉斯金字塔多频段无缝 UV 融合 (`fuse_multiview_uv_laplacian`)**：直接复用 [`synapse/render_core/pyramid.py`](../../python/synapse/render_core/pyramid.py) 对低频曝光/白平衡做平滑过渡、高频皮肤纹理优先取最清晰近正面视角；
+     - **拉普拉斯金字塔多频段无缝 UV 融合 (`fuse_multiview_uv_laplacian`)**：直接复用 [`synapse/render_core/pyramid.py`](../../../python/synapse/render_core/pyramid.py) 对低频曝光/白平衡做平滑过渡、高频皮肤纹理优先取最清晰近正面视角；
      - **视频多帧亚像素 UV 超分对齐 (`super_resolve_video_uv`)**：对视频 `Neutral Bank` 多帧反投残差执行鲁棒中值/Huber 融合与高频细节锐化，输出 `raw_baked_uv`、`visibility_mask`、`normal_world_uv` 与每纹素主视角索引图。
   2. 新增 `` `tests/test_face_tex_uv_bake.py` ``：覆盖 `G-FT04`（用合成 5 视角头部渲染输入反投烘焙，验证 Z-Buffer 剔除穿帮、接缝梯度相对硬拼接降低 `>= 40%`、单侧眼镜遮挡被另一视角无痕补回）。
 - **验收命令**: `pytest tests/test_face_tex_uv_bake.py -v && python tools/import_dag_guard.py --check`
@@ -217,10 +217,10 @@ flowchart LR
 - **分支**: `feat/ft08-skin-delight-and-classical-pbr` · 预估 ~560 行 · 2.0d
 - **核心交付**:
   1. 新增 `` `python/synapse/recon/face_tex/delight_pbr.py` ``（分析/经典轨，100% 商用纯 CPU 可运行）：
-     - **皮肤色团约束 SH2 去光照 (`delight_facial_uv_analytical`)**：扩展 [`synapse/recon/delight.py`](../../python/synapse/recon/delight.py)——在 UV 空间联合所有帧的拟合球谐系数 $\gamma_t$ 与法线 $\mathbf{n}_t(u,v)$，引入皮肤黑色素/血红蛋白色度边界约束抑制高光油点与硬鼻影，恢复物理线性 `albedo`；
+     - **皮肤色团约束 SH2 去光照 (`delight_facial_uv_analytical`)**：扩展 [`synapse/recon/delight.py`](../../../python/synapse/recon/delight.py)——在 UV 空间联合所有帧的拟合球谐系数 $\gamma_t$ 与法线 $\mathbf{n}_t(u,v)$，引入皮肤黑色素/血红蛋白色度边界约束抑制高光油点与硬鼻影，恢复物理线性 `albedo`；
      - **高置信可见区保护 + 双侧对称/Poisson UV 补全 (`complete_occluded_uv_classical`)**：在 $1 - M_{\text{vis}}$ 盲区优先做左右脸解剖对称镜像 + 边界环 CIE LAB 色彩匹配（复用 `synapse.composite.border_ring_lab_match`）+ 迭代泊松/拉普拉斯扩散补全耳后、发际线与颈部，**严格保持 $M_{\text{vis}} > 0.85$ 可见区像素不变（`NEG-FT03`）**；
      - **全套皮肤 PBR 分析分解 (`decompose_skin_pbr_classical`)**：
-       - 产出 `normal`（宏/中观切空间法线）与 `micro_normal`（高频毛孔残差微法线，并调用 [`_compute_toksvig_and_wrinkle_from_normals`](../../python/synapse/recon/_human_materials.py) 计算 **Toksvig 方差**）；
+       - 产出 `normal`（宏/中观切空间法线）与 `micro_normal`（高频毛孔残差微法线，并调用 [`_compute_toksvig_and_wrinkle_from_normals`](../../../python/synapse/recon/_human_materials.py) 计算 **Toksvig 方差**）；
        - 产出 `roughness`（解剖 T 区/面颊/眉须先验 + 局部高光方差 + Toksvig 补偿）、`specular`（皮脂双叶权重）、`ao_cavity`（微孔隙/皱褶腔体遮蔽）、`displacement`（Frankot-Chellappa 频域泊松法线积分高度图）、`thickness`（反转法线射线厚度 + 耳/眼睑解剖先验）与 `fuzz_mask`（面颊/下颌毳毛先验掩码）。
   2. 新增 `` `tests/test_face_tex_delight_classical.py` ``：覆盖 `G-FT05`（左强光 vs 右强光合成输入重建 Albedo 验证 `light_flip_albedo_delta_e00 <= 4.5`，远优于直接投影）、`NEG-FT03`（高置信可见区 $\Delta E_{00} \le 1.5$）及全部 9 通道物理数值域与法线单位长断言。
 - **验收命令**: `pytest tests/test_face_tex_delight_classical.py -v`
@@ -260,10 +260,10 @@ flowchart LR
 ### `PR-FT11`: `synapse recon face-texture` CLI、`JobBundleWorker` Stage、`dervgen_serving` 与守卫接线
 - **分支**: `feat/ft11-face-tex-cli-stage-and-serving` · 预估 ~460 行 · 1.5d
 - **核心交付**:
-  1. 在 [`python/synapse/cli/_recon.py`](../../python/synapse/cli/_recon.py) 新增 `synapse recon face-texture` 子命令（参数：`--input`, `--mode`, `--recipe`, `--uv-space`, `--resolution`, `--normal-convention`, `--commercial-only`, `--extract-wrinkles`, `--extract-eye`, `--export-exr`, `--attach-glb`, `--output`, `--json`），严格遵循确定性退出码（`0/10/20/30/40`）与纯 JSON stdout（含 `"agent_fix_hint"`）；
-  2. 在 [`python/synapse/pipeline/stages/recon.py`](../../python/synapse/pipeline/stages/recon.py) 注册无状态 `face_texture_recon` JobBundle Stage，供 `render-farm` / `foundary` / `grand-studio` 通过 `RFC 0039` 协议单步调用；
-  3. 在 [`python/dervgen_serving/studio_adapters.py`](../../python/dervgen_serving/studio_adapters.py) 扩展注册受 `VRAMBudgetManager` LRU 托管的 5 个无状态 GPU 推理路由（`face_parsing`, `face_flame_fit`, `face_uv_inpaint`, `face_pbr_decompose`, `face_delight_iclight`），缺失真实 checkpoint 时严格返回 `503` / 触发 `BackendUnavailableError(30)`；
-  4. 在 [`tools/wire_guard.py`](../../tools/wire_guard.py) 增补 `FaceTexRecon-v1` 契约守卫检查（校验 `FACE_TEX_MODEL_PROFILES` 与 `dervgen_serving` 路由及 `MaterialIR v2` 键名一致性）；
+  1. 在 [`python/synapse/cli/_recon.py`](../../../python/synapse/cli/_recon.py) 新增 `synapse recon face-texture` 子命令（参数：`--input`, `--mode`, `--recipe`, `--uv-space`, `--resolution`, `--normal-convention`, `--commercial-only`, `--extract-wrinkles`, `--extract-eye`, `--export-exr`, `--attach-glb`, `--output`, `--json`），严格遵循确定性退出码（`0/10/20/30/40`）与纯 JSON stdout（含 `"agent_fix_hint"`）；
+  2. 在 [`python/synapse/pipeline/stages/recon.py`](../../../python/synapse/pipeline/stages/recon.py) 注册无状态 `face_texture_recon` JobBundle Stage，供 `render-farm` / `foundary` / `grand-studio` 通过 `RFC 0039` 协议单步调用；
+  3. 在 [`python/dervgen_serving/studio_adapters.py`](../../../python/dervgen_serving/studio_adapters.py) 扩展注册受 `VRAMBudgetManager` LRU 托管的 5 个无状态 GPU 推理路由（`face_parsing`, `face_flame_fit`, `face_uv_inpaint`, `face_pbr_decompose`, `face_delight_iclight`），缺失真实 checkpoint 时严格返回 `503` / 触发 `BackendUnavailableError(30)`；
+  4. 在 [`tools/wire_guard.py`](../../../tools/wire_guard.py) 增补 `FaceTexRecon-v1` 契约守卫检查（校验 `FACE_TEX_MODEL_PROFILES` 与 `dervgen_serving` 路由及 `MaterialIR v2` 键名一致性）；
   5. 新增 `` `tests/test_face_tex_cli_and_stage.py` ``：覆盖 CLI `--json` 全套退出码、`JobBundleWorker` 单步运行与 `dervgen_serving` 路由契约。
 - **验收命令**: `pytest tests/test_face_tex_cli_and_stage.py -v && python tools/import_dag_guard.py --check && python tools/wire_guard.py --check`
 
@@ -276,12 +276,12 @@ flowchart LR
 ### `PR-FT12`: `FaceTexBench-v1` 清单、多光照重打光基准与统一执行器
 - **分支**: `feat/ft12-face-tex-bench-and-runner` · 预估 ~560 行 · 1.5d
 - **核心交付**:
-  1. 新增 Tier-3 `` `python/synapse/bench/face_tex_bench.py` ``（对标 [`recon_bench.py`](../../python/synapse/bench/recon_bench.py)）：
+  1. 新增 Tier-3 `` `python/synapse/bench/face_tex_bench.py` ``（对标 [`recon_bench.py`](../../../python/synapse/bench/recon_bench.py)）：
      - 定义 `FaceTexBenchTier = Literal["tier_f1_procedural_gt", "tier_f2_studio_lightstage", "tier_f3_occlusion_stress", "tier_f4_wrinkle_and_transfer"]`、`FaceTexBenchSuiteMode = Literal["fast", "cpu-replay", "gpu-nightly", "gpu-weekly-all"]`；
      - 内置 100% 离线确定性 `F1` 4 肤色程序化 GT 头模与多光源渲染生成器（左强光、右强光、中性影棚光、3 点重打光真值、60 帧转头+表情视频）；
      - 实装 `FaceTexGatePolicy`（Hard Gate + Baseline Delta Gate，核心锁死 `light_flip_albedo_delta_e00`、`uv_seam_discontinuity_ratio`、`transfer_normal_err_deg` 与 `material_ir_v2_contract_pass`）。
   2. 新增 `` `benchmarks/face_tex_bench/manifest_v1.json` ``、`` `benchmarks/face_tex_bench/README.md` `` 与 `` `scripts/run_face_tex_bench.py` ``；
-  3. 在 [`justfile`](../../justfile) 新增对称目标：`just face-tex-bench-fast`（`< 20s` CPU）、`just face-tex-bench-replay`、`just face-tex-bench-weekly`；
+  3. 在 [`justfile`](../../../justfile) 新增对称目标：`just face-tex-bench-fast`（`< 20s` CPU）、`just face-tex-bench-replay`、`just face-tex-bench-weekly`；
   4. 新增 `` `tests/test_face_tex_bench.py` ``：覆盖 `fast` 模式 `< 20s` 跑通、注入退化基线触发 `ExitCode=40`、缺失资产触发 `20`。
 - **验收命令**: `just face-tex-bench-fast && pytest tests/test_face_tex_bench.py -v`
 
@@ -306,7 +306,7 @@ flowchart LR
   1. 新增 `` `scripts/run_face_tex_bench_nightly_gpu.py` ``（复用 `run_recon_bench_nightly_gpu.py` 的 `--skip-if-unchanged`、`VRAMBudgetManager` 批处理与 `finally` 强清凭据 + `colab stop` 防空转护栏，`NEG-FT07`）；
   2. 在 Colab GPU 实测锚定真实基线并回填 `` `benchmarks/face_tex_bench/baseline_v1.json` ``；
   3. 新增 `` `tests/test_face_tex_anticheat.py` `` 集中固化全部 7 条负向防作弊红线（`NEG-FT01 ~ NEG-FT07`）与 8 条正向门禁（`G-FT01 ~ G-FT08`）；
-  4. 回填 [`SYN-RFC-0072`](../SYN-RFC-0072-FACIAL-PBR-TEXTURE-RECONSTRUCTION.md) §9.3 状态并更新文档索引，在 `ubuntu24` 跑通全量 Tier-1 门禁封板 **`Release v7.3.0`**。
+  4. 回填 [`SYN-RFC-0072`](../../SYN-RFC-0072-FACIAL-PBR-TEXTURE-RECONSTRUCTION.md) §9.3 状态并更新文档索引，在 `ubuntu24` 跑通全量 Tier-1 门禁封板 **`Release v7.3.0`**。
 - **验收命令**:
   ```bash
   # ubuntu24 全量封板回归

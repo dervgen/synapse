@@ -1,9 +1,9 @@
 ---
-type: Guide
+type: Implementation
 title: "M53–M54 全仓技术债务实证核查与收口治理计划 (Actionable Horizon-14 Blueprint)"
 description: "对 synapse v5.0.0+ (2540b48) 技术债务的逐项源码与工具实测复核结论、误判纠偏、新检出隐蔽桩代码/SSOT 漂移缺陷及 M53–M54 7-PR 整改实施蓝图。"
 tags: [synapse, tech-debt, governance, plan, remediation]
-status: active
+status: superseded
 stale_after: 2027-11-28T00:00:00Z
 ---
 # M53–M54 全仓技术债务实证核查与收口治理计划 (Actionable Horizon-14 Blueprint)

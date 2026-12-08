@@ -1,9 +1,9 @@
 ---
-type: Guide
+type: Implementation
 title: "M61–M63 跨仓能力复用、上游下沉与去重落地计划 (Horizon 15 Blueprint v2.0)"
 description: "基于 synapse (bdd11d4)、aether (f9154482)、caelum-core (89cf1164)、fulgur (44dfc22f) 四仓源码级复审，彻底纠偏归属层、Memory/AOV/Schema 契约与 C-ABI 细节，形成可逐 PR 落地的 M61–M63 (10 逻辑 PR / 16 必选+1 可选跨仓子 PR) 工程实施蓝图。"
 tags: [synapse, fulgur, caelum-core, aether, reuse, deduplication, plan]
-status: active
+status: superseded
 stale_after: 2027-11-29T00:00:00Z
 ---
 # M61–M63 跨仓能力复用、上游下沉与去重落地计划 (Horizon 15 Blueprint v2.0)
@@ -368,12 +368,12 @@ flowchart LR
   1. **过期跨仓符号清零（逐处定点）**：
      - 确认 [`scripts/prepare_datasets.py`](../../../scripts/prepare_datasets.py#L11) 已无 `caelum.camera.fgpp_exporter`；
      - 确认 [`python/synapse/recon/loop/mitsuba_optimizer.py`](../../../python/synapse/recon/loop/mitsuba_optimizer.py#L587-L630) 已无 `import fulgur_slang` / `_probe_fulgur_slang_module`（**严禁破坏** [`cli/_recon.py`](../../../python/synapse/cli/_recon.py#L457) 与 [`tests/test_m47_m48_twin_and_3dgs.py`](../../../tests/test_m47_m48_twin_and_3dgs.py) 的合法枚举 `"fulgur_slang_ad"`）；
-     - 更新 [`docs/AUDIT_AND_ARCHITECTURE.md`](../../AUDIT_AND_ARCHITECTURE.md#L142)：在历史审计注记处显式标注 `computeDelightPrior` / `SubFrustumMaskBaker` 与 `vg-core` 均已退役/替代，避免误导后续开发者；
+     - 更新 [`docs/AUDIT_AND_ARCHITECTURE.md`](../audits/AUDIT_AND_ARCHITECTURE.md#L142)：在历史审计注记处显式标注 `computeDelightPrior` / `SubFrustumMaskBaker` 与 `vg-core` 均已退役/替代，避免误导后续开发者；
      - 清理 [`python/synapse/bridge/__init__.py`](../../../python/synapse/bridge/__init__.py#L1-L5)、[`python/synapse/inspect/flywheel_exporter.py`](../../../python/synapse/inspect/flywheel_exporter.py#L257)、[`python/synapse/rsi/dual_verifier.py`](../../../python/synapse/rsi/dual_verifier.py#L248)、[`docs/ARCHITECTURE.md`](../../ARCHITECTURE.md#L128) 中的过时 `vg-core` 描述，统一表述为 `SynapseReconBackend` / `@aether//geo` / `fulgur` / `caelum-core`。
   2. **兼容垫片收敛决议**：
      - 检查 `python/synapse/generators/rasterizer.py#L35`（`SUNSET_VERSION = "6.0.0"`）：跨四仓搜索确认无外部引用且除 [`tests/test_dataset_and_viewer.py`](../../../tests/test_dataset_and_viewer.py#L102) 外无内部调用后执行退场移除（或若尚有外部测试依赖则显式将 `SUNSET_VERSION` 延至 `"7.0.0"` 并加追踪说明）；
      - 将仓内残余对 `python/synapse/bench/rasterizer.py` 的导入统一迁至 `synapse.render_core.rasterizer`，保留 29 行极简 shim 至 `v7.0.0`。
-  3. **在 [`docs/ARCHITECTURE.md`](../../ARCHITECTURE.md) 与 [`docs/AUDIT_AND_ARCHITECTURE.md`](../../AUDIT_AND_ARCHITECTURE.md) 显式锁定 `SYNAPSE-ONLY` 禁止迁出清单**：
+  3. **在 [`docs/ARCHITECTURE.md`](../../ARCHITECTURE.md) 与 [`docs/AUDIT_AND_ARCHITECTURE.md`](../audits/AUDIT_AND_ARCHITECTURE.md) 显式锁定 `SYNAPSE-ONLY` 禁止迁出清单**：
      - CPU 零依赖测试替身：[`render_core/rasterizer.py`](../../../python/synapse/render_core/rasterizer.py)（因 `fulgur` `Backend.NULL` 不生成像素且纯 CPU CI 不可依赖 Vulkan）；
      - 视觉/体素重建前端：[`recon/tracking.py`](../../../python/synapse/recon/tracking.py)（Harris+LK+PnP）、[`recon/multiview.py`](../../../python/synapse/recon/multiview.py)（TSDF/Visual Hull）、[`recon/loop/texture_extractor.py`](../../../python/synapse/recon/loop/texture_extractor.py)（UV 烘焙/TV）；
      - 资产封装编解码：[`recon/gltf_splat.py`](../../../python/synapse/recon/gltf_splat.py)（`.glb`/SPZ v2/`.ply`）、[`recon/usd_packager.py`](../../../python/synapse/recon/usd_packager.py)（`UsdGeom.Mesh` + `OpenPBR` + `UsdSkel`，与 `fulgur::asset::UsdSubsetComposer` LIVRPS 覆盖层正交）；

@@ -4,6 +4,7 @@ title: "Synapse (神经突触)"
 description: "Interoperability SDK, Stateless GPU Worker Runtime & Benchmark Suite between 3D CG Rendering and Generative Video Models."
 tags: [synapse]
 status: active
+last_revised: 2026-12-08
 stale_after: 2027-11-19T00:00:00Z
 ---
 # Synapse (神经突触)
@@ -50,27 +51,29 @@ flowchart LR
 
 ## 3. 模块架构与当前就绪状态
 
-> 全系统权威架构设计见 [ARCHITECTURE.md](ARCHITECTURE.md)，跨语言线格式与协议规约见 [docs/WIRE_CONTRACTS.md](docs/WIRE_CONTRACTS.md)，历史阶段审计见 [docs/archive/](docs/archive/README.md)，全景实施总计划见 [docs/IMPLEMENTATION_PLAN.md](docs/IMPLEMENTATION_PLAN.md)。在 **`Release v7.1.0`** 基线上，基于 `v6.1.0`（Horizon 14 9 大前沿能力 / **50** 套 `Synapse-Bench` 场景 + Horizon 15 Layer-0 `@aether` C++20 加速桥、`caelum-core` `FGPPBatchSession` 与 `fulgur` 双轨闭环）全面交付 **Horizon 16 / `SYN-RFC-0070`**（M-DPO/Local-DPO/Dense-DPO 离线轨迹、4 层词典序复合奖励、3 阶段 `Flow-GRPO`、Y-Up ZMP + MuJoCo 物理评估、6 大外部 3D 语料、`synapse rl` CLI、`E7` 闭环及 50 场景单调回滚总控），全套 `pytest`、`mypy --strict`、`ruff`、`wire_guard`、`import_dag_guard` 与 Markdown 链接检查全绿。
+> 全系统权威架构设计见 [ARCHITECTURE.md](ARCHITECTURE.md)，跨语言线格式与协议规约见 [docs/WIRE_CONTRACTS.md](docs/WIRE_CONTRACTS.md)，历史阶段审计见 [docs/archive/](docs/archive/README.md)，全景实施总计划见 [docs/IMPLEMENTATION_PLAN.md](docs/IMPLEMENTATION_PLAN.md)。在 **`Release v7.1.0`** 基线上，基于 `v6.1.0`（Horizon 14 9 大前沿能力 / **50** 套 `Synapse-Bench` 场景 + Horizon 15 Layer-0 `@aether` C++20 加速桥、`caelum-core` `FGPPBatchSession` 与 `fulgur` 双轨闭环）全面交付 **Horizon 16 / `SYN-RFC-0070`** 及 `RFC 0116 / SYN-RFC-0073`（M-DPO/Local-DPO/Dense-DPO、4 层词典序复合奖励、`Flow-GRPO`、Y-Up ZMP + MuJoCo、`synapse rl`/`video-to-asset`/`couture-synth` CLI 与多品类 3D 重建），全套 `pytest`、`mypy --strict`、`ruff`、`wire_guard`、`import_dag_guard` 与 Markdown 链接检查全绿。
 
 | 模块路径 | 核心职责 | 当前状态 (`Release v7.1.0`) | 交付与收口里程碑 |
 | :--- | :--- | :---: | :---: |
 | `python/dervgen_serving/` | 受控于 Go `foundary` 的单卡 GPU 推理侧车（`v0.2.1`，`RFC 0093/0099/0100/0116`）：`VRAMBudgetManager` LRU、14 档 Studio 档案、默认 `strict_real_3d=True` Fail-Closed 与安全输入沙箱 | ✅ 全面就绪 | `RFC-0093/0099/0100/0116`, `PLAN-M74` |
 | `python/synapse/bridge/aether_bridge.py` | Layer 0 `@aether//geo`、`@aether//metrics`、`@aether//color` C++20 原生扩展统一桥接（支持 `scripts/build_native.py` 自动编译与纯 Python Oracle 零依赖回退） | ✅ 全面就绪 | `RFC-0071`, `PR-153..192`, `PR-RU03..RU13` |
 | `python/synapse/render_core/` | 无状态底层纯 CPU 软光栅化、相机投影模型与基础几何生成原语 | ✅ 全面就绪 | `PR-48..114`, `PR-138`, `PR-RU02`, `PR-RU13` |
-| `python/synapse/recon/` | Video-to-3D 几何逆向重建、可换装数字人拆解 (`_human_*`)、非因果时空零滑步 IK (`PLAN-0165`)、H1–H3 判官-求解器混合手术 (`RFC 0105`) 与可微闭环 | ✅ 全面就绪 | `SYN-RFC-0060/0062`, `RFC 0093/0105`, `PLAN-0165`, `PLAN-M74` |
+| `python/synapse/recon/` | Video-to-3D 几何逆向重建、可换装数字人拆解 (`_human_*`)、多品类重建插件 (`domains/`)、人脸 PBR 贴图重建 (`face_tex/`)、非因果时空零滑步 IK (`PLAN-0165`)、H1–H3 判官-求解器混合手术 (`RFC 0105`) 与可微闭环 | ✅ 全面就绪 | `SYN-RFC-0060/0062/0072/0074`, `RFC 0093/0105`, `PLAN-0165`, `PLAN-M74..M86` |
+| `python/synapse/couture/` | 部件感知高定服饰、鞋履与微距珠宝英雄资产合成管线与门禁校验（`SYN-RFC-0073` / `RFC 0120`） | ✅ 全面就绪 | `SYN-RFC-0073`, `RFC 0120` |
+| `python/synapse/orchestration/` | 云端 HTTP 与 `foundary` GPU 商业合规路由编排（`provider_router.py`，`RFC 0116`） | ✅ 全面就绪 | `RFC 0116` |
 | `python/synapse/refine/` | 局部解剖智能修正与多模型融合（RFC 0061）：MANO/Face、多模型融合、512×512 瓦片与手术刀缝合 | ✅ 全面就绪 | `SYN-RFC-0061`, `PR-143`, `PR-148`, `M55` |
 | `python/synapse/physics/` | Apache-2.0 `Humanoid-53` 骨骼恢复、解析式 Y-Up ZMP / BVH 穿透检测与可选 `[physics]` MuJoCo 刚体仿真评估 | ✅ 全面就绪 | `SYN-RFC-0070`, `M68` (`PR-RL11..12`) |
 | `python/synapse/rl/` | 4 层词典序复合奖励、自步进课程调度、4 信号防破解、在线 3 阶段 `Flow-GRPO` 与 50 场景 `RLRSIClosedLoopOrchestrator` | ✅ 全面就绪 | `SYN-RFC-0070`, `M66..M70` (`PR-RL05..16`) |
-| `python/synapse/bench/` | `Synapse-Bench` 50 场景、11×4 条件因子、4 轨道横向对比与 InspectionBundle 导出器 | ✅ 全面就绪 | `PR-01..215`, `M50`, `M60`, `M69`, `PR-RU10` |
+| `python/synapse/bench/` | `Synapse-Bench` 50 场景、`ReconBench-v1`（24 资产两代 8 模型消融）、`FaceTexBench-v2`、`MotionBench`、4 轨道横向对比与 InspectionBundle 导出器 | ✅ 全面就绪 | `PR-01..215`, `M77..M87` |
 | `python/synapse/fgpp/` | 对齐 `@aether//fgpp` 的 15 标量通道 (`34B/px`) OpenEXR 读写、消毒器与张量桥接 | ✅ 全面就绪 | `PR-02..113`, `PR-134`, `PR-148` |
-| `python/synapse/cli/` | 双入口统一 CLI（`synapse` / `synapse-bench`，含 `synapse rl`、确定性退出码 `0/10/20/30/40/50/60/61/62`） | ✅ 全面就绪 | `PR-04..115`, `PR-135`, `PR-140`, `M70` |
+| `python/synapse/cli/` | 双入口统一 CLI（`synapse` / `synapse-bench`，含 `rl` / `video-to-asset` / `couture-synth`、确定性退出码 `0/10/20/30/40/50/60/61/62`） | ✅ 全面就绪 | `PR-04..115`, `M70`, `RFC 0116/0120` |
 | `python/synapse/adapters/` | 双轨视频适配器（`Mock` / 白盒 `Wan 2.1` / 黑盒 API）、97f 因果滑窗与 Multi-LoRA 空间隔离 | ✅ 全面就绪 | `PR-05..116`, `PR-139`, `PR-148` |
-| `python/synapse/style/` | 有界 $C^1$ 有理软肩 ACEScg 逆色调映射、球谐主光提取与 `StyleProfile v2.0` 映射 | ✅ 全面就绪 | `PR-09..114`, `PR-137`, `PR-148` |
+| `python/synapse/style/` | 解析可逆 $C^1$ 二次双射软肩 ACEScg 色调映射、球谐主光提取与 `StyleProfile v2.0` 映射 | ✅ 全面就绪 | `PR-09..114`, `PR-137`, `PR-148` |
 | `python/synapse/composite/` | 穿模/闪烁检测、`3D ∪ SAM2` 膨胀掩膜、16px 环带 LAB 与光学增量拉普拉斯金字塔融合 | ✅ 全面就绪 | `PR-10..114`, `PR-137`, `PR-148` |
 | `python/synapse/bridge/` | `foundary` 客户端、HITL 15m 熔断账本与 `vg_bridge` | ✅ 全面就绪 | `PR-12..116`, `PR-139`, `PR-143` |
 | `python/synapse/metrics/` | 四维 16+ 项指标、Hausdorff / Identity 相似度与三级质量门禁档位（`track_b` / `track_a` / `rsi_promotion`） | ✅ 全面就绪 | `PR-13..120`, `PR-144`, `PR-148`, `M65..66` |
 | `python/synapse/models/` | 资产加载、网格解析与 Studio / ARKit-52 / Wearable 共享配置档案 SSOT（`asset.py`, `loader.py`, `profiles.py`） | ✅ 全面就绪 | `RFC-0093`, `PLAN-M74` |
-| `python/synapse/pipeline/` | 无状态 `JobBundleWorker` 容器执行核、`BenchPipelineRunner` 与解耦 Stage 适配器（含 `rl_*` Stage） | ✅ 全面就绪 | `PR-14a..124`, `PR-135`, `PR-144`, `M70` |
+| `python/synapse/pipeline/` | 无状态 `JobBundleWorker` 容器执行核、`BenchPipelineRunner` 与 28 个已注册 Stage 适配器（含 `recon`/`rl_*`/`domain_recon_*` Stage） | ✅ 全面就绪 | `PR-14a..124`, `M70..M87` |
 | `python/synapse/training/` | 3D VAE / FGPP 离线潜空间 `WebDataset` 缓存、6 大外部语料接入与 SFT/DPO/M-DPO/Local-DPO/Dense-DPO/GRPO 训练器 | ✅ 全面就绪 | `PR-17..117`, `PR-140`, `M65`, `M69..70` |
 | `python/synapse/inspect/` | Tier 0 几何硬门禁、配准、微距反投、Visual Jev (含 Hi3DEval Ensemble) 与 3D 模型评估报告 | ✅ 全面就绪 | `PR-20..124`, `PR-145`, `PR-150`, `M66` |
 | `python/synapse/rsi/` | 课程域随机化、物理+PRM 双重验算、20% L0 锚点回放与单调递增晋级门禁 | ✅ 全面就绪 | `PR-24..124`, `PR-135`, `PR-145`, `M68..69` |
@@ -82,15 +85,13 @@ flowchart LR
 ## 4. 文档导航
 
 - **[AGENTS.md](AGENTS.md)**：AI Agent 与开发者行为铁律、测试机器分工与编码规范
-- **[ARCHITECTURE.md](ARCHITECTURE.md)**：**全系统权威架构设计总纲（SSOT）**（Layer 2.5 分层拓扑、模块目录树、统一 CLI 语法树、三级门禁阈值表）
-- **[docs/WIRE_CONTRACTS.md](docs/WIRE_CONTRACTS.md)**：**跨语言线格式与协议规约（SSOT）**（FGPP 15ch EXR 34B/px、JobBundle 退出码、ACEScg 有理软肩、SHM Seqlock）
-- **[docs/IMPLEMENTATION_PLAN.md](docs/IMPLEMENTATION_PLAN.md)**：**全景实施总计划 (`Release v7.1.0`)** 及最新执行蓝图 [PLAN-M65-M70](docs/archive/plans/PLAN-M65-M70-RL-AUGMENTED-LORA-TRAINING.md)
-- **[SYN-RFC-0070](docs/SYN-RFC-0070-RL-AUGMENTED-LORA-TRAINING.md)** · [详细设计](docs/DESIGN_RL_AUGMENTED_LORA_TRAINING.md)：RL 增强 3D 模型 LoRA 训练与数据收集框架
-- **[SYN-RFC-0060](docs/SYN-RFC-0060-REAL-VIDEO-TO-3D-DIGITAL-TWIN.md)** · [详细设计](docs/DESIGN_REAL_VIDEO_TO_3D_INVERSE_RENDERING.md)：真实视频逆向 3D 动态数字孪生与联合反演规范
-- **[SYN-RFC-0061](docs/SYN-RFC-0061-LOCAL-REFINEMENT-AND-MULTI-MODEL-FUSION.md)** · [详细设计](docs/DESIGN_LOCAL_REFINEMENT_AND_MULTI_MODEL_FUSION.md) · [ForgeKit 工具链](docs/DESIGN_FORGEKIT_ANATOMICAL_REFINE_TOOLING.md)：局部解剖智能修正、多模型融合与手术刀缝合
-- **[SYN-RFC-0062](docs/SYN-RFC-0062-INVERSE-RENDERING-AND-3D-NEURAL-CLOSED-LOOP.md)** · [详细设计](docs/DESIGN_INVERSE_RENDERING_CLOSED_LOOP.md)：3D 引导生成、可微逆向渲染与局部修补双向闭环
-- **[SYN-RFC-0063](docs/SYN-RFC-0063-TESTING-CORRECTNESS-AND-BENCHMARKS.md)** · [行业对比设计](docs/DESIGN_INDUSTRY_GAP_AND_COMPENSATION.md)：质量保障、5 层测试金字塔与 4 轨道横向评测基准
-- **[docs/archive/](docs/archive/README.md)**：**历史计划与审计归档总索引**（包含 `PLAN-M1-M2` 至 `PLAN-M29-M32` 历史子计划与历次基线审计）
+- **[ARCHITECTURE.md](ARCHITECTURE.md)**：**全系统权威架构设计总纲（SSOT）**（Layer 2.5 分层拓扑、模块目录树、统一 CLI 语法树、28 个 Stage 与三级门禁阈值表）
+- **[docs/WIRE_CONTRACTS.md](docs/WIRE_CONTRACTS.md)**：**跨语言线格式与协议规约（SSOT）**（FGPP 15ch EXR 34B/px、JobBundle 退出码、ACEScg C1 二次双射软肩、SHM Seqlock）
+- **[docs/index.md](docs/index.md)** & **[docs/plans-and-audits-index.md](docs/plans-and-audits-index.md)**：全仓文档总索引与 Plan/Audit/RFC 清单
+- **[docs/IMPLEMENTATION_PLAN.md](docs/IMPLEMENTATION_PLAN.md)**：**全景实施总计划 (`Release v7.1.0`)**
+- **[SYN-RFC-0060](docs/SYN-RFC-0060-REAL-VIDEO-TO-3D-DIGITAL-TWIN.md)**..**[0063](docs/SYN-RFC-0063-TESTING-CORRECTNESS-AND-BENCHMARKS.md)** · **[SYN-RFC-0070](docs/SYN-RFC-0070-RL-AUGMENTED-LORA-TRAINING.md)**..**[0074](docs/SYN-RFC-0074-HAIR-GROOM-RECONSTRUCTION.md)**：视频逆向数字孪生、局部修正、可微闭环、横向基准、RL-LoRA、ReconBench-v1、FaceTexRecon-v1、CoutureHeroSynth-v1 与 HairGroomPack-v1 领域规约
+- **[多品类 3D 重建架构](docs/DESIGN_DOMAIN_AWARE_3D_RECONSTRUCTION_PIPELINE.md)** · **[ReconBench 测试指南](docs/recon-bench-testing-guide.md)** · **[FaceTexBench 测试指南](docs/face-tex-bench-testing-guide.md)**
+- **[docs/archive/](docs/archive/README.md)**：**历史计划与审计归档总索引**（包含 `M1–M87` 已封板子计划与历次基线审查）
 
 ---
 

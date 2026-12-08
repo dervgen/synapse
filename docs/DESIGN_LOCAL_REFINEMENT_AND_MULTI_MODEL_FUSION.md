@@ -1,8 +1,10 @@
 ---
-type: Guide
+type: Design
 title: "Synapse 局部解剖智能修正与多模型融合设计规范 (Local Anatomical Refinement & Multi-Model Fusion Specification)"
-tags: [synapse]
+description: "详细定义 SYN-RFC-0061 Tiled Bypass 切片调度、MANO 手部与 Canonical 面部先验、五类多模型融合核及 ACEScg 手术刀缝合接口。"
+tags: [synapse, design, refine, anatomical]
 status: active
+last_revised: "2026-12-08"
 stale_after: 2027-11-19T00:00:00Z
 ---
 # Synapse 局部解剖智能修正与多模型融合设计规范 (Local Anatomical Refinement & Multi-Model Fusion Specification)

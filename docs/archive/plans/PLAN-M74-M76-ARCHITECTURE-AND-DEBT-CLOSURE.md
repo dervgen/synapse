@@ -1,10 +1,11 @@
 ---
-type: Plan
+type: Implementation
 title: "Post-RFC0106 全仓安全加固、真模型收口与架构债务治理落地台账 (PLAN-M74-M76 · PR-TD301 ~ PR-TD303)"
 description: "记录 2026-12 对 synapse v7.0.1 及同仓 dervgen-serving v0.2.0 开展的 3 波次安全加固、VRAM 接线、Fail-Closed 真模型门禁、QLoRA 实训器、Stage 注册、单体拆分与文档 SSOT 对齐落地台账。"
 tags: [synapse, tech-debt, security, governance, plan, remediation]
-status: completed
+status: superseded
 stale_after: 2027-12-05T00:00:00Z
+last_revised: "2026-12-08"
 ---
 # Post-RFC0106 全仓安全加固、真模型收口与架构债务治理台账 (`PLAN-M74-M76`)
 
