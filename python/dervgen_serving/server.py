@@ -45,7 +45,7 @@ logger = logging.getLogger("dervgen_serving.server")
 _MAX_JOBS = 1024
 _MAX_IDEMPOTENCY = 512
 _MAX_BODY_BYTES = 32 * 1024 * 1024
-_DEFAULT_SERVING_VERSION = "0.2.0"
+_DEFAULT_SERVING_VERSION = "0.2.1"
 
 
 def _resolve_serving_version() -> str:
