@@ -51,6 +51,7 @@ from synapse.cli.common import (
     get_json_parent_parser,
 )
 from synapse.errors import ContractValidationError
+from synapse.morph.cli import dispatch_morph, register_morph_subparser
 
 
 def main_synapse(args: list[str] | None = None) -> int:
@@ -89,6 +90,7 @@ def main_synapse(args: list[str] | None = None) -> int:
     rl_parser = register_rl_subparser(subparsers, json_parent=json_parent)
     v2a_parser = register_video_to_asset_subparser(subparsers, json_parent=json_parent)
     couture_parser = register_couture_synth_subparser(subparsers, json_parent=json_parent)
+    morph_parser = register_morph_subparser(subparsers, json_parent=json_parent)
 
     raw_args = list(args) if args is not None else list(sys.argv[1:])
     is_json_in_raw = "--json" in raw_args
@@ -187,6 +189,8 @@ def main_synapse(args: list[str] | None = None) -> int:
             exit_code = dispatch_video_to_asset(parsed, json_mode, trace_ctx, v2a_parser)
         elif parsed.command == "couture-synth":
             exit_code = dispatch_couture_synth(parsed, json_mode, trace_ctx, couture_parser)
+        elif parsed.command == "morph":
+            exit_code = dispatch_morph(parsed, json_mode, trace_ctx, morph_parser)
         else:
             parser.print_help()
             exit_code = 0
