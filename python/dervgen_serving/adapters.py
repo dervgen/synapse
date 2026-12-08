@@ -1491,6 +1491,127 @@ class DeclothAdapter(BaseServingAdapter):
         }
 
 
+class CoutureSynthAdapter(BaseServingAdapter):
+    """RFC 0120 / SYN-RFC-0073 part-aware couture hero synthesis adapter (PLAN-0195 PR-195-06)."""
+
+    meta = AdapterMetadata(
+        service_name="couture_synth",
+        model_repo="microsoft/TRELLIS.2-4B",
+        role="couture_hero_synthesis",
+        min_vram_gb=16,
+    )
+
+    def _infer_torch(self, inputs: dict[str, Any], params: dict[str, Any]) -> dict[str, Any]:
+        import tempfile
+
+        from synapse.couture.synth import CoutureSynthConfig, run_couture_synth
+
+        weights_dir = os.environ.get("SYNAPSE_COUTURE_WEIGHTS_DIR", "").strip()
+        if not weights_dir or not Path(weights_dir).is_dir():
+            raise ServiceWeightsUnavailableError(
+                "couture_synth weights unavailable: set SYNAPSE_COUTURE_WEIGHTS_DIR to a valid "
+                "TRELLIS.2-4B + DiffusionRenderer checkpoint directory."
+            )
+        out_dir = Path(str(params.get("out_dir") or tempfile.mkdtemp(prefix="couture_synth_")))
+        res = run_couture_synth(
+            CoutureSynthConfig(
+                category=str(inputs.get("category") or params.get("category") or "blouse"),
+                ref=str(inputs.get("ref") or params.get("ref") or ""),
+                out_dir=out_dir,
+                asset_id=str(params.get("asset_id", "")),
+                generator_backend=str(params.get("generator_backend", "trellis2_4b")),
+                delight_enabled=bool(params.get("delight_enabled", True)),
+                shoe_last_clearance_mm=float(params.get("shoe_last_clearance_mm", 1.8)),
+                seed=int(params.get("seed", 42)),
+                dry_run_contract=False,
+            )
+        )
+        return {
+            "asset_id": res.asset_id,
+            "category": res.category,
+            "parts": res.parts,
+            "bridge_manifest": res.bridge_manifest,
+            "microsurface_report": res.microsurface_report,
+            "provenance": res.provenance,
+            "weights_loaded": True,
+        }
+
+    def _infer_synthetic(self, inputs: dict[str, Any], params: dict[str, Any]) -> dict[str, Any]:
+        import tempfile
+
+        from synapse.couture.synth import CoutureSynthConfig, run_couture_synth
+
+        out_dir = Path(str(params.get("out_dir") or tempfile.mkdtemp(prefix="couture_synth_mock_")))
+        res = run_couture_synth(
+            CoutureSynthConfig(
+                category=str(inputs.get("category") or params.get("category") or "blouse"),
+                ref=str(inputs.get("ref") or params.get("ref") or "mock_ref"),
+                out_dir=out_dir,
+                delight_enabled=bool(params.get("delight_enabled", True)),
+                shoe_last_clearance_mm=float(params.get("shoe_last_clearance_mm", 1.8)),
+                seed=int(params.get("seed", 42)),
+                dry_run_contract=True,
+            )
+        )
+        return {
+            "asset_id": res.asset_id,
+            "category": res.category,
+            "parts": res.parts,
+            "bridge_manifest": res.bridge_manifest,
+            "microsurface_report": res.microsurface_report,
+            "provenance": res.provenance,
+            "weights_loaded": False,
+        }
+
+
+class MotionExtractAdapter(BaseServingAdapter):
+    """RFC 0120 video-to-motion & WGP 2.1 performance extraction adapter (PLAN-0195 PR-195-06)."""
+
+    meta = AdapterMetadata(
+        service_name="motion_extract",
+        model_repo="zju3dv/GVHMR",
+        role="video_motion_extract",
+        min_vram_gb=16,
+    )
+
+    def _infer_torch(self, inputs: dict[str, Any], params: dict[str, Any]) -> dict[str, Any]:
+        video_path = str(inputs.get("video_path") or "").strip()
+        if not video_path or not os.environ.get("DERVGEN_RECON_WORKER_GVHMR", "").strip():
+            raise ServiceWeightsUnavailableError(
+                "motion_extract requires video_path and configured DERVGEN_RECON_WORKER_GVHMR worker."
+            )
+        from synapse.recon.motion_extract import MotionExtractionConfig, extract_video_motion
+
+        res = extract_video_motion(
+            video_path,
+            config=MotionExtractionConfig(
+                backend=str(params.get("backend", "gvhmr")),  # type: ignore[arg-type]
+                camera_mode=str(params.get("camera_mode", "auto")),  # type: ignore[arg-type]
+                fps_override=float(params["fps"]) if params.get("fps") else None,
+                apply_zero_slip_ik=bool(params.get("apply_zero_slip_ik", True)),
+                allow_mock=False,
+            ),
+        )
+        return {
+            "fps": float(res.kinematics.fps),
+            "frame_count": int(res.kinematics.frame_count),
+            "joint_names": list(res.kinematics.joint_names),
+            "skeleton_convention": res.kinematics.skeleton_convention,
+            "weights_loaded": True,
+        }
+
+    def _infer_synthetic(self, inputs: dict[str, Any], params: dict[str, Any]) -> dict[str, Any]:
+        fps = float(params.get("fps", 60.0))
+        frames = int(params.get("frame_count", 60))
+        return {
+            "fps": fps,
+            "frame_count": frames,
+            "joint_names": ["pelvis", "l_foot", "r_foot"],
+            "skeleton_convention": "smplx_65",
+            "weights_loaded": False,
+        }
+
+
 _ADAPTER_CLASSES: dict[str, type[BaseServingAdapter]] = {
     "sam2": SAM2Adapter,
     "human_parsing": HumanParsingAdapter,
@@ -1504,6 +1625,8 @@ _ADAPTER_CLASSES: dict[str, type[BaseServingAdapter]] = {
     "buddi": BuddiAdapter,
     "mv_adapter": MvAdapterTextureAdapter,
     "decloth": DeclothAdapter,
+    "couture_synth": CoutureSynthAdapter,
+    "motion_extract": MotionExtractAdapter,
 }
 
 
@@ -1586,10 +1709,12 @@ __all__ = [
     "AdapterMetadata",
     "BaseServingAdapter",
     "BuddiAdapter",
+    "CoutureSynthAdapter",
     "DeclothAdapter",
     "GvhmrAdapter",
     "HamerAdapter",
     "HumanParsingAdapter",
+    "MotionExtractAdapter",
     "MultiHmrAdapter",
     "MvAdapterTextureAdapter",
     "RunnerCallable",

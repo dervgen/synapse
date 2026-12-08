@@ -63,6 +63,16 @@ def register_couture_synth_subparser(
         help="Inner shoe-last clearance in millimeters (>= 1.5 mm).",
     )
     parser.add_argument("--seed", type=int, default=42, help="Deterministic synthesis seed.")
+    parser.add_argument(
+        "--dry-run-contract",
+        action="store_true",
+        help="Explicit contract-only mode when GPU inference backend weights are absent.",
+    )
+    parser.add_argument(
+        "--serving-url",
+        default="",
+        help="Optional dervgen_serving endpoint URL for real GPU inference.",
+    )
     return parser
 
 
@@ -76,6 +86,8 @@ def _cmd_couture_synth(args: argparse.Namespace) -> dict[str, Any]:
         delight_enabled=not bool(getattr(args, "skip_delight", False)),
         shoe_last_clearance_mm=float(getattr(args, "shoe_last_clearance_mm", 1.8)),
         seed=int(getattr(args, "seed", 42)),
+        dry_run_contract=bool(getattr(args, "dry_run_contract", False)),
+        serving_url=str(getattr(args, "serving_url", "")),
     )
     result = run_couture_synth(cfg)
     return {
