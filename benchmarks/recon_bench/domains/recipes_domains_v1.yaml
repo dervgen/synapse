@@ -1,0 +1,47 @@
+{
+  "schema_version": "recon_domain_recipes_v1",
+  "recipes": [
+    {
+      "recipe_id": "hair_groom_strand_v1",
+      "domain": "hair_groom",
+      "description": "2D structure-tensor orientation map + HairStep/NeuralHaircut strand curves + scalp root snapping + head/hat SDF push-out + Marschner OpenPBR.",
+      "pre_stages": ["sam2_mask", "hair_orientation_map"],
+      "primary_model": "hairstep_strand_v1",
+      "post_stages": ["snap_roots_to_scalp", "push_strands_outside_head_sdf", "inject_marschner_hair_pbr"],
+      "requires_gpu_stages": true
+    },
+    {
+      "recipe_id": "apparel_open_shell_part_v1",
+      "domain": "apparel",
+      "description": "Open-surface-locked TRELLIS.2 + Hunyuan3D-Part rigid hardware split + Body Proxy SDF de-intersection + DiffusionRenderer delighting.",
+      "pre_stages": ["sam2_mask", "alpha_crop_center"],
+      "primary_model": "trellis2_4b",
+      "part_refiner": "hunyuan3d_part",
+      "delighter": "diffusion_renderer_cosmos_7b",
+      "post_stages": ["deintersect_cloth_from_body_proxy", "repair_fabric_delight_and_sheer"],
+      "requires_gpu_stages": true
+    },
+    {
+      "recipe_id": "footwear_hero_trellis2_part_v1",
+      "domain": "footwear",
+      "description": "Single-left TRELLIS.2 + Hunyuan3D-Part + deterministic X-mirror + Shoe Last cavity clearance + Y=0 ground leveling + crystal/metal OpenPBR.",
+      "pre_stages": ["sam2_mask", "alpha_crop_center"],
+      "primary_model": "trellis2_4b",
+      "part_refiner": "hunyuan3d_part",
+      "delighter": "diffusion_renderer_cosmos_7b",
+      "post_stages": ["remirror_left_to_right", "push_cavity_outside_shoe_last", "level_sole_ground_plane", "inject_footwear_openpbr_parts"],
+      "requires_gpu_stages": true
+    },
+    {
+      "recipe_id": "jewelry_macro_hybrid_openpbr_v1",
+      "domain": "jewelry",
+      "description": "Macro high-res crop + TRELLIS.2/Hunyuan3D-Part + hybrid gem/link fidelity + DiffusionRenderer delighting + millimeter diameter lock + OpenPBR optics.",
+      "pre_stages": ["sam2_mask", "alpha_crop_center"],
+      "primary_model": "trellis2_4b",
+      "part_refiner": "hunyuan3d_part",
+      "delighter": "diffusion_renderer_cosmos_7b",
+      "post_stages": ["rescale_metric_millimeter_diameter", "repair_jewelry_delight_and_roughness", "inject_jewelry_openpbr_optics"],
+      "requires_gpu_stages": true
+    }
+  ]
+}

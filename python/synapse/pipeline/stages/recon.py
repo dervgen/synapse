@@ -639,3 +639,66 @@ def handle_face_texture_recon(manifest: BundleManifest) -> dict[str, Any]:
         "stage_timings_sec": result.stage_timings_sec,
         "quality_passed": result.quality_report.passed if result.quality_report else True,
     }
+
+
+@register_stage("domain_recon_run")
+def handle_domain_recon_run(manifest: BundleManifest) -> dict[str, Any]:
+    """Execute unified 6-stage domain-aware 3D reconstruction stage (DESIGN-RECON-DOMAIN-UNIFIED-v1)."""
+    from synapse.bench.domain_recon_bench import build_procedural_domain_context
+    from synapse.recon.domains import AssetReconSpec, run_domain_recon_pipeline
+
+    params = dict(manifest.params)
+    spec_path_raw = str(manifest.inputs.get("spec") or params.get("spec_path") or "")
+    if spec_path_raw:
+        spec = AssetReconSpec.from_file(Path(spec_path_raw))
+    else:
+        spec = AssetReconSpec.model_validate(params["spec"])
+
+    ctx, gt_data = build_procedural_domain_context(
+        spec,
+        inject_degradation=bool(params.get("inject_degradation", False)),
+    )
+    res = run_domain_recon_pipeline(spec, ctx, gt_data=gt_data)
+    out_dir = resolve_stage_output_path(
+        manifest,
+        "domain_recon_dir",
+        Path("output") / "domain_recon" / spec.asset_id,
+        param_keys=("output_dir",),
+    )
+    out_dir.mkdir(parents=True, exist_ok=True)
+    result_path = out_dir / "domain_run_result.json"
+    payload = res.to_dict()
+    result_path.write_text(json.dumps(payload, indent=2), encoding="utf-8")
+    payload["output_paths"] = {"result_json": str(result_path)}
+    return payload
+
+
+@register_stage("domain_recon_bench")
+def handle_domain_recon_bench(manifest: BundleManifest) -> dict[str, Any]:
+    """Execute stateless multi-domain 3D reconstruction benchmark stage."""
+    from synapse.bench.domain_recon_bench import run_domain_recon_bench
+
+    params = dict(manifest.params)
+    suite_paths = [Path(str(p)) for p in params.get("suite_paths", [])]
+    if not suite_paths:
+        suites_dir = Path(
+            str(params.get("suites_dir", Path("benchmarks") / "recon_bench" / "domains"))
+        )
+        suite_paths = [
+            suites_dir / "hair_suite_v1.json",
+            suites_dir / "apparel_suite_v1.json",
+            suites_dir / "footwear_suite_v1.json",
+            suites_dir / "jewelry_suite_v1.json",
+        ]
+    out_dir = resolve_stage_output_path(
+        manifest,
+        "domain_bench_dir",
+        Path("output") / "domain_recon_bench",
+        param_keys=("output_dir",),
+    )
+    return run_domain_recon_bench(
+        suite_paths,
+        mode=str(params.get("mode", "fast")),
+        inject_degradation=bool(params.get("inject_degradation", False)),
+        output_dir=out_dir,
+    )

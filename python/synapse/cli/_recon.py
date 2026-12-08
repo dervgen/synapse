@@ -1527,6 +1527,35 @@ def register_recon_subparser(
         default="./output/face_texture",
         help="Output directory for PNG/EXR textures, material_ir_v2.json, and manifest",
     )
+
+    recon_sub.add_parser(
+        "list-domains",
+        help="List registered 3D reconstruction DomainPacks (Common Backbone + Domain Packs)",
+        parents=parents,
+    )
+
+    recon_domain = recon_sub.add_parser(
+        "run-domain",
+        help="Run unified 6-stage domain-aware 3D reconstruction & L1 self-healing from an AssetReconSpec JSON",
+        parents=parents,
+    )
+    recon_domain.add_argument(
+        "--spec",
+        required=True,
+        help="Path to dervgen.asset_recon_spec.v1 JSON file",
+    )
+    recon_domain.add_argument(
+        "--inject-degradation",
+        action="store_true",
+        default=False,
+        help="Inject domain-specific defects on procedural inputs to exercise Tier-0 L1 self-healing",
+    )
+    recon_domain.add_argument(
+        "--output-dir",
+        "-o",
+        default=None,
+        help="Optional output directory to write domain_run_result.json",
+    )
     return cast(argparse.ArgumentParser, recon_parser)
 
 
@@ -1681,6 +1710,57 @@ def _cmd_recon_face_texture(args: argparse.Namespace) -> dict[str, Any]:
     }
 
 
+def _cmd_recon_list_domains(args: argparse.Namespace) -> dict[str, Any]:
+    """List registered DomainPacks in the Common Backbone + Domain Packs architecture."""
+    from synapse.recon.domains import list_domain_packs
+
+    packs = list_domain_packs()
+    if not getattr(args, "json", False):
+        for p in packs:
+            print(
+                f"  - {p['domain_id']}: reps={p['supported_representations']} policy={p['default_topology_policy']}"
+            )
+    return {"domains": packs, "count": len(packs)}
+
+
+def _cmd_recon_run_domain(args: argparse.Namespace) -> dict[str, Any]:
+    """Run unified 6-stage domain-aware 3D reconstruction + Tier-0 L1 self-healing."""
+    from synapse.bench.domain_recon_bench import build_procedural_domain_context
+    from synapse.errors import QualityGateError
+    from synapse.recon.domains import AssetReconSpec, run_domain_recon_pipeline
+
+    spec = AssetReconSpec.from_file(Path(str(args.spec)))
+    ctx, gt_data = build_procedural_domain_context(
+        spec,
+        inject_degradation=bool(getattr(args, "inject_degradation", False)),
+    )
+    result = run_domain_recon_pipeline(spec, ctx, gt_data=gt_data)
+    payload = result.to_dict()
+
+    out_raw = getattr(args, "output_dir", None)
+    if out_raw:
+        out_dir = Path(str(out_raw))
+        out_dir.mkdir(parents=True, exist_ok=True)
+        out_file = out_dir / "domain_run_result.json"
+        out_file.write_text(json.dumps(payload, indent=2), encoding="utf-8")
+        payload["result_json"] = str(out_file)
+
+    if not getattr(args, "json", False):
+        print(
+            f"  [{result.domain}/{result.asset_id}] triage={result.triage} "
+            f"score={result.domain_report.domain_score:.2f} passed={result.passed}"
+        )
+
+    if not result.passed:
+        raise QualityGateError(
+            f"Domain reconstruction gate failed for '{result.asset_id}' "
+            f"({result.domain_report.failed_gate_ids}).",
+            agent_fix_hint="Inspect failed_gate_ids and repair_history; export L2 refinement bundle.",
+            details=payload,
+        )
+    return payload
+
+
 def dispatch_recon(
     parsed: argparse.Namespace,
     json_mode: bool,
@@ -1762,6 +1842,20 @@ def dispatch_recon(
     elif recon_cmd == "face-texture":
         return _run_with_json_mode(
             _cmd_recon_face_texture,
+            parsed,
+            json_mode,
+            trace_ctx,
+        )
+    elif recon_cmd == "list-domains":
+        return _run_with_json_mode(
+            _cmd_recon_list_domains,
+            parsed,
+            json_mode,
+            trace_ctx,
+        )
+    elif recon_cmd == "run-domain":
+        return _run_with_json_mode(
+            _cmd_recon_run_domain,
             parsed,
             json_mode,
             trace_ctx,

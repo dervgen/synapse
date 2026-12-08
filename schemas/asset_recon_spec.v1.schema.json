@@ -1,0 +1,114 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://synapse.dervgen.dev/schemas/asset_recon_spec.v1.schema.json",
+  "title": "DervGen Unified Asset Reconstruction Spec v1",
+  "description": "Declarative cross-domain 3D reconstruction, evaluation, and self-healing specification shared across Generic Rigid, Hair/Groom, Apparel, Footwear, Jewelry, and FaceTex domain packs (DESIGN-RECON-DOMAIN-UNIFIED-v1).",
+  "type": "object",
+  "required": ["schema", "asset_id", "domain", "representation"],
+  "additionalProperties": false,
+  "properties": {
+    "schema": {
+      "type": "string",
+      "const": "dervgen.asset_recon_spec.v1",
+      "description": "Fixed schema version tag."
+    },
+    "asset_id": {
+      "type": "string",
+      "minLength": 1,
+      "pattern": "^[A-Za-z0-9._-]+$",
+      "description": "Deterministic asset identifier."
+    },
+    "domain": {
+      "type": "string",
+      "enum": ["generic_rigid", "hair_groom", "apparel", "footwear", "jewelry", "face_pbr"],
+      "description": "Target asset domain routed to a registered DomainPack."
+    },
+    "sub_category": {
+      "type": "string",
+      "default": "default",
+      "description": "Domain sub-category (e.g. crystal_stiletto, silk_evening_gown, braided_updo, chandelier_earring)."
+    },
+    "representation": {
+      "type": "string",
+      "enum": [
+        "watertight_mesh",
+        "open_shell_mesh",
+        "part_assembly_glb",
+        "strand_curves",
+        "hair_cards",
+        "uv_pbr_pack"
+      ],
+      "description": "Primary geometric / material output representation."
+    },
+    "topology_policy": {
+      "type": "string",
+      "enum": ["strict", "open_surface_allowed", "thin_shell", "manifold_with_cavity", "curve_bundle"],
+      "default": "strict",
+      "description": "Topology enforcement policy honored by MeshOpt-Pipe and NEG-RB06."
+    },
+    "wearable_slot": {
+      "type": ["string", "null"],
+      "default": null,
+      "description": "Optional aether::wearables slot anchor (e.g. footwear_pair, upper_body, headwear, hair_scalp, ear_pair, neck, wrist_left, ankle_right)."
+    },
+    "spdx_license": {
+      "type": "string",
+      "default": "CC0-1.0",
+      "description": "SPDX license identifier validated against commercial whitelist (NEG-RB01)."
+    },
+    "inputs": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "mode": {
+          "type": "string",
+          "enum": ["multi_view_images", "single_image", "turntable_video", "procedural_gt", "mesh_input"],
+          "default": "multi_view_images"
+        },
+        "views_dir": { "type": ["string", "null"], "default": null },
+        "camera_rig_json": { "type": ["string", "null"], "default": null },
+        "body_proxy_ref": { "type": ["string", "null"], "default": null },
+        "gt_mesh_path": { "type": ["string", "null"], "default": null }
+      },
+      "default": {}
+    },
+    "metric_constraints": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "unit": { "type": "string", "const": "meter", "default": "meter" },
+        "up_axis": { "type": "string", "enum": ["Y"], "default": "Y" },
+        "target_bounds_m": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "length": { "type": "number", "exclusiveMinimum": 0 },
+            "width": { "type": "number", "exclusiveMinimum": 0 },
+            "height": { "type": "number", "exclusiveMinimum": 0 }
+          }
+        },
+        "bounds_tolerance_pct": { "type": "number", "minimum": 0.1, "maximum": 50.0, "default": 5.0 }
+      },
+      "default": {}
+    },
+    "domain_params": {
+      "type": "object",
+      "additionalProperties": true,
+      "default": {},
+      "description": "Domain-specific parameters validated by DomainPack.validate_spec()."
+    },
+    "execution": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "recipe_id": { "type": "string", "default": "domain_default" },
+        "model_id": { "type": "string", "default": "replay" },
+        "commercial_only": { "type": "boolean", "default": true },
+        "renderer_eval": { "type": "string", "enum": ["fulgur", "caelum", "both", "software"], "default": "software" },
+        "max_l1_repair_rounds": { "type": "integer", "minimum": 0, "maximum": 5, "default": 2 },
+        "seed": { "type": "integer", "minimum": 0, "default": 20261207 }
+      },
+      "default": {}
+    }
+  }
+}

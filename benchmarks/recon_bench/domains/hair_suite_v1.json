@@ -1,0 +1,100 @@
+{
+  "schema_version": "recon_domain_suite_v1",
+  "suite_id": "hair_suite_v1",
+  "domain": "hair_groom",
+  "rfc_ref": "SYN-RFC-0074",
+  "assets": [
+    {
+      "schema": "dervgen.asset_recon_spec.v1",
+      "asset_id": "H01_short_bob_strands",
+      "domain": "hair_groom",
+      "sub_category": "short_bob",
+      "representation": "strand_curves",
+      "topology_policy": "curve_bundle",
+      "wearable_slot": "hair_scalp",
+      "spdx_license": "CC0-1.0",
+      "domain_params": { "min_guide_strands": 24, "strand_length_m": 0.11 }
+    },
+    {
+      "schema": "dervgen.asset_recon_spec.v1",
+      "asset_id": "H02_long_straight_strands",
+      "domain": "hair_groom",
+      "sub_category": "long_straight",
+      "representation": "strand_curves",
+      "topology_policy": "curve_bundle",
+      "wearable_slot": "hair_scalp",
+      "spdx_license": "CC0-1.0",
+      "domain_params": { "min_guide_strands": 32, "strand_length_m": 0.24 }
+    },
+    {
+      "schema": "dervgen.asset_recon_spec.v1",
+      "asset_id": "H03_wavy_layers_cards",
+      "domain": "hair_groom",
+      "sub_category": "wavy_layers",
+      "representation": "hair_cards",
+      "topology_policy": "curve_bundle",
+      "wearable_slot": "hair_scalp",
+      "spdx_license": "MIT",
+      "domain_params": { "min_guide_strands": 32, "strand_length_m": 0.18, "card_width_m": 0.008 }
+    },
+    {
+      "schema": "dervgen.asset_recon_spec.v1",
+      "asset_id": "H04_high_ponytail_strands",
+      "domain": "hair_groom",
+      "sub_category": "high_ponytail",
+      "representation": "strand_curves",
+      "topology_policy": "curve_bundle",
+      "wearable_slot": "hair_scalp",
+      "spdx_license": "Apache-2.0",
+      "domain_params": { "min_guide_strands": 28, "strand_length_m": 0.20 }
+    },
+    {
+      "schema": "dervgen.asset_recon_spec.v1",
+      "asset_id": "H05_braided_updo_strands",
+      "domain": "hair_groom",
+      "sub_category": "braided_updo",
+      "representation": "strand_curves",
+      "topology_policy": "curve_bundle",
+      "wearable_slot": "hair_scalp",
+      "spdx_license": "CC0-1.0",
+      "domain_params": { "min_guide_strands": 36, "strand_length_m": 0.13 }
+    },
+    {
+      "schema": "dervgen.asset_recon_spec.v1",
+      "asset_id": "H06_curly_afro_cards",
+      "domain": "hair_groom",
+      "sub_category": "curly_volume",
+      "representation": "hair_cards",
+      "topology_policy": "curve_bundle",
+      "wearable_slot": "hair_scalp",
+      "spdx_license": "CC-BY-4.0",
+      "domain_params": { "min_guide_strands": 36, "strand_length_m": 0.09, "card_width_m": 0.006 }
+    },
+    {
+      "schema": "dervgen.asset_recon_spec.v1",
+      "asset_id": "H07_hat_suppressed_waves",
+      "domain": "hair_groom",
+      "sub_category": "hat_suppressed",
+      "representation": "strand_curves",
+      "topology_policy": "curve_bundle",
+      "wearable_slot": "hair_scalp",
+      "spdx_license": "CC0-1.0",
+      "domain_params": { "min_guide_strands": 28, "strand_length_m": 0.16, "hat_suppression": true }
+    },
+    {
+      "schema": "dervgen.asset_recon_spec.v1",
+      "asset_id": "H08_platinum_blonde_strands",
+      "domain": "hair_groom",
+      "sub_category": "blonde_straight",
+      "representation": "strand_curves",
+      "topology_policy": "curve_bundle",
+      "wearable_slot": "hair_scalp",
+      "spdx_license": "MIT",
+      "domain_params": {
+        "min_guide_strands": 32,
+        "strand_length_m": 0.22,
+        "openpbr_hair": { "melanin": 0.12, "melanin_redness": 0.08, "ior": 1.55 }
+      }
+    }
+  ]
+}
