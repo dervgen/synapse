@@ -1508,7 +1508,11 @@ _ADAPTER_CLASSES: dict[str, type[BaseServingAdapter]] = {
 
 
 def _ensure_studio_adapters_registered() -> None:
-    if "trellis2" in _ADAPTER_CLASSES and "face_parsing" in _ADAPTER_CLASSES:
+    if (
+        "trellis2" in _ADAPTER_CLASSES
+        and "face_parsing" in _ADAPTER_CLASSES
+        and "wan4_open" in _ADAPTER_CLASSES
+    ):
         return
     from dervgen_serving.studio_adapters import (
         FACE_TEX_ADAPTER_CLASSES,
@@ -1523,7 +1527,9 @@ def get_adapter(
     service: str,
     *,
     cas_dir: Path | None = None,
+    cas_sha256: str = "",
     allow_mock: bool = False,
+    allow_non_commercial: bool = False,
     runner: RunnerCallable | None = None,
 ) -> BaseServingAdapter:
     """Instantiate a registered service adapter by normalized name."""
@@ -1533,7 +1539,17 @@ def get_adapter(
     if cls is None:
         supported = ", ".join(sorted(_ADAPTER_CLASSES))
         raise KeyError(f"Unknown serving service {service!r}; supported: {supported}")
-    return cls(cas_dir=cas_dir, allow_mock=allow_mock, runner=runner)
+    from dervgen_serving.studio_adapters import Base3DModelAdapter
+
+    if issubclass(cls, Base3DModelAdapter):
+        return cls(
+            cas_dir=cas_dir,
+            cas_sha256=cas_sha256,
+            allow_mock=allow_mock,
+            allow_non_commercial=allow_non_commercial,
+            runner=runner,
+        )
+    return cls(cas_dir=cas_dir, cas_sha256=cas_sha256, allow_mock=allow_mock, runner=runner)
 
 
 def build_default_adapters(
@@ -1541,14 +1557,28 @@ def build_default_adapters(
     service: str = "",
     cas_dir: Path | None = None,
     allow_mock: bool = False,
+    allow_non_commercial: bool = False,
 ) -> dict[str, BaseServingAdapter]:
     """Instantiate either a single selected adapter or all registered adapters."""
     _ensure_studio_adapters_registered()
     if service.strip():
         key = service.strip().lower()
-        return {key: get_adapter(key, cas_dir=cas_dir, allow_mock=allow_mock)}
+        return {
+            key: get_adapter(
+                key,
+                cas_dir=cas_dir,
+                allow_mock=allow_mock,
+                allow_non_commercial=allow_non_commercial,
+            )
+        }
     return {
-        name: cls(cas_dir=cas_dir, allow_mock=allow_mock) for name, cls in _ADAPTER_CLASSES.items()
+        name: get_adapter(
+            name,
+            cas_dir=cas_dir,
+            allow_mock=allow_mock,
+            allow_non_commercial=allow_non_commercial,
+        )
+        for name in _ADAPTER_CLASSES
     }
 
 
