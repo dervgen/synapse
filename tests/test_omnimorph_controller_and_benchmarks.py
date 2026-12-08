@@ -702,7 +702,7 @@ class TestSynapseMorphCLI:
         )
         report_out = tmp_path / "ok_report.json"
         c0, out0, _ = _capture_cli(
-            ["--json", "morph", "--spec", str(ok_spec), "--out", str(report_out)]
+            ["--json", "morph", "--spec", str(ok_spec), "--out", str(report_out), "--simulate"]
         )
         assert c0 == EXIT_OK
         assert json.loads(out0)["exit_code"] == 0

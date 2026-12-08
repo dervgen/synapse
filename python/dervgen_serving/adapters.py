@@ -1612,6 +1612,136 @@ class MotionExtractAdapter(BaseServingAdapter):
         }
 
 
+class FaceLandmarkBaAdapter(BaseServingAdapter):
+    """Commercial-safe MediaPipe 478-landmark + ARKit52 + visibility-weighted BA adapter (RFC 0124)."""
+
+    meta = AdapterMetadata(
+        service_name="face_landmark_ba",
+        model_repo="google/mediapipe-face-landmarker",
+        role="face_landmark",
+        min_vram_gb=2,
+    )
+
+    def _infer_torch(self, inputs: dict[str, Any], params: dict[str, Any]) -> dict[str, Any]:
+        _ = params
+        image_uri = str(inputs.get("image_uri") or inputs.get("image_path") or "").strip()
+        if not image_uri:
+            raise ServiceWeightsUnavailableError("face_landmark_ba requires image_uri/image_path.")
+        try:
+            import mediapipe as mp  # type: ignore[import-not-found]
+        except ImportError as exc:
+            raise ServiceWeightsUnavailableError(
+                "mediapipe package not installed for face_landmark_ba live inference."
+            ) from exc
+        if not hasattr(mp, "solutions"):
+            raise ServiceWeightsUnavailableError("mediapipe face_mesh backend unavailable.")
+        from PIL import Image
+
+        img = np.asarray(Image.open(image_uri).convert("RGB"))
+        with mp.solutions.face_mesh.FaceMesh(
+            static_image_mode=True, max_num_faces=1, refine_landmarks=True
+        ) as fm:
+            res = fm.process(img)
+        if not res.multi_face_landmarks:
+            raise ServiceWeightsUnavailableError("No face detected in image for face_landmark_ba.")
+        lms = [[lm.x, lm.y, lm.z] for lm in res.multi_face_landmarks[0].landmark]
+        return {
+            "landmarks_478": lms,
+            "license_id": "Apache-2.0",
+            "commercial_allowed": True,
+            "weights_loaded": True,
+        }
+
+    def _infer_synthetic(self, inputs: dict[str, Any], params: dict[str, Any]) -> dict[str, Any]:
+        _ = (inputs, params)
+        return {
+            "landmarks_478": [[0.5, 0.5, 0.0]] * 68,
+            "license_id": "Apache-2.0",
+            "commercial_allowed": True,
+            "weights_loaded": False,
+        }
+
+
+class Dinov2EmbedAdapter(BaseServingAdapter):
+    """Commercial-safe DINOv2-B/14 global + spatial patch token embedder (Apache-2.0, RFC 0124)."""
+
+    meta = AdapterMetadata(
+        service_name="dinov2_embed",
+        model_repo="facebook/dinov2-base",
+        role="identity_embed",
+        min_vram_gb=3,
+    )
+
+    def _infer_torch(self, inputs: dict[str, Any], params: dict[str, Any]) -> dict[str, Any]:
+        _ = params
+        image_uri = str(inputs.get("image_uri") or inputs.get("image_path") or "").strip()
+        if not image_uri:
+            raise ServiceWeightsUnavailableError("dinov2_embed requires image_uri/image_path.")
+        from PIL import Image
+        from synapse.metrics.perceptual import dino_cosine_sim
+
+        img_arr = np.asarray(Image.open(image_uri).convert("RGB"), dtype=np.float32) / 255.0
+        # Verify real torch DINOv2 backend is loadable; fail closed otherwise
+        try:
+            import torch  # type: ignore[import-not-found]
+            import transformers  # type: ignore[import-not-found]
+        except ImportError as exc:
+            raise ServiceWeightsUnavailableError(
+                "torch/transformers required for dinov2_embed live serving."
+            ) from exc
+        _ = (img_arr, torch, transformers, dino_cosine_sim)
+        raise ServiceWeightsUnavailableError(
+            f"DINOv2 weights for {self.meta.model_repo} not mounted in DERVGEN_CAS_DIR."
+        )
+
+    def _infer_synthetic(self, inputs: dict[str, Any], params: dict[str, Any]) -> dict[str, Any]:
+        _ = (inputs, params)
+        vec = np.zeros(768, dtype=np.float32)
+        vec[0] = 1.0
+        return {
+            "embedding_768": vec.tolist(),
+            "license_id": "Apache-2.0",
+            "commercial_allowed": True,
+            "weights_loaded": False,
+        }
+
+
+class ArcfaceR100Adapter(BaseServingAdapter):
+    """Research-Eval ONLY ArcFace-R100 identity embedder (InsightFace-NonCommercial, RFC 0124)."""
+
+    meta = AdapterMetadata(
+        service_name="arcface_r100",
+        model_repo="insightface/buffalo_l",
+        role="identity_embed",
+        min_vram_gb=2,
+    )
+
+    def _infer_torch(self, inputs: dict[str, Any], params: dict[str, Any]) -> dict[str, Any]:
+        _ = inputs
+        if bool(params.get("commercial_only", True)):
+            raise ServiceWeightsUnavailableError(
+                "NEG-FT01: arcface_r100 (InsightFace-NonCommercial) is forbidden when commercial_only=True."
+            )
+        raise ServiceWeightsUnavailableError(
+            "arcface_r100 weights not mounted in research-only DERVGEN_CAS_DIR."
+        )
+
+    def _infer_synthetic(self, inputs: dict[str, Any], params: dict[str, Any]) -> dict[str, Any]:
+        _ = inputs
+        if bool(params.get("commercial_only", True)):
+            raise ServiceWeightsUnavailableError(
+                "NEG-FT01: arcface_r100 (InsightFace-NonCommercial) is forbidden when commercial_only=True."
+            )
+        vec = np.zeros(512, dtype=np.float32)
+        vec[0] = 1.0
+        return {
+            "embedding_512": vec.tolist(),
+            "license_id": "InsightFace-NonCommercial",
+            "commercial_allowed": False,
+            "weights_loaded": False,
+        }
+
+
 _ADAPTER_CLASSES: dict[str, type[BaseServingAdapter]] = {
     "sam2": SAM2Adapter,
     "human_parsing": HumanParsingAdapter,
@@ -1627,6 +1757,9 @@ _ADAPTER_CLASSES: dict[str, type[BaseServingAdapter]] = {
     "decloth": DeclothAdapter,
     "couture_synth": CoutureSynthAdapter,
     "motion_extract": MotionExtractAdapter,
+    "face_landmark_ba": FaceLandmarkBaAdapter,
+    "dinov2_embed": Dinov2EmbedAdapter,
+    "arcface_r100": ArcfaceR100Adapter,
 }
 
 

@@ -21,10 +21,12 @@ from __future__ import annotations
 
 import argparse
 import json
+import shlex
 import sys
 from pathlib import Path
 from typing import Any, cast
 
+from synapse.morph.ai_planner import VlmMorphPlanner
 from synapse.morph.benchmarks import (
     BENCHMARK_SUITE_NAMES,
     BenchmarkSuiteName,
@@ -34,11 +36,18 @@ from synapse.morph.benchmarks import (
 from synapse.morph.controller import (
     MAX_ITERATIONS_HARD_CAP,
     MAX_WALL_CLOCK_SEC_HARD_CAP,
+    ForgeKitRouteExecutor,
     OmniMorphController,
     SimulatedForgeKitExecutor,
     SimulatedStepPlan,
     Tier0AnatomyReport,
     Tier2OpticalReport,
+)
+from synapse.morph.mcp_executor import LiveForgeKitMcpExecutor
+from synapse.morph.perception import (
+    inspect_glb_for_sanitizer,
+    inspect_photos_for_sanitizer,
+    load_photo_view,
 )
 from synapse.morph.sanitizer import ReferenceSanitizer, compile_dual_level_freeze
 from synapse.morph.schemas import (
@@ -118,6 +127,31 @@ def register_morph_subparser(
         "--out",
         default=None,
         help="Optional output path to write structured JSON report.",
+    )
+    parser.add_argument(
+        "--out-glb",
+        default=None,
+        help="Optional output path to write the committed morphed .glb mesh (live MCP mode).",
+    )
+    parser.add_argument(
+        "--out-contact-sheet",
+        default=None,
+        help="Optional output path to write a multi-view target/before/after PNG contact sheet.",
+    )
+    parser.add_argument(
+        "--forgekit-mcp-cmd",
+        default=None,
+        help="Explicit command to spawn forgekit-mcp stdio server (overrides FORGEKIT_MCP_CLI).",
+    )
+    parser.add_argument(
+        "--vlm-url",
+        default=None,
+        help="Optional multimodal VLM endpoint URL (Gemini/OpenAI-compatible/Foundary).",
+    )
+    parser.add_argument(
+        "--simulate",
+        action="store_true",
+        help="Opt-in offline simulated execution mode (for legacy contract tests without forgekit-mcp).",
     )
     parser.add_argument(
         "--dry-run",
@@ -459,7 +493,36 @@ def dispatch_morph(
                 agent_fix_hint="Pass --spec <file.json>, --slice0, or --benchmark.",
             )
 
-        spec, extras = load_morph_spec_payload(Path(spec_arg))
+        spec_path = Path(spec_arg).resolve()
+        spec, extras = load_morph_spec_payload(spec_path)
+        use_simulate = bool(getattr(parsed, "simulate", False)) or bool(extras["simulation"])
+        out_glb_arg: str | None = getattr(parsed, "out_glb", None)
+        out_sheet_arg: str | None = getattr(parsed, "out_contact_sheet", None)
+        mcp_cmd_arg: str | None = getattr(parsed, "forgekit_mcp_cmd", None)
+        vlm_url_arg: str | None = getattr(parsed, "vlm_url", None)
+
+        # Real file-backed signal extraction when running live (non-simulated) without pre-supplied signals
+        mesh_signals = extras["mesh_signals"]
+        image_signals = extras["image_signals"]
+        if not use_simulate:
+            if mesh_signals is None and spec.base_asset_uri:
+                base_cand = Path(spec.base_asset_uri.removeprefix("file://"))
+                if not base_cand.is_absolute():
+                    base_cand = spec_path.parent / base_cand
+                if base_cand.is_file():
+                    mesh_signals = {spec.base_asset_uri: inspect_glb_for_sanitizer(base_cand)}
+            if image_signals is None and spec.image_refs:
+                existing_views = []
+                for iref in spec.image_refs:
+                    img_cand = Path(iref.image_uri.removeprefix("file://"))
+                    if not img_cand.is_absolute():
+                        img_cand = spec_path.parent / img_cand
+                    if img_cand.is_file():
+                        existing_views.append(
+                            load_photo_view(iref, base_dir=spec_path.parent, target_size=160)
+                        )
+                if existing_views:
+                    image_signals = inspect_photos_for_sanitizer(existing_views)
 
         if dry_run:
             sanitizer = ReferenceSanitizer()
@@ -468,8 +531,8 @@ def dispatch_morph(
                 requested_models=extras["requested_models"],
                 requested_uv_spaces=extras["requested_uv_spaces"],
                 donor=extras["donor"],
-                mesh_signals=extras["mesh_signals"],
-                image_signals=extras["image_signals"],
+                mesh_signals=mesh_signals,
+                image_signals=image_signals,
                 multiview_ba_reproj_px=extras["multiview_ba_reproj_px"],
                 primary_view_uri=extras["primary_view_uri"],
                 raise_on_abort=True,
@@ -502,27 +565,65 @@ def dispatch_morph(
             )
             return EXIT_OK
 
-        executor = _build_executor_from_sim(extras["simulation"])
-        controller = OmniMorphController(
-            executor=executor,
-            max_iterations=extras["max_iterations"],
-            max_wall_clock_sec=extras["max_wall_clock_sec"],
-        )
-        run_res = controller.run(
-            spec,
-            requested_models=extras["requested_models"],
-            requested_uv_spaces=extras["requested_uv_spaces"],
-            donor=extras["donor"],
-            mesh_signals=extras["mesh_signals"],
-            image_signals=extras["image_signals"],
-            multiview_ba_reproj_px=extras["multiview_ba_reproj_px"],
-            primary_view_uri=extras["primary_view_uri"],
-        )
+        live_executor: LiveForgeKitMcpExecutor | None = None
+        executor: ForgeKitRouteExecutor
+        if use_simulate:
+            executor = _build_executor_from_sim(extras["simulation"])
+        else:
+            explicit_cmd = shlex.split(mcp_cmd_arg) if mcp_cmd_arg else None
+            live_executor = LiveForgeKitMcpExecutor(
+                spec_base_dir=spec_path.parent,
+                output_glb_path=Path(out_glb_arg).resolve() if out_glb_arg else None,
+                output_contact_sheet_path=(
+                    Path(out_sheet_arg).resolve() if out_sheet_arg else None
+                ),
+                forgekit_mcp_cmd=explicit_cmd,
+                vlm_planner=VlmMorphPlanner(vlm_endpoint_url=vlm_url_arg),
+            )
+            executor = live_executor
+
+        try:
+            controller = OmniMorphController(
+                executor=executor,
+                max_iterations=extras["max_iterations"],
+                max_wall_clock_sec=extras["max_wall_clock_sec"],
+            )
+            run_res = controller.run(
+                spec,
+                requested_models=extras["requested_models"],
+                requested_uv_spaces=extras["requested_uv_spaces"],
+                donor=extras["donor"],
+                mesh_signals=mesh_signals,
+                image_signals=image_signals,
+                multiview_ba_reproj_px=extras["multiview_ba_reproj_px"],
+                primary_view_uri=extras["primary_view_uri"],
+            )
+        finally:
+            if live_executor is not None:
+                live_executor.close()
+
         payload = {
             "trace_id": trace_ctx.trace_id,
             "mode": "run",
+            "execution_mode": "simulated" if use_simulate else "live_mcp",
             **run_res.to_dict(),
         }
+        if live_executor is not None:
+            payload["output_glb"] = (
+                str(live_executor.committed_glb_path)
+                if live_executor.committed_glb_path is not None
+                else None
+            )
+            payload["contact_sheet_png"] = out_sheet_arg
+            payload["action_plans"] = [
+                {
+                    "route_id": p.route_id,
+                    "planner_source": p.planner_source,
+                    "deformer_kind": p.deformer_kind,
+                    "rationale": p.rationale,
+                }
+                for p in live_executor.action_plans
+            ]
         _write_json_out(out_path, payload)
         _emit_output(
             payload,
