@@ -11,7 +11,6 @@ from unittest.mock import patch
 
 import numpy as np
 import pytest
-
 from synapse.bench.face_tex_ablation import (
     DEFAULT_STAGE_RECIPES,
     FaceTexBenchManifestV2,
@@ -134,7 +133,9 @@ def test_http_face_jev_transport_mock_and_fail_closed() -> None:
 
 def test_heatmaps_macro_crops_360_videos_and_html_v2_dashboard(tmp_path: Path) -> None:
     """Verify UV heatmaps, 4x macro crops, 360 Light-Sweep/ARKit52 animations & zero-CDN HTML v2."""
-    manifest = FaceTexBenchManifestV2.load(_REPO_ROOT / "benchmarks/face_tex_bench/manifest_v2.json")
+    manifest = FaceTexBenchManifestV2.load(
+        _REPO_ROOT / "benchmarks/face_tex_bench/manifest_v2.json"
+    )
     asset = manifest.select_assets("fast")[1]  # FT02 single_image (fast)
     gt = build_gt_facial_head(asset.asset_id, skin_profile=asset.skin_profile, resolution=64)
     bundle = render_face_benchmark_bundle(gt, input_rig=asset.input_rig, render_size=96)
@@ -176,7 +177,11 @@ def test_heatmaps_macro_crops_360_videos_and_html_v2_dashboard(tmp_path: Path) -
     vid_dir = tmp_path / "videos"
     sweep_vid = render_light_sweep_360_video(
         gt,
-        [("GT", gt.gt_pack), ("R0 Raw", c_r0.reconstructed_pack), ("R5 Full", c_r5.reconstructed_pack)],
+        [
+            ("GT", gt.gt_pack),
+            ("R0 Raw", c_r0.reconstructed_pack),
+            ("R5 Full", c_r5.reconstructed_pack),
+        ],
         vid_dir,
         n_frames=8,
         render_size=64,

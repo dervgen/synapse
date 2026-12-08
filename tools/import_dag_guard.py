@@ -18,9 +18,9 @@ represent soft runtime coupling, not architectural dependencies.
 Tier Map::
 
     Tier 0: fgpp, errors, telemetry, observability, render_core, bridge
-    Tier 1: style, metrics, models
-    Tier 2: adapters, composite, recon, refine, inspect
-    Tier 3: bench, rsi, training, rl
+    Tier 1: style, metrics, models, orchestration
+    Tier 2: adapters, composite, recon, refine, inspect, physics, couture
+    Tier 3: bench, rsi, training, rl, morph
     Tier 4: pipeline, cli, viewer
 
 Usage::
@@ -52,6 +52,7 @@ TIER_MAP: dict[str, int] = {
     "style": 1,
     "metrics": 1,
     "models": 1,
+    "orchestration": 1,
     # Tier 2 — Domain algorithms
     "adapters": 2,
     "composite": 2,
@@ -59,11 +60,13 @@ TIER_MAP: dict[str, int] = {
     "refine": 2,
     "inspect": 2,
     "physics": 2,
+    "couture": 2,
     # Tier 3 — Evaluation, training, generation
     "bench": 3,
     "rsi": 3,
     "training": 3,
     "rl": 3,
+    "morph": 3,
     # Tier 4 — Entry points / orchestrators
     "pipeline": 4,
     "cli": 4,
