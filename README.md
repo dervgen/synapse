@@ -50,11 +50,11 @@ flowchart LR
 
 ## 3. 模块架构与当前就绪状态
 
-> 全系统权威架构设计见 [ARCHITECTURE.md](ARCHITECTURE.md)，跨语言线格式与协议规约见 [docs/WIRE_CONTRACTS.md](docs/WIRE_CONTRACTS.md)，历史阶段审计见 [docs/archive/](docs/archive/README.md)，全景实施总计划见 [docs/IMPLEMENTATION_PLAN.md](docs/IMPLEMENTATION_PLAN.md)。在 **`Release v7.0.1`** 基线上，基于 `v6.1.0`（Horizon 14 9 大前沿能力 / **50** 套 `Synapse-Bench` 场景 + Horizon 15 Layer-0 `@aether` C++20 加速桥、`caelum-core` `FGPPBatchSession` 与 `fulgur` 双轨闭环）全面交付 **Horizon 16 / `SYN-RFC-0070`**（M-DPO/Local-DPO/Dense-DPO 离线轨迹、4 层词典序复合奖励、3 阶段 `Flow-GRPO`、Y-Up ZMP + MuJoCo 物理评估、6 大外部 3D 语料、`synapse rl` CLI、`E7` 闭环及 50 场景单调回滚总控），全套 `pytest`、`mypy --strict`、`ruff`、`wire_guard`、`import_dag_guard` 与 Markdown 链接检查全绿。
+> 全系统权威架构设计见 [ARCHITECTURE.md](ARCHITECTURE.md)，跨语言线格式与协议规约见 [docs/WIRE_CONTRACTS.md](docs/WIRE_CONTRACTS.md)，历史阶段审计见 [docs/archive/](docs/archive/README.md)，全景实施总计划见 [docs/IMPLEMENTATION_PLAN.md](docs/IMPLEMENTATION_PLAN.md)。在 **`Release v7.1.0`** 基线上，基于 `v6.1.0`（Horizon 14 9 大前沿能力 / **50** 套 `Synapse-Bench` 场景 + Horizon 15 Layer-0 `@aether` C++20 加速桥、`caelum-core` `FGPPBatchSession` 与 `fulgur` 双轨闭环）全面交付 **Horizon 16 / `SYN-RFC-0070`**（M-DPO/Local-DPO/Dense-DPO 离线轨迹、4 层词典序复合奖励、3 阶段 `Flow-GRPO`、Y-Up ZMP + MuJoCo 物理评估、6 大外部 3D 语料、`synapse rl` CLI、`E7` 闭环及 50 场景单调回滚总控），全套 `pytest`、`mypy --strict`、`ruff`、`wire_guard`、`import_dag_guard` 与 Markdown 链接检查全绿。
 
-| 模块路径 | 核心职责 | 当前状态 (`Release v7.0.1`) | 交付与收口里程碑 |
+| 模块路径 | 核心职责 | 当前状态 (`Release v7.1.0`) | 交付与收口里程碑 |
 | :--- | :--- | :---: | :---: |
-| `python/dervgen_serving/` | 受控于 Go `foundary` 的单卡 GPU 推理侧车（`v0.2.0`，`RFC 0093/0099/0100`）：`VRAMBudgetManager` LRU、10 档 Studio 档案、默认 `strict_real_3d=True` Fail-Closed 与安全输入沙箱 | ✅ 全面就绪 | `RFC-0093/0099/0100`, `PLAN-M74` |
+| `python/dervgen_serving/` | 受控于 Go `foundary` 的单卡 GPU 推理侧车（`v0.2.1`，`RFC 0093/0099/0100/0116`）：`VRAMBudgetManager` LRU、14 档 Studio 档案、默认 `strict_real_3d=True` Fail-Closed 与安全输入沙箱 | ✅ 全面就绪 | `RFC-0093/0099/0100/0116`, `PLAN-M74` |
 | `python/synapse/bridge/aether_bridge.py` | Layer 0 `@aether//geo`、`@aether//metrics`、`@aether//color` C++20 原生扩展统一桥接（支持 `scripts/build_native.py` 自动编译与纯 Python Oracle 零依赖回退） | ✅ 全面就绪 | `RFC-0071`, `PR-153..192`, `PR-RU03..RU13` |
 | `python/synapse/render_core/` | 无状态底层纯 CPU 软光栅化、相机投影模型与基础几何生成原语 | ✅ 全面就绪 | `PR-48..114`, `PR-138`, `PR-RU02`, `PR-RU13` |
 | `python/synapse/recon/` | Video-to-3D 几何逆向重建、可换装数字人拆解 (`_human_*`)、非因果时空零滑步 IK (`PLAN-0165`)、H1–H3 判官-求解器混合手术 (`RFC 0105`) 与可微闭环 | ✅ 全面就绪 | `SYN-RFC-0060/0062`, `RFC 0093/0105`, `PLAN-0165`, `PLAN-M74` |
@@ -84,7 +84,7 @@ flowchart LR
 - **[AGENTS.md](AGENTS.md)**：AI Agent 与开发者行为铁律、测试机器分工与编码规范
 - **[ARCHITECTURE.md](ARCHITECTURE.md)**：**全系统权威架构设计总纲（SSOT）**（Layer 2.5 分层拓扑、模块目录树、统一 CLI 语法树、三级门禁阈值表）
 - **[docs/WIRE_CONTRACTS.md](docs/WIRE_CONTRACTS.md)**：**跨语言线格式与协议规约（SSOT）**（FGPP 15ch EXR 34B/px、JobBundle 退出码、ACEScg 有理软肩、SHM Seqlock）
-- **[docs/IMPLEMENTATION_PLAN.md](docs/IMPLEMENTATION_PLAN.md)**：**全景实施总计划 (`Release v7.0.1`)** 及最新执行蓝图 [PLAN-M65-M70](docs/archive/plans/PLAN-M65-M70-RL-AUGMENTED-LORA-TRAINING.md)
+- **[docs/IMPLEMENTATION_PLAN.md](docs/IMPLEMENTATION_PLAN.md)**：**全景实施总计划 (`Release v7.1.0`)** 及最新执行蓝图 [PLAN-M65-M70](docs/archive/plans/PLAN-M65-M70-RL-AUGMENTED-LORA-TRAINING.md)
 - **[SYN-RFC-0070](docs/SYN-RFC-0070-RL-AUGMENTED-LORA-TRAINING.md)** · [详细设计](docs/DESIGN_RL_AUGMENTED_LORA_TRAINING.md)：RL 增强 3D 模型 LoRA 训练与数据收集框架
 - **[SYN-RFC-0060](docs/SYN-RFC-0060-REAL-VIDEO-TO-3D-DIGITAL-TWIN.md)** · [详细设计](docs/DESIGN_REAL_VIDEO_TO_3D_INVERSE_RENDERING.md)：真实视频逆向 3D 动态数字孪生与联合反演规范
 - **[SYN-RFC-0061](docs/SYN-RFC-0061-LOCAL-REFINEMENT-AND-MULTI-MODEL-FUSION.md)** · [详细设计](docs/DESIGN_LOCAL_REFINEMENT_AND_MULTI_MODEL_FUSION.md) · [ForgeKit 工具链](docs/DESIGN_FORGEKIT_ANATOMICAL_REFINE_TOOLING.md)：局部解剖智能修正、多模型融合与手术刀缝合

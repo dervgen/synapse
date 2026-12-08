@@ -12,6 +12,12 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [7.1.0] — 2026-12-08
+
+### RFC 0116 & SYN-RFC-0073 Release (`synapse#400, #402`)
+- **Video-to-Asset Orchestration & Profiles (`PR #400`)**: Added `synapse.orchestration.ProviderRouter`, `synapse.recon.DonorProbeRouter` (768-dim donor retrieval routing), `synapse video-to-asset` CLI entrypoint, and 4 additional Studio model profiles (`wan4_open`, `diffusion_renderer`, `gvhmr_motion`, `vdm_upscaler_8k`) with matching `dervgen-serving` (`0.2.1`) postprocess routing bypasses.
+- **Couture Hero Synthesis & WGP 2.1 Audio Visemes (`PR #402`)**: Added `synapse.couture` (`couture-synth` CLI) and `synapse.recon.viseme_performance` (`AudioSampleClock` 15-viseme track).
+
 ## [Unreleased]
 
 ### Post-v7.0.0 Tech Debt Closure (`M71–M73` · `PR-TD201 ~ PR-TD206` · `synapse#295–#299, #301`)
