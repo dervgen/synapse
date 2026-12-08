@@ -15,6 +15,12 @@ from synapse.rsi.curriculum import (
     CurriculumManager,
     CurriculumSampler,
 )
+from synapse.rsi.domain_flywheel import (
+    DomainFlywheelSample,
+    DomainPreferenceRouter,
+    DomainPromotionDecision,
+    evaluate_domain_monotonic_promotion,
+)
 from synapse.rsi.dual_verifier import (
     DualVerifierEngine,
     PhysicsCheckResult,
@@ -41,6 +47,9 @@ __all__ = [
     "CurriculumConfig",
     "CurriculumManager",
     "CurriculumSampler",
+    "DomainFlywheelSample",
+    "DomainPreferenceRouter",
+    "DomainPromotionDecision",
     "DualVerifierEngine",
     "PhysicsCheckResult",
     "PhysicsThresholds",
@@ -49,6 +58,7 @@ __all__ = [
     "PromotionResult",
     "QuarantineEntry",
     "VerificationVerdict",
+    "evaluate_domain_monotonic_promotion",
     "evaluate_monotonic_promotion",
     "write_quarantine_manifest",
 ]

@@ -1,0 +1,128 @@
+{
+  "schema_version": "recon_domain_suite_v1",
+  "suite_id": "footwear_suite_v1",
+  "domain": "footwear",
+  "rfc_ref": "SYN-RFC-0073",
+  "assets": [
+    {
+      "schema": "dervgen.asset_recon_spec.v1",
+      "asset_id": "F01_crystal_stiletto_108mm",
+      "domain": "footwear",
+      "sub_category": "crystal_stiletto",
+      "representation": "part_assembly_glb",
+      "topology_policy": "manifold_with_cavity",
+      "wearable_slot": "footwear_pair",
+      "spdx_license": "CC0-1.0",
+      "domain_params": {
+        "symmetry_mode": "mirror_pair_x",
+        "heel_height_m": 0.108,
+        "min_parts": 3
+      }
+    },
+    {
+      "schema": "dervgen.asset_recon_spec.v1",
+      "asset_id": "F02_patent_redsole_stiletto",
+      "domain": "footwear",
+      "sub_category": "patent_stiletto",
+      "representation": "part_assembly_glb",
+      "topology_policy": "manifold_with_cavity",
+      "wearable_slot": "footwear_pair",
+      "spdx_license": "CC0-1.0",
+      "domain_params": {
+        "symmetry_mode": "mirror_pair_x",
+        "heel_height_m": 0.10,
+        "min_parts": 3
+      }
+    },
+    {
+      "schema": "dervgen.asset_recon_spec.v1",
+      "asset_id": "F03_knee_leather_boot",
+      "domain": "footwear",
+      "sub_category": "knee_leather_boot",
+      "representation": "part_assembly_glb",
+      "topology_policy": "manifold_with_cavity",
+      "wearable_slot": "footwear_pair",
+      "spdx_license": "MIT",
+      "domain_params": {
+        "symmetry_mode": "mirror_pair_x",
+        "heel_height_m": 0.085,
+        "min_parts": 3
+      }
+    },
+    {
+      "schema": "dervgen.asset_recon_spec.v1",
+      "asset_id": "F04_lowtop_leather_sneaker",
+      "domain": "footwear",
+      "sub_category": "leather_sneaker",
+      "representation": "part_assembly_glb",
+      "topology_policy": "manifold_with_cavity",
+      "wearable_slot": "footwear_pair",
+      "spdx_license": "Apache-2.0",
+      "domain_params": {
+        "symmetry_mode": "mirror_pair_x",
+        "heel_height_m": 0.025,
+        "min_parts": 2
+      }
+    },
+    {
+      "schema": "dervgen.asset_recon_spec.v1",
+      "asset_id": "F05_calfskin_penny_loafer",
+      "domain": "footwear",
+      "sub_category": "penny_loafer",
+      "representation": "part_assembly_glb",
+      "topology_policy": "manifold_with_cavity",
+      "wearable_slot": "footwear_pair",
+      "spdx_license": "CC0-1.0",
+      "domain_params": {
+        "symmetry_mode": "mirror_pair_x",
+        "heel_height_m": 0.02,
+        "min_parts": 2
+      }
+    },
+    {
+      "schema": "dervgen.asset_recon_spec.v1",
+      "asset_id": "F06_strappy_metallic_sandal",
+      "domain": "footwear",
+      "sub_category": "strappy_sandal",
+      "representation": "part_assembly_glb",
+      "topology_policy": "manifold_with_cavity",
+      "wearable_slot": "footwear_pair",
+      "spdx_license": "CC0-1.0",
+      "domain_params": {
+        "symmetry_mode": "mirror_pair_x",
+        "heel_height_m": 0.095,
+        "min_parts": 3
+      }
+    },
+    {
+      "schema": "dervgen.asset_recon_spec.v1",
+      "asset_id": "F07_combat_lace_boot",
+      "domain": "footwear",
+      "sub_category": "combat_boot",
+      "representation": "part_assembly_glb",
+      "topology_policy": "manifold_with_cavity",
+      "wearable_slot": "footwear_pair",
+      "spdx_license": "MIT",
+      "domain_params": {
+        "symmetry_mode": "mirror_pair_x",
+        "heel_height_m": 0.04,
+        "min_parts": 3
+      }
+    },
+    {
+      "schema": "dervgen.asset_recon_spec.v1",
+      "asset_id": "F08_satin_ballet_flat",
+      "domain": "footwear",
+      "sub_category": "ballet_flat",
+      "representation": "part_assembly_glb",
+      "topology_policy": "manifold_with_cavity",
+      "wearable_slot": "footwear_pair",
+      "spdx_license": "CC-BY-4.0",
+      "domain_params": {
+        "symmetry_mode": "mirror_pair_x",
+        "heel_height_m": 0.008,
+        "min_parts": 2
+      }
+    }
+  ]
+}

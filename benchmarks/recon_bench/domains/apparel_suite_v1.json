@@ -1,0 +1,112 @@
+{
+  "schema_version": "recon_domain_suite_v1",
+  "suite_id": "apparel_suite_v1",
+  "domain": "apparel",
+  "rfc_ref": "SYN-RFC-0073",
+  "assets": [
+    {
+      "schema": "dervgen.asset_recon_spec.v1",
+      "asset_id": "A01_basic_crewneck_tee",
+      "domain": "apparel",
+      "sub_category": "cotton_tee",
+      "representation": "open_shell_mesh",
+      "topology_policy": "open_surface_allowed",
+      "wearable_slot": "upper_body",
+      "spdx_license": "CC0-1.0",
+      "domain_params": { "min_open_boundary_loops": 2, "max_penetration_mm": 1.0 }
+    },
+    {
+      "schema": "dervgen.asset_recon_spec.v1",
+      "asset_id": "A02_silk_evening_gown",
+      "domain": "apparel",
+      "sub_category": "silk_evening_gown",
+      "representation": "part_assembly_glb",
+      "topology_policy": "open_surface_allowed",
+      "wearable_slot": "full_dress",
+      "spdx_license": "CC0-1.0",
+      "domain_params": { "min_open_boundary_loops": 2, "max_penetration_mm": 1.0 }
+    },
+    {
+      "schema": "dervgen.asset_recon_spec.v1",
+      "asset_id": "A03_biker_leather_jacket_zip",
+      "domain": "apparel",
+      "sub_category": "biker_leather_jacket",
+      "representation": "part_assembly_glb",
+      "topology_policy": "open_surface_allowed",
+      "wearable_slot": "outerwear",
+      "spdx_license": "MIT",
+      "domain_params": {
+        "min_open_boundary_loops": 2,
+        "require_rigid_hardware_separation": true,
+        "max_penetration_mm": 1.0
+      }
+    },
+    {
+      "schema": "dervgen.asset_recon_spec.v1",
+      "asset_id": "A04_sheer_organza_veil",
+      "domain": "apparel",
+      "sub_category": "sheer_organza",
+      "representation": "open_shell_mesh",
+      "topology_policy": "thin_shell",
+      "wearable_slot": "outer_layer",
+      "spdx_license": "Apache-2.0",
+      "domain_params": { "min_open_boundary_loops": 2, "max_penetration_mm": 1.0 }
+    },
+    {
+      "schema": "dervgen.asset_recon_spec.v1",
+      "asset_id": "A05_pleated_mini_skirt",
+      "domain": "apparel",
+      "sub_category": "pleated_mini_skirt",
+      "representation": "open_shell_mesh",
+      "topology_policy": "open_surface_allowed",
+      "wearable_slot": "lower_body",
+      "spdx_license": "CC0-1.0",
+      "domain_params": { "min_open_boundary_loops": 2, "max_penetration_mm": 1.0 }
+    },
+    {
+      "schema": "dervgen.asset_recon_spec.v1",
+      "asset_id": "A06_tailored_wool_blazer",
+      "domain": "apparel",
+      "sub_category": "tailored_blazer",
+      "representation": "part_assembly_glb",
+      "topology_policy": "open_surface_allowed",
+      "wearable_slot": "outerwear",
+      "spdx_license": "CC0-1.0",
+      "domain_params": {
+        "min_open_boundary_loops": 2,
+        "require_rigid_hardware_separation": true,
+        "max_penetration_mm": 1.0
+      }
+    },
+    {
+      "schema": "dervgen.asset_recon_spec.v1",
+      "asset_id": "A07_corset_bodice_buckles",
+      "domain": "apparel",
+      "sub_category": "corset_bodice",
+      "representation": "part_assembly_glb",
+      "topology_policy": "open_surface_allowed",
+      "wearable_slot": "upper_body",
+      "spdx_license": "MIT",
+      "domain_params": {
+        "min_open_boundary_loops": 2,
+        "require_rigid_hardware_separation": true,
+        "max_penetration_mm": 1.0
+      }
+    },
+    {
+      "schema": "dervgen.asset_recon_spec.v1",
+      "asset_id": "A08_trench_coat_belted",
+      "domain": "apparel",
+      "sub_category": "trench_coat",
+      "representation": "part_assembly_glb",
+      "topology_policy": "open_surface_allowed",
+      "wearable_slot": "outerwear",
+      "spdx_license": "CC-BY-4.0",
+      "domain_params": {
+        "min_open_boundary_loops": 2,
+        "require_rigid_hardware_separation": true,
+        "max_penetration_mm": 1.0
+      }
+    }
+  ]
+}

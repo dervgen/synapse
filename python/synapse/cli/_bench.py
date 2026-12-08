@@ -504,6 +504,25 @@ def register_bench_subparsers(
     recon_parser.add_argument("--allow-synthetic-replay", action="store_true", default=False)
     recon_parser.add_argument("--export-traceboard", action="store_true", default=False)
 
+    recon_dom_parser = subparsers.add_parser(
+        "recon-domain",
+        help="Run multi-domain 3D reconstruction benchmark suites (hair/apparel/footwear/jewelry)",
+        parents=parents,
+    )
+    recon_dom_parser.add_argument(
+        "--domain",
+        default="all",
+        help="Comma-separated domains (hair_groom,apparel,footwear,jewelry) or 'all'",
+    )
+    recon_dom_parser.add_argument(
+        "--suites-dir",
+        default=str(Path("benchmarks") / "recon_bench" / "domains"),
+        help="Directory containing *_suite_v1.json domain manifests",
+    )
+    recon_dom_parser.add_argument("--mode", choices=("fast", "full"), default="fast")
+    recon_dom_parser.add_argument("--inject-degradation", action="store_true", default=False)
+    recon_dom_parser.add_argument("--output-dir", default=None)
+
 
 def _cmd_bench_recon(args: argparse.Namespace) -> dict[str, Any]:
     """Run ReconBench-v1 3D reconstruction evaluation & pre/post ablation suite."""
@@ -545,6 +564,61 @@ def _cmd_bench_recon(args: argparse.Namespace) -> dict[str, Any]:
         raise QualityGateError(
             "ReconBench-v1 Hard Gate or Baseline Delta Gate failed.",
             agent_fix_hint="Inspect scorecards and comparisons in output_dir/ablation_summary.json.",
+            details=res,
+        )
+    return res
+
+
+def _cmd_bench_recon_domain(args: argparse.Namespace) -> dict[str, Any]:
+    """Run multi-domain 3D reconstruction benchmark suites (hair/apparel/footwear/jewelry)."""
+    from synapse.bench.domain_recon_bench import run_domain_recon_bench
+    from synapse.errors import ContractValidationError
+
+    suites_dir = Path(
+        str(getattr(args, "suites_dir", Path("benchmarks") / "recon_bench" / "domains"))
+    )
+    domain_map = {
+        "hair_groom": suites_dir / "hair_suite_v1.json",
+        "hair": suites_dir / "hair_suite_v1.json",
+        "apparel": suites_dir / "apparel_suite_v1.json",
+        "footwear": suites_dir / "footwear_suite_v1.json",
+        "jewelry": suites_dir / "jewelry_suite_v1.json",
+    }
+    raw_dom = str(getattr(args, "domain", "all")).strip().lower()
+    if raw_dom == "all":
+        paths = [
+            suites_dir / "hair_suite_v1.json",
+            suites_dir / "apparel_suite_v1.json",
+            suites_dir / "footwear_suite_v1.json",
+            suites_dir / "jewelry_suite_v1.json",
+        ]
+    else:
+        paths = []
+        for token in [t.strip() for t in raw_dom.split(",") if t.strip()]:
+            if token not in domain_map:
+                raise ContractValidationError(
+                    f"Unknown domain filter '{token}'. Expected one of: all, hair_groom, apparel, footwear, jewelry.",
+                    agent_fix_hint="Pass --domain all or a comma-separated subset of hair_groom,apparel,footwear,jewelry.",
+                )
+            paths.append(domain_map[token])
+
+    out_raw = getattr(args, "output_dir", None)
+    res = run_domain_recon_bench(
+        paths,
+        mode=str(getattr(args, "mode", "fast")),
+        inject_degradation=bool(getattr(args, "inject_degradation", False)),
+        output_dir=Path(str(out_raw)) if out_raw else None,
+    )
+    if not getattr(args, "json", False):
+        for s in res["suites"]:
+            print(
+                f"  [{s['domain']}] passed={s['passed']} mean_score={s['mean_domain_score']:.2f} "
+                f"(L0={s['l0_pass_count']}, L1={s['l1_repaired_pass_count']}, L2={s['l2_failed_count']})"
+            )
+    if int(res["exit_code"]) == 40:
+        raise QualityGateError(
+            "One or more domain reconstruction suites failed hard gates.",
+            agent_fix_hint="Inspect suites[].results[].domain_report.failed_gate_ids.",
             details=res,
         )
     return res
@@ -616,6 +690,14 @@ def dispatch_bench(
         parsed.json = json_mode
         return _run_with_json_mode(
             _cmd_bench_recon,
+            parsed,
+            json_mode,
+            trace_ctx,
+        )
+    elif cmd == "recon-domain":
+        parsed.json = json_mode
+        return _run_with_json_mode(
+            _cmd_bench_recon_domain,
             parsed,
             json_mode,
             trace_ctx,

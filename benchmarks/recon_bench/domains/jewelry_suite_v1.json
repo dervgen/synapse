@@ -1,0 +1,136 @@
+{
+  "schema_version": "recon_domain_suite_v1",
+  "suite_id": "jewelry_suite_v1",
+  "domain": "jewelry",
+  "rfc_ref": "SYN-RFC-0073",
+  "assets": [
+    {
+      "schema": "dervgen.asset_recon_spec.v1",
+      "asset_id": "J01_gold_bangle_60mm",
+      "domain": "jewelry",
+      "sub_category": "gold_bangle",
+      "representation": "part_assembly_glb",
+      "topology_policy": "strict",
+      "wearable_slot": "wrist_left",
+      "spdx_license": "CC0-1.0",
+      "domain_params": {
+        "target_inner_diameter_mm": 60.0,
+        "min_expected_genus": 1,
+        "has_precious_metal": true,
+        "has_gemstones": false
+      }
+    },
+    {
+      "schema": "dervgen.asset_recon_spec.v1",
+      "asset_id": "J02_diamond_solitaire_ring",
+      "domain": "jewelry",
+      "sub_category": "diamond_ring",
+      "representation": "part_assembly_glb",
+      "topology_policy": "strict",
+      "wearable_slot": "finger_ring",
+      "spdx_license": "CC0-1.0",
+      "domain_params": {
+        "target_inner_diameter_mm": 17.0,
+        "min_expected_genus": 1,
+        "has_precious_metal": true,
+        "has_gemstones": true
+      }
+    },
+    {
+      "schema": "dervgen.asset_recon_spec.v1",
+      "asset_id": "J03_velvet_diamond_choker",
+      "domain": "jewelry",
+      "sub_category": "choker",
+      "representation": "part_assembly_glb",
+      "topology_policy": "strict",
+      "wearable_slot": "neck",
+      "spdx_license": "MIT",
+      "domain_params": {
+        "target_inner_diameter_mm": 116.0,
+        "min_expected_genus": 1,
+        "has_precious_metal": true,
+        "has_gemstones": true
+      }
+    },
+    {
+      "schema": "dervgen.asset_recon_spec.v1",
+      "asset_id": "J04_chandelier_earring_pair",
+      "domain": "jewelry",
+      "sub_category": "chandelier_earring",
+      "representation": "part_assembly_glb",
+      "topology_policy": "strict",
+      "wearable_slot": "ear_pair",
+      "spdx_license": "Apache-2.0",
+      "domain_params": {
+        "target_inner_diameter_mm": 22.0,
+        "min_expected_genus": 1,
+        "has_precious_metal": true,
+        "has_gemstones": true
+      }
+    },
+    {
+      "schema": "dervgen.asset_recon_spec.v1",
+      "asset_id": "J05_diamond_anklet_82mm",
+      "domain": "jewelry",
+      "sub_category": "anklet",
+      "representation": "part_assembly_glb",
+      "topology_policy": "strict",
+      "wearable_slot": "ankle_right",
+      "spdx_license": "CC0-1.0",
+      "domain_params": {
+        "target_inner_diameter_mm": 82.0,
+        "min_expected_genus": 1,
+        "has_precious_metal": true,
+        "has_gemstones": true
+      }
+    },
+    {
+      "schema": "dervgen.asset_recon_spec.v1",
+      "asset_id": "J06_south_sea_pearl_necklace",
+      "domain": "jewelry",
+      "sub_category": "pearl_necklace",
+      "representation": "part_assembly_glb",
+      "topology_policy": "strict",
+      "wearable_slot": "neck",
+      "spdx_license": "CC0-1.0",
+      "domain_params": {
+        "target_inner_diameter_mm": 124.0,
+        "min_expected_genus": 1,
+        "has_precious_metal": true,
+        "has_gemstones": false
+      }
+    },
+    {
+      "schema": "dervgen.asset_recon_spec.v1",
+      "asset_id": "J07_platinum_hoop_earring",
+      "domain": "jewelry",
+      "sub_category": "hoop_earring",
+      "representation": "part_assembly_glb",
+      "topology_policy": "strict",
+      "wearable_slot": "ear_pair",
+      "spdx_license": "MIT",
+      "domain_params": {
+        "target_inner_diameter_mm": 38.0,
+        "min_expected_genus": 1,
+        "has_precious_metal": true,
+        "has_gemstones": false
+      }
+    },
+    {
+      "schema": "dervgen.asset_recon_spec.v1",
+      "asset_id": "J08_emerald_tennis_bracelet",
+      "domain": "jewelry",
+      "sub_category": "tennis_bracelet",
+      "representation": "part_assembly_glb",
+      "topology_policy": "strict",
+      "wearable_slot": "wrist_right",
+      "spdx_license": "CC-BY-4.0",
+      "domain_params": {
+        "target_inner_diameter_mm": 58.0,
+        "min_expected_genus": 1,
+        "has_precious_metal": true,
+        "has_gemstones": true
+      }
+    }
+  ]
+}
