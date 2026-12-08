@@ -175,8 +175,8 @@ synapse/
 │   │   ├── composable_human.py / judge_solver_hybrid.py / donor_probe_router.py / trellis2.py
 │   │   ├── pipeline.py                  # ReconPipeline 端到端逆向反演串联器
 │   │   └── loop/                        # 可微逆向与主动协同闭环 (Mitsuba 3 + AnalyticUV)
-│   ├── couture/                         # [SYN-RFC-0073 / RFC 0120] 部件感知高定服饰/鞋履/珠宝英雄资产合成与 Fail-Closed 门禁
-│   ├── morph/                           # [RFC 0124 / PLAN-0192] OmniMorph-Forge 多模态参考形态迁移、双椭圆标定、5D 归因与 46 用例基准
+│   ├── couture/                         # [Tier 2] [SYN-RFC-0073 / RFC 0120] 部件感知高定服饰/鞋履/珠宝英雄资产合成与 Fail-Closed 门禁
+│   ├── morph/                           # [Tier 3] [RFC 0124 / PLAN-0192] OmniMorph-Forge 多模态参考形态迁移、双椭圆标定、5D 归因与 46 用例基准
 │   │   ├── schemas.py                   # MorphTargetSpec, OmniDiffReport, DualLevelFreezeSpec 与退出码 0/10/20/30/40/50
 │   │   ├── sanitizer.py                 # ReferenceSanitizer, 双轨 SPDX 检查, 双层冻结编译与冲突仲裁
 │   │   ├── revolve_calibrator.py        # DualEllipseRevolveCalibrator (旋转对称截面偏心/倾角校正与 5 地标)
@@ -185,7 +185,7 @@ synapse/
 │   │   ├── controller.py                # OmniMorphController (5 路由 M1-A..D/M2 状态机与 15m/8轮熔断)
 │   │   ├── benchmarks.py                # Slice-0 双先导切片 (S0-1..6) 与 46 用例黄金基准 (Glassware/Face/Character)
 │   │   └── cli.py                       # `synapse morph` CLI 子命令与 JSON 契约分发
-│   ├── orchestration/                   # [RFC 0116] 云端 HTTP 与 Foundary GPU 商业合规路由编排 (`provider_router.py`)
+│   ├── orchestration/                   # [Tier 1] [RFC 0116] 云端 HTTP 与 Foundary GPU 商业合规路由编排 (`provider_router.py`)
 │   ├── refine/                          # [Tier 2] [RFC 0061] 局部解剖修正与多模型手术刀融合
 │   │   ├── types.py                     # RefinementROI (crop_acescg), FusionMethod, RefinementResult
 │   │   ├── roi_tracker.py               # Kalman 平滑 BBox + 2x3 仿射矩阵 M / M⁻¹

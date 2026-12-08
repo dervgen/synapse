@@ -108,4 +108,4 @@ synapse morph --benchmark --suite all --out /tmp/omnimorph_bench.json --json
 ## §5 诚实边界说明 (`R-GOV-03`)
 
 1. **仓内自测载体 vs 跨仓在线执行**：`synapse.morph` 内置了 `ForgeKitRouteExecutor` 抽象协议与确定性纯进程内执行器 **`SimulatedForgeKitExecutor`** + **`MockFaceJevTransport`**，用于无 GPU `ubuntu24` 确定性验证策略路由、冻结合约、`Slice-0` 与 46 用例门禁；跨仓真实 3D 视口网格变形与 CUDA 路径追踪由 `forgekit` / `caelum-core` / `fulgur` / `anima` 各自实装并经由生态 `IMPL-0124` 集成联调。
-2. **DAG 静态守卫待登记项**：`synapse.morph` 作为 `v7.2.0` 新增子包（与 `couture`、`orchestration` 一并）尚未列入 `tools/import_dag_guard.py` 的 `TIER_MAP`，需在后续工程收口 PR 中完成 Tier 注册（预计 `morph` 归属 Tier 2/3，遵循仅向下依赖约束）。
+2. **DAG 层级注册（已收口）**：`synapse.morph` 在 `tools/import_dag_guard.py` 中已正式登记为 **Tier 3**（Evaluation, training, generation — 仅向下依赖 `bench`、`inspect`、`recon`、`metrics`、`models`、`style`、`errors`、`telemetry`，禁止反向依赖），并通过零周期、零层级违例静态校验。

@@ -10,7 +10,6 @@ Tier-1 production baseline (OQ-0120-06 / R120-04 / X189-07):
 
 from __future__ import annotations
 
-import importlib
 import json
 import math
 import struct
@@ -307,34 +306,33 @@ def extract_word_timings_from_audio(
     ]
     duration_s = len(mono_samples) / float(sample_rate)
 
-    # Attempt real Whisper / faster-whisper word timestamp inference when available.
+    # Attempt real faster-whisper word timestamp inference when available.
     if not transcript_hint.strip():
         if backend == "whisper_g2p_ctc":
-            for mod_name in ("faster_whisper", "whisper"):
-                try:
-                    mod = importlib.import_module(mod_name)
-                except ImportError:
-                    continue
-                if mod_name == "faster_whisper" and hasattr(mod, "WhisperModel"):
-                    model = mod.WhisperModel("large-v3-turbo", device="auto")
-                    segments, _info = model.transcribe(str(audio_path), word_timestamps=True)
-                    extracted: list[WordTiming] = []
-                    for seg in segments:
-                        for w in getattr(seg, "words", None) or []:
-                            rms = _compute_wav_window_rms(mono_samples, sample_rate, w.start, w.end)
-                            extracted.append(
-                                WordTiming(
-                                    word=str(w.word).strip(),
-                                    start_s=float(w.start),
-                                    end_s=float(w.end),
-                                    rms_energy=rms,
-                                )
+            try:
+                import faster_whisper  # type: ignore[import-not-found]
+            except ImportError:
+                faster_whisper = None
+            if faster_whisper is not None and hasattr(faster_whisper, "WhisperModel"):
+                model = faster_whisper.WhisperModel("large-v3-turbo", device="auto")
+                segments, _info = model.transcribe(str(audio_path), word_timestamps=True)
+                extracted: list[WordTiming] = []
+                for seg in segments:
+                    for w in getattr(seg, "words", None) or []:
+                        rms = _compute_wav_window_rms(mono_samples, sample_rate, w.start, w.end)
+                        extracted.append(
+                            WordTiming(
+                                word=str(w.word).strip(),
+                                start_s=float(w.start),
+                                end_s=float(w.end),
+                                rms_energy=rms,
                             )
-                    if extracted:
-                        return extracted, sample_rate
+                        )
+                if extracted:
+                    return extracted, sample_rate
         raise BackendUnavailableError(
-            f"Audio-to-viseme backend {backend!r} unavailable: neither faster_whisper nor whisper "
-            "is installed and no explicit transcript_hint was provided.",
+            f"Audio-to-viseme backend {backend!r} unavailable: faster_whisper "
+            "is not installed and no explicit transcript_hint was provided.",
             agent_fix_hint=(
                 "Install faster-whisper / openai-whisper with large-v3-turbo weights, "
                 "or supply an explicit aligned transcript_hint."

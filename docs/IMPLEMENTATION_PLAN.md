@@ -12,7 +12,7 @@ stale_after: 2027-11-19T00:00:00Z
 - **计划版本**: `v7.2.0`（全量统合 **M1–M73** 基线 + **M74–M87** `ReconBench-v1` / `FaceTexBench-v2` / `MotionBench-v1.1` + 多品类重建 / `SYN-RFC-0074` + `RFC 0116 & 0120` + **`RFC 0124 OmniMorph`** 及 `PR #409–#410`）
 - **修订日期**: 2026-12-08
 - **操作模型标识**: `[gemini4]` / `[gemini3.8]` / `[opus4.6]` / `[gemini4-hydrogen]` / `[gemini4-neon]` / `[gpt-5.2]`
-- **发布状态**: ✅ **`Release v7.2.0`（含 `RFC 0124 OmniMorph`、`PR #404` 多品类重建与后续 `#409–#410` 收口）已合入 `main`**（200+ 测试文件 / 50 套 `Synapse-Bench` + `ReconBench` 24 资产 + `FaceTexBench-v2` 28 例 + `OmniMorph` 46 用例 / 28 个注册 Stage；待收口项：`tools/import_dag_guard.py` 待登记新子包 `couture`/`morph`/`orchestration`）
+- **发布状态**: ✅ **`Release v7.2.0`（含 `RFC 0124 OmniMorph`、`PR #404` 多品类重建与后续 `#409–#410` 收口）已合入 `main`**（200+ 测试文件 / 50 套 `Synapse-Bench` + `ReconBench` 24 资产 + `FaceTexBench-v2` 28 例 + `OmniMorph` 46 用例 / 28 个注册 Stage；`import_dag_guard`、`wire_guard`、`check_doc_links` 全绿）
 - **现行权威总纲与前置历史审计（审计原文已归档至 `docs/archive/audits/`）**:
   - **[ARCHITECTURE.md](../ARCHITECTURE.md)** & **[WIRE_CONTRACTS.md](WIRE_CONTRACTS.md)**（现行活文档 SSOT：五条负向红线、权威目录树、28 个 Stage、三级门禁与 ACEScg $C^1$ 二次双射软肩）
   - **[archive/audits/DESIGN_REVIEW_AND_ALIGNMENT.md](archive/audits/DESIGN_REVIEW_AND_ALIGNMENT.md)**（历史跨文档冲突纠偏 `RV-01~RV-17`，已由根目录 `ARCHITECTURE.md` 吸收替代）
@@ -927,8 +927,8 @@ flowchart LR
 | **多品类 3D 重建 + `SYN-RFC-0074`** | `#404` (`dc98831`) | `recon/domains/`（Generic/Hair/Apparel/Footwear/Jewelry）、4 域套件、`domain_recon_bench.py`、`domain_flywheel.py`、`bench recon-domain`、`recon run-domain`/`list-domains` | [DESIGN_DOMAIN_AWARE_3D_RECONSTRUCTION_PIPELINE](DESIGN_DOMAIN_AWARE_3D_RECONSTRUCTION_PIPELINE.md) · [SYN-RFC-0074](SYN-RFC-0074-HAIR-GROOM-RECONSTRUCTION.md) | ✅ 已合入 |
 | **`RFC 0124 OmniMorph` (`PLAN-0192` + `v7.2.0`)** | `#405`, `#407`, `#408` (`e3c691c`) | **`synapse.morph`**（9 模块）、`synapse morph` CLI、双椭圆旋转轴标定、5D 归因、5 路由控制器、`Slice-0` 6/6 先导切片与 46 用例黄金基准、发版 **`7.2.0`** | [DESIGN_OMNIMORPH_ASSET_MORPHING](DESIGN_OMNIMORPH_ASSET_MORPHING.md) | ✅ 已发版 (`v7.2.0`) |
 
-> **当前静态与实卡待收敛项 (`R-GOV-03`)**：
-> 1. `tools/import_dag_guard.py --check` 当前检出 `couture`、`morph`、`orchestration` 尚未登记进 `TIER_MAP`，且 `recon/viseme_performance.py:315` 含动态导入，需在后续工程 PR 登记并加固；
+> **当前实卡与夜间基准说明 (`R-GOV-03`)**：
+> 1. `tools/import_dag_guard.py --check` 已登记 `orchestration` (Tier 1)、`couture` (Tier 2)、`morph` (Tier 3) 并清除 `recon/viseme_performance.py` 动态导入，静态 DAG 与文档链路检查已全绿收口；
 > 2. `dervgen_serving` `wan4_open` / `vdm_upscaler_8k` / `trellis2_4b` / `hunyuan3d_part` 跨仓重模型实卡捕捉与 `ReconBench` Domain 套件夜跑持续由 Colab 算力窗口承接。
 
 ---
