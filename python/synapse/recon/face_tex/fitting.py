@@ -11,6 +11,7 @@ Implements:
 
 from __future__ import annotations
 
+from pathlib import Path
 from typing import Any, Protocol
 
 import numpy as np
@@ -95,6 +96,42 @@ def _project_points(
     u = camera_k[0, 0] * (pts_cam[:, 0] / z) + camera_k[0, 2]
     v = camera_k[1, 1] * (-pts_cam[:, 1] / z) + camera_k[1, 2]
     return np.stack([u, v], axis=-1), z
+
+
+def _project_points_with_jacobian(
+    pts_3d: np.ndarray,
+    camera_k: np.ndarray,
+    w2c: np.ndarray,
+) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """Project ``(N, 3)`` world points and return exact ``(xy (N,2), z (N,), d(u,v)/dp_w (N,2,3))``.
+
+    Includes exact perspective depth-division terms ``-fx * x_c / z^2`` and
+    ``+fy * y_c / z^2`` so Gauss-Newton Bundle Adjustment converges accurately
+    even under large perspective foreshortening and close portrait cameras.
+    """
+    r = np.asarray(w2c[:3, :3], dtype=np.float64)
+    t = np.asarray(w2c[:3, 3], dtype=np.float64)
+    pts = np.asarray(pts_3d, dtype=np.float64)
+    pts_cam = pts @ r.T + t[None, :]
+    z = np.maximum(pts_cam[:, 2], 1e-4)
+    inv_z = 1.0 / z
+    inv_z2 = inv_z * inv_z
+    fx = float(camera_k[0, 0])
+    fy = float(camera_k[1, 1])
+
+    u = fx * (pts_cam[:, 0] * inv_z) + float(camera_k[0, 2])
+    v = -fy * (pts_cam[:, 1] * inv_z) + float(camera_k[1, 2])
+    proj = np.stack([u, v], axis=-1)
+
+    n = pts.shape[0]
+    j_cam = np.zeros((n, 2, 3), dtype=np.float64)
+    j_cam[:, 0, 0] = fx * inv_z
+    j_cam[:, 0, 2] = -fx * pts_cam[:, 0] * inv_z2
+    j_cam[:, 1, 1] = -fy * inv_z
+    j_cam[:, 1, 2] = fy * pts_cam[:, 1] * inv_z2
+    # Chain rule: d(u,v)/dp_w = d(u,v)/dp_c @ R
+    j_world = np.einsum("nid,dj->nij", j_cam, r)
+    return proj, z, np.asarray(j_world, dtype=np.float64)
 
 
 def _default_intrinsics(height: int, width: int, fov_deg: float = 40.0) -> np.ndarray:
@@ -432,6 +469,326 @@ class LandmarkPcaBaFitter:
         )
 
 
+class GnmNumpyBaFitter:
+    """Pure-CPU commercial multi-frame grouped active-subspace GNM v3.0 BA fitter (PR-GNM03).
+
+    Solves shared GNM identity ``beta_id`` (active ``head_*`` modes only; ``teeth_*`` strictly
+    frozen to 0) and per-frame GNM expression ``psi_t`` (active ``lower_face_region_*``,
+    ``left_eye_region_*``, ``right_eye_region_*``; ``tongue_*`` and ``pupils_*`` strictly frozen
+    to 0) using vectorized exact perspective Jacobians, Huber IRLS robust weighting, and true
+    MAP prior gradient ``-Lambda @ theta``.
+
+    Gauge-freedom lock:
+    - Uncalibrated cameras (``kf.extrinsics_w2c is None``): ``w2c`` absorbs rigid head motion;
+      all GNM joint rotations and ``model_translation`` are locked to ``0.0``.
+    - Calibrated cameras (``kf.extrinsics_w2c is not None``): ``left_eye`` & ``right_eye`` joints
+      and ``model_translation`` stay frozen at ``0.0``; damped ``head`` joint rotation may solve
+      only when enabled.
+    """
+
+    backend_id: str = "gnm_ba"
+    internal_uv_space: CanonicalUVSpace = "gnm_v3"
+    required_models: tuple[str, ...] = ("gnm_v3_head",)
+
+    def __init__(
+        self,
+        *,
+        gnm_weights_path: str | Path | None = None,
+        ba_iters: int = 4,
+        active_id_dims: int = 80,
+        active_expr_dims: int = 64,
+        lambda_id: float = 2.0,
+        lambda_expr: float = 4.0,
+        huber_delta_px: float = 6.0,
+        verify_sha256: bool = True,
+    ) -> None:
+        self._gnm_weights_path = gnm_weights_path
+        self._ba_iters = max(1, int(ba_iters))
+        self._active_id_dims = max(1, int(active_id_dims))
+        self._active_expr_dims = max(1, int(active_expr_dims))
+        self._lambda_id = max(1e-4, float(lambda_id))
+        self._lambda_expr = max(1e-4, float(lambda_expr))
+        self._huber_delta_px = max(0.5, float(huber_delta_px))
+        self._verify_sha256 = bool(verify_sha256)
+
+    @staticmethod
+    def _select_active_identity_indices(
+        identity_names: tuple[str, ...],
+        max_dims: int,
+    ) -> np.ndarray:
+        """Select active ``head_*`` identity modes; freeze ``teeth_*`` and unobservable modes."""
+        head_indices = [i for i, name in enumerate(identity_names) if name.startswith("head_")]
+        if not head_indices:
+            # Synthetic fixture fallback: exclude teeth_ explicitly
+            head_indices = [
+                i for i, name in enumerate(identity_names) if not name.startswith("teeth_")
+            ]
+        return np.asarray(head_indices[: min(max_dims, len(head_indices))], dtype=np.int64)
+
+    @staticmethod
+    def _select_active_expression_indices(
+        expression_names: tuple[str, ...],
+        max_dims: int,
+    ) -> np.ndarray:
+        """Select active facial expression modes; strictly freeze ``tongue_*`` and ``pupils_*``."""
+        lower = [i for i, n in enumerate(expression_names) if n.startswith("lower_face_region_")]
+        left_e = [i for i, n in enumerate(expression_names) if n.startswith("left_eye_region_")]
+        right_e = [i for i, n in enumerate(expression_names) if n.startswith("right_eye_region_")]
+        if lower or left_e or right_e:
+            k_lower = max(1, max_dims // 2) if lower else 0
+            rem = max(0, max_dims - min(k_lower, len(lower)))
+            k_left = min(len(left_e), (rem + 1) // 2)
+            k_right = min(len(right_e), max_dims - min(k_lower, len(lower)) - k_left)
+            selected = [*lower[:k_lower], *left_e[:k_left], *right_e[:k_right]]
+            # Fill remaining budget if any bucket had fewer modes than requested
+            if len(selected) < max_dims:
+                seen = set(selected)
+                for pool in (lower, left_e, right_e):
+                    for idx in pool:
+                        if idx not in seen and len(selected) < max_dims:
+                            selected.append(idx)
+                            seen.add(idx)
+            return np.asarray(sorted(selected), dtype=np.int64)
+        # Fallback for custom/synthetic naming: exclude tongue_ and pupils_
+        allowed = [
+            i
+            for i, n in enumerate(expression_names)
+            if not (n.startswith("tongue_") or n.startswith("pupils_"))
+        ]
+        return np.asarray(allowed[: min(max_dims, len(allowed))], dtype=np.int64)
+
+    @staticmethod
+    def _huber_weights(res_2d: np.ndarray, delta: float) -> np.ndarray:
+        """Compute per-coordinate ``(2*N,)`` Huber IRLS weights from ``(N, 2)`` residuals."""
+        norms = np.hypot(res_2d[:, 0], res_2d[:, 1])
+        w_pt = np.where(norms <= delta, 1.0, delta / np.maximum(norms, 1e-8))
+        return np.repeat(w_pt, 2)
+
+    def fit(
+        self,
+        keyframes: list[FaceKeyframe],
+        config: FaceTexConfig,
+        *,
+        template: CanonicalHeadTemplate | None = None,
+    ) -> FaceFitState:
+        assert_commercial_compliance(
+            self.required_models,
+            commercial_only=config.commercial_only,
+            catalog=FACE_TEX_MODEL_PROFILES,
+        )
+        if not keyframes:
+            raise ContractValidationError("Cannot run GNM 3D head fitting with 0 keyframes.")
+
+        from synapse.recon.face_tex.gnm_model import load_gnm_head_model
+
+        weights_arg = (
+            config.gnm_weights_path
+            if config.gnm_weights_path is not None
+            else self._gnm_weights_path
+        )
+        gnm_model = load_gnm_head_model(weights_arg, verify_sha256=self._verify_sha256)
+        tpl = (
+            template
+            if template is not None and template.uv_space == "gnm_v3"
+            else gnm_model.to_canonical_head_template(apply_cranial_offset=True)
+        )
+        skin_sub = gnm_model.extract_udim_submesh(1001)
+
+        active_id_idx = self._select_active_identity_indices(
+            gnm_model.identity_names, self._active_id_dims
+        )
+        active_exp_idx = self._select_active_expression_indices(
+            gnm_model.expression_names, self._active_expr_dims
+        )
+        k_id_act = int(active_id_idx.size)
+        k_exp_act = int(active_exp_idx.size)
+
+        base_lmk_3d = tpl.evaluate_landmarks()
+        id_lmk_all = tpl.evaluate_basis_at_landmarks(tpl.id_basis)
+        exp_lmk_all = tpl.evaluate_basis_at_landmarks(tpl.expr_basis)
+        id_lmk_act = id_lmk_all[active_id_idx]  # (K_id_act, 68, 3)
+        exp_lmk_act = exp_lmk_all[active_exp_idx]  # (K_exp_act, 68, 3)
+
+        n_frames = len(keyframes)
+        beta_act = np.zeros(k_id_act, dtype=np.float64)
+        psi_act_list = [np.zeros(k_exp_act, dtype=np.float64) for _ in range(n_frames)]
+
+        ks: list[np.ndarray] = []
+        w2cs: list[np.ndarray] = []
+        fixed_cam: list[bool] = []
+        for kf in keyframes:
+            h, w = kf.image_linear.shape[:2]
+            cam_k = (
+                kf.camera_matrix.astype(np.float64)
+                if kf.camera_matrix is not None
+                else _default_intrinsics(h, w)
+            )
+            ks.append(cam_k)
+            if kf.extrinsics_w2c is not None:
+                w2cs.append(kf.extrinsics_w2c.astype(np.float64).copy())
+                fixed_cam.append(True)
+            else:
+                w0 = _init_extrinsics_from_landmarks(
+                    base_lmk_3d,
+                    kf.landmarks_2d.astype(np.float64),
+                    cam_k,
+                    kf.yaw_deg,
+                    kf.pitch_deg,
+                    kf.roll_deg,
+                )
+                w2cs.append(
+                    _refine_pose_gauss_newton(
+                        base_lmk_3d, kf.landmarks_2d.astype(np.float64), cam_k, w0
+                    )
+                )
+                fixed_cam.append(False)
+
+        # Mildly increasing prior weights on higher PCA/blendshape modes
+        prior_id = self._lambda_id * np.linspace(1.0, 2.5, k_id_act, dtype=np.float64)
+        prior_exp = self._lambda_expr * np.linspace(1.0, 2.5, k_exp_act, dtype=np.float64)
+
+        for _ in range(self._ba_iters):
+            # Step 1: Shared active identity update with exact Jacobian + prior gradient -Lambda*beta
+            if k_id_act > 0:
+                h_id = np.diag(prior_id)
+                g_id = -(prior_id * beta_act)
+                for fi, kf in enumerate(keyframes):
+                    pts_cur = (
+                        base_lmk_3d
+                        + np.tensordot(beta_act, id_lmk_act, axes=([0], [0]))
+                        + (
+                            np.tensordot(psi_act_list[fi], exp_lmk_act, axes=([0], [0]))
+                            if k_exp_act > 0
+                            else 0.0
+                        )
+                    )
+                    proj, _, j_world = _project_points_with_jacobian(pts_cur, ks[fi], w2cs[fi])
+                    res_2d = kf.landmarks_2d.astype(np.float64) - proj
+                    w_huber = self._huber_weights(res_2d, self._huber_delta_px)
+                    res = res_2d.ravel()
+                    jac_id = np.einsum("nid,knd->nik", j_world, id_lmk_act).reshape(
+                        res.size, k_id_act
+                    )
+                    w_jac = jac_id * w_huber[:, None]
+                    h_id += jac_id.T @ w_jac
+                    g_id += w_jac.T @ res
+                delta_id = np.linalg.solve(h_id, g_id)
+                beta_act = np.clip(beta_act + 0.75 * delta_id, -3.5, 3.5)
+
+            # Step 2: Per-frame active expression update with exact Jacobian + prior gradient
+            if k_exp_act > 0:
+                id_offset = (
+                    np.tensordot(beta_act, id_lmk_act, axes=([0], [0])) if k_id_act > 0 else 0.0
+                )
+                for fi, kf in enumerate(keyframes):
+                    pts_cur = (
+                        base_lmk_3d
+                        + id_offset
+                        + np.tensordot(psi_act_list[fi], exp_lmk_act, axes=([0], [0]))
+                    )
+                    proj, _, j_world = _project_points_with_jacobian(pts_cur, ks[fi], w2cs[fi])
+                    res_2d = kf.landmarks_2d.astype(np.float64) - proj
+                    w_huber = self._huber_weights(res_2d, self._huber_delta_px)
+                    res = res_2d.ravel()
+                    jac_exp = np.einsum("nid,knd->nik", j_world, exp_lmk_act).reshape(
+                        res.size, k_exp_act
+                    )
+                    w_jac = jac_exp * w_huber[:, None]
+                    h_exp = jac_exp.T @ w_jac + np.diag(prior_exp)
+                    g_exp = w_jac.T @ res - (prior_exp * psi_act_list[fi])
+                    delta_exp = np.linalg.solve(h_exp, g_exp)
+                    psi_act_list[fi] = np.clip(psi_act_list[fi] + 0.75 * delta_exp, -2.5, 2.5)
+
+            # Video temporal smoothing on active expression trajectory
+            if config.modality == "video" and n_frames >= 3 and k_exp_act > 0:
+                smoothed = [psi_act_list[0].copy()]
+                for fi in range(1, n_frames - 1):
+                    smoothed.append(
+                        0.2 * psi_act_list[fi - 1]
+                        + 0.6 * psi_act_list[fi]
+                        + 0.2 * psi_act_list[fi + 1]
+                    )
+                smoothed.append(psi_act_list[-1].copy())
+                psi_act_list = smoothed
+
+            # Step 3: Re-refine uncalibrated camera poses (gauge-locked: joints stay 0)
+            for fi, kf in enumerate(keyframes):
+                if not fixed_cam[fi]:
+                    pts_cur = (
+                        base_lmk_3d
+                        + (
+                            np.tensordot(beta_act, id_lmk_act, axes=([0], [0]))
+                            if k_id_act > 0
+                            else 0.0
+                        )
+                        + (
+                            np.tensordot(psi_act_list[fi], exp_lmk_act, axes=([0], [0]))
+                            if k_exp_act > 0
+                            else 0.0
+                        )
+                    )
+                    w2cs[fi] = _refine_pose_gauss_newton(
+                        pts_cur, kf.landmarks_2d.astype(np.float64), ks[fi], w2cs[fi], iters=4
+                    )
+
+        # Scatter active coefficients back into full GNM vectors (frozen groups strictly 0.0)
+        beta_full = np.zeros(gnm_model.identity_dim, dtype=np.float32)
+        if k_id_act > 0:
+            beta_full[active_id_idx] = beta_act.astype(np.float32)
+
+        frame_fits: list[FaceFrameFit] = []
+        reproj_errs: list[float] = []
+        r_idx = skin_sub.render_to_gnm_vertex
+        zero_joints = np.zeros((gnm_model.num_joints, 3), dtype=np.float32)
+        zero_trans = np.zeros((3,), dtype=np.float32)
+
+        for fi, kf in enumerate(keyframes):
+            psi_full = np.zeros(gnm_model.expression_dim, dtype=np.float32)
+            if k_exp_act > 0:
+                psi_full[active_exp_idx] = psi_act_list[fi].astype(np.float32)
+            full_v = gnm_model.forward(
+                identity=beta_full,
+                expression=psi_full,
+                joint_rotations=zero_joints,
+                translation=zero_trans,
+                apply_cranial_offset=True,
+            )
+            posed_v = np.ascontiguousarray(full_v[r_idx], dtype=np.float32)
+            vn, _, _ = compute_vertex_tangent_frame(posed_v, tpl.faces, tpl.uvs)
+            proj_lmk, _ = _project_points(tpl.evaluate_landmarks(posed_v), ks[fi], w2cs[fi])
+            err_px = float(
+                np.mean(np.linalg.norm(proj_lmk - kf.landmarks_2d.astype(np.float64), axis=-1))
+            )
+            reproj_errs.append(err_px)
+            sh2 = _estimate_frame_sh2(
+                kf.image_linear, kf.clean_skin_mask, posed_v, vn, ks[fi], w2cs[fi]
+            )
+            frame_fits.append(
+                FaceFrameFit(
+                    frame_index=kf.frame_index,
+                    posed_vertices=posed_v,
+                    vertex_normals=vn,
+                    camera_k=ks[fi].astype(np.float32),
+                    extrinsics_w2c=w2cs[fi].astype(np.float32),
+                    expression_coeffs=psi_full,
+                    sh2_coeffs=sh2,
+                    reproj_err_px=err_px,
+                    joint_rotations=zero_joints.copy(),
+                    model_translation=zero_trans.copy(),
+                )
+            )
+
+        return FaceFitState(
+            backend_id=self.backend_id,
+            internal_uv_space=self.internal_uv_space,
+            identity_coeffs=beta_full,
+            faces=tpl.faces.copy(),
+            uvs=tpl.uvs.copy(),
+            frame_fits=frame_fits,
+            mean_reproj_err_px=float(np.mean(reproj_errs)) if reproj_errs else 0.0,
+        )
+
+
 class ServingFaceFitter:
     """GPU SOTA head-fitting adapter (``mediapipe_ba``, ``mica_smirk``, ``vhap_flame``) (PR-FT06).
 
@@ -563,11 +920,14 @@ def create_face_fitting_backend(
     backend_id: str,
     *,
     serving_client: Any = None,
+    gnm_weights_path: str | Path | None = None,
 ) -> FaceFittingBackend:
     """Factory creating a registered 3D head-fitting backend by ID."""
     key = backend_id.strip().lower()
     if key == "landmark_pca_ba":
         return LandmarkPcaBaFitter()
+    if key == "gnm_ba":
+        return GnmNumpyBaFitter(gnm_weights_path=gnm_weights_path)
     if key == "mediapipe_ba":
         return ServingFaceFitter(
             "mediapipe_ba",
@@ -591,7 +951,7 @@ def create_face_fitting_backend(
         )
     raise ContractValidationError(
         f"Unknown face fitting backend: {backend_id!r}",
-        agent_fix_hint="Choose one of: landmark_pca_ba, mediapipe_ba, mica_smirk, vhap_flame.",
+        agent_fix_hint="Choose one of: landmark_pca_ba, gnm_ba, mediapipe_ba, mica_smirk, vhap_flame.",
     )
 
 
@@ -602,11 +962,19 @@ def select_fitting_backend_for_config(
 ) -> FaceFittingBackend:
     """Resolve the canonical fitting backend for a given ``FaceTexConfig`` recipe & modality."""
     if config.fitting_backend is not None:
-        return create_face_fitting_backend(config.fitting_backend, serving_client=serving_client)
+        return create_face_fitting_backend(
+            config.fitting_backend,
+            serving_client=serving_client,
+            gnm_weights_path=config.gnm_weights_path,
+        )
     spec = FACE_TEX_RECIPE_SPECS[config.recipe]
     bid = (
         spec.default_fitter_single
         if config.modality == "single_image"
         else spec.default_fitter_multiview
     )
-    return create_face_fitting_backend(bid, serving_client=serving_client)
+    return create_face_fitting_backend(
+        bid,
+        serving_client=serving_client,
+        gnm_weights_path=config.gnm_weights_path,
+    )

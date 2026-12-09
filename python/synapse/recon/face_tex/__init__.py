@@ -14,6 +14,7 @@ from synapse.recon.face_tex.delight_pbr import (
 )
 from synapse.recon.face_tex.fitting import (
     FaceFittingBackend,
+    GnmNumpyBaFitter,
     LandmarkPcaBaFitter,
     ServingFaceFitter,
     create_face_fitting_backend,
@@ -86,11 +87,14 @@ from synapse.recon.face_tex.topology import (
     transfer_tangent_normal_map,
 )
 from synapse.recon.face_tex.uv_bake import (
+    StaticUVRasterCache,
     UVBakeResult,
     bake_multiview_facial_uv,
+    build_static_uv_raster_cache,
     fuse_multiview_uv_laplacian,
     hard_stitch_multiview_uv,
     project_frame_to_uv,
+    sample_cached_uv_geometry,
     super_resolve_video_uv,
 )
 
@@ -130,11 +134,13 @@ __all__ = [
     "FacialPBRPack",
     "FrameHint",
     "GnmHeadModel",
+    "GnmNumpyBaFitter",
     "GnmUdimSubmesh",
     "LandmarkPcaBaFitter",
     "NormalConvention",
     "ServingFaceFitter",
     "ServingFaceParser",
+    "StaticUVRasterCache",
     "UVBakeResult",
     "UVTransferLUT",
     "WrinkleSource",
@@ -145,6 +151,7 @@ __all__ = [
     "build_canonical_head_template",
     "build_clean_skin_mask",
     "build_prior_dynamic_wrinkles",
+    "build_static_uv_raster_cache",
     "build_uv_transfer_lut",
     "complete_occluded_uv_classical",
     "compute_laplacian_sharpness",
@@ -163,6 +170,7 @@ __all__ = [
     "project_frame_to_uv",
     "resolve_gnm_weights_path",
     "run_delight_and_pbr_stage",
+    "sample_cached_uv_geometry",
     "select_fitting_backend_for_config",
     "super_resolve_video_uv",
     "transfer_facial_pbr_pack",
