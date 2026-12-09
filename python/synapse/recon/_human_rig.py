@@ -9,7 +9,11 @@ from typing import Any
 import numpy as np
 
 from synapse.errors import ContractValidationError
-from synapse.mocap.rig_spec import ARKIT52_BLENDSHAPE_NAMES, HUMANOID_SKELETON_SPEC
+from synapse.mocap.rig_spec import (
+    ARKIT52_BLENDSHAPE_NAMES,
+    CINEMA_FULL_BODY_SKELETON_SPEC,
+    HUMANOID_SKELETON_SPEC,
+)
 from synapse.mocap.types import MocapKinematics
 
 # 15-class HumanApparelParser taxonomy -> WearableSlot mapping (DESIGN-0093-01 §2.1)
@@ -51,6 +55,10 @@ WEARABLE_SLOT_DEFAULTS: dict[str, tuple[int, str, int, float]] = {
     "earring_l": (58, "bone_socket", 9, 1.0),
     "earring_r": (58, "bone_socket", 9, 1.0),
     "ring": (58, "bone_socket", 9, 1.5),
+    "headwear": (45, "bone_socket", 5, 2.0),
+    "eyewear": (52, "bone_socket", 14, 0.5),
+    "contact_lens_left": (8, "bone_socket", 14, 0.15),
+    "contact_lens_right": (8, "bone_socket", 14, 0.15),
     "custom": (255, "skinned_shared", 0, 1.0),
 }
 
@@ -95,6 +103,14 @@ def build_default_humanoid_skeleton() -> list[dict[str, Any]]:
     return [
         {"name": name, "parent_index": parent, "position": list(pos)}
         for name, parent, pos in HUMANOID_SKELETON_SPEC
+    ]
+
+
+def build_cinema_full_body_skeleton() -> list[dict[str, Any]]:
+    """Return the 103-joint RFC 0129 cinema full-body bind hierarchy (eyelids, tongue, 5 toes)."""
+    return [
+        {"name": name, "parent_index": parent, "position": list(pos)}
+        for name, parent, pos in CINEMA_FULL_BODY_SKELETON_SPEC
     ]
 
 

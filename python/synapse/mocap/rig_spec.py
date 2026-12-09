@@ -74,7 +74,59 @@ HUMANOID_SKELETON_SPEC: tuple[tuple[str, int, tuple[float, float, float]], ...] 
     ("toe_end_r", 63, (0.0, 0.0, 0.03)),  # 64
 )
 
+# RFC 0129 Cinema Full-Body Skeleton Spec (103 bones): preserves 65-bone HUMANOID_SKELETON_SPEC
+# indices 0..64 verbatim and appends eyelids (4), tongue_01..04 (4), and bilateral 5-toe chains (30).
+_CINEMA_EXTENSION_BONES: tuple[tuple[str, int, tuple[float, float, float]], ...] = (
+    # Eyelids (parent: head=5)
+    ("eyelid_upper_l", 5, (0.03, 0.092, 0.078)),  # 65
+    ("eyelid_upper_r", 5, (-0.03, 0.092, 0.078)),  # 66
+    ("eyelid_lower_l", 5, (0.03, 0.068, 0.078)),  # 67
+    ("eyelid_lower_r", 5, (-0.03, 0.068, 0.078)),  # 68
+    # Tongue chain (parent: jaw=6)
+    ("tongue_01", 6, (0.0, 0.01, 0.025)),  # 69
+    ("tongue_02", 69, (0.0, 0.0, 0.018)),  # 70
+    ("tongue_03", 70, (0.0, 0.0, 0.016)),  # 71
+    ("tongue_04", 71, (0.0, 0.0, 0.012)),  # 72
+    # Left 5-toe chains (parent: ball_l=54)
+    ("toe_hallux_01_l", 54, (-0.022, 0.0, 0.035)),  # 73
+    ("toe_hallux_02_l", 73, (0.0, 0.0, 0.022)),  # 74
+    ("toe_hallux_03_l", 74, (0.0, 0.0, 0.018)),  # 75
+    ("toe_index_01_l", 54, (-0.008, 0.0, 0.038)),  # 76
+    ("toe_index_02_l", 76, (0.0, 0.0, 0.020)),  # 77
+    ("toe_index_03_l", 77, (0.0, 0.0, 0.015)),  # 78
+    ("toe_middle_01_l", 54, (0.004, 0.0, 0.036)),  # 79
+    ("toe_middle_02_l", 79, (0.0, 0.0, 0.018)),  # 80
+    ("toe_middle_03_l", 80, (0.0, 0.0, 0.014)),  # 81
+    ("toe_ring_01_l", 54, (0.015, 0.0, 0.033)),  # 82
+    ("toe_ring_02_l", 82, (0.0, 0.0, 0.016)),  # 83
+    ("toe_ring_03_l", 83, (0.0, 0.0, 0.012)),  # 84
+    ("toe_pinky_01_l", 54, (0.025, 0.0, 0.028)),  # 85
+    ("toe_pinky_02_l", 85, (0.0, 0.0, 0.014)),  # 86
+    ("toe_pinky_03_l", 86, (0.0, 0.0, 0.010)),  # 87
+    # Right 5-toe chains (parent: ball_r=62)
+    ("toe_hallux_01_r", 62, (0.022, 0.0, 0.035)),  # 88
+    ("toe_hallux_02_r", 88, (0.0, 0.0, 0.022)),  # 89
+    ("toe_hallux_03_r", 89, (0.0, 0.0, 0.018)),  # 90
+    ("toe_index_01_r", 62, (0.008, 0.0, 0.038)),  # 91
+    ("toe_index_02_r", 91, (0.0, 0.0, 0.020)),  # 92
+    ("toe_index_03_r", 92, (0.0, 0.0, 0.015)),  # 93
+    ("toe_middle_01_r", 62, (-0.004, 0.0, 0.036)),  # 94
+    ("toe_middle_02_r", 94, (0.0, 0.0, 0.018)),  # 95
+    ("toe_middle_03_r", 95, (0.0, 0.0, 0.014)),  # 96
+    ("toe_ring_01_r", 62, (-0.015, 0.0, 0.033)),  # 97
+    ("toe_ring_02_r", 97, (0.0, 0.0, 0.016)),  # 98
+    ("toe_ring_03_r", 98, (0.0, 0.0, 0.012)),  # 99
+    ("toe_pinky_01_r", 62, (-0.025, 0.0, 0.028)),  # 100
+    ("toe_pinky_02_r", 100, (0.0, 0.0, 0.014)),  # 101
+    ("toe_pinky_03_r", 101, (0.0, 0.0, 0.010)),  # 102
+)
+
+CINEMA_FULL_BODY_SKELETON_SPEC: tuple[tuple[str, int, tuple[float, float, float]], ...] = (
+    HUMANOID_SKELETON_SPEC + _CINEMA_EXTENSION_BONES
+)
+
 __all__ = [
     "ARKIT52_BLENDSHAPE_NAMES",
+    "CINEMA_FULL_BODY_SKELETON_SPEC",
     "HUMANOID_SKELETON_SPEC",
 ]

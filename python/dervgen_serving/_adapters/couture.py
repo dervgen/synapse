@@ -644,23 +644,11 @@ class MotionExtractAdapter(BaseServingAdapter):
                 allow_mock=False,
             ),
         )
-        return {
-            "fps": float(res.kinematics.fps),
-            "frame_count": int(res.kinematics.frame_count),
-            "joint_names": list(res.kinematics.joint_names),
-            "skeleton_convention": res.kinematics.skeleton_convention,
-            "weights_loaded": True,
-            "is_mock": False,
-        }
+        from dervgen_serving._adapter_helpers import format_motion_extract_output
+
+        return format_motion_extract_output(res.kinematics)
 
     def _infer_synthetic(self, inputs: dict[str, Any], params: dict[str, Any]) -> dict[str, Any]:
-        fps = float(params.get("fps", 60.0))
-        frames = int(params.get("frame_count", 60))
-        return {
-            "fps": fps,
-            "frame_count": frames,
-            "joint_names": ["pelvis", "l_foot", "r_foot"],
-            "skeleton_convention": "smplx_65",
-            "weights_loaded": False,
-            "is_mock": True,
-        }
+        from dervgen_serving._adapter_helpers import format_motion_extract_synthetic
+
+        return format_motion_extract_synthetic(params)

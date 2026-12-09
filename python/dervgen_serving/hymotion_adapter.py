@@ -104,6 +104,7 @@ class _BaseHyMotionAdapter(Rfc0116ServingAdapter):
     """Shared stateless Text-to-Motion serving adapter with dual-plane NEG-HM01 firewall."""
 
     commercial_allowed: bool = False
+    license_id: str = "Tencent-HY-Motion-1.0-Community"
     enforce_commercial_firewall: bool = True
     required_state_dict_keys = ("dit.blocks.0.attn.qkv.weight", "final_layer.linear.weight")
     variant_name: str = "full"
