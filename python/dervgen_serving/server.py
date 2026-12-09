@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import hmac
+import importlib
 import importlib.metadata
 import json
 import logging
@@ -15,6 +16,7 @@ import urllib.error
 import urllib.parse
 import uuid
 from collections import OrderedDict
+from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -30,6 +32,7 @@ from dervgen_serving.adapters import (
 )
 from dervgen_serving.cas import resolve_cas_dir
 from dervgen_serving.clip_embedding import (
+    EMBEDDING_VRAM_GB,
     CatalogEmbeddingService,
     EmbeddingWeightsUnavailableError,
     UnsafeMediaRequestError,
@@ -116,6 +119,18 @@ def _validate_adapter_commercial_policy(service_name: str, adapter: Any) -> None
             f"ERR_ADAPTER_COMMERCIAL_POLICY_MISSING: serving adapter '{service_name}' "
             f"({type(adapter).__name__}) must provide a callable 'assert_commercial_policy(params)'."
         )
+
+
+def _probe_cuda_allocated_gb() -> float:
+    """Return currently allocated CUDA VRAM in GiB for fragmentation watchdog probes."""
+    try:
+        torch_mod = importlib.import_module("torch")
+
+        if torch_mod.cuda.is_available():
+            return float(torch_mod.cuda.memory_allocated()) / float(1024**3)
+    except Exception:
+        pass
+    return 0.0
 
 
 class _ValidatedAdapterRegistry(dict[str, BaseServingAdapter]):
@@ -214,6 +229,7 @@ class ServingEngine:
             self.vram_manager = VRAMBudgetManager(
                 max_vram_gb=budget_gb,
                 on_evict=self._evict_adapter_handle,
+                allocated_vram_probe=_probe_cuda_allocated_gb,
             )
         self._executor = ThreadPoolExecutor(
             max_workers=max(1, max_workers),
@@ -234,10 +250,28 @@ class ServingEngine:
         self.adapters[key] = adapter
 
     def _evict_adapter_handle(self, service_name: str) -> None:
-        """Release resident adapter weight handle when LRU-evicted from VRAMBudgetManager."""
+        """Release resident adapter or embedding runtime handle when LRU-evicted from VRAMBudgetManager."""
+        if service_name in ("clip_embed", "dinov2_embed"):
+            self.embedding_service.evict_runtime(service_name)
         adapter = self.adapters.get(service_name)
-        if adapter is not None and hasattr(adapter, "_model_handle"):
-            adapter._model_handle = None
+        if adapter is not None:
+            if hasattr(adapter, "release_model_handle"):
+                adapter.release_model_handle()
+            elif hasattr(adapter, "_model_handle"):
+                adapter._model_handle = None
+
+    def execute_embedding(
+        self,
+        slot_id: str,
+        fn: Callable[[], dict[str, Any]],
+    ) -> dict[str, Any]:
+        """Run a CatalogEmbeddingService call under VRAMBudgetManager accounting & LRU eviction."""
+        req_gb = float(EMBEDDING_VRAM_GB.get(slot_id, 1.5))
+        self.vram_manager.acquire_model(slot_id, req_gb, allow_offload=True)
+        try:
+            return fn()
+        finally:
+            self.vram_manager.release_model(slot_id)
 
     def _vram_requirement_for(
         self,
@@ -273,6 +307,7 @@ class ServingEngine:
                 }
             entry["runtime_ready"] = bool(adapter.runtime_ready())
             entry["weights_ready"] = bool(adapter.weights_ready())
+            entry["runtime_tier"] = str(getattr(adapter, "runtime_tier", "production_ready"))
             models.append(entry)
         return {
             "status": "ok",
@@ -865,21 +900,41 @@ class _ServingRequestHandler(BaseHTTPRequestHandler):
             if cb_url:
                 validate_outbound_url(cb_url, purpose="callback")
             if path.endswith("/encode-text"):
-                result = embed_svc.encode_text(str(body.get("text", "")))
+                result = self.server.engine.execute_embedding(
+                    "clip_embed",
+                    lambda: embed_svc.encode_text(str(body.get("text", ""))),
+                )
             elif path.endswith("/encode-image"):
                 raw_imgs = (
                     multipart_images
                     if multipart_images is not None
                     else collect_image_payloads(body)
                 )
-                result = embed_svc.encode_images_clip(raw_imgs)
+                result = self.server.engine.execute_embedding(
+                    "clip_embed",
+                    lambda: embed_svc.encode_images_clip(raw_imgs),
+                )
             else:
                 raw_imgs = (
                     multipart_images
                     if multipart_images is not None
                     else collect_image_payloads(body)
                 )
-                result = embed_svc.encode_multiview_dinov2(raw_imgs)
+                result = self.server.engine.execute_embedding(
+                    "dinov2_embed",
+                    lambda: embed_svc.encode_multiview_dinov2(raw_imgs),
+                )
+        except InsufficientVramError as exc:
+            self._send_json(
+                int(HTTPStatus.SERVICE_UNAVAILABLE),
+                {
+                    "status": "error",
+                    "error_code": "ERR_INSUFFICIENT_VRAM",
+                    "exit_code": 30,
+                    "error_message": str(exc),
+                },
+            )
+            return
         except EmbeddingWeightsUnavailableError as exc:
             self._send_json(
                 int(HTTPStatus.SERVICE_UNAVAILABLE),
@@ -1050,8 +1105,10 @@ def _parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     )
     parser.add_argument(
         "--service",
+        "--model",
+        dest="service",
         default=os.environ.get("SERVICE_NAME", ""),
-        help="Optional single service to host (default: all registered services).",
+        help="Optional single service/model to host (default: all registered services).",
     )
     parser.add_argument(
         "--host",

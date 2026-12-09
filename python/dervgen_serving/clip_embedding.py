@@ -35,6 +35,10 @@ from dervgen_serving.cas import compute_sha256
 
 CLIP_EMBEDDING_DIM = 512
 DINOV2_EMBEDDING_DIM = 768
+EMBEDDING_VRAM_GB: dict[str, float] = {
+    "clip_embed": 1.5,
+    "dinov2_embed": 1.5,
+}
 CLIP_MODEL_ID = "clip-vit-base-patch32"
 DINOV2_MODEL_ID = "dinov2-vitb14"
 LEGACY_EMBEDDING_MODEL_ALIASES: dict[str, str] = {
@@ -932,6 +936,15 @@ class CatalogEmbeddingService:
     _dinov2_cache: tuple[tuple[Any, ...], Dinov2EncoderRuntime] | None = field(
         default=None, init=False, repr=False
     )
+
+    def evict_runtime(self, which: str = "all") -> None:
+        """Release cached CLIP/DINOv2 encoder runtimes when evicted by VRAMBudgetManager."""
+        key = which.strip().lower()
+        with self._lock:
+            if key in ("clip", "clip_embed", "all"):
+                self._clip_cache = None
+            if key in ("dinov2", "dinov2_embed", "all"):
+                self._dinov2_cache = None
 
     def _get_clip_runtime(self) -> ClipEncoderRuntime:
         model_dir, candidates, sums_bytes, fingerprint = _resolve_model_dir_and_manifest(

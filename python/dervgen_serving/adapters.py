@@ -137,6 +137,27 @@ def _unit_sphere_template(
     return vertices, faces, uvs
 
 
+ADAPTER_RUNTIME_TIERS: dict[str, str] = {
+    "sam2": "production_ready",
+    "face_landmark_ba": "production_ready",
+    "dinov2_embed": "production_ready",
+    "arcface_r100": "production_ready",
+    "trellis": "experimental_worker_only",
+    "gvhmr": "experimental_worker_only",
+    "couture_synth": "experimental_worker_only",
+    "motion_extract": "experimental_worker_only",
+    "human_parsing": "synthetic_harness",
+    "wham": "synthetic_harness",
+    "unirig": "synthetic_harness",
+    "hamer": "synthetic_harness",
+    "smirk": "synthetic_harness",
+    "multi_hmr": "synthetic_harness",
+    "buddi": "synthetic_harness",
+    "mv_adapter": "synthetic_harness",
+    "decloth": "synthetic_harness",
+}
+
+
 class BaseServingAdapter(ABC):
     """Base adapter managing CAS resolution, commercial policy, and fail-closed runtime guards."""
 
@@ -146,6 +167,11 @@ class BaseServingAdapter(ABC):
     enforce_commercial_firewall: bool = False
     commercial_safe_alternative: str = ""
     requires_torch: bool = True
+    runtime_tier: str = "production_ready"
+
+    def release_model_handle(self) -> None:
+        """Release resident GPU/CPU weight handle when evicted from VRAMBudgetManager."""
+        self._model_handle = None
 
     def __init__(
         self,
@@ -167,6 +193,11 @@ class BaseServingAdapter(ABC):
         )
         self._runner = runner
         self._model_handle: Any = None
+        if (
+            self.meta.service_name in ADAPTER_RUNTIME_TIERS
+            and type(self).runtime_tier == "production_ready"
+        ):
+            self.runtime_tier = ADAPTER_RUNTIME_TIERS[self.meta.service_name]
         if not self.commercial_allowed:
             self.enforce_commercial_firewall = True
 

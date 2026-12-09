@@ -823,20 +823,118 @@ def _dispatch_instantmesh_package(
             torch.cuda.empty_cache()
 
 
+def _dispatch_mediapipe_package(
+    mod: Any,
+    pipeline_cls: Any,
+    spec: ReconModelRunnerSpec,
+    model_dir: Path,
+    inputs: dict[str, Any],
+    params: dict[str, Any],
+) -> dict[str, Any]:
+    """Invoke MediaPipe Tasks FaceLandmarker via ``create_from_options`` (never ``.from_pretrained``)."""
+    task_file = next(
+        (
+            cand
+            for cand in (
+                model_dir / "face_landmarker.task",
+                *sorted(model_dir.rglob("*.task")),
+            )
+            if cand.is_file()
+        ),
+        None,
+    )
+    if task_file is None:
+        raise ModelWeightsInvalidError(
+            f"{ModelWeightsInvalidError.error_code}: MediaPipe .task model asset missing under "
+            f"{model_dir} for '{spec.model_id}'"
+        )
+
+    mp_mod = importlib.import_module("mediapipe")
+    tasks_python = importlib.import_module("mediapipe.tasks.python")
+    base_options_cls = getattr(tasks_python, "BaseOptions", None) or getattr(
+        mod, "BaseOptions", None
+    )
+    options_cls = getattr(mod, "FaceLandmarkerOptions", None)
+    if base_options_cls is None or options_cls is None:
+        raise Real3DRuntimeUnavailableError(
+            f"{Real3DRuntimeUnavailableError.error_code}: mediapipe FaceLandmarkerOptions/BaseOptions unavailable"
+        )
+
+    options = options_cls(
+        base_options=base_options_cls(model_asset_path=str(task_file)),
+        output_face_blendshapes=bool(params.get("output_face_blendshapes", True)),
+        output_facial_transformation_matrixes=bool(
+            params.get("output_facial_transformation_matrixes", True)
+        ),
+        num_faces=int(params.get("num_faces", 1)),
+    )
+    landmarker = pipeline_cls.create_from_options(options)
+    try:
+        raw_img = inputs.get("image")
+        if raw_img is None:
+            raw_img = inputs.get("images")
+        if raw_img is None:
+            raw_img = inputs.get("frames")
+        if raw_img is None:
+            rgb_u8 = np.full((64, 64, 3), 128, dtype=np.uint8)
+        else:
+            arr = decode_ndarray(raw_img) if isinstance(raw_img, dict) else np.asarray(raw_img)
+            if arr.ndim == 4:
+                arr = arr[0]
+            if arr.ndim == 2:
+                arr = np.repeat(arr[..., None], 3, axis=-1)
+            arr_f = arr.astype(np.float32, copy=False)
+            if float(arr_f.max(initial=0.0)) <= 1.5:
+                arr_f = arr_f * 255.0
+            rgb_u8 = np.ascontiguousarray(np.clip(arr_f[..., :3], 0.0, 255.0).astype(np.uint8))
+
+        mp_image = mp_mod.Image(image_format=mp_mod.ImageFormat.SRGB, data=rgb_u8)
+        detection = landmarker.detect(mp_image)
+        face_lms = getattr(detection, "face_landmarks", None) or []
+        if not face_lms:
+            raise Real3DRuntimeUnavailableError(
+                f"{Real3DRuntimeUnavailableError.error_code}: MediaPipe FaceLandmarker detected 0 faces"
+            )
+        pts = np.asarray(
+            [(float(lm.x), float(lm.y), float(getattr(lm, "z", 0.0))) for lm in face_lms[0]],
+            dtype=np.float32,
+        )
+        h_img, w_img = int(rgb_u8.shape[0]), int(rgb_u8.shape[1])
+        pts_2d = np.stack([pts[:, 0] * w_img, pts[:, 1] * h_img], axis=-1).astype(np.float32)
+        blendshape_list = getattr(detection, "face_blendshapes", None) or []
+        expr_scores = (
+            {str(cat.category_name): float(cat.score) for cat in blendshape_list[0]}
+            if blendshape_list
+            else {}
+        )
+        identity_coeffs = np.zeros((100,), dtype=np.float32)
+        identity_coeffs[: min(100, pts.shape[0])] = pts[: min(100, pts.shape[0]), 2]
+        return {
+            "landmarks_2d": encode_ndarray(pts_2d),
+            "landmarks_3d": encode_ndarray(pts),
+            "identity_coeffs": encode_ndarray(identity_coeffs),
+            "frame_fits": [
+                {
+                    "frame_index": 0,
+                    "num_landmarks": int(pts.shape[0]),
+                    "blendshapes": expr_scores,
+                }
+            ],
+            "inference_backend": "mediapipe_face_landmarker",
+        }
+    finally:
+        if hasattr(landmarker, "close"):
+            landmarker.close()
+
+
 def _invoke_native_3d_package(
     spec: ReconModelRunnerSpec,
     model_dir: Path,
     inputs: dict[str, Any],
     params: dict[str, Any],
 ) -> dict[str, Any]:
-    """Invoke a real installed native Python package (TRELLIS/Hunyuan3D/Transformers/Diffusers/DUSt3R/InstantMesh)."""
-    try:
-        torch = importlib.import_module("torch")
-    except ImportError as exc:
-        raise Real3DRuntimeUnavailableError(
-            f"{Real3DRuntimeUnavailableError.error_code}: PyTorch unavailable for native 3D package '{spec.model_id}'"
-        ) from exc
-    device, dtype = _select_cuda_device_and_dtype(torch)
+    """Invoke a real installed native Python package (TRELLIS/Hunyuan3D/Transformers/Diffusers/DUSt3R/InstantMesh/MediaPipe)."""
+    top_pkg = spec.native_module.split(".", 1)[0]
     mod = importlib.import_module(spec.native_module)
     pipeline_cls = getattr(mod, spec.pipeline_attr, None)
     if pipeline_cls is None:
@@ -844,7 +942,27 @@ def _invoke_native_3d_package(
             f"ERR_REAL_3D_RUNTIME_UNAVAILABLE: {spec.native_module}.{spec.pipeline_attr} not found"
         )
 
-    top_pkg = spec.native_module.split(".", 1)[0]
+    if top_pkg == "mediapipe":
+        raw_out = _dispatch_mediapipe_package(mod, pipeline_cls, spec, model_dir, inputs, params)
+        if not isinstance(raw_out, dict):
+            raise Real3DRuntimeUnavailableError(
+                f"ERR_REAL_3D_RUNTIME_UNAVAILABLE: native runner '{spec.model_id}' returned unsupported output"
+            )
+        _validate_runner_output_payload(raw_out, spec, params)
+        raw_out.setdefault("inference_backend", f"native_3d_{spec.model_id}")
+        raw_out["real_3d_model"] = True
+        raw_out.setdefault("device", "cpu")
+        raw_out.setdefault("dtype", "float32")
+        return raw_out
+
+    try:
+        torch = importlib.import_module("torch")
+    except ImportError as exc:
+        raise Real3DRuntimeUnavailableError(
+            f"{Real3DRuntimeUnavailableError.error_code}: PyTorch unavailable for native 3D package '{spec.model_id}'"
+        ) from exc
+    device, dtype = _select_cuda_device_and_dtype(torch)
+
     if top_pkg == "transformers":
         raw_out = _dispatch_transformers_package(
             mod, pipeline_cls, spec, model_dir, inputs, params, torch, device, dtype
@@ -1126,6 +1244,7 @@ class Base3DModelAdapter(BaseServingAdapter):
     profile: ModelProfileV1
     required_state_dict_keys: tuple[str, ...] = ()
     enforce_commercial_firewall: bool = False
+    runtime_tier: str = "experimental_worker_only"
 
     def __init__(
         self,
@@ -1318,7 +1437,16 @@ class Base3DModelAdapter(BaseServingAdapter):
         )
 
     def _load_and_validate_state(self, weight_path: Path) -> dict[str, Any]:
-        """Load checkpoint tensor dictionary from safetensors/npz/pt and validate architecture keys."""
+        """Load checkpoint tensor dictionary from safetensors/npz/pt and cache on ``self._model_handle``."""
+        mtime_ns = weight_path.stat().st_mtime_ns
+        if (
+            isinstance(self._model_handle, tuple)
+            and len(self._model_handle) == 3
+            and self._model_handle[0] == weight_path
+            and self._model_handle[1] == mtime_ns
+            and isinstance(self._model_handle[2], dict)
+        ):
+            return self._model_handle[2]
         suffix = weight_path.suffix.lower()
         state: dict[str, Any] = {}
         if suffix == ".npz":
@@ -1337,6 +1465,7 @@ class Base3DModelAdapter(BaseServingAdapter):
             if isinstance(loaded, dict):
                 state = loaded.get("state_dict", loaded)
         self.validate_real_weights(state)
+        self._model_handle = (weight_path, mtime_ns, state)
         return state
 
     def _decorate_real_3d_output(self, payload: dict[str, Any]) -> dict[str, Any]:
@@ -1617,6 +1746,34 @@ class Base3DModelAdapter(BaseServingAdapter):
         )
 
 
+STUDIO_RUNTIME_TIERS: dict[str, str] = {
+    "flux": "production_ready",
+    "face_parsing": "production_ready",
+    "face_flame_fit": "production_ready",
+    "face_gnm_fit": "production_ready",
+    "face_delight_iclight": "production_ready",
+    "face_uv_inpaint": "production_ready",
+    "trellis2": "experimental_worker_only",
+    "trellis": "experimental_worker_only",
+    "hunyuan3d": "experimental_worker_only",
+    "triposg": "experimental_worker_only",
+    "instantmesh": "experimental_worker_only",
+    "dust3r_sam2": "experimental_worker_only",
+    "mv_adapter_iclight": "experimental_worker_only",
+    "wan4_open": "experimental_worker_only",
+    "gvhmr_motion": "experimental_worker_only",
+    "diffusion_renderer": "experimental_worker_only",
+    "hy_motion_1_0": "experimental_worker_only",
+    "hy_motion_1_0_lite": "experimental_worker_only",
+    "composable_human": "synthetic_harness",
+    "face_pbr_decompose": "synthetic_harness",
+    "vdm_upscaler_8k": "synthetic_harness",
+    "delight_open": "synthetic_harness",
+    "open_delight": "synthetic_harness",
+    "wham_comm": "synthetic_harness",
+}
+
+
 def _make_studio_adapter_class(
     model_id: str,
     required_keys: tuple[str, ...],
@@ -1637,12 +1794,15 @@ def _make_studio_adapter_class(
             "commercial_allowed": bool(profile.commercial_allowed),
             "license_id": str(profile.license_id),
             "required_state_dict_keys": required_keys,
+            "runtime_tier": STUDIO_RUNTIME_TIERS.get(model_id, "experimental_worker_only"),
         },
     )
 
 
 class FluxConceptAdapter(Base3DModelAdapter):
     """2D Text-to-Image Flux Diffusers adapter (NEVER falls through to 3D cylinder mesh fallback)."""
+
+    runtime_tier: str = "production_ready"
 
     profile = STUDIO_MODEL_PROFILES["flux"]
     meta = AdapterMetadata(
@@ -1964,6 +2124,7 @@ def _make_face_tex_adapter_class(
             "commercial_allowed": bool(profile.commercial_allowed),
             "license_id": str(profile.license_id),
             "required_state_dict_keys": required_keys,
+            "runtime_tier": STUDIO_RUNTIME_TIERS.get(service_name, "experimental_worker_only"),
         },
     )
 
@@ -1975,6 +2136,8 @@ class FaceGnmFitServingAdapter(Base3DModelAdapter):
     schema validation (``NEG-FT02`` / ``NEG-FT10``). Runs grouped active-subspace
     ``GnmNumpyBaFitter`` and optional PyTorch CUDA refinement when a GPU is present.
     """
+
+    runtime_tier: str = "production_ready"
 
     meta = AdapterMetadata(
         service_name="face_gnm_fit",
@@ -2775,6 +2938,8 @@ class Wan4OpenAdapter(Rfc0116ServingAdapter):
 class VdmUpscaler8kAdapter(Rfc0116ServingAdapter):
     """RFC 0116 VDM & scalar displacement 8K upscaler adapter (Apache-2.0)."""
 
+    runtime_tier: str = "synthetic_harness"
+
     profile = STUDIO_MODEL_PROFILES["vdm_upscaler_8k"]
     meta = AdapterMetadata(
         service_name="vdm_upscaler_8k",
@@ -3079,6 +3244,8 @@ class DiffusionRendererAdapter(_BaseIntrinsicDelightAdapter):
 class OpenDelightAdapter(_BaseIntrinsicDelightAdapter):
     """Commercial-safe Apache-2.0 4D bidirectional inverse/forward alternative to DiffusionRenderer."""
 
+    runtime_tier: str = "synthetic_harness"
+
     profile = COMMERCIAL_SAFE_ALTERNATIVE_PROFILES["delight_open"]
     meta = AdapterMetadata(
         service_name="delight_open",
@@ -3292,6 +3459,8 @@ class GvhmrMotionAdapter(_BaseWorldMotionAdapter):
 
 class WhamCommercialAdapter(_BaseWorldMotionAdapter):
     """Commercial-safe Apache-2.0 world-space motion alternative to GVHMR (DESIGN-0116-01)."""
+
+    runtime_tier: str = "synthetic_harness"
 
     profile = COMMERCIAL_SAFE_ALTERNATIVE_PROFILES["wham_comm"]
     meta = AdapterMetadata(
