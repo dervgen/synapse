@@ -36,12 +36,13 @@ def handle_fgpp_validate(
         Dict with ``valid``, ``schema_version``, ``num_frames``, and
         ``output_paths`` (empty for a read-only validation stage).
     """
-    from synapse.fgpp.schema import FGPP_SCHEMA_VERSION
+    from synapse.errors import AssetNotFoundError, ContractValidationError
+    from synapse.fgpp.frame import FGPPSequence
+    from synapse.fgpp.io import import_fgpp
+    from synapse.fgpp.schema import FGPP_NUM_CHANNELS, FGPP_SCHEMA_VERSION
 
     fgpp_dir = Path(manifest.inputs.get("fgpp_dir", ""))
     if not fgpp_dir.is_dir():
-        from synapse.errors import AssetNotFoundError
-
         raise AssetNotFoundError(
             f"FGPP directory does not exist: {fgpp_dir}",
             agent_fix_hint=(
@@ -52,19 +53,14 @@ def handle_fgpp_validate(
 
     meta_path = fgpp_dir / "metadata.json"
     if not meta_path.is_file():
-        from synapse.errors import AssetNotFoundError
-
         raise AssetNotFoundError(
             f"metadata.json not found in {fgpp_dir}",
             agent_fix_hint=(f"Run the FGPP exporter to generate metadata.json in '{fgpp_dir}'."),
         )
 
     raw = json.loads(meta_path.read_text(encoding="utf-8"))
-
     schema_ver = raw.get("schema_version", "")
     if schema_ver != FGPP_SCHEMA_VERSION:
-        from synapse.errors import ContractValidationError
-
         raise ContractValidationError(
             f"Schema version mismatch: expected '{FGPP_SCHEMA_VERSION}', got '{schema_ver}'",
             agent_fix_hint=(
@@ -73,15 +69,65 @@ def handle_fgpp_validate(
             ),
         )
 
-    num_frames = raw.get(
-        "num_frames",
-        raw.get("total_frames", 0),
-    )
+    # Full metadata & camera matrix validation via FGPPSequence.load_metadata()
+    meta_seq = FGPPSequence.load_metadata(fgpp_dir)
+    for frame in meta_seq.frames:
+        vm = np.asarray(frame.camera.view_matrix, dtype=np.float64)
+        if vm.shape != (4, 4) or not np.all(np.isfinite(vm)):
+            raise ContractValidationError(
+                f"Frame {frame.frame_index} has invalid/non-finite view_matrix.",
+                agent_fix_hint="Export finite 4x4 column-major camera view matrices in metadata.json.",
+            )
+        rot = vm[:3, :3]
+        det = float(np.linalg.det(rot))
+        if abs(det - 1.0) > 1e-2:
+            raise ContractValidationError(
+                f"Frame {frame.frame_index} view_matrix rotation determinant {det:.4f} != +1.0.",
+                agent_fix_hint="Ensure right-handed orthonormal rotation matrices in FGPP metadata.",
+            )
 
+    params = dict(manifest.params)
+    require_all_15 = bool(params.get("require_all_15_channels", False))
+    exr_files = sorted(fgpp_dir.glob("*.exr"))
+    channels_validated = 0
+    exr_validated = False
+    if exr_files or bool(params.get("require_exr", False)):
+        loaded_seq = import_fgpp(fgpp_dir, lazy=False, allow_missing_optional=not require_all_15)
+        frames_iter = list(loaded_seq.frames) if hasattr(loaded_seq, "frames") else list(loaded_seq)
+        for frame in frames_iter:
+            present = frame.available_channels()
+            channels_validated = max(channels_validated, len(present))
+            if require_all_15 and len(present) < FGPP_NUM_CHANNELS:
+                raise ContractValidationError(
+                    f"Frame {frame.frame_index} has {len(present)}/{FGPP_NUM_CHANNELS} FGPP channels.",
+                    agent_fix_hint="Export all 15 FGPP v1.0 scalar channels (34 B/px) in OpenEXR.",
+                )
+            for attr_name in (
+                "depth",
+                "world_normal",
+                "motion_vector",
+                "base_color",
+                "roughness",
+                "metallic",
+                "direct_radiance",
+            ):
+                arr = getattr(frame, attr_name, None)
+                if arr is not None:
+                    a_np = np.asarray(arr)
+                    if np.issubdtype(a_np.dtype, np.floating) and not np.all(np.isfinite(a_np)):
+                        raise ContractValidationError(
+                            f"Frame {frame.frame_index} channel '{attr_name}' contains NaN/Inf.",
+                            agent_fix_hint="Sanitize non-finite pixels before FGPP EXR export.",
+                        )
+        exr_validated = True
+
+    num_frames = int(raw.get("num_frames", raw.get("total_frames", meta_seq.num_frames)))
     return {
         "valid": True,
         "schema_version": schema_ver,
         "num_frames": num_frames,
+        "exr_validated": exr_validated,
+        "channels_validated": channels_validated,
         "output_paths": {},
     }
 
@@ -122,7 +168,18 @@ def handle_neural_video_generate(
             bool(str(params.get(k) or "").strip())
             for k in ("serving_url", "endpoint_url", "model_path", "wan_model_path")
         )
-        adapter_name = "wan" if has_real_backend else "mock"
+        if not has_real_backend:
+            from synapse.errors import BackendUnavailableError
+
+            raise BackendUnavailableError(
+                "neural_video_generate requires an explicit backend (params.serving_url, "
+                "params.model_path, or explicit params.adapter='mock' for offline testing).",
+                agent_fix_hint=(
+                    "Configure params.serving_url / params.model_path for real generation, "
+                    "or explicitly set params.adapter='mock' for offline testing."
+                ),
+            )
+        adapter_name = "wan"
     else:
         adapter_name = str(raw_adapter).strip()
     default_variant = "wan2.1_1.3b" if adapter_name == "mock" else "wan2.1_14b"

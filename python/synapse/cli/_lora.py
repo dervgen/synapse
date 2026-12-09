@@ -466,6 +466,16 @@ def _cmd_lora_train(
     track = getattr(args, "track", None)
     if track == "c_jev":
         return _run_c_jev_track(args)
+    if track is not None and str(track).strip() != "":
+        from synapse.errors import NotImplementedStageError
+
+        raise NotImplementedStageError(
+            f"LoRA training track {track!r} is not implemented in CLI (only 'c_jev' is wired).",
+            agent_fix_hint=(
+                "Use '--track c_jev' for Jev VLM training or omit '--track' to pass a standard "
+                "LoRA --config JSON."
+            ),
+        )
 
     from synapse.training.trainer import LoRATrainConfig
 

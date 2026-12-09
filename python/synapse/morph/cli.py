@@ -7,26 +7,29 @@ Supports::
     synapse morph --slice0 [--out <report.json>] [--json]
     synapse morph --benchmark [--suite all|glassware|face|character] [--out <report.json>] [--json]
 
-Deterministic exit codes (``DESIGN-0124-03 §3``)::
+Deterministic exit codes (aligned with ``synapse.errors.ExitCode``)::
 
     0  — OK (all gates passed / dry-run valid)
-    10 — Contract, input schema, commercial SPDX (NEG-FT01), or DualLevelFreeze violation
-    20 — Irreconcilable AbortConflict, missing spec file, or terminal gate abort
+    10 — Contract, input schema, commercial SPDX (NEG-FT01), DualLevelFreeze, or unexpected CLI error
+    20 — Irreconcilable AbortConflict or missing spec/asset file
     30 — Inference / geometry backend unavailable (fail-closed)
-    40 — Budget / stagnation / 15-min wall-clock circuit breaker (NEG-124-05)
-    50 — Unexpected internal runtime error
+    40 — Quality gate failure, budget/stagnation, or 15-min wall-clock circuit breaker (NEG-124-05)
+    50 — Unimplemented command or stage (NotImplementedStageError)
 """
 
 from __future__ import annotations
 
 import argparse
+import contextlib
 import json
+import logging
 import shlex
 import sys
+import warnings
 from pathlib import Path
 from typing import Any, cast
 
-from synapse.errors import SynapseError
+from synapse.errors import ExitCode, SynapseError
 from synapse.morph.ai_planner import VlmMorphPlanner
 from synapse.morph.benchmarks import (
     BENCHMARK_SUITE_NAMES,
@@ -54,7 +57,6 @@ from synapse.morph.sanitizer import ReferenceSanitizer, compile_dual_level_freez
 from synapse.morph.schemas import (
     EXIT_CONFLICT_OR_GATE_ABORT,
     EXIT_CONTRACT_OR_SPDX_VIOLATION,
-    EXIT_INTERNAL_ERROR,
     EXIT_OK,
     AssetCategory,
     DonorAssetMetadata,
@@ -446,7 +448,7 @@ def dispatch_morph(
     trace_ctx: TraceContext,
     parser: argparse.ArgumentParser,
 ) -> int:
-    """Execute ``synapse morph`` and return exact deterministic exit code ``0/10/20/30/40/50``."""
+    """Execute ``synapse morph`` and return global deterministic exit codes ``0/10/20/30/40/50``."""
     out_path: str | None = getattr(parsed, "out", None)
     run_slice0: bool = bool(getattr(parsed, "slice0", False))
     run_bench: bool = bool(getattr(parsed, "benchmark", False))
@@ -460,6 +462,52 @@ def dispatch_morph(
     foundary_url_arg: str | None = getattr(parsed, "foundary_url", None)
     allow_preview_tier2: bool = bool(getattr(parsed, "allow_preview_tier2", False))
 
+    prev_log_disable = logging.root.manager.disable
+    if json_mode:
+        logging.disable(logging.CRITICAL)
+
+    try:
+        with warnings.catch_warnings() if json_mode else contextlib.nullcontext():
+            if json_mode:
+                warnings.simplefilter("ignore")
+            return _dispatch_morph_inner(
+                parsed=parsed,
+                json_mode=json_mode,
+                trace_ctx=trace_ctx,
+                out_path=out_path,
+                run_slice0=run_slice0,
+                run_bench=run_bench,
+                spec_arg=spec_arg,
+                dry_run=dry_run,
+                suite_key=suite_key,
+                live_flag=live_flag,
+                simulate_flag=simulate_flag,
+                explicit_mcp_cmd=explicit_mcp_cmd,
+                foundary_url_arg=foundary_url_arg,
+                allow_preview_tier2=allow_preview_tier2,
+            )
+    finally:
+        if json_mode:
+            logging.disable(prev_log_disable)
+
+
+def _dispatch_morph_inner(
+    *,
+    parsed: argparse.Namespace,
+    json_mode: bool,
+    trace_ctx: TraceContext,
+    out_path: str | None,
+    run_slice0: bool,
+    run_bench: bool,
+    spec_arg: str | None,
+    dry_run: bool,
+    suite_key: str,
+    live_flag: bool,
+    simulate_flag: bool,
+    explicit_mcp_cmd: list[str] | None,
+    foundary_url_arg: str | None,
+    allow_preview_tier2: bool,
+) -> int:
     try:
         if live_flag and simulate_flag:
             raise OmniMorphExitError(
@@ -473,7 +521,7 @@ def dispatch_morph(
                 simulate=not live_flag,
                 mcp_command=explicit_mcp_cmd,
             )
-            code = EXIT_OK if s0_report.all_passed else EXIT_CONFLICT_OR_GATE_ABORT
+            code = EXIT_OK if s0_report.all_passed else int(ExitCode.CIRCUIT_BREAKER)
             payload: dict[str, Any] = {
                 "status": "ok" if code == EXIT_OK else "error",
                 "exit_code": code,
@@ -501,7 +549,7 @@ def dispatch_morph(
                 simulate=not live_flag,
                 mcp_command=explicit_mcp_cmd,
             )
-            code = EXIT_OK if bench_report.all_passed else EXIT_CONFLICT_OR_GATE_ABORT
+            code = EXIT_OK if bench_report.all_passed else int(ExitCode.CIRCUIT_BREAKER)
             payload = {
                 "status": "ok" if code == EXIT_OK else "error",
                 "exit_code": code,
@@ -703,8 +751,8 @@ def dispatch_morph(
     except Exception as exc:
         err = OmniMorphExitError(
             f"Internal error in synapse morph CLI: {type(exc).__name__}: {exc}",
-            exit_code=EXIT_INTERNAL_ERROR,
-            agent_fix_hint="Inspect stack trace or report internal bug.",
+            exit_code=int(ExitCode.CONTRACT_ERROR),
+            agent_fix_hint="Check input arguments or inspect stack trace and retry.",
         )
         err_payload = err.to_dict()
         err_payload["trace_id"] = trace_ctx.trace_id
@@ -712,7 +760,7 @@ def dispatch_morph(
         _emit_output(
             err_payload,
             json_mode=json_mode,
-            exit_code=EXIT_INTERNAL_ERROR,
+            exit_code=int(ExitCode.CONTRACT_ERROR),
             summary_line=str(err),
         )
-        return EXIT_INTERNAL_ERROR
+        return int(ExitCode.CONTRACT_ERROR)
