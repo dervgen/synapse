@@ -2443,6 +2443,7 @@ class Dinov2EmbedAdapter(BaseServingAdapter):
     def _find_dinov2_weights_source(self) -> Path | None:
         """Locate materialized local DINOv2 ViT-B/14 checkpoint file or HF directory."""
         for env_key in (
+            "DERVGEN_DINOV2_WEIGHTS_DIR",
             "SYNAPSE_DINOV2_WEIGHTS_DIR",
             "DERVGEN_DINOV2_WEIGHTS_PATH",
             "DINOV2_VITB14_WEIGHTS_PATH",

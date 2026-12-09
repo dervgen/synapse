@@ -10,6 +10,7 @@ import os
 import sys
 import threading
 import time
+import urllib.error
 import uuid
 from collections import OrderedDict
 from concurrent.futures import ThreadPoolExecutor
@@ -29,8 +30,13 @@ from dervgen_serving.cas import resolve_cas_dir
 from dervgen_serving.clip_embedding import (
     CatalogEmbeddingService,
     EmbeddingWeightsUnavailableError,
+    UnsafeMediaRequestError,
+    build_vault_callback_payload,
     collect_image_payloads,
+    parse_multipart_images,
     post_catalog_embedding_callback,
+    resolve_callback_secret,
+    validate_outbound_url,
 )
 from dervgen_serving.schemas import (
     SERVING_SERVICES,
@@ -151,8 +157,14 @@ class ServingEngine:
         max_workers: int = 2,
         vram_manager: VRAMBudgetManager | None = None,
         gpu_profile: str | None = None,
+        embedding_service: CatalogEmbeddingService | None = None,
     ) -> None:
         self.cas_dir = resolve_cas_dir(cas_dir)
+        self.embedding_service = (
+            embedding_service
+            if embedding_service is not None
+            else CatalogEmbeddingService(cas_dir=self.cas_dir)
+        )
         self.service_filter = service_filter.strip().lower()
         self.allow_mock = allow_mock or os.environ.get("DERVGEN_SERVING_ALLOW_MOCK", "") == "1"
         self.allow_synthetic_reference = (
@@ -652,7 +664,7 @@ class _ServingRequestHandler(BaseHTTPRequestHandler):
         self.send_header("Content-Length", "0")
         self.end_headers()
 
-    def _read_json_body(self) -> dict[str, Any]:
+    def _read_raw_body(self) -> bytes:
         raw_len = self.headers.get("Content-Length", "0").strip()
         try:
             length = int(raw_len)
@@ -661,8 +673,13 @@ class _ServingRequestHandler(BaseHTTPRequestHandler):
         if length < 0 or length > _MAX_BODY_BYTES:
             raise ValueError(f"Payload length {length} outside [0, {_MAX_BODY_BYTES}]")
         if length == 0:
+            return b""
+        return self.rfile.read(length)
+
+    def _read_json_body(self) -> dict[str, Any]:
+        data = self._read_raw_body()
+        if not data:
             return {}
-        data = self.rfile.read(length)
         parsed = json.loads(data.decode("utf-8"))
         if not isinstance(parsed, dict):
             raise ValueError("JSON body must be an object.")
@@ -700,6 +717,110 @@ class _ServingRequestHandler(BaseHTTPRequestHandler):
             return
         self._send_json(int(HTTPStatus.NOT_FOUND), {"error": f"Unknown path: {path}"})
 
+    def _handle_embedding_route(self, path: str) -> None:
+        """Handle RFC 0128 CLIP/DINOv2 embedding routes (multipart + JSON, SSRF & HMAC safe)."""
+        content_type = self.headers.get("Content-Type", "").strip()
+        multipart_images: list[bytes] | None = None
+        try:
+            if not path.endswith("/encode-text") and content_type.lower().startswith(
+                "multipart/form-data"
+            ):
+                raw_body = self._read_raw_body()
+                multipart_images, form_fields = parse_multipart_images(content_type, raw_body)
+                body: dict[str, Any] = dict(form_fields)
+            else:
+                body = self._read_json_body()
+        except Exception as exc:
+            self._send_json(
+                int(HTTPStatus.BAD_REQUEST),
+                {
+                    "status": "error",
+                    "error_code": "ERR_INVALID_REQUEST",
+                    "error_message": str(exc),
+                },
+            )
+            return
+
+        cb_url = str(body.get("callback_url", "")).strip()
+        embed_svc = self.server.engine.embedding_service
+        try:
+            if cb_url:
+                validate_outbound_url(cb_url, purpose="callback")
+            if path.endswith("/encode-text"):
+                result = embed_svc.encode_text(str(body.get("text", "")))
+            elif path.endswith("/encode-image"):
+                raw_imgs = (
+                    multipart_images
+                    if multipart_images is not None
+                    else collect_image_payloads(body)
+                )
+                result = embed_svc.encode_images_clip(raw_imgs)
+            else:
+                raw_imgs = (
+                    multipart_images
+                    if multipart_images is not None
+                    else collect_image_payloads(body)
+                )
+                result = embed_svc.encode_multiview_dinov2(raw_imgs)
+        except EmbeddingWeightsUnavailableError as exc:
+            self._send_json(
+                int(HTTPStatus.SERVICE_UNAVAILABLE),
+                {
+                    "status": "error",
+                    "error_code": exc.error_code,
+                    "exit_code": exc.exit_code,
+                    "error_message": str(exc),
+                    "agent_fix_hint": exc.agent_fix_hint,
+                },
+            )
+            return
+        except UnsafeMediaRequestError as exc:
+            self._send_json(
+                int(HTTPStatus.BAD_REQUEST),
+                {
+                    "status": "error",
+                    "error_code": exc.error_code,
+                    "error_message": str(exc),
+                },
+            )
+            return
+        except (ValueError, OSError) as exc:
+            self._send_json(
+                int(HTTPStatus.BAD_REQUEST),
+                {
+                    "status": "error",
+                    "error_code": "ERR_INVALID_REQUEST",
+                    "error_message": str(exc),
+                },
+            )
+            return
+
+        if cb_url:
+            cb_payload = build_vault_callback_payload(
+                asset_id=str(body.get("asset_id", "")),
+                version_id=str(body.get("version_id", "")),
+                result=result,
+            )
+            try:
+                cb_status = post_catalog_embedding_callback(
+                    cb_url,
+                    cb_payload,
+                    hmac_secret=resolve_callback_secret(),
+                )
+                result["callback_dispatched"] = True
+                result["callback_status"] = cb_status
+            except urllib.error.HTTPError as cb_exc:
+                logger.warning("Embedding callback HTTP error for %s: %s", cb_url, cb_exc)
+                result["callback_dispatched"] = False
+                result["callback_status"] = int(cb_exc.code)
+                result["callback_error"] = str(cb_exc)
+            except Exception as cb_exc:
+                logger.warning("Embedding callback delivery failed for %s: %s", cb_url, cb_exc)
+                result["callback_dispatched"] = False
+                result["callback_status"] = None
+                result["callback_error"] = str(cb_exc)
+        self._send_json(int(HTTPStatus.OK), result)
+
     def do_POST(self) -> None:
         """Handle ``POST /v1/{service}`` and ``POST /v1/{service}/jobs[?stream=ndjson]``."""
         path_only, _, query = self.path.partition("?")
@@ -726,62 +847,7 @@ class _ServingRequestHandler(BaseHTTPRequestHandler):
             "/encode-shape-768",
             "/v1/dinov2/encode-multiview",
         ):
-            try:
-                body = self._read_json_body()
-            except Exception as exc:
-                self._send_json(
-                    int(HTTPStatus.BAD_REQUEST),
-                    {"status": "error", "error_message": str(exc)},
-                )
-                return
-            embed_svc = CatalogEmbeddingService(cas_dir=self.server.engine.cas_dir)
-            try:
-                if path.endswith("/encode-text"):
-                    result = embed_svc.encode_text(str(body.get("text", "")))
-                elif path.endswith("/encode-image"):
-                    raw_imgs = collect_image_payloads(body)
-                    result = embed_svc.encode_images_clip(raw_imgs)
-                else:
-                    raw_imgs = collect_image_payloads(body)
-                    result = embed_svc.encode_multiview_dinov2(raw_imgs)
-            except EmbeddingWeightsUnavailableError as exc:
-                self._send_json(
-                    int(HTTPStatus.SERVICE_UNAVAILABLE),
-                    {
-                        "status": "error",
-                        "error_code": exc.error_code,
-                        "exit_code": exc.exit_code,
-                        "error_message": str(exc),
-                        "agent_fix_hint": exc.agent_fix_hint,
-                    },
-                )
-                return
-            except (ValueError, OSError) as exc:
-                self._send_json(
-                    int(HTTPStatus.BAD_REQUEST),
-                    {
-                        "status": "error",
-                        "error_code": "ERR_INVALID_REQUEST",
-                        "error_message": str(exc),
-                    },
-                )
-                return
-            cb_url = str(body.get("callback_url", "")).strip()
-            if cb_url:
-                cb_payload = {
-                    "asset_id": str(body.get("asset_id", "")),
-                    "version_id": str(body.get("version_id", "")),
-                    "model": result["model"],
-                    "dim": result["dim"],
-                    "embedding": result["embedding"],
-                }
-                cb_status = post_catalog_embedding_callback(
-                    cb_url,
-                    cb_payload,
-                    hmac_secret=str(body.get("callback_secret", "")),
-                )
-                result["callback_status"] = cb_status
-            self._send_json(int(HTTPStatus.OK), result)
+            self._handle_embedding_route(path)
             return
         if not path.startswith("/v1/"):
             self._send_json(int(HTTPStatus.NOT_FOUND), {"error": f"Unknown path: {path}"})
@@ -827,6 +893,7 @@ def create_http_server(
     allow_non_commercial: bool = False,
     adapters: dict[str, BaseServingAdapter] | None = None,
     gpu_profile: str | None = None,
+    embedding_service: CatalogEmbeddingService | None = None,
 ) -> ServingHTTPServer:
     """Create a configured threaded HTTP serving instance."""
     engine = ServingEngine(
@@ -838,6 +905,7 @@ def create_http_server(
         commercial_only=commercial_only,
         allow_non_commercial=allow_non_commercial,
         gpu_profile=gpu_profile,
+        embedding_service=embedding_service,
     )
     return ServingHTTPServer((host, port), engine)
 
