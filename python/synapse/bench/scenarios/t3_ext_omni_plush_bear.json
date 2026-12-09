@@ -11,6 +11,12 @@
   "asset": {
     "source": "omniobject3d",
     "id": "omni_plush_bear",
+    "url": "https://huggingface.co/datasets/sautille-stroke/synapse-benchmark-assets/resolve/main/external/omniobject3d/omni_plush_bear.glb",
+    "mirror_urls": [
+      "${DERVGEN_ASSET_MIRROR}/external/omniobject3d/omni_plush_bear.glb",
+      "https://hf-mirror.com/datasets/sautille-stroke/synapse-benchmark-assets/resolve/main/external/omniobject3d/omni_plush_bear.glb"
+    ],
+    "sha256": null,
     "license": "CC-BY-4.0",
     "dataset_category": "toys",
     "fallback_procedural": "sphere",

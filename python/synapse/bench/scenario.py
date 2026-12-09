@@ -95,6 +95,7 @@ class Asset:
     fallback_procedural: str = ""
     up_axis: Literal["Y", "Z"] = "Y"
     physical_scale_m: float | None = None
+    mirror_urls: list[str] = field(default_factory=list)
 
     def __post_init__(self) -> None:
         validate_external_license(self.source, self.license)
@@ -112,6 +113,8 @@ class Asset:
         }
         if self.url:
             d["url"] = self.url
+        if self.mirror_urls:
+            d["mirror_urls"] = list(self.mirror_urls)
         if self.sha256:
             d["sha256"] = self.sha256
         if self.dataset_category:
@@ -133,6 +136,8 @@ class Asset:
                 f"Invalid up_axis {d.get('up_axis')!r}; expected 'Y' or 'Z'.",
                 agent_fix_hint="Set asset.up_axis to 'Y' or 'Z'.",
             )
+        raw_mirrors = d.get("mirror_urls", [])
+        mirror_urls = [str(m) for m in raw_mirrors if m] if isinstance(raw_mirrors, list) else []
         return cls(
             source=AssetSource(d["source"]),
             id=d["id"],
@@ -143,6 +148,7 @@ class Asset:
             fallback_procedural=d.get("fallback_procedural", ""),
             up_axis=up_val,
             physical_scale_m=d.get("physical_scale_m"),
+            mirror_urls=mirror_urls,
         )
 
 

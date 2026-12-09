@@ -11,6 +11,12 @@
   "asset": {
     "source": "abo",
     "id": "abo_fabric_sofa",
+    "url": "https://huggingface.co/datasets/sautille-stroke/synapse-benchmark-assets/resolve/main/external/abo/abo_fabric_sofa.glb",
+    "mirror_urls": [
+      "${DERVGEN_ASSET_MIRROR}/external/abo/abo_fabric_sofa.glb",
+      "https://hf-mirror.com/datasets/sautille-stroke/synapse-benchmark-assets/resolve/main/external/abo/abo_fabric_sofa.glb"
+    ],
+    "sha256": null,
     "license": "CC-BY-4.0",
     "dataset_category": "furniture",
     "fallback_procedural": "cube",

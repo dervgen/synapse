@@ -11,6 +11,12 @@
   "asset": {
     "source": "gso",
     "id": "gso_sneaker_scan",
+    "url": "https://huggingface.co/datasets/sautille-stroke/synapse-benchmark-assets/resolve/main/external/gso/gso_sneaker_scan.glb",
+    "mirror_urls": [
+      "${DERVGEN_ASSET_MIRROR}/external/gso/gso_sneaker_scan.glb",
+      "https://hf-mirror.com/datasets/sautille-stroke/synapse-benchmark-assets/resolve/main/external/gso/gso_sneaker_scan.glb"
+    ],
+    "sha256": null,
     "license": "CC-BY-4.0",
     "dataset_category": "footwear",
     "fallback_procedural": "cube",

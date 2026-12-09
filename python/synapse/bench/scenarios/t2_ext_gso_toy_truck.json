@@ -11,6 +11,12 @@
   "asset": {
     "source": "gso",
     "id": "gso_toy_truck",
+    "url": "https://huggingface.co/datasets/sautille-stroke/synapse-benchmark-assets/resolve/main/external/gso/gso_toy_truck.glb",
+    "mirror_urls": [
+      "${DERVGEN_ASSET_MIRROR}/external/gso/gso_toy_truck.glb",
+      "https://hf-mirror.com/datasets/sautille-stroke/synapse-benchmark-assets/resolve/main/external/gso/gso_toy_truck.glb"
+    ],
+    "sha256": null,
     "license": "CC-BY-4.0",
     "dataset_category": "toys",
     "fallback_procedural": "cube",

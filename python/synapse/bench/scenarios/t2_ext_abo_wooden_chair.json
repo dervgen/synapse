@@ -11,6 +11,12 @@
   "asset": {
     "source": "abo",
     "id": "abo_wooden_chair",
+    "url": "https://huggingface.co/datasets/sautille-stroke/synapse-benchmark-assets/resolve/main/external/abo/abo_wooden_chair.glb",
+    "mirror_urls": [
+      "${DERVGEN_ASSET_MIRROR}/external/abo/abo_wooden_chair.glb",
+      "https://hf-mirror.com/datasets/sautille-stroke/synapse-benchmark-assets/resolve/main/external/abo/abo_wooden_chair.glb"
+    ],
+    "sha256": null,
     "license": "CC-BY-4.0",
     "dataset_category": "furniture",
     "fallback_procedural": "cube",

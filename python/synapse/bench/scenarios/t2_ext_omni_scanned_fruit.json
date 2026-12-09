@@ -11,6 +11,12 @@
   "asset": {
     "source": "omniobject3d",
     "id": "omni_scanned_fruit",
+    "url": "https://huggingface.co/datasets/sautille-stroke/synapse-benchmark-assets/resolve/main/external/omniobject3d/omni_scanned_fruit.glb",
+    "mirror_urls": [
+      "${DERVGEN_ASSET_MIRROR}/external/omniobject3d/omni_scanned_fruit.glb",
+      "https://hf-mirror.com/datasets/sautille-stroke/synapse-benchmark-assets/resolve/main/external/omniobject3d/omni_scanned_fruit.glb"
+    ],
+    "sha256": null,
     "license": "CC-BY-4.0",
     "dataset_category": "food",
     "fallback_procedural": "sphere",
