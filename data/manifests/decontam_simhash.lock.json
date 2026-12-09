@@ -4,7 +4,8 @@
   "locked_benchmarks": [
     "recon-bench-v1",
     "face-tex-bench-v2",
-    "face-tex-track-a-plus-v1"
+    "face-tex-track-a-plus-v1",
+    "web-nb3-v1"
   ],
   "entries": [
     {
@@ -538,6 +539,34 @@
       "sha256": "ddc90e7887becbee14fa28564bdf01b9272a8fc5acfb794acc4c928e1332e0be",
       "geometry_simhash64": "0x5fd2ef99e90c37a2",
       "hash_space": "geometry_3d"
+    },
+    {
+      "benchmark": "web-nb3-v1",
+      "task_id": "nb3_pilot_01_face_fitz2:front_key",
+      "sha256": "14322417890d27fd137f0db108ca6161e7adba0e842f457b22c2f0412b4427d8",
+      "geometry_simhash64": "0x1e65619396cc9c73",
+      "hash_space": "image_perceptual_2d"
+    },
+    {
+      "benchmark": "web-nb3-v1",
+      "task_id": "nb3_pilot_02_face_fitz5:front_key",
+      "sha256": "b2ada062eac7be142e7d16e89c0edc1bcc70ddf2f5330452bac1eb6441a613e9",
+      "geometry_simhash64": "0x1e636996a798986b",
+      "hash_space": "image_perceptual_2d"
+    },
+    {
+      "benchmark": "web-nb3-v1",
+      "task_id": "nb3_pilot_03_garment_silk:front_key",
+      "sha256": "d0ddce7b57a1913e029f08b7d6856b7fda1e112091731c587a2e0038e87fbaaf",
+      "geometry_simhash64": "0x674d9ab239836669",
+      "hash_space": "image_perceptual_2d"
+    },
+    {
+      "benchmark": "web-nb3-v1",
+      "task_id": "nb3_pilot_04_shoe_leather:front_key",
+      "sha256": "9b581868751c8433c38690983785655cd860448ea873fd600387cbb2801eed6e",
+      "geometry_simhash64": "0x9e966969a6659a86",
+      "hash_space": "image_perceptual_2d"
     }
   ]
 }

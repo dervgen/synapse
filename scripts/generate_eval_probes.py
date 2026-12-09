@@ -33,7 +33,6 @@ from synapse.errors import (
     SynapseError,
 )
 from synapse.models.decontam import (
-    DecontamLock,
     assert_no_decontam_collision,
     compute_image_simhash64,
     load_decontam_lock,
@@ -193,10 +192,9 @@ def generate_eval_probes(
         )
 
     prompts = load_flow_prompt_bank(prompts_yaml)
-    lock: DecontamLock | None = None
-    if lock_path is not None and Path(lock_path).is_file():
-        lock = load_decontam_lock(Path(lock_path))
-
+    lock = load_decontam_lock(Path(lock_path)) if lock_path and Path(lock_path).is_file() else None
+    exec_mode = "dry_run_offline" if dry_run_offline else "serving_http"
+    prov_tier = "Tier-S" if dry_run_offline else "Tier-G"
     clips: list[dict[str, Any]] = []
     for idx, entry in enumerate(prompts):
         slot_id = entry["slot_id"]
@@ -229,7 +227,8 @@ def generate_eval_probes(
                 "is_synthetic_probe": True,
                 "generator_model": video_model,
                 "keyframe_model": image_model,
-                "execution_mode": "dry_run_offline" if dry_run_offline else "serving_http",
+                "execution_mode": exec_mode,
+                "provenance_tier": prov_tier,
                 "character_rig": "humanoid_53",
                 "camera_mode": cam_mode,
                 "frame_count": int(num_frames),
@@ -260,7 +259,8 @@ def generate_eval_probes(
         "default_renderer": "fulgur",
         "video_model": video_model,
         "image_model": image_model,
-        "execution_mode": "dry_run_offline" if dry_run_offline else "serving_http",
+        "execution_mode": exec_mode,
+        "provenance_tier": prov_tier,
         "clip_count": len(clips),
         "clips": clips,
     }
@@ -277,7 +277,8 @@ def generate_eval_probes(
         "image_model": image_model,
         "num_frames": int(num_frames),
         "holdout_separation_deg": float(holdout_separation_deg),
-        "execution_mode": manifest_payload["execution_mode"],
+        "execution_mode": exec_mode,
+        "provenance_tier": prov_tier,
         "is_synthetic_probe": True,
         "training_allowed": False,
     }
@@ -299,7 +300,6 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--seed", type=int, default=42)
     parser.add_argument("--json", action="store_true")
     args = parser.parse_args(argv)
-
     try:
         res = generate_eval_probes(
             prompts_yaml=args.prompts_yaml,

@@ -126,6 +126,7 @@ def verify_decontam_lock(
     *,
     recon_manifest_path: Path = DEFAULT_RECON_MANIFEST,
     face_tex_manifest_path: Path = DEFAULT_FACE_TEX_MANIFEST,
+    require_image_perceptual_2d: bool = False,
 ) -> tuple[int, dict[str, Any]]:
     """Audit ``decontam_simhash.lock.json`` schema, hashes, and benchmark manifest parity."""
     missing_paths = [
@@ -266,6 +267,9 @@ def verify_decontam_lock(
     hash_space_counts: dict[str, int] = {}
     for entry in lock.entries:
         hash_space_counts[entry.hash_space] = hash_space_counts.get(entry.hash_space, 0) + 1
+    has_2d_space = hash_space_counts.get("image_perceptual_2d", 0) > 0
+    if require_image_perceptual_2d and not has_2d_space:
+        errors.append("Lock file contains zero 'image_perceptual_2d' entries.")
 
     bench_counts = {bench: len(entries_map) for bench, entries_map in sorted(by_bench.items())}
     bench_counts.setdefault("recon-bench-v1", len(recon_lock))
@@ -282,6 +286,7 @@ def verify_decontam_lock(
         "entry_count": len(lock.entries),
         "benchmarks": bench_counts,
         "hash_spaces": hash_space_counts,
+        "has_image_perceptual_2d": has_2d_space,
         "errors": errors,
     }
     if not ok:
@@ -294,36 +299,18 @@ def verify_decontam_lock(
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument(
-        "--lock-path",
-        type=Path,
-        default=DEFAULT_LOCK_PATH,
-        help="Path to decontam_simhash.lock.json (default: data/manifests/decontam_simhash.lock.json).",
-    )
-    parser.add_argument(
-        "--recon-manifest",
-        type=Path,
-        default=DEFAULT_RECON_MANIFEST,
-        help="Path to ReconBench-v1 manifest_v1.json.",
-    )
-    parser.add_argument(
-        "--face-tex-manifest",
-        type=Path,
-        default=DEFAULT_FACE_TEX_MANIFEST,
-        help="Path to FaceTexBench-v2 manifest_v2.json.",
-    )
-    parser.add_argument(
-        "--json",
-        action="store_true",
-        default=False,
-        help="Emit pure structured JSON report on stdout.",
-    )
+    parser.add_argument("--lock-path", type=Path, default=DEFAULT_LOCK_PATH)
+    parser.add_argument("--recon-manifest", type=Path, default=DEFAULT_RECON_MANIFEST)
+    parser.add_argument("--face-tex-manifest", type=Path, default=DEFAULT_FACE_TEX_MANIFEST)
+    parser.add_argument("--require-2d-space", action="store_true", default=False)
+    parser.add_argument("--json", action="store_true", default=False)
     args = parser.parse_args(argv)
 
     code, report = verify_decontam_lock(
         args.lock_path,
         recon_manifest_path=args.recon_manifest,
         face_tex_manifest_path=args.face_tex_manifest,
+        require_image_perceptual_2d=bool(args.require_2d_space),
     )
     if args.json:
         print(json.dumps(report, indent=2))
