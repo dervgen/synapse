@@ -649,7 +649,7 @@ def _sample_uv_bilinear(tex: np.ndarray, u: np.ndarray, v: np.ndarray) -> np.nda
     """Vectorized bilinear UV lookup with v=0 at top row (matching rasterize_uv_geometry)."""
     h, w = tex.shape[:2]
     fx = np.clip(u, 0.0, 1.0) * (w - 1)
-    fy = np.clip(1.0 - v, 0.0, 1.0) * (h - 1)
+    fy = np.clip(v, 0.0, 1.0) * (h - 1)
     x0 = np.floor(fx).astype(np.int64)
     y0 = np.floor(fy).astype(np.int64)
     x1 = np.minimum(x0 + 1, w - 1)

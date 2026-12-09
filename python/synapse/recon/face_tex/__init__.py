@@ -19,6 +19,14 @@ from synapse.recon.face_tex.fitting import (
     create_face_fitting_backend,
     select_fitting_backend_for_config,
 )
+from synapse.recon.face_tex.gnm_model import (
+    GNM_HEAD_SHA256,
+    GNM_UDIM_TILES,
+    GnmHeadModel,
+    GnmUdimSubmesh,
+    load_gnm_head_model,
+    resolve_gnm_weights_path,
+)
 from synapse.recon.face_tex.ingest import (
     CpuHeuristicFaceParser,
     FaceDetectorParser,
@@ -92,6 +100,8 @@ __all__ = [
     "FACE_PARSING_LABELS",
     "FACE_TEX_RECIPE_SPECS",
     "FACE_UV_REGIONS",
+    "GNM_HEAD_SHA256",
+    "GNM_UDIM_TILES",
     "MATERIAL_IR_EYE_TEXTURE_SLOTS",
     "MATERIAL_IR_SKIN_TEXTURE_SLOTS",
     "OCCLUDER_PARSING_IDS",
@@ -119,6 +129,8 @@ __all__ = [
     "FaceTexturePipeline",
     "FacialPBRPack",
     "FrameHint",
+    "GnmHeadModel",
+    "GnmUdimSubmesh",
     "LandmarkPcaBaFitter",
     "NormalConvention",
     "ServingFaceFitter",
@@ -147,7 +159,9 @@ __all__ = [
     "fuse_multiview_uv_laplacian",
     "hard_stitch_multiview_uv",
     "ingest_facial_inputs",
+    "load_gnm_head_model",
     "project_frame_to_uv",
+    "resolve_gnm_weights_path",
     "run_delight_and_pbr_stage",
     "select_fitting_backend_for_config",
     "super_resolve_video_uv",
