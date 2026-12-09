@@ -294,23 +294,27 @@ def test_colab_runner_e3_frame_floor_contract(tmp_path: Path) -> None:
 
 
 @pytest.mark.slow
-def test_colab_runner_e4_real_gpu_hierarchical_module(tmp_path: Path) -> None:
-    """Verify _verify_e4_real_gpu creates LoRA with hierarchical cross_attn module."""
-    pytest.importorskip("torch")
-    pytest.importorskip("safetensors")
-
+def test_colab_runner_e4_real_gpu_fails_closed_without_cuda_or_weights(tmp_path: Path) -> None:
+    """Verify _verify_e4_real_gpu fails closed (exit 30) without CUDA or real Wan weights."""
     dummy_seq_a = _make_dummy_sequence(17, "caelum_17f")
     checkpoint_dir = tmp_path / "checkpoints"
     checkpoint_dir.mkdir(parents=True, exist_ok=True)
 
-    result = _verify_e4_real_gpu(dummy_seq_a, checkpoint_dir)
-
-    assert result["status"] == "PASS"
-    assert result["mode"] == "real-gpu"
-    assert "lora_sha256" in result
-    # Verify adapter_path is relative (not absolute)
-    lora_path = checkpoint_dir / "wan21_scene_lora.safetensors"
-    assert lora_path.is_file()
+    fake_cpu_profile = {
+        "cuda_available": False,
+        "device_name": "cpu",
+        "vram_gb": 0.0,
+        "recommended_wan_model": "Wan-AI/Wan2.1-T2V-1.3B-Diffusers",
+        "enable_model_cpu_offload": True,
+        "dtype": "float32",
+        "lora_rank": 16,
+    }
+    with (
+        mock.patch("scripts.colab_runner.detect_gpu_profile", return_value=fake_cpu_profile),
+        pytest.raises(BackendUnavailableError) as exc_info,
+    ):
+        _verify_e4_real_gpu(dummy_seq_a, checkpoint_dir)
+    assert exc_info.value.exit_code == 30
 
 
 def test_colab_runner_error_preserves_completed_metrics(tmp_path: Path) -> None:

@@ -48,7 +48,7 @@ PLANNED_STAGES: tuple[str, ...] = (
 def _probe_gpu() -> dict[str, Any]:
     """Detect PyTorch CUDA device capability safely."""
     try:
-        import torch
+        torch: Any = importlib.import_module("torch")
 
         if not torch.cuda.is_available():
             return {"cuda_available": False, "device_name": "cpu", "vram_gb": 0.0}
@@ -64,37 +64,50 @@ def _probe_gpu() -> dict[str, Any]:
 
 def _select_torch_device() -> Any:
     """Return the target CUDA PyTorch device for GPU smoke execution."""
-    import torch
+    torch: Any = importlib.import_module("torch")
 
     return torch.device("cuda:0")
 
 
-def _run_wan_single_window_stage(
-    wan_model_path: str | Path | None,
-    device: str = "cuda:0",
-) -> dict[str, Any]:
-    """Run DiffusersWanBackend single-window inference + LocalRefinementPipeline smoke."""
-    if not wan_model_path:
-        return {
-            "status": "skipped_no_weights",
-            "reason": "WAN_MODEL_PATH not set; skipping real Wan2.1 weights smoke.",
-        }
+def _load_smoke_fgpp_sequence(
+    fgpp_dir: str | Path | None,
+    *,
+    max_frames: int = 5,
+) -> tuple[Any, str, dict[str, Any]]:
+    """Load real golden FGPP frames from *fgpp_dir* or build 64x64 synthetic smoke sequence."""
+    from synapse.fgpp import FGPPSequence, import_fgpp
+    from synapse.fgpp.frame import CameraParams, FGPPFrame
 
-    model_path = Path(wan_model_path)
-    if not model_path.exists():
-        raise AssetNotFoundError(
-            f"WAN_MODEL_PATH does not exist: {model_path}",
-            agent_fix_hint="Point WAN_MODEL_PATH / --wan-model-path to an existing Wan2.1 checkpoint directory.",
+    if fgpp_dir is not None:
+        fgpp_path = Path(fgpp_dir)
+        if not fgpp_path.exists():
+            raise AssetNotFoundError(
+                f"FGPP directory does not exist: {fgpp_path}",
+                agent_fix_hint="Pass --fgpp-dir pointing to an exported golden FGPP sequence directory.",
+            )
+        loaded = import_fgpp(fgpp_path, lazy=False)
+        if not isinstance(loaded, FGPPSequence) or not loaded.frames:
+            raise ContractValidationError(
+                f"FGPP directory '{fgpp_path}' did not yield a non-empty FGPPSequence.",
+                agent_fix_hint="Verify metadata.json and EXR frames inside --fgpp-dir.",
+            )
+        frames = loaded.frames[: max(1, int(max_frames))]
+        sliced = FGPPSequence(
+            frames=frames,
+            fps=loaded.fps,
+            scene_id=loaded.scene_id,
+        )
+        return (
+            sliced,
+            "golden_fgpp",
+            {
+                "fgpp_dir": str(fgpp_path),
+                "fgpp_scene_id": loaded.scene_id,
+                "fgpp_num_frames": len(frames),
+            },
         )
 
-    from synapse.adapters.base import VideoGenerationConfig
-    from synapse.adapters.wan import WanAdapter
-    from synapse.adapters.wan_diffusers import DiffusersWanBackend
-    from synapse.fgpp.frame import CameraParams, FGPPFrame, FGPPSequence
-    from synapse.refine.pipeline import LocalRefinementPipeline
-    from synapse.refine.types import AnatomicalRegion, RefinementROI
-
-    h, w, n_frames = 64, 64, 5
+    h, w, n_frames = 64, 64, max(1, int(max_frames))
     cam = CameraParams(
         fx=float(w),
         fy=float(h),
@@ -121,6 +134,44 @@ def _run_wan_single_window_stage(
         fps=24.0,
         scene_id="gpu_smoke",
     )
+    return fgpp_seq, "synthetic_64x64", {"fgpp_scene_id": "gpu_smoke", "fgpp_num_frames": n_frames}
+
+
+def _run_wan_single_window_stage(
+    wan_model_path: str | Path | None,
+    device: str = "cuda:0",
+    *,
+    fgpp_dir: str | Path | None = None,
+    strict_real: bool = False,
+) -> dict[str, Any]:
+    """Run DiffusersWanBackend single-window inference + LocalRefinementPipeline smoke."""
+    if not wan_model_path:
+        if strict_real:
+            raise BackendUnavailableError(
+                "--strict-real requires WAN_MODEL_PATH / --wan-model-path with real Wan 2.1 weights.",
+                agent_fix_hint="Pass --wan-model-path /path/to/wan21 or set WAN_MODEL_PATH.",
+            )
+        return {
+            "status": "skipped_no_weights",
+            "reason": "WAN_MODEL_PATH not set; skipping real Wan2.1 weights smoke.",
+        }
+
+    model_path = Path(wan_model_path)
+    if not model_path.exists():
+        raise AssetNotFoundError(
+            f"WAN_MODEL_PATH does not exist: {model_path}",
+            agent_fix_hint="Point WAN_MODEL_PATH / --wan-model-path to an existing Wan2.1 checkpoint directory.",
+        )
+
+    from synapse.adapters.base import VideoGenerationConfig
+    from synapse.adapters.wan import WanAdapter
+    from synapse.adapters.wan_diffusers import DiffusersWanBackend
+    from synapse.refine.pipeline import LocalRefinementPipeline
+    from synapse.refine.types import AnatomicalRegion, RefinementROI
+
+    fgpp_seq, fgpp_source, fgpp_meta = _load_smoke_fgpp_sequence(fgpp_dir, max_frames=5)
+    f0 = fgpp_seq.frames[0]
+    h, w, n_frames = int(f0.height), int(f0.width), int(fgpp_seq.num_frames)
 
     backend = DiffusersWanBackend(
         model_id_or_path=str(model_path),
@@ -130,7 +181,7 @@ def _run_wan_single_window_stage(
     adapter = WanAdapter(backend=backend)
     gen_cfg = VideoGenerationConfig(
         seed=42,
-        fps=24.0,
+        fps=fgpp_seq.fps,
         width=w,
         height=h,
         num_frames=n_frames,
@@ -141,9 +192,13 @@ def _run_wan_single_window_stage(
     gen_res = adapter.generate(conditions=conds, config=gen_cfg)
 
     frames_f32 = gen_res.frames_srgb_u8.astype(np.float32) / 255.0
+    roi_y0, roi_y1 = max(0, h // 4), max(1, (3 * h) // 4)
+    roi_x0, roi_x1 = max(0, w // 4), max(1, (3 * w) // 4)
     roi = RefinementROI(
-        bbox_xyxy=np.array([16.0, 16.0, 48.0, 48.0], dtype=np.float32),
-        crop_acescg=frames_f32[0, 16:48, 16:48, :].copy(),
+        bbox_xyxy=np.array(
+            [float(roi_x0), float(roi_y0), float(roi_x1), float(roi_y1)], dtype=np.float32
+        ),
+        crop_acescg=frames_f32[0, roi_y0:roi_y1, roi_x0:roi_x1, :].copy(),
         region=AnatomicalRegion.HAND,
         confidence=0.95,
         anatomical_quality_score=0.4,
@@ -157,6 +212,8 @@ def _run_wan_single_window_stage(
     return {
         "status": "passed",
         "model_path": str(model_path),
+        "fgpp_source": fgpp_source,
+        **fgpp_meta,
         "frames_shape": list(gen_res.frames_srgb_u8.shape),
         "refinement_patches": int(ref_res.num_patches_fused),
     }
@@ -204,16 +261,16 @@ def _run_lora_smoke_stage(
     wan_model_path: str | Path | None,
     device: Any,
     tmp_dir: Path,
+    strict_real: bool = False,
 ) -> tuple[dict[str, Any], dict[str, Any], float]:
     """Run Stage 3 (LoRA inject/grad step) & Stage 4 (SafeTensors reload).
 
     Uses ``load_real_dit_backbone`` when *wan_model_path* contains a Diffusers
-    ``config.json`` and falls back explicitly to ``build_mock_dit_backbone``
-    only when no model directory is provided (marking ``backbone_kind`` honestly).
+    ``config.json``. When *strict_real* is True, forbids falling back to
+    ``build_mock_dit_backbone`` and fails closed with Exit Code 30.
     """
-    import torch
+    torch: Any = importlib.import_module("torch")
     from synapse.training.backbone import (
-        build_mock_dit_backbone,
         load_real_dit_backbone,
         resolve_target_modules,
     )
@@ -236,6 +293,14 @@ def _run_lora_smoke_stage(
             "encoder_hidden_states": torch.randn(1, 2, text_dim, device=device),
         }
     else:
+        if strict_real:
+            raise BackendUnavailableError(
+                "--strict-real forbids falling back to build_mock_dit_backbone; "
+                "provide a local Diffusers Wan checkpoint directory with transformer/config.json.",
+                agent_fix_hint="Pass --wan-model-path /path/to/wan21 containing transformer/config.json.",
+            )
+        from synapse.training.backbone import build_mock_dit_backbone
+
         backbone = build_mock_dit_backbone(dim=16).to(device)
         backbone_kind = "mock"
         sample_batch = {
@@ -276,6 +341,8 @@ def run_gpu_smoke(
     timeout_sec: int = 300,
     output_json: Path | None = None,
     wan_model_path: str | Path | None = None,
+    fgpp_dir: str | Path | None = None,
+    strict_real: bool = False,
 ) -> dict[str, Any]:
     """Execute or dry-run the real CUDA Wan2.1 + LoRA smoke verification."""
     t0 = time.monotonic()
@@ -288,6 +355,10 @@ def run_gpu_smoke(
         summary: dict[str, Any] = {
             "status": "DRY_RUN",
             "exit_code": int(ExitCode.OK),
+            "execution_tier": "real_weights" if strict_real else "mock",
+            "strict_real": bool(strict_real),
+            "fgpp_dir": str(fgpp_dir) if fgpp_dir is not None else None,
+            "mock_fallbacks_used": [],
             "gpu_profile": gpu_profile,
             "timeout_sec": int(timeout_sec),
             "planned_stages": list(PLANNED_STAGES),
@@ -304,6 +375,12 @@ def run_gpu_smoke(
             agent_fix_hint=(
                 "Run on a CUDA node (Colab T4/L4/A100 or win-dev), or pass --dry-run on CPU CI."
             ),
+        )
+
+    if strict_real and not resolved_wan_path:
+        raise BackendUnavailableError(
+            "--strict-real requires local Wan 2.1 weights via --wan-model-path or WAN_MODEL_PATH.",
+            agent_fix_hint="Provide --wan-model-path /path/to/wan21 (containing transformer/config.json).",
         )
 
     def _on_timeout(signum: int, frame: Any) -> None:
@@ -325,16 +402,18 @@ def run_gpu_smoke(
         signal.alarm(timeout_sec)
 
     try:
-        import torch
+        torch: Any = importlib.import_module("torch")
         from synapse.adapters.wan_diffusers import _build_controlnext_patchify_stem
 
         stages: dict[str, dict[str, Any]] = {}
         device = _select_torch_device()
 
-        # Stage 1: DiffusersWanBackend single-window + LocalRefinementPipeline (honest skip if no weights)
+        # Stage 1: DiffusersWanBackend single-window + LocalRefinementPipeline
         stages["diffusers_wan_backend_single_window"] = _run_wan_single_window_stage(
             resolved_wan_path,
             device=str(device),
+            fgpp_dir=fgpp_dir,
+            strict_real=strict_real,
         )
 
         # Stage 2: ControlNeXtPatchifyStem 7-channel forward pass
@@ -362,15 +441,33 @@ def run_gpu_smoke(
                 wan_model_path=train_wan_path,
                 device=device,
                 tmp_dir=Path(tmp_dir),
+                strict_real=strict_real,
             )
             stages["stateless_lora_trainer_grad_step"] = grad_stage
             stages["safetensors_export_reload"] = reload_stage
 
         peak_vram_gb = round(torch.cuda.max_memory_allocated(0) / (1024**3), 4)
 
+        mock_fallbacks_used: list[str] = []
+        wan_stage = stages["diffusers_wan_backend_single_window"]
+        if wan_stage.get("status") == "skipped_no_weights":
+            mock_fallbacks_used.append("wan_inference_skipped_no_weights")
+        elif wan_stage.get("fgpp_source") == "synthetic_64x64":
+            mock_fallbacks_used.append("synthetic_64x64_fgpp")
+        if grad_stage.get("backbone_kind") == "mock":
+            mock_fallbacks_used.append("mock_dit_backbone")
+
+        is_real_weights = (
+            wan_stage.get("status") == "passed" and grad_stage.get("backbone_kind") == "real"
+        )
+        execution_tier = "real_weights" if is_real_weights else "mock"
+
         summary = {
             "status": "PASS",
             "exit_code": int(ExitCode.OK),
+            "execution_tier": execution_tier,
+            "strict_real": bool(strict_real),
+            "mock_fallbacks_used": mock_fallbacks_used,
             "gpu_profile": gpu_profile,
             "planned_stages": list(PLANNED_STAGES),
             "stages": stages,
@@ -395,7 +492,7 @@ def _release_runtime_resources(auto_release: bool) -> None:
     if not auto_release:
         return
     try:
-        import torch
+        torch: Any = importlib.import_module("torch")
 
         if torch.cuda.is_available():
             torch.cuda.empty_cache()
@@ -440,6 +537,17 @@ def main(argv: list[str] | None = None) -> int:
         help="Optional local Diffusers Wan2.1 checkpoint path (defaults to WAN_MODEL_PATH env).",
     )
     parser.add_argument(
+        "--fgpp-dir",
+        type=Path,
+        default=None,
+        help="Optional golden FGPP sequence directory to load via import_fgpp instead of 64x64 synthetic frames.",
+    )
+    parser.add_argument(
+        "--strict-real",
+        action="store_true",
+        help="Forbid mock DiT fallback and require real CUDA + Wan2.1 weights (fail closed with Exit Code 30).",
+    )
+    parser.add_argument(
         "--output-json",
         type=Path,
         default=None,
@@ -453,6 +561,8 @@ def main(argv: list[str] | None = None) -> int:
             timeout_sec=args.timeout_sec,
             output_json=args.output_json,
             wan_model_path=args.wan_model_path,
+            fgpp_dir=args.fgpp_dir,
+            strict_real=args.strict_real,
         )
         if args.json:
             print(json.dumps(res, indent=2))
