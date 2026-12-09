@@ -3,7 +3,8 @@
   "hamming_threshold": 6,
   "locked_benchmarks": [
     "recon-bench-v1",
-    "face-tex-bench-v2"
+    "face-tex-bench-v2",
+    "face-tex-track-a-plus-v1"
   ],
   "entries": [
     {
@@ -11,364 +12,532 @@
       "task_id": "R01_chamfer_cube",
       "sha256": "48bece823a7c391ea965352d55d317ca92778631e0824f54a37f4d99ca7c5ecf",
       "geometry_simhash64": "0xf70806de5b7bb006",
-      "skeleton_hash": null
+      "hash_space": "geometry_3d"
     },
     {
       "benchmark": "recon-bench-v1",
       "task_id": "R02_torus_genus1",
       "sha256": "b480a43ec3aaa64dba34f043587b29aceaf92c7a7f1d8a3468ce75b879ffd6e8",
       "geometry_simhash64": "0x7b18965e5f45bca2",
-      "skeleton_hash": null
+      "hash_space": "geometry_3d"
     },
     {
       "benchmark": "recon-bench-v1",
       "task_id": "R03_utah_teapot",
       "sha256": "c651b2d225658d9575633f1400bcbde56f50f54785acc415995af4c0980687e1",
       "geometry_simhash64": "0xf20806dedbdfb006",
-      "skeleton_hash": null
+      "hash_space": "geometry_3d"
     },
     {
       "benchmark": "recon-bench-v1",
       "task_id": "R04_stanford_bunny",
       "sha256": "2ab63ceb8bf40f9cabefbfa875be43282d4389f5f230596268fa1bea48944bc7",
       "geometry_simhash64": "0xfb0c065e1f7fb822",
-      "skeleton_hash": null
+      "hash_space": "geometry_3d"
     },
     {
       "benchmark": "recon-bench-v1",
       "task_id": "R05_damaged_helmet",
       "sha256": "ea3259547ccee606eaaa5e126c8934f18f0bcca8d6c8473ef5e29c645144794e",
       "geometry_simhash64": "0xf30886de5b5bb802",
-      "skeleton_hash": null
+      "hash_space": "geometry_3d"
     },
     {
       "benchmark": "recon-bench-v1",
       "task_id": "R06_antique_camera",
       "sha256": "737851f21fafe8a660bb60c41f95eeeabc3cdf55d81e580ea1a70e75d11da883",
       "geometry_simhash64": "0xfa0c061e0f6fbca2",
-      "skeleton_hash": null
+      "hash_space": "geometry_3d"
     },
     {
       "benchmark": "recon-bench-v1",
       "task_id": "R07_sheen_chair",
       "sha256": "e2d85e5b6bc1544dcc93a5a02a5879fd17b49488bae95669b729dc03a0b01937",
       "geometry_simhash64": "0xfa0c165e0f5fb822",
-      "skeleton_hash": null
+      "hash_space": "geometry_3d"
     },
     {
       "benchmark": "recon-bench-v1",
       "task_id": "R08_flight_helmet",
       "sha256": "7a465d227d348d71716caf3d3a3c5503f0327bcbd5b4dd0a8338a488957467c2",
       "geometry_simhash64": "0xfa0c061e4f6fbca2",
-      "skeleton_hash": null
+      "hash_space": "geometry_3d"
     },
     {
       "benchmark": "recon-bench-v1",
       "task_id": "R09_potted_plant_open",
       "sha256": "b034b76d018abd39cb6c09112b18c6e572244d242341c137901fe899777f1e6e",
       "geometry_simhash64": "0xba0c075e8f6f38e2",
-      "skeleton_hash": null
+      "hash_space": "geometry_3d"
     },
     {
       "benchmark": "recon-bench-v1",
       "task_id": "R10_lantern_cage_high_genus",
       "sha256": "c55636d5909fe6af4af8bbd926386c24d94e22ed6681a1ffa91b3460f5a83216",
       "geometry_simhash64": "0xfa1c061e0f4fb802",
-      "skeleton_hash": null
+      "hash_space": "geometry_3d"
     },
     {
       "benchmark": "recon-bench-v1",
       "task_id": "R11_corset_thin_garment",
       "sha256": "0a6edd47213dd3a13533d7ce0fb1a782315970c9f2935208677d9c7cf15938dc",
       "geometry_simhash64": "0xfb0c165e4f6fb822",
-      "skeleton_hash": null
+      "hash_space": "geometry_3d"
     },
     {
       "benchmark": "recon-bench-v1",
       "task_id": "R12_barramundi_fish",
       "sha256": "46f0ebd3f2730c598554b0af29d090b7e6358f67f7323c4417a5ebf37953e590",
       "geometry_simhash64": "0xba0c065e0f6f98e2",
-      "skeleton_hash": null
+      "hash_space": "geometry_3d"
     },
     {
       "benchmark": "recon-bench-v1",
       "task_id": "R13_stanford_armadillo",
       "sha256": "cccb3426448c1232857b529344df8fce5d8c8ce114c9b88489b4f961131d147d",
       "geometry_simhash64": "0xfa0c065e0f7fb862",
-      "skeleton_hash": null
+      "hash_space": "geometry_3d"
     },
     {
       "benchmark": "recon-bench-v1",
       "task_id": "R14_stanford_dragon_hires",
       "sha256": "9bae1bb5c5f853ab8c01a789045e0f1e73fdcf45b8026381ebc971337dc4e5ca",
       "geometry_simhash64": "0xfa0c065e0f6fb802",
-      "skeleton_hash": null
+      "hash_space": "geometry_3d"
     },
     {
       "benchmark": "recon-bench-v1",
       "task_id": "R15_human_realistic_male",
       "sha256": "d82103bb2f4cecb1968732bcf3fa26e431eb9155373602ae89e8f0e5600a8358",
       "geometry_simhash64": "0xfa0c065e0f6fb8e2",
-      "skeleton_hash": null
+      "hash_space": "geometry_3d"
     },
     {
       "benchmark": "recon-bench-v1",
       "task_id": "R16_human_realistic_female",
       "sha256": "d2fbfe8f72ed3c011dd1ee6b8a42c6168a0ab14f1e0aa5c453e90f6041b47ba3",
       "geometry_simhash64": "0xba0c065e8f6f98e2",
-      "skeleton_hash": null
+      "hash_space": "geometry_3d"
     },
     {
       "benchmark": "recon-bench-v1",
       "task_id": "R17_human_head_facial_sculpt",
       "sha256": "c80354ecd39a2155a8075930d65a49b01b5892bd81349b3e5a0d267f6790b2fb",
       "geometry_simhash64": "0xfa0c865e0fddb802",
-      "skeleton_hash": null
+      "hash_space": "geometry_3d"
     },
     {
       "benchmark": "recon-bench-v1",
       "task_id": "R18_human_spread_hand_5finger",
       "sha256": "b15b20bad648aa87e3b6115b2b45d8937dd67f4f774a8aaf17a4096bef5db13f",
       "geometry_simhash64": "0xfa1c071e0f6d98e0",
-      "skeleton_hash": null
+      "hash_space": "geometry_3d"
     },
     {
       "benchmark": "recon-bench-v1",
       "task_id": "R19_human_stylized_female",
       "sha256": "95d5a59f897bc0cf0c746dc9a84ce5afb17423a44399ff5e25888bc6b1470f35",
       "geometry_simhash64": "0xba0c061e8f4f9ce2",
-      "skeleton_hash": null
+      "hash_space": "geometry_3d"
     },
     {
       "benchmark": "recon-bench-v1",
       "task_id": "R20_human_stylized_male",
       "sha256": "27a7beadcad2505c909fa896ad947c4c4967ee732670ea7d539d16ea5c069ea7",
       "geometry_simhash64": "0xfa0c061e0f6f9ce2",
-      "skeleton_hash": null
+      "hash_space": "geometry_3d"
     },
     {
       "benchmark": "recon-bench-v1",
       "task_id": "R21_human_anatomical_skeleton",
       "sha256": "3bdca9ef1900c30180a9b4d63763e165036c3fe9758a4e73132616feecda1cd5",
       "geometry_simhash64": "0xba0c161e0f4bdcc2",
-      "skeleton_hash": null
+      "hash_space": "geometry_3d"
     },
     {
       "benchmark": "recon-bench-v1",
       "task_id": "R22_barn_lamp_hollow_cage",
       "sha256": "d22a7be349869388cd9344b0b921afce5e7f54dcf8e8cbda2a5bec45a0327b80",
       "geometry_simhash64": "0xfa0c065e0f7fb802",
-      "skeleton_hash": null
+      "hash_space": "geometry_3d"
     },
     {
       "benchmark": "recon-bench-v1",
       "task_id": "R23_sunglasses_thin_frames",
       "sha256": "24844ceb504cc8f2aab8523050edebda88719c2427abef6a3e41c7b7936b55cc",
       "geometry_simhash64": "0xfa1c075e0f7f98a2",
-      "skeleton_hash": null
+      "hash_space": "geometry_3d"
     },
     {
       "benchmark": "recon-bench-v1",
       "task_id": "R24_sneaker_detailed_shoe",
       "sha256": "931eb4c7f3fc80b294936c2c6ef506002ca526ecf64cccd8beb73d9058786f05",
       "geometry_simhash64": "0xfa0c075e0ffdb8e0",
-      "skeleton_hash": null
+      "hash_space": "geometry_3d"
     },
     {
       "benchmark": "face-tex-bench-v2",
       "task_id": "FT01",
       "sha256": "e85c47504606e5ec44d6ae39233f35d441259e1b9196483052fff3411994ad42",
       "geometry_simhash64": "0x9f9aa7599104358a",
-      "skeleton_hash": null
+      "hash_space": "geometry_3d"
     },
     {
       "benchmark": "face-tex-bench-v2",
       "task_id": "FT02",
       "sha256": "bd8f10801d2032773fade10a10a7bdf4b2f5577ab06224ae575ddd43fb0dc199",
       "geometry_simhash64": "0xa68203f0e91d4e22",
-      "skeleton_hash": null
+      "hash_space": "geometry_3d"
     },
     {
       "benchmark": "face-tex-bench-v2",
       "task_id": "FT03",
       "sha256": "bd87f3778cf41783ae14dcdb3df758858f4d607d46babf969a2bb2a7522934b0",
       "geometry_simhash64": "0x084a08fc6cfd4e11",
-      "skeleton_hash": null
+      "hash_space": "geometry_3d"
     },
     {
       "benchmark": "face-tex-bench-v2",
       "task_id": "FT04",
       "sha256": "43a8438c12db26ea9f7278b606681c80173e360006749ac66bfa57baf0cb09e0",
       "geometry_simhash64": "0x2aca1be6b9ddce39",
-      "skeleton_hash": null
+      "hash_space": "geometry_3d"
     },
     {
       "benchmark": "face-tex-bench-v2",
       "task_id": "FT05",
       "sha256": "04257418d9694236f233dcfbe533e3e140fe9678c405c8949e2fee799891ec7c",
       "geometry_simhash64": "0x034b08f47dd14c11",
-      "skeleton_hash": null
+      "hash_space": "geometry_3d"
     },
     {
       "benchmark": "face-tex-bench-v2",
       "task_id": "FT06",
       "sha256": "65011dcd027a0f56f93cc3724c60e2cac1106a948e6aeca8f1567d8b18a84322",
       "geometry_simhash64": "0x117b9d00d5e52c0f",
-      "skeleton_hash": null
+      "hash_space": "geometry_3d"
     },
     {
       "benchmark": "face-tex-bench-v2",
       "task_id": "FT07",
       "sha256": "ba49e49d794f5846b3003a5df06aded7ddf806252812df7d34b283629766875f",
       "geometry_simhash64": "0x35db8d0d9442955a",
-      "skeleton_hash": null
+      "hash_space": "geometry_3d"
     },
     {
       "benchmark": "face-tex-bench-v2",
       "task_id": "FT08",
       "sha256": "8d3b77223931928c11e8c64565bc487fe6d2bc7e9a40801a10acb121fabab6a8",
       "geometry_simhash64": "0x997a9dd8ddec2c1d",
-      "skeleton_hash": null
+      "hash_space": "geometry_3d"
     },
     {
       "benchmark": "face-tex-bench-v2",
       "task_id": "FT09",
       "sha256": "46d1675f9e8fa6ad588181a7858ea0d01d2ab013eb8aebc30419d1e460f15e19",
       "geometry_simhash64": "0x113a9d9c65ac7107",
-      "skeleton_hash": null
+      "hash_space": "geometry_3d"
     },
     {
       "benchmark": "face-tex-bench-v2",
       "task_id": "FT10",
       "sha256": "bbd86bbecb0438002bf77dc06197d2617bbf73bb20528199e7d2510dbb799cab",
       "geometry_simhash64": "0x1992ed1d710c35ca",
-      "skeleton_hash": null
+      "hash_space": "geometry_3d"
     },
     {
       "benchmark": "face-tex-bench-v2",
       "task_id": "FT11",
       "sha256": "d2c8cdfe66caea84fbe6ea0e311c809995ff686f18e9ed6132e22417814f6401",
       "geometry_simhash64": "0x02ca11a6edaf6e27",
-      "skeleton_hash": null
+      "hash_space": "geometry_3d"
     },
     {
       "benchmark": "face-tex-bench-v2",
       "task_id": "FT12",
       "sha256": "4d642d26dc8ae7068c33d55ecccdc138bc9b83573cbac168a85dc7d633118dd8",
       "geometry_simhash64": "0x113b985055e16c1b",
-      "skeleton_hash": null
+      "hash_space": "geometry_3d"
     },
     {
       "benchmark": "face-tex-bench-v2",
       "task_id": "FT13",
       "sha256": "8a95107c86240ade57441e4d81d664ca55d62f6f07215ac72dd5c9de2d956531",
       "geometry_simhash64": "0x0f024bf4f91dcf31",
-      "skeleton_hash": null
+      "hash_space": "geometry_3d"
     },
     {
       "benchmark": "face-tex-bench-v2",
       "task_id": "FT14",
       "sha256": "4d97ad91b6ecd0ffbaf2c841ee8ba4ba8ceef754bc59d81c116aae134cf96341",
       "geometry_simhash64": "0x1b9b0b90fd350c23",
-      "skeleton_hash": null
+      "hash_space": "geometry_3d"
     },
     {
       "benchmark": "face-tex-bench-v2",
       "task_id": "FT15",
       "sha256": "96cbd2f46a00762110164155acaf3020e3b80032a61e2aaff7e4d386da729826",
       "geometry_simhash64": "0x264208f779d94e33",
-      "skeleton_hash": null
+      "hash_space": "geometry_3d"
     },
     {
       "benchmark": "face-tex-bench-v2",
       "task_id": "FT16",
       "sha256": "fc2e6eba9dc6fc1b62a8080483f2e4e7ef31315434250ef453bb026ec9f8cebf",
       "geometry_simhash64": "0x9993ce51f550b5da",
-      "skeleton_hash": null
+      "hash_space": "geometry_3d"
     },
     {
       "benchmark": "face-tex-bench-v2",
       "task_id": "FT17",
       "sha256": "861ee5d7dc3049483152b8f840b92e8de74d40205ac7fecd6c43bbfe5b79c4e9",
       "geometry_simhash64": "0x2e4e09ef289fdb13",
-      "skeleton_hash": null
+      "hash_space": "geometry_3d"
     },
     {
       "benchmark": "face-tex-bench-v2",
       "task_id": "FT18",
       "sha256": "302de90edc861efabc3f9b94578788894dbce35e0e41992742184b56d37bd6ed",
       "geometry_simhash64": "0x26ca03e6a5dd4e23",
-      "skeleton_hash": null
+      "hash_space": "geometry_3d"
     },
     {
       "benchmark": "face-tex-bench-v2",
       "task_id": "FT19",
       "sha256": "4cef2899d058d4176a74f426ce0ffd58de859c0b705fc749614a2ffb27cbfec6",
       "geometry_simhash64": "0x5edaa718e10c35a3",
-      "skeleton_hash": null
+      "hash_space": "geometry_3d"
     },
     {
       "benchmark": "face-tex-bench-v2",
       "task_id": "FT20",
       "sha256": "0eb19413c2a25d50c8636b4de77dc2200c34cded739b09d78c119c4ea0075c31",
       "geometry_simhash64": "0x092e1cdf74cf735b",
-      "skeleton_hash": null
+      "hash_space": "geometry_3d"
     },
     {
       "benchmark": "face-tex-bench-v2",
       "task_id": "RB01",
       "sha256": "",
       "geometry_simhash64": "0x1d9b8d19f504b58b",
-      "skeleton_hash": null
+      "hash_space": "geometry_3d"
     },
     {
       "benchmark": "face-tex-bench-v2",
       "task_id": "RB02",
       "sha256": "",
       "geometry_simhash64": "0x0d3a0dac748f0913",
-      "skeleton_hash": null
+      "hash_space": "geometry_3d"
     },
     {
       "benchmark": "face-tex-bench-v2",
       "task_id": "RB03",
       "sha256": "",
       "geometry_simhash64": "0x093b1d8cb4cd291b",
-      "skeleton_hash": null
+      "hash_space": "geometry_3d"
     },
     {
       "benchmark": "face-tex-bench-v2",
       "task_id": "RB04",
       "sha256": "",
       "geometry_simhash64": "0x086b19a6f5ef4c17",
-      "skeleton_hash": null
+      "hash_space": "geometry_3d"
     },
     {
       "benchmark": "face-tex-bench-v2",
       "task_id": "RB05",
       "sha256": "",
       "geometry_simhash64": "0x999b9f50d5e4240f",
-      "skeleton_hash": null
+      "hash_space": "geometry_3d"
     },
     {
       "benchmark": "face-tex-bench-v2",
       "task_id": "RB06",
       "sha256": "",
       "geometry_simhash64": "0xa88208d764fbfe5a",
-      "skeleton_hash": null
+      "hash_space": "geometry_3d"
     },
     {
       "benchmark": "face-tex-bench-v2",
       "task_id": "RB07",
       "sha256": "",
       "geometry_simhash64": "0xa68ea55fa4cef64e",
-      "skeleton_hash": null
+      "hash_space": "geometry_3d"
     },
     {
       "benchmark": "face-tex-bench-v2",
       "task_id": "RB08",
       "sha256": "",
       "geometry_simhash64": "0xaac22bd7a9d9de3a",
-      "skeleton_hash": null
+      "hash_space": "geometry_3d"
+    },
+    {
+      "benchmark": "face-tex-track-a-plus-v1",
+      "task_id": "FAP01",
+      "sha256": "287b8558f379de61a625975d93bee17593aaefc653be165bd9075cf9d764366a",
+      "geometry_simhash64": "0x013b8c4455c10c5b",
+      "hash_space": "geometry_3d"
+    },
+    {
+      "benchmark": "face-tex-track-a-plus-v1",
+      "task_id": "FAP02",
+      "sha256": "59524fd2b269f9f795a0b3c852b803813c87c1dfc3238f774996dd8af24542a7",
+      "geometry_simhash64": "0x26ce09f66fff4e33",
+      "hash_space": "geometry_3d"
+    },
+    {
+      "benchmark": "face-tex-track-a-plus-v1",
+      "task_id": "FAP03",
+      "sha256": "81ee61744abaad5f2590f0e029cfe1b1e662cbe09d198e041b3684e0cffd51d1",
+      "geometry_simhash64": "0x19fa89f87ccd4d1b",
+      "hash_space": "geometry_3d"
+    },
+    {
+      "benchmark": "face-tex-track-a-plus-v1",
+      "task_id": "FAP04",
+      "sha256": "60be3076647e99929e85393ff5213d3e3f337c290558d1ccf5b64f326d80cf9c",
+      "geometry_simhash64": "0x26c663ffaa9fdf32",
+      "hash_space": "geometry_3d"
+    },
+    {
+      "benchmark": "face-tex-track-a-plus-v1",
+      "task_id": "FAP05",
+      "sha256": "afa2d37bfe36a8ebabfb0d9a1854c55a3a56e32f0d97875dff27a629c4013573",
+      "geometry_simhash64": "0xda92e750e91ce7a2",
+      "hash_space": "geometry_3d"
+    },
+    {
+      "benchmark": "face-tex-track-a-plus-v1",
+      "task_id": "FAP06",
+      "sha256": "3adcf36dbfe7204cf92a119f82a1048eabf07a37ad547b763c66af7630a94dfd",
+      "geometry_simhash64": "0x061a09b47daf4b33",
+      "hash_space": "geometry_3d"
+    },
+    {
+      "benchmark": "face-tex-track-a-plus-v1",
+      "task_id": "FAP07",
+      "sha256": "79bbe38435a1f7011e808d1b2fd369fb9b4b82fd3b5137c5f29bd58d28aa173e",
+      "geometry_simhash64": "0x155b8c187504258b",
+      "hash_space": "geometry_3d"
+    },
+    {
+      "benchmark": "face-tex-track-a-plus-v1",
+      "task_id": "FAP08",
+      "sha256": "8060811fc77e00f97ca2ba1cc64bc7fc2a9d576e926acce8aac1baabe7d8b845",
+      "geometry_simhash64": "0x2e8e0df66b9f4e33",
+      "hash_space": "geometry_3d"
+    },
+    {
+      "benchmark": "face-tex-track-a-plus-v1",
+      "task_id": "FAP09",
+      "sha256": "d8ff0f7767a9d0a7aafde84d6ef416f229afcf83763532ad2cfee73f5091806a",
+      "geometry_simhash64": "0x06ca19a6adefca33",
+      "hash_space": "geometry_3d"
+    },
+    {
+      "benchmark": "face-tex-track-a-plus-v1",
+      "task_id": "FAP10",
+      "sha256": "3254833670fcf1ef4f524acdfcbff7d39397bb707898e630a65792488c228488",
+      "geometry_simhash64": "0x91538c517504258b",
+      "hash_space": "geometry_3d"
+    },
+    {
+      "benchmark": "face-tex-track-a-plus-v1",
+      "task_id": "FAP11",
+      "sha256": "4f588debc2049ee1abcd06182e401a126de0e6bbfa7988edcaad1474698d27ca",
+      "geometry_simhash64": "0x191b8f10d5e40c1b",
+      "hash_space": "geometry_3d"
+    },
+    {
+      "benchmark": "face-tex-track-a-plus-v1",
+      "task_id": "FAP12",
+      "sha256": "776500145d2d3b69c84c696e7d74d614752b3807799e78697ee7b94cf75cc175",
+      "geometry_simhash64": "0x09eb19f674f9cc1f",
+      "hash_space": "geometry_3d"
+    },
+    {
+      "benchmark": "face-tex-track-a-plus-v1",
+      "task_id": "FAP13",
+      "sha256": "75608927a8d68a6bc821899002bd04b69466d0ed4c3969bf66c55ed576f540e5",
+      "geometry_simhash64": "0x999abd5d91cc350a",
+      "hash_space": "geometry_3d"
+    },
+    {
+      "benchmark": "face-tex-track-a-plus-v1",
+      "task_id": "FAP14",
+      "sha256": "126020f71eb4cf12711c419f3550401df02b12e4bbc635f8f0036caff5f789d9",
+      "geometry_simhash64": "0xdb92bfd8d9bcaca2",
+      "hash_space": "geometry_3d"
+    },
+    {
+      "benchmark": "face-tex-track-a-plus-v1",
+      "task_id": "FAP15",
+      "sha256": "c403e7233f830b66cdeba2034d8ee280792d09928564a5c0d67cdaf3d980490d",
+      "geometry_simhash64": "0x91bb9c5f54e8745e",
+      "hash_space": "geometry_3d"
+    },
+    {
+      "benchmark": "face-tex-track-a-plus-v1",
+      "task_id": "FAP16",
+      "sha256": "f2679ce41347a8e6f6e8629dea8ae038fa261b64e2c450004fe04ee512f8a16b",
+      "geometry_simhash64": "0x76926f99a10c37a2",
+      "hash_space": "geometry_3d"
+    },
+    {
+      "benchmark": "face-tex-track-a-plus-v1",
+      "task_id": "FAP17",
+      "sha256": "ef0eb508500b8aa901c31e6a5a98ea1653d5e7fde6ee9391836d329ade41c082",
+      "geometry_simhash64": "0x015a19acf9ad2913",
+      "hash_space": "geometry_3d"
+    },
+    {
+      "benchmark": "face-tex-track-a-plus-v1",
+      "task_id": "FAP18",
+      "sha256": "6517d5fd8ce071e2be7c849a8538984eac1cc40d994196840c0de9ef8877530a",
+      "geometry_simhash64": "0x9992ee59d15c359a",
+      "hash_space": "geometry_3d"
+    },
+    {
+      "benchmark": "face-tex-track-a-plus-v1",
+      "task_id": "FAP19",
+      "sha256": "14e67570e7f054f3d4e936c37c5cd4cf5a23e13d35c7e372c638520d384e3e07",
+      "geometry_simhash64": "0x884819f76cf9ee59",
+      "hash_space": "geometry_3d"
+    },
+    {
+      "benchmark": "face-tex-track-a-plus-v1",
+      "task_id": "FAP20",
+      "sha256": "58a1bd7211d72c3013fdba0fe0150abd43f94c4fff8353542702fc4d297297a3",
+      "geometry_simhash64": "0x094a19e6fde94c31",
+      "hash_space": "geometry_3d"
+    },
+    {
+      "benchmark": "face-tex-track-a-plus-v1",
+      "task_id": "FAP21",
+      "sha256": "b1bb5b4b7f168a0242789b3e7b049631359c9c3a5d003e6b2a745bbfb9555c55",
+      "geometry_simhash64": "0x117b9d0cd5ac2d1f",
+      "hash_space": "geometry_3d"
+    },
+    {
+      "benchmark": "face-tex-track-a-plus-v1",
+      "task_id": "FAP22",
+      "sha256": "931c48ffdf648d0f92664d84db9a04b47b643c5615786e8be171618847a28de1",
+      "geometry_simhash64": "0x57124a98f90c05a3",
+      "hash_space": "geometry_3d"
+    },
+    {
+      "benchmark": "face-tex-track-a-plus-v1",
+      "task_id": "FAP23",
+      "sha256": "3656d8b60a25bdb95451a301653b88c094974cee49776e1c33751c087885ab40",
+      "geometry_simhash64": "0x2e0e09be6b9fcb33",
+      "hash_space": "geometry_3d"
+    },
+    {
+      "benchmark": "face-tex-track-a-plus-v1",
+      "task_id": "FAP24",
+      "sha256": "ddc90e7887becbee14fa28564bdf01b9272a8fc5acfb794acc4c928e1332e0be",
+      "geometry_simhash64": "0x5fd2ef99e90c37a2",
+      "hash_space": "geometry_3d"
     }
   ]
 }
