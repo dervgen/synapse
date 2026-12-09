@@ -699,6 +699,7 @@ def solve_camera_trajectory(
     frame_width: int | None = None,
     visibility: np.ndarray | None = None,
     foundary_client: Any = None,
+    frames: np.ndarray | None = None,
 ) -> CameraTrajectory:
     """Solve 6-DoF metric camera trajectory from tracked points.
 
@@ -928,9 +929,25 @@ def solve_camera_trajectory(
     avg_reproj = float(np.mean(reproj_errors)) if reproj_errors else 0.0
 
     if foundary_client is not None:
+        from synapse.bridge.foundary_client import encode_foundary_ndarray
+
+        megasam_inputs: dict[str, Any] = {
+            "num_frames": num_frames,
+            "tracks_2d": encode_foundary_ndarray(np.asarray(tracks_2d, dtype=np.float32)),
+        }
+        if frames is not None:
+            megasam_inputs["frames"] = encode_foundary_ndarray(np.asarray(frames, dtype=np.uint8))
+        if visibility is not None:
+            megasam_inputs["visibility"] = encode_foundary_ndarray(
+                np.asarray(visibility, dtype=np.bool_)
+            )
+        if tracks_3d is not None:
+            megasam_inputs["tracks_3d"] = encode_foundary_ndarray(
+                np.asarray(tracks_3d, dtype=np.float32)
+            )
         resp = foundary_client.infer(
             "megasam",
-            inputs={"num_frames": num_frames},
+            inputs=megasam_inputs,
             params={"intrinsics": intrinsics},
         )
         outputs = getattr(resp, "outputs", {})

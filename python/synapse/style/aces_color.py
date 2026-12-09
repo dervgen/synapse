@@ -17,11 +17,13 @@ __all__ = [
     "SRGB_TO_AP1",
     "acescg_to_linear_srgb",
     "ciede2000_delta_e",
+    "ciede2000_srgb_mean",
     "cielab_to_linear_srgb",
     "cielab_to_srgb",
     "linear_srgb_to_acescg",
     "linear_to_srgb",
     "ocio_color_transform",
+    "reset_native_color_cache",
     "rgb_to_cielab",
     "rgb_to_lab",
     "soft_knee_forward_tonemap",
@@ -36,7 +38,9 @@ __all__ = [
 # ---------------------------------------------------------------------------
 
 from synapse.bridge.aether_bridge import (
+    get_aether_cache_generation,
     has_aether_color,
+    native_compute_ciede2000,
     native_linear_to_acescg,
     native_linear_to_srgb,
     native_srgb_to_linear,
@@ -44,17 +48,28 @@ from synapse.bridge.aether_bridge import (
 )
 
 _HAS_NATIVE: bool | None = None  # lazy sentinel — probed on first use
+_HAS_NATIVE_GEN: int = -1
+
+
+def reset_native_color_cache() -> None:
+    """Clear cached native color probe so tests can toggle ``aether_bridge`` cleanly."""
+    global _HAS_NATIVE, _HAS_NATIVE_GEN
+    _HAS_NATIVE = None
+    _HAS_NATIVE_GEN = -1
 
 
 def _has_native() -> bool:
     """Return True if aether native color bindings are available.
 
     Defers the probe to first call to avoid import-time side effects
-    (§3.2 zero-hidden-global-state).
+    (§3.2 zero-hidden-global-state) and automatically invalidates when
+    ``aether_bridge.reset_aether_cache()`` is called.
     """
-    global _HAS_NATIVE
-    if _HAS_NATIVE is None:
+    global _HAS_NATIVE, _HAS_NATIVE_GEN
+    gen = get_aether_cache_generation()
+    if _HAS_NATIVE is None or gen != _HAS_NATIVE_GEN:
         _HAS_NATIVE = has_aether_color()
+        _HAS_NATIVE_GEN = gen
     return _HAS_NATIVE
 
 
@@ -501,7 +516,7 @@ def cielab_to_srgb(lab: np.ndarray) -> np.ndarray:
 
 
 def ciede2000_delta_e(lab1: np.ndarray, lab2: np.ndarray) -> np.ndarray:
-    """Compute CIEDE2000 colour difference ΔE₀₀.
+    """Compute CIEDE2000 colour difference ΔE₀₀ from CIE Lab inputs.
 
     Full implementation including S_L, S_C, S_H weighting and the
     blue-region R_T rotation term.
@@ -514,6 +529,20 @@ def ciede2000_delta_e(lab1: np.ndarray, lab2: np.ndarray) -> np.ndarray:
         ΔE₀₀ array with shape (...).
     """
     return _fallback_ciede2000_delta_e(lab1, lab2)
+
+
+def ciede2000_srgb_mean(pred_srgb: np.ndarray, gt_srgb: np.ndarray) -> float:
+    """Compute mean CIEDE2000 ΔE₀₀ between two ``(H, W, 3)`` sRGB images.
+
+    Delegates to ``aether_bridge.native_compute_ciede2000`` when ``@aether//metrics``
+    is available and falls back to exact pure-NumPy Sharma 2005 Lab ΔE₀₀ otherwise.
+    """
+    native_val = native_compute_ciede2000(pred_srgb, gt_srgb)
+    if native_val is not None:
+        return float(native_val)
+    lab1 = rgb_to_lab(np.asarray(pred_srgb, dtype=np.float64), is_linear=False)
+    lab2 = rgb_to_lab(np.asarray(gt_srgb, dtype=np.float64), is_linear=False)
+    return float(np.mean(_fallback_ciede2000_delta_e(lab1, lab2)))
 
 
 def tonemap_hdr_aces(

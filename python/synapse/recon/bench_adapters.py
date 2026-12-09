@@ -275,6 +275,17 @@ def _run_replay_adapter(ctx: ReconStageContext, params: dict[str, Any]) -> Recon
     return ctx
 
 
+_SERVING_SERVICE_ROUTE_MAP: dict[str, str] = {
+    "trellis2_4b": "trellis2",
+    "trellis_v1": "trellis",
+    "hunyuan3d_2mv": "hunyuan3d",
+    "hunyuan3d_2mini": "hunyuan3d",
+    "triposg_1_5b": "triposg",
+    "hi3dgen": "trellis2",
+    "vggt_1b": "dust3r_sam2",
+}
+
+
 def _make_serving_adapter(
     model_id: str,
 ) -> Callable[[ReconStageContext, dict[str, Any]], ReconStageContext]:
@@ -292,23 +303,38 @@ def _make_serving_adapter(
                     "or use '--models visual_hull_sdf' / '--models replay' on CPU."
                 ),
             )
-        payload = {
-            "model_id": model_id,
-            "asset_id": ctx.asset_id,
-            "shading_mode": ctx.shading_mode,
-            "camera_rig": ctx.camera_rig,
-            "views_b64": [
-                base64.b64encode(v.tobytes()).decode("ascii") for v in ctx.views_rgba[:8]
-            ],
-            "view_shape": list(ctx.views_rgba[0].shape) if ctx.views_rgba else [0, 0, 4],
-        }
-        req = urllib.request.Request(
-            f"{serving_url.rstrip('/')}/v1/infer",
-            data=json.dumps(payload).encode("utf-8"),
-            headers={"Content-Type": "application/json"},
-            method="POST",
+        from synapse.bridge.foundary_client import (
+            decode_foundary_ndarray,
+            encode_foundary_ndarray,
         )
         from synapse.bridge.http_security import safe_urlopen
+
+        service_name = _SERVING_SERVICE_ROUTE_MAP.get(model_id, model_id)
+        encoded_views = [
+            encode_foundary_ndarray(np.asarray(v, dtype=np.uint8)) for v in ctx.views_rgba[:8]
+        ]
+        payload = {
+            "service": service_name,
+            "inputs": {
+                "asset_id": ctx.asset_id,
+                "camera_rig": ctx.camera_rig,
+                "views_rgba": encoded_views,
+                "views_b64": [
+                    base64.b64encode(v.tobytes()).decode("ascii") for v in ctx.views_rgba[:8]
+                ],
+                "view_shape": list(ctx.views_rgba[0].shape) if ctx.views_rgba else [0, 0, 4],
+            },
+            "params": {
+                "model_id": model_id,
+                "shading_mode": ctx.shading_mode,
+            },
+        }
+        req = urllib.request.Request(
+            f"{serving_url.rstrip('/')}/v1/{service_name}",
+            data=json.dumps(payload).encode("utf-8"),
+            headers={"Content-Type": "application/json", "Accept": "application/json"},
+            method="POST",
+        )
 
         try:
             with safe_urlopen(
@@ -323,17 +349,29 @@ def _make_serving_adapter(
                 agent_fix_hint="Verify dervgen_serving health endpoint and GPU availability.",
             ) from exc
 
-        if "vertices" not in resp_data or "faces" not in resp_data:
+        outputs = resp_data.get("outputs", resp_data) if isinstance(resp_data, dict) else {}
+        if not isinstance(outputs, dict) or "vertices" not in outputs or "faces" not in outputs:
             raise BackendUnavailableError(
                 f"Serving response for '{model_id}' missing vertices/faces arrays.",
                 agent_fix_hint="Check dervgen_serving adapter output contract.",
             )
-        ctx.mesh_vertices = np.asarray(resp_data["vertices"], dtype=np.float32)
-        ctx.mesh_faces = np.asarray(resp_data["faces"], dtype=np.int32)
+        raw_verts = outputs["vertices"]
+        raw_faces = outputs["faces"]
+        ctx.mesh_vertices = (
+            decode_foundary_ndarray(raw_verts, dtype=np.float32)
+            if isinstance(raw_verts, dict)
+            else np.asarray(raw_verts, dtype=np.float32)
+        )
+        ctx.mesh_faces = (
+            decode_foundary_ndarray(raw_faces, dtype=np.int32)
+            if isinstance(raw_faces, dict)
+            else np.asarray(raw_faces, dtype=np.int32)
+        )
         ctx.stage_metadata["recon"] = {
             "model_id": model_id,
+            "service_name": service_name,
             "serving_url": serving_url,
-            "peak_vram_gb": resp_data.get("peak_vram_gb"),
+            "peak_vram_gb": outputs.get("peak_vram_gb", resp_data.get("peak_vram_gb")),
         }
         return ctx
 

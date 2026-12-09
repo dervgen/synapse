@@ -233,7 +233,7 @@ def _resolve_domain_serving_endpoint(serving_url: str, primary_model: str) -> tu
     elif "hunyuan" in model_lower:
         service_name = "hunyuan3d_2mv"
     elif "trellis2" in model_lower or "trellis.2" in model_lower:
-        service_name = "trellis2_4b"
+        service_name = "trellis2"
     else:
         service_name = "trellis"
     if "/v1/" in parsed.path:
@@ -265,19 +265,32 @@ def build_serving_domain_generator(
         raise
 
     def _generate(ctx: DomainReconContext, spec: AssetReconSpec) -> DomainReconContext:
+        from synapse.bridge.foundary_client import encode_foundary_ndarray
+
         pack = get_domain_pack(spec.domain)
         plan = pack.resolve_recon_and_material_plan(spec)
         endpoint, service_name = _resolve_domain_serving_endpoint(cleaned, plan.primary_model)
+        encoded_views = [
+            encode_foundary_ndarray(np.asarray(v, dtype=np.uint8)) for v in ctx.views_rgba[:8]
+        ]
+        inputs_payload: dict[str, Any] = {
+            "asset_id": spec.asset_id,
+            "domain": spec.domain,
+            "sub_category": spec.sub_category,
+            "representation": spec.representation,
+            "num_views": len(ctx.views_rgba),
+            "views_rgba": encoded_views,
+            "camera_rig": ctx.camera_rig,
+            "mesh_path": str(ctx.mesh_path) if ctx.mesh_path is not None else "",
+        }
+        if ctx.orientation_maps:
+            inputs_payload["orientation_maps"] = [
+                encode_foundary_ndarray(np.asarray(om, dtype=np.float32))
+                for om in ctx.orientation_maps[:8]
+            ]
         req_payload = {
             "service": service_name,
-            "inputs": {
-                "asset_id": spec.asset_id,
-                "domain": spec.domain,
-                "sub_category": spec.sub_category,
-                "representation": spec.representation,
-                "num_views": len(ctx.views_rgba),
-                "mesh_path": str(ctx.mesh_path) if ctx.mesh_path is not None else "",
-            },
+            "inputs": inputs_payload,
             "params": {
                 "seed": spec.execution.seed,
                 "topology_policy": spec.topology_policy,

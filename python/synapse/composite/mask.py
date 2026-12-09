@@ -267,6 +267,8 @@ def generate_surgical_mask_sequence(
                 if global_t >= seg_end:
                     break
                 sam2_combined = f_res.combined_mask
+                if sam2_combined is None or sam2_combined.size == 0:
+                    sam2_combined = np.zeros((h, w), dtype=bool)
                 if cryptomatte_ids is not None:
                     vos_fused[global_t] = fuse_sam2_cryptomatte(
                         sam2_combined,

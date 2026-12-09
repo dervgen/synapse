@@ -304,23 +304,64 @@ class ServingFaceParser:
                 params={},
             )
             out = getattr(resp, "outputs", resp)
-            if not isinstance(out, dict) or "parsing_mask" not in out or "landmarks_2d" not in out:
-                raise BackendUnavailableError(
-                    "Invalid response from face_parsing serving backend.",
-                    agent_fix_hint="Verify dervgen_serving face_parsing adapter returns landmarks_2d and parsing_mask.",
-                )
-            pose_raw = out.get("pose_deg", (0.0, 0.0, 0.0))
-            pose = (float(pose_raw[0]), float(pose_raw[1]), float(pose_raw[2]))
-            arkit = {str(k): float(v) for k, v in dict(out.get("arkit_weights", {})).items()}
-            return (
-                np.asarray(out["landmarks_2d"], dtype=np.float32),
-                np.asarray(out["parsing_mask"], dtype=np.uint8),
-                pose,
-                arkit,
+        else:
+            import json
+            import urllib.error
+            import urllib.request
+
+            from synapse.bridge.foundary_client import (
+                decode_foundary_ndarray,
+                encode_foundary_ndarray,
             )
-        raise BackendUnavailableError(
-            f"Remote face_parsing endpoint unreachable: {self._serving_url}",
-            agent_fix_hint="Pass a configured Foundary client or start dervgen_serving locally.",
+            from synapse.bridge.http_security import safe_urlopen
+
+            assert self._serving_url is not None
+            endpoint = f"{self._serving_url.rstrip('/')}/v1/face_parsing"
+            payload = {
+                "service": "face_parsing",
+                "inputs": {
+                    "image": encode_foundary_ndarray(np.asarray(image_linear, dtype=np.float32)),
+                },
+                "params": {},
+            }
+            req = urllib.request.Request(
+                endpoint,
+                data=json.dumps(payload).encode("utf-8"),
+                headers={"Content-Type": "application/json", "Accept": "application/json"},
+                method="POST",
+            )
+            try:
+                with safe_urlopen(req, timeout=30.0, allow_loopback=True) as http_resp:
+                    parsed = json.loads(http_resp.read().decode("utf-8"))
+            except (urllib.error.URLError, TimeoutError, OSError, ValueError) as exc:
+                raise BackendUnavailableError(
+                    f"Remote face_parsing endpoint unreachable: {endpoint} ({exc})",
+                    agent_fix_hint="Pass a configured Foundary client or start dervgen_serving locally.",
+                ) from exc
+            out = parsed.get("outputs", parsed) if isinstance(parsed, dict) else {}
+            if isinstance(out, dict):
+                if isinstance(out.get("landmarks_2d"), dict):
+                    out["landmarks_2d"] = decode_foundary_ndarray(
+                        out["landmarks_2d"], dtype=np.float32
+                    )
+                if isinstance(out.get("parsing_mask"), dict):
+                    out["parsing_mask"] = decode_foundary_ndarray(
+                        out["parsing_mask"], dtype=np.uint8
+                    )
+
+        if not isinstance(out, dict) or "parsing_mask" not in out or "landmarks_2d" not in out:
+            raise BackendUnavailableError(
+                "Invalid response from face_parsing serving backend.",
+                agent_fix_hint="Verify dervgen_serving face_parsing adapter returns landmarks_2d and parsing_mask.",
+            )
+        pose_raw = out.get("pose_deg", (0.0, 0.0, 0.0))
+        pose = (float(pose_raw[0]), float(pose_raw[1]), float(pose_raw[2]))
+        arkit = {str(k): float(v) for k, v in dict(out.get("arkit_weights", {})).items()}
+        return (
+            np.asarray(out["landmarks_2d"], dtype=np.float32),
+            np.asarray(out["parsing_mask"], dtype=np.uint8),
+            pose,
+            arkit,
         )
 
 

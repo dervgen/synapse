@@ -333,14 +333,14 @@ def _check_style_profile(
                                     f"C++={cpp_val} vs Python={py_default}"
                                 )
 
-                # Validate kCurrentSchemaVersion when declared in C++ header
+                # Validate exact kCurrentSchemaVersion parity against C++ header
                 ver_m = re.search(r'kCurrentSchemaVersion\s*=\s*"([^"]+)"', header_text)
                 if ver_m is not None:
                     cpp_ver = ver_m.group(1)
                     py_ver = str(getattr(py_inst, "schema_version", ""))
-                    if cpp_ver.split(".")[0] != py_ver.split(".")[0]:
+                    if cpp_ver != py_ver:
                         errors.append(
-                            f"StyleProfile schema major version mismatch: "
+                            f"StyleProfile schema version mismatch: "
                             f"C++ kCurrentSchemaVersion={cpp_ver!r} vs Python={py_ver!r}"
                         )
         except OSError as exc:
@@ -395,6 +395,10 @@ _SCHEMA_FILES: dict[str, dict[str, str]] = {
     "style_profile.v2.0.0.schema.json": {
         "expected_version_field": "working_colorspace",
         "expected_version_value": "ACEScg",
+    },
+    "style_profile.v2.1.0.schema.json": {
+        "expected_version_field": "schema_version",
+        "expected_version_value": "2.1.0",
     },
     "asset_recon_spec.v1.schema.json": {
         "expected_version_field": "schema",
