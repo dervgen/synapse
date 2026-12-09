@@ -157,6 +157,10 @@ class FourTrackComparisonReport:
     measured_metrics: list[str] = field(default_factory=list)
     missing_metrics: list[str] = field(default_factory=list)
 
+    def missing_metrics_by_model(self) -> dict[str, list[str]]:
+        """Return per-model missing metric lists for structured strict-coverage diagnostics."""
+        return {r.model_name: list(r.missing_metrics) for r in self.rows if r.missing_metrics}
+
     def to_dict(self) -> dict[str, Any]:
         serialized_rows = [r.to_dict() for r in self.rows]
         serialized_real = [r.to_dict() for r in self.real_models]
