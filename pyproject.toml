@@ -185,6 +185,13 @@ ignore = [
 "python/synapse/*" = ["S310"]
 "python/synapse/cli/*" = ["S310", "T201"]
 "python/synapse/pipeline/bundle_worker.py" = ["S310", "T201"]
+"python/synapse/pipeline/_verification/*" = ["S310", "S603", "T201"]
+"python/synapse/bench/_staging/*" = ["S310", "S603", "T201"]
+"python/synapse/bench/_motion_runner/*" = ["S310", "S603", "T201"]
+"python/synapse/bench/_colab_*.py" = ["S310", "S603", "T201"]
+"python/synapse/bench/colab_nightly.py" = ["S310", "S603", "T201"]
+"python/synapse/mocap/_gdrive/*" = ["S310", "S603", "T201"]
+"python/dervgen_serving/_parity/*" = ["S310", "S603", "T201"]
 "python/synapse/inspect/flywheel_exporter.py" = ["S310", "A002"]
 
 [tool.uv]
