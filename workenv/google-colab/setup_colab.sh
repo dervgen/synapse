@@ -2,11 +2,17 @@
 # EXCEPTION: Python-First Policy — reason: Google Colab Linux/CUDA bootstrap executed via !bash before Python venv exists
 # ==============================================================================
 # Turnkey Environment Setup Script for Synapse on Google Colab (Linux / CUDA)
+# Aligned with PR-M95-05 / ubuntu24 Prebuilt Distribution SOP (ZERO Colab Bazel builds)
+# Supports full E1-E7 GPU experiments and offline-vs-HTTP Serving parity suites.
 # ==============================================================================
 set -euo pipefail
 
+VENV_DIR="${SYNAPSE_COLAB_VENV:-/content/venv312}"
+BUNDLE_TAR="${SYNAPSE_COLAB_BUNDLE:-/content/synapse_colab_bundle_v1.tar.gz}"
+SYNAPSE_ROOT="$(pwd)"
+
 echo "======================================================================"
-echo ">>> [1/6] Detecting System and GPU Hardware..."
+echo ">>> [1/5] Detecting System and GPU Hardware..."
 echo "======================================================================"
 uname -a
 python3 --version
@@ -19,95 +25,43 @@ fi
 
 echo ""
 echo "======================================================================"
-echo ">>> [2/6] Installing System Binaries & OpenEXR C++ Libraries..."
+echo ">>> [2/5] Unpacking ubuntu24 Prebuilt Bundle & Python 3.12 ABI Venv..."
 echo "======================================================================"
-sudo apt-get update -y -qq
-sudo apt-get install -y -qq \
-    libopenexr-dev \
-    openexr \
-    libglib2.0-0 \
-    ffmpeg \
-    tar \
-    gzip
-# libgl1 is the modern package name; fall back to libgl1-mesa-glx on older distros
-sudo apt-get install -y libgl1 2>/dev/null || sudo apt-get install -y libgl1-mesa-glx
-
-# Optional: shallow-clone dervgen/aether for native geometry compilation
-SYNAPSE_ROOT="$(pwd)"
-if [ ! -d "${SYNAPSE_ROOT}/../aether" ]; then
-  echo "[setup_colab] Cloning dervgen/aether (shallow) for native geometry build..."
-  if [ -n "${GITHUB_TOKEN:-}" ]; then
-    AUTH_B64="$(printf 'x-access-token:%s' "${GITHUB_TOKEN}" | base64 | tr -d '\n')"
-    git -c "http.extraheader=Authorization: Basic ${AUTH_B64}" \
-      clone --depth 1 https://github.com/dervgen/aether.git "${SYNAPSE_ROOT}/../aether" || \
-      echo "[setup_colab] WARNING: Could not clone dervgen/aether. Operating in pure Python Oracle geometry mode."
-  else
-    git clone --depth 1 https://github.com/dervgen/aether.git "${SYNAPSE_ROOT}/../aether" || \
-      echo "[setup_colab] WARNING: Could not clone dervgen/aether (set GITHUB_TOKEN for private repo). Operating in pure Python Oracle geometry mode."
-  fi
+# Policy (google-colab-environment / R-ENV-03):
+# NEVER build C++/Bazel extensions on Colab. Native aether_geo / aether_metrics
+# cp312 .so wheels are pre-compiled on ubuntu24 and distributed via bundle tar.
+if [ -f "${BUNDLE_TAR}" ]; then
+    echo "[setup_colab] Extracting prebuilt bundle ${BUNDLE_TAR} into /content ..."
+    tar -xzf "${BUNDLE_TAR}" -C /content
+else
+    echo "[setup_colab] No prebuilt bundle at ${BUNDLE_TAR}; ensuring local venv312."
 fi
 
-# Install Bazelisk if bazel/bazelisk not found (required for native kernel build)
-if ! command -v bazel &>/dev/null && ! command -v bazelisk &>/dev/null; then
-  echo "[setup_colab] Installing Bazelisk..."
-  BAZELISK_URL="https://github.com/bazelbuild/bazelisk/releases/latest/download/bazelisk-linux-amd64"
-  curl -fsSL "${BAZELISK_URL}" -o /usr/local/bin/bazel
-  chmod +x /usr/local/bin/bazel
-  echo "[setup_colab] ✅ Bazelisk installed as /usr/local/bin/bazel"
+if [ ! -x "${VENV_DIR}/bin/python" ]; then
+    python3.12 -m venv "${VENV_DIR}" 2>/dev/null || python3 -m venv "${VENV_DIR}"
 fi
+PY_BIN="${VENV_DIR}/bin/python"
 
-echo ""
-echo "======================================================================"
-echo ">>> [3/6] Installing Synapse Python SDK and Core Dependencies..."
-echo "======================================================================"
-# Upgrade pip, wheel, setuptools
-python3 -m pip install --upgrade --quiet pip setuptools wheel
-
-# Install Synapse in editable mode with GPU, image, metrics, mesh, and training extras
-if [ -f "pyproject.toml" ]; then
-    python3 -m pip install --quiet -e ".[image,metrics,gpu,train,mesh,dev]"
+# Install Synapse and runtime wheels (preferring prebuilt wheelhouse if staged from ubuntu24)
+if [ -d "/content/wheelhouse" ]; then
+    "${PY_BIN}" -m pip install --quiet --find-links /content/wheelhouse -e ".[image,metrics,gpu,train,mesh]"
+elif [ -f "pyproject.toml" ]; then
+    "${PY_BIN}" -m pip install --quiet -e ".[image,metrics,gpu,train,mesh]"
 else
     echo "❌ Error: pyproject.toml not found. Please run this script from the synapse repository root."
     exit 1
 fi
 
-# Install modern diffusers, accelerate, and huggingface_hub for Wan 2.1 inference
-python3 -m pip install --quiet \
-    "diffusers>=0.30.0" \
-    "accelerate>=0.33.0" \
-    "transformers>=4.44.0" \
-    "sentencepiece>=0.2.0" \
-    "webdataset>=0.2.86" \
-    "huggingface_hub>=0.24.0" \
-    "pybind11>=2.12.0"
-
-# Install optional Traceboard SDK (prefer sibling aether source, fallback to PyPI)
-if [ -d "${SYNAPSE_ROOT}/../aether/traceboard/python" ]; then
-    python3 -m pip install --quiet -e "${SYNAPSE_ROOT}/../aether/traceboard/python"
-else
-    python3 -m pip install --quiet "aether-traceboard>=0.7.2" || \
-        echo "⚠️ Optional aether-traceboard unavailable; continuing in graceful-degradation mode."
-fi
-
-# Build and install native C++20 geometry kernel (@aether//python:aether_geo)
-echo ">>> Building native aether_geo extension kernel..."
-if python3 scripts/build_native.py --output-dir python; then
-    python3 -c "from synapse.bridge.aether_bridge import require_aether_geo; require_aether_geo(); print('✅ aether_geo native extension OK')"
-else
-    echo "⚠️ Native compilation skipped or failed; operating in pure Python Oracle geometry mode."
-fi
-
 echo ""
 echo "======================================================================"
-echo ">>> [4/6] Verifying Python & C Extensions Import Integrity..."
+echo ">>> [3/5] Verifying Python 3.12 & Prebuilt Native C++20 Extensions..."
 echo "======================================================================"
-python3 -c "
+PYTHONPATH="${SYNAPSE_ROOT}/python" "${PY_BIN}" -c "
 import numpy as np
 import pydantic
-import OpenEXR
-import cv2
 import torch
 import synapse
+from synapse.bridge import aether_bridge
 from synapse.fgpp import FGPPFrame
 from synapse.adapters import WanAdapter, CausalWindowPlan
 
@@ -117,12 +71,12 @@ if torch.cuda.is_available():
     print(f'   Device: {torch.cuda.get_device_name(0)}')
     print(f'   VRAM: {torch.cuda.get_device_properties(0).total_memory / (1024**3):.2f} GB')
     print(f'   bfloat16 supported: {torch.cuda.is_bf16_supported()}')
-print('✅ OpenEXR & OpenCV modules initialized cleanly.')
+print(f'✅ Native extensions: aether_geo={aether_bridge.has_aether_geo()}, aether_metrics={aether_bridge.has_aether_metrics()}')
 "
 
 echo ""
 echo "======================================================================"
-echo ">>> [5/6] Preparing Directory Layouts & Mount Anchors..."
+echo ">>> [4/5] Preparing Directory Layouts & SSOT V2.0 Drive Anchors (E1-E7)..."
 echo "======================================================================"
 mkdir -p /content/datasets/synapse
 mkdir -p /content/synapse_checkpoints
@@ -131,29 +85,26 @@ DERVGEN_DRIVE_ROOT="${DERVGEN_DRIVE_ROOT:-/content/drive/MyDrive/dervgen}"
 USER_ID="${COLAB_USER:-yanglei}"
 JOB_DATE="$(date +%F)"
 if [ -d "/content/drive/MyDrive" ]; then
-    # SSOT V2.0: All experiment output under /dervgen/work/{user}/synapse/{date}/{job_id}/
-    mkdir -p "${DERVGEN_DRIVE_ROOT}/work/${USER_ID}/synapse/${JOB_DATE}/e1-e4/checkpoints"
-    echo "✅ Google Drive SSOT V2.0 ready: ${DERVGEN_DRIVE_ROOT}/work/${USER_ID}/synapse/${JOB_DATE}/e1-e4"
+    # SSOT V2.0: All experiment outputs under /dervgen/work/{user}/synapse/{date}/{job_id}/
+    mkdir -p "${DERVGEN_DRIVE_ROOT}/work/${USER_ID}/synapse/${JOB_DATE}/e1-e7/checkpoints"
+    echo "✅ Google Drive SSOT V2.0 ready: ${DERVGEN_DRIVE_ROOT}/work/${USER_ID}/synapse/${JOB_DATE}/e1-e7"
 else
-    echo "ℹ️ Note: /content/drive/MyDrive not mounted yet. Checkpoints will fall back to /content/synapse_checkpoints"
+    echo "ℹ️ Note: /content/drive/MyDrive not mounted; checkpoints will stage in /content/synapse_checkpoints"
 fi
 
-echo ""
-echo ">>> Staging Starter Benchmark Datasets (RFC 0063 ~250MB suite)..."
-# SSOT V2.0: Benchmark datasets are staged exclusively to fast NVMe local disk (/content/datasets/benchmarks),
-# NEVER to Drive FUSE mount (prevents I/O bottlenecks and Drive quota pollution).
+# Stage Starter Benchmark Datasets strictly to fast local NVMe (never Drive FUSE)
 BENCH_TARGET="/content/datasets/benchmarks"
 mkdir -p "${BENCH_TARGET}"
-python3 scripts/prepare_benchmark_assets.py --tier starter_dev --allow-synthetic-smoke --target-dir "${BENCH_TARGET}"
+PYTHONPATH="${SYNAPSE_ROOT}/python" "${PY_BIN}" scripts/prepare_benchmark_assets.py \
+    --tier starter_dev --allow-synthetic-smoke --target-dir "${BENCH_TARGET}"
 
 echo ""
 echo "======================================================================"
-echo ">>> [6/6] Executing Synapse GPU Environment Auto-Detection..."
+echo ">>> [5/5] Executing Synapse GPU Environment Auto-Detection..."
 echo "======================================================================"
-python3 scripts/colab_runner.py --check-env
+PYTHONPATH="${SYNAPSE_ROOT}/python" "${PY_BIN}" scripts/colab_runner.py --check-env
 
 echo ""
 echo "======================================================================"
-echo "🎉 Colab Environment Setup Complete! Ready for experiments E1-E4."
+echo "🎉 Colab Environment Setup Complete! Ready for experiments E1-E7."
 echo "======================================================================"
-
