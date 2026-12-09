@@ -933,6 +933,19 @@ flowchart LR
 
 ---
 
+### 4.21 现行整改计划：全链路工程闭环、评估补齐与数据集建设（`M88–M91` · Waves 1–4，12 PRs 📋 规划中）
+
+> 针对 `2026-12-09` 全流程审计发现的“Serving 合成替身 / FGPP 透传丢弃 / 4-Track 指标断链 / 门禁跳项假绿 / 本地与黄金数据集缺口”，详见独立实施计划 [plan-pipeline-eval-and-dataset-closure.md](plan-pipeline-eval-and-dataset-closure.md)：
+
+| 里程碑 | 波次 | 核心整改范围 | 计划 PR 数 | 状态 |
+| :--- | :---: | :--- | :---: | :---: |
+| **`M88`** | Wave 1 | 打通 FGPP→Recon/Style/Surgical 透传；清除 `dervgen_serving` `SAM2SegNet`/`_project_primary_weight` 伪前向替身；接通真实 VAE/T5 预编码、`VaceAdapter`、`couture-synth`、`domain_recon_run`、`video-to-asset` 与 `inspect_refine` `auto_fix_fn` | 3 PRs | 📋 规划中 |
+| **`M89`** | Wave 2 | 建设 `4k+1` 帧 15ch EXR + Beauty GT 黄金最小包；补全 `Synapse-Bench` 10 外部资产；补齐 `ReconBench` 轨道视频、`Domain Recon` 实样、`FaceTexBench` Track B 实拍集、`MotionBench` 22 片段 SHA-256 及 `Jev`/`QuadMesh`/`Local-DPO`/`OmniMorph` 语料 | 3 PRs | 📋 规划中 |
+| **`M90`** | Wave 3 | 接通 `Synapse-Bench` 4-Track 全部 14 项指标并消除“跳项假绿”门禁；移除 `E2E-ReconRig`/`FaceTex Track B`/`Domain Recon`/`OmniMorph` 程序化自测；补建 `Couture` 基准与 `Justfile` 入口并固化真实非 Mock 排行榜 | 3 PRs | 📋 规划中 |
+| **`M91`** | Wave 4 | 升级 `run_cpu_verification.py` 与 `colab_runner.py` 实现 E1–E7 实卡真跑（零 `build_mock_dit_backbone` / 合成正弦帧）；上线 `dervgen_serving` Accuracy & Parity 回归门禁并刷新全量验证报告收口 | 3 PRs | 📋 规划中 |
+
+---
+
 ## 5. 全局关键风险与防御机制矩阵 (Master Risk Register)
 
 | 风险编号 | 风险描述 | 触发阶段 | 已锁死的工程防御机制 |

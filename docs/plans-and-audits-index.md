@@ -4,7 +4,7 @@ title: "Synapse 核心计划、审计与设计文档索引"
 description: "Synapse 全量现行规范、RFC、设计文档与已归档历史里程碑导航索引。"
 tags: [synapse, index]
 status: active
-last_revised: 2026-12-08
+last_revised: 2026-12-09
 stale_after: 2028-11-13T00:00:00Z
 ---
 # Synapse 核心计划、审计与设计文档索引
@@ -12,7 +12,8 @@ stale_after: 2028-11-13T00:00:00Z
 > 全仓活文档 SSOT 与设计规约导航；按字母序自动清单见 [index.md](index.md)，已封板历史计划（`M1–M87`）与审计总目见 [archive/README.md](archive/README.md)。
 
 - **系统架构与设计权威总纲（必读 SSOT）**：[ARCHITECTURE.md](../ARCHITECTURE.md) · [WIRE_CONTRACTS.md](WIRE_CONTRACTS.md)
-- **全景可落地实施总计划（M1–M87 + `RFC 0116/0120/0124` · `v7.2.0` 基线及 `#409–#410` 收口）**：[IMPLEMENTATION_PLAN.md](IMPLEMENTATION_PLAN.md)
+- **全景可落地实施总计划（M1–M87 + `RFC 0116/0120/0124` · `v7.2.0` 基线及 `#409–#413` 收口）**：[IMPLEMENTATION_PLAN.md](IMPLEMENTATION_PLAN.md)
+  - **现行增量实施计划（`M88–M91` · 全链路闭环、评估基准补齐与数据集建设）**：[PLAN-M88-M91 (Pipeline / Eval / Dataset Closure)](plan-pipeline-eval-and-dataset-closure.md)
   - 已封板历史子计划（已统一归档至 `docs/archive/plans/`）：[M1–M63 早期演进](archive/README.md#3-已封板阶段实施子计划docsarchiveplans--31-篇) · [PLAN-M65-M70 (SYN-RFC-0070 RL LoRA)](archive/plans/PLAN-M65-M70-RL-AUGMENTED-LORA-TRAINING.md) · [PLAN-M71-M73 (Post-v7.0.0 技术债收口)](archive/plans/PLAN-M71-M73-TECH-DEBT-CLOSURE.md) · [PLAN-M74-M76 (Post-RFC0106 安全加固与架构收口)](archive/plans/PLAN-M74-M76-ARCHITECTURE-AND-DEBT-CLOSURE.md) · [PLAN-M77-M81 (ReconBench-v1)](archive/plans/PLAN-M77-M81-RECON-BENCH-V1.md) · [PLAN-M87 (ReconBench-v1.2 加固)](archive/plans/PLAN-M87-RECON-BENCH-HARDENING.md) · [PLAN-M82-M86 (FaceTexRecon-v1)](archive/plans/PLAN-M82-M86-FACIAL-TEXTURE-RECONSTRUCTION.md) · [PLAN-FACE-TEX-BENCH-V2](archive/plans/PLAN-FACE-TEX-BENCH-V2.md) · [PLAN-MOTION-MATRIX-BENCHMARK-V2](archive/plans/PLAN-MOTION-MATRIX-BENCHMARK-V2.md)
 - **历史总览审计与跨文档对齐决议（已归档）**：[DESIGN_REVIEW_AND_ALIGNMENT.md](archive/audits/DESIGN_REVIEW_AND_ALIGNMENT.md) · [AUDIT_AND_ARCHITECTURE.md](archive/audits/AUDIT_AND_ARCHITECTURE.md) · [M1–M16 与 Horizon 5–10 审计合集](archive/README.md#2-历史审计与阶段复审报告docsarchiveaudits--11-篇)
 - **行业成熟流水线对比差距与代偿设计规范**：[DESIGN_INDUSTRY_GAP_AND_COMPENSATION.md](DESIGN_INDUSTRY_GAP_AND_COMPENSATION.md)
