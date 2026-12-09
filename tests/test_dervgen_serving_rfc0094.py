@@ -64,7 +64,9 @@ def test_all_twelve_adapters_mock_http_contracts(tmp_path: Path) -> None:
         assert svc in SERVING_SERVICES
     assert len(ARKIT52_NAMES) == 52
 
-    server = create_http_server("127.0.0.1", 0, cas_dir=tmp_path / "cas", allow_mock=True)
+    server = create_http_server(
+        "127.0.0.1", 0, cas_dir=tmp_path / "cas", allow_mock=True, allow_non_commercial=True
+    )
     thread = threading.Thread(target=server.serve_forever, daemon=True)
     thread.start()
     try:
@@ -109,7 +111,10 @@ def test_real_pytorch_cas_inference_never_hits_synthetic(
         # MUST fail closed with ServiceWeightsUnavailableError even if synthetic reference .pt exists.
         strict_adapter = get_adapter(svc, cas_dir=cas_dir, allow_mock=False)
         with pytest.raises(ServiceWeightsUnavailableError):
-            strict_adapter.infer({"frames": encode_ndarray(frames_a)}, {"return_probs": True})
+            strict_adapter.infer(
+                {"frames": encode_ndarray(frames_a)},
+                {"return_probs": True, "allow_non_commercial": True},
+            )
 
         # Explicit synthetic reference opt-in exercises strict=True checkpoint loading in test harness
         adapter = get_adapter(
@@ -122,7 +127,10 @@ def test_real_pytorch_cas_inference_never_hits_synthetic(
             )
 
         monkeypatch.setattr(adapter, "_infer_synthetic", _forbid_mock)
-        out = adapter.infer({"frames": encode_ndarray(frames_a)}, {"return_probs": True})
+        out = adapter.infer(
+            {"frames": encode_ndarray(frames_a)},
+            {"return_probs": True, "allow_non_commercial": True},
+        )
         assert out["weights_loaded"] is True
         assert out["is_mock"] is True
         assert out["synthetic_reference"] is True
@@ -194,23 +202,23 @@ def test_real_pytorch_cas_inference_never_hits_synthetic(
     # Spot-check RFC 0094 tensor shapes
     gvhmr_out = get_adapter(
         "gvhmr", cas_dir=cas_dir, allow_mock=False, allow_synthetic_reference=True
-    ).infer({"frames": encode_ndarray(frames_a)}, {})
+    ).infer({"frames": encode_ndarray(frames_a)}, {"allow_non_commercial": True})
     assert decode_ndarray(gvhmr_out["joint_positions"]).shape == (3, 65, 3)
 
     hamer_out = get_adapter(
         "hamer", cas_dir=cas_dir, allow_mock=False, allow_synthetic_reference=True
-    ).infer({"frames": encode_ndarray(frames_a)}, {})
+    ).infer({"frames": encode_ndarray(frames_a)}, {"allow_non_commercial": True})
     assert decode_ndarray(hamer_out["left_hand_joints"]).shape == (3, 15, 3)
 
     smirk_out = get_adapter(
         "smirk", cas_dir=cas_dir, allow_mock=False, allow_synthetic_reference=True
-    ).infer({"frames": encode_ndarray(frames_a)}, {})
+    ).infer({"frames": encode_ndarray(frames_a)}, {"allow_non_commercial": True})
     assert decode_ndarray(smirk_out["arkit52_weights"]).shape == (3, 52)
     assert len(smirk_out["blendshape_names"]) == 52
 
     buddi_out = get_adapter(
         "buddi", cas_dir=cas_dir, allow_mock=False, allow_synthetic_reference=True
-    ).infer({}, {})
+    ).infer({}, {"allow_non_commercial": True})
     assert float(buddi_out["interpenetration_ratio"]) < 0.005
 
 
@@ -287,5 +295,5 @@ def test_neg_131_02_fail_closed_exit_30_on_missing_or_corrupt_cas(
     (corrupt_cas / "gvhmr" / "model.pt").write_bytes(b"not-a-valid-pytorch-archive")
     adp = get_adapter("gvhmr", cas_dir=corrupt_cas, allow_mock=False)
     with pytest.raises(ServiceWeightsUnavailableError) as exc_info:
-        adp.infer({}, {})
+        adp.infer({}, {"allow_non_commercial": True})
     assert exc_info.value.exit_code == 30

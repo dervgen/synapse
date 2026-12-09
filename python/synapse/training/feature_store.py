@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import subprocess as subprocess
+
 from synapse.errors import AssetNotFoundError as AssetNotFoundError
 from synapse.errors import BackendUnavailableError as BackendUnavailableError
 from synapse.errors import ContractValidationError as ContractValidationError

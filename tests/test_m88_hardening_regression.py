@@ -515,7 +515,7 @@ def test_neural_video_generate_defaults_to_wan_when_real_backend_configured(
             handle_neural_video_generate(manifest)
         assert captured == ["wan"], f"Expected adapter='wan' when {key!r} is set, got {captured}"
 
-    # When no real backend key is present, compatibility fallback stays "mock"
+    # PR-M92-05: When no real backend key is present, fail closed with BackendUnavailableError
     captured.clear()
     manifest_empty = BundleManifest(
         job_id="test-default-mock",
@@ -524,9 +524,8 @@ def test_neural_video_generate_defaults_to_wan_when_real_backend_configured(
         outputs={"video": str(tmp_path / "out.npy")},
         params={"num_frames": 5, "height": 64, "width": 64},
     )
-    with pytest.raises(RuntimeError, match="stop-after-select"):
+    with pytest.raises(BackendUnavailableError):
         handle_neural_video_generate(manifest_empty)
-    assert captured == ["mock"]
 
 
 def test_domain_recon_pipeline_defaults_to_fail_closed_no_procedural_fallback() -> None:

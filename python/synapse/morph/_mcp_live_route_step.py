@@ -15,8 +15,17 @@ from synapse.morph._mcp_client import (
     _compute_turntable_roundness_error,
     _median_row_width,
 )
+from synapse.morph.ai_planner import NumericalMorphOptimizer
+from synapse.morph.attribution import (
+    DualDomainFreezeResult,
+    ExpressionAuDecouplingResult,
+    PoseBracketedIdResult,
+    VisibilityBaResult,
+    evaluate_pose_bracketed_3view_identity,
+)
 from synapse.morph.controller import (
     DualLevelFreezeContract,
+    MorphRouteId,
     Tier0AnatomyReport,
     Tier2OpticalReport,
     TxStepOutcome,
@@ -32,29 +41,22 @@ from synapse.morph.glb_io import (
     extract_mesh_axisymmetric_profile,
     read_glb,
 )
-from synapse.morph.optimizer import NumericalMorphOptimizer
 from synapse.morph.perception import (
     LoadedPhotoView,
-    evaluate_pose_bracketed_3view_identity,
     inspect_glb_for_sanitizer,
-    save_comparison_contact_sheet,
 )
 from synapse.morph.renderer import (
     PinholeCameraPose,
     RenderedViewFrame,
     render_mesh_view,
     render_mesh_view_caelum_cli,
+    save_comparison_contact_sheet,
 )
-from synapse.morph.sanitizer import NormalizedTargetPack
 from synapse.morph.schemas import (
-    DualDomainFreezeResult,
-    ExpressionAuDecouplingResult,
-    MorphRouteId,
     MorphTargetSpec,
+    NormalizedTargetPack,
     OmniDiffReport,
-    PoseBracketedIdResult,
     SpatialDiffHotspot,
-    VisibilityBaResult,
 )
 
 

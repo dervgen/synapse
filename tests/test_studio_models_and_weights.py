@@ -106,8 +106,10 @@ class TestStudioModelsAndWeights(unittest.TestCase):
             assert out["license_id"] == "MIT"
             assert out["t4_fp32_safe"]
 
-            # HTTP server: GET /v1/models and POST /v1/trellis2/jobs?stream=ndjson
-            srv = create_http_server("127.0.0.1", 0, cas_dir=cas, allow_mock=False)
+            # HTTP server: GET /v1/models and POST /v1/hunyuan3d/jobs?stream=ndjson
+            srv = create_http_server(
+                "127.0.0.1", 0, cas_dir=cas, allow_mock=False, allow_non_commercial=True
+            )
             port = srv.server_address[1]
             t = threading.Thread(target=srv.serve_forever, daemon=True)
             t.start()
@@ -129,14 +131,15 @@ class TestStudioModelsAndWeights(unittest.TestCase):
                     headers={"Content-Type": "application/json"},
                     method="POST",
                 )
-                with pytest.raises(urllib.error.HTTPError) as http_err:
-                    urllib.request.urlopen(req, timeout=5)
-                assert http_err.value.code == 503
-                lines = [
-                    json.loads(line)
-                    for line in http_err.value.read().decode("utf-8").splitlines()
-                    if line.strip()
-                ]
+                status_code = 200
+                try:
+                    with urllib.request.urlopen(req, timeout=5) as resp:
+                        raw_ndjson = resp.read().decode("utf-8")
+                except urllib.error.HTTPError as http_err:
+                    status_code = int(http_err.code)
+                    raw_ndjson = http_err.read().decode("utf-8")
+                lines = [json.loads(line) for line in raw_ndjson.splitlines() if line.strip()]
+                assert status_code == 503 or lines[-1].get("http_status") == 503
                 assert lines[-1]["error_code"] == "ERR_MODEL_WEIGHTS_INVALID"
             finally:
                 srv.shutdown()

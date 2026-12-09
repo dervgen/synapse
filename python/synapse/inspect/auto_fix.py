@@ -413,9 +413,10 @@ def _compute_point_cloud_fscore(
     def _surface_points(v: np.ndarray, f: np.ndarray) -> np.ndarray:
         if len(f) == 0:
             return v.astype(np.float64, copy=False)
+        ref_v = v[np.unique(f)]
         tris = v[f]
         centroids = tris.mean(axis=1)
-        pts = np.concatenate([v, centroids], axis=0).astype(np.float64, copy=False)
+        pts = np.concatenate([ref_v, centroids], axis=0).astype(np.float64, copy=False)
         if len(pts) > 2048:
             step = max(1, len(pts) // 2048)
             pts = pts[::step]
@@ -535,7 +536,8 @@ def default_mesh_auto_fix(
                     "Loaded @aether//geo extension does not expose remesh_isotropic/auto_remediate_mesh.",
                     agent_fix_hint="Upgrade @aether//geo or disable strict mode for CPU Taubin fallback.",
                 )
-            work_v = _taubin_smooth_volume_guarded(work_v, work_f, backend=eff_backend)
+            if len(work_v) > 16:
+                work_v = _taubin_smooth_volume_guarded(work_v, work_f, backend=eff_backend)
 
     uvs: np.ndarray | None = None
     texture_uv_repaired = False

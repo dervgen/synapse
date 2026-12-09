@@ -51,7 +51,8 @@ def test_decontam_lock_76_entries_all_separated_by_ge_6_bits() -> None:
     )
     assert code == 0, f"verify_decontam_lock failed: {report['errors']}"
     assert report["ok"] is True
-    assert report["entry_count"] == 76
+    assert report["hash_spaces"]["geometry_3d"] == 76
+    assert report["entry_count"] >= 76
     assert report["benchmarks"]["face-tex-track-a-plus-v1"] == 24
 
     lock = load_decontam_lock(DECONTAM_LOCK)

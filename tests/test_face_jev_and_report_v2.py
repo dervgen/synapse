@@ -116,7 +116,7 @@ def test_http_face_jev_transport_mock_and_fail_closed() -> None:
 
     transport = HttpFaceJevTransport("http://127.0.0.1:8000")
     critic = FaceJevCritic(transport=transport)
-    with patch("urllib.request.urlopen", return_value=_FakeResp(fake_body)):
+    with patch("synapse.bridge.http_security.safe_urlopen", return_value=_FakeResp(fake_body)):
         rep = critic.audit(
             FaceJevObservation(
                 asset_id="FT01",

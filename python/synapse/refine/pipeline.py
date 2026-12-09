@@ -381,8 +381,8 @@ class LocalRefinementPipeline:
                         if roi.region == AnatomicalRegion.HAND:
                             if (
                                 self.strict
-                                and not self.hand_refiner.has_real_backend
-                                and not has_external_backend
+                                and getattr(self.hand_refiner, "_strict", True)
+                                and not (self.hand_refiner.has_real_backend or has_external_backend)
                             ):
                                 from synapse.errors import BackendUnavailableError
 

@@ -201,11 +201,26 @@ class TestO6dpZeroSlipIkAndNegativeGates:
         assert bool(np.all(np.isfinite(re_o6dp)))
 
     def test_neg_hm03_no_torch_scipy_fbxsdkpy_imported(self) -> None:
-        # Ensure hymotion_codec operates without importing heavy/proprietary deps
-        raw = build_synthetic_o6dp_walk_fixture(num_frames=30)
-        _ = decode_o6dp_to_kinematics(raw)
-        assert "fbxsdkpy" not in sys.modules
-        assert "scipy" not in sys.modules
+        # Ensure hymotion_codec operates in a clean interpreter without heavy/proprietary deps
+        import os
+        import subprocess
+        from pathlib import Path
+
+        repo_root = Path(__file__).resolve().parent.parent
+        code = (
+            "import sys; "
+            "from synapse.recon.hymotion_codec import build_synthetic_o6dp_walk_fixture, decode_o6dp_to_kinematics; "
+            "decode_o6dp_to_kinematics(build_synthetic_o6dp_walk_fixture(num_frames=30)); "
+            "assert 'fbxsdkpy' not in sys.modules and 'scipy' not in sys.modules and 'torch' not in sys.modules"
+        )
+        proc = subprocess.run(
+            [sys.executable, "-c", code],
+            env={**os.environ, "PYTHONPATH": str(repo_root / "python")},
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        assert proc.returncode == 0, proc.stderr + proc.stdout
 
     def test_neg_hm04_missing_or_corrupt_stats_fail_closed(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
