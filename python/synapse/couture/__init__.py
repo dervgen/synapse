@@ -1,5 +1,26 @@
-"""SYN-RFC-0073 / RFC 0120 Haute Couture Hero Asset Synthesis package."""
+"""SYN-RFC-0073 / RFC 0120 Haute Couture Hero Asset Synthesis & Couture-Bench package."""
 
+from synapse.couture.bench import (
+    COMMERCIAL_SAFE_SPDX_IDS,
+    COUTURE_BENCH_GATE_IDS,
+    COUTURE_BENCH_SCHEMA_VERSION,
+    FAST_MODE_CATEGORIES,
+    MAX_TEXEL_DENSITY_CV,
+    MIN_SPECULAR_ENTROPY_BITS,
+    MIN_SPECULAR_HF_ENERGY,
+    MIN_SPECULAR_LOCAL_VARIANCE,
+    MIN_UV_COVERAGE_RATIO,
+    CoutureAssetEvalResult,
+    CoutureAssetManifestEntry,
+    CoutureBenchManifest,
+    CoutureBenchReport,
+    CoutureGateCheckResult,
+    GlbPartMesh,
+    evaluate_couture_asset,
+    is_commercial_safe_spdx,
+    read_glb_parts,
+    run_couture_bench,
+)
 from synapse.couture.synth import (
     COUTURE_CATEGORIES,
     CouturePartSpec,
@@ -10,10 +31,29 @@ from synapse.couture.synth import (
 )
 
 __all__ = [
+    "COMMERCIAL_SAFE_SPDX_IDS",
+    "COUTURE_BENCH_GATE_IDS",
+    "COUTURE_BENCH_SCHEMA_VERSION",
     "COUTURE_CATEGORIES",
+    "FAST_MODE_CATEGORIES",
+    "MAX_TEXEL_DENSITY_CV",
+    "MIN_SPECULAR_ENTROPY_BITS",
+    "MIN_SPECULAR_HF_ENERGY",
+    "MIN_SPECULAR_LOCAL_VARIANCE",
+    "MIN_UV_COVERAGE_RATIO",
+    "CoutureAssetEvalResult",
+    "CoutureAssetManifestEntry",
+    "CoutureBenchManifest",
+    "CoutureBenchReport",
+    "CoutureGateCheckResult",
     "CouturePartSpec",
     "CoutureSynthConfig",
     "CoutureSynthResult",
+    "GlbPartMesh",
+    "evaluate_couture_asset",
     "evaluate_roughness_microsurface",
+    "is_commercial_safe_spdx",
+    "read_glb_parts",
+    "run_couture_bench",
     "run_couture_synth",
 ]

@@ -26,6 +26,7 @@ import sys
 from pathlib import Path
 from typing import Any, cast
 
+from synapse.errors import SynapseError
 from synapse.morph.ai_planner import VlmMorphPlanner
 from synapse.morph.benchmarks import (
     BENCHMARK_SUITE_NAMES,
@@ -152,6 +153,11 @@ def register_morph_subparser(
         "--simulate",
         action="store_true",
         help="Opt-in offline simulated execution mode (for legacy contract tests without forgekit-mcp).",
+    )
+    parser.add_argument(
+        "--live",
+        action="store_true",
+        help="Execute --slice0 / --benchmark via live forgekit-mcp stdio server (fail-closed Exit 30 if unavailable).",
     )
     parser.add_argument(
         "--dry-run",
@@ -437,10 +443,24 @@ def dispatch_morph(
     spec_arg: str | None = getattr(parsed, "spec", None)
     dry_run: bool = bool(getattr(parsed, "dry_run", False))
     suite_key: str = str(getattr(parsed, "suite", "all"))
+    live_flag: bool = bool(getattr(parsed, "live", False))
+    simulate_flag: bool = bool(getattr(parsed, "simulate", False))
+    mcp_cmd_raw: str | None = getattr(parsed, "forgekit_mcp_cmd", None)
+    explicit_mcp_cmd: list[str] | None = shlex.split(mcp_cmd_raw) if mcp_cmd_raw else None
 
     try:
+        if live_flag and simulate_flag:
+            raise OmniMorphExitError(
+                "Cannot combine --live and --simulate in the same synapse morph invocation.",
+                exit_code=EXIT_CONTRACT_OR_SPDX_VIOLATION,
+                agent_fix_hint="Pass either --live or --simulate, not both.",
+            )
+
         if run_slice0:
-            s0_report = run_slice0_pilots()
+            s0_report = run_slice0_pilots(
+                simulate=not live_flag,
+                mcp_command=explicit_mcp_cmd,
+            )
             code = EXIT_OK if s0_report.all_passed else EXIT_CONFLICT_OR_GATE_ABORT
             payload: dict[str, Any] = {
                 "status": "ok" if code == EXIT_OK else "error",
@@ -455,7 +475,8 @@ def dispatch_morph(
                 json_mode=json_mode,
                 exit_code=code,
                 summary_line=(
-                    f"[synapse morph --slice0] {payload['passed_count']}/{payload['total_checks']} "
+                    f"[synapse morph --slice0] mode={s0_report.execution_mode} "
+                    f"{payload['passed_count']}/{payload['total_checks']} "
                     f"checks passed (all_passed={s0_report.all_passed})."
                 ),
             )
@@ -463,7 +484,11 @@ def dispatch_morph(
 
         if run_bench:
             suites = _SUITE_ALIASES.get(suite_key, BENCHMARK_SUITE_NAMES)
-            bench_report = run_benchmark_suite(suites=suites)
+            bench_report = run_benchmark_suite(
+                suites=suites,
+                simulate=not live_flag,
+                mcp_command=explicit_mcp_cmd,
+            )
             code = EXIT_OK if bench_report.all_passed else EXIT_CONFLICT_OR_GATE_ABORT
             payload = {
                 "status": "ok" if code == EXIT_OK else "error",
@@ -478,8 +503,8 @@ def dispatch_morph(
                 json_mode=json_mode,
                 exit_code=code,
                 summary_line=(
-                    f"[synapse morph --benchmark] {bench_report.passed_cases}/"
-                    f"{bench_report.total_cases} cases passed, "
+                    f"[synapse morph --benchmark] mode={bench_report.execution_mode} "
+                    f"{bench_report.passed_cases}/{bench_report.total_cases} cases passed, "
                     f"tier_git={bench_report.total_tier_git_size_mib:.2f} MiB, "
                     f"pii_free={bench_report.all_pii_free}."
                 ),
@@ -647,6 +672,16 @@ def dispatch_morph(
             summary_line=str(exc),
         )
         return exc.exit_code_int
+    except SynapseError as exc:
+        err_payload = exc.to_json_dict(trace_id=trace_ctx.trace_id)
+        _write_json_out(out_path, err_payload)
+        _emit_output(
+            err_payload,
+            json_mode=json_mode,
+            exit_code=int(exc.exit_code),
+            summary_line=str(exc),
+        )
+        return int(exc.exit_code)
     except Exception as exc:
         err = OmniMorphExitError(
             f"Internal error in synapse morph CLI: {type(exc).__name__}: {exc}",

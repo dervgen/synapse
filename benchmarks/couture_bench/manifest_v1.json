@@ -1,0 +1,163 @@
+{
+  "schema_version": "couture_bench.v1",
+  "benchmark_name": "Couture-Bench-v1",
+  "spec_ref": "SYN-RFC-0073",
+  "fixtures_root": "data/fixtures/couture_v1",
+  "spdx_license": "Apache-2.0",
+  "gates": [
+    "G-CHS-01",
+    "G-CHS-02",
+    "G-CHS-03",
+    "G-CHS-04",
+    "G-CHS-05",
+    "G-CHS-06"
+  ],
+  "asset_count": 7,
+  "assets": [
+    {
+      "asset_id": "couture_footwear_v1",
+      "category": "footwear",
+      "mesh_relpath": "meshes/footwear.glb",
+      "mesh_sha256": "50db00f74808da2a4f024c8061b140be7691079af0e51815bb12ddfd525471dd",
+      "min_parts": 3,
+      "require_watertight": true,
+      "part_ids": [
+        "steel_shank_core",
+        "toe_box_flex_hinge",
+        "ankle_strap_closure"
+      ],
+      "part_roughness_npy": {
+        "steel_shank_core": "roughness/footwear__steel_shank_core_roughness.npy",
+        "toe_box_flex_hinge": "roughness/footwear__toe_box_flex_hinge_roughness.npy",
+        "ankle_strap_closure": "roughness/footwear__ankle_strap_closure_roughness.npy"
+      },
+      "part_roughness_sha256": {
+        "steel_shank_core": "4d5ddb638b10bcddc695054652f14b675e3acb27df69026a9ce45f3240cad7f2",
+        "toe_box_flex_hinge": "4939d021083941655b61e313e7260df2a72953dc1fd4a86a9022b4c355c181cf",
+        "ankle_strap_closure": "88986a3742a2a28e23be2a7dcdf4dcfd5e31581e03a979393b40f25b89f255f1"
+      },
+      "roughness_preview_png": "roughness/footwear_roughness_preview.png",
+      "spdx_license": "Apache-2.0"
+    },
+    {
+      "asset_id": "couture_lingerie_bra_v1",
+      "category": "lingerie_bra",
+      "mesh_relpath": "meshes/lingerie_bra.glb",
+      "mesh_sha256": "ebe7cad1e089dc507a6aaf50fb139ab4626777b8a3e5dabab121970d1b045d10",
+      "min_parts": 2,
+      "require_watertight": true,
+      "part_ids": [
+        "molded_cup_shell",
+        "lace_trim_and_clasp"
+      ],
+      "part_roughness_npy": {
+        "molded_cup_shell": "roughness/lingerie_bra__molded_cup_shell_roughness.npy",
+        "lace_trim_and_clasp": "roughness/lingerie_bra__lace_trim_and_clasp_roughness.npy"
+      },
+      "part_roughness_sha256": {
+        "molded_cup_shell": "e6c968097b736f94590e6f5a94645b64631f2ba36643a389a9b2a68edde7f471",
+        "lace_trim_and_clasp": "340a947d96ee94274c43b43ad1dc3839de4f8c39b0e7f0ba68a1e3412914a17b"
+      },
+      "roughness_preview_png": "roughness/lingerie_bra_roughness_preview.png",
+      "spdx_license": "Apache-2.0"
+    },
+    {
+      "asset_id": "couture_blouse_v1",
+      "category": "blouse",
+      "mesh_relpath": "meshes/blouse.glb",
+      "mesh_sha256": "0cba36ab9632404bcf31c3159b9168400c0d8bac7a17cca81acdfcb62db87e78",
+      "min_parts": 2,
+      "require_watertight": true,
+      "part_ids": [
+        "silk_blouse_shell",
+        "placket_buttons_hardware"
+      ],
+      "part_roughness_npy": {
+        "silk_blouse_shell": "roughness/blouse__silk_blouse_shell_roughness.npy",
+        "placket_buttons_hardware": "roughness/blouse__placket_buttons_hardware_roughness.npy"
+      },
+      "part_roughness_sha256": {
+        "silk_blouse_shell": "43dc2d1086e7b8243bbacba5be45ac98ba019354d413955922431c667326aaa4",
+        "placket_buttons_hardware": "ee6b50faa990306fccd640789b571d6618b37d239b0595b0211621a373221f96"
+      },
+      "roughness_preview_png": "roughness/blouse_roughness_preview.png",
+      "spdx_license": "Apache-2.0"
+    },
+    {
+      "asset_id": "couture_skirt_v1",
+      "category": "skirt",
+      "mesh_relpath": "meshes/skirt.glb",
+      "mesh_sha256": "6dffd3d3303afaeacd3bf805f0d47e6e2fe07420b593b5093bbf5465aba0ba5a",
+      "min_parts": 1,
+      "require_watertight": true,
+      "part_ids": [
+        "slit_pencil_skirt_shell"
+      ],
+      "part_roughness_npy": {
+        "slit_pencil_skirt_shell": "roughness/skirt__slit_pencil_skirt_shell_roughness.npy"
+      },
+      "part_roughness_sha256": {
+        "slit_pencil_skirt_shell": "a3de1956ee0bee028c02aca492508b06746d41713df347cee4c6c94377a76684"
+      },
+      "roughness_preview_png": "roughness/skirt_roughness_preview.png",
+      "spdx_license": "Apache-2.0"
+    },
+    {
+      "asset_id": "couture_jewelry_v1",
+      "category": "jewelry",
+      "mesh_relpath": "meshes/jewelry.glb",
+      "mesh_sha256": "4dbce4d60c9759969b02dd5265261686032cccfcf7b3222b3706f1d3a41f9d5b",
+      "min_parts": 1,
+      "require_watertight": true,
+      "part_ids": [
+        "precious_metal_chain"
+      ],
+      "part_roughness_npy": {
+        "precious_metal_chain": "roughness/jewelry__precious_metal_chain_roughness.npy"
+      },
+      "part_roughness_sha256": {
+        "precious_metal_chain": "c4702ea1c5bb9e8df3bcf8c8eca0621421848df8067ff612e5ae1d3bffdbb9cb"
+      },
+      "roughness_preview_png": "roughness/jewelry_roughness_preview.png",
+      "spdx_license": "Apache-2.0"
+    },
+    {
+      "asset_id": "couture_hosiery_v1",
+      "category": "hosiery",
+      "mesh_relpath": "meshes/hosiery.glb",
+      "mesh_sha256": "e4b34b28bd62a76d30de15858e06da4097b7cb7923d22b393cf0ff84ac5dedd6",
+      "min_parts": 1,
+      "require_watertight": true,
+      "part_ids": [
+        "ribbed_sheer_hosiery"
+      ],
+      "part_roughness_npy": {
+        "ribbed_sheer_hosiery": "roughness/hosiery__ribbed_sheer_hosiery_roughness.npy"
+      },
+      "part_roughness_sha256": {
+        "ribbed_sheer_hosiery": "806b079931c4a1119d3c9163c710b6b69eaf947da40bf3fba13e5738f9df7dd7"
+      },
+      "roughness_preview_png": "roughness/hosiery_roughness_preview.png",
+      "spdx_license": "Apache-2.0"
+    },
+    {
+      "asset_id": "couture_towel_v1",
+      "category": "towel",
+      "mesh_relpath": "meshes/towel.glb",
+      "mesh_sha256": "02a122cac947e2b2edeb92d8b24afd64dc51ae605b84edca42eeff910ade0629",
+      "min_parts": 1,
+      "require_watertight": true,
+      "part_ids": [
+        "terry_cloth_towel"
+      ],
+      "part_roughness_npy": {
+        "terry_cloth_towel": "roughness/towel__terry_cloth_towel_roughness.npy"
+      },
+      "part_roughness_sha256": {
+        "terry_cloth_towel": "0ad3cacf8b0035a8d553ef7cf7a52ace16f3064f8c4fa01d146bf58a6632d018"
+      },
+      "roughness_preview_png": "roughness/towel_roughness_preview.png",
+      "spdx_license": "Apache-2.0"
+    }
+  ]
+}
