@@ -39,30 +39,13 @@ def handle_video_to_3d_invert(
     import time
 
     from synapse.bridge.hitl import CommandIRRecord, PersistentHitlLedger
-    from synapse.recon import ReconPipeline
     from synapse.recon.delight import delight_multiview_albedo
+    from synapse.recon.pipeline import ReconPipeline, load_fgpp_recon_conditioning
 
     t_start = time.monotonic()
 
     params = dict(manifest.params)
     target_faces = int(params.get("target_faces", 1500))
-
-    # Load FGPP conditioning if present
-    fgpp_dir_str = params.get("fgpp_dir", "")
-    fgpp_conditioning: dict[str, Any] = {}
-    if fgpp_dir_str and Path(fgpp_dir_str).is_dir():
-        try:
-            from synapse.fgpp.io import import_fgpp
-
-            for exr_file in sorted(Path(fgpp_dir_str).glob("*.exr")):
-                try:
-                    frame = import_fgpp(exr_file)
-                    fgpp_conditioning[exr_file.stem] = frame
-                except Exception as exc:
-                    logger.warning("Skipping unreadable FGPP EXR '%s': %s", exr_file, exc)
-                    continue
-        except ImportError as exc:
-            logger.debug("FGPP EXR import skipped (OpenEXR unavailable): %s", exc)
 
     # Load skeleton template — Redline #3 fail-closed
     skeleton_template = None
@@ -86,8 +69,34 @@ def handle_video_to_3d_invert(
 
     frames, video_meta = load_video_frames(video_path)
 
-    pipe = ReconPipeline(target_quad_faces=target_faces)
-    result = pipe.run(frames, skeleton_template=skeleton_template, fps=video_meta.fps)
+    # Load FGPP conditioning fail-closed if explicitly provided
+    fgpp_dir_raw = params.get("fgpp_dir") or manifest.inputs.get("fgpp_dir")
+    fgpp_dir_str = str(fgpp_dir_raw).strip() if fgpp_dir_raw is not None else ""
+    fgpp_cond = (
+        load_fgpp_recon_conditioning(fgpp_dir_str, expected_frame_count=len(frames))
+        if fgpp_dir_str
+        else None
+    )
+
+    pipe_kwargs: dict[str, Any] = {"target_quad_faces": target_faces}
+    if "voxel_size" in params:
+        pipe_kwargs["voxel_size"] = float(params["voxel_size"])
+    if "sdf_trunc" in params:
+        pipe_kwargs["sdf_trunc"] = float(params["sdf_trunc"])
+    if "volume_bounds" in params:
+        vb = params["volume_bounds"]
+        if isinstance(vb, (list, tuple)) and len(vb) == 3:
+            pipe_kwargs["volume_bounds"] = (float(vb[0]), float(vb[1]), float(vb[2]))
+    pipe = ReconPipeline(**pipe_kwargs)
+    result = pipe.run(
+        frames,
+        skeleton_template=skeleton_template,
+        fps=video_meta.fps,
+        depths=fgpp_cond.depths if fgpp_cond is not None else None,
+        normals=fgpp_cond.normals if fgpp_cond is not None else None,
+        masks=fgpp_cond.masks if fgpp_cond is not None else None,
+        cameras=fgpp_cond.cameras if fgpp_cond is not None else None,
+    )
 
     output_paths: dict[str, str] = {}
 
@@ -128,13 +137,15 @@ def handle_video_to_3d_invert(
             json.dump(result.camera_trajectory.to_dict(), f, indent=2)
         output_paths["trajectory"] = str(p_traj)
 
-    # De-light albedo if geometry available
-    if result.mesh is not None and result.mesh.normals is not None:
+    # Persist de-lit albedo — reuse result.delight already computed in ReconPipeline.run
+    albedo_res = result.delight
+    if albedo_res is None and result.mesh is not None and result.mesh.normals is not None:
         albedo_res = delight_multiview_albedo(
             frames=frames,
             cameras=result.camera_trajectory.extrinsics if result.camera_trajectory else [],
             mesh=result.mesh,
         )
+    if albedo_res is not None and albedo_res.albedo is not None:
         p_albedo = resolve_stage_output_path(
             manifest,
             "albedo",
@@ -170,7 +181,12 @@ def handle_video_to_3d_invert(
         domain="asset_3d",
     )
 
-    return {"output_paths": output_paths}
+    stage_result: dict[str, Any] = {"output_paths": output_paths}
+    if fgpp_cond is not None:
+        stage_result["fgpp_dir"] = fgpp_dir_str
+        stage_result["fgpp_channels_loaded"] = list(fgpp_cond.channels_loaded)
+        stage_result["fgpp_frame_count"] = fgpp_cond.frame_count
+    return stage_result
 
 
 @register_stage("kinematic_distill")

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import logging
 import time
-from typing import Literal, cast
+from typing import TYPE_CHECKING, Literal, cast
 
 import numpy as np
 
@@ -20,6 +20,9 @@ from synapse.cli.common import (
     json,
     sys,
 )
+
+if TYPE_CHECKING:
+    from synapse.recon.pipeline import FgppReconConditioning
 
 logger = logging.getLogger(__name__)
 
@@ -51,11 +54,14 @@ def _cmd_recon_invert_video(
 
     frames, video_meta = load_video_frames(video_path_raw)
 
-    # FGPP re-ingestion: read EXR conditioning from --fgpp-dir
-    fgpp_dir = getattr(args, "fgpp_dir", None)
-    fgpp_conditioning: dict[str, Any] = {}
-    if fgpp_dir and Path(fgpp_dir).is_dir():
-        fgpp_conditioning = _load_fgpp_exr_dir(Path(fgpp_dir))
+    # FGPP re-ingestion: read EXR conditioning from --fgpp-dir (fail-closed)
+    fgpp_dir_raw = getattr(args, "fgpp_dir", None)
+    fgpp_dir_str = str(fgpp_dir_raw).strip() if fgpp_dir_raw is not None else ""
+    fgpp_cond: FgppReconConditioning | None = (
+        _load_fgpp_exr_dir(Path(fgpp_dir_str), expected_frame_count=len(frames))
+        if fgpp_dir_str
+        else None
+    )
 
     # Load skeleton template for Redline #3 fail-closed skeleton gate
     skeleton_template = None
@@ -84,7 +90,15 @@ def _cmd_recon_invert_video(
         target_quad_faces=target_faces,
         inverse_backend=inverse_backend_choice,
     )
-    result = pipe.run(frames, skeleton_template=skeleton_template, fps=video_meta.fps)
+    result = pipe.run(
+        frames,
+        skeleton_template=skeleton_template,
+        fps=video_meta.fps,
+        depths=fgpp_cond.depths if fgpp_cond is not None else None,
+        normals=fgpp_cond.normals if fgpp_cond is not None else None,
+        masks=fgpp_cond.masks if fgpp_cond is not None else None,
+        cameras=fgpp_cond.cameras if fgpp_cond is not None else None,
+    )
 
     output_info: dict[str, Any] = {
         "output_dir": str(output_dir),
@@ -220,9 +234,10 @@ def _cmd_recon_invert_video(
             output_info["fgpp_out"] = str(fgpp_out_raw)
             output_info["fgpp_exr_count"] = len(exr_paths)
 
-    if fgpp_conditioning:
-        output_info["fgpp_dir"] = fgpp_dir
-        output_info["fgpp_channels_loaded"] = list(fgpp_conditioning.keys())
+    if fgpp_cond is not None:
+        output_info["fgpp_dir"] = fgpp_dir_str
+        output_info["fgpp_channels_loaded"] = list(fgpp_cond.channels_loaded)
+        output_info["fgpp_frame_count"] = fgpp_cond.frame_count
 
     # Record HITL timing via PersistentHitlLedger (Redline #3 circuit breaker)
     elapsed = time.monotonic() - t_start
@@ -244,28 +259,25 @@ def _cmd_recon_invert_video(
     return output_info
 
 
-def _load_fgpp_exr_dir(fgpp_dir: Path) -> dict[str, Any]:
-    """Load FGPP OpenEXR channel files from a directory.
+def _load_fgpp_exr_dir(
+    fgpp_dir: Path,
+    *,
+    expected_frame_count: int | None = None,
+) -> FgppReconConditioning:
+    """Load an FGPP OpenEXR directory fail-closed for :class:`ReconPipeline`.
 
-    Reads ``*.exr`` files from the given directory and returns them
-    as FGPP frames keyed by stem name.  Falls back to an empty dict
-    if ``OpenEXR`` is not available.
+    Delegates to :func:`synapse.recon.pipeline.load_fgpp_recon_conditioning`,
+    which calls ``import_fgpp(fgpp_dir, lazy=False)`` on the sequence directory
+    and raises :class:`AssetNotFoundError` (20) or
+    :class:`ContractValidationError` (10) on missing/corrupted inputs instead
+    of silently falling back to ``{}``.
     """
-    result: dict[str, Any] = {}
-    try:
-        from synapse.fgpp.io import import_fgpp
-    except ImportError:
-        # OpenEXR not available — return empty conditioning
-        return result
+    from synapse.recon.pipeline import load_fgpp_recon_conditioning
 
-    for exr_file in sorted(fgpp_dir.glob("*.exr")):
-        try:
-            frame = import_fgpp(exr_file)
-            result[exr_file.stem] = frame
-        except Exception as exc:
-            logger.warning("Skipping unreadable FGPP EXR '%s': %s", exr_file, exc)
-            continue
-    return result
+    return load_fgpp_recon_conditioning(
+        fgpp_dir,
+        expected_frame_count=expected_frame_count,
+    )
 
 
 def _write_obj(
