@@ -190,6 +190,41 @@ def _evaluate_single_recipe(
     )
 
 
+def parse_gentex_recipes_yaml(recipes_yaml: Path) -> dict[str, dict[str, Any]]:
+    """Parse ``gentex_recipes_v1.yaml`` declarative recipe settings using stdlib (zero PyYAML dep)."""
+    recipes: dict[str, dict[str, Any]] = {}
+    in_recipes = False
+    current_id: str | None = None
+    for raw_line in recipes_yaml.read_text(encoding="utf-8").splitlines():
+        stripped = raw_line.strip()
+        if not stripped or stripped.startswith("#"):
+            continue
+        indent = len(raw_line) - len(raw_line.lstrip(" "))
+        if indent == 0:
+            in_recipes = stripped == "recipes:"
+            current_id = None
+            continue
+        if not in_recipes:
+            continue
+        if indent == 2 and stripped.endswith(":"):
+            current_id = stripped[:-1].strip()
+            recipes[current_id] = {}
+        elif indent >= 4 and current_id is not None and ":" in stripped:
+            k, v = stripped.split(":", 1)
+            key = k.strip()
+            val_s = v.strip().strip('"').strip("'")
+            if val_s.lower() == "true":
+                recipes[current_id][key] = True
+            elif val_s.lower() == "false":
+                recipes[current_id][key] = False
+            else:
+                try:
+                    recipes[current_id][key] = int(val_s) if val_s.isdigit() else float(val_s)
+                except ValueError:
+                    recipes[current_id][key] = val_s
+    return recipes
+
+
 def run_gentex_bench(
     *,
     mode: GenTexMode = "fast",
@@ -202,11 +237,15 @@ def run_gentex_bench(
 ) -> GenTexBenchReport:
     """Execute GenTex-Bench R6a/R6b/R6c 3-way ablation and verify physical ordering."""
     t0 = time.monotonic()
-    if recipes_yaml is not None and not Path(recipes_yaml).is_file():
-        raise AssetNotFoundError(
-            f"GenTex recipes YAML not found: {recipes_yaml}",
-            agent_fix_hint="Pass --recipes-yaml benchmarks/face_tex_bench/gentex_recipes_v1.yaml.",
-        )
+    parsed_recipes: dict[str, dict[str, Any]] = {}
+    if recipes_yaml is not None:
+        rp = Path(recipes_yaml)
+        if not rp.is_file():
+            raise AssetNotFoundError(
+                f"GenTex recipes YAML not found: {recipes_yaml}",
+                agent_fix_hint="Pass --recipes-yaml benchmarks/face_tex_bench/gentex_recipes_v1.yaml.",
+            )
+        parsed_recipes = parse_gentex_recipes_yaml(rp)
 
     uv_size = 64 if mode == "fast" else 128
     outcomes = tuple(
@@ -217,6 +256,12 @@ def run_gentex_bench(
     r6b = by_id["R6b_hard_mask_inpaint"]
     r6c = by_id["R6c_4k_hf_residual"]
 
+    max_vis_de00 = float(
+        parsed_recipes.get("R6b_hard_mask_inpaint", {}).get("max_visible_protect_delta_e00", 1.5)
+    )
+    min_snr_gain = float(
+        parsed_recipes.get("R6c_4k_hf_residual", {}).get("min_hf_snr_gain_db", 2.0)
+    )
     snr_gain = r6c.hf_micro_detail_snr - r6b.hf_micro_detail_snr
     assertions = {
         "r6a_penalized_for_identity_drift": (
@@ -226,9 +271,9 @@ def run_gentex_bench(
         "r6a_penalized_for_albedo_hf_leak": (
             r6a.albedo_hf_leak_ratio > FACE_GEN_4K_THRESHOLDS["albedo_hf_leak_ratio"]
         ),
-        "r6b_protects_visible_core": r6b.visible_protect_delta_e00 <= 1.5,
+        "r6b_protects_visible_core": r6b.visible_protect_delta_e00 <= max_vis_de00,
         "r6c_passes_all_production_gates": r6c.passed_production_gates,
-        "r6c_improves_hf_snr_by_ge_2db": snr_gain >= 2.0,
+        "r6c_improves_hf_snr_by_ge_2db": snr_gain >= min_snr_gain,
         "r6c_strictly_better_than_r6a_on_identity": (
             r6c.identity_drift_core_vs_blind < r6a.identity_drift_core_vs_blind
         ),
@@ -259,7 +304,13 @@ def run_gentex_bench(
         failed_assertions=failed_assertions,
         hf_snr_gain_r6c_vs_r6b_db=snr_gain,
         elapsed_sec=time.monotonic() - t0,
-        provenance={"is_mock": False, "uv_size": uv_size, "seed": seed},
+        provenance={
+            "is_mock": False,
+            "uv_size": uv_size,
+            "seed": seed,
+            "recipes_yaml_loaded": bool(parsed_recipes),
+            "parsed_recipe_ids": sorted(parsed_recipes.keys()),
+        },
     )
 
     if output_dir is not None:

@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+from synapse.errors import AssetNotFoundError as AssetNotFoundError
+from synapse.errors import BackendUnavailableError as BackendUnavailableError
+from synapse.errors import ContractValidationError as ContractValidationError
 from synapse.training._feature_builder import (
     _BUFFERED_SAMPLE as _BUFFERED_SAMPLE,
 )
@@ -71,7 +74,6 @@ from synapse.training._feature_staging import (
 from synapse.training._feature_staging import (
     stage_feature_shards_to_nvme as stage_feature_shards_to_nvme,
 )
-from synapse.errors import AssetNotFoundError as AssetNotFoundError
-from synapse.errors import BackendUnavailableError as BackendUnavailableError
-from synapse.errors import ContractValidationError as ContractValidationError
-from synapse.training._license_guard import assert_commercial_training_license as assert_commercial_training_license
+from synapse.training._license_guard import (
+    assert_commercial_training_license as assert_commercial_training_license,
+)

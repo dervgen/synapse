@@ -2,6 +2,17 @@
 
 from __future__ import annotations
 
+from synapse.errors import ContractValidationError as ContractValidationError
+from synapse.models.profiles import FACE_TEX_MODEL_PROFILES as FACE_TEX_MODEL_PROFILES
+from synapse.orchestration.provider_router import (
+    COMMERCIAL_SAFE_ALTERNATIVE_PROFILES as COMMERCIAL_SAFE_ALTERNATIVE_PROFILES,
+)
+
+from dervgen_serving._adapters.base import AdapterMetadata as AdapterMetadata
+from dervgen_serving._adapters.base import BaseServingAdapter as BaseServingAdapter
+from dervgen_serving._adapters.base import (
+    ServiceWeightsUnavailableError as ServiceWeightsUnavailableError,
+)
 from dervgen_serving._studio.base_3d import (
     STUDIO_RUNTIME_TIERS as STUDIO_RUNTIME_TIERS,
 )
@@ -215,12 +226,6 @@ from dervgen_serving._studio.security import (
 from dervgen_serving._studio.security import (
     validate_finite_mesh as validate_finite_mesh,
 )
-from synapse.errors import ContractValidationError as ContractValidationError
-from synapse.models.profiles import FACE_TEX_MODEL_PROFILES as FACE_TEX_MODEL_PROFILES
-from synapse.orchestration.provider_router import COMMERCIAL_SAFE_ALTERNATIVE_PROFILES as COMMERCIAL_SAFE_ALTERNATIVE_PROFILES
-from dervgen_serving._adapters.base import AdapterMetadata as AdapterMetadata
-from dervgen_serving._adapters.base import BaseServingAdapter as BaseServingAdapter
-from dervgen_serving._adapters.base import ServiceWeightsUnavailableError as ServiceWeightsUnavailableError
 from dervgen_serving.cas import compute_sha256 as compute_sha256
 from dervgen_serving.cas import verify_blob_sha256 as verify_blob_sha256
 from dervgen_serving.schemas import STUDIO_MODEL_PROFILES as STUDIO_MODEL_PROFILES

@@ -161,6 +161,22 @@ rsi-flywheel-eval *args:
 verify-cross-repo *args:
     PYTHONPATH=python python3 scripts/verify_cross_repo_contracts.py --json {{args}}
 
+# Canonical 5-domain benchmark CLI suites (PR-M95-04)
+bench-video *args:
+    PYTHONPATH=python python3 -m synapse.cli --json bench video {{args}}
+
+bench-recon *args:
+    PYTHONPATH=python python3 -m synapse.cli --json bench recon-domain --domain all --include-ext --mode fast {{args}}
+
+bench-face *args:
+    PYTHONPATH=python python3 -m synapse.cli --json bench face --suite all --mode fast {{args}}
+
+bench-motion *args:
+    PYTHONPATH=python python3 -m synapse.cli --json bench motion --suite all --mode fast {{args}}
+
+bench-quality *args:
+    PYTHONPATH=python python3 -m synapse.cli --json bench quality --suite all --mode fast {{args}}
+
 # Import shared recipes (optional so standalone checkouts work without rules_dervgen_env)
 import? '../rules_dervgen_env/just/common.just'
 import? '../rules_dervgen_env/just/python.just'

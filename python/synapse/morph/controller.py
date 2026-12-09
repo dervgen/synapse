@@ -2,6 +2,11 @@
 
 from __future__ import annotations
 
+from synapse.inspect.face_jev_critic import FaceJevAuditReport as FaceJevAuditReport
+from synapse.inspect.face_jev_critic import FaceJevCritic as FaceJevCritic
+from synapse.inspect.face_jev_critic import FaceJevObservation as FaceJevObservation
+from synapse.inspect.face_jev_critic import MockFaceJevTransport as MockFaceJevTransport
+from synapse.metrics.face_texture import FaceTexMetricsReport as FaceTexMetricsReport
 from synapse.morph._controller_core import (
     SimulatedForgeKitExecutor as SimulatedForgeKitExecutor,
 )
@@ -83,12 +88,6 @@ from synapse.morph._controller_sim import (
 from synapse.morph._controller_sim import (
     evaluate_domain_gates as evaluate_domain_gates,
 )
-
-from synapse.inspect.face_jev_critic import FaceJevAuditReport as FaceJevAuditReport
-from synapse.inspect.face_jev_critic import FaceJevCritic as FaceJevCritic
-from synapse.inspect.face_jev_critic import FaceJevObservation as FaceJevObservation
-from synapse.inspect.face_jev_critic import MockFaceJevTransport as MockFaceJevTransport
-from synapse.metrics.face_texture import FaceTexMetricsReport as FaceTexMetricsReport
 from synapse.morph.attribution import DualDomainFreezeResult as DualDomainFreezeResult
 from synapse.morph.attribution import ExpressionAuDecouplingResult as ExpressionAuDecouplingResult
 from synapse.morph.attribution import PoseBracketedIdResult as PoseBracketedIdResult

@@ -2,6 +2,13 @@
 
 from __future__ import annotations
 
+from synapse.bridge.http_security import safe_urlopen as safe_urlopen
+from synapse.errors import AssetNotFoundError as AssetNotFoundError
+from synapse.errors import BackendUnavailableError as BackendUnavailableError
+from synapse.errors import CircuitBreakerError as CircuitBreakerError
+from synapse.errors import ContractValidationError as ContractValidationError
+from synapse.errors import NotImplementedStageError as NotImplementedStageError
+from synapse.orchestration.provider_router import ProviderRouter as ProviderRouter
 from synapse.pipeline._v2a_runner import (
     run_video_to_asset as run_video_to_asset,
 )
@@ -98,22 +105,18 @@ from synapse.pipeline._v2a_stage23 import (
 from synapse.pipeline._v2a_stage23 import (
     _stage4_render_farm_submit as _stage4_render_farm_submit,
 )
-
-from synapse.bridge.http_security import safe_urlopen as safe_urlopen
-from synapse.errors import AssetNotFoundError as AssetNotFoundError
-from synapse.errors import BackendUnavailableError as BackendUnavailableError
-from synapse.errors import CircuitBreakerError as CircuitBreakerError
-from synapse.errors import ContractValidationError as ContractValidationError
-from synapse.errors import NotImplementedStageError as NotImplementedStageError
-from synapse.orchestration.provider_router import ProviderRouter as ProviderRouter
 from synapse.recon.donor_probe_router import EMBEDDING_DIM as EMBEDDING_DIM
 from synapse.recon.donor_probe_router import NUM_CLAY_VIEWS as NUM_CLAY_VIEWS
 from synapse.recon.donor_probe_router import DonorCandidate as DonorCandidate
 from synapse.recon.donor_probe_router import MorphDistortionReport as MorphDistortionReport
 from synapse.recon.donor_probe_router import ProbeBackend as ProbeBackend
-from synapse.recon.donor_probe_router import _resolve_dinov2_weights_source as _resolve_dinov2_weights_source
+from synapse.recon.donor_probe_router import (
+    _resolve_dinov2_weights_source as _resolve_dinov2_weights_source,
+)
 from synapse.recon.donor_probe_router import extract_8view_clay_probe as extract_8view_clay_probe
-from synapse.recon.donor_probe_router import route_donor_initialization as route_donor_initialization
+from synapse.recon.donor_probe_router import (
+    route_donor_initialization as route_donor_initialization,
+)
 
 __all__ = [
     "STAGE2_TIMEOUT_LIMIT_S",

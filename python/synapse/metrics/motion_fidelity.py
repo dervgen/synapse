@@ -92,8 +92,18 @@ from synapse.metrics._motion_fidelity_multi import (
 from synapse.metrics._motion_fidelity_multi import (
     match_multi_person_tracks as match_multi_person_tracks,
 )
-from synapse.metrics.dynamic_4d import compute_dynamic_cloth_penetration_mm as compute_dynamic_cloth_penetration_mm
-from synapse.metrics.dynamic_4d import compute_dynamic_cloth_penetration_stats as compute_dynamic_cloth_penetration_stats
-from synapse.metrics.dynamic_4d import compute_hair_temporal_flicker_score as compute_hair_temporal_flicker_score
-from synapse.metrics.dynamic_4d import compute_multi_subject_clearance_err_mm as compute_multi_subject_clearance_err_mm
-from synapse.metrics.dynamic_4d import compute_viseme_jaw_consistency as compute_viseme_jaw_consistency
+from synapse.metrics.dynamic_4d import (
+    compute_dynamic_cloth_penetration_mm as compute_dynamic_cloth_penetration_mm,
+)
+from synapse.metrics.dynamic_4d import (
+    compute_dynamic_cloth_penetration_stats as compute_dynamic_cloth_penetration_stats,
+)
+from synapse.metrics.dynamic_4d import (
+    compute_hair_temporal_flicker_score as compute_hair_temporal_flicker_score,
+)
+from synapse.metrics.dynamic_4d import (
+    compute_multi_subject_clearance_err_mm as compute_multi_subject_clearance_err_mm,
+)
+from synapse.metrics.dynamic_4d import (
+    compute_viseme_jaw_consistency as compute_viseme_jaw_consistency,
+)

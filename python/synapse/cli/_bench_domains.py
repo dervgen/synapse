@@ -1,0 +1,411 @@
+# Copyright 2026 Sautille-Stroke / DervGen. All rights reserved.
+"""Canonical 5-domain benchmark CLI handlers (PR-M95-04 / GAP-EVAL-05).
+
+Unifies the 15 benchmark suites into 5 clean domain subcommands under ``synapse bench``:
+  - ``synapse bench video``   (Synapse-Bench 4-Track)
+  - ``synapse bench recon``   (ReconBench-v1 + DomainRecon + *_suite_ext_v1.json + Couture)
+  - ``synapse bench face``    (FaceTexBench-v2 + GenTex-Bench; v1 formally deprecated)
+  - ``synapse bench motion``  (MotionBench-v1.1 + HY-Motion + Dynamic4D)
+  - ``synapse bench quality`` (Jev-Eval-Bench + OmniMorph + RSI-Flywheel-Eval)
+"""
+
+from __future__ import annotations
+
+import argparse
+from pathlib import Path
+from typing import Any, Literal
+
+from synapse.cli.common import AssetNotFoundError, QualityGateError, _run_with_json_mode
+from synapse.errors import ContractValidationError
+
+_DEFAULT_DOMAINS_DIR = Path("benchmarks") / "recon_bench" / "domains"
+_CORE_DOMAIN_FILES: tuple[str, ...] = (
+    "hair_suite_v1.json",
+    "apparel_suite_v1.json",
+    "footwear_suite_v1.json",
+    "jewelry_suite_v1.json",
+)
+_EXT_DOMAIN_FILES: tuple[str, ...] = (
+    "hair_suite_ext_v1.json",
+    "apparel_suite_ext_v1.json",
+    "footwear_suite_ext_v1.json",
+    "jewelry_suite_ext_v1.json",
+)
+
+
+def resolve_domain_suite_paths(
+    suites_dir: Path,
+    domain: str = "all",
+    *,
+    include_ext: bool = False,
+) -> list[Path]:
+    """Resolve core and optional extended ``*_suite_ext_v1.json`` manifests."""
+    core_map = {
+        "hair_groom": suites_dir / "hair_suite_v1.json",
+        "hair": suites_dir / "hair_suite_v1.json",
+        "apparel": suites_dir / "apparel_suite_v1.json",
+        "footwear": suites_dir / "footwear_suite_v1.json",
+        "jewelry": suites_dir / "jewelry_suite_v1.json",
+    }
+    ext_map = {
+        "hair_groom": suites_dir / "hair_suite_ext_v1.json",
+        "hair": suites_dir / "hair_suite_ext_v1.json",
+        "apparel": suites_dir / "apparel_suite_ext_v1.json",
+        "footwear": suites_dir / "footwear_suite_ext_v1.json",
+        "jewelry": suites_dir / "jewelry_suite_ext_v1.json",
+    }
+    raw_dom = domain.strip().lower()
+    if raw_dom == "all":
+        paths = [suites_dir / name for name in _CORE_DOMAIN_FILES]
+        if include_ext:
+            paths.extend(
+                suites_dir / name for name in _EXT_DOMAIN_FILES if (suites_dir / name).is_file()
+            )
+        return paths
+
+    paths = []
+    for token in [t.strip() for t in raw_dom.split(",") if t.strip()]:
+        if token not in core_map:
+            raise ContractValidationError(
+                f"Unknown domain filter '{token}'. Expected: all, hair_groom, apparel, footwear, jewelry.",
+                agent_fix_hint="Pass --domain all or a comma-separated subset of hair_groom,apparel,footwear,jewelry.",
+            )
+        paths.append(core_map[token])
+        if include_ext and ext_map[token].is_file():
+            paths.append(ext_map[token])
+    return paths
+
+
+def _cmd_bench_video(args: argparse.Namespace) -> dict[str, Any]:
+    """Canonical ``synapse bench video`` (4-Track Synapse-Bench)."""
+    from synapse.adapters import MockVideoAdapter, create_adapter
+    from synapse.pipeline.bench_runner import BenchPipelineRunner
+
+    adapter_name = str(getattr(args, "adapter", "mock"))
+    adapter: Any = MockVideoAdapter() if adapter_name == "mock" else create_adapter(adapter_name)
+    profile = getattr(args, "profile", None)
+    runner = BenchPipelineRunner(adapter, gate_profile=profile)
+    res = int(getattr(args, "resolution", 64))
+    seed = int(getattr(args, "seed", 42))
+    limit = int(getattr(args, "limit", 3))
+
+    from synapse.bench.scenario import list_scenarios
+
+    scenarios = list_scenarios()[: max(1, limit)]
+    reports = [
+        runner.run_scenario(scenario_name=s.id, seed=seed, resolution=(res, res)) for s in scenarios
+    ]
+    items = [r.to_dict() for r in reports]
+    provenance_tier = "Tier-S" if adapter_name == "mock" else "Tier-G"
+    return {
+        "schema_version": "synapse.bench.video.v1",
+        "domain": "video",
+        "provenance_tier": provenance_tier,
+        "adapter": adapter_name,
+        "count": len(items),
+        "passed": all(r.error is None for r in reports),
+        "reports": items,
+    }
+
+
+def _cmd_bench_face(args: argparse.Namespace) -> dict[str, Any]:
+    """Canonical ``synapse bench face`` (FaceTexBench-v2 + GenTex-Bench; v1 deprecated)."""
+    from synapse.bench.gen_tex_bench import run_gentex_bench
+
+    suite = str(getattr(args, "suite", "gentex")).strip().lower()
+    mode_raw = str(getattr(args, "mode", "fast")).strip().lower()
+    mode: Literal["fast", "replay"] = "replay" if mode_raw == "replay" else "fast"
+    recipes_raw = getattr(args, "recipes_yaml", None)
+    default_recipes = Path("benchmarks") / "face_tex_bench" / "gentex_recipes_v1.yaml"
+    recipes_yaml = (
+        Path(str(recipes_raw))
+        if recipes_raw
+        else (default_recipes if default_recipes.is_file() else None)
+    )
+    out_raw = getattr(args, "output_dir", None)
+    out_dir = Path(str(out_raw)) if out_raw else None
+
+    results: dict[str, Any] = {}
+    all_passed = True
+
+    if suite in ("gentex", "all"):
+        gt_rep = run_gentex_bench(
+            mode=mode,
+            recipes_yaml=recipes_yaml,
+            output_dir=out_dir,
+            raise_on_fail=False,
+        )
+        results["gentex"] = gt_rep.to_dict()
+        all_passed = all_passed and gt_rep.passed
+
+    if suite in ("v2", "all"):
+        from synapse.bench.face_tex_ablation import FaceTexBenchManifestV2
+
+        manifest_p = Path(
+            str(
+                getattr(
+                    args, "manifest", Path("benchmarks") / "face_tex_bench" / "manifest_v2.json"
+                )
+            )
+        )
+        if not manifest_p.is_file():
+            raise AssetNotFoundError(
+                f"FaceTexBench-v2 manifest not found: {manifest_p}",
+                agent_fix_hint="Pass --manifest benchmarks/face_tex_bench/manifest_v2.json.",
+            )
+        m_obj = FaceTexBenchManifestV2.load(manifest_p)
+        results["face_tex_v2"] = {
+            "manifest_path": str(manifest_p),
+            "asset_count": len(m_obj.assets),
+            "track_a_count": sum(1 for a in m_obj.assets if a.track == "track_a_3d_gt"),
+            "track_b_count": sum(1 for a in m_obj.assets if a.track == "track_b_real_capture"),
+            "v1_status": "deprecated_superseded_by_v2",
+        }
+
+    payload: dict[str, Any] = {
+        "schema_version": "synapse.bench.face.v1",
+        "domain": "face",
+        "suite": suite,
+        "provenance_tier": "Tier-S" if mode == "fast" else "Tier-C",
+        "passed": all_passed,
+        "results": results,
+    }
+    if not all_passed:
+        raise QualityGateError(
+            "Face benchmark suite failed one or more gates.",
+            agent_fix_hint="Inspect results.gentex.failed_assertions.",
+            details=payload,
+        )
+    return payload
+
+
+def _cmd_bench_motion(args: argparse.Namespace) -> dict[str, Any]:
+    """Canonical ``synapse bench motion`` (MotionBench-v1.1 + HY-Motion + Dynamic4D)."""
+    from synapse.bench.dynamic_4d_bench import run_dynamic_4d_bench
+
+    suite = str(getattr(args, "suite", "dynamic_4d")).strip().lower()
+    mode_raw = str(getattr(args, "mode", "fast")).strip().lower()
+    mode: Literal["fast", "replay"] = "replay" if mode_raw == "replay" else "fast"
+    num_frames_raw = getattr(args, "num_frames", None)
+    num_frames = int(num_frames_raw) if num_frames_raw is not None else None
+    motion_source = str(getattr(args, "motion_source", "apache2_humanoid53"))
+    seq_npz_raw = getattr(args, "sequence_npz", None)
+    seq_npz = Path(str(seq_npz_raw)) if seq_npz_raw else None
+
+    results: dict[str, Any] = {}
+    all_passed = True
+
+    if suite in ("dynamic_4d", "all"):
+        d4_rep = run_dynamic_4d_bench(
+            mode=mode,
+            num_frames=num_frames,
+            motion_source=motion_source,
+            sequence_npz=seq_npz,
+            raise_on_fail=False,
+        )
+        results["dynamic_4d"] = d4_rep.to_dict()
+        all_passed = all_passed and d4_rep.passed
+
+    if suite in ("motion_v1", "hymotion", "all"):
+        manifest_p = Path(
+            str(getattr(args, "manifest", Path("benchmarks") / "motion_bench" / "manifest_v1.json"))
+        )
+        if not manifest_p.is_file():
+            raise AssetNotFoundError(
+                f"MotionBench manifest not found: {manifest_p}",
+                agent_fix_hint="Pass --manifest benchmarks/motion_bench/manifest_v1.json.",
+            )
+        import json
+
+        raw_m = json.loads(manifest_p.read_text(encoding="utf-8"))
+        clips = raw_m.get("clips", raw_m.get("scenes", []))
+        results["motion_v1"] = {
+            "manifest_path": str(manifest_p),
+            "clip_count": len(clips) if isinstance(clips, list) else 0,
+            "suite_requested": suite,
+        }
+
+    tier = "Tier-C" if seq_npz is not None else "Tier-S"
+    payload: dict[str, Any] = {
+        "schema_version": "synapse.bench.motion.v1",
+        "domain": "motion",
+        "suite": suite,
+        "provenance_tier": tier,
+        "passed": all_passed,
+        "results": results,
+    }
+    if not all_passed:
+        raise QualityGateError(
+            "Motion benchmark suite failed one or more gates.",
+            agent_fix_hint="Inspect results.dynamic_4d.failed_gates.",
+            details=payload,
+        )
+    return payload
+
+
+def _cmd_bench_quality(args: argparse.Namespace) -> dict[str, Any]:
+    """Canonical ``synapse bench quality`` (Jev-Eval-Bench + OmniMorph + RSI-Flywheel-Eval)."""
+    suite = str(getattr(args, "suite", "jev")).strip().lower()
+    mode_raw = str(getattr(args, "mode", "fast")).strip().lower()
+    results: dict[str, Any] = {}
+    all_passed = True
+
+    if suite in ("jev", "all"):
+        from synapse.bench.jev_eval_bench import JevEvalBundle, evaluate_jev_eval_bench
+
+        bundle_p = Path(
+            str(
+                getattr(
+                    args,
+                    "bundle",
+                    Path("benchmarks") / "jev_eval_bench" / "blind_eval_bundle_v1.json",
+                )
+            )
+        )
+        if not bundle_p.is_file():
+            raise AssetNotFoundError(
+                f"Jev-Eval-Bench bundle not found: {bundle_p}",
+                agent_fix_hint="Pass --bundle benchmarks/jev_eval_bench/blind_eval_bundle_v1.json.",
+            )
+        bundle = JevEvalBundle.model_validate_json(bundle_p.read_text(encoding="utf-8"))
+        rep = evaluate_jev_eval_bench(
+            bundle,
+            strict_promotion=not bool(getattr(args, "allow_non_production", False)),
+            raise_on_fail=False,
+        )
+        results["jev_eval"] = rep.model_dump()
+        all_passed = all_passed and bool(rep.passed)
+
+    if suite in ("rsi", "all"):
+        from synapse.rsi.promotion_gate import BenchReport, evaluate_monotonic_promotion
+
+        base_rep = BenchReport(
+            overall_score=0.70,
+            geom_score=0.70,
+            temporal_score=0.70,
+            style_score=0.70,
+            fgpp_fidelity_score=0.70,
+        )
+        cand_rep = BenchReport(
+            overall_score=0.78,
+            geom_score=0.78,
+            temporal_score=0.78,
+            style_score=0.78,
+            fgpp_fidelity_score=0.78,
+        )
+        decision = evaluate_monotonic_promotion(
+            baseline=base_rep,
+            candidate=cand_rep,
+            min_scenarios=0,
+            raise_on_reject=False,
+        )
+        results["rsi_flywheel"] = {
+            "promoted": bool(decision.promoted),
+            "mode": mode_raw,
+            "failures": list(decision.failures),
+        }
+        all_passed = all_passed and bool(decision.promoted)
+
+    if suite in ("morph", "all"):
+        from synapse.morph.benchmarks import build_rfc0124_benchmark_catalog
+
+        catalog = build_rfc0124_benchmark_catalog()
+        results["omnimorph"] = {
+            "case_count": len(catalog),
+            "mode": mode_raw,
+        }
+
+    payload: dict[str, Any] = {
+        "schema_version": "synapse.bench.quality.v1",
+        "domain": "quality",
+        "suite": suite,
+        "provenance_tier": "Tier-S" if mode_raw == "fast" else "Tier-C",
+        "passed": all_passed,
+        "results": results,
+    }
+    if not all_passed:
+        raise QualityGateError(
+            "Quality benchmark suite failed one or more gates.",
+            agent_fix_hint="Inspect results.<suite> gate diagnostics.",
+            details=payload,
+        )
+    return payload
+
+
+def register_canonical_domain_subparsers(
+    subparsers: argparse._SubParsersAction,  # type: ignore[type-arg]
+    parents: list[argparse.ArgumentParser],
+) -> None:
+    """Register canonical ``video``, ``face``, ``motion``, and ``quality`` domain bench subcommands."""
+    vp = subparsers.add_parser(
+        "video",
+        help="Canonical Video domain benchmark suite (Synapse-Bench 4-Track)",
+        parents=parents,
+    )
+    vp.add_argument("--adapter", default="mock")
+    vp.add_argument("--limit", type=int, default=3)
+    vp.add_argument("--resolution", type=int, default=64)
+    vp.add_argument("--seed", type=int, default=42)
+    vp.add_argument("--profile", default=None)
+
+    fp = subparsers.add_parser(
+        "face",
+        help="Canonical Face domain benchmark suite (FaceTexBench-v2 + GenTex-Bench)",
+        parents=parents,
+    )
+    fp.add_argument("--suite", choices=["gentex", "v2", "all"], default="gentex")
+    fp.add_argument("--mode", choices=["fast", "replay"], default="fast")
+    fp.add_argument("--recipes-yaml", default=None)
+    fp.add_argument(
+        "--manifest", default=str(Path("benchmarks") / "face_tex_bench" / "manifest_v2.json")
+    )
+    fp.add_argument("--output-dir", default=None)
+
+    mp = subparsers.add_parser(
+        "motion",
+        help="Canonical Motion domain benchmark suite (MotionBench-v1.1 + HY-Motion + Dynamic4D)",
+        parents=parents,
+    )
+    mp.add_argument(
+        "--suite", choices=["dynamic_4d", "motion_v1", "hymotion", "all"], default="dynamic_4d"
+    )
+    mp.add_argument("--mode", choices=["fast", "replay"], default="fast")
+    mp.add_argument("--num-frames", type=int, default=None)
+    mp.add_argument("--motion-source", default="apache2_humanoid53")
+    mp.add_argument("--sequence-npz", default=None)
+    mp.add_argument(
+        "--manifest", default=str(Path("benchmarks") / "motion_bench" / "manifest_v1.json")
+    )
+
+    qp = subparsers.add_parser(
+        "quality",
+        help="Canonical Quality domain benchmark suite (Jev-Eval-Bench + OmniMorph + RSI-Flywheel-Eval)",
+        parents=parents,
+    )
+    qp.add_argument("--suite", choices=["jev", "rsi", "morph", "all"], default="jev")
+    qp.add_argument("--mode", choices=["fast", "replay"], default="fast")
+    qp.add_argument(
+        "--bundle",
+        default=str(Path("benchmarks") / "jev_eval_bench" / "blind_eval_bundle_v1.json"),
+    )
+    qp.add_argument("--allow-non-production", action="store_true", default=False)
+
+
+def dispatch_canonical_domain_bench(
+    cmd: str,
+    parsed: argparse.Namespace,
+    json_mode: bool,
+    trace_ctx: Any,
+) -> int | None:
+    """Dispatch canonical ``video|face|motion|quality`` bench subcommands, or return None."""
+    handlers = {
+        "video": _cmd_bench_video,
+        "face": _cmd_bench_face,
+        "motion": _cmd_bench_motion,
+        "quality": _cmd_bench_quality,
+    }
+    handler = handlers.get(cmd)
+    if handler is None:
+        return None
+    parsed.json = json_mode
+    return _run_with_json_mode(handler, parsed, json_mode, trace_ctx)

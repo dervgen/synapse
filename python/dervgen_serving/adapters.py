@@ -2,6 +2,16 @@
 
 from __future__ import annotations
 
+from synapse.recon.geometry.fauna_priors import (
+    canonicalize_fauna_archetype as canonicalize_fauna_archetype,
+)
+from synapse.recon.geometry.fauna_priors import (
+    resolve_fauna_open_surface_policy as resolve_fauna_open_surface_policy,
+)
+from synapse.recon.geometry.fauna_priors import (
+    resolve_fauna_topology_guide as resolve_fauna_topology_guide,
+)
+
 from dervgen_serving._adapters.base import (
     _ARCFACE_WEIGHT_EXTENSIONS as _ARCFACE_WEIGHT_EXTENSIONS,
 )
@@ -116,10 +126,6 @@ from dervgen_serving._adapters.vision import (
 from dervgen_serving._adapters.vision import (
     WhamAdapter as WhamAdapter,
 )
-
-from synapse.recon.geometry.fauna_priors import canonicalize_fauna_archetype as canonicalize_fauna_archetype
-from synapse.recon.geometry.fauna_priors import resolve_fauna_open_surface_policy as resolve_fauna_open_surface_policy
-from synapse.recon.geometry.fauna_priors import resolve_fauna_topology_guide as resolve_fauna_topology_guide
 from dervgen_serving.cas import resolve_cas_blob as resolve_cas_blob
 from dervgen_serving.cas import resolve_cas_dir as resolve_cas_dir
 from dervgen_serving.neural_models import build_adapter_module as build_adapter_module

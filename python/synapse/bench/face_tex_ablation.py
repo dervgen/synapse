@@ -94,7 +94,9 @@ from synapse.bench.face_tex_bench import FaceTexVerificationReport as FaceTexVer
 from synapse.bench.face_tex_bench import _sha256_file as _sha256_file
 from synapse.bench.face_tex_bench import _validate_safe_relpath as _validate_safe_relpath
 from synapse.bench.face_tex_bench import is_dummy_simhash64 as is_dummy_simhash64
-from synapse.bench.face_tex_bench import validate_face_tex_legal_tier as validate_face_tex_legal_tier
+from synapse.bench.face_tex_bench import (
+    validate_face_tex_legal_tier as validate_face_tex_legal_tier,
+)
 from synapse.bench.face_tex_rig import EVAL_LIGHT_SUITES as EVAL_LIGHT_SUITES
 from synapse.bench.face_tex_rig import FaceBenchmarkBundle as FaceBenchmarkBundle
 from synapse.bench.face_tex_rig import FaceCameraRigPreset as FaceCameraRigPreset
@@ -104,7 +106,9 @@ from synapse.bench.face_tex_rig import SynthesizedHeadGT as SynthesizedHeadGT
 from synapse.bench.face_tex_rig import build_face_camera_rig as build_face_camera_rig
 from synapse.bench.face_tex_rig import build_frame_hints_from_views as build_frame_hints_from_views
 from synapse.bench.face_tex_rig import build_gt_facial_head as build_gt_facial_head
-from synapse.bench.face_tex_rig import compute_fitted_mesh_silhouette_iou as compute_fitted_mesh_silhouette_iou
+from synapse.bench.face_tex_rig import (
+    compute_fitted_mesh_silhouette_iou as compute_fitted_mesh_silhouette_iou,
+)
 from synapse.bench.face_tex_rig import render_face_benchmark_bundle as render_face_benchmark_bundle
 from synapse.bench.face_tex_rig import render_textured_head_view as render_textured_head_view
 from synapse.bench.face_tex_rig import shade_head_gbuffer as shade_head_gbuffer
@@ -113,26 +117,54 @@ from synapse.errors import BackendUnavailableError as BackendUnavailableError
 from synapse.errors import ContractValidationError as ContractValidationError
 from synapse.metrics.face_texture import FaceTexMetricsReport as FaceTexMetricsReport
 from synapse.metrics.face_texture import compute_eye_glint_residual as compute_eye_glint_residual
-from synapse.metrics.face_texture import compute_face_roi_photometric_metrics as compute_face_roi_photometric_metrics
-from synapse.metrics.face_texture import compute_face_tex_pillar_scores as compute_face_tex_pillar_scores
-from synapse.metrics.face_texture import compute_fitzpatrick_fairness_spread as compute_fitzpatrick_fairness_spread
+from synapse.metrics.face_texture import (
+    compute_face_roi_photometric_metrics as compute_face_roi_photometric_metrics,
+)
+from synapse.metrics.face_texture import (
+    compute_face_tex_pillar_scores as compute_face_tex_pillar_scores,
+)
+from synapse.metrics.face_texture import (
+    compute_fitzpatrick_fairness_spread as compute_fitzpatrick_fairness_spread,
+)
 from synapse.metrics.face_texture import compute_identity_similarity as compute_identity_similarity
-from synapse.metrics.face_texture import compute_light_flip_invariance as compute_light_flip_invariance
+from synapse.metrics.face_texture import (
+    compute_light_flip_invariance as compute_light_flip_invariance,
+)
 from synapse.metrics.face_texture import compute_lpips_feature_proxy as compute_lpips_feature_proxy
 from synapse.metrics.face_texture import compute_relight_flip_proxy as compute_relight_flip_proxy
-from synapse.metrics.face_texture import compute_skin_physical_plausibility as compute_skin_physical_plausibility
+from synapse.metrics.face_texture import (
+    compute_skin_physical_plausibility as compute_skin_physical_plausibility,
+)
 from synapse.metrics.face_texture import compute_specular_leak_ratio as compute_specular_leak_ratio
-from synapse.metrics.face_texture import compute_sss_backlight_consistency as compute_sss_backlight_consistency
-from synapse.metrics.face_texture import compute_uv_channel_gt_metrics as compute_uv_channel_gt_metrics
-from synapse.metrics.face_texture import compute_uv_seam_discontinuity as compute_uv_seam_discontinuity
+from synapse.metrics.face_texture import (
+    compute_sss_backlight_consistency as compute_sss_backlight_consistency,
+)
+from synapse.metrics.face_texture import (
+    compute_uv_channel_gt_metrics as compute_uv_channel_gt_metrics,
+)
+from synapse.metrics.face_texture import (
+    compute_uv_seam_discontinuity as compute_uv_seam_discontinuity,
+)
 from synapse.metrics.face_texture import compute_wrinkle_correlation as compute_wrinkle_correlation
-from synapse.recon.face_tex.delight_pbr import build_prior_dynamic_wrinkles as build_prior_dynamic_wrinkles
-from synapse.recon.face_tex.delight_pbr import complete_occluded_uv_classical as complete_occluded_uv_classical
-from synapse.recon.face_tex.delight_pbr import decompose_skin_pbr_classical as decompose_skin_pbr_classical
-from synapse.recon.face_tex.delight_pbr import delight_facial_uv_analytical as delight_facial_uv_analytical
+from synapse.recon.face_tex.delight_pbr import (
+    build_prior_dynamic_wrinkles as build_prior_dynamic_wrinkles,
+)
+from synapse.recon.face_tex.delight_pbr import (
+    complete_occluded_uv_classical as complete_occluded_uv_classical,
+)
+from synapse.recon.face_tex.delight_pbr import (
+    decompose_skin_pbr_classical as decompose_skin_pbr_classical,
+)
+from synapse.recon.face_tex.delight_pbr import (
+    delight_facial_uv_analytical as delight_facial_uv_analytical,
+)
 from synapse.recon.face_tex.delight_pbr import extract_eye_iris_subpack as extract_eye_iris_subpack
-from synapse.recon.face_tex.delight_pbr import extract_video_dynamic_wrinkles as extract_video_dynamic_wrinkles
-from synapse.recon.face_tex.fitting import select_fitting_backend_for_config as select_fitting_backend_for_config
+from synapse.recon.face_tex.delight_pbr import (
+    extract_video_dynamic_wrinkles as extract_video_dynamic_wrinkles,
+)
+from synapse.recon.face_tex.fitting import (
+    select_fitting_backend_for_config as select_fitting_backend_for_config,
+)
 from synapse.recon.face_tex.ingest import FrameHint as FrameHint
 from synapse.recon.face_tex.ingest import ingest_facial_inputs as ingest_facial_inputs
 from synapse.recon.face_tex.packager import dilate_uv_gutter as dilate_uv_gutter
@@ -146,11 +178,19 @@ from synapse.recon.face_tex.schemas import FaceTexConfig as FaceTexConfig
 from synapse.recon.face_tex.schemas import FaceTexRecipe as FaceTexRecipe
 from synapse.recon.face_tex.schemas import FacialPBRPack as FacialPBRPack
 from synapse.recon.face_tex.topology import UVTransferLUT as UVTransferLUT
-from synapse.recon.face_tex.topology import build_anatomical_region_masks as build_anatomical_region_masks
-from synapse.recon.face_tex.topology import build_canonical_head_template as build_canonical_head_template
+from synapse.recon.face_tex.topology import (
+    build_anatomical_region_masks as build_anatomical_region_masks,
+)
+from synapse.recon.face_tex.topology import (
+    build_canonical_head_template as build_canonical_head_template,
+)
 from synapse.recon.face_tex.topology import build_uv_transfer_lut as build_uv_transfer_lut
-from synapse.recon.face_tex.topology import transfer_scalar_or_color_map as transfer_scalar_or_color_map
-from synapse.recon.face_tex.topology import transfer_tangent_normal_map as transfer_tangent_normal_map
+from synapse.recon.face_tex.topology import (
+    transfer_scalar_or_color_map as transfer_scalar_or_color_map,
+)
+from synapse.recon.face_tex.topology import (
+    transfer_tangent_normal_map as transfer_tangent_normal_map,
+)
 from synapse.recon.face_tex.uv_bake import bake_multiview_facial_uv as bake_multiview_facial_uv
 from synapse.recon.face_tex.uv_bake import rasterize_uv_geometry as rasterize_uv_geometry
 from synapse.recon.face_tex.uv_bake import super_resolve_video_uv as super_resolve_video_uv
