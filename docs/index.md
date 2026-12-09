@@ -64,6 +64,7 @@ last_revised: "2026-12-09"
 | [DESIGN_3D_MODEL_ENHANCEMENT_AND_DATA_SPEC.md](DESIGN_3D_MODEL_ENHANCEMENT_AND_DATA_SPEC.md) | Design | active | synapse, design, metrics, dataset |
 | [DESIGN_DATA_INSPECTOR.md](DESIGN_DATA_INSPECTOR.md) | Design | active | synapse, design, data-inspector, shm |
 | [DESIGN_DOMAIN_AWARE_3D_RECONSTRUCTION_PIPELINE.md](DESIGN_DOMAIN_AWARE_3D_RECONSTRUCTION_PIPELINE.md) | Design | active | synapse, design, 3d_reconstruction, domain_pack, hair_groom, apparel, footwear, jewelry, recon_bench, evaluation, rsi_flywheel, openpbr |
+| [DESIGN_EVAL_CAPABILITY_EXPANSION.md](DESIGN_EVAL_CAPABILITY_EXPANSION.md) | Design | active | synapse, design, rfc0076, evaluation, benchmark, dataset, metrics, nano_banana_3, defect_synth, gentex_bench, dynamic_4d, rsi_flywheel, anticheat |
 | [DESIGN_FACIAL_TEXTURE_EVALUATION_PIPELINE.md](DESIGN_FACIAL_TEXTURE_EVALUATION_PIPELINE.md) | Design | active | synapse, design, evaluation, benchmark, facial_texture, pbr, relighting, ablation, vlm_critic, face_tex_bench |
 | [DESIGN_FORGEKIT_ANATOMICAL_REFINE_TOOLING.md](DESIGN_FORGEKIT_ANATOMICAL_REFINE_TOOLING.md) | Design | active | synapse, design, refine, forgekit |
 | [DESIGN_GNM_HEAD_INTEGRATION.md](DESIGN_GNM_HEAD_INTEGRATION.md) | Design | active | synapse, design, gnm, facial_texture, face_reconstruction, 3dmm, lbs, udim, viseme, serving, benchmark |
@@ -95,6 +96,7 @@ last_revised: "2026-12-09"
 | [REVIEW-PR414-PIPELINE-EVAL-DATASET-CLOSURE.md](REVIEW-PR414-PIPELINE-EVAL-DATASET-CLOSURE.md) | Review | active | synapse, review, audit, pr414, plan, pipeline, evaluation, dataset, serving, m88, m89, m90, m91 |
 | [REVIEW-PR415-GNM-HEAD-INTEGRATION.md](REVIEW-PR415-GNM-HEAD-INTEGRATION.md) | Review | active | synapse, review, pr415, gnm, facial_texture, face_reconstruction, face_tex_bench, serving, architecture |
 | [REVIEW-PR416-HY-MOTION-INTEGRATION.md](REVIEW-PR416-HY-MOTION-INTEGRATION.md) | Review | active | synapse, review, pr416, hy_motion, motion_generation, text_to_motion, kinematics, ssae, license, serving, benchmark |
+| [REVIEW-PR469-EVAL-CAPABILITY-EXPANSION.md](REVIEW-PR469-EVAL-CAPABILITY-EXPANSION.md) | Review | active | synapse, review, pr469, rfc0076, evaluation, benchmark, dataset, metrics, nano_banana_3, defect_synth, gentex_bench, dynamic_4d, rsi_flywheel, anticheat |
 | [SYN-RFC-0060-REAL-VIDEO-TO-3D-DIGITAL-TWIN.md](SYN-RFC-0060-REAL-VIDEO-TO-3D-DIGITAL-TWIN.md) | RFC | active | synapse, rfc, recon |
 | [SYN-RFC-0061-LOCAL-REFINEMENT-AND-MULTI-MODEL-FUSION.md](SYN-RFC-0061-LOCAL-REFINEMENT-AND-MULTI-MODEL-FUSION.md) | RFC | active | synapse, rfc, refine |
 | [SYN-RFC-0062-INVERSE-RENDERING-AND-3D-NEURAL-CLOSED-LOOP.md](SYN-RFC-0062-INVERSE-RENDERING-AND-3D-NEURAL-CLOSED-LOOP.md) | RFC | active | rendering, synapse, rfc, closed-loop |
@@ -108,4 +110,4 @@ last_revised: "2026-12-09"
 | [SYN-RFC-0076-EVAL-EXPANSION-AND-SYNTHETIC-PROBING.md](SYN-RFC-0076-EVAL-EXPANSION-AND-SYNTHETIC-PROBING.md) | RFC | active | synapse, rfc, evaluation, benchmark, dataset, metrics, nano_banana_3, defect_synth, gentex_bench, dynamic_4d, rsi_flywheel, anticheat |
 | [WIRE_CONTRACTS.md](WIRE_CONTRACTS.md) | Standard | active | synapse, wire-contract, fgpp |
 
-> 本索引共收录 95 篇文档，与仓库内文件列表及 OKF frontmatter 一致。
+> 本索引共收录 97 篇文档，与仓库内文件列表及 OKF frontmatter 一致。
