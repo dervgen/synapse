@@ -11,6 +11,16 @@ import numpy as np
 
 from synapse.pipeline.bundle_worker import BundleManifest, register_stage
 from synapse.pipeline.sandbox import resolve_stage_output_path
+from synapse.pipeline.stages._core_io import (
+    _align_frames_to_style_profile,
+    _build_neural_adapter,
+    _load_caelum_aov,
+    _load_fgpp_composite_channels,
+    _load_mask_sequence,
+    _load_png_frames,
+    _load_style_profile,
+    _radiance_frames_to_srgb_u8,
+)
 
 
 @register_stage("fgpp_validate")
@@ -94,7 +104,6 @@ def handle_neural_video_generate(
         Dict with ``output_paths``, ``fallback_level``, and
         ``reanchor_requests``.
     """
-    from synapse.adapters import MockVideoAdapter, create_adapter
     from synapse.adapters.base import (
         VideoGenerationConfig,
         VideoResult,
@@ -148,8 +157,11 @@ def handle_neural_video_generate(
         params["spatial_tile"] = "2x2"
         fallback_level = "LEVEL_1_SPATIAL_TILE_2X2"
 
-    adapter: Any
-    adapter = MockVideoAdapter() if adapter_name == "mock" else create_adapter(adapter_name)
+    adapter = _build_neural_adapter(
+        adapter_name,
+        params,
+        traceparent=manifest.traceparent,
+    )
 
     gen_cfg = VideoGenerationConfig(
         seed=int(params.get("seed", 42)),
@@ -200,6 +212,10 @@ def handle_neural_video_generate(
             ),
         )
     conditions = adapter.prepare_conditions(fgpp_seq, gen_cfg)
+    if params.get("prompt") and not conditions.text_prompt:
+        conditions.text_prompt = str(params["prompt"])
+    if params.get("negative_prompt") and not conditions.negative_prompt:
+        conditions.negative_prompt = str(params["negative_prompt"])
 
     result: VideoResult = adapter.generate(
         conditions=conditions,
@@ -219,7 +235,12 @@ def handle_neural_video_generate(
         np.save(f, result.frames_srgb_u8)
 
     output_paths: dict[str, str] = {"video": str(out_p)}
+    raw_reanchor = (
+        result.metadata.get("reanchor_requests") if isinstance(result.metadata, dict) else None
+    )
     reanchor: list[dict[str, Any]] | None = None
+    if isinstance(raw_reanchor, list):
+        reanchor = [dict(r) for r in raw_reanchor if isinstance(r, dict)]
 
     return {
         "output_paths": output_paths,
@@ -235,60 +256,80 @@ def handle_style_extract_and_map(
     """Run style extraction and mapping pipeline.
 
     Expects ``manifest.inputs["frames_dir"]`` and/or
-    ``manifest.inputs["fgpp_dir"]`` to be set.
+    ``manifest.inputs["fgpp_dir"]`` (or ``params["fgpp_dir"]``) to be set.
+    When ``fgpp_dir`` is provided, loads the FGPP sequence via ``import_fgpp``
+    and runs intrinsic lighting recovery (``extract_style_fgpp_intrinsic``).
 
     Returns:
-        Dict with ``output_paths`` to the style profile YAML.
+        Dict with ``output_paths`` to the style profile YAML and ``extraction_mode``.
     """
+    from synapse.errors import AssetNotFoundError
     from synapse.style import (
+        extract_style_fgpp_intrinsic,
         extract_style_optical,
         save_style_profile_yaml,
     )
 
     params = dict(manifest.params)
-    frames_dir = Path(
-        manifest.inputs.get("frames_dir", ""),
-    )
     num_frames = int(params.get("num_frames", 8))
+    strict = bool(params.get("strict", True))
+    frames_dir_str = str(manifest.inputs.get("frames_dir", "") or "")
+    fgpp_dir_str = str(manifest.inputs.get("fgpp_dir") or params.get("fgpp_dir") or "")
 
-    if not frames_dir.is_dir():
-        from synapse.errors import AssetNotFoundError
-
-        raise AssetNotFoundError(
-            f"Frames directory does not exist: {frames_dir}",
-            agent_fix_hint=(
-                "Provide manifest.inputs['frames_dir'] pointing to a "
-                "directory containing .png frame files."
-            ),
-        )
-
-    frames: list[np.ndarray] = []
-    for img_path in sorted(frames_dir.glob("*.png"))[:num_frames]:
-        try:
-            from PIL import Image
-
-            img = np.array(
-                Image.open(img_path).convert("RGB"),
-                dtype=np.uint8,
+    if fgpp_dir_str:
+        fgpp_dir = Path(fgpp_dir_str)
+        if not fgpp_dir.is_dir():
+            raise AssetNotFoundError(
+                f"FGPP directory does not exist: {fgpp_dir}",
+                agent_fix_hint=(
+                    f"Ensure '{fgpp_dir}' exists and contains metadata.json and FGPP EXR frames."
+                ),
             )
-            frames.append(img)
-        except ImportError:
-            from synapse.errors import BackendUnavailableError
 
-            raise BackendUnavailableError(
-                "PIL (Pillow) is required for loading frame images but is not installed.",
-                agent_fix_hint="Install Pillow: pip install 'Pillow>=9.0'",
-            ) from None
+        from synapse.fgpp import import_fgpp
 
-    if not frames:
-        from synapse.errors import AssetNotFoundError
+        fgpp_result = import_fgpp(fgpp_dir_str, lazy=False)
+        assert not isinstance(fgpp_result, Iterator)
+        fgpp_seq = fgpp_result
+        if not fgpp_seq.frames:
+            raise AssetNotFoundError(
+                f"No FGPP frames found in directory: {fgpp_dir}",
+                agent_fix_hint="Ensure fgpp_dir contains frame_*.exr files alongside metadata.json.",
+            )
 
-        raise AssetNotFoundError(
-            f"No .png frame files found in {frames_dir}",
-            agent_fix_hint="Ensure frames_dir contains .png frame files for style extraction.",
-        )
+        if frames_dir_str:
+            frames_dir = Path(frames_dir_str)
+            if not frames_dir.is_dir():
+                raise AssetNotFoundError(
+                    f"Frames directory does not exist: {frames_dir}",
+                    agent_fix_hint=(
+                        "Provide manifest.inputs['frames_dir'] pointing to a "
+                        "directory containing .png frame files."
+                    ),
+                )
+            frames_srgb = _load_png_frames(frames_dir, num_frames, dir_label="frames_dir")
+        else:
+            frames_srgb = _radiance_frames_to_srgb_u8(
+                fgpp_seq.frames[:num_frames],
+                strict=strict,
+            )
 
-    descriptor = extract_style_optical(np.asarray(frames, dtype=np.uint8))
+        descriptor = extract_style_fgpp_intrinsic(frames_srgb, fgpp_seq)
+        extraction_mode = "fgpp_intrinsic"
+    else:
+        frames_dir = Path(frames_dir_str)
+        if not frames_dir_str or not frames_dir.is_dir():
+            raise AssetNotFoundError(
+                f"Frames directory does not exist: {frames_dir}",
+                agent_fix_hint=(
+                    "Provide manifest.inputs['frames_dir'] pointing to a "
+                    "directory containing .png frame files, or manifest.inputs['fgpp_dir']."
+                ),
+            )
+
+        frames_srgb = _load_png_frames(frames_dir, num_frames, dir_label="frames_dir")
+        descriptor = extract_style_optical(frames_srgb)
+        extraction_mode = "optical"
 
     out_p = resolve_stage_output_path(
         manifest,
@@ -299,25 +340,31 @@ def handle_style_extract_and_map(
 
     saved_path = save_style_profile_yaml(descriptor, out_p)
 
-    return {"output_paths": {"style_profile": str(saved_path)}}
+    return {
+        "output_paths": {"style_profile": str(saved_path)},
+        "extraction_mode": extraction_mode,
+    }
 
 
 @register_stage("surgical_composite")
 def handle_surgical_composite(
     manifest: BundleManifest,
 ) -> dict[str, Any]:
-    """Run surgical compositing pipeline.
+    """Run surgical compositing pipeline with explicit masks, FGPP, Caelum AOV, and StyleProfile.
 
-    Expects ``manifest.inputs["rendered_dir"]`` and
-    ``manifest.inputs["neural_dir"]`` with frame sequences.
+    Expects ``manifest.inputs["rendered_dir"]`` and ``manifest.inputs["neural_dir"]``
+    plus at least one mask source (``masks``, ``sam2_mask``, or ``fgpp_dir`` with
+    ``cryptomatte_id``) unless ``params["allow_frame_diff_fallback"] is True`` (NEG-M88-02).
 
     Returns:
-        Dict with ``output_paths`` to the composited output.
+        Dict with ``output_paths`` to the composited output and wiring diagnostics.
     """
     from synapse.composite import (
+        composite_optical_increments,
         composite_surgical_sequence,
-        generate_surgical_mask,
+        generate_surgical_mask_sequence,
     )
+    from synapse.errors import AssetNotFoundError, ContractValidationError
 
     params = dict(manifest.params)
     num_frames = int(params.get("num_frames", 4))
@@ -326,8 +373,6 @@ def handle_surgical_composite(
     neural_dir_str = manifest.inputs.get("neural_dir", "")
 
     if not rendered_dir_str or not Path(rendered_dir_str).is_dir():
-        from synapse.errors import AssetNotFoundError
-
         raise AssetNotFoundError(
             f"Rendered frames directory not found: {rendered_dir_str!r}",
             agent_fix_hint=(
@@ -337,8 +382,6 @@ def handle_surgical_composite(
         )
 
     if not neural_dir_str or not Path(neural_dir_str).is_dir():
-        from synapse.errors import AssetNotFoundError
-
         raise AssetNotFoundError(
             f"Neural frames directory not found: {neural_dir_str!r}",
             agent_fix_hint=(
@@ -347,76 +390,147 @@ def handle_surgical_composite(
             ),
         )
 
-    try:
-        from PIL import Image
-    except ImportError:
-        from synapse.errors import BackendUnavailableError
+    rendered_frames = _load_png_frames(Path(rendered_dir_str), num_frames, dir_label="rendered_dir")
+    neural_frames = _load_png_frames(Path(neural_dir_str), num_frames, dir_label="neural_dir")
 
-        raise BackendUnavailableError(
-            "PIL (Pillow) is required for loading frame images but is not installed.",
-            agent_fix_hint="Install Pillow: pip install 'Pillow>=9.0'",
-        ) from None
+    t_len = min(rendered_frames.shape[0], neural_frames.shape[0])
+    rendered_frames = rendered_frames[:t_len]
+    neural_frames = neural_frames[:t_len]
 
-    rendered_dir = Path(rendered_dir_str)
-    neural_dir = Path(neural_dir_str)
-
-    rendered_list: list[np.ndarray] = []
-    for img_path in sorted(rendered_dir.glob("*.png"))[:num_frames]:
-        img = np.array(
-            Image.open(img_path).convert("RGB"),
-            dtype=np.uint8,
-        )
-        rendered_list.append(img)
-
-    neural_list: list[np.ndarray] = []
-    for img_path in sorted(neural_dir.glob("*.png"))[:num_frames]:
-        img = np.array(
-            Image.open(img_path).convert("RGB"),
-            dtype=np.uint8,
-        )
-        neural_list.append(img)
-
-    if not rendered_list:
-        from synapse.errors import AssetNotFoundError
-
-        raise AssetNotFoundError(
-            f"No .png frames found in rendered_dir: {rendered_dir}",
-            agent_fix_hint="Ensure rendered_dir contains .png frame files.",
+    if rendered_frames.shape[1:3] != neural_frames.shape[1:3]:
+        raise ContractValidationError(
+            f"Spatial resolution mismatch: rendered_dir={rendered_frames.shape[1:3]} "
+            f"vs neural_dir={neural_frames.shape[1:3]}.",
+            agent_fix_hint="Ensure rendered_dir and neural_dir frames have identical HxW resolution.",
         )
 
-    if not neural_list:
-        from synapse.errors import AssetNotFoundError
+    height, width = int(rendered_frames.shape[1]), int(rendered_frames.shape[2])
 
-        raise AssetNotFoundError(
-            f"No .png frames found in neural_dir: {neural_dir}",
-            agent_fix_hint="Ensure neural_dir contains .png frame files.",
+    style_profile_str = str(
+        manifest.inputs.get("style_profile") or params.get("style_profile") or ""
+    )
+    used_style_profile = False
+    aligned_rendered_frames = rendered_frames
+    if style_profile_str:
+        style_cfg = _load_style_profile(Path(style_profile_str))
+        aligned_rendered_frames = _align_frames_to_style_profile(rendered_frames, style_cfg)
+        used_style_profile = True
+
+    fgpp_dir_str = str(manifest.inputs.get("fgpp_dir") or params.get("fgpp_dir") or "")
+    cryptomatte_ids: np.ndarray | None = None
+    motion_vectors: np.ndarray | None = None
+    fgpp_radiance: np.ndarray | None = None
+    used_fgpp = False
+    if fgpp_dir_str:
+        cryptomatte_ids, motion_vectors, fgpp_radiance = _load_fgpp_composite_channels(
+            fgpp_dir_str, t_len, height, width
         )
+        used_fgpp = True
 
-    rendered_frames = np.stack(rendered_list, axis=0)
-    neural_frames = np.stack(neural_list, axis=0)
+    mask_input_str = str(manifest.inputs.get("masks", "") or "")
+    masks_3d_arr: np.ndarray | None = (
+        _load_mask_sequence(Path(mask_input_str), t_len, height, width, label="masks")
+        if mask_input_str
+        else None
+    )
 
-    height, width = rendered_frames.shape[1], rendered_frames.shape[2]
+    sam2_mask_str = str(manifest.inputs.get("sam2_mask") or params.get("sam2_mask") or "")
+    sam2_mask_arr: np.ndarray | None = (
+        _load_mask_sequence(Path(sam2_mask_str), t_len, height, width, label="sam2_mask")
+        if sam2_mask_str
+        else None
+    )
 
-    mask_input_path = manifest.inputs.get("masks", "")
-    if mask_input_path and Path(mask_input_path).is_file():
-        masks = np.load(mask_input_path).astype(np.float32)
-    else:
-        masks = np.zeros(
-            (rendered_frames.shape[0], height, width),
-            dtype=np.float32,
-        )
-        for t in range(rendered_frames.shape[0]):
+    r_base = int(params.get("r_base", 8))
+    feather_width = float(params.get("feather_width", 6.0))
+    raw_target_ids = params.get("target_instance_ids")
+    target_instance_ids: set[int] | None = (
+        {int(x) for x in raw_target_ids} if isinstance(raw_target_ids, (list, tuple, set)) else None
+    )
+
+    has_explicit_mask = (
+        masks_3d_arr is not None or sam2_mask_arr is not None or cryptomatte_ids is not None
+    )
+    if not has_explicit_mask:
+        if params.get("allow_frame_diff_fallback") is True:
             diff = np.abs(
-                rendered_frames[t].astype(np.float32) - neural_frames[t].astype(np.float32),
+                aligned_rendered_frames.astype(np.float32) - neural_frames.astype(np.float32)
             )
-            binary_mask = diff.mean(axis=-1) > 10.0
-            masks[t] = generate_surgical_mask(binary_mask)
+            diff_masks = diff.mean(axis=-1) > 10.0
+            surgical_masks, _ = generate_surgical_mask_sequence(
+                neural_frames,
+                diff_masks,
+                motion_vectors=motion_vectors,
+                r_base=r_base,
+                feather_width=feather_width,
+            )
+        else:
+            raise AssetNotFoundError(
+                "surgical_composite requires at least one explicit mask source "
+                "(masks, sam2_mask, or fgpp_dir with cryptomatte_id); refusing silent diff fallback.",
+                agent_fix_hint=(
+                    "Provide manifest.inputs['sam2_mask'], manifest.inputs['masks'], or "
+                    "manifest.inputs['fgpp_dir'] with Cryptomatte.ID, or set "
+                    "params['allow_frame_diff_fallback'] = True explicitly."
+                ),
+            )
+    else:
+        if masks_3d_arr is not None:
+            masks_3d_bool = masks_3d_arr > 0.5
+        elif cryptomatte_ids is not None:
+            masks_3d_bool = (
+                np.isin(cryptomatte_ids, list(target_instance_ids))
+                if target_instance_ids
+                else (cryptomatte_ids > 0)
+            )
+        else:
+            masks_3d_bool = np.zeros((t_len, height, width), dtype=bool)
+
+        masks_sam2_bool = (sam2_mask_arr > 0.5) if sam2_mask_arr is not None else None
+        surgical_masks, _ = generate_surgical_mask_sequence(
+            neural_frames,
+            masks_3d_bool,
+            masks_sam2_old=masks_sam2_bool,
+            cryptomatte_ids=cryptomatte_ids,
+            motion_vectors=motion_vectors,
+            target_instance_ids=target_instance_ids,
+            r_base=r_base,
+            feather_width=feather_width,
+        )
 
     composited = composite_surgical_sequence(
         neural_frames,
-        rendered_frames,
-        masks,
+        aligned_rendered_frames,
+        surgical_masks,
+        motion_vectors=motion_vectors,
     )
+
+    caelum_aov_str = str(manifest.inputs.get("caelum_aov") or params.get("caelum_aov") or "")
+    used_caelum_aov = False
+    if caelum_aov_str:
+        contact_shadow_map, caustics_map = _load_caelum_aov(
+            Path(caelum_aov_str), t_len, height, width
+        )
+        if contact_shadow_map is not None or caustics_map is not None:
+            crypto_for_aov = (
+                cryptomatte_ids
+                if cryptomatte_ids is not None
+                else (surgical_masks > 0.5).astype(np.uint32)
+            )
+            rad_for_aov = (
+                fgpp_radiance
+                if fgpp_radiance is not None and fgpp_radiance.shape == (t_len, height, width, 3)
+                else np.zeros((t_len, height, width, 3), dtype=np.float32)
+            )
+            composited = composite_optical_increments(
+                composited,
+                rad_for_aov,
+                crypto_for_aov,
+                contact_shadow_map=contact_shadow_map,
+                caustics_map=caustics_map,
+                guided_filter_r=int(params.get("guided_filter_r", 4)),
+            )
+            used_caelum_aov = True
 
     out_p = resolve_stage_output_path(
         manifest,
@@ -429,4 +543,10 @@ def handle_surgical_composite(
     with open(out_p, "wb") as f:
         np.save(f, composited)
 
-    return {"output_paths": {"composited": str(out_p)}}
+    return {
+        "output_paths": {"composited": str(out_p)},
+        "used_sam2_mask": sam2_mask_arr is not None,
+        "used_fgpp": used_fgpp,
+        "used_caelum_aov": used_caelum_aov,
+        "used_style_profile": used_style_profile,
+    }
