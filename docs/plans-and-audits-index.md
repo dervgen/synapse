@@ -12,6 +12,7 @@ stale_after: 2028-11-13T00:00:00Z
 > 全仓活文档 SSOT 与设计规约导航；按字母序自动清单见 [index.md](index.md)，已封板历史计划（`M1–M87`）与审计总目见 [archive/README.md](archive/README.md)。
 
 - **系统架构与设计权威总纲（必读 SSOT）**：[ARCHITECTURE.md](../ARCHITECTURE.md) · [WIRE_CONTRACTS.md](WIRE_CONTRACTS.md)
+- **2026-12 全仓设计目标、各环节实现与差距深度审查、v8.0 改进设计目标及可落地计划（`PLAN-M92-M96` · 30 原子 PR）**：[全仓深度审查与 48 项差距台账](AUDIT-SYNAPSE-HOLISTIC-REVIEW-2026-12.md) · [Synapse v8.0 改进设计目标与北极星](DESIGN-GOALS-SYNAPSE-V8-NORTH-STAR.md) · [PLAN-M92-M96 可落地实施计划 (`M92–M96` · 10 Waves · 30 PRs)](PLAN-M92-M96-SYNAPSE-V8-HARDENING-AND-CLOSURE.md)
 - **Synapse 3D 建模与重建全景流水线架构设计（静态 / 动态 / P0–P3 多精度 / 评估 / 演进路线）**：[DESIGN_3D_MODELING_PIPELINE_PANORAMA.md](DESIGN_3D_MODELING_PIPELINE_PANORAMA.md)
 - **Nano Banana 3 网页版评估数据制造手册与评估增强协同计划（`PR-NB01..04` · `NEG-WEB01..05` · 归口 `SYN-RFC-0076`）**：[guide-nano-banana3-web-eval-data-and-plan.md](guide-nano-banana3-web-eval-data-and-plan.md)
 - **全链路评估能力扩展、Nano Banana 3 协同造数、可控缺陷注入与 4D/RSI 闭环评测规范 (`SYN-RFC-0076` / `EvalExpand-v1` · 🟡 Pilot Sealed)**：[SYN-RFC-0076 规范 (v1.1)](SYN-RFC-0076-EVAL-EXPANSION-AND-SYNTHETIC-PROBING.md) · [详细工程设计 (`DESIGN-SYN-0076`)](DESIGN_EVAL_CAPABILITY_EXPANSION.md) · [PR #469 源码评审 (`REVIEW-PR469`)](REVIEW-PR469-EVAL-CAPABILITY-EXPANSION.md) · [原子实施计划 (`v2.0` · Waves `E1–E4` · 13 PRs)](PLAN-EVAL-CAPABILITY-EXPANSION.md)
