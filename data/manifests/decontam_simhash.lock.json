@@ -2,7 +2,8 @@
   "schema_version": "decontam_simhash_lock_v1",
   "hamming_threshold": 6,
   "locked_benchmarks": [
-    "recon-bench-v1"
+    "recon-bench-v1",
+    "face-tex-bench-v2"
   ],
   "entries": [
     {
@@ -171,6 +172,202 @@
       "task_id": "R24_sneaker_detailed_shoe",
       "sha256": "931eb4c7f3fc80b294936c2c6ef506002ca526ecf64cccd8beb73d9058786f05",
       "geometry_simhash64": "0xfa0c075e0ffdb8e0",
+      "skeleton_hash": null
+    },
+    {
+      "benchmark": "face-tex-bench-v2",
+      "task_id": "FT01",
+      "sha256": "e85c47504606e5ec44d6ae39233f35d441259e1b9196483052fff3411994ad42",
+      "geometry_simhash64": "0x9f9aa7599104358a",
+      "skeleton_hash": null
+    },
+    {
+      "benchmark": "face-tex-bench-v2",
+      "task_id": "FT02",
+      "sha256": "bd8f10801d2032773fade10a10a7bdf4b2f5577ab06224ae575ddd43fb0dc199",
+      "geometry_simhash64": "0xa68203f0e91d4e22",
+      "skeleton_hash": null
+    },
+    {
+      "benchmark": "face-tex-bench-v2",
+      "task_id": "FT03",
+      "sha256": "bd87f3778cf41783ae14dcdb3df758858f4d607d46babf969a2bb2a7522934b0",
+      "geometry_simhash64": "0x084a08fc6cfd4e11",
+      "skeleton_hash": null
+    },
+    {
+      "benchmark": "face-tex-bench-v2",
+      "task_id": "FT04",
+      "sha256": "43a8438c12db26ea9f7278b606681c80173e360006749ac66bfa57baf0cb09e0",
+      "geometry_simhash64": "0x2aca1be6b9ddce39",
+      "skeleton_hash": null
+    },
+    {
+      "benchmark": "face-tex-bench-v2",
+      "task_id": "FT05",
+      "sha256": "04257418d9694236f233dcfbe533e3e140fe9678c405c8949e2fee799891ec7c",
+      "geometry_simhash64": "0x034b08f47dd14c11",
+      "skeleton_hash": null
+    },
+    {
+      "benchmark": "face-tex-bench-v2",
+      "task_id": "FT06",
+      "sha256": "65011dcd027a0f56f93cc3724c60e2cac1106a948e6aeca8f1567d8b18a84322",
+      "geometry_simhash64": "0x117b9d00d5e52c0f",
+      "skeleton_hash": null
+    },
+    {
+      "benchmark": "face-tex-bench-v2",
+      "task_id": "FT07",
+      "sha256": "ba49e49d794f5846b3003a5df06aded7ddf806252812df7d34b283629766875f",
+      "geometry_simhash64": "0x35db8d0d9442955a",
+      "skeleton_hash": null
+    },
+    {
+      "benchmark": "face-tex-bench-v2",
+      "task_id": "FT08",
+      "sha256": "8d3b77223931928c11e8c64565bc487fe6d2bc7e9a40801a10acb121fabab6a8",
+      "geometry_simhash64": "0x997a9dd8ddec2c1d",
+      "skeleton_hash": null
+    },
+    {
+      "benchmark": "face-tex-bench-v2",
+      "task_id": "FT09",
+      "sha256": "46d1675f9e8fa6ad588181a7858ea0d01d2ab013eb8aebc30419d1e460f15e19",
+      "geometry_simhash64": "0x113a9d9c65ac7107",
+      "skeleton_hash": null
+    },
+    {
+      "benchmark": "face-tex-bench-v2",
+      "task_id": "FT10",
+      "sha256": "bbd86bbecb0438002bf77dc06197d2617bbf73bb20528199e7d2510dbb799cab",
+      "geometry_simhash64": "0x1992ed1d710c35ca",
+      "skeleton_hash": null
+    },
+    {
+      "benchmark": "face-tex-bench-v2",
+      "task_id": "FT11",
+      "sha256": "d2c8cdfe66caea84fbe6ea0e311c809995ff686f18e9ed6132e22417814f6401",
+      "geometry_simhash64": "0x02ca11a6edaf6e27",
+      "skeleton_hash": null
+    },
+    {
+      "benchmark": "face-tex-bench-v2",
+      "task_id": "FT12",
+      "sha256": "4d642d26dc8ae7068c33d55ecccdc138bc9b83573cbac168a85dc7d633118dd8",
+      "geometry_simhash64": "0x113b985055e16c1b",
+      "skeleton_hash": null
+    },
+    {
+      "benchmark": "face-tex-bench-v2",
+      "task_id": "FT13",
+      "sha256": "8a95107c86240ade57441e4d81d664ca55d62f6f07215ac72dd5c9de2d956531",
+      "geometry_simhash64": "0x0f024bf4f91dcf31",
+      "skeleton_hash": null
+    },
+    {
+      "benchmark": "face-tex-bench-v2",
+      "task_id": "FT14",
+      "sha256": "4d97ad91b6ecd0ffbaf2c841ee8ba4ba8ceef754bc59d81c116aae134cf96341",
+      "geometry_simhash64": "0x1b9b0b90fd350c23",
+      "skeleton_hash": null
+    },
+    {
+      "benchmark": "face-tex-bench-v2",
+      "task_id": "FT15",
+      "sha256": "96cbd2f46a00762110164155acaf3020e3b80032a61e2aaff7e4d386da729826",
+      "geometry_simhash64": "0x264208f779d94e33",
+      "skeleton_hash": null
+    },
+    {
+      "benchmark": "face-tex-bench-v2",
+      "task_id": "FT16",
+      "sha256": "fc2e6eba9dc6fc1b62a8080483f2e4e7ef31315434250ef453bb026ec9f8cebf",
+      "geometry_simhash64": "0x9993ce51f550b5da",
+      "skeleton_hash": null
+    },
+    {
+      "benchmark": "face-tex-bench-v2",
+      "task_id": "FT17",
+      "sha256": "861ee5d7dc3049483152b8f840b92e8de74d40205ac7fecd6c43bbfe5b79c4e9",
+      "geometry_simhash64": "0x2e4e09ef289fdb13",
+      "skeleton_hash": null
+    },
+    {
+      "benchmark": "face-tex-bench-v2",
+      "task_id": "FT18",
+      "sha256": "302de90edc861efabc3f9b94578788894dbce35e0e41992742184b56d37bd6ed",
+      "geometry_simhash64": "0x26ca03e6a5dd4e23",
+      "skeleton_hash": null
+    },
+    {
+      "benchmark": "face-tex-bench-v2",
+      "task_id": "FT19",
+      "sha256": "4cef2899d058d4176a74f426ce0ffd58de859c0b705fc749614a2ffb27cbfec6",
+      "geometry_simhash64": "0x5edaa718e10c35a3",
+      "skeleton_hash": null
+    },
+    {
+      "benchmark": "face-tex-bench-v2",
+      "task_id": "FT20",
+      "sha256": "0eb19413c2a25d50c8636b4de77dc2200c34cded739b09d78c119c4ea0075c31",
+      "geometry_simhash64": "0x092e1cdf74cf735b",
+      "skeleton_hash": null
+    },
+    {
+      "benchmark": "face-tex-bench-v2",
+      "task_id": "RB01",
+      "sha256": "",
+      "geometry_simhash64": "0x1d9b8d19f504b58b",
+      "skeleton_hash": null
+    },
+    {
+      "benchmark": "face-tex-bench-v2",
+      "task_id": "RB02",
+      "sha256": "",
+      "geometry_simhash64": "0x0d3a0dac748f0913",
+      "skeleton_hash": null
+    },
+    {
+      "benchmark": "face-tex-bench-v2",
+      "task_id": "RB03",
+      "sha256": "",
+      "geometry_simhash64": "0x093b1d8cb4cd291b",
+      "skeleton_hash": null
+    },
+    {
+      "benchmark": "face-tex-bench-v2",
+      "task_id": "RB04",
+      "sha256": "",
+      "geometry_simhash64": "0x086b19a6f5ef4c17",
+      "skeleton_hash": null
+    },
+    {
+      "benchmark": "face-tex-bench-v2",
+      "task_id": "RB05",
+      "sha256": "",
+      "geometry_simhash64": "0x999b9f50d5e4240f",
+      "skeleton_hash": null
+    },
+    {
+      "benchmark": "face-tex-bench-v2",
+      "task_id": "RB06",
+      "sha256": "",
+      "geometry_simhash64": "0xa88208d764fbfe5a",
+      "skeleton_hash": null
+    },
+    {
+      "benchmark": "face-tex-bench-v2",
+      "task_id": "RB07",
+      "sha256": "",
+      "geometry_simhash64": "0xa68ea55fa4cef64e",
+      "skeleton_hash": null
+    },
+    {
+      "benchmark": "face-tex-bench-v2",
+      "task_id": "RB08",
+      "sha256": "",
+      "geometry_simhash64": "0xaac22bd7a9d9de3a",
       "skeleton_hash": null
     }
   ]

@@ -25,6 +25,7 @@ from synapse.metrics.face_texture import (
     compute_uv_seam_discontinuity,
     compute_wrinkle_correlation,
 )
+from synapse.metrics.recon_fidelity import compute_geometry_simhash64
 from synapse.recon.face_tex.delight_pbr import (
     complete_occluded_uv_classical,
     decompose_skin_pbr_classical,
@@ -57,6 +58,17 @@ MetricDirection = Literal["lower_is_better", "higher_is_better"]
 
 ALLOWED_FACE_TEX_BENCH_SPDX: frozenset[str] = frozenset(
     {"CC0-1.0", "MIT", "Apache-2.0", "BSD-2-Clause", "BSD-3-Clause", "CC-BY-4.0"}
+)
+NON_COMMERCIAL_FACE_TEX_BENCH_SPDX: frozenset[str] = frozenset(
+    {
+        "CC-BY-NC-4.0",
+        "CC-BY-NC-ND-4.0",
+        "Academic-Eval-Only",
+        "DervGen-Studio-Release-v1",
+    }
+)
+ALL_FACE_TEX_BENCH_SPDX: frozenset[str] = (
+    ALLOWED_FACE_TEX_BENCH_SPDX | NON_COMMERCIAL_FACE_TEX_BENCH_SPDX
 )
 
 TRACKED_FACE_TEX_METRICS: dict[str, tuple[MetricDirection, float]] = {
@@ -99,6 +111,265 @@ def _sha256_file(path: Path) -> str:
     return h.hexdigest()
 
 
+def face_tex_asset_seed(asset_id: str) -> int:
+    """Return a deterministic integer seed derived from *asset_id* for GT head synthesis."""
+    digest = hashlib.sha256(f"face_tex_bench_v2:{asset_id}".encode()).digest()
+    return 1000 + int.from_bytes(digest[:4], "big") % 100_000
+
+
+def parse_simhash64_hex(simhash64: str) -> int:
+    """Parse a 64-bit hexadecimal SimHash string (with or without ``0x`` prefix)."""
+    cleaned = simhash64.strip().lower()
+    if cleaned.startswith("0x"):
+        cleaned = cleaned[2:]
+    if not cleaned or len(cleaned) > 16:
+        raise ContractValidationError(
+            f"Invalid 64-bit SimHash hex literal: {simhash64!r}",
+            agent_fix_hint="Provide a 64-bit hex string formatted as '0x0123456789abcdef'.",
+        )
+    try:
+        return int(cleaned, 16)
+    except ValueError as exc:
+        raise ContractValidationError(
+            f"Invalid 64-bit SimHash hex literal: {simhash64!r}",
+            agent_fix_hint="Provide a 64-bit hex string formatted as '0x0123456789abcdef'.",
+        ) from exc
+
+
+def simhash64_hamming_distance(hash_a: str, hash_b: str) -> int:
+    """Compute bit-level Hamming distance between two 64-bit hex SimHash strings."""
+    return (parse_simhash64_hex(hash_a) ^ parse_simhash64_hex(hash_b)).bit_count()
+
+
+def is_dummy_simhash64(simhash64: str) -> bool:
+    """Return True if *simhash64* is empty, zero, or a sequential placeholder (e.g. ``0x0000000000001001``)."""
+    if not simhash64 or not simhash64.strip():
+        return True
+    try:
+        val = parse_simhash64_hex(simhash64)
+    except ContractValidationError:
+        return True
+    if val == 0:
+        return True
+    # Upper 48 bits all zero catches sequential placeholders 0x0000000000001001..0x000000000000b008
+    if (val >> 16) == 0:
+        return True
+    bits = val.bit_count()
+    return bits < 4 or bits > 60
+
+
+def _downsample_grid(arr: np.ndarray, grid: int = 8) -> np.ndarray:
+    """Deterministically downsample a 2D or 3D image array to ``(grid, grid, ...)`` via block mean."""
+    a = np.asarray(arr, dtype=np.float64)
+    h, w = int(a.shape[0]), int(a.shape[1])
+    if h >= grid and w >= grid and h % grid == 0 and w % grid == 0:
+        bh, bw = h // grid, w // grid
+        if a.ndim == 2:
+            return np.asarray(a.reshape(grid, bh, grid, bw).mean(axis=(1, 3)), dtype=np.float64)
+        c = int(a.shape[2])
+        return np.asarray(a.reshape(grid, bh, grid, bw, c).mean(axis=(1, 3)), dtype=np.float64)
+    yi = np.linspace(0, max(h - 1, 0), grid).round().astype(np.int64)
+    xi = np.linspace(0, max(w - 1, 0), grid).round().astype(np.int64)
+    return np.asarray(a[np.ix_(yi, xi)], dtype=np.float64)
+
+
+def compute_face_asset_simhash64(
+    vertices: np.ndarray,
+    faces: np.ndarray,
+    *,
+    base_vertices: np.ndarray | None = None,
+    albedo: np.ndarray | None = None,
+    roughness: np.ndarray | None = None,
+    wrinkle_delta: np.ndarray | None = None,
+) -> str:
+    """Compute a deterministic, locality-sensitive 64-bit geometric + perceptual UV SimHash.
+
+    Combines:
+    1. Pose/scale-invariant 3D mesh geometry SimHash via ``compute_geometry_simhash64``.
+    2. Random-hyperplane LSH over centered facial identity descriptors (3D head vertex
+       displacement field, spatial UV albedo pigment & Fitzpatrick residual, UV roughness
+       T-zone contrast, and dynamic wrinkle normal delta).
+    """
+    verts_f64 = np.asarray(vertices, dtype=np.float64)
+    faces_i64 = np.asarray(faces, dtype=np.int64)
+    geom_hash = compute_geometry_simhash64(verts_f64, faces_i64)
+
+    feat_parts: list[np.ndarray] = []
+
+    # 1. Centered 3D facial geometry residual (64 strided vertices x 3 = 192 dims)
+    if base_vertices is not None and base_vertices.shape == verts_f64.shape:
+        delta_v = verts_f64 - np.asarray(base_vertices, dtype=np.float64)
+    else:
+        delta_v = verts_f64 - np.mean(verts_f64, axis=0, keepdims=True)
+    n_verts = len(delta_v)
+    if n_verts > 0:
+        v_idx = np.linspace(0, n_verts - 1, 64).round().astype(np.int64)
+        dv_sub = delta_v[v_idx].reshape(-1)
+        dv_sub = dv_sub - float(np.mean(dv_sub))
+        dv_scale = float(np.linalg.norm(dv_sub))
+        feat_parts.append((dv_sub / max(dv_scale, 1e-8)) * 2.2)
+    else:
+        feat_parts.append(np.zeros(192, dtype=np.float64))
+
+    # 2. Perceptual UV albedo: 16x16 high-pass pigment residual (above Nyquist for 5-cycle
+    #    pigment patterns, subtracting 4x4 coarse anatomy so lips/brows don't bias all faces)
+    #    + Fitzpatrick mean color residual (3 dims).
+    if albedo is not None and albedo.ndim == 3 and albedo.shape[2] >= 3:
+        alb_16 = _downsample_grid(albedo[..., :3], grid=16)
+        lum_16 = 0.2126 * alb_16[..., 0] + 0.7152 * alb_16[..., 1] + 0.0722 * alb_16[..., 2]
+        coarse_4 = _downsample_grid(lum_16, grid=4)
+        coarse_up = np.repeat(np.repeat(coarse_4, 4, axis=0), 4, axis=1)
+        hp_vec = (lum_16 - coarse_up).reshape(-1)
+        hp_vec = hp_vec - float(np.mean(hp_vec))
+        hp_norm = float(np.linalg.norm(hp_vec))
+        feat_parts.append((hp_vec / max(hp_norm, 1e-8)) * 1.4)
+
+        canonical_skin = np.array([0.45, 0.32, 0.24], dtype=np.float64)
+        tone_res = np.mean(alb_16, axis=(0, 1)) - canonical_skin
+        tone_norm = float(np.linalg.norm(tone_res))
+        feat_parts.append((tone_res / max(tone_norm, 1e-8)) * 0.45)
+    else:
+        feat_parts.append(np.zeros(256, dtype=np.float64))
+        feat_parts.append(np.zeros(3, dtype=np.float64))
+
+    # 3. Centered UV roughness deviation (8x8 = 64 dims)
+    if roughness is not None and roughness.ndim == 2:
+        r_grid = _downsample_grid(roughness, grid=8).reshape(-1)
+        r_grid = r_grid - float(np.mean(r_grid))
+        r_norm = float(np.linalg.norm(r_grid))
+        feat_parts.append((r_grid / max(r_norm, 1e-8)) * 0.30)
+    else:
+        feat_parts.append(np.zeros(64, dtype=np.float64))
+
+    # 4. Dynamic wrinkle normal delta (8x8 = 64 dims)
+    if wrinkle_delta is not None and wrinkle_delta.ndim == 3 and wrinkle_delta.shape[2] >= 2:
+        w_grid = _downsample_grid(wrinkle_delta[..., 1], grid=8).reshape(-1)
+        w_grid = w_grid - float(np.mean(w_grid))
+        w_norm = float(np.linalg.norm(w_grid))
+        feat_parts.append((w_grid / max(w_norm, 1e-8)) * 0.25)
+    else:
+        feat_parts.append(np.zeros(64, dtype=np.float64))
+
+    feat = np.concatenate(feat_parts).astype(np.float64)
+    proj_rng = np.random.default_rng(0xFA4E7E5764B17)
+    hyperplanes = proj_rng.standard_normal((64, len(feat)))
+    scores = hyperplanes @ feat
+    perceptual_hash = 0
+    for bit_idx in range(64):
+        if float(scores[bit_idx]) >= 0.0:
+            perceptual_hash |= 1 << bit_idx
+
+    combined = (int(geom_hash) ^ int(perceptual_hash)) & ((1 << 64) - 1)
+    return f"0x{combined:016x}"
+
+
+def validate_face_tex_legal_tier(
+    asset_id: str,
+    license_spdx: str,
+    *,
+    eval_only_nc: bool = False,
+    commercial_allowed: bool = True,
+    track: str = "track_a_3d_gt",
+    consent_release_id: str = "",
+) -> None:
+    """Enforce fail-closed legal tiering and Track B subject consent invariants (NEG-M89-05)."""
+    if license_spdx not in ALL_FACE_TEX_BENCH_SPDX:
+        raise ContractValidationError(
+            f"Disallowed SPDX license '{license_spdx}' for asset '{asset_id}'.",
+            agent_fix_hint=(
+                "Use an approved commercial SPDX license or an eval-only NC license with "
+                "eval_only_nc=true and commercial_allowed=false."
+            ),
+        )
+    if eval_only_nc and commercial_allowed:
+        raise ContractValidationError(
+            f"NEG-M89-05 legal tier violation for '{asset_id}': "
+            "eval_only_nc=True MUST have commercial_allowed=False.",
+            agent_fix_hint="Set 'commercial_allowed': false whenever 'eval_only_nc' is true.",
+        )
+    if license_spdx in NON_COMMERCIAL_FACE_TEX_BENCH_SPDX and commercial_allowed:
+        raise ContractValidationError(
+            f"NEG-M89-05 legal tier violation for '{asset_id}': "
+            f"non-commercial license '{license_spdx}' cannot set commercial_allowed=True.",
+            agent_fix_hint="Set 'eval_only_nc': true and 'commercial_allowed': false.",
+        )
+    if track == "track_b_real_capture" and not consent_release_id.strip() and not eval_only_nc:
+        raise ContractValidationError(
+            f"NEG-M89-05 consent violation for Track B asset '{asset_id}': "
+            "human capture assets must declare a non-empty consent_release_id or eval_only_nc=True.",
+            agent_fix_hint=(
+                f"Record 'consent_release_id': 'pending_studio_release_{asset_id}' (or signed release ID) "
+                "and set 'eval_only_nc': true, 'commercial_allowed': false until cleared."
+            ),
+        )
+
+
+def _validate_safe_relpath(relpath: str, asset_id: str) -> Path:
+    """Ensure manifest capture relpath is strictly relative with no parent-directory traversal."""
+    p = Path(relpath)
+    if not relpath.strip() or p.is_absolute() or ".." in p.parts:
+        raise ContractValidationError(
+            f"Unsafe capture relpath {relpath!r} for asset '{asset_id}'.",
+            agent_fix_hint="Use clean forward-slash relative paths without '..' or leading '/'.",
+        )
+    return p
+
+
+@dataclass(frozen=True)
+class FaceTexVerificationIssue:
+    """Single file-level verification failure returned by ``verify_local_assets``."""
+
+    asset_id: str
+    track: str
+    relpath: str
+    reason: Literal[
+        "missing_file",
+        "empty_file",
+        "sha256_mismatch",
+        "missing_capture_manifest_paths",
+    ]
+    expected_sha256: str = ""
+    actual_sha256: str = ""
+    message: str = ""
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "asset_id": self.asset_id,
+            "track": self.track,
+            "relpath": self.relpath,
+            "reason": self.reason,
+            "expected_sha256": self.expected_sha256,
+            "actual_sha256": self.actual_sha256,
+            "message": self.message,
+        }
+
+
+@dataclass(frozen=True)
+class FaceTexVerificationReport:
+    """Structured result from read-only ``FaceTexBenchManifestV2.verify_local_assets``."""
+
+    ok: bool
+    data_root: str
+    checked_assets: int
+    skipped_assets: int
+    verified_files: int
+    verified_sha256s: int
+    unhashed_relpaths: tuple[str, ...] = ()
+    issues: tuple[FaceTexVerificationIssue, ...] = ()
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "ok": self.ok,
+            "data_root": self.data_root,
+            "checked_assets": self.checked_assets,
+            "skipped_assets": self.skipped_assets,
+            "verified_files": self.verified_files,
+            "verified_sha256s": self.verified_sha256s,
+            "unhashed_relpaths": list(self.unhashed_relpaths),
+            "issues": [i.to_dict() for i in self.issues],
+        }
+
+
 @dataclass(frozen=True)
 class FaceTexBenchAsset:
     """Declarative specification of one FaceTexBench-v1 evaluation case."""
@@ -123,6 +394,20 @@ class FaceTexBenchAsset:
     has_glasses_occlusion: bool = False
     has_expression_wrinkles: bool = False
     test_cross_topology: bool = False
+    capture_relpaths: list[str] = field(default_factory=list)
+    capture_sha256s: dict[str, str] = field(default_factory=dict)
+    consent_release_id: str = ""
+    eval_only_nc: bool = False
+    commercial_allowed: bool = True
+
+    def __post_init__(self) -> None:
+        validate_face_tex_legal_tier(
+            self.asset_id,
+            self.license_spdx,
+            eval_only_nc=self.eval_only_nc,
+            commercial_allowed=self.commercial_allowed,
+            consent_release_id=self.consent_release_id,
+        )
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -139,6 +424,11 @@ class FaceTexBenchAsset:
             "has_glasses_occlusion": self.has_glasses_occlusion,
             "has_expression_wrinkles": self.has_expression_wrinkles,
             "test_cross_topology": self.test_cross_topology,
+            "capture_relpaths": list(self.capture_relpaths),
+            "capture_sha256s": dict(self.capture_sha256s),
+            "consent_release_id": self.consent_release_id,
+            "eval_only_nc": self.eval_only_nc,
+            "commercial_allowed": self.commercial_allowed,
         }
 
 
@@ -161,10 +451,9 @@ class FaceTexBenchManifest:
         assets: list[FaceTexBenchAsset] = []
         for item in raw.get("assets", []):
             spdx = str(item.get("license_spdx", ""))
-            if spdx not in ALLOWED_FACE_TEX_BENCH_SPDX:
-                raise ContractValidationError(
-                    f"Disallowed SPDX license '{spdx}' for asset '{item.get('asset_id')}'."
-                )
+            eval_only_nc = bool(item.get("eval_only_nc", False))
+            default_commercial = (not eval_only_nc) and (spdx in ALLOWED_FACE_TEX_BENCH_SPDX)
+            commercial_allowed = bool(item.get("commercial_allowed", default_commercial))
             assets.append(
                 FaceTexBenchAsset(
                     asset_id=str(item["asset_id"]),
@@ -180,6 +469,13 @@ class FaceTexBenchManifest:
                     has_glasses_occlusion=bool(item.get("has_glasses_occlusion", False)),
                     has_expression_wrinkles=bool(item.get("has_expression_wrinkles", False)),
                     test_cross_topology=bool(item.get("test_cross_topology", False)),
+                    capture_relpaths=[str(r) for r in item.get("capture_relpaths", [])],
+                    capture_sha256s={
+                        str(k): str(v) for k, v in dict(item.get("capture_sha256s", {})).items()
+                    },
+                    consent_release_id=str(item.get("consent_release_id", "")),
+                    eval_only_nc=eval_only_nc,
+                    commercial_allowed=commercial_allowed,
                 )
             )
         return cls(
