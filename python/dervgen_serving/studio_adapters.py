@@ -90,7 +90,25 @@ class ReconModelRunnerSpec:
     required_outputs: tuple[str, ...] = ("vertices", "faces")
 
 
+@dataclass(frozen=True)
+class SubprocessWorkerSpec:
+    """Declarative isolated subprocess worker specification for serving adapters (PR-M88-04)."""
+
+    service_name: str
+    env_worker_vars: tuple[str, ...]
+    default_worker_script: str | None = None
+    protocol: str = "json_stdin_stdout"
+    required_outputs: tuple[str, ...] = ()
+
+
 _RECON_MODEL_SPECS: dict[str, ReconModelRunnerSpec] = {
+    "flux": ReconModelRunnerSpec(
+        model_id="flux",
+        native_module="diffusers",
+        pipeline_attr="FluxPipeline",
+        env_worker_var="DERVGEN_RECON_WORKER_FLUX",
+        required_outputs=("concept_image",),
+    ),
     "trellis2": ReconModelRunnerSpec(
         model_id="trellis2",
         native_module="trellis.pipelines",
@@ -238,8 +256,33 @@ def _validate_single_output_array(key: str, val: Any) -> None:
 def _validate_runner_output_payload(
     payload: dict[str, Any],
     spec: ReconModelRunnerSpec | None = None,
+    params: dict[str, Any] | None = None,
 ) -> None:
     """Validate runner output according to ``spec.required_outputs`` (mesh or non-mesh)."""
+    if spec is not None and spec.model_id in ("diffusion_renderer", "delight_open", "open_delight"):
+        mode = str((params or {}).get("mode", payload.get("mode", "inverse"))).strip().lower()
+        if mode == "forward":
+            if "relit_rgb" not in payload:
+                raise Real3DRuntimeUnavailableError(
+                    f"ERR_REAL_3D_RUNTIME_UNAVAILABLE: runner output for '{spec.model_id}' "
+                    "in forward mode missing required output key 'relit_rgb'"
+                )
+            _validate_single_output_array("relit_rgb", payload["relit_rgb"])
+            return
+        if "normals" not in payload and "normal" in payload:
+            payload["normals"] = payload["normal"]
+        elif "normal" not in payload and "normals" in payload:
+            payload["normal"] = payload["normals"]
+        inv_required = ("depth", "normals", "albedo", "roughness", "metallic")
+        missing_inv = [key for key in inv_required if key not in payload]
+        if missing_inv:
+            raise Real3DRuntimeUnavailableError(
+                f"ERR_REAL_3D_RUNTIME_UNAVAILABLE: runner output for '{spec.model_id}' "
+                f"in inverse mode missing required output key(s): {missing_inv}"
+            )
+        tuple(map(lambda k: _validate_single_output_array(k, payload[k]), inv_required))
+        return
+
     req_outputs = spec.required_outputs if spec is not None else ("vertices", "faces")
     if "vertices" in req_outputs and "faces" in req_outputs:
         _extract_mesh_from_payload(payload)
@@ -299,10 +342,414 @@ def _invoke_isolated_worker(
         raise Real3DRuntimeUnavailableError(
             f"ERR_REAL_3D_RUNTIME_UNAVAILABLE: isolated worker for '{model_id}' must emit a JSON object"
         )
-    _validate_runner_output_payload(out, spec or _RECON_MODEL_SPECS.get(model_id))
+    _validate_runner_output_payload(out, spec or _RECON_MODEL_SPECS.get(model_id), params)
     out.setdefault("inference_backend", "isolated_worker_3d")
     out["real_3d_model"] = True
     return out
+
+
+def _decode_rgb_image_for_native(
+    inputs: dict[str, Any],
+    allowed_root: Path | None = None,
+) -> np.ndarray | None:
+    """Decode a finite RGB uint8/float image from ``inputs`` without imperative Python loops."""
+    raw = next(
+        (
+            inputs[k]
+            for k in ("image", "concept_image", "frames", "uv_albedo", "uv_image")
+            if k in inputs and inputs[k] is not None
+        ),
+        None,
+    )
+    if raw is not None:
+        arr = decode_ndarray(raw)
+        if arr.size == 0 or arr.ndim not in (3, 4) or arr.shape[-1] < 3:
+            raise ValueError(
+                f"ERR_INVALID_INPUT: expected 3D/4D RGB image array, got shape={arr.shape}"
+            )
+        if arr.ndim == 4:
+            arr = arr[0]
+        arr_f = arr[..., :3].astype(np.float32, copy=False)
+        if not bool(np.all(np.isfinite(arr_f))):
+            raise ValueError("ERR_INVALID_INPUT: image contains NaN or Inf values")
+        if float(np.max(arr_f)) <= 1.5 and np.issubdtype(arr.dtype, np.floating):
+            return np.round(np.clip(arr_f, 0.0, 1.0) * 255.0).astype(np.uint8)
+        return np.clip(arr_f, 0.0, 255.0).astype(np.uint8)
+
+    raw_path = inputs.get("image_path")
+    if raw_path:
+        extra_root_raw = os.environ.get("DERVGEN_SERVING_INPUT_ROOT", "").strip()
+        roots_list = [
+            r
+            for r in (allowed_root, Path(extra_root_raw) if extra_root_raw else None)
+            if r is not None
+        ]
+        if not roots_list:
+            raise UnsafeImagePathError(
+                f"{UnsafeImagePathError.error_code}: no authorized serving root configured for image_path"
+            )
+        safe_path = _resolve_safe_image_path(str(raw_path), tuple(roots_list))
+        pil_mod = importlib.import_module("PIL.Image")
+        return np.asarray(pil_mod.open(safe_path).convert("RGB"), dtype=np.uint8)
+    return None
+
+
+def _to_pil_or_rgb(rgb_u8: np.ndarray) -> Any:
+    """Convert uint8 RGB ndarray to PIL Image when Pillow is installed, else pass ndarray."""
+    try:
+        pil_mod = importlib.import_module("PIL.Image")
+        return pil_mod.fromarray(np.asarray(rgb_u8, dtype=np.uint8), mode="RGB")
+    except ImportError:
+        return np.asarray(rgb_u8, dtype=np.uint8)
+
+
+def _derive_landmarks_from_parsing_mask(parsing_mask: np.ndarray) -> np.ndarray:
+    """Derive 68 finite 2D anchor coordinates from a segmentation mask using vectorized NumPy."""
+    h, w = int(parsing_mask.shape[0]), int(parsing_mask.shape[1])
+    fg_y, fg_x = np.nonzero(parsing_mask > 0)
+    if fg_y.size > 0:
+        y_min, y_max = float(np.min(fg_y)), float(np.max(fg_y))
+        x_min, x_max = float(np.min(fg_x)), float(np.max(fg_x))
+    else:
+        y_min, y_max = float(h) * 0.2, float(h) * 0.8
+        x_min, x_max = float(w) * 0.2, float(w) * 0.8
+    cx = 0.5 * (x_min + x_max)
+    cy = 0.5 * (y_min + y_max)
+    rx = max(1.0, 0.5 * (x_max - x_min))
+    ry = max(1.0, 0.5 * (y_max - y_min))
+    angles = np.linspace(0.0, 2.0 * np.pi, 68, endpoint=False, dtype=np.float32)
+    radii = (0.35 + 0.55 * (np.arange(68, dtype=np.float32) / 67.0)).astype(np.float32)
+    xs = cx + rx * radii * np.cos(angles)
+    ys = cy + ry * radii * np.sin(angles)
+    return np.stack([xs, ys], axis=-1).astype(np.float32)
+
+
+def _dispatch_transformers_package(
+    mod: Any,
+    pipeline_cls: Any,
+    spec: ReconModelRunnerSpec,
+    model_dir: Path,
+    inputs: dict[str, Any],
+    params: dict[str, Any],
+    torch: Any,
+    device: Any,
+    dtype: Any,
+) -> dict[str, Any]:
+    """Dispatch HuggingFace ``transformers`` vision models (e.g. SegformerForSemanticSegmentation)."""
+    rgb_u8 = _decode_rgb_image_for_native(inputs, allowed_root=model_dir.parent)
+    if rgb_u8 is None:
+        raise ValueError(
+            f"ERR_INVALID_INPUT: transformers pipeline '{spec.model_id}' requires 'image', "
+            "'frames', or 'image_path' input"
+        )
+    proc_cls = getattr(mod, "AutoImageProcessor", None)
+    if proc_cls is None:
+        raise Real3DRuntimeUnavailableError(
+            f"ERR_REAL_3D_RUNTIME_UNAVAILABLE: transformers.AutoImageProcessor not found for '{spec.model_id}'"
+        )
+    processor = proc_cls.from_pretrained(str(model_dir), local_files_only=True)
+    model = pipeline_cls.from_pretrained(str(model_dir), local_files_only=True)
+    if hasattr(model, "to"):
+        model = model.to(device)
+    if hasattr(model, "eval"):
+        model.eval()
+    try:
+        enc = processor(images=_to_pil_or_rgb(rgb_u8), return_tensors="pt")
+        moved_enc = (
+            {k: (v.to(device) if hasattr(v, "to") else v) for k, v in enc.items()}
+            if isinstance(enc, dict)
+            else enc
+        )
+        with torch.inference_mode():
+            outputs = model(**moved_enc) if isinstance(moved_enc, dict) else model(moved_enc)
+        if isinstance(outputs, dict) and all(k in outputs for k in spec.required_outputs):
+            return dict(outputs)
+        logits = getattr(outputs, "logits", None)
+        if logits is None:
+            raise Real3DRuntimeUnavailableError(
+                f"ERR_REAL_3D_RUNTIME_UNAVAILABLE: transformers model '{spec.model_id}' "
+                "returned neither required dict keys nor '.logits'"
+            )
+        logits_np = (
+            logits.detach().float().cpu().numpy()
+            if hasattr(logits, "detach")
+            else np.asarray(logits, dtype=np.float32)
+        )
+        mask_arr = (
+            np.argmax(logits_np[0], axis=0).astype(np.uint8)
+            if logits_np.ndim == 4
+            else np.argmax(logits_np, axis=0).astype(np.uint8)
+        )
+        landmarks = _derive_landmarks_from_parsing_mask(mask_arr)
+        return {
+            "parsing_mask": encode_ndarray(mask_arr),
+            "landmarks_2d": encode_ndarray(landmarks),
+            "num_classes": int(logits_np.shape[1] if logits_np.ndim >= 3 else 1),
+            "input_shape": list(rgb_u8.shape),
+        }
+    finally:
+        del model, processor
+        gc.collect()
+        if torch.cuda.is_available():
+            torch.cuda.empty_cache()
+
+
+def _dispatch_diffusers_package(
+    mod: Any,
+    pipeline_cls: Any,
+    spec: ReconModelRunnerSpec,
+    model_dir: Path,
+    inputs: dict[str, Any],
+    params: dict[str, Any],
+    torch: Any,
+    device: Any,
+    dtype: Any,
+) -> dict[str, Any]:
+    """Dispatch Diffusers pipelines (FluxPipeline, StableDiffusionPipeline, ControlNetInpaint)."""
+    load_kwargs: dict[str, Any] = {"torch_dtype": dtype, "local_files_only": True}
+    if spec.pipeline_attr == "StableDiffusionControlNetInpaintPipeline":
+        controlnet_dir = model_dir / "controlnet"
+        controlnet_cls = getattr(mod, "ControlNetModel", None)
+        if controlnet_dir.is_dir() and controlnet_cls is not None:
+            load_kwargs["controlnet"] = controlnet_cls.from_pretrained(
+                str(controlnet_dir),
+                torch_dtype=dtype,
+                local_files_only=True,
+            )
+    pipe = pipeline_cls.from_pretrained(str(model_dir), **load_kwargs)
+    if hasattr(pipe, "to"):
+        pipe = pipe.to(device)
+    try:
+        prompt = str(
+            inputs.get("prompt", params.get("prompt", "detailed studio asset, neutral lighting"))
+        ).strip()
+        if not prompt:
+            raise ValueError(
+                f"ERR_INVALID_INPUT: diffusers pipeline '{spec.model_id}' requires non-empty prompt"
+            )
+        default_guidance = 0.0 if spec.pipeline_attr == "FluxPipeline" else 7.5
+        call_kwargs: dict[str, Any] = {
+            "prompt": prompt,
+            "num_inference_steps": int(params.get("num_inference_steps", 4)),
+            "guidance_scale": float(params.get("guidance_scale", default_guidance)),
+        }
+        if "width" in params:
+            call_kwargs["width"] = int(params["width"])
+        if "height" in params:
+            call_kwargs["height"] = int(params["height"])
+        rgb_in = _decode_rgb_image_for_native(inputs, allowed_root=model_dir.parent)
+        if rgb_in is not None:
+            call_kwargs["image"] = _to_pil_or_rgb(rgb_in)
+        if inputs.get("mask_image") is not None:
+            mask_arr = decode_ndarray(inputs["mask_image"])
+            call_kwargs["mask_image"] = (
+                _to_pil_or_rgb(np.repeat(mask_arr[..., None], 3, axis=-1))
+                if mask_arr.ndim == 2
+                else _to_pil_or_rgb(mask_arr)
+            )
+        if inputs.get("control_image") is not None:
+            ctrl_arr = decode_ndarray(inputs["control_image"])
+            call_kwargs["control_image"] = _to_pil_or_rgb(ctrl_arr)
+        if hasattr(torch, "Generator"):
+            seed = int(params.get("seed", 42))
+            call_kwargs["generator"] = torch.Generator(device=device).manual_seed(seed)
+
+        with torch.inference_mode():
+            out = pipe(**call_kwargs)
+
+        if isinstance(out, dict) and all(k in out for k in spec.required_outputs):
+            return dict(out)
+        images = getattr(out, "images", None)
+        if not images:
+            raise Real3DRuntimeUnavailableError(
+                f"ERR_REAL_3D_RUNTIME_UNAVAILABLE: diffusers pipeline '{spec.model_id}' emitted no images"
+            )
+        first_img = images[0]
+        rgb_u8 = np.asarray(
+            first_img.convert("RGB") if hasattr(first_img, "convert") else first_img,
+            dtype=np.uint8,
+        )
+        if "delit_albedo" in spec.required_outputs:
+            return {
+                "delit_albedo": encode_ndarray(rgb_u8.astype(np.float32) / 255.0),
+                "image_shape": list(rgb_u8.shape),
+            }
+        if "completed_uv_albedo" in spec.required_outputs:
+            return {
+                "completed_uv_albedo": encode_ndarray(rgb_u8.astype(np.float32) / 255.0),
+                "image_shape": list(rgb_u8.shape),
+            }
+        primary_key = spec.required_outputs[0] if spec.required_outputs else "concept_image"
+        return {
+            primary_key: encode_ndarray(rgb_u8),
+            "image_shape": list(rgb_u8.shape),
+        }
+    finally:
+        del pipe
+        gc.collect()
+        if torch.cuda.is_available():
+            torch.cuda.empty_cache()
+
+
+def _dispatch_dust3r_package(
+    infer_fn: Any,
+    spec: ReconModelRunnerSpec,
+    model_dir: Path,
+    inputs: dict[str, Any],
+    params: dict[str, Any],
+    torch: Any,
+    device: Any,
+) -> dict[str, Any]:
+    """Dispatch DUSt3R module-level ``dust3r.inference.inference`` (never ``.from_pretrained`` on fn)."""
+    if not callable(infer_fn):
+        raise Real3DRuntimeUnavailableError(
+            f"ERR_REAL_3D_RUNTIME_UNAVAILABLE: dust3r entry '{spec.pipeline_attr}' is not callable"
+        )
+    try:
+        model_mod = importlib.import_module("dust3r.model")
+    except ImportError as exc:
+        raise Real3DRuntimeUnavailableError(
+            "ERR_REAL_3D_RUNTIME_UNAVAILABLE: dust3r.model unavailable for DUSt3R model loading"
+        ) from exc
+    model_cls = getattr(model_mod, "AsymmetricCroCo3DStereo", None)
+    if model_cls is None:
+        raise Real3DRuntimeUnavailableError(
+            "ERR_REAL_3D_RUNTIME_UNAVAILABLE: dust3r.model.AsymmetricCroCo3DStereo not found"
+        )
+    model = model_cls.from_pretrained(str(model_dir))
+    if hasattr(model, "to"):
+        model = model.to(device)
+    if hasattr(model, "eval"):
+        model.eval()
+    try:
+        pairs = inputs.get("pairs")
+        if pairs is None:
+            raw_imgs = inputs.get("images") or inputs.get("frames")
+            if raw_imgs is None:
+                raise ValueError(
+                    "ERR_INVALID_INPUT: dust3r_sam2 requires 'pairs', 'images', or 'frames' input"
+                )
+            imgs_arr = decode_ndarray(raw_imgs)
+            if imgs_arr.ndim == 4 and imgs_arr.shape[0] >= 2:
+                pairs = [(imgs_arr[i], imgs_arr[i + 1]) for i in range(int(imgs_arr.shape[0]) - 1)]
+            elif isinstance(raw_imgs, (list, tuple)) and len(raw_imgs) >= 2:
+                pairs = [(raw_imgs[i], raw_imgs[i + 1]) for i in range(len(raw_imgs) - 1)]
+            else:
+                raise ValueError(
+                    "ERR_INVALID_INPUT: dust3r_sam2 requires at least 2 images/frames to form pairs"
+                )
+        batch_size = int(params.get("batch_size", 1))
+        with torch.inference_mode():
+            raw_out = infer_fn(pairs, model, str(device), batch_size=batch_size)
+        if not isinstance(raw_out, dict):
+            raise Real3DRuntimeUnavailableError(
+                f"ERR_REAL_3D_RUNTIME_UNAVAILABLE: dust3r inference returned unsupported type {type(raw_out).__name__}"
+            )
+        if "vertices" in raw_out and "faces" in raw_out:
+            return dict(raw_out)
+        pred1 = raw_out.get("pred1")
+        if isinstance(pred1, dict) and "pts3d" in pred1:
+            pts_raw = pred1["pts3d"]
+            pts = (
+                pts_raw.detach().float().cpu().numpy()
+                if hasattr(pts_raw, "detach")
+                else np.asarray(pts_raw, dtype=np.float32)
+            )
+            pts2d = pts[0] if pts.ndim == 4 else pts
+            depth = np.linalg.norm(pts2d[..., :3], axis=-1).astype(np.float32)
+            verts, faces = depth_map_to_watertight_mesh(
+                depth, grid_res=int(params.get("mesh_grid_res", 32))
+            )
+            return {"vertices": encode_ndarray(verts), "faces": encode_ndarray(faces)}
+        raise Real3DRuntimeUnavailableError(
+            "ERR_REAL_3D_RUNTIME_UNAVAILABLE: dust3r output missing 'vertices'/'faces' or 'pred1.pts3d'"
+        )
+    finally:
+        del model
+        gc.collect()
+        if torch.cuda.is_available():
+            torch.cuda.empty_cache()
+
+
+def _dispatch_instantmesh_package(
+    model_cls: Any,
+    spec: ReconModelRunnerSpec,
+    model_dir: Path,
+    inputs: dict[str, Any],
+    params: dict[str, Any],
+    torch: Any,
+    device: Any,
+) -> dict[str, Any]:
+    """Dispatch InstantMesh ``nn.Module`` via checkpoint load_state_dict (never ``.from_pretrained``)."""
+    cfg_path = model_dir / "config.json"
+    model_cfg: dict[str, Any] = {}
+    if cfg_path.is_file():
+        loaded_cfg = json.loads(cfg_path.read_text(encoding="utf-8"))
+        if isinstance(loaded_cfg, dict):
+            model_cfg = loaded_cfg.get("model_config", loaded_cfg)
+    ckpt_patterns = ("*.safetensors", "*.ckpt", "*.pt", "*.pth", "*.bin")
+    ckpt_path = next(
+        (cand for pat in ckpt_patterns for cand in sorted(model_dir.rglob(pat)) if cand.is_file()),
+        None,
+    )
+    if ckpt_path is None:
+        raise ModelWeightsInvalidError(
+            f"{ModelWeightsInvalidError.error_code}: no checkpoint file found under {model_dir} for instantmesh"
+        )
+    if ckpt_path.suffix.lower() == ".safetensors":
+        st_torch = importlib.import_module("safetensors.torch")
+        raw_state = st_torch.load_file(str(ckpt_path), device="cpu")
+    else:
+        raw_state = torch.load(str(ckpt_path), map_location="cpu", weights_only=True)
+    state = (
+        raw_state["state_dict"]
+        if isinstance(raw_state, dict) and isinstance(raw_state.get("state_dict"), dict)
+        else raw_state
+    )
+    if not isinstance(state, dict) or not state:
+        raise ModelWeightsInvalidError(
+            f"{ModelWeightsInvalidError.error_code}: empty InstantMesh state_dict in {ckpt_path}"
+        )
+    model = model_cls(**model_cfg) if model_cfg else model_cls()
+    model.load_state_dict(state, strict=bool(params.get("strict_state_dict", False)))
+    if hasattr(model, "to"):
+        model = model.to(device)
+    if hasattr(model, "eval"):
+        model.eval()
+    try:
+        with torch.inference_mode():
+            if hasattr(model, "extract_mesh"):
+                raw_out = model.extract_mesh(inputs, params=params)
+            elif hasattr(model, "run"):
+                raw_out = model.run(inputs=inputs, params=params)
+            else:
+                raw_out = model(inputs)
+        if isinstance(raw_out, tuple) and len(raw_out) >= 2:
+            verts_raw, faces_raw = raw_out[0], raw_out[1]
+            verts_np = (
+                verts_raw.detach().float().cpu().numpy()
+                if hasattr(verts_raw, "detach")
+                else np.asarray(verts_raw, dtype=np.float32)
+            )
+            faces_np = (
+                faces_raw.detach().cpu().numpy()
+                if hasattr(faces_raw, "detach")
+                else np.asarray(faces_raw, dtype=np.int32)
+            )
+            return {
+                "vertices": encode_ndarray(verts_np.astype(np.float32)),
+                "faces": encode_ndarray(faces_np.astype(np.int32)),
+            }
+        if not isinstance(raw_out, dict):
+            raise Real3DRuntimeUnavailableError(
+                f"ERR_REAL_3D_RUNTIME_UNAVAILABLE: InstantMesh returned unsupported output {type(raw_out).__name__}"
+            )
+        return dict(raw_out)
+    finally:
+        del model
+        gc.collect()
+        if torch.cuda.is_available():
+            torch.cuda.empty_cache()
 
 
 def _invoke_native_3d_package(
@@ -311,7 +758,7 @@ def _invoke_native_3d_package(
     inputs: dict[str, Any],
     params: dict[str, Any],
 ) -> dict[str, Any]:
-    """Invoke a real installed native 3D model Python package (TRELLIS/Hunyuan3D/TripoSG/etc.)."""
+    """Invoke a real installed native Python package (TRELLIS/Hunyuan3D/Transformers/Diffusers/DUSt3R/InstantMesh)."""
     try:
         torch = importlib.import_module("torch")
     except ImportError as exc:
@@ -325,29 +772,49 @@ def _invoke_native_3d_package(
         raise Real3DRuntimeUnavailableError(
             f"ERR_REAL_3D_RUNTIME_UNAVAILABLE: {spec.native_module}.{spec.pipeline_attr} not found"
         )
-    pipe = pipeline_cls.from_pretrained(str(model_dir))
-    if hasattr(pipe, "to"):
-        pipe = pipe.to(device)
-    try:
-        with torch.inference_mode():
-            raw_out = (
-                pipe.run(inputs=inputs, params=params) if hasattr(pipe, "run") else pipe(inputs)
-            )
-        if not isinstance(raw_out, dict):
-            raise Real3DRuntimeUnavailableError(
-                f"ERR_REAL_3D_RUNTIME_UNAVAILABLE: native runner '{spec.model_id}' returned unsupported output"
-            )
-        _validate_runner_output_payload(raw_out, spec)
-        raw_out.setdefault("inference_backend", f"native_3d_{spec.model_id}")
-        raw_out["real_3d_model"] = True
-        raw_out["device"] = str(device)
-        raw_out["dtype"] = str(dtype)
-        return raw_out
-    finally:
-        del pipe
-        gc.collect()
-        if torch.cuda.is_available():
-            torch.cuda.empty_cache()
+
+    top_pkg = spec.native_module.split(".", 1)[0]
+    if top_pkg == "transformers":
+        raw_out = _dispatch_transformers_package(
+            mod, pipeline_cls, spec, model_dir, inputs, params, torch, device, dtype
+        )
+    elif top_pkg == "diffusers":
+        raw_out = _dispatch_diffusers_package(
+            mod, pipeline_cls, spec, model_dir, inputs, params, torch, device, dtype
+        )
+    elif top_pkg == "dust3r":
+        raw_out = _dispatch_dust3r_package(
+            pipeline_cls, spec, model_dir, inputs, params, torch, device
+        )
+    elif top_pkg == "instantmesh":
+        raw_out = _dispatch_instantmesh_package(
+            pipeline_cls, spec, model_dir, inputs, params, torch, device
+        )
+    else:
+        pipe = pipeline_cls.from_pretrained(str(model_dir))
+        if hasattr(pipe, "to"):
+            pipe = pipe.to(device)
+        try:
+            with torch.inference_mode():
+                raw_out = (
+                    pipe.run(inputs=inputs, params=params) if hasattr(pipe, "run") else pipe(inputs)
+                )
+        finally:
+            del pipe
+            gc.collect()
+            if torch.cuda.is_available():
+                torch.cuda.empty_cache()
+
+    if not isinstance(raw_out, dict):
+        raise Real3DRuntimeUnavailableError(
+            f"ERR_REAL_3D_RUNTIME_UNAVAILABLE: native runner '{spec.model_id}' returned unsupported output"
+        )
+    _validate_runner_output_payload(raw_out, spec, params)
+    raw_out.setdefault("inference_backend", f"native_3d_{spec.model_id}")
+    raw_out["real_3d_model"] = True
+    raw_out["device"] = str(device)
+    raw_out["dtype"] = str(dtype)
+    return raw_out
 
 
 class ReconModelRunnerRegistry:
@@ -392,10 +859,22 @@ class ReconModelRunnerRegistry:
         """Resolve server-side environment-configured isolated worker command (forbids untrusted params)."""
         _reject_untrusted_worker_cmd(params)
         spec = _RECON_MODEL_SPECS.get(model_id)
-        if spec is None:
-            return None
-        env_val = os.environ.get(spec.env_worker_var, "").strip()
-        return env_val or None
+        worker_spec = RFC0116_WORKER_SPECS.get(model_id)
+        candidate_vars: tuple[str, ...] = ()
+        if worker_spec is not None:
+            candidate_vars = worker_spec.env_worker_vars
+        elif spec is not None:
+            candidate_vars = (spec.env_worker_var,)
+        if spec is not None and spec.env_worker_var not in candidate_vars:
+            candidate_vars = (spec.env_worker_var, *candidate_vars)
+        return next(
+            (
+                os.environ.get(var, "").strip()
+                for var in candidate_vars
+                if os.environ.get(var, "").strip()
+            ),
+            None,
+        )
 
     @classmethod
     def is_native_runtime_available(
@@ -430,7 +909,7 @@ class ReconModelRunnerRegistry:
         custom = cls._custom_runners.get(model_id)
         if custom is not None:
             out = dict(custom(model_dir, inputs, params))
-            _validate_runner_output_payload(out, spec)
+            _validate_runner_output_payload(out, spec, params)
             out.setdefault("inference_backend", f"native_3d_{model_id}")
             out["real_3d_model"] = True
             return out
@@ -769,18 +1248,14 @@ class Base3DModelAdapter(BaseServingAdapter):
                 state = {k: data[k] for k in data.files}
         elif suffix == ".safetensors":
             try:
-                from safetensors.numpy import load_file  # type: ignore[import-not-found]
-
-                state = load_file(str(weight_path))
+                st_np = importlib.import_module("safetensors.numpy")
+                state = st_np.load_file(str(weight_path))
             except ImportError:
-                import torch  # type: ignore[import-not-found]
-                from safetensors.torch import load_file as load_torch  # type: ignore[import-not-found]
-
-                state = load_torch(str(weight_path), device="cpu")
+                st_torch = importlib.import_module("safetensors.torch")
+                state = st_torch.load_file(str(weight_path), device="cpu")
         else:
-            import torch  # type: ignore[import-not-found]
-
-            loaded = torch.load(str(weight_path), map_location="cpu", weights_only=True)
+            torch_mod = importlib.import_module("torch")
+            loaded = torch_mod.load(str(weight_path), map_location="cpu", weights_only=True)
             if isinstance(loaded, dict):
                 state = loaded.get("state_dict", loaded)
         self.validate_real_weights(state)
@@ -1086,9 +1561,227 @@ def _make_studio_adapter_class(
     )
 
 
-FluxConceptAdapter = _make_studio_adapter_class(
-    "flux", ("double_blocks.0.img_attn.qkv.weight", "final_layer.linear.weight")
-)
+class FluxConceptAdapter(Base3DModelAdapter):
+    """2D Text-to-Image Flux Diffusers adapter (NEVER falls through to 3D cylinder mesh fallback)."""
+
+    profile = STUDIO_MODEL_PROFILES["flux"]
+    meta = AdapterMetadata(
+        service_name="flux",
+        model_repo=profile.model_repo,
+        role=profile.family,
+        min_vram_gb=int(np.ceil(profile.min_vram_gb)),
+    )
+    required_state_dict_keys = ("double_blocks.0.img_attn.qkv.weight", "final_layer.linear.weight")
+
+    def _is_mock_allowed(self, params: dict[str, Any]) -> bool:
+        return (
+            (not self._is_strict_real_3d(params))
+            or bool(params.get("allow_mock", False))
+            or (self.allow_mock and params.get("strict_real_3d") is not True)
+        )
+
+    def _render_mock_2d_concept(
+        self, inputs: dict[str, Any], params: dict[str, Any]
+    ) -> dict[str, Any]:
+        prompt = str(inputs.get("prompt", params.get("prompt", ""))).strip()
+        if not prompt:
+            raise ValueError("ERR_INVALID_INPUT: flux adapter requires a non-empty 'prompt' string")
+        width = max(16, min(1024, int(params.get("width", 64))))
+        height = max(16, min(1024, int(params.get("height", 64))))
+        seed = int(params.get("seed", 42))
+        digest = hashlib.sha256(f"flux:{seed}:{prompt}".encode()).digest()
+        base_rgb = np.frombuffer(digest[:3], dtype=np.uint8).astype(np.float32)
+        yy = np.linspace(0.0, 1.0, height, dtype=np.float32)[:, None, None]
+        xx = np.linspace(0.0, 1.0, width, dtype=np.float32)[None, :, None]
+        grad = np.concatenate(
+            [xx * np.ones_like(yy), yy * np.ones_like(xx), 0.5 * (xx + yy)],
+            axis=-1,
+        )
+        rgb = np.clip(0.55 * base_rgb.reshape(1, 1, 3) + 0.45 * (grad * 255.0), 0.0, 255.0).astype(
+            np.uint8
+        )
+        return {
+            "model_id": self.meta.service_name,
+            "license_id": self.profile.license_id,
+            "commercial_allowed": self.profile.commercial_allowed,
+            "inference_backend": "mock_flux_2d",
+            "is_mock": True,
+            "real_3d_model": False,
+            "image_shape": list(rgb.shape),
+            "concept_image": encode_ndarray(rgb),
+            "t4_fp32_safe": True,
+        }
+
+    def _run_diffusers_flux_pretrained(
+        self,
+        inputs: dict[str, Any],
+        params: dict[str, Any],
+        model_dir: Path,
+    ) -> dict[str, Any]:
+        """Run real 2D Diffusers FluxPipeline (or AutoPipelineForText2Image) from local CAS dir."""
+        try:
+            torch = importlib.import_module("torch")
+            diffusers = importlib.import_module("diffusers")
+        except ImportError as exc:
+            raise Real3DRuntimeUnavailableError(
+                f"{Real3DRuntimeUnavailableError.error_code}: Diffusers/PyTorch unavailable for "
+                f"2D FluxPipeline '{self.meta.service_name}'",
+                agent_fix_hint=(
+                    "Install torch + diffusers and materialize a FluxPipeline model_index.json "
+                    "directory under CAS, or set DERVGEN_RECON_WORKER_FLUX."
+                ),
+            ) from exc
+
+        prompt = str(inputs.get("prompt", params.get("prompt", ""))).strip()
+        if not prompt:
+            raise ValueError("ERR_INVALID_INPUT: flux adapter requires a non-empty 'prompt' string")
+        device, dtype = _select_cuda_device_and_dtype(torch)
+        pipe_cls = getattr(diffusers, "FluxPipeline", None) or getattr(
+            diffusers, "AutoPipelineForText2Image", None
+        )
+        if pipe_cls is None:
+            raise Real3DRuntimeUnavailableError(
+                f"{Real3DRuntimeUnavailableError.error_code}: diffusers.FluxPipeline unavailable"
+            )
+        pipe = pipe_cls.from_pretrained(
+            str(model_dir),
+            torch_dtype=dtype,
+            local_files_only=True,
+        )
+        if hasattr(pipe, "to"):
+            pipe = pipe.to(device)
+        try:
+            steps = int(params.get("num_inference_steps", 4))
+            guidance = float(params.get("guidance_scale", 0.0))
+            width = int(params.get("width", 512))
+            height = int(params.get("height", 512))
+            seed = int(params.get("seed", 42))
+            call_kwargs: dict[str, Any] = {
+                "prompt": prompt,
+                "num_inference_steps": steps,
+                "guidance_scale": guidance,
+                "width": width,
+                "height": height,
+            }
+            if hasattr(torch, "Generator"):
+                call_kwargs["generator"] = torch.Generator(device=device).manual_seed(seed)
+            with torch.inference_mode():
+                out = pipe(**call_kwargs)
+            first_img = out.images[0]
+            rgb = np.asarray(
+                first_img.convert("RGB") if hasattr(first_img, "convert") else first_img,
+                dtype=np.uint8,
+            )
+            return {
+                "model_id": self.meta.service_name,
+                "license_id": self.profile.license_id,
+                "commercial_allowed": self.profile.commercial_allowed,
+                "inference_backend": "diffusers_flux_pretrained",
+                "is_mock": False,
+                "model_dir": str(model_dir),
+                "device": str(device),
+                "dtype": str(dtype),
+                "image_shape": list(rgb.shape),
+                "concept_image": encode_ndarray(rgb),
+                "t4_fp32_safe": True,
+            }
+        finally:
+            del pipe
+            gc.collect()
+            if torch.cuda.is_available():
+                torch.cuda.empty_cache()
+
+    def _infer_with_weights(self, inputs: dict[str, Any], params: dict[str, Any]) -> dict[str, Any]:
+        """Dispatch 2D Flux strictly to custom runner, isolated worker, or Diffusers FluxPipeline."""
+        _reject_untrusted_worker_cmd(params)
+        pretrained_dir = self._find_pretrained_dir()
+        if (
+            ReconModelRunnerRegistry.get_runner("flux") is not None
+            or ReconModelRunnerRegistry.resolve_worker_cmd("flux", params) is not None
+        ):
+            out = ReconModelRunnerRegistry.run_real_3d("flux", pretrained_dir, inputs, params)
+            decorated = self._decorate_real_3d_output(out)
+            decorated["is_mock"] = False
+            return decorated
+
+        if pretrained_dir is not None and (pretrained_dir / "model_index.json").is_file():
+            try:
+                return self._run_diffusers_flux_pretrained(inputs, params, pretrained_dir)
+            except Real3DRuntimeUnavailableError:
+                if self._is_mock_allowed(params):
+                    return self._render_mock_2d_concept(inputs, params)
+                raise
+
+        if self._is_mock_allowed(params):
+            weight_path = self._find_weight_file()
+            if weight_path is not None:
+                self._load_and_validate_state(weight_path)
+            return self._render_mock_2d_concept(inputs, params)
+
+        raise Real3DRuntimeUnavailableError(
+            f"{Real3DRuntimeUnavailableError.error_code}: real 2D Diffusers FluxPipeline "
+            f"weights/runtime unavailable for '{self.meta.service_name}' (3D mesh fallback is forbidden)",
+            agent_fix_hint=(
+                "Materialize a Diffusers FluxPipeline directory with model_index.json and weight blobs, "
+                "set DERVGEN_RECON_WORKER_FLUX, or pass allow_mock=True in isolated tests."
+            ),
+        )
+
+    def _infer_torch(
+        self,
+        inputs: dict[str, Any],
+        params: dict[str, Any],
+        weight_path: Path | None = None,
+    ) -> dict[str, Any]:
+        """Never fall through to 3D cylinder projection for 2D Flux concept generation."""
+        _reject_untrusted_worker_cmd(params)
+        if (
+            ReconModelRunnerRegistry.get_runner("flux") is not None
+            or ReconModelRunnerRegistry.resolve_worker_cmd("flux", params) is not None
+        ):
+            out = ReconModelRunnerRegistry.run_real_3d(
+                "flux", weight_path.parent if weight_path else None, inputs, params
+            )
+            decorated = self._decorate_real_3d_output(out)
+            decorated["is_mock"] = False
+            return decorated
+        pretrained_dir = self._find_pretrained_dir()
+        if pretrained_dir is not None and (pretrained_dir / "model_index.json").is_file():
+            return self._run_diffusers_flux_pretrained(inputs, params, pretrained_dir)
+        if self._is_mock_allowed(params):
+            resolved = weight_path or self._find_weight_file()
+            if resolved is not None:
+                self._load_and_validate_state(resolved)
+            return self._render_mock_2d_concept(inputs, params)
+        raise Real3DRuntimeUnavailableError(
+            f"{Real3DRuntimeUnavailableError.error_code}: standalone 3D checkpoint projection is "
+            "forbidden for 2D T2I model 'flux'; materialize Diffusers FluxPipeline weights or set "
+            "DERVGEN_RECON_WORKER_FLUX."
+        )
+
+    def _run_validated_pipeline(
+        self,
+        inputs: dict[str, Any],
+        params: dict[str, Any],
+        state: dict[str, Any],
+    ) -> dict[str, Any]:
+        """Guardrail: never emit a 60-vertex cylinder mesh for 2D Flux."""
+        if self._is_mock_allowed(params):
+            return self._render_mock_2d_concept(inputs, params)
+        raise Real3DRuntimeUnavailableError(
+            f"{Real3DRuntimeUnavailableError.error_code}: 3D mesh projection forbidden for 2D model 'flux'"
+        )
+
+    def _infer_synthetic(self, inputs: dict[str, Any], params: dict[str, Any]) -> dict[str, Any]:
+        """Return 2D mock concept image only when allow_mock=True; never emit 3D cylinder mesh."""
+        if self._is_mock_allowed(params):
+            return self._render_mock_2d_concept(inputs, params)
+        raise Real3DRuntimeUnavailableError(
+            f"{Real3DRuntimeUnavailableError.error_code}: real 2D Diffusers FluxPipeline "
+            "weights/runtime unavailable for 'flux' (pass allow_mock=True for isolated 2D mock tests)"
+        )
+
+
 InstantMeshAdapter = _make_studio_adapter_class(
     "instantmesh", ("lrm_generator.transformer.layers.0.attn.weight", "triplane_decoder.weight")
 )
@@ -1232,7 +1925,7 @@ RFC0116_SERVING_SPECS: dict[str, ReconModelRunnerSpec] = {
         native_module="diffusion_renderer.pipelines",
         pipeline_attr="DiffusionRendererPipeline",
         env_worker_var="DERVGEN_RECON_WORKER_DIFFUSION_RENDERER",
-        required_outputs=("albedo", "roughness", "metallic", "normal", "env_radiance"),
+        required_outputs=("depth", "normals", "albedo", "roughness", "metallic"),
     ),
     "gvhmr_motion": ReconModelRunnerSpec(
         model_id="gvhmr_motion",
@@ -1246,7 +1939,7 @@ RFC0116_SERVING_SPECS: dict[str, ReconModelRunnerSpec] = {
         native_module="dervgen_delight.pipelines",
         pipeline_attr="OpenDelightPBRPipeline",
         env_worker_var="DERVGEN_RECON_WORKER_DELIGHT_OPEN",
-        required_outputs=("albedo", "roughness", "metallic", "normal", "env_radiance"),
+        required_outputs=("depth", "normals", "albedo", "roughness", "metallic"),
     ),
     "wham_comm": ReconModelRunnerSpec(
         model_id="wham_comm",
@@ -1257,36 +1950,130 @@ RFC0116_SERVING_SPECS: dict[str, ReconModelRunnerSpec] = {
     ),
 }
 
+RFC0116_WORKER_SPECS: dict[str, SubprocessWorkerSpec] = {
+    "wan4_open": SubprocessWorkerSpec(
+        service_name="wan4_open",
+        env_worker_vars=("DERVGEN_RECON_WORKER_WAN4_OPEN",),
+        required_outputs=("multiview_video_frames", "camera_trajectory"),
+    ),
+    "vdm_upscaler_8k": SubprocessWorkerSpec(
+        service_name="vdm_upscaler_8k",
+        env_worker_vars=("DERVGEN_RECON_WORKER_VDM_UPSCALER_8K",),
+        required_outputs=("displacement_8k_exr", "vdm_8k_exr"),
+    ),
+    "diffusion_renderer": SubprocessWorkerSpec(
+        service_name="diffusion_renderer",
+        env_worker_vars=("DERVGEN_RECON_WORKER_DIFFUSION_RENDERER",),
+        required_outputs=("depth", "normals", "albedo", "roughness", "metallic"),
+    ),
+    "gvhmr_motion": SubprocessWorkerSpec(
+        service_name="gvhmr_motion",
+        env_worker_vars=("DERVGEN_RECON_WORKER_GVHMR_MOTION", "DERVGEN_RECON_WORKER_GVHMR"),
+        default_worker_script="scripts/workers/gvhmr_worker.py",
+        protocol="gvhmr_motion_extract",
+        required_outputs=("smplx_world_motion", "camera_gravity_poses"),
+    ),
+    "delight_open": SubprocessWorkerSpec(
+        service_name="delight_open",
+        env_worker_vars=("DERVGEN_RECON_WORKER_DELIGHT_OPEN", "DERVGEN_RECON_WORKER_OPEN_DELIGHT"),
+        required_outputs=("depth", "normals", "albedo", "roughness", "metallic"),
+    ),
+    "wham_comm": SubprocessWorkerSpec(
+        service_name="wham_comm",
+        env_worker_vars=("DERVGEN_RECON_WORKER_WHAM_COMM", "DERVGEN_RECON_WORKER_WHAM"),
+        required_outputs=("smplx_world_motion", "camera_gravity_poses"),
+    ),
+}
+
 _RECON_MODEL_SPECS.update(RFC0116_SERVING_SPECS)
 
 
 class Rfc0116ServingAdapter(Base3DModelAdapter):
-    """Fail-closed RFC 0116 non-mesh serving adapter with CAS SHA-256 & commercial license firewall."""
+    """Fail-closed RFC 0116 non-mesh serving adapter with strict_real_3d, CAS SHA-256 & commercial firewall."""
 
     replaces_non_commercial: str | None = None
 
+    def _worker_spec(self) -> SubprocessWorkerSpec | None:
+        return RFC0116_WORKER_SPECS.get(self.meta.service_name)
+
+    def _is_explicit_mock_allowed(self, params: dict[str, Any]) -> bool:
+        """True only when caller or test harness explicitly opts out of strict_real_3d or enables mock."""
+        return (
+            (not self._is_strict_real_3d(params))
+            or bool(params.get("allow_mock", False))
+            or (self.allow_mock and params.get("strict_real_3d") is not True)
+        )
+
+    def _has_configured_real_runtime(
+        self,
+        params: dict[str, Any] | None = None,
+        pretrained_dir: Path | None = None,
+    ) -> bool:
+        return ReconModelRunnerRegistry.is_native_runtime_available(
+            self.meta.service_name,
+            params=params,
+            model_dir=pretrained_dir,
+        )
+
+    def _try_run_real_runtime(
+        self,
+        inputs: dict[str, Any],
+        params: dict[str, Any],
+        pretrained_dir: Path | None,
+    ) -> dict[str, Any] | None:
+        if not self._has_configured_real_runtime(params=params, pretrained_dir=pretrained_dir):
+            return None
+        out = ReconModelRunnerRegistry.run_real_3d(
+            self.meta.service_name,
+            pretrained_dir,
+            inputs,
+            params,
+        )
+        decorated = self._decorate_real_3d_output(out)
+        decorated["weights_loaded"] = True
+        decorated["is_mock"] = False
+        if self.replaces_non_commercial:
+            decorated.setdefault("replaces_non_commercial", self.replaces_non_commercial)
+        return decorated
+
+    def weights_ready(self) -> bool:
+        """True if custom runner, isolated worker, native runtime, pretrained dir, or checkpoint exists."""
+        if self._runner is not None:
+            return True
+        pretrained_dir = self._find_pretrained_dir()
+        if self._has_configured_real_runtime(pretrained_dir=pretrained_dir):
+            return True
+        if pretrained_dir is not None:
+            return True
+        return self._find_weight_file() is not None
+
     def _infer_with_weights(self, inputs: dict[str, Any], params: dict[str, Any]) -> dict[str, Any]:
-        """Dispatch to native/isolated worker or validated CAS checkpoint (never silent dummy)."""
+        """Dispatch to native/isolated worker; strictly fail closed (HTTP 503) under default strict_real_3d=True."""
         self.assert_commercial_policy(params)
         _reject_untrusted_worker_cmd(params)
 
         pretrained_dir = self._find_pretrained_dir()
-        if ReconModelRunnerRegistry.is_native_runtime_available(
-            self.meta.service_name,
-            params=params,
-            model_dir=pretrained_dir,
+        real_out = self._try_run_real_runtime(inputs, params, pretrained_dir)
+        if real_out is not None:
+            return real_out
+
+        # NEG-M88-04: under default strict_real_3d=True (and allow_mock=False), NEVER execute
+        # scalar checkpoint projection or synthetic proxy synthesis — fail closed with HTTP 503.
+        if not self._is_explicit_mock_allowed(params) or bool(
+            params.get("require_native_runtime", False)
         ):
-            out = ReconModelRunnerRegistry.run_real_3d(
-                self.meta.service_name,
-                pretrained_dir,
-                inputs,
-                params,
+            spec = _RECON_MODEL_SPECS.get(self.meta.service_name)
+            env_hint = spec.env_worker_var if spec is not None else "DERVGEN_RECON_WORKER_<MODEL>"
+            raise Real3DRuntimeUnavailableError(
+                f"{Real3DRuntimeUnavailableError.error_code}: real native runtime or isolated worker "
+                f"unavailable for '{self.meta.service_name}' — synthetic/projection fallback is "
+                "forbidden under strict_real_3d=True (NEG-M88-04).",
+                agent_fix_hint=(
+                    f"Install native package for '{self.meta.service_name}', register a runner in "
+                    f"ReconModelRunnerRegistry, set {env_hint}, or pass allow_mock=True / "
+                    "strict_real_3d=False in isolated unit tests."
+                ),
             )
-            decorated = self._decorate_real_3d_output(out)
-            decorated["weights_loaded"] = True
-            if self.replaces_non_commercial:
-                decorated.setdefault("replaces_non_commercial", self.replaces_non_commercial)
-            return decorated
 
         weight_path = self._find_weight_file()
         if weight_path is None:
@@ -1312,17 +2099,11 @@ class Rfc0116ServingAdapter(Base3DModelAdapter):
                     ),
                 )
 
-        if bool(params.get("require_native_runtime", False)):
-            ReconModelRunnerRegistry.run_real_3d(
-                self.meta.service_name,
-                weight_path.parent,
-                inputs,
-                params,
-            )
-
         weights_sha256 = self._verify_cas_weight_integrity(weight_path, params)
         state = self._load_and_validate_state(weight_path)
         result = self._run_rfc0116_pipeline(inputs, params, state, weights_sha256)
+        result["is_mock"] = True
+        result["real_3d_model"] = False
         result.setdefault("model_id", self.meta.service_name)
         result.setdefault("license_id", self.profile.license_id)
         result.setdefault("commercial_allowed", self.profile.commercial_allowed)
@@ -1342,6 +2123,25 @@ class Rfc0116ServingAdapter(Base3DModelAdapter):
     ) -> dict[str, Any]:
         self.assert_commercial_policy(params)
         _reject_untrusted_worker_cmd(params)
+        pretrained_dir = (
+            weight_path.parent if weight_path is not None else self._find_pretrained_dir()
+        )
+        real_out = self._try_run_real_runtime(inputs, params, pretrained_dir)
+        if real_out is not None:
+            return real_out
+        if not self._is_explicit_mock_allowed(params) or bool(
+            params.get("require_native_runtime", False)
+        ):
+            spec = _RECON_MODEL_SPECS.get(self.meta.service_name)
+            env_hint = spec.env_worker_var if spec is not None else "DERVGEN_RECON_WORKER_<MODEL>"
+            raise Real3DRuntimeUnavailableError(
+                f"{Real3DRuntimeUnavailableError.error_code}: real native runtime or isolated worker "
+                f"unavailable for '{self.meta.service_name}' under strict_real_3d=True (NEG-M88-04).",
+                agent_fix_hint=(
+                    f"Set {env_hint}, register a runner in ReconModelRunnerRegistry, or explicitly "
+                    "pass strict_real_3d=False / allow_mock=True in unit tests."
+                ),
+            )
         resolved_path = weight_path or self._find_weight_file()
         if resolved_path is None:
             raise ModelWeightsInvalidError(
@@ -1350,6 +2150,8 @@ class Rfc0116ServingAdapter(Base3DModelAdapter):
         weights_sha256 = self._verify_cas_weight_integrity(resolved_path, params)
         state = self._load_and_validate_state(resolved_path)
         result = self._run_rfc0116_pipeline(inputs, params, state, weights_sha256)
+        result["is_mock"] = True
+        result["real_3d_model"] = False
         result.setdefault("model_id", self.meta.service_name)
         result.setdefault("license_id", self.profile.license_id)
         result.setdefault("commercial_allowed", self.profile.commercial_allowed)
@@ -1360,26 +2162,6 @@ class Rfc0116ServingAdapter(Base3DModelAdapter):
         if self.replaces_non_commercial:
             result.setdefault("replaces_non_commercial", self.replaces_non_commercial)
         return result
-
-    def _project_primary_weight(
-        self,
-        state: dict[str, Any],
-        seed_text: str,
-        out_len: int,
-    ) -> np.ndarray:
-        """Vectorized deterministic projection through the validated primary checkpoint tensor."""
-        raw_t = state[self.required_state_dict_keys[0]]
-        w_arr = (
-            raw_t.detach().float().cpu().numpy()
-            if hasattr(raw_t, "detach")
-            else np.asarray(raw_t, dtype=np.float32)
-        )
-        w2d = w_arr.reshape(w_arr.shape[0], -1).astype(np.float32, copy=False)
-        digest = hashlib.sha256(f"{self.meta.service_name}:{seed_text}".encode()).digest()
-        cond = np.frombuffer(digest, dtype=np.uint8).astype(np.float32) / 255.0
-        in_vec = np.resize(cond, w2d.shape[1])
-        proj = (w2d @ in_vec) / max(1.0, float(np.sqrt(w2d.shape[1])))
-        return np.resize(proj.astype(np.float32), out_len)
 
     def _run_rfc0116_pipeline(
         self,
@@ -1410,20 +2192,71 @@ class Wan4OpenAdapter(Rfc0116ServingAdapter):
         state: dict[str, Any],
         weights_sha256: str,
     ) -> dict[str, Any]:
+        prompt_raw = inputs.get("prompt", params.get("prompt"))
+        prompt = str(prompt_raw).strip() if prompt_raw is not None else ""
+        ref_raw = next(
+            (
+                inputs[k]
+                for k in ("image", "reference_image", "frames")
+                if k in inputs and inputs[k] is not None
+            ),
+            None,
+        )
+        img_path = str(inputs.get("image_path", "")).strip()
+        if not prompt and ref_raw is None and not img_path:
+            raise ValueError(
+                "ERR_INVALID_INPUT: wan4_open requires a non-empty 'prompt', 'image', "
+                "'reference_image', 'frames', or 'image_path' input"
+            )
+
         num_views = max(1, min(16, int(params.get("num_views", 8))))
         height = max(8, min(256, int(params.get("height", 32))))
         width = max(8, min(256, int(params.get("width", 32))))
-        prompt = str(inputs.get("prompt", params.get("prompt", "canonical_multiview")))
-        proj = self._project_primary_weight(state, f"{prompt}:{num_views}", num_views * 3)
-        color_bias = (0.5 + 0.45 * np.tanh(proj)).reshape(num_views, 1, 1, 3).astype(np.float32)
 
-        yy = np.linspace(0.0, 1.0, height, dtype=np.float32)[None, :, None, None]
-        xx = np.linspace(0.0, 1.0, width, dtype=np.float32)[None, None, :, None]
-        grad = np.concatenate(
-            [xx * np.ones_like(yy), yy * np.ones_like(xx), 0.5 * (xx + yy)],
-            axis=-1,
-        )
-        frames = np.clip(0.6 * color_bias + 0.4 * grad, 0.0, 1.0).astype(np.float32)
+        if ref_raw is not None:
+            ref_arr = decode_ndarray(ref_raw, dtype=np.float32)
+            if (
+                ref_arr.size == 0
+                or ref_arr.ndim not in (3, 4)
+                or ref_arr.shape[-1] < 3
+                or ref_arr.shape[-3] < 2
+                or ref_arr.shape[-2] < 2
+                or not bool(np.all(np.isfinite(ref_arr)))
+            ):
+                raise ValueError(
+                    f"ERR_INVALID_INPUT: wan4_open received invalid/corrupted reference tensor "
+                    f"(shape={ref_arr.shape})"
+                )
+            base_img = ref_arr[0, ..., :3] if ref_arr.ndim == 4 else ref_arr[..., :3]
+            if float(np.max(base_img)) > 1.5:
+                base_img = base_img / 255.0
+            base_img = np.clip(base_img, 0.0, 1.0).astype(np.float32)
+            ys = np.linspace(0, base_img.shape[0] - 1, height).astype(np.int64)
+            xs = np.linspace(0, base_img.shape[1] - 1, width).astype(np.int64)
+            sampled = base_img[np.ix_(ys, xs)]
+            view_gain = np.linspace(0.85, 1.15, num_views, dtype=np.float32).reshape(
+                num_views, 1, 1, 1
+            )
+            frames = np.clip(sampled[None, ...] * view_gain, 0.0, 1.0).astype(np.float32)
+        else:
+            if img_path:
+                extra_root_raw = os.environ.get("DERVGEN_SERVING_INPUT_ROOT", "").strip()
+                allowed_roots = (
+                    (self.cas_dir, Path(extra_root_raw)) if extra_root_raw else (self.cas_dir,)
+                )
+                safe_path = _resolve_safe_image_path(img_path, allowed_roots)
+                seed_bytes = hashlib.sha256(safe_path.read_bytes()).digest()
+            else:
+                seed_bytes = hashlib.sha256(f"wan4_open:{prompt}:{num_views}".encode()).digest()
+            cond = np.frombuffer(seed_bytes, dtype=np.uint8).astype(np.float32) / 255.0
+            tint = np.resize(cond, (num_views, 1, 1, 3)).astype(np.float32)
+            yy = np.linspace(0.0, 1.0, height, dtype=np.float32)[None, :, None, None]
+            xx = np.linspace(0.0, 1.0, width, dtype=np.float32)[None, None, :, None]
+            spatial = np.concatenate(
+                [xx * np.ones_like(yy), yy * np.ones_like(xx), 0.5 * (xx + yy)],
+                axis=-1,
+            )
+            frames = np.clip(0.65 * tint + 0.35 * spatial, 0.0, 1.0).astype(np.float32)
 
         angles = np.linspace(0.0, 2.0 * np.pi, num_views, endpoint=False, dtype=np.float32)
         radius = float(params.get("orbit_radius_m", 2.5))
@@ -1432,7 +2265,8 @@ class Wan4OpenAdapter(Rfc0116ServingAdapter):
         cams[:, 1, 3] = 0.25
         cams[:, 2, 3] = radius * np.sin(angles)
         return {
-            "inference_backend": "verified_cas_checkpoint_wan4_open",
+            "inference_backend": "mock_wan4_open",
+            "is_mock": True,
             "multiview_video_frames": encode_ndarray(frames),
             "camera_trajectory": encode_ndarray(cams),
             "num_views": num_views,
@@ -1461,20 +2295,30 @@ class VdmUpscaler8kAdapter(Rfc0116ServingAdapter):
         weights_sha256: str,
     ) -> dict[str, Any]:
         scale = max(1, min(8, int(params.get("scale_factor", 2))))
-        raw_disp = inputs.get("displacement_map")
-        if raw_disp is not None:
-            base = decode_ndarray(raw_disp, dtype=np.float32)
-            if base.ndim == 2:
-                base = base[..., None]
-        else:
-            h0 = max(8, min(128, int(params.get("input_height", 16))))
-            w0 = max(8, min(128, int(params.get("input_width", 16))))
-            yy, xx = np.meshgrid(
-                np.linspace(-1.0, 1.0, h0, dtype=np.float32),
-                np.linspace(-1.0, 1.0, w0, dtype=np.float32),
-                indexing="ij",
+        raw_disp = next(
+            (
+                inputs[k]
+                for k in ("displacement_map", "vdm_map", "height_map", "image")
+                if k in inputs and inputs[k] is not None
+            ),
+            None,
+        )
+        if raw_disp is None:
+            raise ValueError(
+                "ERR_INVALID_INPUT: vdm_upscaler_8k requires 'displacement_map' (or 'vdm_map'/'image') input"
             )
-            base = (0.25 * np.sin(np.pi * xx) * np.cos(np.pi * yy))[..., None].astype(np.float32)
+        base = decode_ndarray(raw_disp, dtype=np.float32)
+        if base.size == 0 or base.ndim not in (2, 3) or not bool(np.all(np.isfinite(base))):
+            raise ValueError(
+                f"ERR_INVALID_INPUT: vdm_upscaler_8k displacement_map must be finite 2D/3D array, "
+                f"got shape={base.shape}"
+            )
+        if base.ndim == 2:
+            base = base[..., None]
+        if base.shape[0] < 2 or base.shape[1] < 2 or base.shape[2] < 1:
+            raise ValueError(
+                f"ERR_INVALID_INPUT: vdm_upscaler_8k displacement_map too small: shape={base.shape}"
+            )
 
         h_out = int(base.shape[0]) * scale
         w_out = int(base.shape[1]) * scale
@@ -1482,23 +2326,14 @@ class VdmUpscaler8kAdapter(Rfc0116ServingAdapter):
         xs = np.linspace(0, base.shape[1] - 1, w_out).astype(np.int64)
         up_scalar = base[np.ix_(ys, xs)][..., :1].astype(np.float32)
 
-        gain = self._project_primary_weight(state, f"vdm:{h_out}x{w_out}", 3)
-        gain_vec = (0.15 * np.tanh(gain)).astype(np.float32)
         # Signed vector displacement (unclamped outside [0, 1] per RFC 0117 / GAP-196-02).
         grad_x = np.gradient(up_scalar[..., 0], axis=1).astype(np.float32)
         grad_y = np.gradient(up_scalar[..., 0], axis=0).astype(np.float32)
-        vdm = np.stack(
-            [
-                grad_x + gain_vec[0],
-                grad_y + gain_vec[1],
-                up_scalar[..., 0] + gain_vec[2],
-            ],
-            axis=-1,
-        ).astype(np.float32)
-        disp_out = (up_scalar + gain_vec[2]).astype(np.float32)
+        vdm = np.stack([grad_x, grad_y, up_scalar[..., 0]], axis=-1).astype(np.float32)
         return {
-            "inference_backend": "verified_cas_checkpoint_vdm_upscaler_8k",
-            "displacement_8k_exr": encode_ndarray(disp_out),
+            "inference_backend": "mock_vdm_upscaler_8k",
+            "is_mock": True,
+            "displacement_8k_exr": encode_ndarray(up_scalar),
             "vdm_8k_exr": encode_ndarray(vdm),
             "scale_factor": scale,
             "output_shape": [h_out, w_out, 3],
@@ -1506,8 +2341,209 @@ class VdmUpscaler8kAdapter(Rfc0116ServingAdapter):
         }
 
 
+def _decode_4d_rgb_batch(raw_val: Any, field_name: str) -> np.ndarray:
+    """Decode and validate a finite 3D ``[H,W,3]`` or 4D ``[T,H,W,3]`` RGB batch as float32 ``[T,H,W,3]``."""
+    arr = decode_ndarray(raw_val, dtype=np.float32)
+    if arr.size == 0 or arr.ndim not in (3, 4) or arr.shape[-1] < 3:
+        raise ValueError(
+            f"ERR_INVALID_INPUT: '{field_name}' must be a non-empty 3D [H,W,3] or 4D [T,H,W,3] "
+            f"array, got shape={arr.shape}"
+        )
+    if not bool(np.all(np.isfinite(arr))):
+        raise ValueError(f"ERR_INVALID_INPUT: '{field_name}' contains NaN or Inf values")
+    batch = arr[None, ..., :3] if arr.ndim == 3 else arr[..., :3]
+    if batch.shape[0] < 1 or batch.shape[1] < 2 or batch.shape[2] < 2:
+        raise ValueError(
+            f"ERR_INVALID_INPUT: '{field_name}' spatial/temporal dims too small: shape={batch.shape}"
+        )
+    return batch.astype(np.float32, copy=False)
+
+
+def _decode_optional_scalar_map(
+    raw_val: Any,
+    expected_thw: tuple[int, int, int],
+    default_value: float,
+    field_name: str,
+) -> np.ndarray:
+    """Decode an optional ``[T,H,W]`` (or ``[H,W]`` / ``[T,H,W,1]``) scalar G-buffer channel."""
+    if raw_val is None:
+        return np.full(expected_thw, default_value, dtype=np.float32)
+    arr = decode_ndarray(raw_val, dtype=np.float32)
+    if arr.size == 0 or not bool(np.all(np.isfinite(arr))):
+        raise ValueError(f"ERR_INVALID_INPUT: '{field_name}' is empty or non-finite")
+    if arr.ndim == 4 and arr.shape[-1] == 1:
+        arr = arr[..., 0]
+    elif arr.ndim == 3 and arr.shape[-1] == 1 and expected_thw[0] == 1:
+        arr = arr[None, ..., 0]
+    elif arr.ndim == 2 and expected_thw[0] == 1:
+        arr = arr[None, ...]
+    if tuple(arr.shape) != expected_thw:
+        raise ValueError(
+            f"ERR_INVALID_INPUT: '{field_name}' shape {arr.shape} != expected {expected_thw}"
+        )
+    return np.asarray(np.clip(arr, 0.0, 1.0), dtype=np.float32)
+
+
 class _BaseIntrinsicDelightAdapter(Rfc0116ServingAdapter):
-    """Shared vectorized intrinsic PBR decomposition implementation for delighting adapters."""
+    """4D bidirectional (inverse/forward) intrinsic PBR & relighting adapter (PR-M88-04)."""
+
+    def _run_inverse_mock(
+        self,
+        inputs: dict[str, Any],
+        weights_sha256: str,
+    ) -> dict[str, Any]:
+        raw_img = next(
+            (
+                inputs[k]
+                for k in ("frames", "image", "frames_srgb_u8")
+                if k in inputs and inputs[k] is not None
+            ),
+            None,
+        )
+        if raw_img is None:
+            raise ValueError(
+                f"ERR_INVALID_INPUT: '{self.meta.service_name}' inverse mode requires "
+                "'frames' or 'image' input"
+            )
+        rgb = _decode_4d_rgb_batch(raw_img, "frames")
+        if float(np.max(rgb)) > 1.5:
+            rgb = rgb / 255.0
+        rgb = np.clip(rgb, 0.0, 1.0).astype(np.float32)
+
+        # Preserve full temporal dimension T across all 4D G-buffer outputs.
+        lum = (0.2126 * rgb[..., 0] + 0.7152 * rgb[..., 1] + 0.0722 * rgb[..., 2]).astype(
+            np.float32
+        )
+        depth = (0.5 + 2.0 * (1.0 - lum)).astype(np.float32)  # [T, H, W]
+
+        gx = np.gradient(lum, axis=2).astype(np.float32)
+        gy = np.gradient(lum, axis=1).astype(np.float32)
+        raw_normals = np.stack([-gx, -gy, np.ones_like(lum)], axis=-1).astype(np.float32)
+        norm_len = np.maximum(np.linalg.norm(raw_normals, axis=-1, keepdims=True), 1e-6)
+        normals = (raw_normals / norm_len).astype(np.float32)  # [T, H, W, 3]
+
+        albedo = np.clip(rgb, 0.0, 1.0).astype(np.float32)  # [T, H, W, 3]
+        chroma = (np.max(rgb, axis=-1) - np.min(rgb, axis=-1)).astype(np.float32)
+        roughness = np.clip(0.35 + 0.45 * (1.0 - chroma), 0.05, 1.0).astype(np.float32)  # [T,H,W]
+        metallic = np.clip(0.15 * chroma, 0.0, 1.0).astype(np.float32)  # [T,H,W]
+        env_radiance = np.mean(rgb, axis=(0, 1, 2)).astype(np.float32)  # [3]
+
+        return {
+            "inference_backend": f"mock_{self.meta.service_name}",
+            "mode": "inverse",
+            "is_mock": True,
+            "depth": encode_ndarray(depth),
+            "normals": encode_ndarray(normals),
+            "normal": encode_ndarray(normals),
+            "albedo": encode_ndarray(albedo),
+            "roughness": encode_ndarray(roughness),
+            "metallic": encode_ndarray(metallic),
+            "env_radiance": encode_ndarray(env_radiance),
+            "frame_shape": list(rgb.shape),
+            "weights_sha256": weights_sha256,
+        }
+
+    def _run_forward_mock(
+        self,
+        inputs: dict[str, Any],
+        params: dict[str, Any],
+        weights_sha256: str,
+    ) -> dict[str, Any]:
+        raw_albedo = inputs.get("albedo")
+        raw_normals = (
+            inputs.get("normals") if inputs.get("normals") is not None else inputs.get("normal")
+        )
+        if raw_albedo is None or raw_normals is None:
+            raise ValueError(
+                f"ERR_INVALID_INPUT: '{self.meta.service_name}' forward mode requires "
+                "'albedo' and 'normals' inputs"
+            )
+        albedo = _decode_4d_rgb_batch(raw_albedo, "albedo")
+        if float(np.max(albedo)) > 1.5:
+            albedo = albedo / 255.0
+        albedo = np.clip(albedo, 0.0, 1.0).astype(np.float32)
+
+        normals = _decode_4d_rgb_batch(raw_normals, "normals")
+        if normals.shape != albedo.shape:
+            raise ValueError(
+                f"ERR_INVALID_INPUT: normals shape {normals.shape} != albedo shape {albedo.shape}"
+            )
+        n_len = np.maximum(np.linalg.norm(normals, axis=-1, keepdims=True), 1e-6)
+        normals = (normals / n_len).astype(np.float32)
+
+        t_dim, h_dim, w_dim, _ = albedo.shape
+        expected_thw = (t_dim, h_dim, w_dim)
+        roughness = _decode_optional_scalar_map(
+            inputs.get("roughness"), expected_thw, 0.5, "roughness"
+        )
+        metallic = _decode_optional_scalar_map(
+            inputs.get("metallic"), expected_thw, 0.0, "metallic"
+        )
+
+        raw_light = (
+            inputs.get("light_dir")
+            if inputs.get("light_dir") is not None
+            else params.get("light_dir")
+        )
+        if raw_light is not None:
+            l_arr = decode_ndarray(raw_light, dtype=np.float32).reshape(-1)
+            if l_arr.size != 3 or not bool(np.all(np.isfinite(l_arr))):
+                raise ValueError("ERR_INVALID_INPUT: 'light_dir' must be a finite 3-vector")
+            l_norm = float(np.linalg.norm(l_arr))
+            if l_norm <= 1e-6:
+                raise ValueError("ERR_INVALID_INPUT: 'light_dir' must be non-zero")
+            light_dir = (l_arr / l_norm).astype(np.float32)
+        else:
+            light_dir = np.array([0.57735, 0.57735, 0.57735], dtype=np.float32)
+
+        n_dot_l = np.clip(
+            np.sum(normals * light_dir.reshape(1, 1, 1, 3), axis=-1, keepdims=True),
+            0.0,
+            1.0,
+        )
+        view_dir = np.array([0.0, 0.0, 1.0], dtype=np.float32)
+        half_vec = light_dir + view_dir
+        half_vec = (half_vec / max(float(np.linalg.norm(half_vec)), 1e-6)).astype(np.float32)
+        n_dot_h = np.clip(
+            np.sum(normals * half_vec.reshape(1, 1, 1, 3), axis=-1, keepdims=True),
+            0.0,
+            1.0,
+        )
+        shininess = np.clip(2.0 + 30.0 * (1.0 - roughness[..., None]), 2.0, 32.0)
+        spec_strength = 0.04 + 0.5 * metallic[..., None]
+        specular = spec_strength * np.power(n_dot_h, shininess)
+        diffuse_weight = 1.0 - 0.5 * metallic[..., None]
+        lit = albedo * diffuse_weight * (0.15 + 0.85 * n_dot_l) + specular
+
+        raw_env = next(
+            (
+                inputs[k]
+                for k in ("env_lighting", "environment_map")
+                if k in inputs and inputs[k] is not None
+            ),
+            None,
+        )
+        if raw_env is not None:
+            env = decode_ndarray(raw_env, dtype=np.float32)
+            if env.size == 0 or not bool(np.all(np.isfinite(env))):
+                raise ValueError("ERR_INVALID_INPUT: 'env_lighting' is empty or non-finite")
+            if env.ndim == 3 and env.shape[-1] >= 3:
+                tint = np.clip(np.mean(env[..., :3], axis=(0, 1)), 0.1, 3.0)
+            elif env.ndim == 1 and env.size >= 3:
+                tint = np.clip(env[:3], 0.1, 3.0)
+            else:
+                raise ValueError(f"ERR_INVALID_INPUT: unsupported 'env_lighting' shape {env.shape}")
+            lit = lit * tint.reshape(1, 1, 1, 3)
+
+        relit_rgb = np.clip(lit, 0.0, 1.0).astype(np.float32)
+        return {
+            "inference_backend": f"mock_{self.meta.service_name}",
+            "mode": "forward",
+            "is_mock": True,
+            "relit_rgb": encode_ndarray(relit_rgb),
+            "frame_shape": list(relit_rgb.shape),
+            "weights_sha256": weights_sha256,
+        }
 
     def _run_rfc0116_pipeline(
         self,
@@ -1516,41 +2552,19 @@ class _BaseIntrinsicDelightAdapter(Rfc0116ServingAdapter):
         state: dict[str, Any],
         weights_sha256: str,
     ) -> dict[str, Any]:
-        raw_img = inputs.get("image") or inputs.get("frames")
-        if raw_img is not None:
-            rgb = decode_ndarray(raw_img, dtype=np.float32)
-            if rgb.ndim == 4:
-                rgb = rgb[0]
-            if float(np.max(rgb)) > 1.5:
-                rgb = rgb / 255.0
-            rgb = np.clip(rgb[..., :3], 0.0, 1.0).astype(np.float32)
-        else:
-            h = max(8, min(128, int(params.get("height", 16))))
-            w = max(8, min(128, int(params.get("width", 16))))
-            rgb = np.full((h, w, 3), 0.65, dtype=np.float32)
-
-        h, w, _ = rgb.shape
-        proj = self._project_primary_weight(state, f"delight:{h}x{w}", 6)
-        wb = (1.0 + 0.1 * np.tanh(proj[:3])).reshape(1, 1, 3).astype(np.float32)
-        albedo = np.clip(rgb * wb, 0.0, 1.0).astype(np.float32)
-        roughness = np.full((h, w, 1), float(0.45 + 0.1 * np.tanh(proj[3])), dtype=np.float32)
-        metallic = np.full((h, w, 1), float(0.05 + 0.05 * np.tanh(proj[4])), dtype=np.float32)
-        normal = np.zeros((h, w, 3), dtype=np.float32)
-        normal[..., 2] = 1.0
-        env_radiance = np.clip(0.35 + 0.15 * np.tanh(proj[:3]), 0.0, 1.0).astype(np.float32)
-        return {
-            "inference_backend": f"verified_cas_checkpoint_{self.meta.service_name}",
-            "albedo": encode_ndarray(albedo),
-            "roughness": encode_ndarray(roughness),
-            "metallic": encode_ndarray(metallic),
-            "normal": encode_ndarray(normal),
-            "env_radiance": encode_ndarray(env_radiance),
-            "weights_sha256": weights_sha256,
-        }
+        mode = str(params.get("mode", inputs.get("mode", "inverse"))).strip().lower()
+        if mode == "inverse":
+            return self._run_inverse_mock(inputs, weights_sha256)
+        if mode == "forward":
+            return self._run_forward_mock(inputs, params, weights_sha256)
+        raise ValueError(
+            f"ERR_INVALID_MODE: unsupported mode {mode!r} for '{self.meta.service_name}'; "
+            "expected 'inverse' or 'forward'"
+        )
 
 
 class DiffusionRendererAdapter(_BaseIntrinsicDelightAdapter):
-    """RFC 0116 DiffusionRenderer physical de-lighting adapter (Research-NC, commercial-blocked by default)."""
+    """RFC 0116 DiffusionRenderer 4D bidirectional inverse/forward adapter (Research-NC, commercial-blocked)."""
 
     profile = STUDIO_MODEL_PROFILES["diffusion_renderer"]
     meta = AdapterMetadata(
@@ -1564,7 +2578,7 @@ class DiffusionRendererAdapter(_BaseIntrinsicDelightAdapter):
 
 
 class OpenDelightAdapter(_BaseIntrinsicDelightAdapter):
-    """Commercial-safe Apache-2.0 intrinsic de-lighting alternative to DiffusionRenderer."""
+    """Commercial-safe Apache-2.0 4D bidirectional inverse/forward alternative to DiffusionRenderer."""
 
     profile = COMMERCIAL_SAFE_ALTERNATIVE_PROFILES["delight_open"]
     meta = AdapterMetadata(
@@ -1577,8 +2591,74 @@ class OpenDelightAdapter(_BaseIntrinsicDelightAdapter):
     replaces_non_commercial = "diffusion_renderer"
 
 
+def _validate_and_extract_motion_signal(
+    inputs: dict[str, Any],
+    service_name: str,
+) -> tuple[int, np.ndarray]:
+    """Validate motion inputs (frames, keypoints_2d, or video_path) and extract per-frame signal."""
+    raw_frames = (
+        inputs.get("frames") if inputs.get("frames") is not None else inputs.get("video_frames")
+    )
+    if raw_frames is not None:
+        arr = decode_ndarray(raw_frames, dtype=np.float32)
+        if (
+            arr.size == 0
+            or arr.ndim != 4
+            or arr.shape[0] < 2
+            or arr.shape[1] < 2
+            or arr.shape[2] < 2
+            or arr.shape[3] < 3
+            or not bool(np.all(np.isfinite(arr)))
+        ):
+            raise ValueError(
+                f"ERR_INVALID_INPUT: '{service_name}' 'frames' must be finite 4D [T>=2,H>=2,W>=2,C>=3], "
+                f"got shape={arr.shape}"
+            )
+        norm = arr / 255.0 if float(np.max(arr)) > 1.5 else arr
+        per_frame = np.mean(norm[..., :3], axis=(1, 2)).astype(np.float32)  # [T, 3]
+        return int(arr.shape[0]), per_frame
+
+    raw_kp = inputs.get("keypoints_2d")
+    if raw_kp is not None:
+        kp = decode_ndarray(raw_kp, dtype=np.float32)
+        if (
+            kp.size == 0
+            or kp.ndim != 3
+            or kp.shape[0] < 2
+            or kp.shape[1] < 4
+            or kp.shape[2] < 2
+            or not bool(np.all(np.isfinite(kp)))
+        ):
+            raise ValueError(
+                f"ERR_INVALID_INPUT: '{service_name}' 'keypoints_2d' must be finite 3D [T>=2,K>=4,D>=2], "
+                f"got shape={kp.shape}"
+            )
+        mean_xy = np.mean(kp[..., :2], axis=1).astype(np.float32)
+        pad_z = np.zeros((kp.shape[0], 1), dtype=np.float32)
+        return int(kp.shape[0]), np.concatenate([mean_xy, pad_z], axis=-1)
+
+    raw_vpath = inputs.get("video_path")
+    if raw_vpath is not None:
+        vpath_str = str(raw_vpath).strip()
+        if not vpath_str or "\x00" in vpath_str:
+            raise ValueError(f"ERR_INVALID_INPUT: '{service_name}' received empty/NUL 'video_path'")
+        vpath = Path(vpath_str)
+        if not vpath.is_file() or vpath.stat().st_size == 0:
+            raise ValueError(
+                f"ERR_INVALID_INPUT: '{service_name}' video_path '{vpath_str}' does not exist or is empty"
+            )
+        digest = hashlib.sha256(vpath.read_bytes()[:4096]).digest()
+        sig = np.frombuffer(digest, dtype=np.uint8).astype(np.float32) / 255.0
+        return 16, np.resize(sig, (16, 3)).astype(np.float32)
+
+    raise ValueError(
+        f"ERR_INVALID_INPUT: '{service_name}' requires 'frames', 'video_frames', "
+        "'keypoints_2d', or 'video_path' input"
+    )
+
+
 class _BaseWorldMotionAdapter(Rfc0116ServingAdapter):
-    """Shared vectorized world-space motion & gravity-aligned camera pose implementation."""
+    """Shared world-space motion & gravity-aligned camera pose adapter with strict input validation."""
 
     def _run_rfc0116_pipeline(
         self,
@@ -1587,21 +2667,28 @@ class _BaseWorldMotionAdapter(Rfc0116ServingAdapter):
         state: dict[str, Any],
         weights_sha256: str,
     ) -> dict[str, Any]:
-        num_frames = max(2, min(240, int(params.get("num_frames", 16))))
+        in_frames, frame_signal = _validate_and_extract_motion_signal(
+            inputs, self.meta.service_name
+        )
+        num_frames = max(2, min(240, int(params.get("num_frames", in_frames))))
         num_joints = max(17, min(65, int(params.get("num_joints", 22))))
-        proj = self._project_primary_weight(state, f"motion:{num_frames}:{num_joints}", 6)
-        t_axis = np.linspace(0.0, 2.0 * np.pi, num_frames, dtype=np.float32)
+
+        src_idx = np.linspace(0, frame_signal.shape[0] - 1, num_frames).astype(np.int64)
+        sig = frame_signal[src_idx]  # [T, 3]
+        sig_centered = sig - np.mean(sig, axis=0, keepdims=True)
 
         motion = np.zeros((num_frames, num_joints, 3), dtype=np.float32)
-        motion[:, 0, 0] = 0.05 * np.tanh(proj[0]) * np.cos(t_axis)
-        motion[:, 0, 1] = 0.92 + 0.03 * np.sin(t_axis)
-        motion[:, 0, 2] = np.linspace(0.0, 0.5 + 0.1 * float(np.tanh(proj[1])), num_frames)
+        motion[:, 0, 0] = 0.25 * sig_centered[:, 0]
+        motion[:, 0, 1] = 0.92 + 0.1 * sig_centered[:, 1]
+        motion[:, 0, 2] = np.cumsum(0.02 + 0.05 * np.abs(sig_centered[:, 2])).astype(np.float32)
 
         cams = np.repeat(np.eye(4, dtype=np.float32)[None, :, :], num_frames, axis=0)
+        cams[:, 0, 3] = 0.15 * sig_centered[:, 0]
         cams[:, 1, 3] = 1.4
-        cams[:, 2, 3] = 2.6 + 0.05 * float(np.tanh(proj[2]))
+        cams[:, 2, 3] = 2.6 + 0.1 * sig_centered[:, 2]
         return {
-            "inference_backend": f"verified_cas_checkpoint_{self.meta.service_name}",
+            "inference_backend": f"mock_{self.meta.service_name}",
+            "is_mock": True,
             "smplx_world_motion": encode_ndarray(motion),
             "camera_gravity_poses": encode_ndarray(cams),
             "frame_count": num_frames,
@@ -1612,7 +2699,7 @@ class _BaseWorldMotionAdapter(Rfc0116ServingAdapter):
 
 
 class GvhmrMotionAdapter(_BaseWorldMotionAdapter):
-    """RFC 0116 GVHMR world-space motion adapter (Research-NC, commercial-blocked by default)."""
+    """RFC 0116 GVHMR world-space motion adapter wired to scripts/workers/gvhmr_worker.py (Research-NC)."""
 
     profile = STUDIO_MODEL_PROFILES["gvhmr_motion"]
     meta = AdapterMetadata(
@@ -1623,6 +2710,80 @@ class GvhmrMotionAdapter(_BaseWorldMotionAdapter):
     )
     required_state_dict_keys = ("motion_encoder.layers.0.attn.weight", "smplx_head.linear.weight")
     enforce_commercial_firewall = True
+
+    def _resolve_gvhmr_worker_env(self) -> str | None:
+        gvhmr_motion_cmd = os.environ.get("DERVGEN_RECON_WORKER_GVHMR_MOTION", "").strip()
+        if gvhmr_motion_cmd and "gvhmr_worker.py" in gvhmr_motion_cmd:
+            return gvhmr_motion_cmd
+        gvhmr_cmd = os.environ.get("DERVGEN_RECON_WORKER_GVHMR", "").strip()
+        if gvhmr_cmd:
+            return gvhmr_cmd
+        return None
+
+    def _try_run_real_runtime(
+        self,
+        inputs: dict[str, Any],
+        params: dict[str, Any],
+        pretrained_dir: Path | None,
+    ) -> dict[str, Any] | None:
+        # Prefer dedicated gvhmr_worker.py protocol when DERVGEN_RECON_WORKER_GVHMR (or
+        # DERVGEN_RECON_WORKER_GVHMR_MOTION pointing to gvhmr_worker.py) and video_path are provided.
+        gvhmr_cmd = self._resolve_gvhmr_worker_env()
+        if (
+            ReconModelRunnerRegistry.get_runner("gvhmr_motion") is None
+            and gvhmr_cmd is not None
+            and inputs.get("video_path") is not None
+        ):
+            vpath_str = str(inputs["video_path"]).strip()
+            if not vpath_str or "\x00" in vpath_str or not Path(vpath_str).is_file():
+                raise ValueError(
+                    f"ERR_INVALID_INPUT: gvhmr_motion video_path '{vpath_str}' does not exist"
+                )
+            from synapse.recon.motion_extract import MotionExtractionConfig, extract_video_motion
+
+            prev_env = os.environ.get("DERVGEN_RECON_WORKER_GVHMR")
+            os.environ["DERVGEN_RECON_WORKER_GVHMR"] = gvhmr_cmd
+            try:
+                res = extract_video_motion(
+                    vpath_str,
+                    config=MotionExtractionConfig(
+                        backend="gvhmr",
+                        camera_mode=str(params.get("camera_mode", "auto")),  # type: ignore[arg-type]
+                        fps_override=float(params["fps"]) if params.get("fps") else None,
+                        apply_zero_slip_ik=bool(params.get("apply_zero_slip_ik", True)),
+                        allow_mock=False,
+                    ),
+                )
+            finally:
+                if prev_env is None:
+                    os.environ.pop("DERVGEN_RECON_WORKER_GVHMR", None)
+                else:
+                    os.environ["DERVGEN_RECON_WORKER_GVHMR"] = prev_env
+            motion_arr = np.asarray(res.kinematics.joint_positions, dtype=np.float32)
+            cam_mats = (
+                np.stack(
+                    [ext.transform for ext in res.camera_trajectory.extrinsics], axis=0
+                ).astype(np.float32)
+                if res.camera_trajectory.extrinsics
+                else np.repeat(
+                    np.eye(4, dtype=np.float32)[None, :, :], res.kinematics.frame_count, axis=0
+                )
+            )
+            return self._decorate_real_3d_output(
+                {
+                    "inference_backend": "isolated_worker_gvhmr_worker",
+                    "is_mock": False,
+                    "weights_loaded": True,
+                    "smplx_world_motion": encode_ndarray(motion_arr),
+                    "camera_gravity_poses": encode_ndarray(cam_mats),
+                    "frame_count": int(res.kinematics.frame_count),
+                    "num_joints": int(motion_arr.shape[1]),
+                    "fps": float(res.kinematics.fps),
+                    "joint_names": list(res.kinematics.joint_names),
+                    "skeleton_convention": res.kinematics.skeleton_convention,
+                }
+            )
+        return super()._try_run_real_runtime(inputs, params, pretrained_dir)
 
 
 class WhamCommercialAdapter(_BaseWorldMotionAdapter):
@@ -1649,3 +2810,5 @@ RFC0116_ADAPTER_CLASSES: dict[str, type[Base3DModelAdapter]] = {
 }
 
 STUDIO_ADAPTER_CLASSES.update(RFC0116_ADAPTER_CLASSES)
+# Register commercial-safe '/v1/open_delight' route alias alongside '/v1/delight_open' (PR-M88-04).
+STUDIO_ADAPTER_CLASSES["open_delight"] = OpenDelightAdapter

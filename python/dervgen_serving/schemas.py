@@ -56,12 +56,13 @@ SERVING_SERVICES: tuple[str, ...] = (
     "face_delight_iclight",
     "face_uv_inpaint",
     "face_pbr_decompose",
-    # RFC 0116 / PLAN-0196 Video-to-Asset serving adapters & commercial-safe alternatives (6 services)
+    # RFC 0116 / PLAN-0196 Video-to-Asset serving adapters & commercial-safe alternatives (6 services + alias)
     "wan4_open",
     "vdm_upscaler_8k",
     "diffusion_renderer",
     "gvhmr_motion",
     "delight_open",
+    "open_delight",
     "wham_comm",
     # SYN-RFC-0073 / RFC 0120 Cinema Couture & Video Motion Extraction services (PLAN-0195 PR-195-06)
     "couture_synth",
@@ -157,6 +158,16 @@ class VisualJevAdapterSpecV1(BaseModel):
     max_tokens: int = 1
     temperature: float = 0.0
     calibration_profile_uri: str | None = None
+
+
+class DiffusionRendererParamsV1(BaseModel):
+    """PLAN-M88 PR-M88-04 4D bidirectional DiffusionRenderer / OpenDelight request params."""
+
+    mode: Literal["inverse", "forward"] = "inverse"
+    commercial_only: bool | None = None
+    allow_non_commercial: bool = False
+    strict_real_3d: bool | None = None
+    allow_mock: bool = False
 
 
 VISUAL_JEV_SERVING_METADATA: VisualJevAdapterSpecV1 = VisualJevAdapterSpecV1()
