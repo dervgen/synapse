@@ -256,8 +256,10 @@ def _default_http_transport(
         headers=headers,
         method="POST",
     )
+    from synapse.bridge.http_security import safe_urlopen
+
     try:
-        with urllib.request.urlopen(req, timeout=timeout_sec) as resp:
+        with safe_urlopen(req, timeout=timeout_sec, allow_loopback=True) as resp:
             body: dict[str, Any] = json.loads(resp.read().decode("utf-8"))
             return body
     except urllib.error.HTTPError as exc:

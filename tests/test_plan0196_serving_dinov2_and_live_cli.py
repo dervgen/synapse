@@ -177,15 +177,17 @@ def test_wan4_and_vdm_upscaler_real_cas_weights_and_sha256_integrity(tmp_path: P
     assert exc_strict_wan.value.http_status == 503
     assert exc_strict_wan.value.exit_code == 30
 
-    # Explicit strict_real_3d=False exercises CAS SHA-256 verification and emits is_mock=True outputs
-    out_wan = wan_adp.infer(
+    # Explicit server-side strict_real_3d=False exercises CAS SHA-256 verification and emits is_mock=True outputs
+    wan_adp_nonstrict = get_adapter(
+        "wan4_open", cas_dir=cas_dir, allow_mock=False, strict_real_3d=False
+    )
+    out_wan = wan_adp_nonstrict.infer(
         {"prompt": "hero_bust_turnaround"},
         {
             "num_views": 8,
             "height": 16,
             "width": 16,
             "expected_sha256": wan_sha,
-            "strict_real_3d": False,
         },
     )
     frames = decode_ndarray(out_wan["multiview_video_frames"])
@@ -198,14 +200,14 @@ def test_wan4_and_vdm_upscaler_real_cas_weights_and_sha256_integrity(tmp_path: P
 
     # Corrupted SHA-256 -> fail closed ExitCode 30
     with pytest.raises(ModelWeightsInvalidError) as exc_bad_sha:
-        wan_adp.infer({"prompt": "x"}, {"expected_sha256": "0" * 64, "strict_real_3d": False})
+        wan_adp_nonstrict.infer({"prompt": "x"}, {"expected_sha256": "0" * 64})
     assert exc_bad_sha.value.exit_code == 30
     assert "SHA-256 mismatch" in str(exc_bad_sha.value)
 
     # Tampering file while SHA256SUMS holds original digest -> fail closed ExitCode 30
     wan_ckpt.write_bytes(b"corrupted-bytes")
     with pytest.raises(ModelWeightsInvalidError) as exc_tamper:
-        wan_adp.infer({"prompt": "x"}, {"strict_real_3d": False})
+        wan_adp_nonstrict.infer({"prompt": "x"}, {})
     assert exc_tamper.value.exit_code == 30
 
     # vdm_upscaler_8k (verifies strict_real_3d fail-closed + signed displacement outside [0, 1] preserved)
@@ -221,9 +223,12 @@ def test_wan4_and_vdm_upscaler_real_cas_weights_and_sha256_integrity(tmp_path: P
         vdm_adp.infer({"displacement_map": signed_disp}, {"scale_factor": 2})
     assert exc_strict_vdm.value.http_status == 503
 
-    out_vdm = vdm_adp.infer(
+    vdm_adp_nonstrict = get_adapter(
+        "vdm_upscaler_8k", cas_dir=cas_dir, allow_mock=False, strict_real_3d=False
+    )
+    out_vdm = vdm_adp_nonstrict.infer(
         {"displacement_map": signed_disp},
-        {"scale_factor": 2, "strict_real_3d": False},
+        {"scale_factor": 2},
     )
     vdm_arr = decode_ndarray(out_vdm["vdm_8k_exr"])
     disp_arr = decode_ndarray(out_vdm["displacement_8k_exr"])
@@ -268,10 +273,11 @@ def test_commercial_licensing_firewall_blocks_nc_models_unless_explicitly_allowe
             adp.infer({"frames": sample_frames}, {"allow_non_commercial": True})
         assert exc_strict.value.http_status == 503
 
-        # Explicit opt-in via allow_non_commercial=True + strict_real_3d=False succeeds with valid inputs
-        out_ok = adp.infer(
+        # Explicit server-side strict_real_3d=False + allow_non_commercial=True succeeds with valid inputs
+        adp_nonstrict = get_adapter(nc_svc, cas_dir=cas_dir, allow_mock=False, strict_real_3d=False)
+        out_ok = adp_nonstrict.infer(
             {"frames": sample_frames},
-            {"allow_non_commercial": True, "strict_real_3d": False},
+            {"allow_non_commercial": True},
         )
         assert out_ok["commercial_allowed"] is False
         assert out_ok["weights_loaded"] is True
@@ -290,7 +296,7 @@ def test_commercial_licensing_firewall_blocks_nc_models_unless_explicitly_allowe
     finally:
         engine.close()
 
-    # Research-mode ServingEngine (commercial_only=False) honors per-request opt-in & strict_real_3d
+    # Research-mode ServingEngine (commercial_only=False) enforces server-authoritative strict_real_3d
     engine_research = ServingEngine(cas_dir=cas_dir, allow_mock=False, commercial_only=False)
     try:
         # Under default strict_real_3d=True, allow_non_commercial=True without real runtime -> 503
@@ -300,30 +306,37 @@ def test_commercial_licensing_firewall_blocks_nc_models_unless_explicitly_allowe
         )
         assert code_503 == 503
         assert resp_503["error_code"] == "ERR_REAL_3D_RUNTIME_UNAVAILABLE"
+    finally:
+        engine_research.close()
 
+    # Explicit server-side non-strict research engine validates inputs and returns is_mock=True
+    engine_nonstrict = ServingEngine(
+        cas_dir=cas_dir, allow_mock=False, strict_real_3d=False, commercial_only=False
+    )
+    try:
         # Empty inputs even with strict_real_3d=False -> HTTP 400
-        code_400, _ = engine_research.infer(
+        code_400, _ = engine_nonstrict.infer(
             "diffusion_renderer",
             {
                 "inputs": {},
-                "params": {"allow_non_commercial": True, "strict_real_3d": False},
+                "params": {"allow_non_commercial": True},
             },
         )
         assert code_400 == 400
 
-        # Explicit per-request allow_non_commercial=True + strict_real_3d=False with valid 4D frames -> 200
-        code_ok, resp_ok = engine_research.infer(
+        # Explicit server-side strict_real_3d=False + per-request allow_non_commercial=True -> 200
+        code_ok, resp_ok = engine_nonstrict.infer(
             "diffusion_renderer",
             {
                 "inputs": {"frames": sample_frames},
-                "params": {"allow_non_commercial": True, "strict_real_3d": False},
+                "params": {"allow_non_commercial": True},
             },
         )
         assert code_ok == 200
         assert resp_ok["outputs"]["commercial_allowed"] is False
         assert resp_ok["outputs"]["is_mock"] is True
     finally:
-        engine_research.close()
+        engine_nonstrict.close()
 
     # Commercial-safe alternatives (delight_open, wham_comm) pass in commercial_only=True mode
     router = ProviderRouter()
@@ -345,9 +358,12 @@ def test_commercial_licensing_firewall_blocks_nc_models_unless_explicitly_allowe
         with pytest.raises(Real3DRuntimeUnavailableError):
             adp.infer({"frames": sample_frames}, {"commercial_only": True})
 
-        res = adp.infer(
+        adp_comm_nonstrict = get_adapter(
+            comm_svc, cas_dir=cas_dir, allow_mock=False, strict_real_3d=False
+        )
+        res = adp_comm_nonstrict.infer(
             {"frames": sample_frames},
-            {"commercial_only": True, "strict_real_3d": False},
+            {"commercial_only": True},
         )
         assert res["commercial_allowed"] is True
         assert res["weights_loaded"] is True

@@ -311,8 +311,11 @@ def test_gvhmr_and_motion_extract_runtime_ready_without_dummy_cas_file(
 
     monkeypatch.setattr(motion_extract_mod, "extract_video_motion", _fake_extract_video_motion)
 
-    out = gvhmr.infer({"video_path": "/tmp/sample.mp4"}, {"allow_non_commercial": True})
-    assert captured == ["/tmp/sample.mp4"]
+    empty_cas.mkdir(parents=True, exist_ok=True)
+    sandbox_vid = empty_cas / "sample.mp4"
+    sandbox_vid.write_bytes(b"\x00\x00\x00\x18ftypmp42")
+    out = gvhmr.infer({"video_path": str(sandbox_vid)}, {"allow_non_commercial": True})
+    assert captured == [str(sandbox_vid.resolve())]
     assert out["inference_backend"] == "isolated_worker_gvhmr"
     assert out["weights_loaded"] is True
     assert out["is_mock"] is False
@@ -364,6 +367,7 @@ def test_couture_synth_refuses_fake_weights_loaded_and_supports_real_worker(
         encoding="utf-8",
     )
     monkeypatch.setenv("DERVGEN_RECON_WORKER_COUTURE_SYNTH", f"{sys.executable} {worker_script}")
+    monkeypatch.setenv("DERVGEN_SERVING_OUTPUT_ROOT", str(tmp_path))
     adp_live = CoutureSynthAdapter(cas_dir=tmp_path / "cas", allow_mock=False)
     live_out = adp_live.infer(
         {"category": "blouse", "ref": "french_silk"},

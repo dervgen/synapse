@@ -201,18 +201,17 @@ class BaseServingAdapter(ABC):
             )
 
     def _synthetic_reference_allowed(self, params: dict[str, Any] | None = None) -> bool:
-        """Return True iff explicit mock or synthetic-reference harness execution is permitted."""
+        """Return True iff server-authoritative mock or synthetic-reference execution is permitted.
+
+        Per-request ``params`` may tighten (e.g. ``allow_mock=False``) but can NEVER elevate
+        a server-side ``allow_mock=False`` / ``allow_synthetic_reference=False`` adapter.
+        """
         req_params = params or {}
         if req_params.get("allow_synthetic_reference") is False:
             return False
         if req_params.get("allow_mock") is False and not self.allow_synthetic_reference:
-            return bool(req_params.get("allow_synthetic_reference", False))
-        return bool(
-            self.allow_mock
-            or self.allow_synthetic_reference
-            or req_params.get("allow_mock") is True
-            or req_params.get("allow_synthetic_reference") is True
-        )
+            return False
+        return bool(self.allow_mock or self.allow_synthetic_reference)
 
     def _mark_mock_output(
         self,
@@ -441,7 +440,7 @@ class BaseServingAdapter(ABC):
             return self._runner(inputs, params)
         if self.runtime_ready():
             return self._infer_with_weights(inputs, params)
-        if self.allow_mock or bool(params.get("allow_mock", False)):
+        if self.allow_mock and params.get("allow_mock") is not False:
             return self._mark_mock_output(self._infer_synthetic(inputs, params))
         raise ServiceWeightsUnavailableError(
             f"Weights unavailable for serving service '{self.meta.service_name}' "
@@ -982,6 +981,10 @@ class TrellisAdapter(BaseServingAdapter):
             self._strict_real_3d = bool(strict_real_3d)
 
     def _is_strict_real_3d(self, params: dict[str, Any]) -> bool:
+        if params.get("strict_real_3d") is True:
+            return True
+        if self._strict_real_3d and not self.allow_mock:
+            return True
         return bool(params.get("strict_real_3d", self._strict_real_3d))
 
     def _infer_torch(self, inputs: dict[str, Any], params: dict[str, Any]) -> dict[str, Any]:
@@ -1434,6 +1437,16 @@ class UnirigAdapter(BaseServingAdapter):
         }
         export_path = params.get("export_glb_path")
         if export_path and inputs.get("faces") is not None:
+            from dervgen_serving.studio_adapters import (
+                _allowed_input_roots_for_adapter,
+                _resolve_safe_output_path,
+            )
+
+            safe_export = _resolve_safe_output_path(
+                str(export_path),
+                _allowed_input_roots_for_adapter(self.cas_dir),
+                allow_temp_root=self.allow_mock,
+            )
             faces = decode_ndarray(inputs["faces"], dtype=np.int32)
             normals = (
                 decode_ndarray(inputs["normals"], dtype=np.float32)
@@ -1446,16 +1459,16 @@ class UnirigAdapter(BaseServingAdapter):
                 else None
             )
             out["exported_glb_path"] = export_rigged_glb(
-                export_path, verts, faces, out, normals=normals, uvs=uvs
+                str(safe_export), verts, faces, out, normals=normals, uvs=uvs
             )
         return self._mark_mock_output(out, synthetic_reference=True)
 
     def _infer_synthetic(self, inputs: dict[str, Any], params: dict[str, Any]) -> dict[str, Any]:
-        if not (self.allow_mock or bool(params.get("allow_mock", False))):
+        if not (self.allow_mock and params.get("allow_mock") is not False):
             raise ServiceWeightsUnavailableError(
                 f"{ServiceWeightsUnavailableError.error_code}: UniRig real weights missing and "
                 "allow_mock=False (fail-closed)",
-                agent_fix_hint="Stage real UniRig weights into CAS or explicitly pass allow_mock=True for tests.",
+                agent_fix_hint="Stage real UniRig weights into CAS or start serving with --allow-mock in tests.",
             )
         verts_raw = inputs.get("vertices")
         if verts_raw is not None:
@@ -1503,8 +1516,18 @@ class UnirigAdapter(BaseServingAdapter):
         }
         export_path = params.get("export_glb_path")
         if export_path and inputs.get("faces") is not None:
+            from dervgen_serving.studio_adapters import (
+                _allowed_input_roots_for_adapter,
+                _resolve_safe_output_path,
+            )
+
+            safe_export = _resolve_safe_output_path(
+                str(export_path),
+                _allowed_input_roots_for_adapter(self.cas_dir),
+                allow_temp_root=self.allow_mock,
+            )
             faces = decode_ndarray(inputs["faces"], dtype=np.int32)
-            out["exported_glb_path"] = export_rigged_glb(export_path, verts, faces, out)
+            out["exported_glb_path"] = export_rigged_glb(str(safe_export), verts, faces, out)
         return out
 
 
@@ -1538,8 +1561,17 @@ class GvhmrAdapter(BaseServingAdapter):
         if has_worker and inputs.get("video_path"):
             from synapse.recon.motion_extract import MotionExtractionConfig, extract_video_motion
 
-            res = extract_video_motion(
+            from dervgen_serving.studio_adapters import (
+                _allowed_input_roots_for_adapter,
+                _resolve_safe_image_path,
+            )
+
+            safe_vpath = _resolve_safe_image_path(
                 str(inputs["video_path"]),
+                _allowed_input_roots_for_adapter(self.cas_dir),
+            )
+            res = extract_video_motion(
+                str(safe_vpath),
                 config=MotionExtractionConfig(
                     backend="gvhmr",
                     camera_mode=str(params.get("camera_mode", "auto")),  # type: ignore[arg-type]
@@ -2166,7 +2198,7 @@ class CoutureSynthAdapter(BaseServingAdapter):
                 roughness_grid = arr_r.tolist()
             inference_backend = "native_couture_trellis2"
         else:
-            if self.allow_mock or bool(params.get("allow_mock", False)):
+            if self.allow_mock and params.get("allow_mock") is not False:
                 return self._mark_mock_output(self._infer_synthetic(inputs, params))
             raise ServiceWeightsUnavailableError(
                 "couture_synth inference runtime unavailable: checkpoint files exist, but no real "
@@ -2175,15 +2207,45 @@ class CoutureSynthAdapter(BaseServingAdapter):
                 "forward pass (NEG-M88-03).",
                 agent_fix_hint=(
                     "Configure DERVGEN_RECON_WORKER_COUTURE_SYNTH or register a real TRELLIS.2 "
-                    "runner in ReconModelRunnerRegistry, or explicitly pass allow_mock=True."
+                    "runner in ReconModelRunnerRegistry, or start serving with --allow-mock in tests."
                 ),
             )
 
-        out_dir = Path(str(params.get("out_dir") or tempfile.mkdtemp(prefix="couture_synth_")))
+        from dervgen_serving.studio_adapters import (
+            _allowed_input_roots_for_adapter,
+            _resolve_safe_image_path,
+            _resolve_safe_output_path,
+        )
+
+        raw_out_dir = params.get("out_dir")
+        if raw_out_dir:
+            out_dir = _resolve_safe_output_path(
+                str(raw_out_dir),
+                _allowed_input_roots_for_adapter(self.cas_dir),
+                allow_temp_root=self.allow_mock,
+            )
+        else:
+            out_dir = Path(tempfile.mkdtemp(prefix="couture_synth_"))
+        raw_ref = str(inputs.get("ref") or params.get("ref") or "").strip()
+        safe_ref = ""
+        if raw_ref:
+            if raw_ref.startswith(("http://", "https://")):
+                from synapse.bridge.http_security import validate_safe_url
+
+                validate_safe_url(raw_ref, allow_loopback=False)
+                safe_ref = raw_ref
+            elif Path(raw_ref).is_absolute() or ".." in Path(raw_ref).parts or "/" in raw_ref:
+                safe_ref = str(
+                    _resolve_safe_image_path(
+                        raw_ref, _allowed_input_roots_for_adapter(self.cas_dir)
+                    )
+                )
+            else:
+                safe_ref = raw_ref
         res = run_couture_synth(
             CoutureSynthConfig(
                 category=str(inputs.get("category") or params.get("category") or "blouse"),
-                ref=str(inputs.get("ref") or params.get("ref") or ""),
+                ref=safe_ref,
                 out_dir=out_dir,
                 asset_id=str(params.get("asset_id", "")),
                 generator_backend=str(params.get("generator_backend", "trellis2_4b")),
@@ -2297,8 +2359,16 @@ class MotionExtractAdapter(BaseServingAdapter):
             )
         from synapse.recon.motion_extract import MotionExtractionConfig, extract_video_motion
 
+        from dervgen_serving.studio_adapters import (
+            _allowed_input_roots_for_adapter,
+            _resolve_safe_image_path,
+        )
+
+        safe_vpath = _resolve_safe_image_path(
+            video_path, _allowed_input_roots_for_adapter(self.cas_dir)
+        )
         res = extract_video_motion(
-            video_path,
+            str(safe_vpath),
             config=MotionExtractionConfig(
                 backend=str(params.get("backend", "gvhmr")),  # type: ignore[arg-type]
                 camera_mode=str(params.get("camera_mode", "auto")),  # type: ignore[arg-type]
@@ -2855,6 +2925,7 @@ def get_adapter(
     allow_mock: bool = False,
     allow_non_commercial: bool = False,
     allow_synthetic_reference: bool = False,
+    strict_real_3d: bool | None = None,
     runner: RunnerCallable | None = None,
 ) -> BaseServingAdapter:
     """Instantiate a registered service adapter by normalized name."""
@@ -2872,6 +2943,17 @@ def get_adapter(
             cas_sha256=cas_sha256,
             allow_mock=allow_mock,
             allow_non_commercial=allow_non_commercial,
+            strict_real_3d=strict_real_3d,
+            runner=runner,
+        )
+    if issubclass(cls, TrellisAdapter):
+        return cls(
+            cas_dir=cas_dir,
+            cas_sha256=cas_sha256,
+            allow_mock=allow_mock,
+            allow_non_commercial=allow_non_commercial,
+            allow_synthetic_reference=allow_synthetic_reference,
+            strict_real_3d=strict_real_3d,
             runner=runner,
         )
     return cls(
@@ -2891,6 +2973,7 @@ def build_default_adapters(
     allow_mock: bool = False,
     allow_non_commercial: bool = False,
     allow_synthetic_reference: bool = False,
+    strict_real_3d: bool | None = None,
 ) -> dict[str, BaseServingAdapter]:
     """Instantiate either a single selected adapter or all registered adapters."""
     _ensure_studio_adapters_registered()
@@ -2903,6 +2986,7 @@ def build_default_adapters(
                 allow_mock=allow_mock,
                 allow_non_commercial=allow_non_commercial,
                 allow_synthetic_reference=allow_synthetic_reference,
+                strict_real_3d=strict_real_3d,
             )
         }
     return {
@@ -2912,6 +2996,7 @@ def build_default_adapters(
             allow_mock=allow_mock,
             allow_non_commercial=allow_non_commercial,
             allow_synthetic_reference=allow_synthetic_reference,
+            strict_real_3d=strict_real_3d,
         )
         for name in _ADAPTER_CLASSES
     }

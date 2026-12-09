@@ -708,11 +708,13 @@ def test_diffusion_renderer_and_open_delight_4d_inverse_and_forward_preserve_tem
     video_4d[3] = 210
 
     for svc, extra_params in (
-        ("diffusion_renderer", {"allow_non_commercial": True, "strict_real_3d": False}),
-        ("delight_open", {"commercial_only": True, "strict_real_3d": False}),
-        ("open_delight", {"commercial_only": True, "strict_real_3d": False}),
+        ("diffusion_renderer", {"allow_non_commercial": True}),
+        ("delight_open", {"commercial_only": True}),
+        ("open_delight", {"commercial_only": True}),
     ):
-        adp = get_adapter(svc, cas_dir=cas_dir, allow_mock=False, allow_non_commercial=True)
+        adp = get_adapter(
+            svc, cas_dir=cas_dir, allow_mock=False, strict_real_3d=False, allow_non_commercial=True
+        )
         inv = adp.infer({"frames": encode_ndarray(video_4d)}, {"mode": "inverse", **extra_params})
         assert inv["mode"] == "inverse"
         assert inv["is_mock"] is True

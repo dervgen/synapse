@@ -88,15 +88,20 @@ def test_neg141_01_strict_real_3d_rejects_projection_fallback(tmp_path: Path) ->
     }
     np.savez(model_dir / "weights.npz", **weights_payload)
 
-    adp = get_adapter("trellis2", cas_dir=tmp_path, allow_mock=False)
-    assert isinstance(adp, Base3DModelAdapter)
-    # Explicit non-strict opt-in preserves backward compatibility
-    non_strict = adp._infer_torch(
+    adp_nonstrict = get_adapter(
+        "trellis2", cas_dir=tmp_path, allow_mock=False, strict_real_3d=False
+    )
+    assert isinstance(adp_nonstrict, Base3DModelAdapter)
+    # Explicit server-side non-strict opt-in preserves backward compatibility
+    non_strict = adp_nonstrict._infer_torch(
         {"prompt": "helmet"},
-        {"seed": 7, "strict_real_3d": False},
+        {"seed": 7},
         model_dir / "weights.npz",
     )
     assert non_strict["inference_backend"] == "verified_checkpoint_projection"
+
+    adp = get_adapter("trellis2", cas_dir=tmp_path, allow_mock=False)
+    assert isinstance(adp, Base3DModelAdapter)
 
     # Strict real-3D mode MUST fail closed with ERR_REAL_3D_RUNTIME_UNAVAILABLE (HTTP 503)
     with pytest.raises(Real3DRuntimeUnavailableError) as exc_info:

@@ -308,9 +308,13 @@ def _make_serving_adapter(
             headers={"Content-Type": "application/json"},
             method="POST",
         )
+        from synapse.bridge.http_security import safe_urlopen
+
         try:
-            with urllib.request.urlopen(
-                req, timeout=float(params.get("timeout_sec", 120.0))
+            with safe_urlopen(
+                req,
+                timeout=float(params.get("timeout_sec", 120.0)),
+                allow_loopback=True,
             ) as resp:
                 resp_data = json.loads(resp.read().decode("utf-8"))
         except (urllib.error.URLError, TimeoutError, OSError) as exc:

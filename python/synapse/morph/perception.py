@@ -21,7 +21,6 @@ import json
 import math
 import os
 import urllib.request
-import zlib
 from collections import defaultdict
 from collections.abc import Sequence
 from dataclasses import dataclass
@@ -77,6 +76,8 @@ class FoundaryServingPerceptionClient:
         self.timeout_sec = float(timeout_sec)
 
     def _post_json(self, path: str, payload: dict[str, Any]) -> dict[str, Any]:
+        from synapse.bridge.http_security import safe_urlopen
+
         url = f"{self.base_url}{path}"
         data = json.dumps(payload).encode("utf-8")
         req = urllib.request.Request(
@@ -85,7 +86,7 @@ class FoundaryServingPerceptionClient:
             headers={"Content-Type": "application/json"},
             method="POST",
         )
-        with urllib.request.urlopen(req, timeout=self.timeout_sec) as resp:
+        with safe_urlopen(req, timeout=self.timeout_sec, allow_loopback=True) as resp:
             return dict(json.loads(resp.read().decode("utf-8")))
 
     def segment_image(
@@ -106,13 +107,13 @@ class FoundaryServingPerceptionClient:
             raw_mask = outputs.get("mask") or outputs.get("foreground_mask")
             if raw_mask is None:
                 return None
-            if isinstance(raw_mask, dict) and (
-                raw_mask.get("__ndarray__") or "data_b64" in raw_mask
-            ):
+            if isinstance(raw_mask, dict) and raw_mask.get("__ndarray__"):
+                from synapse.bridge.foundary_client import decode_foundary_ndarray
+
+                arr = np.asarray(decode_foundary_ndarray(raw_mask))
+            elif isinstance(raw_mask, dict) and "data_b64" in raw_mask:
                 b64_str = str(raw_mask.get("data") or raw_mask.get("data_b64") or "")
                 raw_bytes = base64.b64decode(b64_str.encode("ascii"))
-                if raw_mask.get("__ndarray__"):
-                    raw_bytes = zlib.decompress(raw_bytes)
                 shape = tuple(int(d) for d in (raw_mask.get("shape") or ()))
                 src_dtype = np.dtype(str(raw_mask.get("dtype", "float32")))
                 arr = np.frombuffer(raw_bytes, dtype=src_dtype).reshape(shape).copy()

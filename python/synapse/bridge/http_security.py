@@ -288,11 +288,24 @@ class _PinnedHTTPSHandler(urllib.request.HTTPSHandler):
 
 
 class SafeRedirectHandler(urllib.request.HTTPRedirectHandler):
-    """HTTP redirect handler that validates target URLs against SSRF."""
+    """HTTP redirect handler that validates target URLs against SSRF and strips credentials cross-origin."""
+
+    _SENSITIVE_HEADERS: frozenset[str] = frozenset(
+        {"authorization", "proxy-authorization", "cookie"}
+    )
 
     def __init__(self, *, allow_loopback: bool = False) -> None:
         super().__init__()
         self._allow_loopback = allow_loopback
+
+    @staticmethod
+    def _origin_tuple(url: str) -> tuple[str, str, int]:
+        parsed = urllib.parse.urlparse(url)
+        scheme = (parsed.scheme or "").lower()
+        host = (parsed.hostname or "").lower()
+        default_port = 443 if scheme == "https" else 80
+        port = parsed.port if parsed.port is not None else default_port
+        return (scheme, host, port)
 
     def redirect_request(
         self,
@@ -304,7 +317,13 @@ class SafeRedirectHandler(urllib.request.HTTPRedirectHandler):
         newurl: str,
     ) -> urllib.request.Request | None:
         validate_safe_url(newurl, allow_loopback=self._allow_loopback)
-        return super().redirect_request(req, fp, code, msg, headers, newurl)
+        new_req = super().redirect_request(req, fp, code, msg, headers, newurl)
+        if new_req is not None and self._origin_tuple(req.full_url) != self._origin_tuple(newurl):
+            for hdr_dict in (new_req.headers, new_req.unredirected_hdrs):
+                to_drop = [k for k in list(hdr_dict) if k.lower() in self._SENSITIVE_HEADERS]
+                for key in to_drop:
+                    hdr_dict.pop(key, None)
+        return new_req
 
 
 def build_safe_opener(*, allow_loopback: bool = False) -> urllib.request.OpenerDirector:

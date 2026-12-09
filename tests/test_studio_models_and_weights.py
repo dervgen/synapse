@@ -93,11 +93,11 @@ class TestStudioModelsAndWeights(unittest.TestCase):
                 "pbr_decoder.head.weight": rng.standard_normal((8, 8)).astype(np.float32),
             }
             np.savez(model_dir / "weights.npz", **weights_payload)
-            adp = get_adapter("trellis2", cas_dir=cas)
+            adp = get_adapter("trellis2", cas_dir=cas, strict_real_3d=False)
             assert isinstance(adp, Base3DModelAdapter)
             out = adp._infer_torch(
                 {"prompt": "sci-fi helmet"},
-                {"seed": 42, "strict_real_3d": False},
+                {"seed": 42},
                 model_dir / "weights.npz",
             )
             verts = decode_ndarray(out["vertices"])

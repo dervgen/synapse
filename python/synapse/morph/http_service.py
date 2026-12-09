@@ -16,12 +16,14 @@ from __future__ import annotations
 import dataclasses
 import hashlib
 import os
-import shlex
+import sys
 import tempfile
+import urllib.parse
 from http import HTTPStatus
 from pathlib import Path
 from typing import Any, cast
 
+from synapse.bridge.http_security import validate_safe_url
 from synapse.morph.ai_planner import VlmMorphPlanner
 from synapse.morph.controller import (
     MAX_ITERATIONS_HARD_CAP,
@@ -253,12 +255,134 @@ def build_measured_metrics_payload(
     return metrics
 
 
+def _system_root_symlinks() -> set[Path]:
+    return (
+        {Path("/") / "tmp", Path("/") / "var", Path("/") / "etc"}
+        if sys.platform == "darwin"
+        else set()
+    )
+
+
+def _assert_no_ancestor_symlinks(raw_path: Path) -> None:
+    sys_links = _system_root_symlinks()
+    for candidate in (raw_path, *raw_path.parents):
+        if candidate in sys_links:
+            continue
+        if candidate.is_symlink():
+            raise OmniMorphExitError(
+                f"ERR_UNSAFE_PATH: symlink detected in path or ancestor: {candidate}",
+                exit_code=EXIT_CONTRACT_OR_SPDX_VIOLATION,
+                agent_fix_hint="Provide a non-symlink path inside an allowed serving root.",
+            )
+
+
+def _allowed_morph_roots(
+    work_dir: Path,
+    *,
+    allowed_roots: tuple[Path, ...] | None = None,
+    allow_temp_root: bool = False,
+) -> tuple[Path, ...]:
+    roots: list[Path] = [work_dir.resolve()]
+    if allowed_roots:
+        roots.extend(r.expanduser().resolve() for r in allowed_roots)
+    for env_key in (
+        "DERVGEN_MORPH_ALLOWED_ROOTS",
+        "DERVGEN_SERVING_INPUT_ROOT",
+        "DERVGEN_SERVING_ALLOWED_IMAGE_ROOTS",
+        "DERVGEN_SERVING_OUTPUT_ROOT",
+        "FOUNDRY_CAS_DIR",
+    ):
+        raw_val = os.environ.get(env_key, "").strip()
+        if not raw_val:
+            continue
+        for item in raw_val.split(os.pathsep):
+            if item.strip():
+                roots.append(Path(item.strip()).expanduser().resolve())
+    if allow_temp_root:
+        roots.append(Path(tempfile.gettempdir()).expanduser().resolve())
+    return tuple(dict.fromkeys(roots))
+
+
+def _resolve_safe_morph_path(
+    raw_value: str,
+    allowed_roots: tuple[Path, ...],
+    *,
+    field_name: str,
+    must_exist: bool = False,
+) -> Path:
+    cleaned = str(raw_value).strip()
+    if not cleaned or "\x00" in cleaned:
+        raise OmniMorphExitError(
+            f"ERR_UNSAFE_PATH: invalid empty or NUL path in '{field_name}'.",
+            exit_code=EXIT_CONTRACT_OR_SPDX_VIOLATION,
+            agent_fix_hint=f"Provide a valid path inside allowed roots for '{field_name}'.",
+        )
+    if cleaned.startswith("file://"):
+        parsed_file = urllib.parse.urlparse(cleaned)
+        cleaned = urllib.parse.unquote(parsed_file.path)
+    raw_path = Path(cleaned).expanduser()
+    _assert_no_ancestor_symlinks(raw_path)
+    resolved = raw_path.resolve()
+    if not any(resolved.is_relative_to(root) for root in allowed_roots):
+        raise OmniMorphExitError(
+            f"ERR_UNSAFE_PATH: '{field_name}' escapes allowed serving roots: {raw_value!r}",
+            exit_code=EXIT_CONTRACT_OR_SPDX_VIOLATION,
+            agent_fix_hint=(
+                "Place morph inputs/outputs inside configured DERVGEN_MORPH_ALLOWED_ROOTS "
+                "or omit output paths to use the server-managed workspace."
+            ),
+        )
+    if must_exist and not resolved.is_file():
+        raise OmniMorphExitError(
+            f"ERR_UNSAFE_PATH: '{field_name}' does not exist: {raw_value!r}",
+            exit_code=EXIT_CONTRACT_OR_SPDX_VIOLATION,
+            agent_fix_hint=f"Ensure '{field_name}' points to an existing file inside allowed roots.",
+        )
+    return resolved
+
+
+def _validate_morph_uri_or_path(
+    raw_uri: str,
+    allowed_roots: tuple[Path, ...],
+    *,
+    field_name: str,
+) -> str:
+    cleaned = str(raw_uri).strip()
+    if not cleaned or "\x00" in cleaned:
+        raise OmniMorphExitError(
+            f"ERR_UNSAFE_URI: invalid empty or NUL URI in '{field_name}'.",
+            exit_code=EXIT_CONTRACT_OR_SPDX_VIOLATION,
+        )
+    parsed = urllib.parse.urlparse(cleaned)
+    scheme = (parsed.scheme or "").lower()
+    if scheme in ("http", "https"):
+        try:
+            validate_safe_url(cleaned, allow_loopback=False)
+        except Exception as exc:
+            raise OmniMorphExitError(
+                f"ERR_SSRF_BLOCKED: unsafe URL in '{field_name}': {exc}",
+                exit_code=EXIT_CONTRACT_OR_SPDX_VIOLATION,
+                agent_fix_hint="Provide a public HTTPS asset URL or sandboxed local file path.",
+            ) from exc
+        return cleaned
+    if scheme in ("", "file") or (len(scheme) == 1 and cleaned[1:2] == ":"):
+        safe_path = _resolve_safe_morph_path(cleaned, allowed_roots, field_name=field_name)
+        return str(safe_path)
+    raise OmniMorphExitError(
+        f"ERR_UNSAFE_URI: unsupported URI scheme {scheme!r} in '{field_name}'.",
+        exit_code=EXIT_CONTRACT_OR_SPDX_VIOLATION,
+        agent_fix_hint="Use http(s):// or a sandboxed local file path.",
+    )
+
+
 def execute_morph_http_request(
     body: dict[str, Any],
     *,
     default_forgekit_cmd: list[str] | None = None,
     default_foundary_url: str | None = None,
     default_allow_preview_tier2: bool = False,
+    allowed_roots: tuple[Path, ...] | None = None,
+    allow_temp_root: bool = False,
 ) -> tuple[int, dict[str, Any]]:
     """Execute one ``POST /api/v1/morph/run`` request against live ``forgekit-mcp``.
 
@@ -272,6 +396,18 @@ def execute_morph_http_request(
             "message": "Request body must be a JSON object.",
         }
 
+    if "forgekit_mcp_cmd" in body and body.get("forgekit_mcp_cmd") is not None:
+        return int(HTTPStatus.BAD_REQUEST), {
+            "status": "error",
+            "error_code": "ERR_UNTRUSTED_WORKER_CMD",
+            "exit_code": EXIT_CONTRACT_OR_SPDX_VIOLATION,
+            "message": (
+                "ERR_UNTRUSTED_WORKER_CMD: per-request 'forgekit_mcp_cmd' is forbidden; "
+                "configure ForgeKit MCP server-side via FORGEKIT_MCP_CLI."
+            ),
+            "agent_fix_hint": "Remove 'forgekit_mcp_cmd' from the HTTP payload.",
+        }
+
     try:
         task_id = str(body.get("task_id") or "").strip()
         base_asset_uri = str(body.get("base_asset_uri") or "").strip()
@@ -282,13 +418,41 @@ def execute_morph_http_request(
                 exit_code=EXIT_CONTRACT_OR_SPDX_VIOLATION,
             )
 
+        safe_task_prefix = (
+            "".join(ch if (ch.isalnum() or ch in ("-", "_")) else "_" for ch in task_id)[:48]
+            or "task"
+        )
+        work_dir = Path(tempfile.mkdtemp(prefix=f"omnimorph_http_{safe_task_prefix}_")).resolve()
+        sandbox_roots = _allowed_morph_roots(
+            work_dir,
+            allowed_roots=allowed_roots,
+            allow_temp_root=allow_temp_root,
+        )
+
+        safe_base_uri = _validate_morph_uri_or_path(
+            base_asset_uri, sandbox_roots, field_name="base_asset_uri"
+        )
+
         category = _infer_category(body)
         image_refs: list[ImageReference] = []
-        for item in raw_images:
+        for idx, item in enumerate(raw_images):
             if not isinstance(item, dict) or not str(item.get("image_uri") or "").strip():
                 raise OmniMorphExitError(
                     "Each image_refs[] entry must include non-empty image_uri.",
                     exit_code=EXIT_CONTRACT_OR_SPDX_VIOLATION,
+                )
+            safe_img_uri = _validate_morph_uri_or_path(
+                str(item["image_uri"]).strip(),
+                sandbox_roots,
+                field_name=f"image_refs[{idx}].image_uri",
+            )
+            safe_mask_uri: str | None = None
+            raw_mask_uri = item.get("foreground_mask_uri")
+            if raw_mask_uri is not None and str(raw_mask_uri).strip():
+                safe_mask_uri = _validate_morph_uri_or_path(
+                    str(raw_mask_uri).strip(),
+                    sandbox_roots,
+                    field_name=f"image_refs[{idx}].foreground_mask_uri",
                 )
             vh = str(item.get("view_hint") or "auto")
             if vh not in _VALID_VIEW_HINTS:
@@ -298,10 +462,10 @@ def execute_morph_http_request(
                 prov = "unknown"
             image_refs.append(
                 ImageReference(
-                    image_uri=str(item["image_uri"]).strip(),
+                    image_uri=safe_img_uri,
                     view_hint=cast(ViewHint, vh),
                     provenance=cast(SourceProvenance, prov),
-                    foreground_mask_uri=item.get("foreground_mask_uri"),
+                    foreground_mask_uri=safe_mask_uri,
                     trust_prior=float(item.get("trust_prior", 0.85)),
                 )
             )
@@ -325,40 +489,66 @@ def execute_morph_http_request(
         spec = MorphTargetSpec(
             task_id=task_id,
             category=category,
-            base_asset_uri=base_asset_uri,
+            base_asset_uri=safe_base_uri,
             image_refs=tuple(image_refs),
             text_constraint=text_constraint,
             commercial_only=bool(body.get("commercial_only", True)),
         )
 
-        work_dir = Path(tempfile.mkdtemp(prefix=f"omnimorph_http_{task_id}_")).resolve()
         out_glb_raw = body.get("output_glb")
         out_sheet_raw = body.get("output_contact_sheet")
         out_glb = (
-            Path(str(out_glb_raw)).resolve() if out_glb_raw else (work_dir / f"{task_id}_out.glb")
+            _resolve_safe_morph_path(
+                str(out_glb_raw), sandbox_roots, field_name="output_glb", must_exist=False
+            )
+            if out_glb_raw
+            else (work_dir / f"{safe_task_prefix}_out.glb")
         )
         out_sheet = (
-            Path(str(out_sheet_raw)).resolve()
+            _resolve_safe_morph_path(
+                str(out_sheet_raw),
+                sandbox_roots,
+                field_name="output_contact_sheet",
+                must_exist=False,
+            )
             if out_sheet_raw
-            else (work_dir / f"{task_id}_contact_sheet.png")
+            else (work_dir / f"{safe_task_prefix}_contact_sheet.png")
         )
 
+        # Validate outbound URLs BEFORE touching local disk / parsing assets (fail-fast SSRF guard)
+        explicit_cmd = default_forgekit_cmd
+        req_foundary_url = str(body.get("foundary_url") or "").strip()
+        if req_foundary_url:
+            try:
+                validate_safe_url(req_foundary_url, allow_loopback=False)
+            except Exception as exc:
+                raise OmniMorphExitError(
+                    f"ERR_SSRF_BLOCKED: unsafe foundary_url {req_foundary_url!r}: {exc}",
+                    exit_code=EXIT_CONTRACT_OR_SPDX_VIOLATION,
+                    agent_fix_hint="Configure trusted loopback Foundary URLs server-side only.",
+                ) from exc
+            foundary_url: str | None = req_foundary_url
+        else:
+            foundary_url = str(default_foundary_url or "").strip() or None
+
+        vlm_url = str(body.get("vlm_url") or "").strip() or None
+        if vlm_url:
+            try:
+                validate_safe_url(vlm_url, allow_loopback=False)
+            except Exception as exc:
+                raise OmniMorphExitError(
+                    f"ERR_SSRF_BLOCKED: unsafe vlm_url {vlm_url!r}: {exc}",
+                    exit_code=EXIT_CONTRACT_OR_SPDX_VIOLATION,
+                    agent_fix_hint="Provide a public HTTPS VLM endpoint or configure server-side.",
+                ) from exc
+
         # Real signal inspection on input .glb and photos
-        base_file = Path(base_asset_uri.removeprefix("file://"))
+        base_file = Path(safe_base_uri.removeprefix("file://"))
         mesh_signals = (
-            {base_asset_uri: inspect_glb_for_sanitizer(base_file)} if base_file.is_file() else None
+            {safe_base_uri: inspect_glb_for_sanitizer(base_file)} if base_file.is_file() else None
         )
         loaded_views = [load_photo_view(iref, target_size=160) for iref in image_refs]
         image_signals = inspect_photos_for_sanitizer(loaded_views) if loaded_views else None
-
-        cmd_override = body.get("forgekit_mcp_cmd")
-        explicit_cmd = (
-            shlex.split(str(cmd_override))
-            if isinstance(cmd_override, str) and cmd_override.strip()
-            else default_forgekit_cmd
-        )
-        foundary_url = str(body.get("foundary_url") or default_foundary_url or "").strip() or None
-        vlm_url = str(body.get("vlm_url") or "").strip() or None
         allow_preview = bool(body.get("allow_preview_tier2", default_allow_preview_tier2))
         max_iters = int(body.get("max_iterations", MAX_ITERATIONS_HARD_CAP))
         max_wall = float(body.get("max_wall_clock_sec", MAX_WALL_CLOCK_SEC_HARD_CAP))

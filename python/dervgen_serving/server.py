@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import hmac
 import importlib.metadata
 import json
 import logging
@@ -11,6 +12,7 @@ import sys
 import threading
 import time
 import urllib.error
+import urllib.parse
 import uuid
 from collections import OrderedDict
 from concurrent.futures import ThreadPoolExecutor
@@ -152,6 +154,7 @@ class ServingEngine:
         service_filter: str = "",
         allow_mock: bool = False,
         allow_synthetic_reference: bool = False,
+        strict_real_3d: bool | None = None,
         commercial_only: bool | None = None,
         allow_non_commercial: bool = False,
         max_workers: int = 2,
@@ -171,6 +174,10 @@ class ServingEngine:
             allow_synthetic_reference
             or os.environ.get("DERVGEN_SERVING_ALLOW_SYNTHETIC_REFERENCE", "") == "1"
         )
+        if strict_real_3d is None:
+            self.strict_real_3d = os.environ.get("DERVGEN_STRICT_REAL_3D", "1") == "1"
+        else:
+            self.strict_real_3d = bool(strict_real_3d)
         self.commercial_only = commercial_only
         self.allow_non_commercial = False if commercial_only is True else bool(allow_non_commercial)
         raw_adapters: dict[str, BaseServingAdapter] = (
@@ -182,6 +189,7 @@ class ServingEngine:
                 allow_mock=self.allow_mock,
                 allow_non_commercial=self.allow_non_commercial,
                 allow_synthetic_reference=self.allow_synthetic_reference,
+                strict_real_3d=self.strict_real_3d,
             )
         )
         self.adapters: dict[str, BaseServingAdapter] = _ValidatedAdapterRegistry(raw_adapters)
@@ -330,10 +338,20 @@ class ServingEngine:
         }
 
     def _build_effective_params(self, req: ServingRequest) -> dict[str, Any]:
-        """Build effective request params while ensuring server-level commercial_only cannot be weakened."""
+        """Build effective request params while locking server-authoritative security policies."""
         effective_params = dict(req.params)
         if req.fauna_archetype is not None and "fauna_archetype" not in effective_params:
             effective_params["fauna_archetype"] = req.fauna_archetype
+        # Server-authoritative mock & strict_real_3d policies cannot be weakened by HTTP clients.
+        if not self.allow_mock and effective_params.get("allow_mock") is True:
+            effective_params["allow_mock"] = False
+        if (
+            not self.allow_synthetic_reference
+            and effective_params.get("allow_synthetic_reference") is True
+        ):
+            effective_params["allow_synthetic_reference"] = False
+        if self.strict_real_3d and not self.allow_mock:
+            effective_params["strict_real_3d"] = True
         if self.commercial_only is True:
             # Server-level commercial firewall is strictly non-overridable by per-request params.
             effective_params["commercial_only"] = True
@@ -608,6 +626,37 @@ class ServingEngine:
         return int(HTTPStatus.OK), job.model_dump()
 
 
+_DEFAULT_CORS_ORIGINS: tuple[str, ...] = (
+    "http://127.0.0.1",
+    "http://localhost",
+    "app://dervgen",
+)
+
+
+def _resolve_cors_allowed_origins(
+    explicit: tuple[str, ...] | None = None,
+) -> tuple[str, ...]:
+    if explicit is not None:
+        return tuple(o.strip() for o in explicit if o.strip() and o.strip() != "*")
+    raw = os.environ.get("DERVGEN_SERVING_CORS_ORIGINS", "").strip()
+    if not raw:
+        return _DEFAULT_CORS_ORIGINS
+    return tuple(item.strip() for item in raw.split(",") if item.strip() and item.strip() != "*")
+
+
+def _is_cors_origin_allowed(origin: str, allowed_origins: tuple[str, ...]) -> bool:
+    cleaned = origin.strip()
+    if not cleaned or cleaned == "*" or cleaned == "null":
+        return False
+    if cleaned in allowed_origins:
+        return True
+    parsed = urllib.parse.urlparse(cleaned)
+    if not parsed.scheme or not parsed.hostname:
+        return False
+    base_origin = f"{parsed.scheme.lower()}://{parsed.hostname.lower()}"
+    return base_origin in allowed_origins and parsed.hostname.lower() in ("127.0.0.1", "localhost")
+
+
 class ServingHTTPServer(ThreadingHTTPServer):
     """Threaded HTTP server carrying a bound :class:`ServingEngine`."""
 
@@ -618,8 +667,19 @@ class ServingHTTPServer(ThreadingHTTPServer):
         self,
         server_address: tuple[str, int],
         engine: ServingEngine,
+        *,
+        auth_token: str | None = None,
+        cors_allowed_origins: tuple[str, ...] | None = None,
     ) -> None:
         self.engine = engine
+        self.auth_token: str = (
+            auth_token.strip()
+            if auth_token is not None
+            else os.environ.get("DERVGEN_SERVING_AUTH_TOKEN", "").strip()
+        )
+        self.cors_allowed_origins: tuple[str, ...] = _resolve_cors_allowed_origins(
+            cors_allowed_origins
+        )
         super().__init__(server_address, _ServingRequestHandler)
 
     def server_close(self) -> None:
@@ -637,16 +697,57 @@ class _ServingRequestHandler(BaseHTTPRequestHandler):
     def log_message(self, format: str, *args: Any) -> None:  # noqa: A002
         logger.debug(format, *args)
 
+    def _emit_cors_headers(self) -> bool:
+        """Emit explicit CORS headers only when the request Origin matches the allowlist."""
+        origin = self.headers.get("Origin", "").strip()
+        if not origin:
+            return True
+        if _is_cors_origin_allowed(origin, self.server.cors_allowed_origins):
+            self.send_header("Access-Control-Allow-Origin", origin)
+            self.send_header("Vary", "Origin")
+            self.send_header("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
+            self.send_header(
+                "Access-Control-Allow-Headers", "Content-Type, Authorization, Idempotency-Key"
+            )
+            return True
+        return False
+
+    def _require_bearer_auth(self) -> bool:
+        """Enforce server-configured Bearer token auth; returns True if authorized."""
+        expected = self.server.auth_token
+        if not expected:
+            return True
+        raw_auth = self.headers.get("Authorization", "").strip()
+        prefix = "Bearer "
+        if not raw_auth.startswith(prefix):
+            self._send_json(
+                int(HTTPStatus.UNAUTHORIZED),
+                {
+                    "status": "error",
+                    "error_code": "ERR_UNAUTHORIZED",
+                    "error_message": "Missing or invalid Bearer Authorization header.",
+                },
+            )
+            return False
+        provided = raw_auth[len(prefix) :].strip()
+        if not hmac.compare_digest(provided, expected):
+            self._send_json(
+                int(HTTPStatus.UNAUTHORIZED),
+                {
+                    "status": "error",
+                    "error_code": "ERR_UNAUTHORIZED",
+                    "error_message": "Invalid Bearer Authorization token.",
+                },
+            )
+            return False
+        return True
+
     def _send_json(self, status_code: int, body: dict[str, Any]) -> None:
         raw = json.dumps(body, default=str).encode("utf-8")
         self.send_response(status_code)
         self.send_header("Content-Type", "application/json; charset=utf-8")
         self.send_header("Content-Length", str(len(raw)))
-        self.send_header("Access-Control-Allow-Origin", "*")
-        self.send_header("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
-        self.send_header(
-            "Access-Control-Allow-Headers", "Content-Type, Authorization, Idempotency-Key"
-        )
+        self._emit_cors_headers()
         traceparent = self.headers.get("traceparent")
         if traceparent:
             self.send_header("traceparent", traceparent)
@@ -654,13 +755,20 @@ class _ServingRequestHandler(BaseHTTPRequestHandler):
         self.wfile.write(raw)
 
     def do_OPTIONS(self) -> None:
-        """Handle CORS preflight for browser/Electron clients (asset-forge / grand-studio)."""
+        """Handle CORS preflight for explicitly allowlisted browser/Electron clients."""
+        origin = self.headers.get("Origin", "").strip()
+        if origin and not _is_cors_origin_allowed(origin, self.server.cors_allowed_origins):
+            self._send_json(
+                int(HTTPStatus.FORBIDDEN),
+                {
+                    "status": "error",
+                    "error_code": "ERR_CORS_ORIGIN_FORBIDDEN",
+                    "error_message": f"Origin '{origin}' is not in the allowed CORS origin list.",
+                },
+            )
+            return
         self.send_response(int(HTTPStatus.NO_CONTENT))
-        self.send_header("Access-Control-Allow-Origin", "*")
-        self.send_header("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
-        self.send_header(
-            "Access-Control-Allow-Headers", "Content-Type, Authorization, Idempotency-Key"
-        )
+        self._emit_cors_headers()
         self.send_header("Content-Length", "0")
         self.end_headers()
 
@@ -703,6 +811,8 @@ class _ServingRequestHandler(BaseHTTPRequestHandler):
             return
         if path in ("/healthz", "/health"):
             self._send_json(int(HTTPStatus.OK), self.server.engine.health())
+            return
+        if not self._require_bearer_auth():
             return
         if path == "/v1/models":
             self._send_json(int(HTTPStatus.OK), self.server.engine.list_models())
@@ -823,6 +933,8 @@ class _ServingRequestHandler(BaseHTTPRequestHandler):
 
     def do_POST(self) -> None:
         """Handle ``POST /v1/{service}`` and ``POST /v1/{service}/jobs[?stream=ndjson]``."""
+        if not self._require_bearer_auth():
+            return
         path_only, _, query = self.path.partition("?")
         path = path_only.rstrip("/")
         if path == "/api/v1/morph/run":
@@ -836,7 +948,11 @@ class _ServingRequestHandler(BaseHTTPRequestHandler):
                 return
             from synapse.morph.http_service import execute_morph_http_request
 
-            code, resp = execute_morph_http_request(body)
+            code, resp = execute_morph_http_request(
+                body,
+                allowed_roots=(self.server.engine.cas_dir,),
+                allow_temp_root=self.server.engine.allow_mock,
+            )
             self._send_json(code, resp)
             return
         if path in (
@@ -889,11 +1005,14 @@ def create_http_server(
     cas_dir: Path | None = None,
     allow_mock: bool = False,
     allow_synthetic_reference: bool = False,
+    strict_real_3d: bool | None = None,
     commercial_only: bool | None = None,
     allow_non_commercial: bool = False,
     adapters: dict[str, BaseServingAdapter] | None = None,
     gpu_profile: str | None = None,
     embedding_service: CatalogEmbeddingService | None = None,
+    auth_token: str | None = None,
+    cors_allowed_origins: tuple[str, ...] | None = None,
 ) -> ServingHTTPServer:
     """Create a configured threaded HTTP serving instance."""
     engine = ServingEngine(
@@ -902,12 +1021,18 @@ def create_http_server(
         service_filter=service,
         allow_mock=allow_mock,
         allow_synthetic_reference=allow_synthetic_reference,
+        strict_real_3d=strict_real_3d,
         commercial_only=commercial_only,
         allow_non_commercial=allow_non_commercial,
         gpu_profile=gpu_profile,
         embedding_service=embedding_service,
     )
-    return ServingHTTPServer((host, port), engine)
+    return ServingHTTPServer(
+        (host, port),
+        engine,
+        auth_token=auth_token,
+        cors_allowed_origins=cors_allowed_origins,
+    )
 
 
 def _parse_args(argv: list[str] | None = None) -> argparse.Namespace:
