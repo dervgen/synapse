@@ -73,6 +73,54 @@ face-tex-bench-v2-weekly *args:
 face-tex-bench-v2-gnm *args:
     PYTHONPATH=python python3 scripts/run_face_tex_bench.py --version v2 --mode fast --recipes cpu_classical,cpu_gnm --gt-uv-space gnm_v3 --resolution 128 --render-size 128 --stage-recipes R0_raw_uv_bake,R5_cross_topo_glb --json {{args}}
 
+# Synapse-Bench 4-track fast PR gate (6 scenarios, 32px, 5 frames)
+synapse-bench-fast *args:
+    PYTHONPATH=python python3 scripts/run_4track_baseline.py --limit 6 --resolution 32 --num-frames 5 --json {{args}}
+
+# Synapse-Bench 4-track full 50-scenario CPU replay gate
+synapse-bench-replay *args:
+    PYTHONPATH=python python3 scripts/run_4track_baseline.py --resolution 64 --num-frames 5 --json {{args}}
+
+# Synapse-Bench Colab GPU weekly Wan 2.1 / multi-adapter smoke & baseline run
+synapse-bench-weekly *args:
+    PYTHONPATH=python python3 scripts/run_gpu_smoke.py --json {{args}}
+
+# DomainRecon multi-domain 3D reconstruction fast PR gate (hair/apparel/footwear/jewelry)
+domain-recon-bench-fast *args:
+    PYTHONPATH=python python3 -m synapse.cli --json bench recon-domain --domain all --mode fast {{args}}
+
+# DomainRecon multi-domain 3D reconstruction full CPU replay gate
+domain-recon-bench-replay *args:
+    PYTHONPATH=python python3 -m synapse.cli --json bench recon-domain --domain all --mode full {{args}}
+
+# DomainRecon multi-domain 3D reconstruction weekly full-suite run
+domain-recon-bench-weekly *args:
+    PYTHONPATH=python python3 -m synapse.cli --json bench recon-domain --domain all --mode full {{args}}
+
+# Jev-Eval-Bench blind 5-split / 6-dimension evaluation gate (RFC 0106)
+jev-eval-bench *args:
+    PYTHONPATH=python python3 scripts/run_jev_eval_bench.py --bundle benchmarks/jev_eval_bench/blind_eval_bundle_v1.json {{args}}
+
+# E2E-ReconRig-Bench Stage 1->5 end-to-end evaluation with Delta Attribution (PLAN-0141)
+recon-e2e-eval *args:
+    PYTHONPATH=python python3 scripts/evaluate_recon_e2e.py --json {{args}}
+
+# Couture-Bench fast PR gate (3 multi-part couture categories, G-CHS-01..06)
+couture-bench-fast *args:
+    PYTHONPATH=python python3 scripts/run_couture_bench.py --manifest benchmarks/couture_bench/manifest_v1.json --mode fast --commercial-only --json {{args}}
+
+# Couture-Bench full 7-category CPU replay gate (G-CHS-01..06)
+couture-bench-replay *args:
+    PYTHONPATH=python python3 scripts/run_couture_bench.py --manifest benchmarks/couture_bench/manifest_v1.json --mode replay --commercial-only --json {{args}}
+
+# OmniMorph-Forge 46-case benchmark suite (offline simulated contract mode)
+morph-bench-sim *args:
+    PYTHONPATH=python python3 -m synapse.cli --json morph --benchmark --simulate {{args}}
+
+# OmniMorph-Forge 46-case benchmark suite (live forgekit-mcp stdio mode; fail-closed Exit 30)
+morph-bench-live *args:
+    PYTHONPATH=python python3 -m synapse.cli --json morph --benchmark --live {{args}}
+
 # Import shared recipes (optional so standalone checkouts work without rules_dervgen_env)
 import? '../rules_dervgen_env/just/common.just'
 import? '../rules_dervgen_env/just/python.just'
