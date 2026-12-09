@@ -32,5 +32,7 @@
     "repair_bench_pass1_delta": 0.16
   },
   "execution_tier": "cpu_synthetic_paired_bridge",
-  "is_synthetic_fixture": true
+  "is_synthetic_fixture": true,
+  "provenance_tier": "Tier-S",
+  "provenance_mode": "synthetic_contract_probe"
 }

@@ -43,9 +43,11 @@ def _get_cached_lpips_net(net_name: str = "alex", *, verbose: bool = False) -> A
     """Return a cached ``lpips.LPIPS`` instance for *net_name*.
 
     Keyed by ``(net_name, id(torch_lpips.LPIPS))`` so production calls reuse
-    a single loaded model while monkeypatched test doubles remain isolated.
+    a single loaded model (moved to CUDA when available) while monkeypatched
+    test doubles remain isolated.
     """
     import lpips as torch_lpips  # type: ignore[import-not-found]
+    import torch  # type: ignore[import-not-found,unused-ignore]
 
     ctor = torch_lpips.LPIPS
     key = (net_name, id(ctor))
@@ -55,6 +57,9 @@ def _get_cached_lpips_net(net_name: str = "alex", *, verbose: bool = False) -> A
             cached = ctor(net=net_name, verbose=verbose)
             if hasattr(cached, "eval"):
                 cached.eval()
+            device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
+            if hasattr(cached, "to"):
+                cached = cached.to(device)
             _LPIPS_MODEL_CACHE[key] = cached
         return cached
 
@@ -401,7 +406,7 @@ def lpips(
         Perceptual distance in ``[0, 1]``.
     """
     if backend == "torch" or (
-        backend == "auto" and os.environ.get("SYNAPSE_USE_TORCH_LPIPS") == "1"
+        backend == "auto" and os.environ.get("SYNAPSE_USE_TORCH_LPIPS") != "0"
     ):
         try:
             import torch
@@ -411,9 +416,14 @@ def lpips(
             if p_f.ndim == 3:
                 p_f = p_f[np.newaxis, ...]
                 g_f = g_f[np.newaxis, ...]
+            device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
             # Transpose [N, H, W, 3] -> [N, 3, H, W]
-            t_p = torch.from_numpy(p_f.transpose(0, 3, 1, 2)).float() * 2.0 - 1.0
-            t_g = torch.from_numpy(g_f.transpose(0, 3, 1, 2)).float() * 2.0 - 1.0
+            t_p = torch.from_numpy(p_f.transpose(0, 3, 1, 2).copy()).float() * 2.0 - 1.0
+            t_g = torch.from_numpy(g_f.transpose(0, 3, 1, 2).copy()).float() * 2.0 - 1.0
+            if hasattr(t_p, "to"):
+                t_p = t_p.to(device)
+            if hasattr(t_g, "to"):
+                t_g = t_g.to(device)
             loss_fn = _get_cached_lpips_net("alex", verbose=False)
             with torch.no_grad():
                 dist = loss_fn(t_p, t_g).mean().item()
@@ -681,21 +691,52 @@ def flip_error(
     pred: np.ndarray,
     gt: np.ndarray,
     *,
+    mask: np.ndarray | None = None,
     use_native: bool = True,
 ) -> float:
     """Compute perceptual FLIP error in ``[0, 1]`` (``aether_metrics`` or NumPy fallback)."""
     p, g, _ = _to_float_images(pred, gt)
     if p.ndim == 4:
+        masks_seq: list[np.ndarray | None] = [
+            mask[i] if (mask is not None and np.asarray(mask).ndim >= 3) else mask
+            for i in range(p.shape[0])
+        ]
         return float(
-            np.mean([flip_error(p[i], g[i], use_native=use_native) for i in range(p.shape[0])])
+            np.mean(
+                [
+                    flip_error(p[i], g[i], mask=masks_seq[i], use_native=use_native)
+                    for i in range(p.shape[0])
+                ]
+            )
         )
 
+    mask_bool: np.ndarray | None = None
+    if mask is not None:
+        m_arr = np.asarray(mask)
+        if m_arr.ndim == 3 and m_arr.shape[-1] == 1:
+            m_arr = m_arr[..., 0]
+        mask_bool = m_arr > 0.5
+        if not np.any(mask_bool):
+            return 0.0
+
     if use_native:
-        native_val = native_compute_flip(p, g, detailed=False)
-        if isinstance(native_val, (int, float)):
-            return float(native_val)
+        if mask_bool is None:
+            native_val = native_compute_flip(p, g, detailed=False)
+            if isinstance(native_val, (int, float)):
+                return float(native_val)
+        else:
+            detailed = native_compute_flip(p, g, detailed=True)
+            if isinstance(detailed, dict):
+                err_map = detailed.get("error_map")
+                if err_map is not None:
+                    err_arr = np.asarray(err_map, dtype=np.float64)
+                    if err_arr.shape[:2] == mask_bool.shape[:2]:
+                        return float(np.clip(np.mean(err_arr[mask_bool]), 0.0, 1.0))
 
     diff = np.abs(p - g)
+    if mask_bool is not None:
+        m_exp = _expand_mask(mask_bool, diff.shape)
+        return float(np.clip(np.sqrt(np.mean(diff[m_exp] ** 2)), 0.0, 1.0))
     return float(np.clip(np.sqrt(np.mean(diff**2)), 0.0, 1.0))
 
 

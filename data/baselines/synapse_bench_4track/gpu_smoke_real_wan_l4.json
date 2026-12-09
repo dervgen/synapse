@@ -62,5 +62,7 @@
   ],
   "lora_train_loss": 1.9295872449874878,
   "peak_vram_gb": 17.6287,
-  "elapsed_sec": 84.8877
+  "elapsed_sec": 84.8877,
+  "provenance_tier": "Tier-S",
+  "provenance_mode": "gpu_smoke_synthetic_fgpp"
 }

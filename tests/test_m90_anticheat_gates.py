@@ -542,7 +542,7 @@ def test_neg_m90_04_leaderboard_never_promotes_mock_into_real_models() -> None:
     assert real_row.fvd_is_proxy is False
     assert real_row.coverage_ratio == pytest.approx(1.0)
 
-    # Case 5: Checked-in leaderboard.json conforms honestly to 4track.v2 (PR-EV10 sealed real GPU row)
+    # Case 5: Checked-in leaderboard.json conforms honestly to 4track.v2 & Tier-S until M94-06 Tier-G
     checked_in = json.loads(
         (_REPO_ROOT / "data" / "baselines" / "synapse_bench_4track" / "leaderboard.json").read_text(
             encoding="utf-8"
@@ -552,14 +552,18 @@ def test_neg_m90_04_leaderboard_never_promotes_mock_into_real_models() -> None:
     assert checked_in["coverage_ratio"] == pytest.approx(1.0)
     assert checked_in["missing_metrics"] == []
     assert checked_in["incomplete"] is False
-    assert len(checked_in["real_models"]) >= 1
+    assert checked_in["provenance_tier"] in {"Tier-S", "Tier-C", "Tier-G"}
     real_names = {r["model_name"] for r in checked_in["real_models"]}
     mock_names = {r["model_name"] for r in checked_in["mock_references"]}
     assert "mock_clean" not in real_names
     assert "mock_clean" in mock_names
     assert all(r["is_mock"] is False for r in checked_in["real_models"])
-    assert checked_in["real_overall_winner"] in real_names
-    assert checked_in["overall_winner"] == checked_in["real_overall_winner"]
+    if checked_in["provenance_tier"] == "Tier-G":
+        assert checked_in["real_overall_winner"] in real_names
+        assert checked_in["overall_winner"] == checked_in["real_overall_winner"]
+    else:
+        assert checked_in["real_overall_winner"] is None
+        assert checked_in["overall_winner"] is None
     assert checked_in["mock_reference_winner"] == "mock_clean"
 
 

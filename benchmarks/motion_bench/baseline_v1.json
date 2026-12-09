@@ -73,6 +73,10 @@
       "tier_e_complex": 93.75
     },
     "execution_tier": "cpu_analytic_replay",
-    "is_synthetic_fixture": false
-  }
+    "is_synthetic_fixture": false,
+    "provenance_tier": "Tier-C",
+    "provenance_mode": "cpu_analytic_replay"
+  },
+  "provenance_tier": "Tier-C",
+  "provenance_mode": "cpu_analytic_replay_and_single_clip_t4"
 }

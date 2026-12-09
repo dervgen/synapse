@@ -132,6 +132,10 @@
     "is_synthetic_fixture": true,
     "hardware": "cpu (deterministic UV ablation replay on Colab host)",
     "is_mock": false,
-    "source_provenance": "gentex_bench_r6_uv128_cpu_ablation_replay"
-  }
+    "source_provenance": "gentex_bench_r6_uv128_cpu_ablation_replay",
+    "provenance_tier": "Tier-S",
+    "provenance_mode": "synthetic_contract_probe"
+  },
+  "provenance_tier": "Tier-C",
+  "provenance_mode": "cpu_real_weights_and_synthetic_r6"
 }

@@ -223,7 +223,7 @@ def _compute_perceptual_and_fvd_metrics(
 ) -> None:
     """Compute DINOv2, LPIPS-VGG (with proxy metadata), and FVD on matched RGB sequences."""
     from synapse.metrics.perceptual import dino_cosine_sim_with_meta, lpips_vgg_with_meta
-    from synapse.metrics.temporal import compute_fvd_from_videos
+    from synapse.metrics.temporal import MIN_NEURAL_FVD_FRAMES, compute_fvd_from_videos
 
     dino_res = dino_cosine_sim_with_meta(
         gen_arr,
@@ -250,8 +250,16 @@ def _compute_perceptual_and_fvd_metrics(
                 gen_clips,
                 strict_neural_features=strict_neural_features,
             )
+            insufficient_clip_len = (
+                int(gen_arr.shape[0]) < MIN_NEURAL_FVD_FRAMES
+                or int(gt_arr.shape[0]) < MIN_NEURAL_FVD_FRAMES
+                or any(int(c.shape[0]) < MIN_NEURAL_FVD_FRAMES for c in real_clips)
+                or any(int(c.shape[0]) < MIN_NEURAL_FVD_FRAMES for c in gen_clips)
+            )
             metrics["fvd"] = float(fvd_res.value)
-            metrics["fvd_is_proxy"] = 1.0 if fvd_res.is_proxy_metric else 0.0
+            metrics["fvd_is_proxy"] = (
+                1.0 if (fvd_res.is_proxy_metric or insufficient_clip_len) else 0.0
+            )
 
 
 def _compute_bundle_style_metrics(

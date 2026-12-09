@@ -65,15 +65,15 @@ def _run_script(script_rel: str, args: list[str]) -> subprocess.CompletedProcess
     )
 
 
-def _create_complete_float32_bundle(tmp_path: Path) -> Path:
-    """Create a complete 5-frame float32 [0, 1] bundle satisfying all 18 track_b_video metrics."""
-    bundle = tmp_path / "float32_complete_bundle"
+def _create_complete_float32_bundle(tmp_path: Path, *, n_frames: int = 5) -> Path:
+    """Create a complete float32 [0, 1] bundle satisfying all 18 track_b_video metrics."""
+    bundle = tmp_path / f"float32_complete_bundle_{n_frames}f"
     frames_dir = bundle / "frames"
     fgpp_dir = bundle / "fgpp"
     frames_dir.mkdir(parents=True)
     fgpp_dir.mkdir(parents=True)
 
-    h, w, n_frames = 16, 16, 5
+    h, w = 16, 16
     rng = np.random.default_rng(9006)
     mask = np.zeros((h, w), dtype=np.uint32)
     mask[2 : h - 2, 2 : w - 2] = 1
@@ -187,18 +187,46 @@ def test_evaluate_bundle_float32_full_coverage_and_passes_strict(tmp_path: Path)
     assert "lpips_vgg_is_proxy" in res_cpu
     assert "fvd_is_proxy" in res_cpu
 
-    # With real (non-proxy) FVD backbone, default strict_coverage=True passes cleanly
+    # Short (<16f) bundle MUST stay fvd_is_proxy=1.0 even if compute_fvd_from_videos returns non-proxy
     with mock.patch(
         "synapse.metrics.temporal.compute_fvd_from_videos",
         return_value=FVDResult(value=0.0, is_proxy_metric=False, feature_backbone="r3d_18"),
     ):
-        res_pass = evaluate_bundle(bundle, profile="track_b_video")
+        res_short = evaluate_bundle(bundle, profile="track_b_video")
+    assert res_short["fvd_is_proxy"] == 1.0
+    assert res_short["passed"] is False
+
+    # With >= 17f video and real (non-proxy) DINOv2, LPIPS-VGG, and R3D-18 FVD, strict gate passes
+    from synapse.metrics.perceptual import PerceptualMetricResult
+
+    long_bundle = _create_complete_float32_bundle(tmp_path, n_frames=17)
+    with (
+        mock.patch(
+            "synapse.metrics.temporal.compute_fvd_from_videos",
+            return_value=FVDResult(value=0.0, is_proxy_metric=False, feature_backbone="r3d_18"),
+        ),
+        mock.patch(
+            "synapse.metrics.perceptual.dino_cosine_sim_with_meta",
+            return_value=PerceptualMetricResult(
+                value=1.0, is_proxy_metric=False, backend_used="facebook/dinov2-small"
+            ),
+        ),
+        mock.patch(
+            "synapse.metrics.perceptual.lpips_vgg_with_meta",
+            return_value=PerceptualMetricResult(
+                value=0.0, is_proxy_metric=False, backend_used="lpips_vgg16"
+            ),
+        ),
+    ):
+        res_pass = evaluate_bundle(long_bundle, profile="track_b_video")
 
     assert res_pass["coverage_ratio"] == pytest.approx(1.0)
     assert res_pass["missing_required_metrics"] == []
     assert res_pass["silhouette_iou"] == pytest.approx(1.0, abs=1e-6)
     assert res_pass["light_dir_error_deg"] == pytest.approx(0.0, abs=1e-4)
     assert res_pass["fvd_is_proxy"] == 0.0
+    assert res_pass["dino_is_proxy"] == 0.0
+    assert res_pass["lpips_vgg_is_proxy"] == 0.0
     assert res_pass["gate_passed"] == 1.0
     assert res_pass["passed"] is True
 

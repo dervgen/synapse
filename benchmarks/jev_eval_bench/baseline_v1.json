@@ -22,5 +22,7 @@
     "repair_bench_pass1_delta": 0.16
   },
   "source_provenance": "jev_eval_bench_blind_bundle_v1_offline_calibrated",
-  "execution_tier": "offline_calibrated_bundle"
+  "execution_tier": "offline_calibrated_bundle",
+  "provenance_tier": "Tier-S",
+  "provenance_mode": "synthetic_contract_probe"
 }

@@ -13,7 +13,7 @@
     "replay:post_meshopt_game": {
       "sim3_chamfer_mm": 9.5,
       "f_score_1pct": 0.78,
-      "novel_silhouette_iou": 0.90,
+      "novel_silhouette_iou": 0.9,
       "is_manifold": 1.0,
       "composite_score": 76.0
     }
@@ -22,9 +22,11 @@
     "replay:raw_baseline": {
       "sim3_chamfer_mm": 6.5,
       "f_score_1pct": 0.82,
-      "novel_silhouette_iou": 0.90,
+      "novel_silhouette_iou": 0.9,
       "is_manifold": 1.0,
       "composite_score": 78.0
     }
-  }
+  },
+  "provenance_tier": "Tier-S",
+  "provenance_mode": "synthetic_contract_probe"
 }

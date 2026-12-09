@@ -98,5 +98,7 @@
   "is_mock": false,
   "source_provenance": "couture_e2e_replay_cpu_proxy",
   "execution_tier": "cpu_deterministic_fixture",
-  "is_synthetic_fixture": true
+  "is_synthetic_fixture": true,
+  "provenance_tier": "Tier-S",
+  "provenance_mode": "synthetic_contract_probe"
 }

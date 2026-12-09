@@ -13,6 +13,7 @@ See: https://github.com/sautille-stroke/synapse/issues/34
 
 from __future__ import annotations
 
+import threading
 from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any, Literal
@@ -21,7 +22,12 @@ import numpy as np
 
 from synapse.bridge.aether_bridge import get_aether_metrics
 
+MIN_NEURAL_FVD_FRAMES: int = 16
+_R3D18_CACHE_LOCK = threading.Lock()
+_R3D18_MODEL_CACHE: dict[tuple[Any, int], tuple[Any, Any]] = {}
+
 __all__ = [
+    "MIN_NEURAL_FVD_FRAMES",
     "FVDResult",
     "compute_fvd_from_videos",
     "flicker_score",
@@ -230,20 +236,34 @@ def temporal_warp_error(
     Returns:
         Mean error across all frame pairs (scalar float).
     """
+    if metric not in ("l1", "rmse"):
+        raise ValueError(f"Unsupported warp error metric {metric!r}; expected 'l1' or 'rmse'.")
+
     raw_frames = np.asarray(frames)
     if raw_frames.dtype == np.uint8:
         frames_f = raw_frames.astype(np.float32) / 255.0
     else:
         frames_f = raw_frames.astype(np.float32)
 
-    if _ensure_native_probed() and callable(_native_temporal_warp_error) and metric == "rmse":
-        return float(
-            _native_temporal_warp_error(
-                frames_f,
-                motion_vectors,
-                occlusion_masks,
+    if _ensure_native_probed() and callable(_native_temporal_warp_error):
+        try:
+            return float(
+                _native_temporal_warp_error(
+                    frames_f,
+                    motion_vectors,
+                    occlusion_masks,
+                    metric=metric,
+                )
             )
-        )
+        except TypeError:
+            if metric == "rmse":
+                return float(
+                    _native_temporal_warp_error(
+                        frames_f,
+                        motion_vectors,
+                        occlusion_masks,
+                    )
+                )
     return _fallback_temporal_warp_error(
         frames_f,
         motion_vectors,
@@ -453,6 +473,15 @@ def compute_fvd_from_videos(
         )
 
     fvd_value = fvd_feature_distance(feats_real, feats_gen)
+
+    # Guard against claiming non-proxy R3D-18 FVD on temporally degenerate (<16f) clips
+    if not is_proxy and feature_backbone == "r3d_18":
+        real_lens = [int(np.asarray(v).shape[0]) for v in real_videos]
+        gen_lens = [int(np.asarray(v).shape[0]) for v in gen_videos]
+        if any(n < MIN_NEURAL_FVD_FRAMES for n in (*real_lens, *gen_lens)):
+            is_proxy = True
+            feature_backbone = "r3d_18_short_clip_proxy"
+
     return FVDResult(
         value=fvd_value,
         is_proxy_metric=is_proxy,
@@ -464,7 +493,7 @@ def _build_r3d18_extractor(
     weights: Any = "DEFAULT",
     model: Any = None,
 ) -> Any:
-    """Build a pretrained R3D-18 penultimate-layer feature extractor.
+    """Build a cached pretrained R3D-18 penultimate-layer feature extractor (CUDA when available).
 
     Returns:
         A callable that takes ``[N, T, H, W, 3]`` numpy video batch and
@@ -482,24 +511,37 @@ def _build_r3d18_extractor(
             agent_fix_hint="pip install torch",
         ) from exc
 
+    device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
+
     if model is None:
         try:
             import torchvision.models.video as video_models
 
-            model = video_models.r3d_18(weights=weights)
+            ctor = video_models.r3d_18
+            cache_key = (weights, id(ctor))
+            with _R3D18_CACHE_LOCK:
+                cached = _R3D18_MODEL_CACHE.get(cache_key)
+                if cached is not None:
+                    model, device = cached
+                else:
+                    loaded = ctor(weights=weights)
+                    if hasattr(loaded, "fc") and not isinstance(loaded.fc, torch.nn.Identity):
+                        loaded.fc = torch.nn.Identity()
+                    loaded.eval()
+                    loaded = loaded.to(device)
+                    _R3D18_MODEL_CACHE[cache_key] = (loaded, device)
+                    model = loaded
         except (ImportError, OSError, Exception) as exc:
             torch_home = os.environ.get("TORCH_HOME", "~/.cache/torch")
             raise BackendUnavailableError(
                 f"Failed to load R3D-18 video model/weights (TORCH_HOME={torch_home}): {exc}",
                 agent_fix_hint="Install torchvision and ensure weights are cached or internet is available",
             ) from exc
-
-    if hasattr(model, "fc") and not isinstance(model.fc, torch.nn.Identity):
-        model.fc = torch.nn.Identity()
-    model.eval()
-
-    device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
-    model = model.to(device)
+    else:
+        if hasattr(model, "fc") and not isinstance(model.fc, torch.nn.Identity):
+            model.fc = torch.nn.Identity()
+        model.eval()
+        model = model.to(device)
 
     # Normalization parameters on [3, 1, 1, 1] channel axis
     mean = (

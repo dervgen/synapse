@@ -468,7 +468,36 @@ def _load_supplement_track_metrics(
                         and not isinstance(val, bool)
                         and np.isfinite(val)
                     ):
-                        extracted[m_key] = round(float(val) / 10.0, 6)
+                        ref_bone_mm: float | None = None
+                        for ref_map in (cmap, *candidate_maps):
+                            for len_key in (
+                                "mean_bone_length_mm",
+                                "reference_bone_length_mm",
+                                "bone_length_mm",
+                            ):
+                                cand = ref_map.get(len_key)
+                                if (
+                                    isinstance(cand, (int, float))
+                                    and not isinstance(cand, bool)
+                                    and np.isfinite(cand)
+                                    and float(cand) > 0.0
+                                ):
+                                    ref_bone_mm = float(cand)
+                                    break
+                            if ref_bone_mm is not None:
+                                break
+                            cand_m = ref_map.get("mean_bone_length_m")
+                            if (
+                                isinstance(cand_m, (int, float))
+                                and not isinstance(cand_m, bool)
+                                and np.isfinite(cand_m)
+                                and float(cand_m) > 0.0
+                            ):
+                                ref_bone_mm = float(cand_m) * 1000.0
+                                break
+                        # Anatomically realistic adult humanoid mean bone segment length (~280 mm)
+                        denom_mm = ref_bone_mm if ref_bone_mm is not None else 280.0
+                        extracted[m_key] = round((float(val) / denom_mm) * 100.0, 6)
                         break
 
         if not extracted:
@@ -613,9 +642,22 @@ def generate_four_track_baseline(
         dino_is_proxy = _extract_proxy_flag(reports, "dino_is_proxy")
         lpips_vgg_is_proxy = _extract_proxy_flag(reports, "lpips_vgg_is_proxy")
 
+        is_real_gpu_tier = (
+            (not spec.is_mock)
+            and hardware.lower().startswith("cuda")
+            and fvd_is_proxy is False
+            and dino_is_proxy is False
+            and lpips_vgg_is_proxy is False
+            and gate_pass_rate > 0.0
+        )
+        run_provenance_tier = (
+            "Tier-S" if spec.is_mock else ("Tier-G" if is_real_gpu_tier else "Tier-C")
+        )
+
         payload: dict[str, Any] = {
             "adapter_id": spec.label,
             "is_mock": spec.is_mock,
+            "provenance_tier": run_provenance_tier,
             "git_sha": git_sha,
             "timestamp_utc": timestamp_utc,
             "hardware": hardware,
@@ -671,7 +713,7 @@ def generate_four_track_baseline(
             payload["metrics"] = extra_metrics
 
         run_path = out_dir / f"{spec.label}.json"
-        run_path.write_text(json.dumps(payload, indent=2), encoding="utf-8")
+        run_path.write_text(json.dumps(payload, indent=2, allow_nan=False), encoding="utf-8")
         run_files.append(run_path)
         run_labels.append(spec.label)
         run_payloads[spec.label] = payload
@@ -703,6 +745,11 @@ def generate_four_track_baseline(
     all_mock = all(s.is_mock for s in resolved_specs)
 
     comp_dict = comparison.to_dict()
+    comp_dict["provenance_tier"] = (
+        "Tier-G"
+        if comparison.real_overall_winner is not None
+        else ("Tier-S" if all_mock else "Tier-C")
+    )
     comp_dict["scenario_count"] = scenario_count
     comp_dict["num_frames"] = int(num_frames)
     comp_dict["git_sha"] = git_sha
@@ -720,7 +767,7 @@ def generate_four_track_baseline(
 
     leaderboard_json = out_dir / "leaderboard.json"
     leaderboard_html = out_dir / "leaderboard.html"
-    leaderboard_json.write_text(json.dumps(comp_dict, indent=2), encoding="utf-8")
+    leaderboard_json.write_text(json.dumps(comp_dict, indent=2, allow_nan=False), encoding="utf-8")
     render_comparison_html(comparison, output_path=leaderboard_html)
 
     primary_label = "mock_clean" if "mock_clean" in gate_summary else run_labels[0]

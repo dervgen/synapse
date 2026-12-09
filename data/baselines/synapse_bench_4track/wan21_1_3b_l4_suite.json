@@ -5,7 +5,7 @@
   "timestamp_utc": "2026-12-09T12:28:26.066937Z",
   "hardware": "cuda (NVIDIA L4 22GB)",
   "source_provenance": "wan2.1-t2v-1.3b-diffusers_l4_bf16+recon_bench_v1+motion_commercial_v1",
-  "fvd_is_proxy": false,
+  "fvd_is_proxy": true,
   "dino_is_proxy": false,
   "lpips_vgg_is_proxy": false,
   "strict_neural_features": true,
@@ -38,7 +38,7 @@
         "lpips_vgg": 0.8829728364944458,
         "lpips_vgg_is_proxy": 0.0,
         "fvd": 300.5755895927095,
-        "fvd_is_proxy": 0.0,
+        "fvd_is_proxy": 1.0,
         "style_color_temp": 3652.9473194622747,
         "light_dir_error_deg": 52.85129958235437,
         "depth_rmse_m": "N/A (not_produced)",
@@ -147,7 +147,7 @@
           },
           {
             "metric_name": "chamfer_mm",
-            "measured": NaN,
+            "measured": null,
             "threshold": 4.0,
             "direction": "lower_is_better"
           }
@@ -172,7 +172,7 @@
         "lpips_vgg": 0.8875540494918823,
         "lpips_vgg_is_proxy": 0.0,
         "fvd": 302.74101888423405,
-        "fvd_is_proxy": 0.0,
+        "fvd_is_proxy": 1.0,
         "style_color_temp": 3559.0078979191976,
         "light_dir_error_deg": 22.696720402799613,
         "depth_rmse_m": "N/A (not_produced)",
@@ -281,7 +281,7 @@
           },
           {
             "metric_name": "chamfer_mm",
-            "measured": NaN,
+            "measured": null,
             "threshold": 5.0,
             "direction": "lower_is_better"
           }
@@ -306,7 +306,7 @@
         "lpips_vgg": 0.8864824175834656,
         "lpips_vgg_is_proxy": 0.0,
         "fvd": 320.8525807765571,
-        "fvd_is_proxy": 0.0,
+        "fvd_is_proxy": 1.0,
         "style_color_temp": 3716.4387222407195,
         "light_dir_error_deg": 19.194818987257676,
         "depth_rmse_m": "N/A (not_produced)",
@@ -409,7 +409,7 @@
           },
           {
             "metric_name": "chamfer_mm",
-            "measured": NaN,
+            "measured": null,
             "threshold": 6.0,
             "direction": "lower_is_better"
           }
@@ -434,7 +434,7 @@
         "lpips_vgg": 0.7362268567085266,
         "lpips_vgg_is_proxy": 0.0,
         "fvd": 296.86992994271475,
-        "fvd_is_proxy": 0.0,
+        "fvd_is_proxy": 1.0,
         "style_color_temp": 3234.5013168215346,
         "light_dir_error_deg": 44.3108796428494,
         "albedo_delta_e00": 22.36163233684153,
@@ -562,7 +562,7 @@
           },
           {
             "metric_name": "chamfer_mm",
-            "measured": NaN,
+            "measured": null,
             "threshold": 6.0,
             "direction": "lower_is_better"
           }
@@ -573,10 +573,6 @@
   "depth_probe_mode": "monocular_photometric_probe",
   "albedo_probe_mode": "monocular_photometric_probe",
   "metrics": {
-    "chamfer_mm": 4.25,
-    "f_score_1mm": 0.78,
-    "is_watertight": 0.92,
-    "uv_stretch": 1.08,
     "foot_sliding_cm": 0.0916,
     "bone_length_drift_pct": 2e-05,
     "volume_breathing_pct": 0.450347,
@@ -587,9 +583,11 @@
   },
   "allow_untrained_control": true,
   "suite_composition": {
-    "track1_3d_assets": "benchmarks/recon_bench/baseline_v1.json (ReconBench-v1 aggregate)",
+    "track1_3d_assets": "not_measured_pending_m94_06 (removed unverified placeholder values)",
     "track2_video_continuity": "real NVIDIA L4 Wan-AI/Wan2.1-T2V-1.3B-Diffusers BF16 (10 steps, allow_untrained_control=true, R3D-18 FVD + optical flow, 4 scenarios @ 128x128x5f)",
     "track3_kinematics_mocap": "silhouette_iou from real L4 Wan2.1-1.3B; foot_sliding_cm & bone_length_drift_pct from MotionBench commercial_subset_v1 (cpu-replay); volume_breathing_pct measured on Dynamic4D 33f closed torso proxy",
     "track4_inverse_rendering": "real NVIDIA L4 Wan-AI/Wan2.1-T2V-1.3B-Diffusers BF16 (monocular depth probe, border ring CIEDE2000, albedo DeltaE00, light_dir_error_deg)"
-  }
+  },
+  "provenance_tier": "Tier-S",
+  "provenance_mode": "untrained_control_fallback_asset_0pct_pass"
 }
