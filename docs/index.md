@@ -60,6 +60,7 @@ last_revised: "2026-12-09"
 | [archive/README.md](archive/README.md) | Index | active | synapse, archive, index |
 | [archive/REVIEW_3D_EVAL_DELIVERY.md](archive/REVIEW_3D_EVAL_DELIVERY.md) | Review | deprecated | synapse |
 | [DESIGN_3D_INSPECTION_AND_REFINEMENT.md](DESIGN_3D_INSPECTION_AND_REFINEMENT.md) | Design | active | synapse, design, inspect, geometry |
+| [DESIGN_3D_MODELING_PIPELINE_PANORAMA.md](DESIGN_3D_MODELING_PIPELINE_PANORAMA.md) | Design | active | synapse, design, 3d_modeling, pipeline, panorama, static, dynamic, precision, pbr, evaluation |
 | [DESIGN_3D_MODEL_ENHANCEMENT_AND_DATA_SPEC.md](DESIGN_3D_MODEL_ENHANCEMENT_AND_DATA_SPEC.md) | Design | active | synapse, design, metrics, dataset |
 | [DESIGN_DATA_INSPECTOR.md](DESIGN_DATA_INSPECTOR.md) | Design | active | synapse, design, data-inspector, shm |
 | [DESIGN_DOMAIN_AWARE_3D_RECONSTRUCTION_PIPELINE.md](DESIGN_DOMAIN_AWARE_3D_RECONSTRUCTION_PIPELINE.md) | Design | active | synapse, design, 3d_reconstruction, domain_pack, hair_groom, apparel, footwear, jewelry, recon_bench, evaluation, rsi_flywheel, openpbr |
@@ -104,4 +105,4 @@ last_revised: "2026-12-09"
 | [SYN-RFC-0075-HY-MOTION-TEXT-TO-MOTION-AND-BENCH.md](SYN-RFC-0075-HY-MOTION-TEXT-TO-MOTION-AND-BENCH.md) | RFC | active | synapse, rfc, hy_motion, motion_generation, text_to_motion, smplh, smpl22, kinematics, ssae, license, benchmark |
 | [WIRE_CONTRACTS.md](WIRE_CONTRACTS.md) | Standard | active | synapse, wire-contract, fgpp |
 
-> 本索引共收录 91 篇文档，与仓库内文件列表及 OKF frontmatter 一致。
+> 本索引共收录 92 篇文档，与仓库内文件列表及 OKF frontmatter 一致。
