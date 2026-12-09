@@ -17,7 +17,12 @@
         "symmetry_mode": "mirror_pair_x",
         "heel_height_m": 0.108,
         "min_parts": 3
-      }
+      },
+      "drive_root": "gdrive:dervgen/data/benchmarks/domain_recon_v1/footwear",
+      "gt_asset_relpath": "footwear/gt/F01_crystal_stiletto_108mm.obj",
+      "views_dir_relpath": "footwear/views/F01_crystal_stiletto_108mm",
+      "asset_sha256": "8fcbbfb3cb8386f9d385637918fec726d7868e2025a7e6ba9f72fc00123ca8ca",
+      "commercial_allowed": true
     },
     {
       "schema": "dervgen.asset_recon_spec.v1",
@@ -30,9 +35,14 @@
       "spdx_license": "CC0-1.0",
       "domain_params": {
         "symmetry_mode": "mirror_pair_x",
-        "heel_height_m": 0.10,
+        "heel_height_m": 0.1,
         "min_parts": 3
-      }
+      },
+      "drive_root": "gdrive:dervgen/data/benchmarks/domain_recon_v1/footwear",
+      "gt_asset_relpath": "footwear/gt/F02_patent_redsole_stiletto.obj",
+      "views_dir_relpath": "footwear/views/F02_patent_redsole_stiletto",
+      "asset_sha256": "2ce9eba1bd7e36a5a5e52ce064647f04d69d47f6494b06e914bc49433009c4d1",
+      "commercial_allowed": true
     },
     {
       "schema": "dervgen.asset_recon_spec.v1",
@@ -47,7 +57,12 @@
         "symmetry_mode": "mirror_pair_x",
         "heel_height_m": 0.085,
         "min_parts": 3
-      }
+      },
+      "drive_root": "gdrive:dervgen/data/benchmarks/domain_recon_v1/footwear",
+      "gt_asset_relpath": "footwear/gt/F03_knee_leather_boot.obj",
+      "views_dir_relpath": "footwear/views/F03_knee_leather_boot",
+      "asset_sha256": "478a92013b6300261e3874d681f11f14894e6bfc2e92ab2c9a6a0d0a0fbbd03d",
+      "commercial_allowed": true
     },
     {
       "schema": "dervgen.asset_recon_spec.v1",
@@ -62,7 +77,12 @@
         "symmetry_mode": "mirror_pair_x",
         "heel_height_m": 0.025,
         "min_parts": 2
-      }
+      },
+      "drive_root": "gdrive:dervgen/data/benchmarks/domain_recon_v1/footwear",
+      "gt_asset_relpath": "footwear/gt/F04_lowtop_leather_sneaker.obj",
+      "views_dir_relpath": "footwear/views/F04_lowtop_leather_sneaker",
+      "asset_sha256": "f38bdd3cb1ccda4f8f8282cd4ab169805f528564c3865eb08711d85fbb92a20c",
+      "commercial_allowed": true
     },
     {
       "schema": "dervgen.asset_recon_spec.v1",
@@ -77,7 +97,12 @@
         "symmetry_mode": "mirror_pair_x",
         "heel_height_m": 0.02,
         "min_parts": 2
-      }
+      },
+      "drive_root": "gdrive:dervgen/data/benchmarks/domain_recon_v1/footwear",
+      "gt_asset_relpath": "footwear/gt/F05_calfskin_penny_loafer.obj",
+      "views_dir_relpath": "footwear/views/F05_calfskin_penny_loafer",
+      "asset_sha256": "96edd9fb0c120da544a8669e3834dc20c974a011d0ef8abbb66b19f19959cd8d",
+      "commercial_allowed": true
     },
     {
       "schema": "dervgen.asset_recon_spec.v1",
@@ -92,7 +117,12 @@
         "symmetry_mode": "mirror_pair_x",
         "heel_height_m": 0.095,
         "min_parts": 3
-      }
+      },
+      "drive_root": "gdrive:dervgen/data/benchmarks/domain_recon_v1/footwear",
+      "gt_asset_relpath": "footwear/gt/F06_strappy_metallic_sandal.obj",
+      "views_dir_relpath": "footwear/views/F06_strappy_metallic_sandal",
+      "asset_sha256": "55f330f6f60ea3a6e460e92d746bc014d3db22308b9ba92d4b1b52114a44db2d",
+      "commercial_allowed": true
     },
     {
       "schema": "dervgen.asset_recon_spec.v1",
@@ -107,7 +137,12 @@
         "symmetry_mode": "mirror_pair_x",
         "heel_height_m": 0.04,
         "min_parts": 3
-      }
+      },
+      "drive_root": "gdrive:dervgen/data/benchmarks/domain_recon_v1/footwear",
+      "gt_asset_relpath": "footwear/gt/F07_combat_lace_boot.obj",
+      "views_dir_relpath": "footwear/views/F07_combat_lace_boot",
+      "asset_sha256": "c00ec1494b3b759bfe09b8c7283602ea6946105da1ef94ee0d1a4f936d910568",
+      "commercial_allowed": true
     },
     {
       "schema": "dervgen.asset_recon_spec.v1",
@@ -122,7 +157,13 @@
         "symmetry_mode": "mirror_pair_x",
         "heel_height_m": 0.008,
         "min_parts": 2
-      }
+      },
+      "drive_root": "gdrive:dervgen/data/benchmarks/domain_recon_v1/footwear",
+      "gt_asset_relpath": "footwear/gt/F08_satin_ballet_flat.obj",
+      "views_dir_relpath": "footwear/views/F08_satin_ballet_flat",
+      "asset_sha256": "84210a0a924092395ba1658df1b334589c3e6b72dca14a83304bbb4d7b50c9d0",
+      "commercial_allowed": true
     }
-  ]
+  ],
+  "drive_root": "gdrive:dervgen/data/benchmarks/domain_recon_v1/footwear"
 }

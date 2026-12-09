@@ -13,7 +13,15 @@
       "topology_policy": "open_surface_allowed",
       "wearable_slot": "upper_body",
       "spdx_license": "CC0-1.0",
-      "domain_params": { "min_open_boundary_loops": 2, "max_penetration_mm": 1.0 }
+      "domain_params": {
+        "min_open_boundary_loops": 2,
+        "max_penetration_mm": 1.0
+      },
+      "drive_root": "gdrive:dervgen/data/benchmarks/domain_recon_v1/apparel",
+      "gt_asset_relpath": "apparel/gt/A01_basic_crewneck_tee.obj",
+      "views_dir_relpath": "apparel/views/A01_basic_crewneck_tee",
+      "asset_sha256": "433efc5c72b704fd9aad3e6225850652ab930209a9df317a9361b0a094fa0347",
+      "commercial_allowed": true
     },
     {
       "schema": "dervgen.asset_recon_spec.v1",
@@ -24,7 +32,15 @@
       "topology_policy": "open_surface_allowed",
       "wearable_slot": "full_dress",
       "spdx_license": "CC0-1.0",
-      "domain_params": { "min_open_boundary_loops": 2, "max_penetration_mm": 1.0 }
+      "domain_params": {
+        "min_open_boundary_loops": 2,
+        "max_penetration_mm": 1.0
+      },
+      "drive_root": "gdrive:dervgen/data/benchmarks/domain_recon_v1/apparel",
+      "gt_asset_relpath": "apparel/gt/A02_silk_evening_gown.obj",
+      "views_dir_relpath": "apparel/views/A02_silk_evening_gown",
+      "asset_sha256": "38ef51bc4085ae24426b65c0e609457ca42f2686c73be6339a1cad0832b85748",
+      "commercial_allowed": true
     },
     {
       "schema": "dervgen.asset_recon_spec.v1",
@@ -39,7 +55,12 @@
         "min_open_boundary_loops": 2,
         "require_rigid_hardware_separation": true,
         "max_penetration_mm": 1.0
-      }
+      },
+      "drive_root": "gdrive:dervgen/data/benchmarks/domain_recon_v1/apparel",
+      "gt_asset_relpath": "apparel/gt/A03_biker_leather_jacket_zip.obj",
+      "views_dir_relpath": "apparel/views/A03_biker_leather_jacket_zip",
+      "asset_sha256": "849665e62072750aa623808e8bb280211a738365b438fad47300d4b52e40f74d",
+      "commercial_allowed": true
     },
     {
       "schema": "dervgen.asset_recon_spec.v1",
@@ -50,7 +71,15 @@
       "topology_policy": "thin_shell",
       "wearable_slot": "outer_layer",
       "spdx_license": "Apache-2.0",
-      "domain_params": { "min_open_boundary_loops": 2, "max_penetration_mm": 1.0 }
+      "domain_params": {
+        "min_open_boundary_loops": 2,
+        "max_penetration_mm": 1.0
+      },
+      "drive_root": "gdrive:dervgen/data/benchmarks/domain_recon_v1/apparel",
+      "gt_asset_relpath": "apparel/gt/A04_sheer_organza_veil.obj",
+      "views_dir_relpath": "apparel/views/A04_sheer_organza_veil",
+      "asset_sha256": "b0bfd818b2e3250c4c40c15d1a03f184cf2514dc320ab88b2145b1be05061d68",
+      "commercial_allowed": true
     },
     {
       "schema": "dervgen.asset_recon_spec.v1",
@@ -61,7 +90,15 @@
       "topology_policy": "open_surface_allowed",
       "wearable_slot": "lower_body",
       "spdx_license": "CC0-1.0",
-      "domain_params": { "min_open_boundary_loops": 2, "max_penetration_mm": 1.0 }
+      "domain_params": {
+        "min_open_boundary_loops": 2,
+        "max_penetration_mm": 1.0
+      },
+      "drive_root": "gdrive:dervgen/data/benchmarks/domain_recon_v1/apparel",
+      "gt_asset_relpath": "apparel/gt/A05_pleated_mini_skirt.obj",
+      "views_dir_relpath": "apparel/views/A05_pleated_mini_skirt",
+      "asset_sha256": "4bd6dec2887428b7ccf41667683d7d8273acbaf056bd41c5a96f4cd7c1384a82",
+      "commercial_allowed": true
     },
     {
       "schema": "dervgen.asset_recon_spec.v1",
@@ -76,7 +113,12 @@
         "min_open_boundary_loops": 2,
         "require_rigid_hardware_separation": true,
         "max_penetration_mm": 1.0
-      }
+      },
+      "drive_root": "gdrive:dervgen/data/benchmarks/domain_recon_v1/apparel",
+      "gt_asset_relpath": "apparel/gt/A06_tailored_wool_blazer.obj",
+      "views_dir_relpath": "apparel/views/A06_tailored_wool_blazer",
+      "asset_sha256": "7f87940173a41400bf42a4417252fedc30f8a13ed50384f7f1b57a66cc590fe8",
+      "commercial_allowed": true
     },
     {
       "schema": "dervgen.asset_recon_spec.v1",
@@ -91,7 +133,12 @@
         "min_open_boundary_loops": 2,
         "require_rigid_hardware_separation": true,
         "max_penetration_mm": 1.0
-      }
+      },
+      "drive_root": "gdrive:dervgen/data/benchmarks/domain_recon_v1/apparel",
+      "gt_asset_relpath": "apparel/gt/A07_corset_bodice_buckles.obj",
+      "views_dir_relpath": "apparel/views/A07_corset_bodice_buckles",
+      "asset_sha256": "b8a8e9a178cf29614fa09df7b2f5968ded0240d13c5900401525c72cfc14b9c0",
+      "commercial_allowed": true
     },
     {
       "schema": "dervgen.asset_recon_spec.v1",
@@ -106,7 +153,13 @@
         "min_open_boundary_loops": 2,
         "require_rigid_hardware_separation": true,
         "max_penetration_mm": 1.0
-      }
+      },
+      "drive_root": "gdrive:dervgen/data/benchmarks/domain_recon_v1/apparel",
+      "gt_asset_relpath": "apparel/gt/A08_trench_coat_belted.obj",
+      "views_dir_relpath": "apparel/views/A08_trench_coat_belted",
+      "asset_sha256": "e114712e803cfc646b8c42baaefa6d2cd519d09470fba2c4b8ecb0f1bb837084",
+      "commercial_allowed": true
     }
-  ]
+  ],
+  "drive_root": "gdrive:dervgen/data/benchmarks/domain_recon_v1/apparel"
 }
