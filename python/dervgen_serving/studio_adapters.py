@@ -15,6 +15,7 @@ import gc
 import hashlib
 import importlib
 import importlib.util
+import inspect
 import json
 import os
 import shlex
@@ -927,6 +928,277 @@ def _dispatch_mediapipe_package(
             landmarker.close()
 
 
+def _extract_pil_image_for_3d(inputs: dict[str, Any]) -> Any:
+    """Decode an RGB image input from *inputs* into a ``PIL.Image.Image`` without Python loops."""
+    from PIL import Image
+
+    raw = next(
+        (
+            inputs[k]
+            for k in ("image", "ref_image", "rgb", "image_rgb", "input_image")
+            if k in inputs and inputs[k] is not None
+        ),
+        None,
+    )
+    if raw is None:
+        imgs = inputs.get("images")
+        if isinstance(imgs, (list, tuple)) and len(imgs) > 0:
+            raw = imgs[0]
+    if raw is None:
+        return Image.fromarray(np.full((64, 64, 3), 128, dtype=np.uint8), mode="RGB")
+    if isinstance(raw, Image.Image):
+        return raw.convert("RGB")
+    if isinstance(raw, (str, Path)):
+        p = Path(raw)
+        if p.is_file():
+            return Image.open(p).convert("RGB")
+    arr = np.asarray(decode_ndarray(raw))
+    if arr.ndim == 4:
+        arr = arr[0]
+    if arr.ndim == 2:
+        arr = np.repeat(arr[..., None], 3, axis=-1)
+    if arr.dtype != np.uint8:
+        arr = (
+            np.clip(arr * 255.0, 0.0, 255.0).astype(np.uint8)
+            if float(np.max(arr)) <= 1.5
+            else np.clip(arr, 0.0, 255.0).astype(np.uint8)
+        )
+    return Image.fromarray(arr[..., :3], mode="RGB")
+
+
+def _normalize_upstream_3d_output(raw_out: Any, model_id: str) -> dict[str, Any]:
+    """Normalize upstream TRELLIS.2 / Hunyuan3D / TripoSG mesh objects into wire dict."""
+    mesh_obj: Any = None
+    pbr_maps: dict[str, Any] = {}
+    if isinstance(raw_out, dict):
+        if "vertices" in raw_out and "faces" in raw_out:
+            return dict(raw_out)
+        if "mesh" in raw_out and raw_out["mesh"] is not None:
+            m = raw_out["mesh"]
+            mesh_obj = m[0] if isinstance(m, (list, tuple)) and len(m) > 0 else m
+        if isinstance(raw_out.get("pbr_maps"), dict):
+            pbr_maps = dict(raw_out["pbr_maps"])
+    elif isinstance(raw_out, (list, tuple)) and len(raw_out) > 0:
+        first = raw_out[0]
+        if (
+            len(raw_out) >= 2
+            and not hasattr(first, "vertices")
+            and not hasattr(first, "faces")
+            and hasattr(first, "__len__")
+        ):
+            v_arr = (
+                first.detach().float().cpu().numpy()
+                if hasattr(first, "detach")
+                else np.asarray(first, dtype=np.float32)
+            )
+            f_arr = (
+                raw_out[1].detach().cpu().numpy()
+                if hasattr(raw_out[1], "detach")
+                else np.asarray(raw_out[1], dtype=np.int32)
+            )
+            return {
+                "vertices": encode_ndarray(v_arr.astype(np.float32)),
+                "faces": encode_ndarray(f_arr.astype(np.int32)),
+                "inference_backend": f"native_3d_{model_id}",
+            }
+        mesh_obj = first
+    else:
+        mesh_obj = raw_out
+
+    if mesh_obj is not None:
+        v_raw = getattr(mesh_obj, "vertices", None)
+        if v_raw is None:
+            v_raw = getattr(mesh_obj, "v", None)
+        f_raw = getattr(mesh_obj, "faces", None)
+        if f_raw is None:
+            f_raw = getattr(mesh_obj, "f", None)
+        if v_raw is not None and f_raw is not None:
+            v_np = (
+                v_raw.detach().float().cpu().numpy()
+                if hasattr(v_raw, "detach")
+                else np.asarray(v_raw, dtype=np.float32)
+            )
+            f_np = (
+                f_raw.detach().cpu().numpy()
+                if hasattr(f_raw, "detach")
+                else np.asarray(f_raw, dtype=np.int32)
+            )
+            out: dict[str, Any] = {
+                "vertices": encode_ndarray(v_np.astype(np.float32)),
+                "faces": encode_ndarray(f_np.astype(np.int32)),
+                "inference_backend": f"native_3d_{model_id}",
+            }
+            if pbr_maps:
+                out["pbr_maps"] = pbr_maps
+            return out
+
+    raise Real3DRuntimeUnavailableError(
+        f"{Real3DRuntimeUnavailableError.error_code}: native upstream '{model_id}' "
+        f"returned unsupported output type {type(raw_out).__name__}"
+    )
+
+
+def _dispatch_trellis2_package(
+    pipeline_cls: Any,
+    spec: ReconModelRunnerSpec,
+    model_dir: Path,
+    inputs: dict[str, Any],
+    params: dict[str, Any],
+    torch: Any,
+    device: str,
+) -> dict[str, Any]:
+    """Invoke upstream TRELLIS / TRELLIS.2 ``pipeline.run(pil_image, seed=...)``."""
+    pipe = pipeline_cls.from_pretrained(str(model_dir))
+    if hasattr(pipe, "to"):
+        pipe = pipe.to(device)
+    pil_img = _extract_pil_image_for_3d(inputs)
+    seed = int(params.get("seed", 42))
+    try:
+        with torch.inference_mode():
+            if hasattr(pipe, "run"):
+                sig = inspect.signature(pipe.run)
+                kw: dict[str, Any] = {}
+                if "seed" in sig.parameters:
+                    kw["seed"] = seed
+                if "formats" in sig.parameters:
+                    kw["formats"] = list(params.get("formats", ["mesh"]))
+                raw_out = (
+                    pipe.run(pil_img, **kw)
+                    if any(
+                        p.kind
+                        in (
+                            inspect.Parameter.POSITIONAL_ONLY,
+                            inspect.Parameter.POSITIONAL_OR_KEYWORD,
+                        )
+                        for p in sig.parameters.values()
+                    )
+                    and "inputs" not in sig.parameters
+                    else pipe.run(inputs=inputs, params=params)
+                )
+            else:
+                raw_out = pipe(pil_img)
+        return _normalize_upstream_3d_output(raw_out, spec.model_id)
+    finally:
+        del pipe
+        gc.collect()
+        if torch.cuda.is_available():
+            torch.cuda.empty_cache()
+
+
+def _dispatch_hunyuan3d_package(
+    pipeline_cls: Any,
+    spec: ReconModelRunnerSpec,
+    model_dir: Path,
+    inputs: dict[str, Any],
+    params: dict[str, Any],
+    torch: Any,
+    device: str,
+) -> dict[str, Any]:
+    """Invoke upstream Hunyuan3D-2 ``pipeline(image=pil_image, num_inference_steps=...)``."""
+    pipe = pipeline_cls.from_pretrained(str(model_dir))
+    if hasattr(pipe, "to"):
+        pipe = pipe.to(device)
+    pil_img = _extract_pil_image_for_3d(inputs)
+    steps = int(params.get("num_inference_steps", 30))
+    try:
+        with torch.inference_mode():
+            sig = inspect.signature(pipe)
+            kw: dict[str, Any] = {}
+            if "image" in sig.parameters:
+                kw["image"] = pil_img
+            if "num_inference_steps" in sig.parameters:
+                kw["num_inference_steps"] = steps
+            raw_out = pipe(**kw) if kw else pipe(pil_img)
+        return _normalize_upstream_3d_output(raw_out, spec.model_id)
+    finally:
+        del pipe
+        gc.collect()
+        if torch.cuda.is_available():
+            torch.cuda.empty_cache()
+
+
+def _dispatch_triposg_package(
+    pipeline_cls: Any,
+    spec: ReconModelRunnerSpec,
+    model_dir: Path,
+    inputs: dict[str, Any],
+    params: dict[str, Any],
+    torch: Any,
+    device: str,
+) -> dict[str, Any]:
+    """Invoke upstream TripoSG ``pipeline(image=pil_image, num_inference_steps=..., generator=...)``."""
+    pipe = pipeline_cls.from_pretrained(str(model_dir))
+    if hasattr(pipe, "to"):
+        pipe = pipe.to(device)
+    pil_img = _extract_pil_image_for_3d(inputs)
+    steps = int(params.get("num_inference_steps", 50))
+    seed = int(params.get("seed", 42))
+    gen = torch.Generator(device=device if device.startswith("cuda") else "cpu").manual_seed(seed)
+    try:
+        with torch.inference_mode():
+            sig = inspect.signature(pipe)
+            kw: dict[str, Any] = {}
+            if "image" in sig.parameters:
+                kw["image"] = pil_img
+            if "num_inference_steps" in sig.parameters:
+                kw["num_inference_steps"] = steps
+            if "generator" in sig.parameters:
+                kw["generator"] = gen
+            raw_out = pipe(**kw) if kw else pipe(pil_img)
+        return _normalize_upstream_3d_output(raw_out, spec.model_id)
+    finally:
+        del pipe
+        gc.collect()
+        if torch.cuda.is_available():
+            torch.cuda.empty_cache()
+
+
+def _dispatch_mv_adapter_iclight_package(
+    pipeline_cls: Any,
+    spec: ReconModelRunnerSpec,
+    model_dir: Path,
+    inputs: dict[str, Any],
+    params: dict[str, Any],
+    torch: Any,
+    device: str,
+) -> dict[str, Any]:
+    """Invoke upstream MV-Adapter / IC-Light ``pipeline(prompt=..., image=pil_image, ...)``."""
+    pipe = pipeline_cls.from_pretrained(str(model_dir))
+    if hasattr(pipe, "to"):
+        pipe = pipe.to(device)
+    pil_img = _extract_pil_image_for_3d(inputs)
+    prompt = str(inputs.get("prompt") or params.get("prompt") or "studio neutral lighting")
+    steps = int(params.get("num_inference_steps", 25))
+    try:
+        with torch.inference_mode():
+            sig = inspect.signature(pipe)
+            kw: dict[str, Any] = {}
+            if "prompt" in sig.parameters:
+                kw["prompt"] = prompt
+            if "image" in sig.parameters:
+                kw["image"] = pil_img
+            if "reference_image" in sig.parameters:
+                kw["reference_image"] = pil_img
+            if "num_inference_steps" in sig.parameters:
+                kw["num_inference_steps"] = steps
+            raw_out = pipe(**kw) if kw else pipe(pil_img)
+        if isinstance(raw_out, dict):
+            return dict(raw_out)
+        imgs = getattr(raw_out, "images", raw_out)
+        img_list = imgs if isinstance(imgs, (list, tuple)) else [imgs]
+        stacked = np.stack([np.asarray(im, dtype=np.uint8) for im in img_list], axis=0)
+        return {
+            "images": encode_ndarray(stacked),
+            "image": encode_ndarray(stacked[0]),
+            "inference_backend": f"native_3d_{spec.model_id}",
+        }
+    finally:
+        del pipe
+        gc.collect()
+        if torch.cuda.is_available():
+            torch.cuda.empty_cache()
+
+
 def _invoke_native_3d_package(
     spec: ReconModelRunnerSpec,
     model_dir: Path,
@@ -977,6 +1249,22 @@ def _invoke_native_3d_package(
         )
     elif top_pkg == "instantmesh":
         raw_out = _dispatch_instantmesh_package(
+            pipeline_cls, spec, model_dir, inputs, params, torch, device
+        )
+    elif spec.model_id in ("trellis", "trellis2") or top_pkg in ("trellis", "trellis2"):
+        raw_out = _dispatch_trellis2_package(
+            pipeline_cls, spec, model_dir, inputs, params, torch, device
+        )
+    elif spec.model_id in ("hunyuan3d", "hunyuan3d_2mv") or top_pkg in ("hy3dgen", "hunyuan3d"):
+        raw_out = _dispatch_hunyuan3d_package(
+            pipeline_cls, spec, model_dir, inputs, params, torch, device
+        )
+    elif spec.model_id == "triposg" or top_pkg == "triposg":
+        raw_out = _dispatch_triposg_package(
+            pipeline_cls, spec, model_dir, inputs, params, torch, device
+        )
+    elif spec.model_id == "mv_adapter_iclight" or top_pkg in ("mvadapter", "ic_light"):
+        raw_out = _dispatch_mv_adapter_iclight_package(
             pipeline_cls, spec, model_dir, inputs, params, torch, device
         )
     else:

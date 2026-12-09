@@ -899,7 +899,7 @@ class ServingFaceFitter:
             try:
                 from synapse.recon.face_tex.gnm_model import load_gnm_head_model
 
-                gnm_model_opt = load_gnm_head_model(config.gnm_weights_path, verify_sha256=False)
+                gnm_model_opt = load_gnm_head_model(config.gnm_weights_path, verify_sha256=True)
                 gnm_skin_idx = gnm_model_opt.extract_udim_submesh(1001).render_to_gnm_vertex
             except Exception:
                 gnm_model_opt = None
