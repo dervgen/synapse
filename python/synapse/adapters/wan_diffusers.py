@@ -291,7 +291,12 @@ class DiffusersWanBackend(WanBackendTransport):
 
     # -- ControlNeXt residual hook -----------------------------------------
 
-    def _register_control_hook(self, control_tensor: Any) -> Any:
+    def _register_control_hook(
+        self,
+        control_tensor: Any,
+        *,
+        flow_meta: dict[str, Any] | None = None,
+    ) -> Any:
         """Register a forward hook on the transformer's patch_embed that
         adds the control signal as a residual, mimicking ControlNeXt
         ``PatchEmbed`` conditioning.
@@ -379,10 +384,31 @@ class DiffusersWanBackend(WanBackendTransport):
                 )
 
         self._control_stem = stem
+        self._last_flow_meta_applied = False
         with torch.no_grad():
             projected_ctrl = (
                 stem(control_tensor) * self._control_scale
             )  # [1, hidden_dim, tau, H', W']
+            if isinstance(flow_meta, dict):
+                gamma = float(flow_meta.get("flow_bias_gamma", 0.0) or 0.0)
+                occ = flow_meta.get("occlusion_mask")
+                if gamma > 0.0 and isinstance(occ, np.ndarray) and occ.ndim == 4:
+                    # Convert latent flow grid [tau, Hb, Wb, 2] into spatial-temporal confidence weights
+                    flow_mag = np.linalg.norm(occ.astype(np.float32), axis=-1)  # [tau, Hb, Wb]
+                    flow_conf = np.exp(-np.clip(flow_mag, 0.0, 8.0) * 0.25).astype(np.float32)
+                    weight_t = torch.from_numpy(flow_conf[np.newaxis, np.newaxis]).to(
+                        device=projected_ctrl.device,
+                        dtype=projected_ctrl.dtype,
+                    )
+                    if weight_t.shape[2:] != projected_ctrl.shape[2:]:
+                        weight_t = torch.nn.functional.interpolate(
+                            weight_t,
+                            size=projected_ctrl.shape[2:],
+                            mode="trilinear",
+                            align_corners=False,
+                        )
+                    projected_ctrl = projected_ctrl * (1.0 + gamma * weight_t)
+                    self._last_flow_meta_applied = True
 
         def _hook(module: Any, inputs: Any, output: Any) -> Any:
             _ = (module, inputs)
@@ -567,7 +593,10 @@ class DiffusersWanBackend(WanBackendTransport):
                 # Add batch dimension: [C, T, H, W] → [1, C, T, H, W]
                 if ctrl.ndim == 4:
                     ctrl = ctrl.unsqueeze(0)
-                hook_handle = self._register_control_hook(ctrl)
+                hook_handle = self._register_control_hook(
+                    ctrl,
+                    flow_meta=payload.extra.get("flow_meta"),
+                )
             except SynapseError:
                 raise
             except (RuntimeError, ValueError, TypeError, AttributeError) as exc:

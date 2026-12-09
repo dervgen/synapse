@@ -413,9 +413,9 @@ class TestLatentFlowOperator:
         # At tau=0: no motion accumulated => ~0
         np.testing.assert_allclose(result[0], 0.0, atol=1e-6)
 
-        # At tau=1: accumulated 4 frames of 2px rightward = 8px total
-        # All blocks should show ~8.0 in x-direction
-        assert np.all(result[1, :, :, 0] > 7.0)
+        # At tau=1: accumulated 4 frames of 2px rightward = 8px / spatial_block(8) = 1.0 latent cells
+        assert np.all(result[1, :, :, 0] > 0.85)
+        np.testing.assert_allclose(result[1, :, :, 0], 1.0, atol=1e-5)
 
     def test_discontinuity_reset(self) -> None:
         """Discontinuity frame resets the integrator."""
@@ -484,16 +484,16 @@ class TestLatentFlowOperator:
         # Single block output at (0, 0)
         assert result.shape == (2, 1, 1, 2)
 
-        # tau=1: accumulated 4 frames => [12, 4]
+        # tau=1: accumulated 4 frames => [12, 4] px / spatial_block(8) => [1.5, 0.5] latent cells
         np.testing.assert_allclose(
             result[1, 0, 0, 0],
-            12.0,
-            atol=0.1,
+            1.5,
+            atol=0.05,
         )
         np.testing.assert_allclose(
             result[1, 0, 0, 1],
-            4.0,
-            atol=0.1,
+            0.5,
+            atol=0.05,
         )
 
     def test_occlusion_filtering(self) -> None:

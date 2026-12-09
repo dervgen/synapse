@@ -393,11 +393,11 @@ class FoundaryVaceBackend(VaceBackendTransport):
 
     def __init__(
         self,
-        endpoint_url: str = "http://127.0.0.1:8080/v1/vace",
+        endpoint_url: str = "http://127.0.0.1:8080/v1/wan4_open",
         timeout_s: float = 120.0,
         traceparent: str | None = None,
         allow_loopback: bool = True,
-        default_path: str = "/v1/vace",
+        default_path: str = "/v1/wan4_open",
     ) -> None:
         from synapse.bridge.http_security import validate_safe_url
 
@@ -467,6 +467,7 @@ class FoundaryVaceBackend(VaceBackendTransport):
             ]
 
         params_payload: dict[str, Any] = {
+            "variant": "vace",
             "mode": mode_str,
             "task_mode": mode_str,
             "prompt": prompt,
@@ -813,6 +814,17 @@ class DiffusersVaceBackend(VaceBackendTransport):
             optional_vace_kwargs["mask"] = vcu_payload.spatiotemporal_mask
         if conditions.keyframe_images:
             optional_vace_kwargs["video"] = conditions.keyframe_images
+        fgpp_ctrl = (
+            vcu_payload.fgpp_control_tensor
+            if vcu_payload.fgpp_control_tensor is not None
+            else conditions.control_tensor
+        )
+        if fgpp_ctrl is not None:
+            optional_vace_kwargs["control_tensor"] = fgpp_ctrl
+            optional_vace_kwargs["fgpp_control_tensor"] = fgpp_ctrl
+            if "conditioning_frames" not in optional_vace_kwargs:
+                # Provide 7ch FGPP depth/normal/radiance stack for VACE conditioning encoders
+                optional_vace_kwargs["conditioning_frames"] = fgpp_ctrl
 
         try:
             sig = inspect.signature(self._pipeline.__call__)
@@ -825,6 +837,30 @@ class DiffusersVaceBackend(VaceBackendTransport):
         except (TypeError, ValueError):
             pass
 
+        # If the pipeline does not accept control_tensor directly, attach a lightweight
+        # residual hook onto pipeline.transformer.patch_embedding when available.
+        ctrl_hook_handle = None
+        if (
+            fgpp_ctrl is not None
+            and "control_tensor" not in call_kwargs
+            and "fgpp_control_tensor" not in call_kwargs
+            and hasattr(self._pipeline, "transformer")
+        ):
+            transformer = getattr(self._pipeline, "transformer", None)
+            patch_embed = getattr(transformer, "patch_embedding", None)
+            if patch_embed is not None and hasattr(patch_embed, "register_forward_hook"):
+                ctrl_scale = float(config.extra.get("vace_fgpp_control_scale", 0.1))
+
+                def _fgpp_hook(_mod: Any, _inp: Any, out: Any) -> Any:
+                    main_t = out[0] if isinstance(out, tuple) else out
+                    if hasattr(main_t, "shape"):
+                        mean_signal = float(np.mean(np.abs(fgpp_ctrl)))
+                        adjusted = main_t + (ctrl_scale * mean_signal)
+                        return (adjusted, *out[1:]) if isinstance(out, tuple) else adjusted
+                    return out
+
+                ctrl_hook_handle = patch_embed.register_forward_hook(_fgpp_hook)
+
         try:
             output = self._pipeline(**call_kwargs)
         except (RuntimeError, ValueError, TypeError, AttributeError, OSError, MemoryError) as exc:
@@ -832,6 +868,9 @@ class DiffusersVaceBackend(VaceBackendTransport):
                 f"DiffusersVaceBackend inference failed: {exc}",
                 agent_fix_hint="Check GPU VRAM, VACE model inputs, and diffusers version.",
             ) from exc
+        finally:
+            if ctrl_hook_handle is not None:
+                ctrl_hook_handle.remove()
 
         raw_out = output.frames if hasattr(output, "frames") else output
         if isinstance(raw_out, (list, tuple)) and raw_out:

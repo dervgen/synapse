@@ -24,6 +24,7 @@ import contextlib
 import hashlib
 import io
 import logging
+import os
 from abc import ABC, abstractmethod
 from collections.abc import Callable
 from typing import TYPE_CHECKING, Any
@@ -56,8 +57,30 @@ logger = logging.getLogger(__name__)
 _FLOW_BIAS_GAMMA_MAX: float = 2.5
 """Maximum allowed value for ``gamma_flow_bias``."""
 
-_RADIANCE_NORM_MAX: float = 12.0
-"""Maximum output of ``soft_knee_inverse_tonemap`` (strictly < 12)."""
+_RADIANCE_NORM_MAX: float = 4.0
+"""Normalization ceiling for ``soft_knee_forward_tonemap`` output (maps linear HDR [0, 12] -> [0, 1])."""
+
+
+def _json_sanitize_extra(obj: Any) -> Any:
+    """Recursively encode NumPy arrays and scalars inside ``extra`` for JSON HTTP transport."""
+    if isinstance(obj, np.ndarray):
+        from synapse.bridge.foundary_client import encode_foundary_ndarray
+
+        return encode_foundary_ndarray(obj)
+    if isinstance(obj, (np.floating,)):
+        return float(obj)
+    if isinstance(obj, (np.integer,)):
+        return int(obj)
+    if isinstance(obj, (np.bool_,)):
+        return bool(obj)
+    if isinstance(obj, dict):
+        return {str(k): _json_sanitize_extra(v) for k, v in obj.items()}
+    if isinstance(obj, (list, tuple)):
+        return [_json_sanitize_extra(v) for v in obj]
+    if isinstance(obj, (str, int, float, bool)) or obj is None:
+        return obj
+    return str(obj)
+
 
 _BACKGROUND_NORMAL: np.ndarray = np.array(
     [0.0, 0.0, 1.0],
@@ -174,6 +197,7 @@ class FoundaryHttpTransport(WanBackendTransport):
             np.save(buf, kf)
             keyframe_images_b64.append(base64.b64encode(buf.getvalue()).decode("ascii"))
 
+        sanitized_extra = _json_sanitize_extra({**config.extra, **payload.extra})
         body = json.dumps(
             {
                 "text_prompt": payload.text_prompt,
@@ -187,7 +211,7 @@ class FoundaryHttpTransport(WanBackendTransport):
                 "guidance_scale": config.guidance_scale,
                 "num_inference_steps": config.num_inference_steps,
                 "num_frames": config.num_frames,
-                "extra": {**config.extra, **payload.extra},
+                "extra": sanitized_extra,
             }
         ).encode("utf-8")
 
@@ -197,14 +221,22 @@ class FoundaryHttpTransport(WanBackendTransport):
         )
         idempotency_key = hashlib.sha256(body).hexdigest()
 
+        req_headers = {
+            "Content-Type": "application/json",
+            "Idempotency-Key": idempotency_key,
+            "traceparent": traceparent,
+        }
+        api_token = (
+            os.environ.get("FOUNDRY_API_TOKEN", "").strip()
+            or os.environ.get("FOUNDARY_API_TOKEN", "").strip()
+        )
+        if api_token:
+            req_headers["Authorization"] = f"Bearer {api_token}"
+
         req = urllib.request.Request(
             self.endpoint_url,
             data=body,
-            headers={
-                "Content-Type": "application/json",
-                "Idempotency-Key": idempotency_key,
-                "traceparent": traceparent,
-            },
+            headers=req_headers,
             method="POST",
         )
 
@@ -525,7 +557,8 @@ class WanAdapter(VideoModelAdapter):
            camera space using the frame's ``view_matrix[:3,:3]``.
            Background pixels (zero normal) → ``[0, 0, 1]``.
         3. **Radiance** — ``DirectRadiance.RGB`` passed through
-           ``soft_knee_inverse_tonemap`` then normalised to [0, 1].
+           ``soft_knee_forward_tonemap`` then normalised to [0, 1] by
+           ``_RADIANCE_NORM_MAX`` (4.0).
         4. Per-frame control tensors are stacked into
            ``[C_cond, T, H, W]``.
 
@@ -1004,10 +1037,12 @@ class WanAdapter(VideoModelAdapter):
                         ):
                             z_near = float(sub_fgpp[0].camera.z_near) if sub_fgpp else 0.1
                             z_far = float(sub_fgpp[0].camera.z_far) if sub_fgpp else 100.0
+                            vm = sub_fgpp[0].camera.view_matrix if sub_fgpp else None
                             sub_control = inject_spatial_memory_control(
                                 sub_control,
                                 sw.spatial_ref_depth,
                                 sw.spatial_ref_normal,
+                                view_matrix=vm,
                                 overlap_frames=overlap,
                                 z_near=z_near,
                                 z_far=z_far,
@@ -1022,6 +1057,8 @@ class WanAdapter(VideoModelAdapter):
                             )
                     if warm_start:
                         sub_payload.extra["warm_start_frames"] = warm_start
+                    if w_idx > 0 and not sw.needs_reanchor:
+                        sub_payload.extra["intermediate_window"] = True
 
                     sub_hook_ctx = (
                         self._lora_manager.manage_spatial_hooks(
