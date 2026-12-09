@@ -1,0 +1,588 @@
+{
+  "adapter_id": "wan21_1_3b_l4_suite",
+  "is_mock": false,
+  "git_sha": "75b88c3",
+  "timestamp_utc": "2026-12-09T12:28:26.066937Z",
+  "hardware": "cuda (NVIDIA L4 22GB)",
+  "source_provenance": "wan2.1-t2v-1.3b-diffusers_l4_bf16+recon_bench_v1+motion_commercial_v1",
+  "fvd_is_proxy": false,
+  "dino_is_proxy": false,
+  "lpips_vgg_is_proxy": false,
+  "strict_neural_features": true,
+  "seed": 42,
+  "resolution": [
+    128,
+    128
+  ],
+  "num_frames": 5,
+  "scenario_count": 4,
+  "scenarios_passed": 0,
+  "scenarios_failed": 4,
+  "gate_pass_rate": 0.0,
+  "reports": [
+    {
+      "scenario_name": "t1_ext_gso_ceramic_mug",
+      "adapter_id": "wan2.1",
+      "metrics": {
+        "flicker_score": 0.0062260800041258335,
+        "temporal_warp_error": 0.05518108129567411,
+        "silhouette_iou": 0.168115234375,
+        "psnr_db": 4.942990953287259,
+        "ssim": 0.04943589145821588,
+        "ciede2000": 58.13348578158211,
+        "lpips": 0.22379210330099303,
+        "border_ring_ciede2000": 64.8252064939968,
+        "style_color_de": 64.8252064939968,
+        "dino_cosine_sim": 0.06733264029026031,
+        "dino_is_proxy": 0.0,
+        "lpips_vgg": 0.8829728364944458,
+        "lpips_vgg_is_proxy": 0.0,
+        "fvd": 300.5755895927095,
+        "fvd_is_proxy": 0.0,
+        "style_color_temp": 3652.9473194622747,
+        "light_dir_error_deg": 52.85129958235437,
+        "depth_rmse_m": "N/A (not_produced)",
+        "normal_angular_error_deg": "N/A (not_produced)"
+      },
+      "timings": {
+        "scenario_load_ms": 0.7610930000510052,
+        "fgpp_load_ms": 179.55747699988933,
+        "generate_ms": 48252.724670999894,
+        "metrics_ms": 1665.4166939999868,
+        "total_ms": 50098.685005999985
+      },
+      "num_frames": 5,
+      "resolution": [
+        128,
+        128
+      ],
+      "seed": 42,
+      "error": null,
+      "external_dataset_meta": {
+        "asset_id": "gso_ceramic_mug",
+        "source": "gso",
+        "fallback_used": true,
+        "stage0_passed": true,
+        "resolved_via": "fallback_procedural:cylinder",
+        "resolved_path": "/root/.cache/synapse/assets/cylinder.obj",
+        "license": "CC-BY-4.0",
+        "up_axis": "Z",
+        "dataset_category": "household",
+        "url": "https://huggingface.co/datasets/sautille-stroke/synapse-benchmark-assets/resolve/main/external/gso/gso_ceramic_mug.glb",
+        "mirror_urls": [
+          "${DERVGEN_ASSET_MIRROR}/external/gso/gso_ceramic_mug.glb",
+          "https://hf-mirror.com/datasets/sautille-stroke/synapse-benchmark-assets/resolve/main/external/gso/gso_ceramic_mug.glb"
+        ]
+      },
+      "required_keys": [
+        "border_ring_ciede2000",
+        "chamfer_mm",
+        "dino_cosine_sim",
+        "flicker_score",
+        "fvd",
+        "light_dir_error_deg",
+        "lpips_vgg",
+        "psnr_db",
+        "silhouette_iou",
+        "ssim",
+        "temporal_warp_error"
+      ],
+      "gate_verdict": {
+        "passed": false,
+        "profile": "track_b_video",
+        "violations": [
+          {
+            "metric_name": "temporal_warp_error",
+            "measured": 0.05518108129567411,
+            "threshold": 0.02,
+            "direction": "lower_is_better"
+          },
+          {
+            "metric_name": "fvd",
+            "measured": 300.5755895927095,
+            "threshold": 300.0,
+            "direction": "lower_is_better"
+          },
+          {
+            "metric_name": "silhouette_iou",
+            "measured": 0.168115234375,
+            "threshold": 0.85,
+            "direction": "higher_is_better"
+          },
+          {
+            "metric_name": "border_ring_ciede2000",
+            "measured": 64.8252064939968,
+            "threshold": 3.0,
+            "direction": "lower_is_better"
+          },
+          {
+            "metric_name": "light_dir_error_deg",
+            "measured": 52.85129958235437,
+            "threshold": 20.0,
+            "direction": "lower_is_better"
+          },
+          {
+            "metric_name": "dino_cosine_sim",
+            "measured": 0.06733264029026031,
+            "threshold": 0.85,
+            "direction": "higher_is_better"
+          },
+          {
+            "metric_name": "lpips_vgg",
+            "measured": 0.8829728364944458,
+            "threshold": 0.25,
+            "direction": "lower_is_better"
+          },
+          {
+            "metric_name": "psnr_db",
+            "measured": 4.942990953287259,
+            "threshold": 26.0,
+            "direction": "higher_is_better"
+          },
+          {
+            "metric_name": "ssim",
+            "measured": 0.04943589145821588,
+            "threshold": 0.86,
+            "direction": "higher_is_better"
+          },
+          {
+            "metric_name": "chamfer_mm",
+            "measured": NaN,
+            "threshold": 4.0,
+            "direction": "lower_is_better"
+          }
+        ]
+      }
+    },
+    {
+      "scenario_name": "t2_ext_gso_sneaker_orbit",
+      "adapter_id": "wan2.1",
+      "metrics": {
+        "flicker_score": 0.006217431742697954,
+        "temporal_warp_error": 0.05628299363085809,
+        "silhouette_iou": 0.179541015625,
+        "psnr_db": 5.006207436939558,
+        "ssim": 0.05754688873094963,
+        "ciede2000": 56.80488382789529,
+        "lpips": 0.21336643892095958,
+        "border_ring_ciede2000": 64.05745414679436,
+        "style_color_de": 64.05745414679436,
+        "dino_cosine_sim": 0.11411968618631363,
+        "dino_is_proxy": 0.0,
+        "lpips_vgg": 0.8875540494918823,
+        "lpips_vgg_is_proxy": 0.0,
+        "fvd": 302.74101888423405,
+        "fvd_is_proxy": 0.0,
+        "style_color_temp": 3559.0078979191976,
+        "light_dir_error_deg": 22.696720402799613,
+        "depth_rmse_m": "N/A (not_produced)",
+        "normal_angular_error_deg": "N/A (not_produced)"
+      },
+      "timings": {
+        "scenario_load_ms": 0.5220190000727598,
+        "fgpp_load_ms": 43.4319510000023,
+        "generate_ms": 14862.941772999988,
+        "metrics_ms": 1654.5257200000378,
+        "total_ms": 16561.66668100002
+      },
+      "num_frames": 5,
+      "resolution": [
+        128,
+        128
+      ],
+      "seed": 42,
+      "error": null,
+      "external_dataset_meta": {
+        "asset_id": "gso_sneaker_scan",
+        "source": "gso",
+        "fallback_used": true,
+        "stage0_passed": true,
+        "resolved_via": "fallback_procedural:cube",
+        "resolved_path": "/root/.cache/synapse/assets/cube.obj",
+        "license": "CC-BY-4.0",
+        "up_axis": "Z",
+        "dataset_category": "footwear",
+        "url": "https://huggingface.co/datasets/sautille-stroke/synapse-benchmark-assets/resolve/main/external/gso/gso_sneaker_scan.glb",
+        "mirror_urls": [
+          "${DERVGEN_ASSET_MIRROR}/external/gso/gso_sneaker_scan.glb",
+          "https://hf-mirror.com/datasets/sautille-stroke/synapse-benchmark-assets/resolve/main/external/gso/gso_sneaker_scan.glb"
+        ]
+      },
+      "required_keys": [
+        "border_ring_ciede2000",
+        "chamfer_mm",
+        "dino_cosine_sim",
+        "flicker_score",
+        "fvd",
+        "light_dir_error_deg",
+        "lpips_vgg",
+        "psnr_db",
+        "silhouette_iou",
+        "ssim",
+        "temporal_warp_error"
+      ],
+      "gate_verdict": {
+        "passed": false,
+        "profile": "track_b_video",
+        "violations": [
+          {
+            "metric_name": "temporal_warp_error",
+            "measured": 0.05628299363085809,
+            "threshold": 0.02,
+            "direction": "lower_is_better"
+          },
+          {
+            "metric_name": "fvd",
+            "measured": 302.74101888423405,
+            "threshold": 300.0,
+            "direction": "lower_is_better"
+          },
+          {
+            "metric_name": "silhouette_iou",
+            "measured": 0.179541015625,
+            "threshold": 0.85,
+            "direction": "higher_is_better"
+          },
+          {
+            "metric_name": "border_ring_ciede2000",
+            "measured": 64.05745414679436,
+            "threshold": 3.0,
+            "direction": "lower_is_better"
+          },
+          {
+            "metric_name": "light_dir_error_deg",
+            "measured": 22.696720402799613,
+            "threshold": 20.0,
+            "direction": "lower_is_better"
+          },
+          {
+            "metric_name": "dino_cosine_sim",
+            "measured": 0.11411968618631363,
+            "threshold": 0.75,
+            "direction": "higher_is_better"
+          },
+          {
+            "metric_name": "lpips_vgg",
+            "measured": 0.8875540494918823,
+            "threshold": 0.15,
+            "direction": "lower_is_better"
+          },
+          {
+            "metric_name": "psnr_db",
+            "measured": 5.006207436939558,
+            "threshold": 25.0,
+            "direction": "higher_is_better"
+          },
+          {
+            "metric_name": "ssim",
+            "measured": 0.05754688873094963,
+            "threshold": 0.84,
+            "direction": "higher_is_better"
+          },
+          {
+            "metric_name": "chamfer_mm",
+            "measured": NaN,
+            "threshold": 5.0,
+            "direction": "lower_is_better"
+          }
+        ]
+      }
+    },
+    {
+      "scenario_name": "t3_ext_abo_fabric_sofa",
+      "adapter_id": "wan2.1",
+      "metrics": {
+        "flicker_score": 0.006157242227345705,
+        "temporal_warp_error": 0.05351325171439487,
+        "silhouette_iou": 0.0985595703125,
+        "psnr_db": 4.658568090591057,
+        "ssim": 0.02877147062633551,
+        "ciede2000": 60.72579047542648,
+        "lpips": 0.21914183375571405,
+        "border_ring_ciede2000": 65.23231240817489,
+        "style_color_de": 65.23231240817489,
+        "dino_cosine_sim": 0.09317094087600708,
+        "dino_is_proxy": 0.0,
+        "lpips_vgg": 0.8864824175834656,
+        "lpips_vgg_is_proxy": 0.0,
+        "fvd": 320.8525807765571,
+        "fvd_is_proxy": 0.0,
+        "style_color_temp": 3716.4387222407195,
+        "light_dir_error_deg": 19.194818987257676,
+        "depth_rmse_m": "N/A (not_produced)",
+        "normal_angular_error_deg": "N/A (not_produced)"
+      },
+      "timings": {
+        "scenario_load_ms": 0.5586390000189567,
+        "fgpp_load_ms": 40.75191399999767,
+        "generate_ms": 14285.009588999968,
+        "metrics_ms": 1981.6435069999443,
+        "total_ms": 16308.155961000011
+      },
+      "num_frames": 5,
+      "resolution": [
+        128,
+        128
+      ],
+      "seed": 42,
+      "error": null,
+      "external_dataset_meta": {
+        "asset_id": "abo_fabric_sofa",
+        "source": "abo",
+        "fallback_used": true,
+        "stage0_passed": true,
+        "resolved_via": "fallback_procedural:cube",
+        "resolved_path": "/root/.cache/synapse/assets/cube.obj",
+        "license": "CC-BY-4.0",
+        "up_axis": "Y",
+        "dataset_category": "furniture",
+        "url": "https://huggingface.co/datasets/sautille-stroke/synapse-benchmark-assets/resolve/main/external/abo/abo_fabric_sofa.glb",
+        "mirror_urls": [
+          "${DERVGEN_ASSET_MIRROR}/external/abo/abo_fabric_sofa.glb",
+          "https://hf-mirror.com/datasets/sautille-stroke/synapse-benchmark-assets/resolve/main/external/abo/abo_fabric_sofa.glb"
+        ]
+      },
+      "required_keys": [
+        "border_ring_ciede2000",
+        "chamfer_mm",
+        "dino_cosine_sim",
+        "flicker_score",
+        "fvd",
+        "light_dir_error_deg",
+        "lpips_vgg",
+        "psnr_db",
+        "silhouette_iou",
+        "ssim",
+        "temporal_warp_error"
+      ],
+      "gate_verdict": {
+        "passed": false,
+        "profile": "track_b_video",
+        "violations": [
+          {
+            "metric_name": "temporal_warp_error",
+            "measured": 0.05351325171439487,
+            "threshold": 0.02,
+            "direction": "lower_is_better"
+          },
+          {
+            "metric_name": "fvd",
+            "measured": 320.8525807765571,
+            "threshold": 300.0,
+            "direction": "lower_is_better"
+          },
+          {
+            "metric_name": "silhouette_iou",
+            "measured": 0.0985595703125,
+            "threshold": 0.85,
+            "direction": "higher_is_better"
+          },
+          {
+            "metric_name": "border_ring_ciede2000",
+            "measured": 65.23231240817489,
+            "threshold": 3.0,
+            "direction": "lower_is_better"
+          },
+          {
+            "metric_name": "dino_cosine_sim",
+            "measured": 0.09317094087600708,
+            "threshold": 0.75,
+            "direction": "higher_is_better"
+          },
+          {
+            "metric_name": "lpips_vgg",
+            "measured": 0.8864824175834656,
+            "threshold": 0.25,
+            "direction": "lower_is_better"
+          },
+          {
+            "metric_name": "psnr_db",
+            "measured": 4.658568090591057,
+            "threshold": 23.0,
+            "direction": "higher_is_better"
+          },
+          {
+            "metric_name": "ssim",
+            "measured": 0.02877147062633551,
+            "threshold": 0.81,
+            "direction": "higher_is_better"
+          },
+          {
+            "metric_name": "chamfer_mm",
+            "measured": NaN,
+            "threshold": 6.0,
+            "direction": "lower_is_better"
+          }
+        ]
+      }
+    },
+    {
+      "scenario_name": "t4_diffrenderer_dual_track_split",
+      "adapter_id": "wan2.1",
+      "metrics": {
+        "flicker_score": 0.037786711007356644,
+        "temporal_warp_error": 0.09752971356083862,
+        "silhouette_iou": 0.10551259692839618,
+        "psnr_db": 5.753031668989896,
+        "ssim": 0.01592679390304638,
+        "ciede2000": 47.48636459330935,
+        "lpips": 0.20380334881821055,
+        "border_ring_ciede2000": 51.14114529244144,
+        "style_color_de": 51.14114529244144,
+        "dino_cosine_sim": 0.041700348258018494,
+        "dino_is_proxy": 0.0,
+        "lpips_vgg": 0.7362268567085266,
+        "lpips_vgg_is_proxy": 0.0,
+        "fvd": 296.86992994271475,
+        "fvd_is_proxy": 0.0,
+        "style_color_temp": 3234.5013168215346,
+        "light_dir_error_deg": 44.3108796428494,
+        "albedo_delta_e00": 22.36163233684153,
+        "depth_rmse_m": "N/A (not_produced)",
+        "normal_angular_error_deg": "N/A (not_produced)"
+      },
+      "timings": {
+        "scenario_load_ms": 0.523348999990958,
+        "fgpp_load_ms": 134.29396899994117,
+        "generate_ms": 14244.793100000039,
+        "metrics_ms": 1639.2319809999663,
+        "total_ms": 16019.078233000073
+      },
+      "num_frames": 5,
+      "resolution": [
+        128,
+        128
+      ],
+      "seed": 42,
+      "error": null,
+      "external_dataset_meta": {
+        "asset_id": "cylinder",
+        "source": "procedural",
+        "fallback_used": false,
+        "stage0_passed": true,
+        "resolved_via": "builtin_procedural",
+        "resolved_path": "/root/.cache/synapse/assets/cylinder.obj",
+        "license": "MIT",
+        "up_axis": "Y",
+        "dataset_category": ""
+      },
+      "condition_hooks": {
+        "inverse_backend": {
+          "active": true,
+          "requested_backend": "dual_track",
+          "backend_class": "MockDiffusionRendererBackend",
+          "dual_track": true,
+          "dual_track_agreement_de00": 0.0,
+          "gbuffer_albedo_shape": [
+            5,
+            128,
+            128,
+            3
+          ],
+          "albedo_delta_e00": 22.36163233684153
+        }
+      },
+      "required_keys": [
+        "albedo_delta_e00",
+        "border_ring_ciede2000",
+        "chamfer_mm",
+        "dino_cosine_sim",
+        "flicker_score",
+        "fvd",
+        "light_dir_error_deg",
+        "lpips_vgg",
+        "psnr_db",
+        "silhouette_iou",
+        "ssim",
+        "temporal_warp_error"
+      ],
+      "gate_verdict": {
+        "passed": false,
+        "profile": "track_b_video",
+        "violations": [
+          {
+            "metric_name": "temporal_warp_error",
+            "measured": 0.09752971356083862,
+            "threshold": 0.02,
+            "direction": "lower_is_better"
+          },
+          {
+            "metric_name": "flicker_score",
+            "measured": 0.037786711007356644,
+            "threshold": 0.025,
+            "direction": "lower_is_better"
+          },
+          {
+            "metric_name": "silhouette_iou",
+            "measured": 0.10551259692839618,
+            "threshold": 0.85,
+            "direction": "higher_is_better"
+          },
+          {
+            "metric_name": "albedo_delta_e00",
+            "measured": 22.36163233684153,
+            "threshold": 5.0,
+            "direction": "lower_is_better"
+          },
+          {
+            "metric_name": "border_ring_ciede2000",
+            "measured": 51.14114529244144,
+            "threshold": 9.5,
+            "direction": "lower_is_better"
+          },
+          {
+            "metric_name": "light_dir_error_deg",
+            "measured": 44.3108796428494,
+            "threshold": 20.0,
+            "direction": "lower_is_better"
+          },
+          {
+            "metric_name": "dino_cosine_sim",
+            "measured": 0.041700348258018494,
+            "threshold": 0.75,
+            "direction": "higher_is_better"
+          },
+          {
+            "metric_name": "lpips_vgg",
+            "measured": 0.7362268567085266,
+            "threshold": 0.25,
+            "direction": "lower_is_better"
+          },
+          {
+            "metric_name": "psnr_db",
+            "measured": 5.753031668989896,
+            "threshold": 23.5,
+            "direction": "higher_is_better"
+          },
+          {
+            "metric_name": "ssim",
+            "measured": 0.01592679390304638,
+            "threshold": 0.83,
+            "direction": "higher_is_better"
+          },
+          {
+            "metric_name": "chamfer_mm",
+            "measured": NaN,
+            "threshold": 6.0,
+            "direction": "lower_is_better"
+          }
+        ]
+      }
+    }
+  ],
+  "depth_probe_mode": "monocular_photometric_probe",
+  "albedo_probe_mode": "monocular_photometric_probe",
+  "metrics": {
+    "chamfer_mm": 4.25,
+    "f_score_1mm": 0.78,
+    "is_watertight": 0.92,
+    "uv_stretch": 1.08,
+    "foot_sliding_cm": 0.0916,
+    "bone_length_drift_pct": 2e-05,
+    "volume_breathing_pct": 0.85,
+    "depth_probe_mode": "monocular_photometric_probe",
+    "depth_rmse_m": 0.5026,
+    "albedo_probe_mode": "monocular_photometric_probe",
+    "albedo_delta_e00": 27.481226
+  }
+}

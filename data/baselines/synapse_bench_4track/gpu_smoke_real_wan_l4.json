@@ -1,0 +1,66 @@
+{
+  "status": "PASS",
+  "exit_code": 0,
+  "execution_tier": "real_weights",
+  "strict_real": true,
+  "mock_fallbacks_used": [],
+  "gpu_profile": {
+    "cuda_available": true,
+    "device_name": "NVIDIA L4",
+    "vram_gb": 22.03
+  },
+  "planned_stages": [
+    "diffusers_wan_backend_single_window",
+    "controlnext_patchify_stem_forward",
+    "stateless_lora_trainer_grad_step",
+    "safetensors_export_reload"
+  ],
+  "stages": {
+    "diffusers_wan_backend_single_window": {
+      "status": "passed",
+      "model_path": "/content/models/wan2_1_diffusers",
+      "fgpp_source": "golden_fgpp",
+      "fgpp_dir": "/content/datasets/synapse/track_b_fulgur/course_102_pbr_17f",
+      "fgpp_scene_id": "synthetic_fallback",
+      "fgpp_num_frames": 5,
+      "frames_shape": [
+        5,
+        480,
+        832,
+        3
+      ],
+      "refinement_patches": 1
+    },
+    "controlnext_patchify_stem_forward": {
+      "status": "passed",
+      "output_shape": [
+        1,
+        16,
+        2,
+        2,
+        2
+      ]
+    },
+    "stateless_lora_trainer_grad_step": {
+      "status": "passed",
+      "backbone_kind": "real",
+      "injected_layers": 120,
+      "loss": 1.9295872449874878
+    },
+    "safetensors_export_reload": {
+      "status": "passed",
+      "num_tensors": 240,
+      "file_bytes": 26075832
+    }
+  },
+  "stem_output_shape": [
+    1,
+    16,
+    2,
+    2,
+    2
+  ],
+  "lora_train_loss": 1.9295872449874878,
+  "peak_vram_gb": 17.6287,
+  "elapsed_sec": 84.8877
+}

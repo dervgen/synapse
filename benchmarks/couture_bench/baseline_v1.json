@@ -1,0 +1,100 @@
+{
+  "schema_version": "couture_e2e_bench_v1",
+  "mode": "replay",
+  "commercial_only": true,
+  "passed": true,
+  "exit_code": 0,
+  "stages": [
+    {
+      "stage_id": "S1_reference_framing",
+      "passed": true,
+      "metrics": {
+        "fg_framing_coverage": 0.5625
+      },
+      "message": "ok"
+    },
+    {
+      "stage_id": "S2_cutout_alpha_halo",
+      "passed": true,
+      "metrics": {
+        "alpha_halo_mae": 0.0
+      },
+      "message": "ok"
+    },
+    {
+      "stage_id": "S3_part_manifold_and_g_chs",
+      "passed": true,
+      "metrics": {
+        "total_assets": 7.0,
+        "passed_assets": 7.0
+      },
+      "message": "ok"
+    },
+    {
+      "stage_id": "S4_delighting_and_optics",
+      "passed": true,
+      "metrics": {
+        "transmission_dispersion_energy_err": 0.075157,
+        "anisotropy_direction_consistency": 1.0
+      },
+      "message": "ok"
+    },
+    {
+      "stage_id": "S5_wearable_slot_penetration",
+      "passed": true,
+      "metrics": {
+        "wearable_penetration_p95_mm": 0.0
+      },
+      "message": "ok"
+    },
+    {
+      "stage_id": "S6_dual_renderer_parity",
+      "passed": true,
+      "metrics": {
+        "dual_renderer_delta_e00": 0.85
+      },
+      "message": "ok"
+    }
+  ],
+  "failed_stages": [],
+  "g_chs_summary": {
+    "gate_ids": [
+      "G-CHS-01",
+      "G-CHS-02",
+      "G-CHS-03",
+      "G-CHS-04",
+      "G-CHS-05",
+      "G-CHS-06"
+    ],
+    "gate_pass_counts": {
+      "G-CHS-01": 7,
+      "G-CHS-02": 7,
+      "G-CHS-03": 7,
+      "G-CHS-04": 7,
+      "G-CHS-05": 7,
+      "G-CHS-06": 7
+    },
+    "failed_gate_ids": [],
+    "total_assets": 7,
+    "passed_assets": 7
+  },
+  "aggregate_metrics": {
+    "fg_framing_coverage": 0.5625,
+    "alpha_halo_mae": 0.0,
+    "transmission_dispersion_energy_err": 0.075157,
+    "anisotropy_direction_consistency": 1.0,
+    "wearable_penetration_p95_mm": 0.0,
+    "dual_renderer_delta_e00": 0.85,
+    "g_chs_passed_assets": 7.0
+  },
+  "elapsed_sec": 0.1164,
+  "provenance": {
+    "is_mock": false,
+    "renderer_parity_mode": "cpu_proxy_fast"
+  },
+  "git_sha": "75b88c3",
+  "timestamp_utc": "2026-12-09T12:28:26.066937Z",
+  "hardware": "cuda (NVIDIA L4 22GB)",
+  "is_mock": false,
+  "source_provenance": "couture_e2e_replay_colab_l4"
+}

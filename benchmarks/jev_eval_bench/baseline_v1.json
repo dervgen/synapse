@@ -1,0 +1,25 @@
+{
+  "schema_version": "jev_eval_bench.baseline.v1",
+  "git_sha": "75b88c3",
+  "timestamp_utc": "2026-12-09T12:28:26.066937Z",
+  "hardware": "cuda (NVIDIA L4 22GB)",
+  "is_mock": false,
+  "model_id": "qwen2.5-vl-7b-quadjev-v1-apache2",
+  "calibration_sha256": "a7382a604185694f82fcb52de6e0bc6fb1f77235f16f9e455858a841bf006de6",
+  "production_eligible": true,
+  "metrics": {
+    "macro_auroc": 1.0,
+    "worst_probe_auroc": 1.0,
+    "ece_10bin": 0.04,
+    "brier_score": 0.001679,
+    "gradient_spearman_rho": 1.0,
+    "gradient_pair_accuracy": 1.0,
+    "macro_zoom_global_recall": 0.4,
+    "macro_zoom_roi_recall": 0.9,
+    "macro_zoom_recall_lift": 0.5,
+    "goodhart_trap_detection_rate": 1.0,
+    "agent_forge_spearman_rho": 1.0,
+    "repair_bench_pass1_delta": 0.16
+  },
+  "source_provenance": "jev_eval_bench_blind_bundle_v1_colab_l4"
+}
