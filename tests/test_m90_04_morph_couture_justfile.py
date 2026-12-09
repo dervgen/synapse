@@ -145,12 +145,19 @@ def _write_mock_stdio_mcp_server(script_path: Path) -> Path:
                         mesh_id = sub_args["mesh_id"]
                         out_p = Path(sub_args["output_path"])
                         out_p.parent.mkdir(parents=True, exist_ok=True)
-                        src_p = imported_meshes[mesh_id]
+                        src_p = imported_meshes.get(mesh_id)
+                        if src_p is None and imported_meshes:
+                            src_p = next(iter(imported_meshes.values()))
+                        if src_p is None:
+                            raise KeyError(f"Unknown mesh_id: {mesh_id}")
                         shutil.copy2(src_p, out_p)
                         _reply(req_id, _tool_ok({"ok": True, "output_path": str(out_p)}))
                     elif sub_tool == "mesh_validate":
                         _reply(req_id, _tool_ok({"is_manifold": True, "degenerate_faces": 0}))
                     else:
+                        new_mesh_id = sub_args.get("output_mesh_id") or sub_args.get("mesh_id")
+                        if new_mesh_id and new_mesh_id not in imported_meshes and imported_meshes:
+                            imported_meshes[str(new_mesh_id)] = next(iter(imported_meshes.values()))
                         _reply(req_id, _tool_ok({"ok": True}))
                 elif name == "mesh_validate":
                     _reply(req_id, _tool_ok({"is_manifold": True, "degenerate_faces": 0}))

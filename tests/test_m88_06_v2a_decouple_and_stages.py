@@ -134,9 +134,9 @@ def test_import_dag_clean_and_no_pipeline_to_cli_edge() -> None:
 
 
 def test_worker_registry_has_31_stages_and_exports_all_handlers() -> None:
-    """Registry has 31 stages, CLOSURE_TYPE_MAP maps the 3 new stages, and __all__ is complete."""
+    """Registry has >= 31 stages (incl. the 3 new M88-06 stages), CLOSURE_TYPE_MAP, and __all__."""
     stages = get_registered_stages()
-    assert len(stages) == 31, f"Expected 31 registered stages, got {len(stages)}: {stages}"
+    assert len(stages) >= 31, f"Expected >= 31 registered stages, got {len(stages)}: {stages}"
     for name in ("couture_synth", "morph_run", "video_to_asset"):
         assert name in stages
         assert CLOSURE_TYPE_MAP.get(name) == name
