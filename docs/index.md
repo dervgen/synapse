@@ -82,6 +82,7 @@ last_revised: "2026-12-09"
 | [guide-nano-banana3-web-eval-data-and-plan.md](guide-nano-banana3-web-eval-data-and-plan.md) | Guide | active | synapse, guide, plan, nano_banana_3, web_workflow, dataset, evaluation, benchmark, pbr, face_tex, couture |
 | [IMPLEMENTATION_PLAN.md](IMPLEMENTATION_PLAN.md) | Implementation | active | synapse, plan, roadmap |
 | [INDUSTRY_TRACKING_AND_TRENDS.md](INDUSTRY_TRACKING_AND_TRENDS.md) | Guide | active | synapse, radar, industry |
+| [PLAN-EVAL-CAPABILITY-EXPANSION.md](PLAN-EVAL-CAPABILITY-EXPANSION.md) | Implementation | active | synapse, plan, evaluation, benchmark, dataset, metrics, nano_banana_3, defect_synth, gentex_bench, dynamic_4d, rsi_flywheel |
 | [PLAN-GNM-HEAD-INTEGRATION.md](PLAN-GNM-HEAD-INTEGRATION.md) | Implementation | active | synapse, plan, gnm, facial_texture, face_reconstruction, 3dmm, lbs, udim, viseme, serving, benchmark |
 | [PLAN-HY-MOTION-INTEGRATION.md](PLAN-HY-MOTION-INTEGRATION.md) | Implementation | active | synapse, plan, hy_motion, motion_generation, text_to_motion, kinematics, ssae, license, benchmark |
 | [PLAN-M88-PIPELINE-AND-SERVING-CLOSURE.md](PLAN-M88-PIPELINE-AND-SERVING-CLOSURE.md) | Implementation | active | synapse, plan, pipeline, serving, fgpp, recon, lora, rl, m88 |
@@ -104,6 +105,7 @@ last_revised: "2026-12-09"
 | [SYN-RFC-0073-HAUTE-COUTURE-HERO-ASSET-SYNTHESIS.md](SYN-RFC-0073-HAUTE-COUTURE-HERO-ASSET-SYNTHESIS.md) | RFC | active | synapse, rfc, 3d_generation, haute_couture, hero_asset, trellis2, hunyuan3d, flux, diffusion_renderer, openpbr, wearable, footwear, jewelry |
 | [SYN-RFC-0074-HAIR-GROOM-RECONSTRUCTION.md](SYN-RFC-0074-HAIR-GROOM-RECONSTRUCTION.md) | RFC | active | synapse, rfc, hair_groom, strand_curves, hair_cards, domain_pack, 3d_reconstruction, openpbr, marschner |
 | [SYN-RFC-0075-HY-MOTION-TEXT-TO-MOTION-AND-BENCH.md](SYN-RFC-0075-HY-MOTION-TEXT-TO-MOTION-AND-BENCH.md) | RFC | active | synapse, rfc, hy_motion, motion_generation, text_to_motion, smplh, smpl22, kinematics, ssae, license, benchmark |
+| [SYN-RFC-0076-EVAL-EXPANSION-AND-SYNTHETIC-PROBING.md](SYN-RFC-0076-EVAL-EXPANSION-AND-SYNTHETIC-PROBING.md) | RFC | active | synapse, rfc, evaluation, benchmark, dataset, metrics, nano_banana_3, defect_synth, gentex_bench, dynamic_4d, rsi_flywheel, anticheat |
 | [WIRE_CONTRACTS.md](WIRE_CONTRACTS.md) | Standard | active | synapse, wire-contract, fgpp |
 
-> 本索引共收录 93 篇文档，与仓库内文件列表及 OKF frontmatter 一致。
+> 本索引共收录 95 篇文档，与仓库内文件列表及 OKF frontmatter 一致。
