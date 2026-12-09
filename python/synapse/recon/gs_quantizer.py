@@ -593,7 +593,15 @@ def dequantize_3dgs(blob: bytes) -> GaussianSplatCloud:
     (hdr_len,) = struct.unpack("<I", blob[offset : offset + 4])
     offset += 4
     header = json.loads(blob[offset : offset + hdr_len].decode("utf-8"))
-    payload = zlib.decompress(blob[offset + hdr_len :])
+    max_s3dgs_bytes = 512 * 1024 * 1024
+    decomp = zlib.decompressobj()
+    payload = decomp.decompress(blob[offset + hdr_len :], max_s3dgs_bytes + 1)
+    if len(payload) > max_s3dgs_bytes or decomp.unconsumed_tail:
+        raise ContractValidationError(
+            f".s3dgs decompressed payload exceeds ceiling ({max_s3dgs_bytes} bytes).",
+            agent_fix_hint="Reject oversized or zip-bomb .s3dgs containers.",
+        )
+    payload += decomp.flush()
 
     n = int(header["n"])
     sh_bands = int(header["sh_bands"])

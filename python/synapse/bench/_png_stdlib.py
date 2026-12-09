@@ -246,16 +246,24 @@ def decode_png_strict(
             pixels = None
 
     if pixels is None:
+        bytes_per_sample = bit_depth // 8
+        bpp = channels * bytes_per_sample
+        stride = width * bpp
+        max_inflated = (stride + 1) * height + 4096
         try:
-            decompressed = zlib.decompress(b"".join(idat_chunks))
+            decomp = zlib.decompressobj()
+            decompressed = decomp.decompress(b"".join(idat_chunks), max_inflated + 1)
+            if len(decompressed) > max_inflated or decomp.unconsumed_tail:
+                raise ContractValidationError(
+                    f"PNG '{png_path.name}' inflated payload exceeds expected bound ({max_inflated} bytes).",
+                    agent_fix_hint="Reject malformed or zip-bomb PNG streams.",
+                )
+            decompressed += decomp.flush()
         except zlib.error as exc:
             raise ContractValidationError(
                 f"Corrupt zlib stream in PNG '{png_path.name}': {exc}",
                 agent_fix_hint="Re-download or re-export uncorrupted PNG.",
             ) from exc
-        bytes_per_sample = bit_depth // 8
-        bpp = channels * bytes_per_sample
-        stride = width * bpp
         unfiltered = _unfilter_scanlines(
             decompressed,
             width=width,

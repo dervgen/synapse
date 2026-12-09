@@ -1,0 +1,116 @@
+# Copyright 2026 Sautille-Stroke / DervGen. All rights reserved.
+"""Unit tests for PR-M96-03 (NEG-V8-08): tools/architecture_hygiene_guard.py."""
+
+from __future__ import annotations
+
+import json
+import subprocess
+import sys
+from pathlib import Path
+
+from tools.architecture_hygiene_guard import run_hygiene_guard
+
+_REPO_ROOT = Path(__file__).resolve().parent.parent
+
+
+def test_real_repo_passes_hygiene_guard() -> None:
+    code, payload = run_hygiene_guard(repo_root=_REPO_ROOT)
+    assert code == 0, f"Unexpected violations: {payload['violations']}"
+    assert payload["status"] == "ok"
+    assert payload["summary"]["python_files"] > 200
+    assert payload["summary"]["baseline_files"] >= 10
+
+
+def test_security_ast_guard_catches_urlopen_zlib_pickle_and_shlex(tmp_path: Path) -> None:
+    bad_py = tmp_path / "python" / "synapse" / "bad_mod.py"
+    bad_py.parent.mkdir(parents=True, exist_ok=True)
+    bad_py.write_text(
+        "import shlex, urllib.request, zlib, numpy as np\n"
+        "urllib.request.urlopen('http://example.com')\n"
+        "zlib.decompress(b'abc')\n"
+        "np.load('a.npy', allow_pickle=True)\n"
+        "shlex.split('rm -rf /')\n",
+        encoding="utf-8",
+    )
+    code, payload = run_hygiene_guard(repo_root=tmp_path)
+    assert code == 10
+    rule_ids = {v["rule_id"] for v in payload["violations"]}
+    assert {"SEC-URLOPEN", "SEC-ZLIB-UNBOUNDED", "SEC-PICKLE", "SEC-SHLEX-SPLIT"} <= rule_ids
+
+
+def test_spdx_ssot_guard_catches_duplicate_allowlist(tmp_path: Path) -> None:
+    dup_py = tmp_path / "python" / "synapse" / "dup_spdx.py"
+    dup_py.parent.mkdir(parents=True, exist_ok=True)
+    dup_py.write_text(
+        'COMMERCIAL_SPDX_SET = frozenset({"Apache-2.0", "MIT", "BSD-3-Clause"})\n',
+        encoding="utf-8",
+    )
+    code, payload = run_hygiene_guard(repo_root=tmp_path)
+    assert code == 10
+    assert any(v["rule_id"] == "SSOT-SPDX" for v in payload["violations"])
+
+
+def test_loc_entropy_guard_blocks_new_monolith(tmp_path: Path) -> None:
+    big_py = tmp_path / "python" / "synapse" / "too_big.py"
+    big_py.parent.mkdir(parents=True, exist_ok=True)
+    big_py.write_text("x = 1\n" * 805, encoding="utf-8")
+    big_sc = tmp_path / "scripts" / "too_big_script.py"
+    big_sc.parent.mkdir(parents=True, exist_ok=True)
+    big_sc.write_text("y = 2\n" * 305, encoding="utf-8")
+
+    code, payload = run_hygiene_guard(repo_root=tmp_path)
+    assert code == 10
+    rule_ids = {v["rule_id"] for v in payload["violations"]}
+    assert "ENTROPY-LOC-PY" in rule_ids
+    assert "ENTROPY-LOC-SCRIPT" in rule_ids
+
+
+def test_baseline_integrity_guard_rejects_nan_missing_tier_and_synthetic_tier_g(
+    tmp_path: Path,
+) -> None:
+    b1 = tmp_path / "benchmarks" / "a" / "baseline_nan.json"
+    b1.parent.mkdir(parents=True, exist_ok=True)
+    b1.write_text('{"provenance_tier": "Tier-S", "score": NaN}\n', encoding="utf-8")
+
+    b2 = tmp_path / "benchmarks" / "b" / "baseline_notier.json"
+    b2.parent.mkdir(parents=True, exist_ok=True)
+    b2.write_text('{"score": 1.0}\n', encoding="utf-8")
+
+    b3 = tmp_path / "data" / "baselines" / "bad_tier_g.json"
+    b3.parent.mkdir(parents=True, exist_ok=True)
+    b3.write_text(
+        json.dumps(
+            {
+                "provenance_tier": "Tier-G",
+                "is_synthetic_fixture": True,
+                "real_overall_winner": "fake",
+            }
+        ),
+        encoding="utf-8",
+    )
+
+    code, payload = run_hygiene_guard(repo_root=tmp_path)
+    assert code == 10
+    rule_ids = {v["rule_id"] for v in payload["violations"]}
+    assert "BASELINE-RFC8259" in rule_ids
+    assert "BASELINE-PROVENANCE-TIER" in rule_ids
+    assert "BASELINE-TIER-G-SYNTHETIC" in rule_ids
+    assert "BASELINE-SYNTHETIC-WINNER" in rule_ids
+
+
+def test_cli_json_flag_emits_pure_json() -> None:
+    proc = subprocess.run(
+        [
+            sys.executable,
+            str(_REPO_ROOT / "tools" / "architecture_hygiene_guard.py"),
+            "--check",
+            "--json",
+        ],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert proc.returncode == 0, proc.stdout + proc.stderr
+    parsed = json.loads(proc.stdout)
+    assert parsed["status"] == "ok"
+    assert parsed["exit_code"] == 0
