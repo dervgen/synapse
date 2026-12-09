@@ -81,8 +81,12 @@ node_modules/
 
 # uv lock is version-tracked per RFC 0087 / PLAN-0129 G129-09
 
-# Evaluation output
+# Evaluation output & renderer runtime shader cache
 eval_output/
+out/
+motion_bench_out/
+shader_cache/
+*.fshd
 
 
 # OS-specific metadata
