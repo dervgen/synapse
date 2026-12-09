@@ -23,70 +23,128 @@ from pydantic import BaseModel, Field
 # -----------------------------------------------------------------------
 
 
-FOUNDARY_SERVICE_NAMES: tuple[str, ...] = (
-    "cotracker",
-    "megasam",
-    "depth_anything",
-    "trellis",
-    "hunyuan3d",
+# Canonical 40 services aligned 1:1 with dervgen_serving.schemas.SERVING_SERVICES
+CANONICAL_FOUNDARY_SERVICE_NAMES: tuple[str, ...] = (
+    # Legacy RFC 0060 / 0093 / 0094 services (12)
     "sam2",
-    "gvhmr",
-    "visual_jev",
-    "delight",
-    "wan",
-    "flux",
-    "sdxl",
-    "dust3r",
-    "metric3d",
-    "wham",
-    "intrinsic_image",
-    "diffusion_renderer",
     "human_parsing",
+    "trellis",
+    "wham",
     "unirig",
+    "gvhmr",
     "hamer",
     "smirk",
     "multi_hmr",
     "buddi",
     "mv_adapter",
     "decloth",
+    # RFC 0099 Web 3D Studio multi-model superset (8)
+    "flux",
+    "instantmesh",
+    "triposg",
+    "trellis2",
+    "hunyuan3d",
+    "dust3r_sam2",
+    "composable_human",
+    "mv_adapter_iclight",
+    # SYN-RFC-0072 Facial PBR Texture Reconstruction services (6)
     "face_parsing",
     "face_flame_fit",
+    "face_gnm_fit",
     "face_delight_iclight",
     "face_uv_inpaint",
     "face_pbr_decompose",
+    # RFC 0116 / PLAN-0196 Video-to-Asset & commercial-safe alternatives (7)
+    "wan4_open",
+    "vdm_upscaler_8k",
+    "diffusion_renderer",
+    "gvhmr_motion",
+    "delight_open",
+    "open_delight",
+    "wham_comm",
+    # SYN-RFC-0073 / RFC 0120 Couture & Video Motion Extraction (2)
+    "couture_synth",
+    "motion_extract",
+    # RFC 0124 OmniMorph commercial & research-eval services (3)
+    "face_landmark_ba",
+    "dinov2_embed",
+    "arcface_r100",
+    # SYN-RFC-0075 HY-Motion 1.0 Text-to-Motion services (2)
+    "hy_motion_1_0",
+    "hy_motion_1_0_lite",
+)
+
+# Deprecated / legacy aliases retained only for backward-compatible contract parsing
+DEPRECATED_FOUNDARY_SERVICE_NAMES: tuple[str, ...] = (
+    "cotracker",
+    "megasam",
+    "depth_anything",
+    "visual_jev",
+    "delight",
+    "wan",
+    "sdxl",
+    "dust3r",
+    "metric3d",
+    "intrinsic_image",
+)
+
+FOUNDARY_SERVICE_NAMES: tuple[str, ...] = (
+    CANONICAL_FOUNDARY_SERVICE_NAMES + DEPRECATED_FOUNDARY_SERVICE_NAMES
 )
 
 FoundaryServiceName = Literal[
-    "cotracker",
-    "megasam",
-    "depth_anything",
-    "trellis",
-    "hunyuan3d",
+    # Canonical 40 dervgen_serving services
     "sam2",
-    "gvhmr",
-    "visual_jev",
-    "delight",
-    "wan",
-    "flux",
-    "sdxl",
-    "dust3r",
-    "metric3d",
-    "wham",
-    "intrinsic_image",
-    "diffusion_renderer",
     "human_parsing",
+    "trellis",
+    "wham",
     "unirig",
+    "gvhmr",
     "hamer",
     "smirk",
     "multi_hmr",
     "buddi",
     "mv_adapter",
     "decloth",
+    "flux",
+    "instantmesh",
+    "triposg",
+    "trellis2",
+    "hunyuan3d",
+    "dust3r_sam2",
+    "composable_human",
+    "mv_adapter_iclight",
     "face_parsing",
     "face_flame_fit",
+    "face_gnm_fit",
     "face_delight_iclight",
     "face_uv_inpaint",
     "face_pbr_decompose",
+    "wan4_open",
+    "vdm_upscaler_8k",
+    "diffusion_renderer",
+    "gvhmr_motion",
+    "delight_open",
+    "open_delight",
+    "wham_comm",
+    "couture_synth",
+    "motion_extract",
+    "face_landmark_ba",
+    "dinov2_embed",
+    "arcface_r100",
+    "hy_motion_1_0",
+    "hy_motion_1_0_lite",
+    # Deprecated legacy aliases
+    "cotracker",
+    "megasam",
+    "depth_anything",
+    "visual_jev",
+    "delight",
+    "wan",
+    "sdxl",
+    "dust3r",
+    "metric3d",
+    "intrinsic_image",
 ]
 
 
@@ -176,13 +234,14 @@ class FoundaryTransport(ABC):
         )
 
     def poll_job(self, job_id: str, service: str = "") -> FoundaryJobStatus:
-        """Query current state of an asynchronous inference job."""
-        return FoundaryJobStatus(
-            job_id=job_id,
-            service=service,
-            state="succeeded",
-            progress=1.0,
-            outputs={},
+        """Query current state of an asynchronous inference job.
+
+        Subclasses must implement real status polling rather than silently
+        returning a synthetic ``succeeded`` status.
+        """
+        raise NotImplementedError(
+            f"{type(self).__name__}.poll_job(job_id={job_id!r}, service={service!r}) "
+            "is not implemented."
         )
 
     def wait_for_job(
@@ -283,7 +342,13 @@ class MockFoundaryTransport(FoundaryTransport):
         """Return cached mock job status."""
         if job_id in self._jobs:
             return self._jobs[job_id]
-        return super().poll_job(job_id, service=service)
+        return FoundaryJobStatus(
+            job_id=job_id,
+            service=service,
+            state="succeeded",
+            progress=1.0,
+            outputs={"mock": True},
+        )
 
     def list_serving_recipes(
         self,
@@ -382,7 +447,11 @@ class HttpFoundaryTransport(FoundaryTransport):
         self._control_url = resolved_control.rstrip("/")
         self._serving_url = resolved_serving.rstrip("/")
         self._base_url = self._serving_url or self._control_url
-        self._auth_token = auth_token.strip() or os.environ.get("FOUNDARY_API_TOKEN", "").strip()
+        self._auth_token = (
+            auth_token.strip()
+            or os.environ.get("DERVGEN_SERVING_AUTH_TOKEN", "").strip()
+            or os.environ.get("FOUNDARY_API_TOKEN", "").strip()
+        )
         self._timeout = timeout_seconds
         self._max_retries = max_retries
         self._endpoint_cache: dict[str, str] = {}
@@ -404,9 +473,21 @@ class HttpFoundaryTransport(FoundaryTransport):
         return safe_urlopen(req, timeout=eff_timeout)
 
     def _control_headers(self) -> dict[str, str]:
-        headers: dict[str, str] = {}
+        from synapse.telemetry import TraceContext
+
+        headers: dict[str, str] = dict(TraceContext.current().to_headers())
         if self._auth_token:
             headers["Authorization"] = f"Bearer {self._auth_token}"
+        return headers
+
+    def _data_headers(self, *, payload: bytes | None = None) -> dict[str, str]:
+        """Build data-plane headers carrying Authorization, TraceContext, and Idempotency-Key."""
+        import hashlib
+
+        headers = self._control_headers()
+        if payload is not None:
+            headers["Content-Type"] = "application/json"
+            headers["Idempotency-Key"] = hashlib.sha256(payload).hexdigest()
         return headers
 
     def is_available(self) -> bool:
@@ -515,7 +596,6 @@ class HttpFoundaryTransport(FoundaryTransport):
 
     def submit(self, request: FoundaryRequest) -> FoundaryResponse:
         """Submit a request to data-plane ``POST /v1/{service}``."""
-        import hashlib
         import http.client
         import json
         import time
@@ -523,19 +603,12 @@ class HttpFoundaryTransport(FoundaryTransport):
         import urllib.request
 
         from synapse.errors import BackendUnavailableError
-        from synapse.telemetry import TraceContext
 
         data_base = self.resolve_service_endpoint(request.service)
         self._validate_url(data_base)
         url = f"{data_base}/v1/{request.service}"
         payload = request.model_dump_json().encode("utf-8")
-        idempotency_key = hashlib.sha256(payload).hexdigest()
-        trace_headers = TraceContext.current().to_headers()
-        headers = {
-            "Content-Type": "application/json",
-            "Idempotency-Key": idempotency_key,
-            **trace_headers,
-        }
+        headers = self._data_headers(payload=payload)
 
         req = urllib.request.Request(
             url,
@@ -596,10 +669,11 @@ class HttpFoundaryTransport(FoundaryTransport):
         data_base = self.resolve_service_endpoint(request.service)
         self._validate_url(data_base)
         url = f"{data_base}/v1/{request.service}/jobs"
+        payload = request.model_dump_json().encode("utf-8")
         req = urllib.request.Request(
             url,
-            data=request.model_dump_json().encode("utf-8"),
-            headers={"Content-Type": "application/json"},
+            data=payload,
+            headers=self._data_headers(payload=payload),
             method="POST",
         )
         try:
@@ -636,7 +710,7 @@ class HttpFoundaryTransport(FoundaryTransport):
         self._validate_url(data_base)
 
         url = f"{data_base}/v1/jobs/{job_id}"
-        req = urllib.request.Request(url, method="GET")
+        req = urllib.request.Request(url, headers=self._data_headers(), method="GET")
         try:
             with self._open_url(req) as resp:
                 data = json.loads(resp.read().decode("utf-8"))
