@@ -26,8 +26,10 @@ from typing import Literal
 from synapse.errors import ContractValidationError
 from synapse.models.profiles import (
     FACE_TEX_MODEL_PROFILES,
+    MOTION_GEN_MODEL_PROFILES,
     STUDIO_MODEL_PROFILES,
     ModelProfileV1,
+    assert_restricted_community_policy,
 )
 
 ExecutionPlane = Literal["cloud_http", "foundary_gpu"]
@@ -532,10 +534,11 @@ COMMERCIAL_SAFE_SUBSTITUTIONS: Mapping[str, str] = MappingProxyType(
 
 
 def build_default_local_profiles() -> dict[str, ModelProfileV1]:
-    """Build the unified routing profile catalog spanning Studio, FaceTex, Domain, and Legacy models."""
+    """Build the unified routing profile catalog spanning Studio, FaceTex, MotionGen, Domain, and Legacy models."""
     return {
         **DOMAIN_AND_LEGACY_MODEL_PROFILES,
         **FACE_TEX_MODEL_PROFILES,
+        **MOTION_GEN_MODEL_PROFILES,
         **STUDIO_MODEL_PROFILES,
         **COMMERCIAL_SAFE_ALTERNATIVE_PROFILES,
     }
@@ -593,6 +596,9 @@ class ProviderRouter:
         require_gpu_slot: bool = False,
         commercial_only: bool | None = None,
         allow_commercial_substitution: bool | None = None,
+        territory: str | None = None,
+        mau_estimate: int | None = None,
+        allow_restricted_community: bool = False,
     ) -> ProviderRouteDecision:
         """Resolve a model or cloud provider into a deterministic route decision.
 
@@ -682,6 +688,13 @@ class ProviderRouter:
                     agent_fix_hint=fix_hint,
                     details=details,
                 )
+            assert_restricted_community_policy(
+                local_prof,
+                commercial_only=enforce_commercial,
+                territory=territory,
+                mau_estimate=mau_estimate,
+                allow_restricted_community=allow_restricted_community,
+            )
             return ProviderRouteDecision(
                 model_id=key,
                 execution_plane="foundary_gpu",
@@ -707,6 +720,9 @@ class ProviderRouter:
         *,
         commercial_only: bool | None = None,
         allow_commercial_substitution: bool | None = None,
+        territory: str | None = None,
+        mau_estimate: int | None = None,
+        allow_restricted_community: bool = False,
     ) -> tuple[list[ProviderRouteDecision], bool]:
         """Resolve an ordered pipeline model list and compute logical-AND commercial compliance."""
         if not model_ids:
@@ -722,6 +738,9 @@ class ProviderRouter:
                 require_gpu_slot=False,
                 commercial_only=commercial_only,
                 allow_commercial_substitution=allow_commercial_substitution,
+                territory=territory,
+                mau_estimate=mau_estimate,
+                allow_restricted_community=allow_restricted_community,
             )
             decisions.append(dec)
             commercial_and = commercial_and and dec.commercial_allowed

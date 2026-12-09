@@ -16,12 +16,53 @@ from synapse.errors import ContractValidationError
 
 __all__ = [
     "ARKIT52_NAMES",
+    "EU_27_ISO_CODES",
     "FACE_TEX_MODEL_PROFILES",
+    "HY_MOTION_EXCLUDED_TERRITORIES",
+    "MOTION_GEN_MODEL_PROFILES",
     "STUDIO_MODEL_PROFILES",
     "WEARABLE_PART_LABELS",
     "ModelProfileV1",
     "assert_commercial_compliance",
+    "assert_restricted_community_policy",
 ]
+
+# EU-27 ISO 3166-1 alpha-2 member country codes (Tencent HY-Motion 1.0 License §1(l), §5(c))
+EU_27_ISO_CODES: frozenset[str] = frozenset(
+    {
+        "AT",
+        "BE",
+        "BG",
+        "HR",
+        "CY",
+        "CZ",
+        "DK",
+        "EE",
+        "FI",
+        "FR",
+        "DE",
+        "GR",
+        "HU",
+        "IE",
+        "IT",
+        "LV",
+        "LT",
+        "LU",
+        "MT",
+        "NL",
+        "PL",
+        "PT",
+        "RO",
+        "SK",
+        "SI",
+        "ES",
+        "SE",
+    }
+)
+
+HY_MOTION_EXCLUDED_TERRITORIES: frozenset[str] = frozenset(
+    {"EU", "EEA", "UK", "GB", "KR"} | EU_27_ISO_CODES
+)
 
 
 class ModelProfileV1(BaseModel):
@@ -39,6 +80,10 @@ class ModelProfileV1(BaseModel):
     commercial_allowed: bool
     base_credits: int
     outputs: tuple[str, ...]
+    excluded_territories: tuple[str, ...] = ()
+    max_mau: int | None = None
+    forbid_cross_model_training: bool = False
+    requires_restricted_community_opt_in: bool = False
 
 
 STUDIO_MODEL_PROFILES: dict[str, ModelProfileV1] = {
@@ -473,13 +518,151 @@ FACE_TEX_MODEL_PROFILES: dict[str, ModelProfileV1] = {
 }
 
 
+# Text-to-3D Human Motion generation model profiles (SYN-RFC-0075 / HY-Motion 1.0)
+MOTION_GEN_MODEL_PROFILES: dict[str, ModelProfileV1] = {
+    "hy_motion_1_0": ModelProfileV1(
+        model_id="hy_motion_1_0",
+        family="text_to_motion",
+        display_name="Tencent HY-Motion 1.0 (1.0B DiT Flow Matching)",
+        model_repo="Tencent-Hunyuan/HY-Motion-1.0",
+        input_modalities=("text",),
+        nvme_gb=20.5,
+        min_vram_gb=26.0,
+        supports_offload=True,
+        license_id="Tencent-HY-Motion-1.0-Community",
+        commercial_allowed=False,
+        base_credits=12,
+        outputs=("o6dp_201d", "smpl22_kinematics", "composable_human_glb"),
+        excluded_territories=tuple(sorted(HY_MOTION_EXCLUDED_TERRITORIES)),
+        max_mau=1_000_000,
+        forbid_cross_model_training=True,
+        requires_restricted_community_opt_in=True,
+    ),
+    "hy_motion_1_0_lite": ModelProfileV1(
+        model_id="hy_motion_1_0_lite",
+        family="text_to_motion",
+        display_name="Tencent HY-Motion 1.0 Lite (0.46B DiT, L4 Sequential Offload)",
+        model_repo="Tencent-Hunyuan/HY-Motion-1.0",
+        input_modalities=("text",),
+        nvme_gb=18.5,
+        min_vram_gb=20.5,
+        supports_offload=True,
+        license_id="Tencent-HY-Motion-1.0-Community",
+        commercial_allowed=False,
+        base_credits=8,
+        outputs=("o6dp_201d", "smpl22_kinematics", "composable_human_glb"),
+        excluded_territories=tuple(sorted(HY_MOTION_EXCLUDED_TERRITORIES)),
+        max_mau=1_000_000,
+        forbid_cross_model_training=True,
+        requires_restricted_community_opt_in=True,
+    ),
+}
+
+
+def assert_restricted_community_policy(
+    profile: ModelProfileV1,
+    *,
+    commercial_only: bool = True,
+    territory: str | None = None,
+    mau_estimate: int | None = None,
+    allow_restricted_community: bool = False,
+) -> None:
+    """Enforce territory, MAU, and community opt-in rules for restricted licenses (NEG-HM01).
+
+    Raises :class:`~synapse.errors.ContractValidationError` (ExitCode 10) on any violation.
+    """
+    if commercial_only and not profile.commercial_allowed:
+        raise ContractValidationError(
+            f"Commercial-only policy blocked non-commercial model {profile.model_id!r} "
+            f"(license={profile.license_id}).",
+            agent_fix_hint=(
+                "Use a commercial-approved model or disable commercial_only with explicit "
+                "restricted-community opt-in and non-excluded territory."
+            ),
+            details={
+                "model_id": profile.model_id,
+                "license_id": profile.license_id,
+                "commercial_allowed": False,
+            },
+        )
+
+    if profile.requires_restricted_community_opt_in and not allow_restricted_community:
+        raise ContractValidationError(
+            f"Restricted community model {profile.model_id!r} ({profile.license_id}) requires "
+            "explicit allow_restricted_community=True opt-in (NEG-HM01).",
+            agent_fix_hint=(
+                "Pass allow_restricted_community=True and an allowed ISO territory code "
+                "(outside EU-27/UK/GB/KR) for compliant non-commercial/community execution."
+            ),
+            details={
+                "model_id": profile.model_id,
+                "license_id": profile.license_id,
+                "commercial_allowed": profile.commercial_allowed,
+            },
+        )
+
+    if profile.excluded_territories:
+        excluded = {t.strip().upper() for t in profile.excluded_territories if t.strip()}
+        norm_terr = (territory or "").strip().upper()
+        if not norm_terr:
+            raise ContractValidationError(
+                f"Model {profile.model_id!r} ({profile.license_id}) requires an explicit "
+                "ISO territory declaration because EU-27/UK/GB/KR are excluded (NEG-HM01).",
+                agent_fix_hint=(
+                    "Pass territory=<ISO-3166-1-alpha-2> (e.g. 'US', 'SG', 'JP', 'CN') "
+                    "outside the excluded jurisdictions."
+                ),
+                details={
+                    "model_id": profile.model_id,
+                    "license_id": profile.license_id,
+                    "commercial_allowed": profile.commercial_allowed,
+                },
+            )
+        if norm_terr in excluded:
+            raise ContractValidationError(
+                f"Territory {norm_terr!r} is excluded by {profile.license_id} for model "
+                f"{profile.model_id!r} (EU-27, UK/GB, KR prohibited; NEG-HM01).",
+                agent_fix_hint=(
+                    "Do not execute or distribute this model in excluded jurisdictions; "
+                    "select an Apache-2.0/MIT alternative."
+                ),
+                details={
+                    "model_id": profile.model_id,
+                    "license_id": profile.license_id,
+                    "territory": norm_terr,
+                    "commercial_allowed": profile.commercial_allowed,
+                },
+            )
+
+    if (
+        profile.max_mau is not None
+        and mau_estimate is not None
+        and int(mau_estimate) > int(profile.max_mau)
+    ):
+        raise ContractValidationError(
+            f"MAU estimate {mau_estimate} exceeds {profile.license_id} ceiling "
+            f"({profile.max_mau:,}) for model {profile.model_id!r} (NEG-HM01).",
+            agent_fix_hint=(
+                "Obtain written commercial authorization from the licensor "
+                "(hunyuan3d@tencent.com) or disable this model for >1M MAU products."
+            ),
+            details={
+                "model_id": profile.model_id,
+                "license_id": profile.license_id,
+                "mau_estimate": int(mau_estimate),
+                "max_mau": int(profile.max_mau),
+                "commercial_allowed": profile.commercial_allowed,
+            },
+        )
+
+
 def assert_commercial_compliance(
     model_ids: Sequence[str],
     *,
     commercial_only: bool = True,
     catalog: Mapping[str, ModelProfileV1] | None = None,
 ) -> None:
-    """Enforce commercial license gate across studio and facial model catalogs (NEG-FT01).
+    """Enforce commercial license gate across studio, facial, and motion model catalogs (NEG-FT01).
 
     Raises :class:`~synapse.errors.ContractValidationError` (ExitCode 10) if
     ``commercial_only`` is enabled and any requested model is unknown or marked
@@ -492,7 +675,11 @@ def assert_commercial_compliance(
     if catalog is not None:
         merged = dict(catalog)
     else:
-        merged = {**STUDIO_MODEL_PROFILES, **FACE_TEX_MODEL_PROFILES}
+        merged = {
+            **STUDIO_MODEL_PROFILES,
+            **FACE_TEX_MODEL_PROFILES,
+            **MOTION_GEN_MODEL_PROFILES,
+        }
 
     violations: list[str] = []
     for mid in model_ids:

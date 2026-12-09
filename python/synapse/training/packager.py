@@ -34,6 +34,7 @@ from synapse.metrics.profiles import (
     get_profile_thresholds,
 )
 from synapse.observability import get_probe
+from synapse.training._license_guard import assert_anti_distillation_policy
 
 # -------------------------------------------------------------------
 # Quality gate thresholds
@@ -146,6 +147,9 @@ def package_and_gate_lora_bundle(
     bench_metrics: dict[str, float] | None = None,
     thresholds: LoRAGateThresholds | None = None,
     skip_bench: bool = False,
+    source_model_id: str | None = None,
+    license_spdx: str | None = None,
+    target_model_family: str | None = None,
 ) -> dict[str, Any]:
     """Package LoRA weights and run quality gates.
 
@@ -178,6 +182,13 @@ def package_and_gate_lora_bundle(
         QualityGateError: If any hard gate threshold is violated or
             required metrics are missing/non-finite (exit code 40).
     """
+    assert_anti_distillation_policy(
+        license_spdx=license_spdx,
+        source_model_id=source_model_id or model_tag or None,
+        target_model_family=target_model_family,
+        context=f"package_and_gate_lora_bundle(category={category})",
+    )
+
     _DEFAULT_TARGET_MODULES_BY_CATEGORY: dict[str, list[str]] = {
         "style": ["cross_attn.to_k", "cross_attn.to_v"],
         "identity": ["cross_attn.to_k", "cross_attn.to_v"],

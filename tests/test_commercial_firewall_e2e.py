@@ -117,6 +117,9 @@ EXPECTED_NC_ROUTER_MODELS: frozenset[str] = frozenset(
         "ffhq_uv_inpaint",
         "hifi3d_pbr_skin",
         "arcface_r100",
+        # Text-to-Motion SYN-RFC-0075 (HY-Motion 1.0 Community)
+        "hy_motion_1_0",
+        "hy_motion_1_0_lite",
         # Domain Recon / Couture / Legacy RFC-0094
         "hunyuan3d_part",
         "hairstep_strand_v1",
