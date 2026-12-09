@@ -75,7 +75,7 @@ face-tex-bench-v2-gnm *args:
 
 # Synapse-Bench 4-track fast PR gate (6 scenarios, 32px, 5 frames)
 synapse-bench-fast *args:
-    PYTHONPATH=python python3 scripts/run_4track_baseline.py --limit 6 --resolution 32 --num-frames 5 --json {{args}}
+    PYTHONPATH=python python3 scripts/run_4track_baseline.py --limit 6 --resolution 32 --num-frames 5 --output-dir outputs/synapse_bench_fast --json {{args}}
 
 # Synapse-Bench 4-track full 50-scenario CPU replay gate
 synapse-bench-replay *args:
@@ -89,13 +89,13 @@ synapse-bench-weekly *args:
 domain-recon-bench-fast *args:
     PYTHONPATH=python python3 -m synapse.cli --json bench recon-domain --domain all --mode fast {{args}}
 
-# DomainRecon multi-domain 3D reconstruction full CPU replay gate
-domain-recon-bench-replay *args:
-    PYTHONPATH=python python3 -m synapse.cli --json bench recon-domain --domain all --mode full {{args}}
+# DomainRecon multi-domain 3D reconstruction full CPU replay gate (enforces NEG-M90-03 Fail-Closed 20)
+domain-recon-bench-replay data_dir="data/benchmarks/domain_recon" *args:
+    PYTHONPATH=python python3 -m synapse.cli --json bench recon-domain --domain all --mode cpu-replay --data-dir {{data_dir}} {{args}}
 
-# DomainRecon multi-domain 3D reconstruction weekly full-suite run
-domain-recon-bench-weekly *args:
-    PYTHONPATH=python python3 -m synapse.cli --json bench recon-domain --domain all --mode full {{args}}
+# DomainRecon multi-domain 3D reconstruction weekly full-suite run (enforces NEG-M90-03 Fail-Closed 20)
+domain-recon-bench-weekly data_dir="data/benchmarks/domain_recon" *args:
+    PYTHONPATH=python python3 -m synapse.cli --json bench recon-domain --domain all --mode gpu-weekly --data-dir {{data_dir}} {{args}}
 
 # Jev-Eval-Bench blind 5-split / 6-dimension evaluation gate (RFC 0106)
 jev-eval-bench *args:

@@ -287,7 +287,13 @@ def normalize_metric_dict(raw: Mapping[str, float]) -> dict[str, float]:
     for key, raw_val in raw.items():
         if key == "fvd" and getattr(raw_val, "is_proxy_metric", False):
             normalized["fvd_is_proxy"] = 1.0
-        normalized[key] = _extract_metric_value(raw_val)
+        if isinstance(raw_val, str):
+            try:
+                normalized[key] = float(raw_val)
+            except ValueError:
+                continue
+        else:
+            normalized[key] = _extract_metric_value(raw_val)
 
     # Bidirectional alias propagation (same-scale aliases)
     for alias, canonical in METRIC_ALIASES.items():
