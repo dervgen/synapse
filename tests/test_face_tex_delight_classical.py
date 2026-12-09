@@ -120,3 +120,37 @@ def test_uv_completion_protects_visible_pixels_neg_ft03_and_pbr_plausibility() -
     assert phys["pore_psd_score"] > 0.4
     assert pack.displacement.shape == (res, res)
     assert float(np.min(pack.displacement)) >= 0.0 and float(np.max(pack.displacement)) <= 1.0
+
+
+def test_delight_analytical_asymmetric_views_fitz_vi_neg_ft09() -> None:
+    """NEG-FT09: Symmetric frontal SH2 gain anchoring prevents left/right bias on asymmetric dark-skin views."""
+    res = 64
+    yy, xx = np.meshgrid(np.linspace(-1.0, 1.0, res), np.linspace(-1.0, 1.0, res), indexing="ij")
+    r2 = xx * xx + yy * yy
+    # Asymmetric visible mask skewed heavily to the left half (simulating asymmetric video orbit)
+    vis = np.where((r2 < 0.85) & (xx < 0.25), 0.9, 0.0).astype(np.float32)
+    nz = np.sqrt(np.clip(1.0 - r2, 0.05, 1.0))
+    nrm = np.stack([xx, yy, nz], axis=-1)
+    nrm /= np.maximum(np.linalg.norm(nrm, axis=-1, keepdims=True), 1e-8)
+
+    # Fitzpatrick VI deep skin albedo
+    true_albedo = np.broadcast_to(
+        np.array([0.16, 0.095, 0.068], dtype=np.float64), (res, res, 3)
+    ).copy()
+    l_left = np.array([-0.75, 0.25, 0.61], dtype=np.float64)
+    l_left /= np.linalg.norm(l_left)
+    l_right = np.array([0.75, 0.25, 0.61], dtype=np.float64)
+    l_right /= np.linalg.norm(l_right)
+
+    shade_l = 0.22 + 0.95 * np.clip(np.sum(nrm * l_left[None, None, :], axis=-1), 0.0, 1.0)
+    shade_r = 0.22 + 0.95 * np.clip(np.sum(nrm * l_right[None, None, :], axis=-1), 0.0, 1.0)
+    rad_l = np.clip(true_albedo * shade_l[..., None], 0.0, 1.0).astype(np.float32)
+    rad_r = np.clip(true_albedo * shade_r[..., None], 0.0, 1.0).astype(np.float32)
+
+    delit_l, _, _ = delight_facial_uv_analytical(rad_l, nrm.astype(np.float32), vis)
+    delit_r, _, _ = delight_facial_uv_analytical(rad_r, nrm.astype(np.float32), vis)
+
+    de_flip = compute_light_flip_invariance(delit_l, delit_r, vis > 0.25)
+    assert de_flip <= 2.5, (
+        f"Asymmetric dark-skin light-flip invariance drifted: DeltaE00={de_flip:.3f} (> 2.5)"
+    )

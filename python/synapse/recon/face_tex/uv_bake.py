@@ -12,6 +12,8 @@ Implements:
 
 from __future__ import annotations
 
+import hashlib
+from collections import OrderedDict
 from collections.abc import Iterator
 from dataclasses import dataclass
 
@@ -128,19 +130,19 @@ def _iter_rasterized_triangle_chunks(
         ry = y0_c[tri_local] + ly
 
         loc = pos + tri_local
-        a0 = p0_v[loc, 0]
-        b0 = p0_v[loc, 1]
-        a1 = p1_v[loc, 0]
-        b1 = p1_v[loc, 1]
-        a2 = p2_v[loc, 0]
-        b2 = p2_v[loc, 1]
-        inv_a = inv_a_v[loc]
+        a0 = p0_v[loc, 0].astype(np.float32, copy=False)
+        b0 = p0_v[loc, 1].astype(np.float32, copy=False)
+        a1 = p1_v[loc, 0].astype(np.float32, copy=False)
+        b1 = p1_v[loc, 1].astype(np.float32, copy=False)
+        a2 = p2_v[loc, 0].astype(np.float32, copy=False)
+        b2 = p2_v[loc, 1].astype(np.float32, copy=False)
+        inv_a = inv_a_v[loc].astype(np.float32, copy=False)
 
-        xx = rx.astype(np.float64)
-        yy = ry.astype(np.float64)
+        xx = rx.astype(np.float32)
+        yy = ry.astype(np.float32)
         w0 = ((a1 - xx) * (b2 - yy) - (b1 - yy) * (a2 - xx)) * inv_a
         w1 = ((a2 - xx) * (b0 - yy) - (b2 - yy) * (a0 - xx)) * inv_a
-        w2 = 1.0 - w0 - w1
+        w2 = np.float32(1.0) - w0 - w1
         inside = (w0 >= -1e-4) & (w1 >= -1e-4) & (w2 >= -1e-4)
         if np.any(inside):
             yield (
@@ -192,12 +194,49 @@ def _rasterize_frame_zbuffer(
     return zbuf
 
 
+_STATIC_UV_RASTER_CACHE_MAX = 4
+_STATIC_UV_RASTER_CACHE: OrderedDict[
+    tuple[int, tuple[int, ...], tuple[int, ...], bytes], StaticUVRasterCache
+] = OrderedDict()
+
+
+def clear_static_uv_raster_cache() -> None:
+    """Clear in-process LRU cache of static UV rasterization tables."""
+    _STATIC_UV_RASTER_CACHE.clear()
+
+
+def _static_uv_cache_key(
+    faces: np.ndarray, uvs: np.ndarray, resolution: int
+) -> tuple[int, tuple[int, ...], tuple[int, ...], bytes]:
+    f_c = np.ascontiguousarray(faces, dtype=np.int32)
+    uv_c = np.ascontiguousarray(uvs, dtype=np.float32)
+    h = hashlib.blake2b(digest_size=16)
+    h.update(f_c.tobytes())
+    h.update(uv_c.tobytes())
+    return (
+        int(resolution),
+        tuple(int(d) for d in f_c.shape),
+        tuple(int(d) for d in uv_c.shape),
+        h.digest(),
+    )
+
+
 def build_static_uv_raster_cache(
     faces: np.ndarray,
     uvs: np.ndarray,
     resolution: int,
+    *,
+    use_cache: bool = True,
 ) -> StaticUVRasterCache:
     """Rasterize static ``(faces, uvs)`` once into a reusable barycentric UV texel cache."""
+    cache_key: tuple[int, tuple[int, ...], tuple[int, ...], bytes] | None = None
+    if use_cache:
+        cache_key = _static_uv_cache_key(faces, uvs, resolution)
+        cached = _STATIC_UV_RASTER_CACHE.get(cache_key)
+        if cached is not None:
+            _STATIC_UV_RASTER_CACHE.move_to_end(cache_key)
+            return cached
+
     f = np.asarray(faces, dtype=np.int64)
     uv = np.asarray(uvs, dtype=np.float64)
 
@@ -216,14 +255,14 @@ def build_static_uv_raster_cache(
         uv0, uv1, uv2, area, valid_f, resolution, resolution
     ):
         tri_id_grid[ry, rx] = fi_in.astype(np.int32)
-        w0_grid[ry, rx] = bw0.astype(np.float32)
-        w1_grid[ry, rx] = bw1.astype(np.float32)
-        w2_grid[ry, rx] = bw2.astype(np.float32)
+        w0_grid[ry, rx] = bw0.astype(np.float32, copy=False)
+        w1_grid[ry, rx] = bw1.astype(np.float32, copy=False)
+        w2_grid[ry, rx] = bw2.astype(np.float32, copy=False)
 
     valid_mask = tri_id_grid >= 0
     rows, cols = np.nonzero(valid_mask)
     t_ids = tri_id_grid[rows, cols]
-    return StaticUVRasterCache(
+    result = StaticUVRasterCache(
         resolution=resolution,
         valid_mask=valid_mask,
         valid_rows=rows.astype(np.int32),
@@ -235,6 +274,11 @@ def build_static_uv_raster_cache(
         w1=w1_grid[rows, cols],
         w2=w2_grid[rows, cols],
     )
+    if cache_key is not None:
+        _STATIC_UV_RASTER_CACHE[cache_key] = result
+        while len(_STATIC_UV_RASTER_CACHE) > _STATIC_UV_RASTER_CACHE_MAX:
+            _STATIC_UV_RASTER_CACHE.popitem(last=False)
+    return result
 
 
 def sample_cached_uv_geometry(
@@ -244,22 +288,35 @@ def sample_cached_uv_geometry(
 ) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
     """Interpolate 3D positions & unit world normals onto UV grid via ``StaticUVRasterCache``."""
     res = cache.resolution
-    v = np.asarray(vertices, dtype=np.float64)
-    n = np.asarray(normals, dtype=np.float64)
+    v = np.asarray(vertices, dtype=np.float32)
+    n = np.asarray(normals, dtype=np.float32)
 
-    pos_uv = np.zeros((res, res, 3), dtype=np.float64)
-    nrm_uv = np.zeros((res, res, 3), dtype=np.float64)
+    pos_uv = np.zeros((res, res, 3), dtype=np.float32)
+    nrm_uv = np.zeros((res, res, 3), dtype=np.float32)
+    nrm_uv[..., 2] = np.float32(1.0)
     if cache.valid_rows.size > 0:
-        bw0 = cache.w0.astype(np.float64)[:, None]
-        bw1 = cache.w1.astype(np.float64)[:, None]
-        bw2 = cache.w2.astype(np.float64)[:, None]
-        pos_m = bw0 * v[cache.v0_idx] + bw1 * v[cache.v1_idx] + bw2 * v[cache.v2_idx]
-        nrm_m = bw0 * n[cache.v0_idx] + bw1 * n[cache.v1_idx] + bw2 * n[cache.v2_idx]
+        bw0 = cache.w0[:, None]
+        bw1 = cache.w1[:, None]
+        bw2 = cache.w2[:, None]
+
+        pos_m = v[cache.v0_idx]
+        pos_m *= bw0
+        pos_m += v[cache.v1_idx] * bw1
+        pos_m += v[cache.v2_idx] * bw2
+
+        nrm_m = n[cache.v0_idx]
+        nrm_m *= bw0
+        nrm_m += n[cache.v1_idx] * bw1
+        nrm_m += n[cache.v2_idx] * bw2
+        norms = np.linalg.norm(nrm_m, axis=-1, keepdims=True)
+        valid_n = norms[..., 0] > 1e-6
+        nrm_m[valid_n] /= norms[valid_n]
+        if not np.all(valid_n):
+            nrm_m[~valid_n] = np.array([0.0, 0.0, 1.0], dtype=np.float32)
+
         pos_uv[cache.valid_rows, cache.valid_cols] = pos_m
         nrm_uv[cache.valid_rows, cache.valid_cols] = nrm_m
 
-    norms = np.linalg.norm(nrm_uv, axis=-1, keepdims=True)
-    nrm_uv = np.where(norms > 1e-8, nrm_uv / np.maximum(norms, 1e-8), np.array([0.0, 0.0, 1.0]))
     return pos_uv, nrm_uv, cache.valid_mask.copy()
 
 
@@ -271,88 +328,34 @@ def rasterize_uv_geometry(
     resolution: int,
 ) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
     """Rasterize 3D positions & world normals into the ``(R, R)`` UV grid."""
-    v = np.asarray(vertices, dtype=np.float64)
-    n = np.asarray(normals, dtype=np.float64)
-    f = np.asarray(faces, dtype=np.int64)
-    uv = np.asarray(uvs, dtype=np.float64)
-
-    pos_uv = np.zeros((resolution, resolution, 3), dtype=np.float64)
-    nrm_uv = np.zeros((resolution, resolution, 3), dtype=np.float64)
-    valid = np.zeros((resolution, resolution), dtype=np.bool_)
-
-    px_uv = uv * float(resolution - 1)
-    uv0, uv1, uv2 = px_uv[f[:, 0]], px_uv[f[:, 1]], px_uv[f[:, 2]]
-    min_x = np.clip(
-        np.floor(np.minimum(np.minimum(uv0[:, 0], uv1[:, 0]), uv2[:, 0])), 0, resolution - 1
-    ).astype(np.int64)
-    max_x = np.clip(
-        np.ceil(np.maximum(np.maximum(uv0[:, 0], uv1[:, 0]), uv2[:, 0])), 0, resolution - 1
-    ).astype(np.int64)
-    min_y = np.clip(
-        np.floor(np.minimum(np.minimum(uv0[:, 1], uv1[:, 1]), uv2[:, 1])), 0, resolution - 1
-    ).astype(np.int64)
-    max_y = np.clip(
-        np.ceil(np.maximum(np.maximum(uv0[:, 1], uv1[:, 1]), uv2[:, 1])), 0, resolution - 1
-    ).astype(np.int64)
-    area = (uv1[:, 0] - uv0[:, 0]) * (uv2[:, 1] - uv0[:, 1]) - (uv1[:, 1] - uv0[:, 1]) * (
-        uv2[:, 0] - uv0[:, 0]
-    )
-
-    for fi in np.flatnonzero(np.abs(area) > 1e-8):
-        x0, x1 = int(min_x[fi]), int(max_x[fi])
-        y0, y1 = int(min_y[fi]), int(max_y[fi])
-        if x1 < x0 or y1 < y0:
-            continue
-        gx = np.arange(x0, x1 + 1, dtype=np.float64)
-        gy = np.arange(y0, y1 + 1, dtype=np.float64)
-        xx, yy = np.meshgrid(gx, gy)
-        inv_a = 1.0 / area[fi]
-        a0, b0 = uv0[fi, 0], uv0[fi, 1]
-        a1, b1 = uv1[fi, 0], uv1[fi, 1]
-        a2, b2 = uv2[fi, 0], uv2[fi, 1]
-        w0 = ((a1 - xx) * (b2 - yy) - (b1 - yy) * (a2 - xx)) * inv_a
-        w1 = ((a2 - xx) * (b0 - yy) - (b2 - yy) * (a0 - xx)) * inv_a
-        w2 = 1.0 - w0 - w1
-        inside = (w0 >= -1e-4) & (w1 >= -1e-4) & (w2 >= -1e-4)
-        if not np.any(inside):
-            continue
-        iy, ix = np.nonzero(inside)
-        ry, rx = y0 + iy, x0 + ix
-        bw0, bw1, bw2 = w0[iy, ix][:, None], w1[iy, ix][:, None], w2[iy, ix][:, None]
-        i0, i1, i2 = f[fi, 0], f[fi, 1], f[fi, 2]
-        pos_uv[ry, rx] = bw0 * v[i0] + bw1 * v[i1] + bw2 * v[i2]
-        nrm_uv[ry, rx] = bw0 * n[i0] + bw1 * n[i1] + bw2 * n[i2]
-        valid[ry, rx] = True
-
-    norms = np.linalg.norm(nrm_uv, axis=-1, keepdims=True)
-    nrm_uv = np.where(norms > 1e-8, nrm_uv / np.maximum(norms, 1e-8), np.array([0.0, 0.0, 1.0]))
-    return pos_uv, nrm_uv, valid
+    cache = build_static_uv_raster_cache(faces, uvs, resolution, use_cache=False)
+    return sample_cached_uv_geometry(vertices, normals, cache)
 
 
 def _bilinear_sample_image(img: np.ndarray, px: np.ndarray, py: np.ndarray) -> np.ndarray:
     """Vectorized bilinear sample of ``(H, W)`` or ``(H, W, C)`` at pixel coordinates ``(px, py)``."""
-    arr = np.asarray(img, dtype=np.float64)
+    arr = np.asarray(img, dtype=np.float32)
     is_2d = arr.ndim == 2
     if is_2d:
         arr = arr[..., None]
     h, w, c = arr.shape
-    fx = np.clip(px, 0.0, float(w - 1))
-    fy = np.clip(py, 0.0, float(h - 1))
-    x0 = np.floor(fx).astype(np.int64)
-    y0 = np.floor(fy).astype(np.int64)
+    fx = np.clip(np.asarray(px, dtype=np.float32), 0.0, float(w - 1))
+    fy = np.clip(np.asarray(py, dtype=np.float32), 0.0, float(h - 1))
+    x0 = np.floor(fx).astype(np.int32)
+    y0 = np.floor(fy).astype(np.int32)
     x1 = np.minimum(x0 + 1, w - 1)
     y1 = np.minimum(y0 + 1, h - 1)
     wx = (fx - x0)[..., None]
     wy = (fy - y0)[..., None]
-    val = (
-        arr[y0, x0] * (1.0 - wx) * (1.0 - wy)
-        + arr[y0, x1] * wx * (1.0 - wy)
-        + arr[y1, x0] * (1.0 - wx) * wy
-        + arr[y1, x1] * wx * wy
-    )
+    omx = np.float32(1.0) - wx
+    omy = np.float32(1.0) - wy
+    val = arr[y0, x0] * (omx * omy)
+    val += arr[y0, x1] * (wx * omy)
+    val += arr[y1, x0] * (omx * wy)
+    val += arr[y1, x1] * (wx * wy)
     if is_2d:
-        return np.asarray(val[..., 0], dtype=np.float64)
-    return np.asarray(val.reshape(*px.shape, c), dtype=np.float64)
+        return np.asarray(val[..., 0], dtype=np.float32)
+    return np.asarray(val.reshape(*px.shape, c), dtype=np.float32)
 
 
 def project_frame_to_uv(
@@ -411,56 +414,94 @@ def project_frame_to_uv(
         near_is_larger_z=near_is_larger_z,
     )
 
-    pts_flat = pos_uv.reshape(-1, 3)
-    proj_flat, z_flat = _project_points(pts_flat, cam_k, w2c)
-    px = proj_flat[:, 0].reshape(resolution, resolution)
-    py = proj_flat[:, 1].reshape(resolution, resolution)
-    depth = z_flat.reshape(resolution, resolution)
+    uv_rgb_out = np.zeros((resolution, resolution, 3), dtype=np.float32)
+    norm_w_out = np.zeros((resolution, resolution), dtype=np.float32)
+    v_rows, v_cols = np.nonzero(valid_mesh)
+    if v_rows.size == 0:
+        return uv_rgb_out, norm_w_out, np.asarray(nrm_uv, dtype=np.float32), valid_mesh
+
+    r_mat = w2c[:3, :3].astype(np.float32)
+    t_vec = w2c[:3, 3].astype(np.float32)
+    fx_k = np.float32(cam_k[0, 0])
+    fy_k = np.float32(cam_k[1, 1])
+    cx_k = np.float32(cam_k[0, 2])
+    cy_k = np.float32(cam_k[1, 2])
+
+    pts_v = pos_uv[v_rows, v_cols].astype(np.float32, copy=False)
+    cam_pts = pts_v @ r_mat.T
+    cam_pts += t_vec[None, :]
+    depth = cam_pts[:, 2]
+    safe_z = np.maximum(depth, np.float32(1e-4))
+    px = fx_k * (cam_pts[:, 0] / safe_z) + cx_k
+    py = fy_k * (-cam_pts[:, 1] / safe_z) + cy_k
+
+    # 2. Grazing angle attenuation max(0, n_cam . view_dir)^alpha (only Z component needed)
+    nrm_v = nrm_uv[v_rows, v_cols].astype(np.float32, copy=False)
+    cam_nrm_z = nrm_v @ r_mat[2]
+    facing_sign = np.float32(1.0 if near_is_larger_z else -1.0)
+    ndotv = np.clip(facing_sign * cam_nrm_z, np.float32(0.0), np.float32(1.0))
 
     in_img = (
-        (px >= 1.0) & (px <= float(w - 2)) & (py >= 1.0) & (py <= float(h - 2)) & (depth > 0.05)
+        (px >= 1.0)
+        & (px <= float(w - 2))
+        & (py >= 1.0)
+        & (py <= float(h - 2))
+        & (depth > 0.05)
+        & (ndotv > 1e-4)
     )
-    ix = np.clip(np.round(px).astype(np.int64), 0, w - 1)
-    iy = np.clip(np.round(py).astype(np.int64), 0, h - 1)
-    front_z = zbuf[iy, ix]
-    if near_is_larger_z:
-        vis_z = (depth >= (front_z - z_occlusion_tol_m)) & np.isfinite(front_z)
-    else:
-        vis_z = (depth <= (front_z + z_occlusion_tol_m)) & np.isfinite(front_z)
+    if not np.any(in_img):
+        return uv_rgb_out, norm_w_out, np.asarray(nrm_uv, dtype=np.float32), valid_mesh
 
-    # 2. Grazing angle attenuation max(0, n_cam . view_dir)^alpha
-    cam_nrm = nrm_uv.reshape(-1, 3) @ w2c[:3, :3].T
-    cam_nrm = cam_nrm.reshape(resolution, resolution, 3)
-    facing_sign = 1.0 if near_is_larger_z else -1.0
-    ndotv = np.clip(facing_sign * cam_nrm[..., 2], 0.0, 1.0)
-    w_grazing = np.power(ndotv, grazing_exponent)
+    sel_idx = np.flatnonzero(in_img)
+    px_s = px[sel_idx]
+    py_s = py[sel_idx]
+    depth_s = depth[sel_idx]
+    ix = np.clip(np.rint(px_s).astype(np.int32), 0, w - 1)
+    iy = np.clip(np.rint(py_s).astype(np.int32), 0, h - 1)
+    front_z = zbuf[iy, ix].astype(np.float32, copy=False)
+    if near_is_larger_z:
+        vis_z = (depth_s >= (front_z - np.float32(z_occlusion_tol_m))) & np.isfinite(front_z)
+    else:
+        vis_z = (depth_s <= (front_z + np.float32(z_occlusion_tol_m))) & np.isfinite(front_z)
+    if not np.any(vis_z):
+        return uv_rgb_out, norm_w_out, np.asarray(nrm_uv, dtype=np.float32), valid_mesh
+
+    vis_idx = sel_idx[vis_z]
+    px_f = px[vis_idx]
+    py_f = py[vis_idx]
+    w_grazing = np.power(ndotv[vis_idx], np.float32(grazing_exponent))
 
     # 3. Clean skin semantic parsing mask weight (zeros out glasses, hair, hands, cloth)
-    skin_sample = _bilinear_sample_image(keyframe.clean_skin_mask, px, py)
-    w_parse = np.clip(skin_sample, 0.0, 1.0)
+    w_parse = np.clip(_bilinear_sample_image(keyframe.clean_skin_mask, px_f, py_f), 0.0, 1.0)
 
     # 4. Sample RGB & exposure/highlight clipping penalty + frame sharpness factor
-    uv_rgb = _bilinear_sample_image(keyframe.image_linear, px, py)
-    lum = 0.2126 * uv_rgb[..., 0] + 0.7152 * uv_rgb[..., 1] + 0.0722 * uv_rgb[..., 2]
-    sat = (np.max(uv_rgb, axis=-1) - np.min(uv_rgb, axis=-1)) / np.maximum(
-        np.max(uv_rgb, axis=-1), 1e-6
+    rgb_f = _bilinear_sample_image(keyframe.image_linear, px_f, py_f)
+    lum = (
+        np.float32(0.2126) * rgb_f[:, 0]
+        + np.float32(0.7152) * rgb_f[:, 1]
+        + np.float32(0.0722) * rgb_f[:, 2]
     )
+    rgb_max = np.max(rgb_f, axis=-1)
+    sat = (rgb_max - np.min(rgb_f, axis=-1)) / np.maximum(rgb_max, np.float32(1e-6))
     # Penalize specular blown-out hotspots and crushed black shadows (skin-tone safe floor)
-    w_exposure = np.where((lum > 0.92) & (sat < 0.16), 0.05, 1.0)
-    w_exposure = np.where(lum < 0.008, 0.10, w_exposure)
+    w_exposure = np.where((lum > 0.92) & (sat < 0.16), np.float32(0.05), np.float32(1.0))
+    w_exposure = np.where(lum < 0.008, np.float32(0.10), w_exposure)
 
-    sharp_scale = float(np.clip(0.5 + 25.0 * keyframe.sharpness_score, 0.5, 2.0))
-    total_w = np.where(
-        valid_mesh & in_img & vis_z, w_grazing * w_parse * w_exposure * sharp_scale, 0.0
-    )
-    # Normalize per-frame weight into [0, 1] confidence scale
+    sharp_scale = np.float32(np.clip(0.5 + 25.0 * keyframe.sharpness_score, 0.5, 2.0))
+    total_w = w_grazing * w_parse * w_exposure * sharp_scale
     w_max = max(float(np.max(total_w)), 1e-6)
-    norm_w = np.clip(total_w / max(w_max, 1.0), 0.0, 1.0)
+    norm_w = np.clip(total_w / np.float32(max(w_max, 1.0)), np.float32(0.0), np.float32(1.0))
 
-    uv_rgb = np.where((norm_w > 1e-4)[..., None], uv_rgb, 0.0)
+    keep = norm_w > np.float32(1e-4)
+    if np.any(keep):
+        final_rows = v_rows[vis_idx[keep]]
+        final_cols = v_cols[vis_idx[keep]]
+        uv_rgb_out[final_rows, final_cols] = rgb_f[keep]
+        norm_w_out[final_rows, final_cols] = norm_w[keep]
+
     return (
-        np.asarray(uv_rgb, dtype=np.float32),
-        np.asarray(norm_w, dtype=np.float32),
+        uv_rgb_out,
+        norm_w_out,
         np.asarray(nrm_uv, dtype=np.float32),
         valid_mesh,
     )
@@ -509,38 +550,41 @@ def fuse_multiview_uv_laplacian(
 
     # First compute smooth weighted-average base to fill invisible pixels inside each view
     # so zero-valued holes never bleed dark halos across Laplacian pyramid levels!
-    w_stack = np.stack([np.asarray(w, dtype=np.float64) for w in per_frame_weights], axis=0)
-    uv_stack = np.stack([np.asarray(u, dtype=np.float64) for u in per_frame_uvs], axis=0)
+    w_stack = np.stack([np.asarray(w, dtype=np.float32) for w in per_frame_weights], axis=0)
+    uv_stack = np.stack([np.asarray(u, dtype=np.float32) for u in per_frame_uvs], axis=0)
     w_sum = np.sum(w_stack, axis=0)
-    valid_any = w_sum > 1e-5
-    base_avg = np.where(
-        valid_any[..., None],
-        np.sum(uv_stack * w_stack[..., None], axis=0) / np.maximum(w_sum[..., None], 1e-6),
-        0.0,
-    )
+    valid_any = w_sum > np.float32(1e-5)
+    base_avg = np.zeros_like(uv_stack[0], dtype=np.float32)
+    for i in range(n_views):
+        base_avg += uv_stack[i] * w_stack[i][..., None]
+    base_avg /= np.maximum(w_sum[..., None], np.float32(1e-6))
+    base_avg[~valid_any] = np.float32(0.0)
 
     # Sharpness-boosted weights for high-frequency detail selection vs smooth weights for low-frequency
-    norm_w = w_stack / np.maximum(w_sum[None, ...], 1e-6)
+    norm_w = w_stack / np.maximum(w_sum[None, ...], np.float32(1e-6))
     filled_uvs = [
-        np.where((w_stack[i] > 1e-4)[..., None], uv_stack[i], base_avg).astype(np.float32)
+        np.where((w_stack[i] > np.float32(1e-4))[..., None], uv_stack[i], base_avg)
         for i in range(n_views)
     ]
 
     # Build Laplacian pyramids for each view & Gaussian pyramids for each view's normalized weight
     lap_pyrs = [build_laplacian_pyramid(img, levels) for img in filled_uvs]
-    w_pyrs = [build_gaussian_pyramid(norm_w[i].astype(np.float32), levels) for i in range(n_views)]
+    w_pyrs = [build_gaussian_pyramid(norm_w[i], levels) for i in range(n_views)]
 
     blended_pyr: list[np.ndarray] = []
     for lvl in range(levels + 1):
         # High-frequency levels use slightly sharper (squared) weights to prevent ghosting;
         # coarse base levels use smooth linear weights to eliminate seams.
-        gamma = 1.6 if lvl < levels else 1.0
-        lvl_w = [np.power(np.clip(w_pyrs[i][lvl], 0.0, 1.0), gamma) for i in range(n_views)]
-        lvl_w_sum = np.maximum(sum(lvl_w), 1e-6)
-        lvl_acc = np.zeros_like(lap_pyrs[0][lvl], dtype=np.float64)
+        gamma = np.float32(1.6 if lvl < levels else 1.0)
+        lvl_w = [
+            np.power(np.clip(w_pyrs[i][lvl], np.float32(0.0), np.float32(1.0)), gamma)
+            for i in range(n_views)
+        ]
+        lvl_w_sum = np.maximum(sum(lvl_w), np.float32(1e-6))
+        lvl_acc = np.zeros_like(lap_pyrs[0][lvl], dtype=np.float32)
         for i in range(n_views):
-            lvl_acc += lap_pyrs[i][lvl].astype(np.float64) * (lvl_w[i] / lvl_w_sum)[..., None]
-        blended_pyr.append(lvl_acc.astype(np.float32))
+            lvl_acc += lap_pyrs[i][lvl] * (lvl_w[i] / lvl_w_sum)[..., None]
+        blended_pyr.append(lvl_acc)
 
     fused = np.clip(reconstruct_laplacian_pyramid(blended_pyr), 0.0, 1.0)
     fused = np.where(valid_any[..., None], fused, 0.0)
@@ -602,7 +646,7 @@ def bake_multiview_facial_uv(
     uv_cache = build_static_uv_raster_cache(fit_state.faces, fit_state.uvs, resolution)
     per_uvs: list[np.ndarray] = []
     per_ws: list[np.ndarray] = []
-    world_nrm_accum = np.zeros((resolution, resolution, 3), dtype=np.float64)
+    world_nrm_accum = np.zeros((resolution, resolution, 3), dtype=np.float32)
     valid_mesh_union = np.zeros((resolution, resolution), dtype=np.bool_)
 
     for kf in keyframes:
@@ -620,7 +664,7 @@ def bake_multiview_facial_uv(
         )
         per_uvs.append(uv_rgb)
         per_ws.append(w_map)
-        world_nrm_accum += nrm_uv.astype(np.float64) * np.maximum(w_map, 1e-3)[..., None]
+        world_nrm_accum += nrm_uv * np.maximum(w_map, np.float32(1e-3))[..., None]
         valid_mesh_union |= valid_m
 
     if not per_uvs:
@@ -632,9 +676,9 @@ def bake_multiview_facial_uv(
 
     n_norms = np.linalg.norm(world_nrm_accum, axis=-1, keepdims=True)
     world_nrm = np.where(
-        n_norms > 1e-6,
-        world_nrm_accum / np.maximum(n_norms, 1e-6),
-        np.array([0.0, 0.0, 1.0], dtype=np.float64),
+        n_norms > np.float32(1e-6),
+        world_nrm_accum / np.maximum(n_norms, np.float32(1e-6)),
+        np.array([0.0, 0.0, 1.0], dtype=np.float32),
     )
 
     return UVBakeResult(

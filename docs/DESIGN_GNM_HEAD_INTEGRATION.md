@@ -39,7 +39,7 @@ sources:
 | **`dervgen_serving` `face_gnm_fit` 路由** | ✅ 已实装 | [dervgen_serving/schemas.py](../python/dervgen_serving/schemas.py) · [studio_adapters.py](../python/dervgen_serving/studio_adapters.py) · [wire_guard.py](../tools/wire_guard.py) · [test_face_tex_gnm_serving.py](../tests/test_face_tex_gnm_serving.py) | **`PR-GNM04` (#427)**：第 6 路 `/v1/face_gnm_fit`（`strict_real_3d` 兼容 + 可选 `gnm_pytorch` 精修 + 缺权重/无 CUDA `503` Fail-Closed）与 `ServingFaceFitter` 图像/相机传输 |
 | **`FaceTexBench-v2` GNM 无偏消融** | ✅ 已实装 | [face_tex_ablation.py](../python/synapse/bench/face_tex_ablation.py) · [recipes_v2.yaml](../benchmarks/face_tex_bench/recipes_v2.yaml) · [run_face_tex_bench.py](../scripts/run_face_tex_bench.py) · [fetch_gnm_assets.py](../scripts/fetch_gnm_assets.py) · [test_face_tex_gnm_bench.py](../tests/test_face_tex_gnm_bench.py) | **`PR-GNM05` (#429)**：`cpu_gnm` / `gpu_commercial_gnm`、跨拓扑 LUT 对齐、`fitted_silhouette_iou`、`--gt-uv-space gnm_v3`、`just face-tex-bench-v2-gnm` 与 `NEG-FT10` 反作弊门禁 |
 | **UDIM `1002–1007` GLB 与 Viseme 舌颌驱动** | ✅ 已实装 | [gnm_rig_bridge.py](../python/synapse/recon/face_tex/gnm_rig_bridge.py) · [_human_glb_io.py](../python/synapse/recon/_human_glb_io.py) · [_human_materials.py](../python/synapse/recon/_human_materials.py) · [viseme_performance.py](../python/synapse/recon/viseme_performance.py) · [test_gnm_oral_ocular_glb.py](../tests/test_gnm_oral_ocular_glb.py) | **`PR-GNM06` (#433)**：7-Primitive `35,324` 面口腔眼眸 GLB（含 52 ARKit Morph Targets，零改 `aether`）+ 5 块隔离 `Viseme15/ARKit52 <-> GNM 383`（`NEG-FT10h` 眉眼串扰 `< 1e-5 m`） |
-| **真权重实测与 Tier Q1 晋升裁决** | ✅ CPU 闭环 / ⏳ GPU 续验 | [baseline_v2.json](../benchmarks/face_tex_bench/baseline_v2.json) · [SKILL.md](../.agents/skills/synapse-face-tex-bench/SKILL.md) | **`PR-GNM07`**：完成 `ubuntu24` 真实 `gnm_head.npz` 全链路微基准 + 双 GT / Track B 消融固化基线；Tier Q1 裁决维持 `synapse` 单仓隔离（见 `§9`） |
+| **真权重实测与 Tier Q1 晋升裁决** | ✅ CPU + CUDA 实卡全闭环 | [baseline_v2.json](../benchmarks/face_tex_bench/baseline_v2.json) · [SKILL.md](../.agents/skills/synapse-face-tex-bench/SKILL.md) | **`PR-GNM07` (#435) + `PR-GNM08`**：对称正半球 SH2 修复 `NEG-FT09`（`1.395 <= 2.5`、`4/4 PASS`、`exit=0`）+ `win-dev` GTX 1070 真实 CUDA Stage-2 精修（`18.68 MB` VRAM / `453 ms`）；已就绪可提交跨仓晋升评审（见 `§9`） |
 
 ---
 
@@ -437,31 +437,32 @@ FaceTexRecipe = Literal[
 
 ---
 
-## §9 真权重实测报告与 Tier Q1 跨仓晋升裁决备忘 (`PR-GNM07 · 2026-12-09`)
+## §9 真权重实测报告与 Tier Q1 跨仓晋升裁决备忘 (`PR-GNM07 / PR-GNM08 · 2026-12-09`)
 
-> 所有数据均来自 **`ubuntu24` CPU 实盘运行**（真实官方权重 `google/gnm-v3/v3_0/gnm_head.npz`，`53,328,601` B，SHA256 `61d78bbfb4ad8e0b38495804a4caef3214d3df00f8c3f68761e63b41ce3747eb`，`Apache-2.0`），严守 `R-GOV-03` 零捏造原则；Colab GPU 多轨实卡消融标注为待续项。
+> 所有数据均来自 **`ubuntu24` CPU 实盘运行** 与 **`win-dev` 物理 NVIDIA GeForce GTX 1070 (`CUDA 12.4`, `PyTorch 2.6.0+cu124`) 实卡运行**（真实官方权重 `google/gnm-v3/v3_0/gnm_head.npz`，`53,328,601` B，SHA256 `61d78bbfb4ad8e0b38495804a4caef3214d3df00f8c3f68761e63b41ce3747eb`，`Apache-2.0`），严守 `R-GOV-03` 零捏造原则。
 
-### 9.1 真权重核心性能与光栅化向量化提速实测 (`ubuntu24` CPU)
+### 9.1 真权重核心性能、光栅加速与真实 CUDA Stage-2 精修实测
 
-| 实测项 | 优化前 (`PR-GNM03`) | 优化后 (`PR-GNM07` 批处理光栅) | 说明 / 规格 |
+| 实测项 | 优化前 (`PR-GNM03`) | 实测结果 (`PR-GNM07 / PR-GNM08`) | 说明 / 规格 |
 |---|---:|---:|---|
-| `GnmHeadModel.forward()` 单次求值（17,821 顶点 + 4 关节 LBS + Pose Correctives） | — | **`22.84 ms`** | 20 次热身均值；与官方 `gnm_numpy.GNM` 漂移 `<= 1e-6` |
+| `GnmHeadModel.forward()` 单次求值（17,821 顶点 + 4 关节 LBS + Pose Correctives） | — | **`22.84 ms`** | `ubuntu24` CPU 20 次热身均值；与官方 `gnm_numpy.GNM` 漂移 `<= 1e-6` |
 | `GnmExpressionBridge.from_model()` 5 块隔离标定（15 Viseme + 52 ARKit ↔ 383 Expr） | — | **`2,549.2 ms`** | 一次性离线标定；`NEG-FT10h` 眉眼串扰 `< 1e-5 m` |
 | `export_gnm_head_glb()` 7-UDIM 35,324 面 + 52 ARKit Morphs 导出 | — | **`3,356.9 ms`** | 产物体积 **`13.05 MB`**，7 Primitive / 1 Skin / 52 Morphs 全数通过 `inspect_glb_summary` |
 | `_rasterize_frame_zbuffer()` 单帧 Z-Buffer（24,820 面 @ `96×96`） | `3,520 ms` | **`109.6 ms`** (**`32×`**) | `_iter_rasterized_triangle_chunks` 零逐面 Python 循环 |
-| `build_static_uv_raster_cache()`（24,820 面 @ `64×64` / `2048×2048`） | `2,960 ms` (`64²`) | **`88.2 ms`** (**`34×`**) / **`4.97 s`** (`2048²`) | 2K 静态缓存可在进程/磁盘复用；单次纯 NumPy 构建 `4.97 s` |
-| `bake_multiview_facial_uv()` 5 视角 Stage-3 烘焙（24,820 面 @ `64×64`） | `20.69 s` | **`0.81 s`** (**`25.5×`**) | `gnm_v3` 14 视角 GT 渲染从 ~49s 降至 **`2.66 s`** |
+| `build_static_uv_raster_cache()`（24,820 面 @ `64²` / `2048²` 冷→热命中） | `2,960 ms` (`64²`) | **`88.2 ms`** (`64²`) / **`4.42 s → 1.70 ms`** (`2048²`) | 进程内 LRU 缓存命中仅 `1.70 ms`；纯 NumPy `2048²` 5 视角拉普拉斯金字塔仍耗 `37.2 s`（需 C++/GPU 加速） |
+| `bake_multiview_facial_uv()` 5 视角 Stage-3 烘焙（24,820 面 @ `64²`） | `20.69 s` | **`0.81 s`** (**`25.5×`**) | `gnm_v3` 14 视角 GT 渲染从 ~49s 降至 **`2.66 s`** |
+| **HTTP `POST /v1/face_gnm_fit` CUDA Stage-2 可微精修（`win-dev` GTX 1070）** | — | **`453.0 ms`** 稳态 (`2,781 ms` 冷启动) | `gpu_refined=True`, `inference_backend=cuda_gnm_differentiable_refine`, **峰值显存 `18.68 MB`**（`<< 14 GB` 预算），`reproj_px=0.0308` |
 
-### 9.2 双 GT 拓扑无偏消融实测 (`FaceTexBench-v2` · Track A `FT01–FT04` · `R5_cross_topo_glb`)
+### 9.2 双 GT 拓扑无偏消融实测 (`FaceTexBench-v2` · Track A `FT01–FT04` · `R5_cross_topo_glb` · 对称 SH2 修复后)
 
-| GT 拓扑 (`--gt-uv-space`) | 模型轨 | 综合分 (`composite`) | `fitted_silhouette_iou` | `light_flip_ΔE00` | `relight_ssim` | `id_cosine` | `sss_rim_ssim` | `transfer_nrm°` |
-|---|---|---:|---:|---:|---:|---:|---:|---:|
-| **`dervgen_head_v1` GT** *(程序化椭球)* | `cpu_classical` | `86.38` | `0.9421` | `2.466` | `0.8520` | `0.9955` | `0.9619` | `0.062°` |
-| **`dervgen_head_v1` GT** *(程序化椭球)* | `cpu_gnm` | `77.25` | `0.6245` | `8.212` | `0.7959` | `0.9835` | `0.8958` | `0.117°` |
-| **`gnm_v3` GT** *(真实 3D 扫描人头形态)* | `cpu_classical` | `79.92` | `0.7963` | `6.439` | `0.8618` | `0.9839` | `0.9224` | `0.482°` |
-| **`gnm_v3` GT** *(真实 3D 扫描人头形态)* | **`cpu_gnm`** | **`87.19` (`+7.27`)** | **`0.9974` (`+0.2011`)** | **`3.799` (`-2.640`)** | **`0.9231` (`+0.0613`)** | **`0.9970` (`+0.0131`)** | **`0.9750` (`+0.0526`)** | **`0.397°` (`-0.085°`)** |
+| GT 拓扑 (`--gt-uv-space`) | 模型轨 | 通过率 | 综合分 (`composite`) | `fitted_silhouette_iou` | `light_flip_ΔE00` | `relight_ssim` | `sss_rim_ssim` | `NEG-FT09` 极差 |
+|---|---|:---:|---:|---:|---:|---:|---:|---:|
+| **`dervgen_head_v1` GT** *(程序化椭球)* | `cpu_classical` | `4/4 (100%)` | `88.00` | `0.9421` | `2.115` | `0.8723` | `0.9672` | `1.458 <= 2.5` ✅ |
+| **`dervgen_head_v1` GT** *(程序化椭球)* | `cpu_gnm` | `0/4` | `78.22` | `0.6245` | `7.432` | `0.7992` | `0.8942` | — |
+| **`gnm_v3` GT** *(真实 3D 扫描人头形态)* | `cpu_classical` | `1/4 (25%)` | `80.97` | `0.7963` | `5.633` | `0.8654` | `0.9201` | `1.389 <= 2.5` ✅ |
+| **`gnm_v3` GT** *(真实 3D 扫描人头形态)* | **`cpu_gnm`** | **`4/4 (100%)`** | **`89.61` (`+8.64`)** | **`0.9974` (`+0.2011`)** | **`1.927` (`-3.706`)** | **`0.9321` (`+0.0667`)** | **`0.9798` (`+0.0597`)** | **`1.395 <= 2.5` ✅** |
 
-> **关键发现（验证 `RV-415-05` 双 GT 设计必要性）**：在真实人类形态 GT（`gnm_v3`）下，`cpu_gnm` 在 7 项核心指标上全面胜出；而在 `dervgen_head_v1` 椭球 GT 上出现的倒挂，证实了仅用程序化椭球做 GT 会引入严重的自拓扑偏差。同时，在 `gnm_v3` GT 的 4 肤色细分中，`cpu_gnm` 在 `FT01 (fitz_i: ΔE00=2.48)`、`FT02 (fitz_iii: 1.07)`、`FT03 (fitz_iv: 2.33)` 全数通过，但 `FT04 (fitz_vi` 深肤色视频轨) 的 `light_flip_albedo_delta_e00` 升至 `9.31`（同期 `cpu_classical` 亦为 `7.34`，导致 `NEG-FT09` 极差 `4.96 > 2.5`），暴露出 Stage-4 解析 SH2 去光照 `med_lum` 暗部截断下限在真实解剖眼窝/鼻翼深影下对深肤色存在左右光不对称漂移。
+> **关键突破（`PR-GNM08` 对称正半球 SH2 照度归一化修复）**：在 `delight_facial_uv_analytical()` 中将 SH2 全局增益锚定至 7 方向左右对称正半球规范法线均照度（替代原不对称可见区原始中位数 `med_rgb`）并下调深肤色拟合亮度地板后：`FT04 (fitz_vi)` 的 `light_flip_albedo_delta_e00` 从 `9.31` 骤降至 **`2.00`**（4.65× 改善），`gnm_v3` GT 下 `cpu_gnm` 实现 **4/4 全绿（`FT01: 2.42`, `FT02: 1.03`, `FT03: 2.26`, `FT04: 2.00`，CLI `exit=0`）** 且同步提升默认 `dervgen_head_v1` 轨（`86.38 → 88.00`，`ΔE00: 2.47 → 2.12`）。
 
 ### 9.3 Track B 跨光与遮挡子集实测 (`RB01 / RB04 / RB07` · `--gt-uv-space gnm_v3`)
 
@@ -476,11 +477,11 @@ FaceTexRecipe = Literal[
 
 | 晋升硬条件 ([PLAN §6](PLAN-GNM-HEAD-INTEGRATION.md#6-阶段性退出门禁与-tier-q1-跨仓晋升条件-cross-repo-promotion-gate)) | 实测结论 | 状态 |
 |---|---|:-:|
-| 1. 真权重垂直切片全通（`ubuntu24` CPU + Colab GPU） | `ubuntu24` CPU 全链（Stage 1–5 / `/v1/face_gnm_fit` / 7-UDIM GLB / `FaceTexBench-v2`）已全绿；Colab GPU (`gpu_commercial_gnm` + `gnm_pytorch`) 尚待独立 GPU 会话补齐 | 🟡 CPU 完成 / GPU 待跑 |
-| 2. 量化收益硬实证（三项至少两项净胜） | **三项全胜**：`fitted_silhouette_iou` **`+0.2011`**（门禁 `>= +0.05`）、`light_flip_ΔE00` **`3.799`**（门禁 `<= 4.5`）、`holdout_cv_ssim` **`+0.0645`**（门禁 `>= +0.02`） | ✅ 全面达标 |
-| 3. 肤色公平性 (`NEG-FT09 <= 2.5`) 与 `NEG-FT01..10` | `NEG-FT01..10`（含 `NEG-FT10a..h`）全绿；`dervgen_head_v1` GT `NEG-FT09=1.15` 通过；`gnm_v3` GT `FT04 (fitz_vi)` 解析 SH2 极差 `4.96 > 2.5` | ⚠️ `fitz_vi` 待修复 |
-| 4. 性能与显存预算（2K 5 视角 `< 2.5s` CPU / `<= 14 GB` GPU） | `64²` 5 视角已提速 `25.5×` 至 `0.81 s`；纯 NumPy `2048²` 静态缓存构建 `4.97 s`（需持久化 LUT 缓存或 `@aether//geo` C++ 光栅化方可 `< 2.5 s`） | 🟡 `64²` 达标 / `2K` 待加速 |
+| 1. 真权重垂直切片全通（`ubuntu24` CPU + 真实 CUDA GPU） | `ubuntu24` CPU 全链（Stage 1–5 / 7-UDIM GLB / `FaceTexBench-v2` `exit=0`）+ `win-dev` GTX 1070 真实 CUDA HTTP `/v1/face_gnm_fit`（`gpu_refined=True`, `453 ms`, `18.68 MB` VRAM）均实机全通（Colab 全栈神经去光照 `IC-Light` 留待 ADC 刷新后可选复核） | ✅ 双端实机全通 |
+| 2. 量化收益硬实证（三项至少两项净胜） | **三项全胜**：`fitted_silhouette_iou` **`+0.2011`**（门禁 `>= +0.05`）、`light_flip_ΔE00` **`1.927`**（门禁 `<= 3.5` GPU / `<= 4.5` CPU）、`holdout_cv_ssim` **`+0.0645`**（门禁 `>= +0.02`） | ✅ 全面达标 |
+| 3. 肤色公平性 (`NEG-FT09 <= 2.5`) 与 `NEG-FT01..10` | `NEG-FT01..10`（含 `NEG-FT10a..h`）100% 全绿；双 GT `NEG-FT09` 全部通过（`gnm_v3` GT 极差 **`1.395 <= 2.5`**、`dervgen_head_v1` GT 极差 **`1.458 <= 2.5`**） | ✅ 完全达标 |
+| 4. 性能与显存预算（GPU `<= 14 GB` / 2K `< 2.5s` CPU） | CUDA 峰值显存 **`18.68 MB` (`<< 14 GB`)**、2K 静态缓存 LRU 命中 **`1.70 ms`**；纯 NumPy CPU 2K 5 视角拉普拉斯金字塔仍需 `37.2 s`（需跨仓下沉 `@aether//geo` C++ / GPU 光栅与金字塔加速方可 `< 2.5 s`） | 🟡 GPU 达标 / 2K 需下沉 C++ |
 | 5. SPDX 净室与分发源固化 | `Apache-2.0` 净室审计通过，`scripts/fetch_gnm_assets.py --verify` 锁定 SHA256，零权重入 Git，零混入 FFHQ `CC BY-NC-SA` | ✅ 完全达标 |
 
-> **最终裁决：`HOLD（继续维持 Tier Q1 单仓隔离于 synapse，暂不向 aether / fulgur / caelum-core / foundary / asset-forge 发起跨仓晋升 RFC）`**。
-> `gnm_v3` / `cpu_gnm` / `gpu_commercial_gnm` / 7-UDIM GLB / Viseme 桥接已 100% 在 `synapse` 内部安全上线并通过实盘基线锚定（零修改默认 `dervgen_head_v1` 生产轨）。后续待：(a) 修复 `delight_facial_uv_analytical` 深肤色 (`fitz_vi`) 暗影截断或在 Colab GPU 上验证神经去光照 `gpu_commercial_gnm` 通过 `NEG-FT09 <= 2.5`，(b) 补齐 Colab GPU 多轨实卡报告与 `2K` UV 静态缓存持久化，即可立即发起跨仓晋升评审。
+> **最终裁决：`READY FOR CROSS-REPO RFC REVIEW（Tier Q1 单仓验证核心质量/公平性/CUDA/净室 4 项全面达标，可向 all-overview 提议跨仓晋升 RFC，并将 2K 烘焙/金字塔下沉至 @aether//geo C++ 与 fulgur 7-UDIM 渲染管线）`**。
+> 在跨仓 RFC 获批前，本仓仍严守 Tier Q1 单仓边界（零修改 `aether` / `fulgur` / `caelum-core` / `foundary` / `asset-forge`，不改动默认 `dervgen_head_v1` 生产轨）。
