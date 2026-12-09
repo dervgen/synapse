@@ -19,6 +19,7 @@ from synapse.errors import BackendUnavailableError, ContractValidationError
 from synapse.models.profiles import FACE_TEX_MODEL_PROFILES, assert_commercial_compliance
 from synapse.recon._delight_sh_ops import evaluate_spherical_harmonics_basis
 from synapse.recon.face_tex.schemas import (
+    FACE_TEX_RECIPE_SPECS,
     CanonicalUVSpace,
     FaceFitState,
     FaceFrameFit,
@@ -270,7 +271,6 @@ class LandmarkPcaBaFitter:
         )
         k_id = tpl.id_basis.shape[0]
         k_exp = tpl.expr_basis.shape[0]
-        lmk_idx = tpl.landmark_indices
 
         n_frames = len(keyframes)
         beta_id = np.zeros(k_id, dtype=np.float64)
@@ -280,7 +280,7 @@ class LandmarkPcaBaFitter:
         w2cs: list[np.ndarray] = []
         fixed_cam: list[bool] = []
 
-        base_lmk_3d = tpl.vertices[lmk_idx].astype(np.float64)
+        base_lmk_3d = tpl.evaluate_landmarks()
         for kf in keyframes:
             h, w = kf.image_linear.shape[:2]
             cam_k = (
@@ -308,8 +308,8 @@ class LandmarkPcaBaFitter:
                 )
                 fixed_cam.append(False)
 
-        id_lmk_basis = tpl.id_basis[:, lmk_idx, :].astype(np.float64)  # (K_id, 68, 3)
-        exp_lmk_basis = tpl.expr_basis[:, lmk_idx, :].astype(np.float64)  # (K_exp, 68, 3)
+        id_lmk_basis = tpl.evaluate_basis_at_landmarks(tpl.id_basis)  # (K_id, 68, 3)
+        exp_lmk_basis = tpl.evaluate_basis_at_landmarks(tpl.expr_basis)  # (K_exp, 68, 3)
 
         # Alternating Multi-Frame Bundle Adjustment:
         # 1) Solve shared beta_id jointly across all frames
@@ -399,7 +399,7 @@ class LandmarkPcaBaFitter:
             psi_f32 = psi_list[fi].astype(np.float32)
             posed_v = tpl.deform(id_coeffs=beta_f32, expr_coeffs=psi_f32)
             vn, _, _ = compute_vertex_tangent_frame(posed_v, tpl.faces, tpl.uvs)
-            proj_lmk, _ = _project_points(posed_v[lmk_idx].astype(np.float64), ks[fi], w2cs[fi])
+            proj_lmk, _ = _project_points(tpl.evaluate_landmarks(posed_v), ks[fi], w2cs[fi])
             err_px = float(
                 np.mean(np.linalg.norm(proj_lmk - kf.landmarks_2d.astype(np.float64), axis=-1))
             )
@@ -601,10 +601,12 @@ def select_fitting_backend_for_config(
     serving_client: Any = None,
 ) -> FaceFittingBackend:
     """Resolve the canonical fitting backend for a given ``FaceTexConfig`` recipe & modality."""
-    if config.recipe == "cpu_classical":
-        return create_face_fitting_backend("landmark_pca_ba")
-    if config.recipe == "gpu_commercial":
-        return create_face_fitting_backend("mediapipe_ba", serving_client=serving_client)
-    # gpu_sota_research
-    bid = "mica_smirk" if config.modality == "single_image" else "vhap_flame"
+    if config.fitting_backend is not None:
+        return create_face_fitting_backend(config.fitting_backend, serving_client=serving_client)
+    spec = FACE_TEX_RECIPE_SPECS[config.recipe]
+    bid = (
+        spec.default_fitter_single
+        if config.modality == "single_image"
+        else spec.default_fitter_multiview
+    )
     return create_face_fitting_backend(bid, serving_client=serving_client)

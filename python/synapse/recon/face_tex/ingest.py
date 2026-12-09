@@ -22,6 +22,7 @@ import numpy as np
 from synapse.errors import AssetNotFoundError, BackendUnavailableError, ContractValidationError
 from synapse.metrics.face_texture import compute_identity_similarity
 from synapse.recon.face_tex.schemas import (
+    FACE_TEX_RECIPE_SPECS,
     OCCLUDER_PARSING_IDS,
     SKIN_PARSING_IDS,
     FaceKeyframe,
@@ -477,7 +478,8 @@ def ingest_facial_inputs(
         hints = [*hints, *[FrameHint() for _ in range(len(frames) - len(hints))]]
 
     if parser is None:
-        if config.recipe == "cpu_classical":
+        recipe_spec = FACE_TEX_RECIPE_SPECS[config.recipe]
+        if recipe_spec.parser_kind == "cpu":
             parser = CpuHeuristicFaceParser(min_face_size_px=config.min_face_size_px)
         else:
             parser = ServingFaceParser(serving_url=config.serving_url, client=serving_client)

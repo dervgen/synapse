@@ -22,6 +22,7 @@ from synapse.models.profiles import FACE_TEX_MODEL_PROFILES, assert_commercial_c
 from synapse.recon._delight_sh_ops import evaluate_spherical_harmonics_basis
 from synapse.recon.composable_human import _compute_toksvig_and_wrinkle_from_normals
 from synapse.recon.face_tex.schemas import (
+    FACE_TEX_RECIPE_SPECS,
     SKIN_ALBEDO_MAX_LUM,
     SKIN_ALBEDO_MIN_LUM,
     SKIN_ROUGHNESS_MAX,
@@ -638,7 +639,8 @@ def run_delight_and_pbr_stage(
     """Orchestrate Stage 4 delighting, masked UV completion, PBR, wrinkles, and eye extraction."""
     config.validate_commercial_policy()
 
-    if config.recipe == "cpu_classical":
+    recipe_spec = FACE_TEX_RECIPE_SPECS[config.recipe]
+    if recipe_spec.pbr_kind == "classical":
         delit, _shading, spec_res = delight_facial_uv_analytical(
             bake.raw_baked_uv,
             bake.world_normal_uv,
@@ -658,15 +660,9 @@ def run_delight_and_pbr_stage(
         )
     else:
         # Neural GPU lane: fail-closed when serving_client unavailable (NEG-FT02)
-        delight_model = (
-            "iclight_face_delight" if config.recipe == "gpu_commercial" else "ffhq_uv_inpaint"
-        )
-        inpaint_model = (
-            "controlnet_uv_inpaint" if config.recipe == "gpu_commercial" else "ffhq_uv_inpaint"
-        )
-        pbr_model = (
-            "skin_pbr_commercial" if config.recipe == "gpu_commercial" else "hifi3d_pbr_skin"
-        )
+        delight_model = recipe_spec.delight_model or "iclight_face_delight"
+        inpaint_model = recipe_spec.inpaint_model or "controlnet_uv_inpaint"
+        pbr_model = recipe_spec.pbr_model or "skin_pbr_commercial"
         assert_commercial_compliance(
             (delight_model, inpaint_model, pbr_model),
             commercial_only=config.commercial_only,

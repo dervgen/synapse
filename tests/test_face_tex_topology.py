@@ -6,6 +6,8 @@ from __future__ import annotations
 from pathlib import Path
 
 import numpy as np
+import pytest
+from synapse.errors import AssetNotFoundError, ExitCode
 from synapse.metrics.image_quality import psnr_db
 from synapse.recon.face_tex.topology import (
     build_anatomical_pbr_priors,
@@ -137,3 +139,54 @@ def test_rotated_uv_tangent_normal_rotation_neg_ft06() -> None:
     dots_ok = np.clip(np.sum(nrm_back_ok[m_src] * nrm_src[m_src], axis=-1), -1.0, 1.0)
     err_rotated_deg = float(np.mean(np.degrees(np.arccos(dots_ok))))
     assert err_rotated_deg < 1.0
+
+
+def test_barycentric_landmark_and_basis_evaluation() -> None:
+    tpl = build_canonical_head_template("dervgen_head_v1", lat_steps=20, lon_steps=28)
+    # Default mode: vertex-index fallback matches vertices[landmark_indices]
+    lmk_idx_eval = tpl.evaluate_landmarks()
+    assert np.allclose(lmk_idx_eval, tpl.vertices[tpl.landmark_indices])
+    basis_idx_eval = tpl.evaluate_basis_at_landmarks(tpl.id_basis)
+    assert np.allclose(basis_idx_eval, tpl.id_basis[:, tpl.landmark_indices, :])
+
+    # Barycentric mode: exact weighted interpolation across 3 triangle corners
+    v_count = tpl.vertices.shape[0]
+    bary_idx = np.stack(
+        [
+            tpl.landmark_indices,
+            (tpl.landmark_indices + 1) % v_count,
+            (tpl.landmark_indices + 2) % v_count,
+        ],
+        axis=-1,
+    ).astype(np.int32)
+    bary_w = np.tile(np.array([0.5, 0.3, 0.2], dtype=np.float32), (68, 1))
+    tpl.landmark_bary_indices = bary_idx
+    tpl.landmark_bary_weights = bary_w
+
+    expected_lmk = (
+        0.5 * tpl.vertices[bary_idx[:, 0]].astype(np.float64)
+        + 0.3 * tpl.vertices[bary_idx[:, 1]].astype(np.float64)
+        + 0.2 * tpl.vertices[bary_idx[:, 2]].astype(np.float64)
+    )
+    assert np.allclose(tpl.evaluate_landmarks(), expected_lmk, atol=1e-6)
+
+    expected_basis = (
+        0.5 * tpl.id_basis[:, bary_idx[:, 0], :].astype(np.float64)
+        + 0.3 * tpl.id_basis[:, bary_idx[:, 1], :].astype(np.float64)
+        + 0.2 * tpl.id_basis[:, bary_idx[:, 2], :].astype(np.float64)
+    )
+    assert np.allclose(tpl.evaluate_basis_at_landmarks(tpl.id_basis), expected_basis, atol=1e-6)
+
+
+def test_gnm_v3_offline_region_masks_and_fail_closed_template() -> None:
+    masks = build_anatomical_region_masks("gnm_v3", 64)
+    assert len(masks) == 12
+    priors = build_anatomical_pbr_priors("gnm_v3", 64)
+    tz = priors["tzone"] > 0.4
+    ck = (masks["left_cheek"] + masks["right_cheek"]) > 0.4
+    assert float(np.mean(priors["roughness"][ck])) > float(np.mean(priors["roughness"][tz])) + 0.05
+
+    # Without GNM runtime/weights, build_canonical_head_template("gnm_v3") fails closed (ExitCode 20)
+    with pytest.raises(AssetNotFoundError) as exc_info:
+        build_canonical_head_template("gnm_v3")
+    assert exc_info.value.exit_code == ExitCode.RESOURCE_MISSING

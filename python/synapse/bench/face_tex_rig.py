@@ -1008,7 +1008,7 @@ def build_frame_hints_from_views(
             else None
         )
         verts = tpl.deform(id_coeffs=gt_head.id_coeffs, expr_coeffs=expr_vec).astype(np.float64)
-        lmk_3d = verts[tpl.landmark_indices]
+        lmk_3d = tpl.evaluate_landmarks(verts)
         lmk_2d, _ = _project_points(lmk_3d, cam.k_array(), cam.w2c_array())
         parsing = np.where(fg, 1, 0).astype(np.uint8)
         if glasses_occluder_masks is not None and i < len(glasses_occluder_masks):

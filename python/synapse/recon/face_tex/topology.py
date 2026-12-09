@@ -19,6 +19,7 @@ from pathlib import Path
 
 import numpy as np
 
+from synapse.errors import AssetNotFoundError
 from synapse.recon.face_tex.schemas import CanonicalUVSpace
 
 # Number of canonical facial landmarks (68-point iBUG / standard topology).
@@ -52,7 +53,33 @@ class CanonicalHeadTemplate:
     id_basis: np.ndarray  # (K_id, V, 3) float32 PCA identity blendshape offsets
     expr_basis: np.ndarray  # (K_exp, V, 3) float32 expression blendshape offsets
     expr_names: tuple[str, ...] = EXPRESSION_BASIS_NAMES
+    landmark_bary_indices: np.ndarray | None = None  # (68, 3) int32 triangle vertex indices
+    landmark_bary_weights: np.ndarray | None = None  # (68, 3) float32 barycentric weights
     metadata: dict[str, float | str] = field(default_factory=dict)
+
+    def evaluate_landmarks(self, vertices: np.ndarray | None = None) -> np.ndarray:
+        """Evaluate 68 3D landmark positions via barycentric weights or vertex indices.
+
+        Returns a ``(68, 3)`` float64 array. When ``landmark_bary_indices`` and
+        ``landmark_bary_weights`` are populated (e.g., ``gnm_v3``), computes
+        exact sub-vertex barycentric interpolation; otherwise falls back to
+        ``vertices[self.landmark_indices]``.
+        """
+        verts = np.asarray(self.vertices if vertices is None else vertices, dtype=np.float64)
+        if self.landmark_bary_indices is not None and self.landmark_bary_weights is not None:
+            tri_verts = verts[self.landmark_bary_indices]  # (68, 3, 3)
+            weights = np.asarray(self.landmark_bary_weights, dtype=np.float64)  # (68, 3)
+            return np.asarray(np.einsum("lkd,lk->ld", tri_verts, weights), dtype=np.float64)
+        return np.asarray(verts[self.landmark_indices], dtype=np.float64)
+
+    def evaluate_basis_at_landmarks(self, basis: np.ndarray) -> np.ndarray:
+        """Evaluate a linear blendshape basis ``(K, V, 3)`` at the 68 landmarks -> ``(K, 68, 3)``."""
+        basis_f64 = np.asarray(basis, dtype=np.float64)
+        if self.landmark_bary_indices is not None and self.landmark_bary_weights is not None:
+            tri_basis = basis_f64[:, self.landmark_bary_indices, :]  # (K, 68, 3, 3)
+            weights = np.asarray(self.landmark_bary_weights, dtype=np.float64)  # (68, 3)
+            return np.asarray(np.einsum("klmd,lm->kld", tri_basis, weights), dtype=np.float64)
+        return np.asarray(basis_f64[:, self.landmark_indices, :], dtype=np.float64)
 
     def deform(
         self,
@@ -264,12 +291,22 @@ def build_canonical_head_template(
     lat_steps: int = 44,
     lon_steps: int = 60,
     uv_rotation_deg: float = 0.0,
+    gnm_weights_path: str | Path | None = None,
 ) -> CanonicalHeadTemplate:
     """Build a deterministic, sculpted parametric 3D head mesh with canonical UV & bases.
 
     Geometry is centered near the origin in metric meters (height ~0.23 m, width
     ~0.155 m, depth ~0.19 m), right-handed Y-Up, face looking along ``+Z``.
     """
+    if uv_space == "gnm_v3":
+        raise AssetNotFoundError(
+            "Canonical head template 'gnm_v3' requires the GNM v3.0 pure-NumPy runtime "
+            f"and official gnm_head.npz weights (gnm_weights_path={gnm_weights_path!r}).",
+            agent_fix_hint=(
+                "Provide valid gnm_head.npz weights (SHA256 verified) or use "
+                "'--uv-space dervgen_head_v1' for procedural offline templates."
+            ),
+        )
     n_lat = max(16, int(lat_steps))
     n_lon = max(24, int(lon_steps))
 
@@ -524,6 +561,11 @@ def build_anatomical_region_masks(
         du = np.clip((uu - 0.5) / 0.46, -1.0, 1.0)
         ub = 0.5 + 0.5 * np.sign(du) * np.power(np.abs(du), 1.0 / 0.80)
         vb = np.clip((vv - 0.06) / 0.88, 0.0, 1.0)
+    elif uv_space == "gnm_v3":
+        # Offline approximate GNM v3.0 UDIM-1001 skin-shell UV normalization;
+        # exact vertex-group rasterization is used when gnm_head.npz is loaded.
+        ub = np.clip((uu - 0.04) / 0.92, 0.0, 1.0)
+        vb = np.clip((vv - 0.05) / 0.90, 0.0, 1.0)
     else:  # dervgen_head_v1
         u0 = np.clip((uu - 0.03) / 0.94, 0.0, 1.0)
         du = (u0 - 0.5) * 2.0

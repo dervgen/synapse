@@ -11,11 +11,14 @@ from synapse.models.profiles import FACE_TEX_MODEL_PROFILES, assert_commercial_c
 from synapse.recon.face_tex.schemas import (
     CANONICAL_UV_SPECS,
     FACE_PARSING_LABELS,
+    FACE_TEX_RECIPE_SPECS,
     FACE_UV_REGIONS,
     MATERIAL_IR_SKIN_TEXTURE_SLOTS,
+    RECIPE_REQUIRED_MODELS,
     WRINKLE_CHANNEL_ARKIT_MAP,
     DynamicWrinkleBank,
     EyeTextureSubPack,
+    FaceFrameFit,
     FaceTexConfig,
     FacialPBRPack,
 )
@@ -32,11 +35,14 @@ def test_face_parsing_and_uv_region_taxonomies() -> None:
     }
     assert set(CANONICAL_UV_SPECS) == {
         "dervgen_head_v1",
+        "gnm_v3",
         "flame_2023",
         "mpfb2_head",
         "metahuman_compat",
     }
     assert CANONICAL_UV_SPECS["dervgen_head_v1"].commercial_allowed is True
+    assert CANONICAL_UV_SPECS["gnm_v3"].commercial_allowed is True
+    assert CANONICAL_UV_SPECS["gnm_v3"].license_id == "Apache-2.0"
     assert CANONICAL_UV_SPECS["flame_2023"].commercial_allowed is False
 
 
@@ -77,17 +83,56 @@ def test_face_tex_config_power_of_two_and_commercial_gate_neg_ft01() -> None:
 
 
 def test_face_tex_model_profiles_catalog_and_compliance() -> None:
-    assert len(FACE_TEX_MODEL_PROFILES) == 10
+    assert len(FACE_TEX_MODEL_PROFILES) == 11
     commercial_ids = [k for k, v in FACE_TEX_MODEL_PROFILES.items() if v.commercial_allowed]
     research_ids = [k for k, v in FACE_TEX_MODEL_PROFILES.items() if not v.commercial_allowed]
-    assert len(commercial_ids) == 5
+    assert len(commercial_ids) == 6
     assert len(research_ids) == 5
+    assert "gnm_v3_head" in commercial_ids
+    assert FACE_TEX_MODEL_PROFILES["gnm_v3_head"].license_id == "Apache-2.0"
 
     assert_commercial_compliance(commercial_ids, commercial_only=True)
     with pytest.raises(ContractValidationError):
         assert_commercial_compliance(research_ids[:1], commercial_only=True)
     with pytest.raises(ContractValidationError):
         assert_commercial_compliance(["nonexistent_model_xyz"], commercial_only=True)
+
+
+def test_face_tex_recipe_specs_and_gnm_lanes_commercial_compliance() -> None:
+    assert set(FACE_TEX_RECIPE_SPECS) == {
+        "cpu_classical",
+        "cpu_gnm",
+        "gpu_commercial",
+        "gpu_commercial_gnm",
+        "gpu_sota_research",
+    }
+    assert set(RECIPE_REQUIRED_MODELS) == set(FACE_TEX_RECIPE_SPECS)
+    assert FACE_TEX_RECIPE_SPECS["cpu_gnm"].requires_serving is False
+    assert FACE_TEX_RECIPE_SPECS["cpu_gnm"].parser_kind == "cpu"
+    assert FACE_TEX_RECIPE_SPECS["cpu_gnm"].pbr_kind == "classical"
+    assert FACE_TEX_RECIPE_SPECS["gpu_commercial_gnm"].requires_serving is True
+    assert FACE_TEX_RECIPE_SPECS["gpu_commercial_gnm"].default_fitter_single == "face_gnm_fit"
+
+    # Both GNM recipes pass strict commercial-only validation
+    for recipe in ("cpu_gnm", "gpu_commercial_gnm"):
+        cfg = FaceTexConfig(recipe=recipe, uv_space="gnm_v3", commercial_only=True)
+        cfg.validate_commercial_policy()
+
+    # FaceFrameFit optional kinematic fields default to None and accept arrays
+    fit = FaceFrameFit(
+        frame_index=0,
+        posed_vertices=np.zeros((4, 3), dtype=np.float32),
+        vertex_normals=np.zeros((4, 3), dtype=np.float32),
+        camera_k=np.eye(3, dtype=np.float32),
+        extrinsics_w2c=np.eye(4, dtype=np.float32),
+        expression_coeffs=np.zeros((8,), dtype=np.float32),
+        sh2_coeffs=np.zeros((9, 3), dtype=np.float32),
+        reproj_err_px=0.5,
+        joint_rotations=np.zeros((4, 3), dtype=np.float32),
+        model_translation=np.zeros((3,), dtype=np.float32),
+    )
+    assert fit.joint_rotations is not None and fit.joint_rotations.shape == (4, 3)
+    assert fit.model_translation is not None and fit.model_translation.shape == (3,)
 
 
 def test_facial_pbr_pack_material_ir_v2_serialization() -> None:
