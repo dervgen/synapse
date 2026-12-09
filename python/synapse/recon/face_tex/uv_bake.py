@@ -12,6 +12,7 @@ Implements:
 
 from __future__ import annotations
 
+from collections.abc import Iterator
 from dataclasses import dataclass
 
 import numpy as np
@@ -59,6 +60,100 @@ class UVBakeResult:
     per_frame_weights: list[np.ndarray]
 
 
+def _iter_rasterized_triangle_chunks(
+    p0: np.ndarray,
+    p1: np.ndarray,
+    p2: np.ndarray,
+    area: np.ndarray,
+    valid_f: np.ndarray,
+    height: int,
+    width: int,
+    *,
+    chunk_max_px: int = 524_288,
+) -> Iterator[tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray, np.ndarray, np.ndarray]]:
+    """Yield vectorized ``(tri_idx, ry, rx, w0, w1, w2)`` batches for all inside pixels."""
+    if valid_f.size == 0 or height <= 0 or width <= 0:
+        return
+    p0_v = p0[valid_f]
+    p1_v = p1[valid_f]
+    p2_v = p2[valid_f]
+    inv_a_v = 1.0 / area[valid_f]
+
+    min_x = np.clip(
+        np.floor(np.minimum(np.minimum(p0_v[:, 0], p1_v[:, 0]), p2_v[:, 0])), 0, width - 1
+    ).astype(np.int64)
+    max_x = np.clip(
+        np.ceil(np.maximum(np.maximum(p0_v[:, 0], p1_v[:, 0]), p2_v[:, 0])), 0, width - 1
+    ).astype(np.int64)
+    min_y = np.clip(
+        np.floor(np.minimum(np.minimum(p0_v[:, 1], p1_v[:, 1]), p2_v[:, 1])), 0, height - 1
+    ).astype(np.int64)
+    max_y = np.clip(
+        np.ceil(np.maximum(np.maximum(p0_v[:, 1], p1_v[:, 1]), p2_v[:, 1])), 0, height - 1
+    ).astype(np.int64)
+
+    bw = max_x - min_x + 1
+    bh = max_y - min_y + 1
+    n_px = bw * bh
+    csum = np.cumsum(n_px, dtype=np.int64)
+    n_total = int(valid_f.shape[0])
+
+    pos = 0
+    while pos < n_total:
+        base = int(csum[pos - 1]) if pos > 0 else 0
+        end = int(np.searchsorted(csum, base + chunk_max_px, side="right"))
+        if end <= pos:
+            end = pos + 1
+
+        n_c = n_px[pos:end]
+        total_m = int(csum[end - 1]) - base
+        if total_m <= 0:
+            pos = end
+            continue
+
+        bw_c = bw[pos:end]
+        x0_c = min_x[pos:end]
+        y0_c = min_y[pos:end]
+        starts = np.empty(end - pos, dtype=np.int64)
+        starts[0] = 0
+        if end - pos > 1:
+            starts[1:] = np.cumsum(n_c[:-1], dtype=np.int64)
+
+        tri_local = np.repeat(np.arange(end - pos, dtype=np.int64), n_c)
+        off = np.arange(total_m, dtype=np.int64) - starts[tri_local]
+        bw_rep = bw_c[tri_local]
+        ly = off // bw_rep
+        lx = off - ly * bw_rep
+        rx = x0_c[tri_local] + lx
+        ry = y0_c[tri_local] + ly
+
+        loc = pos + tri_local
+        a0 = p0_v[loc, 0]
+        b0 = p0_v[loc, 1]
+        a1 = p1_v[loc, 0]
+        b1 = p1_v[loc, 1]
+        a2 = p2_v[loc, 0]
+        b2 = p2_v[loc, 1]
+        inv_a = inv_a_v[loc]
+
+        xx = rx.astype(np.float64)
+        yy = ry.astype(np.float64)
+        w0 = ((a1 - xx) * (b2 - yy) - (b1 - yy) * (a2 - xx)) * inv_a
+        w1 = ((a2 - xx) * (b0 - yy) - (b2 - yy) * (a0 - xx)) * inv_a
+        w2 = 1.0 - w0 - w1
+        inside = (w0 >= -1e-4) & (w1 >= -1e-4) & (w2 >= -1e-4)
+        if np.any(inside):
+            yield (
+                valid_f[loc[inside]],
+                ry[inside],
+                rx[inside],
+                w0[inside],
+                w1[inside],
+                w2[inside],
+            )
+        pos = end
+
+
 def _rasterize_frame_zbuffer(
     vertices: np.ndarray,
     faces: np.ndarray,
@@ -85,45 +180,15 @@ def _rasterize_frame_zbuffer(
     area = (p1[:, 0] - p0[:, 0]) * (p2[:, 1] - p0[:, 1]) - (p1[:, 1] - p0[:, 1]) * (
         p2[:, 0] - p0[:, 0]
     )
-    min_x = np.clip(
-        np.floor(np.minimum(np.minimum(p0[:, 0], p1[:, 0]), p2[:, 0])), 0, width - 1
-    ).astype(np.int64)
-    max_x = np.clip(
-        np.ceil(np.maximum(np.maximum(p0[:, 0], p1[:, 0]), p2[:, 0])), 0, width - 1
-    ).astype(np.int64)
-    min_y = np.clip(
-        np.floor(np.minimum(np.minimum(p0[:, 1], p1[:, 1]), p2[:, 1])), 0, height - 1
-    ).astype(np.int64)
-    max_y = np.clip(
-        np.ceil(np.maximum(np.maximum(p0[:, 1], p1[:, 1]), p2[:, 1])), 0, height - 1
-    ).astype(np.int64)
-
     valid_f = np.flatnonzero((np.abs(area) > 1e-4) & (z0 > 0.05) & (z1 > 0.05) & (z2 > 0.05))
-    for fi in valid_f:
-        x0, x1 = int(min_x[fi]), int(max_x[fi])
-        y0, y1 = int(min_y[fi]), int(max_y[fi])
-        if x1 < x0 or y1 < y0:
-            continue
-        gx = np.arange(x0, x1 + 1, dtype=np.float64)
-        gy = np.arange(y0, y1 + 1, dtype=np.float64)
-        xx, yy = np.meshgrid(gx, gy)
-        inv_a = 1.0 / area[fi]
-        a0, b0 = p0[fi, 0], p0[fi, 1]
-        a1, b1 = p1[fi, 0], p1[fi, 1]
-        a2, b2 = p2[fi, 0], p2[fi, 1]
-        w0 = ((a1 - xx) * (b2 - yy) - (b1 - yy) * (a2 - xx)) * inv_a
-        w1 = ((a2 - xx) * (b0 - yy) - (b2 - yy) * (a0 - xx)) * inv_a
-        w2 = 1.0 - w0 - w1
-        inside = (w0 >= -1e-4) & (w1 >= -1e-4) & (w2 >= -1e-4)
-        if not np.any(inside):
-            continue
-        iy, ix = np.nonzero(inside)
-        tri_z = w0[iy, ix] * z0[fi] + w1[iy, ix] * z1[fi] + w2[iy, ix] * z2[fi]
-        ry, rx = y0 + iy, x0 + ix
+    for fi_in, ry, rx, w0, w1, w2 in _iter_rasterized_triangle_chunks(
+        p0, p1, p2, area, valid_f, height, width
+    ):
+        tri_z = w0 * z0[fi_in] + w1 * z1[fi_in] + w2 * z2[fi_in]
         if near_is_larger_z:
-            zbuf[ry, rx] = np.maximum(zbuf[ry, rx], tri_z)
+            np.maximum.at(zbuf, (ry, rx), tri_z)
         else:
-            zbuf[ry, rx] = np.minimum(zbuf[ry, rx], tri_z)
+            np.minimum.at(zbuf, (ry, rx), tri_z)
     return zbuf
 
 
@@ -143,46 +208,17 @@ def build_static_uv_raster_cache(
 
     px_uv = uv * float(resolution - 1)
     uv0, uv1, uv2 = px_uv[f[:, 0]], px_uv[f[:, 1]], px_uv[f[:, 2]]
-    min_x = np.clip(
-        np.floor(np.minimum(np.minimum(uv0[:, 0], uv1[:, 0]), uv2[:, 0])), 0, resolution - 1
-    ).astype(np.int64)
-    max_x = np.clip(
-        np.ceil(np.maximum(np.maximum(uv0[:, 0], uv1[:, 0]), uv2[:, 0])), 0, resolution - 1
-    ).astype(np.int64)
-    min_y = np.clip(
-        np.floor(np.minimum(np.minimum(uv0[:, 1], uv1[:, 1]), uv2[:, 1])), 0, resolution - 1
-    ).astype(np.int64)
-    max_y = np.clip(
-        np.ceil(np.maximum(np.maximum(uv0[:, 1], uv1[:, 1]), uv2[:, 1])), 0, resolution - 1
-    ).astype(np.int64)
     area = (uv1[:, 0] - uv0[:, 0]) * (uv2[:, 1] - uv0[:, 1]) - (uv1[:, 1] - uv0[:, 1]) * (
         uv2[:, 0] - uv0[:, 0]
     )
-
-    for fi in np.flatnonzero(np.abs(area) > 1e-8):
-        x0, x1 = int(min_x[fi]), int(max_x[fi])
-        y0, y1 = int(min_y[fi]), int(max_y[fi])
-        if x1 < x0 or y1 < y0:
-            continue
-        gx = np.arange(x0, x1 + 1, dtype=np.float64)
-        gy = np.arange(y0, y1 + 1, dtype=np.float64)
-        xx, yy = np.meshgrid(gx, gy)
-        inv_a = 1.0 / area[fi]
-        a0, b0 = uv0[fi, 0], uv0[fi, 1]
-        a1, b1 = uv1[fi, 0], uv1[fi, 1]
-        a2, b2 = uv2[fi, 0], uv2[fi, 1]
-        bw0 = ((a1 - xx) * (b2 - yy) - (b1 - yy) * (a2 - xx)) * inv_a
-        bw1 = ((a2 - xx) * (b0 - yy) - (b2 - yy) * (a0 - xx)) * inv_a
-        bw2 = 1.0 - bw0 - bw1
-        inside = (bw0 >= -1e-4) & (bw1 >= -1e-4) & (bw2 >= -1e-4)
-        if not np.any(inside):
-            continue
-        iy, ix = np.nonzero(inside)
-        ry, rx = y0 + iy, x0 + ix
-        tri_id_grid[ry, rx] = int(fi)
-        w0_grid[ry, rx] = bw0[iy, ix].astype(np.float32)
-        w1_grid[ry, rx] = bw1[iy, ix].astype(np.float32)
-        w2_grid[ry, rx] = bw2[iy, ix].astype(np.float32)
+    valid_f = np.flatnonzero(np.abs(area) > 1e-8)
+    for fi_in, ry, rx, bw0, bw1, bw2 in _iter_rasterized_triangle_chunks(
+        uv0, uv1, uv2, area, valid_f, resolution, resolution
+    ):
+        tri_id_grid[ry, rx] = fi_in.astype(np.int32)
+        w0_grid[ry, rx] = bw0.astype(np.float32)
+        w1_grid[ry, rx] = bw1.astype(np.float32)
+        w2_grid[ry, rx] = bw2.astype(np.float32)
 
     valid_mask = tri_id_grid >= 0
     rows, cols = np.nonzero(valid_mask)

@@ -775,66 +775,44 @@ def rasterize_head_gbuffer(
     face_n = np.cross(v1_w - v0_w, v2_w - v0_w)
     facing = np.sum(face_n * (eye[None, :] - face_c), axis=-1) > -1e-6
 
-    min_x = np.clip(
-        np.floor(np.minimum(np.minimum(p0[:, 0], p1[:, 0]), p2[:, 0])), 0, w - 1
-    ).astype(np.int64)
-    max_x = np.clip(np.ceil(np.maximum(np.maximum(p0[:, 0], p1[:, 0]), p2[:, 0])), 0, w - 1).astype(
-        np.int64
-    )
-    min_y = np.clip(
-        np.floor(np.minimum(np.minimum(p0[:, 1], p1[:, 1]), p2[:, 1])), 0, h - 1
-    ).astype(np.int64)
-    max_y = np.clip(np.ceil(np.maximum(np.maximum(p0[:, 1], p1[:, 1]), p2[:, 1])), 0, h - 1).astype(
-        np.int64
-    )
+    from synapse.recon.face_tex.uv_bake import _iter_rasterized_triangle_chunks
 
     valid_tris = np.flatnonzero(
         facing & (np.abs(area) > 1e-4) & (z0 > 0.05) & (z1 > 0.05) & (z2 > 0.05)
     )
-    for fi in valid_tris:
-        x0, x1 = int(min_x[fi]), int(max_x[fi])
-        y0, y1 = int(min_y[fi]), int(max_y[fi])
-        if x1 < x0 or y1 < y0:
-            continue
-        gx = np.arange(x0, x1 + 1, dtype=np.float64)
-        gy = np.arange(y0, y1 + 1, dtype=np.float64)
-        xx, yy = np.meshgrid(gx, gy)
-        inv_a = 1.0 / area[fi]
-        a0, b0 = p0[fi, 0], p0[fi, 1]
-        a1, b1 = p1[fi, 0], p1[fi, 1]
-        a2, b2 = p2[fi, 0], p2[fi, 1]
-        w0 = ((a1 - xx) * (b2 - yy) - (b1 - yy) * (a2 - xx)) * inv_a
-        w1 = ((a2 - xx) * (b0 - yy) - (b2 - yy) * (a0 - xx)) * inv_a
-        w2 = 1.0 - w0 - w1
-        inside = (w0 >= -1e-4) & (w1 >= -1e-4) & (w2 >= -1e-4)
-        if not np.any(inside):
-            continue
-        iy, ix = np.nonzero(inside)
-        ry, rx = y0 + iy, x0 + ix
-        bw0, bw1, bw2 = w0[iy, ix], w1[iy, ix], w2[iy, ix]
-        tri_z = bw0 * z0[fi] + bw1 * z1[fi] + bw2 * z2[fi]
+    for fi_in, ry, rx, bw0, bw1, bw2 in _iter_rasterized_triangle_chunks(
+        p0, p1, p2, area, valid_tris, h, w
+    ):
+        tri_z = bw0 * z0[fi_in] + bw1 * z1[fi_in] + bw2 * z2[fi_in]
         closer = tri_z < zbuf[ry, rx]
         if not np.any(closer):
             continue
-        ry, rx = ry[closer], rx[closer]
-        bw0, bw1, bw2 = bw0[closer], bw1[closer], bw2[closer]
-        zbuf[ry, rx] = tri_z[closer]
-        fg[ry, rx] = True
+        fi_c = fi_in[closer]
+        ry_c = ry[closer]
+        rx_c = rx[closer]
+        z_c = tri_z[closer]
+        bw0_c = bw0[closer]
+        bw1_c = bw1[closer]
+        bw2_c = bw2[closer]
 
-        i0, i1, i2 = int(f[fi, 0]), int(f[fi, 1]), int(f[fi, 2])
-        px_uv[ry, rx] = bw0[:, None] * uv[i0] + bw1[:, None] * uv[i1] + bw2[:, None] * uv[i2]
-        px_pos[ry, rx] = (
-            bw0[:, None] * verts[i0] + bw1[:, None] * verts[i1] + bw2[:, None] * verts[i2]
-        )
-        px_nrm[ry, rx] = (
-            bw0[:, None] * v_nrm[i0] + bw1[:, None] * v_nrm[i1] + bw2[:, None] * v_nrm[i2]
-        )
-        px_tan[ry, rx] = (
-            bw0[:, None] * v_tan[i0] + bw1[:, None] * v_tan[i1] + bw2[:, None] * v_tan[i2]
-        )
-        px_bit[ry, rx] = (
-            bw0[:, None] * v_bit[i0] + bw1[:, None] * v_bit[i1] + bw2[:, None] * v_bit[i2]
-        )
+        np.minimum.at(zbuf, (ry_c, rx_c), z_c)
+        win = z_c <= zbuf[ry_c, rx_c] + 1e-12
+        fi_w = fi_c[win]
+        ry_w = ry_c[win]
+        rx_w = rx_c[win]
+        w0_w = bw0_c[win][:, None]
+        w1_w = bw1_c[win][:, None]
+        w2_w = bw2_c[win][:, None]
+
+        fg[ry_w, rx_w] = True
+        i0 = f[fi_w, 0]
+        i1 = f[fi_w, 1]
+        i2 = f[fi_w, 2]
+        px_uv[ry_w, rx_w] = w0_w * uv[i0] + w1_w * uv[i1] + w2_w * uv[i2]
+        px_pos[ry_w, rx_w] = w0_w * verts[i0] + w1_w * verts[i1] + w2_w * verts[i2]
+        px_nrm[ry_w, rx_w] = w0_w * v_nrm[i0] + w1_w * v_nrm[i1] + w2_w * v_nrm[i2]
+        px_tan[ry_w, rx_w] = w0_w * v_tan[i0] + w1_w * v_tan[i1] + w2_w * v_tan[i2]
+        px_bit[ry_w, rx_w] = w0_w * v_bit[i0] + w1_w * v_bit[i1] + w2_w * v_bit[i2]
 
     return HeadGBuffer(
         camera=camera,
