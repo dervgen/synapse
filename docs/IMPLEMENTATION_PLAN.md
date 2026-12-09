@@ -4,7 +4,7 @@ title: "Synapse 全景可落地工程实施总计划 (Master Actionable Implemen
 description: "Synapse 从 M1 基础底座至 v7.0.0（Horizon 16）、M71–M87（ReconBench-v1 / FaceTexBench-v2 / MotionBench-v1.1）、多品类重建与 RFC 0116 / 0120 / 0124（Release v7.2.0 及 #409–#410）的全景工程实施总台账。"
 tags: [synapse, plan, roadmap]
 status: active
-last_revised: "2026-12-08"
+last_revised: "2026-12-09"
 stale_after: 2027-11-19T00:00:00Z
 ---
 # Synapse 全景可落地工程实施总计划 (Master Actionable Implementation Plan)
@@ -52,6 +52,7 @@ stale_after: 2027-11-19T00:00:00Z
   24. ↳ **[PLAN-M82-M86 (`SYN-RFC-0072` FaceTexRecon-v1 人脸 PBR 贴图重建)](archive/plans/PLAN-M82-M86-FACIAL-TEXTURE-RECONSTRUCTION.md)** + **[PLAN-FACE-TEX-BENCH-V2 (`FaceTexBench-v2` 评估升级)](archive/plans/PLAN-FACE-TEX-BENCH-V2.md)**：落地 10+1 通道 OpenPBR 皮肤重光贴图与 ARKit52 动态皱纹管线，以及 Track A 20 例 + Track B 8 例二维消融与 `FaceJevCritic` 双轨评测基准（✅ 已完成）
   25. ↳ **[PLAN-MOTION-MATRIX-BENCHMARK-V2 (`MotionBench-v1.1 / v2` 动作矩阵改进)](archive/plans/PLAN-MOTION-MATRIX-BENCHMARK-V2.md)**：升级 `SO(3)/SE(3)` 动作矩阵指标并接入 EMDB/AIST++/AMASS/BEDLAM/3DPW 标准化套件（✅ 已完成）
   26. ↳ **v7.1.0–v7.2.0 与前沿域落地 (`#400–#410`)**：[SYN-RFC-0073 高定英雄资产 (`synapse.couture` / `couture-synth`)](SYN-RFC-0073-HAUTE-COUTURE-HERO-ASSET-SYNTHESIS.md)（`PR #402, #410`）· [多品类 3D 重建架构 (`recon/domains/`)](DESIGN_DOMAIN_AWARE_3D_RECONSTRUCTION_PIPELINE.md) + [SYN-RFC-0074 毛发重建](SYN-RFC-0074-HAIR-GROOM-RECONSTRUCTION.md)（`PR #404`）· [`RFC 0116` `video-to-asset` 实时编排 (`PR #400, #409`)](DESIGN_REAL_VIDEO_TO_3D_INVERSE_RENDERING.md) · [`RFC 0124 OmniMorph-Forge` (`synapse.morph`, `PR #405, #407, #408`)](DESIGN_OMNIMORPH_ASSET_MORPHING.md)（✅ 底座与单测全绿合入）
+  27. ↳ **[PLAN-GNM-HEAD-INTEGRATION (`PR-GNM01 ~ PR-GNM04` · Google GNM v3.0 商用 SOTA 人头接入 · 📋 待开始)](PLAN-GNM-HEAD-INTEGRATION.md)**：承接 [`SYN-RFC-0072 §10`](SYN-RFC-0072-FACIAL-PBR-TEXTURE-RECONSTRUCTION.md#gnm-v3-addendum)，遵循 `GOVERNANCE.md §10` 单仓隔离准则，规划纯 NumPy `gnm_head.npz` 运行时与 UV 拆角皮肤子网（`PR-GNM01`）、重心 BA 与 serving 拟合（`PR-GNM02`）、`FaceTexBench-v2` 消融（`PR-GNM03`）及口腔/眼眸 GLB 与 Viseme 映射（`PR-GNM04`）
 - **专项聚焦与规范索引（Focused Plans & Domain RFCs）**:
   - ↳ **[PLAN-ALGO-TRAINING-DATA-PIPELINE (归档)](archive/plans/PLAN-ALGO-TRAINING-DATA-PIPELINE.md)** (`v2.0`)：早期三战役攻坚计划（`D1/D4/A1/T1` 已收编入 `M12 PR-41~43`）
   - ↳ **[PLAN-REVIEW-PR17-PR18 (归档)](archive/PLAN-REVIEW-PR17-PR18.md)**：PR #17 与 PR #18 联合评审与改进计划（✅ 已归档）

@@ -6,7 +6,7 @@ description: "基于工业界成熟人脸 3DMM/FLAME 参数化拟合、19 类人
 tags: [synapse, rfc, facial_texture, face_reconstruction, pbr, skin, openpbr, material_ir, uv_baking, delighting, flame, mediapipe, arkit52, benchmark]
 status: active
 created_date: "2026-12-07"
-last_revised: "2026-12-08"
+last_revised: "2026-12-09"
 stale_after: 2028-12-07T00:00:00Z
 related_repos: [synapse, aether, fulgur, caelum-core, foundary, asset-forge, avatar-stage, all-overview]
 ---
@@ -16,9 +16,9 @@ related_repos: [synapse, aether, fulgur, caelum-core, foundary, asset-forge, ava
 
 - **RFC 编号**: `SYN-RFC-0072`
 - **标题**: 面向单图、多视角与视频的写实人脸 PBR 贴图重建管线与评测规范 (`FaceTexRecon-v1`)
-- **状态**: `Implemented (v1.0 — PLAN-M82-M86 M82–M86 全量落地封板，PR #394–#398 升级至 FaceTexBench-v2)`
+- **状态**: `Implemented (v1.1 基线已落地) / Proposed (v1.2 Google GNM v3.0 增量扩展方案已立项，待实施)`
 - **创建日期**: `2026-12-07`
-- **最后修订**: `2026-12-08 (v1.1 — 同步 M82–M86 + Phase E1–E4 合入 main 与 v7.1.0/v7.2.0 基线)`
+- **最后修订**: `2026-12-09 (v1.2 — 增补 §10 Google GNM v3.0 商用 SOTA 人头拓扑、UDIM 分区与多模态扩展规约)`
 - **发起方**: DervGen 数字人与神经逆渲染架构组 (`[gemini4-neon]`)
 - **关联 PR / Issue**: `PR #383`（RFC/Plan）、`PR #384`（M82）、`PR #386`（M83）、`PR #388`（M84）、`PR #389`（M85）、`PR #390`（M86）及 `PR #394–#398`（`FaceTexBench-v2`）
 - **关联落地计划 (Layer C)**: [PLAN-M82-M86-FACIAL-TEXTURE-RECONSTRUCTION.md](archive/plans/PLAN-M82-M86-FACIAL-TEXTURE-RECONSTRUCTION.md)（`M82–M86` · Waves `W69–W73` · 14 项原子 PR `PR-FT01 ~ PR-FT14`，随 `v7.1.0` 周期交付 `main`） + [PLAN-FACE-TEX-BENCH-V2.md](archive/plans/PLAN-FACE-TEX-BENCH-V2.md)
@@ -390,3 +390,27 @@ synapse recon face-texture \
 | **`M84`** | `W71` | `PR-FT07 ~ FT09` | ✅ 已完成 | 多视角光度 UV 烘焙融合、分析+神经双轨皮肤去光照/10 通道 PBR、动态皱纹与眼眸提取 | [PLAN-M82-M86 §5](archive/plans/PLAN-M82-M86-FACIAL-TEXTURE-RECONSTRUCTION.md#m84) | `2026-12-07` | PR #388 (`830d0e9`) |
 | **`M85`** | `W72` | `PR-FT10 ~ FT11` | ✅ 已完成 | 16px Gutter 与 `MaterialIR v2`/EXR/GLB 打包、`ComposableHuman` 挂接、CLI/Stage/Serving | [PLAN-M82-M86 §6](archive/plans/PLAN-M82-M86-FACIAL-TEXTURE-RECONSTRUCTION.md#m85) | `2026-12-07` | PR #389 (`bd4dcfe`) |
 | **`M86`** | `W73` | `PR-FT12 ~ FT14` | ✅ 已完成 | `FaceTexBench-v1` 重打光基准、HTML/Traceboard 报告、Colab GPU 包装与反作弊套件（`PR #390`；随后 `PR #394–#398` 扩展至 `FaceTexBench-v2`） | [PLAN-M82-M86 §7](archive/plans/PLAN-M82-M86-FACIAL-TEXTURE-RECONSTRUCTION.md#m86) | `2026-12-07` | PR #390 (`adf0f32`) |
+| **`GNM-01..04`** | `GNM` | `PR-GNM01 ~ 04` | 📋 待开始 | Google GNM (`gnm_v3`, Apache-2.0) 商用 SOTA 人头拓扑、重心 BA、FaceTexBench-v2 消融与口腔眼眸导出 | [PLAN-GNM-HEAD-INTEGRATION](PLAN-GNM-HEAD-INTEGRATION.md) | `2026-12-09` | 遵循 `GOVERNANCE.md §10` 单仓推进；当前仅确立 RFC/Plan 规约 |
+
+---
+
+<a id="gnm-v3-addendum"></a>
+## §10 Google GNM (`gnm-v3`) 商用 SOTA 人头拓扑与口腔眼眸增量扩展 (`v1.2 Addendum`)
+
+### 10.1 增补动机与生态协同
+
+在 `v1.0/v1.1` 基线中，高精 SOTA 3DMM 拟合轨（`vhap_flame_fit` / `smirk_flame_fit` / `flame_2023`）受限于 `FLAME-NonCommercial` 协议，而商用轨 `dervgen_head_v1` 底层采用 8+8 维程序化椭球雕琢模板，在真实人类统计先验、齿列舌头与双层眼球解剖上存在结构性短板。Google 开源的 **GNM (`google/GNM` · `google/gnm-v3`)** 以 **Apache-2.0** 协议提供了真实 3D 扫描学习的高精一体化头部模型（`17,821` 顶点 / `17,662` 四边面 / `35,324` 三角面、`253` 维身份、`383` 维去串扰表情、`4` 关节与 `46` 个语义顶点组）。
+
+依据 `all-overview/rfcs/GOVERNANCE.md §10` Tier Q1 单仓实验隔离原则，本增补规约将 `gnm_v3` 首先作为 **`synapse` 内部商用合规一级规范空间与拟合基底** 落地并验证：
+
+1. **新增商用规范 UV 空间 `gnm_v3`（`CANONICAL_UV_SPECS["gnm_v3"]`）**：
+   - `license_id="Apache-2.0"`、`commercial_allowed=True`、主皮肤 UDIM Tile `1001`；
+   - **UDIM `1001–1007` 解剖分区契约**：`1001` 皮肤（`skin`，`12,466` 原始顶点 / `24,820` 三角面）、`1002/1003` 左眼内部与角膜、`1004/1005` 右眼内部与角膜、`1006` 上下齿龈、`1007` 舌头。
+   - **UV 接缝无损拆角与质心对齐**：针对 `gnm_head.npz` 皮肤子网存在的 `419` 处 `triangle_uvs` 接缝角点，在构建 `CanonicalHeadTemplate("gnm_v3")` 时自动按 `(orig_vertex, uv)` 拆角为 `12,608` 渲染顶点（`+142` 拆分顶点 / `24,820` 三角面），保证 `UVBake` 与 `UVTransferLUT` 零跨缝撕裂；同时施加 `(0.0, 0.275, 0.025) m` 颅骨居中偏移对齐 `dervgen_head_v1` 五官原点。
+2. **纯 NumPy 无重依赖运行时与官方 68 点重心锚点**：
+   - 保持 `pyproject.toml` 核心依赖 `[numpy, pydantic]` 不变，后续通过纯 NumPy 前向求值器实现线性身份/表情基 + 旋转矩阵姿态修正项 + 4 关节 LBS（与官方 `gnm_numpy.GNM` 数值等价 `<= 1e-6`），并内置 Apache-2.0 官方 `gnm_head_sparse_68.txt`（**0-based** 68 点 3-顶点重心坐标）。
+   - 利用 GNM 自带面部区域顶点组（`forehead_region`、`nose_region`、`left/right_cheek_region`、`ears`、`eye_sockets` 等）精准光栅化 12 区解剖 UV 掩码（对齐观察者图像左右 `-X`/`+X` chirality 契约），同时为 `build_anatomical_region_masks("gnm_v3")` 标定无权重离线坐标先验。
+3. **净室许可与 Fail-Closed 红线 (`NEG-FT10`)**：
+   - `gnm_head.npz`（`v3_0`，SHA256 `61d78bbfb4ad8e0b38495804a4caef3214d3df00f8c3f68761e63b41ce3747eb`）通过本地/CAS 或 `SYNAPSE_GNM_HEAD_NPZ` 加载，严禁入 Git；缺失时按 `ExitCode 20/30` 显式失败，严禁静默退回程序化椭球。
+   - 严禁将任何第三方基于 FFHQ 衍生的 `CC BY-NC-SA` 纹理权重接入 `gpu_commercial` / `cpu_classical` 商用轨。
+4. **分阶段原子落地**：具体 PR 拆解（`PR-GNM01 ~ PR-GNM04`）与 `FaceTexBench-v2` 量化准出条件见 [PLAN-GNM-HEAD-INTEGRATION.md](PLAN-GNM-HEAD-INTEGRATION.md)。
