@@ -35,7 +35,7 @@ if str(_PY_ROOT) not in sys.path:
     sys.path.insert(0, str(_PY_ROOT))
 
 from synapse.errors import ExitCode
-from synapse.training.quad_corpus_ingestor import DecontamLockEntry, load_decontam_lock
+from synapse.models.decontam import DecontamLockEntry, load_decontam_lock
 
 DEFAULT_LOCK_PATH = REPO_ROOT / "data" / "manifests" / "decontam_simhash.lock.json"
 DEFAULT_RECON_MANIFEST = REPO_ROOT / "benchmarks" / "recon_bench" / "manifest_v1.json"
@@ -263,6 +263,14 @@ def verify_decontam_lock(
     if extra_ft:
         errors.append(f"face-tex-bench-v2: lock contains unknown task_id(s): {extra_ft}")
 
+    hash_space_counts: dict[str, int] = {}
+    for entry in lock.entries:
+        hash_space_counts[entry.hash_space] = hash_space_counts.get(entry.hash_space, 0) + 1
+
+    bench_counts = {bench: len(entries_map) for bench, entries_map in sorted(by_bench.items())}
+    bench_counts.setdefault("recon-bench-v1", len(recon_lock))
+    bench_counts.setdefault("face-tex-bench-v2", len(ft_lock))
+
     ok = not errors
     code = int(ExitCode.OK) if ok else int(ExitCode.CONTRACT_ERROR)
     report: dict[str, Any] = {
@@ -272,10 +280,8 @@ def verify_decontam_lock(
         "hamming_threshold": lock.hamming_threshold,
         "lock_path": str(lock_path),
         "entry_count": len(lock.entries),
-        "benchmarks": {
-            "recon-bench-v1": len(recon_lock),
-            "face-tex-bench-v2": len(ft_lock),
-        },
+        "benchmarks": bench_counts,
+        "hash_spaces": hash_space_counts,
         "errors": errors,
     }
     if not ok:
