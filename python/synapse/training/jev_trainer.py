@@ -21,7 +21,11 @@ from typing import Any
 
 from pydantic import BaseModel, Field
 
-from synapse.errors import BackendUnavailableError, ContractValidationError
+from synapse.errors import (
+    BackendUnavailableError,
+    ContractValidationError,
+    NotImplementedStageError,
+)
 from synapse.training._license_guard import assert_commercial_training_license
 from synapse.training.jev_calibrator import _softplus, sigmoid_stable
 
@@ -68,6 +72,8 @@ class JevTrainConfig(BaseModel):
     stage_b_rank_weight: float = Field(default=0.4, ge=0.0, le=1.0)
     margin_rank: float = Field(default=0.5, gt=0.0)
     target_modules: tuple[str, ...] = JEV_QLORA_TARGET_MODULES
+    experimental: bool = True
+    allow_experimental_linear_baseline: bool = False
 
 
 def _logsumexp(values: Sequence[float]) -> float:
@@ -330,8 +336,15 @@ class JevTwoStageTrainer:
         preference_pairs: Sequence[JevPreferenceBatchItem] = (),
         *,
         val_items: Sequence[JevTrainBatchItem] = (),
+        experimental_linear_baseline: bool | None = None,
     ) -> JevTrainingResult:
-        """Run Stage A followed by Stage B optimization over single-step delta logits."""
+        """Run experimental feature-space linear baseline Stage A -> Stage B optimization.
+
+        Production Visual-JEV QLoRA fine-tuning on Qwen2.5-VL must call
+        :meth:`train_qlora_module` with a real VLM module; calling :meth:`train`
+        without explicit ``experimental_linear_baseline=True`` fails closed with
+        :class:`NotImplementedStageError` (ExitCode 50).
+        """
         if not train_items:
             raise ContractValidationError("train_items must be non-empty")
         dim = len(train_items[0].features)
@@ -356,6 +369,22 @@ class JevTwoStageTrainer:
                 require_license_metadata=False,
                 target_model_family=self.config.model_id,
                 context=f"JevTwoStageTrainer.val({item.sample_id})",
+            )
+
+        allow_linear = (
+            self.config.allow_experimental_linear_baseline
+            if experimental_linear_baseline is None
+            else bool(experimental_linear_baseline)
+        )
+        if not allow_linear:
+            raise NotImplementedStageError(
+                "JevTwoStageTrainer.train() is an experimental linear feature baseline, not a "
+                "production Qwen2.5-VL QLoRA trainer.",
+                agent_fix_hint=(
+                    "Call JevTwoStageTrainer.train_qlora_module(vlm_module, ...) for real VLM "
+                    "QLoRA training, or pass experimental_linear_baseline=True / "
+                    "--experimental-linear-baseline for offline prototyping."
+                ),
             )
 
         weights = [0.0] * dim
@@ -529,7 +558,7 @@ class JevTwoStageTrainer:
                 bce = fn.binary_cross_entropy_with_logits(dz, tgt)
                 anchor = float(item.get("anchor_ce", 0.0)) * self.config.anchor_ce_weight
                 losses.append(bce + anchor)
-            loss_a = torch.stack(losses).mean()
+            loss_a: Any = torch.stack(losses).mean()
             loss_a.backward()
             opt.step()
             stage_a_losses.append(round(float(loss_a.detach().item()), 6))
@@ -542,7 +571,7 @@ class JevTwoStageTrainer:
                 dz = _delta_logit(item["inputs"])
                 tgt = torch.tensor(float(item["target"]), dtype=dz.dtype, device=dz.device)
                 bce_terms.append(fn.binary_cross_entropy_with_logits(dz, tgt))
-            loss_b = self.config.stage_b_bce_weight * torch.stack(bce_terms).mean()
+            loss_b: Any = self.config.stage_b_bce_weight * torch.stack(bce_terms).mean()
             if preference_batches:
                 rank_terms = []
                 for pair in preference_batches:

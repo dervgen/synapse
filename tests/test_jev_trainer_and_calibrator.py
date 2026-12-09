@@ -78,7 +78,12 @@ def test_qlora_freeze_plan_and_two_stage_trainer_convergence() -> None:
     ]
 
     trainer = JevTwoStageTrainer(cfg)
-    result = trainer.train(train_items, pairs, val_items=train_items[:4])
+    result = trainer.train(
+        train_items,
+        pairs,
+        val_items=train_items[:4],
+        experimental_linear_baseline=True,
+    )
     assert result.max_new_tokens == 0
     assert result.stage_a_losses[-1] < result.stage_a_losses[0]
     assert result.stage_b_losses[-1] < result.stage_b_losses[0]

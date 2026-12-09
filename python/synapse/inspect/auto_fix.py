@@ -18,7 +18,12 @@ from typing import Any, Literal
 import numpy as np
 
 from synapse.bridge.aether_bridge import get_aether_geo, has_aether_geo
-from synapse.errors import AssetNotFoundError, ContractValidationError
+from synapse.errors import (
+    AssetNotFoundError,
+    BackendUnavailableError,
+    ContractValidationError,
+    NotImplementedStageError,
+)
 from synapse.inspect.geometry_gate import validate_mesh_geometry
 from synapse.recon.geometry.metrics import (
     count_non_manifold_edges,
@@ -424,6 +429,50 @@ def _audit_mesh(
     }
 
 
+def _compute_point_cloud_fscore(
+    src_v: np.ndarray,
+    src_f: np.ndarray,
+    dst_v: np.ndarray,
+    dst_f: np.ndarray,
+    *,
+    threshold: float = 0.001,
+) -> float:
+    """Compute real bidirectional surface point-cloud F-score at *threshold* distance."""
+    if len(src_v) == 0 or len(dst_v) == 0:
+        return 0.0
+
+    def _surface_points(v: np.ndarray, f: np.ndarray) -> np.ndarray:
+        if len(f) == 0:
+            return v.astype(np.float64, copy=False)
+        tris = v[f]
+        centroids = tris.mean(axis=1)
+        pts = np.concatenate([v, centroids], axis=0).astype(np.float64, copy=False)
+        if len(pts) > 2048:
+            step = max(1, len(pts) // 2048)
+            pts = pts[::step]
+        return pts
+
+    p_src = _surface_points(src_v, src_f)
+    p_dst = _surface_points(dst_v, dst_f)
+
+    try:
+        from scipy.spatial import cKDTree
+
+        d_dst_to_src, _ = cKDTree(p_src).query(p_dst, k=1)
+        d_src_to_dst, _ = cKDTree(p_dst).query(p_src, k=1)
+    except ImportError:
+        diff = p_dst[:, None, :] - p_src[None, :, :]
+        dist = np.linalg.norm(diff, axis=-1)
+        d_dst_to_src = dist.min(axis=1)
+        d_src_to_dst = dist.min(axis=0)
+
+    precision = float(np.mean(d_dst_to_src <= threshold))
+    recall = float(np.mean(d_src_to_dst <= threshold))
+    if precision + recall <= 1e-12:
+        return 0.0
+    return float(2.0 * precision * recall / (precision + recall))
+
+
 def default_mesh_auto_fix(
     mesh_path: str | Path,
     defect: Mapping[str, Any],
@@ -431,6 +480,8 @@ def default_mesh_auto_fix(
     *,
     action: str = "auto_remesh",
     backend: Literal["native", "python"] | None = None,
+    strict: bool = False,
+    inpaint_backend: Callable[[Path, Mapping[str, Any], Path], dict[str, Any]] | None = None,
 ) -> dict[str, Any]:
     """Deterministically remediate mesh defects and return before/after topology deltas.
 
@@ -489,13 +540,52 @@ def default_mesh_auto_fix(
     work_v, work_f = _compact_vertices(work_v, work_f)
 
     if action == "auto_remesh" and len(work_f) > 0:
-        work_v = _taubin_smooth_volume_guarded(work_v, work_f, backend=eff_backend)
+        native_remeshed = False
+        if geo is not None:
+            for remesh_attr in ("remesh_isotropic", "isotropic_remesh", "auto_remesh"):
+                remesh_fn = getattr(geo, remesh_attr, None)
+                if callable(remesh_fn):
+                    try:
+                        rm_res = remesh_fn(work_v.astype(np.float32), work_f.astype(np.int32))
+                        if isinstance(rm_res, dict) and "vertices" in rm_res and "faces" in rm_res:
+                            work_v = np.asarray(rm_res["vertices"], dtype=np.float64)
+                            work_f = np.asarray(rm_res["faces"], dtype=np.int64)
+                            remediate_backend = "aether_geo"
+                            native_remeshed = True
+                            break
+                    except (RuntimeError, ValueError, TypeError, AttributeError):
+                        pass
+        if not native_remeshed:
+            if strict and remediate_backend != "aether_geo":
+                if geo is None:
+                    raise BackendUnavailableError(
+                        "auto_remesh in strict mode requires native @aether//geo extension.",
+                        agent_fix_hint="Build native aether_geo extension via 'just build-native'.",
+                    )
+                raise NotImplementedStageError(
+                    "Loaded @aether//geo extension does not expose remesh_isotropic/auto_remediate_mesh.",
+                    agent_fix_hint="Upgrade @aether//geo or disable strict mode for CPU Taubin fallback.",
+                )
+            work_v = _taubin_smooth_volume_guarded(work_v, work_f, backend=eff_backend)
 
     uvs: np.ndarray | None = None
     texture_uv_repaired = False
+    inpaint_meta: dict[str, Any] | None = None
     if action == "auto_inpaint_texture" and len(work_v) > 0 and len(work_f) > 0:
-        uvs = _generate_uvs(work_v, work_f)
-        texture_uv_repaired = uvs is not None
+        if inpaint_backend is not None:
+            inpaint_meta = inpaint_backend(src_path, defect, out_path_dir)
+            texture_uv_repaired = True
+        elif strict:
+            raise BackendUnavailableError(
+                "auto_inpaint_texture requires a configured texture inpainting backend (strict=True).",
+                agent_fix_hint=(
+                    "Supply inpaint_backend=<callable> (e.g. Foundary/VACE texture inpainter) "
+                    "instead of relying on UV generation fallback."
+                ),
+            )
+        else:
+            uvs = _generate_uvs(work_v, work_f)
+            texture_uv_repaired = uvs is not None
 
     stem = src_path.stem
     if not stem.endswith("_remediated"):
@@ -526,6 +616,7 @@ def default_mesh_auto_fix(
         "before_watertight": bool(before["is_watertight"]),
         "after_watertight": bool(after["is_watertight"]),
         "texture_uv_repaired": texture_uv_repaired,
+        "inpaint_result": inpaint_meta,
         "before": before,
         "after": after,
     }
@@ -545,7 +636,6 @@ def build_mesh_auto_fix_callbacks(
     )
 
     orig_v, orig_f = _load_mesh_for_remediation(initial_path)
-    orig_audit = _audit_mesh(orig_v, orig_f, backend=eff_backend)
     # Use clean-subset baseline volume if raw mesh had non-manifold/degenerate triangles
     orig_clean_f = _remove_non_manifold_edge_faces(
         orig_v,
@@ -579,14 +669,20 @@ def build_mesh_auto_fix_callbacks(
         else:
             vol_change_pct = 0.0
 
-        before_bad = int(orig_audit["degenerate_faces"]) + int(orig_audit["non_manifold_edges"])
-        after_bad = int(cur_audit["degenerate_faces"]) + int(cur_audit["non_manifold_edges"])
-        fscore_delta = max(
-            0.0, float(before_bad - after_bad) / float(max(orig_audit["num_faces"], 1))
+        # PR-M94-03: Compute real point-cloud surface F-score@1mm against clean baseline
+        # surface geometry instead of fake (before_bad - after_bad) / num_faces proxy.
+        orig_fscore = _compute_point_cloud_fscore(
+            orig_v, orig_clean_f, orig_v, orig_f, threshold=0.001
         )
+        cur_fscore = _compute_point_cloud_fscore(
+            orig_v, orig_clean_f, cur_v, cur_f, threshold=0.001
+        )
+        fscore_delta = float(cur_fscore - orig_fscore)
         return {
             "non_manifold_edges": int(cur_audit["non_manifold_edges"]),
             "volume_change_pct": round(float(vol_change_pct), 4),
+            "fscore_1mm_before": round(float(orig_fscore), 6),
+            "fscore_1mm_after": round(float(cur_fscore), 6),
             "fscore_delta": round(float(fscore_delta), 6),
         }
 

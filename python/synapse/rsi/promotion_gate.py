@@ -480,8 +480,36 @@ def evaluate_recon_rsi_promotion(
     raise_on_reject: bool = True,
 ) -> PromotionResult:
     """Enforce monotonic tri-domain promotion with Jev calibration & anchor-mix gates."""
+    for label, report in (("baseline", baseline), ("candidate", candidate)):
+        for field_name in (
+            "s_quadflow",
+            "s_rig_stress",
+            "s_uv_bake",
+            "s_e2e",
+            "jev_macro_auroc",
+            "jev_ece",
+            "anchor_mix_ratio",
+        ):
+            val = float(getattr(report, field_name))
+            if not math.isfinite(val):
+                raise ContractValidationError(
+                    f"Non-finite scalar metric {label}.{field_name}={val!r} in recon RSI promotion.",
+                    agent_fix_hint="Ensure all tri-domain benchmark scores are finite floats in [0, 1].",
+                )
+        for task_id, task_score in report.per_task_scores.items():
+            if not math.isfinite(float(task_score)):
+                raise ContractValidationError(
+                    f"Non-finite per-task score {label}.per_task_scores[{task_id!r}]={task_score!r}.",
+                    agent_fix_hint="Remove NaN/Inf per-task benchmark scores before promotion check.",
+                )
+
     base_keys = set(baseline.per_task_scores.keys())
     cand_keys = set(candidate.per_task_scores.keys())
+    if not base_keys or not cand_keys:
+        raise ContractValidationError(
+            "Baseline and candidate per_task_scores must be non-empty for recon RSI promotion.",
+            agent_fix_hint="Provide per-task evaluation scores across the frozen tri-domain benchmark set.",
+        )
     if base_keys != cand_keys:
         raise ContractValidationError(
             "Baseline and candidate per_task_scores keys mismatch: "

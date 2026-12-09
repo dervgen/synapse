@@ -276,7 +276,13 @@ def run_targeted_refinement(
 
         if action == "accept":
             result["status"] = "accepted"
-        elif action in ("auto_remesh", "auto_inpaint_texture"):
+        elif action in (
+            "auto_remesh",
+            "auto_inpaint_texture",
+            "mesh_edit_quad_flow",
+            "re_cut_uv_seam",
+            "adjust_rig_weights",
+        ):
             if auto_fix_fn is not None:
                 try:
                     fix_result = auto_fix_fn(defect, action)
