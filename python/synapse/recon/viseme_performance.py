@@ -353,3 +353,34 @@ def extract_word_timings_from_audio(
         for i, tok in enumerate(tokens)
     ]
     return timings, sample_rate
+
+
+def project_performance_track_to_gnm_expressions(
+    track: dict[str, Any],
+    bridge: Any,
+) -> Any:
+    """Project a WGP 2.1 ``PerformanceTrack`` into ``(T, E)`` float32 GNM expression frames.
+
+    Preserves ``NEG-FT10h`` anatomical block isolation by routing each frame's 15-viseme
+    weights through :meth:`GnmExpressionBridge.visemes_to_expression`.
+    """
+    import numpy as np
+
+    frames = track.get("frames")
+    if not isinstance(frames, list) or not frames:
+        raise ContractValidationError(
+            "PerformanceTrack must contain a non-empty 'frames' list.",
+            agent_fix_hint="Build a track via build_wgp21_performance_track() first.",
+        )
+
+    weights_rows: list[list[float]] = []
+    for f in frames:
+        raw_w = f.get("viseme_weights")
+        if not isinstance(raw_w, list) or len(raw_w) != len(STANDARD_VISEMES):
+            raise ContractValidationError(
+                f"Frame missing valid {len(STANDARD_VISEMES)}-element 'viseme_weights'."
+            )
+        weights_rows.append([float(x) for x in raw_w])
+
+    vis_mat = np.asarray(weights_rows, dtype=np.float32)
+    return np.asarray(bridge.visemes_to_expression(vis_mat), dtype=np.float32)

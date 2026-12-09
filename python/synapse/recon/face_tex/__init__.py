@@ -28,6 +28,7 @@ from synapse.recon.face_tex.gnm_model import (
     load_gnm_head_model,
     resolve_gnm_weights_path,
 )
+from synapse.recon.face_tex.gnm_rig_bridge import GnmExpressionBridge
 from synapse.recon.face_tex.ingest import (
     CpuHeuristicFaceParser,
     FaceDetectorParser,
@@ -42,6 +43,7 @@ from synapse.recon.face_tex.packager import (
     attach_facial_pbr_to_human_glb,
     dilate_uv_gutter,
     export_facial_pbr_pack,
+    export_gnm_head_glb,
     transfer_facial_pbr_pack,
     validate_facial_pbr_pack,
 )
@@ -133,6 +135,7 @@ __all__ = [
     "FaceTexturePipeline",
     "FacialPBRPack",
     "FrameHint",
+    "GnmExpressionBridge",
     "GnmHeadModel",
     "GnmNumpyBaFitter",
     "GnmUdimSubmesh",
@@ -161,6 +164,7 @@ __all__ = [
     "delight_facial_uv_analytical",
     "dilate_uv_gutter",
     "export_facial_pbr_pack",
+    "export_gnm_head_glb",
     "extract_eye_iris_subpack",
     "extract_video_dynamic_wrinkles",
     "fuse_multiview_uv_laplacian",

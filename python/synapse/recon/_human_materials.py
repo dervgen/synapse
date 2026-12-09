@@ -168,6 +168,122 @@ def build_material_descriptor_for_slot(
     }
 
 
+def build_gnm_udim_material_descriptors(
+    *,
+    pbr_pack: Any = None,
+    texture_rel_paths: dict[str, str] | None = None,
+) -> list[dict[str, Any]]:
+    """Build 7 MaterialIR-v2 / glTF material descriptors for GNM UDIM tiles ``1001..1007``.
+
+    Strictly adheres to existing ``aether/asset_ir/material_ir.h`` ``MaterialCategory`` enum
+    values (0=GenericDielectric, 1=Skin, 2=Eye) without modifying Layer 0 ``aether``.
+    """
+    tex_paths = texture_rel_paths or {}
+    skin_rough = (
+        float(np.clip(float(np.mean(pbr_pack.roughness)), 0.22, 0.88))
+        if pbr_pack is not None and hasattr(pbr_pack, "roughness")
+        else 0.44
+    )
+    skin_mat: dict[str, Any] = {
+        "name": "gnm_udim_1001_skin",
+        "udim_tile": 1001,
+        "material_category": 1,
+        "material_category_name": MATERIAL_CATEGORY_NAMES[1],
+        "base_color_factor": [0.80, 0.62, 0.52, 1.0],
+        "metallic_factor": 0.0,
+        "roughness_factor": skin_rough,
+        "subsurface": 1.0,
+        "alpha_mode": "OPAQUE",
+        "extras": {
+            "gnm_udim_tile": 1001,
+            "gnm_component": "skin",
+            "albedo_path": tex_paths.get("albedo", ""),
+            "normal_path": tex_paths.get("normal", ""),
+        },
+    }
+    if pbr_pack is not None and hasattr(pbr_pack, "to_material_ir_v2_dict"):
+        skin_mat["extras"]["material_ir_v2"] = pbr_pack.to_material_ir_v2_dict(tex_paths)
+
+    def _eye_interior(tile: int, side: str) -> dict[str, Any]:
+        return {
+            "name": f"gnm_udim_{tile}_{side}_eye_interior",
+            "udim_tile": tile,
+            "material_category": 2,
+            "material_category_name": MATERIAL_CATEGORY_NAMES[2],
+            "base_color_factor": [0.92, 0.90, 0.88, 1.0],
+            "metallic_factor": 0.0,
+            "roughness_factor": 0.32,
+            "alpha_mode": "OPAQUE",
+            "extras": {
+                "gnm_udim_tile": tile,
+                "gnm_component": f"{side}_eye_interior",
+                "eye_role": "interior_iris_sclera",
+                "iris_detail_path": tex_paths.get("iris_detail", ""),
+            },
+        }
+
+    def _eye_exterior(tile: int, side: str) -> dict[str, Any]:
+        return {
+            "name": f"gnm_udim_{tile}_{side}_eye_exterior",
+            "udim_tile": tile,
+            "material_category": 2,
+            "material_category_name": MATERIAL_CATEGORY_NAMES[2],
+            "base_color_factor": [1.0, 1.0, 1.0, 0.12],
+            "metallic_factor": 0.0,
+            "roughness_factor": 0.02,
+            "alpha_mode": "BLEND",
+            "ior": 1.376,
+            "extras": {
+                "gnm_udim_tile": tile,
+                "gnm_component": f"{side}_eye_exterior",
+                "eye_role": "exterior_cornea",
+            },
+        }
+
+    teeth_gums: dict[str, Any] = {
+        "name": "gnm_udim_1006_teeth_and_gums",
+        "udim_tile": 1006,
+        "material_category": 0,
+        "material_category_name": MATERIAL_CATEGORY_NAMES[0],
+        "base_color_factor": [0.92, 0.89, 0.82, 1.0],
+        "metallic_factor": 0.0,
+        "roughness_factor": 0.18,
+        "alpha_mode": "OPAQUE",
+        "extras": {
+            "gnm_udim_tile": 1006,
+            "gnm_component": "teeth_and_gums",
+            "oral_role": "teeth_enamel_gums",
+            "coat": 0.80,
+        },
+    }
+    tongue: dict[str, Any] = {
+        "name": "gnm_udim_1007_tongue",
+        "udim_tile": 1007,
+        "material_category": 1,
+        "material_category_name": MATERIAL_CATEGORY_NAMES[1],
+        "base_color_factor": [0.68, 0.30, 0.32, 1.0],
+        "metallic_factor": 0.0,
+        "roughness_factor": 0.22,
+        "subsurface": 0.85,
+        "alpha_mode": "OPAQUE",
+        "extras": {
+            "gnm_udim_tile": 1007,
+            "gnm_component": "tongue",
+            "oral_role": "tongue_mucosa",
+        },
+    }
+
+    return [
+        skin_mat,
+        _eye_interior(1002, "left"),
+        _eye_exterior(1003, "left"),
+        _eye_interior(1004, "right"),
+        _eye_exterior(1005, "right"),
+        teeth_gums,
+        tongue,
+    ]
+
+
 def generate_manifold_body_skin_template(
     *,
     bounds_min: tuple[float, float, float] = (-0.28, 0.0, -0.18),

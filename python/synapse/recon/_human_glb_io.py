@@ -800,3 +800,351 @@ def export_recon_dir_or_file_to_glb(
         f"Unsupported input extension {suffix!r} for recon export-glb.",
         agent_fix_hint="Provide a .json (SceneIR or mesh dict), .npz mesh bundle, or recon output directory.",
     )
+
+
+def _encode_png_bytes_stdlib(rgb_u8: np.ndarray) -> bytes:
+    """Encode a uint8 RGB/RGBA array into in-memory PNG bytes using stdlib zlib."""
+    arr = np.asarray(rgb_u8, dtype=np.uint8)
+    if arr.ndim == 2:
+        arr = np.repeat(arr[..., None], 3, axis=2)
+    elif arr.shape[2] == 1:
+        arr = np.repeat(arr, 3, axis=2)
+    elif arr.shape[2] > 4:
+        arr = arr[..., :3]
+    h, w, c = arr.shape
+    color_type = 6 if c == 4 else 2
+    raw = np.concatenate([np.zeros((h, 1), dtype=np.uint8), arr.reshape(h, w * c)], axis=1)
+    compressed = zlib.compress(raw.tobytes(), level=6)
+
+    def _chunk(tag: bytes, payload: bytes) -> bytes:
+        crc = zlib.crc32(tag + payload) & 0xFFFFFFFF
+        return struct.pack(">I", len(payload)) + tag + payload + struct.pack(">I", crc)
+
+    ihdr = struct.pack(">IIBBBBB", w, h, 8, color_type, 0, 0, 0)
+    return b"".join(
+        [
+            b"\x89PNG\r\n\x1a\n",
+            _chunk(b"IHDR", ihdr),
+            _chunk(b"IDAT", compressed),
+            _chunk(b"IEND", b""),
+        ]
+    )
+
+
+def export_gnm_head_glb(
+    gnm_model: Any,
+    glb_path: str | Path,
+    *,
+    identity_coeffs: np.ndarray | None = None,
+    expression_coeffs: np.ndarray | None = None,
+    joint_rotations: np.ndarray | None = None,
+    translation: np.ndarray | None = None,
+    pbr_pack: Any = None,
+    include_arkit52_morphs: bool = True,
+    apply_cranial_offset: bool = True,
+    embed_skin_textures: bool = False,
+    flip_v_for_gltf: bool = False,
+) -> dict[str, Any]:
+    """Export a full multi-UDIM (1001..1007) GNM v3.0 head mesh to a binary glTF 2.0 ``.glb``.
+
+    Features (PR-GNM06):
+    - Pure-stdlib binary GLB 2.0 writer (zero external dependency on native asset_ir).
+    - Emits one primitive per available GNM UDIM tile (7 primitives / 35,324 tris on full GNM).
+    - Every primitive carries ``POSITION``, ``NORMAL``, ``TEXCOORD_0`` in ``[0, 1]^2``,
+      ``JOINTS_0`` (UINT16 VEC4), ``WEIGHTS_0`` (FLOAT32 VEC4), and optional 52 ARKit
+      morph targets sliced directly via ``submesh.render_to_gnm_vertex``.
+    - 4-joint GNM rig skin (``neck``, ``head``, ``left_eye``, ``right_eye``).
+    - Preserves PNG/glTF V-axis reciprocity (``flip_v_for_gltf=False`` matches
+      ``FacialPBRPack`` row-0 = v=0 PNGs).
+    """
+    from synapse.recon._human_materials import build_gnm_udim_material_descriptors
+    from synapse.recon.face_tex.gnm_rig_bridge import GnmExpressionBridge
+    from synapse.recon.face_tex.topology import compute_vertex_tangent_frame
+    from synapse.style.aces_color import linear_to_srgb
+
+    out_path = Path(glb_path)
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+
+    full_verts = gnm_model.forward(
+        identity=identity_coeffs,
+        expression=expression_coeffs,
+        joint_rotations=joint_rotations,
+        translation=translation,
+        apply_cranial_offset=apply_cranial_offset,
+    ).astype(np.float32)
+
+    submeshes = gnm_model.extract_all_udim_submeshes()
+    if not submeshes:
+        raise ContractValidationError("GNM model yielded 0 UDIM submeshes for GLB export.")
+
+    mat_descs_all = build_gnm_udim_material_descriptors(pbr_pack=pbr_pack)
+    mat_by_tile = {int(m["udim_tile"]): m for m in mat_descs_all}
+
+    arkit_deltas_full: np.ndarray | None = None
+    if include_arkit52_morphs:
+        bridge = GnmExpressionBridge.from_model(gnm_model)
+        arkit_deltas_full = bridge.build_arkit52_vertex_deltas(gnm_model)  # (52, V, 3)
+
+    bin_data = bytearray()
+    buffer_views: list[dict[str, Any]] = []
+    accessors: list[dict[str, Any]] = []
+
+    def _pad4() -> None:
+        while len(bin_data) % 4 != 0:
+            bin_data.append(0)
+
+    def _push_accessor(
+        arr: np.ndarray,
+        *,
+        component_type: int,
+        acc_type: str,
+        target: int | None = None,
+        include_minmax: bool = False,
+    ) -> int:
+        _pad4()
+        raw_bytes = np.ascontiguousarray(arr).tobytes()
+        bv_idx = len(buffer_views)
+        bv: dict[str, Any] = {
+            "buffer": 0,
+            "byteOffset": len(bin_data),
+            "byteLength": len(raw_bytes),
+        }
+        if target is not None:
+            bv["target"] = target
+        buffer_views.append(bv)
+        bin_data.extend(raw_bytes)
+        _pad4()
+
+        acc: dict[str, Any] = {
+            "bufferView": bv_idx,
+            "componentType": component_type,
+            "count": int(arr.shape[0]),
+            "type": acc_type,
+        }
+        if include_minmax and arr.shape[0] > 0:
+            if arr.ndim == 1:
+                acc["min"] = [float(np.min(arr))]
+                acc["max"] = [float(np.max(arr))]
+            else:
+                acc["min"] = [float(x) for x in np.min(arr, axis=0).tolist()]
+                acc["max"] = [float(x) for x in np.max(arr, axis=0).tolist()]
+        acc_idx = len(accessors)
+        accessors.append(acc)
+        return acc_idx
+
+    # Skinning weights on full GNM vertices: (J, V) -> top-4 joints per vertex (V, 4)
+    n_joints = int(gnm_model.num_joints)
+    w_jv = np.asarray(gnm_model.skinning_weights, dtype=np.float32)  # (J, V)
+    w_vj = w_jv.T  # (V, J)
+    joints4_full = np.zeros((gnm_model.num_vertices, 4), dtype=np.uint16)
+    weights4_full = np.zeros((gnm_model.num_vertices, 4), dtype=np.float32)
+    k_copy = min(4, n_joints)
+    if n_joints <= 4:
+        joints4_full[:, :k_copy] = np.arange(k_copy, dtype=np.uint16)[None, :]
+        weights4_full[:, :k_copy] = w_vj[:, :k_copy]
+    else:
+        top_j = np.argsort(-w_vj, axis=1)[:, :4]
+        joints4_full = top_j.astype(np.uint16)
+        weights4_full = np.take_along_axis(w_vj, top_j, axis=1).astype(np.float32)
+    w_sum = np.sum(weights4_full, axis=1, keepdims=True)
+    weights4_full = np.where(
+        w_sum > 1e-6,
+        weights4_full / np.maximum(w_sum, 1e-6),
+        np.array([1.0, 0.0, 0.0, 0.0], dtype=np.float32),
+    ).astype(np.float32)
+
+    images_gltf: list[dict[str, Any]] = []
+    textures_gltf: list[dict[str, Any]] = []
+    skin_base_tex_idx: int | None = None
+    if embed_skin_textures and pbr_pack is not None and hasattr(pbr_pack, "albedo"):
+        albedo_srgb = np.clip(np.round(linear_to_srgb(pbr_pack.albedo) * 255.0), 0.0, 255.0).astype(
+            np.uint8
+        )
+        if flip_v_for_gltf:
+            albedo_srgb = albedo_srgb[::-1].copy()
+        png_bytes = _encode_png_bytes_stdlib(albedo_srgb)
+        _pad4()
+        img_bv = len(buffer_views)
+        buffer_views.append(
+            {
+                "buffer": 0,
+                "byteOffset": len(bin_data),
+                "byteLength": len(png_bytes),
+            }
+        )
+        bin_data.extend(png_bytes)
+        _pad4()
+        images_gltf.append({"bufferView": img_bv, "mimeType": "image/png", "name": "skin_albedo"})
+        textures_gltf.append({"source": 0})
+        skin_base_tex_idx = 0
+
+    gltf_materials: list[dict[str, Any]] = []
+    primitives: list[dict[str, Any]] = []
+    total_tris = 0
+    total_verts = 0
+
+    for tile_id in sorted(submeshes.keys()):
+        sub = submeshes[tile_id]
+        r_idx = sub.render_to_gnm_vertex
+        sub_pos = np.ascontiguousarray(full_verts[r_idx], dtype=np.float32)
+        sub_tris = np.ascontiguousarray(sub.triangles, dtype=np.uint32)
+        sub_uvs = np.ascontiguousarray(sub.uvs, dtype=np.float32)
+        if flip_v_for_gltf:
+            sub_uvs = sub_uvs.copy()
+            sub_uvs[:, 1] = 1.0 - sub_uvs[:, 1]
+        sub_uvs = np.clip(sub_uvs, 0.0, 1.0).astype(np.float32)
+        sub_nrm, _, _ = compute_vertex_tangent_frame(sub_pos, sub.triangles, sub.uvs)
+        sub_joints = np.ascontiguousarray(joints4_full[r_idx], dtype=np.uint16)
+        sub_weights = np.ascontiguousarray(weights4_full[r_idx], dtype=np.float32)
+
+        pos_acc = _push_accessor(
+            sub_pos, component_type=5126, acc_type="VEC3", target=34962, include_minmax=True
+        )
+        nrm_acc = _push_accessor(
+            np.ascontiguousarray(sub_nrm, dtype=np.float32),
+            component_type=5126,
+            acc_type="VEC3",
+            target=34962,
+        )
+        uv_acc = _push_accessor(sub_uvs, component_type=5126, acc_type="VEC2", target=34962)
+        jnt_acc = _push_accessor(sub_joints, component_type=5123, acc_type="VEC4", target=34962)
+        wgt_acc = _push_accessor(sub_weights, component_type=5126, acc_type="VEC4", target=34962)
+        idx_acc = _push_accessor(
+            sub_tris.reshape(-1),
+            component_type=5125,
+            acc_type="SCALAR",
+            target=34963,
+            include_minmax=True,
+        )
+
+        mat_idx = len(gltf_materials)
+        desc = mat_by_tile.get(tile_id, mat_descs_all[0])
+        pbr_mr: dict[str, Any] = {
+            "baseColorFactor": list(desc["base_color_factor"]),
+            "metallicFactor": float(desc["metallic_factor"]),
+            "roughnessFactor": float(desc["roughness_factor"]),
+        }
+        if tile_id == 1001 and skin_base_tex_idx is not None:
+            pbr_mr["baseColorTexture"] = {"index": skin_base_tex_idx}
+        mat_entry: dict[str, Any] = {
+            "name": desc["name"],
+            "pbrMetallicRoughness": pbr_mr,
+            "alphaMode": desc.get("alpha_mode", "OPAQUE"),
+            "extras": dict(desc.get("extras", {})),
+        }
+        gltf_materials.append(mat_entry)
+
+        prim: dict[str, Any] = {
+            "attributes": {
+                "POSITION": pos_acc,
+                "NORMAL": nrm_acc,
+                "TEXCOORD_0": uv_acc,
+                "JOINTS_0": jnt_acc,
+                "WEIGHTS_0": wgt_acc,
+            },
+            "indices": idx_acc,
+            "material": mat_idx,
+            "extras": {"udim_tile": int(tile_id), "name": sub.name},
+        }
+        if arkit_deltas_full is not None:
+            sub_deltas = np.ascontiguousarray(arkit_deltas_full[:, r_idx, :], dtype=np.float32)
+            prim["targets"] = _append_morph_accessors_for_primitive(
+                bin_data, buffer_views, accessors, sub_deltas
+            )
+
+        primitives.append(prim)
+        total_tris += sub.num_triangles
+        total_verts += sub.num_vertices
+
+    # Build 4-joint GNM skeleton nodes + inverseBindMatrices (column-major 4x4 float32)
+    bind_joints = gnm_model.joint_positions_bind_pose(identity_coeffs).astype(np.float32)
+    if apply_cranial_offset:
+        bind_joints = (bind_joints - gnm_model.cranial_offset).astype(np.float32)
+
+    nodes: list[dict[str, Any]] = [{"name": "gnm_head_mesh", "mesh": 0, "skin": 0}]
+    joint_node_indices: list[int] = []
+    children_map: dict[int, list[int]] = {j: [] for j in range(n_joints)}
+    for j in range(1, n_joints):
+        p = int(gnm_model.joint_parent_indices[j])
+        if 0 <= p < n_joints:
+            children_map[p].append(j)
+
+    ibms = np.zeros((n_joints, 16), dtype=np.float32)
+    for j in range(n_joints):
+        node_idx = len(nodes)
+        joint_node_indices.append(node_idx)
+        if j == 0:
+            loc_t = bind_joints[0]
+        else:
+            p = int(gnm_model.joint_parent_indices[j])
+            loc_t = bind_joints[j] - bind_joints[p]
+        j_node: dict[str, Any] = {
+            "name": str(gnm_model.joint_names[j]),
+            "translation": [float(loc_t[0]), float(loc_t[1]), float(loc_t[2])],
+        }
+        if children_map[j]:
+            j_node["children"] = [1 + c for c in children_map[j]]
+        nodes.append(j_node)
+        ibm = np.eye(4, dtype=np.float32)
+        ibm[:3, 3] = -bind_joints[j]
+        ibms[j] = ibm.T.reshape(16)  # glTF MAT4 is column-major
+
+    ibm_acc = _push_accessor(ibms, component_type=5126, acc_type="MAT4")
+
+    mesh_obj: dict[str, Any] = {"name": "gnm_v3_head", "primitives": primitives}
+    if arkit_deltas_full is not None:
+        mesh_obj["weights"] = [0.0] * len(ARKIT52_BLENDSHAPE_NAMES)
+        mesh_obj["extras"] = {"targetNames": list(ARKIT52_BLENDSHAPE_NAMES)}
+
+    doc: dict[str, Any] = {
+        "asset": {
+            "version": "2.0",
+            "generator": "dervgen-synapse-gnm-v3",
+            "extras": {
+                "gnm_version": str(gnm_model.version),
+                "gnm_variant": str(gnm_model.variant),
+                "udim_tiles": sorted(int(k) for k in submeshes),
+                "flip_v_for_gltf": bool(flip_v_for_gltf),
+            },
+        },
+        "scene": 0,
+        "scenes": [{"nodes": [0, joint_node_indices[0]]}],
+        "nodes": nodes,
+        "meshes": [mesh_obj],
+        "skins": [
+            {
+                "name": "gnm_head_rig",
+                "joints": joint_node_indices,
+                "skeleton": joint_node_indices[0],
+                "inverseBindMatrices": ibm_acc,
+            }
+        ],
+        "materials": gltf_materials,
+        "accessors": accessors,
+        "bufferViews": buffer_views,
+        "buffers": [{"byteLength": len(bin_data)}],
+    }
+    if images_gltf:
+        doc["images"] = images_gltf
+        doc["textures"] = textures_gltf
+
+    json_bytes = json.dumps(doc, separators=(",", ":")).encode("utf-8")
+    while len(json_bytes) % 4 != 0:
+        json_bytes += b" "
+    _pad4()
+
+    total_len = 12 + 8 + len(json_bytes) + 8 + len(bin_data)
+    header = struct.pack("<III", 0x46546C67, 2, total_len)
+    json_hdr = struct.pack("<II", len(json_bytes), 0x4E4F534A)
+    bin_hdr = struct.pack("<II", len(bin_data), 0x004E4942)
+    out_path.write_bytes(header + json_hdr + json_bytes + bin_hdr + bytes(bin_data))
+
+    return {
+        "glb_path": str(out_path),
+        "udim_tiles": sorted(int(k) for k in submeshes),
+        "primitive_count": len(primitives),
+        "total_vertices": int(total_verts),
+        "total_triangles": int(total_tris),
+        "morph_target_count": len(ARKIT52_BLENDSHAPE_NAMES) if arkit_deltas_full is not None else 0,
+        "embedded_skin_texture": skin_base_tex_idx is not None,
+    }
