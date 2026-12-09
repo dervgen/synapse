@@ -26,6 +26,12 @@ from dervgen_serving.adapters import (
     build_default_adapters,
 )
 from dervgen_serving.cas import resolve_cas_dir
+from dervgen_serving.clip_embedding import (
+    CatalogEmbeddingService,
+    EmbeddingWeightsUnavailableError,
+    collect_image_payloads,
+    post_catalog_embedding_callback,
+)
 from dervgen_serving.schemas import (
     SERVING_SERVICES,
     STUDIO_MODEL_PROFILES,
@@ -711,6 +717,71 @@ class _ServingRequestHandler(BaseHTTPRequestHandler):
 
             code, resp = execute_morph_http_request(body)
             self._send_json(code, resp)
+            return
+        if path in (
+            "/encode-text",
+            "/v1/clip/encode-text",
+            "/encode-image",
+            "/v1/clip/encode-image",
+            "/encode-shape-768",
+            "/v1/dinov2/encode-multiview",
+        ):
+            try:
+                body = self._read_json_body()
+            except Exception as exc:
+                self._send_json(
+                    int(HTTPStatus.BAD_REQUEST),
+                    {"status": "error", "error_message": str(exc)},
+                )
+                return
+            embed_svc = CatalogEmbeddingService(cas_dir=self.server.engine.cas_dir)
+            try:
+                if path.endswith("/encode-text"):
+                    result = embed_svc.encode_text(str(body.get("text", "")))
+                elif path.endswith("/encode-image"):
+                    raw_imgs = collect_image_payloads(body)
+                    result = embed_svc.encode_images_clip(raw_imgs)
+                else:
+                    raw_imgs = collect_image_payloads(body)
+                    result = embed_svc.encode_multiview_dinov2(raw_imgs)
+            except EmbeddingWeightsUnavailableError as exc:
+                self._send_json(
+                    int(HTTPStatus.SERVICE_UNAVAILABLE),
+                    {
+                        "status": "error",
+                        "error_code": exc.error_code,
+                        "exit_code": exc.exit_code,
+                        "error_message": str(exc),
+                        "agent_fix_hint": exc.agent_fix_hint,
+                    },
+                )
+                return
+            except (ValueError, OSError) as exc:
+                self._send_json(
+                    int(HTTPStatus.BAD_REQUEST),
+                    {
+                        "status": "error",
+                        "error_code": "ERR_INVALID_REQUEST",
+                        "error_message": str(exc),
+                    },
+                )
+                return
+            cb_url = str(body.get("callback_url", "")).strip()
+            if cb_url:
+                cb_payload = {
+                    "asset_id": str(body.get("asset_id", "")),
+                    "version_id": str(body.get("version_id", "")),
+                    "model": result["model"],
+                    "dim": result["dim"],
+                    "embedding": result["embedding"],
+                }
+                cb_status = post_catalog_embedding_callback(
+                    cb_url,
+                    cb_payload,
+                    hmac_secret=str(body.get("callback_secret", "")),
+                )
+                result["callback_status"] = cb_status
+            self._send_json(int(HTTPStatus.OK), result)
             return
         if not path.startswith("/v1/"):
             self._send_json(int(HTTPStatus.NOT_FOUND), {"error": f"Unknown path: {path}"})
