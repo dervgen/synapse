@@ -445,6 +445,7 @@ class FacialPBRPack:
     wrinkle_tension_weight: float = 0.25
     displacement_scale_m: float = 0.0025
     gutter_px: int = 16
+    pre_completion_albedo: np.ndarray | None = None
 
     def to_material_ir_v2_dict(
         self,

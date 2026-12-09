@@ -155,21 +155,24 @@ class HairGroomPack:
         roots = strands[:, 0, :]
         body_pts = strands[:, 1:, :].reshape(-1, 3)
 
-        # G-HR-01: Root-to-scalp adhesion (<= 1.0 mm >= 98%)
+        # G-HR-01: Root-to-scalp adhesion (<= 1.0 mm >= 98%) — never auto-pass when scalp proxy is absent!
         scalp = ctx.aux_proxies.get("scalp") or ctx.body_proxy
-        root_adhesion_ratio = 1.0
-        max_root_gap_mm = 0.0
-        if scalp is not None and len(scalp.vertices) > 0:
+        scalp_verified = scalp is not None and len(scalp.vertices) > 0
+        if scalp_verified:
+            assert scalp is not None
             signed_r, _, _ = compute_signed_distances_to_proxy(roots, scalp.vertices, scalp.faces)
             abs_gap_mm = np.abs(signed_r) * 1000.0
             root_adhesion_ratio = float(np.mean(abs_gap_mm <= 1.0))
             max_root_gap_mm = float(np.max(abs_gap_mm))
+        else:
+            root_adhesion_ratio = 0.0
+            max_root_gap_mm = float("inf")
 
-        # G-HR-02: Head/skull/hat penetration (< 0.5%)
+        # G-HR-02: Head/skull/hat penetration (< 0.5%) — never auto-pass when head proxy is absent!
         head_proxy = ctx.aux_proxies.get("head") or ctx.body_proxy
-        penetration_ratio = 0.0
-        max_pen_mm = 0.0
-        if head_proxy is not None and len(head_proxy.vertices) > 0:
+        head_verified = head_proxy is not None and len(head_proxy.vertices) > 0
+        if head_verified:
+            assert head_proxy is not None
             signed_b, _, _ = compute_signed_distances_to_proxy(
                 body_pts, head_proxy.vertices, head_proxy.faces
             )
@@ -177,6 +180,9 @@ class HairGroomPack:
             pen_mask = signed_b < -0.0003
             penetration_ratio = float(np.mean(pen_mask))
             max_pen_mm = float(max(0.0, -float(np.min(signed_b)) * 1000.0))
+        else:
+            penetration_ratio = 1.0
+            max_pen_mm = float("inf")
 
         # Optional HatCrownSuppressionSDF check
         hat_proxy = ctx.aux_proxies.get("hat_crown")
@@ -229,18 +235,26 @@ class HairGroomPack:
             DomainGateCheck(
                 gate_id="G-HR-01",
                 name="root_to_scalp_adhesion",
-                passed=root_adhesion_ratio >= 0.98,
+                passed=scalp_verified and root_adhesion_ratio >= 0.98,
                 value=root_adhesion_ratio,
                 threshold=">= 0.98 (<= 1.0mm gap)",
-                message=f"max_root_gap={max_root_gap_mm:.2f}mm",
+                message=(
+                    f"max_root_gap={max_root_gap_mm:.2f}mm"
+                    if scalp_verified
+                    else "unverified: missing scalp/body proxy mesh (NEG-V8-03)"
+                ),
             ),
             DomainGateCheck(
                 gate_id="G-HR-02",
                 name="head_hat_penetration_ratio",
-                passed=penetration_ratio <= 0.005,
+                passed=head_verified and penetration_ratio <= 0.005,
                 value=penetration_ratio,
                 threshold="<= 0.005 (0.5%)",
-                message=f"max_penetration={max_pen_mm:.2f}mm",
+                message=(
+                    f"max_penetration={max_pen_mm:.2f}mm"
+                    if head_verified
+                    else "unverified: missing head/body proxy mesh (NEG-V8-03)"
+                ),
             ),
             DomainGateCheck(
                 gate_id="G-HR-03",

@@ -620,24 +620,42 @@ class ReconPipeline:
                         )
                     else:
                         classical_nrm[..., 2] = 1.0
-                classical_dep = (
-                    depths.astype(np.float32)
-                    if depths is not None and depths.shape == gbuf.depth.shape
-                    else gbuf.depth.astype(np.float32)
-                )
-                cmp_res = compare_inverse_rendering_tracks(
-                    classical_alb,
-                    classical_nrm,
-                    classical_dep,
-                    gbuf,
-                )
-                dual_track_telemetry = {
-                    "mode": "dual_track",
-                    "albedo_psnr": cmp_res.albedo_psnr,
-                    "normal_cosine_sim": cmp_res.normal_cosine_sim,
-                    "depth_rmse": cmp_res.depth_rmse,
-                    "agreement_score": cmp_res.agreement_score,
-                }
+                has_classical_depth = depths is not None and depths.shape == gbuf.depth.shape
+                if has_classical_depth:
+                    assert depths is not None
+                    classical_dep = depths.astype(np.float32)
+                    cmp_res = compare_inverse_rendering_tracks(
+                        classical_alb,
+                        classical_nrm,
+                        classical_dep,
+                        gbuf,
+                    )
+                    dual_track_telemetry = {
+                        "mode": "dual_track",
+                        "albedo_psnr": cmp_res.albedo_psnr,
+                        "normal_cosine_sim": cmp_res.normal_cosine_sim,
+                        "depth_rmse": cmp_res.depth_rmse,
+                        "depth_compared": True,
+                        "agreement_score": cmp_res.agreement_score,
+                    }
+                else:
+                    # Do NOT self-compare gbuf.depth against gbuf.depth when classical depth is absent (R-GOV-03).
+                    cmp_res = compare_inverse_rendering_tracks(
+                        classical_alb,
+                        classical_nrm,
+                        np.zeros_like(gbuf.depth, dtype=np.float32),
+                        gbuf,
+                    )
+                    albedo_n = min(1.0, max(0.0, cmp_res.albedo_psnr / 40.0))
+                    normal_n = min(1.0, max(0.0, 0.5 * (cmp_res.normal_cosine_sim + 1.0)))
+                    dual_track_telemetry = {
+                        "mode": "dual_track",
+                        "albedo_psnr": cmp_res.albedo_psnr,
+                        "normal_cosine_sim": cmp_res.normal_cosine_sim,
+                        "depth_rmse": None,
+                        "depth_compared": False,
+                        "agreement_score": round(0.5 * (albedo_n + normal_n), 4),
+                    }
         else:
             if active_cams is not None:
                 from synapse.recon.delight import delight_multiview_albedo
@@ -671,18 +689,22 @@ class ReconPipeline:
                     image_uris=["view_0"],
                     mesh_vertices=final_mesh.vertices,
                 )
-                jev_score = float(report.overall_quality_score)
+                jev_score: float | None = float(report.overall_quality_score)
                 jev_hitl = bool(report.requires_hitl)
-                jev_defects = len(report.defects)
+                jev_defects: int | None = len(report.defects)
+                jev_available = True
             else:
-                jev_score = 1.0 if is_manifold else 0.5
-                jev_hitl = not is_manifold
-                jev_defects = 0 if is_manifold else 1
+                # Fail-closed when Visual-JEV critic is not configured: never fabricate 1.0 pass (R-GOV-03).
+                jev_score = None
+                jev_hitl = True
+                jev_defects = None
+                jev_available = False
 
             jev_summary = {
                 "overall_quality_score": jev_score,
                 "requires_hitl": jev_hitl,
                 "defect_count": jev_defects,
+                "jev_critic_available": jev_available,
             }
             if hitl_ledger_path is not None or elapsed_seconds_override is not None:
                 ledger = (

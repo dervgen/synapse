@@ -27,7 +27,7 @@ from typing import TYPE_CHECKING, Any
 
 import numpy as np
 
-from synapse.errors import ContractValidationError
+from synapse.errors import BackendUnavailableError, ContractValidationError
 from synapse.recon._tri_table import TRI_TABLE
 from synapse.recon.types import CameraExtrinsics, CameraTrajectory, MeshGeometry
 
@@ -1396,8 +1396,9 @@ class _FoundaryGen3DAdapter:
 
     service_name: str = "trellis"
 
-    def __init__(self, foundary_client: Any = None) -> None:
+    def __init__(self, foundary_client: Any = None, *, allow_mock: bool = False) -> None:
         self._client = foundary_client
+        self._allow_mock = bool(allow_mock)
 
     def reconstruct(
         self,
@@ -1411,19 +1412,41 @@ class _FoundaryGen3DAdapter:
                 agent_fix_hint="Select keyframes via select_adaptive_keyframes() first.",
             )
         if self._client is not None:
+            from synapse.bridge.foundary_client import encode_foundary_ndarray
+
             resp = self._client.infer(
                 self.service_name,
-                inputs={"num_views": len(keyframes), "prompts": prompts or []},
+                inputs={
+                    "keyframes": encode_foundary_ndarray(np.asarray(keyframes, dtype=np.float32)),
+                    "num_views": len(keyframes),
+                    "prompts": prompts or [],
+                },
             )
-            out = getattr(resp, "outputs", {})
+            out = getattr(resp, "outputs", resp)
             if isinstance(out, dict) and "vertices" in out and "faces" in out:
                 return MeshGeometry(
                     vertices=np.asarray(out["vertices"], dtype=np.float32),
                     faces=np.asarray(out["faces"], dtype=np.int32),
                     uvs=(np.asarray(out["uvs"], dtype=np.float32) if "uvs" in out else None),
                 )
-        # CPU Oracle fallback producing a >= 1500 vertex closed manifold mesh
-        return _generate_highpoly_uv_sphere(subdivisions=30, radius=0.6)
+            raise BackendUnavailableError(
+                f"Foundary service '{self.service_name}' returned no vertices/faces mesh payload.",
+                agent_fix_hint=(
+                    f"Verify dervgen_serving '{self.service_name}' weights/runtime are ready "
+                    "and returning valid mesh vertices/faces."
+                ),
+            )
+        if self._allow_mock:
+            # Explicit opt-in CPU mock fallback ONLY when allow_mock=True in isolated tests.
+            return _generate_highpoly_uv_sphere(subdivisions=30, radius=0.6)
+        raise BackendUnavailableError(
+            f"Foundary client not configured for generative 3D adapter '{self.service_name}'; "
+            "refusing to silently emit a UV-sphere placeholder (NEG-V8-03).",
+            agent_fix_hint=(
+                "Pass a live FoundaryClient connected to dervgen_serving, or pass allow_mock=True "
+                "explicitly in isolated unit tests."
+            ),
+        )
 
 
 class TrellisReconstructionAdapter(_FoundaryGen3DAdapter):

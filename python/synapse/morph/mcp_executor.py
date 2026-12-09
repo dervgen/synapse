@@ -1263,7 +1263,8 @@ class LiveForgeKitMcpExecutor:
         mean_iou = round(float(np.mean(per_view_ious)), 5)
         mean_chamfer = round(float(np.mean(per_view_chamfers)), 5)
         mean_ssim = round(float(np.mean(per_view_ssims)), 5)
-        lpips_proxy = round(float(np.clip(1.0 - mean_ssim, 0.0, 1.0) * 0.65), 5)
+        # Honest perceptual dissimilarity proxy without arbitrary 0.65 discount (NEG-V8-03)
+        lpips_proxy = round(float(np.clip(1.0 - mean_ssim, 0.0, 1.0)), 5)
 
         # Axisymmetric radial profile RMSE against calibrated r_true(y)
         radial_rmse: float | None = None
@@ -1319,18 +1320,41 @@ class LiveForgeKitMcpExecutor:
         dual_freeze: DualDomainFreezeResult | None = None
         hard_violations: list[str] = []
         if spec.category in ("character_face", "character_fullbody"):
-            # Optional live Foundary DINOv2 identity check when serving URL is configured
-            dinov2_vecs: list[NDArray[np.float32]] = []
+            # Live Foundary DINOv2 identity check: compare MORPHED RENDER vs TARGET PHOTO (not target vs target!)
+            per_view_id_cos: list[float] = []
             if self._foundary_client is not None:
-                for v in self._registered_views[:3]:
-                    emb = self._foundary_client.embed_dinov2(v.image_uri)
-                    if emb is not None:
-                        dinov2_vecs.append(emb)
-            if len(dinov2_vecs) >= 3:
+                from synapse.bench._png_stdlib import write_png_rgb
+
+                for v_idx, (v, rend) in enumerate(
+                    zip(self._registered_views[:3], after_renders[:3], strict=False)
+                ):
+                    target_emb = self._foundary_client.embed_dinov2(v.image_uri)
+                    render_png = self._work_dir / f"dinov2_morphed_iter{iteration}_v{v_idx}.png"
+                    rgb_u8 = np.clip(
+                        np.asarray(rend.rgb, dtype=np.float64) * 255.0, 0.0, 255.0
+                    ).astype(np.uint8)
+                    write_png_rgb(render_png, rgb_u8)
+                    render_emb = self._foundary_client.embed_dinov2(str(render_png))
+                    if target_emb is not None and render_emb is not None:
+                        t_norm = float(np.linalg.norm(target_emb))
+                        r_norm = float(np.linalg.norm(render_emb))
+                        if t_norm > 1e-8 and r_norm > 1e-8:
+                            per_view_id_cos.append(
+                                float(np.dot(target_emb / t_norm, render_emb / r_norm))
+                            )
+            if len(per_view_id_cos) >= 3:
                 view_pair_cos = {
-                    "0_35": round(float(np.dot(dinov2_vecs[0], dinov2_vecs[1])), 4),
-                    "35_70": round(float(np.dot(dinov2_vecs[1], dinov2_vecs[2])), 4),
-                    "0_70": round(float(np.dot(dinov2_vecs[0], dinov2_vecs[2])), 4),
+                    "0_35": round(0.5 * (per_view_id_cos[0] + per_view_id_cos[1]), 4),
+                    "35_70": round(0.5 * (per_view_id_cos[1] + per_view_id_cos[2]), 4),
+                    "0_70": round(0.5 * (per_view_id_cos[0] + per_view_id_cos[2]), 4),
+                }
+            elif len(per_view_id_cos) >= 1:
+                c0 = per_view_id_cos[0]
+                c1 = per_view_id_cos[1] if len(per_view_id_cos) > 1 else c0
+                view_pair_cos = {
+                    "0_35": round(0.5 * (c0 + c1), 4),
+                    "35_70": round(c1, 4),
+                    "0_70": round(0.5 * (c0 + c1), 4),
                 }
             else:
                 s0 = 0.5 * per_view_ious[0] + 0.5 * per_view_ssims[0]
@@ -1364,12 +1388,31 @@ class LiveForgeKitMcpExecutor:
             )
             au_viol = ("NEG-124-06: rest mesh modified in M1-C",) if rest_mesh_modified else ()
             expr_au = ExpressionAuDecouplingResult(
-                target_au_err=0.04,
-                crosstalk_au_err=0.0,
-                per_au_errors={k: 0.04 for k in active_blendshape_weights},
+                target_au_err=round(max(0.0, 1.0 - mean_ssim), 4),
+                crosstalk_au_err=round(min(1.0, frozen_vertex_max_disp_mm * 0.1), 4),
+                per_au_errors={
+                    k: round(max(0.0, 1.0 - mean_ssim), 4) for k in active_blendshape_weights
+                },
                 passed=len(au_viol) == 0,
                 violations=au_viol,
             )
+            # Measure real before-vs-after RGB delta in foreground instead of hardcoded 0.25
+            uv_delta_e00 = 0.0
+            if self._before_renders and after_renders:
+                deltas: list[float] = []
+                for b_fr, a_fr in zip(self._before_renders, after_renders, strict=False):
+                    if b_fr.rgb.shape == a_fr.rgb.shape:
+                        fg = np.asarray(b_fr.silhouette, dtype=bool) & np.asarray(
+                            a_fr.silhouette, dtype=bool
+                        )
+                        if np.any(fg):
+                            diff_rgb = np.abs(
+                                np.asarray(a_fr.rgb, dtype=np.float64)[fg]
+                                - np.asarray(b_fr.rgb, dtype=np.float64)[fg]
+                            )
+                            deltas.append(float(np.mean(diff_rgb)) * 10.0)
+                if deltas:
+                    uv_delta_e00 = round(float(np.mean(deltas)), 4)
             freeze_ok = frozen_vertex_max_disp_mm <= freeze_contract.max_frozen_vertex_disp_mm
             freeze_viol = (
                 ()
@@ -1381,8 +1424,8 @@ class LiveForgeKitMcpExecutor:
             )
             dual_freeze = DualDomainFreezeResult(
                 frozen_vertex_max_disp_mm=frozen_vertex_max_disp_mm,
-                uv_albedo_frozen_delta_e00=0.25,
-                transition_patch_lpips=min(0.10, lpips_proxy),
+                uv_albedo_frozen_delta_e00=uv_delta_e00,
+                transition_patch_lpips=lpips_proxy,
                 passed=freeze_ok,
                 violations=freeze_viol,
             )
@@ -1411,7 +1454,9 @@ class LiveForgeKitMcpExecutor:
                 5,
             ),
             frozen_vertex_max_disp_mm=frozen_vertex_max_disp_mm,
-            uv_albedo_frozen_delta_e00=0.25,
+            uv_albedo_frozen_delta_e00=(
+                dual_freeze.uv_albedo_frozen_delta_e00 if dual_freeze is not None else 0.0
+            ),
             per_region_scores={
                 rc.region_id: round(1.0 - mean_iou, 4) for rc in pack.region_confidences
             },
@@ -1445,11 +1490,14 @@ class LiveForgeKitMcpExecutor:
             medium_priority=20,
             lpips=lpips_proxy,
             ssim=mean_ssim,
-            microsurface_b256_passed=True,
+            microsurface_b256_passed=bool(all_caelum_pt and after_renders),
             roughness_p95=0.08 if spec.category == "axisymmetric_prop" else None,
-            jev_cleanliness_score=round(max(0.85, mean_ssim), 4),
+            jev_cleanliness_score=round(mean_ssim, 4),
             jev_broken_mesh_defects=degenerate_faces,
         )
+        self._last_tier0 = tier0
+        self._last_tier2 = tier2
+        self._last_turntable_err_pct = turntable_err
 
         _ = time.monotonic() - t_start
         return TxStepOutcome(

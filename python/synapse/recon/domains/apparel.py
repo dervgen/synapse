@@ -231,18 +231,21 @@ class ApparelPack:
         min_loops = int(spec.domain_params.get("min_open_boundary_loops", 2))
         open_ok = len(loops) >= min_loops
 
-        # G-AP-02: Body proxy penetration depth <= 1.0 mm
-        max_pen_mm = 0.0
-        pen_ratio = 0.0
-        if ctx.body_proxy is not None and len(ctx.body_proxy.vertices) > 0:
+        # G-AP-02: Body proxy penetration depth <= 1.0 mm (never auto-pass when body_proxy is absent!)
+        proxy_verified = ctx.body_proxy is not None and len(ctx.body_proxy.vertices) > 0
+        if proxy_verified:
+            assert ctx.body_proxy is not None
             signed, _, _ = compute_signed_distances_to_proxy(
                 v, ctx.body_proxy.vertices, ctx.body_proxy.faces
             )
             pen_depth_mm = np.maximum(0.0, -signed) * 1000.0
             max_pen_mm = float(np.max(pen_depth_mm))
             pen_ratio = float(np.mean(pen_depth_mm > 0.2))
+        else:
+            max_pen_mm = float("inf")
+            pen_ratio = 1.0
         max_allowed_pen = float(spec.domain_params.get("max_penetration_mm", 1.0))
-        pen_ok = max_pen_mm <= max_allowed_pen
+        pen_ok = proxy_verified and max_pen_mm <= max_allowed_pen
 
         # G-AP-03: Rigid hardware vs flexible fabric separation
         require_hw = bool(spec.domain_params.get("require_rigid_hardware_separation", False))
@@ -253,17 +256,17 @@ class ApparelPack:
         # G-AP-04: Lightweight cloth gravity stability
         drape_ok, strain_p95 = self._run_lightweight_drape_stability(v, f)
 
-        # G-AP-05: Fabric delighting purity & thin-walled sheer contract
+        # G-AP-05: Fabric delighting purity & thin-walled sheer contract (zero missing-texture auto-pass)
         purity = evaluate_pbr_delight_purity(ctx.albedo_rgb, ctx.roughness_map)
         sheer_ok = True
         if spec.sub_category == "sheer_organza":
-            # Verify thin_walled=True is present in at least one fabric part
-            sheer_ok = (
-                any(bool(p.openpbr.get("thin_walled", False)) for p in ctx.parts_registry.values())
-                or len(ctx.parts_registry) == 0
+            # Verify thin_walled=True is explicitly present in at least one segmented fabric part
+            sheer_ok = bool(ctx.parts_registry) and any(
+                bool(p.openpbr.get("thin_walled", False)) for p in ctx.parts_registry.values()
             )
         pbr_ok = (
-            purity["clipped_white_ratio"] < 0.01
+            purity.get("measured", 0.0) >= 0.5
+            and purity["clipped_white_ratio"] < 0.01
             and purity["crushed_black_ratio"] < 0.02
             and sheer_ok
         )

@@ -19,7 +19,11 @@ from typing import Any
 
 import numpy as np
 
-from synapse.errors import BackendUnavailableError, ContractValidationError
+from synapse.errors import (
+    BackendUnavailableError,
+    ContractValidationError,
+    NotImplementedStageError,
+)
 from synapse.physics.schemas import RecoveredSkeleton
 
 __all__ = [
@@ -260,8 +264,14 @@ class Humanoid53SkeletonFitter:
                 f"Optional external package 'smplx' is not installed: {exc}",
                 agent_fix_hint="Install optional external smplx or rely on built-in Apache-2.0 Humanoid53SkeletonFitter.",
             ) from exc
-        skel = self.fit_from_vertices(vertices_seq)
-        return skel.model_copy(update={"fitter_backend": "external_smplx"})
+        raise NotImplementedStageError(
+            "External SMPL-X parametric optimization is not implemented in CPU fallback; "
+            "refusing to relabel classical Humanoid53SkeletonFitter output as 'external_smplx' (NEG-V8-03).",
+            agent_fix_hint=(
+                "Use Humanoid53SkeletonFitter.fit_from_vertices() directly for Apache-2.0 "
+                "classical fitting, or dispatch to an isolated SMPL-X GPU worker."
+            ),
+        )
 
 
 @dataclass(frozen=True)
@@ -274,12 +284,14 @@ class FingerGraspPinResult:
     towel_pin_right: np.ndarray  # (T, 3) pinch center pinned to towel right grasp corner
     max_pin_slip_mm: float
     grasp_model_source: str
+    measured_slip: bool = False
 
     def to_dict(self) -> dict[str, Any]:
         """Serialize finger grasp and towel pin summary."""
         return {
             "frame_count": int(self.towel_pin_left.shape[0]),
             "max_pin_slip_mm": round(float(self.max_pin_slip_mm), 5),
+            "measured_slip": bool(self.measured_slip),
             "grasp_model_source": self.grasp_model_source,
             "towel_pin_left": self.towel_pin_left.tolist(),
             "towel_pin_right": self.towel_pin_right.tolist(),
@@ -312,11 +324,18 @@ def recover_hand_towel_grasp_pins(
     smplx_path = external_smplx_dir or os.environ.get("SYNAPSE_SMPLX_MODEL_DIR")
     unidex_path = external_unidexgrasp_dir or os.environ.get("SYNAPSE_UNIDEXGRASP_DIR")
     if unidex_path and os.path.isdir(unidex_path):
-        source = "external_unidexgrasp"
-    elif smplx_path and os.path.isdir(smplx_path):
-        source = "external_smpler_x"
-    else:
-        source = "procedural_anatomical_pinch"
+        raise NotImplementedStageError(
+            "External UniDexGrasp model inference is not implemented in recover_hand_towel_grasp_pins; "
+            "refusing to label procedural offsets as 'external_unidexgrasp' (NEG-V8-03).",
+            agent_fix_hint="Omit external_unidexgrasp_dir to use procedural_anatomical_pinch explicitly.",
+        )
+    if smplx_path and os.path.isdir(smplx_path):
+        raise NotImplementedStageError(
+            "External SMPLer-X hand inference is not implemented in recover_hand_towel_grasp_pins; "
+            "refusing to label procedural offsets as 'external_smpler_x' (NEG-V8-03).",
+            agent_fix_hint="Omit external_smplx_dir to use procedural_anatomical_pinch explicitly.",
+        )
+    source = "procedural_anatomical_pinch"
 
     half_thick = max(float(towel_thickness_m), 0.001) * 0.5
     # Local 5-finger pinch offsets around palm grasp center (thumb opposes index..pinky across towel).

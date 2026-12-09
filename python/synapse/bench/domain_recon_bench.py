@@ -391,12 +391,12 @@ def build_procedural_domain_context(
                 faces=jf,
                 is_rigid=True,
                 material_category="precious_metal_setting",
-                openpbr={}
+                openpbr={"metallic": 0.1, "roughness": 0.8}
                 if inject_degradation
                 else dict(JEWELRY_OPENPBR_DEFAULTS["precious_metal_setting"]),
             )
         }
-        if bool(spec.domain_params.get("has_gemstones", False)) and not inject_degradation:
+        if bool(spec.domain_params.get("has_gemstones", False)):
             gv, gf = _make_uv_sphere((0.0, minor_r * 2.0, major_r), 0.004, n_lat=6, n_lon=8)
             parts["faceted_gemstones"] = PartGeometry(
                 part_id="faceted_gemstones",
@@ -404,7 +404,9 @@ def build_procedural_domain_context(
                 faces=gf,
                 is_rigid=True,
                 material_category="faceted_gemstones",
-                openpbr=dict(JEWELRY_OPENPBR_DEFAULTS["faceted_gemstones"]),
+                openpbr={"ior": 1.0, "transmission": 0.0}
+                if inject_degradation
+                else dict(JEWELRY_OPENPBR_DEFAULTS["faceted_gemstones"]),
             )
         ctx = DomainReconContext(
             asset_id=spec.asset_id,

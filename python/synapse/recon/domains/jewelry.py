@@ -372,19 +372,6 @@ class JewelryPack:
                             p.openpbr.update(JEWELRY_OPENPBR_DEFAULTS["precious_metal_setting"])
                         elif "gem" in pid or "diamond" in pid:
                             p.openpbr.update(JEWELRY_OPENPBR_DEFAULTS["faceted_gemstones"])
-                if bool(spec.domain_params.get("has_gemstones", False)) and not any(
-                    float(p.openpbr.get("ior", 1.0)) >= 1.7 for p in ctx.parts_registry.values()
-                ):
-                    ctx.parts_registry["faceted_gemstones"] = PartGeometry(
-                        part_id="faceted_gemstones",
-                        vertices=np.asarray(ctx.mesh_vertices, dtype=np.float64)
-                        if ctx.mesh_vertices is not None
-                        else np.zeros((0, 3), dtype=np.float64),
-                        faces=np.asarray(ctx.mesh_faces, dtype=np.int64)
-                        if ctx.mesh_faces is not None
-                        else np.zeros((0, 3), dtype=np.int64),
-                        is_rigid=True,
-                        material_category="faceted_gemstones",
-                        openpbr=dict(JEWELRY_OPENPBR_DEFAULTS["faceted_gemstones"]),
-                    )
+                # Never clone the raw metal mesh into a fake 'faceted_gemstones' part just to
+                # pass the ior>=1.7 gate (NEG-V8-03); missing gemstone parts escalate to L2 HITL.
         return ctx

@@ -310,9 +310,10 @@ def evaluate_pbr_delight_purity(
     """
     if albedo_rgb is None or albedo_rgb.size == 0:
         return {
-            "clipped_white_ratio": 0.0,
-            "crushed_black_ratio": 0.0,
-            "roughness_variance": 0.025,
+            "measured": 0.0,
+            "clipped_white_ratio": 1.0,
+            "crushed_black_ratio": 1.0,
+            "roughness_variance": 0.0,
         }
     arr = np.asarray(albedo_rgb, dtype=np.float64)
     if arr.max() > 1.5:
@@ -323,13 +324,14 @@ def evaluate_pbr_delight_purity(
         lum = arr
     clipped = float(np.mean(lum > 0.96))
     crushed = float(np.mean(lum < 0.02))
-    r_var = 0.025
+    r_var = 0.0
     if roughness_map is not None and roughness_map.size > 0:
         rm = np.asarray(roughness_map, dtype=np.float64)
         if rm.max() > 1.5:
             rm = rm / 255.0
         r_var = float(np.var(rm))
     return {
+        "measured": 1.0,
         "clipped_white_ratio": clipped,
         "crushed_black_ratio": crushed,
         "roughness_variance": r_var,
@@ -362,11 +364,10 @@ def apply_delight_soft_shoulder_repair(
             centered = lum - float(np.mean(lum))
             std = float(np.std(centered))
             if std > 1e-6:
+                # Only derive physically coupled roughness modulation when real albedo luminance varies;
+                # never inject synthetic sin*cos noise onto flat roughness maps (NEG-V8-03).
                 mod = 0.16 * (centered / std)
-            else:
-                yy, xx = np.mgrid[0 : rm.shape[0], 0 : rm.shape[1]]
-                mod = 0.18 * np.sin(0.35 * xx) * np.cos(0.35 * yy)
-            out_rough = np.clip(rm + mod.astype(np.float32), 0.04, 0.95)
+                out_rough = np.clip(rm + mod.astype(np.float32), 0.04, 0.95)
     return out_albedo, out_rough
 
 
