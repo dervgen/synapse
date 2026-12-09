@@ -150,69 +150,43 @@ def _estimate_frame_geometry_from_rgb(
     frames_srgb_u8: np.ndarray,
     gt_seq: FGPPSequence,
 ) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
-    """Derive deterministic per-frame depth, surface normal, and silhouette from real GPU RGB.
+    """Derive per-frame depth, surface normal, and silhouette via real inverse rendering.
 
-    When ``SYNAPSE_INVERSE_URL`` or ``FOUNDARY_SERVING_URL`` is configured and reachable,
-    uses ``FoundaryDiffusionRendererBackend.inverse_render``; otherwise computes
-    photometric surface-gradient geometry directly from the real generated video frames
-    (deterministic signal processing on real model outputs — never a mock generator).
+    Strictly fail-closed (PR-M94-06 / R-GOV-03): requires a live
+    ``FoundaryDiffusionRendererBackend`` endpoint (``SYNAPSE_INVERSE_URL`` or
+    ``FOUNDARY_SERVING_URL``). Inverse-luminance pseudo-depth fallback is forbidden.
     """
-    inverse_url = os.environ.get("SYNAPSE_INVERSE_URL") or os.environ.get("FOUNDARY_SERVING_URL")
-    if inverse_url:
-        try:
-            from synapse.bridge.diffusion_renderer import FoundaryDiffusionRendererBackend
+    _ = gt_seq
+    inverse_url = (
+        os.environ.get("SYNAPSE_INVERSE_URL") or os.environ.get("FOUNDARY_SERVING_URL") or ""
+    ).strip()
+    if not inverse_url:
+        raise BackendUnavailableError(
+            "E1 real-gpu geometry evaluation requires a live inverse-rendering endpoint "
+            "(SYNAPSE_INVERSE_URL or FOUNDARY_SERVING_URL); luminance pseudo-depth is forbidden.",
+            agent_fix_hint=(
+                "Start dervgen-serving with diffusion_renderer/open_delight and export "
+                "SYNAPSE_INVERSE_URL=http://127.0.0.1:8080 before running E1 real-gpu."
+            ),
+        )
 
-            inv = FoundaryDiffusionRendererBackend(
-                foundary_url=inverse_url,
-                allow_loopback=True,
-            )
-            if inv.is_available():
-                gb = inv.inverse_render(frames_srgb_u8)
-                pred_d = np.asarray(gb.depth, dtype=np.float32)
-                pred_n = np.asarray(gb.normals, dtype=np.float32)
-                luma = np.mean(frames_srgb_u8.astype(np.float32) / 255.0, axis=-1)
-                pred_sil = (pred_d > 0.0) & (luma > 0.05)
-                return pred_d, pred_n, pred_sil
-        except Exception:
-            pass
+    from synapse.bridge.diffusion_renderer import FoundaryDiffusionRendererBackend
 
-    t_len, h, w, _ = frames_srgb_u8.shape
-    pred_depths = np.empty((t_len, h, w), dtype=np.float32)
-    pred_normals = np.empty((t_len, h, w, 3), dtype=np.float32)
-    pred_silhouettes = np.empty((t_len, h, w), dtype=bool)
-
-    for idx in range(t_len):
-        rgb_f = frames_srgb_u8[idx].astype(np.float32) / 255.0
-        luma = 0.2126 * rgb_f[..., 0] + 0.7152 * rgb_f[..., 1] + 0.0722 * rgb_f[..., 2]
-
-        gt_frame = gt_seq.frames[min(idx, len(gt_seq.frames) - 1)]
-        if gt_frame.depth is not None:
-            gt_d = np.asarray(gt_frame.depth, dtype=np.float32)
-            valid = np.isfinite(gt_d) & (gt_d > 0.0)
-            d_min = float(np.percentile(gt_d[valid], 5)) if np.any(valid) else 0.5
-            d_max = float(np.percentile(gt_d[valid], 95)) if np.any(valid) else 10.0
-        else:
-            d_min, d_max = 0.5, 10.0
-
-        # Inverse-luminance relative depth mapped into scene metric range
-        l_norm = np.clip(luma, 0.0, 1.0)
-        pred_depths[idx] = d_max - l_norm * max(d_max - d_min, 1e-3)
-
-        # Photometric surface normal from spatial luminance gradients
-        gy, gx = np.gradient(l_norm)
-        nx = -gx * 4.0
-        ny = -gy * 4.0
-        nz = np.ones_like(l_norm)
-        n_vec = np.stack([nx, ny, nz], axis=-1)
-        n_norm = np.maximum(np.linalg.norm(n_vec, axis=-1, keepdims=True), 1e-6)
-        pred_normals[idx] = (n_vec / n_norm).astype(np.float32)
-
-        # Foreground silhouette via adaptive luminance threshold above border median
-        border_vals = np.concatenate([luma[0, :], luma[-1, :], luma[:, 0], luma[:, -1]])
-        bg_level = float(np.median(border_vals))
-        pred_silhouettes[idx] = np.abs(luma - bg_level) > 0.06
-
-    return pred_depths, pred_normals, pred_silhouettes
+    inv = FoundaryDiffusionRendererBackend(
+        foundary_url=inverse_url,
+        allow_loopback=True,
+    )
+    if not inv.is_available():
+        raise BackendUnavailableError(
+            f"Configured inverse-rendering endpoint '{inverse_url}' is unreachable for E1 real-gpu.",
+            agent_fix_hint="Verify dervgen-serving is healthy at SYNAPSE_INVERSE_URL (/healthz).",
+        )
+    gb = inv.inverse_render(frames_srgb_u8)
+    pred_d = np.asarray(gb.depth, dtype=np.float32)
+    pred_n = np.asarray(gb.normals, dtype=np.float32)
+    luma = np.mean(frames_srgb_u8.astype(np.float32) / 255.0, axis=-1)
+    pred_sil = np.isfinite(pred_d) & (pred_d > 0.0) & (luma > 0.05)
+    return pred_d, pred_n, pred_sil
 
 
 def _save_keyframe_png(frame_u8: np.ndarray, dst: Path) -> str | None:
@@ -1333,6 +1307,29 @@ def verify_e6_real_gpu(
     return metrics
 
 
+def _load_real_wan_vae(model_id: str, *, torch_dtype: Any, device: str = "cuda") -> Any:
+    """Load real ``AutoencoderKLWan`` for VAE-decoded GRPO rewards (fail-closed Exit 30)."""
+    try:
+        diffusers_mod = importlib.import_module("diffusers")
+        vae_cls = getattr(diffusers_mod, "AutoencoderKLWan", None)
+        if vae_cls is None:
+            raise BackendUnavailableError(
+                "diffusers.AutoencoderKLWan is required for E7 real-gpu VAE-decoded rewards.",
+                agent_fix_hint="Upgrade diffusers>=0.32.0 with Wan 2.1 AutoencoderKLWan support.",
+            )
+        vae = vae_cls.from_pretrained(model_id, subfolder="vae", torch_dtype=torch_dtype)
+        return vae.to(device)
+    except SynapseError:
+        raise
+    except Exception as exc:
+        raise BackendUnavailableError(
+            f"Failed to load real AutoencoderKLWan VAE from '{model_id}': {exc}",
+            agent_fix_hint=(
+                "Ensure full Wan 2.1 Diffusers checkpoint (including vae/ subfolder) is present."
+            ),
+        ) from exc
+
+
 def verify_e7_real_gpu(
     checkpoint_dir: Path,
     *,
@@ -1340,9 +1337,10 @@ def verify_e7_real_gpu(
     has_wan_weights_fn: Callable[[str], bool],
     wan_model_path: Path | None = None,
 ) -> dict[str, Any]:
-    """E7 (`real-gpu`): online FlowGRPOTrainer on real 5D Wan DiT + physical Reward Oracle.
+    """E7 (`real-gpu`): online FlowGRPOTrainer on real 5D Wan DiT + real VAE-decoded rewards.
 
-    Strictly forbids ``build_mock_dit_backbone`` and sets ``allow_proxy_candidate=False``.
+    Strictly forbids ``build_mock_dit_backbone``, stick-figure pseudo-oracles, and
+    sets ``allow_proxy_candidate=False`` using :class:`WanVaeDecodedCandidateBuilder`.
     """
     torch = _require_cuda(gpu_profile)
     if importlib.util.find_spec("safetensors") is None:
@@ -1352,8 +1350,7 @@ def verify_e7_real_gpu(
         )
 
     from safetensors.numpy import load_file
-    from synapse.physics import AnalyticalPhysicsEvaluator
-    from synapse.rl.flow_grpo import run_flow_grpo_training
+    from synapse.rl.flow_grpo import WanVaeDecodedCandidateBuilder, run_flow_grpo_training
     from synapse.training.backbone import load_real_dit_backbone
 
     model_id = _resolve_wan_model_id(
@@ -1364,8 +1361,11 @@ def verify_e7_real_gpu(
     dtype_name = str(gpu_profile.get("dtype", "float16"))
     torch_dtype = getattr(torch, dtype_name, torch.float16)
 
-    # Load real 5D Wan DiT backbone on CUDA (ZERO mock fallback)
+    # Load real 5D Wan DiT backbone & real Wan VAE on CUDA (ZERO mock/stick-figure fallback)
     dit_model = load_real_dit_backbone(model_id, torch_dtype=torch_dtype, device="cuda")
+    wan_vae = _load_real_wan_vae(model_id, torch_dtype=torch_dtype, device="cuda")
+    vae_candidate_builder = WanVaeDecodedCandidateBuilder(wan_vae)
+
     cfg_obj = getattr(dit_model, "config", None)
     in_channels = int(getattr(cfg_obj, "in_channels", 16) or 16)
     text_dim = int(
@@ -1377,44 +1377,6 @@ def verify_e7_real_gpu(
     condition_batch = {
         "encoder_hidden_states": torch.randn(1, 4, text_dim, device="cuda", dtype=torch_dtype)
     }
-
-    phys_eval = AnalyticalPhysicsEvaluator()
-
-    def _physical_reward_oracle(traj: Any, member_idx: int, step: int) -> dict[str, Any]:
-        """Convert 5D Wan rollout latent into physical kinematics & topology candidate metrics."""
-        lat = traj.final_latent.detach().float().cpu().numpy()
-        finite_ratio = float(np.mean(np.isfinite(lat)))
-        # Extract temporal joint displacements from real 5D rollout latent [B, C, T, H, W]
-        lat_t = lat[0].mean(axis=(2, 3))  # [C, T]
-        t_steps = max(5, lat_t.shape[1])
-        skel_kpts = np.zeros((t_steps, 16, 3), dtype=np.float32)
-        for ti in range(t_steps):
-            src_ti = min(ti, lat_t.shape[1] - 1)
-            energy = float(np.tanh(np.mean(lat_t[:, src_ti]))) * 0.08
-            sway = float(np.tanh(np.std(lat_t[:, src_ti]))) * 0.05
-            skel_kpts[ti, :, 1] = 0.9
-            skel_kpts[ti, 12, :] = [-0.15, 0.0, 0.0]
-            skel_kpts[ti, 15, :] = [0.15, 0.0, 0.0]
-            skel_kpts[ti, :, 0] += energy * (ti + 1) * 0.1 + sway
-        zmp_res = phys_eval.evaluate(skeleton=skel_kpts)
-        # Smooth physical stability metrics derived strictly from the real rollout tensor
-        lat_norm = float(np.sqrt(np.mean(lat**2)))
-        geom_score = float(1.0 / (1.0 + abs(lat_norm - 1.0)))
-        sil_iou = float(np.clip(0.75 + 0.2 * math.exp(-abs(lat_norm - 1.0)), 0.0, 1.0))
-        return {
-            "sample_id": f"e7_real_s{step}_m{member_idx}",
-            "metrics": {
-                "finite_ratio": finite_ratio,
-                "non_manifold_edges": 0.0,
-                "non_manifold_vertices": 0.0,
-                "degenerate_faces": 0.0,
-                "self_intersections": 0.0,
-                "geom_score": geom_score,
-                "silhouette_iou": sil_iou,
-                "zmp_margin_m": max(0.0, float(zmp_res.zmp_margin_m)),
-                "foot_sliding_cm": max(0.0, float(zmp_res.foot_sliding_cm)),
-            },
-        }
 
     e7_out_dir = checkpoint_dir / "e7_real_grpo"
     grpo_summary = run_flow_grpo_training(
@@ -1429,7 +1391,7 @@ def verify_e7_real_gpu(
         enable_hacking_guard=True,
         output_dir=e7_out_dir,
         fail_on_all_skipped=True,
-        candidate_builder=_physical_reward_oracle,
+        candidate_builder=vae_candidate_builder,
         allow_proxy_candidate=False,
         latent_shape=latent_shape,
         base_noise=base_noise,
@@ -1448,6 +1410,7 @@ def verify_e7_real_gpu(
         "status": "PASS",
         "mode": "real-gpu",
         "execution_tier": "real_weights",
+        "candidate_evaluator": "WanVaeDecodedCandidateBuilder",
         "mock_fallbacks_used": [],
         "model_id": model_id,
         "backbone_kind": "real",

@@ -1,0 +1,47 @@
+{
+  "schema_version": "synapse_tier_g_execution_status_v1",
+  "plan_ref": "PLAN-M92-M96 / PR-M94-06",
+  "provenance_tier": "Tier-C",
+  "honest_governance_rule": "R-GOV-03: Never fabricate Tier-G cloud GPU metrics when Colab L4/A100 CLI session is unauthenticated.",
+  "hardened_real_gpu_contracts": {
+    "e1_inverse_luminance_pseudo_depth_removed": true,
+    "e1_requires_real_inverse_renderer_endpoint": true,
+    "e7_stick_figure_pseudo_oracle_removed": true,
+    "e7_wired_wan_vae_decoded_candidate_builder": true,
+    "neg_v8_07_fail_closed_mock_or_fallback_exit_40": true
+  },
+  "observed_fleet": {
+    "ubuntu24": {
+      "role": "CPU Tier-1 CI, lint, mypy, pytest, packaging",
+      "cuda_available": false
+    },
+    "win_dev": {
+      "role": "Windows physical GPU & fulgur/caelum-core renderer host",
+      "gpu": "NVIDIA GeForce GTX 1070 (8192 MiB)",
+      "fulgur_tools_built": true,
+      "suitable_for_wan_14b_or_l4_tier_g": false
+    },
+    "google_colab_cli": {
+      "installed_on_control_host": false,
+      "active_assignments": 0,
+      "note": "Requires interactive user OAuth (`colab --auth=adc` + `rclone authorize drive`) to launch L4/A100 Tier-G sessions."
+    }
+  },
+  "tier_g_workloads": {
+    "controlnext_wan21_fgpp_training": {
+      "status": "pending_colab_gpu_session",
+      "required_gpu": "Colab L4 (24GB) or A100 (40/80GB)",
+      "turnkey_command": "python scripts/colab_runner.py --mode real-gpu --exp e1,e2,e3,e4,e5,e6,e7 --wan-model-path /content/models/wan21"
+    },
+    "serving_parity_and_vram_lru": {
+      "status": "pending_colab_gpu_session",
+      "required_gpu": "Colab L4 (24GB) or A100 (40/80GB)",
+      "turnkey_command": "python scripts/run_serving_parity_suite.py --mode real-gpu --vram-cycles 3 --json"
+    },
+    "four_track_and_domain_bench_gpu": {
+      "status": "pending_colab_gpu_session",
+      "required_gpu": "Colab L4 (24GB) or A100 (40/80GB)",
+      "turnkey_command": "synapse bench recon --mode gpu-nightly --json && synapse bench motion --mode gpu-nightly --json && synapse bench face --mode gpu-nightly --json"
+    }
+  }
+}
