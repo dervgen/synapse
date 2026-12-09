@@ -99,7 +99,7 @@ class TestTiledExecutorBypassCount:
         dummy_bbox = np.array([0, 0, 64, 64], dtype=np.float32)
 
         rois: list[RefinementROI] = []
-        # 6 healthy (confidence > 0.8)
+        # 6 healthy (anatomical_quality_score > 0.8)
         for i in range(6):
             rois.append(
                 RefinementROI(
@@ -107,10 +107,11 @@ class TestTiledExecutorBypassCount:
                     crop_acescg=dummy_crop.copy(),
                     region=AnatomicalRegion.HAND,
                     confidence=0.85 + i * 0.01,
+                    anatomical_quality_score=0.85 + i * 0.01,
                     frame_index=0,
                 )
             )
-        # 4 defective (confidence ≤ 0.8)
+        # 4 defective (anatomical_quality_score ≤ 0.8)
         for i in range(4):
             rois.append(
                 RefinementROI(
@@ -118,6 +119,7 @@ class TestTiledExecutorBypassCount:
                     crop_acescg=dummy_crop.copy(),
                     region=AnatomicalRegion.FACE,
                     confidence=0.3 + i * 0.1,
+                    anatomical_quality_score=0.3 + i * 0.1,
                     frame_index=0,
                 )
             )

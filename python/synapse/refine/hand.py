@@ -88,6 +88,11 @@ class HandRefiner:
         self._model_weights = model_weights
         self._strict = strict
 
+    @property
+    def has_real_backend(self) -> bool:
+        """Return True when a non-heuristic MANO/neural hand backend or weights are bound."""
+        return self._backend != "heuristic" or self._model_weights is not None
+
     # -- public interface ----------------------------------------------------
 
     def prepare_hard_priors(

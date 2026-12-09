@@ -135,7 +135,7 @@ def _build_articulated_mjcf(
             )
             lines.append(
                 f'{pad}  <geom name="{bname}_geom" type="sphere" size="{radius:.4f}" '
-                'contype="1" conaffinity="2"/>'
+                'contype="1" conaffinity="3"/>'
             )
         else:
             assert parent_idx is not None
@@ -153,15 +153,18 @@ def _build_articulated_mjcf(
                 f'diaginertia="{inertia:.4f} {inertia:.4f} {inertia:.4f}"/>'
             )
             if seg_len >= 1e-3:
+                # Start capsule 15% away from parent joint to avoid artificial
+                # overlap at the shared parent socket while preserving full limb collision.
+                s_off = -0.85 * offset
                 lines.append(
                     f'{pad}  <geom name="{bname}_geom" type="capsule" '
-                    f'fromto="{-offset[0]:.5f} {-offset[1]:.5f} {-offset[2]:.5f} 0 0 0" '
-                    f'size="{radius:.4f}" contype="1" conaffinity="2"/>'
+                    f'fromto="{s_off[0]:.5f} {s_off[1]:.5f} {s_off[2]:.5f} 0 0 0" '
+                    f'size="{radius:.4f}" contype="1" conaffinity="3"/>'
                 )
             else:
                 lines.append(
                     f'{pad}  <geom name="{bname}_geom" type="sphere" size="{radius:.4f}" '
-                    'contype="1" conaffinity="2"/>'
+                    'contype="1" conaffinity="3"/>'
                 )
 
         for c_idx in children.get(j_idx, []):
@@ -172,8 +175,112 @@ def _build_articulated_mjcf(
         _emit_body(r_idx, None, 4)
 
     lines.append("  </worldbody>")
+    # Exclude direct sibling bodies attached to the same parent joint (and
+    # grandparent-grandchild socket contacts) while keeping all non-adjacent
+    # limb-to-torso / limb-to-limb self-collisions active.
+    exclude_pairs: list[tuple[str, str]] = []
+    for p_idx, child_list in children.items():
+        for i in range(len(child_list)):
+            bi = _sanitize_mjcf_name(names[child_list[i]], child_list[i])
+            for k in range(i + 1, len(child_list)):
+                bk = _sanitize_mjcf_name(names[child_list[k]], child_list[k])
+                exclude_pairs.append((bi, bk))
+        gp = int(parents[p_idx]) if 0 <= p_idx < len(parents) else -1
+        if 0 <= gp < num_j and gp != p_idx:
+            bgp = _sanitize_mjcf_name(names[gp], gp)
+            for c_idx in child_list:
+                bc = _sanitize_mjcf_name(names[c_idx], c_idx)
+                exclude_pairs.append((bgp, bc))
+    if exclude_pairs:
+        lines.append("  <contact>")
+        for b1, b2 in exclude_pairs:
+            lines.append(f'    <exclude body1="{b1}" body2="{b2}"/>')
+        lines.append("  </contact>")
     lines.append("</mujoco>")
     return "\n".join(lines), max(1, body_count)
+
+
+def _segment_segment_distance(
+    p1: np.ndarray, q1: np.ndarray, p2: np.ndarray, q2: np.ndarray
+) -> float:
+    """Exact minimum Euclidean distance between two 3D line segments [p1, q1] and [p2, q2]."""
+    d1 = q1 - p1
+    d2 = q2 - p2
+    r = p1 - p2
+    a = float(np.dot(d1, d1))
+    e = float(np.dot(d2, d2))
+    f = float(np.dot(d2, r))
+    if a <= 1e-12 and e <= 1e-12:
+        return float(np.linalg.norm(r))
+    if a <= 1e-12:
+        s = 0.0
+        t = float(np.clip(f / e, 0.0, 1.0))
+    else:
+        c = float(np.dot(d1, r))
+        if e <= 1e-12:
+            t = 0.0
+            s = float(np.clip(-c / a, 0.0, 1.0))
+        else:
+            b = float(np.dot(d1, d2))
+            denom = a * e - b * b
+            s = float(np.clip((b * f - c * e) / denom, 0.0, 1.0)) if denom > 1e-12 else 0.0
+            t = (b * s + f) / e
+            if t < 0.0:
+                t = 0.0
+                s = float(np.clip(-c / a, 0.0, 1.0))
+            elif t > 1.0:
+                t = 1.0
+                s = float(np.clip((b - c) / a, 0.0, 1.0))
+    c1 = p1 + d1 * s
+    c2 = p2 + d2 * t
+    return float(np.linalg.norm(c1 - c2))
+
+
+def _detect_multiframe_limb_self_collision(
+    skel_obj: RecoveredSkeleton | None,
+) -> tuple[float, int]:
+    """Detect non-adjacent limb-capsule self-collisions across all sequence frames."""
+    if skel_obj is None or len(skel_obj.joint_positions) == 0:
+        return 0.0, 0
+    pos = np.asarray(skel_obj.joint_positions, dtype=np.float64)
+    num_t, num_j = int(pos.shape[0]), int(pos.shape[1])
+    names = list(skel_obj.joint_names)
+    if len(names) < num_j:
+        names.extend(f"joint_{i}" for i in range(len(names), num_j))
+    parents = list(skel_obj.parent_indices)
+    if len(parents) < num_j:
+        parents.extend(-1 for _ in range(len(parents), num_j))
+
+    # Build capsule segments (child_idx, parent_idx, radius)
+    segs: list[tuple[int, int, float]] = []
+    for j in range(num_j):
+        p = int(parents[j])
+        is_root = p < 0 or p >= num_j or p == j
+        _, rad = _body_mass_and_radius(names[j], is_root)
+        segs.append((j, j if is_root else p, rad))
+
+    max_pen_m = 0.0
+    pen_pairs = 0
+    for t in range(num_t):
+        pts = pos[t]
+        for i in range(len(segs)):
+            ci, pi, ri = segs[i]
+            p_start_i = pts[pi] + 0.15 * (pts[ci] - pts[pi])
+            gp_i = int(parents[pi]) if 0 <= pi < num_j else -1
+            for k in range(i + 1, len(segs)):
+                ck, pk, rk = segs[k]
+                gp_k = int(parents[pk]) if 0 <= pk < num_j else -1
+                # Skip adjacent, sibling-at-same-joint, and grandparent-child capsules
+                if ci in (ck, pk) or pi in (ck, pk) or gp_i == ck or gp_k == ci:
+                    continue
+                p_start_k = pts[pk] + 0.15 * (pts[ck] - pts[pk])
+                dist = _segment_segment_distance(p_start_i, pts[ci], p_start_k, pts[ck])
+                pen = (ri + rk) - dist
+                if pen > 1e-4:
+                    pen_pairs += 1
+                    if pen > max_pen_m:
+                        max_pen_m = pen
+    return float(max_pen_m * 100.0), int(pen_pairs)
 
 
 class MuJoCoPhysicsEvaluator:
@@ -259,6 +366,9 @@ class MuJoCoPhysicsEvaluator:
         qacc_norms: list[float] = []
         qacc_rms_vals: list[float] = []
         com_drifts: list[float] = []
+        mj_self_collision_pen_cm = 0.0
+        mj_self_collision_pairs = 0
+        tracked_frames = 0
 
         try:
             model = mujoco.MjModel.from_xml_string(xml)
@@ -267,7 +377,21 @@ class MuJoCoPhysicsEvaluator:
             if isinstance(model_nbody, int) and model_nbody > 1:
                 body_count = max(body_count, model_nbody - 1)
 
+            floor_geom_id = -1
+            if callable(getattr(mujoco, "mj_name2id", None)) and hasattr(mujoco, "mjtObj"):
+                try:
+                    floor_geom_id = int(mujoco.mj_name2id(model, mujoco.mjtObj.mjOBJ_GEOM, "floor"))
+                except Exception:
+                    floor_geom_id = -1
+
             # Initialize translational velocity from recovered CoM sequence if available
+            dt_clip = 1.0 / max(
+                float(
+                    (skel_obj.frame_rate if skel_obj is not None else None)
+                    or self.config.frame_rate
+                ),
+                1e-6,
+            )
             if (
                 mjcf_xml is None
                 and skel_obj is not None
@@ -275,7 +399,6 @@ class MuJoCoPhysicsEvaluator:
                 and isinstance(getattr(data, "qvel", None), np.ndarray)
                 and len(data.qvel) >= 3
             ):
-                dt_clip = 1.0 / max(float(skel_obj.frame_rate or self.config.frame_rate), 1e-6)
                 data.qvel[:3] = (com_traj[1] - com_traj[0]) / dt_clip
 
             if callable(getattr(mujoco, "mj_forward", None)):
@@ -294,8 +417,54 @@ class MuJoCoPhysicsEvaluator:
                 else init_root
             )
 
-            for _ in range(n_steps):
+            # Multi-frame PD trajectory tracking + live MuJoCo body-to-body self-collision scan
+            kp_root = 45.0
+            kd_root = 8.0
+            n_frames_seq = len(com_traj) if (mjcf_xml is None and len(com_traj) > 0) else 0
+            total_steps = max(n_steps, min(n_frames_seq * 4, 200)) if n_frames_seq > 1 else n_steps
+
+            for step_i in range(total_steps):
+                if (
+                    n_frames_seq > 1
+                    and isinstance(getattr(data, "qpos", None), np.ndarray)
+                    and len(data.qpos) >= 3
+                    and isinstance(getattr(data, "qvel", None), np.ndarray)
+                    and len(data.qvel) >= 3
+                    and isinstance(getattr(data, "qfrc_applied", None), np.ndarray)
+                    and len(data.qfrc_applied) >= 3
+                ):
+                    f_idx = min(n_frames_seq - 1, (step_i * n_frames_seq) // max(total_steps, 1))
+                    tracked_frames = max(tracked_frames, f_idx + 1)
+                    target_pos = com_traj[f_idx]
+                    target_vel = (
+                        com_traj[min(n_frames_seq - 1, f_idx + 1)] - com_traj[f_idx]
+                    ) / dt_clip
+                    pos_err = target_pos - np.asarray(data.qpos[:3], dtype=np.float64)
+                    vel_err = target_vel - np.asarray(data.qvel[:3], dtype=np.float64)
+                    data.qfrc_applied[:3] = kp_root * pos_err + kd_root * vel_err
+
                 mujoco.mj_step(model, data)
+
+                # Inspect real MuJoCo contacts for body-to-body self-collision (excluding floor)
+                ncon = int(getattr(data, "ncon", 0) or 0)
+                contacts_arr = getattr(data, "contact", None)
+                if ncon > 0 and contacts_arr is not None:
+                    for c_i in range(ncon):
+                        c_obj = contacts_arr[c_i]
+                        g1 = int(getattr(c_obj, "geom1", -1))
+                        g2 = int(getattr(c_obj, "geom2", -1))
+                        dist_c = float(getattr(c_obj, "dist", 0.0))
+                        if (
+                            g1 != floor_geom_id
+                            and g2 != floor_geom_id
+                            and g1 != g2
+                            and dist_c < -1e-4
+                        ):
+                            mj_self_collision_pairs += 1
+                            mj_self_collision_pen_cm = max(
+                                mj_self_collision_pen_cm, -dist_c * 100.0
+                            )
+
                 qacc = np.asarray(data.qacc, dtype=np.float64)
                 qpos = np.asarray(data.qpos, dtype=np.float64)
                 if not (np.all(np.isfinite(qacc)) and np.all(np.isfinite(qpos))):
@@ -318,6 +487,11 @@ class MuJoCoPhysicsEvaluator:
                 f"MuJoCo simulation failed: {exc}",
                 agent_fix_hint="Check MJCF XML definition or solver constraints.",
             ) from exc
+
+        # Multi-frame capsule self-collision cross-check across all input skeleton frames
+        seq_self_pen_cm, seq_self_pairs = _detect_multiframe_limb_self_collision(skel_obj)
+        total_self_pen_cm = max(mj_self_collision_pen_cm, seq_self_pen_cm)
+        total_self_pairs = max(mj_self_collision_pairs, seq_self_pairs)
 
         mean_qacc_norm = float(np.mean(qacc_norms)) if qacc_norms else 0.0
         mean_qacc_rms = float(np.mean(qacc_rms_vals)) if qacc_rms_vals else 0.0
@@ -348,6 +522,12 @@ class MuJoCoPhysicsEvaluator:
                 f"MuJoCo dynamic instability: score={mj_score:.3f} < 0.35 "
                 f"(com_drift={max_com_drift:.3f}m, mean_qacc={mean_qacc_norm:.2f})."
             )
+        if total_self_pen_cm > float(self.config.max_penetration_depth_cm):
+            passed = False
+            failure_reasons.append(
+                f"MuJoCo limb self-collision detected: penetration={total_self_pen_cm:.2f}cm "
+                f"> {self.config.max_penetration_depth_cm:.2f}cm ({total_self_pairs} contact pair(s))."
+            )
 
         metrics = dict(base_res.metrics)
         metrics["mujoco_qacc_norm"] = round(final_qacc_norm, 6)
@@ -356,13 +536,21 @@ class MuJoCoPhysicsEvaluator:
         metrics["mujoco_com_drift_m"] = round(max_com_drift, 6)
         metrics["mujoco_stability_score"] = round(mj_score, 6)
         metrics["mujoco_articulated_bodies"] = float(body_count)
+        metrics["mujoco_tracked_frames"] = float(tracked_frames)
+        metrics["mujoco_self_collision_penetration_cm"] = round(total_self_pen_cm, 6)
+        metrics["mujoco_self_collision_pairs"] = float(total_self_pairs)
         metrics["physics_score"] = round(combined_score, 6)
+
+        eff_pen_cm = max(float(base_res.penetration_depth_cm), total_self_pen_cm)
+        eff_pen_pairs = max(int(base_res.penetration_pair_count), total_self_pairs)
 
         return base_res.model_copy(
             update={
                 "backend": "mujoco",
                 "passed": passed,
                 "physics_score": round(combined_score, 6),
+                "penetration_depth_cm": round(eff_pen_cm, 6),
+                "penetration_pair_count": eff_pen_pairs,
                 "failure_reasons": failure_reasons,
                 "metrics": metrics,
             }

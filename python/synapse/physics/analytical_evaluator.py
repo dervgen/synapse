@@ -159,6 +159,33 @@ def _compute_continuous_penetration_cm(
     return round(pen_depth_m * 100.0, 6), pair_count
 
 
+def _segment_mass_weights(joint_names: list[str], num_joints: int) -> np.ndarray:
+    """Anthropometric (Winter/Dempster) segment-mass weights normalized over present joints."""
+    weights = np.ones((num_joints,), dtype=np.float64)
+    for i in range(num_joints):
+        low = joint_names[i].lower() if i < len(joint_names) else ""
+        if any(tok in low for tok in ("pelvis", "hips", "root")):
+            weights[i] = 0.142
+        elif any(tok in low for tok in ("spine", "chest", "torso", "trunk")):
+            weights[i] = 0.120
+        elif any(tok in low for tok in ("head", "neck")):
+            weights[i] = 0.081
+        elif any(tok in low for tok in ("thigh", "hip", "upper_leg")):
+            weights[i] = 0.100
+        elif any(tok in low for tok in ("shin", "calf", "knee", "lower_leg")):
+            weights[i] = 0.0465
+        elif any(tok in low for tok in ("foot", "ankle", "toe")):
+            weights[i] = 0.0145
+        elif any(tok in low for tok in ("shoulder", "upper_arm", "arm")):
+            weights[i] = 0.028
+        elif any(tok in low for tok in ("elbow", "forearm", "wrist", "hand")):
+            weights[i] = 0.016
+        else:
+            weights[i] = 0.025
+    total = float(np.sum(weights))
+    return weights / max(total, 1e-12)
+
+
 class AnalyticalPhysicsEvaluator:
     """Analytical Y-up physics evaluator computing ZMP, CoM, penetration, and skating."""
 
@@ -199,8 +226,9 @@ class AnalyticalPhysicsEvaluator:
         num_t = int(joints.shape[0])
         dt = 1.0 / max(float(skel_obj.frame_rate or self.config.frame_rate), 1e-6)
 
-        # CoM approximated from body-weighted mean across torso/pelvis/limbs (uniform mean fallback)
-        com = np.mean(joints, axis=1)  # [T, 3] in Y-up
+        # Anthropometric segment-mass weighted CoM in Y-up coordinates (PR-M94-05)
+        mass_w = _segment_mass_weights(list(skel_obj.joint_names), int(joints.shape[1]))
+        com = np.tensordot(joints, mass_w, axes=([1], [0]))  # [T, 3] in Y-up
         if num_t >= 3:
             acc = np.zeros_like(com)
             acc[1:-1] = (com[2:] - 2.0 * com[1:-1] + com[:-2]) / (dt * dt)
@@ -226,6 +254,7 @@ class AnalyticalPhysicsEvaluator:
         zmp_margins: list[float] = []
         skating_vels: list[float] = []
 
+        airborne_frames = 0
         for t in range(num_t):
             h_com = max(0.05, float(com[t, 1] - y_floor))
             denom = max(min_denom, g + float(acc[t, 1]))
@@ -236,8 +265,12 @@ class AnalyticalPhysicsEvaluator:
             if foot_idxs:
                 feet_t = joints[t, foot_idxs, :]
                 contact_mask = feet_t[:, 1] <= (y_floor + self.config.foot_contact_height_m)
-                active_feet = feet_t[contact_mask] if np.any(contact_mask) else feet_t
-                # Expand each foot center by +/- support radius into convex polygon corners
+                if not np.any(contact_mask):
+                    # Airborne frame: do NOT project airborne feet as a fake floor support polygon!
+                    airborne_frames += 1
+                    continue
+                active_feet = feet_t[contact_mask]
+                # Expand each grounded foot center by +/- support radius into convex polygon corners
                 r = float(self.config.foot_support_radius_m)
                 hull_pts = []
                 for f_pos in active_feet:
