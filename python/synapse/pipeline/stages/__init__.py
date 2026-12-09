@@ -23,8 +23,12 @@ from synapse.pipeline.stages.inspect import (
 from synapse.pipeline.stages.recon import (
     handle_composable_human_export,
     handle_delight_albedo,
+    handle_domain_recon_bench,
+    handle_domain_recon_run,
+    handle_face_texture_recon,
     handle_inverse_render_loop,
     handle_judge_solver_hybrid,
+    handle_kinematic_distill,
     handle_recon_bench_eval,
     handle_video_to_3d_invert,
 )
@@ -44,20 +48,31 @@ from synapse.pipeline.stages.training import (
     handle_lora_preencode,
     handle_lora_train,
 )
+from synapse.pipeline.stages.workflow import (
+    handle_couture_synth,
+    handle_morph_run,
+    handle_video_to_asset,
+)
 
 __all__ = [
     "handle_anatomical_refine",
     "handle_asset_inspect_3d",
     "handle_composable_human_export",
+    "handle_couture_synth",
     "handle_delight_albedo",
+    "handle_domain_recon_bench",
+    "handle_domain_recon_run",
+    "handle_face_texture_recon",
     "handle_fgpp_validate",
     "handle_inspect_export_rl",
     "handle_inspect_refine",
     "handle_inverse_render_loop",
     "handle_judge_solver_hybrid",
+    "handle_kinematic_distill",
     "handle_lora_package",
     "handle_lora_preencode",
     "handle_lora_train",
+    "handle_morph_run",
     "handle_neural_video_generate",
     "handle_recon_bench_eval",
     "handle_rl_flow_grpo_train",
@@ -69,4 +84,5 @@ __all__ = [
     "handle_style_extract_and_map",
     "handle_surgical_composite",
     "handle_video_to_3d_invert",
+    "handle_video_to_asset",
 ]

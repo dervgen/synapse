@@ -151,7 +151,7 @@ def test_video_to_asset_cli_exit_codes_and_json_contract(
     video_file = tmp_path / "shot.mp4"
     video_file.write_bytes(b"mock-video")
 
-    # ExitCode 0 (OK)
+    # ExitCode 0 (OK — explicit offline partial skip)
     rc0 = main_synapse(
         [
             "video-to-asset",
@@ -162,6 +162,7 @@ def test_video_to_asset_cli_exit_codes_and_json_contract(
             "0.89",
             "--donor-license",
             "CC0-1.0",
+            "--allow-partial-skip",
             "--json",
         ]
     )

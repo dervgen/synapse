@@ -28,6 +28,9 @@ class ClosureType(StrEnum):
     OPTICAL_POLISH = "optical_polish"
     MOCAP_IK = "mocap_ik"
     DELIGHTING = "delighting"
+    COUTURE_SYNTH = "couture_synth"
+    MORPH_RUN = "morph_run"
+    VIDEO_TO_ASSET = "video_to_asset"
 
 
 CLOSURE_TYPE_MAP: dict[str, str] = {
@@ -37,6 +40,9 @@ CLOSURE_TYPE_MAP: dict[str, str] = {
     ClosureType.OPTICAL_POLISH: "style_extract_and_map",
     ClosureType.MOCAP_IK: "kinematic_distill",
     ClosureType.DELIGHTING: "delight_albedo",
+    ClosureType.COUTURE_SYNTH: "couture_synth",
+    ClosureType.MORPH_RUN: "morph_run",
+    ClosureType.VIDEO_TO_ASSET: "video_to_asset",
 }
 """Mapping from RFC 0039 ``closure_type`` to synapse stage names."""
 
