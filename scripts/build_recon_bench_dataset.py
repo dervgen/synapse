@@ -16,6 +16,7 @@ import argparse
 import hashlib
 import json
 import os
+import shutil
 import struct
 import subprocess
 import sys
@@ -44,7 +45,7 @@ from synapse.bench.whitebox_rig import (
     generate_recon_bench_procedural_mesh,
     render_whitebox_views_software,
 )
-from synapse.errors import AssetNotFoundError, BackendUnavailableError
+from synapse.errors import AssetNotFoundError, BackendUnavailableError, ContractValidationError
 from synapse.metrics.image_quality import ssim
 from synapse.metrics.recon_fidelity import ShadingMode, compute_geometry_simhash64
 from synapse.render_core.mesh import load_obj
@@ -200,6 +201,212 @@ def _save_views(views: list[RenderedWhiteboxView], out_dir: Path) -> list[str]:
     return saved
 
 
+def _encode_frames_to_mp4_opencv(
+    frames_rgb: list[np.ndarray],
+    out_path: Path,
+    *,
+    width: int,
+    height: int,
+    fps: float,
+) -> str | None:
+    """Encode RGB uint8 frames to an MP4 container via OpenCV ``VideoWriter``."""
+    try:
+        import cv2
+    except ImportError:
+        return None
+
+    fourcc_fn = getattr(cv2, "VideoWriter_fourcc", None)
+    writer_cls = getattr(cv2, "VideoWriter", None)
+    if fourcc_fn is None or writer_cls is None:
+        return None
+
+    for codec in ("mp4v", "avc1"):
+        if out_path.exists():
+            out_path.unlink()
+        fourcc = fourcc_fn(*codec)
+        writer = writer_cls(str(out_path), fourcc, float(fps), (int(width), int(height)))
+        if not writer.isOpened():
+            writer.release()
+            continue
+        try:
+            for frame in frames_rgb:
+                bgr = np.ascontiguousarray(frame[..., ::-1], dtype=np.uint8)
+                writer.write(bgr)
+        finally:
+            writer.release()
+        if out_path.is_file() and out_path.stat().st_size > 0:
+            return f"opencv_{codec}"
+    return None
+
+
+def _encode_frames_to_mp4_ffmpeg(
+    frames_rgb: list[np.ndarray],
+    out_path: Path,
+    *,
+    width: int,
+    height: int,
+    fps: float,
+) -> str | None:
+    """Encode RGB uint8 frames to an MP4 container via ``ffmpeg`` subprocess."""
+    ffmpeg_bin = shutil.which("ffmpeg")
+    if not ffmpeg_bin:
+        return None
+
+    raw_bytes = b"".join(np.ascontiguousarray(f, dtype=np.uint8).tobytes() for f in frames_rgb)
+    for vcodec in ("libx264", "mpeg4"):
+        if out_path.exists():
+            out_path.unlink()
+        cmd = [
+            ffmpeg_bin,
+            "-y",
+            "-loglevel",
+            "error",
+            "-f",
+            "rawvideo",
+            "-vcodec",
+            "rawvideo",
+            "-pix_fmt",
+            "rgb24",
+            "-s",
+            f"{int(width)}x{int(height)}",
+            "-r",
+            f"{float(fps):.3f}",
+            "-i",
+            "pipe:0",
+            "-c:v",
+            vcodec,
+            "-pix_fmt",
+            "yuv420p",
+            "-movflags",
+            "+faststart",
+            str(out_path),
+        ]
+        proc = subprocess.run(cmd, input=raw_bytes, check=False, capture_output=True)
+        if proc.returncode == 0 and out_path.is_file() and out_path.stat().st_size > 0:
+            return f"ffmpeg_{vcodec}"
+    return None
+
+
+def render_orbit_video(
+    mesh: tuple[np.ndarray, np.ndarray],
+    asset_id: str,
+    out_video_path: Path,
+    *,
+    num_frames: int = 60,
+    width: int = 256,
+    height: int = 256,
+    fps: float = 24.0,
+    shading_mode: ShadingMode = "clay_matte",
+    require_mp4: bool = False,
+) -> dict[str, Any]:
+    """Render a deterministic turntable orbit video using ``rig_orbit_60f`` and compute SHA-256.
+
+    Encodes to ``.mp4`` via OpenCV ``VideoWriter`` or ``ffmpeg`` when available. In stripped
+    environments with no MP4 encoder, falls back to a deterministic compressed ``.npz`` frame
+    sequence unless ``require_mp4=True`` (which fails closed with ``BackendUnavailableError``).
+    """
+    if num_frames < 1:
+        raise ContractValidationError(
+            f"num_frames must be >= 1 for orbit video of '{asset_id}', got {num_frames}."
+        )
+    if width < 8 or height < 8:
+        raise ContractValidationError(
+            f"Orbit video resolution must be >= 8x8 for '{asset_id}', got {width}x{height}."
+        )
+    if fps <= 0.0:
+        raise ContractValidationError(f"Orbit video fps must be > 0 for '{asset_id}', got {fps}.")
+
+    verts, faces = mesh
+    v_arr = np.asarray(verts, dtype=np.float32)
+    f_arr = np.asarray(faces, dtype=np.int32)
+    vmin = np.min(v_arr, axis=0)
+    vmax = np.max(v_arr, axis=0)
+    center = (
+        float(0.5 * (vmin[0] + vmax[0])),
+        float(0.5 * (vmin[1] + vmax[1])),
+        float(0.5 * (vmin[2] + vmax[2])),
+    )
+    bsphere = float(np.max(np.linalg.norm(v_arr - np.asarray(center, dtype=np.float32), axis=1)))
+
+    full_rig = build_camera_rig(
+        "rig_orbit_60f",
+        bbox_center=center,
+        bsphere_radius=bsphere,
+        width=width,
+        height=height,
+    )
+    total_rig_views = len(full_rig.views)
+    if num_frames == total_rig_views:
+        orbit_rig = full_rig
+    else:
+        if num_frames == 1:
+            indices = [0]
+        elif num_frames < total_rig_views:
+            indices = [
+                round(i * (total_rig_views - 1) / (num_frames - 1)) for i in range(num_frames)
+            ]
+        else:
+            indices = [i % total_rig_views for i in range(num_frames)]
+        orbit_rig = CameraRigSpec(
+            preset=full_rig.preset,
+            width=full_rig.width,
+            height=full_rig.height,
+            fov_deg=full_rig.fov_deg,
+            fx=full_rig.fx,
+            fy=full_rig.fy,
+            cx=full_rig.cx,
+            cy=full_rig.cy,
+            radius=full_rig.radius,
+            target=full_rig.target,
+            convention=full_rig.convention,
+            views=tuple(full_rig.views[idx] for idx in indices),
+        )
+
+    views = render_whitebox_views_software(v_arr, f_arr, orbit_rig, shading_mode=shading_mode)
+    frames_rgb = [np.ascontiguousarray(vw.rgba[..., :3], dtype=np.uint8) for vw in views]
+
+    out_video_path.parent.mkdir(parents=True, exist_ok=True)
+    encoder = _encode_frames_to_mp4_opencv(
+        frames_rgb, out_video_path, width=width, height=height, fps=fps
+    )
+    if encoder is None:
+        encoder = _encode_frames_to_mp4_ffmpeg(
+            frames_rgb, out_video_path, width=width, height=height, fps=fps
+        )
+
+    actual_path = out_video_path
+    if encoder is None:
+        if require_mp4:
+            raise BackendUnavailableError(
+                f"Cannot encode MP4 orbit video for '{asset_id}': neither OpenCV VideoWriter "
+                "nor ffmpeg is available.",
+                agent_fix_hint="Install opencv-python-headless or ffmpeg, or omit --require-mp4.",
+            )
+        actual_path = out_video_path.with_suffix(".npz")
+        np.savez_compressed(
+            actual_path,
+            frames=np.stack(frames_rgb, axis=0),
+            fps=np.float32(fps),
+            width=np.int32(width),
+            height=np.int32(height),
+        )
+        encoder = "npz_sequence"
+
+    sha256 = _sha256_file(actual_path)
+    return {
+        "asset_id": asset_id,
+        "video_path": str(actual_path),
+        "orbit_video_sha256": sha256,
+        "num_frames": len(frames_rgb),
+        "width": int(width),
+        "height": int(height),
+        "fps": float(fps),
+        "size_bytes": int(actual_path.stat().st_size),
+        "encoder": encoder,
+        "shading_mode": shading_mode,
+    }
+
+
 def build_dataset_for_manifest(
     manifest: ReconBenchManifest,
     output_dir: Path,
@@ -210,9 +417,13 @@ def build_dataset_for_manifest(
     resolution: int = 128,
     allow_software_fast: bool = False,
     emit_replay_pack: bool = False,
+    emit_orbit_video: bool = True,
+    orbit_frames: int | None = None,
+    orbit_fps: float = 24.0,
+    require_mp4: bool = False,
     fulgur_bin: str | None = None,
 ) -> dict[str, Any]:
-    """Render deterministic whitebox multi-view inputs, isolated novel eval views, and optional replay."""
+    """Render deterministic whitebox multi-view inputs, orbit videos, isolated eval views, and optional replay."""
     output_dir.mkdir(parents=True, exist_ok=True)
     assets = manifest.select_assets(suite_mode)
     if not assets:
@@ -228,9 +439,14 @@ def build_dataset_for_manifest(
             agent_fix_hint="Build //tools:asset-viewer in fulgur or pass --allow-software-fast for CPU CI.",
         )
 
+    effective_orbit_frames = (
+        orbit_frames if orbit_frames is not None else (16 if suite_mode == "fast" else 60)
+    )
+
     updated_assets: list[ReconBenchAsset] = []
     parity_reports: dict[str, Any] = {}
     replay_index: dict[str, Any] = {}
+    orbit_videos: dict[str, Any] = {}
 
     for asset in assets:
         verts, faces = _load_or_generate_asset_mesh(asset, output_dir)
@@ -343,6 +559,26 @@ def build_dataset_for_manifest(
                 "face_count": len(faces),
             }
 
+        orbit_rel = asset.orbit_video_relpath or f"videos/{asset.asset_id}_orbit_60f.mp4"
+        orbit_sha = asset.orbit_video_sha256
+        if emit_orbit_video:
+            orbit_info = render_orbit_video(
+                (verts, faces),
+                asset.asset_id,
+                output_dir / orbit_rel,
+                num_frames=effective_orbit_frames,
+                width=resolution,
+                height=resolution,
+                fps=orbit_fps,
+                shading_mode=shading_mode,
+                require_mp4=require_mp4,
+            )
+            orbit_rel = str(Path(orbit_info["video_path"]).relative_to(output_dir)).replace(
+                "\\", "/"
+            )
+            orbit_sha = str(orbit_info["orbit_video_sha256"])
+            orbit_videos[asset.asset_id] = orbit_info
+
         simhash = asset.simhash64 or compute_geometry_simhash64(verts, faces)
         d = asset.to_dict()
         d["gt_mesh_relpath"] = gt_rel
@@ -350,6 +586,8 @@ def build_dataset_for_manifest(
         d["views_dir_relpath"] = views_rel
         d["eval_views_dir_relpath"] = eval_views_rel
         d["camera_rig_relpath"] = rig_rel
+        d["orbit_video_relpath"] = orbit_rel
+        d["orbit_video_sha256"] = orbit_sha
         d["replay_mesh_relpath"] = replay_rel
         d["simhash64"] = simhash
         updated_assets.append(ReconBenchAsset.from_dict(d))
@@ -381,6 +619,8 @@ def build_dataset_for_manifest(
         "manifest_path": str(output_dir / "manifest_v1.json"),
         "parity_reports": parity_reports,
         "replay_count": len(replay_index),
+        "orbit_video_count": len(orbit_videos),
+        "orbit_videos": orbit_videos,
     }
 
 
@@ -406,6 +646,24 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--resolution", type=int, default=256)
     parser.add_argument("--allow-software-fast", action="store_true")
     parser.add_argument("--emit-replay-pack", action="store_true")
+    parser.add_argument(
+        "--emit-orbit-video",
+        action=argparse.BooleanOptionalAction,
+        default=True,
+        help="Render turntable orbit videos (default: True).",
+    )
+    parser.add_argument(
+        "--orbit-frames",
+        type=int,
+        default=None,
+        help="Number of frames per orbit video (default: 16 in fast mode, 60 otherwise).",
+    )
+    parser.add_argument("--orbit-fps", type=float, default=24.0)
+    parser.add_argument(
+        "--require-mp4",
+        action="store_true",
+        help="Fail closed (ExitCode 30) if neither OpenCV VideoWriter nor ffmpeg can write MP4.",
+    )
     parser.add_argument("--fulgur-bin", type=str, default=None)
     parser.add_argument("--json", action="store_true")
     args = parser.parse_args(argv)
@@ -420,6 +678,10 @@ def main(argv: list[str] | None = None) -> int:
         resolution=args.resolution,
         allow_software_fast=args.allow_software_fast,
         emit_replay_pack=args.emit_replay_pack,
+        emit_orbit_video=args.emit_orbit_video,
+        orbit_frames=args.orbit_frames,
+        orbit_fps=args.orbit_fps,
+        require_mp4=args.require_mp4,
         fulgur_bin=args.fulgur_bin,
     )
     if args.json:

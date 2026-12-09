@@ -18,7 +18,12 @@
         "min_expected_genus": 1,
         "has_precious_metal": true,
         "has_gemstones": false
-      }
+      },
+      "drive_root": "gdrive:dervgen/data/benchmarks/domain_recon_v1/jewelry",
+      "gt_asset_relpath": "jewelry/gt/J01_gold_bangle_60mm.obj",
+      "views_dir_relpath": "jewelry/views/J01_gold_bangle_60mm",
+      "asset_sha256": "27cf02587cad7e1b0f0e643dbe77866cf4dd2b3150c0277f1afd73e2e919a5ff",
+      "commercial_allowed": true
     },
     {
       "schema": "dervgen.asset_recon_spec.v1",
@@ -34,7 +39,12 @@
         "min_expected_genus": 1,
         "has_precious_metal": true,
         "has_gemstones": true
-      }
+      },
+      "drive_root": "gdrive:dervgen/data/benchmarks/domain_recon_v1/jewelry",
+      "gt_asset_relpath": "jewelry/gt/J02_diamond_solitaire_ring.obj",
+      "views_dir_relpath": "jewelry/views/J02_diamond_solitaire_ring",
+      "asset_sha256": "d271829f1d8c90b9df3f14f2347167661c9d1b396c2930c7270156476916d8f8",
+      "commercial_allowed": true
     },
     {
       "schema": "dervgen.asset_recon_spec.v1",
@@ -50,7 +60,12 @@
         "min_expected_genus": 1,
         "has_precious_metal": true,
         "has_gemstones": true
-      }
+      },
+      "drive_root": "gdrive:dervgen/data/benchmarks/domain_recon_v1/jewelry",
+      "gt_asset_relpath": "jewelry/gt/J03_velvet_diamond_choker.obj",
+      "views_dir_relpath": "jewelry/views/J03_velvet_diamond_choker",
+      "asset_sha256": "2227b36621a2d594863da34597f456d65a9638a31c28ffdbde10be0caf426399",
+      "commercial_allowed": true
     },
     {
       "schema": "dervgen.asset_recon_spec.v1",
@@ -66,7 +81,12 @@
         "min_expected_genus": 1,
         "has_precious_metal": true,
         "has_gemstones": true
-      }
+      },
+      "drive_root": "gdrive:dervgen/data/benchmarks/domain_recon_v1/jewelry",
+      "gt_asset_relpath": "jewelry/gt/J04_chandelier_earring_pair.obj",
+      "views_dir_relpath": "jewelry/views/J04_chandelier_earring_pair",
+      "asset_sha256": "f45b08f0dd251fe0931c97970d58dc15c8cdf42a4706683acaa940988177ae6d",
+      "commercial_allowed": true
     },
     {
       "schema": "dervgen.asset_recon_spec.v1",
@@ -82,7 +102,12 @@
         "min_expected_genus": 1,
         "has_precious_metal": true,
         "has_gemstones": true
-      }
+      },
+      "drive_root": "gdrive:dervgen/data/benchmarks/domain_recon_v1/jewelry",
+      "gt_asset_relpath": "jewelry/gt/J05_diamond_anklet_82mm.obj",
+      "views_dir_relpath": "jewelry/views/J05_diamond_anklet_82mm",
+      "asset_sha256": "ab06ed16bb005cd9bed177959ca284faae4a006e5e34aa6cbe50cfdd851da958",
+      "commercial_allowed": true
     },
     {
       "schema": "dervgen.asset_recon_spec.v1",
@@ -98,7 +123,12 @@
         "min_expected_genus": 1,
         "has_precious_metal": true,
         "has_gemstones": false
-      }
+      },
+      "drive_root": "gdrive:dervgen/data/benchmarks/domain_recon_v1/jewelry",
+      "gt_asset_relpath": "jewelry/gt/J06_south_sea_pearl_necklace.obj",
+      "views_dir_relpath": "jewelry/views/J06_south_sea_pearl_necklace",
+      "asset_sha256": "28c627bc3002465485a35f908daa97ff777b4ceb35e5662400a07e509837525b",
+      "commercial_allowed": true
     },
     {
       "schema": "dervgen.asset_recon_spec.v1",
@@ -114,7 +144,12 @@
         "min_expected_genus": 1,
         "has_precious_metal": true,
         "has_gemstones": false
-      }
+      },
+      "drive_root": "gdrive:dervgen/data/benchmarks/domain_recon_v1/jewelry",
+      "gt_asset_relpath": "jewelry/gt/J07_platinum_hoop_earring.obj",
+      "views_dir_relpath": "jewelry/views/J07_platinum_hoop_earring",
+      "asset_sha256": "1bc46bc7fe6a8dc77c960614eb291aedb9000ca521538b6fa6bb2081b3c50335",
+      "commercial_allowed": true
     },
     {
       "schema": "dervgen.asset_recon_spec.v1",
@@ -130,7 +165,13 @@
         "min_expected_genus": 1,
         "has_precious_metal": true,
         "has_gemstones": true
-      }
+      },
+      "drive_root": "gdrive:dervgen/data/benchmarks/domain_recon_v1/jewelry",
+      "gt_asset_relpath": "jewelry/gt/J08_emerald_tennis_bracelet.obj",
+      "views_dir_relpath": "jewelry/views/J08_emerald_tennis_bracelet",
+      "asset_sha256": "f15b791a335f87773547eb95a7108ad993442d7f24198558b5d118a74d30d33a",
+      "commercial_allowed": true
     }
-  ]
+  ],
+  "drive_root": "gdrive:dervgen/data/benchmarks/domain_recon_v1/jewelry"
 }

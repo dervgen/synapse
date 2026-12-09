@@ -13,7 +13,15 @@
       "topology_policy": "curve_bundle",
       "wearable_slot": "hair_scalp",
       "spdx_license": "CC0-1.0",
-      "domain_params": { "min_guide_strands": 24, "strand_length_m": 0.11 }
+      "domain_params": {
+        "min_guide_strands": 24,
+        "strand_length_m": 0.11
+      },
+      "drive_root": "gdrive:dervgen/data/benchmarks/domain_recon_v1/hair_groom",
+      "gt_asset_relpath": "hair_groom/gt/H01_short_bob_strands.obj",
+      "views_dir_relpath": "hair_groom/views/H01_short_bob_strands",
+      "asset_sha256": "27de64a1ffa05005c7fb0966bc91942d3fdc94203fd5129b2f9b134b9a10bd40",
+      "commercial_allowed": true
     },
     {
       "schema": "dervgen.asset_recon_spec.v1",
@@ -24,7 +32,15 @@
       "topology_policy": "curve_bundle",
       "wearable_slot": "hair_scalp",
       "spdx_license": "CC0-1.0",
-      "domain_params": { "min_guide_strands": 32, "strand_length_m": 0.24 }
+      "domain_params": {
+        "min_guide_strands": 32,
+        "strand_length_m": 0.24
+      },
+      "drive_root": "gdrive:dervgen/data/benchmarks/domain_recon_v1/hair_groom",
+      "gt_asset_relpath": "hair_groom/gt/H02_long_straight_strands.obj",
+      "views_dir_relpath": "hair_groom/views/H02_long_straight_strands",
+      "asset_sha256": "82054afb53882d9ade9037b74fe11ae0d3275fa3c819a13f35230be29f453fb8",
+      "commercial_allowed": true
     },
     {
       "schema": "dervgen.asset_recon_spec.v1",
@@ -35,7 +51,16 @@
       "topology_policy": "curve_bundle",
       "wearable_slot": "hair_scalp",
       "spdx_license": "MIT",
-      "domain_params": { "min_guide_strands": 32, "strand_length_m": 0.18, "card_width_m": 0.008 }
+      "domain_params": {
+        "min_guide_strands": 32,
+        "strand_length_m": 0.18,
+        "card_width_m": 0.008
+      },
+      "drive_root": "gdrive:dervgen/data/benchmarks/domain_recon_v1/hair_groom",
+      "gt_asset_relpath": "hair_groom/gt/H03_wavy_layers_cards.obj",
+      "views_dir_relpath": "hair_groom/views/H03_wavy_layers_cards",
+      "asset_sha256": "78675055d98d10e867018bd8dadd729d7eb72ff3a5d4847b8332d92331b5fa98",
+      "commercial_allowed": true
     },
     {
       "schema": "dervgen.asset_recon_spec.v1",
@@ -46,7 +71,15 @@
       "topology_policy": "curve_bundle",
       "wearable_slot": "hair_scalp",
       "spdx_license": "Apache-2.0",
-      "domain_params": { "min_guide_strands": 28, "strand_length_m": 0.20 }
+      "domain_params": {
+        "min_guide_strands": 28,
+        "strand_length_m": 0.2
+      },
+      "drive_root": "gdrive:dervgen/data/benchmarks/domain_recon_v1/hair_groom",
+      "gt_asset_relpath": "hair_groom/gt/H04_high_ponytail_strands.obj",
+      "views_dir_relpath": "hair_groom/views/H04_high_ponytail_strands",
+      "asset_sha256": "eaed11978c76a08ac8745c24d528f420c792706c0478aa249e2111634ca3a764",
+      "commercial_allowed": true
     },
     {
       "schema": "dervgen.asset_recon_spec.v1",
@@ -57,7 +90,15 @@
       "topology_policy": "curve_bundle",
       "wearable_slot": "hair_scalp",
       "spdx_license": "CC0-1.0",
-      "domain_params": { "min_guide_strands": 36, "strand_length_m": 0.13 }
+      "domain_params": {
+        "min_guide_strands": 36,
+        "strand_length_m": 0.13
+      },
+      "drive_root": "gdrive:dervgen/data/benchmarks/domain_recon_v1/hair_groom",
+      "gt_asset_relpath": "hair_groom/gt/H05_braided_updo_strands.obj",
+      "views_dir_relpath": "hair_groom/views/H05_braided_updo_strands",
+      "asset_sha256": "174e4c892fe246a38ea6d05bde36377153a8f24172c2395d2a33699a68f73edb",
+      "commercial_allowed": true
     },
     {
       "schema": "dervgen.asset_recon_spec.v1",
@@ -68,7 +109,16 @@
       "topology_policy": "curve_bundle",
       "wearable_slot": "hair_scalp",
       "spdx_license": "CC-BY-4.0",
-      "domain_params": { "min_guide_strands": 36, "strand_length_m": 0.09, "card_width_m": 0.006 }
+      "domain_params": {
+        "min_guide_strands": 36,
+        "strand_length_m": 0.09,
+        "card_width_m": 0.006
+      },
+      "drive_root": "gdrive:dervgen/data/benchmarks/domain_recon_v1/hair_groom",
+      "gt_asset_relpath": "hair_groom/gt/H06_curly_afro_cards.obj",
+      "views_dir_relpath": "hair_groom/views/H06_curly_afro_cards",
+      "asset_sha256": "8beea588afe4bf3276d41ba1de536423613265eb1a5d4587b6edea2afa448bd3",
+      "commercial_allowed": true
     },
     {
       "schema": "dervgen.asset_recon_spec.v1",
@@ -79,7 +129,16 @@
       "topology_policy": "curve_bundle",
       "wearable_slot": "hair_scalp",
       "spdx_license": "CC0-1.0",
-      "domain_params": { "min_guide_strands": 28, "strand_length_m": 0.16, "hat_suppression": true }
+      "domain_params": {
+        "min_guide_strands": 28,
+        "strand_length_m": 0.16,
+        "hat_suppression": true
+      },
+      "drive_root": "gdrive:dervgen/data/benchmarks/domain_recon_v1/hair_groom",
+      "gt_asset_relpath": "hair_groom/gt/H07_hat_suppressed_waves.obj",
+      "views_dir_relpath": "hair_groom/views/H07_hat_suppressed_waves",
+      "asset_sha256": "bbb4f32d120d78a1ba819762553c7fe282778537601f102f54803b5aa4947696",
+      "commercial_allowed": true
     },
     {
       "schema": "dervgen.asset_recon_spec.v1",
@@ -93,8 +152,18 @@
       "domain_params": {
         "min_guide_strands": 32,
         "strand_length_m": 0.22,
-        "openpbr_hair": { "melanin": 0.12, "melanin_redness": 0.08, "ior": 1.55 }
-      }
+        "openpbr_hair": {
+          "melanin": 0.12,
+          "melanin_redness": 0.08,
+          "ior": 1.55
+        }
+      },
+      "drive_root": "gdrive:dervgen/data/benchmarks/domain_recon_v1/hair_groom",
+      "gt_asset_relpath": "hair_groom/gt/H08_platinum_blonde_strands.obj",
+      "views_dir_relpath": "hair_groom/views/H08_platinum_blonde_strands",
+      "asset_sha256": "5b4dca197d1220994c35f6aaa254b740e71fb9f51e30690c93612b80a1862545",
+      "commercial_allowed": true
     }
-  ]
+  ],
+  "drive_root": "gdrive:dervgen/data/benchmarks/domain_recon_v1/hair_groom"
 }
