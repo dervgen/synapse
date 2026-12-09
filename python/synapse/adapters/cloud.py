@@ -114,17 +114,45 @@ def _frame_to_srgb_u8(radiance: np.ndarray) -> np.ndarray:
     return np.asarray(np.clip(np.round(srgb_clipped * 255.0), 0, 255).astype(np.uint8))
 
 
-def _encode_png_bytes(image_u8: np.ndarray) -> bytes:
-    """Encode an ``[H, W, 3]`` uint8 image to PNG bytes.
+def _encode_png_stdlib(image_u8: np.ndarray) -> bytes:
+    """RFC-2083 pure-stdlib RGB PNG encoder (zero Pillow/cv2 dependency)."""
+    import struct
+    import zlib
 
-    Uses PIL/Pillow if available, otherwise falls back to a raw
-    array representation with a PNG-like header for testing.
+    arr = np.ascontiguousarray(image_u8, dtype=np.uint8)
+    if arr.ndim == 2:
+        arr = np.repeat(arr[..., None], 3, axis=-1)
+    if arr.ndim != 3 or arr.shape[2] < 3:
+        raise ValueError(f"Expected [H, W, 3] uint8 image for PNG encoding, got shape {arr.shape}")
+    rgb = np.ascontiguousarray(arr[..., :3], dtype=np.uint8)
+    h, w = int(rgb.shape[0]), int(rgb.shape[1])
+
+    def _chunk(chunk_type: bytes, data: bytes) -> bytes:
+        body = chunk_type + data
+        return (
+            struct.pack(">I", len(data)) + body + struct.pack(">I", zlib.crc32(body) & 0xFFFFFFFF)
+        )
+
+    ihdr = struct.pack(">IIBBBBB", w, h, 8, 2, 0, 0, 0)
+    # Prepend filter byte 0x00 to every scanline.
+    raw_rows = b"".join(b"\x00" + rgb[row].tobytes() for row in range(h))
+    idat = zlib.compress(raw_rows, level=6)
+    return (
+        b"\x89PNG\r\n\x1a\n" + _chunk(b"IHDR", ihdr) + _chunk(b"IDAT", idat) + _chunk(b"IEND", b"")
+    )
+
+
+def _encode_png_bytes(image_u8: np.ndarray) -> bytes:
+    """Encode an ``[H, W, 3]`` uint8 image to valid RFC-2083 PNG bytes.
+
+    Uses PIL/Pillow when available, otherwise falls back to the pure-stdlib
+    RFC-2083 PNG encoder (never emits non-standard raw byte headers).
 
     Args:
         image_u8: ``[H, W, 3]`` uint8 sRGB image.
 
     Returns:
-        PNG-encoded bytes.
+        Valid PNG-encoded bytes starting with ``\\x89PNG\\r\\n\\x1a\\n``.
     """
     try:
         from PIL import Image
@@ -134,17 +162,7 @@ def _encode_png_bytes(image_u8: np.ndarray) -> bytes:
         img.save(buf, format="PNG")
         return buf.getvalue()
     except ImportError:
-        # Fallback: store raw array with a simple header so tests
-        # can verify non-empty bytes without requiring Pillow.
-        buf = io.BytesIO()
-        # Write a recognisable marker + shape + raw data
-        header = b"SYNAPSE_RAW_IMG"
-        h, w = image_u8.shape[:2]
-        buf.write(header)
-        buf.write(h.to_bytes(4, "little"))
-        buf.write(w.to_bytes(4, "little"))
-        buf.write(image_u8.tobytes())
-        return buf.getvalue()
+        return _encode_png_stdlib(image_u8)
 
 
 def _fit_camera_motion(
@@ -908,11 +926,17 @@ class GoogleGenAITransport(CloudApiTransport):
         *,
         api_key: str = "",
         model: str = "veo-2.0-generate-001",
+        poll_interval_seconds: float = 2.0,
+        max_poll_attempts: int = 60,
+        mp4_decoder: Any | None = None,
     ) -> None:
         self._api_key = (
             api_key or os.environ.get("GEMINI_API_KEY", "") or os.environ.get("GOOGLE_API_KEY", "")
         )
         self._model = model
+        self._poll_interval_seconds = max(0.0, float(poll_interval_seconds))
+        self._max_poll_attempts = max(1, int(max_poll_attempts))
+        self._mp4_decoder = mp4_decoder
 
     @property
     def provider_name(self) -> str:
@@ -920,6 +944,37 @@ class GoogleGenAITransport(CloudApiTransport):
 
     def is_available(self) -> bool:
         return bool(self._api_key)
+
+    def _decode_mp4_bytes(self, video_bytes: bytes) -> np.ndarray:
+        """Decode downloaded MP4 video bytes into ``[T, H, W, 3]`` uint8 RGB frames."""
+        if callable(self._mp4_decoder):
+            return np.asarray(self._mp4_decoder(video_bytes), dtype=np.uint8)
+        import tempfile
+
+        try:
+            import cv2
+
+            with tempfile.NamedTemporaryFile(suffix=".mp4", delete=True) as tmp:
+                tmp.write(video_bytes)
+                tmp.flush()
+                cap = cv2.VideoCapture(tmp.name)
+                frames_list: list[np.ndarray] = []
+                try:
+                    while True:
+                        ok, bgr = cap.read()
+                        if not ok:
+                            break
+                        frames_list.append(cv2.cvtColor(bgr, cv2.COLOR_BGR2RGB))
+                finally:
+                    cap.release()
+            if frames_list:
+                return np.stack(frames_list, axis=0).astype(np.uint8)
+        except ImportError:
+            pass
+        raise BackendUnavailableError(
+            "Cannot decode MP4 video bytes from google-genai (opencv-python-headless not installed).",
+            agent_fix_hint="Install opencv-python-headless (`synapse[image]`) or provide mp4_decoder.",
+        )
 
     def submit_segment(
         self,
@@ -932,6 +987,7 @@ class GoogleGenAITransport(CloudApiTransport):
                 agent_fix_hint="Export GEMINI_API_KEY or route through Wan+VACE fallback.",
             )
         import importlib
+        import time
 
         try:
             genai = importlib.import_module("google.genai")
@@ -941,6 +997,13 @@ class GoogleGenAITransport(CloudApiTransport):
                 agent_fix_hint="Install google-genai>=1.0.0 or use Wan+VACE fallback.",
             ) from exc
 
+        genai_types = getattr(genai, "types", None)
+        if genai_types is None:
+            try:
+                genai_types = importlib.import_module("google.genai.types")
+            except ImportError:
+                genai_types = None
+
         client = genai.Client(api_key=self._api_key)
         prompt = (
             config.extra.get("text_prompt", "")
@@ -948,11 +1011,37 @@ class GoogleGenAITransport(CloudApiTransport):
             or segment.text_prompt
             or "Cinematic character staging shot"
         )
+
+        # Build first/last anchor image payloads when non-empty PNG bytes exist
+        gen_kwargs: dict[str, Any] = {"model": self._model, "prompt": prompt}
+        if segment.first_anchor_png:
+            if genai_types is not None and hasattr(genai_types, "Image"):
+                gen_kwargs["image"] = genai_types.Image(
+                    image_bytes=segment.first_anchor_png, mime_type="image/png"
+                )
+            else:
+                gen_kwargs["image"] = {
+                    "image_bytes": segment.first_anchor_png,
+                    "mime_type": "image/png",
+                }
+        cfg_dict: dict[str, Any] = {"number_of_videos": 1}
+        if segment.last_anchor_png:
+            if genai_types is not None and hasattr(genai_types, "Image"):
+                cfg_dict["last_frame"] = genai_types.Image(
+                    image_bytes=segment.last_anchor_png, mime_type="image/png"
+                )
+            else:
+                cfg_dict["last_frame"] = {
+                    "image_bytes": segment.last_anchor_png,
+                    "mime_type": "image/png",
+                }
+        if genai_types is not None and hasattr(genai_types, "GenerateVideosConfig"):
+            gen_kwargs["config"] = genai_types.GenerateVideosConfig(**cfg_dict)
+        else:
+            gen_kwargs["config"] = cfg_dict
+
         try:
-            op = client.models.generate_videos(
-                model=self._model,
-                prompt=prompt,
-            )
+            op = client.models.generate_videos(**gen_kwargs)
         except Exception as exc:
             msg = str(exc).lower()
             if any(tok in msg for tok in ("safety", "policy", "blocked", "rai", "prohibited")):
@@ -965,9 +1054,54 @@ class GoogleGenAITransport(CloudApiTransport):
                 agent_fix_hint="Retry request or fall back to Wan+VACE.",
             ) from exc
 
+        # Async GenerateVideosOperation polling loop
+        attempts = 0
+        while getattr(op, "done", True) is False:
+            attempts += 1
+            if attempts > self._max_poll_attempts:
+                raise BackendUnavailableError(
+                    f"google-genai GenerateVideosOperation timed out after {self._max_poll_attempts} polls.",
+                    agent_fix_hint="Increase max_poll_attempts or fall back to Wan+VACE.",
+                )
+            if self._poll_interval_seconds > 0.0:
+                time.sleep(self._poll_interval_seconds)
+            op = client.operations.get(op)
+
+        op_error = getattr(op, "error", None)
+        if op_error:
+            err_msg = str(op_error).lower()
+            if any(tok in err_msg for tok in ("safety", "policy", "blocked", "rai", "prohibited")):
+                raise CommercialPolicyRefusalError(
+                    f"Commercial google-genai safety refusal: {op_error}",
+                    provider=self.provider_name,
+                )
+            raise BackendUnavailableError(
+                f"google-genai GenerateVideosOperation failed: {op_error}",
+                agent_fix_hint="Retry request or fall back to Wan+VACE.",
+            )
+
+        # Direct frames fast-path (simple test doubles)
         frames = getattr(op, "frames", None)
         if frames is not None:
             return np.asarray(frames, dtype=np.uint8)
+
+        # Standard google-genai GenerateVideosOperation response -> download MP4
+        response = getattr(op, "response", None) or getattr(op, "result", None)
+        gen_videos = getattr(response, "generated_videos", None) if response is not None else None
+        if gen_videos:
+            video_obj = getattr(gen_videos[0], "video", None)
+            if video_obj is not None:
+                raw_bytes = getattr(video_obj, "video_bytes", None)
+                if not raw_bytes and hasattr(client, "files") and hasattr(client.files, "download"):
+                    downloaded = client.files.download(file=video_obj)
+                    raw_bytes = (
+                        downloaded
+                        if isinstance(downloaded, (bytes, bytearray))
+                        else getattr(video_obj, "video_bytes", None)
+                    )
+                if isinstance(raw_bytes, (bytes, bytearray)) and len(raw_bytes) > 0:
+                    return self._decode_mp4_bytes(bytes(raw_bytes))
+
         raise CommercialPolicyRefusalError(
             "Commercial google-genai returned empty video payload.",
             provider=self.provider_name,
