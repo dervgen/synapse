@@ -1,10 +1,10 @@
 ---
 type: Architecture
 title: "Synapse 整体目标审查、系统架构与跨文档对齐总纲 (Architecture & System Design SSOT)"
-description: "synapse (Layer 2.5) 系统分层架构、五条负向边界、模块目录树、统一 CLI 语法、28 项 JobBundle Stage、三级质量门禁与 ACEScg 色彩主链的唯一权威事实源（SSOT）。"
+description: "synapse (Layer 2.5) 系统分层架构、五条负向边界、模块目录树、统一 CLI 语法、31 项 JobBundle Stage、三级质量门禁与 ACEScg 色彩主链的唯一权威事实源（SSOT）。"
 tags: [synapse, architecture, ssot]
 status: active
-last_revised: 2026-12-08
+last_revised: 2026-12-09
 stale_after: 2027-11-19T00:00:00Z
 ---
 # Synapse 整体目标审查、系统架构与跨文档对齐总纲 (Architecture & System Design SSOT)
@@ -175,7 +175,7 @@ synapse/
 │   │   ├── composable_human.py / judge_solver_hybrid.py / donor_probe_router.py / trellis2.py
 │   │   ├── pipeline.py                  # ReconPipeline 端到端逆向反演串联器
 │   │   └── loop/                        # 可微逆向与主动协同闭环 (Mitsuba 3 + AnalyticUV)
-│   ├── couture/                         # [Tier 2] [SYN-RFC-0073 / RFC 0120] 部件感知高定服饰/鞋履/珠宝英雄资产合成与 Fail-Closed 门禁
+│   ├── couture/                         # [Tier 2] [SYN-RFC-0073 / RFC 0120] 部件感知高定服饰/鞋履/珠宝英雄资产合成 (`synth.py`) 与 Couture-Bench `G-CHS-01..06` (`bench.py`)
 │   ├── morph/                           # [Tier 3] [RFC 0124 / PLAN-0192] OmniMorph-Forge 多模态参考形态迁移、双椭圆标定、5D 归因与 46 用例基准
 │   │   ├── schemas.py                   # MorphTargetSpec, OmniDiffReport, DualLevelFreezeSpec 与退出码 0/10/20/30/40/50
 │   │   ├── sanitizer.py                 # ReferenceSanitizer, 双轨 SPDX 检查, 双层冻结编译与冲突仲裁
@@ -196,6 +196,7 @@ synapse/
 │   │   └── pipeline.py                  # LocalRefinementPipeline 总控编排器
 │   ├── inspect/                         # [Tier 2] 3D 智能质检、Visual Jev 判别与 RL 飞轮样本导出
 │   │   ├── geometry_gate.py             # Tier 0 确定性几何硬防线门禁 (双轨 C++/Python validate_mesh_geometry)
+│   │   ├── auto_fix.py                  # L1 网格确定性自愈修复 (`default_mesh_auto_fix`)
 │   │   ├── schemas.py                   # CameraPose, DefectAnnotation3D, InspectionReport, GeometricValidationResult
 │   │   ├── align.py                     # Fibonacci 球面 DINOv2 粗检索 + 6DoF 精配准
 │   │   ├── macro.py                     # 多通道残差热力图定位 + 虚拟微距相机 3D 反投解算
@@ -211,7 +212,7 @@ synapse/
 │   │   ├── registry.py                  # 外部测试资产 SHA256 缓存拉取器
 │   │   ├── domain_randomizer.py         # 11 因子课程域随机化场景生成器
 │   │   ├── bundle_exporter.py           # 导出标准化 InspectionBundle
-│   │   ├── compare.py                   # 4 轨道行业横向对比排行聚合
+│   │   ├── compare.py                   # 4 轨道行业横向对比排行聚合 (`4track.v2` Real/Mock 双区隔离)
 │   │   ├── recon_bench.py / recon_runner.py / recon_report.py / domain_recon_bench.py  # 3D 重建与多品类评测基准
 │   │   ├── face_tex_bench.py / face_tex_ablation.py / face_tex_report.py  # 写实人脸 PBR 贴图双轨评测基准
 │   │   ├── motion_bench.py / motion_report.py  # MotionBench 世界系动作评测与报告
@@ -225,6 +226,7 @@ synapse/
 │   │   └── promotion_gate.py            # Synapse-Bench T1-T5 全量单调递增防退化准出守门器
 │   ├── training/                        # [Tier 3] 无状态 LoRA 离线特征预编码与 PEFT 训练核
 │   │   ├── feature_store.py             # 3D Causal VAE + T5 + FGPP Min-Depth 离线预编码与 WebDataset 成对分片
+│   │   ├── _license_guard.py            # 商业训练池 SPDX 许可守卫 (禁止 NC/Academic 语料进入商用训练)
 │   │   ├── losses.py                    # Flow-Matching + Sobel 深度边缘对齐 + 参考锚定 DPO / M-DPO 损失
 │   │   ├── local_dpo.py                 # 双轨时空局部腐蚀 (VaceAdapter / 程序化) 与 ROI 覆盖门禁
 │   │   ├── dense_dpo.py                 # 4k+1 段落化 / t:0->1 对齐 Dense-DPO 与 R7 静止惩罚
@@ -243,16 +245,19 @@ synapse/
 │   ├── pipeline/                        # [Tier 4] 无状态单步 Worker 与离线评测串联器
 │   │   ├── bench_runner.py              # BenchPipelineRunner (本地/CI 场景串联与 Bundle 导出)
 │   │   ├── bundle_worker.py             # JobBundleWorker (消费 RFC 0039 bundle_manifest.json)
-│   │   └── stages/                      # 解耦的 Stage 适配器 (core, inspect, recon, refine, rl, rsi, training — 共 28 个注册阶段)
+│   │   ├── video_to_asset.py            # RFC 0116 video-to-asset 编排引擎 (下沉至 pipeline 破除 cli↔pipeline 环路)
+│   │   └── stages/                      # 解耦的 Stage 适配器 (core, inspect, recon, refine, rl, rsi, training, workflow — 共 31 个注册阶段)
 │   ├── viewer/                          # [Tier 4] 纯静态自包含 HTML 报告导出器 (零常驻服务)
 │   └── cli/                             # [Tier 4] 统一 CLI 路由层
 │       ├── _app.py                      # `synapse` 与 `synapse-bench` 双入口分发与参数树构建
 │       └── ...                          # 领域子命令处理器 (_fgpp, _bench, _worker, _lora, _rl, _inspect, _rsi, _recon, _refine, _video_to_asset, _couture, _generate; `morph` 见 `morph/cli.py`)
 ├── tests/                               # 单元、跨语言黄金契约与端到端 Mock 回归套件 (201 个测试文件 / 2,422 项测试)
 └── scripts/
-    ├── prepare_datasets.py               # FGPP 黄金数据集准备
-    ├── run_cpu_verification.py            # E1–E5 & E7 无卡 CPU 基线验证
-    └── colab_runner.py                    # Google Colab 实验执行器
+    ├── prepare_datasets.py               # FGPP 黄金数据集准备与 --verify 校验
+    ├── run_cpu_verification.py            # E1–E7 全覆盖无卡 CPU + 原生 @aether//geo 验收脚本
+    ├── colab_runner.py                    # Google Colab E1–E7 实卡/CPU 隔离实验执行器 (mock_fallbacks_used 门禁)
+    ├── run_serving_parity_suite.py        # 离线库 vs HTTP dervgen_serving 实卡数值 Parity 与 CUDA VRAM LRU 压测
+    └── run_couture_bench.py               # Couture-Bench (SYN-RFC-0073 G-CHS-01..06) 批量评测入口
 ```
 
 ### 3.2 统一 CLI 双入口语法树（Unified CLI Grammar）
@@ -277,7 +282,7 @@ synapse/
 
 ### 3.3 `JobBundleWorker` 统一无状态容器阶段契约（RFC 0039）
 
-`render-farm`（Go）通过 `synapse worker run --bundle <dir> --json` 统一调度全部 **28 个已注册**单次容器计算阶段（`python/synapse/pipeline/stages/`）：
+`render-farm`（Go）通过 `synapse worker run --bundle <dir> --json` 统一调度全部 **31 个已注册**单次容器计算阶段（`python/synapse/pipeline/stages/`）：
 
 | `stage` 枚举值 | 核心输入载荷 (`inputs`) | 核心输出产物 (`outputs`) | 落地模块 |
 | :--- | :--- | :--- | :---: |
@@ -308,6 +313,9 @@ synapse/
 | `face_texture_recon` | `face_input` / `video_frames` / `image`, `human_glb` (可选) | `face_texture_dir/` (MaterialIR v2 贴图包 + ARKit52 皱纹法线) | `synapse.recon.face_tex` |
 | `domain_recon_run` | `spec` (`AssetReconSpec` JSON) | `domain_run_result.json` (6 阶段品类特化重建与 L1 修复报告) | `synapse.recon.domains` |
 | `domain_recon_bench` | `suite_paths` / `suites_dir` (`*_suite_v1.json`) | `domain_bench_dir/` (4 品类套件对比评测结果) | `synapse.bench` |
+| `couture_synth` | `category`, `reference` / `prompt`, `serving_url` / `dry_run_contract` | `couture_synth/` (高定部件网格、微表面质检与报告) | `synapse.couture` |
+| `morph_run` | `spec` / `slice0` / `benchmark_suite`, `live` / `simulate` | `morph_run/` (OmniMorph 形态迁移报告与指标) | `synapse.morph` |
+| `video_to_asset` | `action` (`plan`\|`probe`\|`run`), `input`, `models[]`, `commercial_only` | `video_to_asset/` (RFC 0116 商业合规路由与 Live 执行产物) | `synapse.pipeline` |
 
 ### 3.4 三级质量门禁统一阈值矩阵（Reconciled Quality Gate Profiles）
 

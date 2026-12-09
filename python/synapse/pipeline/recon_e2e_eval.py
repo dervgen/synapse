@@ -374,7 +374,7 @@ def _evaluate_live_stage2_retopo(
                 "flow_alignment_score": float(qrep.get("flow_alignment_score", 0.0)),
             }
             quad_backend = "aether_geo_cpp20"
-        except (BackendUnavailableError, RuntimeError, ValueError, OSError):
+        except (BackendUnavailableError, AttributeError, RuntimeError, ValueError, OSError):
             quad_backend = "intrinsic_topology"
 
     score = _clamp01(0.45 * manifold_ratio + 0.35 * non_degen + 0.20 * reg_term)

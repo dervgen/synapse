@@ -1,14 +1,14 @@
 ---
 name: synapse-colab-testing
 description: >-
-  Synapse 在 Google Colab 云端 GPU 节点（T4 / T4 High-RAM / L4 / A100）上进行全量测试、真实 Wan 2.1 GPU 冒烟与 E1–E4 实验的权威操作与排障指南。
+  Synapse 在 Google Colab 云端 GPU 节点（T4 / T4 High-RAM / L4 / A100）上进行全量测试、真实 Wan 2.1 GPU 冒烟、E1–E7 实卡去 Mock 实验（`colab_runner.py --mode real-gpu`）与离线-vs-HTTP Serving 实卡 Parity/CUDA VRAM LRU 压测（`run_serving_parity_suite.py`）的权威操作与排障指南。
   采用「Ubuntu 编译打包（aether_*.so cp312 + wheels + datasets）→ colab upload 到 Colab /content/venv312（Python 3.12 ABI 对齐）→ 双账号两次登录（colab --auth=adc 算力账号 + rclone authorize drive 特定模型库账号按需拉取）→ pytest 分段与 run_gpu_smoke.py 实测 → colab stop 停机核验」标准闭环工作流。
   当需要在 Google Colab 云端实例上验证 synapse 全量单测、GPU 推理与 LoRA 微调时使用。
 ---
 
 # Synapse Google Colab 云端全量测试与真卡验证指南
 
-> 本技能为 DervGen 生态 **Layer 2.5 算法中枢 `synapse`** 在 **Google Colab 云端 GPU 节点**上执行全量测试、真实模型 GPU 冒烟 (`run_gpu_smoke.py`) 与 E1–E4 实验的标准操作规程。通用 `colab-cli` 与双账号认证规程请参阅 [google-colab-environment](../google-colab-environment/SKILL.md)。
+> 本技能为 DervGen 生态 **Layer 2.5 算法中枢 `synapse`** 在 **Google Colab 云端 GPU 节点**上执行全量测试、真实模型 GPU 冒烟 (`run_gpu_smoke.py --fgpp-dir --strict-real`)、E1–E7 实卡去 Mock 闭环 (`colab_runner.py --mode real-gpu --exp all`, 要求 `mock_fallbacks_used == []`) 与离线-vs-HTTP Serving 实卡 Parity/CUDA VRAM LRU 压测 (`run_serving_parity_suite.py --mode real-gpu --json`) 的标准操作规程。通用 `colab-cli` 与双账号认证规程请参阅 [google-colab-environment](../google-colab-environment/SKILL.md)。
 
 ---
 

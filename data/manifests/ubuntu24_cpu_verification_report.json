@@ -1,7 +1,43 @@
 {
-  "environment": "ubuntu24_cpu_headless",
-  "elapsed_sec": 129.559,
+  "environment": "cpu_headless",
+  "git_sha": "5d3fa387d4def30fb353e1175f7f0905dcc339d9",
+  "timestamp_utc": "2026-12-09T03:50:54.250685Z",
+  "elapsed_sec": 141.842,
   "all_passed": true,
+  "aether_geo_native": true,
+  "aether_metrics_native": true,
+  "sha256_checked": true,
+  "sha256_files_checked": 131,
+  "sha256_verification": {
+    "track_b_17f": {
+      "checked": 17,
+      "passed": 17,
+      "failed": 0,
+      "mismatches": []
+    },
+    "track_b_97f": {
+      "checked": 97,
+      "passed": 97,
+      "failed": 0,
+      "mismatches": []
+    },
+    "track_a_17f": {
+      "checked": 17,
+      "passed": 17,
+      "failed": 0,
+      "mismatches": []
+    }
+  },
+  "synapse_bench_total_scenarios": 50,
+  "experiment_status": {
+    "e1": "PASS",
+    "e2": "PASS",
+    "e3": "PASS",
+    "e4": "PASS",
+    "e5": "PASS",
+    "e6": "PASS",
+    "e7": "PASS"
+  },
   "experiments": {
     "E1_fgpp_conditioning_ablation": {
       "status": "PASS",
@@ -19,21 +55,38 @@
       ],
       "ablation_l2_norms": {
         "E1-A_rgb_only": 0.0,
-        "E1-B_rgb_depth": 2273.202392578125,
-        "E1-C_rgb_depth_normal": 3457.888916015625,
-        "E1-D_full_7ch": 3459.804931640625
+        "E1-B_rgb_depth": 1318.6888427734375,
+        "E1-C_rgb_depth_normal": 2920.63720703125,
+        "E1-D_full_7ch": 2921.968994140625
       },
       "depth_channel_range": [
-        0.5542954802513123,
-        0.999992847442627
-      ]
+        0.36856809258461,
+        0.544022798538208
+      ],
+      "clean_metrics": {
+        "psnr_db": 33.0647,
+        "silhouette_iou": 1.0,
+        "flicker_score": 0.003959,
+        "temporal_warp_error": 0.024525,
+        "depth_rmse_m": 1e-06,
+        "normal_angular_error_deg": 0.0
+      },
+      "defect_metrics": {
+        "psnr_db": 15.5564,
+        "silhouette_iou": 0.937499,
+        "flicker_score": 0.195734,
+        "temporal_warp_error": 0.150084,
+        "depth_rmse_m": 2.339965,
+        "normal_angular_error_deg": 27.7009
+      },
+      "clean_strictly_outperforms_defect": true
     },
     "E2_acescg_style_and_surgical_composite": {
       "status": "PASS",
       "style_profile_version": "style_profile.v2.0.0",
-      "mask_foreground_ratio": 0.1281475360576923,
+      "mask_foreground_ratio": 0.0739207732371795,
       "mean_abs_diff_before": 0.025629578158259392,
-      "mean_abs_diff_after": 0.004380364902317524
+      "mean_abs_diff_after": 0.003390565747395158
     },
     "E3_causal_sliding_window_and_shot_cut": {
       "status": "PASS",
@@ -62,20 +115,125 @@
         60,
         104
       ],
+      "safetensors_valid_headers": true,
+      "safetensors_sha256_tamper_rejected": true,
+      "safetensors_torch_loaded": false,
+      "lora_a_tensors": [
+        "spatial_attn.to_q.lora_A.weight",
+        "spatial_attn.to_q.lora_B.weight"
+      ],
+      "lora_b_tensors": [
+        "cross_attn.to_k.lora_A.weight",
+        "cross_attn.to_k.lora_B.weight"
+      ],
+      "lora_a_bytes": 4320,
+      "lora_b_bytes": 4320,
+      "orthogonalized_cosine_sim": 0.0,
       "multi_lora_mask_leakage": 0.0
     },
     "E5_whitebox_floor_and_synapse_bench": {
       "status": "PASS",
       "humanoid_proxy_vertices": 1991,
       "whitebox_coarseness_floor_passed": true,
-      "synapse_bench_total_scenarios": 30,
+      "synapse_bench_total_scenarios": 50,
       "scenarios_by_tier": {
-        "T1": 8,
-        "T2": 7,
-        "T3": 5,
-        "T4": 6,
-        "T5": 4
+        "T1": 10,
+        "T2": 14,
+        "T3": 11,
+        "T4": 9,
+        "T5": 6
+      },
+      "scenarios_executed": 10,
+      "executed_scenario_ids": [
+        "t1_rigid_cube_orbit",
+        "t1_rigid_sphere_orbit",
+        "t2_rotating_cube",
+        "t2_humanoid_walk_frontal",
+        "t3_two_spheres_crossing",
+        "t3_humanoid_with_prop",
+        "t4_three_point_setup",
+        "t4_high_contrast_split",
+        "t5_orbit_97f_cube",
+        "t5_spatia_corridor_200f_memory"
+      ],
+      "spatia_corridor_verified": true,
+      "mean_coverage_ratio": 0.9057,
+      "pillar_scores": {
+        "fgpp_fidelity": 0.3719,
+        "roundtrip": 0.4001,
+        "style": 0.3376,
+        "temporal": 0.9303
+      },
+      "tier_summary": {
+        "T1": {
+          "executed": 2,
+          "error_free": 2,
+          "mean_coverage_ratio": 0.9091,
+          "mean_psnr_db": 21.2703,
+          "mean_silhouette_iou": 0.5012
+        },
+        "T2": {
+          "executed": 2,
+          "error_free": 2,
+          "mean_coverage_ratio": 0.8392,
+          "mean_psnr_db": 20.875,
+          "mean_silhouette_iou": 0.2628
+        },
+        "T3": {
+          "executed": 2,
+          "error_free": 2,
+          "mean_coverage_ratio": 0.8712,
+          "mean_psnr_db": 20.6541,
+          "mean_silhouette_iou": 0.1405
+        },
+        "T4": {
+          "executed": 2,
+          "error_free": 2,
+          "mean_coverage_ratio": 1.0,
+          "mean_psnr_db": 19.1923,
+          "mean_silhouette_iou": 0.5828
+        },
+        "T5": {
+          "executed": 2,
+          "error_free": 2,
+          "mean_coverage_ratio": 0.9091,
+          "mean_psnr_db": 21.1609,
+          "mean_silhouette_iou": 0.3721
+        }
       }
+    },
+    "E6_inverse_digital_twin_roundtrip": {
+      "status": "PASS",
+      "aether_geo_native": true,
+      "geometry_backend": "native",
+      "num_views": 12,
+      "clean_vertices": 1824,
+      "clean_faces": 1822,
+      "corrupt_vertices": 1856,
+      "corrupt_faces": 1848,
+      "clean_manifold_verified": true,
+      "clean_chamfer_mm": 23.8186,
+      "corrupt_chamfer_mm": 308.0178,
+      "chamfer_differential_ratio": 12.9318
+    },
+    "E7_rl_augmented_lora_closed_loop": {
+      "status": "PASS",
+      "external_sources": 6,
+      "external_catalog_assets": 14,
+      "good_physics_score": 0.933094,
+      "bad_physics_score": 0.171428,
+      "good_reward": 0.826918,
+      "bad_reward": -0.6,
+      "baseline_overall_score": 0.639785,
+      "improved_overall_score": 0.799247,
+      "promoted_round_ok": true,
+      "mined_pair_count": 1,
+      "rollback_round_ok": true,
+      "quarantined_scenario_count": 1,
+      "active_weights_id": "e7_cand_improved",
+      "nan_hacking_exit_60_verified": true,
+      "goodhart_hacking_exit_60_verified": true,
+      "empty_advantage_exit_61_verified": true
     }
   }
 }
