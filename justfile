@@ -9,6 +9,8 @@ default: py-lint
 py-lint:
     uvx ruff check python/ tests/ scripts/ tools/
     uvx ruff format --check python/ tests/ scripts/ tools/
+    PYTHONPATH=python python3 tools/import_dag_guard.py --check
+    PYTHONPATH=python python3 tools/architecture_hygiene_guard.py --check --json
 
 py-test *args:
     uv run pytest {{args}}

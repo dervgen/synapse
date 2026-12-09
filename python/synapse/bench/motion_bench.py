@@ -17,21 +17,13 @@ import numpy as np
 
 from synapse.errors import AssetNotFoundError, ContractValidationError
 from synapse.metrics.motion_fidelity import MotionFidelityReport, MultiPersonFidelityReport
+from synapse.models.spdx import COMMERCIAL_SPDX_ALLOWLIST as _SSOT_COMMERCIAL_SPDX
 
 if TYPE_CHECKING:
     from synapse.recon.mocap_library import MocapLibraryClient
     from synapse.recon.types import CameraTrajectory, MocapKinematics
 
-COMMERCIAL_MOTION_SPDX_ALLOWLIST: frozenset[str] = frozenset(
-    {
-        "Apache-2.0",
-        "MIT",
-        "CC0-1.0",
-        "BSD-2-Clause",
-        "BSD-3-Clause",
-        "CC-BY-4.0",
-    }
-)
+COMMERCIAL_MOTION_SPDX_ALLOWLIST: frozenset[str] = _SSOT_COMMERCIAL_SPDX
 _NON_COMMERCIAL_LICENSE_TOKENS: tuple[str, ...] = (
     "NC",
     "NON-COMMERCIAL",

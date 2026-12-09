@@ -230,8 +230,16 @@ def decode_spz_payload(payload: bytes) -> GaussianSplatCloud:
             agent_fix_hint="Expected SPZ v2 NGSP container.",
         )
 
+    max_spz_bytes = 512 * 1024 * 1024
     try:
-        raw_body = zlib.decompress(payload[hdr_size:])
+        decomp = zlib.decompressobj()
+        raw_body = decomp.decompress(payload[hdr_size:], max_spz_bytes + 1)
+        if len(raw_body) > max_spz_bytes or decomp.unconsumed_tail:
+            raise ContractValidationError(
+                f"SPZ decompressed payload exceeds ceiling ({max_spz_bytes} bytes).",
+                agent_fix_hint="Reject oversized or zip-bomb SPZ payloads.",
+            )
+        raw_body += decomp.flush()
     except zlib.error as exc:
         raise ContractValidationError(
             f"Corrupt SPZ compressed payload: {exc}",
