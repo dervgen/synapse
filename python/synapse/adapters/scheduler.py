@@ -645,6 +645,7 @@ def inject_spatial_memory_control(
     spatial_ref_depth: np.ndarray,
     spatial_ref_normal: np.ndarray | None = None,
     *,
+    view_matrix: np.ndarray | None = None,
     overlap_frames: int = 33,
     z_near: float = 0.1,
     z_far: float = 100.0,
@@ -707,6 +708,14 @@ def inject_spatial_memory_control(
         n_mag = np.linalg.norm(ref_n, axis=-1)
         n_hit = hit & (n_mag > 1e-4) & np.all(np.isfinite(ref_n), axis=-1)
         if np.any(n_hit):
+            # Rotate world-space reference normals into camera space using view_matrix[:3, :3]
+            if view_matrix is not None:
+                vm = np.asarray(view_matrix, dtype=np.float32)
+                if vm.shape == (4, 4) or vm.shape == (3, 3):
+                    rot = vm[:3, :3]
+                    ref_n_cam = ref_n @ rot.T
+                    cam_mag = np.linalg.norm(ref_n_cam, axis=-1, keepdims=True)
+                    ref_n = np.where(cam_mag > 1e-8, ref_n_cam / np.maximum(cam_mag, 1e-8), ref_n)
             ref_n_chw = np.transpose(ref_n, (2, 0, 1))  # (3, H, W)
             ctrl_n_ov = ctrl[1:4, :n_ov]
             blended_n = (1.0 - w_blend) * ctrl_n_ov[:, :, n_hit] + w_blend * ref_n_chw[:, n_hit][
@@ -905,7 +914,7 @@ def compute_latent_flow_operator(
         )
 
     disc_set = set(discontinuity_frames or [])
-    occlusion_threshold = 5.0  # pixels — residual threshold
+    depth_occlusion_ratio = 0.25  # relative depth jump indicating occlusion/disocclusion
 
     tau = (T - 1) // temporal_compression + 1
     Hb = H // spatial_block
@@ -914,13 +923,21 @@ def compute_latent_flow_operator(
     mv = motion_vectors.astype(np.float64)
     dep = depths.astype(np.float64)
 
-    # Accumulated displacement per pixel: [H, W, 2]
+    # Precompute pixel coordinate grids for forward-warp depth occlusion checking
+    yy, xx = np.meshgrid(
+        np.arange(H, dtype=np.float64),
+        np.arange(W, dtype=np.float64),
+        indexing="ij",
+    )
+
+    # Accumulated pixel-space displacement: [H, W, 2]
     accum = np.zeros((H, W, 2), dtype=np.float64)
 
     output = np.zeros((tau, Hb, Wb, 2), dtype=np.float64)
+    inv_block = 1.0 / float(max(1, spatial_block))
 
-    # Snapshot the accumulated displacement at the first frame
-    output[0] = _pool_displacement(accum, dep[0], spatial_block, Hb, Wb)
+    # Snapshot the accumulated displacement at the first frame (scaled to latent grid cells)
+    output[0] = _pool_displacement(accum, dep[0], spatial_block, Hb, Wb) * inv_block
 
     latent_idx = 1
     step_in_group = 0
@@ -930,26 +947,41 @@ def compute_latent_flow_operator(
         if t in disc_set:
             accum = np.zeros((H, W, 2), dtype=np.float64)
 
-        # Forward Euler step: accumulate motion vector
-        step_mv = mv[t]  # [H, W, 2]
+        step_mv = mv[t]  # [H, W, 2] (dx, dy)
+        finite_mv = np.all(np.isfinite(step_mv), axis=-1)
 
-        # Occlusion mask: large residual means occluded, skip
-        mag = np.sqrt(
-            step_mv[..., 0] ** 2 + step_mv[..., 1] ** 2,
+        # Forward-warp consistency & depth-jump occlusion check (no fixed 5px speed cap!)
+        tx = np.rint(xx + step_mv[..., 0]).astype(np.int64)
+        ty = np.rint(yy + step_mv[..., 1]).astype(np.int64)
+        in_bounds = (tx >= 0) & (tx < W) & (ty >= 0) & (ty < H)
+        tx_safe = np.clip(tx, 0, W - 1)
+        ty_safe = np.clip(ty, 0, H - 1)
+        d_prev = dep[t - 1]
+        d_warped = dep[t][ty_safe, tx_safe]
+        # Z-buffer forward-warp occlusion test: occluded when a closer surface
+        # occupies the destination pixel in frame t (d_warped < d_prev * (1 - ratio)).
+        depth_consistent = (
+            np.isfinite(d_prev)
+            & np.isfinite(d_warped)
+            & (d_warped >= d_prev * (1.0 - depth_occlusion_ratio))
         )
-        valid = mag < occlusion_threshold
+
+        valid = finite_mv & in_bounds & depth_consistent
         accum[valid] += step_mv[valid]
 
         step_in_group += 1
 
         if step_in_group == temporal_compression:
-            # Emit a latent-space displacement sample
-            output[latent_idx] = _pool_displacement(
-                accum,
-                dep[t],
-                spatial_block,
-                Hb,
-                Wb,
+            # Emit latent-space displacement sample scaled by 1 / spatial_block
+            output[latent_idx] = (
+                _pool_displacement(
+                    accum,
+                    dep[t],
+                    spatial_block,
+                    Hb,
+                    Wb,
+                )
+                * inv_block
             )
             latent_idx += 1
             step_in_group = 0
@@ -969,34 +1001,27 @@ def _pool_displacement(
     Hb: int,
     Wb: int,
 ) -> np.ndarray:
-    """Pool pixel displacement via argmin-depth within spatial blocks.
-
-    Args:
-        accum: ``[H, W, 2]`` accumulated displacement.
-        depth_frame: ``[H, W]`` depth for the current frame.
-        block: Spatial block size.
-        Hb: Number of vertical blocks.
-        Wb: Number of horizontal blocks.
-
-    Returns:
-        ``[Hb, Wb, 2]`` pooled displacement.
-    """
-    result = np.zeros((Hb, Wb, 2), dtype=np.float64)
-    for by in range(Hb):
-        for bx in range(Wb):
-            y0 = by * block
-            y1 = y0 + block
-            x0 = bx * block
-            x1 = x0 + block
-
-            depth_block = depth_frame[y0:y1, x0:x1]  # [block, block]
-            flat_idx = int(np.argmin(depth_block))
-            dy = flat_idx // block
-            dx = flat_idx % block
-
-            result[by, bx] = accum[y0 + dy, x0 + dx]
-
-    return result
+    """Vectorized argmin-depth pooling within ``block x block`` spatial blocks."""
+    h_crop = Hb * block
+    w_crop = Wb * block
+    depth_blocks = (
+        depth_frame[:h_crop, :w_crop]
+        .reshape(Hb, block, Wb, block)
+        .transpose(0, 2, 1, 3)
+        .reshape(Hb, Wb, block * block)
+    )
+    min_idx = np.argmin(depth_blocks, axis=-1)  # [Hb, Wb]
+    accum_blocks = (
+        accum[:h_crop, :w_crop, :]
+        .reshape(Hb, block, Wb, block, 2)
+        .transpose(0, 2, 1, 3, 4)
+        .reshape(Hb, Wb, block * block, 2)
+    )
+    return np.take_along_axis(
+        accum_blocks,
+        min_idx[..., np.newaxis, np.newaxis],
+        axis=2,
+    )[:, :, 0, :]
 
 
 def _safe_channel(
