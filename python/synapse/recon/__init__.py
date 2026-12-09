@@ -126,6 +126,7 @@ from synapse.recon.kinematics import (
     validate_foot_slide_gate,
 )
 from synapse.recon.mocap_library import (
+    COMMERCIAL_MOCAP_LICENSES,
     DEFAULT_EVAL_SUBSET_QUOTAS_V1,
     DEFAULT_GDRIVE_MOCAP_LIBRARY_URI,
     DEFAULT_LOCAL_CACHE_DIR,
@@ -133,6 +134,7 @@ from synapse.recon.mocap_library import (
     MocapLibraryEntry,
     MocapLibraryIndex,
     export_eval_subset_manifest,
+    is_commercial_license,
     load_eval_subset_entries,
     mocap_source_family,
     save_multi_person_npz,
@@ -241,6 +243,7 @@ from synapse.recon.usd_packager import (
 
 __all__ = [
     "ARKIT52_BLENDSHAPE_NAMES",
+    "COMMERCIAL_MOCAP_LICENSES",
     "DEFAULT_EVAL_SUBSET_QUOTAS_V1",
     "DEFAULT_GDRIVE_MOCAP_LIBRARY_URI",
     "DEFAULT_LOCAL_CACHE_DIR",
@@ -380,6 +383,7 @@ __all__ = [
     "ingest_performance_video",
     "inject_motion_into_glb",
     "inspect_glb_summary",
+    "is_commercial_license",
     "linear_sum_assignment_min",
     "load_3dpw_sequence",
     "load_aistpp_sequence",

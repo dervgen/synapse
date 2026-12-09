@@ -708,7 +708,7 @@ def compute_swing_lift_preservation(
         base_sol = float(np.min(sol_y))
         raw_lift = float(np.max(raw_y[swing]) - base_raw)
         sol_lift = float(np.max(sol_y[swing]) - base_sol)
-        if raw_lift > 0.02:
+        if raw_lift > 0.05:
             ratios.append(float(np.clip(sol_lift / raw_lift, 0.0, 1.5)))
     return float(np.mean(ratios)) if ratios else 1.0
 

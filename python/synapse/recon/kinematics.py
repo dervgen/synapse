@@ -653,23 +653,46 @@ def solve_zero_slip_ik(
                                 pelvis_req_drop[f] = max(pelvis_req_drop[f], req)
 
                 # Non-causal Minimum-Jerk anticipation & follow-through envelopes.
+                # Clamp effective envelope to at most 1/3 of adjacent swing gap so quick-step peaks stay unflattened.
                 if anticipation_frames > 0 and start_t > 0:
+                    prev_pin = -1
+                    for back in range(start_t - 1, -1, -1):
+                        if pinned[back]:
+                            prev_pin = back
+                            break
+                    swing_gap_ant = start_t - (prev_pin + 1)
+                    eff_ant = (
+                        anticipation_frames
+                        if prev_pin < 0
+                        else min(anticipation_frames, max(0, swing_gap_ant // 3))
+                    )
                     delta_s = t_ank[start_t] - raw_positions[start_t, jf]
-                    for step in range(1, anticipation_frames + 1):
+                    for step in range(1, eff_ant + 1):
                         idx = start_t - step
                         if idx < 0 or pinned[idx]:
                             break
-                        tau = 1.0 - float(step) / float(anticipation_frames + 1)
+                        tau = 1.0 - float(step) / float(eff_ant + 1)
                         t_ank[idx] = t_ank[idx] + delta_s * _quintic_minimum_jerk(tau)
 
                 if follow_through_frames > 0 and end_t < num_frames:
+                    next_pin = num_frames
+                    for fwd in range(end_t, num_frames):
+                        if is_stance[fwd]:
+                            next_pin = fwd
+                            break
+                    swing_gap_fol = next_pin - end_t
+                    eff_fol = (
+                        follow_through_frames
+                        if next_pin >= num_frames
+                        else min(follow_through_frames, max(0, swing_gap_fol // 3))
+                    )
                     last_t = end_t - 1
                     delta_e = t_ank[last_t] - raw_positions[last_t, jf]
-                    for step in range(1, follow_through_frames + 1):
+                    for step in range(1, eff_fol + 1):
                         idx = last_t + step
-                        if idx >= num_frames or pinned[idx]:
+                        if idx >= num_frames or pinned[idx] or is_stance[idx]:
                             break
-                        tau = 1.0 - float(step) / float(follow_through_frames + 1)
+                        tau = 1.0 - float(step) / float(eff_fol + 1)
                         t_ank[idx] = t_ank[idx] + delta_e * _quintic_minimum_jerk(tau)
 
             # Screened non-causal jerk-minimizing smoothing strictly within the
@@ -688,20 +711,28 @@ def solve_zero_slip_ik(
                     if pinned[f]:
                         continue
                     w_f = 0.0
-                    if anticipation_frames > 0:
-                        fut = pinned_idxs[pinned_idxs > f]
-                        if fut.size > 0:
-                            d_ant = int(fut[0] - f)
-                            if d_ant <= anticipation_frames:
-                                sigma_a = max(1.0, 0.275 * float(anticipation_frames))
-                                w_f = max(w_f, math.exp(-(((d_ant - 1) / sigma_a) ** 2)))
-                    if follow_through_frames > 0:
-                        past = pinned_idxs[pinned_idxs < f]
-                        if past.size > 0:
-                            d_fol = int(f - past[-1])
-                            if d_fol <= follow_through_frames:
-                                sigma_f = max(1.0, 0.275 * float(follow_through_frames))
-                                w_f = max(w_f, math.exp(-(((d_fol - 1) / sigma_f) ** 2)))
+                    fut = pinned_idxs[pinned_idxs > f]
+                    past = pinned_idxs[pinned_idxs < f]
+                    bounded_gap = (
+                        int(fut[0] - past[-1] - 1)
+                        if (fut.size > 0 and past.size > 0)
+                        else num_frames
+                    )
+                    max_side = (
+                        max(0, bounded_gap // 3) if (fut.size > 0 and past.size > 0) else num_frames
+                    )
+                    if anticipation_frames > 0 and fut.size > 0:
+                        d_ant = int(fut[0] - f)
+                        eff_ant_w = min(anticipation_frames, max_side)
+                        if eff_ant_w > 0 and d_ant <= eff_ant_w:
+                            sigma_a = max(1.0, 0.275 * float(eff_ant_w))
+                            w_f = max(w_f, math.exp(-(((d_ant - 1) / sigma_a) ** 2)))
+                    if follow_through_frames > 0 and past.size > 0:
+                        d_fol = int(f - past[-1])
+                        eff_fol_w = min(follow_through_frames, max_side)
+                        if eff_fol_w > 0 and d_fol <= eff_fol_w:
+                            sigma_f = max(1.0, 0.275 * float(eff_fol_w))
+                            w_f = max(w_f, math.exp(-(((d_fol - 1) / sigma_f) ** 2)))
                     band_w[f] = w_f
 
                 if bool(np.any(band_w > 1e-4)):
@@ -1027,6 +1058,14 @@ def apply_zero_slip_ik_with_rotations(
         rots = np.asarray(res.joint_rotations_xyzw, dtype=np.float64).copy()
         num_frames, num_joints, _ = rots.shape
         parents = [int(p) for p in res.parent_indices]
+        fk_matches_raw = False
+        if res.root_translations is not None and res.rest_local_positions is not None:
+            raw_fk = forward_kinematics_positions(
+                res.root_translations, rots, parents, res.rest_local_positions
+            )
+            fk_matches_raw = bool(
+                raw_fk.shape == raw_pos.shape and float(np.max(np.abs(raw_fk - raw_pos))) < 1e-3
+            )
 
         # Precompute original world rotations for every joint
         world_rots = np.zeros((num_frames, num_joints, 4), dtype=np.float64)
@@ -1072,7 +1111,7 @@ def apply_zero_slip_ik_with_rotations(
             res.root_translations = (
                 np.asarray(res.root_translations, dtype=np.float64) + pelvis_delta
             ).astype(np.float32)
-            if res.rest_local_positions is not None:
+            if fk_matches_raw and res.rest_local_positions is not None:
                 res.joint_positions = forward_kinematics_positions(
                     res.root_translations,
                     res.joint_rotations_xyzw,

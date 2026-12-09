@@ -19,14 +19,20 @@ from pathlib import Path
 from typing import Any
 
 import numpy as np
-from synapse.bench.motion_bench import MotionBenchClip, MotionBenchManifest, MotionBenchRenderer
+from synapse.bench.motion_bench import (
+    MotionBenchClip,
+    MotionBenchManifest,
+    MotionBenchRenderer,
+    build_studio_camera_trajectory,
+    stage_eval_subset_as_manifest,
+)
 from synapse.recon.bvh_loader import (
     extract_glb_animation_gt,
     load_bvh_as_kinematics,
     synthesize_classic_motion_gt,
 )
 from synapse.recon.glb_anim_injector import inject_motion_into_glb
-from synapse.recon.mocap_library import MocapLibraryClient
+from synapse.recon.mocap_library import DEFAULT_GDRIVE_MOCAP_LIBRARY_URI, MocapLibraryClient
 from synapse.recon.retargeting import (
     RetargetConfig,
     extract_glb_skeleton_spec,
@@ -1031,6 +1037,25 @@ def main(argv: list[str] | None = None) -> int:
         action="store_true",
         help="Emit deterministic CPU skeleton preview videos when GPU renderers are unavailable.",
     )
+    parser.add_argument(
+        "--eval-subset",
+        default="",
+        help=(
+            "Optional curated eval subset manifest (e.g. benchmarks/motion_bench/eval_subset_v1.json) "
+            "to pull on-demand from --gdrive-library and stage as MotionBench assets."
+        ),
+    )
+    parser.add_argument(
+        "--eval-tier",
+        default="nightly-8",
+        help="Subset tier to stage when --eval-subset is given (default: nightly-8; 'all' for full subset).",
+    )
+    parser.add_argument(
+        "--commercial-only",
+        action="store_true",
+        default=False,
+        help="Restrict --eval-subset staging to strictly commercial-allowed SPDX clips.",
+    )
     parser.add_argument("--json", action="store_true", help="Emit pure JSON summary to stdout.")
     args = parser.parse_args(argv)
 
@@ -1038,8 +1063,202 @@ def main(argv: list[str] | None = None) -> int:
     if not target_dir_str:
         parser.error("Either --output-dir or --data-dir is required.")
     out_dir = Path(target_dir_str)
-    manifest = MotionBenchManifest.from_json(args.manifest)
     selected_ids = {s.strip() for s in args.clips.split(",") if s.strip()}
+
+    if args.eval_subset:
+        if args.verify and not args.build:
+            staged_manifest_path = (
+                out_dir / "manifest_v1.json"
+                if (out_dir / "manifest_v1.json").is_file()
+                else out_dir / "manifest_subset.json"
+            )
+            if not staged_manifest_path.is_file():
+                subset_verify_err: dict[str, Any] = {
+                    "status": "error",
+                    "mode": "verify",
+                    "exit_code": 20,
+                    "eval_subset": str(args.eval_subset),
+                    "data_dir": str(out_dir),
+                    "agent_fix_hint": f"Build staged subset first into '{out_dir}'.",
+                }
+                if args.json:
+                    print(json.dumps(subset_verify_err, indent=2))
+                return 20
+            staged_manifest = MotionBenchManifest.from_json(staged_manifest_path)
+            errors, verify_summary = verify_motion_bench_dataset(
+                staged_manifest,
+                out_dir,
+                selected_ids=selected_ids or None,
+                require_video_sha256=bool(args.require_sha256),
+            )
+            exit_code = 0 if not errors else 20
+            subset_verify_out: dict[str, Any] = {
+                "status": "ok" if exit_code == 0 else "error",
+                "mode": "verify",
+                "exit_code": exit_code,
+                "eval_subset": str(args.eval_subset),
+                "eval_tier": args.eval_tier,
+                "data_dir": str(out_dir),
+                **verify_summary,
+            }
+            if args.json:
+                print(json.dumps(subset_verify_out, indent=2))
+            return exit_code
+
+        out_dir.mkdir(parents=True, exist_ok=True)
+        rigs_dir = Path(args.hero_rigs_dir)
+        fulgur_bin = _find_fulgur_binary(args.fulgur_bin or None)
+        subset_gdrive_lib = MocapLibraryClient(
+            remote_uri=args.gdrive_library or DEFAULT_GDRIVE_MOCAP_LIBRARY_URI
+        )
+        staged_manifest, stage_summaries = stage_eval_subset_as_manifest(
+            args.eval_subset,
+            output_dir=out_dir,
+            gdrive_library=subset_gdrive_lib,
+            eval_tier=None if args.eval_tier == "all" else args.eval_tier,
+            commercial_only=bool(args.commercial_only),
+            width=args.width,
+            height=args.height,
+            default_renderer=args.renderer,
+            selected_ids=selected_ids or None,
+        )
+        updated_clips: list[MotionBenchClip] = []
+        for idx, clip in enumerate(staged_manifest.clips):
+            if clip.person_count >= 2 or not clip.gt_skeleton_relpath:
+                updated_clips.append(clip)
+                continue
+            gt_path = out_dir / clip.gt_skeleton_relpath
+            cam_path = out_dir / clip.gt_camera_relpath
+            if not (gt_path.is_file() and cam_path.is_file()):
+                updated_clips.append(clip)
+                continue
+            gt_kin = MocapKinematics.from_npz(gt_path)
+            cam_traj = build_studio_camera_trajectory(gt_kin, width=args.width, height=args.height)
+            hero_glb = rigs_dir / clip.character_rig
+            rt_kin: MocapKinematics | None = None
+            if hero_glb.is_file():
+                rig_spec = extract_glb_skeleton_spec(hero_glb)
+                rt = retarget_motion_to_rig(
+                    gt_kin,
+                    rig_spec,
+                    config=RetargetConfig(smooth_sigma_frames=0.5, apply_zero_slip_ik=False),
+                )
+                rt_kin = rt.kinematics
+                assets_dir = out_dir / "assets" / clip.clip_id
+                assets_dir.mkdir(parents=True, exist_ok=True)
+                inject_motion_into_glb(
+                    hero_glb, rt_kin, assets_dir / f"{clip.clip_id}_animated.glb"
+                )
+                export_hero_glb_motion_to_usda(
+                    hero_glb,
+                    rt_kin,
+                    assets_dir,
+                    camera_trajectory=cam_traj,
+                    filename=f"{clip.clip_id}_animated.usda",
+                    include_studio_stage=True,
+                )
+            vid_path = out_dir / f"clips/{clip.clip_id}.mp4"
+            rendered_backends: list[str] = []
+            if (
+                args.renderer in ("fulgur", "both")
+                and fulgur_bin is not None
+                and hero_glb.is_file()
+                and rt_kin is not None
+                and _render_clip_with_fulgur(
+                    fulgur_bin,
+                    hero_glb,
+                    rt_kin,
+                    cam_traj,
+                    vid_path,
+                    width=args.width,
+                    height=args.height,
+                    fps=clip.fps,
+                )
+            ):
+                rendered_backends.append("fulgur")
+            if args.renderer in ("caelum", "both") and hero_glb.is_file() and rt_kin is not None:
+                caelum_out = (
+                    vid_path.with_name(f"{vid_path.stem}_caelum.mp4")
+                    if args.renderer == "both"
+                    else vid_path
+                )
+                if _render_clip_with_caelum(
+                    hero_glb,
+                    rt_kin,
+                    cam_traj,
+                    caelum_out,
+                    width=args.width,
+                    height=args.height,
+                    fps=clip.fps,
+                ):
+                    rendered_backends.append("caelum")
+            rendered_by = "+".join(rendered_backends) if rendered_backends else "none"
+            if rendered_by == "none" and args.allow_cpu_preview:
+                vid_path = _write_cpu_preview_video(
+                    gt_kin, cam_traj, vid_path, width=args.width, height=args.height
+                )
+                rendered_by = "cpu_preview"
+            if vid_path.is_file():
+                sha = _sha256_file(vid_path)
+                updated_clips.append(
+                    MotionBenchClip(
+                        clip_id=clip.clip_id,
+                        name=clip.name,
+                        tier=clip.tier,
+                        source_type=clip.source_type,
+                        character_rig=clip.character_rig,
+                        camera_mode=clip.camera_mode,
+                        frame_count=clip.frame_count,
+                        fps=clip.fps,
+                        video_relpath=vid_path.relative_to(out_dir).as_posix(),
+                        video_sha256=sha,
+                        gt_skeleton_relpath=clip.gt_skeleton_relpath,
+                        gt_camera_relpath=clip.gt_camera_relpath,
+                        replay_npz_relpath=clip.replay_npz_relpath,
+                        gt_format=clip.gt_format,
+                        camera_convention=clip.camera_convention,
+                        modality="video",
+                        person_count=clip.person_count,
+                        has_3d_gt=clip.has_3d_gt,
+                        has_world_translation=clip.has_world_translation,
+                        is_walking_gait=clip.is_walking_gait,
+                        suites=clip.suites,
+                        tags=clip.tags,
+                        license=clip.license,
+                        commercial_allowed=clip.commercial_allowed,
+                    )
+                )
+                stage_summaries[idx]["rendered_by"] = rendered_by
+                stage_summaries[idx]["video_sha256"] = sha[:12]
+            else:
+                updated_clips.append(clip)
+        out_subset_manifest = MotionBenchManifest(
+            version=staged_manifest.version,
+            drive_root=staged_manifest.drive_root,
+            default_renderer=args.renderer,
+            clips=tuple(updated_clips),
+        )
+        out_manifest_path = out_subset_manifest.to_json(out_dir / "manifest_v1.json")
+        subset_build_out: dict[str, Any] = {
+            "status": "ok",
+            "mode": "eval_subset_build",
+            "eval_subset": str(args.eval_subset),
+            "eval_tier": args.eval_tier,
+            "commercial_only": bool(args.commercial_only),
+            "renderer": args.renderer,
+            "manifest": str(out_manifest_path),
+            "built_count": len(stage_summaries),
+            "clips": stage_summaries,
+        }
+        if args.json:
+            print(json.dumps(subset_build_out, indent=2))
+        else:
+            print(
+                f"Staged eval subset ({args.eval_tier}, {len(stage_summaries)} clips) -> {out_manifest_path}"
+            )
+        return 0
+
+    manifest = MotionBenchManifest.from_json(args.manifest)
 
     if args.verify and not args.build:
         errors, verify_summary = verify_motion_bench_dataset(
