@@ -155,6 +155,10 @@ dynamic-4d-bench *args:
 rsi-flywheel-eval *args:
     PYTHONPATH=python python3 scripts/run_rsi_flywheel_eval.py --mode fast --json {{args}}
 
+# Cross-repo contract verifier (aether/foundary/render-farm/asset-vault/tecton; PR-M96-02)
+verify-cross-repo *args:
+    PYTHONPATH=python python3 scripts/verify_cross_repo_contracts.py --json {{args}}
+
 # Import shared recipes (optional so standalone checkouts work without rules_dervgen_env)
 import? '../rules_dervgen_env/just/common.just'
 import? '../rules_dervgen_env/just/python.just'
