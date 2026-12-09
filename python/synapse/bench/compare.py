@@ -21,6 +21,8 @@ from synapse.observability import get_probe, traceboard_stage
 
 Direction = Literal["lower_is_better", "higher_is_better"]
 
+LEADERBOARD_SCHEMA_VERSION = "4track.v2"
+
 TRACK_DEFINITIONS: dict[str, dict[str, Any]] = {
     "track1_3d_assets": {
         "title": "Track 1: Generative 3D Assets & Topology",
@@ -95,14 +97,30 @@ class ModelComparisonRow:
     coverage_ratio: float = 0.0
     incomplete: bool = True
     passed: bool = True
+    is_mock: bool = False
+    git_sha: str | None = None
+    timestamp_utc: str | None = None
+    hardware: str | None = None
+    fvd_is_proxy: bool | None = None
+    gate_pass_rate: float | None = None
+    scenarios_passed: int | None = None
+    scenarios_failed: int | None = None
 
     def to_dict(self) -> dict[str, Any]:
         return {
             "model_name": self.model_name,
+            "is_mock": self.is_mock,
             "overall_score": self.overall_score,
             "coverage_ratio": self.coverage_ratio,
             "incomplete": self.incomplete,
             "passed": self.passed,
+            "git_sha": self.git_sha,
+            "timestamp_utc": self.timestamp_utc,
+            "hardware": self.hardware,
+            "fvd_is_proxy": self.fvd_is_proxy,
+            "gate_pass_rate": self.gate_pass_rate,
+            "scenarios_passed": self.scenarios_passed,
+            "scenarios_failed": self.scenarios_failed,
             "measured_metrics": list(self.measured_metrics),
             "missing_metrics": list(self.missing_metrics),
             "track_scores": {k: v.to_dict() for k, v in self.track_scores.items()},
@@ -112,12 +130,27 @@ class ModelComparisonRow:
 
 @dataclass
 class FourTrackComparisonReport:
-    """Multi-model comparison leaderboard across RFC 0063 4 benchmark tracks."""
+    """Multi-model comparison leaderboard across RFC 0063 4 benchmark tracks.
+
+    Follows the ``4track.v2`` dual-section leaderboard schema, strictly
+    separating ``real_models`` (``is_mock=False``) from ``mock_references``
+    (``is_mock=True``). ``real_overall_winner`` is selected solely from
+    ``real_models`` and is ``None`` whenever zero real models are present.
+    """
 
     rows: list[ModelComparisonRow]
     track_winners: dict[str, str]
-    overall_winner: str
+    overall_winner: str | None
+    real_models: list[ModelComparisonRow] = field(default_factory=list)
+    mock_references: list[ModelComparisonRow] = field(default_factory=list)
+    real_overall_winner: str | None = None
+    mock_reference_winner: str | None = None
+    real_track_winners: dict[str, str] = field(default_factory=dict)
+    mock_reference_track_winners: dict[str, str] = field(default_factory=dict)
+    schema_version: str = LEADERBOARD_SCHEMA_VERSION
     strict_coverage: bool = False
+    strict_real_models: bool = False
+    allow_mock_winner: bool = False
     incomplete: bool = False
     passed: bool = True
     coverage_ratio: float = 1.0
@@ -125,16 +158,29 @@ class FourTrackComparisonReport:
     missing_metrics: list[str] = field(default_factory=list)
 
     def to_dict(self) -> dict[str, Any]:
+        serialized_rows = [r.to_dict() for r in self.rows]
+        serialized_real = [r.to_dict() for r in self.real_models]
+        serialized_mock = [r.to_dict() for r in self.mock_references]
         return {
+            "schema_version": self.schema_version,
             "overall_winner": self.overall_winner,
+            "real_overall_winner": self.real_overall_winner,
+            "mock_reference_winner": self.mock_reference_winner,
             "track_winners": self.track_winners,
+            "real_track_winners": self.real_track_winners,
+            "mock_reference_track_winners": self.mock_reference_track_winners,
             "strict_coverage": self.strict_coverage,
+            "strict_real_models": self.strict_real_models,
+            "allow_mock_winner": self.allow_mock_winner,
             "incomplete": self.incomplete,
             "passed": self.passed,
             "coverage_ratio": self.coverage_ratio,
             "measured_metrics": list(self.measured_metrics),
             "missing_metrics": list(self.missing_metrics),
-            "rows": [r.to_dict() for r in self.rows],
+            "real_models": serialized_real,
+            "mock_references": serialized_mock,
+            "models": serialized_rows,
+            "rows": serialized_rows,
             "tracks": {
                 tid: {
                     "title": info["title"],
@@ -146,6 +192,92 @@ class FourTrackComparisonReport:
 
 
 FourTrackSummary = FourTrackComparisonReport
+
+
+def _detect_is_mock(model_name: str, payload: dict[str, Any]) -> bool:
+    """Return True if a run payload or label represents a mock/synthetic reference."""
+    if payload.get("is_mock") is True:
+        return True
+    adapter_id = str(payload.get("adapter_id") or "").strip().lower()
+    if adapter_id.startswith("mock"):
+        return True
+    return model_name.strip().lower().startswith("mock")
+
+
+def _extract_optional_str(payload: dict[str, Any], key: str) -> str | None:
+    """Extract an optional non-empty string metadata field from payload or payload.metadata."""
+    val = payload.get(key)
+    if isinstance(val, str) and val.strip():
+        return val.strip()
+    meta = payload.get("metadata")
+    if isinstance(meta, dict):
+        mval = meta.get(key)
+        if isinstance(mval, str) and mval.strip():
+            return mval.strip()
+    return None
+
+
+def _extract_fvd_is_proxy(
+    payload: dict[str, Any],
+    raw_flat: dict[str, float],
+) -> bool | None:
+    """Determine whether FVD in this run was computed via a non-neural proxy."""
+    top = payload.get("fvd_is_proxy")
+    if isinstance(top, bool):
+        return top
+    if isinstance(top, (int, float)) and math.isfinite(float(top)):
+        return float(top) > 0.0
+    if "fvd_is_proxy" in raw_flat and math.isfinite(raw_flat["fvd_is_proxy"]):
+        return raw_flat["fvd_is_proxy"] > 0.0
+    return None
+
+
+def _extract_gate_stats(payload: dict[str, Any]) -> tuple[float | None, int | None, int | None]:
+    """Extract (gate_pass_rate, scenarios_passed, scenarios_failed) if available."""
+    gpr = payload.get("gate_pass_rate")
+    sp = payload.get("scenarios_passed")
+    sf = payload.get("scenarios_failed")
+    if (
+        isinstance(gpr, (int, float))
+        and not isinstance(gpr, bool)
+        and math.isfinite(float(gpr))
+        and isinstance(sp, int)
+        and not isinstance(sp, bool)
+        and isinstance(sf, int)
+        and not isinstance(sf, bool)
+    ):
+        return (round(float(gpr), 6), int(sp), int(sf))
+
+    reports = payload.get("reports")
+    if isinstance(reports, list) and reports:
+        has_verdict = any(isinstance(r, dict) and "gate_verdict" in r for r in reports)
+        if has_verdict:
+            total = len(reports)
+            passed = sum(
+                1
+                for r in reports
+                if isinstance(r, dict)
+                and r.get("error") is None
+                and isinstance(r.get("gate_verdict"), dict)
+                and bool(r["gate_verdict"].get("passed"))
+            )
+            failed = total - passed
+            return (round(passed / total, 6), passed, failed)
+    return (None, None, None)
+
+
+def _compute_track_winners(group: list[ModelComparisonRow]) -> dict[str, str]:
+    """Compute per-track winners strictly within the provided row subset."""
+    if not group:
+        return {}
+    winners: dict[str, str] = {}
+    for tid in TRACK_DEFINITIONS:
+        best_row = max(
+            group,
+            key=lambda r: r.track_scores[tid].score if tid in r.track_scores else -1.0,
+        )
+        winners[tid] = best_row.model_name
+    return winners
 
 
 def _extract_flat_metrics(payload: dict[str, Any]) -> dict[str, float]:
@@ -182,16 +314,28 @@ def aggregate_four_track_scores(
     run_payloads: dict[str, dict[str, Any]],
     *,
     strict_coverage: bool = False,
+    strict_real_models: bool = False,
+    allow_mock_winner: bool = False,
 ) -> FourTrackComparisonReport:
     """Compare >= 2 benchmark runs across all 4 RFC 0063 industry tracks.
 
-    Never skips missing metrics or empty tracks: any missing track metric is
-    penalized as ``0.0`` when computing track and overall scores, and every
-    track/row records ``measured_metrics``, ``missing_metrics``,
-    ``coverage_ratio``, and ``incomplete``.
+    Emits a ``4track.v2`` dual-section comparison separating ``real_models``
+    (``is_mock=False``) from ``mock_references`` (``is_mock=True``):
 
-    When ``strict_coverage=True``, any run with ``coverage_ratio < 1.0`` is
-    marked ``passed=False`` and the overall report is marked ``passed=False``.
+    - Never skips missing metrics or empty tracks: any missing track metric is
+      penalized as ``0.0`` when computing track and overall scores, and every
+      track/row records ``measured_metrics``, ``missing_metrics``,
+      ``coverage_ratio``, and ``incomplete``.
+    - ``real_overall_winner`` is chosen strictly from ``real_models`` (``None``
+      when no real models exist). Mock runs are NEVER promoted into
+      ``real_models`` or ``real_overall_winner``.
+    - When real models exist, ``overall_winner == real_overall_winner``. When
+      only mock runs exist, ``overall_winner`` is ``None`` unless
+      ``allow_mock_winner=True`` (and ``strict_real_models=False``).
+    - When ``strict_coverage=True``, any run with ``coverage_ratio < 1.0`` is
+      marked ``passed=False`` and the overall report is marked ``passed=False``.
+    - When ``strict_real_models=True``, zero real models forces
+      ``passed=False`` and ``overall_winner=None``.
     """
     if len(run_payloads) < 2:
         raise ContractValidationError(
@@ -206,6 +350,13 @@ def aggregate_four_track_scores(
     for model_name, payload in run_payloads.items():
         raw_flat = _extract_flat_metrics(payload)
         flat = normalize_metric_dict(raw_flat)
+        is_mock = _detect_is_mock(model_name, payload)
+        git_sha = _extract_optional_str(payload, "git_sha")
+        timestamp_utc = _extract_optional_str(payload, "timestamp_utc")
+        hardware = _extract_optional_str(payload, "hardware")
+        fvd_is_proxy = _extract_fvd_is_proxy(payload, raw_flat)
+        gate_pass_rate, scenarios_passed, scenarios_failed = _extract_gate_stats(payload)
+
         track_scores: dict[str, TrackScore] = {}
         row_measured: list[str] = []
         row_missing: list[str] = []
@@ -267,22 +418,40 @@ def aggregate_four_track_scores(
                 coverage_ratio=row_cov,
                 incomplete=row_incomplete,
                 passed=row_passed,
+                is_mock=is_mock,
+                git_sha=git_sha,
+                timestamp_utc=timestamp_utc,
+                hardware=hardware,
+                fvd_is_proxy=fvd_is_proxy,
+                gate_pass_rate=gate_pass_rate,
+                scenarios_passed=scenarios_passed,
+                scenarios_failed=scenarios_failed,
             )
         )
 
     rows.sort(key=lambda r: r.overall_score, reverse=True)
-    overall_winner = rows[0].model_name
+    real_models = [r for r in rows if not r.is_mock]
+    mock_references = [r for r in rows if r.is_mock]
 
-    track_winners: dict[str, str] = {}
-    for tid in TRACK_DEFINITIONS:
-        best_row = max(
-            rows,
-            key=lambda r: r.track_scores[tid].score if tid in r.track_scores else -1.0,
-        )
-        track_winners[tid] = best_row.model_name
+    real_overall_winner: str | None = real_models[0].model_name if real_models else None
+    mock_reference_winner: str | None = mock_references[0].model_name if mock_references else None
+    real_track_winners = _compute_track_winners(real_models)
+    mock_reference_track_winners = _compute_track_winners(mock_references)
+
+    if real_models:
+        overall_winner: str | None = real_overall_winner
+        track_winners = dict(real_track_winners)
+    elif allow_mock_winner and not strict_real_models:
+        overall_winner = mock_reference_winner
+        track_winners = dict(mock_reference_track_winners)
+    else:
+        overall_winner = None
+        track_winners = {}
 
     report_incomplete = any(r.incomplete for r in rows)
-    report_passed = (not strict_coverage) or (not report_incomplete)
+    report_passed = ((not strict_coverage) or (not report_incomplete)) and (
+        (not strict_real_models) or bool(real_models)
+    )
     min_cov = min((r.coverage_ratio for r in rows), default=0.0)
     all_defined_ordered = [
         m_name for info in TRACK_DEFINITIONS.values() for m_name in info["metrics"]
@@ -296,7 +465,16 @@ def aggregate_four_track_scores(
         rows=rows,
         track_winners=track_winners,
         overall_winner=overall_winner,
+        real_models=real_models,
+        mock_references=mock_references,
+        real_overall_winner=real_overall_winner,
+        mock_reference_winner=mock_reference_winner,
+        real_track_winners=real_track_winners,
+        mock_reference_track_winners=mock_reference_track_winners,
+        schema_version=LEADERBOARD_SCHEMA_VERSION,
         strict_coverage=strict_coverage,
+        strict_real_models=strict_real_models,
+        allow_mock_winner=allow_mock_winner,
         incomplete=report_incomplete,
         passed=report_passed,
         coverage_ratio=round(min_cov, 6),
@@ -310,6 +488,8 @@ def compare_runs(
     labels: list[str] | None = None,
     *,
     strict_coverage: bool = False,
+    strict_real_models: bool = False,
+    allow_mock_winner: bool = False,
 ) -> FourTrackComparisonReport:
     """Load >= 2 JSON benchmark reports from disk and build a 4-track leaderboard."""
     if len(run_paths) < 2:
@@ -351,7 +531,12 @@ def compare_runs(
                 label = f"{label}_{idx}"
             payloads[label] = data
 
-        report = aggregate_four_track_scores(payloads, strict_coverage=strict_coverage)
+        report = aggregate_four_track_scores(
+            payloads,
+            strict_coverage=strict_coverage,
+            strict_real_models=strict_real_models,
+            allow_mock_winner=allow_mock_winner,
+        )
 
         # Log leaderboard table to Traceboard
         probe = get_probe()

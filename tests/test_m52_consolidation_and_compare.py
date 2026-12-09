@@ -161,7 +161,12 @@ def test_pr215_four_track_compare_html_cli_and_v5_version(
     }
 
     report = aggregate_four_track_scores({"wan21_synapse": run_a, "baseline": run_b})
+    assert report.schema_version == "4track.v2"
     assert report.overall_winner == "wan21_synapse"
+    assert report.real_overall_winner == "wan21_synapse"
+    assert report.mock_reference_winner is None
+    assert len(report.real_models) == 2
+    assert report.mock_references == []
     assert all(winner == "wan21_synapse" for winner in report.track_winners.values())
 
     file_a = tmp_path / "run_a.json"
@@ -200,6 +205,50 @@ def test_pr215_four_track_compare_html_cli_and_v5_version(
     assert rc == 0
     cli_payload = json.loads(capsys.readouterr().out)
     assert cli_payload["status"] == "ok"
+    assert cli_payload["schema_version"] == "4track.v2"
     assert cli_payload["overall_winner"] == "wan21_synapse"
+    assert cli_payload["real_overall_winner"] == "wan21_synapse"
+    assert cli_payload["mock_reference_winner"] is None
+    assert len(cli_payload["real_models"]) == 2
+    assert cli_payload["mock_references"] == []
+    assert len(cli_payload["models"]) == 2
     assert html_out.is_file()
     assert json_out.is_file()
+
+    # Mixed real + mock comparison: real_overall_winner == overall_winner and excludes mock
+    mock_run = {
+        "adapter_id": "mock_clean",
+        "is_mock": True,
+        "git_sha": "abc1234",
+        "timestamp_utc": "2026-12-09T00:00:00Z",
+        "hardware": "cpu",
+        "fvd_is_proxy": True,
+        "metrics": {
+            "chamfer_mm": 0.0,
+            "f_score_1mm": 1.0,
+            "uv_stretch": 0.0,
+            "is_watertight": 1.0,
+            "fvd": 0.0,
+            "temporal_warp_error": 0.0,
+            "foot_sliding_cm": 0.0,
+            "bone_length_drift_pct": 0.0,
+            "volume_breathing_pct": 0.0,
+            "silhouette_iou": 1.0,
+            "depth_rmse_m": 0.0,
+            "border_ring_ciede2000": 0.0,
+            "albedo_delta_e00": 0.0,
+            "light_dir_error_deg": 0.0,
+        },
+    }
+    mixed = aggregate_four_track_scores({"wan21_synapse": run_a, "mock_clean": mock_run})
+    assert mixed.real_overall_winner == "wan21_synapse"
+    assert mixed.overall_winner == "wan21_synapse"
+    assert mixed.mock_reference_winner == "mock_clean"
+    assert [r.model_name for r in mixed.real_models] == ["wan21_synapse"]
+    assert [r.model_name for r in mixed.mock_references] == ["mock_clean"]
+    mock_row = mixed.mock_references[0]
+    assert mock_row.is_mock is True
+    assert mock_row.git_sha == "abc1234"
+    assert mock_row.timestamp_utc == "2026-12-09T00:00:00Z"
+    assert mock_row.hardware == "cpu"
+    assert mock_row.fvd_is_proxy is True

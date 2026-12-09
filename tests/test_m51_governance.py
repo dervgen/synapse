@@ -148,7 +148,7 @@ def test_td05_gpu_smoke_stages_align_and_safetensors_reload(
     """PR-TD05: run_gpu_smoke stages align 1:1 with planned_stages and verify SafeTensors reload."""
     pytest.importorskip("torch")
     pytest.importorskip("safetensors")
-    import torch
+    import torch  # type: ignore[import-not-found,unused-ignore]
 
     monkeypatch.delenv("WAN_MODEL_PATH", raising=False)
 
@@ -235,7 +235,7 @@ def test_td05_gpu_smoke_uses_real_backbone_when_wan_weights_present(
     import sys
     import types
 
-    import torch
+    import torch  # type: ignore[import-not-found,unused-ignore]
 
     from scripts.run_gpu_smoke import run_gpu_smoke
 
@@ -261,7 +261,7 @@ def test_td05_gpu_smoke_uses_real_backbone_when_wan_weights_present(
                 dtype=np.uint8,
             )
 
-    class _TinyRealWan(torch.nn.Module):
+    class _TinyRealWan(torch.nn.Module):  # type: ignore[misc,unused-ignore]
         def __init__(self) -> None:
             super().__init__()
             self.config = types.SimpleNamespace(in_channels=4, text_dim=32)
@@ -323,8 +323,9 @@ def test_td05_gpu_smoke_uses_real_backbone_when_wan_weights_present(
 
 
 def test_td05_four_track_baseline_artifacts_and_generator(tmp_path: Path) -> None:
-    """PR-TD05: checked-in 50-scenario baseline & generator work cleanly with compare_runs."""
-    from synapse.bench.compare import compare_runs
+    """PR-TD05 / PR-M90-05: checked-in 50-scenario baseline & generator use 4track.v2 dual schema."""
+    from synapse.bench.compare import LEADERBOARD_SCHEMA_VERSION, compare_runs
+    from synapse.metrics.profiles import normalize_metric_dict
 
     from scripts.run_4track_baseline import generate_four_track_baseline
 
@@ -341,15 +342,56 @@ def test_td05_four_track_baseline_artifacts_and_generator(tmp_path: Path) -> Non
     assert clean_data["scenario_count"] == 50
     assert len(clean_data["reports"]) == 50
     assert clean_data["metrics"]["is_watertight"] == 1.0
+    assert normalize_metric_dict(clean_data["metrics"])["watertight_pct"] == pytest.approx(100.0)
 
+    lb_data = json.loads(leaderboard_json.read_text(encoding="utf-8"))
+    assert lb_data["schema_version"] == LEADERBOARD_SCHEMA_VERSION
+    assert lb_data["real_models"] == []
+    assert lb_data["real_overall_winner"] is None
+    assert lb_data["overall_winner"] is None
+    assert lb_data["mock_reference_winner"] == "mock_clean"
+    assert len(lb_data["mock_references"]) == 2
+    assert all(row["is_mock"] is True for row in lb_data["mock_references"])
+    assert len(lb_data["models"]) == 2
+
+    # Default mode never promotes mock_clean as a real leaderboard winner
     rep = compare_runs([clean_json, perturbed_json])
-    assert rep.overall_winner == "mock_clean"
+    assert rep.schema_version == LEADERBOARD_SCHEMA_VERSION
+    assert rep.real_models == []
+    assert len(rep.mock_references) == 2
+    assert rep.real_overall_winner is None
+    assert rep.overall_winner is None
+    assert rep.mock_reference_winner == "mock_clean"
+
+    # Explicit opt-in for mock-only regression winner still keeps real_overall_winner=None
+    rep_allow = compare_runs([clean_json, perturbed_json], allow_mock_winner=True)
+    assert rep_allow.overall_winner == "mock_clean"
+    assert rep_allow.real_overall_winner is None
+    assert rep_allow.mock_reference_winner == "mock_clean"
+
+    # strict_real_models=True rejects mock-only comparisons and keeps overall_winner=None
+    rep_strict = compare_runs(
+        [clean_json, perturbed_json],
+        strict_real_models=True,
+        allow_mock_winner=True,
+    )
+    assert rep_strict.overall_winner is None
+    assert rep_strict.real_overall_winner is None
+    assert rep_strict.passed is False
 
     gen_dir = tmp_path / "baseline_smoke"
     gen_res = generate_four_track_baseline(
-        output_dir=gen_dir, seed=42, resolution=32, num_frames=4, limit=2
+        output_dir=gen_dir, seed=42, resolution=32, num_frames=5, limit=2
     )
     assert gen_res["status"] == "ok"
+    assert gen_res["schema_version"] == LEADERBOARD_SCHEMA_VERSION
     assert gen_res["scenario_count"] == 2
-    assert gen_res["overall_winner"] == "mock_clean"
+    assert gen_res["num_frames"] == 5
+    assert gen_res["is_mock"] is True
+    assert gen_res["geometry_probe_mode"] == "synthetic_self_probe"
+    assert gen_res["real_overall_winner"] is None
+    assert gen_res["overall_winner"] is None
+    assert gen_res["mock_reference_winner"] == "mock_clean"
+    assert gen_res["scenarios_passed"] + gen_res["scenarios_failed"] == 2
+    assert 0.0 <= gen_res["gate_pass_rate"] <= 1.0
     assert Path(gen_res["leaderboard_html"]).is_file()
