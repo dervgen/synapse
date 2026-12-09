@@ -1,0 +1,97 @@
+{
+  "schema_version": "1.0.0",
+  "generated_at": "2026-12-09T23:55:39.614942+00:00",
+  "git_sha": "76b164d",
+  "provenance_tier": "Tier-C",
+  "is_mock": false,
+  "is_synthetic_fixture": false,
+  "overall_readiness_level": "L2",
+  "all_l2_checks_passed": true,
+  "sibling_contracts": {
+    "status": "ok",
+    "checks": {
+      "aether_fgpp": "passed",
+      "aether_style": "passed",
+      "foundary_serving": "passed",
+      "render_farm_closure": "passed",
+      "asset_vault_embeddings": "passed",
+      "tecton_command_ir": "passed"
+    }
+  },
+  "slices": [
+    {
+      "slice_id": "VS-1",
+      "title": "Static 3D Asset & Photoreal Face PBR",
+      "passed": true,
+      "readiness_level": "L2",
+      "checks": {
+        "couture_multipart_glb_meshes": 1,
+        "couture_glb_bin_bytes": 360,
+        "face_pbr_anatomical_masks": 12,
+        "sibling_aether_fgpp": "passed",
+        "sibling_aether_style": "passed"
+      },
+      "l3_remaining_prerequisites": [
+        "Colab L4/A100 TRELLIS.2 / GNM-v3 real GPU weights inference",
+        "win-dev caelum-core native build for fulgur-vs-caelum dual-renderer parity",
+        "Live asset-vault PostgreSQL ingestion roundtrip"
+      ]
+    },
+    {
+      "slice_id": "VS-2",
+      "title": "Motion / T2M & Composable Digital Human",
+      "passed": true,
+      "readiness_level": "L2",
+      "checks": {
+        "hymotion_o6dp_201d_decode": true,
+        "zero_slip_ik_frames": 24,
+        "clamped_foot_slip_cm_s": 0.161,
+        "mujoco_runtime_available": false,
+        "humanoid_joint_count": 65,
+        "arkit52_morph_target_count": 52,
+        "sibling_foundary_serving": "passed",
+        "sibling_render_farm_closure": "passed"
+      },
+      "l3_remaining_prerequisites": [
+        "Live foundary + render-farm daemon cluster executing synapse worker run",
+        "Colab L4/A100 HY-Motion / GVHMR GPU weights inference"
+      ]
+    },
+    {
+      "slice_id": "VS-3",
+      "title": "Catalog CLIP/DINOv2 Embeddings & Visual Jev",
+      "passed": true,
+      "readiness_level": "L2",
+      "checks": {
+        "clip_model_id": "clip-vit-base-patch32",
+        "dinov2_model_id": "dinov2-vitb14",
+        "tier0_geometry_gate_passed": true,
+        "command_ir_record_valid": true,
+        "sibling_asset_vault_embeddings": "passed",
+        "sibling_tecton_command_ir": "passed"
+      },
+      "l3_remaining_prerequisites": [
+        "Live asset-vault pgvector database recall run",
+        "Live vLLM Visual Jev GPU blind-eval benchmark"
+      ]
+    },
+    {
+      "slice_id": "VS-4",
+      "title": "FGPP Controllable Video & Flow-Matching LoRA/GRPO",
+      "passed": true,
+      "readiness_level": "L2",
+      "checks": {
+        "fgpp_channels": 15,
+        "fgpp_bytes_per_pixel": 34,
+        "causal_window_count": 2,
+        "causal_overlap_frames": 33,
+        "gpu_tier_g_honesty_manifest": "pending_colab_gpu_session",
+        "sibling_aether_fgpp": "passed"
+      },
+      "l3_remaining_prerequisites": [
+        "win-dev Vulkan fulgur Track-B EXR re-export",
+        "Colab L4/A100 ControlNeXt training + E1-E7 & 50-scene Synapse-Bench Tier-G run"
+      ]
+    }
+  ]
+}
