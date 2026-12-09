@@ -177,6 +177,42 @@ def _append_accessor(
     return acc_idx
 
 
+def _resolve_morph_target_node(
+    doc: dict[str, Any],
+    morph_target_node_name: str | None,
+) -> tuple[int, int]:
+    """Find ``(node_idx, morph_target_count)`` for a glTF node whose mesh carries morph targets."""
+    nodes = doc.get("nodes") or []
+    meshes = doc.get("meshes") or []
+    for n_idx, node in enumerate(nodes):
+        if (
+            morph_target_node_name is not None
+            and str(node.get("name", "")) != morph_target_node_name
+        ):
+            continue
+        mesh_idx = node.get("mesh")
+        if mesh_idx is None:
+            continue
+        m_i = int(mesh_idx)
+        if not (0 <= m_i < len(meshes)):
+            continue
+        prims = meshes[m_i].get("primitives") or []
+        if not prims:
+            continue
+        targets = prims[0].get("targets") or []
+        if len(targets) > 0:
+            return n_idx, len(targets)
+    if morph_target_node_name is not None:
+        raise ContractValidationError(
+            f"Morph target node '{morph_target_node_name}' not found or has no mesh morph targets.",
+            agent_fix_hint="Verify morph_target_node_name matches a glTF node whose mesh primitives define targets.",
+        )
+    raise ContractValidationError(
+        "No glTF node with mesh morph targets found for morph_weights animation injection.",
+        agent_fix_hint="Export mesh with ARKit52 morph targets before injecting morph_weights.",
+    )
+
+
 def inject_motion_into_glb(
     source_glb_path: str | Path,
     kinematics: MocapKinematics,
@@ -184,12 +220,15 @@ def inject_motion_into_glb(
     *,
     clip_name: str = "extracted_motion",
     replace_animations: bool = True,
+    morph_weights: np.ndarray | None = None,
+    morph_target_node_name: str | None = None,
 ) -> dict[str, Any]:
     """Inject full-frame retargeted ``MocapKinematics`` into a rigged Hero ``.glb``.
 
-    Writes exact per-frame ``times``, root ``translation``, and per-joint unit
-    quaternion ``rotation (x, y, z, w)`` channels targeting ``skin[0].joints`` so
-    ``fulgur`` plays the extracted video motion natively at 60fps+.
+    Writes exact per-frame ``times``, root ``translation``, per-joint unit
+    quaternion ``rotation (x, y, z, w)`` channels targeting ``skin[0].joints``,
+    and optional per-frame ``weights`` morph target channels (e.g. ``(T, 52)``
+    ARKit52 facial expressions) so ``fulgur`` plays the motion natively at 60fps+.
     """
     src_path = Path(source_glb_path)
     out_path = Path(output_glb_path)
@@ -300,6 +339,57 @@ def inject_motion_into_glb(
         )
         animated_joints += 1
 
+    # 3. Optional morph target weights channel (glTF 2.0 target.path = "weights")
+    morph_target_count = 0
+    if morph_weights is not None:
+        mw = np.asarray(morph_weights, dtype=np.float32)
+        if mw.ndim != 2:
+            raise ContractValidationError(
+                f"morph_weights must be 2D (T, M), got shape {mw.shape}.",
+                agent_fix_hint="Pass morph_weights as a float32 array of shape (frame_count, num_targets).",
+            )
+        if int(mw.shape[0]) != t_count:
+            raise ContractValidationError(
+                f"morph_weights frame count ({mw.shape[0]}) != kinematics frame count ({t_count}).",
+                agent_fix_hint="Resample or pad morph_weights to match kinematics.frame_count.",
+            )
+        if not bool(np.all(np.isfinite(mw))):
+            raise ContractValidationError(
+                "Non-finite values detected in morph_weights.",
+                agent_fix_hint="Replace NaN/Inf morph weights before GLB animation injection.",
+            )
+        morph_node_idx, expected_targets = _resolve_morph_target_node(doc, morph_target_node_name)
+        if int(mw.shape[1]) != expected_targets:
+            raise ContractValidationError(
+                f"morph_weights target count ({mw.shape[1]}) != mesh morph targets ({expected_targets}).",
+                agent_fix_hint="Ensure morph_weights.shape[1] matches len(mesh.primitives[0].targets).",
+            )
+        # glTF 2.0 stores morph target weights as a flat SCALAR accessor of length T * M.
+        weights_acc = _append_accessor(
+            doc,
+            bin_data,
+            np.ascontiguousarray(mw.reshape(-1), dtype=np.float32),
+            acc_type="SCALAR",
+            include_minmax=True,
+        )
+        s_idx = len(samplers)
+        samplers.append({"input": time_acc_idx, "interpolation": "LINEAR", "output": weights_acc})
+        channels.append(
+            {
+                "sampler": s_idx,
+                "target": {"node": morph_node_idx, "path": "weights"},
+            }
+        )
+        morph_target_count = expected_targets
+
+    if kinematics.provenance is not None or kinematics.license_id is not None:
+        asset_extras = doc.setdefault("asset", {}).setdefault("extras", {})
+        if isinstance(asset_extras, dict):
+            if kinematics.provenance is not None:
+                asset_extras["motion_provenance"] = kinematics.provenance
+            if kinematics.license_id is not None:
+                asset_extras["motion_license_id"] = kinematics.license_id
+
     anim_obj = {"name": clip_name, "channels": channels, "samplers": samplers}
     if replace_animations:
         doc["animations"] = [anim_obj]
@@ -315,6 +405,8 @@ def inject_motion_into_glb(
         "animated_joint_count": animated_joints,
         "channel_count": len(channels),
         "rig_joint_count": n_rig_joints,
+        "has_morph_weights": morph_target_count > 0,
+        "morph_weight_channel_targets": morph_target_count,
     }
 
 
