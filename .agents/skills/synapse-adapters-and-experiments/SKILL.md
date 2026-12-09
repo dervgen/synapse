@@ -71,7 +71,7 @@ chmod +x workenv/google-colab/setup_colab.sh
 # 2. 检查 Colab GPU 显存与推荐配置
 python scripts/colab_runner.py --check-env
 
-# 3. 运行全量单测回归 (2,422 项收集用例)
+# 3. 运行全量单测回归 (232+ 个测试文件 / 2,422+ 项收集用例)
 pytest tests/ -v --durations=10
 
 # 4. 解压数据包并带 Google Drive 断点续跑执行全部实验 (E1-E4)

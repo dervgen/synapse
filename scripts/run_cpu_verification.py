@@ -108,6 +108,7 @@ from synapse.errors import (
 from synapse.fgpp import (
     FGPPSequence,
     import_fgpp,
+    log_normalized_to_linear_depth,
     validate_whitebox_coarseness_floor,
 )
 from synapse.metrics.fgpp_fidelity import (
@@ -458,15 +459,15 @@ def _verify_e1_conditioning_ablation(
         defect_ious.append(silhouette_iou(pred_mask_defect, gt_mask))
 
         gt_d = fr.depth.astype(np.float32)
-        valid_d = (gt_d > 0.0) & np.isfinite(gt_d)
-        # Clean depth recovered from WanAdapter log-depth conditioning vs shifted defect depth
-        d_min = float(np.min(gt_d[valid_d])) if np.any(valid_d) else 0.1
-        d_max = float(np.max(gt_d[valid_d])) if np.any(valid_d) else 10.0
-        log_min, log_max = math.log(max(d_min, 1e-4)), math.log(max(d_max, 1e-3))
-        norm_d = np.clip(
-            (np.log(np.maximum(gt_d, 1e-4)) - log_min) / max(log_max - log_min, 1e-6), 0.0, 1.0
-        )
-        clean_d_rec = np.exp(norm_d * (log_max - log_min) + log_min).astype(np.float32)
+        valid_d = (gt_d >= fr.camera.z_near) & (gt_d <= fr.camera.z_far) & np.isfinite(gt_d)
+        if not np.any(valid_d):
+            valid_d = (gt_d > 0.0) & np.isfinite(gt_d)
+        # Clean depth recovered directly from WanAdapter's ctrl_b[0, i] log-depth channel
+        clean_d_rec = log_normalized_to_linear_depth(
+            ctrl_b[0, i],
+            z_near_m=fr.camera.z_near,
+            z_far_m=fr.camera.z_far,
+        ).astype(np.float32)
         defect_d = np.roll(gt_d, shift=shift_px, axis=1) + np.float32(0.45)
         clean_depth_errs.append(depth_rmse_m(clean_d_rec, gt_d, valid_mask=valid_d))
         defect_depth_errs.append(depth_rmse_m(defect_d, gt_d, valid_mask=valid_d))
@@ -474,10 +475,17 @@ def _verify_e1_conditioning_ablation(
         if fr.world_normal is not None:
             gt_n = fr.world_normal.astype(np.float32)
             valid_n = np.linalg.norm(gt_n, axis=-1) > 1e-4
+            # Clean world normal recovered directly from WanAdapter's ctrl_b[1:4, i] camera-normal channels
+            cam_n = np.transpose(ctrl_b[1:4, i], (1, 2, 0)).astype(np.float64)
+            rot = np.asarray(fr.camera.view_matrix[:3, :3], dtype=np.float64)
+            rot_inv = (
+                rot.T if np.allclose(rot @ rot.T, np.eye(3), atol=1e-4) else np.linalg.inv(rot)
+            )
+            clean_n_rec = (cam_n @ rot_inv.T).astype(np.float32)
             defect_n = np.roll(gt_n, shift=shift_px, axis=1).copy()
             defect_n[..., 0] += 0.35
             defect_n[..., 1] -= 0.25
-            clean_norm_errs.append(normal_angular_error_deg(gt_n, gt_n, valid_mask=valid_n))
+            clean_norm_errs.append(normal_angular_error_deg(clean_n_rec, gt_n, valid_mask=valid_n))
             defect_norm_errs.append(normal_angular_error_deg(defect_n, gt_n, valid_mask=valid_n))
 
     clean_iou = float(np.mean(clean_ious))

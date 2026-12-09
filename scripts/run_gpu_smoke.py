@@ -169,6 +169,15 @@ def _run_wan_single_window_stage(
     from synapse.refine.pipeline import LocalRefinementPipeline
     from synapse.refine.types import AnatomicalRegion, RefinementROI
 
+    if strict_real and fgpp_dir is None:
+        raise AssetNotFoundError(
+            "--strict-real requires --fgpp-dir with real golden FGPP frames; "
+            "synthetic 64x64 fallback is forbidden.",
+            agent_fix_hint=(
+                "Pass --fgpp-dir <golden_fgpp_dir> pointing to an exported golden FGPP directory."
+            ),
+        )
+
     fgpp_seq, fgpp_source, fgpp_meta = _load_smoke_fgpp_sequence(fgpp_dir, max_frames=5)
     f0 = fgpp_seq.frames[0]
     h, w, n_frames = int(f0.height), int(f0.width), int(fgpp_seq.num_frames)
@@ -383,6 +392,15 @@ def run_gpu_smoke(
             agent_fix_hint="Provide --wan-model-path /path/to/wan21 (containing transformer/config.json).",
         )
 
+    if strict_real and fgpp_dir is None:
+        raise AssetNotFoundError(
+            "--strict-real requires a golden FGPP directory via --fgpp-dir; "
+            "refusing to fall back to synthetic 64x64 FGPP frames.",
+            agent_fix_hint=(
+                "Pass --fgpp-dir <golden_fgpp_dir> pointing to an exported golden FGPP directory."
+            ),
+        )
+
     def _on_timeout(signum: int, frame: Any) -> None:
         _ = (signum, frame)
         raise CircuitBreakerError(
@@ -458,7 +476,9 @@ def run_gpu_smoke(
             mock_fallbacks_used.append("mock_dit_backbone")
 
         is_real_weights = (
-            wan_stage.get("status") == "passed" and grad_stage.get("backbone_kind") == "real"
+            wan_stage.get("status") == "passed"
+            and grad_stage.get("backbone_kind") == "real"
+            and not mock_fallbacks_used
         )
         execution_tier = "real_weights" if is_real_weights else "mock"
 

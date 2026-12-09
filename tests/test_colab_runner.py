@@ -435,11 +435,21 @@ def test_colab_runner_auto_mode_falls_back_to_mock_when_weights_absent(tmp_path:
     }
     dummy_seq_b = _make_dummy_sequence(17, "fulgur_export")
     dummy_seq_a = _make_dummy_sequence(17, "caelum_17f")
-    # Provide non-degenerate spatial depth gradient required by E1 verification
-    grad = np.linspace(1.0, 10.0, 64, dtype=np.float32)[None, :].repeat(64, axis=0)
+    # Provide non-degenerate spatial FGPP scene (foreground disc + base_color + depth gradient)
+    # required by E1 Clean vs Defect quantitative verification.
+    yy, xx = np.mgrid[0:64, 0:64].astype(np.float32)
+    fg_mask = ((xx - 32.0) ** 2 + (yy - 32.0) ** 2) <= 14.0**2
+    grad = np.linspace(1.5, 10.0, 64, dtype=np.float32)[None, :].repeat(64, axis=0)
+    grad[fg_mask] = 3.2
+    base_color = np.zeros((64, 64, 3), dtype=np.float32)
+    base_color[fg_mask] = np.array([0.75, 0.42, 0.30], dtype=np.float32)
+    crypto = np.zeros((64, 64), dtype=np.uint32)
+    crypto[fg_mask] = np.uint32(42)
     for seq in (dummy_seq_b, dummy_seq_a):
         for frame in seq.frames:
             frame.depth = grad.copy()
+            frame.base_color = base_color.copy()
+            frame.cryptomatte_id = crypto.copy()
 
     with (
         mock.patch("scripts.colab_runner.detect_gpu_profile", return_value=fake_profile),

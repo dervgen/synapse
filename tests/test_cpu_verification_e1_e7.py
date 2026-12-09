@@ -130,6 +130,7 @@ def test_source_has_no_legacy_stubs_or_fake_safetensors() -> None:
     assert 'b"safetensors_hero"' not in src
     assert "b'safetensors_hero'" not in src
     assert "allow_fallback=True" not in src
+    assert "normal_angular_error_deg(gt_n, gt_n" not in src
 
 
 def test_e1_conditioning_ablation_clean_strictly_outperforms_defect() -> None:
@@ -149,6 +150,32 @@ def test_e1_conditioning_ablation_clean_strictly_outperforms_defect() -> None:
     assert clean["temporal_warp_error"] < defect["temporal_warp_error"]
     assert clean["depth_rmse_m"] < defect["depth_rmse_m"]
     assert clean["normal_angular_error_deg"] < defect["normal_angular_error_deg"]
+
+
+def test_e1_clean_depth_and_normal_derived_from_wan_ctrl_tensor_with_rotated_camera() -> None:
+    """E1 recovers clean depth & world normal from WanAdapter ctrl_b even with non-identity camera."""
+    seq_b = _make_synthetic_fgpp_sequence(num_frames=5, height=48, width=48)
+    seq_a = _make_synthetic_fgpp_sequence(num_frames=5, height=48, width=48)
+    theta = 0.65
+    cos_t, sin_t = float(np.cos(theta)), float(np.sin(theta))
+    rot_y = np.eye(4, dtype=np.float64)
+    rot_y[0, 0] = cos_t
+    rot_y[0, 2] = sin_t
+    rot_y[2, 0] = -sin_t
+    rot_y[2, 2] = cos_t
+    for fr in seq_b.frames:
+        fr.camera.view_matrix = rot_y.copy()
+        fr.camera.world_matrix = rot_y.T.copy()
+
+    res = rcv._verify_e1_conditioning_ablation(seq_b, seq_a)
+    assert res["status"] == "PASS"
+    assert res["clean_metrics"]["depth_rmse_m"] < 1e-3
+    assert res["clean_metrics"]["normal_angular_error_deg"] < 0.1
+    assert res["clean_metrics"]["depth_rmse_m"] < res["defect_metrics"]["depth_rmse_m"]
+    assert (
+        res["clean_metrics"]["normal_angular_error_deg"]
+        < res["defect_metrics"]["normal_angular_error_deg"]
+    )
 
 
 def test_e4_feature_store_and_valid_safetensors_roundtrip(tmp_path: Path) -> None:
