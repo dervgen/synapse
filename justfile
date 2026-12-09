@@ -131,6 +131,26 @@ hymotion-test *args:
 hymotion-bench-fast *args:
     PYTHONPATH=python python3 scripts/run_hymotion_eval.py --mode cpu-fast --territory US --allow-restricted-community --json {{args}}
 
+# Nano Banana 3 / Web synthetic evaluation asset ingestion & decontamination gate (SYN-RFC-0076)
+web-eval-ingest *args:
+    PYTHONPATH=python python3 scripts/ingest_web_eval_assets.py --json {{args}}
+
+# GenTex-Bench 4K generative face texture R6a/R6b/R6c fast CPU ablation gate (SYN-RFC-0076)
+gen-tex-bench-fast *args:
+    PYTHONPATH=python python3 scripts/run_gentex_bench.py --mode fast --json {{args}}
+
+# Couture S1->S6 E2E evaluation gate (SYN-RFC-0076)
+couture-e2e-bench *args:
+    PYTHONPATH=python python3 scripts/run_couture_e2e_bench.py --mode fast --json {{args}}
+
+# Dynamic4D-Bench human-cloth-expression-hair coupled fast CPU gate (SYN-RFC-0076)
+dynamic-4d-bench *args:
+    PYTHONPATH=python python3 scripts/run_dynamic_4d_bench.py --mode fast --json {{args}}
+
+# RSI-Flywheel-Eval closed-loop monotonic progression & rollback gate (SYN-RFC-0076)
+rsi-flywheel-eval *args:
+    PYTHONPATH=python python3 scripts/run_rsi_flywheel_eval.py --mode fast --json {{args}}
+
 # Import shared recipes (optional so standalone checkouts work without rules_dervgen_env)
 import? '../rules_dervgen_env/just/common.just'
 import? '../rules_dervgen_env/just/python.just'
