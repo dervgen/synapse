@@ -16,13 +16,17 @@ sources:
   - resource: "SYN-RFC-0073-HAUTE-COUTURE-HERO-ASSET-SYNTHESIS.md"
     title: "SYN-RFC-0073: CoutureHeroSynth-v1"
   - resource: "SYN-RFC-0076-EVAL-EXPANSION-AND-SYNTHETIC-PROBING.md"
-    title: "SYN-RFC-0076: EvalExpand-v1 (全链路评估能力扩展与协同规范)"
+    title: "SYN-RFC-0076 (v1.1): EvalExpand-v1 (全链路评估能力扩展与协同规范)"
+  - resource: "DESIGN_EVAL_CAPABILITY_EXPANSION.md"
+    title: "DESIGN-SYN-0076-EVALEXPAND: 全链路评估能力扩展详细工程设计"
+  - resource: "REVIEW-PR469-EVAL-CAPABILITY-EXPANSION.md"
+    title: "REVIEW-PR469: SYN-RFC-0076 源码核验与架构评审报告"
   - resource: "PLAN-EVAL-CAPABILITY-EXPANSION.md"
-    title: "PLAN-EVAL-CAPABILITY-EXPANSION (PR-EV01 ~ PR-EV10)"
+    title: "PLAN-EVAL-CAPABILITY-EXPANSION (v2.0 · 13 Atomic PRs)"
 ---
 # Nano Banana 3 网页版评估数据制造手册与 Synapse 评估增强协同计划
 
-> **归属架构规约**：本手册中涉及的仓内数据入库校验、指标补齐与盲区评测器升级已统一收口至 **[SYN-RFC-0076 (`EvalExpand-v1`)](SYN-RFC-0076-EVAL-EXPANSION-AND-SYNTHETIC-PROBING.md)** 与 **[PLAN-EVAL-CAPABILITY-EXPANSION](PLAN-EVAL-CAPABILITY-EXPANSION.md)**（详见 [§6.1 `PR-NB01..04` ↔ `PR-EV01..10` 映射](SYN-RFC-0076-EVAL-EXPANSION-AND-SYNTHETIC-PROBING.md#61-与-guide-nano-banana3-web-eval-data-and-planmd-pr-nb0104-映射关系)）。
+> **归属架构规约**：本手册中涉及的仓内数据入库校验、指标补齐与盲区评测器升级已统一收口至 **[SYN-RFC-0076 (`v1.1 · EvalExpand-v1`)](SYN-RFC-0076-EVAL-EXPANSION-AND-SYNTHETIC-PROBING.md)**、[Layer-B 详细设计](DESIGN_EVAL_CAPABILITY_EXPANSION.md)、[PR #469 源码评审](REVIEW-PR469-EVAL-CAPABILITY-EXPANSION.md) 与 **[PLAN-EVAL-CAPABILITY-EXPANSION (`v2.0` · 13 原子 PR)](PLAN-EVAL-CAPABILITY-EXPANSION.md)**（详见 [§6.1 `PR-NB01..04` ↔ `PR-EV01..10` 映射](SYN-RFC-0076-EVAL-EXPANSION-AND-SYNTHETIC-PROBING.md#61-与-guide-nano-banana3-web-eval-data-and-planmd-pr-nb0104-映射关系)）。
 >
 > **核心工作流定位**：在网页端（**Google AI Studio / Gemini Web — Nano Banana 3**）发挥其 **原生 2K/4K 无损 PNG、多图参考一致性（Multi-Reference）、真 Alpha 透明通道、图层拆解（Layer Decomposition）与硬掩码局部编辑（Hard-Mask Editing）** 的视觉上限低成本制造高质量样本；再由 `synapse` 仓内脚本完成 **格式/分辨率/Alpha 自动体检、`SHA256` + `SimHash64` 去重锁定、与 3D 模型/Holdout 视角绑定及防作弊物理门禁评估**（整体流水线背景参见 [3D 建模全景流水线设计](DESIGN_3D_MODELING_PIPELINE_PANORAMA.md)）。
 
@@ -226,15 +230,18 @@ data/benchmarks_staging/web_nb3/<batch_id>/
 {
   "schema_version": "web_synth_sample.v1",
   "sample_id": "WEB_FT01_fitz_iv",
-  "target_benchmark": "face_tex_bench_v2",
+  "target_benchmark": "gen_tex_bench",
   "category": "face_cross_light",
   "source_provenance": "ai_generated_web",
   "generator_model": "nano_banana_3_web",
   "generator_ui": "google_ai_studio_web",
+  "is_synthetic_web": true,
+  "eval_allowed": true,
+  "training_allowed": false,
+  "commercial_eval_allowed": true,
+  "resolution_tier": "2k",
   "resolution_px": [2048, 2048],
   "has_alpha": false,
-  "commercial_allowed": true,
-  "eval_only_nc": false,
   "simhash64_seed_asset": "",
   "holdout_protocol": "cross_light_pair_and_holdout_cv_15deg",
   "paired_files": {
@@ -245,36 +252,39 @@ data/benchmarks_staging/web_nb3/<batch_id>/
 }
 ```
 
+> [!IMPORTANT]
+> 遵循平台服务条款与 `NEG-EV03` 反蒸馏红线，`web_synth_sample.v1` 强制 `training_allowed: false`（仅用于评估探针，严禁进入 LoRA / DPO / GRPO / Jev 训练集，由 [`_license_guard.py`](../python/synapse/training/_license_guard.py) 无条件拦截退码 `10`）。
+
 ---
 
 ## 5. 防作弊与合规隔离红线 (`NEG-WEB01 ~ NEG-WEB05`)
 
-1. **`NEG-WEB01`（严禁混入真实实拍 Track B）**：网页版 Nano Banana 3 产出属于 `ai_generated_web` 合成/增强评估轨，**绝不可冒充真实相机拍摄写入 [FaceTexBench-v2](../benchmarks/face_tex_bench/manifest_v2.json) Track B**；必须单独归入 `Track A-Plus / GenTex-Bench` 或显式标明 `is_synthetic_web: true`。
-2. **`NEG-WEB02`（严禁同源模型自评作弊）**：由 Nano Banana 3 生成的样本，禁止使用同类多模态大模型直接输出最终“画质通过分”；必须经过 **3D 几何 / Holdout-CV（视角差 `>= 15°`）**、**跨光源 `light_flip_albedo_delta_e00`**、**`@aether//geo` 拓扑门禁** 或 **`fulgur` vs `caelum-core` 双渲染器物理重渲染** 评判。
-3. **`NEG-WEB03`（真无损 PNG 与真 Alpha 强校验）**：入库脚本校验 PNG 魔数、位深与像素分布——若检出 JPEG 重编码伪影、伪棋盘格背景（Alpha 通道全 `255` 且边缘含黑白格子）或分辨率不足（2K `< 1536`、4K `< 3072`），直接报错退码 `10` 拒收。
-4. **`NEG-WEB04`（`SimHash64` 防污染全局锁）**：所有入库样本计算感知/几何 `SimHash64`，与 [decontam_simhash.lock.json](../data/manifests/decontam_simhash.lock.json) 执行汉明距离检索（`d <= 6` 拦截），防止与训练/验证集撞库。
-5. **`NEG-WEB05`（Web 生成资产溯源显式化）**：强制写入 `source_provenance="ai_generated_web"`、`generator_model="nano_banana_3_web"`、`created_date` 与 `sha256`，接受商业与平台服务条款审计。
+1. **`NEG-WEB01`（严禁混入真实实拍 Track B 或训练集）**：网页版 Nano Banana 3 产出属于 `ai_generated_web` 合成/增强评估轨，**绝不可冒充真实相机拍摄写入 [FaceTexBench-v2](../benchmarks/face_tex_bench/manifest_v2.json) Track B**，亦严禁 `training_allowed=true` 流入任何训练/蒸馏分片；必须单独归入 `GenTex-Bench` / 侧清单并显式标明 `is_synthetic_web: true`。
+2. **`NEG-WEB02`（严禁同源模型自评作弊）**：由 Nano Banana 3 生成的样本，禁止使用同族多模态大模型（见 [DESIGN `MODEL_FAMILY_MAP`](DESIGN_EVAL_CAPABILITY_EXPANSION.md#61-neg-ev01-跨族评委防火墙-model_family_map)，如 `gemini-*`）直接输出最终“画质通过分”（退码 `40`）；必须经过 **3D 几何 / Holdout-CV（视角差 `>= 15°`）**、**跨光源 `light_flip_albedo_delta_e00`**、**`@aether//geo` 拓扑门禁** 或 **`fulgur` vs `caelum-core` 双渲染器物理重渲染** 评判。
+3. **`NEG-WEB03`（纯 stdlib 真无损 PNG 与零误报真 Alpha 强校验）**：入库脚本以纯 stdlib 解码校验 PNG 魔数、位深与像素分布——若检出 JPEG 改后缀、伪棋盘格背景（在 `has_alpha=true` 下 Alpha 全 `255` 或边缘含周期双灰棋盘格，同时对纯色 `#808080`/`#181818` 棚底零误报）或分辨率不足（2K `< 1536`、4K `< 3072`），直接报错退码 `10` 拒收。
+4. **`NEG-WEB04`（双空间 `SimHash64` 防污染全局锁）**：所有入库样本计算纯 NumPy 2D 感知 `SimHash64`（`hash_space="image_perceptual_2d"`），与 [decontam_simhash.lock.json](../data/manifests/decontam_simhash.lock.json) 同空间条目执行汉明距离检索（统一 **`dist < 6`** 拦截退码 `60`，即要求 `>= 6` 位分离，与 `NEG-105-06`/`NEG-106-03` 一致）。
+5. **`NEG-WEB05`（Web 生成资产溯源显式化）**：强制写入 `source_provenance="ai_generated_web"`、`generator_model="nano_banana_3_web"`、`is_synthetic_web=true`、`training_allowed=false`、`created_date` 与 `sha256`，接受商业与平台服务条款审计；`data/benchmarks_staging/` 纳入 `.gitignore` 严防大 PNG 入库。
 
 ---
 
-## 6. 配套 `synapse` 评估增强实施计划 (`PR-NB01 ~ PR-NB04`)
+## 6. 配套 `synapse` 评估增强实施计划 (`PR-NB01 ~ PR-NB04` → 统一归口 `PLAN v2.0`)
 
-针对仓库现行评估覆盖盲区（[leaderboard.json](../data/baselines/synapse_bench_4track/leaderboard.json) `coverage_ratio=0.642857`、缺失 4K 贴图/高定色散/4D 交互指标、缺 `Couture` S1→S6 E2E 与 `Jev` 真基线）与上述 Web 造数流，规划为 **4 张 `300–520` 行原子 PR**：
+针对仓库现行评估覆盖盲区（[leaderboard.json](../data/baselines/synapse_bench_4track/leaderboard.json) `coverage_ratio=0.642857`、缺失 4K 贴图/高定色散/4D 交互指标、缺 `Couture` S1→S6 E2E 与 `Jev` 真基线）与上述 Web 造数流，原 4 项 `PR-NB01 ~ PR-NB04` 已统一细化并入 **[PLAN-EVAL-CAPABILITY-EXPANSION (`v2.0` · 13 张原子 PR)](PLAN-EVAL-CAPABILITY-EXPANSION.md)**：
 
 ```mermaid
 flowchart LR
-    NB01["PR-NB01 (~420L)\nWeb造数自动体检与入库管线\nweb_data_ingest.py + ingest_web_eval_assets.py\nPNG/真Alpha/棋盘格检测 + SHA256 + SimHash64"] --> NB03
-    NB02["PR-NB02 (~480L)\n指标全覆盖与新精细指标\n1. 修复4轨道 14/14 覆盖 (coverage_ratio=1.0)\n2. 新增人脸4K高频SNR/身份分区漂移/高定色散/4D穿模指标"] --> NB03
-    NB03["PR-NB03 (~500L)\n新评测套件与盲区端到端接入\nGenTex-Bench (4K生成贴图消融) +\nCouture S1->S6 E2E + Jev困难负样本扩展"] --> NB04
-    NB04["PR-NB04 (~380L) [ubuntu24 + Colab/win-dev]\njustfile统一命令 + 首批Web数据集实测标定\n+ 固化Couture/JEV/GenTex真实基线JSON"]
+    NB01["PR-NB01 (=PR-EV06A, ~440L)\n.gitignore + Web造数纯stdlib体检\nweb_data_ingest.py + ingest_web_eval_assets.py\nPNG/零误报真Alpha/2D SimHash64 + ToS拦截"] --> NB03
+    NB02["PR-NB02 (=PR-EV01 + PR-EV02)\n1. run_4track_baseline + _four_track_probes (14/14)\n2. 3个Tier-1模块10项精细指标 + 专域阈值表"] --> NB03
+    NB03["PR-NB03 (=PR-EV07 + PR-EV08A/08B)\nTier-3 GenTex-Bench (gen_tex_bench.py) +\nCouture S1->S6 (couture_e2e_bench.py) + Jev人脸桥 + Dynamic4D"] --> NB04
+    NB04["PR-NB04 (=PR-EV09 + PR-EV10) [ubuntu24 + Colab/win-dev]\njustfile统一命令 + NEG-EV01..05全集\n+ 固化Couture/JEV/GenTex/Dynamic4D真基线JSON"]
 ```
 
-| PR 编号 | 计划改动文件（新增文件路径待落地时创建） | 解决的核心问题 | 验收门禁（`ubuntu24` / GPU） |
-|---|---|---|---|
-| **`PR-NB01`** | 新增 `python/synapse/bench/web_data_ingest.py`、`scripts/ingest_web_eval_assets.py`、`tests/test_web_data_ingest.py` | 浏览器下载的 Nano Banana 3 图片一键体检、假 Alpha 棋盘格识别、`SimHash64` 查重并生成标准基准清单 | 传入伪棋盘格/低分辨率/撞库样本准确退码 `10`/`60`；合规批次自动产出清单返回 `0` |
-| **`PR-NB02`** | 更新 [pipeline/_bench_bundle_metrics.py](../python/synapse/pipeline/_bench_bundle_metrics.py)、[bench/compare.py](../python/synapse/bench/compare.py)、[scripts/run_4track_baseline.py](../scripts/run_4track_baseline.py)、[metrics/face_texture.py](../python/synapse/metrics/face_texture.py)、[couture/bench.py](../python/synapse/couture/bench.py)、[metrics/motion_fidelity.py](../python/synapse/metrics/motion_fidelity.py)、[metrics/profiles.py](../python/synapse/metrics/profiles.py) | ① 补齐 `uv_stretch` / `foot_sliding_cm` / `bone_length_drift_pct` / `volume_breathing_pct` / `depth_rmse_m` 实现 4 轨道 `14/14` 全覆盖；② 新增人脸 4K 高频 SNR (`hf_micro_detail_snr`)、核心区身份防漂移 (`identity_drift_core_vs_blind`)、高定透射色散能量 (`transmission_dispersion_energy_err`)、4D 布料穿模与发丝闪烁指标 | `run_4track_baseline.py` `coverage_ratio == 1.0`；[test_profiles_doc_sync.py](../tests/test_profiles_doc_sync.py) 全绿 |
-| **`PR-NB03`** | 扩展 `face_tex_ablation.py` & [recipes_v2.yaml](../benchmarks/face_tex_bench/recipes_v2.yaml)（`GenTex-Bench`）；新增 `python/synapse/couture/e2e_eval.py`、`scripts/run_couture_e2e_bench.py` 与 `jev_eval_bench` 困难负样本加载 | 打通“Nano Banana 3 Web 数据 → `GenTex-Bench`（整图 vs 盲区 Inpaint vs 仅高频残差注入消融）/ `Couture S1→S6 E2E` / `Jev-Eval-Bench`”闭环并强制 `NEG-WEB01..05` | 纯 CPU `fast` 模式全链可跑通且防作弊负向单测全绿 |
-| **`PR-NB04`** | 更新 [justfile](../justfile)、固化 `benchmarks/couture_bench/baseline_v1.json` / `benchmarks/jev_eval_bench/baseline_v1.json` / `face_tex_bench` GPU 基线与文档索引 | 固化首批 Nano Banana 3 Web 样本与垂类真实非 Mock 基线数值，接入日常 CI 回归门禁 | `just py-lint`、`mypy --strict`、`import_dag_guard`、`wire_guard`、`check_doc_links` 与全套件通过 |
+| 原编号 | 归口 `PLAN v2.0` PR | 核心改动模块（严格遵循全作用域 5-Tier DAG） | 解决的核心问题 | 验收门禁（`ubuntu24` / GPU） |
+|---|---|---|---|---|
+| **`PR-NB01`** | **`PR-EV06A`** | 更新 [`.gitignore`](../.gitignore) 与 [`_license_guard.py`](../python/synapse/training/_license_guard.py)；新增 `python/synapse/bench/web_data_ingest.py`、`scripts/ingest_web_eval_assets.py`、`tests/test_web_data_ingest.py` | 浏览器下载的 Nano Banana 3 图片纯 stdlib 一键体检、零误报假 Alpha 棋盘格识别、2D `SimHash64` (`dist < 6`) 查重与 ToS `training_allowed=False` 拦截 | 伪棋盘格/低分辨率/冒充 Track B 退码 `10`；2D 撞库退码 `60`；纯色棚底 0 误报；合规批次返回 `0` |
+| **`PR-NB02`** | **`PR-EV01` + `PR-EV02`** | 新增 `bench/_four_track_probes.py`、`metrics/face_detail_4k.py`、`metrics/couture_optics.py`、`metrics/dynamic_4d.py`；更新 [`run_4track_baseline.py`](../scripts/run_4track_baseline.py)、[`metrics/profiles.py`](../python/synapse/metrics/profiles.py)（不污染基础 4 档） | ① 补齐 4 轨道 `14/14` 真根因探针与默认 `strict_coverage=True`；② 新增 10 项纯 NumPy 精细指标及独立专域阈值表 | `run_4track_baseline.py` `coverage_ratio == 1.0`；[`test_profiles_doc_sync.py`](../tests/test_profiles_doc_sync.py) 与 `test_td04_module_splits.py` 全绿 |
+| **`PR-NB03`** | **`PR-EV07` + `PR-EV08A` + `PR-EV08B`** | 新增 Tier-3 `bench/couture_e2e_bench.py`、`bench/gen_tex_bench.py`、`bench/dynamic_4d_bench.py`、`benchmarks/face_tex_bench/gentex_recipes_v1.yaml` 与对应 CLI 脚本；扩展 [`jev_eval_bench.py`](../python/synapse/bench/jev_eval_bench.py) 成对人脸桥接 | 打通“NB3 Web 数据 → `GenTex-Bench` (`R6a/b/c`) / `Couture S1→S6 E2E` / `Jev` 人脸配对桥接 / `Dynamic4D-Bench`”闭环并强制 `NEG-EV01..05` | 纯 CPU `fast` 模式全链 `< 30s` 通过；`import_dag_guard.py --check` 0 越层/0 环；防作弊负向单测全绿 |
+| **`PR-NB04`** | **`PR-EV09` + `PR-EV10`** | 更新 [`justfile`](../justfile)、固化 `benchmarks/couture_bench/baseline_v1.json` / `benchmarks/jev_eval_bench/baseline_v1.json` / `baseline_face_v1.json` / `GenTex` / `Dynamic4D` / `4-Track` 真实基线与文档索引 | 固化首批 Nano Banana 3 Web 样本与垂类真实非 Mock 基线数值，接入日常 CI 回归门禁 | `just py-lint`、`mypy --strict`、`import_dag_guard`、`wire_guard`、`check_doc_links` 与全套件通过 |
 
 ---
 
