@@ -14,6 +14,7 @@ last_revised: "2026-12-09"
 |---|---|---|---|
 | [../ARCHITECTURE.md](../ARCHITECTURE.md) | Architecture | active | synapse, architecture, ssot |
 | [ARCHITECTURE.md](ARCHITECTURE.md) | Architecture | deprecated | synapse, architecture |
+| [AUDIT-SYNAPSE-HOLISTIC-REVIEW-2026-12.md](AUDIT-SYNAPSE-HOLISTIC-REVIEW-2026-12.md) | Audit | active | synapse, audit, architecture, gap_analysis, cross_repo, security, evaluation, serving |
 | [archive/audits/AUDIT-POST-HORIZON5-2026-11.md](archive/audits/AUDIT-POST-HORIZON5-2026-11.md) | Audit | deprecated | synapse |
 | [archive/audits/AUDIT-POST-HORIZON6-2026-11.md](archive/audits/AUDIT-POST-HORIZON6-2026-11.md) | Audit | deprecated | synapse |
 | [archive/audits/AUDIT-POST-HORIZON7-2026-11.md](archive/audits/AUDIT-POST-HORIZON7-2026-11.md) | Audit | deprecated | synapse |
@@ -59,6 +60,7 @@ last_revised: "2026-12-09"
 | [archive/plans/PLAN-TRACEBOARD-REMEDIATION-AND-HARDENING.md](archive/plans/PLAN-TRACEBOARD-REMEDIATION-AND-HARDENING.md) | Implementation | superseded | synapse, traceboard, observability, aether, plan, remediation |
 | [archive/README.md](archive/README.md) | Index | active | synapse, archive, index |
 | [archive/REVIEW_3D_EVAL_DELIVERY.md](archive/REVIEW_3D_EVAL_DELIVERY.md) | Review | deprecated | synapse |
+| [DESIGN-GOALS-SYNAPSE-V8-NORTH-STAR.md](DESIGN-GOALS-SYNAPSE-V8-NORTH-STAR.md) | Architecture | active | synapse, architecture, design_goals, north_star, v8, bounded_contexts, evaluation, security |
 | [DESIGN_3D_INSPECTION_AND_REFINEMENT.md](DESIGN_3D_INSPECTION_AND_REFINEMENT.md) | Design | active | synapse, design, inspect, geometry |
 | [DESIGN_3D_MODELING_PIPELINE_PANORAMA.md](DESIGN_3D_MODELING_PIPELINE_PANORAMA.md) | Design | active | synapse, design, 3d_modeling, pipeline, panorama, static, dynamic, precision, pbr, evaluation |
 | [DESIGN_3D_MODEL_ENHANCEMENT_AND_DATA_SPEC.md](DESIGN_3D_MODEL_ENHANCEMENT_AND_DATA_SPEC.md) | Design | active | synapse, design, metrics, dataset |
@@ -90,6 +92,7 @@ last_revised: "2026-12-09"
 | [PLAN-M89-DATASETS-ASSETS-AND-LICENSE-CLOSURE.md](PLAN-M89-DATASETS-ASSETS-AND-LICENSE-CLOSURE.md) | Implementation | active | synapse, plan, dataset, benchmark, assets, license, fgpp, recon_bench, face_tex_bench, motion_bench, m89 |
 | [PLAN-M90-EVAL-METRICS-AND-BASELINES-CLOSURE.md](PLAN-M90-EVAL-METRICS-AND-BASELINES-CLOSURE.md) | Implementation | active | synapse, plan, evaluation, benchmark, metrics, gate, leaderboard, justfile, m90 |
 | [PLAN-M91-VERIFICATION-PARITY-AND-SEAL.md](PLAN-M91-VERIFICATION-PARITY-AND-SEAL.md) | Implementation | active | synapse, plan, verification, colab, gpu, serving, parity, security, seal, m91 |
+| [PLAN-M92-M96-SYNAPSE-V8-HARDENING-AND-CLOSURE.md](PLAN-M92-M96-SYNAPSE-V8-HARDENING-AND-CLOSURE.md) | Implementation | active | synapse, plan, roadmap, v8, security, cross_repo, evaluation, refactoring, m92, m93, m94, m95, m96 |
 | [plan-pipeline-eval-and-dataset-closure.md](plan-pipeline-eval-and-dataset-closure.md) | Implementation | active | synapse, plan, pipeline, evaluation, benchmark, dataset, serving, testing, m88, m89, m90, m91 |
 | [plans-and-audits-index.md](plans-and-audits-index.md) | Index | active | synapse, index |
 | [recon-bench-testing-guide.md](recon-bench-testing-guide.md) | Guide | active | synapse, benchmark, testing, 3d_reconstruction, recon_bench, colab, ablation, guide |
@@ -110,4 +113,4 @@ last_revised: "2026-12-09"
 | [SYN-RFC-0076-EVAL-EXPANSION-AND-SYNTHETIC-PROBING.md](SYN-RFC-0076-EVAL-EXPANSION-AND-SYNTHETIC-PROBING.md) | RFC | active | synapse, rfc, evaluation, benchmark, dataset, metrics, nano_banana_3, defect_synth, gentex_bench, dynamic_4d, rsi_flywheel, anticheat |
 | [WIRE_CONTRACTS.md](WIRE_CONTRACTS.md) | Standard | active | synapse, wire-contract, fgpp |
 
-> 本索引共收录 97 篇文档，与仓库内文件列表及 OKF frontmatter 一致。
+> 本索引共收录 100 篇文档，与仓库内文件列表及 OKF frontmatter 一致。
