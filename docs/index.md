@@ -79,6 +79,7 @@ last_revised: "2026-12-09"
 | [DESIGN_SYSTEM_ENHANCEMENT.md](DESIGN_SYSTEM_ENHANCEMENT.md) | Design | active | synapse, design, enhancement |
 | [DESIGN_TRACEBOARD_INTEGRATION.md](DESIGN_TRACEBOARD_INTEGRATION.md) | Design | active | synapse, traceboard, observability, aether |
 | [face-tex-bench-testing-guide.md](face-tex-bench-testing-guide.md) | Guide | active | synapse, benchmark, testing, facial_texture, face_tex_bench, colab, ablation, vlm_critic, guide |
+| [guide-nano-banana3-web-eval-data-and-plan.md](guide-nano-banana3-web-eval-data-and-plan.md) | Guide | active | synapse, guide, plan, nano_banana_3, web_workflow, dataset, evaluation, benchmark, pbr, face_tex, couture |
 | [IMPLEMENTATION_PLAN.md](IMPLEMENTATION_PLAN.md) | Implementation | active | synapse, plan, roadmap |
 | [INDUSTRY_TRACKING_AND_TRENDS.md](INDUSTRY_TRACKING_AND_TRENDS.md) | Guide | active | synapse, radar, industry |
 | [PLAN-GNM-HEAD-INTEGRATION.md](PLAN-GNM-HEAD-INTEGRATION.md) | Implementation | active | synapse, plan, gnm, facial_texture, face_reconstruction, 3dmm, lbs, udim, viseme, serving, benchmark |
@@ -105,4 +106,4 @@ last_revised: "2026-12-09"
 | [SYN-RFC-0075-HY-MOTION-TEXT-TO-MOTION-AND-BENCH.md](SYN-RFC-0075-HY-MOTION-TEXT-TO-MOTION-AND-BENCH.md) | RFC | active | synapse, rfc, hy_motion, motion_generation, text_to_motion, smplh, smpl22, kinematics, ssae, license, benchmark |
 | [WIRE_CONTRACTS.md](WIRE_CONTRACTS.md) | Standard | active | synapse, wire-contract, fgpp |
 
-> 本索引共收录 92 篇文档，与仓库内文件列表及 OKF frontmatter 一致。
+> 本索引共收录 93 篇文档，与仓库内文件列表及 OKF frontmatter 一致。
