@@ -50,9 +50,10 @@ SERVING_SERVICES: tuple[str, ...] = (
     "dust3r_sam2",
     "composable_human",
     "mv_adapter_iclight",
-    # SYN-RFC-0072 Facial PBR Texture Reconstruction services (5 services)
+    # SYN-RFC-0072 Facial PBR Texture Reconstruction services (6 services)
     "face_parsing",
     "face_flame_fit",
+    "face_gnm_fit",
     "face_delight_iclight",
     "face_uv_inpaint",
     "face_pbr_decompose",

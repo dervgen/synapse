@@ -1295,6 +1295,7 @@ def _check_face_tex_contracts() -> list[str]:
         expected_services = {
             "face_parsing",
             "face_flame_fit",
+            "face_gnm_fit",
             "face_delight_iclight",
             "face_uv_inpaint",
             "face_pbr_decompose",

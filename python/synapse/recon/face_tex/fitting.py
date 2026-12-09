@@ -835,13 +835,39 @@ class ServingFaceFitter:
                 ),
             )
 
+        inputs_payload: dict[str, Any] = {
+            "backend_id": self.backend_id,
+            "num_frames": len(keyframes),
+            "landmarks_2d": np.stack([k.landmarks_2d for k in keyframes], axis=0),
+            "yaws_deg": [float(k.yaw_deg) for k in keyframes],
+            "pitches_deg": [float(k.pitch_deg) for k in keyframes],
+            "rolls_deg": [float(k.roll_deg) for k in keyframes],
+        }
+        if all(k.camera_matrix is not None for k in keyframes):
+            inputs_payload["camera_k"] = np.stack(
+                [k.camera_matrix for k in keyframes if k.camera_matrix is not None], axis=0
+            )
+        if all(k.extrinsics_w2c is not None for k in keyframes):
+            inputs_payload["extrinsics_w2c"] = np.stack(
+                [k.extrinsics_w2c for k in keyframes if k.extrinsics_w2c is not None], axis=0
+            )
+        if self._serving_service == "face_gnm_fit":
+            # Include downsampled images & clean skin masks for photometric/silhouette serving
+            max_side = 256
+            ds_imgs: list[np.ndarray] = []
+            ds_masks: list[np.ndarray] = []
+            for k in keyframes:
+                h_k, w_k = k.image_linear.shape[:2]
+                stride = max(1, max(h_k, w_k) // max_side)
+                ds_imgs.append(k.image_linear[::stride, ::stride].astype(np.float32))
+                ds_masks.append(k.clean_skin_mask[::stride, ::stride].astype(np.float32))
+            if len({img.shape for img in ds_imgs}) == 1:
+                inputs_payload["images_linear"] = np.stack(ds_imgs, axis=0)
+                inputs_payload["clean_skin_masks"] = np.stack(ds_masks, axis=0)
+
         resp = self._client.infer(
             self._serving_service,
-            inputs={
-                "backend_id": self.backend_id,
-                "num_frames": len(keyframes),
-                "landmarks_2d": np.stack([k.landmarks_2d for k in keyframes], axis=0),
-            },
+            inputs=inputs_payload,
             params={
                 "internal_uv_space": self.internal_uv_space,
                 "modality": config.modality,
@@ -851,26 +877,62 @@ class ServingFaceFitter:
         if not isinstance(outputs, dict) or "identity_coeffs" not in outputs:
             raise BackendUnavailableError(
                 f"Serving backend '{self._serving_service}' returned incomplete fitting outputs.",
-                agent_fix_hint="Verify face_flame_fit serving adapter returns identity_coeffs and frame_fits.",
+                agent_fix_hint=(
+                    f"Verify {self._serving_service} serving adapter returns "
+                    "identity_coeffs and frame_fits."
+                ),
             )
 
         tpl = (
             template
             if template is not None
-            else build_canonical_head_template(self.internal_uv_space)
+            else build_canonical_head_template(
+                self.internal_uv_space, gnm_weights_path=config.gnm_weights_path
+            )
         )
         beta = np.asarray(outputs["identity_coeffs"], dtype=np.float32)
         raw_frames = outputs.get("frame_fits", [])
         frame_fits: list[FaceFrameFit] = []
+        gnm_model_opt: Any = None
+        gnm_skin_idx: np.ndarray | None = None
+        if self.internal_uv_space == "gnm_v3":
+            try:
+                from synapse.recon.face_tex.gnm_model import load_gnm_head_model
+
+                gnm_model_opt = load_gnm_head_model(config.gnm_weights_path, verify_sha256=False)
+                gnm_skin_idx = gnm_model_opt.extract_udim_submesh(1001).render_to_gnm_vertex
+            except Exception:
+                gnm_model_opt = None
+                gnm_skin_idx = None
+
         for fi, kf in enumerate(keyframes):
             h, w = kf.image_linear.shape[:2]
             item = raw_frames[fi] if fi < len(raw_frames) else {}
-            psi = np.asarray(item.get("expression_coeffs", np.zeros(8)), dtype=np.float32)
-            posed_v = (
-                np.asarray(item["posed_vertices"], dtype=np.float32)
-                if "posed_vertices" in item
-                else tpl.deform(id_coeffs=beta, expr_coeffs=psi)
+            psi = np.asarray(
+                item.get("expression_coeffs", np.zeros(tpl.expr_basis.shape[0])), dtype=np.float32
             )
+            jrot_raw = item.get("joint_rotations")
+            jrot = np.asarray(jrot_raw, dtype=np.float32) if jrot_raw is not None else None
+            mtrans_raw = item.get("model_translation")
+            mtrans = np.asarray(mtrans_raw, dtype=np.float32) if mtrans_raw is not None else None
+            if "posed_vertices" in item:
+                posed_v = np.asarray(item["posed_vertices"], dtype=np.float32)
+            elif (
+                gnm_model_opt is not None
+                and gnm_skin_idx is not None
+                and beta.shape[0] == gnm_model_opt.identity_dim
+                and psi.shape[0] == gnm_model_opt.expression_dim
+            ):
+                full_v = gnm_model_opt.forward(
+                    identity=beta,
+                    expression=psi,
+                    joint_rotations=jrot,
+                    translation=mtrans,
+                    apply_cranial_offset=True,
+                )
+                posed_v = np.ascontiguousarray(full_v[gnm_skin_idx], dtype=np.float32)
+            else:
+                posed_v = tpl.deform(id_coeffs=beta, expr_coeffs=psi)
             vn, _, _ = compute_vertex_tangent_frame(posed_v, tpl.faces, tpl.uvs)
             cam_k = np.asarray(item.get("camera_k", _default_intrinsics(h, w)), dtype=np.float32)
             w2c = np.asarray(
@@ -901,6 +963,8 @@ class ServingFaceFitter:
                     expression_coeffs=psi,
                     sh2_coeffs=sh2,
                     reproj_err_px=float(item.get("reproj_err_px", 0.8)),
+                    joint_rotations=jrot,
+                    model_translation=mtrans,
                 )
             )
 
@@ -928,6 +992,14 @@ def create_face_fitting_backend(
         return LandmarkPcaBaFitter()
     if key == "gnm_ba":
         return GnmNumpyBaFitter(gnm_weights_path=gnm_weights_path)
+    if key == "face_gnm_fit":
+        return ServingFaceFitter(
+            "face_gnm_fit",
+            internal_uv_space="gnm_v3",
+            required_models=("gnm_v3_head",),
+            serving_service="face_gnm_fit",
+            client=serving_client,
+        )
     if key == "mediapipe_ba":
         return ServingFaceFitter(
             "mediapipe_ba",
