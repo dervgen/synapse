@@ -17,13 +17,15 @@ import json
 import os
 import subprocess
 import sys
+import types
 from pathlib import Path
 from typing import Any
+from unittest import mock
 
 import numpy as np
 import pytest
 from dervgen_serving.vram_manager import VRAMBudgetManager
-from synapse.errors import ExitCode
+from synapse.errors import BackendUnavailableError, ExitCode
 
 from scripts.run_serving_parity_suite import (
     DIFFUSION_RENDERER_MIN_PSNR_DB,
@@ -33,6 +35,7 @@ from scripts.run_serving_parity_suite import (
     TRELLIS2_MAX_CHAMFER_M,
     TRELLIS2_MAX_VERTEX_REL_DELTA,
     VRAM_MAX_DRIFT_MIB,
+    _is_cuda_oom_http_error,
     compute_aov_psnr_db,
     compute_cosine_similarity,
     compute_mask_iou,
@@ -444,6 +447,163 @@ def test_cli_dry_run_loopback_http_lifecycle_and_report_schema(
 
     assert out_file.is_file()
     assert json.loads(out_file.read_text(encoding="utf-8")) == report
+
+
+# ---------------------------------------------------------------------------
+# 3b. M91 hardening: HTTP 500 CUDA OOM counting & unmasked cleanup_calls
+# ---------------------------------------------------------------------------
+
+
+def _make_fake_cuda_torch() -> Any:
+    class _FakeOOMError(RuntimeError):
+        pass
+
+    return types.SimpleNamespace(
+        cuda=types.SimpleNamespace(
+            OutOfMemoryError=_FakeOOMError,
+            is_available=lambda: True,
+            synchronize=lambda: None,
+            empty_cache=lambda: None,
+            memory_allocated=lambda: 64 * 1024 * 1024,
+            max_memory_allocated=lambda: 128 * 1024 * 1024,
+        )
+    )
+
+
+def _make_fake_loopback_handle(
+    tmp_path: Path,
+    *,
+    eviction_count: int,
+    empty_cache_calls: int,
+) -> Any:
+    fake_vram_mgr = types.SimpleNamespace(
+        max_vram_gb=14.5,
+        eviction_count=lambda: eviction_count,
+        snapshot=lambda: {"evictions": eviction_count},
+        list_models=lambda: [],
+    )
+    fake_engine = types.SimpleNamespace(
+        cas_dir=tmp_path / "cas",
+        vram_manager=fake_vram_mgr,
+    )
+    return types.SimpleNamespace(
+        host="127.0.0.1",
+        port=18080,
+        engine=fake_engine,
+        empty_cache_calls=empty_cache_calls,
+    )
+
+
+@pytest.mark.parametrize(
+    "oom_msg",
+    [
+        "torch.cuda.OutOfMemoryError: tried to allocate 2.00 GiB",
+        "RuntimeError: CUDA out of memory. Tried to allocate 512.00 MiB",
+        "RuntimeError: CUDNN_STATUS_ALLOC_FAILED during conv3d",
+    ],
+)
+def test_http_500_cuda_oom_is_counted_before_fail_closed(
+    oom_msg: str,
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    """HTTP 500 carrying CUDA OOM indicators increments oom_errors before failing closed."""
+    assert _is_cuda_oom_http_error(500, {"status": "error", "error_message": oom_msg}) is True
+    assert _is_cuda_oom_http_error(500, {"status": "error", "error_message": "ValueError"}) is False
+    assert _is_cuda_oom_http_error(200, {"status": "ok", "error_message": oom_msg}) is False
+
+    fake_torch = _make_fake_cuda_torch()
+    fake_handle = _make_fake_loopback_handle(tmp_path, eviction_count=2, empty_cache_calls=2)
+    monkeypatch.setattr(
+        "scripts.run_serving_parity_suite.probe_cuda_runtime",
+        lambda: {
+            "torch_installed": True,
+            "cuda_available": True,
+            "device_name": "MockCUDA-L4",
+            "vram_gb": 24.0,
+        },
+    )
+    monkeypatch.setattr(
+        "scripts.run_serving_parity_suite._resolve_active_service_from_candidates",
+        lambda _cas, cands: (cands[0], None),
+    )
+    monkeypatch.setattr(
+        "scripts.run_serving_parity_suite.http_post_json",
+        lambda _h, _p, _path, _payload: (500, {"status": "error", "error_message": oom_msg}),
+    )
+
+    with (
+        mock.patch.dict(sys.modules, {"torch": fake_torch}),
+        pytest.raises(BackendUnavailableError) as exc_info,
+    ):
+        run_cuda_vram_lru_stress(
+            mode="real-gpu",
+            vram_cycles=1,
+            active_handle=fake_handle,
+        )
+
+    assert exc_info.value.exit_code == ExitCode.BACKEND_UNAVAILABLE
+    assert exc_info.value.details["oom_errors"] == 1
+    assert exc_info.value.details["cuda_oom"] is True
+    assert "oom_errors=1" in str(exc_info.value)
+
+
+def test_vram_lru_cleanup_calls_does_not_mask_broken_hook(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    """cleanup_calls must use handle.empty_cache_calls directly (never max(..., eviction_cnt))."""
+    fake_torch = _make_fake_cuda_torch()
+    monkeypatch.setattr(
+        "scripts.run_serving_parity_suite.probe_cuda_runtime",
+        lambda: {
+            "torch_installed": True,
+            "cuda_available": True,
+            "device_name": "MockCUDA-L4",
+            "vram_gb": 24.0,
+        },
+    )
+    monkeypatch.setattr(
+        "scripts.run_serving_parity_suite._resolve_active_service_from_candidates",
+        lambda _cas, cands: (cands[0], None),
+    )
+    monkeypatch.setattr(
+        "scripts.run_serving_parity_suite._drain_unpinned_vram_slots",
+        lambda _engine: None,
+    )
+    monkeypatch.setattr(
+        "scripts.run_serving_parity_suite.http_post_json",
+        lambda _h, _p, _path, _payload: (200, {"status": "ok", "outputs": {"is_mock": False}}),
+    )
+
+    # Broken cleanup hook: 5 evictions occurred, but empty_cache_calls == 0 -> must FAIL closed!
+    broken_handle = _make_fake_loopback_handle(tmp_path, eviction_count=5, empty_cache_calls=0)
+    with mock.patch.dict(sys.modules, {"torch": fake_torch}):
+        broken_res = run_cuda_vram_lru_stress(
+            mode="real-gpu",
+            vram_cycles=3,
+            active_handle=broken_handle,
+        )
+
+    assert broken_res["eviction_count"] == 5
+    assert broken_res["empty_cache_calls"] == 0
+    assert broken_res["passed"] is False
+    assert broken_res["real_gpu_verified"] is False
+    assert "cleanup hook" in broken_res["reason"].lower()
+
+    # Healthy cleanup hook: 5 evictions and 5 empty_cache_calls -> PASSES.
+    healthy_handle = _make_fake_loopback_handle(tmp_path, eviction_count=5, empty_cache_calls=5)
+    with mock.patch.dict(sys.modules, {"torch": fake_torch}):
+        healthy_res = run_cuda_vram_lru_stress(
+            mode="real-gpu",
+            vram_cycles=3,
+            active_handle=healthy_handle,
+        )
+
+    assert healthy_res["eviction_count"] == 5
+    assert healthy_res["empty_cache_calls"] == 5
+    assert healthy_res["passed"] is True
+    assert healthy_res["real_gpu_verified"] is True
 
 
 # ---------------------------------------------------------------------------

@@ -600,3 +600,177 @@ def test_run_gpu_smoke_distinguishes_real_weights_vs_mock_execution_tier(
     assert mock_summary["execution_tier"] == "mock"
     assert "mock_dit_backbone" in mock_summary["mock_fallbacks_used"]
     assert "wan_inference_skipped_no_weights" in mock_summary["mock_fallbacks_used"]
+
+
+# ---------------------------------------------------------------------------
+# 8. M91 hardening regressions: cpu-verify E6 dispatch & strict-real --fgpp-dir
+# ---------------------------------------------------------------------------
+
+
+def test_cpu_verify_e6_dispatches_to_verify_e6_inverse_digital_twin(
+    tmp_path: Path,
+) -> None:
+    """--mode cpu-verify --exp e6 must invoke _verify_e6_inverse_digital_twin (no mock twin fallback)."""
+    sentinel_res: dict[str, Any] = {
+        "status": "PASS",
+        "aether_geo_native": False,
+        "geometry_backend": "python",
+        "clean_manifold_verified": True,
+        "clean_chamfer_mm": 4.2,
+        "corrupt_chamfer_mm": 21.0,
+        "chamfer_differential_ratio": 5.0,
+    }
+    cpu_profile = {
+        "cuda_available": False,
+        "device_name": "cpu",
+        "vram_gb": 0.0,
+        "recommended_wan_model": "Wan-AI/Wan2.1-T2V-1.3B-Diffusers",
+        "enable_model_cpu_offload": True,
+        "dtype": "float32",
+        "lora_rank": 16,
+    }
+    job_dir = tmp_path / "job_e6_cpu_verify"
+    with (
+        mock.patch("scripts.colab_runner.detect_gpu_profile", return_value=cpu_profile),
+        mock.patch(
+            "scripts.run_cpu_verification._verify_e6_inverse_digital_twin",
+            return_value=sentinel_res,
+        ) as mock_e6_cpu,
+        mock.patch(
+            "scripts.colab_runner._verify_e6_mock_twin",
+            side_effect=AssertionError("Must not fall back to _verify_e6_mock_twin in cpu-verify"),
+        ),
+    ):
+        rc = colab_runner.main(
+            [
+                "--bundle",
+                str(tmp_path / "absent.tar.gz"),
+                "--dataset-dir",
+                str(tmp_path / "ds"),
+                "--job-dir",
+                str(job_dir),
+                "--mode",
+                "cpu-verify",
+                "--exp",
+                "e6",
+            ]
+        )
+
+    assert rc == 0
+    mock_e6_cpu.assert_called_once_with()
+    state = json.loads(
+        (job_dir / "checkpoints" / "colab_experiment_state.json").read_text(encoding="utf-8")
+    )
+    e6_out = state["completed"]["e6"]
+    assert e6_out["status"] == "PASS"
+    assert e6_out["chamfer_differential_ratio"] == 5.0
+    assert e6_out["mode"] == "cpu-verify"
+    assert e6_out["mock_fallbacks_used"] == ["e6_cpu_verify"]
+
+
+def test_run_gpu_smoke_strict_real_without_fgpp_dir_fails_closed(
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """--strict-real without --fgpp-dir must fail closed with Exit Code 20 + agent_fix_hint."""
+    model_dir = tmp_path / "wan_real_ckpt"
+    (model_dir / "transformer").mkdir(parents=True)
+    (model_dir / "transformer" / "config.json").write_text(
+        '{"_class_name": "WanTransformer3DModel", "in_channels": 4, "text_dim": 32}',
+        encoding="utf-8",
+    )
+    monkeypatch.delenv("WAN_MODEL_PATH", raising=False)
+
+    with mock.patch(
+        "scripts.run_gpu_smoke._probe_gpu",
+        return_value={"cuda_available": True, "device_name": "MockCUDA-L4", "vram_gb": 24.0},
+    ):
+        rc = run_gpu_smoke.main(
+            [
+                "--strict-real",
+                "--wan-model-path",
+                str(model_dir),
+                "--json",
+            ]
+        )
+
+    assert rc == int(ExitCode.RESOURCE_MISSING) == 20
+    payload = json.loads(capsys.readouterr().out)
+    assert payload["exit_code"] == 20
+    assert payload["error_type"] == "AssetNotFoundError"
+    assert "--fgpp-dir" in payload["agent_fix_hint"]
+
+    # Direct stage call with strict_real=True and fgpp_dir=None also fails closed.
+    with pytest.raises(AssetNotFoundError) as exc_stage:
+        run_gpu_smoke._run_wan_single_window_stage(
+            model_dir,
+            device="cuda:0",
+            fgpp_dir=None,
+            strict_real=True,
+        )
+    assert exc_stage.value.exit_code == 20
+    assert "--fgpp-dir" in exc_stage.value.agent_fix_hint
+
+    # Even in non-strict mode, synthetic_64x64_fgpp fallback must NOT claim execution_tier='real_weights'.
+    class _FakeTensor:
+        shape = (1, 16, 2, 2, 2)
+
+    class _FakeStem:
+        def to(self, _dev: Any) -> _FakeStem:
+            return self
+
+        def __call__(self, _cond: Any) -> _FakeTensor:
+            return _FakeTensor()
+
+    class _NullCtx:
+        def __enter__(self) -> None:
+            return None
+
+        def __exit__(self, *_args: Any) -> None:
+            return None
+
+    fake_torch = types.SimpleNamespace(
+        device=lambda name: name,
+        randn=lambda *args, **kwargs: _FakeTensor(),
+        no_grad=lambda: _NullCtx(),
+        cuda=types.SimpleNamespace(
+            is_available=lambda: True,
+            max_memory_allocated=lambda _idx=0: 2 * 1024**3,
+        ),
+    )
+    with (
+        mock.patch.dict(sys.modules, {"torch": fake_torch}),
+        mock.patch(
+            "scripts.run_gpu_smoke._probe_gpu",
+            return_value={"cuda_available": True, "device_name": "MockCUDA-L4", "vram_gb": 24.0},
+        ),
+        mock.patch(
+            "synapse.adapters.wan_diffusers._build_controlnext_patchify_stem",
+            return_value=_FakeStem(),
+        ),
+        mock.patch(
+            "scripts.run_gpu_smoke._run_wan_single_window_stage",
+            return_value={
+                "status": "passed",
+                "fgpp_source": "synthetic_64x64",
+                "frames_shape": [5, 64, 64, 3],
+            },
+        ),
+        mock.patch(
+            "scripts.run_gpu_smoke._run_lora_smoke_stage",
+            return_value=(
+                {"status": "passed", "backbone_kind": "real", "injected_layers": 4, "loss": 0.25},
+                {"status": "passed", "num_tensors": 8, "file_bytes": 4096},
+                0.25,
+            ),
+        ),
+    ):
+        synth_summary = run_gpu_smoke.run_gpu_smoke(
+            wan_model_path=model_dir,
+            fgpp_dir=None,
+            strict_real=False,
+        )
+
+    assert "synthetic_64x64_fgpp" in synth_summary["mock_fallbacks_used"]
+    assert synth_summary["execution_tier"] == "mock"

@@ -607,8 +607,10 @@ def _run_cpu_or_mock_stage(
         res = cpu_ver._verify_e5_whitebox_and_synapse_bench()
         fallback_tag = "e5_cpu_synapse_bench"
     elif exp == "e6":
-        cpu_e6_fn = getattr(cpu_ver, "_verify_e6_native_roundtrip", None) or getattr(
-            cpu_ver, "_verify_e6_multiview_recon", None
+        cpu_e6_fn = (
+            getattr(cpu_ver, "_verify_e6_inverse_digital_twin", None)
+            or getattr(cpu_ver, "_verify_e6_native_roundtrip", None)
+            or getattr(cpu_ver, "_verify_e6_multiview_recon", None)
         )
         if effective_mode == "cpu-verify" and callable(cpu_e6_fn):
             res = dict(cpu_e6_fn())

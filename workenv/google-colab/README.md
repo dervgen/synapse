@@ -9,7 +9,7 @@ stale_after: 2027-11-19T00:00:00Z
 ---
 # Synapse Google Colab 实验与微调运行环境指南 (SSOT V2.0)
 
-> 本目录（`workenv/google-colab/`）为 **Synapse Layer 2.5** 算法在 Google Colab GPU 算力节点（T4 / L4 / A100）与 High-RAM CPU 上进行全量自动化测试（2,422 项单测 / 201 个测试文件）、视频生成适配器推理、长时序滑窗调度、ACEScg 风格合成与 LoRA/RL 微调实验的完整环境规范与自动化部署套件。遵循 DervGen 全生态统一规范（详见 [synapse-colab-testing](../../.agents/skills/synapse-colab-testing/SKILL.md) 与 [google-colab-environment](../../.agents/skills/google-colab-environment/SKILL.md)）。
+> 本目录（`workenv/google-colab/`）为 **Synapse Layer 2.5** 算法在 Google Colab GPU 算力节点（T4 / L4 / A100）与 High-RAM CPU 上进行全量自动化测试（232+ 个测试文件 / 2,422+ 项单测）、视频生成适配器推理、长时序滑窗调度、ACEScg 风格合成与 LoRA/RL 微调实验的完整环境规范与自动化部署套件。遵循 DervGen 全生态统一规范（详见 [synapse-colab-testing](../../.agents/skills/synapse-colab-testing/SKILL.md) 与 [google-colab-environment](../../.agents/skills/google-colab-environment/SKILL.md)）。
 
 ---
 
@@ -138,7 +138,7 @@ Colab 容器基于 Ubuntu 22.04 LTS，需安装底层图像与多媒体 C/C++ �
 1. **挂载 Google Drive 与安全凭据**：连接个人云端硬盘 `/content/drive/MyDrive/dervgen/` (SSOT V2.0)，从 Secrets 读取 `GITHUB_TOKEN` / `HF_TOKEN`。
 2. **初始化环境**：执行 `!bash workenv/google-colab/setup_colab.sh`。
 3. **启动看门狗与硬件自检**：启动 `start_timeout_watchdog(max_hours=1.5)` 并执行 `python scripts/colab_runner.py --check-env`。
-4. **运行全量单测套件**：执行 `!pytest tests/ -v --durations=10`（201 个测试文件，2,422 项用例全量回归）。
+4. **运行全量单测套件**：执行 `!pytest tests/ -v --durations=10`（232+ 个测试文件，2,422+ 项用例全量回归）。
 5. **挂载数据并执行闭环实验**：运行 `python scripts/colab_runner.py --exp all --mode auto`。
 6. **主动释放实例**：执行 `runtime.unassign()` 停止算力计费。
 
@@ -152,7 +152,7 @@ chmod +x workenv/google-colab/setup_colab.sh
 # 2. 检查 GPU / VRAM Profile
 python scripts/colab_runner.py --check-env
 
-# 3. 运行全量单测回归 (201 个测试文件, 2,422 项用例)
+# 3. 运行全量单测回归 (232+ 个测试文件, 2,422+ 项用例)
 pytest tests/ -v --durations=10
 
 # 4. 指定 Google Drive 目录以严格 real-gpu 模式运行全部 7 组实验 (E1-E7 断点续跑)

@@ -1107,6 +1107,32 @@ def _extract_motion_parity_components(
     return root_traj, joint_rot
 
 
+_CUDA_OOM_INDICATORS: tuple[str, ...] = (
+    "OutOfMemoryError",
+    "CUDA out of memory",
+    "CUDNN_STATUS_ALLOC_FAILED",
+)
+
+
+def _is_cuda_oom_http_error(status: int, body: Mapping[str, Any]) -> bool:
+    """Return True when an HTTP 5xx error response carries a CUDA OOM indicator."""
+    if status < 500:
+        return False
+    fragments: list[str] = []
+    for key in ("error_message", "message", "error", "detail"):
+        val = body.get(key)
+        if isinstance(val, str) and val:
+            fragments.append(val)
+    if not fragments:
+        try:
+            fragments.append(json.dumps(dict(body), default=str))
+        except Exception:
+            fragments.append(str(body))
+    haystack = " ".join(fragments)
+    haystack_lower = haystack.lower()
+    return any((ind in haystack) or (ind.lower() in haystack_lower) for ind in _CUDA_OOM_INDICATORS)
+
+
 def _assert_non_mock_http_response(
     service: str, status: int, body: dict[str, Any]
 ) -> dict[str, Any]:
@@ -1594,6 +1620,29 @@ def run_cuda_vram_lru_stress(
                     status, body = http_post_json(
                         handle.host, handle.port, f"/v1/{svc_name}", req_payload
                     )
+                    if _is_cuda_oom_http_error(status, body):
+                        oom_errors += 1
+                        VRAMBudgetManager._default_cuda_cleanup()
+                        err_msg = (
+                            body.get("error_message")
+                            or body.get("message")
+                            or f"HTTP {status} CUDA OOM"
+                        )
+                        raise BackendUnavailableError(
+                            f"HTTP /v1/{svc_name} encountered CUDA OOM across serving boundary "
+                            f"(status={status}, oom_errors={oom_errors}): {err_msg}",
+                            agent_fix_hint=(
+                                "Lower --vram-budget-gb or reduce concurrent model footprint so "
+                                "VRAMBudgetManager evicts cleanly without CUDA OOM."
+                            ),
+                            details={
+                                "service": svc_name,
+                                "http_status": status,
+                                "oom_errors": oom_errors,
+                                "cuda_oom": True,
+                                "response": body,
+                            },
+                        )
                     _assert_non_mock_http_response(svc_name, status, body)
                 except torch.cuda.OutOfMemoryError:
                     oom_errors += 1
@@ -1612,8 +1661,8 @@ def run_cuda_vram_lru_stress(
         peak_bytes = int(torch.cuda.max_memory_allocated())
 
         eviction_cnt = handle.engine.vram_manager.eviction_count()
-        # Count cleanup calls directly from the manager's eviction activity + hook counter.
-        cleanup_calls = max(handle.empty_cache_calls, eviction_cnt)
+        # Use direct hook counter only so broken CUDA cleanup hooks are never masked.
+        cleanup_calls = handle.empty_cache_calls
 
         eval_res = evaluate_vram_leak_drift(
             baseline_allocated_bytes=baseline_bytes,

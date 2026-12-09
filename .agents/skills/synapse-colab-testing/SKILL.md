@@ -131,11 +131,11 @@ snapshot_download(
 
 随后在 `/content/venv312/bin/python` 下运行以下验证（`-f test_script.py` 并流式转发子进程 stdout）：
 1. **GPU 与适配器核心回归**：`pytest tests/test_gpu_smoke.py tests/test_colab_runner.py tests/test_wan_adapter.py tests/test_wan_lora_wiring.py -v`（58 项）。
-2. **全量 pytest 分段回归（2,422 项收集用例 / 201 个测试文件）**：
+2. **全量 pytest 分段回归（232+ 个测试文件 / 2,422+ 项收集用例）**：
    - 快速集：`pytest tests -m "not slow" -q --timeout=120 --tb=short`（约 ~28s）
    - 慢速集：`pytest tests -m slow -q --timeout=180 --tb=short`（8 核 High-RAM 上约 ~136s）
-3. **E1–E5 Golden FGPP 验证**：`python scripts/run_cpu_verification.py --dataset-root /content/datasets/synapse --report-out /content/reports/cpu_verify.json`。
-4. **4 阶段真实 Wan2.1 + LoRA GPU 冒烟**：`python scripts/run_gpu_smoke.py --wan-model-path /content/models/wan2_1_diffusers --timeout-sec 360 --output-json /content/reports/gpu_smoke_real_wan.json --json`（T4 High-RAM 上约 `~38s` 完成，峰值显存 `~13.73 GB`）。
+3. **E1–E7 Golden FGPP 验证**：`python scripts/run_cpu_verification.py --dataset-root /content/datasets/synapse --report-out /content/reports/cpu_verify.json`。
+4. **4 阶段真实 Wan2.1 + LoRA GPU 冒烟**：`python scripts/run_gpu_smoke.py --wan-model-path /content/models/wan2_1_diffusers --fgpp-dir /content/datasets/synapse/track_b_fulgur/course_102_pbr_17f --strict-real --timeout-sec 360 --output-json /content/reports/gpu_smoke_real_wan.json --json`（T4 High-RAM 上约 `~38s` 完成，峰值显存 `~13.73 GB`）。
 
 ### 3.5 阶段 5：清理与停机释放
 

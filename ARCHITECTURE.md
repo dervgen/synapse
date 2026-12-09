@@ -116,7 +116,7 @@ synapse/
 ├── ../aether/                           # [Layer 0 跨仓原生核] `aether_geo` / `aether_metrics` / `@aether//fgpp` / `@aether//render_math` / `@aether//io`
 ├── python/synapse/
 │   ├── py.typed                         # PEP 561 强类型标记
-│   ├── errors.py                        # SynapseError 异常族、退出码 (0/10/20/30/40/50)、agent_fix_hint
+│   ├── errors.py                        # SynapseError 异常族、退出码 (0/10/20/30/40/50/60/61/62)、agent_fix_hint
 │   ├── telemetry.py                     # W3C traceparent/tracestate 解析与 MemoryForecaster 显存预检
 │   ├── observability.py                 # [Tier 0] Traceboard 可选集成薄封装 (init/probe/stage/shutdown)
 │   ├── render_core/                     # [Tier 0] 无状态底层纯 CPU 软光栅化、相机投影、网格与基础几何原语
@@ -251,7 +251,7 @@ synapse/
 │   └── cli/                             # [Tier 4] 统一 CLI 路由层
 │       ├── _app.py                      # `synapse` 与 `synapse-bench` 双入口分发与参数树构建
 │       └── ...                          # 领域子命令处理器 (_fgpp, _bench, _worker, _lora, _rl, _inspect, _rsi, _recon, _refine, _video_to_asset, _couture, _generate; `morph` 见 `morph/cli.py`)
-├── tests/                               # 单元、跨语言黄金契约与端到端 Mock 回归套件 (201 个测试文件 / 2,422 项测试)
+├── tests/                               # 单元、跨语言黄金契约与端到端 Mock 回归套件 (232+ 个测试文件 / 2,422+ 项测试)
 └── scripts/
     ├── prepare_datasets.py               # FGPP 黄金数据集准备与 --verify 校验
     ├── run_cpu_verification.py            # E1–E7 全覆盖无卡 CPU + 原生 @aether//geo 验收脚本

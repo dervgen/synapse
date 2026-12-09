@@ -50,7 +50,7 @@ flowchart LR
 | **`PR-M91-02`** | W75 | `feat/m91-02-colab-runner-real-gpu-e1-e7` | `M91-01, M89-02, M89-04` | ~560 行 | `scripts/colab_runner.py`, `scripts/_colab_real_gpu.py` (新), `scripts/run_gpu_smoke.py`, `workenv/google-colab/README.md`, `tests/test_colab_runner_contracts.py` (新) | `ubuntu24` + **Colab GPU** | ✅ 代码/AST 契约 `#446`<br>⏳ 待 Colab GPU 实跑 |
 | **`PR-M91-03`** | W76 | `test/m91-03-serving-parity-and-cuda-vram` | `M88-03, M88-04` | ~480 行 | `tests/test_serving_parity_gpu.py` (新), `scripts/run_serving_parity_suite.py` (新) | `ubuntu24` + **Colab GPU** | ✅ 脚手架/CPU 契约 `#444`<br>⏳ 待 Colab GPU 实跑 |
 | **`PR-M91-04`** | W76 | `fix/m91-04-commercial-firewall-final-audit` | `M88-03, M88-07, M89-01` | ~380 行 | `orchestration/provider_router.py`, `dervgen_serving/server.py`, `tests/test_commercial_firewall_e2e.py` (新) | `ubuntu24` | ✅ `#442` |
-| **`PR-M91-05`** | W76 | `chore/m91-05-reports-refresh-and-seal` | `M90-05, M91-01..04` | ~360 行 | `data/manifests/ubuntu24_cpu_verification_report.json`, `ARCHITECTURE.md`, `docs/IMPLEMENTATION_PLAN.md`, `docs/plan-pipeline-eval-and-dataset-closure.md`, `docs/PLAN-M89..M91`, `.agents/skills/*` | `ubuntu24` (+ Colab 摘要待补) | ✅ CPU 封板随本 PR 收口<br>⏳ Colab 摘要随 GPU 窗口补齐 |
+| **`PR-M91-05`** | W76 | `chore/m91-05-reports-refresh-and-seal` | `M90-05, M91-01..04` | ~360 行 | `data/manifests/ubuntu24_cpu_verification_report.json`, `ARCHITECTURE.md`, `docs/IMPLEMENTATION_PLAN.md`, `docs/plan-pipeline-eval-and-dataset-closure.md`, `docs/PLAN-M89..M91`, `.agents/skills/*` | `ubuntu24` (+ Colab 摘要待补) | ✅ `#449` (CPU 封板)<br>⏳ Colab 摘要随 GPU 窗口补齐 |
 
 ---
 
@@ -112,7 +112,7 @@ flowchart LR
   2. [python/dervgen_serving/server.py](../python/dervgen_serving/server.py)：启动自检断言所有已注册适配器均显式声明 `commercial_allowed: bool`，未声明者禁止注册（防未来新适配器漏标合规属性！）；
   3. 新建 `tests/test_commercial_firewall_e2e.py`：一网打尽式端到端回归测试矩阵，同时覆盖：
      - `ProviderRouter(commercial_only=True)` 全档案拦截；
-     - `ServingEngine(commercial_only=True)` 对新旧全量 36 个服务（含 `gvhmr`, `smirk`, `hamer`, `decloth`, `gvhmr_motion`, `diffusion_renderer`, `hunyuan3d`, `arcface_r100`）的非商用 403 拦截；
+     - `ServingEngine(commercial_only=True)` 对新旧全量 38 个服务（含 `gvhmr`, `smirk`, `hamer`, `decloth`, `gvhmr_motion`, `diffusion_renderer`, `hunyuan3d`, `arcface_r100`）的非商用 403 拦截；
      - `FeatureStoreBuilder` / `LocalDPO` / `JevDefectFactory` / `QuadCorpusIngestor` / `MotionBenchManifest` 商业训练池零污染校验。
 - **验收标准 (DoD)**：`tests/test_commercial_firewall_e2e.py` 100% 绿灯，新增任意未声明 `commercial_allowed` 的适配器在 `ServingEngine` 初始化即被拦截。
 - **验证命令**：`uv run pytest tests/test_commercial_firewall_e2e.py tests/test_license_isolation.py tests/test_plan0196_serving_dinov2_and_live_cli.py -v`

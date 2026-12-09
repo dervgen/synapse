@@ -4,7 +4,7 @@ title: "Synapse (神经突触)"
 description: "Interoperability SDK, Stateless GPU Worker Runtime & Benchmark Suite between 3D CG Rendering and Generative Video Models."
 tags: [synapse]
 status: active
-last_revised: 2026-12-08
+last_revised: 2026-12-09
 stale_after: 2027-11-19T00:00:00Z
 ---
 # Synapse (神经突触)
@@ -74,7 +74,7 @@ flowchart LR
 | `python/synapse/bridge/` | `foundary` 客户端、HITL 15m 熔断账本与 `vg_bridge` | ✅ 全面就绪 | `PR-12..116`, `PR-139`, `PR-143` |
 | `python/synapse/metrics/` | 四维 16+ 项指标、Hausdorff / Identity 相似度与三级质量门禁档位（`track_b` / `track_a` / `rsi_promotion`） | ✅ 全面就绪 | `PR-13..120`, `PR-144`, `PR-148`, `M65..66` |
 | `python/synapse/models/` | 资产加载、网格解析与 Studio / ARKit-52 / Wearable 共享配置档案 SSOT（`asset.py`, `loader.py`, `profiles.py`） | ✅ 全面就绪 | `RFC-0093`, `PLAN-M74` |
-| `python/synapse/pipeline/` | 无状态 `JobBundleWorker` 容器执行核、`BenchPipelineRunner` 与 28 个已注册 Stage 适配器（含 `recon`/`rl_*`/`domain_recon_*` Stage） | ✅ 全面就绪 | `PR-14a..124`, `M70..M87` |
+| `python/synapse/pipeline/` | 无状态 `JobBundleWorker` 容器执行核、`BenchPipelineRunner` 与 31 个已注册 Stage 适配器（含 `recon`/`rl_*`/`domain_recon_*` Stage） | ✅ 全面就绪 | `PR-14a..124`, `M70..M87` |
 | `python/synapse/training/` | 3D VAE / FGPP 离线潜空间 `WebDataset` 缓存、6 大外部语料接入与 SFT/DPO/M-DPO/Local-DPO/Dense-DPO/GRPO 训练器 | ✅ 全面就绪 | `PR-17..117`, `PR-140`, `M65`, `M69..70` |
 | `python/synapse/inspect/` | Tier 0 几何硬门禁、配准、微距反投、Visual Jev (含 Hi3DEval Ensemble) 与 3D 模型评估报告 | ✅ 全面就绪 | `PR-20..124`, `PR-145`, `PR-150`, `M66` |
 | `python/synapse/rsi/` | 课程域随机化、物理+PRM 双重验算、20% L0 锚点回放与单调递增晋级门禁 | ✅ 全面就绪 | `PR-24..124`, `PR-135`, `PR-145`, `M68..69` |
@@ -86,7 +86,7 @@ flowchart LR
 ## 4. 文档导航
 
 - **[AGENTS.md](AGENTS.md)**：AI Agent 与开发者行为铁律、测试机器分工与编码规范
-- **[ARCHITECTURE.md](ARCHITECTURE.md)**：**全系统权威架构设计总纲（SSOT）**（Layer 2.5 分层拓扑、模块目录树、统一 CLI 语法树、28 个 Stage 与三级门禁阈值表）
+- **[ARCHITECTURE.md](ARCHITECTURE.md)**：**全系统权威架构设计总纲（SSOT）**（Layer 2.5 分层拓扑、模块目录树、统一 CLI 语法树、31 个 Stage 与三级门禁阈值表）
 - **[docs/WIRE_CONTRACTS.md](docs/WIRE_CONTRACTS.md)**：**跨语言线格式与协议规约（SSOT）**（FGPP 15ch EXR 34B/px、JobBundle 退出码、ACEScg C1 二次双射软肩、SHM Seqlock）
 - **[docs/index.md](docs/index.md)** & **[docs/plans-and-audits-index.md](docs/plans-and-audits-index.md)**：全仓文档总索引与 Plan/Audit/RFC 清单
 - **[docs/IMPLEMENTATION_PLAN.md](docs/IMPLEMENTATION_PLAN.md)**：**全景实施总计划 (`Release v7.2.0`)**
