@@ -22,8 +22,20 @@ gpu = [
     "torch>=2.0.0",
     "torchvision",
     "pillow>=9.5.0",
+    "safetensors>=0.4.0",
+    "transformers>=4.44.0",
+    "diffusers>=0.30.0",
+    "onnxruntime>=1.17.0",
+    "open-clip-torch>=2.24.0",
+]
+vision = [
+    "pillow>=9.5.0",
+    "mediapipe>=0.10.14",
+    "onnxruntime>=1.17.0",
+    "open-clip-torch>=2.24.0",
 ]
 geo = [
+    # Upgrade anchor: bump to aether-py>=0.17.6 & aether-traceboard>=0.17.6 once aether 0.17.6 publishes to private PyPI.
     "aether-py>=0.9.1",
 ]
 
