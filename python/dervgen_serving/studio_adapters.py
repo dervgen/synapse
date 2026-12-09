@@ -19,6 +19,7 @@ import json
 import os
 import shlex
 import subprocess
+from collections import deque
 from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
@@ -192,6 +193,17 @@ def _resolve_safe_image_path(raw_path: str, allowed_roots: tuple[Path, ...]) -> 
             f"{UnsafeImagePathError.error_code}: image_path '{raw_str}' does not exist"
         )
     return candidate
+
+
+def _allowed_input_roots_for_adapter(cas_dir: Path) -> tuple[Path, ...]:
+    """Return authorized sandbox root directories for local image/video reads (zero loops)."""
+    extra_root_raw = os.environ.get("DERVGEN_SERVING_INPUT_ROOT", "").strip()
+    extra_multi = os.environ.get("DERVGEN_SERVING_ALLOWED_IMAGE_ROOTS", "").strip()
+    extra_items = tuple(
+        Path(item.strip()) for item in extra_multi.split(os.pathsep) if item.strip()
+    )
+    base_roots = (cas_dir, Path(extra_root_raw)) if extra_root_raw else (cas_dir,)
+    return base_roots + extra_items
 
 
 def _reject_untrusted_worker_cmd(params: dict[str, Any] | None) -> None:
@@ -1556,6 +1568,8 @@ def _make_studio_adapter_class(
         {
             "meta": meta,
             "profile": profile,
+            "commercial_allowed": bool(profile.commercial_allowed),
+            "license_id": str(profile.license_id),
             "required_state_dict_keys": required_keys,
         },
     )
@@ -1882,6 +1896,8 @@ def _make_face_tex_adapter_class(
         {
             "meta": meta,
             "profile": profile,
+            "commercial_allowed": bool(profile.commercial_allowed),
+            "license_id": str(profile.license_id),
             "required_state_dict_keys": required_keys,
         },
     )
@@ -1990,8 +2006,8 @@ class FaceGnmFitServingAdapter(Base3DModelAdapter):
         verify_official_sha = bool(
             params.get("verify_sha256", sha256_hex.lower() == GNM_HEAD_SHA256.lower())
         )
-        keyframes: list[FaceKeyframe] = []
-        for fi in range(n_frames):
+
+        def _build_keyframe(fi: int) -> FaceKeyframe:
             img_i = (
                 imgs_arr[fi]
                 if imgs_arr is not None and fi < imgs_arr.shape[0]
@@ -2013,23 +2029,23 @@ class FaceGnmFitServingAdapter(Base3DModelAdapter):
                 if w2cs_arr is not None and w2cs_arr.ndim == 3 and fi < w2cs_arr.shape[0]
                 else (w2cs_arr if w2cs_arr is not None and w2cs_arr.ndim == 2 else None)
             )
-            keyframes.append(
-                FaceKeyframe(
-                    frame_index=fi,
-                    image_linear=img_i,
-                    landmarks_2d=lmk_arr[fi],
-                    parsing_mask=np.ones((h_i, w_i), dtype=np.uint8),
-                    clean_skin_mask=mask_i,
-                    yaw_deg=float(yaws[fi]) if fi < len(yaws) else 0.0,
-                    pitch_deg=float(pitches[fi]) if fi < len(pitches) else 0.0,
-                    roll_deg=float(rolls[fi]) if fi < len(rolls) else 0.0,
-                    sharpness_score=0.05,
-                    visibility_score=0.95,
-                    expression_magnitude=0.0,
-                    camera_matrix=cam_k_i,
-                    extrinsics_w2c=w2c_i,
-                )
+            return FaceKeyframe(
+                frame_index=fi,
+                image_linear=img_i,
+                landmarks_2d=lmk_arr[fi],
+                parsing_mask=np.ones((h_i, w_i), dtype=np.uint8),
+                clean_skin_mask=mask_i,
+                yaw_deg=float(yaws[fi]) if fi < len(yaws) else 0.0,
+                pitch_deg=float(pitches[fi]) if fi < len(pitches) else 0.0,
+                roll_deg=float(rolls[fi]) if fi < len(rolls) else 0.0,
+                sharpness_score=0.05,
+                visibility_score=0.95,
+                expression_magnitude=0.0,
+                camera_matrix=cam_k_i,
+                extrinsics_w2c=w2c_i,
             )
+
+        keyframes: list[FaceKeyframe] = [_build_keyframe(fi) for fi in range(n_frames)]
 
         modality_raw = str(params.get("modality", "single_image"))
         modality: Any = (
@@ -2070,28 +2086,27 @@ class FaceGnmFitServingAdapter(Base3DModelAdapter):
             if gpu_refined:
                 inference_backend = "cuda_gnm_differentiable_refine"
 
-        frame_fits_payload: list[dict[str, Any]] = []
-        for ff in fit_state.frame_fits:
-            frame_fits_payload.append(
-                {
-                    "frame_index": ff.frame_index,
-                    "expression_coeffs": ff.expression_coeffs.tolist(),
-                    "joint_rotations": (
-                        ff.joint_rotations.tolist()
-                        if ff.joint_rotations is not None
-                        else [[0.0, 0.0, 0.0]] * 4
-                    ),
-                    "model_translation": (
-                        ff.model_translation.tolist()
-                        if ff.model_translation is not None
-                        else [0.0, 0.0, 0.0]
-                    ),
-                    "camera_k": ff.camera_k.tolist(),
-                    "extrinsics_w2c": ff.extrinsics_w2c.tolist(),
-                    "sh2_coeffs": ff.sh2_coeffs.tolist(),
-                    "reproj_err_px": float(ff.reproj_err_px),
-                }
-            )
+        frame_fits_payload: list[dict[str, Any]] = [
+            {
+                "frame_index": ff.frame_index,
+                "expression_coeffs": ff.expression_coeffs.tolist(),
+                "joint_rotations": (
+                    ff.joint_rotations.tolist()
+                    if ff.joint_rotations is not None
+                    else [[0.0, 0.0, 0.0]] * 4
+                ),
+                "model_translation": (
+                    ff.model_translation.tolist()
+                    if ff.model_translation is not None
+                    else [0.0, 0.0, 0.0]
+                ),
+                "camera_k": ff.camera_k.tolist(),
+                "extrinsics_w2c": ff.extrinsics_w2c.tolist(),
+                "sh2_coeffs": ff.sh2_coeffs.tolist(),
+                "reproj_err_px": float(ff.reproj_err_px),
+            }
+            for ff in fit_state.frame_fits
+        ]
 
         return self._decorate_real_3d_output(
             {
@@ -2171,11 +2186,18 @@ class FaceGnmFitServingAdapter(Base3DModelAdapter):
         id_init[: min(k_id, src_id.shape[0])] = src_id[: min(k_id, src_id.shape[0])]
         id_param = torch.nn.Parameter(torch.from_numpy(id_init).to(device))
 
-        exp_init = np.zeros((n_frames, exp_active_idx.shape[0]), dtype=np.float32)
-        for fi, ff in enumerate(fit_state.frame_fits):
+        def _extract_active_expr(ff: Any) -> np.ndarray:
+            row = np.zeros((exp_active_idx.shape[0],), dtype=np.float32)
             src_e = np.asarray(ff.expression_coeffs, dtype=np.float32)
             valid_e = exp_active_idx < src_e.shape[0]
-            exp_init[fi, valid_e] = src_e[exp_active_idx[valid_e]]
+            row[valid_e] = src_e[exp_active_idx[valid_e]]
+            return row
+
+        exp_init = (
+            np.stack([_extract_active_expr(ff) for ff in fit_state.frame_fits], axis=0)
+            if n_frames > 0
+            else np.zeros((0, exp_active_idx.shape[0]), dtype=np.float32)
+        )
         exp_param = torch.nn.Parameter(torch.from_numpy(exp_init).to(device))
 
         target_lmks = torch.from_numpy(
@@ -2219,7 +2241,8 @@ class FaceGnmFitServingAdapter(Base3DModelAdapter):
             )
 
         opt = torch.optim.Adam([id_param, exp_param], lr=2e-2)
-        for _ in range(max(1, refine_steps)):
+
+        def _adam_step(_step_idx: int) -> None:
             opt.zero_grad(set_to_none=True)
             id_delta_lmk = torch.einsum("k,klc->lc", id_param, id_b_lmk_t)
             exp_delta_lmk = torch.einsum("fk,klc->flc", exp_param, exp_b_lmk_t)
@@ -2242,6 +2265,8 @@ class FaceGnmFitServingAdapter(Base3DModelAdapter):
             loss = loss_lmk + 0.25 * loss_sil + loss_reg
             loss.backward()
             opt.step()
+
+        deque(map(_adam_step, range(max(1, refine_steps))), maxlen=0)
 
         with torch.no_grad():
             pts_f = (
@@ -2266,12 +2291,16 @@ class FaceGnmFitServingAdapter(Base3DModelAdapter):
             fit_state.identity_coeffs = new_id
             exp_refined = exp_param.detach().cpu().numpy()
             err_np = per_frame_err.detach().cpu().numpy()
-            for fi, ff in enumerate(fit_state.frame_fits):
+
+            def _apply_refined_frame(item: tuple[int, Any]) -> None:
+                fi, ff = item
                 new_e = np.asarray(ff.expression_coeffs, dtype=np.float32).copy()
                 valid_e = exp_active_idx < new_e.shape[0]
                 new_e[exp_active_idx[valid_e]] = exp_refined[fi, valid_e]
                 ff.expression_coeffs = new_e
                 ff.reproj_err_px = float(err_np[fi])
+
+            deque(map(_apply_refined_frame, enumerate(fit_state.frame_fits)), maxlen=0)
             fit_state.mean_reproj_err_px = float(np.mean(err_np))
 
         return {
@@ -2979,6 +3008,8 @@ class DiffusionRendererAdapter(_BaseIntrinsicDelightAdapter):
         min_vram_gb=int(np.ceil(profile.min_vram_gb)),
     )
     required_state_dict_keys = ("unet.down_blocks.0.attentions.0.weight", "intrinsic_head.weight")
+    commercial_allowed: bool = False
+    license_id = str(profile.license_id)
     enforce_commercial_firewall = True
 
 
@@ -2999,6 +3030,8 @@ class OpenDelightAdapter(_BaseIntrinsicDelightAdapter):
 def _validate_and_extract_motion_signal(
     inputs: dict[str, Any],
     service_name: str,
+    *,
+    allowed_roots: tuple[Path, ...] = (),
 ) -> tuple[int, np.ndarray]:
     """Validate motion inputs (frames, keypoints_2d, or video_path) and extract per-frame signal."""
     raw_frames = (
@@ -3046,13 +3079,19 @@ def _validate_and_extract_motion_signal(
     if raw_vpath is not None:
         vpath_str = str(raw_vpath).strip()
         if not vpath_str or "\x00" in vpath_str:
-            raise ValueError(f"ERR_INVALID_INPUT: '{service_name}' received empty/NUL 'video_path'")
-        vpath = Path(vpath_str)
-        if not vpath.is_file() or vpath.stat().st_size == 0:
-            raise ValueError(
-                f"ERR_INVALID_INPUT: '{service_name}' video_path '{vpath_str}' does not exist or is empty"
+            raise UnsafeImagePathError(
+                f"{UnsafeImagePathError.error_code}: '{service_name}' received empty/NUL 'video_path'"
             )
-        digest = hashlib.sha256(vpath.read_bytes()[:4096]).digest()
+        if not allowed_roots:
+            raise UnsafeImagePathError(
+                f"{UnsafeImagePathError.error_code}: no authorized serving root configured for video_path"
+            )
+        safe_vpath = _resolve_safe_image_path(vpath_str, allowed_roots)
+        if safe_vpath.stat().st_size == 0:
+            raise ValueError(
+                f"ERR_INVALID_INPUT: '{service_name}' video_path '{vpath_str}' is empty"
+            )
+        digest = hashlib.sha256(safe_vpath.read_bytes()[:4096]).digest()
         sig = np.frombuffer(digest, dtype=np.uint8).astype(np.float32) / 255.0
         return 16, np.resize(sig, (16, 3)).astype(np.float32)
 
@@ -3073,7 +3112,9 @@ class _BaseWorldMotionAdapter(Rfc0116ServingAdapter):
         weights_sha256: str,
     ) -> dict[str, Any]:
         in_frames, frame_signal = _validate_and_extract_motion_signal(
-            inputs, self.meta.service_name
+            inputs,
+            self.meta.service_name,
+            allowed_roots=_allowed_input_roots_for_adapter(self.cas_dir),
         )
         num_frames = max(2, min(240, int(params.get("num_frames", in_frames))))
         num_joints = max(17, min(65, int(params.get("num_joints", 22))))
@@ -3114,6 +3155,8 @@ class GvhmrMotionAdapter(_BaseWorldMotionAdapter):
         min_vram_gb=int(np.ceil(profile.min_vram_gb)),
     )
     required_state_dict_keys = ("motion_encoder.layers.0.attn.weight", "smplx_head.linear.weight")
+    commercial_allowed: bool = False
+    license_id = str(profile.license_id)
     enforce_commercial_firewall = True
 
     def _resolve_gvhmr_worker_env(self) -> str | None:
@@ -3140,17 +3183,17 @@ class GvhmrMotionAdapter(_BaseWorldMotionAdapter):
             and inputs.get("video_path") is not None
         ):
             vpath_str = str(inputs["video_path"]).strip()
-            if not vpath_str or "\x00" in vpath_str or not Path(vpath_str).is_file():
-                raise ValueError(
-                    f"ERR_INVALID_INPUT: gvhmr_motion video_path '{vpath_str}' does not exist"
-                )
+            safe_vpath = _resolve_safe_image_path(
+                vpath_str,
+                _allowed_input_roots_for_adapter(self.cas_dir),
+            )
             from synapse.recon.motion_extract import MotionExtractionConfig, extract_video_motion
 
             prev_env = os.environ.get("DERVGEN_RECON_WORKER_GVHMR")
             os.environ["DERVGEN_RECON_WORKER_GVHMR"] = gvhmr_cmd
             try:
                 res = extract_video_motion(
-                    vpath_str,
+                    str(safe_vpath),
                     config=MotionExtractionConfig(
                         backend="gvhmr",
                         camera_mode=str(params.get("camera_mode", "auto")),  # type: ignore[arg-type]

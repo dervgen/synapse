@@ -277,18 +277,24 @@ def test_commercial_licensing_firewall_blocks_nc_models_unless_explicitly_allowe
         assert out_ok["weights_loaded"] is True
         assert out_ok["is_mock"] is True
 
-    # ServingEngine HTTP firewall check
+    # ServingEngine HTTP firewall check (commercial_only=True is non-overridable by client params)
     engine = ServingEngine(cas_dir=cas_dir, allow_mock=False, commercial_only=True)
     try:
         for nc_svc in ("diffusion_renderer", "gvhmr_motion", "hunyuan3d"):
-            code, resp = engine.infer(nc_svc, {"inputs": {}, "params": {}})
-            assert code == 403
-            assert resp["error_code"] == "ERR_COMMERCIAL_LICENSE_VIOLATION"
-            assert resp["commercial_allowed"] is False
-            assert resp["agent_fix_hint"]
+            for req_params in ({}, {"allow_non_commercial": True, "commercial_only": False}):
+                code, resp = engine.infer(nc_svc, {"inputs": {}, "params": req_params})
+                assert code == 403
+                assert resp["error_code"] == "ERR_COMMERCIAL_LICENSE_VIOLATION"
+                assert resp["commercial_allowed"] is False
+                assert resp["agent_fix_hint"]
+    finally:
+        engine.close()
 
+    # Research-mode ServingEngine (commercial_only=False) honors per-request opt-in & strict_real_3d
+    engine_research = ServingEngine(cas_dir=cas_dir, allow_mock=False, commercial_only=False)
+    try:
         # Under default strict_real_3d=True, allow_non_commercial=True without real runtime -> 503
-        code_503, resp_503 = engine.infer(
+        code_503, resp_503 = engine_research.infer(
             "diffusion_renderer",
             {"inputs": {"frames": sample_frames}, "params": {"allow_non_commercial": True}},
         )
@@ -296,7 +302,7 @@ def test_commercial_licensing_firewall_blocks_nc_models_unless_explicitly_allowe
         assert resp_503["error_code"] == "ERR_REAL_3D_RUNTIME_UNAVAILABLE"
 
         # Empty inputs even with strict_real_3d=False -> HTTP 400
-        code_400, _ = engine.infer(
+        code_400, _ = engine_research.infer(
             "diffusion_renderer",
             {
                 "inputs": {},
@@ -306,7 +312,7 @@ def test_commercial_licensing_firewall_blocks_nc_models_unless_explicitly_allowe
         assert code_400 == 400
 
         # Explicit per-request allow_non_commercial=True + strict_real_3d=False with valid 4D frames -> 200
-        code_ok, resp_ok = engine.infer(
+        code_ok, resp_ok = engine_research.infer(
             "diffusion_renderer",
             {
                 "inputs": {"frames": sample_frames},
@@ -317,7 +323,7 @@ def test_commercial_licensing_firewall_blocks_nc_models_unless_explicitly_allowe
         assert resp_ok["outputs"]["commercial_allowed"] is False
         assert resp_ok["outputs"]["is_mock"] is True
     finally:
-        engine.close()
+        engine_research.close()
 
     # Commercial-safe alternatives (delight_open, wham_comm) pass in commercial_only=True mode
     router = ProviderRouter()

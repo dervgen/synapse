@@ -211,7 +211,9 @@ def test_gate_rl3_flow_grpo_sde_and_t_convention() -> None:
 
     trajs = exp.rollout_group(model, torch.randn(1, 16), group_size=2, step_seed=0)
     assert len(trajs) == 2
-    grpo = FlowGRPOTrainer(FlowGRPOConfig(group_size=2, rollout_steps=2, seed=5))
+    grpo = FlowGRPOTrainer(
+        FlowGRPOConfig(group_size=2, rollout_steps=2, seed=5, allow_proxy_candidate=True)
+    )
     step_res = grpo.train_step(model, torch.randn(1, 16), step=0)
     assert np.isfinite(step_res.loss)
 

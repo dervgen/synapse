@@ -359,6 +359,7 @@ def test_gvhmr_motion_adapter_reuses_gvhmr_worker_protocol_and_isolated_workers(
         encoding="utf-8",
     )
     monkeypatch.setenv("DERVGEN_RECON_WORKER_GVHMR", f"{sys.executable} {worker_py}")
+    monkeypatch.setenv("DERVGEN_SERVING_INPUT_ROOT", str(tmp_path))
     monkeypatch.delenv("DERVGEN_RECON_WORKER_GVHMR_MOTION", raising=False)
 
     adp = get_adapter(

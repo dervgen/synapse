@@ -154,7 +154,7 @@ class ServingEngine:
             or os.environ.get("DERVGEN_SERVING_ALLOW_SYNTHETIC_REFERENCE", "") == "1"
         )
         self.commercial_only = commercial_only
-        self.allow_non_commercial = bool(allow_non_commercial)
+        self.allow_non_commercial = False if commercial_only is True else bool(allow_non_commercial)
         raw_adapters: dict[str, BaseServingAdapter] = (
             dict(adapters)
             if adapters is not None
@@ -311,6 +311,22 @@ class ServingEngine:
             "vram_budget_gb": self.vram_manager.max_vram_gb,
         }
 
+    def _build_effective_params(self, req: ServingRequest) -> dict[str, Any]:
+        """Build effective request params while ensuring server-level commercial_only cannot be weakened."""
+        effective_params = dict(req.params)
+        if req.fauna_archetype is not None and "fauna_archetype" not in effective_params:
+            effective_params["fauna_archetype"] = req.fauna_archetype
+        if self.commercial_only is True:
+            # Server-level commercial firewall is strictly non-overridable by per-request params.
+            effective_params["commercial_only"] = True
+            effective_params["allow_non_commercial"] = False
+        else:
+            if self.commercial_only is not None and "commercial_only" not in effective_params:
+                effective_params["commercial_only"] = self.commercial_only
+            if self.allow_non_commercial and "allow_non_commercial" not in effective_params:
+                effective_params["allow_non_commercial"] = True
+        return effective_params
+
     def infer(
         self,
         service: str,
@@ -359,13 +375,7 @@ class ServingEngine:
             ).model_dump()
             body["error_code"] = "ERR_UNTRUSTED_WORKER_CMD"
             return int(HTTPStatus.BAD_REQUEST), body
-        effective_params = dict(req.params)
-        if req.fauna_archetype is not None and "fauna_archetype" not in effective_params:
-            effective_params["fauna_archetype"] = req.fauna_archetype
-        if self.commercial_only is not None and "commercial_only" not in effective_params:
-            effective_params["commercial_only"] = self.commercial_only
-        if self.allow_non_commercial and "allow_non_commercial" not in effective_params:
-            effective_params["allow_non_commercial"] = True
+        effective_params = self._build_effective_params(req)
         t0 = time.monotonic()
         try:
             adapter.assert_commercial_policy(effective_params)
@@ -501,13 +511,7 @@ class ServingEngine:
             ).model_dump()
             rejected["error_code"] = "ERR_UNTRUSTED_WORKER_CMD"
             return int(HTTPStatus.BAD_REQUEST), rejected
-        effective_params = dict(req.params)
-        if req.fauna_archetype is not None and "fauna_archetype" not in effective_params:
-            effective_params["fauna_archetype"] = req.fauna_archetype
-        if self.commercial_only is not None and "commercial_only" not in effective_params:
-            effective_params["commercial_only"] = self.commercial_only
-        if self.allow_non_commercial and "allow_non_commercial" not in effective_params:
-            effective_params["allow_non_commercial"] = True
+        effective_params = self._build_effective_params(req)
         try:
             adapter.assert_commercial_policy(effective_params)
         except CommercialLicenseViolationError as exc:
@@ -548,13 +552,7 @@ class ServingEngine:
             if cur is not None:
                 self._jobs[job_id] = cur.model_copy(update={"state": "running", "progress": 0.1})
         try:
-            effective_params = dict(req.params)
-            if req.fauna_archetype is not None and "fauna_archetype" not in effective_params:
-                effective_params["fauna_archetype"] = req.fauna_archetype
-            if self.commercial_only is not None and "commercial_only" not in effective_params:
-                effective_params["commercial_only"] = self.commercial_only
-            if self.allow_non_commercial and "allow_non_commercial" not in effective_params:
-                effective_params["allow_non_commercial"] = True
+            effective_params = self._build_effective_params(req)
             adapter.assert_commercial_policy(effective_params)
             req_gb, allow_offload = self._vram_requirement_for(req.service, adapter)
             with self.vram_manager.pin_model(req.service, req_gb, allow_offload=allow_offload):
@@ -814,7 +812,13 @@ def main(argv: list[str] | None = None) -> int:
         )
         try:
             health = engine.health()
-            missing = [k for k, ok in sorted(health["weights_ready"].items()) if not ok]
+            weights_map = health["weights_ready"]
+            runtime_map = health.get("runtime_ready", {})
+            missing = [
+                k
+                for k, ok in sorted(weights_map.items())
+                if not (bool(ok) or bool(runtime_map.get(k, False)))
+            ]
             ready = len(missing) == 0
             exit_code = 0 if (ready or bool(args.allow_mock)) else 30
             sys.stdout.write(
@@ -824,7 +828,8 @@ def main(argv: list[str] | None = None) -> int:
                         "exit_code": exit_code,
                         "cas_dir": health["cas_dir"],
                         "missing_services": missing,
-                        "weights_ready": health["weights_ready"],
+                        "weights_ready": weights_map,
+                        "runtime_ready": runtime_map,
                     }
                 )
                 + "\n"

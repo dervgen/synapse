@@ -93,8 +93,9 @@ _TINY_PNG = b"\x89PNG\r\n\x1a\n" + b"\x00" * 16
 
 EXPECTED_NC_SERVING_SERVICES: frozenset[str] = frozenset(
     {
-        # Legacy RFC-0094 + RFC-0124 non-commercial services
+        # Legacy RFC-0094 + RFC-0120 + RFC-0124 non-commercial services
         "gvhmr",
+        "motion_extract",
         "smirk",
         "hamer",
         "decloth",
@@ -128,12 +129,13 @@ EXPECTED_NC_ROUTER_MODELS: frozenset[str] = frozenset(
         # Text-to-Motion SYN-RFC-0075 (HY-Motion 1.0 Community)
         "hy_motion_1_0",
         "hy_motion_1_0_lite",
-        # Domain Recon / Couture / Legacy RFC-0094
+        # Domain Recon / Couture / Legacy RFC-0094 / RFC-0120
         "hunyuan3d_part",
         "hairstep_strand_v1",
         "diffusion_renderer_cosmos_7b",
         "meshanything_v2",
         "gvhmr",
+        "motion_extract",
         "smirk",
         "hamer",
         "decloth",
@@ -185,24 +187,35 @@ def test_serving_engine_all_38_services_commercial_firewall_matrix(tmp_path: Pat
         assert EXPECTED_NC_SERVING_SERVICES.issubset(observed_nc)
         assert observed_nc == EXPECTED_NC_SERVING_SERVICES
 
-        # Every non-commercial service MUST return HTTP 403 across sync, async, and NDJSON routes.
+        # Every non-commercial service MUST return HTTP 403 across sync, async, and NDJSON routes,
+        # even when a client attempts to bypass the firewall via per-request params!
+        bypass_params = {"commercial_only": False, "allow_non_commercial": True}
         for nc_svc in sorted(observed_nc):
-            code, resp = engine.infer(nc_svc, {"inputs": {}, "params": {}})
-            assert code == 403, f"Expected HTTP 403 for sync /v1/{nc_svc}, got {code}: {resp}"
-            assert resp["error_code"] == "ERR_COMMERCIAL_LICENSE_VIOLATION"
-            assert resp["exit_code"] == int(ExitCode.CONTRACT_ERROR)
-            assert resp["commercial_allowed"] is False
-            assert resp["agent_fix_hint"]
+            for req_params in ({}, bypass_params):
+                code, resp = engine.infer(nc_svc, {"inputs": {}, "params": req_params})
+                assert code == 403, (
+                    f"Expected HTTP 403 for sync /v1/{nc_svc} (params={req_params}), got {code}: {resp}"
+                )
+                assert resp["error_code"] == "ERR_COMMERCIAL_LICENSE_VIOLATION"
+                assert resp["exit_code"] == int(ExitCode.CONTRACT_ERROR)
+                assert resp["commercial_allowed"] is False
+                assert resp["agent_fix_hint"]
 
-            jcode, jresp = engine.submit_job(nc_svc, {"inputs": {}, "params": {}})
-            assert jcode == 403, f"Expected HTTP 403 for async /v1/{nc_svc}/jobs, got {jcode}"
-            assert jresp["error_code"] == "ERR_COMMERCIAL_LICENSE_VIOLATION"
-            assert jresp["commercial_allowed"] is False
+                jcode, jresp = engine.submit_job(nc_svc, {"inputs": {}, "params": req_params})
+                assert jcode == 403, (
+                    f"Expected HTTP 403 for async /v1/{nc_svc}/jobs (params={req_params}), got {jcode}"
+                )
+                assert jresp["error_code"] == "ERR_COMMERCIAL_LICENSE_VIOLATION"
+                assert jresp["commercial_allowed"] is False
 
-            scode, sevents = engine.stream_job_events(nc_svc, {"inputs": {}, "params": {}})
-            assert scode == 403, f"Expected HTTP 403 for NDJSON /v1/{nc_svc}/jobs, got {scode}"
-            assert sevents[-1]["stage"] == "failed"
-            assert sevents[-1]["error_code"] == "ERR_COMMERCIAL_LICENSE_VIOLATION"
+                scode, sevents = engine.stream_job_events(
+                    nc_svc, {"inputs": {}, "params": req_params}
+                )
+                assert scode == 403, (
+                    f"Expected HTTP 403 for NDJSON /v1/{nc_svc}/jobs (params={req_params}), got {scode}"
+                )
+                assert sevents[-1]["stage"] == "failed"
+                assert sevents[-1]["error_code"] == "ERR_COMMERCIAL_LICENSE_VIOLATION"
 
         # Commercial-safe services must NEVER fail with HTTP 403 under commercial_only=True.
         for comm_svc in sorted(observed_commercial):
@@ -234,12 +247,18 @@ def test_serving_http_loopback_blocks_all_nc_services_with_403(tmp_path: Path) -
     thread.start()
     try:
         base_url = f"http://127.0.0.1:{server.server_address[1]}"
+        bypass_params = {"commercial_only": False, "allow_non_commercial": True}
         for nc_svc in sorted(EXPECTED_NC_SERVING_SERVICES):
-            status, body = _post_json(f"{base_url}/v1/{nc_svc}", {"inputs": {}, "params": {}})
-            assert status == 403, f"HTTP POST /v1/{nc_svc} expected 403, got {status}: {body}"
-            assert body["error_code"] == "ERR_COMMERCIAL_LICENSE_VIOLATION"
-            assert body["commercial_allowed"] is False
-            assert body["agent_fix_hint"]
+            for req_params in ({}, bypass_params):
+                status, body = _post_json(
+                    f"{base_url}/v1/{nc_svc}", {"inputs": {}, "params": req_params}
+                )
+                assert status == 403, (
+                    f"HTTP POST /v1/{nc_svc} (params={req_params}) expected 403, got {status}: {body}"
+                )
+                assert body["error_code"] == "ERR_COMMERCIAL_LICENSE_VIOLATION"
+                assert body["commercial_allowed"] is False
+                assert body["agent_fix_hint"]
 
         # Commercial-safe service returns 200 on live HTTP in mock mode.
         ok_status, ok_body = _post_json(f"{base_url}/v1/sam2", {"inputs": {}, "params": {}})
@@ -461,6 +480,7 @@ def test_provider_router_commercial_substitution_and_no_alternative_fail_closed(
         "hunyuan3d_part": "classical_geometry_part_split",
         "hairstep_strand_v1": "trellis2_4b",
         "gvhmr": "wham_comm",
+        "motion_extract": "wham_comm",
         "smirk": "face_landmark_ba",
         "hamer": "wham_comm",
         "decloth": "human_parsing",

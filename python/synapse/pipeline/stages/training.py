@@ -448,7 +448,7 @@ def handle_lora_train(
             lora_trainer=trainer,
             candidate_builder=params.get("candidate_builder"),
             reward_oracle=params.get("reward_oracle"),
-            allow_proxy_candidate=bool(params.get("allow_proxy_candidate", True)),
+            allow_proxy_candidate=bool(params.get("allow_proxy_candidate", False)),
             latent_shape=_normalize_latent_shape(params.get("latent_shape")),
             condition_batch=params.get("condition_batch"),
             reference=params.get("reference"),

@@ -371,6 +371,7 @@ class CoutureSynthResult:
     provenance: dict[str, Any] = field(default_factory=dict)
     manifest_path: str = ""
     provenance_path: str = ""
+    part_roughness_grids: dict[str, list[list[float]]] = field(default_factory=dict)
 
 
 def _resolve_couture_endpoint(serving_url: str) -> str:
@@ -641,7 +642,12 @@ def _invoke_couture_serving_http(
         if part_mask is None:
             part_mask = top_mask
 
+        raw_micro = p_raw.get("microsurface")
+        part_micro: dict[str, Any] = raw_micro if isinstance(raw_micro, dict) else {}
+
         raw_hf = p_raw.get("tangent_normal_hf_energy")
+        if raw_hf is None:
+            raw_hf = part_micro.get("tangent_normal_hf_energy")
         if isinstance(raw_hf, (int, float)) and not isinstance(raw_hf, bool):
             hf_energy = float(raw_hf)
         elif p_raw.get("tangent_normal_map") is not None:
@@ -655,6 +661,8 @@ def _invoke_couture_serving_http(
 
         if "mikk_t_space_verified" in p_raw:
             mikk_ok = bool(p_raw["mikk_t_space_verified"])
+        elif "mikk_t_space_verified" in part_micro:
+            mikk_ok = bool(part_micro["mikk_t_space_verified"])
         elif "mikk_t_space_verified" in outputs:
             mikk_ok = bool(outputs["mikk_t_space_verified"])
         elif "tangent_space" in p_raw:
@@ -945,6 +953,11 @@ def run_couture_synth(config: CoutureSynthConfig) -> CoutureSynthResult:
     provenance_path.write_text(json.dumps(provenance, indent=2) + "\n", encoding="utf-8")
     microsurface_path.write_text(json.dumps(microsurface_report, indent=2) + "\n", encoding="utf-8")
 
+    resolved_part_grids: dict[str, list[list[float]]] = {
+        item.spec.part_id: [[float(v) for v in row] for row in item.roughness_grid]
+        for item in eval_inputs
+    }
+
     return CoutureSynthResult(
         asset_id=asset_id,
         category=config.category,
@@ -954,4 +967,5 @@ def run_couture_synth(config: CoutureSynthConfig) -> CoutureSynthResult:
         provenance=provenance,
         manifest_path=str(manifest_path),
         provenance_path=str(provenance_path),
+        part_roughness_grids=resolved_part_grids,
     )

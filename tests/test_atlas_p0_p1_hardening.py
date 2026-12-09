@@ -187,7 +187,13 @@ def test_pipeline_default_outputs_confined_to_workspace_root(
         stage="rl_local_dpo_construct",
         inputs={},
         outputs={},
-        params={"num_frames": 3, "height": 16, "width": 16, "num_regions": 1},
+        params={
+            "strategy": "procedural_artifact",
+            "num_frames": 3,
+            "height": 16,
+            "width": 16,
+            "num_regions": 1,
+        },
     )
     worker = JobBundleWorker(workspace_root=str(ws_dir))
     res = worker.execute(manifest)

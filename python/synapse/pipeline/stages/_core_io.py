@@ -693,7 +693,7 @@ def _build_neural_adapter(
         return MockVideoAdapter()
 
     serving_url = str(params.get("serving_url") or params.get("endpoint_url") or "").strip()
-    model_path = str(params.get("model_path") or "").strip()
+    model_path = str(params.get("model_path") or params.get("wan_model_path") or "").strip()
     timeout_s = float(params.get("timeout_s", 120.0))
     allow_loopback = bool(params.get("allow_loopback", True))
     enable_cpu_offload = bool(params.get("enable_cpu_offload", False))
