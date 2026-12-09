@@ -1,0 +1,93 @@
+{
+  "schema_version": "recon_domain_suite_v1",
+  "suite_id": "jewelry_suite_ext_v1",
+  "domain": "jewelry",
+  "rfc_ref": "SYN-RFC-0076",
+  "drive_root": "gdrive:dervgen/data/benchmarks/domain_recon_v1/jewelry",
+  "assets": [
+    {
+      "schema": "dervgen.asset_recon_spec.v1",
+      "asset_id": "J09_emerald_pendant_drop",
+      "domain": "jewelry",
+      "sub_category": "emerald_pendant",
+      "representation": "part_assembly_glb",
+      "topology_policy": "strict",
+      "wearable_slot": "neck_jewelry",
+      "spdx_license": "Apache-2.0",
+      "domain_params": {
+        "target_inner_diameter_mm": 12.0,
+        "min_expected_genus": 1,
+        "has_precious_metal": true,
+        "has_gemstones": true
+      },
+      "drive_root": "gdrive:dervgen/data/benchmarks/domain_recon_v1/jewelry",
+      "gt_asset_relpath": "jewelry/gt/J09_emerald_pendant_drop.obj",
+      "views_dir_relpath": "jewelry/views/J09_emerald_pendant_drop",
+      "asset_sha256": "fc9b12000656a6a047071319b231fbebb1a215add44b9372edbf90e4b5374f73",
+      "commercial_allowed": true
+    },
+    {
+      "schema": "dervgen.asset_recon_spec.v1",
+      "asset_id": "J10_platinum_cuff_bracelet",
+      "domain": "jewelry",
+      "sub_category": "platinum_cuff",
+      "representation": "part_assembly_glb",
+      "topology_policy": "strict",
+      "wearable_slot": "neck_jewelry",
+      "spdx_license": "CC0-1.0",
+      "domain_params": {
+        "target_inner_diameter_mm": 62.0,
+        "min_expected_genus": 0,
+        "has_precious_metal": true,
+        "has_gemstones": false
+      },
+      "drive_root": "gdrive:dervgen/data/benchmarks/domain_recon_v1/jewelry",
+      "gt_asset_relpath": "jewelry/gt/J10_platinum_cuff_bracelet.obj",
+      "views_dir_relpath": "jewelry/views/J10_platinum_cuff_bracelet",
+      "asset_sha256": "7fa17e8e31c9ba63235e8e8a837e6f40c6b8646fdf277f884230753d50b7dbbd",
+      "commercial_allowed": true
+    },
+    {
+      "schema": "dervgen.asset_recon_spec.v1",
+      "asset_id": "J11_sapphire_halo_earring",
+      "domain": "jewelry",
+      "sub_category": "sapphire_earring",
+      "representation": "part_assembly_glb",
+      "topology_policy": "strict",
+      "wearable_slot": "neck_jewelry",
+      "spdx_license": "MIT",
+      "domain_params": {
+        "target_inner_diameter_mm": 10.0,
+        "min_expected_genus": 1,
+        "has_precious_metal": true,
+        "has_gemstones": true
+      },
+      "drive_root": "gdrive:dervgen/data/benchmarks/domain_recon_v1/jewelry",
+      "gt_asset_relpath": "jewelry/gt/J11_sapphire_halo_earring.obj",
+      "views_dir_relpath": "jewelry/views/J11_sapphire_halo_earring",
+      "asset_sha256": "a6dbeb18c00e8090c4016149a24a989cd681f18b947828526cbd15192036af64",
+      "commercial_allowed": true
+    },
+    {
+      "schema": "dervgen.asset_recon_spec.v1",
+      "asset_id": "J12_pearl_choker_clasp",
+      "domain": "jewelry",
+      "sub_category": "pearl_choker",
+      "representation": "part_assembly_glb",
+      "topology_policy": "strict",
+      "wearable_slot": "neck_jewelry",
+      "spdx_license": "Apache-2.0",
+      "domain_params": {
+        "target_inner_diameter_mm": 120.0,
+        "min_expected_genus": 1,
+        "has_precious_metal": true,
+        "has_gemstones": true
+      },
+      "drive_root": "gdrive:dervgen/data/benchmarks/domain_recon_v1/jewelry",
+      "gt_asset_relpath": "jewelry/gt/J12_pearl_choker_clasp.obj",
+      "views_dir_relpath": "jewelry/views/J12_pearl_choker_clasp",
+      "asset_sha256": "1c919eb5f1924fd90f3a6a37c754993d61f3e10a5f70e535a9ca47471ceab31a",
+      "commercial_allowed": true
+    }
+  ]
+}

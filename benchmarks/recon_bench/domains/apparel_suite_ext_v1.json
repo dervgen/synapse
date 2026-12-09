@@ -1,0 +1,85 @@
+{
+  "schema_version": "recon_domain_suite_v1",
+  "suite_id": "apparel_suite_ext_v1",
+  "domain": "apparel",
+  "rfc_ref": "SYN-RFC-0076",
+  "drive_root": "gdrive:dervgen/data/benchmarks/domain_recon_v1/apparel",
+  "assets": [
+    {
+      "schema": "dervgen.asset_recon_spec.v1",
+      "asset_id": "A09_organza_layered_cape",
+      "domain": "apparel",
+      "sub_category": "organza_cape",
+      "representation": "open_shell_mesh",
+      "topology_policy": "open_surface_allowed",
+      "wearable_slot": "upper_body",
+      "spdx_license": "Apache-2.0",
+      "domain_params": {
+        "min_open_boundary_loops": 2,
+        "max_penetration_mm": 1.0
+      },
+      "drive_root": "gdrive:dervgen/data/benchmarks/domain_recon_v1/apparel",
+      "gt_asset_relpath": "apparel/gt/A09_organza_layered_cape.obj",
+      "views_dir_relpath": "apparel/views/A09_organza_layered_cape",
+      "asset_sha256": "57bf5496569a8d07d480119b151fce4e6789fc95f80844fa1c714b2c362f304b",
+      "commercial_allowed": true
+    },
+    {
+      "schema": "dervgen.asset_recon_spec.v1",
+      "asset_id": "A10_pleated_wool_trench",
+      "domain": "apparel",
+      "sub_category": "wool_trench",
+      "representation": "part_assembly_glb",
+      "topology_policy": "open_surface_allowed",
+      "wearable_slot": "upper_body",
+      "spdx_license": "CC0-1.0",
+      "domain_params": {
+        "min_open_boundary_loops": 3,
+        "max_penetration_mm": 1.0
+      },
+      "drive_root": "gdrive:dervgen/data/benchmarks/domain_recon_v1/apparel",
+      "gt_asset_relpath": "apparel/gt/A10_pleated_wool_trench.obj",
+      "views_dir_relpath": "apparel/views/A10_pleated_wool_trench",
+      "asset_sha256": "d52955313d365f0747a6a7dc21ca0d6cc9c703632319cd669a84b134b2456bcb",
+      "commercial_allowed": true
+    },
+    {
+      "schema": "dervgen.asset_recon_spec.v1",
+      "asset_id": "A11_metallic_lam_bodice",
+      "domain": "apparel",
+      "sub_category": "metallic_bodice",
+      "representation": "open_shell_mesh",
+      "topology_policy": "open_surface_allowed",
+      "wearable_slot": "upper_body",
+      "spdx_license": "MIT",
+      "domain_params": {
+        "min_open_boundary_loops": 2,
+        "max_penetration_mm": 1.0
+      },
+      "drive_root": "gdrive:dervgen/data/benchmarks/domain_recon_v1/apparel",
+      "gt_asset_relpath": "apparel/gt/A11_metallic_lam_bodice.obj",
+      "views_dir_relpath": "apparel/views/A11_metallic_lam_bodice",
+      "asset_sha256": "69805f40f33a7e9f81a4335701a3b1c9974bc054c64c4590ed245175789b15b9",
+      "commercial_allowed": true
+    },
+    {
+      "schema": "dervgen.asset_recon_spec.v1",
+      "asset_id": "A12_velvet_draped_skirt",
+      "domain": "apparel",
+      "sub_category": "velvet_skirt",
+      "representation": "open_shell_mesh",
+      "topology_policy": "open_surface_allowed",
+      "wearable_slot": "upper_body",
+      "spdx_license": "Apache-2.0",
+      "domain_params": {
+        "min_open_boundary_loops": 2,
+        "max_penetration_mm": 1.0
+      },
+      "drive_root": "gdrive:dervgen/data/benchmarks/domain_recon_v1/apparel",
+      "gt_asset_relpath": "apparel/gt/A12_velvet_draped_skirt.obj",
+      "views_dir_relpath": "apparel/views/A12_velvet_draped_skirt",
+      "asset_sha256": "de8dc5ff196d07fb6dfa320dc11a7c053030c846253d6257ad003f9a898245df",
+      "commercial_allowed": true
+    }
+  ]
+}

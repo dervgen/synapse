@@ -1,0 +1,89 @@
+{
+  "schema_version": "recon_domain_suite_v1",
+  "suite_id": "footwear_suite_ext_v1",
+  "domain": "footwear",
+  "rfc_ref": "SYN-RFC-0076",
+  "drive_root": "gdrive:dervgen/data/benchmarks/domain_recon_v1/footwear",
+  "assets": [
+    {
+      "schema": "dervgen.asset_recon_spec.v1",
+      "asset_id": "F09_acrylic_wedge_sandal",
+      "domain": "footwear",
+      "sub_category": "acrylic_wedge",
+      "representation": "part_assembly_glb",
+      "topology_policy": "manifold_with_cavity",
+      "wearable_slot": "footwear_pair",
+      "spdx_license": "Apache-2.0",
+      "domain_params": {
+        "symmetry_mode": "mirror_pair_x",
+        "heel_height_m": 0.095,
+        "min_parts": 3
+      },
+      "drive_root": "gdrive:dervgen/data/benchmarks/domain_recon_v1/footwear",
+      "gt_asset_relpath": "footwear/gt/F09_acrylic_wedge_sandal.obj",
+      "views_dir_relpath": "footwear/views/F09_acrylic_wedge_sandal",
+      "asset_sha256": "82f43e17a0dd3fac34be42dd7b15bba310830b8e7527e2ccd89ebbe0a695966a",
+      "commercial_allowed": true
+    },
+    {
+      "schema": "dervgen.asset_recon_spec.v1",
+      "asset_id": "F10_satin_ballet_flat",
+      "domain": "footwear",
+      "sub_category": "satin_flat",
+      "representation": "part_assembly_glb",
+      "topology_policy": "manifold_with_cavity",
+      "wearable_slot": "footwear_pair",
+      "spdx_license": "CC0-1.0",
+      "domain_params": {
+        "symmetry_mode": "mirror_pair_x",
+        "heel_height_m": 0.012,
+        "min_parts": 2
+      },
+      "drive_root": "gdrive:dervgen/data/benchmarks/domain_recon_v1/footwear",
+      "gt_asset_relpath": "footwear/gt/F10_satin_ballet_flat.obj",
+      "views_dir_relpath": "footwear/views/F10_satin_ballet_flat",
+      "asset_sha256": "c3c6558bc04e8820d6314e274532f590ac501de4d5d1b824490119f60e8fdee4",
+      "commercial_allowed": true
+    },
+    {
+      "schema": "dervgen.asset_recon_spec.v1",
+      "asset_id": "F11_sculpted_chelsea_boot",
+      "domain": "footwear",
+      "sub_category": "chelsea_boot",
+      "representation": "part_assembly_glb",
+      "topology_policy": "manifold_with_cavity",
+      "wearable_slot": "footwear_pair",
+      "spdx_license": "MIT",
+      "domain_params": {
+        "symmetry_mode": "mirror_pair_x",
+        "heel_height_m": 0.042,
+        "min_parts": 3
+      },
+      "drive_root": "gdrive:dervgen/data/benchmarks/domain_recon_v1/footwear",
+      "gt_asset_relpath": "footwear/gt/F11_sculpted_chelsea_boot.obj",
+      "views_dir_relpath": "footwear/views/F11_sculpted_chelsea_boot",
+      "asset_sha256": "ea30ad3b815a5566545ddd1cd1db9f585a2acbc80ea9362952ff405e25bb54fb",
+      "commercial_allowed": true
+    },
+    {
+      "schema": "dervgen.asset_recon_spec.v1",
+      "asset_id": "F12_mesh_knit_runner",
+      "domain": "footwear",
+      "sub_category": "knit_runner",
+      "representation": "part_assembly_glb",
+      "topology_policy": "manifold_with_cavity",
+      "wearable_slot": "footwear_pair",
+      "spdx_license": "Apache-2.0",
+      "domain_params": {
+        "symmetry_mode": "mirror_pair_x",
+        "heel_height_m": 0.03,
+        "min_parts": 3
+      },
+      "drive_root": "gdrive:dervgen/data/benchmarks/domain_recon_v1/footwear",
+      "gt_asset_relpath": "footwear/gt/F12_mesh_knit_runner.obj",
+      "views_dir_relpath": "footwear/views/F12_mesh_knit_runner",
+      "asset_sha256": "4810296cef1f1fb5168ee7f7a40b64405a0303e9d9e4baea93c727671b34575f",
+      "commercial_allowed": true
+    }
+  ]
+}
