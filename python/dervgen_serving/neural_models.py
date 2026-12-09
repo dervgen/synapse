@@ -19,6 +19,34 @@ if TYPE_CHECKING:
 
 IS_SYNTHETIC_REFERENCE_MODULE: bool = True
 
+SYNTHETIC_REFERENCE_SERVICES: frozenset[str] = frozenset(
+    {
+        "sam2",
+        "human_parsing",
+        "trellis",
+        "wham",
+        "unirig",
+        "gvhmr",
+        "hamer",
+        "smirk",
+        "multi_hmr",
+        "buddi",
+        "mv_adapter",
+        "decloth",
+    }
+)
+
+
+def is_synthetic_reference_service(service_name: str) -> bool:
+    """Return True if ``service_name`` has a synthetic test-harness net in this module."""
+    return service_name.strip().lower() in SYNTHETIC_REFERENCE_SERVICES
+
+
+def _mark_synthetic_module(module: Any) -> Any:
+    """Stamp explicit synthetic-reference metadata on constructed test-harness modules."""
+    module.is_synthetic_reference = True
+    return module
+
 
 def _require_torch() -> Any:
     return importlib.import_module("torch")
@@ -26,6 +54,11 @@ def _require_torch() -> Any:
 
 def build_adapter_module(service_name: str, torch_mod: Any | None = None) -> Any:
     """Construct the synthetic test-harness ``torch.nn.Module`` for a serving service."""
+    return _mark_synthetic_module(_build_adapter_module_impl(service_name, torch_mod=torch_mod))
+
+
+def _build_adapter_module_impl(service_name: str, torch_mod: Any | None = None) -> Any:
+    """Internal builder for synthetic test-harness ``torch.nn.Module`` architectures."""
     torch = torch_mod if torch_mod is not None else _require_torch()
     nn: Any = torch.nn
     _BaseModule: type[Any] = _torch_nn.Module if TYPE_CHECKING else nn.Module

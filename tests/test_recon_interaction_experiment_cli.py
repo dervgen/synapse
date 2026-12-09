@@ -119,7 +119,9 @@ def test_run_interaction_experiment_cli_with_real_pytorch_cas(tmp_path: Path) ->
         d.mkdir(parents=True)
         export_reference_checkpoint(svc, d / "model.pt")
 
-    server = create_http_server("127.0.0.1", 0, cas_dir=cas_dir, allow_mock=False)
+    server = create_http_server(
+        "127.0.0.1", 0, cas_dir=cas_dir, allow_mock=False, allow_synthetic_reference=True
+    )
     thread = threading.Thread(target=server.serve_forever, daemon=True)
     thread.start()
     try:
