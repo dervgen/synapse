@@ -1535,6 +1535,15 @@ def evaluate_multi_person_fidelity(
     )
 
 
+# Thin re-exports of Tier-1 4D dynamic coupling metrics (SYN-RFC-0076 / PR-EV02)
+from synapse.metrics.dynamic_4d import (  # noqa: E402
+    compute_dynamic_cloth_penetration_mm,
+    compute_dynamic_cloth_penetration_stats,
+    compute_hair_temporal_flicker_score,
+    compute_multi_subject_clearance_err_mm,
+    compute_viseme_jaw_consistency,
+)
+
 __all__ = [
     "SMPL22_REGION_INDICES",
     "MotionFidelityReport",
@@ -1543,16 +1552,21 @@ __all__ = [
     "check_retarget_orientation_sanity",
     "compute_acceleration_jitter",
     "compute_cross_renderer_parity",
+    "compute_dynamic_cloth_penetration_mm",
+    "compute_dynamic_cloth_penetration_stats",
     "compute_fk_global_rotations",
     "compute_gait_phase_correlation",
+    "compute_hair_temporal_flicker_score",
     "compute_joint_geodesic_error_deg",
     "compute_motion_composite_score",
     "compute_motion_matrix_rotation_errors",
     "compute_mpjpe_and_pa_mpjpe",
     "compute_mpjpe_pelvis_rigid",
+    "compute_multi_subject_clearance_err_mm",
     "compute_per_region_pa_mpjpe",
     "compute_reprojection_pck",
     "compute_swing_lift_preservation",
+    "compute_viseme_jaw_consistency",
     "compute_world_trajectory_errors",
     "evaluate_motion_fidelity",
     "evaluate_multi_person_fidelity",

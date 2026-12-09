@@ -667,3 +667,12 @@ def compute_face_tex_pillar_scores(report: FaceTexMetricsReport) -> tuple[dict[s
     report.pillar_scores = pillars
     report.composite_score = composite
     return pillars, composite
+
+
+# Thin re-exports of SYN-RFC-0076 / PR-EV02 4K facial detail metrics
+from synapse.metrics.face_detail_4k import (  # noqa: E402, F401
+    compute_albedo_hf_leak_ratio,
+    compute_hf_micro_detail_snr,
+    compute_identity_drift_core_vs_blind,
+    compute_uv_seam_sss_chromatic_err,
+)

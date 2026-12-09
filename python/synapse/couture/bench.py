@@ -1173,3 +1173,10 @@ def run_couture_bench(
         )
 
     return report
+
+
+# Thin re-exports of Tier-1 couture optics metrics (SYN-RFC-0076 / PR-EV02)
+from synapse.metrics.couture_optics import (  # noqa: E402, F401
+    compute_anisotropy_direction_consistency,
+    compute_transmission_dispersion_energy_err,
+)
