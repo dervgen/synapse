@@ -61,8 +61,12 @@ TIER_C_FORBIDDEN_BASE_MODELS: frozenset[str] = frozenset(
         "meshanything-v2",
         "meshanythingv2",
         "hunyuan3d",
+        "hunyuan3d_part",
         "dust3r_sam2",
         "composable_human",
+        "diffusion_renderer",
+        "gvhmr_motion",
+        "hairstep_strand_v1",
     }
 )
 

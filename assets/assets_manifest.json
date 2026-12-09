@@ -2,7 +2,7 @@
   "$schema": "https://dervgen.internal/schemas/asset-manifest-v1.json",
   "version": "1.0.0",
   "rfc": "RFC-0062",
-  "description": "Synapse L-Asset Lightweight Development & Benchmark Asset Manifest",
+  "description": "Synapse L-Asset Lightweight Development & Benchmark Asset Manifest (Public Permissive Packages Only)",
   "mirrors": [
     "${DERVGEN_ASSET_MIRROR}",
     "https://hf-mirror.com",
@@ -23,43 +23,25 @@
       "category": "3d_reconstruction",
       "vital_file": {
         "name": "stanford_bunny.obj",
-        "sha256": "2fa1f7823e20e6e9dafb3184ebc8aaae9b506526eb6fb91fe7c312781dc41bf6",
+        "sha256": "1eb35d1e21ce99e5ce911353b6be278990713448dd9e8f5c9387f9de39b32205",
         "sha256_verified": true
       }
     },
     "objaverse_eval": {
       "version": "1.0.0",
       "archive": "objaverse_eval.tar.gz",
-      "sha256": "b2f694e9f75dfd2d1d280b017b2b8e88e2c0e86a0487c69a7c39de0bc44c10c1",
+      "sha256": "6be70679de892c088943c51a64089358164027b09d8695d063014e78764872c0",
       "install_dir": "data/benchmarks/objaverse_eval",
       "size_bytes": 83886080,
       "size_mb": 80.0,
-      "license": "ODC-By / CC-BY",
+      "license": "ODC-By-1.0",
       "description": "Curated Objaverse manifold GLB models for 3D reconstruction benchmarks",
       "hf_repo": "sautille-stroke/synapse-benchmark-assets",
-      "hf_filename": "objaverse_eval/sample_manifold.glb",
+      "hf_filename": "objaverse_eval/01ca4c1d54a04428ae8b4fec45d38071.glb",
       "category": "3d_reconstruction",
       "vital_file": {
-        "name": "sample_manifold.glb",
-        "sha256": "4f26ca4a59cb650630fcff266455b8801908bf9307ef020f187a553c21a4f0df",
-        "sha256_verified": true
-      }
-    },
-    "mixamo_dynamics": {
-      "version": "1.0.0",
-      "archive": "mixamo_dynamics.tar.gz",
-      "sha256": "c88f1981977717277b96e1b764ee7ecb1130e64903a48e71887e5b1f9c8f070a",
-      "install_dir": "data/benchmarks/mixamo_dynamics",
-      "size_bytes": 15728640,
-      "size_mb": 15.0,
-      "license": "Royalty-Free Educational / Benchmark",
-      "description": "Rigged humanoid animation FBX tracks for dynamic kinematics evaluation",
-      "hf_repo": "sautille-stroke/synapse-benchmark-assets",
-      "hf_filename": "mixamo_dynamics/Action_Idle_To_Standing_Idle.fbx",
-      "category": "actor_dynamics",
-      "vital_file": {
-        "name": "Action_Idle_To_Standing_Idle.fbx",
-        "sha256": "985ad908b9826f49e496887a04944888be6fc015e5b38a4b4efea12b48d1c6ee",
+        "name": "01ca4c1d54a04428ae8b4fec45d38071.glb",
+        "sha256": "6be70679de892c088943c51a64089358164027b09d8695d063014e78764872c0",
         "sha256_verified": true
       }
     },
@@ -68,18 +50,30 @@
       "archive": "vbench_prompts.tar.gz",
       "sha256": "d60462bcb05906809a3cf3dfe9ae793855c76a742dca64f1e55aa3c0feddf2ca",
       "install_dir": "data/benchmarks/vbench_prompts",
-      "size_bytes": 4531,
-      "size_mb": 0.004,
-      "license": "Apache 2.0",
+      "size_bytes": 6170,
+      "size_mb": 0.006,
+      "license": "Apache-2.0",
       "description": "VBench official 16-dimension canonical prompts suite",
       "hf_repo": "sautille-stroke/synapse-benchmark-assets",
       "hf_filename": "vbench_prompts/prompts_per_dimension.json",
       "category": "video_generation",
       "vital_file": {
         "name": "prompts_per_dimension.json",
-        "sha256": "814231b46321683411e5e6e1e82847ea64fc41d2f9d6c70183e9be32aa87ee10",
+        "sha256": "d60462bcb05906809a3cf3dfe9ae793855c76a742dca64f1e55aa3c0feddf2ca",
         "sha256_verified": true
       }
+    }
+  },
+  "restricted_packages_moved_to_drive": {
+    "mixamo_dynamics": {
+      "license": "Adobe-Mixamo-ToS",
+      "spdx_tier": "non_commercial_drive_only",
+      "registry_ref": "workenv/google-colab/benchmarks.json#mixamo_dynamics_5",
+      "vital_file": {
+        "name": "Action_Idle_To_Standing_Idle.fbx",
+        "sha256": "f31ea8d840012b1e47bf3dfe92e382b44e6671605ab39cb65852c51c81036d0e"
+      },
+      "reason": "Adobe Mixamo FBX assets are non-redistributable on public HuggingFace mirrors; stage exclusively from private Google Drive."
     }
   }
 }

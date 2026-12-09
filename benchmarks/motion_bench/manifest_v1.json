@@ -21,9 +21,20 @@
       "has_3d_gt": true,
       "has_world_translation": false,
       "is_walking_gait": true,
-      "suites": ["fast", "cpu-replay", "gpu-nightly", "gpu-weekly-all"],
-      "tags": ["soldier", "neg_z_rig", "walk", "static_cam"],
-      "license": "MIT"
+      "suites": [
+        "fast",
+        "cpu-replay",
+        "gpu-nightly",
+        "gpu-weekly-all"
+      ],
+      "tags": [
+        "soldier",
+        "neg_z_rig",
+        "walk",
+        "static_cam"
+      ],
+      "license": "Adobe-Mixamo-ToS",
+      "commercial_allowed": false
     },
     {
       "clip_id": "A02",
@@ -42,9 +53,17 @@
       "has_3d_gt": true,
       "has_world_translation": true,
       "is_walking_gait": true,
-      "suites": ["cpu-replay", "gpu-weekly-all"],
-      "tags": ["soldier", "world_translation", "zero_slip_gt"],
-      "license": "MIT"
+      "suites": [
+        "cpu-replay",
+        "gpu-weekly-all"
+      ],
+      "tags": [
+        "soldier",
+        "world_translation",
+        "zero_slip_gt"
+      ],
+      "license": "Adobe-Mixamo-ToS",
+      "commercial_allowed": false
     },
     {
       "clip_id": "A03",
@@ -63,9 +82,19 @@
       "has_3d_gt": true,
       "has_world_translation": true,
       "is_walking_gait": false,
-      "suites": ["cpu-replay", "gpu-nightly", "gpu-weekly-all"],
-      "tags": ["michelle", "orbit_cam", "dance", "moving_cam"],
-      "license": "MIT"
+      "suites": [
+        "cpu-replay",
+        "gpu-nightly",
+        "gpu-weekly-all"
+      ],
+      "tags": [
+        "michelle",
+        "orbit_cam",
+        "dance",
+        "moving_cam"
+      ],
+      "license": "Adobe-Mixamo-ToS",
+      "commercial_allowed": false
     },
     {
       "clip_id": "A04",
@@ -84,9 +113,18 @@
       "has_3d_gt": true,
       "has_world_translation": false,
       "is_walking_gait": true,
-      "suites": ["cpu-replay", "gpu-weekly-all"],
-      "tags": ["soldier", "run", "side_profile", "self_occlusion"],
-      "license": "MIT"
+      "suites": [
+        "cpu-replay",
+        "gpu-weekly-all"
+      ],
+      "tags": [
+        "soldier",
+        "run",
+        "side_profile",
+        "self_occlusion"
+      ],
+      "license": "Adobe-Mixamo-ToS",
+      "commercial_allowed": false
     },
     {
       "clip_id": "A05",
@@ -105,9 +143,17 @@
       "has_3d_gt": true,
       "has_world_translation": false,
       "is_walking_gait": false,
-      "suites": ["cpu-replay", "gpu-weekly-all"],
-      "tags": ["michelle", "upper_body", "arm_swing"],
-      "license": "MIT"
+      "suites": [
+        "cpu-replay",
+        "gpu-weekly-all"
+      ],
+      "tags": [
+        "michelle",
+        "upper_body",
+        "arm_swing"
+      ],
+      "license": "Adobe-Mixamo-ToS",
+      "commercial_allowed": false
     },
     {
       "clip_id": "A06",
@@ -126,9 +172,17 @@
       "has_3d_gt": true,
       "has_world_translation": true,
       "is_walking_gait": false,
-      "suites": ["cpu-replay", "gpu-weekly-all"],
-      "tags": ["jump", "airborne", "zero_contact_landing"],
-      "license": "Apache-2.0"
+      "suites": [
+        "cpu-replay",
+        "gpu-weekly-all"
+      ],
+      "tags": [
+        "jump",
+        "airborne",
+        "zero_contact_landing"
+      ],
+      "license": "SFU-Academic",
+      "commercial_allowed": false
     },
     {
       "clip_id": "B01",
@@ -147,9 +201,19 @@
       "has_3d_gt": false,
       "has_world_translation": false,
       "is_walking_gait": false,
-      "suites": ["fast", "cpu-replay", "gpu-nightly", "gpu-weekly-all"],
-      "tags": ["real_video", "tennis", "gvhmr_demo"],
-      "license": "Apache-2.0"
+      "suites": [
+        "fast",
+        "cpu-replay",
+        "gpu-nightly",
+        "gpu-weekly-all"
+      ],
+      "tags": [
+        "real_video",
+        "tennis",
+        "gvhmr_demo"
+      ],
+      "license": "Research-NC",
+      "commercial_allowed": false
     },
     {
       "clip_id": "B02",
@@ -168,9 +232,17 @@
       "has_3d_gt": false,
       "has_world_translation": true,
       "is_walking_gait": true,
-      "suites": ["cpu-replay", "gpu-weekly-all"],
-      "tags": ["real_video", "handheld", "moving_cam"],
-      "license": "Apache-2.0"
+      "suites": [
+        "cpu-replay",
+        "gpu-weekly-all"
+      ],
+      "tags": [
+        "real_video",
+        "handheld",
+        "moving_cam"
+      ],
+      "license": "Unverified-Real-Video",
+      "commercial_allowed": false
     },
     {
       "clip_id": "B03",
@@ -189,9 +261,17 @@
       "has_3d_gt": false,
       "has_world_translation": false,
       "is_walking_gait": false,
-      "suites": ["cpu-replay", "gpu-weekly-all"],
-      "tags": ["real_video", "dance", "high_angular_velocity"],
-      "license": "Apache-2.0"
+      "suites": [
+        "cpu-replay",
+        "gpu-weekly-all"
+      ],
+      "tags": [
+        "real_video",
+        "dance",
+        "high_angular_velocity"
+      ],
+      "license": "Unverified-Real-Video",
+      "commercial_allowed": false
     },
     {
       "clip_id": "B04",
@@ -210,9 +290,17 @@
       "has_3d_gt": false,
       "has_world_translation": false,
       "is_walking_gait": true,
-      "suites": ["cpu-replay", "gpu-weekly-all"],
-      "tags": ["real_video", "lowlight", "loose_cloth"],
-      "license": "Apache-2.0"
+      "suites": [
+        "cpu-replay",
+        "gpu-weekly-all"
+      ],
+      "tags": [
+        "real_video",
+        "lowlight",
+        "loose_cloth"
+      ],
+      "license": "Unverified-Real-Video",
+      "commercial_allowed": false
     },
     {
       "clip_id": "C01",
@@ -231,9 +319,19 @@
       "has_3d_gt": true,
       "has_world_translation": true,
       "is_walking_gait": true,
-      "suites": ["fast", "cpu-replay", "gpu-nightly", "gpu-weekly-all"],
-      "tags": ["classic_mocap", "cmu_bvh", "jog_turn"],
-      "license": "Apache-2.0"
+      "suites": [
+        "fast",
+        "cpu-replay",
+        "gpu-nightly",
+        "gpu-weekly-all"
+      ],
+      "tags": [
+        "classic_mocap",
+        "cmu_bvh",
+        "jog_turn"
+      ],
+      "license": "CC-BY-NC-ND-4.0",
+      "commercial_allowed": false
     },
     {
       "clip_id": "C02",
@@ -252,9 +350,17 @@
       "has_3d_gt": true,
       "has_world_translation": false,
       "is_walking_gait": false,
-      "suites": ["cpu-replay", "gpu-weekly-all"],
-      "tags": ["classic_mocap", "cmu_bvh", "squat_reach"],
-      "license": "Apache-2.0"
+      "suites": [
+        "cpu-replay",
+        "gpu-weekly-all"
+      ],
+      "tags": [
+        "classic_mocap",
+        "cmu_bvh",
+        "squat_reach"
+      ],
+      "license": "SFU-Academic",
+      "commercial_allowed": false
     },
     {
       "clip_id": "C03",
@@ -273,9 +379,17 @@
       "has_3d_gt": true,
       "has_world_translation": false,
       "is_walking_gait": false,
-      "suites": ["cpu-replay", "gpu-weekly-all"],
-      "tags": ["classic_mocap", "cmu_bvh", "punch_kick"],
-      "license": "Apache-2.0"
+      "suites": [
+        "cpu-replay",
+        "gpu-weekly-all"
+      ],
+      "tags": [
+        "classic_mocap",
+        "cmu_bvh",
+        "punch_kick"
+      ],
+      "license": "CC-BY-NC-ND-4.0",
+      "commercial_allowed": false
     },
     {
       "clip_id": "C04",
@@ -294,9 +408,17 @@
       "has_3d_gt": true,
       "has_world_translation": false,
       "is_walking_gait": false,
-      "suites": ["cpu-replay", "gpu-weekly-all"],
-      "tags": ["classic_mocap", "dance", "google_flow_slot"],
-      "license": "Apache-2.0"
+      "suites": [
+        "cpu-replay",
+        "gpu-weekly-all"
+      ],
+      "tags": [
+        "classic_mocap",
+        "dance",
+        "google_flow_slot"
+      ],
+      "license": "Adobe-Mixamo-ToS",
+      "commercial_allowed": false
     },
     {
       "clip_id": "D01",
@@ -315,9 +437,19 @@
       "has_3d_gt": false,
       "has_world_translation": false,
       "is_walking_gait": true,
-      "suites": ["fast", "cpu-replay", "gpu-weekly-all"],
-      "tags": ["retarget", "neg_z_rig", "plus_x_rig", "usd_glb_contract"],
-      "license": "Apache-2.0"
+      "suites": [
+        "fast",
+        "cpu-replay",
+        "gpu-weekly-all"
+      ],
+      "tags": [
+        "retarget",
+        "neg_z_rig",
+        "plus_x_rig",
+        "usd_glb_contract"
+      ],
+      "license": "Apache-2.0",
+      "commercial_allowed": true
     },
     {
       "clip_id": "D02",
@@ -336,9 +468,16 @@
       "has_3d_gt": true,
       "has_world_translation": false,
       "is_walking_gait": true,
-      "suites": ["gpu-weekly-all"],
-      "tags": ["fulgur_vs_caelum", "dual_renderer_parity", "silhouette_iou"],
-      "license": "Apache-2.0"
+      "suites": [
+        "gpu-weekly-all"
+      ],
+      "tags": [
+        "fulgur_vs_caelum",
+        "dual_renderer_parity",
+        "silhouette_iou"
+      ],
+      "license": "Adobe-Mixamo-ToS",
+      "commercial_allowed": false
     },
     {
       "clip_id": "E01",
@@ -357,9 +496,17 @@
       "has_3d_gt": true,
       "has_world_translation": false,
       "is_walking_gait": false,
-      "suites": ["cpu-replay", "gpu-weekly-all"],
-      "tags": ["boxing", "high_angular_velocity", "jab_cross_hook_uppercut"],
-      "license": "Apache-2.0"
+      "suites": [
+        "cpu-replay",
+        "gpu-weekly-all"
+      ],
+      "tags": [
+        "boxing",
+        "high_angular_velocity",
+        "jab_cross_hook_uppercut"
+      ],
+      "license": "CC-BY-NC-ND-4.0",
+      "commercial_allowed": false
     },
     {
       "clip_id": "E02",
@@ -378,9 +525,18 @@
       "has_3d_gt": true,
       "has_world_translation": true,
       "is_walking_gait": false,
-      "suites": ["cpu-replay", "gpu-weekly-all"],
-      "tags": ["wushu", "martial_arts", "360_airborne_spin", "ma_bu"],
-      "license": "Apache-2.0"
+      "suites": [
+        "cpu-replay",
+        "gpu-weekly-all"
+      ],
+      "tags": [
+        "wushu",
+        "martial_arts",
+        "360_airborne_spin",
+        "ma_bu"
+      ],
+      "license": "SFU-Academic",
+      "commercial_allowed": false
     },
     {
       "clip_id": "E03",
@@ -399,9 +555,18 @@
       "has_3d_gt": true,
       "has_world_translation": false,
       "is_walking_gait": false,
-      "suites": ["cpu-replay", "gpu-weekly-all"],
-      "tags": ["taichi", "fluid_slow", "single_leg_balance", "golden_rooster"],
-      "license": "Apache-2.0"
+      "suites": [
+        "cpu-replay",
+        "gpu-weekly-all"
+      ],
+      "tags": [
+        "taichi",
+        "fluid_slow",
+        "single_leg_balance",
+        "golden_rooster"
+      ],
+      "license": "SFU-Academic",
+      "commercial_allowed": false
     },
     {
       "clip_id": "F01",
@@ -422,9 +587,19 @@
       "has_3d_gt": true,
       "has_world_translation": false,
       "is_walking_gait": false,
-      "suites": ["cpu-replay", "gpu-weekly-all"],
-      "tags": ["multi_person", "2p", "boxing", "sparring", "zero_idsw"],
-      "license": "Apache-2.0"
+      "suites": [
+        "cpu-replay",
+        "gpu-weekly-all"
+      ],
+      "tags": [
+        "multi_person",
+        "2p",
+        "boxing",
+        "sparring",
+        "zero_idsw"
+      ],
+      "license": "Apache-2.0",
+      "commercial_allowed": true
     },
     {
       "clip_id": "F02",
@@ -445,9 +620,19 @@
       "has_3d_gt": true,
       "has_world_translation": false,
       "is_walking_gait": false,
-      "suites": ["cpu-replay", "gpu-weekly-all"],
-      "tags": ["multi_person", "2p", "taichi", "push_hands", "zero_idsw"],
-      "license": "Apache-2.0"
+      "suites": [
+        "cpu-replay",
+        "gpu-weekly-all"
+      ],
+      "tags": [
+        "multi_person",
+        "2p",
+        "taichi",
+        "push_hands",
+        "zero_idsw"
+      ],
+      "license": "Apache-2.0",
+      "commercial_allowed": true
     },
     {
       "clip_id": "F03",
@@ -468,9 +653,19 @@
       "has_3d_gt": true,
       "has_world_translation": true,
       "is_walking_gait": false,
-      "suites": ["cpu-replay", "gpu-weekly-all"],
-      "tags": ["multi_person", "3p", "wushu", "formation", "zero_idsw"],
-      "license": "Apache-2.0"
+      "suites": [
+        "cpu-replay",
+        "gpu-weekly-all"
+      ],
+      "tags": [
+        "multi_person",
+        "3p",
+        "wushu",
+        "formation",
+        "zero_idsw"
+      ],
+      "license": "Apache-2.0",
+      "commercial_allowed": true
     }
   ]
 }
