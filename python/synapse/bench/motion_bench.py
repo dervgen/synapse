@@ -9,14 +9,19 @@ from __future__ import annotations
 
 import hashlib
 import json
+import math
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any, Literal
+from typing import TYPE_CHECKING, Any, Literal
 
 import numpy as np
 
 from synapse.errors import AssetNotFoundError, ContractValidationError
 from synapse.metrics.motion_fidelity import MotionFidelityReport, MultiPersonFidelityReport
+
+if TYPE_CHECKING:
+    from synapse.recon.mocap_library import MocapLibraryClient
+    from synapse.recon.types import CameraTrajectory, MocapKinematics
 
 COMMERCIAL_MOTION_SPDX_ALLOWLIST: frozenset[str] = frozenset(
     {
@@ -900,6 +905,216 @@ def _sha256_file(path: Path) -> str:
     return h.hexdigest()
 
 
+def build_studio_camera_trajectory(
+    gt_kin: MocapKinematics,
+    *,
+    width: int = 640,
+    height: int = 360,
+    fov_deg: float = 42.0,
+    yaw_deg: float = 25.0,
+    orbit_deg: float = 0.0,
+) -> CameraTrajectory:
+    """Build deterministic Y-up studio camera trajectory facing the character's front-3/4."""
+    from synapse.recon.types import CameraExtrinsics, CameraTrajectory
+
+    jp = np.asarray(gt_kin.joint_positions, dtype=np.float64)
+    n_frames = int(gt_kin.frame_count)
+    fwd = np.cross(jp[0, 1] - jp[0, 2], np.array([0.0, 1.0, 0.0]))
+    fwd[1] = 0.0
+    fwd = fwd / max(float(np.linalg.norm(fwd)), 1e-6)
+    right = np.cross(np.array([0.0, 1.0, 0.0]), fwd)
+    right = right / max(float(np.linalg.norm(right)), 1e-6)
+
+    pelvis_center = np.mean(jp[:, 0, :], axis=0)
+    target = np.array([float(pelvis_center[0]), 0.92, float(pelvis_center[2])], dtype=np.float64)
+    fy = 0.5 * float(height) / math.tan(math.radians(fov_deg) * 0.5)
+
+    extrinsics: list[CameraExtrinsics] = []
+    for f in range(n_frames):
+        u = float(f) / max(n_frames - 1, 1)
+        ang = math.radians(yaw_deg + orbit_deg * (u - 0.5))
+        c_dir = math.cos(ang) * fwd + math.sin(ang) * right
+        eye = target + 3.65 * c_dir + np.array([0.0, 0.28, 0.0], dtype=np.float64)
+        z_axis = eye - target
+        z_axis /= max(float(np.linalg.norm(z_axis)), 1e-8)
+        x_axis = np.cross(np.array([0.0, 1.0, 0.0]), z_axis)
+        x_axis /= max(float(np.linalg.norm(x_axis)), 1e-8)
+        y_axis = np.cross(z_axis, x_axis)
+        r_wc = np.stack([x_axis, y_axis, z_axis], axis=0)
+        w2c = np.eye(4, dtype=np.float32)
+        w2c[:3, :3] = r_wc.astype(np.float32)
+        w2c[:3, 3] = (-r_wc @ eye).astype(np.float32)
+        extrinsics.append(
+            CameraExtrinsics(
+                frame=f,
+                transform=w2c,
+                position=eye.astype(np.float32),
+                rotation_matrix=r_wc.T.astype(np.float32),
+                yaw_rad=float(ang),
+            )
+        )
+
+    return CameraTrajectory(
+        frame_count=n_frames,
+        intrinsics={
+            "fx": float(fy),
+            "fy": float(fy),
+            "cx": float(width) * 0.5,
+            "cy": float(height) * 0.5,
+            "width": float(width),
+            "height": float(height),
+        },
+        extrinsics=extrinsics,
+        metric_scale=1.0,
+        ground_plane_normal=np.array([0.0, 1.0, 0.0], dtype=np.float32),
+        ground_height_m=0.0,
+        reprojection_error_px=0.0,
+    )
+
+
+def stage_eval_subset_as_manifest(
+    subset_manifest_path: str | Path,
+    *,
+    output_dir: str | Path,
+    gdrive_library: MocapLibraryClient,
+    eval_tier: str | None = "nightly-8",
+    commercial_only: bool = False,
+    max_frames: int = 90,
+    width: int = 640,
+    height: int = 360,
+    default_renderer: MotionBenchRenderer = "fulgur",
+    selected_ids: set[str] | None = None,
+) -> tuple[MotionBenchManifest, list[dict[str, Any]]]:
+    """Pull curated subset clips via ``MocapLibraryClient`` and stage as ``MotionBenchManifest``."""
+    from synapse.recon.mocap_library import load_eval_subset_entries
+    from synapse.recon.multi_person import MultiPersonMotionResult
+    from synapse.recon.types import MocapKinematics
+
+    entries = load_eval_subset_entries(
+        subset_manifest_path,
+        eval_tier=eval_tier,
+        commercial_only=commercial_only,
+    )
+    if selected_ids:
+        entries = [e for e in entries if e.clip_id in selected_ids]
+
+    out_root = Path(output_dir)
+    out_root.mkdir(parents=True, exist_ok=True)
+    clips: list[MotionBenchClip] = []
+    summaries: list[dict[str, Any]] = []
+
+    for entry in entries:
+        is_comm = bool(entry.commercial_allowed and is_commercial_motion_license(entry.license))
+        rig = "humanoid_53" if is_comm else "Soldier.glb"
+        if entry.person_count >= 2:
+            tier: MotionBenchTier = "tier_f_multi_person"
+        elif entry.category in ("boxing", "martial_arts", "taichi"):
+            tier = "tier_e_complex"
+        else:
+            tier = "tier_c_mocap_gt"
+
+        suites: tuple[str, ...] = (
+            ("fast", "cpu-replay", "gpu-nightly", "gpu-weekly-all")
+            if (eval_tier or "").lower().startswith("nightly")
+            else ("cpu-replay", "gpu-weekly-all")
+        )
+
+        if entry.person_count >= 2:
+            mp_dir = out_root / "gt" / entry.clip_id
+            summary_p = mp_dir / "multi_person_summary.json"
+            if summary_p.is_file():
+                mp_res = MultiPersonMotionResult.from_dir(mp_dir)
+                staged_from = "local_cache"
+            else:
+                mp_res = gdrive_library.load_multi_person_clip(
+                    entry.clip_id,
+                    max_frames=max_frames,
+                    peak_window=True,
+                    entry=entry,
+                )
+                mp_res.camera = build_studio_camera_trajectory(
+                    mp_res.persons[0].motion,
+                    width=width,
+                    height=height,
+                )
+                mp_res.to_dir(mp_dir)
+                staged_from = f"gdrive_library:{entry.shard_relpath or entry.smpl22_npz_relpath}"
+            n_frames = int(mp_res.frame_count)
+            fps = float(mp_res.fps)
+            gt_rel = f"gt/{entry.clip_id}/multi_person_summary.json"
+            cam_rel = f"gt/{entry.clip_id}/camera_trajectory.json"
+            replay_rel = gt_rel
+        else:
+            gt_rel = f"gt/{entry.clip_id}_gt_22.npz"
+            cam_rel = f"gt/{entry.clip_id}_camera.json"
+            replay_rel = f"replay/{entry.clip_id}_replay.npz"
+            gt_p = out_root / gt_rel
+            cam_p = out_root / cam_rel
+            rep_p = out_root / replay_rel
+            if gt_p.is_file() and cam_p.is_file() and rep_p.is_file():
+                gt_kin = MocapKinematics.from_npz(gt_p)
+                staged_from = "local_cache"
+            else:
+                gt_kin = gdrive_library.load_clip(
+                    entry.clip_id,
+                    max_frames=max_frames,
+                    peak_window=True,
+                    entry=entry,
+                )
+                cam_traj = build_studio_camera_trajectory(gt_kin, width=width, height=height)
+                gt_kin.to_npz(gt_p)
+                gt_kin.to_npz(rep_p)
+                cam_p.parent.mkdir(parents=True, exist_ok=True)
+                cam_p.write_text(json.dumps(cam_traj.to_dict(), indent=2), encoding="utf-8")
+                staged_from = f"gdrive_library:{entry.shard_relpath or entry.smpl22_npz_relpath}"
+            n_frames = int(gt_kin.frame_count)
+            fps = float(gt_kin.fps)
+
+        mb_clip = MotionBenchClip(
+            clip_id=entry.clip_id,
+            name=f"{entry.source}_{entry.category}_{entry.clip_id}"[:80],
+            tier=tier,
+            source_type="classic_mocap_gt",
+            character_rig=rig,
+            camera_mode="static",
+            frame_count=n_frames,
+            fps=fps,
+            gt_skeleton_relpath=gt_rel,
+            gt_camera_relpath=cam_rel,
+            replay_npz_relpath=replay_rel,
+            gt_format="synapse_npz",
+            camera_convention="opengl_y_up",
+            modality="skeleton_only",
+            person_count=entry.person_count,
+            has_3d_gt=True,
+            has_world_translation=True,
+            is_walking_gait=False,
+            suites=suites,
+            tags=tuple(sorted(set(entry.tags) | {entry.source, entry.category})),
+            license=entry.license,
+            commercial_allowed=is_comm,
+        )
+        clips.append(mb_clip)
+        summaries.append(
+            {
+                "clip_id": entry.clip_id,
+                "source": entry.source,
+                "person_count": entry.person_count,
+                "frames": n_frames,
+                "staged_from": staged_from,
+            }
+        )
+
+    manifest = MotionBenchManifest(
+        version="1.1.0-subset",
+        drive_root=gdrive_library.remote_uri,
+        default_renderer=default_renderer,
+        clips=tuple(clips),
+    )
+    manifest.to_json(out_root / "manifest_subset.json")
+    return manifest, summaries
+
+
 __all__ = [
     "COMMERCIAL_MOTION_SPDX_ALLOWLIST",
     "TRACKED_MOTION_METRICS",
@@ -917,7 +1132,9 @@ __all__ = [
     "MotionBenchSuiteMode",
     "MotionBenchTier",
     "OptionalExternalVeoSlot",
+    "build_studio_camera_trajectory",
     "compare_scorecard_to_baseline",
     "is_commercial_motion_license",
     "is_mixamo_character_rig",
+    "stage_eval_subset_as_manifest",
 ]

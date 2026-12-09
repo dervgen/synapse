@@ -18,6 +18,7 @@ from synapse.recon.mocap_library import (
     MocapLibraryEntry,
     MocapLibraryIndex,
     export_eval_subset_manifest,
+    is_commercial_license,
     load_eval_subset_entries,
     mocap_source_family,
     save_multi_person_npz,
@@ -335,5 +336,229 @@ def test_committed_eval_subset_v1_schema_and_balance() -> None:
     assert int(raw["stats"]["by_person_count"]["2p"]) >= 8
     assert len(raw["stats"]["nightly_8_ids"]) == 8
     assert len(set(raw["stats"]["by_source_family"].keys())) >= len(DEFAULT_EVAL_SUBSET_QUOTAS_V1)
+    assert int(raw["stats"]["by_commercial_allowed"]["commercial"]) > 0
+    assert int(raw["stats"]["by_commercial_allowed"]["non_commercial"]) > 0
     assert len(load_eval_subset_entries(sub_path, eval_tier="nightly-8")) == 8
     assert len(load_eval_subset_entries(sub_path, eval_tier="eval-40")) == 40
+    comm_entries = load_eval_subset_entries(sub_path, eval_tier="eval-40", commercial_only=True)
+    assert len(comm_entries) == int(raw["stats"]["by_commercial_allowed"]["commercial"])
+    assert all(e.commercial_allowed for e in comm_entries)
+
+
+def test_mocap_commercial_spdx_filtering_and_entry_direct_fetch(tmp_path: Path) -> None:
+    """Strict SPDX commercial filtering + entry pass-through skips global index download."""
+    import zipfile
+
+    assert is_commercial_license("CC-BY-4.0") is True
+    assert is_commercial_license("Apache-2.0") is True
+    assert is_commercial_license("CMU-Mocap-Open") is False
+    assert is_commercial_license("AMASS-Academic") is False
+    assert is_commercial_license("Open") is False
+
+    gt_comm = synthesize_classic_motion_gt("dance_spin", num_frames=48, fps=30.0)
+    gt_acad = synthesize_classic_motion_gt("boxing_combo", num_frames=48, fps=30.0)
+    p1 = tmp_path / "stage" / "comm.npz"
+    p2 = tmp_path / "stage" / "acad.npz"
+    gt_comm.to_npz(p1)
+    gt_acad.to_npz(p2)
+
+    remote_root = tmp_path / "remote_lib"
+    shard_zip = remote_root / "shards" / "aistpp" / "aistpp_0000.zip"
+    shard_zip.parent.mkdir(parents=True, exist_ok=True)
+    with zipfile.ZipFile(shard_zip, "w") as zf:
+        zf.write(p1, arcname="aistpp/smpl22/c1.npz")
+        zf.write(p2, arcname="cmu/smpl22/a1.npz")
+
+    e_comm = MocapLibraryEntry(
+        clip_id="c1",
+        source="aistpp",
+        category="dance",
+        style="street",
+        retarget_profile="standard",
+        license="CC-BY-4.0",
+        raw_bvh_relpath="",
+        smpl22_npz_relpath="aistpp/smpl22/c1.npz",
+        smpl22_npz_sha256=_sha256(p1),
+        frame_count=48,
+        fps=30.0,
+        duration_s=1.6,
+        head_foot_height_m=1.55,
+        pelvis_median_y_m=0.88,
+        peak_wrist_speed_mps=4.0,
+        peak_ankle_speed_mps=3.5,
+        person_count=1,
+        shard_relpath="shards/aistpp/aistpp_0000.zip",
+    )
+    e_acad = MocapLibraryEntry(
+        clip_id="a1",
+        source="cmu",
+        category="boxing",
+        style="athletic",
+        retarget_profile="standard",
+        license="CMU-Mocap-Open",
+        raw_bvh_relpath="",
+        smpl22_npz_relpath="cmu/smpl22/a1.npz",
+        smpl22_npz_sha256=_sha256(p2),
+        frame_count=48,
+        fps=30.0,
+        duration_s=1.6,
+        head_foot_height_m=1.55,
+        pelvis_median_y_m=0.88,
+        peak_wrist_speed_mps=6.0,
+        peak_ankle_speed_mps=2.5,
+        person_count=1,
+        shard_relpath="shards/aistpp/aistpp_0000.zip",
+    )
+
+    idx = MocapLibraryIndex(
+        schema_version="2.0", remote_uri=str(remote_root), clips=[e_comm, e_acad]
+    )
+    assert [e.clip_id for e in idx.search(commercial_only=True)] == ["c1"]
+    assert [e.clip_id for e in idx.sample_stratified(total=2, commercial_only=True)] == ["c1"]
+
+    cache_dir = tmp_path / "cache"
+    client = MocapLibraryClient(remote_uri=str(remote_root), cache_dir=cache_dir)
+    # Direct entry pass-through must load clip without requiring library_index.json(.gz)
+    loaded = client.load_clip("c1", max_frames=30, entry=e_comm)
+    assert loaded.frame_count == 30
+    assert not (cache_dir / "library_index.json").exists()
+    assert not (cache_dir / "library_index.json.gz").exists()
+
+
+def test_eval_subset_e2e_build_and_run_cpu_replay(tmp_path: Path) -> None:
+    """--eval-subset wires build_motion_bench_dataset & run_motion_bench cleanly for 1P & 2P."""
+    import json
+    import zipfile
+
+    from scripts import build_motion_bench_dataset, run_motion_bench
+
+    k1 = synthesize_classic_motion_gt("dance_spin", num_frames=60, fps=30.0)
+    k2_a = synthesize_classic_motion_gt("boxing_combo", num_frames=60, fps=30.0)
+    k2_b = synthesize_classic_motion_gt("jog_turn", num_frames=60, fps=30.0)
+    p1 = tmp_path / "raw" / "clip_1p.npz"
+    p2 = tmp_path / "raw" / "clip_2p.npz"
+    p1.parent.mkdir(parents=True, exist_ok=True)
+    k1.to_npz(p1)
+    save_multi_person_npz(p2, [k2_a, k2_b])
+
+    remote_root = tmp_path / "remote_lib"
+    s_zip = remote_root / "shards" / "mix" / "mix_0000.zip"
+    s_zip.parent.mkdir(parents=True, exist_ok=True)
+    with zipfile.ZipFile(s_zip, "w") as zf:
+        zf.write(p1, arcname="aistpp/smpl22/sub_1p.npz")
+        zf.write(p2, arcname="interhuman/smpl22/sub_2p.npz")
+
+    e1 = MocapLibraryEntry(
+        clip_id="sub_1p",
+        source="aistpp",
+        category="dance",
+        style="street",
+        retarget_profile="standard",
+        license="CC-BY-4.0",
+        raw_bvh_relpath="",
+        smpl22_npz_relpath="aistpp/smpl22/sub_1p.npz",
+        smpl22_npz_sha256=_sha256(p1),
+        frame_count=60,
+        fps=30.0,
+        duration_s=2.0,
+        head_foot_height_m=1.50,
+        pelvis_median_y_m=0.88,
+        peak_wrist_speed_mps=4.0,
+        peak_ankle_speed_mps=3.5,
+        person_count=1,
+        shard_relpath="shards/mix/mix_0000.zip",
+    )
+    e2 = MocapLibraryEntry(
+        clip_id="sub_2p",
+        source="interhuman",
+        category="interaction",
+        style="multi_person",
+        retarget_profile="standard",
+        license="InterHuman-Academic",
+        raw_bvh_relpath="",
+        smpl22_npz_relpath="interhuman/smpl22/sub_2p.npz",
+        smpl22_npz_sha256=_sha256(p2),
+        frame_count=60,
+        fps=30.0,
+        duration_s=2.0,
+        head_foot_height_m=1.50,
+        pelvis_median_y_m=0.88,
+        peak_wrist_speed_mps=4.5,
+        peak_ankle_speed_mps=3.0,
+        person_count=2,
+        shard_relpath="shards/mix/mix_0000.zip",
+        source_format="interhuman_pkl",
+    )
+
+    subset_path = export_eval_subset_manifest(
+        [e1, e2],
+        tmp_path / "eval_subset_local.json",
+        nightly_count=2,
+        remote_uri=str(remote_root),
+    )
+
+    built_dir = tmp_path / "built_dataset"
+    rc_build = build_motion_bench_dataset.main(
+        [
+            "--eval-subset",
+            str(subset_path),
+            "--eval-tier",
+            "nightly-2",
+            "--gdrive-library",
+            str(remote_root),
+            "--output-dir",
+            str(built_dir),
+            "--allow-cpu-preview",
+            "--json",
+        ]
+    )
+    assert rc_build == 0
+    built_manifest = json.loads((built_dir / "manifest_v1.json").read_text(encoding="utf-8"))
+    assert len(built_manifest["clips"]) == 2
+    vid_rel = built_manifest["clips"][0]["video_relpath"]
+    assert vid_rel
+    assert (built_dir / vid_rel).is_file()
+    assert built_manifest["clips"][0]["video_sha256"]
+
+    run_out_all = tmp_path / "run_all"
+    rc_run = run_motion_bench.main(
+        [
+            "--eval-subset",
+            str(subset_path),
+            "--eval-tier",
+            "nightly-2",
+            "--gdrive-library",
+            str(remote_root),
+            "--mode",
+            "cpu-replay",
+            "--subset-cache-dir",
+            str(tmp_path / "stage_cache"),
+            "--output-dir",
+            str(run_out_all),
+            "--json",
+        ]
+    )
+    assert rc_run in (0, 40)
+    sc_all = json.loads((run_out_all / "scorecard.json").read_text(encoding="utf-8"))
+    assert len(sc_all["outcomes"]) == 2
+
+    run_out_comm = tmp_path / "run_comm"
+    rc_comm = run_motion_bench.main(
+        [
+            "--eval-subset",
+            str(subset_path),
+            "--eval-tier",
+            "nightly-2",
+            "--gdrive-library",
+            str(remote_root),
+            "--commercial-only",
+            "--mode",
+            "cpu-replay",
+            "--output-dir",
+            str(run_out_comm),
+            "--json",
+        ]
+    )
+    assert rc_comm in (0, 40)
+    sc_comm = json.loads((run_out_comm / "scorecard.json").read_text(encoding="utf-8"))
+    assert [o["clip_id"] for o in sc_comm["outcomes"]] == ["sub_1p"]

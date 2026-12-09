@@ -97,6 +97,33 @@ eval_clips = client.resolve_eval_subset("benchmarks/motion_bench/eval_subset_v1.
 multi = client.load_multi_person_clip(eval_clips[0].clip_id, max_frames=90, peak_window=True)
 ```
 
+### 基于子集的端到端执行与商用合规过滤
+
+`eval_subset_v1.json` 已通过 `--eval-subset` 直接接通数据集构建脚本、评估运行器与 `justfile`：
+
+```bash
+# 按需拉取 nightly-8 分片（跳过 6.33 MB 全局索引下载）并执行 CPU 闭环评估
+just motion-bench-subset --eval-tier nightly-8 --mode cpu-replay
+
+# 全量 40 条横向对比（或追加 --commercial-only 仅过滤 CC-BY-4.0 / CC0 / Apache-2.0 / MIT / BSD）
+PYTHONPATH=python python scripts/run_motion_bench.py \
+  --eval-subset benchmarks/motion_bench/eval_subset_v1.json \
+  --eval-tier eval-40 \
+  --mode cpu-replay \
+  --commercial-only \
+  --json
+
+# 按需将 subset 渲染为带 SHA256 与 GLB/USDA 的可验证数据集（fulgur / caelum / cpu_preview）
+PYTHONPATH=python python scripts/build_motion_bench_dataset.py \
+  --eval-subset benchmarks/motion_bench/eval_subset_v1.json \
+  --eval-tier nightly-8 \
+  --output-dir out/motion_bench_subset \
+  --allow-cpu-preview \
+  --json
+```
+
+> 商用许可隔离契约：`COMMERCIAL_MOCAP_LICENSES` 与 `COMMERCIAL_MOTION_SPDX_ALLOWLIST` 严格对齐（`CC-BY-4.0` / `CC0-1.0` / `Apache-2.0` / `MIT` / `BSD-2-Clause` / `BSD-3-Clause`），当前 `eval_subset_v1.json` 中 `aistpp` 与 `style100`（7 条）标记为 `commercial_allowed=true`，非商用学术序列（33 条，如 `CMU`、`AMASS`、`InterHuman`、`Inter-X`、`Motion-X` 等）在 `--commercial-only` 下自动剔除。
+
 ## Unified Scheduler Entrypoints (Stateless / Deterministic Exit Codes)
 
 No cron/systemd timers are installed automatically; wire these commands into your unified scheduler:
@@ -105,6 +132,7 @@ No cron/systemd timers are installed automatically; wire these commands into you
 |---|---|---|---|
 | **PR Fast Gate (`<30s` CPU)** | Every PR | `just motion-bench-fast` | `0` pass / `40` gate fail |
 | **Daily CPU Replay (22 clips)** | Daily `02:00 CST` (`ubuntu24`) | `just motion-bench-replay --output-dir out/daily_cpu` | `0` / `20` / `40` |
+| **Subset Nightly (`nightly-8` GDrive)** | Daily `02:30 CST` | `just motion-bench-subset --eval-tier nightly-8 --mode cpu-replay` | `0` / `20` / `40` |
 | **Daily GPU Smoke (4 core clips)** | Daily `03:00 CST` (Colab T4) | `python3 scripts/run_motion_bench_nightly_gpu.py --suite nightly-4 --renderer fulgur --json` | `0` / `20` / `30` / `40` |
 | **Sunday Full GPU Matrix (All 22 clips)** | Sunday `04:00 CST` (Colab GPU) | `python3 scripts/run_motion_bench_nightly_gpu.py --suite weekly-all --renderer fulgur --backends gvhmr,prompthmr --json` | `0` / `20` / `30` / `40` |
 

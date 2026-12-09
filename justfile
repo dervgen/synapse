@@ -29,6 +29,10 @@ motion-bench-replay *args:
 motion-bench-weekly *args:
     PYTHONPATH=python python3 scripts/run_motion_bench.py --mode gpu-weekly-all --renderer fulgur --json {{args}}
 
+# MotionBench-v1.1 curated Google Drive stratified subset replay (defaults to nightly-8; pass --eval-tier eval-40 for full 40-clip subset)
+motion-bench-subset *args:
+    PYTHONPATH=python python3 scripts/run_motion_bench.py --eval-subset benchmarks/motion_bench/eval_subset_v1.json --eval-tier nightly-8 --mode cpu-replay --renderer fulgur --json {{args}}
+
 # Stage open-source motion GT datasets (EMDB/AIST++/AMASS/BEDLAM/3DPW) into pickle-free Tier G bundle
 motion-bench-stage-open *args:
     PYTHONPATH=python python3 scripts/stage_open_motion_benchmark.py --json {{args}}

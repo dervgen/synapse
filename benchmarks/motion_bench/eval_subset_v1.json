@@ -6,6 +6,7 @@
     "seed": 20261209,
     "total_target": 40,
     "nightly_target": 8,
+    "commercial_only": false,
     "min_frames": 45,
     "max_frames": 1800,
     "head_foot_height_m_range": [
@@ -96,6 +97,10 @@
       "sfu": 2,
       "style100": 4
     },
+    "by_commercial_allowed": {
+      "commercial": 7,
+      "non_commercial": 33
+    },
     "by_dynamics_regime": {
       "high": 31,
       "low": 6,
@@ -141,6 +146,7 @@
       "shard_relpath": "shards/aistpp/aistpp_0000.zip",
       "caption": "AIST++ lock dance choreography (gLO_sFM_cAll_d15_mLO2_ch17)",
       "source_family": "aistpp",
+      "commercial_allowed": true,
       "dynamics_regime": "high",
       "eval_tiers": [
         "nightly-8",
@@ -175,6 +181,7 @@
       "shard_relpath": "shards/aistpp/aistpp_0000.zip",
       "caption": "AIST++ lock dance choreography (gLO_sBM_cAll_d15_mLO5_ch02)",
       "source_family": "aistpp",
+      "commercial_allowed": true,
       "dynamics_regime": "low",
       "eval_tiers": [
         "eval-40"
@@ -208,6 +215,7 @@
       "shard_relpath": "shards/aistpp/aistpp_0000.zip",
       "caption": "AIST++ house dance choreography (gHO_sBM_cAll_d19_mHO1_ch01)",
       "source_family": "aistpp",
+      "commercial_allowed": true,
       "dynamics_regime": "medium",
       "eval_tiers": [
         "eval-40"
@@ -243,6 +251,7 @@
       "shard_relpath": "shards/amass_biomotionlab_ntroje/amass_biomotionlab_ntroje_0000.zip",
       "caption": "AMASS BioMotionLab_NTroje: rub005 0021 jumping1",
       "source_family": "amass",
+      "commercial_allowed": false,
       "dynamics_regime": "high",
       "eval_tiers": [
         "nightly-8",
@@ -280,6 +289,7 @@
       "shard_relpath": "shards/amass_human4d/amass_human4d_0000.zip",
       "caption": "AMASS HUMAN4D: Subject3 Medhi RGB PunchingKicking S3 01",
       "source_family": "amass",
+      "commercial_allowed": false,
       "dynamics_regime": "high",
       "eval_tiers": [
         "eval-40"
@@ -314,6 +324,7 @@
       "shard_relpath": "shards/amass_cmu/amass_cmu_0001.zip",
       "caption": "AMASS CMU: 132 132 28",
       "source_family": "amass",
+      "commercial_allowed": false,
       "dynamics_regime": "high",
       "eval_tiers": [
         "eval-40"
@@ -349,6 +360,7 @@
       "shard_relpath": "shards/amass_kit/amass_kit_0005.zip",
       "caption": "AMASS KIT: 317 walking fast09",
       "source_family": "amass",
+      "commercial_allowed": false,
       "dynamics_regime": "high",
       "eval_tiers": [
         "eval-40"
@@ -384,6 +396,7 @@
       "shard_relpath": "shards/amass_transitions_mocap/amass_transitions_mocap_0000.zip",
       "caption": "AMASS Transitions_mocap: mazen c3d airkick stand",
       "source_family": "amass",
+      "commercial_allowed": false,
       "dynamics_regime": "high",
       "eval_tiers": [
         "eval-40"
@@ -418,6 +431,7 @@
       "shard_relpath": "shards/amass_sfu/amass_sfu_0000.zip",
       "caption": "AMASS SFU: 0018 0018 TipToe001",
       "source_family": "amass",
+      "commercial_allowed": false,
       "dynamics_regime": "high",
       "eval_tiers": [
         "eval-40"
@@ -449,6 +463,7 @@
         "optical_mocap"
       ],
       "source_family": "bandai",
+      "commercial_allowed": false,
       "dynamics_regime": "high",
       "eval_tiers": [
         "nightly-8",
@@ -482,6 +497,7 @@
         "run"
       ],
       "source_family": "bandai",
+      "commercial_allowed": false,
       "dynamics_regime": "high",
       "eval_tiers": [
         "eval-40"
@@ -515,6 +531,7 @@
       "shard_relpath": "shards/beat2/beat2_0004.zip",
       "caption": "BEAT2 english conversational speech gesture (4_lawrence_0_105_105)",
       "source_family": "beat2",
+      "commercial_allowed": false,
       "dynamics_regime": "high",
       "eval_tiers": [
         "nightly-8",
@@ -549,6 +566,7 @@
       "shard_relpath": "shards/beat2/beat2_0003.zip",
       "caption": "BEAT2 english conversational speech gesture (24_kexin_0_104_104)",
       "source_family": "beat2",
+      "commercial_allowed": false,
       "dynamics_regime": "low",
       "eval_tiers": [
         "eval-40"
@@ -582,6 +600,7 @@
       "shard_relpath": "shards/beat2/beat2_0002.zip",
       "caption": "BEAT2 english conversational speech gesture (21_ayana_0_47_47)",
       "source_family": "beat2",
+      "commercial_allowed": false,
       "dynamics_regime": "medium",
       "eval_tiers": [
         "eval-40"
@@ -615,6 +634,7 @@
       "shard_relpath": "shards/cmu/cmu_0003.zip",
       "caption": "box jump",
       "source_family": "cmu",
+      "commercial_allowed": false,
       "dynamics_regime": "high",
       "eval_tiers": [
         "nightly-8",
@@ -648,6 +668,7 @@
       "shard_relpath": "shards/cmu/cmu_0000.zip",
       "caption": "boxing",
       "source_family": "cmu",
+      "commercial_allowed": false,
       "dynamics_regime": "high",
       "eval_tiers": [
         "eval-40"
@@ -680,6 +701,7 @@
       "shard_relpath": "shards/cmu/cmu_0000.zip",
       "caption": "swordplay",
       "source_family": "cmu",
+      "commercial_allowed": false,
       "dynamics_regime": "high",
       "eval_tiers": [
         "eval-40"
@@ -713,6 +735,7 @@
       "shard_relpath": "shards/cmu/cmu_0005.zip",
       "caption": "Yoga",
       "source_family": "cmu",
+      "commercial_allowed": false,
       "dynamics_regime": "high",
       "eval_tiers": [
         "eval-40"
@@ -746,6 +769,7 @@
       "shard_relpath": "shards/interhuman/interhuman_0007.zip",
       "caption": "the other person strikes one's left palm, and one blocks it with their right hand. then they separate.",
       "source_family": "interhuman",
+      "commercial_allowed": false,
       "dynamics_regime": "high",
       "eval_tiers": [
         "nightly-8",
@@ -780,6 +804,7 @@
       "shard_relpath": "shards/interhuman/interhuman_0020.zip",
       "caption": "the first person turns the head to the left and bends the waist to the left, steps the left foot back while the toe standing up. the second swings both hands while bending the knees.",
       "source_family": "interhuman",
+      "commercial_allowed": false,
       "dynamics_regime": "low",
       "eval_tiers": [
         "nightly-8",
@@ -814,6 +839,7 @@
       "shard_relpath": "shards/interhuman/interhuman_0024.zip",
       "caption": "both people grip hands and shake them incessantly.",
       "source_family": "interhuman",
+      "commercial_allowed": false,
       "dynamics_regime": "medium",
       "eval_tiers": [
         "eval-40"
@@ -849,6 +875,7 @@
       "shard_relpath": "shards/interhuman/interhuman_0021.zip",
       "caption": "one person approaches the other person from behind and startles them abruptly. consequently, the other person jumps and looks back alarmed.",
       "source_family": "interhuman",
+      "commercial_allowed": false,
       "dynamics_regime": "high",
       "eval_tiers": [
         "eval-40"
@@ -886,6 +913,7 @@
       "shard_relpath": "shards/interx/interx_0010.zip",
       "caption": "The first person sits down. The second person walks up to the first person, raises his/her right hand, and punches the first person's face with a slight motion. Then, the first person stands up.#The/DET first/ADJ person/NOUN sit/VERB down/ADP The/DET second/ADJ person/NOUN walk/V",
       "source_family": "interx",
+      "commercial_allowed": false,
       "dynamics_regime": "high",
       "eval_tiers": [
         "nightly-8",
@@ -924,6 +952,7 @@
       "shard_relpath": "shards/interx/interx_0013.zip",
       "caption": "The first person walks backwards, and the second person quickly covers his/her mouth with both hands. The first person is pushed to the left, taking several steps.#The/DET first/ADJ person/NOUN walk/VERB backwards/ADV and/CCONJ the/DET second/ADJ person/NOUN quickly/ADV cover/VER",
       "source_family": "interx",
+      "commercial_allowed": false,
       "dynamics_regime": "high",
       "eval_tiers": [
         "eval-40"
@@ -960,6 +989,7 @@
       "shard_relpath": "shards/interx/interx_0019.zip",
       "caption": "One person kicks the other person's left foot from behind with his/her right foot, and then the other person takes a few steps forward.#One/NUM person/NOUN kick/VERB the/DET other/ADJ person/NOUN left/ADJ foot/NOUN from/ADP behind/ADV with/ADP his/DET her/DET right/ADJ foot/NOUN ",
       "source_family": "interx",
+      "commercial_allowed": false,
       "dynamics_regime": "high",
       "eval_tiers": [
         "eval-40"
@@ -996,6 +1026,7 @@
       "shard_relpath": "shards/interx/interx_0013.zip",
       "caption": "One person bumps his/her right arm into the right arm of the other person, causing the second person to lose balance and sit on the ground while supporting him/herself with his/her hands.#One/NUM person/NOUN bump/VERB his/DET her/DET right/ADJ arm/NOUN into/ADP the/DET right/ADJ ",
       "source_family": "interx",
+      "commercial_allowed": false,
       "dynamics_regime": "high",
       "eval_tiers": [
         "eval-40"
@@ -1026,6 +1057,7 @@
         "optical_mocap"
       ],
       "source_family": "lafan1",
+      "commercial_allowed": false,
       "dynamics_regime": "high",
       "eval_tiers": [
         "eval-40"
@@ -1061,6 +1093,7 @@
       "shard_relpath": "shards/motionx_animation/motionx_animation_0000.zip",
       "caption": "Motion-X++ animation: comp robot zhangyuhong1 data Motion X++ v7 motion motion generation smplx 322 Ways to Jump + Sit + Fall Go Limp clip1",
       "source_family": "motionx",
+      "commercial_allowed": false,
       "dynamics_regime": "high",
       "eval_tiers": [
         "eval-40"
@@ -1096,6 +1129,7 @@
       "shard_relpath": "shards/motionx_idea400/motionx_idea400_0009.zip",
       "caption": "Motion-X++ idea400: comp robot zhangyuhong1 data Motion X++ v7 motion motion generation smplx 322 Punching the punching bag while standing clip1",
       "source_family": "motionx",
+      "commercial_allowed": false,
       "dynamics_regime": "high",
       "eval_tiers": [
         "eval-40"
@@ -1130,6 +1164,7 @@
       "shard_relpath": "shards/motionx_haa500/motionx_haa500_0014.zip",
       "caption": "Motion-X++ haa500: comp robot zhangyuhong1 data Motion X++ v7 motion motion generation smplx 322 shuffle dance 11 clip1",
       "source_family": "motionx",
+      "commercial_allowed": false,
       "dynamics_regime": "high",
       "eval_tiers": [
         "eval-40"
@@ -1164,6 +1199,7 @@
       "shard_relpath": "shards/motionx_humman/motionx_humman_0001.zip",
       "caption": "Motion-X++ humman: comp robot zhangyuhong1 data Motion X++ v7 motion motion generation smplx 322 Place the clean and Jerk Power Jerk 1 clip1",
       "source_family": "motionx",
+      "commercial_allowed": false,
       "dynamics_regime": "high",
       "eval_tiers": [
         "eval-40"
@@ -1199,6 +1235,7 @@
       "shard_relpath": "shards/motionx_perform/motionx_perform_0000.zip",
       "caption": "Motion-X++ perform: comp robot zhangyuhong1 data Motion X++ v7 motion motion generation smplx 322 after getting drunk v2 clip4",
       "source_family": "motionx",
+      "commercial_allowed": false,
       "dynamics_regime": "high",
       "eval_tiers": [
         "eval-40"
@@ -1235,6 +1272,7 @@
       "shard_relpath": "shards/motionx_kungfu/motionx_kungfu_0000.zip",
       "caption": "Motion-X++ kungfu: comp robot zhangyuhong1 data Motion X++ v7 motion motion generation smplx 322 Aerial Kick Kungfu wushu 9 clip1",
       "source_family": "motionx",
+      "commercial_allowed": false,
       "dynamics_regime": "high",
       "eval_tiers": [
         "eval-40"
@@ -1270,6 +1308,7 @@
       "shard_relpath": "shards/motionx_humman/motionx_humman_0001.zip",
       "caption": "Motion-X++ humman: comp robot zhangyuhong1 data Motion X++ v7 motion motion generation smplx 322 Single Leg Balance Single legs Balance 0 clip1",
       "source_family": "motionx",
+      "commercial_allowed": false,
       "dynamics_regime": "high",
       "eval_tiers": [
         "eval-40"
@@ -1301,6 +1340,7 @@
         "sfu"
       ],
       "source_family": "sfu",
+      "commercial_allowed": false,
       "dynamics_regime": "high",
       "eval_tiers": [
         "eval-40"
@@ -1331,6 +1371,7 @@
         "sfu"
       ],
       "source_family": "sfu",
+      "commercial_allowed": false,
       "dynamics_regime": "high",
       "eval_tiers": [
         "eval-40"
@@ -1364,6 +1405,7 @@
       "shard_relpath": "shards/style100/style100_0009.zip",
       "caption": "100STYLE stylized locomotion in WhirlArms style (WhirlArms_FR_01)",
       "source_family": "style100",
+      "commercial_allowed": true,
       "dynamics_regime": "high",
       "eval_tiers": [
         "eval-40"
@@ -1397,6 +1439,7 @@
       "shard_relpath": "shards/style100/style100_0007.zip",
       "caption": "100STYLE stylized locomotion in Punch style (Punch_FW_00)",
       "source_family": "style100",
+      "commercial_allowed": true,
       "dynamics_regime": "low",
       "eval_tiers": [
         "eval-40"
@@ -1430,6 +1473,7 @@
       "shard_relpath": "shards/style100/style100_0023.zip",
       "caption": "100STYLE stylized locomotion in Sweep style (Sweep_BW_09)",
       "source_family": "style100",
+      "commercial_allowed": true,
       "dynamics_regime": "low",
       "eval_tiers": [
         "eval-40"
@@ -1464,6 +1508,7 @@
       "shard_relpath": "shards/style100/style100_0004.zip",
       "caption": "100STYLE stylized locomotion in Roadrunner style (Roadrunner_SW_09)",
       "source_family": "style100",
+      "commercial_allowed": true,
       "dynamics_regime": "low",
       "eval_tiers": [
         "eval-40"

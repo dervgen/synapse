@@ -57,6 +57,26 @@ DEFAULT_EVAL_SUBSET_QUOTAS_V1: dict[str, int] = {
 }
 
 
+COMMERCIAL_MOCAP_LICENSES: frozenset[str] = frozenset(
+    {
+        "cc-by-4.0",
+        "cc0-1.0",
+        "apache-2.0",
+        "mit",
+        "bsd-2-clause",
+        "bsd-3-clause",
+    }
+)
+
+
+def is_commercial_license(license_str: str) -> bool:
+    """Return True strictly for permissive licenses without non-commercial / academic limits."""
+    low = license_str.strip().lower()
+    if not low or any(tok in low for tok in ("-nc", "academic", "research", "non-commercial")):
+        return False
+    return low in COMMERCIAL_MOCAP_LICENSES
+
+
 def mocap_source_family(source: str) -> str:
     """Collapse fine-grained source names (``amass_*``, ``motionx_*``, ``bandai_*``) to family."""
     low = source.strip().lower()
@@ -190,6 +210,11 @@ class MocapLibraryEntry:
     caption: str = ""
     source_format: str = "bvh"
 
+    @property
+    def commercial_allowed(self) -> bool:
+        """Whether this clip's dataset license allows unrestricted commercial evaluation/use."""
+        return is_commercial_license(self.license)
+
     def to_dict(self) -> dict[str, Any]:
         payload: dict[str, Any] = {
             "clip_id": self.clip_id,
@@ -281,9 +306,10 @@ class MocapLibraryIndex:
         min_frames: int = 0,
         min_wrist_speed: float = 0.0,
         min_ankle_speed: float = 0.0,
+        commercial_only: bool = False,
         limit: int | None = None,
     ) -> list[MocapLibraryEntry]:
-        """Filter library clips by source, category, style, person count, dynamics, or text query."""
+        """Filter library clips by source, category, style, person count, license, or text query."""
         q_low = query.strip().lower() if query else ""
         src_low = source.strip().lower() if source else ""
         pref_low = source_prefix.strip().lower() if source_prefix else ""
@@ -293,6 +319,8 @@ class MocapLibraryIndex:
 
         matches: list[MocapLibraryEntry] = []
         for c in self.clips:
+            if commercial_only and not c.commercial_allowed:
+                continue
             if src_low and c.source.lower() != src_low:
                 continue
             if pref_low and not c.source.lower().startswith(pref_low):
@@ -363,6 +391,7 @@ class MocapLibraryIndex:
         max_head_foot_height_m: float = 2.20,
         quotas: dict[str, int] | None = None,
         min_ratio_2p: float = 0.20,
+        commercial_only: bool = False,
     ) -> list[MocapLibraryEntry]:
         """Deterministically draw a balanced, quality-gated evaluation subset from the full catalog.
 
@@ -379,6 +408,8 @@ class MocapLibraryIndex:
 
         eligible: list[MocapLibraryEntry] = []
         for c in sorted(self.clips, key=lambda x: x.clip_id):
+            if commercial_only and not c.commercial_allowed:
+                continue
             if not (min_frames <= c.frame_count <= max_frames):
                 continue
             if not (min_head_foot_height_m <= c.head_foot_height_m <= max_head_foot_height_m):
@@ -766,49 +797,55 @@ class MocapLibraryClient:
         """Return summary counts and total hours across the remote Google Drive library."""
         return self.index.stats()
 
-    def ensure_clip_npz(self, clip_id: str, *, force: bool = False) -> Path:
+    def ensure_clip_npz(
+        self,
+        clip_id: str,
+        *,
+        force: bool = False,
+        entry: MocapLibraryEntry | None = None,
+    ) -> Path:
         """Ensure the canonical SMPL-22 ``.npz`` for ``clip_id`` is cached locally and SHA256-verified."""
-        entry = self.index.by_id(clip_id)
-        if entry is None:
+        resolved = entry if entry is not None else self.index.by_id(clip_id)
+        if resolved is None:
             raise AssetNotFoundError(
                 f"Clip '{clip_id}' not found in mocap library ({self.remote_uri}).",
                 agent_fix_hint="Call MocapLibraryClient().search(...) to list valid clip_ids.",
             )
-        local_npz = self.cache_dir / entry.smpl22_npz_relpath
+        local_npz = self.cache_dir / resolved.smpl22_npz_relpath
         need_fetch = force or not local_npz.is_file() or local_npz.stat().st_size == 0
         if (
             not need_fetch
             and self.verify_sha256
-            and entry.smpl22_npz_sha256
-            and _sha256_file(local_npz) != entry.smpl22_npz_sha256
+            and resolved.smpl22_npz_sha256
+            and _sha256_file(local_npz) != resolved.smpl22_npz_sha256
         ):
             need_fetch = True
         if need_fetch:
-            if entry.shard_relpath:
-                local_shard = self.cache_dir / entry.shard_relpath
+            if resolved.shard_relpath:
+                local_shard = self.cache_dir / resolved.shard_relpath
                 if force or not local_shard.is_file() or local_shard.stat().st_size == 0:
-                    self._rclone_copyto(entry.shard_relpath, local_shard)
+                    self._rclone_copyto(resolved.shard_relpath, local_shard)
                 with zipfile.ZipFile(local_shard, "r") as zf:
                     names = zf.namelist()
-                    target_member = entry.smpl22_npz_relpath.lstrip("/")
+                    target_member = resolved.smpl22_npz_relpath.lstrip("/")
                     if target_member not in names:
                         base = Path(target_member).name
                         matches = [n for n in names if Path(n).name == base]
                         if not matches:
                             raise AssetNotFoundError(
-                                f"Member '{target_member}' missing from shard '{entry.shard_relpath}'",
+                                f"Member '{target_member}' missing from shard '{resolved.shard_relpath}'",
                                 agent_fix_hint="Re-build shard or re-run sync_index(force=True).",
                             )
                         target_member = matches[0]
                     _atomic_write_bytes(local_npz, zf.read(target_member))
             else:
-                self._rclone_copyto(entry.smpl22_npz_relpath, local_npz)
+                self._rclone_copyto(resolved.smpl22_npz_relpath, local_npz)
 
-            if self.verify_sha256 and entry.smpl22_npz_sha256:
+            if self.verify_sha256 and resolved.smpl22_npz_sha256:
                 actual = _sha256_file(local_npz)
-                if actual != entry.smpl22_npz_sha256:
+                if actual != resolved.smpl22_npz_sha256:
                     raise AssetNotFoundError(
-                        f"SHA256 mismatch for '{clip_id}': expected {entry.smpl22_npz_sha256}, got {actual}",
+                        f"SHA256 mismatch for '{clip_id}': expected {resolved.smpl22_npz_sha256}, got {actual}",
                         agent_fix_hint="Re-run sync_index(force=True) or re-upload clip to Google Drive.",
                     )
         return local_npz
@@ -835,9 +872,10 @@ class MocapLibraryClient:
         peak_window: bool = False,
         person_index: int = 0,
         force: bool = False,
+        entry: MocapLibraryEntry | None = None,
     ) -> MocapKinematics:
         """Load a retarget-ready canonical SMPL-22 ``MocapKinematics`` clip on demand from Google Drive."""
-        npz_path = self.ensure_clip_npz(clip_id, force=force)
+        npz_path = self.ensure_clip_npz(clip_id, force=force, entry=entry)
         kin = _load_person_from_multi_npz(npz_path, person_idx=person_index)
         if max_frames is not None and max_frames > 0:
             return slice_peak_motion_window(
@@ -855,18 +893,19 @@ class MocapLibraryClient:
         start_frame: int | None = None,
         peak_window: bool = False,
         force: bool = False,
+        entry: MocapLibraryEntry | None = None,
     ) -> MultiPersonMotionResult:
         """Load a synchronized multi-person (1P or 2P) SMPL-22 ``MultiPersonMotionResult`` clip."""
         from synapse.recon.multi_person import MultiPersonMotionResult, TrackedPersonMotion
 
-        entry = self.index.by_id(clip_id)
-        if entry is None:
+        resolved = entry if entry is not None else self.index.by_id(clip_id)
+        if resolved is None:
             raise AssetNotFoundError(
                 f"Clip '{clip_id}' not found in mocap library ({self.remote_uri}).",
                 agent_fix_hint="Call MocapLibraryClient().search(...) to list valid clip_ids.",
             )
-        npz_path = self.ensure_clip_npz(clip_id, force=force)
-        n_persons = max(1, entry.person_count)
+        npz_path = self.ensure_clip_npz(clip_id, force=force, entry=resolved)
+        n_persons = max(1, resolved.person_count)
         kin_list = [_load_person_from_multi_npz(npz_path, person_idx=i) for i in range(n_persons)]
 
         # Synchronize shared window across all persons
@@ -903,7 +942,7 @@ class MocapLibraryClient:
                     motion=pkin,
                     bbox_xyxy=np.zeros((t_out, 4), dtype=np.float32),
                     present_mask=np.ones((t_out,), dtype=bool),
-                    retarget_profile=entry.retarget_profile,
+                    retarget_profile=resolved.retarget_profile,
                     confidence=1.0,
                 )
             )
@@ -927,13 +966,13 @@ class MocapLibraryClient:
             fps=float(kin_list[0].fps),
             width=1280,
             height=720,
-            backend=f"gdrive_mocap_library:{entry.source}",
+            backend=f"gdrive_mocap_library:{resolved.source}",
             is_mock=False,
             world_aligned=True,
             metadata={
-                "clip_id": entry.clip_id,
-                "source": entry.source,
-                "caption": entry.caption,
+                "clip_id": resolved.clip_id,
+                "source": resolved.source,
+                "caption": resolved.caption,
             },
         )
 
@@ -974,6 +1013,7 @@ def export_eval_subset_manifest(
     for e in entries_list:
         d = e.to_dict()
         d["source_family"] = mocap_source_family(e.source)
+        d["commercial_allowed"] = e.commercial_allowed
         d["dynamics_regime"] = _dynamics_regime(e)
         d["eval_tiers"] = (
             [f"nightly-{nightly_count}", f"eval-{len(entries_list)}"]
@@ -991,6 +1031,10 @@ def export_eval_subset_manifest(
     stats["by_source_family"] = dict(
         sorted(Counter(mocap_source_family(c.source) for c in entries_list).items())
     )
+    stats["by_commercial_allowed"] = {
+        "commercial": sum(1 for c in entries_list if c.commercial_allowed),
+        "non_commercial": sum(1 for c in entries_list if not c.commercial_allowed),
+    }
     stats["by_dynamics_regime"] = dict(
         sorted(Counter(_dynamics_regime(c) for c in entries_list).items())
     )
@@ -1014,6 +1058,7 @@ def load_eval_subset_entries(
     manifest_path: str | Path,
     *,
     eval_tier: str | None = None,
+    commercial_only: bool = False,
 ) -> list[MocapLibraryEntry]:
     """Load curated ``MocapLibraryEntry`` records from a committed subset manifest JSON."""
     raw = json.loads(Path(manifest_path).read_text(encoding="utf-8"))
@@ -1024,11 +1069,15 @@ def load_eval_subset_entries(
             tiers = [str(t).lower() for t in item.get("eval_tiers", ())]
             if tier_low not in tiers:
                 continue
-        out.append(MocapLibraryEntry.from_dict(item))
+        entry = MocapLibraryEntry.from_dict(item)
+        if commercial_only and not entry.commercial_allowed:
+            continue
+        out.append(entry)
     return out
 
 
 __all__ = [
+    "COMMERCIAL_MOCAP_LICENSES",
     "DEFAULT_EVAL_SUBSET_QUOTAS_V1",
     "DEFAULT_GDRIVE_MOCAP_LIBRARY_URI",
     "DEFAULT_LOCAL_CACHE_DIR",
@@ -1036,6 +1085,7 @@ __all__ = [
     "MocapLibraryEntry",
     "MocapLibraryIndex",
     "export_eval_subset_manifest",
+    "is_commercial_license",
     "load_eval_subset_entries",
     "mocap_source_family",
     "save_multi_person_npz",

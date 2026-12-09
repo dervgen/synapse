@@ -34,6 +34,7 @@ from synapse.bench.motion_bench import (
     MotionBenchScorecard,
     MotionBenchSuiteMode,
     compare_scorecard_to_baseline,
+    stage_eval_subset_as_manifest,
 )
 from synapse.bench.motion_report import (
     export_motion_scorecard_to_traceboard,
@@ -48,6 +49,7 @@ from synapse.metrics.motion_fidelity import (
 from synapse.recon.bvh_loader import synthesize_classic_motion_gt
 from synapse.recon.glb_anim_injector import inject_motion_into_glb
 from synapse.recon.kinematics import apply_zero_slip_ik_with_rotations
+from synapse.recon.mocap_library import DEFAULT_GDRIVE_MOCAP_LIBRARY_URI, MocapLibraryClient
 from synapse.recon.motion_extract import (
     SMPL22_JOINT_NAMES,
     SMPL22_PARENTS,
@@ -281,11 +283,32 @@ def _evaluate_multi_person_clip(
     gt_positions = [p.motion.joint_positions for p in gt_mp.persons] if gt_mp is not None else []
     pred_slides = [float(p.motion.clamped_foot_slip_cm_s) for p in pred_mp.persons]
 
+    # Respect true GT close-interaction contact (e.g. hugging/grappling) while still flagging extra penetration
+    max_pen_rate = 0.05
+    if len(gt_positions) >= 2:
+        gt_t = min(int(np.asarray(g).shape[0]) for g in gt_positions)
+        if gt_t >= 1:
+            gt_hits = 0
+            gt_checks = 0
+            for gi in range(len(gt_positions)):
+                ga = np.asarray(gt_positions[gi], dtype=np.float64)[:gt_t]
+                sp_a = min(6, ga.shape[1] - 1)
+                ca = 0.5 * (ga[:, 0, [0, 2]] + ga[:, sp_a, [0, 2]])
+                for gj in range(gi + 1, len(gt_positions)):
+                    gb = np.asarray(gt_positions[gj], dtype=np.float64)[:gt_t]
+                    sp_b = min(6, gb.shape[1] - 1)
+                    cb = 0.5 * (gb[:, 0, [0, 2]] + gb[:, sp_b, [0, 2]])
+                    gt_hits += int(np.sum(np.linalg.norm(ca - cb, axis=-1) < 0.35))
+                    gt_checks += gt_t
+            if gt_checks > 0:
+                max_pen_rate = min(1.0, max(0.05, (gt_hits / gt_checks) + 0.05))
+
     mp_report = evaluate_multi_person_fidelity(
         pred_positions,
         gt_positions if gt_positions else pred_positions,
         fps=pred_mp.fps,
         pred_foot_sliding_cm=pred_slides,
+        max_penetration_rate=max_pen_rate,
         max_pa_mpjpe_mm=policy.max_pa_mpjpe_mm,
     )
 
@@ -761,11 +784,59 @@ def main(argv: list[str] | None = None) -> int:
         default="motion_bench_out",
         help="Output directory for scorecard/HTML/Traceboard.",
     )
+    parser.add_argument(
+        "--eval-subset",
+        default="",
+        help=(
+            "Optional curated eval subset manifest (e.g. benchmarks/motion_bench/eval_subset_v1.json) "
+            "backed by Google Drive mocap shards."
+        ),
+    )
+    parser.add_argument(
+        "--eval-tier",
+        default="nightly-8",
+        help="Subset tier to evaluate when --eval-subset is given (default: nightly-8; 'all' for full subset).",
+    )
+    parser.add_argument(
+        "--gdrive-library",
+        default=DEFAULT_GDRIVE_MOCAP_LIBRARY_URI,
+        help="Google Drive mocap library URI (or local mirror dir) for --eval-subset staging.",
+    )
+    parser.add_argument(
+        "--subset-cache-dir",
+        default="",
+        help="Optional local directory to cache staged --eval-subset assets across runs.",
+    )
     parser.add_argument("--json", action="store_true", help="Emit pure JSON summary to stdout.")
     args = parser.parse_args(argv)
 
+    tmp_subset_ctx: tempfile.TemporaryDirectory[str] | None = None
+    data_dir: Path | None = None
     try:
-        manifest = MotionBenchManifest.from_json(args.manifest)
+        if args.eval_subset:
+            stage_dir_str = str(args.subset_cache_dir or args.data_dir).strip()
+            if stage_dir_str:
+                stage_dir = Path(stage_dir_str)
+            else:
+                tmp_subset_ctx = tempfile.TemporaryDirectory(prefix="motion_bench_subset_")
+                stage_dir = Path(tmp_subset_ctx.name)
+            prebuilt_manifest = stage_dir / "manifest_v1.json"
+            if prebuilt_manifest.is_file() and args.data_dir and not args.subset_cache_dir:
+                manifest = MotionBenchManifest.from_json(prebuilt_manifest)
+            else:
+                gdrive_lib = MocapLibraryClient(remote_uri=args.gdrive_library)
+                manifest, _ = stage_eval_subset_as_manifest(
+                    args.eval_subset,
+                    output_dir=stage_dir,
+                    gdrive_library=gdrive_lib,
+                    eval_tier=None if args.eval_tier == "all" else args.eval_tier,
+                    commercial_only=bool(args.commercial_only),
+                    default_renderer=args.renderer,
+                )
+            data_dir = stage_dir
+        else:
+            manifest = MotionBenchManifest.from_json(args.manifest)
+            data_dir = Path(args.data_dir) if args.data_dir else None
         if args.extra_manifest:
             merged_clips = list(manifest.clips)
             seen_ids = {c.clip_id for c in merged_clips}
@@ -789,7 +860,6 @@ def main(argv: list[str] | None = None) -> int:
                 default_renderer=manifest.default_renderer,
                 clips=tuple(comm_clips),
             )
-        data_dir = Path(args.data_dir) if args.data_dir else None
         if data_dir is not None and args.mode in ("gpu-nightly", "gpu-weekly-all"):
             asset_errs = manifest.verify_local_assets(data_dir, suite_mode=args.mode)
             if asset_errs:
@@ -838,6 +908,9 @@ def main(argv: list[str] | None = None) -> int:
         }
         print(json.dumps(err_out) if args.json else str(exc))
         return 30
+    finally:
+        if tmp_subset_ctx is not None:
+            tmp_subset_ctx.cleanup()
 
     primary = scorecards[0]
     summary = {

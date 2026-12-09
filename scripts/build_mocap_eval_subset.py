@@ -57,6 +57,12 @@ def main() -> int:
         default=None,
         help="Optional JSON dict overriding DEFAULT_EVAL_SUBSET_QUOTAS_V1.",
     )
+    parser.add_argument(
+        "--commercial-only",
+        action="store_true",
+        default=False,
+        help="Restrict sampling to permissive commercial licenses (e.g. CC-BY-4.0, CMU-Mocap-Open).",
+    )
     parser.add_argument("--json", action="store_true", help="Emit summary JSON to stdout.")
     args = parser.parse_args()
 
@@ -84,12 +90,14 @@ def main() -> int:
         max_head_foot_height_m=args.max_height,
         quotas=quotas,
         min_ratio_2p=0.20,
+        commercial_only=args.commercial_only,
     )
 
     policy = {
         "seed": int(args.seed),
         "total_target": int(args.total),
         "nightly_target": int(args.nightly),
+        "commercial_only": bool(args.commercial_only),
         "min_frames": int(args.min_frames),
         "max_frames": int(args.max_frames),
         "head_foot_height_m_range": [float(args.min_height), float(args.max_height)],
