@@ -226,7 +226,11 @@ def _resolve_domain_serving_endpoint(serving_url: str, primary_model: str) -> tu
     cleaned = serving_url.strip().rstrip("/")
     parsed = urllib.parse.urlparse(cleaned)
     model_lower = primary_model.lower()
-    if "hunyuan" in model_lower:
+    if "hairstep" in model_lower:
+        service_name = "hairstep_strand_v1"
+    elif "strand" in model_lower or "hair_groom" in model_lower:
+        service_name = "hair_strand_comm"
+    elif "hunyuan" in model_lower:
         service_name = "hunyuan3d_2mv"
     elif "trellis2" in model_lower or "trellis.2" in model_lower:
         service_name = "trellis2_4b"
@@ -386,20 +390,34 @@ def build_serving_domain_generator(
                         openpbr=dict(p_item.get("openpbr", {})),
                     )
 
-        if "strands" in outputs and outputs["strands"] is not None:
-            strands_arr = np.asarray(outputs["strands"], dtype=np.float64)
-            root_uvs_raw = outputs.get("root_uvs")
-            root_uvs_arr = (
-                np.asarray(root_uvs_raw, dtype=np.float64)
-                if root_uvs_raw is not None
-                else np.zeros((strands_arr.shape[0], 2), dtype=np.float64)
-            )
-            ctx.strand_curves = StrandCurveBundle(
-                strands=strands_arr,
-                root_uvs=root_uvs_arr,
-                strand_radius_m=float(outputs.get("strand_radius_m", 0.0004)),
-                openpbr_hair=dict(outputs.get("openpbr_hair", {})),
-            )
+        raw_strands = outputs.get("strand_curves")
+        if raw_strands is None:
+            raw_strands = outputs.get("strands")
+        if raw_strands is not None:
+            if isinstance(raw_strands, dict):
+                strands_arr = np.asarray(raw_strands.get("strands", []), dtype=np.float64)
+                root_uvs_raw = raw_strands.get("root_uvs", outputs.get("root_uvs"))
+                radius_m = float(
+                    raw_strands.get("strand_radius_m", outputs.get("strand_radius_m", 0.0004))
+                )
+                hair_pbr = dict(raw_strands.get("openpbr_hair", outputs.get("openpbr_hair", {})))
+            else:
+                strands_arr = np.asarray(raw_strands, dtype=np.float64)
+                root_uvs_raw = outputs.get("root_uvs")
+                radius_m = float(outputs.get("strand_radius_m", 0.0004))
+                hair_pbr = dict(outputs.get("openpbr_hair", {}))
+            if strands_arr.ndim == 3 and strands_arr.shape[0] > 0:
+                root_uvs_arr = (
+                    np.asarray(root_uvs_raw, dtype=np.float64)
+                    if root_uvs_raw is not None
+                    else np.zeros((strands_arr.shape[0], 2), dtype=np.float64)
+                )
+                ctx.strand_curves = StrandCurveBundle(
+                    strands=strands_arr,
+                    root_uvs=root_uvs_arr,
+                    strand_radius_m=radius_m,
+                    openpbr_hair=hair_pbr,
+                )
 
         if outputs.get("albedo_rgb") is not None:
             ctx.albedo_rgb = np.asarray(outputs["albedo_rgb"], dtype=np.float32)
@@ -471,6 +489,16 @@ def run_domain_recon_pipeline(
     # S2 & S3: Resolve plan + generator callback (fail-closed exit 30 when fallback disallowed)
     t2 = time.perf_counter()
     plan = pack.resolve_recon_and_material_plan(spec)
+    if spec.execution.commercial_only and "hairstep" in plan.primary_model.lower():
+        raise ContractValidationError(
+            f"Non-commercial hair strand model '{plan.primary_model}' is blocked when "
+            "spec.execution.commercial_only=True (SYN-RFC-0076 / RV-469-07).",
+            agent_fix_hint=(
+                "Use commercial-safe 'hair_strand_comm' (orientation-field guided synthesis) "
+                "or set spec.execution.commercial_only=False for research-only evaluation."
+            ),
+            details={"primary_model": plan.primary_model, "domain": spec.domain},
+        )
     if generator_fn is not None:
         ctx = generator_fn(ctx, spec)
     elif not allow_procedural_fallback:
