@@ -2,13 +2,21 @@
 
 Heavy neural backends (``torch``, ``torchvision``, ``lpips``, ``timm``,
 ``transformers``) are strictly lazy-loaded ONLY when explicitly requested via
-``backend="dinov2"`` or ``backend="vgg"``.  The default ``backend="auto"`` mode
-provides deterministic, zero-torch pure-NumPy structural/perceptual oracles so
-unit tests and CPU verification run fast with zero network or GPU overhead.
+``backend="dinov2"`` / ``backend="vgg"`` or ``strict_neural_features=True``.
+The default ``backend="auto"`` mode (with ``strict_neural_features=False``)
+provides deterministic, zero-torch pure-NumPy structural/perceptual proxy
+oracles (HOG / Sobel multi-scale descriptors) so unit tests and CPU
+verification run fast with zero network or GPU overhead.
+
+Production / GPU benchmarks MUST pass ``strict_neural_features=True`` so
+missing pretrained ``facebook/dinov2-small`` or ``VGG16`` weights fail closed
+with :class:`~synapse.errors.BackendUnavailableError` (exit code 30) instead
+of silently degrading to a non-neural proxy.
 """
 
 from __future__ import annotations
 
+from dataclasses import dataclass
 from typing import Any, Literal
 
 import numpy as np
@@ -16,10 +24,35 @@ import numpy as np
 from synapse.metrics.image_quality import _get_cached_lpips_net, _to_float_images, lpips
 
 __all__ = [
+    "PerceptualMetricResult",
     "dino_cosine_sim",
+    "dino_cosine_sim_with_meta",
+    "identity_embedding_sim",
+    "is_proxy_perceptual_backend",
     "lpips_vgg",
+    "lpips_vgg_with_meta",
     "patch_lpips",
 ]
+
+
+@dataclass(frozen=True)
+class PerceptualMetricResult:
+    """Perceptual metric value paired with honest proxy/backbone metadata."""
+
+    value: float
+    is_proxy_metric: bool
+    backend_used: str
+
+
+def is_proxy_perceptual_backend(
+    backend: str,
+    *,
+    strict_neural_features: bool = False,
+) -> bool:
+    """Return ``True`` when *backend* resolves to a non-neural CPU proxy."""
+    if strict_neural_features:
+        return False
+    return backend not in ("dinov2", "vgg")
 
 
 def _normalize_batch_rgb(img_a: np.ndarray, img_b: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
@@ -103,28 +136,57 @@ def dino_cosine_sim(
     img_b: np.ndarray,
     *,
     backend: Literal["auto", "hog_oracle", "dinov2"] = "auto",
+    strict_neural_features: bool = False,
 ) -> float:
     """Compute perceptual semantic cosine similarity in ``[-1, 1]`` (1.0 = identical).
 
-    When ``backend="dinov2"``, lazy-imports ``torch`` and ``transformers`` /
-    ``timm`` to extract ViT DINOv2 CLS embeddings.  When ``backend="auto"`` or
-    ``"hog_oracle"``, computes a deterministic multi-scale HOG + spatial color
-    descriptor cosine similarity with zero heavy framework imports.
+    When ``backend="dinov2"`` or ``strict_neural_features=True``, lazy-imports
+    ``torch`` and ``transformers`` to extract pretrained
+    ``facebook/dinov2-small`` CLS embeddings and fails closed with
+    :class:`~synapse.errors.BackendUnavailableError` (exit code 30) if weights
+    or dependencies are missing (never silently falling back to the HOG proxy).
+    When ``backend="auto"`` or ``"hog_oracle"`` with
+    ``strict_neural_features=False``, computes a deterministic multi-scale
+    HOG + spatial color proxy cosine similarity with zero heavy imports.
     """
+    return dino_cosine_sim_with_meta(
+        img_a,
+        img_b,
+        backend=backend,
+        strict_neural_features=strict_neural_features,
+    ).value
+
+
+def dino_cosine_sim_with_meta(
+    img_a: np.ndarray,
+    img_b: np.ndarray,
+    *,
+    backend: Literal["auto", "hog_oracle", "dinov2"] = "auto",
+    strict_neural_features: bool = False,
+) -> PerceptualMetricResult:
+    """Compute DINO cosine similarity and return proxy/backbone metadata."""
     a, b = _normalize_batch_rgb(img_a, img_b)
-    if a.shape[0] == 0:
-        return 1.0
 
     if backend not in ("auto", "hog_oracle", "dinov2"):
         raise ValueError(
             f"Unsupported backend {backend!r}; expected 'auto', 'hog_oracle', or 'dinov2'."
         )
 
-    if backend == "dinov2":
+    if strict_neural_features and backend == "hog_oracle":
+        from synapse.errors import BackendUnavailableError
+
+        raise BackendUnavailableError(
+            "DINOv2 HOG proxy backend is forbidden when strict_neural_features=True.",
+            agent_fix_hint="Use backend='dinov2' (or 'auto') with cached facebook/dinov2-small weights.",
+        )
+
+    effective_backend = "dinov2" if strict_neural_features else backend
+
+    if effective_backend == "dinov2":
         from synapse.errors import BackendUnavailableError
 
         try:
-            import torch
+            import torch  # type: ignore[import-not-found,unused-ignore]
             import transformers
         except ImportError as exc:
             raise BackendUnavailableError(
@@ -140,6 +202,12 @@ def dino_cosine_sim(
                 "facebook/dinov2-small", local_files_only=True
             )
             model.eval()
+            if a.shape[0] == 0:
+                return PerceptualMetricResult(
+                    value=1.0,
+                    is_proxy_metric=False,
+                    backend_used="facebook/dinov2-small",
+                )
             with torch.no_grad():
                 u8_a = [np.clip(frame * 255.0, 0, 255).astype(np.uint8) for frame in a]
                 u8_b = [np.clip(frame * 255.0, 0, 255).astype(np.uint8) for frame in b]
@@ -150,7 +218,11 @@ def dino_cosine_sim(
                 emb_a = torch.nn.functional.normalize(emb_a, dim=-1)
                 emb_b = torch.nn.functional.normalize(emb_b, dim=-1)
                 sims = (emb_a * emb_b).sum(dim=-1)
-                return float(sims.mean().item())
+                return PerceptualMetricResult(
+                    value=float(sims.mean().item()),
+                    is_proxy_metric=False,
+                    backend_used="facebook/dinov2-small",
+                )
         except Exception as exc:
             raise BackendUnavailableError(
                 f"DINOv2 local weights unavailable: {exc}",
@@ -159,7 +231,10 @@ def dino_cosine_sim(
                 ),
             ) from exc
 
-    # Zero-torch multi-scale HOG + spatial color descriptor cosine similarity
+    if a.shape[0] == 0:
+        return PerceptualMetricResult(value=1.0, is_proxy_metric=True, backend_used="hog_oracle")
+
+    # Zero-torch multi-scale HOG + spatial color descriptor proxy cosine similarity
     sims_list: list[float] = []
     for fa, fb in zip(a, b, strict=True):
         if np.array_equal(fa, fb):
@@ -168,7 +243,11 @@ def dino_cosine_sim(
         da = _extract_hog_spatial_descriptor(fa)
         db = _extract_hog_spatial_descriptor(fb)
         sims_list.append(float(np.clip(np.dot(da, db), -1.0, 1.0)))
-    return float(np.mean(sims_list))
+    return PerceptualMetricResult(
+        value=float(np.mean(sims_list)),
+        is_proxy_metric=True,
+        backend_used="hog_oracle",
+    )
 
 
 def lpips_vgg(
@@ -176,26 +255,53 @@ def lpips_vgg(
     img_b: np.ndarray,
     *,
     backend: Literal["auto", "proxy", "vgg"] = "auto",
+    strict_neural_features: bool = False,
 ) -> float:
     """Compute perceptual distance LPIPS-VGG in ``[0, 1]`` (0.0 = identical).
 
-    When ``backend="vgg"``, lazy-imports ``torch`` and the ``lpips`` library
-    using VGG16 weights (raising ``BackendUnavailableError`` exit 30 if missing).
-    When ``backend="auto"`` or ``"proxy"``, delegates to the zero-torch
-    multi-scale gradient perceptual metric :func:`synapse.metrics.image_quality.lpips`.
+    When ``backend="vgg"`` or ``strict_neural_features=True``, lazy-imports
+    ``torch`` and the ``lpips`` library using pretrained VGG16 weights (raising
+    ``BackendUnavailableError`` exit 30 if missing; never silently degrading to
+    the Sobel/gradient proxy).  When ``backend="auto"`` or ``"proxy"`` with
+    ``strict_neural_features=False``, delegates to the zero-torch multi-scale
+    gradient perceptual proxy :func:`synapse.metrics.image_quality.lpips`.
     """
+    return lpips_vgg_with_meta(
+        img_a,
+        img_b,
+        backend=backend,
+        strict_neural_features=strict_neural_features,
+    ).value
+
+
+def lpips_vgg_with_meta(
+    img_a: np.ndarray,
+    img_b: np.ndarray,
+    *,
+    backend: Literal["auto", "proxy", "vgg"] = "auto",
+    strict_neural_features: bool = False,
+) -> PerceptualMetricResult:
+    """Compute LPIPS-VGG distance and return proxy/backbone metadata."""
     if backend not in ("auto", "proxy", "vgg"):
         raise ValueError(f"Unsupported backend {backend!r}; expected 'auto', 'proxy', or 'vgg'.")
 
-    if backend == "vgg":
+    if strict_neural_features and backend == "proxy":
+        from synapse.errors import BackendUnavailableError
+
+        raise BackendUnavailableError(
+            "LPIPS gradient proxy backend is forbidden when strict_neural_features=True.",
+            agent_fix_hint="Use backend='vgg' (or 'auto') with torch + lpips VGG16 weights.",
+        )
+
+    effective_backend = "vgg" if strict_neural_features else backend
+
+    if effective_backend == "vgg":
         from synapse.errors import BackendUnavailableError
 
         a, b = _normalize_batch_rgb(img_a, img_b)
-        if a.shape[0] == 0:
-            return 0.0
         try:
-            import lpips as _lpips_pkg  # type: ignore[import-not-found]
-            import torch
+            import lpips as _lpips_pkg  # type: ignore[import-not-found,unused-ignore]
+            import torch  # type: ignore[import-not-found,unused-ignore]
 
             _ = _lpips_pkg
         except ImportError as exc:
@@ -206,18 +312,32 @@ def lpips_vgg(
 
         try:
             net: Any = _get_cached_lpips_net("vgg", verbose=False)
+            if a.shape[0] == 0:
+                return PerceptualMetricResult(
+                    value=0.0,
+                    is_proxy_metric=False,
+                    backend_used="lpips_vgg16",
+                )
             ta = torch.from_numpy(a.transpose(0, 3, 1, 2).copy()).float() * 2.0 - 1.0
             tb = torch.from_numpy(b.transpose(0, 3, 1, 2).copy()).float() * 2.0 - 1.0
             with torch.no_grad():
                 val = net(ta, tb)
-            return float(np.clip(val.mean().item(), 0.0, 1.0))
+            return PerceptualMetricResult(
+                value=float(np.clip(val.mean().item(), 0.0, 1.0)),
+                is_proxy_metric=False,
+                backend_used="lpips_vgg16",
+            )
         except Exception as exc:
             raise BackendUnavailableError(
                 f"VGG LPIPS evaluation failed: {exc}",
                 agent_fix_hint="Ensure VGG16 pretrained weights are cached or pass backend='auto'.",
             ) from exc
 
-    return float(lpips(img_a, img_b))
+    return PerceptualMetricResult(
+        value=float(lpips(img_a, img_b)),
+        is_proxy_metric=True,
+        backend_used="sobel_gradient_proxy",
+    )
 
 
 def patch_lpips(
@@ -228,6 +348,7 @@ def patch_lpips(
     stride: int = 32,
     aggregation: Literal["mean", "max", "max_quartile"] = "max_quartile",
     backend: Literal["auto", "proxy", "vgg"] = "auto",
+    strict_neural_features: bool = False,
 ) -> float:
     """Compute localized sliding-patch LPIPS to catch seam/texture artifacts.
 
@@ -239,12 +360,17 @@ def patch_lpips(
         aggregation: ``"max_quartile"`` (mean of worst 25% patches, default),
             ``"max"`` (worst single patch), or ``"mean"`` (all patches).
         backend: LPIPS backend passed to :func:`lpips_vgg`.
+        strict_neural_features: When ``True``, requires real pretrained VGG16
+            LPIPS weights and raises ``BackendUnavailableError`` (exit 30) if
+            unavailable.
 
     Returns:
         Scalar perceptual distance in ``[0, 1]``.
     """
     a, b = _normalize_batch_rgb(img_a, img_b)
     if a.shape[0] == 0:
+        if strict_neural_features:
+            return lpips_vgg(a, b, backend=backend, strict_neural_features=True)
         return 0.0
 
     _, h, w, _ = a.shape
@@ -253,7 +379,7 @@ def patch_lpips(
     eff_stride = max(1, stride)
 
     if h <= eff_ph and w <= eff_pw:
-        return lpips_vgg(a, b, backend=backend)
+        return lpips_vgg(a, b, backend=backend, strict_neural_features=strict_neural_features)
 
     ys = list(range(0, max(1, h - eff_ph + 1), eff_stride))
     if ys[-1] + eff_ph < h:
@@ -268,7 +394,14 @@ def patch_lpips(
             for x in xs:
                 pa = a[t, y : y + eff_ph, x : x + eff_pw, :]
                 pb = b[t, y : y + eff_ph, x : x + eff_pw, :]
-                patch_scores.append(lpips_vgg(pa, pb, backend=backend))
+                patch_scores.append(
+                    lpips_vgg(
+                        pa,
+                        pb,
+                        backend=backend,
+                        strict_neural_features=strict_neural_features,
+                    )
+                )
 
     arr = np.asarray(patch_scores, dtype=np.float64)
     if aggregation == "mean":
@@ -289,20 +422,37 @@ def identity_embedding_sim(
     img_b: np.ndarray,
     *,
     backend: Literal["auto", "proxy", "dinov2"] = "auto",
+    strict_neural_features: bool = False,
 ) -> float:
     """Compute subject/character identity preservation similarity in ``[0, 1]``.
 
-    Default ``backend="auto"`` / ``"proxy"`` uses a deterministic center-weighted
-    multi-scale structure + color histogram cosine similarity (re-mapped from
-    ``[-1, 1]`` to ``[0, 1]``) with zero heavy dependencies.  When
-    ``backend="dinov2"``, delegates to ViT DINOv2 embeddings (fail-closed with
-    ``BackendUnavailableError`` if unavailable).
+    Default ``backend="auto"`` / ``"proxy"`` (with ``strict_neural_features=False``)
+    uses a deterministic center-weighted multi-scale structure + color histogram
+    proxy cosine similarity (re-mapped from ``[-1, 1]`` to ``[0, 1]``) with zero
+    heavy dependencies.  When ``backend="dinov2"`` or
+    ``strict_neural_features=True``, delegates to pretrained ViT DINOv2 embeddings
+    (fail-closed with ``BackendUnavailableError`` exit 30 if unavailable).
     """
     if backend not in ("auto", "proxy", "dinov2"):
         raise ValueError(f"Unsupported backend {backend!r}; expected 'auto', 'proxy', or 'dinov2'.")
 
-    if backend == "dinov2":
-        raw_sim = dino_cosine_sim(img_a, img_b, backend="dinov2")
+    if strict_neural_features and backend == "proxy":
+        from synapse.errors import BackendUnavailableError
+
+        raise BackendUnavailableError(
+            "Identity proxy backend is forbidden when strict_neural_features=True.",
+            agent_fix_hint="Use backend='dinov2' (or 'auto') with cached facebook/dinov2-small weights.",
+        )
+
+    effective_backend = "dinov2" if strict_neural_features else backend
+
+    if effective_backend == "dinov2":
+        raw_sim = dino_cosine_sim(
+            img_a,
+            img_b,
+            backend="dinov2",
+            strict_neural_features=strict_neural_features,
+        )
         return float(np.clip(0.5 * (raw_sim + 1.0), 0.0, 1.0))
 
     a, b = _normalize_batch_rgb(img_a, img_b)

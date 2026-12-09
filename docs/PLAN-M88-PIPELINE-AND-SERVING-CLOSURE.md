@@ -50,15 +50,15 @@ flowchart LR
     M88_02 --> M88_07
 ```
 
-| PR 编号 | 波次 | 建议分支名 | 前置依赖 | 预估规模 | 核心文件范围 | 必过门禁 |
-| :---: | :---: | :--- | :---: | :---: | :--- | :--- |
-| **`PR-M88-01`** | W69 | `fix/m88-01-fgpp-recon-passthrough` | `main` | ~420 行 | `stages/recon.py`, `cli/_recon.py`, `recon/pipeline.py`, `recon/multiview.py` | `NEG-M88-01` |
-| **`PR-M88-02`** | W69 | `fix/m88-02-core-stages-wan-vace` | `main` | ~520 行 | `stages/core.py`, `adapters/wan.py`, `adapters/vace.py`, `composite/blend.py` | `NEG-M88-02` |
-| **`PR-M88-03`** | W69 | `fix/m88-03-serving-adapters-deproxy` | `main` | ~560 行 | `dervgen_serving/adapters.py`, `dervgen_serving/neural_models.py`, `dervgen_serving/server.py` | `NEG-M88-03` |
-| **`PR-M88-04`** | W69 | `fix/m88-04-studio-adapters-and-dr-4d` | `main` | ~580 行 | `dervgen_serving/studio_adapters.py`, `synapse/bridge/diffusion_renderer.py`, `dervgen_serving/schemas.py` | `NEG-M88-04` |
-| **`PR-M88-05`** | W70 | `fix/m88-05-subpipelines-real-exec` | `M88-03, 04` | ~540 行 | `couture/synth.py`, `recon/domains/orchestrator.py`, `stages/recon.py`, `cli/_recon.py`, `stages/inspect.py`, `cli/_inspect.py` | `NEG-M88-05` |
-| **`PR-M88-06`** | W70 | `feat/m88-06-v2a-decouple-and-stages` | `M88-03, 04` | ~560 行 | `orchestration/video_to_asset.py` (新), `cli/_video_to_asset.py`, `pipeline/stages/__init__.py`, `pipeline/manifest.py` | `import_dag_guard` + `NEG-M88-06` |
-| **`PR-M88-07`** | W70 | `feat/m88-07-training-rl-real-encoders` | `M88-02` | ~580 行 | `training/feature_store.py`, `stages/training.py`, `cli/_lora.py`, `training/local_dpo.py`, `rl/flow_grpo.py`, `stages/rl.py`, `cli/_rl.py` | `NEG-M88-07` |
+| PR 编号 | 波次 | 建议分支名 | 前置依赖 | 预估规模 | 核心文件范围 | 必过门禁 | 落地状态 |
+| :---: | :---: | :--- | :---: | :---: | :--- | :--- | :---: |
+| **`PR-M88-01`** | W69 | `fix/m88-01-fgpp-recon-passthrough` | `main` | ~420 行 | `stages/recon.py`, `cli/_recon.py`, `recon/pipeline.py`, `recon/multiview.py` | `NEG-M88-01` | ✅ `#425` |
+| **`PR-M88-02`** | W69 | `fix/m88-02-core-stages-wan-vace` | `main` | ~520 行 | `stages/core.py`, `adapters/wan.py`, `adapters/vace.py`, `stages/_core_io.py` | `NEG-M88-02` | ✅ `#422` |
+| **`PR-M88-03`** | W69 | `fix/m88-03-serving-adapters-deproxy` | `main` | ~560 行 | `dervgen_serving/adapters.py`, `dervgen_serving/neural_models.py`, `dervgen_serving/server.py` | `NEG-M88-03` | ✅ `#421` |
+| **`PR-M88-04`** | W69 | `fix/m88-04-studio-adapters-and-dr-4d` | `main` | ~580 行 | `dervgen_serving/studio_adapters.py`, `synapse/bridge/diffusion_renderer.py`, `dervgen_serving/schemas.py` | `NEG-M88-04` | ✅ `#424` |
+| **`PR-M88-05`** | W70 | `fix/m88-05-subpipelines-real-exec` | `M88-03, 04` | ~540 行 | `couture/synth.py`, `recon/domains/orchestrator.py`, `stages/recon.py`, `cli/_recon.py`, `stages/inspect.py`, `cli/_inspect.py`, `inspect/auto_fix.py` | `NEG-M88-05` | ✅ `#431` |
+| **`PR-M88-06`** | W70 | `feat/m88-06-v2a-decouple-and-stages` | `M88-03, 04` | ~560 行 | `pipeline/video_to_asset.py`, `cli/_video_to_asset.py`, `pipeline/stages/workflow.py`, `pipeline/stages/__init__.py`, `pipeline/manifest.py` | `import_dag_guard` + `NEG-M88-06` | ✅ `#428` |
+| **`PR-M88-07`** | W70 | `feat/m88-07-training-rl-real-encoders` | `M88-02` | ~580 行 | `training/feature_store.py`, `training/_license_guard.py`, `stages/training.py`, `cli/_lora.py`, `training/local_dpo.py`, `rl/flow_grpo.py`, `stages/rl.py`, `cli/_rl.py` | `NEG-M88-07` | ✅ `#432` |
 
 ---
 

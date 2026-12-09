@@ -31,9 +31,9 @@ sources:
 | 文档 | 类型 | 覆盖里程碑 / 波次 | 原子 PR 数 | CPU/GPU 分工 |
 | :--- | :---: | :--- | :---: | :--- |
 | **[REVIEW-PR414](REVIEW-PR414-PIPELINE-EVAL-DATASET-CLOSURE.md)** | `Review` | PR #414 实证评审、`13` 项缺陷、`ADR-M88-01..08` 与 `12 → 24 PR` 映射 | — | 评审依据 |
-| **[PLAN-M88](PLAN-M88-PIPELINE-AND-SERVING-CLOSURE.md)** | `Implementation` | **`M88`**（Waves `W69–W70`）：FGPP 透传、Core 阶段与 `VaceAdapter`、`dervgen_serving` 36 适配器去替身、4D `DiffusionRenderer`、子管线真推理、`video-to-asset` 下沉破环与 LoRA/RL 真核 | **7 PRs**<br>(`PR-M88-01..07`) | **7/7 `ubuntu24` CPU 闭环** |
-| **[PLAN-M89](PLAN-M89-DATASETS-ASSETS-AND-LICENSE-CLOSURE.md)** | `Implementation` | **`M89`**（Waves `W71–W72`）：全仓许可错标止血与 `decontam_simhash.lock.json`、FGPP Track B Beauty GT 与 `97f` 修复、`AssetRegistry` 10 外部资产、`ReconBench` 轨道视频、`Domain`/`FaceTexBench`/`MotionBench` 与 `<=15 MiB` Tier-Git 夹具 | **6 PRs**<br>(`PR-M89-01..06`) | 代码 `ubuntu24` 闭环<br>重数据走 Mirror / Drive |
-| **[PLAN-M90](PLAN-M90-EVAL-METRICS-AND-BASELINES-CLOSURE.md)** | `Implementation` | **`M90`**（Waves `W73–W74`）：14/16/22 指标 SSOT 与 `100×` 量纲桥、修 `spatial_memory` 崩溃、真 `.exr` 读取、防“跳项假绿”、三大基准去自测、`OmniMorph` 接 PR #413 MCP、`Couture-Bench`、`justfile` 9 套件与 6 大真卡基线 | **6 PRs**<br>(`PR-M90-01..06`) | 5 张 `ubuntu24` CPU 闭环<br>1 张 (`PR-M90-06`) Colab GPU |
+| **[PLAN-M88](PLAN-M88-PIPELINE-AND-SERVING-CLOSURE.md)** | `Implementation` | **`M88`**（Waves `W69–W70`）：FGPP 透传、Core 阶段与 `VaceAdapter`、`dervgen_serving` 36 适配器去替身、4D `DiffusionRenderer`、子管线真推理、`video-to-asset` 下沉破环与 LoRA/RL 真核 | **7/7 ✅ 已合入**<br>(`#421, #422, #424, #425, #428, #431, #432`) | **7/7 `ubuntu24` CPU 闭环** |
+| **[PLAN-M89](PLAN-M89-DATASETS-ASSETS-AND-LICENSE-CLOSURE.md)** | `Implementation` | **`M89`**（Waves `W71–W72`）：全仓许可错标止血与 `decontam_simhash.lock.json`、FGPP Track B Beauty GT 与 `97f` 修复、`AssetRegistry` 10 外部资产、`ReconBench` 轨道视频、`Domain`/`FaceTexBench`/`MotionBench` 与 `<=15 MiB` Tier-Git 夹具 | **1/6 🚧 进行中**<br>(`PR-M89-01` ✅ `#420`) | 代码 `ubuntu24` 闭环<br>重数据走 Mirror / Drive |
+| **[PLAN-M90](PLAN-M90-EVAL-METRICS-AND-BASELINES-CLOSURE.md)** | `Implementation` | **`M90`**（Waves `W73–W74`）：14/16/22 指标 SSOT 与 `100×` 量纲桥、修 `spatial_memory` 崩溃、真 `.exr` 读取、防“跳项假绿”、三大基准去自测、`OmniMorph` 接 PR #413 MCP、`Couture-Bench`、`justfile` 9 套件与 6 大真卡基线 | **2/6 🚧 进行中**<br>(`PR-M90-01` ✅ `#430`, `PR-M90-02` ✅) | 5 张 `ubuntu24` CPU 闭环<br>1 张 (`PR-M90-06`) Colab GPU |
 | **[PLAN-M91](PLAN-M91-VERIFICATION-PARITY-AND-SEAL.md)** | `Implementation` | **`M91`**（Waves `W75–W76`）：`run_cpu_verification.py` E1–E7 真跑、`colab_runner.py` 彻底去 Mock（含 E5/E6/E7）、离线 vs HTTP Serving 实卡 Parity + CUDA VRAM LRU 压测、全域商用防火墙终审与 `M88–M91` 封板 | **5 PRs**<br>(`PR-M91-01..05`) | 2 张 `ubuntu24` CPU 闭环<br>3 张含 Colab GPU 实卡窗口 |
 
 ---
@@ -95,7 +95,7 @@ flowchart TD
 
 ## 5. 总验收完成定义（Overall DoD）
 
-- [ ] **M88 全流程零断链**：7 张原子 PR 全绿合入；FGPP → 视频生成/编辑 → 手术刀合成 → Video-to-3D → 重拓扑/质检/精修 → LoRA/RL 飞轮与 31 个 `JobBundleWorker` Stage 在真实契约下零静默丢弃、零假 `live_inference`、零 `cli ↔ pipeline` 环路。
+- [x] **M88 全流程零断链（7/7 ✅ `#421, #422, #424, #425, #428, #431, #432`）**：7 张原子 PR 全绿合入；FGPP → 视频生成/编辑 → 手术刀合成 → Video-to-3D → 重拓扑/质检/精修 → LoRA/RL 飞轮与 31 个 `JobBundleWorker` Stage 在真实契约下零静默丢弃、零假 `live_inference`、零 `cli ↔ pipeline` 环路。
 - [ ] **M89 数据集齐备且合规零污点**：6 张原子 PR 全绿合入；`motion_bench` 7 条非商用许可与公网 Mixamo 违规彻底清零，`decontam_simhash.lock.json` 落地，三级存储（`Tier-Git <= 15 MiB` / `Tier-Mirror` / `Tier-Drive`）所有拉取脚本均通过 `--verify` 校验。
 - [ ] **M90 评估体系无假绿且 6 榜真卡锚定**：6 张原子 PR 全绿合入；小写 [justfile](../justfile) 一键覆盖全部 9 大评测套件，`NEG-M90-01..06` 全绿，6 份行业排行榜均含真实非 Mock GPU 实测锚点。
 - [ ] **M91 双端真跑与 Parity 封板**：5 张原子 PR 全绿合入；`ubuntu24` 与 Colab GPU E1–E7 全真跑通（`mock_fallbacks_used == []`），Serving 离线-vs-HTTP Parity 与 CUDA VRAM LRU 压测达标，全仓静态门禁与文档链接 0 错误收口。

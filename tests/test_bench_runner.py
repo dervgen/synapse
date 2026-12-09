@@ -394,12 +394,19 @@ class TestEvaluateBundle:
         assert isinstance(loaded, dict)
 
     def test_evaluate_metrics_valid(self, tmp_path: Path) -> None:
-        """Verify output metrics are valid floats."""
+        """Verify output metrics are valid floats and strict coverage metadata is populated."""
         bundle = self._create_bundle(tmp_path)
         result = evaluate_bundle(bundle, profile="track_b_video")
 
         assert len(result) > 0
+        assert isinstance(result["passed"], bool)
+        assert result["passed"] is False  # minimal bundle omits required profile metrics
+        assert isinstance(result["missing_required_metrics"], list)
+        assert len(result["missing_required_metrics"]) > 0
+        assert 0.0 <= float(result["coverage_ratio"]) < 1.0
         for key, val in result.items():
+            if key in ("missing_required_metrics", "passed"):
+                continue
             assert isinstance(val, float), f"Metric {key} is not float: {type(val)}"
             assert not np.isnan(val), f"Metric {key} is NaN"
 

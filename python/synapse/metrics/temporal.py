@@ -32,16 +32,20 @@ __all__ = [
 
 @dataclass(frozen=True)
 class FVDResult:
-    """Result container for FVD computation with proxy metadata.
+    """Result container for FVD computation with backbone & proxy metadata.
 
     Attributes:
         value: The scalar FVD score (lower is better).
-        is_proxy_metric: ``True`` if statistical proxy features were used
-            instead of a pretrained neural feature extractor.
+        is_proxy_metric: ``True`` if 9-D statistical proxy features were used
+            instead of pretrained neural video features.
+        feature_backbone: Exact video feature backbone used to compute the
+            embeddings — ``"r3d_18"`` (``torchvision.models.video.r3d_18``,
+            NOT I3D), ``"statistical_proxy"``, or ``"custom"``.
     """
 
     value: float
     is_proxy_metric: bool = False
+    feature_backbone: str = "r3d_18"
 
 
 # ---------------------------------------------------------------------------
@@ -353,29 +357,59 @@ def compute_fvd_from_videos(
     *,
     require_pretrained: bool = False,
     allow_statistical_proxy: bool = True,
+    strict_neural_features: bool = False,
 ) -> FVDResult:
     """Compute Fréchet Video Distance (FVD) directly from video sequences.
+
+    Uses pretrained ``torchvision.models.video.r3d_18`` (ResNet-3D 18, NOT I3D)
+    penultimate-layer 512-D embeddings when available, unless a custom
+    *feature_extractor* is supplied.
 
     Args:
         real_videos: Reference video batch as array ``[N, T, H, W, 3]`` or list of ``[T, H, W, 3]``.
         gen_videos: Generated video batch as array ``[M, T, H, W, 3]`` or list of ``[T, H, W, 3]``.
         feature_extractor: Optional callable taking a video sequence and returning ``[N, D]``
-            feature embeddings. If None, attempts to use pretrained torchvision R3D-18.
-        require_pretrained: If ``True`` and no pretrained model is available (torch/torchvision
-            not installed), raise ``BackendUnavailableError`` instead of falling back.
+            feature embeddings. If None, attempts to use pretrained
+            ``torchvision.models.video.r3d_18`` (NOT I3D).
+        require_pretrained: If ``True`` and no pretrained R3D-18 model is available
+            (torch/torchvision not installed or weights unavailable), raise
+            ``BackendUnavailableError`` (exit code 30) instead of falling back.
         allow_statistical_proxy: If ``True`` (default) and no neural extractor is available,
-            use statistical proxy features. If ``False`` and neural extraction is unavailable,
-            raise ``BackendUnavailableError``.
+            use 9-D statistical proxy features (flagged ``is_proxy_metric=True``).
+            If ``False`` and neural extraction is unavailable, raise
+            ``BackendUnavailableError``.
+        strict_neural_features: If ``True``, enforces ``require_pretrained=True``
+            and ``allow_statistical_proxy=False``, rejecting statistical proxy
+            extractors with ``BackendUnavailableError`` (exit code 30).
 
     Returns:
-        An :class:`FVDResult` containing the scalar FVD score and proxy metadata.
+        An :class:`FVDResult` containing the scalar FVD score, ``is_proxy_metric``
+        flag, and ``feature_backbone`` identifier (``"r3d_18"``,
+        ``"statistical_proxy"``, or ``"custom"``).
 
     Raises:
-        BackendUnavailableError: If ``require_pretrained=True`` or
-            ``allow_statistical_proxy=False`` and PyTorch/torchvision is not installed.
-        ContractValidationError: If input video batches have fewer than 2 videos for covariance estimation.
+        BackendUnavailableError: If ``strict_neural_features=True``,
+            ``require_pretrained=True``, or ``allow_statistical_proxy=False``
+            and pretrained torchvision R3D-18 is unavailable.
+        ContractValidationError: If input video batches have fewer than 2 videos
+            for covariance estimation.
     """
+    if strict_neural_features:
+        require_pretrained = True
+        allow_statistical_proxy = False
+        if feature_extractor is _statistical_proxy_extractor:
+            from synapse.errors import BackendUnavailableError
+
+            raise BackendUnavailableError(
+                "Statistical proxy extractor is forbidden when strict_neural_features=True.",
+                agent_fix_hint="Install torch + torchvision for pretrained R3D-18 video features.",
+            )
+
     is_proxy = False
+    feature_backbone = "custom" if feature_extractor is not None else "r3d_18"
+    if feature_extractor is _statistical_proxy_extractor:
+        is_proxy = True
+        feature_backbone = "statistical_proxy"
 
     if feature_extractor is None:
         try:
@@ -383,19 +417,22 @@ def compute_fvd_from_videos(
 
             feature_extractor = _build_r3d18_extractor()
             if feature_extractor is None:
-                raise BackendUnavailableError("No neural feature extractor available.")
+                raise BackendUnavailableError("No pretrained R3D-18 feature extractor available.")
+            feature_backbone = "r3d_18"
         except (ImportError, BackendUnavailableError):
             if require_pretrained or not allow_statistical_proxy:
                 from synapse.errors import BackendUnavailableError
 
                 raise BackendUnavailableError(
-                    "PyTorch and torchvision are required for neural FVD video feature extraction. "
-                    "Install synapse[gpu] or provide a custom feature_extractor callable.",
+                    "PyTorch and torchvision pretrained R3D-18 are required for neural FVD video "
+                    "feature extraction. Install synapse[gpu] or provide a custom "
+                    "feature_extractor callable.",
                     agent_fix_hint="pip install torch torchvision or pass a feature_extractor callable",
                 ) from None
 
-            # Fall back to statistical proxy
+            # Fall back to 9-D statistical proxy
             is_proxy = True
+            feature_backbone = "statistical_proxy"
             feature_extractor = _statistical_proxy_extractor
 
     feats_real = np.asarray(feature_extractor(real_videos), dtype=np.float64)
@@ -416,7 +453,11 @@ def compute_fvd_from_videos(
         )
 
     fvd_value = fvd_feature_distance(feats_real, feats_gen)
-    return FVDResult(value=fvd_value, is_proxy_metric=is_proxy)
+    return FVDResult(
+        value=fvd_value,
+        is_proxy_metric=is_proxy,
+        feature_backbone=feature_backbone,
+    )
 
 
 def _build_r3d18_extractor(
@@ -434,7 +475,7 @@ def _build_r3d18_extractor(
     from synapse.errors import BackendUnavailableError
 
     try:
-        import torch
+        import torch  # type: ignore[import-not-found,unused-ignore]
     except ImportError as exc:
         raise BackendUnavailableError(
             f"PyTorch is required for R3D-18 feature extraction: {exc}",

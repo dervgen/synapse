@@ -91,6 +91,8 @@ class ScenarioRunReport:
     seed: int = 42
     error: str | None = None
     external_dataset_meta: dict[str, Any] = field(default_factory=dict)
+    condition_hooks: dict[str, dict[str, Any]] = field(default_factory=dict)
+    required_keys: list[str] = field(default_factory=list)
 
     def to_dict(self) -> dict[str, Any]:
         """Serialise the report to a JSON-friendly dict."""
@@ -112,6 +114,10 @@ class ScenarioRunReport:
         }
         if self.external_dataset_meta:
             d["external_dataset_meta"] = dict(self.external_dataset_meta)
+        if self.condition_hooks:
+            d["condition_hooks"] = {k: dict(v) for k, v in self.condition_hooks.items()}
+        if self.required_keys:
+            d["required_keys"] = list(self.required_keys)
         if self.gate_verdict is not None:
             d["gate_verdict"] = {
                 "passed": self.gate_verdict.passed,
@@ -160,6 +166,11 @@ class BenchPipelineRunner:
         log_histograms: bool = False,
         media_max_dim: int = 512,
         max_keyframe_images: int = 2,
+        strict_neural_features: bool = False,
+        vace_adapter: Any | None = None,
+        sam2_backend: Any | None = None,
+        inverse_backend: Any | None = None,
+        route_vace: bool = False,
     ) -> None:
         self._adapter = adapter
         self._gate_profile = gate_profile
@@ -168,6 +179,11 @@ class BenchPipelineRunner:
         self._log_histograms = bool(log_histograms)
         self._media_max_dim = max(1, int(media_max_dim))
         self._max_keyframe_images = max(1, int(max_keyframe_images))
+        self._strict_neural_features = bool(strict_neural_features)
+        self._vace_adapter = vace_adapter
+        self._sam2_backend = sam2_backend
+        self._inverse_backend = inverse_backend
+        self._route_vace = bool(route_vace)
 
     # ── single scenario ──────────────────────────────────────────────
 
@@ -395,11 +411,71 @@ class BenchPipelineRunner:
         )
         report.timings["fgpp_load_ms"] = _elapsed_ms(t0)
 
-        # --- Phase 3: Prepare & Generate via adapter -------------------
+        # --- Phase 3: Wire scenario conditions & Generate via adapter --
         t0 = time.perf_counter()
         config_extra: dict[str, Any] = dict(scenario.conditions)
         if scenario.expected is not None:
             config_extra["expected"] = scenario.expected.to_dict()
+
+        active_adapter = self._adapter
+        conditions = scenario.conditions or {}
+
+        # Condition Hook 1: vace_mode (r2v / v2v / mv2v)
+        vace_mode_raw = conditions.get("vace_mode")
+        if vace_mode_raw is not None:
+            from synapse.adapters.vace import (
+                ConditionMode,
+                MockVaceBackend,
+                VaceAdapter,
+                VaceTaskMode,
+            )
+            from synapse.errors import ContractValidationError
+
+            try:
+                vace_task_mode = VaceTaskMode(str(vace_mode_raw).strip().lower())
+            except ValueError as exc:
+                raise ContractValidationError(
+                    f"Unknown scenario vace_mode: {vace_mode_raw!r}",
+                    agent_fix_hint="Use one of: 'r2v', 'v2v', 'mv2v'.",
+                ) from exc
+
+            cond_mode_raw = str(conditions.get("condition_mode", "vcu_unified")).strip().lower()
+            try:
+                vace_cond_mode = ConditionMode(cond_mode_raw)
+            except ValueError as exc:
+                raise ContractValidationError(
+                    f"Unknown scenario condition_mode: {cond_mode_raw!r}",
+                    agent_fix_hint="Use one of: 'vcu_unified', 'fgpp_7ch'.",
+                ) from exc
+
+            config_extra["vace_mode"] = vace_task_mode.value
+            config_extra["task_mode"] = vace_task_mode.value
+            config_extra["condition_mode"] = vace_cond_mode.value
+
+            if self._vace_adapter is not None:
+                active_adapter = self._vace_adapter
+            elif self._route_vace and not isinstance(self._adapter, VaceAdapter):
+                active_adapter = VaceAdapter(
+                    backend=MockVaceBackend(),
+                    task_mode=vace_task_mode,
+                    condition_mode=vace_cond_mode,
+                )
+
+            report.condition_hooks["vace_mode"] = {
+                "active": True,
+                "vace_mode": vace_task_mode.value,
+                "condition_mode": vace_cond_mode.value,
+                "routed_adapter": active_adapter.adapter_id,
+                "adapter_is_vace": isinstance(active_adapter, VaceAdapter),
+            }
+
+        # Condition Hook 2 (pre-gen): spatial_memory
+        spatial_mem_requested = bool(
+            conditions.get("spatial_memory") or conditions.get("enable_spatial_memory")
+        )
+        if spatial_mem_requested:
+            config_extra["spatial_memory"] = True
+            config_extra["enable_spatial_memory"] = True
 
         config = VideoGenerationConfig(
             seed=seed,
@@ -407,13 +483,13 @@ class BenchPipelineRunner:
             height=height,
             num_frames=actual_num_frames,
             fps=scenario.camera_params.get("fps", 24.0),
-            guidance_scale=float(scenario.conditions.get("guidance_scale", 7.5)),
-            num_inference_steps=int(scenario.conditions.get("num_inference_steps", 50)),
+            guidance_scale=float(conditions.get("guidance_scale", 7.5)),
+            num_inference_steps=int(conditions.get("num_inference_steps", 50)),
             extra=config_extra,
         )
 
-        payload = self._adapter.prepare_conditions(fgpp_sequence, config)
-        video_result = self._adapter.generate(payload, config)
+        payload = active_adapter.prepare_conditions(fgpp_sequence, config)
+        video_result = active_adapter.generate(payload, config)
         report.timings["generate_ms"] = _elapsed_ms(t0)
 
         report.num_frames = video_result.frames_srgb_u8.shape[0]
@@ -423,9 +499,173 @@ class BenchPipelineRunner:
                 video_result.frames_srgb_u8.shape[1],
             )
 
-        # --- Phase 4: Compute metrics ----------------------------------
+        # --- Phase 4: Compute metrics & execute post-gen condition hooks
         t0 = time.perf_counter()
-        metrics = _compute_metrics(fgpp_frames, video_result, mesh=mesh, tier=scenario.tier)
+        metrics = _compute_metrics(
+            fgpp_frames,
+            video_result,
+            mesh=mesh,
+            tier=scenario.tier,
+            strict_neural_features=self._strict_neural_features,
+        )
+
+        # Post-gen Condition Hook 2: spatial_memory consistency verification
+        if spatial_mem_requested:
+            frames_f = video_result.frames_srgb_u8.astype(np.float32) / 255.0
+            endpoint_l1 = (
+                float(np.mean(np.abs(frames_f[-1] - frames_f[0])))
+                if frames_f.shape[0] >= 2
+                else 0.0
+            )
+            target_frames = int(scenario.camera_params.get("num_frames", actual_num_frames))
+            res_meta = video_result.metadata if isinstance(video_result.metadata, dict) else {}
+            report.condition_hooks["spatial_memory"] = {
+                "active": True,
+                "requested": True,
+                "num_frames_evaluated": int(report.num_frames),
+                "target_num_frames": target_frames,
+                "full_horizon_201f": bool(report.num_frames >= 201),
+                "endpoint_mean_l1_drift": endpoint_l1,
+                "adapter_metadata_windows": res_meta.get("num_windows"),
+                "consistency_checked": True,
+            }
+
+        # Post-gen Condition Hook 3: sam2_vos foreground mask & cut re-anchoring
+        if conditions.get("sam2_vos"):
+            from synapse.bridge.sam2_transport import FoundarySAM2Backend, MockSAM2Backend
+
+            sam2_backend = self._sam2_backend
+            if sam2_backend is None:
+                foundary_url = conditions.get("foundary_url")
+                if foundary_url:
+                    sam2_backend = FoundarySAM2Backend(foundary_url=str(foundary_url))
+                else:
+                    sam2_backend = MockSAM2Backend()
+
+            sam2_res = sam2_backend.segment_video(video_result.frames_srgb_u8)
+            frame_results = getattr(sam2_res, "frames", [])
+            nonzero_frames = 0
+            fg_ratios: list[float] = []
+            for f_res in frame_results:
+                insts = getattr(f_res, "instances", [])
+                frame_fg = False
+                best_ratio = 0.0
+                for inst in insts:
+                    m = np.asarray(inst.mask, dtype=bool)
+                    ratio = float(np.mean(m)) if m.size > 0 else 0.0
+                    if ratio > 0.0:
+                        frame_fg = True
+                        best_ratio = max(best_ratio, ratio)
+                if frame_fg:
+                    nonzero_frames += 1
+                fg_ratios.append(best_ratio)
+
+            scene_cuts = [int(c) for c in (conditions.get("scene_cuts") or [])]
+            active_cuts = [c for c in scene_cuts if 0 <= c < len(frame_results)]
+            cut_reanchor_ok = all(
+                any(
+                    np.any(np.asarray(inst.mask, dtype=bool)) for inst in frame_results[c].instances
+                )
+                for c in active_cuts
+            )
+            report.condition_hooks["sam2_vos"] = {
+                "active": True,
+                "backend": type(sam2_backend).__name__,
+                "cryptomatte_available": bool(conditions.get("cryptomatte_available", True)),
+                "flf2v_cut_anchor": bool(conditions.get("flf2v_cut_anchor", False)),
+                "num_frames_tracked": len(frame_results),
+                "nonzero_mask_frames": nonzero_frames,
+                "all_frames_nonempty": bool(
+                    len(frame_results) > 0 and nonzero_frames == len(frame_results)
+                ),
+                "mean_fg_ratio": float(np.mean(fg_ratios)) if fg_ratios else 0.0,
+                "scene_cuts": scene_cuts,
+                "active_scene_cuts": active_cuts,
+                "cut_reanchor_verified": cut_reanchor_ok,
+            }
+
+        # Post-gen Condition Hook 4: inverse_backend (diffusion_renderer / dual_track)
+        inv_mode_raw = conditions.get("inverse_backend")
+        if inv_mode_raw is not None:
+            from synapse.bridge.diffusion_renderer import (
+                FoundaryDiffusionRendererBackend,
+                MockDiffusionRendererBackend,
+            )
+            from synapse.errors import ContractValidationError
+            from synapse.metrics.roundtrip import albedo_delta_e00
+
+            inv_mode = str(inv_mode_raw).strip().lower()
+            if inv_mode not in ("diffusion_renderer", "dual_track", "classical"):
+                raise ContractValidationError(
+                    f"Unknown scenario inverse_backend: {inv_mode_raw!r}",
+                    agent_fix_hint="Use one of: 'diffusion_renderer', 'dual_track', 'classical'.",
+                )
+
+            inv_backend = self._inverse_backend
+            if inv_backend is None:
+                foundary_url = conditions.get("foundary_url")
+                if foundary_url:
+                    inv_backend = FoundaryDiffusionRendererBackend(foundary_url=str(foundary_url))
+                else:
+                    inv_backend = MockDiffusionRendererBackend()
+
+            gbuffer = inv_backend.inverse_render(video_result.frames_srgb_u8)
+            inv_albedo = np.asarray(gbuffer.albedo, dtype=np.float32)
+            inv_alb_errors: list[float] = []
+            n_alb_check = min(len(fgpp_frames), int(inv_albedo.shape[0]))
+            for fi in range(n_alb_check):
+                gt_bc = getattr(fgpp_frames[fi], "base_color", None)
+                if gt_bc is None:
+                    continue
+                gt_bc_arr = np.asarray(gt_bc, dtype=np.float32)
+                if inv_albedo[fi].shape == gt_bc_arr.shape:
+                    cid_i = fgpp_frames[fi].cryptomatte_id
+                    fg_m: np.ndarray | None = (
+                        np.asarray(cid_i > 0, dtype=bool)
+                        if cid_i is not None and bool(np.any(cid_i > 0))
+                        else None
+                    )
+                    inv_alb_errors.append(
+                        float(
+                            albedo_delta_e00(
+                                inv_albedo[fi],
+                                gt_bc_arr,
+                                mask=fg_m,
+                                input_space="linear",
+                            )
+                        )
+                    )
+            inv_albedo_de = float(np.mean(inv_alb_errors)) if inv_alb_errors else None
+            if inv_albedo_de is not None and "albedo_delta_e00" not in metrics:
+                metrics["albedo_delta_e00"] = inv_albedo_de
+
+            dual_track_delta: float | None = None
+            if inv_mode == "dual_track" and n_alb_check > 0:
+                # Compare neural inverse albedo against classical linear sRGB estimate
+                classical_albedo = np.clip(
+                    video_result.frames_srgb_u8[:n_alb_check].astype(np.float32) / 255.0,
+                    0.0,
+                    1.0,
+                )
+                dual_deltas = [
+                    float(
+                        albedo_delta_e00(inv_albedo[fi], classical_albedo[fi], input_space="linear")
+                    )
+                    for fi in range(n_alb_check)
+                    if inv_albedo[fi].shape == classical_albedo[fi].shape
+                ]
+                dual_track_delta = float(np.mean(dual_deltas)) if dual_deltas else 0.0
+
+            report.condition_hooks["inverse_backend"] = {
+                "active": True,
+                "requested_backend": inv_mode,
+                "backend_class": type(inv_backend).__name__,
+                "dual_track": inv_mode == "dual_track",
+                "dual_track_agreement_de00": dual_track_delta,
+                "gbuffer_albedo_shape": list(inv_albedo.shape),
+                "albedo_delta_e00": inv_albedo_de,
+            }
+
         report.metrics = metrics
         report.timings["metrics_ms"] = _elapsed_ms(t0)
 
@@ -448,52 +688,58 @@ class BenchPipelineRunner:
             norm_prof = _normalize_profile_name(cast(GateProfileName, self._gate_profile))
             profile_keys = set(_PROFILES[norm_prof].keys())
 
-            # Constrain required_keys to the modality and tier evaluated
+            # Constrain profile-derived required_keys to evaluated modalities,
+            # while NEVER dropping any metric explicitly declared in scenario.expected.
             applicable_keys = {
                 "temporal_warp_error",
                 "flicker_score",
                 "silhouette_iou",
             }
-            if "depth_rmse_m" in metrics:
-                applicable_keys.add("depth_rmse_m")
-            if "normal_angular_error_deg" in metrics:
-                applicable_keys.add("normal_angular_error_deg")
-            if "border_ring_ciede2000" in metrics:
-                applicable_keys.add("border_ring_ciede2000")
-            if "light_dir_error_deg" in metrics:
-                applicable_keys.add("light_dir_error_deg")
-            if "psnr_db" in metrics:
-                applicable_keys.add("psnr_db")
-            if "ssim" in metrics:
-                applicable_keys.add("ssim")
-            if "ciede2000" in metrics:
-                applicable_keys.add("ciede2000")
-            if "lpips" in metrics:
-                applicable_keys.add("lpips")
-            if "watertight_pct" in metrics:
+            for metric_key in (
+                "depth_rmse_m",
+                "scale_invariant_depth_error",
+                "normal_angular_error_deg",
+                "flow_endpoint_error_px",
+                "border_ring_ciede2000",
+                "light_dir_error_deg",
+                "albedo_delta_e00",
+                "psnr_db",
+                "ssim",
+                "ciede2000",
+                "lpips",
+                "dino_cosine_sim",
+                "lpips_vgg",
+                "fvd",
+                "chamfer_mm",
+                "f_score_1mm",
+                "f_score_5mm",
+                "uv_area_distortion_ratio",
+                "volume_breathing_pct",
+            ):
+                if metric_key in metrics:
+                    applicable_keys.add(metric_key)
+            if "watertight_pct" in metrics or "is_watertight" in metrics:
                 applicable_keys.update({"watertight_pct", "non_manifold_edges"})
 
             tier_str = (
                 scenario.tier.value if hasattr(scenario.tier, "value") else str(scenario.tier)
             )
-            if tier_str in ("T1", "T2", "T3") and "foot_sliding_cm" in metrics:
+            if tier_str in ("T1", "T2", "T3") and (
+                "foot_sliding_cm" in metrics or "bone_length_drift_pct" in metrics
+            ):
                 applicable_keys.update({"foot_sliding_cm", "bone_length_drift_pct"})
 
-            # Include any keys explicitly specified in scenario.expected,
-            # resolving aliases so e.g. "style_color_de" also adds
-            # "border_ring_ciede2000" and vice versa.
+            required_set: set[str] = {k for k in profile_keys if k in applicable_keys}
+
+            # Always enforce ALL keys explicitly declared in scenario.expected
+            # (including dino_cosine_sim, lpips_vgg, psnr_db, ssim, chamfer_mm, etc.).
             if scenario.expected:
                 for exp_key in scenario.expected.to_dict():
-                    applicable_keys.add(exp_key)
-                    # Forward alias: alias -> canonical
-                    if exp_key in METRIC_ALIASES:
-                        applicable_keys.add(METRIC_ALIASES[exp_key])
-                    # Reverse alias: canonical -> alias
-                    for alias, canonical in METRIC_ALIASES.items():
-                        if canonical == exp_key:
-                            applicable_keys.add(alias)
+                    canonical = METRIC_ALIASES.get(exp_key, exp_key)
+                    required_set.add(canonical if canonical in profile_keys else exp_key)
 
-            required_keys = [k for k in profile_keys if k in applicable_keys]
+            required_keys = sorted(required_set)
+            report.required_keys = list(required_keys)
             scenario_overrides = scenario.expected.to_dict() if scenario.expected else None
             report.gate_verdict = evaluate_gate(
                 measured=metrics,

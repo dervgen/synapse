@@ -936,16 +936,16 @@ flowchart LR
 
 ---
 
-### 4.21 现行整改计划：全链路工程闭环、合规数据集与评估补齐（`M88–M91` v2.0 · Waves `W69–W76`，24 原子 PR 📋 规划中）
+### 4.21 现行整改计划：全链路工程闭环、合规数据集与评估补齐（`M88–M91` v2.0 · Waves `W69–W76`，24 原子 PR · 🚧 10/24 已落地）
 
 > 基于 [REVIEW-PR414](REVIEW-PR414-PIPELINE-EVAL-DATASET-CLOSURE.md) 对 PR #414 的逐行源码复核与 `8` 项架构改善决议（`ADR-M88-01..08`），总控计划见 [plan-pipeline-eval-and-dataset-closure.md](plan-pipeline-eval-and-dataset-closure.md)，下分 4 份可执行子计划：
 
 | 里程碑 | 波次 | 拆解子计划与核心整改范围 | 原子 PR 数 | 状态 |
 | :--- | :---: | :--- | :---: | :---: |
-| **`M88`** | `W69–W70` | [PLAN-M88](PLAN-M88-PIPELINE-AND-SERVING-CLOSURE.md)：修复 `import_fgpp` 目录加载并透传 `depths/normals/masks/cameras`；接通 `core` 阶段、`wan.py` 重锚点与 `VaceAdapter` 实卡后端；全量清理 `dervgen_serving` 36 适配器替身/死代码并打通 `FoundaryDiffusionRenderer` 4D 契约；`couture`/`domain`/`inspect` 真执行、`video-to-asset` 下沉破环 + 3 新 Stage（`28→31`）；Wan VAE/T5 + `local_dpo` VACE + `flow_grpo` 5D Oracle + 训练许可守卫 | **7 PRs**<br>(`PR-M88-01..07`) | 📋 规划中 |
-| **`M89`** | `W71–W72` | [PLAN-M89](PLAN-M89-DATASETS-ASSETS-AND-LICENSE-CLOSURE.md)：P0 止血 `motion_bench` 7 条非商用许可错标、公网 Mixamo 违规与 SHA-256 冲突并签发 `decontam_simhash.lock.json`；修 FGPP Track B Beauty GT 与 `97f` 错位及 `DatasetConfig` `4k+1`；修 `AssetRegistry` 接线并落地 10 外部资产；补 `ReconBench` 60f 轨道视频、`Domain` 4 域、`FaceTexBench` 真 `simhash64`/Track B 分层与 `<=15 MiB` Tier-Git 夹具 | **6 PRs**<br>(`PR-M89-01..06`) | 📋 规划中 |
-| **`M90`** | `W73–W74` | [PLAN-M90](PLAN-M90-EVAL-METRICS-AND-BASELINES-CLOSURE.md)：统一 14/16/22 指标与 `100×` 量纲、修 `spatial_memory` 崩溃与真 `.exr` 读取；消除 `evaluate_bundle`/`compare` 跳项假绿并接真 VGG/DINOv2/R3D-18；`E2E`/`FaceTex Track B`/`Domain` 去自测；`OmniMorph` 接 PR #413 Live MCP；新建 `Couture-Bench` 与小写 [justfile](../justfile) 9 大套件；双区 `leaderboard` 兼容 `test_m51` 并固化 6 大 GPU 真榜 | **6 PRs**<br>(`PR-M90-01..06`) | 📋 规划中 |
-| **`M91`** | `W75–W76` | [PLAN-M91](PLAN-M91-VERIFICATION-PARITY-AND-SEAL.md)：升级 `run_cpu_verification.py` 与 `colab_runner.py` 实现 E1–E7 全真跑（补 E5/E6、清 E4/E7 假 DiT 与静默 `"PASS"`）；建立离线-vs-HTTP Serving 实卡 Parity 与 CUDA VRAM LRU 压测；完成全域商用防火墙终审并刷新双端验收报告与文档技能收口 | **5 PRs**<br>(`PR-M91-01..05`) | 📋 规划中 |
+| **`M88`** | `W69–W70` | [PLAN-M88](PLAN-M88-PIPELINE-AND-SERVING-CLOSURE.md)：修复 `import_fgpp` 目录加载并透传 `depths/normals/masks/cameras`；接通 `core` 阶段、`wan.py` 重锚点与 `VaceAdapter` 实卡后端；全量清理 `dervgen_serving` 36 适配器替身/死代码并打通 `FoundaryDiffusionRenderer` 4D 契约；`couture`/`domain`/`inspect` 真执行、`video-to-asset` 下沉破环 + 3 新 Stage（`28→31`）；Wan VAE/T5 + `local_dpo` VACE + `flow_grpo` 5D Oracle + 训练许可守卫 | **7/7 PRs**<br>(`#421, #422, #424, #425, #428, #431, #432`) | ✅ 已合入 |
+| **`M89`** | `W71–W72` | [PLAN-M89](PLAN-M89-DATASETS-ASSETS-AND-LICENSE-CLOSURE.md)：P0 止血 `motion_bench` 7 条非商用许可错标、公网 Mixamo 违规与 SHA-256 冲突并签发 `decontam_simhash.lock.json`；修 FGPP Track B Beauty GT 与 `97f` 错位及 `DatasetConfig` `4k+1`；修 `AssetRegistry` 接线并落地 10 外部资产；补 `ReconBench` 60f 轨道视频、`Domain` 4 域、`FaceTexBench` 真 `simhash64`/Track B 分层与 `<=15 MiB` Tier-Git 夹具 | **1/6 PRs**<br>(`PR-M89-01` ✅ `#420`) | 🚧 进行中 |
+| **`M90`** | `W73–W74` | [PLAN-M90](PLAN-M90-EVAL-METRICS-AND-BASELINES-CLOSURE.md)：统一 14/16/22 指标与 `100×` 量纲、修 `spatial_memory` 崩溃与真 `.exr` 读取；消除 `evaluate_bundle`/`compare` 跳项假绿并接真 VGG/DINOv2/R3D-18；`E2E`/`FaceTex Track B`/`Domain` 去自测；`OmniMorph` 接 PR #413 Live MCP；新建 `Couture-Bench` 与小写 [justfile](../justfile) 9 大套件；双区 `leaderboard` 兼容 `test_m51` 并固化 6 大 GPU 真榜 | **2/6 PRs**<br>(`PR-M90-01` ✅ `#430`, `PR-M90-02` ✅) | 🚧 进行中 |
+| **`M91`** | `W75–W76` | [PLAN-M91](PLAN-M91-VERIFICATION-PARITY-AND-SEAL.md)：升级 `run_cpu_verification.py` 与 `colab_runner.py` 实现 E1–E7 全真跑（补 E5/E6、清 E4/E7 假 DiT 与静默 `"PASS"`）；建立离线-vs-HTTP Serving 实卡 Parity 与 CUDA VRAM LRU 压测；完成全域商用防火墙终审并刷新双端验收报告与文档技能收口 | **0/5 PRs**<br>(`PR-M91-01..05`) | 📋 规划中 |
 
 ---
 
