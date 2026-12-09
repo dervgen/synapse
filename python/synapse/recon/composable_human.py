@@ -51,6 +51,9 @@ from synapse.recon._human_glb_io import (
     export_composable_human_glb as export_composable_human_glb,
 )
 from synapse.recon._human_glb_io import (
+    export_gnm_head_glb as export_gnm_head_glb,
+)
+from synapse.recon._human_glb_io import (
     export_recon_dir_or_file_to_glb as export_recon_dir_or_file_to_glb,
 )
 from synapse.recon._human_glb_io import (
@@ -61,6 +64,9 @@ from synapse.recon._human_materials import (
 )
 from synapse.recon._human_materials import (
     _compute_toksvig_and_wrinkle_from_normals as _compute_toksvig_and_wrinkle_from_normals,
+)
+from synapse.recon._human_materials import (
+    build_gnm_udim_material_descriptors as build_gnm_udim_material_descriptors,
 )
 from synapse.recon._human_materials import (
     build_material_descriptor_for_slot as build_material_descriptor_for_slot,

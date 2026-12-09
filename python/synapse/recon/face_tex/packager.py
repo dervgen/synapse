@@ -12,7 +12,12 @@ from typing import Any
 import numpy as np
 
 from synapse.errors import AssetNotFoundError, QualityGateError
-from synapse.recon._human_glb_io import _write_png_stdlib
+from synapse.recon._human_glb_io import (
+    _write_png_stdlib,
+)
+from synapse.recon._human_glb_io import (
+    export_gnm_head_glb as export_gnm_head_glb,
+)
 from synapse.recon.face_tex.schemas import (
     NORMAL_UNIT_TOLERANCE,
     CanonicalUVSpace,
