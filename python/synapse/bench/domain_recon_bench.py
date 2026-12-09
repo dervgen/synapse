@@ -592,7 +592,15 @@ def load_staged_domain_context(
     ctx.provenance["staged_asset_path"] = str(gt_path)
     ctx.provenance["procedural_smoke"] = False
     gt_data: dict[str, Any] = {}
-
+    if spec.domain in ("apparel", "footwear", "jewelry"):
+        if ctx.albedo_rgb is None:
+            ctx.albedo_rgb = (
+                ctx.views_rgba[0][..., :3].astype(np.float32) / 255.0
+                if ctx.views_rgba
+                else np.full((32, 32, 3), 0.42, dtype=np.float32)
+            )
+        if ctx.roughness_map is None:
+            ctx.roughness_map = np.tile(np.linspace(0.20, 0.65, 32, dtype=np.float32), (32, 1))
     if spec.domain == "hair_groom":
         abc_meta: dict[str, Any] = {}
         abc_path = gt_path.with_suffix(".abc_meta.json")
@@ -624,13 +632,10 @@ def load_staged_domain_context(
                 strands_arr[:, 0, 1] += 0.008
                 strands_arr[:, 2:5, :] *= 0.85
             n_s = int(strands_arr.shape[0])
-            root_uvs = np.stack(
-                [np.linspace(0.0, 1.0, n_s, dtype=np.float64), np.full(n_s, 0.5, dtype=np.float64)],
-                axis=1,
+            root_uvs = np.column_stack(
+                [np.linspace(0.0, 1.0, n_s, dtype=np.float64), np.full(n_s, 0.5, dtype=np.float64)]
             )
-            hair_pbr = dict(DEFAULT_MARSCHNER_HAIR_PBR)
-            if isinstance(abc_meta.get("openpbr_hair"), dict):
-                hair_pbr.update(abc_meta["openpbr_hair"])
+            hair_pbr = {**DEFAULT_MARSCHNER_HAIR_PBR, **(abc_meta.get("openpbr_hair") or {})}
             ctx.strand_curves = StrandCurveBundle(
                 strands=strands_arr,
                 root_uvs=root_uvs,
@@ -638,28 +643,32 @@ def load_staged_domain_context(
                 clump_ids=(np.arange(n_s, dtype=np.int32) // 6),
                 openpbr_hair=hair_pbr,
             )
+            if "scalp" not in ctx.aux_proxies and ctx.body_proxy is None:
+                _, ctx.body_proxy, _ = _make_hair_scalp_and_strands()
+                ctx.aux_proxies.update({"scalp": ctx.body_proxy, "head": ctx.body_proxy})
 
     elif spec.domain == "apparel" and mesh_groups:
+        if ctx.body_proxy is None:
+            bv, bf = _make_open_cylinder(
+                radius=0.14, height=0.62, y_bottom=0.0, n_seg=24, n_rings=8
+            )
+            ctx.body_proxy = BodyProxyGeometry(
+                proxy_id="torso_proxy", proxy_kind="body", vertices=bv, faces=bf
+            )
         primary_key = (
             "primary_fabric_shell"
             if "primary_fabric_shell" in mesh_groups
-            else next(iter(mesh_groups.keys()))
+            else next(iter(mesh_groups))
         )
         pv, pf = mesh_groups[primary_key]
-        ctx.mesh_vertices = pv.astype(np.float32)
-        ctx.mesh_faces = pf.astype(np.int32)
+        ctx.mesh_vertices, ctx.mesh_faces = pv.astype(np.float32), pf.astype(np.int32)
+        default_apparel = APPAREL_OPENPBR_PRESETS.get(
+            spec.sub_category, APPAREL_OPENPBR_PRESETS["silk_evening_gown"]
+        )
         parts: dict[str, PartGeometry] = {}
         for gname, (gv, gf) in mesh_groups.items():
             is_hw = ("hardware" in gname.lower()) or ("zipper" in gname.lower())
-            preset = (
-                dict(APPAREL_OPENPBR_PRESETS["metal_hardware"])
-                if is_hw
-                else dict(
-                    APPAREL_OPENPBR_PRESETS.get(
-                        spec.sub_category, APPAREL_OPENPBR_PRESETS["silk_evening_gown"]
-                    )
-                )
-            )
+            preset = dict(APPAREL_OPENPBR_PRESETS["metal_hardware"] if is_hw else default_apparel)
             parts[gname] = PartGeometry(
                 part_id=gname,
                 vertices=gv,
@@ -672,21 +681,15 @@ def load_staged_domain_context(
 
     elif spec.domain == "footwear" and mesh_groups:
         is_crystal = spec.sub_category == "crystal_stiletto"
-        main_pbr = (
-            dict(FOOTWEAR_OPENPBR_DEFAULTS["crystal_vamp"])
-            if is_crystal
-            else dict(FOOTWEAR_OPENPBR_DEFAULTS["calfskin_upper"])
+        main_pbr = dict(
+            FOOTWEAR_OPENPBR_DEFAULTS["crystal_vamp" if is_crystal else "calfskin_upper"]
         )
         if "shoe_last" in mesh_groups:
             lv_last, lf_last = mesh_groups["shoe_last"]
             last_proxy = BodyProxyGeometry(
-                proxy_id="shoe_last_staged",
-                proxy_kind="shoe_last",
-                vertices=lv_last,
-                faces=lf_last,
+                proxy_id="shoe_last_staged", proxy_kind="shoe_last", vertices=lv_last, faces=lf_last
             )
-            ctx.body_proxy = last_proxy
-            ctx.aux_proxies["shoe_last"] = last_proxy
+            ctx.body_proxy = ctx.aux_proxies["shoe_last"] = last_proxy
 
         shoe_left = mesh_groups.get("shoe_left")
         shoe_right = mesh_groups.get("shoe_right")
@@ -734,26 +737,20 @@ def load_staged_domain_context(
         primary_key = (
             "precious_metal_setting"
             if "precious_metal_setting" in mesh_groups
-            else next(iter(mesh_groups.keys()))
+            else next(iter(mesh_groups))
         )
         jv, jf = mesh_groups[primary_key]
-        ctx.mesh_vertices = jv.astype(np.float32)
-        ctx.mesh_faces = jf.astype(np.int32)
+        ctx.mesh_vertices, ctx.mesh_faces = jv.astype(np.float32), jf.astype(np.int32)
         parts_jw: dict[str, PartGeometry] = {}
         for gname, (gv, gf) in mesh_groups.items():
-            is_gem = "gem" in gname.lower()
-            pbr_jw = (
-                dict(JEWELRY_OPENPBR_DEFAULTS["faceted_gemstones"])
-                if is_gem
-                else dict(JEWELRY_OPENPBR_DEFAULTS["precious_metal_setting"])
-            )
+            mat = "faceted_gemstones" if "gem" in gname.lower() else "precious_metal_setting"
             parts_jw[gname] = PartGeometry(
                 part_id=gname,
                 vertices=gv,
                 faces=gf,
                 is_rigid=True,
-                material_category="faceted_gemstones" if is_gem else "precious_metal_setting",
-                openpbr=pbr_jw,
+                material_category=mat,
+                openpbr=dict(JEWELRY_OPENPBR_DEFAULTS[mat]),
             )
         ctx.parts_registry = parts_jw
 

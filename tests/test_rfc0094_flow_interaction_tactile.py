@@ -153,7 +153,7 @@ def test_google_genai_transport_and_gemini_omni_adapter(monkeypatch: pytest.Monk
     fake_safety_called = False
 
     class _FakeModels:
-        def generate_videos(self, *, model: str, prompt: str) -> Any:
+        def generate_videos(self, *, model: str, prompt: str, **_kwargs: Any) -> Any:
             nonlocal fake_safety_called
             fake_safety_called = True
             raise RuntimeError("RAI safety policy blocked request")

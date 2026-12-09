@@ -64,7 +64,15 @@ def stage_from_remote_huggingface(
             )
 
     # Load the assets manifest for remote download metadata
-    manifest = _load_assets_manifest()
+    import sys
+
+    script_mod = sys.modules.get("scripts.prepare_benchmark_assets")
+    load_manifest_fn = (
+        getattr(script_mod, "_load_assets_manifest", _load_assets_manifest)
+        if script_mod is not None
+        else _load_assets_manifest
+    )
+    manifest = load_manifest_fn()
     packages = manifest.get("packages", {})
     if not packages:
         if verbose:

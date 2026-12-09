@@ -61,8 +61,11 @@ from _wire_guard_horizons import (  # noqa: E402
 from _wire_guard_schemas import (  # noqa: E402
     _SCHEMA_DIR,
     _SCHEMA_FILES,
+    _STYLE_PROFILE_V2_EXPECTED_FIELDS,
     _check_style_profile,
 )
+
+__all__ = ["_STYLE_PROFILE_V2_EXPECTED_FIELDS"]
 from _wire_guard_schemas import (  # noqa: E402
     _check_json_schemas as _check_json_schemas_impl,
 )

@@ -10,6 +10,7 @@ from typing import Any
 import numpy as np
 import pytest
 from synapse.bridge import aether_bridge
+from synapse.bridge.aether_bridge import has_aether_geo
 from synapse.errors import BackendUnavailableError
 from synapse.recon.composable_human import (
     build_material_descriptor_for_slot,
@@ -20,6 +21,11 @@ from synapse.recon.composable_human import (
     process_small_accessories,
     resolve_lateral_wearable_slot,
     run_composable_human_video_pipeline,
+)
+
+_REQUIRES_AETHER_GEO = pytest.mark.skipif(
+    not has_aether_geo(),
+    reason="aether_geo native C++20 extension not installed in this venv",
 )
 
 
@@ -54,6 +60,7 @@ def test_ast_zero_python_vertex_or_face_loops_in_composable_human() -> None:
                         )
 
 
+@_REQUIRES_AETHER_GEO
 def test_completed_body_skin_manifold_watertight_ge_1500_verts(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -69,6 +76,7 @@ def test_completed_body_skin_manifold_watertight_ge_1500_verts(
     assert tpl["provenance"] == "underlayer_template"
 
 
+@_REQUIRES_AETHER_GEO
 def test_decompose_mrf_underlayer_small_accessories_and_acescg(
     tmp_path: Path,
 ) -> None:
@@ -195,6 +203,7 @@ def test_decompose_mrf_underlayer_small_accessories_and_acescg(
     assert json.loads(out_manifest.read_text(encoding="utf-8"))["parts"][0]["slot"] == "body_skin"
 
 
+@_REQUIRES_AETHER_GEO
 def test_small_accessories_roi_vs_vault_and_require_serving_fail_closed(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -213,6 +222,7 @@ def test_small_accessories_roi_vs_vault_and_require_serving_fail_closed(
     assert exc.value.exit_code == 30
 
 
+@_REQUIRES_AETHER_GEO
 def test_pr136_06_morph_subv_parity_toksvig_trellis_merge_foot_ik_and_neg13606(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,

@@ -67,7 +67,12 @@ def run_smoke(
         root_cas = cas_dir or Path(tmp)
         for model_id in models:
             spec = STUDIO_MODEL_PROFILES[model_id]
-            adp = get_adapter(model_id, cas_dir=root_cas, allow_mock=False)
+            adp = get_adapter(
+                model_id,
+                cas_dir=root_cas,
+                allow_mock=False,
+                strict_real_3d=not generate_test_checkpoints,
+            )
             weight_path = root_cas / model_id / "weights.npz"
             pretrained_dir = (
                 adp._find_pretrained_dir() if isinstance(adp, Base3DModelAdapter) else None

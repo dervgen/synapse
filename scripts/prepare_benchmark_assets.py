@@ -13,7 +13,9 @@ if str(_REPO_ROOT / "python") not in sys.path:
     sys.path.insert(0, str(_REPO_ROOT / "python"))
 
 import synapse.bench.dataset_staging as _impl
-from synapse.bench.dataset_staging import main
+from synapse.bench.dataset_staging import _load_assets_manifest, main
+
+__all__ = ["_load_assets_manifest", "main"]
 
 
 def __getattr__(name: str) -> Any:

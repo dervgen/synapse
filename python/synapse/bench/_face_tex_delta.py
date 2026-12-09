@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import sys
 import time
 from collections.abc import Sequence
 from pathlib import Path
@@ -40,7 +41,9 @@ from synapse.bench.face_tex_rig import (
     build_frame_hints_from_views,
     build_gt_facial_head,
     render_face_benchmark_bundle,
-    render_textured_head_view,
+)
+from synapse.bench.face_tex_rig import (
+    render_textured_head_view as _default_render_textured_head_view,
 )
 from synapse.errors import AssetNotFoundError
 from synapse.metrics.face_texture import (
@@ -71,6 +74,12 @@ from synapse.recon.face_tex.topology import (
 from synapse.recon.face_tex.uv_bake import (
     rasterize_uv_geometry,
 )
+
+
+def render_textured_head_view(*args: Any, **kwargs: Any) -> Any:
+    facade = sys.modules.get("synapse.bench.face_tex_ablation")
+    fn = getattr(facade, "render_textured_head_view", _default_render_textured_head_view)
+    return fn(*args, **kwargs)
 
 
 def evaluate_track_b_real_capture(

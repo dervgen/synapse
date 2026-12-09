@@ -891,27 +891,27 @@ button:hover {{ background:#334155; }}
 
 
 def export_face_tex_scorecard_to_traceboard(
-    scorecard: FaceTexBenchScorecard,
-    log_dir: str | Path,
-    *,
-    step: int = 0,
+    scorecard: FaceTexBenchScorecard, log_dir: str | Path, *, step: int = 0
 ) -> bool:
     """Export FaceTexBench scalar metrics to aether-traceboard ``.tbevt`` if installed."""
     try:
-        from aether_traceboard import SummaryWriter
+        from aether_traceboard import FileCollector, Probe
     except ImportError:
         return False
-
     out_dir = Path(log_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
-    writer = SummaryWriter(str(out_dir))
+    probe = Probe()
+    probe.add_collector(FileCollector(out_dir))
+    probe.activate()
+    probe.begin_run(f"face_tex_bench_{scorecard.recipe}")
     try:
         for k, v in scorecard.aggregate_metrics.items():
-            writer.add_scalar(f"face_tex_bench/{scorecard.recipe}/{k}", float(v), step)
+            probe.log_scalar(f"face_tex_bench/{scorecard.recipe}/{k}", float(v), step=step)
         for pk, pv in scorecard.pillar_scores.items():
-            writer.add_scalar(f"face_tex_bench/pillar/{pk}", float(pv), step)
-        writer.flush()
-    finally:
+            probe.log_scalar(f"face_tex_bench/pillar/{pk}", float(pv), step=step)
+        probe.end_run("finished")
+        return True
+    except Exception:
         with contextlib.suppress(Exception):
-            writer.close()
-    return True
+            probe.end_run("failed")
+        return False

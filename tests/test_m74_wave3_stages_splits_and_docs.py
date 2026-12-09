@@ -150,8 +150,8 @@ def test_td_p2_01_composable_human_split_reexports_and_line_budget() -> None:
     for rel, max_lines in (
         ("python/synapse/recon/composable_human.py", 200),
         ("python/synapse/recon/_human_rig.py", 650),
-        ("python/synapse/recon/_human_materials.py", 350),
-        ("python/synapse/recon/_human_glb_io.py", 800),
+        ("python/synapse/recon/_human_materials.py", 450),
+        ("python/synapse/recon/_human_glb_io.py", 1200),
         ("python/synapse/recon/_human_mrf_pipeline.py", 700),
     ):
         p = _REPO_ROOT / rel

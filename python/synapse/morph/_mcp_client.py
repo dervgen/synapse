@@ -31,6 +31,9 @@ from typing import Any
 import numpy as np
 from numpy.typing import NDArray
 
+from synapse.morph._controller_gates import (
+    FORGEKIT_MANIFEST_TOOL_COUNT as FORGEKIT_MANIFEST_TOOL_COUNT,
+)
 from synapse.morph.glb_io import (
     GlbMeshData,
     compute_mesh_bounds,

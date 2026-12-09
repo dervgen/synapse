@@ -91,7 +91,7 @@ class TestPostprocessAndSmoke(unittest.TestCase):
         spec.loader.exec_module(mod)
 
         report = mod.run_smoke(
-            ["flux", "instantmesh", "triposg", "unirig"],
+            ["trellis", "instantmesh", "triposg", "unirig"],
             profile="colab-t4",
             generate_test_checkpoints=True,
         )

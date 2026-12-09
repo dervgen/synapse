@@ -17,6 +17,7 @@ import os
 import re
 import shutil
 import subprocess
+import sys
 import tarfile
 import threading
 from collections.abc import Iterator, Mapping, Sequence
@@ -169,7 +170,9 @@ def stage_feature_shards_to_nvme(
                     ]
                     if conf_valid:
                         cmd.extend(["--config", rclone_conf])
-                    proc = subprocess.run(cmd, capture_output=True, text=True, check=False)  # noqa: S603
+                    fs_mod = sys.modules.get("synapse.training.feature_store")
+                    sub_mod = getattr(fs_mod, "subprocess", subprocess) if fs_mod else subprocess
+                    proc = sub_mod.run(cmd, capture_output=True, text=True, check=False)
                     if proc.returncode == 0 and tmp_part.is_file() and tmp_part.stat().st_size > 0:
                         pulled = True
                     else:

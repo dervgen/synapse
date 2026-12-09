@@ -50,7 +50,9 @@ def test_td_p0_04_serving_engine_wires_vram_manager_and_evicts_handles(tmp_path:
         ReconModelRunnerRegistry.register("hunyuan3d", lambda _d, _i, _p: _tet_mesh())
 
         mgr = VRAMBudgetManager(max_vram_gb=14.5, cuda_cleanup_hook=lambda: None)
-        engine = ServingEngine(cas_dir=tmp_path, allow_mock=False, vram_manager=mgr)
+        engine = ServingEngine(
+            cas_dir=tmp_path, allow_mock=False, allow_non_commercial=True, vram_manager=mgr
+        )
         # Re-bind on_evict via ServingEngine's default constructor path as well
         mgr._on_evict = engine._evict_adapter_handle
         try:

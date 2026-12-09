@@ -269,7 +269,7 @@ class TestReconKinematics:
                 bend = math.sqrt(max(0.0, 0.45 * 0.45 - half_d * half_d))
                 joint_positions[t, 4] = mid + np.array([0.0, 0.0, bend], dtype=np.float64)
                 joint_positions[t, 7] = sw_ankle
-                joint_positions[t, 9] = [*sw_ankle, 0.0, 0.0, 0.14]
+                joint_positions[t, 9] = sw_ankle + np.array([0.0, 0.0, 0.14], dtype=np.float64)
         # Exact rest lengths on frame 0: l1=0.45, l2=0.45
         joint_positions[0, 1] = [-0.12, 0.90, 0.0]
         joint_positions[0, 4] = [-0.12, 0.45, 0.0]

@@ -169,7 +169,7 @@ class TestPRFIX03GRPOCLIPath:
             "lora",
             "train",
             "--config",
-            '{"category": "motion", "rank": 4, "max_steps": 2}',
+            '{"category": "motion", "rank": 4, "max_steps": 2, "allow_proxy_candidate": true}',
             "--mode",
             "grpo",
             "--mock-backbone",
