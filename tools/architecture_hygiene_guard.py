@@ -45,9 +45,9 @@ _URLOPEN_ALLOWLIST: frozenset[str] = frozenset(
 
 _SHLEX_SPLIT_ALLOWLIST: frozenset[str] = frozenset(
     {
-        "python/dervgen_serving/adapters.py",
+        "python/dervgen_serving/_adapters/couture.py",
+        "python/dervgen_serving/_studio/security.py",
         "python/dervgen_serving/hymotion_adapter.py",
-        "python/dervgen_serving/studio_adapters.py",
         "python/synapse/mocap/motion_extract.py",
         "python/synapse/morph/cli.py",
         "python/synapse/pipeline/stages/workflow.py",

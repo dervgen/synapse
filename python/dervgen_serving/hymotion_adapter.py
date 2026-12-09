@@ -22,11 +22,7 @@ from typing import Any
 import numpy as np
 from pydantic import ValidationError
 from synapse.errors import ContractValidationError
-from synapse.models.profiles import (
-    MOTION_GEN_MODEL_PROFILES,
-    assert_restricted_community_policy,
-)
-from synapse.recon.hymotion_codec import (
+from synapse.mocap.hymotion_codec import (
     HYMOTION_FPS,
     HYMOTION_MAX_FRAMES,
     HYMOTION_MIN_FRAMES,
@@ -35,18 +31,22 @@ from synapse.recon.hymotion_codec import (
     decode_o6dp_to_kinematics,
     validate_o6dp_tensor,
 )
+from synapse.models.profiles import (
+    MOTION_GEN_MODEL_PROFILES,
+    assert_restricted_community_policy,
+)
 
-from dervgen_serving.adapters import AdapterMetadata
-from dervgen_serving.schemas import HyMotionParamsV1, decode_ndarray, encode_ndarray
-from dervgen_serving.studio_adapters import (
+from dervgen_serving._adapters.base import AdapterMetadata
+from dervgen_serving._studio.dispatch_3d import ReconModelRunnerRegistry
+from dervgen_serving._studio.rfc0116_video import Rfc0116ServingAdapter
+from dervgen_serving._studio.security import (
     _RECON_MODEL_SPECS,
     CommercialLicenseViolationError,
     Real3DRuntimeUnavailableError,
-    ReconModelRunnerRegistry,
     ReconModelRunnerSpec,
-    Rfc0116ServingAdapter,
     _reject_untrusted_worker_cmd,
 )
+from dervgen_serving.schemas import HyMotionParamsV1, decode_ndarray, encode_ndarray
 
 __all__ = [
     "HY_MOTION_ADAPTER_CLASSES",
