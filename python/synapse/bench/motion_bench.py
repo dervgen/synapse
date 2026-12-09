@@ -40,6 +40,8 @@ _NON_COMMERCIAL_LICENSE_TOKENS: tuple[str, ...] = (
     "GPL",
     "AGPL",
     "LGPL",
+    "COMMUNITY",
+    "HY-MOTION",
 )
 
 
@@ -75,6 +77,7 @@ MotionBenchTier = Literal[
     "tier_e_complex",
     "tier_f_multi_person",
     "tier_g_open_real_gt",
+    "tier_h_t2m_roundtrip",
 ]
 MotionBenchSuiteMode = Literal["fast", "cpu-replay", "gpu-nightly", "gpu-weekly-all"]
 MotionBenchRenderer = Literal["fulgur", "caelum", "both"]
@@ -110,6 +113,7 @@ TRACKED_MOTION_METRICS: dict[str, tuple[MetricDirection, float]] = {
     "retarget_facing_cos": ("higher_is_better", 0.02),
     "retarget_arm_inversion_rate": ("lower_is_better", 0.0),
     "cross_renderer_iou": ("higher_is_better", 0.01),
+    "ssae_score": ("higher_is_better", 3.0),
     "composite_score": ("higher_is_better", 2.0),
 }
 
@@ -128,6 +132,7 @@ class MotionBenchClip:
         "real_video",
         "generative_video",
         "adversarial",
+        "text_to_motion",
     ]
     character_rig: str
     camera_mode: Literal["static", "moving", "auto"]
