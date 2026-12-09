@@ -104,11 +104,9 @@ FITZPATRICK_LINEAR_BASES: dict[str, tuple[float, float, float]] = {
 
 
 def _sha256_file(path: Path) -> str:
-    h = hashlib.sha256()
-    with path.open("rb") as f:
-        for chunk in iter(lambda: f.read(1 << 20), b""):
-            h.update(chunk)
-    return h.hexdigest()
+    from synapse.io.hashing import sha256_file
+
+    return sha256_file(path)
 
 
 def face_tex_asset_seed(asset_id: str) -> int:

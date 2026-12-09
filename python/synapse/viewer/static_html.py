@@ -332,7 +332,7 @@ VIEWER_HTML_TEMPLATE = r"""<!DOCTYPE html>
           <a class="btn-link" id="link-video-train" href="video_train.mp4" target="_blank">🟢 Download Train Set Video (MP4)</a>
           <a class="btn-link" id="link-video-val" href="video_val.mp4" target="_blank">🟡 Download Validation Video (MP4)</a>
           <a class="btn-link" id="link-contact" href="contact_sheet.png" target="_blank">🖼️ View Contact Sheet</a>
-          <a class="btn-link" href="manifest.json" target="_blank">📄 View Dataset Manifest (JSON)</a>
+          <a class="btn-link" href="./manifest.json" target="_blank">📄 View Dataset Manifest (JSON)</a>
         </div>
       </div>
     </div>
@@ -387,7 +387,7 @@ VIEWER_HTML_TEMPLATE = r"""<!DOCTYPE html>
         if (typeof EMBEDDED_MANIFEST !== 'undefined' && EMBEDDED_MANIFEST !== null) {
           manifest = EMBEDDED_MANIFEST;
         } else {
-          const resp = await fetch('manifest.json');
+          const resp = await fetch('./manifest.json');
           manifest = await resp.json();
         }
         if (!manifest || !manifest.frames || manifest.frames.length === 0) {
@@ -500,7 +500,7 @@ VIEWER_HTML_TEMPLATE = r"""<!DOCTYPE html>
       // Draw trajectory line
       ctxTraj.beginPath();
       manifest.frames.forEach((f, i) => {
-        const p = f.camera_position;
+        const p = f.camera_position || [0, 0, 0];
         // Project X-Z plane with slight isometric elevation tilt (Y)
         const px = cx + (p[0] * scale * 0.4);
         const py = cy + (p[2] * scale * 0.4) - (p[1] * scale * 0.15);
@@ -513,7 +513,7 @@ VIEWER_HTML_TEMPLATE = r"""<!DOCTYPE html>
 
       // Draw camera points
       manifest.frames.forEach((f, i) => {
-        const p = f.camera_position;
+        const p = f.camera_position || [0, 0, 0];
         const px = cx + (p[0] * scale * 0.4);
         const py = cy + (p[2] * scale * 0.4) - (p[1] * scale * 0.15);
 
@@ -555,7 +555,7 @@ VIEWER_HTML_TEMPLATE = r"""<!DOCTYPE html>
       let minD = 1e9;
 
       manifest.frames.forEach((f, i) => {
-        const p = f.camera_position;
+        const p = f.camera_position || [0, 0, 0];
         const px = cx + (p[0] * scale * 0.4);
         const py = cy + (p[2] * scale * 0.4) - (p[1] * scale * 0.15);
         const dist = Math.hypot(clickX - px, clickY - py);

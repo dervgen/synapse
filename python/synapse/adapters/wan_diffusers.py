@@ -77,31 +77,10 @@ def _build_controlnext_patchify_stem(
 
 
 def _select_default_cuda_dtype(torch_mod: Any, device: str) -> Any:
-    """Choose optimal default dtype for *device* without triggering slow BF16 emulation on Turing.
+    """Choose optimal default dtype for *device* via Tier-0 ``synapse.bridge.wire_codec``."""
+    from synapse.bridge.wire_codec import select_default_cuda_dtype
 
-    Pre-Ampere CUDA architectures (e.g. Turing T4 ``sm_75``, compute capability
-    ``< 8.0``) lack native BF16 Tensor Cores and fall back to slow software
-    emulation even when ``torch.cuda.is_bf16_supported()`` returns ``True``.
-    """
-    if not device.startswith("cuda"):
-        return torch_mod.float32
-
-    bf16_supported = False
-    try:
-        bf16_supported = bool(torch_mod.cuda.is_bf16_supported())
-    except (RuntimeError, AttributeError, AssertionError, ValueError):
-        bf16_supported = False
-
-    if bf16_supported:
-        try:
-            cap = torch_mod.cuda.get_device_capability(0)
-            if isinstance(cap, tuple) and len(cap) >= 1 and isinstance(cap[0], int) and cap[0] < 8:
-                return torch_mod.float16
-        except (RuntimeError, AttributeError, AssertionError, ValueError):
-            pass
-        return torch_mod.bfloat16
-
-    return torch_mod.float16
+    return select_default_cuda_dtype(torch_mod, device)
 
 
 def _resolve_patch_embedding_module(transformer: Any) -> Any:

@@ -763,20 +763,9 @@ class HttpFoundaryTransport(FoundaryTransport):
 
 def encode_foundary_ndarray(arr: Any) -> dict[str, Any]:
     """Encode a NumPy ndarray cleanly for ``dervgen_serving`` HTTP JSON requests."""
-    import base64
-    import zlib
+    from synapse.bridge.wire_codec import encode_wire_ndarray
 
-    import numpy as np
-
-    contiguous = np.ascontiguousarray(arr)
-    compressed = zlib.compress(contiguous.tobytes(), level=3)
-    return {
-        "__ndarray__": True,
-        "dtype": str(contiguous.dtype),
-        "shape": list(contiguous.shape),
-        "encoding": "zlib_b64",
-        "data": base64.b64encode(compressed).decode("ascii"),
-    }
+    return encode_wire_ndarray(arr)
 
 
 _MAX_FOUNDARY_NDARRAY_BYTES = 256 * 1024 * 1024
@@ -793,92 +782,9 @@ def decode_foundary_ndarray(
     Enforces strict shape and decompressed byte ceilings via incremental
     ``zlib.decompressobj`` to prevent Zip-Bomb OOM attacks.
     """
-    import base64
-    import math
-    import zlib
+    from synapse.bridge.wire_codec import decode_wire_ndarray
 
-    import numpy as np
-
-    from synapse.errors import ContractValidationError
-
-    if isinstance(value, np.ndarray):
-        return value.astype(dtype, copy=False) if dtype is not None else value
-    if isinstance(value, dict) and value.get("__ndarray__"):
-        if max_bytes <= 0:
-            raise ContractValidationError(
-                "ERR_NDARRAY_DECOMPRESS_LIMIT: max_bytes must be positive.",
-                agent_fix_hint="Provide a positive max_bytes ceiling for ndarray decoding.",
-            )
-        raw_shape = value.get("shape")
-        if not isinstance(raw_shape, (list, tuple)):
-            raise ContractValidationError(
-                "ERR_NDARRAY_SHAPE_INVALID: 'shape' must be a list of non-negative ints.",
-                agent_fix_hint="Encode ndarrays using encode_foundary_ndarray().",
-            )
-        try:
-            shape = tuple(int(d) for d in raw_shape)
-        except (TypeError, ValueError) as exc:
-            raise ContractValidationError(
-                f"ERR_NDARRAY_SHAPE_INVALID: invalid shape metadata {raw_shape!r}: {exc}",
-                agent_fix_hint="Ensure shape entries are non-negative integers.",
-            ) from exc
-        if any(d < 0 for d in shape):
-            raise ContractValidationError(
-                f"ERR_NDARRAY_SHAPE_INVALID: negative dimension in shape {shape}.",
-                agent_fix_hint="Ensure all shape dimensions are non-negative.",
-            )
-        try:
-            src_dtype = np.dtype(str(value["dtype"]))
-        except (KeyError, TypeError, ValueError) as exc:
-            raise ContractValidationError(
-                f"ERR_NDARRAY_DTYPE_INVALID: invalid dtype metadata: {exc}",
-                agent_fix_hint="Provide a valid NumPy dtype string.",
-            ) from exc
-        expected_bytes = int(math.prod(shape)) * int(src_dtype.itemsize)
-        if expected_bytes > max_bytes:
-            raise ContractValidationError(
-                f"ERR_NDARRAY_DECOMPRESS_LIMIT: declared array size {expected_bytes} bytes "
-                f"exceeds ceiling {max_bytes} bytes.",
-                agent_fix_hint="Reduce tensor payload size or split across chunks.",
-            )
-        try:
-            compressed = base64.b64decode(str(value["data"]).encode("ascii"))
-        except Exception as exc:
-            raise ContractValidationError(
-                f"ERR_NDARRAY_DECODE_INVALID: invalid base64 ndarray payload: {exc}",
-                agent_fix_hint="Encode ndarrays using encode_foundary_ndarray().",
-            ) from exc
-        try:
-            decompressor = zlib.decompressobj()
-            raw_bytes = decompressor.decompress(compressed, max_bytes + 1)
-            if len(raw_bytes) > max_bytes or decompressor.unconsumed_tail:
-                raise ContractValidationError(
-                    f"ERR_NDARRAY_DECOMPRESS_LIMIT: decompressed payload exceeds ceiling "
-                    f"{max_bytes} bytes.",
-                    agent_fix_hint="Reject oversized or Zip-Bomb compressed ndarray payloads.",
-                )
-            tail = decompressor.flush()
-            if len(raw_bytes) + len(tail) > max_bytes:
-                raise ContractValidationError(
-                    f"ERR_NDARRAY_DECOMPRESS_LIMIT: decompressed payload exceeds ceiling "
-                    f"{max_bytes} bytes.",
-                    agent_fix_hint="Reject oversized or Zip-Bomb compressed ndarray payloads.",
-                )
-            raw_bytes += tail
-        except zlib.error as exc:
-            raise ContractValidationError(
-                f"ERR_NDARRAY_DECODE_INVALID: corrupted zlib ndarray payload: {exc}",
-                agent_fix_hint="Re-encode payload with valid zlib compression.",
-            ) from exc
-        if len(raw_bytes) != expected_bytes:
-            raise ContractValidationError(
-                f"ERR_NDARRAY_SHAPE_INVALID: decompressed size {len(raw_bytes)} bytes != "
-                f"expected {expected_bytes} bytes for shape={shape}, dtype={src_dtype}.",
-                agent_fix_hint="Verify ndarray shape/dtype match compressed buffer length.",
-            )
-        arr = np.frombuffer(raw_bytes, dtype=src_dtype).reshape(shape).copy()
-        return arr.astype(dtype, copy=False) if dtype is not None else arr
-    return np.asarray(value, dtype=dtype)
+    return decode_wire_ndarray(value, dtype=dtype, max_bytes=max_bytes)
 
 
 class FoundaryClient:

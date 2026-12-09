@@ -9,15 +9,13 @@ export to ``caelum-core``.
 
 from __future__ import annotations
 
-import json
-import struct
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
 import numpy as np
 
-from synapse.errors import AssetNotFoundError, ContractValidationError
+from synapse.errors import ContractValidationError
 from synapse.recon.retargeting import SkeletonRigSpec, extract_glb_skeleton_spec
 from synapse.recon.types import MeshGeometry, MocapKinematics
 
@@ -36,49 +34,16 @@ class GlbSkinnedMeshData:
 
 def _parse_glb_chunks(glb_path: Path) -> tuple[dict[str, Any], bytearray]:
     """Read and validate glTF 2.0 JSON and BIN chunks from a ``.glb`` file."""
-    if not glb_path.is_file():
-        raise AssetNotFoundError(
-            f"GLB file not found: {glb_path}",
-            agent_fix_hint="Provide a valid rigged Hero .glb file.",
-        )
-    raw = glb_path.read_bytes()
-    if len(raw) < 20 or raw[:4] != b"glTF":
-        raise ContractValidationError(f"Invalid GLB header in {glb_path}")
-    json_len, json_type = struct.unpack("<II", raw[12:20])
-    if json_type != 0x4E4F534A:
-        raise ContractValidationError(f"First GLB chunk is not JSON in {glb_path}")
-    doc: dict[str, Any] = json.loads(raw[20 : 20 + json_len].decode("utf-8"))
+    from synapse.io.glb import parse_glb_chunks
 
-    bin_offset = 20 + json_len
-    bin_data = bytearray()
-    if bin_offset + 8 <= len(raw):
-        bin_len, bin_type = struct.unpack("<II", raw[bin_offset : bin_offset + 8])
-        if bin_type == 0x004E4942:
-            bin_data = bytearray(raw[bin_offset + 8 : bin_offset + 8 + bin_len])
-    return doc, bin_data
+    return parse_glb_chunks(glb_path)
 
 
 def _write_glb_chunks(out_path: Path, doc: dict[str, Any], bin_data: bytearray) -> Path:
     """Serialize glTF 2.0 JSON and 4-byte-padded BIN chunks into a valid ``.glb`` file."""
-    while len(bin_data) % 4 != 0:
-        bin_data.append(0)
-    if doc.get("buffers"):
-        doc["buffers"][0]["byteLength"] = len(bin_data)
-    else:
-        doc["buffers"] = [{"byteLength": len(bin_data)}]
+    from synapse.io.glb import write_glb_chunks
 
-    json_bytes = json.dumps(doc, separators=(",", ":")).encode("utf-8")
-    while len(json_bytes) % 4 != 0:
-        json_bytes += b" "
-
-    total_len = 12 + 8 + len(json_bytes) + 8 + len(bin_data)
-    header = struct.pack("<III", 0x46546C67, 2, total_len)
-    json_chunk = struct.pack("<II", len(json_bytes), 0x4E4F534A) + json_bytes
-    bin_chunk = struct.pack("<II", len(bin_data), 0x004E4942) + bytes(bin_data)
-
-    out_path.parent.mkdir(parents=True, exist_ok=True)
-    out_path.write_bytes(header + json_chunk + bin_chunk)
-    return out_path
+    return write_glb_chunks(out_path, doc, bin_data)
 
 
 _COMP_DTYPE: dict[int, tuple[Any, int]] = {

@@ -410,19 +410,10 @@ def _build_control_tensor(
 
 
 def _generate_traceparent() -> str:
-    """Generate a minimal W3C ``traceparent`` header value.
+    """Generate a minimal W3C ``traceparent`` header value via Tier-0 wire_codec."""
+    from synapse.bridge.wire_codec import generate_traceparent
 
-    Uses ``os.urandom`` for the trace-id and parent-id segments.
-
-    Returns:
-        A ``traceparent`` string like
-        ``00-<32hex>-<16hex>-01``.
-    """
-    import os
-
-    trace_id = os.urandom(16).hex()
-    parent_id = os.urandom(8).hex()
-    return f"00-{trace_id}-{parent_id}-01"
+    return generate_traceparent()
 
 
 def _encode_depth(

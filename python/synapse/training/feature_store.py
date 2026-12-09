@@ -124,21 +124,12 @@ def _select_torch_device_and_dtype(
     torch_dtype: Any | None,
 ) -> tuple[str, Any]:
     """Select inference device and safe default dtype for local Wan VAE / UMT5 encoders."""
+    from synapse.bridge.wire_codec import select_default_cuda_dtype
+
     resolved_dev = device or ("cuda" if torch_mod.cuda.is_available() else "cpu")
     if torch_dtype is not None:
         return resolved_dev, torch_dtype
-    if resolved_dev.startswith("cuda"):
-        use_bf16 = False
-        try:
-            use_bf16 = bool(torch_mod.cuda.is_bf16_supported())
-            if use_bf16:
-                cap = torch_mod.cuda.get_device_capability(0)
-                if isinstance(cap, tuple) and cap and isinstance(cap[0], int) and cap[0] < 8:
-                    use_bf16 = False
-        except (RuntimeError, AttributeError, AssertionError, ValueError):
-            use_bf16 = False
-        return resolved_dev, (torch_mod.bfloat16 if use_bf16 else torch_mod.float16)
-    return resolved_dev, torch_mod.float32
+    return resolved_dev, select_default_cuda_dtype(torch_mod, resolved_dev)
 
 
 def _resolve_local_component_dir(

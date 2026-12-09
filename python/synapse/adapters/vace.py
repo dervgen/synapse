@@ -27,8 +27,6 @@ import inspect
 import io
 import json
 import logging
-import math
-import os
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -243,15 +241,9 @@ class MockVaceBackend(VaceBackendTransport):
 
 def _encode_vace_ndarray(arr: np.ndarray) -> dict[str, Any]:
     """Encode a NumPy array into a compact zlib-compressed base64 JSON envelope."""
-    contiguous = np.ascontiguousarray(arr)
-    compressed = zlib.compress(contiguous.tobytes(), level=3)
-    return {
-        "__ndarray__": True,
-        "dtype": str(contiguous.dtype),
-        "shape": list(contiguous.shape),
-        "encoding": "zlib_b64",
-        "data": base64.b64encode(compressed).decode("ascii"),
-    }
+    from synapse.bridge.wire_codec import encode_wire_ndarray
+
+    return encode_wire_ndarray(arr)
 
 
 def _decode_vace_ndarray(
@@ -260,35 +252,15 @@ def _decode_vace_ndarray(
     max_bytes: int = _MAX_VACE_DECODED_BYTES,
 ) -> np.ndarray:
     """Decode a response frames payload from ndarray envelope, base64 .npy, or nested list."""
+    from synapse.bridge.wire_codec import decode_wire_ndarray
+
     if isinstance(value, np.ndarray):
         return value
     if isinstance(value, dict) and value.get("__ndarray__"):
-        raw_shape = value.get("shape")
-        if not isinstance(raw_shape, (list, tuple)):
-            raise ValueError("Invalid __ndarray__ envelope: 'shape' must be a list of ints.")
-        shape = tuple(int(d) for d in raw_shape)
-        if any(d < 0 for d in shape):
-            raise ValueError(f"Invalid __ndarray__ envelope: negative shape {shape}.")
-        src_dtype = np.dtype(str(value["dtype"]))
-        expected_bytes = int(math.prod(shape)) * int(src_dtype.itemsize)
-        if expected_bytes > max_bytes:
-            raise ValueError(
-                f"Decoded array size {expected_bytes} bytes exceeds ceiling {max_bytes} bytes."
-            )
-        compressed = base64.b64decode(str(value["data"]).encode("ascii"))
-        decompressor = zlib.decompressobj()
-        raw_bytes = decompressor.decompress(compressed, max_bytes + 1)
-        if len(raw_bytes) > max_bytes or decompressor.unconsumed_tail:
-            raise ValueError(f"Decompressed payload exceeds ceiling {max_bytes} bytes.")
-        tail = decompressor.flush()
-        if len(raw_bytes) + len(tail) > max_bytes:
-            raise ValueError(f"Decompressed payload exceeds ceiling {max_bytes} bytes.")
-        raw_bytes += tail
-        if len(raw_bytes) != expected_bytes:
-            raise ValueError(
-                f"Decompressed byte length {len(raw_bytes)} != expected {expected_bytes}."
-            )
-        return np.frombuffer(raw_bytes, dtype=src_dtype).reshape(shape).copy()
+        try:
+            return decode_wire_ndarray(value, max_bytes=max_bytes)
+        except ContractValidationError as exc:
+            raise ValueError(str(exc)) from exc
     if isinstance(value, str):
         raw = base64.b64decode(value.encode("ascii"))
         if len(raw) > max_bytes:
@@ -342,8 +314,10 @@ def _json_safe_extra(extra: dict[str, Any]) -> dict[str, Any]:
 
 
 def _generate_vace_traceparent() -> str:
-    """Generate a minimal W3C ``traceparent`` header value."""
-    return f"00-{os.urandom(16).hex()}-{os.urandom(8).hex()}-01"
+    """Generate a minimal W3C ``traceparent`` header value via Tier-0 wire_codec."""
+    from synapse.bridge.wire_codec import generate_traceparent
+
+    return generate_traceparent()
 
 
 def _validate_vace_inputs(
@@ -712,24 +686,9 @@ class DiffusersVaceBackend(VaceBackendTransport):
         device = self._device_str or ("cuda" if torch.cuda.is_available() else "cpu")
         dtype = self._torch_dtype
         if dtype is None:
-            if device.startswith("cuda"):
-                use_bf16 = False
-                try:
-                    use_bf16 = bool(torch.cuda.is_bf16_supported())
-                    if use_bf16:
-                        cap = torch.cuda.get_device_capability(0)
-                        if (
-                            isinstance(cap, tuple)
-                            and cap
-                            and isinstance(cap[0], int)
-                            and cap[0] < 8
-                        ):
-                            use_bf16 = False
-                except (RuntimeError, AttributeError, AssertionError, ValueError):
-                    use_bf16 = False
-                dtype = torch.bfloat16 if use_bf16 else torch.float16
-            else:
-                dtype = torch.float32
+            from synapse.bridge.wire_codec import select_default_cuda_dtype
+
+            dtype = select_default_cuda_dtype(torch, device)
 
         pipeline_cls = getattr(diffusers, "WanVACEPipeline", None) or getattr(
             diffusers, "DiffusionPipeline", None
