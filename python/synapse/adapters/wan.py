@@ -422,6 +422,34 @@ def _encode_depth(
     return depth_norm_f64, depth_norm_f32
 
 
+def _serialize_reanchor_requests(
+    scheduled_windows: list[Any],
+) -> list[dict[str, Any]]:
+    """Collect and deduplicate ``ReanchorRequest`` records across scheduled windows."""
+    by_frame: dict[int, dict[str, Any]] = {}
+    for sw in scheduled_windows:
+        win_idx = int(getattr(sw, "window_index", 0))
+        for req in getattr(sw, "reanchor_requests", ()):
+            fidx = int(req.frame_index)
+            sub_win = [int(req.subframe_window[0]), int(req.subframe_window[1])]
+            kappa = float(req.kappa)
+            is_phys = bool(req.is_physical_anchor)
+            existing = by_frame.get(fidx)
+            if existing is None:
+                by_frame[fidx] = {
+                    "frame_index": fidx,
+                    "subframe_window": sub_win,
+                    "kappa": kappa,
+                    "is_physical_anchor": is_phys,
+                    "window_index": win_idx,
+                }
+            else:
+                existing["kappa"] = max(float(existing["kappa"]), kappa)
+                existing["is_physical_anchor"] = bool(existing["is_physical_anchor"]) or is_phys
+                existing["window_index"] = min(int(existing["window_index"]), win_idx)
+    return [by_frame[k] for k in sorted(by_frame)]
+
+
 # ---------------------------------------------------------------------------
 # WanAdapter
 # ---------------------------------------------------------------------------
@@ -838,8 +866,12 @@ class WanAdapter(VideoModelAdapter):
             total_frames = max(total_frames, len(fgpp_frames))
 
         window_size = int(config.extra.get("window_frames", 97))
+        stride = int(config.extra.get("stride_frames", 64))
+        overlap = int(config.extra.get("overlap_frames", 33))
+        disc_threshold = float(config.extra.get("discontinuity_threshold", 0.65))
+        collected_reanchor_requests: list[dict[str, Any]] = []
 
-        if total_frames > window_size:
+        if total_frames > window_size or fgpp_frames:
             from synapse.adapters.scheduler import (
                 CausalWindowPlan,
                 ConditionScheduler,
@@ -848,17 +880,21 @@ class WanAdapter(VideoModelAdapter):
                 inject_spatial_memory_control,
             )
 
-            stride = int(config.extra.get("stride_frames", 64))
-            overlap = int(config.extra.get("overlap_frames", 33))
-            enable_spatial_mem = bool(config.extra.get("enable_spatial_memory", False))
-            ext_spatial_mem = config.extra.get("spatial_memory")
+            enable_spatial_mem = (
+                bool(config.extra.get("enable_spatial_memory", False))
+                if total_frames > window_size
+                else False
+            )
+            ext_spatial_mem = (
+                config.extra.get("spatial_memory") if total_frames > window_size else None
+            )
             plan = CausalWindowPlan(
                 window_frames=window_size,
                 stride_frames=stride,
                 overlap_frames=overlap,
                 total_frames=total_frames,
             )
-            detector = DiscontinuityDetector()
+            detector = DiscontinuityDetector(threshold=disc_threshold)
             scheduler = ConditionScheduler(
                 plan=plan,
                 detector=detector,
@@ -871,8 +907,9 @@ class WanAdapter(VideoModelAdapter):
                     self.frames = f_list
 
             scheduled_windows = scheduler.schedule(_SeqWrapper(fgpp_frames or []))
+            collected_reanchor_requests = _serialize_reanchor_requests(scheduled_windows)
 
-            if len(scheduled_windows) > 1:
+            if total_frames > window_size and len(scheduled_windows) > 1:
                 accumulated_frames: np.ndarray | None = None
                 prev_window_tail: list[np.ndarray] = []
 
@@ -1094,4 +1131,5 @@ class WanAdapter(VideoModelAdapter):
             fps=config.fps,
             seed=config.seed,
             adapter_id=self.adapter_id,
+            metadata={"reanchor_requests": collected_reanchor_requests},
         )
