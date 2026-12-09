@@ -65,6 +65,7 @@ from synapse.recon.face_tex.packager import (
     validate_facial_pbr_pack,
 )
 from synapse.recon.face_tex.schemas import (
+    FACE_TEX_RECIPE_SPECS,
     DynamicWrinkleBank,
     FaceInputModality,
     FaceTexConfig,
@@ -474,10 +475,13 @@ def _run_stage_configured_reconstruction(
         min_face_size_px=max(32, min(64, int(render_h * 0.45))),
     )
     cfg.validate_commercial_policy()
-    if model_lane != "cpu_classical" and serving_client is None:
+    if FACE_TEX_RECIPE_SPECS[model_lane].requires_serving and serving_client is None:
         raise BackendUnavailableError(
             f"FaceTexBench-v2 model lane '{model_lane}' requires GPU serving_client (NEG-FT02).",
-            agent_fix_hint="Use '--recipes cpu_classical' on CPU or start dervgen_serving on GPU.",
+            agent_fix_hint=(
+                "Use '--recipes cpu_classical' (or 'cpu_gnm') on CPU, "
+                "or start dervgen_serving on GPU."
+            ),
         )
 
     has_occl = any(

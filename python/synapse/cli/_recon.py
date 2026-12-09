@@ -1466,15 +1466,31 @@ def register_recon_subparser(
     )
     recon_face_tex.add_argument(
         "--recipe",
-        choices=["cpu_classical", "gpu_commercial", "gpu_sota_research"],
+        choices=[
+            "cpu_classical",
+            "cpu_gnm",
+            "gpu_commercial",
+            "gpu_commercial_gnm",
+            "gpu_sota_research",
+        ],
         default="cpu_classical",
         help="Facial texture reconstruction recipe lane (default: cpu_classical)",
     )
     recon_face_tex.add_argument(
         "--uv-space",
-        choices=["dervgen_head_v1", "flame_2023", "mpfb2_head", "metahuman_compat"],
+        choices=["dervgen_head_v1", "gnm_v3", "flame_2023", "mpfb2_head", "metahuman_compat"],
         default="dervgen_head_v1",
         help="Target canonical head UV layout (default: dervgen_head_v1)",
+    )
+    recon_face_tex.add_argument(
+        "--fitting-backend",
+        default=None,
+        help="Optional explicit 3D head fitting backend override (e.g. gnm_ba, face_gnm_fit)",
+    )
+    recon_face_tex.add_argument(
+        "--gnm-weights",
+        default=None,
+        help="Optional path to official gnm_head.npz weights (Apache-2.0)",
     )
     recon_face_tex.add_argument(
         "--resolution",
@@ -1681,6 +1697,8 @@ def _cmd_recon_face_texture(args: argparse.Namespace) -> dict[str, Any]:
         extract_wrinkles=bool(getattr(args, "extract_wrinkles", True)),
         extract_eye=bool(getattr(args, "extract_eye", True)),
         export_exr=bool(getattr(args, "export_exr", False)),
+        fitting_backend=getattr(args, "fitting_backend", None),
+        gnm_weights_path=getattr(args, "gnm_weights", None),
         serving_url=getattr(args, "serving_url", None),
     )
     out_dir = Path(str(getattr(args, "output", "./output/face_texture")))

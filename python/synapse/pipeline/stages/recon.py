@@ -614,6 +614,8 @@ def handle_face_texture_recon(manifest: BundleManifest) -> dict[str, Any]:
         extract_wrinkles=bool(params.get("extract_wrinkles", True)),
         extract_eye=bool(params.get("extract_eye", True)),
         export_exr=bool(params.get("export_exr", False)),
+        fitting_backend=params.get("fitting_backend"),
+        gnm_weights_path=params.get("gnm_weights_path") or manifest.inputs.get("gnm_weights"),
         serving_url=params.get("serving_url"),
     )
     out_dir = resolve_stage_output_path(

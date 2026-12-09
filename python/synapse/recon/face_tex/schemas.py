@@ -13,8 +13,20 @@ from synapse.errors import ContractValidationError
 from synapse.models.profiles import FACE_TEX_MODEL_PROFILES, assert_commercial_compliance
 
 FaceInputModality = Literal["single_image", "multi_view", "video"]
-FaceTexRecipe = Literal["cpu_classical", "gpu_commercial", "gpu_sota_research"]
-CanonicalUVSpace = Literal["dervgen_head_v1", "flame_2023", "mpfb2_head", "metahuman_compat"]
+FaceTexRecipe = Literal[
+    "cpu_classical",
+    "cpu_gnm",
+    "gpu_commercial",
+    "gpu_commercial_gnm",
+    "gpu_sota_research",
+]
+CanonicalUVSpace = Literal[
+    "dervgen_head_v1",
+    "gnm_v3",
+    "flame_2023",
+    "mpfb2_head",
+    "metahuman_compat",
+]
 NormalConvention = Literal["opengl_plus_y", "directx_minus_y"]
 WrinkleSource = Literal["video_differential", "prior", "none"]
 
@@ -86,23 +98,102 @@ MATERIAL_IR_EYE_TEXTURE_SLOTS: dict[str, str] = {
     "iris_detail": "iris_detail_map",
 }
 
-# Models invoked per recipe lane (used for commercial license & serving checks).
+
+class FaceTexRecipeSpec(BaseModel):
+    """Declarative execution descriptor for each facial texture reconstruction recipe lane."""
+
+    recipe: FaceTexRecipe
+    requires_serving: bool
+    parser_kind: Literal["cpu", "serving"]
+    default_fitter_single: str
+    default_fitter_multiview: str
+    pbr_kind: Literal["classical", "serving"]
+    delight_model: str | None = None
+    inpaint_model: str | None = None
+    pbr_model: str | None = None
+    required_models: tuple[str, ...] = ()
+
+
+# Single source of truth for Stage 1..4 recipe dispatch & commercial license checks.
+FACE_TEX_RECIPE_SPECS: dict[FaceTexRecipe, FaceTexRecipeSpec] = {
+    "cpu_classical": FaceTexRecipeSpec(
+        recipe="cpu_classical",
+        requires_serving=False,
+        parser_kind="cpu",
+        default_fitter_single="landmark_pca_ba",
+        default_fitter_multiview="landmark_pca_ba",
+        pbr_kind="classical",
+        required_models=(),
+    ),
+    "cpu_gnm": FaceTexRecipeSpec(
+        recipe="cpu_gnm",
+        requires_serving=False,
+        parser_kind="cpu",
+        default_fitter_single="gnm_ba",
+        default_fitter_multiview="gnm_ba",
+        pbr_kind="classical",
+        required_models=("gnm_v3_head",),
+    ),
+    "gpu_commercial": FaceTexRecipeSpec(
+        recipe="gpu_commercial",
+        requires_serving=True,
+        parser_kind="serving",
+        default_fitter_single="mediapipe_ba",
+        default_fitter_multiview="mediapipe_ba",
+        pbr_kind="serving",
+        delight_model="iclight_face_delight",
+        inpaint_model="controlnet_uv_inpaint",
+        pbr_model="skin_pbr_commercial",
+        required_models=(
+            "mediapipe_face_landmarker",
+            "segformer_face_parsing",
+            "iclight_face_delight",
+            "controlnet_uv_inpaint",
+            "skin_pbr_commercial",
+        ),
+    ),
+    "gpu_commercial_gnm": FaceTexRecipeSpec(
+        recipe="gpu_commercial_gnm",
+        requires_serving=True,
+        parser_kind="serving",
+        default_fitter_single="face_gnm_fit",
+        default_fitter_multiview="face_gnm_fit",
+        pbr_kind="serving",
+        delight_model="iclight_face_delight",
+        inpaint_model="controlnet_uv_inpaint",
+        pbr_model="skin_pbr_commercial",
+        required_models=(
+            "mediapipe_face_landmarker",
+            "segformer_face_parsing",
+            "gnm_v3_head",
+            "iclight_face_delight",
+            "controlnet_uv_inpaint",
+            "skin_pbr_commercial",
+        ),
+    ),
+    "gpu_sota_research": FaceTexRecipeSpec(
+        recipe="gpu_sota_research",
+        requires_serving=True,
+        parser_kind="serving",
+        default_fitter_single="mica_smirk",
+        default_fitter_multiview="vhap_flame",
+        pbr_kind="serving",
+        delight_model="ffhq_uv_inpaint",
+        inpaint_model="ffhq_uv_inpaint",
+        pbr_model="hifi3d_pbr_skin",
+        required_models=(
+            "vhap_flame_fit",
+            "smirk_flame_fit",
+            "ffhq_uv_inpaint",
+            "hifi3d_pbr_skin",
+            "arcface_r100",
+        ),
+    ),
+}
+
+# Models invoked per recipe lane (derived from FACE_TEX_RECIPE_SPECS).
 RECIPE_REQUIRED_MODELS: dict[FaceTexRecipe, tuple[str, ...]] = {
-    "cpu_classical": (),
-    "gpu_commercial": (
-        "mediapipe_face_landmarker",
-        "segformer_face_parsing",
-        "iclight_face_delight",
-        "controlnet_uv_inpaint",
-        "skin_pbr_commercial",
-    ),
-    "gpu_sota_research": (
-        "vhap_flame_fit",
-        "smirk_flame_fit",
-        "ffhq_uv_inpaint",
-        "hifi3d_pbr_skin",
-        "arcface_r100",
-    ),
+    recipe: spec.required_models for recipe, spec in FACE_TEX_RECIPE_SPECS.items()
 }
 
 # Skin physical reflectance and normal bounds (SYN-RFC-0072 §5.1 & NEG-FT04).
@@ -133,6 +224,14 @@ CANONICAL_UV_SPECS: dict[CanonicalUVSpace, CanonicalUVSpec] = {
         commercial_allowed=True,
         udim_tile=1001,
         face_core_uv_area_ratio=0.62,
+        default_resolution=2048,
+    ),
+    "gnm_v3": CanonicalUVSpec(
+        uv_space="gnm_v3",
+        license_id="Apache-2.0",
+        commercial_allowed=True,
+        udim_tile=1001,
+        face_core_uv_area_ratio=0.65,
         default_resolution=2048,
     ),
     "flame_2023": CanonicalUVSpec(
@@ -182,6 +281,8 @@ class FaceTexConfig(BaseModel):
     grazing_exponent: float = Field(default=2.5, ge=0.5, le=8.0)
     visible_protect_threshold: float = Field(default=0.85, ge=0.5, le=1.0)
     displacement_scale_m: float = Field(default=0.0025, ge=0.0, le=0.05)
+    fitting_backend: str | None = None
+    gnm_weights_path: str | None = None
     serving_url: str | None = None
     extra_models: tuple[str, ...] = ()
 
@@ -210,8 +311,9 @@ class FaceTexConfig(BaseModel):
                 f"Commercial-only policy blocked non-commercial UV space '{self.uv_space}' "
                 f"(license={uv_spec.license_id}).",
                 agent_fix_hint=(
-                    "Use '--uv-space dervgen_head_v1', 'mpfb2_head', or 'metahuman_compat' "
-                    "for commercial builds, or omit '--commercial-only' for research runs."
+                    "Use '--uv-space dervgen_head_v1', 'gnm_v3', 'mpfb2_head', or "
+                    "'metahuman_compat' for commercial builds, or omit '--commercial-only' "
+                    "for research runs."
                 ),
             )
         assert_commercial_compliance(
@@ -255,6 +357,8 @@ class FaceFrameFit:
     expression_coeffs: np.ndarray  # (K_exp,) float32
     sh2_coeffs: np.ndarray  # (9, 3) float32 SH2 irradiance
     reproj_err_px: float
+    joint_rotations: np.ndarray | None = None  # Optional (J, 3) float32 axis-angle
+    model_translation: np.ndarray | None = None  # Optional (3,) float32 root translation
 
 
 @dataclass

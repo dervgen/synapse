@@ -73,6 +73,8 @@ COMMERCIAL_SAFE_MODELS: frozenset[str] = frozenset(
         "qwen2.5-vl-7b",
         "qwen2.5-vl-72b",
         "dervgen_head_v1",
+        "gnm_v3",
+        "gnm_v3_head",
         "mpfb2_head",
     }
 )
@@ -171,6 +173,7 @@ def _build_morph_model_catalog() -> dict[str, ModelProfileV1]:
         "qwen2.5-vl-7b": ("vlm_critic", "Apache-2.0"),
         "qwen2.5-vl-72b": ("vlm_critic", "Apache-2.0"),
         "dervgen_head_v1": ("canonical_uv_space", "DERVGEN-INTERNAL"),
+        "gnm_v3": ("canonical_uv_space", "Apache-2.0"),
         "mpfb2_head": ("canonical_uv_space", "CC0-1.0"),
     }
     for mid, (family, lic) in commercial_extras.items():

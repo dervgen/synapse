@@ -32,6 +32,7 @@ from synapse.recon.face_tex.delight_pbr import (
 )
 from synapse.recon.face_tex.packager import validate_facial_pbr_pack
 from synapse.recon.face_tex.schemas import (
+    FACE_TEX_RECIPE_SPECS,
     FaceInputModality,
     FaceTexConfig,
     FaceTexRecipe,
@@ -344,12 +345,15 @@ def evaluate_procedural_face_asset(
         commercial_only=commercial_only,
     )
     cfg.validate_commercial_policy()
-    if recipe != "cpu_classical" and serving_client is None:
+    if FACE_TEX_RECIPE_SPECS[recipe].requires_serving and serving_client is None:
         from synapse.errors import BackendUnavailableError
 
         raise BackendUnavailableError(
             f"FaceTexBench recipe '{recipe}' requires GPU serving_client (NEG-FT02).",
-            agent_fix_hint="Run '--mode fast --recipes cpu_classical' on CPU or start dervgen_serving on GPU.",
+            agent_fix_hint=(
+                "Run '--mode fast --recipes cpu_classical' (or 'cpu_gnm') on CPU, "
+                "or start dervgen_serving on GPU."
+            ),
         )
 
     t0 = time.monotonic()
