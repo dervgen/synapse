@@ -478,11 +478,10 @@ def test_provider_router_commercial_substitution_and_no_alternative_fail_closed(
         "hifi3d_pbr_skin": "skin_pbr_commercial",
         "arcface_r100": "dinov2_embed",
         "hunyuan3d_part": "classical_geometry_part_split",
-        "hairstep_strand_v1": "trellis2_4b",
+        "hairstep_strand_v1": "classical_orientation_strand_solver",
         "gvhmr": "wham_comm",
         "motion_extract": "wham_comm",
         "smirk": "face_landmark_ba",
-        "hamer": "wham_comm",
         "decloth": "human_parsing",
     }
     for nc_id, expected_alt in expected_subs.items():

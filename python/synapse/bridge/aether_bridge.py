@@ -12,6 +12,7 @@ import importlib
 import math
 import os
 import sys
+import threading
 from pathlib import Path
 from typing import Any
 
@@ -33,33 +34,36 @@ _aether_metrics_mod: Any = None
 _aether_color_mod: Any = None
 _PROBED = False
 _CACHE_GENERATION: int = 0
+_BRIDGE_LOCK = threading.RLock()
 
 
 def get_aether_cache_generation() -> int:
     """Return monotonically increasing generation counter bumped by ``reset_aether_cache()``."""
-    return _CACHE_GENERATION
+    with _BRIDGE_LOCK:
+        return _CACHE_GENERATION
 
 
 def reset_aether_cache() -> None:
-    """Reset cached native module probes (for test isolation)."""
+    """Reset cached native module probes (thread-safe, for test isolation)."""
     global _ASSET_IR_PROBED, _aether_asset_ir_mod
     global _GEO_PROBED, _aether_geo_mod
     global _ANIM_PROBED, _aether_animation_mod
     global _COMPRESS_PROBED, _aether_compress_mod
     global _PROBED, _aether_metrics_mod, _aether_color_mod
     global _CACHE_GENERATION
-    _ASSET_IR_PROBED = False
-    _aether_asset_ir_mod = None
-    _GEO_PROBED = False
-    _aether_geo_mod = None
-    _ANIM_PROBED = False
-    _aether_animation_mod = None
-    _COMPRESS_PROBED = False
-    _aether_compress_mod = None
-    _PROBED = False
-    _aether_metrics_mod = None
-    _aether_color_mod = None
-    _CACHE_GENERATION += 1
+    with _BRIDGE_LOCK:
+        _ASSET_IR_PROBED = False
+        _aether_asset_ir_mod = None
+        _GEO_PROBED = False
+        _aether_geo_mod = None
+        _ANIM_PROBED = False
+        _aether_animation_mod = None
+        _COMPRESS_PROBED = False
+        _aether_compress_mod = None
+        _PROBED = False
+        _aether_metrics_mod = None
+        _aether_color_mod = None
+        _CACHE_GENERATION += 1
 
 
 _AETHER_PY_SUBMODULES: dict[str, str] = {
@@ -124,28 +128,30 @@ def _import_aether_extension(stem: str) -> Any:
 
 
 def _find_and_import_aether_metrics() -> Any:
-    """Locate and import the aether_metrics extension module."""
+    """Locate and import the aether_metrics extension module (thread-safe)."""
     global _PROBED, _aether_metrics_mod, _aether_color_mod
-    if _PROBED:
-        return _aether_metrics_mod
+    with _BRIDGE_LOCK:
+        if _PROBED:
+            return _aether_metrics_mod
 
-    _PROBED = True
-    _aether_metrics_mod = _import_aether_extension("aether_metrics")
-    if _aether_metrics_mod is not None:
-        _aether_color_mod = getattr(_aether_metrics_mod, "color", None)
-    return _aether_metrics_mod
+        _PROBED = True
+        _aether_metrics_mod = _import_aether_extension("aether_metrics")
+        if _aether_metrics_mod is not None:
+            _aether_color_mod = getattr(_aether_metrics_mod, "color", None)
+        return _aether_metrics_mod
 
 
 def get_aether_asset_ir() -> Any:
-    """Return the loaded aether_asset_ir extension module or None (cached)."""
+    """Return the loaded aether_asset_ir extension module or None (thread-safe cache)."""
     global _ASSET_IR_PROBED, _aether_asset_ir_mod
     if "aether_asset_ir" in sys.modules:
         return sys.modules["aether_asset_ir"]
-    if _ASSET_IR_PROBED:
+    with _BRIDGE_LOCK:
+        if _ASSET_IR_PROBED:
+            return _aether_asset_ir_mod
+        _ASSET_IR_PROBED = True
+        _aether_asset_ir_mod = _import_aether_extension("aether_asset_ir")
         return _aether_asset_ir_mod
-    _ASSET_IR_PROBED = True
-    _aether_asset_ir_mod = _import_aether_extension("aether_asset_ir")
-    return _aether_asset_ir_mod
 
 
 def has_aether_asset_ir() -> bool:
@@ -170,15 +176,16 @@ def require_aether_asset_ir() -> Any:
 
 
 def get_aether_geo() -> Any:
-    """Return the loaded aether_geo extension module or None (cached)."""
+    """Return the loaded aether_geo extension module or None (thread-safe cache)."""
     global _GEO_PROBED, _aether_geo_mod
     if "aether_geo" in sys.modules:
         return sys.modules["aether_geo"]
-    if _GEO_PROBED:
+    with _BRIDGE_LOCK:
+        if _GEO_PROBED:
+            return _aether_geo_mod
+        _GEO_PROBED = True
+        _aether_geo_mod = _import_aether_extension("aether_geo")
         return _aether_geo_mod
-    _GEO_PROBED = True
-    _aether_geo_mod = _import_aether_extension("aether_geo")
-    return _aether_geo_mod
 
 
 def has_aether_geo() -> bool:
@@ -200,15 +207,16 @@ def require_aether_geo() -> Any:
 
 
 def get_aether_animation() -> Any:
-    """Return the loaded ``aether_animation`` extension module or None (cached)."""
+    """Return the loaded ``aether_animation`` extension module or None (thread-safe cache)."""
     global _ANIM_PROBED, _aether_animation_mod
     if "aether_animation" in sys.modules:
         return sys.modules["aether_animation"]
-    if _ANIM_PROBED:
+    with _BRIDGE_LOCK:
+        if _ANIM_PROBED:
+            return _aether_animation_mod
+        _ANIM_PROBED = True
+        _aether_animation_mod = _import_aether_extension("aether_animation")
         return _aether_animation_mod
-    _ANIM_PROBED = True
-    _aether_animation_mod = _import_aether_extension("aether_animation")
-    return _aether_animation_mod
 
 
 def has_aether_animation() -> bool:
@@ -216,21 +224,54 @@ def has_aether_animation() -> bool:
     return get_aether_animation() is not None
 
 
+def require_aether_animation() -> Any:
+    """Return the loaded ``aether_animation`` module or raise ``BackendUnavailableError``."""
+    mod = get_aether_animation()
+    if mod is None:
+        from synapse.errors import BackendUnavailableError
+
+        raise BackendUnavailableError(
+            "aether_animation C++20 extension is not available",
+            agent_fix_hint=(
+                "Install aether-py>=0.9.1 or run: "
+                "python scripts/build_native.py --backend=bazel --all-extensions"
+            ),
+        )
+    return mod
+
+
 def get_aether_compress() -> Any:
-    """Return the loaded ``aether_compress`` (Draco) extension module or None (cached)."""
+    """Return the loaded ``aether_compress`` (Draco) extension module or None (thread-safe cache)."""
     global _COMPRESS_PROBED, _aether_compress_mod
     if "aether_compress" in sys.modules:
         return sys.modules["aether_compress"]
-    if _COMPRESS_PROBED:
+    with _BRIDGE_LOCK:
+        if _COMPRESS_PROBED:
+            return _aether_compress_mod
+        _COMPRESS_PROBED = True
+        _aether_compress_mod = _import_aether_extension("aether_compress")
         return _aether_compress_mod
-    _COMPRESS_PROBED = True
-    _aether_compress_mod = _import_aether_extension("aether_compress")
-    return _aether_compress_mod
 
 
 def has_aether_compress() -> bool:
     """Return True if the ``aether_compress`` Draco module is accessible."""
     return get_aether_compress() is not None
+
+
+def require_aether_compress() -> Any:
+    """Return the loaded ``aether_compress`` module or raise ``BackendUnavailableError``."""
+    mod = get_aether_compress()
+    if mod is None:
+        from synapse.errors import BackendUnavailableError
+
+        raise BackendUnavailableError(
+            "aether_compress C++20 extension is not available",
+            agent_fix_hint=(
+                "Install aether-py>=0.9.1 or run: "
+                "python scripts/build_native.py --backend=bazel --all-extensions"
+            ),
+        )
+    return mod
 
 
 def get_aether_metrics() -> Any:
@@ -241,6 +282,19 @@ def get_aether_metrics() -> Any:
 def has_aether_metrics() -> bool:
     """Return True if aether_metrics native module is accessible."""
     return get_aether_metrics() is not None
+
+
+def require_aether_metrics() -> Any:
+    """Return the loaded ``aether_metrics`` module or raise ``BackendUnavailableError``."""
+    mod = get_aether_metrics()
+    if mod is None:
+        from synapse.errors import BackendUnavailableError
+
+        raise BackendUnavailableError(
+            "aether_metrics C++20 extension is not available",
+            agent_fix_hint="Install aether_metrics or run: python scripts/build_native.py",
+        )
+    return mod
 
 
 def has_aether_color() -> bool:

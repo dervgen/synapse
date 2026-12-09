@@ -78,10 +78,36 @@ CLOUD_CLOSED_PROVIDERS: dict[str, CloudProviderSpec] = {
         license_id="DeepSeek-Commercial-API",
         supports_multimodal_vision=False,
     ),
+    "veo": CloudProviderSpec(
+        provider_id="veo",
+        vendor="google",
+        endpoint_env_var="VEO_API_TOKEN",
+        commercial_allowed=True,
+        license_id="Google-Commercial-API",
+        supports_multimodal_vision=True,
+    ),
+    "kling1.5": CloudProviderSpec(
+        provider_id="kling1.5",
+        vendor="kuaishou",
+        endpoint_env_var="KLING_API_TOKEN",
+        commercial_allowed=True,
+        license_id="Kling-Commercial-API",
+        supports_multimodal_vision=True,
+    ),
+    "seedance2.5": CloudProviderSpec(
+        provider_id="seedance2.5",
+        vendor="bytedance",
+        endpoint_env_var="SEEDANCE_API_TOKEN",
+        commercial_allowed=True,
+        license_id="Seedance-Commercial-API",
+        supports_multimodal_vision=True,
+    ),
 }
 
-# Authoritative mapping from non-commercial models to commercial-safe substitutes.
+# Authoritative same-modal mapping from non-commercial models to commercial-safe substitutes.
 # Used ONLY when ``allow_commercial_substitution=True`` under ``commercial_only=True``.
+# Models with NO same-modal commercial substitute (e.g. ``hamer``, ``composable_human``,
+# ``dust3r_sam2``) intentionally fail closed with ContractValidationError (ExitCode 10).
 COMMERCIAL_SAFE_SUBSTITUTIONS: Mapping[str, str] = MappingProxyType(
     {
         # Studio RFC-0099 / RFC-0116 NC models
@@ -89,8 +115,6 @@ COMMERCIAL_SAFE_SUBSTITUTIONS: Mapping[str, str] = MappingProxyType(
         "diffusion_renderer_cosmos_7b": "delight_open",
         "gvhmr_motion": "wham_comm",
         "hunyuan3d": "trellis2",
-        "dust3r_sam2": "trellis2",
-        "composable_human": "trellis2",
         # FaceTex SYN-RFC-0072 NC models
         "vhap_flame_fit": "gnm_v3_head",
         "smirk_flame_fit": "gnm_v3_head",
@@ -101,10 +125,9 @@ COMMERCIAL_SAFE_SUBSTITUTIONS: Mapping[str, str] = MappingProxyType(
         "gvhmr": "wham_comm",
         "motion_extract": "wham_comm",
         "smirk": "face_landmark_ba",
-        "hamer": "wham_comm",
         "decloth": "human_parsing",
         "hunyuan3d_part": "classical_geometry_part_split",
-        "hairstep_strand_v1": "trellis2_4b",
+        "hairstep_strand_v1": "classical_orientation_strand_solver",
     }
 )
 
