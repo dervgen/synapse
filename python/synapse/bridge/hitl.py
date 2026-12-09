@@ -36,6 +36,8 @@ __all__ = [
     "OperatorIdentity",
     "PersistentHitlLedger",
     "evaluate_hitl_circuit_breaker",
+    "from_tecton_command_group_ir",
+    "to_tecton_command_group_ir",
 ]
 
 # -----------------------------------------------------------------------
@@ -91,6 +93,137 @@ class CommandIRRecord:
     state_after_uri: str = ""
     feedback: str = ""
     elapsed_seconds: float = 0.0
+
+
+def to_tecton_command_group_ir(
+    record: CommandIRRecord,
+    *,
+    group_id: str | None = None,
+    workspace_id: str = "default",
+    domain: str = "stage",
+    scope_path: str = "/",
+    operator: OperatorIdentity | None = None,
+    client_seq: int = 1,
+    timestamp_ms: int | None = None,
+    is_portable: bool = True,
+    is_atomic_transaction: bool = True,
+    input_channel: Literal[
+        "command_headless", "interactive_pointer", "interactive_stylus", "script_macro"
+    ] = "command_headless",
+    dirty_prim_paths: list[str] | None = None,
+    dirty_from_time: float | None = None,
+) -> dict[str, Any]:
+    """Serialize a ``CommandIRRecord`` into Tecton ``CommandGroupIR`` (RFC 0028 / 0067 / 0117 / 0123).
+
+    Strictly aligned with ``tecton/packages/types/src/command-ir.ts``.
+    """
+    import time
+    import uuid
+
+    gid = group_id or str(uuid.uuid4())
+    ts = int(timestamp_ms) if timestamp_ms is not None else int(time.time() * 1000)
+    op = operator or OperatorIdentity(kind="agent", operator_id="synapse")
+    op_type: Literal["human", "agent"] = "agent" if op.kind == "agent" else "human"
+    tecton_op = {"id": op.operator_id, "type": op_type}
+
+    children: list[dict[str, Any]] = []
+    for idx, action in enumerate(record.actions):
+        act = dict(action)
+        verb = str(act.get("type") or act.get("verb") or f"{domain}.apply_edit")
+        if "." not in verb:
+            verb = f"{domain}.{verb}"
+        child: dict[str, Any] = {
+            "kind": "atomic",
+            "id": str(act.get("id") or f"{gid}:child:{idx}"),
+            "workspaceId": workspace_id,
+            "domain": domain,
+            "type": verb,
+            "targetId": str(act.get("targetId") or act.get("target_id") or scope_path),
+            "clientSeq": int(act.get("clientSeq", client_seq + idx)),
+            "timestamp": int(act.get("timestamp", ts)),
+            "operator": tecton_op,
+            "forward": act.get("forward", act),
+            "inverse": act.get("inverse", {"state_before_uri": record.state_before_uri}),
+            "intentGroupId": record.intent_group_id,
+            "parentGroupId": gid,
+        }
+        if "scopedTarget" in act:
+            child["scopedTarget"] = act["scopedTarget"]
+        if "sourceCallId" in act:
+            child["sourceCallId"] = act["sourceCallId"]
+        children.append(child)
+
+    payload: dict[str, Any] = {
+        "kind": "group",
+        "id": gid,
+        "workspaceId": workspace_id,
+        "domain": domain,
+        "scopePath": scope_path,
+        "isPortable": bool(is_portable),
+        "isAtomicTransaction": bool(is_atomic_transaction),
+        "intentDescription": record.intent,
+        "children": children,
+        "intentGroupId": record.intent_group_id,
+        "operator": tecton_op,
+        "clientSeq": int(client_seq),
+        "timestamp": ts,
+        "inputChannel": input_channel,
+        "metadata": {
+            "description": record.intent,
+            "intentGroupId": record.intent_group_id,
+            "synapse_state_before_uri": record.state_before_uri,
+            "synapse_state_after_uri": record.state_after_uri,
+            "synapse_feedback": record.feedback,
+            "synapse_elapsed_seconds": float(record.elapsed_seconds),
+        },
+    }
+    if dirty_prim_paths is not None:
+        payload["dirtyPrimPaths"] = [str(p) for p in dirty_prim_paths]
+    if dirty_from_time is not None:
+        payload["dirtyFromTime"] = float(dirty_from_time)
+    return payload
+
+
+def from_tecton_command_group_ir(payload: dict[str, Any]) -> CommandIRRecord:
+    """Deserialize a Tecton ``CommandGroupIR`` dict back into a ``CommandIRRecord``."""
+    if payload.get("kind") != "group":
+        raise ContractValidationError(
+            f"Expected Tecton CommandGroupIR with kind='group', got {payload.get('kind')!r}."
+        )
+    meta = payload.get("metadata") or {}
+    intent_group_id = str(
+        payload.get("intentGroupId") or meta.get("intentGroupId") or payload.get("id") or ""
+    )
+    if not intent_group_id:
+        raise ContractValidationError("Tecton CommandGroupIR missing intentGroupId / id.")
+    intent = str(payload.get("intentDescription") or meta.get("description") or "")
+    children = payload.get("children") or []
+    actions: list[dict[str, Any]] = []
+    for child in children:
+        if not isinstance(child, dict):
+            continue
+        act: dict[str, Any] = {
+            "id": child.get("id", ""),
+            "type": child.get("type", ""),
+            "targetId": child.get("targetId", ""),
+            "forward": child.get("forward"),
+            "inverse": child.get("inverse"),
+        }
+        if "scopedTarget" in child:
+            act["scopedTarget"] = child["scopedTarget"]
+        if "sourceCallId" in child:
+            act["sourceCallId"] = child["sourceCallId"]
+        actions.append(act)
+
+    return CommandIRRecord(
+        intent_group_id=intent_group_id,
+        intent=intent,
+        state_before_uri=str(meta.get("synapse_state_before_uri", "")),
+        actions=actions,
+        state_after_uri=str(meta.get("synapse_state_after_uri", "")),
+        feedback=str(meta.get("synapse_feedback", "")),
+        elapsed_seconds=float(meta.get("synapse_elapsed_seconds", 0.0)),
+    )
 
 
 # -----------------------------------------------------------------------

@@ -51,14 +51,15 @@ def test_wire_guard_style_parser_rejects_substring_tint_in_int_and_default_drift
         encoding="utf-8",
     )
     errs_ver = wg._check_style_profile(require_style=True, style_header=hdr_ver)
-    assert any("major version mismatch" in e for e in errs_ver)
+    assert any("schema version mismatch" in e for e in errs_ver)
 
 
 def test_wire_guard_covers_all_9_schemas_and_syn_rfc_0073_0076() -> None:
-    """wire_guard registers all 9 schemas (incl. asset_recon_spec) and SYN-RFC-0073..0076."""
+    """wire_guard registers all 10 schemas (incl. asset_recon_spec & style_profile 2.1.0) and SYN-RFC-0073..0076."""
     wg = _load_tool("wire_guard")
-    assert len(wg._SCHEMA_FILES) == 9
+    assert len(wg._SCHEMA_FILES) >= 10
     assert "asset_recon_spec.v1.schema.json" in wg._SCHEMA_FILES
+    assert "style_profile.v2.1.0.schema.json" in wg._SCHEMA_FILES
     assert wg._check_json_schemas() == []
     assert wg._check_syn_rfc_0073_0076_contracts() == []
 

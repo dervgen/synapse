@@ -342,9 +342,15 @@ class FoundarySAM2Backend(SAM2Transport):
                 "instance_id": int(p.instance_id),
             }
             if p.points is not None and len(p.points) > 0:
-                entry["point"] = [float(p.points[0][0]), float(p.points[0][1])]
+                pts_list = [[float(pt[0]), float(pt[1])] for pt in p.points]
+                entry["points"] = pts_list
+                entry["point"] = pts_list[0]
+            if p.point_labels is not None and len(p.point_labels) > 0:
+                entry["point_labels"] = [int(lbl) for lbl in p.point_labels]
             if p.box is not None:
                 entry["box"] = [float(v) for v in p.box]
+            if p.mask is not None:
+                entry["mask"] = encode_foundary_ndarray(np.asarray(p.mask, dtype=np.bool_))
             serialized_prompts.append(entry)
 
         resp = client.infer(
@@ -462,26 +468,21 @@ def fuse_sam2_cryptomatte(
 
 
 def _box_dilate(mask: np.ndarray, radius: int) -> np.ndarray:
-    """Simple box dilation using cumulative sums (no scipy).
+    """Exact centered (2*radius+1)x(2*radius+1) binary box dilation (zero 1px shift).
 
-    Args:
-        mask: ``[H, W]`` bool mask.
-        radius: Dilation radius.
-
-    Returns:
-        Dilated ``[H, W]`` bool mask.
+    Matches ``synapse.render_core.morphology.binary_dilation(mask, np.ones((2*r+1, 2*r+1), bool))``
+    bit-for-bit without introducing a ``bridge -> render_core`` circular import.
     """
     if radius <= 0:
-        return mask
+        return np.asarray(mask, dtype=bool)
 
     h, w = mask.shape
-    padded = np.pad(mask.astype(np.float32), radius, mode="constant")
-    # Cumulative sum for fast box filter
-    cs = np.cumsum(np.cumsum(padded, axis=0), axis=1)
-    r = radius
-    # Compute box sum
-    result = cs[2 * r :, 2 * r :] - cs[:h, 2 * r :] - cs[2 * r :, :w] + cs[:h, :w]
-    return result > 0
+    padded = np.pad(np.asarray(mask, dtype=np.int32), radius, mode="constant", constant_values=0)
+    cs = np.zeros((h + 2 * radius + 1, w + 2 * radius + 1), dtype=np.int32)
+    cs[1:, 1:] = np.cumsum(np.cumsum(padded, axis=0), axis=1)
+    span = 2 * radius + 1
+    result = cs[span:, span:] - cs[:h, span:] - cs[span:, :w] + cs[:h, :w]
+    return np.asarray(result > 0, dtype=bool)
 
 
 def compute_mask_iou(

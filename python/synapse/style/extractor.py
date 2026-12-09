@@ -123,7 +123,7 @@ def _estimate_contrast(rgb_linear: np.ndarray) -> float:
     if std < 1e-4:
         return 1.0
     contrast = std / 1.5
-    return float(np.clip(contrast, 0.1, 5.0))
+    return float(np.clip(contrast, 0.1, 4.0))
 
 
 def _estimate_saturation(rgb_linear: np.ndarray) -> float:
@@ -140,7 +140,7 @@ def _estimate_saturation(rgb_linear: np.ndarray) -> float:
         return 0.0
     mean_sat = float(np.mean(sat[valid]))
     rel_sat = mean_sat / 0.35
-    return float(np.clip(rel_sat, 0.0, 5.0))
+    return float(np.clip(rel_sat, 0.0, 10.0))
 
 
 def _solve_half_cosine_light_irls(

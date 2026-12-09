@@ -1,0 +1,100 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://synapse.dervgen.dev/schemas/style_profile.v2.1.0.schema.json",
+  "title": "StyleProfile v2.1.0",
+  "description": "Schema for Synapse StyleDescriptor / @aether//style v2.1.0 wire format (RFC 0043 / RFC 0091).",
+  "type": "object",
+  "required": ["working_colorspace"],
+  "properties": {
+    "schema_version": {
+      "type": "string",
+      "default": "2.1.0",
+      "description": "StyleDescriptor wire contract semantic version aligned with @aether//style kCurrentSchemaVersion."
+    },
+    "working_colorspace": {
+      "type": "string",
+      "default": "ACEScg",
+      "description": "Canonical optical working colorspace."
+    },
+    "color_temp_kelvin": {
+      "type": "number",
+      "minimum": 1000,
+      "maximum": 40000,
+      "default": 6500,
+      "description": "White balance color temperature in Kelvin."
+    },
+    "tint": {
+      "type": "number",
+      "minimum": -100.0,
+      "maximum": 100.0,
+      "default": 0.0,
+      "description": "Green-magenta tint shift."
+    },
+    "exposure_ev": {
+      "type": "number",
+      "minimum": -20.0,
+      "maximum": 20.0,
+      "default": 0.0,
+      "description": "Exposure compensation in EV stops."
+    },
+    "contrast": {
+      "type": "number",
+      "minimum": 0.0,
+      "maximum": 4.0,
+      "default": 1.0,
+      "description": "Display contrast multiplier aligned with aether::style::ColorGradingConfig."
+    },
+    "saturation": {
+      "type": "number",
+      "minimum": 0.0,
+      "maximum": 10.0,
+      "default": 1.0,
+      "description": "Display saturation multiplier aligned with aether::style::ColorGradingConfig."
+    },
+    "key_light_dir_world": {
+      "type": "array",
+      "items": {"type": "number"},
+      "minItems": 3,
+      "maxItems": 3,
+      "description": "Key light direction in world space [x, y, z]."
+    },
+    "key_light_rgb": {
+      "type": "array",
+      "items": {"type": "number", "minimum": 0.0},
+      "minItems": 3,
+      "maxItems": 3,
+      "description": "Key light linear RGB irradiance [r, g, b]."
+    },
+    "ambient_ratio": {
+      "type": "number",
+      "minimum": 0.0,
+      "maximum": 1.0,
+      "default": 0.2,
+      "description": "Ambient to key fill ratio."
+    },
+    "grain_sigma": {
+      "type": "number",
+      "minimum": 0.0,
+      "default": 0.0,
+      "description": "Film grain standard deviation."
+    },
+    "vignette_strength": {
+      "type": "number",
+      "minimum": 0.0,
+      "maximum": 1.0,
+      "default": 0.0,
+      "description": "Clamped radial vignette intensity."
+    },
+    "tone_curve_lut_1d": {
+      "oneOf": [
+        {"type": "null"},
+        {
+          "type": "array",
+          "items": {"type": "number", "minimum": 0.0, "maximum": 1.0}
+        }
+      ],
+      "default": null,
+      "description": "Optional 1D tone curve LUT samples."
+    }
+  }
+}

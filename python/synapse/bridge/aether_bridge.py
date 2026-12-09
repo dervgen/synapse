@@ -32,6 +32,12 @@ _COMPRESS_PROBED = False
 _aether_metrics_mod: Any = None
 _aether_color_mod: Any = None
 _PROBED = False
+_CACHE_GENERATION: int = 0
+
+
+def get_aether_cache_generation() -> int:
+    """Return monotonically increasing generation counter bumped by ``reset_aether_cache()``."""
+    return _CACHE_GENERATION
 
 
 def reset_aether_cache() -> None:
@@ -41,6 +47,7 @@ def reset_aether_cache() -> None:
     global _ANIM_PROBED, _aether_animation_mod
     global _COMPRESS_PROBED, _aether_compress_mod
     global _PROBED, _aether_metrics_mod, _aether_color_mod
+    global _CACHE_GENERATION
     _ASSET_IR_PROBED = False
     _aether_asset_ir_mod = None
     _GEO_PROBED = False
@@ -52,6 +59,7 @@ def reset_aether_cache() -> None:
     _PROBED = False
     _aether_metrics_mod = None
     _aether_color_mod = None
+    _CACHE_GENERATION += 1
 
 
 _AETHER_PY_SUBMODULES: dict[str, str] = {

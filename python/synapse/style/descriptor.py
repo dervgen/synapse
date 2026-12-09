@@ -38,12 +38,12 @@ class StyleDescriptor(BaseModel):
 
     model_config = {"arbitrary_types_allowed": True, "extra": "forbid"}
 
-    schema_version: str = "2.0.0"
+    schema_version: str = "2.1.0"
     working_colorspace: str = "ACEScg"
     color_temp_kelvin: float = Field(default=6500.0, ge=1000.0, le=40000.0)
     tint: float = Field(default=0.0, ge=-100.0, le=100.0)
     exposure_ev: float = Field(default=0.0, ge=-20.0, le=20.0)
-    contrast: float = Field(default=1.0, ge=0.0, le=10.0)
+    contrast: float = Field(default=1.0, ge=0.0, le=4.0)
     saturation: float = Field(default=1.0, ge=0.0, le=10.0)
     key_light_dir_world: list[float] = Field(
         default_factory=lambda: [0.0, 1.0, 0.0],
