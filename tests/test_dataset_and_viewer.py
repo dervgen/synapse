@@ -167,16 +167,17 @@ class TestDatasetGenerator:
 
     def test_generate_dataset(self, tmp_path: Any) -> None:
         pytest.importorskip("cv2", reason="cv2 not installed")
+        pytest.importorskip("OpenEXR", reason="OpenEXR not installed")
         out_dir = tmp_path / "test_dataset"
         cfg = DatasetConfig(
             model_name="cube",
             trajectory_type="orbit",
-            num_frames=4,
+            num_frames=5,
             width=64,
             height=64,
             fps=12.0,
             radius=2.2,
-            val_ratio=0.25,
+            val_ratio=0.2,
             output_dir=out_dir,
         )
 
@@ -192,33 +193,37 @@ class TestDatasetGenerator:
 
         # Check manifest contents
         manifest = json.loads((out_dir / "manifest.json").read_text(encoding="utf-8"))
-        assert len(manifest["frames"]) == 4
+        assert len(manifest["frames"]) == 5
+        assert manifest["exr_exported"] is True
         assert manifest["splits"]["val_count"] >= 1
         assert manifest["splits"]["train_count"] >= 1
         assert (out_dir / "fgpp" / "frame_0000.npz").exists()
+        assert (out_dir / "fgpp" / "frame_000000.exr").exists()
         assert (out_dir / "frames" / "frame_0000.png").exists()
 
     @pytest.mark.parametrize("traj_type", ["spiral", "hemisphere"])
     def test_generate_dataset_spiral_and_hemisphere(self, tmp_path: Any, traj_type: Any) -> None:
         pytest.importorskip("cv2", reason="cv2 not installed")
+        pytest.importorskip("OpenEXR", reason="OpenEXR not installed")
         out_dir = tmp_path / f"test_dataset_{traj_type}"
         cfg = DatasetConfig(
             model_name="cube",
             trajectory_type=traj_type,
-            num_frames=4,
+            num_frames=5,
             width=64,
             height=64,
             fps=12.0,
             radius=2.2,
             fov_degrees=45.0,
-            val_ratio=0.25,
+            val_ratio=0.2,
             output_dir=out_dir,
         )
         gen = DatasetGenerator(cfg)
         dataset_path = gen.generate()
         assert dataset_path.exists()
         manifest = json.loads((out_dir / "manifest.json").read_text(encoding="utf-8"))
-        assert len(manifest["frames"]) == 4
+        assert len(manifest["frames"]) == 5
+        assert manifest["exr_exported"] is True
         assert manifest["trajectory"]["type"] == traj_type
         assert abs(manifest["frames"][0]["camera"]["fov_degrees"] - 45.0) < 1e-3
 
