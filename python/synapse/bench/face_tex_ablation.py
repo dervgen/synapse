@@ -28,6 +28,7 @@ from synapse.bench.face_tex_rig import (
     build_face_camera_rig,
     build_frame_hints_from_views,
     build_gt_facial_head,
+    compute_fitted_mesh_silhouette_iou,
     render_face_benchmark_bundle,
     render_textured_head_view,
     shade_head_gbuffer,
@@ -62,10 +63,12 @@ from synapse.recon.face_tex.fitting import select_fitting_backend_for_config
 from synapse.recon.face_tex.ingest import FrameHint, ingest_facial_inputs
 from synapse.recon.face_tex.packager import (
     dilate_uv_gutter,
+    transfer_facial_pbr_pack,
     validate_facial_pbr_pack,
 )
 from synapse.recon.face_tex.schemas import (
     FACE_TEX_RECIPE_SPECS,
+    CanonicalUVSpace,
     DynamicWrinkleBank,
     FaceInputModality,
     FaceTexConfig,
@@ -76,6 +79,7 @@ from synapse.recon.face_tex.topology import (
     UVTransferLUT,
     build_canonical_head_template,
     build_uv_transfer_lut,
+    transfer_scalar_or_color_map,
     transfer_tangent_normal_map,
 )
 from synapse.recon.face_tex.uv_bake import bake_multiview_facial_uv, super_resolve_video_uv
@@ -85,18 +89,46 @@ _UV_TRANSFER_LUT_CACHE: dict[tuple[str, str, int], tuple[UVTransferLUT, UVTransf
 
 def _get_cached_transfer_luts(
     src_tpl: Any,
-    dst_uv_space: Literal["mpfb2_head", "metahuman_compat"],
+    dst_uv_space: CanonicalUVSpace,
     resolution: int,
+    *,
+    gnm_weights_path: str | Path | None = None,
 ) -> tuple[UVTransferLUT, UVTransferLUT]:
     key = (str(src_tpl.uv_space), str(dst_uv_space), int(resolution))
     cached = _UV_TRANSFER_LUT_CACHE.get(key)
     if cached is not None:
         return cached
-    dst_tpl = build_canonical_head_template(dst_uv_space, lat_steps=22, lon_steps=30)
+    dst_tpl = build_canonical_head_template(
+        dst_uv_space, lat_steps=22, lon_steps=30, gnm_weights_path=gnm_weights_path
+    )
     lut = build_uv_transfer_lut(src_tpl, dst_tpl, resolution=resolution)
     lut_b = build_uv_transfer_lut(dst_tpl, src_tpl, resolution=resolution)
     _UV_TRANSFER_LUT_CACHE[key] = (lut, lut_b)
     return lut, lut_b
+
+
+def _align_pack_to_target_template(
+    pack: FacialPBRPack,
+    vis_mask: np.ndarray,
+    target_template: Any,
+    *,
+    gnm_weights_path: str | Path | None = None,
+) -> tuple[FacialPBRPack, np.ndarray]:
+    """Align a reconstructed pack & visibility mask into ``target_template.uv_space`` via cached LUT."""
+    if pack.uv_space == target_template.uv_space:
+        return pack, vis_mask
+    src_tpl = build_canonical_head_template(
+        pack.uv_space, lat_steps=22, lon_steps=30, gnm_weights_path=gnm_weights_path
+    )
+    lut_fwd, _ = _get_cached_transfer_luts(
+        src_tpl,
+        target_template.uv_space,
+        pack.resolution,
+        gnm_weights_path=gnm_weights_path,
+    )
+    aligned_pack = transfer_facial_pbr_pack(pack, target_template.uv_space, lut=lut_fwd)
+    aligned_vis = transfer_scalar_or_color_map(vis_mask, lut_fwd, fill_value=0.0)
+    return aligned_pack, aligned_vis
 
 
 FaceTexTrack = Literal["track_a_3d_gt", "track_b_real_capture"]
@@ -462,6 +494,7 @@ def _run_stage_configured_reconstruction(
     serving_client: Any = None,
     stage123_cache: dict[tuple[Any, ...], tuple[Any, Any, Any]] | None = None,
     cache_tag: str = "",
+    gnm_weights_path: str | None = None,
 ) -> tuple[FacialPBRPack, float, np.ndarray]:
     """Run Stage 1..5 configured by ``stage_spec`` (R0..R5); return ``(pack, vis_drift, vis_mask)``."""
     render_h = source_frames[0].shape[0] if source_frames else 128
@@ -473,6 +506,7 @@ def _run_stage_configured_reconstruction(
         extract_wrinkles=stage_spec.enable_wrinkles,
         extract_eye=stage_spec.enable_full_pbr,
         min_face_size_px=max(32, min(64, int(render_h * 0.45))),
+        gnm_weights_path=gnm_weights_path,
     )
     cfg.validate_commercial_policy()
     if FACE_TEX_RECIPE_SPECS[model_lane].requires_serving and serving_client is None:
@@ -680,6 +714,7 @@ def run_stage_recipe_on_bundle(
     policy: FaceTexGatePolicy | None = None,
     eval_view_indices: Sequence[int] = (1, 4),
     stage123_cache: dict[tuple[Any, ...], tuple[Any, Any, Any]] | None = None,
+    gnm_weights_path: str | None = None,
 ) -> FaceTexAblationCell:
     """Evaluate one Track A asset under one ``(model_lane, stage_recipe)`` cell."""
     t0 = time.monotonic()
@@ -688,6 +723,9 @@ def run_stage_recipe_on_bundle(
     l_names = list(bundle.input_renders_by_light.keys())
     left_key = "Light-LeftKey" if "Light-LeftKey" in l_names else l_names[0]
     right_key = "Light-RightKey" if "Light-RightKey" in l_names else l_names[-1]
+    local_cache: dict[tuple[Any, ...], tuple[Any, Any, Any]] = (
+        stage123_cache if stage123_cache is not None else {}
+    )
 
     pack_l, vis_drift, vis_mask = _run_stage_configured_reconstruction(
         bundle.input_renders_by_light[left_key],
@@ -698,8 +736,9 @@ def run_stage_recipe_on_bundle(
         uv_resolution=uv_resolution,
         commercial_only=commercial_only,
         serving_client=serving_client,
-        stage123_cache=stage123_cache,
+        stage123_cache=local_cache,
         cache_tag=f"{asset.asset_id}:{left_key}",
+        gnm_weights_path=gnm_weights_path,
     )
     if right_key != left_key:
         pack_r, _, _ = _run_stage_configured_reconstruction(
@@ -711,22 +750,69 @@ def run_stage_recipe_on_bundle(
             uv_resolution=uv_resolution,
             commercial_only=commercial_only,
             serving_client=serving_client,
-            stage123_cache=stage123_cache,
+            stage123_cache=local_cache,
             cache_tag=f"{asset.asset_id}:{right_key}",
+            gnm_weights_path=gnm_weights_path,
         )
     else:
         pack_r = pack_l
+
+    # Compute fitted mesh silhouette IoU on input views (topology-agnostic geometric accuracy)
+    fitted_sil_iou = 0.0
+    left_hints = bundle.input_hints_by_light[left_key]
+    has_occl_l = any(
+        h.parsing_mask is not None and bool(np.any(h.parsing_mask == 6)) for h in left_hints
+    )
+    l_cache_key = (
+        f"{asset.asset_id}:{left_key}",
+        model_lane,
+        asset.modality,
+        uv_resolution,
+        stage_spec.enable_occlusion_mask and has_occl_l,
+    )
+    cached_l = local_cache.get(l_cache_key)
+    if cached_l is not None:
+        _ing_l, fit_state_l, _bake_l = cached_l
+        sil_ious: list[float] = []
+        for ff in fit_state_l.frame_fits:
+            if 0 <= ff.frame_index < len(left_hints):
+                pm = left_hints[ff.frame_index].parsing_mask
+                if pm is not None:
+                    sil_ious.append(
+                        compute_fitted_mesh_silhouette_iou(
+                            ff.posed_vertices,
+                            fit_state_l.faces,
+                            ff.camera_k,
+                            ff.extrinsics_w2c,
+                            pm > 0,
+                        )
+                    )
+        if sil_ious:
+            fitted_sil_iou = float(np.mean(sil_ious))
 
     gt_pack = gt.gt_pack
     valid_cmp = gt.uv_valid_mask
     regions_cmp = gt.regions
     if gt_pack.resolution != uv_resolution:
         gt_tmp = build_gt_facial_head(
-            gt.asset_id, skin_profile=gt.skin_profile, resolution=uv_resolution
+            gt.asset_id,
+            skin_profile=gt.skin_profile,
+            resolution=uv_resolution,
+            uv_space=gt.template.uv_space,
+            gnm_weights_path=gnm_weights_path,
         )
         gt_pack = gt_tmp.gt_pack
         valid_cmp = gt_tmp.uv_valid_mask
         regions_cmp = gt_tmp.regions
+
+    # Unbiased cross-topology alignment: align predicted packs into GT UV space before UV & 3D eval
+    pack_l, vis_mask = _align_pack_to_target_template(
+        pack_l, vis_mask, gt.template, gnm_weights_path=gnm_weights_path
+    )
+    if pack_r is not pack_l and pack_r.uv_space != gt.template.uv_space:
+        pack_r, _ = _align_pack_to_target_template(
+            pack_r, vis_mask, gt.template, gnm_weights_path=gnm_weights_path
+        )
 
     front_vis = (vis_mask > 0.20) & valid_cmp
     uv_metrics, de_map, nrm_err_map = compute_uv_channel_gt_metrics(
@@ -852,6 +938,7 @@ def run_stage_recipe_on_bundle(
         wrinkle_corr=wrinkle_corr,
         material_ir_v2_contract_pass=1.0 if qual.passed else 0.0,
         glb_attach_pass=1.0,
+        fitted_silhouette_iou=fitted_sil_iou,
         total_pipeline_sec=round(time.monotonic() - t0, 4),
     )
     compute_face_tex_pillar_scores(report)
@@ -934,6 +1021,8 @@ def evaluate_track_b_real_capture(
     commercial_only: bool = True,
     serving_client: Any = None,
     renderer: FaceRendererBackend = "preview_sw",
+    gt_uv_space: CanonicalUVSpace = "dervgen_head_v1",
+    gnm_weights_path: str | None = None,
 ) -> FaceTexAblationCell:
     """Evaluate a Track B real-capture case (B1 cross-light pair, B2 Holdout-CV, B3 occlusion)."""
     t0 = time.monotonic()
@@ -944,7 +1033,9 @@ def evaluate_track_b_real_capture(
         asset.asset_id,
         skin_profile=asset.skin_profile,
         resolution=uv_resolution,
+        uv_space=gt_uv_space,
         seed=seed,
+        gnm_weights_path=gnm_weights_path,
     )
 
     if asset.tier == "tier_b2_holdout_video":
@@ -969,7 +1060,7 @@ def evaluate_track_b_real_capture(
 
         train_imgs = [all_imgs[i] for i in train_idx]
         train_hints = [all_hints[i] for i in train_idx]
-        pack, vis_drift, _ = _run_stage_configured_reconstruction(
+        pack, vis_drift, vis_mask_b = _run_stage_configured_reconstruction(
             train_imgs,
             train_hints,
             stage_spec=spec,
@@ -978,6 +1069,10 @@ def evaluate_track_b_real_capture(
             uv_resolution=uv_resolution,
             commercial_only=commercial_only,
             serving_client=serving_client,
+            gnm_weights_path=gnm_weights_path,
+        )
+        pack, _ = _align_pack_to_target_template(
+            pack, vis_mask_b, synth_subject.template, gnm_weights_path=gnm_weights_path
         )
 
         # Holdout-CV re-render on >= 15 deg held-out frames
@@ -1029,6 +1124,7 @@ def evaluate_track_b_real_capture(
             uv_resolution=uv_resolution,
             commercial_only=commercial_only,
             serving_client=serving_client,
+            gnm_weights_path=gnm_weights_path,
         )
         pack_r, _, _ = _run_stage_configured_reconstruction(
             bundle.input_renders_by_light["Light-RightKey"],
@@ -1039,6 +1135,13 @@ def evaluate_track_b_real_capture(
             uv_resolution=uv_resolution,
             commercial_only=commercial_only,
             serving_client=serving_client,
+            gnm_weights_path=gnm_weights_path,
+        )
+        pack, vis_mask = _align_pack_to_target_template(
+            pack, vis_mask, synth_subject.template, gnm_weights_path=gnm_weights_path
+        )
+        pack_r, _ = _align_pack_to_target_template(
+            pack_r, vis_mask, synth_subject.template, gnm_weights_path=gnm_weights_path
         )
         front_vis = (vis_mask > 0.20) & synth_subject.uv_valid_mask
         light_flip_de = compute_light_flip_invariance(

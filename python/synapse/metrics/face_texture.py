@@ -547,6 +547,7 @@ class FaceTexMetricsReport:
     cross_renderer_ssim: float | None = None
     holdout_cv_ssim: float | None = None
     holdout_cv_id_cos: float | None = None
+    fitted_silhouette_iou: float = 0.0
     total_pipeline_sec: float = 0.0
     peak_vram_gb: float = 0.0
     # Computed scores
@@ -594,6 +595,8 @@ class FaceTexMetricsReport:
             out["holdout_cv_ssim"] = float(self.holdout_cv_ssim)
         if self.holdout_cv_id_cos is not None:
             out["holdout_cv_id_cos"] = float(self.holdout_cv_id_cos)
+        if self.fitted_silhouette_iou > 0.0:
+            out["fitted_silhouette_iou"] = float(self.fitted_silhouette_iou)
         return out
 
     def to_dict(self) -> dict[str, Any]:

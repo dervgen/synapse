@@ -56,7 +56,7 @@ from synapse.inspect.face_jev_critic import (
     merge_face_jev_with_hard_gates,
 )
 from synapse.metrics.face_texture import compute_face_tex_pillar_scores
-from synapse.recon.face_tex.schemas import FaceTexRecipe
+from synapse.recon.face_tex.schemas import CanonicalUVSpace, FaceTexRecipe
 
 
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
@@ -78,6 +78,17 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     p.add_argument("--tiers", default="")
     p.add_argument("--resolution", type=int, default=128)
     p.add_argument("--render-size", type=int, default=96)
+    p.add_argument(
+        "--gt-uv-space",
+        choices=["dervgen_head_v1", "gnm_v3"],
+        default="dervgen_head_v1",
+        help="Ground-truth canonical head UV space for Track A/B unbiased evaluation",
+    )
+    p.add_argument(
+        "--gnm-weights",
+        default="",
+        help="Optional explicit path to official gnm_head.npz weights",
+    )
     p.add_argument("--data-dir", default="")
     p.add_argument("--baseline", default="")
     p.add_argument("--output-dir", default="")
@@ -269,15 +280,21 @@ def _run_v2(args: argparse.Namespace) -> int:
     if out_dir is not None:
         out_dir.mkdir(parents=True, exist_ok=True)
 
+    gt_uv_space = cast(CanonicalUVSpace, getattr(args, "gt_uv_space", "dervgen_head_v1"))
+    gnm_weights_raw = str(getattr(args, "gnm_weights", "") or "").strip()
+    gnm_weights_path: str | None = gnm_weights_raw if gnm_weights_raw else None
+
     for idx, asset in enumerate(assets):
         if asset.track == "track_a_3d_gt":
             gt = build_gt_facial_head(
                 asset.asset_id,
                 skin_profile=asset.skin_profile,
                 resolution=args.resolution,
+                uv_space=gt_uv_space,
                 seed=100 + idx,
                 oily_tzone_boost=asset.oily_tzone_boost,
                 age_wrinkle_strength=asset.age_wrinkle_strength,
+                gnm_weights_path=gnm_weights_path,
             )
             bundle = render_face_benchmark_bundle(
                 gt,
@@ -300,6 +317,7 @@ def _run_v2(args: argparse.Namespace) -> int:
                         commercial_only=bool(args.commercial_only),
                         eval_view_indices=(1,),
                         stage123_cache=stage_cache,
+                        gnm_weights_path=gnm_weights_path,
                     )
                     if st_id == primary_stage and critic is not None:
                         jrep = critic.audit(
@@ -362,6 +380,8 @@ def _run_v2(args: argparse.Namespace) -> int:
                     uv_resolution=args.resolution,
                     render_size=args.render_size,
                     commercial_only=bool(args.commercial_only),
+                    gt_uv_space=gt_uv_space,
+                    gnm_weights_path=gnm_weights_path,
                 )
                 if critic is not None:
                     jrep = critic.audit(

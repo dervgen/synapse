@@ -69,6 +69,10 @@ face-tex-bench-v2-replay *args:
 face-tex-bench-v2-weekly *args:
     PYTHONPATH=python python3 scripts/run_face_tex_bench_nightly_gpu.py --version v2 --suite weekly-all --render-videos --json {{args}}
 
+# FaceTexBench-v2 GNM-v3 unbiased dual-GT ablation (cpu_classical vs cpu_gnm)
+face-tex-bench-v2-gnm *args:
+    PYTHONPATH=python python3 scripts/run_face_tex_bench.py --version v2 --mode fast --recipes cpu_classical,cpu_gnm --gt-uv-space gnm_v3 --resolution 128 --render-size 128 --stage-recipes R0_raw_uv_bake,R5_cross_topo_glb --json {{args}}
+
 # Import shared recipes (optional so standalone checkouts work without rules_dervgen_env)
 import? '../rules_dervgen_env/just/common.just'
 import? '../rules_dervgen_env/just/python.just'

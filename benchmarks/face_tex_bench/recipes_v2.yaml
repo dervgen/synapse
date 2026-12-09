@@ -7,10 +7,18 @@ model_lanes:
     commercial_allowed: true
     hardware: "cpu"
     description: "Pure-CPU Apache-2.0 baseline (SH2 Huber delighting + bilateral/Poisson completion + classical PBR)."
+  cpu_gnm:
+    commercial_allowed: true
+    hardware: "cpu"
+    description: "Pure-CPU Apache-2.0 Google GNM v3.0 grouped-BA head fitting + classical delighting/PBR."
   gpu_commercial:
     commercial_allowed: true
     hardware: "gpu"
     description: "Commercial production GPU lane (MediaPipe + SegFormer + IC-Light + ControlNet-UV + OpenSkin PBR)."
+  gpu_commercial_gnm:
+    commercial_allowed: true
+    hardware: "gpu"
+    description: "Commercial production GPU lane with Google GNM v3.0 serving head fitting (/v1/face_gnm_fit) + IC-Light/ControlNet-UV/OpenSkin PBR."
   gpu_sota_research:
     commercial_allowed: false
     hardware: "gpu"

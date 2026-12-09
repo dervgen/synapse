@@ -514,14 +514,24 @@ def build_gt_facial_head(
     seed: int = 42,
     oily_tzone_boost: float = 0.0,
     age_wrinkle_strength: float = 0.0,
+    gnm_weights_path: str | Path | None = None,
 ) -> SynthesizedHeadGT:
     """Deterministically synthesize a known 3D facial head + full 10+1 channel GT PBR pack."""
     rng = np.random.default_rng(seed)
-    tpl = build_canonical_head_template(uv_space, lat_steps=22, lon_steps=30)
+    tpl = build_canonical_head_template(
+        uv_space, lat_steps=22, lon_steps=30, gnm_weights_path=gnm_weights_path
+    )
     _, nrm_uv, valid = rasterize_uv_geometry(
         tpl.vertices, tpl.normals, tpl.faces, tpl.uvs, resolution
     )
-    regions = build_anatomical_region_masks(uv_space, resolution)
+    if uv_space == "gnm_v3":
+        from synapse.recon.face_tex.gnm_model import load_gnm_head_model
+
+        regions = load_gnm_head_model(
+            gnm_weights_path, verify_sha256=True
+        ).build_skin_anatomical_region_masks(resolution)
+    else:
+        regions = build_anatomical_region_masks(uv_space, resolution)
 
     base_rgb = np.array(
         FITZPATRICK_BASES_V2.get(skin_profile, (0.55, 0.38, 0.28)), dtype=np.float64
@@ -964,6 +974,34 @@ def shade_head_gbuffer(
         "view_name": camera.name,
     }
     return rgb_f32, fg, meta
+
+
+def compute_fitted_mesh_silhouette_iou(
+    fitted_vertices: np.ndarray,
+    faces: np.ndarray,
+    camera_k: np.ndarray,
+    extrinsics_w2c: np.ndarray,
+    gt_fg_mask: np.ndarray,
+) -> float:
+    """Compute 2D binary silhouette IoU of a fitted 3D head mesh against a GT foreground mask."""
+    from synapse.recon.face_tex.uv_bake import _rasterize_frame_zbuffer
+
+    gt_m = np.asarray(gt_fg_mask, dtype=np.bool_)
+    h, w = int(gt_m.shape[0]), int(gt_m.shape[1])
+    zbuf = _rasterize_frame_zbuffer(
+        np.asarray(fitted_vertices, dtype=np.float64),
+        np.asarray(faces, dtype=np.int64),
+        np.asarray(camera_k, dtype=np.float64),
+        np.asarray(extrinsics_w2c, dtype=np.float64),
+        h,
+        w,
+    )
+    pred_m = np.isfinite(zbuf)
+    union = int(np.sum(pred_m | gt_m))
+    if union == 0:
+        return 0.0
+    inter = int(np.sum(pred_m & gt_m))
+    return float(inter / union)
 
 
 def render_textured_head_view(

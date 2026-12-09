@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+import ast
 import importlib
 import subprocess
 import sys
@@ -13,6 +14,7 @@ import numpy as np
 import pytest
 from synapse.bench.face_tex_bench import FaceTexBenchAsset, evaluate_procedural_face_asset
 from synapse.errors import (
+    AssetNotFoundError,
     BackendUnavailableError,
     ContractValidationError,
     ExitCode,
@@ -150,3 +152,46 @@ def test_neg_ft07_colab_wrapper_always_cleans_rclone_and_stops_on_failure() -> N
     assert any("rm -f /content/.rclone_drive.conf" in c for c in flat)
     assert any("colab --auth=adc stop -s test-face-tex" in c for c in flat)
     assert any("colab --auth=adc usage" in c for c in flat)
+
+
+def test_neg_ft10_gnm_weights_git_hygiene_no_pickle_and_fail_closed(tmp_path: Path) -> None:
+    """NEG-FT10: no gnm_head.npz in git, no allow_pickle=True, SHA256/missing/serving fail closed."""
+    repo_root = Path(__file__).resolve().parent.parent
+
+    # 1) Never commit gnm_head.npz into Git repository tree
+    tracked_npz = list(repo_root.glob("**/gnm_head.npz"))
+    assert tracked_npz == [], f"gnm_head.npz must never be committed to repo: {tracked_npz}"
+
+    # 2) Zero allow_pickle=True call arguments anywhere in gnm_model.py (S301 AST check)
+    gnm_src = (repo_root / "python/synapse/recon/face_tex/gnm_model.py").read_text(encoding="utf-8")
+    tree = ast.parse(gnm_src)
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Call):
+            for kw in node.keywords:
+                if kw.arg == "allow_pickle":
+                    assert not (isinstance(kw.value, ast.Constant) and kw.value.value is True)
+
+    # 3) Missing weights must fail closed with RESOURCE_MISSING (ExitCode 20) — never silent fallback
+    missing_path = tmp_path / "nonexistent_gnm_head.npz"
+    with pytest.raises(AssetNotFoundError) as exc_miss:
+        build_canonical_head_template("gnm_v3", gnm_weights_path=missing_path)
+    assert exc_miss.value.exit_code == ExitCode.RESOURCE_MISSING
+
+    # 4) Corrupted/wrong-SHA weights fail closed with RESOURCE_MISSING (ExitCode 20)
+    corrupt_path = tmp_path / "corrupt_gnm_head.npz"
+    np.savez(corrupt_path, template_vertex_positions=np.zeros((3, 3), dtype=np.float32))
+    with pytest.raises(AssetNotFoundError) as exc_sha:
+        build_canonical_head_template("gnm_v3", gnm_weights_path=corrupt_path)
+    assert exc_sha.value.exit_code == ExitCode.RESOURCE_MISSING
+
+    # 5) gpu_commercial_gnm without serving_client fails closed with BACKEND_UNAVAILABLE (ExitCode 30)
+    asset = FaceTexBenchAsset("FT_NEG10", "Neg10", "tier_f1_procedural_gt", "single_image")
+    with pytest.raises(BackendUnavailableError) as exc_gpu:
+        evaluate_procedural_face_asset(
+            asset,
+            recipe="gpu_commercial_gnm",
+            resolution=64,
+            commercial_only=True,
+            serving_client=None,
+        )
+    assert exc_gpu.value.exit_code == ExitCode.BACKEND_UNAVAILABLE
