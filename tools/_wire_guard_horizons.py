@@ -1,0 +1,386 @@
+"""wire_guard — cross-language FGPP contract validator.
+
+Validates that the Python ``synapse.fgpp.schema`` constants are
+consistent with the C++ header
+``aether/fgpp/include/aether/fgpp/fgpp_types.h``.
+
+Extended checks:
+  - Per-channel PixelType validation (FGPP contract §34 B/px).
+  - StyleProfile v2.0.0 Pydantic model field alignment.
+  - JSON Schema alignment for JobBundle, LoRA, Inspection, RefineSession.
+
+If the C++ header is not available (no ``aether`` checkout), the tool
+falls back to internal consistency checks on the Python schema itself.
+
+Usage::
+
+    python tools/wire_guard.py --check
+    python tools/wire_guard.py --aether-header ../aether/fgpp/include/aether/fgpp/fgpp_types.h --check
+"""
+
+from __future__ import annotations
+
+import sys
+from pathlib import Path
+
+from synapse.fgpp.schema import (
+    PixelType,
+)
+
+_REPO_ROOT = Path(__file__).resolve().parent.parent
+
+_PYTHON_SRC = _REPO_ROOT / "python"
+
+if str(_PYTHON_SRC) not in sys.path:
+    sys.path.insert(0, str(_PYTHON_SRC))
+
+_PIXEL_TYPE_BYTES = {PixelType.UINT32: 4, PixelType.HALF: 2, PixelType.FLOAT: 4}
+
+
+def _check_horizon14_contracts() -> list[str]:
+    """Validate Horizon 14 (M53-M60) module exports, contracts, and release parity."""
+    import tomllib
+
+    errs: list[str] = []
+    try:
+        import synapse
+        from synapse.adapters import (
+            ConditionMode,
+            ConditionScheduler,
+            SpatialMemory,
+            VaceAdapter,
+            VaceTaskMode,
+            list_adapters,
+        )
+        from synapse.bench.scenario import list_scenarios
+        from synapse.bridge.diffusion_renderer import (
+            MockDiffusionRendererBackend,
+        )
+        from synapse.bridge.sam2_transport import (
+            MockSAM2Backend,
+            SAM2Transport,
+        )
+        from synapse.composite.mask import generate_surgical_mask_sequence
+        from synapse.recon.gltf_splat import (
+            KHR_GS_EXTENSION,
+            KHR_GS_SPZ_EXTENSION,
+            convert_3dgs_asset,
+            export_gltf_gaussian_splat,
+        )
+        from synapse.recon.trellis2 import TopologyPolicy, Trellis2Transport
+        from synapse.training import (
+            NF4_CODEBOOK,
+            auto_tune_lora_config,
+            snap_to_frame_bucket,
+        )
+    except Exception as exc:
+        errs.append(f"Horizon 14 import/contract failure: {exc}")
+        return errs
+
+    # Version parity (pyproject.toml == synapse.__version__ == 6.0.0)
+    pyproject_ver = str(
+        tomllib.loads((_REPO_ROOT / "pyproject.toml").read_text(encoding="utf-8"))["project"][
+            "version"
+        ]
+    )
+    if synapse.__version__ != pyproject_ver:
+        errs.append(
+            f"Version mismatch: synapse.__version__={synapse.__version__!r} vs pyproject.toml={pyproject_ver!r}"
+        )
+    _min_ver = (6, 0, 0)
+    _parts = tuple(int(x) for x in synapse.__version__.split(".")[:3])
+    if _parts < _min_ver:
+        errs.append(f"Version {synapse.__version__!r} below Horizon 14 floor {_min_ver}")
+
+    # M53 VACE & FLF2V
+    if "vace" not in list_adapters():
+        errs.append("VaceAdapter not registered under 'vace' in adapter registry")
+    _ = (
+        VaceAdapter,
+        ConditionMode.VCU_UNIFIED,
+        VaceTaskMode.REFERENCE_TO_VIDEO,
+        ConditionScheduler,
+    )
+
+    # M54/M55/M56/M57
+    _ = (
+        MockDiffusionRendererBackend,
+        MockSAM2Backend,
+        SAM2Transport,
+        generate_surgical_mask_sequence,
+        SpatialMemory,
+        Trellis2Transport,
+    )
+    if {p.value for p in TopologyPolicy} != {"strict", "open_surface_allowed", "permissive"}:
+        errs.append("TopologyPolicy enum drifted from expected values")
+
+    # M58 Mask-Aware LoRA + NF4 QLoRA + Frame Bucketing + Auto-Tune
+    if len(NF4_CODEBOOK) != 16 or list(NF4_CODEBOOK) != sorted(NF4_CODEBOOK):
+        errs.append("NF4_CODEBOOK must contain 16 sorted normal quantiles")
+    bucket = snap_to_frame_bucket(480, 848, 50)
+    if bucket.num_frames != 49 or bucket.height % 8 != 0 or bucket.width % 8 != 0:
+        errs.append(f"Invalid frame bucket snap result: {bucket}")
+    rec = auto_tune_lora_config("identity", vram_gb=24.0, dataset_size=50)
+    if not rec.use_qlora or rec.quantization_bits != 4 or rec.rank not in (32, 64):
+        errs.append(f"Unexpected low-VRAM auto-tune config: {rec}")
+
+    # M59 glTF KHR_gaussian_splatting
+    if KHR_GS_EXTENSION != "KHR_gaussian_splatting" or not KHR_GS_SPZ_EXTENSION:
+        errs.append("Invalid KHR_gaussian_splatting extension constant")
+    _ = (convert_3dgs_asset, export_gltf_gaussian_splat)
+
+    # M60 Synapse-Bench >= 50 scenarios
+    scenarios = list_scenarios()
+    if len(scenarios) < 50:
+        errs.append(f"Expected >= 50 Synapse-Bench scenarios, found {len(scenarios)}")
+
+    return errs
+
+
+def _check_horizon15_contracts() -> list[str]:
+    """Validate Horizon 15 (M61-M64) cross-repo bridges, FGPP helpers, and v6.1.0 parity."""
+    import dataclasses
+    import tomllib
+
+    errs: list[str] = []
+    try:
+        import synapse
+        import synapse.bridge as br
+        from synapse.fgpp.frame import extract_intrinsics_from_proj_row
+        from synapse.recon.loop.mitsuba_optimizer import InverseOptimResult
+    except Exception as exc:
+        errs.append(f"Horizon 15 import failure: {exc}")
+        return errs
+
+    pyproject_ver = str(
+        tomllib.loads((_REPO_ROOT / "pyproject.toml").read_text(encoding="utf-8"))["project"][
+            "version"
+        ]
+    )
+    if synapse.__version__ != pyproject_ver:
+        errs.append(
+            f"Version mismatch: synapse.__version__={synapse.__version__!r} vs pyproject.toml={pyproject_ver!r}"
+        )
+    parts = tuple(int(x) for x in synapse.__version__.split(".")[:3])
+    if parts < (6, 1, 0):
+        errs.append(f"Version {synapse.__version__!r} below Horizon 15 floor (6, 1, 0)")
+
+    required_bridge_exports = (
+        "has_aether_metrics",
+        "has_aether_geo",
+        "has_aether_color",
+        "has_aether_animation",
+        "has_aether_compress",
+        "native_compute_flip",
+        "native_compute_tiled_psnr",
+        "native_generate_heatmap",
+        "native_compare_hdr_frames",
+        "native_tonemap_image",
+        "native_linear_to_acescg",
+        "native_acescg_to_linear",
+        "native_evaluate_sh_basis",
+        "native_evaluate_sh_irradiance",
+        "native_rotate_sh",
+        "native_cryptomatte_name_hash_u32",
+        "native_simplify_mesh",
+        "native_compact_mesh",
+        "native_load_mesh",
+        "has_caelum",
+        "has_caelum_metrics",
+        "has_firefly_detector",
+        "has_caelum_ocio",
+        "detect_fireflies",
+        "decompose_noise_and_bias",
+        "compute_outlier_clipped_relmse",
+        "apply_ocio_transform",
+        "has_fulgur",
+        "FulgurHeadlessAovProvider",
+        "render_gaussian_splats",
+    )
+    missing = [name for name in required_bridge_exports if not hasattr(br, name)]
+    if missing:
+        errs.append(f"Missing Horizon 15 bridge exports: {missing}")
+
+    if not callable(extract_intrinsics_from_proj_row):
+        errs.append("extract_intrinsics_from_proj_row must be callable")
+
+    field_names = {f.name for f in dataclasses.fields(InverseOptimResult)}
+    for required_field in ("used_slang_kernel", "execution_device"):
+        if required_field not in field_names:
+            errs.append(f"InverseOptimResult missing required field {required_field!r}")
+
+    return errs
+
+
+def _check_horizon16_contracts() -> list[str]:
+    """Validate Horizon 16 (M65-M70, SYN-RFC-0070) RL/Physics exports, stages & v7.0.0 parity."""
+    import tomllib
+
+    errs: list[str] = []
+    try:
+        import synapse
+        import synapse.physics as phys_mod
+        import synapse.pipeline.stages
+        import synapse.rl as rl_mod
+        from synapse.bench.scenario import AssetSource
+        from synapse.errors import ExitCode
+        from synapse.pipeline.bundle_worker import get_registered_stages
+        from synapse.training.dataset_ingestion import list_supported_external_sources
+    except Exception as exc:
+        errs.append(f"Horizon 16 import failure: {exc}")
+        return errs
+
+    pyproject_ver = str(
+        tomllib.loads((_REPO_ROOT / "pyproject.toml").read_text(encoding="utf-8"))["project"][
+            "version"
+        ]
+    )
+    if synapse.__version__ != pyproject_ver:
+        errs.append(
+            f"Version mismatch: synapse.__version__={synapse.__version__!r} vs pyproject.toml={pyproject_ver!r}"
+        )
+    parts = tuple(int(x) for x in synapse.__version__.split(".")[:3])
+    if parts < (7, 0, 0):
+        errs.append(f"Version {synapse.__version__!r} below Horizon 16 floor (7, 0, 0)")
+
+    if (
+        int(ExitCode.REWARD_HACKING) != 60
+        or int(ExitCode.EMPTY_ADVANTAGE_GROUP) != 61
+        or int(ExitCode.PHYSICS_SOLVER_FAILURE) != 62
+    ):
+        errs.append("ExitCode 60/61/62 mismatch for RL safety errors")
+
+    required_rl = (
+        "CompositeRewardModel",
+        "SelfPacedRewardScheduler",
+        "RewardHackingDetector",
+        "SDEExplorer",
+        "FlowGRPOTrainer",
+        "MultiSeedVariationMiner",
+        "ActiveLearningSelector",
+        "RLRSIClosedLoopOrchestrator",
+    )
+    missing_rl = [name for name in required_rl if not hasattr(rl_mod, name)]
+    if missing_rl:
+        errs.append(f"Missing Horizon 16 synapse.rl exports: {missing_rl}")
+
+    required_phys = (
+        "AnalyticalPhysicsEvaluator",
+        "MuJoCoPhysicsEvaluator",
+        "KinematicValidator",
+        "Humanoid53SkeletonFitter",
+        "RecoveredSkeleton",
+        "PhysicsEvaluationResult",
+    )
+    missing_phys = [name for name in required_phys if not hasattr(phys_mod, name)]
+    if missing_phys:
+        errs.append(f"Missing Horizon 16 synapse.physics exports: {missing_phys}")
+
+    if not hasattr(AssetSource, "TANKS_AND_TEMPLES") or len(list_supported_external_sources()) < 6:
+        errs.append("External corpus catalog missing Tanks & Temples or < 6 sources")
+
+    stages = set(get_registered_stages())
+    required_stages = {
+        "rl_reward_eval",
+        "rl_local_dpo_construct",
+        "rl_flow_grpo_train",
+        "rl_pair_mine",
+    }
+    missing_stages = sorted(required_stages - stages)
+    if missing_stages:
+        errs.append(f"Missing Horizon 16 RFC-0039 stages: {missing_stages}")
+
+    return errs
+
+
+def _check_syn_rfc_0073_0076_contracts() -> list[str]:
+    """Validate SYN-RFC-0073 (Couture), 0074 (HairGroom), 0075 (HY-Motion), 0076 (Eval)."""
+    errors: list[str] = []
+    try:
+        from synapse.couture.synth import CoutureSynthConfig, run_couture_synth
+        from synapse.metrics.profiles import (
+            COUTURE_OPTICS_THRESHOLDS,
+            DYNAMIC_4D_THRESHOLDS,
+            FACE_GEN_4K_THRESHOLDS,
+        )
+        from synapse.pipeline.bundle_worker import get_registered_stages
+        from synapse.recon.domains import list_domain_packs
+        from synapse.recon.hymotion_client import TextToMotionConfig, generate_text_to_motion
+
+        _ = (CoutureSynthConfig, run_couture_synth, TextToMotionConfig, generate_text_to_motion)
+    except Exception as exc:
+        return [f"SYN-RFC-0073..0076 import failure: {exc}"]
+
+    stages = set(get_registered_stages())
+    for stg in ("couture_synth", "text_to_motion", "morph_run", "video_to_asset"):
+        if stg not in stages:
+            errors.append(f"SYN-RFC-0073..0075: required worker stage {stg!r} is not registered")
+
+    domain_ids = {p["domain_id"] for p in list_domain_packs()}
+    for dom in ("hair_groom", "apparel", "footwear", "jewelry"):
+        if dom not in domain_ids:
+            errors.append(f"SYN-RFC-0073/0074: DomainPack {dom!r} missing from registry")
+
+    if not FACE_GEN_4K_THRESHOLDS or not COUTURE_OPTICS_THRESHOLDS or not DYNAMIC_4D_THRESHOLDS:
+        errors.append("SYN-RFC-0076: domain threshold tables must be non-empty")
+
+    return errors
+
+
+def _check_face_tex_contracts() -> list[str]:
+    """Validate SYN-RFC-0072 FaceTexRecon-v1 profile, MaterialIR v2 slot & serving route parity."""
+    errors: list[str] = []
+    try:
+        from synapse.models.profiles import FACE_TEX_MODEL_PROFILES
+        from synapse.recon.face_tex.schemas import (
+            MATERIAL_IR_SKIN_TEXTURE_SLOTS,
+            RECIPE_REQUIRED_MODELS,
+        )
+    except Exception as exc:
+        return [f"Failed to import FaceTexRecon-v1 modules: {exc}"]
+
+    for recipe, mids in RECIPE_REQUIRED_MODELS.items():
+        for mid in mids:
+            if mid not in FACE_TEX_MODEL_PROFILES:
+                errors.append(f"Recipe '{recipe}' references unknown model profile '{mid}'")
+
+    expected_slots = {
+        "base_color_map",
+        "normal_map",
+        "coat_normal_map",
+        "metallic_roughness_map",
+        "ao_map",
+        "displacement_map",
+        "thickness_map",
+        "fuzz_mask_map",
+        "wrinkle_map",
+    }
+    actual_slots = set(MATERIAL_IR_SKIN_TEXTURE_SLOTS.values())
+    if actual_slots != expected_slots:
+        errors.append(
+            f"MATERIAL_IR_SKIN_TEXTURE_SLOTS mismatch: missing={expected_slots - actual_slots}, "
+            f"extra={actual_slots - expected_slots}"
+        )
+
+    try:
+        from dervgen_serving.studio_adapters import (
+            FACE_TEX_ADAPTER_CLASSES,
+            FACE_TEX_SERVING_SPECS,
+        )
+
+        expected_services = {
+            "face_parsing",
+            "face_flame_fit",
+            "face_gnm_fit",
+            "face_delight_iclight",
+            "face_uv_inpaint",
+            "face_pbr_decompose",
+        }
+        if set(FACE_TEX_SERVING_SPECS) != expected_services:
+            errors.append(f"FACE_TEX_SERVING_SPECS mismatch: {set(FACE_TEX_SERVING_SPECS)}")
+        if set(FACE_TEX_ADAPTER_CLASSES) != expected_services:
+            errors.append(f"FACE_TEX_ADAPTER_CLASSES mismatch: {set(FACE_TEX_ADAPTER_CLASSES)}")
+    except Exception as exc:
+        errors.append(f"Failed to verify dervgen_serving face routes: {exc}")
+
+    return errors
