@@ -280,13 +280,13 @@ def _find_mesh_in_directory(root_dir: Path, preferred_name: str = "") -> Path | 
     return None
 
 
-def _lookup_staged_manifest_sha256(
+def _lookup_staged_manifest_entry(
     base_dir: Path,
     cand_path: Path,
     asset_id: str,
     src_sub: str,
-) -> str | None:
-    """Read staged SHA-256 from ``staged_external_manifest.json`` if present in *base_dir*."""
+) -> tuple[str, bool] | None:
+    """Read ``(sha256, is_pinned)`` from ``staged_external_manifest.json`` if present."""
     manifest_path = base_dir / STAGED_EXTERNAL_MANIFEST_NAME
     if not manifest_path.is_file():
         return None
@@ -307,14 +307,29 @@ def _lookup_staged_manifest_sha256(
         item_sha = str(item.get("sha256", "")).strip().lower()
         if len(item_sha) != 64:
             continue
+        is_pinned = (
+            item.get("sha256_verified") is not False
+            and item.get("verification_mode") != "unpinned_tofu"
+        )
         item_rel = str(item.get("relative_path", "")).replace("\\", "/")
         if rel_posix and item_rel == rel_posix:
-            return item_sha
+            return item_sha, is_pinned
         item_id = str(item.get("asset_id", ""))
         item_src = str(item.get("source", ""))
         if item_id == asset_id and (not src_sub or item_src == src_sub):
-            return item_sha
+            return item_sha, is_pinned
     return None
+
+
+def _lookup_staged_manifest_sha256(
+    base_dir: Path,
+    cand_path: Path,
+    asset_id: str,
+    src_sub: str,
+) -> str | None:
+    """Read staged SHA-256 from ``staged_external_manifest.json`` if present in *base_dir*."""
+    hit = _lookup_staged_manifest_entry(base_dir, cand_path, asset_id, src_sub)
+    return hit[0] if hit is not None else None
 
 
 @dataclass
@@ -669,6 +684,7 @@ class AssetRegistry:
         mirror_urls: Sequence[str] | None = None,
         allow_download: bool = False,
         allow_loopback: bool = False,
+        require_pinned_sha256: bool = False,
     ) -> Path:
         """Resolve an asset to a local file path.
 
@@ -730,14 +746,24 @@ class AssetRegistry:
         local_hit = self._find_local_external(ext_roots, search_names, src_sub)
         if local_hit is not None:
             cand, matched_base = local_hit
-            manifest_sha = (
+            manifest_entry = (
                 None
                 if effective_sha256
-                else _lookup_staged_manifest_sha256(
+                else _lookup_staged_manifest_entry(
                     matched_base, cand, alias_target or name, src_sub
                 )
             )
-            check_sha = effective_sha256 or (manifest_sha or "")
+            manifest_sha = manifest_entry[0] if manifest_entry is not None else ""
+            manifest_is_pinned = manifest_entry[1] if manifest_entry is not None else False
+            check_sha = effective_sha256 or manifest_sha
+            has_pinned_sha = bool(effective_sha256) or (bool(manifest_sha) and manifest_is_pinned)
+            if require_pinned_sha256 and not has_pinned_sha:
+                raise AssetNotFoundError(
+                    f"Pinned 64-hex SHA-256 required for local external asset {cand}, "
+                    "but no pinned digest was found in expected_sha256 or staged manifest.",
+                    agent_fix_hint=_PREPARE_FIX_HINT,
+                    details={"asset_id": name, "path": str(cand)},
+                )
             if check_sha and not self._verify_sha256(cand, check_sha):
                 actual_sha = self._compute_sha256(cand)
                 msg = (
@@ -761,7 +787,10 @@ class AssetRegistry:
                 )
             self.last_resolution_meta["resolved_via"] = "local_external"
             self.last_resolution_meta["resolved_path"] = str(cand)
-            self.last_resolution_meta["sha256_verified"] = bool(check_sha)
+            self.last_resolution_meta["sha256_verified"] = bool(has_pinned_sha)
+            self.last_resolution_meta["verification_mode"] = (
+                "pinned_sha256" if has_pinned_sha else "unpinned_tofu"
+            )
             if check_sha:
                 self.last_resolution_meta["sha256"] = check_sha
             return cand
@@ -802,6 +831,7 @@ class AssetRegistry:
                 cache_dir,
                 allow_loopback=allow_loopback,
                 strict_external=strict_external,
+                require_pinned_sha256=require_pinned_sha256,
             )
 
         # 4. Strict fail-closed gate (Exit 20)
@@ -848,6 +878,7 @@ class AssetRegistry:
         local_root: Path | str | None = None,
         allow_download: bool = False,
         allow_loopback: bool = False,
+        require_pinned_sha256: bool = False,
     ) -> tuple[Path, dict[str, Any]]:
         """Resolve a scenario :class:`Asset` or string ID and return ``(path, metadata)``."""
         if isinstance(asset, Asset):
@@ -863,6 +894,7 @@ class AssetRegistry:
                 mirror_urls=asset.mirror_urls,
                 allow_download=allow_download,
                 allow_loopback=allow_loopback,
+                require_pinned_sha256=require_pinned_sha256,
             )
             meta = dict(self.last_resolution_meta)
             meta["license"] = asset.license
@@ -880,6 +912,7 @@ class AssetRegistry:
             local_root=local_root,
             allow_download=allow_download,
             allow_loopback=allow_loopback,
+            require_pinned_sha256=require_pinned_sha256,
         )
         return path, dict(self.last_resolution_meta)
 
@@ -954,9 +987,18 @@ class AssetRegistry:
         *,
         allow_loopback: bool = False,
         strict_external: bool = False,
+        require_pinned_sha256: bool = False,
     ) -> Path:
         """Download a remote asset with SSRF guard, SHA-256 check, and safe archive extraction."""
         from synapse.bridge.http_security import safe_urlopen
+
+        pinned_sha = (entry.sha256 or "").strip().lower()
+        if require_pinned_sha256 and len(pinned_sha) != 64:
+            raise AssetNotFoundError(
+                f"Pinned 64-hex SHA-256 required before downloading remote asset '{entry.name}'.",
+                agent_fix_hint=_PREPARE_FIX_HINT,
+                details={"asset_id": entry.name},
+            )
 
         urls: list[str] = []
         if entry.url:
@@ -982,19 +1024,19 @@ class AssetRegistry:
 
             if (
                 local_path.is_file()
-                and entry.sha256
-                and not self._verify_sha256(local_path, entry.sha256)
+                and pinned_sha
+                and not self._verify_sha256(local_path, pinned_sha)
             ):
                 actual_sha = self._compute_sha256(local_path)
                 if strict_external:
                     raise AssetNotFoundError(
                         f"SHA256 mismatch for cached remote asset {local_path}: "
-                        f"expected {entry.sha256}, got {actual_sha}.",
+                        f"expected {pinned_sha}, got {actual_sha}.",
                         agent_fix_hint=_PREPARE_FIX_HINT,
                         details={
                             "asset_id": entry.name,
                             "path": str(local_path),
-                            "expected_sha256": entry.sha256,
+                            "expected_sha256": pinned_sha,
                             "actual_sha256": actual_sha,
                         },
                     )
@@ -1025,18 +1067,18 @@ class AssetRegistry:
                     last_exc = exc
                     continue
 
-                if entry.sha256 and not self._verify_sha256(part_path, entry.sha256):
+                if pinned_sha and not self._verify_sha256(part_path, pinned_sha):
                     actual_sha = self._compute_sha256(part_path)
                     with contextlib.suppress(OSError):
                         part_path.unlink()
                     raise AssetNotFoundError(
                         f"SHA256 mismatch for downloaded asset '{entry.name}' from {cand_url}: "
-                        f"expected {entry.sha256}, got {actual_sha}.",
+                        f"expected {pinned_sha}, got {actual_sha}.",
                         agent_fix_hint=_PREPARE_FIX_HINT,
                         details={
                             "asset_id": entry.name,
                             "url": cand_url,
-                            "expected_sha256": entry.sha256,
+                            "expected_sha256": pinned_sha,
                             "actual_sha256": actual_sha,
                         },
                     )
@@ -1055,11 +1097,17 @@ class AssetRegistry:
                     )
                 resolved_path = mesh_path
 
+            verified = bool(pinned_sha)
             self.last_resolution_meta["resolved_via"] = "remote_mirror"
             self.last_resolution_meta["resolved_url"] = cand_url
             self.last_resolution_meta["resolved_path"] = str(resolved_path)
             self.last_resolution_meta["fallback_used"] = False
-            self.last_resolution_meta["sha256_verified"] = bool(entry.sha256)
+            self.last_resolution_meta["sha256_verified"] = verified
+            self.last_resolution_meta["verification_mode"] = (
+                "pinned_sha256" if verified else "unpinned_tofu"
+            )
+            if verified:
+                self.last_resolution_meta["sha256"] = pinned_sha
             return resolved_path
 
         if not strict_external:

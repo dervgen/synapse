@@ -18,6 +18,8 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
+import subprocess
 import sys
 from pathlib import Path
 
@@ -26,6 +28,7 @@ from synapse.bench.motion_bench import (
     MotionBenchClip,
     MotionBenchManifest,
     is_commercial_motion_license,
+    is_mixamo_character_rig,
 )
 from synapse.errors import ContractValidationError
 from synapse.training.jev_defect_factory import (
@@ -95,28 +98,66 @@ def test_motion_bench_manifest_fixes_nc_clips_and_filters_commercial_only() -> N
         assert clip.license_spdx == expected_lic
         assert clip.commercial_allowed is False
 
-    # B01 (gvhmr_demo) & Soldier/Michelle Mixamo-origin clips must not be commercial_allowed.
-    for cid in ("A01", "A02", "A03", "A04", "A05", "B01", "C04", "D02"):
-        assert by_id[cid].commercial_allowed is False, (
-            f"Clip {cid} must have commercial_allowed=False"
+    # B01 (gvhmr_demo) & ALL Soldier/Michelle Mixamo-origin clips (incl. D01, F01-F03) must not be commercial_allowed.
+    mixamo_clip_ids = (
+        "A01",
+        "A02",
+        "A03",
+        "A04",
+        "A05",
+        "C04",
+        "D01",
+        "D02",
+        "F01",
+        "F02",
+        "F03",
+    )
+    for cid in mixamo_clip_ids:
+        assert by_id[cid].license == "Adobe-Mixamo-ToS", (
+            f"Mixamo rig clip {cid} must declare license='Adobe-Mixamo-ToS'"
         )
-
-    # Genuinely procedural Apache-2.0 clips remain commercial-allowed.
-    for cid in ("D01", "F01", "F02", "F03"):
-        assert by_id[cid].license == "Apache-2.0"
-        assert by_id[cid].commercial_allowed is True
+        assert by_id[cid].commercial_allowed is False, (
+            f"Mixamo rig clip {cid} must have commercial_allowed=False"
+        )
+    assert by_id["B01"].commercial_allowed is False
 
     # NEG-M89-01: select_clips(commercial_only=True) returns zero Bandai/LAFAN1/SFU/Mixamo clips.
     commercial_all = manifest.select_clips(commercial_only=True)
-    commercial_ids = {c.clip_id for c in commercial_all}
-    assert commercial_ids == {"D01", "F01", "F02", "F03"}
-    assert commercial_ids.isdisjoint(expected_nc_licenses.keys())
-    for clip in commercial_all:
-        assert clip.commercial_allowed is True
-        assert is_commercial_motion_license(clip.license)
+    assert commercial_all == []
+    assert all(not is_mixamo_character_rig(c.character_rig) for c in commercial_all)
 
     fast_commercial = manifest.select_clips("fast", commercial_only=True)
-    assert [c.clip_id for c in fast_commercial] == ["D01"]
+    assert fast_commercial == []
+
+    # Mixed manifest with a genuine procedural humanoid_53 Apache-2.0 clip keeps ONLY commercial non-Mixamo clips.
+    procedural_clip = MotionBenchClip(
+        clip_id="P01",
+        name="procedural_humanoid53_walk",
+        tier="tier_d_adversarial",
+        source_type="adversarial",
+        character_rig="humanoid_53",
+        camera_mode="static",
+        frame_count=30,
+        fps=30.0,
+        modality="skeleton_only",
+        suites=("fast", "cpu-replay", "gpu-weekly-all"),
+        license="Apache-2.0",
+        commercial_allowed=True,
+    )
+    mixed_manifest = MotionBenchManifest(
+        version=manifest.version,
+        drive_root=manifest.drive_root,
+        default_renderer=manifest.default_renderer,
+        clips=(*manifest.clips, procedural_clip),
+    )
+    mixed_comm = mixed_manifest.select_clips(commercial_only=True)
+    assert [c.clip_id for c in mixed_comm] == ["P01"]
+    assert all(
+        c.commercial_allowed
+        and is_commercial_motion_license(c.license)
+        and not is_mixamo_character_rig(c.character_rig)
+        for c in mixed_comm
+    )
 
 
 def test_motion_bench_clip_rejects_commercial_flag_with_nc_license() -> None:
@@ -145,6 +186,22 @@ def test_motion_bench_clip_rejects_commercial_flag_with_nc_license() -> None:
                 "commercial_allowed": True,
             }
         )
+
+    # Mixamo rig (Soldier.glb / Michelle.glb) MUST be rejected even with Apache-2.0 license.
+    for mixamo_rig in ("Soldier.glb", "Michelle.glb", "Soldier.glb+Michelle.glb"):
+        with pytest.raises(ContractValidationError, match="NEG-M89-01"):
+            MotionBenchClip(
+                clip_id="BAD_MIXAMO_RIG",
+                name="bad_mixamo_rig",
+                tier="tier_f_multi_person",
+                source_type="classic_mocap_gt",
+                character_rig=mixamo_rig,
+                camera_mode="static",
+                frame_count=60,
+                fps=30.0,
+                license="Apache-2.0",
+                commercial_allowed=True,
+            )
 
     # Omitted commercial_allowed defaults fail-closed to False without crashing legacy callers.
     legacy = MotionBenchClip.from_dict(
@@ -415,3 +472,65 @@ def test_repo_decontam_simhash_lock_loads_and_triggers_collision_quarantine(
     )
     assert quad_res.quarantined_decontam_count == 1
     assert [r.sample_id for r in quad_res.accepted_records] == ["q_clean"]
+
+
+def test_verify_decontam_lock_cli_pass_and_negative_gates(tmp_path: Path) -> None:
+    """Standalone scripts/verify_decontam_lock.py verifies schema, hex64, dummy hashes, and parity."""
+    script = REPO_ROOT / "scripts" / "verify_decontam_lock.py"
+    env = {**os.environ, "PYTHONPATH": str(REPO_ROOT / "python")}
+
+    # 1. Clean repo lock -> Exit 0
+    proc_ok = subprocess.run(
+        [sys.executable, str(script), "--json"],
+        cwd=str(REPO_ROOT),
+        env=env,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert proc_ok.returncode == 0, proc_ok.stderr + proc_ok.stdout
+    ok_payload = json.loads(proc_ok.stdout)
+    assert ok_payload["ok"] is True
+    assert ok_payload["exit_code"] == 0
+    assert ok_payload["benchmarks"]["recon-bench-v1"] == 24
+    assert ok_payload["benchmarks"]["face-tex-bench-v2"] == 28
+
+    # 2. Missing lock file -> Exit 20
+    proc_missing = subprocess.run(
+        [sys.executable, str(script), "--lock-path", str(tmp_path / "missing.lock.json"), "--json"],
+        cwd=str(REPO_ROOT),
+        env=env,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert proc_missing.returncode == 20
+    missing_payload = json.loads(proc_missing.stdout)
+    assert missing_payload["exit_code"] == 20
+    assert missing_payload["agent_fix_hint"]
+
+    # 3. Sequential dummy hashes + bad hex format + parity mismatch -> Exit 10
+    raw_lock = json.loads(DECONTAM_LOCK_PATH.read_text(encoding="utf-8"))
+    raw_lock["entries"][0]["geometry_simhash64"] = "0x0000000000000001"
+    raw_lock["entries"][1]["geometry_simhash64"] = "0x0000000000000002"
+    raw_lock["entries"][2]["geometry_simhash64"] = "0x0000000000000003"
+    raw_lock["entries"][3]["geometry_simhash64"] = "not-a-hex64"
+    bad_lock = tmp_path / "bad_decontam.lock.json"
+    bad_lock.write_text(json.dumps(raw_lock, indent=2), encoding="utf-8")
+
+    proc_bad = subprocess.run(
+        [sys.executable, str(script), "--lock-path", str(bad_lock), "--json"],
+        cwd=str(REPO_ROOT),
+        env=env,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert proc_bad.returncode == 10
+    bad_payload = json.loads(proc_bad.stdout)
+    assert bad_payload["ok"] is False
+    assert bad_payload["exit_code"] == 10
+    assert bad_payload["agent_fix_hint"]
+    joined = "\n".join(bad_payload["errors"])
+    assert "placeholder" in joined or "sequential" in joined
+    assert "must match 0x[0-9a-f]{16}" in joined

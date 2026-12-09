@@ -336,3 +336,33 @@ class TestNegM8902:
         assert payload["strict_exr"] is False
         cli_manifest = json.loads((out_cli / "manifest.json").read_text(encoding="utf-8"))
         assert cli_manifest["exr_exported"] is False
+
+
+def test_prepare_fulgur_and_prepare_datasets_loc_budgets_and_reexports() -> None:
+    """PR fix/m89-hardening: _prepare_fulgur <= 750 LOC, prepare_datasets <= 320 LOC, re-exports intact."""
+    import scripts._prepare_fulgur as pf
+    import scripts._prepare_fulgur_helpers as pfh
+    import scripts._prepare_verify as pv
+
+    fulgur_lines = len(
+        (REPO_ROOT / "scripts" / "_prepare_fulgur.py").read_text(encoding="utf-8").splitlines()
+    )
+    datasets_lines = len(
+        (REPO_ROOT / "scripts" / "prepare_datasets.py").read_text(encoding="utf-8").splitlines()
+    )
+    assert fulgur_lines <= 750, f"scripts/_prepare_fulgur.py exceeds 750 LOC ({fulgur_lines})"
+    assert datasets_lines <= 320, f"scripts/prepare_datasets.py exceeds 320 LOC ({datasets_lines})"
+
+    for sym in (
+        "_sha256_file",
+        "_write_beauty_exr",
+        "_inject_frame_sha256s",
+        "_ensure_track_b_beauty_gt",
+        "_track_b_camera_pose",
+        "_run_subprocess_with_pgkill",
+        "_export_software_rasterizer_fallback",
+        "_build_box_mesh_arrays",
+        "_compute_lookat_view_and_vulkan_proj",
+    ):
+        assert getattr(pf, sym) is getattr(pfh, sym)
+    assert prep._summarize_sequence is pv._summarize_sequence

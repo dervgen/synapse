@@ -9,6 +9,7 @@ from typing import Any
 
 import numpy as np
 from synapse.errors import ExitCode
+from synapse.fgpp import import_fgpp
 from synapse.fgpp.frame import FGPPSequence
 from synapse.fgpp.schema import (
     FGPP_BYTES_PER_PIXEL,
@@ -393,4 +394,51 @@ def verify_golden_datasets(
         "exit_code": exit_code,
         "checked_datasets": checked,
         "errors": all_errors,
+    }
+
+
+def _summarize_sequence(seq_dir: Path, output_root: Path | None = None) -> dict[str, Any]:
+    """Validate an exported FGPP directory and return its manifest record."""
+    seq = import_fgpp(seq_dir, lazy=False)
+    f0 = seq.frames[0]  # type: ignore[union-attr]
+    assert f0.cryptomatte_id is not None
+    unique_ids = [int(x) for x in np.unique(f0.cryptomatte_id)]
+    meta_path = seq_dir / "metadata.json"
+    frame0_path = seq_dir / "frame_000000.exr"
+    beauty_files = sorted(seq_dir.glob("beauty_*.exr"))
+    num_frames = int(seq.num_frames)  # type: ignore[union-attr]
+
+    verified_non_tiled = True
+    if num_frames > 17:
+        f3, f20, f17 = (
+            seq_dir / "frame_000003.exr",
+            seq_dir / "frame_000020.exr",
+            seq_dir / "frame_000017.exr",
+        )
+        verified_non_tiled = (
+            f3.is_file()
+            and f20.is_file()
+            and f17.is_file()
+            and _exr_pixel_hash(f20) != _exr_pixel_hash(f3)
+            and _exr_pixel_hash(f17) != _exr_pixel_hash(frame0_path)
+        )
+
+    rel_path = seq_dir.name
+    if output_root is not None:
+        try:
+            rel_path = seq_dir.resolve().relative_to(output_root.resolve()).as_posix()
+        except ValueError:
+            rel_path = seq_dir.name
+
+    return {
+        "scene_id": seq.scene_id,  # type: ignore[union-attr]
+        "relative_path": rel_path,
+        "num_frames": num_frames,
+        "fps": seq.fps,  # type: ignore[union-attr]
+        "resolution": [f0.width, f0.height],
+        "unique_cryptomatte_ids_frame0": len(unique_ids),
+        "has_beauty_gt": len(beauty_files) == num_frames,
+        "verified_non_tiled": verified_non_tiled,
+        "metadata_sha256": _sha256_file(meta_path),
+        "frame_000000_sha256": _sha256_file(frame0_path),
     }

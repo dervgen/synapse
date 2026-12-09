@@ -23,57 +23,54 @@ import tarfile
 from pathlib import Path
 from typing import Any
 
-import numpy as np
-
 REPO_ROOT = Path(__file__).resolve().parent.parent
 if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
-from synapse.fgpp import import_fgpp
 from synapse.fgpp.schema import FGPP_BYTES_PER_PIXEL, FGPP_NUM_CHANNELS, FGPP_SCHEMA_VERSION
 
 from scripts._prepare_caelum import (
     _export_caelum_track_a_17f as _impl_export_caelum_track_a_17f,
 )
-from scripts._prepare_caelum import (
-    _probe_caelum_backend as _probe_caelum_backend,
-)
-from scripts._prepare_caelum import (
-    _write_beauty_exr as _write_beauty_exr,
-)
+from scripts._prepare_caelum import _probe_caelum_backend, _write_beauty_exr
 from scripts._prepare_fulgur import (
-    _build_box_mesh_arrays as _build_box_mesh_arrays,
-)
-from scripts._prepare_fulgur import (
-    _build_long_horizon_97f_from_base as _build_long_horizon_97f_from_base,
-)
-from scripts._prepare_fulgur import (
-    _compute_lookat_view_and_vulkan_proj as _compute_lookat_view_and_vulkan_proj,
-)
-from scripts._prepare_fulgur import (
-    _export_fulgur_course102 as _export_fulgur_course102,
-)
-from scripts._prepare_fulgur import (
-    _export_software_rasterizer_fallback as _export_software_rasterizer_fallback,
-)
-from scripts._prepare_fulgur import (
-    _inject_frame_sha256s as _inject_frame_sha256s,
-)
-from scripts._prepare_fulgur import (
-    _run_subprocess_with_pgkill as _run_subprocess_with_pgkill,
-)
-from scripts._prepare_fulgur import (
-    _sha256_file as _sha256_file,
-)
-from scripts._prepare_fulgur import (
-    _try_export_fulgur_in_process as _try_export_fulgur_in_process,
+    _build_box_mesh_arrays,
+    _build_long_horizon_97f_from_base,
+    _compute_lookat_view_and_vulkan_proj,
+    _export_fulgur_course102,
+    _export_software_rasterizer_fallback,
+    _inject_frame_sha256s,
+    _run_subprocess_with_pgkill,
+    _sha256_file,
+    _try_export_fulgur_in_process,
 )
 from scripts._prepare_verify import (
-    _exr_pixel_hash as _exr_pixel_hash,
+    _exr_pixel_hash,
+    _summarize_sequence,
+    verify_golden_datasets,
 )
-from scripts._prepare_verify import (
-    verify_golden_datasets as verify_golden_datasets,
-)
+
+__all__ = [
+    "DEFAULT_CAELUM_REPO",
+    "DEFAULT_FULGUR_REPO",
+    "DEFAULT_OUTPUT_ROOT",
+    "_build_box_mesh_arrays",
+    "_build_long_horizon_97f_from_base",
+    "_compute_lookat_view_and_vulkan_proj",
+    "_export_caelum_track_a_17f",
+    "_export_fulgur_course102",
+    "_export_software_rasterizer_fallback",
+    "_exr_pixel_hash",
+    "_inject_frame_sha256s",
+    "_probe_caelum_backend",
+    "_run_subprocess_with_pgkill",
+    "_sha256_file",
+    "_summarize_sequence",
+    "_try_export_fulgur_in_process",
+    "_write_beauty_exr",
+    "main",
+    "verify_golden_datasets",
+]
 
 
 def _export_caelum_track_a_17f(
@@ -97,53 +94,6 @@ def _export_caelum_track_a_17f(
         require_full_caelum_fgpp=require_full_caelum_fgpp,
         probe_fn=_probe_caelum_backend,
     )
-
-
-def _summarize_sequence(seq_dir: Path, output_root: Path | None = None) -> dict[str, Any]:
-    """Validate an exported FGPP directory and return its manifest record."""
-    seq = import_fgpp(seq_dir, lazy=False)
-    f0 = seq.frames[0]  # type: ignore[union-attr]
-    assert f0.cryptomatte_id is not None
-    unique_ids = [int(x) for x in np.unique(f0.cryptomatte_id)]
-    meta_path = seq_dir / "metadata.json"
-    frame0_path = seq_dir / "frame_000000.exr"
-    beauty_files = sorted(seq_dir.glob("beauty_*.exr"))
-    num_frames = int(seq.num_frames)  # type: ignore[union-attr]
-
-    verified_non_tiled = True
-    if num_frames > 17:
-        f3, f20, f17 = (
-            seq_dir / "frame_000003.exr",
-            seq_dir / "frame_000020.exr",
-            seq_dir / "frame_000017.exr",
-        )
-        verified_non_tiled = (
-            f3.is_file()
-            and f20.is_file()
-            and f17.is_file()
-            and _exr_pixel_hash(f20) != _exr_pixel_hash(f3)
-            and _exr_pixel_hash(f17) != _exr_pixel_hash(frame0_path)
-        )
-
-    rel_path = seq_dir.name
-    if output_root is not None:
-        try:
-            rel_path = seq_dir.resolve().relative_to(output_root.resolve()).as_posix()
-        except ValueError:
-            rel_path = seq_dir.name
-
-    return {
-        "scene_id": seq.scene_id,  # type: ignore[union-attr]
-        "relative_path": rel_path,
-        "num_frames": num_frames,
-        "fps": seq.fps,  # type: ignore[union-attr]
-        "resolution": [f0.width, f0.height],
-        "unique_cryptomatte_ids_frame0": len(unique_ids),
-        "has_beauty_gt": len(beauty_files) == num_frames,
-        "verified_non_tiled": verified_non_tiled,
-        "metadata_sha256": _sha256_file(meta_path),
-        "frame_000000_sha256": _sha256_file(frame0_path),
-    }
 
 
 def _safe_exists(path_str: str) -> bool:

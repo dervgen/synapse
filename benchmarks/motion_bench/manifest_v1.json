@@ -462,8 +462,8 @@
         "plus_x_rig",
         "usd_glb_contract"
       ],
-      "license": "Apache-2.0",
-      "commercial_allowed": true,
+      "license": "Adobe-Mixamo-ToS",
+      "commercial_allowed": false,
       "modality": "skeleton_only"
     },
     {
@@ -617,8 +617,8 @@
         "sparring",
         "zero_idsw"
       ],
-      "license": "Apache-2.0",
-      "commercial_allowed": true,
+      "license": "Adobe-Mixamo-ToS",
+      "commercial_allowed": false,
       "modality": "video"
     },
     {
@@ -651,8 +651,8 @@
         "push_hands",
         "zero_idsw"
       ],
-      "license": "Apache-2.0",
-      "commercial_allowed": true,
+      "license": "Adobe-Mixamo-ToS",
+      "commercial_allowed": false,
       "modality": "video"
     },
     {
@@ -685,8 +685,8 @@
         "formation",
         "zero_idsw"
       ],
-      "license": "Apache-2.0",
-      "commercial_allowed": true,
+      "license": "Adobe-Mixamo-ToS",
+      "commercial_allowed": false,
       "modality": "video"
     }
   ],
