@@ -16,6 +16,9 @@ from synapse.models.profiles import (
     FACE_TEX_MODEL_PROFILES as FACE_TEX_MODEL_PROFILES,
 )
 from synapse.models.profiles import (
+    MOTION_GEN_MODEL_PROFILES as MOTION_GEN_MODEL_PROFILES,
+)
+from synapse.models.profiles import (
     STUDIO_MODEL_PROFILES as STUDIO_MODEL_PROFILES,
 )
 from synapse.models.profiles import (
@@ -72,6 +75,9 @@ SERVING_SERVICES: tuple[str, ...] = (
     "face_landmark_ba",
     "dinov2_embed",
     "arcface_r100",
+    # SYN-RFC-0075 Tencent HY-Motion 1.0 Text-to-Motion services (community-restricted)
+    "hy_motion_1_0",
+    "hy_motion_1_0_lite",
 )
 
 
@@ -167,6 +173,26 @@ class DiffusionRendererParamsV1(BaseModel):
     mode: Literal["inverse", "forward"] = "inverse"
     commercial_only: bool | None = None
     allow_non_commercial: bool = False
+    strict_real_3d: bool | None = None
+    allow_mock: bool = False
+
+
+class HyMotionParamsV1(BaseModel):
+    """SYN-RFC-0075 request parameters for ``/v1/hy_motion_1_0`` and ``/v1/hy_motion_1_0_lite``."""
+
+    duration_sec: float = Field(default=4.0, ge=0.67, le=12.0)
+    fps: float = Field(default=30.0, ge=30.0, le=30.0)
+    seed: int = Field(default=42, ge=0)
+    cfg_scale: float = Field(default=5.0, ge=1.0, le=12.0)
+    num_steps: int = Field(default=50, ge=10, le=100)
+    disable_prompt_engineering: bool = True
+    apply_zero_slip_ik: bool = True
+    return_format: Literal["o6dp", "kinematics"] = "kinematics"
+    commercial_only: bool | None = None
+    allow_non_commercial: bool = False
+    allow_restricted_community: bool = False
+    territory: str | None = None
+    mau_estimate: int | None = None
     strict_real_3d: bool | None = None
     allow_mock: bool = False
 

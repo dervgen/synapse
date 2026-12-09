@@ -3217,3 +3217,10 @@ RFC0116_ADAPTER_CLASSES: dict[str, type[Base3DModelAdapter]] = {
 STUDIO_ADAPTER_CLASSES.update(RFC0116_ADAPTER_CLASSES)
 # Register commercial-safe '/v1/open_delight' route alias alongside '/v1/delight_open' (PR-M88-04).
 STUDIO_ADAPTER_CLASSES["open_delight"] = OpenDelightAdapter
+
+# Register SYN-RFC-0075 HY-Motion 1.0 dual serving routes (PR-HM03).
+from dervgen_serving.hymotion_adapter import (  # noqa: E402
+    HY_MOTION_ADAPTER_CLASSES as HY_MOTION_ADAPTER_CLASSES,
+)
+
+STUDIO_ADAPTER_CLASSES.update(HY_MOTION_ADAPTER_CLASSES)

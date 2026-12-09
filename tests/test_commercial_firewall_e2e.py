@@ -105,6 +105,9 @@ EXPECTED_NC_SERVING_SERVICES: frozenset[str] = frozenset(
         "composable_human",
         "diffusion_renderer",
         "gvhmr_motion",
+        # SYN-RFC-0075 Tencent HY-Motion 1.0 Community services
+        "hy_motion_1_0",
+        "hy_motion_1_0_lite",
     }
 )
 
