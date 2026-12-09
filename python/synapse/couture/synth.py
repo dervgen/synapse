@@ -8,15 +8,20 @@ Produces multi-part OpenPBR specs, iso-topological dual rest state metadata
 
 from __future__ import annotations
 
+import contextlib
 import hashlib
 import json
 import math
 import os
-from collections.abc import Sequence
+import urllib.error
+import urllib.parse
+import urllib.request
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
+from synapse.bridge.http_security import safe_urlopen
 from synapse.errors import BackendUnavailableError, ContractValidationError
 
 COUTURE_CATEGORIES: tuple[str, ...] = (
@@ -350,6 +355,8 @@ class CoutureSynthConfig:
     serving_url: str = ""
     roughness_grid: Sequence[Sequence[float]] | None = None
     uv_mask: Sequence[Sequence[bool]] | None = None
+    part_roughness_grids: Mapping[str, Sequence[Sequence[float]]] | None = None
+    http_timeout_sec: float = 120.0
 
 
 @dataclass(frozen=True)
@@ -366,13 +373,340 @@ class CoutureSynthResult:
     provenance_path: str = ""
 
 
+def _resolve_couture_endpoint(serving_url: str) -> str:
+    """Resolve base serving URL to the ``/v1/couture_synth`` endpoint."""
+    cleaned = serving_url.strip().rstrip("/")
+    parsed = urllib.parse.urlparse(cleaned)
+    if "/v1/" in parsed.path:
+        return cleaned
+    return f"{cleaned}/v1/couture_synth"
+
+
+def _compute_grid_hf_energy(grid: Sequence[Sequence[float]]) -> float:
+    """Compute real finite-difference high-frequency gradient RMS energy on a 2D scalar map."""
+    rows = len(grid)
+    if rows < 2:
+        return 0.0
+    cols = min(len(r) for r in grid)
+    if cols < 2:
+        return 0.0
+    sq_sum_x = 0.0
+    cnt_x = 0
+    for y in range(rows):
+        row = grid[y]
+        for x in range(cols - 1):
+            d = float(row[x + 1]) - float(row[x])
+            sq_sum_x += d * d
+            cnt_x += 1
+    sq_sum_y = 0.0
+    cnt_y = 0
+    for y in range(rows - 1):
+        r0 = grid[y]
+        r1 = grid[y + 1]
+        for x in range(cols):
+            d = float(r1[x]) - float(r0[x])
+            sq_sum_y += d * d
+            cnt_y += 1
+    mean_x = sq_sum_x / float(cnt_x) if cnt_x > 0 else 0.0
+    mean_y = sq_sum_y / float(cnt_y) if cnt_y > 0 else 0.0
+    return math.sqrt(max(0.0, mean_x + mean_y))
+
+
+def _compute_normal_map_hf_energy(normal_map: Sequence[Sequence[Sequence[float]]]) -> float:
+    """Compute finite-difference high-frequency gradient RMS on a tangent-space normal map."""
+    rows = len(normal_map)
+    if rows < 2:
+        return 0.0
+    cols = min(len(r) for r in normal_map)
+    if cols < 2:
+        return 0.0
+    sq_sum = 0.0
+    cnt = 0
+    for y in range(rows - 1):
+        for x in range(cols - 1):
+            c = normal_map[y][x]
+            rx = normal_map[y][x + 1]
+            ry = normal_map[y + 1][x]
+            if len(c) < 2 or len(rx) < 2 or len(ry) < 2:
+                continue
+            dx0 = float(rx[0]) - float(c[0])
+            dx1 = float(rx[1]) - float(c[1])
+            dy0 = float(ry[0]) - float(c[0])
+            dy1 = float(ry[1]) - float(c[1])
+            sq_sum += dx0 * dx0 + dx1 * dx1 + dy0 * dy0 + dy1 * dy1
+            cnt += 1
+    return math.sqrt(sq_sum / float(cnt)) if cnt > 0 else 0.0
+
+
+def _is_valid_2d_numeric_grid(grid: Any) -> bool:
+    if not isinstance(grid, Sequence) or isinstance(grid, (str, bytes)) or len(grid) == 0:
+        return False
+    first = grid[0]
+    if not isinstance(first, Sequence) or isinstance(first, (str, bytes)) or len(first) == 0:
+        return False
+    return isinstance(first[0], (int, float)) and not isinstance(first[0], bool)
+
+
+@dataclass(frozen=True)
+class _LivePartEvalInput:
+    spec: CouturePartSpec
+    offbody_vertex_count: int
+    worn_vertex_count: int
+    roughness_grid: Sequence[Sequence[float]]
+    uv_mask: Sequence[Sequence[bool]] | None
+    tangent_normal_hf_energy: float
+    mikk_t_space_verified: bool
+
+
+def _invoke_couture_serving_http(
+    config: CoutureSynthConfig,
+    serving_url: str,
+) -> tuple[str, list[_LivePartEvalInput], dict[str, Any]]:
+    """Invoke ``dervgen_serving`` ``/v1/couture_synth`` over SSRF-safe HTTP and parse all parts."""
+    endpoint = _resolve_couture_endpoint(serving_url)
+    payload = {
+        "service": "couture_synth",
+        "inputs": {
+            "category": config.category,
+            "ref": config.ref,
+        },
+        "params": {
+            "asset_id": config.asset_id,
+            "generator_backend": config.generator_backend,
+            "delight_enabled": config.delight_enabled,
+            "shoe_last_clearance_mm": config.shoe_last_clearance_mm,
+            "commercial_allowed": config.commercial_allowed,
+            "spdx_id": config.spdx_id,
+            "seed": config.seed,
+        },
+    }
+    req = urllib.request.Request(
+        endpoint,
+        data=json.dumps(payload).encode("utf-8"),
+        headers={"Content-Type": "application/json", "Accept": "application/json"},
+        method="POST",
+    )
+    try:
+        with safe_urlopen(req, timeout=config.http_timeout_sec, allow_loopback=True) as resp:
+            status_code = int(getattr(resp, "status", 200))
+            raw_body = resp.read().decode("utf-8")
+    except ContractValidationError as exc:
+        if "DNS resolution failed" in str(exc):
+            raise BackendUnavailableError(
+                f"couture-synth serving endpoint {endpoint!r} is unreachable: {exc}",
+                agent_fix_hint="Check DERVGEN_SERVING_URL / --serving-url host connectivity.",
+                details={"endpoint": endpoint},
+            ) from exc
+        raise
+    except urllib.error.HTTPError as exc:
+        err_body = ""
+        with contextlib.suppress(OSError):
+            err_body = exc.read().decode("utf-8", errors="replace")[:300]
+        raise BackendUnavailableError(
+            f"couture-synth serving endpoint {endpoint!r} returned HTTP {exc.code}: {err_body}",
+            agent_fix_hint=(
+                "Verify dervgen_serving /v1/couture_synth has real weights and runtime ready."
+            ),
+            details={"endpoint": endpoint, "http_status": int(exc.code)},
+        ) from exc
+    except (urllib.error.URLError, TimeoutError, OSError) as exc:
+        raise BackendUnavailableError(
+            f"couture-synth serving endpoint {endpoint!r} unreachable: {exc}",
+            agent_fix_hint="Ensure dervgen_serving is running and reachable at --serving-url.",
+            details={"endpoint": endpoint},
+        ) from exc
+
+    if status_code < 200 or status_code >= 300:
+        raise BackendUnavailableError(
+            f"couture-synth serving endpoint {endpoint!r} returned non-2xx HTTP {status_code}.",
+            agent_fix_hint="Inspect dervgen_serving logs for /v1/couture_synth.",
+            details={"endpoint": endpoint, "http_status": status_code},
+        )
+
+    try:
+        parsed_body = json.loads(raw_body)
+    except json.JSONDecodeError as exc:
+        raise BackendUnavailableError(
+            f"couture-synth serving endpoint {endpoint!r} returned invalid JSON: {exc}",
+            agent_fix_hint="Ensure /v1/couture_synth returns a valid JSON envelope.",
+            details={"endpoint": endpoint},
+        ) from exc
+
+    if not isinstance(parsed_body, dict):
+        raise BackendUnavailableError(
+            f"couture-synth serving endpoint {endpoint!r} returned non-object JSON payload.",
+            agent_fix_hint="Return a JSON object with 'outputs.parts' or top-level 'parts'.",
+            details={"endpoint": endpoint},
+        )
+
+    if str(parsed_body.get("status", "ok")).lower() == "error":
+        raise BackendUnavailableError(
+            f"couture-synth serving error from {endpoint!r}: "
+            f"{parsed_body.get('error_message') or 'unknown error'}",
+            agent_fix_hint="Inspect dervgen_serving error_message and GPU runtime readiness.",
+            details={"endpoint": endpoint, "response": parsed_body},
+        )
+
+    outputs: dict[str, Any] = (
+        parsed_body["outputs"] if isinstance(parsed_body.get("outputs"), dict) else parsed_body
+    )
+    if outputs.get("is_mock") is True:
+        raise BackendUnavailableError(
+            f"couture-synth serving endpoint {endpoint!r} returned a mock payload (is_mock=True); "
+            "refusing to stamp execution_mode='live_inference'.",
+            agent_fix_hint="Disable allow_mock on dervgen_serving or pass --dry-run-contract.",
+            details={"endpoint": endpoint},
+        )
+
+    raw_parts = outputs.get("parts")
+    if not isinstance(raw_parts, list) or len(raw_parts) == 0:
+        raise BackendUnavailableError(
+            f"couture-synth serving endpoint {endpoint!r} returned missing or empty 'parts'.",
+            agent_fix_hint="Ensure /v1/couture_synth returns per-part geometry and roughness maps.",
+            details={"endpoint": endpoint},
+        )
+
+    top_grids = outputs.get("roughness_grids")
+    top_masks = outputs.get("uv_masks")
+    top_grid = outputs.get("roughness_grid")
+    top_mask = outputs.get("uv_mask")
+
+    live_parts: list[_LivePartEvalInput] = []
+    for idx, p_raw in enumerate(raw_parts):
+        if not isinstance(p_raw, dict):
+            raise BackendUnavailableError(
+                f"couture-synth part[{idx}] from {endpoint!r} is not an object.",
+                agent_fix_hint="Each entry in 'parts' must be a JSON object.",
+            )
+        part_id = str(p_raw.get("part_id", "")).strip()
+        if not part_id:
+            raise BackendUnavailableError(
+                f"couture-synth part[{idx}] from {endpoint!r} is missing non-empty 'part_id'.",
+                agent_fix_hint="Populate 'part_id' on every returned part.",
+            )
+        finish_class = str(p_raw.get("finish_class", "")).strip()
+        if finish_class not in ("organic_or_fabric_matte", "optical_or_polished_specular"):
+            raise BackendUnavailableError(
+                f"couture-synth part {part_id!r} has invalid finish_class {finish_class!r}.",
+                agent_fix_hint=(
+                    "Set finish_class to 'organic_or_fabric_matte' or 'optical_or_polished_specular'."
+                ),
+            )
+        raw_openpbr = p_raw.get("openpbr")
+        openpbr: dict[str, Any] = raw_openpbr if isinstance(raw_openpbr, dict) else {}
+        albedo_range = openpbr.get("albedo_range_linear")
+        if isinstance(albedo_range, Sequence) and len(albedo_range) >= 2:
+            albedo_min = float(albedo_range[0])
+            albedo_max = float(albedo_range[1])
+        else:
+            albedo_min = float(
+                p_raw.get("albedo_min_linear", openpbr.get("albedo_min_linear", 0.0))
+            )
+            albedo_max = float(
+                p_raw.get("albedo_max_linear", openpbr.get("albedo_max_linear", 1.0))
+            )
+
+        raw_offbody = p_raw.get("offbody_vertex_count", p_raw.get("vertex_count", 0))
+        offbody_verts = int(raw_offbody) if raw_offbody is not None else 0
+        raw_worn = p_raw.get("worn_vertex_count", offbody_verts)
+        worn_verts = int(raw_worn) if raw_worn is not None else offbody_verts
+        if offbody_verts <= 0 or worn_verts <= 0:
+            raise BackendUnavailableError(
+                f"couture-synth part {part_id!r} has invalid vertex counts "
+                f"(offbody={offbody_verts}, worn={worn_verts}).",
+                agent_fix_hint="Return positive offbody_vertex_count and worn_vertex_count per part.",
+            )
+        if offbody_verts != worn_verts:
+            raise ContractValidationError(
+                f"Iso-topological dual rest state violation on part {part_id!r}: "
+                f"offbody_vertex_count={offbody_verts} != worn_vertex_count={worn_verts}.",
+                agent_fix_hint="Ensure V_offbody === V_worn across all couture parts.",
+            )
+
+        part_grid: Any = p_raw.get("roughness_grid")
+        if part_grid is None and isinstance(top_grids, Mapping):
+            part_grid = top_grids.get(part_id)
+        if part_grid is None:
+            part_grid = top_grid
+        if not _is_valid_2d_numeric_grid(part_grid):
+            raise BackendUnavailableError(
+                f"couture-synth part {part_id!r} from {endpoint!r} is missing a valid 2D "
+                "'roughness_grid'; refusing to fall back to contract probe grids in live mode.",
+                agent_fix_hint="Return real per-part 2D 'roughness_grid' maps from /v1/couture_synth.",
+            )
+
+        part_mask: Any = p_raw.get("uv_mask")
+        if part_mask is None and isinstance(top_masks, Mapping):
+            part_mask = top_masks.get(part_id)
+        if part_mask is None:
+            part_mask = top_mask
+
+        raw_hf = p_raw.get("tangent_normal_hf_energy")
+        if isinstance(raw_hf, (int, float)) and not isinstance(raw_hf, bool):
+            hf_energy = float(raw_hf)
+        elif p_raw.get("tangent_normal_map") is not None:
+            hf_energy = _compute_normal_map_hf_energy(p_raw["tangent_normal_map"])
+        elif isinstance(outputs.get("tangent_normal_hf_energy"), (int, float)) and not isinstance(
+            outputs.get("tangent_normal_hf_energy"), bool
+        ):
+            hf_energy = float(outputs["tangent_normal_hf_energy"])
+        else:
+            hf_energy = 0.0
+
+        if "mikk_t_space_verified" in p_raw:
+            mikk_ok = bool(p_raw["mikk_t_space_verified"])
+        elif "mikk_t_space_verified" in outputs:
+            mikk_ok = bool(outputs["mikk_t_space_verified"])
+        elif "tangent_space" in p_raw:
+            mikk_ok = str(p_raw["tangent_space"]).strip() == "MikkTSpace"
+        elif "tangent_space" in outputs:
+            mikk_ok = str(outputs["tangent_space"]).strip() == "MikkTSpace"
+        else:
+            mikk_ok = False
+
+        raw_coat = openpbr.get("coat_weight", p_raw.get("coat_weight"))
+        raw_rough = openpbr.get("roughness_base", p_raw.get("roughness_base"))
+        raw_metal = openpbr.get("metallic", p_raw.get("metallic"))
+        spec = CouturePartSpec(
+            part_id=part_id,
+            wearable_slot=str(p_raw.get("wearable_slot", config.category)),
+            finish_class=finish_class,
+            coat_weight=float(raw_coat) if raw_coat is not None else 0.0,
+            roughness_base=float(raw_rough) if raw_rough is not None else 0.5,
+            metallic=float(raw_metal) if raw_metal is not None else 0.0,
+            albedo_min_linear=albedo_min,
+            albedo_max_linear=albedo_max,
+            min_bevel_mm=float(p_raw.get("min_bevel_mm", 0.12)),
+            seam_thickness_mm=float(p_raw.get("seam_thickness_mm", 2.0)),
+            vertex_count=offbody_verts,
+        )
+        live_parts.append(
+            _LivePartEvalInput(
+                spec=spec,
+                offbody_vertex_count=offbody_verts,
+                worn_vertex_count=worn_verts,
+                roughness_grid=part_grid,
+                uv_mask=part_mask,
+                tangent_normal_hf_energy=hf_energy,
+                mikk_t_space_verified=mikk_ok,
+            )
+        )
+
+    return endpoint, live_parts, outputs
+
+
 def run_couture_synth(config: CoutureSynthConfig) -> CoutureSynthResult:
     """Execute the SYN-RFC-0073 / RFC 0120 couture synthesis contract and write artifacts.
 
     Fails closed (``ContractValidationError``) when:
     - ``category`` is unsupported,
     - ``delight_enabled`` is False (NEG-120-01 baked-shadow Albedometer violation),
-    - ``shoe_last_clearance_mm < 1.5`` (footwear/hosiery clearance gate).
+    - ``shoe_last_clearance_mm < 1.5`` (footwear/hosiery clearance gate),
+    - any part fails microsurface roughness or MikkTSpace validation.
+
+    Fails closed (``BackendUnavailableError``, exit 30) when ``dry_run_contract=False``
+    and ``roughness_grid is None`` and ``serving_url`` is unset, unreachable, returns
+    non-2xx, or omits real per-part geometry/roughness maps.
     """
     if config.category not in _PART_TEMPLATES:
         raise ContractValidationError(
@@ -397,55 +731,130 @@ def run_couture_synth(config: CoutureSynthConfig) -> CoutureSynthResult:
             agent_fix_hint="Set shoe_last_clearance_mm >= 1.5.",
         )
 
-    # PLAN-0195 (R120-PL-09): fail-closed with ExitCode 30 when GPU inference backend is unavailable
-    # unless the caller explicitly requests --dry-run-contract or supplies real roughness maps.
     serving_url = config.serving_url.strip() or os.environ.get("DERVGEN_SERVING_URL", "").strip()
-    weights_dir = os.environ.get("SYNAPSE_COUTURE_WEIGHTS_DIR", "").strip()
-    has_live_backend = bool(
-        config.roughness_grid is not None
-        or serving_url
-        or (weights_dir and Path(weights_dir).is_dir())
-    )
-    if not has_live_backend and not config.dry_run_contract:
+    serving_endpoint = ""
+    serving_outputs: dict[str, Any] = {}
+    eval_inputs: list[_LivePartEvalInput] = []
+
+    if config.dry_run_contract:
+        execution_mode = "dry_run_contract"
+        tmpl_parts = _PART_TEMPLATES[config.category]
+        for idx, p in enumerate(tmpl_parts):
+            is_matte = p.finish_class == "organic_or_fabric_matte"
+            grid = _build_contract_probe_roughness_grid(
+                base=p.roughness_base,
+                is_matte=is_matte,
+                seed=config.seed + idx,
+            )
+            eval_inputs.append(
+                _LivePartEvalInput(
+                    spec=p,
+                    offbody_vertex_count=p.vertex_count,
+                    worn_vertex_count=p.vertex_count,
+                    roughness_grid=grid,
+                    uv_mask=config.uv_mask,
+                    tangent_normal_hf_energy=0.048 if is_matte else 0.012,
+                    mikk_t_space_verified=True,
+                )
+            )
+    elif config.roughness_grid is not None or config.part_roughness_grids is not None:
+        execution_mode = "caller_provided_grid"
+        tmpl_parts = _PART_TEMPLATES[config.category]
+        primary_finish = tmpl_parts[0].finish_class
+        for idx, p in enumerate(tmpl_parts):
+            is_matte = p.finish_class == "organic_or_fabric_matte"
+            grid_choice: Sequence[Sequence[float]] | None = None
+            if config.part_roughness_grids is not None and p.part_id in config.part_roughness_grids:
+                grid_choice = config.part_roughness_grids[p.part_id]
+            elif config.roughness_grid is not None and (
+                idx == 0 or p.finish_class == primary_finish
+            ):
+                grid_choice = config.roughness_grid
+            else:
+                grid_choice = _build_contract_probe_roughness_grid(
+                    base=p.roughness_base,
+                    is_matte=is_matte,
+                    seed=config.seed + idx,
+                )
+            hf_energy = _compute_grid_hf_energy(grid_choice)
+            eval_inputs.append(
+                _LivePartEvalInput(
+                    spec=p,
+                    offbody_vertex_count=p.vertex_count,
+                    worn_vertex_count=p.vertex_count,
+                    roughness_grid=grid_choice,
+                    uv_mask=config.uv_mask,
+                    tangent_normal_hf_energy=hf_energy,
+                    mikk_t_space_verified=True,
+                )
+            )
+    elif serving_url:
+        execution_mode = "live_inference"
+        serving_endpoint, eval_inputs, serving_outputs = _invoke_couture_serving_http(
+            config,
+            serving_url,
+        )
+    else:
         raise BackendUnavailableError(
-            f"couture-synth backend {config.generator_backend!r} unavailable: no DERVGEN_SERVING_URL "
-            "or local SYNAPSE_COUTURE_WEIGHTS_DIR found (refusing to emit placeholder JSON).",
+            f"couture-synth backend {config.generator_backend!r} unavailable: no reachable "
+            "DERVGEN_SERVING_URL / --serving-url provided (refusing to emit placeholder JSON).",
             agent_fix_hint=(
-                "Configure DERVGEN_SERVING_URL / SYNAPSE_COUTURE_WEIGHTS_DIR for real GPU inference, "
-                "or pass --dry-run-contract explicitly for schema/contract verification."
+                "Configure --serving-url / DERVGEN_SERVING_URL for real HTTP GPU inference, "
+                "supply roughness_grid directly, or pass --dry-run-contract for schema verification."
             ),
             details={"backend": config.generator_backend, "category": config.category},
         )
 
-    parts = _PART_TEMPLATES[config.category]
-    asset_id = config.asset_id.strip() or f"couture_{config.category}_{config.seed}"
-    total_verts = sum(p.vertex_count for p in parts)
+    parts = tuple(item.spec for item in eval_inputs)
+    asset_id = (
+        config.asset_id.strip()
+        or str(serving_outputs.get("asset_id", "")).strip()
+        or f"couture_{config.category}_{config.seed}"
+    )
+    total_offbody_verts = sum(item.offbody_vertex_count for item in eval_inputs)
+    total_worn_verts = sum(item.worn_vertex_count for item in eval_inputs)
     min_seam = min(p.seam_thickness_mm for p in parts)
     min_bevel = min(p.min_bevel_mm for p in parts)
 
-    primary = parts[0]
-    is_matte = primary.finish_class == "organic_or_fabric_matte"
-    roughness_grid = (
-        config.roughness_grid
-        if config.roughness_grid is not None
-        else _build_contract_probe_roughness_grid(
-            base=primary.roughness_base, is_matte=is_matte, seed=config.seed
+    # Evaluate microsurface roughness & MikkTSpace across ALL parts (not just parts[0]).
+    part_reports: dict[str, dict[str, Any]] = {}
+    failed_parts: list[str] = []
+    for item in eval_inputs:
+        p = item.spec
+        rep = evaluate_roughness_microsurface(
+            item.roughness_grid,
+            item.uv_mask,
+            finish_class=p.finish_class,
+            coat_weight=p.coat_weight,
+            albedo_min_linear=p.albedo_min_linear,
+            albedo_max_linear=p.albedo_max_linear,
+            tangent_normal_hf_energy=item.tangent_normal_hf_energy,
+            mikk_t_space_verified=item.mikk_t_space_verified,
         )
-    )
-    microsurface_report = evaluate_roughness_microsurface(
-        roughness_grid,
-        config.uv_mask,
-        finish_class=primary.finish_class,
-        coat_weight=primary.coat_weight,
-        albedo_min_linear=max(primary.albedo_min_linear, MIN_ALBEDO_LINEAR),
-        albedo_max_linear=min(primary.albedo_max_linear, MAX_ALBEDO_LINEAR),
-        tangent_normal_hf_energy=0.048 if is_matte else 0.012,
-        mikk_t_space_verified=True,
-    )
-    if not microsurface_report["passed"]:
+        part_reports[p.part_id] = rep
+        if not rep["passed"]:
+            failed_parts.append(p.part_id)
+
+    primary_report = part_reports[parts[0].part_id]
+    all_parts_passed = len(failed_parts) == 0
+    all_mikk_verified = all(r["mikk_t_space_verified"] for r in part_reports.values())
+    microsurface_report: dict[str, Any] = {
+        **primary_report,
+        "mikk_t_space_verified": all_mikk_verified,
+        "passed": all_parts_passed,
+        "all_parts_passed": all_parts_passed,
+        "parts_evaluated": len(part_reports),
+        "failed_parts": failed_parts,
+        "parts": part_reports,
+    }
+    if not all_parts_passed:
         raise ContractValidationError(
-            f"Microsurface quality gate failed for category {config.category!r}: {microsurface_report}",
-            agent_fix_hint="Ensure roughness map has >=4096 valid UV texels and passes R120-17 bounds.",
+            f"Microsurface quality gate failed for category {config.category!r} on part(s) "
+            f"{failed_parts}: {microsurface_report}",
+            agent_fix_hint=(
+                "Ensure every part's roughness map has >=4096 valid UV texels, valid tangent "
+                "normal HF energy, verified MikkTSpace tangents, and passes R120-17 bounds."
+            ),
         )
 
     bridge_manifest: dict[str, Any] = {
@@ -467,14 +876,14 @@ def run_couture_synth(config: CoutureSynthConfig) -> CoutureSynthResult:
             "replacement_plan_id": "",
         },
         "geometry": {
-            "lod0_plus_triangles": total_verts * 2,
-            "tangent_space": "MikkTSpace",
+            "lod0_plus_triangles": total_offbody_verts * 2,
+            "tangent_space": "MikkTSpace" if all_mikk_verified else "unverified",
             "udim_tiles": [1001],
             "seam_thickness_mm": min_seam,
             "min_bevel_mm": min_bevel,
-            "iso_topological_dual_rest_state": True,
-            "offbody_vertex_count": total_verts,
-            "worn_vertex_count": total_verts,
+            "iso_topological_dual_rest_state": total_offbody_verts == total_worn_verts,
+            "offbody_vertex_count": total_offbody_verts,
+            "worn_vertex_count": total_worn_verts,
         },
         "physics_proxies": {
             "soft_tissue_tet_count": 0,
@@ -496,27 +905,35 @@ def run_couture_synth(config: CoutureSynthConfig) -> CoutureSynthResult:
         "delight_backend": "diffusion_renderer_cosmos_7b",
         "spdx_id": config.spdx_id,
         "commercial_allowed": config.commercial_allowed,
-        "execution_mode": "dry_run_contract" if config.dry_run_contract else "live_inference",
+        "execution_mode": execution_mode,
         "seed": config.seed,
         "input_digest_sha256": ref_digest,
     }
+    if serving_endpoint:
+        provenance["serving_endpoint"] = serving_endpoint
 
     part_dicts = [
         {
-            "part_id": p.part_id,
-            "wearable_slot": p.wearable_slot,
-            "finish_class": p.finish_class,
+            "part_id": item.spec.part_id,
+            "wearable_slot": item.spec.wearable_slot,
+            "finish_class": item.spec.finish_class,
             "openpbr": {
-                "coat_weight": p.coat_weight,
-                "roughness_base": p.roughness_base,
-                "metallic": p.metallic,
-                "albedo_range_linear": [p.albedo_min_linear, p.albedo_max_linear],
+                "coat_weight": item.spec.coat_weight,
+                "roughness_base": item.spec.roughness_base,
+                "metallic": item.spec.metallic,
+                "albedo_range_linear": [
+                    item.spec.albedo_min_linear,
+                    item.spec.albedo_max_linear,
+                ],
             },
-            "iso_topological_dual_rest_state": True,
-            "offbody_vertex_count": p.vertex_count,
-            "worn_vertex_count": p.vertex_count,
+            "iso_topological_dual_rest_state": (
+                item.offbody_vertex_count == item.worn_vertex_count
+            ),
+            "offbody_vertex_count": item.offbody_vertex_count,
+            "worn_vertex_count": item.worn_vertex_count,
+            "microsurface": part_reports[item.spec.part_id],
         }
-        for p in parts
+        for item in eval_inputs
     ]
 
     config.out_dir.mkdir(parents=True, exist_ok=True)

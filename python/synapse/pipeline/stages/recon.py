@@ -662,8 +662,16 @@ def handle_face_texture_recon(manifest: BundleManifest) -> dict[str, Any]:
 @register_stage("domain_recon_run")
 def handle_domain_recon_run(manifest: BundleManifest) -> dict[str, Any]:
     """Execute unified 6-stage domain-aware 3D reconstruction stage (DESIGN-RECON-DOMAIN-UNIFIED-v1)."""
+    import os
+
     from synapse.bench.domain_recon_bench import build_procedural_domain_context
-    from synapse.recon.domains import AssetReconSpec, run_domain_recon_pipeline
+    from synapse.errors import BackendUnavailableError
+    from synapse.recon.domains import AssetReconSpec, DomainReconContext, run_domain_recon_pipeline
+    from synapse.recon.domains.orchestrator import (
+        GeneratorCallback,
+        build_serving_domain_generator,
+        load_domain_recon_context_from_inputs,
+    )
 
     params = dict(manifest.params)
     spec_path_raw = str(manifest.inputs.get("spec") or params.get("spec_path") or "")
@@ -672,11 +680,72 @@ def handle_domain_recon_run(manifest: BundleManifest) -> dict[str, Any]:
     else:
         spec = AssetReconSpec.model_validate(params["spec"])
 
-    ctx, gt_data = build_procedural_domain_context(
-        spec,
-        inject_degradation=bool(params.get("inject_degradation", False)),
+    mesh_raw = manifest.inputs.get("mesh") or params.get("mesh") or params.get("mesh_path")
+    input_dir_raw = manifest.inputs.get("input_dir") or params.get("input_dir")
+    views_dir_raw = manifest.inputs.get("views_dir") or params.get("views_dir")
+    serving_url = str(
+        params.get("serving_url") or os.environ.get("DERVGEN_SERVING_URL", "")
+    ).strip()
+    procedural_smoke = bool(params.get("procedural_smoke", False))
+    has_real_input = bool(
+        mesh_raw
+        or input_dir_raw
+        or views_dir_raw
+        or spec.inputs.gt_mesh_path
+        or spec.inputs.views_dir
     )
-    res = run_domain_recon_pipeline(spec, ctx, gt_data=gt_data)
+
+    gt_data: dict[str, Any] | None = None
+    generator_fn: GeneratorCallback | None = None
+    allow_procedural_fallback = False
+
+    if has_real_input:
+        ctx = load_domain_recon_context_from_inputs(
+            spec,
+            input_dir=str(input_dir_raw) if input_dir_raw else None,
+            mesh_path=str(mesh_raw) if mesh_raw else None,
+            views_dir=str(views_dir_raw) if views_dir_raw else None,
+        )
+        if serving_url:
+            generator_fn = build_serving_domain_generator(serving_url)
+    elif serving_url:
+        ctx = DomainReconContext(
+            asset_id=spec.asset_id,
+            views_rgba=[],
+            camera_rig={},
+            domain=spec.domain,
+            representation=spec.representation,
+            spec=spec,
+        )
+        generator_fn = build_serving_domain_generator(serving_url)
+    elif procedural_smoke:
+        ctx, gt_data = build_procedural_domain_context(
+            spec,
+            inject_degradation=bool(params.get("inject_degradation", False)),
+        )
+        ctx.provenance["procedural_smoke"] = True
+        ctx.provenance["execution_mode"] = "procedural_smoke"
+        allow_procedural_fallback = True
+    else:
+        raise BackendUnavailableError(
+            f"domain_recon_run stage for '{spec.asset_id}' ({spec.domain}) requires real input "
+            "geometry/views (inputs['mesh'] / inputs['views_dir'] / params['input_dir']), "
+            "a reachable params['serving_url'] / DERVGEN_SERVING_URL, or explicit "
+            "params['procedural_smoke']=True.",
+            agent_fix_hint=(
+                "Provide manifest.inputs['mesh'] or manifest.inputs['views_dir'] + "
+                "params['serving_url'], or set params['procedural_smoke']=True for smoke runs."
+            ),
+            details={"asset_id": spec.asset_id, "domain": spec.domain},
+        )
+
+    res = run_domain_recon_pipeline(
+        spec,
+        ctx,
+        generator_fn=generator_fn,
+        gt_data=gt_data,
+        allow_procedural_fallback=allow_procedural_fallback,
+    )
     out_dir = resolve_stage_output_path(
         manifest,
         "domain_recon_dir",
