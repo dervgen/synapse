@@ -69,9 +69,9 @@ CANONICAL_FOUNDARY_SERVICE_NAMES: tuple[str, ...] = (
     "face_landmark_ba",
     "dinov2_embed",
     "arcface_r100",
-    # SYN-RFC-0075 HY-Motion 1.0 Text-to-Motion services (2)
     "hy_motion_1_0",
     "hy_motion_1_0_lite",
+    "face_morph_edit",
 )
 
 # Deprecated / legacy aliases retained only for backward-compatible contract parsing
@@ -134,7 +134,7 @@ FoundaryServiceName = Literal[
     "arcface_r100",
     "hy_motion_1_0",
     "hy_motion_1_0_lite",
-    # Deprecated legacy aliases
+    "face_morph_edit",
     "cotracker",
     "megasam",
     "depth_anything",

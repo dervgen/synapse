@@ -607,11 +607,7 @@ class GnmHeadModel:
         *,
         apply_cranial_offset: bool = False,
     ) -> np.ndarray:
-        """Evaluate full GNM v3.0 mesh forward pass (identity + expr + pose correctives + LBS).
-
-        When ``apply_cranial_offset=False`` (default), returns exact raw Google GNM
-        coordinates matching ``google/GNM`` ``gnm_numpy.GNM.__call__`` within ``<= 1e-6``.
-        """
+        """Evaluate full GNM v3.0 mesh forward pass (matches gnm_numpy.GNM.__call__ <= 1e-6)."""
         batch_shapes: list[tuple[int, ...]] = []
         if identity is not None:
             id_arr = np.asarray(identity, dtype=np.float32)
@@ -688,6 +684,8 @@ class GnmHeadModel:
         if apply_cranial_offset:
             out_v = out_v - self._cranial_offset.astype(np.float64)
         return np.asarray(out_v, dtype=np.float32)
+
+    forward_vertices = forward
 
     def extract_udim_submesh(
         self,

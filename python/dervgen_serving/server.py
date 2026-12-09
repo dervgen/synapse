@@ -317,46 +317,25 @@ class ServingEngine:
             "vram": self.vram_manager.snapshot(),
         }
 
+    def iter_job_events(
+        self,
+        service: str,
+        payload: dict[str, Any],
+    ) -> tuple[int, Any]:
+        """Stream live stage NDJSON events incrementally via background thread + queue."""
+        from dervgen_serving._streaming import iter_job_events as _iter_job_events
+
+        return _iter_job_events(self, service, payload)
+
     def stream_job_events(
         self,
         service: str,
         payload: dict[str, Any],
     ) -> tuple[int, list[dict[str, Any]]]:
-        """Execute a job and return ordered NDJSON progress frames for POST /v1/{service}/jobs?stream=ndjson."""
-        t0 = time.perf_counter()
-        events: list[dict[str, Any]] = [
-            {
-                "stage": "queued",
-                "pct": 10,
-                "elapsed_ms": int((time.perf_counter() - t0) * 1000),
-                "vram_used_gb": self.vram_manager.used_vram_gb(),
-                "preview_path": None,
-            }
-        ]
-        code, resp = self.infer(service, payload)
-        elapsed_ms = int((time.perf_counter() - t0) * 1000)
-        if code >= 400:
-            events.append(
-                {
-                    "stage": "failed",
-                    "pct": 100,
-                    "elapsed_ms": elapsed_ms,
-                    "vram_used_gb": self.vram_manager.used_vram_gb(),
-                    "error_code": resp.get("error_code", "ERR_SERVING_FAILED"),
-                    "error_message": resp.get("error_message", ""),
-                }
-            )
-            return code, events
-        events.append(
-            {
-                "stage": "completed",
-                "pct": 100,
-                "elapsed_ms": elapsed_ms,
-                "vram_used_gb": self.vram_manager.used_vram_gb(),
-                "outputs": resp.get("outputs", {}),
-            }
-        )
-        return int(HTTPStatus.OK), events
+        """Execute a job and collect ordered NDJSON progress frames."""
+        from dervgen_serving._streaming import stream_job_events_sync
+
+        return stream_job_events_sync(self, service, payload)
 
     def close(self) -> None:
         """Shutdown background worker pool cleanly."""
@@ -412,6 +391,7 @@ class ServingEngine:
         payload: dict[str, Any],
         *,
         idempotency_key: str = "",
+        progress_callback: Any = None,
     ) -> tuple[int, dict[str, Any]]:
         """Execute synchronous ``POST /v1/{service}`` inference."""
         key = service.strip().lower()
@@ -472,6 +452,10 @@ class ServingEngine:
             body["agent_fix_hint"] = exc.agent_fix_hint
             return int(HTTPStatus.FORBIDDEN), body
         req_gb, allow_offload = self._vram_requirement_for(key, adapter)
+        if key == "face_morph_edit":
+            effective_params.setdefault("available_vram_gb", self.vram_manager.max_vram_gb)
+        if progress_callback is not None and getattr(adapter, "supports_progress_callback", False):
+            effective_params["_progress_callback"] = progress_callback
         try:
             with self.vram_manager.pin_model(key, req_gb, allow_offload=allow_offload):
                 outputs = adapter.infer(req.inputs, effective_params)
@@ -530,6 +514,7 @@ class ServingEngine:
                 elapsed_seconds=elapsed,
             ).model_dump()
             body["error_code"] = getattr(exc, "error_code", "ERR_MODEL_WEIGHTS_INVALID")
+            body["agent_fix_hint"] = exc.agent_fix_hint
             return int(HTTPStatus.SERVICE_UNAVAILABLE), body
         except (ValueError, ValidationError) as exc:
             elapsed = time.monotonic() - t0
@@ -836,13 +821,10 @@ class _ServingRequestHandler(BaseHTTPRequestHandler):
             raise ValueError("JSON body must be an object.")
         return parsed
 
-    def _send_ndjson(self, status_code: int, events: list[dict[str, Any]]) -> None:
-        raw = "".join(json.dumps(ev) + "\n" for ev in events).encode("utf-8")
-        self.send_response(status_code)
-        self.send_header("Content-Type", "application/x-ndjson; charset=utf-8")
-        self.send_header("Content-Length", str(len(raw)))
-        self.end_headers()
-        self.wfile.write(raw)
+    def _send_ndjson(self, status_code: int, events: Any) -> None:
+        from dervgen_serving._streaming import send_ndjson_chunked
+
+        send_ndjson_chunked(self, status_code, iter(events))
 
     def do_GET(self) -> None:
         """Handle ``GET /healthz``, ``GET /v1/models``, and ``GET /v1/jobs/{job_id}``."""
@@ -1051,8 +1033,8 @@ class _ServingRequestHandler(BaseHTTPRequestHandler):
             return
         if len(parts) == 2 and parts[1] == "jobs":
             if "stream=ndjson" in query:
-                code, events = self.server.engine.stream_job_events(parts[0], body)
-                self._send_ndjson(code, events)
+                code, event_iter = self.server.engine.iter_job_events(parts[0], body)
+                self._send_ndjson(code, event_iter)
                 return
             code, resp = self.server.engine.submit_job(parts[0], body)
             self._send_json(code, resp)

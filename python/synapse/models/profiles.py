@@ -13,6 +13,7 @@ from collections.abc import Mapping, Sequence
 from pydantic import BaseModel
 
 from synapse.errors import ContractValidationError
+from synapse.models._rfc0129_profiles import build_face_morph_edit_profile as _build_fme_profile
 
 __all__ = [
     "ARKIT52_NAMES",
@@ -1118,18 +1119,16 @@ DOMAIN_AND_LEGACY_MODEL_PROFILES: dict[str, ModelProfileV1] = {
 }
 
 
+DOMAIN_AND_LEGACY_MODEL_PROFILES["face_morph_edit"] = _build_fme_profile(ModelProfileV1)
+
+
 def assert_commercial_compliance(
     model_ids: Sequence[str],
     *,
     commercial_only: bool = True,
     catalog: Mapping[str, ModelProfileV1] | None = None,
 ) -> None:
-    """Enforce commercial license gate across studio, facial, and motion model catalogs (NEG-FT01).
-
-    Raises :class:`~synapse.errors.ContractValidationError` (ExitCode 10) if
-    ``commercial_only`` is enabled and any requested model is unknown or marked
-    ``commercial_allowed=False``.
-    """
+    """Enforce commercial license gate across all model catalogs (NEG-FT01)."""
     if not commercial_only:
         return
 

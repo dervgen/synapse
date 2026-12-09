@@ -57,22 +57,23 @@ class FaceLandmarkBaAdapter(BaseServingAdapter):
     requires_torch = False
 
     @staticmethod
-    def _has_mediapipe_face_mesh() -> bool:
-        try:
-            if importlib.util.find_spec("mediapipe") is None:
-                return False
-            mp = importlib.import_module("mediapipe")
-            return hasattr(mp, "solutions") and hasattr(mp.solutions, "face_mesh")
-        except Exception:
-            return False
+    def _has_mediapipe_face_landmarker() -> bool:
+        from dervgen_serving._face_morph_helpers import has_mediapipe_tasks_face_landmarker
+
+        return has_mediapipe_tasks_face_landmarker()
 
     def weights_ready(self) -> bool:
-        """Delegate to runtime_ready() so MediaPipe/worker readiness is surfaced uniformly."""
+        """Delegate to runtime_ready() so MediaPipe Tasks / worker readiness is uniform."""
         return self.runtime_ready()
 
     def runtime_ready(self) -> bool:
-        """Ready when native MediaPipe FaceMesh, worker, runner, or CAS weights exist."""
-        if self._has_mediapipe_face_mesh():
+        """Ready when MediaPipe Tasks FaceLandmarker + .task, worker, runner, or CAS weights exist."""
+        from dervgen_serving._face_morph_helpers import find_face_landmarker_task
+
+        if (
+            self._has_mediapipe_face_landmarker()
+            and find_face_landmarker_task(self.cas_dir) is not None
+        ):
             return True
         if os.environ.get("DERVGEN_RECON_WORKER_FACE_LANDMARK_BA", "").strip():
             return True
@@ -97,45 +98,18 @@ class FaceLandmarkBaAdapter(BaseServingAdapter):
 
     def _infer_torch(self, inputs: dict[str, Any], params: dict[str, Any]) -> dict[str, Any]:
         _ = params
-        image_uri = str(inputs.get("image_uri") or inputs.get("image_path") or "").strip()
-        if not image_uri:
-            raise ValueError(
-                "ERR_UNSAFE_IMAGE_PATH: face_landmark_ba requires image_uri/image_path."
-            )
-        safe_path = self._resolve_safe_image(image_uri)
-        try:
-            import mediapipe as mp  # type: ignore[import-not-found]
-        except ImportError as exc:
-            raise ServiceWeightsUnavailableError(
-                "mediapipe package not installed for face_landmark_ba live inference."
-            ) from exc
-        if not hasattr(mp, "solutions") or not hasattr(mp.solutions, "face_mesh"):
-            raise ServiceWeightsUnavailableError("mediapipe face_mesh backend unavailable.")
-        from PIL import Image
+        from dervgen_serving._adapter_helpers import run_face_landmark_ba_live
 
-        img = np.asarray(Image.open(safe_path).convert("RGB"))
-        with mp.solutions.face_mesh.FaceMesh(
-            static_image_mode=True, max_num_faces=1, refine_landmarks=True
-        ) as fm:
-            res = fm.process(img)
-        if not res.multi_face_landmarks:
-            raise ServiceWeightsUnavailableError("No face detected in image for face_landmark_ba.")
-        lms = [
-            [float(lm.x), float(lm.y), float(lm.z)] for lm in res.multi_face_landmarks[0].landmark
-        ]
-        return {
-            "landmarks_478": lms,
-            "license_id": "Apache-2.0",
-            "commercial_allowed": True,
-            "weights_loaded": True,
-            "is_mock": False,
-            "inference_backend": "mediapipe_face_mesh",
-        }
+        return run_face_landmark_ba_live(self, inputs)
 
     def _infer_synthetic(self, inputs: dict[str, Any], params: dict[str, Any]) -> dict[str, Any]:
         _ = (inputs, params)
+        from dervgen_serving._face_morph_helpers import normalize_arkit52_blendshapes
+
         return {
             "landmarks_478": [[0.5, 0.5, 0.0]] * 68,
+            "landmarks_68": [[0.5, 0.5]] * 68,
+            "arkit52_blendshapes": normalize_arkit52_blendshapes({}),
             "license_id": "Apache-2.0",
             "commercial_allowed": True,
             "weights_loaded": False,
@@ -550,9 +524,10 @@ def _ensure_studio_adapters_registered() -> None:
     if (
         "trellis2" in _ADAPTER_CLASSES
         and "face_parsing" in _ADAPTER_CLASSES
-        and "wan4_open" in _ADAPTER_CLASSES
+        and "face_morph_edit" in _ADAPTER_CLASSES
     ):
         return
+    from dervgen_serving.face_morph_edit import FaceMorphEditAdapter
     from dervgen_serving.studio_adapters import (
         FACE_TEX_ADAPTER_CLASSES,
         STUDIO_ADAPTER_CLASSES,
@@ -560,6 +535,7 @@ def _ensure_studio_adapters_registered() -> None:
 
     _ADAPTER_CLASSES.update(STUDIO_ADAPTER_CLASSES)
     _ADAPTER_CLASSES.update(FACE_TEX_ADAPTER_CLASSES)
+    _ADAPTER_CLASSES["face_morph_edit"] = FaceMorphEditAdapter
 
 
 def get_adapter(

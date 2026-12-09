@@ -407,29 +407,41 @@ def test_face_landmark_ba_blocks_path_traversal_http_400_and_runs_mediapipe(
     with pytest.raises(UnsafeImagePathError):
         adp._infer_torch({"image_uri": "../../etc/passwd"}, {})
 
-    # With mediapipe available, runtime_ready() is True without any dummy CAS file
-    class _FakeFaceMesh:
-        def __init__(self, **_kwargs: Any) -> None:
-            pass
+    # With MediaPipe Tasks FaceLandmarker + face_landmarker.task staged, runtime_ready() is True
+    task_file = cas_dir / "face_landmark_ba" / "face_landmarker.task"
+    task_file.parent.mkdir(parents=True, exist_ok=True)
+    task_file.write_bytes(b"task-model-bytes")
 
-        def __enter__(self) -> _FakeFaceMesh:
-            return self
+    class _FakeFaceLandmarker:
+        @classmethod
+        def create_from_options(cls, _options: Any) -> _FakeFaceLandmarker:
+            return cls()
 
-        def __exit__(self, *_args: Any) -> None:
+        def detect(self, _img: Any) -> Any:
+            lms = [SimpleNamespace(x=0.5, y=0.4, z=0.0) for _ in range(478)]
+            bs = [SimpleNamespace(category_name="jawOpen", score=0.35)]
+            return SimpleNamespace(face_landmarks=[lms], face_blendshapes=[bs])
+
+        def close(self) -> None:
             return None
 
-        def process(self, _img: np.ndarray) -> Any:
-            lms = [SimpleNamespace(x=0.5, y=0.4, z=0.0) for _ in range(478)]
-            return SimpleNamespace(multi_face_landmarks=[SimpleNamespace(landmark=lms)])
-
     fake_mp = types.ModuleType("mediapipe")
-    fake_mp.solutions = SimpleNamespace(  # type: ignore[attr-defined]
-        face_mesh=SimpleNamespace(FaceMesh=_FakeFaceMesh)
+    fake_mp.ImageFormat = SimpleNamespace(SRGB=1)  # type: ignore[attr-defined]
+    fake_mp.Image = lambda image_format, data: (image_format, data)  # type: ignore[attr-defined]
+    fake_tasks_py = types.ModuleType("mediapipe.tasks.python")
+    fake_tasks_py.BaseOptions = lambda model_asset_path: SimpleNamespace(  # type: ignore[attr-defined]
+        model_asset_path=model_asset_path
     )
+    fake_vision = types.ModuleType("mediapipe.tasks.python.vision")
+    fake_vision.FaceLandmarker = _FakeFaceLandmarker  # type: ignore[attr-defined]
+    fake_vision.FaceLandmarkerOptions = lambda **kw: SimpleNamespace(**kw)  # type: ignore[attr-defined]
     monkeypatch.setitem(sys.modules, "mediapipe", fake_mp)
+    monkeypatch.setitem(sys.modules, "mediapipe.tasks", types.ModuleType("mediapipe.tasks"))
+    monkeypatch.setitem(sys.modules, "mediapipe.tasks.python", fake_tasks_py)
+    monkeypatch.setitem(sys.modules, "mediapipe.tasks.python.vision", fake_vision)
     monkeypatch.setattr(
         FaceLandmarkBaAdapter,
-        "_has_mediapipe_face_mesh",
+        "_has_mediapipe_face_landmarker",
         staticmethod(lambda: True),
     )
 
@@ -439,7 +451,11 @@ def test_face_landmark_ba_blocks_path_traversal_http_400_and_runs_mediapipe(
     out = adp.infer({"image_uri": str(safe_img)}, {})
     assert out["weights_loaded"] is True
     assert out["is_mock"] is False
+    assert out["inference_backend"] == "mediapipe_face_landmarker"
     assert len(out["landmarks_478"]) == 478
+    assert len(out["landmarks_68"]) == 68
+    assert len(out["arkit52_blendshapes"]) == 52
+    assert out["arkit52_blendshapes"]["jawOpen"] == pytest.approx(0.35)
 
 
 # ---------------------------------------------------------------------------

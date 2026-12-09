@@ -78,6 +78,8 @@ SERVING_SERVICES: tuple[str, ...] = (
     # SYN-RFC-0075 Tencent HY-Motion 1.0 Text-to-Motion services (community-restricted)
     "hy_motion_1_0",
     "hy_motion_1_0_lite",
+    # RFC 0129 Split-Plane photo-guided face morph edit (Apache-2.0, zero Node/MCP)
+    "face_morph_edit",
 )
 
 
