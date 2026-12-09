@@ -13,16 +13,29 @@ import hashlib
 import json
 import math
 import os
+import struct
 import urllib.error
 import urllib.parse
 import urllib.request
-from collections.abc import Mapping, Sequence
+import zlib
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
+import numpy as np
+
 from synapse.bridge.http_security import safe_urlopen
 from synapse.errors import BackendUnavailableError, ContractValidationError
+from synapse.recon.domains.apparel import APPAREL_OPENPBR_PRESETS
+from synapse.recon.domains.footwear import FOOTWEAR_OPENPBR_DEFAULTS
+from synapse.recon.domains.jewelry import JEWELRY_OPENPBR_DEFAULTS
+
+COUTURE_SHARED_OPENPBR_PRESETS: dict[str, dict[str, Any]] = {
+    "apparel": dict(APPAREL_OPENPBR_PRESETS),
+    "footwear": dict(FOOTWEAR_OPENPBR_DEFAULTS),
+    "jewelry": dict(JEWELRY_OPENPBR_DEFAULTS),
+}
 
 COUTURE_CATEGORIES: tuple[str, ...] = (
     "footwear",
@@ -356,6 +369,8 @@ class CoutureSynthConfig:
     roughness_grid: Sequence[Sequence[float]] | None = None
     uv_mask: Sequence[Sequence[bool]] | None = None
     part_roughness_grids: Mapping[str, Sequence[Sequence[float]]] | None = None
+    part_meshes: Mapping[str, Mapping[str, Any]] | None = None
+    mesh_runner: Callable[[CoutureSynthConfig], Mapping[str, Any]] | None = None
     http_timeout_sec: float = 120.0
 
 
@@ -371,7 +386,152 @@ class CoutureSynthResult:
     provenance: dict[str, Any] = field(default_factory=dict)
     manifest_path: str = ""
     provenance_path: str = ""
+    glb_path: str = ""
+    texture_paths: dict[str, str] = field(default_factory=dict)
     part_roughness_grids: dict[str, list[list[float]]] = field(default_factory=dict)
+
+
+def _write_grayscale_png(path: Path, grid: Sequence[Sequence[float]]) -> Path:
+    """Write a 2D [0, 1] scalar map as an RFC-2083 8-bit grayscale PNG."""
+    arr = np.clip(np.asarray(grid, dtype=np.float32), 0.0, 1.0)
+    if arr.ndim != 2 or arr.size == 0:
+        arr = np.full((8, 8), 0.5, dtype=np.float32)
+    h, w = int(arr.shape[0]), int(arr.shape[1])
+    u8 = np.rint(arr * 255.0).astype(np.uint8)
+    raw_scanlines = b"".join(b"\x00" + u8[y].tobytes() for y in range(h))
+
+    def _chunk(ctype: bytes, data: bytes) -> bytes:
+        crc = zlib.crc32(ctype + data) & 0xFFFFFFFF
+        return struct.pack(">I", len(data)) + ctype + data + struct.pack(">I", crc)
+
+    ihdr = struct.pack(">IIBBBBB", w, h, 8, 0, 0, 0, 0)
+    png_bytes = (
+        b"\x89PNG\r\n\x1a\n"
+        + _chunk(b"IHDR", ihdr)
+        + _chunk(b"IDAT", zlib.compress(raw_scanlines, level=6))
+        + _chunk(b"IEND", b"")
+    )
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_bytes(png_bytes)
+    return path
+
+
+def _write_multipart_openpbr_glb(
+    out_path: Path,
+    part_geometries: Sequence[tuple[CouturePartSpec, np.ndarray, np.ndarray]],
+    *,
+    wearable_manifest: Mapping[str, Any],
+) -> Path:
+    """Write a valid multi-part glTF 2.0 binary ``.glb`` with OpenPBR materials per part."""
+    bin_chunks: list[bytes] = []
+    buffer_views: list[dict[str, Any]] = []
+    accessors: list[dict[str, Any]] = []
+    materials: list[dict[str, Any]] = []
+    primitives: list[dict[str, Any]] = []
+    offset = 0
+
+    def _append_bytes(raw: bytes, target: int) -> tuple[int, int]:
+        nonlocal offset
+        pad = (4 - (len(raw) % 4)) % 4
+        padded = raw + (b"\x00" * pad)
+        bv_idx = len(buffer_views)
+        buffer_views.append(
+            {"buffer": 0, "byteOffset": offset, "byteLength": len(raw), "target": target}
+        )
+        bin_chunks.append(padded)
+        offset += len(padded)
+        return bv_idx, len(raw)
+
+    for p_idx, (spec, verts_in, faces_in) in enumerate(part_geometries):
+        verts = np.asarray(verts_in, dtype=np.float32).reshape(-1, 3)
+        faces = np.asarray(faces_in, dtype=np.uint32).reshape(-1, 3)
+        if len(verts) == 0 or len(faces) == 0:
+            continue
+        vmin = [float(x) for x in verts.min(axis=0)]
+        vmax = [float(x) for x in verts.max(axis=0)]
+        pos_bv, _ = _append_bytes(verts.tobytes(), 34962)
+        pos_acc = len(accessors)
+        accessors.append(
+            {
+                "bufferView": pos_bv,
+                "componentType": 5126,
+                "count": len(verts),
+                "type": "VEC3",
+                "min": vmin,
+                "max": vmax,
+            }
+        )
+        idx_bv, _ = _append_bytes(faces.ravel().tobytes(), 34963)
+        idx_acc = len(accessors)
+        accessors.append(
+            {
+                "bufferView": idx_bv,
+                "componentType": 5125,
+                "count": int(faces.size),
+                "type": "SCALAR",
+            }
+        )
+        base_gray = 0.5 * (spec.albedo_min_linear + spec.albedo_max_linear)
+        materials.append(
+            {
+                "name": spec.part_id,
+                "pbrMetallicRoughness": {
+                    "baseColorFactor": [base_gray, base_gray, base_gray, 1.0],
+                    "metallicFactor": float(spec.metallic),
+                    "roughnessFactor": float(spec.roughness_base),
+                },
+                "extras": {
+                    "openpbr": {
+                        "wearable_slot": spec.wearable_slot,
+                        "finish_class": spec.finish_class,
+                        "coat_weight": float(spec.coat_weight),
+                        "roughness_base": float(spec.roughness_base),
+                        "metallic": float(spec.metallic),
+                    }
+                },
+            }
+        )
+        primitives.append(
+            {
+                "attributes": {"POSITION": pos_acc},
+                "indices": idx_acc,
+                "material": p_idx,
+                "mode": 4,
+            }
+        )
+
+    bin_blob = b"".join(bin_chunks)
+    gltf_doc: dict[str, Any] = {
+        "asset": {
+            "version": "2.0",
+            "generator": "synapse.couture.synth",
+            "extras": {"wearable_manifest": dict(wearable_manifest)},
+        },
+        "scene": 0,
+        "scenes": [{"nodes": [0]}],
+        "nodes": [{"mesh": 0, "name": "couture_assembly"}],
+        "meshes": [{"name": "couture_parts", "primitives": primitives}],
+        "materials": materials,
+        "buffers": [{"byteLength": len(bin_blob)}],
+        "bufferViews": buffer_views,
+        "accessors": accessors,
+    }
+    json_bytes = json.dumps(gltf_doc, separators=(",", ":")).encode("utf-8")
+    json_pad = (4 - (len(json_bytes) % 4)) % 4
+    json_chunk = json_bytes + (b" " * json_pad)
+    bin_pad = (4 - (len(bin_blob) % 4)) % 4
+    bin_chunk = bin_blob + (b"\x00" * bin_pad)
+    total_len = 12 + 8 + len(json_chunk) + 8 + len(bin_chunk)
+    glb = (
+        struct.pack("<III", 0x46546C67, 2, total_len)
+        + struct.pack("<II", len(json_chunk), 0x4E4F534A)
+        + json_chunk
+        + struct.pack("<II", len(bin_chunk), 0x004E4942)
+        + bin_chunk
+    )
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+    out_path.write_bytes(glb)
+    return out_path
 
 
 def _resolve_couture_endpoint(serving_url: str) -> str:
@@ -743,8 +903,86 @@ def run_couture_synth(config: CoutureSynthConfig) -> CoutureSynthResult:
     serving_endpoint = ""
     serving_outputs: dict[str, Any] = {}
     eval_inputs: list[_LivePartEvalInput] = []
+    resolved_part_meshes: dict[str, tuple[np.ndarray, np.ndarray]] = {}
 
-    if config.dry_run_contract:
+    def _register_mesh_map(raw_map: Mapping[str, Any]) -> None:
+        tmpl_parts = _PART_TEMPLATES[config.category]
+        if "part_meshes" in raw_map and isinstance(raw_map["part_meshes"], Mapping):
+            for pid, m_val in raw_map["part_meshes"].items():
+                if isinstance(m_val, Mapping) and "vertices" in m_val and "faces" in m_val:
+                    resolved_part_meshes[str(pid)] = (
+                        np.asarray(m_val["vertices"], dtype=np.float32).reshape(-1, 3),
+                        np.asarray(m_val["faces"], dtype=np.int32).reshape(-1, 3),
+                    )
+        elif "vertices" in raw_map and "faces" in raw_map:
+            v_all = np.asarray(raw_map["vertices"], dtype=np.float32).reshape(-1, 3)
+            f_all = np.asarray(raw_map["faces"], dtype=np.int32).reshape(-1, 3)
+            n_parts = len(tmpl_parts)
+            if len(f_all) >= n_parts:
+                splits = np.array_split(f_all, n_parts)
+                for p_spec, f_slice in zip(tmpl_parts, splits, strict=True):
+                    resolved_part_meshes[p_spec.part_id] = (v_all, f_slice)
+            else:
+                for p_spec in tmpl_parts:
+                    resolved_part_meshes[p_spec.part_id] = (v_all, f_all)
+        else:
+            for p_spec in tmpl_parts:
+                m_val = raw_map.get(p_spec.part_id)
+                if isinstance(m_val, Mapping) and "vertices" in m_val and "faces" in m_val:
+                    resolved_part_meshes[p_spec.part_id] = (
+                        np.asarray(m_val["vertices"], dtype=np.float32).reshape(-1, 3),
+                        np.asarray(m_val["faces"], dtype=np.int32).reshape(-1, 3),
+                    )
+
+    if config.part_meshes is not None:
+        _register_mesh_map(config.part_meshes)
+
+    if config.mesh_runner is not None:
+        execution_mode = "mesh_runner"
+        runner_out = dict(config.mesh_runner(config))
+        _register_mesh_map(runner_out)
+        if not resolved_part_meshes:
+            raise ContractValidationError(
+                "mesh_runner returned no valid vertices/faces geometry for couture-synth.",
+                agent_fix_hint="Return {'part_meshes': {part_id: {'vertices': ..., 'faces': ...}}} or {'vertices': ..., 'faces': ...}.",
+            )
+        tmpl_parts = _PART_TEMPLATES[config.category]
+        runner_grids = runner_out.get("part_roughness_grids")
+        runner_grid = runner_out.get("roughness_grid")
+        for idx, p in enumerate(tmpl_parts):
+            is_matte = p.finish_class == "organic_or_fabric_matte"
+            grid_choice_r: Sequence[Sequence[float]]
+            if isinstance(runner_grids, Mapping) and p.part_id in runner_grids:
+                grid_choice_r = runner_grids[p.part_id]
+            elif runner_grid is not None and idx == 0:
+                grid_choice_r = runner_grid
+            elif (
+                config.part_roughness_grids is not None and p.part_id in config.part_roughness_grids
+            ):
+                grid_choice_r = config.part_roughness_grids[p.part_id]
+            elif config.roughness_grid is not None and idx == 0:
+                grid_choice_r = config.roughness_grid
+            else:
+                grid_choice_r = _build_contract_probe_roughness_grid(
+                    base=p.roughness_base, is_matte=is_matte, seed=config.seed + idx
+                )
+            v_cnt = (
+                len(resolved_part_meshes[p.part_id][0])
+                if p.part_id in resolved_part_meshes
+                else p.vertex_count
+            )
+            eval_inputs.append(
+                _LivePartEvalInput(
+                    spec=p,
+                    offbody_vertex_count=v_cnt,
+                    worn_vertex_count=v_cnt,
+                    roughness_grid=grid_choice_r,
+                    uv_mask=config.uv_mask,
+                    tangent_normal_hf_energy=_compute_grid_hf_energy(grid_choice_r),
+                    mikk_t_space_verified=True,
+                )
+            )
+    elif config.dry_run_contract:
         execution_mode = "dry_run_contract"
         tmpl_parts = _PART_TEMPLATES[config.category]
         for idx, p in enumerate(tmpl_parts):
@@ -765,8 +1003,12 @@ def run_couture_synth(config: CoutureSynthConfig) -> CoutureSynthResult:
                     mikk_t_space_verified=True,
                 )
             )
-    elif config.roughness_grid is not None or config.part_roughness_grids is not None:
-        execution_mode = "caller_provided_grid"
+    elif (
+        config.roughness_grid is not None
+        or config.part_roughness_grids is not None
+        or resolved_part_meshes
+    ):
+        execution_mode = "caller_provided_mesh" if resolved_part_meshes else "caller_provided_grid"
         tmpl_parts = _PART_TEMPLATES[config.category]
         primary_finish = tmpl_parts[0].finish_class
         for idx, p in enumerate(tmpl_parts):
@@ -785,11 +1027,16 @@ def run_couture_synth(config: CoutureSynthConfig) -> CoutureSynthResult:
                     seed=config.seed + idx,
                 )
             hf_energy = _compute_grid_hf_energy(grid_choice)
+            v_cnt = (
+                len(resolved_part_meshes[p.part_id][0])
+                if p.part_id in resolved_part_meshes
+                else p.vertex_count
+            )
             eval_inputs.append(
                 _LivePartEvalInput(
                     spec=p,
-                    offbody_vertex_count=p.vertex_count,
-                    worn_vertex_count=p.vertex_count,
+                    offbody_vertex_count=v_cnt,
+                    worn_vertex_count=v_cnt,
                     roughness_grid=grid_choice,
                     uv_mask=config.uv_mask,
                     tangent_normal_hf_energy=hf_energy,
@@ -802,6 +1049,8 @@ def run_couture_synth(config: CoutureSynthConfig) -> CoutureSynthResult:
             config,
             serving_url,
         )
+        if serving_outputs:
+            _register_mesh_map(serving_outputs)
     else:
         raise BackendUnavailableError(
             f"couture-synth backend {config.generator_backend!r} unavailable: no reachable "
@@ -949,6 +1198,32 @@ def run_couture_synth(config: CoutureSynthConfig) -> CoutureSynthResult:
     provenance_path = config.out_dir / "provenance.json"
     microsurface_path = config.out_dir / "microsurface_quality_report.json"
 
+    texture_paths: dict[str, str] = {}
+    for item in eval_inputs:
+        tex_p = config.out_dir / "textures" / f"{item.spec.part_id}_roughness.png"
+        _write_grayscale_png(tex_p, item.roughness_grid)
+        texture_paths[f"{item.spec.part_id}_roughness"] = str(tex_p)
+
+    glb_path_str = ""
+    if resolved_part_meshes:
+        part_geoms: list[tuple[CouturePartSpec, np.ndarray, np.ndarray]] = []
+        for item in eval_inputs:
+            if item.spec.part_id in resolved_part_meshes:
+                pv, pf = resolved_part_meshes[item.spec.part_id]
+                part_geoms.append((item.spec, pv, pf))
+        if part_geoms:
+            glb_out = _write_multipart_openpbr_glb(
+                config.out_dir / f"{asset_id}.glb",
+                part_geoms,
+                wearable_manifest=bridge_manifest,
+            )
+            glb_path_str = str(glb_out)
+            bridge_manifest["geometry"]["glb_path"] = glb_path_str
+            bridge_manifest["geometry"]["lod0_plus_triangles"] = int(
+                sum(len(pf) for _, _, pf in part_geoms)
+            )
+            provenance["glb_path"] = glb_path_str
+
     manifest_path.write_text(json.dumps(bridge_manifest, indent=2) + "\n", encoding="utf-8")
     provenance_path.write_text(json.dumps(provenance, indent=2) + "\n", encoding="utf-8")
     microsurface_path.write_text(json.dumps(microsurface_report, indent=2) + "\n", encoding="utf-8")
@@ -967,5 +1242,7 @@ def run_couture_synth(config: CoutureSynthConfig) -> CoutureSynthResult:
         provenance=provenance,
         manifest_path=str(manifest_path),
         provenance_path=str(provenance_path),
+        glb_path=glb_path_str,
+        texture_paths=texture_paths,
         part_roughness_grids=resolved_part_grids,
     )

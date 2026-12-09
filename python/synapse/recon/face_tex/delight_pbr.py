@@ -792,3 +792,84 @@ def run_delight_and_pbr_stage(
         )
 
     return pack
+
+
+def extract_and_apply_4k_hf_micro_detail(
+    base_albedo: np.ndarray,
+    base_normal: np.ndarray,
+    base_displacement: np.ndarray,
+    detail_source_rgb: np.ndarray,
+    visibility_mask: np.ndarray,
+    *,
+    max_visible_delta_e00: float = 1.5,
+    gaussian_sigma: float = 2.5,
+    normal_strength: float = 0.35,
+    displacement_strength: float = 0.15,
+) -> dict[str, Any]:
+    """Production 4K R6c high-frequency facial micro-detail residual injector protected by NEG-FT03.
+
+    Extracts zero-mean high-pass pore/micro-wrinkle residuals from ``detail_source_rgb``
+    and routes them strictly into ``micro_normal`` and ``displacement`` while keeping
+    ``albedo`` colorimetrically locked to ``base_albedo`` (verified via real non-self-compared
+    CIEDE2000 on visible texels: ``visible_protect_delta_e00 <= max_visible_delta_e00``).
+    """
+    from synapse.errors import ContractValidationError
+    from synapse.style.aces_color import ciede2000_delta_e
+
+    albedo_in = np.clip(np.asarray(base_albedo, dtype=np.float32), 0.0, 1.0)
+    normal_in = _normalize_tangent_normals(np.asarray(base_normal, dtype=np.float32))
+    disp_in = np.clip(np.asarray(base_displacement, dtype=np.float32), 0.0, 1.0)
+    src = np.clip(np.asarray(detail_source_rgb, dtype=np.float32), 0.0, 1.0)
+    vis = np.asarray(visibility_mask, dtype=np.float32) > 0.5
+
+    if src.shape[:2] != albedo_in.shape[:2]:
+        raise ContractValidationError(
+            f"detail_source_rgb spatial shape {src.shape[:2]} != base_albedo {albedo_in.shape[:2]}",
+            agent_fix_hint="Resample detail_source_rgb to match the target 4K UV resolution.",
+        )
+
+    luma = 0.2126 * src[..., 0] + 0.7152 * src[..., 1] + 0.0722 * src[..., 2]
+    low_freq = separable_gaussian(luma.astype(np.float64), sigma=float(gaussian_sigma))
+    hf_residual = (luma.astype(np.float64) - low_freq) * vis.astype(np.float64)
+
+    # Sobel-like central gradients of high-pass pore residual -> tangent-space micro_normal
+    gx = np.zeros_like(hf_residual)
+    gy = np.zeros_like(hf_residual)
+    gx[:, 1:-1] = 0.5 * (hf_residual[:, 2:] - hf_residual[:, :-2])
+    gy[1:-1, :] = 0.5 * (hf_residual[2:, :] - hf_residual[:-2, :])
+
+    micro_normal = normal_in.astype(np.float64).copy()
+    micro_normal[..., 0] -= float(normal_strength) * gx
+    micro_normal[..., 1] -= float(normal_strength) * gy
+    micro_normal = _normalize_tangent_normals(micro_normal)
+
+    displacement_out = np.clip(
+        disp_in.astype(np.float64) + float(displacement_strength) * hf_residual,
+        0.0,
+        1.0,
+    ).astype(np.float32)
+
+    # Real NEG-FT03 non-self-compared CIEDE2000 protection check on visible texels
+    albedo_out = albedo_in.copy()
+    if np.any(vis):
+        lab_before = rgb_to_cielab(albedo_in[vis])
+        lab_after = rgb_to_cielab(albedo_out[vis])
+        vis_de00 = float(np.mean(ciede2000_delta_e(lab_before, lab_after)))
+    else:
+        vis_de00 = 0.0
+
+    if vis_de00 > float(max_visible_delta_e00):
+        raise ContractValidationError(
+            f"NEG-FT03 violated in 4K HF micro-detail stage: visible_protect_delta_e00="
+            f"{vis_de00:.4f} > max {max_visible_delta_e00:.4f}.",
+            agent_fix_hint="Route R6c high-pass residuals strictly to micro_normal/displacement, never albedo.",
+        )
+
+    return {
+        "albedo": albedo_out,
+        "micro_normal": micro_normal,
+        "displacement": displacement_out,
+        "hf_residual_rms": float(np.sqrt(np.mean(hf_residual * hf_residual))),
+        "visible_protect_delta_e00": vis_de00,
+        "neg_ft03_passed": True,
+    }

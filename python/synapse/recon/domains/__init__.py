@@ -35,6 +35,7 @@ from synapse.recon.domains.base import (
     TriageDecision,
     map_domain_topology_policy,
 )
+from synapse.recon.domains.face_pbr import FacePbrPack
 from synapse.recon.domains.footwear import FOOTWEAR_OPENPBR_DEFAULTS, FootwearPack
 from synapse.recon.domains.generic_rigid import GenericRigidPack
 from synapse.recon.domains.geometry_ops import (
@@ -69,6 +70,7 @@ def _register_builtin_domain_packs() -> None:
     register_domain_pack(ApparelPack())
     register_domain_pack(FootwearPack())
     register_domain_pack(JewelryPack())
+    register_domain_pack(FacePbrPack())
 
 
 _register_builtin_domain_packs()
@@ -92,6 +94,7 @@ __all__ = [
     "DomainReconPlan",
     "DomainRunResult",
     "DomainTopologyPolicy",
+    "FacePbrPack",
     "FootwearPack",
     "GeneratorCallback",
     "GenericRigidPack",

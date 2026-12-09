@@ -2206,6 +2206,7 @@ class CoutureSynthAdapter(BaseServingAdapter):
 
         roughness_grid: list[list[float]] | None = None
         part_roughness_grids_in: dict[str, list[list[float]]] | None = None
+        upstream_meshes: dict[str, Any] | None = None
         inference_backend = ""
         if worker_cmd:
             worker_out = self._invoke_couture_worker(worker_cmd, inputs, params, weight_files)
@@ -2223,6 +2224,24 @@ class CoutureSynthAdapter(BaseServingAdapter):
                     if arr_g.ndim == 3:
                         arr_g = arr_g[..., 0]
                     part_roughness_grids_in[str(pid_k)] = arr_g.tolist()
+            if "vertices" in worker_out and "faces" in worker_out:
+                upstream_meshes = {
+                    "vertices": np.asarray(
+                        decode_ndarray(worker_out["vertices"]), dtype=np.float32
+                    ),
+                    "faces": np.asarray(decode_ndarray(worker_out["faces"]), dtype=np.int32),
+                }
+            elif isinstance(worker_out.get("part_meshes"), dict):
+                upstream_meshes = {
+                    "part_meshes": {
+                        str(k): {
+                            "vertices": np.asarray(decode_ndarray(v["vertices"]), dtype=np.float32),
+                            "faces": np.asarray(decode_ndarray(v["faces"]), dtype=np.int32),
+                        }
+                        for k, v in worker_out["part_meshes"].items()
+                        if isinstance(v, dict) and "vertices" in v and "faces" in v
+                    }
+                }
             inference_backend = "isolated_worker_couture_synth"
         elif weight_files and trellis2_runner is not None:
             model_dir = weight_files[0].parent
@@ -2233,6 +2252,11 @@ class CoutureSynthAdapter(BaseServingAdapter):
                 if arr_r.ndim == 3:
                     arr_r = arr_r[..., 0]
                 roughness_grid = arr_r.tolist()
+            if "vertices" in gen_out and "faces" in gen_out:
+                upstream_meshes = {
+                    "vertices": np.asarray(decode_ndarray(gen_out["vertices"]), dtype=np.float32),
+                    "faces": np.asarray(decode_ndarray(gen_out["faces"]), dtype=np.int32),
+                }
             inference_backend = "native_couture_trellis2"
         else:
             if self.allow_mock and params.get("allow_mock") is not False:
@@ -2292,6 +2316,7 @@ class CoutureSynthAdapter(BaseServingAdapter):
                 dry_run_contract=False,
                 roughness_grid=roughness_grid,
                 part_roughness_grids=part_roughness_grids_in,
+                part_meshes=upstream_meshes,
             )
         )
         mikk_verified = bool(res.microsurface_report.get("mikk_t_space_verified", True))
@@ -2323,6 +2348,8 @@ class CoutureSynthAdapter(BaseServingAdapter):
             "mikk_t_space_verified": mikk_verified,
             "bridge_manifest": res.bridge_manifest,
             "microsurface_report": res.microsurface_report,
+            "glb_path": res.glb_path,
+            "texture_paths": res.texture_paths,
             "provenance": res.provenance,
             "weights_loaded": True,
             "is_mock": False,
@@ -2355,6 +2382,8 @@ class CoutureSynthAdapter(BaseServingAdapter):
             "parts": res.parts,
             "bridge_manifest": res.bridge_manifest,
             "microsurface_report": res.microsurface_report,
+            "glb_path": res.glb_path,
+            "texture_paths": res.texture_paths,
             "provenance": res.provenance,
             "weights_loaded": False,
             "is_mock": True,

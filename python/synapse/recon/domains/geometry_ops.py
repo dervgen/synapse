@@ -154,6 +154,45 @@ def _closest_points_on_triangles(
     return np.asarray(out, dtype=np.float64)
 
 
+def _generalized_winding_numbers(
+    query_points: np.ndarray,
+    v0: np.ndarray,
+    v1: np.ndarray,
+    v2: np.ndarray,
+) -> np.ndarray:
+    """Exact generalized winding number (Jacobson et al. 2013) via Van Oosterom-Strackee solid angle.
+
+    Accurately classifies interior vs exterior points for arbitrary non-convex /
+    concave cavity meshes (e.g. shoe lasts, hollow bowls, garment collars) where
+    centroid normal flipping fails.
+    """
+    n_q = len(query_points)
+    out = np.zeros((n_q,), dtype=np.float64)
+    if n_q == 0 or len(v0) == 0:
+        return out
+    chunk = 128
+    inv_4pi = 1.0 / (4.0 * np.pi)
+    for start in range(0, n_q, chunk):
+        end = min(n_q, start + chunk)
+        q = query_points[start:end, None, :]  # (C, 1, 3)
+        a = v0[None, :, :] - q  # (C, F, 3)
+        b = v1[None, :, :] - q
+        c = v2[None, :, :] - q
+        la = np.linalg.norm(a, axis=2)
+        lb = np.linalg.norm(b, axis=2)
+        lc = np.linalg.norm(c, axis=2)
+        num = np.einsum("cfi,cfi->cf", a, np.cross(b, c))
+        denom = (
+            la * lb * lc
+            + np.einsum("cfi,cfi->cf", a, b) * lc
+            + np.einsum("cfi,cfi->cf", b, c) * la
+            + np.einsum("cfi,cfi->cf", c, a) * lb
+        )
+        omega = 2.0 * np.arctan2(num, denom)
+        out[start:end] = np.sum(omega, axis=1) * inv_4pi
+    return out
+
+
 def compute_signed_distances_to_proxy(
     query_points: np.ndarray,
     proxy_vertices: np.ndarray,
@@ -162,8 +201,8 @@ def compute_signed_distances_to_proxy(
     """Compute exact point-to-triangle signed distance, closest proxy point, and outward normal.
 
     Negative signed distance indicates penetration *inside* the proxy surface.
-    Uses ``@aether//geo`` BVH closest-points when present, falling back to exact
-    vectorized point-to-triangle projection on candidate faces.
+    Uses exact generalized winding numbers so concave cavities (e.g. shoe lasts,
+    hollow collars) never suffer centroid-based normal-flip sign inversions.
     """
     pts = np.asarray(query_points, dtype=np.float64)
     pv = np.asarray(proxy_vertices, dtype=np.float64)
@@ -174,16 +213,25 @@ def compute_signed_distances_to_proxy(
         empty_n = np.zeros((len(pts), 3), dtype=np.float64)
         return empty_d, empty_p, empty_n
 
-    centroid = np.mean(pv, axis=0)
+    # Globally orient closed/consistent mesh outward via signed volume (never flip per-face to centroid!)
     f0_all = pv[pf[:, 0]]
     f1_all = pv[pf[:, 1]]
     f2_all = pv[pf[:, 2]]
+    signed_vol = float(np.sum(np.einsum("fi,fi->f", f0_all, np.cross(f1_all, f2_all)))) / 6.0
+    if signed_vol < 0.0:
+        pf = pf[:, [0, 2, 1]]
+        f0_all = pv[pf[:, 0]]
+        f1_all = pv[pf[:, 1]]
+        f2_all = pv[pf[:, 2]]
+
     fc_all = (f0_all + f1_all + f2_all) / 3.0
     fn_all = np.cross(f1_all - f0_all, f2_all - f0_all)
     fn_len = np.linalg.norm(fn_all, axis=1, keepdims=True)
     fn_all = np.where(fn_len > 1e-12, fn_all / np.maximum(fn_len, 1e-12), 0.0)
-    flip_all = np.sum((fc_all - centroid) * fn_all, axis=1) < 0.0
-    fn_all[flip_all] *= -1.0
+
+    # Generalized winding number sign: |W(p)| > 0.5 => inside (-1.0), else outside (+1.0)
+    wn = _generalized_winding_numbers(pts, f0_all, f1_all, f2_all)
+    wn_sign = np.where(np.abs(wn) > 0.5, -1.0, 1.0)
 
     geo = get_aether_geo()
     if geo is not None and hasattr(geo, "bvh_closest_points"):
@@ -200,8 +248,7 @@ def compute_signed_distances_to_proxy(
                     fn = fn_all[face_ids]
                     diff = pts - closest
                     dist = np.linalg.norm(diff, axis=1)
-                    sign = np.where(np.sum(diff * fn, axis=1) < 0.0, -1.0, 1.0)
-                    return sign * dist, closest, fn
+                    return wn_sign * dist, closest, fn
         except (RuntimeError, ValueError, TypeError, AttributeError):
             pass
 
@@ -234,8 +281,7 @@ def compute_signed_distances_to_proxy(
         best_n = fn_all[best_f]
         delta = q - best_p
         dist = np.linalg.norm(delta, axis=1)
-        sign = np.where(np.sum(delta * best_n, axis=1) < 0.0, -1.0, 1.0)
-        signed[start:end] = sign * dist
+        signed[start:end] = wn_sign[start:end] * dist
         closest[start:end] = best_p
         out_n[start:end] = best_n
     return signed, closest, out_n
