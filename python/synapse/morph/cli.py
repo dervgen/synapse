@@ -22,6 +22,7 @@ from __future__ import annotations
 import argparse
 import json
 import shlex
+import subprocess
 import sys
 from pathlib import Path
 from typing import Any, cast
@@ -52,6 +53,7 @@ from synapse.morph.perception import (
 )
 from synapse.morph.sanitizer import ReferenceSanitizer, compile_dual_level_freeze
 from synapse.morph.schemas import (
+    EXIT_BACKEND_UNAVAILABLE,
     EXIT_CONFLICT_OR_GATE_ABORT,
     EXIT_CONTRACT_OR_SPDX_VIOLATION,
     EXIT_INTERNAL_ERROR,
@@ -479,30 +481,36 @@ def dispatch_morph(
 
     try:
         if serve_flag:
-            from dervgen_serving.server import create_http_server
-
             host = str(getattr(parsed, "host", "127.0.0.1"))
             port = int(getattr(parsed, "port", 8090))
-            server = create_http_server(host, port)
             sys.stdout.write(
                 json.dumps(
                     {
                         "status": "listening",
                         "host": host,
-                        "port": server.server_address[1],
-                        "endpoint": f"http://{host}:{server.server_address[1]}/api/v1/morph/run",
+                        "port": port,
+                        "endpoint": f"http://{host}:{port}/api/v1/morph/run",
                     }
                 )
                 + "\n"
             )
             sys.stdout.flush()
             try:
-                server.serve_forever()
+                proc = subprocess.run(  # noqa: S603
+                    [
+                        sys.executable,
+                        "-m",
+                        "dervgen_serving.server",
+                        "--host",
+                        host,
+                        "--port",
+                        str(port),
+                    ],
+                    check=False,
+                )
             except KeyboardInterrupt:
-                pass
-            finally:
-                server.server_close()
-            return EXIT_OK
+                return EXIT_OK
+            return EXIT_OK if proc.returncode == 0 else EXIT_BACKEND_UNAVAILABLE
         if live_flag and simulate_flag:
             raise OmniMorphExitError(
                 "Cannot combine --live and --simulate in the same synapse morph invocation.",

@@ -80,7 +80,7 @@ flowchart LR
 | **[`PR-HM04`](#pr-hm04)** | W2 | `feat/hymotion-04-client-cli-and-job-stage` | `PR-HM03` | ~440 行 | 1.5d | `hymotion_client.py`（HTTP 传输 + 测试 Hook + 退出码 `10/20/30` 映射）、CLI `synapse recon text-to-motion --json`、`text_to_motion` Stage（`stages/recon.py` + `stages/__init__.py`）与三权重校验脚本 `fetch_hymotion_assets.py --verify` | `test_hymotion_cli_and_stage.py` + `wire_guard.py --check` | ✅ 已合并 (`#458`) |
 | **[`PR-HM05`](#pr-hm05)** | W3 | `feat/hymotion-05-retarget-glb-and-gnm-fusion` | `PR-HM02` | ~520 行 | 1.5d | 复接 `retargeting.py`、扩展 `glb_anim_injector.py` 支持 `weights` (`ARKit52`) 轨道、新增 `human_motion_fusion.py` 实现 `ComposableHuman` 65 骨 + GNM 7-UDIM Head 单权颈首融合（零 `fbxsdkpy`）与可选外部 `dump_wooden` 安全读取 | `G-HM03` + `NEG-HM04` + 下半身 IK 零干扰断言 | ✅ 已合并 (`#460`) |
 | **[`PR-HM06`](#pr-hm06)** | W3 | `feat/hymotion-06-ssae-metrics-and-motion-bench` | `PR-HM01`, `PR-HM04` | ~500 行 | 1.5d | Tier-1 `synapse/metrics/motion_ssae.py`（6 类探针 + 严格解析 + `N/A`）、Tier-3 `synapse/bench/motion_ssae_eval.py`（`2×4` 关键帧拼图 + `ProviderRouter` 多模态 HTTP 评审，零 GCS）、`MotionBench-v1.1` T2M 闭环与 `motion_report.py` 升级 | `G-HM04` + `import_dag_guard.py --check` 0 越层 | ✅ 已合并 (`#462`) |
-| **[`PR-HM07`](#pr-hm07)** | W3 | `chore/hymotion-07-colab-l4-smoke-and-gate` | `PR-HM04`, `PR-HM05`, `PR-HM06` | ~340 行 | 1.0d | `scripts/run_hymotion_eval.py`（CPU fast + Colab L4/A100 真权重闭环）、`justfile` 快捷门禁、Skills/Docs 同步与 Tier Q1 单仓隔离裁决 | `just hymotion-test` + `just hymotion-bench-fast` + Colab L4 SOP | 🟡 收口合并中 |
+| **[`PR-HM07`](#pr-hm07)** | W3 | `chore/hymotion-07-colab-l4-smoke-and-gate` | `PR-HM04`, `PR-HM05`, `PR-HM06` | ~340 行 | 1.0d | `scripts/run_hymotion_eval.py`（CPU fast + Colab L4/A100 真权重闭环）、`justfile` 快捷门禁、Skills/Docs 同步与 Tier Q1 单仓隔离裁决 | `just hymotion-test` + `just hymotion-bench-fast` + Colab L4 SOP | ✅ 已合并 (`#463`) |
 
 ---
 
@@ -115,10 +115,10 @@ flowchart LR
   PYTHONPATH=python python tools/import_dag_guard.py --check && PYTHONPATH=python python tools/wire_guard.py --check
   PYTHONPATH=python pytest tests/test_hymotion_license_firewall.py tests/test_commercial_firewall_e2e.py tests/test_studio_models_and_weights.py tests/test_postprocess_recon_opt.py tests/test_rfc0116_video_to_asset.py -q
   ```
-- **Done Definition**:
-  - [ ] `commercial_only=False` 下向 8 处训练/RL/打包入口注入 `hy_motion_*` 全部抛出 `ContractValidationError (ExitCode 10)`；
-  - [ ] EU-27 国家码（如 `DE`/`FR`）、`UK`/`GB`/`KR`、空地域及 `> 1M MAU` 全部 Fail-Closed；
-  - [ ] 既有 4 套商业防火墙与锁步单测 100% 绿灯。
+- **Done Definition (`PR-HM01` · `#451`)**:
+  - [x] `commercial_only=False` 下向 8 处训练/RL/打包入口注入 `hy_motion_*` 全部抛出 `ContractValidationError (ExitCode 10)`；
+  - [x] EU-27 国家码（如 `DE`/`FR`）、`UK`/`GB`/`KR`、空地域及 `> 1M MAU` 全部 Fail-Closed；
+  - [x] 既有 4 套商业防火墙与锁步单测 100% 绿灯。
 
 ---
 
@@ -145,10 +145,10 @@ flowchart LR
   PYTHONPATH=python python tools/import_dag_guard.py --check
   PYTHONPATH=python pytest tests/test_hymotion_o6dp_codec.py tests/test_kinematics*.py -q
   ```
-- **Done Definition**:
-  - [ ] `encode -> decode` 往返误差 `<= 1e-5` 且零 `torch`/`scipy` 导入；
-  - [ ] 合成与带滑步扰动的 `o6dp` 序列经 `apply_zero_slip_ik_with_rotations` 后全部满足 `G-HM02` 阈值；
-  - [ ] `frames < 20` / `> 360` / `NaN` 与缺 `Mean/Std` 精确返回 `ExitCode 10` / `20`。
+- **Done Definition (`PR-HM02` · `#453`)**:
+  - [x] `encode -> decode` 往返误差 `<= 1e-5` 且零 `torch`/`scipy` 导入；
+  - [x] 合成与带滑步扰动的 `o6dp` 序列经 `apply_zero_slip_ik_with_rotations` 后全部满足 `G-HM02` 阈值；
+  - [x] `frames < 20` / `> 360` / `NaN` 与缺 `Mean/Std` 精确返回 `ExitCode 10` / `20`。
 
 ---
 
@@ -177,10 +177,10 @@ flowchart LR
   PYTHONPATH=python python tools/wire_guard.py --check
   PYTHONPATH=python pytest tests/test_hymotion_serving.py tests/test_commercial_firewall_e2e.py tests/test_dervgen_serving.py tests/test_m88_03_serving_adapters_deproxy.py -q
   ```
-- **Done Definition**:
-  - [ ] `ServingEngine(commercial_only=True)` 全部服务（含新增 2 项）通过 `test_commercial_firewall_e2e.py`；
-  - [ ] `VRAMBudgetManager.for_profile("colab-l4")` (`22.5 GB`) 成功装载 `hy_motion_1_0_lite`（`allow_offload=True`）；
-  - [ ] 无权重/无 GPU 严格 HTTP `503`，EU-27/UK/KR/MAU 严格 HTTP `403`。
+- **Done Definition (`PR-HM03` · `#455`)**:
+  - [x] `ServingEngine(commercial_only=True)` 全部服务（含新增 2 项）通过 `test_commercial_firewall_e2e.py`；
+  - [x] `VRAMBudgetManager.for_profile("colab-l4")` (`22.5 GB`) 成功装载 `hy_motion_1_0_lite`（`allow_offload=True`）；
+  - [x] 无权重/无 GPU 严格 HTTP `503`，EU-27/UK/KR/MAU 严格 HTTP `403`。
 
 ---
 
@@ -205,10 +205,10 @@ flowchart LR
   PYTHONPATH=python python tools/import_dag_guard.py --check && PYTHONPATH=python python tools/wire_guard.py --check
   PYTHONPATH=python pytest tests/test_hymotion_cli_and_stage.py tests/test_profiles_doc_sync.py -q
   ```
-- **Done Definition**:
-  - [ ] `synapse recon text-to-motion --json` 严格返回纯 JSON 与确定性退出码 `0/10/20/30/40`；
-  - [ ] `JobBundleWorker` 成功发现并执行 `text_to_motion` Stage；
-  - [ ] `fetch_hymotion_assets.py --verify` 在空 CAS 下零网络返回 `ExitCode 20`。
+- **Done Definition (`PR-HM04` · `#458`)**:
+  - [x] `synapse recon text-to-motion --json` 严格返回纯 JSON 与确定性退出码 `0/10/20/30/40`；
+  - [x] `JobBundleWorker` 成功发现并执行 `text_to_motion` Stage；
+  - [x] `fetch_hymotion_assets.py --verify` 在空 CAS 下零网络返回 `ExitCode 20`。
 
 ---
 
@@ -236,10 +236,10 @@ flowchart LR
   PYTHONPATH=python python tools/import_dag_guard.py --check
   PYTHONPATH=python pytest tests/test_hymotion_composable_fusion.py tests/test_gnm_oral_ocular_glb.py tests/test_retargeting*.py -q
   ```
-- **Done Definition**:
-  - [ ] 生成 `.glb` 同时携带 65 骨动画、7-Primitive GNM Head 与 52 维 `ARKit` `weights` 动画轨道；
-  - [ ] 颈首合成旋转严格满足单权 `slerp`，且下半身关节坐标与未融合前差异 `<= 1e-6 m`；
-  - [ ] 全链路零 `fbxsdkpy`、零 `SMPL-NC` `.pkl`、零 `dump_wooden` 入仓。
+- **Done Definition (`PR-HM05` · `#460`)**:
+  - [x] 生成 `.glb` 同时携带 65 骨动画、7-Primitive GNM Head 与 52 维 `ARKit` `weights` 动画轨道；
+  - [x] 颈首合成旋转严格满足单权 `slerp`，且下半身关节坐标与未融合前差异 `<= 1e-6 m`；
+  - [x] 全链路零 `fbxsdkpy`、零 `SMPL-NC` `.pkl`、零 `dump_wooden` 入仓。
 
 ---
 
@@ -268,10 +268,10 @@ flowchart LR
   PYTHONPATH=python python tools/import_dag_guard.py --check
   PYTHONPATH=python pytest tests/test_hymotion_ssae_and_bench.py tests/test_motion_bench*.py tests/test_commercial_firewall_e2e.py -q
   ```
-- **Done Definition**:
-  - [ ] `import_dag_guard.py --check` 0 告警（Tier-1 `motion_ssae.py` 零越层导入）；
-  - [ ] 零 GCS 依赖，缺失 VLM 凭证精准退码 `30`，未实测报告严格渲染 `N/A`；
-  - [ ] `MotionBench` 商用筛选零泄漏社区样本。
+- **Done Definition (`PR-HM06` · `#462`)**:
+  - [x] `import_dag_guard.py --check` 0 告警（Tier-1 `motion_ssae.py` 零越层导入）；
+  - [x] 零 GCS 依赖，缺失 VLM 凭证精准退码 `30`，未实测报告严格渲染 `N/A`；
+  - [x] `MotionBench` 商用筛选零泄漏社区样本。
 
 ---
 
