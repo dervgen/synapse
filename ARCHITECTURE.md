@@ -1,7 +1,7 @@
 ---
 type: Architecture
 title: "Synapse 整体目标审查、系统架构与跨文档对齐总纲 (Architecture & System Design SSOT)"
-description: "synapse (Layer 2.5) 系统分层架构、五条负向边界、模块目录树、统一 CLI 语法、31 项 JobBundle Stage、三级质量门禁与 ACEScg 色彩主链的唯一权威事实源（SSOT）。"
+description: "synapse (Layer 2.5) 系统分层架构、五条负向边界、模块目录树、统一 CLI 语法、32 项 JobBundle Stage、40 项 Serving 适配器、三级质量门禁与 ACEScg 色彩主链的唯一权威事实源（SSOT）。"
 tags: [synapse, architecture, ssot]
 status: active
 last_revised: 2026-12-09
@@ -57,7 +57,7 @@ flowchart TD
     end
 
     subgraph L0_Base ["Layer 0: 跨语言契约 SSOT 与原生几何核"]
-        AE["@aether//fgpp (已落地) & @aether//style (规划中)<br/>FGPP 15 通道 EXR 线格式 SSOT & StyleProfile Schema 镜像"]
+        AE["@aether//fgpp (已落地) & @aether//style (已落地 v2.1.0)<br/>FGPP 15 通道 EXR 线格式 SSOT & StyleProfile Schema SSOT"]
         GEO["@aether//geo & @aether//math<br/>原生拓扑流形核与向量数学底座"]
     end
 
@@ -247,12 +247,13 @@ synapse/
 │   │   ├── bench_runner.py              # BenchPipelineRunner (本地/CI 场景串联与 Bundle 导出)
 │   │   ├── bundle_worker.py             # JobBundleWorker (消费 RFC 0039 bundle_manifest.json)
 │   │   ├── video_to_asset.py            # RFC 0116 video-to-asset 编排引擎 (下沉至 pipeline 破除 cli↔pipeline 环路)
-│   │   └── stages/                      # 解耦的 Stage 适配器 (core, inspect, recon, refine, rl, rsi, training, workflow — 共 31 个注册阶段)
+│   │   └── stages/                      # 解耦的 Stage 适配器 (core, inspect, recon, refine, rl, rsi, training, workflow — 共 32 个注册阶段)
 │   ├── viewer/                          # [Tier 4] 纯静态自包含 HTML 报告导出器 (零常驻服务)
 │   └── cli/                             # [Tier 4] 统一 CLI 路由层
 │       ├── _app.py                      # `synapse` 与 `synapse-bench` 双入口分发与参数树构建
 │       └── ...                          # 领域子命令处理器 (_fgpp, _bench, _worker, _lora, _rl, _inspect, _rsi, _recon, _refine, _video_to_asset, _couture, _generate; `morph` 见 `morph/cli.py`)
-├── tests/                               # 单元、跨语言黄金契约与端到端 Mock 回归套件 (232+ 个测试文件 / 2,422+ 项测试)
+├── python/dervgen_serving/              # RFC 0093/0099/0116 无状态单卡 GPU 推理侧车 (40 个注册适配器，单向依赖 synapse)
+├── tests/                               # 单元、跨语言黄金契约与端到端回归套件 (270+ 个测试文件 / 2,800+ 项测试)
 └── scripts/
     ├── prepare_datasets.py               # FGPP 黄金数据集准备与 --verify 校验
     ├── run_cpu_verification.py            # E1–E7 全覆盖无卡 CPU + 原生 @aether//geo 验收脚本
@@ -283,7 +284,7 @@ synapse/
 
 ### 3.3 `JobBundleWorker` 统一无状态容器阶段契约（RFC 0039）
 
-`render-farm`（Go）通过 `synapse worker run --bundle <dir> --json` 统一调度全部 **31 个已注册**单次容器计算阶段（`python/synapse/pipeline/stages/`）：
+`render-farm`（Go）通过 `synapse worker run --bundle <dir> --json` 统一调度全部 **32 个已注册**单次容器计算阶段（`python/synapse/pipeline/stages/`）：
 
 | `stage` 枚举值 | 核心输入载荷 (`inputs`) | 核心输出产物 (`outputs`) | 落地模块 |
 | :--- | :--- | :--- | :---: |
@@ -317,6 +318,7 @@ synapse/
 | `couture_synth` | `category`, `reference` / `prompt`, `serving_url` / `dry_run_contract` | `couture_synth/` (高定部件网格、微表面质检与报告) | `synapse.couture` |
 | `morph_run` | `spec` / `slice0` / `benchmark_suite`, `live` / `simulate` | `morph_run/` (OmniMorph 形态迁移报告与指标) | `synapse.morph` |
 | `video_to_asset` | `action` (`plan`\|`probe`\|`run`), `input`, `models[]`, `commercial_only` | `video_to_asset/` (RFC 0116 商业合规路由与 Live 执行产物) | `synapse.pipeline` |
+| `text_to_motion` | `prompt`, `duration_sec`, `serving_url` / `model_id` | `text_to_motion/` (SYN-RFC-0075 HY-Motion `o6dp` 201D 骨骼动作轨迹) | `synapse.recon` |
 
 ### 3.4 三级质量门禁统一阈值矩阵（Reconciled Quality Gate Profiles）
 

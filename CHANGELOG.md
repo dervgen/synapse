@@ -16,6 +16,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### v8.0 Hardening (`PLAN-M92-M96` Milestone `M92` · `synapse#493–#499`)
+- **Audit & `v8.0` Plan (`#493`)**: Published full-repo holistic review (`docs/AUDIT-SYNAPSE-V8-DESIGN-AND-GAP-REVIEW-2026-12.md`) and 30-PR executable closure plan (`docs/PLAN-M92-M96-SYNAPSE-V8-HARDENING-AND-CLOSURE.md`).
+- **Security Hardening (`PR-M92-01` · `#494`)**: Eliminated `/api/v1/morph/run` RCE, removed `synapse morph --serve`, locked server-authoritative `allow_mock`/`strict_real_3d` with Bearer auth & CORS allowlist in `dervgen_serving`, bounded zlib decompression, stripped auth headers on cross-origin redirects, and replaced all raw `urllib.request.urlopen` calls with `safe_urlopen`.
+- **SPDX SSOT & Anti-Distillation Firewall (`PR-M92-02` · `#495`)**: Consolidated 7 diverging SPDX allowlists into `synapse.models.spdx`, centralized all model profiles in `models/profiles.py`, enforced `enforce_commercial_firewall=True` across all 13 non-commercial serving adapters, and closed shard metadata propagation in training/RL.
+- **Anti-Cheat Purge (`PR-M92-03` · `#496`)**: Purged tautological/fabricated metrics across `face_tex`, `morph`, `recon/delight`, `recon/multiview`, `couture/bench` (upgrading all 7 fixture `.glb` files with real orthonormal `TANGENT`), `physics/skeleton_recovery`, and `recon/domains`.
+- **Metrics Honesty & Baseline Provenance Tiers (`PR-M92-04` · `#497`)**: Fixed `uv_stretch` `[1.0, inf)` normalization and non-double-pooling in `bench/compare.py`; blocked `dino_is_proxy`/`lpips_vgg_is_proxy` in `evaluate_metrics_gate`; added DINOv2 & R3D-18 caching + CUDA + `<16f` FVD proxy guard; sanitized all baseline JSONs to strict RFC-8259 with explicit `provenance_tier` (`Tier-S`/`Tier-C`/`Tier-G`).
+- **Worker Stages, Connectors, CLI & Schemas (`PR-M92-05` · `#498`)**: Fixed `inspect_refine` mesh-vs-JSON output separation, `video_to_asset` Stage 1 skip + injectable `DonorVaultConnector`/`RenderFarmConnector`, `fgpp_validate` full EXR/matrix checks, fail-closed `neural_video_generate`/`kinematic_distill`, unified CLI exit codes (`morph`, `couture-synth`, `face-texture`, `lora`), and synced `fgpp.v1.0` & `job_bundle.v1.0` JSON schemas.
+- **Guard Hardening & Doc Governance (`PR-M92-06`)**: Hardened `wire_guard.py` (9/9 schemas, real `save_metadata()` probe, strict identifier-boundary C++ `@aether//style` parser, `SYN-RFC-0073..0076`), `import_dag_guard.py` (`dervgen_serving` + UTF-8 fail-closed), and `sync_ruff_ssot.py`; archived 4 completed plans and reconciled doc contradictions.
+
+### M88–M91, GNM-v3, HY-Motion 1.0 & EvalExpand-v1 (`synapse#412–#492`)
+- **Pipeline & Serving Closure (`PLAN-M88` · `#417–#434`)**: Decoupled `video_to_asset` into `synapse.pipeline`, wired real `fgpp_dir`/`sam2_mask`/`caelum_aov`/`style_profile` stages, and added live serving parity tests.
+- **Datasets, Compliance & Licenses (`PLAN-M89` · `#420, #436–#440`)**: Remediated SPDX mislabels, created `decontam_simhash.lock.json`, fixed Track B `97f` Beauty GT & `AssetRegistry` URLs, and added Tier-Git `<=15 MiB` fixtures.
+- **Google GNM-v3 Head (`PLAN-GNM-HEAD-INTEGRATION` · `#419–#441`, promoted to `RFC 0127`)**: Pure NumPy LBS runtime, UV split/V-axis fix, grouped BA, `face_gnm_fit` serving, `FaceTexBench-v2` unbiased ablation, and UDIM `1002–1007` GLB export.
+- **Tencent HY-Motion 1.0 (`SYN-RFC-0075` · `#451–#468`)**: `o6dp` 201D codec, 2-stage serving offload with EU-27/MAU/anti-distillation firewall (`NEG-HM01`), `text_to_motion` stage, GNM fusion, and clean-room SSAE evaluation.
+- **EvalExpand-v1 (`SYN-RFC-0076` · `#471–#489`)**: 14/14 4-track coverage probes, 10 Tier-1 domain metrics, `DecontamLock` + `defect_synth`, NB3 web asset ingest + ToS guard, `Couture S1→S6`, `GenTex-Bench`, `Dynamic4D-Bench`, and `RSI-Flywheel-Eval`.
+
 ### Post-v7.2.0 Remediation & Fail-Closed Closure (`synapse#409, #410`)
 - **Live `video-to-asset` CLI, `wan4`/`vdm` Serving & Fail-Closed DINOv2 (`PR #409` / `PLAN-0196 PR-196-10`)**: Wired live Foundary/Asset-Vault/ForgeKit-Gateway/Render-Farm HTTP orchestration into `synapse video-to-asset <plan|probe|run>`, added `wan4_open` and `vdm_upscaler_8k` serving adapters in `dervgen_serving.studio_adapters`, and enforced fail-closed `dinov2_torch` probing in `DonorProbeRouter`.
 - **Fail-Closed `couture-synth`, WAV RMS Visemes & Serving Adapters (`PR #410`)**: Enforced `ExitCode.BACKEND_UNAVAILABLE (30)` in `run_couture_synth` unless `--serving-url` / `DERVGEN_SERVING_URL` / `SYNAPSE_COUTURE_WEIGHTS_DIR` or explicit `--dry-run-contract` is provided; added `trellis2_4b` & `hunyuan3d_part` serving adapters and WAV RMS energy-to-viseme extraction in `synapse.recon.viseme_performance`.
@@ -32,8 +48,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### RFC 0116 & SYN-RFC-0073 Release (`synapse#400, #402`)
 - **Video-to-Asset Orchestration & Profiles (`PR #400`)**: Added `synapse.orchestration.ProviderRouter`, `synapse.recon.DonorProbeRouter` (768-dim donor retrieval routing), `synapse video-to-asset` CLI entrypoint, and 4 additional Studio model profiles (`wan4_open`, `diffusion_renderer`, `gvhmr_motion`, `vdm_upscaler_8k`) with matching `dervgen-serving` (`0.2.1`) postprocess routing bypasses.
 - **Couture Hero Synthesis & WGP 2.1 Audio Visemes (`PR #402`)**: Added `synapse.couture` (`couture-synth` CLI) and `synapse.recon.viseme_performance` (`AudioSampleClock` 15-viseme track).
-
-## [Unreleased]
 
 ### Post-v7.0.0 Tech Debt Closure (`M71–M73` · `PR-TD201 ~ PR-TD206` · `synapse#295–#299, #301`)
 - **RL & Physics Fidelity (`PR #295`)**: Added `_build_default_latent_candidate`, explicit `update_scheduler`/`observe_hacking` flags, and surfaced `skipped_steps` in `FlowGRPOTrainer`; upgraded `MuJoCoPhysicsEvaluator` to generate full 16-body articulated humanoids (`_build_articulated_mjcf`) with Y-up ground collision groups and DoF/CoM drift scoring.

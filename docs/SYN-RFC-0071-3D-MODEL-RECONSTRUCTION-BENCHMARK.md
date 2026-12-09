@@ -1,5 +1,6 @@
 ---
 type: RFC
+rfc_status: Implemented
 rfc_id: "SYN-RFC-0071"
 title: "SYN-RFC-0071: 面向白模多视角与视频的 3D 模型重建评测基准与全链路消融框架 (ReconBench-v1)"
 description: "参照 MotionBench-v1 骨骼动画重建评测范式，构建涵盖 6 级复杂度高质量 3D GT 模型集（简单几何至人体全身/服饰）、双渲染器确定性白模多视角与环绕视频渲染、可插拔经典/神经前处理与后处理消融管线、Sim(3) 规范配准下 GT 对比与独立 3D 质量双维评测，以及四档自动化回归门禁与 Colab GPU 调度体系的完整规范。"

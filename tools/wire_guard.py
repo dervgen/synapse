@@ -263,7 +263,10 @@ def _check_style_profile(
             header_text = aether_style_path.read_text(encoding="utf-8")
             hdr_match = re.search(r"struct\s+StyleDescriptor\s*\{", header_text)
             if hdr_match is None:
-                scan_text = header_text
+                errors.append(
+                    f"StyleProfile v2.0.0: struct StyleDescriptor not found in {aether_style_path}"
+                )
+                scan_text = ""
             else:
                 depth = 1
                 pos = hdr_match.end()
@@ -282,21 +285,64 @@ def _check_style_profile(
                     scan_text = ""
                 else:
                     scan_text = header_text[hdr_match.end() : pos - 1]
-            scan_lower = scan_text.lower()
-            for field_name in sorted(expected_fields):
-                snake_pat = re.compile(rf"\b{re.escape(field_name)}\b")
-                camel = re.sub(r"_([a-z0-9])", lambda m: m.group(1).upper(), field_name)
-                camel_pat = re.compile(rf"\b{re.escape(camel)}\b")
-                compact = field_name.replace("_", "")
-                if not (
-                    snake_pat.search(scan_text)
-                    or camel_pat.search(scan_text)
-                    or compact in scan_lower
-                ):
-                    errors.append(
-                        f"StyleProfile v2.0.0: field '{field_name}' "
-                        f"not found in aether StyleDescriptor struct ({aether_style_path})"
+
+            if scan_text:
+                # Strip C++ comments so comment prose cannot mask missing struct members
+                stripped = re.sub(r"/\*.*?\*/", "", scan_text, flags=re.DOTALL)
+                stripped = re.sub(r"//[^\n]*", "", stripped)
+                # Extract member declarations: <type> <name>[{default}|=default];
+                member_re = re.compile(
+                    r"(?:^|[;\n])\s*(?!friend\b|static\b|using\b|typedef\b)"
+                    r"[A-Za-z_][\w:<>,\s\*&]+?\b([A-Za-z_]\w*)\s*"
+                    r"(?:\{([^}]*)\}|=\s*([^;]*))?\s*;",
+                    re.MULTILINE,
+                )
+                cpp_members: dict[str, str | None] = {}
+                for m in member_re.finditer(stripped):
+                    m_name = m.group(1)
+                    m_def = m.group(2) if m.group(2) is not None else m.group(3)
+                    cpp_members[m_name] = m_def.strip() if m_def is not None else None
+
+                py_inst = StyleDescriptor()
+                for field_name in sorted(expected_fields):
+                    camel = re.sub(r"_([a-z0-9])", lambda m: m.group(1).upper(), field_name)
+                    matched_key = (
+                        field_name
+                        if field_name in cpp_members
+                        else (camel if camel in cpp_members else None)
                     )
+                    if matched_key is None:
+                        errors.append(
+                            f"StyleProfile v2.0.0: field '{field_name}' "
+                            f"not found as member in aether StyleDescriptor struct ({aether_style_path})"
+                        )
+                        continue
+                    cpp_default = cpp_members[matched_key]
+                    py_default = getattr(py_inst, field_name, None)
+                    if (
+                        cpp_default
+                        and isinstance(py_default, (int, float))
+                        and not isinstance(py_default, bool)
+                    ):
+                        num_m = re.fullmatch(r"([+-]?\d+(?:\.\d+)?)f?", cpp_default)
+                        if num_m:
+                            cpp_val = float(num_m.group(1))
+                            if abs(cpp_val - float(py_default)) > 1e-4:
+                                errors.append(
+                                    f"StyleProfile default drift for '{field_name}': "
+                                    f"C++={cpp_val} vs Python={py_default}"
+                                )
+
+                # Validate kCurrentSchemaVersion when declared in C++ header
+                ver_m = re.search(r'kCurrentSchemaVersion\s*=\s*"([^"]+)"', header_text)
+                if ver_m is not None:
+                    cpp_ver = ver_m.group(1)
+                    py_ver = str(getattr(py_inst, "schema_version", ""))
+                    if cpp_ver.split(".")[0] != py_ver.split(".")[0]:
+                        errors.append(
+                            f"StyleProfile schema major version mismatch: "
+                            f"C++ kCurrentSchemaVersion={cpp_ver!r} vs Python={py_ver!r}"
+                        )
         except OSError as exc:
             if require_style:
                 errors.append(f"StyleProfile v2.0.0: failed reading {aether_style_path}: {exc}")
@@ -349,6 +395,10 @@ _SCHEMA_FILES: dict[str, dict[str, str]] = {
     "style_profile.v2.0.0.schema.json": {
         "expected_version_field": "working_colorspace",
         "expected_version_value": "ACEScg",
+    },
+    "asset_recon_spec.v1.schema.json": {
+        "expected_version_field": "schema",
+        "expected_version_value": "dervgen.asset_recon_spec.v1",
     },
 }
 
@@ -403,6 +453,7 @@ _SCHEMA_PYTHON_ALIGNMENT: dict[str, tuple[str, str, list[str]]] = {
 # FGPP metadata schema fields emitted by FGPPSequence.save_metadata()
 _FGPP_METADATA_TOP_LEVEL_KEYS: frozenset[str] = frozenset(
     {
+        "schema",
         "schema_version",
         "scene_id",
         "fps",
@@ -412,12 +463,15 @@ _FGPP_METADATA_TOP_LEVEL_KEYS: frozenset[str] = frozenset(
         "z_near_meters",
         "z_far_meters",
         "anchor_interval_frames",
+        "coordinate_system",
+        "matrix_layout",
+        "channels",
         "frames",
     }
 )
 
 
-def _check_json_schemas() -> list[str]:
+def _check_json_schemas(*, strict_unregistered: bool = False) -> list[str]:
     """Validate JSON schema files exist, are valid JSON, and align with Python models."""
     errors: list[str] = []
 
@@ -546,20 +600,56 @@ def _check_json_schemas() -> list[str]:
             except (ImportError, AttributeError) as e:
                 errors.append(f"Schema '{filename}': cannot import {mod_path}.{cls_name}: {e}")
 
-        # Validate fgpp.v1.0.schema.json properties match FGPPSequence.save_metadata() keys
+        # Validate fgpp.v1.0.schema.json against a REAL FGPPSequence.save_metadata() output
         if filename == "fgpp.v1.0.schema.json":
             fgpp_schema_props = set(props.keys())
-            fgpp_missing_in_schema = set(_FGPP_METADATA_TOP_LEVEL_KEYS) - fgpp_schema_props
-            fgpp_missing_in_py = fgpp_schema_props - set(_FGPP_METADATA_TOP_LEVEL_KEYS)
-            if fgpp_missing_in_schema:
-                errors.append(
-                    f"Schema '{filename}': FGPPSequence.save_metadata() keys missing from schema: "
-                    f"{sorted(fgpp_missing_in_schema)}"
+            try:
+                import tempfile
+
+                import numpy as np
+                from synapse.fgpp.frame import CameraParams, FGPPFrame, FGPPSequence
+
+                cam = CameraParams(width=16, height=16, fx=16.0, fy=16.0, cx=8.0, cy=8.0)
+                sample_seq = FGPPSequence(
+                    scene_id="wire_guard_probe",
+                    fps=24.0,
+                    frames=[
+                        FGPPFrame(
+                            frame_index=0,
+                            camera=cam,
+                            depth=np.ones((16, 16), dtype=np.float32),
+                        )
+                    ],
                 )
-            if fgpp_missing_in_py:
+                with tempfile.TemporaryDirectory() as td:
+                    meta_file = sample_seq.save_metadata(td)
+                    sample_meta = json.loads(meta_file.read_text(encoding="utf-8"))
+                emitted_keys = set(sample_meta.keys())
+                fgpp_missing_in_schema = emitted_keys - fgpp_schema_props
+                fgpp_missing_in_py = fgpp_schema_props - emitted_keys
+                if fgpp_missing_in_schema:
+                    errors.append(
+                        f"Schema '{filename}': FGPPSequence.save_metadata() keys missing from schema: "
+                        f"{sorted(fgpp_missing_in_schema)}"
+                    )
+                if fgpp_missing_in_py:
+                    errors.append(
+                        f"Schema '{filename}': schema properties missing from FGPPSequence.save_metadata(): "
+                        f"{sorted(fgpp_missing_in_py)}"
+                    )
+                try:
+                    import jsonschema  # type: ignore[import-untyped]
+
+                    jsonschema.validate(instance=sample_meta, schema=schema)
+                except ImportError:
+                    pass
+                except Exception as exc:
+                    errors.append(
+                        f"Schema '{filename}': FGPPSequence.save_metadata() sample failed jsonschema validation: {exc}"
+                    )
+            except Exception as exc:
                 errors.append(
-                    f"Schema '{filename}': schema properties missing from FGPPSequence.save_metadata(): "
-                    f"{sorted(fgpp_missing_in_py)}"
+                    f"Schema '{filename}': real FGPPSequence.save_metadata() probe failed: {exc}"
                 )
 
         # Deep constraint validation
@@ -612,6 +702,10 @@ def _check_json_schemas() -> list[str]:
         registered = set(_SCHEMA_FILES.keys())
         unregistered = all_schema_files - registered
         for uf in sorted(unregistered):
+            if strict_unregistered:
+                errors.append(
+                    f"Unregistered schema '{uf}' in schemas/ is not covered by _SCHEMA_FILES"
+                )
             # Validate basic JSON Schema structure for unregistered files
             uf_path = _SCHEMA_DIR / uf
             try:
@@ -1131,7 +1225,7 @@ def main(argv: list[str] | None = None) -> int:
     # --- Section 4: JSON Schema alignment ---
     print()
     print("=== JSON Schema alignment check ===")
-    schema_errors = _check_json_schemas()
+    schema_errors = _check_json_schemas(strict_unregistered=bool(args.check))
     all_errors.extend(schema_errors)
     if schema_errors:
         for e in schema_errors:
@@ -1242,13 +1336,59 @@ def main(argv: list[str] | None = None) -> int:
     else:
         print("  OK: FaceTexRecon-v1 profiles, MaterialIR v2 slots, and serving routes verified")
 
+    # --- Section 10: SYN-RFC-0073..0076 contract parity ---
     print()
+    print("=== SYN-RFC-0073..0076 (Couture / HairGroom / HY-Motion / Eval) contract check ===")
+    rfc73_76_errors = _check_syn_rfc_0073_0076_contracts()
+    all_errors.extend(rfc73_76_errors)
+    if rfc73_76_errors:
+        for e in rfc73_76_errors:
+            print(f"  FAIL: {e}")
+    else:
+        print("  OK: SYN-RFC-0073..0076 exports, stages, domain packs, and thresholds verified")
+
+    print()
+    mode_tag = " [CI --check]" if args.check else ""
     if all_errors:
-        print(f"RESULT: {len(all_errors)} error(s) found")
+        print(f"RESULT: {len(all_errors)} error(s) found{mode_tag}")
         return 1
     else:
-        print("RESULT: All checks passed")
+        print(f"RESULT: All checks passed{mode_tag}")
         return 0
+
+
+def _check_syn_rfc_0073_0076_contracts() -> list[str]:
+    """Validate SYN-RFC-0073 (Couture), 0074 (HairGroom), 0075 (HY-Motion), 0076 (Eval)."""
+    errors: list[str] = []
+    try:
+        from synapse.couture.synth import CoutureSynthConfig, run_couture_synth
+        from synapse.metrics.profiles import (
+            COUTURE_OPTICS_THRESHOLDS,
+            DYNAMIC_4D_THRESHOLDS,
+            FACE_GEN_4K_THRESHOLDS,
+        )
+        from synapse.pipeline.bundle_worker import get_registered_stages
+        from synapse.recon.domains import list_domain_packs
+        from synapse.recon.hymotion_client import TextToMotionConfig, generate_text_to_motion
+
+        _ = (CoutureSynthConfig, run_couture_synth, TextToMotionConfig, generate_text_to_motion)
+    except Exception as exc:
+        return [f"SYN-RFC-0073..0076 import failure: {exc}"]
+
+    stages = set(get_registered_stages())
+    for stg in ("couture_synth", "text_to_motion", "morph_run", "video_to_asset"):
+        if stg not in stages:
+            errors.append(f"SYN-RFC-0073..0075: required worker stage {stg!r} is not registered")
+
+    domain_ids = {p["domain_id"] for p in list_domain_packs()}
+    for dom in ("hair_groom", "apparel", "footwear", "jewelry"):
+        if dom not in domain_ids:
+            errors.append(f"SYN-RFC-0073/0074: DomainPack {dom!r} missing from registry")
+
+    if not FACE_GEN_4K_THRESHOLDS or not COUTURE_OPTICS_THRESHOLDS or not DYNAMIC_4D_THRESHOLDS:
+        errors.append("SYN-RFC-0076: domain threshold tables must be non-empty")
+
+    return errors
 
 
 def _check_face_tex_contracts() -> list[str]:

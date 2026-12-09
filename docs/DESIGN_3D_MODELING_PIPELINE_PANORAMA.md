@@ -297,7 +297,7 @@ flowchart LR
 |---|---|---|
 | **静态多品类与高定重建** | `ReconBench-v1` 24 资产 + 两代 8 模型校准；5 大 `DomainPack`、`Couture-Bench` (`G-CHS-01..06`) 与 `couture-synth` Fail-Closed 基线 | ① `CoutureHeroSynth-v1` S1–S6 全量多阶段端到端 GPU 编排与批量流水线；② `HairGroomPack` 挂载真实神经发丝权重（`HairStep`/`NeuralHaircut`）的实卡校准 |
 | **写实人脸 PBR 与头模** | `FaceTexturePipeline` 5 阶段、`UVTransferLUT`、10+1 OpenPBR、`Google GNM-v3`（7-UDIM/口腔眼眸/LBS/BA/CUDA 精修实测）与 `FaceTexBench-v2` 双轨评测 | 尚未工程化接入 **Nano Banana / FLUX 等 4K 图像生成模型** 执行盲区 UV Inpaint 与**高频 `micro_normal` / `displacement` 残差增强**（含防身份漂移与色度锁测试基准） |
-| **动态 4D 与文本动作** | `ReconPipeline`、`Mitsuba 3 / AnalyticUV`、防滑 IK、`Y-up ZMP + MuJoCo`、`HY-Motion 1.0` `o6dp` 201D 编解码与两阶段卸载侧车、`OmniMorph` 46 用例基准 | ① 完成 `PLAN-HY-MOTION` `PR-HM04..07`（客户端/CLI/ComposableHuman+GNM 单权颈首 GLB 融合/Clean-Room SSAE 与实卡）；② 原生时空连续 **4D 联合动态表达**（Deformable 4D-GS + 布料/软组织耦合）尚待演进 |
+| **动态 4D 与文本动作** | `ReconPipeline`、`Mitsuba 3 / AnalyticUV`、防滑 IK、`Y-up ZMP + MuJoCo`、`HY-Motion 1.0` `o6dp` 201D 编解码/客户端/CLI/两阶段卸载侧车/GNM 融合与 SSAE（7/7 PR 已合入）、`OmniMorph` 46 用例基准 | 原生时空连续 **4D 联合动态表达**（Deformable 4D-GS + 布料/软组织耦合）与多卡实卡 `Tier-G` 封板（详见 `PLAN-M92-M96`）尚待演进 |
 | **实卡基线与跨仓演进** | `M88–M91` 23/24 CPU 全真闭环、Serving 数值 Parity 脚手架与防火墙终审合入 | ① 补齐 Colab GPU 实卡窗口跑完 `M90-06` 真实榜单与 `M91-02/03` E1–E7/CUDA VRAM LRU 实测封板；② 规模化导入 L2 生产 `CommandIR` 回流样本至 `rsi/domain_flywheel.py`；③ `@aether//style` 上游 C++20 SSOT 正式落地 |
 
 ### 7.2 未来演进路线图（Future Improvements）

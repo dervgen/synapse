@@ -1,5 +1,6 @@
 ---
 type: RFC
+rfc_status: Implemented
 title: "SYN-RFC-0063: Synapse 质量保障、测试验证机制与行业横向评测基准规范"
 description: "确立 Synapse 四级测试金字塔、防静默失败三问门禁、@aether//geo 双轨几何校验、ACEScg 软肩守恒及四赛道行业横向评测协议。"
 tags: [synapse, testing, rfc, benchmark]

@@ -1,19 +1,18 @@
 #!/usr/bin/env python3
 """Import DAG guard — AST-based 5-Tier dependency and circular-dep scanner.
 
-Scans all ``python/synapse/**/*.py`` files, builds a directed graph of
-``synapse.<pkg>`` → ``synapse.<pkg>`` imports (both top-level and lazy
-local imports inside functions/methods), runs Tarjan's SCC algorithm,
-and asserts:
+Scans all ``python/synapse/**/*.py`` and ``python/dervgen_serving/**/*.py``
+files, builds a directed graph of ``synapse.<pkg>`` → ``synapse.<pkg>`` imports
+(across ALL scopes — both module-level and local/lazy imports inside functions
+and methods), runs Tarjan's SCC algorithm, and asserts:
 
   1. All SCCs are singletons (0 circular dependency cycles).
   2. No upward tier violation in the 5-tier architecture matrix
-     (``tier[src] >= tier[dst]`` must hold for every **module-level**
-     import edge).
-
-Lazy imports (inside function/method bodies) still contribute to
-cycle detection but are exempt from tier enforcement because they
-represent soft runtime coupling, not architectural dependencies.
+     (``tier[src] >= tier[dst]`` must hold for **every** import edge,
+     including local/lazy function-body imports).
+  3. Unidirectional package boundary: ``dervgen_serving`` may import
+     ``synapse`` (and internal ``dervgen_serving`` modules without cycles),
+     while ``synapse`` MUST NEVER import ``dervgen_serving``.
 
 Tier Map::
 
@@ -22,6 +21,7 @@ Tier Map::
     Tier 2: adapters, composite, recon, refine, inspect, physics, couture
     Tier 3: bench, rsi, training, rl, morph
     Tier 4: pipeline, cli, viewer
+    Downstream sidecar: python/dervgen_serving/ (depends unidirectionally on synapse)
 
 Usage::
 
@@ -444,7 +444,8 @@ def scan_import_dag(
         except SyntaxError as exc:
             all_errors.append(f"SyntaxError in {rel}: {exc}")
             continue
-        except UnicodeDecodeError:
+        except UnicodeDecodeError as exc:
+            all_errors.append(f"UnicodeDecodeError in {rel}: {exc} (UTF-8 required)")
             continue
 
         rel_posix = rel.as_posix()
@@ -459,6 +460,37 @@ def scan_import_dag(
         toplevel_edges.update(visitor.toplevel_edges)
         for err in visitor.errors:
             all_errors.append(f"{rel}: {err}")
+
+    # Also scan downstream python/dervgen_serving/ for syntax, UTF-8, and valid synapse imports
+    serving_dir = root / "python" / "dervgen_serving"
+    if serving_dir.is_dir():
+        for py_file in sorted(serving_dir.rglob("*.py")):
+            rel_s = py_file.relative_to(serving_dir)
+            try:
+                source = py_file.read_text(encoding="utf-8")
+                tree = ast.parse(source, filename=str(py_file))
+            except SyntaxError as exc:
+                all_errors.append(f"dervgen_serving/{rel_s}: SyntaxError: {exc}")
+                continue
+            except UnicodeDecodeError as exc:
+                all_errors.append(f"dervgen_serving/{rel_s}: UnicodeDecodeError: {exc}")
+                continue
+            for node in ast.walk(tree):
+                imported_mods: list[str] = []
+                if isinstance(node, ast.Import):
+                    imported_mods.extend(alias.name for alias in node.names)
+                elif isinstance(node, ast.ImportFrom) and node.module:
+                    imported_mods.append(node.module)
+                for mod_name in imported_mods:
+                    syn_pkg = _extract_synapse_pkg(mod_name)
+                    if (
+                        syn_pkg
+                        and not syn_pkg.startswith(_PRIVATE_PREFIX)
+                        and syn_pkg not in TIER_MAP
+                    ):
+                        all_errors.append(
+                            f"dervgen_serving/{rel_s}: imports unregistered synapse package {syn_pkg!r}"
+                        )
 
     return all_edges, toplevel_edges, dict(pkg_files), all_errors
 
@@ -654,7 +686,7 @@ def main() -> None:
     if tier_violations:
         print(
             f"FAIL: {len(tier_violations)} tier violation(s) "
-            f"(upward cross-tier module-level imports):"
+            f"(upward cross-tier imports across all scopes):"
         )
         for src, dst, s_tier, d_tier in tier_violations:
             print(f"  {src} (T{s_tier}) → {dst} (T{d_tier})")

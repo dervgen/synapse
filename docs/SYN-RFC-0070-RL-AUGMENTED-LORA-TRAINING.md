@@ -1,5 +1,6 @@
 ---
 type: RFC
+rfc_status: Implemented
 title: "SYN-RFC-0070: RL 增强 3D 模型 LoRA 训练与数据收集框架 (RL-Augmented 3D Model LoRA Training & Data Collection Framework)"
 description: "确立 Synapse Horizon 16 (M65–M70) 三轨强化学习（离线局部偏好 M-DPO/LocalDPO/DenseDPO、在线 Flow-GRPO 与四层复合奖励）及正交 LoRA 自演进数据闭环的顶层架构决策与跨模块契约。"
 tags: [synapse, rl, lora, rsi, training]

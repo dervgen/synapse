@@ -86,10 +86,10 @@ last_revised: "2026-12-09"
 | [IMPLEMENTATION_PLAN.md](IMPLEMENTATION_PLAN.md) | Implementation | active | synapse, plan, roadmap |
 | [INDUSTRY_TRACKING_AND_TRENDS.md](INDUSTRY_TRACKING_AND_TRENDS.md) | Guide | active | synapse, radar, industry |
 | [PLAN-EVAL-CAPABILITY-EXPANSION.md](PLAN-EVAL-CAPABILITY-EXPANSION.md) | Implementation | active | synapse, plan, evaluation, benchmark, dataset, metrics, nano_banana_3, defect_synth, gentex_bench, dynamic_4d, rsi_flywheel |
-| [PLAN-GNM-HEAD-INTEGRATION.md](PLAN-GNM-HEAD-INTEGRATION.md) | Implementation | active | synapse, plan, gnm, facial_texture, face_reconstruction, 3dmm, lbs, udim, viseme, serving, benchmark |
-| [PLAN-HY-MOTION-INTEGRATION.md](PLAN-HY-MOTION-INTEGRATION.md) | Implementation | active | synapse, plan, hy_motion, motion_generation, text_to_motion, kinematics, ssae, license, benchmark |
-| [PLAN-M88-PIPELINE-AND-SERVING-CLOSURE.md](PLAN-M88-PIPELINE-AND-SERVING-CLOSURE.md) | Implementation | active | synapse, plan, pipeline, serving, fgpp, recon, lora, rl, m88 |
-| [PLAN-M89-DATASETS-ASSETS-AND-LICENSE-CLOSURE.md](PLAN-M89-DATASETS-ASSETS-AND-LICENSE-CLOSURE.md) | Implementation | active | synapse, plan, dataset, benchmark, assets, license, fgpp, recon_bench, face_tex_bench, motion_bench, m89 |
+| [PLAN-GNM-HEAD-INTEGRATION.md](archive/plans/PLAN-GNM-HEAD-INTEGRATION.md) | Implementation | active | synapse, plan, gnm, facial_texture, face_reconstruction, 3dmm, lbs, udim, viseme, serving, benchmark |
+| [PLAN-HY-MOTION-INTEGRATION.md](archive/plans/PLAN-HY-MOTION-INTEGRATION.md) | Implementation | active | synapse, plan, hy_motion, motion_generation, text_to_motion, kinematics, ssae, license, benchmark |
+| [PLAN-M88-PIPELINE-AND-SERVING-CLOSURE.md](archive/plans/PLAN-M88-PIPELINE-AND-SERVING-CLOSURE.md) | Implementation | active | synapse, plan, pipeline, serving, fgpp, recon, lora, rl, m88 |
+| [PLAN-M89-DATASETS-ASSETS-AND-LICENSE-CLOSURE.md](archive/plans/PLAN-M89-DATASETS-ASSETS-AND-LICENSE-CLOSURE.md) | Implementation | active | synapse, plan, dataset, benchmark, assets, license, fgpp, recon_bench, face_tex_bench, motion_bench, m89 |
 | [PLAN-M90-EVAL-METRICS-AND-BASELINES-CLOSURE.md](PLAN-M90-EVAL-METRICS-AND-BASELINES-CLOSURE.md) | Implementation | active | synapse, plan, evaluation, benchmark, metrics, gate, leaderboard, justfile, m90 |
 | [PLAN-M91-VERIFICATION-PARITY-AND-SEAL.md](PLAN-M91-VERIFICATION-PARITY-AND-SEAL.md) | Implementation | active | synapse, plan, verification, colab, gpu, serving, parity, security, seal, m91 |
 | [PLAN-M92-M96-SYNAPSE-V8-HARDENING-AND-CLOSURE.md](PLAN-M92-M96-SYNAPSE-V8-HARDENING-AND-CLOSURE.md) | Implementation | active | synapse, plan, roadmap, v8, security, cross_repo, evaluation, refactoring, m92, m93, m94, m95, m96 |

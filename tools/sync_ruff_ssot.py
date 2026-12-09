@@ -90,10 +90,19 @@ def _extract_ruff_config(data: dict[str, Any], *, is_pyproject: bool) -> dict[st
         return {}
     lint_cfg = ruff_cfg.get("lint", {})
     select = lint_cfg.get("select", []) if isinstance(lint_cfg, dict) else []
+    ignore = lint_cfg.get("ignore", []) if isinstance(lint_cfg, dict) else []
+    per_file = lint_cfg.get("per-file-ignores", {}) if isinstance(lint_cfg, dict) else {}
+    norm_per_file: dict[str, list[str]] = {}
+    if isinstance(per_file, dict):
+        for pattern, rules in per_file.items():
+            if isinstance(rules, list):
+                norm_per_file[str(pattern)] = [str(r) for r in rules]
     return {
         "target_version": str(ruff_cfg.get("target-version", "")),
         "line_length": int(ruff_cfg.get("line-length", 0)) if ruff_cfg.get("line-length") else 0,
         "select": [str(item) for item in select] if isinstance(select, list) else [],
+        "ignore": [str(item) for item in ignore] if isinstance(ignore, list) else [],
+        "per_file_ignores": norm_per_file,
         "extend": str(ruff_cfg.get("extend", "")),
     }
 
@@ -167,6 +176,32 @@ def check_ruff_ssot_parity(
     missing_rules = [r for r in ssot_cfg["select"] if not _is_rule_covered(r, local_cfg["select"])]
     if missing_rules:
         errors.append(f"Missing SSOT lint.select rule(s) in pyproject.toml: {missing_rules}")
+
+    # Guard against locally ignoring a rule explicitly mandated by SSOT (unless SSOT also ignores it)
+    ssot_ignored = set(ssot_cfg.get("ignore", []))
+    local_ignored = set(local_cfg.get("ignore", []))
+    disallowed_ignores = sorted(
+        r for r in (local_ignored - ssot_ignored) if _is_rule_covered(r, ssot_cfg["select"])
+    )
+    if disallowed_ignores:
+        errors.append(
+            f"pyproject.toml lint.ignore suppresses SSOT-selected rule(s) not ignored in SSOT: "
+            f"{disallowed_ignores}"
+        )
+
+    # Guard against missing SSOT per-file-ignores entries when SSOT explicitly mandates them
+    ssot_pfi: dict[str, list[str]] = ssot_cfg.get("per_file_ignores", {})
+    local_pfi: dict[str, list[str]] = local_cfg.get("per_file_ignores", {})
+    for pat, ssot_rules in ssot_pfi.items():
+        if pat in local_pfi and pat.startswith("python/"):
+            # Verify local per-file-ignores does not suppress non-test security rules on python/
+            extra_pfi = sorted(set(local_pfi[pat]) - set(ssot_rules))
+            disallowed_pfi = [r for r in extra_pfi if _is_rule_covered(r, ssot_cfg["select"])]
+            if disallowed_pfi:
+                errors.append(
+                    f"pyproject.toml per-file-ignores[{pat!r}] suppresses SSOT rule(s): "
+                    f"{disallowed_pfi}"
+                )
 
     if errors:
         return False, [f"FAIL: {err}" for err in errors], True

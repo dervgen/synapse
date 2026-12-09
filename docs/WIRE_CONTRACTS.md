@@ -17,7 +17,7 @@ stale_after: 2027-11-19T00:00:00Z
 
 ## 1. FGPP v1.0 15-通道 OpenEXR 线格式规约
 
-FGPP（Forward-Guided Production Package）是 3D CG 渲染引擎导出供神经视频生成适配器消费的标准中间载体。
+FGPP（Feature Guidance Package Protocol）是 3D CG 渲染引擎导出供神经视频生成适配器消费的标准中间载体。
 
 ### 1.1 标量通道表与内存排布（34 字节/像素）
 

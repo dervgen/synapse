@@ -21,7 +21,7 @@ sources:
 
 - **所属架构规约 (Layer A)**: [SYN-RFC-0072 §10 (`v1.3`)](SYN-RFC-0072-FACIAL-PBR-TEXTURE-RECONSTRUCTION.md#gnm-v3-addendum)
 - **前序评审依据**: [REVIEW-PR415-GNM-HEAD-INTEGRATION.md](REVIEW-PR415-GNM-HEAD-INTEGRATION.md)（修复全部 15 项发现 `RV-415-01 ~ RV-415-15`）
-- **落地实施计划 (Layer C)**: [PLAN-GNM-HEAD-INTEGRATION.md (`v2.0` · `PR-GNM01 ~ PR-GNM07`)](PLAN-GNM-HEAD-INTEGRATION.md)
+- **落地实施计划 (Layer C)**: [PLAN-GNM-HEAD-INTEGRATION.md (`v2.0` · `PR-GNM01 ~ PR-GNM07`)](archive/plans/PLAN-GNM-HEAD-INTEGRATION.md)
 - **治理边界**: 严格遵守 `all-overview/rfcs/GOVERNANCE.md §10` **Tier Q1 单仓隔离红线**——全部代码与测试 100% 收敛于 `synapse` 仓库（零修改 `aether` / `fulgur` / `caelum-core` / `foundary` / `asset-forge`）。
 
 ---
@@ -475,7 +475,7 @@ FaceTexRecipe = Literal[
 
 ### 9.4 Tier Q1 跨仓晋升裁决备忘 (`GOVERNANCE.md §10`)
 
-| 晋升硬条件 ([PLAN §6](PLAN-GNM-HEAD-INTEGRATION.md#6-阶段性退出门禁与-tier-q1-跨仓晋升条件-cross-repo-promotion-gate)) | 实测结论 | 状态 |
+| 晋升硬条件 ([PLAN §6](archive/plans/PLAN-GNM-HEAD-INTEGRATION.md#6-阶段性退出门禁与-tier-q1-跨仓晋升条件-cross-repo-promotion-gate)) | 实测结论 | 状态 |
 |---|---|:-:|
 | 1. 真权重垂直切片全通（`ubuntu24` CPU + 真实 CUDA GPU） | `ubuntu24` CPU 全链（Stage 1–5 / 7-UDIM GLB / `FaceTexBench-v2` `exit=0`）+ `win-dev` GTX 1070 真实 CUDA HTTP `/v1/face_gnm_fit`（`gpu_refined=True`, `453 ms`, `18.68 MB` VRAM）均实机全通（Colab 全栈神经去光照 `IC-Light` 留待 ADC 刷新后可选复核） | ✅ 双端实机全通 |
 | 2. 量化收益硬实证（三项至少两项净胜） | **三项全胜**：`fitted_silhouette_iou` **`+0.2011`**（门禁 `>= +0.05`）、`light_flip_ΔE00` **`1.927`**（门禁 `<= 3.5` GPU / `<= 4.5` CPU）、`holdout_cv_ssim` **`+0.0645`**（门禁 `>= +0.02`） | ✅ 全面达标 |

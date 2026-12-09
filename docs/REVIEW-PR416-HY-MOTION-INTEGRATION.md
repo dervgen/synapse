@@ -27,7 +27,7 @@ sources:
 - **改进后承接文档**:
   - **Layer A (RFC 契约)**: [SYN-RFC-0075 (`v1.1`)](SYN-RFC-0075-HY-MOTION-TEXT-TO-MOTION-AND-BENCH.md)
   - **Layer B (详细工程设计)**: [DESIGN_HY_MOTION_INTEGRATION.md](DESIGN_HY_MOTION_INTEGRATION.md)
-  - **Layer C (可落地 7-PR 实施计划)**: [PLAN-HY-MOTION-INTEGRATION.md (`v2.0` · `PR-HM01 ~ PR-HM07`)](PLAN-HY-MOTION-INTEGRATION.md)
+  - **Layer C (可落地 7-PR 实施计划)**: [PLAN-HY-MOTION-INTEGRATION.md (`v2.0` · `PR-HM01 ~ PR-HM07`)](archive/plans/PLAN-HY-MOTION-INTEGRATION.md)
 
 ---
 
@@ -38,7 +38,7 @@ PR #416 为纯文档提交（5 个文件，`+199 / -2` 行），在 `synapse` �
 | # | 变更文件 | 行数变化 | PR #416 实际交付内容 | 拆解定位与完整度评估 |
 |:---:|---|:---:|---|---|
 | 1 | [docs/SYN-RFC-0075-HY-MOTION-TEXT-TO-MOTION-AND-BENCH.md](SYN-RFC-0075-HY-MOTION-TEXT-TO-MOTION-AND-BENCH.md) | `+122 / -0` | 新建 122 行 RFC：定义动机与 `M88–M91`/`GNM` 协同、`License.txt` 4 项约束表与 `NEG-HM01`、201 维 `o6dp` 切片与 `WXYZ→XYZW`、侧车显存表与 `NEG-HM02`、Clean-Room `SSAE` 构想、`G-HM01..05` 与 `NEG-HM01..04` | 🟡 **主干契约清晰但多处失准**：引用了不存在的 `solve_zero_slip_ik_with_rotations`、缺 YAML `rfc_status`、EU 地域未展开 27 国 ISO 码、L4 `24 GB` 触发 `VRAMBudgetManager` 拒载、误标 `dump_wooden` 为 MIT 样式、未分层隔离 SSAE 的 Import-DAG |
-| 2 | [docs/PLAN-HY-MOTION-INTEGRATION.md](PLAN-HY-MOTION-INTEGRATION.md) | `+71 / -0` | 新建 71 行计划：实核基线防踩坑表、4 节点流程图、4 行摘要表（`PR-HM01 ~ PR-HM04`）与 2 条退出门禁 | 🔴 **不足以直接指导编码**：无 Layer-B 设计与具体 API/数据结构/数学公式/验收命令；预估总行数 `2,060` 低估近 `2×`；漏列至少 14 个必改源码与 4 套必崩门禁单测；瞄错门面文件 `composable_human.py` 且忽略已有 `retargeting.py`/`glb_anim_injector.py` |
+| 2 | [docs/PLAN-HY-MOTION-INTEGRATION.md](archive/plans/PLAN-HY-MOTION-INTEGRATION.md) | `+71 / -0` | 新建 71 行计划：实核基线防踩坑表、4 节点流程图、4 行摘要表（`PR-HM01 ~ PR-HM04`）与 2 条退出门禁 | 🔴 **不足以直接指导编码**：无 Layer-B 设计与具体 API/数据结构/数学公式/验收命令；预估总行数 `2,060` 低估近 `2×`；漏列至少 14 个必改源码与 4 套必崩门禁单测；瞄错门面文件 `composable_human.py` 且忽略已有 `retargeting.py`/`glb_anim_injector.py` |
 | 3 | [docs/IMPLEMENTATION_PLAN.md](IMPLEMENTATION_PLAN.md) | `+2 / -1` | 在总台账新增第 28 项指向 `PLAN-HY-MOTION-INTEGRATION.md`，并在规范索引补入 `SYN-RFC-0075` | ✅ 索引已同步（需随 `v2.0` 7-PR、Design 与 Review 更新） |
 | 4 | [docs/plans-and-audits-index.md](plans-and-audits-index.md) | `+1 / -0` | 新增 `SYN-RFC-0075` 与 `PLAN-HY-MOTION-INTEGRATION.md` 条目 | ✅ 索引已同步（需补充 `v1.1`、Design 与 Review 互链） |
 | 5 | [docs/index.md](index.md) | `+3 / -1` | 登记新增 2 篇文档并更新计数 `80 -> 82`（当前主干已演进至 `89`） | ✅ 索引已同步（本次纳入 Review + Design 后更新至 `91`） |
@@ -100,7 +100,7 @@ PR #416 为纯文档提交（5 个文件，`+199 / -2` 行），在 `synapse` �
 
 | 维度 | PR #416 原案 (`v1.0`) | 改进后方案 (`v2.0` · 本评审落地) |
 |---|---|---|
-| **文档三层结构** | RFC（122 行）+ 粗略 Plan（71 行），无 Design、无 Review | Layer A [SYN-RFC-0075 v1.1](SYN-RFC-0075-HY-MOTION-TEXT-TO-MOTION-AND-BENCH.md) + Layer B [DESIGN_HY_MOTION_INTEGRATION.md](DESIGN_HY_MOTION_INTEGRATION.md) + Layer C [PLAN-HY-MOTION-INTEGRATION.md v2.0](PLAN-HY-MOTION-INTEGRATION.md) + 本 Review |
+| **文档三层结构** | RFC（122 行）+ 粗略 Plan（71 行），无 Design、无 Review | Layer A [SYN-RFC-0075 v1.1](SYN-RFC-0075-HY-MOTION-TEXT-TO-MOTION-AND-BENCH.md) + Layer B [DESIGN_HY_MOTION_INTEGRATION.md](DESIGN_HY_MOTION_INTEGRATION.md) + Layer C [PLAN-HY-MOTION-INTEGRATION.md v2.0](archive/plans/PLAN-HY-MOTION-INTEGRATION.md) + 本 Review |
 | **PR 拆分粒度** | 4 张重载 PR（隐性破坏 4 套既有单测，实估 `~3,300` 行） | **3 Waves · 7 张原子 PR (`PR-HM01 ~ PR-HM07`)**，单 PR `340–540` 行，每 PR 独立 100% 绿灯 |
 | **反蒸馏与地域防火墙 (`NEG-HM01`)** | 仅列 `{"EU","UK","GB","KR"}`；依赖现有 `_license_guard.py`（`commercial_only=False` 会跳过）；`synapse/rl` 零接线；`.npz` 丢溯源 | Tier-1 `EU_27_ISO_CODES` + `HY_MOTION_EXCLUDED_TERRITORIES` SSOT；`ProviderRouter` + `dervgen_serving` 双端强制；`_license_guard.py` **无条件**反蒸馏守卫覆盖全部 8 处训练/RL/打包入口；`MocapKinematics` `.npz` 持久化 `provenance`/`license_id` |
 | **Colab L4 显存预算** | 标称 `24.0 GB` 却要求跑在 `safe_budget_gb = 22.5 GB` 的 L4 上（必抛 `InsufficientVramError`） | `supports_offload=True` + 两阶段顺序卸载协议（`Qwen3-8B/CLIP` 编码后释放显存 → DiT Flow ODE，L4 峰值 `< 16 GB`，`min_vram_gb = 20.5`） |
@@ -114,5 +114,5 @@ PR #416 为纯文档提交（5 个文件，`+199 / -2` 行），在 `synapse` �
 
 - [x] PR #416 5 份变更文件全部逐行核验完毕
 - [x] `synapse` 相关 20+ 核心源码及商业防火墙/锁步单测完成交叉对照（基准 `@ 0c29292`）
-- [x] 16 项发现（`RV-416-01 ~ RV-416-16`）全部映射至 [DESIGN_HY_MOTION_INTEGRATION.md](DESIGN_HY_MOTION_INTEGRATION.md) 与 [PLAN-HY-MOTION-INTEGRATION.md](PLAN-HY-MOTION-INTEGRATION.md)（`v2.0`）
+- [x] 16 项发现（`RV-416-01 ~ RV-416-16`）全部映射至 [DESIGN_HY_MOTION_INTEGRATION.md](DESIGN_HY_MOTION_INTEGRATION.md) 与 [PLAN-HY-MOTION-INTEGRATION.md](archive/plans/PLAN-HY-MOTION-INTEGRATION.md)（`v2.0`）
 - [x] [SYN-RFC-0075](SYN-RFC-0075-HY-MOTION-TEXT-TO-MOTION-AND-BENCH.md) 同步升级至 `v1.1` 并补齐三层治理索引互链
