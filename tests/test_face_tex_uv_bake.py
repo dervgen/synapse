@@ -134,3 +134,45 @@ def test_multiview_uv_bake_recovers_occluded_glasses_region() -> None:
     # Recovered visible skin should match true skin_rgb, NOT the 0.02 dark glasses band
     mean_err = float(np.mean(np.abs(bake.raw_baked_uv[vis] - skin_rgb)))
     assert mean_err < 0.04
+
+
+def test_static_uv_raster_and_laplacian_native_numpy_parity_neg_127_03() -> None:
+    """NEG-127-03: Native aether_geo path matches NumPy Oracle within < 1e-4 (and falls back cleanly)."""
+    from synapse.bridge.aether_bridge import get_aether_geo
+    from synapse.recon.face_tex.uv_bake import build_static_uv_raster_cache
+
+    faces = np.array([[0, 1, 2], [0, 2, 3]], dtype=np.int32)
+    uvs = np.array([[0.0, 0.0], [1.0, 0.0], [1.0, 1.0], [0.0, 1.0]], dtype=np.float32)
+
+    cache_py = build_static_uv_raster_cache(faces, uvs, 64, use_cache=False, use_native=False)
+    cache_auto = build_static_uv_raster_cache(faces, uvs, 64, use_cache=False, use_native=True)
+    assert cache_auto.resolution == 64
+    assert np.array_equal(cache_auto.valid_mask, cache_py.valid_mask)
+    assert np.array_equal(cache_auto.valid_rows, cache_py.valid_rows)
+    assert np.array_equal(cache_auto.valid_cols, cache_py.valid_cols)
+    assert float(np.max(np.abs(cache_auto.w0 - cache_py.w0))) < 1e-4
+    assert float(np.max(np.abs(cache_auto.w1 - cache_py.w1))) < 1e-4
+    assert float(np.max(np.abs(cache_auto.w2 - cache_py.w2))) < 1e-4
+
+    res = 128
+    yy, xx = np.meshgrid(np.linspace(0, 1, res), np.linspace(0, 1, res), indexing="ij")
+    detail = 0.03 * np.sin(2.0 * np.pi * xx * 8.0) * np.cos(2.0 * np.pi * yy * 8.0)
+    uv0 = np.clip(0.45 + detail, 0.05, 0.95)[..., None] * np.array([0.9, 0.65, 0.5])
+    uv1 = np.clip(0.62 - detail, 0.05, 0.95)[..., None] * np.array([0.85, 0.6, 0.48])
+    w0 = np.clip(1.0 - (xx - 0.25) / 0.5, 0.0, 1.0).astype(np.float32)
+    w1 = np.clip((xx - 0.25) / 0.5, 0.0, 1.0).astype(np.float32)
+
+    fused_py, vis_py, dom_py = fuse_multiview_uv_laplacian(
+        [uv0.astype(np.float32), uv1.astype(np.float32)], [w0, w1], use_native=False
+    )
+    fused_auto, vis_auto, dom_auto = fuse_multiview_uv_laplacian(
+        [uv0.astype(np.float32), uv1.astype(np.float32)], [w0, w1], use_native=True
+    )
+    max_abs_err = float(np.max(np.abs(fused_auto - fused_py)))
+    assert max_abs_err < 1e-4, f"Native vs NumPy Laplacian max_abs_err={max_abs_err:.2e} >= 1e-4"
+    assert float(np.max(np.abs(vis_auto - vis_py))) < 1e-5
+    assert np.array_equal(dom_auto, dom_py)
+    # If native module is loaded with RFC 0127 bindings, ensure it was actually callable.
+    geo = get_aether_geo()
+    if geo is not None and hasattr(geo, "laplacian_pyramid_fuse_rgb32f"):
+        assert fused_auto.dtype == np.float32

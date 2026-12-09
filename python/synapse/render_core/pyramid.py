@@ -99,7 +99,7 @@ def separable_gaussian(
         pad_widths: list[tuple[int, int]] = [(0, 0)] * arr.ndim
         pad_widths[axis] = (radius, radius)
         if dim_len > radius:
-            padded = np.pad(arr.astype(np.float64), pad_widths, mode="reflect")
+            padded = np.pad(arr.astype(np.float64), pad_widths, mode="symmetric")
         else:
             padded = np.pad(arr.astype(np.float64), pad_widths, mode="edge")
         out_n = arr.shape[axis]

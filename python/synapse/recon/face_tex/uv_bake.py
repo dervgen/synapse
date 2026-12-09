@@ -19,6 +19,7 @@ from dataclasses import dataclass
 
 import numpy as np
 
+from synapse.bridge.aether_bridge import get_aether_geo
 from synapse.recon.face_tex.fitting import _project_points
 from synapse.recon.face_tex.schemas import FaceFitState, FaceFrameFit, FaceKeyframe
 from synapse.render_core.pyramid import (
@@ -227,8 +228,13 @@ def build_static_uv_raster_cache(
     resolution: int,
     *,
     use_cache: bool = True,
+    use_native: bool = True,
 ) -> StaticUVRasterCache:
-    """Rasterize static ``(faces, uvs)`` once into a reusable barycentric UV texel cache."""
+    """Rasterize static ``(faces, uvs)`` once into a reusable barycentric UV texel cache.
+
+    Delegates to ``aether_geo.rasterize_uv_barycentric_grid`` (RFC 0127) when
+    available and ``use_native=True``, with transparent pure-NumPy fallback.
+    """
     cache_key: tuple[int, tuple[int, ...], tuple[int, ...], bytes] | None = None
     if use_cache:
         cache_key = _static_uv_cache_key(faces, uvs, resolution)
@@ -236,6 +242,36 @@ def build_static_uv_raster_cache(
         if cached is not None:
             _STATIC_UV_RASTER_CACHE.move_to_end(cache_key)
             return cached
+
+    if use_native and resolution >= 8:
+        geo = get_aether_geo()
+        native_fn = getattr(geo, "rasterize_uv_barycentric_grid", None) if geo is not None else None
+        if native_fn is not None:
+            f_i32 = np.ascontiguousarray(faces, dtype=np.int32)
+            uv_f32 = np.ascontiguousarray(uvs, dtype=np.float32)
+            raw = native_fn(f_i32, uv_f32, int(resolution))
+            valid_rows = np.asarray(raw["valid_rows"], dtype=np.int32)
+            valid_cols = np.asarray(raw["valid_cols"], dtype=np.int32)
+            valid_mask = np.zeros((resolution, resolution), dtype=np.bool_)
+            if valid_rows.size > 0:
+                valid_mask[valid_rows, valid_cols] = True
+            result = StaticUVRasterCache(
+                resolution=int(resolution),
+                valid_mask=valid_mask,
+                valid_rows=valid_rows,
+                valid_cols=valid_cols,
+                v0_idx=np.asarray(raw["v0"], dtype=np.int32),
+                v1_idx=np.asarray(raw["v1"], dtype=np.int32),
+                v2_idx=np.asarray(raw["v2"], dtype=np.int32),
+                w0=np.asarray(raw["w0"], dtype=np.float32),
+                w1=np.asarray(raw["w1"], dtype=np.float32),
+                w2=np.asarray(raw["w2"], dtype=np.float32),
+            )
+            if cache_key is not None:
+                _STATIC_UV_RASTER_CACHE[cache_key] = result
+                while len(_STATIC_UV_RASTER_CACHE) > _STATIC_UV_RASTER_CACHE_MAX:
+                    _STATIC_UV_RASTER_CACHE.popitem(last=False)
+            return result
 
     f = np.asarray(faces, dtype=np.int64)
     uv = np.asarray(uvs, dtype=np.float64)
@@ -530,12 +566,15 @@ def fuse_multiview_uv_laplacian(
     per_frame_weights: list[np.ndarray],
     *,
     n_levels: int = 4,
+    use_native: bool = True,
 ) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
     """Seam-free multi-band Laplacian pyramid UV fusion across views (G-FT04).
 
     Low-frequency bands blend smoothly across views via normalized Gaussian weight
     pyramids (eliminating exposure/WB seams), while high-frequency bands preserve
     crisp pore/skin detail weighted toward the highest-confidence near-frontal views.
+    Delegates to ``aether_geo.laplacian_pyramid_fuse_rgb32f`` (RFC 0127) when
+    available and ``use_native=True``, with transparent pure-NumPy fallback.
     """
     n_views = len(per_frame_uvs)
     if n_views == 0:
@@ -545,8 +584,27 @@ def fuse_multiview_uv_laplacian(
         dom = np.where(w > 1e-4, 0, -1).astype(np.int32)
         return np.asarray(per_frame_uvs[0], dtype=np.float32), w, dom
 
-    res = per_frame_uvs[0].shape[0]
-    levels = min(n_levels, max(1, int(np.floor(np.log2(max(res, 8)))) - 2))
+    res_h, res_w = per_frame_uvs[0].shape[:2]
+    levels = min(n_levels, max(1, int(np.floor(np.log2(max(res_h, 8)))) - 2))
+
+    if use_native and res_h == res_w and 8 <= res_h <= 4096:
+        geo = get_aether_geo()
+        native_fn = getattr(geo, "laplacian_pyramid_fuse_rgb32f", None) if geo is not None else None
+        if native_fn is not None:
+            uv_stack = np.ascontiguousarray(
+                np.stack([np.asarray(u, dtype=np.float32) for u in per_frame_uvs], axis=0),
+                dtype=np.float32,
+            )
+            w_stack = np.ascontiguousarray(
+                np.stack([np.asarray(w, dtype=np.float32) for w in per_frame_weights], axis=0),
+                dtype=np.float32,
+            )
+            raw = native_fn(uv_stack, w_stack, int(levels))
+            return (
+                np.asarray(raw["fused_rgb"], dtype=np.float32),
+                np.asarray(raw["vis_conf"], dtype=np.float32),
+                np.asarray(raw["dominant_view"], dtype=np.int32),
+            )
 
     # First compute smooth weighted-average base to fill invisible pixels inside each view
     # so zero-valued holes never bleed dark halos across Laplacian pyramid levels!
