@@ -126,11 +126,15 @@ from synapse.recon.kinematics import (
     validate_foot_slide_gate,
 )
 from synapse.recon.mocap_library import (
+    DEFAULT_EVAL_SUBSET_QUOTAS_V1,
     DEFAULT_GDRIVE_MOCAP_LIBRARY_URI,
     DEFAULT_LOCAL_CACHE_DIR,
     MocapLibraryClient,
     MocapLibraryEntry,
     MocapLibraryIndex,
+    export_eval_subset_manifest,
+    load_eval_subset_entries,
+    mocap_source_family,
     save_multi_person_npz,
     slice_peak_motion_window,
 )
@@ -237,6 +241,7 @@ from synapse.recon.usd_packager import (
 
 __all__ = [
     "ARKIT52_BLENDSHAPE_NAMES",
+    "DEFAULT_EVAL_SUBSET_QUOTAS_V1",
     "DEFAULT_GDRIVE_MOCAP_LIBRARY_URI",
     "DEFAULT_LOCAL_CACHE_DIR",
     "HUMANOID_SKELETON_SPEC",
@@ -358,6 +363,7 @@ __all__ = [
     "estimate_multi_weapon_6dof",
     "evaluate_spherical_harmonics_basis",
     "export_composable_human_glb",
+    "export_eval_subset_manifest",
     "export_gltf_gaussian_splat",
     "export_hero_glb_motion_to_usda",
     "export_multi_person_usda",
@@ -380,11 +386,13 @@ __all__ = [
     "load_amass_npz_sequence",
     "load_any_3dgs_cloud",
     "load_emdb_sequence",
+    "load_eval_subset_entries",
     "load_gltf_gaussian_splat",
     "load_hymotion_stats",
     "load_open_motion_gt",
     "load_ply_3dgs",
     "load_video_frames",
+    "mocap_source_family",
     "normalize_bone_name",
     "pack_fulgur_gaussian_splat_points",
     "partition_humanoid_submeshes_vectorized",

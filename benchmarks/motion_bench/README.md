@@ -61,7 +61,41 @@ python scripts/build_motion_bench_dataset.py \
   --bvh-dir /path/to/cmu_bvh
 ```
 
-Large MP4/GLB/NPZ artifacts are archived on Google Drive (`gdrive:dervgen/data/benchmarks/motion_bench_v1/`) — never commit large binary assets to Git.
+Large MP4/GLB/NPZ artifacts are archived on Google Drive (`gdrive:dervgen/data/datasets/mocap_library_v1/` & `gdrive:dervgen/data/benchmarks/motion_bench_v1/`) — never commit large binary assets to Git.
+
+## 大规模动捕库与评测子集选择策略 (`eval_subset_v1.json`)
+
+Google Drive 上的全量库 (`gdrive:dervgen/data/datasets/mocap_library_v1/`) 收录 **73,568 条**（约 **199.87 小时**）真实光学与 MoSh++ 动作序列，用于**训练集构建、长尾难例检索与按需分片懒加载**（客户端默认只同步 `6.33 MB` 的 `library_index.json.gz`）。**常规与算法迭代评估严禁遍历全量 7.3 万条**，统一采用仓库内固化的分层抽样基准子集 [eval_subset_v1.json](eval_subset_v1.json)：
+
+### 分层选择策略 (`MocapLibraryIndex.sample_stratified`)
+
+1. **质量与几何门禁过滤（Quality Floor）**：
+   - 时长范围：`45 <= frame_count <= 1800`（1.5s–60s @ 30fps），过滤过短微动作；
+   - 站立高度范围：`0.95m <= head_foot_height_m <= 2.20m`，排除极限爬行/躺卧噪声；
+   - 所有样本在入库阶段已完成 Y-up 公制对齐、地面归零与 T-pose 相对局部四元数提取。
+2. **动态速度分层（Dynamics Tertiles）**：
+   - 按峰值肢体合速度 `peak_wrist_speed_mps + peak_ankle_speed_mps` 划分为 `low` (`<3.0 m/s`)、`medium` (`3.0..7.0 m/s`) 与 `high` (`>=7.0 m/s`) 三档，避免评测集被单一慢速或极限动作垄断。
+3. **1P / 2P 与 11 大家族配额轮询（`seed = 20261209`, `total = 40`）**：
+   - `motionx` (**7**): `kungfu` / `humman` / `perform` / `animation` / `haa500` / `music` / `idea400`
+   - `amass` (**6**): 覆盖多个光学子库（`KIT` / `GRAB` / `BMLmovi` / `ACCAD` 等）
+   - `interhuman` (**4**, **2P**) + `interx` (**4**, **2P**): 8 条双人真实交互序列（占总评估集 `20%`，含共享世界地面与自然语言 caption）
+   - `cmu` (**4**) · `style100` (**4**) · `aistpp` (**3**) · `beat2` (**3**) · `bandai` (**2**) · `sfu` (**2**) · `lafan1` (**1**)
+4. **双层固定评估切片**：
+   - **`nightly-8`**（8 条）：含 `2P` 双人交互（`interhuman` + `interx`）与核心 `1P` 动作，适合每日 Nightly 1–3 分钟快速回归；
+   - **`eval-40`**（40 条）：覆盖全部 11 个数据源家族、9 类动作语义与 3 档动态速度，适合算法版本横向对比（约 10–20 分钟）。
+
+```bash
+# 重新生成（或基于最新库索引自定义抽样）固定评估子集
+PYTHONPATH=python python3 scripts/build_mocap_eval_subset.py --total 40 --nightly 8 --seed 20261209 --json
+```
+
+```python
+from synapse.recon.mocap_library import MocapLibraryClient
+
+client = MocapLibraryClient()  # 优先拉取 6.33 MB library_index.json.gz
+eval_clips = client.resolve_eval_subset("benchmarks/motion_bench/eval_subset_v1.json", eval_tier="eval-40")
+multi = client.load_multi_person_clip(eval_clips[0].clip_id, max_frames=90, peak_window=True)
+```
 
 ## Unified Scheduler Entrypoints (Stateless / Deterministic Exit Codes)
 

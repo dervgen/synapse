@@ -13,9 +13,13 @@ from synapse.recon.bvh_loader import (
     synthesize_classic_motion_gt,
 )
 from synapse.recon.mocap_library import (
+    DEFAULT_EVAL_SUBSET_QUOTAS_V1,
     MocapLibraryClient,
     MocapLibraryEntry,
     MocapLibraryIndex,
+    export_eval_subset_manifest,
+    load_eval_subset_entries,
+    mocap_source_family,
     save_multi_person_npz,
     slice_peak_motion_window,
 )
@@ -234,3 +238,102 @@ def test_gdrive_mocap_library_ref_pointer_schema() -> None:
         "motionx_kungfu",
         "amass_kit",
     }.issubset(ref["stats"]["by_source"].keys())
+
+
+def test_mocap_library_stratified_sampling_and_eval_subset_manifest(tmp_path: Path) -> None:
+    """Stratified sampler enforces quality floor, 1P/2P balance, family diversity & deterministic order."""
+    clips: list[MocapLibraryEntry] = []
+    sources_cats = [
+        ("amass_kit", "locomotion", 1, 2.1, 2.0, 90, 1.55),
+        ("amass_grab", "expressive", 1, 4.2, 1.0, 120, 1.48),
+        ("motionx_kungfu", "martial_arts", 1, 6.5, 8.2, 110, 1.50),
+        ("style100", "locomotion", 1, 2.0, 3.0, 150, 1.44),
+        ("aistpp", "dance", 1, 5.2, 4.9, 90, 1.46),
+        ("beat2", "speech_gesture", 1, 2.5, 0.4, 180, 1.54),
+        ("cmu", "boxing", 1, 7.2, 1.8, 120, 1.50),
+        ("interhuman", "interaction", 2, 3.1, 2.2, 120, 1.45),
+        ("interx", "interaction", 2, 4.5, 3.5, 130, 1.52),
+    ]
+    for src, cat, pc, w_spd, a_spd, nf, hf in sources_cats:
+        for i in range(4):
+            clips.append(
+                MocapLibraryEntry(
+                    clip_id=f"{src}_{i:02d}",
+                    source=src,
+                    category=cat,
+                    style="normal",
+                    retarget_profile="standard",
+                    license="Open",
+                    raw_bvh_relpath="",
+                    smpl22_npz_relpath=f"{src}/smpl22/{src}_{i:02d}.npz",
+                    smpl22_npz_sha256="a" * 64,
+                    frame_count=nf,
+                    fps=30.0,
+                    duration_s=nf / 30.0,
+                    head_foot_height_m=hf,
+                    pelvis_median_y_m=0.88,
+                    peak_wrist_speed_mps=w_spd + i * 0.5,
+                    peak_ankle_speed_mps=a_spd + i * 0.5,
+                    person_count=pc,
+                    shard_relpath=f"shards/{src}/{src}_0000.zip",
+                    source_format="smplx_npz",
+                )
+            )
+    # Add low-quality / short / crouching outlier that MUST be filtered out by quality floor
+    clips.append(
+        MocapLibraryEntry(
+            clip_id="bad_short_crawl",
+            source="amass_kit",
+            category="locomotion",
+            style="crawl",
+            retarget_profile="standard",
+            license="Open",
+            raw_bvh_relpath="",
+            smpl22_npz_relpath="amass_kit/smpl22/bad.npz",
+            smpl22_npz_sha256="b" * 64,
+            frame_count=20,
+            fps=30.0,
+            duration_s=0.66,
+            head_foot_height_m=0.45,
+            pelvis_median_y_m=0.30,
+            peak_wrist_speed_mps=1.0,
+            peak_ankle_speed_mps=1.0,
+            person_count=1,
+            shard_relpath="shards/amass_kit/amass_kit_0000.zip",
+        )
+    )
+
+    idx = MocapLibraryIndex(schema_version="2.0", remote_uri=str(tmp_path), clips=clips)
+    s1 = idx.sample_stratified(total=12, seed=99, min_ratio_2p=0.25)
+    s2 = idx.sample_stratified(total=12, seed=99, min_ratio_2p=0.25)
+    assert [c.clip_id for c in s1] == [c.clip_id for c in s2]
+    assert len(s1) == 12
+    assert "bad_short_crawl" not in {c.clip_id for c in s1}
+    assert sum(1 for c in s1 if c.person_count == 2) >= 3
+    assert len({mocap_source_family(c.source) for c in s1}) >= 6
+
+    out_json = export_eval_subset_manifest(s1, tmp_path / "eval_subset_test.json", nightly_count=4)
+    nightly_entries = load_eval_subset_entries(out_json, eval_tier="nightly-4")
+    all_entries = load_eval_subset_entries(out_json, eval_tier="eval-12")
+    assert len(nightly_entries) == 4
+    assert len(all_entries) == 12
+    assert any(e.person_count == 2 for e in nightly_entries)
+
+
+def test_committed_eval_subset_v1_schema_and_balance() -> None:
+    """Committed eval_subset_v1.json fixes a balanced 40-clip (incl. 8 nightly & >=8 2P) slice."""
+    import json
+
+    sub_path = (
+        Path(__file__).resolve().parent.parent
+        / "benchmarks"
+        / "motion_bench"
+        / "eval_subset_v1.json"
+    )
+    raw = json.loads(sub_path.read_text(encoding="utf-8"))
+    assert int(raw["stats"]["clip_count"]) == 40
+    assert int(raw["stats"]["by_person_count"]["2p"]) >= 8
+    assert len(raw["stats"]["nightly_8_ids"]) == 8
+    assert len(set(raw["stats"]["by_source_family"].keys())) >= len(DEFAULT_EVAL_SUBSET_QUOTAS_V1)
+    assert len(load_eval_subset_entries(sub_path, eval_tier="nightly-8")) == 8
+    assert len(load_eval_subset_entries(sub_path, eval_tier="eval-40")) == 40
