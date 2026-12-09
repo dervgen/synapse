@@ -4,7 +4,7 @@ title: "synapse Docs 知识目录"
 description: "synapse 仓库文档索引。"
 tags: [synapse, index]
 status: active
-last_revised: "2026-12-08"
+last_revised: "2026-12-09"
 ---
 # synapse Docs 知识目录
 
@@ -78,6 +78,7 @@ last_revised: "2026-12-08"
 | [face-tex-bench-testing-guide.md](face-tex-bench-testing-guide.md) | Guide | active | synapse, benchmark, testing, facial_texture, face_tex_bench, colab, ablation, vlm_critic, guide |
 | [IMPLEMENTATION_PLAN.md](IMPLEMENTATION_PLAN.md) | Implementation | active | synapse, plan, roadmap |
 | [INDUSTRY_TRACKING_AND_TRENDS.md](INDUSTRY_TRACKING_AND_TRENDS.md) | Guide | active | synapse, radar, industry |
+| [plan-pipeline-eval-and-dataset-closure.md](plan-pipeline-eval-and-dataset-closure.md) | Implementation | active | synapse, plan, pipeline, evaluation, benchmark, dataset, serving, testing, m88, m89, m90, m91 |
 | [plans-and-audits-index.md](plans-and-audits-index.md) | Index | active | synapse, index |
 | [recon-bench-testing-guide.md](recon-bench-testing-guide.md) | Guide | active | synapse, benchmark, testing, 3d_reconstruction, recon_bench, colab, ablation, guide |
 | [SYN-RFC-0060-REAL-VIDEO-TO-3D-DIGITAL-TWIN.md](SYN-RFC-0060-REAL-VIDEO-TO-3D-DIGITAL-TWIN.md) | RFC | active | synapse, rfc, recon |
@@ -91,4 +92,4 @@ last_revised: "2026-12-08"
 | [SYN-RFC-0074-HAIR-GROOM-RECONSTRUCTION.md](SYN-RFC-0074-HAIR-GROOM-RECONSTRUCTION.md) | RFC | active | synapse, rfc, hair_groom, strand_curves, hair_cards, domain_pack, 3d_reconstruction, openpbr, marschner |
 | [WIRE_CONTRACTS.md](WIRE_CONTRACTS.md) | Standard | active | synapse, wire-contract, fgpp |
 
-> 本索引共收录 78 篇文档，与仓库内文件列表及 OKF frontmatter 一致。
+> 本索引共收录 79 篇文档，与仓库内文件列表及 OKF frontmatter 一致。
