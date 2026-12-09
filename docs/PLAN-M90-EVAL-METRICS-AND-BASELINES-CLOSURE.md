@@ -46,14 +46,14 @@ flowchart LR
     M90_03 & M90_04 --> M90_05
 ```
 
-| PR 编号 | 波次 | 建议分支名 | 前置依赖 | 预估规模 | 核心文件范围 | 执行环境 |
-| :---: | :---: | :--- | :---: | :---: | :--- | :---: |
-| **`PR-M90-01`** | W73 | `fix/m90-01-metrics-ssot-exr-and-spatia-crash` | `M88-01` | ~420 行 | `metrics/profiles.py`, `metrics/roundtrip.py`, `pipeline/_bench_bundle_eval.py`, `adapters/wan.py`, `bench/scenarios/t5_spatia_corridor_200f_memory.json`, `ARCHITECTURE.md` | `ubuntu24` |
-| **`PR-M90-02`** | W73 | `feat/m90-02-full-metrics-and-strict-gates` | `M90-01, M88-02` | ~580 行 | `pipeline/_bench_bundle_eval.py`, `pipeline/bench_runner.py`, `bench/compare.py`, `metrics/perceptual.py`, `metrics/temporal.py` | `ubuntu24` |
-| **`PR-M90-03`** | W73 | `fix/m90-03-deproceduralize-e2e-facetex-domain` | `M88-05, M89-04, M89-05` | ~560 行 | `pipeline/recon_e2e_eval.py`, `bench/face_tex_ablation.py`, `scripts/run_face_tex_bench.py`, `bench/domain_recon_bench.py` | `ubuntu24` |
-| **`PR-M90-04`** | W74 | `feat/m90-04-morph-live-couture-bench-justfile` | `M88-05, M89-06` | ~560 行 | `morph/benchmarks.py`, `couture/bench.py` (新), `benchmarks/couture_bench/` (新), `justfile` (小写!) | `ubuntu24` |
-| **`PR-M90-05`** | W74 | `feat/m90-05-leaderboard-schema-and-anticheat` | `M90-02, 03, 04` | ~440 行 | `scripts/run_4track_baseline.py`, `bench/compare.py`, `tests/test_m51_governance.py`, `tests/test_m52_consolidation_and_compare.py`, `tests/test_m90_anticheat_gates.py` (新) | `ubuntu24` |
-| **`PR-M90-06`** | W74 | `chore/m90-06-real-gpu-baselines-anchor` | `M90-05, M89-02..06` | ~380 行 | `data/baselines/synapse_bench_4track/leaderboard.json`, `benchmarks/{motion,recon,face_tex,couture,jev_eval}_bench/baseline_*.json` | **Colab GPU** |
+| PR 编号 | 波次 | 建议分支名 | 前置依赖 | 预估规模 | 核心文件范围 | 执行环境 | 落地状态 |
+| :---: | :---: | :--- | :---: | :---: | :--- | :---: | :---: |
+| **`PR-M90-01`** | W73 | `fix/m90-01-metrics-ssot-exr-and-spatia-crash` | `M88-01` | ~420 行 | `metrics/profiles.py`, `metrics/roundtrip.py`, `pipeline/_bench_bundle_eval.py`, `adapters/wan.py`, `bench/scenarios/t5_spatia_corridor_200f_memory.json`, `ARCHITECTURE.md` | `ubuntu24` | ✅ `#430` |
+| **`PR-M90-02`** | W73 | `feat/m90-02-full-metrics-and-strict-gates` | `M90-01, M88-02` | ~580 行 | `pipeline/_bench_bundle_eval.py`, `pipeline/bench_runner.py`, `bench/compare.py`, `metrics/perceptual.py`, `metrics/temporal.py` | `ubuntu24` | ✅ 随本 PR 收口 |
+| **`PR-M90-03`** | W73 | `fix/m90-03-deproceduralize-e2e-facetex-domain` | `M88-05, M89-04, M89-05` | ~560 行 | `pipeline/recon_e2e_eval.py`, `bench/face_tex_ablation.py`, `scripts/run_face_tex_bench.py`, `bench/domain_recon_bench.py` | `ubuntu24` | 📋 待开始 |
+| **`PR-M90-04`** | W74 | `feat/m90-04-morph-live-couture-bench-justfile` | `M88-05, M89-06` | ~560 行 | `morph/benchmarks.py`, `couture/bench.py` (新), `benchmarks/couture_bench/` (新), `justfile` (小写!) | `ubuntu24` | 📋 待开始 |
+| **`PR-M90-05`** | W74 | `feat/m90-05-leaderboard-schema-and-anticheat` | `M90-02, 03, 04` | ~440 行 | `scripts/run_4track_baseline.py`, `bench/compare.py`, `tests/test_m51_governance.py`, `tests/test_m52_consolidation_and_compare.py`, `tests/test_m90_anticheat_gates.py` (新) | `ubuntu24` | 📋 待开始 |
+| **`PR-M90-06`** | W74 | `chore/m90-06-real-gpu-baselines-anchor` | `M90-05, M89-02..06` | ~380 行 | `data/baselines/synapse_bench_4track/leaderboard.json`, `benchmarks/{motion,recon,face_tex,couture,jev_eval}_bench/baseline_*.json` | **Colab GPU** | 📋 待开始 |
 
 ---
 

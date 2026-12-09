@@ -47,14 +47,14 @@ flowchart LR
     M89_01 --> M89_04 & M89_05 & M89_06
 ```
 
-| PR 编号 | 波次 | 建议分支名 | 前置依赖 | 预估规模 | 核心文件范围 | 执行环境 |
-| :---: | :---: | :--- | :---: | :---: | :--- | :---: |
-| **`PR-M89-01`** | W71 | `fix/m89-01-license-and-manifest-audit` | `main` | ~380 行 | `benchmarks/motion_bench/manifest_v1.json`, `motion_bench.py`, `assets/assets_manifest.json`, `data/manifests/benchmark_assets_manifest.json`, `recipes_domains_v1.yaml`, `jev_defect_factory.py`, `data/manifests/decontam_simhash.lock.json` (新) | `ubuntu24` |
-| **`PR-M89-02`** | W71 | `fix/m89-02-fgpp-golden-trackb-and-4k1` | `main` | ~460 行 | `scripts/_prepare_fulgur.py`, `scripts/prepare_datasets.py`, `bench/dataset_gen.py`, `cli/_generate.py`, `data/manifests/golden_dataset_manifest.json` | `ubuntu24` (+ `fulgur` 烘培) |
-| **`PR-M89-03`** | W71 | `fix/m89-03-asset-registry-and-10-external` | `main` | ~480 行 | `bench/registry.py`, `scripts/prepare_benchmark_assets.py`, `bench/scenarios/*.json` (10 文件), `training/dataset_ingestion.py` | `ubuntu24` + Mirror |
-| **`PR-M89-04`** | W72 | `feat/m89-04-recon-orbit-and-domain-assets` | `M89-01` | ~520 行 | `scripts/build_recon_bench_dataset.py`, `scripts/fetch_recon_bench_assets.py`, `benchmarks/recon_bench/manifest_v1.json`, `benchmarks/recon_bench/domains/*.json`, `scripts/fetch_domain_recon_assets.py` (新) | `ubuntu24` + Drive |
-| **`PR-M89-05`** | W72 | `feat/m89-05-face-tex-manifest-and-trackb` | `M89-01` | ~460 行 | `benchmarks/face_tex_bench/manifest_v2.json`, `bench/face_tex_bench.py`, `scripts/fetch_face_tex_bench_assets.py`, `scripts/build_face_tex_bench_dataset.py` | `ubuntu24` + Drive |
-| **`PR-M89-06`** | W72 | `feat/m89-06-motion-sha-and-downstream-fixtures` | `M89-01` | ~540 行 | `benchmarks/motion_bench/manifest_v1.json`, `scripts/build_motion_bench_dataset.py`, `morph/benchmarks.py`, `benchmarks/jev_eval_bench/` (新), `data/fixtures/` (新, `<= 15 MiB`) | `ubuntu24` + Drive |
+| PR 编号 | 波次 | 建议分支名 | 前置依赖 | 预估规模 | 核心文件范围 | 执行环境 | 落地状态 |
+| :---: | :---: | :--- | :---: | :---: | :--- | :---: | :---: |
+| **`PR-M89-01`** | W71 | `fix/m89-01-license-and-manifest-audit` | `main` | ~380 行 | `benchmarks/motion_bench/manifest_v1.json`, `motion_bench.py`, `assets/assets_manifest.json`, `data/manifests/benchmark_assets_manifest.json`, `recipes_domains_v1.yaml`, `jev_defect_factory.py`, `data/manifests/decontam_simhash.lock.json` | `ubuntu24` | ✅ `#420` |
+| **`PR-M89-02`** | W71 | `fix/m89-02-fgpp-golden-trackb-and-4k1` | `main` | ~460 行 | `scripts/_prepare_fulgur.py`, `scripts/prepare_datasets.py`, `bench/dataset_gen.py`, `cli/_generate.py`, `data/manifests/golden_dataset_manifest.json` | `ubuntu24` (+ `fulgur` 烘培) | 📋 待开始 |
+| **`PR-M89-03`** | W71 | `fix/m89-03-asset-registry-and-10-external` | `main` | ~480 行 | `bench/registry.py`, `scripts/prepare_benchmark_assets.py`, `bench/scenarios/*.json` (10 文件), `training/dataset_ingestion.py` | `ubuntu24` + Mirror | 📋 待开始 |
+| **`PR-M89-04`** | W72 | `feat/m89-04-recon-orbit-and-domain-assets` | `M89-01` | ~520 行 | `scripts/build_recon_bench_dataset.py`, `scripts/fetch_recon_bench_assets.py`, `benchmarks/recon_bench/manifest_v1.json`, `benchmarks/recon_bench/domains/*.json`, `scripts/fetch_domain_recon_assets.py` (新) | `ubuntu24` + Drive | 📋 待开始 |
+| **`PR-M89-05`** | W72 | `feat/m89-05-face-tex-manifest-and-trackb` | `M89-01` | ~460 行 | `benchmarks/face_tex_bench/manifest_v2.json`, `bench/face_tex_bench.py`, `scripts/fetch_face_tex_bench_assets.py`, `scripts/build_face_tex_bench_dataset.py` | `ubuntu24` + Drive | 📋 待开始 |
+| **`PR-M89-06`** | W72 | `feat/m89-06-motion-sha-and-downstream-fixtures` | `M89-01` | ~540 行 | `benchmarks/motion_bench/manifest_v1.json`, `scripts/build_motion_bench_dataset.py`, `morph/benchmarks.py`, `benchmarks/jev_eval_bench/` (新), `data/fixtures/` (新, `<= 15 MiB`) | `ubuntu24` + Drive | 📋 待开始 |
 
 ---
 
