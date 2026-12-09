@@ -25,13 +25,34 @@ from synapse.render_core.camera import CameraTrajectoryType, generate_cameras
 from synapse.render_core.rasterizer import SoftwareRasterizer
 
 
+def _validate_4k_plus_1_frames(num_frames: int) -> None:
+    """Validate that *num_frames* satisfies the video-VAE stride contract ``T = 4k + 1``."""
+    from synapse.errors import ContractValidationError
+
+    if (
+        isinstance(num_frames, bool)
+        or not isinstance(num_frames, int)
+        or num_frames < 1
+        or (num_frames - 1) % 4 != 0
+    ):
+        raise ContractValidationError(
+            f"DatasetConfig.num_frames must satisfy T = 4k + 1 (e.g. 1, 5, 9, 17, 33, 49, 97); "
+            f"got num_frames={num_frames}.",
+            agent_fix_hint=(
+                "Set num_frames to a valid 4k+1 integer (such as 5, 17, 33, or 97) "
+                "to align with the 4x temporal VAE stride."
+            ),
+            details={"num_frames": num_frames, "required_rule": "T = 4k + 1, T >= 1"},
+        )
+
+
 @dataclass
 class DatasetConfig:
     """Configuration for multi-angle dataset generation."""
 
     model_name: str = "damaged_helmet"
     trajectory_type: str = "orbit"  # orbit, spiral, hemisphere, dolly, arc
-    num_frames: int = 60
+    num_frames: int = 17
     width: int = 512
     height: int = 512
     fps: float = 24.0
@@ -39,6 +60,10 @@ class DatasetConfig:
     fov_degrees: float = 50.0
     val_ratio: float = 0.2  # 20% holdout for novel view evaluation
     output_dir: str | Path = "./data/datasets/default"
+    strict_exr: bool = True
+
+    def __post_init__(self) -> None:
+        _validate_4k_plus_1_frames(self.num_frames)
 
 
 def _generate_spiral_cameras(
@@ -124,6 +149,7 @@ class DatasetGenerator:
     def generate(self, model: ModelAsset | None = None) -> Path:
         """Run the full generation pipeline and export all artifacts."""
         cfg = self.config
+        _validate_4k_plus_1_frames(cfg.num_frames)
         out_dir = self.output_dir
         out_dir.mkdir(parents=True, exist_ok=True)
 
@@ -335,17 +361,30 @@ class DatasetGenerator:
             fps=cfg.fps,
             scene_id=f"{cfg.model_name}_{cfg.trajectory_type}",
         )
+        exr_exported = False
         try:
             from synapse.fgpp.io import export_fgpp
 
             export_fgpp(fgpp_seq, fgpp_dir, strict=False)
-        except (ImportError, OSError, BackendUnavailableError):
+            exr_exported = True
+        except (ImportError, OSError, BackendUnavailableError) as err:
+            if cfg.strict_exr:
+                if isinstance(err, BackendUnavailableError):
+                    raise
+                raise BackendUnavailableError(
+                    f"OpenEXR backend unavailable for FGPP export: {err}",
+                    agent_fix_hint=(
+                        "Install OpenEXR via `pip install 'synapse[image]'` or pass "
+                        "strict_exr=False / --allow-npz-only for NPZ-only export."
+                    ),
+                ) from err
             fgpp_seq.save_metadata(fgpp_dir)
 
         # 6. Overall Dataset Manifest
         manifest = {
             "version": "1.0",
             "dataset_id": f"synapse_{cfg.model_name}_{cfg.trajectory_type}_{cfg.num_frames}f",
+            "exr_exported": exr_exported,
             "model": model.get_summary(),
             "trajectory": {
                 "type": cfg.trajectory_type,

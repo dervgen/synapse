@@ -4,36 +4,38 @@
   "bytes_per_pixel": 34,
   "datasets": {
     "track_b_course_102_pbr_17f": {
-      "scene_id": "fulgur_export",
-      "relative_path": "course_102_pbr_17f",
+      "scene_id": "synthetic_fallback",
+      "relative_path": "track_b_fulgur/course_102_pbr_17f",
       "num_frames": 17,
       "fps": 24.0,
       "resolution": [
         832,
         480
       ],
-      "unique_cryptomatte_ids_frame0": 37,
-      "has_beauty_gt": false,
-      "metadata_sha256": "e5dfd3059441500c2f9508f58266da683918f705544b661d7b6098e1c0ee0a1f",
-      "frame_000000_sha256": "ab3a2e50e6d187df66f141f716d2a397fffafdb08fafcd9cfee94e5abd7fcf99"
+      "unique_cryptomatte_ids_frame0": 39,
+      "has_beauty_gt": true,
+      "verified_non_tiled": true,
+      "metadata_sha256": "11d991587069fd1cd7e30246e290d5c188a2556d4535cbc54b264da995bbadf3",
+      "frame_000000_sha256": "ee079930c07a968077081d1e9d6e83df391f04fa5cee3915a58c371b3cc3088b"
     },
     "track_b_course_102_pbr_97f": {
       "scene_id": "fulgur_course102_97f",
-      "relative_path": "course_102_pbr_97f",
+      "relative_path": "track_b_fulgur/course_102_pbr_97f",
       "num_frames": 97,
       "fps": 24.0,
       "resolution": [
         832,
         480
       ],
-      "unique_cryptomatte_ids_frame0": 37,
-      "has_beauty_gt": false,
-      "metadata_sha256": "a9324d82d2c4160b4517927fbff73918f6634b000db7f42e9522b5d736aa44cb",
-      "frame_000000_sha256": "ab3a2e50e6d187df66f141f716d2a397fffafdb08fafcd9cfee94e5abd7fcf99"
+      "unique_cryptomatte_ids_frame0": 39,
+      "has_beauty_gt": true,
+      "verified_non_tiled": true,
+      "metadata_sha256": "bbc82f68720a269115303bb563450f73f78e574a951612d4f9d865fa11896965",
+      "frame_000000_sha256": "ee079930c07a968077081d1e9d6e83df391f04fa5cee3915a58c371b3cc3088b"
     },
     "track_a_cornell_spheres_17f": {
       "scene_id": "caelum_cornell_spheres_17f",
-      "relative_path": "cornell_spheres_17f",
+      "relative_path": "track_a_caelum/cornell_spheres_17f",
       "num_frames": 17,
       "fps": 24.0,
       "resolution": [
@@ -42,8 +44,9 @@
       ],
       "unique_cryptomatte_ids_frame0": 3,
       "has_beauty_gt": true,
-      "metadata_sha256": "fc91db343a5e2e6ed49accc2a77f774a2df53f2ab09493632218d397b827d503",
-      "frame_000000_sha256": "a06948149efa344cdb4d6d934c63ba3d83e919fc37a7cbb5623f60830796cf4e"
+      "verified_non_tiled": true,
+      "metadata_sha256": "9abd54948696df041fb06973987f12d6a9aac7106433094b803cdbf076625d07",
+      "frame_000000_sha256": "baeaa781c5b0533ff585f5534bb758aeffd016cb5471b4e3520f7028c1907455"
     }
   }
 }

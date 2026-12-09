@@ -416,7 +416,7 @@ class TestGenerateCliJsonEnvelopes:
                 "--model",
                 "cube",
                 "--frames",
-                "2",
+                "5",
                 "--res",
                 "64",
                 "--out",
@@ -430,11 +430,12 @@ class TestGenerateCliJsonEnvelopes:
         payload = json.loads(clean_out)
         assert payload["status"] == "ok"
         assert payload["exit_code"] == 0
-        assert payload["frames_count"] == 2
+        assert payload["frames_count"] == 5
         assert payload["model"] == "cube"
 
     def test_standalone_data_gen_json_flag(self, tmp_path: Path) -> None:
         """'synapse-data-gen --json' should emit 100% parseable JSON to stdout."""
+        pytest.importorskip("OpenEXR", reason="OpenEXR not installed")
         pytest.importorskip("cv2", reason="cv2 not installed (needed for dataset rendering)")
         out_dir = tmp_path / "data_gen_out"
         code, out, _err = _capture_data_gen(
@@ -443,7 +444,7 @@ class TestGenerateCliJsonEnvelopes:
                 "--model",
                 "cube",
                 "--frames",
-                "2",
+                "5",
                 "--res",
                 "64",
                 "--out",
@@ -456,7 +457,7 @@ class TestGenerateCliJsonEnvelopes:
         payload = json.loads(clean_out)
         assert payload["status"] == "ok"
         assert payload["exit_code"] == 0
-        assert payload["frames_count"] == 2
+        assert payload["frames_count"] == 5
 
 
 class TestCliJsonHardening:

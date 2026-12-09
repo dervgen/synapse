@@ -1,16 +1,16 @@
 #!/usr/bin/env python3
-"""Prepare standardized FGPP v1.0 Golden Datasets and Colab bundle on ubuntu24.
+"""Prepare and verify standardized FGPP v1.0 Golden Datasets and Colab bundle on ubuntu24.
 
 Generates:
-1. ``track_b_fulgur/course_102_pbr_17f`` (17 frames, 832x480, real fulgur Vulkan
-   export with GPU PickingPass Cryptomatte.ID).
-2. ``track_b_fulgur/course_102_pbr_97f`` (97 frames, 832x480, long-horizon
-   sequence with physical anchors at t=0, 48, 96 and a shot-cut at t=64 for E3).
+1. ``track_b_fulgur/course_102_pbr_17f`` (17 frames, 832x480, Track-B FGPP + paired Beauty GT).
+2. ``track_b_fulgur/course_102_pbr_97f`` (97 frames, 832x480, non-tiled long-horizon
+   sequence with physical anchors at t=0, 48, 96, shot-cut at t=64, and paired Beauty GT).
 3. ``track_a_caelum/cornell_spheres_17f`` (17 frames, 832x480, paired Track-A
-   path-traced 15-channel FGPP + ``beauty_XXXXXX.exr`` Ground Truth via
-   ``caelum`` ``FGPPBatchSession`` / ``Engine``).
+   path-traced 15-channel FGPP + ``beauty_XXXXXX.exr`` Ground Truth).
 4. ``data/manifests/golden_dataset_manifest.json`` (SHA256 manifest committed to Git).
 5. ``synapse_colab_bundle_v1.tar.gz`` (portable archive for Google Colab GPU runs).
+
+Pass ``--verify`` to audit an exported dataset tree against ``golden_dataset_manifest.json``.
 """
 
 from __future__ import annotations
@@ -68,6 +68,12 @@ from scripts._prepare_fulgur import (
 from scripts._prepare_fulgur import (
     _try_export_fulgur_in_process as _try_export_fulgur_in_process,
 )
+from scripts._prepare_verify import (
+    _exr_pixel_hash as _exr_pixel_hash,
+)
+from scripts._prepare_verify import (
+    verify_golden_datasets as verify_golden_datasets,
+)
 
 
 def _export_caelum_track_a_17f(
@@ -93,7 +99,7 @@ def _export_caelum_track_a_17f(
     )
 
 
-def _summarize_sequence(seq_dir: Path) -> dict[str, Any]:
+def _summarize_sequence(seq_dir: Path, output_root: Path | None = None) -> dict[str, Any]:
     """Validate an exported FGPP directory and return its manifest record."""
     seq = import_fgpp(seq_dir, lazy=False)
     f0 = seq.frames[0]  # type: ignore[union-attr]
@@ -102,15 +108,39 @@ def _summarize_sequence(seq_dir: Path) -> dict[str, Any]:
     meta_path = seq_dir / "metadata.json"
     frame0_path = seq_dir / "frame_000000.exr"
     beauty_files = sorted(seq_dir.glob("beauty_*.exr"))
+    num_frames = int(seq.num_frames)  # type: ignore[union-attr]
+
+    verified_non_tiled = True
+    if num_frames > 17:
+        f3, f20, f17 = (
+            seq_dir / "frame_000003.exr",
+            seq_dir / "frame_000020.exr",
+            seq_dir / "frame_000017.exr",
+        )
+        verified_non_tiled = (
+            f3.is_file()
+            and f20.is_file()
+            and f17.is_file()
+            and _exr_pixel_hash(f20) != _exr_pixel_hash(f3)
+            and _exr_pixel_hash(f17) != _exr_pixel_hash(frame0_path)
+        )
+
+    rel_path = seq_dir.name
+    if output_root is not None:
+        try:
+            rel_path = seq_dir.resolve().relative_to(output_root.resolve()).as_posix()
+        except ValueError:
+            rel_path = seq_dir.name
 
     return {
         "scene_id": seq.scene_id,  # type: ignore[union-attr]
-        "relative_path": seq_dir.name,
-        "num_frames": seq.num_frames,  # type: ignore[union-attr]
+        "relative_path": rel_path,
+        "num_frames": num_frames,
         "fps": seq.fps,  # type: ignore[union-attr]
         "resolution": [f0.width, f0.height],
         "unique_cryptomatte_ids_frame0": len(unique_ids),
-        "has_beauty_gt": len(beauty_files) == seq.num_frames,  # type: ignore[union-attr]
+        "has_beauty_gt": len(beauty_files) == num_frames,
+        "verified_non_tiled": verified_non_tiled,
         "metadata_sha256": _sha256_file(meta_path),
         "frame_000000_sha256": _sha256_file(frame0_path),
     }
@@ -153,7 +183,7 @@ DEFAULT_CAELUM_REPO = Path(
 )
 
 
-def main() -> int:
+def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
         "--output-root",
@@ -163,29 +193,33 @@ def main() -> int:
         dest="output_root",
         help="Root directory for exported Golden EXR sequences.",
     )
+    parser.add_argument("--fulgur-repo", type=Path, default=DEFAULT_FULGUR_REPO)
+    parser.add_argument("--caelum-repo", type=Path, default=DEFAULT_CAELUM_REPO)
     parser.add_argument(
-        "--fulgur-repo",
-        type=Path,
-        default=DEFAULT_FULGUR_REPO,
-        help="Path to fulgur repository.",
-    )
-    parser.add_argument(
-        "--caelum-repo",
-        type=Path,
-        default=DEFAULT_CAELUM_REPO,
-        help="Path to caelum-core repository.",
-    )
-    parser.add_argument(
+        "--manifest",
         "--manifest-out",
         type=Path,
         default=Path("data/manifests/golden_dataset_manifest.json"),
-        help="Path to output JSON manifest file.",
+        dest="manifest_out",
+        help="Path to JSON manifest file (read in --verify mode, written otherwise).",
     )
     parser.add_argument(
         "--bundle-out",
         type=Path,
         default=None,
         help="Path to portable Colab tar.gz archive (defaults to {output_root}/synapse_colab_bundle_v1.tar.gz).",
+    )
+    parser.add_argument(
+        "--verify",
+        action="store_true",
+        default=False,
+        help="Verify exported Golden EXR sequences against --manifest without regenerating.",
+    )
+    parser.add_argument(
+        "--json",
+        action="store_true",
+        default=False,
+        help="Emit structured JSON output (used with --verify).",
     )
     parser.add_argument(
         "--build-fulgur",
@@ -206,9 +240,23 @@ def main() -> int:
     parser.add_argument(
         "--require-real-fulgur",
         action="store_true",
-        help="Fail closed (exit 30) if live fulgur Track-B export (RenderGraph or 102-pbr-direct) is unavailable.",
+        help="Fail closed (exit 30) if live fulgur Track-B export is unavailable.",
     )
-    args = parser.parse_args()
+    args = parser.parse_args(argv)
+
+    if args.verify:
+        code, report = verify_golden_datasets(args.output_root, args.manifest_out)
+        if args.json:
+            print(json.dumps(report, indent=2))
+        elif code == 0:
+            print(
+                f"[OK] Verified {len(report['checked_datasets'])} Golden FGPP dataset(s) "
+                f"against {args.manifest_out}"
+            )
+        else:
+            for err in report.get("errors", []):
+                print(f"[FAIL] {err}", file=sys.stderr)
+        return code
 
     out_root: Path = args.output_root
     bundle_out_path = (
@@ -229,8 +277,12 @@ def main() -> int:
         require_real_fulgur=bool(args.require_real_fulgur),
     )
 
-    print(f"[2/4] Building Track-B long-horizon course_102_pbr_97f -> {dir_102_97f} ...")
-    _build_long_horizon_97f_from_base(dir_102_17f, dir_102_97f)
+    print(f"[2/4] Rendering Track-B long-horizon course_102_pbr_97f -> {dir_102_97f} ...")
+    _build_long_horizon_97f_from_base(
+        dir_102_17f,
+        dir_102_97f,
+        require_real_fulgur=bool(args.require_real_fulgur),
+    )
 
     print(f"[3/4] Exporting Track-A caelum cornell_spheres_17f -> {dir_caelum_17f} ...")
     _export_caelum_track_a_17f(
@@ -246,9 +298,9 @@ def main() -> int:
         "channels_per_frame": FGPP_NUM_CHANNELS,
         "bytes_per_pixel": FGPP_BYTES_PER_PIXEL,
         "datasets": {
-            "track_b_course_102_pbr_17f": _summarize_sequence(dir_102_17f),
-            "track_b_course_102_pbr_97f": _summarize_sequence(dir_102_97f),
-            "track_a_cornell_spheres_17f": _summarize_sequence(dir_caelum_17f),
+            "track_b_course_102_pbr_17f": _summarize_sequence(dir_102_17f, out_root),
+            "track_b_course_102_pbr_97f": _summarize_sequence(dir_102_97f, out_root),
+            "track_a_cornell_spheres_17f": _summarize_sequence(dir_caelum_17f, out_root),
         },
     }
 

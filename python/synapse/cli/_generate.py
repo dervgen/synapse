@@ -22,6 +22,7 @@ def _cmd_generate(args: argparse.Namespace) -> dict[str, Any]:
     from synapse.bench.dataset_gen import DatasetConfig, DatasetGenerator
 
     json_mode = bool(getattr(args, "json", False))
+    allow_npz_only = bool(getattr(args, "allow_npz_only", False))
     cfg = DatasetConfig(
         model_name=args.model,
         trajectory_type=args.trajectory,
@@ -32,6 +33,7 @@ def _cmd_generate(args: argparse.Namespace) -> dict[str, Any]:
         radius=args.radius,
         val_ratio=args.val_ratio,
         output_dir=args.out,
+        strict_exr=not allow_npz_only,
     )
 
     if not json_mode:
@@ -58,6 +60,7 @@ def _cmd_generate(args: argparse.Namespace) -> dict[str, Any]:
         "trajectory": cfg.trajectory_type,
         "resolution": [cfg.width, cfg.height],
         "fps": cfg.fps,
+        "strict_exr": cfg.strict_exr,
         "video_path": str(out_dir / "video_all.mp4"),
         "manifest_path": str(out_dir / "manifest.json"),
     }
@@ -114,8 +117,14 @@ def main_data_gen(args: list[str] | None = None) -> int:
         "--frames",
         "-n",
         type=int,
-        default=60,
-        help="Number of frames to render (default: 60)",
+        default=17,
+        help="Number of frames to render (must satisfy T = 4k + 1, default: 17)",
+    )
+    parser.add_argument(
+        "--allow-npz-only",
+        action="store_true",
+        default=False,
+        help="Allow NPZ-only export (strict_exr=False) when OpenEXR is unavailable.",
     )
     parser.add_argument(
         "--res",
@@ -322,7 +331,19 @@ def register_generate_subparser(
         default="orbit",
         choices=["orbit", "spiral", "hemisphere", "dolly", "arc"],
     )
-    gen_parser.add_argument("--frames", "-n", type=int, default=60)
+    gen_parser.add_argument(
+        "--frames",
+        "-n",
+        type=int,
+        default=17,
+        help="Number of frames to render (T = 4k + 1, default: 17)",
+    )
+    gen_parser.add_argument(
+        "--allow-npz-only",
+        action="store_true",
+        default=False,
+        help="Allow NPZ-only export (strict_exr=False) when OpenEXR is unavailable.",
+    )
     gen_parser.add_argument("--res", "-r", type=int, default=512)
     gen_parser.add_argument("--fps", type=float, default=24.0)
     gen_parser.add_argument("--radius", type=float, default=2.4)
