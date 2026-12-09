@@ -6,9 +6,12 @@ zero-slip foot kinematics distillation, and intrinsic material de-lighting.
 
 from __future__ import annotations
 
+import json
+import math
 import time
+from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, Literal
+from typing import TYPE_CHECKING, Any, Literal
 
 import numpy as np
 
@@ -23,10 +26,217 @@ from synapse.recon.kinematics import solve_zero_slip_ik
 from synapse.recon.tracking import solve_camera_trajectory, solve_point_tracks
 from synapse.recon.types import (
     CameraExtrinsics,
+    CameraTrajectory,
     MeshGeometry,
     MocapKinematics,
     ReconResult,
 )
+
+if TYPE_CHECKING:
+    from synapse.fgpp.frame import CameraParams
+
+
+@dataclass(frozen=True)
+class FgppReconConditioning:
+    """Extracted FGPP conditioning tensors ready for :class:`ReconPipeline`.
+
+    Attributes:
+        depths: Metric linear camera depth maps, shape ``(T, H, W)`` float32.
+        normals: Optional world-space normal maps, shape ``(T, H, W, 3)`` float32.
+        masks: Optional foreground silhouette masks (``cryptomatte_id > 0``),
+            shape ``(T, H, W)`` float32.
+        cameras: Per-frame OpenCV world-to-camera :class:`CameraExtrinsics`.
+        channels_loaded: Sorted FGPP logical channel group names loaded from EXRs.
+        intrinsics: Optional pinhole intrinsics dict from frame 0 camera.
+    """
+
+    depths: np.ndarray
+    normals: np.ndarray | None
+    masks: np.ndarray | None
+    cameras: list[CameraExtrinsics]
+    channels_loaded: tuple[str, ...]
+    intrinsics: dict[str, float] | None = None
+
+    @property
+    def frame_count(self) -> int:
+        """Number of frames loaded from the FGPP directory."""
+        return len(self.cameras)
+
+
+def fgpp_camera_to_extrinsics(
+    cam: CameraParams,
+    *,
+    frame_index: int = 0,
+) -> CameraExtrinsics:
+    """Convert an FGPP OpenGL :class:`CameraParams` to OpenCV w2c :class:`CameraExtrinsics`.
+
+    FGPP ``CameraParams.view_matrix`` follows the right-handed OpenGL convention
+    (``+X`` right, ``+Y`` up, ``-Z`` forward), whereas ``synapse.recon`` uses
+    the OpenCV world-to-camera convention (``+X`` right, ``+Y`` down, ``+Z`` forward).
+    Multiplying on the left by ``diag(1, -1, -1, 1)`` (proper SO(3) 180° rotation
+    around X, ``det = +1``) converts losslessly between the two conventions while
+    preserving world-space camera position ``-R^T @ t``.
+    """
+    from synapse.errors import ContractValidationError
+
+    view_gl = np.asarray(cam.view_matrix, dtype=np.float64)
+    world_gl = np.asarray(cam.world_matrix, dtype=np.float64)
+    if (
+        view_gl.shape == (4, 4)
+        and world_gl.shape == (4, 4)
+        and np.allclose(view_gl, np.eye(4))
+        and not np.allclose(world_gl, np.eye(4))
+    ):
+        try:
+            view_gl = np.linalg.inv(world_gl)
+        except np.linalg.LinAlgError as exc:
+            raise ContractValidationError(
+                f"Frame {frame_index}: singular FGPP camera world_matrix: {exc}",
+                agent_fix_hint="Ensure FGPP camera matrices are valid invertible rigid transforms.",
+            ) from exc
+
+    if view_gl.shape != (4, 4) or not bool(np.all(np.isfinite(view_gl))):
+        raise ContractValidationError(
+            f"Frame {frame_index}: invalid FGPP view_matrix shape {view_gl.shape} or non-finite values.",
+            agent_fix_hint="Provide finite 4x4 SO(3) view_matrix in FGPP metadata.json.",
+        )
+
+    gl_to_cv = np.diag([1.0, -1.0, -1.0, 1.0])
+    w2c_cv = gl_to_cv @ view_gl
+    rot = w2c_cv[:3, :3].copy()
+    trans = w2c_cv[:3, 3].copy()
+    pos = -rot.T @ trans
+    cam_z_world = rot.T @ np.array([0.0, 0.0, 1.0], dtype=np.float64)
+    yaw_rad = float(math.atan2(float(cam_z_world[0]), float(cam_z_world[2])))
+
+    return CameraExtrinsics(
+        frame=int(frame_index),
+        transform=w2c_cv,
+        position=pos,
+        rotation_matrix=rot,
+        yaw_rad=yaw_rad,
+    )
+
+
+def load_fgpp_recon_conditioning(
+    fgpp_dir: str | Path,
+    *,
+    expected_frame_count: int | None = None,
+) -> FgppReconConditioning:
+    """Load an FGPP sequence directory fail-closed into :class:`ReconPipeline` inputs.
+
+    Calls :func:`synapse.fgpp.io.import_fgpp` on the directory (which reads
+    ``metadata.json`` and all referenced OpenEXR frames) and converts frames into
+    ``depths``, ``normals``, foreground ``masks`` (from ``cryptomatte_id > 0``),
+    and ``cameras`` (:class:`CameraExtrinsics`).
+
+    Raises:
+        AssetNotFoundError: Exit 20 if ``fgpp_dir`` does not exist or a referenced
+            EXR frame is missing.
+        ContractValidationError: Exit 10 if ``fgpp_dir`` is not a directory,
+            ``metadata.json`` is missing/malformed, an EXR is corrupted, frames
+            are empty/mismatched, or ``expected_frame_count`` mismatches.
+        BackendUnavailableError: Exit 30 if ``OpenEXR``/``Imath`` is unavailable.
+    """
+    from synapse.errors import AssetNotFoundError, ContractValidationError, SynapseError
+    from synapse.fgpp.frame import FGPPSequence
+    from synapse.fgpp.io import import_fgpp
+
+    fgpp_path = Path(fgpp_dir)
+    if not fgpp_path.exists():
+        raise AssetNotFoundError(
+            f"FGPP conditioning directory does not exist: {fgpp_path!r}",
+            agent_fix_hint="Provide an existing FGPP directory containing metadata.json and frame_*.exr files.",
+        )
+    if not fgpp_path.is_dir():
+        raise ContractValidationError(
+            f"FGPP conditioning path is not a directory: {fgpp_path!r}",
+            agent_fix_hint="Pass the FGPP sequence directory path rather than an individual .exr file.",
+        )
+
+    meta_path = fgpp_path / "metadata.json"
+    if not meta_path.is_file():
+        raise ContractValidationError(
+            f"FGPP directory {fgpp_path!r} is missing required metadata.json.",
+            agent_fix_hint="Export FGPP sequences with export_fgpp() so metadata.json accompanies frame_*.exr.",
+        )
+
+    try:
+        seq = import_fgpp(fgpp_path, lazy=False)
+    except SynapseError:
+        raise
+    except (json.JSONDecodeError, KeyError, ValueError, TypeError, OSError) as exc:
+        raise ContractValidationError(
+            f"Failed to parse FGPP directory {fgpp_path!r}: {exc}",
+            agent_fix_hint="Verify metadata.json and OpenEXR frame files in the FGPP directory are valid.",
+        ) from exc
+
+    if not isinstance(seq, FGPPSequence) or not seq.frames:
+        raise ContractValidationError(
+            f"FGPP directory {fgpp_path!r} contains 0 frames.",
+            agent_fix_hint="Ensure FGPP metadata.json declares at least 1 valid frame.",
+        )
+
+    if expected_frame_count is not None and len(seq.frames) != expected_frame_count:
+        raise ContractValidationError(
+            f"FGPP sequence frame count ({len(seq.frames)}) does not match "
+            f"input video frame count ({expected_frame_count}).",
+            agent_fix_hint="Ensure the FGPP directory was rendered for the same frame sequence as video_frames.",
+        )
+
+    ref_hw = (seq.frames[0].height, seq.frames[0].width)
+    for fr in seq.frames:
+        if (fr.height, fr.width) != ref_hw:
+            raise ContractValidationError(
+                f"Inconsistent FGPP frame resolution at frame {fr.frame_index}: "
+                f"{(fr.height, fr.width)} != {ref_hw}.",
+                agent_fix_hint="All frames in an FGPP sequence must share identical resolution.",
+            )
+
+    depths = np.stack(
+        [np.asarray(fr.depth, dtype=np.float32) for fr in seq.frames],
+        axis=0,
+    )
+    normals: np.ndarray | None = None
+    if all(fr.world_normal is not None for fr in seq.frames):
+        normals = np.stack(
+            [np.asarray(fr.world_normal, dtype=np.float32) for fr in seq.frames],
+            axis=0,
+        )
+
+    masks: np.ndarray | None = None
+    if all(fr.cryptomatte_id is not None for fr in seq.frames):
+        masks = np.stack(
+            [(np.asarray(fr.cryptomatte_id) > 0).astype(np.float32) for fr in seq.frames],
+            axis=0,
+        )
+
+    cameras = [
+        fgpp_camera_to_extrinsics(fr.camera, frame_index=fr.frame_index) for fr in seq.frames
+    ]
+
+    channels_set: set[str] = set()
+    for fr in seq.frames:
+        channels_set.update(fr.available_channels())
+
+    cam0 = seq.frames[0].camera
+    intrinsics: dict[str, float] | None = None
+    if cam0.fx > 0.0 and cam0.fy > 0.0:
+        intrinsics = {
+            "fx": float(cam0.fx),
+            "fy": float(cam0.fy),
+            "cx": float(cam0.cx),
+            "cy": float(cam0.cy),
+        }
+
+    return FgppReconConditioning(
+        depths=depths,
+        normals=normals,
+        masks=masks,
+        cameras=cameras,
+        channels_loaded=tuple(sorted(channels_set)),
+        intrinsics=intrinsics,
+    )
 
 
 class ReconPipeline:
@@ -85,6 +295,7 @@ class ReconPipeline:
         depths: np.ndarray | None = None,
         masks: np.ndarray | None = None,
         cameras: list[CameraExtrinsics] | None = None,
+        normals: np.ndarray | None = None,
         require_character_floor: bool = False,
         foundary_client: Any = None,
         ik_backend: Literal["auto", "native", "python"] = "auto",
@@ -119,6 +330,9 @@ class ReconPipeline:
                 when ``initial_mesh is None``.
             cameras: Optional explicit camera extrinsics overriding or supplementing
                 solved trajectory when ``initial_mesh is None``.
+            normals: Optional world-space normal maps, shape ``(T, H, W, 3)``,
+                used for normal-guided TSDF reconstruction, vertex normal
+                orientation/refinement, and Step 5 SH de-lighting.
 
         Returns:
             ReconResult containing mesh, camera trajectory, kinematics,
@@ -131,19 +345,44 @@ class ReconPipeline:
 
         num_frames, height, width, _ = frames.shape
 
-        # 1. 4D Point Tracking
-        tracks_2d, visibility = solve_point_tracks(
-            frames, num_points=256, foundary_client=foundary_client
-        )
+        fgpp_normals: np.ndarray | None = None
+        if normals is not None:
+            fgpp_normals = np.asarray(normals, dtype=np.float32)
+            if fgpp_normals.ndim != 4 or fgpp_normals.shape[-1] != 3:
+                from synapse.errors import ContractValidationError
 
-        # 2. Camera Trajectory Recovery — derive intrinsics from frame size
-        camera_traj = solve_camera_trajectory(
-            tracks_2d,
-            frame_height=height,
-            frame_width=width,
-            visibility=visibility,
-            foundary_client=foundary_client,
-        )
+                raise ContractValidationError(
+                    f"Expected (T, H, W, 3) world normals array, got shape {fgpp_normals.shape}.",
+                    agent_fix_hint="Provide world-space normals with shape (T, H, W, 3) float32.",
+                )
+
+        # 1 & 2. 4D Point Tracking + Camera Trajectory Recovery
+        # When authoritative external cameras (e.g. FGPP) are provided, preserve
+        # them verbatim rather than overwriting with monocular estimation.
+        if cameras is not None and len(cameras) > 0:
+            camera_traj = CameraTrajectory(
+                frame_count=len(cameras),
+                intrinsics={
+                    "fx": float(width),
+                    "fy": float(width),
+                    "cx": float(width) / 2.0,
+                    "cy": float(height) / 2.0,
+                },
+                extrinsics=list(cameras),
+                metric_scale=1.0,
+                reprojection_error_px=0.0,
+            )
+        else:
+            tracks_2d, visibility = solve_point_tracks(
+                frames, num_points=256, foundary_client=foundary_client
+            )
+            camera_traj = solve_camera_trajectory(
+                tracks_2d,
+                frame_height=height,
+                frame_width=width,
+                visibility=visibility,
+                foundary_client=foundary_client,
+            )
 
         # 3. Surface Geometry & Quad Remeshing
         if initial_mesh is None:
@@ -165,6 +404,7 @@ class ReconPipeline:
                 cameras=cams,
                 masks=masks,
                 depths=depths,
+                normals=fgpp_normals,
             )
             if require_character_floor or (
                 track == "track_b_whitebox"
@@ -204,7 +444,7 @@ class ReconPipeline:
         remeshed_v, remeshed_f, remeshed_uvs = quad_remesh(
             active_mesh.vertices, active_mesh.faces, target_faces=self.target_quad_faces
         )
-        normals = compute_normals(remeshed_v, remeshed_f)
+        mesh_normals = compute_normals(remeshed_v, remeshed_f)
         # Validate surface manifoldness via Tier 0 geometry check (native or python oracle)
         is_manifold = validate_recon_mesh_manifold(
             remeshed_v, remeshed_f, backend=self.geometry_backend
@@ -222,10 +462,30 @@ class ReconPipeline:
                 ),
             )
 
+        fgpp_normal_alignment_cos: float | None = None
+        if fgpp_normals is not None:
+            from synapse.recon.multiview import refine_vertex_normals_from_multiview
+
+            cams_for_nrm = (
+                list(cameras)
+                if (cameras is not None and len(cameras) > 0)
+                else (list(camera_traj.extrinsics) if camera_traj else [])
+            )
+            if cams_for_nrm:
+                mesh_normals, fgpp_normal_alignment_cos = refine_vertex_normals_from_multiview(
+                    remeshed_v,
+                    mesh_normals,
+                    cams_for_nrm,
+                    fgpp_normals,
+                    depths=depths,
+                    masks=masks,
+                    depth_tol=max(0.2, 3.0 * self.sdf_trunc),
+                )
+
         final_mesh = MeshGeometry(
             vertices=remeshed_v,
             faces=remeshed_f,
-            normals=normals,
+            normals=mesh_normals,
             uvs=remeshed_uvs,
         )
 
@@ -337,19 +597,29 @@ class ReconPipeline:
                     )
                 else:
                     lit_keyframe = frames[keyframe_idx]
-                    delight_result = decompose_intrinsic(lit_keyframe)
+                    kf_normal = (
+                        fgpp_normals[keyframe_idx]
+                        if (fgpp_normals is not None and keyframe_idx < fgpp_normals.shape[0])
+                        else None
+                    )
+                    delight_result = decompose_intrinsic(lit_keyframe, normal=kf_normal)
 
                 classical_alb = np.broadcast_to(
                     delight_result.albedo[np.newaxis, ...].astype(np.float32),
                     gbuf.albedo.shape,
                 )
-                classical_nrm = np.zeros_like(gbuf.normals, dtype=np.float32)
-                if final_mesh.normals is not None and len(final_mesh.normals) > 0:
-                    mean_n = np.mean(final_mesh.normals, axis=0).astype(np.float32)
-                    n_len = float(np.linalg.norm(mean_n))
-                    classical_nrm[..., :] = (mean_n / n_len) if n_len > 1e-8 else [0.0, 0.0, 1.0]
+                if fgpp_normals is not None and fgpp_normals.shape == gbuf.normals.shape:
+                    classical_nrm = fgpp_normals.astype(np.float32)
                 else:
-                    classical_nrm[..., 2] = 1.0
+                    classical_nrm = np.zeros_like(gbuf.normals, dtype=np.float32)
+                    if final_mesh.normals is not None and len(final_mesh.normals) > 0:
+                        mean_n = np.mean(final_mesh.normals, axis=0).astype(np.float32)
+                        n_len = float(np.linalg.norm(mean_n))
+                        classical_nrm[..., :] = (
+                            (mean_n / n_len) if n_len > 1e-8 else [0.0, 0.0, 1.0]
+                        )
+                    else:
+                        classical_nrm[..., 2] = 1.0
                 classical_dep = (
                     depths.astype(np.float32)
                     if depths is not None and depths.shape == gbuf.depth.shape
@@ -381,7 +651,12 @@ class ReconPipeline:
             else:
                 keyframe_idx = num_frames // 2
                 lit_keyframe = frames[keyframe_idx]
-                delight_result = decompose_intrinsic(lit_keyframe)
+                kf_normal = (
+                    fgpp_normals[keyframe_idx]
+                    if (fgpp_normals is not None and keyframe_idx < fgpp_normals.shape[0])
+                    else None
+                )
+                delight_result = decompose_intrinsic(lit_keyframe, normal=kf_normal)
 
         # 6. Optional Visual-JEV defect probe & HITL 15-min circuit breaker
         jev_summary: dict[str, Any] | None = None
@@ -491,6 +766,10 @@ class ReconPipeline:
             telemetry["jev_inspection"] = jev_summary
         if hybrid_summary is not None:
             telemetry["hybrid_surgery"] = hybrid_summary
+        if fgpp_normals is not None:
+            telemetry["fgpp_normals_applied"] = True
+            if fgpp_normal_alignment_cos is not None:
+                telemetry["fgpp_normal_alignment_cosine"] = fgpp_normal_alignment_cos
 
         # --- Traceboard instrumentation ---
         probe = get_probe()

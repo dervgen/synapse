@@ -274,6 +274,7 @@ class MultiViewInitializer:
         cameras: list[CameraExtrinsics],
         masks: np.ndarray | None = None,
         depths: np.ndarray | None = None,
+        normals: np.ndarray | None = None,
     ) -> MeshGeometry:
         """Reconstruct a 3D mesh from multi-view observations.
 
@@ -282,6 +283,7 @@ class MultiViewInitializer:
             cameras: Per-frame camera extrinsics (length ``N``).
             masks: Optional binary silhouette masks, shape ``(N, H, W)``.
             depths: Optional metric depth maps, shape ``(N, H, W)`` in metres.
+            normals: Optional world-space normal maps, shape ``(N, H, W, 3)``.
 
         Returns:
             Reconstructed :class:`MeshGeometry`.
@@ -293,7 +295,13 @@ class MultiViewInitializer:
         self._validate_cameras(cameras)
 
         if depths is not None:
-            return self._reconstruct_tsdf(frames, cameras, depths)
+            return self._reconstruct_tsdf(
+                frames,
+                cameras,
+                depths,
+                masks=masks,
+                normals=normals,
+            )
 
         if masks is not None:
             return self._reconstruct_visual_hull(frames, cameras, masks)
@@ -576,29 +584,146 @@ class MultiViewInitializer:
     # TSDF fusion
     # ------------------------------------------------------------------
 
+    @staticmethod
+    def _sample_depth_world_points(
+        cameras: list[CameraExtrinsics],
+        depths: np.ndarray,
+        masks: np.ndarray | None = None,
+    ) -> np.ndarray:
+        """Sample valid foreground depth pixels and back-project them into world space."""
+        n_views = min(len(cameras), int(depths.shape[0]))
+        h, w = int(depths.shape[1]), int(depths.shape[2])
+        fx = fy = float(w)
+        cx, cy = w / 2.0, h / 2.0
+        step = max(1, min(h, w) // 16)
+        ys = np.arange(0, h, step, dtype=np.int64)
+        xs = np.arange(0, w, step, dtype=np.int64)
+        yy, xx = np.meshgrid(ys, xs, indexing="ij")
+        u_grid = xx.ravel().astype(np.float64)
+        v_grid = yy.ravel().astype(np.float64)
+
+        pts_list: list[np.ndarray] = []
+        for vi in range(n_views):
+            d_sub = depths[vi][np.ix_(ys, xs)].ravel().astype(np.float64)
+            valid = np.isfinite(d_sub) & (d_sub > 1e-4) & (d_sub < 500.0)
+            if masks is not None and vi < masks.shape[0]:
+                m_sub = masks[vi][np.ix_(ys, xs)].ravel()
+                valid &= m_sub > 0.5
+            elif np.any(valid):
+                # Exclude constant far-plane background depth (e.g. z_far = 100m or 1000m)
+                d_vals = d_sub[valid]
+                d_max = float(np.max(d_vals))
+                if d_max >= 20.0:
+                    at_far = np.isclose(d_vals, d_max, rtol=1e-3, atol=1e-3)
+                    if float(np.mean(at_far)) > 0.1 and not bool(np.all(at_far)):
+                        valid &= ~np.isclose(d_sub, d_max, rtol=1e-3, atol=1e-3)
+            if not np.any(valid):
+                continue
+            dv = d_sub[valid]
+            uv = u_grid[valid]
+            vv = v_grid[valid]
+            cam_pts = np.stack(
+                [
+                    (uv - cx) * dv / fx,
+                    (vv - cy) * dv / fy,
+                    dv,
+                ],
+                axis=-1,
+            )
+            T = cameras[vi].transform.astype(np.float64)
+            R = T[:3, :3]
+            t = T[:3, 3]
+            world_pts = (R.T @ (cam_pts - t).T).T
+            pts_list.append(world_pts)
+
+        if not pts_list:
+            return np.zeros((0, 3), dtype=np.float64)
+        return np.concatenate(pts_list, axis=0)
+
     def _reconstruct_tsdf(
         self,
         frames: np.ndarray,
         cameras: list[CameraExtrinsics],
         depths: np.ndarray,
+        masks: np.ndarray | None = None,
+        normals: np.ndarray | None = None,
     ) -> MeshGeometry:
         """Volumetric TSDF fusion followed by marching cubes.
 
         Improvements over naive integration:
+        - When *masks* are provided, background depth pixels are excluded and
+          carved as free space so background clutter never pollutes the
+          foreground TSDF volume.
+        - When *normals* (world-space) are provided, applies normal-incidence
+          orthogonal SDF correction, incidence-angle confidence weighting, and
+          post-extraction vertex normal orientation/refinement.
         - Only voxels with valid observations (weight > 0) are considered
           inside. Unobserved interior voxels are flood-filled to -1.0
           (inside sentinel) to prevent double-wall internal cavities.
         - Attempts to use ``aether_bridge.native_marching_cubes`` (``@aether//geo``)
           for performance; falls back to pure-Python MC when unavailable.
         """
+        n_views = len(cameras)
+        h, w = int(depths.shape[1]), int(depths.shape[2])
+
+        masks_arr: np.ndarray | None = None
+        if masks is not None:
+            masks_arr = np.asarray(masks, dtype=np.float32)
+            if masks_arr.ndim == 4 and masks_arr.shape[-1] == 1:
+                masks_arr = masks_arr[..., 0]
+            if masks_arr.ndim != 3 or masks_arr.shape[0] < n_views or masks_arr.shape[1:] != (h, w):
+                raise ContractValidationError(
+                    f"TSDF masks shape {masks_arr.shape} is incompatible with "
+                    f"depths shape {depths.shape} and {n_views} cameras.",
+                    agent_fix_hint="Provide masks with shape (N, H, W) matching depths.",
+                )
+
+        normals_arr: np.ndarray | None = None
+        if normals is not None:
+            normals_arr = np.asarray(normals, dtype=np.float32)
+            if (
+                normals_arr.ndim != 4
+                or normals_arr.shape[0] < n_views
+                or normals_arr.shape[1:3] != (h, w)
+                or normals_arr.shape[3] != 3
+            ):
+                raise ContractValidationError(
+                    f"TSDF normals shape {normals_arr.shape} is incompatible with "
+                    f"depths shape {depths.shape} and {n_views} cameras.",
+                    agent_fix_hint="Provide world-space normals with shape (N, H, W, 3).",
+                )
+
         bx, by, bz = self.volume_bounds
         origin = self._compute_volume_origin(cameras, self.volume_bounds)
+        bounds_adapted = False
+
+        sample_pts = self._sample_depth_world_points(cameras, depths, masks=masks_arr)
+        if len(sample_pts) >= 16:
+            p_lo = np.percentile(sample_pts, 5, axis=0)
+            p_hi = np.percentile(sample_pts, 95, axis=0)
+            vol_lo = origin.astype(np.float64)
+            vol_hi = vol_lo + np.array([bx, by, bz], dtype=np.float64)
+            in_default = np.all((sample_pts >= vol_lo) & (sample_pts <= vol_hi), axis=1)
+            if float(np.mean(in_default)) < 0.5:
+                center = 0.5 * (p_lo + p_hi)
+                span = np.maximum(p_hi - p_lo, 0.4)
+                pad = np.maximum(span * 0.35, 0.25)
+                adapted_bounds = np.maximum(
+                    span + 2.0 * pad,
+                    np.array([bx, by, bz], dtype=np.float64),
+                )
+                bx = float(adapted_bounds[0])
+                by = float(adapted_bounds[1])
+                bz = float(adapted_bounds[2])
+                origin = (center - 0.5 * adapted_bounds).astype(np.float32)
+                bounds_adapted = True
+
         nx = int(bx / self.voxel_size)
         ny = int(by / self.voxel_size)
         nz = int(bz / self.voxel_size)
 
         # Limit resolution for memory safety (pure-numpy, must fit in RAM).
-        max_dim = 128
+        max_dim = 64 if bounds_adapted else 128
         if max(nx, ny, nz) > max_dim:
             scale = max_dim / max(nx, ny, nz)
             nx = max(int(nx * scale), 2)
@@ -607,6 +732,12 @@ class MultiViewInitializer:
             effective_voxel = max(bx / nx, by / ny, bz / nz)
         else:
             effective_voxel = self.voxel_size
+
+        effective_trunc = (
+            max(float(self.sdf_trunc), 2.5 * effective_voxel)
+            if bounds_adapted
+            else float(self.sdf_trunc)
+        )
 
         tsdf = np.ones((nx, ny, nz), dtype=np.float32)
         weight = np.zeros((nx, ny, nz), dtype=np.float32)
@@ -619,9 +750,6 @@ class MultiViewInitializer:
         # Meshgrid of world-space voxel centres → (nx*ny*nz, 3)
         gx, gy, gz = np.meshgrid(xs, ys, zs, indexing="ij")
         world_pts = np.stack([gx.ravel(), gy.ravel(), gz.ravel()], axis=-1)  # (M, 3)
-
-        n_views = len(cameras)
-        h, w = depths.shape[1], depths.shape[2]
 
         for vi in range(n_views):
             cam = cameras[vi]
@@ -651,27 +779,72 @@ class MultiViewInitializer:
 
             in_bounds = valid_z & (ui >= 0) & (ui < w) & (vi_arr >= 0) & (vi_arr < h)
 
-            # Sample depth.
+            if masks_arr is not None:
+                is_fg = np.zeros(len(cam_pts), dtype=bool)
+                if np.any(in_bounds):
+                    is_fg[in_bounds] = masks_arr[vi, vi_arr[in_bounds], ui[in_bounds]] > 0.5
+            else:
+                is_fg = in_bounds
+
+            fg_in_bounds = in_bounds & is_fg
+
+            # Sample depth on foreground pixels only so background clutter never enters TSDF.
             depth_sampled = np.zeros(len(cam_pts), dtype=np.float32)
-            if np.any(in_bounds):
-                depth_sampled[in_bounds] = depth_map[vi_arr[in_bounds], ui[in_bounds]]
+            if np.any(fg_in_bounds):
+                depth_sampled[fg_in_bounds] = depth_map[vi_arr[fg_in_bounds], ui[fg_in_bounds]]
 
             # SDF = observed depth - voxel depth along ray.
             sdf = depth_sampled - z_cam.astype(np.float32)
 
+            normal_weight: np.ndarray | None = None
+            if normals_arr is not None:
+                cos_inc = np.ones(len(cam_pts), dtype=np.float32)
+                if np.any(fg_in_bounds):
+                    n_samp = normals_arr[vi, vi_arr[fg_in_bounds], ui[fg_in_bounds]]
+                    n_len = np.linalg.norm(n_samp, axis=-1, keepdims=True)
+                    valid_n = (n_len[:, 0] > 1e-4) & np.all(np.isfinite(n_samp), axis=-1)
+                    n_unit = np.where(
+                        valid_n[:, np.newaxis],
+                        n_samp / np.clip(n_len, 1e-6, None),
+                        0.0,
+                    )
+                    cam_pos = np.asarray(cam.position, dtype=np.float32)
+                    to_cam = cam_pos[np.newaxis, :] - world_pts[fg_in_bounds]
+                    to_cam_len = np.clip(np.linalg.norm(to_cam, axis=-1, keepdims=True), 1e-6, None)
+                    to_cam_unit = to_cam / to_cam_len
+                    dot_inc = np.sum(n_unit * to_cam_unit, axis=-1)
+                    cos_inc_fg = np.where(valid_n, dot_inc, 1.0).astype(np.float32)
+                    cos_inc[fg_in_bounds] = cos_inc_fg
+                    # Point-to-plane orthogonal SDF correction for oblique surfaces
+                    ortho_scale = np.clip(cos_inc_fg, 0.2, 1.0)
+                    sdf[fg_in_bounds] = sdf[fg_in_bounds] * ortho_scale
+                normal_weight = np.where(
+                    cos_inc > 0.0,
+                    np.clip(cos_inc, 0.15, 1.0),
+                    0.05,
+                ).astype(np.float32)
+
             # Asymmetric truncation: only gate behind-surface side.
             # Free-space (sdf > 0) is always valid; behind-surface (sdf < 0)
             # is only valid within truncation distance.
-            valid = in_bounds & (depth_sampled > 0) & (sdf > -self.sdf_trunc)
-
-            tsdf_update = np.clip(sdf / self.sdf_trunc, -1.0, 1.0)
-
-            # Confidence weighting: weight by inverse depth (closer = more reliable)
-            confidence = np.where(
-                valid,
-                1.0 / np.clip(z_cam.astype(np.float32), 0.1, None),
-                0.0,
+            valid_fg = fg_in_bounds & (depth_sampled > 0) & (sdf > -effective_trunc)
+            bg_carve = (
+                (in_bounds & ~is_fg)
+                if masks_arr is not None
+                else np.zeros(len(cam_pts), dtype=bool)
             )
+            valid = valid_fg | bg_carve
+
+            tsdf_update = np.where(
+                valid_fg,
+                np.clip(sdf / effective_trunc, -1.0, 1.0),
+                1.0,
+            ).astype(np.float32)
+
+            # Confidence weighting: weight by inverse depth (and normal incidence when provided)
+            inv_z = 1.0 / np.clip(z_cam.astype(np.float32), 0.1, None)
+            fg_conf = inv_z * normal_weight if normal_weight is not None else inv_z
+            confidence = np.where(valid_fg, fg_conf, np.where(bg_carve, 0.5 * inv_z, 0.0))
 
             w_old = weight.ravel()
             tsdf_old = tsdf.ravel()
@@ -801,7 +974,22 @@ class MultiViewInitializer:
                 ),
             )
 
-        return MeshGeometry(vertices=verts, faces=faces)
+        v_normals: np.ndarray | None = None
+        if normals_arr is not None:
+            from synapse.recon.geometry import compute_normals
+
+            geo_n = compute_normals(verts, faces)
+            v_normals, _ = refine_vertex_normals_from_multiview(
+                verts,
+                geo_n,
+                cameras,
+                normals_arr,
+                depths=depths,
+                masks=masks_arr,
+                depth_tol=max(0.15, 3.0 * effective_trunc),
+            )
+
+        return MeshGeometry(vertices=verts, faces=faces, normals=v_normals)
 
     # ------------------------------------------------------------------
     # Visual hull
@@ -934,6 +1122,138 @@ class MultiViewInitializer:
             )
 
         return MeshGeometry(vertices=verts, faces=faces)
+
+
+def refine_vertex_normals_from_multiview(
+    vertices: np.ndarray,
+    geo_normals: np.ndarray,
+    cameras: list[CameraExtrinsics],
+    normals: np.ndarray,
+    *,
+    depths: np.ndarray | None = None,
+    masks: np.ndarray | None = None,
+    depth_tol: float = 0.2,
+    blend_weight: float = 0.8,
+) -> tuple[np.ndarray, float]:
+    """Orient and refine mesh vertex normals using multi-view FGPP world normals.
+
+    Projects mesh vertices into each camera view, samples valid visible FGPP
+    world-space normals, aligns geometric normal sign with observed normals,
+    and blends them smoothly.
+
+    Returns:
+        ``(refined_normals, mean_cosine_agreement)`` where ``refined_normals``
+        has shape ``(V, 3)`` float32 unit vectors and ``mean_cosine_agreement``
+        is the mean cosine similarity between refined normals and observed FGPP
+        normals across observed vertices (0.0 if no vertices were observed).
+    """
+    verts = np.asarray(vertices, dtype=np.float64)
+    geo = np.asarray(geo_normals, dtype=np.float64)
+    if len(verts) == 0 or len(cameras) == 0:
+        return geo.astype(np.float32), 0.0
+
+    nrm_arr = np.asarray(normals, dtype=np.float64)
+    if nrm_arr.ndim != 4 or nrm_arr.shape[-1] != 3 or nrm_arr.shape[0] == 0:
+        return geo.astype(np.float32), 0.0
+
+    n_views = min(len(cameras), int(nrm_arr.shape[0]))
+    h, w = int(nrm_arr.shape[1]), int(nrm_arr.shape[2])
+    fx = fy = float(w)
+    cx, cy = w / 2.0, h / 2.0
+
+    accum = np.zeros((len(verts), 3), dtype=np.float64)
+    w_accum = np.zeros(len(verts), dtype=np.float64)
+    centroid = np.mean(verts, axis=0)
+
+    for vi in range(n_views):
+        cam = cameras[vi]
+        T = np.asarray(cam.transform, dtype=np.float64)
+        R = T[:3, :3]
+        t = T[:3, 3]
+        cam_pts = (R @ verts.T).T + t
+        z = cam_pts[:, 2]
+        valid = z > 1e-6
+
+        u = np.full(len(verts), -1.0, dtype=np.float64)
+        v = np.full(len(verts), -1.0, dtype=np.float64)
+        u[valid] = fx * cam_pts[valid, 0] / z[valid] + cx
+        v[valid] = fy * cam_pts[valid, 1] / z[valid] + cy
+
+        ui = np.round(u).astype(np.int64)
+        vi_arr = np.round(v).astype(np.int64)
+        valid &= (ui >= 0) & (ui < w) & (vi_arr >= 0) & (vi_arr < h)
+
+        if masks is not None and vi < masks.shape[0]:
+            m_vi = np.asarray(masks[vi])
+            if m_vi.ndim == 3 and m_vi.shape[-1] == 1:
+                m_vi = m_vi[..., 0]
+            if m_vi.shape == (h, w):
+                valid_idx = np.where(valid)[0]
+                if len(valid_idx) > 0:
+                    valid[valid_idx] &= m_vi[vi_arr[valid_idx], ui[valid_idx]] > 0.5
+
+        if depths is not None and vi < depths.shape[0]:
+            d_vi = np.asarray(depths[vi], dtype=np.float64)
+            if d_vi.shape == (h, w):
+                valid_idx = np.where(valid)[0]
+                if len(valid_idx) > 0:
+                    d_samp = d_vi[vi_arr[valid_idx], ui[valid_idx]]
+                    valid[valid_idx] &= (
+                        np.isfinite(d_samp)
+                        & (d_samp > 0.0)
+                        & (np.abs(d_samp - z[valid_idx]) <= depth_tol)
+                    )
+
+        valid_idx = np.where(valid)[0]
+        if len(valid_idx) == 0:
+            continue
+
+        cam_pos = np.asarray(cam.position, dtype=np.float64)
+        if depths is None:
+            front_hemi = (
+                np.sum((verts[valid_idx] - centroid) * (cam_pos - centroid), axis=-1) >= 0.0
+            )
+            valid_idx = valid_idx[front_hemi]
+            if len(valid_idx) == 0:
+                continue
+
+        n_samp = nrm_arr[vi, vi_arr[valid_idx], ui[valid_idx]]
+        n_len = np.linalg.norm(n_samp, axis=-1, keepdims=True)
+        good_n = (n_len[:, 0] > 1e-4) & np.all(np.isfinite(n_samp), axis=-1)
+        if not np.any(good_n):
+            continue
+
+        valid_idx = valid_idx[good_n]
+        n_unit = n_samp[good_n] / n_len[good_n]
+
+        to_cam = cam_pos[np.newaxis, :] - verts[valid_idx]
+        to_cam /= np.clip(np.linalg.norm(to_cam, axis=-1, keepdims=True), 1e-8, None)
+        cos_v = np.sum(n_unit * to_cam, axis=-1)
+        view_w = np.clip(cos_v, 0.05, 1.0)
+
+        accum[valid_idx] += n_unit * view_w[:, np.newaxis]
+        w_accum[valid_idx] += view_w
+
+    obs_mask = w_accum > 1e-6
+    refined = geo.copy()
+    mean_cos = 0.0
+    if np.any(obs_mask):
+        obs_nrm = accum[obs_mask] / w_accum[obs_mask, np.newaxis]
+        obs_len = np.linalg.norm(obs_nrm, axis=-1, keepdims=True)
+        obs_good = obs_len[:, 0] > 1e-6
+        if np.any(obs_good):
+            obs_idx = np.where(obs_mask)[0][obs_good]
+            obs_unit = obs_nrm[obs_good] / obs_len[obs_good]
+            geo_sub = geo[obs_idx]
+            dots = np.sum(geo_sub * obs_unit, axis=-1, keepdims=True)
+            geo_oriented = np.where(dots < 0.0, -geo_sub, geo_sub)
+            w_blend = float(np.clip(blend_weight, 0.0, 1.0))
+            blended = (1.0 - w_blend) * geo_oriented + w_blend * obs_unit
+            b_len = np.clip(np.linalg.norm(blended, axis=-1, keepdims=True), 1e-8, None)
+            refined[obs_idx] = blended / b_len
+            mean_cos = float(np.mean(np.sum(refined[obs_idx] * obs_unit, axis=-1)))
+
+    return refined.astype(np.float32), mean_cos
 
 
 def _laplacian_sharpness(frame: np.ndarray) -> float:
