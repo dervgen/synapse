@@ -148,6 +148,8 @@ def run_couture_e2e_bench(
     write_baseline: bool = False,
     inject_baked_grey: bool = False,
     inject_penetration_mm: float = 0.0,
+    stage_inputs: dict[str, Any] | None = None,
+    stage_inputs_npz: Path | None = None,
     raise_on_fail: bool = False,
 ) -> CoutureE2EReport:
     """Execute Couture S1->S6 end-to-end evaluation with Tier-1 optics & wearable penetration gates."""
@@ -168,10 +170,27 @@ def run_couture_e2e_bench(
         raise_on_fail=False,
     )
 
-    stage_data = _build_synthetic_couture_stage_inputs(
-        inject_baked_grey=inject_baked_grey,
-        inject_penetration_mm=inject_penetration_mm,
-    )
+    using_external = stage_inputs is not None or stage_inputs_npz is not None
+    if stage_inputs is not None:
+        stage_data = dict(stage_inputs)
+    elif stage_inputs_npz is not None:
+        npz_p = Path(stage_inputs_npz)
+        if not npz_p.is_file():
+            raise AssetNotFoundError(
+                f"External couture stage inputs NPZ not found: {npz_p}",
+                agent_fix_hint="Provide an existing .npz containing mask/gt_alpha/pred_alpha/render_rgb/tangent_theta/cloth_verts/body_centers/body_radii.",
+            )
+        with np.load(npz_p, allow_pickle=False) as z:
+            stage_data = {k: np.asarray(z[k]) for k in z.files}
+            stage_data["dual_renderer_delta_e00"] = float(
+                np.asarray(stage_data.get("dual_renderer_delta_e00", 0.0)).reshape(-1)[0]
+            )
+    else:
+        stage_data = _build_synthetic_couture_stage_inputs(
+            inject_baked_grey=inject_baked_grey,
+            inject_penetration_mm=inject_penetration_mm,
+        )
+    _ = using_external
     mask = stage_data["mask"]
 
     # S1: Framing coverage compliance

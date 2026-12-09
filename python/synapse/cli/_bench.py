@@ -543,6 +543,15 @@ def register_bench_subparsers(
     )
     recon_dom_parser.add_argument("--inject-degradation", action="store_true", default=False)
     recon_dom_parser.add_argument("--output-dir", default=None)
+    recon_dom_parser.add_argument(
+        "--include-ext",
+        action="store_true",
+        default=False,
+        help="Include extended *_suite_ext_v1.json domain manifests alongside core v1 suites.",
+    )
+    from synapse.cli._bench_domains import register_canonical_domain_subparsers
+
+    register_canonical_domain_subparsers(subparsers, parents)
 
 
 def _cmd_bench_recon(args: argparse.Namespace) -> dict[str, Any]:
@@ -593,35 +602,14 @@ def _cmd_bench_recon(args: argparse.Namespace) -> dict[str, Any]:
 def _cmd_bench_recon_domain(args: argparse.Namespace) -> dict[str, Any]:
     """Run multi-domain 3D reconstruction benchmark suites (hair/apparel/footwear/jewelry)."""
     from synapse.bench.domain_recon_bench import run_domain_recon_bench
-    from synapse.errors import ContractValidationError
+    from synapse.cli._bench_domains import resolve_domain_suite_paths
 
     suites_dir = Path(
         str(getattr(args, "suites_dir", Path("benchmarks") / "recon_bench" / "domains"))
     )
-    domain_map = {
-        "hair_groom": suites_dir / "hair_suite_v1.json",
-        "hair": suites_dir / "hair_suite_v1.json",
-        "apparel": suites_dir / "apparel_suite_v1.json",
-        "footwear": suites_dir / "footwear_suite_v1.json",
-        "jewelry": suites_dir / "jewelry_suite_v1.json",
-    }
     raw_dom = str(getattr(args, "domain", "all")).strip().lower()
-    if raw_dom == "all":
-        paths = [
-            suites_dir / "hair_suite_v1.json",
-            suites_dir / "apparel_suite_v1.json",
-            suites_dir / "footwear_suite_v1.json",
-            suites_dir / "jewelry_suite_v1.json",
-        ]
-    else:
-        paths = []
-        for token in [t.strip() for t in raw_dom.split(",") if t.strip()]:
-            if token not in domain_map:
-                raise ContractValidationError(
-                    f"Unknown domain filter '{token}'. Expected one of: all, hair_groom, apparel, footwear, jewelry.",
-                    agent_fix_hint="Pass --domain all or a comma-separated subset of hair_groom,apparel,footwear,jewelry.",
-                )
-            paths.append(domain_map[token])
+    include_ext = bool(getattr(args, "include_ext", False))
+    paths = resolve_domain_suite_paths(suites_dir, raw_dom, include_ext=include_ext)
 
     out_raw = getattr(args, "output_dir", None)
     data_raw = getattr(args, "data_dir", None)
@@ -729,12 +717,17 @@ def dispatch_bench(
             trace_ctx,
         )
     else:
+        from synapse.cli._bench_domains import dispatch_canonical_domain_bench
+
+        canonical_rc = dispatch_canonical_domain_bench(str(cmd or ""), parsed, json_mode, trace_ctx)
+        if canonical_rc is not None:
+            return canonical_rc
         from synapse.errors import ExitCode, SynapseError
 
         err = SynapseError(
-            "Missing bench sub-command (list|export-fgpp|run|evaluate|compare)",
+            "Missing bench sub-command (list|export-fgpp|run|evaluate|compare|video|recon|recon-domain|face|motion|quality)",
             ExitCode.CONTRACT_ERROR,
-            "Use 'synapse-bench list', 'synapse-bench compare', etc.",
+            "Use 'synapse bench video|recon|face|motion|quality' or 'synapse-bench list'.",
         )
         if json_mode:
             import json

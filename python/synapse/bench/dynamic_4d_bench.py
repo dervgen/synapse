@@ -93,11 +93,29 @@ def run_dynamic_4d_bench(
     inject_hair_flicker: bool = False,
     inject_viseme_desync: bool = False,
     inject_renderer_drift_de00: float = 0.0,
+    external_sequence: dict[str, Any] | None = None,
+    sequence_npz: Path | None = None,
     raise_on_fail: bool = False,
 ) -> Dynamic4DReport:
     """Execute Dynamic4D-Bench coupled evaluation across human, cloth, face, and hair subsystems."""
     t0 = time.monotonic()
-    t_count = num_frames if num_frames is not None else (17 if mode == "fast" else 33)
+    ext_data: dict[str, Any] | None = None
+    if external_sequence is not None:
+        ext_data = dict(external_sequence)
+    elif sequence_npz is not None:
+        npz_p = Path(sequence_npz)
+        if not npz_p.is_file():
+            raise AssetNotFoundError(
+                f"External Dynamic4D sequence NPZ not found: {npz_p}",
+                agent_fix_hint="Pass an existing .npz containing foot_positions/foot_contacts/cloth_verts/body_centers/body_radii.",
+            )
+        with np.load(npz_p, allow_pickle=False) as z:
+            ext_data = {k: np.asarray(z[k]) for k in z.files}
+
+    if ext_data is not None and "foot_positions" in ext_data:
+        t_count = int(np.asarray(ext_data["foot_positions"]).shape[0])
+    else:
+        t_count = num_frames if num_frames is not None else (17 if mode == "fast" else 33)
     _validate_4k_plus_1(t_count)
 
     # NEG-HM01 automatic license propagation for HY-Motion derived scenes
@@ -107,23 +125,34 @@ def run_dynamic_4d_bench(
     training_allowed = False
 
     # 1. Bipedal foot contact trajectory (Y-up)
-    foot_pos = np.zeros((t_count, 2, 3), dtype=np.float64)
-    contacts = np.zeros((t_count, 2), dtype=bool)
-    half = t_count // 2
-    for t in range(t_count):
-        contacts[t, 0] = t <= half
-        contacts[t, 1] = t >= max(1, half - 1)
-        foot_pos[t, 0] = [-0.11, 0.0, 0.0] if contacts[t, 0] else [-0.11, 0.05, 0.02 * (t - half)]
-        foot_pos[t, 1] = [0.11, 0.0, 0.04] if contacts[t, 1] else [0.11, 0.05, 0.02 * t]
+    if ext_data is not None and "foot_positions" in ext_data and "foot_contacts" in ext_data:
+        foot_pos = np.asarray(ext_data["foot_positions"], dtype=np.float64)
+        contacts = np.asarray(ext_data["foot_contacts"], dtype=bool)
+    else:
+        foot_pos = np.zeros((t_count, 2, 3), dtype=np.float64)
+        contacts = np.zeros((t_count, 2), dtype=bool)
+        half = t_count // 2
+        for t in range(t_count):
+            contacts[t, 0] = t <= half
+            contacts[t, 1] = t >= max(1, half - 1)
+            foot_pos[t, 0] = (
+                [-0.11, 0.0, 0.0] if contacts[t, 0] else [-0.11, 0.05, 0.02 * (t - half)]
+            )
+            foot_pos[t, 1] = [0.11, 0.0, 0.04] if contacts[t, 1] else [0.11, 0.05, 0.02 * t]
     slide_cm = round(float(foot_sliding_cm(foot_pos, contacts)), 6)
 
     # 2. Moving body proxy + coupled open-shell apparel vertices
-    body_centers = np.zeros((t_count, 1, 3), dtype=np.float64)
-    body_centers[:, 0, 2] = np.linspace(0.0, 0.12, t_count)
-    body_radii = np.array([0.20], dtype=np.float64)
-    cloth_verts = np.zeros((t_count, 32, 3), dtype=np.float64)
-    cloth_verts[:, :, 2] = body_centers[:, 0, 2][:, None]
-    cloth_verts[:, :, 0] = 0.206 - (inject_cloth_penetration_mm / 1000.0)
+    if ext_data is not None and {"cloth_verts", "body_centers", "body_radii"} <= set(ext_data):
+        body_centers = np.asarray(ext_data["body_centers"], dtype=np.float64)
+        body_radii = np.asarray(ext_data["body_radii"], dtype=np.float64)
+        cloth_verts = np.asarray(ext_data["cloth_verts"], dtype=np.float64)
+    else:
+        body_centers = np.zeros((t_count, 1, 3), dtype=np.float64)
+        body_centers[:, 0, 2] = np.linspace(0.0, 0.12, t_count)
+        body_radii = np.array([0.20], dtype=np.float64)
+        cloth_verts = np.zeros((t_count, 32, 3), dtype=np.float64)
+        cloth_verts[:, :, 2] = body_centers[:, 0, 2][:, None]
+        cloth_verts[:, :, 0] = 0.206 - (inject_cloth_penetration_mm / 1000.0)
     cloth_pen_mm = compute_dynamic_cloth_penetration_mm(cloth_verts, (body_centers, body_radii))
 
     # 3. HairGroom sequence temporal flicker

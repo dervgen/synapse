@@ -189,6 +189,12 @@ def build_parser() -> argparse.ArgumentParser:
         default=False,
         help="Disable NEG-106-02 strict promotion guard (local diagnostics only).",
     )
+    parser.add_argument(
+        "--json",
+        action="store_true",
+        default=False,
+        help="Emit pure JSON output to stdout (Synapse CLI contract).",
+    )
     return parser
 
 
