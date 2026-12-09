@@ -36,7 +36,7 @@ import urllib.request
 import zlib
 from collections.abc import Mapping, Sequence
 from pathlib import Path
-from typing import Any, cast
+from typing import Any, Protocol, cast, runtime_checkable
 
 import numpy as np
 from numpy.typing import NDArray
@@ -675,6 +675,154 @@ def probe_video_to_asset(
     }
 
 
+@runtime_checkable
+class DonorVaultConnector(Protocol):
+    """Injectable protocol decoupling Stage 1 donor retrieval from direct asset-vault HTTP (NG-4)."""
+
+    def query_donors(
+        self,
+        *,
+        category: str,
+        shape_vec: list[float],
+        commercial_only: bool,
+        top_k: int = 5,
+    ) -> tuple[list[dict[str, Any]], dict[str, Any]]:
+        """Return ``(matches, summary)`` for donor templates matching *shape_vec*."""
+        ...
+
+
+@runtime_checkable
+class RenderFarmConnector(Protocol):
+    """Injectable protocol decoupling Stage 4 job submission from direct render-farm HTTP (NG-4)."""
+
+    def submit_job(
+        self,
+        *,
+        job_payload: dict[str, Any],
+    ) -> dict[str, Any]:
+        """Submit a ``video_to_asset`` job bundle and return receipt metadata."""
+        ...
+
+
+class HttpDonorVaultConnector:
+    """Default HTTP adapter for explicit ``asset_vault_url`` donor queries."""
+
+    def __init__(self, asset_vault_url: str, *, timeout_s: float = 30.0) -> None:
+        self._root = asset_vault_url.rstrip("/")
+        self._timeout_s = timeout_s
+
+    def query_donors(
+        self,
+        *,
+        category: str,
+        shape_vec: list[float],
+        commercial_only: bool,
+        top_k: int = 5,
+    ) -> tuple[list[dict[str, Any]], dict[str, Any]]:
+        try:
+            v_status, v_body = _http_json_request(
+                f"{self._root}/api/v1/donor-templates/query",
+                method="POST",
+                payload={
+                    "category": category,
+                    "shape_vec": shape_vec,
+                    "commercial_only": commercial_only,
+                    "exclude_copyleft": commercial_only,
+                    "top_k": top_k,
+                },
+                timeout_s=self._timeout_s,
+                service_label="asset-vault",
+            )
+        except TimeoutError as exc:
+            raise BackendUnavailableError(
+                f"asset-vault donor query timed out: {exc}",
+                agent_fix_hint="Verify asset-vault availability at --asset-vault-url / ASSET_VAULT_URL.",
+            ) from exc
+
+        if v_status >= 500:
+            raise BackendUnavailableError(
+                f"asset-vault donor-templates query failed (HTTP {v_status}): {v_body}",
+                agent_fix_hint="Verify asset-vault PostgreSQL/pgvector pool health.",
+                details={"http_status": v_status, "asset_vault_url": self._root},
+            )
+        if v_status >= 400:
+            raise ContractValidationError(
+                f"asset-vault rejected donor-templates query (HTTP {v_status}): {v_body}",
+                agent_fix_hint=str(
+                    v_body.get(
+                        "agent_fix_hint",
+                        "Verify category and 768-dim shape_vec for POST /api/v1/donor-templates/query.",
+                    )
+                ),
+                details={"http_status": v_status},
+            )
+
+        raw_matches = v_body.get("matches")
+        matches = (
+            [item for item in raw_matches if isinstance(item, dict)]
+            if isinstance(raw_matches, list)
+            else []
+        )
+        summary = {
+            "endpoint": f"{self._root}/api/v1/donor-templates/query",
+            "http_status": v_status,
+            "match_count": len(matches),
+            "commercial_only": commercial_only,
+        }
+        return matches, summary
+
+
+class HttpRenderFarmConnector:
+    """Default HTTP adapter for explicit ``render_farm_url`` job submission."""
+
+    def __init__(self, render_farm_url: str, *, timeout_s: float = 30.0) -> None:
+        self._root = render_farm_url.rstrip("/")
+        self._timeout_s = timeout_s
+
+    def submit_job(self, *, job_payload: dict[str, Any]) -> dict[str, Any]:
+        rf_health = _check_service_health(
+            self._root, service_label="render-farm", timeout_s=self._timeout_s
+        )
+        try:
+            status, body = _http_json_request(
+                f"{self._root}/api/v1/projects",
+                method="POST",
+                payload=job_payload,
+                timeout_s=self._timeout_s,
+                service_label="render-farm",
+            )
+        except TimeoutError as exc:
+            raise BackendUnavailableError(
+                f"render-farm video_to_asset submission timed out: {exc}",
+                agent_fix_hint="Verify render-farm API responsiveness at --render-farm-url / RENDER_FARM_URL.",
+            ) from exc
+
+        if status >= 500:
+            raise BackendUnavailableError(
+                f"render-farm video_to_asset job submission failed (HTTP {status}): {body}",
+                agent_fix_hint="Inspect render-farm API/worker logs and retry.",
+                details={"http_status": status, "render_farm_url": self._root},
+            )
+        if status >= 400:
+            raise ContractValidationError(
+                f"render-farm rejected video_to_asset job payload (HTTP {status}): {body}",
+                agent_fix_hint="Verify render-farm POST /api/v1/projects contract and pipeline_type='video_to_asset'.",
+                details={"http_status": status},
+            )
+
+        return {
+            "stage": "stage4_frame_match_and_parity",
+            "executor": "render_farm",
+            "render_farm_url": self._root,
+            "render_farm_health": rf_health,
+            "pipeline_type": "video_to_asset",
+            "http_status": status,
+            "job_id": body.get("id") or body.get("job_id") or body.get("project_id"),
+            "status": "submitted",
+            "response": body,
+        }
+
+
 def _stage1_foundary_and_vault(
     *,
     src: Path,
@@ -698,10 +846,12 @@ def _stage1_foundary_and_vault(
     allow_partial_skip: bool = False,
     dry_run_plan: bool = False,
     prompt: str = "",
+    donor_vault_connector: DonorVaultConnector | None = None,
 ) -> tuple[dict[str, Any], dict[str, Any]]:
     """Execute Stage 1: cloud_http routes + Foundary GPU inference + probe + Asset-Vault routing."""
     cloud_receipts: list[dict[str, Any]] = []
     foundary_receipts: list[dict[str, Any]] = []
+    foundary_outputs: dict[str, dict[str, Any]] = {}
     foundary_health: dict[str, Any] | None = None
     foundary_probe_vec: NDArray[np.float32] | None = None
     active_prompt = prompt.strip() or f"video-to-asset {category} {asset_id}"
@@ -921,6 +1071,13 @@ def _stage1_foundary_and_vault(
             outputs = body.get("outputs", {}) if isinstance(body.get("outputs"), dict) else {}
             if foundary_probe_vec is None:
                 foundary_probe_vec = _extract_embedding_from_outputs(outputs)
+            # Preserve structured Stage 1 outputs for downstream Stage 2/3 consumption
+            foundary_outputs[model_id] = {
+                k: v
+                for k, v in outputs.items()
+                if not isinstance(v, (bytes, bytearray))
+                and not (isinstance(v, str) and len(v) > 65536)
+            }
 
             foundary_receipts.append(
                 {
@@ -1017,72 +1174,32 @@ def _stage1_foundary_and_vault(
             weights_path=dinov2_weights,
         )
 
-    # 1D. Asset-Vault donor query + 3-way ARAP route selection
+    # 1D. Asset-Vault donor query (via injectable DonorVaultConnector protocol) + 3-way ARAP routing
     candidates: list[DonorCandidate] = []
     vault_response_summary: dict[str, Any] | None = None
-    if asset_vault_url and not dry_run_plan:
-        vault_root = asset_vault_url.rstrip("/")
-        try:
-            v_status, v_body = _http_json_request(
-                f"{vault_root}/api/v1/donor-templates/query",
-                method="POST",
-                payload={
-                    "category": category,
-                    "shape_vec": [float(x) for x in probe_vec.tolist()],
-                    "commercial_only": commercial_only,
-                    "exclude_copyleft": commercial_only,
-                    "top_k": 5,
-                },
-                timeout_s=http_timeout_s,
-                service_label="asset-vault",
-            )
-        except TimeoutError as exc:
-            raise BackendUnavailableError(
-                f"asset-vault donor query timed out: {exc}",
-                agent_fix_hint="Verify asset-vault availability at --asset-vault-url / ASSET_VAULT_URL.",
-            ) from exc
-
-        if v_status >= 500:
-            raise BackendUnavailableError(
-                f"asset-vault donor-templates query failed (HTTP {v_status}): {v_body}",
-                agent_fix_hint="Verify asset-vault PostgreSQL/pgvector pool health.",
-                details={"http_status": v_status, "asset_vault_url": asset_vault_url},
-            )
-        if v_status >= 400:
-            raise ContractValidationError(
-                f"asset-vault rejected donor-templates query (HTTP {v_status}): {v_body}",
-                agent_fix_hint=str(
-                    v_body.get(
-                        "agent_fix_hint",
-                        "Verify category and 768-dim shape_vec for POST /api/v1/donor-templates/query.",
-                    )
-                ),
-                details={"http_status": v_status},
-            )
-
-        raw_matches = v_body.get("matches")
-        if isinstance(raw_matches, list):
-            for item in raw_matches:
-                if not isinstance(item, dict):
-                    continue
-                did = str(item.get("asset_id") or item.get("donor_id") or "donor_unknown")
-                lic = str(item.get("spdx_license_id") or item.get("license_id") or "UNKNOWN")
-                sim = float(item.get("cosine_similarity", 0.0))
-                cat = str(item.get("category") or category)
-                candidates.append(
-                    DonorCandidate(
-                        donor_id=did,
-                        category=cat,
-                        cosine_similarity=sim,
-                        license_id=lic,
-                    )
+    active_vault_connector: DonorVaultConnector | None = donor_vault_connector
+    if active_vault_connector is None and asset_vault_url and not dry_run_plan:
+        active_vault_connector = HttpDonorVaultConnector(asset_vault_url, timeout_s=http_timeout_s)
+    if active_vault_connector is not None and not dry_run_plan:
+        raw_matches, vault_response_summary = active_vault_connector.query_donors(
+            category=category,
+            shape_vec=[float(x) for x in probe_vec.tolist()],
+            commercial_only=commercial_only,
+            top_k=5,
+        )
+        for item in raw_matches:
+            did = str(item.get("asset_id") or item.get("donor_id") or "donor_unknown")
+            lic = str(item.get("spdx_license_id") or item.get("license_id") or "UNKNOWN")
+            sim = float(item.get("cosine_similarity", 0.0))
+            cat = str(item.get("category") or category)
+            candidates.append(
+                DonorCandidate(
+                    donor_id=did,
+                    category=cat,
+                    cosine_similarity=sim,
+                    license_id=lic,
                 )
-        vault_response_summary = {
-            "endpoint": f"{vault_root}/api/v1/donor-templates/query",
-            "http_status": v_status,
-            "match_count": len(candidates),
-            "commercial_only": commercial_only,
-        }
+            )
     elif similarity_fallback > 0.0:
         candidates.append(
             DonorCandidate(
@@ -1131,6 +1248,7 @@ def _stage1_foundary_and_vault(
         "foundary_url": foundary_url or None,
         "foundary_health": foundary_health,
         "foundary_receipts": foundary_receipts,
+        "foundary_outputs": foundary_outputs,
         "asset_vault": vault_response_summary,
         "probe": probe_res,
     }
@@ -1233,6 +1351,7 @@ def _stage2_and_3_sculpt_bake(
     run_stage3: bool = True,
     allow_partial_skip: bool = False,
     dry_run_plan: bool = False,
+    stage1_outputs: Mapping[str, Any] | None = None,
 ) -> tuple[dict[str, Any], dict[str, Any]]:
     """Execute Stage 2 (ARAP/sculpt) and/or Stage 3 (bake) independently via gateway or worker."""
     stage2_skipped: dict[str, Any] = {"stage": "stage2_tri_model_sculpt", "status": "skipped"}
@@ -1307,6 +1426,7 @@ def _stage2_and_3_sculpt_bake(
                             "donor_id": probe_res["selected_donor_id"],
                             "commercial_only": commercial_only,
                             "timeout_s": remaining_s,
+                            "stage1_outputs": dict(stage1_outputs or {}),
                         },
                         timeout_s=req_timeout_s,
                         service_label="forgekit-gateway:sculpt",
@@ -1524,15 +1644,19 @@ def _stage4_render_farm_submit(
     http_timeout_s: float,
     allow_partial_skip: bool = False,
     dry_run_plan: bool = False,
+    render_farm_connector: RenderFarmConnector | None = None,
 ) -> dict[str, Any]:
-    """Execute Stage 4: submit ``video_to_asset`` pipeline job to render-farm."""
+    """Execute Stage 4: submit ``video_to_asset`` pipeline job via ``RenderFarmConnector``."""
     if dry_run_plan:
         return {
             "stage": "stage4_frame_match_and_parity",
             "executor": "offline_dry_run",
             "status": "skipped_dry_run_plan",
         }
-    if not render_farm_url:
+    active_farm_connector: RenderFarmConnector | None = render_farm_connector
+    if active_farm_connector is None and render_farm_url:
+        active_farm_connector = HttpRenderFarmConnector(render_farm_url, timeout_s=http_timeout_s)
+    if active_farm_connector is None:
         if allow_partial_skip:
             return {
                 "stage": "stage4_frame_match_and_parity",
@@ -1540,17 +1664,14 @@ def _stage4_render_farm_submit(
                 "status": "skipped_no_render_farm_configured",
             }
         raise BackendUnavailableError(
-            "Stage 4 requires render-farm endpoint (--render-farm-url / RENDER_FARM_URL).",
+            "Stage 4 requires render-farm endpoint (--render-farm-url / RENDER_FARM_URL) "
+            "or an injected RenderFarmConnector.",
             agent_fix_hint=(
                 "Configure RENDER_FARM_URL or pass '--render-farm-url http://<host>:<port>', "
                 "or explicitly pass '--allow-partial-skip' / '--dry-run-plan'."
             ),
             details={"stage": "stage4"},
         )
-    rf_root = render_farm_url.rstrip("/")
-    rf_health = _check_service_health(
-        rf_root, service_label="render-farm", timeout_s=http_timeout_s
-    )
     job_payload: dict[str, Any] = {
         "name": f"v2a-{asset_id}",
         "pipeline_type": "video_to_asset",
@@ -1579,44 +1700,7 @@ def _stage4_render_farm_submit(
             "ckpt_s1_path": ckpt_s1_path,
         },
     }
-    try:
-        status, body = _http_json_request(
-            f"{rf_root}/api/v1/projects",
-            method="POST",
-            payload=job_payload,
-            timeout_s=http_timeout_s,
-            service_label="render-farm",
-        )
-    except TimeoutError as exc:
-        raise BackendUnavailableError(
-            f"render-farm video_to_asset submission timed out: {exc}",
-            agent_fix_hint="Verify render-farm API responsiveness at --render-farm-url / RENDER_FARM_URL.",
-        ) from exc
-
-    if status >= 500:
-        raise BackendUnavailableError(
-            f"render-farm video_to_asset job submission failed (HTTP {status}): {body}",
-            agent_fix_hint="Inspect render-farm API/worker logs and retry.",
-            details={"http_status": status, "render_farm_url": render_farm_url},
-        )
-    if status >= 400:
-        raise ContractValidationError(
-            f"render-farm rejected video_to_asset job payload (HTTP {status}): {body}",
-            agent_fix_hint="Verify render-farm POST /api/v1/projects contract and pipeline_type='video_to_asset'.",
-            details={"http_status": status},
-        )
-
-    return {
-        "stage": "stage4_frame_match_and_parity",
-        "executor": "render_farm",
-        "render_farm_url": rf_root,
-        "render_farm_health": rf_health,
-        "pipeline_type": "video_to_asset",
-        "http_status": status,
-        "job_id": body.get("id") or body.get("job_id") or body.get("project_id"),
-        "status": "submitted",
-        "response": body,
-    }
+    return active_farm_connector.submit_job(job_payload=job_payload)
 
 
 def run_video_to_asset(
@@ -1647,6 +1731,8 @@ def run_video_to_asset(
     allow_partial_skip: bool = False,
     dry_run_plan: bool = False,
     prompt: str = "",
+    donor_vault_connector: DonorVaultConnector | None = None,
+    render_farm_connector: RenderFarmConnector | None = None,
 ) -> dict[str, Any]:
     """Orchestrate the RFC 0116 4-stage video-to-asset pipeline."""
     if not input_path:
@@ -1698,50 +1784,109 @@ def run_video_to_asset(
     plan_res = plan_video_to_asset(models=parsed_models, commercial_only=commercial_only)
 
     artifacts: dict[str, str] = {}
-    probe_res, stage1_artifact = _stage1_foundary_and_vault(
-        src=src,
-        input_sha256=input_sha256,
-        asset_id=asset_id,
-        category=category,
-        models=parsed_models,
-        plan_res=plan_res,
-        commercial_only=commercial_only,
-        probe_backend=probe_backend,
-        dinov2_weights=dinov2_weights,
-        foundary_url=resolved_foundary,
-        asset_vault_url=resolved_vault,
-        require_live_gpu=require_live_gpu,
-        http_timeout_s=http_timeout_s,
-        similarity_fallback=similarity,
-        donor_id_fallback=donor_id,
-        donor_license_fallback=donor_license,
-        max_jacobian=max_jacobian,
-        cloud_endpoints=cloud_endpoints,
-        allow_partial_skip=allow_partial_skip,
-        dry_run_plan=dry_run_plan,
-        prompt=prompt,
-    )
-    s1_path = _write_json_artifact(out_dir_path, "stage1_probe_route.json", stage1_artifact)
-    ckpt_s1_path = _write_json_artifact(
-        out_dir_path,
-        "ckpt_s1.json",
-        {
-            "checkpoint": "ckpt_s1",
-            "asset_id": asset_id,
-            "input_sha256": input_sha256,
-            "route": probe_res["route"],
-            "selected_donor_id": probe_res["selected_donor_id"],
-            "commercial_allowed": bool(
-                plan_res["commercial_allowed"] and probe_res["commercial_allowed"]
-            ),
-        },
-    )
-    if s1_path:
-        artifacts["stage1"] = s1_path
-    if ckpt_s1_path:
-        artifacts["ckpt_s1"] = ckpt_s1_path
+    run_s1 = stage_sel in ("all", "stage1", "1")
+    ckpt_s1_path: str | None = None
 
-    commercial_allowed = bool(plan_res["commercial_allowed"] and probe_res["commercial_allowed"])
+    if run_s1:
+        probe_res, stage1_artifact = _stage1_foundary_and_vault(
+            src=src,
+            input_sha256=input_sha256,
+            asset_id=asset_id,
+            category=category,
+            models=parsed_models,
+            plan_res=plan_res,
+            commercial_only=commercial_only,
+            probe_backend=probe_backend,
+            dinov2_weights=dinov2_weights,
+            foundary_url=resolved_foundary,
+            asset_vault_url=resolved_vault,
+            require_live_gpu=require_live_gpu,
+            http_timeout_s=http_timeout_s,
+            similarity_fallback=similarity,
+            donor_id_fallback=donor_id,
+            donor_license_fallback=donor_license,
+            max_jacobian=max_jacobian,
+            cloud_endpoints=cloud_endpoints,
+            allow_partial_skip=allow_partial_skip,
+            dry_run_plan=dry_run_plan,
+            prompt=prompt,
+            donor_vault_connector=donor_vault_connector,
+        )
+        s1_path = _write_json_artifact(out_dir_path, "stage1_probe_route.json", stage1_artifact)
+        ckpt_s1_path = _write_json_artifact(
+            out_dir_path,
+            "ckpt_s1.json",
+            {
+                "checkpoint": "ckpt_s1",
+                "asset_id": asset_id,
+                "input_sha256": input_sha256,
+                "route": probe_res["route"],
+                "selected_donor_id": probe_res["selected_donor_id"],
+                "foundary_outputs": stage1_artifact.get("foundary_outputs", {}),
+                "commercial_allowed": bool(
+                    plan_res["commercial_allowed"] and probe_res["commercial_allowed"]
+                ),
+            },
+        )
+        if s1_path:
+            artifacts["stage1"] = s1_path
+        if ckpt_s1_path:
+            artifacts["ckpt_s1"] = ckpt_s1_path
+    else:
+        # Stage 2/3/4 selected: reuse saved Stage 1 checkpoint if present instead of re-running Stage 1
+        saved_s1_path = out_dir_path / "stage1_probe_route.json" if out_dir_path else None
+        saved_ckpt_path = out_dir_path / "ckpt_s1.json" if out_dir_path else None
+        if saved_s1_path is not None and saved_s1_path.is_file():
+            loaded_s1 = json.loads(saved_s1_path.read_text(encoding="utf-8"))
+            probe_res = dict(loaded_s1.get("probe") or {})
+            stage1_artifact = {
+                **loaded_s1,
+                "status": "reused_from_checkpoint",
+            }
+            artifacts["stage1"] = str(saved_s1_path)
+            if saved_ckpt_path is not None and saved_ckpt_path.is_file():
+                ckpt_s1_path = str(saved_ckpt_path)
+                artifacts["ckpt_s1"] = ckpt_s1_path
+        elif saved_ckpt_path is not None and saved_ckpt_path.is_file():
+            loaded_ckpt = json.loads(saved_ckpt_path.read_text(encoding="utf-8"))
+            probe_res = {
+                "command": "video-to-asset.probe",
+                "route": loaded_ckpt.get("route", "from_scratch_3d"),
+                "selected_donor_id": loaded_ckpt.get("selected_donor_id"),
+                "commercial_allowed": bool(loaded_ckpt.get("commercial_allowed", True)),
+            }
+            stage1_artifact = {
+                "stage": "stage1_recon_probe_donor_fit",
+                "status": "reused_from_checkpoint",
+                "foundary_outputs": dict(loaded_ckpt.get("foundary_outputs") or {}),
+                "probe": probe_res,
+            }
+            ckpt_s1_path = str(saved_ckpt_path)
+            artifacts["ckpt_s1"] = ckpt_s1_path
+        else:
+            probe_res = probe_video_to_asset(
+                asset_id=asset_id,
+                category=category,
+                similarity=similarity,
+                donor_id=donor_id,
+                donor_license=donor_license,
+                models=parsed_models,
+                commercial_only=commercial_only,
+                max_jacobian=max_jacobian,
+                probe_backend=probe_backend,
+                input_path=src,
+                dinov2_weights=dinov2_weights,
+            )
+            stage1_artifact = {
+                "stage": "stage1_recon_probe_donor_fit",
+                "status": "skipped",
+                "foundary_outputs": {},
+                "probe": probe_res,
+            }
+
+    commercial_allowed = bool(
+        plan_res["commercial_allowed"] and probe_res.get("commercial_allowed", True)
+    )
 
     stage2_res: dict[str, Any] = {"stage": "stage2_tri_model_sculpt", "status": "skipped"}
     stage3_res: dict[str, Any] = {"stage": "stage3_delight_and_dual_bake", "status": "skipped"}
@@ -1765,6 +1910,7 @@ def run_video_to_asset(
             run_stage3=run_s3,
             allow_partial_skip=allow_partial_skip,
             dry_run_plan=dry_run_plan,
+            stage1_outputs=stage1_artifact.get("foundary_outputs"),
         )
         if run_s2:
             s2_path = _write_json_artifact(out_dir_path, "stage2_sculpt_arap.json", stage2_res)
@@ -1788,6 +1934,7 @@ def run_video_to_asset(
             http_timeout_s=http_timeout_s,
             allow_partial_skip=allow_partial_skip,
             dry_run_plan=dry_run_plan,
+            render_farm_connector=render_farm_connector,
         )
         s4_path = _write_json_artifact(out_dir_path, "stage4_render_farm.json", stage4_res)
         if s4_path:
@@ -1817,6 +1964,10 @@ def run_video_to_asset(
 __all__ = [
     "STAGE2_TIMEOUT_LIMIT_S",
     "_VALID_STAGES",
+    "DonorVaultConnector",
+    "HttpDonorVaultConnector",
+    "HttpRenderFarmConnector",
+    "RenderFarmConnector",
     "_check_service_health",
     "_compute_input_sha256",
     "_http_json_request",

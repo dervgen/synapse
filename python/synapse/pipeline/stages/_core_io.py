@@ -83,8 +83,8 @@ def _radiance_frames_to_srgb_u8(
             ),
         )
 
-    knee = 0.8
-    headroom = 1.0 - knee
+    from synapse.style.aces_color import soft_knee_forward_tonemap
+
     srgb_list: list[np.ndarray] = []
     for f in fgpp_frames:
         rad = getattr(f, "direct_radiance", None)
@@ -96,8 +96,7 @@ def _radiance_frames_to_srgb_u8(
 
         aces = linear_srgb_to_acescg(rad_arr)
         aces_pos = np.maximum(aces, 0.0)
-        shoulder = knee + headroom * np.tanh(np.maximum(aces_pos - knee, 0.0) / headroom)
-        aces_mapped = np.where(aces_pos <= knee, aces_pos, shoulder)
+        aces_mapped = soft_knee_forward_tonemap(aces_pos)
 
         lin_srgb = np.clip(acescg_to_linear_srgb(aces_mapped), 0.0, 1.0)
         srgb_f = np.clip(linear_to_srgb(lin_srgb), 0.0, 1.0)

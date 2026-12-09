@@ -1852,7 +1852,7 @@ def _cmd_recon_face_texture(args: argparse.Namespace) -> dict[str, Any]:
         attach_glb=Path(attach_glb_raw) if attach_glb_raw else None,
     )
     qr = result.quality_report
-    return {
+    payload: dict[str, Any] = {
         "uv_space": result.pbr_pack.uv_space,
         "resolution": result.pbr_pack.resolution,
         "recipe": cfg.recipe,
@@ -1867,6 +1867,18 @@ def _cmd_recon_face_texture(args: argparse.Namespace) -> dict[str, Any]:
         "output_paths": result.output_paths,
         "warnings": result.warnings,
     }
+    if qr is not None and not qr.passed:
+        from synapse.errors import QualityGateError
+
+        raise QualityGateError(
+            f"face-texture quality gate failed (warnings={result.warnings}).",
+            agent_fix_hint=(
+                "Inspect face-texture quality_report metrics (visible_protect_delta_e00, "
+                "albedo physical range, normal unit error) and re-run with higher-quality inputs."
+            ),
+            details=payload,
+        )
+    return payload
 
 
 def _cmd_recon_list_domains(args: argparse.Namespace) -> dict[str, Any]:

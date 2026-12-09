@@ -79,6 +79,11 @@ def register_couture_synth_subparser(
 
 
 def _cmd_couture_synth(args: argparse.Namespace) -> dict[str, Any]:
+    if not getattr(args, "category", None):
+        raise ContractValidationError(
+            "Missing required --category flag.",
+            agent_fix_hint="Pass --category <apparel|footwear|jewelry> to synapse couture-synth.",
+        )
     cfg = CoutureSynthConfig(
         category=str(args.category),
         ref=str(args.ref),
@@ -112,8 +117,6 @@ def dispatch_couture_synth(
     parser: argparse.ArgumentParser,
 ) -> int:
     """Dispatch ``synapse couture-synth`` through the unified JSON/error wrapper."""
-    if not getattr(parsed, "category", None):
-        raise ContractValidationError("Missing required --category flag.")
     return _run_with_json_mode(
         _cmd_couture_synth,
         parsed,

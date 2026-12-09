@@ -134,7 +134,7 @@ def main_synapse(args: list[str] | None = None) -> int:
             from synapse.observability import init_traceboard
 
             cmd = str(parsed.command)
-            sub_cmd = getattr(parsed, f"{cmd}_command", None)
+            sub_cmd = getattr(parsed, f"{cmd.replace('-', '_')}_command", None)
             run_suffix = f"{cmd}_{sub_cmd}" if sub_cmd else cmd
             init_traceboard(
                 tb_dir,

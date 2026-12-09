@@ -202,32 +202,46 @@ def handle_kinematic_distill(
     Returns:
         Dict with ``output_paths`` to the IK-solved skeleton data.
     """
+    from synapse.errors import AssetNotFoundError
     from synapse.recon.kinematics import solve_zero_slip_ik
 
     params = dict(manifest.params)
     fps = float(params.get("fps", 30.0))
 
-    # Load skeleton template
+    # Load skeleton template — fail closed (Exit 20) when input is absent
     skeleton_path = manifest.inputs.get("skeleton", "")
-    if skeleton_path and Path(skeleton_path).is_file():
+    if skeleton_path:
+        if not Path(skeleton_path).is_file():
+            raise AssetNotFoundError(
+                f"kinematic_distill skeleton file not found: {skeleton_path!r}",
+                agent_fix_hint="Provide an existing skeleton JSON via manifest.inputs['skeleton'].",
+            )
         with open(skeleton_path, encoding="utf-8") as f:
             skeleton_data = json.loads(f.read())
+    elif isinstance(params.get("skeleton_template"), dict) and params["skeleton_template"]:
+        skeleton_data = dict(params["skeleton_template"])
     else:
-        skeleton_data = dict(params.get("skeleton_template", {}))
+        raise AssetNotFoundError(
+            "kinematic_distill requires manifest.inputs['skeleton'] (or non-empty params['skeleton_template']).",
+            agent_fix_hint="Provide manifest.inputs['skeleton'] pointing to a skeleton JSON file.",
+        )
 
-    # Load foot contacts
+    # Load foot contacts — fail closed (Exit 20) unless file or explicit array provided
     contacts_path = manifest.inputs.get("foot_contacts", "")
-    if contacts_path and Path(contacts_path).is_file():
+    if contacts_path:
+        if not Path(contacts_path).is_file():
+            raise AssetNotFoundError(
+                f"kinematic_distill foot_contacts file not found: {contacts_path!r}",
+                agent_fix_hint="Provide an existing (T, 2) .npy file via manifest.inputs['foot_contacts'].",
+            )
         contacts = np.load(contacts_path)
+    elif params.get("foot_contacts") is not None:
+        contacts = np.asarray(params["foot_contacts"], dtype=np.float32)
     else:
-        # Minimal periodic stance phase contacts
-        n_frames = int(params.get("num_frames", 60))
-        contacts = np.zeros((n_frames, 2), dtype=np.float32)
-        for t in range(n_frames):
-            if (t % 30) < 15:
-                contacts[t, 0] = 1.0
-            else:
-                contacts[t, 1] = 1.0
+        raise AssetNotFoundError(
+            "kinematic_distill requires manifest.inputs['foot_contacts'] (.npy) or params['foot_contacts'].",
+            agent_fix_hint="Provide manifest.inputs['foot_contacts'] pointing to a (T, 2) .npy file.",
+        )
 
     ik_backend_raw = str(params.get("ik_backend", "auto"))
     ik_backend: Any = ik_backend_raw if ik_backend_raw in ("auto", "native", "python") else "auto"
@@ -391,6 +405,7 @@ def handle_delight_albedo(
     """
     from synapse.recon import ReconPipeline
     from synapse.recon.delight import delight_multiview_albedo
+    from synapse.recon.types import MeshGeometry
 
     # Load input frames — no synthetic fallback
     video_path = manifest.inputs.get("video_frames", "")
@@ -406,28 +421,68 @@ def handle_delight_albedo(
         )
     frames = np.load(video_path)
 
-    # Reconstruct mesh for normals
     params = dict(manifest.params)
-    target_faces = int(params.get("target_faces", 1500))
-    pipe = ReconPipeline(target_quad_faces=target_faces)
-    result = pipe.run(frames)
+    mesh_input = manifest.inputs.get("mesh", "")
+    if mesh_input and Path(mesh_input).is_file() and Path(mesh_input).suffix.lower() == ".npz":
+        with np.load(mesh_input, allow_pickle=False) as mesh_npz:
+            mesh_geom = MeshGeometry(
+                vertices=np.asarray(mesh_npz["vertices"], dtype=np.float64),
+                faces=np.asarray(mesh_npz["faces"], dtype=np.int64),
+                normals=(
+                    np.asarray(mesh_npz["normals"], dtype=np.float64)
+                    if "normals" in mesh_npz.files
+                    else None
+                ),
+            )
+        cameras_path = manifest.inputs.get("cameras", "")
+        if cameras_path and Path(cameras_path).is_file():
+            cameras_list = list(np.load(cameras_path))
+        else:
+            from synapse.recon.types import CameraExtrinsics
 
-    if result.mesh is None or result.mesh.normals is None:
-        from synapse.errors import BackendUnavailableError
+            n_frames = int(np.asarray(frames).shape[0])
+            ident_tf = np.eye(4, dtype=np.float64)
+            ident_tf[:3, 3] = np.array([0.0, 0.0, 2.0], dtype=np.float64)
+            cameras_list = [
+                CameraExtrinsics(
+                    frame=i,
+                    transform=ident_tf.copy(),
+                    position=np.array([0.0, 0.0, 2.0], dtype=np.float64),
+                    rotation_matrix=np.eye(3, dtype=np.float64),
+                )
+                for i in range(max(n_frames, 1))
+            ]
+        albedo_arr = delight_multiview_albedo(
+            frames=frames,
+            cameras=cameras_list,
+            mesh=mesh_geom,
+        ).albedo
+    else:
+        # Reconstruct mesh once via ReconPipeline and reuse its delighted albedo directly
+        target_faces = int(params.get("target_faces", 1500))
+        pipe = ReconPipeline(target_quad_faces=target_faces)
+        result = pipe.run(frames)
 
-        raise BackendUnavailableError(
-            "Mesh reconstruction produced no normals — cannot delight.",
-            agent_fix_hint=(
-                "Check input video frames quality and ensure "
-                "ReconPipeline can triangulate valid geometry."
-            ),
-        )
+        if result.mesh is None or result.mesh.normals is None:
+            from synapse.errors import BackendUnavailableError
 
-    albedo_res = delight_multiview_albedo(
-        frames=frames,
-        cameras=(result.camera_trajectory.extrinsics if result.camera_trajectory else []),
-        mesh=result.mesh,
-    )
+            raise BackendUnavailableError(
+                "Mesh reconstruction produced no normals — cannot delight.",
+                agent_fix_hint=(
+                    "Check input video frames quality and ensure "
+                    "ReconPipeline can triangulate valid geometry."
+                ),
+            )
+
+        if result.delight is not None and result.delight.albedo is not None:
+            albedo_arr = result.delight.albedo
+        else:
+            albedo_arr = delight_multiview_albedo(
+                frames=frames,
+                cameras=(result.camera_trajectory.extrinsics if result.camera_trajectory else []),
+                mesh=result.mesh,
+            ).albedo
+
     p_albedo = resolve_stage_output_path(
         manifest,
         "albedo",
@@ -439,7 +494,7 @@ def handle_delight_albedo(
         p_albedo = p_albedo.with_suffix(".npy")
     p_albedo.parent.mkdir(parents=True, exist_ok=True)
     with open(p_albedo, "wb") as f_out:
-        np.save(f_out, albedo_res.albedo)
+        np.save(f_out, albedo_arr)
 
     return {"output_paths": {"albedo": str(p_albedo)}}
 

@@ -75,7 +75,17 @@
         },
         "closure_type": {
           "type": "string",
-          "enum": ["neural_video", "surgical_inpaint", "mesh_reconstruct", "optical_polish", "mocap_ik", "delighting"],
+          "enum": [
+            "neural_video",
+            "surgical_inpaint",
+            "mesh_reconstruct",
+            "optical_polish",
+            "mocap_ik",
+            "delighting",
+            "couture_synth",
+            "morph_run",
+            "video_to_asset"
+          ],
           "description": "RFC 0039 closure type mapped to synapse stage names."
         },
         "engine": {
@@ -102,10 +112,28 @@
         "hardware_budget": {
           "$ref": "#/$defs/HardwareBudget"
         },
+        "inputs": {
+          "type": "object",
+          "additionalProperties": { "type": "string" },
+          "description": "Optional logical input key to file path / URI mapping."
+        },
         "input_sha256s": {
           "type": "object",
           "additionalProperties": { "type": "string" },
           "description": "Mapping of input keys to expected SHA-256 hex digests."
+        },
+        "traceboard": {
+          "oneOf": [
+            { "type": "string" },
+            {
+              "type": "object",
+              "properties": {
+                "log_dir": { "type": "string" }
+              },
+              "additionalProperties": true
+            }
+          ],
+          "description": "Optional Traceboard output directory path or configuration object."
         },
         "traceparent": {
           "type": ["string", "null"],
@@ -209,7 +237,21 @@
           "items": { "type": "string" },
           "description": "Requested output channels."
         },
-        "write_capability": { "type": "string", "description": "Where output is written." }
+        "write_capability": {
+          "oneOf": [
+            { "type": "string" },
+            {
+              "type": "object",
+              "properties": {
+                "method": { "type": "string" },
+                "url": { "type": "string" },
+                "expires_at": { "type": "string" }
+              },
+              "additionalProperties": true
+            }
+          ],
+          "description": "Where output is written: URI string or RFC 0039 PresignedEndpoint object."
+        }
       },
       "additionalProperties": true,
       "description": "Output sink specification."

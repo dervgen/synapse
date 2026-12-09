@@ -6,6 +6,11 @@
   "type": "object",
   "required": ["schema_version", "scene_id", "fps", "total_frames", "resolution", "frames"],
   "properties": {
+    "schema": {
+      "type": "string",
+      "const": "fgpp.v1.0",
+      "description": "Legacy alias for schema_version emitted by FGPPSequence.save_metadata()."
+    },
     "schema_version": {
       "type": "string",
       "const": "fgpp.v1.0",
@@ -32,7 +37,7 @@
     },
     "resolution": {
       "type": "array",
-      "items": {"type": "integer", "minimum": 1},
+      "items": {"type": "integer", "minimum": 0},
       "minItems": 2,
       "maxItems": 2,
       "description": "Resolution as [width, height]."
@@ -51,6 +56,29 @@
       "type": "integer",
       "minimum": 1,
       "description": "Physical anchor frame interval."
+    },
+    "coordinate_system": {
+      "type": "object",
+      "properties": {
+        "handedness": {"type": "string", "enum": ["right", "left"]},
+        "up": {"type": "string"},
+        "forward": {"type": "string"},
+        "units": {"type": "string"}
+      },
+      "description": "World-space coordinate system convention."
+    },
+    "matrix_layout": {
+      "type": "string",
+      "enum": ["column_major", "row_major"],
+      "description": "Camera matrix storage layout."
+    },
+    "channels": {
+      "type": "object",
+      "properties": {
+        "count": {"type": "integer", "minimum": 1},
+        "bytes_per_pixel": {"type": "integer", "minimum": 1}
+      },
+      "description": "Summary of FGPP channel budget."
     },
     "frames": {
       "type": "array",
@@ -96,8 +124,13 @@
               "width": {"type": "integer", "minimum": 1},
               "height": {"type": "integer", "minimum": 1},
               "fov_degrees": {"type": "number"},
+              "focal_length_mm": {"type": ["number", "null"]},
+              "sensor_width_mm": {"type": ["number", "null"]},
+              "sensor_height_mm": {"type": ["number", "null"]},
               "z_near": {"type": "number"},
               "z_far": {"type": "number"},
+              "aperture_fstop": {"type": ["number", "null"]},
+              "shutter_angle_deg": {"type": ["number", "null"]},
               "view_matrix": {
                 "type": "array",
                 "items": {"type": "array", "items": {"type": "number"}},

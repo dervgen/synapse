@@ -163,11 +163,68 @@ def handle_inspect_refine(
     if remediated_paths:
         output_paths["remediated_mesh"] = remediated_paths[-1]
         result["remediated_mesh_path"] = remediated_paths[-1]
+
+    mesh_extensions = frozenset({".glb", ".gltf", ".obj", ".ply", ".stl"})
+    explicit_report_target = manifest.outputs.get("refine_report")
+
     if refined_target:
         p_ref = Path(refined_target)
         p_ref.parent.mkdir(parents=True, exist_ok=True)
-        p_ref.write_text(json.dumps(result, indent=2, default=str), encoding="utf-8")
-        output_paths["refined_mesh"] = str(p_ref)
+        if p_ref.suffix.lower() in mesh_extensions:
+            # Never overwrite a mesh output path (.glb/.obj/etc.) with JSON metadata.
+            import shutil
+
+            src_mesh: Path | None = None
+            if remediated_paths and Path(remediated_paths[-1]).is_file():
+                src_mesh = Path(remediated_paths[-1])
+            elif mesh_raw and str(mesh_raw).strip() and Path(str(mesh_raw)).is_file():
+                src_mesh = Path(str(mesh_raw))
+
+            if src_mesh is None:
+                raise AssetNotFoundError(
+                    f"inspect_refine cannot write mesh output '{p_ref}': no remediated or input mesh exists.",
+                    agent_fix_hint=(
+                        "Provide manifest.inputs['mesh'] so inspect_refine can write a valid mesh "
+                        "to outputs['refined_mesh'], and use outputs['refine_report'] for JSON."
+                    ),
+                )
+            if src_mesh.resolve() != p_ref.resolve():
+                if src_mesh.suffix.lower() == p_ref.suffix.lower():
+                    shutil.copy2(src_mesh, p_ref)
+                else:
+                    try:
+                        import trimesh
+
+                        loaded: Any = trimesh.load(str(src_mesh), force="mesh")
+                        loaded.export(str(p_ref))
+                    except Exception as exc:
+                        raise ContractValidationError(
+                            f"Failed to convert remediated mesh '{src_mesh}' to '{p_ref}': {exc}",
+                            agent_fix_hint=(
+                                "Install trimesh or use a matching mesh extension between "
+                                "manifest.inputs['mesh'] and manifest.outputs['refined_mesh']."
+                            ),
+                        ) from exc
+            output_paths["refined_mesh"] = str(p_ref)
+
+            report_path = (
+                Path(explicit_report_target)
+                if explicit_report_target
+                else p_ref.parent / "refine_report.json"
+            )
+            report_path.parent.mkdir(parents=True, exist_ok=True)
+            report_path.write_text(json.dumps(result, indent=2, default=str), encoding="utf-8")
+            output_paths["refine_report"] = str(report_path)
+        else:
+            # Explicit .json output path (legacy report target)
+            p_ref.write_text(json.dumps(result, indent=2, default=str), encoding="utf-8")
+            output_paths["refined_mesh"] = str(p_ref)
+            output_paths["refine_report"] = str(p_ref)
+    elif explicit_report_target:
+        report_path = Path(explicit_report_target)
+        report_path.parent.mkdir(parents=True, exist_ok=True)
+        report_path.write_text(json.dumps(result, indent=2, default=str), encoding="utf-8")
+        output_paths["refine_report"] = str(report_path)
 
     return {
         "output_paths": output_paths,
