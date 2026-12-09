@@ -54,6 +54,7 @@ stale_after: 2027-11-19T00:00:00Z
   26. ↳ **v7.1.0–v7.2.0 与前沿域落地 (`#400–#410`)**：[SYN-RFC-0073 高定英雄资产 (`synapse.couture` / `couture-synth`)](SYN-RFC-0073-HAUTE-COUTURE-HERO-ASSET-SYNTHESIS.md)（`PR #402, #410`）· [多品类 3D 重建架构 (`recon/domains/`)](DESIGN_DOMAIN_AWARE_3D_RECONSTRUCTION_PIPELINE.md) + [SYN-RFC-0074 毛发重建](SYN-RFC-0074-HAIR-GROOM-RECONSTRUCTION.md)（`PR #404`）· [`RFC 0116` `video-to-asset` 实时编排 (`PR #400, #409`)](DESIGN_REAL_VIDEO_TO_3D_INVERSE_RENDERING.md) · [`RFC 0124 OmniMorph-Forge` (`synapse.morph`, `PR #405, #407, #408`)](DESIGN_OMNIMORPH_ASSET_MORPHING.md)（✅ 底座与单测全绿合入）
   27. ↳ **[PLAN-GNM-HEAD-INTEGRATION (`PR-GNM01 ~ PR-GNM04` · Google GNM v3.0 商用 SOTA 人头接入 · 📋 待开始)](PLAN-GNM-HEAD-INTEGRATION.md)**：承接 [`SYN-RFC-0072 §10`](SYN-RFC-0072-FACIAL-PBR-TEXTURE-RECONSTRUCTION.md#gnm-v3-addendum)，遵循 `GOVERNANCE.md §10` 单仓隔离准则，规划纯 NumPy `gnm_head.npz` 运行时与 UV 拆角皮肤子网（`PR-GNM01`）、重心 BA 与 serving 拟合（`PR-GNM02`）、`FaceTexBench-v2` 消融（`PR-GNM03`）及口腔/眼眸 GLB 与 Viseme 映射（`PR-GNM04`）
   28. ↳ **[PLAN-HY-MOTION-INTEGRATION (`PR-HM01 ~ PR-HM04` · Tencent HY-Motion 1.0 Text-to-Motion 接入 · 📋 待开始)](PLAN-HY-MOTION-INTEGRATION.md)**：承接 [`SYN-RFC-0075`](SYN-RFC-0075-HY-MOTION-TEXT-TO-MOTION-AND-BENCH.md)，遵循 `GOVERNANCE.md §10` 单仓隔离与地域/MAU/零蒸馏防火墙（`NEG-HM01`），规划纯 NumPy `o6dp` 201 维编解码与零滑步 IK（`PR-HM01`）、`dervgen_serving` 推理侧车与 CLI（`PR-HM02`）、`ComposableHuman` GLB/GNM 融合（`PR-HM03`）及 Clean-Room SSAE 与 `MotionBench` 闭环（`PR-HM04`）
+  29. ↳ **[PLAN-M88-M91 (`v2.0` · Waves `W69–W76` · 24 原子 PR · 全链路闭环、数据集与评估补齐 · 📋 待开始)](plan-pipeline-eval-and-dataset-closure.md)**：基于 [PR #414 深度源码评审 (`REVIEW-PR414`)](REVIEW-PR414-PIPELINE-EVAL-DATASET-CLOSURE.md) 拆解为 4 份可独立落地子计划——[M88 主干与 Serving (`PR-M88-01..07`)](PLAN-M88-PIPELINE-AND-SERVING-CLOSURE.md)、[M89 数据集与合规 (`PR-M89-01..06`)](PLAN-M89-DATASETS-ASSETS-AND-LICENSE-CLOSURE.md)、[M90 评估与真基线 (`PR-M90-01..06`)](PLAN-M90-EVAL-METRICS-AND-BASELINES-CLOSURE.md) 与 [M91 验证/Parity/封板 (`PR-M91-01..05`)](PLAN-M91-VERIFICATION-PARITY-AND-SEAL.md)
 - **专项聚焦与规范索引（Focused Plans & Domain RFCs）**:
   - ↳ **[PLAN-ALGO-TRAINING-DATA-PIPELINE (归档)](archive/plans/PLAN-ALGO-TRAINING-DATA-PIPELINE.md)** (`v2.0`)：早期三战役攻坚计划（`D1/D4/A1/T1` 已收编入 `M12 PR-41~43`）
   - ↳ **[PLAN-REVIEW-PR17-PR18 (归档)](archive/PLAN-REVIEW-PR17-PR18.md)**：PR #17 与 PR #18 联合评审与改进计划（✅ 已归档）
@@ -935,16 +936,16 @@ flowchart LR
 
 ---
 
-### 4.21 现行整改计划：全链路工程闭环、评估补齐与数据集建设（`M88–M91` · Waves 1–4，12 PRs 📋 规划中）
+### 4.21 现行整改计划：全链路工程闭环、合规数据集与评估补齐（`M88–M91` v2.0 · Waves `W69–W76`，24 原子 PR 📋 规划中）
 
-> 针对 `2026-12-09` 全流程审计发现的“Serving 合成替身 / FGPP 透传丢弃 / 4-Track 指标断链 / 门禁跳项假绿 / 本地与黄金数据集缺口”，详见独立实施计划 [plan-pipeline-eval-and-dataset-closure.md](plan-pipeline-eval-and-dataset-closure.md)：
+> 基于 [REVIEW-PR414](REVIEW-PR414-PIPELINE-EVAL-DATASET-CLOSURE.md) 对 PR #414 的逐行源码复核与 `8` 项架构改善决议（`ADR-M88-01..08`），总控计划见 [plan-pipeline-eval-and-dataset-closure.md](plan-pipeline-eval-and-dataset-closure.md)，下分 4 份可执行子计划：
 
-| 里程碑 | 波次 | 核心整改范围 | 计划 PR 数 | 状态 |
+| 里程碑 | 波次 | 拆解子计划与核心整改范围 | 原子 PR 数 | 状态 |
 | :--- | :---: | :--- | :---: | :---: |
-| **`M88`** | Wave 1 | 打通 FGPP→Recon/Style/Surgical 透传；清除 `dervgen_serving` `SAM2SegNet`/`_project_primary_weight` 伪前向替身；接通真实 VAE/T5 预编码、`VaceAdapter`、`couture-synth`、`domain_recon_run`、`video-to-asset` 与 `inspect_refine` `auto_fix_fn` | 3 PRs | 📋 规划中 |
-| **`M89`** | Wave 2 | 建设 `4k+1` 帧 15ch EXR + Beauty GT 黄金最小包；补全 `Synapse-Bench` 10 外部资产；补齐 `ReconBench` 轨道视频、`Domain Recon` 实样、`FaceTexBench` Track B 实拍集、`MotionBench` 22 片段 SHA-256 及 `Jev`/`QuadMesh`/`Local-DPO`/`OmniMorph` 语料 | 3 PRs | 📋 规划中 |
-| **`M90`** | Wave 3 | 接通 `Synapse-Bench` 4-Track 全部 14 项指标并消除“跳项假绿”门禁；移除 `E2E-ReconRig`/`FaceTex Track B`/`Domain Recon`/`OmniMorph` 程序化自测；补建 `Couture` 基准与 `Justfile` 入口并固化真实非 Mock 排行榜 | 3 PRs | 📋 规划中 |
-| **`M91`** | Wave 4 | 升级 `run_cpu_verification.py` 与 `colab_runner.py` 实现 E1–E7 实卡真跑（零 `build_mock_dit_backbone` / 合成正弦帧）；上线 `dervgen_serving` Accuracy & Parity 回归门禁并刷新全量验证报告收口 | 3 PRs | 📋 规划中 |
+| **`M88`** | `W69–W70` | [PLAN-M88](PLAN-M88-PIPELINE-AND-SERVING-CLOSURE.md)：修复 `import_fgpp` 目录加载并透传 `depths/normals/masks/cameras`；接通 `core` 阶段、`wan.py` 重锚点与 `VaceAdapter` 实卡后端；全量清理 `dervgen_serving` 36 适配器替身/死代码并打通 `FoundaryDiffusionRenderer` 4D 契约；`couture`/`domain`/`inspect` 真执行、`video-to-asset` 下沉破环 + 3 新 Stage（`28→31`）；Wan VAE/T5 + `local_dpo` VACE + `flow_grpo` 5D Oracle + 训练许可守卫 | **7 PRs**<br>(`PR-M88-01..07`) | 📋 规划中 |
+| **`M89`** | `W71–W72` | [PLAN-M89](PLAN-M89-DATASETS-ASSETS-AND-LICENSE-CLOSURE.md)：P0 止血 `motion_bench` 7 条非商用许可错标、公网 Mixamo 违规与 SHA-256 冲突并签发 `decontam_simhash.lock.json`；修 FGPP Track B Beauty GT 与 `97f` 错位及 `DatasetConfig` `4k+1`；修 `AssetRegistry` 接线并落地 10 外部资产；补 `ReconBench` 60f 轨道视频、`Domain` 4 域、`FaceTexBench` 真 `simhash64`/Track B 分层与 `<=15 MiB` Tier-Git 夹具 | **6 PRs**<br>(`PR-M89-01..06`) | 📋 规划中 |
+| **`M90`** | `W73–W74` | [PLAN-M90](PLAN-M90-EVAL-METRICS-AND-BASELINES-CLOSURE.md)：统一 14/16/22 指标与 `100×` 量纲、修 `spatial_memory` 崩溃与真 `.exr` 读取；消除 `evaluate_bundle`/`compare` 跳项假绿并接真 VGG/DINOv2/R3D-18；`E2E`/`FaceTex Track B`/`Domain` 去自测；`OmniMorph` 接 PR #413 Live MCP；新建 `Couture-Bench` 与小写 [justfile](../justfile) 9 大套件；双区 `leaderboard` 兼容 `test_m51` 并固化 6 大 GPU 真榜 | **6 PRs**<br>(`PR-M90-01..06`) | 📋 规划中 |
+| **`M91`** | `W75–W76` | [PLAN-M91](PLAN-M91-VERIFICATION-PARITY-AND-SEAL.md)：升级 `run_cpu_verification.py` 与 `colab_runner.py` 实现 E1–E7 全真跑（补 E5/E6、清 E4/E7 假 DiT 与静默 `"PASS"`）；建立离线-vs-HTTP Serving 实卡 Parity 与 CUDA VRAM LRU 压测；完成全域商用防火墙终审并刷新双端验收报告与文档技能收口 | **5 PRs**<br>(`PR-M91-01..05`) | 📋 规划中 |
 
 ---
 
