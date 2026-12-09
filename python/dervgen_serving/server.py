@@ -57,6 +57,78 @@ def _resolve_serving_version() -> str:
         return _DEFAULT_SERVING_VERSION
 
 
+def _validate_adapter_commercial_policy(service_name: str, adapter: Any) -> None:
+    """Enforce that a serving adapter declares ``commercial_allowed: bool`` and a policy hook.
+
+    Raises:
+        RuntimeError: When ``commercial_allowed`` or callable ``assert_commercial_policy``
+            is omitted.
+        TypeError: When ``commercial_allowed`` (or ``adapter.profile.commercial_allowed``)
+            is not a strict ``bool``.
+    """
+    if not hasattr(adapter, "commercial_allowed"):
+        raise RuntimeError(
+            f"ERR_ADAPTER_COMMERCIAL_POLICY_MISSING: serving adapter '{service_name}' "
+            f"({type(adapter).__name__}) must explicitly declare 'commercial_allowed: bool'."
+        )
+    declared = adapter.commercial_allowed
+    if not isinstance(declared, bool):
+        raise TypeError(
+            f"ERR_ADAPTER_COMMERCIAL_POLICY_INVALID: serving adapter '{service_name}' "
+            f"({type(adapter).__name__}) must declare 'commercial_allowed' as bool, "
+            f"got {type(declared).__name__} ({declared!r})."
+        )
+    prof = getattr(adapter, "profile", None)
+    if prof is not None:
+        if not hasattr(prof, "commercial_allowed") or not isinstance(prof.commercial_allowed, bool):
+            raise TypeError(
+                f"ERR_ADAPTER_COMMERCIAL_POLICY_INVALID: serving adapter '{service_name}' "
+                f"profile ({type(prof).__name__}) must declare 'commercial_allowed: bool'."
+            )
+        effective_commercial = bool(declared and prof.commercial_allowed)
+        if declared != effective_commercial:
+            adapter.commercial_allowed = effective_commercial
+    policy_fn = getattr(adapter, "assert_commercial_policy", None)
+    if not callable(policy_fn):
+        raise RuntimeError(
+            f"ERR_ADAPTER_COMMERCIAL_POLICY_MISSING: serving adapter '{service_name}' "
+            f"({type(adapter).__name__}) must provide a callable 'assert_commercial_policy(params)'."
+        )
+
+
+class _ValidatedAdapterRegistry(dict[str, BaseServingAdapter]):
+    """Dictionary of serving adapters enforcing commercial-policy invariants on all mutations."""
+
+    def __init__(self, initial: dict[str, BaseServingAdapter] | None = None) -> None:
+        super().__init__()
+        if initial is not None:
+            for key, value in initial.items():
+                self[key] = value
+
+    def __setitem__(self, key: str, value: BaseServingAdapter) -> None:
+        _validate_adapter_commercial_policy(key, value)
+        super().__setitem__(key, value)
+
+    def update(self, *args: Any, **kwargs: Any) -> None:
+        incoming: dict[str, BaseServingAdapter] = dict(*args, **kwargs)
+        for key, value in incoming.items():
+            self[key] = value
+
+    def setdefault(self, key: str, default: Any = None) -> Any:
+        if key in self:
+            return self[key]
+        if default is None:
+            raise RuntimeError(
+                f"ERR_ADAPTER_COMMERCIAL_POLICY_MISSING: serving adapter '{key}' cannot be None."
+            )
+        self[key] = default
+        return default
+
+    def __ior__(self, other: Any) -> _ValidatedAdapterRegistry:  # type: ignore[override,misc]
+        self.update(other)
+        return self
+
+
 class ServingEngine:
     """Thread-safe dispatcher hosting sync and async inference routes."""
 
@@ -83,7 +155,7 @@ class ServingEngine:
         )
         self.commercial_only = commercial_only
         self.allow_non_commercial = bool(allow_non_commercial)
-        self.adapters: dict[str, BaseServingAdapter] = (
+        raw_adapters: dict[str, BaseServingAdapter] = (
             dict(adapters)
             if adapters is not None
             else build_default_adapters(
@@ -94,6 +166,8 @@ class ServingEngine:
                 allow_synthetic_reference=self.allow_synthetic_reference,
             )
         )
+        self.adapters: dict[str, BaseServingAdapter] = _ValidatedAdapterRegistry(raw_adapters)
+        self._assert_all_adapters_declare_commercial_policy()
         self._lock = threading.Lock()
         self._jobs: OrderedDict[str, ServingJobStatus] = OrderedDict()
         self._idempotency: OrderedDict[tuple[str, str], dict[str, Any]] = OrderedDict()
@@ -111,6 +185,19 @@ class ServingEngine:
             max_workers=max(1, max_workers),
             thread_name_prefix="dervgen-serving",
         )
+
+    def _assert_all_adapters_declare_commercial_policy(self) -> None:
+        """Startup invariant: verify every registered adapter declares ``commercial_allowed: bool``."""
+        for service_name, adapter in self.adapters.items():
+            _validate_adapter_commercial_policy(service_name, adapter)
+
+    def register_adapter(self, service: str, adapter: BaseServingAdapter) -> None:
+        """Dynamically register or replace a serving adapter after enforcing commercial invariants."""
+        key = service.strip().lower()
+        if not key:
+            raise ValueError("Service name must not be empty.")
+        _validate_adapter_commercial_policy(key, adapter)
+        self.adapters[key] = adapter
 
     def _evict_adapter_handle(self, service_name: str) -> None:
         """Release resident adapter weight handle when LRU-evicted from VRAMBudgetManager."""
@@ -280,22 +367,21 @@ class ServingEngine:
         if self.allow_non_commercial and "allow_non_commercial" not in effective_params:
             effective_params["allow_non_commercial"] = True
         t0 = time.monotonic()
-        if hasattr(adapter, "assert_commercial_policy"):
-            try:
-                adapter.assert_commercial_policy(effective_params)
-            except CommercialLicenseViolationError as exc:
-                elapsed = time.monotonic() - t0
-                body = ServingResponse(
-                    status="error",
-                    service=key,
-                    error_message=f"{exc} Hint: {exc.agent_fix_hint}",
-                    elapsed_seconds=elapsed,
-                ).model_dump()
-                body["error_code"] = exc.error_code
-                body["exit_code"] = int(exc.exit_code)
-                body["commercial_allowed"] = False
-                body["agent_fix_hint"] = exc.agent_fix_hint
-                return int(HTTPStatus.FORBIDDEN), body
+        try:
+            adapter.assert_commercial_policy(effective_params)
+        except CommercialLicenseViolationError as exc:
+            elapsed = time.monotonic() - t0
+            body = ServingResponse(
+                status="error",
+                service=key,
+                error_message=f"{exc} Hint: {exc.agent_fix_hint}",
+                elapsed_seconds=elapsed,
+            ).model_dump()
+            body["error_code"] = exc.error_code
+            body["exit_code"] = int(exc.exit_code)
+            body["commercial_allowed"] = False
+            body["agent_fix_hint"] = exc.agent_fix_hint
+            return int(HTTPStatus.FORBIDDEN), body
         req_gb, allow_offload = self._vram_requirement_for(key, adapter)
         try:
             with self.vram_manager.pin_model(key, req_gb, allow_offload=allow_offload):
