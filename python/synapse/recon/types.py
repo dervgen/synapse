@@ -151,6 +151,8 @@ class MocapKinematics:
         fps: Animation sample rate in frames per second.
         skeleton_convention: Source/target topology identifier (e.g. ``smpl22``, ``mixamo65``, ``humanoid65``).
         smpl_betas: Optional SMPL/SMPL-X body shape coefficients, shape (B,).
+        provenance: Optional upstream source model identifier (e.g. ``hy_motion_1_0_lite``).
+        license_id: Optional SPDX or community license identifier persisted into ``.npz`` metadata.
     """
 
     frame_count: int
@@ -171,6 +173,8 @@ class MocapKinematics:
     fps: float = 30.0
     skeleton_convention: str = "unknown"
     smpl_betas: np.ndarray | None = None
+    provenance: str | None = None
+    license_id: str | None = None
 
     def to_telemetry(self) -> dict[str, Any]:
         """Convert kinematics metrics into evaluation telemetry dict."""
@@ -213,7 +217,7 @@ class MocapKinematics:
 
         out = Path(path)
         out.parent.mkdir(parents=True, exist_ok=True)
-        meta = {
+        meta: dict[str, Any] = {
             "frame_count": int(self.frame_count),
             "joint_names": list(self.joint_names),
             "parent_indices": [int(p) for p in self.parent_indices],
@@ -225,6 +229,10 @@ class MocapKinematics:
             "raw_sdf_penetration_mm": float(self.raw_sdf_penetration_mm),
             "resolved_sdf_penetration_mm": float(self.resolved_sdf_penetration_mm),
         }
+        if self.provenance is not None:
+            meta["provenance"] = str(self.provenance)
+        if self.license_id is not None:
+            meta["license_id"] = str(self.license_id)
         payload: dict[str, np.ndarray] = {
             "meta_json": np.array(json.dumps(meta), dtype=np.str_),
             "joint_positions": np.asarray(self.joint_positions, dtype=np.float32),
@@ -291,6 +299,8 @@ class MocapKinematics:
             fps=float(meta.get("fps", 30.0)),
             skeleton_convention=str(meta.get("skeleton_convention", "unknown")),
             smpl_betas=betas,
+            provenance=(str(meta["provenance"]) if meta.get("provenance") is not None else None),
+            license_id=(str(meta["license_id"]) if meta.get("license_id") is not None else None),
         )
 
 

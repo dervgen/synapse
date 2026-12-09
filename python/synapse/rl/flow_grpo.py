@@ -21,6 +21,7 @@ from synapse.observability import get_probe
 from synapse.rl.reward_model import CompositeRewardModel
 from synapse.rl.schemas import CompositeRewardBreakdown, CompositeRewardConfig
 from synapse.rl.sde_explorer import SDEExplorer, SDEExplorerConfig, SDETrajectory
+from synapse.training._license_guard import assert_anti_distillation_policy
 from synapse.training.trainer import _is_lora_adapter
 
 __all__ = [
@@ -299,6 +300,21 @@ class FlowGRPOTrainer:
         step: int = 0,
     ) -> list[SDETrajectory]:
         """Phase 1: Collect ``group_size`` detached SDE trajectories sharing conditions."""
+        if condition_batch is not None:
+            assert_anti_distillation_policy(
+                license_spdx=str(
+                    condition_batch.get("license_id") or condition_batch.get("license_spdx") or ""
+                )
+                or None,
+                source_model_id=str(
+                    condition_batch.get("provenance")
+                    or condition_batch.get("source_model_id")
+                    or ""
+                )
+                or None,
+                target_model_family=str(condition_batch.get("target_model_family") or "") or None,
+                context=f"FlowGRPOTrainer.collect_rollouts(step={step})",
+            )
         return self.explorer.rollout_group(
             module,
             base_noise,
@@ -340,6 +356,17 @@ class FlowGRPOTrainer:
                 ),
             )
 
+        if reference is not None:
+            assert_anti_distillation_policy(
+                license_spdx=str(reference.get("license_id") or reference.get("license_spdx") or "")
+                or None,
+                source_model_id=str(
+                    reference.get("provenance") or reference.get("source_model_id") or ""
+                )
+                or None,
+                target_model_family=str(reference.get("target_model_family") or "") or None,
+                context=f"FlowGRPOTrainer.score(step={step}, reference)",
+            )
         breakdowns: list[CompositeRewardBreakdown] = []
         active_weights = self.scheduler.get_weights() if self.scheduler is not None else None
         for idx, traj in enumerate(trajectories):
@@ -347,6 +374,13 @@ class FlowGRPOTrainer:
                 cand = _invoke_candidate_builder(candidate_builder, traj, idx, step)
             else:
                 cand = _build_default_latent_candidate(traj, idx, step)
+            assert_anti_distillation_policy(
+                license_spdx=str(cand.get("license_id") or cand.get("license_spdx") or "") or None,
+                source_model_id=str(cand.get("provenance") or cand.get("source_model_id") or "")
+                or None,
+                target_model_family=str(cand.get("target_model_family") or "") or None,
+                context=f"FlowGRPOTrainer.score(step={step}, idx={idx})",
+            )
             bd = self.reward_model.evaluate(
                 cand, reference=reference, weights=active_weights, step=step
             )

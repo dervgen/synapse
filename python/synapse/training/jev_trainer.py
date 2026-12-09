@@ -22,6 +22,7 @@ from typing import Any
 from pydantic import BaseModel, Field
 
 from synapse.errors import BackendUnavailableError, ContractValidationError
+from synapse.training._license_guard import assert_anti_distillation_policy
 from synapse.training.jev_calibrator import _softplus, sigmoid_stable
 
 __all__ = [
@@ -177,6 +178,8 @@ class JevTrainBatchItem:
     features: tuple[float, ...]
     target_severity: float
     anchor_ce_loss: float = 0.0
+    provenance: str | None = None
+    license_id: str | None = None
 
 
 @dataclass(frozen=True)
@@ -337,6 +340,19 @@ class JevTwoStageTrainer:
         for item in train_items:
             if len(item.features) != dim:
                 raise ContractValidationError("Inconsistent feature dimension in train_items")
+            assert_anti_distillation_policy(
+                license_spdx=item.license_id,
+                source_model_id=item.provenance,
+                target_model_family=self.config.model_id,
+                context=f"JevTwoStageTrainer.train({item.sample_id})",
+            )
+        for item in val_items:
+            assert_anti_distillation_policy(
+                license_spdx=item.license_id,
+                source_model_id=item.provenance,
+                target_model_family=self.config.model_id,
+                context=f"JevTwoStageTrainer.val({item.sample_id})",
+            )
 
         weights = [0.0] * dim
         bias = 0.0

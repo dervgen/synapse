@@ -20,7 +20,11 @@ __all__ = [
     "COMMERCIAL_SPDX_ALLOWLIST",
     "FORBIDDEN_LICENSE_PREFIXES",
     "NON_COMMERCIAL_SOURCE_MODELS",
+    "NO_CROSS_MODEL_TRAINING_LICENSES",
+    "NO_CROSS_MODEL_TRAINING_MODELS",
+    "assert_anti_distillation_policy",
     "assert_commercial_training_license",
+    "is_anti_distillation_restricted_source",
     "is_commercial_spdx_license",
     "is_non_commercial_source_model",
 ]
@@ -73,8 +77,28 @@ NON_COMMERCIAL_SOURCE_MODELS: frozenset[str] = frozenset(
         "composable_human",
         "meshanything_v2",
         "meshanythingv2",
+        "hy_motion_1_0",
+        "hy_motion_1_0_lite",
+        "hy_motion",
+        "hymotion",
     }
 )
+
+# Models whose upstream community license unconditionally forbids cross-model training
+# or distillation even in non-commercial internal research (Tencent HY-Motion 1.0 §5(b)).
+NO_CROSS_MODEL_TRAINING_MODELS: frozenset[str] = frozenset(
+    {
+        "hy_motion_1_0",
+        "hy_motion_1_0_lite",
+        "hy_motion",
+        "hymotion",
+        "tencent_hy_motion",
+        "hy_motion_1.0",
+        "hy_motion_1.0_lite",
+    }
+)
+
+NO_CROSS_MODEL_TRAINING_LICENSES: tuple[str, ...] = ("tencent-hy-motion",)
 
 
 def is_commercial_spdx_license(license_spdx: str) -> bool:
@@ -107,29 +131,93 @@ def is_non_commercial_source_model(source_model_id: str) -> bool:
     return False
 
 
+def is_anti_distillation_restricted_source(
+    *,
+    license_spdx: str | None = None,
+    source_model_id: str | None = None,
+) -> bool:
+    """Return ``True`` if source metadata triggers unconditional anti-distillation (NEG-HM01)."""
+    if source_model_id is not None and str(source_model_id).strip():
+        for cand in _normalize_model_id_candidates(str(source_model_id)):
+            if cand in NO_CROSS_MODEL_TRAINING_MODELS or cand.startswith("hy_motion"):
+                return True
+    if license_spdx is not None and str(license_spdx).strip():
+        lic_low = str(license_spdx).strip().lower()
+        if any(tok in lic_low for tok in NO_CROSS_MODEL_TRAINING_LICENSES):
+            return True
+    return False
+
+
+def assert_anti_distillation_policy(
+    license_spdx: str | None = None,
+    source_model_id: str | None = None,
+    *,
+    target_model_family: str | None = None,
+    context: str = "training",
+) -> None:
+    """Unconditionally block cross-model training/distillation from HY-Motion outputs (NEG-HM01).
+
+    Applies regardless of ``commercial_only`` per Tencent HY-Motion 1.0 Community License §5(b).
+    Only permits training when ``target_model_family == "hy_motion_derivative"``.
+    """
+    if not is_anti_distillation_restricted_source(
+        license_spdx=license_spdx,
+        source_model_id=source_model_id,
+    ):
+        return
+    norm_target = (target_model_family or "").strip().lower()
+    if norm_target == "hy_motion_derivative":
+        return
+    raise ContractValidationError(
+        f"[{context}] Blocked HY-Motion source/output (source_model_id={source_model_id!r}, "
+        f"license={license_spdx!r}) from training/distilling non-HY-Motion model family "
+        f"{target_model_family!r} (Tencent HY-Motion 1.0 License §5(b) / NEG-HM01).",
+        agent_fix_hint=(
+            "Remove HY-Motion provenance samples from Wan2.1/LocalDPO/FlowGRPO/JevCritic/LoRA "
+            "training datasets, or target 'hy_motion_derivative' exclusively."
+        ),
+        details={
+            "source_model_id": source_model_id,
+            "license_spdx": license_spdx,
+            "target_model_family": target_model_family,
+            "rule": "NEG-HM01",
+        },
+    )
+
+
 def assert_commercial_training_license(
     license_spdx: str | None = None,
     source_model_id: str | None = None,
     *,
     commercial_only: bool = True,
     require_license_metadata: bool = False,
+    target_model_family: str | None = None,
     context: str = "training",
 ) -> None:
-    """Fail closed (ExitCode 10) when non-commercial data or model enters commercial training.
+    """Fail closed (ExitCode 10) on anti-distillation violations or non-commercial training data.
 
     Args:
         license_spdx: Optional SPDX license identifier (e.g. ``"CC0-1.0"``, ``"Apache-2.0"``).
         source_model_id: Optional upstream source/teacher model ID (e.g. ``"gvhmr_motion"``).
         commercial_only: When ``True`` (default), enforces strict commercial allowlist & model
-            denylist. When ``False``, bypasses commercial restriction for research-only runs.
+            denylist. When ``False``, bypasses commercial restriction for research-only runs
+            while STILL enforcing unconditional anti-distillation rules (``NEG-HM01``).
         require_license_metadata: When ``True`` and ``commercial_only=True``, missing/empty
             *license_spdx* is also rejected with :class:`ContractValidationError`.
+        target_model_family: Optional destination model family being trained (only
+            ``"hy_motion_derivative"`` may consume HY-Motion outputs).
         context: Human-readable pipeline stage/caller label included in error messages.
 
     Raises:
-        ContractValidationError: ExitCode 10 on disallowed SPDX license, forbidden
-            non-commercial source model, or missing required license metadata.
+        ContractValidationError: ExitCode 10 on anti-distillation violation, disallowed SPDX
+            license, forbidden non-commercial source model, or missing required license metadata.
     """
+    assert_anti_distillation_policy(
+        license_spdx=license_spdx,
+        source_model_id=source_model_id,
+        target_model_family=target_model_family,
+        context=context,
+    )
     if not commercial_only:
         return
 

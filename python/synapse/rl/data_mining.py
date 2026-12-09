@@ -11,6 +11,7 @@ from pydantic import BaseModel, Field
 from synapse.observability import get_probe
 from synapse.rl.schemas import PreferencePairRecord, RLRolloutSample
 from synapse.rsi.pair_builder import PreferenceDatasetBuilder, PreferencePair
+from synapse.training._license_guard import assert_anti_distillation_policy
 
 __all__ = [
     "ActiveLearningCandidate",
@@ -52,6 +53,16 @@ class MultiSeedVariationMiner:
         rsi_pairs: list[PreferencePair] = []
 
         for g_idx, group in enumerate(rollout_groups):
+            for sample in group:
+                meta = sample.metadata or {}
+                assert_anti_distillation_policy(
+                    license_spdx=str(meta.get("license_id") or meta.get("license_spdx") or "")
+                    or None,
+                    source_model_id=str(meta.get("provenance") or meta.get("source_model_id") or "")
+                    or None,
+                    target_model_family=str(meta.get("target_model_family") or "") or None,
+                    context=f"MultiSeedVariationMiner.mine_pairs({sample.sample_id})",
+                )
             passed = [s for s in group if s.layer0_passed]
             if not passed or len(group) < 2:
                 continue

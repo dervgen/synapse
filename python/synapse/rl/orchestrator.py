@@ -36,6 +36,7 @@ from synapse.rsi.promotion_gate import (
     evaluate_monotonic_promotion,
     write_quarantine_manifest,
 )
+from synapse.training._license_guard import assert_anti_distillation_policy
 
 __all__ = [
     "RLRSIClosedLoopOrchestrator",
@@ -147,6 +148,31 @@ class RLRSIClosedLoopOrchestrator:
                 "RLRSIClosedLoopOrchestrator requires baseline_report before running rounds.",
                 agent_fix_hint="Initialize orchestrator with a valid baseline BenchReport.",
             )
+
+        for label, blob in (("condition_batch", condition_batch), ("reference", reference)):
+            if blob is not None:
+                assert_anti_distillation_policy(
+                    license_spdx=str(blob.get("license_id") or blob.get("license_spdx") or "")
+                    or None,
+                    source_model_id=str(blob.get("provenance") or blob.get("source_model_id") or "")
+                    or None,
+                    target_model_family=str(blob.get("target_model_family") or "") or None,
+                    context=f"RLRSIClosedLoopOrchestrator.run_round({label})",
+                )
+        if rollout_groups is not None:
+            for group in rollout_groups:
+                for sample in group:
+                    meta = sample.metadata or {}
+                    assert_anti_distillation_policy(
+                        license_spdx=str(meta.get("license_id") or meta.get("license_spdx") or "")
+                        or None,
+                        source_model_id=str(
+                            meta.get("provenance") or meta.get("source_model_id") or ""
+                        )
+                        or None,
+                        target_model_family=str(meta.get("target_model_family") or "") or None,
+                        context=f"RLRSIClosedLoopOrchestrator.run_round({sample.sample_id})",
+                    )
 
         # 1. Execute optional online Flow-GRPO step without mutating trainer state;
         #    orchestrator retains sole ownership of once-per-round scheduler/detector steps.
