@@ -59,7 +59,6 @@ invrender = [
 train = [
     "safetensors>=0.4.0",
     "pyyaml>=6.0",
-    "webdataset>=0.2.86",
 ]
 traceboard = [
     "aether-traceboard>=0.8.1",
