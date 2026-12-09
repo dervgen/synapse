@@ -72,12 +72,14 @@ def _pillar_scores_for_radar(scorecard: MotionBenchScorecard) -> list[tuple[str,
             _high("swing_lift_preservation", 0.55, 0.95),
         ]
     )
+    ssae_semantic = _high("ssae_score", 0.0, 100.0)
     return [
         ("3D Accuracy", acc_3d),
         ("Dynamics/Gait", dynamics),
         ("Reprojection", reproj),
         ("Retarget/Rig", retarget),
         ("Stability", stability),
+        ("Semantic (SSAE)", ssae_semantic),
     ]
 
 
@@ -256,13 +258,15 @@ def render_motion_bench_html(
             )
         )
         gait_txt = f"{r.gait_ankle_z_corr:.4f}" if r.gait_ankle_z_corr is not None else "—"
+        ssae_txt = f"{r.ssae_score:.1f}" if r.ssae_score is not None else "N/A"
         sc_txt = f"{r.composite_score:.1f}" if r.composite_score is not None else "—"
         viol_txt = html.escape("; ".join(out.hard_violations)) if out.hard_violations else "—"
         clip_rows += (
             f"<tr><td>{html.escape(out.clip_id)}</td><td>{html.escape(out.clip_name)}</td>"
             f"<td>{html.escape(out.tier)}</td><td>{pa_txt}</td><td>{mp_txt}</td>"
             f"<td>{wa_txt}</td><td>{so3_txt}</td>"
-            f"<td>{gait_txt}</td><td>{r.foot_sliding_cm:.3f}</td><td>{sc_txt}</td>"
+            f"<td>{gait_txt}</td><td>{r.foot_sliding_cm:.3f}</td><td>{ssae_txt}</td>"
+            f"<td>{sc_txt}</td>"
             f'<td class="{st_cls}">{st_txt}</td><td class="err">{viol_txt}</td></tr>'
         )
 
@@ -296,7 +300,7 @@ Composite Score: <b>{comp_score:.2f} / 100</b></p>
 <h2>Per-Clip Results ({len(scorecard.outcomes)} clips)</h2>
 <table><thead><tr><th>ID</th><th>Scene</th><th>Tier</th><th>PA-MPJPE (mm)</th>
 <th>MPJPE Rigid (mm)</th><th>WA-MPJPE (mm)</th><th>Local SO(3)</th><th>Gait Corr</th>
-<th>Foot Slide (cm/s)</th><th>Score</th><th>Status</th><th>Violations</th></tr></thead>
+<th>Foot Slide (cm/s)</th><th>SSAE</th><th>Score</th><th>Status</th><th>Violations</th></tr></thead>
 <tbody>{clip_rows}</tbody></table>
 </body></html>
 """

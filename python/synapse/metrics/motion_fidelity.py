@@ -63,6 +63,7 @@ class MotionFidelityReport:
     quat_hemisphere_min_dot: float | None = None
     cross_renderer_iou: float | None = None
     cross_renderer_kpt_diff_px: float | None = None
+    ssae_score: float | None = None
     composite_score: float | None = None
     gates_passed: bool = True
     gate_violations: list[str] = field(default_factory=list)
@@ -107,6 +108,7 @@ class MotionFidelityReport:
             "quat_hemisphere_min_dot": _r(self.quat_hemisphere_min_dot, 4),
             "cross_renderer_iou": _r(self.cross_renderer_iou, 4),
             "cross_renderer_kpt_diff_px": _r(self.cross_renderer_kpt_diff_px, 3),
+            "ssae_score": _r(self.ssae_score, 2),
             "composite_score": _r(self.composite_score, 2),
             "gates_passed": self.gates_passed,
             "gate_violations": list(self.gate_violations),
