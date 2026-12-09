@@ -33,5 +33,46 @@
       "per_frame_scale_mean": 0.9826,
       "extract_sec_per_60f": 105.45
     }
+  },
+  "commercial_subset_v1": {
+    "git_sha": "75b88c3",
+    "timestamp_utc": "2026-12-09T12:28:26.066937Z",
+    "hardware": "cpu (MotionBench cpu-replay on Colab host)",
+    "is_mock": false,
+    "source_provenance": "manifest_commercial_v1_apache2_cc0_zero_mixamo_cpu_replay",
+    "clip_count": 8,
+    "aggregate_metrics": {
+      "pa_mpjpe_mm": 0.7388,
+      "mpjpe_pelvis_rigid_mm": 0.8912,
+      "w_mpjpe_mm": 0.485,
+      "wa_mpjpe_mm": 0.885,
+      "w_mpjpe_first_mm": 0.485,
+      "rte_pct": 0.0238,
+      "pa_mpjpe_lower_body_mm": 1.4075,
+      "pa_mpjpe_upper_body_mm": 0.3812,
+      "joint_geodesic_err_deg": 0.0358,
+      "local_joint_geodesic_err_deg": 0.0374,
+      "root_rot_err_deg": 0.0,
+      "global_bone_geodesic_err_deg": 0.0857,
+      "angular_vel_err_deg_s": 1.0636,
+      "scale_abs_err": 0.0001,
+      "gait_ankle_z_corr": 0.9996,
+      "gait_knee_angle_corr": 0.9994,
+      "foot_sliding_cm": 0.0916,
+      "swing_lift_preservation": 0.9922,
+      "rms_jerk_mps3": 1637.1366,
+      "max_bone_length_drift_mm": 0.0002,
+      "retarget_facing_cos": 1.0,
+      "retarget_arm_inversion_rate": 0.0,
+      "composite_score": 94.5312
+    },
+    "tier_scores": {
+      "tier_a_gt": 93.75,
+      "tier_c_mocap_gt": 96.88,
+      "tier_d_adversarial": 93.75,
+      "tier_e_complex": 93.75
+    },
+    "execution_tier": "cpu_analytic_replay",
+    "is_synthetic_fixture": false
   }
 }

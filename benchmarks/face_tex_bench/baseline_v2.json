@@ -33,11 +33,11 @@
           "metrics": {
             "light_flip_albedo_delta_e00": 1.93,
             "relight_ssim": 0.9321,
-            "id_cosine_sim": 0.9970,
+            "id_cosine_sim": 0.997,
             "albedo_phys_range_pass": 0.997,
             "normal_unit_err": 0.002,
             "uv_valid_coverage": 0.99,
-            "transfer_normal_err_deg": 0.40,
+            "transfer_normal_err_deg": 0.4,
             "material_ir_v2_contract_pass": 1.0,
             "fitted_silhouette_iou": 0.9974,
             "sss_rim_backlight_ssim": 0.9798,
@@ -52,7 +52,7 @@
           "metrics": {
             "light_flip_albedo_delta_e00": 3.2,
             "relight_ssim": 0.79,
-            "id_cosine_sim": 0.90,
+            "id_cosine_sim": 0.9,
             "albedo_phys_range_pass": 0.99,
             "normal_unit_err": 0.002,
             "uv_valid_coverage": 0.99,
@@ -62,6 +62,76 @@
           }
         }
       }
+    },
+    "gentex_r6": {
+      "schema_version": "gentex_bench_v1",
+      "mode": "replay",
+      "passed": true,
+      "exit_code": 0,
+      "outcomes": [
+        {
+          "recipe_id": "R6a_full_repaint",
+          "identity_drift_core_vs_blind": 0.327706,
+          "visible_protect_delta_e00": 8.024123,
+          "hf_micro_detail_snr": 7.33262,
+          "albedo_hf_leak_ratio": 40.715138,
+          "uv_seam_sss_chromatic_err": 14.522095,
+          "passed_production_gates": false,
+          "failed_gates": [
+            "identity_drift_core_vs_blind",
+            "visible_protect_delta_e00",
+            "albedo_hf_leak_ratio",
+            "uv_seam_sss_chromatic_err"
+          ]
+        },
+        {
+          "recipe_id": "R6b_hard_mask_inpaint",
+          "identity_drift_core_vs_blind": 0.007565,
+          "visible_protect_delta_e00": 0.0,
+          "hf_micro_detail_snr": 5.078346,
+          "albedo_hf_leak_ratio": 0.01331,
+          "uv_seam_sss_chromatic_err": 1.500422,
+          "passed_production_gates": false,
+          "failed_gates": [
+            "hf_micro_detail_snr"
+          ]
+        },
+        {
+          "recipe_id": "R6c_4k_hf_residual",
+          "identity_drift_core_vs_blind": 0.007417,
+          "visible_protect_delta_e00": 0.0,
+          "hf_micro_detail_snr": 42.551458,
+          "albedo_hf_leak_ratio": 0.000245,
+          "uv_seam_sss_chromatic_err": 1.374834,
+          "passed_production_gates": true,
+          "failed_gates": []
+        }
+      ],
+      "ordering_assertions": {
+        "r6a_penalized_for_identity_drift": true,
+        "r6a_penalized_for_albedo_hf_leak": true,
+        "r6b_protects_visible_core": true,
+        "r6c_passes_all_production_gates": true,
+        "r6c_improves_hf_snr_by_ge_2db": true,
+        "r6c_strictly_better_than_r6a_on_identity": true
+      },
+      "failed_assertions": [],
+      "hf_snr_gain_r6c_vs_r6b_db": 37.4731,
+      "elapsed_sec": 0.1501,
+      "provenance": {
+        "is_mock": false,
+        "uv_size": 128,
+        "seed": 42
+      }
     }
+  },
+  "gentex_r6_provenance": {
+    "git_sha": "75b88c3",
+    "timestamp_utc": "2026-12-09T12:28:26.066937Z",
+    "execution_tier": "cpu_deterministic_fixture",
+    "is_synthetic_fixture": true,
+    "hardware": "cpu (deterministic UV ablation replay on Colab host)",
+    "is_mock": false,
+    "source_provenance": "gentex_bench_r6_uv128_cpu_ablation_replay"
   }
 }

@@ -131,7 +131,7 @@ hymotion-test *args:
 hymotion-bench-fast *args:
     PYTHONPATH=python python3 scripts/run_hymotion_eval.py --mode cpu-fast --territory US --allow-restricted-community --json {{args}}
 
-# Nano Banana 3 / Web synthetic evaluation asset ingestion & decontamination gate (SYN-RFC-0076)
+# Nano Banana 3 / Web synthetic evaluation asset ingestion & decontamination gate (SYN-RFC-0076; pass --staging-dir <dir>)
 web-eval-ingest *args:
     PYTHONPATH=python python3 scripts/ingest_web_eval_assets.py --json {{args}}
 

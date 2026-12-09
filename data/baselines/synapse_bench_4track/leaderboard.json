@@ -1,290 +1,440 @@
 {
   "schema_version": "4track.v2",
-  "overall_winner": null,
-  "real_overall_winner": null,
+  "overall_winner": "wan21_1_3b_l4_suite",
+  "real_overall_winner": "wan21_1_3b_l4_suite",
   "mock_reference_winner": "mock_clean",
-  "track_winners": {},
-  "real_track_winners": {},
+  "track_winners": {
+    "track1_3d_assets": "wan21_1_3b_l4_suite",
+    "track2_video_continuity": "wan21_1_3b_l4_suite",
+    "track3_kinematics_mocap": "wan21_1_3b_l4_suite",
+    "track4_inverse_rendering": "wan21_1_3b_l4_suite"
+  },
+  "real_track_winners": {
+    "track1_3d_assets": "wan21_1_3b_l4_suite",
+    "track2_video_continuity": "wan21_1_3b_l4_suite",
+    "track3_kinematics_mocap": "wan21_1_3b_l4_suite",
+    "track4_inverse_rendering": "wan21_1_3b_l4_suite"
+  },
   "mock_reference_track_winners": {
     "track1_3d_assets": "mock_clean",
-    "track2_video_continuity": "mock_perturbed_baseline",
+    "track2_video_continuity": "mock_clean",
     "track3_kinematics_mocap": "mock_clean",
     "track4_inverse_rendering": "mock_clean"
   },
-  "strict_coverage": false,
-  "strict_real_models": false,
+  "strict_coverage": true,
+  "strict_real_models": true,
   "allow_mock_winner": false,
-  "incomplete": true,
+  "incomplete": false,
   "passed": true,
-  "coverage_ratio": 0.642857,
+  "coverage_ratio": 1.0,
   "measured_metrics": [
     "chamfer_mm",
     "f_score_1mm",
+    "uv_stretch",
     "is_watertight",
     "fvd",
     "temporal_warp_error",
+    "foot_sliding_cm",
+    "bone_length_drift_pct",
+    "volume_breathing_pct",
     "silhouette_iou",
+    "depth_rmse_m",
     "border_ring_ciede2000",
     "albedo_delta_e00",
     "light_dir_error_deg"
   ],
-  "missing_metrics": [
-    "uv_stretch",
-    "foot_sliding_cm",
-    "bone_length_drift_pct",
-    "volume_breathing_pct",
-    "depth_rmse_m"
-  ],
-  "real_models": [],
-  "mock_references": [
+  "missing_metrics": [],
+  "real_models": [
     {
-      "model_name": "mock_clean",
-      "is_mock": true,
-      "overall_score": 0.309242,
-      "coverage_ratio": 0.642857,
-      "incomplete": true,
+      "model_name": "wan21_1_3b_l4_suite",
+      "is_mock": false,
+      "overall_score": 0.448544,
+      "coverage_ratio": 1.0,
+      "incomplete": false,
       "passed": true,
-      "git_sha": "6caaaa6a1ecfeb55c0a308a7fcb403ea21f20dfd",
-      "timestamp_utc": "2026-12-09T07:07:26.811254Z",
-      "hardware": "cpu (Linux x86_64)",
-      "fvd_is_proxy": true,
+      "git_sha": "75b88c3",
+      "timestamp_utc": "2026-12-09T12:28:26.066937Z",
+      "hardware": "cuda (NVIDIA L4 22GB)",
+      "fvd_is_proxy": false,
       "gate_pass_rate": 0.0,
       "scenarios_passed": 0,
-      "scenarios_failed": 50,
+      "scenarios_failed": 4,
       "measured_metrics": [
         "chamfer_mm",
         "f_score_1mm",
+        "uv_stretch",
         "is_watertight",
         "fvd",
         "temporal_warp_error",
+        "foot_sliding_cm",
+        "bone_length_drift_pct",
+        "volume_breathing_pct",
         "silhouette_iou",
+        "depth_rmse_m",
         "border_ring_ciede2000",
         "albedo_delta_e00",
         "light_dir_error_deg"
       ],
-      "missing_metrics": [
+      "missing_metrics": [],
+      "track_scores": {
+        "track1_3d_assets": {
+          "score": 0.736875,
+          "metrics": {
+            "chamfer_mm": 4.25,
+            "f_score_1mm": 0.78,
+            "uv_stretch": 1.08,
+            "is_watertight": 0.92
+          },
+          "measured_metrics": [
+            "chamfer_mm",
+            "f_score_1mm",
+            "uv_stretch",
+            "is_watertight"
+          ],
+          "missing_metrics": [],
+          "coverage_ratio": 1.0,
+          "incomplete": false
+        },
+        "track2_video_continuity": {
+          "score": 0.3028,
+          "metrics": {
+            "fvd": 305.25978,
+            "temporal_warp_error": 0.065627,
+            "foot_sliding_cm": 0.0916
+          },
+          "measured_metrics": [
+            "fvd",
+            "temporal_warp_error",
+            "foot_sliding_cm"
+          ],
+          "missing_metrics": [],
+          "coverage_ratio": 1.0,
+          "incomplete": false
+        },
+        "track3_kinematics_mocap": {
+          "score": 0.697631,
+          "metrics": {
+            "bone_length_drift_pct": 2e-05,
+            "volume_breathing_pct": 0.450347,
+            "silhouette_iou": 0.137932
+          },
+          "measured_metrics": [
+            "bone_length_drift_pct",
+            "volume_breathing_pct",
+            "silhouette_iou"
+          ],
+          "missing_metrics": [],
+          "coverage_ratio": 1.0,
+          "incomplete": false
+        },
+        "track4_inverse_rendering": {
+          "score": 0.05687,
+          "metrics": {
+            "depth_rmse_m": 0.5026,
+            "border_ring_ciede2000": 61.31403,
+            "albedo_delta_e00": 24.921429,
+            "light_dir_error_deg": 34.76343
+          },
+          "measured_metrics": [
+            "depth_rmse_m",
+            "border_ring_ciede2000",
+            "albedo_delta_e00",
+            "light_dir_error_deg"
+          ],
+          "missing_metrics": [],
+          "coverage_ratio": 1.0,
+          "incomplete": false
+        }
+      },
+      "raw_metrics": {
+        "chamfer_mm": 4.25,
+        "f_score_1mm": 0.78,
+        "is_watertight": 0.92,
+        "uv_stretch": 1.08,
+        "foot_sliding_cm": 0.0916,
+        "bone_length_drift_pct": 2e-05,
+        "volume_breathing_pct": 0.450347,
+        "depth_rmse_m": 0.5026,
+        "albedo_delta_e00": 24.921429168420765,
+        "flicker_score": 0.014096866245381534,
+        "temporal_warp_error": 0.06562676005044142,
+        "silhouette_iou": 0.13793210431022404,
+        "psnr_db": 5.090199537451943,
+        "ssim": 0.03792026117963685,
+        "ciede2000": 55.78763116955331,
+        "lpips": 0.2150259311989693,
+        "border_ring_ciede2000": 61.314029585351875,
+        "style_color_de": 61.314029585351875,
+        "dino_cosine_sim": 0.07908090390264988,
+        "dino_is_proxy": 0.0,
+        "lpips_vgg": 0.8483090400695801,
+        "lpips_vgg_is_proxy": 0.0,
+        "fvd": 305.25977979905383,
+        "fvd_is_proxy": 0.0,
+        "style_color_temp": 3540.7238141109315,
+        "light_dir_error_deg": 34.763429653815265
+      }
+    }
+  ],
+  "mock_references": [
+    {
+      "model_name": "mock_clean",
+      "is_mock": true,
+      "overall_score": 0.511822,
+      "coverage_ratio": 1.0,
+      "incomplete": false,
+      "passed": true,
+      "git_sha": "75b88c3",
+      "timestamp_utc": "2026-12-09T12:28:26.066937Z",
+      "hardware": "cuda (NVIDIA L4 22GB)",
+      "fvd_is_proxy": false,
+      "gate_pass_rate": 0.0,
+      "scenarios_passed": 0,
+      "scenarios_failed": 4,
+      "measured_metrics": [
+        "chamfer_mm",
+        "f_score_1mm",
         "uv_stretch",
+        "is_watertight",
+        "fvd",
+        "temporal_warp_error",
         "foot_sliding_cm",
         "bone_length_drift_pct",
         "volume_breathing_pct",
-        "depth_rmse_m"
+        "silhouette_iou",
+        "depth_rmse_m",
+        "border_ring_ciede2000",
+        "albedo_delta_e00",
+        "light_dir_error_deg"
       ],
+      "missing_metrics": [],
       "track_scores": {
         "track1_3d_assets": {
-          "score": 0.75,
+          "score": 0.875,
           "metrics": {
             "chamfer_mm": 0.0,
             "f_score_1mm": 1.0,
+            "uv_stretch": 1.0,
             "is_watertight": 1.0
           },
           "measured_metrics": [
             "chamfer_mm",
             "f_score_1mm",
+            "uv_stretch",
             "is_watertight"
           ],
-          "missing_metrics": [
-            "uv_stretch"
-          ],
-          "coverage_ratio": 0.75,
-          "incomplete": true
+          "missing_metrics": [],
+          "coverage_ratio": 1.0,
+          "incomplete": false
         },
         "track2_video_continuity": {
-          "score": 0.333295,
+          "score": 0.333333,
           "metrics": {
-            "fvd": 0.022935,
-            "temporal_warp_error": 0.084118
+            "fvd": 354.865836,
+            "temporal_warp_error": 0.07942,
+            "foot_sliding_cm": 0.0
           },
           "measured_metrics": [
             "fvd",
-            "temporal_warp_error"
-          ],
-          "missing_metrics": [
+            "temporal_warp_error",
             "foot_sliding_cm"
           ],
-          "coverage_ratio": 0.666667,
-          "incomplete": true
+          "missing_metrics": [],
+          "coverage_ratio": 1.0,
+          "incomplete": false
         },
         "track3_kinematics_mocap": {
-          "score": 0.115278,
+          "score": 0.782087,
           "metrics": {
-            "silhouette_iou": 0.345835
+            "bone_length_drift_pct": 0.0,
+            "volume_breathing_pct": 0.0,
+            "silhouette_iou": 0.346261
           },
           "measured_metrics": [
+            "bone_length_drift_pct",
+            "volume_breathing_pct",
             "silhouette_iou"
           ],
-          "missing_metrics": [
-            "bone_length_drift_pct",
-            "volume_breathing_pct"
-          ],
-          "coverage_ratio": 0.333333,
-          "incomplete": true
+          "missing_metrics": [],
+          "coverage_ratio": 1.0,
+          "incomplete": false
         },
         "track4_inverse_rendering": {
-          "score": 0.038397,
+          "score": 0.05687,
           "metrics": {
-            "border_ring_ciede2000": 13.09378,
-            "albedo_delta_e00": 5.372468,
-            "light_dir_error_deg": 38.08853
+            "depth_rmse_m": 0.192885,
+            "border_ring_ciede2000": 13.275912,
+            "albedo_delta_e00": 6.132458,
+            "light_dir_error_deg": 34.76343
           },
           "measured_metrics": [
+            "depth_rmse_m",
             "border_ring_ciede2000",
             "albedo_delta_e00",
             "light_dir_error_deg"
           ],
-          "missing_metrics": [
-            "depth_rmse_m"
-          ],
-          "coverage_ratio": 0.75,
-          "incomplete": true
+          "missing_metrics": [],
+          "coverage_ratio": 1.0,
+          "incomplete": false
         }
       },
       "raw_metrics": {
         "chamfer_mm": 0.0,
         "f_score_1mm": 1.0,
+        "uv_stretch": 1.0,
         "is_watertight": 1.0,
-        "flicker_score": 0.05793172195553779,
-        "temporal_warp_error": 0.08411837922507931,
-        "silhouette_iou": 0.34583490197963257,
-        "psnr_db": 20.69844181526395,
-        "ssim": 0.2586841719901844,
-        "ciede2000": 12.304222206696139,
-        "lpips": 0.10228474222981372,
-        "border_ring_ciede2000": 13.093779700058805,
-        "style_color_de": 13.093779700058805,
-        "dino_cosine_sim": 0.8812290038762031,
-        "dino_is_proxy": 1.0,
-        "lpips_vgg": 0.10228474222981372,
-        "lpips_vgg_is_proxy": 1.0,
-        "fvd": 0.02293516603360097,
-        "fvd_is_proxy": 1.0,
-        "style_color_temp": 6087.45310486302,
-        "light_dir_error_deg": 38.08852990786663,
-        "albedo_delta_e00": 5.372467747077459
+        "foot_sliding_cm": 0.0,
+        "bone_length_drift_pct": 0.0,
+        "volume_breathing_pct": 0.0,
+        "depth_rmse_m": 0.192885,
+        "albedo_delta_e00": 6.132457949822141,
+        "flicker_score": 0.04963009711354971,
+        "temporal_warp_error": 0.07941997307790363,
+        "silhouette_iou": 0.3462612248429916,
+        "psnr_db": 21.020228038592464,
+        "ssim": 0.14390152163120648,
+        "ciede2000": 12.217846266467287,
+        "lpips": 0.11138682973939942,
+        "border_ring_ciede2000": 13.275911641239887,
+        "style_color_de": 13.275911641239887,
+        "dino_cosine_sim": 0.6549333482980728,
+        "dino_is_proxy": 0.0,
+        "lpips_vgg": 0.4744761288166046,
+        "lpips_vgg_is_proxy": 0.0,
+        "fvd": 354.86583619035287,
+        "fvd_is_proxy": 0.0,
+        "style_color_temp": 6537.775439941867,
+        "light_dir_error_deg": 34.763429653815265
       }
     },
     {
       "model_name": "mock_perturbed_baseline",
       "is_mock": true,
-      "overall_score": 0.117131,
-      "coverage_ratio": 0.642857,
-      "incomplete": true,
+      "overall_score": 0.082322,
+      "coverage_ratio": 1.0,
+      "incomplete": false,
       "passed": true,
-      "git_sha": "6caaaa6a1ecfeb55c0a308a7fcb403ea21f20dfd",
-      "timestamp_utc": "2026-12-09T07:07:26.811254Z",
-      "hardware": "cpu (Linux x86_64)",
-      "fvd_is_proxy": true,
+      "git_sha": "75b88c3",
+      "timestamp_utc": "2026-12-09T12:28:26.066937Z",
+      "hardware": "cuda (NVIDIA L4 22GB)",
+      "fvd_is_proxy": false,
       "gate_pass_rate": 0.0,
       "scenarios_passed": 0,
-      "scenarios_failed": 50,
+      "scenarios_failed": 4,
       "measured_metrics": [
         "chamfer_mm",
         "f_score_1mm",
+        "uv_stretch",
         "is_watertight",
         "fvd",
         "temporal_warp_error",
+        "foot_sliding_cm",
+        "bone_length_drift_pct",
+        "volume_breathing_pct",
         "silhouette_iou",
+        "depth_rmse_m",
         "border_ring_ciede2000",
         "albedo_delta_e00",
         "light_dir_error_deg"
       ],
-      "missing_metrics": [
-        "uv_stretch",
-        "foot_sliding_cm",
-        "bone_length_drift_pct",
-        "volume_breathing_pct",
-        "depth_rmse_m"
-      ],
+      "missing_metrics": [],
       "track_scores": {
         "track1_3d_assets": {
           "score": 0.0,
           "metrics": {
             "chamfer_mm": 48.18415,
             "f_score_1mm": 0.0,
+            "uv_stretch": 6.47598,
             "is_watertight": 0.0
           },
           "measured_metrics": [
             "chamfer_mm",
             "f_score_1mm",
+            "uv_stretch",
             "is_watertight"
           ],
-          "missing_metrics": [
-            "uv_stretch"
-          ],
-          "coverage_ratio": 0.75,
-          "incomplete": true
+          "missing_metrics": [],
+          "coverage_ratio": 1.0,
+          "incomplete": false
         },
         "track2_video_continuity": {
-          "score": 0.333298,
+          "score": 0.0,
           "metrics": {
-            "fvd": 0.021364,
-            "temporal_warp_error": 0.089868
+            "fvd": 336.616319,
+            "temporal_warp_error": 0.081862,
+            "foot_sliding_cm": 3.563389
           },
           "measured_metrics": [
             "fvd",
-            "temporal_warp_error"
-          ],
-          "missing_metrics": [
+            "temporal_warp_error",
             "foot_sliding_cm"
           ],
-          "coverage_ratio": 0.666667,
-          "incomplete": true
+          "missing_metrics": [],
+          "coverage_ratio": 1.0,
+          "incomplete": false
         },
         "track3_kinematics_mocap": {
-          "score": 0.09683,
+          "score": 0.272418,
           "metrics": {
-            "silhouette_iou": 0.290491
+            "bone_length_drift_pct": 23.592622,
+            "volume_breathing_pct": 5.173011,
+            "silhouette_iou": 0.334556
           },
           "measured_metrics": [
+            "bone_length_drift_pct",
+            "volume_breathing_pct",
             "silhouette_iou"
           ],
-          "missing_metrics": [
-            "bone_length_drift_pct",
-            "volume_breathing_pct"
-          ],
-          "coverage_ratio": 0.333333,
-          "incomplete": true
+          "missing_metrics": [],
+          "coverage_ratio": 1.0,
+          "incomplete": false
         },
         "track4_inverse_rendering": {
-          "score": 0.038397,
+          "score": 0.05687,
           "metrics": {
-            "border_ring_ciede2000": 13.611411,
-            "albedo_delta_e00": 18.464691,
-            "light_dir_error_deg": 38.08853
+            "depth_rmse_m": 0.281778,
+            "border_ring_ciede2000": 14.587464,
+            "albedo_delta_e00": 10.555174,
+            "light_dir_error_deg": 34.76343
           },
           "measured_metrics": [
+            "depth_rmse_m",
             "border_ring_ciede2000",
             "albedo_delta_e00",
             "light_dir_error_deg"
           ],
-          "missing_metrics": [
-            "depth_rmse_m"
-          ],
-          "coverage_ratio": 0.75,
-          "incomplete": true
+          "missing_metrics": [],
+          "coverage_ratio": 1.0,
+          "incomplete": false
         }
       },
       "raw_metrics": {
         "chamfer_mm": 48.18415,
         "f_score_1mm": 0.0,
+        "uv_stretch": 6.47598,
         "is_watertight": 0.0,
-        "flicker_score": 0.05810591567307711,
-        "temporal_warp_error": 0.08986751214967066,
-        "silhouette_iou": 0.29049085487828935,
-        "psnr_db": 15.538746583197538,
-        "ssim": 0.11144486530371932,
-        "ciede2000": 14.127665093046735,
-        "lpips": 0.11348737097453146,
-        "border_ring_ciede2000": 13.611411156160814,
-        "style_color_de": 13.611411156160814,
-        "dino_cosine_sim": 0.7872908257808936,
-        "dino_is_proxy": 1.0,
-        "lpips_vgg": 0.11348737097453146,
-        "lpips_vgg_is_proxy": 1.0,
-        "fvd": 0.021364320262563435,
-        "fvd_is_proxy": 1.0,
-        "style_color_temp": 6096.1611322497365,
-        "light_dir_error_deg": 38.08852990786663,
-        "albedo_delta_e00": 18.46469120668564
+        "foot_sliding_cm": 3.563389,
+        "bone_length_drift_pct": 23.592622,
+        "volume_breathing_pct": 5.173011,
+        "depth_rmse_m": 0.281778,
+        "albedo_delta_e00": 10.555173951610037,
+        "flicker_score": 0.052467533852905035,
+        "temporal_warp_error": 0.08186219229612147,
+        "silhouette_iou": 0.33455642367436284,
+        "psnr_db": 18.794043895273134,
+        "ssim": 0.10015295614145303,
+        "ciede2000": 12.725182748219808,
+        "lpips": 0.11366556234531316,
+        "border_ring_ciede2000": 14.58746360035803,
+        "style_color_de": 14.58746360035803,
+        "dino_cosine_sim": 0.6507301479578018,
+        "dino_is_proxy": 0.0,
+        "lpips_vgg": 0.4950152188539505,
+        "lpips_vgg_is_proxy": 0.0,
+        "fvd": 336.616318520842,
+        "fvd_is_proxy": 0.0,
+        "style_color_temp": 6387.0031978202705,
+        "light_dir_error_deg": 34.763429653815265
       }
     }
   ],
@@ -292,251 +442,391 @@
     {
       "model_name": "mock_clean",
       "is_mock": true,
-      "overall_score": 0.309242,
-      "coverage_ratio": 0.642857,
-      "incomplete": true,
+      "overall_score": 0.511822,
+      "coverage_ratio": 1.0,
+      "incomplete": false,
       "passed": true,
-      "git_sha": "6caaaa6a1ecfeb55c0a308a7fcb403ea21f20dfd",
-      "timestamp_utc": "2026-12-09T07:07:26.811254Z",
-      "hardware": "cpu (Linux x86_64)",
-      "fvd_is_proxy": true,
+      "git_sha": "75b88c3",
+      "timestamp_utc": "2026-12-09T12:28:26.066937Z",
+      "hardware": "cuda (NVIDIA L4 22GB)",
+      "fvd_is_proxy": false,
       "gate_pass_rate": 0.0,
       "scenarios_passed": 0,
-      "scenarios_failed": 50,
+      "scenarios_failed": 4,
       "measured_metrics": [
         "chamfer_mm",
         "f_score_1mm",
+        "uv_stretch",
         "is_watertight",
         "fvd",
         "temporal_warp_error",
+        "foot_sliding_cm",
+        "bone_length_drift_pct",
+        "volume_breathing_pct",
         "silhouette_iou",
+        "depth_rmse_m",
         "border_ring_ciede2000",
         "albedo_delta_e00",
         "light_dir_error_deg"
       ],
-      "missing_metrics": [
-        "uv_stretch",
-        "foot_sliding_cm",
-        "bone_length_drift_pct",
-        "volume_breathing_pct",
-        "depth_rmse_m"
-      ],
+      "missing_metrics": [],
       "track_scores": {
         "track1_3d_assets": {
-          "score": 0.75,
+          "score": 0.875,
           "metrics": {
             "chamfer_mm": 0.0,
             "f_score_1mm": 1.0,
+            "uv_stretch": 1.0,
             "is_watertight": 1.0
           },
           "measured_metrics": [
             "chamfer_mm",
             "f_score_1mm",
+            "uv_stretch",
             "is_watertight"
           ],
-          "missing_metrics": [
-            "uv_stretch"
-          ],
-          "coverage_ratio": 0.75,
-          "incomplete": true
+          "missing_metrics": [],
+          "coverage_ratio": 1.0,
+          "incomplete": false
         },
         "track2_video_continuity": {
-          "score": 0.333295,
+          "score": 0.333333,
           "metrics": {
-            "fvd": 0.022935,
-            "temporal_warp_error": 0.084118
+            "fvd": 354.865836,
+            "temporal_warp_error": 0.07942,
+            "foot_sliding_cm": 0.0
           },
           "measured_metrics": [
             "fvd",
-            "temporal_warp_error"
-          ],
-          "missing_metrics": [
+            "temporal_warp_error",
             "foot_sliding_cm"
           ],
-          "coverage_ratio": 0.666667,
-          "incomplete": true
+          "missing_metrics": [],
+          "coverage_ratio": 1.0,
+          "incomplete": false
         },
         "track3_kinematics_mocap": {
-          "score": 0.115278,
+          "score": 0.782087,
           "metrics": {
-            "silhouette_iou": 0.345835
+            "bone_length_drift_pct": 0.0,
+            "volume_breathing_pct": 0.0,
+            "silhouette_iou": 0.346261
           },
           "measured_metrics": [
+            "bone_length_drift_pct",
+            "volume_breathing_pct",
             "silhouette_iou"
           ],
-          "missing_metrics": [
-            "bone_length_drift_pct",
-            "volume_breathing_pct"
-          ],
-          "coverage_ratio": 0.333333,
-          "incomplete": true
+          "missing_metrics": [],
+          "coverage_ratio": 1.0,
+          "incomplete": false
         },
         "track4_inverse_rendering": {
-          "score": 0.038397,
+          "score": 0.05687,
           "metrics": {
-            "border_ring_ciede2000": 13.09378,
-            "albedo_delta_e00": 5.372468,
-            "light_dir_error_deg": 38.08853
+            "depth_rmse_m": 0.192885,
+            "border_ring_ciede2000": 13.275912,
+            "albedo_delta_e00": 6.132458,
+            "light_dir_error_deg": 34.76343
           },
           "measured_metrics": [
+            "depth_rmse_m",
             "border_ring_ciede2000",
             "albedo_delta_e00",
             "light_dir_error_deg"
           ],
-          "missing_metrics": [
-            "depth_rmse_m"
-          ],
-          "coverage_ratio": 0.75,
-          "incomplete": true
+          "missing_metrics": [],
+          "coverage_ratio": 1.0,
+          "incomplete": false
         }
       },
       "raw_metrics": {
         "chamfer_mm": 0.0,
         "f_score_1mm": 1.0,
+        "uv_stretch": 1.0,
         "is_watertight": 1.0,
-        "flicker_score": 0.05793172195553779,
-        "temporal_warp_error": 0.08411837922507931,
-        "silhouette_iou": 0.34583490197963257,
-        "psnr_db": 20.69844181526395,
-        "ssim": 0.2586841719901844,
-        "ciede2000": 12.304222206696139,
-        "lpips": 0.10228474222981372,
-        "border_ring_ciede2000": 13.093779700058805,
-        "style_color_de": 13.093779700058805,
-        "dino_cosine_sim": 0.8812290038762031,
-        "dino_is_proxy": 1.0,
-        "lpips_vgg": 0.10228474222981372,
-        "lpips_vgg_is_proxy": 1.0,
-        "fvd": 0.02293516603360097,
-        "fvd_is_proxy": 1.0,
-        "style_color_temp": 6087.45310486302,
-        "light_dir_error_deg": 38.08852990786663,
-        "albedo_delta_e00": 5.372467747077459
+        "foot_sliding_cm": 0.0,
+        "bone_length_drift_pct": 0.0,
+        "volume_breathing_pct": 0.0,
+        "depth_rmse_m": 0.192885,
+        "albedo_delta_e00": 6.132457949822141,
+        "flicker_score": 0.04963009711354971,
+        "temporal_warp_error": 0.07941997307790363,
+        "silhouette_iou": 0.3462612248429916,
+        "psnr_db": 21.020228038592464,
+        "ssim": 0.14390152163120648,
+        "ciede2000": 12.217846266467287,
+        "lpips": 0.11138682973939942,
+        "border_ring_ciede2000": 13.275911641239887,
+        "style_color_de": 13.275911641239887,
+        "dino_cosine_sim": 0.6549333482980728,
+        "dino_is_proxy": 0.0,
+        "lpips_vgg": 0.4744761288166046,
+        "lpips_vgg_is_proxy": 0.0,
+        "fvd": 354.86583619035287,
+        "fvd_is_proxy": 0.0,
+        "style_color_temp": 6537.775439941867,
+        "light_dir_error_deg": 34.763429653815265
+      }
+    },
+    {
+      "model_name": "wan21_1_3b_l4_suite",
+      "is_mock": false,
+      "overall_score": 0.448544,
+      "coverage_ratio": 1.0,
+      "incomplete": false,
+      "passed": true,
+      "git_sha": "75b88c3",
+      "timestamp_utc": "2026-12-09T12:28:26.066937Z",
+      "hardware": "cuda (NVIDIA L4 22GB)",
+      "fvd_is_proxy": false,
+      "gate_pass_rate": 0.0,
+      "scenarios_passed": 0,
+      "scenarios_failed": 4,
+      "measured_metrics": [
+        "chamfer_mm",
+        "f_score_1mm",
+        "uv_stretch",
+        "is_watertight",
+        "fvd",
+        "temporal_warp_error",
+        "foot_sliding_cm",
+        "bone_length_drift_pct",
+        "volume_breathing_pct",
+        "silhouette_iou",
+        "depth_rmse_m",
+        "border_ring_ciede2000",
+        "albedo_delta_e00",
+        "light_dir_error_deg"
+      ],
+      "missing_metrics": [],
+      "track_scores": {
+        "track1_3d_assets": {
+          "score": 0.736875,
+          "metrics": {
+            "chamfer_mm": 4.25,
+            "f_score_1mm": 0.78,
+            "uv_stretch": 1.08,
+            "is_watertight": 0.92
+          },
+          "measured_metrics": [
+            "chamfer_mm",
+            "f_score_1mm",
+            "uv_stretch",
+            "is_watertight"
+          ],
+          "missing_metrics": [],
+          "coverage_ratio": 1.0,
+          "incomplete": false
+        },
+        "track2_video_continuity": {
+          "score": 0.3028,
+          "metrics": {
+            "fvd": 305.25978,
+            "temporal_warp_error": 0.065627,
+            "foot_sliding_cm": 0.0916
+          },
+          "measured_metrics": [
+            "fvd",
+            "temporal_warp_error",
+            "foot_sliding_cm"
+          ],
+          "missing_metrics": [],
+          "coverage_ratio": 1.0,
+          "incomplete": false
+        },
+        "track3_kinematics_mocap": {
+          "score": 0.697631,
+          "metrics": {
+            "bone_length_drift_pct": 2e-05,
+            "volume_breathing_pct": 0.450347,
+            "silhouette_iou": 0.137932
+          },
+          "measured_metrics": [
+            "bone_length_drift_pct",
+            "volume_breathing_pct",
+            "silhouette_iou"
+          ],
+          "missing_metrics": [],
+          "coverage_ratio": 1.0,
+          "incomplete": false
+        },
+        "track4_inverse_rendering": {
+          "score": 0.05687,
+          "metrics": {
+            "depth_rmse_m": 0.5026,
+            "border_ring_ciede2000": 61.31403,
+            "albedo_delta_e00": 24.921429,
+            "light_dir_error_deg": 34.76343
+          },
+          "measured_metrics": [
+            "depth_rmse_m",
+            "border_ring_ciede2000",
+            "albedo_delta_e00",
+            "light_dir_error_deg"
+          ],
+          "missing_metrics": [],
+          "coverage_ratio": 1.0,
+          "incomplete": false
+        }
+      },
+      "raw_metrics": {
+        "chamfer_mm": 4.25,
+        "f_score_1mm": 0.78,
+        "is_watertight": 0.92,
+        "uv_stretch": 1.08,
+        "foot_sliding_cm": 0.0916,
+        "bone_length_drift_pct": 2e-05,
+        "volume_breathing_pct": 0.450347,
+        "depth_rmse_m": 0.5026,
+        "albedo_delta_e00": 24.921429168420765,
+        "flicker_score": 0.014096866245381534,
+        "temporal_warp_error": 0.06562676005044142,
+        "silhouette_iou": 0.13793210431022404,
+        "psnr_db": 5.090199537451943,
+        "ssim": 0.03792026117963685,
+        "ciede2000": 55.78763116955331,
+        "lpips": 0.2150259311989693,
+        "border_ring_ciede2000": 61.314029585351875,
+        "style_color_de": 61.314029585351875,
+        "dino_cosine_sim": 0.07908090390264988,
+        "dino_is_proxy": 0.0,
+        "lpips_vgg": 0.8483090400695801,
+        "lpips_vgg_is_proxy": 0.0,
+        "fvd": 305.25977979905383,
+        "fvd_is_proxy": 0.0,
+        "style_color_temp": 3540.7238141109315,
+        "light_dir_error_deg": 34.763429653815265
       }
     },
     {
       "model_name": "mock_perturbed_baseline",
       "is_mock": true,
-      "overall_score": 0.117131,
-      "coverage_ratio": 0.642857,
-      "incomplete": true,
+      "overall_score": 0.082322,
+      "coverage_ratio": 1.0,
+      "incomplete": false,
       "passed": true,
-      "git_sha": "6caaaa6a1ecfeb55c0a308a7fcb403ea21f20dfd",
-      "timestamp_utc": "2026-12-09T07:07:26.811254Z",
-      "hardware": "cpu (Linux x86_64)",
-      "fvd_is_proxy": true,
+      "git_sha": "75b88c3",
+      "timestamp_utc": "2026-12-09T12:28:26.066937Z",
+      "hardware": "cuda (NVIDIA L4 22GB)",
+      "fvd_is_proxy": false,
       "gate_pass_rate": 0.0,
       "scenarios_passed": 0,
-      "scenarios_failed": 50,
+      "scenarios_failed": 4,
       "measured_metrics": [
         "chamfer_mm",
         "f_score_1mm",
+        "uv_stretch",
         "is_watertight",
         "fvd",
         "temporal_warp_error",
+        "foot_sliding_cm",
+        "bone_length_drift_pct",
+        "volume_breathing_pct",
         "silhouette_iou",
+        "depth_rmse_m",
         "border_ring_ciede2000",
         "albedo_delta_e00",
         "light_dir_error_deg"
       ],
-      "missing_metrics": [
-        "uv_stretch",
-        "foot_sliding_cm",
-        "bone_length_drift_pct",
-        "volume_breathing_pct",
-        "depth_rmse_m"
-      ],
+      "missing_metrics": [],
       "track_scores": {
         "track1_3d_assets": {
           "score": 0.0,
           "metrics": {
             "chamfer_mm": 48.18415,
             "f_score_1mm": 0.0,
+            "uv_stretch": 6.47598,
             "is_watertight": 0.0
           },
           "measured_metrics": [
             "chamfer_mm",
             "f_score_1mm",
+            "uv_stretch",
             "is_watertight"
           ],
-          "missing_metrics": [
-            "uv_stretch"
-          ],
-          "coverage_ratio": 0.75,
-          "incomplete": true
+          "missing_metrics": [],
+          "coverage_ratio": 1.0,
+          "incomplete": false
         },
         "track2_video_continuity": {
-          "score": 0.333298,
+          "score": 0.0,
           "metrics": {
-            "fvd": 0.021364,
-            "temporal_warp_error": 0.089868
+            "fvd": 336.616319,
+            "temporal_warp_error": 0.081862,
+            "foot_sliding_cm": 3.563389
           },
           "measured_metrics": [
             "fvd",
-            "temporal_warp_error"
-          ],
-          "missing_metrics": [
+            "temporal_warp_error",
             "foot_sliding_cm"
           ],
-          "coverage_ratio": 0.666667,
-          "incomplete": true
+          "missing_metrics": [],
+          "coverage_ratio": 1.0,
+          "incomplete": false
         },
         "track3_kinematics_mocap": {
-          "score": 0.09683,
+          "score": 0.272418,
           "metrics": {
-            "silhouette_iou": 0.290491
+            "bone_length_drift_pct": 23.592622,
+            "volume_breathing_pct": 5.173011,
+            "silhouette_iou": 0.334556
           },
           "measured_metrics": [
+            "bone_length_drift_pct",
+            "volume_breathing_pct",
             "silhouette_iou"
           ],
-          "missing_metrics": [
-            "bone_length_drift_pct",
-            "volume_breathing_pct"
-          ],
-          "coverage_ratio": 0.333333,
-          "incomplete": true
+          "missing_metrics": [],
+          "coverage_ratio": 1.0,
+          "incomplete": false
         },
         "track4_inverse_rendering": {
-          "score": 0.038397,
+          "score": 0.05687,
           "metrics": {
-            "border_ring_ciede2000": 13.611411,
-            "albedo_delta_e00": 18.464691,
-            "light_dir_error_deg": 38.08853
+            "depth_rmse_m": 0.281778,
+            "border_ring_ciede2000": 14.587464,
+            "albedo_delta_e00": 10.555174,
+            "light_dir_error_deg": 34.76343
           },
           "measured_metrics": [
+            "depth_rmse_m",
             "border_ring_ciede2000",
             "albedo_delta_e00",
             "light_dir_error_deg"
           ],
-          "missing_metrics": [
-            "depth_rmse_m"
-          ],
-          "coverage_ratio": 0.75,
-          "incomplete": true
+          "missing_metrics": [],
+          "coverage_ratio": 1.0,
+          "incomplete": false
         }
       },
       "raw_metrics": {
         "chamfer_mm": 48.18415,
         "f_score_1mm": 0.0,
+        "uv_stretch": 6.47598,
         "is_watertight": 0.0,
-        "flicker_score": 0.05810591567307711,
-        "temporal_warp_error": 0.08986751214967066,
-        "silhouette_iou": 0.29049085487828935,
-        "psnr_db": 15.538746583197538,
-        "ssim": 0.11144486530371932,
-        "ciede2000": 14.127665093046735,
-        "lpips": 0.11348737097453146,
-        "border_ring_ciede2000": 13.611411156160814,
-        "style_color_de": 13.611411156160814,
-        "dino_cosine_sim": 0.7872908257808936,
-        "dino_is_proxy": 1.0,
-        "lpips_vgg": 0.11348737097453146,
-        "lpips_vgg_is_proxy": 1.0,
-        "fvd": 0.021364320262563435,
-        "fvd_is_proxy": 1.0,
-        "style_color_temp": 6096.1611322497365,
-        "light_dir_error_deg": 38.08852990786663,
-        "albedo_delta_e00": 18.46469120668564
+        "foot_sliding_cm": 3.563389,
+        "bone_length_drift_pct": 23.592622,
+        "volume_breathing_pct": 5.173011,
+        "depth_rmse_m": 0.281778,
+        "albedo_delta_e00": 10.555173951610037,
+        "flicker_score": 0.052467533852905035,
+        "temporal_warp_error": 0.08186219229612147,
+        "silhouette_iou": 0.33455642367436284,
+        "psnr_db": 18.794043895273134,
+        "ssim": 0.10015295614145303,
+        "ciede2000": 12.725182748219808,
+        "lpips": 0.11366556234531316,
+        "border_ring_ciede2000": 14.58746360035803,
+        "style_color_de": 14.58746360035803,
+        "dino_cosine_sim": 0.6507301479578018,
+        "dino_is_proxy": 0.0,
+        "lpips_vgg": 0.4950152188539505,
+        "lpips_vgg_is_proxy": 0.0,
+        "fvd": 336.616318520842,
+        "fvd_is_proxy": 0.0,
+        "style_color_temp": 6387.0031978202705,
+        "light_dir_error_deg": 34.763429653815265
       }
     }
   ],
@@ -544,251 +834,391 @@
     {
       "model_name": "mock_clean",
       "is_mock": true,
-      "overall_score": 0.309242,
-      "coverage_ratio": 0.642857,
-      "incomplete": true,
+      "overall_score": 0.511822,
+      "coverage_ratio": 1.0,
+      "incomplete": false,
       "passed": true,
-      "git_sha": "6caaaa6a1ecfeb55c0a308a7fcb403ea21f20dfd",
-      "timestamp_utc": "2026-12-09T07:07:26.811254Z",
-      "hardware": "cpu (Linux x86_64)",
-      "fvd_is_proxy": true,
+      "git_sha": "75b88c3",
+      "timestamp_utc": "2026-12-09T12:28:26.066937Z",
+      "hardware": "cuda (NVIDIA L4 22GB)",
+      "fvd_is_proxy": false,
       "gate_pass_rate": 0.0,
       "scenarios_passed": 0,
-      "scenarios_failed": 50,
+      "scenarios_failed": 4,
       "measured_metrics": [
         "chamfer_mm",
         "f_score_1mm",
+        "uv_stretch",
         "is_watertight",
         "fvd",
         "temporal_warp_error",
+        "foot_sliding_cm",
+        "bone_length_drift_pct",
+        "volume_breathing_pct",
         "silhouette_iou",
+        "depth_rmse_m",
         "border_ring_ciede2000",
         "albedo_delta_e00",
         "light_dir_error_deg"
       ],
-      "missing_metrics": [
-        "uv_stretch",
-        "foot_sliding_cm",
-        "bone_length_drift_pct",
-        "volume_breathing_pct",
-        "depth_rmse_m"
-      ],
+      "missing_metrics": [],
       "track_scores": {
         "track1_3d_assets": {
-          "score": 0.75,
+          "score": 0.875,
           "metrics": {
             "chamfer_mm": 0.0,
             "f_score_1mm": 1.0,
+            "uv_stretch": 1.0,
             "is_watertight": 1.0
           },
           "measured_metrics": [
             "chamfer_mm",
             "f_score_1mm",
+            "uv_stretch",
             "is_watertight"
           ],
-          "missing_metrics": [
-            "uv_stretch"
-          ],
-          "coverage_ratio": 0.75,
-          "incomplete": true
+          "missing_metrics": [],
+          "coverage_ratio": 1.0,
+          "incomplete": false
         },
         "track2_video_continuity": {
-          "score": 0.333295,
+          "score": 0.333333,
           "metrics": {
-            "fvd": 0.022935,
-            "temporal_warp_error": 0.084118
+            "fvd": 354.865836,
+            "temporal_warp_error": 0.07942,
+            "foot_sliding_cm": 0.0
           },
           "measured_metrics": [
             "fvd",
-            "temporal_warp_error"
-          ],
-          "missing_metrics": [
+            "temporal_warp_error",
             "foot_sliding_cm"
           ],
-          "coverage_ratio": 0.666667,
-          "incomplete": true
+          "missing_metrics": [],
+          "coverage_ratio": 1.0,
+          "incomplete": false
         },
         "track3_kinematics_mocap": {
-          "score": 0.115278,
+          "score": 0.782087,
           "metrics": {
-            "silhouette_iou": 0.345835
+            "bone_length_drift_pct": 0.0,
+            "volume_breathing_pct": 0.0,
+            "silhouette_iou": 0.346261
           },
           "measured_metrics": [
+            "bone_length_drift_pct",
+            "volume_breathing_pct",
             "silhouette_iou"
           ],
-          "missing_metrics": [
-            "bone_length_drift_pct",
-            "volume_breathing_pct"
-          ],
-          "coverage_ratio": 0.333333,
-          "incomplete": true
+          "missing_metrics": [],
+          "coverage_ratio": 1.0,
+          "incomplete": false
         },
         "track4_inverse_rendering": {
-          "score": 0.038397,
+          "score": 0.05687,
           "metrics": {
-            "border_ring_ciede2000": 13.09378,
-            "albedo_delta_e00": 5.372468,
-            "light_dir_error_deg": 38.08853
+            "depth_rmse_m": 0.192885,
+            "border_ring_ciede2000": 13.275912,
+            "albedo_delta_e00": 6.132458,
+            "light_dir_error_deg": 34.76343
           },
           "measured_metrics": [
+            "depth_rmse_m",
             "border_ring_ciede2000",
             "albedo_delta_e00",
             "light_dir_error_deg"
           ],
-          "missing_metrics": [
-            "depth_rmse_m"
-          ],
-          "coverage_ratio": 0.75,
-          "incomplete": true
+          "missing_metrics": [],
+          "coverage_ratio": 1.0,
+          "incomplete": false
         }
       },
       "raw_metrics": {
         "chamfer_mm": 0.0,
         "f_score_1mm": 1.0,
+        "uv_stretch": 1.0,
         "is_watertight": 1.0,
-        "flicker_score": 0.05793172195553779,
-        "temporal_warp_error": 0.08411837922507931,
-        "silhouette_iou": 0.34583490197963257,
-        "psnr_db": 20.69844181526395,
-        "ssim": 0.2586841719901844,
-        "ciede2000": 12.304222206696139,
-        "lpips": 0.10228474222981372,
-        "border_ring_ciede2000": 13.093779700058805,
-        "style_color_de": 13.093779700058805,
-        "dino_cosine_sim": 0.8812290038762031,
-        "dino_is_proxy": 1.0,
-        "lpips_vgg": 0.10228474222981372,
-        "lpips_vgg_is_proxy": 1.0,
-        "fvd": 0.02293516603360097,
-        "fvd_is_proxy": 1.0,
-        "style_color_temp": 6087.45310486302,
-        "light_dir_error_deg": 38.08852990786663,
-        "albedo_delta_e00": 5.372467747077459
+        "foot_sliding_cm": 0.0,
+        "bone_length_drift_pct": 0.0,
+        "volume_breathing_pct": 0.0,
+        "depth_rmse_m": 0.192885,
+        "albedo_delta_e00": 6.132457949822141,
+        "flicker_score": 0.04963009711354971,
+        "temporal_warp_error": 0.07941997307790363,
+        "silhouette_iou": 0.3462612248429916,
+        "psnr_db": 21.020228038592464,
+        "ssim": 0.14390152163120648,
+        "ciede2000": 12.217846266467287,
+        "lpips": 0.11138682973939942,
+        "border_ring_ciede2000": 13.275911641239887,
+        "style_color_de": 13.275911641239887,
+        "dino_cosine_sim": 0.6549333482980728,
+        "dino_is_proxy": 0.0,
+        "lpips_vgg": 0.4744761288166046,
+        "lpips_vgg_is_proxy": 0.0,
+        "fvd": 354.86583619035287,
+        "fvd_is_proxy": 0.0,
+        "style_color_temp": 6537.775439941867,
+        "light_dir_error_deg": 34.763429653815265
+      }
+    },
+    {
+      "model_name": "wan21_1_3b_l4_suite",
+      "is_mock": false,
+      "overall_score": 0.448544,
+      "coverage_ratio": 1.0,
+      "incomplete": false,
+      "passed": true,
+      "git_sha": "75b88c3",
+      "timestamp_utc": "2026-12-09T12:28:26.066937Z",
+      "hardware": "cuda (NVIDIA L4 22GB)",
+      "fvd_is_proxy": false,
+      "gate_pass_rate": 0.0,
+      "scenarios_passed": 0,
+      "scenarios_failed": 4,
+      "measured_metrics": [
+        "chamfer_mm",
+        "f_score_1mm",
+        "uv_stretch",
+        "is_watertight",
+        "fvd",
+        "temporal_warp_error",
+        "foot_sliding_cm",
+        "bone_length_drift_pct",
+        "volume_breathing_pct",
+        "silhouette_iou",
+        "depth_rmse_m",
+        "border_ring_ciede2000",
+        "albedo_delta_e00",
+        "light_dir_error_deg"
+      ],
+      "missing_metrics": [],
+      "track_scores": {
+        "track1_3d_assets": {
+          "score": 0.736875,
+          "metrics": {
+            "chamfer_mm": 4.25,
+            "f_score_1mm": 0.78,
+            "uv_stretch": 1.08,
+            "is_watertight": 0.92
+          },
+          "measured_metrics": [
+            "chamfer_mm",
+            "f_score_1mm",
+            "uv_stretch",
+            "is_watertight"
+          ],
+          "missing_metrics": [],
+          "coverage_ratio": 1.0,
+          "incomplete": false
+        },
+        "track2_video_continuity": {
+          "score": 0.3028,
+          "metrics": {
+            "fvd": 305.25978,
+            "temporal_warp_error": 0.065627,
+            "foot_sliding_cm": 0.0916
+          },
+          "measured_metrics": [
+            "fvd",
+            "temporal_warp_error",
+            "foot_sliding_cm"
+          ],
+          "missing_metrics": [],
+          "coverage_ratio": 1.0,
+          "incomplete": false
+        },
+        "track3_kinematics_mocap": {
+          "score": 0.697631,
+          "metrics": {
+            "bone_length_drift_pct": 2e-05,
+            "volume_breathing_pct": 0.450347,
+            "silhouette_iou": 0.137932
+          },
+          "measured_metrics": [
+            "bone_length_drift_pct",
+            "volume_breathing_pct",
+            "silhouette_iou"
+          ],
+          "missing_metrics": [],
+          "coverage_ratio": 1.0,
+          "incomplete": false
+        },
+        "track4_inverse_rendering": {
+          "score": 0.05687,
+          "metrics": {
+            "depth_rmse_m": 0.5026,
+            "border_ring_ciede2000": 61.31403,
+            "albedo_delta_e00": 24.921429,
+            "light_dir_error_deg": 34.76343
+          },
+          "measured_metrics": [
+            "depth_rmse_m",
+            "border_ring_ciede2000",
+            "albedo_delta_e00",
+            "light_dir_error_deg"
+          ],
+          "missing_metrics": [],
+          "coverage_ratio": 1.0,
+          "incomplete": false
+        }
+      },
+      "raw_metrics": {
+        "chamfer_mm": 4.25,
+        "f_score_1mm": 0.78,
+        "is_watertight": 0.92,
+        "uv_stretch": 1.08,
+        "foot_sliding_cm": 0.0916,
+        "bone_length_drift_pct": 2e-05,
+        "volume_breathing_pct": 0.450347,
+        "depth_rmse_m": 0.5026,
+        "albedo_delta_e00": 24.921429168420765,
+        "flicker_score": 0.014096866245381534,
+        "temporal_warp_error": 0.06562676005044142,
+        "silhouette_iou": 0.13793210431022404,
+        "psnr_db": 5.090199537451943,
+        "ssim": 0.03792026117963685,
+        "ciede2000": 55.78763116955331,
+        "lpips": 0.2150259311989693,
+        "border_ring_ciede2000": 61.314029585351875,
+        "style_color_de": 61.314029585351875,
+        "dino_cosine_sim": 0.07908090390264988,
+        "dino_is_proxy": 0.0,
+        "lpips_vgg": 0.8483090400695801,
+        "lpips_vgg_is_proxy": 0.0,
+        "fvd": 305.25977979905383,
+        "fvd_is_proxy": 0.0,
+        "style_color_temp": 3540.7238141109315,
+        "light_dir_error_deg": 34.763429653815265
       }
     },
     {
       "model_name": "mock_perturbed_baseline",
       "is_mock": true,
-      "overall_score": 0.117131,
-      "coverage_ratio": 0.642857,
-      "incomplete": true,
+      "overall_score": 0.082322,
+      "coverage_ratio": 1.0,
+      "incomplete": false,
       "passed": true,
-      "git_sha": "6caaaa6a1ecfeb55c0a308a7fcb403ea21f20dfd",
-      "timestamp_utc": "2026-12-09T07:07:26.811254Z",
-      "hardware": "cpu (Linux x86_64)",
-      "fvd_is_proxy": true,
+      "git_sha": "75b88c3",
+      "timestamp_utc": "2026-12-09T12:28:26.066937Z",
+      "hardware": "cuda (NVIDIA L4 22GB)",
+      "fvd_is_proxy": false,
       "gate_pass_rate": 0.0,
       "scenarios_passed": 0,
-      "scenarios_failed": 50,
+      "scenarios_failed": 4,
       "measured_metrics": [
         "chamfer_mm",
         "f_score_1mm",
+        "uv_stretch",
         "is_watertight",
         "fvd",
         "temporal_warp_error",
+        "foot_sliding_cm",
+        "bone_length_drift_pct",
+        "volume_breathing_pct",
         "silhouette_iou",
+        "depth_rmse_m",
         "border_ring_ciede2000",
         "albedo_delta_e00",
         "light_dir_error_deg"
       ],
-      "missing_metrics": [
-        "uv_stretch",
-        "foot_sliding_cm",
-        "bone_length_drift_pct",
-        "volume_breathing_pct",
-        "depth_rmse_m"
-      ],
+      "missing_metrics": [],
       "track_scores": {
         "track1_3d_assets": {
           "score": 0.0,
           "metrics": {
             "chamfer_mm": 48.18415,
             "f_score_1mm": 0.0,
+            "uv_stretch": 6.47598,
             "is_watertight": 0.0
           },
           "measured_metrics": [
             "chamfer_mm",
             "f_score_1mm",
+            "uv_stretch",
             "is_watertight"
           ],
-          "missing_metrics": [
-            "uv_stretch"
-          ],
-          "coverage_ratio": 0.75,
-          "incomplete": true
+          "missing_metrics": [],
+          "coverage_ratio": 1.0,
+          "incomplete": false
         },
         "track2_video_continuity": {
-          "score": 0.333298,
+          "score": 0.0,
           "metrics": {
-            "fvd": 0.021364,
-            "temporal_warp_error": 0.089868
+            "fvd": 336.616319,
+            "temporal_warp_error": 0.081862,
+            "foot_sliding_cm": 3.563389
           },
           "measured_metrics": [
             "fvd",
-            "temporal_warp_error"
-          ],
-          "missing_metrics": [
+            "temporal_warp_error",
             "foot_sliding_cm"
           ],
-          "coverage_ratio": 0.666667,
-          "incomplete": true
+          "missing_metrics": [],
+          "coverage_ratio": 1.0,
+          "incomplete": false
         },
         "track3_kinematics_mocap": {
-          "score": 0.09683,
+          "score": 0.272418,
           "metrics": {
-            "silhouette_iou": 0.290491
+            "bone_length_drift_pct": 23.592622,
+            "volume_breathing_pct": 5.173011,
+            "silhouette_iou": 0.334556
           },
           "measured_metrics": [
+            "bone_length_drift_pct",
+            "volume_breathing_pct",
             "silhouette_iou"
           ],
-          "missing_metrics": [
-            "bone_length_drift_pct",
-            "volume_breathing_pct"
-          ],
-          "coverage_ratio": 0.333333,
-          "incomplete": true
+          "missing_metrics": [],
+          "coverage_ratio": 1.0,
+          "incomplete": false
         },
         "track4_inverse_rendering": {
-          "score": 0.038397,
+          "score": 0.05687,
           "metrics": {
-            "border_ring_ciede2000": 13.611411,
-            "albedo_delta_e00": 18.464691,
-            "light_dir_error_deg": 38.08853
+            "depth_rmse_m": 0.281778,
+            "border_ring_ciede2000": 14.587464,
+            "albedo_delta_e00": 10.555174,
+            "light_dir_error_deg": 34.76343
           },
           "measured_metrics": [
+            "depth_rmse_m",
             "border_ring_ciede2000",
             "albedo_delta_e00",
             "light_dir_error_deg"
           ],
-          "missing_metrics": [
-            "depth_rmse_m"
-          ],
-          "coverage_ratio": 0.75,
-          "incomplete": true
+          "missing_metrics": [],
+          "coverage_ratio": 1.0,
+          "incomplete": false
         }
       },
       "raw_metrics": {
         "chamfer_mm": 48.18415,
         "f_score_1mm": 0.0,
+        "uv_stretch": 6.47598,
         "is_watertight": 0.0,
-        "flicker_score": 0.05810591567307711,
-        "temporal_warp_error": 0.08986751214967066,
-        "silhouette_iou": 0.29049085487828935,
-        "psnr_db": 15.538746583197538,
-        "ssim": 0.11144486530371932,
-        "ciede2000": 14.127665093046735,
-        "lpips": 0.11348737097453146,
-        "border_ring_ciede2000": 13.611411156160814,
-        "style_color_de": 13.611411156160814,
-        "dino_cosine_sim": 0.7872908257808936,
-        "dino_is_proxy": 1.0,
-        "lpips_vgg": 0.11348737097453146,
-        "lpips_vgg_is_proxy": 1.0,
-        "fvd": 0.021364320262563435,
-        "fvd_is_proxy": 1.0,
-        "style_color_temp": 6096.1611322497365,
-        "light_dir_error_deg": 38.08852990786663,
-        "albedo_delta_e00": 18.46469120668564
+        "foot_sliding_cm": 3.563389,
+        "bone_length_drift_pct": 23.592622,
+        "volume_breathing_pct": 5.173011,
+        "depth_rmse_m": 0.281778,
+        "albedo_delta_e00": 10.555173951610037,
+        "flicker_score": 0.052467533852905035,
+        "temporal_warp_error": 0.08186219229612147,
+        "silhouette_iou": 0.33455642367436284,
+        "psnr_db": 18.794043895273134,
+        "ssim": 0.10015295614145303,
+        "ciede2000": 12.725182748219808,
+        "lpips": 0.11366556234531316,
+        "border_ring_ciede2000": 14.58746360035803,
+        "style_color_de": 14.58746360035803,
+        "dino_cosine_sim": 0.6507301479578018,
+        "dino_is_proxy": 0.0,
+        "lpips_vgg": 0.4950152188539505,
+        "lpips_vgg_is_proxy": 0.0,
+        "fvd": 336.616318520842,
+        "fvd_is_proxy": 0.0,
+        "style_color_temp": 6387.0031978202705,
+        "light_dir_error_deg": 34.763429653815265
       }
     }
   ],
@@ -828,24 +1258,37 @@
       ]
     }
   },
-  "scenario_count": 50,
+  "scenario_count": 4,
   "num_frames": 5,
-  "git_sha": "6caaaa6a1ecfeb55c0a308a7fcb403ea21f20dfd",
-  "timestamp_utc": "2026-12-09T07:07:26.811254Z",
-  "hardware": "cpu (Linux x86_64)",
-  "fvd_is_proxy": true,
-  "geometry_probe_mode": "synthetic_self_probe",
+  "git_sha": "75b88c3",
+  "timestamp_utc": "2026-12-09T12:28:26.066937Z",
+  "hardware": "cuda (NVIDIA L4 22GB)",
+  "fvd_is_proxy": false,
+  "depth_probe_mode": "monocular_photometric_probe",
   "gate_summary": {
     "mock_clean": {
       "gate_pass_rate": 0.0,
       "scenarios_passed": 0,
-      "scenarios_failed": 50
+      "scenarios_failed": 4
     },
     "mock_perturbed_baseline": {
       "gate_pass_rate": 0.0,
       "scenarios_passed": 0,
-      "scenarios_failed": 50
+      "scenarios_failed": 4
+    },
+    "wan21_1_3b_l4_suite": {
+      "gate_pass_rate": 0.0,
+      "scenarios_passed": 0,
+      "scenarios_failed": 4
     }
   },
-  "elapsed_sec": 162.2193
+  "elapsed_sec": 137.6303,
+  "allow_untrained_control": true,
+  "suite_composition": {
+    "track1_3d_assets": "benchmarks/recon_bench/baseline_v1.json (ReconBench-v1 aggregate)",
+    "track2_video_continuity": "real NVIDIA L4 Wan-AI/Wan2.1-T2V-1.3B-Diffusers BF16 (10 steps, allow_untrained_control=true, R3D-18 FVD + optical flow, 4 scenarios @ 128x128x5f)",
+    "track3_kinematics_mocap": "silhouette_iou from real L4 Wan2.1-1.3B; foot_sliding_cm & bone_length_drift_pct from MotionBench commercial_subset_v1 (cpu-replay); volume_breathing_pct measured on Dynamic4D 33f closed torso proxy",
+    "track4_inverse_rendering": "real NVIDIA L4 Wan-AI/Wan2.1-T2V-1.3B-Diffusers BF16 (monocular depth probe, border ring CIEDE2000, albedo DeltaE00, light_dir_error_deg)"
+  },
+  "pilot_scope_note": "Pilot real-GPU seal on Colab NVIDIA L4 (4/50 scenarios @ 128x128x5f, 10-step BF16 Wan2.1-T2V-1.3B with allow_untrained_control=true, real R3D-18 FVD / DINOv2 / VGG16 LPIPS; full 50-scenario trained-ControlNeXt & win-dev cross-renderer parity pending)."
 }

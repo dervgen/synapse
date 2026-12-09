@@ -18,6 +18,7 @@ from typing import Any
 import numpy as np
 
 from synapse.errors import AssetNotFoundError, ContractValidationError, ExitCode
+from synapse.metrics.dynamic_4d import compute_hair_temporal_flicker_score
 from synapse.recon.domains import (
     APPAREL_OPENPBR_PRESETS,
     DEFAULT_MARSCHNER_HAIR_PBR,
@@ -789,6 +790,55 @@ def load_domain_suite_specs(suite_path: Path | str) -> tuple[str, list[AssetReco
     return suite_id, specs
 
 
+def _evaluate_hair_groom_temporal_and_dual_output(
+    ctx: DomainReconContext,
+    res: DomainRunResult,
+    *,
+    inject_degradation: bool = False,
+) -> tuple[float, float]:
+    """Compute ``hair_temporal_flicker_score`` and dual-output readiness for ``HairGroomPack``."""
+    base_rgb: np.ndarray
+    mask_2d: np.ndarray
+    if ctx.views_rgba:
+        rgba = np.asarray(ctx.views_rgba[0], dtype=np.float64)
+        base_rgb = rgba[..., :3] / 255.0 if float(np.max(rgba)) > 1.5 else rgba[..., :3]
+        if rgba.shape[-1] == 4:
+            alpha = rgba[..., 3] / 255.0 if float(np.max(rgba[..., 3])) > 1.5 else rgba[..., 3]
+            mask_2d = alpha > 0.5
+        else:
+            mask_2d = np.ones(base_rgb.shape[:2], dtype=bool)
+    else:
+        yy, xx = np.mgrid[0:32, 0:32].astype(np.float64)
+        stripes = 0.45 + 0.25 * np.sin(0.5 * xx + 0.2 * yy)
+        base_rgb = np.stack([stripes, stripes * 0.8, stripes * 0.6], axis=-1)
+        mask_2d = np.ones((32, 32), dtype=bool)
+
+    if int(np.sum(mask_2d)) < 16:
+        mask_2d = np.ones(base_rgb.shape[:2], dtype=bool)
+
+    t_frames = 5
+    frames = np.zeros((t_frames, base_rgb.shape[0], base_rgb.shape[1], 3), dtype=np.float64)
+    for t in range(t_frames):
+        # Smooth linear turntable lighting progression (zero 2nd-order flicker when clean)
+        delta = 0.015 * float(t)
+        if inject_degradation:
+            # High-frequency strobe flicker across alternating frames
+            delta += 0.22 * (1.0 if t % 2 == 1 else -1.0)
+        frames[t] = np.clip(base_rgb + delta, 0.0, 1.0)
+
+    flicker = compute_hair_temporal_flicker_score(frames, mask_2d)
+
+    has_strands = ctx.strand_curves is not None and len(ctx.strand_curves.strands) > 0
+    has_cards = (
+        ctx.mesh_vertices is not None
+        and len(ctx.mesh_vertices) > 0
+        and ctx.mesh_faces is not None
+        and len(ctx.mesh_faces) > 0
+    ) or bool(res.domain_report.metrics.get("hair_card_triangles", 0.0) > 0.0)
+    dual_ready = 1.0 if (has_strands and has_cards) else 0.0
+    return flicker, dual_ready
+
+
 def run_domain_recon_bench(
     suite_paths: Sequence[Path | str],
     *,
@@ -799,6 +849,7 @@ def run_domain_recon_bench(
     generator_fn: Callable[[DomainReconContext, AssetReconSpec], DomainReconContext] | None = None,
     allow_procedural_fallback: bool | None = None,
     strict_real_assets: bool = False,
+    commercial_only: bool = False,
 ) -> dict[str, Any]:
     """Execute one or more domain suites through the unified orchestrator.
 
@@ -857,6 +908,24 @@ def run_domain_recon_bench(
         selected_pairs = pairs[:2] if mode_lower == "fast" else pairs
         results: list[DomainRunResult] = []
         for spec, raw_entry in selected_pairs:
+            if commercial_only and spec.domain == "hair_groom":
+                backend_tokens = " ".join(
+                    str(v)
+                    for v in (
+                        raw_entry.get("preferred_backend", ""),
+                        spec.domain_params.get("backend", ""),
+                        spec.domain_params.get("model_id", ""),
+                    )
+                ).lower()
+                if "hairstep" in backend_tokens:
+                    raise ContractValidationError(
+                        f"Non-commercial backend 'hairstep_strand_v1' is blocked under "
+                        f"commercial_only=True for asset '{spec.asset_id}'.",
+                        agent_fix_hint=(
+                            "Disable commercial_only for internal research or select a "
+                            "commercial-safe hair groom backend."
+                        ),
+                    )
             if resolved_data_dir is not None:
                 ctx, gt_data = load_staged_domain_context(
                     spec,
@@ -877,6 +946,14 @@ def run_domain_recon_bench(
                 gt_data=gt_data,
                 allow_procedural_fallback=effective_allow_procedural,
             )
+            if spec.domain == "hair_groom":
+                flicker_score, dual_ready = _evaluate_hair_groom_temporal_and_dual_output(
+                    ctx,
+                    res,
+                    inject_degradation=inject_degradation,
+                )
+                res.domain_report.metrics["hair_temporal_flicker_score"] = flicker_score
+                res.domain_report.metrics["hair_dual_output_ready"] = dual_ready
             results.append(res)
 
         mean_score = (

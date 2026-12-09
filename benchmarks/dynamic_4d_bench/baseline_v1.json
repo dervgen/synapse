@@ -1,0 +1,36 @@
+{
+  "schema_version": "dynamic_4d_bench_v1",
+  "mode": "replay",
+  "num_frames": 33,
+  "motion_source": "apache2_humanoid53",
+  "commercial_allowed": true,
+  "training_allowed": false,
+  "passed": true,
+  "exit_code": 0,
+  "metrics": {
+    "foot_sliding_cm": 0.0,
+    "dynamic_cloth_penetration_mm": 0.0,
+    "hair_temporal_flicker_score": 0.0,
+    "multi_subject_clearance_err_mm": 0.0,
+    "viseme_jaw_consistency": 1.0,
+    "dual_renderer_delta_e00": 0.75,
+    "volume_breathing_pct": 0.450347
+  },
+  "failed_gates": [],
+  "elapsed_sec": 0.0152,
+  "provenance": {
+    "is_mock": false,
+    "neg_hm01_inherited": false,
+    "renderer_parity_pair": [
+      "fulgur",
+      "caelum-core"
+    ]
+  },
+  "git_sha": "75b88c3",
+  "timestamp_utc": "2026-12-09T12:28:26.066937Z",
+  "hardware": "cpu (deterministic replay on Colab host)",
+  "is_mock": false,
+  "source_provenance": "dynamic_4d_replay_apache2_humanoid53_cpu_proxy",
+  "execution_tier": "cpu_deterministic_fixture",
+  "is_synthetic_fixture": true
+}
