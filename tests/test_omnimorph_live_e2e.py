@@ -406,18 +406,19 @@ def test_live_mcp_e2e_glassware_bordeaux_to_champagne_flute(tmp_path: Path) -> N
         img_sig = inspect_photos_for_sanitizer(
             [load_photo_view(iref, base_dir=tmp_path, target_size=160) for iref in spec.image_refs]
         )
-        ctrl = OmniMorphController(executor=executor, max_iterations=4)
+        ctrl = OmniMorphController(executor=executor, max_iterations=4, allow_preview_tier2=True)
         res = ctrl.run(spec, mesh_signals=mesh_sig, image_signals=img_sig)
     finally:
         executor.close()
 
     assert res.final_route == "M1-A"
+    assert executor.last_renderer_backend == "cpu_preview_rasterizer"
     assert res.final_diff_report is not None
     after_iou = res.final_diff_report.silhouette_iou
     assert after_iou > before_iou + 0.10, (
         f"Expected real IoU gain: before={before_iou}, after={after_iou}"
     )
-    assert after_iou >= 0.88
+    assert after_iou >= 0.90
     assert out_sheet.is_file() and out_sheet.stat().st_size > 1024
     assert executor.last_exported_glb is not None and executor.last_exported_glb.is_file()
     exported_sig = inspect_glb_for_sanitizer(executor.last_exported_glb)
@@ -476,17 +477,18 @@ def test_live_mcp_e2e_general_3d_multiview_prop_ffd(tmp_path: Path) -> None:
         render_size=128,
     )
     try:
-        ctrl = OmniMorphController(executor=executor, max_iterations=3)
+        ctrl = OmniMorphController(executor=executor, max_iterations=3, allow_preview_tier2=True)
         res = ctrl.run(spec, mesh_signals={str(base_glb): inspect_glb_for_sanitizer(base_glb)})
     finally:
         executor.close()
 
+    assert executor.last_renderer_backend == "cpu_preview_rasterizer"
     assert res.final_diff_report is not None
     after_iou = res.final_diff_report.silhouette_iou
     assert after_iou > mean_before_iou + 0.12, (
         f"Expected multi-view FFD gain: before={mean_before_iou}, after={after_iou}"
     )
-    assert after_iou >= 0.85
+    assert after_iou >= 0.88
     assert out_sheet.is_file() and out_sheet.stat().st_size > 1024
     assert executor.last_exported_glb is not None and executor.last_exported_glb.is_file()
 
@@ -541,12 +543,14 @@ def test_live_mcp_e2e_face_3view_expression_nondestructive(tmp_path: Path) -> No
         render_size=128,
     )
     try:
-        ctrl = OmniMorphController(executor=executor, max_iterations=2)
+        ctrl = OmniMorphController(executor=executor, max_iterations=2, allow_preview_tier2=True)
         res = ctrl.run(spec, mesh_signals={str(base_glb): inspect_glb_for_sanitizer(base_glb)})
     finally:
         executor.close()
 
     assert res.final_route == "M1-C"
+    assert res.exit_code == 0
+    assert executor.last_renderer_backend == "cpu_preview_rasterizer"
     assert res.final_diff_report is not None
     assert res.final_diff_report.frozen_vertex_max_disp_mm == 0.0
     assert executor.last_exported_glb is not None
@@ -597,3 +601,276 @@ def test_cli_live_mode_fails_closed_without_forgekit_mcp(
     rep = json.loads(out_report.read_text(encoding="utf-8"))
     assert rep["exit_code"] == EXIT_BACKEND_UNAVAILABLE
     assert os.path.isfile(out_report)
+
+
+def test_live_mcp_honest_neg124_02_rejects_cpu_preview_by_default(tmp_path: Path) -> None:
+    """Production default (allow_preview_tier2=False) must reject cpu_preview_rasterizer (NEG-124-02)."""
+    if not _has_live_forgekit_mcp(tmp_path):
+        pytest.skip("forgekit-mcp dist/cli.js not built in this environment")
+
+    neutral_head = _build_rigged_head_mesh_with_morph_targets()
+    base_glb = tmp_path / "neutral_head_strict.glb"
+    write_glb(base_glb, neutral_head)
+    photo = tmp_path / "front_strict.png"
+    _save_rendered_photo(neutral_head, "front", photo)
+
+    spec = MorphTargetSpec(
+        task_id="live_strict_neg124_02",
+        category="character_face",
+        base_asset_uri=str(base_glb),
+        image_refs=(
+            ImageReference(image_uri=str(photo), view_hint="front", provenance="real_photo"),
+        ),
+        text_constraint=TextDeltaConstraint(
+            raw_prompt="Strict Tier-2 honesty test",
+            intent_layer="pose_expr",
+        ),
+    )
+    executor = LiveForgeKitMcpExecutor(
+        spec_base_dir=tmp_path,
+        work_dir=tmp_path / "work_strict",
+        render_size=96,
+    )
+    try:
+        ctrl = OmniMorphController(executor=executor, max_iterations=1, allow_preview_tier2=False)
+        res = ctrl.run(spec, mesh_signals={str(base_glb): inspect_glb_for_sanitizer(base_glb)})
+    finally:
+        executor.close()
+
+    assert executor.last_renderer_backend == "cpu_preview_rasterizer"
+    assert res.exit_code != 0
+    assert res.final_gate_report is not None
+    assert "NEG-124-02" in res.final_gate_report.negative_redline_hits
+
+
+def test_live_mcp_e2e_m1b_arap_landmark_with_frozen_mask(tmp_path: Path) -> None:
+    """Real M1-B ARAP landmark route via live forgekit-mcp with frozen_vertex_mask=0.0mm."""
+    if not _has_live_forgekit_mcp(tmp_path):
+        pytest.skip("forgekit-mcp dist/cli.js not built in this environment")
+
+    approx = _build_subdivided_box_mesh(sx=0.18, sy=0.20, sz=0.18, taper_top_x=1.0, taper_top_z=1.0)
+    target = _build_subdivided_box_mesh(
+        sx=0.22, sy=0.24, sz=0.18, taper_top_x=0.80, taper_top_z=0.90
+    )
+    base_glb = tmp_path / "hand_base.glb"
+    write_glb(base_glb, approx)
+
+    image_refs: list[ImageReference] = []
+    for vh in ("front", "three_quarter"):
+        png = tmp_path / f"m1b_{vh}.png"
+        pose = _pose_for_view(approx, vh, fill_ratio=0.62)
+        frame = render_mesh_view(target, pose, width=128, height=128)
+        Image.fromarray((np.clip(frame.rgb, 0.0, 1.0) * 255.0).astype(np.uint8)).save(png)
+        image_refs.append(ImageReference(image_uri=str(png), view_hint=vh, provenance="real_photo"))
+
+    spec = MorphTargetSpec(
+        task_id="live_m1b_arap",
+        category="character_hand",
+        base_asset_uri=str(base_glb),
+        image_refs=tuple(image_refs),
+        text_constraint=TextDeltaConstraint(
+            raw_prompt="Morph upper portion via ARAP while freezing base wrist region",
+            intent_layer="rest_shape",
+            frozen_regions=("wrist_base",),
+            target_regions=("fingers_upper",),
+        ),
+    )
+    executor = LiveForgeKitMcpExecutor(
+        spec_base_dir=tmp_path,
+        work_dir=tmp_path / "work_m1b",
+        render_size=96,
+    )
+    try:
+        ctrl = OmniMorphController(executor=executor, max_iterations=1, allow_preview_tier2=True)
+        res = ctrl.run(spec, mesh_signals={str(base_glb): inspect_glb_for_sanitizer(base_glb)})
+    finally:
+        executor.close()
+
+    assert res.final_route == "M1-B"
+    assert res.final_diff_report is not None
+    assert res.final_diff_report.frozen_vertex_max_disp_mm == 0.0
+    assert executor.last_exported_glb is not None and executor.last_exported_glb.is_file()
+
+
+def test_live_mcp_e2e_m1d_curve_groom_open_surface(tmp_path: Path) -> None:
+    """Real M1-D curve_groom route via live forgekit-mcp with open-surface exemption (NEG-124-09)."""
+    if not _has_live_forgekit_mcp(tmp_path):
+        pytest.skip("forgekit-mcp dist/cli.js not built in this environment")
+
+    head = _build_rigged_head_mesh_with_morph_targets()
+    base_glb = tmp_path / "hair_cap.glb"
+    write_glb(base_glb, head)
+    photo = tmp_path / "hair_front.png"
+    _save_rendered_photo(head, "front", photo, size=128)
+
+    spec = MorphTargetSpec(
+        task_id="live_m1d_groom",
+        category="character_hair",
+        base_asset_uri=str(base_glb),
+        image_refs=(
+            ImageReference(image_uri=str(photo), view_hint="front", provenance="real_photo"),
+        ),
+        text_constraint=TextDeltaConstraint(
+            raw_prompt="Comb hair strands smoothly around head SDF clearance",
+            intent_layer="rest_shape",
+        ),
+    )
+    executor = LiveForgeKitMcpExecutor(
+        spec_base_dir=tmp_path,
+        work_dir=tmp_path / "work_m1d",
+        render_size=96,
+    )
+    try:
+        ctrl = OmniMorphController(executor=executor, max_iterations=1, allow_preview_tier2=True)
+        res = ctrl.run(spec, mesh_signals={str(base_glb): inspect_glb_for_sanitizer(base_glb)})
+    finally:
+        executor.close()
+
+    assert res.final_route == "M1-D"
+    assert res.final_gate_report is not None
+    assert res.final_gate_report.tier0_passed is True
+    assert "NEG-124-09" not in res.final_gate_report.negative_redline_hits
+
+
+def test_live_mcp_e2e_m2_geometry_script_sandbox(tmp_path: Path) -> None:
+    """Real M2 QuickJS-NG sandbox script execution via live forgekit-mcp."""
+    if not _has_live_forgekit_mcp(tmp_path):
+        pytest.skip("forgekit-mcp dist/cli.js not built in this environment")
+
+    glass = _build_glass_from_knots(
+        height_m=0.22,
+        profile_radii_m=[(0.0, 0.036), (0.5, 0.012), (1.0, 0.032)],
+        wall_thickness_mm=2.4,
+    )
+    base_glb = tmp_path / "m2_base.glb"
+    write_glb(base_glb, glass)
+    photo = tmp_path / "m2_front.png"
+    _save_rendered_photo(glass, "front", photo, size=128)
+
+    spec = MorphTargetSpec(
+        task_id="live_m2_script",
+        category="axisymmetric_prop",
+        base_asset_uri=str(base_glb),
+        image_refs=(
+            ImageReference(image_uri=str(photo), view_hint="front", provenance="real_photo"),
+        ),
+    )
+    from synapse.morph.controller import DualLevelFreezeContract
+    from synapse.morph.sanitizer import ReferenceSanitizer, compile_dual_level_freeze
+
+    sanitizer = ReferenceSanitizer()
+    pack = sanitizer.sanitize(
+        spec, mesh_signals={str(base_glb): inspect_glb_for_sanitizer(base_glb)}
+    )
+    freeze_spec = compile_dual_level_freeze(spec.text_constraint, category=spec.category)
+    freeze = DualLevelFreezeContract(
+        group_label="m2_test",
+        path_locks=freeze_spec.frozen_scope_paths,
+        vertex_mask_locks={},
+    )
+
+    executor = LiveForgeKitMcpExecutor(
+        spec_base_dir=tmp_path,
+        work_dir=tmp_path / "work_m2",
+        render_size=96,
+    )
+    try:
+        tx_id = executor.tx_open_group("m2_test", freeze)
+        outcome = executor.execute_route_step(
+            tx_group_id=tx_id,
+            route_id="M2",
+            iteration=1,
+            pack=pack,
+            spec=spec,
+            freeze_contract=freeze,
+            prev_hotspots=(),
+        )
+        executor.tx_commit_group(tx_id, freeze, outcome)
+    finally:
+        executor.close()
+
+    assert outcome.route_id == "M2"
+    assert (
+        "forge_run_geometry_script" in outcome.tools_invoked
+        or "forge_call_profile_tool" in outcome.tools_invoked
+    )
+    assert executor.last_exported_glb is not None and executor.last_exported_glb.is_file()
+
+
+def test_live_http_api_v1_morph_run_loopback_e2e(tmp_path: Path) -> None:
+    """Real loopback HTTP server test for GET /api/v1/morph/health & POST /api/v1/morph/run."""
+    if not _has_live_forgekit_mcp(tmp_path):
+        pytest.skip("forgekit-mcp dist/cli.js not built in this environment")
+
+    import threading
+    import urllib.request
+
+    from dervgen_serving.server import create_http_server
+
+    # Build a rigged head + smiling photo with distinct PBR tint to test HTTP E2E + measured_metrics
+    head = _build_rigged_head_mesh_with_morph_targets()
+    base_glb = tmp_path / "http_head.glb"
+    write_glb(base_glb, head)
+    posed_pos = head.positions + np.float32(0.5) * head.morph_targets["mouthSmileLeft"]
+    smiling = GlbMeshData(
+        positions=posed_pos,
+        indices=head.indices,
+        base_color_factor=head.base_color_factor,
+        roughness_factor=head.roughness_factor,
+    )
+    photo = tmp_path / "http_smile_front.png"
+    _save_rendered_photo(smiling, "front", photo, size=128)
+
+    server = create_http_server("127.0.0.1", 0, allow_mock=True)
+    port = server.server_address[1]
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    try:
+        # 1. GET /api/v1/morph/health
+        with urllib.request.urlopen(
+            f"http://127.0.0.1:{port}/api/v1/morph/health", timeout=10
+        ) as r:
+            assert r.status == 200
+            health = json.loads(r.read().decode("utf-8"))
+            assert health["forgekit_mcp_ready"] is True
+            assert health["endpoint"] == "/api/v1/morph/run"
+
+        # 2. POST /api/v1/morph/run (unified asset-forge + grand-studio payload)
+        out_glb = tmp_path / "http_out.glb"
+        req_body = json.dumps(
+            {
+                "task_id": "http_live_e2e_face",
+                "profile": "character_face",
+                "base_asset_uri": str(base_glb),
+                "image_refs": [
+                    {"image_uri": str(photo), "view_hint": "front", "provenance": "real_photo"}
+                ],
+                "prompt": "Apply subtle smile while freezing rest mesh",
+                "intent_layer": "pose_expr",
+                "output_glb": str(out_glb),
+                "allow_preview_tier2": True,
+                "max_iterations": 2,
+            }
+        ).encode("utf-8")
+        req = urllib.request.Request(
+            f"http://127.0.0.1:{port}/api/v1/morph/run",
+            data=req_body,
+            headers={"Content-Type": "application/json"},
+            method="POST",
+        )
+        with urllib.request.urlopen(req, timeout=60) as resp:
+            assert resp.status == 200
+            data = json.loads(resp.read().decode("utf-8"))
+            assert data["exit_code"] == 0
+            assert data["final_route"] == "M1-C"
+            assert data["renderer_backend"] == "cpu_preview_rasterizer"
+            assert data["is_preview_render"] is True
+            assert data["final_diff_report"] is not None
+            assert data["measured_metrics"]["caseId"] == "http_live_e2e_face"
+            assert data["measured_metrics"]["isPreviewRender"] is True
+            assert data["measured_metrics"]["netNewMcpTools"] == 0
+            assert out_glb.is_file() and out_glb.stat().st_size > 100
+    finally:
+        server.shutdown()
+        server.server_close()
+        thread.join(timeout=5)

@@ -504,6 +504,7 @@ def evaluate_domain_gates(
     pack: NormalizedTargetPack,
     outcome: TxStepOutcome,
     freeze_contract: DualLevelFreezeContract,
+    allow_preview_tier2: bool = False,
 ) -> DomainGateReport:
     """Evaluate Tier 0, Tier 1, and Tier 2 gates (``G124-01..12`` & ``NEG-124-01..10``)."""
     t0_viol: list[str] = []
@@ -737,7 +738,9 @@ def evaluate_domain_gates(
     # ---- Tier 2: Studio PT optical parity (caelum-core) + B=256 + FaceJevCritic ----
     g124_05_ok = True
     backend_norm = t2.renderer_backend.strip().lower()
-    if backend_norm != "caelum-core":
+    if backend_norm != "caelum-core" and not (
+        allow_preview_tier2 and backend_norm == "cpu_preview_rasterizer"
+    ):
         t2_viol.append(
             f"G124-05 / NEG-124-02: renderer_backend={t2.renderer_backend!r} != 'caelum-core'"
         )
@@ -1239,12 +1242,14 @@ class OmniMorphController:
         max_iterations: int = MAX_ITERATIONS_HARD_CAP,
         max_wall_clock_sec: float = MAX_WALL_CLOCK_SEC_HARD_CAP,
         clock: Callable[[], float] | None = None,
+        allow_preview_tier2: bool = False,
     ) -> None:
         self.sanitizer: ReferenceSanitizer = sanitizer or ReferenceSanitizer()
         self.executor: ForgeKitRouteExecutor = executor or SimulatedForgeKitExecutor()
         self.max_iterations: int = int(max_iterations)
         self.max_wall_clock_sec: float = float(max_wall_clock_sec)
         self._clock: Callable[[], float] = clock or time.monotonic
+        self.allow_preview_tier2: bool = bool(allow_preview_tier2)
 
     @staticmethod
     def select_initial_route(spec: MorphTargetSpec) -> MorphRouteId:
@@ -1426,6 +1431,7 @@ class OmniMorphController:
                     pack=pack,
                     outcome=outcome,
                     freeze_contract=freeze_contract,
+                    allow_preview_tier2=self.allow_preview_tier2,
                 )
                 last_gate_report = gate_report
                 last_diff_report = outcome.diff_verdict.report

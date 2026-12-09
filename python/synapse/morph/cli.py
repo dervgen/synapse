@@ -150,6 +150,32 @@ def register_morph_subparser(
         help="Optional multimodal VLM endpoint URL (Gemini/OpenAI-compatible/Foundary).",
     )
     parser.add_argument(
+        "--foundary-url",
+        default=None,
+        help="Optional Foundary/dervgen_serving base URL for live SAM2 / DINOv2 / FaceLandmarkBA perception.",
+    )
+    parser.add_argument(
+        "--allow-preview-tier2",
+        action="store_true",
+        help="Allow cpu_preview_rasterizer for Tier-2 gate evaluation when caelum_core_cli is absent (still reports renderer_backend honestly).",
+    )
+    parser.add_argument(
+        "--serve",
+        action="store_true",
+        help="Run the live HTTP OmniMorph server (POST /api/v1/morph/run, GET /api/v1/morph/health) for asset-forge / grand-studio.",
+    )
+    parser.add_argument(
+        "--host",
+        default="127.0.0.1",
+        help="Bind host when running --serve (default: 127.0.0.1).",
+    )
+    parser.add_argument(
+        "--port",
+        type=int,
+        default=8090,
+        help="Bind port when running --serve (default: 8090).",
+    )
+    parser.add_argument(
         "--simulate",
         action="store_true",
         help="Opt-in offline simulated execution mode (for legacy contract tests without forgekit-mcp).",
@@ -447,8 +473,36 @@ def dispatch_morph(
     simulate_flag: bool = bool(getattr(parsed, "simulate", False))
     mcp_cmd_raw: str | None = getattr(parsed, "forgekit_mcp_cmd", None)
     explicit_mcp_cmd: list[str] | None = shlex.split(mcp_cmd_raw) if mcp_cmd_raw else None
+    foundary_url_arg: str | None = getattr(parsed, "foundary_url", None)
+    allow_preview_tier2: bool = bool(getattr(parsed, "allow_preview_tier2", False))
+    serve_flag: bool = bool(getattr(parsed, "serve", False))
 
     try:
+        if serve_flag:
+            from dervgen_serving.server import create_http_server
+
+            host = str(getattr(parsed, "host", "127.0.0.1"))
+            port = int(getattr(parsed, "port", 8090))
+            server = create_http_server(host, port)
+            sys.stdout.write(
+                json.dumps(
+                    {
+                        "status": "listening",
+                        "host": host,
+                        "port": server.server_address[1],
+                        "endpoint": f"http://{host}:{server.server_address[1]}/api/v1/morph/run",
+                    }
+                )
+                + "\n"
+            )
+            sys.stdout.flush()
+            try:
+                server.serve_forever()
+            except KeyboardInterrupt:
+                pass
+            finally:
+                server.server_close()
+            return EXIT_OK
         if live_flag and simulate_flag:
             raise OmniMorphExitError(
                 "Cannot combine --live and --simulate in the same synapse morph invocation.",
@@ -604,6 +658,7 @@ def dispatch_morph(
                 ),
                 forgekit_mcp_cmd=explicit_cmd,
                 vlm_planner=VlmMorphPlanner(vlm_endpoint_url=vlm_url_arg),
+                foundary_serving_url=foundary_url_arg,
             )
             executor = live_executor
 
@@ -612,6 +667,7 @@ def dispatch_morph(
                 executor=executor,
                 max_iterations=extras["max_iterations"],
                 max_wall_clock_sec=extras["max_wall_clock_sec"],
+                allow_preview_tier2=allow_preview_tier2,
             )
             run_res = controller.run(
                 spec,
@@ -640,6 +696,10 @@ def dispatch_morph(
                 else None
             )
             payload["contact_sheet_png"] = out_sheet_arg
+            payload["renderer_backend"] = live_executor.last_renderer_backend
+            payload["is_preview_render"] = (
+                live_executor.last_renderer_backend.strip().lower() != "caelum-core"
+            )
             payload["action_plans"] = [
                 {
                     "route_id": p.route_id,

@@ -14,7 +14,12 @@ Also supports optional Tier-2 ``caelum_core_cli`` path tracing when the binary i
 
 from __future__ import annotations
 
+import json
 import math
+import os
+import shutil
+import subprocess
+import tempfile
 from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path
@@ -32,6 +37,8 @@ __all__ = [
     "extract_contour_polygon_from_mask",
     "render_mesh_multiview",
     "render_mesh_view",
+    "render_mesh_view_caelum_cli",
+    "resolve_caelum_core_cli",
     "save_comparison_contact_sheet",
 ]
 
@@ -62,7 +69,7 @@ class PinholeCameraPose:
 
 @dataclass(frozen=True)
 class RenderedViewFrame:
-    """Real rasterized multi-channel output for one camera pose."""
+    """Real rasterized or path-traced multi-channel output for one camera pose."""
 
     pose: PinholeCameraPose
     width: int
@@ -72,6 +79,7 @@ class RenderedViewFrame:
     normals: NDArray[np.float32]  # (H, W, 3)
     depth: NDArray[np.float32]  # (H, W)
     contour_xy: tuple[tuple[float, float], ...]
+    renderer_backend: str = "cpu_preview_rasterizer"
 
 
 def build_canonical_camera_pose(
@@ -294,7 +302,113 @@ def render_mesh_view(
         normals=nrm_buf,
         depth=depth,
         contour_xy=contour,
+        renderer_backend="cpu_preview_rasterizer",
     )
+
+
+def resolve_caelum_core_cli(explicit_path: str | Path | None = None) -> Path | None:
+    """Locate an executable ``caelum_core_cli`` binary for real Tier-2 studio path tracing."""
+    candidates: list[Path] = []
+    if explicit_path:
+        candidates.append(Path(explicit_path))
+    env_cli = os.environ.get("CAELUM_CORE_CLI", "").strip()
+    if env_cli:
+        candidates.append(Path(env_cli))
+    found_on_path = shutil.which("caelum_core_cli")
+    if found_on_path:
+        candidates.append(Path(found_on_path))
+    for cand in candidates:
+        if cand.is_file() and os.access(cand, os.X_OK):
+            return cand.resolve()
+    return None
+
+
+def render_mesh_view_caelum_cli(
+    mesh: GlbMeshData,
+    pose: PinholeCameraPose,
+    *,
+    mesh_glb_path: str | Path | None = None,
+    width: int = 192,
+    height: int = 192,
+    spp: int = 32,
+    caelum_cli_path: str | Path | None = None,
+    timeout_sec: float = 45.0,
+) -> RenderedViewFrame | None:
+    """Invoke ``caelum_core_cli`` for real Tier-2 path-traced studio rendering when installed.
+
+    Returns ``None`` if ``caelum_core_cli`` is unavailable or fails so callers can honestly
+    fall back to ``cpu_preview_rasterizer`` without misrepresenting ``renderer_backend``.
+    """
+    cli_bin = resolve_caelum_core_cli(caelum_cli_path)
+    if cli_bin is None or mesh_glb_path is None:
+        return None
+    glb_path = Path(mesh_glb_path)
+    if not glb_path.is_file():
+        return None
+
+    # Render exact geometry buffers via CPU rasterizer for depth/normals/silhouette alignment
+    geom_frame = render_mesh_view(mesh, pose, width=width, height=height)
+    try:
+        from PIL import Image
+
+        with tempfile.TemporaryDirectory(prefix="caelum_morph_") as td:
+            td_path = Path(td)
+            out_png = td_path / "studio_pt.png"
+            cam_json = td_path / "camera.json"
+            eye, _rot = _camera_basis(pose)
+            cam_json.write_text(
+                json.dumps(
+                    {
+                        "eye": [float(eye[0]), float(eye[1]), float(eye[2])],
+                        "target": list(pose.target_xyz),
+                        "fov_deg": float(pose.fov_deg),
+                        "width": int(width),
+                        "height": int(height),
+                        "spp": int(max(4, spp)),
+                    }
+                ),
+                encoding="utf-8",
+            )
+            cmd = [
+                str(cli_bin),
+                "--mesh",
+                str(glb_path),
+                "--camera",
+                str(cam_json),
+                "--out",
+                str(out_png),
+                "--spp",
+                str(max(4, spp)),
+            ]
+            proc = subprocess.run(  # noqa: S603
+                cmd,
+                check=False,
+                capture_output=True,
+                text=True,
+                timeout=timeout_sec,
+            )
+            if proc.returncode != 0 or not out_png.is_file():
+                return None
+            pil_img = Image.open(out_png).convert("RGB")
+            if pil_img.size != (geom_frame.width, geom_frame.height):
+                pil_img = pil_img.resize(
+                    (geom_frame.width, geom_frame.height),
+                    Image.Resampling.BILINEAR,
+                )
+            pt_rgb = np.asarray(pil_img, dtype=np.float64) / 255.0
+            return RenderedViewFrame(
+                pose=pose,
+                width=geom_frame.width,
+                height=geom_frame.height,
+                rgb=pt_rgb,
+                silhouette=geom_frame.silhouette,
+                normals=geom_frame.normals,
+                depth=geom_frame.depth,
+                contour_xy=geom_frame.contour_xy,
+                renderer_backend="caelum-core",
+            )
+    except Exception:
+        return None
 
 
 def render_mesh_multiview(

@@ -349,8 +349,8 @@ class NumericalMorphOptimizer:
         tgt_y = target_calibration.profile_y_norm
         tgt_r = target_calibration.profile_r_true
 
-        # Place knots at canonical glassware landmarks + uniform intermediate stations
-        sample_ys = np.linspace(0.0, 1.0, max(4, min(10, int(num_knots))), dtype=np.float64)
+        # Place knots at canonical glassware landmarks + dense intermediate stations
+        sample_ys = np.linspace(0.0, 1.0, max(4, min(16, int(num_knots))), dtype=np.float64)
         knots: list[ProfileWarpKnotSpec] = []
         prev_ty = -1.0
         for i, sy in enumerate(sample_ys):
@@ -460,9 +460,9 @@ class NumericalMorphOptimizer:
                     cand = macro.copy()
                     cand[dim] += sgn * step
                     if dim < 7:
-                        cand[dim] = float(np.clip(cand[dim], 0.35, 2.2))
+                        cand[dim] = float(np.clip(cand[dim], 0.25, 2.8))
                     else:
-                        cand[dim] = float(np.clip(cand[dim], -0.4, 0.4))
+                        cand[dim] = float(np.clip(cand[dim], -0.45, 0.45))
                     cand_d = _macro_to_deltas(cand)
                     obj, iou, chamf = _eval_deltas(cand_d)
                     if obj > best_obj + 5e-4:
@@ -474,12 +474,18 @@ class NumericalMorphOptimizer:
                 if not improved:
                     steps[dim] *= 0.5
 
-        # Stage 2: local per-control-point refinement only when macro fit still leaves residual
-        if best_iou < 0.93:
-            local_step = ext * 0.07
-            for _r in range(max(1, max_rounds - 1)):
+        # Stage 2: fast corner-plane refinement (8 outer corner handles) only when macro fit leaves residual
+        if best_iou < 0.94:
+            local_step = ext * 0.08
+            corner_indices = [
+                i * (ny + 1) * (nz + 1) + j * (nz + 1) + k
+                for i in (0, nx)
+                for j in (0, ny)
+                for k in (0, nz)
+            ]
+            for _r in range(1):
                 any_imp = False
-                for idx_c in range(n_ctrl):
+                for idx_c in corner_indices:
                     for ax in range(3):
                         for sgn in (-1.0, 1.0):
                             cand_d = best_deltas.copy()
@@ -490,9 +496,8 @@ class NumericalMorphOptimizer:
                                 best_obj, best_iou, best_chamf = obj, iou, chamf
                                 any_imp = True
                                 break
-                if not any_imp or best_iou >= 0.94:
+                if not any_imp or best_iou >= 0.95:
                     break
-                local_step *= 0.5
 
         return FfdLatticeParams(
             divisions=divisions,
@@ -605,3 +610,192 @@ class NumericalMorphOptimizer:
             ],
             "roughnessFactor": round(roughness, 4),
         }
+
+    @staticmethod
+    def solve_multiview_arap_landmarks(
+        base_mesh: GlbMeshData,
+        views: Sequence[LoadedPhotoView],
+        *,
+        frozen_mask: NDArray[np.bool_] | None = None,
+        max_handles: int = 12,
+        eval_size: int = 64,
+    ) -> list[dict[str, Any]]:
+        """Solve 3D ARAP landmark handle targets for ``M1-B`` ``mesh_deform_nonlinear``.
+
+        Solves a smooth multi-view FFD deformation field first, then extracts the highest-impact
+        unfrozen boundary/extremum vertices as exact ``{vertex_index, target_position, weight}``
+        constraints so ARAP preserves surface detail while locking frozen vertices at ``0.0 mm``.
+        """
+        ffd = NumericalMorphOptimizer.solve_multiview_ffd_params(
+            base_mesh,
+            views,
+            divisions=(2, 2, 2),
+            frozen_mask=frozen_mask,
+            eval_size=eval_size,
+            max_rounds=2,
+        )
+        deltas_arr = np.asarray(ffd.control_point_deltas, dtype=np.float64)
+        target_pos = apply_ffd_numpy(
+            base_mesh.positions,
+            ffd.divisions,
+            deltas_arr,
+            frozen_mask=frozen_mask,
+        )
+        disp = np.linalg.norm(
+            target_pos.astype(np.float64) - base_mesh.positions.astype(np.float64),
+            axis=1,
+        )
+        n_verts = int(base_mesh.positions.shape[0])
+        if frozen_mask is not None and frozen_mask.shape[0] == n_verts:
+            disp = np.where(frozen_mask, -1.0, disp)
+        order = np.argsort(-disp)
+        handles: list[dict[str, Any]] = []
+        for idx_np in order:
+            vi = int(idx_np)
+            if disp[vi] < 1e-6:
+                break
+            tp = target_pos[vi]
+            handles.append(
+                {
+                    "vertex_index": vi,
+                    "target_position": [
+                        round(float(tp[0]), 6),
+                        round(float(tp[1]), 6),
+                        round(float(tp[2]), 6),
+                    ],
+                    "weight": 1.0,
+                }
+            )
+            if len(handles) >= max(4, int(max_handles)):
+                break
+        if not handles:
+            # Guarantee at least one non-frozen anchor handle for ARAP solver
+            for vi in range(n_verts):
+                if frozen_mask is not None and frozen_mask[vi]:
+                    continue
+                p = base_mesh.positions[vi]
+                handles.append(
+                    {
+                        "vertex_index": vi,
+                        "target_position": [
+                            round(float(p[0]), 6),
+                            round(float(p[1]), 6),
+                            round(float(p[2]), 6),
+                        ],
+                        "weight": 1.0,
+                    }
+                )
+                break
+        return handles
+
+    @staticmethod
+    def build_curve_groom_stroke(
+        base_mesh: GlbMeshData,
+        views: Sequence[LoadedPhotoView],
+        *,
+        num_strands: int = 8,
+        points_per_strand: int = 6,
+    ) -> dict[str, Any]:
+        """Build real ``M1-D`` ``mesh_sculpt_deform(target_kind='curve_groom')`` stroke arguments."""
+        bmin, bmax = compute_mesh_bounds(base_mesh.positions)
+        ctr = 0.5 * (bmin + bmax)
+        rad = max(float(np.linalg.norm(0.5 * (bmax - bmin))), 0.05)
+        head_r = max(0.35 * rad, 0.05)
+
+        # Estimate silhouette directional bias from primary photo foreground centroid
+        dir_x = 0.0
+        dir_y = -0.85
+        dir_z = -0.35
+        if views and np.any(views[0].foreground_mask):
+            _ys, xs = np.nonzero(views[0].foreground_mask)
+            _h, w = views[0].foreground_mask.shape
+            cx_norm = float(np.mean(xs)) / max(float(w - 1), 1.0) - 0.5
+            dir_x = float(np.clip(cx_norm * 1.4, -0.7, 0.7))
+        d_vec = np.array([dir_x, dir_y, dir_z], dtype=np.float64)
+        d_vec /= max(float(np.linalg.norm(d_vec)), 1e-6)
+
+        strands: list[dict[str, Any]] = []
+        for s_idx in range(max(4, int(num_strands))):
+            theta = (2.0 * np.pi * s_idx) / max(4, int(num_strands))
+            rx = float(ctr[0] + (head_r + 0.004) * np.cos(theta))
+            ry = float(ctr[1] + 0.65 * head_r)
+            rz = float(ctr[2] + (head_r + 0.004) * np.sin(theta))
+            pts: list[float] = []
+            for p_idx in range(max(3, int(points_per_strand))):
+                t = p_idx / max(1, int(points_per_strand) - 1)
+                px = rx + t * 0.025 * np.cos(theta)
+                py = ry - t * (0.9 * head_r)
+                pz = rz + t * 0.025 * np.sin(theta)
+                pts.extend([round(float(px), 5), round(float(py), 5), round(float(pz), 5)])
+            strands.append({"strandId": f"strand_{s_idx}", "points": pts})
+
+        return {
+            "target_kind": "curve_groom",
+            "brush": "comb",
+            "center": [
+                round(float(ctr[0]), 5),
+                round(float(ctr[1] + 0.3 * head_r), 5),
+                round(float(ctr[2]), 5),
+            ],
+            "radius": round(float(rad * 1.6), 5),
+            "strength": 0.45,
+            "direction": [
+                round(float(d_vec[0]), 5),
+                round(float(d_vec[1]), 5),
+                round(float(d_vec[2]), 5),
+            ],
+            "head_center": [
+                round(float(ctr[0]), 5),
+                round(float(ctr[1]), 5),
+                round(float(ctr[2]), 5),
+            ],
+            "head_radius": round(float(head_r), 5),
+            "min_head_clearance_m": 0.001,
+            "max_root_offset_m": 0.0005,
+            "strands": strands,
+        }
+
+    @staticmethod
+    def generate_m2_geometry_script(
+        mesh_id: str,
+        base_mesh: GlbMeshData,
+        *,
+        target_calibration: RevolveCalibrationResult | None = None,
+        radial_segments: int = 16,
+    ) -> str:
+        """Generate a deterministic QuickJS-NG sandbox script for ``M2`` topology rebuild."""
+        bmin, bmax = compute_mesh_bounds(base_mesh.positions)
+        h_span = max(float(bmax[1] - bmin[1]), 0.1)
+        y_base = float(bmin[1])
+        if target_calibration is not None and target_calibration.profile_r_true.size >= 4:
+            ys = np.linspace(0.0, 1.0, 7)
+            y_src = np.asarray(target_calibration.profile_y_norm, dtype=np.float64)
+            r_src = np.nan_to_num(
+                np.asarray(target_calibration.profile_r_true, dtype=np.float64),
+                nan=0.15,
+                posinf=0.4,
+                neginf=0.08,
+            )
+            order = np.argsort(y_src)
+            rs = np.interp(ys, y_src[order], r_src[order])
+            profile_pts = [
+                [
+                    round(float(max(r * h_span * 0.5, 0.018)), 5),
+                    round(float(y_base + y * h_span), 5),
+                ]
+                for y, r in zip(ys, rs, strict=True)
+            ]
+        else:
+            rx = max(0.5 * float(bmax[0] - bmin[0]), 0.04)
+            profile_pts = [
+                [round(rx, 5), round(y_base, 5)],
+                [round(rx * 0.85, 5), round(y_base + 0.5 * h_span, 5)],
+                [round(rx * 0.95, 5), round(y_base + h_span, 5)],
+            ]
+        return (
+            f"const pts = {json.dumps(profile_pts)};\n"
+            f"const id = sdk.createMesh({json.dumps(mesh_id)});\n"
+            f"sdk.revolveProfile(id, pts, {{ segments: {int(max(12, radial_segments))}, angleDeg: 360 }});\n"
+            "sdk.commitMesh(id);\n"
+            "return { rebuilt: true, profilePoints: pts.length };"
+        )

@@ -620,15 +620,31 @@ class _ServingRequestHandler(BaseHTTPRequestHandler):
         logger.debug(format, *args)
 
     def _send_json(self, status_code: int, body: dict[str, Any]) -> None:
-        raw = json.dumps(body).encode("utf-8")
+        raw = json.dumps(body, default=str).encode("utf-8")
         self.send_response(status_code)
         self.send_header("Content-Type", "application/json; charset=utf-8")
         self.send_header("Content-Length", str(len(raw)))
+        self.send_header("Access-Control-Allow-Origin", "*")
+        self.send_header("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
+        self.send_header(
+            "Access-Control-Allow-Headers", "Content-Type, Authorization, Idempotency-Key"
+        )
         traceparent = self.headers.get("traceparent")
         if traceparent:
             self.send_header("traceparent", traceparent)
         self.end_headers()
         self.wfile.write(raw)
+
+    def do_OPTIONS(self) -> None:
+        """Handle CORS preflight for browser/Electron clients (asset-forge / grand-studio)."""
+        self.send_response(int(HTTPStatus.NO_CONTENT))
+        self.send_header("Access-Control-Allow-Origin", "*")
+        self.send_header("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
+        self.send_header(
+            "Access-Control-Allow-Headers", "Content-Type, Authorization, Idempotency-Key"
+        )
+        self.send_header("Content-Length", "0")
+        self.end_headers()
 
     def _read_json_body(self) -> dict[str, Any]:
         raw_len = self.headers.get("Content-Length", "0").strip()
@@ -657,6 +673,11 @@ class _ServingRequestHandler(BaseHTTPRequestHandler):
     def do_GET(self) -> None:
         """Handle ``GET /healthz``, ``GET /v1/models``, and ``GET /v1/jobs/{job_id}``."""
         path = self.path.split("?", 1)[0].rstrip("/") or "/"
+        if path == "/api/v1/morph/health":
+            from synapse.morph.http_service import morph_health_payload
+
+            self._send_json(int(HTTPStatus.OK), morph_health_payload())
+            return
         if path in ("/healthz", "/health"):
             self._send_json(int(HTTPStatus.OK), self.server.engine.health())
             return
@@ -677,6 +698,20 @@ class _ServingRequestHandler(BaseHTTPRequestHandler):
         """Handle ``POST /v1/{service}`` and ``POST /v1/{service}/jobs[?stream=ndjson]``."""
         path_only, _, query = self.path.partition("?")
         path = path_only.rstrip("/")
+        if path == "/api/v1/morph/run":
+            try:
+                body = self._read_json_body()
+            except Exception as exc:
+                self._send_json(
+                    int(HTTPStatus.BAD_REQUEST),
+                    {"status": "error", "error_message": str(exc)},
+                )
+                return
+            from synapse.morph.http_service import execute_morph_http_request
+
+            code, resp = execute_morph_http_request(body)
+            self._send_json(code, resp)
+            return
         if not path.startswith("/v1/"):
             self._send_json(int(HTTPStatus.NOT_FOUND), {"error": f"Unknown path: {path}"})
             return
