@@ -133,7 +133,7 @@ def test_rl_cli_train_grpo_and_lora_mode_grpo(
                 "rl",
                 "train-grpo",
                 "--config",
-                '{"category": "motion", "rank": 4, "group_size": 2, "rollout_steps": 2}',
+                '{"category": "motion", "rank": 4, "group_size": 2, "rollout_steps": 2, "allow_proxy_candidate": true}',
                 "--steps",
                 "2",
                 "--mock-backbone",
@@ -147,7 +147,7 @@ def test_rl_cli_train_grpo_and_lora_mode_grpo(
                 "lora",
                 "train",
                 "--config",
-                '{"category": "motion", "rank": 4, "max_steps": 2}',
+                '{"category": "motion", "rank": 4, "max_steps": 2, "allow_proxy_candidate": true}',
                 "--mode",
                 "grpo",
                 "--mock-backbone",
@@ -169,7 +169,7 @@ def test_rl_cli_train_grpo_and_lora_mode_grpo(
                     "rl",
                     "train-grpo",
                     "--config",
-                    '{"category": "motion", "rank": 4, "group_size": 2, "rollout_steps": 2}',
+                    '{"category": "motion", "rank": 4, "group_size": 2, "rollout_steps": 2, "allow_proxy_candidate": true}',
                     "--steps",
                     "2",
                     "--mock-backbone",
@@ -184,7 +184,7 @@ def test_rl_cli_train_grpo_and_lora_mode_grpo(
                     "lora",
                     "train",
                     "--config",
-                    '{"category": "motion", "rank": 4, "max_steps": 2}',
+                    '{"category": "motion", "rank": 4, "max_steps": 2, "allow_proxy_candidate": true}',
                     "--mode",
                     "grpo",
                     "--mock-backbone",
@@ -263,7 +263,7 @@ def test_rl_cli_missing_subcommand_and_rfc0039_stages(
     m_local = BundleManifest(
         job_id="m70-local",
         stage="rl_local_dpo_construct",
-        params={"num_frames": 4, "height": 16, "width": 16},
+        params={"strategy": "procedural_artifact", "num_frames": 4, "height": 16, "width": 16},
         outputs={"pairs_dir": str(tmp_path / "stage_local")},
     )
     assert Path(handle_rl_local_dpo_construct(m_local)["output_paths"]["pairs_dir"]).is_dir()
@@ -314,7 +314,13 @@ def test_rl_cli_missing_subcommand_and_rfc0039_stages(
     m_train = BundleManifest(
         job_id="m70-train",
         stage="rl_flow_grpo_train",
-        params={"category": "motion", "rank": 4, "steps": 1, "mock_backbone": True},
+        params={
+            "category": "motion",
+            "rank": 4,
+            "steps": 1,
+            "mock_backbone": True,
+            "allow_proxy_candidate": True,
+        },
         outputs={"weights_dir": str(tmp_path / "stage_weights")},
     )
     m_lora_grpo = BundleManifest(
@@ -323,6 +329,7 @@ def test_rl_cli_missing_subcommand_and_rfc0039_stages(
         params={
             "mode": "grpo",
             "mock_backbone": True,
+            "allow_proxy_candidate": True,
             "train_config": {"category": "motion", "rank": 4, "max_steps": 1},
         },
         outputs={"weights_dir": str(tmp_path / "lora_grpo_stage_weights")},
@@ -373,7 +380,7 @@ def test_lora_mode_grpo_honors_max_steps_above_five(
             "lora",
             "train",
             "--config",
-            '{"category": "motion", "rank": 4, "max_steps": 6, "rollout_steps": 2}',
+            '{"category": "motion", "rank": 4, "max_steps": 6, "rollout_steps": 2, "allow_proxy_candidate": true}',
             "--mode",
             "grpo",
             "--mock-backbone",

@@ -446,7 +446,7 @@ def run_domain_recon_pipeline(
     generator_fn: GeneratorCallback | None = None,
     common_pre_stages: tuple[str, ...] = (),
     gt_data: Mapping[str, Any] | None = None,
-    allow_procedural_fallback: bool = True,
+    allow_procedural_fallback: bool = False,
 ) -> DomainRunResult:
     """Execute the unified 6-stage domain-aware pipeline with Tier-0 L1 self-healing."""
     timings: dict[str, float] = {}

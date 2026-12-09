@@ -82,7 +82,7 @@ def handle_rl_local_dpo_construct(manifest: BundleManifest) -> dict[str, Any]:
         or manifest.inputs.get("vace_model")
     )
     res = run_local_dpo_construct_job(
-        strategy=str(params.get("strategy", "procedural_artifact")),
+        strategy=str(params.get("strategy", "model_inpaint")),
         video_path=manifest.inputs.get("video", "") or params.get("video_path") or None,
         frames=params.get("frames"),
         num_frames=int(params.get("num_frames", 5)),
@@ -126,7 +126,7 @@ def handle_rl_flow_grpo_train(manifest: BundleManifest) -> dict[str, Any]:
     latent_shape = _normalize_latent_shape(params.get("latent_shape"))
     candidate_builder = params.get("candidate_builder")
     reward_oracle = params.get("reward_oracle")
-    allow_proxy_candidate = bool(params.get("allow_proxy_candidate", True))
+    allow_proxy_candidate = bool(params.get("allow_proxy_candidate", False))
 
     res = run_flow_grpo_training(
         category=str(params.get("category", "motion")),

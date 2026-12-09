@@ -664,7 +664,7 @@ def _load_video_frames_from_path(v_path: Path) -> np.ndarray:
 
 def run_local_dpo_construct_job(
     *,
-    strategy: str = "procedural_artifact",
+    strategy: str = "model_inpaint",
     video_path: str | Path | None = None,
     frames: np.ndarray | None = None,
     num_frames: int = 5,

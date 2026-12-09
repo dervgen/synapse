@@ -152,6 +152,7 @@ def test_flow_grpo_default_candidate_builder_updates_weights_without_skipping() 
             sde_noise_level=0.3,
             lr=1e-3,
             seed=7,
+            allow_proxy_candidate=True,
         )
     )
     results = trainer.run_steps(model, steps=2)

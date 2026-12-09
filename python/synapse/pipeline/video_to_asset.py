@@ -824,13 +824,26 @@ def _stage1_foundary_and_vault(
             foundary_url, service_label="foundary", timeout_s=http_timeout_s
         )
         weights_ready = foundary_health.get("weights_ready")
+        runtime_ready = foundary_health.get("runtime_ready")
         allow_mock_srv = bool(foundary_health.get("allow_mock", False))
-        if isinstance(weights_ready, dict) and require_live_gpu and not allow_mock_srv:
-            missing_models = [
-                r["model_id"]
-                for r in gpu_routes
-                if r["model_id"] in weights_ready and not bool(weights_ready[r["model_id"]])
-            ]
+        if (
+            (isinstance(weights_ready, dict) or isinstance(runtime_ready, dict))
+            and require_live_gpu
+            and not allow_mock_srv
+        ):
+            missing_models: list[str] = []
+            for r in gpu_routes:
+                mid = str(r["model_id"])
+                in_rt = isinstance(runtime_ready, dict) and mid in runtime_ready
+                in_wt = isinstance(weights_ready, dict) and mid in weights_ready
+                if not (in_rt or in_wt):
+                    continue
+                is_ready = bool(
+                    (isinstance(runtime_ready, dict) and runtime_ready.get(mid))
+                    or (isinstance(weights_ready, dict) and weights_ready.get(mid))
+                )
+                if not is_ready:
+                    missing_models.append(mid)
             if missing_models:
                 raise BackendUnavailableError(
                     f"Foundary serving weights not ready for required GPU model(s): {missing_models}",
@@ -923,8 +936,9 @@ def _stage1_foundary_and_vault(
             )
 
         # Query dedicated /v1/dinov2_embed when advertised ready or requested for dinov2_torch
-        dinov2_advertised = isinstance(weights_ready, dict) and bool(
-            weights_ready.get("dinov2_embed")
+        dinov2_advertised = bool(
+            (isinstance(runtime_ready, dict) and runtime_ready.get("dinov2_embed"))
+            or (isinstance(weights_ready, dict) and weights_ready.get("dinov2_embed"))
         )
         should_query_dinov2 = foundary_probe_vec is None and (
             dinov2_advertised or (probe_backend == "dinov2_torch" and not dinov2_weights)

@@ -153,7 +153,7 @@ def test_hair_groom_clean_cards_and_l1_scalp_sdf_repair() -> None:
         domain="hair_groom",
         representation="strand_curves",
     )
-    res_empty = run_domain_recon_pipeline(spec_strands, empty_ctx)
+    res_empty = run_domain_recon_pipeline(spec_strands, empty_ctx, allow_procedural_fallback=True)
     assert not res_empty.passed
     assert res_empty.triage == "L2_MANUAL_REFINE"
     assert res_empty.exit_code == int(ExitCode.CIRCUIT_BREAKER)

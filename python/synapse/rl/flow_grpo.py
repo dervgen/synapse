@@ -161,7 +161,7 @@ class FlowGRPOConfig(BaseModel):
     on_degenerate_group: Literal["skip", "raise"] = "skip"
     max_grad_norm: float = Field(default=1.0, gt=0.0)
     seed: int = 42
-    allow_proxy_candidate: bool = True
+    allow_proxy_candidate: bool = False
     latent_shape: tuple[int, ...] | None = None
 
 
@@ -768,7 +768,7 @@ def run_flow_grpo_training(
     fail_on_all_skipped: bool = True,
     candidate_builder: Callable[..., Any] | None = None,
     reward_oracle: Callable[..., Any] | None = None,
-    allow_proxy_candidate: bool = True,
+    allow_proxy_candidate: bool = False,
     latent_shape: tuple[int, ...] | Sequence[int] | None = None,
     base_noise: Any | None = None,
     condition_batch: dict[str, Any] | None = None,

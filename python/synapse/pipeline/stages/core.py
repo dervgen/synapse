@@ -116,7 +116,15 @@ def handle_neural_video_generate(
     num_frames = int(params.get("num_frames", 97))
     height = int(params.get("height", 512))
     width = int(params.get("width", 512))
-    adapter_name = str(params.get("adapter", "mock"))
+    raw_adapter = params.get("adapter")
+    if raw_adapter is None or str(raw_adapter).strip() == "":
+        has_real_backend = any(
+            bool(str(params.get(k) or "").strip())
+            for k in ("serving_url", "endpoint_url", "model_path", "wan_model_path")
+        )
+        adapter_name = "wan" if has_real_backend else "mock"
+    else:
+        adapter_name = str(raw_adapter).strip()
     default_variant = "wan2.1_1.3b" if adapter_name == "mock" else "wan2.1_14b"
     model_variant = str(params.get("model_variant") or default_variant)
 

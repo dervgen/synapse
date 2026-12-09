@@ -169,7 +169,9 @@ def test_orchestrator_runs_online_flow_grpo_step_end_to_end() -> None:
     lora_trainer.inject_lora(model, resolve_target_modules(model, "motion"))
     lora_trainer.freeze_backbone(model)
 
-    grpo = FlowGRPOTrainer(FlowGRPOConfig(group_size=2, rollout_steps=2, seed=7))
+    grpo = FlowGRPOTrainer(
+        FlowGRPOConfig(group_size=2, rollout_steps=2, seed=7, allow_proxy_candidate=True)
+    )
     orch = RLRSIClosedLoopOrchestrator(
         RLRSILoopConfig(category="motion", min_scenarios=50),
         baseline_report=_make_report(50, base=0.70, sha="base"),
@@ -195,7 +197,7 @@ def test_orchestrator_runs_online_flow_grpo_step_end_to_end() -> None:
 
     # Shared scheduler / detector must only advance once per round and default to live step_res rewards
     shared_grpo = FlowGRPOTrainer(
-        FlowGRPOConfig(group_size=2, rollout_steps=2, seed=9),
+        FlowGRPOConfig(group_size=2, rollout_steps=2, seed=9, allow_proxy_candidate=True),
         scheduler=orch.scheduler,
         hacking_detector=orch.hacking_detector,
     )

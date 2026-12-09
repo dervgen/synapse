@@ -611,6 +611,7 @@ def _cmd_lora_train(
             model=model,
             backbone_kind=backbone_kind,
             lora_trainer=trainer,
+            allow_proxy_candidate=bool(config_dict.get("allow_proxy_candidate", False)),
         )
         steps_completed = int(grpo_out["steps_completed"])
         skipped_steps = int(grpo_out["skipped_steps"])

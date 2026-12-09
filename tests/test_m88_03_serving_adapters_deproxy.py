@@ -280,12 +280,13 @@ def test_gvhmr_and_motion_extract_runtime_ready_without_dummy_cas_file(
     monkeypatch.setenv("DERVGEN_RECON_WORKER_GVHMR", "/usr/bin/env python3 gvhmr_worker.py")
 
     gvhmr = GvhmrAdapter(cas_dir=empty_cas, allow_mock=False)
-    assert gvhmr.weights_ready() is False
+    assert gvhmr.weights_ready() is True
     assert gvhmr.runtime_ready() is True
 
     motion = MotionExtractAdapter(cas_dir=empty_cas, allow_mock=False)
-    assert motion.weights_ready() is False
+    assert motion.weights_ready() is True
     assert motion.runtime_ready() is True
+    assert motion.commercial_allowed is False
 
     # Verify GvhmrAdapter.infer() reaches the isolated worker path directly without dummy CAS weights
     captured: list[str] = []
@@ -429,7 +430,7 @@ def test_face_landmark_ba_blocks_path_traversal_http_400_and_runs_mediapipe(
     )
 
     safe_img = _save_png(cas_dir / "inputs" / "face.png", (180, 140, 120))
-    assert adp.weights_ready() is False
+    assert adp.weights_ready() is True
     assert adp.runtime_ready() is True
     out = adp.infer({"image_uri": str(safe_img)}, {})
     assert out["weights_loaded"] is True
@@ -627,17 +628,27 @@ def test_arcface_r100_firewall_first_and_local_onnx_inference(
 
     engine = ServingEngine(cas_dir=cas_dir, allow_mock=False, commercial_only=True)
     try:
-        # 1. commercial_only=True MUST return HTTP 403 FIRST (even with staged weights)
-        code_403, resp_403 = engine.infer(
-            "arcface_r100",
-            {"inputs": {"image_uri": str(face_img)}, "params": {}},
-        )
-        assert code_403 == 403
-        assert resp_403["error_code"] == "ERR_COMMERCIAL_LICENSE_VIOLATION"
-        assert resp_403["commercial_allowed"] is False
+        # 1. commercial_only=True MUST return HTTP 403 FIRST (even with staged weights or client bypass params)
+        for req_params in ({}, {"allow_non_commercial": True, "commercial_only": False}):
+            code_403, resp_403 = engine.infer(
+                "arcface_r100",
+                {"inputs": {"image_uri": str(face_img)}, "params": req_params},
+            )
+            assert code_403 == 403
+            assert resp_403["error_code"] == "ERR_COMMERCIAL_LICENSE_VIOLATION"
+            assert resp_403["commercial_allowed"] is False
+    finally:
+        engine.close()
 
-        # 2. Explicit allow_non_commercial=True runs real local ONNX forward pass
-        code_ok, resp_ok = engine.infer(
+    # 2. Research-mode server (commercial_only=False) with allow_non_commercial=True runs real local ONNX
+    engine_nc = ServingEngine(
+        cas_dir=cas_dir,
+        allow_mock=False,
+        commercial_only=False,
+        allow_non_commercial=True,
+    )
+    try:
+        code_ok, resp_ok = engine_nc.infer(
             "arcface_r100",
             {
                 "inputs": {"image_uri": str(face_img)},
@@ -654,7 +665,7 @@ def test_arcface_r100_firewall_first_and_local_onnx_inference(
         assert emb.shape == (512,)
         assert np.linalg.norm(emb) == pytest.approx(1.0, abs=1e-4)
     finally:
-        engine.close()
+        engine_nc.close()
 
     # 3. Missing weights with allow_non_commercial=True -> HTTP 503
     empty_cas = tmp_path / "empty_cas"
@@ -673,7 +684,7 @@ def test_legacy_rfc0094_commercial_firewall_and_full_list_models(tmp_path: Path)
     """ServingEngine(commercial_only=True) blocks legacy NC adapters (403) and lists all 36 adapters."""
     engine = ServingEngine(cas_dir=tmp_path / "cas", allow_mock=True, commercial_only=True)
     try:
-        nc_legacy = ("gvhmr", "smirk", "hamer", "decloth", "arcface_r100")
+        nc_legacy = ("gvhmr", "motion_extract", "smirk", "hamer", "decloth", "arcface_r100")
         for svc in nc_legacy:
             # Sync infer -> 403
             code, resp = engine.infer(svc, {"inputs": {}, "params": {}})
@@ -726,8 +737,9 @@ def test_health_includes_runtime_ready_map(tmp_path: Path, monkeypatch: pytest.M
     try:
         health = engine.health()
         assert "runtime_ready" in health
-        assert health["weights_ready"]["gvhmr"] is False
+        assert health["weights_ready"]["gvhmr"] is True
         assert health["runtime_ready"]["gvhmr"] is True
+        assert health["weights_ready"]["motion_extract"] is True
         assert health["runtime_ready"]["motion_extract"] is True
     finally:
         engine.close()

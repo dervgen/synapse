@@ -286,14 +286,8 @@ class BaseServingAdapter(ABC):
                     return cand
         return None
 
-    def weights_ready(self) -> bool:
-        """Check whether CAS blob or local HF weight cache is materialized."""
-        if self._runner is not None:
-            return True
-        return self._find_weight_file() is not None
-
-    def runtime_ready(self) -> bool:
-        """Check whether an executable runtime (runner, native worker, or weights) is ready."""
+    def _base_runtime_ready(self) -> bool:
+        """Base runtime check (custom runner, native registry runner, or materialized CAS file)."""
         if self._runner is not None:
             return True
         from dervgen_serving.studio_adapters import ReconModelRunnerRegistry
@@ -304,6 +298,18 @@ class BaseServingAdapter(ABC):
             self.meta.service_name,
             model_dir=model_dir,
         ):
+            return True
+        return self._find_weight_file() is not None
+
+    def weights_ready(self) -> bool:
+        """Check whether CAS blob or local HF weight cache is materialized."""
+        if self._runner is not None:
+            return True
+        return self._find_weight_file() is not None
+
+    def runtime_ready(self) -> bool:
+        """Check whether an executable runtime (runner, native worker, or weights) is ready."""
+        if self._base_runtime_ready():
             return True
         return self.weights_ready()
 
@@ -507,11 +513,15 @@ class SAM2Adapter(BaseServingAdapter):
             has_pkg = False
         return has_pkg and self._find_sam2_checkpoint() is not None
 
+    def weights_ready(self) -> bool:
+        """Delegate to runtime_ready() so health/readiness probes agree on SAM2 readiness."""
+        return self.runtime_ready()
+
     def runtime_ready(self) -> bool:
         """Ready when real Meta sam2 + checkpoint, custom runner, or CAS weights exist."""
         if self._has_upstream_sam2_runtime():
             return True
-        return super().runtime_ready()
+        return self._base_runtime_ready()
 
     @staticmethod
     def _infer_sam2_cfg_name(weight_path: Path, params: dict[str, Any]) -> str:
@@ -1512,11 +1522,15 @@ class GvhmrAdapter(BaseServingAdapter):
     commercial_safe_alternative = "wham_comm"
     requires_torch = False
 
+    def weights_ready(self) -> bool:
+        """Delegate to runtime_ready() so worker-backed GVHMR reports ready consistently."""
+        return self.runtime_ready()
+
     def runtime_ready(self) -> bool:
         """Ready when DERVGEN_RECON_WORKER_GVHMR is configured or weights/runner exist."""
         if os.environ.get("DERVGEN_RECON_WORKER_GVHMR", "").strip():
             return True
-        return super().runtime_ready()
+        return self._base_runtime_ready()
 
     def _infer_torch(self, inputs: dict[str, Any], params: dict[str, Any]) -> dict[str, Any]:
         # Real upstream GVHMR isolated worker path when DERVGEN_RECON_WORKER_GVHMR & video_path are provided
@@ -2048,13 +2062,17 @@ class CoutureSynthAdapter(BaseServingAdapter):
                 found.append(cas_blob)
         return found
 
+    def weights_ready(self) -> bool:
+        """Delegate to runtime_ready() so couture worker/weights probes agree."""
+        return self.runtime_ready()
+
     def runtime_ready(self) -> bool:
         """Ready when a couture worker, native runner, or real weight files exist."""
         if os.environ.get("DERVGEN_RECON_WORKER_COUTURE_SYNTH", "").strip():
             return True
         if self._find_couture_weight_files():
             return True
-        return super().runtime_ready()
+        return self._base_runtime_ready()
 
     def _invoke_couture_worker(
         self,
@@ -2118,6 +2136,7 @@ class CoutureSynthAdapter(BaseServingAdapter):
             )
 
         roughness_grid: list[list[float]] | None = None
+        part_roughness_grids_in: dict[str, list[list[float]]] | None = None
         inference_backend = ""
         if worker_cmd:
             worker_out = self._invoke_couture_worker(worker_cmd, inputs, params, weight_files)
@@ -2127,6 +2146,14 @@ class CoutureSynthAdapter(BaseServingAdapter):
                 if arr_r.ndim == 3:
                     arr_r = arr_r[..., 0]
                 roughness_grid = arr_r.tolist()
+            raw_grids = worker_out.get("roughness_grids") or worker_out.get("part_roughness_grids")
+            if isinstance(raw_grids, dict):
+                part_roughness_grids_in = {}
+                for pid_k, g_val in raw_grids.items():
+                    arr_g = np.asarray(decode_ndarray(g_val), dtype=np.float32)
+                    if arr_g.ndim == 3:
+                        arr_g = arr_g[..., 0]
+                    part_roughness_grids_in[str(pid_k)] = arr_g.tolist()
             inference_backend = "isolated_worker_couture_synth"
         elif weight_files and trellis2_runner is not None:
             model_dir = weight_files[0].parent
@@ -2165,12 +2192,36 @@ class CoutureSynthAdapter(BaseServingAdapter):
                 seed=int(params.get("seed", 42)),
                 dry_run_contract=False,
                 roughness_grid=roughness_grid,
+                part_roughness_grids=part_roughness_grids_in,
             )
         )
-        return {
+        mikk_verified = bool(res.microsurface_report.get("mikk_t_space_verified", True))
+        enriched_parts: list[dict[str, Any]] = []
+        for part in res.parts:
+            part_copy = dict(part)
+            pid = str(part_copy.get("part_id", ""))
+            part_micro = (
+                part_copy["microsurface"] if isinstance(part_copy.get("microsurface"), dict) else {}
+            )
+            if pid and pid in res.part_roughness_grids:
+                part_copy["roughness_grid"] = res.part_roughness_grids[pid]
+            elif roughness_grid is not None:
+                part_copy["roughness_grid"] = roughness_grid
+            part_copy["mikk_t_space_verified"] = bool(
+                part_micro.get("mikk_t_space_verified", mikk_verified)
+            )
+            if "tangent_normal_hf_energy" in part_micro:
+                part_copy["tangent_normal_hf_energy"] = float(
+                    part_micro["tangent_normal_hf_energy"]
+                )
+            enriched_parts.append(part_copy)
+
+        payload_out: dict[str, Any] = {
             "asset_id": res.asset_id,
             "category": res.category,
-            "parts": res.parts,
+            "parts": enriched_parts,
+            "roughness_grids": res.part_roughness_grids,
+            "mikk_t_space_verified": mikk_verified,
             "bridge_manifest": res.bridge_manifest,
             "microsurface_report": res.microsurface_report,
             "provenance": res.provenance,
@@ -2178,6 +2229,9 @@ class CoutureSynthAdapter(BaseServingAdapter):
             "is_mock": False,
             "inference_backend": inference_backend,
         }
+        if roughness_grid is not None:
+            payload_out["roughness_grid"] = roughness_grid
+        return payload_out
 
     def _infer_synthetic(self, inputs: dict[str, Any], params: dict[str, Any]) -> dict[str, Any]:
         import tempfile
@@ -2217,7 +2271,14 @@ class MotionExtractAdapter(BaseServingAdapter):
         role="video_motion_extract",
         min_vram_gb=16,
     )
+    commercial_allowed = False
+    license_id = "NonCommercial-Research"
+    commercial_safe_alternative = "wham_comm"
     requires_torch = False
+
+    def weights_ready(self) -> bool:
+        """Delegate to runtime_ready() so worker-backed motion_extract reports ready consistently."""
+        return self.runtime_ready()
 
     def runtime_ready(self) -> bool:
         """Ready when GVHMR/motion worker is configured or base runtime/weights exist."""
@@ -2226,7 +2287,7 @@ class MotionExtractAdapter(BaseServingAdapter):
             or os.environ.get("DERVGEN_RECON_WORKER_MOTION_EXTRACT", "").strip()
         ):
             return True
-        return super().runtime_ready()
+        return self._base_runtime_ready()
 
     def _infer_torch(self, inputs: dict[str, Any], params: dict[str, Any]) -> dict[str, Any]:
         video_path = str(inputs.get("video_path") or "").strip()
@@ -2290,13 +2351,17 @@ class FaceLandmarkBaAdapter(BaseServingAdapter):
         except Exception:
             return False
 
+    def weights_ready(self) -> bool:
+        """Delegate to runtime_ready() so MediaPipe/worker readiness is surfaced uniformly."""
+        return self.runtime_ready()
+
     def runtime_ready(self) -> bool:
         """Ready when native MediaPipe FaceMesh, worker, runner, or CAS weights exist."""
         if self._has_mediapipe_face_mesh():
             return True
         if os.environ.get("DERVGEN_RECON_WORKER_FACE_LANDMARK_BA", "").strip():
             return True
-        return super().runtime_ready()
+        return self._base_runtime_ready()
 
     def infer(self, inputs: dict[str, Any], params: dict[str, Any]) -> dict[str, Any]:
         """Enforce sandbox path validation before dispatching to runtime or mock."""
@@ -2419,6 +2484,10 @@ class Dinov2EmbedAdapter(BaseServingAdapter):
                     if wfile.is_file() and wfile.stat().st_size > 0:
                         return wfile
         return self._find_weight_file()
+
+    def weights_ready(self) -> bool:
+        """Delegate to runtime_ready() so DINOv2 HF-dir/env weights report ready consistently."""
+        return self.runtime_ready()
 
     def runtime_ready(self) -> bool:
         """Ready when custom runner or materialized local DINOv2 weights exist."""
@@ -2586,6 +2655,10 @@ class ArcfaceR100Adapter(BaseServingAdapter):
                     ):
                         return wfile
         return self._find_weight_file()
+
+    def weights_ready(self) -> bool:
+        """Delegate to runtime_ready() so ArcFace ONNX/env weights report ready consistently."""
+        return self.runtime_ready()
 
     def runtime_ready(self) -> bool:
         """Ready when custom runner or materialized local ArcFace weights exist."""

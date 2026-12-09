@@ -106,7 +106,7 @@ def _cmd_rl_construct_local(args: argparse.Namespace) -> dict[str, Any]:
     from synapse.training.local_dpo import run_local_dpo_construct_job
 
     return run_local_dpo_construct_job(
-        strategy=str(getattr(args, "strategy", "procedural_artifact")),
+        strategy=str(getattr(args, "strategy", "model_inpaint")),
         video_path=getattr(args, "video", None),
         num_frames=int(getattr(args, "num_frames", 5)),
         height=int(getattr(args, "height", 32)),
@@ -146,7 +146,7 @@ def _cmd_rl_train_grpo(args: argparse.Namespace) -> dict[str, Any]:
     latent_shape = _normalize_latent_shape(raw_latent_shape)
 
     no_proxy = bool(getattr(args, "no_proxy_candidate", False))
-    allow_proxy = False if no_proxy else bool(config_dict.get("allow_proxy_candidate", True))
+    allow_proxy = False if no_proxy else bool(config_dict.get("allow_proxy_candidate", False))
 
     return run_flow_grpo_training(
         category=str(config_dict.get("category", "motion")),
@@ -342,8 +342,8 @@ def register_rl_subparser(
     local_p.add_argument(
         "--strategy",
         choices=["procedural_artifact", "procedural", "model_inpaint"],
-        default="procedural_artifact",
-        help="Corruption backend strategy (default: procedural_artifact)",
+        default="model_inpaint",
+        help="Corruption backend strategy (default: model_inpaint)",
     )
     local_p.add_argument("--video", default=None, help="Optional input .npy video array")
     local_p.add_argument("--num-frames", type=int, default=5, help="Synthetic frame count")
