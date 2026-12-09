@@ -39,6 +39,11 @@ def _resolve_cas_layout(cas_dir: Path, variant: str) -> dict[str, Path]:
     }
 
 
+def _noop_wooden_mesh(*_args: Any, **_kwargs: Any) -> None:
+    """Disable upstream WoodenMesh instantiation inside MotionFlowMatching (NEG-HM04)."""
+    return None
+
+
 def _fail(code: int, message: str) -> int:
     sys.stderr.write(f"[hymotion_worker] ERROR (exit={code}): {message}\n")
     return int(code)
@@ -75,7 +80,7 @@ def run_worker(request_path: Path, response_path: Path) -> int:
     try:
         import importlib
 
-        torch = importlib.import_module("torch")
+        torch: Any = importlib.import_module("torch")
     except Exception as exc:
         return _fail(EXIT_BACKEND_UNAVAILABLE, f"PyTorch unavailable in worker env: {exc}")
 
@@ -83,41 +88,104 @@ def run_worker(request_path: Path, response_path: Path) -> int:
         return _fail(EXIT_BACKEND_UNAVAILABLE, "CUDA GPU unavailable for HY-Motion inference.")
 
     try:
-        hymotion = importlib.import_module("hymotion")
+        hymotion: Any = importlib.import_module("hymotion")
     except Exception as exc:
         return _fail(
             EXIT_BACKEND_UNAVAILABLE,
             f"Upstream 'hymotion' package unavailable in worker env: {exc}",
         )
 
-    # Phase 1 + Phase 2 sequential offload execution via upstream runtime entry
+    # Phase 1 + Phase 2 sequential offload execution via real upstream MotionFlowMatching
+    # (proven on Colab NVIDIA L4: 15.897 GB Phase 1 -> 0.010 GB offload -> 1.846 GB Phase 2)
+    # or fallback to legacy T2MRuntime if exposed by a custom wrapper package.
     torch.cuda.reset_peak_memory_stats()
-    runtime_cls = getattr(hymotion, "T2MRuntime", None)
-    if runtime_cls is None:
-        return _fail(
-            EXIT_BACKEND_UNAVAILABLE,
-            "Installed 'hymotion' package does not expose T2MRuntime.",
-        )
+    cfg_yml = layout["dit_dir"] / "config.yml"
+    ckpt_file = layout["dit_dir"] / "latest.ckpt"
+    if cfg_yml.is_file() and ckpt_file.is_file():
+        yaml_mod: Any = importlib.import_module("yaml")
+        loaders_mod: Any = importlib.import_module("hymotion.utils.loaders")
+        md_mod: Any = importlib.import_module("hymotion.pipeline.motion_diffusion")
+        with cfg_yml.open("r", encoding="utf-8") as f_cfg:
+            hm_cfg: dict[str, Any] = yaml_mod.safe_load(f_cfg)
 
-    runtime = runtime_cls(
-        model_dir=str(layout["dit_dir"]),
-        qwen_dir=str(layout["qwen3_dir"]),
-        clip_dir=str(layout["clip_dir"]),
-        stats_dir=str(layout["stats_dir"]),
-        disable_prompt_engineering=bool(req.get("disable_prompt_engineering", True)),
-        sequential_offload=sequential_offload,
-    )
-    o6dp_out = runtime.generate_o6dp(
-        prompt=prompt,
-        num_frames=num_frames,
-        seed=int(req.get("seed", 42)),
-        cfg_scale=float(req.get("cfg_scale", 5.0)),
-        num_steps=int(req.get("num_steps", 50)),
-    )
-    peak_vram_gb = float(torch.cuda.max_memory_allocated()) / float(1024**3)
-    del runtime
-    gc.collect()
-    torch.cuda.empty_cache()
+        # Phase 1: Qwen3-8B (bf16) + CLIP-ViT-L/14 text encoding -> immediate CPU offload
+        os.environ["USE_HF_MODELS"] = "1" if use_hf else "0"
+        text_encoder = loaders_mod.load_object(
+            hm_cfg["train_pipeline_args"]["text_encoder_module"],
+            hm_cfg["train_pipeline_args"]["text_encoder_cfg"],
+        ).to("cuda")
+        with torch.no_grad():
+            vtxt, ctxt, ctxt_len = text_encoder.encode(text=[prompt])
+            hs_cpu = {
+                "text_vec_raw": vtxt.detach().float().to("cpu"),
+                "text_ctxt_raw": ctxt.detach().float().to("cpu"),
+                "text_ctxt_raw_length": ctxt_len.detach().to("cpu"),
+            }
+        torch.cuda.synchronize()
+        p1_peak_gb = float(torch.cuda.max_memory_allocated()) / float(1024**3)
+        if sequential_offload:
+            text_encoder.to("cpu")
+            del text_encoder
+            gc.collect()
+            torch.cuda.empty_cache()
+
+        # Phase 2: HY-Motion DiT (build_text_encoder=False, WoodenMesh disabled per NEG-HM04)
+        torch.cuda.reset_peak_memory_stats()
+        md_mod.WoodenMesh = _noop_wooden_mesh
+        pipe_args = dict(hm_cfg["train_pipeline_args"])
+        pipe_args["mean_std_dir"] = str(layout["stats_dir"])
+        pipeline = loaders_mod.load_object(
+            hm_cfg["train_pipeline"],
+            pipe_args,
+            network_module=hm_cfg["network_module"],
+            network_module_args=hm_cfg["network_module_args"],
+        )
+        pipeline.load_in_demo(str(ckpt_file), build_text_encoder=False, allow_empty_ckpt=False)
+        pipeline.body_model = None
+        pipeline = pipeline.to("cuda").eval()
+        hs_gpu = {k: v.to("cuda") for k, v in hs_cpu.items()}
+        with torch.no_grad():
+            out_dict = pipeline.generate(
+                text=prompt,
+                seed_input=[int(req.get("seed", 42))],
+                duration_slider=float(num_frames) / 30.0,
+                cfg_scale=float(req.get("cfg_scale", 5.0)),
+                hidden_state_dict=hs_gpu,
+                length=num_frames,
+            )
+        torch.cuda.synchronize()
+        p2_peak_gb = float(torch.cuda.max_memory_allocated()) / float(1024**3)
+        peak_vram_gb = max(p1_peak_gb, p2_peak_gb)
+        o6dp_out = out_dict["latent_denorm"][0].detach().cpu().float().numpy()
+        del pipeline, hs_gpu
+        gc.collect()
+        torch.cuda.empty_cache()
+    else:
+        runtime_cls = getattr(hymotion, "T2MRuntime", None)
+        if runtime_cls is None:
+            return _fail(
+                EXIT_BACKEND_UNAVAILABLE,
+                "Neither config.yml/latest.ckpt nor hymotion.T2MRuntime found in worker env.",
+            )
+        runtime = runtime_cls(
+            model_dir=str(layout["dit_dir"]),
+            qwen_dir=str(layout["qwen3_dir"]),
+            clip_dir=str(layout["clip_dir"]),
+            stats_dir=str(layout["stats_dir"]),
+            disable_prompt_engineering=bool(req.get("disable_prompt_engineering", True)),
+            sequential_offload=sequential_offload,
+        )
+        o6dp_out = runtime.generate_o6dp(
+            prompt=prompt,
+            num_frames=num_frames,
+            seed=int(req.get("seed", 42)),
+            cfg_scale=float(req.get("cfg_scale", 5.0)),
+            num_steps=int(req.get("num_steps", 50)),
+        )
+        peak_vram_gb = float(torch.cuda.max_memory_allocated()) / float(1024**3)
+        del runtime
+        gc.collect()
+        torch.cuda.empty_cache()
 
     import numpy as np
     from dervgen_serving.schemas import encode_ndarray

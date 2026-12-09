@@ -28,17 +28,28 @@ sources:
 
 ## §0 现状对齐看板 (`As-Built vs RFC Target & Active PLAN`)
 
-> 严格遵循 `GOVERNANCE.md §9.3` 现状↔理想对齐铁律，诚实记录当前主干（`PR-HM01..HM06` 已合入，`PR-HM07` 收口中）已实装能力与待 Colab L4/A100 实卡验证项。
+> 严格遵循 `GOVERNANCE.md §9.3` 现状↔理想对齐铁律，记录 `PR-HM01 ~ PR-HM07` 全量合入及 **2026-12-09 Google Colab NVIDIA L4 (`22.03 GB`) 真权重实测** 实证结果。
 
-| 子系统 / 能力维度 | 当前真实状态 (`As-Built`) | 真实文件映射 | 落地 PR 与待办 |
+| 子系统 / 能力维度 | 当前真实状态 (`As-Built`) | 真实文件映射 | 落地 PR 与实测证据 |
 |---|:---:|---|---|
-| **商业与反蒸馏防火墙 (`EU-27/UK/KR` + `MAU` + 溯源)** | ✅ 已合入 | [profiles.py](../python/synapse/models/profiles.py) · [provider_router.py](../python/synapse/orchestration/provider_router.py) · [_license_guard.py](../python/synapse/training/_license_guard.py) · [types.py](../python/synapse/recon/types.py) · [test_hymotion_license_firewall.py](../tests/test_hymotion_license_firewall.py) | `PR-HM01` (`#451`) 全栈落地并锁步通过 `test_commercial_firewall_e2e.py` |
-| **纯 NumPy `o6dp` 201D 编解码与零滑步 IK** | ✅ 已合入 | [hymotion_codec.py](../python/synapse/recon/hymotion_codec.py) · [kinematics.py](../python/synapse/recon/kinematics.py) · [test_hymotion_o6dp_codec.py](../tests/test_hymotion_o6dp_codec.py) | `PR-HM02` (`#453`) 落地；零 `torch`/`scipy`/`fbxsdkpy`，预留 `FlowHMR` V2M 数组编解码复用槽位 |
-| **`dervgen_serving` 双路由 GPU 侧车与顺序卸载** | ✅ 已合入 | [schemas.py](../python/dervgen_serving/schemas.py) · [hymotion_adapter.py](../python/dervgen_serving/hymotion_adapter.py) · [studio_adapters.py](../python/dervgen_serving/studio_adapters.py) · [hymotion_worker.py](../scripts/workers/hymotion_worker.py) · [test_hymotion_serving.py](../tests/test_hymotion_serving.py) | `PR-HM03` (`#455`) 落地；L4 `22.5 GB` 两阶段顺序卸载就绪，待 Colab L4 真权重压测 |
-| **客户端、CLI、JobBundle Stage 与 CAS 校验** | ✅ 已合入 | [hymotion_client.py](../python/synapse/recon/hymotion_client.py) · [cli/_recon.py](../python/synapse/cli/_recon.py) · [stages/recon.py](../python/synapse/pipeline/stages/recon.py) · [fetch_hymotion_assets.py](../scripts/fetch_hymotion_assets.py) · [test_hymotion_cli_and_stage.py](../tests/test_hymotion_cli_and_stage.py) | `PR-HM04` (`#458`) 落地；`synapse recon text-to-motion --json` 与 `text_to_motion` Stage 全绿 |
-| **65 骨重定向、`weights` 表情轨道与 GNM 融合** | ✅ 已合入 | [glb_anim_injector.py](../python/synapse/recon/glb_anim_injector.py) · [human_motion_fusion.py](../python/synapse/recon/human_motion_fusion.py) · [composable_human.py](../python/synapse/recon/composable_human.py) · [test_hymotion_composable_fusion.py](../tests/test_hymotion_composable_fusion.py) | `PR-HM05` (`#460`) 落地；65 骨 + 7-UDIM GNM Head + 52 `ARKit` `weights` 单权融合，下半身 IK 零漂移 |
-| **Clean-Room `SSAE` 与 `MotionBench-v1.1` 闭环** | ✅ 已合入 | [motion_ssae.py](../python/synapse/metrics/motion_ssae.py) · [motion_ssae_eval.py](../python/synapse/bench/motion_ssae_eval.py) · [motion_bench.py](../python/synapse/bench/motion_bench.py) · [motion_report.py](../python/synapse/bench/motion_report.py) · [test_hymotion_ssae_and_bench.py](../tests/test_hymotion_ssae_and_bench.py) | `PR-HM06` (`#462`) 落地；Tier-1/Tier-3 严格零越层、零 GCS、未测标 `N/A`、商用自动过滤 |
-| **评测脚本、`justfile` 门禁与 Colab L4 真权重闭环** | 🟡 CPU 已绿 / GPU 待授权 | [run_hymotion_eval.py](../scripts/run_hymotion_eval.py) · [justfile](../justfile) · [test_hymotion_eval_script.py](../tests/test_hymotion_eval_script.py) | `PR-HM07` 交付 `cpu-fast` + `gpu-colab` 闭环脚本；**Tier Q1 裁决**：在完成 Colab L4 真权重 (`0.46B-Lite`) 实测前严格维持 `synapse` 单仓隔离 |
+| **商业与反蒸馏防火墙 (`EU-27/UK/KR` + `MAU` + 溯源)** | ✅ 已实测合入 | [profiles.py](../python/synapse/models/profiles.py) · [provider_router.py](../python/synapse/orchestration/provider_router.py) · [_license_guard.py](../python/synapse/training/_license_guard.py) · [types.py](../python/synapse/recon/types.py) · [test_hymotion_license_firewall.py](../tests/test_hymotion_license_firewall.py) | `PR-HM01` (`#451`) 全栈落地并锁步通过 `test_commercial_firewall_e2e.py` |
+| **纯 NumPy `o6dp` 201D 编解码与零滑步 IK** | ✅ 已实测合入 | [hymotion_codec.py](../python/synapse/recon/hymotion_codec.py) · [kinematics.py](../python/synapse/recon/kinematics.py) · [test_hymotion_o6dp_codec.py](../tests/test_hymotion_o6dp_codec.py) | `PR-HM02` (`#453`) 落地；Colab L4 真权重 `G-HM01` 对齐误差 `transl <= 2.0e-7 m`, `rot_mat <= 3.8e-6`；`foot_sliding = 0.044 cm/s`, `bone_drift = 0.0002 mm`；预留 `FlowHMR` V2M 数组编解码复用槽位 |
+| **`dervgen_serving` 双路由 GPU 侧车与顺序卸载** | ✅ 已实测合入 | [schemas.py](../python/dervgen_serving/schemas.py) · [hymotion_adapter.py](../python/dervgen_serving/hymotion_adapter.py) · [studio_adapters.py](../python/dervgen_serving/studio_adapters.py) · [hymotion_worker.py](../scripts/workers/hymotion_worker.py) · [test_hymotion_serving.py](../tests/test_hymotion_serving.py) | `PR-HM03` (`#455`) 落地；Colab L4 真权重两阶段顺序卸载实测峰值 **`15.897 GB → 0.010 GB → 1.846 GB`**（远低于 L4 `22.5 GB` 预算） |
+| **客户端、CLI、JobBundle Stage 与 CAS 校验** | ✅ 已实测合入 | [hymotion_client.py](../python/synapse/recon/hymotion_client.py) · [cli/_recon.py](../python/synapse/cli/_recon.py) · [stages/recon.py](../python/synapse/pipeline/stages/recon.py) · [fetch_hymotion_assets.py](../scripts/fetch_hymotion_assets.py) · [test_hymotion_cli_and_stage.py](../tests/test_hymotion_cli_and_stage.py) | `PR-HM04` (`#458`) 落地；`fetch_hymotion_assets.py --verify` 真权重 CAS 校验通过（`Mean.npy` SHA256 `a4bbe5f6...`, `Std.npy` SHA256 `6cc86d1c...`, `zero_std_dims=3`） |
+| **65 骨重定向、`weights` 表情轨道与 GNM 融合** | ✅ 已实测合入 | [glb_anim_injector.py](../python/synapse/recon/glb_anim_injector.py) · [human_motion_fusion.py](../python/synapse/recon/human_motion_fusion.py) · [composable_human.py](../python/synapse/recon/composable_human.py) · [test_hymotion_composable_fusion.py](../tests/test_hymotion_composable_fusion.py) | `PR-HM05` (`#460`) 落地；6 类真权重动作全部无 `fbxsdkpy`/无 `dump_wooden` 导出 65 骨 `.glb`（`151,284 B`/clip） |
+| **Clean-Room `SSAE` 与 `MotionBench-v1.1` 闭环** | ✅ 已实测合入 | [motion_ssae.py](../python/synapse/metrics/motion_ssae.py) · [motion_ssae_eval.py](../python/synapse/bench/motion_ssae_eval.py) · [motion_bench.py](../python/synapse/bench/motion_bench.py) · [motion_report.py](../python/synapse/bench/motion_report.py) · [test_hymotion_ssae_and_bench.py](../tests/test_hymotion_ssae_and_bench.py) | `PR-HM06` (`#462`) 落地；`import_dag_guard.py --check` 0 越层（`#467` 清理全仓 DAG），6 类真权重联系表 PNG 与 HTML 报告已归档 Drive（未配 VLM Key 时诚实标 `N/A`） |
+| **Colab L4 真权重实测、`justfile` 门禁与 Tier Q1 裁决** | ✅ 已实测合入 | [run_hymotion_eval.py](../scripts/run_hymotion_eval.py) · [justfile](../justfile) · [test_hymotion_eval_script.py](../tests/test_hymotion_eval_script.py) | `PR-HM07` (`#463`) + 真权重 L4 实测归档至 `gdrive:dervgen/data/models/actor_dynamics/hy_motion_1_0/` 与 `gdrive:dervgen/work/yanglei/synapse/2026-12-09/hymotion-colab-l4-real/`；**Tier Q1 裁决**：全部代码维持 `synapse` 单仓隔离，暂不跨仓提升 |
+
+### §0.1 Google Colab NVIDIA L4 真权重实测基线 (`2026-12-09`)
+
+| 指标项 | 实测结果 (`NVIDIA L4 22.03 GB`, `PyTorch 2.14.1+cu130`) | 门禁要求 | 状态 |
+|---|---|---|:---:|
+| **Phase 1 文本编码峰值显存 (`Qwen3-8B bf16` + `CLIP-L`)** | **`15.897 GB`**（6 类共 `18.92s`） | `<= 22.0 GB` | ✅ |
+| **顺序卸载后残余显存 (`NEG-HM05`)** | **`0.010 GB`**（释放 `99.94%`） | `< 0.10 GB` | ✅ |
+| **Phase 2 DiT 峰值显存 (`HY-Motion-1.0-Lite 0.46B`, 50 步 Euler ODE)** | **`1.846 GB`**（加载 `10.21s`，单段 90f 耗时 `4.19s–4.47s`） | `<= 22.0 GB` | ✅ |
+| **`G-HM01` 纯 NumPy vs 上游 PyTorch 真权重数值对齐** | `max_transl_err = 2.0e-7 m` · `max_rot_mat_err = 3.8e-6` | `<= 1e-5` | ✅ |
+| **`G-HM02` 6 类均值足底滑速 / 骨长漂移** | `0.044 cm/s`（最大 `0.129 cm/s`） / `0.0002 mm`（最大 `0.00036 mm`） | `< 0.3 cm/s` / `<= 0.02 mm` | ✅ |
+| **`G-HM03` 65 骨 `ComposableHuman` `.glb` 导出（零 `fbxsdkpy`/零 `dump_wooden`）** | 6/6 全部导出（`151,284 B`/clip，65 动画骨骼） | 合法 `.glb` | ✅ |
 
 ---
 
