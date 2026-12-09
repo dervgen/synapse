@@ -789,9 +789,14 @@ class MocapLibraryClient:
         subset_manifest_path: str | Path,
         *,
         eval_tier: str | None = None,
+        commercial_only: bool = False,
     ) -> list[MocapLibraryEntry]:
         """Read a committed eval subset manifest JSON and return ``MocapLibraryEntry`` items."""
-        return load_eval_subset_entries(subset_manifest_path, eval_tier=eval_tier)
+        return load_eval_subset_entries(
+            subset_manifest_path,
+            eval_tier=eval_tier,
+            commercial_only=commercial_only,
+        )
 
     def stats(self) -> dict[str, Any]:
         """Return summary counts and total hours across the remote Google Drive library."""

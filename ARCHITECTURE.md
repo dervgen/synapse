@@ -172,6 +172,7 @@ synapse/
 │   │   ├── kinematics.py                # TwoBoneIK & 足底零位移防滑 IK (<0.2cm)
 │   │   ├── tracking.py                  # 4D 稠密点追踪与 6-DoF 相机位姿轨迹求解
 │   │   ├── motion_extract.py / interaction_solver.py / combat_tracking.py / viseme_performance.py  # 世界系动作/交互/武器追踪/15-Viseme 口型
+│   │   ├── mocap_library.py             # 73,568 条 Google Drive 光学动捕分片库客户端、SPDX 商用过滤与分层抽样
 │   │   ├── composable_human.py / judge_solver_hybrid.py / donor_probe_router.py / trellis2.py
 │   │   ├── pipeline.py                  # ReconPipeline 端到端逆向反演串联器
 │   │   └── loop/                        # 可微逆向与主动协同闭环 (Mitsuba 3 + AnalyticUV)
@@ -215,7 +216,7 @@ synapse/
 │   │   ├── compare.py                   # 4 轨道行业横向对比排行聚合 (`4track.v2` Real/Mock 双区隔离)
 │   │   ├── recon_bench.py / recon_runner.py / recon_report.py / domain_recon_bench.py  # 3D 重建与多品类评测基准
 │   │   ├── face_tex_bench.py / face_tex_ablation.py / face_tex_report.py  # 写实人脸 PBR 贴图双轨评测基准
-│   │   ├── motion_bench.py / motion_report.py  # MotionBench 世界系动作评测与报告
+│   │   ├── motion_bench.py / motion_report.py  # MotionBench 世界系动作评测与报告（含 eval_subset_v1 分层动捕切片）
 │   │   ├── report.py                    # 零外部依赖自包含离线 HTML 报告生成器
 │   │   └── traceboard_export.py         # Benchmark 报告向 Traceboard .tbevt 双轨导出器
 │   ├── rsi/                             # [Tier 3] 物理驱动递归自我提升 (RSI) 无状态阶段算子

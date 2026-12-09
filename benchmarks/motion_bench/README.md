@@ -4,7 +4,7 @@ title: "MotionBench-v1.1: Video-to-3D Motion Matrix Benchmark & Nightly Suite"
 description: "MotionBench-v1.1 22-clip Tier A-G benchmark catalog, SO(3)/SE(3) trajectory metrics, and open-source dataset staging guide."
 tags: [synapse, benchmark, motion_bench, recon]
 status: active
-last_revised: "2026-12-08"
+last_revised: "2026-12-09"
 stale_after: 2028-12-07T00:00:00Z
 ---
 # MotionBench-v1.1: Video-to-3D Motion Matrix Benchmark & Nightly Suite
@@ -92,9 +92,14 @@ PYTHONPATH=python python3 scripts/build_mocap_eval_subset.py --total 40 --nightl
 ```python
 from synapse.recon.mocap_library import MocapLibraryClient
 
-client = MocapLibraryClient()  # 优先拉取 6.33 MB library_index.json.gz
-eval_clips = client.resolve_eval_subset("benchmarks/motion_bench/eval_subset_v1.json", eval_tier="eval-40")
-multi = client.load_multi_person_clip(eval_clips[0].clip_id, max_frames=90, peak_window=True)
+client = MocapLibraryClient()  # 传入 entry= 按需直拉分片，无需下载 6.33 MB library_index.json.gz
+eval_clips = client.resolve_eval_subset(
+    "benchmarks/motion_bench/eval_subset_v1.json",
+    eval_tier="eval-40",
+    commercial_only=False,  # 设为 True 可仅保留 7 条 CC-BY-4.0 商用序列
+)
+two_p = next(e for e in eval_clips if e.person_count >= 2)
+multi = client.load_multi_person_clip(two_p.clip_id, max_frames=90, peak_window=True, entry=two_p)
 ```
 
 ### 基于子集的端到端执行与商用合规过滤
@@ -103,9 +108,10 @@ multi = client.load_multi_person_clip(eval_clips[0].clip_id, max_frames=90, peak
 
 ```bash
 # 按需拉取 nightly-8 分片（跳过 6.33 MB 全局索引下载）并执行 CPU 闭环评估
-just motion-bench-subset --eval-tier nightly-8 --mode cpu-replay
+just motion-bench-subset
 
-# 全量 40 条横向对比（或追加 --commercial-only 仅过滤 CC-BY-4.0 / CC0 / Apache-2.0 / MIT / BSD）
+# 评测全部 40 条（或追加 --commercial-only 仅过滤 7 条 CC-BY-4.0 商用序列）
+just motion-bench-subset --eval-tier eval-40
 PYTHONPATH=python python scripts/run_motion_bench.py \
   --eval-subset benchmarks/motion_bench/eval_subset_v1.json \
   --eval-tier eval-40 \
@@ -131,8 +137,8 @@ No cron/systemd timers are installed automatically; wire these commands into you
 | Tier | Suggested Cadence | Command | Exit Codes |
 |---|---|---|---|
 | **PR Fast Gate (`<30s` CPU)** | Every PR | `just motion-bench-fast` | `0` pass / `40` gate fail |
-| **Daily CPU Replay (22 clips)** | Daily `02:00 CST` (`ubuntu24`) | `just motion-bench-replay --output-dir out/daily_cpu` | `0` / `20` / `40` |
-| **Subset Nightly (`nightly-8` GDrive)** | Daily `02:30 CST` | `just motion-bench-subset --eval-tier nightly-8 --mode cpu-replay` | `0` / `20` / `40` |
+| **Daily CPU Replay (21 replay clips)** | Daily `02:00 CST` (`ubuntu24`) | `just motion-bench-replay --output-dir out/daily_cpu` | `0` / `20` / `40` |
+| **Subset Nightly (`nightly-8` GDrive)** | Daily `02:30 CST` | `just motion-bench-subset` | `0` / `20` / `40` |
 | **Daily GPU Smoke (4 core clips)** | Daily `03:00 CST` (Colab T4) | `python3 scripts/run_motion_bench_nightly_gpu.py --suite nightly-4 --renderer fulgur --json` | `0` / `20` / `30` / `40` |
 | **Sunday Full GPU Matrix (All 22 clips)** | Sunday `04:00 CST` (Colab GPU) | `python3 scripts/run_motion_bench_nightly_gpu.py --suite weekly-all --renderer fulgur --backends gvhmr,prompthmr --json` | `0` / `20` / `30` / `40` |
 

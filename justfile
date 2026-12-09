@@ -21,7 +21,7 @@ build-native:
 motion-bench-fast *args:
     PYTHONPATH=python python3 scripts/run_motion_bench.py --mode fast --renderer fulgur --json {{args}}
 
-# MotionBench-v1.1 full 22-clip CPU replay gate
+# MotionBench-v1.1 full manifest CPU replay gate (21 replay clips)
 motion-bench-replay *args:
     PYTHONPATH=python python3 scripts/run_motion_bench.py --mode cpu-replay --renderer fulgur --json {{args}}
 

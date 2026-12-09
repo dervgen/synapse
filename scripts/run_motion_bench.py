@@ -750,7 +750,10 @@ def main(argv: list[str] | None = None) -> int:
         "--mode",
         choices=("fast", "cpu-replay", "gpu-nightly", "gpu-weekly-all"),
         default="fast",
-        help="Execution tier (fast=<30s PR gate, cpu-replay=16 clips CPU, gpu-nightly=4 clips GPU, gpu-weekly-all=all 16 clips GPU).",
+        help=(
+            "Execution tier (fast=<30s PR gate, cpu-replay=full replay subset/21 base clips, "
+            "gpu-nightly=4-8 clips GPU, gpu-weekly-all=full manifest GPU)."
+        ),
     )
     parser.add_argument(
         "--backends",
