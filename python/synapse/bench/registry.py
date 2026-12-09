@@ -25,6 +25,12 @@ from typing import Any
 
 import numpy as np
 
+from synapse.bench._external_audit import (
+    audit_external_assets as _audit_external_assets,
+)
+from synapse.bench._external_audit import (
+    build_local_search_roots as _build_local_search_roots_impl,
+)
 from synapse.bench.scenario import (
     Asset,
     AssetSource,
@@ -606,36 +612,25 @@ class AssetRegistry:
 
     def _build_local_search_roots(self, local_root: Path | str | None) -> list[Path]:
         """Build deterministic priority-ordered local external dataset roots."""
-        raw_roots: list[Path] = []
-        if local_root is not None:
-            local_root_path = Path(local_root)
-            if not local_root_path.is_dir():
-                raise AssetNotFoundError(
-                    f"Explicit local_root directory not found: {local_root_path}",
-                    agent_fix_hint="Pass an existing directory to local_root.",
-                )
-            raw_roots.append(local_root_path)
+        return _build_local_search_roots_impl(
+            local_root,
+            cache_dir=self._effective_cache_dir(),
+            repo_root=Path(__file__).resolve().parents[3],
+        )
 
-        env_dir = os.environ.get("SYNAPSE_EXTERNAL_DATASETS_DIR")
-        if env_dir:
-            raw_roots.append(Path(env_dir))
-
-        open_data_dir = os.environ.get("DERVGEN_OPEN_DATA")
-        if open_data_dir:
-            raw_roots.append(Path(open_data_dir))
-
-        repo_root = Path(__file__).resolve().parents[3]
-        raw_roots.append(repo_root / "data" / "external")
-        raw_roots.append(repo_root / "data" / "benchmarks" / "external")
-
-        deduped: list[Path] = []
-        seen: set[str] = set()
-        for root in raw_roots:
-            key = str(root)
-            if key not in seen:
-                seen.add(key)
-                deduped.append(root)
-        return deduped
+    def audit_external_assets(
+        self,
+        *,
+        local_root: Path | str | None = None,
+        require_pinned_sha256: bool = False,
+    ) -> dict[str, Any]:
+        """Audit all 10 canonical external benchmark assets without procedural fallback."""
+        return _audit_external_assets(
+            self,
+            BUILTIN_EXTERNAL_ASSET_SPECS,
+            local_root=local_root,
+            require_pinned_sha256=require_pinned_sha256,
+        )
 
     def _find_local_external(
         self,

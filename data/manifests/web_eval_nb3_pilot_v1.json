@@ -1,0 +1,135 @@
+{
+  "schema_version": "web_eval_manifest.v1",
+  "staging_dir": "data/benchmarks_staging/batch_nb3_pilot_v1",
+  "sample_count": 4,
+  "training_allowed": false,
+  "eval_allowed": true,
+  "samples": [
+    {
+      "schema_version": "web_synth_sample.v1",
+      "sample_id": "nb3_pilot_01_face_fitz2",
+      "target_benchmark": "face_tex_eval",
+      "category": "face_cross_light",
+      "source_provenance": "ai_generated_web",
+      "generator_model": "nano_banana_3_web",
+      "generator_ui": "google_ai_studio_web",
+      "is_synthetic_web": true,
+      "eval_allowed": true,
+      "training_allowed": false,
+      "commercial_eval_allowed": true,
+      "resolution_tier": "2k",
+      "has_alpha": false,
+      "holdout_protocol": "cross_light_pair_and_holdout_cv_15deg",
+      "paired_files": {
+        "front_key": "nb3_pilot_01_face_fitz2_2k.png"
+      },
+      "files": {
+        "front_key": {
+          "relpath": "nb3_pilot_01_face_fitz2/nb3_pilot_01_face_fitz2_2k.png",
+          "width": 1536,
+          "height": 1536,
+          "color_type": 2,
+          "sha256": "14322417890d27fd137f0db108ca6161e7adba0e842f457b22c2f0412b4427d8",
+          "simhash64": "0x1e65619396cc9c73",
+          "hash_space": "image_perceptual_2d",
+          "transparent_ratio": 0.0
+        }
+      }
+    },
+    {
+      "schema_version": "web_synth_sample.v1",
+      "sample_id": "nb3_pilot_02_face_fitz5",
+      "target_benchmark": "face_tex_eval",
+      "category": "face_cross_light",
+      "source_provenance": "ai_generated_web",
+      "generator_model": "nano_banana_3_web",
+      "generator_ui": "google_ai_studio_web",
+      "is_synthetic_web": true,
+      "eval_allowed": true,
+      "training_allowed": false,
+      "commercial_eval_allowed": true,
+      "resolution_tier": "2k",
+      "has_alpha": false,
+      "holdout_protocol": "cross_light_pair_and_holdout_cv_15deg",
+      "paired_files": {
+        "front_key": "nb3_pilot_02_face_fitz5_2k.png"
+      },
+      "files": {
+        "front_key": {
+          "relpath": "nb3_pilot_02_face_fitz5/nb3_pilot_02_face_fitz5_2k.png",
+          "width": 1536,
+          "height": 1536,
+          "color_type": 2,
+          "sha256": "b2ada062eac7be142e7d16e89c0edc1bcc70ddf2f5330452bac1eb6441a613e9",
+          "simhash64": "0x1e636996a798986b",
+          "hash_space": "image_perceptual_2d",
+          "transparent_ratio": 0.0
+        }
+      }
+    },
+    {
+      "schema_version": "web_synth_sample.v1",
+      "sample_id": "nb3_pilot_03_garment_silk",
+      "target_benchmark": "couture_eval",
+      "category": "couture_drape",
+      "source_provenance": "ai_generated_web",
+      "generator_model": "nano_banana_3_web",
+      "generator_ui": "google_ai_studio_web",
+      "is_synthetic_web": true,
+      "eval_allowed": true,
+      "training_allowed": false,
+      "commercial_eval_allowed": true,
+      "resolution_tier": "2k",
+      "has_alpha": false,
+      "holdout_protocol": "cross_light_pair_and_holdout_cv_15deg",
+      "paired_files": {
+        "front_key": "nb3_pilot_03_garment_silk_2k.png"
+      },
+      "files": {
+        "front_key": {
+          "relpath": "nb3_pilot_03_garment_silk/nb3_pilot_03_garment_silk_2k.png",
+          "width": 1536,
+          "height": 1536,
+          "color_type": 2,
+          "sha256": "d0ddce7b57a1913e029f08b7d6856b7fda1e112091731c587a2e0038e87fbaaf",
+          "simhash64": "0x674d9ab239836669",
+          "hash_space": "image_perceptual_2d",
+          "transparent_ratio": 0.0
+        }
+      }
+    },
+    {
+      "schema_version": "web_synth_sample.v1",
+      "sample_id": "nb3_pilot_04_shoe_leather",
+      "target_benchmark": "recon_eval",
+      "category": "footwear_studio",
+      "source_provenance": "ai_generated_web",
+      "generator_model": "nano_banana_3_web",
+      "generator_ui": "google_ai_studio_web",
+      "is_synthetic_web": true,
+      "eval_allowed": true,
+      "training_allowed": false,
+      "commercial_eval_allowed": true,
+      "resolution_tier": "2k",
+      "has_alpha": false,
+      "holdout_protocol": "cross_light_pair_and_holdout_cv_15deg",
+      "paired_files": {
+        "front_key": "nb3_pilot_04_shoe_leather_2k.png"
+      },
+      "files": {
+        "front_key": {
+          "relpath": "nb3_pilot_04_shoe_leather/nb3_pilot_04_shoe_leather_2k.png",
+          "width": 1536,
+          "height": 1536,
+          "color_type": 2,
+          "sha256": "9b581868751c8433c38690983785655cd860448ea873fd600387cbb2801eed6e",
+          "simhash64": "0x9e966969a6659a86",
+          "hash_space": "image_perceptual_2d",
+          "transparent_ratio": 0.0
+        }
+      }
+    }
+  ],
+  "provenance_tier": "Tier-S",
+  "staging_batch": "batch_nb3_pilot_v1"
+}
