@@ -140,6 +140,7 @@ synapse/
 │   │   ├── vg_bridge.py                 # 兼容接口注册表（外部 vg-core 已退役，统一委派 SynapseReconBackend）
 │   │   ├── foundary_client.py           # 调用 foundary (TRELLIS/Hunyuan3D/SAM2/GVHMR/Visual-Jev) 客户端
 │   │   └── hitl.py                      # RFC 0020 CommandIRRecord 与 15 分钟 (900s) 熔断状态机
+│   ├── io/                              # [Tier 1] 公共 I/O 基础层 (GLB/OBJ/SHA256/Video 加载 SSOT)
 │   ├── style/                           # [Tier 1] 风格提取、C1 二次双射软肩 ACEScg 与 RFC 0043 映射
 │   │   ├── aces_color.py                # sRGB <-> ACEScg 变换、C1 二次双射软肩 T(y)/T⁻¹(x)、CIEDE2000
 │   │   ├── descriptor.py                # StyleDescriptor 强类型数据模型
@@ -163,17 +164,19 @@ synapse/
 │   │   ├── detector.py                  # 闪烁、轮廓漂移、浮空穿地自动异常区域检测
 │   │   ├── mask.py                      # M_3D ∪ M_SAM2 联合掩膜 + 光流自适应膨胀算子
 │   │   └── blend.py                     # 16px 环带 CIE LAB 直方图匹配、时域泊松融合、Cryptomatte 引导光学合成
+│   ├── mocap/                           # [Tier 2] [PR-M95-02] 动捕提取、足底零滑步 IK、重定向、BVH/HY-Motion 与 GLB 动画注入
+│   │   ├── motion_extract.py / multi_person.py / combat_tracking.py / aquatic_mocap_distill.py
+│   │   ├── kinematics.py / retargeting.py / bvh_loader.py / glb_anim_injector.py / human_motion_fusion.py
+│   │   ├── mocap_library.py / open_motion_datasets.py / hymotion_codec.py / hymotion_client.py
+│   │   └── types.py / rig_spec.py / flow_ingest.py / tactile_solver.py
 │   ├── recon/                           # [Tier 2] [RFC 0060/0062/0072/0074/0116] Video-to-3D、多品类重建与闭环
 │   │   ├── geometry/                    # 2-流形/水密闭合/简并面/自相交 Python Oracle (双轨真值基准)
-│   │   ├── domains/                     # 公共骨架 + 品类特化 DomainPack (hair_groom/apparel/footwear/jewelry/generic_rigid)
+│   │   ├── domains/                     # 公共骨架 + 品类特化 DomainPack (hair_groom/apparel/footwear/jewelry/face_pbr/generic_rigid)
 │   │   ├── face_tex/                    # [SYN-RFC-0072] FaceTexRecon-v1 写实人脸 OpenPBR 贴图重建管线
 │   │   ├── multiview.py                 # MultiViewInitializer (轮廓刻蚀/TSDF 初始化)
 │   │   ├── delight.py                   # Retinex & 球谐本征去光照
-│   │   ├── kinematics.py                # TwoBoneIK & 足底零位移防滑 IK (<0.2cm)
 │   │   ├── tracking.py                  # 4D 稠密点追踪与 6-DoF 相机位姿轨迹求解
-│   │   ├── motion_extract.py / interaction_solver.py / combat_tracking.py / viseme_performance.py  # 世界系动作/交互/武器追踪/15-Viseme 口型
-│   │   ├── mocap_library.py             # 73,568 条 Google Drive 光学动捕分片库客户端、SPDX 商用过滤与分层抽样
-│   │   ├── composable_human.py / judge_solver_hybrid.py / donor_probe_router.py / trellis2.py
+│   │   ├── interaction_solver.py / viseme_performance.py / composable_human.py / trellis2.py
 │   │   ├── pipeline.py                  # ReconPipeline 端到端逆向反演串联器
 │   │   └── loop/                        # 可微逆向与主动协同闭环 (Mitsuba 3 + AnalyticUV)
 │   ├── couture/                         # [Tier 2] [SYN-RFC-0073 / RFC 0120] 部件感知高定服饰/鞋履/珠宝英雄资产合成 (`synth.py`) 与 Couture-Bench `G-CHS-01..06` (`bench.py`)

@@ -7,11 +7,7 @@ zero-slip foot kinematics IK, and intrinsic material de-lighting.
 
 from __future__ import annotations
 
-from synapse.recon.backend import (
-    SynapseReconBackend,
-    get_recon_backend,
-)
-from synapse.recon.combat_tracking import (
+from synapse.mocap.combat_tracking import (
     SUPPORTED_WEAPON_KINDS,
     CombatWeaponTrackingResult,
     DeblurResult,
@@ -20,6 +16,117 @@ from synapse.recon.combat_tracking import (
     build_directional_motion_kernel,
     deblur_combat_frames,
     estimate_multi_weapon_6dof,
+)
+from synapse.mocap.flow_ingest import (
+    ContentPolicyState,
+    FlowIngestResult,
+    assign_dual_tone_actor_reid,
+    classify_content_policy,
+    detect_shot_cuts,
+    ingest_performance_video,
+)
+from synapse.mocap.glb_anim_injector import (
+    GlbSkinnedMeshData,
+    extract_glb_skinned_mesh,
+    inject_motion_into_glb,
+)
+from synapse.mocap.hymotion_codec import (
+    HyMotionDecodeConfig,
+    HyMotionStats,
+    decode_o6dp_array,
+    decode_o6dp_to_kinematics,
+    encode_kinematics_to_o6dp,
+    encode_o6dp_array,
+    load_hymotion_stats,
+)
+from synapse.mocap.kinematics import (
+    apply_zero_slip_ik_with_rotations,
+    recover_two_bone_local_rotations,
+    solve_two_bone_ik,
+    solve_zero_slip_ik,
+    validate_foot_slide_gate,
+)
+from synapse.mocap.mocap_library import (
+    COMMERCIAL_MOCAP_LICENSES,
+    DEFAULT_EVAL_SUBSET_QUOTAS_V1,
+    DEFAULT_GDRIVE_MOCAP_LIBRARY_URI,
+    DEFAULT_LOCAL_CACHE_DIR,
+    MocapLibraryClient,
+    MocapLibraryEntry,
+    MocapLibraryIndex,
+    export_eval_subset_manifest,
+    is_commercial_license,
+    load_eval_subset_entries,
+    mocap_source_family,
+    save_multi_person_npz,
+    slice_peak_motion_window,
+)
+from synapse.mocap.motion_extract import (
+    MOTION_WORKER_SPECS,
+    SMPL22_JOINT_NAMES,
+    SMPL22_PARENTS,
+    SMPL22_REST_LOCAL_POSITIONS_M,
+    CameraMode,
+    MotionBackendName,
+    MotionExtractionConfig,
+    MotionExtractionResult,
+    MotionWorkerCallable,
+    MotionWorkerRegistry,
+    MotionWorkerSpec,
+    extract_video_motion,
+    forward_kinematics_positions,
+)
+from synapse.mocap.multi_person import (
+    MultiPersonExtractionConfig,
+    MultiPersonMotionResult,
+    MultiPersonPresetName,
+    MultiPersonWorkerCallable,
+    MultiPersonWorkerRegistry,
+    TrackedPersonMotion,
+    align_multi_person_world_space,
+    associate_detections_hungarian,
+    bbox_iou_xyxy,
+    export_multi_person_usda,
+    extract_multi_person_video_motion,
+    linear_sum_assignment_min,
+    resolve_inter_person_collisions,
+    synthesize_multi_person_scene_gt,
+)
+from synapse.mocap.open_motion_datasets import (
+    OPEN_MOTION_DATASET_CATALOG,
+    CameraConvention,
+    OpenMotionDatasetInfo,
+    OpenMotionDatasetSample,
+    OpenMotionFormat,
+    axis_angle_to_rotmat,
+    detect_open_motion_format,
+    load_3dpw_sequence,
+    load_aistpp_sequence,
+    load_amass_npz_sequence,
+    load_emdb_sequence,
+    load_open_motion_gt,
+    rotmat_to_quat_xyzw,
+)
+from synapse.mocap.retargeting import (
+    SMPL22_CANONICAL_ALIASES,
+    RetargetConfig,
+    RetargetResult,
+    SkeletonRigSpec,
+    build_humanoid65_rig_spec,
+    enforce_quaternion_hemisphere_continuity,
+    extract_glb_skeleton_spec,
+    normalize_bone_name,
+    retarget_motion_to_rig,
+    smooth_so3_rotations_zero_phase,
+)
+from synapse.mocap.tactile_solver import (
+    TactilePhase,
+    TactileSequenceResult,
+    solve_tactile_contact_sequence,
+)
+from synapse.recon.backend import (
+    SynapseReconBackend,
+    get_recon_backend,
 )
 from synapse.recon.composable_human import (
     ARKIT52_BLENDSHAPE_NAMES,
@@ -44,14 +151,6 @@ from synapse.recon.delight import (
     delight_multiview_albedo,
     evaluate_spherical_harmonics_basis,
 )
-from synapse.recon.flow_ingest import (
-    ContentPolicyState,
-    FlowIngestResult,
-    assign_dual_tone_actor_reid,
-    classify_content_policy,
-    detect_shot_cuts,
-    ingest_performance_video,
-)
 from synapse.recon.geometry import (
     check_degenerate_faces,
     check_manifold,
@@ -71,11 +170,6 @@ from synapse.recon.geometry import (
     refine_pose_6dof,
     surface_roughness_var,
     validate_recon_mesh_manifold,
-)
-from synapse.recon.glb_anim_injector import (
-    GlbSkinnedMeshData,
-    extract_glb_skinned_mesh,
-    inject_motion_into_glb,
 )
 from synapse.recon.gltf_splat import (
     KHR_GS_EXTENSION,
@@ -100,15 +194,6 @@ from synapse.recon.gs_quantizer import (
     quantize_3dgs,
     render_3dgs_preview,
 )
-from synapse.recon.hymotion_codec import (
-    HyMotionDecodeConfig,
-    HyMotionStats,
-    decode_o6dp_array,
-    decode_o6dp_to_kinematics,
-    encode_kinematics_to_o6dp,
-    encode_o6dp_array,
-    load_hymotion_stats,
-)
 from synapse.recon.interaction_solver import (
     InteractionSolveResult,
     solve_multi_actor_interaction,
@@ -118,98 +203,13 @@ from synapse.recon.io import (
     export_recon_fgpp_sequence,
     load_video_frames,
 )
-from synapse.recon.kinematics import (
-    apply_zero_slip_ik_with_rotations,
-    recover_two_bone_local_rotations,
-    solve_two_bone_ik,
-    solve_zero_slip_ik,
-    validate_foot_slide_gate,
-)
-from synapse.recon.mocap_library import (
-    COMMERCIAL_MOCAP_LICENSES,
-    DEFAULT_EVAL_SUBSET_QUOTAS_V1,
-    DEFAULT_GDRIVE_MOCAP_LIBRARY_URI,
-    DEFAULT_LOCAL_CACHE_DIR,
-    MocapLibraryClient,
-    MocapLibraryEntry,
-    MocapLibraryIndex,
-    export_eval_subset_manifest,
-    is_commercial_license,
-    load_eval_subset_entries,
-    mocap_source_family,
-    save_multi_person_npz,
-    slice_peak_motion_window,
-)
-from synapse.recon.motion_extract import (
-    MOTION_WORKER_SPECS,
-    SMPL22_JOINT_NAMES,
-    SMPL22_PARENTS,
-    SMPL22_REST_LOCAL_POSITIONS_M,
-    CameraMode,
-    MotionBackendName,
-    MotionExtractionConfig,
-    MotionExtractionResult,
-    MotionWorkerCallable,
-    MotionWorkerRegistry,
-    MotionWorkerSpec,
-    extract_video_motion,
-    forward_kinematics_positions,
-)
-from synapse.recon.multi_person import (
-    MultiPersonExtractionConfig,
-    MultiPersonMotionResult,
-    MultiPersonPresetName,
-    MultiPersonWorkerCallable,
-    MultiPersonWorkerRegistry,
-    TrackedPersonMotion,
-    align_multi_person_world_space,
-    associate_detections_hungarian,
-    bbox_iou_xyxy,
-    export_multi_person_usda,
-    extract_multi_person_video_motion,
-    linear_sum_assignment_min,
-    resolve_inter_person_collisions,
-    synthesize_multi_person_scene_gt,
-)
 from synapse.recon.multiview import (
     Hunyuan3DReconstructionAdapter,
     MultiViewInitializer,
     TrellisReconstructionAdapter,
     select_adaptive_keyframes,
 )
-from synapse.recon.open_motion_datasets import (
-    OPEN_MOTION_DATASET_CATALOG,
-    CameraConvention,
-    OpenMotionDatasetInfo,
-    OpenMotionDatasetSample,
-    OpenMotionFormat,
-    axis_angle_to_rotmat,
-    detect_open_motion_format,
-    load_3dpw_sequence,
-    load_aistpp_sequence,
-    load_amass_npz_sequence,
-    load_emdb_sequence,
-    load_open_motion_gt,
-    rotmat_to_quat_xyzw,
-)
 from synapse.recon.pipeline import ReconPipeline
-from synapse.recon.retargeting import (
-    SMPL22_CANONICAL_ALIASES,
-    RetargetConfig,
-    RetargetResult,
-    SkeletonRigSpec,
-    build_humanoid65_rig_spec,
-    enforce_quaternion_hemisphere_continuity,
-    extract_glb_skeleton_spec,
-    normalize_bone_name,
-    retarget_motion_to_rig,
-    smooth_so3_rotations_zero_phase,
-)
-from synapse.recon.tactile_solver import (
-    TactilePhase,
-    TactileSequenceResult,
-    solve_tactile_contact_sequence,
-)
 from synapse.recon.tracking import (
     anchor_metric_scale,
     solve_camera_trajectory,

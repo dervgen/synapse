@@ -577,7 +577,7 @@ def export_hero_glb_motion_to_usda(
     Guarantees 100% geometry, topology, and skeleton parity between real-time
     ``fulgur`` (``.glb``) and offline ``caelum-core`` (``.usda`` DQS path tracing).
     """
-    from synapse.recon.glb_anim_injector import extract_glb_skinned_mesh
+    from synapse.mocap.glb_anim_injector import extract_glb_skinned_mesh
 
     skinned = extract_glb_skinned_mesh(source_glb_path)
     spec = UsdPackageSpec(
