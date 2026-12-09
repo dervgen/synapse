@@ -2053,6 +2053,23 @@ class FaceGnmFitServingAdapter(Base3DModelAdapter):
         )
         fit_state = fitter.fit(keyframes, cfg)
 
+        enable_photometric_refine = bool(params.get("enable_photometric_refine", True))
+        gpu_refined = False
+        inference_backend = "native_gnm_ba"
+        cuda_meta: dict[str, Any] = {}
+        if cuda_available and (enable_photometric_refine or require_gpu_refine):
+            cuda_meta = self._run_cuda_gnm_refine(
+                fit_state=fit_state,
+                keyframes=keyframes,
+                weight_path=weight_path,
+                verify_sha256=verify_official_sha,
+                refine_steps=int(params.get("gpu_refine_steps", 25)),
+                active_id_dims=int(params.get("active_id_dims", 80)),
+            )
+            gpu_refined = bool(cuda_meta.get("applied", False))
+            if gpu_refined:
+                inference_backend = "cuda_gnm_differentiable_refine"
+
         frame_fits_payload: list[dict[str, Any]] = []
         for ff in fit_state.frame_fits:
             frame_fits_payload.append(
@@ -2083,10 +2100,188 @@ class FaceGnmFitServingAdapter(Base3DModelAdapter):
                 "internal_uv_space": "gnm_v3",
                 "mean_reproj_err_px": float(fit_state.mean_reproj_err_px),
                 "weights_sha256": sha256_hex,
-                "gpu_refined": False,
-                "inference_backend": "native_gnm_ba",
+                "gpu_refined": gpu_refined,
+                "inference_backend": inference_backend,
+                **cuda_meta,
             }
         )
+
+    @staticmethod
+    def _run_cuda_gnm_refine(
+        *,
+        fit_state: Any,
+        keyframes: list[Any],
+        weight_path: Path,
+        verify_sha256: bool,
+        refine_steps: int = 25,
+        active_id_dims: int = 80,
+    ) -> dict[str, Any]:
+        """Run Stage-2 differentiable landmark + soft-silhouette Adam refinement on CUDA."""
+        import time
+
+        import torch  # type: ignore[import-not-found]
+        import torch.nn.functional as torch_f  # type: ignore[import-not-found]
+        from synapse.recon.face_tex.gnm_model import (
+            load_gnm_head_model,
+            load_gnm_sparse_68_landmarks,
+        )
+
+        t0 = time.monotonic()
+        device = torch.device("cuda")
+        torch.cuda.reset_peak_memory_stats(device)
+
+        model = load_gnm_head_model(weight_path, verify_sha256=verify_sha256)
+        skin_sub = model.extract_udim_submesh(1001)
+        skin_idx = skin_sub.render_to_gnm_vertex
+        # Sample up to 512 skin vertices deterministically for soft-silhouette boundary loss
+        stride = max(1, int(skin_idx.shape[0]) // 512)
+        contour_gnm_idx = skin_idx[::stride]
+
+        # Precompute 68-landmark and contour linear bases on CUDA (float32)
+        lmk_idx, lmk_w = load_gnm_sparse_68_landmarks()
+        base_verts = model.template_vertex_positions.astype(
+            np.float32
+        ) - model._cranial_offset.astype(np.float32)
+        base_lmk_np = np.einsum("ij,ijk->ik", lmk_w, base_verts[lmk_idx]).astype(np.float32)
+        k_id = min(int(active_id_dims), int(model.identity_dim), 170)
+        id_b_full = model.vertex_identity_basis[:k_id].astype(np.float32)
+        id_b_lmk_np = np.einsum("ij,kijl->kil", lmk_w, id_b_full[:, lmk_idx, :]).astype(np.float32)
+        # Active expression slices: left_eye[:32], right_eye[100:132], lower_face[200:264]
+        exp_active_idx = np.array(
+            list(range(min(32, model.expression_dim)))
+            + list(range(100, min(132, model.expression_dim)))
+            + list(range(200, min(264, model.expression_dim))),
+            dtype=np.int64,
+        )
+        exp_b_full = model.expression_basis[exp_active_idx].astype(np.float32)
+        exp_b_lmk_np = np.einsum("ij,kijl->kil", lmk_w, exp_b_full[:, lmk_idx, :]).astype(
+            np.float32
+        )
+
+        base_lmk_t = torch.from_numpy(base_lmk_np).to(device)
+        id_b_lmk_t = torch.from_numpy(id_b_lmk_np).to(device)  # (K_id, 68, 3)
+        exp_b_lmk_t = torch.from_numpy(exp_b_lmk_np).to(device)  # (K_exp, 68, 3)
+
+        base_cnt_t = torch.from_numpy(base_verts[contour_gnm_idx]).to(device)
+        id_b_cnt_t = torch.from_numpy(id_b_full[:, contour_gnm_idx, :]).to(device)
+
+        n_frames = len(fit_state.frame_fits)
+        id_init = np.zeros((k_id,), dtype=np.float32)
+        src_id = np.asarray(fit_state.identity_coeffs, dtype=np.float32)
+        id_init[: min(k_id, src_id.shape[0])] = src_id[: min(k_id, src_id.shape[0])]
+        id_param = torch.nn.Parameter(torch.from_numpy(id_init).to(device))
+
+        exp_init = np.zeros((n_frames, exp_active_idx.shape[0]), dtype=np.float32)
+        for fi, ff in enumerate(fit_state.frame_fits):
+            src_e = np.asarray(ff.expression_coeffs, dtype=np.float32)
+            valid_e = exp_active_idx < src_e.shape[0]
+            exp_init[fi, valid_e] = src_e[exp_active_idx[valid_e]]
+        exp_param = torch.nn.Parameter(torch.from_numpy(exp_init).to(device))
+
+        target_lmks = torch.from_numpy(
+            np.stack([kf.landmarks_2d.astype(np.float32) for kf in keyframes], axis=0)
+        ).to(device)
+        cam_ks = torch.from_numpy(
+            np.stack([ff.camera_k.astype(np.float32) for ff in fit_state.frame_fits], axis=0)
+        ).to(device)
+        w2cs = torch.from_numpy(
+            np.stack([ff.extrinsics_w2c.astype(np.float32) for ff in fit_state.frame_fits], axis=0)
+        ).to(device)
+
+        # Build soft skin-mask field on CUDA for differentiable silhouette boundary alignment
+        h_m, w_m = keyframes[0].clean_skin_mask.shape[:2]
+        masks_t = torch.from_numpy(
+            np.stack([kf.clean_skin_mask.astype(np.float32) for kf in keyframes], axis=0)
+        ).to(device)[:, None, :, :]
+        soft_masks = torch_f.avg_pool2d(masks_t, kernel_size=5, stride=1, padding=2)
+
+        def _project_cuda(pts_f: Any) -> Any:
+            rot = w2cs[:, :3, :3]  # (F, 3, 3)
+            trans = w2cs[:, :3, 3:4]  # (F, 3, 1)
+            cam = torch.bmm(pts_f, rot.transpose(1, 2)) + trans.transpose(1, 2)
+            z = torch.clamp(cam[..., 2:3], min=0.05)
+            fx = cam_ks[:, 0:1, 0:1]
+            fy = cam_ks[:, 1:2, 1:2]
+            cx = cam_ks[:, 0:1, 2:3]
+            cy = cam_ks[:, 1:2, 2:3]
+            u = fx * (cam[..., 0:1] / z) + cx
+            v = fy * (-cam[..., 1:2] / z) + cy
+            return torch.cat([u, v], dim=-1)
+
+        with torch.no_grad():
+            pts0 = (
+                base_lmk_t[None]
+                + torch.einsum("k,klc->lc", id_param, id_b_lmk_t)[None]
+                + torch.einsum("fk,klc->flc", exp_param, exp_b_lmk_t)
+            )
+            init_err = float(
+                torch.linalg.norm(_project_cuda(pts0) - target_lmks, dim=-1).mean().item()
+            )
+
+        opt = torch.optim.Adam([id_param, exp_param], lr=2e-2)
+        for _ in range(max(1, refine_steps)):
+            opt.zero_grad(set_to_none=True)
+            id_delta_lmk = torch.einsum("k,klc->lc", id_param, id_b_lmk_t)
+            exp_delta_lmk = torch.einsum("fk,klc->flc", exp_param, exp_b_lmk_t)
+            pts_lmk = base_lmk_t[None] + id_delta_lmk[None] + exp_delta_lmk
+            proj_lmk = _project_cuda(pts_lmk)
+            loss_lmk = torch_f.huber_loss(proj_lmk, target_lmks, delta=4.0)
+
+            cnt_pts = (base_cnt_t + torch.einsum("k,knc->nc", id_param, id_b_cnt_t))[None].expand(
+                n_frames, -1, -1
+            )
+            proj_cnt = _project_cuda(cnt_pts)
+            grid_x = (proj_cnt[..., 0] / max(float(w_m - 1), 1.0)) * 2.0 - 1.0
+            grid_y = (proj_cnt[..., 1] / max(float(h_m - 1), 1.0)) * 2.0 - 1.0
+            grid = torch.stack([grid_x, grid_y], dim=-1)[:, :, None, :]
+            sampled_mask = torch_f.grid_sample(
+                soft_masks, grid, mode="bilinear", padding_mode="zeros", align_corners=True
+            )
+            loss_sil = (1.0 - sampled_mask).mean()
+            loss_reg = 0.05 * (id_param.pow(2).mean()) + 0.10 * (exp_param.pow(2).mean())
+            loss = loss_lmk + 0.25 * loss_sil + loss_reg
+            loss.backward()
+            opt.step()
+
+        with torch.no_grad():
+            pts_f = (
+                base_lmk_t[None]
+                + torch.einsum("k,klc->lc", id_param, id_b_lmk_t)[None]
+                + torch.einsum("fk,klc->flc", exp_param, exp_b_lmk_t)
+            )
+            per_frame_err = torch.linalg.norm(_project_cuda(pts_f) - target_lmks, dim=-1).mean(
+                dim=-1
+            )
+            final_err = float(per_frame_err.mean().item())
+
+        torch.cuda.synchronize(device)
+        peak_vram_mb = float(torch.cuda.max_memory_allocated(device)) / (1024.0 * 1024.0)
+        elapsed_ms = (time.monotonic() - t0) * 1000.0
+
+        # Accept refined parameters if finite and non-degrading relative to Stage-1 BA
+        applied = bool(np.isfinite(final_err) and final_err <= init_err + 0.25)
+        if applied:
+            new_id = np.asarray(fit_state.identity_coeffs, dtype=np.float32).copy()
+            new_id[:k_id] = id_param.detach().cpu().numpy()
+            fit_state.identity_coeffs = new_id
+            exp_refined = exp_param.detach().cpu().numpy()
+            err_np = per_frame_err.detach().cpu().numpy()
+            for fi, ff in enumerate(fit_state.frame_fits):
+                new_e = np.asarray(ff.expression_coeffs, dtype=np.float32).copy()
+                valid_e = exp_active_idx < new_e.shape[0]
+                new_e[exp_active_idx[valid_e]] = exp_refined[fi, valid_e]
+                ff.expression_coeffs = new_e
+                ff.reproj_err_px = float(err_np[fi])
+            fit_state.mean_reproj_err_px = float(np.mean(err_np))
+
+        return {
+            "applied": applied,
+            "cuda_device": str(torch.cuda.get_device_name(device)),
+            "cuda_peak_vram_mb": round(peak_vram_mb, 2),
+            "cuda_refine_ms": round(elapsed_ms, 2),
+            "cuda_init_reproj_px": round(init_err, 4),
+            "cuda_final_reproj_px": round(final_err, 4),
+        }
 
 
 FACE_TEX_ADAPTER_CLASSES: dict[str, type[Base3DModelAdapter]] = {

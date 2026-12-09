@@ -46,6 +46,23 @@ from synapse.recon.face_tex.uv_bake import UVBakeResult, project_frame_to_uv
 from synapse.render_core.pyramid import separable_gaussian
 from synapse.style.aces_color import cielab_to_linear_srgb, rgb_to_cielab
 
+# Left-right symmetric canonical frontal-hemisphere normal probes for SH2 gain anchoring.
+# Normalizing SH2 irradiance by the mean over these symmetric normals makes recovered
+# albedo brightness invariant to left/right light flips even when input cameras are
+# heavily skewed to one side of the face (e.g. asymmetric video orbits on deep skin).
+_SYMMETRIC_FRONTAL_SH_NORMALS: np.ndarray = np.array(
+    [
+        [0.0, 0.0, 1.0],
+        [-0.5, 0.0, 0.8660254],
+        [0.5, 0.0, 0.8660254],
+        [-0.7071068, 0.0, 0.7071068],
+        [0.7071068, 0.0, 0.7071068],
+        [0.0, 0.35, 0.9367497],
+        [0.0, -0.35, 0.9367497],
+    ],
+    dtype=np.float64,
+)
+
 
 def _normalize_tangent_normals(nrm: np.ndarray) -> np.ndarray:
     arr = np.asarray(nrm, dtype=np.float64)
@@ -109,8 +126,8 @@ def delight_facial_uv_analytical(
             np.zeros((h, w), dtype=np.float32),
         )
 
-    med_lum = max(float(np.median(lum[vis_bin])), 0.08)
-    mad_lum = max(float(np.median(np.abs(lum[vis_bin] - med_lum))), 0.025)
+    med_lum = max(float(np.median(lum[vis_bin])), 0.02)
+    mad_lum = max(float(np.median(np.abs(lum[vis_bin] - med_lum))), 0.015)
     spec_excess = np.clip(
         (lum - (med_lum + 2.5 * mad_lum)) * np.clip((0.25 - sat) / 0.25, 0.0, 1.0), 0.0, 0.5
     )
@@ -126,7 +143,7 @@ def delight_facial_uv_analytical(
     # Filter to well-visible chromatic skin pixels using a skin-tone-adaptive floor
     # so deep Fitzpatrick V-VI skin shadow halves remain inside the SH2 irradiance fit (NEG-FT09).
     flat_lum = 0.2126 * flat_rgb[:, 0] + 0.7152 * flat_rgb[:, 1] + 0.0722 * flat_rgb[:, 2]
-    min_fit_lum = max(0.008, min(0.05, 0.18 * med_lum))
+    min_fit_lum = max(0.004, min(0.05, 0.12 * med_lum))
     fit_mask = (flat_vis > 0.25) & (flat_lum > min_fit_lum) & (flat_lum < 0.92)
     idx = np.flatnonzero(fit_mask)
     if idx.size < 32:
@@ -137,8 +154,8 @@ def delight_facial_uv_analytical(
 
     basis_sub = evaluate_spherical_harmonics_basis(flat_nrm[idx])
     obs_sub = flat_rgb[idx]
-    # Normalize each channel by its median visible skin reflectance to separate lighting color/direction.
-    med_rgb = np.maximum(np.median(obs_sub, axis=0), 0.015)
+    # Normalize each channel by its median visible skin reflectance to stabilize IRLS scale.
+    med_rgb = np.maximum(np.median(obs_sub, axis=0), 0.01)
     target_e = obs_sub / med_rgb[None, :]  # Normalized irradiance ~ 1.0 on average
 
     w_irls = flat_vis[idx].copy()
@@ -154,8 +171,12 @@ def delight_facial_uv_analytical(
         delta = max(float(np.median(err)) * 1.5, 0.04)
         w_irls = flat_vis[idx] * np.where(err <= delta, 1.0, delta / np.maximum(err, 1e-6))
 
+    # Anchor SH2 global gain to the left-right symmetric canonical frontal-hemisphere mean
+    # so asymmetric camera yaws never introduce left-vs-right brightness bias (NEG-FT09).
+    sym_basis = evaluate_spherical_harmonics_basis(_SYMMETRIC_FRONTAL_SH_NORMALS)
+    sym_ref = np.maximum(np.mean(sym_basis @ sh_coeffs, axis=0), 0.15)
     basis_full = evaluate_spherical_harmonics_basis(flat_nrm)
-    sh_shading = (basis_full @ sh_coeffs).reshape(h, w, 3)
+    sh_shading = (basis_full @ sh_coeffs).reshape(h, w, 3) / sym_ref[None, None, :]
     # Clamp shading conservatively so deep grazing shadow regions don't blow up noise.
     sh_shading = np.clip(sh_shading, 0.20, 3.5)
 

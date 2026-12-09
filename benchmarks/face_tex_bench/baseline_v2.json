@@ -31,8 +31,8 @@
         "R5_cross_topo_glb": {
           "gt_uv_space": "gnm_v3",
           "metrics": {
-            "light_flip_albedo_delta_e00": 3.80,
-            "relight_ssim": 0.9231,
+            "light_flip_albedo_delta_e00": 1.93,
+            "relight_ssim": 0.9321,
             "id_cosine_sim": 0.9970,
             "albedo_phys_range_pass": 0.997,
             "normal_unit_err": 0.002,
@@ -40,8 +40,8 @@
             "transfer_normal_err_deg": 0.40,
             "material_ir_v2_contract_pass": 1.0,
             "fitted_silhouette_iou": 0.9974,
-            "sss_rim_backlight_ssim": 0.9750,
-            "composite_score": 87.19
+            "sss_rim_backlight_ssim": 0.9798,
+            "composite_score": 89.61
           }
         }
       }
