@@ -121,6 +121,16 @@ morph-bench-sim *args:
 morph-bench-live *args:
     PYTHONPATH=python python3 -m synapse.cli --json morph --benchmark --live {{args}}
 
+# HY-Motion 1.0 full unit & contract gate (PR-HM01..07 + commercial firewall + DAG/wire guards)
+hymotion-test *args:
+    PYTHONPATH=python python3 tools/import_dag_guard.py --check
+    PYTHONPATH=python python3 tools/wire_guard.py --check
+    PYTHONPATH=python pytest tests/test_hymotion_*.py tests/test_commercial_firewall_e2e.py -q {{args}}
+
+# HY-Motion 1.0 6-category fast CPU contract & HTML report gate
+hymotion-bench-fast *args:
+    PYTHONPATH=python python3 scripts/run_hymotion_eval.py --mode cpu-fast --territory US --allow-restricted-community --json {{args}}
+
 # Import shared recipes (optional so standalone checkouts work without rules_dervgen_env)
 import? '../rules_dervgen_env/just/common.just'
 import? '../rules_dervgen_env/just/python.just'

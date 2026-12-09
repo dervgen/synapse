@@ -1,7 +1,7 @@
 ---
 type: RFC
 rfc_id: "SYN-RFC-0075"
-rfc_status: Proposed
+rfc_status: Implementing
 title: "SYN-RFC-0075: 面向文本驱动 3D 人体动作生成、纯 NumPy 201 维动捕编译与合规隔离评测的互操作规范 (HY-Motion1.0-Interop)"
 description: "遵循 GOVERNANCE.md §10 Tier Q1 单仓隔离准则与 DervGen 开源合规红线，定义在 synapse 内接入 Tencent HY-Motion 1.0 (1.0B / 0.46B-Lite) 的纯 NumPy 201 维 o6dp 编解码契约、WXYZ→XYZW 四元数与零滑步 Two-Bone IK 桥接、dervgen_serving 两阶段顺序卸载无状态 GPU 侧车、EU-27/UK/KR 地域/MAU 与无条件反蒸馏防火墙 (NEG-HM01) 及 Clean-Room SSAE 语义对齐评测规范。"
 tags: [synapse, rfc, hy_motion, motion_generation, text_to_motion, smplh, smpl22, kinematics, ssae, license, benchmark]
@@ -21,7 +21,7 @@ sources:
 # SYN-RFC-0075: 面向文本驱动 3D 人体动作生成、纯 NumPy 201 维动捕编译与合规隔离评测的互操作规范 (`HY-Motion1.0-Interop`)
 
 - **RFC 编号**: `SYN-RFC-0075`（仓内设计规范 · `v1.1`，已吸收 [REVIEW-PR416](REVIEW-PR416-HY-MOTION-INTEGRATION.md) 全部 16 项改进）
-- **状态**: `Proposed`（方案、详细设计与 7-PR 实施计划已定稿，待实施）
+- **状态**: `Implementing`（`PR-HM01 ~ PR-HM07` 仓内功能与单测闭环已开发完成，待 Colab L4/A100 真实权重实卡验证通过后升级为 `Implemented`）
 - **发起方**: DervGen 数字人与动作合成架构组
 - **三层治理导航**:
   - **Layer B (详细工程设计)**: [DESIGN_HY_MOTION_INTEGRATION.md](DESIGN_HY_MOTION_INTEGRATION.md)
