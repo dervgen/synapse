@@ -3,13 +3,13 @@
   "rfc": "RFC-0063",
   "tier": "starter",
   "total_assets": 112,
-  "total_size_mb": 197.73,
+  "total_size_mb": 197.74,
   "assets": [
     {
       "category": "video_generation",
       "relative_path": "data/benchmarks/vbench_prompts/prompts_per_dimension.json",
-      "size_bytes": 2035,
-      "sha256": "07c94a4aab06568eb776fd4256beabbcc36e194c7016c5e1bbb8b4ae5a70b541"
+      "size_bytes": 6170,
+      "sha256": "d60462bcb05906809a3cf3dfe9ae793855c76a742dca64f1e55aa3c0feddf2ca"
     },
     {
       "category": "3d_reconstruction",
@@ -621,61 +621,101 @@
       "category": "actor_dynamics",
       "relative_path": "data/benchmarks/mixamo_dynamics/Action_Idle_To_Standing_Idle.fbx",
       "size_bytes": 366976,
-      "sha256": "f31ea8d840012b1e47bf3dfe92e382b44e6671605ab39cb65852c51c81036d0e"
+      "sha256": "f31ea8d840012b1e47bf3dfe92e382b44e6671605ab39cb65852c51c81036d0e",
+      "license": "Adobe-Mixamo-ToS",
+      "spdx_tier": "non_commercial_drive_only",
+      "commercial_allowed": false,
+      "public_hf_allowed": false
     },
     {
       "category": "actor_dynamics",
       "relative_path": "data/benchmarks/mixamo_dynamics/180_Turn_W_Briefcase.fbx",
       "size_bytes": 442032,
-      "sha256": "6da6ff74dc21de12fd1116e416c1bce0d6b97dca5bb3a3088b14d923daca7872"
+      "sha256": "6da6ff74dc21de12fd1116e416c1bce0d6b97dca5bb3a3088b14d923daca7872",
+      "license": "Adobe-Mixamo-ToS",
+      "spdx_tier": "non_commercial_drive_only",
+      "commercial_allowed": false,
+      "public_hf_allowed": false
     },
     {
       "category": "actor_dynamics",
       "relative_path": "data/benchmarks/mixamo_dynamics/Action_Idle_To_Fight_Idle.fbx",
       "size_bytes": 374528,
-      "sha256": "6c3b7765108f07c4678c542f1743f93af0bdc13e74e536583cde2edf71b028e7"
+      "sha256": "6c3b7765108f07c4678c542f1743f93af0bdc13e74e536583cde2edf71b028e7",
+      "license": "Adobe-Mixamo-ToS",
+      "spdx_tier": "non_commercial_drive_only",
+      "commercial_allowed": false,
+      "public_hf_allowed": false
     },
     {
       "category": "actor_dynamics",
       "relative_path": "data/benchmarks/mixamo_dynamics/Aerial_Evade.fbx",
       "size_bytes": 676944,
-      "sha256": "7d00f87dd26468268cb8ecb1600298e683081a88c9f9caadd43ea4e53678604e"
+      "sha256": "7d00f87dd26468268cb8ecb1600298e683081a88c9f9caadd43ea4e53678604e",
+      "license": "Adobe-Mixamo-ToS",
+      "spdx_tier": "non_commercial_drive_only",
+      "commercial_allowed": false,
+      "public_hf_allowed": false
     },
     {
       "category": "actor_dynamics",
       "relative_path": "data/benchmarks/mixamo_dynamics/Administering_Cpr.fbx",
       "size_bytes": 990416,
-      "sha256": "536bd653c4afb8ff9d63e569e39ae77f3659e07e4193101ec53822d2cebb2db5"
+      "sha256": "536bd653c4afb8ff9d63e569e39ae77f3659e07e4193101ec53822d2cebb2db5",
+      "license": "Adobe-Mixamo-ToS",
+      "spdx_tier": "non_commercial_drive_only",
+      "commercial_allowed": false,
+      "public_hf_allowed": false
     },
     {
       "category": "actor_dynamics",
       "relative_path": "data/benchmarks/mixamo_dynamics/Agony.fbx",
       "size_bytes": 552848,
-      "sha256": "99d5b6ea610137471a282cd57c2978c585bdda993b9752e1c9161b91649d90c0"
+      "sha256": "99d5b6ea610137471a282cd57c2978c585bdda993b9752e1c9161b91649d90c0",
+      "license": "Adobe-Mixamo-ToS",
+      "spdx_tier": "non_commercial_drive_only",
+      "commercial_allowed": false,
+      "public_hf_allowed": false
     },
     {
       "category": "actor_dynamics",
       "relative_path": "data/benchmarks/mixamo_dynamics/Agreeing.fbx",
       "size_bytes": 685120,
-      "sha256": "82e7f4b11d926fa538b3d956fa1483054f8d922fc40d43be32d667df5930edd6"
+      "sha256": "82e7f4b11d926fa538b3d956fa1483054f8d922fc40d43be32d667df5930edd6",
+      "license": "Adobe-Mixamo-ToS",
+      "spdx_tier": "non_commercial_drive_only",
+      "commercial_allowed": false,
+      "public_hf_allowed": false
     },
     {
       "category": "actor_dynamics",
       "relative_path": "data/benchmarks/mixamo_dynamics/Acknowledging.fbx",
       "size_bytes": 480368,
-      "sha256": "be2a29e234a5449fa5dfd9396e05153fcf942afa43337a9da94c9bfc4258e7cf"
+      "sha256": "be2a29e234a5449fa5dfd9396e05153fcf942afa43337a9da94c9bfc4258e7cf",
+      "license": "Adobe-Mixamo-ToS",
+      "spdx_tier": "non_commercial_drive_only",
+      "commercial_allowed": false,
+      "public_hf_allowed": false
     },
     {
       "category": "actor_dynamics",
       "relative_path": "data/benchmarks/mixamo_dynamics/2hand_Idle.fbx",
       "size_bytes": 568032,
-      "sha256": "3769f5bf8bf65c2d0a6e2c0d73b500c82b0d591e1608c75f87187c588c733cac"
+      "sha256": "3769f5bf8bf65c2d0a6e2c0d73b500c82b0d591e1608c75f87187c588c733cac",
+      "license": "Adobe-Mixamo-ToS",
+      "spdx_tier": "non_commercial_drive_only",
+      "commercial_allowed": false,
+      "public_hf_allowed": false
     },
     {
       "category": "actor_dynamics",
       "relative_path": "data/benchmarks/mixamo_dynamics/180_Turn_W_Briefcase_2.fbx",
       "size_bytes": 444736,
-      "sha256": "35d98640ea144f4dde3ad7c39e49e4ea154c0e03e947d3adfd6412d8ecaf3d7f"
+      "sha256": "35d98640ea144f4dde3ad7c39e49e4ea154c0e03e947d3adfd6412d8ecaf3d7f",
+      "license": "Adobe-Mixamo-ToS",
+      "spdx_tier": "non_commercial_drive_only",
+      "commercial_allowed": false,
+      "public_hf_allowed": false
     }
   ]
 }

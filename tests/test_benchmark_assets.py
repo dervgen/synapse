@@ -44,7 +44,17 @@ def test_rfc0062_l_asset_manifest_structure() -> None:
     assert "packages" in data
 
     packages = data["packages"]
-    for pkg_name in ["gso_starter", "objaverse_eval", "mixamo_dynamics", "vbench_prompts"]:
+    # NEG-M89-01: Zero Mixamo public HF entries in assets/assets_manifest.json
+    assert "mixamo_dynamics" not in packages, (
+        "mixamo_dynamics must not be hosted in public HF assets/assets_manifest.json"
+    )
+    for pkg_name, pkg in packages.items():
+        assert "mixamo" not in pkg_name.lower()
+        assert "mixamo" not in str(pkg.get("hf_repo", "")).lower()
+        assert "mixamo" not in str(pkg.get("hf_filename", "")).lower()
+        assert "mixamo" not in str(pkg.get("install_dir", "")).lower()
+
+    for pkg_name in ["gso_starter", "objaverse_eval", "vbench_prompts"]:
         assert pkg_name in packages, f"Missing package: {pkg_name}"
         pkg = packages[pkg_name]
         assert "version" in pkg

@@ -1,0 +1,177 @@
+{
+  "schema_version": "decontam_simhash_lock_v1",
+  "hamming_threshold": 6,
+  "locked_benchmarks": [
+    "recon-bench-v1"
+  ],
+  "entries": [
+    {
+      "benchmark": "recon-bench-v1",
+      "task_id": "R01_chamfer_cube",
+      "sha256": "48bece823a7c391ea965352d55d317ca92778631e0824f54a37f4d99ca7c5ecf",
+      "geometry_simhash64": "0xf70806de5b7bb006",
+      "skeleton_hash": null
+    },
+    {
+      "benchmark": "recon-bench-v1",
+      "task_id": "R02_torus_genus1",
+      "sha256": "b480a43ec3aaa64dba34f043587b29aceaf92c7a7f1d8a3468ce75b879ffd6e8",
+      "geometry_simhash64": "0x7b18965e5f45bca2",
+      "skeleton_hash": null
+    },
+    {
+      "benchmark": "recon-bench-v1",
+      "task_id": "R03_utah_teapot",
+      "sha256": "c651b2d225658d9575633f1400bcbde56f50f54785acc415995af4c0980687e1",
+      "geometry_simhash64": "0xf20806dedbdfb006",
+      "skeleton_hash": null
+    },
+    {
+      "benchmark": "recon-bench-v1",
+      "task_id": "R04_stanford_bunny",
+      "sha256": "2ab63ceb8bf40f9cabefbfa875be43282d4389f5f230596268fa1bea48944bc7",
+      "geometry_simhash64": "0xfb0c065e1f7fb822",
+      "skeleton_hash": null
+    },
+    {
+      "benchmark": "recon-bench-v1",
+      "task_id": "R05_damaged_helmet",
+      "sha256": "ea3259547ccee606eaaa5e126c8934f18f0bcca8d6c8473ef5e29c645144794e",
+      "geometry_simhash64": "0xf30886de5b5bb802",
+      "skeleton_hash": null
+    },
+    {
+      "benchmark": "recon-bench-v1",
+      "task_id": "R06_antique_camera",
+      "sha256": "737851f21fafe8a660bb60c41f95eeeabc3cdf55d81e580ea1a70e75d11da883",
+      "geometry_simhash64": "0xfa0c061e0f6fbca2",
+      "skeleton_hash": null
+    },
+    {
+      "benchmark": "recon-bench-v1",
+      "task_id": "R07_sheen_chair",
+      "sha256": "e2d85e5b6bc1544dcc93a5a02a5879fd17b49488bae95669b729dc03a0b01937",
+      "geometry_simhash64": "0xfa0c165e0f5fb822",
+      "skeleton_hash": null
+    },
+    {
+      "benchmark": "recon-bench-v1",
+      "task_id": "R08_flight_helmet",
+      "sha256": "7a465d227d348d71716caf3d3a3c5503f0327bcbd5b4dd0a8338a488957467c2",
+      "geometry_simhash64": "0xfa0c061e4f6fbca2",
+      "skeleton_hash": null
+    },
+    {
+      "benchmark": "recon-bench-v1",
+      "task_id": "R09_potted_plant_open",
+      "sha256": "b034b76d018abd39cb6c09112b18c6e572244d242341c137901fe899777f1e6e",
+      "geometry_simhash64": "0xba0c075e8f6f38e2",
+      "skeleton_hash": null
+    },
+    {
+      "benchmark": "recon-bench-v1",
+      "task_id": "R10_lantern_cage_high_genus",
+      "sha256": "c55636d5909fe6af4af8bbd926386c24d94e22ed6681a1ffa91b3460f5a83216",
+      "geometry_simhash64": "0xfa1c061e0f4fb802",
+      "skeleton_hash": null
+    },
+    {
+      "benchmark": "recon-bench-v1",
+      "task_id": "R11_corset_thin_garment",
+      "sha256": "0a6edd47213dd3a13533d7ce0fb1a782315970c9f2935208677d9c7cf15938dc",
+      "geometry_simhash64": "0xfb0c165e4f6fb822",
+      "skeleton_hash": null
+    },
+    {
+      "benchmark": "recon-bench-v1",
+      "task_id": "R12_barramundi_fish",
+      "sha256": "46f0ebd3f2730c598554b0af29d090b7e6358f67f7323c4417a5ebf37953e590",
+      "geometry_simhash64": "0xba0c065e0f6f98e2",
+      "skeleton_hash": null
+    },
+    {
+      "benchmark": "recon-bench-v1",
+      "task_id": "R13_stanford_armadillo",
+      "sha256": "cccb3426448c1232857b529344df8fce5d8c8ce114c9b88489b4f961131d147d",
+      "geometry_simhash64": "0xfa0c065e0f7fb862",
+      "skeleton_hash": null
+    },
+    {
+      "benchmark": "recon-bench-v1",
+      "task_id": "R14_stanford_dragon_hires",
+      "sha256": "9bae1bb5c5f853ab8c01a789045e0f1e73fdcf45b8026381ebc971337dc4e5ca",
+      "geometry_simhash64": "0xfa0c065e0f6fb802",
+      "skeleton_hash": null
+    },
+    {
+      "benchmark": "recon-bench-v1",
+      "task_id": "R15_human_realistic_male",
+      "sha256": "d82103bb2f4cecb1968732bcf3fa26e431eb9155373602ae89e8f0e5600a8358",
+      "geometry_simhash64": "0xfa0c065e0f6fb8e2",
+      "skeleton_hash": null
+    },
+    {
+      "benchmark": "recon-bench-v1",
+      "task_id": "R16_human_realistic_female",
+      "sha256": "d2fbfe8f72ed3c011dd1ee6b8a42c6168a0ab14f1e0aa5c453e90f6041b47ba3",
+      "geometry_simhash64": "0xba0c065e8f6f98e2",
+      "skeleton_hash": null
+    },
+    {
+      "benchmark": "recon-bench-v1",
+      "task_id": "R17_human_head_facial_sculpt",
+      "sha256": "c80354ecd39a2155a8075930d65a49b01b5892bd81349b3e5a0d267f6790b2fb",
+      "geometry_simhash64": "0xfa0c865e0fddb802",
+      "skeleton_hash": null
+    },
+    {
+      "benchmark": "recon-bench-v1",
+      "task_id": "R18_human_spread_hand_5finger",
+      "sha256": "b15b20bad648aa87e3b6115b2b45d8937dd67f4f774a8aaf17a4096bef5db13f",
+      "geometry_simhash64": "0xfa1c071e0f6d98e0",
+      "skeleton_hash": null
+    },
+    {
+      "benchmark": "recon-bench-v1",
+      "task_id": "R19_human_stylized_female",
+      "sha256": "95d5a59f897bc0cf0c746dc9a84ce5afb17423a44399ff5e25888bc6b1470f35",
+      "geometry_simhash64": "0xba0c061e8f4f9ce2",
+      "skeleton_hash": null
+    },
+    {
+      "benchmark": "recon-bench-v1",
+      "task_id": "R20_human_stylized_male",
+      "sha256": "27a7beadcad2505c909fa896ad947c4c4967ee732670ea7d539d16ea5c069ea7",
+      "geometry_simhash64": "0xfa0c061e0f6f9ce2",
+      "skeleton_hash": null
+    },
+    {
+      "benchmark": "recon-bench-v1",
+      "task_id": "R21_human_anatomical_skeleton",
+      "sha256": "3bdca9ef1900c30180a9b4d63763e165036c3fe9758a4e73132616feecda1cd5",
+      "geometry_simhash64": "0xba0c161e0f4bdcc2",
+      "skeleton_hash": null
+    },
+    {
+      "benchmark": "recon-bench-v1",
+      "task_id": "R22_barn_lamp_hollow_cage",
+      "sha256": "d22a7be349869388cd9344b0b921afce5e7f54dcf8e8cbda2a5bec45a0327b80",
+      "geometry_simhash64": "0xfa0c065e0f7fb802",
+      "skeleton_hash": null
+    },
+    {
+      "benchmark": "recon-bench-v1",
+      "task_id": "R23_sunglasses_thin_frames",
+      "sha256": "24844ceb504cc8f2aab8523050edebda88719c2427abef6a3e41c7b7936b55cc",
+      "geometry_simhash64": "0xfa1c075e0f7f98a2",
+      "skeleton_hash": null
+    },
+    {
+      "benchmark": "recon-bench-v1",
+      "task_id": "R24_sneaker_detailed_shoe",
+      "sha256": "931eb4c7f3fc80b294936c2c6ef506002ca526ecf64cccd8beb73d9058786f05",
+      "geometry_simhash64": "0xfa0c075e0ffdb8e0",
+      "skeleton_hash": null
+    }
+  ]
+}

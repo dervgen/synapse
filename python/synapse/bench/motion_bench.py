@@ -18,6 +18,42 @@ import numpy as np
 from synapse.errors import AssetNotFoundError, ContractValidationError
 from synapse.metrics.motion_fidelity import MotionFidelityReport, MultiPersonFidelityReport
 
+COMMERCIAL_MOTION_SPDX_ALLOWLIST: frozenset[str] = frozenset(
+    {
+        "Apache-2.0",
+        "MIT",
+        "CC0-1.0",
+        "BSD-2-Clause",
+        "BSD-3-Clause",
+        "CC-BY-4.0",
+    }
+)
+_NON_COMMERCIAL_LICENSE_TOKENS: tuple[str, ...] = (
+    "NC",
+    "NON-COMMERCIAL",
+    "NONCOMMERCIAL",
+    "ACADEMIC",
+    "RESEARCH",
+    "MIXAMO",
+    "PROPRIETARY",
+    "UNVERIFIED",
+    "GPL",
+    "AGPL",
+    "LGPL",
+)
+
+
+def is_commercial_motion_license(license_spdx: str) -> bool:
+    """Return True iff *license_spdx* is an explicitly verified commercial-permissive license."""
+    normalized = license_spdx.strip()
+    if not normalized:
+        return False
+    upper = normalized.upper()
+    if any(tok in upper for tok in _NON_COMMERCIAL_LICENSE_TOKENS):
+        return False
+    return normalized in COMMERCIAL_MOTION_SPDX_ALLOWLIST
+
+
 MotionBenchTier = Literal[
     "tier_a_gt",
     "tier_b_real",
@@ -96,6 +132,28 @@ class MotionBenchClip:
     suites: tuple[str, ...] = ("gpu-weekly-all", "cpu-replay")
     tags: tuple[str, ...] = ()
     license: str = "Apache-2.0"
+    commercial_allowed: bool = False
+
+    def __post_init__(self) -> None:
+        if not self.license.strip():
+            raise ContractValidationError(
+                f"MotionBenchClip '{self.clip_id}' must declare a non-empty license.",
+                agent_fix_hint="Populate 'license' with a valid SPDX or provenance identifier.",
+            )
+        if self.commercial_allowed and not is_commercial_motion_license(self.license):
+            raise ContractValidationError(
+                f"MotionBenchClip '{self.clip_id}' declares commercial_allowed=True "
+                f"with non-permissive license {self.license!r} (NEG-M89-01).",
+                agent_fix_hint=(
+                    "Set commercial_allowed=False for NC/Academic/Mixamo/unverified clips, "
+                    "or use a verified permissive SPDX license (Apache-2.0/MIT/CC0-1.0/CC-BY-4.0)."
+                ),
+            )
+
+    @property
+    def license_spdx(self) -> str:
+        """Canonical SPDX / provenance license identifier for this clip."""
+        return self.license
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -121,6 +179,7 @@ class MotionBenchClip:
             "suites": list(self.suites),
             "tags": list(self.tags),
             "license": self.license,
+            "commercial_allowed": self.commercial_allowed,
         }
 
     @classmethod
@@ -129,6 +188,20 @@ class MotionBenchClip:
         cam_conv: Literal["opengl_y_up", "opencv_y_down"] = (
             "opencv_y_down" if cam_conv_raw == "opencv_y_down" else "opengl_y_up"
         )
+        license_raw = raw.get("license")
+        if license_raw is None:
+            license_raw = raw.get("license_spdx", "Apache-2.0")
+        license_str = str(license_raw).strip()
+        if "commercial_allowed" in raw:
+            raw_comm = raw["commercial_allowed"]
+            if not isinstance(raw_comm, bool):
+                raise ContractValidationError(
+                    f"MotionBenchClip '{raw.get('clip_id', '<unknown>')}' field "
+                    f"'commercial_allowed' must be a boolean, got {type(raw_comm).__name__}."
+                )
+            commercial_allowed = raw_comm
+        else:
+            commercial_allowed = False
         return cls(
             clip_id=str(raw["clip_id"]),
             name=str(raw["name"]),
@@ -151,7 +224,8 @@ class MotionBenchClip:
             is_walking_gait=bool(raw.get("is_walking_gait", False)),
             suites=tuple(str(s) for s in raw.get("suites", ("gpu-weekly-all", "cpu-replay"))),
             tags=tuple(str(t) for t in raw.get("tags", ())),
-            license=str(raw.get("license", "Apache-2.0")),
+            license=license_str,
+            commercial_allowed=commercial_allowed,
         )
 
 
@@ -388,11 +462,24 @@ class MotionBenchManifest:
     default_renderer: MotionBenchRenderer
     clips: tuple[MotionBenchClip, ...]
 
-    def select_clips(self, suite_mode: MotionBenchSuiteMode) -> list[MotionBenchClip]:
-        """Filter manifest clips belonging to *suite_mode*."""
+    def select_clips(
+        self,
+        suite_mode: MotionBenchSuiteMode = "gpu-weekly-all",
+        *,
+        commercial_only: bool = False,
+    ) -> list[MotionBenchClip]:
+        """Filter manifest clips belonging to *suite_mode* and optional commercial policy."""
         if suite_mode == "gpu-weekly-all":
-            return list(self.clips)
-        return [c for c in self.clips if suite_mode in c.suites]
+            selected = list(self.clips)
+        else:
+            selected = [c for c in self.clips if suite_mode in c.suites]
+        if commercial_only:
+            selected = [
+                c
+                for c in selected
+                if c.commercial_allowed and is_commercial_motion_license(c.license)
+            ]
+        return selected
 
     def verify_local_assets(
         self,
@@ -680,6 +767,7 @@ def _sha256_file(path: Path) -> str:
 
 
 __all__ = [
+    "COMMERCIAL_MOTION_SPDX_ALLOWLIST",
     "TRACKED_MOTION_METRICS",
     "BaselineComparisonResult",
     "BaselineDeltaItem",
@@ -693,4 +781,5 @@ __all__ = [
     "MotionBenchSuiteMode",
     "MotionBenchTier",
     "compare_scorecard_to_baseline",
+    "is_commercial_motion_license",
 ]

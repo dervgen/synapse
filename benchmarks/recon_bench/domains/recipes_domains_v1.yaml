@@ -8,7 +8,22 @@
       "pre_stages": ["sam2_mask", "hair_orientation_map"],
       "primary_model": "hairstep_strand_v1",
       "post_stages": ["snap_roots_to_scalp", "push_strands_outside_head_sdf", "inject_marschner_hair_pbr"],
-      "requires_gpu_stages": true
+      "requires_gpu_stages": true,
+      "commercial_allowed": false,
+      "license_tier": "research_nc"
+    },
+    {
+      "recipe_id": "hair_groom_commercial_v1",
+      "domain": "hair_groom",
+      "description": "Commercial-safe Apache-2.0/MIT hair pipeline: 2D structure-tensor orientation map + TRELLIS.2 volume proxy + classical scalp-guided strand synthesis + head/hat SDF push-out + OpenDelight + Marschner OpenPBR.",
+      "pre_stages": ["sam2_mask", "hair_orientation_map"],
+      "primary_model": "trellis2_4b",
+      "strand_solver": "classical_orientation_strand_solver",
+      "delighter": "open_delight",
+      "post_stages": ["snap_roots_to_scalp", "push_strands_outside_head_sdf", "inject_marschner_hair_pbr"],
+      "requires_gpu_stages": true,
+      "commercial_allowed": true,
+      "license_tier": "commercial_permissive"
     },
     {
       "recipe_id": "apparel_open_shell_part_v1",
@@ -19,7 +34,22 @@
       "part_refiner": "hunyuan3d_part",
       "delighter": "diffusion_renderer_cosmos_7b",
       "post_stages": ["deintersect_cloth_from_body_proxy", "repair_fabric_delight_and_sheer"],
-      "requires_gpu_stages": true
+      "requires_gpu_stages": true,
+      "commercial_allowed": false,
+      "license_tier": "research_nc"
+    },
+    {
+      "recipe_id": "apparel_open_shell_commercial_v1",
+      "domain": "apparel",
+      "description": "Commercial-safe Apache-2.0/MIT apparel pipeline: Open-surface-locked TRELLIS.2 + classical connected-component rigid hardware split + Body Proxy SDF de-intersection + OpenDelight.",
+      "pre_stages": ["sam2_mask", "alpha_crop_center"],
+      "primary_model": "trellis2_4b",
+      "part_refiner": "classical_geometry_part_split",
+      "delighter": "open_delight",
+      "post_stages": ["deintersect_cloth_from_body_proxy", "repair_fabric_delight_and_sheer"],
+      "requires_gpu_stages": true,
+      "commercial_allowed": true,
+      "license_tier": "commercial_permissive"
     },
     {
       "recipe_id": "footwear_hero_trellis2_part_v1",
@@ -30,7 +60,22 @@
       "part_refiner": "hunyuan3d_part",
       "delighter": "diffusion_renderer_cosmos_7b",
       "post_stages": ["remirror_left_to_right", "push_cavity_outside_shoe_last", "level_sole_ground_plane", "inject_footwear_openpbr_parts"],
-      "requires_gpu_stages": true
+      "requires_gpu_stages": true,
+      "commercial_allowed": false,
+      "license_tier": "research_nc"
+    },
+    {
+      "recipe_id": "footwear_hero_commercial_v1",
+      "domain": "footwear",
+      "description": "Commercial-safe Apache-2.0/MIT footwear pipeline: Single-left TRELLIS.2 + classical sole/upper part decomposition + deterministic X-mirror + Shoe Last cavity clearance + Y=0 ground leveling + OpenDelight + OpenPBR.",
+      "pre_stages": ["sam2_mask", "alpha_crop_center"],
+      "primary_model": "trellis2_4b",
+      "part_refiner": "classical_geometry_part_split",
+      "delighter": "open_delight",
+      "post_stages": ["remirror_left_to_right", "push_cavity_outside_shoe_last", "level_sole_ground_plane", "inject_footwear_openpbr_parts"],
+      "requires_gpu_stages": true,
+      "commercial_allowed": true,
+      "license_tier": "commercial_permissive"
     },
     {
       "recipe_id": "jewelry_macro_hybrid_openpbr_v1",
@@ -41,7 +86,22 @@
       "part_refiner": "hunyuan3d_part",
       "delighter": "diffusion_renderer_cosmos_7b",
       "post_stages": ["rescale_metric_millimeter_diameter", "repair_jewelry_delight_and_roughness", "inject_jewelry_openpbr_optics"],
-      "requires_gpu_stages": true
+      "requires_gpu_stages": true,
+      "commercial_allowed": false,
+      "license_tier": "research_nc"
+    },
+    {
+      "recipe_id": "jewelry_macro_commercial_v1",
+      "domain": "jewelry",
+      "description": "Commercial-safe Apache-2.0/MIT jewelry pipeline: Macro high-res crop + TRELLIS.2 + classical gemstone/setting curvature split + OpenDelight + millimeter diameter lock + OpenPBR optics.",
+      "pre_stages": ["sam2_mask", "alpha_crop_center"],
+      "primary_model": "trellis2_4b",
+      "part_refiner": "classical_geometry_part_split",
+      "delighter": "open_delight",
+      "post_stages": ["rescale_metric_millimeter_diameter", "repair_jewelry_delight_and_roughness", "inject_jewelry_openpbr_optics"],
+      "requires_gpu_stages": true,
+      "commercial_allowed": true,
+      "license_tier": "commercial_permissive"
     }
   ]
 }

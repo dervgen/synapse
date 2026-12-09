@@ -82,7 +82,9 @@ ENGINE_TARGET_RATIOS: dict[EngineId, float] = {
 }
 
 # Only 3D reconstruction models with commercial_allowed=True enter Tier-C Engine E1.
-_NON_RECON_STUDIO_SERVICES: frozenset[str] = frozenset({"flux", "unirig", "mv_adapter_iclight"})
+_NON_RECON_STUDIO_SERVICES: frozenset[str] = frozenset(
+    {"flux", "unirig", "mv_adapter_iclight", "wan4_open", "vdm_upscaler_8k"}
+)
 COMMERCIAL_RECON_MODEL_IDS: frozenset[str] = frozenset(
     model_id
     for model_id, profile in STUDIO_MODEL_PROFILES.items()
