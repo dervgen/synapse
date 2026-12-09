@@ -26,6 +26,26 @@ from synapse.render_core.pyramid import (
 )
 
 
+@dataclass(frozen=True)
+class StaticUVRasterCache:
+    """Precomputed static UV-space triangle barycentric lookup for fixed-topology baking.
+
+    Avoids re-rasterizing ``24,820+`` UV triangles on every keyframe when vertex
+    positions deform across views/frames while ``(faces, uvs, resolution)`` stay fixed.
+    """
+
+    resolution: int
+    valid_mask: np.ndarray  # (R, R) bool
+    valid_rows: np.ndarray  # (M,) int32
+    valid_cols: np.ndarray  # (M,) int32
+    v0_idx: np.ndarray  # (M,) int32
+    v1_idx: np.ndarray  # (M,) int32
+    v2_idx: np.ndarray  # (M,) int32
+    w0: np.ndarray  # (M,) float32
+    w1: np.ndarray  # (M,) float32
+    w2: np.ndarray  # (M,) float32
+
+
 @dataclass
 class UVBakeResult:
     """Output of Stage 3 multi-view / video photometric UV baking."""
@@ -105,6 +125,106 @@ def _rasterize_frame_zbuffer(
         else:
             zbuf[ry, rx] = np.minimum(zbuf[ry, rx], tri_z)
     return zbuf
+
+
+def build_static_uv_raster_cache(
+    faces: np.ndarray,
+    uvs: np.ndarray,
+    resolution: int,
+) -> StaticUVRasterCache:
+    """Rasterize static ``(faces, uvs)`` once into a reusable barycentric UV texel cache."""
+    f = np.asarray(faces, dtype=np.int64)
+    uv = np.asarray(uvs, dtype=np.float64)
+
+    tri_id_grid = np.full((resolution, resolution), -1, dtype=np.int32)
+    w0_grid = np.zeros((resolution, resolution), dtype=np.float32)
+    w1_grid = np.zeros((resolution, resolution), dtype=np.float32)
+    w2_grid = np.zeros((resolution, resolution), dtype=np.float32)
+
+    px_uv = uv * float(resolution - 1)
+    uv0, uv1, uv2 = px_uv[f[:, 0]], px_uv[f[:, 1]], px_uv[f[:, 2]]
+    min_x = np.clip(
+        np.floor(np.minimum(np.minimum(uv0[:, 0], uv1[:, 0]), uv2[:, 0])), 0, resolution - 1
+    ).astype(np.int64)
+    max_x = np.clip(
+        np.ceil(np.maximum(np.maximum(uv0[:, 0], uv1[:, 0]), uv2[:, 0])), 0, resolution - 1
+    ).astype(np.int64)
+    min_y = np.clip(
+        np.floor(np.minimum(np.minimum(uv0[:, 1], uv1[:, 1]), uv2[:, 1])), 0, resolution - 1
+    ).astype(np.int64)
+    max_y = np.clip(
+        np.ceil(np.maximum(np.maximum(uv0[:, 1], uv1[:, 1]), uv2[:, 1])), 0, resolution - 1
+    ).astype(np.int64)
+    area = (uv1[:, 0] - uv0[:, 0]) * (uv2[:, 1] - uv0[:, 1]) - (uv1[:, 1] - uv0[:, 1]) * (
+        uv2[:, 0] - uv0[:, 0]
+    )
+
+    for fi in np.flatnonzero(np.abs(area) > 1e-8):
+        x0, x1 = int(min_x[fi]), int(max_x[fi])
+        y0, y1 = int(min_y[fi]), int(max_y[fi])
+        if x1 < x0 or y1 < y0:
+            continue
+        gx = np.arange(x0, x1 + 1, dtype=np.float64)
+        gy = np.arange(y0, y1 + 1, dtype=np.float64)
+        xx, yy = np.meshgrid(gx, gy)
+        inv_a = 1.0 / area[fi]
+        a0, b0 = uv0[fi, 0], uv0[fi, 1]
+        a1, b1 = uv1[fi, 0], uv1[fi, 1]
+        a2, b2 = uv2[fi, 0], uv2[fi, 1]
+        bw0 = ((a1 - xx) * (b2 - yy) - (b1 - yy) * (a2 - xx)) * inv_a
+        bw1 = ((a2 - xx) * (b0 - yy) - (b2 - yy) * (a0 - xx)) * inv_a
+        bw2 = 1.0 - bw0 - bw1
+        inside = (bw0 >= -1e-4) & (bw1 >= -1e-4) & (bw2 >= -1e-4)
+        if not np.any(inside):
+            continue
+        iy, ix = np.nonzero(inside)
+        ry, rx = y0 + iy, x0 + ix
+        tri_id_grid[ry, rx] = int(fi)
+        w0_grid[ry, rx] = bw0[iy, ix].astype(np.float32)
+        w1_grid[ry, rx] = bw1[iy, ix].astype(np.float32)
+        w2_grid[ry, rx] = bw2[iy, ix].astype(np.float32)
+
+    valid_mask = tri_id_grid >= 0
+    rows, cols = np.nonzero(valid_mask)
+    t_ids = tri_id_grid[rows, cols]
+    return StaticUVRasterCache(
+        resolution=resolution,
+        valid_mask=valid_mask,
+        valid_rows=rows.astype(np.int32),
+        valid_cols=cols.astype(np.int32),
+        v0_idx=f[t_ids, 0].astype(np.int32),
+        v1_idx=f[t_ids, 1].astype(np.int32),
+        v2_idx=f[t_ids, 2].astype(np.int32),
+        w0=w0_grid[rows, cols],
+        w1=w1_grid[rows, cols],
+        w2=w2_grid[rows, cols],
+    )
+
+
+def sample_cached_uv_geometry(
+    vertices: np.ndarray,
+    normals: np.ndarray,
+    cache: StaticUVRasterCache,
+) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """Interpolate 3D positions & unit world normals onto UV grid via ``StaticUVRasterCache``."""
+    res = cache.resolution
+    v = np.asarray(vertices, dtype=np.float64)
+    n = np.asarray(normals, dtype=np.float64)
+
+    pos_uv = np.zeros((res, res, 3), dtype=np.float64)
+    nrm_uv = np.zeros((res, res, 3), dtype=np.float64)
+    if cache.valid_rows.size > 0:
+        bw0 = cache.w0.astype(np.float64)[:, None]
+        bw1 = cache.w1.astype(np.float64)[:, None]
+        bw2 = cache.w2.astype(np.float64)[:, None]
+        pos_m = bw0 * v[cache.v0_idx] + bw1 * v[cache.v1_idx] + bw2 * v[cache.v2_idx]
+        nrm_m = bw0 * n[cache.v0_idx] + bw1 * n[cache.v1_idx] + bw2 * n[cache.v2_idx]
+        pos_uv[cache.valid_rows, cache.valid_cols] = pos_m
+        nrm_uv[cache.valid_rows, cache.valid_cols] = nrm_m
+
+    norms = np.linalg.norm(nrm_uv, axis=-1, keepdims=True)
+    nrm_uv = np.where(norms > 1e-8, nrm_uv / np.maximum(norms, 1e-8), np.array([0.0, 0.0, 1.0]))
+    return pos_uv, nrm_uv, cache.valid_mask.copy()
 
 
 def rasterize_uv_geometry(
@@ -208,18 +328,26 @@ def project_frame_to_uv(
     resolution: int = 256,
     grazing_exponent: float = 2.5,
     z_occlusion_tol_m: float = 0.012,
+    uv_cache: StaticUVRasterCache | None = None,
 ) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
     """Project one posed frame into canonical UV with 4-factor visibility weighting.
 
     Returns ``(uv_rgb (R,R,3), weight (R,R), world_nrm (R,R,3), valid_mesh (R,R))``.
     """
-    pos_uv, nrm_uv, valid_mesh = rasterize_uv_geometry(
-        frame_fit.posed_vertices,
-        frame_fit.vertex_normals,
-        faces,
-        uvs,
-        resolution,
-    )
+    if uv_cache is not None and uv_cache.resolution == resolution:
+        pos_uv, nrm_uv, valid_mesh = sample_cached_uv_geometry(
+            frame_fit.posed_vertices,
+            frame_fit.vertex_normals,
+            uv_cache,
+        )
+    else:
+        pos_uv, nrm_uv, valid_mesh = rasterize_uv_geometry(
+            frame_fit.posed_vertices,
+            frame_fit.vertex_normals,
+            faces,
+            uvs,
+            resolution,
+        )
     h, w = keyframe.image_linear.shape[:2]
     cam_k = frame_fit.camera_k.astype(np.float64)
     w2c = frame_fit.extrinsics_w2c.astype(np.float64)
@@ -435,6 +563,7 @@ def bake_multiview_facial_uv(
 ) -> UVBakeResult:
     """End-to-end Stage 3 multi-view/video photometric UV baking."""
     fit_by_idx = {ff.frame_index: ff for ff in fit_state.frame_fits}
+    uv_cache = build_static_uv_raster_cache(fit_state.faces, fit_state.uvs, resolution)
     per_uvs: list[np.ndarray] = []
     per_ws: list[np.ndarray] = []
     world_nrm_accum = np.zeros((resolution, resolution, 3), dtype=np.float64)
@@ -451,6 +580,7 @@ def bake_multiview_facial_uv(
             fit_state.uvs,
             resolution=resolution,
             grazing_exponent=grazing_exponent,
+            uv_cache=uv_cache,
         )
         per_uvs.append(uv_rgb)
         per_ws.append(w_map)
