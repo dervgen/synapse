@@ -17,6 +17,12 @@ from synapse.bench.face_tex_bench import (
     ALLOWED_FACE_TEX_BENCH_SPDX,
     FaceTexBenchSuiteMode,
     FaceTexGatePolicy,
+    FaceTexVerificationIssue,
+    FaceTexVerificationReport,
+    _sha256_file,
+    _validate_safe_relpath,
+    is_dummy_simhash64,
+    validate_face_tex_legal_tier,
 )
 from synapse.bench.face_tex_rig import (
     EVAL_LIGHT_SUITES,
@@ -370,6 +376,21 @@ class FaceTexBenchAssetV2:
     test_cross_topology: bool = False
     oily_tzone_boost: float = 0.0
     age_wrinkle_strength: float = 0.0
+    capture_relpaths: list[str] = field(default_factory=list)
+    capture_sha256s: dict[str, str] = field(default_factory=dict)
+    consent_release_id: str = ""
+    eval_only_nc: bool = False
+    commercial_allowed: bool = True
+
+    def __post_init__(self) -> None:
+        validate_face_tex_legal_tier(
+            self.asset_id,
+            self.license_spdx,
+            eval_only_nc=self.eval_only_nc,
+            commercial_allowed=self.commercial_allowed,
+            track=self.track,
+            consent_release_id=self.consent_release_id,
+        )
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -389,7 +410,27 @@ class FaceTexBenchAssetV2:
             "test_cross_topology": self.test_cross_topology,
             "oily_tzone_boost": self.oily_tzone_boost,
             "age_wrinkle_strength": self.age_wrinkle_strength,
+            "capture_relpaths": list(self.capture_relpaths),
+            "capture_sha256s": dict(self.capture_sha256s),
+            "consent_release_id": self.consent_release_id,
+            "eval_only_nc": self.eval_only_nc,
+            "commercial_allowed": self.commercial_allowed,
         }
+
+
+def _normalize_track_filter(
+    track: FaceTexTrack | Literal["all", "track_a", "track_b"] | None,
+) -> FaceTexTrack | None:
+    if track is None or track == "all":
+        return None
+    if track in ("track_a", "track_a_3d_gt"):
+        return "track_a_3d_gt"
+    if track in ("track_b", "track_b_real_capture"):
+        return "track_b_real_capture"
+    raise ContractValidationError(
+        f"Unsupported FaceTexBench-v2 track filter: {track!r}",
+        agent_fix_hint="Use one of: 'all', 'track_a', 'track_b', 'track_a_3d_gt', 'track_b_real_capture'.",
+    )
 
 
 @dataclass
@@ -397,10 +438,16 @@ class FaceTexBenchManifestV2:
     """Dual-Track FaceTexBench-v2 manifest (Track A 20 GT heads + Track B 8 real captures)."""
 
     schema_version: str = "face_tex_bench.v2"
+    drive_root: str = "gdrive:dervgen/data/benchmarks/face_tex_bench_v2"
     assets: list[FaceTexBenchAssetV2] = field(default_factory=list)
 
     @classmethod
-    def load(cls, path: str | Path) -> FaceTexBenchManifestV2:
+    def load(
+        cls,
+        path: str | Path,
+        *,
+        reject_dummy_simhash: bool = True,
+    ) -> FaceTexBenchManifestV2:
         p = Path(path)
         if not p.is_file():
             raise AssetNotFoundError(
@@ -411,24 +458,39 @@ class FaceTexBenchManifestV2:
         seen_hashes: set[str] = set()
         assets: list[FaceTexBenchAssetV2] = []
         for item in raw.get("assets", []):
+            aid = str(item["asset_id"])
             spdx = str(item.get("license_spdx", ""))
-            if spdx not in ALLOWED_FACE_TEX_BENCH_SPDX:
-                raise ContractValidationError(
-                    f"Disallowed SPDX license '{spdx}' for asset '{item.get('asset_id')}'."
-                )
-            sh = str(item.get("simhash64", ""))
+            sh = str(item.get("simhash64", "")).strip().lower()
             if sh:
+                if reject_dummy_simhash and is_dummy_simhash64(sh):
+                    raise ContractValidationError(
+                        f"Dummy/placeholder SimHash64 '{sh}' rejected for asset '{aid}' (NEG-M89-05).",
+                        agent_fix_hint=(
+                            "Recompute real 64-bit geometric/perceptual fingerprints with "
+                            "'python scripts/build_face_tex_bench_dataset.py --update-manifest-simhash'."
+                        ),
+                    )
                 if sh in seen_hashes:
                     raise ContractValidationError(
-                        f"Duplicate SimHash64 '{sh}' detected for asset '{item.get('asset_id')}'."
+                        f"Duplicate SimHash64 '{sh}' detected for asset '{aid}'."
                     )
                 seen_hashes.add(sh)
+            elif reject_dummy_simhash:
+                raise ContractValidationError(
+                    f"Missing SimHash64 for asset '{aid}' (NEG-M89-05).",
+                    agent_fix_hint="Populate real 64-bit simhash64 for all manifest_v2 entries.",
+                )
+
+            track_val = cast(FaceTexTrack, item["track"])
+            eval_only_nc = bool(item.get("eval_only_nc", False))
+            default_commercial = (not eval_only_nc) and (spdx in ALLOWED_FACE_TEX_BENCH_SPDX)
+            commercial_allowed = bool(item.get("commercial_allowed", default_commercial))
             lights = tuple(item.get("input_lights", ("Light-LeftKey", "Light-RightKey")))
             assets.append(
                 FaceTexBenchAssetV2(
-                    asset_id=str(item["asset_id"]),
+                    asset_id=aid,
                     name=str(item["name"]),
-                    track=cast(FaceTexTrack, item["track"]),
+                    track=track_val,
                     tier=cast(FaceTexTierV2, item["tier"]),
                     modality=cast(FaceInputModality, item.get("modality", "multi_view")),
                     input_rig=cast(FaceCameraRigPreset, item.get("input_rig", "rig_5v_arc")),
@@ -442,28 +504,172 @@ class FaceTexBenchManifestV2:
                     test_cross_topology=bool(item.get("test_cross_topology", False)),
                     oily_tzone_boost=float(item.get("oily_tzone_boost", 0.0)),
                     age_wrinkle_strength=float(item.get("age_wrinkle_strength", 0.0)),
+                    capture_relpaths=[str(r) for r in item.get("capture_relpaths", [])],
+                    capture_sha256s={
+                        str(k): str(v) for k, v in dict(item.get("capture_sha256s", {})).items()
+                    },
+                    consent_release_id=str(item.get("consent_release_id", "")),
+                    eval_only_nc=eval_only_nc,
+                    commercial_allowed=commercial_allowed,
                 )
             )
         return cls(
             schema_version=str(raw.get("schema_version", "face_tex_bench.v2")),
+            drive_root=str(
+                raw.get("drive_root", "gdrive:dervgen/data/benchmarks/face_tex_bench_v2")
+            ),
             assets=assets,
         )
 
     def select_assets(
         self,
-        suite_mode: FaceTexBenchSuiteMode,
+        suite_mode: FaceTexBenchSuiteMode | None = None,
         *,
         tracks: tuple[FaceTexTrack, ...] = (),
         tiers: tuple[str, ...] = (),
+        commercial_only: bool = False,
     ) -> list[FaceTexBenchAssetV2]:
-        selected = [a for a in self.assets if suite_mode in a.suites]
+        selected = (
+            [a for a in self.assets if suite_mode in a.suites]
+            if suite_mode is not None
+            else list(self.assets)
+        )
         if tracks:
             tset = set(tracks)
             selected = [a for a in selected if a.track in tset]
         if tiers:
             rset = set(tiers)
             selected = [a for a in selected if a.tier in rset]
+        if commercial_only:
+            selected = [a for a in selected if a.commercial_allowed and not a.eval_only_nc]
         return selected
+
+    def verify_local_assets(
+        self,
+        data_root: str | Path,
+        *,
+        track: FaceTexTrack | Literal["all", "track_a", "track_b"] | None = None,
+        suite_mode: FaceTexBenchSuiteMode | None = None,
+        require_track_b_captures: bool = True,
+        raise_on_error: bool = True,
+    ) -> FaceTexVerificationReport:
+        """Read-only verification of staged Track A & Track B capture files and SHA-256 checksums.
+
+        Never writes or modifies files on disk. Raises ``AssetNotFoundError`` (ExitCode 20)
+        when ``raise_on_error=True`` and any required capture is missing, empty, or corrupted.
+        """
+        root = Path(data_root)
+        track_filter = _normalize_track_filter(track)
+        tracks: tuple[FaceTexTrack, ...] = (track_filter,) if track_filter is not None else ()
+        selected = self.select_assets(suite_mode, tracks=tracks)
+
+        issues: list[FaceTexVerificationIssue] = []
+        unhashed: list[str] = []
+        checked_assets = 0
+        skipped_assets = 0
+        verified_files = 0
+        verified_sha256s = 0
+
+        for asset in selected:
+            if asset.track == "track_b_real_capture" and not require_track_b_captures:
+                skipped_assets += 1
+                continue
+
+            checked_assets += 1
+            ordered_rels: list[str] = list(asset.capture_relpaths)
+            for extra_rel in asset.capture_sha256s:
+                if extra_rel not in ordered_rels:
+                    ordered_rels.append(extra_rel)
+
+            if asset.track == "track_b_real_capture" and not ordered_rels:
+                issues.append(
+                    FaceTexVerificationIssue(
+                        asset_id=asset.asset_id,
+                        track=asset.track,
+                        relpath="",
+                        reason="missing_capture_manifest_paths",
+                        message=(
+                            f"Track B asset '{asset.asset_id}' declares zero capture_relpaths "
+                            "while require_track_b_captures=True."
+                        ),
+                    )
+                )
+                continue
+
+            for rel in ordered_rels:
+                safe_rel = _validate_safe_relpath(rel, asset.asset_id)
+                full = root / safe_rel
+                expected_sha = asset.capture_sha256s.get(rel, "").strip().lower()
+                if not full.is_file():
+                    issues.append(
+                        FaceTexVerificationIssue(
+                            asset_id=asset.asset_id,
+                            track=asset.track,
+                            relpath=rel,
+                            reason="missing_file",
+                            expected_sha256=expected_sha,
+                            message=f"Missing FaceTexBench-v2 file for '{asset.asset_id}': {full}",
+                        )
+                    )
+                    continue
+                if full.stat().st_size == 0:
+                    issues.append(
+                        FaceTexVerificationIssue(
+                            asset_id=asset.asset_id,
+                            track=asset.track,
+                            relpath=rel,
+                            reason="empty_file",
+                            expected_sha256=expected_sha,
+                            message=f"Empty (0-byte) FaceTexBench-v2 file for '{asset.asset_id}': {full}",
+                        )
+                    )
+                    continue
+
+                actual_sha = _sha256_file(full)
+                if expected_sha:
+                    if actual_sha != expected_sha:
+                        issues.append(
+                            FaceTexVerificationIssue(
+                                asset_id=asset.asset_id,
+                                track=asset.track,
+                                relpath=rel,
+                                reason="sha256_mismatch",
+                                expected_sha256=expected_sha,
+                                actual_sha256=actual_sha,
+                                message=(
+                                    f"SHA-256 mismatch for '{asset.asset_id}' ({rel}): "
+                                    f"expected {expected_sha}, got {actual_sha}"
+                                ),
+                            )
+                        )
+                        continue
+                    verified_sha256s += 1
+                else:
+                    unhashed.append(rel)
+                verified_files += 1
+
+        report = FaceTexVerificationReport(
+            ok=len(issues) == 0,
+            data_root=str(root),
+            checked_assets=checked_assets,
+            skipped_assets=skipped_assets,
+            verified_files=verified_files,
+            verified_sha256s=verified_sha256s,
+            unhashed_relpaths=tuple(unhashed),
+            issues=tuple(issues),
+        )
+        if raise_on_error and not report.ok:
+            preview = "; ".join(i.message for i in issues[:3])
+            suffix = f" (+{len(issues) - 3} more)" if len(issues) > 3 else ""
+            raise AssetNotFoundError(
+                f"FaceTexBench-v2 verification failed ({len(issues)} issue(s)): {preview}{suffix}",
+                agent_fix_hint=(
+                    f"Stage missing/corrupted files via 'python scripts/fetch_face_tex_bench_assets.py "
+                    f"--source-root <dir> --output-dir {root}' or '--drive-root {self.drive_root} "
+                    f"--output-dir {root}' (Track A procedural smoke: '--stage-offline-bundles')."
+                ),
+            )
+        return report
 
 
 def _hard_stitch_uv(

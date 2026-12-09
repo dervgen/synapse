@@ -311,9 +311,11 @@ def test_repo_decontam_simhash_lock_loads_and_triggers_collision_quarantine(
     assert lock.schema_version == "decontam_simhash_lock_v1"
     assert lock.hamming_threshold == 6
     assert "recon-bench-v1" in lock.locked_benchmarks
-    assert len(lock.entries) == len(recon_manifest["assets"]) == 24
+    recon_entries = [e for e in lock.entries if e.benchmark == "recon-bench-v1"]
+    assert len(recon_entries) == len(recon_manifest["assets"]) == 24
+    assert len(lock.entries) >= 24
 
-    by_task = {e.task_id: e for e in lock.entries}
+    by_task = {e.task_id: e for e in recon_entries}
     for asset in recon_manifest["assets"]:
         tid = f"{asset['asset_id']}_{asset['name']}"
         assert tid in by_task

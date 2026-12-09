@@ -12,9 +12,25 @@
       "input_rig": "rig_5v_arc",
       "skin_profile": "fitz_i",
       "license_spdx": "Apache-2.0",
-      "simhash64": "0x0000000000001001",
-      "suites": ["fast", "cpu-replay", "gpu-nightly", "gpu-weekly-all"],
-      "test_cross_topology": true
+      "simhash64": "0x9f9aa7599104358a",
+      "suites": [
+        "fast",
+        "cpu-replay",
+        "gpu-nightly",
+        "gpu-weekly-all"
+      ],
+      "test_cross_topology": true,
+      "capture_relpaths": [
+        "track_a/FT01/bundle_meta.json",
+        "track_a/FT01/views_input/Light-LeftKey/00_arc_-40.png",
+        "track_a/FT01/views_input/Light-RightKey/00_arc_-40.png"
+      ],
+      "capture_sha256s": {
+        "track_a/FT01/bundle_meta.json": "e85c47504606e5ec44d6ae39233f35d441259e1b9196483052fff3411994ad42"
+      },
+      "consent_release_id": "",
+      "eval_only_nc": false,
+      "commercial_allowed": true
     },
     {
       "asset_id": "FT02",
@@ -25,9 +41,25 @@
       "input_rig": "rig_1v_front",
       "skin_profile": "fitz_iii",
       "license_spdx": "Apache-2.0",
-      "simhash64": "0x0000000000001002",
-      "suites": ["fast", "cpu-replay", "gpu-nightly", "gpu-weekly-all"],
-      "test_cross_topology": true
+      "simhash64": "0xa68203f0e91d4e22",
+      "suites": [
+        "fast",
+        "cpu-replay",
+        "gpu-nightly",
+        "gpu-weekly-all"
+      ],
+      "test_cross_topology": true,
+      "capture_relpaths": [
+        "track_a/FT02/bundle_meta.json",
+        "track_a/FT02/views_input/Light-LeftKey/00_front_0.png",
+        "track_a/FT02/views_input/Light-RightKey/00_front_0.png"
+      ],
+      "capture_sha256s": {
+        "track_a/FT02/bundle_meta.json": "bd8f10801d2032773fade10a10a7bdf4b2f5577ab06224ae575ddd43fb0dc199"
+      },
+      "consent_release_id": "",
+      "eval_only_nc": false,
+      "commercial_allowed": true
     },
     {
       "asset_id": "FT03",
@@ -38,9 +70,24 @@
       "input_rig": "rig_5v_arc",
       "skin_profile": "fitz_iv",
       "license_spdx": "Apache-2.0",
-      "simhash64": "0x0000000000001003",
-      "suites": ["fast", "cpu-replay", "gpu-weekly-all"],
-      "test_cross_topology": true
+      "simhash64": "0x084a08fc6cfd4e11",
+      "suites": [
+        "fast",
+        "cpu-replay",
+        "gpu-weekly-all"
+      ],
+      "test_cross_topology": true,
+      "capture_relpaths": [
+        "track_a/FT03/bundle_meta.json",
+        "track_a/FT03/views_input/Light-LeftKey/00_arc_-40.png",
+        "track_a/FT03/views_input/Light-RightKey/00_arc_-40.png"
+      ],
+      "capture_sha256s": {
+        "track_a/FT03/bundle_meta.json": "bd87f3778cf41783ae14dcdb3df758858f4d607d46babf969a2bb2a7522934b0"
+      },
+      "consent_release_id": "",
+      "eval_only_nc": false,
+      "commercial_allowed": true
     },
     {
       "asset_id": "FT04",
@@ -51,10 +98,26 @@
       "input_rig": "rig_orbit_60f_expr",
       "skin_profile": "fitz_vi",
       "license_spdx": "Apache-2.0",
-      "simhash64": "0x0000000000001004",
-      "suites": ["fast", "cpu-replay", "gpu-nightly", "gpu-weekly-all"],
+      "simhash64": "0x2aca1be6b9ddce39",
+      "suites": [
+        "fast",
+        "cpu-replay",
+        "gpu-nightly",
+        "gpu-weekly-all"
+      ],
       "has_expression_wrinkles": true,
-      "test_cross_topology": true
+      "test_cross_topology": true,
+      "capture_relpaths": [
+        "track_a/FT04/bundle_meta.json",
+        "track_a/FT04/views_input/Light-LeftKey/00_orbit_00.png",
+        "track_a/FT04/views_input/Light-RightKey/00_orbit_00.png"
+      ],
+      "capture_sha256s": {
+        "track_a/FT04/bundle_meta.json": "43a8438c12db26ea9f7278b606681c80173e360006749ac66bfa57baf0cb09e0"
+      },
+      "consent_release_id": "",
+      "eval_only_nc": false,
+      "commercial_allowed": true
     },
     {
       "asset_id": "FT05",
@@ -65,8 +128,23 @@
       "input_rig": "rig_5v_arc",
       "skin_profile": "fitz_ii",
       "license_spdx": "CC0-1.0",
-      "simhash64": "0x0000000000002005",
-      "suites": ["cpu-replay", "gpu-nightly", "gpu-weekly-all"]
+      "simhash64": "0x034b08f47dd14c11",
+      "suites": [
+        "cpu-replay",
+        "gpu-nightly",
+        "gpu-weekly-all"
+      ],
+      "capture_relpaths": [
+        "track_a/FT05/bundle_meta.json",
+        "track_a/FT05/views_input/Light-LeftKey/00_arc_-40.png",
+        "track_a/FT05/views_input/Light-RightKey/00_arc_-40.png"
+      ],
+      "capture_sha256s": {
+        "track_a/FT05/bundle_meta.json": "04257418d9694236f233dcfbe533e3e140fe9678c405c8949e2fee799891ec7c"
+      },
+      "consent_release_id": "",
+      "eval_only_nc": false,
+      "commercial_allowed": true
     },
     {
       "asset_id": "FT06",
@@ -77,9 +155,23 @@
       "input_rig": "rig_5v_arc",
       "skin_profile": "fitz_iii",
       "license_spdx": "CC0-1.0",
-      "simhash64": "0x0000000000002006",
+      "simhash64": "0x117b9d00d5e52c0f",
       "age_wrinkle_strength": 0.85,
-      "suites": ["cpu-replay", "gpu-weekly-all"]
+      "suites": [
+        "cpu-replay",
+        "gpu-weekly-all"
+      ],
+      "capture_relpaths": [
+        "track_a/FT06/bundle_meta.json",
+        "track_a/FT06/views_input/Light-LeftKey/00_arc_-40.png",
+        "track_a/FT06/views_input/Light-RightKey/00_arc_-40.png"
+      ],
+      "capture_sha256s": {
+        "track_a/FT06/bundle_meta.json": "65011dcd027a0f56f93cc3724c60e2cac1106a948e6aeca8f1567d8b18a84322"
+      },
+      "consent_release_id": "",
+      "eval_only_nc": false,
+      "commercial_allowed": true
     },
     {
       "asset_id": "FT07",
@@ -90,8 +182,22 @@
       "input_rig": "rig_1v_front",
       "skin_profile": "fitz_i",
       "license_spdx": "CC-BY-4.0",
-      "simhash64": "0x0000000000002007",
-      "suites": ["cpu-replay", "gpu-weekly-all"]
+      "simhash64": "0x35db8d0d9442955a",
+      "suites": [
+        "cpu-replay",
+        "gpu-weekly-all"
+      ],
+      "capture_relpaths": [
+        "track_a/FT07/bundle_meta.json",
+        "track_a/FT07/views_input/Light-LeftKey/00_front_0.png",
+        "track_a/FT07/views_input/Light-RightKey/00_front_0.png"
+      ],
+      "capture_sha256s": {
+        "track_a/FT07/bundle_meta.json": "ba49e49d794f5846b3003a5df06aded7ddf806252812df7d34b283629766875f"
+      },
+      "consent_release_id": "",
+      "eval_only_nc": false,
+      "commercial_allowed": true
     },
     {
       "asset_id": "FT08",
@@ -102,8 +208,22 @@
       "input_rig": "rig_5v_arc",
       "skin_profile": "fitz_iv",
       "license_spdx": "CC0-1.0",
-      "simhash64": "0x0000000000002008",
-      "suites": ["cpu-replay", "gpu-weekly-all"]
+      "simhash64": "0x997a9dd8ddec2c1d",
+      "suites": [
+        "cpu-replay",
+        "gpu-weekly-all"
+      ],
+      "capture_relpaths": [
+        "track_a/FT08/bundle_meta.json",
+        "track_a/FT08/views_input/Light-LeftKey/00_arc_-40.png",
+        "track_a/FT08/views_input/Light-RightKey/00_arc_-40.png"
+      ],
+      "capture_sha256s": {
+        "track_a/FT08/bundle_meta.json": "8d3b77223931928c11e8c64565bc487fe6d2bc7e9a40801a10acb121fabab6a8"
+      },
+      "consent_release_id": "",
+      "eval_only_nc": false,
+      "commercial_allowed": true
     },
     {
       "asset_id": "FT09",
@@ -114,8 +234,22 @@
       "input_rig": "rig_5v_arc",
       "skin_profile": "fitz_v",
       "license_spdx": "CC0-1.0",
-      "simhash64": "0x0000000000002009",
-      "suites": ["cpu-replay", "gpu-weekly-all"]
+      "simhash64": "0x113a9d9c65ac7107",
+      "suites": [
+        "cpu-replay",
+        "gpu-weekly-all"
+      ],
+      "capture_relpaths": [
+        "track_a/FT09/bundle_meta.json",
+        "track_a/FT09/views_input/Light-LeftKey/00_arc_-40.png",
+        "track_a/FT09/views_input/Light-RightKey/00_arc_-40.png"
+      ],
+      "capture_sha256s": {
+        "track_a/FT09/bundle_meta.json": "46d1675f9e8fa6ad588181a7858ea0d01d2ab013eb8aebc30419d1e460f15e19"
+      },
+      "consent_release_id": "",
+      "eval_only_nc": false,
+      "commercial_allowed": true
     },
     {
       "asset_id": "FT10",
@@ -126,8 +260,22 @@
       "input_rig": "rig_orbit_60f_expr",
       "skin_profile": "fitz_vi",
       "license_spdx": "CC-BY-4.0",
-      "simhash64": "0x0000000000002010",
-      "suites": ["cpu-replay", "gpu-weekly-all"]
+      "simhash64": "0x1992ed1d710c35ca",
+      "suites": [
+        "cpu-replay",
+        "gpu-weekly-all"
+      ],
+      "capture_relpaths": [
+        "track_a/FT10/bundle_meta.json",
+        "track_a/FT10/views_input/Light-LeftKey/00_orbit_00.png",
+        "track_a/FT10/views_input/Light-RightKey/00_orbit_00.png"
+      ],
+      "capture_sha256s": {
+        "track_a/FT10/bundle_meta.json": "bbd86bbecb0438002bf77dc06197d2617bbf73bb20528199e7d2510dbb799cab"
+      },
+      "consent_release_id": "",
+      "eval_only_nc": false,
+      "commercial_allowed": true
     },
     {
       "asset_id": "FT11",
@@ -136,11 +284,28 @@
       "tier": "tier_f3_occlusion_stress",
       "modality": "multi_view",
       "input_rig": "rig_5v_arc",
-      "input_lights": ["Light-LeftKey", "Light-RightKey"],
+      "input_lights": [
+        "Light-LeftKey",
+        "Light-RightKey"
+      ],
       "skin_profile": "fitz_ii",
       "license_spdx": "Apache-2.0",
-      "simhash64": "0x0000000000003011",
-      "suites": ["cpu-replay", "gpu-weekly-all"]
+      "simhash64": "0x02ca11a6edaf6e27",
+      "suites": [
+        "cpu-replay",
+        "gpu-weekly-all"
+      ],
+      "capture_relpaths": [
+        "track_a/FT11/bundle_meta.json",
+        "track_a/FT11/views_input/Light-LeftKey/00_arc_-40.png",
+        "track_a/FT11/views_input/Light-RightKey/00_arc_-40.png"
+      ],
+      "capture_sha256s": {
+        "track_a/FT11/bundle_meta.json": "d2c8cdfe66caea84fbe6ea0e311c809995ff686f18e9ed6132e22417814f6401"
+      },
+      "consent_release_id": "",
+      "eval_only_nc": false,
+      "commercial_allowed": true
     },
     {
       "asset_id": "FT12",
@@ -149,11 +314,28 @@
       "tier": "tier_f3_occlusion_stress",
       "modality": "multi_view",
       "input_rig": "rig_5v_arc",
-      "input_lights": ["Light-WarmIndoor", "Light-RightKey"],
+      "input_lights": [
+        "Light-WarmIndoor",
+        "Light-RightKey"
+      ],
       "skin_profile": "fitz_iii",
       "license_spdx": "Apache-2.0",
-      "simhash64": "0x0000000000003012",
-      "suites": ["cpu-replay", "gpu-weekly-all"]
+      "simhash64": "0x113b985055e16c1b",
+      "suites": [
+        "cpu-replay",
+        "gpu-weekly-all"
+      ],
+      "capture_relpaths": [
+        "track_a/FT12/bundle_meta.json",
+        "track_a/FT12/views_input/Light-WarmIndoor/00_arc_-40.png",
+        "track_a/FT12/views_input/Light-RightKey/00_arc_-40.png"
+      ],
+      "capture_sha256s": {
+        "track_a/FT12/bundle_meta.json": "4d642d26dc8ae7068c33d55ecccdc138bc9b83573cbac168a85dc7d633118dd8"
+      },
+      "consent_release_id": "",
+      "eval_only_nc": false,
+      "commercial_allowed": true
     },
     {
       "asset_id": "FT13",
@@ -162,12 +344,29 @@
       "tier": "tier_f3_occlusion_stress",
       "modality": "multi_view",
       "input_rig": "rig_5v_arc",
-      "input_lights": ["Light-HarshOil", "Light-RightKey"],
+      "input_lights": [
+        "Light-HarshOil",
+        "Light-RightKey"
+      ],
       "skin_profile": "fitz_iv",
       "oily_tzone_boost": 1.0,
       "license_spdx": "Apache-2.0",
-      "simhash64": "0x0000000000003013",
-      "suites": ["cpu-replay", "gpu-weekly-all"]
+      "simhash64": "0x0f024bf4f91dcf31",
+      "suites": [
+        "cpu-replay",
+        "gpu-weekly-all"
+      ],
+      "capture_relpaths": [
+        "track_a/FT13/bundle_meta.json",
+        "track_a/FT13/views_input/Light-HarshOil/00_arc_-40.png",
+        "track_a/FT13/views_input/Light-RightKey/00_arc_-40.png"
+      ],
+      "capture_sha256s": {
+        "track_a/FT13/bundle_meta.json": "8a95107c86240ade57441e4d81d664ca55d62f6f07215ac72dd5c9de2d956531"
+      },
+      "consent_release_id": "",
+      "eval_only_nc": false,
+      "commercial_allowed": true
     },
     {
       "asset_id": "FT14",
@@ -179,8 +378,22 @@
       "skin_profile": "fitz_ii",
       "has_glasses_occlusion": true,
       "license_spdx": "Apache-2.0",
-      "simhash64": "0x0000000000003014",
-      "suites": ["cpu-replay", "gpu-weekly-all"]
+      "simhash64": "0x1b9b0b90fd350c23",
+      "suites": [
+        "cpu-replay",
+        "gpu-weekly-all"
+      ],
+      "capture_relpaths": [
+        "track_a/FT14/bundle_meta.json",
+        "track_a/FT14/views_input/Light-LeftKey/00_arc_-40.png",
+        "track_a/FT14/views_input/Light-RightKey/00_arc_-40.png"
+      ],
+      "capture_sha256s": {
+        "track_a/FT14/bundle_meta.json": "4d97ad91b6ecd0ffbaf2c841ee8ba4ba8ceef754bc59d81c116aae134cf96341"
+      },
+      "consent_release_id": "",
+      "eval_only_nc": false,
+      "commercial_allowed": true
     },
     {
       "asset_id": "FT15",
@@ -191,8 +404,22 @@
       "input_rig": "rig_orbit_60f_expr",
       "skin_profile": "fitz_v",
       "license_spdx": "Apache-2.0",
-      "simhash64": "0x0000000000003015",
-      "suites": ["cpu-replay", "gpu-weekly-all"]
+      "simhash64": "0x264208f779d94e33",
+      "suites": [
+        "cpu-replay",
+        "gpu-weekly-all"
+      ],
+      "capture_relpaths": [
+        "track_a/FT15/bundle_meta.json",
+        "track_a/FT15/views_input/Light-LeftKey/00_orbit_00.png",
+        "track_a/FT15/views_input/Light-RightKey/00_orbit_00.png"
+      ],
+      "capture_sha256s": {
+        "track_a/FT15/bundle_meta.json": "96cbd2f46a00762110164155acaf3020e3b80032a61e2aaff7e4d386da729826"
+      },
+      "consent_release_id": "",
+      "eval_only_nc": false,
+      "commercial_allowed": true
     },
     {
       "asset_id": "FT16",
@@ -205,8 +432,23 @@
       "has_expression_wrinkles": true,
       "age_wrinkle_strength": 0.6,
       "license_spdx": "Apache-2.0",
-      "simhash64": "0x0000000000004016",
-      "suites": ["cpu-replay", "gpu-nightly", "gpu-weekly-all"]
+      "simhash64": "0x9993ce51f550b5da",
+      "suites": [
+        "cpu-replay",
+        "gpu-nightly",
+        "gpu-weekly-all"
+      ],
+      "capture_relpaths": [
+        "track_a/FT16/bundle_meta.json",
+        "track_a/FT16/views_input/Light-LeftKey/00_orbit_00.png",
+        "track_a/FT16/views_input/Light-RightKey/00_orbit_00.png"
+      ],
+      "capture_sha256s": {
+        "track_a/FT16/bundle_meta.json": "fc2e6eba9dc6fc1b62a8080483f2e4e7ef31315434250ef453bb026ec9f8cebf"
+      },
+      "consent_release_id": "",
+      "eval_only_nc": false,
+      "commercial_allowed": true
     },
     {
       "asset_id": "FT17",
@@ -219,8 +461,22 @@
       "has_expression_wrinkles": true,
       "age_wrinkle_strength": 0.65,
       "license_spdx": "Apache-2.0",
-      "simhash64": "0x0000000000004017",
-      "suites": ["cpu-replay", "gpu-weekly-all"]
+      "simhash64": "0x2e4e09ef289fdb13",
+      "suites": [
+        "cpu-replay",
+        "gpu-weekly-all"
+      ],
+      "capture_relpaths": [
+        "track_a/FT17/bundle_meta.json",
+        "track_a/FT17/views_input/Light-LeftKey/00_orbit_00.png",
+        "track_a/FT17/views_input/Light-RightKey/00_orbit_00.png"
+      ],
+      "capture_sha256s": {
+        "track_a/FT17/bundle_meta.json": "861ee5d7dc3049483152b8f840b92e8de74d40205ac7fecd6c43bbfe5b79c4e9"
+      },
+      "consent_release_id": "",
+      "eval_only_nc": false,
+      "commercial_allowed": true
     },
     {
       "asset_id": "FT18",
@@ -231,8 +487,22 @@
       "input_rig": "rig_1v_front",
       "skin_profile": "fitz_iii",
       "license_spdx": "Apache-2.0",
-      "simhash64": "0x0000000000004018",
-      "suites": ["cpu-replay", "gpu-weekly-all"]
+      "simhash64": "0x26ca03e6a5dd4e23",
+      "suites": [
+        "cpu-replay",
+        "gpu-weekly-all"
+      ],
+      "capture_relpaths": [
+        "track_a/FT18/bundle_meta.json",
+        "track_a/FT18/views_input/Light-LeftKey/00_front_0.png",
+        "track_a/FT18/views_input/Light-RightKey/00_front_0.png"
+      ],
+      "capture_sha256s": {
+        "track_a/FT18/bundle_meta.json": "302de90edc861efabc3f9b94578788894dbce35e0e41992742184b56d37bd6ed"
+      },
+      "consent_release_id": "",
+      "eval_only_nc": false,
+      "commercial_allowed": true
     },
     {
       "asset_id": "FT19",
@@ -244,8 +514,23 @@
       "skin_profile": "fitz_iii",
       "test_cross_topology": true,
       "license_spdx": "CC0-1.0",
-      "simhash64": "0x0000000000004019",
-      "suites": ["cpu-replay", "gpu-nightly", "gpu-weekly-all"]
+      "simhash64": "0x5edaa718e10c35a3",
+      "suites": [
+        "cpu-replay",
+        "gpu-nightly",
+        "gpu-weekly-all"
+      ],
+      "capture_relpaths": [
+        "track_a/FT19/bundle_meta.json",
+        "track_a/FT19/views_input/Light-LeftKey/00_arc_-40.png",
+        "track_a/FT19/views_input/Light-RightKey/00_arc_-40.png"
+      ],
+      "capture_sha256s": {
+        "track_a/FT19/bundle_meta.json": "4cef2899d058d4176a74f426ce0ffd58de859c0b705fc749614a2ffb27cbfec6"
+      },
+      "consent_release_id": "",
+      "eval_only_nc": false,
+      "commercial_allowed": true
     },
     {
       "asset_id": "FT20",
@@ -257,8 +542,22 @@
       "skin_profile": "fitz_v",
       "test_cross_topology": true,
       "license_spdx": "Apache-2.0",
-      "simhash64": "0x0000000000004020",
-      "suites": ["cpu-replay", "gpu-weekly-all"]
+      "simhash64": "0x092e1cdf74cf735b",
+      "suites": [
+        "cpu-replay",
+        "gpu-weekly-all"
+      ],
+      "capture_relpaths": [
+        "track_a/FT20/bundle_meta.json",
+        "track_a/FT20/views_input/Light-LeftKey/00_arc_-40.png",
+        "track_a/FT20/views_input/Light-RightKey/00_arc_-40.png"
+      ],
+      "capture_sha256s": {
+        "track_a/FT20/bundle_meta.json": "0eb19413c2a25d50c8636b4de77dc2200c34cded739b09d78c119c4ea0075c31"
+      },
+      "consent_release_id": "",
+      "eval_only_nc": false,
+      "commercial_allowed": true
     },
     {
       "asset_id": "RB01",
@@ -269,8 +568,20 @@
       "input_rig": "rig_1v_front",
       "skin_profile": "fitz_ii",
       "license_spdx": "CC-BY-4.0",
-      "simhash64": "0x000000000000b001",
-      "suites": ["cpu-replay", "gpu-nightly", "gpu-weekly-all"]
+      "simhash64": "0x1d9b8d19f504b58b",
+      "suites": [
+        "cpu-replay",
+        "gpu-nightly",
+        "gpu-weekly-all"
+      ],
+      "capture_relpaths": [
+        "captures/RB01/light_left.png",
+        "captures/RB01/light_right.png"
+      ],
+      "capture_sha256s": {},
+      "consent_release_id": "pending_studio_release_RB01",
+      "eval_only_nc": true,
+      "commercial_allowed": false
     },
     {
       "asset_id": "RB02",
@@ -281,8 +592,19 @@
       "input_rig": "rig_1v_front",
       "skin_profile": "fitz_iv",
       "license_spdx": "CC-BY-4.0",
-      "simhash64": "0x000000000000b002",
-      "suites": ["cpu-replay", "gpu-weekly-all"]
+      "simhash64": "0x0d3a0dac748f0913",
+      "suites": [
+        "cpu-replay",
+        "gpu-weekly-all"
+      ],
+      "capture_relpaths": [
+        "captures/RB02/light_left.png",
+        "captures/RB02/light_right.png"
+      ],
+      "capture_sha256s": {},
+      "consent_release_id": "pending_studio_release_RB02",
+      "eval_only_nc": true,
+      "commercial_allowed": false
     },
     {
       "asset_id": "RB03",
@@ -293,8 +615,19 @@
       "input_rig": "rig_1v_front",
       "skin_profile": "fitz_vi",
       "license_spdx": "CC-BY-4.0",
-      "simhash64": "0x000000000000b003",
-      "suites": ["cpu-replay", "gpu-weekly-all"]
+      "simhash64": "0x093b1d8cb4cd291b",
+      "suites": [
+        "cpu-replay",
+        "gpu-weekly-all"
+      ],
+      "capture_relpaths": [
+        "captures/RB03/light_left.png",
+        "captures/RB03/light_right.png"
+      ],
+      "capture_sha256s": {},
+      "consent_release_id": "pending_studio_release_RB03",
+      "eval_only_nc": true,
+      "commercial_allowed": false
     },
     {
       "asset_id": "RB04",
@@ -305,8 +638,19 @@
       "input_rig": "rig_1v_front",
       "skin_profile": "fitz_i",
       "license_spdx": "CC-BY-4.0",
-      "simhash64": "0x000000000000b004",
-      "suites": ["cpu-replay", "gpu-weekly-all"]
+      "simhash64": "0x086b19a6f5ef4c17",
+      "suites": [
+        "cpu-replay",
+        "gpu-weekly-all"
+      ],
+      "capture_relpaths": [
+        "captures/RB04/light_left.png",
+        "captures/RB04/light_right.png"
+      ],
+      "capture_sha256s": {},
+      "consent_release_id": "pending_studio_release_RB04",
+      "eval_only_nc": true,
+      "commercial_allowed": false
     },
     {
       "asset_id": "RB05",
@@ -317,8 +661,20 @@
       "input_rig": "rig_orbit_60f_expr",
       "skin_profile": "fitz_iii",
       "license_spdx": "CC0-1.0",
-      "simhash64": "0x000000000000b005",
-      "suites": ["cpu-replay", "gpu-nightly", "gpu-weekly-all"]
+      "simhash64": "0x999b9f50d5e4240f",
+      "suites": [
+        "cpu-replay",
+        "gpu-nightly",
+        "gpu-weekly-all"
+      ],
+      "capture_relpaths": [
+        "captures/RB05/holdout_orbit.mp4",
+        "captures/RB05/capture_meta.json"
+      ],
+      "capture_sha256s": {},
+      "consent_release_id": "pending_studio_release_RB05",
+      "eval_only_nc": true,
+      "commercial_allowed": false
     },
     {
       "asset_id": "RB06",
@@ -329,8 +685,19 @@
       "input_rig": "rig_orbit_60f_expr",
       "skin_profile": "fitz_v",
       "license_spdx": "CC0-1.0",
-      "simhash64": "0x000000000000b006",
-      "suites": ["cpu-replay", "gpu-weekly-all"]
+      "simhash64": "0xa88208d764fbfe5a",
+      "suites": [
+        "cpu-replay",
+        "gpu-weekly-all"
+      ],
+      "capture_relpaths": [
+        "captures/RB06/holdout_orbit.mp4",
+        "captures/RB06/capture_meta.json"
+      ],
+      "capture_sha256s": {},
+      "consent_release_id": "pending_studio_release_RB06",
+      "eval_only_nc": true,
+      "commercial_allowed": false
     },
     {
       "asset_id": "RB07",
@@ -342,8 +709,20 @@
       "skin_profile": "fitz_ii",
       "has_glasses_occlusion": true,
       "license_spdx": "CC0-1.0",
-      "simhash64": "0x000000000000b007",
-      "suites": ["cpu-replay", "gpu-weekly-all"]
+      "simhash64": "0xa68ea55fa4cef64e",
+      "suites": [
+        "cpu-replay",
+        "gpu-weekly-all"
+      ],
+      "capture_relpaths": [
+        "captures/RB07/light_left.png",
+        "captures/RB07/light_right.png",
+        "captures/RB07/occlusion_mask.png"
+      ],
+      "capture_sha256s": {},
+      "consent_release_id": "pending_studio_release_RB07",
+      "eval_only_nc": true,
+      "commercial_allowed": false
     },
     {
       "asset_id": "RB08",
@@ -355,8 +734,20 @@
       "skin_profile": "fitz_iv",
       "has_glasses_occlusion": true,
       "license_spdx": "CC0-1.0",
-      "simhash64": "0x000000000000b008",
-      "suites": ["cpu-replay", "gpu-weekly-all"]
+      "simhash64": "0xaac22bd7a9d9de3a",
+      "suites": [
+        "cpu-replay",
+        "gpu-weekly-all"
+      ],
+      "capture_relpaths": [
+        "captures/RB08/light_left.png",
+        "captures/RB08/light_right.png",
+        "captures/RB08/occlusion_mask.png"
+      ],
+      "capture_sha256s": {},
+      "consent_release_id": "pending_studio_release_RB08",
+      "eval_only_nc": true,
+      "commercial_allowed": false
     }
   ]
 }
