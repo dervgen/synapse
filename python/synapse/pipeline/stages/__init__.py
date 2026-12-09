@@ -30,6 +30,7 @@ from synapse.pipeline.stages.recon import (
     handle_judge_solver_hybrid,
     handle_kinematic_distill,
     handle_recon_bench_eval,
+    handle_text_to_motion,
     handle_video_to_3d_invert,
 )
 from synapse.pipeline.stages.refine import handle_anatomical_refine
@@ -83,6 +84,7 @@ __all__ = [
     "handle_rsi_quadforge_round",
     "handle_style_extract_and_map",
     "handle_surgical_composite",
+    "handle_text_to_motion",
     "handle_video_to_3d_invert",
     "handle_video_to_asset",
 ]

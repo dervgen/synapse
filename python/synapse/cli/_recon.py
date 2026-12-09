@@ -1459,6 +1459,77 @@ def register_recon_subparser(
         help="Fail with exit 40 if post-IK foot sliding exceeds 0.5 cm",
     )
 
+    recon_t2m = recon_sub.add_parser(
+        "text-to-motion",
+        help="Generate grounded SMPL22 3D human motion from text via HY-Motion 1.0 (SYN-RFC-0075)",
+        parents=parents,
+    )
+    recon_t2m.add_argument("--prompt", required=True, help="Text description of target motion")
+    recon_t2m.add_argument(
+        "--model",
+        choices=["hy_motion_1_0", "hy_motion_1_0_lite"],
+        default="hy_motion_1_0_lite",
+        help="HY-Motion 1.0 model variant (default: hy_motion_1_0_lite)",
+    )
+    recon_t2m.add_argument(
+        "--duration",
+        type=float,
+        default=4.0,
+        help="Clip duration in seconds [0.67..12.0] at 30 fps (default: 4.0)",
+    )
+    recon_t2m.add_argument("--seed", type=int, default=42, help="Random seed (default: 42)")
+    recon_t2m.add_argument(
+        "--serving-url",
+        default=None,
+        help="dervgen_serving base URL (e.g. http://127.0.0.1:8080)",
+    )
+    recon_t2m.add_argument(
+        "--stats-dir",
+        default=None,
+        help="Optional directory containing Mean.npy and Std.npy",
+    )
+    recon_t2m.add_argument(
+        "--territory",
+        default=None,
+        help="Explicit ISO-3166-1 alpha-2 territory (EU-27/UK/GB/KR excluded per License §5(c))",
+    )
+    recon_t2m.add_argument(
+        "--allow-restricted-community",
+        action="store_true",
+        default=False,
+        help="Explicitly opt into Tencent HY-Motion 1.0 Community License terms",
+    )
+    recon_t2m.add_argument(
+        "--commercial-only",
+        action=argparse.BooleanOptionalAction,
+        default=True,
+        help="Enforce commercial-only policy (default: True; blocks community-only HY-Motion)",
+    )
+    recon_t2m.add_argument(
+        "--mau-estimate",
+        type=int,
+        default=None,
+        help="Optional product MAU estimate checked against 1,000,000 License §4 ceiling",
+    )
+    recon_t2m.add_argument(
+        "--output",
+        "-o",
+        default="./output/text_to_motion",
+        help="Output directory for motion.npz and metadata.json",
+    )
+    recon_t2m.add_argument(
+        "--strict-slip-gate",
+        action="store_true",
+        default=False,
+        help="Fail with exit 40 if post-IK foot sliding exceeds 0.5 cm",
+    )
+    recon_t2m.add_argument(
+        "--allow-mock",
+        action="store_true",
+        default=False,
+        help="Permit synthetic o6dp fixture in offline CPU unit tests",
+    )
+
     recon_face_tex = recon_sub.add_parser(
         "face-texture",
         help="Reconstruct facial OpenPBR MaterialIR v2 texture pack from image, multi-view, or video (SYN-RFC-0072)",
@@ -1611,6 +1682,38 @@ def register_recon_subparser(
         help="Optional output directory to write domain_run_result.json",
     )
     return cast(argparse.ArgumentParser, recon_parser)
+
+
+def _cmd_recon_text_to_motion(args: argparse.Namespace) -> dict[str, Any]:
+    """Generate grounded SMPL22 3D human motion from text via HY-Motion 1.0 (SYN-RFC-0075)."""
+    from synapse.recon.hymotion_client import (
+        HyMotionModelId,
+        TextToMotionConfig,
+        generate_text_to_motion,
+    )
+
+    model_raw = str(getattr(args, "model", "hy_motion_1_0_lite")).strip().lower()
+    model_id: HyMotionModelId = (
+        "hy_motion_1_0" if model_raw == "hy_motion_1_0" else "hy_motion_1_0_lite"
+    )
+    cfg = TextToMotionConfig(
+        model_id=model_id,
+        duration_sec=float(getattr(args, "duration", 4.0)),
+        seed=int(getattr(args, "seed", 42)),
+        serving_url=getattr(args, "serving_url", None),
+        stats_dir=getattr(args, "stats_dir", None),
+        output_dir=Path(str(getattr(args, "output", "./output/text_to_motion"))),
+        commercial_only=bool(getattr(args, "commercial_only", True)),
+        allow_restricted_community=bool(getattr(args, "allow_restricted_community", False)),
+        territory=getattr(args, "territory", None),
+        mau_estimate=getattr(args, "mau_estimate", None),
+        strict_slip_gate=bool(getattr(args, "strict_slip_gate", False)),
+        allow_mock=bool(getattr(args, "allow_mock", False)),
+    )
+    res = generate_text_to_motion(str(getattr(args, "prompt", "")), config=cfg)
+    summary = res.to_summary_dict()
+    summary["status"] = "ok"
+    return summary
 
 
 def _cmd_recon_extract_motion(args: argparse.Namespace) -> dict[str, Any]:
@@ -1958,6 +2061,13 @@ def dispatch_recon(
     elif recon_cmd == "extract-motion":
         return _run_with_json_mode(
             _cmd_recon_extract_motion,
+            parsed,
+            json_mode,
+            trace_ctx,
+        )
+    elif recon_cmd == "text-to-motion":
+        return _run_with_json_mode(
+            _cmd_recon_text_to_motion,
             parsed,
             json_mode,
             trace_ctx,
