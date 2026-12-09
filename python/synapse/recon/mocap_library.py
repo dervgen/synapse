@@ -19,6 +19,7 @@ import gzip
 import hashlib
 import json
 import os
+import random
 import subprocess
 import tempfile
 import zipfile
@@ -39,6 +40,97 @@ if TYPE_CHECKING:
 
 DEFAULT_GDRIVE_MOCAP_LIBRARY_URI = "gdrive:dervgen/data/datasets/mocap_library_v1"
 DEFAULT_LOCAL_CACHE_DIR = Path.home() / ".cache" / "synapse" / "mocap_library_v1"
+
+# Default curated 40-clip stratified benchmark quotas across all 11 dataset families (1P + 2P)
+DEFAULT_EVAL_SUBSET_QUOTAS_V1: dict[str, int] = {
+    "motionx": 7,  # KungFu, HuMMaN, Perform, HAA500, Animation, Music, IDEA400
+    "amass": 6,  # Multi-dataset MoSh++ optical ground truth (ACCAD, KIT, GRAB, BMLmovi, etc.)
+    "interhuman": 4,  # 2-person interactive SMPL ground truth + captions
+    "interx": 4,  # 2-person interactive SMPL-X ground truth + captions
+    "cmu": 4,  # Classic optical BVH + human descriptions
+    "style100": 4,  # 100STYLE stylized locomotion
+    "aistpp": 3,  # Complex street dance choreography (60->30fps)
+    "beat2": 3,  # Conversational expressive gestures (multi-language)
+    "bandai": 2,  # Bandai Namco expressive combat / locomotion
+    "sfu": 2,  # SFU Wushu / Yoga / Parkour
+    "lafan1": 1,  # LAFAN1 long parkour / obstacle sequences
+}
+
+
+def mocap_source_family(source: str) -> str:
+    """Collapse fine-grained source names (``amass_*``, ``motionx_*``, ``bandai_*``) to family."""
+    low = source.strip().lower()
+    if low.startswith("amass_"):
+        return "amass"
+    if low.startswith("motionx_"):
+        return "motionx"
+    if low.startswith("bandai_"):
+        return "bandai"
+    return low
+
+
+def _dynamics_regime(entry: MocapLibraryEntry) -> str:
+    spd = float(entry.peak_wrist_speed_mps) + float(entry.peak_ankle_speed_mps)
+    if spd < 3.0:
+        return "low"
+    if spd < 7.0:
+        return "medium"
+    return "high"
+
+
+def _pick_diverse_round_robin(
+    pool: list[MocapLibraryEntry],
+    quota: int,
+    *,
+    rng: random.Random,
+    chosen_ids: set[str],
+    used_sources: Counter[str],
+    used_cats: Counter[str],
+) -> list[MocapLibraryEntry]:
+    """Select up to ``quota`` entries while balancing sub-source, category, and speed tier."""
+    if quota <= 0 or not pool:
+        return []
+    # Deterministically shuffle inside (category, dynamics_regime) buckets
+    buckets: dict[tuple[str, str], list[MocapLibraryEntry]] = {}
+    for c in sorted(pool, key=lambda x: x.clip_id):
+        if c.clip_id in chosen_ids:
+            continue
+        key = (c.category, _dynamics_regime(c))
+        buckets.setdefault(key, []).append(c)
+    for lst in buckets.values():
+        rng.shuffle(lst)
+
+    picked: list[MocapLibraryEntry] = []
+    bucket_keys = sorted(buckets.keys())
+    while len(picked) < quota and bucket_keys:
+        # Prioritize underrepresented categories & spread across speed regimes
+        bucket_keys.sort(key=lambda k: (used_cats[k[0]], k[1], k[0]))
+        progressed = False
+        next_keys: list[tuple[str, str]] = []
+        for k in bucket_keys:
+            if len(picked) >= quota:
+                next_keys.append(k)
+                continue
+            lst = buckets[k]
+            # Prefer a clip whose fine-grained source hasn't been used yet
+            lst_sorted_idx = sorted(
+                range(len(lst)),
+                key=lambda i: (used_sources[lst[i].source], i),
+            )
+            chosen_idx = lst_sorted_idx[0]
+            item = lst.pop(chosen_idx)
+            if item.clip_id not in chosen_ids:
+                chosen_ids.add(item.clip_id)
+                used_sources[item.source] += 1
+                used_cats[item.category] += 1
+                picked.append(item)
+                progressed = True
+            if lst:
+                next_keys.append(k)
+        bucket_keys = next_keys
+        if not progressed:
+            break
+    return picked
 
 
 def _sha256_file(path: Path) -> str:
@@ -256,6 +348,134 @@ class MocapLibraryIndex:
             "by_category": dict(sorted(Counter(c.category for c in self.clips).items())),
             "by_profile": dict(sorted(Counter(c.retarget_profile for c in self.clips).items())),
         }
+
+    def sample_stratified(
+        self,
+        *,
+        total: int = 40,
+        seed: int = 20261209,
+        sources: Sequence[str] | None = None,
+        categories: Sequence[str] | None = None,
+        person_counts: Sequence[int] | None = None,
+        min_frames: int = 45,
+        max_frames: int = 1800,
+        min_head_foot_height_m: float = 0.95,
+        max_head_foot_height_m: float = 2.20,
+        quotas: dict[str, int] | None = None,
+        min_ratio_2p: float = 0.20,
+    ) -> list[MocapLibraryEntry]:
+        """Deterministically draw a balanced, quality-gated evaluation subset from the full catalog.
+
+        Guarantees multi-source, multi-category, and speed-regime diversity (plus 1P/2P coverage)
+        while enforcing upright standing span & minimum duration bounds so evaluation suites stay
+        representative without downloading or iterating tens of thousands of clips.
+        """
+        if total <= 0:
+            return []
+
+        src_filter = {s.strip().lower() for s in sources} if sources else None
+        cat_filter = {c.strip().lower() for c in categories} if categories else None
+        pc_filter = {int(p) for p in person_counts} if person_counts else None
+
+        eligible: list[MocapLibraryEntry] = []
+        for c in sorted(self.clips, key=lambda x: x.clip_id):
+            if not (min_frames <= c.frame_count <= max_frames):
+                continue
+            if not (min_head_foot_height_m <= c.head_foot_height_m <= max_head_foot_height_m):
+                continue
+            if src_filter is not None and (
+                c.source.lower() not in src_filter
+                and mocap_source_family(c.source) not in src_filter
+            ):
+                continue
+            if cat_filter is not None and c.category.lower() not in cat_filter:
+                continue
+            if pc_filter is not None and c.person_count not in pc_filter:
+                continue
+            eligible.append(c)
+
+        if not eligible:
+            return []
+
+        rng = random.Random(seed)
+        chosen: list[MocapLibraryEntry] = []
+        chosen_ids: set[str] = set()
+        used_sources: Counter[str] = Counter()
+        used_cats: Counter[str] = Counter()
+
+        if quotas:
+            for key in sorted(quotas.keys()):
+                q = min(int(quotas[key]), max(0, total - len(chosen)))
+                if q <= 0:
+                    continue
+                k_low = key.strip().lower()
+                pool = [
+                    c
+                    for c in eligible
+                    if c.clip_id not in chosen_ids
+                    and (
+                        c.source.lower() == k_low
+                        or mocap_source_family(c.source) == k_low
+                        or c.category.lower() == k_low
+                    )
+                ]
+                chosen.extend(
+                    _pick_diverse_round_robin(
+                        pool,
+                        q,
+                        rng=rng,
+                        chosen_ids=chosen_ids,
+                        used_sources=used_sources,
+                        used_cats=used_cats,
+                    )
+                )
+
+        # Fill remaining budget (or full budget when quotas is None) with balanced 1P/2P allocation
+        remaining = total - len(chosen)
+        if remaining > 0:
+            rem_pool = [c for c in eligible if c.clip_id not in chosen_ids]
+            pool_2p = [c for c in rem_pool if c.person_count >= 2]
+            pool_1p = [c for c in rem_pool if c.person_count == 1]
+            already_2p = sum(1 for c in chosen if c.person_count >= 2)
+            target_2p_total = round(total * max(0.0, min(1.0, min_ratio_2p)))
+            need_2p = max(0, min(len(pool_2p), target_2p_total - already_2p, remaining))
+            if need_2p > 0:
+                picked_2p = _pick_diverse_round_robin(
+                    pool_2p,
+                    need_2p,
+                    rng=rng,
+                    chosen_ids=chosen_ids,
+                    used_sources=used_sources,
+                    used_cats=used_cats,
+                )
+                chosen.extend(picked_2p)
+            left = total - len(chosen)
+            if left > 0 and pool_1p:
+                chosen.extend(
+                    _pick_diverse_round_robin(
+                        [c for c in pool_1p if c.clip_id not in chosen_ids],
+                        left,
+                        rng=rng,
+                        chosen_ids=chosen_ids,
+                        used_sources=used_sources,
+                        used_cats=used_cats,
+                    )
+                )
+            # Final fallback if 1P ran out and 2P still has items
+            left = total - len(chosen)
+            if left > 0:
+                chosen.extend(
+                    _pick_diverse_round_robin(
+                        [c for c in eligible if c.clip_id not in chosen_ids],
+                        left,
+                        rng=rng,
+                        chosen_ids=chosen_ids,
+                        used_sources=used_sources,
+                        used_cats=used_cats,
+                    )
+                )
+
+        return chosen[:total]
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -529,6 +749,19 @@ class MocapLibraryClient:
         """Delegate query filtering to ``MocapLibraryIndex.search``."""
         return self.index.search(**kwargs)
 
+    def sample_stratified(self, **kwargs: Any) -> list[MocapLibraryEntry]:
+        """Delegate deterministic stratified subset sampling to ``MocapLibraryIndex.sample_stratified``."""
+        return self.index.sample_stratified(**kwargs)
+
+    def resolve_eval_subset(
+        self,
+        subset_manifest_path: str | Path,
+        *,
+        eval_tier: str | None = None,
+    ) -> list[MocapLibraryEntry]:
+        """Read a committed eval subset manifest JSON and return ``MocapLibraryEntry`` items."""
+        return load_eval_subset_entries(subset_manifest_path, eval_tier=eval_tier)
+
     def stats(self) -> dict[str, Any]:
         """Return summary counts and total hours across the remote Google Drive library."""
         return self.index.stats()
@@ -705,12 +938,106 @@ class MocapLibraryClient:
         )
 
 
+def export_eval_subset_manifest(
+    entries: Sequence[MocapLibraryEntry],
+    output_path: str | Path,
+    *,
+    subset_name: str = "mocap_eval_subset_v1",
+    remote_uri: str = DEFAULT_GDRIVE_MOCAP_LIBRARY_URI,
+    nightly_count: int = 8,
+    selection_policy: dict[str, Any] | None = None,
+) -> Path:
+    """Serialize a curated fixed evaluation subset JSON (with ``nightly-8`` + full ``eval-N`` tiers)."""
+    entries_list = list(entries)
+    # Choose nightly tier spanning unique categories & at least two 2P entries first
+    nightly_ids: list[str] = []
+    seen_fams: set[str] = set()
+    two_p = [e for e in entries_list if e.person_count >= 2]
+    for e in two_p[: max(1, min(2, nightly_count // 4))]:
+        nightly_ids.append(e.clip_id)
+        seen_fams.add(mocap_source_family(e.source))
+    for e in entries_list:
+        if len(nightly_ids) >= nightly_count:
+            break
+        fam = mocap_source_family(e.source)
+        if fam not in seen_fams and e.clip_id not in nightly_ids:
+            nightly_ids.append(e.clip_id)
+            seen_fams.add(fam)
+    for e in entries_list:
+        if len(nightly_ids) >= nightly_count:
+            break
+        if e.clip_id not in nightly_ids:
+            nightly_ids.append(e.clip_id)
+    nightly_set = set(nightly_ids)
+
+    clips_payload: list[dict[str, Any]] = []
+    for e in entries_list:
+        d = e.to_dict()
+        d["source_family"] = mocap_source_family(e.source)
+        d["dynamics_regime"] = _dynamics_regime(e)
+        d["eval_tiers"] = (
+            [f"nightly-{nightly_count}", f"eval-{len(entries_list)}"]
+            if e.clip_id in nightly_set
+            else [f"eval-{len(entries_list)}"]
+        )
+        clips_payload.append(d)
+
+    sub_idx = MocapLibraryIndex(
+        schema_version="2.0",
+        remote_uri=remote_uri.rstrip("/"),
+        clips=entries_list,
+    )
+    stats = sub_idx.stats()
+    stats["by_source_family"] = dict(
+        sorted(Counter(mocap_source_family(c.source) for c in entries_list).items())
+    )
+    stats["by_dynamics_regime"] = dict(
+        sorted(Counter(_dynamics_regime(c) for c in entries_list).items())
+    )
+    stats[f"nightly_{nightly_count}_ids"] = nightly_ids
+
+    payload = {
+        "schema_version": "1.0",
+        "subset_name": subset_name,
+        "remote_uri": remote_uri.rstrip("/"),
+        "selection_policy": selection_policy or {},
+        "stats": stats,
+        "clips": clips_payload,
+    }
+    out = Path(output_path)
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
+    return out
+
+
+def load_eval_subset_entries(
+    manifest_path: str | Path,
+    *,
+    eval_tier: str | None = None,
+) -> list[MocapLibraryEntry]:
+    """Load curated ``MocapLibraryEntry`` records from a committed subset manifest JSON."""
+    raw = json.loads(Path(manifest_path).read_text(encoding="utf-8"))
+    tier_low = eval_tier.strip().lower() if eval_tier else ""
+    out: list[MocapLibraryEntry] = []
+    for item in raw.get("clips", []):
+        if tier_low:
+            tiers = [str(t).lower() for t in item.get("eval_tiers", ())]
+            if tier_low not in tiers:
+                continue
+        out.append(MocapLibraryEntry.from_dict(item))
+    return out
+
+
 __all__ = [
+    "DEFAULT_EVAL_SUBSET_QUOTAS_V1",
     "DEFAULT_GDRIVE_MOCAP_LIBRARY_URI",
     "DEFAULT_LOCAL_CACHE_DIR",
     "MocapLibraryClient",
     "MocapLibraryEntry",
     "MocapLibraryIndex",
+    "export_eval_subset_manifest",
+    "load_eval_subset_entries",
+    "mocap_source_family",
     "save_multi_person_npz",
     "slice_peak_motion_window",
 ]
