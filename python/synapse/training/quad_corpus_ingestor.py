@@ -33,6 +33,13 @@ from typing import Any, Literal
 from pydantic import BaseModel, Field, field_validator
 
 from synapse.errors import ContractValidationError, QualityGateError
+from synapse.models.decontam import (
+    DecontamLock,
+    DecontamLockEntry,
+    HashSpace,
+    hamming_distance_hex64,
+    load_decontam_lock,
+)
 
 __all__ = [
     "COMMERCIAL_SPDX_ALLOWLIST",
@@ -44,6 +51,7 @@ __all__ = [
     "DecontamLock",
     "DecontamLockEntry",
     "FMeshV2Data",
+    "HashSpace",
     "QuadCorpusIngestConfig",
     "QuadCorpusIngestResult",
     "QuadCorpusRecord",
@@ -116,71 +124,6 @@ def is_commercial_spdx(spdx_license: str) -> bool:
     if any(tok in upper for tok in _FORBIDDEN_LICENSE_TOKENS):
         return False
     return normalized in COMMERCIAL_SPDX_ALLOWLIST
-
-
-def _parse_hex64(value: str) -> int:
-    text = value.strip().lower()
-    if text.startswith("0x"):
-        text = text[2:]
-    if not text or len(text) > 16:
-        raise ContractValidationError(
-            f"Invalid 64-bit hex SimHash: {value!r}",
-            agent_fix_hint="Provide a 64-bit hex string like '0x8f42a91c03d711be'.",
-        )
-    try:
-        return int(text, 16)
-    except ValueError as exc:
-        raise ContractValidationError(
-            f"Non-hex 64-bit SimHash: {value!r}",
-            agent_fix_hint="Provide a valid hexadecimal 64-bit SimHash.",
-        ) from exc
-
-
-def hamming_distance_hex64(hash_a: str, hash_b: str) -> int:
-    """Compute bit-level Hamming distance between two 64-bit hexadecimal SimHashes."""
-    xor_val = _parse_hex64(hash_a) ^ _parse_hex64(hash_b)
-    return xor_val.bit_count()
-
-
-class DecontamLockEntry(BaseModel):
-    """Single benchmark asset fingerprint inside `decontam_simhash.lock.json`."""
-
-    benchmark: str
-    task_id: str
-    sha256: str
-    geometry_simhash64: str
-    skeleton_hash: str | None = None
-
-
-class DecontamLock(BaseModel):
-    """Cross-benchmark decontamination lock (`decontam_simhash_lock_v1`)."""
-
-    schema_version: Literal["decontam_simhash_lock_v1"] = "decontam_simhash_lock_v1"
-    hamming_threshold: int = Field(default=6, ge=1, le=64)
-    locked_benchmarks: list[str] = Field(default_factory=list)
-    entries: list[DecontamLockEntry] = Field(default_factory=list)
-
-    def find_collision(
-        self,
-        *,
-        geometry_simhash64: str,
-        sha256: str | None = None,
-    ) -> tuple[DecontamLockEntry, str] | None:
-        """Return `(entry, reason)` if candidate collides by SHA-256 or Hamming < threshold."""
-        cand_int = _parse_hex64(geometry_simhash64)
-        for entry in self.entries:
-            if sha256 and entry.sha256 and sha256.lower() == entry.sha256.lower():
-                return entry, "sha256_exact_collision"
-            dist = (cand_int ^ _parse_hex64(entry.geometry_simhash64)).bit_count()
-            if dist < self.hamming_threshold:
-                return entry, f"simhash_hamming_lt_{self.hamming_threshold}:dist={dist}"
-        return None
-
-
-def load_decontam_lock(path: Path) -> DecontamLock:
-    """Load and validate a `decontam_simhash.lock.json` file."""
-    raw = json.loads(path.read_text(encoding="utf-8"))
-    return DecontamLock.model_validate(raw)
 
 
 class QuadCorpusRecord(BaseModel):
