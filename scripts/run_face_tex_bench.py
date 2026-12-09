@@ -90,6 +90,12 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         help="Optional explicit path to official gnm_head.npz weights",
     )
     p.add_argument("--data-dir", default="")
+    p.add_argument(
+        "--allow-synthetic-fallback",
+        action=argparse.BooleanOptionalAction,
+        default=None,
+        help="Allow synthetic Track B fallback when real captures are absent (default: True only for fast mode without --data-dir)",
+    )
     p.add_argument("--baseline", default="")
     p.add_argument("--output-dir", default="")
     p.add_argument(
@@ -283,6 +289,15 @@ def _run_v2(args: argparse.Namespace) -> int:
     gt_uv_space = cast(CanonicalUVSpace, getattr(args, "gt_uv_space", "dervgen_head_v1"))
     gnm_weights_raw = str(getattr(args, "gnm_weights", "") or "").strip()
     gnm_weights_path: str | None = gnm_weights_raw if gnm_weights_raw else None
+    data_dir_raw = str(getattr(args, "data_dir", "") or "").strip()
+    data_dir_path: Path | None = Path(data_dir_raw) if data_dir_raw else None
+    allow_synth_arg = getattr(args, "allow_synthetic_fallback", None)
+    allow_track_b_synth = (
+        bool(allow_synth_arg)
+        if allow_synth_arg is not None
+        else (suite_mode == "fast" and data_dir_path is None)
+    )
+    strict_track_b_capture = not allow_track_b_synth
 
     for idx, asset in enumerate(assets):
         if asset.track == "track_a_3d_gt":
@@ -382,6 +397,9 @@ def _run_v2(args: argparse.Namespace) -> int:
                     commercial_only=bool(args.commercial_only),
                     gt_uv_space=gt_uv_space,
                     gnm_weights_path=gnm_weights_path,
+                    data_dir=data_dir_path,
+                    allow_synthetic_fallback=allow_track_b_synth,
+                    strict_real_capture=strict_track_b_capture,
                 )
                 if critic is not None:
                     jrep = critic.audit(

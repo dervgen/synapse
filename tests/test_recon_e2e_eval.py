@@ -40,9 +40,11 @@ def test_e2e_eval_report_json_html_and_null_unmeasured_stages(tmp_path: Path) ->
         },
         output_dir=tmp_path / "out",
         emit_html=True,
+        require_all_stages=False,
     )
     report = run_e2e_eval(req)
     assert report["schema_version"] == "e2e_eval_report_v1"
+    assert report["execution_mode"] == "override_summary"
     assert report["passed"] is True
     assert report["stages"]["stage3_bake"]["measured"] is False
     assert report["stages"]["stage3_bake"]["score"] is None
@@ -86,6 +88,7 @@ def test_neg141_08_gt_hash_collision_raises_reward_hacking_exit_60(tmp_path: Pat
             gt_mesh_path=gt_mesh,
             oracle_injection="stage1_gt",
             stage_metrics_override={"stage1_recon": {"passed": True, "score": 1.0}},
+            require_all_stages=False,
         )
     )
     assert ok_rep["passed"] is True
@@ -127,11 +130,19 @@ def test_neg141_03_empty_stages_fail_closed_and_cli_exit_codes(
     out_cheat = json.loads(capsys.readouterr().out)
     assert out_cheat["exit_code"] == 60
 
-    # CLI exit 0 on valid metrics JSON
+    # CLI exit 0 on valid 5-stage metrics JSON
     pred_f.write_bytes(b"distinct-pred-bytes")
     mfile = tmp_path / "stages.json"
     mfile.write_text(
-        json.dumps({"stage1_recon": {"passed": True, "score": 0.92}}),
+        json.dumps(
+            {
+                "stage1_recon": {"passed": True, "score": 0.92},
+                "stage2_retopo": {"passed": True, "score": 0.90},
+                "stage3_bake": {"passed": True, "score": 0.88},
+                "stage4_rig": {"passed": True, "score": 0.89},
+                "stage5_visual": {"passed": True, "score": 0.91},
+            }
+        ),
         encoding="utf-8",
     )
     code_ok = main_synapse(

@@ -6,10 +6,11 @@ Extends ``ReconBench-v1`` (``SYN-RFC-0071``) with domain-specific benchmark suit
 
 from __future__ import annotations
 
+import hashlib
 import html
 import json
 import math
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -32,6 +33,7 @@ from synapse.recon.domains import (
     mirror_mesh_x,
     run_domain_recon_pipeline,
 )
+from synapse.recon.domains.orchestrator import load_domain_recon_context_from_inputs
 
 # ---------------------------------------------------------------------------
 # Procedural Domain GT & Proxy Factory (Deterministic CPU Fixtures)
@@ -466,8 +468,302 @@ class DomainBenchSuiteReport:
         }
 
 
-def load_domain_suite_specs(suite_path: Path | str) -> tuple[str, list[AssetReconSpec]]:
-    """Load a domain suite JSON file and validate every ``AssetReconSpec``."""
+def _sha256_file(path: Path) -> str:
+    h = hashlib.sha256()
+    with path.open("rb") as f:
+        for chunk in iter(lambda: f.read(1 << 20), b""):
+            h.update(chunk)
+    return h.hexdigest()
+
+
+def _parse_staged_multi_group_obj(
+    path: Path,
+) -> tuple[dict[str, tuple[np.ndarray, np.ndarray]], dict[str, list[np.ndarray]]]:
+    """Parse named Wavefront OBJ mesh groups (``f``) and polyline curve groups (``l``)."""
+    global_verts: list[list[float]] = []
+    mesh_faces_by_group: dict[str, list[list[int]]] = {}
+    polylines_by_group: dict[str, list[list[int]]] = {}
+    cur_group = "default"
+
+    with path.open("r", encoding="utf-8") as fh:
+        for raw_line in fh:
+            line = raw_line.strip()
+            if not line or line.startswith("#"):
+                continue
+            parts = line.split()
+            tag = parts[0]
+            if tag in ("g", "o") and len(parts) >= 2:
+                cur_group = parts[1]
+            elif tag == "v" and len(parts) >= 4:
+                global_verts.append([float(parts[1]), float(parts[2]), float(parts[3])])
+            elif tag == "f" and len(parts) >= 4:
+                poly: list[int] = []
+                for tok in parts[1:]:
+                    vi = int(tok.split("/")[0])
+                    idx = vi - 1 if vi > 0 else len(global_verts) + vi
+                    poly.append(idx)
+                grp_faces = mesh_faces_by_group.setdefault(cur_group, [])
+                for k in range(1, len(poly) - 1):
+                    grp_faces.append([poly[0], poly[k], poly[k + 1]])
+            elif tag == "l" and len(parts) >= 3:
+                idxs: list[int] = []
+                for tok in parts[1:]:
+                    vi = int(tok.split("/")[0])
+                    idxs.append(vi - 1 if vi > 0 else len(global_verts) + vi)
+                polylines_by_group.setdefault(cur_group, []).append(idxs)
+
+    v_all = (
+        np.asarray(global_verts, dtype=np.float64)
+        if global_verts
+        else np.zeros((0, 3), dtype=np.float64)
+    )
+
+    mesh_groups: dict[str, tuple[np.ndarray, np.ndarray]] = {}
+    for gname, flist in mesh_faces_by_group.items():
+        if not flist:
+            continue
+        f_arr = np.asarray(flist, dtype=np.int64)
+        used = np.unique(f_arr.reshape(-1))
+        remap = np.full((len(v_all),), -1, dtype=np.int64)
+        remap[used] = np.arange(len(used), dtype=np.int64)
+        sub_v = v_all[used].copy()
+        sub_f = remap[f_arr]
+        mesh_groups[gname] = (sub_v, sub_f)
+
+    polyline_groups: dict[str, list[np.ndarray]] = {}
+    for gname, plist in polylines_by_group.items():
+        curves = [
+            v_all[np.asarray(idxs, dtype=np.int64)].copy() for idxs in plist if len(idxs) >= 2
+        ]
+        if curves:
+            polyline_groups[gname] = curves
+
+    return mesh_groups, polyline_groups
+
+
+def load_staged_domain_context(
+    spec: AssetReconSpec,
+    raw_entry: dict[str, Any],
+    data_dir: Path,
+    *,
+    inject_degradation: bool = False,
+) -> tuple[DomainReconContext, dict[str, Any]]:
+    """Load real staged domain assets from ``data_dir`` via ``load_domain_recon_context_from_inputs``.
+
+    Verifies existence, non-empty size, and manifest ``asset_sha256`` before parsing multi-group
+    Wavefront ``.obj`` geometry, companion ``.abc_meta.json`` curves, and staged ``views/`` PNGs.
+    """
+    gt_rel = str(raw_entry.get("gt_asset_relpath") or f"{spec.domain}/gt/{spec.asset_id}.obj")
+    views_rel = str(raw_entry.get("views_dir_relpath") or f"{spec.domain}/views/{spec.asset_id}")
+    gt_path = data_dir / gt_rel
+    views_path = data_dir / views_rel
+
+    if not gt_path.is_file() or gt_path.stat().st_size == 0:
+        raise AssetNotFoundError(
+            f"Missing or empty staged Domain Recon asset for '{spec.asset_id}': {gt_path} (NEG-M90-03).",
+            agent_fix_hint=(
+                "Stage domain assets with 'python scripts/fetch_domain_recon_assets.py "
+                "--suite all --stage-procedural-pack --output-dir <data_dir>' or pull from Drive."
+            ),
+        )
+
+    expected_sha = str(raw_entry.get("asset_sha256") or "").strip().lower()
+    if len(expected_sha) == 64:
+        actual_sha = _sha256_file(gt_path).lower()
+        if actual_sha != expected_sha:
+            raise AssetNotFoundError(
+                f"SHA-256 mismatch for staged Domain Recon asset '{spec.asset_id}' ({gt_path}): "
+                f"expected {expected_sha[:12]}, got {actual_sha[:12]} (NEG-M90-03).",
+                agent_fix_hint="Re-stage unmodified domain assets with scripts/fetch_domain_recon_assets.py.",
+            )
+
+    mesh_groups, polyline_groups = (
+        _parse_staged_multi_group_obj(gt_path) if gt_path.suffix.lower() == ".obj" else ({}, {})
+    )
+    has_mesh_faces = bool(mesh_groups) or gt_path.suffix.lower() == ".npz"
+
+    ctx = load_domain_recon_context_from_inputs(
+        spec,
+        mesh_path=gt_path if has_mesh_faces else None,
+        views_dir=views_path if views_path.is_dir() else None,
+    )
+    ctx.mesh_path = gt_path
+    ctx.provenance["asset_source"] = "staged_disk_assets"
+    ctx.provenance["staged_asset_path"] = str(gt_path)
+    ctx.provenance["procedural_smoke"] = False
+    gt_data: dict[str, Any] = {}
+
+    if spec.domain == "hair_groom":
+        abc_meta: dict[str, Any] = {}
+        abc_path = gt_path.with_suffix(".abc_meta.json")
+        if abc_path.is_file():
+            abc_meta = json.loads(abc_path.read_text(encoding="utf-8"))
+
+        strands_arr: np.ndarray | None = None
+        if polyline_groups:
+            first_curves = next(iter(polyline_groups.values()))
+            min_pts = min(len(c) for c in first_curves)
+            strands_arr = np.stack([c[:min_pts] for c in first_curves], axis=0).astype(np.float64)
+        elif "hair_cards" in mesh_groups:
+            card_v, card_f = mesh_groups["hair_cards"]
+            ctx.mesh_vertices = card_v.astype(np.float32)
+            ctx.mesh_faces = card_f.astype(np.int32)
+            n_strands = int(
+                abc_meta.get("num_strands", spec.domain_params.get("min_guide_strands", 32))
+            )
+            pts_per = int(abc_meta.get("points_per_strand", 10))
+            if len(card_v) == 2 * n_strands * pts_per:
+                left = card_v[0::2].reshape(n_strands, pts_per, 3)
+                right = card_v[1::2].reshape(n_strands, pts_per, 3)
+                strands_arr = (0.5 * (left + right)).astype(np.float64)
+
+        if strands_arr is not None and len(strands_arr) > 0:
+            gt_data["gt_strands"] = strands_arr.copy()
+            if inject_degradation:
+                strands_arr = strands_arr.copy()
+                strands_arr[:, 0, 1] += 0.008
+                strands_arr[:, 2:5, :] *= 0.85
+            n_s = int(strands_arr.shape[0])
+            root_uvs = np.stack(
+                [np.linspace(0.0, 1.0, n_s, dtype=np.float64), np.full(n_s, 0.5, dtype=np.float64)],
+                axis=1,
+            )
+            hair_pbr = dict(DEFAULT_MARSCHNER_HAIR_PBR)
+            if isinstance(abc_meta.get("openpbr_hair"), dict):
+                hair_pbr.update(abc_meta["openpbr_hair"])
+            ctx.strand_curves = StrandCurveBundle(
+                strands=strands_arr,
+                root_uvs=root_uvs,
+                strand_radius_m=float(abc_meta.get("strand_radius_m", 0.0004)),
+                clump_ids=(np.arange(n_s, dtype=np.int32) // 6),
+                openpbr_hair=hair_pbr,
+            )
+
+    elif spec.domain == "apparel" and mesh_groups:
+        primary_key = (
+            "primary_fabric_shell"
+            if "primary_fabric_shell" in mesh_groups
+            else next(iter(mesh_groups.keys()))
+        )
+        pv, pf = mesh_groups[primary_key]
+        ctx.mesh_vertices = pv.astype(np.float32)
+        ctx.mesh_faces = pf.astype(np.int32)
+        parts: dict[str, PartGeometry] = {}
+        for gname, (gv, gf) in mesh_groups.items():
+            is_hw = ("hardware" in gname.lower()) or ("zipper" in gname.lower())
+            preset = (
+                dict(APPAREL_OPENPBR_PRESETS["metal_hardware"])
+                if is_hw
+                else dict(
+                    APPAREL_OPENPBR_PRESETS.get(
+                        spec.sub_category, APPAREL_OPENPBR_PRESETS["silk_evening_gown"]
+                    )
+                )
+            )
+            parts[gname] = PartGeometry(
+                part_id=gname,
+                vertices=gv,
+                faces=gf,
+                is_rigid=is_hw,
+                material_category="hardware_metal" if is_hw else spec.sub_category,
+                openpbr=preset,
+            )
+        ctx.parts_registry = parts
+
+    elif spec.domain == "footwear" and mesh_groups:
+        is_crystal = spec.sub_category == "crystal_stiletto"
+        main_pbr = (
+            dict(FOOTWEAR_OPENPBR_DEFAULTS["crystal_vamp"])
+            if is_crystal
+            else dict(FOOTWEAR_OPENPBR_DEFAULTS["calfskin_upper"])
+        )
+        if "shoe_last" in mesh_groups:
+            lv_last, lf_last = mesh_groups["shoe_last"]
+            last_proxy = BodyProxyGeometry(
+                proxy_id="shoe_last_staged",
+                proxy_kind="shoe_last",
+                vertices=lv_last,
+                faces=lf_last,
+            )
+            ctx.body_proxy = last_proxy
+            ctx.aux_proxies["shoe_last"] = last_proxy
+
+        shoe_left = mesh_groups.get("shoe_left")
+        shoe_right = mesh_groups.get("shoe_right")
+        if shoe_left is not None:
+            sv, sf = shoe_left
+            if inject_degradation:
+                sv = sv.copy()
+                sv[:, 1] += 0.012 + 0.03 * sv[:, 2]
+            ctx.mesh_vertices = sv.astype(np.float32)
+            ctx.mesh_faces = sf.astype(np.int32)
+            parts_fw: dict[str, PartGeometry] = {
+                "shoe_left": PartGeometry(
+                    part_id="shoe_left",
+                    vertices=sv,
+                    faces=sf,
+                    is_rigid=True,
+                    material_category="crystal_vamp" if is_crystal else "calfskin_upper",
+                    openpbr=dict(main_pbr),
+                )
+            }
+            if shoe_right is not None:
+                rv, rf = shoe_right
+                if inject_degradation:
+                    rv = rv.copy()
+                    rv[:, 0] += 0.004
+                parts_fw["shoe_right"] = PartGeometry(
+                    part_id="shoe_right",
+                    vertices=rv,
+                    faces=rf,
+                    is_rigid=True,
+                    material_category="crystal_vamp" if is_crystal else "calfskin_upper",
+                    openpbr=dict(main_pbr),
+                )
+            parts_fw["outsole"] = PartGeometry(
+                part_id="outsole",
+                vertices=sv[: min(12, len(sv))].copy(),
+                faces=sf[: min(8, len(sf))].copy(),
+                is_rigid=True,
+                material_category="outsole",
+                openpbr=dict(FOOTWEAR_OPENPBR_DEFAULTS["outsole"]),
+            )
+            ctx.parts_registry = parts_fw
+
+    elif spec.domain == "jewelry" and mesh_groups:
+        primary_key = (
+            "precious_metal_setting"
+            if "precious_metal_setting" in mesh_groups
+            else next(iter(mesh_groups.keys()))
+        )
+        jv, jf = mesh_groups[primary_key]
+        ctx.mesh_vertices = jv.astype(np.float32)
+        ctx.mesh_faces = jf.astype(np.int32)
+        parts_jw: dict[str, PartGeometry] = {}
+        for gname, (gv, gf) in mesh_groups.items():
+            is_gem = "gem" in gname.lower()
+            pbr_jw = (
+                dict(JEWELRY_OPENPBR_DEFAULTS["faceted_gemstones"])
+                if is_gem
+                else dict(JEWELRY_OPENPBR_DEFAULTS["precious_metal_setting"])
+            )
+            parts_jw[gname] = PartGeometry(
+                part_id=gname,
+                vertices=gv,
+                faces=gf,
+                is_rigid=True,
+                material_category="faceted_gemstones" if is_gem else "precious_metal_setting",
+                openpbr=pbr_jw,
+            )
+        ctx.parts_registry = parts_jw
+
+    return ctx, gt_data
+
+
+def _load_domain_suite_entries(
+    suite_path: Path | str,
+) -> tuple[str, list[AssetReconSpec], list[dict[str, Any]]]:
+    """Load a domain suite JSON file returning ``(suite_id, specs, raw_entries)``."""
     p = Path(suite_path)
     if not p.is_file():
         raise AssetNotFoundError(
@@ -482,7 +778,14 @@ def load_domain_suite_specs(suite_path: Path | str) -> tuple[str, list[AssetReco
             f"Domain suite '{suite_id}' contains no assets.",
             agent_fix_hint="Populate 'assets' with AssetReconSpec entries.",
         )
-    specs = [AssetReconSpec.model_validate(item) for item in assets]
+    raw_entries = [dict(item) for item in assets]
+    specs = [AssetReconSpec.model_validate(item) for item in raw_entries]
+    return suite_id, specs, raw_entries
+
+
+def load_domain_suite_specs(suite_path: Path | str) -> tuple[str, list[AssetReconSpec]]:
+    """Load a domain suite JSON file and validate every ``AssetReconSpec``."""
+    suite_id, specs, _raw_entries = _load_domain_suite_entries(suite_path)
     return suite_id, specs
 
 
@@ -492,19 +795,88 @@ def run_domain_recon_bench(
     mode: str = "fast",
     inject_degradation: bool = False,
     output_dir: Path | None = None,
+    data_dir: Path | str | None = None,
+    generator_fn: Callable[[DomainReconContext, AssetReconSpec], DomainReconContext] | None = None,
+    allow_procedural_fallback: bool | None = None,
+    strict_real_assets: bool = False,
 ) -> dict[str, Any]:
-    """Execute one or more domain suites through the unified orchestrator."""
+    """Execute one or more domain suites through the unified orchestrator.
+
+    When ``data_dir`` is provided, loads staged real domain assets via
+    :func:`load_domain_recon_context_from_inputs` and verifies manifest SHA-256s.
+    When ``allow_procedural_fallback=False`` (or ``strict_real_assets=True``, or
+    ``mode`` is ``cpu-replay`` / ``gpu-*`` without explicit ``allow_procedural_fallback=True``)
+    and ``data_dir`` is missing or incomplete, fails closed with ``AssetNotFoundError`` (20).
+    """
+    mode_lower = str(mode).strip().lower()
+    requires_real_by_mode = mode_lower.startswith("gpu") or mode_lower == "cpu-replay"
+    if strict_real_assets:
+        effective_allow_procedural = False
+    elif allow_procedural_fallback is not None:
+        effective_allow_procedural = bool(allow_procedural_fallback)
+    else:
+        effective_allow_procedural = not requires_real_by_mode
+
+    resolved_data_dir: Path | None = (
+        Path(data_dir) if (data_dir is not None and str(data_dir).strip()) else None
+    )
+    if resolved_data_dir is None and not effective_allow_procedural:
+        raise AssetNotFoundError(
+            f"Domain Recon benchmark mode '{mode}' requires real staged assets via data_dir "
+            "(allow_procedural_fallback=False, NEG-M90-03).",
+            agent_fix_hint=(
+                "Stage domain assets with 'python scripts/fetch_domain_recon_assets.py "
+                "--suite all --stage-procedural-pack --output-dir <data_dir>' and pass "
+                "data_dir=<data_dir> (or set allow_procedural_fallback=True only for fast smoke)."
+            ),
+        )
+    if resolved_data_dir is not None and not resolved_data_dir.is_dir():
+        raise AssetNotFoundError(
+            f"Domain Recon data_dir not found or not a directory: {resolved_data_dir} (NEG-M90-03).",
+            agent_fix_hint=(
+                "Stage domain assets with 'python scripts/fetch_domain_recon_assets.py "
+                "--suite all --stage-procedural-pack --output-dir <data_dir>'."
+            ),
+        )
+
     suite_reports: list[DomainBenchSuiteReport] = []
 
     for sp in suite_paths:
-        suite_id, specs = load_domain_suite_specs(sp)
-        selected = specs[:2] if mode == "fast" else specs
+        suite_id, specs, raw_entries = _load_domain_suite_entries(sp)
+        # If data_dir holds a staged manifest with updated hashes, prefer its asset metadata
+        if resolved_data_dir is not None:
+            staged_manifest = resolved_data_dir / Path(sp).name
+            if staged_manifest.is_file() and staged_manifest.resolve() != Path(sp).resolve():
+                _sid, _specs, staged_entries = _load_domain_suite_entries(staged_manifest)
+                staged_by_id = {str(e.get("asset_id", "")): e for e in staged_entries}
+                raw_entries = [
+                    {**e, **staged_by_id.get(str(e.get("asset_id", "")), {})} for e in raw_entries
+                ]
+
+        pairs = list(zip(specs, raw_entries, strict=True))
+        selected_pairs = pairs[:2] if mode_lower == "fast" else pairs
         results: list[DomainRunResult] = []
-        for spec in selected:
-            ctx, gt_data = build_procedural_domain_context(
-                spec, inject_degradation=inject_degradation
+        for spec, raw_entry in selected_pairs:
+            if resolved_data_dir is not None:
+                ctx, gt_data = load_staged_domain_context(
+                    spec,
+                    raw_entry,
+                    resolved_data_dir,
+                    inject_degradation=inject_degradation,
+                )
+            else:
+                ctx, gt_data = build_procedural_domain_context(
+                    spec, inject_degradation=inject_degradation
+                )
+                ctx.provenance["asset_source"] = "procedural_synthetic"
+                ctx.provenance["procedural_smoke"] = True
+            res = run_domain_recon_pipeline(
+                spec,
+                ctx,
+                generator_fn=generator_fn,
+                gt_data=gt_data,
+                allow_procedural_fallback=effective_allow_procedural,
             )
-            res = run_domain_recon_pipeline(spec, ctx, gt_data=gt_data)
             results.append(res)
 
         mean_score = (
@@ -527,7 +899,7 @@ def run_domain_recon_bench(
 
         suite_reports.append(
             DomainBenchSuiteReport(
-                domain=selected[0].domain,
+                domain=selected_pairs[0][0].domain,
                 suite_id=suite_id,
                 passed=all_passed,
                 mean_domain_score=mean_score,
@@ -543,6 +915,9 @@ def run_domain_recon_bench(
     exit_code = int(ExitCode.OK) if overall_passed else int(ExitCode.CIRCUIT_BREAKER)
     payload: dict[str, Any] = {
         "mode": mode,
+        "execution_mode": "staged_assets" if resolved_data_dir is not None else "procedural_smoke",
+        "data_dir": str(resolved_data_dir) if resolved_data_dir is not None else None,
+        "allow_procedural_fallback": effective_allow_procedural,
         "inject_degradation": inject_degradation,
         "passed": overall_passed,
         "exit_code": exit_code,
