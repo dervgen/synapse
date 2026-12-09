@@ -44,13 +44,13 @@ flowchart LR
     M91_03 & M91_04 --> M91_05
 ```
 
-| PR 编号 | 波次 | 建议分支名 | 前置依赖 | 预估规模 | 核心文件范围 | 执行环境 |
-| :---: | :---: | :--- | :---: | :---: | :--- | :---: |
-| **`PR-M91-01`** | W75 | `feat/m91-01-cpu-verification-e1-e7` | `M88-07, M90-02` | ~420 行 | `scripts/run_cpu_verification.py`, `tests/test_cpu_verification_e1_e7.py` (新) | `ubuntu24` |
-| **`PR-M91-02`** | W75 | `feat/m91-02-colab-runner-real-gpu-e1-e7` | `M91-01, M89-02, M89-04` | ~560 行 | `scripts/colab_runner.py`, `scripts/run_gpu_smoke.py`, `workenv/google-colab/README.md`, `tests/test_colab_runner_contracts.py` (新) | `ubuntu24` + **Colab GPU** |
-| **`PR-M91-03`** | W76 | `test/m91-03-serving-parity-and-cuda-vram` | `M88-03, M88-04` | ~480 行 | `tests/test_serving_parity_gpu.py` (新), `scripts/run_serving_parity_suite.py` (新) | **Colab GPU** |
-| **`PR-M91-04`** | W76 | `fix/m91-04-commercial-firewall-final-audit` | `M88-03, M88-07, M89-01` | ~380 行 | `orchestration/provider_router.py`, `dervgen_serving/server.py`, `tests/test_commercial_firewall_e2e.py` (新) | `ubuntu24` |
-| **`PR-M91-05`** | W76 | `chore/m91-05-reports-refresh-and-seal` | `M90-06, M91-02..04` | ~360 行 | `data/manifests/ubuntu24_cpu_verification_report.json`, `ARCHITECTURE.md`, `docs/IMPLEMENTATION_PLAN.md`, `docs/index.md`, `docs/plans-and-audits-index.md`, `.agents/skills/*` | `ubuntu24` + **Colab GPU** |
+| PR 编号 | 波次 | 建议分支名 | 前置依赖 | 预估规模 | 核心文件范围 | 执行环境 | 落地状态 |
+| :---: | :---: | :--- | :---: | :---: | :--- | :---: | :---: |
+| **`PR-M91-01`** | W75 | `feat/m91-01-cpu-verification-e1-e7` | `M88-07, M90-02` | ~420 行 | `scripts/run_cpu_verification.py`, `tests/test_cpu_verification_e1_e7.py` (新) | `ubuntu24` | ✅ `#448` |
+| **`PR-M91-02`** | W75 | `feat/m91-02-colab-runner-real-gpu-e1-e7` | `M91-01, M89-02, M89-04` | ~560 行 | `scripts/colab_runner.py`, `scripts/_colab_real_gpu.py` (新), `scripts/run_gpu_smoke.py`, `workenv/google-colab/README.md`, `tests/test_colab_runner_contracts.py` (新) | `ubuntu24` + **Colab GPU** | ✅ 代码/AST 契约 `#446`<br>⏳ 待 Colab GPU 实跑 |
+| **`PR-M91-03`** | W76 | `test/m91-03-serving-parity-and-cuda-vram` | `M88-03, M88-04` | ~480 行 | `tests/test_serving_parity_gpu.py` (新), `scripts/run_serving_parity_suite.py` (新) | `ubuntu24` + **Colab GPU** | ✅ 脚手架/CPU 契约 `#444`<br>⏳ 待 Colab GPU 实跑 |
+| **`PR-M91-04`** | W76 | `fix/m91-04-commercial-firewall-final-audit` | `M88-03, M88-07, M89-01` | ~380 行 | `orchestration/provider_router.py`, `dervgen_serving/server.py`, `tests/test_commercial_firewall_e2e.py` (新) | `ubuntu24` | ✅ `#442` |
+| **`PR-M91-05`** | W76 | `chore/m91-05-reports-refresh-and-seal` | `M90-05, M91-01..04` | ~360 行 | `data/manifests/ubuntu24_cpu_verification_report.json`, `ARCHITECTURE.md`, `docs/IMPLEMENTATION_PLAN.md`, `docs/plan-pipeline-eval-and-dataset-closure.md`, `docs/PLAN-M89..M91`, `.agents/skills/*` | `ubuntu24` (+ Colab 摘要待补) | ✅ CPU 封板随本 PR 收口<br>⏳ Colab 摘要随 GPU 窗口补齐 |
 
 ---
 
