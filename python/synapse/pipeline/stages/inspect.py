@@ -6,7 +6,12 @@ import json
 from pathlib import Path
 from typing import Any
 
-from synapse.errors import NotImplementedStageError
+from synapse.errors import (
+    AssetNotFoundError,
+    BackendUnavailableError,
+    NotImplementedStageError,
+)
+from synapse.inspect.auto_fix import build_mesh_auto_fix_callbacks
 from synapse.inspect.flywheel_exporter import (
     export_rl_flywheel_dataset,
     run_targeted_refinement,
@@ -34,16 +39,31 @@ def handle_asset_inspect_3d(
     asset_name = str(params.get("asset_name", "Unknown Asset"))
     image_uris = list(params.get("image_uris", []))
 
-    endpoint_url = params.get("vlm_endpoint_url")
+    endpoint_url = str(params.get("vlm_endpoint_url") or "").strip()
+    allow_mock = params.get("allow_mock") is True
     if endpoint_url:
         transport: JevTransportProtocol = HttpJevTransport(
-            endpoint_url=str(endpoint_url),
+            endpoint_url=endpoint_url,
             model=str(params.get("vlm_model", "default")),
             api_key=str(params.get("vlm_api_key", "")),
         )
-    else:
+        transport_kind = "http"
+        production_eligible = True
+    elif allow_mock:
         transport = MockJevTransport(
             defect_overrides=params.get("defect_overrides"),
+        )
+        transport_kind = "mock"
+        production_eligible = False
+    else:
+        raise BackendUnavailableError(
+            "asset_inspect_3d stage requires 'vlm_endpoint_url' for real VLM transport; "
+            "silent MockJevTransport fallback is forbidden (NEG-106-02).",
+            agent_fix_hint=(
+                "Configure params['vlm_endpoint_url'] pointing to an OpenAI/vLLM endpoint, "
+                "or explicitly pass params['allow_mock'] = True for offline test harnesses."
+            ),
+            details={"asset_id": asset_id, "stage": "asset_inspect_3d"},
         )
     critic = VisualJevCritic(transport=transport)
     report = critic.evaluate(
@@ -63,6 +83,8 @@ def handle_asset_inspect_3d(
     return {
         "output_paths": output_paths,
         "report": report.model_dump(),
+        "transport_kind": transport_kind,
+        "production_eligible": production_eligible,
     }
 
 
@@ -85,16 +107,62 @@ def handle_inspect_refine(
             ),
         )
 
-    result = run_targeted_refinement(report=report)
+    mesh_raw = (
+        manifest.inputs.get("mesh")
+        or params.get("mesh_path")
+        or params.get("mesh")
+        or report.get("mesh_path")
+    )
+    refined_target = manifest.outputs.get("refined_mesh") or manifest.outputs.get("refinement")
+    remediate_dir = (
+        Path(refined_target).parent
+        if refined_target
+        else resolve_stage_output_path(
+            manifest,
+            "remediated_mesh",
+            Path("output") / "remediated.obj",
+            param_keys=("output_dir",),
+        ).parent
+    )
+
+    auto_fix_fn: Any | None = None
+    manifold_check_fn: Any | None = None
+    if mesh_raw and str(mesh_raw).strip():
+        mesh_path = Path(str(mesh_raw))
+        if not mesh_path.is_file():
+            raise AssetNotFoundError(
+                f"inspect_refine input mesh not found: {mesh_path}",
+                agent_fix_hint="Provide an existing mesh file via manifest.inputs['mesh'].",
+            )
+        auto_fix_fn, manifold_check_fn = build_mesh_auto_fix_callbacks(
+            mesh_path=mesh_path,
+            out_dir=remediate_dir,
+        )
+
+    result = run_targeted_refinement(
+        report=report,
+        auto_fix_fn=auto_fix_fn,
+        manifold_check_fn=manifold_check_fn,
+    )
     if result.get("unfixed_auto_count", 0) > 0:
         raise NotImplementedStageError(
             f"inspect_refine stage found {result['unfixed_auto_count']} auto-fixable defect(s), "
-            "but no auto_fix_fn was provided in runtime.",
-            agent_fix_hint="Provide an auto_fix_fn backend or escalate to manual HITL.",
+            "but no input mesh / auto_fix_fn was provided in runtime.",
+            agent_fix_hint=(
+                "Provide manifest.inputs['mesh'] (or params['mesh_path']) for default geometric "
+                "auto-fix, or escalate to manual HITL."
+            ),
         )
 
     output_paths: dict[str, str] = {}
-    refined_target = manifest.outputs.get("refined_mesh") or manifest.outputs.get("refinement")
+    remediated_paths = [
+        str(act["fix_result"]["remediated_mesh_path"])
+        for act in result.get("defect_actions", [])
+        if isinstance(act.get("fix_result"), dict) and act["fix_result"].get("remediated_mesh_path")
+    ]
+    if remediated_paths:
+        output_paths["remediated_mesh"] = remediated_paths[-1]
+        result["remediated_mesh_path"] = remediated_paths[-1]
     if refined_target:
         p_ref = Path(refined_target)
         p_ref.parent.mkdir(parents=True, exist_ok=True)

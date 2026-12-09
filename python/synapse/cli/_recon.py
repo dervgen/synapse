@@ -1573,6 +1573,32 @@ def register_recon_subparser(
         help="Path to dervgen.asset_recon_spec.v1 JSON file",
     )
     recon_domain.add_argument(
+        "--input-dir",
+        default=None,
+        help="Path to real input mesh (.obj/.npz) or directory containing mesh/views",
+    )
+    recon_domain.add_argument(
+        "--mesh",
+        default=None,
+        help="Optional path to a real input mesh (.obj/.npz) for domain evaluation & L1 repair",
+    )
+    recon_domain.add_argument(
+        "--views-dir",
+        default=None,
+        help="Optional directory of multi-view RGBA/RGB images (.png/.npy)",
+    )
+    recon_domain.add_argument(
+        "--serving-url",
+        default="",
+        help="Optional dervgen_serving HTTP URL for real S2 3D generation (or DERVGEN_SERVING_URL)",
+    )
+    recon_domain.add_argument(
+        "--procedural-smoke",
+        action="store_true",
+        default=False,
+        help="Explicitly allow deterministic procedural fixture context for smoke/CI verification",
+    )
+    recon_domain.add_argument(
         "--inject-degradation",
         action="store_true",
         default=False,
@@ -1755,16 +1781,83 @@ def _cmd_recon_list_domains(args: argparse.Namespace) -> dict[str, Any]:
 
 def _cmd_recon_run_domain(args: argparse.Namespace) -> dict[str, Any]:
     """Run unified 6-stage domain-aware 3D reconstruction + Tier-0 L1 self-healing."""
+    import os
+
     from synapse.bench.domain_recon_bench import build_procedural_domain_context
-    from synapse.errors import QualityGateError
-    from synapse.recon.domains import AssetReconSpec, run_domain_recon_pipeline
+    from synapse.errors import BackendUnavailableError, QualityGateError
+    from synapse.recon.domains import AssetReconSpec, DomainReconContext, run_domain_recon_pipeline
+    from synapse.recon.domains.orchestrator import (
+        GeneratorCallback,
+        build_serving_domain_generator,
+        load_domain_recon_context_from_inputs,
+    )
 
     spec = AssetReconSpec.from_file(Path(str(args.spec)))
-    ctx, gt_data = build_procedural_domain_context(
-        spec,
-        inject_degradation=bool(getattr(args, "inject_degradation", False)),
+    input_dir_raw = getattr(args, "input_dir", None)
+    mesh_raw = getattr(args, "mesh", None)
+    views_dir_raw = getattr(args, "views_dir", None)
+    serving_url = str(
+        getattr(args, "serving_url", "") or os.environ.get("DERVGEN_SERVING_URL", "")
+    ).strip()
+    procedural_smoke = bool(getattr(args, "procedural_smoke", False))
+    has_real_input = bool(
+        input_dir_raw
+        or mesh_raw
+        or views_dir_raw
+        or spec.inputs.gt_mesh_path
+        or spec.inputs.views_dir
     )
-    result = run_domain_recon_pipeline(spec, ctx, gt_data=gt_data)
+
+    gt_data: dict[str, Any] | None = None
+    generator_fn: GeneratorCallback | None = None
+    allow_procedural_fallback = False
+
+    if has_real_input:
+        ctx = load_domain_recon_context_from_inputs(
+            spec,
+            input_dir=str(input_dir_raw) if input_dir_raw else None,
+            mesh_path=str(mesh_raw) if mesh_raw else None,
+            views_dir=str(views_dir_raw) if views_dir_raw else None,
+        )
+        if serving_url:
+            generator_fn = build_serving_domain_generator(serving_url)
+    elif serving_url:
+        ctx = DomainReconContext(
+            asset_id=spec.asset_id,
+            views_rgba=[],
+            camera_rig={},
+            domain=spec.domain,
+            representation=spec.representation,
+            spec=spec,
+        )
+        generator_fn = build_serving_domain_generator(serving_url)
+    elif procedural_smoke:
+        ctx, gt_data = build_procedural_domain_context(
+            spec,
+            inject_degradation=bool(getattr(args, "inject_degradation", False)),
+        )
+        ctx.provenance["procedural_smoke"] = True
+        ctx.provenance["execution_mode"] = "procedural_smoke"
+        allow_procedural_fallback = True
+    else:
+        raise BackendUnavailableError(
+            f"synapse recon run-domain for '{spec.asset_id}' ({spec.domain}) requires real input "
+            "(--input-dir / --mesh / --views-dir), a reachable --serving-url / DERVGEN_SERVING_URL, "
+            "or explicit --procedural-smoke.",
+            agent_fix_hint=(
+                "Pass --input-dir <mesh_or_dir>, --serving-url http://host:8080, or "
+                "--procedural-smoke for synthetic smoke testing."
+            ),
+            details={"asset_id": spec.asset_id, "domain": spec.domain},
+        )
+
+    result = run_domain_recon_pipeline(
+        spec,
+        ctx,
+        generator_fn=generator_fn,
+        gt_data=gt_data,
+        allow_procedural_fallback=allow_procedural_fallback,
+    )
     payload = result.to_dict()
 
     out_raw = getattr(args, "output_dir", None)

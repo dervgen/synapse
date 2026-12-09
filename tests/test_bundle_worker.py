@@ -1198,13 +1198,13 @@ class TestNeuralVideoGenerateTrueEXR:
             handle_asset_inspect_3d(m_inspect_remote)
         assert exc_info.value.exit_code == 30
 
-        # 2. asset_inspect_3d writes report to output_paths
+        # 2. asset_inspect_3d writes report to output_paths (explicit allow_mock=True per NEG-106-02)
         report_file = tmp_path / "inspection_report.json"
         m_inspect = BundleManifest(
             job_id="insp-2",
             stage="asset_inspect_3d",
             outputs={"report": str(report_file)},
-            params={"asset_id": "test_mesh", "asset_name": "Test Mesh"},
+            params={"asset_id": "test_mesh", "asset_name": "Test Mesh", "allow_mock": True},
         )
         res_insp = handle_asset_inspect_3d(m_inspect)
         assert "report" in res_insp["output_paths"]

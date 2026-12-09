@@ -105,15 +105,90 @@ def _cmd_inspect_mesh(args: argparse.Namespace) -> dict[str, Any]:
     return result_dict
 
 
+def _load_mesh_vf(mesh_path: Path) -> tuple[Any, Any]:
+    """Load vertices (float64) and faces (int64) from ``.obj`` or trimesh-supported formats."""
+    import numpy as np
+
+    if not mesh_path.is_file():
+        raise AssetNotFoundError(
+            f"Mesh file not found: {mesh_path}",
+            agent_fix_hint=f"Ensure '{mesh_path}' exists and is a valid .obj / .glb / .ply mesh.",
+        )
+    if mesh_path.suffix.lower() == ".obj":
+        from synapse.render_core.mesh import load_obj
+
+        loaded = load_obj(mesh_path)
+        verts, faces = loaded.get_topology_mesh()
+        return np.asarray(verts, dtype=np.float64), np.asarray(faces, dtype=np.int64)
+    try:
+        import trimesh
+
+        mesh_obj: Any = trimesh.load(str(mesh_path), force="mesh")
+        return (
+            np.asarray(mesh_obj.vertices, dtype=np.float64),
+            np.asarray(mesh_obj.faces, dtype=np.int64),
+        )
+    except ImportError:
+        from synapse.errors import BackendUnavailableError
+
+        raise BackendUnavailableError(
+            f"trimesh is required for loading {mesh_path.suffix!r} files. "
+            "Install with: pip install 'synapse[mesh]'",
+            agent_fix_hint="pip install trimesh>=4.0.0",
+        ) from None
+
+
 def _cmd_inspect_align(args: argparse.Namespace) -> dict[str, Any]:
-    """Align reference image to mesh."""
+    """Align predicted 3D mesh to ground-truth mesh via SE(3)/Sim(3) ICP registration."""
+    pred_mesh_raw = str(getattr(args, "pred_mesh", "") or "").strip()
+    gt_mesh_raw = str(getattr(args, "gt_mesh", "") or "").strip()
+
+    if pred_mesh_raw or gt_mesh_raw:
+        if not pred_mesh_raw or not gt_mesh_raw:
+            raise ContractValidationError(
+                "3D mesh alignment requires both '--pred-mesh' and '--gt-mesh'.",
+                agent_fix_hint=(
+                    "Run `synapse inspect align --pred-mesh pred.obj --gt-mesh gt.obj --json`."
+                ),
+            )
+        from synapse.inspect.mesh_align_3d import align_mesh_to_gt
+
+        pred_path = Path(pred_mesh_raw)
+        gt_path = Path(gt_mesh_raw)
+        pred_v, pred_f = _load_mesh_vf(pred_path)
+        gt_v, gt_f = _load_mesh_vf(gt_path)
+        n_samples = int(getattr(args, "samples", 2048))
+        seed = int(getattr(args, "seed", 42))
+        aln = align_mesh_to_gt(
+            pred_v,
+            pred_f,
+            gt_v,
+            gt_f,
+            n_samples=n_samples,
+            seed=seed,
+        )
+        return {
+            "pred_mesh": str(pred_path),
+            "gt_mesh": str(gt_path),
+            "estimated_scale": aln.estimated_scale,
+            "metric_scale_abs_err": aln.metric_scale_abs_err,
+            "rotation_angle_deg": aln.rotation_angle_deg,
+            "se3_chamfer_m": aln.se3_chamfer_m,
+            "se3_chamfer_mm": round(aln.se3_chamfer_m * 1000.0, 4),
+            "sim3_chamfer_m": aln.sim3_chamfer_m,
+            "sim3_chamfer_mm": round(aln.sim3_chamfer_m * 1000.0, 4),
+            "converged": aln.converged,
+            "alignment_warning": aln.alignment_warning,
+            "se3_matrix": aln.se3_matrix.tolist(),
+            "sim3_matrix": aln.sim3_matrix.tolist(),
+        }
+
     raise NotImplementedStageError(
-        "CLI 'synapse inspect align' standalone file pipeline is not "
-        "yet implemented; refusing to emit silent success.",
+        "CLI 'synapse inspect align' standalone 2D-image-to-mesh pipeline is not "
+        "yet implemented; pass --pred-mesh and --gt-mesh for 3D-to-3D SE(3)/Sim(3) alignment.",
         agent_fix_hint=(
-            "Use 'synapse.inspect.align' functions "
-            "(generate_fibonacci_sphere_cameras, compute_silhouette_iou) "
-            "directly in Python."
+            "Pass '--pred-mesh <pred.obj> --gt-mesh <gt.obj>' for 3D mesh registration, "
+            "or call 'synapse.inspect.align' directly in Python for 2D silhouette alignment."
         ),
         details={
             "mesh": getattr(args, "mesh", ""),
@@ -258,8 +333,9 @@ def _cmd_inspect_evaluate(args: argparse.Namespace) -> dict[str, Any]:
 
 
 def _cmd_inspect_refine(args: argparse.Namespace) -> dict[str, Any]:
-    """Run targeted refinement from an InspectionReport."""
+    """Run targeted refinement from an InspectionReport with default geometric mesh auto-fix."""
     from synapse.errors import NotImplementedStageError
+    from synapse.inspect.auto_fix import build_mesh_auto_fix_callbacks
     from synapse.inspect.flywheel_exporter import run_targeted_refinement
 
     report_path = getattr(args, "report", None)
@@ -276,13 +352,43 @@ def _cmd_inspect_refine(args: argparse.Namespace) -> dict[str, Any]:
             f"Invalid JSON in InspectionReport '{report_path}': {exc}",
             agent_fix_hint="Ensure --report points to a valid JSON file.",
         ) from exc
-    result = run_targeted_refinement(report=report)
+
+    mesh_raw = str(getattr(args, "mesh", "") or report.get("mesh_path", "") or "").strip()
+    out_dir_raw = getattr(args, "output_dir", None)
+    auto_fix_fn: Any | None = None
+    manifold_check_fn: Any | None = None
+    if mesh_raw:
+        mesh_path = Path(mesh_raw)
+        if not mesh_path.is_file():
+            raise AssetNotFoundError(
+                f"Mesh file not found for inspect refine: {mesh_path}",
+                agent_fix_hint="Pass an existing mesh file via '--mesh <path.obj>'.",
+            )
+        out_dir = Path(str(out_dir_raw)) if out_dir_raw else mesh_path.parent
+        auto_fix_fn, manifold_check_fn = build_mesh_auto_fix_callbacks(
+            mesh_path=mesh_path,
+            out_dir=out_dir,
+        )
+
+    result = run_targeted_refinement(
+        report=report,
+        auto_fix_fn=auto_fix_fn,
+        manifold_check_fn=manifold_check_fn,
+    )
     if result.get("unfixed_auto_count", 0) > 0:
         raise NotImplementedStageError(
             f"inspect refine found {result['unfixed_auto_count']} defect(s) requiring automated repair, "
-            "but standalone CLI lacks an automated mesh/texture repair backend.",
-            agent_fix_hint="Register an auto_fix_fn or route defects to manual HITL refinement.",
+            "but no '--mesh' file was provided for default geometric auto-fix.",
+            agent_fix_hint="Pass '--mesh <path.obj>' (and optional '--output-dir') or route to HITL.",
         )
+
+    remediated_paths = [
+        str(act["fix_result"]["remediated_mesh_path"])
+        for act in result.get("defect_actions", [])
+        if isinstance(act.get("fix_result"), dict) and act["fix_result"].get("remediated_mesh_path")
+    ]
+    if remediated_paths:
+        result["remediated_mesh_path"] = remediated_paths[-1]
     return result
 
 
@@ -328,9 +434,19 @@ def register_inspect_subparser(
         "--require-watertight", action="store_true", help="Require mesh to be watertight (closed)"
     )
 
-    a = sub.add_parser("align", help="Align reference image to mesh", parents=parents)
-    a.add_argument("--mesh", default="", help="Path to mesh file")
-    a.add_argument("--image", default="", help="Path to reference image")
+    a = sub.add_parser(
+        "align",
+        help="Align predicted 3D mesh to GT mesh (--pred-mesh & --gt-mesh)",
+        parents=parents,
+    )
+    a.add_argument("--pred-mesh", default="", help="Path to predicted 3D mesh (.obj/.glb/.ply)")
+    a.add_argument("--gt-mesh", default="", help="Path to ground-truth 3D mesh (.obj/.glb/.ply)")
+    a.add_argument(
+        "--samples", type=int, default=2048, help="Surface sample count for ICP (default: 2048)"
+    )
+    a.add_argument("--seed", type=int, default=42, help="Deterministic sampling seed (default: 42)")
+    a.add_argument("--mesh", default="", help="Legacy mesh path for 2D alignment")
+    a.add_argument("--image", default="", help="Legacy reference image path for 2D alignment")
 
     ev = sub.add_parser("eval", help="Evaluate asset using Visual Jev critic", parents=parents)
     ev.add_argument("--asset-id", default="unknown", help="Asset identifier")
@@ -419,6 +535,17 @@ def register_inspect_subparser(
         "refine", help="Run targeted refinement from InspectionReport", parents=parents
     )
     r.add_argument("--report", default=None, help="Path to InspectionReport JSON file")
+    r.add_argument(
+        "--mesh",
+        default=None,
+        help="Path to input mesh (.obj/.npz/.glb/.ply) for default geometric auto-fix",
+    )
+    r.add_argument(
+        "--output-dir",
+        "-o",
+        default=None,
+        help="Output directory for remediated mesh artifact (defaults to input mesh directory)",
+    )
 
     rl = sub.add_parser(
         "export-rl-data", help="Export RL flywheel training data (DPO/PRM)", parents=parents

@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from typing import cast
+
 from synapse.cli.common import (
     Any,
     ContractValidationError,
@@ -73,7 +75,7 @@ def register_couture_synth_subparser(
         default="",
         help="Optional dervgen_serving endpoint URL for real GPU inference.",
     )
-    return parser
+    return cast(argparse.ArgumentParser, parser)
 
 
 def _cmd_couture_synth(args: argparse.Namespace) -> dict[str, Any]:
@@ -94,6 +96,7 @@ def _cmd_couture_synth(args: argparse.Namespace) -> dict[str, Any]:
         "command": "couture-synth",
         "asset_id": result.asset_id,
         "category": result.category,
+        "execution_mode": result.provenance.get("execution_mode", ""),
         "part_count": len(result.parts),
         "parts": result.parts,
         "manifest_path": result.manifest_path,
