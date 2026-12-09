@@ -1,0 +1,138 @@
+"""Tests for SYN-RFC-0076 / PR-EV08A: GenTex-Bench (R6a/R6b/R6c) & Jev NB3 face paired bridge."""
+
+from __future__ import annotations
+
+import json
+from pathlib import Path
+
+import numpy as np
+import pytest
+from synapse.bench.gen_tex_bench import run_gentex_bench
+from synapse.bench.jev_eval_bench import (
+    build_face_jev_eval_bundle_from_web_samples,
+    compute_binary_auroc,
+)
+from synapse.bench.web_data_ingest import encode_png_stdlib
+from synapse.errors import ContractValidationError, ExitCode, QualityGateError
+
+from scripts.run_gentex_bench import main as gentex_cli
+
+REPO_ROOT = Path(__file__).resolve().parent.parent
+GENTEX_RECIPES = REPO_ROOT / "benchmarks" / "face_tex_bench" / "gentex_recipes_v1.yaml"
+
+
+def test_gentex_bench_r6_three_way_ablation_and_cli(
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """PR-EV08A Done Definition: R6a penalized, R6b protects visible core, R6c gains >= 2dB HF SNR."""
+    out_dir = tmp_path / "gentex_out"
+    rc = gentex_cli(
+        [
+            "--mode",
+            "fast",
+            "--recipes-yaml",
+            str(GENTEX_RECIPES),
+            "--output-dir",
+            str(out_dir),
+            "--write-baseline",
+            "--json",
+        ]
+    )
+    assert rc == int(ExitCode.OK)
+    payload = json.loads(capsys.readouterr().out)
+    assert payload["passed"] is True
+    assert payload["failed_assertions"] == []
+    assert payload["hf_snr_gain_r6c_vs_r6b_db"] >= 2.0
+    assert (out_dir / "gentex_baseline_v1.json").is_file()
+
+    outcomes = {o["recipe_id"]: o for o in payload["outcomes"]}
+    assert outcomes["R6a_full_repaint"]["passed_production_gates"] is False
+    assert outcomes["R6b_hard_mask_inpaint"]["visible_protect_delta_e00"] <= 1.5
+    assert outcomes["R6c_4k_hf_residual"]["passed_production_gates"] is True
+    assert (
+        outcomes["R6c_4k_hf_residual"]["identity_drift_core_vs_blind"]
+        < outcomes["R6a_full_repaint"]["identity_drift_core_vs_blind"]
+    )
+
+    # Re-run against written baseline passes non-regression check
+    rep2 = run_gentex_bench(
+        mode="fast",
+        recipes_yaml=GENTEX_RECIPES,
+        baseline_path=out_dir / "gentex_baseline_v1.json",
+        raise_on_fail=True,
+    )
+    assert rep2.passed is True
+
+
+def test_jev_face_nb3_paired_bridge_auroc_and_neg_ev01_firewall(tmp_path: Path) -> None:
+    """RV-469-08 & NEG-EV01: paired clean/defect yields valid AUROC; unpaired fails (10); same-family fails (40)."""
+    h, w = 48, 48
+    yy, xx = np.mgrid[0:h, 0:w].astype(np.float64)
+    clean_img = np.clip(
+        np.stack(
+            [
+                0.55 + 0.14 * np.sin(xx * 0.8) * np.cos(yy * 0.8),
+                0.40 + 0.12 * np.cos(xx * 0.7),
+                0.32 + 0.10 * np.sin(yy * 0.7),
+            ],
+            axis=-1,
+        )
+        * 255.0,
+        0,
+        255,
+    ).astype(np.uint8)
+    # Waxy smoothed defect image (loses high-frequency skin pores)
+    defect_img = np.full((h, w, 3), [140, 102, 82], dtype=np.uint8)
+
+    clean_png = tmp_path / "clean_ref.png"
+    defect_png = tmp_path / "defect_wax.png"
+    clean_png.write_bytes(encode_png_stdlib(clean_img))
+    defect_png.write_bytes(encode_png_stdlib(defect_img))
+
+    # 1. Cross-family judge (qwen2.5-vl judging nano_banana_3_web) builds paired bundle cleanly
+    bundle = build_face_jev_eval_bundle_from_web_samples(
+        [
+            {
+                "sample_id": "NB3_WAX_01",
+                "probe_id": "plastic_wax_skin",
+                "clean_ref": clean_png,
+                "defect_sample": defect_png,
+            }
+        ],
+        critic_model_id="qwen2.5-vl",
+        generator_model="nano_banana_3_web",
+        production_eligible=False,
+    )
+    assert len(bundle.samples) == 2
+    assert bundle.production_eligible is False
+    labels = [s.probe_labels["plastic_wax_skin"] for s in bundle.samples]
+    probs = [s.probe_probs["plastic_wax_skin"] for s in bundle.samples]
+    auroc = compute_binary_auroc(labels, probs)
+    assert auroc == pytest.approx(1.0)
+
+    # 2. Unpaired single-class input (missing clean_ref) -> ContractValidationError (ExitCode 10)
+    with pytest.raises(ContractValidationError) as exc_unpaired:
+        build_face_jev_eval_bundle_from_web_samples(
+            [{"sample_id": "NB3_BAD", "probe_id": "plastic_wax_skin", "defect_sample": defect_png}],
+            critic_model_id="qwen2.5-vl",
+            generator_model="nano_banana_3_web",
+        )
+    assert exc_unpaired.value.exit_code == ExitCode.CONTRACT_ERROR
+
+    # 3. Same-family VLM self-judging (gemini-4-pro judging nano_banana_3_web) -> QualityGateError (ExitCode 40)
+    with pytest.raises(QualityGateError) as exc_same:
+        build_face_jev_eval_bundle_from_web_samples(
+            [
+                {
+                    "sample_id": "NB3_WAX_01",
+                    "probe_id": "plastic_wax_skin",
+                    "clean_ref": clean_png,
+                    "defect_sample": defect_png,
+                }
+            ],
+            critic_model_id="gemini-4-pro",
+            generator_model="nano_banana_3_web",
+            has_physical_anchor=False,
+        )
+    assert exc_same.value.exit_code == ExitCode.CIRCUIT_BREAKER

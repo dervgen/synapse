@@ -1,0 +1,33 @@
+# SYN-RFC-0076 / PR-EV08A: GenTex-Bench Declarative R6 Generative 4K HF Ablation Recipes
+# Kept strictly separate from recipes_v2.yaml to preserve FaceTexBench-v2 lockstep parity (RV-469-05).
+schema_version: "gentex_recipes.v1"
+parent_recipe: "R6_generative_4k_hf"
+
+recipes:
+  R6a_full_repaint:
+    order: 0
+    label: "R6a Full Generative UV Repaint (Control Trap)"
+    repaint_core_region: true
+    inject_hf_into_albedo: true
+    inject_hf_into_micro_normal: true
+    expected_identity_preserved: false
+    description: "Unconstrained full-UV generative repaint; expected to trigger identity_drift_core_vs_blind & albedo_hf_leak_ratio gates."
+  R6b_hard_mask_inpaint:
+    order: 1
+    label: "R6b Blind-Region Hard-Mask Inpaint (Core Locked)"
+    repaint_core_region: false
+    inject_hf_into_albedo: false
+    inject_hf_into_micro_normal: false
+    expected_identity_preserved: true
+    max_visible_protect_delta_e00: 1.5
+    description: "Strict hard-mask blind-region completion locking visible eyes/nose/lips (visible_protect_delta_e00 <= 1.5)."
+  R6c_4k_hf_residual:
+    order: 2
+    label: "R6c 4K Bandpass HF Residual -> Micro-Normal/Displacement Only"
+    repaint_core_region: false
+    inject_hf_into_albedo: false
+    inject_hf_into_micro_normal: true
+    expected_identity_preserved: true
+    min_hf_snr_gain_db: 2.0
+    max_albedo_hf_leak_ratio: 0.20
+    description: "Injects high-frequency pore residual exclusively into micro-normal/displacement while keeping diffuse albedo clean."
