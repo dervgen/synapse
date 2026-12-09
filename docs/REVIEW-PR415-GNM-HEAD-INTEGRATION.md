@@ -25,7 +25,7 @@ sources:
 - **改进后承接文档**:
   - **Layer A (RFC 契约)**: [SYN-RFC-0072 (`v1.3`)](SYN-RFC-0072-FACIAL-PBR-TEXTURE-RECONSTRUCTION.md#gnm-v3-addendum)
   - **Layer B (详细工程设计)**: [DESIGN_GNM_HEAD_INTEGRATION.md](DESIGN_GNM_HEAD_INTEGRATION.md)
-  - **Layer C (可落地 7-PR 实施计划)**: [PLAN-GNM-HEAD-INTEGRATION.md (`v2.0`)](PLAN-GNM-HEAD-INTEGRATION.md)
+  - **Layer C (可落地 7-PR 实施计划)**: [PLAN-GNM-HEAD-INTEGRATION.md (`v2.0`)](archive/plans/PLAN-GNM-HEAD-INTEGRATION.md)
 
 ---
 
@@ -36,7 +36,7 @@ PR #415 为纯文档提交（5 个文件，`+110 / -6` 行），将 Google 开�
 | # | 变更文件 | 行数变化 | PR #415 实际交付内容 | 拆解定位与完整度评估 |
 |:---:|---|:---:|---|---|
 | 1 | [docs/SYN-RFC-0072-FACIAL-PBR-TEXTURE-RECONSTRUCTION.md](SYN-RFC-0072-FACIAL-PBR-TEXTURE-RECONSTRUCTION.md) | `+27 / -3` | 增补 `§10` (`v1.2 Addendum`)：声明 `gnm_v3` UV 空间、UDIM `1001–1007` 分区、UV 拆角（`12,608` 渲染顶点）、颅骨偏移 `(0.0, 0.275, 0.025) m`、纯 NumPy 路线与 `NEG-FT10`；在 `§9.3` 增加 `GNM-01..04` 行 | 🟡 **骨架有效但缺规范收口**：状态行非标准混合写法、`NEG-FT10` 未入 `§9.2` 红线总表、缺 UV V 轴与 UDIM 归一化契约、无 Layer-B 设计链接 |
-| 2 | [docs/PLAN-GNM-HEAD-INTEGRATION.md](PLAN-GNM-HEAD-INTEGRATION.md) | `+78 / -0` | 新建 78 行计划：汇总 `gnm_head.npz` 实核基线、3 条防踩坑（0-based 68 点、Chirality、UDIM 1001 质心表）、4 行摘要表（`PR-GNM01 ~ PR-GNM04`）与 3 条跨仓准出条件 | 🔴 **不足以指导编码落地**：无逐 PR 详细 API/数据结构/数学公式/测试命令；预估行数低估 2×；漏列至少 9 个必改文件与 3 处必崩单测 |
+| 2 | [docs/PLAN-GNM-HEAD-INTEGRATION.md](archive/plans/PLAN-GNM-HEAD-INTEGRATION.md) | `+78 / -0` | 新建 78 行计划：汇总 `gnm_head.npz` 实核基线、3 条防踩坑（0-based 68 点、Chirality、UDIM 1001 质心表）、4 行摘要表（`PR-GNM01 ~ PR-GNM04`）与 3 条跨仓准出条件 | 🔴 **不足以指导编码落地**：无逐 PR 详细 API/数据结构/数学公式/测试命令；预估行数低估 2×；漏列至少 9 个必改文件与 3 处必崩单测 |
 | 3 | [docs/IMPLEMENTATION_PLAN.md](IMPLEMENTATION_PLAN.md) | `+2 / -1` | 在总台账新增第 27 项指向 `PLAN-GNM-HEAD-INTEGRATION.md` | ✅ 索引已同步（需随 `v2.0` 7-PR 与 Design 文档更新） |
 | 4 | [docs/plans-and-audits-index.md](plans-and-audits-index.md) | `+1 / -1` | 在 `SYN-RFC-0072` 条目补充 `PLAN-GNM-HEAD-INTEGRATION.md` 链接 | ✅ 索引已同步（需补充 Design 与 Review 链接） |
 | 5 | [docs/index.md](index.md) | `+2 / -1` | 新增 `PLAN-GNM-HEAD-INTEGRATION.md` 行并更新活文档计数 `79 -> 80` | ✅ 索引已同步（需纳入新增 2 篇文档更新至 `82`） |
@@ -96,7 +96,7 @@ PR #415 为纯文档提交（5 个文件，`+110 / -6` 行），将 Google 开�
 
 | 维度 | PR #415 原案 (`v1.0`) | 改进后方案 (`v2.0` · 本评审落地) |
 |---|---|---|
-| **文档三层结构** | RFC §10（27 行）+ 粗略 Plan（78 行），无 Design、无 Review | Layer A [SYN-RFC-0072 v1.3](SYN-RFC-0072-FACIAL-PBR-TEXTURE-RECONSTRUCTION.md#gnm-v3-addendum) + Layer B [DESIGN_GNM_HEAD_INTEGRATION.md](DESIGN_GNM_HEAD_INTEGRATION.md) + Layer C [PLAN-GNM-HEAD-INTEGRATION.md v2.0](PLAN-GNM-HEAD-INTEGRATION.md) + 本 Review |
+| **文档三层结构** | RFC §10（27 行）+ 粗略 Plan（78 行），无 Design、无 Review | Layer A [SYN-RFC-0072 v1.3](SYN-RFC-0072-FACIAL-PBR-TEXTURE-RECONSTRUCTION.md#gnm-v3-addendum) + Layer B [DESIGN_GNM_HEAD_INTEGRATION.md](DESIGN_GNM_HEAD_INTEGRATION.md) + Layer C [PLAN-GNM-HEAD-INTEGRATION.md v2.0](archive/plans/PLAN-GNM-HEAD-INTEGRATION.md) + 本 Review |
 | **PR 拆分粒度** | 4 张重载 PR（隐性耦合 + 实估 >1,200 行/PR） | **3 Waves · 7 张原子 PR（`PR-GNM01 ~ PR-GNM07`）**，单 PR `320–580` 行，零循环依赖 |
 | **Recipe / 拟合解耦** | 沿用 3 个硬编码 `if/else` 分支（`cpu_gnm` 必崩） | 声明式 `FaceTexRecipeSpec` + `FaceTexConfig.fitting_backend` / `gnm_weights_path`，`ingest`/`fitting`/`delight_pbr`/`ablation` 全链路统一查表 |
 | **几何与内存性能** | 253+383 全基底塞进 `CanonicalHeadTemplate` + 每帧 Python 循环光栅化 | `GnmHeadModel` 独立封装 + `float32` BLAS + 缓存 `(68, K)` 稀疏关键点基底 + 跨帧静态 UV 重心缓存 + `@aether//geo` BVH 接线 |
@@ -111,5 +111,5 @@ PR #415 为纯文档提交（5 个文件，`+110 / -6` 行），将 Google 开�
 
 - [x] PR #415 5 份变更文件全部逐行核验完毕
 - [x] `synapse` 相关 15+ 核心源码与 19 份单测完成交叉对照
-- [x] 15 项发现（`RV-415-01 ~ RV-415-15`）全部映射至 [DESIGN_GNM_HEAD_INTEGRATION.md](DESIGN_GNM_HEAD_INTEGRATION.md) 与 [PLAN-GNM-HEAD-INTEGRATION.md](PLAN-GNM-HEAD-INTEGRATION.md)（`v2.0`）
+- [x] 15 项发现（`RV-415-01 ~ RV-415-15`）全部映射至 [DESIGN_GNM_HEAD_INTEGRATION.md](DESIGN_GNM_HEAD_INTEGRATION.md) 与 [PLAN-GNM-HEAD-INTEGRATION.md](archive/plans/PLAN-GNM-HEAD-INTEGRATION.md)（`v2.0`）
 - [x] `SYN-RFC-0072` 同步升级至 `v1.3` 并补全索引互链

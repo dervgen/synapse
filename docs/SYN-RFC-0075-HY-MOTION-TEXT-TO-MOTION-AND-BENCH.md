@@ -25,7 +25,7 @@ sources:
 - **发起方**: DervGen 数字人与动作合成架构组
 - **三层治理导航**:
   - **Layer B (详细工程设计)**: [DESIGN_HY_MOTION_INTEGRATION.md](DESIGN_HY_MOTION_INTEGRATION.md)
-  - **Layer C (可落地实施计划)**: [PLAN-HY-MOTION-INTEGRATION.md (`v2.0` · `PR-HM01 ~ PR-HM07`)](PLAN-HY-MOTION-INTEGRATION.md)
+  - **Layer C (可落地实施计划)**: [PLAN-HY-MOTION-INTEGRATION.md (`v2.0` · `PR-HM01 ~ PR-HM07`)](archive/plans/PLAN-HY-MOTION-INTEGRATION.md)
   - **前序源码评审**: [REVIEW-PR416-HY-MOTION-INTEGRATION.md](REVIEW-PR416-HY-MOTION-INTEGRATION.md)
 - **关联规范与已有底座**: [SYN-RFC-0060](SYN-RFC-0060-REAL-VIDEO-TO-3D-DIGITAL-TWIN.md) · [SYN-RFC-0063](SYN-RFC-0063-TESTING-CORRECTNESS-AND-BENCHMARKS.md) · [SYN-RFC-0072 §10 (GNM Head)](SYN-RFC-0072-FACIAL-PBR-TEXTURE-RECONSTRUCTION.md#gnm-v3-addendum) · [DESIGN_GNM_HEAD_INTEGRATION.md](DESIGN_GNM_HEAD_INTEGRATION.md) · [PLAN-M88-M91](plan-pipeline-eval-and-dataset-closure.md) · [kinematics.py](../python/synapse/recon/kinematics.py) · [motion_extract.py](../python/synapse/recon/motion_extract.py) · [retargeting.py](../python/synapse/recon/retargeting.py) · [glb_anim_injector.py](../python/synapse/recon/glb_anim_injector.py) · [motion_bench.py](../python/synapse/bench/motion_bench.py) · [profiles.py](../python/synapse/models/profiles.py) · [provider_router.py](../python/synapse/orchestration/provider_router.py)
 

@@ -1,5 +1,6 @@
 ---
 type: RFC
+rfc_status: Implemented
 rfc_id: "SYN-RFC-0073"
 title: "SYN-RFC-0073: 面向电影特写级高定服饰、鞋履与微距珠宝的神经 3D 英雄资产合成管线 (CoutureHeroSynth-v1)"
 description: "定义基于 FLUX.1 [dev] + TRELLIS.2-4B / Hunyuan3D-2.1 / Hunyuan3D-Part + DiffusionRenderer (Cosmos 7B) + @aether//geo MeshOpt-Pipe 的电影近景级高定英雄资产（水晶高跟鞋、细跟漆皮靴、真丝礼服、立体皮衣、宽檐礼帽及耳环/项链/脖圈/手镯/脚链）自动化合成、物理材质反演、人体槽位精准配准与 OpenPBR 导出规范。"

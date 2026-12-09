@@ -9,7 +9,7 @@ status: active
 created_date: "2026-12-07"
 last_revised: "2026-12-09"
 stale_after: 2028-12-07T00:00:00Z
-related_repos: [synapse, aether, fulgur, caelum-core, foundary, asset-forge, avatar-stage, all-overview]
+related_repos: [synapse, aether, fulgur, caelum-core, foundary, asset-forge, grand-studio, all-overview]
 ---
 # SYN-RFC-0072: 面向单图、多视角与视频的写实人脸 PBR 贴图重建管线与评测规范 (`FaceTexRecon-v1`)
 
@@ -23,9 +23,9 @@ related_repos: [synapse, aether, fulgur, caelum-core, foundary, asset-forge, ava
 - **发起方**: DervGen 数字人与神经逆渲染架构组 (`[gemini4-neon]`)
 - **关联 PR / Issue**: `PR #383`（RFC/Plan）、`PR #384`（M82）、`PR #386`（M83）、`PR #388`（M84）、`PR #389`（M85）、`PR #390`（M86）、`PR #394–#398`（`FaceTexBench-v2`）及 `PR #415`（GNM-v3 立项）
 - **关联详细设计与评审 (Layer B)**: [DESIGN_FACIAL_TEXTURE_EVALUATION_PIPELINE.md](DESIGN_FACIAL_TEXTURE_EVALUATION_PIPELINE.md)（`FaceTexBench-v2`） · [DESIGN_GNM_HEAD_INTEGRATION.md](DESIGN_GNM_HEAD_INTEGRATION.md)（`SYN-0072-GNM` 详细设计） · [REVIEW-PR415-GNM-HEAD-INTEGRATION.md](REVIEW-PR415-GNM-HEAD-INTEGRATION.md)（PR #415 源码评审）
-- **关联落地计划 (Layer C)**: [PLAN-M82-M86-FACIAL-TEXTURE-RECONSTRUCTION.md](archive/plans/PLAN-M82-M86-FACIAL-TEXTURE-RECONSTRUCTION.md)（已封板） + [PLAN-FACE-TEX-BENCH-V2.md](archive/plans/PLAN-FACE-TEX-BENCH-V2.md)（已封板） + [PLAN-GNM-HEAD-INTEGRATION.md](PLAN-GNM-HEAD-INTEGRATION.md)（`v2.0` · `PR-GNM01 ~ PR-GNM07` 进行中）
+- **关联落地计划 (Layer C)**: [PLAN-M82-M86-FACIAL-TEXTURE-RECONSTRUCTION.md](archive/plans/PLAN-M82-M86-FACIAL-TEXTURE-RECONSTRUCTION.md)（已封板） + [PLAN-FACE-TEX-BENCH-V2.md](archive/plans/PLAN-FACE-TEX-BENCH-V2.md)（已封板） + [PLAN-GNM-HEAD-INTEGRATION.md](archive/plans/PLAN-GNM-HEAD-INTEGRATION.md)（`v2.0` · `PR-GNM01 ~ PR-GNM07` 进行中）
 - **仓库内既有底座**: [face.py](../python/synapse/refine/face.py) · [delight.py](../python/synapse/recon/delight.py) · [_delight_multiview.py](../python/synapse/recon/_delight_multiview.py) · [texture_extractor.py](../python/synapse/recon/loop/texture_extractor.py) · [composable_human.py](../python/synapse/recon/composable_human.py) · [_human_materials.py](../python/synapse/recon/_human_materials.py) · [profiles.py](../python/synapse/models/profiles.py) · [pyramid.py](../python/synapse/render_core/pyramid.py) · [aces_color.py](../python/synapse/style/aces_color.py)
-- **关联仓库与生态规约**: `synapse`, `aether`, `fulgur`, `caelum-core`, `foundary`, `asset-forge`, `avatar-stage`, `all-overview` · [SYN-RFC-0060](SYN-RFC-0060-REAL-VIDEO-TO-3D-DIGITAL-TWIN.md) · [SYN-RFC-0061](SYN-RFC-0061-LOCAL-REFINEMENT-AND-MULTI-MODEL-FUSION.md) · [SYN-RFC-0062](SYN-RFC-0062-INVERSE-RENDERING-AND-3D-NEURAL-CLOSED-LOOP.md) · [SYN-RFC-0071](SYN-RFC-0071-3D-MODEL-RECONSTRUCTION-BENCHMARK.md) · 生态 `RFC 0023` / `RFC 0039` / `RFC 0044` / `RFC 0091` / `RFC 0093` / `RFC 0094` / `RFC 0099` / `RFC 0102`
+- **关联仓库与生态规约**: `synapse`, `aether`, `fulgur`, `caelum-core`, `foundary`, `asset-forge`, `grand-studio`, `all-overview` · [SYN-RFC-0060](SYN-RFC-0060-REAL-VIDEO-TO-3D-DIGITAL-TWIN.md) · [SYN-RFC-0061](SYN-RFC-0061-LOCAL-REFINEMENT-AND-MULTI-MODEL-FUSION.md) · [SYN-RFC-0062](SYN-RFC-0062-INVERSE-RENDERING-AND-3D-NEURAL-CLOSED-LOOP.md) · [SYN-RFC-0071](SYN-RFC-0071-3D-MODEL-RECONSTRUCTION-BENCHMARK.md) · 生态 `RFC 0023` / `RFC 0039` / `RFC 0044` / `RFC 0091` / `RFC 0093` / `RFC 0094` / `RFC 0099` / `RFC 0102` / **`RFC 0127`**（§10 GNM-v3 正式晋升规约）
 
 ---
 
@@ -41,7 +41,7 @@ related_repos: [synapse, aether, fulgur, caelum-core, foundary, asset-forge, ava
 | **`fulgur`** (`L1`) | ✅ | 🟢 生产级 | ✅ | `RFC 0091` `domain_digital_human` 双叶皮肤 BSDF（`Dual-Normal`、`specular_dual_lobe_mix`、`thickness_map` SSS、`fuzz_mask_map` 毳毛、`wrinkle_tension_weight`）与眼眸光学（`eye_iris_depth`、`eye_limbus_darkening`、`iris_detail_map`）；无头 `asset-viewer` | **零改造消费**：直接消费 `.glb` / `MaterialIR v2` 人脸贴图包；同时作为 `FaceTexBench-v1` 默认多光源重打光（Relighting）渲染器 |
 | **`caelum-core`** (`L2`) | ✅ | 🟢 生产级 | ✅ | 离线路径追踪 `GPUOpenPBRParams`（256B，支持 Random-Walk SSS、微置换、双层法线与 16F/32F OpenEXR 贴图） | **零改造消费**：直接消费本管线产出的 16-bit OpenEXR 皮肤 PBR 贴图包，并作为离线光追重打光对标轨 |
 | **`foundary`** (`L1`) | ✅ | 🟢 生产级 | ✅ | Go 1.27.4 算力调度与 `dervgen_serving` 单卡容器生命周期管理 | **零改造消费**：通过无状态 `face_texture_recon` JobBundle Stage 与 `dervgen_serving` HTTP 端点调度 |
-| **`asset-forge` / `avatar-stage`** (`L3`) | ✅ | 🟡/🟢 | ⬜ | 消费 `ComposableHuman` `.glb` + `MaterialIR v2` + `ARKit52` 表情与材质编辑面板 | **零改造消费**：直接加载本管线挂接至头部槽位的高精皮肤与眼眸 PBR 贴图包 |
+| **`asset-forge` / `grand-studio`** (`L3`) | ✅ | 🟡/🟢 | ⬜ | 消费 `ComposableHuman` `.glb` + `MaterialIR v2` + `ARKit52` 表情与材质编辑面板 | **零改造消费**：直接加载本管线挂接至头部槽位的高精皮肤与眼眸 PBR 贴图包 |
 
 ---
 
@@ -72,7 +72,7 @@ related_repos: [synapse, aether, fulgur, caelum-core, foundary, asset-forge, ava
    - 通过预计算/按需生成的**稀疏重心坐标查找表 (`UVTransferLUT`)** 实现不同头部 UV 布局间的无损双线性/高次采样迁移，彻底解耦“重建算法使用的内部拓扑”与“引擎/DCC 消费的目标头部拓扑”。
 3. **1:1 对齐 `RFC 0091 MaterialIR v2` 的 10 通道皮肤 + 眼眸 PBR 贴图包 (`FacialPBRPack`)**：
    - 标准产出 `1K / 2K / 4K` 全套贴图：`albedo`（线性 ACEScg/sRGB 去光照反照率）、`normal`（MikkTSpace 宏/中观法线）、`micro_normal`（微观毛孔法线，映射 `coat_normal_map`）、`roughness`（解剖分区+油光先验，含 Toksvig 粗糙度方差补偿）、`specular`（双叶皮脂高光强度）、`ao_cavity`（微孔隙/皱褶遮蔽）、`displacement`（微观高度置换）、`thickness`（耳廓/眼睑/鼻翼 SSS 光学厚度）、`fuzz_mask`（毳毛密度掩码）、`wrinkle_maps`（动态表情皱纹法线包）与可选 `iris_detail`（去角膜高光虹膜细节图）；
-   - 一键输出为 `MaterialIR v2` JSON 侧车、16-bit OpenEXR（离线 `caelum-core` Lookdev）及挂载至 `ComposableHuman` 头部槽位的 `.glb`（实时 `fulgur` / `asset-forge` / `avatar-stage`）。
+   - 一键输出为 `MaterialIR v2` JSON 侧车、16-bit OpenEXR（离线 `caelum-core` Lookdev）及挂载至 `ComposableHuman` 头部槽位的 `.glb`（实时 `fulgur` / `asset-forge` / `grand-studio`）。
 4. **商用合规双轨与零 GPU CPU 确定性基线**：
    - 严格沿用 `SYN-RFC-0071` / `STUDIO_MODEL_PROFILES` 许可标签机制：支持 `--commercial-only` 强制过滤非商用模型（`FLAME` / `FFHQ-UV` / `InsightFace` 等）；
    - 提供 **100% 纯 CPU、零外部权重可运行的经典基线配方 (`cpu_classical`)**，保障 `ubuntu24` PR CI `< 20s` 秒级闭环验证全流程真实计算（绝非假桩）。
@@ -395,7 +395,7 @@ synapse recon face-texture \
 | **`M84`** | `W71` | `PR-FT07 ~ FT09` | ✅ 已完成 | 多视角光度 UV 烘焙融合、分析+神经双轨皮肤去光照/10 通道 PBR、动态皱纹与眼眸提取 | [PLAN-M82-M86 §5](archive/plans/PLAN-M82-M86-FACIAL-TEXTURE-RECONSTRUCTION.md#m84) | `2026-12-07` | PR #388 (`830d0e9`) |
 | **`M85`** | `W72` | `PR-FT10 ~ FT11` | ✅ 已完成 | 16px Gutter 与 `MaterialIR v2`/EXR/GLB 打包、`ComposableHuman` 挂接、CLI/Stage/Serving | [PLAN-M82-M86 §6](archive/plans/PLAN-M82-M86-FACIAL-TEXTURE-RECONSTRUCTION.md#m85) | `2026-12-07` | PR #389 (`bd4dcfe`) |
 | **`M86`** | `W73` | `PR-FT12 ~ FT14` | ✅ 已完成 | `FaceTexBench-v1` 重打光基准、HTML/Traceboard 报告、Colab GPU 包装与反作弊套件（`PR #390`；随后 `PR #394–#398` 扩展至 `FaceTexBench-v2`） | [PLAN-M82-M86 §7](archive/plans/PLAN-M82-M86-FACIAL-TEXTURE-RECONSTRUCTION.md#m86) | `2026-12-07` | PR #390 (`adf0f32`) |
-| **`GNM-W1..W3`** | `GNM` | `PR-GNM01 ~ 07` | ✅ 已落地 (Tier Q1 隔离) | Google GNM (`gnm_v3`, Apache-2.0) 声明式 Recipe 解耦、纯 NumPy 运行时、分组正则 BA、`face_gnm_fit` 服务、无偏 `FaceTexBench-v2` 消融、口腔眼眸 GLB / Viseme 与 `ubuntu24` 真权重实测基线 | [DESIGN](DESIGN_GNM_HEAD_INTEGRATION.md) · [PLAN v2.0](PLAN-GNM-HEAD-INTEGRATION.md) | `2026-12-09` | PR #419 / #423 / #426 / #427 / #429 / #433 + `PR-GNM07`；真权重 `gnm_v3` GT 下 `cpu_gnm` 轮廓 IoU `+0.201` / 综合分 `+7.27`，按 Tier Q1 维持单仓隔离待 Colab GPU 与 `fitz_vi` 深肤色去光照闭环 |
+| **`GNM-W1..W3`** | `GNM` | `PR-GNM01 ~ 07` | ✅ 已落地 (Tier Q1 隔离) | Google GNM (`gnm_v3`, Apache-2.0) 声明式 Recipe 解耦、纯 NumPy 运行时、分组正则 BA、`face_gnm_fit` 服务、无偏 `FaceTexBench-v2` 消融、口腔眼眸 GLB / Viseme 与 `ubuntu24` 真权重实测基线 | [DESIGN](DESIGN_GNM_HEAD_INTEGRATION.md) · [PLAN v2.0](archive/plans/PLAN-GNM-HEAD-INTEGRATION.md) | `2026-12-09` | PR #419 / #423 / #426 / #427 / #429 / #433 + `PR-GNM07`；真权重 `gnm_v3` GT 下 `cpu_gnm` 轮廓 IoU `+0.201` / 综合分 `+7.27`，按 Tier Q1 维持单仓隔离待 Colab GPU 与 `fitz_vi` 深肤色去光照闭环 |
 
 ---
 
@@ -418,4 +418,4 @@ synapse recon face-texture \
 3. **无偏量化评测与净室 Fail-Closed 红线 (`NEG-FT10`)**：
    - 严格落实 `§9.2` `NEG-FT10`（权重不入 Git、零 `allow_pickle=True`、本地/CAS 缺失或 SHA256 失配退 `20`、`face_gnm_fit` 服务/GPU 缺失退 `30`、禁混入 FFHQ `CC BY-NC-SA` 贴图）。
    - `FaceTexBench-v2` 新增跨拓扑 `UVTransferLUT` 对齐、`fitted_silhouette_iou` 拟合网格轮廓评测及 `--gt-topology gnm_v3` 真形态对比轨，消除椭球自测偏差。
-4. **分阶段原子落地与评审溯源**：PR #415 源码评审见 [REVIEW-PR415-GNM-HEAD-INTEGRATION.md](REVIEW-PR415-GNM-HEAD-INTEGRATION.md)；详细设计与 7 张原子 PR（`PR-GNM01 ~ PR-GNM07`）及 Tier Q1 跨仓晋升条件见 [DESIGN_GNM_HEAD_INTEGRATION.md](DESIGN_GNM_HEAD_INTEGRATION.md) 与 [PLAN-GNM-HEAD-INTEGRATION.md](PLAN-GNM-HEAD-INTEGRATION.md)。
+4. **分阶段原子落地与评审溯源**：PR #415 源码评审见 [REVIEW-PR415-GNM-HEAD-INTEGRATION.md](REVIEW-PR415-GNM-HEAD-INTEGRATION.md)；详细设计与 7 张原子 PR（`PR-GNM01 ~ PR-GNM07`）及 Tier Q1 跨仓晋升条件见 [DESIGN_GNM_HEAD_INTEGRATION.md](DESIGN_GNM_HEAD_INTEGRATION.md) 与 [PLAN-GNM-HEAD-INTEGRATION.md](archive/plans/PLAN-GNM-HEAD-INTEGRATION.md)。

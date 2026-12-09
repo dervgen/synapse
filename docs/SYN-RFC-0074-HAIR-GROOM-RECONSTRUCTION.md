@@ -1,5 +1,6 @@
 ---
 type: RFC
+rfc_status: Implemented
 rfc_id: "SYN-RFC-0074"
 title: "SYN-RFC-0074: 面向影视级发丝曲线与实时发片的毛发 3D 重建与评测规范 (HairGroomPack-v1)"
 description: "作为「公共骨架 + 品类特化插件」架构的毛发专项插件规范，定义 2D 结构张量发丝方向图提取、发丝曲线束 (StrandCurveBundle / Alembic) 与实时发片 (Hair Cards) 双轨产出、头皮根部吸附与头骨/帽冠 SDF 避让配准、G-HR-01..05 五项一票否决硬门禁及 L1 确定性自愈算子。"

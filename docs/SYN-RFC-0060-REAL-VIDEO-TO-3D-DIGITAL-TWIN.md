@@ -1,5 +1,6 @@
 ---
 type: RFC
+rfc_status: Implemented
 title: "SYN-RFC-0060: 真实视频逆向 3D 动态数字孪生与联合反演架构规范"
 description: "确立 synapse.recon 真实视频逆向 3D 重建与联合反演体系，规范 MultiViewInitializer、Mitsuba 3/AnalyticUV 可微优化与 OpenUSD/OpenPBR 资产导出。"
 tags: [synapse, rfc, recon]
