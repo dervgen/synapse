@@ -65,6 +65,7 @@ last_revised: "2026-12-09"
 | [DESIGN_DOMAIN_AWARE_3D_RECONSTRUCTION_PIPELINE.md](DESIGN_DOMAIN_AWARE_3D_RECONSTRUCTION_PIPELINE.md) | Design | active | synapse, design, 3d_reconstruction, domain_pack, hair_groom, apparel, footwear, jewelry, recon_bench, evaluation, rsi_flywheel, openpbr |
 | [DESIGN_FACIAL_TEXTURE_EVALUATION_PIPELINE.md](DESIGN_FACIAL_TEXTURE_EVALUATION_PIPELINE.md) | Design | active | synapse, design, evaluation, benchmark, facial_texture, pbr, relighting, ablation, vlm_critic, face_tex_bench |
 | [DESIGN_FORGEKIT_ANATOMICAL_REFINE_TOOLING.md](DESIGN_FORGEKIT_ANATOMICAL_REFINE_TOOLING.md) | Design | active | synapse, design, refine, forgekit |
+| [DESIGN_GNM_HEAD_INTEGRATION.md](DESIGN_GNM_HEAD_INTEGRATION.md) | Design | active | synapse, design, gnm, facial_texture, face_reconstruction, 3dmm, lbs, udim, viseme, serving, benchmark |
 | [DESIGN_INDUSTRY_GAP_AND_COMPENSATION.md](DESIGN_INDUSTRY_GAP_AND_COMPENSATION.md) | Design | active | synapse, design, benchmark |
 | [DESIGN_INVERSE_RENDERING_CLOSED_LOOP.md](DESIGN_INVERSE_RENDERING_CLOSED_LOOP.md) | Design | active | rendering, synapse, design, closed-loop |
 | [DESIGN_LOCAL_REFINEMENT_AND_MULTI_MODEL_FUSION.md](DESIGN_LOCAL_REFINEMENT_AND_MULTI_MODEL_FUSION.md) | Design | active | synapse, design, refine, anatomical |
@@ -78,7 +79,7 @@ last_revised: "2026-12-09"
 | [face-tex-bench-testing-guide.md](face-tex-bench-testing-guide.md) | Guide | active | synapse, benchmark, testing, facial_texture, face_tex_bench, colab, ablation, vlm_critic, guide |
 | [IMPLEMENTATION_PLAN.md](IMPLEMENTATION_PLAN.md) | Implementation | active | synapse, plan, roadmap |
 | [INDUSTRY_TRACKING_AND_TRENDS.md](INDUSTRY_TRACKING_AND_TRENDS.md) | Guide | active | synapse, radar, industry |
-| [PLAN-GNM-HEAD-INTEGRATION.md](PLAN-GNM-HEAD-INTEGRATION.md) | Implementation | active | synapse, plan, gnm, facial_texture, face_reconstruction, 3dmm, udim, viseme, benchmark |
+| [PLAN-GNM-HEAD-INTEGRATION.md](PLAN-GNM-HEAD-INTEGRATION.md) | Implementation | active | synapse, plan, gnm, facial_texture, face_reconstruction, 3dmm, lbs, udim, viseme, serving, benchmark |
 | [PLAN-HY-MOTION-INTEGRATION.md](PLAN-HY-MOTION-INTEGRATION.md) | Implementation | active | synapse, plan, hy_motion, motion_generation, text_to_motion, kinematics, ssae, license, benchmark |
 | [PLAN-M88-PIPELINE-AND-SERVING-CLOSURE.md](PLAN-M88-PIPELINE-AND-SERVING-CLOSURE.md) | Implementation | active | synapse, plan, pipeline, serving, fgpp, recon, lora, rl, m88 |
 | [PLAN-M89-DATASETS-ASSETS-AND-LICENSE-CLOSURE.md](PLAN-M89-DATASETS-ASSETS-AND-LICENSE-CLOSURE.md) | Implementation | active | synapse, plan, dataset, benchmark, assets, license, fgpp, recon_bench, face_tex_bench, motion_bench, m89 |
@@ -88,6 +89,7 @@ last_revised: "2026-12-09"
 | [plans-and-audits-index.md](plans-and-audits-index.md) | Index | active | synapse, index |
 | [recon-bench-testing-guide.md](recon-bench-testing-guide.md) | Guide | active | synapse, benchmark, testing, 3d_reconstruction, recon_bench, colab, ablation, guide |
 | [REVIEW-PR414-PIPELINE-EVAL-DATASET-CLOSURE.md](REVIEW-PR414-PIPELINE-EVAL-DATASET-CLOSURE.md) | Review | active | synapse, review, audit, pr414, plan, pipeline, evaluation, dataset, serving, m88, m89, m90, m91 |
+| [REVIEW-PR415-GNM-HEAD-INTEGRATION.md](REVIEW-PR415-GNM-HEAD-INTEGRATION.md) | Review | active | synapse, review, pr415, gnm, facial_texture, face_reconstruction, face_tex_bench, serving, architecture |
 | [SYN-RFC-0060-REAL-VIDEO-TO-3D-DIGITAL-TWIN.md](SYN-RFC-0060-REAL-VIDEO-TO-3D-DIGITAL-TWIN.md) | RFC | active | synapse, rfc, recon |
 | [SYN-RFC-0061-LOCAL-REFINEMENT-AND-MULTI-MODEL-FUSION.md](SYN-RFC-0061-LOCAL-REFINEMENT-AND-MULTI-MODEL-FUSION.md) | RFC | active | synapse, rfc, refine |
 | [SYN-RFC-0062-INVERSE-RENDERING-AND-3D-NEURAL-CLOSED-LOOP.md](SYN-RFC-0062-INVERSE-RENDERING-AND-3D-NEURAL-CLOSED-LOOP.md) | RFC | active | rendering, synapse, rfc, closed-loop |
@@ -100,4 +102,4 @@ last_revised: "2026-12-09"
 | [SYN-RFC-0075-HY-MOTION-TEXT-TO-MOTION-AND-BENCH.md](SYN-RFC-0075-HY-MOTION-TEXT-TO-MOTION-AND-BENCH.md) | RFC | active | synapse, rfc, hy_motion, motion_generation, text_to_motion, smplh, smpl22, kinematics, ssae, license, benchmark |
 | [WIRE_CONTRACTS.md](WIRE_CONTRACTS.md) | Standard | active | synapse, wire-contract, fgpp |
 
-> 本索引共收录 87 篇文档，与仓库内文件列表及 OKF frontmatter 一致。
+> 本索引共收录 89 篇文档，与仓库内文件列表及 OKF frontmatter 一致。
