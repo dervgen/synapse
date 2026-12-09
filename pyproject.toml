@@ -40,7 +40,6 @@ image = [
 ]
 metrics = [
     "scipy>=1.10.0",
-    "scikit-image>=0.20.0",
 ]
 gpu = [
     "torch>=2.0.0",
