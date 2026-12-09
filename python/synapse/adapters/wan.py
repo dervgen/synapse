@@ -885,9 +885,21 @@ class WanAdapter(VideoModelAdapter):
                 if total_frames > window_size
                 else False
             )
-            ext_spatial_mem = (
+            raw_spatial_mem = (
                 config.extra.get("spatial_memory") if total_frames > window_size else None
             )
+            ext_spatial_mem: Any | None
+            if isinstance(raw_spatial_mem, bool):
+                if raw_spatial_mem:
+                    from synapse.adapters.spatial_memory import SpatialMemory
+
+                    enable_spatial_mem = True
+                    ext_spatial_mem = SpatialMemory()
+                else:
+                    enable_spatial_mem = False
+                    ext_spatial_mem = None
+            else:
+                ext_spatial_mem = raw_spatial_mem
             plan = CausalWindowPlan(
                 window_frames=window_size,
                 stride_frames=stride,

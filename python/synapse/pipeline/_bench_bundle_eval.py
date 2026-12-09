@@ -482,9 +482,68 @@ def _try_load_npy(path: Path) -> np.ndarray | None:
     return None
 
 
+_EXR_CHANNEL_ATTR_MAP: dict[str, str] = {
+    "depth": "depth",
+    "cameralineardepth.z": "depth",
+    "world_normal": "world_normal",
+    "normals": "world_normal",
+    "normal": "world_normal",
+    "worldnormal": "world_normal",
+    "motion_vector": "motion_vector",
+    "motion_vectors": "motion_vector",
+    "motionvector": "motion_vector",
+    "cryptomatte_id": "cryptomatte_id",
+    "cryptomatte.id": "cryptomatte_id",
+    "mask": "cryptomatte_id",
+    "base_color": "base_color",
+    "basecolor": "base_color",
+    "direct_radiance": "direct_radiance",
+    "directradiance": "direct_radiance",
+    "roughness_metallic": "roughness_metallic",
+    "roughnessmetallic": "roughness_metallic",
+}
+
+
 def _try_load_exr_sequence(fgpp_dir: Path, channel_prefix: str) -> np.ndarray | None:
-    """Try loading a channel sequence from fgpp directory."""
+    """Try loading a channel sequence from an FGPP directory.
+
+    Checks for a real OpenEXR FGPP sequence (``*.exr`` + ``metadata.json``)
+    first via :func:`synapse.fgpp.import_fgpp`, and falls back to ``.npy``
+    slices ONLY when no ``.exr`` sequence exists in *fgpp_dir*.
+    """
     if not fgpp_dir.is_dir():
+        return None
+
+    has_exr_seq = any(fgpp_dir.glob("*.exr")) and (fgpp_dir / "metadata.json").is_file()
+    if has_exr_seq:
+        channel_key = channel_prefix.strip().lower()
+        attr_name = _EXR_CHANNEL_ATTR_MAP.get(channel_key)
+        if attr_name is None:
+            logger.debug("Unknown FGPP EXR channel alias '%s'", channel_prefix)
+            return None
+
+        try:
+            from synapse.fgpp import FGPPSequence, import_fgpp
+
+            loaded = import_fgpp(fgpp_dir, lazy=False)
+            seq_frames = loaded.frames if isinstance(loaded, FGPPSequence) else list(loaded)
+        except Exception as exc:
+            logger.warning("Failed to load EXR FGPP sequence from '%s': %s", fgpp_dir, exc)
+            return None
+
+        exr_frames: list[np.ndarray] = []
+        for frame in seq_frames:
+            val = getattr(frame, attr_name, None)
+            if val is None:
+                continue
+            arr = np.asarray(val)
+            if channel_key == "mask":
+                exr_frames.append(arr > 0)
+            else:
+                exr_frames.append(arr)
+
+        if exr_frames:
+            return np.stack(exr_frames, axis=0)
         return None
 
     npy_files = sorted(fgpp_dir.glob(f"{channel_prefix}_*.npy"))

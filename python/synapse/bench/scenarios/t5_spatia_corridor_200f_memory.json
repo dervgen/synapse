@@ -25,6 +25,7 @@
   },
   "conditions": {
     "spatial_memory": true,
+    "enable_spatial_memory": true,
     "scene_type": "multi_object",
     "objects": [
       "cube",
