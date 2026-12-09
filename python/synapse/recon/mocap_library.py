@@ -15,20 +15,27 @@ Usage::
 
 from __future__ import annotations
 
+import gzip
 import hashlib
 import json
 import os
 import subprocess
+import tempfile
+import zipfile
 from collections import Counter
+from collections.abc import Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any, cast
 
 import numpy as np
 
 from synapse.errors import AssetNotFoundError
 from synapse.recon.retargeting import RetargetProfileName
-from synapse.recon.types import MocapKinematics
+from synapse.recon.types import CameraExtrinsics, CameraTrajectory, MocapKinematics
+
+if TYPE_CHECKING:
+    from synapse.recon.multi_person import MultiPersonMotionResult
 
 DEFAULT_GDRIVE_MOCAP_LIBRARY_URI = "gdrive:dervgen/data/datasets/mocap_library_v1"
 DEFAULT_LOCAL_CACHE_DIR = Path.home() / ".cache" / "synapse" / "mocap_library_v1"
@@ -86,9 +93,13 @@ class MocapLibraryEntry:
     peak_wrist_speed_mps: float
     peak_ankle_speed_mps: float
     tags: tuple[str, ...] = field(default_factory=tuple)
+    person_count: int = 1
+    shard_relpath: str = ""
+    caption: str = ""
+    source_format: str = "bvh"
 
     def to_dict(self) -> dict[str, Any]:
-        return {
+        payload: dict[str, Any] = {
             "clip_id": self.clip_id,
             "source": self.source,
             "category": self.category,
@@ -105,8 +116,15 @@ class MocapLibraryEntry:
             "pelvis_median_y_m": round(float(self.pelvis_median_y_m), 3),
             "peak_wrist_speed_mps": round(float(self.peak_wrist_speed_mps), 2),
             "peak_ankle_speed_mps": round(float(self.peak_ankle_speed_mps), 2),
+            "person_count": int(self.person_count),
+            "source_format": self.source_format,
             "tags": list(self.tags),
         }
+        if self.shard_relpath:
+            payload["shard_relpath"] = self.shard_relpath
+        if self.caption:
+            payload["caption"] = self.caption
+        return payload
 
     @classmethod
     def from_dict(cls, raw: dict[str, Any]) -> MocapLibraryEntry:
@@ -134,6 +152,10 @@ class MocapLibraryEntry:
             peak_wrist_speed_mps=float(raw.get("peak_wrist_speed_mps", 0.0)),
             peak_ankle_speed_mps=float(raw.get("peak_ankle_speed_mps", 0.0)),
             tags=tuple(str(t) for t in raw.get("tags", ())),
+            person_count=max(1, int(raw.get("person_count", 1))),
+            shard_relpath=str(raw.get("shard_relpath", "")),
+            caption=str(raw.get("caption", "")),
+            source_format=str(raw.get("source_format", "bvh")),
         )
 
 
@@ -156,19 +178,23 @@ class MocapLibraryIndex:
         self,
         *,
         source: str | None = None,
+        source_prefix: str | None = None,
         category: str | None = None,
         style: str | None = None,
         profile: RetargetProfileName | None = None,
         tag: str | None = None,
         query: str | None = None,
+        person_count: int | None = None,
+        min_persons: int = 1,
         min_frames: int = 0,
         min_wrist_speed: float = 0.0,
         min_ankle_speed: float = 0.0,
         limit: int | None = None,
     ) -> list[MocapLibraryEntry]:
-        """Filter library clips by source, category, style, dynamics, or substring query."""
+        """Filter library clips by source, category, style, person count, dynamics, or text query."""
         q_low = query.strip().lower() if query else ""
         src_low = source.strip().lower() if source else ""
+        pref_low = source_prefix.strip().lower() if source_prefix else ""
         cat_low = category.strip().lower() if category else ""
         sty_low = style.strip().lower() if style else ""
         tag_low = tag.strip().lower() if tag else ""
@@ -177,11 +203,17 @@ class MocapLibraryIndex:
         for c in self.clips:
             if src_low and c.source.lower() != src_low:
                 continue
+            if pref_low and not c.source.lower().startswith(pref_low):
+                continue
             if cat_low and c.category.lower() != cat_low:
                 continue
             if sty_low and c.style.lower() != sty_low:
                 continue
             if profile and c.retarget_profile != profile:
+                continue
+            if person_count is not None and c.person_count != person_count:
+                continue
+            if c.person_count < min_persons:
                 continue
             if tag_low and tag_low not in {t.lower() for t in c.tags}:
                 continue
@@ -192,7 +224,9 @@ class MocapLibraryIndex:
             if c.peak_ankle_speed_mps < min_ankle_speed:
                 continue
             if q_low:
-                hay = f"{c.clip_id} {c.category} {c.style} {' '.join(c.tags)}".lower()
+                hay = (
+                    f"{c.clip_id} {c.source} {c.category} {c.style} {c.caption} {' '.join(c.tags)}"
+                ).lower()
                 if q_low not in hay:
                     continue
             matches.append(c)
@@ -207,11 +241,17 @@ class MocapLibraryIndex:
         """Compute summary counts and total motion duration across sources & categories."""
         total_frames = sum(c.frame_count for c in self.clips)
         total_sec = sum(c.duration_s for c in self.clips)
+        by_person = dict(
+            sorted((f"{k}p", v) for k, v in Counter(c.person_count for c in self.clips).items())
+        )
+        shard_count = len({c.shard_relpath for c in self.clips if c.shard_relpath})
         return {
             "remote_uri": self.remote_uri,
             "clip_count": len(self.clips),
             "total_frames": int(total_frames),
             "total_duration_minutes": round(total_sec / 60.0, 2),
+            "shard_count": int(shard_count),
+            "by_person_count": by_person,
             "by_source": dict(sorted(Counter(c.source for c in self.clips).items())),
             "by_category": dict(sorted(Counter(c.category for c in self.clips).items())),
             "by_profile": dict(sorted(Counter(c.retarget_profile for c in self.clips).items())),
@@ -229,12 +269,30 @@ class MocapLibraryIndex:
     def to_json(self, path: str | Path) -> Path:
         p = Path(path)
         p.parent.mkdir(parents=True, exist_ok=True)
-        p.write_text(json.dumps(self.to_dict(), indent=2), encoding="utf-8")
+        payload = self.to_dict()
+        if p.name.endswith(".gz"):
+            with gzip.open(p, "wt", encoding="utf-8", compresslevel=6) as gz:
+                gz.write(json.dumps(payload, separators=(",", ":")))
+        else:
+            p.write_text(json.dumps(payload, indent=2), encoding="utf-8")
+        return p
+
+    def to_json_gz(self, path: str | Path) -> Path:
+        """Write compact gzip-compressed JSON index (typically >10x smaller than pretty JSON)."""
+        p = Path(path)
+        p.parent.mkdir(parents=True, exist_ok=True)
+        with gzip.open(p, "wt", encoding="utf-8", compresslevel=6) as gz:
+            gz.write(json.dumps(self.to_dict(), separators=(",", ":")))
         return p
 
     @classmethod
     def from_json(cls, path: str | Path) -> MocapLibraryIndex:
-        raw = json.loads(Path(path).read_text(encoding="utf-8"))
+        p = Path(path)
+        if p.name.endswith(".gz") or p.read_bytes()[:2] == b"\x1f\x8b":
+            with gzip.open(p, "rt", encoding="utf-8") as gz:
+                raw = json.load(gz)
+        else:
+            raw = json.loads(p.read_text(encoding="utf-8"))
         return cls(
             schema_version=str(raw.get("schema_version", "1.0")),
             remote_uri=str(raw.get("remote_uri", DEFAULT_GDRIVE_MOCAP_LIBRARY_URI)),
@@ -290,6 +348,98 @@ def slice_peak_motion_window(
     )
 
 
+def save_multi_person_npz(
+    path: str | Path,
+    persons: Sequence[MocapKinematics],
+    *,
+    caption: str = "",
+    labels: Sequence[str] | None = None,
+) -> Path:
+    """Persist 1..N synchronized :class:`MocapKinematics` trajectories to a pickle-free ``.npz``."""
+    out = Path(path)
+    out.parent.mkdir(parents=True, exist_ok=True)
+    if not persons:
+        raise ValueError("persons must be non-empty")
+    ref = persons[0]
+    person_labels = (
+        list(labels) if labels is not None else [f"person_{i}" for i in range(len(persons))]
+    )
+    meta: dict[str, Any] = {
+        "person_count": len(persons),
+        "frame_count": int(ref.frame_count),
+        "fps": float(ref.fps),
+        "skeleton_convention": str(ref.skeleton_convention),
+        "joint_names": list(ref.joint_names),
+        "parent_indices": [int(p) for p in ref.parent_indices],
+        "person_labels": person_labels,
+        "caption": caption,
+    }
+    payload: dict[str, np.ndarray] = {
+        "meta_json": np.array(json.dumps(meta), dtype=np.str_),
+    }
+    for i, pkin in enumerate(persons):
+        prefix = f"p{i}_"
+        payload[f"{prefix}joint_positions"] = np.asarray(pkin.joint_positions, dtype=np.float32)
+        payload[f"{prefix}foot_contacts"] = np.asarray(pkin.foot_contacts, dtype=np.float32)
+        if pkin.joint_rotations_xyzw is not None:
+            payload[f"{prefix}joint_rotations_xyzw"] = np.asarray(
+                pkin.joint_rotations_xyzw, dtype=np.float32
+            )
+        if pkin.root_translations is not None:
+            payload[f"{prefix}root_translations"] = np.asarray(
+                pkin.root_translations, dtype=np.float32
+            )
+        if pkin.rest_local_positions is not None:
+            payload[f"{prefix}rest_local_positions"] = np.asarray(
+                pkin.rest_local_positions, dtype=np.float32
+            )
+    cast(Any, np.savez_compressed)(str(out), **payload)
+    return out
+
+
+def _load_person_from_multi_npz(npz_path: Path, person_idx: int = 0) -> MocapKinematics:
+    """Read person ``person_idx`` from a multi-person ``.npz`` (or single-person fallback)."""
+    with np.load(str(npz_path), allow_pickle=False) as data:
+        if "joint_positions" in data:
+            return MocapKinematics.from_npz(npz_path)
+        meta = json.loads(str(data["meta_json"].item()))
+        prefix = f"p{person_idx}_"
+        jp = np.asarray(data[f"{prefix}joint_positions"], dtype=np.float32)
+        fc = np.asarray(data[f"{prefix}foot_contacts"], dtype=np.float32)
+        rot_k = f"{prefix}joint_rotations_xyzw"
+        rt_k = f"{prefix}root_translations"
+        rest_k = f"{prefix}rest_local_positions"
+        return MocapKinematics(
+            frame_count=int(meta.get("frame_count", jp.shape[0])),
+            joint_names=[str(n) for n in meta.get("joint_names", [])],
+            joint_positions=jp,
+            foot_contacts=fc,
+            joint_rotations_xyzw=np.asarray(data[rot_k], dtype=np.float32)
+            if rot_k in data
+            else None,
+            root_translations=np.asarray(data[rt_k], dtype=np.float32) if rt_k in data else None,
+            parent_indices=[int(i) for i in meta.get("parent_indices", [])],
+            rest_local_positions=(
+                np.asarray(data[rest_k], dtype=np.float32) if rest_k in data else None
+            ),
+            fps=float(meta.get("fps", 30.0)),
+            skeleton_convention=str(meta.get("skeleton_convention", "smpl22")),
+        )
+
+
+def _atomic_write_bytes(dst: Path, data: bytes) -> None:
+    dst.parent.mkdir(parents=True, exist_ok=True)
+    fd, tmp_name = tempfile.mkstemp(dir=str(dst.parent), prefix=f".{dst.name}.")
+    try:
+        with os.fdopen(fd, "wb") as fh:
+            fh.write(data)
+        os.replace(tmp_name, dst)
+    except Exception:
+        if os.path.exists(tmp_name):
+            os.unlink(tmp_name)
+        raise
+
+
 class MocapLibraryClient:
     """Lazy on-demand client referencing ``gdrive:dervgen/data/datasets/mocap_library_v1``."""
 
@@ -314,6 +464,10 @@ class MocapLibraryClient:
     @property
     def index_cache_path(self) -> Path:
         return self.cache_dir / "library_index.json"
+
+    @property
+    def index_gz_cache_path(self) -> Path:
+        return self.cache_dir / "library_index.json.gz"
 
     def _rclone_copyto(self, remote_relpath: str, local_dst: Path) -> Path:
         local_dst.parent.mkdir(parents=True, exist_ok=True)
@@ -347,11 +501,23 @@ class MocapLibraryClient:
         return local_dst
 
     def sync_index(self, *, force: bool = False) -> MocapLibraryIndex:
-        """Load cached ``library_index.json`` or pull it from Google Drive."""
-        if force or not self.index_cache_path.is_file():
+        """Load cached ``library_index.json[.gz]`` or pull from Google Drive (prefers ``.json.gz``)."""
+        if not force:
+            if self.index_gz_cache_path.is_file():
+                self._index = MocapLibraryIndex.from_json(self.index_gz_cache_path)
+                return self._index
+            if self.index_cache_path.is_file():
+                self._index = MocapLibraryIndex.from_json(self.index_cache_path)
+                return self._index
+
+        try:
+            self._rclone_copyto("library_index.json.gz", self.index_gz_cache_path)
+            self._index = MocapLibraryIndex.from_json(self.index_gz_cache_path)
+            return self._index
+        except AssetNotFoundError:
             self._rclone_copyto("library_index.json", self.index_cache_path)
-        self._index = MocapLibraryIndex.from_json(self.index_cache_path)
-        return self._index
+            self._index = MocapLibraryIndex.from_json(self.index_cache_path)
+            return self._index
 
     @property
     def index(self) -> MocapLibraryIndex:
@@ -385,7 +551,26 @@ class MocapLibraryClient:
         ):
             need_fetch = True
         if need_fetch:
-            self._rclone_copyto(entry.smpl22_npz_relpath, local_npz)
+            if entry.shard_relpath:
+                local_shard = self.cache_dir / entry.shard_relpath
+                if force or not local_shard.is_file() or local_shard.stat().st_size == 0:
+                    self._rclone_copyto(entry.shard_relpath, local_shard)
+                with zipfile.ZipFile(local_shard, "r") as zf:
+                    names = zf.namelist()
+                    target_member = entry.smpl22_npz_relpath.lstrip("/")
+                    if target_member not in names:
+                        base = Path(target_member).name
+                        matches = [n for n in names if Path(n).name == base]
+                        if not matches:
+                            raise AssetNotFoundError(
+                                f"Member '{target_member}' missing from shard '{entry.shard_relpath}'",
+                                agent_fix_hint="Re-build shard or re-run sync_index(force=True).",
+                            )
+                        target_member = matches[0]
+                    _atomic_write_bytes(local_npz, zf.read(target_member))
+            else:
+                self._rclone_copyto(entry.smpl22_npz_relpath, local_npz)
+
             if self.verify_sha256 and entry.smpl22_npz_sha256:
                 actual = _sha256_file(local_npz)
                 if actual != entry.smpl22_npz_sha256:
@@ -415,11 +600,12 @@ class MocapLibraryClient:
         max_frames: int | None = None,
         start_frame: int | None = None,
         peak_window: bool = False,
+        person_index: int = 0,
         force: bool = False,
     ) -> MocapKinematics:
         """Load a retarget-ready canonical SMPL-22 ``MocapKinematics`` clip on demand from Google Drive."""
         npz_path = self.ensure_clip_npz(clip_id, force=force)
-        kin = MocapKinematics.from_npz(npz_path)
+        kin = _load_person_from_multi_npz(npz_path, person_idx=person_index)
         if max_frames is not None and max_frames > 0:
             return slice_peak_motion_window(
                 kin,
@@ -428,6 +614,96 @@ class MocapLibraryClient:
             )
         return kin
 
+    def load_multi_person_clip(
+        self,
+        clip_id: str,
+        *,
+        max_frames: int | None = None,
+        start_frame: int | None = None,
+        peak_window: bool = False,
+        force: bool = False,
+    ) -> MultiPersonMotionResult:
+        """Load a synchronized multi-person (1P or 2P) SMPL-22 ``MultiPersonMotionResult`` clip."""
+        from synapse.recon.multi_person import MultiPersonMotionResult, TrackedPersonMotion
+
+        entry = self.index.by_id(clip_id)
+        if entry is None:
+            raise AssetNotFoundError(
+                f"Clip '{clip_id}' not found in mocap library ({self.remote_uri}).",
+                agent_fix_hint="Call MocapLibraryClient().search(...) to list valid clip_ids.",
+            )
+        npz_path = self.ensure_clip_npz(clip_id, force=force)
+        n_persons = max(1, entry.person_count)
+        kin_list = [_load_person_from_multi_npz(npz_path, person_idx=i) for i in range(n_persons)]
+
+        # Synchronize shared window across all persons
+        t_tot = kin_list[0].frame_count
+        if max_frames is not None and max_frames > 0 and t_tot > max_frames:
+            if peak_window and start_frame is None:
+                best_peak = 0
+                best_v = -1.0
+                for k in kin_list:
+                    pos = np.asarray(k.joint_positions, dtype=np.float64)
+                    limb_idx = [j for j in (7, 8, 20, 21) if j < pos.shape[1]]
+                    if limb_idx and t_tot > 2:
+                        vel = np.linalg.norm(np.diff(pos[:, limb_idx, :], axis=0), axis=-1).max(
+                            axis=-1
+                        )
+                        pk_v = float(np.max(vel))
+                        if pk_v > best_v:
+                            best_v = pk_v
+                            best_peak = int(np.argmax(vel))
+                s0 = max(0, min(best_peak - max_frames // 2, t_tot - max_frames))
+            else:
+                s0 = max(0, min(int(start_frame or 0), t_tot - max_frames))
+            kin_list = [
+                slice_peak_motion_window(k, max_frames=max_frames, start_frame=s0) for k in kin_list
+            ]
+
+        t_out = kin_list[0].frame_count
+        tracked: list[TrackedPersonMotion] = []
+        for idx, pkin in enumerate(kin_list):
+            tracked.append(
+                TrackedPersonMotion(
+                    track_id=idx,
+                    label=f"person_{idx}",
+                    motion=pkin,
+                    bbox_xyxy=np.zeros((t_out, 4), dtype=np.float32),
+                    present_mask=np.ones((t_out,), dtype=bool),
+                    retarget_profile=entry.retarget_profile,
+                    confidence=1.0,
+                )
+            )
+        cam_tf = np.eye(4, dtype=np.float32)
+        cam_rot = np.eye(3, dtype=np.float32)
+        cam_pos = np.zeros(3, dtype=np.float32)
+        camera = CameraTrajectory(
+            frame_count=t_out,
+            intrinsics={"fx": 1000.0, "fy": 1000.0, "cx": 640.0, "cy": 360.0},
+            extrinsics=[
+                CameraExtrinsics(
+                    frame=f, transform=cam_tf, position=cam_pos, rotation_matrix=cam_rot
+                )
+                for f in range(t_out)
+            ],
+        )
+        return MultiPersonMotionResult(
+            persons=tracked,
+            camera=camera,
+            frame_count=t_out,
+            fps=float(kin_list[0].fps),
+            width=1280,
+            height=720,
+            backend=f"gdrive_mocap_library:{entry.source}",
+            is_mock=False,
+            world_aligned=True,
+            metadata={
+                "clip_id": entry.clip_id,
+                "source": entry.source,
+                "caption": entry.caption,
+            },
+        )
+
 
 __all__ = [
     "DEFAULT_GDRIVE_MOCAP_LIBRARY_URI",
@@ -435,5 +711,6 @@ __all__ = [
     "MocapLibraryClient",
     "MocapLibraryEntry",
     "MocapLibraryIndex",
+    "save_multi_person_npz",
     "slice_peak_motion_window",
 ]

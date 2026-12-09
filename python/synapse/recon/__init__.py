@@ -122,6 +122,7 @@ from synapse.recon.mocap_library import (
     MocapLibraryClient,
     MocapLibraryEntry,
     MocapLibraryIndex,
+    save_multi_person_npz,
     slice_peak_motion_window,
 )
 from synapse.recon.motion_extract import (
@@ -381,6 +382,7 @@ __all__ = [
     "resolve_inter_person_collisions",
     "retarget_motion_to_rig",
     "rotmat_to_quat_xyzw",
+    "save_multi_person_npz",
     "save_ply_3dgs",
     "select_adaptive_keyframes",
     "slice_peak_motion_window",
