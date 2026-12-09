@@ -147,7 +147,14 @@ def _decode_wire_ndarray(value: Any) -> np.ndarray:
         if expected > _MAX_DECODED_BYTES:
             raise ContractValidationError("Decoded ndarray payload exceeds 128 MiB limit.")
         compressed = base64.b64decode(str(value["data"]).encode("ascii"))
-        raw = zlib.decompress(compressed)
+        decompressor = zlib.decompressobj()
+        raw = decompressor.decompress(compressed, _MAX_DECODED_BYTES + 1)
+        if len(raw) > _MAX_DECODED_BYTES or decompressor.unconsumed_tail:
+            raise ContractValidationError("Decoded ndarray payload exceeds 128 MiB limit.")
+        tail = decompressor.flush()
+        if len(raw) + len(tail) > _MAX_DECODED_BYTES:
+            raise ContractValidationError("Decoded ndarray payload exceeds 128 MiB limit.")
+        raw += tail
         if len(raw) != expected:
             raise ContractValidationError(
                 f"Corrupt ndarray wire payload: {len(raw)} bytes != expected {expected}."
@@ -194,8 +201,10 @@ def _post_serving_request(
         headers={"Content-Type": "application/json"},
         method="POST",
     )
+    from synapse.bridge.http_security import safe_urlopen
+
     try:
-        with urllib.request.urlopen(req, timeout=float(cfg.timeout_seconds)) as resp:
+        with safe_urlopen(req, timeout=float(cfg.timeout_seconds), allow_loopback=True) as resp:
             body: dict[str, Any] = json.loads(resp.read().decode("utf-8"))
             return dict(body.get("outputs") or body)
     except urllib.error.HTTPError as err:

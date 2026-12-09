@@ -398,8 +398,10 @@ class HttpFaceJevTransport:
             headers=headers,
             method="POST",
         )
+        from synapse.bridge.http_security import safe_urlopen
+
         try:
-            with urllib.request.urlopen(req, timeout=self.timeout_sec) as resp:
+            with safe_urlopen(req, timeout=self.timeout_sec, allow_loopback=True) as resp:
                 raw_resp = json.loads(resp.read().decode("utf-8"))
         except (urllib.error.URLError, TimeoutError, OSError, json.JSONDecodeError) as exc:
             raise BackendUnavailableError(

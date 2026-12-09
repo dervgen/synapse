@@ -201,6 +201,7 @@ class MotionExtractionConfig:
     timeout_seconds: float = 900.0
     allow_mock: bool = False
     shot_cut_threshold: float = 0.28
+    worker_cmd_override: str | None = None
 
 
 @dataclass
@@ -613,7 +614,9 @@ def extract_video_motion(
         }
 
         registered = MotionWorkerRegistry.get(cfg.backend)
-        env_worker_cmd = os.environ.get(spec.env_var, "").strip()
+        env_worker_cmd = (cfg.worker_cmd_override or "").strip() or os.environ.get(
+            spec.env_var, ""
+        ).strip()
         is_synthetic = False
         worker_telemetry: dict[str, Any] = {}
 

@@ -213,8 +213,10 @@ class VlmMorphPlanner:
         req = urllib.request.Request(
             self.vlm_endpoint_url, data=body, headers=headers, method="POST"
         )
+        from synapse.bridge.http_security import safe_urlopen
+
         try:
-            with urllib.request.urlopen(req, timeout=self.timeout_sec) as resp:
+            with safe_urlopen(req, timeout=self.timeout_sec, allow_loopback=True) as resp:
                 raw = json.loads(resp.read().decode("utf-8"))
             text = raw["choices"][0]["message"]["content"]
             parsed = json.loads(text)

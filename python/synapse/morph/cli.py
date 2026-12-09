@@ -22,7 +22,6 @@ from __future__ import annotations
 import argparse
 import json
 import shlex
-import subprocess
 import sys
 from pathlib import Path
 from typing import Any, cast
@@ -53,7 +52,6 @@ from synapse.morph.perception import (
 )
 from synapse.morph.sanitizer import ReferenceSanitizer, compile_dual_level_freeze
 from synapse.morph.schemas import (
-    EXIT_BACKEND_UNAVAILABLE,
     EXIT_CONFLICT_OR_GATE_ABORT,
     EXIT_CONTRACT_OR_SPDX_VIOLATION,
     EXIT_INTERNAL_ERROR,
@@ -160,22 +158,6 @@ def register_morph_subparser(
         "--allow-preview-tier2",
         action="store_true",
         help="Allow cpu_preview_rasterizer for Tier-2 gate evaluation when caelum_core_cli is absent (still reports renderer_backend honestly).",
-    )
-    parser.add_argument(
-        "--serve",
-        action="store_true",
-        help="Run the live HTTP OmniMorph server (POST /api/v1/morph/run, GET /api/v1/morph/health) for asset-forge / grand-studio.",
-    )
-    parser.add_argument(
-        "--host",
-        default="127.0.0.1",
-        help="Bind host when running --serve (default: 127.0.0.1).",
-    )
-    parser.add_argument(
-        "--port",
-        type=int,
-        default=8090,
-        help="Bind port when running --serve (default: 8090).",
     )
     parser.add_argument(
         "--simulate",
@@ -477,40 +459,8 @@ def dispatch_morph(
     explicit_mcp_cmd: list[str] | None = shlex.split(mcp_cmd_raw) if mcp_cmd_raw else None
     foundary_url_arg: str | None = getattr(parsed, "foundary_url", None)
     allow_preview_tier2: bool = bool(getattr(parsed, "allow_preview_tier2", False))
-    serve_flag: bool = bool(getattr(parsed, "serve", False))
 
     try:
-        if serve_flag:
-            host = str(getattr(parsed, "host", "127.0.0.1"))
-            port = int(getattr(parsed, "port", 8090))
-            sys.stdout.write(
-                json.dumps(
-                    {
-                        "status": "listening",
-                        "host": host,
-                        "port": port,
-                        "endpoint": f"http://{host}:{port}/api/v1/morph/run",
-                    }
-                )
-                + "\n"
-            )
-            sys.stdout.flush()
-            try:
-                proc = subprocess.run(  # noqa: S603
-                    [
-                        sys.executable,
-                        "-m",
-                        "dervgen_serving.server",
-                        "--host",
-                        host,
-                        "--port",
-                        str(port),
-                    ],
-                    check=False,
-                )
-            except KeyboardInterrupt:
-                return EXIT_OK
-            return EXIT_OK if proc.returncode == 0 else EXIT_BACKEND_UNAVAILABLE
         if live_flag and simulate_flag:
             raise OmniMorphExitError(
                 "Cannot combine --live and --simulate in the same synapse morph invocation.",

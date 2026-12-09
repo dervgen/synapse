@@ -177,12 +177,28 @@ class UnsafeImagePathError(ValueError):
 
 def _resolve_safe_image_path(raw_path: str, allowed_roots: tuple[Path, ...]) -> Path:
     """Validate that ``raw_path`` resolves inside an authorized serving directory (zero loops)."""
+    import sys
+
     raw_str = str(raw_path).strip()
     if not raw_str or "\x00" in raw_str:
         raise UnsafeImagePathError(
             f"{UnsafeImagePathError.error_code}: invalid empty or NUL image_path"
         )
-    candidate = Path(raw_str).expanduser().resolve()
+    raw_p = Path(raw_str).expanduser()
+    sys_links = (
+        {Path("/") / "tmp", Path("/") / "var", Path("/") / "etc"}
+        if sys.platform == "darwin"
+        else set()
+    )
+    symlink_anc = next(
+        (anc for anc in (raw_p, *raw_p.parents) if anc not in sys_links and anc.is_symlink()),
+        None,
+    )
+    if symlink_anc is not None:
+        raise UnsafeImagePathError(
+            f"{UnsafeImagePathError.error_code}: symlink detected in path '{symlink_anc}'"
+        )
+    candidate = raw_p.resolve()
     resolved_roots = tuple(root.expanduser().resolve() for root in allowed_roots)
     if not any(candidate.is_relative_to(root) for root in resolved_roots):
         raise UnsafeImagePathError(
@@ -191,6 +207,49 @@ def _resolve_safe_image_path(raw_path: str, allowed_roots: tuple[Path, ...]) -> 
     if not candidate.is_file():
         raise UnsafeImagePathError(
             f"{UnsafeImagePathError.error_code}: image_path '{raw_str}' does not exist"
+        )
+    return candidate
+
+
+def _resolve_safe_output_path(
+    raw_path: str,
+    allowed_roots: tuple[Path, ...],
+    *,
+    allow_temp_root: bool = False,
+) -> Path:
+    """Validate a serving output file/directory path against sandbox roots and symlinks (zero loops)."""
+    import sys
+    import tempfile
+
+    raw_str = str(raw_path).strip()
+    if not raw_str or "\x00" in raw_str:
+        raise UnsafeImagePathError(
+            f"{UnsafeImagePathError.error_code}: invalid empty or NUL output path"
+        )
+    raw_p = Path(raw_str).expanduser()
+    sys_links = (
+        {Path("/") / "tmp", Path("/") / "var", Path("/") / "etc"}
+        if sys.platform == "darwin"
+        else set()
+    )
+    symlink_anc = next(
+        (anc for anc in (raw_p, *raw_p.parents) if anc not in sys_links and anc.is_symlink()),
+        None,
+    )
+    if symlink_anc is not None:
+        raise UnsafeImagePathError(
+            f"{UnsafeImagePathError.error_code}: symlink detected in output path '{symlink_anc}'"
+        )
+    candidate = raw_p.resolve()
+    roots_list = [root.expanduser().resolve() for root in allowed_roots]
+    extra_out = os.environ.get("DERVGEN_SERVING_OUTPUT_ROOT", "").strip()
+    if extra_out:
+        roots_list.append(Path(extra_out).expanduser().resolve())
+    if allow_temp_root:
+        roots_list.append(Path(tempfile.gettempdir()).expanduser().resolve())
+    if not any(candidate.is_relative_to(root) for root in roots_list):
+        raise UnsafeImagePathError(
+            f"{UnsafeImagePathError.error_code}: output path '{raw_str}' escapes allowed serving roots"
         )
     return candidate
 
@@ -1126,7 +1185,11 @@ class Base3DModelAdapter(BaseServingAdapter):
         return super().infer(inputs, params)
 
     def _is_strict_real_3d(self, params: dict[str, Any]) -> bool:
-        """True if caller or adapter enforces real 3D model inference without projection fallback."""
+        """True if server or caller enforces real 3D inference; request params cannot weaken server policy."""
+        if params.get("strict_real_3d") is True:
+            return True
+        if self._strict_real_3d and not self.allow_mock:
+            return True
         return bool(params.get("strict_real_3d", self._strict_real_3d))
 
     def _find_pretrained_dir(self) -> Path | None:
@@ -1588,11 +1651,10 @@ class FluxConceptAdapter(Base3DModelAdapter):
     required_state_dict_keys = ("double_blocks.0.img_attn.qkv.weight", "final_layer.linear.weight")
 
     def _is_mock_allowed(self, params: dict[str, Any]) -> bool:
-        return (
-            (not self._is_strict_real_3d(params))
-            or bool(params.get("allow_mock", False))
-            or (self.allow_mock and params.get("strict_real_3d") is not True)
-        )
+        """Server-authoritative mock policy: request params cannot elevate allow_mock=False."""
+        if params.get("strict_real_3d") is True or params.get("allow_mock") is False:
+            return False
+        return (not self._is_strict_real_3d(params)) or self.allow_mock
 
     def _render_mock_2d_concept(
         self, inputs: dict[str, Any], params: dict[str, Any]
@@ -2431,12 +2493,10 @@ class Rfc0116ServingAdapter(Base3DModelAdapter):
         return RFC0116_WORKER_SPECS.get(self.meta.service_name)
 
     def _is_explicit_mock_allowed(self, params: dict[str, Any]) -> bool:
-        """True only when caller or test harness explicitly opts out of strict_real_3d or enables mock."""
-        return (
-            (not self._is_strict_real_3d(params))
-            or bool(params.get("allow_mock", False))
-            or (self.allow_mock and params.get("strict_real_3d") is not True)
-        )
+        """Server-authoritative mock check: request params cannot weaken strict_real_3d or allow_mock."""
+        if params.get("strict_real_3d") is True or params.get("allow_mock") is False:
+            return False
+        return (not self._is_strict_real_3d(params)) or self.allow_mock
 
     def _has_configured_real_runtime(
         self,
@@ -3189,24 +3249,17 @@ class GvhmrMotionAdapter(_BaseWorldMotionAdapter):
             )
             from synapse.recon.motion_extract import MotionExtractionConfig, extract_video_motion
 
-            prev_env = os.environ.get("DERVGEN_RECON_WORKER_GVHMR")
-            os.environ["DERVGEN_RECON_WORKER_GVHMR"] = gvhmr_cmd
-            try:
-                res = extract_video_motion(
-                    str(safe_vpath),
-                    config=MotionExtractionConfig(
-                        backend="gvhmr",
-                        camera_mode=str(params.get("camera_mode", "auto")),  # type: ignore[arg-type]
-                        fps_override=float(params["fps"]) if params.get("fps") else None,
-                        apply_zero_slip_ik=bool(params.get("apply_zero_slip_ik", True)),
-                        allow_mock=False,
-                    ),
-                )
-            finally:
-                if prev_env is None:
-                    os.environ.pop("DERVGEN_RECON_WORKER_GVHMR", None)
-                else:
-                    os.environ["DERVGEN_RECON_WORKER_GVHMR"] = prev_env
+            res = extract_video_motion(
+                str(safe_vpath),
+                config=MotionExtractionConfig(
+                    backend="gvhmr",
+                    camera_mode=str(params.get("camera_mode", "auto")),  # type: ignore[arg-type]
+                    fps_override=float(params["fps"]) if params.get("fps") else None,
+                    apply_zero_slip_ik=bool(params.get("apply_zero_slip_ik", True)),
+                    allow_mock=False,
+                    worker_cmd_override=gvhmr_cmd,
+                ),
+            )
             motion_arr = np.asarray(res.kinematics.joint_positions, dtype=np.float32)
             cam_mats = (
                 np.stack(

@@ -181,12 +181,22 @@ def export_static_html(
     if output_path is None:
         target_path = dataset_path / "viewer.html"
     else:
+        import sys
+
         raw_out = Path(output_path)
-        if raw_out.is_symlink():
-            raise ContractValidationError(
-                f"Symlink detected at output path: {raw_out}",
-                agent_fix_hint="Provide a non-symlink output path for viewer HTML.",
-            )
+        system_root_symlinks = (
+            {Path("/") / "tmp", Path("/") / "var", Path("/") / "etc"}
+            if sys.platform == "darwin"
+            else set()
+        )
+        for candidate in (raw_out, *raw_out.parents):
+            if candidate in system_root_symlinks:
+                continue
+            if candidate.is_symlink():
+                raise ContractValidationError(
+                    f"Symlink detected in output path or ancestor: {candidate}",
+                    agent_fix_hint="Provide a non-symlink output path and parent directory for viewer HTML.",
+                )
         target_path = raw_out.resolve()
 
     target_path.parent.mkdir(parents=True, exist_ok=True)
