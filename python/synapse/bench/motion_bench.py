@@ -43,6 +43,19 @@ _NON_COMMERCIAL_LICENSE_TOKENS: tuple[str, ...] = (
 )
 
 
+_NON_COMMERCIAL_RIG_TOKENS: tuple[str, ...] = (
+    "soldier.glb",
+    "michelle.glb",
+    "mixamo",
+)
+
+
+def is_mixamo_character_rig(character_rig: str) -> bool:
+    """Return True if *character_rig* references an Adobe Mixamo rig (Soldier/Michelle/Mixamo)."""
+    low = character_rig.strip().lower()
+    return bool(low) and any(tok in low for tok in _NON_COMMERCIAL_RIG_TOKENS)
+
+
 def is_commercial_motion_license(license_spdx: str) -> bool:
     """Return True iff *license_spdx* is an explicitly verified commercial-permissive license."""
     normalized = license_spdx.strip()
@@ -155,6 +168,15 @@ class MotionBenchClip:
                 agent_fix_hint=(
                     "Set commercial_allowed=False for NC/Academic/Mixamo/unverified clips, "
                     "or use a verified permissive SPDX license (Apache-2.0/MIT/CC0-1.0/CC-BY-4.0)."
+                ),
+            )
+        if self.commercial_allowed and is_mixamo_character_rig(self.character_rig):
+            raise ContractValidationError(
+                f"MotionBenchClip '{self.clip_id}' declares commercial_allowed=True "
+                f"while referencing Mixamo character_rig {self.character_rig!r} (NEG-M89-01).",
+                agent_fix_hint=(
+                    "Set license='Adobe-Mixamo-ToS' and commercial_allowed=False for Mixamo rigs, "
+                    "or switch to a commercial-safe procedural rig (e.g., humanoid_53)."
                 ),
             )
 
@@ -555,7 +577,9 @@ class MotionBenchManifest:
             selected = [
                 c
                 for c in selected
-                if c.commercial_allowed and is_commercial_motion_license(c.license)
+                if c.commercial_allowed
+                and is_commercial_motion_license(c.license)
+                and not is_mixamo_character_rig(c.character_rig)
             ]
         return selected
 
@@ -890,4 +914,5 @@ __all__ = [
     "OptionalExternalVeoSlot",
     "compare_scorecard_to_baseline",
     "is_commercial_motion_license",
+    "is_mixamo_character_rig",
 ]

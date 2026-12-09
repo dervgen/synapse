@@ -46,7 +46,12 @@ from dervgen_serving.adapters import AdapterMetadata, BaseServingAdapter
 from dervgen_serving.schemas import SERVING_SERVICES
 from dervgen_serving.server import ServingEngine, create_http_server
 from synapse.bench.face_tex_ablation import FaceTexBenchManifestV2
-from synapse.bench.motion_bench import MotionBenchManifest, is_commercial_motion_license
+from synapse.bench.motion_bench import (
+    MotionBenchClip,
+    MotionBenchManifest,
+    is_commercial_motion_license,
+    is_mixamo_character_rig,
+)
 from synapse.errors import ContractValidationError, ExitCode
 from synapse.models.profiles import (
     FACE_TEX_MODEL_PROFILES,
@@ -708,14 +713,38 @@ def test_training_and_dataset_commercial_firewall_e2e(tmp_path: Path) -> None:
     motion_manifest = MotionBenchManifest.from_json(_MOTION_MANIFEST_PATH)
     all_motion_clips = motion_manifest.select_clips(commercial_only=False)
     comm_motion_clips = motion_manifest.select_clips(commercial_only=True)
-    assert len(all_motion_clips) > len(comm_motion_clips) > 0
+    assert len(all_motion_clips) == 22
+    # All 22 MotionBench-v1 clips reference Mixamo rigs or NC/Academic sources -> 0 commercial leaks!
+    assert comm_motion_clips == []
     assert all(
-        clip.commercial_allowed and is_commercial_motion_license(clip.license)
+        clip.commercial_allowed
+        and is_commercial_motion_license(clip.license)
+        and not is_mixamo_character_rig(clip.character_rig)
         for clip in comm_motion_clips
     )
-    assert {c.clip_id for c in comm_motion_clips}.isdisjoint(
-        {"A01", "A06", "B01", "C01", "C02", "C03", "E01", "E02", "E03"}
+    # Adding a commercial-safe procedural humanoid_53 clip filters cleanly with zero Mixamo/NC clips.
+    proc_clip = MotionBenchClip(
+        clip_id="COMM_PROC_01",
+        name="procedural_humanoid53_walk",
+        tier="tier_d_adversarial",
+        source_type="adversarial",
+        character_rig="humanoid_53",
+        camera_mode="static",
+        frame_count=30,
+        fps=30.0,
+        modality="skeleton_only",
+        license="Apache-2.0",
+        commercial_allowed=True,
     )
+    mixed_motion = MotionBenchManifest(
+        version=motion_manifest.version,
+        drive_root=motion_manifest.drive_root,
+        default_renderer=motion_manifest.default_renderer,
+        clips=(*motion_manifest.clips, proc_clip),
+    )
+    mixed_comm_clips = mixed_motion.select_clips(commercial_only=True)
+    assert [c.clip_id for c in mixed_comm_clips] == ["COMM_PROC_01"]
+    assert all(not is_mixamo_character_rig(c.character_rig) for c in mixed_comm_clips)
 
     # 4f. FaceTexBenchManifestV2.select_assets(commercial_only=True)
     face_manifest = FaceTexBenchManifestV2.load(_FACE_TEX_V2_MANIFEST_PATH)

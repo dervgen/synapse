@@ -1004,6 +1004,7 @@ def stage_external_scenarios(
     force: bool = False,
     manifest_out: Path | None = None,
     allow_loopback: bool | None = None,
+    require_pinned_sha256: bool = False,
     verbose: bool = True,
 ) -> dict[str, Any]:
     """Deterministically stage or verify the 10 Synapse-Bench external scenario assets.
@@ -1103,6 +1104,18 @@ def stage_external_scenarios(
                 )
                 continue
 
+            m_is_tofu = (
+                m_entry.get("sha256_verified") is False
+                or m_entry.get("verification_mode") == "unpinned_tofu"
+            )
+            is_pinned_record = bool(scenario_sha) or not m_is_tofu
+            if require_pinned_sha256 and not is_pinned_record:
+                failures.append(
+                    f"UNPINNED_TOFU {src_val}/{asset_id}: staged manifest entry was recorded via "
+                    "unpinned TOFU without a pinned SHA-256"
+                )
+                continue
+
             if actual_sha != expected_sha:
                 failures.append(
                     f"SHA256_MISMATCH {src_val}/{asset_id} ({staged_file.name}): "
@@ -1119,7 +1132,8 @@ def stage_external_scenarios(
                     "relative_path": _calc_rel_path(staged_file, external_root),
                     "size_bytes": staged_file.stat().st_size,
                     "sha256": actual_sha,
-                    "sha256_verified": True,
+                    "sha256_verified": is_pinned_record,
+                    "verification_mode": "pinned_sha256" if is_pinned_record else "unpinned_tofu",
                 }
             )
 
@@ -1171,9 +1185,20 @@ def stage_external_scenarios(
             or mirror_sha_map.get(f"{src_val}/{asset_id}", "")
             or mirror_sha_map.get(asset_id, "")
         )
+        if require_pinned_sha256 and len(pinned_sha) != 64:
+            raise AssetNotFoundError(
+                f"Pinned 64-hex SHA-256 required for '{src_val}/{asset_id}', "
+                "but none was found in scenario JSON or mirror manifest.",
+                agent_fix_hint=(
+                    "Pin a 64-hex sha256 in the scenario JSON or serve external/manifest.json "
+                    "with sha256 digests on the mirror before running with --require-pinned-sha256."
+                ),
+                details={"asset_id": asset_id, "source": src_val},
+            )
 
         staged_path: Path | None = None
         staged_from = ""
+        verified_against_pin = False
 
         # Step A: Reuse already-staged file when not --force and integrity holds
         if not force:
@@ -1183,6 +1208,7 @@ def stage_external_scenarios(
                 if not pinned_sha or existing_sha == pinned_sha:
                     staged_path = existing_file
                     staged_from = "local_cache"
+                    verified_against_pin = bool(pinned_sha) and existing_sha == pinned_sha
 
         # Step B: Copy from local source_root if available
         if staged_path is None and source_root is not None and source_root.is_dir():
@@ -1204,6 +1230,7 @@ def stage_external_scenarios(
                     shutil.copy2(src_cand, dst_file)
                     staged_path = dst_file
                     staged_from = f"local_source:{src_cand}"
+                    verified_against_pin = bool(pinned_sha)
                     break
 
         # Step C: Download from explicit mirror_base_url or scenario URL / mirror_urls
@@ -1306,6 +1333,7 @@ def stage_external_scenarios(
                 else:
                     staged_path = final_dl
                 staged_from = cand_url
+                verified_against_pin = bool(pinned_sha)
                 break
 
             if staged_path is None:
@@ -1330,7 +1358,8 @@ def stage_external_scenarios(
             "relative_path": _calc_rel_path(staged_path, external_root),
             "size_bytes": staged_path.stat().st_size,
             "sha256": final_sha,
-            "sha256_verified": True,
+            "sha256_verified": bool(verified_against_pin),
+            "verification_mode": "pinned_sha256" if verified_against_pin else "unpinned_tofu",
             "staged_from": staged_from,
         }
         staged_records.append(rec)
@@ -1436,6 +1465,11 @@ def main() -> int:
         "--verify",
         action="store_true",
         help="Verify staged external scenario assets against pinned SHA-256 digests (read-only; exit 20 on tamper/missing)",
+    )
+    parser.add_argument(
+        "--require-pinned-sha256",
+        action="store_true",
+        help="Fail closed (exit 20) if an external asset lacks a pinned 64-hex SHA-256 digest",
     )
     parser.add_argument(
         "--manifest-only",
@@ -1564,6 +1598,7 @@ def main() -> int:
                     target_dir,
                     verify_only=True,
                     manifest_out=args.manifest_out,
+                    require_pinned_sha256=bool(args.require_pinned_sha256),
                     verbose=not args.json,
                 )
             else:
@@ -1575,6 +1610,7 @@ def main() -> int:
                     verify_only=False,
                     force=bool(args.force),
                     manifest_out=args.manifest_out,
+                    require_pinned_sha256=bool(args.require_pinned_sha256),
                     verbose=not args.json,
                 )
                 if args.verify:
@@ -1583,6 +1619,7 @@ def main() -> int:
                         target_dir,
                         verify_only=True,
                         manifest_out=args.manifest_out,
+                        require_pinned_sha256=bool(args.require_pinned_sha256),
                         verbose=not args.json,
                     )
         except (AssetNotFoundError, ContractValidationError, ValueError) as exc:

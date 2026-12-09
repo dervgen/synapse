@@ -534,3 +534,141 @@ def test_search_root_priority_nested_dir_and_scenario_id_aliases(
     for sc in ext_scenarios:
         assert sc.id in SCENARIO_EXTERNAL_ID_ALIASES
         assert resolve_canonical_external_asset_id(sc.id) == sc.asset.id
+
+
+def test_unpinned_tofu_never_stamps_sha256_verified_and_require_pinned_fails_closed(
+    tmp_path: Path,
+) -> None:
+    """P1 TOFU hardening: empty pinned_sha sets sha256_verified=False & require_pinned_sha256 exits 20."""
+    # Mirror with GSO meshes but NO external/manifest.json (so pinned_sha is empty for scenarios with sha256="")
+    mirror_root = tmp_path / "tofu_mirror"
+    gso_scenarios = [s for s in list_scenarios() if s.asset.source == AssetSource.GSO]
+    assert len(gso_scenarios) == 3
+    for idx, sc in enumerate(gso_scenarios, start=1):
+        fpath = mirror_root / "external" / "gso" / f"{sc.asset.id}.obj"
+        fpath.parent.mkdir(parents=True, exist_ok=True)
+        fpath.write_bytes(_make_distinct_tetrahedron_obj(sc.asset.id, scale=1.0 + 0.2 * idx))
+
+    output_dir = tmp_path / "tofu_staged"
+    with _serve_directory(mirror_root) as mirror_url:
+        # 1. --require-pinned-sha256 MUST fail closed with Exit 20 when no pinned SHA-256 exists
+        strict_proc = subprocess.run(
+            [
+                sys.executable,
+                str(SCRIPT_PATH),
+                "--dataset",
+                "gso",
+                "--mirror-url",
+                mirror_url,
+                "--output-dir",
+                str(tmp_path / "strict_out"),
+                "--require-pinned-sha256",
+                "--json",
+            ],
+            capture_output=True,
+            text=True,
+            check=False,
+            timeout=30,
+        )
+        assert strict_proc.returncode == 20, strict_proc.stdout + strict_proc.stderr
+        strict_payload = json.loads(strict_proc.stdout)
+        assert strict_payload["exit_code"] == 20
+        assert "Pinned 64-hex SHA-256 required" in strict_payload["error"]
+
+        # 2. Default unpinned TOFU staging succeeds ONLY with honest sha256_verified=False
+        tofu_proc = subprocess.run(
+            [
+                sys.executable,
+                str(SCRIPT_PATH),
+                "--dataset",
+                "gso",
+                "--mirror-url",
+                mirror_url,
+                "--output-dir",
+                str(output_dir),
+                "--json",
+            ],
+            capture_output=True,
+            text=True,
+            check=False,
+            timeout=30,
+        )
+        assert tofu_proc.returncode == 0, tofu_proc.stdout + tofu_proc.stderr
+        tofu_payload = json.loads(tofu_proc.stdout)
+        assert tofu_payload["staged_count"] == 3
+        for rec in tofu_payload["assets"]:
+            assert rec["sha256_verified"] is False
+            assert rec["verification_mode"] == "unpinned_tofu"
+
+        # 3. --verify --require-pinned-sha256 rejects TOFU-staged records (Exit 20)
+        verify_strict = subprocess.run(
+            [
+                sys.executable,
+                str(SCRIPT_PATH),
+                "--dataset",
+                "gso",
+                "--output-dir",
+                str(output_dir),
+                "--verify",
+                "--require-pinned-sha256",
+                "--json",
+            ],
+            capture_output=True,
+            text=True,
+            check=False,
+            timeout=30,
+        )
+        assert verify_strict.returncode == 20
+        assert "UNPINNED_TOFU" in verify_strict.stdout
+
+        # 4. AssetRegistry local & remote checks: sha256_verified=False on unpinned, Exit 20 with require_pinned_sha256=True
+        reg = AssetRegistry(cache_dir=tmp_path / "tofu_cache")
+        sc0 = gso_scenarios[0]
+        _, local_meta = reg.resolve_with_metadata(
+            sc0.asset,
+            strict_external=True,
+            local_root=output_dir,
+        )
+        assert local_meta["sha256_verified"] is False
+        assert local_meta["verification_mode"] == "unpinned_tofu"
+
+        with pytest.raises(AssetNotFoundError) as local_pin_exc:
+            reg.resolve_with_metadata(
+                sc0.asset,
+                strict_external=True,
+                local_root=output_dir,
+                require_pinned_sha256=True,
+            )
+        assert local_pin_exc.value.exit_code == 20
+
+        # Remote unpinned download
+        empty_root = tmp_path / "empty_tofu"
+        empty_root.mkdir()
+        unpinned_asset = Asset(
+            source=AssetSource.GSO,
+            id="gso_ceramic_mug",
+            url=f"{mirror_url}/external/gso/gso_ceramic_mug.obj",
+            sha256="",
+            license="CC-BY-4.0",
+        )
+        with pytest.raises(AssetNotFoundError) as remote_pin_exc:
+            reg.resolve_with_metadata(
+                unpinned_asset,
+                strict_external=True,
+                local_root=empty_root,
+                allow_download=True,
+                allow_loopback=True,
+                require_pinned_sha256=True,
+            )
+        assert remote_pin_exc.value.exit_code == 20
+
+        _, remote_tofu_meta = reg.resolve_with_metadata(
+            unpinned_asset,
+            strict_external=True,
+            local_root=empty_root,
+            allow_download=True,
+            allow_loopback=True,
+            require_pinned_sha256=False,
+        )
+        assert remote_tofu_meta["sha256_verified"] is False
+        assert remote_tofu_meta["verification_mode"] == "unpinned_tofu"
