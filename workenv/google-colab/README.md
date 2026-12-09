@@ -1,10 +1,10 @@
 ---
 type: Guide
 title: "Synapse Google Colab 实验与微调运行环境指南 (SSOT V2.0)"
-description: "Google Colab T4/L4/A100 云端节点运行 Synapse 全量单测（2,422 项）、Wan 2.1 推理、ACEScg 风格合成、因果滑窗调度与 LoRA/RL 实验（E1–E4, E7）的操作指南。"
+description: "Google Colab T4/L4/A100 云端节点运行 Synapse 全量单测、Wan 2.1 推理、ACEScg/SAM2 风格合成、97f/201f 因果滑窗调度、LoRA/WebDataset 微调、Synapse-Bench GPU 套件、原生 3D 数字孪生与 Flow-GRPO 在线闭环（E1–E7）的操作指南。"
 tags: [synapse, colab, testing, experiments]
 status: active
-last_revised: "2026-12-08"
+last_revised: "2026-12-09"
 stale_after: 2027-11-19T00:00:00Z
 ---
 # Synapse Google Colab 实验与微调运行环境指南 (SSOT V2.0)
@@ -40,7 +40,7 @@ flowchart LR
         Fulgur["fulgur Vulkan C++<br/>(//course:102-pbr-direct)"] --> Pack["scripts/prepare_datasets.py"]
         Caelum["caelum-core 离线光追<br/>(cornell_spheres_17f)"] --> Pack
         Pack --> Tar["synapse_colab_bundle_v1.tar.gz<br/>(~300-450 MB)"]
-        Pack --> Verify["scripts/run_cpu_verification.py<br/>(E1-E5 无卡基线报告)"]
+        Pack --> Verify["scripts/run_cpu_verification.py<br/>(E1-E7 无卡基线报告)"]
     end
 
     subgraph S2["Google Drive (持久化存取)"]
@@ -52,11 +52,14 @@ flowchart LR
     subgraph S3["Google Colab GPU 节点 (T4 / L4 / A100)"]
         direction TB
         Setup["setup_colab.sh<br/>(系统库 + Synapse[full])"] --> Detect["colab_runner.py --check-env<br/>(显存探测/模型选型)"]
-        Detect --> Run["colab_runner.py --exp all"]
-        Run --> E1["E1: 7通道空间控制消融"]
-        Run --> E2["E2: ACEScg风格与16px手术刀合成"]
-        Run --> E3["E3: 97帧因果滑窗调度与切镜重锚定"]
-        Run --> E4["E4: WebDataset分片与Multi-LoRA"]
+        Detect --> Run["colab_runner.py --mode real-gpu --exp all"]
+        Run --> E1["E1: Wan 2.1 A/B/C/D 四档 7 通道消融"]
+        Run --> E2["E2: ACEScg 风格锁 + 真 SAM2 16px 手术刀合成"]
+        Run --> E3["E3: 97f/201f 因果滑窗与切镜重锚定"]
+        Run --> E4["E4: 真 Wan DiT + PR-M88-07 分片 >=10 步 LoRA"]
+        Run --> E5["E5: Synapse-Bench GPU 套件 (strict_neural_features)"]
+        Run --> E6["E6: 真实多视角视频 + @aether//geo 3DGS 孪生"]
+        Run --> E7["E7: 真 5D Wan DiT + 物理 Oracle Flow-GRPO"]
     end
 
     Tar -.上传.-> GD_Tar
@@ -152,19 +155,37 @@ python scripts/colab_runner.py --check-env
 # 3. 运行全量单测回归 (201 个测试文件, 2,422 项用例)
 pytest tests/ -v --durations=10
 
-# 4. 指定 Google Drive 目录运行所有实验 (E1-E4 断点续跑)
+# 4. 指定 Google Drive 目录以严格 real-gpu 模式运行全部 7 组实验 (E1-E7 断点续跑)
 python scripts/colab_runner.py \
   --bundle /content/synapse_colab_bundle_v1.tar.gz \
   --dataset-dir /content/datasets/synapse \
-  --job-dir /content/drive/MyDrive/dervgen/work/yanglei/synapse/$(date +%F)/exp01-wan-lora \
-  --mode auto \
-  --exp all
+  --wan-model-path /content/models/wan21 \
+  --video /content/datasets/orbit_real.mp4 \
+  --job-dir /content/drive/MyDrive/dervgen/work/yanglei/synapse/$(date +%F)/exp01-real-gpu-e1-e7 \
+  --mode real-gpu \
+  --exp all \
+  --auto-release
 
-# 5. 任务完成后主动释放实例停止计费 (Stop The Meter!)
+# 5. GPU 黄金 FGPP 真实权重冒烟检查 (--fgpp-dir + --strict-real)
+python scripts/run_gpu_smoke.py \
+  --wan-model-path /content/models/wan21 \
+  --fgpp-dir /content/datasets/synapse/track_b_fulgur/course_102_pbr_17f \
+  --strict-real \
+  --json \
+  --auto-release
+
+# 6. 强制停机检查点 (Stop The Meter!)：无论任务成功或异常退出，务必主动销毁实例停止计费
 python3 -c "from google.colab import runtime; runtime.unassign()"
+# 或在主控端通过 google-colab-cli 停机并核验实例数归零：
+# colab stop && colab status
 ```
 
-> **说明**：`--exp all` 依次全量执行 E1（Wan 7 通道条件控制消融）、E2（ACEScg 风格锁与 16px 手术刀合成消融）、E3（97 帧长时序因果滑窗调度与切镜重锚定）以及 E4（FeatureStore WebDataset 分片与 Multi-LoRA 正交合并），并在每个阶段完成后向 Google Drive 实时保存 Checkpoint。
+> **说明**：`--exp all` 依次全量执行 **E1–E7** 全部 7 组实验，并在每个阶段完成后向 Google Drive 实时原子写入 Checkpoint。
+> - **`--mode real-gpu` 严格 Fail-Closed 语义（`PR-M91-02`）**：
+>   - **零 Mock 回退门禁**：最终报告 JSON 强制包含机器可审计字段 `"mock_fallbacks_used": []`；若任何阶段发生 mock 回退导致列表非空，终审门禁严格退出 **`40`**（`QUALITY_GATE_OR_TIMEOUT_BREACH`）；
+>   - **缺算力/权重/依赖硬拦截**：缺失 CUDA、缺失本地 `Wan2.1` / `SAM2` 权重、缺失原生 `@aether//geo` 扩展或 `torchvision` 时，严格退出 **`30`**（`BACKEND_UNAVAILABLE`），严禁静默降级至 CPU/Mock；
+>   - **未知阶段零静默 PASS**：传入未实现或未知 `--exp` 阶段时抛出 `NotImplementedStageError` 并严格退出 **`50`**（`NOT_IMPLEMENTED`）；
+>   - **强制释放检查点**：推荐始终附带 `--auto-release`，且任务结束后务必在 Notebook 执行 `runtime.unassign()` 或在本地主控机执行 `colab stop` 核验停机。
 
 ---
 
@@ -194,9 +215,9 @@ python3 -c "from google.colab import runtime; runtime.unassign()"
 | 脚本路径 | 运行环境 | 职责与主要功能 |
 | :--- | :--- | :--- |
 | [`scripts/prepare_datasets.py`](../../scripts/prepare_datasets.py) | `ubuntu24` | 驱动 `fulgur` 与 `caelum-core` 无头导出 15 通道 FGPP 数据集，计算 SHA256 并生成 `synapse_colab_bundle_v1.tar.gz` |
-| [`scripts/run_cpu_verification.py`](../../scripts/run_cpu_verification.py) | `ubuntu24` / 本地 | 在无 GPU 环境下预先校验 E1–E5 全流程（张量形状、色差收敛、97 帧滑窗切镜检测、特征分片打通） |
-| [`scripts/colab_runner.py`](../../scripts/colab_runner.py) | Google Colab | Colab 主控运行器：GPU 显存自动侦测、数据包解压、分步调用实验并向 Google Drive 实时保存 Checkpoint（含 E6 数字孪生） |
-| [`scripts/run_gpu_smoke.py`](../../scripts/run_gpu_smoke.py) | Google Colab / `win-dev` | 每周自动化 GPU 真实推理烟测闭环（Wan 2.1 + LoRA 梯度步 + 看门狗 + `runtime.unassign` 自动释放） |
+| [`scripts/run_cpu_verification.py`](../../scripts/run_cpu_verification.py) | `ubuntu24` / 本地 | 在无 GPU 环境下预先校验 E1–E7 全流程（张量形状、色差收敛、97 帧滑窗切镜检测、特征分片、原生几何与 RL 闭环） |
+| [`scripts/colab_runner.py`](../../scripts/colab_runner.py) | Google Colab | Colab 主控运行器：GPU 显存侦测、数据包解压、E1–E7 严格 `real-gpu` 无 Mock 闭环、Drive Checkpoint 与 `--auto-release` |
+| [`scripts/run_gpu_smoke.py`](../../scripts/run_gpu_smoke.py) | Google Colab / `win-dev` | 自动化 GPU 真实推理烟测闭环（支持 `--fgpp-dir` 真实黄金 FGPP 帧与 `--strict-real` 零 Mock 门禁，输出 `execution_tier: real_weights|mock` + `runtime.unassign`） |
 | [`workenv/google-colab/setup_colab.sh`](setup_colab.sh) | Google Colab | 自动化安装系统库、Python 扩展、验证 OpenEXR 及 CUDA 环境 |
 | [`workenv/google-colab/synapse_colab_workflow.ipynb`](synapse_colab_workflow.ipynb) | Google Colab | 交互式标准 Jupyter Notebook 工作流 |
 
@@ -208,20 +229,29 @@ python3 -c "from google.colab import runtime; runtime.unassign()"
 
 | 环节 | 主要输入 (Inputs) | 主要输出 (Outputs) | 关键断言 / 成功准则 |
 | :--- | :--- | :--- | :--- |
-| **E1** | `FGPPSequence` (15 通道 OpenEXR + 相机外参) | 形状为 `[7, T, 480, 832]` 的 `control_tensor`（对数深度、相机空间法线、ACEScg 直接光照） | 张量数值全有限 (`np.isfinite`)，深度范围 $[0, 1]$，4 档消融范数单调递增 |
-| **E2** | sRGB 视频序列 + `Cryptomatte.ID` + 修复补丁 | `StyleProfile v2.0.0` 字典 + 16px 边界环 LAB 色彩对齐图像 | 边界环平均色差显著降低，拉普拉斯金字塔融合无接缝黑边 |
-| **E3** | 97 帧时序序列 + 不连续性扰动 | 2 窗口划分切片 + 潜空间重叠 Sigmoid 融合张量 + 切镜重锚定请求 | 重叠潜变量能量衰减 $< 0.5\%$，切镜点 $\kappa > 0.65$ 自动触发重锚定关键帧（Colab 与 `ubuntu24` 均支持） |
-| **E4** | 16 通道潜变量 + 5 段式 Caption + 实体掩码 | `shard_000000.tar` (WebDataset) + `adapter_model.safetensors` | 跨实体注意力掩码非正交泄露率 $< 3.0\%$，权重通过 SHA256 安全清单检验 |
-| **E5** ⚠️ | 30 个 `Synapse-Bench` 标准场景 + 白模代理 | 软光栅真值集 + `synapse_bench_results.json` + HTML 诊断报告 | *CPU 软光栅评测，仅在 `ubuntu24` 通过 `run_cpu_verification.py` 验证* |
+| **E1** | `FGPPSequence` (15 通道 OpenEXR + 相机外参) | A（无条件）/ B（深度）/ C（深度+法线）/ D（全 7 通道）真实 `Wan2.1` 推理帧与 `e1_ablation_table.json` | 实算 `depth_rmse_m`、`normal_angular_error_deg`、`silhouette_iou`、`psnr_db` 对照表并写出帧图产物 |
+| **E2** | 真实 GPU 推理视频 + `Cryptomatte.ID` + 真实 `SAM2` (`--sam2-url` 或本地权重) | `StyleProfile v2.0.0` + `SAM2` 融合 16px 边界环 LAB 对齐与拉普拉斯金字塔合成图像 | 禁止回退 CPU/Mock；边界环像素全有限，记录 `sam2_cryptomatte_iou` 与色差变化 |
+| **E3** | 97 帧时序序列 + 201 帧长视界扩展 + 第 64 帧切镜点 | 97f/201f 因果滑窗计划 + 切镜重锚定 vs 朴素跨切镜真实 GPU 推理定量对比 | 检出 frame 64 切镜并清空跨切镜 warmup，输出重叠潜变量能量漂移与切镜后 L1 对比 |
+| **E4** | 真实 `Wan2.1` DiT + `PR-M88-07` 真实编码 WebDataset 分片 (`WanCausalVAEEncoder` + `UMT5TextEncoder`) | `wan21_scene_lora.safetensors` + `LoRAManifest` SHA256 | 零调用 `build_mock_dit_backbone`，执行 $\ge 10$ 步真实 LoRA 训练，断言末段平均 Loss 严格低于初段且 `.safetensors` 完整可重载 |
+| **E5** | `Synapse-Bench` 50 场景目录（覆盖 T1–T5 代表性子集） | `synapse_bench_gpu_results.json`（真实 `Wan2.1` + `strict_neural_features=True`） | 实卡执行真 VGG/DINOv2/R3D-18 神经特征指标，缺特征权重退码 `30` |
+| **E6** | 真实多视角/轨道视频 (`--video` / `SYNAPSE_E6_VIDEO_PATH`，$\ge 4$ 帧且 $\ge 64\times 64$) | RFC 0058 OpenUSD (`*.usda`) + Fulgur 3DGS 二进制包 + `e6_metrics.json` | 严禁 48×48 正弦与 `SPHERE` 替代；强制 `geometry_backend="native"` (`@aether//geo`) 运行真实 `ReconPipeline` 与 3DGS 量化/打包 |
+| **E7** | 真实 5D `Wan2.1` DiT + 物理 `AnalyticalPhysicsEvaluator` Reward Oracle | 在线 `FlowGRPOTrainer` 闭环日志 + 导出 GRPO `.safetensors` 权重 | 零调用 `build_mock_dit_backbone`，强制 `allow_proxy_candidate=False` 与 `RewardHackingDetector` 守护，权重完整可重载 |
 
 ---
 
 ## 8. 会话保护与容错机制 (Fault Tolerance)
 
 1. **Google Drive 断点续跑 (`colab_experiment_state.json`)**：
-   每次单项实验（E1–E4）完成，立即原子写入 Google Drive。若 Colab 90 分钟闲置断开或 GPU 抢占，重连后再次执行命令会自动检测已完成阶段并输出 `[SKIP]`，仅执行未完成部分。
+   每次单项实验（E1–E7）完成，立即原子写入 Google Drive。若 Colab 90 分钟闲置断开或 GPU 抢占，重连后再次执行命令会自动检测已完成阶段并输出 `[SKIP]`，仅执行未完成部分。
 2. **显存 OOM 防御与自动降级**：
-- 显存 $< 35\text{ GB}$（如 T4/L4）：强制使用 `Wan2.1-1.3B` 并启用 CPU Offload，LoRA Rank 设为 16（T4）或 32（L4，VRAM $\ge 22\text{ GB}$）；
+   - 显存 $< 35\text{ GB}$（如 T4/L4）：强制使用 `Wan2.1-1.3B` 并启用 CPU Offload，LoRA Rank 设为 16（T4）或 32（L4，VRAM $\ge 22\text{ GB}$）；
    - 显存 $\ge 35\text{ GB}$（如 A100）：切换至 `Wan2.1-14B`，LoRA Rank 设为 32。
 3. **确定性退出状态码**：
-   CLI 报错时携带明确的 `"agent_fix_hint"`，便于开发 Agent 或使用者快速定位修复。
+   - `0`：全部请求阶段通过（`real-gpu` 模式下同时保证 `"mock_fallbacks_used": []`）；
+   - `20`：缺少必需真实资产/输入视频（如 E6 缺少 `--video`）；
+   - `30`：缺少 CUDA、真实模型权重（`Wan2.1` / `SAM2`）、原生 `@aether//geo` 或必需 GPU 依赖；
+   - `40`：质量门禁不达标（如 E4 Loss 未下降）或 `real-gpu` 报告检出非空 `mock_fallbacks_used`；
+   - `50`：未知或未实现的实验阶段（禁止静默 `"PASS"`）；
+   - CLI 报错时均携带明确的 `"agent_fix_hint"`，便于开发 Agent 或使用者快速定位修复。
+4. **强制停机与防空转检查点 (`runtime.unassign()` / `colab stop`)**：
+   - 运行结束后无论成功或失败（含 `--auto-release` 的 `finally` 块），都应立即执行 `from google.colab import runtime; runtime.unassign()` 或 `colab stop`，严禁 GPU 实例空挂计费。

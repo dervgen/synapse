@@ -1,17 +1,22 @@
 #!/usr/bin/env python3
-"""Turnkey Google Colab GPU Experiment Runner for Synapse (E1-E4).
+"""Turnkey Google Colab GPU Experiment Runner for Synapse (E1-E7).
 
 Follows Google Colab and Google Drive SSOT V2.0 Standards:
 1. Zero Clutter in MyDrive: Everything under /content/drive/MyDrive/dervgen/.
 2. Job Workspace Isolation: /dervgen/work/{user}/synapse/{date}/{job_id}/
    with README.md, job.json, input/, output/, checkpoints/, logs/.
 3. Preemption Resilience: Resume-first checkpoint logic with SIGTERM handler.
+4. Strict ``real-gpu`` Isolation (PR-M91-02): ZERO mock fallbacks allowed;
+   missing CUDA/weights/deps fail closed with Exit Code 30, non-empty
+   ``mock_fallbacks_used`` fails closed with Exit Code 40, and unknown
+   experiment stages fail closed with Exit Code 50.
 """
 
 from __future__ import annotations
 
 import argparse
 import datetime
+import importlib
 import json
 import os
 import signal
@@ -28,25 +33,35 @@ if str(REPO_ROOT) not in sys.path:
 if str(REPO_ROOT / "python") not in sys.path:
     sys.path.insert(0, str(REPO_ROOT / "python"))
 
-
 from synapse.errors import (
     BackendUnavailableError,
     ContractValidationError,
+    NotImplementedStageError,
+    QualityGateError,
     SynapseError,
 )
 from synapse.fgpp import FGPPSequence, import_fgpp
 
-EXPERIMENTS: list[str] = ["e1", "e2", "e3", "e4", "e7"]
+from scripts._colab_real_gpu import (
+    MIN_E3_FRAMES,
+    MIN_E4_LORA_STEPS,
+    verify_e1_real_gpu,
+    verify_e2_real_gpu,
+    verify_e3_real_gpu,
+    verify_e4_real_gpu,
+    verify_e5_real_gpu,
+    verify_e6_real_gpu,
+    verify_e7_real_gpu,
+)
 
-# Minimum required frames for E3 long-horizon scheduler verification.
-# The E3 experiment accesses frames[64] and expects >= 97 frames total.
-MIN_E3_FRAMES: int = 97
+EXPERIMENTS: list[str] = ["e1", "e2", "e3", "e4", "e5", "e6", "e7"]
+EXP_CLI_CHOICES: tuple[str, ...] = ("all", "e1", "e2", "e3", "e4", "e5", "e6", "e7")
 
 
 def detect_gpu_profile() -> dict[str, Any]:
     """Detect CUDA GPU device, VRAM capacity, and recommended Wan 2.1 profile."""
     try:
-        import torch
+        torch: Any = importlib.import_module("torch")
 
         if not torch.cuda.is_available():
             return {
@@ -109,8 +124,6 @@ def init_job_workspace(job_dir: Path, user: str, job_id: str, date_str: str) -> 
         ValueError: If job_dir path does not contain ``/dervgen/`` segment,
             preventing accidental writes outside the designated workspace.
     """
-    # Path guard: enforce SSOT V2.0 /dervgen/ isolation for Google Drive paths
-    # to prevent polluting MyDrive root, while allowing local/temp workspaces.
     norm_path = str(job_dir).replace("\\", "/")
     is_drive_path = "/drive/" in norm_path or "MyDrive" in norm_path
     if is_drive_path and "/dervgen/" not in norm_path:
@@ -138,15 +151,15 @@ def init_job_workspace(job_dir: Path, user: str, job_id: str, date_str: str) -> 
 ---
 
 ## 1. 任务背景与目的 (Objective)
-Synapse Layer 2 神经视频生成适配器推理与消融实验 (E1-E4)。
+Synapse Layer 2.5 神经视频生成适配器推理与闭环验证实验 (E1-E7)。
 
 ## 2. 关键超参与输入配置 (Configurations)
-- **数据集**: FGPP v1.0 Golden Dataset
-- **输出基准**: ACEScg / 7-ch Conditioning / Multi-LoRA
+- **数据集**: FGPP v1.0 Golden Dataset + Orbit Video + Synapse-Bench
+- **输出基准**: ACEScg / 7-ch Conditioning / Multi-LoRA / ReconPipeline / Flow-GRPO
 
 ## 3. 一键复现命令 (Reproduction)
 ```bash
-python scripts/colab_runner.py --job-dir={job_dir} --exp all
+python scripts/colab_runner.py --job-dir={job_dir} --mode real-gpu --exp all
 ```
 
 ## 4. 关键指标与结论 (Results & Scorecard)
@@ -158,7 +171,7 @@ python scripts/colab_runner.py --job-dir={job_dir} --exp all
     job_json_path = job_dir / "job.json"
     if not job_json_path.exists():
         now_iso = datetime.datetime.now(datetime.UTC).isoformat()
-        job_info = {
+        job_info: dict[str, Any] = {
             "version": "1.0.0",
             "job_id": job_id,
             "repo": "synapse",
@@ -173,11 +186,51 @@ python scripts/colab_runner.py --job-dir={job_dir} --exp all
             },
             "hardware": detect_gpu_profile(),
             "metrics": {},
+            "mock_fallbacks_used": [],
             "exit_code": None,
         }
         job_json_path.write_text(
             json.dumps(job_info, indent=2, ensure_ascii=False) + "\n",
             encoding="utf-8",
+        )
+
+
+def audit_real_gpu_report(state: dict[str, Any]) -> None:
+    """Fail closed with Exit Code 40 if any mock fallback leaked into a ``real-gpu`` report."""
+    if state.get("mode") != "real-gpu":
+        return
+
+    found: list[str] = []
+    top_fallbacks = state.get("mock_fallbacks_used")
+    if not isinstance(top_fallbacks, list):
+        found.append("missing_mock_fallbacks_used_field")
+    else:
+        found.extend(str(item) for item in top_fallbacks if item)
+
+    completed = state.get("completed", {})
+    if isinstance(completed, dict):
+        for exp_id, exp_res in completed.items():
+            if not isinstance(exp_res, dict):
+                continue
+            stage_fallbacks = exp_res.get("mock_fallbacks_used")
+            if isinstance(stage_fallbacks, list):
+                for item in stage_fallbacks:
+                    if item:
+                        found.append(f"{exp_id}:{item}")
+            if exp_res.get("mode") in ("mock", "cpu-verify"):
+                found.append(f"{exp_id}:mode={exp_res.get('mode')}")
+            if exp_res.get("execution_tier") == "mock":
+                found.append(f"{exp_id}:execution_tier=mock")
+
+    if found:
+        deduped = sorted(set(found))
+        raise QualityGateError(
+            f"real-gpu audit gate violated: mock fallbacks detected ({deduped}). "
+            "real-gpu runs require mock_fallbacks_used == [].",
+            agent_fix_hint=(
+                "Remove mock fallbacks, provision real CUDA weights/assets, or run with --mode=mock."
+            ),
+            details={"mock_fallbacks_used": deduped},
         )
 
 
@@ -187,7 +240,10 @@ def finalize_job_workspace(
     duration: float,
     status: str = "COMPLETED",
 ) -> None:
-    """Finalize job.json and README.md with metrics and status."""
+    """Finalize job.json and README.md with metrics, mock audit, and status."""
+    if status == "COMPLETED" and state.get("mode") == "real-gpu":
+        audit_real_gpu_report(state)
+
     now_iso = datetime.datetime.now(datetime.UTC).isoformat()
     job_json_path = job_dir / "job.json"
     if job_json_path.exists():
@@ -200,19 +256,27 @@ def finalize_job_workspace(
         lifecycle["finished_at"] = now_iso
         lifecycle["duration_seconds"] = round(duration, 3)
         job_info["lifecycle"] = lifecycle
-        metrics = {}
+        metrics: dict[str, Any] = {}
         for exp, res in state.get("completed", {}).items():
-            metrics[f"{exp}_elapsed_sec"] = res.get("elapsed_sec")
-            metrics[f"{exp}_status"] = res.get("status")
+            if isinstance(res, dict):
+                metrics[f"{exp}_elapsed_sec"] = res.get("elapsed_sec")
+                metrics[f"{exp}_status"] = res.get("status")
         job_info["metrics"] = metrics
-        job_info["exit_code"] = 0 if status == "COMPLETED" else 1
+        job_info["mock_fallbacks_used"] = list(state.get("mock_fallbacks_used", []))
+        err_obj = state.get("error")
+        if status == "COMPLETED":
+            job_info["exit_code"] = 0
+        elif isinstance(err_obj, dict) and isinstance(err_obj.get("exit_code"), int):
+            job_info["exit_code"] = int(err_obj["exit_code"])
+        else:
+            job_info["exit_code"] = 1
         job_json_path.write_text(
             json.dumps(job_info, indent=2, ensure_ascii=False) + "\n",
             encoding="utf-8",
         )
 
-    # Copy output state summary into output/
     summary_path = job_dir / "output" / "experiment_summary.json"
+    summary_path.parent.mkdir(parents=True, exist_ok=True)
     summary_path.write_text(
         json.dumps(state, indent=2, ensure_ascii=False) + "\n",
         encoding="utf-8",
@@ -224,6 +288,7 @@ def finalize_job_workspace(
         conclusion_lines = [
             f"- **总耗时**: {duration:.2f}s",
             f"- **完成阶段**: {list(state.get('completed', {}).keys())}",
+            f"- **Mock 回退列表**: `{state.get('mock_fallbacks_used', [])}`",
             "- **核心产物**: `output/experiment_summary.json`, `checkpoints/colab_experiment_state.json`",
             f"- **最终状态**: `{status}`",
         ]
@@ -256,190 +321,150 @@ def _has_wan_weights(model_id: str) -> bool:
         return False
 
 
+def _validate_experiment_ids(experiments: list[str]) -> None:
+    """Reject any unknown or unimplemented experiment stage with Exit Code 50."""
+    known = set(EXPERIMENTS)
+    unknown = [exp for exp in experiments if exp not in known]
+    if unknown:
+        raise NotImplementedStageError(
+            f"Unknown or unimplemented experiment stage(s): {unknown}. "
+            f"Supported stages: {EXPERIMENTS}.",
+            agent_fix_hint=(
+                f"Specify --exp with one of {list(EXP_CLI_CHOICES)} "
+                f"(or implement the missing stage before invoking it)."
+            ),
+            details={"unknown_stages": unknown, "supported_stages": list(EXPERIMENTS)},
+        )
+
+
+# ---------------------------------------------------------------------------
+# Strict real-gpu experiment wrappers (ZERO mocks; delegate to _colab_real_gpu)
+# ---------------------------------------------------------------------------
+
+
 def _verify_e1_real_gpu(
     seq_track_b: FGPPSequence,
     seq_track_a: FGPPSequence,
     checkpoint_dir: Path,
     num_inference_steps: int | None = None,
+    wan_model_path: Path | None = None,
 ) -> dict[str, Any]:
-    """Verify E1 with real CUDA WanAdapter and DiffusersWanBackend pipeline."""
-    from synapse.adapters import DiffusersWanBackend, VideoGenerationConfig, WanAdapter
-
-    gpu_profile = detect_gpu_profile()
-    from synapse.observability import get_probe, safe_log_scalar
-
-    probe = get_probe()
-    if probe is not None and probe.active:
-        probe.log_config(
-            "colab/gpu_profile",
-            {str(k): str(v) for k, v in gpu_profile.items()},
-        )
-        safe_log_scalar("colab/gpu/vram_gb", float(gpu_profile.get("vram_gb", 0.0)))
-    model_id = os.environ.get("WAN_MODEL_PATH") or str(
-        gpu_profile.get("recommended_wan_model", "Wan-AI/Wan2.1-T2V-1.3B-Diffusers")
+    return verify_e1_real_gpu(
+        seq_track_b,
+        seq_track_a,
+        checkpoint_dir,
+        gpu_profile=detect_gpu_profile(),
+        has_wan_weights_fn=_has_wan_weights,
+        wan_model_path=wan_model_path,
+        num_inference_steps=num_inference_steps,
     )
-    if not _has_wan_weights(model_id):
-        raise BackendUnavailableError(
-            f"Wan 2.1 Diffusers model weights '{model_id}' not found locally or in cache.",
-            agent_fix_hint=(
-                f"Download weights before running real GPU mode: "
-                f"huggingface-cli download {model_id} --local-dir /content/models/wan21"
-            ),
-        )
 
-    adapter = WanAdapter()
-    f0 = seq_track_b.frames[0]
-    steps = num_inference_steps
-    if steps is None:
-        env_steps = os.environ.get("SYNAPSE_WAN_STEPS")
-        if env_steps:
-            steps = max(1, int(env_steps))
-    cfg_kwargs: dict[str, Any] = {
-        "width": f0.width,
-        "height": f0.height,
-        "num_frames": seq_track_b.num_frames,
-        "fps": seq_track_b.fps,
-    }
-    if steps is not None:
-        cfg_kwargs["num_inference_steps"] = max(1, int(steps))
-    cfg = VideoGenerationConfig(**cfg_kwargs)
-    payload_b = adapter.prepare_conditions(seq_track_b, cfg)
-    payload_a = adapter.prepare_conditions(seq_track_a, cfg)
-    assert payload_b.control_tensor is not None
-    assert payload_a.control_tensor is not None
 
-    # Actually run inference via DiffusersWanBackend + WanAdapter to verify real GPU pipeline
-    try:
-        import torch
+def _verify_e2_real_gpu(
+    seq_track_a: FGPPSequence,
+    checkpoint_dir: Path,
+    *,
+    wan_model_path: Path | None = None,
+    sam2_url: str | None = None,
+    num_inference_steps: int | None = None,
+) -> dict[str, Any]:
+    return verify_e2_real_gpu(
+        seq_track_a,
+        checkpoint_dir,
+        gpu_profile=detect_gpu_profile(),
+        has_wan_weights_fn=_has_wan_weights,
+        wan_model_path=wan_model_path,
+        sam2_url=sam2_url,
+        num_inference_steps=num_inference_steps,
+    )
 
-        dtype_name = str(gpu_profile.get("dtype", "float16"))
-        torch_dtype = getattr(torch, dtype_name, torch.float16)
-        ctrl_weights = os.environ.get("SYNAPSE_CONTROLNEXT_WEIGHTS") or None
-        allow_untrained = os.environ.get("SYNAPSE_ALLOW_UNTRAINED_CONTROL") == "1"
-        backend = DiffusersWanBackend(
-            model_id_or_path=model_id,
-            torch_dtype=torch_dtype,
-            enable_cpu_offload=bool(gpu_profile.get("enable_model_cpu_offload", True)),
-            control_weights_path=ctrl_weights,
-            allow_untrained_control=allow_untrained,
-        )
-        gpu_adapter = WanAdapter(backend=backend)
-        result_b = gpu_adapter.generate(payload_b, cfg)
-        assert result_b is not None, "WanAdapter.generate() returned None for Track-B"
-        result_shape = list(result_b.frames_srgb_u8.shape)
-    except SynapseError:
-        raise
-    except Exception as exc:
-        raise BackendUnavailableError(
-            f"DiffusersWanBackend inference failed on real GPU: {exc}",
-            agent_fix_hint="Verify CUDA drivers, model weights, and GPU memory.",
-        ) from exc
 
-    return {
-        "status": "PASS",
-        "mode": "real-gpu",
-        "model_id": model_id,
-        "track_b_tensor_shape": list(payload_b.control_tensor.shape),
-        "track_a_tensor_shape": list(payload_a.control_tensor.shape),
-        "generated_shape": result_shape,
-    }
+def _verify_e3_real_gpu(
+    seq_97f: FGPPSequence,
+    checkpoint_dir: Path,
+    *,
+    wan_model_path: Path | None = None,
+    num_inference_steps: int | None = None,
+) -> dict[str, Any]:
+    return verify_e3_real_gpu(
+        seq_97f,
+        checkpoint_dir,
+        gpu_profile=detect_gpu_profile(),
+        has_wan_weights_fn=_has_wan_weights,
+        wan_model_path=wan_model_path,
+        num_inference_steps=num_inference_steps,
+    )
 
 
 def _verify_e4_real_gpu(
     seq_track_a: FGPPSequence,
     checkpoint_dir: Path,
+    *,
+    wan_model_path: Path | None = None,
+    feature_shards_dir: Path | None = None,
+    lora_steps: int = MIN_E4_LORA_STEPS,
 ) -> dict[str, Any]:
-    """Verify E4 on CUDA GPU by training and packaging real LoRA safetensors."""
-    import hashlib
-
-    import torch
-    from synapse.adapters.lora.manager import MultiLoRAManager
-    from synapse.adapters.lora.manifest import LoRAManifest
-
-    f0 = seq_track_a.frames[0]
-    assert f0.cryptomatte_id is not None
-
-    try:
-        import importlib.util
-
-        if importlib.util.find_spec("safetensors") is None:
-            raise ImportError("safetensors not installed")
-    except ImportError as exc:
-        raise BackendUnavailableError(
-            "safetensors is required for real GPU LoRA packaging",
-            agent_fix_hint="Install safetensors with `pip install safetensors`",
-        ) from exc
-
-    lora_dst = checkpoint_dir / "wan21_scene_lora.safetensors"
-    device = "cuda" if torch.cuda.is_available() else "cpu"
-
-    # Use real LoRA training via StatelessLoRATrainer with the shared DiT backbone
-    # containing cross_attn.to_k / ffn submodules matching category="style" patterns.
-    lora_rank = int(detect_gpu_profile().get("lora_rank", 16))
-    target_modules: list[str] = []
-    try:
-        from synapse.training import LoRATrainConfig, StatelessLoRATrainer
-        from synapse.training.backbone import build_mock_dit_backbone, resolve_target_modules
-
-        train_cfg = LoRATrainConfig(category="style", rank=lora_rank, alpha=float(lora_rank))
-        trainer = StatelessLoRATrainer(train_cfg)
-
-        dit_module = build_mock_dit_backbone(dim=64).to(device)
-        target_modules = resolve_target_modules(dit_module, "style")
-        trainer.inject_lora(dit_module, target_patterns=target_modules)
-
-        # Execute a real training step with gradient chain to verify E4 GPU
-        # pipeline end-to-end (not just checkpoint export)
-        dummy_latent = torch.randn(1, 16, 8, 8, device=device)
-        dummy_noise = torch.randn_like(dummy_latent)
-        train_batch = {"latent": dummy_latent, "noise": dummy_noise}
-        step_result = trainer.train_step(dit_module, train_batch, step=0)
-        assert "loss" in step_result, "train_step must return dict with 'loss'"
-        assert step_result["loss"] > 0.0, "train_step loss must be positive"
-
-        trainer.export_checkpoint(dit_module, lora_dst)
-    except (ImportError, Exception) as exc:
-        # If trainer is unavailable or fails, honestly exit with code 50
-        from synapse.errors import ExitCode, SynapseError
-
-        raise SynapseError(
-            f"StatelessLoRATrainer unavailable or failed: {exc}. "
-            "Refusing to generate fake torch.randn LoRA weights.",
-            ExitCode.NOT_IMPLEMENTED,
-            agent_fix_hint=(
-                "Install synapse[train] and ensure GPU memory is sufficient, "
-                "or accept exit code 50 for unimplemented real LoRA training."
-            ),
-        ) from exc
-
-    sha256 = hashlib.sha256(lora_dst.read_bytes()).hexdigest()
-
-    manifest = LoRAManifest(
-        name="scene_style_cuda",
-        category="style",
-        rank=lora_rank,
-        alpha=float(lora_rank),
-        adapter_path=lora_dst.name,  # Use relative path, not absolute
-        adapter_sha256=sha256,
-        target_modules=target_modules,
+    return verify_e4_real_gpu(
+        seq_track_a,
+        checkpoint_dir,
+        gpu_profile=detect_gpu_profile(),
+        has_wan_weights_fn=_has_wan_weights,
+        wan_model_path=wan_model_path,
+        feature_shards_dir=feature_shards_dir,
+        lora_steps=lora_steps,
     )
-    manager = MultiLoRAManager([(manifest, 1.0)])
-    assert any(m.name == "scene_style_cuda" for m, _ in manager._bundles)
-
-    return {
-        "status": "PASS",
-        "mode": "real-gpu",
-        "lora_safetensors_path": str(lora_dst),
-        "lora_sha256": sha256,
-    }
 
 
-def _verify_e6_real_video_twin(
+def _verify_e5_real_gpu(
+    checkpoint_dir: Path,
+    *,
+    wan_model_path: Path | None = None,
+    num_inference_steps: int | None = None,
+) -> dict[str, Any]:
+    return verify_e5_real_gpu(
+        checkpoint_dir,
+        gpu_profile=detect_gpu_profile(),
+        has_wan_weights_fn=_has_wan_weights,
+        wan_model_path=wan_model_path,
+        num_inference_steps=num_inference_steps,
+    )
+
+
+def _verify_e6_real_gpu(
+    checkpoint_dir: Path,
+    *,
+    video_path: Path | None = None,
+) -> dict[str, Any]:
+    return verify_e6_real_gpu(
+        checkpoint_dir,
+        gpu_profile=detect_gpu_profile(),
+        video_path=video_path,
+    )
+
+
+def _verify_e7_real_gpu(
+    checkpoint_dir: Path,
+    *,
+    wan_model_path: Path | None = None,
+) -> dict[str, Any]:
+    return verify_e7_real_gpu(
+        checkpoint_dir,
+        gpu_profile=detect_gpu_profile(),
+        has_wan_weights_fn=_has_wan_weights,
+        wan_model_path=wan_model_path,
+    )
+
+
+# ---------------------------------------------------------------------------
+# CPU / Mock verification helpers (strictly isolated from real-gpu paths)
+# ---------------------------------------------------------------------------
+
+
+def _verify_e6_mock_twin(
     checkpoint_dir: Path,
     video_path: Path | None = None,
-    mode: str = "mock",
 ) -> dict[str, Any]:
-    """PR-201 E6: Video-to-3D Digital Twin, RFC 0058 OpenUSD & 3DGS quantization."""
+    """CPU/mock E6 video-to-3D twin smoke check (never called in real-gpu mode)."""
     import numpy as np
     from synapse.recon import (
         GaussianSplatCloud,
@@ -458,11 +483,12 @@ def _verify_e6_real_video_twin(
     twin_dir = checkpoint_dir / "e6_twin"
     twin_dir.mkdir(parents=True, exist_ok=True)
 
+    fallbacks: list[str] = ["e6_python_geometry_backend"]
     if video_path is not None:
         frames, meta = load_video_frames(video_path)
         fps = meta.fps
     else:
-        # Smooth spatially correlated multi-view frames (no unphysical white noise)
+        fallbacks.append("e6_synthetic_48x48_frames")
         y_grid = np.linspace(0.25, 0.75, 48, dtype=np.float32)[:, None]
         x_grid = np.linspace(0.25, 0.75, 48, dtype=np.float32)[None, :]
         base = np.stack(
@@ -482,6 +508,7 @@ def _verify_e6_real_video_twin(
         ).astype(np.float32)
         fps = 24.0
 
+    fallbacks.append("e6_procedural_sphere_seed_mesh")
     sphere = generate_procedural_mesh(ProceduralMeshType.SPHERE)
     seed_mesh = MeshGeometry(
         vertices=sphere.vertices.astype(np.float32),
@@ -497,14 +524,11 @@ def _verify_e6_real_video_twin(
         track="track_b_whitebox",
         has_gen3d_highpoly=True,
     )
-
     assert recon_res.mesh is not None
     usda_path = build_rfc0058_usda(recon_res.mesh, twin_dir)
     usd_val = validate_usd_package(usda_path, strict=True)
-
     blended_view, seam_de00 = blend_multiview_seams(frames[:2].astype(np.float32))
 
-    # Build synthetic 3DGS cloud from mesh vertices with SH degree 3 (K=15 bands)
     n_splats = max(recon_res.mesh.vertex_count, 512)
     rng_gs = np.random.default_rng(7)
     base_xyz = recon_res.mesh.vertices.astype(np.float32)
@@ -529,7 +553,9 @@ def _verify_e6_real_video_twin(
 
     metrics: dict[str, Any] = {
         "status": "PASS",
-        "mode": mode,
+        "mode": "mock",
+        "execution_tier": "mock",
+        "mock_fallbacks_used": fallbacks,
         "num_frames": int(frames.shape[0]),
         "blended_shape": list(blended_view.shape),
         "seam_delta_e00": round(float(seam_de00), 6),
@@ -547,44 +573,62 @@ def _verify_e6_real_video_twin(
     return metrics
 
 
-def _verify_e7_rl_augmented_lora(
-    checkpoint_dir: Path,
+def _run_cpu_or_mock_stage(
+    exp: str,
     *,
-    mode: str = "mock",
+    seq_b: FGPPSequence | None,
+    seq_a: FGPPSequence | None,
+    seq_b_97f: FGPPSequence | None,
+    checkpoint_dir: Path,
+    video_path: Path | None,
+    effective_mode: str,
 ) -> dict[str, Any]:
-    """Run E7 SYN-RFC-0070 RL-augmented LoRA verification on CPU/Colab GPU."""
-    from scripts.run_cpu_verification import _verify_e7_rl_augmented_lora as _cpu_e7
+    """Execute a CPU-verify or mock stage by delegating cleanly to ``run_cpu_verification``."""
+    import scripts.run_cpu_verification as cpu_ver
 
-    summary = _cpu_e7()
-    summary["mode"] = mode
-
-    # Run optional 1-step FlowGRPOTrainer verification when torch is installed
-    try:
-        import torch
-        from synapse.rl.flow_grpo import FlowGRPOConfig, FlowGRPOTrainer
-        from synapse.training.backbone import build_mock_dit_backbone, resolve_target_modules
-        from synapse.training.trainer import LoRATrainConfig, StatelessLoRATrainer
-
-        model = build_mock_dit_backbone(dim=16)
-        lora_trainer = StatelessLoRATrainer(
-            LoRATrainConfig(category="motion", rank=4, loss_mode="grpo")
+    if exp == "e1":
+        assert seq_b is not None
+        assert seq_a is not None
+        res = cpu_ver._verify_e1_conditioning_ablation(seq_b, seq_a)
+        fallback_tag = "e1_cpu_mock_video_adapter"
+    elif exp == "e2":
+        assert seq_a is not None
+        res = cpu_ver._verify_e2_style_and_composite(seq_a)
+        fallback_tag = "e2_cpu_synthetic_patch"
+    elif exp == "e3":
+        assert seq_b_97f is not None
+        res = cpu_ver._verify_e3_long_horizon_scheduler(seq_b_97f)
+        fallback_tag = "e3_cpu_scheduler_only"
+    elif exp == "e4":
+        assert seq_a is not None
+        res = cpu_ver._verify_e4_feature_store_and_multi_lora(seq_a)
+        fallback_tag = "e4_cpu_linear_projection_encoder"
+    elif exp == "e5":
+        res = cpu_ver._verify_e5_whitebox_and_synapse_bench()
+        fallback_tag = "e5_cpu_synapse_bench"
+    elif exp == "e6":
+        cpu_e6_fn = getattr(cpu_ver, "_verify_e6_native_roundtrip", None) or getattr(
+            cpu_ver, "_verify_e6_multiview_recon", None
         )
-        lora_trainer.inject_lora(model, resolve_target_modules(model, "motion"))
-        lora_trainer.freeze_backbone(model)
-        if mode == "real-gpu" and torch.cuda.is_available():
-            model = model.to("cuda")
-            noise = torch.randn(1, 16, device="cuda")
+        if effective_mode == "cpu-verify" and callable(cpu_e6_fn):
+            res = dict(cpu_e6_fn())
+            fallback_tag = "e6_cpu_verify"
         else:
-            noise = torch.randn(1, 16)
-        grpo = FlowGRPOTrainer(FlowGRPOConfig(group_size=2, rollout_steps=2, seed=42))
-        step_res = grpo.train_step(model, noise, step=0)
-        summary["grpo_step_loss"] = round(float(step_res.loss), 6)
-        summary["grpo_mean_reward"] = round(float(step_res.mean_reward), 6)
-    except ImportError:
-        summary["grpo_step_skipped"] = "torch_unavailable"
+            return _verify_e6_mock_twin(checkpoint_dir, video_path=video_path)
+    elif exp == "e7":
+        res = cpu_ver._verify_e7_rl_augmented_lora()
+        fallback_tag = "e7_cpu_rl_closed_loop"
+    else:
+        raise NotImplementedStageError(
+            f"Unknown experiment stage '{exp}' in {effective_mode} mode.",
+            agent_fix_hint=f"Use one of {EXPERIMENTS}.",
+        )
 
-    checkpoint_dir.mkdir(parents=True, exist_ok=True)
-    return summary
+    out = dict(res)
+    out.setdefault("mode", effective_mode)
+    out.setdefault("execution_tier", "mock")
+    out.setdefault("mock_fallbacks_used", [fallback_tag])
+    return out
 
 
 def _sync_traceboard_to_drive(
@@ -621,18 +665,23 @@ def run_colab_suite(
     tb_staging_dir: Path | None = None,
     tb_drive_dir: Path | None = None,
     wan_steps: int | None = None,
+    wan_model_path: Path | None = None,
+    feature_shards_dir: Path | None = None,
+    sam2_url: str | None = None,
+    lora_steps: int = MIN_E4_LORA_STEPS,
 ) -> dict[str, Any]:
-    """Run selected experiments with per-stage Google Drive checkpointing.
+    """Run selected experiments (E1-E7) with per-stage Google Drive checkpointing.
 
     Args:
         dataset_dir: Root directory containing extracted FGPP golden datasets.
         checkpoint_dir: Directory for persisting experiment state across
             Colab preemptions.
-        experiments: List of experiment stage IDs (e.g. ``["e1", "e3"]``).
-        mode: Execution mode — ``"auto"`` (detect GPU and fall back to mock),
-            ``"mock"`` (always use CPU MockVideoAdapter), or ``"real-gpu"``
-            (require CUDA WanAdapter; error if unavailable).
+        experiments: List of experiment stage IDs (subset of ``EXPERIMENTS``).
+        mode: Execution mode — ``"auto"``, ``"mock"``, ``"cpu-verify"``, or
+            ``"real-gpu"`` (strict zero-mock fail-closed CUDA mode).
     """
+    _validate_experiment_ids(experiments)
+
     gpu_profile = detect_gpu_profile()
     from synapse.observability import get_probe, safe_log_scalar, traceboard_stage
 
@@ -643,6 +692,8 @@ def run_colab_suite(
             {str(k): str(v) for k, v in gpu_profile.items()},
         )
         safe_log_scalar("colab/gpu/vram_gb", float(gpu_profile.get("vram_gb", 0.0)))
+
+    mock_fallbacks_used: list[str] = []
     use_real_gpu = False
     if mode == "real-gpu":
         if not gpu_profile.get("cuda_available", False):
@@ -654,8 +705,17 @@ def run_colab_suite(
             )
         use_real_gpu = True
     elif mode == "auto":
-        use_real_gpu = gpu_profile.get("cuda_available", False)
-    # mode == "mock" → use_real_gpu stays False
+        if gpu_profile.get("cuda_available", False):
+            use_real_gpu = True
+        else:
+            mock_fallbacks_used.append("auto_fallback_no_cuda")
+    elif mode in ("mock", "cpu-verify"):
+        mock_fallbacks_used.append(f"explicit_{mode}_mode")
+    else:
+        raise ContractValidationError(
+            f"Unsupported execution mode: {mode!r}.",
+            agent_fix_hint="Use --mode with one of: auto, mock, cpu-verify, real-gpu.",
+        )
 
     if use_real_gpu:
         try:
@@ -667,6 +727,7 @@ def run_colab_suite(
                     f"[auto] diffusers/accelerate unavailable ({exc}); falling back to mock mode.",
                     file=sys.stderr,
                 )
+                mock_fallbacks_used.append("auto_fallback_missing_diffusers_accelerate")
                 use_real_gpu = False
             else:
                 raise BackendUnavailableError(
@@ -674,45 +735,55 @@ def run_colab_suite(
                     agent_fix_hint="Install with `pip install 'diffusers>=0.30.0' accelerate`",
                 ) from exc
 
-    if use_real_gpu and mode == "auto" and "e1" in experiments:
-        model_id = os.environ.get("WAN_MODEL_PATH") or str(
-            gpu_profile.get("recommended_wan_model", "Wan-AI/Wan2.1-T2V-1.3B-Diffusers")
+    if (
+        use_real_gpu
+        and mode == "auto"
+        and any(e in ("e1", "e2", "e3", "e4", "e5", "e7") for e in experiments)
+    ):
+        model_id = (
+            str(wan_model_path)
+            if wan_model_path is not None
+            else (
+                os.environ.get("WAN_MODEL_PATH")
+                or str(gpu_profile.get("recommended_wan_model", "Wan-AI/Wan2.1-T2V-1.3B-Diffusers"))
+            )
         )
         if not _has_wan_weights(model_id):
             print(
                 f"[auto] Wan weights '{model_id}' not cached locally; falling back to mock mode.",
                 file=sys.stderr,
             )
+            mock_fallbacks_used.append("auto_fallback_no_wan_weights")
             use_real_gpu = False
-
-    from scripts.run_cpu_verification import (
-        _verify_e1_conditioning_ablation,
-        _verify_e2_style_and_composite,
-        _verify_e3_long_horizon_scheduler,
-        _verify_e4_feature_store_and_multi_lora,
-    )
 
     checkpoint_dir.mkdir(parents=True, exist_ok=True)
     state_path = checkpoint_dir / "colab_experiment_state.json"
     if state_path.is_file():
         state: dict[str, Any] = json.loads(state_path.read_text(encoding="utf-8"))
+        state["mode"] = mode
+        existing_fallbacks = state.get("mock_fallbacks_used", [])
+        if not isinstance(existing_fallbacks, list):
+            existing_fallbacks = []
+        state["mock_fallbacks_used"] = sorted(set(existing_fallbacks + mock_fallbacks_used))
     else:
         state = {
             "gpu_profile": gpu_profile,
             "mode": mode,
+            "execution_tier": "real_weights" if use_real_gpu else "mock",
+            "mock_fallbacks_used": list(mock_fallbacks_used),
             "completed": {},
         }
 
-    # --- Register SIGTERM handler for Colab preemption checkpoint resume ---
     def _sigterm_handler(signum: int, frame: Any) -> None:
+        _ = frame
         print(f"\n[SIGTERM] Received signal {signum}. Persisting checkpoint state...")
         _persist_state(state_path, state)
         print(f"[SIGTERM] State saved to {state_path}. Exiting gracefully.")
-        sys.exit(143)  # 128 + SIGTERM (15)
+        sys.exit(143)
 
     signal.signal(signal.SIGTERM, _sigterm_handler)
 
-    # --- Load datasets when legacy E1-E4 experiments are requested ---
+    # Load FGPP datasets only when E1-E4 are requested
     need_fgpp = any(exp in ("e1", "e2", "e3", "e4") for exp in experiments)
     seq_b: FGPPSequence | None = None
     seq_a: FGPPSequence | None = None
@@ -733,8 +804,6 @@ def run_colab_suite(
         else:
             seq_b_97f = seq_b
 
-        # Contract guard: E3 requires >= 97 frames. If fallback (17f) was used,
-        # emit an explicit contract error instead of a late IndexError at frames[64].
         if "e3" in experiments and seq_b_97f.num_frames < MIN_E3_FRAMES:
             raise ContractValidationError(
                 f"E3 long-horizon scheduler requires a sequence with at least "
@@ -747,6 +816,8 @@ def run_colab_suite(
                     "and verify the Colab bundle contains the 97f directory."
                 ),
             )
+
+    effective_non_gpu_mode = "cpu-verify" if mode == "cpu-verify" else "mock"
 
     try:
         for exp_idx, exp in enumerate(experiments):
@@ -765,46 +836,65 @@ def run_colab_suite(
                             seq_a,
                             checkpoint_dir,
                             num_inference_steps=wan_steps,
+                            wan_model_path=wan_model_path,
                         )
                     elif exp == "e2":
                         assert seq_a is not None
-                        res = _verify_e2_style_and_composite(seq_a)
+                        res = _verify_e2_real_gpu(
+                            seq_a,
+                            checkpoint_dir,
+                            wan_model_path=wan_model_path,
+                            sam2_url=sam2_url,
+                            num_inference_steps=wan_steps,
+                        )
                     elif exp == "e3":
                         assert seq_b_97f is not None
-                        res = _verify_e3_long_horizon_scheduler(seq_b_97f)
+                        res = _verify_e3_real_gpu(
+                            seq_b_97f,
+                            checkpoint_dir,
+                            wan_model_path=wan_model_path,
+                            num_inference_steps=wan_steps,
+                        )
                     elif exp == "e4":
                         assert seq_a is not None
-                        res = _verify_e4_real_gpu(seq_a, checkpoint_dir)
+                        res = _verify_e4_real_gpu(
+                            seq_a,
+                            checkpoint_dir,
+                            wan_model_path=wan_model_path,
+                            feature_shards_dir=feature_shards_dir,
+                            lora_steps=lora_steps,
+                        )
+                    elif exp == "e5":
+                        res = _verify_e5_real_gpu(
+                            checkpoint_dir,
+                            wan_model_path=wan_model_path,
+                            num_inference_steps=wan_steps,
+                        )
                     elif exp == "e6":
-                        res = _verify_e6_real_video_twin(
-                            checkpoint_dir, video_path=video_path, mode="real-gpu"
+                        res = _verify_e6_real_gpu(
+                            checkpoint_dir,
+                            video_path=video_path,
                         )
                     elif exp == "e7":
-                        res = _verify_e7_rl_augmented_lora(checkpoint_dir, mode="real-gpu")
+                        res = _verify_e7_real_gpu(
+                            checkpoint_dir,
+                            wan_model_path=wan_model_path,
+                        )
                     else:
-                        res = {"status": "PASS", "note": f"Stage {exp} completed"}
+                        raise NotImplementedStageError(
+                            f"Unknown experiment stage '{exp}' in real-gpu mode.",
+                            agent_fix_hint=f"Supported stages are {EXPERIMENTS}.",
+                        )
                 else:
-                    if exp == "e1":
-                        assert seq_b is not None
-                        assert seq_a is not None
-                        res = _verify_e1_conditioning_ablation(seq_b, seq_a)
-                    elif exp == "e2":
-                        assert seq_a is not None
-                        res = _verify_e2_style_and_composite(seq_a)
-                    elif exp == "e3":
-                        assert seq_b_97f is not None
-                        res = _verify_e3_long_horizon_scheduler(seq_b_97f)
-                    elif exp == "e4":
-                        assert seq_a is not None
-                        res = _verify_e4_feature_store_and_multi_lora(seq_a)
-                    elif exp == "e6":
-                        res = _verify_e6_real_video_twin(
-                            checkpoint_dir, video_path=video_path, mode="mock"
-                        )
-                    elif exp == "e7":
-                        res = _verify_e7_rl_augmented_lora(checkpoint_dir, mode="mock")
-                    else:
-                        res = {"status": "PASS", "note": f"Stage {exp} completed"}
+                    res = _run_cpu_or_mock_stage(
+                        exp,
+                        seq_b=seq_b,
+                        seq_a=seq_a,
+                        seq_b_97f=seq_b_97f,
+                        checkpoint_dir=checkpoint_dir,
+                        video_path=video_path,
+                        effective_mode=effective_non_gpu_mode,
+                    )
 
                 elapsed_exp = round(time.time() - t0, 3)
                 res["elapsed_sec"] = elapsed_exp
@@ -819,20 +909,27 @@ def run_colab_suite(
                     if not isinstance(mv, bool) and isinstance(mv, (int, float)):
                         safe_log_scalar(f"colab/{exp}/{mk}", float(mv), step=exp_idx)
 
+            stage_fallbacks = res.get("mock_fallbacks_used", [])
+            if isinstance(stage_fallbacks, list) and stage_fallbacks:
+                merged = sorted(
+                    set(state.get("mock_fallbacks_used", []))
+                    | {str(item) for item in stage_fallbacks if item}
+                )
+                state["mock_fallbacks_used"] = merged
+
             state.setdefault("completed", {})[exp] = res
             _persist_state(state_path, state)
             print(f"[CHECKPOINT SAVED] {exp} -> {state_path}")
             _sync_traceboard_to_drive(tb_staging_dir, tb_drive_dir)
     except BaseException:
-        # Catch BaseException (not just Exception) to ensure checkpoint state
-        # is persisted on KeyboardInterrupt, SystemExit, and SIGTERM signals.
         _persist_state(state_path, state)
         raise
 
+    audit_real_gpu_report(state)
     return state
 
 
-def main() -> int:
+def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
         "--check-env",
@@ -862,8 +959,8 @@ def main() -> int:
     parser.add_argument(
         "--job-id",
         type=str,
-        default="e1-e4",
-        help="Job identifier (e.g. e1-e4, wan21-lora-r32).",
+        default="e1-e7",
+        help="Job identifier (e.g. e1-e7, wan21-lora-r32).",
     )
     parser.add_argument(
         "--job-dir",
@@ -879,21 +976,45 @@ def main() -> int:
     )
     parser.add_argument(
         "--exp",
-        choices=["e1", "e2", "e3", "e4", "e6", "e7", "all"],
+        type=str,
         default="all",
-        help="Which experiment stage(s) to execute.",
+        help=f"Which experiment stage(s) to execute. Supported: {', '.join(EXP_CLI_CHOICES)}.",
     )
     parser.add_argument(
         "--video",
         type=Path,
         default=None,
-        help="Optional video/array path for E6 real-video-to-3D twin experiment.",
+        help="Multi-view / orbit video path for E6 real-video-to-3D twin experiment (required in real-gpu mode).",
+    )
+    parser.add_argument(
+        "--wan-model-path",
+        type=Path,
+        default=None,
+        help="Optional local Diffusers Wan 2.1 model directory (overrides WAN_MODEL_PATH env).",
+    )
+    parser.add_argument(
+        "--feature-shards-dir",
+        type=Path,
+        default=None,
+        help="Optional directory of pre-encoded PR-M88-07 WebDataset .tar feature shards for E4.",
+    )
+    parser.add_argument(
+        "--sam2-url",
+        type=str,
+        default=None,
+        help="Optional Foundary / dervgen_serving SAM2 URL for E2 real-gpu segmentation.",
+    )
+    parser.add_argument(
+        "--lora-steps",
+        type=int,
+        default=MIN_E4_LORA_STEPS,
+        help=f"Number of E4 real-gpu LoRA training steps (minimum {MIN_E4_LORA_STEPS}).",
     )
     parser.add_argument(
         "--mode",
-        choices=["auto", "mock", "real-gpu"],
+        choices=["auto", "mock", "cpu-verify", "real-gpu"],
         default="auto",
-        help="Execution mode: auto (detect GPU), mock (smoke CPU/MockVideoAdapter), real-gpu (require CUDA).",
+        help="Execution mode: auto, mock, cpu-verify, or real-gpu (strict CUDA, zero mocks).",
     )
     parser.add_argument(
         "--auto-release",
@@ -901,15 +1022,14 @@ def main() -> int:
         default=False,
         help=(
             "Automatically release GPU VRAM and disconnect Colab runtime "
-            "after all experiments complete successfully. Useful for unattended "
-            "batch runs to free GPU quota."
+            "after all experiments finish (even on error) to stop GPU billing."
         ),
     )
     parser.add_argument(
         "--wan-steps",
         type=int,
         default=None,
-        help="Optional Wan2.1 denoising step override for E1 real-gpu verification (or SYNAPSE_WAN_STEPS env).",
+        help="Optional Wan2.1 denoising step override for real-gpu verification (or SYNAPSE_WAN_STEPS env).",
     )
     parser.add_argument(
         "--traceboard",
@@ -922,7 +1042,7 @@ def main() -> int:
             "(defaults to NVMe staging synced atomically to {job_dir}/traceboard/)."
         ),
     )
-    args = parser.parse_args()
+    args = parser.parse_args(argv)
 
     profile = detect_gpu_profile()
     if args.check_env:
@@ -932,7 +1052,6 @@ def main() -> int:
     if args.bundle.is_file():
         extract_colab_bundle(args.bundle, args.dataset_dir)
 
-    # Resolve job directory conforming to SSOT V2.0
     if args.job_dir is not None:
         job_dir = args.job_dir
     else:
@@ -942,12 +1061,10 @@ def main() -> int:
         args.checkpoint_dir if args.checkpoint_dir is not None else (job_dir / "checkpoints")
     )
 
-    # If Drive is mounted or custom job dir specified, initialize job structure
     is_cloud_job = "/drive/" in str(job_dir) or drive_root.exists() or args.job_dir is not None
     if is_cloud_job:
         init_job_workspace(job_dir, args.user, args.job_id, today)
 
-    # --- Traceboard initialization (SSOT V2.0: stage on NVMe, sync to Drive on finalize) ---
     tb_started = False
     tb_status = "failed"
     tb_staging_dir: Path | None = None
@@ -989,9 +1106,17 @@ def main() -> int:
             )
 
     t_start = time.time()
-    exps = EXPERIMENTS if args.exp == "all" else [args.exp]
     try:
-        # GPU check moved INSIDE try/except so job.json is finalized on failure
+        if args.exp != "all" and args.exp not in EXPERIMENTS:
+            raise NotImplementedStageError(
+                f"Unknown or unimplemented experiment stage: {args.exp!r}. "
+                f"Supported stages: {list(EXP_CLI_CHOICES)}.",
+                agent_fix_hint=f"Pass --exp with one of: {', '.join(EXP_CLI_CHOICES)}.",
+                details={"requested_exp": args.exp, "supported_choices": list(EXP_CLI_CHOICES)},
+            )
+
+        exps = list(EXPERIMENTS) if args.exp == "all" else [args.exp]
+
         if args.mode == "real-gpu" and not profile.get("cuda_available", False):
             raise BackendUnavailableError(
                 "CUDA GPU required for real-gpu mode, but none was detected.",
@@ -1006,12 +1131,22 @@ def main() -> int:
         }
         if args.wan_steps is not None:
             suite_kwargs["wan_steps"] = args.wan_steps
+        if args.wan_model_path is not None:
+            suite_kwargs["wan_model_path"] = args.wan_model_path
+        if args.feature_shards_dir is not None:
+            suite_kwargs["feature_shards_dir"] = args.feature_shards_dir
+        if args.sam2_url is not None:
+            suite_kwargs["sam2_url"] = args.sam2_url
+        if args.lora_steps != MIN_E4_LORA_STEPS:
+            suite_kwargs["lora_steps"] = args.lora_steps
+
         state = run_colab_suite(
             args.dataset_dir,
             checkpoint_dir,
             exps,
             **suite_kwargs,
         )
+        audit_real_gpu_report(state)
         tb_status = "finished"
         t_duration = time.time() - t_start
         if is_cloud_job:
@@ -1024,7 +1159,6 @@ def main() -> int:
         raise
     except SynapseError as err:
         t_duration = time.time() - t_start
-        # Preserve completed experiment metrics in job.json on failure
         completed_metrics: dict[str, Any] = {}
         checkpoint_state = checkpoint_dir / "colab_experiment_state.json"
         if checkpoint_state.is_file():
@@ -1036,7 +1170,11 @@ def main() -> int:
         if is_cloud_job:
             finalize_job_workspace(
                 job_dir,
-                {"completed": completed_metrics, "error": err.to_json_dict()},
+                {
+                    "mode": args.mode,
+                    "completed": completed_metrics,
+                    "error": err.to_json_dict(),
+                },
                 t_duration,
                 status="FAILED",
             )
@@ -1055,14 +1193,17 @@ def main() -> int:
         if is_cloud_job:
             finalize_job_workspace(
                 job_dir,
-                {"completed": completed_metrics_fallback, "error": str(exc)},
+                {
+                    "mode": args.mode,
+                    "completed": completed_metrics_fallback,
+                    "error": str(exc),
+                },
                 t_duration,
                 status="FAILED",
             )
         print(f"Error: {exc}", file=sys.stderr)
         return 1
     finally:
-        # Flush and shut down Traceboard probe, then atomically sync Drive copy if staged on NVMe
         if tb_started:
             try:
                 from synapse.observability import shutdown_traceboard
@@ -1071,15 +1212,14 @@ def main() -> int:
                 _sync_traceboard_to_drive(tb_staging_dir, tb_drive_dir)
                 print("[traceboard] Telemetry flushed and shut down.")
             except Exception:
-                pass  # Best-effort cleanup
+                pass
 
-        # Always honor --auto-release even when experiments fail to avoid idle GPU billing
         if args.auto_release:
             try:
-                import torch
+                torch_mod: Any = importlib.import_module("torch")
 
-                if torch.cuda.is_available():
-                    torch.cuda.empty_cache()
+                if torch_mod.cuda.is_available():
+                    torch_mod.cuda.empty_cache()
                     print("[auto-release] GPU VRAM cache cleared.")
             except ImportError:
                 pass
@@ -1089,7 +1229,7 @@ def main() -> int:
                 print("[auto-release] Disconnecting Colab runtime...")
                 colab_runtime.unassign()
             except (ImportError, Exception):
-                pass  # Not running in Colab or runtime API unavailable
+                pass
 
 
 if __name__ == "__main__":
