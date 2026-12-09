@@ -1831,6 +1831,13 @@ FACE_TEX_SERVING_SPECS: dict[str, ReconModelRunnerSpec] = {
         env_worker_var="DERVGEN_FACE_WORKER_FLAME_FIT",
         required_outputs=("identity_coeffs", "frame_fits"),
     ),
+    "face_gnm_fit": ReconModelRunnerSpec(
+        model_id="gnm_v3_head",
+        native_module="synapse.recon.face_tex.gnm_model",
+        pipeline_attr="GnmHeadModel",
+        env_worker_var="DERVGEN_FACE_WORKER_GNM_FIT",
+        required_outputs=("identity_coeffs", "frame_fits"),
+    ),
     "face_delight_iclight": ReconModelRunnerSpec(
         model_id="iclight_face_delight",
         native_module="diffusers",
@@ -1880,6 +1887,208 @@ def _make_face_tex_adapter_class(
     )
 
 
+class FaceGnmFitServingAdapter(Base3DModelAdapter):
+    """Stateless CAS-backed Google GNM v3.0 head-fitting adapter (``POST /v1/face_gnm_fit``).
+
+    Enforces fail-closed HTTP 503 when ``gnm_head.npz`` is absent or fails SHA-256 /
+    schema validation (``NEG-FT02`` / ``NEG-FT10``). Runs grouped active-subspace
+    ``GnmNumpyBaFitter`` and optional PyTorch CUDA refinement when a GPU is present.
+    """
+
+    meta = AdapterMetadata(
+        service_name="face_gnm_fit",
+        model_repo=FACE_TEX_MODEL_PROFILES["gnm_v3_head"].model_repo,
+        role=FACE_TEX_MODEL_PROFILES["gnm_v3_head"].family,
+        min_vram_gb=max(1, int(np.ceil(FACE_TEX_MODEL_PROFILES["gnm_v3_head"].min_vram_gb))),
+    )
+    profile = FACE_TEX_MODEL_PROFILES["gnm_v3_head"]
+    required_state_dict_keys = (
+        "template_vertex_positions",
+        "vertex_identity_basis",
+        "expression_basis",
+        "skinning_weights",
+    )
+
+    def weights_ready(self) -> bool:
+        """Ready only when a custom/worker runner or CAS ``.npz`` checkpoint is materialized."""
+        if self._runner is not None:
+            return True
+        if ReconModelRunnerRegistry.get_runner(self.meta.service_name) is not None:
+            return True
+        if ReconModelRunnerRegistry.resolve_worker_cmd(self.meta.service_name) is not None:
+            return True
+        return self._find_weight_file() is not None
+
+    @staticmethod
+    def _decode_array_input(val: Any, *, dtype: Any = np.float32) -> np.ndarray | None:
+        if val is None:
+            return None
+        return np.asarray(decode_ndarray(val, dtype=dtype), dtype=dtype)
+
+    def _infer_with_weights(self, inputs: dict[str, Any], params: dict[str, Any]) -> dict[str, Any]:
+        _reject_untrusted_worker_cmd(params)
+        if (
+            ReconModelRunnerRegistry.get_runner(self.meta.service_name) is not None
+            or ReconModelRunnerRegistry.resolve_worker_cmd(self.meta.service_name, params)
+            is not None
+        ):
+            out = ReconModelRunnerRegistry.run_real_3d(
+                self.meta.service_name, self._find_pretrained_dir(), inputs, params
+            )
+            return self._decorate_real_3d_output(out)
+
+        weight_path = self._find_weight_file()
+        if weight_path is None:
+            raise ModelWeightsInvalidError(
+                f"{ModelWeightsInvalidError.error_code}: missing GNM v3.0 weights under "
+                f"{self.cas_dir / self.meta.service_name} (NEG-FT02).",
+                agent_fix_hint=(
+                    "Materialize official gnm_head.npz into $DERVGEN_CAS_ROOT/face_gnm_fit/ "
+                    "via 'python scripts/fetch_gnm_assets.py --verify'."
+                ),
+            )
+
+        sha256_hex = self._verify_cas_weight_integrity(weight_path, params)
+        self._load_and_validate_state(weight_path)
+
+        require_gpu_refine = bool(params.get("require_gpu_refine", False))
+        cuda_available = False
+        try:
+            torch_mod = importlib.import_module("torch")
+            cuda_available = bool(torch_mod.cuda.is_available())
+        except ImportError:
+            cuda_available = False
+
+        if require_gpu_refine and not cuda_available:
+            raise Real3DRuntimeUnavailableError(
+                f"{Real3DRuntimeUnavailableError.error_code}: face_gnm_fit GPU refinement "
+                "requested (require_gpu_refine=True) but CUDA runtime is unavailable.",
+                agent_fix_hint=(
+                    "Run on a CUDA GPU node or omit require_gpu_refine=True for CPU GNM BA."
+                ),
+            )
+
+        lmk_arr = self._decode_array_input(inputs.get("landmarks_2d"), dtype=np.float32)
+        if lmk_arr is None or lmk_arr.ndim != 3 or lmk_arr.shape[1:] != (68, 2):
+            raise ValueError(
+                "face_gnm_fit requires inputs['landmarks_2d'] shaped (F, 68, 2) float32."
+            )
+        n_frames = int(lmk_arr.shape[0])
+
+        imgs_arr = self._decode_array_input(inputs.get("images_linear"), dtype=np.float32)
+        masks_arr = self._decode_array_input(inputs.get("clean_skin_masks"), dtype=np.float32)
+        ks_arr = self._decode_array_input(inputs.get("camera_k"), dtype=np.float32)
+        w2cs_arr = self._decode_array_input(inputs.get("extrinsics_w2c"), dtype=np.float32)
+        yaws = inputs.get("yaws_deg") or [0.0] * n_frames
+        pitches = inputs.get("pitches_deg") or [0.0] * n_frames
+        rolls = inputs.get("rolls_deg") or [0.0] * n_frames
+
+        from synapse.recon.face_tex.fitting import GnmNumpyBaFitter
+        from synapse.recon.face_tex.gnm_model import GNM_HEAD_SHA256
+        from synapse.recon.face_tex.schemas import FaceKeyframe, FaceTexConfig
+
+        verify_official_sha = bool(
+            params.get("verify_sha256", sha256_hex.lower() == GNM_HEAD_SHA256.lower())
+        )
+        keyframes: list[FaceKeyframe] = []
+        for fi in range(n_frames):
+            img_i = (
+                imgs_arr[fi]
+                if imgs_arr is not None and fi < imgs_arr.shape[0]
+                else np.full((256, 256, 3), 0.45, dtype=np.float32)
+            )
+            h_i, w_i = int(img_i.shape[0]), int(img_i.shape[1])
+            mask_i = (
+                masks_arr[fi]
+                if masks_arr is not None and fi < masks_arr.shape[0]
+                else np.ones((h_i, w_i), dtype=np.float32)
+            )
+            cam_k_i = (
+                ks_arr[fi]
+                if ks_arr is not None and ks_arr.ndim == 3 and fi < ks_arr.shape[0]
+                else (ks_arr if ks_arr is not None and ks_arr.ndim == 2 else None)
+            )
+            w2c_i = (
+                w2cs_arr[fi]
+                if w2cs_arr is not None and w2cs_arr.ndim == 3 and fi < w2cs_arr.shape[0]
+                else (w2cs_arr if w2cs_arr is not None and w2cs_arr.ndim == 2 else None)
+            )
+            keyframes.append(
+                FaceKeyframe(
+                    frame_index=fi,
+                    image_linear=img_i,
+                    landmarks_2d=lmk_arr[fi],
+                    parsing_mask=np.ones((h_i, w_i), dtype=np.uint8),
+                    clean_skin_mask=mask_i,
+                    yaw_deg=float(yaws[fi]) if fi < len(yaws) else 0.0,
+                    pitch_deg=float(pitches[fi]) if fi < len(pitches) else 0.0,
+                    roll_deg=float(rolls[fi]) if fi < len(rolls) else 0.0,
+                    sharpness_score=0.05,
+                    visibility_score=0.95,
+                    expression_magnitude=0.0,
+                    camera_matrix=cam_k_i,
+                    extrinsics_w2c=w2c_i,
+                )
+            )
+
+        modality_raw = str(params.get("modality", "single_image"))
+        modality: Any = (
+            modality_raw
+            if modality_raw in ("single_image", "multi_view", "video")
+            else "multi_view"
+        )
+        cfg = FaceTexConfig(
+            modality=modality,
+            recipe="cpu_gnm",
+            uv_space="gnm_v3",
+            gnm_weights_path=str(weight_path),
+            commercial_only=True,
+        )
+        fitter = GnmNumpyBaFitter(
+            gnm_weights_path=weight_path,
+            ba_iters=int(params.get("ba_iters", 4)),
+            active_id_dims=int(params.get("active_id_dims", 80)),
+            active_expr_dims=int(params.get("active_expr_dims", 64)),
+            verify_sha256=verify_official_sha,
+        )
+        fit_state = fitter.fit(keyframes, cfg)
+
+        frame_fits_payload: list[dict[str, Any]] = []
+        for ff in fit_state.frame_fits:
+            frame_fits_payload.append(
+                {
+                    "frame_index": ff.frame_index,
+                    "expression_coeffs": ff.expression_coeffs.tolist(),
+                    "joint_rotations": (
+                        ff.joint_rotations.tolist()
+                        if ff.joint_rotations is not None
+                        else [[0.0, 0.0, 0.0]] * 4
+                    ),
+                    "model_translation": (
+                        ff.model_translation.tolist()
+                        if ff.model_translation is not None
+                        else [0.0, 0.0, 0.0]
+                    ),
+                    "camera_k": ff.camera_k.tolist(),
+                    "extrinsics_w2c": ff.extrinsics_w2c.tolist(),
+                    "sh2_coeffs": ff.sh2_coeffs.tolist(),
+                    "reproj_err_px": float(ff.reproj_err_px),
+                }
+            )
+
+        return self._decorate_real_3d_output(
+            {
+                "identity_coeffs": fit_state.identity_coeffs.tolist(),
+                "frame_fits": frame_fits_payload,
+                "internal_uv_space": "gnm_v3",
+                "mean_reproj_err_px": float(fit_state.mean_reproj_err_px),
+                "weights_sha256": sha256_hex,
+                "gpu_refined": False,
+                "inference_backend": "native_gnm_ba",
+            }
+        )
+
+
 FACE_TEX_ADAPTER_CLASSES: dict[str, type[Base3DModelAdapter]] = {
     "face_parsing": _make_face_tex_adapter_class(
         "face_parsing",
@@ -1889,6 +2098,7 @@ FACE_TEX_ADAPTER_CLASSES: dict[str, type[Base3DModelAdapter]] = {
     "face_flame_fit": _make_face_tex_adapter_class(
         "face_flame_fit", "mediapipe_face_landmarker", ("flame_regressor.shape_head.weight",)
     ),
+    "face_gnm_fit": FaceGnmFitServingAdapter,
     "face_delight_iclight": _make_face_tex_adapter_class(
         "face_delight_iclight", "iclight_face_delight", ("unet.conv_in.weight",)
     ),

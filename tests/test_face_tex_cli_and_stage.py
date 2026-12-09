@@ -120,10 +120,11 @@ def test_job_bundle_stage_and_serving_adapters_registration(tmp_path: Path) -> N
     assert result.exit_code == 0
     assert Path(result.output_files["material_ir_v2"].path).is_file()
 
-    # Verify all 5 dervgen_serving GPU routes are registered
+    # Verify all 6 dervgen_serving GPU routes are registered
     expected = {
         "face_parsing",
         "face_flame_fit",
+        "face_gnm_fit",
         "face_delight_iclight",
         "face_uv_inpaint",
         "face_pbr_decompose",
