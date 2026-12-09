@@ -1,0 +1,33 @@
+{
+  "schema_version": "quad_mesh_fixtures_v1",
+  "spdx_license": "CC0-1.0",
+  "samples": [
+    {
+      "sample_id": "quad_cube_clean",
+      "canonical_asset_id": "fixture_quad_cube",
+      "source_relpath": "quad_cube_clean.obj",
+      "spdx_license": "CC0-1.0",
+      "geometry_simhash64": "0x71523fe210ce8284",
+      "quad_score": 0.96,
+      "sha256": "7f8c77b122988db2ec877b272594681eb578a1daa79b356857768dd621486f63"
+    },
+    {
+      "sample_id": "quad_panel_subd",
+      "canonical_asset_id": "fixture_quad_panel",
+      "source_relpath": "quad_panel_subd.fmesh.bin",
+      "spdx_license": "Apache-2.0",
+      "geometry_simhash64": "0xd20c36105c5e4290",
+      "quad_score": 0.95,
+      "sha256": "bd61df2ca29ce39b04cdf376e33afc1b4947c6823a49370901128a8d80d3a7dc"
+    },
+    {
+      "sample_id": "quad_sleeve_8seg",
+      "canonical_asset_id": "fixture_quad_sleeve",
+      "source_relpath": "quad_sleeve_8seg.fmesh.bin",
+      "spdx_license": "Apache-2.0",
+      "geometry_simhash64": "0x07709839ae0b15bb",
+      "quad_score": 0.94,
+      "sha256": "af2d2035e1999a8ebd9d1d327ea1ed64ad9d44cfeb0f6583d67fec68be324147"
+    }
+  ]
+}

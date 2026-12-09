@@ -680,8 +680,55 @@ def build_gt_clip(
 ) -> tuple[MotionBenchClip, dict[str, Any]]:
     """Build GT skeleton, camera, dual-renderer assets, and rendered video for one clip."""
     recipe = GT_CLIP_RECIPES.get(clip.clip_id)
+    if clip.modality == "skeleton_only":
+        return clip, {
+            "clip_id": clip.clip_id,
+            "modality": clip.modality,
+            "status": "skeleton_only_no_video",
+        }
     if recipe is None:
-        return clip, {"clip_id": clip.clip_id, "status": "skipped_non_gt"}
+        # Non-GT video clips (e.g. B01-B04, D02, F01-F03): populate video_sha256 if staged.
+        if clip.video_relpath:
+            staged_vid = output_dir / clip.video_relpath
+            if staged_vid.is_file() and staged_vid.stat().st_size > 0:
+                staged_sha = _sha256_file(staged_vid)
+                updated_non_gt = MotionBenchClip(
+                    clip_id=clip.clip_id,
+                    name=clip.name,
+                    tier=clip.tier,
+                    source_type=clip.source_type,
+                    character_rig=clip.character_rig,
+                    camera_mode=clip.camera_mode,
+                    frame_count=clip.frame_count,
+                    fps=clip.fps,
+                    video_relpath=clip.video_relpath,
+                    video_sha256=staged_sha,
+                    gt_skeleton_relpath=clip.gt_skeleton_relpath,
+                    gt_camera_relpath=clip.gt_camera_relpath,
+                    replay_npz_relpath=clip.replay_npz_relpath,
+                    gt_format=clip.gt_format,
+                    camera_convention=clip.camera_convention,
+                    modality=clip.modality,
+                    person_count=clip.person_count,
+                    has_3d_gt=clip.has_3d_gt,
+                    has_world_translation=clip.has_world_translation,
+                    is_walking_gait=clip.is_walking_gait,
+                    suites=clip.suites,
+                    tags=clip.tags,
+                    license=clip.license,
+                    commercial_allowed=clip.commercial_allowed,
+                )
+                return updated_non_gt, {
+                    "clip_id": clip.clip_id,
+                    "modality": clip.modality,
+                    "status": "hashed_existing_video",
+                    "video_sha256": staged_sha[:12],
+                }
+        return clip, {
+            "clip_id": clip.clip_id,
+            "modality": clip.modality,
+            "status": "skipped_non_gt",
+        }
 
     # 1. Obtain exact 3D SMPL-22 GT kinematics (prefer local BVH -> GDrive library -> GLB anim -> preset)
     bvh_candidate: Path | None = None
@@ -818,15 +865,21 @@ def build_gt_clip(
         gt_skeleton_relpath=clip.gt_skeleton_relpath,
         gt_camera_relpath=clip.gt_camera_relpath,
         replay_npz_relpath=clip.replay_npz_relpath,
+        gt_format=clip.gt_format,
+        camera_convention=clip.camera_convention,
+        modality=clip.modality,
+        person_count=clip.person_count,
         has_3d_gt=clip.has_3d_gt,
         has_world_translation=clip.has_world_translation,
         is_walking_gait=clip.is_walking_gait,
         suites=clip.suites,
         tags=clip.tags,
         license=clip.license,
+        commercial_allowed=clip.commercial_allowed,
     )
     return updated_clip, {
         "clip_id": clip.clip_id,
+        "modality": clip.modality,
         "gt_source": gt_source,
         "rendered_by": rendered_by,
         "video_sha256": sha[:12],
@@ -835,14 +888,117 @@ def build_gt_clip(
     }
 
 
+def verify_motion_bench_dataset(
+    manifest: MotionBenchManifest,
+    data_dir: Path,
+    *,
+    selected_ids: set[str] | None = None,
+    require_video_sha256: bool = False,
+) -> tuple[list[str], dict[str, Any]]:
+    """Verify MotionBench-v1 video clips + skeleton_only replay assets against *manifest*.
+
+    - Every ``modality == "video"`` clip must have a non-empty file at ``video_relpath`` and,
+      when ``video_sha256`` is populated, an exact SHA-256 digest match.
+    - Every ``modality == "skeleton_only"`` clip (e.g. ``D01``) requires no video and must
+      have a readable skeleton replay file at ``replay_npz_relpath``.
+    - ``optional_external_veo_slots`` are reported transparently without blocking core checks.
+    """
+    errors: list[str] = []
+    verified_video_ids: list[str] = []
+    verified_skeleton_only_ids: list[str] = []
+
+    for clip in manifest.clips:
+        if selected_ids and clip.clip_id not in selected_ids:
+            continue
+        if clip.modality == "skeleton_only":
+            if not clip.replay_npz_relpath:
+                errors.append(f"{clip.clip_id}: skeleton_only clip missing replay_npz_relpath")
+                continue
+            rp = data_dir / clip.replay_npz_relpath
+            if not rp.is_file() or rp.stat().st_size == 0:
+                errors.append(f"{clip.clip_id}: missing or empty skeleton replay '{rp}'")
+                continue
+            if rp.suffix.lower() == ".npz":
+                try:
+                    with np.load(rp, allow_pickle=False) as zf:
+                        if not zf.files:
+                            errors.append(f"{clip.clip_id}: empty npz archive '{rp}'")
+                            continue
+                except Exception as exc:
+                    errors.append(f"{clip.clip_id}: unreadable skeleton replay '{rp}': {exc}")
+                    continue
+            verified_skeleton_only_ids.append(clip.clip_id)
+            continue
+
+        if not clip.video_relpath:
+            errors.append(f"{clip.clip_id}: video clip missing video_relpath")
+            continue
+        vp = data_dir / clip.video_relpath
+        if not vp.is_file() or vp.stat().st_size == 0:
+            errors.append(f"{clip.clip_id}: missing or empty video '{vp}'")
+            continue
+        if clip.video_sha256:
+            actual = _sha256_file(vp)
+            if actual.lower() != clip.video_sha256.lower():
+                errors.append(
+                    f"{clip.clip_id}: video sha256 mismatch for '{vp}' "
+                    f"(expected={clip.video_sha256[:12]} actual={actual[:12]})"
+                )
+                continue
+        elif require_video_sha256:
+            errors.append(f"{clip.clip_id}: video_sha256 is empty for '{vp}'")
+            continue
+        verified_video_ids.append(clip.clip_id)
+
+    summary: dict[str, Any] = {
+        "verified_video_count": len(verified_video_ids),
+        "verified_video_ids": verified_video_ids,
+        "verified_skeleton_only_count": len(verified_skeleton_only_ids),
+        "verified_skeleton_only_ids": verified_skeleton_only_ids,
+        "optional_external_veo_slots": [s.to_dict() for s in manifest.optional_external_veo_slots],
+        "error_count": len(errors),
+        "errors": errors,
+    }
+    return errors, summary
+
+
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description="Build MotionBench-v1 GT dataset artifacts.")
+    parser = argparse.ArgumentParser(
+        description="Build or verify MotionBench-v1 dataset artifacts."
+    )
     parser.add_argument(
         "--manifest",
         default="benchmarks/motion_bench/manifest_v1.json",
         help="Input manifest JSON path.",
     )
-    parser.add_argument("--output-dir", required=True, help="Output directory for dataset assets.")
+    parser.add_argument(
+        "--output-dir",
+        default="",
+        help="Output/data directory for MotionBench dataset assets.",
+    )
+    parser.add_argument(
+        "--data-dir",
+        default="",
+        help="Alias for --output-dir when running --verify.",
+    )
+    parser.add_argument(
+        "--build",
+        action="store_true",
+        help="Build dataset artifacts and populate video_sha256 (default when --verify is unset).",
+    )
+    parser.add_argument(
+        "--verify",
+        action="store_true",
+        help=(
+            "Verify all 21 video clips (file + video_sha256) and skeleton_only D01 replay "
+            "(.npz), exiting 20 on missing/mismatch."
+        ),
+    )
+    parser.add_argument(
+        "--require-sha256",
+        action="store_true",
+        help="In --verify mode, also fail if any video clip has an empty video_sha256.",
+    )
     parser.add_argument(
         "--hero-rigs-dir",
         default=r"h:\dervgen\fulgur\samples\assets\models",
@@ -868,7 +1024,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--width", type=int, default=640)
     parser.add_argument("--height", type=int, default=360)
     parser.add_argument(
-        "--clips", default="", help="Comma-separated clip IDs to build (default: all GT)."
+        "--clips", default="", help="Comma-separated clip IDs to build/verify (default: all)."
     )
     parser.add_argument(
         "--allow-cpu-preview",
@@ -878,14 +1034,54 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--json", action="store_true", help="Emit pure JSON summary to stdout.")
     args = parser.parse_args(argv)
 
+    target_dir_str = str(args.output_dir or args.data_dir).strip()
+    if not target_dir_str:
+        parser.error("Either --output-dir or --data-dir is required.")
+    out_dir = Path(target_dir_str)
     manifest = MotionBenchManifest.from_json(args.manifest)
-    out_dir = Path(args.output_dir)
+    selected_ids = {s.strip() for s in args.clips.split(",") if s.strip()}
+
+    if args.verify and not args.build:
+        errors, verify_summary = verify_motion_bench_dataset(
+            manifest,
+            out_dir,
+            selected_ids=selected_ids or None,
+            require_video_sha256=bool(args.require_sha256),
+        )
+        exit_code = 0 if not errors else 20
+        payload: dict[str, Any] = {
+            "status": "ok" if exit_code == 0 else "error",
+            "mode": "verify",
+            "exit_code": exit_code,
+            "manifest": str(args.manifest),
+            "data_dir": str(out_dir),
+            **verify_summary,
+        }
+        if exit_code != 0:
+            payload["agent_fix_hint"] = (
+                "Stage all 21 MotionBench video clips and D01 skeleton replay .npz into "
+                f"'{out_dir}' or rebuild via scripts/build_motion_bench_dataset.py --build."
+            )
+        if args.json:
+            print(json.dumps(payload, indent=2))
+        else:
+            if exit_code == 0:
+                print(
+                    f"MotionBench-v1 verified OK "
+                    f"(video={verify_summary['verified_video_count']}, "
+                    f"skeleton_only={verify_summary['verified_skeleton_only_count']})."
+                )
+            else:
+                print(f"MotionBench-v1 verification failed ({len(errors)} errors):")
+                for err in errors:
+                    print(f"  - {err}")
+        return exit_code
+
     out_dir.mkdir(parents=True, exist_ok=True)
     rigs_dir = Path(args.hero_rigs_dir)
     bvh_dir = Path(args.bvh_dir) if args.bvh_dir else None
     gdrive_lib = MocapLibraryClient(remote_uri=args.gdrive_library) if args.gdrive_library else None
     fulgur_bin = _find_fulgur_binary(args.fulgur_bin or None)
-    selected_ids = {s.strip() for s in args.clips.split(",") if s.strip()}
 
     new_clips: list[MotionBenchClip] = []
     summaries: list[dict[str, Any]] = []
@@ -913,8 +1109,32 @@ def main(argv: list[str] | None = None) -> int:
         drive_root=manifest.drive_root,
         default_renderer=args.renderer,
         clips=tuple(new_clips),
+        optional_external_veo_slots=manifest.optional_external_veo_slots,
     )
     out_manifest_path = out_manifest.to_json(out_dir / "manifest_v1.json")
+
+    if args.verify:
+        errors, verify_summary = verify_motion_bench_dataset(
+            out_manifest,
+            out_dir,
+            selected_ids=selected_ids or None,
+            require_video_sha256=bool(args.require_sha256),
+        )
+        if errors:
+            err_payload: dict[str, Any] = {
+                "status": "error",
+                "mode": "build+verify",
+                "exit_code": 20,
+                "manifest": str(out_manifest_path),
+                "built_count": len(summaries),
+                "clips": summaries,
+                **verify_summary,
+                "agent_fix_hint": "Some MotionBench assets are still missing or mismatched after build.",
+            }
+            if args.json:
+                print(json.dumps(err_payload, indent=2))
+            return 20
+
     payload = {
         "status": "ok",
         "renderer": args.renderer,

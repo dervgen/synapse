@@ -65,6 +65,8 @@ MotionBenchTier = Literal[
 ]
 MotionBenchSuiteMode = Literal["fast", "cpu-replay", "gpu-nightly", "gpu-weekly-all"]
 MotionBenchRenderer = Literal["fulgur", "caelum", "both"]
+MotionBenchModality = Literal["video", "skeleton_only"]
+ExternalVeoSlotStatus = Literal["external_pending", "available"]
 MetricDirection = Literal["lower_is_better", "higher_is_better"]
 
 # Canonical tracked metrics with optimization direction & default delta tolerance.
@@ -125,6 +127,7 @@ class MotionBenchClip:
     replay_npz_relpath: str = ""
     gt_format: str = "synapse_npz"
     camera_convention: Literal["opengl_y_up", "opencv_y_down"] = "opengl_y_up"
+    modality: MotionBenchModality = "video"
     person_count: int = 1
     has_3d_gt: bool = False
     has_world_translation: bool = False
@@ -135,6 +138,11 @@ class MotionBenchClip:
     commercial_allowed: bool = False
 
     def __post_init__(self) -> None:
+        if self.modality not in ("video", "skeleton_only"):
+            raise ContractValidationError(
+                f"MotionBenchClip '{self.clip_id}' has invalid modality {self.modality!r}.",
+                agent_fix_hint="Set 'modality' to 'video' or 'skeleton_only'.",
+            )
         if not self.license.strip():
             raise ContractValidationError(
                 f"MotionBenchClip '{self.clip_id}' must declare a non-empty license.",
@@ -172,6 +180,7 @@ class MotionBenchClip:
             "replay_npz_relpath": self.replay_npz_relpath,
             "gt_format": self.gt_format,
             "camera_convention": self.camera_convention,
+            "modality": self.modality,
             "person_count": self.person_count,
             "has_3d_gt": self.has_3d_gt,
             "has_world_translation": self.has_world_translation,
@@ -187,6 +196,16 @@ class MotionBenchClip:
         cam_conv_raw = str(raw.get("camera_convention", "opengl_y_up"))
         cam_conv: Literal["opengl_y_up", "opencv_y_down"] = (
             "opencv_y_down" if cam_conv_raw == "opencv_y_down" else "opengl_y_up"
+        )
+        modality_raw = str(raw.get("modality", "video"))
+        if modality_raw not in ("video", "skeleton_only"):
+            raise ContractValidationError(
+                f"MotionBenchClip '{raw.get('clip_id', '<unknown>')}' has invalid "
+                f"modality {modality_raw!r}; expected 'video' or 'skeleton_only'.",
+                agent_fix_hint="Set 'modality' to 'video' or 'skeleton_only'.",
+            )
+        modality: MotionBenchModality = (
+            "skeleton_only" if modality_raw == "skeleton_only" else "video"
         )
         license_raw = raw.get("license")
         if license_raw is None:
@@ -218,6 +237,7 @@ class MotionBenchClip:
             replay_npz_relpath=str(raw.get("replay_npz_relpath", "")),
             gt_format=str(raw.get("gt_format", "synapse_npz")),
             camera_convention=cam_conv,
+            modality=modality,
             person_count=int(raw.get("person_count", 1)),
             has_3d_gt=bool(raw.get("has_3d_gt", False)),
             has_world_translation=bool(raw.get("has_world_translation", False)),
@@ -454,6 +474,63 @@ class MotionBenchGatePolicy:
 
 
 @dataclass(frozen=True)
+class OptionalExternalVeoSlot:
+    """Optional external Veo 3 / Google Flow generative clip slot tracked in manifest."""
+
+    slot_id: str
+    prompt_bank: str = "benchmarks/motion_bench/google_flow_prompts.yaml"
+    camera_mode: Literal["static", "moving", "auto"] = "static"
+    status: ExternalVeoSlotStatus = "external_pending"
+    video_relpath: str = ""
+    video_sha256: str = ""
+    license: str = "External-Veo3-Pending"
+    commercial_allowed: bool = False
+    notes: str = ""
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "slot_id": self.slot_id,
+            "prompt_bank": self.prompt_bank,
+            "camera_mode": self.camera_mode,
+            "status": self.status,
+            "video_relpath": self.video_relpath,
+            "video_sha256": self.video_sha256,
+            "license": self.license,
+            "commercial_allowed": self.commercial_allowed,
+            "notes": self.notes,
+        }
+
+    @classmethod
+    def from_dict(cls, raw: dict[str, Any]) -> OptionalExternalVeoSlot:
+        status_raw = str(raw.get("status", "external_pending"))
+        if status_raw not in ("external_pending", "available"):
+            raise ContractValidationError(
+                f"OptionalExternalVeoSlot '{raw.get('slot_id', '<unknown>')}' has invalid "
+                f"status {status_raw!r}; expected 'external_pending' or 'available'."
+            )
+        status: ExternalVeoSlotStatus = (
+            "available" if status_raw == "available" else "external_pending"
+        )
+        cam_raw = str(raw.get("camera_mode", "static"))
+        cam_mode: Literal["static", "moving", "auto"] = (
+            "moving" if cam_raw == "moving" else ("auto" if cam_raw == "auto" else "static")
+        )
+        return cls(
+            slot_id=str(raw["slot_id"]),
+            prompt_bank=str(
+                raw.get("prompt_bank", "benchmarks/motion_bench/google_flow_prompts.yaml")
+            ),
+            camera_mode=cam_mode,
+            status=status,
+            video_relpath=str(raw.get("video_relpath", "")),
+            video_sha256=str(raw.get("video_sha256", "")),
+            license=str(raw.get("license", "External-Veo3-Pending")),
+            commercial_allowed=bool(raw.get("commercial_allowed", False)),
+            notes=str(raw.get("notes", "")),
+        )
+
+
+@dataclass(frozen=True)
 class MotionBenchManifest:
     """Versioned catalog of MotionBench clips and Drive storage location."""
 
@@ -461,6 +538,7 @@ class MotionBenchManifest:
     drive_root: str
     default_renderer: MotionBenchRenderer
     clips: tuple[MotionBenchClip, ...]
+    optional_external_veo_slots: tuple[OptionalExternalVeoSlot, ...] = ()
 
     def select_clips(
         self,
@@ -487,14 +565,26 @@ class MotionBenchManifest:
         *,
         suite_mode: MotionBenchSuiteMode = "gpu-weekly-all",
         require_video: bool = True,
+        require_video_sha256: bool = False,
+        require_skeleton_replay: bool = True,
     ) -> list[str]:
         """Verify required asset files exist and match declared SHA256 digests."""
         root = Path(data_root)
         errors: list[str] = []
         for clip in self.select_clips(suite_mode):
-            if require_video and clip.video_relpath:
+            if clip.modality == "skeleton_only":
+                if require_skeleton_replay:
+                    if not clip.replay_npz_relpath:
+                        errors.append(
+                            f"{clip.clip_id}: skeleton_only clip missing replay_npz_relpath"
+                        )
+                    else:
+                        rp = root / clip.replay_npz_relpath
+                        if not rp.is_file() or rp.stat().st_size == 0:
+                            errors.append(f"{clip.clip_id}: missing skeleton replay '{rp}'")
+            elif require_video and clip.video_relpath:
                 vp = root / clip.video_relpath
-                if not vp.is_file():
+                if not vp.is_file() or vp.stat().st_size == 0:
                     errors.append(f"{clip.clip_id}: missing video '{vp}'")
                 elif clip.video_sha256:
                     actual = _sha256_file(vp)
@@ -503,6 +593,8 @@ class MotionBenchManifest:
                             f"{clip.clip_id}: sha256 mismatch for '{vp}' "
                             f"(expected={clip.video_sha256[:12]} actual={actual[:12]})"
                         )
+                elif require_video_sha256:
+                    errors.append(f"{clip.clip_id}: empty video_sha256 for '{vp}'")
             if clip.has_3d_gt and clip.gt_skeleton_relpath:
                 gp = root / clip.gt_skeleton_relpath
                 if not gp.is_file():
@@ -510,13 +602,18 @@ class MotionBenchManifest:
         return errors
 
     def to_dict(self) -> dict[str, Any]:
-        return {
+        payload: dict[str, Any] = {
             "version": self.version,
             "drive_root": self.drive_root,
             "default_renderer": self.default_renderer,
             "clip_count": len(self.clips),
             "clips": [c.to_dict() for c in self.clips],
         }
+        if self.optional_external_veo_slots:
+            payload["optional_external_veo_slots"] = [
+                s.to_dict() for s in self.optional_external_veo_slots
+            ]
+        return payload
 
     def to_json(self, path: str | Path) -> Path:
         out = Path(path)
@@ -538,11 +635,19 @@ class MotionBenchManifest:
             raise ContractValidationError(
                 f"MotionBench manifest '{p}' must contain a non-empty 'clips' list."
             )
+        slots_raw = raw.get("optional_external_veo_slots", [])
+        if not isinstance(slots_raw, list):
+            raise ContractValidationError(
+                f"MotionBench manifest '{p}' field 'optional_external_veo_slots' must be a list."
+            )
         return cls(
             version=str(raw.get("version", "1.0.0")),
             drive_root=str(raw.get("drive_root", "gdrive:dervgen/data/benchmarks/motion_bench_v1")),
             default_renderer=raw.get("default_renderer", "fulgur"),
             clips=tuple(MotionBenchClip.from_dict(c) for c in clips_raw),
+            optional_external_veo_slots=tuple(
+                OptionalExternalVeoSlot.from_dict(s) for s in slots_raw
+            ),
         )
 
 
@@ -772,14 +877,17 @@ __all__ = [
     "BaselineComparisonResult",
     "BaselineDeltaItem",
     "ClipEvalOutcome",
+    "ExternalVeoSlotStatus",
     "MetricDirection",
     "MotionBenchClip",
     "MotionBenchGatePolicy",
     "MotionBenchManifest",
+    "MotionBenchModality",
     "MotionBenchRenderer",
     "MotionBenchScorecard",
     "MotionBenchSuiteMode",
     "MotionBenchTier",
+    "OptionalExternalVeoSlot",
     "compare_scorecard_to_baseline",
     "is_commercial_motion_license",
 ]

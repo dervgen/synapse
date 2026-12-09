@@ -34,7 +34,8 @@
         "static_cam"
       ],
       "license": "Adobe-Mixamo-ToS",
-      "commercial_allowed": false
+      "commercial_allowed": false,
+      "modality": "video"
     },
     {
       "clip_id": "A02",
@@ -63,7 +64,8 @@
         "zero_slip_gt"
       ],
       "license": "Adobe-Mixamo-ToS",
-      "commercial_allowed": false
+      "commercial_allowed": false,
+      "modality": "video"
     },
     {
       "clip_id": "A03",
@@ -94,7 +96,8 @@
         "moving_cam"
       ],
       "license": "Adobe-Mixamo-ToS",
-      "commercial_allowed": false
+      "commercial_allowed": false,
+      "modality": "video"
     },
     {
       "clip_id": "A04",
@@ -124,7 +127,8 @@
         "self_occlusion"
       ],
       "license": "Adobe-Mixamo-ToS",
-      "commercial_allowed": false
+      "commercial_allowed": false,
+      "modality": "video"
     },
     {
       "clip_id": "A05",
@@ -153,7 +157,8 @@
         "arm_swing"
       ],
       "license": "Adobe-Mixamo-ToS",
-      "commercial_allowed": false
+      "commercial_allowed": false,
+      "modality": "video"
     },
     {
       "clip_id": "A06",
@@ -182,7 +187,8 @@
         "zero_contact_landing"
       ],
       "license": "SFU-Academic",
-      "commercial_allowed": false
+      "commercial_allowed": false,
+      "modality": "video"
     },
     {
       "clip_id": "B01",
@@ -213,7 +219,8 @@
         "gvhmr_demo"
       ],
       "license": "Research-NC",
-      "commercial_allowed": false
+      "commercial_allowed": false,
+      "modality": "video"
     },
     {
       "clip_id": "B02",
@@ -242,7 +249,8 @@
         "moving_cam"
       ],
       "license": "Unverified-Real-Video",
-      "commercial_allowed": false
+      "commercial_allowed": false,
+      "modality": "video"
     },
     {
       "clip_id": "B03",
@@ -271,7 +279,8 @@
         "high_angular_velocity"
       ],
       "license": "Unverified-Real-Video",
-      "commercial_allowed": false
+      "commercial_allowed": false,
+      "modality": "video"
     },
     {
       "clip_id": "B04",
@@ -300,7 +309,8 @@
         "loose_cloth"
       ],
       "license": "Unverified-Real-Video",
-      "commercial_allowed": false
+      "commercial_allowed": false,
+      "modality": "video"
     },
     {
       "clip_id": "C01",
@@ -331,7 +341,8 @@
         "jog_turn"
       ],
       "license": "CC-BY-NC-ND-4.0",
-      "commercial_allowed": false
+      "commercial_allowed": false,
+      "modality": "video"
     },
     {
       "clip_id": "C02",
@@ -360,7 +371,8 @@
         "squat_reach"
       ],
       "license": "SFU-Academic",
-      "commercial_allowed": false
+      "commercial_allowed": false,
+      "modality": "video"
     },
     {
       "clip_id": "C03",
@@ -389,7 +401,8 @@
         "punch_kick"
       ],
       "license": "CC-BY-NC-ND-4.0",
-      "commercial_allowed": false
+      "commercial_allowed": false,
+      "modality": "video"
     },
     {
       "clip_id": "C04",
@@ -418,7 +431,8 @@
         "google_flow_slot"
       ],
       "license": "Adobe-Mixamo-ToS",
-      "commercial_allowed": false
+      "commercial_allowed": false,
+      "modality": "video"
     },
     {
       "clip_id": "D01",
@@ -449,7 +463,8 @@
         "usd_glb_contract"
       ],
       "license": "Apache-2.0",
-      "commercial_allowed": true
+      "commercial_allowed": true,
+      "modality": "skeleton_only"
     },
     {
       "clip_id": "D02",
@@ -477,7 +492,8 @@
         "silhouette_iou"
       ],
       "license": "Adobe-Mixamo-ToS",
-      "commercial_allowed": false
+      "commercial_allowed": false,
+      "modality": "video"
     },
     {
       "clip_id": "E01",
@@ -506,7 +522,8 @@
         "jab_cross_hook_uppercut"
       ],
       "license": "CC-BY-NC-ND-4.0",
-      "commercial_allowed": false
+      "commercial_allowed": false,
+      "modality": "video"
     },
     {
       "clip_id": "E02",
@@ -536,7 +553,8 @@
         "ma_bu"
       ],
       "license": "SFU-Academic",
-      "commercial_allowed": false
+      "commercial_allowed": false,
+      "modality": "video"
     },
     {
       "clip_id": "E03",
@@ -566,7 +584,8 @@
         "golden_rooster"
       ],
       "license": "SFU-Academic",
-      "commercial_allowed": false
+      "commercial_allowed": false,
+      "modality": "video"
     },
     {
       "clip_id": "F01",
@@ -599,7 +618,8 @@
         "zero_idsw"
       ],
       "license": "Apache-2.0",
-      "commercial_allowed": true
+      "commercial_allowed": true,
+      "modality": "video"
     },
     {
       "clip_id": "F02",
@@ -632,7 +652,8 @@
         "zero_idsw"
       ],
       "license": "Apache-2.0",
-      "commercial_allowed": true
+      "commercial_allowed": true,
+      "modality": "video"
     },
     {
       "clip_id": "F03",
@@ -665,7 +686,54 @@
         "zero_idsw"
       ],
       "license": "Apache-2.0",
-      "commercial_allowed": true
+      "commercial_allowed": true,
+      "modality": "video"
+    }
+  ],
+  "optional_external_veo_slots": [
+    {
+      "slot_id": "G01_flow_studio_walk",
+      "prompt_bank": "benchmarks/motion_bench/google_flow_prompts.yaml",
+      "camera_mode": "static",
+      "status": "external_pending",
+      "video_relpath": "clips/G01_flow_studio_walk.mp4",
+      "video_sha256": "",
+      "license": "External-Veo3-Pending",
+      "commercial_allowed": false,
+      "notes": "Optional manual Veo 3 / Google Flow render; does not block core 22-clip verification."
+    },
+    {
+      "slot_id": "G02_flow_tracking_run",
+      "prompt_bank": "benchmarks/motion_bench/google_flow_prompts.yaml",
+      "camera_mode": "moving",
+      "status": "external_pending",
+      "video_relpath": "clips/G02_flow_tracking_run.mp4",
+      "video_sha256": "",
+      "license": "External-Veo3-Pending",
+      "commercial_allowed": false,
+      "notes": "Optional manual Veo 3 / Google Flow render; does not block core 22-clip verification."
+    },
+    {
+      "slot_id": "G03_flow_turn_gesture",
+      "prompt_bank": "benchmarks/motion_bench/google_flow_prompts.yaml",
+      "camera_mode": "static",
+      "status": "external_pending",
+      "video_relpath": "clips/G03_flow_turn_gesture.mp4",
+      "video_sha256": "",
+      "license": "External-Veo3-Pending",
+      "commercial_allowed": false,
+      "notes": "Optional manual Veo 3 / Google Flow render; does not block core 22-clip verification."
+    },
+    {
+      "slot_id": "G04_flow_boxing_combo",
+      "prompt_bank": "benchmarks/motion_bench/google_flow_prompts.yaml",
+      "camera_mode": "static",
+      "status": "external_pending",
+      "video_relpath": "clips/G04_flow_boxing_combo.mp4",
+      "video_sha256": "",
+      "license": "External-Veo3-Pending",
+      "commercial_allowed": false,
+      "notes": "Optional manual Veo 3 / Google Flow render; does not block core 22-clip verification."
     }
   ]
 }

@@ -1,0 +1,36 @@
+{
+  "schema_version": "omnimorph_fixtures_v1",
+  "spdx_license": "Apache-2.0",
+  "pii_free": true,
+  "meshes": [
+    "meshes/ai_goblet_solid.glb",
+    "meshes/base_right_hand.glb",
+    "meshes/bordeaux_master.glb",
+    "meshes/dervgen_head_v1_neutral.glb",
+    "meshes/mpfb2_synthetic_neutral.glb",
+    "meshes/synthetic_eval_head.glb",
+    "meshes/synthetic_foot_v1.glb",
+    "meshes/synthetic_groom_v1.glb",
+    "meshes/synthetic_hand_pair.glb",
+    "meshes/synthetic_hand_v1.glb"
+  ],
+  "images": [
+    "images/ai_6finger.png",
+    "images/ai_flip.png",
+    "images/champagne_flute_mask.png",
+    "images/champagne_flute_rolled.png",
+    "images/foot_side_70deg.png",
+    "images/glassware_ref_front.png",
+    "images/glassware_ref_mask.png",
+    "images/hair_front.png",
+    "images/hair_penetration_bad.png",
+    "images/hand_pose.png",
+    "images/hand_ref_01.png",
+    "images/hand_ref_02.png",
+    "images/hand_ref_03.png",
+    "images/head_3q_35deg.png",
+    "images/head_front_0deg.png",
+    "images/head_profile_90deg.png",
+    "images/head_side_70deg.png"
+  ]
+}
