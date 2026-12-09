@@ -55,9 +55,11 @@ htmlcov/
 data/cache/
 data/downloads/
 output/
+outputs/
 tmp/
 data/datasets/
 data/benchmarks/
+data/benchmarks_staging/
 data/golden_datasets/
 
 # L-Asset external cache & archives (RFC 0062)

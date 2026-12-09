@@ -15,6 +15,7 @@ from __future__ import annotations
 import re
 
 from synapse.errors import ContractValidationError
+from synapse.models.decontam import WEB_ANTI_DISTILLATION_PROVENANCE
 
 __all__ = [
     "COMMERCIAL_SPDX_ALLOWLIST",
@@ -22,6 +23,7 @@ __all__ = [
     "NON_COMMERCIAL_SOURCE_MODELS",
     "NO_CROSS_MODEL_TRAINING_LICENSES",
     "NO_CROSS_MODEL_TRAINING_MODELS",
+    "WEB_ANTI_DISTILLATION_PROVENANCE",
     "assert_anti_distillation_policy",
     "assert_commercial_training_license",
     "is_anti_distillation_restricted_source",
@@ -136,14 +138,37 @@ def is_anti_distillation_restricted_source(
     license_spdx: str | None = None,
     source_model_id: str | None = None,
 ) -> bool:
-    """Return ``True`` if source metadata triggers unconditional anti-distillation (NEG-HM01)."""
+    """Return ``True`` if source metadata triggers unconditional anti-distillation (NEG-HM01 / NEG-EV03)."""
     if source_model_id is not None and str(source_model_id).strip():
         for cand in _normalize_model_id_candidates(str(source_model_id)):
-            if cand in NO_CROSS_MODEL_TRAINING_MODELS or cand.startswith("hy_motion"):
+            if (
+                cand in NO_CROSS_MODEL_TRAINING_MODELS
+                or cand in WEB_ANTI_DISTILLATION_PROVENANCE
+                or cand.startswith("hy_motion")
+                or cand.startswith("nano_banana")
+            ):
                 return True
     if license_spdx is not None and str(license_spdx).strip():
         lic_low = str(license_spdx).strip().lower()
         if any(tok in lic_low for tok in NO_CROSS_MODEL_TRAINING_LICENSES):
+            return True
+        if lic_low.replace("-", "_") in WEB_ANTI_DISTILLATION_PROVENANCE:
+            return True
+    return False
+
+
+def _is_web_anti_distillation_source(
+    *,
+    license_spdx: str | None = None,
+    source_model_id: str | None = None,
+) -> bool:
+    if source_model_id is not None and str(source_model_id).strip():
+        for cand in _normalize_model_id_candidates(str(source_model_id)):
+            if cand in WEB_ANTI_DISTILLATION_PROVENANCE or cand.startswith("nano_banana"):
+                return True
+    if license_spdx is not None and str(license_spdx).strip():
+        lic_norm = str(license_spdx).strip().lower().replace("-", "_")
+        if lic_norm in WEB_ANTI_DISTILLATION_PROVENANCE:
             return True
     return False
 
@@ -155,11 +180,31 @@ def assert_anti_distillation_policy(
     target_model_family: str | None = None,
     context: str = "training",
 ) -> None:
-    """Unconditionally block cross-model training/distillation from HY-Motion outputs (NEG-HM01).
+    """Unconditionally block cross-model training/distillation (NEG-HM01 & NEG-EV03 Web ToS).
 
-    Applies regardless of ``commercial_only`` per Tencent HY-Motion 1.0 Community License §5(b).
-    Only permits training when ``target_model_family == "hy_motion_derivative"``.
+    - Web synthetic outputs (``nano_banana_3_web``, ``ai_generated_web``,
+      ``google_ai_studio_web``, ``gemini_web``) are unconditionally blocked for ALL
+      training targets (``training_allowed=False``, NEG-EV03 / RV-469-06).
+    - HY-Motion outputs are blocked for all targets except ``hy_motion_derivative`` (NEG-HM01).
     """
+    if _is_web_anti_distillation_source(
+        license_spdx=license_spdx,
+        source_model_id=source_model_id,
+    ):
+        raise ContractValidationError(
+            f"[{context}] Blocked web-generated evaluation asset (source_model_id={source_model_id!r}, "
+            f"license={license_spdx!r}) from training/distillation (training_allowed=False / NEG-EV03).",
+            agent_fix_hint=(
+                "Web-generated evaluation assets (e.g. nano_banana_3_web / ai_generated_web) are "
+                "strictly eval-only and must never enter LoRA/DPO/GRPO training datasets."
+            ),
+            details={
+                "source_model_id": source_model_id,
+                "license_spdx": license_spdx,
+                "target_model_family": target_model_family,
+                "rule": "NEG-EV03",
+            },
+        )
     if not is_anti_distillation_restricted_source(
         license_spdx=license_spdx,
         source_model_id=source_model_id,
