@@ -519,7 +519,28 @@ def register_bench_subparsers(
         default=str(Path("benchmarks") / "recon_bench" / "domains"),
         help="Directory containing *_suite_v1.json domain manifests",
     )
-    recon_dom_parser.add_argument("--mode", choices=("fast", "full"), default="fast")
+    recon_dom_parser.add_argument(
+        "--mode",
+        choices=("fast", "full", "cpu-replay", "gpu-nightly", "gpu-weekly"),
+        default="fast",
+    )
+    recon_dom_parser.add_argument(
+        "--data-dir",
+        default=None,
+        help="Path to staged real Domain Recon assets (required for cpu-replay/gpu-*).",
+    )
+    recon_dom_parser.add_argument(
+        "--strict-real-assets",
+        action="store_true",
+        default=False,
+        help="Forbid procedural fallback and require staged real assets (fail-closed Exit 20).",
+    )
+    recon_dom_parser.add_argument(
+        "--allow-procedural-fallback",
+        action=argparse.BooleanOptionalAction,
+        default=None,
+        help="Explicitly allow or forbid procedural fallback when --data-dir is omitted.",
+    )
     recon_dom_parser.add_argument("--inject-degradation", action="store_true", default=False)
     recon_dom_parser.add_argument("--output-dir", default=None)
 
@@ -603,11 +624,16 @@ def _cmd_bench_recon_domain(args: argparse.Namespace) -> dict[str, Any]:
             paths.append(domain_map[token])
 
     out_raw = getattr(args, "output_dir", None)
+    data_raw = getattr(args, "data_dir", None)
+    allow_proc_raw = getattr(args, "allow_procedural_fallback", None)
     res = run_domain_recon_bench(
         paths,
         mode=str(getattr(args, "mode", "fast")),
         inject_degradation=bool(getattr(args, "inject_degradation", False)),
         output_dir=Path(str(out_raw)) if out_raw else None,
+        data_dir=Path(str(data_raw)) if data_raw else None,
+        allow_procedural_fallback=(None if allow_proc_raw is None else bool(allow_proc_raw)),
+        strict_real_assets=bool(getattr(args, "strict_real_assets", False)),
     )
     if not getattr(args, "json", False):
         for s in res["suites"]:

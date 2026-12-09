@@ -7,7 +7,7 @@
   "real_track_winners": {},
   "mock_reference_track_winners": {
     "track1_3d_assets": "mock_clean",
-    "track2_video_continuity": "mock_clean",
+    "track2_video_continuity": "mock_perturbed_baseline",
     "track3_kinematics_mocap": "mock_clean",
     "track4_inverse_rendering": "mock_clean"
   },
@@ -16,38 +16,38 @@
   "allow_mock_winner": false,
   "incomplete": true,
   "passed": true,
-  "coverage_ratio": 0.5,
+  "coverage_ratio": 0.642857,
   "measured_metrics": [
     "chamfer_mm",
     "f_score_1mm",
     "is_watertight",
+    "fvd",
     "temporal_warp_error",
     "silhouette_iou",
     "border_ring_ciede2000",
+    "albedo_delta_e00",
     "light_dir_error_deg"
   ],
   "missing_metrics": [
     "uv_stretch",
-    "fvd",
     "foot_sliding_cm",
     "bone_length_drift_pct",
     "volume_breathing_pct",
-    "depth_rmse_m",
-    "albedo_delta_e00"
+    "depth_rmse_m"
   ],
   "real_models": [],
   "mock_references": [
     {
       "model_name": "mock_clean",
       "is_mock": true,
-      "overall_score": 0.222899,
-      "coverage_ratio": 0.5,
+      "overall_score": 0.309242,
+      "coverage_ratio": 0.642857,
       "incomplete": true,
       "passed": true,
-      "git_sha": null,
-      "timestamp_utc": null,
-      "hardware": null,
-      "fvd_is_proxy": null,
+      "git_sha": "6caaaa6a1ecfeb55c0a308a7fcb403ea21f20dfd",
+      "timestamp_utc": "2026-12-09T07:07:26.811254Z",
+      "hardware": "cpu (Linux x86_64)",
+      "fvd_is_proxy": true,
       "gate_pass_rate": 0.0,
       "scenarios_passed": 0,
       "scenarios_failed": 50,
@@ -55,19 +55,19 @@
         "chamfer_mm",
         "f_score_1mm",
         "is_watertight",
+        "fvd",
         "temporal_warp_error",
         "silhouette_iou",
         "border_ring_ciede2000",
+        "albedo_delta_e00",
         "light_dir_error_deg"
       ],
       "missing_metrics": [
         "uv_stretch",
-        "fvd",
         "foot_sliding_cm",
         "bone_length_drift_pct",
         "volume_breathing_pct",
-        "depth_rmse_m",
-        "albedo_delta_e00"
+        "depth_rmse_m"
       ],
       "track_scores": {
         "track1_3d_assets": {
@@ -89,24 +89,25 @@
           "incomplete": true
         },
         "track2_video_continuity": {
-          "score": 0.0,
+          "score": 0.333295,
           "metrics": {
-            "temporal_warp_error": 0.087901
+            "fvd": 0.022935,
+            "temporal_warp_error": 0.084118
           },
           "measured_metrics": [
+            "fvd",
             "temporal_warp_error"
           ],
           "missing_metrics": [
-            "fvd",
             "foot_sliding_cm"
           ],
-          "coverage_ratio": 0.333333,
+          "coverage_ratio": 0.666667,
           "incomplete": true
         },
         "track3_kinematics_mocap": {
-          "score": 0.114898,
+          "score": 0.115278,
           "metrics": {
-            "silhouette_iou": 0.344693
+            "silhouette_iou": 0.345835
           },
           "measured_metrics": [
             "silhouette_iou"
@@ -119,20 +120,21 @@
           "incomplete": true
         },
         "track4_inverse_rendering": {
-          "score": 0.026699,
+          "score": 0.038397,
           "metrics": {
-            "border_ring_ciede2000": 12.986815,
-            "light_dir_error_deg": 40.194237
+            "border_ring_ciede2000": 13.09378,
+            "albedo_delta_e00": 5.372468,
+            "light_dir_error_deg": 38.08853
           },
           "measured_metrics": [
             "border_ring_ciede2000",
+            "albedo_delta_e00",
             "light_dir_error_deg"
           ],
           "missing_metrics": [
-            "depth_rmse_m",
-            "albedo_delta_e00"
+            "depth_rmse_m"
           ],
-          "coverage_ratio": 0.5,
+          "coverage_ratio": 0.75,
           "incomplete": true
         }
       },
@@ -140,30 +142,37 @@
         "chamfer_mm": 0.0,
         "f_score_1mm": 1.0,
         "is_watertight": 1.0,
-        "flicker_score": 0.07057672433555126,
-        "temporal_warp_error": 0.08790128911139101,
-        "silhouette_iou": 0.34469287553070255,
-        "psnr_db": 20.655174243831276,
-        "ssim": 0.2611732060936098,
-        "ciede2000": 12.333070905715083,
-        "border_ring_ciede2000": 12.98681488478227,
-        "style_color_de": 12.98681488478227,
-        "lpips": 0.10200234299785416,
-        "light_dir_error_deg": 40.19423705439071,
-        "style_color_temp": 6593.943258616466
+        "flicker_score": 0.05793172195553779,
+        "temporal_warp_error": 0.08411837922507931,
+        "silhouette_iou": 0.34583490197963257,
+        "psnr_db": 20.69844181526395,
+        "ssim": 0.2586841719901844,
+        "ciede2000": 12.304222206696139,
+        "lpips": 0.10228474222981372,
+        "border_ring_ciede2000": 13.093779700058805,
+        "style_color_de": 13.093779700058805,
+        "dino_cosine_sim": 0.8812290038762031,
+        "dino_is_proxy": 1.0,
+        "lpips_vgg": 0.10228474222981372,
+        "lpips_vgg_is_proxy": 1.0,
+        "fvd": 0.02293516603360097,
+        "fvd_is_proxy": 1.0,
+        "style_color_temp": 6087.45310486302,
+        "light_dir_error_deg": 38.08852990786663,
+        "albedo_delta_e00": 5.372467747077459
       }
     },
     {
       "model_name": "mock_perturbed_baseline",
       "is_mock": true,
-      "overall_score": 0.030864,
-      "coverage_ratio": 0.5,
+      "overall_score": 0.117131,
+      "coverage_ratio": 0.642857,
       "incomplete": true,
       "passed": true,
-      "git_sha": null,
-      "timestamp_utc": null,
-      "hardware": null,
-      "fvd_is_proxy": null,
+      "git_sha": "6caaaa6a1ecfeb55c0a308a7fcb403ea21f20dfd",
+      "timestamp_utc": "2026-12-09T07:07:26.811254Z",
+      "hardware": "cpu (Linux x86_64)",
+      "fvd_is_proxy": true,
       "gate_pass_rate": 0.0,
       "scenarios_passed": 0,
       "scenarios_failed": 50,
@@ -171,19 +180,19 @@
         "chamfer_mm",
         "f_score_1mm",
         "is_watertight",
+        "fvd",
         "temporal_warp_error",
         "silhouette_iou",
         "border_ring_ciede2000",
+        "albedo_delta_e00",
         "light_dir_error_deg"
       ],
       "missing_metrics": [
         "uv_stretch",
-        "fvd",
         "foot_sliding_cm",
         "bone_length_drift_pct",
         "volume_breathing_pct",
-        "depth_rmse_m",
-        "albedo_delta_e00"
+        "depth_rmse_m"
       ],
       "track_scores": {
         "track1_3d_assets": {
@@ -205,24 +214,25 @@
           "incomplete": true
         },
         "track2_video_continuity": {
-          "score": 0.0,
+          "score": 0.333298,
           "metrics": {
-            "temporal_warp_error": 0.097074
+            "fvd": 0.021364,
+            "temporal_warp_error": 0.089868
           },
           "measured_metrics": [
+            "fvd",
             "temporal_warp_error"
           ],
           "missing_metrics": [
-            "fvd",
             "foot_sliding_cm"
           ],
-          "coverage_ratio": 0.333333,
+          "coverage_ratio": 0.666667,
           "incomplete": true
         },
         "track3_kinematics_mocap": {
-          "score": 0.096758,
+          "score": 0.09683,
           "metrics": {
-            "silhouette_iou": 0.290274
+            "silhouette_iou": 0.290491
           },
           "measured_metrics": [
             "silhouette_iou"
@@ -235,20 +245,21 @@
           "incomplete": true
         },
         "track4_inverse_rendering": {
-          "score": 0.026699,
+          "score": 0.038397,
           "metrics": {
-            "border_ring_ciede2000": 13.60677,
-            "light_dir_error_deg": 40.194237
+            "border_ring_ciede2000": 13.611411,
+            "albedo_delta_e00": 18.464691,
+            "light_dir_error_deg": 38.08853
           },
           "measured_metrics": [
             "border_ring_ciede2000",
+            "albedo_delta_e00",
             "light_dir_error_deg"
           ],
           "missing_metrics": [
-            "depth_rmse_m",
-            "albedo_delta_e00"
+            "depth_rmse_m"
           ],
-          "coverage_ratio": 0.5,
+          "coverage_ratio": 0.75,
           "incomplete": true
         }
       },
@@ -256,17 +267,24 @@
         "chamfer_mm": 48.18415,
         "f_score_1mm": 0.0,
         "is_watertight": 0.0,
-        "flicker_score": 0.07380481917411089,
-        "temporal_warp_error": 0.09707438162807197,
-        "silhouette_iou": 0.29027445559754533,
-        "psnr_db": 15.307051261070063,
-        "ssim": 0.11738816254517963,
-        "ciede2000": 14.267879012923094,
-        "border_ring_ciede2000": 13.60677020078855,
-        "style_color_de": 13.60677020078855,
-        "lpips": 0.11319469668694847,
-        "light_dir_error_deg": 40.19423705439071,
-        "style_color_temp": 6419.273785148902
+        "flicker_score": 0.05810591567307711,
+        "temporal_warp_error": 0.08986751214967066,
+        "silhouette_iou": 0.29049085487828935,
+        "psnr_db": 15.538746583197538,
+        "ssim": 0.11144486530371932,
+        "ciede2000": 14.127665093046735,
+        "lpips": 0.11348737097453146,
+        "border_ring_ciede2000": 13.611411156160814,
+        "style_color_de": 13.611411156160814,
+        "dino_cosine_sim": 0.7872908257808936,
+        "dino_is_proxy": 1.0,
+        "lpips_vgg": 0.11348737097453146,
+        "lpips_vgg_is_proxy": 1.0,
+        "fvd": 0.021364320262563435,
+        "fvd_is_proxy": 1.0,
+        "style_color_temp": 6096.1611322497365,
+        "light_dir_error_deg": 38.08852990786663,
+        "albedo_delta_e00": 18.46469120668564
       }
     }
   ],
@@ -274,14 +292,14 @@
     {
       "model_name": "mock_clean",
       "is_mock": true,
-      "overall_score": 0.222899,
-      "coverage_ratio": 0.5,
+      "overall_score": 0.309242,
+      "coverage_ratio": 0.642857,
       "incomplete": true,
       "passed": true,
-      "git_sha": null,
-      "timestamp_utc": null,
-      "hardware": null,
-      "fvd_is_proxy": null,
+      "git_sha": "6caaaa6a1ecfeb55c0a308a7fcb403ea21f20dfd",
+      "timestamp_utc": "2026-12-09T07:07:26.811254Z",
+      "hardware": "cpu (Linux x86_64)",
+      "fvd_is_proxy": true,
       "gate_pass_rate": 0.0,
       "scenarios_passed": 0,
       "scenarios_failed": 50,
@@ -289,19 +307,19 @@
         "chamfer_mm",
         "f_score_1mm",
         "is_watertight",
+        "fvd",
         "temporal_warp_error",
         "silhouette_iou",
         "border_ring_ciede2000",
+        "albedo_delta_e00",
         "light_dir_error_deg"
       ],
       "missing_metrics": [
         "uv_stretch",
-        "fvd",
         "foot_sliding_cm",
         "bone_length_drift_pct",
         "volume_breathing_pct",
-        "depth_rmse_m",
-        "albedo_delta_e00"
+        "depth_rmse_m"
       ],
       "track_scores": {
         "track1_3d_assets": {
@@ -323,24 +341,25 @@
           "incomplete": true
         },
         "track2_video_continuity": {
-          "score": 0.0,
+          "score": 0.333295,
           "metrics": {
-            "temporal_warp_error": 0.087901
+            "fvd": 0.022935,
+            "temporal_warp_error": 0.084118
           },
           "measured_metrics": [
+            "fvd",
             "temporal_warp_error"
           ],
           "missing_metrics": [
-            "fvd",
             "foot_sliding_cm"
           ],
-          "coverage_ratio": 0.333333,
+          "coverage_ratio": 0.666667,
           "incomplete": true
         },
         "track3_kinematics_mocap": {
-          "score": 0.114898,
+          "score": 0.115278,
           "metrics": {
-            "silhouette_iou": 0.344693
+            "silhouette_iou": 0.345835
           },
           "measured_metrics": [
             "silhouette_iou"
@@ -353,20 +372,21 @@
           "incomplete": true
         },
         "track4_inverse_rendering": {
-          "score": 0.026699,
+          "score": 0.038397,
           "metrics": {
-            "border_ring_ciede2000": 12.986815,
-            "light_dir_error_deg": 40.194237
+            "border_ring_ciede2000": 13.09378,
+            "albedo_delta_e00": 5.372468,
+            "light_dir_error_deg": 38.08853
           },
           "measured_metrics": [
             "border_ring_ciede2000",
+            "albedo_delta_e00",
             "light_dir_error_deg"
           ],
           "missing_metrics": [
-            "depth_rmse_m",
-            "albedo_delta_e00"
+            "depth_rmse_m"
           ],
-          "coverage_ratio": 0.5,
+          "coverage_ratio": 0.75,
           "incomplete": true
         }
       },
@@ -374,30 +394,37 @@
         "chamfer_mm": 0.0,
         "f_score_1mm": 1.0,
         "is_watertight": 1.0,
-        "flicker_score": 0.07057672433555126,
-        "temporal_warp_error": 0.08790128911139101,
-        "silhouette_iou": 0.34469287553070255,
-        "psnr_db": 20.655174243831276,
-        "ssim": 0.2611732060936098,
-        "ciede2000": 12.333070905715083,
-        "border_ring_ciede2000": 12.98681488478227,
-        "style_color_de": 12.98681488478227,
-        "lpips": 0.10200234299785416,
-        "light_dir_error_deg": 40.19423705439071,
-        "style_color_temp": 6593.943258616466
+        "flicker_score": 0.05793172195553779,
+        "temporal_warp_error": 0.08411837922507931,
+        "silhouette_iou": 0.34583490197963257,
+        "psnr_db": 20.69844181526395,
+        "ssim": 0.2586841719901844,
+        "ciede2000": 12.304222206696139,
+        "lpips": 0.10228474222981372,
+        "border_ring_ciede2000": 13.093779700058805,
+        "style_color_de": 13.093779700058805,
+        "dino_cosine_sim": 0.8812290038762031,
+        "dino_is_proxy": 1.0,
+        "lpips_vgg": 0.10228474222981372,
+        "lpips_vgg_is_proxy": 1.0,
+        "fvd": 0.02293516603360097,
+        "fvd_is_proxy": 1.0,
+        "style_color_temp": 6087.45310486302,
+        "light_dir_error_deg": 38.08852990786663,
+        "albedo_delta_e00": 5.372467747077459
       }
     },
     {
       "model_name": "mock_perturbed_baseline",
       "is_mock": true,
-      "overall_score": 0.030864,
-      "coverage_ratio": 0.5,
+      "overall_score": 0.117131,
+      "coverage_ratio": 0.642857,
       "incomplete": true,
       "passed": true,
-      "git_sha": null,
-      "timestamp_utc": null,
-      "hardware": null,
-      "fvd_is_proxy": null,
+      "git_sha": "6caaaa6a1ecfeb55c0a308a7fcb403ea21f20dfd",
+      "timestamp_utc": "2026-12-09T07:07:26.811254Z",
+      "hardware": "cpu (Linux x86_64)",
+      "fvd_is_proxy": true,
       "gate_pass_rate": 0.0,
       "scenarios_passed": 0,
       "scenarios_failed": 50,
@@ -405,19 +432,19 @@
         "chamfer_mm",
         "f_score_1mm",
         "is_watertight",
+        "fvd",
         "temporal_warp_error",
         "silhouette_iou",
         "border_ring_ciede2000",
+        "albedo_delta_e00",
         "light_dir_error_deg"
       ],
       "missing_metrics": [
         "uv_stretch",
-        "fvd",
         "foot_sliding_cm",
         "bone_length_drift_pct",
         "volume_breathing_pct",
-        "depth_rmse_m",
-        "albedo_delta_e00"
+        "depth_rmse_m"
       ],
       "track_scores": {
         "track1_3d_assets": {
@@ -439,24 +466,25 @@
           "incomplete": true
         },
         "track2_video_continuity": {
-          "score": 0.0,
+          "score": 0.333298,
           "metrics": {
-            "temporal_warp_error": 0.097074
+            "fvd": 0.021364,
+            "temporal_warp_error": 0.089868
           },
           "measured_metrics": [
+            "fvd",
             "temporal_warp_error"
           ],
           "missing_metrics": [
-            "fvd",
             "foot_sliding_cm"
           ],
-          "coverage_ratio": 0.333333,
+          "coverage_ratio": 0.666667,
           "incomplete": true
         },
         "track3_kinematics_mocap": {
-          "score": 0.096758,
+          "score": 0.09683,
           "metrics": {
-            "silhouette_iou": 0.290274
+            "silhouette_iou": 0.290491
           },
           "measured_metrics": [
             "silhouette_iou"
@@ -469,20 +497,21 @@
           "incomplete": true
         },
         "track4_inverse_rendering": {
-          "score": 0.026699,
+          "score": 0.038397,
           "metrics": {
-            "border_ring_ciede2000": 13.60677,
-            "light_dir_error_deg": 40.194237
+            "border_ring_ciede2000": 13.611411,
+            "albedo_delta_e00": 18.464691,
+            "light_dir_error_deg": 38.08853
           },
           "measured_metrics": [
             "border_ring_ciede2000",
+            "albedo_delta_e00",
             "light_dir_error_deg"
           ],
           "missing_metrics": [
-            "depth_rmse_m",
-            "albedo_delta_e00"
+            "depth_rmse_m"
           ],
-          "coverage_ratio": 0.5,
+          "coverage_ratio": 0.75,
           "incomplete": true
         }
       },
@@ -490,17 +519,24 @@
         "chamfer_mm": 48.18415,
         "f_score_1mm": 0.0,
         "is_watertight": 0.0,
-        "flicker_score": 0.07380481917411089,
-        "temporal_warp_error": 0.09707438162807197,
-        "silhouette_iou": 0.29027445559754533,
-        "psnr_db": 15.307051261070063,
-        "ssim": 0.11738816254517963,
-        "ciede2000": 14.267879012923094,
-        "border_ring_ciede2000": 13.60677020078855,
-        "style_color_de": 13.60677020078855,
-        "lpips": 0.11319469668694847,
-        "light_dir_error_deg": 40.19423705439071,
-        "style_color_temp": 6419.273785148902
+        "flicker_score": 0.05810591567307711,
+        "temporal_warp_error": 0.08986751214967066,
+        "silhouette_iou": 0.29049085487828935,
+        "psnr_db": 15.538746583197538,
+        "ssim": 0.11144486530371932,
+        "ciede2000": 14.127665093046735,
+        "lpips": 0.11348737097453146,
+        "border_ring_ciede2000": 13.611411156160814,
+        "style_color_de": 13.611411156160814,
+        "dino_cosine_sim": 0.7872908257808936,
+        "dino_is_proxy": 1.0,
+        "lpips_vgg": 0.11348737097453146,
+        "lpips_vgg_is_proxy": 1.0,
+        "fvd": 0.021364320262563435,
+        "fvd_is_proxy": 1.0,
+        "style_color_temp": 6096.1611322497365,
+        "light_dir_error_deg": 38.08852990786663,
+        "albedo_delta_e00": 18.46469120668564
       }
     }
   ],
@@ -508,14 +544,14 @@
     {
       "model_name": "mock_clean",
       "is_mock": true,
-      "overall_score": 0.222899,
-      "coverage_ratio": 0.5,
+      "overall_score": 0.309242,
+      "coverage_ratio": 0.642857,
       "incomplete": true,
       "passed": true,
-      "git_sha": null,
-      "timestamp_utc": null,
-      "hardware": null,
-      "fvd_is_proxy": null,
+      "git_sha": "6caaaa6a1ecfeb55c0a308a7fcb403ea21f20dfd",
+      "timestamp_utc": "2026-12-09T07:07:26.811254Z",
+      "hardware": "cpu (Linux x86_64)",
+      "fvd_is_proxy": true,
       "gate_pass_rate": 0.0,
       "scenarios_passed": 0,
       "scenarios_failed": 50,
@@ -523,19 +559,19 @@
         "chamfer_mm",
         "f_score_1mm",
         "is_watertight",
+        "fvd",
         "temporal_warp_error",
         "silhouette_iou",
         "border_ring_ciede2000",
+        "albedo_delta_e00",
         "light_dir_error_deg"
       ],
       "missing_metrics": [
         "uv_stretch",
-        "fvd",
         "foot_sliding_cm",
         "bone_length_drift_pct",
         "volume_breathing_pct",
-        "depth_rmse_m",
-        "albedo_delta_e00"
+        "depth_rmse_m"
       ],
       "track_scores": {
         "track1_3d_assets": {
@@ -557,24 +593,25 @@
           "incomplete": true
         },
         "track2_video_continuity": {
-          "score": 0.0,
+          "score": 0.333295,
           "metrics": {
-            "temporal_warp_error": 0.087901
+            "fvd": 0.022935,
+            "temporal_warp_error": 0.084118
           },
           "measured_metrics": [
+            "fvd",
             "temporal_warp_error"
           ],
           "missing_metrics": [
-            "fvd",
             "foot_sliding_cm"
           ],
-          "coverage_ratio": 0.333333,
+          "coverage_ratio": 0.666667,
           "incomplete": true
         },
         "track3_kinematics_mocap": {
-          "score": 0.114898,
+          "score": 0.115278,
           "metrics": {
-            "silhouette_iou": 0.344693
+            "silhouette_iou": 0.345835
           },
           "measured_metrics": [
             "silhouette_iou"
@@ -587,20 +624,21 @@
           "incomplete": true
         },
         "track4_inverse_rendering": {
-          "score": 0.026699,
+          "score": 0.038397,
           "metrics": {
-            "border_ring_ciede2000": 12.986815,
-            "light_dir_error_deg": 40.194237
+            "border_ring_ciede2000": 13.09378,
+            "albedo_delta_e00": 5.372468,
+            "light_dir_error_deg": 38.08853
           },
           "measured_metrics": [
             "border_ring_ciede2000",
+            "albedo_delta_e00",
             "light_dir_error_deg"
           ],
           "missing_metrics": [
-            "depth_rmse_m",
-            "albedo_delta_e00"
+            "depth_rmse_m"
           ],
-          "coverage_ratio": 0.5,
+          "coverage_ratio": 0.75,
           "incomplete": true
         }
       },
@@ -608,30 +646,37 @@
         "chamfer_mm": 0.0,
         "f_score_1mm": 1.0,
         "is_watertight": 1.0,
-        "flicker_score": 0.07057672433555126,
-        "temporal_warp_error": 0.08790128911139101,
-        "silhouette_iou": 0.34469287553070255,
-        "psnr_db": 20.655174243831276,
-        "ssim": 0.2611732060936098,
-        "ciede2000": 12.333070905715083,
-        "border_ring_ciede2000": 12.98681488478227,
-        "style_color_de": 12.98681488478227,
-        "lpips": 0.10200234299785416,
-        "light_dir_error_deg": 40.19423705439071,
-        "style_color_temp": 6593.943258616466
+        "flicker_score": 0.05793172195553779,
+        "temporal_warp_error": 0.08411837922507931,
+        "silhouette_iou": 0.34583490197963257,
+        "psnr_db": 20.69844181526395,
+        "ssim": 0.2586841719901844,
+        "ciede2000": 12.304222206696139,
+        "lpips": 0.10228474222981372,
+        "border_ring_ciede2000": 13.093779700058805,
+        "style_color_de": 13.093779700058805,
+        "dino_cosine_sim": 0.8812290038762031,
+        "dino_is_proxy": 1.0,
+        "lpips_vgg": 0.10228474222981372,
+        "lpips_vgg_is_proxy": 1.0,
+        "fvd": 0.02293516603360097,
+        "fvd_is_proxy": 1.0,
+        "style_color_temp": 6087.45310486302,
+        "light_dir_error_deg": 38.08852990786663,
+        "albedo_delta_e00": 5.372467747077459
       }
     },
     {
       "model_name": "mock_perturbed_baseline",
       "is_mock": true,
-      "overall_score": 0.030864,
-      "coverage_ratio": 0.5,
+      "overall_score": 0.117131,
+      "coverage_ratio": 0.642857,
       "incomplete": true,
       "passed": true,
-      "git_sha": null,
-      "timestamp_utc": null,
-      "hardware": null,
-      "fvd_is_proxy": null,
+      "git_sha": "6caaaa6a1ecfeb55c0a308a7fcb403ea21f20dfd",
+      "timestamp_utc": "2026-12-09T07:07:26.811254Z",
+      "hardware": "cpu (Linux x86_64)",
+      "fvd_is_proxy": true,
       "gate_pass_rate": 0.0,
       "scenarios_passed": 0,
       "scenarios_failed": 50,
@@ -639,19 +684,19 @@
         "chamfer_mm",
         "f_score_1mm",
         "is_watertight",
+        "fvd",
         "temporal_warp_error",
         "silhouette_iou",
         "border_ring_ciede2000",
+        "albedo_delta_e00",
         "light_dir_error_deg"
       ],
       "missing_metrics": [
         "uv_stretch",
-        "fvd",
         "foot_sliding_cm",
         "bone_length_drift_pct",
         "volume_breathing_pct",
-        "depth_rmse_m",
-        "albedo_delta_e00"
+        "depth_rmse_m"
       ],
       "track_scores": {
         "track1_3d_assets": {
@@ -673,24 +718,25 @@
           "incomplete": true
         },
         "track2_video_continuity": {
-          "score": 0.0,
+          "score": 0.333298,
           "metrics": {
-            "temporal_warp_error": 0.097074
+            "fvd": 0.021364,
+            "temporal_warp_error": 0.089868
           },
           "measured_metrics": [
+            "fvd",
             "temporal_warp_error"
           ],
           "missing_metrics": [
-            "fvd",
             "foot_sliding_cm"
           ],
-          "coverage_ratio": 0.333333,
+          "coverage_ratio": 0.666667,
           "incomplete": true
         },
         "track3_kinematics_mocap": {
-          "score": 0.096758,
+          "score": 0.09683,
           "metrics": {
-            "silhouette_iou": 0.290274
+            "silhouette_iou": 0.290491
           },
           "measured_metrics": [
             "silhouette_iou"
@@ -703,20 +749,21 @@
           "incomplete": true
         },
         "track4_inverse_rendering": {
-          "score": 0.026699,
+          "score": 0.038397,
           "metrics": {
-            "border_ring_ciede2000": 13.60677,
-            "light_dir_error_deg": 40.194237
+            "border_ring_ciede2000": 13.611411,
+            "albedo_delta_e00": 18.464691,
+            "light_dir_error_deg": 38.08853
           },
           "measured_metrics": [
             "border_ring_ciede2000",
+            "albedo_delta_e00",
             "light_dir_error_deg"
           ],
           "missing_metrics": [
-            "depth_rmse_m",
-            "albedo_delta_e00"
+            "depth_rmse_m"
           ],
-          "coverage_ratio": 0.5,
+          "coverage_ratio": 0.75,
           "incomplete": true
         }
       },
@@ -724,17 +771,24 @@
         "chamfer_mm": 48.18415,
         "f_score_1mm": 0.0,
         "is_watertight": 0.0,
-        "flicker_score": 0.07380481917411089,
-        "temporal_warp_error": 0.09707438162807197,
-        "silhouette_iou": 0.29027445559754533,
-        "psnr_db": 15.307051261070063,
-        "ssim": 0.11738816254517963,
-        "ciede2000": 14.267879012923094,
-        "border_ring_ciede2000": 13.60677020078855,
-        "style_color_de": 13.60677020078855,
-        "lpips": 0.11319469668694847,
-        "light_dir_error_deg": 40.19423705439071,
-        "style_color_temp": 6419.273785148902
+        "flicker_score": 0.05810591567307711,
+        "temporal_warp_error": 0.08986751214967066,
+        "silhouette_iou": 0.29049085487828935,
+        "psnr_db": 15.538746583197538,
+        "ssim": 0.11144486530371932,
+        "ciede2000": 14.127665093046735,
+        "lpips": 0.11348737097453146,
+        "border_ring_ciede2000": 13.611411156160814,
+        "style_color_de": 13.611411156160814,
+        "dino_cosine_sim": 0.7872908257808936,
+        "dino_is_proxy": 1.0,
+        "lpips_vgg": 0.11348737097453146,
+        "lpips_vgg_is_proxy": 1.0,
+        "fvd": 0.021364320262563435,
+        "fvd_is_proxy": 1.0,
+        "style_color_temp": 6096.1611322497365,
+        "light_dir_error_deg": 38.08852990786663,
+        "albedo_delta_e00": 18.46469120668564
       }
     }
   ],
@@ -775,6 +829,11 @@
     }
   },
   "scenario_count": 50,
+  "num_frames": 5,
+  "git_sha": "6caaaa6a1ecfeb55c0a308a7fcb403ea21f20dfd",
+  "timestamp_utc": "2026-12-09T07:07:26.811254Z",
+  "hardware": "cpu (Linux x86_64)",
+  "fvd_is_proxy": true,
   "geometry_probe_mode": "synthetic_self_probe",
   "gate_summary": {
     "mock_clean": {
@@ -788,5 +847,5 @@
       "scenarios_failed": 50
     }
   },
-  "elapsed_sec": 11.7476
+  "elapsed_sec": 162.2193
 }

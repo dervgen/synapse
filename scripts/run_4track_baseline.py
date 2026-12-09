@@ -1,21 +1,25 @@
 #!/usr/bin/env python3
-"""Reproducible 4-track Synapse-Bench baseline runner & leaderboard generator (PR-TD05).
+"""Reproducible 4-track Synapse-Bench baseline runner & leaderboard generator (PR-TD05 / M90).
 
-Runs all built-in Synapse-Bench scenarios across two deterministic baseline
-configurations (clean ``MockVideoAdapter`` vs. defect-injected
-``MockVideoAdapter``) plus real procedural Track-1 geometric probes, then
-produces individual run JSONs and aggregated 4-track ``leaderboard.json`` /
-``leaderboard.html`` via :func:`synapse.bench.compare.compare_runs`.
+Runs Synapse-Bench scenarios across deterministic mock reference adapters
+(``mock_clean``, ``mock_perturbed``) and/or real video adapters (``wan21``,
+``vace``, ``kling``, ``seedance``, ``veo``), then emits per-model run JSONs
+and an aggregated ``4track.v2`` ``leaderboard.json`` / ``leaderboard.html``
+via :func:`synapse.bench.compare.compare_runs`.
 """
 
 from __future__ import annotations
 
 import argparse
+import importlib.util
 import json
+import os
 import platform
 import subprocess
 import sys
 import time
+from collections.abc import Sequence
+from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
@@ -29,19 +33,38 @@ if str(REPO_ROOT / "python") not in sys.path:
     sys.path.insert(0, str(REPO_ROOT / "python"))
 
 from synapse.adapters.mock import DefectInjectionConfig, MockVideoAdapter
-from synapse.bench.compare import compare_runs
+from synapse.bench.compare import aggregate_four_track_scores, compare_runs
 from synapse.bench.model_loader import load_model
 from synapse.bench.report import render_comparison_html
-from synapse.errors import ContractValidationError, ExitCode, SynapseError
+from synapse.errors import (
+    BackendUnavailableError,
+    ContractValidationError,
+    ExitCode,
+    SynapseError,
+)
 from synapse.metrics.roundtrip import chamfer_mm, f_score_1mm, sample_mesh_surface
 from synapse.pipeline.bench_runner import BenchPipelineRunner
 from synapse.recon.geometry import check_watertight
 
 SYNTHETIC_GEOMETRY_PROBE_MODE = "synthetic_self_probe"
+DEFAULT_ADAPTERS: tuple[str, ...] = ("mock_clean", "mock_perturbed")
+
+
+@dataclass(frozen=True)
+class _AdapterSpec:
+    """Resolved adapter configuration for a single 4-track baseline run."""
+
+    label: str
+    adapter: Any
+    is_mock: bool
+    geom_noise_m: float | None
 
 
 def _resolve_git_sha() -> str:
-    """Return short Git HEAD SHA if available, else 'unknown'."""
+    """Return Git HEAD SHA from ``SYNAPSE_GIT_SHA`` env var or local git, else 'unknown'."""
+    env_sha = os.environ.get("SYNAPSE_GIT_SHA", "").strip()
+    if env_sha:
+        return env_sha
     try:
         out = subprocess.check_output(
             ["git", "-C", str(REPO_ROOT), "rev-parse", "--short", "HEAD"],
@@ -54,8 +77,26 @@ def _resolve_git_sha() -> str:
         return "unknown"
 
 
-def _resolve_hardware() -> str:
-    """Return a concise CPU/host hardware descriptor for synthetic reference provenance."""
+def _has_cuda_gpu() -> tuple[bool, str]:
+    """Check whether PyTorch CUDA is available without importing torch if absent."""
+    if importlib.util.find_spec("torch") is None:
+        return False, ""
+    try:
+        import torch  # type: ignore[import-not-found,unused-ignore]
+
+        if torch.cuda.is_available():
+            return True, str(torch.cuda.get_device_name(0))
+    except (ImportError, RuntimeError, AttributeError):
+        return False, ""
+    return False, ""
+
+
+def _resolve_hardware(*, probe_gpu: bool = False) -> str:
+    """Return a concise host/GPU hardware descriptor for baseline provenance."""
+    if probe_gpu:
+        has_gpu, gpu_name = _has_cuda_gpu()
+        if has_gpu and gpu_name:
+            return f"cuda ({gpu_name})"
     sys_name = platform.system() or "unknown"
     arch = platform.machine() or "unknown"
     return f"cpu ({sys_name} {arch})"
@@ -113,28 +154,25 @@ def _evaluate_track1_geometry(perturbation_m: float, seed: int) -> dict[str, Any
     }
 
 
-def generate_four_track_baseline(
+def _build_adapter_spec(
+    raw_name: str,
     *,
-    output_dir: Path,
-    seed: int = 42,
-    resolution: int = 32,
-    num_frames: int = 5,
-    limit: int | None = None,
-) -> dict[str, Any]:
-    """Execute Synapse-Bench across 2 synthetic reference adapters and emit 4track.v2 artifacts."""
-    _validate_4k_plus_1_frames(num_frames)
-    t0 = time.monotonic()
-    out_dir = Path(output_dir)
-    out_dir.mkdir(parents=True, exist_ok=True)
-    git_sha = _resolve_git_sha()
-    timestamp_utc = datetime.now(UTC).isoformat().replace("+00:00", "Z")
-    hardware = _resolve_hardware()
-
-    configs: list[tuple[str, MockVideoAdapter, float]] = [
-        ("mock_clean", MockVideoAdapter(), 0.0),
-        (
-            "mock_perturbed_baseline",
-            MockVideoAdapter(
+    wan_model_path: str | Path | None = None,
+    serving_url: str | None = None,
+) -> _AdapterSpec:
+    """Resolve a CLI adapter token to an executable adapter or fail closed (Exit 10/30)."""
+    token = raw_name.strip().lower()
+    if token in ("mock_clean", "mock"):
+        return _AdapterSpec(
+            label="mock_clean",
+            adapter=MockVideoAdapter(),
+            is_mock=True,
+            geom_noise_m=0.0,
+        )
+    if token in ("mock_perturbed", "mock_perturbed_baseline"):
+        return _AdapterSpec(
+            label="mock_perturbed_baseline",
+            adapter=MockVideoAdapter(
                 defects=[
                     DefectInjectionConfig(
                         silhouette_shift_px=2,
@@ -143,17 +181,178 @@ def generate_four_track_baseline(
                     )
                 ]
             ),
-            0.012,
-        ),
+            is_mock=True,
+            geom_noise_m=0.012,
+        )
+
+    url = (serving_url or "").strip()
+    model_path_str = str(wan_model_path).strip() if wan_model_path is not None else ""
+
+    if token in ("wan21", "wan", "wan2.1"):
+        from synapse.adapters.wan import FoundaryHttpTransport, WanAdapter
+
+        if url:
+            return _AdapterSpec(
+                label="wan21",
+                adapter=WanAdapter(backend=FoundaryHttpTransport(endpoint_url=url)),
+                is_mock=False,
+                geom_noise_m=None,
+            )
+        if not model_path_str or not Path(model_path_str).exists():
+            raise BackendUnavailableError(
+                f"Real adapter 'wan21' requires local weights via --wan-model-path or a live --serving-url "
+                f"(got wan_model_path={model_path_str!r}).",
+                agent_fix_hint=(
+                    "Run on a CUDA GPU node with --wan-model-path /path/to/Wan2.1-Diffusers "
+                    "or pass --serving-url http://127.0.0.1:8080/v1/generate."
+                ),
+            )
+        has_gpu, _ = _has_cuda_gpu()
+        if not has_gpu or importlib.util.find_spec("diffusers") is None:
+            raise BackendUnavailableError(
+                "Real adapter 'wan21' requires CUDA GPU + torch + diffusers for local inference.",
+                agent_fix_hint="Run on a Colab/CUDA GPU node or pass --serving-url.",
+            )
+        from synapse.adapters.wan_diffusers import DiffusersWanBackend
+
+        return _AdapterSpec(
+            label="wan21",
+            adapter=WanAdapter(backend=DiffusersWanBackend(model_id_or_path=model_path_str)),
+            is_mock=False,
+            geom_noise_m=None,
+        )
+
+    if token in ("vace", "wan21_vace"):
+        from synapse.adapters.vace import DiffusersVaceBackend, FoundaryVaceBackend, VaceAdapter
+
+        if url:
+            return _AdapterSpec(
+                label="vace",
+                adapter=VaceAdapter(backend=FoundaryVaceBackend(endpoint_url=url)),
+                is_mock=False,
+                geom_noise_m=None,
+            )
+        if not model_path_str or not Path(model_path_str).exists():
+            raise BackendUnavailableError(
+                f"Real adapter 'vace' requires local weights via --wan-model-path or a live --serving-url "
+                f"(got wan_model_path={model_path_str!r}).",
+                agent_fix_hint=(
+                    "Pass --wan-model-path /path/to/Wan2.1-VACE or --serving-url http://127.0.0.1:8080/v1/vace."
+                ),
+            )
+        has_gpu, _ = _has_cuda_gpu()
+        if not has_gpu or importlib.util.find_spec("diffusers") is None:
+            raise BackendUnavailableError(
+                "Real adapter 'vace' requires CUDA GPU + torch + diffusers for local inference.",
+                agent_fix_hint="Run on a Colab/CUDA GPU node or pass --serving-url.",
+            )
+        return _AdapterSpec(
+            label="vace",
+            adapter=VaceAdapter(backend=DiffusersVaceBackend(model_path=model_path_str)),
+            is_mock=False,
+            geom_noise_m=None,
+        )
+
+    if token in ("kling", "seedance", "veo"):
+        from synapse.adapters.cloud import (
+            HttpCloudTransport,
+            KlingAdapter,
+            SeedanceAdapter,
+            VeoAdapter,
+        )
+
+        env_prefix = token.upper()
+        api_url = url or os.environ.get(f"{env_prefix}_API_URL", "").strip()
+        api_token = os.environ.get(f"{env_prefix}_API_TOKEN", "").strip()
+        if token == "veo" and not api_token:
+            api_token = os.environ.get("GOOGLE_API_KEY", "").strip()
+        if not api_url or not api_token:
+            raise BackendUnavailableError(
+                f"Cloud adapter '{token}' requires endpoint URL and API credentials "
+                f"({env_prefix}_API_URL / --serving-url and {env_prefix}_API_TOKEN).",
+                agent_fix_hint=(
+                    f"Export {env_prefix}_API_URL and {env_prefix}_API_TOKEN (or pass --serving-url)."
+                ),
+            )
+        transport = HttpCloudTransport(provider=token, api_token=api_token, endpoint_url=api_url)
+        adapter_cls: Any = {
+            "kling": KlingAdapter,
+            "seedance": SeedanceAdapter,
+            "veo": VeoAdapter,
+        }[token]
+        return _AdapterSpec(
+            label=token,
+            adapter=adapter_cls(transport=transport),
+            is_mock=False,
+            geom_noise_m=None,
+        )
+
+    raise ContractValidationError(
+        f"Unknown adapter '{raw_name}'. Expected mock_clean, mock_perturbed, wan21, vace, kling, seedance, or veo.",
+        agent_fix_hint="Pass --adapters with valid comma-separated adapter IDs.",
+    )
+
+
+def _extract_proxy_flag(reports: Sequence[Any], key: str) -> bool | None:
+    """Aggregate a boolean proxy-metric flag (0.0/1.0) across scenario reports."""
+    seen = [float(r.metrics[key]) for r in reports if key in r.metrics]
+    if not seen:
+        return None
+    return any(v > 0.5 for v in seen)
+
+
+def generate_four_track_baseline(
+    *,
+    output_dir: Path,
+    seed: int = 42,
+    resolution: int = 32,
+    num_frames: int = 5,
+    limit: int | None = None,
+    adapters: Sequence[str] | None = None,
+    wan_model_path: str | Path | None = None,
+    serving_url: str | None = None,
+    strict_neural_features: bool = False,
+) -> dict[str, Any]:
+    """Execute Synapse-Bench across selected adapters and emit ``4track.v2`` artifacts."""
+    _validate_4k_plus_1_frames(num_frames)
+    t0 = time.monotonic()
+    out_dir = Path(output_dir)
+    out_dir.mkdir(parents=True, exist_ok=True)
+
+    adapter_tokens = list(adapters) if adapters else list(DEFAULT_ADAPTERS)
+    if not adapter_tokens:
+        raise ContractValidationError(
+            "At least one adapter must be specified via --adapters.",
+            agent_fix_hint="Pass e.g. --adapters mock_clean,mock_perturbed or --adapters wan21.",
+        )
+
+    resolved_specs = [
+        _build_adapter_spec(
+            tok,
+            wan_model_path=wan_model_path,
+            serving_url=serving_url,
+        )
+        for tok in adapter_tokens
     ]
+    any_real_adapter = any(not s.is_mock for s in resolved_specs)
+
+    git_sha = _resolve_git_sha()
+    timestamp_utc = datetime.now(UTC).isoformat().replace("+00:00", "Z")
+    hardware = _resolve_hardware(probe_gpu=any_real_adapter or strict_neural_features)
 
     run_files: list[Path] = []
     run_labels: list[str] = []
+    run_payloads: dict[str, dict[str, Any]] = {}
     gate_summary: dict[str, dict[str, Any]] = {}
     scenario_count = 0
+    fvd_proxy_flags: list[bool] = []
 
-    for label, adapter, geom_noise_m in configs:
-        runner = BenchPipelineRunner(adapter, gate_profile="track_b_video")
+    for spec in resolved_specs:
+        runner = BenchPipelineRunner(
+            spec.adapter,
+            gate_profile="track_b_video",
+            strict_neural_features=strict_neural_features,
+        )
         if limit is not None:
             from synapse.bench.scenario import list_scenarios
 
@@ -174,6 +373,24 @@ def generate_four_track_baseline(
                 num_frames=num_frames,
             )
 
+        if strict_neural_features:
+            backend_errs = [
+                r.error
+                for r in reports
+                if r.error
+                and any(
+                    tok in r.error
+                    for tok in ("DINOv2", "VGG", "LPIPS", "R3D-18", "FVD", "torch", "weights")
+                )
+            ]
+            if backend_errs:
+                raise BackendUnavailableError(
+                    f"strict_neural_features=True failed for '{spec.label}': {backend_errs[0]}",
+                    agent_fix_hint=(
+                        "Install synapse[gpu] with cached DINOv2, VGG16 LPIPS, and torchvision R3D-18 weights."
+                    ),
+                )
+
         scenario_count = len(reports)
         scenarios_passed = sum(
             1
@@ -182,20 +399,28 @@ def generate_four_track_baseline(
         )
         scenarios_failed = scenario_count - scenarios_passed
         gate_pass_rate = round(scenarios_passed / scenario_count, 6) if scenario_count > 0 else 0.0
-        gate_summary[label] = {
+        gate_summary[spec.label] = {
             "gate_pass_rate": gate_pass_rate,
             "scenarios_passed": scenarios_passed,
             "scenarios_failed": scenarios_failed,
         }
-        geom_metrics = _evaluate_track1_geometry(geom_noise_m, seed=seed)
+
+        fvd_is_proxy = _extract_proxy_flag(reports, "fvd_is_proxy")
+        if fvd_is_proxy is not None:
+            fvd_proxy_flags.append(fvd_is_proxy)
+        dino_is_proxy = _extract_proxy_flag(reports, "dino_is_proxy")
+        lpips_vgg_is_proxy = _extract_proxy_flag(reports, "lpips_vgg_is_proxy")
 
         payload: dict[str, Any] = {
-            "adapter_id": label,
-            "is_mock": True,
+            "adapter_id": spec.label,
+            "is_mock": spec.is_mock,
             "git_sha": git_sha,
             "timestamp_utc": timestamp_utc,
             "hardware": hardware,
-            "geometry_probe_mode": SYNTHETIC_GEOMETRY_PROBE_MODE,
+            "fvd_is_proxy": fvd_is_proxy,
+            "dino_is_proxy": dino_is_proxy,
+            "lpips_vgg_is_proxy": lpips_vgg_is_proxy,
+            "strict_neural_features": bool(strict_neural_features),
             "seed": int(seed),
             "resolution": [int(resolution), int(resolution)],
             "num_frames": int(num_frames),
@@ -203,22 +428,35 @@ def generate_four_track_baseline(
             "scenarios_passed": scenarios_passed,
             "scenarios_failed": scenarios_failed,
             "gate_pass_rate": gate_pass_rate,
-            "metrics": geom_metrics,
             "reports": [r.to_dict() for r in reports],
         }
-        run_path = out_dir / f"{label}.json"
+        if spec.is_mock and spec.geom_noise_m is not None:
+            payload["geometry_probe_mode"] = SYNTHETIC_GEOMETRY_PROBE_MODE
+            payload["metrics"] = _evaluate_track1_geometry(spec.geom_noise_m, seed=seed)
+
+        run_path = out_dir / f"{spec.label}.json"
         run_path.write_text(json.dumps(payload, indent=2), encoding="utf-8")
         run_files.append(run_path)
-        run_labels.append(label)
+        run_labels.append(spec.label)
+        run_payloads[spec.label] = payload
 
-    comparison = compare_runs(run_files, labels=run_labels)
+    if len(run_files) >= 2:
+        comparison = compare_runs(run_files, labels=run_labels)
+    else:
+        comparison = aggregate_four_track_scores(run_payloads)
+
+    overall_fvd_proxy: bool | None = any(fvd_proxy_flags) if fvd_proxy_flags else None
+    all_mock = all(s.is_mock for s in resolved_specs)
+
     comp_dict = comparison.to_dict()
     comp_dict["scenario_count"] = scenario_count
     comp_dict["num_frames"] = int(num_frames)
     comp_dict["git_sha"] = git_sha
     comp_dict["timestamp_utc"] = timestamp_utc
     comp_dict["hardware"] = hardware
-    comp_dict["geometry_probe_mode"] = SYNTHETIC_GEOMETRY_PROBE_MODE
+    comp_dict["fvd_is_proxy"] = overall_fvd_proxy
+    if all_mock:
+        comp_dict["geometry_probe_mode"] = SYNTHETIC_GEOMETRY_PROBE_MODE
     comp_dict["gate_summary"] = gate_summary
     comp_dict["elapsed_sec"] = round(time.monotonic() - t0, 4)
 
@@ -227,8 +465,9 @@ def generate_four_track_baseline(
     leaderboard_json.write_text(json.dumps(comp_dict, indent=2), encoding="utf-8")
     render_comparison_html(comparison, output_path=leaderboard_html)
 
-    clean_gate = gate_summary.get(
-        "mock_clean",
+    primary_label = "mock_clean" if "mock_clean" in gate_summary else run_labels[0]
+    primary_gate = gate_summary.get(
+        primary_label,
         {"gate_pass_rate": 0.0, "scenarios_passed": 0, "scenarios_failed": scenario_count},
     )
     return {
@@ -237,20 +476,22 @@ def generate_four_track_baseline(
         "schema_version": comparison.schema_version,
         "scenario_count": scenario_count,
         "num_frames": int(num_frames),
-        "is_mock": True,
+        "is_mock": all_mock,
+        "adapters": list(run_labels),
         "git_sha": git_sha,
         "timestamp_utc": timestamp_utc,
         "hardware": hardware,
-        "geometry_probe_mode": SYNTHETIC_GEOMETRY_PROBE_MODE,
+        "fvd_is_proxy": overall_fvd_proxy,
+        "geometry_probe_mode": SYNTHETIC_GEOMETRY_PROBE_MODE if all_mock else None,
         "overall_winner": comparison.overall_winner,
         "real_overall_winner": comparison.real_overall_winner,
         "mock_reference_winner": comparison.mock_reference_winner,
         "track_winners": comparison.track_winners,
         "mock_reference_track_winners": comparison.mock_reference_track_winners,
         "gate_summary": gate_summary,
-        "gate_pass_rate": clean_gate["gate_pass_rate"],
-        "scenarios_passed": clean_gate["scenarios_passed"],
-        "scenarios_failed": clean_gate["scenarios_failed"],
+        "gate_pass_rate": primary_gate["gate_pass_rate"],
+        "scenarios_passed": primary_gate["scenarios_passed"],
+        "scenarios_failed": primary_gate["scenarios_failed"],
         "run_files": [str(p) for p in run_files],
         "leaderboard_json": str(leaderboard_json),
         "leaderboard_html": str(leaderboard_html),
@@ -287,11 +528,38 @@ def main(argv: list[str] | None = None) -> int:
         help="Optional scenario count cap (default: all 50 built-in scenarios).",
     )
     parser.add_argument(
+        "--adapters",
+        default="mock_clean,mock_perturbed",
+        help=(
+            "Comma-separated adapter IDs (default: mock_clean,mock_perturbed). "
+            "Supports real adapters: wan21, vace, kling, seedance, veo."
+        ),
+    )
+    parser.add_argument(
+        "--wan-model-path",
+        type=Path,
+        default=None,
+        help="Local Diffusers weights directory for wan21/vace adapters.",
+    )
+    parser.add_argument(
+        "--serving-url",
+        default=None,
+        help="HTTP inference endpoint URL for wan21/vace/cloud adapters.",
+    )
+    parser.add_argument(
+        "--strict-neural-features",
+        action="store_true",
+        default=False,
+        help="Require pretrained neural backbones (DINOv2, VGG16 LPIPS, R3D-18 FVD); fail closed Exit 30.",
+    )
+    parser.add_argument(
         "--json",
         action="store_true",
         help="Emit summary JSON only to stdout.",
     )
     args = parser.parse_args(argv)
+
+    adapters_list = [tok.strip() for tok in str(args.adapters).split(",") if tok.strip()]
 
     try:
         res = generate_four_track_baseline(
@@ -300,6 +568,10 @@ def main(argv: list[str] | None = None) -> int:
             resolution=args.resolution,
             num_frames=args.num_frames,
             limit=args.limit,
+            adapters=adapters_list,
+            wan_model_path=args.wan_model_path,
+            serving_url=args.serving_url,
+            strict_neural_features=bool(args.strict_neural_features),
         )
         if args.json:
             print(json.dumps(res, indent=2))
