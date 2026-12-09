@@ -1,0 +1,86 @@
+{
+  "schema_version": "recon_domain_suite_v1",
+  "suite_id": "hair_suite_ext_v1",
+  "domain": "hair_groom",
+  "rfc_ref": "SYN-RFC-0076",
+  "drive_root": "gdrive:dervgen/data/benchmarks/domain_recon_v1/hair_groom",
+  "assets": [
+    {
+      "schema": "dervgen.asset_recon_spec.v1",
+      "asset_id": "H09_wolf_cut_layered",
+      "domain": "hair_groom",
+      "sub_category": "wolf_cut",
+      "representation": "strand_curves",
+      "topology_policy": "curve_bundle",
+      "wearable_slot": "hair_scalp",
+      "spdx_license": "Apache-2.0",
+      "domain_params": {
+        "min_guide_strands": 36,
+        "strand_length_m": 0.22
+      },
+      "drive_root": "gdrive:dervgen/data/benchmarks/domain_recon_v1/hair_groom",
+      "gt_asset_relpath": "hair_groom/gt/H09_wolf_cut_layered.obj",
+      "views_dir_relpath": "hair_groom/views/H09_wolf_cut_layered",
+      "asset_sha256": "aa22c95d9c9026a71d8bb6d128e618e5866e78e2ea3819953c6af8a760f48bec",
+      "commercial_allowed": true
+    },
+    {
+      "schema": "dervgen.asset_recon_spec.v1",
+      "asset_id": "H10_afro_tight_coils",
+      "domain": "hair_groom",
+      "sub_category": "afro_coils",
+      "representation": "strand_curves",
+      "topology_policy": "curve_bundle",
+      "wearable_slot": "hair_scalp",
+      "spdx_license": "CC0-1.0",
+      "domain_params": {
+        "min_guide_strands": 48,
+        "strand_length_m": 0.14
+      },
+      "drive_root": "gdrive:dervgen/data/benchmarks/domain_recon_v1/hair_groom",
+      "gt_asset_relpath": "hair_groom/gt/H10_afro_tight_coils.obj",
+      "views_dir_relpath": "hair_groom/views/H10_afro_tight_coils",
+      "asset_sha256": "7d7501b8a8edaa2d3b45e11e3a08476c1ec0fb2256a584477c0408cb34541a78",
+      "commercial_allowed": true
+    },
+    {
+      "schema": "dervgen.asset_recon_spec.v1",
+      "asset_id": "H11_sleek_chignon_cards",
+      "domain": "hair_groom",
+      "sub_category": "sleek_chignon",
+      "representation": "hair_cards",
+      "topology_policy": "curve_bundle",
+      "wearable_slot": "hair_scalp",
+      "spdx_license": "MIT",
+      "domain_params": {
+        "min_guide_strands": 28,
+        "strand_length_m": 0.16,
+        "card_width_m": 0.007
+      },
+      "drive_root": "gdrive:dervgen/data/benchmarks/domain_recon_v1/hair_groom",
+      "gt_asset_relpath": "hair_groom/gt/H11_sleek_chignon_cards.obj",
+      "views_dir_relpath": "hair_groom/views/H11_sleek_chignon_cards",
+      "asset_sha256": "311969ac5a683e9e549a4fe1e396d1b61cd89f914734bf70424113ad7f28bb3e",
+      "commercial_allowed": true
+    },
+    {
+      "schema": "dervgen.asset_recon_spec.v1",
+      "asset_id": "H12_curtain_bangs_flow",
+      "domain": "hair_groom",
+      "sub_category": "curtain_bangs",
+      "representation": "strand_curves",
+      "topology_policy": "curve_bundle",
+      "wearable_slot": "hair_scalp",
+      "spdx_license": "Apache-2.0",
+      "domain_params": {
+        "min_guide_strands": 32,
+        "strand_length_m": 0.26
+      },
+      "drive_root": "gdrive:dervgen/data/benchmarks/domain_recon_v1/hair_groom",
+      "gt_asset_relpath": "hair_groom/gt/H12_curtain_bangs_flow.obj",
+      "views_dir_relpath": "hair_groom/views/H12_curtain_bangs_flow",
+      "asset_sha256": "fed833125a7b3e2d40fd9178e852696159524a7a15f5cbd273f11a7540fcd9fd",
+      "commercial_allowed": true
+    }
+  ]
+}

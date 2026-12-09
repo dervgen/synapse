@@ -45,7 +45,12 @@ from synapse.bench.whitebox_rig import (
     generate_recon_bench_procedural_mesh,
     render_whitebox_views_software,
 )
-from synapse.errors import AssetNotFoundError, BackendUnavailableError, ContractValidationError
+from synapse.errors import (
+    AssetNotFoundError,
+    BackendUnavailableError,
+    ContractValidationError,
+    ExitCode,
+)
 from synapse.metrics.image_quality import ssim
 from synapse.metrics.recon_fidelity import ShadingMode, compute_geometry_simhash64
 from synapse.render_core.mesh import load_obj
@@ -624,6 +629,72 @@ def build_dataset_for_manifest(
     }
 
 
+def verify_orbit_video_hashes(
+    manifest_path: Path,
+    *,
+    data_dir: Path | None = None,
+) -> dict[str, Any]:
+    """Verify 24/24 non-empty 64-hex ``orbit_video_sha256`` entries (and optional on-disk files).
+
+    Fails closed with :class:`AssetNotFoundError` (ExitCode 20) whenever any
+    asset lacks a valid 64-hex ``orbit_video_sha256`` or an on-disk video file
+    is missing/tampered.
+    """
+    mp = Path(manifest_path)
+    if not mp.is_file():
+        raise AssetNotFoundError(
+            f"ReconBench manifest not found: {mp}",
+            agent_fix_hint="Pass --manifest benchmarks/recon_bench/manifest_v1.json.",
+        )
+    manifest = ReconBenchManifest.from_json(mp)
+    errors: list[str] = []
+    verified = 0
+    for asset in manifest.assets:
+        sha = str(asset.orbit_video_sha256 or "").strip().lower()
+        if len(sha) != 64 or any(c not in "0123456789abcdef" for c in sha):
+            errors.append(
+                f"{asset.asset_id}: missing or malformed orbit_video_sha256 ({asset.orbit_video_sha256!r})."
+            )
+            continue
+        if data_dir is not None:
+            rel = asset.orbit_video_relpath or f"videos/{asset.asset_id}_orbit_60f.mp4"
+            vid_path = Path(data_dir) / rel
+            if not vid_path.is_file():
+                errors.append(f"{asset.asset_id}: orbit video missing at '{vid_path}'.")
+                continue
+            actual = _sha256_file(vid_path)
+            if actual != sha:
+                errors.append(
+                    f"{asset.asset_id}: orbit_video_sha256 mismatch (expected={sha}, actual={actual})."
+                )
+                continue
+        verified += 1
+
+    if errors:
+        raise AssetNotFoundError(
+            f"ReconBench orbit video hash verification failed ({len(errors)} error(s)): {errors[0]}",
+            agent_fix_hint=(
+                "Run scripts/build_recon_bench_dataset.py to render 60f orbit videos and backfill "
+                "orbit_video_sha256 in benchmarks/recon_bench/manifest_v1.json."
+            ),
+            details={
+                "errors": errors,
+                "verified_count": verified,
+                "total_assets": len(manifest.assets),
+            },
+        )
+
+    return {
+        "status": "ok",
+        "exit_code": int(ExitCode.OK),
+        "manifest_path": str(mp),
+        "total_assets": len(manifest.assets),
+        "verified_count": verified,
+        "data_dir_checked": str(data_dir) if data_dir is not None else None,
+        "errors": [],
+    }
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Build ReconBench-v1 whitebox multi-view dataset.")
     parser.add_argument(
@@ -631,7 +702,19 @@ def main(argv: list[str] | None = None) -> int:
         type=Path,
         default=REPO_ROOT / "benchmarks" / "recon_bench" / "manifest_v1.json",
     )
-    parser.add_argument("--output-dir", type=Path, required=True)
+    parser.add_argument("--output-dir", type=Path, default=None)
+    parser.add_argument(
+        "--verify-orbit-hashes",
+        action="store_true",
+        default=False,
+        help="Verify all manifest assets have valid 64-hex orbit_video_sha256 (ExitCode 20 on fail).",
+    )
+    parser.add_argument(
+        "--data-dir",
+        type=Path,
+        default=None,
+        help="Optional local dataset root to verify on-disk orbit video SHA-256 files.",
+    )
     parser.add_argument(
         "--mode",
         choices=("fast", "cpu-replay", "gpu-nightly", "gpu-weekly-all"),
@@ -667,6 +750,27 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--fulgur-bin", type=str, default=None)
     parser.add_argument("--json", action="store_true")
     args = parser.parse_args(argv)
+
+    if args.verify_orbit_hashes:
+        try:
+            verdict = verify_orbit_video_hashes(args.manifest, data_dir=args.data_dir)
+            if args.json:
+                print(json.dumps(verdict, indent=2))
+            else:
+                print(
+                    f"[ReconBench] Verified {verdict['verified_count']}/{verdict['total_assets']} "
+                    f"orbit_video_sha256 entries in {args.manifest}"
+                )
+            return int(ExitCode.OK)
+        except AssetNotFoundError as exc:
+            if args.json:
+                print(json.dumps(exc.to_json_dict(), indent=2))
+            else:
+                print(f"Error [{int(exc.exit_code)}]: {exc}", file=sys.stderr)
+            return int(exc.exit_code)
+
+    if args.output_dir is None:
+        parser.error("--output-dir is required unless --verify-orbit-hashes is set.")
 
     manifest = ReconBenchManifest.from_json(args.manifest)
     result = build_dataset_for_manifest(
