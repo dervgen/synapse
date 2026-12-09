@@ -27,6 +27,7 @@ from typing import Any, Literal
 from pydantic import BaseModel, Field
 
 from synapse.errors import BackendUnavailableError, ContractValidationError
+from synapse.models.spdx import assert_anti_distillation_policy, assert_commercial_training_license
 from synapse.training.jev_calibrator import _softplus, sigmoid_stable
 from synapse.training.jev_trainer import (
     FROZEN_VISION_PREFIXES,
@@ -219,8 +220,14 @@ def validate_track_commercial_safety(
     target_tier: Literal["Tier-C", "Tier-R"] = "Tier-C",
     base_model_override: str | None = None,
 ) -> None:
-    """Enforce NEG-105-01: reject MeshAnything V2 and non-commercial models in Tier-C."""
+    """Enforce NEG-105-01 & anti-distillation: reject NC/anti-distillation models in Tier-C."""
     model_name = (base_model_override or recipe.base_model_id).strip()
+    assert_anti_distillation_policy(
+        license_spdx=recipe.base_model_license,
+        source_model_id=model_name,
+        target_model_family=recipe.track_id,
+        context=f"QuadForgeTrack({recipe.track_id})",
+    )
     norm = model_name.lower().replace(" ", "_")
     if target_tier == "Tier-C":
         if any(bad in norm for bad in TIER_C_FORBIDDEN_BASE_MODELS):
@@ -236,6 +243,14 @@ def validate_track_commercial_safety(
             raise ContractValidationError(
                 f"NEG-105-01 violation: license {recipe.base_model_license!r} not in Tier-C allowlist"
             )
+        assert_commercial_training_license(
+            license_spdx=recipe.base_model_license,
+            source_model_id=model_name,
+            commercial_only=True,
+            require_license_metadata=True,
+            target_model_family=recipe.track_id,
+            context=f"QuadForgeTrack({recipe.track_id})",
+        )
 
 
 def compute_four_rosy_loss(

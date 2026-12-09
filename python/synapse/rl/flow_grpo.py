@@ -21,7 +21,7 @@ from synapse.observability import get_probe
 from synapse.rl.reward_model import CompositeRewardModel
 from synapse.rl.schemas import CompositeRewardBreakdown, CompositeRewardConfig
 from synapse.rl.sde_explorer import SDEExplorer, SDEExplorerConfig, SDETrajectory
-from synapse.training._license_guard import assert_anti_distillation_policy
+from synapse.training._license_guard import assert_commercial_training_license
 from synapse.training.trainer import _is_lora_adapter
 
 __all__ = [
@@ -163,6 +163,8 @@ class FlowGRPOConfig(BaseModel):
     seed: int = 42
     allow_proxy_candidate: bool = False
     latent_shape: tuple[int, ...] | None = None
+    commercial_only: bool = True
+    require_license_metadata: bool = False
 
 
 @dataclass(frozen=True)
@@ -301,7 +303,7 @@ class FlowGRPOTrainer:
     ) -> list[SDETrajectory]:
         """Phase 1: Collect ``group_size`` detached SDE trajectories sharing conditions."""
         if condition_batch is not None:
-            assert_anti_distillation_policy(
+            assert_commercial_training_license(
                 license_spdx=str(
                     condition_batch.get("license_id") or condition_batch.get("license_spdx") or ""
                 )
@@ -312,6 +314,8 @@ class FlowGRPOTrainer:
                     or ""
                 )
                 or None,
+                commercial_only=self.config.commercial_only,
+                require_license_metadata=self.config.require_license_metadata,
                 target_model_family=str(condition_batch.get("target_model_family") or "") or None,
                 context=f"FlowGRPOTrainer.collect_rollouts(step={step})",
             )
@@ -357,13 +361,15 @@ class FlowGRPOTrainer:
             )
 
         if reference is not None:
-            assert_anti_distillation_policy(
+            assert_commercial_training_license(
                 license_spdx=str(reference.get("license_id") or reference.get("license_spdx") or "")
                 or None,
                 source_model_id=str(
                     reference.get("provenance") or reference.get("source_model_id") or ""
                 )
                 or None,
+                commercial_only=self.config.commercial_only,
+                require_license_metadata=self.config.require_license_metadata,
                 target_model_family=str(reference.get("target_model_family") or "") or None,
                 context=f"FlowGRPOTrainer.score(step={step}, reference)",
             )
@@ -374,10 +380,12 @@ class FlowGRPOTrainer:
                 cand = _invoke_candidate_builder(candidate_builder, traj, idx, step)
             else:
                 cand = _build_default_latent_candidate(traj, idx, step)
-            assert_anti_distillation_policy(
+            assert_commercial_training_license(
                 license_spdx=str(cand.get("license_id") or cand.get("license_spdx") or "") or None,
                 source_model_id=str(cand.get("provenance") or cand.get("source_model_id") or "")
                 or None,
+                commercial_only=self.config.commercial_only,
+                require_license_metadata=self.config.require_license_metadata,
                 target_model_family=str(cand.get("target_model_family") or "") or None,
                 context=f"FlowGRPOTrainer.score(step={step}, idx={idx})",
             )

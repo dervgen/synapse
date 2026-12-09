@@ -28,6 +28,7 @@ import numpy as np
 from numpy.typing import NDArray
 
 from synapse.errors import BackendUnavailableError, ContractValidationError
+from synapse.models.spdx import COMMERCIAL_SPDX_ALLOWLIST, INTERNAL_COMMERCIAL_LICENSES
 from synapse.orchestration.provider_router import ProviderRouter
 
 DonorInitRoute = Literal[
@@ -38,18 +39,7 @@ DonorInitRoute = Literal[
 
 ProbeBackend = Literal["cpu_deterministic", "deterministic_hash", "dinov2_torch"]
 
-COMMERCIAL_SAFE_SPDX: frozenset[str] = frozenset(
-    {
-        "CC0-1.0",
-        "Apache-2.0",
-        "MIT",
-        "BSD-2-Clause",
-        "BSD-3-Clause",
-        "ISC",
-        "DERVGEN-INTERNAL",
-        "Commercial-Licensed",
-    }
-)
+COMMERCIAL_SAFE_SPDX: frozenset[str] = COMMERCIAL_SPDX_ALLOWLIST | INTERNAL_COMMERCIAL_LICENSES
 
 DIRECT_ARAP_THRESHOLD: float = 0.85
 HYBRID_REFINE_THRESHOLD: float = 0.65

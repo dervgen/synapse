@@ -22,6 +22,7 @@ from pydantic import BaseModel, Field, field_validator
 
 from synapse.errors import AssetNotFoundError, ContractValidationError
 from synapse.metrics.recon_fidelity import ShadingMode, TopologyPolicyMode
+from synapse.models.spdx import COMMERCIAL_SPDX_ALLOWLIST
 from synapse.recon.preprocess import ReconStageContext
 
 AssetDomain = Literal[
@@ -52,17 +53,7 @@ DomainTopologyPolicy = Literal[
 
 TriageDecision = Literal["L0_PASS", "L1_REPAIRED_PASS", "L2_MANUAL_REFINE"]
 
-ALLOWED_COMMERCIAL_SPDX: frozenset[str] = frozenset(
-    {
-        "CC0-1.0",
-        "MIT",
-        "Apache-2.0",
-        "BSD-2-Clause",
-        "BSD-3-Clause",
-        "CC-BY-4.0",
-        "ODC-By-1.0",
-    }
-)
+ALLOWED_COMMERCIAL_SPDX: frozenset[str] = COMMERCIAL_SPDX_ALLOWLIST
 
 
 # ---------------------------------------------------------------------------

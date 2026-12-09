@@ -32,6 +32,12 @@ from typing import TYPE_CHECKING, Any, cast
 import numpy as np
 
 from synapse.errors import AssetNotFoundError
+from synapse.models.spdx import (
+    COMMERCIAL_SPDX_ALLOWLIST as _SSOT_COMMERCIAL_SPDX,
+)
+from synapse.models.spdx import (
+    is_commercial_spdx_license,
+)
 from synapse.recon.retargeting import RetargetProfileName
 from synapse.recon.types import CameraExtrinsics, CameraTrajectory, MocapKinematics
 
@@ -58,23 +64,13 @@ DEFAULT_EVAL_SUBSET_QUOTAS_V1: dict[str, int] = {
 
 
 COMMERCIAL_MOCAP_LICENSES: frozenset[str] = frozenset(
-    {
-        "cc-by-4.0",
-        "cc0-1.0",
-        "apache-2.0",
-        "mit",
-        "bsd-2-clause",
-        "bsd-3-clause",
-    }
+    item.lower() for item in _SSOT_COMMERCIAL_SPDX
 )
 
 
 def is_commercial_license(license_str: str) -> bool:
     """Return True strictly for permissive licenses without non-commercial / academic limits."""
-    low = license_str.strip().lower()
-    if not low or any(tok in low for tok in ("-nc", "academic", "research", "non-commercial")):
-        return False
-    return low in COMMERCIAL_MOCAP_LICENSES
+    return is_commercial_spdx_license(license_str)
 
 
 def mocap_source_family(source: str) -> str:

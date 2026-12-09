@@ -92,6 +92,7 @@ def _validate_adapter_commercial_policy(service_name: str, adapter: Any) -> None
             f"({type(adapter).__name__}) must declare 'commercial_allowed' as bool, "
             f"got {type(declared).__name__} ({declared!r})."
         )
+    effective_commercial = declared
     prof = getattr(adapter, "profile", None)
     if prof is not None:
         if not hasattr(prof, "commercial_allowed") or not isinstance(prof.commercial_allowed, bool):
@@ -102,6 +103,13 @@ def _validate_adapter_commercial_policy(service_name: str, adapter: Any) -> None
         effective_commercial = bool(declared and prof.commercial_allowed)
         if declared != effective_commercial:
             adapter.commercial_allowed = effective_commercial
+    if not effective_commercial and not bool(
+        getattr(adapter, "enforce_commercial_firewall", False)
+    ):
+        raise RuntimeError(
+            f"ERR_ADAPTER_COMMERCIAL_FIREWALL_DISABLED: non-commercial serving adapter "
+            f"'{service_name}' ({type(adapter).__name__}) MUST set enforce_commercial_firewall=True."
+        )
     policy_fn = getattr(adapter, "assert_commercial_policy", None)
     if not callable(policy_fn):
         raise RuntimeError(

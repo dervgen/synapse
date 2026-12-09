@@ -304,6 +304,7 @@ def _run_c_jev_track(args: argparse.Namespace) -> dict[str, Any]:
         license_spdx=config_dict.get("license_spdx"),
         source_model_id=config_dict.get("source_model_id"),
         commercial_only=commercial_only,
+        require_license_metadata=False,
         context="cli.lora.train(track=c_jev)",
     )
 
@@ -336,6 +337,7 @@ def _run_c_jev_track(args: argparse.Namespace) -> dict[str, Any]:
                 "features": [1.0, 0.8, 0.2, 0.9],
                 "target_severity": 1.0,
                 "anchor_ce_loss": 0.05,
+                "license_spdx": "Apache-2.0",
             },
             {
                 "sample_id": "jev_smoke_good_1",
@@ -343,6 +345,7 @@ def _run_c_jev_track(args: argparse.Namespace) -> dict[str, Any]:
                 "features": [-1.0, -0.7, -0.3, -0.8],
                 "target_severity": 0.0,
                 "anchor_ce_loss": 0.02,
+                "license_spdx": "Apache-2.0",
             },
             {
                 "sample_id": "jev_smoke_bad_2",
@@ -350,6 +353,7 @@ def _run_c_jev_track(args: argparse.Namespace) -> dict[str, Any]:
                 "features": [0.9, 0.6, 0.4, 0.7],
                 "target_severity": 1.0,
                 "anchor_ce_loss": 0.04,
+                "license_spdx": "Apache-2.0",
             },
             {
                 "sample_id": "jev_smoke_good_3",
@@ -357,6 +361,7 @@ def _run_c_jev_track(args: argparse.Namespace) -> dict[str, Any]:
                 "features": [-0.9, -0.6, -0.4, -0.7],
                 "target_severity": 0.0,
                 "anchor_ce_loss": 0.02,
+                "license_spdx": "Apache-2.0",
             },
         ]
         raw_pref_pairs = [
@@ -382,10 +387,21 @@ def _run_c_jev_track(args: argparse.Namespace) -> dict[str, Any]:
                 f"JEV train_items[{idx}] must be a dict.",
                 agent_fix_hint="Provide objects with sample_id, probe_id, features, target_severity.",
             )
+        item_spdx = (
+            raw_item.get("license_spdx")
+            or raw_item.get("license_id")
+            or config_dict.get("license_spdx")
+        )
+        item_src = (
+            raw_item.get("source_model_id")
+            or raw_item.get("provenance")
+            or config_dict.get("source_model_id")
+        )
         assert_commercial_training_license(
-            license_spdx=raw_item.get("license_spdx"),
-            source_model_id=raw_item.get("source_model_id"),
+            license_spdx=item_spdx,
+            source_model_id=item_src,
             commercial_only=commercial_only,
+            require_license_metadata=bool(config_dict.get("require_license_metadata", False)),
             context=f"cli.lora.train(track=c_jev, item={idx})",
         )
         train_items.append(
@@ -395,6 +411,8 @@ def _run_c_jev_track(args: argparse.Namespace) -> dict[str, Any]:
                 features=tuple(float(x) for x in raw_item.get("features", ())),
                 target_severity=float(raw_item.get("target_severity", 0.0)),
                 anchor_ce_loss=float(raw_item.get("anchor_ce_loss", 0.0)),
+                provenance=str(item_src) if item_src is not None else None,
+                license_id=str(item_spdx) if item_spdx is not None else None,
             )
         )
 
