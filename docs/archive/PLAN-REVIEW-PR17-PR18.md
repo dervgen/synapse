@@ -179,7 +179,7 @@ stale_after: 2027-11-19T00:00:00Z
 
 | ID | 级别 | 问题 | 建议 |
 | --- | --- | --- | --- |
-| D1 | P0 | **[BUILD.bazel](../../tools/data-inspector/native/BUILD.bazel) 无法构建**：`cc_binary` 没有 `hdrs` 属性；`MODULE.bazel` 没有声明 `rules_cc` / `platforms` 依赖，但用到了 `@rules_cc` 和 `@platforms`；`main.cc` 里的 `try/catch(...)` 和 `std::stoul` 与生态统一的 `-fno-exceptions` 冲突 | 头文件放进 `srcs`，或者拆出一个 `cc_library`；补上 `bazel_dep`；数字解析改用 `std::from_chars`。把 `bazel build` 加进 CI（ubuntu24）。 |
+| D1 | P0 | **`BUILD.bazel` (retired) 无法构建**：`cc_binary` 没有 `hdrs` 属性；`MODULE.bazel` 没有声明 `rules_cc` / `platforms` 依赖，但用到了 `@rules_cc` 和 `@platforms`；`main.cc` 里的 `try/catch(...)` 和 `std::stoul` 与生态统一的 `-fno-exceptions` 冲突 | 头文件放进 `srcs`，或者拆出一个 `cc_library`；补上 `bazel_dep`；数字解析改用 `std::from_chars`。把 `bazel build` 加进 CI（ubuntu24）。 |
 | D2 | P0 | **违反生态铁律 9**：`inspector_shm_server.cc` 和 `inspector_app.cc` 直接包含 `<windows.h>` / `<unistd.h>` / `<poll.h>`，自己又实现了一遍 SHM，而依赖里明明已经有 `@aether//pal`（自带 SharedMemory） | 改用 `aether::pal::SharedMemory`，以及 aether 已有的 stdin/IPC 抽象。 |
 | D3 | P1 | SHM 协议：`reinterpret_cast` 成 `std::atomic` 属于 UB 边缘用法；只有两块缓冲，读端可能读到撕裂帧；SHM 名字固定为 `/inspector-frame`，多开实例会冲突 | 头部直接声明成 `std::atomic` 字段（加 `static_assert(is_always_lock_free)`）；改三缓冲或 seqlock；名字带上 PID 或会话 ID。最好**直接复用 fulgur explorer 和 anima-studio 已有的 SHM 协议实现**，不要再造一个 `INSP` 魔数的变体。 |
 | D4 | P0 | **整条帧链路是空的**：`main.js:124` 监听 `nativeProc.on('frame')`，但 `native-process.js` 从来不 emit `'frame'`；`shm-reader.js` 的 `open()` 恒返回 false；native 端的 RHI 初始化、模型加载、截图全是 `TODO(PR-27)`；`config.headless = … \|\| true` 恒为真 | 在 README 和 UI 上明确标注「脚手架，没有渲染」；BUILD 里先不要依赖 `@fulgur//engine/renderer` 等重量级目标（现在是白拖一整套编译依赖）。 |

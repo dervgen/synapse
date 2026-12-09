@@ -142,7 +142,7 @@ t_{\text{knee}} + u + a u^2, & u = x - t_{\text{knee}} > 0
 
 ## 4. 共享内存（SHM）与 Seqlock 无锁协议
 
-桌面端检查器（`Data Inspector` Electron 前端）与 C++20 本地引擎（`InspectorApp`）通过共享内存（`@aether//pal:shm`）实现 60 FPS 三缓冲零拷贝预览，头文件权威定义见 `tools/data-inspector/native/inspector_shm_server.h`。
+> **归档说明 (`PR-M96-01`)**：独立桌面端检查器 `tools/data-inspector/` 已正式退役归档（详见 [RETIREMENT-DATA-INSPECTOR.md](archive/RETIREMENT-DATA-INSPECTOR.md)），本节仅作为历史 SHM 三缓冲 Seqlock 协议参考保留；现行交互式 3D 视口由 `asset-forge`/`grand-studio` 承载，离线检查由零 CDN 自包含 HTML 仪表盘（`synapse view`）承载。
 
 ### 4.1 SHM 结构体对齐（64 字节三缓冲头 `InspectorShmHeader`）
 

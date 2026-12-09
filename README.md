@@ -79,7 +79,7 @@ flowchart LR
 | `python/synapse/inspect/` | Tier 0 几何硬门禁、配准、微距反投、Visual Jev (含 Hi3DEval Ensemble) 与 3D 模型评估报告 | ✅ 全面就绪 | `PR-20..124`, `PR-145`, `PR-150`, `M66` |
 | `python/synapse/rsi/` | 课程域随机化、物理+PRM 双重验算、20% L0 锚点回放与单调递增晋级门禁 | ✅ 全面就绪 | `PR-24..124`, `PR-135`, `PR-145`, `M68..69` |
 | `python/synapse/viewer/` | 静态 HTML 比较报告导出器（移除常驻 Daemon 遵守 Zero-Python 红线 #1） | ✅ 全面就绪 | `PR-01..97`, `PR-137` |
-| `tools/data-inspector/` | Electron 33 + `@aether//pal:shm` Native C++ 检查器 | ✅ 全面就绪 | `PR-27..123`, `PR-136`, `PR-146`, `PR-149` |
+| `tools/data-inspector/` | Electron 33 + `@aether//pal:shm` Native C++ 检查器（已由 `asset-forge`/`grand-studio` 与零 CDN HTML 仪表盘替代） | 🗄️ 已退役归档 ([说明](docs/archive/RETIREMENT-DATA-INSPECTOR.md)) | `PR-M96-01` |
 
 ---
 

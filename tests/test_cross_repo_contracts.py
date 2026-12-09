@@ -947,14 +947,10 @@ class TestDataInspectorShmContract:
 
     @pytest.mark.external_data
     def test_native_data_inspector_headless_shm_execution(self) -> None:
-        """Execute built data-inspector-native binary with --headless --keep-shm --shm-file."""
+        """Historical data-inspector-native SHM test (retired in PR-M96-01 Option A)."""
         native_bin = _resolve_inspector_native_binary()
         if native_bin is None:
-            if _require_siblings():
-                pytest.fail(
-                    "SYNAPSE_CI_REQUIRE_SIBLINGS=1: data-inspector-native binary not found."
-                )
-            pytest.skip("data-inspector-native binary not built; skipping live binary test.")
+            pytest.skip("tools/data-inspector retired in PR-M96-01 Option A; binary absent.")
 
         with tempfile.TemporaryDirectory() as tmp_dir:
             tmp_path = Path(tmp_dir)
