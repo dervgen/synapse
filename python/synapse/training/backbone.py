@@ -402,30 +402,131 @@ def prepare_lora_training_batch(sample: dict[str, Any], torch_mod: Any) -> dict[
     return batch
 
 
+def _sample_spatial_temporal_shape(sample: dict[str, Any]) -> tuple[int, int, int]:
+    """Infer ``(height, width, num_frames)`` bucket dimensions for a shard sample."""
+    meta = sample.get("meta")
+    if isinstance(meta, dict):
+        h = meta.get("height")
+        w = meta.get("width")
+        t = meta.get("num_frames", meta.get("frames"))
+        if h is not None and w is not None:
+            return max(8, int(h)), max(8, int(w)), max(1, int(t or 1))
+    latent = sample.get("latent", sample.get("chosen"))
+    if latent is not None and hasattr(latent, "shape"):
+        shape = tuple(int(s) for s in latent.shape)
+        if len(shape) == 4:  # [C, T, H, W]
+            return max(8, shape[2] * 8), max(8, shape[3] * 8), max(1, (shape[1] - 1) * 4 + 1)
+        if len(shape) == 5:  # [B, C, T, H, W]
+            return max(8, shape[3] * 8), max(8, shape[4] * 8), max(1, (shape[2] - 1) * 4 + 1)
+    return 8, 8, 1
+
+
+def _collate_training_batches(batches: list[dict[str, Any]], torch_mod: Any) -> dict[str, Any]:
+    """Collate 1..B homogeneous prepared training batches along batch dim 0."""
+    if len(batches) == 1:
+        return batches[0]
+
+    collated: dict[str, Any] = {}
+    all_keys: set[str] = set()
+    for b in batches:
+        all_keys.update(b.keys())
+
+    for key in all_keys:
+        vals = [b[key] for b in batches if key in b]
+        if len(vals) != len(batches):
+            continue
+        first = vals[0]
+        if isinstance(first, torch_mod.Tensor):
+            shapes = {tuple(v.shape[1:]) for v in vals if isinstance(v, torch_mod.Tensor)}
+            if len(shapes) == 1:
+                collated[key] = torch_mod.cat(vals, dim=0)
+            else:
+                collated[key] = first
+        elif key == "region_masks" and isinstance(first, list):
+            if all(isinstance(v, list) and len(v) == len(first) for v in vals):
+                collated[key] = [
+                    torch_mod.cat([v[i] for v in vals], dim=0) for i in range(len(first))
+                ]
+            else:
+                collated[key] = first
+        else:
+            collated[key] = first
+    return collated
+
+
 def run_lora_shard_training(
     trainer: Any,
     model: Any,
     shard_paths: list[Path],
     max_steps: int,
+    *,
+    batch_size: int = 1,
+    bucket_window_size: int = 64,
+    max_frames: int = 97,
+    seed: int = 42,
 ) -> tuple[int, float]:
-    """Cycle WebDataset feature shards for *max_steps* and return ``(steps, final_loss)``."""
+    """Stream WebDataset feature shards via ``FrameBucketSampler`` without full-RAM preloading."""
     import torch
 
+    from synapse.training.bucketing import FrameBucketSample, FrameBucketSampler
     from synapse.training.feature_store import iter_feature_shards
 
-    cached_samples = list(iter_feature_shards(shard_paths))
-    if not cached_samples:
-        raise AssetNotFoundError(
-            "No valid samples found in feature shards.",
-            agent_fix_hint="Run 'synapse lora prepare-data' first to populate valid .tar shards.",
-        )
-
+    eff_bs = max(1, int(batch_size))
+    win_cap = max(eff_bs, int(bucket_window_size))
     steps = 0
     final_loss = 0.0
+    epoch = 0
+
+    def _run_window(window_samples: list[dict[str, Any]]) -> None:
+        nonlocal steps, final_loss
+        descriptors = [
+            FrameBucketSample(
+                sample_id=str(s.get("sample_id", f"ep{epoch}_s{idx}")),
+                height=h,
+                width=w,
+                num_frames=t,
+                payload=s,
+            )
+            for idx, s in enumerate(window_samples)
+            for (h, w, t) in [_sample_spatial_temporal_shape(s)]
+        ]
+        sampler = FrameBucketSampler(
+            descriptors,
+            batch_size=eff_bs,
+            max_frames=max_frames,
+            seed=seed + epoch,
+            shuffle=True,
+            drop_last=False,
+        )
+        for bucket_batch in sampler:
+            if steps >= max_steps:
+                break
+            prepared = [
+                prepare_lora_training_batch(window_samples[i], torch) for i in bucket_batch.indices
+            ]
+            batch = _collate_training_batches(prepared, torch)
+            result = trainer.train_step(model, batch, steps)
+            final_loss = float(result["loss"])
+            steps += 1
+
     while steps < max_steps:
-        sample = cached_samples[steps % len(cached_samples)]
-        batch = prepare_lora_training_batch(sample, torch)
-        result = trainer.train_step(model, batch, steps)
-        final_loss = float(result["loss"])
-        steps += 1
+        epoch_saw_sample = False
+        window: list[dict[str, Any]] = []
+        for sample in iter_feature_shards(shard_paths):
+            epoch_saw_sample = True
+            window.append(sample)
+            if len(window) >= win_cap:
+                _run_window(window)
+                window = []
+                if steps >= max_steps:
+                    break
+        if window and steps < max_steps:
+            _run_window(window)
+        if not epoch_saw_sample:
+            raise AssetNotFoundError(
+                "No valid samples found in feature shards.",
+                agent_fix_hint="Run 'synapse lora prepare-data' first to populate valid .tar shards.",
+            )
+        epoch += 1
+
     return steps, final_loss

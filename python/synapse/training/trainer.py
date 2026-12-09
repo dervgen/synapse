@@ -159,7 +159,7 @@ class StatelessLoRATrainer:
             raise TypeError("module must be a torch.nn.Module")
 
         for name, param in module.named_parameters():
-            if "lora_A" in name or "lora_B" in name:
+            if "lora_A" in name or "lora_B" in name or "_synapse_controlnext_stem" in name:
                 param.requires_grad = True
             else:
                 param.requires_grad = False
@@ -582,6 +582,29 @@ class StatelessLoRATrainer:
                     }
                 )
 
+        # Pre-attach ControlNeXt stem before optimizer build when fgpp_cond is
+        # supplied for a Diffusers backbone without a native fgpp_cond argument.
+        if (
+            work_batch.get("fgpp_cond") is not None
+            and getattr(module, "_synapse_controlnext_stem", None) is None
+        ):
+            import inspect as _inspect
+
+            from synapse.training._lora_losses import (
+                _resolve_patch_embed_for_training,
+                attach_controlnext_stem,
+            )
+
+            sig = _inspect.signature(getattr(module, "forward", module))
+            if (
+                not any(k in sig.parameters for k in ("fgpp_cond", "cond", "conditions"))
+                and _resolve_patch_embed_for_training(module) is not None
+            ):
+                fgpp_val = work_batch["fgpp_cond"]
+                fgpp_t = torch.as_tensor(fgpp_val)
+                in_ch = int(fgpp_t.shape[1]) if fgpp_t.ndim == 5 else int(fgpp_t.shape[0])
+                attach_controlnext_stem(module, in_channels=in_ch)
+
         if self._optimizer is None:
             self._optimizer = self._build_optimizer(module)
 
@@ -605,13 +628,43 @@ class StatelessLoRATrainer:
         # GradScaler for fp16 to prevent gradient underflow (device-aware)
         use_scaler = autocast_enabled and self._config.mixed_precision == "fp16"
         if use_scaler and not hasattr(self, "_grad_scaler"):
-            grad_scaler_cls = torch.amp.GradScaler
-            self._grad_scaler = grad_scaler_cls(device=device_type)
+            amp_mod: Any = torch.amp
+            self._grad_scaler = amp_mod.GradScaler(device=device_type)
 
-        # Move batch tensors to same device as module
+        # Detect base backbone dtype (excluding float32 LoRA/stem params) so
+        # fp16/bf16 backbones work cleanly on both CUDA and CPU fp16 simulations.
+        base_dtype = torch.float32
+        for pname, p in module.named_parameters():
+            if (
+                p.is_floating_point()
+                and "lora_A" not in pname
+                and "lora_B" not in pname
+                and "_synapse_controlnext_stem" not in pname
+            ):
+                base_dtype = p.dtype
+                break
+
+        # Move batch tensors to same device (and base_dtype for model inputs when not autocasting)
+        _model_input_keys = {
+            "latent",
+            "noise",
+            "chosen",
+            "rejected",
+            "encoder_hidden_states",
+            "prompt",
+            "t",
+        }
         for k, v in work_batch.items():
             if hasattr(v, "to") and hasattr(v, "device"):
-                work_batch[k] = v.to(device=model_device)
+                if (
+                    not autocast_enabled
+                    and k in _model_input_keys
+                    and base_dtype in (torch.float16, torch.bfloat16)
+                    and getattr(v, "is_floating_point", lambda: False)()
+                ):
+                    work_batch[k] = v.to(device=model_device, dtype=base_dtype)
+                else:
+                    work_batch[k] = v.to(device=model_device)
 
         with torch.autocast(device_type=device_type, dtype=amp_dtype, enabled=autocast_enabled):
             if self._config.loss_mode == "sft":

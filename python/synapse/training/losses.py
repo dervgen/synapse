@@ -99,6 +99,7 @@ class FlowMatchingLoss:
         x_0: Any,
         mask: Any | None = None,
         background_weight: float = 0.0,
+        velocity_convention: str = "legacy_rectified",
     ) -> Any:
         """Compute flow-matching MSE loss with optional spatial mask weighting.
 
@@ -109,6 +110,9 @@ class FlowMatchingLoss:
             mask: Optional foreground spatial/spatiotemporal mask in ``[0, 1]``.
             background_weight: Weight multiplier assigned to background
                 regions where ``mask == 0`` (default ``0.0``).
+            velocity_convention: ``"wan_diffusers"`` uses Diffusers Wan
+                ``FlowMatchEulerDiscreteScheduler`` target ``v = x_0 - x_1``
+                (``eps - x_data``); ``"legacy_rectified"`` uses ``x_1 - x_0``.
 
         Returns:
             Scalar torch.Tensor loss (retains grad).
@@ -118,7 +122,7 @@ class FlowMatchingLoss:
         v_pred = torch.as_tensor(v_pred).float()
         x_1 = torch.as_tensor(x_1).float()
         x_0 = torch.as_tensor(x_0).float()
-        target = x_1 - x_0
+        target = x_0 - x_1 if velocity_convention == "wan_diffusers" else x_1 - x_0
         diff_sq = (v_pred - target) ** 2
         if mask is None:
             return torch.mean(diff_sq)
@@ -546,10 +550,11 @@ class DiffusionDPOLoss:
             base_mask = _align_mask_for_loss(mask, v_tw, torch)
 
         if region_masks:
-            # PR-FIX-01: Compute weighted-average delta across regions FIRST,
-            # then apply single outer DPO loss.  This yields -log σ(-β · mean(Δ_r))
-            # consistent with DESIGN spec (avoids Jensen gap from mean(-log σ(·))).
-            dims = tuple(range(2, v_tw.ndim))
+            # PR-FIX-01 + PR-M94-02: Compute per-sample weighted-average delta across
+            # regions FIRST (dim=0 over regions, preserving batch axis B), apply
+            # per-sample softplus(-logit_b), then average over the batch so B > 1
+            # never collapses batch items together before the nonlinear DPO loss.
+            dims = tuple(range(1, v_tw.ndim)) if v_tw.ndim > 1 else (0,)
             region_diffs_w = []
             region_diffs_l = []
             region_pref_errs = []
@@ -567,12 +572,12 @@ class DiffusionDPOLoss:
                 region_diffs_l.append(e_tl - e_rl)
                 region_pref_errs.append(e_tw)
                 region_rej_errs.append(e_tl)
-            mean_diff_w = torch.mean(torch.stack(region_diffs_w))
-            mean_diff_l = torch.mean(torch.stack(region_diffs_l))
+            mean_diff_w = torch.stack(region_diffs_w, dim=0).mean(dim=0)
+            mean_diff_l = torch.stack(region_diffs_l, dim=0).mean(dim=0)
             logit = -self.beta * (mean_diff_w - mean_diff_l)
-            result = torch.nn.functional.softplus(-logit)
-            mean_pref = torch.mean(torch.stack(region_pref_errs))
-            mean_rej = torch.mean(torch.stack(region_rej_errs))
+            result = torch.mean(torch.nn.functional.softplus(-logit))
+            mean_pref = torch.mean(torch.stack(region_pref_errs, dim=0))
+            mean_rej = torch.mean(torch.stack(region_rej_errs, dim=0))
         else:
             w_map: Any | None = (
                 (base_mask + (1.0 - base_mask) * eff_bg) if base_mask is not None else None

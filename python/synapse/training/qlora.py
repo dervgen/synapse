@@ -129,6 +129,80 @@ def quantize_nf4_blockwise(
     )
 
 
+_NF4_CODEBOOK_CACHE: dict[str, Any] = {}
+
+
+def _get_nf4_codebook(device: Any) -> Any:
+    """Return a device-cached float32 NF4 codebook tensor."""
+    import torch
+
+    key = str(device)
+    cached = _NF4_CODEBOOK_CACHE.get(key)
+    if cached is not None and cached.device == torch.device(device):
+        return cached
+    cb = torch.tensor(NF4_CODEBOOK, dtype=torch.float32, device=device)
+    _NF4_CODEBOOK_CACHE[key] = cb
+    return cb
+
+
+@dataclass
+class Int8QuantizedTensor:
+    """Blockwise symmetric 8-bit integer quantized tensor container."""
+
+    qweight_int8: Any  # torch.Tensor(int8), shape [padded_numel]
+    absmax: Any  # torch.Tensor(float32), shape [num_blocks, 1]
+    numel: int
+    orig_shape: tuple[int, ...]
+    block_size: int = 64
+
+
+def quantize_int8_blockwise(
+    tensor: Any,
+    *,
+    block_size: int = 64,
+) -> Int8QuantizedTensor:
+    """Quantize a floating-point tensor into blockwise symmetric int8."""
+    import torch
+
+    bs = _validate_block_size(block_size)
+    t = tensor.detach().to(dtype=torch.float32)
+    orig_shape = tuple(int(s) for s in t.shape)
+    flat = t.reshape(-1)
+    numel = int(flat.numel())
+    rem = numel % bs
+    if rem != 0:
+        flat = torch.nn.functional.pad(flat, (0, bs - rem), value=0.0)
+    blocks = flat.reshape(-1, bs)
+    absmax = blocks.abs().amax(dim=-1, keepdim=True).clamp(min=1e-8)
+    q = torch.round((blocks / absmax) * 127.0).clamp(-127.0, 127.0).to(dtype=torch.int8)
+    return Int8QuantizedTensor(
+        qweight_int8=q.reshape(-1).contiguous(),
+        absmax=absmax.contiguous(),
+        numel=numel,
+        orig_shape=orig_shape,
+        block_size=bs,
+    )
+
+
+def dequantize_int8_blockwise(
+    qtensor: Int8QuantizedTensor,
+    *,
+    dtype: Any | None = None,
+    device: Any | None = None,
+) -> Any:
+    """Dequantize an :class:`Int8QuantizedTensor` back to dense floating-point."""
+    import torch
+
+    target_dev = device if device is not None else qtensor.qweight_int8.device
+    q = qtensor.qweight_int8.to(device=target_dev, dtype=torch.float32)
+    absmax = qtensor.absmax.to(device=target_dev, dtype=torch.float32)
+    vals = (q.reshape(-1, qtensor.block_size) / 127.0) * absmax
+    dense = vals.reshape(-1)[: qtensor.numel].reshape(qtensor.orig_shape)
+    if dtype is not None:
+        dense = dense.to(dtype=dtype)
+    return dense
+
+
 def dequantize_nf4_blockwise(
     qtensor: NF4QuantizedTensor,
     *,
@@ -146,7 +220,7 @@ def dequantize_nf4_blockwise(
     lo = packed & 0x0F
     indices = torch.stack((hi, lo), dim=-1).reshape(-1).to(dtype=torch.long)
 
-    codebook = torch.tensor(NF4_CODEBOOK, dtype=torch.float32, device=target_dev)
+    codebook = _get_nf4_codebook(target_dev)
     vals = codebook[indices].reshape(-1, qtensor.block_size)
     dense = (vals * absmax).reshape(-1)[: qtensor.numel].reshape(qtensor.orig_shape)
 
@@ -203,9 +277,14 @@ def _get_qlora_linear_class() -> type:
             )
             self.weight_numel: int = int(orig.weight.numel())
 
-            qtensor = quantize_nf4_blockwise(orig.weight.data, block_size=self.block_size)
-            self.register_buffer("qweight", qtensor.packed_uint8.to(device=dev))
-            self.register_buffer("weight_absmax", qtensor.absmax.to(device=dev))
+            if self.quantization_bits == 8:
+                q8 = quantize_int8_blockwise(orig.weight.data, block_size=self.block_size)
+                self.register_buffer("qweight", q8.qweight_int8.to(device=dev))
+                self.register_buffer("weight_absmax", q8.absmax.to(device=dev))
+            else:
+                qtensor = quantize_nf4_blockwise(orig.weight.data, block_size=self.block_size)
+                self.register_buffer("qweight", qtensor.packed_uint8.to(device=dev))
+                self.register_buffer("weight_absmax", qtensor.absmax.to(device=dev))
 
             if orig.bias is not None:
                 self.register_buffer("bias", orig.bias.data.detach().clone().to(device=dev))
@@ -221,9 +300,18 @@ def _get_qlora_linear_class() -> type:
             )
 
         def dequantize_base_weight(self) -> Any:
-            """Reconstruct float32 base weight tensor from packed NF4 buffers."""
+            """Reconstruct float32 base weight tensor from packed NF4 or Int8 buffers."""
             qw: Any = self.qweight
             am: Any = self.weight_absmax
+            if self.quantization_bits == 8:
+                q8 = Int8QuantizedTensor(
+                    qweight_int8=qw,
+                    absmax=am,
+                    numel=self.weight_numel,
+                    orig_shape=self.orig_weight_shape,
+                    block_size=self.block_size,
+                )
+                return dequantize_int8_blockwise(q8)
             qtensor = NF4QuantizedTensor(
                 packed_uint8=qw,
                 absmax=am,
@@ -279,7 +367,7 @@ def _try_create_bnb_qlora_linear(
         import torch
 
         bnb_nn = importlib.import_module("bitsandbytes.nn")
-        linear4bit_cls = getattr(bnb_nn, "Linear4bit", None)
+        linear4bit_cls: Any = getattr(bnb_nn, "Linear4bit", None)
         if linear4bit_cls is None:
             return None
 
@@ -290,6 +378,8 @@ def _try_create_bnb_qlora_linear(
                 super().__init__()
                 self.in_features = int(orig.in_features)
                 self.out_features = int(orig.out_features)
+                self.orig_weight_shape: tuple[int, int] = (self.out_features, self.in_features)
+                self.weight_numel: int = int(orig.weight.numel())
                 self.rank = int(rank)
                 self.alpha = float(alpha)
                 self.quantization_bits = 4

@@ -277,12 +277,33 @@ def detect_cuda_vram_gb(default_gb: float | None = None) -> float:
     return fallback_gb
 
 
+def select_training_mixed_precision(
+    compute_capability: tuple[int, int] | None = None,
+) -> Literal["fp16", "bf16"]:
+    """Select ``fp16`` on Turing/pre-Ampere GPUs (SM < 8.0, e.g. T4 SM7.5) and ``bf16`` on Ampere+."""
+    cap = compute_capability
+    if cap is None:
+        try:
+            import torch
+
+            if torch.cuda.is_available():
+                raw_cap = torch.cuda.get_device_capability(0)
+                if isinstance(raw_cap, tuple) and len(raw_cap) >= 2:
+                    cap = (int(raw_cap[0]), int(raw_cap[1]))
+        except Exception:
+            cap = None
+    if cap is not None and cap[0] < 8:
+        return "fp16"
+    return "bf16"
+
+
 def auto_tune_lora_config(
     category: LoRACategory,
     *,
     vram_gb: float | None = None,
     dataset_size: int = 100,
     target_steps: int | None = None,
+    compute_capability: tuple[int, int] | None = None,
 ) -> AutoTuneRecommendation:
     """Recommend rank 32-64, warmup+cosine LR, QLoRA, and bucket limits from VRAM & data."""
     vram = float(vram_gb) if vram_gb is not None else detect_cuda_vram_gb()
@@ -335,6 +356,8 @@ def auto_tune_lora_config(
     )
     warmup_steps = max(1, min(max_steps - 1, round(0.05 * max_steps)))
 
+    selected_mp = select_training_mixed_precision(compute_capability)
+
     return AutoTuneRecommendation(
         category=category,
         vram_gb=vram,
@@ -349,7 +372,7 @@ def auto_tune_lora_config(
         use_qlora=use_qlora,
         quantization_bits=q_bits,
         gradient_checkpointing=grad_ckpt,
-        mixed_precision="bf16",
+        mixed_precision=selected_mp,
         max_frames_bucket=max_frames_bucket,
         reason=tier_desc,
     )
