@@ -60,7 +60,7 @@ def test_project_points_with_jacobian_matches_finite_difference() -> None:
 
 def test_static_uv_raster_cache_parity_and_speed() -> None:
     tpl = build_canonical_head_template("dervgen_head_v1", lat_steps=28, lon_steps=40)
-    res = 128
+    res = 256
     cache = build_static_uv_raster_cache(tpl.faces, tpl.uvs, res)
 
     deformed = tpl.deform(id_coeffs=np.array([0.6, -0.4, 0.3], dtype=np.float32))
@@ -73,7 +73,7 @@ def test_static_uv_raster_cache_parity_and_speed() -> None:
     assert float(np.max(np.abs(pos_ref - pos_fast))) < 1e-5
     assert float(np.max(np.abs(nrm_ref - nrm_fast))) < 1e-5
 
-    # Timing check: sampling 6 frames via cache should be much faster than re-rasterizing 6 times
+    # Timing check: sampling 6 frames via cache should be faster than re-rasterizing 6 times
     t0 = time.monotonic()
     for _ in range(6):
         rasterize_uv_geometry(deformed, tpl.normals, tpl.faces, tpl.uvs, res)
