@@ -418,7 +418,7 @@ def test_neg196_08_dinov2_torch_with_torch_module_missing_weights_vs_vit_forward
 
         @property
         def shape(self) -> tuple[int, ...]:
-            return self._arr.shape
+            return tuple(int(d) for d in self._arr.shape)
 
         @property
         def ndim(self) -> int:
@@ -518,7 +518,7 @@ def test_dinov2_torch_loads_real_vitb14_checkpoint_and_rejects_deleted_or_corrup
     tmp_path: Path,
 ) -> None:
     """When valid ViT-B/14 weights exist, dinov2_torch executes real ViT; deleting weights raises 30."""
-    import torch
+    torch = importlib.import_module("torch")
 
     torch.manual_seed(196)
     vit = _build_dinov2_vitb14_backbone(torch, depth=1)
@@ -554,12 +554,24 @@ def test_dinov2_torch_loads_real_vitb14_checkpoint_and_rejects_deleted_or_corrup
 
 def test_video_to_asset_live_http_stage1_to_stage4_handshake(
     tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    """Live CLI runs Stage 1->4 HTTP handshakes across foundary/asset-vault/forgekit/render-farm."""
+    """Live CLI runs Stage 1->4 HTTP handshakes across cloud_http/foundary/asset-vault/forgekit/render-farm."""
     video_file = tmp_path / "hero_clip.mp4"
     video_file.write_bytes(b"real-video-bytes-plan0196")
     out_dir = tmp_path / "artifacts"
+
+    def _cloud_handler(method: str, path: str, body: Any) -> tuple[int, dict[str, Any]]:
+        if method == "POST":
+            assert body["model"] == "gemini-4-hydrogen"
+            return 200, {
+                "status": "ok",
+                "model": body["model"],
+                "refined_prompt": "cinema bust turnaround studio light",
+                "commercial_allowed": True,
+            }
+        return 404, {"error": path}
 
     def _foundary_handler(method: str, path: str, body: Any) -> tuple[int, dict[str, Any]]:
         if method == "GET" and path == "/healthz":
@@ -624,11 +636,13 @@ def test_video_to_asset_live_http_stage1_to_stage4_handshake(
         return 404, {"error": path}
 
     with (
+        _RecordingHTTPServer(_cloud_handler) as cloud_srv,
         _RecordingHTTPServer(_foundary_handler) as foundary_srv,
         _RecordingHTTPServer(_vault_handler) as vault_srv,
         _RecordingHTTPServer(_gateway_handler) as gw_srv,
         _RecordingHTTPServer(_farm_handler) as farm_srv,
     ):
+        monkeypatch.setenv("DERVGEN_GEMINI_ENDPOINT", f"{cloud_srv.url}/v1/gemini")
         rc = main_synapse(
             [
                 "video-to-asset",
@@ -665,8 +679,11 @@ def test_video_to_asset_live_http_stage1_to_stage4_handshake(
         assert payload["stages"]["stage2"]["session_id"] == "sess-plan0196-01"
         assert payload["stages"]["stage3"]["status"] == "completed"
         assert payload["stages"]["stage4"]["job_id"] == "proj-v2a-196"
+        assert len(payload["stages"]["stage1"]["cloud_receipts"]) == 1
+        assert payload["stages"]["stage1"]["cloud_receipts"][0]["model_id"] == "gemini-4-hydrogen"
 
-        # Verify all 4 services were actually invoked over HTTP
+        # Verify all 5 services (including cloud_http) were actually invoked over HTTP
+        assert [r["path"] for r in cloud_srv.requests] == ["/v1/gemini"]
         assert [r["path"] for r in foundary_srv.requests] == [
             "/healthz",
             "/v1/wan4_open",
@@ -711,6 +728,8 @@ def test_video_to_asset_live_fail_closed_unreachable_and_stage2_timeout(
             "run",
             "--input",
             str(video_file),
+            "--models",
+            "wan4_open",
             "--require-live-gpu",
             "--foundary-url",
             f"http://127.0.0.1:{closed_port}",
@@ -772,9 +791,12 @@ def test_video_to_asset_live_fail_closed_unreachable_and_stage2_timeout(
                 "run",
                 "--input",
                 str(video_file),
+                "--models",
+                "wan4_open",
                 "--asset-vault-url",
                 nc_vault.url,
                 "--commercial-only",
+                "--allow-partial-skip",
                 "--json",
             ]
         )
@@ -800,12 +822,15 @@ def test_video_to_asset_live_fail_closed_unreachable_and_stage2_timeout(
                 "run",
                 "--input",
                 str(video_file),
+                "--models",
+                "wan4_open",
                 "--forgekit-gateway-url",
                 slow_gw.url,
                 "--stage2-timeout-s",
                 "0.15",
                 "--output-dir",
                 str(timeout_dir),
+                "--allow-partial-skip",
                 "--json",
             ]
         )
