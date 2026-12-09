@@ -33,20 +33,26 @@ if str(REPO_ROOT / "python") not in sys.path:
     sys.path.insert(0, str(REPO_ROOT / "python"))
 
 from synapse.adapters.mock import DefectInjectionConfig, MockVideoAdapter
+from synapse.bench._four_track_probes import (
+    MONOCULAR_PHOTOMETRIC_PROBE_MODE,
+    SYNTHETIC_SELF_PROBE_MODE,
+    evaluate_synthetic_kinematics_and_volume_probe,
+    evaluate_track1_geometry_probe,
+    evaluate_video_albedo_probe,
+    evaluate_video_depth_probe,
+)
 from synapse.bench.compare import aggregate_four_track_scores, compare_runs
-from synapse.bench.model_loader import load_model
 from synapse.bench.report import render_comparison_html
 from synapse.errors import (
     BackendUnavailableError,
     ContractValidationError,
     ExitCode,
+    QualityGateError,
     SynapseError,
 )
-from synapse.metrics.roundtrip import chamfer_mm, f_score_1mm, sample_mesh_surface
 from synapse.pipeline.bench_runner import BenchPipelineRunner
-from synapse.recon.geometry import check_watertight
 
-SYNTHETIC_GEOMETRY_PROBE_MODE = "synthetic_self_probe"
+SYNTHETIC_GEOMETRY_PROBE_MODE = SYNTHETIC_SELF_PROBE_MODE
 DEFAULT_ADAPTERS: tuple[str, ...] = ("mock_clean", "mock_perturbed")
 
 
@@ -114,43 +120,120 @@ def _validate_4k_plus_1_frames(num_frames: int) -> None:
 def _evaluate_track1_geometry(perturbation_m: float, seed: int) -> dict[str, Any]:
     """Synthetic self-comparison Track-1 geometric probe on built-in primitive meshes.
 
-    Tagged with ``geometry_probe_mode="synthetic_self_probe"`` so it can never be
-    mistaken for real generative 3D reconstruction metrics.
+    Delegates to :func:`synapse.bench._four_track_probes.evaluate_track1_geometry_probe`
+    so ``uv_stretch`` is always evaluated alongside ``chamfer_mm``, ``f_score_1mm``,
+    and ``is_watertight``.
     """
-    rng = np.random.default_rng(seed)
-    chamfer_vals: list[float] = []
-    fscore_vals: list[float] = []
-    watertight_vals: list[float] = []
+    return evaluate_track1_geometry_probe(perturbation_m=perturbation_m, seed=seed)
 
-    for model_name in ("cube", "sphere", "torus"):
-        model = load_model(model_name, normalize=True)
-        topo_v, topo_f = model.get_topology_mesh()
-        verts = np.asarray(topo_v, dtype=np.float64)
-        faces = np.asarray(topo_f, dtype=np.int64)
-        gt_pts = sample_mesh_surface(verts, faces, num_samples=1024, seed=seed)
 
-        if perturbation_m > 0.0:
-            offset = rng.normal(0.0, perturbation_m, size=verts.shape)
-            pred_verts = verts + offset
-            # Drop one face on large perturbation to exercise non-watertight penalty
-            pred_faces = faces[:-1] if perturbation_m >= 0.01 else faces
-            pred_seed = seed + 1
-        else:
-            pred_verts = verts
-            pred_faces = faces
-            pred_seed = seed
+class _DepthCapturingAdapter:
+    """Transparent adapter observer capturing (fgpp_sequence, video_result) for Track-4 depth probe."""
 
-        pred_pts = sample_mesh_surface(pred_verts, pred_faces, num_samples=1024, seed=pred_seed)
-        chamfer_vals.append(float(chamfer_mm(gt_pts, pred_pts)))
-        fscore_vals.append(float(f_score_1mm(gt_pts, pred_pts)))
-        wt = check_watertight(pred_verts, pred_faces)
-        watertight_vals.append(1.0 if wt else 0.0)
+    def __init__(self, inner: Any) -> None:
+        self._inner = inner
+        self._last_fgpp: Any = None
+        self.captured_pairs: list[tuple[Any, Any]] = []
 
+    @property
+    def adapter_id(self) -> str:
+        return str(getattr(self._inner, "adapter_id", "unknown"))
+
+    def prepare_conditions(self, fgpp_sequence: Any, config: Any) -> Any:
+        self._last_fgpp = fgpp_sequence
+        return self._inner.prepare_conditions(fgpp_sequence, config)
+
+    def generate(self, payload: Any, config: Any) -> Any:
+        result = self._inner.generate(payload, config)
+        if self._last_fgpp is not None:
+            self.captured_pairs.append((self._last_fgpp, result))
+        return result
+
+    def __getattr__(self, name: str) -> Any:
+        return getattr(self._inner, name)
+
+
+def _compute_depth_probe_from_captures(
+    captured_pairs: Sequence[tuple[Any, Any]],
+) -> dict[str, Any] | None:
+    """Evaluate Track-4 monocular photometric depth RMSE across captured scenario pairs."""
+    rmse_vals: list[float] = []
+    for fgpp_seq, video_res in captured_pairs:
+        frames = getattr(video_res, "frames_srgb_u8", None)
+        fgpp_frames = getattr(fgpp_seq, "frames", None)
+        if frames is None or not fgpp_frames:
+            continue
+        gt_depths: list[np.ndarray] = []
+        valid_masks: list[np.ndarray] = []
+        for frame in fgpp_frames:
+            d = getattr(frame, "depth", None)
+            if d is None:
+                continue
+            d_arr = np.asarray(d, dtype=np.float64)
+            gt_depths.append(d_arr)
+            cm = getattr(frame, "cryptomatte_id", None)
+            if cm is not None and np.any(np.asarray(cm) > 0):
+                valid_masks.append((d_arr > 0.0) & (np.asarray(cm) > 0))
+            else:
+                valid_masks.append(d_arr > 0.0)
+        if not gt_depths:
+            continue
+        try:
+            res = evaluate_video_depth_probe(
+                np.asarray(frames, dtype=np.float64) / 255.0,
+                gt_depths,
+                valid_masks=valid_masks,
+            )
+            rmse_vals.append(float(res["depth_rmse_m"]))
+        except ContractValidationError:
+            continue
+    if not rmse_vals:
+        return None
     return {
-        "geometry_probe_mode": SYNTHETIC_GEOMETRY_PROBE_MODE,
-        "chamfer_mm": round(float(np.mean(chamfer_vals)), 6),
-        "f_score_1mm": round(float(np.mean(fscore_vals)), 6),
-        "is_watertight": round(float(np.mean(watertight_vals)), 6),
+        "depth_probe_mode": MONOCULAR_PHOTOMETRIC_PROBE_MODE,
+        "depth_rmse_m": round(float(np.mean(rmse_vals)), 6),
+    }
+
+
+def _compute_albedo_probe_from_captures(
+    captured_pairs: Sequence[tuple[Any, Any]],
+) -> dict[str, Any] | None:
+    """Evaluate Track-4 photometric albedo DeltaE00 across captured scenario pairs when missing."""
+    de_vals: list[float] = []
+    for fgpp_seq, video_res in captured_pairs:
+        frames = getattr(video_res, "frames_srgb_u8", None)
+        fgpp_frames = getattr(fgpp_seq, "frames", None)
+        if frames is None or not fgpp_frames:
+            continue
+        gt_albedos: list[np.ndarray] = []
+        valid_masks: list[np.ndarray] = []
+        for frame in fgpp_frames:
+            bc = getattr(frame, "base_color", None)
+            if bc is None:
+                continue
+            bc_arr = np.asarray(bc, dtype=np.float64)
+            gt_albedos.append(bc_arr)
+            cm = getattr(frame, "cryptomatte_id", None)
+            if cm is not None and np.any(np.asarray(cm) > 0):
+                valid_masks.append(np.asarray(cm) > 0)
+            else:
+                valid_masks.append(np.ones(bc_arr.shape[:2], dtype=bool))
+        if not gt_albedos:
+            continue
+        try:
+            res = evaluate_video_albedo_probe(
+                np.asarray(frames, dtype=np.float64) / 255.0,
+                gt_albedos,
+                valid_masks=valid_masks,
+            )
+            de_vals.append(float(res["albedo_delta_e00"]))
+        except ContractValidationError:
+            continue
+    if not de_vals:
+        return None
+    return {
+        "albedo_probe_mode": MONOCULAR_PHOTOMETRIC_PROBE_MODE,
+        "albedo_delta_e00": round(float(np.mean(de_vals)), 6),
     }
 
 
@@ -312,6 +395,7 @@ def generate_four_track_baseline(
     wan_model_path: str | Path | None = None,
     serving_url: str | None = None,
     strict_neural_features: bool = False,
+    strict_coverage: bool = True,
 ) -> dict[str, Any]:
     """Execute Synapse-Bench across selected adapters and emit ``4track.v2`` artifacts."""
     _validate_4k_plus_1_frames(num_frames)
@@ -348,8 +432,9 @@ def generate_four_track_baseline(
     fvd_proxy_flags: list[bool] = []
 
     for spec in resolved_specs:
+        observed_adapter = _DepthCapturingAdapter(spec.adapter)
         runner = BenchPipelineRunner(
-            spec.adapter,
+            observed_adapter,
             gate_profile="track_b_video",
             strict_neural_features=strict_neural_features,
         )
@@ -430,9 +515,39 @@ def generate_four_track_baseline(
             "gate_pass_rate": gate_pass_rate,
             "reports": [r.to_dict() for r in reports],
         }
+        extra_metrics: dict[str, Any] = {}
         if spec.is_mock and spec.geom_noise_m is not None:
             payload["geometry_probe_mode"] = SYNTHETIC_GEOMETRY_PROBE_MODE
-            payload["metrics"] = _evaluate_track1_geometry(spec.geom_noise_m, seed=seed)
+            payload["kinematics_probe_mode"] = SYNTHETIC_GEOMETRY_PROBE_MODE
+            extra_metrics.update(_evaluate_track1_geometry(spec.geom_noise_m, seed=seed))
+            extra_metrics.update(
+                evaluate_synthetic_kinematics_and_volume_probe(
+                    perturbation_m=spec.geom_noise_m,
+                    num_frames=num_frames,
+                    seed=seed,
+                )
+            )
+
+        has_native_depth = any(
+            isinstance(r.metrics, dict) and "depth_rmse_m" in r.metrics for r in reports
+        )
+        if not has_native_depth:
+            depth_probe = _compute_depth_probe_from_captures(observed_adapter.captured_pairs)
+            if depth_probe is not None:
+                payload["depth_probe_mode"] = depth_probe["depth_probe_mode"]
+                extra_metrics.update(depth_probe)
+
+        has_native_albedo = any(
+            isinstance(r.metrics, dict) and "albedo_delta_e00" in r.metrics for r in reports
+        )
+        if not has_native_albedo:
+            albedo_probe = _compute_albedo_probe_from_captures(observed_adapter.captured_pairs)
+            if albedo_probe is not None:
+                payload["albedo_probe_mode"] = albedo_probe["albedo_probe_mode"]
+                extra_metrics.update(albedo_probe)
+
+        if extra_metrics:
+            payload["metrics"] = extra_metrics
 
         run_path = out_dir / f"{spec.label}.json"
         run_path.write_text(json.dumps(payload, indent=2), encoding="utf-8")
@@ -441,9 +556,27 @@ def generate_four_track_baseline(
         run_payloads[spec.label] = payload
 
     if len(run_files) >= 2:
-        comparison = compare_runs(run_files, labels=run_labels)
+        comparison = compare_runs(
+            run_files,
+            labels=run_labels,
+            strict_coverage=strict_coverage,
+        )
     else:
-        comparison = aggregate_four_track_scores(run_payloads)
+        comparison = aggregate_four_track_scores(
+            run_payloads,
+            strict_coverage=strict_coverage,
+        )
+
+    if strict_coverage and comparison.incomplete:
+        missing_by_model = comparison.missing_metrics_by_model()
+        raise QualityGateError(
+            f"4-track strict coverage gate failed: coverage_ratio={comparison.coverage_ratio:.6f}, "
+            f"missing_metrics={comparison.missing_metrics}, per_model={missing_by_model}.",
+            agent_fix_hint=(
+                "Enable full 4-track metric probes (geometry, kinematics, depth) for every evaluated "
+                "adapter, or pass --allow-partial to explicitly permit incomplete metric coverage."
+            ),
+        )
 
     overall_fvd_proxy: bool | None = any(fvd_proxy_flags) if fvd_proxy_flags else None
     all_mock = all(s.is_mock for s in resolved_specs)
@@ -457,6 +590,8 @@ def generate_four_track_baseline(
     comp_dict["fvd_is_proxy"] = overall_fvd_proxy
     if all_mock:
         comp_dict["geometry_probe_mode"] = SYNTHETIC_GEOMETRY_PROBE_MODE
+        comp_dict["kinematics_probe_mode"] = SYNTHETIC_GEOMETRY_PROBE_MODE
+    comp_dict["depth_probe_mode"] = MONOCULAR_PHOTOMETRIC_PROBE_MODE
     comp_dict["gate_summary"] = gate_summary
     comp_dict["elapsed_sec"] = round(time.monotonic() - t0, 4)
 
@@ -483,6 +618,13 @@ def generate_four_track_baseline(
         "hardware": hardware,
         "fvd_is_proxy": overall_fvd_proxy,
         "geometry_probe_mode": SYNTHETIC_GEOMETRY_PROBE_MODE if all_mock else None,
+        "kinematics_probe_mode": SYNTHETIC_GEOMETRY_PROBE_MODE if all_mock else None,
+        "depth_probe_mode": MONOCULAR_PHOTOMETRIC_PROBE_MODE,
+        "strict_coverage": bool(strict_coverage),
+        "coverage_ratio": comparison.coverage_ratio,
+        "incomplete": comparison.incomplete,
+        "measured_metrics": list(comparison.measured_metrics),
+        "missing_metrics": list(comparison.missing_metrics),
         "overall_winner": comparison.overall_winner,
         "real_overall_winner": comparison.real_overall_winner,
         "mock_reference_winner": comparison.mock_reference_winner,
@@ -553,6 +695,18 @@ def main(argv: list[str] | None = None) -> int:
         help="Require pretrained neural backbones (DINOv2, VGG16 LPIPS, R3D-18 FVD); fail closed Exit 30.",
     )
     parser.add_argument(
+        "--strict-coverage",
+        action="store_true",
+        default=True,
+        help="Require 14/14 4-track metric coverage (default: enabled; fail closed Exit 40).",
+    )
+    parser.add_argument(
+        "--allow-partial",
+        action="store_true",
+        default=False,
+        help="Explicitly allow partial 4-track coverage (< 14/14 metrics) without Exit 40.",
+    )
+    parser.add_argument(
         "--json",
         action="store_true",
         help="Emit summary JSON only to stdout.",
@@ -560,6 +714,7 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
 
     adapters_list = [tok.strip() for tok in str(args.adapters).split(",") if tok.strip()]
+    effective_strict_coverage = bool(args.strict_coverage) and not bool(args.allow_partial)
 
     try:
         res = generate_four_track_baseline(
@@ -572,6 +727,7 @@ def main(argv: list[str] | None = None) -> int:
             wan_model_path=args.wan_model_path,
             serving_url=args.serving_url,
             strict_neural_features=bool(args.strict_neural_features),
+            strict_coverage=effective_strict_coverage,
         )
         if args.json:
             print(json.dumps(res, indent=2))
