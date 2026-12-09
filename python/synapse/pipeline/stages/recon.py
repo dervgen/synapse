@@ -789,3 +789,49 @@ def handle_domain_recon_bench(manifest: BundleManifest) -> dict[str, Any]:
         inject_degradation=bool(params.get("inject_degradation", False)),
         output_dir=out_dir,
     )
+
+
+@register_stage("text_to_motion")
+def handle_text_to_motion(manifest: BundleManifest) -> dict[str, Any]:
+    """Execute stateless HY-Motion 1.0 Text-to-Motion generation stage (SYN-RFC-0075)."""
+    from synapse.recon.hymotion_client import (
+        HyMotionModelId,
+        TextToMotionConfig,
+        generate_text_to_motion,
+    )
+
+    params = dict(manifest.params)
+    prompt = str(params.get("prompt") or manifest.inputs.get("prompt") or "").strip()
+    out_dir = resolve_stage_output_path(
+        manifest,
+        "motion_dir",
+        Path("output") / "text_to_motion",
+        param_keys=("output_dir",),
+    )
+    model_raw = str(params.get("model_id", "hy_motion_1_0_lite")).strip().lower()
+    model_id: HyMotionModelId = (
+        "hy_motion_1_0" if model_raw == "hy_motion_1_0" else "hy_motion_1_0_lite"
+    )
+    cfg = TextToMotionConfig(
+        model_id=model_id,
+        duration_sec=float(params.get("duration_sec", 4.0)),
+        seed=int(params.get("seed", 42)),
+        serving_url=str(params["serving_url"]) if params.get("serving_url") else None,
+        stats_dir=str(params["stats_dir"]) if params.get("stats_dir") else None,
+        output_dir=out_dir,
+        commercial_only=bool(params.get("commercial_only", True)),
+        allow_restricted_community=bool(params.get("allow_restricted_community", False)),
+        territory=str(params["territory"]) if params.get("territory") is not None else None,
+        mau_estimate=(
+            int(params["mau_estimate"]) if params.get("mau_estimate") is not None else None
+        ),
+        strict_slip_gate=bool(params.get("strict_slip_gate", False)),
+        allow_mock=bool(params.get("allow_mock", False)),
+    )
+    res = generate_text_to_motion(prompt, config=cfg)
+    summary = res.to_summary_dict()
+    summary["output_paths"] = {
+        "motion_npz": str(res.motion_npz_path) if res.motion_npz_path else "",
+        "metadata_json": str(res.metadata_json_path) if res.metadata_json_path else "",
+    }
+    return summary
