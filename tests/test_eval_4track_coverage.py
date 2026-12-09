@@ -249,3 +249,117 @@ def test_bench_bundle_eval_line_budget_untouched() -> None:
     eval_path = REPO_ROOT / "python" / "synapse" / "pipeline" / "_bench_bundle_eval.py"
     line_count = len(eval_path.read_text(encoding="utf-8").splitlines())
     assert line_count <= 550, f"_bench_bundle_eval.py exceeded 550 LOC ({line_count})"
+
+
+def test_supplement_track1_and_track3_cli_flags_pass_strict_coverage(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """F-05: --supplement-track1/track3-baseline enable 14/14 real suite runs with suite_composition."""
+    import scripts.run_4track_baseline as mod
+
+    orig_builder = mod._build_adapter_spec
+
+    def _patched_builder(
+        raw_name: str,
+        *,
+        wan_model_path: str | Path | None = None,
+        serving_url: str | None = None,
+    ) -> _AdapterSpec:
+        if raw_name == "real_video_suite":
+            return _AdapterSpec(
+                label="real_video_suite",
+                adapter=MockVideoAdapter(),
+                is_mock=False,
+                geom_noise_m=None,
+            )
+        return orig_builder(
+            raw_name,
+            wan_model_path=wan_model_path,
+            serving_url=serving_url,
+        )
+
+    monkeypatch.setattr(mod, "_build_adapter_spec", _patched_builder)
+
+    t1_json = tmp_path / "recon_bl.json"
+    t1_json.write_text(
+        json.dumps(
+            {
+                "aggregate_metrics": {
+                    "chamfer_mm": 4.1,
+                    "f_score_1mm": 0.81,
+                    "watertight_rate": 0.95,
+                    "uv_stretch": 1.05,
+                }
+            }
+        ),
+        encoding="utf-8",
+    )
+    t3_motion = tmp_path / "motion_bl.json"
+    t3_motion.write_text(
+        json.dumps(
+            {
+                "commercial_subset_v1": {
+                    "aggregate_metrics": {
+                        "foot_sliding_cm": 0.12,
+                        "max_bone_length_drift_mm": 0.2,
+                    }
+                }
+            }
+        ),
+        encoding="utf-8",
+    )
+    t3_dyn4d = tmp_path / "dyn4d_bl.json"
+    t3_dyn4d.write_text(
+        json.dumps({"metrics": {"volume_breathing_pct": 0.45}}),
+        encoding="utf-8",
+    )
+
+    out_dir = tmp_path / "supp_ok"
+    rc = baseline_main(
+        [
+            "--output-dir",
+            str(out_dir),
+            "--limit",
+            "2",
+            "--adapters",
+            "mock_clean,real_video_suite",
+            "--supplement-track1-baseline",
+            str(t1_json),
+            "--supplement-track3-baseline",
+            str(t3_motion),
+            "--supplement-track3-baseline",
+            str(t3_dyn4d),
+            "--json",
+        ]
+    )
+    assert rc == int(ExitCode.OK)
+    res: dict[str, Any] = json.loads(capsys.readouterr().out)
+    assert res["coverage_ratio"] == pytest.approx(1.0)
+    assert res["missing_metrics"] == []
+    assert res["real_overall_winner"] == "real_video_suite"
+    assert res["suite_composition"]["track1_3d_assets_supplements"] == [str(t1_json)]
+    assert res["suite_composition"]["track3_kinematics_supplements"] == [
+        str(t3_motion),
+        str(t3_dyn4d),
+    ]
+
+    lb = json.loads((out_dir / "leaderboard.json").read_text(encoding="utf-8"))
+    assert lb["suite_composition"]["track1_3d_assets_supplements"] == [str(t1_json)]
+
+    # Missing supplement file fails closed with ExitCode 20
+    rc_missing = baseline_main(
+        [
+            "--output-dir",
+            str(tmp_path / "supp_missing"),
+            "--limit",
+            "1",
+            "--adapters",
+            "mock_clean,real_video_suite",
+            "--supplement-track1-baseline",
+            str(tmp_path / "does_not_exist.json"),
+            "--json",
+        ]
+    )
+    assert rc_missing == int(ExitCode.RESOURCE_MISSING)

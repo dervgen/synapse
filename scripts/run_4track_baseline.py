@@ -44,6 +44,7 @@ from synapse.bench._four_track_probes import (
 from synapse.bench.compare import aggregate_four_track_scores, compare_runs
 from synapse.bench.report import render_comparison_html
 from synapse.errors import (
+    AssetNotFoundError,
     BackendUnavailableError,
     ContractValidationError,
     ExitCode,
@@ -384,6 +385,104 @@ def _extract_proxy_flag(reports: Sequence[Any], key: str) -> bool | None:
     return any(v > 0.5 for v in seen)
 
 
+_SUPPLEMENT_TRACK1_KEYS: tuple[str, ...] = (
+    "chamfer_mm",
+    "f_score_1mm",
+    "is_watertight",
+    "uv_stretch",
+)
+_SUPPLEMENT_TRACK3_KEYS: tuple[str, ...] = (
+    "foot_sliding_cm",
+    "bone_length_drift_pct",
+    "volume_breathing_pct",
+)
+
+
+def _load_supplement_track_metrics(
+    paths: Sequence[str | Path],
+    *,
+    allowed_keys: tuple[str, ...],
+    track_label: str,
+) -> tuple[dict[str, float], list[str]]:
+    """Load verified supplemental track metrics from one or more sealed baseline JSON files.
+
+    Fails closed with ``AssetNotFoundError`` (Exit 20) if any file is missing, or
+    ``ContractValidationError`` (Exit 10) if JSON is malformed or yields zero usable metrics.
+    """
+    merged: dict[str, float] = {}
+    sources: list[str] = []
+    for raw_p in paths:
+        p = Path(raw_p)
+        if not p.is_file():
+            raise AssetNotFoundError(
+                f"Supplemental {track_label} baseline file not found: {p}",
+                agent_fix_hint=(
+                    f"Pass an existing baseline JSON path via --supplement-{track_label}-baseline."
+                ),
+            )
+        try:
+            data = json.loads(p.read_text(encoding="utf-8"))
+        except json.JSONDecodeError as exc:
+            raise ContractValidationError(
+                f"Invalid JSON in supplemental {track_label} baseline '{p}': {exc}",
+                agent_fix_hint="Provide a valid sealed baseline JSON file.",
+            ) from exc
+        if not isinstance(data, dict):
+            raise ContractValidationError(
+                f"Supplemental {track_label} baseline '{p}' must be a JSON object.",
+                agent_fix_hint="Provide a baseline JSON object containing 'metrics' or 'aggregate_metrics'.",
+            )
+
+        candidate_maps: list[dict[str, Any]] = []
+        for subkey in ("metrics", "aggregate_metrics"):
+            sub = data.get(subkey)
+            if isinstance(sub, dict):
+                candidate_maps.append(sub)
+        comm = data.get("commercial_subset_v1")
+        if isinstance(comm, dict) and isinstance(comm.get("aggregate_metrics"), dict):
+            candidate_maps.append(comm["aggregate_metrics"])
+        candidate_maps.append(data)
+
+        extracted: dict[str, float] = {}
+        for m_key in allowed_keys:
+            for cmap in candidate_maps:
+                val = cmap.get(m_key)
+                if isinstance(val, (int, float)) and not isinstance(val, bool) and np.isfinite(val):
+                    extracted[m_key] = round(float(val), 6)
+                    break
+            if m_key not in extracted and m_key == "is_watertight":
+                for cmap in candidate_maps:
+                    val = cmap.get("watertight_rate")
+                    if (
+                        isinstance(val, (int, float))
+                        and not isinstance(val, bool)
+                        and np.isfinite(val)
+                    ):
+                        extracted[m_key] = round(float(val), 6)
+                        break
+            if m_key not in extracted and m_key == "bone_length_drift_pct":
+                for cmap in candidate_maps:
+                    val = cmap.get("max_bone_length_drift_mm")
+                    if (
+                        isinstance(val, (int, float))
+                        and not isinstance(val, bool)
+                        and np.isfinite(val)
+                    ):
+                        extracted[m_key] = round(float(val) / 10.0, 6)
+                        break
+
+        if not extracted:
+            raise ContractValidationError(
+                f"Supplemental {track_label} baseline '{p}' contained none of {list(allowed_keys)}.",
+                agent_fix_hint=(
+                    f"Supply a baseline JSON exposing at least one of {list(allowed_keys)}."
+                ),
+            )
+        merged.update(extracted)
+        sources.append(str(p))
+    return merged, sources
+
+
 def generate_four_track_baseline(
     *,
     output_dir: Path,
@@ -396,12 +495,30 @@ def generate_four_track_baseline(
     serving_url: str | None = None,
     strict_neural_features: bool = False,
     strict_coverage: bool = True,
+    supplement_track1_baselines: Sequence[str | Path] = (),
+    supplement_track3_baselines: Sequence[str | Path] = (),
 ) -> dict[str, Any]:
     """Execute Synapse-Bench across selected adapters and emit ``4track.v2`` artifacts."""
     _validate_4k_plus_1_frames(num_frames)
     t0 = time.monotonic()
     out_dir = Path(output_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
+
+    supp_t1_metrics, supp_t1_sources = _load_supplement_track_metrics(
+        supplement_track1_baselines,
+        allowed_keys=_SUPPLEMENT_TRACK1_KEYS,
+        track_label="track1",
+    )
+    supp_t3_metrics, supp_t3_sources = _load_supplement_track_metrics(
+        supplement_track3_baselines,
+        allowed_keys=_SUPPLEMENT_TRACK3_KEYS,
+        track_label="track3",
+    )
+    suite_composition: dict[str, Any] = {}
+    if supp_t1_sources:
+        suite_composition["track1_3d_assets_supplements"] = supp_t1_sources
+    if supp_t3_sources:
+        suite_composition["track3_kinematics_supplements"] = supp_t3_sources
 
     adapter_tokens = list(adapters) if adapters else list(DEFAULT_ADAPTERS)
     if not adapter_tokens:
@@ -527,6 +644,10 @@ def generate_four_track_baseline(
                     seed=seed,
                 )
             )
+        elif not spec.is_mock and (supp_t1_metrics or supp_t3_metrics):
+            extra_metrics.update(supp_t1_metrics)
+            extra_metrics.update(supp_t3_metrics)
+            payload["suite_composition"] = dict(suite_composition)
 
         has_native_depth = any(
             isinstance(r.metrics, dict) and "depth_rmse_m" in r.metrics for r in reports
@@ -592,6 +713,8 @@ def generate_four_track_baseline(
         comp_dict["geometry_probe_mode"] = SYNTHETIC_GEOMETRY_PROBE_MODE
         comp_dict["kinematics_probe_mode"] = SYNTHETIC_GEOMETRY_PROBE_MODE
     comp_dict["depth_probe_mode"] = MONOCULAR_PHOTOMETRIC_PROBE_MODE
+    if suite_composition:
+        comp_dict["suite_composition"] = dict(suite_composition)
     comp_dict["gate_summary"] = gate_summary
     comp_dict["elapsed_sec"] = round(time.monotonic() - t0, 4)
 
@@ -637,6 +760,7 @@ def generate_four_track_baseline(
         "run_files": [str(p) for p in run_files],
         "leaderboard_json": str(leaderboard_json),
         "leaderboard_html": str(leaderboard_html),
+        "suite_composition": dict(suite_composition),
         "elapsed_sec": comp_dict["elapsed_sec"],
     }
 
@@ -707,6 +831,24 @@ def main(argv: list[str] | None = None) -> int:
         help="Explicitly allow partial 4-track coverage (< 14/14 metrics) without Exit 40.",
     )
     parser.add_argument(
+        "--supplement-track1-baseline",
+        action="append",
+        default=[],
+        help=(
+            "Sealed Track-1 3D geometry baseline JSON (e.g. benchmarks/recon_bench/baseline_v1.json) "
+            "for composite real video+3D suite evaluation (repeatable; records suite_composition)."
+        ),
+    )
+    parser.add_argument(
+        "--supplement-track3-baseline",
+        action="append",
+        default=[],
+        help=(
+            "Sealed Track-3 kinematics baseline JSON (e.g. benchmarks/motion_bench/baseline_v1.json, "
+            "benchmarks/dynamic_4d_bench/baseline_v1.json) for composite real suite evaluation (repeatable)."
+        ),
+    )
+    parser.add_argument(
         "--json",
         action="store_true",
         help="Emit summary JSON only to stdout.",
@@ -728,6 +870,8 @@ def main(argv: list[str] | None = None) -> int:
             serving_url=args.serving_url,
             strict_neural_features=bool(args.strict_neural_features),
             strict_coverage=effective_strict_coverage,
+            supplement_track1_baselines=args.supplement_track1_baseline,
+            supplement_track3_baselines=args.supplement_track3_baseline,
         )
         if args.json:
             print(json.dumps(res, indent=2))
