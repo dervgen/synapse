@@ -1,7 +1,15 @@
 {
   "schema_version": "face_tex_baseline.v2",
-  "anchored_date": "2026-12-07",
-  "calibrated_on": "ubuntu24 CPU (FaceTexBench-v2 true 3D->2D->Pipeline->3D roundtrip, F1 Fitz I/III/IV/VI)",
+  "anchored_date": "2026-12-09",
+  "calibrated_on": "ubuntu24 CPU (FaceTexBench-v2 true 3D->2D->Pipeline->3D roundtrip, F1 Fitz I/III/IV/VI; cpu_gnm calibrated with real Apache-2.0 google/gnm-v3/v3_0/gnm_head.npz)",
+  "gnm_weights_provenance": {
+    "model_repo": "google/gnm-v3",
+    "filename": "gnm_head.npz",
+    "license": "Apache-2.0",
+    "size_bytes": 53328601,
+    "sha256": "61d78bbfb4ad8e0b38495804a4caef3214d3df00f8c3f68761e63b41ce3747eb",
+    "gt_uv_space": "gnm_v3"
+  },
   "baselines": {
     "fast": {
       "cpu_classical": {
@@ -16,6 +24,24 @@
             "transfer_normal_err_deg": 0.5,
             "material_ir_v2_contract_pass": 1.0,
             "composite_score": 82.0
+          }
+        }
+      },
+      "cpu_gnm": {
+        "R5_cross_topo_glb": {
+          "gt_uv_space": "gnm_v3",
+          "metrics": {
+            "light_flip_albedo_delta_e00": 3.80,
+            "relight_ssim": 0.9231,
+            "id_cosine_sim": 0.9970,
+            "albedo_phys_range_pass": 0.997,
+            "normal_unit_err": 0.002,
+            "uv_valid_coverage": 0.99,
+            "transfer_normal_err_deg": 0.40,
+            "material_ir_v2_contract_pass": 1.0,
+            "fitted_silhouette_iou": 0.9974,
+            "sss_rim_backlight_ssim": 0.9750,
+            "composite_score": 87.19
           }
         }
       }

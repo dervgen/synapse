@@ -1254,6 +1254,7 @@ def compute_ablation_delta_matrix(
         "uv_albedo_visible_delta_e00",
         "id_cosine_sim",
         "transfer_normal_err_deg",
+        "fitted_silhouette_iou",
     )
     matrix: dict[str, dict[str, dict[str, Any]]] = {}
     lanes = sorted({k[0] for k in by_key})

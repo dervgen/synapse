@@ -395,7 +395,7 @@ synapse recon face-texture \
 | **`M84`** | `W71` | `PR-FT07 ~ FT09` | ✅ 已完成 | 多视角光度 UV 烘焙融合、分析+神经双轨皮肤去光照/10 通道 PBR、动态皱纹与眼眸提取 | [PLAN-M82-M86 §5](archive/plans/PLAN-M82-M86-FACIAL-TEXTURE-RECONSTRUCTION.md#m84) | `2026-12-07` | PR #388 (`830d0e9`) |
 | **`M85`** | `W72` | `PR-FT10 ~ FT11` | ✅ 已完成 | 16px Gutter 与 `MaterialIR v2`/EXR/GLB 打包、`ComposableHuman` 挂接、CLI/Stage/Serving | [PLAN-M82-M86 §6](archive/plans/PLAN-M82-M86-FACIAL-TEXTURE-RECONSTRUCTION.md#m85) | `2026-12-07` | PR #389 (`bd4dcfe`) |
 | **`M86`** | `W73` | `PR-FT12 ~ FT14` | ✅ 已完成 | `FaceTexBench-v1` 重打光基准、HTML/Traceboard 报告、Colab GPU 包装与反作弊套件（`PR #390`；随后 `PR #394–#398` 扩展至 `FaceTexBench-v2`） | [PLAN-M82-M86 §7](archive/plans/PLAN-M82-M86-FACIAL-TEXTURE-RECONSTRUCTION.md#m86) | `2026-12-07` | PR #390 (`adf0f32`) |
-| **`GNM-W1..W3`** | `GNM` | `PR-GNM01 ~ 07` | 📋 待开始 | Google GNM (`gnm_v3`, Apache-2.0) 声明式 Recipe 解耦、纯 NumPy 运行时、分组正则 BA、`face_gnm_fit` 服务、无偏 `FaceTexBench-v2` 消融、口腔眼眸 GLB / Viseme 与真权重裁决 | [DESIGN](DESIGN_GNM_HEAD_INTEGRATION.md) · [PLAN v2.0](PLAN-GNM-HEAD-INTEGRATION.md) | `2026-12-19` | 遵循 `GOVERNANCE.md §10` Tier Q1 单仓推进；已过 [PR #415 评审](REVIEW-PR415-GNM-HEAD-INTEGRATION.md) |
+| **`GNM-W1..W3`** | `GNM` | `PR-GNM01 ~ 07` | ✅ 已落地 (Tier Q1 隔离) | Google GNM (`gnm_v3`, Apache-2.0) 声明式 Recipe 解耦、纯 NumPy 运行时、分组正则 BA、`face_gnm_fit` 服务、无偏 `FaceTexBench-v2` 消融、口腔眼眸 GLB / Viseme 与 `ubuntu24` 真权重实测基线 | [DESIGN](DESIGN_GNM_HEAD_INTEGRATION.md) · [PLAN v2.0](PLAN-GNM-HEAD-INTEGRATION.md) | `2026-12-09` | PR #419 / #423 / #426 / #427 / #429 / #433 + `PR-GNM07`；真权重 `gnm_v3` GT 下 `cpu_gnm` 轮廓 IoU `+0.201` / 综合分 `+7.27`，按 Tier Q1 维持单仓隔离待 Colab GPU 与 `fitz_vi` 深肤色去光照闭环 |
 
 ---
 

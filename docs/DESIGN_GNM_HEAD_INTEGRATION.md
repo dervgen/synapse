@@ -30,16 +30,16 @@ sources:
 
 > 严格遵循 `GOVERNANCE.md §9.3` 现状↔理想对齐铁律，诚实区分当前主干已实装能力与在途缺口。
 
-| 子系统 / 能力维度 | 当前真实状态 (`As-Built @ f43462d`) | 真实文件映射 | 目标缺口与追踪 PR |
+| 子系统 / 能力维度 | 当前真实状态 (`As-Built @ PR-GNM01~07`) | 真实文件映射 | 落地 PR 与验证状态 |
 |---|:---:|---|---|
-| **FaceTexRecon-v1 5 阶段基线** | ✅ 已实装 | [schemas.py](../python/synapse/recon/face_tex/schemas.py) · [topology.py](../python/synapse/recon/face_tex/topology.py) · [ingest.py](../python/synapse/recon/face_tex/ingest.py) · [fitting.py](../python/synapse/recon/face_tex/fitting.py) · [uv_bake.py](../python/synapse/recon/face_tex/uv_bake.py) · [delight_pbr.py](../python/synapse/recon/face_tex/delight_pbr.py) · [packager.py](../python/synapse/recon/face_tex/packager.py) · [pipeline.py](../python/synapse/recon/face_tex/pipeline.py) | `CanonicalUVSpace` 仅含 4 种拓扑；4 处 `config.recipe` 硬编码三分支；单点 `landmark_indices` → **`PR-GNM01`** |
-| **纯 NumPy GNM 运行时与 UV 拆角** | 🚧 待实施 | `` `python/synapse/recon/face_tex/gnm_model.py` `` · `` `python/synapse/recon/face_tex/data/gnm_head_sparse_68.txt` `` | 尚未实现 `gnm_head.npz` 安全加载、4 关节 LBS + pose correctives、UDIM `1001` 拆角与 46 组光栅掩码 → **`PR-GNM02`** |
-| **UV V 轴统一与高密光栅化加速** | 🟡 部分实装/有反转冲突 | [uv_bake.py](../python/synapse/recon/face_tex/uv_bake.py) · [topology.py](../python/synapse/recon/face_tex/topology.py) · [face_tex_rig.py](../python/synapse/bench/face_tex_rig.py) | `face_tex_rig._sample_uv_bilinear` 与 `uv_bake` 存在 V 轴翻转差异；`24,820` 三角面每帧循环光栅过慢；`bvh_closest_points` 未接线 → **`PR-GNM02` / `PR-GNM03`** |
-| **多帧分组正则 GNM BA 拟合** | 🚧 待实施 | [fitting.py](../python/synapse/recon/face_tex/fitting.py) | 缺活跃子空间冻结、规范自由度锁、精确透视雅可比与全向量化 `GnmNumpyBaFitter` → **`PR-GNM03`** |
-| **`dervgen_serving` `face_gnm_fit` 路由** | 🟡 5 路已实装 / 缺 GNM | [dervgen_serving/schemas.py](../python/dervgen_serving/schemas.py) · [studio_adapters.py](../python/dervgen_serving/studio_adapters.py) | 缺 `face_gnm_fit` 端点、原生 runner 注册（`strict_real_3d` 兼容）及图像/掩码/相机传输协议 → **`PR-GNM04`** |
-| **`FaceTexBench-v2` GNM 无偏消融** | 🟡 v2 已实装 / 缺跨拓扑与轮廓评测 | [face_tex_ablation.py](../python/synapse/bench/face_tex_ablation.py) · [recipes_v2.yaml](../benchmarks/face_tex_bench/recipes_v2.yaml) · [run_face_tex_bench.py](../scripts/run_face_tex_bench.py) | 缺 `cpu_gnm` / `gpu_commercial_gnm` 轨、UV 对齐对比、Fitted-Mesh 轮廓 IoU、`gnm_v3` GT 轨与 `scripts/fetch_gnm_assets.py` → **`PR-GNM05`** |
-| **UDIM `1002–1007` GLB 与 Viseme 舌颌驱动** | 🟡 单皮肤 GLB & 15-Viseme 已实装 | [_human_glb_io.py](../python/synapse/recon/_human_glb_io.py) · [_human_materials.py](../python/synapse/recon/_human_materials.py) · [viseme_performance.py](../python/synapse/recon/viseme_performance.py) | 缺 7-Primitive 口腔眼眸导出、UDIM UV 归零、`MaterialIR v2` 零跨仓映射及 `Viseme15/ARKit52 <-> GNM 383` 块隔离标定 → **`PR-GNM06`** |
-| **真权重实测与 Tier Q1 晋升裁决** | 🚧 待实施 | `benchmarks/face_tex_bench/baseline_v2.json` · 实测报告 | 需在 `ubuntu24` 与 Colab GPU 完成真实 `gnm_head.npz` 垂直切片并产出晋升决策 → **`PR-GNM07`** |
+| **FaceTexRecon-v1 契约与声明式 Recipe** | ✅ 已实装 | [schemas.py](../python/synapse/recon/face_tex/schemas.py) · [profiles.py](../python/synapse/models/profiles.py) · [sanitizer.py](../python/synapse/morph/sanitizer.py) · [topology.py](../python/synapse/recon/face_tex/topology.py) · [cli/_recon.py](../python/synapse/cli/_recon.py) · [stages/recon.py](../python/synapse/pipeline/stages/recon.py) | **`PR-GNM01` (#419)**：`gnm_v3` 拓扑/Profile、`FACE_TEX_RECIPE_SPECS` 消除 5 处硬编码、重心关键点求值与 CLI/Stage/Sanitizer 全接线 |
+| **纯 NumPy GNM 运行时与 UV 拆角** | ✅ 已实装 | [gnm_model.py](../python/synapse/recon/face_tex/gnm_model.py) · [gnm_head_sparse_68.txt](../python/synapse/recon/face_tex/data/gnm_head_sparse_68.txt) · [test_face_tex_gnm_model.py](../tests/test_face_tex_gnm_model.py) | **`PR-GNM02` (#423)**：`zipfile` + `allow_pickle=False` 安全读取 + SHA256 锁定、4 关节 LBS + pose correctives（误差 `<= 1e-6`）、7-UDIM 拆角（`12,608` 渲染顶点）、46 组 Chirality 掩码 |
+| **UV V 轴统一与高密向量化光栅加速** | ✅ 已实装 | [uv_bake.py](../python/synapse/recon/face_tex/uv_bake.py) · [topology.py](../python/synapse/recon/face_tex/topology.py) · [face_tex_rig.py](../python/synapse/bench/face_tex_rig.py) | **`PR-GNM02` (#423) / `PR-GNM03` (#426) / `PR-GNM07`**：V 轴 SSOT 修复、BVH + `k=12` `UVTransferLUT`、`StaticUVRasterCache` + 批处理向量化光栅（24,820 面 5 视角烘焙提速 `25.5×`） |
+| **多帧分组正则 GNM BA 拟合** | ✅ 已实装 | [fitting.py](../python/synapse/recon/face_tex/fitting.py) · [test_face_tex_gnm_fitting.py](../tests/test_face_tex_gnm_fitting.py) | **`PR-GNM03` (#426)**：`GnmNumpyBaFitter`（活跃子空间冻结、规范自由度锁、向量化 `einsum` 精确透视雅可比 + Huber IRLS + `-Λθ` 先验梯度） |
+| **`dervgen_serving` `face_gnm_fit` 路由** | ✅ 已实装 | [dervgen_serving/schemas.py](../python/dervgen_serving/schemas.py) · [studio_adapters.py](../python/dervgen_serving/studio_adapters.py) · [wire_guard.py](../tools/wire_guard.py) · [test_face_tex_gnm_serving.py](../tests/test_face_tex_gnm_serving.py) | **`PR-GNM04` (#427)**：第 6 路 `/v1/face_gnm_fit`（`strict_real_3d` 兼容 + 可选 `gnm_pytorch` 精修 + 缺权重/无 CUDA `503` Fail-Closed）与 `ServingFaceFitter` 图像/相机传输 |
+| **`FaceTexBench-v2` GNM 无偏消融** | ✅ 已实装 | [face_tex_ablation.py](../python/synapse/bench/face_tex_ablation.py) · [recipes_v2.yaml](../benchmarks/face_tex_bench/recipes_v2.yaml) · [run_face_tex_bench.py](../scripts/run_face_tex_bench.py) · [fetch_gnm_assets.py](../scripts/fetch_gnm_assets.py) · [test_face_tex_gnm_bench.py](../tests/test_face_tex_gnm_bench.py) | **`PR-GNM05` (#429)**：`cpu_gnm` / `gpu_commercial_gnm`、跨拓扑 LUT 对齐、`fitted_silhouette_iou`、`--gt-uv-space gnm_v3`、`just face-tex-bench-v2-gnm` 与 `NEG-FT10` 反作弊门禁 |
+| **UDIM `1002–1007` GLB 与 Viseme 舌颌驱动** | ✅ 已实装 | [gnm_rig_bridge.py](../python/synapse/recon/face_tex/gnm_rig_bridge.py) · [_human_glb_io.py](../python/synapse/recon/_human_glb_io.py) · [_human_materials.py](../python/synapse/recon/_human_materials.py) · [viseme_performance.py](../python/synapse/recon/viseme_performance.py) · [test_gnm_oral_ocular_glb.py](../tests/test_gnm_oral_ocular_glb.py) | **`PR-GNM06` (#433)**：7-Primitive `35,324` 面口腔眼眸 GLB（含 52 ARKit Morph Targets，零改 `aether`）+ 5 块隔离 `Viseme15/ARKit52 <-> GNM 383`（`NEG-FT10h` 眉眼串扰 `< 1e-5 m`） |
+| **真权重实测与 Tier Q1 晋升裁决** | ✅ CPU 闭环 / ⏳ GPU 续验 | [baseline_v2.json](../benchmarks/face_tex_bench/baseline_v2.json) · [SKILL.md](../.agents/skills/synapse-face-tex-bench/SKILL.md) | **`PR-GNM07`**：完成 `ubuntu24` 真实 `gnm_head.npz` 全链路微基准 + 双 GT / Track B 消融固化基线；Tier Q1 裁决维持 `synapse` 单仓隔离（见 `§9`） |
 
 ---
 
@@ -433,4 +433,54 @@ FaceTexRecipe = Literal[
 1. **存在问**：新模块/端点/脚本/单测文件真实存在且通过 `ruff`、`mypy --strict`、`import_dag_guard`、`wire_guard`、`check_doc_links`；
 2. **内聚问**：`GnmHeadModel` / `GnmNumpyBaFitter` / `gnm_rig_bridge` 功能内聚，零重复造轮子，零向 `pyproject.toml` 核心依赖加包；
 3. **接线问**：`cli/_recon.py`、`stages/recon.py`、`FaceTexturePipeline`、`dervgen_serving`、`FaceTexBench-v2` 与 `viseme_performance.py` 主执行流均真实消费，零孤岛死代码；
-4. **执行问**：`PR-GNM07` 使用真实 `53.3 MB` `gnm_head.npz` 在 `ubuntu24` 与 Colab GPU 跑出完整非空数值报告、轮廓 IoU 增量与 `NEG-FT08/09/10` 全绿证据。
+4. **执行问**：`PR-GNM07` 使用真实 `53.3 MB` `gnm_head.npz` 在 `ubuntu24` 跑出完整非空微基准、双 GT 消融、Track B `Holdout-CV` 与 `NEG-FT10` 全绿证据（详见 `§9`）。
+
+---
+
+## §9 真权重实测报告与 Tier Q1 跨仓晋升裁决备忘 (`PR-GNM07 · 2026-12-09`)
+
+> 所有数据均来自 **`ubuntu24` CPU 实盘运行**（真实官方权重 `google/gnm-v3/v3_0/gnm_head.npz`，`53,328,601` B，SHA256 `61d78bbfb4ad8e0b38495804a4caef3214d3df00f8c3f68761e63b41ce3747eb`，`Apache-2.0`），严守 `R-GOV-03` 零捏造原则；Colab GPU 多轨实卡消融标注为待续项。
+
+### 9.1 真权重核心性能与光栅化向量化提速实测 (`ubuntu24` CPU)
+
+| 实测项 | 优化前 (`PR-GNM03`) | 优化后 (`PR-GNM07` 批处理光栅) | 说明 / 规格 |
+|---|---:|---:|---|
+| `GnmHeadModel.forward()` 单次求值（17,821 顶点 + 4 关节 LBS + Pose Correctives） | — | **`22.84 ms`** | 20 次热身均值；与官方 `gnm_numpy.GNM` 漂移 `<= 1e-6` |
+| `GnmExpressionBridge.from_model()` 5 块隔离标定（15 Viseme + 52 ARKit ↔ 383 Expr） | — | **`2,549.2 ms`** | 一次性离线标定；`NEG-FT10h` 眉眼串扰 `< 1e-5 m` |
+| `export_gnm_head_glb()` 7-UDIM 35,324 面 + 52 ARKit Morphs 导出 | — | **`3,356.9 ms`** | 产物体积 **`13.05 MB`**，7 Primitive / 1 Skin / 52 Morphs 全数通过 `inspect_glb_summary` |
+| `_rasterize_frame_zbuffer()` 单帧 Z-Buffer（24,820 面 @ `96×96`） | `3,520 ms` | **`109.6 ms`** (**`32×`**) | `_iter_rasterized_triangle_chunks` 零逐面 Python 循环 |
+| `build_static_uv_raster_cache()`（24,820 面 @ `64×64` / `2048×2048`） | `2,960 ms` (`64²`) | **`88.2 ms`** (**`34×`**) / **`4.97 s`** (`2048²`) | 2K 静态缓存可在进程/磁盘复用；单次纯 NumPy 构建 `4.97 s` |
+| `bake_multiview_facial_uv()` 5 视角 Stage-3 烘焙（24,820 面 @ `64×64`） | `20.69 s` | **`0.81 s`** (**`25.5×`**) | `gnm_v3` 14 视角 GT 渲染从 ~49s 降至 **`2.66 s`** |
+
+### 9.2 双 GT 拓扑无偏消融实测 (`FaceTexBench-v2` · Track A `FT01–FT04` · `R5_cross_topo_glb`)
+
+| GT 拓扑 (`--gt-uv-space`) | 模型轨 | 综合分 (`composite`) | `fitted_silhouette_iou` | `light_flip_ΔE00` | `relight_ssim` | `id_cosine` | `sss_rim_ssim` | `transfer_nrm°` |
+|---|---|---:|---:|---:|---:|---:|---:|---:|
+| **`dervgen_head_v1` GT** *(程序化椭球)* | `cpu_classical` | `86.38` | `0.9421` | `2.466` | `0.8520` | `0.9955` | `0.9619` | `0.062°` |
+| **`dervgen_head_v1` GT** *(程序化椭球)* | `cpu_gnm` | `77.25` | `0.6245` | `8.212` | `0.7959` | `0.9835` | `0.8958` | `0.117°` |
+| **`gnm_v3` GT** *(真实 3D 扫描人头形态)* | `cpu_classical` | `79.92` | `0.7963` | `6.439` | `0.8618` | `0.9839` | `0.9224` | `0.482°` |
+| **`gnm_v3` GT** *(真实 3D 扫描人头形态)* | **`cpu_gnm`** | **`87.19` (`+7.27`)** | **`0.9974` (`+0.2011`)** | **`3.799` (`-2.640`)** | **`0.9231` (`+0.0613`)** | **`0.9970` (`+0.0131`)** | **`0.9750` (`+0.0526`)** | **`0.397°` (`-0.085°`)** |
+
+> **关键发现（验证 `RV-415-05` 双 GT 设计必要性）**：在真实人类形态 GT（`gnm_v3`）下，`cpu_gnm` 在 7 项核心指标上全面胜出；而在 `dervgen_head_v1` 椭球 GT 上出现的倒挂，证实了仅用程序化椭球做 GT 会引入严重的自拓扑偏差。同时，在 `gnm_v3` GT 的 4 肤色细分中，`cpu_gnm` 在 `FT01 (fitz_i: ΔE00=2.48)`、`FT02 (fitz_iii: 1.07)`、`FT03 (fitz_iv: 2.33)` 全数通过，但 `FT04 (fitz_vi` 深肤色视频轨) 的 `light_flip_albedo_delta_e00` 升至 `9.31`（同期 `cpu_classical` 亦为 `7.34`，导致 `NEG-FT09` 极差 `4.96 > 2.5`），暴露出 Stage-4 解析 SH2 去光照 `med_lum` 暗部截断下限在真实解剖眼窝/鼻翼深影下对深肤色存在左右光不对称漂移。
+
+### 9.3 Track B 跨光与遮挡子集实测 (`RB01 / RB04 / RB07` · `--gt-uv-space gnm_v3`)
+
+| 资产 (`Track B`) | `cpu_classical` (`holdout_ssim` / `ΔE00` / `score`) | **`cpu_gnm`** (`holdout_ssim` / `ΔE00` / `score`) | 净增益 (`cpu_gnm - cpu_classical`) |
+|---|---|---|---|
+| `RB01` (`tier_b1_cross_light_pair`) | `0.8295` / `5.72` / `78.97` | **`0.8916`** / **`1.38`** / **`86.75`** | **`+0.0621` SSIM · `-4.34` ΔE00 · `+7.78` 分** |
+| `RB04` (`tier_b1_cross_light_pair`) | `0.8170` / `6.63` / `77.30` | **`0.8852`** / **`2.17`** / **`85.58`** | **`+0.0682` SSIM · `-4.46` ΔE00 · `+8.28` 分** |
+| `RB07` (`tier_b3_real_occlusion`) | `0.7604` / `7.06` / `75.32` | **`0.8238`** / **`3.55`** / **`81.91`** | **`+0.0634` SSIM · `-3.51` ΔE00 · `+6.59` 分** |
+| **3 例均值** | `0.8023` / `6.47` / `77.20` | **`0.8668`** / **`2.37`** / **`84.75`** | **`+0.0645` SSIM (`>> +0.02`) · `-4.10` ΔE00 · `+7.55` 分** |
+
+### 9.4 Tier Q1 跨仓晋升裁决备忘 (`GOVERNANCE.md §10`)
+
+| 晋升硬条件 ([PLAN §6](PLAN-GNM-HEAD-INTEGRATION.md#6-阶段性退出门禁与-tier-q1-跨仓晋升条件-cross-repo-promotion-gate)) | 实测结论 | 状态 |
+|---|---|:-:|
+| 1. 真权重垂直切片全通（`ubuntu24` CPU + Colab GPU） | `ubuntu24` CPU 全链（Stage 1–5 / `/v1/face_gnm_fit` / 7-UDIM GLB / `FaceTexBench-v2`）已全绿；Colab GPU (`gpu_commercial_gnm` + `gnm_pytorch`) 尚待独立 GPU 会话补齐 | 🟡 CPU 完成 / GPU 待跑 |
+| 2. 量化收益硬实证（三项至少两项净胜） | **三项全胜**：`fitted_silhouette_iou` **`+0.2011`**（门禁 `>= +0.05`）、`light_flip_ΔE00` **`3.799`**（门禁 `<= 4.5`）、`holdout_cv_ssim` **`+0.0645`**（门禁 `>= +0.02`） | ✅ 全面达标 |
+| 3. 肤色公平性 (`NEG-FT09 <= 2.5`) 与 `NEG-FT01..10` | `NEG-FT01..10`（含 `NEG-FT10a..h`）全绿；`dervgen_head_v1` GT `NEG-FT09=1.15` 通过；`gnm_v3` GT `FT04 (fitz_vi)` 解析 SH2 极差 `4.96 > 2.5` | ⚠️ `fitz_vi` 待修复 |
+| 4. 性能与显存预算（2K 5 视角 `< 2.5s` CPU / `<= 14 GB` GPU） | `64²` 5 视角已提速 `25.5×` 至 `0.81 s`；纯 NumPy `2048²` 静态缓存构建 `4.97 s`（需持久化 LUT 缓存或 `@aether//geo` C++ 光栅化方可 `< 2.5 s`） | 🟡 `64²` 达标 / `2K` 待加速 |
+| 5. SPDX 净室与分发源固化 | `Apache-2.0` 净室审计通过，`scripts/fetch_gnm_assets.py --verify` 锁定 SHA256，零权重入 Git，零混入 FFHQ `CC BY-NC-SA` | ✅ 完全达标 |
+
+> **最终裁决：`HOLD（继续维持 Tier Q1 单仓隔离于 synapse，暂不向 aether / fulgur / caelum-core / foundary / asset-forge 发起跨仓晋升 RFC）`**。
+> `gnm_v3` / `cpu_gnm` / `gpu_commercial_gnm` / 7-UDIM GLB / Viseme 桥接已 100% 在 `synapse` 内部安全上线并通过实盘基线锚定（零修改默认 `dervgen_head_v1` 生产轨）。后续待：(a) 修复 `delight_facial_uv_analytical` 深肤色 (`fitz_vi`) 暗影截断或在 Colab GPU 上验证神经去光照 `gpu_commercial_gnm` 通过 `NEG-FT09 <= 2.5`，(b) 补齐 Colab GPU 多轨实卡报告与 `2K` UV 静态缓存持久化，即可立即发起跨仓晋升评审。

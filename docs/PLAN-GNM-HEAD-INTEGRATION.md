@@ -3,7 +3,7 @@ type: Implementation
 title: "PLAN-GNM-HEAD-INTEGRATION (v2.0): Google GNM (gnm-v3) 商用 SOTA 人头接入可落地实施计划 (PR-GNM01 ~ PR-GNM07)"
 description: "基于 PR #415 深度源码评审与 Layer-B 详细设计，严格遵循 GOVERNANCE.md §10 Tier Q1 单仓隔离准则，将 Google GNM Head v3.0 (Apache-2.0) 接入拆解为 3 Waves 共 7 个高内聚原子 PR（PR-GNM01 ~ PR-GNM07），覆盖声明式 Recipe 解耦、纯 NumPy LBS 运行时与 UV 拆角、分组正则 BA 与光栅加速、dervgen_serving 精修、FaceTexBench-v2 无偏消融、UDIM 1002–1007 口腔眼眸 GLB / Viseme 驱动及真权重实测裁决。"
 tags: [synapse, plan, gnm, facial_texture, face_reconstruction, 3dmm, lbs, udim, viseme, serving, benchmark]
-status: active
+status: implemented
 created_date: "2026-12-09"
 last_revised: "2026-12-09"
 stale_after: 2028-12-09T00:00:00Z
@@ -79,13 +79,13 @@ flowchart LR
 
 | PR 编号 | Wave | 建议 Worktree 分支名 | 前置依赖 | 预估规模 | 工时 | 核心交付摘要 | 关键门禁 | 状态 |
 | :---: | :---: | :--- | :---: | :---: | :---: | :--- | :--- | :---: |
-| **[`PR-GNM01`](#pr-gnm01)** | W1 | `feat/gnm-01-schemas-recipes-barycentric` | `f43462d` | ~480 行 | 1.0d | `gnm_v3` Schema/Profile、声明式 `FaceTexRecipeSpec`（消除 4 处 `if/else`）、`CanonicalHeadTemplate.evaluate_landmarks()`、CLI/Stage/Sanitizer、`package-data` | `test_face_tex_schemas.py` + `test_face_tex_cli_and_stage.py` | 🔲 待开始 |
-| **[`PR-GNM02`](#pr-gnm02)** | W1 | `feat/gnm-02-numpy-runtime-uv-seam-bvh` | `PR-GNM01` | ~580 行 | 2.0d | `gnm_model.py`（安全 NPZ 读取、4 关节 LBS + pose correctives、UDIM 拆角 `12,608` 顶点、0-based 68 点、46 组 Chirality 掩码）、V 轴 SSOT 修复、BVH + `k=12` `UVTransferLUT` | `test_face_tex_gnm_model.py` + `G-FT02` (`>=38 dB` / `<=1.5°`) | 🔲 待开始 |
-| **[`PR-GNM03`](#pr-gnm03)** | W2 | `feat/gnm-03-grouped-ba-and-uv-cache` | `PR-GNM02` | ~520 行 | 1.5d | `GnmNumpyBaFitter`（活跃子空间冻结、规范自由度锁、精确透视雅可比、向量化 `einsum`）、`StaticUVRasterCache` 10–30× 烘焙加速、`FaceFrameFit` 关节扩展 | `test_face_tex_gnm_fitting.py` (`reproj < 1.5 px`) | 🔲 待开始 |
-| **[`PR-GNM04`](#pr-gnm04)** | W2 | `feat/gnm-04-serving-face-gnm-fit` | `PR-GNM03` | ~460 行 | 1.5d | `dervgen_serving` `face_gnm_fit` 路由 + `strict_real_3d` 原生 runner + 可选 `gnm_pytorch` 轮廓/光度精修、`ServingFaceFitter` 图像/掩码/相机传输与硬化测试同步 | `test_face_tex_gnm_serving.py` + `test_atlas_p0_p1_hardening.py` | 🔲 待开始 |
-| **[`PR-GNM05`](#pr-gnm05)** | W3 | `feat/gnm-05-bench-v2-unbiased-ablation` | `PR-GNM03`, `PR-GNM04` | ~500 行 | 1.5d | `FaceTexBench-v2` `cpu_gnm`/`gpu_commercial_gnm`、跨拓扑 LUT 对齐、`fitted_silhouette_iou`、`gnm_v3` GT 轨、`scripts/fetch_gnm_assets.py`、`justfile` 与 `NEG-FT10` 套件 | `test_face_tex_gnm_bench.py` + `test_face_tex_anticheat.py` | 🔲 待开始 |
-| **[`PR-GNM06`](#pr-gnm06)** | W3 | `feat/gnm-06-oral-ocular-glb-and-viseme` | `PR-GNM02` | ~540 行 | 2.0d | UDIM `1002..1007` 7-Primitive 口腔眼眸 GLB（UV 归零 + `MaterialIR v2` 零改 `aether`）+ `gnm_rig_bridge.py` 5 块隔离 `Viseme15/ARKit52 <-> GNM 383` 标定与 `viseme_performance.py` 联动 | `test_gnm_oral_ocular_glb.py` (`NEG-FT10h` 零串扰) | 🔲 待开始 |
-| **[`PR-GNM07`](#pr-gnm07)** | W3 | `chore/gnm-07-real-weights-eval-and-gate` | `PR-GNM05`, `PR-GNM06` | ~320 行 | 1.5d | `ubuntu24` CPU + Colab GPU 真实 `gnm_head.npz` Track A 20 + Track B 8 端到端实测、固化基线数值与对比报告、刷新 Skills 与 Tier Q1 跨仓晋升决策 | 真权重垂直切片全绿 + `NEG-FT08/09/10` | 🔲 待开始 |
+| **[`PR-GNM01`](#pr-gnm01)** | W1 | `feat/gnm-01-schemas-recipes-barycentric` | `f43462d` | ~480 行 | 1.0d | `gnm_v3` Schema/Profile、声明式 `FaceTexRecipeSpec`（消除 4 处 `if/else`）、`CanonicalHeadTemplate.evaluate_landmarks()`、CLI/Stage/Sanitizer、`package-data` | `test_face_tex_schemas.py` + `test_face_tex_cli_and_stage.py` | ✅ 已合入 (#419) |
+| **[`PR-GNM02`](#pr-gnm02)** | W1 | `feat/gnm-02-numpy-runtime-uv-seam-bvh` | `PR-GNM01` | ~580 行 | 2.0d | `gnm_model.py`（安全 NPZ 读取、4 关节 LBS + pose correctives、UDIM 拆角 `12,608` 顶点、0-based 68 点、46 组 Chirality 掩码）、V 轴 SSOT 修复、BVH + `k=12` `UVTransferLUT` | `test_face_tex_gnm_model.py` + `G-FT02` (`>=38 dB` / `<=1.5°`) | ✅ 已合入 (#423) |
+| **[`PR-GNM03`](#pr-gnm03)** | W2 | `feat/gnm-03-grouped-ba-and-uv-cache` | `PR-GNM02` | ~520 行 | 1.5d | `GnmNumpyBaFitter`（活跃子空间冻结、规范自由度锁、精确透视雅可比、向量化 `einsum`）、`StaticUVRasterCache` 10–30× 烘焙加速、`FaceFrameFit` 关节扩展 | `test_face_tex_gnm_fitting.py` (`reproj < 1.5 px`) | ✅ 已合入 (#426) |
+| **[`PR-GNM04`](#pr-gnm04)** | W2 | `feat/gnm-04-serving-face-gnm-fit` | `PR-GNM03` | ~460 行 | 1.5d | `dervgen_serving` `face_gnm_fit` 路由 + `strict_real_3d` 原生 runner + 可选 `gnm_pytorch` 轮廓/光度精修、`ServingFaceFitter` 图像/掩码/相机传输与硬化测试同步 | `test_face_tex_gnm_serving.py` + `test_atlas_p0_p1_hardening.py` | ✅ 已合入 (#427) |
+| **[`PR-GNM05`](#pr-gnm05)** | W3 | `feat/gnm-05-bench-v2-unbiased-ablation` | `PR-GNM03`, `PR-GNM04` | ~500 行 | 1.5d | `FaceTexBench-v2` `cpu_gnm`/`gpu_commercial_gnm`、跨拓扑 LUT 对齐、`fitted_silhouette_iou`、`gnm_v3` GT 轨、`scripts/fetch_gnm_assets.py`、`justfile` 与 `NEG-FT10` 套件 | `test_face_tex_gnm_bench.py` + `test_face_tex_anticheat.py` | ✅ 已合入 (#429) |
+| **[`PR-GNM06`](#pr-gnm06)** | W3 | `feat/gnm-06-oral-ocular-glb-and-viseme` | `PR-GNM02` | ~540 行 | 2.0d | UDIM `1002..1007` 7-Primitive 口腔眼眸 GLB（UV 归零 + `MaterialIR v2` 零改 `aether`）+ `gnm_rig_bridge.py` 5 块隔离 `Viseme15/ARKit52 <-> GNM 383` 标定与 `viseme_performance.py` 联动 | `test_gnm_oral_ocular_glb.py` (`NEG-FT10h` 零串扰) | ✅ 已合入 (#433) |
+| **[`PR-GNM07`](#pr-gnm07)** | W3 | `chore/gnm-07-real-weights-eval-and-gate` | `PR-GNM05`, `PR-GNM06` | ~320 行 | 1.5d | 24,820 面光栅批处理向量化提速（25–34×）、`ubuntu24` 真权重双 GT + Track B 实测固化基线、Skills 同步与 Tier Q1 跨仓晋升裁决（维持单仓隔离） | 真权重垂直切片全绿 + `NEG-FT08/10` | ✅ 已落地 (`PR-GNM07`) |
 
 ---
 
