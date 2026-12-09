@@ -181,14 +181,19 @@ def transfer_facial_pbr_pack(
     target_uv_space: CanonicalUVSpace,
     *,
     lut: UVTransferLUT | None = None,
+    gnm_weights_path: str | Path | None = None,
 ) -> FacialPBRPack:
     """Remap all 10+1 FacialPBRPack channels across topologies using tangent-rotating UVTransferLUT."""
     if pack.uv_space == target_uv_space and lut is None:
         return pack
 
     if lut is None:
-        src_tpl = build_canonical_head_template(pack.uv_space, lat_steps=32, lon_steps=44)
-        dst_tpl = build_canonical_head_template(target_uv_space, lat_steps=32, lon_steps=44)
+        src_tpl = build_canonical_head_template(
+            pack.uv_space, lat_steps=32, lon_steps=44, gnm_weights_path=gnm_weights_path
+        )
+        dst_tpl = build_canonical_head_template(
+            target_uv_space, lat_steps=32, lon_steps=44, gnm_weights_path=gnm_weights_path
+        )
         lut = build_uv_transfer_lut(src_tpl, dst_tpl, resolution=pack.resolution)
 
     new_wrinkles = DynamicWrinkleBank(

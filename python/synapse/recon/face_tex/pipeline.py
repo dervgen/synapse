@@ -126,7 +126,11 @@ class FaceTexturePipeline:
         # Stage 5: Cross-topology UV transfer + 16px gutter dilation + physical validation + export
         t0 = time.monotonic()
         if fit_state.internal_uv_space != self.config.uv_space:
-            pack = transfer_facial_pbr_pack(pack, self.config.uv_space)
+            pack = transfer_facial_pbr_pack(
+                pack,
+                self.config.uv_space,
+                gnm_weights_path=self.config.gnm_weights_path,
+            )
         elif self.config.gutter_px > 0 and np.any(~bake.uv_valid_mesh_mask):
             vm = bake.uv_valid_mesh_mask
             pack.albedo = dilate_uv_gutter(pack.albedo, vm, gutter_px=self.config.gutter_px)

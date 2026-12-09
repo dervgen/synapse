@@ -19,7 +19,7 @@ from pathlib import Path
 
 import numpy as np
 
-from synapse.errors import AssetNotFoundError
+from synapse.bridge.aether_bridge import get_aether_geo
 from synapse.recon.face_tex.schemas import CanonicalUVSpace
 
 # Number of canonical facial landmarks (68-point iBUG / standard topology).
@@ -299,14 +299,10 @@ def build_canonical_head_template(
     ~0.155 m, depth ~0.19 m), right-handed Y-Up, face looking along ``+Z``.
     """
     if uv_space == "gnm_v3":
-        raise AssetNotFoundError(
-            "Canonical head template 'gnm_v3' requires the GNM v3.0 pure-NumPy runtime "
-            f"and official gnm_head.npz weights (gnm_weights_path={gnm_weights_path!r}).",
-            agent_fix_hint=(
-                "Provide valid gnm_head.npz weights (SHA256 verified) or use "
-                "'--uv-space dervgen_head_v1' for procedural offline templates."
-            ),
-        )
+        from synapse.recon.face_tex.gnm_model import load_gnm_head_model
+
+        gnm_model = load_gnm_head_model(gnm_weights_path, verify_sha256=True)
+        return gnm_model.to_canonical_head_template(apply_cranial_offset=True)
     n_lat = max(16, int(lat_steps))
     n_lon = max(24, int(lon_steps))
 
@@ -815,30 +811,60 @@ def build_uv_transfer_lut(
     src_tan = src_template.tangents.astype(np.float64)
     src_bit = src_template.bitangents.astype(np.float64)
 
-    # Find top-K candidate source triangles per query point via vectorized centroid tree.
+    # Find top-K candidate source triangles per query point via @aether//geo BVH
+    # (when native extension is present) or scipy cKDTree / NumPy centroid fallback.
     centroids = (
         src_verts[src_faces[:, 0]] + src_verts[src_faces[:, 1]] + src_verts[src_faces[:, 2]]
     ) / 3.0
 
-    k_cand = min(6, centroids.shape[0])
-    try:
-        from scipy.spatial import cKDTree
+    k_cand = min(12, centroids.shape[0])
+    cand_faces: np.ndarray | None = None
+    geo = get_aether_geo()
+    if geo is not None and hasattr(geo, "bvh_closest_points"):
+        try:
+            bvh_idx_raw, _ = geo.bvh_closest_points(
+                np.ascontiguousarray(src_verts, dtype=np.float32),
+                np.ascontiguousarray(q_pts, dtype=np.float32),
+            )
+            nearest_v = np.asarray(bvh_idx_raw, dtype=np.int64).ravel()
+            if nearest_v.shape[0] == q_pts.shape[0]:
+                # Map each source vertex to its incident triangles (up to k_cand per vertex).
+                n_sv = src_verts.shape[0]
+                v_faces: list[list[int]] = [[] for _ in range(n_sv)]
+                for fi_i in range(src_faces.shape[0]):
+                    v_faces[int(src_faces[fi_i, 0])].append(fi_i)
+                    v_faces[int(src_faces[fi_i, 1])].append(fi_i)
+                    v_faces[int(src_faces[fi_i, 2])].append(fi_i)
+                v_face_table = np.zeros((n_sv, k_cand), dtype=np.int64)
+                for vi, flist in enumerate(v_faces):
+                    if flist:
+                        take = flist[:k_cand]
+                        v_face_table[vi, : len(take)] = take
+                        if len(take) < k_cand:
+                            v_face_table[vi, len(take) :] = take[0]
+                cand_faces = v_face_table[np.clip(nearest_v, 0, n_sv - 1)]
+        except Exception:
+            cand_faces = None
 
-        tree = cKDTree(centroids)
-        _, cand_faces = tree.query(q_pts, k=k_cand)
-        if cand_faces.ndim == 1:
-            cand_faces = cand_faces[:, None]
-    except ImportError:
-        # Pure-NumPy chunked nearest-centroid fallback.
-        n_q = q_pts.shape[0]
-        cand_faces = np.empty((n_q, k_cand), dtype=np.int64)
-        chunk = 1024
-        for start in range(0, n_q, chunk):
-            end = min(start + chunk, n_q)
-            diff = q_pts[start:end, None, :] - centroids[None, :, :]
-            d2 = np.sum(diff * diff, axis=-1)
-            part = np.argpartition(d2, kth=k_cand - 1, axis=1)[:, :k_cand]
-            cand_faces[start:end] = part
+    if cand_faces is None:
+        try:
+            from scipy.spatial import cKDTree
+
+            tree = cKDTree(centroids)
+            _, cand_faces = tree.query(q_pts, k=k_cand)
+            if cand_faces.ndim == 1:
+                cand_faces = cand_faces[:, None]
+        except ImportError:
+            # Pure-NumPy chunked nearest-centroid fallback.
+            n_q = q_pts.shape[0]
+            cand_faces = np.empty((n_q, k_cand), dtype=np.int64)
+            chunk = 1024
+            for start in range(0, n_q, chunk):
+                end = min(start + chunk, n_q)
+                diff = q_pts[start:end, None, :] - centroids[None, :, :]
+                d2 = np.sum(diff * diff, axis=-1)
+                part = np.argpartition(d2, kth=k_cand - 1, axis=1)[:, :k_cand]
+                cand_faces[start:end] = part
 
     # Evaluate exact barycentric projection across all K candidates and keep closest.
     best_dist = np.full(q_pts.shape[0], np.inf, dtype=np.float64)

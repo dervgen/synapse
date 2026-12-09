@@ -178,7 +178,7 @@ def test_barycentric_landmark_and_basis_evaluation() -> None:
     assert np.allclose(tpl.evaluate_basis_at_landmarks(tpl.id_basis), expected_basis, atol=1e-6)
 
 
-def test_gnm_v3_offline_region_masks_and_fail_closed_template() -> None:
+def test_gnm_v3_offline_region_masks_and_fail_closed_template(tmp_path: Path) -> None:
     masks = build_anatomical_region_masks("gnm_v3", 64)
     assert len(masks) == 12
     priors = build_anatomical_pbr_priors("gnm_v3", 64)
@@ -186,7 +186,7 @@ def test_gnm_v3_offline_region_masks_and_fail_closed_template() -> None:
     ck = (masks["left_cheek"] + masks["right_cheek"]) > 0.4
     assert float(np.mean(priors["roughness"][ck])) > float(np.mean(priors["roughness"][tz])) + 0.05
 
-    # Without GNM runtime/weights, build_canonical_head_template("gnm_v3") fails closed (ExitCode 20)
+    # Without valid GNM weights, build_canonical_head_template("gnm_v3") fails closed (ExitCode 20)
     with pytest.raises(AssetNotFoundError) as exc_info:
-        build_canonical_head_template("gnm_v3")
+        build_canonical_head_template("gnm_v3", gnm_weights_path=tmp_path / "missing_gnm_head.npz")
     assert exc_info.value.exit_code == ExitCode.RESOURCE_MISSING
