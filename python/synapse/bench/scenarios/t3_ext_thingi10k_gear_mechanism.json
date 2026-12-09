@@ -11,6 +11,12 @@
   "asset": {
     "source": "thingi10k",
     "id": "thingi10k_gear",
+    "url": "https://huggingface.co/datasets/sautille-stroke/synapse-benchmark-assets/resolve/main/external/thingi10k/thingi10k_gear.glb",
+    "mirror_urls": [
+      "${DERVGEN_ASSET_MIRROR}/external/thingi10k/thingi10k_gear.glb",
+      "https://hf-mirror.com/datasets/sautille-stroke/synapse-benchmark-assets/resolve/main/external/thingi10k/thingi10k_gear.glb"
+    ],
+    "sha256": null,
     "license": "CC0-1.0",
     "dataset_category": "mechanical",
     "fallback_procedural": "torus",

@@ -37,10 +37,12 @@ from synapse.render_core.mesh import load_obj
 
 __all__ = [
     "EXTERNAL_CORPUS_CATALOG",
+    "SCENARIO_EXTERNAL_ID_ALIASES",
     "CorpusIngestionResult",
     "CorpusProvenanceRecord",
     "ExternalCorpusIngestor",
     "list_supported_external_sources",
+    "resolve_canonical_external_asset_id",
 ]
 
 DATASET_ATTRIBUTIONS: dict[AssetSource, str] = {
@@ -51,6 +53,36 @@ DATASET_ATTRIBUTIONS: dict[AssetSource, str] = {
     AssetSource.THINGI10K: "Thingi10K (CC0-1.0 / MIT)",
     AssetSource.TANKS_AND_TEMPLES: "Tanks and Temples Benchmark (CC-BY-4.0)",
 }
+
+# Canonical mapping from Synapse-Bench external scenario IDs (and legacy M69 IDs)
+# to the 10 canonical external asset IDs so ExternalCorpusIngestor and Synapse-Bench
+# resolve the exact same staged cache directory.
+SCENARIO_EXTERNAL_ID_ALIASES: dict[str, str] = {
+    # 10 canonical Synapse-Bench scenario IDs -> canonical asset IDs
+    "t1_ext_gso_ceramic_mug": "gso_ceramic_mug",
+    "t2_ext_gso_sneaker_orbit": "gso_sneaker_scan",
+    "t2_ext_gso_toy_truck": "gso_toy_truck",
+    "t2_ext_abo_metal_lamp": "abo_metal_lamp",
+    "t2_ext_abo_wooden_chair": "abo_wooden_chair",
+    "t3_ext_abo_fabric_sofa": "abo_fabric_sofa",
+    "t2_ext_omni_scanned_fruit": "omni_scanned_fruit",
+    "t3_ext_omni_plush_bear": "omni_plush_bear",
+    "t3_ext_thingi10k_gear_mechanism": "thingi10k_gear",
+    "t4_ext_thingi10k_lattice_stress": "thingi10k_lattice",
+    # Legacy M69 training corpus IDs -> canonical asset IDs
+    "abo_armchair_frame": "abo_wooden_chair",
+    "abo_table_lamp": "abo_metal_lamp",
+    "omni_sculpted_vase": "omni_plush_bear",
+    "omni_apple_scan": "omni_scanned_fruit",
+    "thingi_mechanical_gear": "thingi10k_gear",
+    "thingi_bracket_mount": "thingi10k_lattice",
+}
+
+
+def resolve_canonical_external_asset_id(asset_or_scenario_id: str) -> str:
+    """Resolve a Synapse-Bench scenario ID or legacy corpus ID to its canonical asset ID."""
+    return SCENARIO_EXTERNAL_ID_ALIASES.get(asset_or_scenario_id, asset_or_scenario_id)
+
 
 EXTERNAL_CORPUS_CATALOG: dict[AssetSource, tuple[ExternalDatasetSpec, ...]] = {
     AssetSource.OBJAVERSE: (
@@ -87,7 +119,16 @@ EXTERNAL_CORPUS_CATALOG: dict[AssetSource, tuple[ExternalDatasetSpec, ...]] = {
             source=AssetSource.GSO,
             asset_id="gso_sneaker_scan",
             license="CC-BY-4.0",
-            dataset_category="scanned_footwear",
+            dataset_category="footwear",
+            fallback_procedural="cube",
+            up_axis="Z",
+            require_watertight=True,
+        ),
+        ExternalDatasetSpec(
+            source=AssetSource.GSO,
+            asset_id="gso_toy_truck",
+            license="CC-BY-4.0",
+            dataset_category="toys",
             fallback_procedural="cube",
             up_axis="Z",
             require_watertight=True,
@@ -96,7 +137,16 @@ EXTERNAL_CORPUS_CATALOG: dict[AssetSource, tuple[ExternalDatasetSpec, ...]] = {
     AssetSource.ABO: (
         ExternalDatasetSpec(
             source=AssetSource.ABO,
-            asset_id="abo_armchair_frame",
+            asset_id="abo_metal_lamp",
+            license="CC-BY-4.0",
+            dataset_category="lighting",
+            fallback_procedural="cone",
+            up_axis="Y",
+            require_watertight=True,
+        ),
+        ExternalDatasetSpec(
+            source=AssetSource.ABO,
+            asset_id="abo_wooden_chair",
             license="CC-BY-4.0",
             dataset_category="furniture",
             fallback_procedural="cube",
@@ -105,10 +155,10 @@ EXTERNAL_CORPUS_CATALOG: dict[AssetSource, tuple[ExternalDatasetSpec, ...]] = {
         ),
         ExternalDatasetSpec(
             source=AssetSource.ABO,
-            asset_id="abo_table_lamp",
+            asset_id="abo_fabric_sofa",
             license="CC-BY-4.0",
-            dataset_category="lighting",
-            fallback_procedural="cone",
+            dataset_category="furniture",
+            fallback_procedural="cube",
             up_axis="Y",
             require_watertight=True,
         ),
@@ -116,18 +166,18 @@ EXTERNAL_CORPUS_CATALOG: dict[AssetSource, tuple[ExternalDatasetSpec, ...]] = {
     AssetSource.OMNIOBJECT3D: (
         ExternalDatasetSpec(
             source=AssetSource.OMNIOBJECT3D,
-            asset_id="omni_sculpted_vase",
+            asset_id="omni_scanned_fruit",
             license="CC-BY-4.0",
-            dataset_category="ceramics",
-            fallback_procedural="cylinder",
+            dataset_category="food",
+            fallback_procedural="sphere",
             up_axis="Z",
             require_watertight=True,
         ),
         ExternalDatasetSpec(
             source=AssetSource.OMNIOBJECT3D,
-            asset_id="omni_apple_scan",
+            asset_id="omni_plush_bear",
             license="CC-BY-4.0",
-            dataset_category="fruit",
+            dataset_category="toys",
             fallback_procedural="sphere",
             up_axis="Z",
             require_watertight=True,
@@ -136,19 +186,19 @@ EXTERNAL_CORPUS_CATALOG: dict[AssetSource, tuple[ExternalDatasetSpec, ...]] = {
     AssetSource.THINGI10K: (
         ExternalDatasetSpec(
             source=AssetSource.THINGI10K,
-            asset_id="thingi_mechanical_gear",
+            asset_id="thingi10k_gear",
             license="CC0-1.0",
-            dataset_category="cad_mechanical",
+            dataset_category="mechanical",
             fallback_procedural="torus",
             up_axis="Z",
             require_watertight=True,
         ),
         ExternalDatasetSpec(
             source=AssetSource.THINGI10K,
-            asset_id="thingi_bracket_mount",
+            asset_id="thingi10k_lattice",
             license="MIT",
-            dataset_category="cad_structural",
-            fallback_procedural="cube",
+            dataset_category="lattice",
+            fallback_procedural="torus",
             up_axis="Z",
             require_watertight=True,
         ),
@@ -251,9 +301,10 @@ class ExternalCorpusIngestor:
 
         for spec in specs:
             validate_external_license(spec.source, spec.license)
+            canonical_id = resolve_canonical_external_asset_id(spec.asset_id)
             asset_obj = Asset(
                 source=spec.source,
-                id=spec.asset_id,
+                id=canonical_id,
                 sha256=spec.sha256 or None,
                 license=spec.license,
                 dataset_category=spec.dataset_category,

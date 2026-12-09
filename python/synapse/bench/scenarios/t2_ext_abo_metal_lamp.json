@@ -11,6 +11,12 @@
   "asset": {
     "source": "abo",
     "id": "abo_metal_lamp",
+    "url": "https://huggingface.co/datasets/sautille-stroke/synapse-benchmark-assets/resolve/main/external/abo/abo_metal_lamp.glb",
+    "mirror_urls": [
+      "${DERVGEN_ASSET_MIRROR}/external/abo/abo_metal_lamp.glb",
+      "https://hf-mirror.com/datasets/sautille-stroke/synapse-benchmark-assets/resolve/main/external/abo/abo_metal_lamp.glb"
+    ],
+    "sha256": null,
     "license": "CC-BY-4.0",
     "dataset_category": "lighting",
     "fallback_procedural": "cone",
