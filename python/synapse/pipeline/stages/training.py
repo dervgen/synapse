@@ -2,12 +2,14 @@
 
 from __future__ import annotations
 
+import json
 from pathlib import Path
 from typing import Any
 
 import numpy as np
 
 from synapse.errors import (
+    AssetNotFoundError,
     ContractValidationError,
     QualityGateError,
 )
@@ -23,21 +25,104 @@ from synapse.training.backbone import (
 )
 from synapse.training.feature_store import (
     FeatureStoreBuilder,
+    LatentEncoderProtocol,
     LinearProjectionEncoder,
     LinearProjectionTextEncoder,
+    TextEncoderProtocol,
+    UMT5TextEncoder,
+    WanCausalVAEEncoder,
     format_structured_caption,
 )
 from synapse.training.packager import package_and_gate_lora_bundle
 from synapse.training.trainer import LoRATrainConfig, StatelessLoRATrainer
+
+_SIDECAR_NPY_SUFFIXES: tuple[str, ...] = (
+    ".fgpp.npy",
+    ".fgpp_cond.npy",
+    ".camera.npy",
+    ".cameras.npy",
+)
+
+
+def _is_video_sample_npy(path: Path) -> bool:
+    name_lower = path.name.lower()
+    return name_lower.endswith(".npy") and not any(
+        name_lower.endswith(suf) for suf in _SIDECAR_NPY_SUFFIXES
+    )
+
+
+def _load_optional_sidecar_array(
+    npy_path: Path,
+    *,
+    sidecar_suffixes: tuple[str, ...],
+    explicit_source: str | Path | None = None,
+    single_sample: bool = False,
+) -> np.ndarray | None:
+    stem = npy_path.stem
+    for suf in sidecar_suffixes:
+        cand = npy_path.with_name(f"{stem}{suf}")
+        if cand.is_file():
+            return np.asarray(np.load(str(cand), allow_pickle=False))
+
+    if explicit_source is not None and str(explicit_source).strip():
+        src_path = Path(explicit_source)
+        if src_path.is_dir():
+            for name in (f"{stem}.npy", *(f"{stem}{suf}" for suf in sidecar_suffixes)):
+                cand = src_path / name
+                if cand.is_file():
+                    return np.asarray(np.load(str(cand), allow_pickle=False))
+        elif src_path.is_file() and single_sample:
+            return np.asarray(np.load(str(src_path), allow_pickle=False))
+    return None
+
+
+def _trim_temporal_sample(
+    video_frames: np.ndarray,
+    fgpp_cond: np.ndarray | None,
+    camera_matrices: np.ndarray | None,
+    num_frames: int | None,
+) -> tuple[np.ndarray, np.ndarray | None, np.ndarray | None]:
+    if num_frames is None:
+        return video_frames, fgpp_cond, camera_matrices
+    if video_frames.ndim >= 1 and video_frames.shape[0] > num_frames:
+        video_frames = video_frames[:num_frames]
+    if fgpp_cond is not None and fgpp_cond.ndim == 4:
+        if (
+            FeatureStoreBuilder._is_wan_control_layout(fgpp_cond)
+            and fgpp_cond.shape[1] > num_frames
+        ):
+            fgpp_cond = fgpp_cond[:, :num_frames]
+        elif fgpp_cond.shape[0] > num_frames:
+            fgpp_cond = fgpp_cond[:num_frames]
+    if (
+        camera_matrices is not None
+        and camera_matrices.ndim == 3
+        and camera_matrices.shape[0] > num_frames
+    ):
+        camera_matrices = camera_matrices[:num_frames]
+    return video_frames, fgpp_cond, camera_matrices
 
 
 @register_stage("lora_preencode")
 def handle_lora_preencode(
     manifest: BundleManifest,
 ) -> dict[str, Any]:
-    """Pre-encode FGPP + video frames into feature shards."""
+    """Pre-encode FGPP + video frames into feature shards.
+
+    Defaults to real :class:`WanCausalVAEEncoder` + :class:`UMT5TextEncoder`
+    (failing closed with ExitCode 30 when weights or GPU dependencies are
+    absent) unless ``allow_mock_encoder=True`` is explicitly requested.
+    """
     params = dict(manifest.params)
-    int(params.get("num_frames", 17))
+    raw_num_frames = params.get("num_frames")
+    target_num_frames: int | None = None
+    if raw_num_frames is not None:
+        target_num_frames = int(raw_num_frames)
+        if target_num_frames < 1:
+            raise ContractValidationError(
+                f"lora_preencode num_frames must be >= 1, got {target_num_frames}.",
+                agent_fix_hint="Pass a positive integer for num_frames.",
+            )
 
     output_dir = resolve_stage_output_path(
         manifest,
@@ -48,8 +133,6 @@ def handle_lora_preencode(
     # Load real dataset — no synthetic fallback
     dataset_dir_str = manifest.inputs.get("dataset_dir", "")
     if not dataset_dir_str or not Path(dataset_dir_str).is_dir():
-        from synapse.errors import AssetNotFoundError
-
         raise AssetNotFoundError(
             f"Dataset directory not found: {dataset_dir_str!r}",
             agent_fix_hint=(
@@ -60,15 +143,10 @@ def handle_lora_preencode(
         )
 
     dataset_dir = Path(dataset_dir_str)
-    enc = LinearProjectionEncoder()
-    txt_enc = LinearProjectionTextEncoder()
-    builder = FeatureStoreBuilder(enc, txt_enc)
 
-    # Each .npy file in the dataset directory is a sample
-    sample_files = sorted(dataset_dir.glob("*.npy"))
+    # Each non-sidecar .npy file in the dataset directory is a video sample
+    sample_files = sorted(p for p in dataset_dir.glob("*.npy") if _is_video_sample_npy(p))
     if not sample_files:
-        from synapse.errors import AssetNotFoundError
-
         raise AssetNotFoundError(
             f"No .npy sample files found in {dataset_dir}",
             agent_fix_hint=(
@@ -76,8 +154,64 @@ def handle_lora_preencode(
             ),
         )
 
+    allow_mock_encoder = bool(params.get("allow_mock_encoder", params.get("mock_encoder", False)))
+    enc: LatentEncoderProtocol
+    txt_enc: TextEncoderProtocol
+    if allow_mock_encoder:
+        enc = LinearProjectionEncoder()
+        txt_enc = LinearProjectionTextEncoder()
+        encoder_kind = "mock"
+    else:
+        vae_path = (
+            params.get("vae_model_path")
+            or params.get("base_model")
+            or manifest.inputs.get("vae_model")
+            or manifest.inputs.get("base_model")
+        )
+        text_enc_path = (
+            params.get("text_encoder_path")
+            or params.get("t5_model_path")
+            or params.get("base_model")
+            or manifest.inputs.get("text_encoder_model")
+            or manifest.inputs.get("base_model")
+        )
+        wan_enc = WanCausalVAEEncoder(
+            model_path=vae_path,
+            device=params.get("device"),
+        )
+        t5_enc = UMT5TextEncoder(
+            model_path=text_enc_path,
+            device=params.get("device"),
+        )
+        wan_enc.ensure_loaded()
+        t5_enc.ensure_loaded()
+        enc = wan_enc
+        txt_enc = t5_enc
+        encoder_kind = "wan_vae_umt5"
+
+    commercial_only = bool(params.get("commercial_only", True))
+    require_license_metadata = bool(params.get("require_license_metadata", False))
+    default_license_spdx = params.get("license_spdx")
+    default_source_model_id = params.get("source_model_id")
+
+    builder = FeatureStoreBuilder(
+        enc,
+        txt_enc,
+        commercial_only=commercial_only,
+        require_license_metadata=require_license_metadata,
+    )
+
+    fgpp_source = manifest.inputs.get("fgpp_dir") or manifest.inputs.get("fgpp_cond")
+    camera_source = manifest.inputs.get("camera_dir") or manifest.inputs.get("camera_matrices")
+    inline_fgpp = params.get("fgpp_cond")
+    inline_camera = params.get("camera_matrices")
+    single_sample = len(sample_files) == 1
+
+    fgpp_cond_count = 0
+    camera_matrices_count = 0
+
     for i, npy_path in enumerate(sample_files):
-        video_frames = np.load(str(npy_path))
+        video_frames = np.asarray(np.load(str(npy_path), allow_pickle=False))
         caption_path = npy_path.with_suffix(".txt")
         if caption_path.is_file():
             caption = caption_path.read_text(encoding="utf-8").strip()
@@ -89,10 +223,56 @@ def handle_lora_preencode(
                 camera_motion="static",
                 art_style_tag="photorealistic",
             )
+
+        fgpp_cond = _load_optional_sidecar_array(
+            npy_path,
+            sidecar_suffixes=(".fgpp_cond.npy", ".fgpp.npy"),
+            explicit_source=fgpp_source,
+            single_sample=single_sample,
+        )
+        if fgpp_cond is None and single_sample and inline_fgpp is not None:
+            fgpp_cond = np.asarray(inline_fgpp)
+
+        camera_matrices = _load_optional_sidecar_array(
+            npy_path,
+            sidecar_suffixes=(".camera.npy", ".cameras.npy"),
+            explicit_source=camera_source,
+            single_sample=single_sample,
+        )
+        if camera_matrices is None and single_sample and inline_camera is not None:
+            camera_matrices = np.asarray(inline_camera)
+
+        video_frames, fgpp_cond, camera_matrices = _trim_temporal_sample(
+            video_frames,
+            fgpp_cond,
+            camera_matrices,
+            target_num_frames,
+        )
+
+        sample_spdx = default_license_spdx
+        sample_source_model = default_source_model_id
+        meta_path = npy_path.with_name(f"{npy_path.stem}.meta.json")
+        if meta_path.is_file():
+            meta_obj = json.loads(meta_path.read_text(encoding="utf-8"))
+            if isinstance(meta_obj, dict):
+                if meta_obj.get("license_spdx") is not None:
+                    sample_spdx = meta_obj["license_spdx"]
+                if meta_obj.get("source_model_id") is not None:
+                    sample_source_model = meta_obj["source_model_id"]
+
+        if fgpp_cond is not None:
+            fgpp_cond_count += 1
+        if camera_matrices is not None:
+            camera_matrices_count += 1
+
         builder.add_sample(
             sample_id=f"sample_{i:04d}",
             video_frames=video_frames,
             caption=caption,
+            fgpp_cond=fgpp_cond,
+            camera_matrices=camera_matrices,
+            license_spdx=str(sample_spdx) if sample_spdx is not None else None,
+            source_model_id=str(sample_source_model) if sample_source_model is not None else None,
         )
 
     # Fail-closed: 0 accepted samples → exit 40
@@ -115,6 +295,11 @@ def handle_lora_preencode(
         },
         "accepted_samples": accepted,
         "rejected_samples": builder.rejected_count,
+        "encoder_kind": encoder_kind,
+        "mock_encoder": allow_mock_encoder,
+        "num_frames": target_num_frames,
+        "fgpp_cond_count": fgpp_cond_count,
+        "camera_matrices_count": camera_matrices_count,
     }
 
 
@@ -223,7 +408,13 @@ def handle_lora_train(
         explicit_targets=list(target_modules) if target_modules else None,
     )
 
-    trainer = StatelessLoRATrainer(config)
+    trainer = StatelessLoRATrainer(
+        config,
+        commercial_only=bool(params.get("commercial_only", True)),
+        require_license_metadata=bool(params.get("require_license_metadata", False)),
+        license_spdx=params.get("license_spdx"),
+        source_model_id=params.get("source_model_id"),
+    )
     trainer.inject_lora(model, resolved_targets)
     trainer.freeze_backbone(model)
     trainer.enable_gradient_checkpointing(model)
@@ -237,7 +428,7 @@ def handle_lora_train(
 
     skipped_steps = 0
     if config.loss_mode == "grpo":
-        from synapse.rl.flow_grpo import run_flow_grpo_training
+        from synapse.rl.flow_grpo import _normalize_latent_shape, run_flow_grpo_training
 
         grpo_out = run_flow_grpo_training(
             category=config.category,
@@ -255,6 +446,12 @@ def handle_lora_train(
             model=model,
             backbone_kind=backbone_kind,
             lora_trainer=trainer,
+            candidate_builder=params.get("candidate_builder"),
+            reward_oracle=params.get("reward_oracle"),
+            allow_proxy_candidate=bool(params.get("allow_proxy_candidate", True)),
+            latent_shape=_normalize_latent_shape(params.get("latent_shape")),
+            condition_batch=params.get("condition_batch"),
+            reference=params.get("reference"),
         )
         step = int(grpo_out["steps_completed"])
         skipped_steps = int(grpo_out["skipped_steps"])

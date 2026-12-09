@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable
+import inspect
+import json
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Literal
@@ -45,7 +47,100 @@ def infer_model_input_dim(module: Any, default: int = 64) -> int:
             in_feat = getattr(child, "in_features", None)
             if isinstance(in_feat, int) and in_feat > 0:
                 return in_feat
+        for child in named_mods():
+            child_ch = getattr(child, "in_channels", None)
+            if isinstance(child_ch, int) and child_ch > 0:
+                return child_ch
     return int(default)
+
+
+def _normalize_latent_shape(
+    latent_shape: Sequence[int] | str | None,
+) -> tuple[int, ...] | None:
+    """Validate and normalize an explicit latent tensor shape (2D ``[B, D]`` or 5D ``[B, C, T, H, W]``)."""
+    if latent_shape is None:
+        return None
+    raw_items: Sequence[Any]
+    if isinstance(latent_shape, str):
+        text = latent_shape.strip()
+        if not text:
+            return None
+        if text.startswith("[") or text.startswith("("):
+            try:
+                parsed = json.loads(text.replace("(", "[").replace(")", "]"))
+            except json.JSONDecodeError as exc:
+                raise ContractValidationError(
+                    f"Invalid latent_shape string {latent_shape!r}: {exc}",
+                    agent_fix_hint="Pass e.g. '1,16,5,8,8' or '[1, 16, 5, 8, 8]'.",
+                ) from exc
+            if not isinstance(parsed, list):
+                raise ContractValidationError(
+                    f"latent_shape must decode to a list of positive ints, got {type(parsed).__name__}.",
+                    agent_fix_hint="Pass e.g. [1, 16, 5, 8, 8] or [1, 64].",
+                )
+            raw_items = parsed
+        else:
+            raw_items = [tok.strip() for tok in text.split(",") if tok.strip()]
+    else:
+        raw_items = latent_shape
+
+    dims: list[int] = []
+    for item in raw_items:
+        if isinstance(item, bool):
+            raise ContractValidationError(
+                f"Invalid boolean dimension in latent_shape: {latent_shape!r}",
+                agent_fix_hint="Use positive integers for latent_shape dimensions.",
+            )
+        try:
+            d = int(item)
+        except (TypeError, ValueError) as exc:
+            raise ContractValidationError(
+                f"Non-integer dimension {item!r} in latent_shape {latent_shape!r}.",
+                agent_fix_hint="Use positive integers, e.g. (1, 16, 5, 8, 8) or (1, 64).",
+            ) from exc
+        if d < 1:
+            raise ContractValidationError(
+                f"All latent_shape dimensions must be >= 1, got {d} in {latent_shape!r}.",
+                agent_fix_hint="Provide strictly positive dimensions for latent_shape.",
+            )
+        dims.append(d)
+
+    if len(dims) < 2:
+        raise ContractValidationError(
+            f"latent_shape must have at least 2 dimensions (e.g. [B, D] or [B, C, T, H, W]), got {tuple(dims)}.",
+            agent_fix_hint="Provide a 2D [B, D] or 5D [B, C, T, H, W] shape.",
+        )
+    return tuple(dims)
+
+
+def _invoke_candidate_builder(
+    candidate_builder: Callable[..., dict[str, Any]],
+    traj: SDETrajectory,
+    idx: int,
+    step: int,
+) -> dict[str, Any]:
+    """Invoke a 2-arg ``(traj, idx)`` or 3-arg ``(traj, idx, step)`` reward oracle builder."""
+    try:
+        sig = inspect.signature(candidate_builder)
+        positional = [
+            p
+            for p in sig.parameters.values()
+            if p.kind
+            in (inspect.Parameter.POSITIONAL_ONLY, inspect.Parameter.POSITIONAL_OR_KEYWORD)
+        ]
+        has_varargs = any(
+            p.kind == inspect.Parameter.VAR_POSITIONAL for p in sig.parameters.values()
+        )
+        if has_varargs or len(positional) >= 3:
+            return candidate_builder(traj, idx, step)
+        if (
+            "step" in sig.parameters
+            and sig.parameters["step"].kind == inspect.Parameter.KEYWORD_ONLY
+        ):
+            return candidate_builder(traj, idx, step=step)
+    except (TypeError, ValueError):
+        pass
+    return candidate_builder(traj, idx)
 
 
 class FlowGRPOConfig(BaseModel):
@@ -65,6 +160,8 @@ class FlowGRPOConfig(BaseModel):
     on_degenerate_group: Literal["skip", "raise"] = "skip"
     max_grad_norm: float = Field(default=1.0, gt=0.0)
     seed: int = 42
+    allow_proxy_candidate: bool = True
+    latent_shape: tuple[int, ...] | None = None
 
 
 @dataclass(frozen=True)
@@ -214,10 +311,11 @@ class FlowGRPOTrainer:
         self,
         trajectories: list[SDETrajectory],
         *,
-        candidate_builder: Callable[[SDETrajectory, int], dict[str, Any]] | None = None,
+        candidate_builder: Callable[..., dict[str, Any]] | None = None,
         reference: dict[str, Any] | None = None,
         step: int = 0,
         update_scheduler: bool = True,
+        allow_proxy_candidate: bool | None = None,
     ) -> tuple[np.ndarray, list[CompositeRewardBreakdown], float, float]:
         """Phase 2: Score rollouts via CompositeRewardModel and compute normalized advantages."""
         if not trajectories:
@@ -226,11 +324,27 @@ class FlowGRPOTrainer:
                 agent_fix_hint="Ensure group_size >= 2 and rollout collection returned trajectories.",
             )
 
+        effective_allow_proxy = (
+            self.config.allow_proxy_candidate
+            if allow_proxy_candidate is None
+            else bool(allow_proxy_candidate)
+        )
+        if candidate_builder is None and not effective_allow_proxy:
+            raise ContractValidationError(
+                "Flow-GRPO requires an external physical/render candidate_builder (reward oracle) "
+                "when allow_proxy_candidate=False (NEG-M88-07).",
+                agent_fix_hint=(
+                    "Bind a real render/physics candidate_builder callback to FlowGRPOTrainer / "
+                    "run_flow_grpo_training(), or explicitly set allow_proxy_candidate=True "
+                    "for offline CPU unit tests."
+                ),
+            )
+
         breakdowns: list[CompositeRewardBreakdown] = []
         active_weights = self.scheduler.get_weights() if self.scheduler is not None else None
         for idx, traj in enumerate(trajectories):
             if candidate_builder is not None:
-                cand = candidate_builder(traj, idx)
+                cand = _invoke_candidate_builder(candidate_builder, traj, idx, step)
             else:
                 cand = _build_default_latent_candidate(traj, idx, step)
             bd = self.reward_model.evaluate(
@@ -258,14 +372,29 @@ class FlowGRPOTrainer:
         base_noise: Any,
         condition_batch: dict[str, Any] | None = None,
         *,
-        candidate_builder: Callable[[SDETrajectory, int], dict[str, Any]] | None = None,
+        candidate_builder: Callable[..., dict[str, Any]] | None = None,
         reference: dict[str, Any] | None = None,
         step: int | None = None,
         update_scheduler: bool = True,
         observe_hacking: bool = True,
+        allow_proxy_candidate: bool | None = None,
     ) -> GRPOStepResult:
         """Execute full 3-phase Flow-GRPO iteration."""
         import torch
+
+        effective_allow_proxy = (
+            self.config.allow_proxy_candidate
+            if allow_proxy_candidate is None
+            else bool(allow_proxy_candidate)
+        )
+        if candidate_builder is None and not effective_allow_proxy:
+            raise ContractValidationError(
+                "Flow-GRPO train_step requires an external candidate_builder (reward oracle) "
+                "when allow_proxy_candidate=False (NEG-M88-07).",
+                agent_fix_hint=(
+                    "Pass a real candidate_builder callback or set allow_proxy_candidate=True."
+                ),
+            )
 
         cur_step = self._step_count if step is None else int(step)
         trajectories = self.collect_rollouts(
@@ -278,6 +407,7 @@ class FlowGRPOTrainer:
             reference=reference,
             step=cur_step,
             update_scheduler=update_scheduler,
+            allow_proxy_candidate=effective_allow_proxy,
         )
         raw_rewards = tuple(float(bd.total_reward) for bd in breakdowns)
         l0_rate = float(np.mean([1.0 if bd.layer0_passed else 0.0 for bd in breakdowns]))
@@ -442,17 +572,40 @@ class FlowGRPOTrainer:
         *,
         steps: int,
         base_noise: Any | None = None,
+        latent_shape: Sequence[int] | None = None,
         condition_batch: dict[str, Any] | None = None,
-        candidate_builder: Callable[[SDETrajectory, int], dict[str, Any]] | None = None,
+        candidate_builder: Callable[..., dict[str, Any]] | None = None,
         reference: dict[str, Any] | None = None,
         step_start: int = 0,
+        allow_proxy_candidate: bool | None = None,
     ) -> list[GRPOStepResult]:
-        """Run *steps* consecutive Flow-GRPO optimization iterations and collect telemetry."""
+        """Run *steps* consecutive Flow-GRPO optimization iterations and collect telemetry.
+
+        Supports both 5D ``[B, C, T, H, W]`` Wan DiT tensors (via ``latent_shape`` or
+        ``base_noise``) and 2D ``[B, D]`` unit-test tensors.
+        """
         import torch
 
         if steps < 1:
             raise ValueError(f"steps must be >= 1, got {steps}")
 
+        effective_allow_proxy = (
+            self.config.allow_proxy_candidate
+            if allow_proxy_candidate is None
+            else bool(allow_proxy_candidate)
+        )
+        if candidate_builder is None and not effective_allow_proxy:
+            raise ContractValidationError(
+                "Flow-GRPO run_steps requires an external candidate_builder (reward oracle) "
+                "when allow_proxy_candidate=False (NEG-M88-07).",
+                agent_fix_hint=(
+                    "Pass candidate_builder=<callable> or explicitly allow_proxy_candidate=True."
+                ),
+            )
+
+        resolved_shape = _normalize_latent_shape(
+            latent_shape if latent_shape is not None else self.config.latent_shape
+        )
         dim = infer_model_input_dim(module)
         param_iter = getattr(module, "parameters", None)
         first_param = next(iter(param_iter()), None) if callable(param_iter) else None
@@ -460,7 +613,12 @@ class FlowGRPOTrainer:
 
         results: list[GRPOStepResult] = []
         for idx in range(steps):
-            noise = base_noise if base_noise is not None else torch.randn(1, dim, device=device)
+            if base_noise is not None:
+                noise = base_noise
+            elif resolved_shape is not None:
+                noise = torch.randn(*resolved_shape, device=device)
+            else:
+                noise = torch.randn(1, dim, device=device)
             results.append(
                 self.train_step(
                     module,
@@ -469,6 +627,7 @@ class FlowGRPOTrainer:
                     candidate_builder=candidate_builder,
                     reference=reference,
                     step=step_start + idx,
+                    allow_proxy_candidate=effective_allow_proxy,
                 )
             )
         return results
@@ -573,14 +732,42 @@ def run_flow_grpo_training(
     lora_trainer: Any | None = None,
     explicit_targets: list[str] | None = None,
     fail_on_all_skipped: bool = True,
+    candidate_builder: Callable[..., Any] | None = None,
+    reward_oracle: Callable[..., Any] | None = None,
+    allow_proxy_candidate: bool = True,
+    latent_shape: tuple[int, ...] | Sequence[int] | None = None,
+    base_noise: Any | None = None,
+    condition_batch: dict[str, Any] | None = None,
+    reference: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     """Unified Flow-GRPO online LoRA training runner shared by CLI and RFC-0039 stages.
 
     Handles lazy PyTorch validation, config parsing, backbone resolution, LoRA
     injection/freezing, SelfPacedRewardScheduler + RewardHackingDetector wiring,
-    multi-step GRPO rollout updates, fail-closed all-skip protection, and
-    safetensors checkpoint export.
+    multi-step GRPO rollout updates across 5D ``[B, C, T, H, W]`` or 2D ``[B, D]``
+    latents with an external physical/render reward oracle, fail-closed proxy &
+    all-skip protection, and safetensors checkpoint export.
     """
+    if candidate_builder is not None and reward_oracle is not None:
+        raise ContractValidationError(
+            "Specify only one of 'candidate_builder' or 'reward_oracle', not both.",
+            agent_fix_hint="Pass either candidate_builder or reward_oracle to run_flow_grpo_training().",
+        )
+    effective_candidate_builder = (
+        candidate_builder if candidate_builder is not None else reward_oracle
+    )
+    if effective_candidate_builder is None and not allow_proxy_candidate:
+        raise ContractValidationError(
+            "run_flow_grpo_training() requires an external physical/render candidate_builder "
+            "(or reward_oracle) when allow_proxy_candidate=False (NEG-M88-07).",
+            agent_fix_hint=(
+                "Pass candidate_builder=<callable> / reward_oracle=<callable>, or set "
+                "allow_proxy_candidate=True explicitly for unit testing."
+            ),
+        )
+
+    resolved_latent_shape = _normalize_latent_shape(latent_shape)
+
     try:
         import torch  # noqa: F401
     except ImportError as err:
@@ -615,6 +802,8 @@ def run_flow_grpo_training(
             kl_coef=float(kl_coef),
             lr=float(resolved_lora_cfg.lr_spatial if lora_config is not None else lr),
             seed=int(seed),
+            allow_proxy_candidate=bool(allow_proxy_candidate),
+            latent_shape=resolved_latent_shape,
         )
     except Exception as exc:
         raise ContractValidationError(
@@ -647,7 +836,16 @@ def run_flow_grpo_training(
     scheduler = SelfPacedRewardScheduler()
     hacking_guard = RewardHackingDetector() if enable_hacking_guard else None
     grpo = FlowGRPOTrainer(grpo_cfg, scheduler=scheduler, hacking_detector=hacking_guard)
-    step_results = grpo.run_steps(resolved_model, steps=int(steps))
+    step_results = grpo.run_steps(
+        resolved_model,
+        steps=int(steps),
+        base_noise=base_noise,
+        latent_shape=resolved_latent_shape,
+        condition_batch=condition_batch,
+        candidate_builder=effective_candidate_builder,
+        reference=reference,
+        allow_proxy_candidate=bool(allow_proxy_candidate),
+    )
     skipped = sum(1 for r in step_results if r.skipped)
     if fail_on_all_skipped and skipped == len(step_results):
         raise EmptyAdvantageGroupError(
@@ -675,5 +873,7 @@ def run_flow_grpo_training(
         "scheduler_weights": scheduler.get_weights(),
         "backbone_kind": resolved_backbone_kind,
         "mock_backbone": resolved_backbone_kind == "mock",
+        "latent_shape": list(resolved_latent_shape) if resolved_latent_shape is not None else None,
+        "used_proxy_candidate": effective_candidate_builder is None,
         "lora_config": resolved_lora_cfg.model_dump(),
     }

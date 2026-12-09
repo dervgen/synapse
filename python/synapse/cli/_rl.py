@@ -116,6 +116,11 @@ def _cmd_rl_construct_local(args: argparse.Namespace) -> dict[str, Any]:
         prompt=str(getattr(args, "prompt", "localized geometry refinement")),
         sample_id=str(getattr(args, "sample_id", "local_dpo_0000")),
         output_dir=getattr(args, "output", None),
+        serving_url=getattr(args, "serving_url", None),
+        model_path=getattr(args, "model_path", None),
+        license_spdx=getattr(args, "license_spdx", None),
+        source_model_id=getattr(args, "source_model_id", None),
+        commercial_only=not bool(getattr(args, "allow_non_commercial", False)),
     )
 
 
@@ -128,12 +133,20 @@ def _cmd_rl_train_grpo(args: argparse.Namespace) -> dict[str, Any]:
             agent_fix_hint='Pass e.g. \'{"category":"motion","rank":4,"group_size":2}\'.',
         )
 
-    from synapse.rl.flow_grpo import run_flow_grpo_training
+    from synapse.rl.flow_grpo import _normalize_latent_shape, run_flow_grpo_training
 
     raw_steps: Any = getattr(args, "steps", None)
     if raw_steps is None:
         raw_steps = config_dict.get("steps", 2)
     steps = int(2 if raw_steps is None else raw_steps)
+
+    raw_latent_shape = getattr(args, "latent_shape", None)
+    if raw_latent_shape is None:
+        raw_latent_shape = config_dict.get("latent_shape")
+    latent_shape = _normalize_latent_shape(raw_latent_shape)
+
+    no_proxy = bool(getattr(args, "no_proxy_candidate", False))
+    allow_proxy = False if no_proxy else bool(config_dict.get("allow_proxy_candidate", True))
 
     return run_flow_grpo_training(
         category=str(config_dict.get("category", "motion")),
@@ -149,6 +162,11 @@ def _cmd_rl_train_grpo(args: argparse.Namespace) -> dict[str, Any]:
         mock_backbone=bool(getattr(args, "mock_backbone", False)),
         enable_hacking_guard=bool(config_dict.get("enable_hacking_guard", True)),
         output_dir=Path(getattr(args, "output", "output/rl_grpo")),
+        latent_shape=latent_shape,
+        allow_proxy_candidate=allow_proxy,
+        reference=config_dict.get("reference")
+        if isinstance(config_dict.get("reference"), dict)
+        else None,
     )
 
 
@@ -335,6 +353,26 @@ def register_rl_subparser(
     local_p.add_argument("--seed", type=int, default=42, help="Random seed")
     local_p.add_argument("--sample-id", default="local_dpo_0000", help="Output sample ID")
     local_p.add_argument("--prompt", default="localized geometry refinement", help="Prompt text")
+    local_p.add_argument(
+        "--serving-url",
+        default=None,
+        help="Optional VACE HTTP serving endpoint URL (e.g. http://127.0.0.1:8080/v1/vace) for model_inpaint",
+    )
+    local_p.add_argument(
+        "--model-path",
+        default=None,
+        help="Optional local Diffusers VACE model path for model_inpaint",
+    )
+    local_p.add_argument("--license-spdx", default=None, help="Optional SPDX license tag")
+    local_p.add_argument(
+        "--source-model-id", default=None, help="Optional upstream source model ID"
+    )
+    local_p.add_argument(
+        "--allow-non-commercial",
+        action="store_true",
+        default=False,
+        help="Opt out of strict commercial SPDX/model guard (research-only)",
+    )
     local_p.add_argument("--output", default=None, help="Optional output directory for .npy arrays")
 
     grpo_p = rl_sub.add_parser(
@@ -350,6 +388,17 @@ def register_rl_subparser(
         action="store_true",
         default=False,
         help="Explicitly allow synthetic mock DiT backbone for CPU verification",
+    )
+    grpo_p.add_argument(
+        "--latent-shape",
+        default=None,
+        help="Optional explicit latent tensor shape (e.g. '1,16,5,8,8' for 5D Wan DiT or '1,64')",
+    )
+    grpo_p.add_argument(
+        "--no-proxy-candidate",
+        action="store_true",
+        default=False,
+        help="Fail closed (exit 10) unless an external reward oracle is bound (disables proxy scorer)",
     )
     grpo_p.add_argument("--output", default="output/rl_grpo", help="Output weights directory")
 

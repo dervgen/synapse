@@ -22,7 +22,13 @@ import numpy as np
 from pydantic import BaseModel, Field, model_validator
 
 from synapse.adapters.base import PreparedConditionPayload, VideoGenerationConfig
-from synapse.adapters.vace import VaceTaskMode, VCUPayload
+from synapse.adapters.vace import (
+    DiffusersVaceBackend,
+    FoundaryVaceBackend,
+    VaceAdapter,
+    VaceTaskMode,
+    VCUPayload,
+)
 from synapse.composite.blend import border_ring_lab_match
 from synapse.errors import (
     AssetNotFoundError,
@@ -33,6 +39,7 @@ from synapse.fgpp.frame import CameraParams, FGPPFrame, FGPPSequence
 from synapse.observability import get_probe
 from synapse.refine.stitcher import ScalpelStitcher, StitchConfig
 from synapse.refine.types import AnatomicalRegion, FusionMethod, RefinementResult
+from synapse.training._license_guard import assert_commercial_training_license
 
 __all__ = [
     "LocalCorruptConfig",
@@ -300,12 +307,26 @@ class LocalDPOPairConstructor:
         *,
         vace_adapter: Any | None = None,
         stitcher: ScalpelStitcher | None = None,
+        commercial_only: bool = True,
+        require_license_metadata: bool = False,
+        license_spdx: str | None = None,
+        source_model_id: str | None = None,
     ) -> None:
         self.config = config or LocalCorruptConfig()
         self._vace_adapter = vace_adapter
         self._stitcher = stitcher or ScalpelStitcher(
             StitchConfig(border_ring_px=self.config.border_ring_px)
         )
+        self._commercial_only = bool(commercial_only)
+        self._require_license_metadata = bool(require_license_metadata)
+        if license_spdx is not None or source_model_id is not None:
+            assert_commercial_training_license(
+                license_spdx=license_spdx,
+                source_model_id=source_model_id,
+                commercial_only=self._commercial_only,
+                require_license_metadata=self._require_license_metadata,
+                context="LocalDPOPairConstructor.__init__",
+            )
 
     def construct_pair(
         self,
@@ -314,14 +335,24 @@ class LocalDPOPairConstructor:
         defect_face_mask: np.ndarray | None = None,
         prompt: str = "",
         seed: int = 42,
+        license_spdx: str | None = None,
+        source_model_id: str | None = None,
     ) -> LocalDPOPair:
         """Construct a localized preference pair from clean ground-truth frames.
 
         Raises:
             BackendUnavailableError: (ExitCode 30) when ``strategy="model_inpaint"``
                 and no VACE adapter is configured.
-            ContractValidationError: (ExitCode 10) when shape or R8 coverage fails.
+            ContractValidationError: (ExitCode 10) when SPDX commercial guard, shape,
+                or R8 coverage fails.
         """
+        assert_commercial_training_license(
+            license_spdx=license_spdx,
+            source_model_id=source_model_id,
+            commercial_only=self._commercial_only,
+            require_license_metadata=self._require_license_metadata,
+            context="LocalDPOPairConstructor.construct_pair",
+        )
         arr = np.asarray(chosen_frames)
         if arr.ndim != 4 or arr.shape[-1] != 3:
             raise ContractValidationError(
@@ -556,10 +587,86 @@ class LocalDPOPairConstructor:
         return out
 
 
+def _load_video_frames_from_path(v_path: Path) -> np.ndarray:
+    """Load ``[T, H, W, 3]`` video frames from a ``.npy`` file, image folder, or video file."""
+    if not v_path.exists():
+        raise AssetNotFoundError(
+            f"Input video path not found: {v_path}",
+            agent_fix_hint="Provide an existing .npy array, frame directory, or video file at video_path.",
+        )
+
+    if v_path.is_dir():
+        img_exts = {".png", ".jpg", ".jpeg", ".webp", ".bmp"}
+        img_files = sorted(
+            p for p in v_path.iterdir() if p.is_file() and p.suffix.lower() in img_exts
+        )
+        if not img_files:
+            raise AssetNotFoundError(
+                f"No image frames found in directory: {v_path}",
+                agent_fix_hint="Populate the directory with .png/.jpg RGB frame images.",
+            )
+        try:
+            from PIL import Image
+        except ImportError as exc:
+            raise BackendUnavailableError(
+                "Pillow is required to load image frames from a directory.",
+                agent_fix_hint="Install Pillow or pass a .npy array via video_path.",
+            ) from exc
+        loaded = [np.asarray(Image.open(p).convert("RGB"), dtype=np.uint8) for p in img_files]
+        return np.stack(loaded, axis=0)
+
+    suffix = v_path.suffix.lower()
+    if suffix == ".npy":
+        arr = np.load(str(v_path), allow_pickle=False)
+        return np.asarray(arr)
+
+    if suffix in {".png", ".jpg", ".jpeg", ".webp", ".bmp"}:
+        try:
+            from PIL import Image
+        except ImportError as exc:
+            raise BackendUnavailableError(
+                "Pillow is required to load image files for LocalDPO.",
+                agent_fix_hint="Install Pillow or pass a .npy array via video_path.",
+            ) from exc
+        img = np.asarray(Image.open(v_path).convert("RGB"), dtype=np.uint8)
+        return img[np.newaxis, ...]
+
+    try:
+        import cv2
+    except ImportError as exc:
+        raise BackendUnavailableError(
+            f"OpenCV (cv2) is required to decode video file '{v_path}'.",
+            agent_fix_hint="Install opencv-python-headless (synapse[image]) or pass a .npy array.",
+        ) from exc
+
+    cap = cv2.VideoCapture(str(v_path))
+    if not cap.isOpened():
+        raise AssetNotFoundError(
+            f"Failed to open video file: {v_path}",
+            agent_fix_hint="Verify the video file is readable and uses a supported codec.",
+        )
+    decoded: list[np.ndarray] = []
+    try:
+        while True:
+            ok, bgr = cap.read()
+            if not ok or bgr is None:
+                break
+            decoded.append(cv2.cvtColor(bgr, cv2.COLOR_BGR2RGB))
+    finally:
+        cap.release()
+    if not decoded:
+        raise ContractValidationError(
+            f"Video file '{v_path}' contained 0 decodable frames.",
+            agent_fix_hint="Provide a non-empty video file or .npy array.",
+        )
+    return np.stack(decoded, axis=0).astype(np.uint8, copy=False)
+
+
 def run_local_dpo_construct_job(
     *,
     strategy: str = "procedural_artifact",
     video_path: str | Path | None = None,
+    frames: np.ndarray | None = None,
     num_frames: int = 5,
     height: int = 32,
     width: int = 32,
@@ -568,19 +675,32 @@ def run_local_dpo_construct_job(
     prompt: str = "localized geometry refinement",
     sample_id: str = "local_dpo_0000",
     output_dir: str | Path | None = None,
+    vace_adapter: VaceAdapter | Any | None = None,
+    serving_url: str | None = None,
+    model_path: str | Path | None = None,
+    defect_face_mask: np.ndarray | None = None,
+    license_spdx: str | None = None,
+    source_model_id: str | None = None,
+    commercial_only: bool = True,
+    require_license_metadata: bool = False,
 ) -> dict[str, Any]:
     """Shared LocalDPO pair construction job used by CLI and RFC-0039 stages."""
     strategy_lit: Literal["model_inpaint", "procedural_artifact"] = (
         "model_inpaint" if strategy == "model_inpaint" else "procedural_artifact"
     )
-    if video_path:
-        v_path = Path(video_path)
-        if not v_path.is_file():
-            raise AssetNotFoundError(
-                f"Input video .npy not found: {v_path}",
-                agent_fix_hint="Provide an existing .npy array at video_path.",
-            )
-        frames = np.load(str(v_path))
+
+    assert_commercial_training_license(
+        license_spdx=license_spdx,
+        source_model_id=source_model_id,
+        commercial_only=commercial_only,
+        require_license_metadata=require_license_metadata,
+        context=f"run_local_dpo_construct_job({sample_id})",
+    )
+
+    if frames is not None:
+        video_frames = np.asarray(frames)
+    elif video_path:
+        video_frames = _load_video_frames_from_path(Path(video_path))
     else:
         if num_frames < 1 or height < 8 or width < 8:
             raise ContractValidationError(
@@ -588,14 +708,49 @@ def run_local_dpo_construct_job(
                 agent_fix_hint="Pass num_frames >= 1 and height, width >= 8.",
             )
         rng = np.random.default_rng(int(seed))
-        frames = rng.integers(32, 224, size=(num_frames, height, width, 3), dtype=np.uint8)
+        video_frames = rng.integers(32, 224, size=(num_frames, height, width, 3), dtype=np.uint8)
+
+    resolved_vace: Any | None = vace_adapter
+    vace_backend_kind: str | None = None
+    if strategy_lit == "model_inpaint":
+        if resolved_vace is not None:
+            inner_backend = getattr(resolved_vace, "_backend", None)
+            vace_backend_kind = (
+                type(inner_backend).__name__
+                if inner_backend is not None
+                else type(resolved_vace).__name__
+            )
+        elif serving_url is not None and str(serving_url).strip():
+            resolved_vace = VaceAdapter(
+                backend=FoundaryVaceBackend(endpoint_url=str(serving_url).strip()),
+                task_mode=VaceTaskMode.MASKED_VIDEO_TO_VIDEO,
+            )
+            vace_backend_kind = "foundary_http"
+        elif model_path is not None and str(model_path).strip():
+            resolved_vace = VaceAdapter(
+                backend=DiffusersVaceBackend(model_path=model_path),
+                task_mode=VaceTaskMode.MASKED_VIDEO_TO_VIDEO,
+            )
+            vace_backend_kind = "diffusers_local"
 
     cfg = LocalCorruptConfig(
         strategy=strategy_lit,
         num_regions=int(num_regions),
     )
-    constructor = LocalDPOPairConstructor(cfg, vace_adapter=None)
-    pair = constructor.construct_pair(frames, prompt=prompt, seed=int(seed))
+    constructor = LocalDPOPairConstructor(
+        cfg,
+        vace_adapter=resolved_vace,
+        commercial_only=commercial_only,
+        require_license_metadata=require_license_metadata,
+    )
+    pair = constructor.construct_pair(
+        video_frames,
+        defect_face_mask=defect_face_mask,
+        prompt=prompt,
+        seed=int(seed),
+        license_spdx=license_spdx,
+        source_model_id=source_model_id,
+    )
 
     output_dir_str: str | None = None
     if output_dir is not None:
@@ -611,6 +766,7 @@ def run_local_dpo_construct_job(
     return {
         "sample_id": sample_id,
         "strategy": strategy_lit,
+        "vace_backend": vace_backend_kind,
         "chosen_shape": list(pair.chosen_frames.shape),
         "rejected_shape": list(pair.rejected_frames.shape),
         "union_mask_shape": list(pair.union_mask.shape),
