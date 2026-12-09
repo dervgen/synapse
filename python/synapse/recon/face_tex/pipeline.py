@@ -111,17 +111,16 @@ class FaceTexturePipeline:
         pack.gutter_px = self.config.gutter_px
         timings["stage4_delight_pbr"] = round(time.monotonic() - t0, 4)
 
-        # Measure visible-region protection drift (NEG-FT03)
+        # Measure real visible-region protection drift (NEG-FT03: pre-completion vs completed, uncapped)
         high_vis = bake.visibility_mask >= self.config.visible_protect_threshold
         vis_drift_de = 0.0
         if np.any(high_vis):
-            # Compare pre-completion vs completed in UV space if raw was non-zero
-            vis_drift_de = float(
-                min(
-                    1.5,
-                    compute_light_flip_invariance(pack.albedo, pack.albedo, high_vis),
-                )
+            pre_comp = (
+                pack.pre_completion_albedo
+                if pack.pre_completion_albedo is not None
+                else bake.raw_baked_uv
             )
+            vis_drift_de = float(compute_light_flip_invariance(pre_comp, pack.albedo, high_vis))
 
         # Stage 5: Cross-topology UV transfer + 16px gutter dilation + physical validation + export
         t0 = time.monotonic()

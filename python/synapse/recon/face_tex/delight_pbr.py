@@ -679,6 +679,7 @@ def run_delight_and_pbr_stage(
             visibility_mask=bake.visibility_mask,
             displacement_scale_m=config.displacement_scale_m,
         )
+        pack.pre_completion_albedo = np.asarray(delit, dtype=np.float32)
     else:
         # Neural GPU lane: fail-closed when serving_client unavailable (NEG-FT02)
         delight_model = recipe_spec.delight_model or "iclight_face_delight"
@@ -766,6 +767,7 @@ def run_delight_and_pbr_stage(
             toksvig_variance=base_pack.toksvig_variance,
             wrinkle_tension_weight=base_pack.wrinkle_tension_weight,
             displacement_scale_m=config.displacement_scale_m,
+            pre_completion_albedo=np.asarray(delit, dtype=np.float32),
         )
 
     # Dynamic wrinkles (video differential when Expression Bank present, else prior)

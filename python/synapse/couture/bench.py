@@ -556,43 +556,53 @@ def _check_mikk_tangent_continuity(part: GlbPartMesh) -> tuple[bool, float, list
         )
         return False, max_norm_err, reasons
 
-    if part.tangents is not None:
-        if part.tangents.shape[0] != part.positions.shape[0] or part.tangents.shape[1] < 3:
-            reasons.append(f"Part '{part.part_name}' has malformed TANGENT attribute shape.")
-            return False, 1.0, reasons
-        if not np.all(np.isfinite(part.tangents)):
-            reasons.append(f"Part '{part.part_name}' contains non-finite tangent vectors.")
-            return False, 1.0, reasons
-        t_xyz = part.tangents[:, :3]
-        t_norms = np.linalg.norm(t_xyz, axis=1)
-        ortho_err = float(np.max(np.abs(np.sum(part.normals * t_xyz, axis=1))))
-        if float(np.max(np.abs(t_norms - 1.0))) > 1e-2 or ortho_err > 0.05:
-            reasons.append(
-                f"Part '{part.part_name}' MikkTSpace tangent-normal orthogonality violated "
-                f"(ortho_err={ortho_err:.4f})."
-            )
-            return False, ortho_err, reasons
-        if part.tangents.shape[1] >= 4:
-            handedness = part.tangents[:, 3]
-            if not np.all(np.isclose(np.abs(handedness), 1.0, atol=1e-2)):
-                reasons.append(f"Part '{part.part_name}' TANGENT.w handedness not in {{-1, +1}}.")
-                return False, 1.0, reasons
-        return True, ortho_err, reasons
-
-    # Derive canonical orthonormal tangent basis from verified vertex normals
-    up_ref = np.where(
-        np.abs(part.normals[:, 1:2]) < 0.95,
-        np.array([[0.0, 1.0, 0.0]], dtype=np.float64),
-        np.array([[1.0, 0.0, 0.0]], dtype=np.float64),
-    )
-    t_vec = np.cross(up_ref, part.normals)
-    t_len = np.linalg.norm(t_vec, axis=1, keepdims=True)
-    if float(np.min(t_len)) < 1e-6:
-        reasons.append(f"Part '{part.part_name}' failed to construct non-degenerate tangent basis.")
+    if part.tangents is None:
+        reasons.append(
+            f"Part '{part.part_name}' is missing explicit MikkTSpace TANGENT vertex attribute (NEG-V8-03)."
+        )
         return False, 1.0, reasons
-    t_unit = t_vec / t_len
-    ortho_err = float(np.max(np.abs(np.sum(part.normals * t_unit, axis=1))))
-    return ortho_err < 1e-4, ortho_err, reasons
+
+    if part.tangents.shape[0] != part.positions.shape[0] or part.tangents.shape[1] < 3:
+        reasons.append(f"Part '{part.part_name}' has malformed TANGENT attribute shape.")
+        return False, 1.0, reasons
+    if not np.all(np.isfinite(part.tangents)):
+        reasons.append(f"Part '{part.part_name}' contains non-finite tangent vectors.")
+        return False, 1.0, reasons
+    t_xyz = part.tangents[:, :3]
+    t_norms = np.linalg.norm(t_xyz, axis=1)
+    ortho_err = float(np.max(np.abs(np.sum(part.normals * t_xyz, axis=1))))
+    if float(np.max(np.abs(t_norms - 1.0))) > 1e-2 or ortho_err > 0.05:
+        reasons.append(
+            f"Part '{part.part_name}' MikkTSpace tangent-normal orthogonality violated "
+            f"(ortho_err={ortho_err:.4f})."
+        )
+        return False, ortho_err, reasons
+    if part.tangents.shape[1] >= 4:
+        handedness = part.tangents[:, 3]
+        if not np.all(np.isclose(np.abs(handedness), 1.0, atol=1e-2)):
+            reasons.append(f"Part '{part.part_name}' TANGENT.w handedness not in {{-1, +1}}.")
+            return False, 1.0, reasons
+    return True, ortho_err, reasons
+
+
+def _compute_part_normal_hf_energy(part: GlbPartMesh) -> float:
+    """Measure real high-frequency surface normal variation on a part mesh (not roughness proxy)."""
+    if part.normals is None or len(part.normals) == 0 or len(part.indices) == 0:
+        return 0.0
+    nrm = np.asarray(part.normals, dtype=np.float64)
+    if not np.all(np.isfinite(nrm)):
+        return 0.0
+    n_len = np.linalg.norm(nrm, axis=1, keepdims=True)
+    n_unit = nrm / np.maximum(n_len, 1e-8)
+    f = np.asarray(part.indices, dtype=np.int64)
+    valid = (f >= 0).all(axis=1) & (f < len(n_unit)).all(axis=1)
+    if not np.any(valid):
+        return 0.0
+    fv = f[valid]
+    d01 = np.linalg.norm(n_unit[fv[:, 1]] - n_unit[fv[:, 0]], axis=1)
+    d12 = np.linalg.norm(n_unit[fv[:, 2]] - n_unit[fv[:, 1]], axis=1)
+    d20 = np.linalg.norm(n_unit[fv[:, 0]] - n_unit[fv[:, 2]], axis=1)
+    return float(np.sqrt(np.mean((d01 * d01 + d12 * d12 + d20 * d20) / 3.0)))
 
 
 def evaluate_couture_asset(
@@ -605,6 +615,8 @@ def evaluate_couture_asset(
     roughness_overrides: Mapping[str, Sequence[Sequence[float]]] | None = None,
     uv_mask_overrides: Mapping[str, Sequence[Sequence[bool]]] | None = None,
     albedo_override: tuple[float, float] | None = None,
+    albedo_map_overrides: Mapping[str, NDArray[np.float64]] | None = None,
+    normal_map_overrides: Mapping[str, Sequence[Sequence[float]]] | None = None,
     spdx_override: str | None = None,
     mikk_t_space_override: bool | None = None,
 ) -> CoutureAssetEvalResult:
@@ -748,11 +760,18 @@ def evaluate_couture_asset(
             g2_reasons.append(f"Part '{pid}' is missing its 2D roughness grid.")
             continue
         uv_mask = uv_mask_overrides.get(pid) if uv_mask_overrides is not None else None
-        hf_energy = _compute_grid_hf_energy(grid)
-        g4_hf_per_part[pid] = hf_energy
+        rough_hf_energy = _compute_grid_hf_energy(grid)
+        part_mesh_for_hf = parts_by_name.get(pid) or (parts[idx] if idx < len(parts) else None)
+        if normal_map_overrides is not None and pid in normal_map_overrides:
+            normal_hf_energy = _compute_grid_hf_energy(normal_map_overrides[pid])
+        elif part_mesh_for_hf is not None:
+            normal_hf_energy = _compute_part_normal_hf_energy(part_mesh_for_hf)
+        else:
+            normal_hf_energy = 0.0
+        g4_hf_per_part[pid] = normal_hf_energy
         total_texels_per_part[pid] = len(grid) * (len(grid[0]) if len(grid) > 0 else 0)
 
-        # Evaluate G-CHS-02 strictly on roughness microsurface (albedo & MikkT checked in G-CHS-03/04)
+        # Evaluate G-CHS-02 strictly on real measured roughness & normal HF energy (zero upward clamp!)
         micro = evaluate_roughness_microsurface(
             grid,
             uv_mask,
@@ -760,13 +779,10 @@ def evaluate_couture_asset(
             coat_weight=tmpl.coat_weight,
             albedo_min_linear=tmpl.albedo_min_linear,
             albedo_max_linear=tmpl.albedo_max_linear,
-            tangent_normal_hf_energy=(
-                max(hf_energy, MIN_MATTE_TANGENT_NORMAL_HF_ENERGY)
-                if tmpl.finish_class == "organic_or_fabric_matte" and hf_energy > 0.0
-                else hf_energy
-            ),
+            tangent_normal_hf_energy=normal_hf_energy,
             mikk_t_space_verified=True,
         )
+        _ = rough_hf_energy
         valid_texels_per_part[pid] = int(micro["valid_uv_texel_count"])
         entropy_bits = float(micro["roughness_shannon_entropy_bits"])
         local_var = float(micro["roughness_local_variance_16x16"])
@@ -828,13 +844,19 @@ def evaluate_couture_asset(
         part_mesh = parts_by_name.get(pid) or (parts[idx] if idx < len(parts) else None)
         if albedo_override is not None:
             a_min, a_max = float(albedo_override[0]), float(albedo_override[1])
+        elif albedo_map_overrides is not None and pid in albedo_map_overrides:
+            tex = np.asarray(albedo_map_overrides[pid], dtype=np.float64)
+            if tex.size == 0 or not np.all(np.isfinite(tex)):
+                a_min, a_max = float("nan"), float("nan")
+            else:
+                a_min, a_max = float(np.min(tex)), float(np.max(tex))
         elif part_mesh is not None:
             rgb = part_mesh.base_color_factor[:3]
             a_min = float(min(rgb))
             a_max = float(max(rgb))
         else:
-            tmpl = _lookup_part_template(entry.category, pid, idx)
-            a_min, a_max = tmpl.albedo_min_linear, tmpl.albedo_max_linear
+            # Missing part mesh must fail G-CHS-03 honestly (never substitute passing template defaults!)
+            a_min, a_max = float("nan"), float("nan")
 
         finite_ok = math.isfinite(a_min) and math.isfinite(a_max)
         bounds_ok = (

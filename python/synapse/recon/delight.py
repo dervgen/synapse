@@ -202,9 +202,12 @@ def decompose_intrinsic(
     albedo_map = np.clip(albedo_map, 0.0, 1.0) if is_uint8 else np.clip(albedo_map, 0.0, None)
     albedo_map = albedo_map.astype(np.float32)
 
-    shading_out = np.clip(shading_map, 0.0, e_max).astype(np.float32)
+    # Reconstruct diffuse irradiance from solved 2nd-order SH coefficients (never tautological rad/shading*shading)
+    sh_basis_full = evaluate_spherical_harmonics_basis(flat_nrm)
+    sh_shading = np.clip((sh_basis_full @ sh_rgb_coeffs).reshape(h, w, 3), eps, e_max)
+    shading_out = sh_shading.astype(np.float32)
 
-    relit = albedo_map.astype(np.float64) * shading_map
+    relit = albedo_map.astype(np.float64) * sh_shading
     specular_map = np.maximum(0.0, rad - relit).astype(np.float32)
 
     relit_clamped = np.clip(relit, 0.0, 1.0)

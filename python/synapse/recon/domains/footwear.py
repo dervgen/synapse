@@ -398,30 +398,11 @@ class FootwearPack:
                         ctx.parts_registry["shoe_right"].faces = rf
             elif act.action_id == "inject_footwear_openpbr_parts":
                 plan = self.resolve_recon_and_material_plan(spec)
-                if (
-                    not ctx.parts_registry
-                    and ctx.mesh_vertices is not None
-                    and ctx.mesh_faces is not None
-                ):
-                    key = (
-                        "crystal_vamp"
-                        if spec.sub_category == "crystal_stiletto"
-                        else "calfskin_upper"
-                    )
-                    ctx.parts_registry[key] = PartGeometry(
-                        part_id=key,
-                        vertices=np.asarray(ctx.mesh_vertices, dtype=np.float64),
-                        faces=np.asarray(ctx.mesh_faces, dtype=np.int64),
-                        material_category=key,
-                        openpbr=dict(plan.openpbr_defaults.get(key, {})),
-                    )
-                else:
-                    for pid, part in ctx.parts_registry.items():
-                        if pid in plan.openpbr_defaults:
-                            part.openpbr.update(plan.openpbr_defaults[pid])
-                    if spec.sub_category == "crystal_stiletto":
-                        first = next(iter(ctx.parts_registry.values()))
-                        first.openpbr.update(FOOTWEAR_OPENPBR_DEFAULTS["crystal_vamp"])
+                # Only update OpenPBR defaults on genuinely segmented matching parts;
+                # never clone the entire raw mesh into a fake 'crystal_vamp' part (NEG-V8-03).
+                for pid, part in ctx.parts_registry.items():
+                    if pid in plan.openpbr_defaults:
+                        part.openpbr.update(plan.openpbr_defaults[pid])
             elif act.action_id == "repair_footwear_delight" and ctx.albedo_rgb is not None:
                 ctx.albedo_rgb, ctx.roughness_map = apply_delight_soft_shoulder_repair(
                     ctx.albedo_rgb, ctx.roughness_map

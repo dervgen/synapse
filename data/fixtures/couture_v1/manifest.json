@@ -6,7 +6,7 @@
     {
       "category": "footwear",
       "mesh_relpath": "meshes/footwear.glb",
-      "mesh_sha256": "50db00f74808da2a4f024c8061b140be7691079af0e51815bb12ddfd525471dd",
+      "mesh_sha256": "56ec75dc8a9b6c532c7d350ec3608c417659c3da655f60325e1a2f05fb3c0158",
       "part_ids": [
         "steel_shank_core",
         "toe_box_flex_hinge",
@@ -23,7 +23,7 @@
     {
       "category": "lingerie_bra",
       "mesh_relpath": "meshes/lingerie_bra.glb",
-      "mesh_sha256": "ebe7cad1e089dc507a6aaf50fb139ab4626777b8a3e5dabab121970d1b045d10",
+      "mesh_sha256": "53ac9fdf1d3935e2e593f09e393664f84c19dece3c24b439fbd52744f2db51f4",
       "part_ids": [
         "molded_cup_shell",
         "lace_trim_and_clasp"
@@ -38,7 +38,7 @@
     {
       "category": "blouse",
       "mesh_relpath": "meshes/blouse.glb",
-      "mesh_sha256": "0cba36ab9632404bcf31c3159b9168400c0d8bac7a17cca81acdfcb62db87e78",
+      "mesh_sha256": "52b59323a9a97c357a42f44e98963e3bb6b5bacaba3fd403ff766a19d644dffc",
       "part_ids": [
         "silk_blouse_shell",
         "placket_buttons_hardware"
@@ -53,7 +53,7 @@
     {
       "category": "skirt",
       "mesh_relpath": "meshes/skirt.glb",
-      "mesh_sha256": "6dffd3d3303afaeacd3bf805f0d47e6e2fe07420b593b5093bbf5465aba0ba5a",
+      "mesh_sha256": "4338ddb4e580fbaf861c9cd40e061e7b46643ae84c0b4ef49eb28f1d431e856e",
       "part_ids": [
         "slit_pencil_skirt_shell"
       ],
@@ -66,7 +66,7 @@
     {
       "category": "jewelry",
       "mesh_relpath": "meshes/jewelry.glb",
-      "mesh_sha256": "4dbce4d60c9759969b02dd5265261686032cccfcf7b3222b3706f1d3a41f9d5b",
+      "mesh_sha256": "5b65bef157a3982f2a932ba17a18210c4c7a67f4a884a4cb2582def1f17ee091",
       "part_ids": [
         "precious_metal_chain"
       ],
@@ -79,7 +79,7 @@
     {
       "category": "hosiery",
       "mesh_relpath": "meshes/hosiery.glb",
-      "mesh_sha256": "e4b34b28bd62a76d30de15858e06da4097b7cb7923d22b393cf0ff84ac5dedd6",
+      "mesh_sha256": "aaf02bbeb4150987069fd027a6641c185ceabd425d39bb7bebdc26d06ad1e22b",
       "part_ids": [
         "ribbed_sheer_hosiery"
       ],
@@ -92,7 +92,7 @@
     {
       "category": "towel",
       "mesh_relpath": "meshes/towel.glb",
-      "mesh_sha256": "02a122cac947e2b2edeb92d8b24afd64dc51ae605b84edca42eeff910ade0629",
+      "mesh_sha256": "543a751d4c8567078d3af38998c83e45cb00653f3d31346e4e59de1f3d6121f3",
       "part_ids": [
         "terry_cloth_towel"
       ],

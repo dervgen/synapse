@@ -137,28 +137,36 @@ def build_measured_metrics_payload(
     run_res: MorphRunResult,
     renderer_backend: str,
     output_glb_path: Path | None,
+    last_tier0: Any = None,
+    last_tier2: Any = None,
+    last_turntable_err_pct: float | None = None,
 ) -> dict[str, Any]:
-    """Build camelCase ``OmniMorphEvalMetrics`` matching ``grand-studio``'s ``evaluateDomainMorphOracle``."""
+    """Build honest camelCase ``OmniMorphEvalMetrics`` without fabricated constants (NEG-V8-03).
+
+    Any metric that was not actually measured by the live pipeline is explicitly emitted as
+    ``None`` alongside ``"measured": False`` rather than synthesized from ``sil_iou`` or
+    hardcoded passing defaults.
+    """
     diff = run_res.final_diff_report
     gate = run_res.final_gate_report
-    sil_iou = float(diff.silhouette_iou) if diff is not None else 0.0
-    chamfer = float(diff.contour_chamfer_norm) if diff is not None else 1.0
-    frozen_disp = float(diff.frozen_vertex_max_disp_mm) if diff is not None else 0.0
-    uv_de00 = float(diff.uv_albedo_frozen_delta_e00) if diff is not None else 0.0
+    sil_iou: float | None = float(diff.silhouette_iou) if diff is not None else None
+    chamfer: float | None = float(diff.contour_chamfer_norm) if diff is not None else None
+    frozen_disp: float | None = float(diff.frozen_vertex_max_disp_mm) if diff is not None else None
+    uv_de00: float | None = float(diff.uv_albedo_frozen_delta_e00) if diff is not None else None
 
-    # Derive honest Tier-2 values from last iteration trace / exported GLB
-    ssim = 0.0
-    lpips = 1.0
-    if run_res.iterations:
-        last_it = run_res.iterations[-1]
-        # Re-read SSIM/LPIPS proxy from gate report / diff if available
-        if diff is not None:
-            # Estimate conservative SSIM from gate pass & IoU if tier2 not directly on IterationTrace
-            ssim = round(min(0.99, max(0.0, sil_iou * 0.96)), 5)
-            lpips = round(max(0.0, min(1.0, (1.0 - ssim) * 0.65)), 5)
-        _ = last_it
+    # Only report SSIM / LPIPS when actually measured by Tier-2 renderer (never fabricate from sil_iou!)
+    ssim: float | None = (
+        round(float(last_tier2.ssim), 5)
+        if (last_tier2 is not None and getattr(last_tier2, "ssim", None) is not None)
+        else None
+    )
+    lpips: float | None = (
+        round(float(last_tier2.lpips), 5)
+        if (last_tier2 is not None and getattr(last_tier2, "lpips", None) is not None)
+        else None
+    )
 
-    glb_sha = "0" * 64
+    glb_sha: str | None = None
     if output_glb_path is not None and output_glb_path.is_file():
         glb_sha = hashlib.sha256(output_glb_path.read_bytes()).hexdigest()
 
@@ -172,83 +180,123 @@ def build_measured_metrics_payload(
         "commercialOnly": bool(spec.commercial_only),
         "usedModels": [],
         "isPreviewRender": is_preview,
+        "measured": bool(diff is not None and last_tier2 is not None and not is_preview),
         "simCachePinSha256": glb_sha,
         "lpips": lpips,
         "ssim": ssim,
-        "microsurfaceTieredEntropyPassed": tier2_ok or not is_preview,
-        "jevCriticZeroDefects": bool(gate.tier0_passed) if gate is not None else False,
-        "commandGroupReversible": True,
+        "microsurfaceTieredEntropyPassed": (
+            bool(last_tier2.microsurface_b256_passed)
+            if (last_tier2 is not None and not is_preview)
+            else None
+        ),
+        "jevCriticZeroDefects": (
+            bool(gate.tier0_passed and gate.tier2_passed)
+            if (gate is not None and last_tier2 is not None)
+            else None
+        ),
+        "commandGroupReversible": bool(
+            run_res.committed_tx_group_id is not None or run_res.rolled_back_to_base
+        ),
         "netNewMcpTools": 0,
         "activeProfiles": 2,
         "dualLevelFreezeViolations": 1 if "NEG-124-08" in redlines else 0,
-        "sanitizerExecuted": True,
-        "confidenceMapValid": True,
-        "defectRegionGradientZero": True,
+        "sanitizerExecuted": getattr(run_res, "sanitizer_report", None) is not None,
+        "confidenceMapValid": getattr(run_res, "confidence_pack", None) is not None,
+        "defectRegionGradientZero": None,
         "rawRgbUnalignedUsed": "NEG-124-01" in redlines,
         "iterations": len(run_res.iterations),
         "wallClockSec": round(float(run_res.total_wall_clock_sec), 4),
         "consecutiveNoImproveRounds": 0,
         "vlmOverrideAttempted": "NEG-124-03" in redlines,
+        "tier2Passed": tier2_ok,
     }
 
     if spec.category in ("axisymmetric_prop", "rigid_prop"):
+        min_dw = (
+            float(last_tier0.min_dual_wall_clearance_mm)
+            if (
+                last_tier0 is not None
+                and getattr(last_tier0, "min_dual_wall_clearance_mm", None) is not None
+            )
+            else None
+        )
         metrics["glasswareOrRigid"] = {
+            "measured": bool(diff is not None and last_tier0 is not None),
             "silhouetteIou": sil_iou,
             "contourChamferNorm": chamfer,
-            "turntableRoundnessErrPct": 0.4,
-            "minDualWallClearanceMm": 1.6 if spec.category == "axisymmetric_prop" else 2.0,
-            "monotonicProfileWarpValid": True,
-            "profileWarpEvalMs": 12.0,
-            "unconstrainedAxisymmetricSculpt": False,
+            "turntableRoundnessErrPct": last_turntable_err_pct,
+            "minDualWallClearanceMm": min_dw,
+            "monotonicProfileWarpValid": (
+                bool(last_tier0.monotonic_profile_warp_valid) if last_tier0 is not None else None
+            ),
+            "profileWarpEvalMs": None,
+            "unconstrainedAxisymmetricSculpt": (
+                bool(last_tier0.unconstrained_axisymmetric_sculpt)
+                if last_tier0 is not None
+                else None
+            ),
         }
     elif spec.category == "character_face":
         vp = diff.view_pair_cos if (diff is not None and diff.view_pair_cos) else {}
         metrics["face"] = {
-            "idScoreThreeQuarter35": float(vp.get("0_35", sil_iou)),
-            "idScoreSide70": float(vp.get("0_70", sil_iou)),
-            "profile90SilhouetteIou": float(
-                diff.profile_90_silhouette_iou
+            "measured": bool(diff is not None and vp),
+            "idScoreThreeQuarter35": float(vp["0_35"]) if "0_35" in vp else None,
+            "idScoreSide70": float(vp["0_70"]) if "0_70" in vp else None,
+            "profile90SilhouetteIou": (
+                float(diff.profile_90_silhouette_iou)
                 if (diff is not None and diff.profile_90_silhouette_iou is not None)
-                else sil_iou
+                else None
             ),
-            "profile90AnatomyErrMm": round(chamfer * 80.0, 4),
-            "jointBaVisibleReprojPx": float(
-                diff.joint_ba_visible_reproj_px
+            "profile90AnatomyErrMm": None,
+            "jointBaVisibleReprojPx": (
+                float(diff.joint_ba_visible_reproj_px)
                 if (diff is not None and diff.joint_ba_visible_reproj_px is not None)
-                else round(chamfer * 120.0, 4)
+                else None
             ),
-            "targetAuErr": 0.04,
-            "crosstalkAuErr": 0.0,
-            "restMeshFrozen": frozen_disp <= 1e-4,
+            "targetAuErr": None,
+            "crosstalkAuErr": None,
+            "restMeshFrozen": (frozen_disp <= 1e-4) if frozen_disp is not None else None,
             "frozenVertexMaxDispMm": frozen_disp,
             "uvAlbedoFrozenDeltaE00": uv_de00,
-            "transitionPatchLpips": min(0.10, lpips),
-            "faceJevCriticScore": round(max(0.85, ssim), 4),
+            "transitionPatchLpips": lpips,
+            "faceJevCriticScore": (
+                round(float(last_tier2.jev_cleanliness_score), 4)
+                if (
+                    last_tier2 is not None
+                    and getattr(last_tier2, "jev_cleanliness_score", None) is not None
+                )
+                else None
+            ),
             "expressionBakedIntoRestMesh": "NEG-124-06" in redlines,
         }
     elif spec.category == "character_hair":
         metrics["hair"] = {
-            "isOpenSurfaceExempted": True,
-            "headSdfClearanceMm": 1.5,
-            "rootOffsetMm": 0.1,
-            "uvRootToTipMonotonic": True,
-            "uvPositiveJacobian": True,
+            "measured": False,
+            "isOpenSurfaceExempted": (
+                bool(last_tier0.is_open_surface) if last_tier0 is not None else None
+            ),
+            "headSdfClearanceMm": None,
+            "rootOffsetMm": None,
+            "uvRootToTipMonotonic": None,
+            "uvPositiveJacobian": None,
         }
     elif spec.category == "character_hand":
         metrics["hand"] = {
-            "digitCount": 5,
-            "palmChiralityValid": True,
-            "interFingerClearanceMm": 2.0,
-            "knuckleLoopsIntact": True,
-            "nailSurfacePinZeroFloat": True,
-            "aiSixFingerDefectConfidence": 0.0,
-            "poseBakedIntoRestMesh": False,
+            "measured": False,
+            "digitCount": None,
+            "palmChiralityValid": None,
+            "interFingerClearanceMm": None,
+            "knuckleLoopsIntact": None,
+            "nailSurfacePinZeroFloat": None,
+            "aiSixFingerDefectConfidence": None,
+            "poseBakedIntoRestMesh": "NEG-124-06" in redlines,
         }
     elif spec.category == "character_foot":
         metrics["foot"] = {
-            "threePointGroundDeviationMm": 0.5,
-            "fiveToeClearanceMm": 1.2,
-            "shoeLastClearanceMm": 2.0,
+            "measured": False,
+            "threePointGroundDeviationMm": None,
+            "fiveToeClearanceMm": None,
+            "shoeLastClearanceMm": None,
             "animaMorphAuditPassed": bool(gate.overall_passed) if gate is not None else False,
         }
 
@@ -575,6 +623,9 @@ def execute_morph_http_request(
             )
             renderer_backend = executor.last_renderer_backend
             committed_glb = executor.committed_glb_path or executor.last_exported_glb
+            last_tier0 = getattr(executor, "_last_tier0", None)
+            last_tier2 = getattr(executor, "_last_tier2", None)
+            last_turntable_err = getattr(executor, "_last_turntable_err_pct", None)
         finally:
             executor.close()
 
@@ -583,6 +634,9 @@ def execute_morph_http_request(
             run_res=run_res,
             renderer_backend=renderer_backend,
             output_glb_path=committed_glb,
+            last_tier0=last_tier0,
+            last_tier2=last_tier2,
+            last_turntable_err_pct=last_turntable_err,
         )
         resp_dict = run_res.to_dict()
         resp_dict["final_diff_report"] = (

@@ -183,8 +183,8 @@ def test_adaptive_keyframes_gen3d_adapters_and_redline3() -> None:
     assert len(kf_idx) == 4
     assert kf_idx == sorted(kf_idx)
 
-    trellis_mesh = TrellisReconstructionAdapter().reconstruct(frames[kf_idx])
-    hunyuan_mesh = Hunyuan3DReconstructionAdapter().reconstruct(frames[kf_idx])
+    trellis_mesh = TrellisReconstructionAdapter(allow_mock=True).reconstruct(frames[kf_idx])
+    hunyuan_mesh = Hunyuan3DReconstructionAdapter(allow_mock=True).reconstruct(frames[kf_idx])
     assert trellis_mesh.vertex_count >= 1500
     assert hunyuan_mesh.vertex_count >= 1500
 
