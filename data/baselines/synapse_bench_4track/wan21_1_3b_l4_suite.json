@@ -579,10 +579,17 @@
     "uv_stretch": 1.08,
     "foot_sliding_cm": 0.0916,
     "bone_length_drift_pct": 2e-05,
-    "volume_breathing_pct": 0.85,
+    "volume_breathing_pct": 0.450347,
     "depth_probe_mode": "monocular_photometric_probe",
     "depth_rmse_m": 0.5026,
     "albedo_probe_mode": "monocular_photometric_probe",
     "albedo_delta_e00": 27.481226
+  },
+  "allow_untrained_control": true,
+  "suite_composition": {
+    "track1_3d_assets": "benchmarks/recon_bench/baseline_v1.json (ReconBench-v1 aggregate)",
+    "track2_video_continuity": "real NVIDIA L4 Wan-AI/Wan2.1-T2V-1.3B-Diffusers BF16 (10 steps, allow_untrained_control=true, R3D-18 FVD + optical flow, 4 scenarios @ 128x128x5f)",
+    "track3_kinematics_mocap": "silhouette_iou from real L4 Wan2.1-1.3B; foot_sliding_cm & bone_length_drift_pct from MotionBench commercial_subset_v1 (cpu-replay); volume_breathing_pct measured on Dynamic4D 33f closed torso proxy",
+    "track4_inverse_rendering": "real NVIDIA L4 Wan-AI/Wan2.1-T2V-1.3B-Diffusers BF16 (monocular depth probe, border ring CIEDE2000, albedo DeltaE00, light_dir_error_deg)"
   }
 }

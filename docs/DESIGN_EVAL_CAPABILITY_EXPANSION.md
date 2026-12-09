@@ -30,7 +30,7 @@ sources:
 
 ## §0 现状对齐看板 (`As-Built vs RFC Target & Active PLAN`)
 
-> 严格遵循 `GOVERNANCE.md §9.3` 现状↔理想对齐铁律，以下状态基于 `main @ 75b88c3`（Wave E1–E3 全部 12 PR 已合入）及 **Colab NVIDIA L4 (`22GB`)** 实卡标定证据（`PR-EV10` 封板，实测 `coverage_ratio=1.0`, `missing_metrics=[]`, `fvd_is_proxy=False`, `run_gpu_smoke --strict-real` 峰值 `17.63 GB` / `84.89s` PASS）。
+> 严格遵循 `GOVERNANCE.md §9.3` 现状↔理想对齐铁律，以下状态基于 `main @ 75b88c3`（Wave E1–E3 全部 12 PR 已合入）及 **Colab NVIDIA L4 (`22GB`)** 实卡先导标定证据（`PR-EV10` Pilot Seal：真实 `Wan2.1-T2V-1.3B` BF16 4 场景 + 真实 `DINOv2`/`LPIPS`/`R3D-18 FVD` 达 `coverage_ratio=1.0`, `missing_metrics=[]`, `fvd_is_proxy=False`；`run_gpu_smoke --strict-real` 峰值 `17.63 GB` / `84.89s` PASS，`fgpp_scene_id=synthetic_fallback`；其余 5 套子基线诚实标定为 `cpu_deterministic_fixture`/`cpu_analytic_replay`；`win-dev` 物理 GPU 跨渲染器实机抽样与 50 场景训练后 ControlNeXt 跑批待补）。
 
 | 子系统 / 能力维度 | 当前真实状态 (`As-Built @ PR-EV10`) | 真实文件映射 | 落地 PR 与实测证据 |
 |---|:---:|---|---|

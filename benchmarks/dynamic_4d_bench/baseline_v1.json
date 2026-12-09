@@ -13,7 +13,8 @@
     "hair_temporal_flicker_score": 0.0,
     "multi_subject_clearance_err_mm": 0.0,
     "viseme_jaw_consistency": 1.0,
-    "dual_renderer_delta_e00": 0.75
+    "dual_renderer_delta_e00": 0.75,
+    "volume_breathing_pct": 0.450347
   },
   "failed_gates": [],
   "elapsed_sec": 0.0152,
@@ -27,7 +28,9 @@
   },
   "git_sha": "75b88c3",
   "timestamp_utc": "2026-12-09T12:28:26.066937Z",
-  "hardware": "cuda (NVIDIA L4 22GB)",
+  "hardware": "cpu (deterministic replay on Colab host)",
   "is_mock": false,
-  "source_provenance": "dynamic_4d_replay_apache2_humanoid53_colab_l4"
+  "source_provenance": "dynamic_4d_replay_apache2_humanoid53_cpu_proxy",
+  "execution_tier": "cpu_deterministic_fixture",
+  "is_synthetic_fixture": true
 }

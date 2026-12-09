@@ -99,3 +99,30 @@ def test_hairgroom_serving_endpoint_routing_and_commercial_gate() -> None:
     with pytest.raises(ContractValidationError) as exc_info:
         run_domain_recon_pipeline(spec_nc, ctx, allow_procedural_fallback=True)
     assert exc_info.value.exit_code == ExitCode.CONTRACT_ERROR
+
+
+def test_domain_recon_bench_wires_hair_temporal_flicker_and_commercial_block(
+    tmp_path: Path,
+) -> None:
+    """F-04: domain_recon_bench emits hair_temporal_flicker_score and blocks hairstep under commercial_only."""
+    from synapse.bench.domain_recon_bench import run_domain_recon_bench
+
+    hair_suite = REPO_ROOT / "benchmarks" / "recon_bench" / "domains" / "hair_suite_v1.json"
+    clean_res = run_domain_recon_bench([hair_suite], mode="fast", inject_degradation=False)
+    deg_res = run_domain_recon_bench([hair_suite], mode="fast", inject_degradation=True)
+
+    clean_agg = clean_res["suites"][0]["aggregate_metrics"]
+    deg_agg = deg_res["suites"][0]["aggregate_metrics"]
+    assert "hair_temporal_flicker_score" in clean_agg
+    assert "hair_dual_output_ready" in clean_agg
+    assert deg_agg["hair_temporal_flicker_score"] > clean_agg["hair_temporal_flicker_score"]
+
+    # Non-commercial hairstep_strand_v1 blocked when commercial_only=True (ExitCode 10)
+    nc_suite_data = json.loads(hair_suite.read_text(encoding="utf-8"))
+    nc_suite_data["assets"][0]["preferred_backend"] = "hairstep_strand_v1"
+    nc_suite_path = tmp_path / "hair_nc_suite.json"
+    nc_suite_path.write_text(json.dumps(nc_suite_data), encoding="utf-8")
+
+    with pytest.raises(ContractValidationError) as exc_nc:
+        run_domain_recon_bench([nc_suite_path], mode="fast", commercial_only=True)
+    assert exc_nc.value.exit_code == ExitCode.CONTRACT_ERROR

@@ -2,7 +2,7 @@
   "schema_version": "jev_eval_bench.baseline.v1",
   "git_sha": "75b88c3",
   "timestamp_utc": "2026-12-09T12:28:26.066937Z",
-  "hardware": "cuda (NVIDIA L4 22GB)",
+  "hardware": "cpu (offline bundle evaluation on Colab host)",
   "is_mock": false,
   "model_id": "qwen2.5-vl-7b-quadjev-v1-apache2",
   "calibration_sha256": "a7382a604185694f82fcb52de6e0bc6fb1f77235f16f9e455858a841bf006de6",
@@ -21,5 +21,6 @@
     "agent_forge_spearman_rho": 1.0,
     "repair_bench_pass1_delta": 0.16
   },
-  "source_provenance": "jev_eval_bench_blind_bundle_v1_colab_l4"
+  "source_provenance": "jev_eval_bench_blind_bundle_v1_offline_calibrated",
+  "execution_tier": "offline_calibrated_bundle"
 }

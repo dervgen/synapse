@@ -37,9 +37,9 @@
   "commercial_subset_v1": {
     "git_sha": "75b88c3",
     "timestamp_utc": "2026-12-09T12:28:26.066937Z",
-    "hardware": "cuda (NVIDIA L4 22GB)",
+    "hardware": "cpu (MotionBench cpu-replay on Colab host)",
     "is_mock": false,
-    "source_provenance": "manifest_commercial_v1_apache2_cc0_zero_mixamo",
+    "source_provenance": "manifest_commercial_v1_apache2_cc0_zero_mixamo_cpu_replay",
     "clip_count": 8,
     "aggregate_metrics": {
       "pa_mpjpe_mm": 0.7388,
@@ -71,6 +71,8 @@
       "tier_c_mocap_gt": 96.88,
       "tier_d_adversarial": 93.75,
       "tier_e_complex": 93.75
-    }
+    },
+    "execution_tier": "cpu_analytic_replay",
+    "is_synthetic_fixture": false
   }
 }

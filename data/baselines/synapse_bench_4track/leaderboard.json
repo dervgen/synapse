@@ -48,7 +48,7 @@
     {
       "model_name": "wan21_1_3b_l4_suite",
       "is_mock": false,
-      "overall_score": 0.445213,
+      "overall_score": 0.448544,
       "coverage_ratio": 1.0,
       "incomplete": false,
       "passed": true,
@@ -112,10 +112,10 @@
           "incomplete": false
         },
         "track3_kinematics_mocap": {
-          "score": 0.684309,
+          "score": 0.697631,
           "metrics": {
             "bone_length_drift_pct": 2e-05,
-            "volume_breathing_pct": 0.85,
+            "volume_breathing_pct": 0.450347,
             "silhouette_iou": 0.137932
           },
           "measured_metrics": [
@@ -153,7 +153,7 @@
         "uv_stretch": 1.08,
         "foot_sliding_cm": 0.0916,
         "bone_length_drift_pct": 2e-05,
-        "volume_breathing_pct": 0.85,
+        "volume_breathing_pct": 0.450347,
         "depth_rmse_m": 0.5026,
         "albedo_delta_e00": 24.921429168420765,
         "flicker_score": 0.014096866245381534,
@@ -572,7 +572,7 @@
     {
       "model_name": "wan21_1_3b_l4_suite",
       "is_mock": false,
-      "overall_score": 0.445213,
+      "overall_score": 0.448544,
       "coverage_ratio": 1.0,
       "incomplete": false,
       "passed": true,
@@ -636,10 +636,10 @@
           "incomplete": false
         },
         "track3_kinematics_mocap": {
-          "score": 0.684309,
+          "score": 0.697631,
           "metrics": {
             "bone_length_drift_pct": 2e-05,
-            "volume_breathing_pct": 0.85,
+            "volume_breathing_pct": 0.450347,
             "silhouette_iou": 0.137932
           },
           "measured_metrics": [
@@ -677,7 +677,7 @@
         "uv_stretch": 1.08,
         "foot_sliding_cm": 0.0916,
         "bone_length_drift_pct": 2e-05,
-        "volume_breathing_pct": 0.85,
+        "volume_breathing_pct": 0.450347,
         "depth_rmse_m": 0.5026,
         "albedo_delta_e00": 24.921429168420765,
         "flicker_score": 0.014096866245381534,
@@ -964,7 +964,7 @@
     {
       "model_name": "wan21_1_3b_l4_suite",
       "is_mock": false,
-      "overall_score": 0.445213,
+      "overall_score": 0.448544,
       "coverage_ratio": 1.0,
       "incomplete": false,
       "passed": true,
@@ -1028,10 +1028,10 @@
           "incomplete": false
         },
         "track3_kinematics_mocap": {
-          "score": 0.684309,
+          "score": 0.697631,
           "metrics": {
             "bone_length_drift_pct": 2e-05,
-            "volume_breathing_pct": 0.85,
+            "volume_breathing_pct": 0.450347,
             "silhouette_iou": 0.137932
           },
           "measured_metrics": [
@@ -1069,7 +1069,7 @@
         "uv_stretch": 1.08,
         "foot_sliding_cm": 0.0916,
         "bone_length_drift_pct": 2e-05,
-        "volume_breathing_pct": 0.85,
+        "volume_breathing_pct": 0.450347,
         "depth_rmse_m": 0.5026,
         "albedo_delta_e00": 24.921429168420765,
         "flicker_score": 0.014096866245381534,
@@ -1282,5 +1282,13 @@
       "scenarios_failed": 4
     }
   },
-  "elapsed_sec": 137.6303
+  "elapsed_sec": 137.6303,
+  "allow_untrained_control": true,
+  "suite_composition": {
+    "track1_3d_assets": "benchmarks/recon_bench/baseline_v1.json (ReconBench-v1 aggregate)",
+    "track2_video_continuity": "real NVIDIA L4 Wan-AI/Wan2.1-T2V-1.3B-Diffusers BF16 (10 steps, allow_untrained_control=true, R3D-18 FVD + optical flow, 4 scenarios @ 128x128x5f)",
+    "track3_kinematics_mocap": "silhouette_iou from real L4 Wan2.1-1.3B; foot_sliding_cm & bone_length_drift_pct from MotionBench commercial_subset_v1 (cpu-replay); volume_breathing_pct measured on Dynamic4D 33f closed torso proxy",
+    "track4_inverse_rendering": "real NVIDIA L4 Wan-AI/Wan2.1-T2V-1.3B-Diffusers BF16 (monocular depth probe, border ring CIEDE2000, albedo DeltaE00, light_dir_error_deg)"
+  },
+  "pilot_scope_note": "Pilot real-GPU seal on Colab NVIDIA L4 (4/50 scenarios @ 128x128x5f, 10-step BF16 Wan2.1-T2V-1.3B with allow_untrained_control=true, real R3D-18 FVD / DINOv2 / VGG16 LPIPS; full 50-scenario trained-ControlNeXt & win-dev cross-renderer parity pending)."
 }

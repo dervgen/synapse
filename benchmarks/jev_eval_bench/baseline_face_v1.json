@@ -2,9 +2,9 @@
   "schema_version": "jev_eval_bench.baseline.v1",
   "git_sha": "75b88c3",
   "timestamp_utc": "2026-12-09T12:28:26.066937Z",
-  "hardware": "cuda (NVIDIA L4 22GB)",
+  "hardware": "cpu (deterministic replay on Colab host)",
   "is_mock": false,
-  "source_provenance": "nb3_paired_face_bridge_cross_family_qwen2.5-vl",
+  "source_provenance": "synthetic_paired_face_bridge_cross_family_qwen2.5-vl_non_production",
   "generator_model": "nano_banana_3_web",
   "model_id": "qwen2.5-vl",
   "calibration_sha256": "a7382a604185694f82fcb52de6e0bc6fb1f77235f16f9e455858a841bf006de6",
@@ -30,5 +30,7 @@
     "goodhart_trap_detection_rate": 1.0,
     "agent_forge_spearman_rho": 1.0,
     "repair_bench_pass1_delta": 0.16
-  }
+  },
+  "execution_tier": "cpu_synthetic_paired_bridge",
+  "is_synthetic_fixture": true
 }
