@@ -712,6 +712,18 @@ def main(argv: list[str] | None = None) -> int:
         help="Path to MotionBench manifest JSON.",
     )
     parser.add_argument(
+        "--extra-manifest",
+        action="append",
+        default=[],
+        help="Optional additive side-manifest JSON path(s) (e.g. manifest_commercial_v1.json) to merge.",
+    )
+    parser.add_argument(
+        "--commercial-only",
+        action="store_true",
+        default=False,
+        help="Filter merged manifest clips to commercial_allowed=True (non-Mixamo) clips only.",
+    )
+    parser.add_argument(
         "--mode",
         choices=("fast", "cpu-replay", "gpu-nightly", "gpu-weekly-all"),
         default="fast",
@@ -754,6 +766,29 @@ def main(argv: list[str] | None = None) -> int:
 
     try:
         manifest = MotionBenchManifest.from_json(args.manifest)
+        if args.extra_manifest:
+            merged_clips = list(manifest.clips)
+            seen_ids = {c.clip_id for c in merged_clips}
+            for extra_path in args.extra_manifest:
+                extra_m = MotionBenchManifest.from_json(extra_path)
+                for clip in extra_m.clips:
+                    if clip.clip_id not in seen_ids:
+                        merged_clips.append(clip)
+                        seen_ids.add(clip.clip_id)
+            manifest = MotionBenchManifest(
+                version=manifest.version,
+                drive_root=manifest.drive_root,
+                default_renderer=manifest.default_renderer,
+                clips=tuple(merged_clips),
+            )
+        if args.commercial_only:
+            comm_clips = manifest.select_clips(commercial_only=True)
+            manifest = MotionBenchManifest(
+                version=manifest.version,
+                drive_root=manifest.drive_root,
+                default_renderer=manifest.default_renderer,
+                clips=tuple(comm_clips),
+            )
         data_dir = Path(args.data_dir) if args.data_dir else None
         if data_dir is not None and args.mode in ("gpu-nightly", "gpu-weekly-all"):
             asset_errs = manifest.verify_local_assets(data_dir, suite_mode=args.mode)

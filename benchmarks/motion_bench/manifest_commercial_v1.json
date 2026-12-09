@@ -1,0 +1,264 @@
+{
+  "version": "1.0.0",
+  "drive_root": "gdrive:dervgen/data/benchmarks/motion_bench_v1/commercial_v1",
+  "default_renderer": "fulgur",
+  "clip_count": 8,
+  "clips": [
+    {
+      "clip_id": "P01",
+      "name": "comm_humanoid53_studio_walk",
+      "tier": "tier_a_gt",
+      "source_type": "3d_render_gt",
+      "character_rig": "humanoid_53",
+      "camera_mode": "static",
+      "frame_count": 60,
+      "fps": 30.0,
+      "video_relpath": "clips/P01_comm_humanoid53_studio_walk.mp4",
+      "video_sha256": "c6c21aa7dcb5051639d41ad1ef03480f1f38572c92b8459d39259ca9c91cc537",
+      "gt_skeleton_relpath": "gt/P01_gt_skeleton_22.npz",
+      "gt_camera_relpath": "gt/P01_gt_camera.json",
+      "replay_npz_relpath": "replay/P01_replay_motion.npz",
+      "has_3d_gt": true,
+      "has_world_translation": true,
+      "is_walking_gait": true,
+      "suites": [
+        "fast",
+        "cpu-replay",
+        "gpu-nightly",
+        "gpu-weekly-all"
+      ],
+      "tags": [
+        "commercial_safe",
+        "humanoid_53",
+        "zero_mixamo",
+        "static"
+      ],
+      "license": "Apache-2.0",
+      "commercial_allowed": true,
+      "modality": "video"
+    },
+    {
+      "clip_id": "P02",
+      "name": "comm_humanoid53_forward_stride",
+      "tier": "tier_a_gt",
+      "source_type": "3d_render_gt",
+      "character_rig": "humanoid_53",
+      "camera_mode": "moving",
+      "frame_count": 60,
+      "fps": 30.0,
+      "video_relpath": "clips/P02_comm_humanoid53_forward_stride.mp4",
+      "video_sha256": "e1d7ae190cf5bc221e1b329cce56209f4289a3b37831dd8a194222c7d0ba5979",
+      "gt_skeleton_relpath": "gt/P02_gt_skeleton_22.npz",
+      "gt_camera_relpath": "gt/P02_gt_camera.json",
+      "replay_npz_relpath": "replay/P02_replay_motion.npz",
+      "has_3d_gt": true,
+      "has_world_translation": true,
+      "is_walking_gait": true,
+      "suites": [
+        "fast",
+        "cpu-replay",
+        "gpu-weekly-all"
+      ],
+      "tags": [
+        "commercial_safe",
+        "humanoid_53",
+        "zero_mixamo",
+        "moving"
+      ],
+      "license": "Apache-2.0",
+      "commercial_allowed": true,
+      "modality": "video"
+    },
+    {
+      "clip_id": "P03",
+      "name": "comm_humanoid53_athletic_jog",
+      "tier": "tier_c_mocap_gt",
+      "source_type": "mocap_render_gt",
+      "character_rig": "humanoid_53",
+      "camera_mode": "moving",
+      "frame_count": 60,
+      "fps": 30.0,
+      "video_relpath": "clips/P03_comm_humanoid53_athletic_jog.mp4",
+      "video_sha256": "13963b9c460829b8714567e5c7ee5de7bec9c4dbbad5afb4eb426095ad14a23b",
+      "gt_skeleton_relpath": "gt/P03_gt_skeleton_22.npz",
+      "gt_camera_relpath": "gt/P03_gt_camera.json",
+      "replay_npz_relpath": "replay/P03_replay_motion.npz",
+      "has_3d_gt": true,
+      "has_world_translation": true,
+      "is_walking_gait": true,
+      "suites": [
+        "cpu-replay",
+        "gpu-nightly",
+        "gpu-weekly-all"
+      ],
+      "tags": [
+        "commercial_safe",
+        "humanoid_53",
+        "zero_mixamo",
+        "moving"
+      ],
+      "license": "CC0-1.0",
+      "commercial_allowed": true,
+      "modality": "video"
+    },
+    {
+      "clip_id": "P04",
+      "name": "comm_humanoid53_turn_180_squat",
+      "tier": "tier_c_mocap_gt",
+      "source_type": "mocap_render_gt",
+      "character_rig": "humanoid_53",
+      "camera_mode": "static",
+      "frame_count": 60,
+      "fps": 30.0,
+      "video_relpath": "clips/P04_comm_humanoid53_turn_180_squat.mp4",
+      "video_sha256": "a3229ce0b4d6884cb2b75908a1327e86e4f4a8cdabecadb02ad78997ce26cc62",
+      "gt_skeleton_relpath": "gt/P04_gt_skeleton_22.npz",
+      "gt_camera_relpath": "gt/P04_gt_camera.json",
+      "replay_npz_relpath": "replay/P04_replay_motion.npz",
+      "has_3d_gt": true,
+      "has_world_translation": false,
+      "is_walking_gait": false,
+      "suites": [
+        "fast",
+        "cpu-replay",
+        "gpu-weekly-all"
+      ],
+      "tags": [
+        "commercial_safe",
+        "humanoid_53",
+        "zero_mixamo",
+        "static"
+      ],
+      "license": "CC0-1.0",
+      "commercial_allowed": true,
+      "modality": "video"
+    },
+    {
+      "clip_id": "P05",
+      "name": "comm_humanoid53_jump_land_zero_slip",
+      "tier": "tier_d_adversarial",
+      "source_type": "adversarial",
+      "character_rig": "humanoid_53",
+      "camera_mode": "static",
+      "frame_count": 60,
+      "fps": 30.0,
+      "video_relpath": "clips/P05_comm_humanoid53_jump_land_zero_slip.mp4",
+      "video_sha256": "4090e89540a95ccbe1d7e1505cb7ee997c2553d716dfab0ecddd11c7a507d968",
+      "gt_skeleton_relpath": "gt/P05_gt_skeleton_22.npz",
+      "gt_camera_relpath": "gt/P05_gt_camera.json",
+      "replay_npz_relpath": "replay/P05_replay_motion.npz",
+      "has_3d_gt": true,
+      "has_world_translation": true,
+      "is_walking_gait": false,
+      "suites": [
+        "cpu-replay",
+        "gpu-weekly-all"
+      ],
+      "tags": [
+        "commercial_safe",
+        "humanoid_53",
+        "zero_mixamo",
+        "static"
+      ],
+      "license": "Apache-2.0",
+      "commercial_allowed": true,
+      "modality": "video"
+    },
+    {
+      "clip_id": "P06",
+      "name": "comm_humanoid53_orbit_camera_walk",
+      "tier": "tier_d_adversarial",
+      "source_type": "adversarial",
+      "character_rig": "humanoid_53",
+      "camera_mode": "moving",
+      "frame_count": 60,
+      "fps": 30.0,
+      "video_relpath": "clips/P06_comm_humanoid53_orbit_camera_walk.mp4",
+      "video_sha256": "7d2ed49a99cb170c8733d29fa257afe9fbe9cc269b0aa1f800868577667fdad3",
+      "gt_skeleton_relpath": "gt/P06_gt_skeleton_22.npz",
+      "gt_camera_relpath": "gt/P06_gt_camera.json",
+      "replay_npz_relpath": "replay/P06_replay_motion.npz",
+      "has_3d_gt": true,
+      "has_world_translation": true,
+      "is_walking_gait": true,
+      "suites": [
+        "cpu-replay",
+        "gpu-nightly",
+        "gpu-weekly-all"
+      ],
+      "tags": [
+        "commercial_safe",
+        "humanoid_53",
+        "zero_mixamo",
+        "moving"
+      ],
+      "license": "Apache-2.0",
+      "commercial_allowed": true,
+      "modality": "video"
+    },
+    {
+      "clip_id": "P07",
+      "name": "comm_humanoid53_complex_arm_reach",
+      "tier": "tier_e_complex",
+      "source_type": "3d_render_gt",
+      "character_rig": "humanoid_53",
+      "camera_mode": "static",
+      "frame_count": 60,
+      "fps": 30.0,
+      "video_relpath": "clips/P07_comm_humanoid53_complex_arm_reach.mp4",
+      "video_sha256": "e4790562a6982bb030a30500f8b55cfa398c3608815eeba317fa43543dd37d73",
+      "gt_skeleton_relpath": "gt/P07_gt_skeleton_22.npz",
+      "gt_camera_relpath": "gt/P07_gt_camera.json",
+      "replay_npz_relpath": "replay/P07_replay_motion.npz",
+      "has_3d_gt": true,
+      "has_world_translation": false,
+      "is_walking_gait": false,
+      "suites": [
+        "cpu-replay",
+        "gpu-weekly-all"
+      ],
+      "tags": [
+        "commercial_safe",
+        "humanoid_53",
+        "zero_mixamo",
+        "static"
+      ],
+      "license": "CC0-1.0",
+      "commercial_allowed": true,
+      "modality": "video"
+    },
+    {
+      "clip_id": "P08",
+      "name": "comm_humanoid53_pivot_boxing_footwork",
+      "tier": "tier_e_complex",
+      "source_type": "mocap_render_gt",
+      "character_rig": "humanoid_53",
+      "camera_mode": "static",
+      "frame_count": 60,
+      "fps": 30.0,
+      "video_relpath": "clips/P08_comm_humanoid53_pivot_boxing_footwork.mp4",
+      "video_sha256": "11f6c84911be06774fb5ae3290d3bd8044fbd2dc7951bb9180d48628a433bb8c",
+      "gt_skeleton_relpath": "gt/P08_gt_skeleton_22.npz",
+      "gt_camera_relpath": "gt/P08_gt_camera.json",
+      "replay_npz_relpath": "replay/P08_replay_motion.npz",
+      "has_3d_gt": true,
+      "has_world_translation": true,
+      "is_walking_gait": false,
+      "suites": [
+        "fast",
+        "cpu-replay",
+        "gpu-nightly",
+        "gpu-weekly-all"
+      ],
+      "tags": [
+        "commercial_safe",
+        "humanoid_53",
+        "zero_mixamo",
+        "static"
+      ],
+      "license": "Apache-2.0",
+      "commercial_allowed": true,
+      "modality": "video"
+    }
+  ]
+}
