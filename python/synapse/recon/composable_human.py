@@ -137,6 +137,24 @@ from synapse.recon._human_rig import (
 from synapse.recon._human_rig import (
     partition_humanoid_submeshes_vectorized as partition_humanoid_submeshes_vectorized,
 )
+from synapse.recon.human_motion_fusion import (
+    NeckHeadBlendConfig as NeckHeadBlendConfig,
+)
+from synapse.recon.human_motion_fusion import (
+    WoodenTemplateAsset as WoodenTemplateAsset,
+)
+from synapse.recon.human_motion_fusion import (
+    blend_neck_head_kinematics as blend_neck_head_kinematics,
+)
+from synapse.recon.human_motion_fusion import (
+    export_body_with_gnm_head_glb as export_body_with_gnm_head_glb,
+)
+from synapse.recon.human_motion_fusion import (
+    export_hymotion_composable_glb as export_hymotion_composable_glb,
+)
+from synapse.recon.human_motion_fusion import (
+    load_external_wooden_template as load_external_wooden_template,
+)
 
 __all__ = [
     "ARKIT52_BLENDSHAPE_NAMES",
@@ -145,6 +163,9 @@ __all__ = [
     "WEARABLE_PART_LABEL_MAP",
     "WEARABLE_SLOT_DEFAULTS",
     "ComposableHumanExportReport",
+    "NeckHeadBlendConfig",
+    "WoodenTemplateAsset",
+    "blend_neck_head_kinematics",
     "build_arkit52_morph_targets",
     "build_default_humanoid_skeleton",
     "build_material_descriptor_for_slot",
@@ -152,11 +173,14 @@ __all__ = [
     "compute_rigid_humanoid_skinning",
     "decompose_human_mesh_mrf",
     "ensure_pbr_png_textures",
+    "export_body_with_gnm_head_glb",
     "export_composable_human_glb",
+    "export_hymotion_composable_glb",
     "export_recon_dir_or_file_to_glb",
     "extract_human_parsing_priors",
     "generate_manifold_body_skin_template",
     "inspect_glb_summary",
+    "load_external_wooden_template",
     "partition_humanoid_submeshes_vectorized",
     "process_small_accessories",
     "resolve_lateral_wearable_slot",
