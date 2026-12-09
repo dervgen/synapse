@@ -217,18 +217,21 @@ def _cmd_rl_mine_pairs(args: argparse.Namespace) -> dict[str, Any]:
     if out_arg:
         out_path = Path(out_arg)
         out_path.parent.mkdir(parents=True, exist_ok=True)
-        # PR-FIX-06: Merge mined records AND golden rsi_pairs into output JSONL
-        all_pairs = list(records) + list(rsi_pairs)
-        lines = [json.dumps(r.model_dump(), default=str) for r in all_pairs]
+        # PR-M94-03: Write unified PreferencePair schema only (rsi_pairs already
+        # contains both self-mined pairs and golden anchors; no mixed-schema dump).
+        lines = [json.dumps(p.model_dump(), default=str) for p in rsi_pairs]
         out_path.write_text("\n".join(lines) + ("\n" if lines else ""), encoding="utf-8")
         out_path_str = str(out_path)
 
+    golden_only = [p for p in rsi_pairs if p.is_golden]
+    mined_only = [p for p in rsi_pairs if not p.is_golden]
     return {
-        "mined_count": len(records),
-        "golden_count": len(rsi_pairs),
-        "total_pairs": len(records) + len(rsi_pairs),
+        "mined_count": len(mined_only),
+        "golden_count": len(golden_only),
+        "total_pairs": len(rsi_pairs),
         "pairs": [r.model_dump() for r in records],
-        "golden_pairs": [r.model_dump() for r in rsi_pairs],
+        "golden_pairs": [p.model_dump() for p in golden_only],
+        "preference_pairs": [p.model_dump() for p in rsi_pairs],
         "output_path": out_path_str,
     }
 

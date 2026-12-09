@@ -26,7 +26,11 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, Field
 
-from synapse.errors import BackendUnavailableError, ContractValidationError
+from synapse.errors import (
+    BackendUnavailableError,
+    ContractValidationError,
+    NotImplementedStageError,
+)
 from synapse.models.spdx import assert_anti_distillation_policy, assert_commercial_training_license
 from synapse.training.jev_calibrator import _softplus, sigmoid_stable
 from synapse.training.jev_trainer import (
@@ -88,6 +92,7 @@ class QuadForgeTrackRecipe(BaseModel):
     supervision_objective: str
     max_faces_limit: int | None = None
     estimated_vram_gb: float = Field(..., gt=0.0, le=24.0)
+    experimental: bool = True
 
 
 QUADFORGE_TRACK_RECIPES: dict[QuadForgeTrackId, QuadForgeTrackRecipe] = {
@@ -364,6 +369,7 @@ class QuadForgeTrackTrainer:
         steps: int = 3,
         lr: float = 1e-2,
         output_dir: Path | None = None,
+        allow_experimental_linear_baseline: bool = False,
     ) -> QuadForgeTrackTrainResult:
         """Gate via ``prepare_run_plan`` and run real PyTorch 4-bit ``QLoRALinear`` optimization."""
         plan = self.prepare_run_plan(
@@ -378,6 +384,15 @@ class QuadForgeTrackTrainer:
             raise ContractValidationError(
                 f"Track {track_id!r} requires {plan.recipe.estimated_vram_gb} GiB > "
                 f"vram_budget_gb={vram_budget_gb} GiB."
+            )
+        if track_id not in ("a2", "u") and not allow_experimental_linear_baseline:
+            raise NotImplementedStageError(
+                f"QuadForge track {track_id!r} full 3D/VLM backbone fine-tuning is experimental "
+                "and not wired for production (refusing to disguise generic mse_loss as production training).",
+                agent_fix_hint=(
+                    "Use track 'a2' (4-RoSy) or 'u' (Focal-BCE seam), or explicitly pass "
+                    "allow_experimental_linear_baseline=True / --experimental-linear-baseline for offline prototyping."
+                ),
             )
         if not batches:
             raise ContractValidationError("batches must be non-empty for train_track_qlora")
@@ -426,7 +441,7 @@ class QuadForgeTrackTrainer:
                     losses.append((((1.0 - pt) ** 2.0) * bce).mean())
                 else:
                     losses.append(fn.mse_loss(pred, tgt))
-            total_loss = torch.stack(losses).mean()
+            total_loss: Any = torch.stack(losses).mean()
             total_loss.backward()
             opt.step()
             step_losses.append(round(float(total_loss.detach().item()), 6))

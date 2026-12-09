@@ -431,7 +431,12 @@ def _run_c_jev_track(args: argparse.Namespace) -> dict[str, Any]:
         )
 
     trainer = JevTwoStageTrainer(cfg)
-    train_res = trainer.train(train_items, pref_items)
+    allow_linear = bool(getattr(args, "experimental_linear_baseline", False) or use_mock_backbone)
+    train_res = trainer.train(
+        train_items,
+        pref_items,
+        experimental_linear_baseline=allow_linear,
+    )
 
     output_dir = Path(getattr(args, "output", "output/weights"))
     output_dir.mkdir(parents=True, exist_ok=True)
@@ -1060,6 +1065,12 @@ def register_lora_subparser(
         choices=["a1", "a2", "b", "c_jev", "r", "u"],
         default=None,
         help="RFC 0105 / 0106 QuadForge & Visual-JEV QLoRA track selector",
+    )
+    lora_train.add_argument(
+        "--experimental-linear-baseline",
+        action="store_true",
+        default=False,
+        help="Explicit opt-in for experimental feature-space linear baseline tracks (offline prototyping only)",
     )
 
     lora_eval = lora_sub.add_parser(
