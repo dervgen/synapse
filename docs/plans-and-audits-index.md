@@ -30,7 +30,7 @@ stale_after: 2028-11-13T00:00:00Z
 - **面向电影特写级高定服饰、鞋履与微距珠宝的神经 3D 英雄资产合成管线 (`SYN-RFC-0073` / `RFC 0120`)**：[SYN-RFC-0073 规范](SYN-RFC-0073-HAUTE-COUTURE-HERO-ASSET-SYNTHESIS.md)（已合入 `PR #402` + `PR #410` Fail-Closed 门禁与 serving 适配）
 - **「公共骨架 + 品类特化插件」多品类 3D 模型重建、评估与迭代体系架构设计（毛发/衣物/鞋履/饰品 · `PR #404`）**：[DESIGN_DOMAIN_AWARE_3D_RECONSTRUCTION_PIPELINE.md](DESIGN_DOMAIN_AWARE_3D_RECONSTRUCTION_PIPELINE.md)
 - **面向影视级发丝曲线与实时发片的毛发 3D 重建与评测规范 (SYN-RFC-0074 / HairGroomPack-v1 · `PR #404`)**：[SYN-RFC-0074 规范](SYN-RFC-0074-HAIR-GROOM-RECONSTRUCTION.md)
-- **面向文本驱动 3D 人体动作生成与合规隔离评测的互操作规范 (SYN-RFC-0075 / HY-Motion 1.0 · 📋 待开始)**：[SYN-RFC-0075 规范](SYN-RFC-0075-HY-MOTION-TEXT-TO-MOTION-AND-BENCH.md) · [HY-Motion 1.0 接入计划 (PR-HM01..04)](PLAN-HY-MOTION-INTEGRATION.md)
+- **面向文本驱动 3D 人体动作生成与合规隔离评测的互操作规范 (SYN-RFC-0075 / HY-Motion 1.0 · 📋 待开始)**：[SYN-RFC-0075 规范 (v1.1)](SYN-RFC-0075-HY-MOTION-TEXT-TO-MOTION-AND-BENCH.md) · [HY-Motion 1.0 详细设计](DESIGN_HY_MOTION_INTEGRATION.md) · [PR #416 源码评审](REVIEW-PR416-HY-MOTION-INTEGRATION.md) · [HY-Motion 1.0 接入计划 (v2.0 · PR-HM01..07)](PLAN-HY-MOTION-INTEGRATION.md)
 - **OmniMorph-Forge 多模态参考形态迁移、解剖适配与一致性闭环 (`RFC 0124` / `PLAN-0192` · `v7.2.0`)**：[DESIGN_OMNIMORPH_ASSET_MORPHING.md](DESIGN_OMNIMORPH_ASSET_MORPHING.md)（`PR #405, #407, #408` 已封板合入）
 - **局部解剖智能修正与多模型融合设计规范 (SYN-RFC-0061)**：[SYN-RFC-0061 规范](SYN-RFC-0061-LOCAL-REFINEMENT-AND-MULTI-MODEL-FUSION.md) · [详细设计](DESIGN_LOCAL_REFINEMENT_AND_MULTI_MODEL_FUSION.md)
 - **ForgeKit 解剖局部精修工具链设计规范**：[DESIGN_FORGEKIT_ANATOMICAL_REFINE_TOOLING.md](DESIGN_FORGEKIT_ANATOMICAL_REFINE_TOOLING.md)
