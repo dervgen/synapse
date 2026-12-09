@@ -31,12 +31,13 @@ import numpy as np
 import pytest
 from dervgen_serving.adapters import get_adapter
 from dervgen_serving.cas import compute_sha256
-from dervgen_serving.schemas import SERVING_SERVICES, decode_ndarray
+from dervgen_serving.schemas import SERVING_SERVICES, decode_ndarray, encode_ndarray
 from dervgen_serving.server import ServingEngine, create_http_server
 from dervgen_serving.studio_adapters import (
     RFC0116_ADAPTER_CLASSES,
     CommercialLicenseViolationError,
     ModelWeightsInvalidError,
+    Real3DRuntimeUnavailableError,
 )
 from synapse.cli import main_synapse
 from synapse.errors import ExitCode
@@ -154,7 +155,7 @@ def test_rfc0116_adapters_registered_and_fail_closed_when_weights_missing(
 
 
 def test_wan4_and_vdm_upscaler_real_cas_weights_and_sha256_integrity(tmp_path: Path) -> None:
-    """wan4_open and vdm_upscaler_8k verify CAS SHA-256 and emit typed non-dummy tensors."""
+    """wan4_open and vdm_upscaler_8k fail closed under strict_real_3d=True and verify CAS SHA-256 in explicit mock mode."""
     cas_dir = tmp_path / "cas"
 
     # wan4_open
@@ -166,9 +167,26 @@ def test_wan4_and_vdm_upscaler_real_cas_weights_and_sha256_integrity(tmp_path: P
         write_sha256sums=True,
     )
     assert wan_adp.weights_ready() is True
+
+    # NEG-M88-04: default strict_real_3d=True MUST fail closed (HTTP 503) without real runtime/worker
+    with pytest.raises(Real3DRuntimeUnavailableError) as exc_strict_wan:
+        wan_adp.infer(
+            {"prompt": "hero_bust_turnaround"},
+            {"num_views": 8, "height": 16, "width": 16, "expected_sha256": wan_sha},
+        )
+    assert exc_strict_wan.value.http_status == 503
+    assert exc_strict_wan.value.exit_code == 30
+
+    # Explicit strict_real_3d=False exercises CAS SHA-256 verification and emits is_mock=True outputs
     out_wan = wan_adp.infer(
         {"prompt": "hero_bust_turnaround"},
-        {"num_views": 8, "height": 16, "width": 16, "expected_sha256": wan_sha},
+        {
+            "num_views": 8,
+            "height": 16,
+            "width": 16,
+            "expected_sha256": wan_sha,
+            "strict_real_3d": False,
+        },
     )
     frames = decode_ndarray(out_wan["multiview_video_frames"])
     cams = decode_ndarray(out_wan["camera_trajectory"])
@@ -176,20 +194,21 @@ def test_wan4_and_vdm_upscaler_real_cas_weights_and_sha256_integrity(tmp_path: P
     assert cams.shape == (8, 4, 4)
     assert out_wan["weights_sha256"] == wan_sha
     assert out_wan["commercial_allowed"] is True
+    assert out_wan["is_mock"] is True
 
     # Corrupted SHA-256 -> fail closed ExitCode 30
     with pytest.raises(ModelWeightsInvalidError) as exc_bad_sha:
-        wan_adp.infer({"prompt": "x"}, {"expected_sha256": "0" * 64})
+        wan_adp.infer({"prompt": "x"}, {"expected_sha256": "0" * 64, "strict_real_3d": False})
     assert exc_bad_sha.value.exit_code == 30
     assert "SHA-256 mismatch" in str(exc_bad_sha.value)
 
     # Tampering file while SHA256SUMS holds original digest -> fail closed ExitCode 30
     wan_ckpt.write_bytes(b"corrupted-bytes")
     with pytest.raises(ModelWeightsInvalidError) as exc_tamper:
-        wan_adp.infer({"prompt": "x"}, {})
+        wan_adp.infer({"prompt": "x"}, {"strict_real_3d": False})
     assert exc_tamper.value.exit_code == 30
 
-    # vdm_upscaler_8k (verifies signed displacement outside [0, 1] is preserved, not clamped)
+    # vdm_upscaler_8k (verifies strict_real_3d fail-closed + signed displacement outside [0, 1] preserved)
     vdm_adp = get_adapter("vdm_upscaler_8k", cas_dir=cas_dir, allow_mock=False)
     _, vdm_sha = _write_npz_weights(
         cas_dir,
@@ -198,7 +217,14 @@ def test_wan4_and_vdm_upscaler_real_cas_weights_and_sha256_integrity(tmp_path: P
         write_sha256sums=True,
     )
     signed_disp = np.linspace(-2.0, 2.0, 16 * 16, dtype=np.float32).reshape(16, 16, 1)
-    out_vdm = vdm_adp.infer({"displacement_map": signed_disp}, {"scale_factor": 2})
+    with pytest.raises(Real3DRuntimeUnavailableError) as exc_strict_vdm:
+        vdm_adp.infer({"displacement_map": signed_disp}, {"scale_factor": 2})
+    assert exc_strict_vdm.value.http_status == 503
+
+    out_vdm = vdm_adp.infer(
+        {"displacement_map": signed_disp},
+        {"scale_factor": 2, "strict_real_3d": False},
+    )
     vdm_arr = decode_ndarray(out_vdm["vdm_8k_exr"])
     disp_arr = decode_ndarray(out_vdm["displacement_8k_exr"])
     assert vdm_arr.shape == (32, 32, 3)
@@ -206,6 +232,7 @@ def test_wan4_and_vdm_upscaler_real_cas_weights_and_sha256_integrity(tmp_path: P
     assert float(disp_arr.min()) < 0.0 and float(disp_arr.max()) > 1.0
     assert out_vdm["weights_sha256"] == vdm_sha
     assert out_vdm["commercial_allowed"] is True
+    assert out_vdm["is_mock"] is True
 
 
 # ---------------------------------------------------------------------------
@@ -218,6 +245,7 @@ def test_commercial_licensing_firewall_blocks_nc_models_unless_explicitly_allowe
 ) -> None:
     """diffusion_renderer and gvhmr_motion are blocked unless allow_non_commercial=True."""
     cas_dir = tmp_path / "cas"
+    sample_frames = encode_ndarray(np.full((3, 16, 16, 3), 128, dtype=np.uint8))
 
     for nc_svc in ("diffusion_renderer", "gvhmr_motion"):
         adp = get_adapter(nc_svc, cas_dir=cas_dir, allow_mock=False)
@@ -235,10 +263,19 @@ def test_commercial_licensing_firewall_blocks_nc_models_unless_explicitly_allowe
         assert exc_nc.value.error_code == "ERR_COMMERCIAL_LICENSE_VIOLATION"
         assert exc_nc.value.details.get("commercial_allowed") is False
 
-        # Explicit opt-in via allow_non_commercial=True succeeds with real validated weights
-        out_ok = adp.infer({}, {"allow_non_commercial": True})
+        # Even with allow_non_commercial=True, default strict_real_3d=True MUST fail closed (503)
+        with pytest.raises(Real3DRuntimeUnavailableError) as exc_strict:
+            adp.infer({"frames": sample_frames}, {"allow_non_commercial": True})
+        assert exc_strict.value.http_status == 503
+
+        # Explicit opt-in via allow_non_commercial=True + strict_real_3d=False succeeds with valid inputs
+        out_ok = adp.infer(
+            {"frames": sample_frames},
+            {"allow_non_commercial": True, "strict_real_3d": False},
+        )
         assert out_ok["commercial_allowed"] is False
         assert out_ok["weights_loaded"] is True
+        assert out_ok["is_mock"] is True
 
     # ServingEngine HTTP firewall check
     engine = ServingEngine(cas_dir=cas_dir, allow_mock=False, commercial_only=True)
@@ -250,13 +287,35 @@ def test_commercial_licensing_firewall_blocks_nc_models_unless_explicitly_allowe
             assert resp["commercial_allowed"] is False
             assert resp["agent_fix_hint"]
 
-        # Explicit per-request allow_non_commercial=True allows diffusion_renderer with weights
+        # Under default strict_real_3d=True, allow_non_commercial=True without real runtime -> 503
+        code_503, resp_503 = engine.infer(
+            "diffusion_renderer",
+            {"inputs": {"frames": sample_frames}, "params": {"allow_non_commercial": True}},
+        )
+        assert code_503 == 503
+        assert resp_503["error_code"] == "ERR_REAL_3D_RUNTIME_UNAVAILABLE"
+
+        # Empty inputs even with strict_real_3d=False -> HTTP 400
+        code_400, _ = engine.infer(
+            "diffusion_renderer",
+            {
+                "inputs": {},
+                "params": {"allow_non_commercial": True, "strict_real_3d": False},
+            },
+        )
+        assert code_400 == 400
+
+        # Explicit per-request allow_non_commercial=True + strict_real_3d=False with valid 4D frames -> 200
         code_ok, resp_ok = engine.infer(
             "diffusion_renderer",
-            {"inputs": {}, "params": {"allow_non_commercial": True}},
+            {
+                "inputs": {"frames": sample_frames},
+                "params": {"allow_non_commercial": True, "strict_real_3d": False},
+            },
         )
         assert code_ok == 200
         assert resp_ok["outputs"]["commercial_allowed"] is False
+        assert resp_ok["outputs"]["is_mock"] is True
     finally:
         engine.close()
 
@@ -276,9 +335,17 @@ def test_commercial_licensing_firewall_blocks_nc_models_unless_explicitly_allowe
             comm_svc,
             tuple(adp.required_state_dict_keys),  # type: ignore[attr-defined]
         )
-        res = adp.infer({}, {"commercial_only": True})
+        # Default strict_real_3d=True MUST fail closed (503)
+        with pytest.raises(Real3DRuntimeUnavailableError):
+            adp.infer({"frames": sample_frames}, {"commercial_only": True})
+
+        res = adp.infer(
+            {"frames": sample_frames},
+            {"commercial_only": True, "strict_real_3d": False},
+        )
         assert res["commercial_allowed"] is True
         assert res["weights_loaded"] is True
+        assert res["is_mock"] is True
         assert res["replaces_non_commercial"] in ("diffusion_renderer", "gvhmr_motion")
 
 
