@@ -8,8 +8,24 @@ logic that compares measured metrics against profile thresholds.
 from __future__ import annotations
 
 import math
+from collections.abc import Mapping
 from dataclasses import dataclass, field
 from typing import Any, Literal
+
+__all__ = [
+    "METRIC_ALIASES",
+    "RSI_PROMOTION",
+    "RSI_PROMOTION_TARGET",
+    "TRACK_A_ASSET",
+    "TRACK_B_VIDEO",
+    "GateProfileName",
+    "GateVerdict",
+    "GateViolation",
+    "evaluate_gate",
+    "evaluate_metrics_gate",
+    "get_profile_thresholds",
+    "normalize_metric_dict",
+]
 
 # ── Public type alias ────────────────────────────────────────────────
 GateProfileName = Literal[
@@ -52,10 +68,12 @@ _METRIC_DIRECTIONS: dict[str, str] = {
     # Roundtrip (additional)
     "f_score_5mm": _HIGHER,
     "watertight_pct": _HIGHER,
+    "is_watertight": _HIGHER,
     "non_manifold_edges": _LOWER,
     "non_manifold_edges_count": _LOWER,
     "non_manifold_vertices_count": _LOWER,
     "uv_area_distortion_ratio": _LOWER,
+    "uv_stretch": _LOWER,
     "seam_discontinuity_deg": _LOWER,
     "texel_density_variance": _LOWER,
     "discrete_mean_curvature_variance": _LOWER,
@@ -81,6 +99,7 @@ METRIC_ALIASES: dict[str, str] = {
     "style_light_error_deg": "light_dir_error_deg",
     "psnr": "psnr_db",
     "non_manifold_edges_count": "non_manifold_edges",
+    "uv_stretch": "uv_area_distortion_ratio",
 }
 
 # ── Profile threshold tables ────────────────────────────────────────
@@ -102,6 +121,8 @@ TRACK_B_VIDEO: dict[str, float] = {
     "albedo_delta_e00": 5.0,
     "border_ring_ciede2000": 3.0,
     "light_dir_error_deg": 20.0,
+    "dino_cosine_sim": 0.75,
+    "lpips_vgg": 0.25,
 }
 
 TRACK_A_ASSET: dict[str, float] = {
@@ -121,6 +142,8 @@ TRACK_A_ASSET: dict[str, float] = {
     "albedo_delta_e00": 2.5,
     "border_ring_ciede2000": 2.5,
     "light_dir_error_deg": 10.0,
+    "dino_cosine_sim": 0.85,
+    "lpips_vgg": 0.15,
     "non_manifold_edges": 0.0,
     "f_score_5mm": 0.85,
     "watertight_pct": 100.0,
@@ -146,6 +169,8 @@ RSI_PROMOTION: dict[str, float] = {
     "albedo_delta_e00": 2.5,
     "border_ring_ciede2000": 2.0,
     "light_dir_error_deg": 5.0,
+    "dino_cosine_sim": 0.88,
+    "lpips_vgg": 0.12,
     "non_manifold_edges": 0.0,
     "f_score_5mm": 0.95,
     "watertight_pct": 100.0,
@@ -171,6 +196,8 @@ RSI_PROMOTION_TARGET: dict[str, float] = {
     "albedo_delta_e00": 2.0,
     "border_ring_ciede2000": 1.5,
     "light_dir_error_deg": 5.0,
+    "dino_cosine_sim": 0.92,
+    "lpips_vgg": 0.08,
     "non_manifold_edges": 0.0,
     "f_score_5mm": 0.98,
     "watertight_pct": 100.0,
@@ -230,13 +257,58 @@ class GateVerdict:
 
 def _extract_metric_value(raw_val: Any) -> float:
     """Extract a scalar float from a raw metric value or result container (e.g. ``FVDResult``)."""
-    if isinstance(raw_val, (int, float)) and not isinstance(raw_val, bool):
+    if isinstance(raw_val, bool):
+        return 1.0 if raw_val else 0.0
+    if isinstance(raw_val, (int, float)):
         return float(raw_val)
     for attr in ("value", "fvd", "score"):
         candidate = getattr(raw_val, attr, None)
         if candidate is not None and not callable(candidate):
             return float(candidate)
     return float(raw_val)
+
+
+def normalize_metric_dict(raw: Mapping[str, float]) -> dict[str, float]:
+    """Normalize a raw metric dictionary onto canonical SSOT keys and scales.
+
+    Does not mutate *raw*.  Performs:
+
+    1. Scalar extraction (handling ``bool``, numeric types, and result
+       containers such as ``FVDResult``, while preserving ``fvd_is_proxy``
+       when a proxy ``FVDResult`` is supplied).
+    2. Bidirectional alias propagation across :data:`METRIC_ALIASES`
+       (including ``uv_stretch`` ↔ ``uv_area_distortion_ratio``).
+    3. Explicit ``100.0x`` scale conversion between ``is_watertight``
+       (``[0.0, 1.0]``) and ``watertight_pct`` (``[0.0, 100.0]``), clamped to
+       valid bounds for finite values while preserving ``NaN``/``Inf`` so
+       fail-closed gates still catch non-finite measurements.
+    """
+    normalized: dict[str, float] = {}
+    for key, raw_val in raw.items():
+        if key == "fvd" and getattr(raw_val, "is_proxy_metric", False):
+            normalized["fvd_is_proxy"] = 1.0
+        normalized[key] = _extract_metric_value(raw_val)
+
+    # Bidirectional alias propagation (same-scale aliases)
+    for alias, canonical in METRIC_ALIASES.items():
+        if alias in normalized and canonical not in normalized:
+            normalized[canonical] = normalized[alias]
+        elif canonical in normalized and alias not in normalized:
+            normalized[alias] = normalized[canonical]
+
+    # Explicit 100x scale bridge: is_watertight [0, 1] <-> watertight_pct [0, 100]
+    if "is_watertight" in normalized and "watertight_pct" not in normalized:
+        wt_unit = normalized["is_watertight"]
+        normalized["watertight_pct"] = (
+            max(0.0, min(100.0, wt_unit * 100.0)) if math.isfinite(wt_unit) else wt_unit
+        )
+    elif "watertight_pct" in normalized and "is_watertight" not in normalized:
+        wt_pct = normalized["watertight_pct"]
+        normalized["is_watertight"] = (
+            max(0.0, min(1.0, wt_pct / 100.0)) if math.isfinite(wt_pct) else wt_pct
+        )
+
+    return normalized
 
 
 def evaluate_metrics_gate(
@@ -281,13 +353,9 @@ def evaluate_metrics_gate(
                 if canonical == name and alias not in thresholds:
                     resolved_thresholds[alias] = thresh
 
-    # Resolve bidirectional aliases in measured metrics without mutating caller dict
-    resolved_measured = dict(measured)
-    for alias, canonical in METRIC_ALIASES.items():
-        if alias in resolved_measured and canonical not in resolved_measured:
-            resolved_measured[canonical] = resolved_measured[alias]
-        elif canonical in resolved_measured and alias not in resolved_measured:
-            resolved_measured[alias] = resolved_measured[canonical]
+    # Normalize measured metrics (aliases + 100x is_watertight<->watertight_pct bridge)
+    # without mutating caller dict.
+    resolved_measured = normalize_metric_dict(measured)
 
     seen_canonical: set[str] = set()
     violations: list[GateViolation] = []
@@ -354,8 +422,9 @@ def evaluate_gate(
     violation so callers cannot pass by omitting metrics.
     """
     norm_profile = _normalize_profile_name(profile)
+    normalized_measured = normalize_metric_dict(measured)
     verdict = evaluate_metrics_gate(
-        measured=measured,
+        measured=normalized_measured,
         profile=norm_profile,
         scenario_overrides=scenario_overrides,
     )
@@ -363,12 +432,7 @@ def evaluate_gate(
     if scenario_overrides:
         thresholds.update(scenario_overrides)
 
-    resolved_keys = set(measured.keys())
-    for alias, canonical in METRIC_ALIASES.items():
-        if alias in resolved_keys:
-            resolved_keys.add(canonical)
-        if canonical in resolved_keys:
-            resolved_keys.add(alias)
+    resolved_keys = set(normalized_measured.keys())
 
     violations = list(verdict.violations)
     existing_names = {v.metric_name for v in violations}

@@ -326,6 +326,8 @@ synapse/
 | `foot_sliding_cm` | 触地相足底水平位移 | $\le 0.5\text{ cm}$ | $\le 0.3\text{ cm}$ | $\le 0.2\text{ cm}$ |
 | `albedo_delta_e00` | 去光照固有色 CIEDE2000 | $\le 5.0$ | $\le 2.5$ | $\le 2.5$ |
 | `border_ring_ciede2000` | 16px 合成环带边界色差 | $\le 3.0$ | $\le 2.5$ | $\le 2.0$ |
+| `dino_cosine_sim` | 语义视觉嵌入余弦相似度 (DINOv2) | $\ge 0.75$ | $\ge 0.85$ | $\ge 0.88$ |
+| `lpips_vgg` | VGG 深层感知特征距离 | $\le 0.25$ | $\le 0.15$ | $\le 0.12$ |
 | `non_manifold_edges` | 非流形边数量（3D 网格） | N/A | $\equiv 0$ | $\equiv 0$ |
 | `uv_area_distortion_ratio` | UV 面积伸展畸变比 ($\ge 1.0$) | N/A | $\le 1.5$ | $\le 1.4$ |
 | `seam_discontinuity_deg` | 跨 UV 接缝法线跳变角 | N/A | $\le 5.0^\circ$ | $\le 4.0^\circ$ |

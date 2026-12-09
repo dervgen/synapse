@@ -22,9 +22,11 @@ class TestProfiles:
             TRACK_B_VIDEO,
         )
 
-        assert len(TRACK_B_VIDEO) == 16
+        assert len(TRACK_B_VIDEO) >= 16
         assert len(TRACK_A_ASSET) >= 16
         assert len(RSI_PROMOTION) >= 16
+        assert "dino_cosine_sim" in TRACK_B_VIDEO
+        assert "lpips_vgg" in TRACK_B_VIDEO
         assert "non_manifold_edges" in TRACK_A_ASSET
         assert "f_score_5mm" in TRACK_A_ASSET
         assert "watertight_pct" in TRACK_A_ASSET

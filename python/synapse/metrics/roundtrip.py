@@ -17,6 +17,7 @@ __all__ = [
     "bone_length_drift_pct",
     "chamfer_mm",
     "compute_chamfer_distance_mm",
+    "compute_uv_area_distortion_ratio",
     "f_score_1mm",
     "f_score_5mm",
     "foot_sliding_cm",
@@ -572,6 +573,161 @@ def watertight_pct(
                 watertight_count += 1
 
     return float((watertight_count / len(meshes)) * 100.0)
+
+
+def compute_uv_area_distortion_ratio(
+    verts: np.ndarray,
+    faces: Any,
+    uvs: np.ndarray | None,
+    uv_faces: Any | None = None,
+) -> float:
+    """Compute UV area distortion / stretch ratio (``>= 1.0``).
+
+    Measures both area-normalized 3D-to-UV triangle area ratio distortion and
+    per-triangle anisotropic Jacobian stretch (``sigma_max / sigma_min``):
+
+    - Perfectly isometric or uniformly scaled UV parameterisations yield ``1.0``.
+    - Non-uniformly stretched or area-distorted UV mappings yield ``> 1.0``.
+    - Missing, empty, non-finite, or shape-mismatched inputs raise
+      :class:`synapse.errors.ContractValidationError` (exit code 10).
+
+    Args:
+        verts: 3D vertex positions, shape ``[V, 3]``.
+        faces: Triangle or polygon face indices, shape ``[F, 3]`` (or ``[F, K]``).
+        uvs: 2D UV coordinates, shape ``[V, 2]`` (or ``[U, 2]`` when *uv_faces*
+            is provided).
+        uv_faces: Optional UV face indices matching *faces*. Defaults to *faces*.
+
+    Returns:
+        UV distortion / stretch ratio ``>= 1.0`` (``inf`` if valid 3D triangles
+        collapse to zero UV area).
+    """
+    from synapse.errors import ContractValidationError
+
+    if uvs is None:
+        raise ContractValidationError(
+            "UV coordinates are missing (uvs is None).",
+            agent_fix_hint="Provide a non-empty [V, 2] UV coordinate array matching mesh vertices.",
+        )
+
+    v = np.asarray(verts, dtype=np.float64)
+    uv = np.asarray(uvs, dtype=np.float64)
+    f = _triangulate_polygons(faces)
+    uf = f if uv_faces is None else _triangulate_polygons(uv_faces)
+
+    if v.ndim != 2 or v.shape[1] != 3 or len(v) == 0:
+        raise ContractValidationError(
+            f"Invalid verts shape {v.shape}: expected non-empty [V, 3] array.",
+            agent_fix_hint="Pass vertex positions as a non-empty [V, 3] float array.",
+        )
+    if uv.ndim != 2 or uv.shape[1] != 2 or len(uv) == 0:
+        raise ContractValidationError(
+            f"Invalid uvs shape {uv.shape}: expected non-empty [U, 2] array.",
+            agent_fix_hint="Pass UV coordinates as a non-empty [V, 2] float array.",
+        )
+    if len(f) == 0:
+        raise ContractValidationError(
+            "Mesh faces array is empty; cannot compute UV distortion.",
+            agent_fix_hint="Pass at least one valid triangle or polygon face.",
+        )
+    if uv_faces is None and uv.shape[0] != v.shape[0]:
+        raise ContractValidationError(
+            f"UV vertex count mismatch: verts has {v.shape[0]} vertices, uvs has {uv.shape[0]}.",
+            agent_fix_hint="Provide per-vertex UVs with shape [V, 2] or pass explicit uv_faces.",
+        )
+    if uf.shape != f.shape:
+        raise ContractValidationError(
+            f"uv_faces shape {uf.shape} does not match triangulated faces shape {f.shape}.",
+            agent_fix_hint="Ensure uv_faces has the exact same polygon count and arity as faces.",
+        )
+    if int(np.min(f)) < 0 or int(np.max(f)) >= len(v):
+        raise ContractValidationError(
+            f"Face indices out of bounds for {len(v)} vertices.",
+            agent_fix_hint="Ensure all face indices lie in [0, len(verts) - 1].",
+        )
+    if int(np.min(uf)) < 0 or int(np.max(uf)) >= len(uv):
+        raise ContractValidationError(
+            f"UV face indices out of bounds for {len(uv)} UV coordinates.",
+            agent_fix_hint="Ensure all uv_faces indices lie in [0, len(uvs) - 1].",
+        )
+    if not np.all(np.isfinite(v)) or not np.all(np.isfinite(uv)):
+        raise ContractValidationError(
+            "Non-finite (NaN or Inf) values detected in verts or uvs.",
+            agent_fix_hint="Sanitize mesh vertices and UVs to finite floats before computing UV distortion.",
+        )
+
+    v0, v1, v2 = v[f[:, 0]], v[f[:, 1]], v[f[:, 2]]
+    e1 = v1 - v0
+    e2 = v2 - v0
+    cross_3d = np.cross(e1, e2)
+    double_area_3d = np.linalg.norm(cross_3d, axis=-1)
+    area_3d = 0.5 * double_area_3d
+
+    u0, u1, u2 = uv[uf[:, 0]], uv[uf[:, 1]], uv[uf[:, 2]]
+    du1 = u1 - u0
+    du2 = u2 - u0
+    double_area_uv = np.abs(du1[:, 0] * du2[:, 1] - du1[:, 1] * du2[:, 0])
+    area_uv = 0.5 * double_area_uv
+
+    valid = area_3d > 1e-12
+    if not np.any(valid):
+        return 1.0
+
+    a3 = area_3d[valid]
+    auv = area_uv[valid]
+    total_3d = float(np.sum(a3))
+    total_uv = float(np.sum(auv))
+    if total_uv <= 1e-12:
+        return float("inf")
+
+    # 1. Area-normalized 3D-to-UV relative triangle area ratio
+    p_3d = a3 / total_3d
+    p_uv = auv / total_uv
+    if np.any(p_uv <= 1e-12):
+        area_ratio = float("inf")
+    else:
+        ratios = p_uv / p_3d
+        area_ratio = float(np.max(ratios) / np.min(ratios))
+
+    # 2. Per-triangle 3D->UV Jacobian anisotropic stretch (sigma_max / sigma_min)
+    e1_v = e1[valid]
+    e2_v = e2[valid]
+    cross_v = cross_3d[valid]
+    len_e1 = np.linalg.norm(e1_v, axis=-1)
+    safe_len_e1 = np.maximum(len_e1, 1e-12)
+    x_hat = e1_v / safe_len_e1[:, np.newaxis]
+    n_hat = cross_v / np.maximum(double_area_3d[valid], 1e-12)[:, np.newaxis]
+    y_hat = np.cross(n_hat, x_hat)
+
+    # Local 2D triangle edge matrix P = [[p1x, p2x], [0, p2y]]
+    p1x = len_e1
+    p2x = np.sum(e2_v * x_hat, axis=-1)
+    p2y = np.sum(e2_v * y_hat, axis=-1)
+    det_p = p1x * p2y
+    safe_det_p = np.where(np.abs(det_p) < 1e-12, 1e-12, det_p)
+
+    # J = Q @ P^{-1}, where Q = [[du1x, du2x], [du1y, du2y]]
+    du1_v = du1[valid]
+    du2_v = du2[valid]
+    j00 = du1_v[:, 0] / safe_len_e1
+    j10 = du1_v[:, 1] / safe_len_e1
+    j01 = (p1x * du2_v[:, 0] - p2x * du1_v[:, 0]) / safe_det_p
+    j11 = (p1x * du2_v[:, 1] - p2x * du1_v[:, 1]) / safe_det_p
+
+    frob_sq = j00 * j00 + j01 * j01 + j10 * j10 + j11 * j11
+    det_j_abs = np.abs(j00 * j11 - j01 * j10)
+    s_sum = np.sqrt(np.maximum(frob_sq + 2.0 * det_j_abs, 0.0))
+    s_diff = np.sqrt(np.maximum(frob_sq - 2.0 * det_j_abs, 0.0))
+    sigma_max = 0.5 * (s_sum + s_diff)
+    sigma_min = 0.5 * (s_sum - s_diff)
+
+    if np.any(sigma_min <= 1e-12):
+        weighted_aniso = float("inf")
+    else:
+        aniso = sigma_max / sigma_min
+        weighted_aniso = float(np.sum(p_3d * aniso))
+
+    return float(max(1.0, area_ratio, weighted_aniso))
 
 
 # ── Volume stability ─────────────────────────────────────────────────
