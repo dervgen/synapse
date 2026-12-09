@@ -343,6 +343,10 @@ def test_committed_eval_subset_v1_schema_and_balance() -> None:
     comm_entries = load_eval_subset_entries(sub_path, eval_tier="eval-40", commercial_only=True)
     assert len(comm_entries) == int(raw["stats"]["by_commercial_allowed"]["commercial"])
     assert all(e.commercial_allowed for e in comm_entries)
+    client = MocapLibraryClient()
+    assert len(
+        client.resolve_eval_subset(sub_path, eval_tier="eval-40", commercial_only=True)
+    ) == len(comm_entries)
 
 
 def test_mocap_commercial_spdx_filtering_and_entry_direct_fetch(tmp_path: Path) -> None:
