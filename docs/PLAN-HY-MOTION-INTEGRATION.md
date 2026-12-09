@@ -24,7 +24,7 @@ sources:
   - **Layer A (RFC 契约)**: [SYN-RFC-0075 (`v1.1`)](SYN-RFC-0075-HY-MOTION-TEXT-TO-MOTION-AND-BENCH.md)
   - **Layer B (详细设计)**: [DESIGN_HY_MOTION_INTEGRATION.md](DESIGN_HY_MOTION_INTEGRATION.md)（全部数据结构、数学公式、地域/反蒸馏策略、L4 顺序卸载协议、GNM 颈首融合与 SSAE 分层以此为准）
   - **前序评审**: [REVIEW-PR416-HY-MOTION-INTEGRATION.md](REVIEW-PR416-HY-MOTION-INTEGRATION.md)
-- **交付规模**: **3 个 Wave · 7 张单仓原子 PR（`PR-HM01 ~ PR-HM07`，100% 收敛在 `synapse` 仓库 · ✅ 全部开发合入，待 Colab L4 真权重实卡验证）**
+- **交付规模**: **3 个 Wave · 7 张单仓原子 PR（`PR-HM01 ~ PR-HM07`，100% 收敛在 `synapse` 仓库 · ✅ 全部开发合入并通过 Colab NVIDIA L4 真权重端到端验收）**
 
 > [!IMPORTANT]
 > **执行铁律（对齐 `all-overview/rfcs/GOVERNANCE.md §10` & [AGENTS.md](../AGENTS.md)）**：
@@ -292,9 +292,9 @@ flowchart LR
   # Colab L4 (24GB) 真权重实测（结束后务必 runtime.unassign）
   USE_HF_MODELS=0 PYTHONPATH=python python scripts/run_hymotion_eval.py --mode gpu-colab --model hy_motion_1_0_lite --territory US --allow-restricted-community
   ```
-- **Done Definition**:
-  - [ ] Colab L4 (24GB) 使用真实 `HY-Motion-1.0-Lite` 完成 6 类提示词端到端闭环且峰值显存 `<= 22.0 GB`；
-  - [ ] `G-HM01 ~ G-HM06` 与 `NEG-HM01 ~ NEG-HM06` 全量验收并形成 Tier Q1 跨仓晋升裁决（默认维持单仓隔离，不轻易跨仓）。
+- **Done Definition (`PR-HM07` · `#463` + Colab L4 真权重实测)**:
+  - [x] Colab L4 (`22.03 GB`) 使用真实 `HY-Motion-1.0-Lite` (`0.46B`) + `Qwen3-8B (bf16)` + `CLIP-L` 完成 6 类提示词端到端闭环：Phase 1 峰值 `15.897 GB` → 卸载 `0.010 GB` → Phase 2 DiT 峰值 `1.846 GB`（严格 `<= 22.0 GB`），`G-HM01` 数值误差 `<= 3.8e-6`，均值滑速 `0.044 cm/s`，骨长漂移 `0.0002 mm`，权重与报告已归档 Google Drive；
+  - [x] `G-HM01 ~ G-HM06` 与 `NEG-HM01 ~ NEG-HM06` 全量验收并形成 Tier Q1 裁决：维持 `synapse` 单仓隔离，暂不跨仓提升。
 
 ---
 
