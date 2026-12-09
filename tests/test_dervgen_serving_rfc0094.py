@@ -105,7 +105,16 @@ def test_real_pytorch_cas_inference_never_hits_synthetic(
     frames_b = rng.integers(140, 255, size=(3, 24, 24, 3), dtype=np.uint8)
 
     for svc in EXPECTED_TWELVE_SERVICES:
-        adapter = get_adapter(svc, cas_dir=cas_dir, allow_mock=False)
+        # NEG-M88-03: Default production mode (allow_mock=False, allow_synthetic_reference=False)
+        # MUST fail closed with ServiceWeightsUnavailableError even if synthetic reference .pt exists.
+        strict_adapter = get_adapter(svc, cas_dir=cas_dir, allow_mock=False)
+        with pytest.raises(ServiceWeightsUnavailableError):
+            strict_adapter.infer({"frames": encode_ndarray(frames_a)}, {"return_probs": True})
+
+        # Explicit synthetic reference opt-in exercises strict=True checkpoint loading in test harness
+        adapter = get_adapter(
+            svc, cas_dir=cas_dir, allow_mock=False, allow_synthetic_reference=True
+        )
 
         def _forbid_mock(*_args: Any, _svc: str = svc, **_kwargs: Any) -> dict[str, Any]:
             raise AssertionError(
@@ -115,45 +124,47 @@ def test_real_pytorch_cas_inference_never_hits_synthetic(
         monkeypatch.setattr(adapter, "_infer_synthetic", _forbid_mock)
         out = adapter.infer({"frames": encode_ndarray(frames_a)}, {"return_probs": True})
         assert out["weights_loaded"] is True
+        assert out["is_mock"] is True
+        assert out["synthetic_reference"] is True
         assert out["device"].startswith(("cuda", "cpu"))
 
     # Verify input-dependent outputs across the 5 core RFC 0093 adapters (G136-07)
-    sam_a = get_adapter("sam2", cas_dir=cas_dir, allow_mock=False).infer(
-        {"frames": encode_ndarray(frames_a)}, {}
-    )
-    sam_b = get_adapter("sam2", cas_dir=cas_dir, allow_mock=False).infer(
-        {"frames": encode_ndarray(frames_b)}, {}
-    )
+    sam_a = get_adapter(
+        "sam2", cas_dir=cas_dir, allow_mock=False, allow_synthetic_reference=True
+    ).infer({"frames": encode_ndarray(frames_a)}, {})
+    sam_b = get_adapter(
+        "sam2", cas_dir=cas_dir, allow_mock=False, allow_synthetic_reference=True
+    ).infer({"frames": encode_ndarray(frames_b)}, {})
     assert sam_a["scores"] != sam_b["scores"]
 
-    hp_a = get_adapter("human_parsing", cas_dir=cas_dir, allow_mock=False).infer(
-        {"frames": encode_ndarray(frames_a)}, {"return_probs": True}
-    )
-    hp_b = get_adapter("human_parsing", cas_dir=cas_dir, allow_mock=False).infer(
-        {"frames": encode_ndarray(frames_b)}, {"return_probs": True}
-    )
+    hp_a = get_adapter(
+        "human_parsing", cas_dir=cas_dir, allow_mock=False, allow_synthetic_reference=True
+    ).infer({"frames": encode_ndarray(frames_a)}, {"return_probs": True})
+    hp_b = get_adapter(
+        "human_parsing", cas_dir=cas_dir, allow_mock=False, allow_synthetic_reference=True
+    ).infer({"frames": encode_ndarray(frames_b)}, {"return_probs": True})
     probs_a = decode_ndarray(hp_a["class_probabilities"])
     probs_b = decode_ndarray(hp_b["class_probabilities"])
     assert probs_a.shape == (3, 15, 24, 24)
     assert float(np.max(np.abs(probs_a - probs_b))) > 1e-4
 
-    tr_a = get_adapter("trellis", cas_dir=cas_dir, allow_mock=False).infer(
-        {"frames": encode_ndarray(frames_a)}, {}
-    )
-    tr_b = get_adapter("trellis", cas_dir=cas_dir, allow_mock=False).infer(
-        {"frames": encode_ndarray(frames_b)}, {}
-    )
+    tr_a = get_adapter(
+        "trellis", cas_dir=cas_dir, allow_mock=False, allow_synthetic_reference=True
+    ).infer({"frames": encode_ndarray(frames_a)}, {})
+    tr_b = get_adapter(
+        "trellis", cas_dir=cas_dir, allow_mock=False, allow_synthetic_reference=True
+    ).infer({"frames": encode_ndarray(frames_b)}, {})
     assert (
         float(np.max(np.abs(decode_ndarray(tr_a["vertices"]) - decode_ndarray(tr_b["vertices"]))))
         > 1e-5
     )
 
-    wh_a = get_adapter("wham", cas_dir=cas_dir, allow_mock=False).infer(
-        {"frames": encode_ndarray(frames_a)}, {}
-    )
-    wh_b = get_adapter("wham", cas_dir=cas_dir, allow_mock=False).infer(
-        {"frames": encode_ndarray(frames_b)}, {}
-    )
+    wh_a = get_adapter(
+        "wham", cas_dir=cas_dir, allow_mock=False, allow_synthetic_reference=True
+    ).infer({"frames": encode_ndarray(frames_a)}, {})
+    wh_b = get_adapter(
+        "wham", cas_dir=cas_dir, allow_mock=False, allow_synthetic_reference=True
+    ).infer({"frames": encode_ndarray(frames_b)}, {})
     assert (
         float(
             np.max(
@@ -168,12 +179,12 @@ def test_real_pytorch_cas_inference_never_hits_synthetic(
 
     verts_a = rng.uniform(-0.5, 0.5, size=(32, 3)).astype(np.float32)
     verts_b = rng.uniform(0.2, 1.8, size=(32, 3)).astype(np.float32)
-    ur_a = get_adapter("unirig", cas_dir=cas_dir, allow_mock=False).infer(
-        {"vertices": encode_ndarray(verts_a)}, {}
-    )
-    ur_b = get_adapter("unirig", cas_dir=cas_dir, allow_mock=False).infer(
-        {"vertices": encode_ndarray(verts_b)}, {}
-    )
+    ur_a = get_adapter(
+        "unirig", cas_dir=cas_dir, allow_mock=False, allow_synthetic_reference=True
+    ).infer({"vertices": encode_ndarray(verts_a)}, {})
+    ur_b = get_adapter(
+        "unirig", cas_dir=cas_dir, allow_mock=False, allow_synthetic_reference=True
+    ).infer({"vertices": encode_ndarray(verts_b)}, {})
     assert int(ur_a["num_joints"]) == 65
     weights_a = decode_ndarray(ur_a["bone_weights"])
     weights_b = decode_ndarray(ur_b["bone_weights"])
@@ -181,23 +192,25 @@ def test_real_pytorch_cas_inference_never_hits_synthetic(
     assert float(np.max(np.abs(weights_a - weights_b))) > 1e-5
 
     # Spot-check RFC 0094 tensor shapes
-    gvhmr_out = get_adapter("gvhmr", cas_dir=cas_dir, allow_mock=False).infer(
-        {"frames": encode_ndarray(frames_a)}, {}
-    )
+    gvhmr_out = get_adapter(
+        "gvhmr", cas_dir=cas_dir, allow_mock=False, allow_synthetic_reference=True
+    ).infer({"frames": encode_ndarray(frames_a)}, {})
     assert decode_ndarray(gvhmr_out["joint_positions"]).shape == (3, 65, 3)
 
-    hamer_out = get_adapter("hamer", cas_dir=cas_dir, allow_mock=False).infer(
-        {"frames": encode_ndarray(frames_a)}, {}
-    )
+    hamer_out = get_adapter(
+        "hamer", cas_dir=cas_dir, allow_mock=False, allow_synthetic_reference=True
+    ).infer({"frames": encode_ndarray(frames_a)}, {})
     assert decode_ndarray(hamer_out["left_hand_joints"]).shape == (3, 15, 3)
 
-    smirk_out = get_adapter("smirk", cas_dir=cas_dir, allow_mock=False).infer(
-        {"frames": encode_ndarray(frames_a)}, {}
-    )
+    smirk_out = get_adapter(
+        "smirk", cas_dir=cas_dir, allow_mock=False, allow_synthetic_reference=True
+    ).infer({"frames": encode_ndarray(frames_a)}, {})
     assert decode_ndarray(smirk_out["arkit52_weights"]).shape == (3, 52)
     assert len(smirk_out["blendshape_names"]) == 52
 
-    buddi_out = get_adapter("buddi", cas_dir=cas_dir, allow_mock=False).infer({}, {})
+    buddi_out = get_adapter(
+        "buddi", cas_dir=cas_dir, allow_mock=False, allow_synthetic_reference=True
+    ).infer({}, {})
     assert float(buddi_out["interpenetration_ratio"]) < 0.005
 
 

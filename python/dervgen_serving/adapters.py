@@ -4,7 +4,11 @@ from __future__ import annotations
 
 import hashlib
 import importlib
+import importlib.util
+import json
 import os
+import shlex
+import subprocess
 from abc import ABC, abstractmethod
 from collections.abc import Callable
 from dataclasses import dataclass
@@ -32,6 +36,8 @@ from dervgen_serving.schemas import (
 )
 
 _WEIGHT_EXTENSIONS: tuple[str, ...] = (".safetensors", ".pt", ".pth", ".bin")
+_COUTURE_WEIGHT_EXTENSIONS: tuple[str, ...] = (".safetensors", ".pt", ".pth", ".onnx", ".bin")
+_ARCFACE_WEIGHT_EXTENSIONS: tuple[str, ...] = (".onnx", ".pt", ".pth", ".safetensors", ".bin")
 
 
 class ServiceWeightsUnavailableError(RuntimeError):
@@ -132,9 +138,14 @@ def _unit_sphere_template(
 
 
 class BaseServingAdapter(ABC):
-    """Base adapter managing CAS resolution and fail-closed runtime guards."""
+    """Base adapter managing CAS resolution, commercial policy, and fail-closed runtime guards."""
 
     meta: AdapterMetadata
+    commercial_allowed: bool = True
+    license_id: str = "Apache-2.0"
+    enforce_commercial_firewall: bool = False
+    commercial_safe_alternative: str = ""
+    requires_torch: bool = True
 
     def __init__(
         self,
@@ -142,13 +153,124 @@ class BaseServingAdapter(ABC):
         cas_dir: Path | None = None,
         cas_sha256: str = "",
         allow_mock: bool = False,
+        allow_non_commercial: bool = False,
+        allow_synthetic_reference: bool = False,
         runner: RunnerCallable | None = None,
     ) -> None:
         self.cas_dir = resolve_cas_dir(cas_dir)
         self.cas_sha256 = cas_sha256.strip()
         self.allow_mock = allow_mock or os.environ.get("DERVGEN_SERVING_ALLOW_MOCK", "") == "1"
+        self.allow_non_commercial = bool(allow_non_commercial)
+        self.allow_synthetic_reference = (
+            allow_synthetic_reference
+            or os.environ.get("DERVGEN_SERVING_ALLOW_SYNTHETIC_REFERENCE", "") == "1"
+        )
         self._runner = runner
         self._model_handle: Any = None
+
+    def assert_commercial_policy(self, params: dict[str, Any] | None = None) -> None:
+        """Enforce commercial licensing firewall for adapters marked ``commercial_allowed=False``."""
+        if self.commercial_allowed:
+            return
+        req_params = params or {}
+        if (
+            bool(req_params.get("allow_non_commercial", False))
+            or req_params.get("commercial_only") is False
+            or self.allow_non_commercial
+        ):
+            return
+        if req_params.get("commercial_only") is True or self.enforce_commercial_firewall:
+            from dervgen_serving.studio_adapters import CommercialLicenseViolationError
+
+            alt = self.commercial_safe_alternative or "trellis2"
+            prefix = "NEG-FT01: " if self.meta.service_name == "arcface_r100" else ""
+            raise CommercialLicenseViolationError(
+                f"{prefix}{CommercialLicenseViolationError.error_code}: non-commercial model "
+                f"'{self.meta.service_name}' (license={self.license_id}, "
+                "commercial_allowed=False) is blocked by commercial licensing firewall.",
+                agent_fix_hint=(
+                    f"Use commercial-safe alternative '{alt}', or explicitly pass "
+                    "allow_non_commercial=True / --no-commercial-only for internal research runs."
+                ),
+                details={
+                    "model_id": self.meta.service_name,
+                    "license_id": self.license_id,
+                    "commercial_allowed": False,
+                    "commercial_alternative": alt,
+                },
+            )
+
+    def _synthetic_reference_allowed(self, params: dict[str, Any] | None = None) -> bool:
+        """Return True iff explicit mock or synthetic-reference harness execution is permitted."""
+        req_params = params or {}
+        if req_params.get("allow_synthetic_reference") is False:
+            return False
+        if req_params.get("allow_mock") is False and not self.allow_synthetic_reference:
+            return bool(req_params.get("allow_synthetic_reference", False))
+        return bool(
+            self.allow_mock
+            or self.allow_synthetic_reference
+            or req_params.get("allow_mock") is True
+            or req_params.get("allow_synthetic_reference") is True
+        )
+
+    def _mark_mock_output(
+        self,
+        payload: dict[str, Any],
+        *,
+        synthetic_reference: bool = False,
+    ) -> dict[str, Any]:
+        """Tag mock or synthetic-reference payloads so they can never impersonate real inference."""
+        tagged = dict(payload)
+        tagged["is_mock"] = True
+        if synthetic_reference:
+            tagged["synthetic_reference"] = True
+            tagged.setdefault("inference_backend", "synthetic_reference_net")
+        return tagged
+
+    def _allowed_image_roots(self) -> tuple[Path, ...]:
+        """Return authorized sandbox root directories for local image_uri/image_path reads."""
+        roots: list[Path] = [self.cas_dir]
+        extra_root_raw = os.environ.get("DERVGEN_SERVING_INPUT_ROOT", "").strip()
+        if extra_root_raw:
+            roots.append(Path(extra_root_raw))
+        extra_multi = os.environ.get("DERVGEN_SERVING_ALLOWED_IMAGE_ROOTS", "").strip()
+        if extra_multi:
+            for item in extra_multi.split(os.pathsep):
+                cleaned = item.strip()
+                if cleaned:
+                    roots.append(Path(cleaned))
+        return tuple(roots)
+
+    @staticmethod
+    def _strip_file_uri(raw_uri: str) -> str:
+        raw = str(raw_uri).strip()
+        if raw.lower().startswith("file://"):
+            return raw[7:]
+        return raw
+
+    def _resolve_safe_image(self, raw_uri: str) -> Path:
+        """Validate ``raw_uri`` against serving sandbox roots via ``_resolve_safe_image_path``."""
+        from dervgen_serving.studio_adapters import _resolve_safe_image_path
+
+        cleaned = self._strip_file_uri(raw_uri)
+        return _resolve_safe_image_path(cleaned, self._allowed_image_roots())
+
+    def _reject_path_traversal_early(self, inputs: dict[str, Any]) -> None:
+        """Reject obvious path traversal / out-of-root absolute image paths with HTTP 400."""
+        raw_uri = str(inputs.get("image_uri") or inputs.get("image_path") or "").strip()
+        if not raw_uri:
+            return
+        cleaned = self._strip_file_uri(raw_uri)
+        if "\x00" in cleaned or ".." in Path(cleaned).parts:
+            self._resolve_safe_image(raw_uri)
+            return
+        p = Path(cleaned)
+        if p.is_absolute():
+            resolved = p.expanduser().resolve()
+            allowed = tuple(r.expanduser().resolve() for r in self._allowed_image_roots())
+            if not any(resolved.is_relative_to(root) for root in allowed):
+                self._resolve_safe_image(raw_uri)
 
     def _find_weight_file(self) -> Path | None:
         """Locate materialized CAS blob or service weight checkpoint file."""
@@ -169,6 +291,21 @@ class BaseServingAdapter(ABC):
         if self._runner is not None:
             return True
         return self._find_weight_file() is not None
+
+    def runtime_ready(self) -> bool:
+        """Check whether an executable runtime (runner, native worker, or weights) is ready."""
+        if self._runner is not None:
+            return True
+        from dervgen_serving.studio_adapters import ReconModelRunnerRegistry
+
+        svc_dir = self.cas_dir / self.meta.service_name
+        model_dir = svc_dir if svc_dir.is_dir() else None
+        if ReconModelRunnerRegistry.is_native_runtime_available(
+            self.meta.service_name,
+            model_dir=model_dir,
+        ):
+            return True
+        return self.weights_ready()
 
     def _load_torch_weights(self, torch_mod: Any) -> tuple[Any, dict[str, Any]]:
         """Load materialized PyTorch/Safetensors weights onto active CUDA/CPU device."""
@@ -221,8 +358,30 @@ class BaseServingAdapter(ABC):
                 moved[str(k)] = v
         return device, moved
 
-    def _load_strict_model(self, torch_mod: Any) -> tuple[Any, Any]:
-        """Load and strictly validate a real ``torch.nn.Module`` checkpoint (NEG-136-01)."""
+    def _load_strict_model(
+        self,
+        torch_mod: Any,
+        *,
+        params: dict[str, Any] | None = None,
+    ) -> tuple[Any, Any]:
+        """Load synthetic test-harness ``torch.nn.Module`` checkpoint ONLY when explicitly opted in.
+
+        In production default mode (``allow_mock=False``, ``allow_synthetic_reference=False``),
+        strictly fails closed with :class:`ServiceWeightsUnavailableError` (HTTP 503) and NEVER
+        instantiates ``dervgen_serving.neural_models.build_adapter_module()`` (NEG-M88-03).
+        """
+        if not self._synthetic_reference_allowed(params):
+            raise ServiceWeightsUnavailableError(
+                f"{ServiceWeightsUnavailableError.error_code}: real upstream runtime unavailable "
+                f"for '{self.meta.service_name}' (model_repo={self.meta.model_repo}); "
+                "synthetic reference network (dervgen_serving.neural_models) is forbidden when "
+                "allow_mock=False (NEG-M88-03).",
+                agent_fix_hint=(
+                    f"Install the real upstream runtime for '{self.meta.service_name}', configure "
+                    "an isolated worker / ReconModelRunnerRegistry runner, or explicitly pass "
+                    "allow_mock=True / allow_synthetic_reference=True in isolated test harnesses."
+                ),
+            )
         weight_path = self._find_weight_file()
         if weight_path is None:
             raise ServiceWeightsUnavailableError(
@@ -270,13 +429,14 @@ class BaseServingAdapter(ABC):
         return device, model
 
     def infer(self, inputs: dict[str, Any], params: dict[str, Any]) -> dict[str, Any]:
-        """Run custom runner, loaded weights, or fail closed unless mock mode is enabled."""
+        """Run custom runner, ready runtime/weights, or fail closed unless mock mode is enabled."""
+        self.assert_commercial_policy(params)
         if self._runner is not None:
             return self._runner(inputs, params)
-        if self.weights_ready():
+        if self.runtime_ready():
             return self._infer_with_weights(inputs, params)
-        if self.allow_mock:
-            return self._infer_synthetic(inputs, params)
+        if self.allow_mock or bool(params.get("allow_mock", False)):
+            return self._mark_mock_output(self._infer_synthetic(inputs, params))
         raise ServiceWeightsUnavailableError(
             f"Weights unavailable for serving service '{self.meta.service_name}' "
             f"(model_repo={self.meta.model_repo}, cas_dir={self.cas_dir}).",
@@ -303,13 +463,14 @@ class BaseServingAdapter(ABC):
                 inputs,
                 params,
             )
-        try:
-            importlib.import_module("torch")
-        except ImportError as exc:
-            raise ServiceWeightsUnavailableError(
-                f"PyTorch runtime unavailable for service '{self.meta.service_name}'.",
-                agent_fix_hint="Run inside official pytorch/pytorch CUDA base image with GPU.",
-            ) from exc
+        if self.requires_torch:
+            try:
+                importlib.import_module("torch")
+            except ImportError as exc:
+                raise ServiceWeightsUnavailableError(
+                    f"PyTorch runtime unavailable for service '{self.meta.service_name}'.",
+                    agent_fix_hint="Run inside official pytorch/pytorch CUDA base image with GPU.",
+                ) from exc
         return self._infer_torch(inputs, params)
 
     @abstractmethod
@@ -331,9 +492,231 @@ class SAM2Adapter(BaseServingAdapter):
         min_vram_gb=24,
     )
 
+    def _find_sam2_checkpoint(self) -> Path | None:
+        env_ckpt = os.environ.get("SYNAPSE_SAM2_CHECKPOINT", "").strip()
+        if env_ckpt:
+            cand = Path(env_ckpt).expanduser()
+            if cand.is_file():
+                return cand
+        return self._find_weight_file()
+
+    def _has_upstream_sam2_runtime(self) -> bool:
+        try:
+            has_pkg = importlib.util.find_spec("sam2") is not None
+        except (ModuleNotFoundError, ValueError):
+            has_pkg = False
+        return has_pkg and self._find_sam2_checkpoint() is not None
+
+    def runtime_ready(self) -> bool:
+        """Ready when real Meta sam2 + checkpoint, custom runner, or CAS weights exist."""
+        if self._has_upstream_sam2_runtime():
+            return True
+        return super().runtime_ready()
+
+    @staticmethod
+    def _infer_sam2_cfg_name(weight_path: Path, params: dict[str, Any]) -> str:
+        explicit = str(
+            params.get("model_cfg") or os.environ.get("SYNAPSE_SAM2_MODEL_CFG", "")
+        ).strip()
+        if explicit:
+            return explicit
+        name = weight_path.name.lower()
+        if "tiny" in name:
+            return "configs/sam2.1/sam2.1_hiera_t.yaml"
+        if "small" in name:
+            return "configs/sam2.1/sam2.1_hiera_s.yaml"
+        if "base" in name:
+            return "configs/sam2.1/sam2.1_hiera_b+.yaml"
+        return "configs/sam2.1/sam2.1_hiera_l.yaml"
+
+    def _infer_upstream_sam2(
+        self,
+        torch_mod: Any,
+        inputs: dict[str, Any],
+        params: dict[str, Any],
+    ) -> dict[str, Any] | None:
+        """Attempt real Meta ``sam2`` inference via ``build_sam2`` + ``SAM2ImagePredictor``."""
+        try:
+            build_mod = importlib.import_module("sam2.build_sam")
+            img_pred_mod = importlib.import_module("sam2.sam2_image_predictor")
+        except ImportError:
+            return None
+
+        ckpt_path = self._find_sam2_checkpoint()
+        if ckpt_path is None:
+            return None
+
+        build_sam2 = getattr(build_mod, "build_sam2", None)
+        build_sam2_video_predictor = getattr(build_mod, "build_sam2_video_predictor", None)
+        predictor_cls = getattr(img_pred_mod, "SAM2ImagePredictor", None)
+        if build_sam2 is None or predictor_cls is None:
+            return None
+
+        device_str = "cuda" if torch_mod.cuda.is_available() else "cpu"
+        model_cfg = self._infer_sam2_cfg_name(ckpt_path, params)
+
+        raw_video = str(inputs.get("video_dir") or inputs.get("video_path") or "").strip()
+        if raw_video and build_sam2_video_predictor is not None:
+            cleaned_video = self._strip_file_uri(raw_video)
+            resolved_video = Path(cleaned_video).expanduser().resolve()
+            allowed = tuple(r.expanduser().resolve() for r in self._allowed_image_roots())
+            if not any(resolved_video.is_relative_to(root) for root in allowed):
+                from dervgen_serving.studio_adapters import UnsafeImagePathError
+
+                raise UnsafeImagePathError(
+                    f"{UnsafeImagePathError.error_code}: video_path '{raw_video}' escapes allowed serving roots"
+                )
+            video_predictor = build_sam2_video_predictor(
+                model_cfg, str(ckpt_path), device=device_str
+            )
+            with torch_mod.inference_mode():
+                inference_state = video_predictor.init_state(video_path=str(resolved_video))
+                prompts = inputs.get("prompts") or params.get("prompts") or []
+                pts_v: list[list[float]] = []
+                lbls_v: list[int] = []
+                for item in prompts:
+                    if isinstance(item, dict) and isinstance(item.get("point"), (list, tuple)):
+                        pt = item["point"]
+                        if len(pt) >= 2:
+                            pts_v.append([float(pt[0]), float(pt[1])])
+                            lbls_v.append(int(item.get("label", 1)))
+                if pts_v:
+                    video_predictor.add_new_points_or_box(
+                        inference_state=inference_state,
+                        frame_idx=0,
+                        obj_id=1,
+                        points=np.asarray(pts_v, dtype=np.float32),
+                        labels=np.asarray(lbls_v, dtype=np.int32),
+                    )
+                vid_masks: list[np.ndarray] = []
+                vid_boxes: list[list[int]] = []
+                for _fidx, _obj_ids, mask_logits in video_predictor.propagate_in_video(
+                    inference_state
+                ):
+                    m_np = (
+                        mask_logits[0].detach().cpu().numpy()
+                        if hasattr(mask_logits[0], "detach")
+                        else np.asarray(mask_logits[0])
+                    )
+                    m_bool = np.asarray(m_np.squeeze() > 0.0, dtype=np.bool_)
+                    vid_masks.append(m_bool)
+                    ys, xs = np.nonzero(m_bool)
+                    if len(xs) > 0 and len(ys) > 0:
+                        vid_boxes.append(
+                            [int(xs.min()), int(ys.min()), int(xs.max()) + 1, int(ys.max()) + 1]
+                        )
+                    else:
+                        vh, vw = int(m_bool.shape[0]), int(m_bool.shape[1])
+                        vid_boxes.append([0, 0, vw, vh])
+            if vid_masks:
+                stacked = np.stack(vid_masks, axis=0).astype(np.bool_)
+                return {
+                    "masks": encode_ndarray(stacked),
+                    "scores": [1.0 for _ in range(stacked.shape[0])],
+                    "boxes": vid_boxes,
+                    "frame_count": int(stacked.shape[0]),
+                    "height": int(stacked.shape[1]),
+                    "width": int(stacked.shape[2]),
+                    "weights_loaded": True,
+                    "is_mock": False,
+                    "inference_backend": "meta_sam2_video_native",
+                    "device": device_str,
+                }
+
+        mtime_ns = ckpt_path.stat().st_mtime_ns
+        if (
+            isinstance(self._model_handle, tuple)
+            and len(self._model_handle) == 5
+            and self._model_handle[0] == "meta_sam2"
+            and self._model_handle[1] == ckpt_path
+            and self._model_handle[2] == mtime_ns
+            and self._model_handle[3] == model_cfg
+        ):
+            predictor = self._model_handle[4]
+        else:
+            sam2_model = build_sam2(model_cfg, str(ckpt_path), device=device_str)
+            predictor = predictor_cls(sam2_model)
+            self._model_handle = ("meta_sam2", ckpt_path, mtime_ns, model_cfg, predictor)
+
+        frames = _decode_frames_input(inputs)
+        if frames.dtype != np.uint8:
+            scale = 255.0 if float(np.max(frames, initial=0.0)) <= 1.5 else 1.0
+            frames_u8 = np.clip(frames * scale, 0, 255).astype(np.uint8)
+        else:
+            frames_u8 = frames
+        t, h, w = int(frames_u8.shape[0]), int(frames_u8.shape[1]), int(frames_u8.shape[2])
+
+        prompts = inputs.get("prompts") or params.get("prompts") or []
+        point_coords: np.ndarray | None = None
+        point_labels: np.ndarray | None = None
+        box_arr: np.ndarray | None = None
+        pts: list[list[float]] = []
+        lbls: list[int] = []
+        for item in prompts:
+            if not isinstance(item, dict):
+                continue
+            pt = item.get("point")
+            if isinstance(pt, (list, tuple)) and len(pt) >= 2:
+                pts.append([float(pt[0]), float(pt[1])])
+                lbls.append(int(item.get("label", 1)))
+            bx = item.get("box")
+            if isinstance(bx, (list, tuple)) and len(bx) == 4 and box_arr is None:
+                box_arr = np.asarray(bx, dtype=np.float32)
+        if pts:
+            point_coords = np.asarray(pts, dtype=np.float32)
+            point_labels = np.asarray(lbls, dtype=np.int32)
+        elif box_arr is None:
+            point_coords = np.asarray([[float(w // 2), float(h // 2)]], dtype=np.float32)
+            point_labels = np.asarray([1], dtype=np.int32)
+
+        out_masks: list[np.ndarray] = []
+        scores: list[float] = []
+        boxes: list[list[int]] = []
+        multimask = bool(params.get("multimask_output", False))
+        with torch_mod.inference_mode():
+            for i in range(t):
+                predictor.set_image(frames_u8[i])
+                pred_masks, pred_scores, _logits = predictor.predict(
+                    point_coords=point_coords,
+                    point_labels=point_labels,
+                    box=box_arr,
+                    multimask_output=multimask,
+                )
+                pm_np = np.asarray(pred_masks)
+                ps_np = np.asarray(pred_scores, dtype=np.float32).reshape(-1)
+                best_idx = int(np.argmax(ps_np)) if ps_np.size > 0 else 0
+                best_mask = np.asarray(pm_np[best_idx] > 0.5, dtype=np.bool_)
+                out_masks.append(best_mask)
+                scores.append(round(float(ps_np[best_idx]) if ps_np.size > 0 else 1.0, 4))
+                ys, xs = np.nonzero(best_mask)
+                if len(xs) > 0 and len(ys) > 0:
+                    boxes.append(
+                        [int(xs.min()), int(ys.min()), int(xs.max()) + 1, int(ys.max()) + 1]
+                    )
+                else:
+                    boxes.append([0, 0, w, h])
+
+        masks_arr = np.stack(out_masks, axis=0).astype(np.bool_)
+        return {
+            "masks": encode_ndarray(masks_arr),
+            "scores": scores,
+            "boxes": boxes,
+            "frame_count": t,
+            "height": h,
+            "width": w,
+            "weights_loaded": True,
+            "is_mock": False,
+            "inference_backend": "meta_sam2_native",
+            "device": device_str,
+        }
+
     def _infer_torch(self, inputs: dict[str, Any], params: dict[str, Any]) -> dict[str, Any]:
         torch = importlib.import_module("torch")
-        device, model = self._load_strict_model(torch)
+        native_out = self._infer_upstream_sam2(torch, inputs, params)
+        if native_out is not None:
+            return native_out
+
+        device, model = self._load_strict_model(torch, params=params)
         frames = _decode_frames_input(inputs)
         t, h, w = int(frames.shape[0]), int(frames.shape[1]), int(frames.shape[2])
         prompts = inputs.get("prompts") or params.get("prompts") or []
@@ -369,16 +752,19 @@ class SAM2Adapter(BaseServingAdapter):
                 boxes.append([int(xs.min()), int(ys.min()), int(xs.max()) + 1, int(ys.max()) + 1])
             else:
                 boxes.append([0, 0, w, h])
-        return {
-            "masks": encode_ndarray(masks),
-            "scores": scores,
-            "boxes": boxes,
-            "frame_count": t,
-            "height": h,
-            "width": w,
-            "weights_loaded": True,
-            "device": str(device),
-        }
+        return self._mark_mock_output(
+            {
+                "masks": encode_ndarray(masks),
+                "scores": scores,
+                "boxes": boxes,
+                "frame_count": t,
+                "height": h,
+                "width": w,
+                "weights_loaded": True,
+                "device": str(device),
+            },
+            synthetic_reference=True,
+        )
 
     def _infer_synthetic(self, inputs: dict[str, Any], params: dict[str, Any]) -> dict[str, Any]:
         frames = _decode_frames_input(inputs)
@@ -408,6 +794,7 @@ class SAM2Adapter(BaseServingAdapter):
             "frame_count": t,
             "height": h,
             "width": w,
+            "is_mock": True,
         }
 
 
@@ -423,7 +810,7 @@ class HumanParsingAdapter(BaseServingAdapter):
 
     def _infer_torch(self, inputs: dict[str, Any], params: dict[str, Any]) -> dict[str, Any]:
         torch = importlib.import_module("torch")
-        device, model = self._load_strict_model(torch)
+        device, model = self._load_strict_model(torch, params=params)
         frames = _decode_frames_input(inputs)
         t, h, w = int(frames.shape[0]), int(frames.shape[1]), int(frames.shape[2])
 
@@ -497,7 +884,7 @@ class HumanParsingAdapter(BaseServingAdapter):
         }
         if bool(params.get("return_probs", False)):
             out["class_probabilities"] = encode_ndarray(probs_np)
-        return out
+        return self._mark_mock_output(out, synthetic_reference=True)
 
     def _infer_synthetic(self, inputs: dict[str, Any], params: dict[str, Any]) -> dict[str, Any]:
         frames = _decode_frames_input(inputs)
@@ -536,6 +923,7 @@ class HumanParsingAdapter(BaseServingAdapter):
             "frame_count": t,
             "height": h,
             "width": w,
+            "is_mock": True,
         }
         if bool(params.get("return_probs", False)):
             num_cls = len(WEARABLE_PART_LABELS)
@@ -557,10 +945,55 @@ class TrellisAdapter(BaseServingAdapter):
         role="gen3d",
         min_vram_gb=24,
     )
+    license_id = "MIT"
+
+    def __init__(
+        self,
+        *,
+        cas_dir: Path | None = None,
+        cas_sha256: str = "",
+        allow_mock: bool = False,
+        allow_non_commercial: bool = False,
+        allow_synthetic_reference: bool = False,
+        strict_real_3d: bool | None = None,
+        runner: RunnerCallable | None = None,
+    ) -> None:
+        super().__init__(
+            cas_dir=cas_dir,
+            cas_sha256=cas_sha256,
+            allow_mock=allow_mock,
+            allow_non_commercial=allow_non_commercial,
+            allow_synthetic_reference=allow_synthetic_reference,
+            runner=runner,
+        )
+        if strict_real_3d is None:
+            self._strict_real_3d = os.environ.get("DERVGEN_STRICT_REAL_3D", "1") == "1"
+        else:
+            self._strict_real_3d = bool(strict_real_3d)
+
+    def _is_strict_real_3d(self, params: dict[str, Any]) -> bool:
+        return bool(params.get("strict_real_3d", self._strict_real_3d))
 
     def _infer_torch(self, inputs: dict[str, Any], params: dict[str, Any]) -> dict[str, Any]:
+        from dervgen_serving.studio_adapters import Real3DRuntimeUnavailableError
+
+        explicit_strict = params.get("strict_real_3d")
+        if explicit_strict is True or (
+            self._is_strict_real_3d(params) and not self._synthetic_reference_allowed(params)
+        ):
+            raise Real3DRuntimeUnavailableError(
+                f"{Real3DRuntimeUnavailableError.error_code} "
+                f"({ServiceWeightsUnavailableError.error_code}): real TRELLIS 3D runtime "
+                "unavailable for 'trellis' — synthetic reference network fallback is forbidden "
+                "in strict_real_3d mode (NEG-M88-03).",
+                agent_fix_hint=(
+                    "Install native trellis.pipelines, register a runner in "
+                    "ReconModelRunnerRegistry, or configure DERVGEN_RECON_WORKER_TRELLIS."
+                ),
+            )
+
         torch = importlib.import_module("torch")
-        device, model = self._load_strict_model(torch)
+        device, model = self._load_strict_model(torch, params=params)
         base_v, faces, uvs = _unit_sphere_template()
         if any(k in inputs for k in ("frames", "keyframes", "images", "frame_shape")):
             frames = _decode_frames_input(inputs)
@@ -582,22 +1015,25 @@ class TrellisAdapter(BaseServingAdapter):
             pbr_np = pbr_t.detach().cpu().numpy().astype(np.float32)
 
         topology_hint = str(params.get("topology_hint", "strict"))
-        return {
-            "vertices": encode_ndarray(vertices),
-            "faces": encode_ndarray(faces),
-            "normals": encode_ndarray(normals),
-            "uvs": encode_ndarray(uvs),
-            "topology_policy": topology_hint,
-            "open_surface": topology_hint == "open_surface_allowed",
-            "confidence": 0.95,
-            "pbr_maps": {
-                "albedo": encode_ndarray(pbr_np[..., :3]),
-                "roughness": encode_ndarray(pbr_np[..., 3:4]),
-                "metallic": encode_ndarray(pbr_np[..., 4:5]),
+        return self._mark_mock_output(
+            {
+                "vertices": encode_ndarray(vertices),
+                "faces": encode_ndarray(faces),
+                "normals": encode_ndarray(normals),
+                "uvs": encode_ndarray(uvs),
+                "topology_policy": topology_hint,
+                "open_surface": topology_hint == "open_surface_allowed",
+                "confidence": 0.95,
+                "pbr_maps": {
+                    "albedo": encode_ndarray(pbr_np[..., :3]),
+                    "roughness": encode_ndarray(pbr_np[..., 3:4]),
+                    "metallic": encode_ndarray(pbr_np[..., 4:5]),
+                },
+                "weights_loaded": True,
+                "device": str(device),
             },
-            "weights_loaded": True,
-            "device": str(device),
-        }
+            synthetic_reference=True,
+        )
 
     def _infer_synthetic(self, inputs: dict[str, Any], params: dict[str, Any]) -> dict[str, Any]:
         vertices, faces, uvs = _unit_sphere_template()
@@ -617,6 +1053,7 @@ class TrellisAdapter(BaseServingAdapter):
                 "roughness": encode_ndarray(np.full((8, 8, 1), 0.55, dtype=np.float32)),
                 "metallic": encode_ndarray(np.zeros((8, 8, 1), dtype=np.float32)),
             },
+            "is_mock": True,
         }
 
 
@@ -629,10 +1066,11 @@ class WhamAdapter(BaseServingAdapter):
         role="mocap",
         min_vram_gb=16,
     )
+    license_id = "MIT"
 
     def _infer_torch(self, inputs: dict[str, Any], params: dict[str, Any]) -> dict[str, Any]:
         torch = importlib.import_module("torch")
-        device, model = self._load_strict_model(torch)
+        device, model = self._load_strict_model(torch, params=params)
         frames = _decode_frames_input(inputs)
         if frames.shape[0] < 2:
             frames = np.repeat(frames, 2, axis=0)
@@ -658,15 +1096,18 @@ class WhamAdapter(BaseServingAdapter):
             betas = [round(float(v), 5) for v in betas_t.detach().cpu().tolist()]
             foot_contact = foot_t.detach().cpu().numpy().astype(np.float32)
 
-        return {
-            "joint_positions": encode_ndarray(jp),
-            "joint_rotations": encode_ndarray(rot),
-            "betas": betas,
-            "foot_contact": encode_ndarray(foot_contact),
-            "fps": fps,
-            "weights_loaded": True,
-            "device": str(device),
-        }
+        return self._mark_mock_output(
+            {
+                "joint_positions": encode_ndarray(jp),
+                "joint_rotations": encode_ndarray(rot),
+                "betas": betas,
+                "foot_contact": encode_ndarray(foot_contact),
+                "fps": fps,
+                "weights_loaded": True,
+                "device": str(device),
+            },
+            synthetic_reference=True,
+        )
 
     def _infer_synthetic(self, inputs: dict[str, Any], params: dict[str, Any]) -> dict[str, Any]:
         frames = _decode_frames_input(inputs)
@@ -686,6 +1127,7 @@ class WhamAdapter(BaseServingAdapter):
             "betas": [0.0] * 10,
             "foot_contact": encode_ndarray(foot_contact),
             "fps": fps,
+            "is_mock": True,
         }
 
 
@@ -917,10 +1359,11 @@ class UnirigAdapter(BaseServingAdapter):
         role="autorig",
         min_vram_gb=10,
     )
+    license_id = "MIT"
 
     def _infer_torch(self, inputs: dict[str, Any], params: dict[str, Any]) -> dict[str, Any]:
         torch = importlib.import_module("torch")
-        device, model = self._load_strict_model(torch)
+        device, model = self._load_strict_model(torch, params=params)
         verts_raw = inputs.get("vertices")
         verts = (
             decode_ndarray(verts_raw, dtype=np.float32)
@@ -995,10 +1438,10 @@ class UnirigAdapter(BaseServingAdapter):
             out["exported_glb_path"] = export_rigged_glb(
                 export_path, verts, faces, out, normals=normals, uvs=uvs
             )
-        return out
+        return self._mark_mock_output(out, synthetic_reference=True)
 
     def _infer_synthetic(self, inputs: dict[str, Any], params: dict[str, Any]) -> dict[str, Any]:
-        if not self.allow_mock:
+        if not (self.allow_mock or bool(params.get("allow_mock", False))):
             raise ServiceWeightsUnavailableError(
                 f"{ServiceWeightsUnavailableError.error_code}: UniRig real weights missing and "
                 "allow_mock=False (fail-closed)",
@@ -1046,6 +1489,7 @@ class UnirigAdapter(BaseServingAdapter):
             "archetype_hint": canonical_fauna,
             "rig_mode": rig_mode,
             "fauna_prior": fauna_prior,
+            "is_mock": True,
         }
         export_path = params.get("export_glb_path")
         if export_path and inputs.get("faces") is not None:
@@ -1063,10 +1507,21 @@ class GvhmrAdapter(BaseServingAdapter):
         role="world_mocap",
         min_vram_gb=16,
     )
+    commercial_allowed = False
+    license_id = "NonCommercial-Research"
+    commercial_safe_alternative = "wham_comm"
+    requires_torch = False
+
+    def runtime_ready(self) -> bool:
+        """Ready when DERVGEN_RECON_WORKER_GVHMR is configured or weights/runner exist."""
+        if os.environ.get("DERVGEN_RECON_WORKER_GVHMR", "").strip():
+            return True
+        return super().runtime_ready()
 
     def _infer_torch(self, inputs: dict[str, Any], params: dict[str, Any]) -> dict[str, Any]:
         # Real upstream GVHMR isolated worker path when DERVGEN_RECON_WORKER_GVHMR & video_path are provided
-        if os.environ.get("DERVGEN_RECON_WORKER_GVHMR", "").strip() and inputs.get("video_path"):
+        has_worker = bool(os.environ.get("DERVGEN_RECON_WORKER_GVHMR", "").strip())
+        if has_worker and inputs.get("video_path"):
             from synapse.recon.motion_extract import MotionExtractionConfig, extract_video_motion
 
             res = extract_video_motion(
@@ -1107,11 +1562,23 @@ class GvhmrAdapter(BaseServingAdapter):
                 "parent_indices": list(res.kinematics.parent_indices),
                 "skeleton_convention": res.kinematics.skeleton_convention,
                 "weights_loaded": True,
+                "is_mock": False,
                 "inference_backend": "isolated_worker_gvhmr",
             }
+        if has_worker and not self._synthetic_reference_allowed(params):
+            raise ValueError(
+                "gvhmr isolated worker is configured via DERVGEN_RECON_WORKER_GVHMR "
+                "and requires a valid inputs['video_path']."
+            )
 
-        torch = importlib.import_module("torch")
-        device, model = self._load_strict_model(torch)
+        try:
+            torch = importlib.import_module("torch")
+        except ImportError as exc:
+            raise ServiceWeightsUnavailableError(
+                f"PyTorch runtime unavailable for service '{self.meta.service_name}'.",
+                agent_fix_hint="Configure DERVGEN_RECON_WORKER_GVHMR or run in CUDA image.",
+            ) from exc
+        device, model = self._load_strict_model(torch, params=params)
         frames = _decode_frames_input(inputs)
         if frames.shape[0] < 2:
             frames = np.repeat(frames, 2, axis=0)
@@ -1126,17 +1593,26 @@ class GvhmrAdapter(BaseServingAdapter):
             cam_t = torch.eye(4, device=device, dtype=torch.float32).unsqueeze(0).repeat(t, 1, 1)
             cam_t[:, :3, 3] = cam_xyz
             cam_t[:, 2, 3] = cam_t[:, 2, 3] + 2.5
-            return {
-                "joint_positions": encode_ndarray(jp_t.detach().cpu().numpy().astype(np.float32)),
-                "joint_rotations": encode_ndarray(rot_t.detach().cpu().numpy().astype(np.float32)),
-                "camera_trajectory": encode_ndarray(
-                    cam_t.detach().cpu().numpy().astype(np.float32)
-                ),
-                "foot_contact": encode_ndarray(foot_t.detach().cpu().numpy().astype(np.float32)),
-                "fps": fps,
-                "weights_loaded": True,
-                "device": str(device),
-            }
+            return self._mark_mock_output(
+                {
+                    "joint_positions": encode_ndarray(
+                        jp_t.detach().cpu().numpy().astype(np.float32)
+                    ),
+                    "joint_rotations": encode_ndarray(
+                        rot_t.detach().cpu().numpy().astype(np.float32)
+                    ),
+                    "camera_trajectory": encode_ndarray(
+                        cam_t.detach().cpu().numpy().astype(np.float32)
+                    ),
+                    "foot_contact": encode_ndarray(
+                        foot_t.detach().cpu().numpy().astype(np.float32)
+                    ),
+                    "fps": fps,
+                    "weights_loaded": True,
+                    "device": str(device),
+                },
+                synthetic_reference=True,
+            )
 
     def _infer_synthetic(self, inputs: dict[str, Any], params: dict[str, Any]) -> dict[str, Any]:
         frames = _decode_frames_input(inputs)
@@ -1154,6 +1630,7 @@ class GvhmrAdapter(BaseServingAdapter):
             "camera_trajectory": encode_ndarray(cam),
             "foot_contact": encode_ndarray(np.ones((t, 2), dtype=np.float32)),
             "fps": fps,
+            "is_mock": True,
         }
 
 
@@ -1166,10 +1643,13 @@ class HamerAdapter(BaseServingAdapter):
         role="hand_recon",
         min_vram_gb=12,
     )
+    commercial_allowed = False
+    license_id = "MANO-NonCommercial"
+    commercial_safe_alternative = "wham_comm"
 
     def _infer_torch(self, inputs: dict[str, Any], params: dict[str, Any]) -> dict[str, Any]:
         torch = importlib.import_module("torch")
-        device, model = self._load_strict_model(torch)
+        device, model = self._load_strict_model(torch, params=params)
         frames = _decode_frames_input(inputs)
         if frames.shape[0] < 2:
             frames = np.repeat(frames, 2, axis=0)
@@ -1177,13 +1657,22 @@ class HamerAdapter(BaseServingAdapter):
         with torch.no_grad():
             rgb = _frames_to_nchw_tensor(torch, frames, device)
             lh, rh, conf = model(rgb)
-            return {
-                "left_hand_joints": encode_ndarray(lh.detach().cpu().numpy().astype(np.float32)),
-                "right_hand_joints": encode_ndarray(rh.detach().cpu().numpy().astype(np.float32)),
-                "hand_confidence": encode_ndarray(conf.detach().cpu().numpy().astype(np.float32)),
-                "weights_loaded": True,
-                "device": str(device),
-            }
+            return self._mark_mock_output(
+                {
+                    "left_hand_joints": encode_ndarray(
+                        lh.detach().cpu().numpy().astype(np.float32)
+                    ),
+                    "right_hand_joints": encode_ndarray(
+                        rh.detach().cpu().numpy().astype(np.float32)
+                    ),
+                    "hand_confidence": encode_ndarray(
+                        conf.detach().cpu().numpy().astype(np.float32)
+                    ),
+                    "weights_loaded": True,
+                    "device": str(device),
+                },
+                synthetic_reference=True,
+            )
 
     def _infer_synthetic(self, inputs: dict[str, Any], params: dict[str, Any]) -> dict[str, Any]:
         frames = _decode_frames_input(inputs)
@@ -1197,6 +1686,7 @@ class HamerAdapter(BaseServingAdapter):
             "left_hand_joints": encode_ndarray(lh),
             "right_hand_joints": encode_ndarray(rh),
             "hand_confidence": encode_ndarray(np.full((t, 2), 0.93, dtype=np.float32)),
+            "is_mock": True,
         }
 
 
@@ -1209,10 +1699,13 @@ class SmirkAdapter(BaseServingAdapter):
         role="face_expression",
         min_vram_gb=8,
     )
+    commercial_allowed = False
+    license_id = "FLAME-NonCommercial"
+    commercial_safe_alternative = "face_landmark_ba"
 
     def _infer_torch(self, inputs: dict[str, Any], params: dict[str, Any]) -> dict[str, Any]:
         torch = importlib.import_module("torch")
-        device, model = self._load_strict_model(torch)
+        device, model = self._load_strict_model(torch, params=params)
         frames = _decode_frames_input(inputs)
         if frames.shape[0] < 2:
             frames = np.repeat(frames, 2, axis=0)
@@ -1220,16 +1713,21 @@ class SmirkAdapter(BaseServingAdapter):
         with torch.no_grad():
             rgb = _frames_to_nchw_tensor(torch, frames, device)
             weights, jaw, gaze = model(rgb)
-            return {
-                "arkit52_weights": encode_ndarray(
-                    weights.detach().cpu().numpy().astype(np.float32)
-                ),
-                "jaw_pose": encode_ndarray(jaw.detach().cpu().numpy().astype(np.float32)),
-                "gaze_direction": encode_ndarray(gaze.detach().cpu().numpy().astype(np.float32)),
-                "blendshape_names": list(ARKIT52_NAMES),
-                "weights_loaded": True,
-                "device": str(device),
-            }
+            return self._mark_mock_output(
+                {
+                    "arkit52_weights": encode_ndarray(
+                        weights.detach().cpu().numpy().astype(np.float32)
+                    ),
+                    "jaw_pose": encode_ndarray(jaw.detach().cpu().numpy().astype(np.float32)),
+                    "gaze_direction": encode_ndarray(
+                        gaze.detach().cpu().numpy().astype(np.float32)
+                    ),
+                    "blendshape_names": list(ARKIT52_NAMES),
+                    "weights_loaded": True,
+                    "device": str(device),
+                },
+                synthetic_reference=True,
+            )
 
     def _infer_synthetic(self, inputs: dict[str, Any], params: dict[str, Any]) -> dict[str, Any]:
         frames = _decode_frames_input(inputs)
@@ -1243,6 +1741,7 @@ class SmirkAdapter(BaseServingAdapter):
             "jaw_pose": encode_ndarray(jaw),
             "gaze_direction": encode_ndarray(gaze),
             "blendshape_names": list(ARKIT52_NAMES),
+            "is_mock": True,
         }
 
 
@@ -1258,7 +1757,7 @@ class MultiHmrAdapter(BaseServingAdapter):
 
     def _infer_torch(self, inputs: dict[str, Any], params: dict[str, Any]) -> dict[str, Any]:
         torch = importlib.import_module("torch")
-        device, model = self._load_strict_model(torch)
+        device, model = self._load_strict_model(torch, params=params)
         frames = _decode_frames_input(inputs)
         if frames.shape[0] < 2:
             frames = np.repeat(frames, 2, axis=0)
@@ -1289,12 +1788,15 @@ class MultiHmrAdapter(BaseServingAdapter):
                         ),
                     }
                 )
-        return {
-            "actors": actors,
-            "actor_count": actor_count,
-            "weights_loaded": True,
-            "device": str(device),
-        }
+        return self._mark_mock_output(
+            {
+                "actors": actors,
+                "actor_count": actor_count,
+                "weights_loaded": True,
+                "device": str(device),
+            },
+            synthetic_reference=True,
+        )
 
     def _infer_synthetic(self, inputs: dict[str, Any], params: dict[str, Any]) -> dict[str, Any]:
         frames = _decode_frames_input(inputs)
@@ -1313,7 +1815,7 @@ class MultiHmrAdapter(BaseServingAdapter):
                     "joint_positions": encode_ndarray(jp),
                 }
             )
-        return {"actors": actors, "actor_count": actor_count}
+        return {"actors": actors, "actor_count": actor_count, "is_mock": True}
 
 
 class BuddiAdapter(BaseServingAdapter):
@@ -1328,7 +1830,7 @@ class BuddiAdapter(BaseServingAdapter):
 
     def _infer_torch(self, inputs: dict[str, Any], params: dict[str, Any]) -> dict[str, Any]:
         torch = importlib.import_module("torch")
-        device, model = self._load_strict_model(torch)
+        device, model = self._load_strict_model(torch, params=params)
         raw_trans = inputs.get("translations")
         if raw_trans is not None:
             init_t = decode_ndarray(raw_trans, dtype=np.float32).reshape(2, 3)
@@ -1353,26 +1855,29 @@ class BuddiAdapter(BaseServingAdapter):
             final_dist = float(torch.linalg.norm(refined[1] - refined[0]).item())
             clearance = max(0.0, final_dist - 0.34)
             penetration = max(0.0, (0.34 - dist) / 0.34) * 0.05 if dist < 0.34 else 0.0
-            return {
-                "contact_pairs": [
-                    {
-                        "actor_a_bone": "hand_l",
-                        "actor_b_bone": "spine_02",
-                        "distance_m": round(clearance, 6),
-                    },
-                    {
-                        "actor_a_bone": "hand_r",
-                        "actor_b_bone": "upper_arm_l",
-                        "distance_m": round(clearance + 0.001, 6),
-                    },
-                ],
-                "interpenetration_ratio": round(penetration, 6),
-                "refined_translations": encode_ndarray(
-                    refined.detach().cpu().numpy().astype(np.float32)
-                ),
-                "weights_loaded": True,
-                "device": str(device),
-            }
+            return self._mark_mock_output(
+                {
+                    "contact_pairs": [
+                        {
+                            "actor_a_bone": "hand_l",
+                            "actor_b_bone": "spine_02",
+                            "distance_m": round(clearance, 6),
+                        },
+                        {
+                            "actor_a_bone": "hand_r",
+                            "actor_b_bone": "upper_arm_l",
+                            "distance_m": round(clearance + 0.001, 6),
+                        },
+                    ],
+                    "interpenetration_ratio": round(penetration, 6),
+                    "refined_translations": encode_ndarray(
+                        refined.detach().cpu().numpy().astype(np.float32)
+                    ),
+                    "weights_loaded": True,
+                    "device": str(device),
+                },
+                synthetic_reference=True,
+            )
 
     def _infer_synthetic(self, inputs: dict[str, Any], params: dict[str, Any]) -> dict[str, Any]:
         trans = np.array([[-0.22, 0.0, 0.0], [0.22, 0.0, 0.0]], dtype=np.float32)
@@ -1382,6 +1887,7 @@ class BuddiAdapter(BaseServingAdapter):
             ],
             "interpenetration_ratio": 0.002,
             "refined_translations": encode_ndarray(trans),
+            "is_mock": True,
         }
 
 
@@ -1397,7 +1903,7 @@ class MvAdapterTextureAdapter(BaseServingAdapter):
 
     def _infer_torch(self, inputs: dict[str, Any], params: dict[str, Any]) -> dict[str, Any]:
         torch = importlib.import_module("torch")
-        device, model = self._load_strict_model(torch)
+        device, model = self._load_strict_model(torch, params=params)
         res = max(8, min(128, int(params.get("resolution", 16))))
         frames = _decode_frames_input(inputs)
 
@@ -1419,19 +1925,24 @@ class MvAdapterTextureAdapter(BaseServingAdapter):
             normal = torch.nn.functional.normalize(resized[..., 3:6], dim=-1, eps=1e-6)
             roughness = torch.sigmoid(resized[..., 6:7])
             metallic = torch.sigmoid(resized[..., 7:8])
-            return {
-                "pbr_maps": {
-                    "albedo": encode_ndarray(albedo.detach().cpu().numpy().astype(np.float32)),
-                    "normal": encode_ndarray(normal.detach().cpu().numpy().astype(np.float32)),
-                    "roughness": encode_ndarray(
-                        roughness.detach().cpu().numpy().astype(np.float32)
-                    ),
-                    "metallic": encode_ndarray(metallic.detach().cpu().numpy().astype(np.float32)),
+            return self._mark_mock_output(
+                {
+                    "pbr_maps": {
+                        "albedo": encode_ndarray(albedo.detach().cpu().numpy().astype(np.float32)),
+                        "normal": encode_ndarray(normal.detach().cpu().numpy().astype(np.float32)),
+                        "roughness": encode_ndarray(
+                            roughness.detach().cpu().numpy().astype(np.float32)
+                        ),
+                        "metallic": encode_ndarray(
+                            metallic.detach().cpu().numpy().astype(np.float32)
+                        ),
+                    },
+                    "view_consistency_psnr_db": round(psnr_db, 4),
+                    "weights_loaded": True,
+                    "device": str(device),
                 },
-                "view_consistency_psnr_db": round(psnr_db, 4),
-                "weights_loaded": True,
-                "device": str(device),
-            }
+                synthetic_reference=True,
+            )
 
     def _infer_synthetic(self, inputs: dict[str, Any], params: dict[str, Any]) -> dict[str, Any]:
         res = max(8, min(128, int(params.get("resolution", 16))))
@@ -1445,6 +1956,7 @@ class MvAdapterTextureAdapter(BaseServingAdapter):
                 "metallic": encode_ndarray(np.zeros((res, res, 1), dtype=np.float32)),
             },
             "view_consistency_psnr_db": 31.0,
+            "is_mock": True,
         }
 
 
@@ -1457,10 +1969,13 @@ class DeclothAdapter(BaseServingAdapter):
         role="layered_apparel_decomp",
         min_vram_gb=16,
     )
+    commercial_allowed = False
+    license_id = "NonCommercial-Research"
+    commercial_safe_alternative = "human_parsing"
 
     def _infer_torch(self, inputs: dict[str, Any], params: dict[str, Any]) -> dict[str, Any]:
         torch = importlib.import_module("torch")
-        device, model = self._load_strict_model(torch)
+        device, model = self._load_strict_model(torch, params=params)
         frames = _decode_frames_input(inputs)
         t = int(frames.shape[0])
 
@@ -1469,16 +1984,19 @@ class DeclothAdapter(BaseServingAdapter):
             mask_logits, underlayer_t = model(rgb)
             garment_masks = (torch.sigmoid(mask_logits[:, 0]) >= 0.5).to(torch.uint8)
             underlayer = underlayer_t[0].permute(1, 2, 0)
-            return {
-                "garment_masks": encode_ndarray(garment_masks.detach().cpu().numpy()),
-                "underlayer_albedo": encode_ndarray(
-                    underlayer.detach().cpu().numpy().astype(np.float32)
-                ),
-                "modesty_base_layer_preserved": True,
-                "frame_count": t,
-                "weights_loaded": True,
-                "device": str(device),
-            }
+            return self._mark_mock_output(
+                {
+                    "garment_masks": encode_ndarray(garment_masks.detach().cpu().numpy()),
+                    "underlayer_albedo": encode_ndarray(
+                        underlayer.detach().cpu().numpy().astype(np.float32)
+                    ),
+                    "modesty_base_layer_preserved": True,
+                    "frame_count": t,
+                    "weights_loaded": True,
+                    "device": str(device),
+                },
+                synthetic_reference=True,
+            )
 
     def _infer_synthetic(self, inputs: dict[str, Any], params: dict[str, Any]) -> dict[str, Any]:
         frames = _decode_frames_input(inputs)
@@ -1488,6 +2006,7 @@ class DeclothAdapter(BaseServingAdapter):
             "underlayer_albedo": encode_ndarray(np.full((h, w, 3), 0.78, dtype=np.float32)),
             "modesty_base_layer_preserved": True,
             "frame_count": t,
+            "is_mock": True,
         }
 
 
@@ -1500,18 +2019,139 @@ class CoutureSynthAdapter(BaseServingAdapter):
         role="couture_hero_synthesis",
         min_vram_gb=16,
     )
+    license_id = "MIT"
+    requires_torch = False
+
+    def _find_couture_weight_files(self) -> list[Path]:
+        """Locate real non-empty couture weight checkpoints under env dir or CAS dir."""
+        found: list[Path] = []
+        search_dirs: list[Path] = []
+        weights_dir = os.environ.get("SYNAPSE_COUTURE_WEIGHTS_DIR", "").strip()
+        if weights_dir:
+            wpath = Path(weights_dir).expanduser()
+            if wpath.is_file() and wpath.suffix.lower() in _COUTURE_WEIGHT_EXTENSIONS:
+                if wpath.stat().st_size > 0:
+                    return [wpath]
+            elif wpath.is_dir():
+                search_dirs.append(wpath)
+        cas_svc_dir = self.cas_dir / self.meta.service_name
+        if cas_svc_dir.is_dir():
+            search_dirs.append(cas_svc_dir)
+        for root in search_dirs:
+            for ext in _COUTURE_WEIGHT_EXTENSIONS:
+                for cand in sorted(root.rglob(f"*{ext}")):
+                    if cand.is_file() and not cand.name.startswith(".") and cand.stat().st_size > 0:
+                        found.append(cand)
+        if not found:
+            cas_blob = self._find_weight_file()
+            if cas_blob is not None and cas_blob.stat().st_size > 0:
+                found.append(cas_blob)
+        return found
+
+    def runtime_ready(self) -> bool:
+        """Ready when a couture worker, native runner, or real weight files exist."""
+        if os.environ.get("DERVGEN_RECON_WORKER_COUTURE_SYNTH", "").strip():
+            return True
+        if self._find_couture_weight_files():
+            return True
+        return super().runtime_ready()
+
+    def _invoke_couture_worker(
+        self,
+        worker_cmd: str,
+        inputs: dict[str, Any],
+        params: dict[str, Any],
+        weight_files: list[Path],
+    ) -> dict[str, Any]:
+        argv = shlex.split(worker_cmd)
+        if not argv:
+            raise ServiceWeightsUnavailableError(
+                "ERR_MODEL_WEIGHTS_INVALID: empty DERVGEN_RECON_WORKER_COUTURE_SYNTH command."
+            )
+        req_payload = {
+            "service": self.meta.service_name,
+            "weights_files": [str(p) for p in weight_files],
+            "inputs": inputs,
+            "params": {k: v for k, v in params.items() if k != "worker_cmd"},
+        }
+        proc = subprocess.run(  # noqa: S603
+            argv,
+            input=json.dumps(req_payload),
+            capture_output=True,
+            text=True,
+            timeout=float(params.get("worker_timeout_sec", 300.0)),
+            check=False,
+        )
+        if proc.returncode != 0:
+            raise ServiceWeightsUnavailableError(
+                f"couture_synth isolated worker failed (rc={proc.returncode}): "
+                f"{proc.stderr.strip()[:400]}"
+            )
+        try:
+            out = json.loads(proc.stdout)
+        except json.JSONDecodeError as exc:
+            raise ServiceWeightsUnavailableError(
+                f"couture_synth isolated worker emitted invalid JSON: {exc}"
+            ) from exc
+        if not isinstance(out, dict):
+            raise ServiceWeightsUnavailableError(
+                "couture_synth isolated worker must return a JSON object."
+            )
+        return out
 
     def _infer_torch(self, inputs: dict[str, Any], params: dict[str, Any]) -> dict[str, Any]:
         import tempfile
 
         from synapse.couture.synth import CoutureSynthConfig, run_couture_synth
 
-        weights_dir = os.environ.get("SYNAPSE_COUTURE_WEIGHTS_DIR", "").strip()
-        if not weights_dir or not Path(weights_dir).is_dir():
+        from dervgen_serving.studio_adapters import ReconModelRunnerRegistry
+
+        worker_cmd = os.environ.get("DERVGEN_RECON_WORKER_COUTURE_SYNTH", "").strip()
+        weight_files = self._find_couture_weight_files()
+        trellis2_runner = ReconModelRunnerRegistry.get_runner("trellis2")
+
+        if not worker_cmd and not weight_files:
             raise ServiceWeightsUnavailableError(
-                "couture_synth weights unavailable: set SYNAPSE_COUTURE_WEIGHTS_DIR to a valid "
-                "TRELLIS.2-4B + DiffusionRenderer checkpoint directory."
+                "couture_synth weights unavailable: materialize real .safetensors/.pt/.pth/.onnx "
+                "checkpoints under SYNAPSE_COUTURE_WEIGHTS_DIR or CAS, or configure "
+                "DERVGEN_RECON_WORKER_COUTURE_SYNTH."
             )
+
+        roughness_grid: list[list[float]] | None = None
+        inference_backend = ""
+        if worker_cmd:
+            worker_out = self._invoke_couture_worker(worker_cmd, inputs, params, weight_files)
+            raw_r = worker_out.get("roughness_grid")
+            if raw_r is not None:
+                arr_r = np.asarray(decode_ndarray(raw_r), dtype=np.float32)
+                if arr_r.ndim == 3:
+                    arr_r = arr_r[..., 0]
+                roughness_grid = arr_r.tolist()
+            inference_backend = "isolated_worker_couture_synth"
+        elif weight_files and trellis2_runner is not None:
+            model_dir = weight_files[0].parent
+            gen_out = dict(trellis2_runner(model_dir, inputs, params))
+            pbr_maps = gen_out.get("pbr_maps")
+            if isinstance(pbr_maps, dict) and "roughness" in pbr_maps:
+                arr_r = np.asarray(decode_ndarray(pbr_maps["roughness"]), dtype=np.float32)
+                if arr_r.ndim == 3:
+                    arr_r = arr_r[..., 0]
+                roughness_grid = arr_r.tolist()
+            inference_backend = "native_couture_trellis2"
+        else:
+            if self.allow_mock or bool(params.get("allow_mock", False)):
+                return self._mark_mock_output(self._infer_synthetic(inputs, params))
+            raise ServiceWeightsUnavailableError(
+                "couture_synth inference runtime unavailable: checkpoint files exist, but no real "
+                "couture inference worker (DERVGEN_RECON_WORKER_COUTURE_SYNTH) or native TRELLIS.2 "
+                "runner is configured; refusing to stamp weights_loaded=True without a real "
+                "forward pass (NEG-M88-03).",
+                agent_fix_hint=(
+                    "Configure DERVGEN_RECON_WORKER_COUTURE_SYNTH or register a real TRELLIS.2 "
+                    "runner in ReconModelRunnerRegistry, or explicitly pass allow_mock=True."
+                ),
+            )
+
         out_dir = Path(str(params.get("out_dir") or tempfile.mkdtemp(prefix="couture_synth_")))
         res = run_couture_synth(
             CoutureSynthConfig(
@@ -1524,6 +2164,7 @@ class CoutureSynthAdapter(BaseServingAdapter):
                 shoe_last_clearance_mm=float(params.get("shoe_last_clearance_mm", 1.8)),
                 seed=int(params.get("seed", 42)),
                 dry_run_contract=False,
+                roughness_grid=roughness_grid,
             )
         )
         return {
@@ -1534,6 +2175,8 @@ class CoutureSynthAdapter(BaseServingAdapter):
             "microsurface_report": res.microsurface_report,
             "provenance": res.provenance,
             "weights_loaded": True,
+            "is_mock": False,
+            "inference_backend": inference_backend,
         }
 
     def _infer_synthetic(self, inputs: dict[str, Any], params: dict[str, Any]) -> dict[str, Any]:
@@ -1561,6 +2204,7 @@ class CoutureSynthAdapter(BaseServingAdapter):
             "microsurface_report": res.microsurface_report,
             "provenance": res.provenance,
             "weights_loaded": False,
+            "is_mock": True,
         }
 
 
@@ -1573,6 +2217,16 @@ class MotionExtractAdapter(BaseServingAdapter):
         role="video_motion_extract",
         min_vram_gb=16,
     )
+    requires_torch = False
+
+    def runtime_ready(self) -> bool:
+        """Ready when GVHMR/motion worker is configured or base runtime/weights exist."""
+        if (
+            os.environ.get("DERVGEN_RECON_WORKER_GVHMR", "").strip()
+            or os.environ.get("DERVGEN_RECON_WORKER_MOTION_EXTRACT", "").strip()
+        ):
+            return True
+        return super().runtime_ready()
 
     def _infer_torch(self, inputs: dict[str, Any], params: dict[str, Any]) -> dict[str, Any]:
         video_path = str(inputs.get("video_path") or "").strip()
@@ -1598,6 +2252,7 @@ class MotionExtractAdapter(BaseServingAdapter):
             "joint_names": list(res.kinematics.joint_names),
             "skeleton_convention": res.kinematics.skeleton_convention,
             "weights_loaded": True,
+            "is_mock": False,
         }
 
     def _infer_synthetic(self, inputs: dict[str, Any], params: dict[str, Any]) -> dict[str, Any]:
@@ -1609,6 +2264,7 @@ class MotionExtractAdapter(BaseServingAdapter):
             "joint_names": ["pelvis", "l_foot", "r_foot"],
             "skeleton_convention": "smplx_65",
             "weights_loaded": False,
+            "is_mock": True,
         }
 
 
@@ -1621,35 +2277,79 @@ class FaceLandmarkBaAdapter(BaseServingAdapter):
         role="face_landmark",
         min_vram_gb=2,
     )
+    license_id = "Apache-2.0"
+    requires_torch = False
+
+    @staticmethod
+    def _has_mediapipe_face_mesh() -> bool:
+        try:
+            if importlib.util.find_spec("mediapipe") is None:
+                return False
+            mp = importlib.import_module("mediapipe")
+            return hasattr(mp, "solutions") and hasattr(mp.solutions, "face_mesh")
+        except Exception:
+            return False
+
+    def runtime_ready(self) -> bool:
+        """Ready when native MediaPipe FaceMesh, worker, runner, or CAS weights exist."""
+        if self._has_mediapipe_face_mesh():
+            return True
+        if os.environ.get("DERVGEN_RECON_WORKER_FACE_LANDMARK_BA", "").strip():
+            return True
+        return super().runtime_ready()
+
+    def infer(self, inputs: dict[str, Any], params: dict[str, Any]) -> dict[str, Any]:
+        """Enforce sandbox path validation before dispatching to runtime or mock."""
+        self.assert_commercial_policy(params)
+        self._reject_path_traversal_early(inputs)
+        if self._runner is not None:
+            return self._runner(inputs, params)
+        if self.allow_mock or bool(params.get("allow_mock", False)):
+            raw_uri = str(inputs.get("image_uri") or inputs.get("image_path") or "").strip()
+            if not self.runtime_ready():
+                return self._mark_mock_output(self._infer_synthetic(inputs, params))
+            if raw_uri:
+                try:
+                    self._resolve_safe_image(raw_uri)
+                except ValueError:
+                    return self._mark_mock_output(self._infer_synthetic(inputs, params))
+        return super().infer(inputs, params)
 
     def _infer_torch(self, inputs: dict[str, Any], params: dict[str, Any]) -> dict[str, Any]:
         _ = params
         image_uri = str(inputs.get("image_uri") or inputs.get("image_path") or "").strip()
         if not image_uri:
-            raise ServiceWeightsUnavailableError("face_landmark_ba requires image_uri/image_path.")
+            raise ValueError(
+                "ERR_UNSAFE_IMAGE_PATH: face_landmark_ba requires image_uri/image_path."
+            )
+        safe_path = self._resolve_safe_image(image_uri)
         try:
             import mediapipe as mp  # type: ignore[import-not-found]
         except ImportError as exc:
             raise ServiceWeightsUnavailableError(
                 "mediapipe package not installed for face_landmark_ba live inference."
             ) from exc
-        if not hasattr(mp, "solutions"):
+        if not hasattr(mp, "solutions") or not hasattr(mp.solutions, "face_mesh"):
             raise ServiceWeightsUnavailableError("mediapipe face_mesh backend unavailable.")
         from PIL import Image
 
-        img = np.asarray(Image.open(image_uri).convert("RGB"))
+        img = np.asarray(Image.open(safe_path).convert("RGB"))
         with mp.solutions.face_mesh.FaceMesh(
             static_image_mode=True, max_num_faces=1, refine_landmarks=True
         ) as fm:
             res = fm.process(img)
         if not res.multi_face_landmarks:
             raise ServiceWeightsUnavailableError("No face detected in image for face_landmark_ba.")
-        lms = [[lm.x, lm.y, lm.z] for lm in res.multi_face_landmarks[0].landmark]
+        lms = [
+            [float(lm.x), float(lm.y), float(lm.z)] for lm in res.multi_face_landmarks[0].landmark
+        ]
         return {
             "landmarks_478": lms,
             "license_id": "Apache-2.0",
             "commercial_allowed": True,
             "weights_loaded": True,
+            "is_mock": False,
+            "inference_backend": "mediapipe_face_mesh",
         }
 
     def _infer_synthetic(self, inputs: dict[str, Any], params: dict[str, Any]) -> dict[str, Any]:
@@ -1659,6 +2359,7 @@ class FaceLandmarkBaAdapter(BaseServingAdapter):
             "license_id": "Apache-2.0",
             "commercial_allowed": True,
             "weights_loaded": False,
+            "is_mock": True,
         }
 
 
@@ -1671,28 +2372,163 @@ class Dinov2EmbedAdapter(BaseServingAdapter):
         role="identity_embed",
         min_vram_gb=3,
     )
+    license_id = "Apache-2.0"
+    requires_torch = False
 
-    def _infer_torch(self, inputs: dict[str, Any], params: dict[str, Any]) -> dict[str, Any]:
-        _ = params
+    def _find_dinov2_weights_source(self) -> Path | None:
+        """Locate materialized local DINOv2 ViT-B/14 checkpoint file or HF directory."""
+        for env_key in (
+            "SYNAPSE_DINOV2_WEIGHTS_DIR",
+            "DERVGEN_DINOV2_WEIGHTS_PATH",
+            "DINOV2_VITB14_WEIGHTS_PATH",
+        ):
+            raw = os.environ.get(env_key, "").strip()
+            if not raw:
+                continue
+            cand = Path(raw).expanduser()
+            if cand.is_file() and cand.stat().st_size > 0:
+                return cand
+            if cand.is_dir():
+                if (cand / "config.json").is_file():
+                    has_blob = any(
+                        p.is_file() and p.stat().st_size > 0
+                        for ext in _WEIGHT_EXTENSIONS
+                        for p in cand.rglob(f"*{ext}")
+                    )
+                    if has_blob:
+                        return cand
+                for ext in _WEIGHT_EXTENSIONS:
+                    for wfile in sorted(cand.glob(f"*{ext}")):
+                        if wfile.is_file() and wfile.stat().st_size > 0:
+                            return wfile
+
+        for subdir_name in ("dinov2_embed", "dinov2_vitb14", "dinov2-base", "dinov2"):
+            svc_dir = self.cas_dir / subdir_name
+            if not svc_dir.is_dir():
+                continue
+            if (svc_dir / "config.json").is_file():
+                has_blob = any(
+                    p.is_file() and p.stat().st_size > 0
+                    for ext in _WEIGHT_EXTENSIONS
+                    for p in svc_dir.rglob(f"*{ext}")
+                )
+                if has_blob:
+                    return svc_dir
+            for ext in _WEIGHT_EXTENSIONS:
+                for wfile in sorted(svc_dir.glob(f"*{ext}")):
+                    if wfile.is_file() and wfile.stat().st_size > 0:
+                        return wfile
+        return self._find_weight_file()
+
+    def runtime_ready(self) -> bool:
+        """Ready when custom runner or materialized local DINOv2 weights exist."""
+        if self._runner is not None:
+            return True
+        return self._find_dinov2_weights_source() is not None
+
+    def infer(self, inputs: dict[str, Any], params: dict[str, Any]) -> dict[str, Any]:
+        """Enforce sandbox path validation before dispatching."""
+        self.assert_commercial_policy(params)
+        self._reject_path_traversal_early(inputs)
+        return super().infer(inputs, params)
+
+    def _decode_rgb_image(self, inputs: dict[str, Any]) -> np.ndarray:
+        raw_img = inputs.get("image")
+        if raw_img is None:
+            raw_img = inputs.get("frames")
+        if raw_img is not None:
+            arr = decode_ndarray(raw_img)
+            if arr.ndim == 4:
+                arr = arr[0]
+            arr_f = np.asarray(arr, dtype=np.float32)
+            if float(np.max(arr_f, initial=0.0)) > 1.5:
+                arr_f = arr_f / 255.0
+            return np.clip(arr_f, 0.0, 1.0)
         image_uri = str(inputs.get("image_uri") or inputs.get("image_path") or "").strip()
         if not image_uri:
-            raise ServiceWeightsUnavailableError("dinov2_embed requires image_uri/image_path.")
+            raise ValueError(
+                "ERR_UNSAFE_IMAGE_PATH: dinov2_embed requires image_uri/image_path or image."
+            )
+        safe_path = self._resolve_safe_image(image_uri)
         from PIL import Image
-        from synapse.metrics.perceptual import dino_cosine_sim
 
-        img_arr = np.asarray(Image.open(image_uri).convert("RGB"), dtype=np.float32) / 255.0
-        # Verify real torch DINOv2 backend is loadable; fail closed otherwise
+        return np.asarray(Image.open(safe_path).convert("RGB"), dtype=np.float32) / 255.0
+
+    def _infer_torch(self, inputs: dict[str, Any], params: dict[str, Any]) -> dict[str, Any]:
+        img_arr = self._decode_rgb_image(inputs)
+        source = self._find_dinov2_weights_source()
+        if source is None:
+            raise ServiceWeightsUnavailableError(
+                f"DINOv2 weights for {self.meta.model_repo} not mounted in "
+                f"cas_dir='{self.cas_dir}' or SYNAPSE_DINOV2_WEIGHTS_DIR."
+            )
         try:
-            import torch  # type: ignore[import-not-found]
-            import transformers  # type: ignore[import-not-found]
+            torch = importlib.import_module("torch")
         except ImportError as exc:
             raise ServiceWeightsUnavailableError(
-                "torch/transformers required for dinov2_embed live serving."
+                "PyTorch runtime unavailable for dinov2_embed live serving."
             ) from exc
-        _ = (img_arr, torch, transformers, dino_cosine_sim)
-        raise ServiceWeightsUnavailableError(
-            f"DINOv2 weights for {self.meta.model_repo} not mounted in DERVGEN_CAS_DIR."
+
+        from synapse.recon.donor_probe_router import (
+            MissingWeightsError,
+            _extract_cls_features_from_output,
+            _load_dinov2_vitb14_model,
+            _prepare_dinov2_batch,
         )
+
+        mtime_ns = source.stat().st_mtime_ns
+        if (
+            isinstance(self._model_handle, tuple)
+            and len(self._model_handle) == 4
+            and self._model_handle[0] == source
+            and self._model_handle[1] == mtime_ns
+        ):
+            device, vit = self._model_handle[2], self._model_handle[3]
+        else:
+            try:
+                device, vit = _load_dinov2_vitb14_model(torch, source)
+            except MissingWeightsError as exc:
+                raise ServiceWeightsUnavailableError(
+                    str(exc),
+                    agent_fix_hint=getattr(exc, "agent_fix_hint", ""),
+                ) from exc
+            self._model_handle = (source, mtime_ns, device, vit)
+
+        batch = _prepare_dinov2_batch(torch, [img_arr])
+        try:
+            with torch.no_grad():
+                raw_out = vit(batch.to(device))
+                feats = _extract_cls_features_from_output(torch, raw_out)
+                vec = feats[0].detach().float().cpu().numpy().astype(np.float32)
+        except MissingWeightsError as exc:
+            raise ServiceWeightsUnavailableError(str(exc)) from exc
+
+        norm = float(np.linalg.norm(vec))
+        if not np.isfinite(norm) or norm <= 1e-12:
+            raise ServiceWeightsUnavailableError(
+                "DINOv2 forward pass emitted degenerate zero/non-finite embedding."
+            )
+        vec = vec / norm
+        out: dict[str, Any] = {
+            "embedding_768": vec.tolist(),
+            "license_id": "Apache-2.0",
+            "commercial_allowed": True,
+            "weights_loaded": True,
+            "is_mock": False,
+            "device": str(device),
+            "inference_backend": "dinov2_vitb14_local",
+        }
+        if bool(params.get("return_patch_tokens", False)) and hasattr(raw_out, "last_hidden_state"):
+            patch_tokens = (
+                raw_out.last_hidden_state[0, 1:, :]
+                .detach()
+                .float()
+                .cpu()
+                .numpy()
+                .astype(np.float32)
+            )
+            out["patch_tokens"] = encode_ndarray(patch_tokens)
+        return out
 
     def _infer_synthetic(self, inputs: dict[str, Any], params: dict[str, Any]) -> dict[str, Any]:
         _ = (inputs, params)
@@ -1703,6 +2539,7 @@ class Dinov2EmbedAdapter(BaseServingAdapter):
             "license_id": "Apache-2.0",
             "commercial_allowed": True,
             "weights_loaded": False,
+            "is_mock": True,
         }
 
 
@@ -1715,23 +2552,179 @@ class ArcfaceR100Adapter(BaseServingAdapter):
         role="identity_embed",
         min_vram_gb=2,
     )
+    commercial_allowed = False
+    license_id = "InsightFace-NonCommercial"
+    commercial_safe_alternative = "dinov2_embed"
+    enforce_commercial_firewall = True
+    requires_torch = False
+
+    def _find_arcface_weights(self) -> Path | None:
+        """Locate materialized local ArcFace-R100 checkpoint (.onnx/.pt/.pth/.safetensors)."""
+        for env_key in ("SYNAPSE_ARCFACE_WEIGHTS_PATH", "SYNAPSE_ARCFACE_WEIGHTS_DIR"):
+            raw = os.environ.get(env_key, "").strip()
+            if not raw:
+                continue
+            cand = Path(raw).expanduser()
+            if cand.is_file() and cand.stat().st_size > 0:
+                return cand
+            if cand.is_dir():
+                for ext in _ARCFACE_WEIGHT_EXTENSIONS:
+                    for wfile in sorted(cand.rglob(f"*{ext}")):
+                        if wfile.is_file() and wfile.stat().st_size > 0:
+                            return wfile
+
+        for subdir_name in ("arcface_r100", "buffalo_l"):
+            svc_dir = self.cas_dir / subdir_name
+            if not svc_dir.is_dir():
+                continue
+            for ext in _ARCFACE_WEIGHT_EXTENSIONS:
+                for wfile in sorted(svc_dir.rglob(f"*{ext}")):
+                    if (
+                        wfile.is_file()
+                        and not wfile.name.startswith(".")
+                        and wfile.stat().st_size > 0
+                    ):
+                        return wfile
+        return self._find_weight_file()
+
+    def runtime_ready(self) -> bool:
+        """Ready when custom runner or materialized local ArcFace weights exist."""
+        if self._runner is not None:
+            return True
+        return self._find_arcface_weights() is not None
+
+    def infer(self, inputs: dict[str, Any], params: dict[str, Any]) -> dict[str, Any]:
+        """Enforce commercial policy FIRST, then path sandbox, then runtime/mock dispatch."""
+        self.assert_commercial_policy(params)
+        self._reject_path_traversal_early(inputs)
+        return super().infer(inputs, params)
+
+    def _decode_arcface_input_nchw(self, inputs: dict[str, Any]) -> np.ndarray:
+        raw_img = inputs.get("image")
+        if raw_img is None:
+            raw_img = inputs.get("frames")
+        if raw_img is not None:
+            arr = decode_ndarray(raw_img)
+            if arr.ndim == 4:
+                arr = arr[0]
+            img_u8 = (
+                np.clip(arr * 255.0, 0, 255).astype(np.uint8)
+                if np.issubdtype(arr.dtype, np.floating) and float(np.max(arr, initial=0.0)) <= 1.5
+                else np.clip(arr, 0, 255).astype(np.uint8)
+            )
+            from PIL import Image
+
+            pil_img = Image.fromarray(img_u8).convert("RGB").resize((112, 112))
+        else:
+            image_uri = str(inputs.get("image_uri") or inputs.get("image_path") or "").strip()
+            if not image_uri:
+                raise ValueError(
+                    "ERR_UNSAFE_IMAGE_PATH: arcface_r100 requires image_uri/image_path or image."
+                )
+            safe_path = self._resolve_safe_image(image_uri)
+            from PIL import Image
+
+            pil_img = Image.open(safe_path).convert("RGB").resize((112, 112))
+        rgb = np.asarray(pil_img, dtype=np.float32)
+        norm = (rgb - 127.5) / 127.5
+        nchw = np.transpose(norm, (2, 0, 1))[None, ...]
+        return np.ascontiguousarray(nchw, dtype=np.float32)
 
     def _infer_torch(self, inputs: dict[str, Any], params: dict[str, Any]) -> dict[str, Any]:
-        _ = inputs
-        if bool(params.get("commercial_only", True)):
+        self.assert_commercial_policy(params)
+        nchw = self._decode_arcface_input_nchw(inputs)
+        weight_path = self._find_arcface_weights()
+        if weight_path is None:
             raise ServiceWeightsUnavailableError(
-                "NEG-FT01: arcface_r100 (InsightFace-NonCommercial) is forbidden when commercial_only=True."
+                "arcface_r100 weights not mounted in research-only CAS / SYNAPSE_ARCFACE_WEIGHTS_PATH."
             )
-        raise ServiceWeightsUnavailableError(
-            "arcface_r100 weights not mounted in research-only DERVGEN_CAS_DIR."
-        )
+
+        vec: np.ndarray | None = None
+        backend_name = ""
+        if weight_path.suffix.lower() == ".onnx":
+            try:
+                ort = importlib.import_module("onnxruntime")
+            except ImportError as exc:
+                raise ServiceWeightsUnavailableError(
+                    "onnxruntime package not installed for arcface_r100 ONNX inference."
+                ) from exc
+            avail = list(ort.get_available_providers())
+            providers = (
+                ["CUDAExecutionProvider", "CPUExecutionProvider"]
+                if "CUDAExecutionProvider" in avail
+                else ["CPUExecutionProvider"]
+            )
+            mtime_ns = weight_path.stat().st_mtime_ns
+            if (
+                isinstance(self._model_handle, tuple)
+                and len(self._model_handle) == 4
+                and self._model_handle[0] == "arcface_onnx"
+                and self._model_handle[1] == weight_path
+                and self._model_handle[2] == mtime_ns
+            ):
+                session = self._model_handle[3]
+            else:
+                session = ort.InferenceSession(str(weight_path), providers=providers)
+                self._model_handle = ("arcface_onnx", weight_path, mtime_ns, session)
+            inp_name = session.get_inputs()[0].name
+            outputs = session.run(None, {inp_name: nchw})
+            vec = np.asarray(outputs[0], dtype=np.float32).reshape(-1)
+            backend_name = "arcface_r100_onnx"
+        else:
+            try:
+                torch = importlib.import_module("torch")
+            except ImportError as exc:
+                raise ServiceWeightsUnavailableError(
+                    "PyTorch runtime unavailable for arcface_r100 checkpoint inference."
+                ) from exc
+            device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
+            mtime_ns = weight_path.stat().st_mtime_ns
+            if (
+                isinstance(self._model_handle, tuple)
+                and len(self._model_handle) == 5
+                and self._model_handle[0] == "arcface_torch"
+                and self._model_handle[1] == weight_path
+                and self._model_handle[2] == mtime_ns
+            ):
+                device, model = self._model_handle[3], self._model_handle[4]
+            else:
+                try:
+                    model = torch.jit.load(str(weight_path), map_location=device)
+                    model.eval()
+                except Exception as exc:
+                    raise ServiceWeightsUnavailableError(
+                        f"Failed to load ArcFace-R100 TorchScript model '{weight_path}': {exc}",
+                        agent_fix_hint="Provide a valid InsightFace ONNX (.onnx) or TorchScript (.pt) ArcFace-R100 model.",
+                    ) from exc
+                self._model_handle = ("arcface_torch", weight_path, mtime_ns, device, model)
+            with torch.no_grad():
+                t_in = torch.from_numpy(nchw).to(device=device, dtype=torch.float32)
+                raw_emb = model(t_in)
+                vec = raw_emb.detach().float().cpu().numpy().reshape(-1).astype(np.float32)
+            backend_name = "arcface_r100_torchscript"
+
+        if vec is None or vec.shape[0] != 512:
+            raise ServiceWeightsUnavailableError(
+                f"ArcFace-R100 returned invalid embedding shape {None if vec is None else vec.shape}; expected (512,)."
+            )
+        norm = float(np.linalg.norm(vec))
+        if not np.isfinite(norm) or norm <= 1e-12:
+            raise ServiceWeightsUnavailableError(
+                "ArcFace-R100 forward pass emitted degenerate zero/non-finite embedding."
+            )
+        vec = vec / norm
+        return {
+            "embedding_512": vec.tolist(),
+            "license_id": "InsightFace-NonCommercial",
+            "commercial_allowed": False,
+            "weights_loaded": True,
+            "is_mock": False,
+            "inference_backend": backend_name,
+        }
 
     def _infer_synthetic(self, inputs: dict[str, Any], params: dict[str, Any]) -> dict[str, Any]:
         _ = inputs
-        if bool(params.get("commercial_only", True)):
-            raise ServiceWeightsUnavailableError(
-                "NEG-FT01: arcface_r100 (InsightFace-NonCommercial) is forbidden when commercial_only=True."
-            )
+        self.assert_commercial_policy(params)
         vec = np.zeros(512, dtype=np.float32)
         vec[0] = 1.0
         return {
@@ -1739,6 +2732,7 @@ class ArcfaceR100Adapter(BaseServingAdapter):
             "license_id": "InsightFace-NonCommercial",
             "commercial_allowed": False,
             "weights_loaded": False,
+            "is_mock": True,
         }
 
 
@@ -1786,6 +2780,7 @@ def get_adapter(
     cas_sha256: str = "",
     allow_mock: bool = False,
     allow_non_commercial: bool = False,
+    allow_synthetic_reference: bool = False,
     runner: RunnerCallable | None = None,
 ) -> BaseServingAdapter:
     """Instantiate a registered service adapter by normalized name."""
@@ -1805,7 +2800,14 @@ def get_adapter(
             allow_non_commercial=allow_non_commercial,
             runner=runner,
         )
-    return cls(cas_dir=cas_dir, cas_sha256=cas_sha256, allow_mock=allow_mock, runner=runner)
+    return cls(
+        cas_dir=cas_dir,
+        cas_sha256=cas_sha256,
+        allow_mock=allow_mock,
+        allow_non_commercial=allow_non_commercial,
+        allow_synthetic_reference=allow_synthetic_reference,
+        runner=runner,
+    )
 
 
 def build_default_adapters(
@@ -1814,6 +2816,7 @@ def build_default_adapters(
     cas_dir: Path | None = None,
     allow_mock: bool = False,
     allow_non_commercial: bool = False,
+    allow_synthetic_reference: bool = False,
 ) -> dict[str, BaseServingAdapter]:
     """Instantiate either a single selected adapter or all registered adapters."""
     _ensure_studio_adapters_registered()
@@ -1825,6 +2828,7 @@ def build_default_adapters(
                 cas_dir=cas_dir,
                 allow_mock=allow_mock,
                 allow_non_commercial=allow_non_commercial,
+                allow_synthetic_reference=allow_synthetic_reference,
             )
         }
     return {
@@ -1833,6 +2837,7 @@ def build_default_adapters(
             cas_dir=cas_dir,
             allow_mock=allow_mock,
             allow_non_commercial=allow_non_commercial,
+            allow_synthetic_reference=allow_synthetic_reference,
         )
         for name in _ADAPTER_CLASSES
     }
@@ -1840,10 +2845,13 @@ def build_default_adapters(
 
 __all__ = [
     "AdapterMetadata",
+    "ArcfaceR100Adapter",
     "BaseServingAdapter",
     "BuddiAdapter",
     "CoutureSynthAdapter",
     "DeclothAdapter",
+    "Dinov2EmbedAdapter",
+    "FaceLandmarkBaAdapter",
     "GvhmrAdapter",
     "HamerAdapter",
     "HumanParsingAdapter",

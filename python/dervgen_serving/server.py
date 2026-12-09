@@ -67,6 +67,7 @@ class ServingEngine:
         cas_dir: Path | None = None,
         service_filter: str = "",
         allow_mock: bool = False,
+        allow_synthetic_reference: bool = False,
         commercial_only: bool | None = None,
         allow_non_commercial: bool = False,
         max_workers: int = 2,
@@ -76,6 +77,10 @@ class ServingEngine:
         self.cas_dir = resolve_cas_dir(cas_dir)
         self.service_filter = service_filter.strip().lower()
         self.allow_mock = allow_mock or os.environ.get("DERVGEN_SERVING_ALLOW_MOCK", "") == "1"
+        self.allow_synthetic_reference = (
+            allow_synthetic_reference
+            or os.environ.get("DERVGEN_SERVING_ALLOW_SYNTHETIC_REFERENCE", "") == "1"
+        )
         self.commercial_only = commercial_only
         self.allow_non_commercial = bool(allow_non_commercial)
         self.adapters: dict[str, BaseServingAdapter] = (
@@ -86,6 +91,7 @@ class ServingEngine:
                 cas_dir=self.cas_dir,
                 allow_mock=self.allow_mock,
                 allow_non_commercial=self.allow_non_commercial,
+                allow_synthetic_reference=self.allow_synthetic_reference,
             )
         )
         self._lock = threading.Lock()
@@ -126,18 +132,27 @@ class ServingEngine:
         return float(max(1, getattr(adapter.meta, "min_vram_gb", 4))), True
 
     def list_models(self) -> dict[str, Any]:
-        """Return ModelProfileV1 registry plus live VRAMBudgetManager slot status (RFC 0099 / SYN-RFC-0072)."""
-        from dervgen_serving.studio_adapters import FACE_TEX_ADAPTER_CLASSES
-
-        models = [p.model_dump() for p in STUDIO_MODEL_PROFILES.values()]
-        seen_ids = {str(m["model_id"]) for m in models}
-        for svc_name, adapter_cls in FACE_TEX_ADAPTER_CLASSES.items():
-            prof = getattr(adapter_cls, "profile", None)
-            if prof is not None and prof.model_id not in seen_ids:
+        """Return all registered adapter profiles plus live VRAMBudgetManager slot status."""
+        models: list[dict[str, Any]] = []
+        for svc_name, adapter in sorted(self.adapters.items()):
+            prof = getattr(adapter, "profile", None) or STUDIO_MODEL_PROFILES.get(svc_name)
+            if prof is not None:
                 entry = prof.model_dump()
                 entry["service_name"] = svc_name
-                models.append(entry)
-                seen_ids.add(prof.model_id)
+                entry["commercial_allowed"] = bool(prof.commercial_allowed)
+            else:
+                entry = {
+                    "model_id": svc_name,
+                    "service_name": svc_name,
+                    "family": adapter.meta.role,
+                    "model_repo": adapter.meta.model_repo,
+                    "min_vram_gb": float(adapter.meta.min_vram_gb),
+                    "license_id": str(getattr(adapter, "license_id", "Apache-2.0")),
+                    "commercial_allowed": bool(getattr(adapter, "commercial_allowed", True)),
+                }
+            entry["runtime_ready"] = bool(adapter.runtime_ready())
+            entry["weights_ready"] = bool(adapter.weights_ready())
+            models.append(entry)
         return {
             "status": "ok",
             "models": models,
@@ -194,6 +209,7 @@ class ServingEngine:
     def health(self) -> dict[str, Any]:
         """Return structured health status for Kubernetes/Foundary probes."""
         weights = {name: adp.weights_ready() for name, adp in sorted(self.adapters.items())}
+        runtimes = {name: adp.runtime_ready() for name, adp in sorted(self.adapters.items())}
         return {
             "status": "ok",
             "version": _resolve_serving_version(),
@@ -202,6 +218,7 @@ class ServingEngine:
             "supported_services": list(SERVING_SERVICES),
             "cas_dir": str(self.cas_dir),
             "weights_ready": weights,
+            "runtime_ready": runtimes,
             "allow_mock": self.allow_mock,
             "gpu_profile": self.gpu_profile,
             "vram_budget_gb": self.vram_manager.max_vram_gb,
@@ -398,6 +415,27 @@ class ServingEngine:
             ).model_dump()
             rejected["error_code"] = "ERR_UNTRUSTED_WORKER_CMD"
             return int(HTTPStatus.BAD_REQUEST), rejected
+        effective_params = dict(req.params)
+        if req.fauna_archetype is not None and "fauna_archetype" not in effective_params:
+            effective_params["fauna_archetype"] = req.fauna_archetype
+        if self.commercial_only is not None and "commercial_only" not in effective_params:
+            effective_params["commercial_only"] = self.commercial_only
+        if self.allow_non_commercial and "allow_non_commercial" not in effective_params:
+            effective_params["allow_non_commercial"] = True
+        try:
+            adapter.assert_commercial_policy(effective_params)
+        except CommercialLicenseViolationError as exc:
+            rejected = ServingJobStatus(
+                job_id=req.job_id.strip(),
+                service=key,
+                state="failed",
+                error_message=f"{exc} Hint: {exc.agent_fix_hint}",
+            ).model_dump()
+            rejected["error_code"] = exc.error_code
+            rejected["exit_code"] = int(exc.exit_code)
+            rejected["commercial_allowed"] = False
+            rejected["agent_fix_hint"] = exc.agent_fix_hint
+            return int(HTTPStatus.FORBIDDEN), rejected
         jid = req.job_id.strip() or f"job-{uuid.uuid4().hex[:16]}"
         initial = ServingJobStatus(
             job_id=jid,
@@ -431,6 +469,7 @@ class ServingEngine:
                 effective_params["commercial_only"] = self.commercial_only
             if self.allow_non_commercial and "allow_non_commercial" not in effective_params:
                 effective_params["allow_non_commercial"] = True
+            adapter.assert_commercial_policy(effective_params)
             req_gb, allow_offload = self._vram_requirement_for(req.service, adapter)
             with self.vram_manager.pin_model(req.service, req_gb, allow_offload=allow_offload):
                 outputs = adapter.infer(req.inputs, effective_params)
@@ -593,6 +632,7 @@ def create_http_server(
     service: str = "",
     cas_dir: Path | None = None,
     allow_mock: bool = False,
+    allow_synthetic_reference: bool = False,
     commercial_only: bool | None = None,
     allow_non_commercial: bool = False,
     adapters: dict[str, BaseServingAdapter] | None = None,
@@ -604,6 +644,7 @@ def create_http_server(
         cas_dir=cas_dir,
         service_filter=service,
         allow_mock=allow_mock,
+        allow_synthetic_reference=allow_synthetic_reference,
         commercial_only=commercial_only,
         allow_non_commercial=allow_non_commercial,
         gpu_profile=gpu_profile,

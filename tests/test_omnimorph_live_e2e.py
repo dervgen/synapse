@@ -31,6 +31,7 @@ from dervgen_serving.adapters import (
     FaceLandmarkBaAdapter,
     ServiceWeightsUnavailableError,
 )
+from dervgen_serving.studio_adapters import CommercialLicenseViolationError
 from PIL import Image
 from synapse.cli import main_synapse as synapse_cli_main
 from synapse.metrics.fgpp_fidelity import silhouette_iou
@@ -262,7 +263,7 @@ def test_serving_adapters_face_landmark_dinov2_arcface() -> None:
     assert pytest.approx(float(np.linalg.norm(d_res["embedding_768"])), rel=1e-3) == 1.0
 
     arc = ArcfaceR100Adapter(allow_mock=True)
-    with pytest.raises(ServiceWeightsUnavailableError, match="NEG-FT01"):
+    with pytest.raises(CommercialLicenseViolationError, match="NEG-FT01"):
         arc.infer({"image_uri": "face.png"}, {"commercial_only": True})
 
     a_res = arc.infer({"image_uri": "face.png"}, {"commercial_only": False})
