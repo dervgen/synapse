@@ -15,7 +15,6 @@ Security & anti-silent-failure contracts (``SYN-RFC-0072`` / ``NEG-FT10``):
 from __future__ import annotations
 
 import functools
-import hashlib
 import os
 import zipfile
 from collections.abc import Sequence
@@ -74,11 +73,9 @@ _RODRIGUES_EPS: float = 1e-8
 
 
 def _sha256_file(path: Path) -> str:
-    h = hashlib.sha256()
-    with path.open("rb") as f:
-        for chunk in iter(lambda: f.read(1 << 20), b""):
-            h.update(chunk)
-    return h.hexdigest()
+    from synapse.io.hashing import sha256_file
+
+    return sha256_file(path)
 
 
 def resolve_gnm_weights_path(

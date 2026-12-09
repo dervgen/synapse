@@ -16,7 +16,6 @@ Usage::
 from __future__ import annotations
 
 import gzip
-import hashlib
 import json
 import os
 import random
@@ -150,11 +149,9 @@ def _pick_diverse_round_robin(
 
 
 def _sha256_file(path: Path) -> str:
-    h = hashlib.sha256()
-    with path.open("rb") as fh:
-        for chunk in iter(lambda: fh.read(1 << 16), b""):
-            h.update(chunk)
-    return h.hexdigest()
+    from synapse.io.hashing import sha256_file
+
+    return sha256_file(path)
 
 
 def _resolve_rclone_config(explicit: str | Path | None = None) -> Path | None:

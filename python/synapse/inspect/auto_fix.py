@@ -38,40 +38,9 @@ MAX_ASPECT_RATIO = 100.0
 
 def _load_raw_obj(path: Path) -> tuple[np.ndarray, np.ndarray]:
     """Parse a Wavefront ``.obj`` preserving raw vertices and triangle faces without auto-stripping."""
-    raw_verts: list[list[float]] = []
-    raw_faces: list[list[int]] = []
-    with path.open("r", encoding="utf-8") as fh:
-        for line in fh:
-            stripped = line.strip()
-            if not stripped or stripped.startswith("#"):
-                continue
-            parts = stripped.split()
-            key = parts[0]
-            if key == "v" and len(parts) >= 4:
-                raw_verts.append([float(parts[1]), float(parts[2]), float(parts[3])])
-            elif key == "f" and len(parts) >= 4:
-                poly: list[int] = []
-                for token in parts[1:]:
-                    vi_raw = int(token.split("/")[0])
-                    if vi_raw == 0:
-                        raise ContractValidationError(
-                            f"OBJ file '{path}' contains invalid 0 vertex index.",
-                            agent_fix_hint="OBJ vertex indices must be 1-based or negative relative.",
-                        )
-                    idx = vi_raw - 1 if vi_raw > 0 else len(raw_verts) + vi_raw
-                    if idx < 0 or idx >= len(raw_verts):
-                        raise ContractValidationError(
-                            f"OBJ file '{path}' has out-of-range vertex index {vi_raw}.",
-                            agent_fix_hint="Verify face indices in the OBJ file.",
-                        )
-                    poly.append(idx)
-                for k in range(1, len(poly) - 1):
-                    raw_faces.append([poly[0], poly[k], poly[k + 1]])
-    verts = (
-        np.asarray(raw_verts, dtype=np.float64) if raw_verts else np.zeros((0, 3), dtype=np.float64)
-    )
-    faces = np.asarray(raw_faces, dtype=np.int64) if raw_faces else np.zeros((0, 3), dtype=np.int64)
-    return verts, faces
+    from synapse.io.obj import read_obj_raw
+
+    return read_obj_raw(path)
 
 
 def _load_mesh_for_remediation(path: Path) -> tuple[np.ndarray, np.ndarray]:

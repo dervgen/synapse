@@ -158,12 +158,12 @@ def _generate_procedural_bunny(subdivisions: int = 2) -> ModelAsset:
 
 
 def _generate_procedural_teapot() -> ModelAsset:
-    """Generate Utah Teapot or complex surface."""
+    """Generate a scaled oblate icosphere proxy stand-in for the Utah Teapot."""
     import trimesh  # lazy: heavy native dependency
 
-    # Compose body (sphere), handle (torus), spout, lid
+    # Oblate icosphere proxy body (lightweight procedural stand-in when teapot mesh file is absent)
     body = trimesh.creation.icosphere(subdivisions=3, radius=0.8)
-    # Scale body to teapot proportions
+    # Flatten along Z to oblate proportions
     body.vertices[:, 2] *= 0.75
     asset = _load_from_trimesh_geom("utah_teapot_procedural", body)
     asset.base_color_factor = np.array([0.2, 0.55, 0.85], dtype=np.float32)  # Porcelain blue

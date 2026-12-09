@@ -49,6 +49,7 @@ TIER_MAP: dict[str, int] = {
     "render_core": 0,
     "bridge": 0,
     # Tier 1 — Shared services
+    "io": 1,
     "style": 1,
     "metrics": 1,
     "models": 1,

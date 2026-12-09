@@ -1,5 +1,10 @@
 # Copyright 2026 Sautille-Stroke / DervGen. All rights reserved.
-"""Common backend interfaces and mock implementations for geometry & material ops."""
+"""Deprecated re-export shim for geometry & material backend interfaces.
+
+.. deprecated:: 8.0
+   Import :class:`MockVgBackend` and :class:`VgBackend` directly from
+   :mod:`synapse.bridge.backend`.
+"""
 
 from __future__ import annotations
 

@@ -88,30 +88,9 @@ def _read_accessor(
     buffer_views: list[dict[str, Any]],
     accessor: dict[str, Any],
 ) -> NDArray[Any]:
-    bv = buffer_views[int(accessor.get("bufferView", 0))]
-    offset = int(bv.get("byteOffset", 0)) + int(accessor.get("byteOffset", 0))
-    count = int(accessor["count"])
-    comp_type = int(accessor["componentType"])
-    acc_type = str(accessor["type"])
-    ncomp = {"SCALAR": 1, "VEC2": 2, "VEC3": 3, "VEC4": 4}[acc_type]
-    dtype_map: dict[int, Any] = {
-        5120: np.int8,
-        5121: np.uint8,
-        5122: np.int16,
-        5123: np.uint16,
-        5125: np.uint32,
-        5126: np.float32,
-    }
-    dt = np.dtype(dtype_map[comp_type]).newbyteorder("<")
-    elem_bytes = dt.itemsize * ncomp
-    stride = int(bv.get("byteStride") or elem_bytes)
-    if stride == elem_bytes:
-        arr = np.frombuffer(bin_data, dtype=dt, count=count * ncomp, offset=offset).copy()
-        return arr.reshape((count, ncomp)) if ncomp > 1 else arr
-    out = np.empty((count, ncomp), dtype=dt)
-    for i in range(count):
-        out[i] = np.frombuffer(bin_data, dtype=dt, count=ncomp, offset=offset + i * stride)
-    return out if ncomp > 1 else out.reshape((count,))
+    from synapse.io.glb import read_glb_accessor
+
+    return read_glb_accessor(bin_data, buffer_views, accessor)
 
 
 def read_glb(path: str | Path) -> GlbMeshData:

@@ -9,7 +9,6 @@ from synapse.cli.common import (
     Path,
     _run_with_json_mode,
     argparse,
-    sys,
 )
 
 # -------------------------------------------------------------------
@@ -176,82 +175,6 @@ def main_data_gen(args: list[str] | None = None) -> int:
         launch_viewer = _get_dev_launch_viewer()
         launch_viewer(Path(parsed.out), port=8765, open_browser=True, block=True)
     return code
-
-
-def main_viewer(args: list[str] | None = None) -> int:
-    """CLI tool: Launch interactive web viewer or export static HTML."""
-    from synapse.cli.common import SynapseArgumentParser
-    from synapse.viewer.server import export_static_html
-
-    parser = SynapseArgumentParser(
-        prog="synapse-viewer",
-        description=(
-            "View a Synapse multi-angle dataset (default: static HTML export; "
-            "--serve-local: loopback preview)."
-        ),
-    )
-    parser.add_argument(
-        "dataset",
-        nargs="?",
-        default="./data/datasets/sample",
-        help="Path to dataset directory (containing manifest.json)",
-    )
-    parser.add_argument(
-        "--output",
-        "-o",
-        default=None,
-        help="Output HTML path for static export (default: <dataset>/viewer.html)",
-    )
-    parser.add_argument(
-        "--serve-local",
-        action="store_true",
-        default=False,
-        help="Start local loopback HTTP preview server instead of static HTML export",
-    )
-    parser.add_argument(
-        "--port",
-        "-p",
-        type=int,
-        default=8765,
-        help="Local port to serve HTTP viewer (default: 8765)",
-    )
-    parser.add_argument(
-        "--host",
-        default="127.0.0.1",
-        help="Loopback host address (default: 127.0.0.1)",
-    )
-    parser.add_argument(
-        "--no-browser",
-        action="store_true",
-        help="Do not auto-open default web browser",
-    )
-
-    parsed = parser.parse_args(args)
-    dataset_path = Path(parsed.dataset)
-    if not dataset_path.exists():
-        from synapse.errors import ExitCode
-
-        print(
-            f"[ERROR] Dataset directory '{dataset_path}' does not exist.",
-            file=sys.stderr,
-        )
-        return int(ExitCode.RESOURCE_MISSING)
-
-    if parsed.serve_local:
-        launch_viewer = _get_dev_launch_viewer()
-        launch_viewer(
-            dataset_path,
-            port=parsed.port,
-            host=parsed.host,
-            open_browser=not parsed.no_browser,
-            block=True,
-        )
-        return 0
-
-    out_path = Path(parsed.output) if parsed.output else dataset_path / "viewer.html"
-    result_path = export_static_html(dataset_path, output_path=out_path)
-    print(f"[Synapse Viewer] Exported self-contained HTML viewer to: {result_path}")
-    return 0
 
 
 def _cmd_view(args: argparse.Namespace) -> dict[str, Any]:

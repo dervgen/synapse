@@ -25,14 +25,11 @@ Transport backends:
 
 from __future__ import annotations
 
-import base64
 import enum
 import http.client
 import json
-import math
 import urllib.error
 import urllib.request
-import zlib
 from abc import ABC, abstractmethod
 from dataclasses import dataclass, field
 from typing import Any
@@ -367,15 +364,9 @@ _MAX_WIRE_NDARRAY_BYTES: int = 256 * 1024 * 1024
 
 def _encode_wire_ndarray(arr: np.ndarray) -> dict[str, Any]:
     """Encode a NumPy array as zlib-compressed base64 JSON envelope."""
-    contiguous = np.ascontiguousarray(arr)
-    compressed = zlib.compress(contiguous.tobytes(), level=3)
-    return {
-        "__ndarray__": True,
-        "dtype": str(contiguous.dtype),
-        "shape": list(contiguous.shape),
-        "encoding": "zlib_b64",
-        "data": base64.b64encode(compressed).decode("ascii"),
-    }
+    from synapse.bridge.wire_codec import encode_wire_ndarray
+
+    return encode_wire_ndarray(arr)
 
 
 def _decode_wire_ndarray(
@@ -385,45 +376,9 @@ def _decode_wire_ndarray(
     max_bytes: int = _MAX_WIRE_NDARRAY_BYTES,
 ) -> np.ndarray:
     """Decode either a compact ``__ndarray__`` envelope or nested list with bomb protection."""
-    if isinstance(value, np.ndarray):
-        return value.astype(dtype, copy=False) if dtype is not None else value
-    if isinstance(value, dict) and value.get("__ndarray__"):
-        raw_shape = value.get("shape")
-        if not isinstance(raw_shape, (list, tuple)):
-            raise ContractValidationError(
-                "ERR_NDARRAY_SHAPE_INVALID: wire ndarray 'shape' must be a list of non-negative ints."
-            )
-        shape = tuple(int(d) for d in raw_shape)
-        if any(d < 0 for d in shape):
-            raise ContractValidationError(
-                f"ERR_NDARRAY_SHAPE_INVALID: negative dimension in wire ndarray shape {shape}."
-            )
-        src_dtype = np.dtype(str(value["dtype"]))
-        expected_bytes = int(math.prod(shape)) * int(src_dtype.itemsize)
-        if expected_bytes > max_bytes:
-            raise ContractValidationError(
-                f"ERR_NDARRAY_DECOMPRESS_LIMIT: wire ndarray size {expected_bytes} exceeds {max_bytes}."
-            )
-        compressed = base64.b64decode(str(value["data"]).encode("ascii"))
-        decompressor = zlib.decompressobj()
-        raw_bytes = decompressor.decompress(compressed, max_bytes + 1)
-        if len(raw_bytes) > max_bytes or decompressor.unconsumed_tail:
-            raise ContractValidationError(
-                f"ERR_NDARRAY_DECOMPRESS_LIMIT: decompressed wire ndarray exceeds {max_bytes}."
-            )
-        tail = decompressor.flush()
-        if len(raw_bytes) + len(tail) > max_bytes:
-            raise ContractValidationError(
-                f"ERR_NDARRAY_DECOMPRESS_LIMIT: decompressed wire ndarray exceeds {max_bytes}."
-            )
-        raw_bytes += tail
-        if len(raw_bytes) != expected_bytes:
-            raise ContractValidationError(
-                f"ERR_NDARRAY_SHAPE_INVALID: wire ndarray byte count {len(raw_bytes)} != {expected_bytes}."
-            )
-        arr = np.frombuffer(raw_bytes, dtype=src_dtype).reshape(shape).copy()
-        return arr.astype(dtype, copy=False) if dtype is not None else arr
-    return np.asarray(value, dtype=dtype)
+    from synapse.bridge.wire_codec import decode_wire_ndarray
+
+    return decode_wire_ndarray(value, dtype=dtype, max_bytes=max_bytes)
 
 
 # ---------------------------------------------------------------------------

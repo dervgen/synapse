@@ -139,12 +139,34 @@ class MemoryForecast:
 _MODEL_WEIGHT_GB: dict[str, float] = {
     "wan2.1_14b": 28.0,
     "wan2.1_1.3b": 5.0,
+    "wan2.2_14b": 28.5,
+    "vace_14b": 30.0,
+    "vace_1.3b": 5.8,
+    "flux_dev": 24.0,
+    "flux_kontext_dev": 24.0,
+    "trellis2_4b": 10.5,
+    "hunyuan3d_2": 8.0,
+    "triposg_1.5b": 4.2,
+    "qwen2.5_vl_7b": 15.5,
+    "gnm_v3": 1.2,
+    "hymotion_1b": 2.6,
 }
 
 # Approximate channels multiplier for latent activations
 _CHANNELS_FACTOR: dict[str, int] = {
     "wan2.1_14b": 16,
     "wan2.1_1.3b": 16,
+    "wan2.2_14b": 16,
+    "vace_14b": 24,
+    "vace_1.3b": 24,
+    "flux_dev": 16,
+    "flux_kontext_dev": 16,
+    "trellis2_4b": 8,
+    "hunyuan3d_2": 8,
+    "triposg_1.5b": 8,
+    "qwen2.5_vl_7b": 4,
+    "gnm_v3": 4,
+    "hymotion_1b": 4,
 }
 
 # VRAM overhead factor (memory allocator fragmentation, cuDNN workspace)

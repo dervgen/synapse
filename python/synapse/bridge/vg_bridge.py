@@ -1,13 +1,11 @@
 # Copyright 2026 Sautille-Stroke / DervGen. All rights reserved.
-"""Thin bridge to geometry and material processing backends.
+"""Thin compatibility bridge to geometry and material processing backends.
 
-This module provides access to geometry and material processing backends.
-The :class:`MockVgBackend` is always available for testing; production routes to
-:class:`~synapse.recon.backend.SynapseReconBackend` which is self-contained with
-native C++20 geometry operators and Python Oracle.
-
-Abstract interface :class:`VgBackend` and :class:`MockVgBackend` are hosted in
-:mod:`synapse.render_core.backend` to preserve a clean, unidirectional import DAG.
+.. deprecated:: 8.0
+   New callers should import :class:`VgBackend` / :class:`MockVgBackend` from
+   :mod:`synapse.bridge.backend` and production 3D reconstruction operators
+   directly from :mod:`synapse.recon.backend`. This module remains as a thin
+   Tier-0 registry shim for backward compatibility.
 """
 
 from __future__ import annotations

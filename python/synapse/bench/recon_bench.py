@@ -13,7 +13,6 @@ Multi-View & Turntable Video inputs (``SYN-RFC-0071``):
 
 from __future__ import annotations
 
-import hashlib
 import json
 from collections.abc import Sequence
 from dataclasses import dataclass, field
@@ -88,11 +87,9 @@ TRACKED_RECON_METRICS: dict[str, tuple[MetricDirection, float]] = {
 
 
 def _sha256_file(path: Path) -> str:
-    h = hashlib.sha256()
-    with path.open("rb") as f:
-        for chunk in iter(lambda: f.read(1 << 20), b""):
-            h.update(chunk)
-    return h.hexdigest()
+    from synapse.io.hashing import sha256_file
+
+    return sha256_file(path)
 
 
 @dataclass(frozen=True)
