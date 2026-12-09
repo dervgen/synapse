@@ -1127,3 +1127,87 @@ def apply_zero_slip_ik_with_rotations(
         if res.root_translations is not None and new_pos.shape[1] > 0:
             res.root_translations = new_pos[:, 0, :].astype(np.float32)
     return res
+
+
+def detect_foot_contacts(
+    skeleton_data: Any,
+    *,
+    fps: float = 24.0,
+    height_threshold_m: float = 0.06,
+    speed_threshold_m_s: float = 0.15,
+) -> np.ndarray:
+    """Detect real per-frame ``(T, 2)`` left/right foot contacts from foot height + speed."""
+    if isinstance(skeleton_data, dict):
+        raw_pos = skeleton_data.get("joint_positions")
+        j_indices = skeleton_data.get("joint_indices") or {}
+        joint_names = skeleton_data.get("joint_names") or []
+    else:
+        raw_pos = getattr(skeleton_data, "joint_positions", skeleton_data)
+        j_indices = getattr(skeleton_data, "joint_indices", None) or {}
+        joint_names = getattr(skeleton_data, "joint_names", None) or []
+
+    pos = np.asarray(raw_pos, dtype=np.float64)
+    if pos.ndim != 3 or pos.shape[0] == 0 or pos.shape[1] == 0:
+        return np.zeros((0, 2), dtype=np.float32)
+
+    num_t, num_j, _ = pos.shape
+    l_idx: int | None = None
+    r_idx: int | None = None
+
+    if isinstance(j_indices, dict):
+        for k in ("left_ankle", "left_foot", "l_foot", "l_ankle"):
+            if k in j_indices:
+                l_idx = int(j_indices[k])
+                break
+        for k in ("right_ankle", "right_foot", "r_foot", "r_ankle"):
+            if k in j_indices:
+                r_idx = int(j_indices[k])
+                break
+
+    if (l_idx is None or r_idx is None) and joint_names:
+        for idx, name in enumerate(joint_names):
+            low = str(name).lower()
+            if (
+                l_idx is None
+                and ("foot" in low or "ankle" in low)
+                and ("left" in low or low.startswith("l_"))
+            ):
+                l_idx = idx
+            elif (
+                r_idx is None
+                and ("foot" in low or "ankle" in low)
+                and ("right" in low or low.startswith("r_"))
+            ):
+                r_idx = idx
+
+    if l_idx is None or r_idx is None:
+        if num_j >= 12:
+            l_idx = l_idx if l_idx is not None else 10
+            r_idx = r_idx if r_idx is not None else 11
+        elif num_j >= 2:
+            y_means = np.mean(pos[:, :, 1], axis=0)
+            lowest = np.argsort(y_means)[:2]
+            l_idx = int(lowest[0])
+            r_idx = int(lowest[1])
+        else:
+            l_idx = 0
+            r_idx = 0
+
+    l_idx = max(0, min(num_j - 1, l_idx))
+    r_idx = max(0, min(num_j - 1, r_idx))
+    feet = np.stack([pos[:, l_idx, :], pos[:, r_idx, :]], axis=1)  # (T, 2, 3)
+
+    ground_y = float(np.percentile(feet[:, :, 1], 5.0))
+    heights = feet[:, :, 1] - ground_y
+
+    dt = 1.0 / max(float(fps), 1e-6)
+    speeds = np.zeros((num_t, 2), dtype=np.float64)
+    if num_t >= 2:
+        vel = np.linalg.norm(feet[1:] - feet[:-1], axis=-1) / dt
+        speeds[1:] = vel
+        speeds[0] = vel[0]
+
+    contacts: np.ndarray = (
+        (heights <= float(height_threshold_m)) & (speeds <= float(speed_threshold_m_s))
+    ).astype(np.float32)
+    return contacts

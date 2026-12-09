@@ -247,6 +247,7 @@ class LocalRefinementPipeline:
         foundary_client: Any | None = None,
         depth_maps: np.ndarray | None = None,
         normal_maps: np.ndarray | None = None,
+        gallery: Any | None = None,
     ) -> RefinePipelineResult:
         """Run the full refinement pipeline.
 
@@ -363,12 +364,43 @@ class LocalRefinementPipeline:
                     else:
                         crop_h, crop_w = roi_smoothed.crop_acescg.shape[:2]
                         ts = self.tiled_executor.tile_size
+                        active_ensemble = model_ensemble or getattr(self, "model_ensemble", None)
+                        has_external_backend = (
+                            active_ensemble is not None or foundary_client is not None
+                        )
+                        depth_crop = (
+                            np.asarray(depth_maps[t, sy1:sy2, sx1:sx2], dtype=np.float32)
+                            if depth_maps is not None and t < len(depth_maps)
+                            else None
+                        )
+                        normal_crop = (
+                            np.asarray(normal_maps[t, sy1:sy2, sx1:sx2], dtype=np.float32)
+                            if normal_maps is not None and t < len(normal_maps)
+                            else None
+                        )
                         if roi.region == AnatomicalRegion.HAND:
+                            if (
+                                self.strict
+                                and not self.hand_refiner.has_real_backend
+                                and not has_external_backend
+                            ):
+                                from synapse.errors import BackendUnavailableError
+
+                                raise BackendUnavailableError(
+                                    "LocalRefinementPipeline strict mode: no real MANO/Foundary "
+                                    "hand refinement backend is configured (refusing silent pass-through).",
+                                    agent_fix_hint=(
+                                        "Bind foundary_client, model_ensemble, or real MANO "
+                                        "model_weights on HandRefiner, or set strict=False."
+                                    ),
+                                )
                             if crop_h > ts or crop_w > ts:
 
                                 def _tile_hand(
                                     tile_img: np.ndarray,
                                     curr_roi: RefinementROI = roi_smoothed,
+                                    curr_depth: np.ndarray | None = depth_crop,
+                                    curr_normal: np.ndarray | None = normal_crop,
                                 ) -> np.ndarray:
                                     t_roi = RefinementROI(
                                         bbox_xyxy=curr_roi.bbox_xyxy,
@@ -378,16 +410,39 @@ class LocalRefinementPipeline:
                                         anatomical_quality_score=curr_roi.anatomical_quality_score,
                                         frame_index=curr_roi.frame_index,
                                     )
-                                    return self.hand_refiner.refine(t_roi).refined_acescg
+                                    return self.hand_refiner.refine(
+                                        t_roi,
+                                        depth_map=curr_depth,
+                                        normal_map=curr_normal,
+                                    ).refined_acescg
 
                                 refined_tile = self.tiled_executor.tile_and_execute(
                                     roi_smoothed.crop_acescg, _tile_hand
                                 )
                                 cands = [refined_tile]
                             else:
-                                ref_result = self.hand_refiner.refine(roi_smoothed)
+                                ref_result = self.hand_refiner.refine(
+                                    roi_smoothed,
+                                    depth_map=depth_crop,
+                                    normal_map=normal_crop,
+                                )
                                 cands = [ref_result.refined_acescg]
                         elif roi.region == AnatomicalRegion.FACE:
+                            if (
+                                self.strict
+                                and not self.face_refiner.has_real_backend
+                                and not has_external_backend
+                            ):
+                                from synapse.errors import BackendUnavailableError
+
+                                raise BackendUnavailableError(
+                                    "LocalRefinementPipeline strict mode: no real ArcFace/Foundary "
+                                    "face refinement backend is configured (refusing silent pass-through).",
+                                    agent_fix_hint=(
+                                        "Bind foundary_client, model_ensemble, or real ArcFace "
+                                        "model_weights on FaceRefiner, or set strict=False."
+                                    ),
+                                )
                             if crop_h > ts or crop_w > ts:
 
                                 def _tile_face(
@@ -402,20 +457,21 @@ class LocalRefinementPipeline:
                                         anatomical_quality_score=curr_roi.anatomical_quality_score,
                                         frame_index=curr_roi.frame_index,
                                     )
-                                    return self.face_refiner.refine(t_roi).refined_acescg
+                                    return self.face_refiner.refine(
+                                        t_roi, gallery=gallery
+                                    ).refined_acescg
 
                                 refined_tile = self.tiled_executor.tile_and_execute(
                                     roi_smoothed.crop_acescg, _tile_face
                                 )
                                 cands = [refined_tile]
                             else:
-                                ref_result = self.face_refiner.refine(roi_smoothed)
+                                ref_result = self.face_refiner.refine(roi_smoothed, gallery=gallery)
                                 cands = [ref_result.refined_acescg]
                         else:
                             cands = [smoothed_crop]
 
                         # Multi-candidate ensemble / Foundary K=2 support
-                        active_ensemble = model_ensemble or getattr(self, "model_ensemble", None)
                         if active_ensemble is not None:
                             ens_cands = active_ensemble.generate_candidates(roi_smoothed)
                             if len(ens_cands) > 1:
@@ -515,19 +571,24 @@ class LocalRefinementPipeline:
             else time.monotonic() - t_start
         )
 
-        # Extract real original and refined patches for gate evaluation.
-        # Pad/resize to consistent canonical size to prevent LPIPS failures
-        # from 1px Kalman box-size jitter.
-        first_orig_patch: np.ndarray | None = None
-        first_ref_patch: np.ndarray | None = None
+        # PR-M94-05: Collect ALL frames and ALL ROI pairs (not just frame 0 ROI 0!)
+        # so Tier-2 LPIPS gating inspects every refined ROI across the entire clip.
+        all_patch_pairs: list[tuple[np.ndarray, np.ndarray]] = []
         for t in range(t_count):
-            if refinements[t] and rois_per_frame[t]:
-                orig = rois_per_frame[t][0].crop_acescg
-                ref_patch = refinements[t][0].refined_acescg
-                # Pad both patches to the same canonical size
-                first_orig_patch = _pad_to_canonical(orig, self._lpips_patch_size)
-                first_ref_patch = _pad_to_canonical(ref_patch, self._lpips_patch_size)
-                break
+            n_pair = (
+                min(len(refinements[t]), len(rois_per_frame[t])) if t < len(rois_per_frame) else 0
+            )
+            for r_i in range(n_pair):
+                orig = rois_per_frame[t][r_i].crop_acescg
+                ref_patch = refinements[t][r_i].refined_acescg
+                all_patch_pairs.append(
+                    (
+                        _pad_to_canonical(orig, self._lpips_patch_size),
+                        _pad_to_canonical(ref_patch, self._lpips_patch_size),
+                    )
+                )
+        first_orig_patch: np.ndarray | None = all_patch_pairs[0][0] if all_patch_pairs else None
+        first_ref_patch: np.ndarray | None = all_patch_pairs[0][1] if all_patch_pairs else None
 
         # Compute real temporal warp error across frames
         temporal_warp_err = 0.0
@@ -577,6 +638,24 @@ class LocalRefinementPipeline:
                 original_patch=first_orig_patch,
                 refined_patch=first_ref_patch,
             )
+            # Evaluate Tier-2 LPIPS on every additional (frame, ROI) pair so
+            # late-frame / secondary-ROI perceptual artifacts cannot bypass gating.
+            for p_idx, (p_orig, p_ref) in enumerate(all_patch_pairs[1:], start=1):
+                sub_v = evaluate_refinement_gates(
+                    border_psnr_db=stitch_report.mean_border_psnr_db,
+                    border_ciede2000=stitch_report.mean_border_ciede2000,
+                    temporal_warp_error=temporal_warp_err,
+                    elapsed_seconds=elapsed,
+                    thresholds=self.gate_thresholds,
+                    original_patch=p_orig,
+                    refined_patch=p_ref,
+                )
+                if not sub_v.passed:
+                    extra_reasons = [f"roi_pair_{p_idx}:{r}" for r in sub_v.failure_reasons]
+                    verdict = GateVerdict(
+                        passed=False,
+                        failure_reasons=list(verdict.failure_reasons) + extra_reasons,
+                    )
         except CircuitBreakerError:
             raise
         except Exception:
@@ -787,6 +866,11 @@ def run_anatomical_refine_job(
     missing_video_error: Literal["contract", "asset"] = "contract",
     video_missing_hint: str = "Provide a valid .npy file of shape (T, H, W, 3) float32 ACEScg.",
     roi_missing_hint: str = "Provide an existing .json or .npy ROI metadata file.",
+    depth_maps: np.ndarray | None = None,
+    normal_maps: np.ndarray | None = None,
+    gallery: Any | None = None,
+    foundary_client: Any | None = None,
+    strict: bool = False,
 ) -> dict[str, Any]:
     """Unified anatomical refinement job shared by CLI and RFC-0039 bundle stage.
 
@@ -868,7 +952,7 @@ def run_anatomical_refine_job(
     )
 
     gate_thresholds = GateThresholds(max_elapsed_seconds=max_elapsed_seconds)
-    pipeline = LocalRefinementPipeline(gate_thresholds=gate_thresholds)
+    pipeline = LocalRefinementPipeline(gate_thresholds=gate_thresholds, strict=strict)
     override = (
         float(elapsed_seconds_override)
         if elapsed_seconds_override is not None and elapsed_seconds_override > 0.0
@@ -879,6 +963,10 @@ def run_anatomical_refine_job(
         rois_per_frame=rois_per_frame,
         fusion_method=fusion_method,
         elapsed_seconds_override=override,
+        foundary_client=foundary_client,
+        depth_maps=depth_maps,
+        normal_maps=normal_maps,
+        gallery=gallery,
     )
 
     np.save(str(resolved_refined), result.frames_refined)

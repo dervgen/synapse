@@ -116,17 +116,27 @@ def solve_multi_actor_interaction(
         out_off_a = off_a.cpu().numpy()
         out_off_b = off_b.cpu().numpy()
     else:
-        diff0 = va[:, None, :] - vb[None, :, :]
-        d0 = np.linalg.norm(diff0, axis=-1)
-        init_pen = float(np.mean(np.min(d0, axis=1) < clearance_m))
+
+        def _nearest_b(a_pts: np.ndarray, b_pts: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+            try:
+                from scipy.spatial import cKDTree
+
+                dists_kd, idx_kd = cKDTree(b_pts).query(a_pts, k=1)
+                return np.asarray(dists_kd, dtype=np.float64), np.asarray(idx_kd, dtype=np.int64)
+            except ImportError:
+                diff = a_pts[:, None, :] - b_pts[None, :, :]
+                d_mat = np.linalg.norm(diff, axis=-1)
+                idx_np = np.argmin(d_mat, axis=1)
+                return d_mat[np.arange(a_pts.shape[0]), idx_np], idx_np
+
+        d0_vals, _ = _nearest_b(va, vb)
+        init_pen = float(np.mean(d0_vals < clearance_m))
         cur_a_np = va.copy()
         cur_b_np = vb.copy()
         out_off_a = np.zeros(3, dtype=np.float32)
         out_off_b = np.zeros(3, dtype=np.float32)
         for _ in range(max(1, max_iters)):
-            dists = np.linalg.norm(cur_a_np[:, None, :] - cur_b_np[None, :, :], axis=-1)
-            min_idx_np = np.argmin(dists, axis=1)
-            min_vals_np = dists[np.arange(cur_a_np.shape[0]), min_idx_np]
+            min_vals_np, min_idx_np = _nearest_b(cur_a_np, cur_b_np)
             pen_mask_np = min_vals_np < clearance_m
             if float(np.mean(pen_mask_np)) < 0.004:
                 break
@@ -144,11 +154,9 @@ def solve_multi_actor_interaction(
             step = max(0.002, float(clearance_m - np.mean(min_vals_np[pen_mask_np])) * 0.75)
             cur_a_np = cur_a_np + dir_mean_np * step * 0.5
             cur_b_np = cur_b_np - dir_mean_np * step * 0.5
-            out_off_a = out_off_a + dir_mean_np * step * 0.5
-            out_off_b = out_off_b - dir_mean_np * step * 0.5
-        df_np = np.linalg.norm(cur_a_np[:, None, :] - cur_b_np[None, :, :], axis=-1)
-        fin_idx_np = np.argmin(df_np, axis=1)
-        fin_vals_np = df_np[np.arange(cur_a_np.shape[0]), fin_idx_np]
+            out_off_a = out_off_a + (dir_mean_np * step * 0.5).astype(np.float32)
+            out_off_b = out_off_b - (dir_mean_np * step * 0.5).astype(np.float32)
+        fin_vals_np, fin_idx_np = _nearest_b(cur_a_np, cur_b_np)
         final_pen = float(np.mean(fin_vals_np < clearance_m))
         best_order = np.argsort(fin_vals_np)[: min(4, cur_a_np.shape[0])].tolist()
         fin_vals_cpu = fin_vals_np.tolist()

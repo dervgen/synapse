@@ -491,15 +491,16 @@ class ReconPipeline:
 
         # 4. Kinematics Distillation & Foot-Plant IK
         if skeleton_template is not None:
-            # Real skeleton data available — compute contacts and run IK.
-            contacts = np.zeros((num_frames, 2), dtype=np.float32)
-            # Periodic stance phase simulation (used when no foot-contact
-            # detector is available — derives from skeleton periodicity).
-            for t in range(num_frames):
-                if (t % 30) < 15:
-                    contacts[t, 0] = 1.0  # Left foot stance
-                else:
-                    contacts[t, 1] = 1.0  # Right foot stance
+            from synapse.recon.kinematics import detect_foot_contacts
+
+            # Real velocity + ground-height foot contact detection (no hardcoded 15f cycle)
+            contacts = detect_foot_contacts(skeleton_template, fps=fps)
+            if contacts.shape != (num_frames, 2):
+                resized = np.zeros((num_frames, 2), dtype=np.float32)
+                n_copy = min(num_frames, len(contacts))
+                if n_copy > 0:
+                    resized[:n_copy] = contacts[:n_copy]
+                contacts = resized
 
             solved_skel = solve_zero_slip_ik(
                 skeleton_template,

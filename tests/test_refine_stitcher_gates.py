@@ -755,7 +755,7 @@ def test_pipeline_all_bypass_preserves_bit_exact() -> None:
     rng = np.random.default_rng(99)
     frames = rng.uniform(0.1, 0.9, (2, h, w, 3)).astype(np.float32)
 
-    # Both ROIs have high confidence (0.95 > 0.8) -> bypassed
+    # Both ROIs have high anatomical_quality_score (0.95 > 0.8) -> bypassed
     rois_per_frame = [
         [
             RefinementROI(
@@ -763,6 +763,7 @@ def test_pipeline_all_bypass_preserves_bit_exact() -> None:
                 crop_acescg=frames[t, 10:30, 10:30, :].copy(),
                 region=AnatomicalRegion.HAND,
                 confidence=0.95,
+                anatomical_quality_score=0.95,
                 frame_index=t,
             )
         ]

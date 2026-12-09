@@ -218,6 +218,11 @@ class FaceRefiner:
         self._model_weights = model_weights
         self._strict = strict
 
+    @property
+    def has_real_backend(self) -> bool:
+        """Return True when a non-heuristic ArcFace/neural face backend or weights are bound."""
+        return self._backend != "heuristic" or self._model_weights is not None
+
     def refine(
         self,
         roi: RefinementROI,

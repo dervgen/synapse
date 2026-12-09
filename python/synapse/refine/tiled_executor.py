@@ -108,12 +108,14 @@ class TiledBypassExecutor:
                 else:
                     score = quality_fn(crop)
             else:
-                # Prefer explicit anatomical_quality_score when assessed;
-                # fall back to confidence when anatomical_quality_score is None.
+                # PR-M94-05: Never substitute bounding-box detection confidence
+                # for anatomical quality score. When anatomical_quality_score is
+                # None (unassessed), score defaults to 0.0 so the ROI is refined
+                # rather than falsely bypassed.
                 score = (
-                    roi.anatomical_quality_score
+                    float(roi.anatomical_quality_score)
                     if roi.anatomical_quality_score is not None
-                    else roi.confidence
+                    else 0.0
                 )
 
             if score > self._health_threshold:

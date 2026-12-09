@@ -406,26 +406,16 @@ class MitsubaInverseOptimizer:
         uv_maps: np.ndarray,
         light_dirs: np.ndarray | None = None,
         config: InverseOptimConfig | None = None,
+        *,
+        scene_dict: dict[str, Any] | None = None,
+        spp: int = 4,
     ) -> InverseOptimResult:
-        """Run Mitsuba-based differentiable inverse rendering.
+        """Run Mitsuba 3 differentiable inverse rendering with principled BSDF + TV regularization.
 
-        Uses Mitsuba 3's ``principled`` BSDF and ``mi.ad.Adam`` optimizer
-        to recover per-texel base color from multi-view observations via
-        differentiable rendering with analytic GGX/SH gradients.
-
-        Args:
-            frames: ``(N, H, W, 3)`` float32 observed images (linear).
-            normals: ``(N, H, W, 3)`` float32 surface normals per view.
-            uv_maps: ``(N, H, W, 2)`` float32 UV coordinates per pixel.
-            light_dirs: ``(N, 3)`` float32 light directions per view.
-            config: Optional optimisation configuration.
-
-        Returns:
-            :class:`InverseOptimResult` with the recovered albedo map.
-
-        Raises:
-            BackendUnavailableError: If mitsuba is not installed (exit 30).
-            NotImplementedStageError: If the variant is unavailable (exit 50).
+        When *scene_dict* is supplied and ``mi.load_dict`` + ``mi.render`` are
+        available, executes real Mitsuba 3 differentiable ray tracing via
+        ``principled`` BSDF; otherwise runs the DrJit per-texel Lambertian+GGX
+        path (:class:`DrJitLambertianOptimizer`) with ``cfg.tv_weight`` TV penalty.
         """
         cfg = config or self.config
 
@@ -447,6 +437,26 @@ class MitsubaInverseOptimizer:
 
         res = cfg.texture_resolution
         n_views = frames.shape[0]
+        tv_w = float(getattr(cfg, "tv_weight", 0.0) or 0.0)
+
+        if (
+            scene_dict is not None
+            and callable(getattr(mi, "load_dict", None))
+            and callable(getattr(mi, "render", None))
+            and callable(getattr(mi, "traverse", None))
+        ):
+            return self._optimize_principled_scene(
+                mi=mi,
+                dr=dr,
+                scene_dict=scene_dict,
+                frames=frames,
+                normals=normals,
+                uv_maps=uv_maps,
+                light_dirs=light_dirs,
+                cfg=cfg,
+                spp=max(1, int(spp)),
+                tv_weight=tv_w,
+            )
 
         # Initialize texture bitmap with mid-grey
         albedo_data = dr.full(mi.TensorXf, 0.5, shape=[res, res, 3])
@@ -535,6 +545,13 @@ class MitsubaInverseOptimizer:
                 ) / mi.Float(3.0)
                 total_loss = total_loss + loss_v
 
+            # Total-variation smoothness regularization on albedo texture (cfg.tv_weight)
+            if tv_w > 0.0 and res > 1:
+                alb_t = opt["albedo"]
+                tv_h = dr.mean(dr.abs(alb_t[1:, :, :] - alb_t[:-1, :, :]))
+                tv_w_term = dr.mean(dr.abs(alb_t[:, 1:, :] - alb_t[:, :-1, :]))
+                total_loss = total_loss + mi.Float(tv_w) * (tv_h + tv_w_term)
+
             # Gradient step — dr.backward computes gradients through
             # the full DrJit computation graph (no np.array disconnect).
             dr.backward(total_loss)
@@ -586,9 +603,115 @@ class MitsubaInverseOptimizer:
             ciede2000_after=ciede_after,
             iterations_run=iters_run,
             converged=converged,
-            backend_used="mitsuba_ad",
+            backend_used="drjit_lambertian",
             execution_device="mitsuba_ad",
         )
+
+    def _optimize_principled_scene(
+        self,
+        *,
+        mi: Any,
+        dr: Any,
+        scene_dict: dict[str, Any],
+        frames: np.ndarray,
+        normals: np.ndarray,
+        uv_maps: np.ndarray,
+        light_dirs: np.ndarray | None,
+        cfg: InverseOptimConfig,
+        spp: int,
+        tv_weight: float,
+    ) -> InverseOptimResult:
+        """Differentiable Mitsuba 3 ``load_dict`` (``principled`` BSDF) + ``mi.render()`` loop."""
+        res = cfg.texture_resolution
+        scene = mi.load_dict(scene_dict)
+        params = mi.traverse(scene)
+        albedo_key = next(
+            (k for k in params if "base_color" in k or "reflectance" in k),
+            None,
+        )
+        if albedo_key is None:
+            raise ValueError(
+                "Mitsuba principled scene_dict must expose a 'base_color' or 'reflectance' parameter."
+            )
+
+        opt = mi.ad.Adam(lr=cfg.learning_rate)
+        opt[albedo_key] = params[albedo_key]
+        params.update(opt)
+
+        target_img = mi.TensorXf(np.asarray(frames[0], dtype=np.float32))
+        converged = False
+        iters_run = 0
+        for it in range(cfg.max_iterations):
+            iters_run = it + 1
+            rendered = mi.render(scene, params, spp=spp)
+            diff = rendered - target_img
+            loss = dr.mean(diff * diff)
+            if tv_weight > 0.0:
+                tex = opt[albedo_key]
+                if getattr(tex, "ndim", 0) >= 2 and tex.shape[0] > 1 and tex.shape[1] > 1:
+                    loss = loss + mi.Float(tv_weight) * (
+                        dr.mean(dr.abs(tex[1:, :, :] - tex[:-1, :, :]))
+                        + dr.mean(dr.abs(tex[:, 1:, :] - tex[:, :-1, :]))
+                    )
+            dr.backward(loss)
+            opt.step()
+            opt[albedo_key] = dr.clip(opt[albedo_key], 0.0, 1.0)
+            params.update(opt)
+            grad = dr.grad(opt[albedo_key])
+            grad_norm = (
+                float(dr.norm(grad.array)[0])
+                if hasattr(grad, "array") and dr.width(grad.array) > 0
+                else 0.0
+            )
+            if grad_norm < cfg.convergence_threshold:
+                converged = True
+                break
+
+        raw_alb = np.asarray(params[albedo_key], dtype=np.float32)
+        if raw_alb.ndim == 1 and raw_alb.size == 3:
+            albedo_final = np.broadcast_to(raw_alb[None, None, :], (res, res, 3)).copy()
+        else:
+            albedo_final = np.clip(raw_alb, 0.0, 1.0).astype(np.float32)
+
+        from synapse.metrics.image_quality import ciede2000 as _ciede2000
+        from synapse.metrics.image_quality import psnr_db as _psnr_db
+
+        n_views = frames.shape[0]
+        l_dirs = (
+            light_dirs
+            if light_dirs is not None
+            else np.tile(np.array([0.0, 0.0, 1.0], dtype=np.float32), (n_views, 1))
+        )
+        analytic = AnalyticUVInverseOptimizer(cfg)
+        initial_render = analytic._render(
+            np.full((res, res, 3), 0.5, dtype=np.float32), normals, uv_maps, l_dirs
+        )
+        final_render_raw = np.clip(
+            np.asarray(mi.render(scene, params, spp=spp), dtype=np.float32), 0.0, 1.0
+        )
+        ref_frame = np.asarray(frames[0], dtype=np.float32)
+        if final_render_raw.shape != ref_frame.shape:
+            final_render = analytic._render(albedo_final, normals, uv_maps, l_dirs)
+            psnr_after = _psnr_db(final_render, frames)
+            ciede_after = _ciede2000(final_render, frames)
+        else:
+            psnr_after = _psnr_db(final_render_raw, ref_frame)
+            ciede_after = _ciede2000(final_render_raw, ref_frame)
+        psnr_before = _psnr_db(initial_render, frames)
+        return InverseOptimResult(
+            albedo_map=albedo_final,
+            psnr_before_db=psnr_before,
+            psnr_after_db=psnr_after,
+            ciede2000_after=ciede_after,
+            iterations_run=iters_run,
+            converged=converged,
+            backend_used="mitsuba_principled",
+            execution_device="mitsuba_ad",
+        )
+
+
+class DrJitLambertianOptimizer(MitsubaInverseOptimizer):
+    """Explicit alias clarifying the pure DrJit per-texel Lambertian+GGX solver boundary."""
 
     def optimize(self, **kwargs: Any) -> InverseOptimResult:
         """Run Mitsuba-based differentiable inverse rendering.
