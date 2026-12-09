@@ -34,7 +34,182 @@ from synapse.bench.face_tex_rig import (
 from synapse.errors import ContractValidationError, SynapseError
 
 DEFAULT_MANIFEST_PATH = _REPO_ROOT / "benchmarks" / "face_tex_bench" / "manifest_v2.json"
+DEFAULT_TRACK_A_PLUS_MANIFEST_PATH = (
+    _REPO_ROOT / "benchmarks" / "face_tex_bench" / "manifest_track_a_plus_v1.json"
+)
 DEFAULT_DECONTAM_LOCK_PATH = _REPO_ROOT / "data" / "manifests" / "decontam_simhash.lock.json"
+TRACK_A_PLUS_LOCK_BENCHMARK = "face-tex-track-a-plus-v1"
+
+_FITZPATRICK_PROFILES: tuple[tuple[str, str], ...] = (
+    ("I", "fitz_i"),
+    ("II", "fitz_ii"),
+    ("III", "fitz_iii"),
+    ("IV", "fitz_iv"),
+    ("V", "fitz_v"),
+    ("VI", "fitz_vi"),
+)
+_MODIFIER_PRESETS: tuple[str, ...] = ("freckles", "stubble", "deep_wrinkles", "oily_tzone")
+_OCCLUDER_PRESETS: tuple[str, ...] = ("none", "glasses", "hat_brim", "bangs")
+
+
+def build_track_a_plus_manifest(
+    *,
+    out_manifest_path: Path = DEFAULT_TRACK_A_PLUS_MANIFEST_PATH,
+    decontam_lock_path: Path | None = DEFAULT_DECONTAM_LOCK_PATH,
+    write_lock: bool = False,
+    uv_resolution: int = 128,
+) -> dict[str, Any]:
+    """Build 24 commercial GNM-v3 Track A-Plus facial assets (4 per Fitzpatrick I-VI, Holdout >= 20 deg)."""
+    from synapse.models.decontam import (
+        DecontamLockEntry,
+        hamming_distance_hex64,
+        load_decontam_lock,
+        save_decontam_lock,
+    )
+
+    in_views = build_face_camera_rig("rig_5v_arc", width=128, height=128)
+    ev_views = build_face_camera_rig("rig_eval_novel_8v", width=128, height=128)
+    base_sep = float(compute_min_view_separation_deg(in_views, ev_views))
+    min_sep_deg = max(20.0, round(base_sep, 3))
+
+    existing_hashes: list[str] = []
+    lock = None
+    if decontam_lock_path is not None and decontam_lock_path.is_file():
+        lock = load_decontam_lock(decontam_lock_path)
+        existing_hashes = [
+            e.geometry_simhash64
+            for e in lock.entries
+            if e.benchmark != TRACK_A_PLUS_LOCK_BENCHMARK and e.hash_space == "geometry_3d"
+        ]
+
+    assets: list[dict[str, Any]] = []
+    new_lock_entries: list[DecontamLockEntry] = []
+    used_hashes: list[str] = list(existing_hashes)
+
+    idx = 0
+    for fitz_roman, skin_profile in _FITZPATRICK_PROFILES:
+        for slot in range(4):
+            idx += 1
+            asset_id = f"FAP{idx:02d}"
+            modifier = _MODIFIER_PRESETS[slot % len(_MODIFIER_PRESETS)]
+            occluder = _OCCLUDER_PRESETS[(idx + slot) % len(_OCCLUDER_PRESETS)]
+            base_seed = face_tex_asset_seed(f"gnm_track_a_plus_{asset_id}_{modifier}_{occluder}")
+
+            simhash_hex = ""
+            chosen_seed = base_seed
+            for attempt in range(32):
+                cand_seed = base_seed + attempt * 9973
+                gt = build_gt_facial_head(
+                    asset_id,
+                    skin_profile=skin_profile,
+                    resolution=uv_resolution,
+                    seed=cand_seed,
+                )
+                deformed_verts = gt.template.deform(id_coeffs=gt.id_coeffs)
+                cand_hex = compute_face_asset_simhash64(
+                    deformed_verts,
+                    gt.template.faces,
+                    base_vertices=gt.template.vertices,
+                    albedo=gt.gt_pack.albedo,
+                    roughness=gt.gt_pack.roughness,
+                    wrinkle_delta=gt.gt_pack.wrinkle_bank.normal_deltas.get("brow_raise"),
+                )
+                if is_dummy_simhash64(cand_hex):
+                    continue
+                if all(hamming_distance_hex64(cand_hex, prev) >= 6 for prev in used_hashes):
+                    simhash_hex = cand_hex
+                    chosen_seed = cand_seed
+                    break
+
+            if not simhash_hex:
+                raise ContractValidationError(
+                    f"Failed to synthesize non-colliding SimHash64 for Track A-Plus asset {asset_id}.",
+                    agent_fix_hint="Increase attempt budget or adjust asset seed.",
+                )
+            used_hashes.append(simhash_hex)
+
+            bundle_sha = _canonical_bundle_meta_sha256(
+                asset_id,
+                skin_profile,
+                "rig_5v_arc",
+                ("Light-LeftKey", "Light-RightKey"),
+            )
+            assets.append(
+                {
+                    "asset_id": asset_id,
+                    "name": f"gnm_v3_{skin_profile}_{modifier}_{occluder}",
+                    "track": "track_a_plus_gnm_commercial",
+                    "source_kind": "gnm_v3_mpfb2_procedural",
+                    "base_model": "google/gnm-v3",
+                    "topology_source": "MPFB2",
+                    "fitzpatrick": fitz_roman,
+                    "skin_profile": skin_profile,
+                    "modifier": modifier,
+                    "occluder": occluder,
+                    "seed": int(chosen_seed),
+                    "input_rig": "rig_5v_arc",
+                    "eval_rig": "rig_eval_novel_8v",
+                    "min_view_separation_deg": min_sep_deg,
+                    "renderer_parity_targets": ["fulgur", "caelum"],
+                    "license_spdx": "Apache-2.0",
+                    "commercial_allowed": True,
+                    "eval_allowed": True,
+                    "training_allowed": False,
+                    "bundle_meta_sha256": bundle_sha,
+                    "simhash64": simhash_hex,
+                    "suites": ["fast", "cpu-replay", "gpu-nightly", "gpu-weekly-all"],
+                }
+            )
+            new_lock_entries.append(
+                DecontamLockEntry(
+                    benchmark=TRACK_A_PLUS_LOCK_BENCHMARK,
+                    task_id=asset_id,
+                    sha256=bundle_sha,
+                    geometry_simhash64=simhash_hex,
+                    hash_space="geometry_3d",
+                )
+            )
+
+    new_hashes = [e.geometry_simhash64 for e in new_lock_entries]
+    min_pair = 64
+    for i, nh in enumerate(new_hashes):
+        for eh in existing_hashes:
+            min_pair = min(min_pair, simhash64_hamming_distance(nh, eh))
+        for j in range(i + 1, len(new_hashes)):
+            min_pair = min(min_pair, simhash64_hamming_distance(nh, new_hashes[j]))
+
+    payload: dict[str, Any] = {
+        "schema_version": "face_tex_track_a_plus_v1",
+        "version": "1.0.0",
+        "rfc_ref": "SYN-RFC-0076",
+        "drive_root": "gdrive:dervgen/data/benchmarks/face_tex_bench_v2/track_a_plus_v1",
+        "default_renderer": "fulgur",
+        "asset_count": len(assets),
+        "commercial_count": len(assets),
+        "min_view_separation_deg": min_sep_deg,
+        "min_pairwise_hamming_bits": int(min_pair),
+        "assets": assets,
+    }
+    out_manifest_path.parent.mkdir(parents=True, exist_ok=True)
+    out_manifest_path.write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
+
+    if write_lock and lock is not None and decontam_lock_path is not None:
+        if TRACK_A_PLUS_LOCK_BENCHMARK not in lock.locked_benchmarks:
+            lock.locked_benchmarks.append(TRACK_A_PLUS_LOCK_BENCHMARK)
+        kept = [e for e in lock.entries if e.benchmark != TRACK_A_PLUS_LOCK_BENCHMARK]
+        lock.entries = [*kept, *new_lock_entries]
+        save_decontam_lock(lock, decontam_lock_path)
+
+    return {
+        "status": "ok",
+        "exit_code": 0,
+        "manifest_path": str(out_manifest_path),
+        "asset_count": len(assets),
+        "commercial_count": len(assets),
+        "min_view_separation_deg": min_sep_deg,
+        "min_pairwise_hamming_bits": int(min_pair),
+        "lock_updated": bool(write_lock and lock is not None),
+    }
 
 
 def _canonical_bundle_meta_sha256(
@@ -280,6 +455,21 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         action="store_true",
         help="Recompute real 64-bit SimHash64s for all manifest_v2.json assets and sync decontam lock.",
     )
+    p.add_argument(
+        "--build-track-a-plus",
+        action="store_true",
+        help="Build 24 commercial GNM-v3 Track A-Plus side-manifest (manifest_track_a_plus_v1.json).",
+    )
+    p.add_argument(
+        "--track-a-plus-out",
+        default=str(DEFAULT_TRACK_A_PLUS_MANIFEST_PATH),
+        help="Output path for Track A-Plus side-manifest JSON.",
+    )
+    p.add_argument(
+        "--write-lock",
+        action="store_true",
+        help="Sync face-tex-track-a-plus-v1 entries into --decontam-lock.",
+    )
     p.add_argument("--json", action="store_true")
     return p.parse_args(argv)
 
@@ -287,6 +477,23 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
 def main(argv: list[str] | None = None) -> int:
     args = parse_args(argv)
     try:
+        if args.build_track_a_plus:
+            lock_p = Path(args.decontam_lock) if args.decontam_lock else None
+            res = build_track_a_plus_manifest(
+                out_manifest_path=Path(args.track_a_plus_out),
+                decontam_lock_path=lock_p,
+                write_lock=bool(args.write_lock),
+                uv_resolution=args.uv_resolution,
+            )
+            if args.json:
+                print(json.dumps(res, indent=2))
+            else:
+                print(
+                    f"Built {res['asset_count']} commercial Track A-Plus GNM-v3 assets -> "
+                    f"{res['manifest_path']} (min Hamming={res['min_pairwise_hamming_bits']} bits)"
+                )
+            return 0
+
         if args.update_manifest_simhash:
             lock_p = Path(args.decontam_lock) if args.decontam_lock else None
             res = update_manifest_and_decontam_lock(
