@@ -11,6 +11,7 @@ pre-rendered ``InspectionBundle`` directory.
 from __future__ import annotations
 
 import logging
+import math
 import time
 from dataclasses import dataclass, field
 from typing import Any
@@ -107,8 +108,11 @@ class ScenarioRunReport:
     required_keys: list[str] = field(default_factory=list)
 
     def to_dict(self) -> dict[str, Any]:
-        """Serialise the report to a JSON-friendly dict."""
-        metrics_dict: dict[str, Any] = dict(self.metrics)
+        """Serialise the report to a strict RFC-8259 JSON-friendly dict (zero NaN/Inf)."""
+        metrics_dict: dict[str, Any] = {
+            k: (None if isinstance(v, float) and not math.isfinite(v) else v)
+            for k, v in self.metrics.items()
+        }
         if "depth_rmse_m" not in metrics_dict:
             metrics_dict["depth_rmse_m"] = "N/A (not_produced)"
         if "normal_angular_error_deg" not in metrics_dict:
@@ -137,8 +141,20 @@ class ScenarioRunReport:
                 "violations": [
                     {
                         "metric_name": v.metric_name,
-                        "measured": v.measured,
-                        "threshold": v.threshold,
+                        "measured": (
+                            float(v.measured)
+                            if isinstance(v.measured, (int, float))
+                            and not isinstance(v.measured, bool)
+                            and math.isfinite(float(v.measured))
+                            else None
+                        ),
+                        "threshold": (
+                            float(v.threshold)
+                            if isinstance(v.threshold, (int, float))
+                            and not isinstance(v.threshold, bool)
+                            and math.isfinite(float(v.threshold))
+                            else None
+                        ),
                         "direction": v.direction,
                     }
                     for v in self.gate_verdict.violations

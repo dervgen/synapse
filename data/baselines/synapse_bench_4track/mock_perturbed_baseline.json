@@ -1,8 +1,9 @@
 {
   "adapter_id": "mock_perturbed_baseline",
   "is_mock": true,
-  "git_sha": "6caaaa6a1ecfeb55c0a308a7fcb403ea21f20dfd",
-  "timestamp_utc": "2026-12-09T07:07:26.811254Z",
+  "provenance_tier": "Tier-S",
+  "git_sha": "ef88dd5",
+  "timestamp_utc": "2026-12-09T16:05:13.323825Z",
   "hardware": "cpu (Linux x86_64)",
   "fvd_is_proxy": true,
   "dino_is_proxy": true,
@@ -44,11 +45,11 @@
         "normal_angular_error_deg": "N/A (not_produced)"
       },
       "timings": {
-        "scenario_load_ms": 0.3384890151210129,
-        "fgpp_load_ms": 268.5220279963687,
-        "generate_ms": 6.430718000046909,
-        "metrics_ms": 179.41979703027755,
-        "total_ms": 455.9561329660937
+        "scenario_load_ms": 0.3293290501460433,
+        "fgpp_load_ms": 221.6678790282458,
+        "generate_ms": 4.4810810359194875,
+        "metrics_ms": 173.76209900248796,
+        "total_ms": 400.57492803316563
       },
       "num_frames": 5,
       "resolution": [
@@ -104,7 +105,7 @@
           },
           {
             "metric_name": "fvd",
-            "measured": NaN,
+            "measured": null,
             "threshold": 300.0,
             "direction": "lower_is_better"
           },
@@ -128,9 +129,15 @@
           },
           {
             "metric_name": "dino_cosine_sim",
-            "measured": 0.8024152812063811,
+            "measured": null,
             "threshold": 0.85,
             "direction": "higher_is_better"
+          },
+          {
+            "metric_name": "lpips_vgg",
+            "measured": null,
+            "threshold": 0.25,
+            "direction": "lower_is_better"
           },
           {
             "metric_name": "psnr_db",
@@ -146,7 +153,7 @@
           },
           {
             "metric_name": "chamfer_mm",
-            "measured": NaN,
+            "measured": null,
             "threshold": 4.0,
             "direction": "lower_is_better"
           }
@@ -178,11 +185,11 @@
         "normal_angular_error_deg": "N/A (not_produced)"
       },
       "timings": {
-        "scenario_load_ms": 0.539105967618525,
-        "fgpp_load_ms": 38.300604035612196,
-        "generate_ms": 4.497952992096543,
-        "metrics_ms": 164.12980697350577,
-        "total_ms": 207.6964849838987
+        "scenario_load_ms": 0.8669049711897969,
+        "fgpp_load_ms": 37.84677688963711,
+        "generate_ms": 23.984936997294426,
+        "metrics_ms": 137.60390493553132,
+        "total_ms": 200.54140000138432
       },
       "num_frames": 5,
       "resolution": [
@@ -233,7 +240,7 @@
           },
           {
             "metric_name": "fvd",
-            "measured": NaN,
+            "measured": null,
             "threshold": 300.0,
             "direction": "lower_is_better"
           },
@@ -250,6 +257,18 @@
             "direction": "lower_is_better"
           },
           {
+            "metric_name": "dino_cosine_sim",
+            "measured": null,
+            "threshold": 0.75,
+            "direction": "higher_is_better"
+          },
+          {
+            "metric_name": "lpips_vgg",
+            "measured": null,
+            "threshold": 0.25,
+            "direction": "lower_is_better"
+          },
+          {
             "metric_name": "psnr_db",
             "measured": 15.838482505154783,
             "threshold": 25.0,
@@ -263,7 +282,7 @@
           },
           {
             "metric_name": "chamfer_mm",
-            "measured": NaN,
+            "measured": null,
             "threshold": 5.0,
             "direction": "lower_is_better"
           }
@@ -295,11 +314,11 @@
         "normal_angular_error_deg": "N/A (not_produced)"
       },
       "timings": {
-        "scenario_load_ms": 0.45660900650545955,
-        "fgpp_load_ms": 297.387569968123,
-        "generate_ms": 6.273105973377824,
-        "metrics_ms": 210.9339489834383,
-        "total_ms": 515.4246679740027
+        "scenario_load_ms": 0.7461250061169267,
+        "fgpp_load_ms": 224.04369106516242,
+        "generate_ms": 5.6558550568297505,
+        "metrics_ms": 170.5915000056848,
+        "total_ms": 401.293727918528
       },
       "num_frames": 5,
       "resolution": [
@@ -350,7 +369,7 @@
           },
           {
             "metric_name": "fvd",
-            "measured": NaN,
+            "measured": null,
             "threshold": 300.0,
             "direction": "lower_is_better"
           },
@@ -373,6 +392,18 @@
             "direction": "lower_is_better"
           },
           {
+            "metric_name": "dino_cosine_sim",
+            "measured": null,
+            "threshold": 0.75,
+            "direction": "higher_is_better"
+          },
+          {
+            "metric_name": "lpips_vgg",
+            "measured": null,
+            "threshold": 0.25,
+            "direction": "lower_is_better"
+          },
+          {
             "metric_name": "psnr_db",
             "measured": 14.368129243550552,
             "threshold": 26.0,
@@ -386,7 +417,7 @@
           },
           {
             "metric_name": "chamfer_mm",
-            "measured": NaN,
+            "measured": null,
             "threshold": 4.0,
             "direction": "lower_is_better"
           }
@@ -418,11 +449,11 @@
         "normal_angular_error_deg": "N/A (not_produced)"
       },
       "timings": {
-        "scenario_load_ms": 0.5794260068796575,
-        "fgpp_load_ms": 302.80230002244934,
-        "generate_ms": 6.29949098220095,
-        "metrics_ms": 198.99974903091788,
-        "total_ms": 508.92129202838987
+        "scenario_load_ms": 0.8038909872993827,
+        "fgpp_load_ms": 230.2978429943323,
+        "generate_ms": 4.782090894877911,
+        "metrics_ms": 173.72080602217466,
+        "total_ms": 409.8759980406612
       },
       "num_frames": 5,
       "resolution": [
@@ -473,7 +504,7 @@
           },
           {
             "metric_name": "fvd",
-            "measured": NaN,
+            "measured": null,
             "threshold": 300.0,
             "direction": "lower_is_better"
           },
@@ -496,6 +527,18 @@
             "direction": "lower_is_better"
           },
           {
+            "metric_name": "dino_cosine_sim",
+            "measured": null,
+            "threshold": 0.75,
+            "direction": "higher_is_better"
+          },
+          {
+            "metric_name": "lpips_vgg",
+            "measured": null,
+            "threshold": 0.25,
+            "direction": "lower_is_better"
+          },
+          {
             "metric_name": "psnr_db",
             "measured": 13.897833098549928,
             "threshold": 27.0,
@@ -509,7 +552,7 @@
           },
           {
             "metric_name": "chamfer_mm",
-            "measured": NaN,
+            "measured": null,
             "threshold": 3.0,
             "direction": "lower_is_better"
           }
@@ -541,11 +584,11 @@
         "normal_angular_error_deg": "N/A (not_produced)"
       },
       "timings": {
-        "scenario_load_ms": 0.4661999992094934,
-        "fgpp_load_ms": 1712.5570380012505,
-        "generate_ms": 6.15565903717652,
-        "metrics_ms": 196.894162974786,
-        "total_ms": 1916.2879989598878
+        "scenario_load_ms": 0.6615640595555305,
+        "fgpp_load_ms": 1307.4296930572018,
+        "generate_ms": 4.8595929984003305,
+        "metrics_ms": 163.01407990977168,
+        "total_ms": 1476.2632959755138
       },
       "num_frames": 5,
       "resolution": [
@@ -596,7 +639,7 @@
           },
           {
             "metric_name": "fvd",
-            "measured": NaN,
+            "measured": null,
             "threshold": 300.0,
             "direction": "lower_is_better"
           },
@@ -613,6 +656,18 @@
             "direction": "lower_is_better"
           },
           {
+            "metric_name": "dino_cosine_sim",
+            "measured": null,
+            "threshold": 0.75,
+            "direction": "higher_is_better"
+          },
+          {
+            "metric_name": "lpips_vgg",
+            "measured": null,
+            "threshold": 0.25,
+            "direction": "lower_is_better"
+          },
+          {
             "metric_name": "psnr_db",
             "measured": 14.791327417939488,
             "threshold": 27.0,
@@ -626,7 +681,7 @@
           },
           {
             "metric_name": "chamfer_mm",
-            "measured": NaN,
+            "measured": null,
             "threshold": 3.5,
             "direction": "lower_is_better"
           }
@@ -658,11 +713,11 @@
         "normal_angular_error_deg": "N/A (not_produced)"
       },
       "timings": {
-        "scenario_load_ms": 0.6140079931356013,
-        "fgpp_load_ms": 1673.7359819817357,
-        "generate_ms": 6.3038740190677345,
-        "metrics_ms": 187.6458610058762,
-        "total_ms": 1868.5787359718233
+        "scenario_load_ms": 0.63585105817765,
+        "fgpp_load_ms": 1281.2658629845828,
+        "generate_ms": 4.376996075734496,
+        "metrics_ms": 139.90190101321787,
+        "total_ms": 1426.4455429511145
       },
       "num_frames": 5,
       "resolution": [
@@ -713,7 +768,7 @@
           },
           {
             "metric_name": "fvd",
-            "measured": NaN,
+            "measured": null,
             "threshold": 300.0,
             "direction": "lower_is_better"
           },
@@ -736,6 +791,18 @@
             "direction": "lower_is_better"
           },
           {
+            "metric_name": "dino_cosine_sim",
+            "measured": null,
+            "threshold": 0.75,
+            "direction": "higher_is_better"
+          },
+          {
+            "metric_name": "lpips_vgg",
+            "measured": null,
+            "threshold": 0.25,
+            "direction": "lower_is_better"
+          },
+          {
             "metric_name": "psnr_db",
             "measured": 14.764884635832768,
             "threshold": 28.0,
@@ -749,7 +816,7 @@
           },
           {
             "metric_name": "chamfer_mm",
-            "measured": NaN,
+            "measured": null,
             "threshold": 3.0,
             "direction": "lower_is_better"
           }
@@ -781,11 +848,11 @@
         "normal_angular_error_deg": "N/A (not_produced)"
       },
       "timings": {
-        "scenario_load_ms": 0.598929007537663,
-        "fgpp_load_ms": 1765.0434670504183,
-        "generate_ms": 5.975455977022648,
-        "metrics_ms": 206.30446099676192,
-        "total_ms": 1978.2168499659747
+        "scenario_load_ms": 0.6191610591486096,
+        "fgpp_load_ms": 1354.2757949326187,
+        "generate_ms": 5.964510957710445,
+        "metrics_ms": 154.77457700762898,
+        "total_ms": 1515.9145949874073
       },
       "num_frames": 5,
       "resolution": [
@@ -836,7 +903,7 @@
           },
           {
             "metric_name": "fvd",
-            "measured": NaN,
+            "measured": null,
             "threshold": 300.0,
             "direction": "lower_is_better"
           },
@@ -859,6 +926,18 @@
             "direction": "lower_is_better"
           },
           {
+            "metric_name": "dino_cosine_sim",
+            "measured": null,
+            "threshold": 0.75,
+            "direction": "higher_is_better"
+          },
+          {
+            "metric_name": "lpips_vgg",
+            "measured": null,
+            "threshold": 0.25,
+            "direction": "lower_is_better"
+          },
+          {
             "metric_name": "psnr_db",
             "measured": 14.91327662702985,
             "threshold": 22.0,
@@ -872,7 +951,7 @@
           },
           {
             "metric_name": "chamfer_mm",
-            "measured": NaN,
+            "measured": null,
             "threshold": 8.0,
             "direction": "lower_is_better"
           }
@@ -904,11 +983,11 @@
         "normal_angular_error_deg": "N/A (not_produced)"
       },
       "timings": {
-        "scenario_load_ms": 0.586333975661546,
-        "fgpp_load_ms": 1532.6557690277696,
-        "generate_ms": 4.998211050406098,
-        "metrics_ms": 183.16379800671712,
-        "total_ms": 1721.6753080138005
+        "scenario_load_ms": 0.7932619191706181,
+        "fgpp_load_ms": 1285.1780509809032,
+        "generate_ms": 6.50875095743686,
+        "metrics_ms": 174.32559293229133,
+        "total_ms": 1467.0628670137376
       },
       "num_frames": 5,
       "resolution": [
@@ -959,7 +1038,7 @@
           },
           {
             "metric_name": "fvd",
-            "measured": NaN,
+            "measured": null,
             "threshold": 300.0,
             "direction": "lower_is_better"
           },
@@ -982,6 +1061,18 @@
             "direction": "lower_is_better"
           },
           {
+            "metric_name": "dino_cosine_sim",
+            "measured": null,
+            "threshold": 0.75,
+            "direction": "higher_is_better"
+          },
+          {
+            "metric_name": "lpips_vgg",
+            "measured": null,
+            "threshold": 0.25,
+            "direction": "lower_is_better"
+          },
+          {
             "metric_name": "psnr_db",
             "measured": 14.799533399704723,
             "threshold": 26.0,
@@ -995,7 +1086,7 @@
           },
           {
             "metric_name": "chamfer_mm",
-            "measured": NaN,
+            "measured": null,
             "threshold": 4.0,
             "direction": "lower_is_better"
           }
@@ -1027,11 +1118,11 @@
         "normal_angular_error_deg": "N/A (not_produced)"
       },
       "timings": {
-        "scenario_load_ms": 0.4795379936695099,
-        "fgpp_load_ms": 1584.3318860279396,
-        "generate_ms": 7.8244960168376565,
-        "metrics_ms": 173.77604101784527,
-        "total_ms": 1766.725517984014
+        "scenario_load_ms": 0.7316590053960681,
+        "fgpp_load_ms": 1532.5216529890895,
+        "generate_ms": 5.013122921809554,
+        "metrics_ms": 172.20487899612635,
+        "total_ms": 1710.7219169847667
       },
       "num_frames": 5,
       "resolution": [
@@ -1082,7 +1173,7 @@
           },
           {
             "metric_name": "fvd",
-            "measured": NaN,
+            "measured": null,
             "threshold": 300.0,
             "direction": "lower_is_better"
           },
@@ -1105,6 +1196,18 @@
             "direction": "lower_is_better"
           },
           {
+            "metric_name": "dino_cosine_sim",
+            "measured": null,
+            "threshold": 0.75,
+            "direction": "higher_is_better"
+          },
+          {
+            "metric_name": "lpips_vgg",
+            "measured": null,
+            "threshold": 0.25,
+            "direction": "lower_is_better"
+          },
+          {
             "metric_name": "psnr_db",
             "measured": 12.024011756618629,
             "threshold": 25.0,
@@ -1118,7 +1221,7 @@
           },
           {
             "metric_name": "chamfer_mm",
-            "measured": NaN,
+            "measured": null,
             "threshold": 5.0,
             "direction": "lower_is_better"
           }
@@ -1150,11 +1253,11 @@
         "normal_angular_error_deg": "N/A (not_produced)"
       },
       "timings": {
-        "scenario_load_ms": 0.6283079856075346,
-        "fgpp_load_ms": 1627.9162529972382,
-        "generate_ms": 6.382002029567957,
-        "metrics_ms": 189.05567098408937,
-        "total_ms": 1824.4157759472728
+        "scenario_load_ms": 0.6916749989613891,
+        "fgpp_load_ms": 1504.3474269332364,
+        "generate_ms": 5.110907950438559,
+        "metrics_ms": 171.5454460354522,
+        "total_ms": 1681.9264580262825
       },
       "num_frames": 5,
       "resolution": [
@@ -1205,7 +1308,7 @@
           },
           {
             "metric_name": "fvd",
-            "measured": NaN,
+            "measured": null,
             "threshold": 300.0,
             "direction": "lower_is_better"
           },
@@ -1228,6 +1331,18 @@
             "direction": "lower_is_better"
           },
           {
+            "metric_name": "dino_cosine_sim",
+            "measured": null,
+            "threshold": 0.75,
+            "direction": "higher_is_better"
+          },
+          {
+            "metric_name": "lpips_vgg",
+            "measured": null,
+            "threshold": 0.25,
+            "direction": "lower_is_better"
+          },
+          {
             "metric_name": "psnr_db",
             "measured": 14.45885579872145,
             "threshold": 25.5,
@@ -1241,7 +1356,7 @@
           },
           {
             "metric_name": "chamfer_mm",
-            "measured": NaN,
+            "measured": null,
             "threshold": 4.5,
             "direction": "lower_is_better"
           }
@@ -1273,11 +1388,11 @@
         "normal_angular_error_deg": "N/A (not_produced)"
       },
       "timings": {
-        "scenario_load_ms": 0.5919520044699311,
-        "fgpp_load_ms": 172.63505596201867,
-        "generate_ms": 5.168836039956659,
-        "metrics_ms": 169.1577389719896,
-        "total_ms": 347.8289459599182
+        "scenario_load_ms": 0.6498330039903522,
+        "fgpp_load_ms": 144.6542349876836,
+        "generate_ms": 30.434180982410908,
+        "metrics_ms": 145.566335064359,
+        "total_ms": 321.536717005074
       },
       "num_frames": 5,
       "resolution": [
@@ -1333,7 +1448,7 @@
           },
           {
             "metric_name": "fvd",
-            "measured": NaN,
+            "measured": null,
             "threshold": 300.0,
             "direction": "lower_is_better"
           },
@@ -1356,6 +1471,18 @@
             "direction": "lower_is_better"
           },
           {
+            "metric_name": "dino_cosine_sim",
+            "measured": null,
+            "threshold": 0.75,
+            "direction": "higher_is_better"
+          },
+          {
+            "metric_name": "lpips_vgg",
+            "measured": null,
+            "threshold": 0.25,
+            "direction": "lower_is_better"
+          },
+          {
             "metric_name": "psnr_db",
             "measured": 14.61718727188538,
             "threshold": 24.5,
@@ -1369,7 +1496,7 @@
           },
           {
             "metric_name": "chamfer_mm",
-            "measured": NaN,
+            "measured": null,
             "threshold": 5.0,
             "direction": "lower_is_better"
           }
@@ -1401,11 +1528,11 @@
         "normal_angular_error_deg": "N/A (not_produced)"
       },
       "timings": {
-        "scenario_load_ms": 0.515933963470161,
-        "fgpp_load_ms": 62.06338701304048,
-        "generate_ms": 6.166253995615989,
-        "metrics_ms": 170.3808750025928,
-        "total_ms": 239.38300204463303
+        "scenario_load_ms": 0.7713319500908256,
+        "fgpp_load_ms": 52.54992505069822,
+        "generate_ms": 6.427154061384499,
+        "metrics_ms": 169.71988906152546,
+        "total_ms": 229.86076609231532
       },
       "num_frames": 5,
       "resolution": [
@@ -1461,7 +1588,7 @@
           },
           {
             "metric_name": "fvd",
-            "measured": NaN,
+            "measured": null,
             "threshold": 300.0,
             "direction": "lower_is_better"
           },
@@ -1484,6 +1611,18 @@
             "direction": "lower_is_better"
           },
           {
+            "metric_name": "dino_cosine_sim",
+            "measured": null,
+            "threshold": 0.75,
+            "direction": "higher_is_better"
+          },
+          {
+            "metric_name": "lpips_vgg",
+            "measured": null,
+            "threshold": 0.25,
+            "direction": "lower_is_better"
+          },
+          {
             "metric_name": "psnr_db",
             "measured": 15.904637123452364,
             "threshold": 24.5,
@@ -1497,7 +1636,7 @@
           },
           {
             "metric_name": "chamfer_mm",
-            "measured": NaN,
+            "measured": null,
             "threshold": 5.0,
             "direction": "lower_is_better"
           }
@@ -1529,11 +1668,11 @@
         "normal_angular_error_deg": "N/A (not_produced)"
       },
       "timings": {
-        "scenario_load_ms": 0.5932250060141087,
-        "fgpp_load_ms": 40.758828981779516,
-        "generate_ms": 5.42481301818043,
-        "metrics_ms": 177.99625202314928,
-        "total_ms": 225.08005396230146
+        "scenario_load_ms": 0.9470410877838731,
+        "fgpp_load_ms": 52.133011049591005,
+        "generate_ms": 4.645083099603653,
+        "metrics_ms": 168.81015605758876,
+        "total_ms": 226.81304602883756
       },
       "num_frames": 5,
       "resolution": [
@@ -1589,7 +1728,7 @@
           },
           {
             "metric_name": "fvd",
-            "measured": NaN,
+            "measured": null,
             "threshold": 300.0,
             "direction": "lower_is_better"
           },
@@ -1612,6 +1751,18 @@
             "direction": "lower_is_better"
           },
           {
+            "metric_name": "dino_cosine_sim",
+            "measured": null,
+            "threshold": 0.75,
+            "direction": "higher_is_better"
+          },
+          {
+            "metric_name": "lpips_vgg",
+            "measured": null,
+            "threshold": 0.15,
+            "direction": "lower_is_better"
+          },
+          {
             "metric_name": "psnr_db",
             "measured": 15.726967819850433,
             "threshold": 25.0,
@@ -1625,7 +1776,7 @@
           },
           {
             "metric_name": "chamfer_mm",
-            "measured": NaN,
+            "measured": null,
             "threshold": 5.0,
             "direction": "lower_is_better"
           }
@@ -1657,11 +1808,11 @@
         "normal_angular_error_deg": "N/A (not_produced)"
       },
       "timings": {
-        "scenario_load_ms": 0.6234610336832702,
-        "fgpp_load_ms": 33.97916699759662,
-        "generate_ms": 25.235995010007173,
-        "metrics_ms": 155.85887100314721,
-        "total_ms": 216.05986094800755
+        "scenario_load_ms": 0.6741420365869999,
+        "fgpp_load_ms": 34.380974946543574,
+        "generate_ms": 5.576033960096538,
+        "metrics_ms": 168.7894610222429,
+        "total_ms": 209.692768054083
       },
       "num_frames": 5,
       "resolution": [
@@ -1717,7 +1868,7 @@
           },
           {
             "metric_name": "fvd",
-            "measured": NaN,
+            "measured": null,
             "threshold": 300.0,
             "direction": "lower_is_better"
           },
@@ -1740,6 +1891,18 @@
             "direction": "lower_is_better"
           },
           {
+            "metric_name": "dino_cosine_sim",
+            "measured": null,
+            "threshold": 0.75,
+            "direction": "higher_is_better"
+          },
+          {
+            "metric_name": "lpips_vgg",
+            "measured": null,
+            "threshold": 0.25,
+            "direction": "lower_is_better"
+          },
+          {
             "metric_name": "psnr_db",
             "measured": 15.7233663353086,
             "threshold": 25.0,
@@ -1753,7 +1916,7 @@
           },
           {
             "metric_name": "chamfer_mm",
-            "measured": NaN,
+            "measured": null,
             "threshold": 5.0,
             "direction": "lower_is_better"
           }
@@ -1785,11 +1948,11 @@
         "normal_angular_error_deg": "N/A (not_produced)"
       },
       "timings": {
-        "scenario_load_ms": 0.6049100193195045,
-        "fgpp_load_ms": 1757.5960190151818,
-        "generate_ms": 5.406156997196376,
-        "metrics_ms": 151.43351699225605,
-        "total_ms": 1915.326118003577
+        "scenario_load_ms": 0.9187529794871807,
+        "fgpp_load_ms": 1521.4285349939018,
+        "generate_ms": 6.342961918562651,
+        "metrics_ms": 135.2091790176928,
+        "total_ms": 1683.4727820241824
       },
       "num_frames": 5,
       "resolution": [
@@ -1845,7 +2008,7 @@
           },
           {
             "metric_name": "fvd",
-            "measured": NaN,
+            "measured": null,
             "threshold": 300.0,
             "direction": "lower_is_better"
           },
@@ -1862,6 +2025,18 @@
             "direction": "lower_is_better"
           },
           {
+            "metric_name": "dino_cosine_sim",
+            "measured": null,
+            "threshold": 0.75,
+            "direction": "higher_is_better"
+          },
+          {
+            "metric_name": "lpips_vgg",
+            "measured": null,
+            "threshold": 0.25,
+            "direction": "lower_is_better"
+          },
+          {
             "metric_name": "psnr_db",
             "measured": 15.840517706714419,
             "threshold": 25.0,
@@ -1875,7 +2050,7 @@
           },
           {
             "metric_name": "chamfer_mm",
-            "measured": NaN,
+            "measured": null,
             "threshold": 4.5,
             "direction": "lower_is_better"
           }
@@ -1907,11 +2082,11 @@
         "normal_angular_error_deg": "N/A (not_produced)"
       },
       "timings": {
-        "scenario_load_ms": 0.6209479761309922,
-        "fgpp_load_ms": 1529.1579669574276,
-        "generate_ms": 4.783242999110371,
-        "metrics_ms": 165.53365503204986,
-        "total_ms": 1700.4862779867835
+        "scenario_load_ms": 0.9680729126557708,
+        "fgpp_load_ms": 1366.1567139206454,
+        "generate_ms": 4.9100060714408755,
+        "metrics_ms": 158.53034099563956,
+        "total_ms": 1530.8188380440697
       },
       "num_frames": 5,
       "resolution": [
@@ -1962,7 +2137,7 @@
           },
           {
             "metric_name": "fvd",
-            "measured": NaN,
+            "measured": null,
             "threshold": 300.0,
             "direction": "lower_is_better"
           },
@@ -1979,6 +2154,18 @@
             "direction": "lower_is_better"
           },
           {
+            "metric_name": "dino_cosine_sim",
+            "measured": null,
+            "threshold": 0.75,
+            "direction": "higher_is_better"
+          },
+          {
+            "metric_name": "lpips_vgg",
+            "measured": null,
+            "threshold": 0.25,
+            "direction": "lower_is_better"
+          },
+          {
             "metric_name": "psnr_db",
             "measured": 17.59219458610892,
             "threshold": 25.0,
@@ -1992,7 +2179,7 @@
           },
           {
             "metric_name": "chamfer_mm",
-            "measured": NaN,
+            "measured": null,
             "threshold": 4.0,
             "direction": "lower_is_better"
           }
@@ -2024,11 +2211,11 @@
         "normal_angular_error_deg": "N/A (not_produced)"
       },
       "timings": {
-        "scenario_load_ms": 0.4871929995715618,
-        "fgpp_load_ms": 3892.325892986264,
-        "generate_ms": 5.339423019904643,
-        "metrics_ms": 186.1372260027565,
-        "total_ms": 4084.636249986943
+        "scenario_load_ms": 0.742934993468225,
+        "fgpp_load_ms": 3375.6211200961843,
+        "generate_ms": 4.629197996109724,
+        "metrics_ms": 144.4809720851481,
+        "total_ms": 3525.8400299353525
       },
       "num_frames": 5,
       "resolution": [
@@ -2080,7 +2267,7 @@
           },
           {
             "metric_name": "fvd",
-            "measured": NaN,
+            "measured": null,
             "threshold": 300.0,
             "direction": "lower_is_better"
           },
@@ -2104,9 +2291,15 @@
           },
           {
             "metric_name": "dino_cosine_sim",
-            "measured": 0.6102536889175191,
+            "measured": null,
             "threshold": 0.75,
             "direction": "higher_is_better"
+          },
+          {
+            "metric_name": "lpips_vgg",
+            "measured": null,
+            "threshold": 0.25,
+            "direction": "lower_is_better"
           },
           {
             "metric_name": "psnr_db",
@@ -2122,13 +2315,13 @@
           },
           {
             "metric_name": "bone_length_drift_pct",
-            "measured": NaN,
+            "measured": null,
             "threshold": 0.5,
             "direction": "lower_is_better"
           },
           {
             "metric_name": "chamfer_mm",
-            "measured": NaN,
+            "measured": null,
             "threshold": 6.0,
             "direction": "lower_is_better"
           }
@@ -2160,11 +2353,11 @@
         "normal_angular_error_deg": "N/A (not_produced)"
       },
       "timings": {
-        "scenario_load_ms": 0.6124880164861679,
-        "fgpp_load_ms": 3908.968381001614,
-        "generate_ms": 5.558801989536732,
-        "metrics_ms": 224.09330401569605,
-        "total_ms": 4139.4645139807835
+        "scenario_load_ms": 0.9110959945246577,
+        "fgpp_load_ms": 3302.857948001474,
+        "generate_ms": 7.186296978034079,
+        "metrics_ms": 173.93741209525615,
+        "total_ms": 3485.1308369543403
       },
       "num_frames": 5,
       "resolution": [
@@ -2217,7 +2410,7 @@
           },
           {
             "metric_name": "fvd",
-            "measured": NaN,
+            "measured": null,
             "threshold": 300.0,
             "direction": "lower_is_better"
           },
@@ -2241,9 +2434,15 @@
           },
           {
             "metric_name": "dino_cosine_sim",
-            "measured": 0.6383822333391821,
+            "measured": null,
             "threshold": 0.75,
             "direction": "higher_is_better"
+          },
+          {
+            "metric_name": "lpips_vgg",
+            "measured": null,
+            "threshold": 0.25,
+            "direction": "lower_is_better"
           },
           {
             "metric_name": "psnr_db",
@@ -2259,19 +2458,19 @@
           },
           {
             "metric_name": "bone_length_drift_pct",
-            "measured": NaN,
+            "measured": null,
             "threshold": 1.0,
             "direction": "lower_is_better"
           },
           {
             "metric_name": "chamfer_mm",
-            "measured": NaN,
+            "measured": null,
             "threshold": 8.0,
             "direction": "lower_is_better"
           },
           {
             "metric_name": "foot_sliding_cm",
-            "measured": NaN,
+            "measured": null,
             "threshold": 2.0,
             "direction": "lower_is_better"
           }
@@ -2303,11 +2502,11 @@
         "normal_angular_error_deg": "N/A (not_produced)"
       },
       "timings": {
-        "scenario_load_ms": 0.6173959700390697,
-        "fgpp_load_ms": 4021.455013018567,
-        "generate_ms": 6.16458198055625,
-        "metrics_ms": 173.463532992173,
-        "total_ms": 4201.9338849931955
+        "scenario_load_ms": 1.6926720272749662,
+        "fgpp_load_ms": 3690.2371830074117,
+        "generate_ms": 5.706717958673835,
+        "metrics_ms": 169.85132999252528,
+        "total_ms": 3867.78036900796
       },
       "num_frames": 5,
       "resolution": [
@@ -2360,7 +2559,7 @@
           },
           {
             "metric_name": "fvd",
-            "measured": NaN,
+            "measured": null,
             "threshold": 300.0,
             "direction": "lower_is_better"
           },
@@ -2384,9 +2583,15 @@
           },
           {
             "metric_name": "dino_cosine_sim",
-            "measured": 0.6116542252898952,
+            "measured": null,
             "threshold": 0.75,
             "direction": "higher_is_better"
+          },
+          {
+            "metric_name": "lpips_vgg",
+            "measured": null,
+            "threshold": 0.25,
+            "direction": "lower_is_better"
           },
           {
             "metric_name": "psnr_db",
@@ -2402,19 +2607,19 @@
           },
           {
             "metric_name": "bone_length_drift_pct",
-            "measured": NaN,
+            "measured": null,
             "threshold": 1.5,
             "direction": "lower_is_better"
           },
           {
             "metric_name": "chamfer_mm",
-            "measured": NaN,
+            "measured": null,
             "threshold": 10.0,
             "direction": "lower_is_better"
           },
           {
             "metric_name": "foot_sliding_cm",
-            "measured": NaN,
+            "measured": null,
             "threshold": 2.5,
             "direction": "lower_is_better"
           }
@@ -2446,11 +2651,11 @@
         "normal_angular_error_deg": "N/A (not_produced)"
       },
       "timings": {
-        "scenario_load_ms": 0.5671179969795048,
-        "fgpp_load_ms": 3860.640623024665,
-        "generate_ms": 5.333595967385918,
-        "metrics_ms": 193.44225199893117,
-        "total_ms": 4060.3344280389138
+        "scenario_load_ms": 1.34224200155586,
+        "fgpp_load_ms": 3630.0318910507485,
+        "generate_ms": 4.903218010440469,
+        "metrics_ms": 169.2920409841463,
+        "total_ms": 3805.8610550360754
       },
       "num_frames": 5,
       "resolution": [
@@ -2503,7 +2708,7 @@
           },
           {
             "metric_name": "fvd",
-            "measured": NaN,
+            "measured": null,
             "threshold": 300.0,
             "direction": "lower_is_better"
           },
@@ -2527,9 +2732,15 @@
           },
           {
             "metric_name": "dino_cosine_sim",
-            "measured": 0.562398441393834,
+            "measured": null,
             "threshold": 0.75,
             "direction": "higher_is_better"
+          },
+          {
+            "metric_name": "lpips_vgg",
+            "measured": null,
+            "threshold": 0.25,
+            "direction": "lower_is_better"
           },
           {
             "metric_name": "psnr_db",
@@ -2545,19 +2756,19 @@
           },
           {
             "metric_name": "bone_length_drift_pct",
-            "measured": NaN,
+            "measured": null,
             "threshold": 1.0,
             "direction": "lower_is_better"
           },
           {
             "metric_name": "chamfer_mm",
-            "measured": NaN,
+            "measured": null,
             "threshold": 8.0,
             "direction": "lower_is_better"
           },
           {
             "metric_name": "foot_sliding_cm",
-            "measured": NaN,
+            "measured": null,
             "threshold": 2.0,
             "direction": "lower_is_better"
           }
@@ -2589,11 +2800,11 @@
         "normal_angular_error_deg": "N/A (not_produced)"
       },
       "timings": {
-        "scenario_load_ms": 0.5671799881383777,
-        "fgpp_load_ms": 248.31136799184605,
-        "generate_ms": 9.573016024660319,
-        "metrics_ms": 195.76445198617876,
-        "total_ms": 454.4858100125566
+        "scenario_load_ms": 3.9355619810521603,
+        "fgpp_load_ms": 208.69614894036204,
+        "generate_ms": 7.289702072739601,
+        "metrics_ms": 216.12631506286561,
+        "total_ms": 436.3755229860544
       },
       "num_frames": 5,
       "resolution": [
@@ -2644,7 +2855,7 @@
           },
           {
             "metric_name": "fvd",
-            "measured": NaN,
+            "measured": null,
             "threshold": 300.0,
             "direction": "lower_is_better"
           },
@@ -2668,9 +2879,15 @@
           },
           {
             "metric_name": "dino_cosine_sim",
-            "measured": 0.7379882223334349,
+            "measured": null,
             "threshold": 0.75,
             "direction": "higher_is_better"
+          },
+          {
+            "metric_name": "lpips_vgg",
+            "measured": null,
+            "threshold": 0.25,
+            "direction": "lower_is_better"
           },
           {
             "metric_name": "psnr_db",
@@ -2686,7 +2903,7 @@
           },
           {
             "metric_name": "chamfer_mm",
-            "measured": NaN,
+            "measured": null,
             "threshold": 5.0,
             "direction": "lower_is_better"
           }
@@ -2718,11 +2935,11 @@
         "normal_angular_error_deg": "N/A (not_produced)"
       },
       "timings": {
-        "scenario_load_ms": 0.5068290047347546,
-        "fgpp_load_ms": 34.94002600200474,
-        "generate_ms": 6.104449043050408,
-        "metrics_ms": 169.737197982613,
-        "total_ms": 211.55657299095765
+        "scenario_load_ms": 0.8946650195866823,
+        "fgpp_load_ms": 63.800389994867146,
+        "generate_ms": 6.695944932289422,
+        "metrics_ms": 215.6957759289071,
+        "total_ms": 287.4148200498894
       },
       "num_frames": 5,
       "resolution": [
@@ -2773,7 +2990,7 @@
           },
           {
             "metric_name": "fvd",
-            "measured": NaN,
+            "measured": null,
             "threshold": 300.0,
             "direction": "lower_is_better"
           },
@@ -2790,6 +3007,18 @@
             "direction": "lower_is_better"
           },
           {
+            "metric_name": "dino_cosine_sim",
+            "measured": null,
+            "threshold": 0.75,
+            "direction": "higher_is_better"
+          },
+          {
+            "metric_name": "lpips_vgg",
+            "measured": null,
+            "threshold": 0.25,
+            "direction": "lower_is_better"
+          },
+          {
             "metric_name": "psnr_db",
             "measured": 14.73368313401638,
             "threshold": 25.0,
@@ -2803,7 +3032,7 @@
           },
           {
             "metric_name": "chamfer_mm",
-            "measured": NaN,
+            "measured": null,
             "threshold": 5.0,
             "direction": "lower_is_better"
           }
@@ -2835,11 +3064,11 @@
         "normal_angular_error_deg": "N/A (not_produced)"
       },
       "timings": {
-        "scenario_load_ms": 0.9504170157015324,
-        "fgpp_load_ms": 1636.7445420473814,
-        "generate_ms": 4.390190995763987,
-        "metrics_ms": 170.95251800492406,
-        "total_ms": 1813.3289240067825
+        "scenario_load_ms": 3.8397529860958457,
+        "fgpp_load_ms": 1390.7097650226206,
+        "generate_ms": 5.876488983631134,
+        "metrics_ms": 159.5962030114606,
+        "total_ms": 1560.3227510582656
       },
       "num_frames": 5,
       "resolution": [
@@ -2890,7 +3119,7 @@
           },
           {
             "metric_name": "fvd",
-            "measured": NaN,
+            "measured": null,
             "threshold": 300.0,
             "direction": "lower_is_better"
           },
@@ -2907,6 +3136,18 @@
             "direction": "lower_is_better"
           },
           {
+            "metric_name": "dino_cosine_sim",
+            "measured": null,
+            "threshold": 0.75,
+            "direction": "higher_is_better"
+          },
+          {
+            "metric_name": "lpips_vgg",
+            "measured": null,
+            "threshold": 0.25,
+            "direction": "lower_is_better"
+          },
+          {
             "metric_name": "psnr_db",
             "measured": 18.239176593778236,
             "threshold": 24.5,
@@ -2920,7 +3161,7 @@
           },
           {
             "metric_name": "chamfer_mm",
-            "measured": NaN,
+            "measured": null,
             "threshold": 5.0,
             "direction": "lower_is_better"
           }
@@ -2952,11 +3193,11 @@
         "normal_angular_error_deg": "N/A (not_produced)"
       },
       "timings": {
-        "scenario_load_ms": 0.5548959597945213,
-        "fgpp_load_ms": 3967.0139310183004,
-        "generate_ms": 7.0248760166577995,
-        "metrics_ms": 188.69816296501085,
-        "total_ms": 4163.590892974753
+        "scenario_load_ms": 1.3823810731992126,
+        "fgpp_load_ms": 3702.537465025671,
+        "generate_ms": 6.622877903282642,
+        "metrics_ms": 159.7807159414515,
+        "total_ms": 3870.5817989539355
       },
       "num_frames": 5,
       "resolution": [
@@ -3016,7 +3257,7 @@
           },
           {
             "metric_name": "fvd",
-            "measured": NaN,
+            "measured": null,
             "threshold": 300.0,
             "direction": "lower_is_better"
           },
@@ -3040,9 +3281,15 @@
           },
           {
             "metric_name": "dino_cosine_sim",
-            "measured": 0.6491602065725943,
+            "measured": null,
             "threshold": 0.75,
             "direction": "higher_is_better"
+          },
+          {
+            "metric_name": "lpips_vgg",
+            "measured": null,
+            "threshold": 0.25,
+            "direction": "lower_is_better"
           },
           {
             "metric_name": "psnr_db",
@@ -3058,7 +3305,7 @@
           },
           {
             "metric_name": "chamfer_mm",
-            "measured": NaN,
+            "measured": null,
             "threshold": 6.0,
             "direction": "lower_is_better"
           }
@@ -3090,11 +3337,11 @@
         "normal_angular_error_deg": "N/A (not_produced)"
       },
       "timings": {
-        "scenario_load_ms": 0.5703539936803281,
-        "fgpp_load_ms": 247.2467390471138,
-        "generate_ms": 5.5557789746671915,
-        "metrics_ms": 179.8760900273919,
-        "total_ms": 433.4882289986126
+        "scenario_load_ms": 0.8411990711465478,
+        "fgpp_load_ms": 208.48142902832478,
+        "generate_ms": 24.67289299238473,
+        "metrics_ms": 154.68282403890043,
+        "total_ms": 388.9146219007671
       },
       "num_frames": 5,
       "resolution": [
@@ -3145,7 +3392,7 @@
           },
           {
             "metric_name": "fvd",
-            "measured": NaN,
+            "measured": null,
             "threshold": 300.0,
             "direction": "lower_is_better"
           },
@@ -3168,6 +3415,18 @@
             "direction": "lower_is_better"
           },
           {
+            "metric_name": "dino_cosine_sim",
+            "measured": null,
+            "threshold": 0.75,
+            "direction": "higher_is_better"
+          },
+          {
+            "metric_name": "lpips_vgg",
+            "measured": null,
+            "threshold": 0.25,
+            "direction": "lower_is_better"
+          },
+          {
             "metric_name": "psnr_db",
             "measured": 16.008145711364413,
             "threshold": 22.0,
@@ -3181,7 +3440,7 @@
           },
           {
             "metric_name": "chamfer_mm",
-            "measured": NaN,
+            "measured": null,
             "threshold": 7.0,
             "direction": "lower_is_better"
           }
@@ -3213,11 +3472,11 @@
         "normal_angular_error_deg": "N/A (not_produced)"
       },
       "timings": {
-        "scenario_load_ms": 0.5504590226337314,
-        "fgpp_load_ms": 32.903645012993366,
-        "generate_ms": 5.460736982058734,
-        "metrics_ms": 182.0054170093499,
-        "total_ms": 221.21386497747153
+        "scenario_load_ms": 1.8014369998127222,
+        "fgpp_load_ms": 52.423613029532135,
+        "generate_ms": 4.681691061705351,
+        "metrics_ms": 146.925971028395,
+        "total_ms": 206.1201250180602
       },
       "num_frames": 5,
       "resolution": [
@@ -3273,7 +3532,7 @@
           },
           {
             "metric_name": "fvd",
-            "measured": NaN,
+            "measured": null,
             "threshold": 300.0,
             "direction": "lower_is_better"
           },
@@ -3290,6 +3549,18 @@
             "direction": "lower_is_better"
           },
           {
+            "metric_name": "dino_cosine_sim",
+            "measured": null,
+            "threshold": 0.75,
+            "direction": "higher_is_better"
+          },
+          {
+            "metric_name": "lpips_vgg",
+            "measured": null,
+            "threshold": 0.25,
+            "direction": "lower_is_better"
+          },
+          {
             "metric_name": "psnr_db",
             "measured": 16.133928196331194,
             "threshold": 23.0,
@@ -3303,7 +3574,7 @@
           },
           {
             "metric_name": "chamfer_mm",
-            "measured": NaN,
+            "measured": null,
             "threshold": 6.0,
             "direction": "lower_is_better"
           }
@@ -3335,11 +3606,11 @@
         "normal_angular_error_deg": "N/A (not_produced)"
       },
       "timings": {
-        "scenario_load_ms": 0.6179580232128501,
-        "fgpp_load_ms": 1683.905501035042,
-        "generate_ms": 5.496871017385274,
-        "metrics_ms": 166.5246490156278,
-        "total_ms": 1856.8322060164064
+        "scenario_load_ms": 0.8559400448575616,
+        "fgpp_load_ms": 1545.5381630454212,
+        "generate_ms": 5.681136972270906,
+        "metrics_ms": 139.04160098172724,
+        "total_ms": 1691.458111978136
       },
       "num_frames": 5,
       "resolution": [
@@ -3395,7 +3666,7 @@
           },
           {
             "metric_name": "fvd",
-            "measured": NaN,
+            "measured": null,
             "threshold": 300.0,
             "direction": "lower_is_better"
           },
@@ -3412,6 +3683,18 @@
             "direction": "lower_is_better"
           },
           {
+            "metric_name": "dino_cosine_sim",
+            "measured": null,
+            "threshold": 0.75,
+            "direction": "higher_is_better"
+          },
+          {
+            "metric_name": "lpips_vgg",
+            "measured": null,
+            "threshold": 0.25,
+            "direction": "lower_is_better"
+          },
+          {
             "metric_name": "psnr_db",
             "measured": 15.937217347376778,
             "threshold": 23.0,
@@ -3425,7 +3708,7 @@
           },
           {
             "metric_name": "chamfer_mm",
-            "measured": NaN,
+            "measured": null,
             "threshold": 6.0,
             "direction": "lower_is_better"
           }
@@ -3457,11 +3740,11 @@
         "normal_angular_error_deg": "N/A (not_produced)"
       },
       "timings": {
-        "scenario_load_ms": 0.49642397789284587,
-        "fgpp_load_ms": 1590.7692189794034,
-        "generate_ms": 4.624529974535108,
-        "metrics_ms": 136.40708703314885,
-        "total_ms": 1732.5052469968796
+        "scenario_load_ms": 0.7134700426831841,
+        "fgpp_load_ms": 1402.6084799552336,
+        "generate_ms": 4.608917981386185,
+        "metrics_ms": 169.2155059427023,
+        "total_ms": 1577.4232340045273
       },
       "num_frames": 5,
       "resolution": [
@@ -3517,7 +3800,7 @@
           },
           {
             "metric_name": "fvd",
-            "measured": NaN,
+            "measured": null,
             "threshold": 300.0,
             "direction": "lower_is_better"
           },
@@ -3534,6 +3817,18 @@
             "direction": "lower_is_better"
           },
           {
+            "metric_name": "dino_cosine_sim",
+            "measured": null,
+            "threshold": 0.75,
+            "direction": "higher_is_better"
+          },
+          {
+            "metric_name": "lpips_vgg",
+            "measured": null,
+            "threshold": 0.25,
+            "direction": "lower_is_better"
+          },
+          {
             "metric_name": "psnr_db",
             "measured": 17.18837779620946,
             "threshold": 24.0,
@@ -3547,7 +3842,7 @@
           },
           {
             "metric_name": "chamfer_mm",
-            "measured": NaN,
+            "measured": null,
             "threshold": 5.0,
             "direction": "lower_is_better"
           }
@@ -3579,11 +3874,11 @@
         "normal_angular_error_deg": "N/A (not_produced)"
       },
       "timings": {
-        "scenario_load_ms": 0.4679780104197562,
-        "fgpp_load_ms": 3781.210454995744,
-        "generate_ms": 5.952294042799622,
-        "metrics_ms": 176.3371389824897,
-        "total_ms": 3964.2214049817994
+        "scenario_load_ms": 0.8161310106515884,
+        "fgpp_load_ms": 4068.233715952374,
+        "generate_ms": 5.141860921867192,
+        "metrics_ms": 159.16869789361954,
+        "total_ms": 4233.715883106925
       },
       "num_frames": 5,
       "resolution": [
@@ -3635,7 +3930,7 @@
           },
           {
             "metric_name": "fvd",
-            "measured": NaN,
+            "measured": null,
             "threshold": 300.0,
             "direction": "lower_is_better"
           },
@@ -3659,9 +3954,15 @@
           },
           {
             "metric_name": "dino_cosine_sim",
-            "measured": 0.6575449589503679,
+            "measured": null,
             "threshold": 0.75,
             "direction": "higher_is_better"
+          },
+          {
+            "metric_name": "lpips_vgg",
+            "measured": null,
+            "threshold": 0.25,
+            "direction": "lower_is_better"
           },
           {
             "metric_name": "psnr_db",
@@ -3677,13 +3978,13 @@
           },
           {
             "metric_name": "bone_length_drift_pct",
-            "measured": NaN,
+            "measured": null,
             "threshold": 1.0,
             "direction": "lower_is_better"
           },
           {
             "metric_name": "chamfer_mm",
-            "measured": NaN,
+            "measured": null,
             "threshold": 8.0,
             "direction": "lower_is_better"
           }
@@ -3715,11 +4016,11 @@
         "normal_angular_error_deg": "N/A (not_produced)"
       },
       "timings": {
-        "scenario_load_ms": 0.5167099880054593,
-        "fgpp_load_ms": 163.28451299341395,
-        "generate_ms": 25.198268005624413,
-        "metrics_ms": 142.3594930092804,
-        "total_ms": 331.61554898833856
+        "scenario_load_ms": 1.1696598958224058,
+        "fgpp_load_ms": 177.69260006025434,
+        "generate_ms": 5.069990060292184,
+        "metrics_ms": 167.97253000549972,
+        "total_ms": 352.1527500124648
       },
       "num_frames": 5,
       "resolution": [
@@ -3770,7 +4071,7 @@
           },
           {
             "metric_name": "fvd",
-            "measured": NaN,
+            "measured": null,
             "threshold": 300.0,
             "direction": "lower_is_better"
           },
@@ -3788,9 +4089,15 @@
           },
           {
             "metric_name": "dino_cosine_sim",
-            "measured": 0.6942772338226985,
+            "measured": null,
             "threshold": 0.75,
             "direction": "higher_is_better"
+          },
+          {
+            "metric_name": "lpips_vgg",
+            "measured": null,
+            "threshold": 0.25,
+            "direction": "lower_is_better"
           },
           {
             "metric_name": "psnr_db",
@@ -3806,7 +4113,7 @@
           },
           {
             "metric_name": "chamfer_mm",
-            "measured": NaN,
+            "measured": null,
             "threshold": 8.0,
             "direction": "lower_is_better"
           }
@@ -3838,11 +4145,11 @@
         "normal_angular_error_deg": "N/A (not_produced)"
       },
       "timings": {
-        "scenario_load_ms": 0.5109719932079315,
-        "fgpp_load_ms": 2673.4195280005224,
-        "generate_ms": 5.016538023483008,
-        "metrics_ms": 183.47656703554094,
-        "total_ms": 2862.642408988904
+        "scenario_load_ms": 0.8659429149702191,
+        "fgpp_load_ms": 2557.003563037142,
+        "generate_ms": 24.968202924355865,
+        "metrics_ms": 146.99696796014905,
+        "total_ms": 2730.079750996083
       },
       "num_frames": 5,
       "resolution": [
@@ -3908,7 +4215,7 @@
           },
           {
             "metric_name": "fvd",
-            "measured": NaN,
+            "measured": null,
             "threshold": 300.0,
             "direction": "lower_is_better"
           },
@@ -3932,9 +4239,15 @@
           },
           {
             "metric_name": "dino_cosine_sim",
-            "measured": 0.36729573420441725,
+            "measured": null,
             "threshold": 0.75,
             "direction": "higher_is_better"
+          },
+          {
+            "metric_name": "lpips_vgg",
+            "measured": null,
+            "threshold": 0.25,
+            "direction": "lower_is_better"
           },
           {
             "metric_name": "psnr_db",
@@ -3950,7 +4263,7 @@
           },
           {
             "metric_name": "chamfer_mm",
-            "measured": NaN,
+            "measured": null,
             "threshold": 6.5,
             "direction": "lower_is_better"
           }
@@ -3982,11 +4295,11 @@
         "normal_angular_error_deg": "N/A (not_produced)"
       },
       "timings": {
-        "scenario_load_ms": 0.43459696462377906,
-        "fgpp_load_ms": 1157.063045015093,
-        "generate_ms": 4.664692038204521,
-        "metrics_ms": 172.84045997075737,
-        "total_ms": 1335.2497849846259
+        "scenario_load_ms": 0.7529220310971141,
+        "fgpp_load_ms": 1094.7193480096757,
+        "generate_ms": 4.914138000458479,
+        "metrics_ms": 171.20771505869925,
+        "total_ms": 1271.821614005603
       },
       "num_frames": 5,
       "resolution": [
@@ -4037,7 +4350,7 @@
           },
           {
             "metric_name": "fvd",
-            "measured": NaN,
+            "measured": null,
             "threshold": 300.0,
             "direction": "lower_is_better"
           },
@@ -4061,9 +4374,15 @@
           },
           {
             "metric_name": "dino_cosine_sim",
-            "measured": 0.6476011462820981,
+            "measured": null,
             "threshold": 0.75,
             "direction": "higher_is_better"
+          },
+          {
+            "metric_name": "lpips_vgg",
+            "measured": null,
+            "threshold": 0.25,
+            "direction": "lower_is_better"
           },
           {
             "metric_name": "psnr_db",
@@ -4079,7 +4398,7 @@
           },
           {
             "metric_name": "chamfer_mm",
-            "measured": NaN,
+            "measured": null,
             "threshold": 7.0,
             "direction": "lower_is_better"
           }
@@ -4111,11 +4430,11 @@
         "normal_angular_error_deg": "N/A (not_produced)"
       },
       "timings": {
-        "scenario_load_ms": 0.5858030053786933,
-        "fgpp_load_ms": 1973.5821479698643,
-        "generate_ms": 5.162863002624363,
-        "metrics_ms": 146.0619150311686,
-        "total_ms": 2125.7013420108706
+        "scenario_load_ms": 0.699892989359796,
+        "fgpp_load_ms": 1731.4375289715827,
+        "generate_ms": 5.376002052798867,
+        "metrics_ms": 161.49227309506387,
+        "total_ms": 1899.2690140148625
       },
       "num_frames": 5,
       "resolution": [
@@ -4166,7 +4485,7 @@
           },
           {
             "metric_name": "fvd",
-            "measured": NaN,
+            "measured": null,
             "threshold": 300.0,
             "direction": "lower_is_better"
           },
@@ -4184,9 +4503,15 @@
           },
           {
             "metric_name": "dino_cosine_sim",
-            "measured": 0.6507393647916959,
+            "measured": null,
             "threshold": 0.75,
             "direction": "higher_is_better"
+          },
+          {
+            "metric_name": "lpips_vgg",
+            "measured": null,
+            "threshold": 0.25,
+            "direction": "lower_is_better"
           },
           {
             "metric_name": "psnr_db",
@@ -4202,7 +4527,7 @@
           },
           {
             "metric_name": "chamfer_mm",
-            "measured": NaN,
+            "measured": null,
             "threshold": 6.0,
             "direction": "lower_is_better"
           }
@@ -4234,11 +4559,11 @@
         "normal_angular_error_deg": "N/A (not_produced)"
       },
       "timings": {
-        "scenario_load_ms": 0.635283999145031,
-        "fgpp_load_ms": 1391.4853330352344,
-        "generate_ms": 4.552485013846308,
-        "metrics_ms": 169.96835195459425,
-        "total_ms": 1566.9107309659012
+        "scenario_load_ms": 0.8058189414441586,
+        "fgpp_load_ms": 1345.399652956985,
+        "generate_ms": 4.732187022455037,
+        "metrics_ms": 186.87305599451065,
+        "total_ms": 1538.1031980505213
       },
       "num_frames": 5,
       "resolution": [
@@ -4298,7 +4623,7 @@
           },
           {
             "metric_name": "fvd",
-            "measured": NaN,
+            "measured": null,
             "threshold": 300.0,
             "direction": "lower_is_better"
           },
@@ -4315,6 +4640,18 @@
             "direction": "lower_is_better"
           },
           {
+            "metric_name": "dino_cosine_sim",
+            "measured": null,
+            "threshold": 0.75,
+            "direction": "higher_is_better"
+          },
+          {
+            "metric_name": "lpips_vgg",
+            "measured": null,
+            "threshold": 0.25,
+            "direction": "lower_is_better"
+          },
+          {
             "metric_name": "psnr_db",
             "measured": 19.15086408390756,
             "threshold": 24.0,
@@ -4328,7 +4665,7 @@
           },
           {
             "metric_name": "chamfer_mm",
-            "measured": NaN,
+            "measured": null,
             "threshold": 6.0,
             "direction": "lower_is_better"
           }
@@ -4360,11 +4697,11 @@
         "normal_angular_error_deg": "N/A (not_produced)"
       },
       "timings": {
-        "scenario_load_ms": 0.5118210101500154,
-        "fgpp_load_ms": 218.93448597984388,
-        "generate_ms": 4.614760982804,
-        "metrics_ms": 167.52883500885218,
-        "total_ms": 391.83330902596936
+        "scenario_load_ms": 0.8531779749318957,
+        "fgpp_load_ms": 253.76404798589647,
+        "generate_ms": 4.845511983148754,
+        "metrics_ms": 150.5518980557099,
+        "total_ms": 410.2537709986791
       },
       "num_frames": 5,
       "resolution": [
@@ -4424,7 +4761,7 @@
           },
           {
             "metric_name": "fvd",
-            "measured": NaN,
+            "measured": null,
             "threshold": 300.0,
             "direction": "lower_is_better"
           },
@@ -4448,9 +4785,15 @@
           },
           {
             "metric_name": "dino_cosine_sim",
-            "measured": 0.6998815745441588,
+            "measured": null,
             "threshold": 0.75,
             "direction": "higher_is_better"
+          },
+          {
+            "metric_name": "lpips_vgg",
+            "measured": null,
+            "threshold": 0.25,
+            "direction": "lower_is_better"
           },
           {
             "metric_name": "psnr_db",
@@ -4466,7 +4809,7 @@
           },
           {
             "metric_name": "chamfer_mm",
-            "measured": NaN,
+            "measured": null,
             "threshold": 6.5,
             "direction": "lower_is_better"
           }
@@ -4498,11 +4841,11 @@
         "normal_angular_error_deg": "N/A (not_produced)"
       },
       "timings": {
-        "scenario_load_ms": 0.5339859635569155,
-        "fgpp_load_ms": 1605.6476379744709,
-        "generate_ms": 6.385842978488654,
-        "metrics_ms": 168.7305700033903,
-        "total_ms": 1781.6133050364442
+        "scenario_load_ms": 0.7417299784719944,
+        "fgpp_load_ms": 1575.4463680787012,
+        "generate_ms": 7.0663910591974854,
+        "metrics_ms": 163.88707899022847,
+        "total_ms": 1747.3637579241768
       },
       "num_frames": 5,
       "resolution": [
@@ -4552,7 +4895,7 @@
           },
           {
             "metric_name": "fvd",
-            "measured": NaN,
+            "measured": null,
             "threshold": 300.0,
             "direction": "lower_is_better"
           },
@@ -4566,6 +4909,18 @@
             "metric_name": "border_ring_ciede2000",
             "measured": 13.12381283975213,
             "threshold": 6.0,
+            "direction": "lower_is_better"
+          },
+          {
+            "metric_name": "dino_cosine_sim",
+            "measured": null,
+            "threshold": 0.75,
+            "direction": "higher_is_better"
+          },
+          {
+            "metric_name": "lpips_vgg",
+            "measured": null,
+            "threshold": 0.25,
             "direction": "lower_is_better"
           },
           {
@@ -4608,11 +4963,11 @@
         "normal_angular_error_deg": "N/A (not_produced)"
       },
       "timings": {
-        "scenario_load_ms": 0.49637898337095976,
-        "fgpp_load_ms": 22.636145004071295,
-        "generate_ms": 5.3521409863606095,
-        "metrics_ms": 175.89055403368548,
-        "total_ms": 204.583935032133
+        "scenario_load_ms": 0.5972610088065267,
+        "fgpp_load_ms": 19.30575806181878,
+        "generate_ms": 6.414719042368233,
+        "metrics_ms": 164.44888897240162,
+        "total_ms": 191.01399497594684
       },
       "num_frames": 5,
       "resolution": [
@@ -4662,7 +5017,7 @@
           },
           {
             "metric_name": "fvd",
-            "measured": NaN,
+            "measured": null,
             "threshold": 300.0,
             "direction": "lower_is_better"
           },
@@ -4682,6 +5037,18 @@
             "metric_name": "light_dir_error_deg",
             "measured": 90.0,
             "threshold": 10.0,
+            "direction": "lower_is_better"
+          },
+          {
+            "metric_name": "dino_cosine_sim",
+            "measured": null,
+            "threshold": 0.75,
+            "direction": "higher_is_better"
+          },
+          {
+            "metric_name": "lpips_vgg",
+            "measured": null,
+            "threshold": 0.25,
             "direction": "lower_is_better"
           },
           {
@@ -4724,11 +5091,11 @@
         "normal_angular_error_deg": "N/A (not_produced)"
       },
       "timings": {
-        "scenario_load_ms": 0.4967699642293155,
-        "fgpp_load_ms": 36.55813098885119,
-        "generate_ms": 4.850463999900967,
-        "metrics_ms": 171.36952700093389,
-        "total_ms": 213.51915900595486
+        "scenario_load_ms": 0.8611539378762245,
+        "fgpp_load_ms": 30.561659950762987,
+        "generate_ms": 5.339978961274028,
+        "metrics_ms": 167.38461202476174,
+        "total_ms": 204.43071401678026
       },
       "num_frames": 5,
       "resolution": [
@@ -4778,7 +5145,7 @@
           },
           {
             "metric_name": "fvd",
-            "measured": NaN,
+            "measured": null,
             "threshold": 300.0,
             "direction": "lower_is_better"
           },
@@ -4798,6 +5165,18 @@
             "metric_name": "light_dir_error_deg",
             "measured": 17.885550368911616,
             "threshold": 15.0,
+            "direction": "lower_is_better"
+          },
+          {
+            "metric_name": "dino_cosine_sim",
+            "measured": null,
+            "threshold": 0.75,
+            "direction": "higher_is_better"
+          },
+          {
+            "metric_name": "lpips_vgg",
+            "measured": null,
+            "threshold": 0.25,
             "direction": "lower_is_better"
           },
           {
@@ -4841,11 +5220,11 @@
         "normal_angular_error_deg": "N/A (not_produced)"
       },
       "timings": {
-        "scenario_load_ms": 0.6251540035009384,
-        "fgpp_load_ms": 218.288121977821,
-        "generate_ms": 5.162902001757175,
-        "metrics_ms": 193.20472399704158,
-        "total_ms": 417.63296304270625
+        "scenario_load_ms": 0.7829120149835944,
+        "fgpp_load_ms": 186.63877004291862,
+        "generate_ms": 5.3495189640671015,
+        "metrics_ms": 166.72152595128864,
+        "total_ms": 359.81701605487615
       },
       "num_frames": 5,
       "resolution": [
@@ -4913,7 +5292,7 @@
           },
           {
             "metric_name": "fvd",
-            "measured": NaN,
+            "measured": null,
             "threshold": 300.0,
             "direction": "lower_is_better"
           },
@@ -4942,6 +5321,18 @@
             "direction": "lower_is_better"
           },
           {
+            "metric_name": "dino_cosine_sim",
+            "measured": null,
+            "threshold": 0.75,
+            "direction": "higher_is_better"
+          },
+          {
+            "metric_name": "lpips_vgg",
+            "measured": null,
+            "threshold": 0.25,
+            "direction": "lower_is_better"
+          },
+          {
             "metric_name": "psnr_db",
             "measured": 14.305334292658316,
             "threshold": 23.5,
@@ -4955,7 +5346,7 @@
           },
           {
             "metric_name": "chamfer_mm",
-            "measured": NaN,
+            "measured": null,
             "threshold": 6.0,
             "direction": "lower_is_better"
           }
@@ -4988,11 +5379,11 @@
         "normal_angular_error_deg": "N/A (not_produced)"
       },
       "timings": {
-        "scenario_load_ms": 0.5230620154179633,
-        "fgpp_load_ms": 1659.8985539749265,
-        "generate_ms": 6.704677012749016,
-        "metrics_ms": 218.9266420318745,
-        "total_ms": 1886.3800200051628
+        "scenario_load_ms": 0.7570970337837934,
+        "fgpp_load_ms": 1430.3454220062122,
+        "generate_ms": 5.065907957032323,
+        "metrics_ms": 164.42545095924288,
+        "total_ms": 1600.8631450822577
       },
       "num_frames": 5,
       "resolution": [
@@ -5059,7 +5450,7 @@
           },
           {
             "metric_name": "fvd",
-            "measured": NaN,
+            "measured": null,
             "threshold": 300.0,
             "direction": "lower_is_better"
           },
@@ -5085,6 +5476,18 @@
             "metric_name": "light_dir_error_deg",
             "measured": 44.305517224100385,
             "threshold": 10.0,
+            "direction": "lower_is_better"
+          },
+          {
+            "metric_name": "dino_cosine_sim",
+            "measured": null,
+            "threshold": 0.75,
+            "direction": "higher_is_better"
+          },
+          {
+            "metric_name": "lpips_vgg",
+            "measured": null,
+            "threshold": 0.25,
             "direction": "lower_is_better"
           },
           {
@@ -5127,11 +5530,11 @@
         "normal_angular_error_deg": "N/A (not_produced)"
       },
       "timings": {
-        "scenario_load_ms": 0.6187139661051333,
-        "fgpp_load_ms": 1296.4074090123177,
-        "generate_ms": 4.537630011327565,
-        "metrics_ms": 143.42368399957195,
-        "total_ms": 1464.579745021183
+        "scenario_load_ms": 2.3592329816892743,
+        "fgpp_load_ms": 1345.5363020766526,
+        "generate_ms": 4.620907013304532,
+        "metrics_ms": 184.88197610713542,
+        "total_ms": 1537.6136370468885
       },
       "num_frames": 5,
       "resolution": [
@@ -5186,7 +5589,7 @@
           },
           {
             "metric_name": "fvd",
-            "measured": NaN,
+            "measured": null,
             "threshold": 300.0,
             "direction": "lower_is_better"
           },
@@ -5206,6 +5609,18 @@
             "metric_name": "light_dir_error_deg",
             "measured": 64.99936615749183,
             "threshold": 15.0,
+            "direction": "lower_is_better"
+          },
+          {
+            "metric_name": "dino_cosine_sim",
+            "measured": null,
+            "threshold": 0.75,
+            "direction": "higher_is_better"
+          },
+          {
+            "metric_name": "lpips_vgg",
+            "measured": null,
+            "threshold": 0.25,
             "direction": "lower_is_better"
           },
           {
@@ -5248,11 +5663,11 @@
         "normal_angular_error_deg": "N/A (not_produced)"
       },
       "timings": {
-        "scenario_load_ms": 0.7661210256628692,
-        "fgpp_load_ms": 1439.7409649682231,
-        "generate_ms": 5.424760980531573,
-        "metrics_ms": 184.24831598531455,
-        "total_ms": 1630.5516799911857
+        "scenario_load_ms": 1.063765026628971,
+        "fgpp_load_ms": 1424.064032966271,
+        "generate_ms": 5.486503010615706,
+        "metrics_ms": 182.21338896546513,
+        "total_ms": 1613.1014530546963
       },
       "num_frames": 5,
       "resolution": [
@@ -5302,7 +5717,7 @@
           },
           {
             "metric_name": "fvd",
-            "measured": NaN,
+            "measured": null,
             "threshold": 300.0,
             "direction": "lower_is_better"
           },
@@ -5322,6 +5737,18 @@
             "metric_name": "light_dir_error_deg",
             "measured": 54.999738702581475,
             "threshold": 12.0,
+            "direction": "lower_is_better"
+          },
+          {
+            "metric_name": "dino_cosine_sim",
+            "measured": null,
+            "threshold": 0.75,
+            "direction": "higher_is_better"
+          },
+          {
+            "metric_name": "lpips_vgg",
+            "measured": null,
+            "threshold": 0.25,
             "direction": "lower_is_better"
           },
           {
@@ -5364,11 +5791,11 @@
         "normal_angular_error_deg": "N/A (not_produced)"
       },
       "timings": {
-        "scenario_load_ms": 0.6217400077730417,
-        "fgpp_load_ms": 1634.4477239763364,
-        "generate_ms": 5.014802038203925,
-        "metrics_ms": 189.56010695546865,
-        "total_ms": 1830.012734979391
+        "scenario_load_ms": 0.8673720294609666,
+        "fgpp_load_ms": 1406.8474920932204,
+        "generate_ms": 4.84955997671932,
+        "metrics_ms": 176.2477089650929,
+        "total_ms": 1589.1190009424463
       },
       "num_frames": 5,
       "resolution": [
@@ -5418,7 +5845,7 @@
           },
           {
             "metric_name": "fvd",
-            "measured": NaN,
+            "measured": null,
             "threshold": 300.0,
             "direction": "lower_is_better"
           },
@@ -5438,6 +5865,18 @@
             "metric_name": "light_dir_error_deg",
             "measured": 55.00045426567078,
             "threshold": 10.0,
+            "direction": "lower_is_better"
+          },
+          {
+            "metric_name": "dino_cosine_sim",
+            "measured": null,
+            "threshold": 0.75,
+            "direction": "higher_is_better"
+          },
+          {
+            "metric_name": "lpips_vgg",
+            "measured": null,
+            "threshold": 0.25,
             "direction": "lower_is_better"
           },
           {
@@ -5480,11 +5919,11 @@
         "normal_angular_error_deg": "N/A (not_produced)"
       },
       "timings": {
-        "scenario_load_ms": 0.5906489677727222,
-        "fgpp_load_ms": 1608.2157579949126,
-        "generate_ms": 6.9918070221319795,
-        "metrics_ms": 246.81810097536072,
-        "total_ms": 1862.8395340056159
+        "scenario_load_ms": 0.9082169272005558,
+        "fgpp_load_ms": 1635.4409720515832,
+        "generate_ms": 6.142306956462562,
+        "metrics_ms": 202.27378699928522,
+        "total_ms": 1845.0605060206726
       },
       "num_frames": 5,
       "resolution": [
@@ -5534,7 +5973,7 @@
           },
           {
             "metric_name": "fvd",
-            "measured": NaN,
+            "measured": null,
             "threshold": 300.0,
             "direction": "lower_is_better"
           },
@@ -5554,6 +5993,18 @@
             "metric_name": "light_dir_error_deg",
             "measured": 80.00019800104172,
             "threshold": 15.0,
+            "direction": "lower_is_better"
+          },
+          {
+            "metric_name": "dino_cosine_sim",
+            "measured": null,
+            "threshold": 0.75,
+            "direction": "higher_is_better"
+          },
+          {
+            "metric_name": "lpips_vgg",
+            "measured": null,
+            "threshold": 0.25,
             "direction": "lower_is_better"
           },
           {
@@ -5596,11 +6047,11 @@
         "normal_angular_error_deg": "N/A (not_produced)"
       },
       "timings": {
-        "scenario_load_ms": 0.4961690283380449,
-        "fgpp_load_ms": 2155.13904200634,
-        "generate_ms": 24.976349959615618,
-        "metrics_ms": 153.04523997474462,
-        "total_ms": 2333.9381389669143
+        "scenario_load_ms": 0.9758260566741228,
+        "fgpp_load_ms": 1956.5756799420342,
+        "generate_ms": 5.086185992695391,
+        "metrics_ms": 155.24769003968686,
+        "total_ms": 2118.145289015956
       },
       "num_frames": 5,
       "resolution": [
@@ -5651,7 +6102,7 @@
           },
           {
             "metric_name": "fvd",
-            "measured": NaN,
+            "measured": null,
             "threshold": 300.0,
             "direction": "lower_is_better"
           },
@@ -5674,6 +6125,18 @@
             "direction": "lower_is_better"
           },
           {
+            "metric_name": "dino_cosine_sim",
+            "measured": null,
+            "threshold": 0.75,
+            "direction": "higher_is_better"
+          },
+          {
+            "metric_name": "lpips_vgg",
+            "measured": null,
+            "threshold": 0.25,
+            "direction": "lower_is_better"
+          },
+          {
             "metric_name": "psnr_db",
             "measured": 15.039177614582297,
             "threshold": 23.0,
@@ -5687,7 +6150,7 @@
           },
           {
             "metric_name": "chamfer_mm",
-            "measured": NaN,
+            "measured": null,
             "threshold": 7.0,
             "direction": "lower_is_better"
           }
@@ -5719,11 +6182,11 @@
         "normal_angular_error_deg": "N/A (not_produced)"
       },
       "timings": {
-        "scenario_load_ms": 0.6274330080486834,
-        "fgpp_load_ms": 3984.0381049434654,
-        "generate_ms": 4.4117989600636065,
-        "metrics_ms": 193.11251497128978,
-        "total_ms": 4182.553138001822
+        "scenario_load_ms": 7.7091449638828635,
+        "fgpp_load_ms": 3600.140983937308,
+        "generate_ms": 19.291160977445543,
+        "metrics_ms": 168.02674205973744,
+        "total_ms": 3795.5619449494407
       },
       "num_frames": 5,
       "resolution": [
@@ -5775,7 +6238,7 @@
           },
           {
             "metric_name": "fvd",
-            "measured": NaN,
+            "measured": null,
             "threshold": 300.0,
             "direction": "lower_is_better"
           },
@@ -5799,9 +6262,15 @@
           },
           {
             "metric_name": "dino_cosine_sim",
-            "measured": 0.659282541627993,
+            "measured": null,
             "threshold": 0.75,
             "direction": "higher_is_better"
+          },
+          {
+            "metric_name": "lpips_vgg",
+            "measured": null,
+            "threshold": 0.25,
+            "direction": "lower_is_better"
           },
           {
             "metric_name": "psnr_db",
@@ -5817,13 +6286,13 @@
           },
           {
             "metric_name": "bone_length_drift_pct",
-            "measured": NaN,
+            "measured": null,
             "threshold": 1.0,
             "direction": "lower_is_better"
           },
           {
             "metric_name": "chamfer_mm",
-            "measured": NaN,
+            "measured": null,
             "threshold": 7.0,
             "direction": "lower_is_better"
           }
@@ -5855,11 +6324,11 @@
         "normal_angular_error_deg": "N/A (not_produced)"
       },
       "timings": {
-        "scenario_load_ms": 0.5222950130701065,
-        "fgpp_load_ms": 35.867939004674554,
-        "generate_ms": 26.509480027016252,
-        "metrics_ms": 153.06494000833482,
-        "total_ms": 216.23704698868096
+        "scenario_load_ms": 0.9882689919322729,
+        "fgpp_load_ms": 57.46842303778976,
+        "generate_ms": 5.497511010617018,
+        "metrics_ms": 176.28468188922852,
+        "total_ms": 240.4754189774394
       },
       "num_frames": 5,
       "resolution": [
@@ -5910,7 +6379,7 @@
           },
           {
             "metric_name": "fvd",
-            "measured": NaN,
+            "measured": null,
             "threshold": 300.0,
             "direction": "lower_is_better"
           },
@@ -5927,6 +6396,18 @@
             "direction": "lower_is_better"
           },
           {
+            "metric_name": "dino_cosine_sim",
+            "measured": null,
+            "threshold": 0.75,
+            "direction": "higher_is_better"
+          },
+          {
+            "metric_name": "lpips_vgg",
+            "measured": null,
+            "threshold": 0.25,
+            "direction": "lower_is_better"
+          },
+          {
             "metric_name": "psnr_db",
             "measured": 15.715958596846377,
             "threshold": 25.0,
@@ -5940,7 +6421,7 @@
           },
           {
             "metric_name": "chamfer_mm",
-            "measured": NaN,
+            "measured": null,
             "threshold": 5.0,
             "direction": "lower_is_better"
           }
@@ -5972,11 +6453,11 @@
         "normal_angular_error_deg": "N/A (not_produced)"
       },
       "timings": {
-        "scenario_load_ms": 0.537462008651346,
-        "fgpp_load_ms": 949.7035710373893,
-        "generate_ms": 5.826468986924738,
-        "metrics_ms": 157.6987009611912,
-        "total_ms": 1114.0768349869177
+        "scenario_load_ms": 0.8253819542005658,
+        "fgpp_load_ms": 835.5554869631305,
+        "generate_ms": 5.2113860147073865,
+        "metrics_ms": 157.17556700110435,
+        "total_ms": 998.9838019246235
       },
       "num_frames": 5,
       "resolution": [
@@ -6027,7 +6508,7 @@
           },
           {
             "metric_name": "fvd",
-            "measured": NaN,
+            "measured": null,
             "threshold": 300.0,
             "direction": "lower_is_better"
           },
@@ -6051,9 +6532,15 @@
           },
           {
             "metric_name": "dino_cosine_sim",
-            "measured": 0.6293762936650662,
+            "measured": null,
             "threshold": 0.75,
             "direction": "higher_is_better"
+          },
+          {
+            "metric_name": "lpips_vgg",
+            "measured": null,
+            "threshold": 0.25,
+            "direction": "lower_is_better"
           },
           {
             "metric_name": "psnr_db",
@@ -6069,7 +6556,7 @@
           },
           {
             "metric_name": "chamfer_mm",
-            "measured": NaN,
+            "measured": null,
             "threshold": 6.0,
             "direction": "lower_is_better"
           }
@@ -6101,11 +6588,11 @@
         "normal_angular_error_deg": "N/A (not_produced)"
       },
       "timings": {
-        "scenario_load_ms": 0.5958400433883071,
-        "fgpp_load_ms": 3777.626627997961,
-        "generate_ms": 4.16472100187093,
-        "metrics_ms": 178.96886699600145,
-        "total_ms": 3961.7222329834476
+        "scenario_load_ms": 0.768681988120079,
+        "fgpp_load_ms": 3345.423846039921,
+        "generate_ms": 5.69386500865221,
+        "metrics_ms": 191.86857994645834,
+        "total_ms": 3544.025997049175
       },
       "num_frames": 5,
       "resolution": [
@@ -6174,7 +6661,7 @@
           },
           {
             "metric_name": "fvd",
-            "measured": NaN,
+            "measured": null,
             "threshold": 300.0,
             "direction": "lower_is_better"
           },
@@ -6198,9 +6685,15 @@
           },
           {
             "metric_name": "dino_cosine_sim",
-            "measured": 0.617418674552261,
+            "measured": null,
             "threshold": 0.75,
             "direction": "higher_is_better"
+          },
+          {
+            "metric_name": "lpips_vgg",
+            "measured": null,
+            "threshold": 0.25,
+            "direction": "lower_is_better"
           },
           {
             "metric_name": "psnr_db",
@@ -6216,7 +6709,7 @@
           },
           {
             "metric_name": "chamfer_mm",
-            "measured": NaN,
+            "measured": null,
             "threshold": 7.0,
             "direction": "lower_is_better"
           }
@@ -6248,11 +6741,11 @@
         "normal_angular_error_deg": "N/A (not_produced)"
       },
       "timings": {
-        "scenario_load_ms": 0.6103509804233909,
-        "fgpp_load_ms": 1219.7115969611332,
-        "generate_ms": 4.313987970817834,
-        "metrics_ms": 153.22102000936866,
-        "total_ms": 1378.1196649651974
+        "scenario_load_ms": 0.8623189060017467,
+        "fgpp_load_ms": 1258.2900950219482,
+        "generate_ms": 8.041516994126141,
+        "metrics_ms": 185.22537301760167,
+        "total_ms": 1452.7799829374999
       },
       "num_frames": 5,
       "resolution": [
@@ -6315,7 +6808,7 @@
           },
           {
             "metric_name": "fvd",
-            "measured": NaN,
+            "measured": null,
             "threshold": 300.0,
             "direction": "lower_is_better"
           },
@@ -6338,6 +6831,18 @@
             "direction": "lower_is_better"
           },
           {
+            "metric_name": "dino_cosine_sim",
+            "measured": null,
+            "threshold": 0.75,
+            "direction": "higher_is_better"
+          },
+          {
+            "metric_name": "lpips_vgg",
+            "measured": null,
+            "threshold": 0.25,
+            "direction": "lower_is_better"
+          },
+          {
             "metric_name": "psnr_db",
             "measured": 14.65592166591762,
             "threshold": 23.0,
@@ -6351,7 +6856,7 @@
           },
           {
             "metric_name": "chamfer_mm",
-            "measured": NaN,
+            "measured": null,
             "threshold": 7.0,
             "direction": "lower_is_better"
           }
@@ -6360,10 +6865,19 @@
     }
   ],
   "geometry_probe_mode": "synthetic_self_probe",
+  "kinematics_probe_mode": "synthetic_self_probe",
+  "depth_probe_mode": "monocular_photometric_probe",
   "metrics": {
     "geometry_probe_mode": "synthetic_self_probe",
     "chamfer_mm": 48.18415,
     "f_score_1mm": 0.0,
-    "is_watertight": 0.0
+    "uv_stretch": 6.47598,
+    "is_watertight": 0.0,
+    "kinematics_probe_mode": "synthetic_self_probe",
+    "foot_sliding_cm": 3.563389,
+    "bone_length_drift_pct": 23.592622,
+    "volume_breathing_pct": 5.173011,
+    "depth_probe_mode": "monocular_photometric_probe",
+    "depth_rmse_m": 9.715292
   }
 }

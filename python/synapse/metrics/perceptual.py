@@ -16,12 +16,48 @@ of silently degrading to a non-neural proxy.
 
 from __future__ import annotations
 
+import threading
 from dataclasses import dataclass
 from typing import Any, Literal
 
 import numpy as np
 
 from synapse.metrics.image_quality import _get_cached_lpips_net, _to_float_images, lpips
+
+_DINOV2_CACHE_LOCK = threading.Lock()
+_DINOV2_MODEL_CACHE: dict[tuple[str, int, int], tuple[Any, Any, Any]] = {}
+
+
+def _get_cached_dinov2(
+    model_id: str = "facebook/dinov2-small",
+) -> tuple[Any, Any, Any]:
+    """Return cached ``(processor, model, device)`` for local DINOv2 weights.
+
+    Keyed by ``(model_id, id(AutoImageProcessor.from_pretrained), id(AutoModel.from_pretrained))``
+    so production inference reuses a single loaded model on CUDA (when available)
+    while monkeypatched unit-test doubles stay isolated.
+    """
+    import torch  # type: ignore[import-not-found,unused-ignore]
+    import transformers
+
+    proc_loader = transformers.AutoImageProcessor.from_pretrained
+    model_loader = transformers.AutoModel.from_pretrained
+    key = (model_id, id(proc_loader), id(model_loader))
+    with _DINOV2_CACHE_LOCK:
+        cached = _DINOV2_MODEL_CACHE.get(key)
+        if cached is not None:
+            return cached
+        processor = proc_loader(model_id, local_files_only=True)
+        model = model_loader(model_id, local_files_only=True)
+        if hasattr(model, "eval"):
+            model.eval()
+        device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
+        if hasattr(model, "to"):
+            model = model.to(device)
+        entry = (processor, model, device)
+        _DINOV2_MODEL_CACHE[key] = entry
+        return entry
+
 
 __all__ = [
     "PerceptualMetricResult",
@@ -182,54 +218,64 @@ def dino_cosine_sim_with_meta(
 
     effective_backend = "dinov2" if strict_neural_features else backend
 
-    if effective_backend == "dinov2":
+    if effective_backend in ("dinov2", "auto"):
         from synapse.errors import BackendUnavailableError
 
         try:
             import torch  # type: ignore[import-not-found,unused-ignore]
             import transformers
-        except ImportError as exc:
-            raise BackendUnavailableError(
-                f"DINOv2 perceptual metric requires torch and transformers: {exc}",
-                agent_fix_hint="Install synapse[gpu] or pass backend='auto' for CPU HOG oracle.",
-            ) from exc
 
-        try:
-            processor = transformers.AutoImageProcessor.from_pretrained(
-                "facebook/dinov2-small", local_files_only=True
-            )
-            model = transformers.AutoModel.from_pretrained(
-                "facebook/dinov2-small", local_files_only=True
-            )
-            model.eval()
-            if a.shape[0] == 0:
-                return PerceptualMetricResult(
-                    value=1.0,
-                    is_proxy_metric=False,
-                    backend_used="facebook/dinov2-small",
-                )
-            with torch.no_grad():
-                u8_a = [np.clip(frame * 255.0, 0, 255).astype(np.uint8) for frame in a]
-                u8_b = [np.clip(frame * 255.0, 0, 255).astype(np.uint8) for frame in b]
-                in_a = processor(images=u8_a, return_tensors="pt")
-                in_b = processor(images=u8_b, return_tensors="pt")
-                emb_a = model(**in_a).last_hidden_state[:, 0, :]
-                emb_b = model(**in_b).last_hidden_state[:, 0, :]
-                emb_a = torch.nn.functional.normalize(emb_a, dim=-1)
-                emb_b = torch.nn.functional.normalize(emb_b, dim=-1)
-                sims = (emb_a * emb_b).sum(dim=-1)
-                return PerceptualMetricResult(
-                    value=float(sims.mean().item()),
-                    is_proxy_metric=False,
-                    backend_used="facebook/dinov2-small",
-                )
-        except Exception as exc:
-            raise BackendUnavailableError(
-                f"DINOv2 local weights unavailable: {exc}",
-                agent_fix_hint=(
-                    "Cache 'facebook/dinov2-small' locally or run with backend='auto'."
-                ),
-            ) from exc
+            _ = transformers
+        except ImportError as exc:
+            if effective_backend == "dinov2":
+                raise BackendUnavailableError(
+                    f"DINOv2 perceptual metric requires torch and transformers: {exc}",
+                    agent_fix_hint="Install synapse[gpu] or pass backend='auto' for CPU HOG oracle.",
+                ) from exc
+        else:
+            try:
+                processor, model, device = _get_cached_dinov2("facebook/dinov2-small")
+                if a.shape[0] == 0:
+                    return PerceptualMetricResult(
+                        value=1.0,
+                        is_proxy_metric=False,
+                        backend_used="facebook/dinov2-small",
+                    )
+                with torch.no_grad():
+                    u8_a = [np.clip(frame * 255.0, 0, 255).astype(np.uint8) for frame in a]
+                    u8_b = [np.clip(frame * 255.0, 0, 255).astype(np.uint8) for frame in b]
+                    in_a = processor(images=u8_a, return_tensors="pt")
+                    in_b = processor(images=u8_b, return_tensors="pt")
+                    if hasattr(in_a, "to"):
+                        in_a = in_a.to(device)
+                    elif isinstance(in_a, dict):
+                        in_a = {
+                            k: (v.to(device) if hasattr(v, "to") else v) for k, v in in_a.items()
+                        }
+                    if hasattr(in_b, "to"):
+                        in_b = in_b.to(device)
+                    elif isinstance(in_b, dict):
+                        in_b = {
+                            k: (v.to(device) if hasattr(v, "to") else v) for k, v in in_b.items()
+                        }
+                    emb_a = model(**in_a).last_hidden_state[:, 0, :]
+                    emb_b = model(**in_b).last_hidden_state[:, 0, :]
+                    emb_a = torch.nn.functional.normalize(emb_a, dim=-1)
+                    emb_b = torch.nn.functional.normalize(emb_b, dim=-1)
+                    sims = (emb_a * emb_b).sum(dim=-1)
+                    return PerceptualMetricResult(
+                        value=float(sims.mean().item()),
+                        is_proxy_metric=False,
+                        backend_used="facebook/dinov2-small",
+                    )
+            except Exception as exc:
+                if effective_backend == "dinov2":
+                    raise BackendUnavailableError(
+                        f"DINOv2 local weights unavailable: {exc}",
+                        agent_fix_hint=(
+                            "Cache 'facebook/dinov2-small' locally or run with backend='auto'."
+                        ),
+                    ) from exc
 
     if a.shape[0] == 0:
         return PerceptualMetricResult(value=1.0, is_proxy_metric=True, backend_used="hog_oracle")
@@ -295,46 +341,53 @@ def lpips_vgg_with_meta(
 
     effective_backend = "vgg" if strict_neural_features else backend
 
-    if effective_backend == "vgg":
+    if effective_backend in ("vgg", "auto"):
         from synapse.errors import BackendUnavailableError
 
-        a, b = _normalize_batch_rgb(img_a, img_b)
         try:
             import lpips as _lpips_pkg  # type: ignore[import-not-found,unused-ignore]
             import torch  # type: ignore[import-not-found,unused-ignore]
 
             _ = _lpips_pkg
         except ImportError as exc:
-            raise BackendUnavailableError(
-                f"VGG LPIPS requires torch and the 'lpips' package: {exc}",
-                agent_fix_hint="Install 'lpips' and torch (synapse[gpu]), or pass backend='auto'.",
-            ) from exc
-
-        try:
-            net: Any = _get_cached_lpips_net("vgg", verbose=False)
-            if a.shape[0] == 0:
+            if effective_backend == "vgg":
+                raise BackendUnavailableError(
+                    f"VGG LPIPS requires torch and the 'lpips' package: {exc}",
+                    agent_fix_hint="Install 'lpips' and torch (synapse[gpu]), or pass backend='auto'.",
+                ) from exc
+        else:
+            a, b = _normalize_batch_rgb(img_a, img_b)
+            try:
+                net: Any = _get_cached_lpips_net("vgg", verbose=False)
+                if a.shape[0] == 0:
+                    return PerceptualMetricResult(
+                        value=0.0,
+                        is_proxy_metric=False,
+                        backend_used="lpips_vgg16",
+                    )
+                device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
+                ta = torch.from_numpy(a.transpose(0, 3, 1, 2).copy()).float() * 2.0 - 1.0
+                tb = torch.from_numpy(b.transpose(0, 3, 1, 2).copy()).float() * 2.0 - 1.0
+                if hasattr(ta, "to"):
+                    ta = ta.to(device)
+                if hasattr(tb, "to"):
+                    tb = tb.to(device)
+                with torch.no_grad():
+                    val = net(ta, tb)
                 return PerceptualMetricResult(
-                    value=0.0,
+                    value=float(np.clip(val.mean().item(), 0.0, 1.0)),
                     is_proxy_metric=False,
                     backend_used="lpips_vgg16",
                 )
-            ta = torch.from_numpy(a.transpose(0, 3, 1, 2).copy()).float() * 2.0 - 1.0
-            tb = torch.from_numpy(b.transpose(0, 3, 1, 2).copy()).float() * 2.0 - 1.0
-            with torch.no_grad():
-                val = net(ta, tb)
-            return PerceptualMetricResult(
-                value=float(np.clip(val.mean().item(), 0.0, 1.0)),
-                is_proxy_metric=False,
-                backend_used="lpips_vgg16",
-            )
-        except Exception as exc:
-            raise BackendUnavailableError(
-                f"VGG LPIPS evaluation failed: {exc}",
-                agent_fix_hint="Ensure VGG16 pretrained weights are cached or pass backend='auto'.",
-            ) from exc
+            except Exception as exc:
+                if effective_backend == "vgg":
+                    raise BackendUnavailableError(
+                        f"VGG LPIPS evaluation failed: {exc}",
+                        agent_fix_hint="Ensure VGG16 pretrained weights are cached or pass backend='auto'.",
+                    ) from exc
 
     return PerceptualMetricResult(
-        value=float(lpips(img_a, img_b)),
+        value=float(lpips(img_a, img_b, backend="proxy")),
         is_proxy_metric=True,
         backend_used="sobel_gradient_proxy",
     )

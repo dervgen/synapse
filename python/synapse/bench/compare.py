@@ -102,14 +102,19 @@ class ModelComparisonRow:
     timestamp_utc: str | None = None
     hardware: str | None = None
     fvd_is_proxy: bool | None = None
+    dino_is_proxy: bool | None = None
+    lpips_vgg_is_proxy: bool | None = None
+    provenance_tier: str | None = None
     gate_pass_rate: float | None = None
     scenarios_passed: int | None = None
     scenarios_failed: int | None = None
+    ineligible_reasons: list[str] = field(default_factory=list)
 
     def to_dict(self) -> dict[str, Any]:
         return {
             "model_name": self.model_name,
             "is_mock": self.is_mock,
+            "provenance_tier": self.provenance_tier,
             "overall_score": self.overall_score,
             "coverage_ratio": self.coverage_ratio,
             "incomplete": self.incomplete,
@@ -118,9 +123,12 @@ class ModelComparisonRow:
             "timestamp_utc": self.timestamp_utc,
             "hardware": self.hardware,
             "fvd_is_proxy": self.fvd_is_proxy,
+            "dino_is_proxy": self.dino_is_proxy,
+            "lpips_vgg_is_proxy": self.lpips_vgg_is_proxy,
             "gate_pass_rate": self.gate_pass_rate,
             "scenarios_passed": self.scenarios_passed,
             "scenarios_failed": self.scenarios_failed,
+            "ineligible_reasons": list(self.ineligible_reasons),
             "measured_metrics": list(self.measured_metrics),
             "missing_metrics": list(self.missing_metrics),
             "track_scores": {k: v.to_dict() for k, v in self.track_scores.items()},
@@ -221,19 +229,28 @@ def _extract_optional_str(payload: dict[str, Any], key: str) -> str | None:
     return None
 
 
+def _extract_proxy_flag(
+    payload: dict[str, Any],
+    raw_flat: dict[str, float],
+    key: str,
+) -> bool | None:
+    """Determine whether a neural metric proxy flag (*key*) is set on this run."""
+    top = payload.get(key)
+    if isinstance(top, bool):
+        return top
+    if isinstance(top, (int, float)) and math.isfinite(float(top)):
+        return float(top) > 0.0
+    if key in raw_flat and math.isfinite(raw_flat[key]):
+        return raw_flat[key] > 0.0
+    return None
+
+
 def _extract_fvd_is_proxy(
     payload: dict[str, Any],
     raw_flat: dict[str, float],
 ) -> bool | None:
     """Determine whether FVD in this run was computed via a non-neural proxy."""
-    top = payload.get("fvd_is_proxy")
-    if isinstance(top, bool):
-        return top
-    if isinstance(top, (int, float)) and math.isfinite(float(top)):
-        return float(top) > 0.0
-    if "fvd_is_proxy" in raw_flat and math.isfinite(raw_flat["fvd_is_proxy"]):
-        return raw_flat["fvd_is_proxy"] > 0.0
-    return None
+    return _extract_proxy_flag(payload, raw_flat, "fvd_is_proxy")
 
 
 def _extract_gate_stats(payload: dict[str, Any]) -> tuple[float | None, int | None, int | None]:
@@ -285,30 +302,58 @@ def _compute_track_winners(group: list[ModelComparisonRow]) -> dict[str, str]:
 
 
 def _extract_flat_metrics(payload: dict[str, Any]) -> dict[str, float]:
-    """Flatten metrics from either a flat dict or a ``BenchPipelineRunner`` report JSON."""
-    accum: dict[str, list[float]] = {}
+    """Flatten metrics from either a flat dict or a ``BenchPipelineRunner`` report JSON.
 
-    def _collect(src: dict[str, Any]) -> None:
+    Never double-pools keys that appear in both per-scenario ``reports[*].metrics``
+    and top-level ``payload["metrics"]``: per-scenario measurements take precedence
+    and top-level ``payload["metrics"]`` only fills in track-level metrics absent
+    from per-scenario reports.
+    """
+    report_accum: dict[str, list[float]] = {}
+    top_accum: dict[str, list[float]] = {}
+
+    def _collect(src: dict[str, Any], target: dict[str, list[float]]) -> None:
         for k, v in src.items():
             if isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(float(v)):
-                accum.setdefault(k, []).append(float(v))
+                target.setdefault(k, []).append(float(v))
             elif isinstance(v, bool):
-                accum.setdefault(k, []).append(1.0 if v else 0.0)
+                target.setdefault(k, []).append(1.0 if v else 0.0)
 
-    if isinstance(payload.get("metrics"), dict):
-        _collect(payload["metrics"])
     if isinstance(payload.get("reports"), list):
         for rep in payload["reports"]:
             if isinstance(rep, dict) and isinstance(rep.get("metrics"), dict):
-                _collect(rep["metrics"])
-    if not accum:
-        _collect(payload)
+                _collect(rep["metrics"], report_accum)
+    if isinstance(payload.get("metrics"), dict):
+        _collect(payload["metrics"], top_accum)
 
-    return {k: sum(vals) / len(vals) for k, vals in accum.items() if vals}
+    merged: dict[str, float] = {
+        k: sum(vals) / len(vals) for k, vals in report_accum.items() if vals
+    }
+    for k, vals in top_accum.items():
+        if k not in merged and vals:
+            merged[k] = sum(vals) / len(vals)
+
+    if not merged:
+        fallback_accum: dict[str, list[float]] = {}
+        _collect(payload, fallback_accum)
+        merged = {k: sum(vals) / len(vals) for k, vals in fallback_accum.items() if vals}
+
+    return merged
 
 
-def _normalize_metric(value: float, direction: Direction, scale: float) -> float:
-    """Map raw metric onto ``[0.0, 1.0]`` (higher always better)."""
+def _normalize_metric(
+    value: float,
+    direction: Direction,
+    scale: float,
+    metric_name: str | None = None,
+) -> float:
+    """Map raw metric onto ``[0.0, 1.0]`` (higher always better).
+
+    ``uv_stretch`` has isometric optimum ``1.0`` on ``[1.0, inf)``, so it maps
+    via ``clamp(1.0 - (v - 1.0) / 1.0, 0.0, 1.0)`` (``1.0 -> 1.0``, ``2.0 -> 0.0``).
+    """
+    if metric_name == "uv_stretch":
+        return float(max(0.0, min(1.0, 1.0 - (value - 1.0) / 1.0)))
     if direction == "higher_is_better":
         return float(max(0.0, min(1.0, value / max(scale, 1e-8))))
     return float(max(0.0, min(1.0, 1.0 - (value / max(scale, 1e-8)))))
@@ -358,7 +403,10 @@ def aggregate_four_track_scores(
         git_sha = _extract_optional_str(payload, "git_sha")
         timestamp_utc = _extract_optional_str(payload, "timestamp_utc")
         hardware = _extract_optional_str(payload, "hardware")
+        provenance_tier = _extract_optional_str(payload, "provenance_tier")
         fvd_is_proxy = _extract_fvd_is_proxy(payload, raw_flat)
+        dino_is_proxy = _extract_proxy_flag(payload, raw_flat, "dino_is_proxy")
+        lpips_vgg_is_proxy = _extract_proxy_flag(payload, raw_flat, "lpips_vgg_is_proxy")
         gate_pass_rate, scenarios_passed, scenarios_failed = _extract_gate_stats(payload)
 
         track_scores: dict[str, TrackScore] = {}
@@ -377,7 +425,7 @@ def aggregate_four_track_scores(
                     val = flat[m_name]
                     t_metrics[m_name] = round(val, 6)
                     t_measured.append(m_name)
-                    norm_vals.append(_normalize_metric(val, direction, scale))
+                    norm_vals.append(_normalize_metric(val, direction, scale, metric_name=m_name))
                 else:
                     # Penalize missing metrics as 0.0 instead of skipping them
                     t_missing.append(m_name)
@@ -410,7 +458,25 @@ def aggregate_four_track_scores(
             else 0.0
         )
         row_incomplete = row_cov < 1.0
-        row_passed = (not strict_coverage) or (not row_incomplete)
+
+        ineligible_reasons: list[str] = []
+        if gate_pass_rate is not None and gate_pass_rate <= 0.0:
+            ineligible_reasons.append("gate_pass_rate_zero")
+        if fvd_is_proxy is True:
+            ineligible_reasons.append("fvd_is_proxy")
+        if dino_is_proxy is True:
+            ineligible_reasons.append("dino_is_proxy")
+        if lpips_vgg_is_proxy is True:
+            ineligible_reasons.append("lpips_vgg_is_proxy")
+        if not is_mock:
+            if provenance_tier is not None and provenance_tier != "Tier-G":
+                ineligible_reasons.append(f"provenance_tier_not_tier_g:{provenance_tier}")
+            elif strict_real_models and provenance_tier != "Tier-G":
+                ineligible_reasons.append("provenance_tier_missing_for_strict_real")
+
+        row_passed = ((not strict_coverage) or (not row_incomplete)) and (
+            is_mock or not ineligible_reasons
+        )
         rows.append(
             ModelComparisonRow(
                 model_name=model_name,
@@ -427,25 +493,32 @@ def aggregate_four_track_scores(
                 timestamp_utc=timestamp_utc,
                 hardware=hardware,
                 fvd_is_proxy=fvd_is_proxy,
+                dino_is_proxy=dino_is_proxy,
+                lpips_vgg_is_proxy=lpips_vgg_is_proxy,
+                provenance_tier=provenance_tier,
                 gate_pass_rate=gate_pass_rate,
                 scenarios_passed=scenarios_passed,
                 scenarios_failed=scenarios_failed,
+                ineligible_reasons=ineligible_reasons,
             )
         )
 
     rows.sort(key=lambda r: r.overall_score, reverse=True)
     real_models = [r for r in rows if not r.is_mock]
+    eligible_real_models = [r for r in real_models if not r.ineligible_reasons]
     mock_references = [r for r in rows if r.is_mock]
 
-    real_overall_winner: str | None = real_models[0].model_name if real_models else None
+    real_overall_winner: str | None = (
+        eligible_real_models[0].model_name if eligible_real_models else None
+    )
     mock_reference_winner: str | None = mock_references[0].model_name if mock_references else None
-    real_track_winners = _compute_track_winners(real_models)
+    real_track_winners = _compute_track_winners(eligible_real_models)
     mock_reference_track_winners = _compute_track_winners(mock_references)
 
-    if real_models:
+    if eligible_real_models:
         overall_winner: str | None = real_overall_winner
         track_winners = dict(real_track_winners)
-    elif allow_mock_winner and not strict_real_models:
+    elif not real_models and allow_mock_winner and not strict_real_models:
         overall_winner = mock_reference_winner
         track_winners = dict(mock_reference_track_winners)
     else:
@@ -453,8 +526,11 @@ def aggregate_four_track_scores(
         track_winners = {}
 
     report_incomplete = any(r.incomplete for r in rows)
-    report_passed = ((not strict_coverage) or (not report_incomplete)) and (
-        (not strict_real_models) or bool(real_models)
+    real_models_passed = all(r.passed for r in real_models)
+    report_passed = (
+        ((not strict_coverage) or (not report_incomplete))
+        and real_models_passed
+        and ((not strict_real_models) or bool(eligible_real_models))
     )
     min_cov = min((r.coverage_ratio for r in rows), default=0.0)
     all_defined_ordered = [

@@ -79,13 +79,21 @@ def _extract_mesh_parts(
 
 
 def _split_video_into_clips(video: np.ndarray) -> list[np.ndarray]:
-    """Split a ``[T, H, W, 3]`` sequence (``T >= 2``) into >= 2 sub-clips for FVD."""
+    """Split a ``[T, H, W, 3]`` sequence (``T >= 2``) into >= 2 sub-clips for FVD.
+
+    When ``T >= 17`` (or ``T >= 32``), ensures every returned clip has at least
+    16 frames so neural R3D-18 FVD has valid temporal support. For shorter
+    sequences (``T < 17``), produces diagnostic sub-clips that callers MUST
+    flag with ``fvd_is_proxy=1.0`` (insufficient temporal support).
+    """
     t_len = int(video.shape[0])
     if t_len < 2:
         return []
     if t_len < 4:
         return [video[: t_len - 1], video[1:]]
-    clip_len = max(2, t_len // 2)
+    if 17 <= t_len < 32:
+        return [video[:16], video[t_len - 16 :]]
+    clip_len = max(16, t_len // 2) if t_len >= 32 else max(2, t_len // 2)
     stride = max(1, clip_len // 2)
     clips: list[np.ndarray] = []
     start = 0

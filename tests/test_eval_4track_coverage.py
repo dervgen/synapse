@@ -338,7 +338,8 @@ def test_supplement_track1_and_track3_cli_flags_pass_strict_coverage(
     res: dict[str, Any] = json.loads(capsys.readouterr().out)
     assert res["coverage_ratio"] == pytest.approx(1.0)
     assert res["missing_metrics"] == []
-    assert res["real_overall_winner"] == "real_video_suite"
+    # CPU proxy / 0% gate pass rate run MUST NOT be crowned real_overall_winner (NEG-V8-04)
+    assert res["real_overall_winner"] is None
     assert res["suite_composition"]["track1_3d_assets_supplements"] == [str(t1_json)]
     assert res["suite_composition"]["track3_kinematics_supplements"] == [
         str(t3_motion),

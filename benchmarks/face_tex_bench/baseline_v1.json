@@ -32,5 +32,7 @@
         }
       }
     }
-  }
+  },
+  "provenance_tier": "Tier-S",
+  "provenance_mode": "synthetic_contract_probe"
 }

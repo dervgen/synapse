@@ -345,8 +345,13 @@ def normalize_metric_dict(raw: Mapping[str, float]) -> dict[str, float]:
     """
     normalized: dict[str, float] = {}
     for key, raw_val in raw.items():
-        if key == "fvd" and getattr(raw_val, "is_proxy_metric", False):
-            normalized["fvd_is_proxy"] = 1.0
+        if getattr(raw_val, "is_proxy_metric", False):
+            if key == "fvd":
+                normalized["fvd_is_proxy"] = 1.0
+            elif key == "dino_cosine_sim":
+                normalized["dino_is_proxy"] = 1.0
+            elif key == "lpips_vgg":
+                normalized["lpips_vgg_is_proxy"] = 1.0
         if isinstance(raw_val, str):
             try:
                 normalized[key] = float(raw_val)
@@ -432,10 +437,18 @@ def evaluate_metrics_gate(
         if name not in resolved_measured:
             continue
         raw_val = resolved_measured[name]
-        # Reject 9D statistical proxy FVD on production I3D FVD gates
-        if canonical_name == "fvd" and (
+        # Reject non-neural proxy metrics on production neural gates (FVD, DINOv2, LPIPS-VGG)
+        proxy_flag_key: str | None = None
+        if canonical_name == "fvd":
+            proxy_flag_key = "fvd_is_proxy"
+        elif canonical_name == "dino_cosine_sim":
+            proxy_flag_key = "dino_is_proxy"
+        elif canonical_name == "lpips_vgg":
+            proxy_flag_key = "lpips_vgg_is_proxy"
+
+        if proxy_flag_key is not None and (
             getattr(raw_val, "is_proxy_metric", False)
-            or float(resolved_measured.get("fvd_is_proxy", 0.0)) > 0.5
+            or float(resolved_measured.get(proxy_flag_key, 0.0)) > 0.5
         ):
             seen_canonical.add(canonical_name)
             violations.append(

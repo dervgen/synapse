@@ -406,26 +406,12 @@ def compute_relight_flip_proxy(
     gt_rgb: np.ndarray,
     mask: np.ndarray | None = None,
 ) -> float:
-    """Compute perceptual FLIP-like error in ``[0, 1]`` (lower is better; pure NumPy fallback)."""
+    """Compute perceptual FLIP error in ``[0, 1]`` via ``image_quality.flip_error`` (``@aether//metrics``)."""
+    from synapse.metrics.image_quality import flip_error
+
     p = np.clip(np.asarray(pred_rgb, dtype=np.float64), 0.0, 1.0)
     g = np.clip(np.asarray(gt_rgb, dtype=np.float64), 0.0, 1.0)
-    de = ciede2000_delta_e(rgb_to_cielab(p), rgb_to_cielab(g))
-    # Combine perceptual color difference (scaled by JND ~ 12.0) with luminance gradient difference
-    p_lum = 0.2126 * p[..., 0] + 0.7152 * p[..., 1] + 0.0722 * p[..., 2]
-    g_lum = 0.2126 * g[..., 0] + 0.7152 * g[..., 1] + 0.0722 * g[..., 2]
-    pgx = np.diff(p_lum, axis=1, prepend=p_lum[:, :1])
-    pgy = np.diff(p_lum, axis=0, prepend=p_lum[:1, :])
-    ggx = np.diff(g_lum, axis=1, prepend=g_lum[:, :1])
-    ggy = np.diff(g_lum, axis=0, prepend=g_lum[:1, :])
-    grad_diff = np.hypot(pgx - ggx, pgy - ggy)
-    flip_map = np.clip(
-        0.65 * (1.0 - np.exp(-de / 12.0)) + 0.35 * np.clip(grad_diff * 4.0, 0.0, 1.0), 0.0, 1.0
-    )
-    if mask is not None:
-        m = np.asarray(mask, dtype=np.float64) > 0.5
-        if np.any(m):
-            return float(np.mean(flip_map[m]))
-    return float(np.mean(flip_map))
+    return float(flip_error(p, g, mask=mask, use_native=True))
 
 
 def compute_lpips_feature_proxy(
