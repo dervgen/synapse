@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import base64
-import json
 import sys
 import tomllib
 import zlib
@@ -175,10 +174,10 @@ def test_td_p1_01_packaging_version_and_one_way_profiles_ssot(tmp_path: Path) ->
     assert len(WEARABLE_PART_LABELS) == 15
 
 
-def test_td_p1_02_data_inspector_uses_pnpm_lock_and_apache_license() -> None:
-    """TD-P1-02: tools/data-inspector uses pnpm-lock.yaml (not package-lock.json) and Apache-2.0."""
+def test_td_p1_02_data_inspector_retired_with_archive_record() -> None:
+    """PR-M96-01 (Option A): tools/data-inspector is formally retired and documented."""
     di_dir = _REPO_ROOT / "tools" / "data-inspector"
-    pkg = json.loads((di_dir / "package.json").read_text(encoding="utf-8"))
-    assert pkg["license"] == "Apache-2.0"
-    assert (di_dir / "pnpm-lock.yaml").is_file()
-    assert not (di_dir / "package-lock.json").exists()
+    assert not di_dir.exists(), "tools/data-inspector must remain retired (PR-M96-01 Option A)"
+    retirement_doc = _REPO_ROOT / "docs" / "archive" / "RETIREMENT-DATA-INSPECTOR.md"
+    assert retirement_doc.is_file()
+    assert "PR-M96-01" in retirement_doc.read_text(encoding="utf-8")

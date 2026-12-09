@@ -321,11 +321,11 @@ flowchart LR
 - **前置依赖**: `PR-52` · **预估规模**: ~620 LOC（2.0 人天）
 - **建议标题**: `fix(inspector): replace hash-gradient stub with real bundle/mesh/EXR preview and safe IPC/thread shutdown [model-tag]`
 - **改造清单**:
-  - `[MODIFY]` `tools/data-inspector/native/BUILD.bazel` · [tools/data-inspector/native/inspector_app.cc](../../../tools/data-inspector/native/inspector_app.cc)
+  - `[MODIFY]` `tools/data-inspector/native/BUILD.bazel` · `tools/data-inspector/native/inspector_app.cc` (retired)
     - 引入轻量标准 JSON 解析（消除脆弱 `std::string::find` 解析）；
     - 使用非阻塞轮询/EOF 通知并优雅 `join()` 回收 `m_stdinThread`，消除析构 `detach()` 带来的野指针与竞态风险；
     - 实装真实的 `inspection.v1.0` Bundle 读取：解析 `.obj`/`.glb` 网格投影线框/法线着色与真实通道数据渲染（替换 `fnv1aHash` 纯渐变占位画布），响应 `viewMode`（`mesh` / `fgpp` / `comparison`）与时间轴锚点切换。
-  - `[MODIFY]` [tools/data-inspector/electron/main.js](../../../tools/data-inspector/electron/main.js) · [tools/data-inspector/renderer/src/app.js](../../../tools/data-inspector/renderer/src/app.js)
+  - `[MODIFY]` `tools/data-inspector/electron/main.js` (retired) · `tools/data-inspector/renderer/src/app.js` (retired)
     - 将全帧 `Buffer.from` 跨 Electron IPC 的 ~110 MB/s 内存拷贝优化为按需降采样/脏区更新或原生 SHM 直读协议，同步连通 `animation` / `video` / `comparison`（Wipe/Diff）UI Tab 状态控制流与测试。
 - **`ubuntu24` 验收命令与门禁断言**:
   ```bash

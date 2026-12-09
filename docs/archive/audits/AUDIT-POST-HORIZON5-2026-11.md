@@ -197,8 +197,8 @@ stale_after: 2027-11-19T00:00:00Z
 
 #### `[H6-P0-09]` `inspector_app.cc` 泄露 POSIX 头文件 + Windows 死锁 + OBJ 越界读 `SIGSEGV` + `-DNDEBUG` 测试断言全蒸发
 - **精确位置**:
-  - [tools/data-inspector/native/inspector_app.cc:8-11, 42-45, 113-174, 220-237, 474-578](../../../tools/data-inspector/native/inspector_app.cc#L8-L45)
-  - [tools/data-inspector/native/test_inspector.cc:7, 25-185](../../../tools/data-inspector/native/test_inspector.cc#L7-L185)
+  - `tools/data-inspector/native/inspector_app.cc:8-11, 42-45, 113-174, 220-237, 474-578` (retired)
+  - `tools/data-inspector/native/test_inspector.cc:7, 25-185` (retired)
 - **代码实证与根因**:
   - 直接 `#include <poll.h>` / `<unistd.h>`，直接违反生态 Always-On Rule #9（OS 差异必须收敛至 `@aether//pal`）；在 Windows 上 `poll()` 被宏屏蔽后 `std::getline(std::cin, ...)` 永久阻塞，导致析构阶段 `m_stdinThread.join()` 死锁；
   - OBJ 解析虽跳过越界索引的面法线计算，但未把非法面从 `m_mesh.faces` 删除，使 `renderFrame()`（`line 479`）发生堆越界读 `SIGSEGV`；渲染器缺少 Z-Buffer（正背面直接覆盖）、不支持负相对索引及 Quad 第 4 顶点、完全不解析 `.glb` 与 `.exr`（加载真实 Bundle 静默画 8 顶点方块）；
@@ -208,9 +208,9 @@ stale_after: 2027-11-19T00:00:00Z
 
 #### `[H6-P0-10]` Electron SHM 读取在 macOS/Windows 100% 失效 + `InspectionBundle` 四方契约分裂
 - **精确位置**:
-  - [tools/data-inspector/electron/shm-reader.js:36-49, 114-156](../../../tools/data-inspector/electron/shm-reader.js#L36-L156) · [electron/main.js:134](../../../tools/data-inspector/electron/main.js#L134)
+  - `tools/data-inspector/electron/shm-reader.js:36-49, 114-156` (retired) · `electron/main.js:134` (retired)
   - [schemas/bundle.v1.0.schema.json:14](../../../schemas/bundle.v1.0.schema.json#L14) · [python/synapse/bench/bundle_exporter.py:36, 95-98](../../../python/synapse/bench/bundle_exporter.py#L36-L98)
-  - [tools/data-inspector/renderer/src/app.js:67-69, 113-122, 193-196](../../../tools/data-inspector/renderer/src/app.js#L67-L196)
+  - `tools/data-inspector/renderer/src/app.js:67-69, 113-122, 193-196` (retired)
 - **代码实证与根因**:
   - `shm-reader.js` 在非 Linux 平台查找 `os.tmpdir()/shmName` 磁盘文件，而 `@aether//pal:shm` 调用内核 `shm_open` / `CreateFileMappingW` 从不写入 `/tmp` 或 `%TEMP%`，导致 macOS/Windows 下 `fs.existsSync` 恒返回 `false`（且 macOS `PSHMNAMLEN=31`）；Linux 仍每帧拷贝整块 RGBA 经 Electron IPC 发送；
   - `bundle.v1.0.schema.json` 锁死 `"const": "synapse.bundle.v1.0"`，`bundle_exporter.py` 锁死 `"inspection.v1.0"`，而 `test/fixtures/*/bundle.json` 使用裸字符串 `sources` 令两者都失败；UI `app.js` 直接字符串化 `SourceEntry` 显示 `[object Object]`，点击视图 Tab 向 `validateNativeCommand` 发送 `'source'|'animation'` 必然触发未捕获 Promise 异常。

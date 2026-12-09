@@ -109,7 +109,7 @@ strict = true
 mypy_path = ["python"]
 explicit_package_bases = true
 files = ["python/synapse", "python/dervgen_serving", "tests", "scripts", "tools"]
-exclude = ["bazel-.*", ".*\\.runfiles", "\\.pytest_tmp", "tools/data-inspector"]
+exclude = ["bazel-.*", ".*\\.runfiles", "\\.pytest_tmp"]
 
 [[tool.mypy.overrides]]
 module = [

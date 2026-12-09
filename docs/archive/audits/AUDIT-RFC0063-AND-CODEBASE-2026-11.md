@@ -173,13 +173,13 @@ stale_after: 2027-11-19T00:00:00Z
 ### 3.4 可视化检查器 `tools/data-inspector` (`PR-55` 遗留欠账)
 
 1. **`AUD-P0-05` / C++ Native SHM Server 内存安全、构建与假渲染（P0）**：
-   - **C++20 标准未定义行为 / 死锁**：[inspector_app.cc:109-114](../../../tools/data-inspector/native/inspector_app.cc#L109-L114) 在工作线程仍在 `std::getline(std::cin, line)` 阻塞读取期间，主线程直接调用 `std::cin.rdbuf(nullptr);` 企图打断阻塞读，再执行 `stdin_thread.join()`，触发并发流竞争与退出挂死风险；
+   - **C++20 标准未定义行为 / 死锁**：`inspector_app.cc:109-114` (retired) 在工作线程仍在 `std::getline(std::cin, line)` 阻塞读取期间，主线程直接调用 `std::cin.rdbuf(nullptr);` 企图打断阻塞读，再执行 `stdin_thread.join()`，触发并发流竞争与退出挂死风险；
    - **手写字符串解析 JSON**：`inspector_app.cc:46-93` 通过 `line.find(...)` 手写抽取 SEP 字段；
    - **假渲染画布**：`inspector_app.cc:268-348`（`renderViewport`）当前仅按 `mesh_name` 哈希输出 `fnv1aHash` 噪点或 UV 渐变图，未加载真实 `InspectionBundle` 的网格或 `.exr` AOV；
    - **Bazel 构建断裂与配置重复**：`tools/data-inspector/native/.bazelrc` 缺少 `bcr.dervgen.com` 私服/本地 vendor 回退，导致 `ubuntu24` 访问外部 `bcr.bazel.build` 获取 `spdlog/1.17.0` TLS 失败；且 `native/.bazelrc` 与 `native/BUILD.bazel` `COMMON_COPTS` 重复声明 `-fno-exceptions -fno-rtti`。
 2. **`AUD-P1-04` / Electron 壳契约错配与高拷贝 IPC（P1）**：
-   - **Bundle 数据契约崩溃**：[bundle-manager.js:61,83](../../../tools/data-inspector/electron/bundle-manager.js#L61-L83) 直接对 `manifest.sources`（Python `export_inspection_bundle` 写出的是对象列表 `SourceEntry`，而非纯字符串路径）拼接 `path.join(bundleDir, sourceRel)`，导致运行时 `TypeError`；
-   - **非共享内存整帧 IPC**：[main.js:128-139](../../../tools/data-inspector/electron/main.js#L128-L139) 与 [renderer/src/app.js:186-193](../../../tools/data-inspector/renderer/src/app.js#L186-L193) 通过 Electron JSON IPC 回传整帧数组而非真实 POSIX SHM 零拷贝消费，`currentView` 切换状态未驱动 C++ 通道切换。
+   - **Bundle 数据契约崩溃**：`bundle-manager.js:61,83` (retired) 直接对 `manifest.sources`（Python `export_inspection_bundle` 写出的是对象列表 `SourceEntry`，而非纯字符串路径）拼接 `path.join(bundleDir, sourceRel)`，导致运行时 `TypeError`；
+   - **非共享内存整帧 IPC**：`main.js:128-139` (retired) 与 `renderer/src/app.js:186-193` (retired) 通过 Electron JSON IPC 回传整帧数组而非真实 POSIX SHM 零拷贝消费，`currentView` 切换状态未驱动 C++ 通道切换。
 
 ### 3.5 类型门禁、测试性能与技术债务 (`ENGINEERING`)
 

@@ -103,7 +103,7 @@ flowchart LR
 - **精确改动清单**:
   1. 修复 [.github/workflows/ci.yml](../../../.github/workflows/ci.yml)：全部 4 处 `repository: dervgen/aether` 更正为 `sautille-stroke/aether` 并补 `id: checkout-aether`；为 `python-fast`/`python-slow` 注入 `bazel-contrib/setup-bazel` 与 `AETHER_ROOT: ${{ github.workspace }}/aether`；将 `native-bazel` 中已删 `synapse/csrc/geometry` 替换为在 `aether` 下跑 `bazel test //geo:all //python:all`；移除 `docs-and-bench-gate` 非法 `--timeout=60 || true`，改调 `scripts/check_doc_links.py`。
   2. 升级 [scripts/build_native.py](../../../scripts/build_native.py) 与 [python/synapse/bridge/aether_bridge.py](../../../python/synapse/bridge/aether_bridge.py)：默认 `--output-dir` 设为 `repo_root / "python"`，同步编译并安装 `//python:aether_geo` 与 `//python:aether_metrics`，向 Bazel 透传 `--output_user_root=/var/cache/bazel`（可写时）与安全 `--downloader_config=` 覆盖；统一 `aether_bridge.py` 探测缓存并提供 `reset_aether_probe_cache()`。
-  3. 硬化 [tools/data-inspector/native/.bazelrc](../../../tools/data-inspector/native/.bazelrc)：移除公网不可达内网 IP 首选阻断与重复 `--config=opt` 展开。
+  3. 硬化 `tools/data-inspector/native/.bazelrc` (retired)：移除公网不可达内网 IP 首选阻断与重复 `--config=opt` 展开。
 - **`ubuntu24` 验收命令**:
   ```bash
   /root/venv-synapse/bin/python scripts/build_native.py --json
@@ -146,7 +146,7 @@ flowchart LR
 - **前置依赖**: 无
 - **预估体量**: ~380 LOC · **Worktree 分支**: `docs/pr-156-wire-contracts-ssot-zero-links`
 - **精确改动清单**:
-  1. 逐字段重写 [docs/WIRE_CONTRACTS.md](../../WIRE_CONTRACTS.md)：删除幻觉第 16 通道 `RoughnessMetallic.B`、`MotionVector.XY` 订正为 `HALF (2B)`（总计 15ch `34 B/px`）、订正 `.R=Roughness`/`.G=Metallic`；§2.1 订正为 `bundle_manifest.json` + 6 位 `frame_XXXXXX.exr` + `result_manifest.json`；§4.1 1:1 对齐 [inspector_shm_server.h](../../../tools/data-inspector/native/inspector_shm_server.h#L40-L52)。
+  1. 逐字段重写 [docs/WIRE_CONTRACTS.md](../../WIRE_CONTRACTS.md)：删除幻觉第 16 通道 `RoughnessMetallic.B`、`MotionVector.XY` 订正为 `HALF (2B)`（总计 15ch `34 B/px`）、订正 `.R=Roughness`/`.G=Metallic`；§2.1 订正为 `bundle_manifest.json` + 6 位 `frame_XXXXXX.exr` + `result_manifest.json`；§4.1 1:1 对齐 `inspector_shm_server.h` (retired)。
   2. 将 `docs/AUDIT_AND_ARCHITECTURE.md` 与 `docs/DESIGN_REVIEW_AND_ALIGNMENT.md` 归档至 `docs/archive/`；更新 `README.md`、`AGENTS.md`、`docs/ARCHITECTURE.md`、`.agents/skills/*/SKILL.md` 及历史归档中指向已删 `csrc/geometry/` 的全部相对链接。
 - **`ubuntu24` 验收命令**: `/root/venv-synapse/bin/python scripts/check_doc_links.py`（`0 broken local link(s)`）。
 
@@ -289,8 +289,8 @@ flowchart LR
 - **前置依赖**: `PR-153`
 - **预估体量**: ~560 LOC · **Worktree 分支**: `feat/pr-168-inspector-true-exr-multientity-4tab`
 - **精确改动清单**:
-  1. 在 [inspector_app.cc](../../../tools/data-inspector/native/inspector_app.cc) `renderFrame()` 真实消费 `m_fgppAov`（支持单文件与 `fgpp/` 序列及 `ZIP`/`ZIPS` 解压）、多实体独立可见性渲染及 `Tab 1/2/3` 动画/AOV/左右对比逻辑，前端 [app.js](../../../tools/data-inspector/renderer/src/app.js) 接通时间轴、对比指标与截图导出按钮。
-  2. 根治 `resizeViewport` SHM inode 孤立冻屏（头部 `generation` 重连 + `_lastFrameReady` 重置）；将 [shm-reader.js](../../../tools/data-inspector/electron/shm-reader.js) 缓冲轮转推迟至 Seqlock 校验后；`test-bundle-loading.js` 补 `--shm-file` 通 macOS/Windows。
+  1. 在 `inspector_app.cc` (retired) `renderFrame()` 真实消费 `m_fgppAov`（支持单文件与 `fgpp/` 序列及 `ZIP`/`ZIPS` 解压）、多实体独立可见性渲染及 `Tab 1/2/3` 动画/AOV/左右对比逻辑，前端 `app.js` (retired) 接通时间轴、对比指标与截图导出按钮。
+  2. 根治 `resizeViewport` SHM inode 孤立冻屏（头部 `generation` 重连 + `_lastFrameReady` 重置）；将 `shm-reader.js` (retired) 缓冲轮转推迟至 Seqlock 校验后；`test-bundle-loading.js` 补 `--shm-file` 通 macOS/Windows。
   3. 补齐 `filesystem` `std::error_code`、视口裁剪防 Bresenham 死循环、`size_t` 索引防溢与 OBJ 体积上限。
 - **`ubuntu24` 验收命令**: `(cd tools/data-inspector/native && bazel test //:test_inspector && bazel build //:data-inspector-native) && node tools/data-inspector/test/test-bundle-loading.js`。
 

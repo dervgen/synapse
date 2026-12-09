@@ -107,7 +107,7 @@ synapse/
 │   ├── wire_guard.py                    # 从 @aether//fgpp (fgpp_types.h) 生成并校验 schema.py
 │   ├── import_dag_guard.py              # 5-Tier 架构导入分层守护器
 │   ├── sync_ruff_ssot.py                # 同步并校验 @rules_dervgen_env//config/ruff.toml SSOT
-│   └── data-inspector/                  # Electron + @aether//pal:shm Native C++ 检查器
+│   └── (data-inspector/ 已于 PR-M96-01 退役归档，见 docs/archive/RETIREMENT-DATA-INSPECTOR.md)
 │       ├── package.json                 # Electron 33 + pnpm-lock.yaml (Apache-2.0)
 │       ├── electron/                    # 主进程 (SHM 读取、Bundle 管理、synapse-bench CLI 桥接)
 │       ├── renderer/                    # 5 大视图 (Source / Anim / Video+FGPP / Recon / Compare)
