@@ -83,12 +83,18 @@ from synapse.recon.face_tex.schemas import (
 )
 from synapse.recon.face_tex.topology import (
     UVTransferLUT,
+    build_anatomical_region_masks,
     build_canonical_head_template,
     build_uv_transfer_lut,
     transfer_scalar_or_color_map,
     transfer_tangent_normal_map,
 )
-from synapse.recon.face_tex.uv_bake import bake_multiview_facial_uv, super_resolve_video_uv
+from synapse.recon.face_tex.uv_bake import (
+    bake_multiview_facial_uv,
+    rasterize_uv_geometry,
+    super_resolve_video_uv,
+)
+from synapse.style.aces_color import srgb_to_linear
 
 _UV_TRANSFER_LUT_CACHE: dict[tuple[str, str, int], tuple[UVTransferLUT, UVTransferLUT]] = {}
 
@@ -893,6 +899,8 @@ class FaceTexAblationCell:
     gt_eval_renders: dict[str, np.ndarray] = field(default_factory=dict)
     pred_eval_renders: dict[str, np.ndarray] = field(default_factory=dict)
     input_preview_rgb: np.ndarray | None = None
+    capture_source: str = "track_a_3d_gt"
+    light_flip_source: str = "dual_light_pair"
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -904,6 +912,8 @@ class FaceTexAblationCell:
             "stage_recipe": self.stage_recipe,
             "passed": self.passed,
             "hard_violations": list(self.hard_violations),
+            "capture_source": self.capture_source,
+            "light_flip_source": self.light_flip_source,
             "metrics": self.report.to_dict(),
         }
 
@@ -1217,6 +1227,235 @@ def split_track_b_holdout_views(
     return sorted(train_idx), sorted(holdout_idx), float(min_sep)
 
 
+def _resize_rgb_nearest_or_pil(arr: np.ndarray, target_size: int) -> np.ndarray:
+    """Resize an ``(H, W, C)`` float32 array to ``(target_size, target_size, C)``."""
+    h, w = arr.shape[:2]
+    if h == target_size and w == target_size:
+        return arr.astype(np.float32)
+    ys = np.clip(np.round(np.linspace(0, h - 1, target_size)).astype(np.int64), 0, h - 1)
+    xs = np.clip(np.round(np.linspace(0, w - 1, target_size)).astype(np.int64), 0, w - 1)
+    return arr[ys[:, None], xs[None, :]].astype(np.float32)
+
+
+def _load_real_capture_image_linear(path: Path, target_size: int) -> np.ndarray:
+    """Load an on-disk Track B image (`.png`/`.jpg`/`.webp`/`.npy`) into linear float32 RGB."""
+    ext = path.suffix.lower()
+    if ext == ".npy":
+        raw = np.asarray(np.load(path, allow_pickle=False))
+        if raw.ndim == 2:
+            raw = np.repeat(raw[..., None], 3, axis=-1)
+        elif raw.ndim == 3 and raw.shape[-1] > 3:
+            raw = raw[..., :3]
+        if raw.dtype == np.uint8:
+            lin = np.asarray(srgb_to_linear(raw.astype(np.float32) / 255.0), dtype=np.float32)
+        else:
+            lin = np.clip(raw.astype(np.float32), 0.0, 1.0)
+        return _resize_rgb_nearest_or_pil(lin, target_size)
+
+    try:
+        from PIL import Image
+
+        with Image.open(path) as img:
+            rgb = img.convert("RGB")
+            if rgb.size != (target_size, target_size):
+                rgb = rgb.resize((target_size, target_size), Image.Resampling.BILINEAR)
+            srgb = np.asarray(rgb, dtype=np.float32) / 255.0
+            lin = np.asarray(srgb_to_linear(srgb), dtype=np.float32)
+            return np.clip(lin, 0.0, 1.0).astype(np.float32)
+    except Exception as exc:
+        raise ContractValidationError(
+            f"Failed to decode Track B capture image '{path}': {exc}",
+            agent_fix_hint="Provide a valid PNG/JPEG/WEBP or .npy facial capture image.",
+        ) from exc
+
+
+def _load_real_occlusion_mask(path: Path, target_size: int) -> np.ndarray:
+    """Load a binary occlusion mask (True where occluded) resized to ``(target_size, target_size)``."""
+    ext = path.suffix.lower()
+    if ext == ".npy":
+        raw = np.asarray(np.load(path, allow_pickle=False), dtype=np.float32)
+        if raw.ndim == 3:
+            raw = np.mean(raw[..., :3], axis=-1)
+        resized = _resize_rgb_nearest_or_pil(raw[..., None], target_size)[..., 0]
+        return resized > (127.5 if float(np.max(resized)) > 1.5 else 0.5)
+    try:
+        from PIL import Image
+
+        with Image.open(path) as img:
+            gray = img.convert("L")
+            if gray.size != (target_size, target_size):
+                gray = gray.resize((target_size, target_size), Image.Resampling.NEAREST)
+            arr = np.asarray(gray, dtype=np.uint8)
+            return arr > 127
+    except Exception as exc:
+        raise ContractValidationError(
+            f"Failed to decode Track B occlusion mask '{path}': {exc}",
+            agent_fix_hint="Provide a valid grayscale PNG or .npy occlusion mask.",
+        ) from exc
+
+
+def _load_real_capture_video_frames(
+    resolved_paths: list[Path],
+    target_size: int,
+    *,
+    max_frames: int = 10,
+) -> list[np.ndarray]:
+    """Load Holdout-CV orbit frames from staged `.mp4`/video or multi-image capture files."""
+    video_exts = {".mp4", ".mov", ".mkv", ".avi", ".webm"}
+    image_exts = {".png", ".jpg", ".jpeg", ".webp", ".npy"}
+
+    image_paths = [
+        p for p in resolved_paths if p.suffix.lower() in image_exts and "mask" not in p.stem.lower()
+    ]
+    if len(image_paths) >= 3:
+        return [_load_real_capture_image_linear(p, target_size) for p in image_paths[:max_frames]]
+
+    for p in resolved_paths:
+        if p.suffix.lower() in video_exts:
+            # Check optional sibling extracted frames directory first, else decode video via synapse.recon.io
+            frames_dir = p.parent / "frames"
+            if frames_dir.is_dir():
+                dir_imgs = sorted(
+                    f
+                    for f in frames_dir.iterdir()
+                    if f.is_file() and f.suffix.lower() in image_exts
+                )
+                if len(dir_imgs) >= 3:
+                    return [
+                        _load_real_capture_image_linear(f, target_size)
+                        for f in dir_imgs[:max_frames]
+                    ]
+            from synapse.recon.io import load_video_frames
+
+            decoded, _meta = load_video_frames(
+                p, max_frames=max_frames, target_size=(target_size, target_size)
+            )
+            out: list[np.ndarray] = []
+            for frame in decoded:
+                f_arr = np.asarray(frame)
+                if f_arr.dtype == np.uint8:
+                    lin = np.asarray(
+                        srgb_to_linear(f_arr[..., :3].astype(np.float32) / 255.0),
+                        dtype=np.float32,
+                    )
+                else:
+                    lin = np.clip(f_arr[..., :3].astype(np.float32), 0.0, 1.0)
+                out.append(lin)
+            return out
+
+    raise AssetNotFoundError(
+        f"No decodable Holdout-CV video or >=3 image frames found in {resolved_paths}.",
+        agent_fix_hint="Stage a valid .mp4 orbit video or >=3 multi-view PNG frames under data_dir.",
+    )
+
+
+def _resolve_verified_track_b_files(
+    asset: FaceTexBenchAssetV2,
+    data_dir: Path | str | None,
+) -> tuple[list[Path] | None, list[str]]:
+    """Verify staged Track B capture files & SHA-256 checksums without mutating disk."""
+    if data_dir is None or not str(data_dir).strip():
+        return None, [
+            f"Track B asset '{asset.asset_id}' requires real capture files via --data-dir "
+            "(data_dir is None)."
+        ]
+    root = Path(data_dir)
+    if not root.is_dir():
+        return None, [f"Track B data_dir does not exist or is not a directory: {root}"]
+    if not asset.capture_relpaths:
+        return None, [f"Track B asset '{asset.asset_id}' declares zero capture_relpaths."]
+
+    resolved: list[Path] = []
+    issues: list[str] = []
+    for rel in asset.capture_relpaths:
+        safe_rel = _validate_safe_relpath(rel, asset.asset_id)
+        full = root / safe_rel
+        if not full.is_file():
+            issues.append(f"Missing Track B capture file for '{asset.asset_id}': {full}")
+            continue
+        if full.stat().st_size == 0:
+            issues.append(f"Empty (0-byte) Track B capture file for '{asset.asset_id}': {full}")
+            continue
+        expected_sha = asset.capture_sha256s.get(rel, "").strip().lower()
+        if expected_sha:
+            actual_sha = _sha256_file(full)
+            if actual_sha != expected_sha:
+                issues.append(
+                    f"SHA-256 mismatch for Track B capture '{asset.asset_id}' ({rel}): "
+                    f"expected {expected_sha[:12]}, got {actual_sha[:12]}"
+                )
+                continue
+        resolved.append(full)
+
+    if issues:
+        return None, issues
+    return resolved, []
+
+
+def _compute_b2_cross_view_albedo_consistency(
+    train_imgs: list[np.ndarray],
+    train_hints: list[FrameHint],
+    *,
+    template: Any,
+    uv_valid_mask: np.ndarray,
+    stage_spec: StageRecipeSpec,
+    model_lane: FaceTexRecipe,
+    uv_resolution: int,
+    commercial_only: bool,
+    serving_client: Any,
+    gnm_weights_path: str | None,
+) -> float:
+    """Measure real cross-view / cross-frame albedo consistency across disjoint orbit halves.
+
+    Replaces the former hardcoded ``light_flip_de = 1.5`` constant in ``tier_b2_holdout_video``
+    with a genuine head-turn illumination-change consistency ΔE00 between the left-facing and
+    right-facing halves of the training orbit.
+    """
+    if len(train_imgs) < 2:
+        raise ContractValidationError(
+            "Track B2 cross-view albedo consistency requires at least 2 training frames.",
+            agent_fix_hint="Provide a head-turn orbit video with >= 4 frames so >= 2 training frames remain after holdout split.",
+        )
+    mid = max(1, len(train_imgs) // 2)
+    half_a_imgs, half_a_hints = train_imgs[:mid], train_hints[:mid]
+    half_b_imgs, half_b_hints = train_imgs[mid:], train_hints[mid:]
+    mod_a: FaceInputModality = "single_image" if len(half_a_imgs) == 1 else "video"
+    mod_b: FaceInputModality = "single_image" if len(half_b_imgs) == 1 else "video"
+
+    pack_a, _, vis_a = _run_stage_configured_reconstruction(
+        half_a_imgs,
+        half_a_hints,
+        stage_spec=stage_spec,
+        model_lane=model_lane,
+        modality=mod_a,
+        uv_resolution=uv_resolution,
+        commercial_only=commercial_only,
+        serving_client=serving_client,
+        gnm_weights_path=gnm_weights_path,
+    )
+    pack_b, _, vis_b = _run_stage_configured_reconstruction(
+        half_b_imgs,
+        half_b_hints,
+        stage_spec=stage_spec,
+        model_lane=model_lane,
+        modality=mod_b,
+        uv_resolution=uv_resolution,
+        commercial_only=commercial_only,
+        serving_client=serving_client,
+        gnm_weights_path=gnm_weights_path,
+    )
+    pack_a, vis_a = _align_pack_to_target_template(
+        pack_a, vis_a, template, gnm_weights_path=gnm_weights_path
+    )
+    pack_b, vis_b = _align_pack_to_target_template(
+        pack_b, vis_b, template, gnm_weights_path=gnm_weights_path
+    )
+    overlap_vis = (vis_a > 0.20) & (vis_b > 0.20) & uv_valid_mask
+    if not np.any(overlap_vis):
+        overlap_vis = uv_valid_mask
+    return compute_light_flip_invariance(pack_a.albedo, pack_b.albedo, skin_mask=overlap_vis)
+
+
 def evaluate_track_b_real_capture(
     asset: FaceTexBenchAssetV2,
     *,
@@ -1229,162 +1468,396 @@ def evaluate_track_b_real_capture(
     renderer: FaceRendererBackend = "preview_sw",
     gt_uv_space: CanonicalUVSpace = "dervgen_head_v1",
     gnm_weights_path: str | None = None,
+    data_dir: Path | str | None = None,
+    allow_synthetic_fallback: bool = False,
+    strict_real_capture: bool = False,
 ) -> FaceTexAblationCell:
-    """Evaluate a Track B real-capture case (B1 cross-light pair, B2 Holdout-CV, B3 occlusion)."""
+    """Evaluate a Track B real-capture case (B1 cross-light pair, B2 Holdout-CV, B3 occlusion).
+
+    Fails closed with ``AssetNotFoundError`` (ExitCode 20) when real staged capture files under
+    ``data_dir`` are missing or corrupted unless ``allow_synthetic_fallback=True`` (and
+    ``strict_real_capture=False``) is explicitly opted in for fast CI smoke runs.
+    """
     t0 = time.monotonic()
     spec = stage_spec if stage_spec is not None else DEFAULT_STAGE_RECIPES["R5_cross_topo_glb"]
-    seed = sum(ord(c) for c in asset.asset_id) + 500
-    # Synthesize realistic capture observation (used when raw real photos are not staged locally)
-    synth_subject: SynthesizedHeadGT = build_gt_facial_head(
-        asset.asset_id,
-        skin_profile=asset.skin_profile,
-        resolution=uv_resolution,
-        uv_space=gt_uv_space,
-        seed=seed,
-        gnm_weights_path=gnm_weights_path,
+    effective_allow_fallback = bool(allow_synthetic_fallback) and not bool(strict_real_capture)
+
+    resolved_paths, verify_issues = _resolve_verified_track_b_files(asset, data_dir)
+    use_real_capture = resolved_paths is not None
+    if not use_real_capture and not effective_allow_fallback:
+        preview = "; ".join(verify_issues[:3])
+        raise AssetNotFoundError(
+            f"Track B real capture required for '{asset.asset_id}' (NEG-M90-03): {preview}",
+            agent_fix_hint=(
+                "Stage real Track B captures with 'python scripts/fetch_face_tex_bench_assets.py "
+                "--track track_b --source-root <dir> --output-dir <data_dir>' and pass "
+                "'--data-dir <data_dir>' (or pass allow_synthetic_fallback=True only for fast smoke)."
+            ),
+        )
+
+    capture_source = "real_capture" if use_real_capture else "synthetic_fallback"
+    light_flip_source = (
+        "cross_view_orbit_consistency"
+        if asset.tier == "tier_b2_holdout_video"
+        else "dual_light_pair"
     )
 
-    if asset.tier == "tier_b2_holdout_video":
-        all_views = build_face_camera_rig(
-            "rig_orbit_60f_expr", width=render_size, height=render_size, orbit_frames=10
+    if use_real_capture:
+        assert resolved_paths is not None
+        template = build_canonical_head_template(
+            gt_uv_space, lat_steps=22, lon_steps=30, gnm_weights_path=gnm_weights_path
         )
-        train_idx, holdout_idx, _ = split_track_b_holdout_views(all_views, min_angle_deg=15.0)
-        suite = EVAL_LIGHT_SUITES["Eval-Studio-3Point"]
-        all_imgs, all_masks = [], []
-        for cam in all_views:
-            rgb, fg, _ = render_textured_head_view(
-                synth_subject.template,
-                synth_subject.gt_pack,
-                cam,
-                suite,
-                id_coeffs=synth_subject.id_coeffs,
+        _, _, uv_valid_mask = rasterize_uv_geometry(
+            template.vertices, template.normals, template.faces, template.uvs, uv_resolution
+        )
+        if gt_uv_space == "gnm_v3":
+            from synapse.recon.face_tex.gnm_model import load_gnm_head_model
+
+            regions = load_gnm_head_model(
+                gnm_weights_path, verify_sha256=True
+            ).build_skin_anatomical_region_masks(uv_resolution)
+        else:
+            regions = build_anatomical_region_masks(gt_uv_space, uv_resolution)
+
+        if asset.tier == "tier_b2_holdout_video":
+            all_imgs = _load_real_capture_video_frames(resolved_paths, render_size, max_frames=10)
+            all_views = build_face_camera_rig(
+                "rig_orbit_60f_expr",
+                width=render_size,
+                height=render_size,
+                orbit_frames=len(all_imgs),
+            )
+            train_idx, holdout_idx, _ = split_track_b_holdout_views(all_views, min_angle_deg=15.0)
+            all_hints = [
+                FrameHint(
+                    yaw_deg=cam.azimuth_deg,
+                    pitch_deg=cam.elevation_deg,
+                    roll_deg=0.0,
+                    camera_matrix=cam.k_array(),
+                    extrinsics_w2c=cam.w2c_array(),
+                )
+                for cam in all_views
+            ]
+            train_imgs = [all_imgs[i] for i in train_idx]
+            train_hints = [all_hints[i] for i in train_idx]
+            pack, vis_drift, vis_mask_b = _run_stage_configured_reconstruction(
+                train_imgs,
+                train_hints,
+                stage_spec=spec,
+                model_lane=model_lane,
+                modality="video",
+                uv_resolution=uv_resolution,
+                commercial_only=commercial_only,
+                serving_client=serving_client,
+                gnm_weights_path=gnm_weights_path,
+            )
+            pack, _ = _align_pack_to_target_template(
+                pack, vis_mask_b, template, gnm_weights_path=gnm_weights_path
+            )
+            light_flip_de = _compute_b2_cross_view_albedo_consistency(
+                train_imgs,
+                train_hints,
+                template=template,
+                uv_valid_mask=uv_valid_mask,
+                stage_spec=spec,
+                model_lane=model_lane,
+                uv_resolution=uv_resolution,
+                commercial_only=commercial_only,
+                serving_client=serving_client,
+                gnm_weights_path=gnm_weights_path,
+            )
+            suite = EVAL_LIGHT_SUITES["Eval-Studio-3Point"]
+            h_ssims, h_psnrs, h_de00s, h_ids = [], [], [], []
+            gt_prev, pred_prev = {}, {}
+            for hi in holdout_idx:
+                cam = all_views[hi]
+                pred_h, pred_fg, _ = render_textured_head_view(
+                    template, pack, cam, suite, renderer=renderer
+                )
+                photo = compute_face_roi_photometric_metrics(
+                    pred_h, all_imgs[hi], face_mask=pred_fg
+                )
+                h_ssims.append(photo["recon_ssim"])
+                h_psnrs.append(photo["recon_psnr_db"])
+                h_de00s.append(photo["face_roi_delta_e00"])
+                id_v, _ = compute_identity_similarity(pred_h, all_imgs[hi], mask=pred_fg)
+                h_ids.append(id_v)
+                gt_prev[f"holdout_{cam.name}"] = all_imgs[hi]
+                pred_prev[f"holdout_{cam.name}"] = pred_h
+            holdout_ssim = float(np.mean(h_ssims))
+            holdout_id = float(np.mean(h_ids))
+            recon_psnr = float(np.mean(h_psnrs))
+            roi_de = float(np.mean(h_de00s))
+            in_prev = train_imgs[0]
+        else:
+            # B1 Cross-Lighting Pair or B3 Real Occlusion from real staged capture files
+            img_paths = [
+                p
+                for p in resolved_paths
+                if p.suffix.lower() in {".png", ".jpg", ".jpeg", ".webp", ".npy"}
+                and "mask" not in p.stem.lower()
+                and "occlusion" not in p.stem.lower()
+            ]
+            mask_paths = [
+                p
+                for p in resolved_paths
+                if "mask" in p.stem.lower() or "occlusion" in p.stem.lower()
+            ]
+            if len(img_paths) < 2:
+                raise AssetNotFoundError(
+                    f"Track B asset '{asset.asset_id}' requires >=2 lighting capture images, found {len(img_paths)}.",
+                    agent_fix_hint="Stage light_left.png and light_right.png under data_dir.",
+                )
+            left_path = next((p for p in img_paths if "left" in p.stem.lower()), img_paths[0])
+            right_path = next(
+                (p for p in img_paths if "right" in p.stem.lower() and p != left_path),
+                img_paths[1] if img_paths[1] != left_path else img_paths[0],
+            )
+            img_left = _load_real_capture_image_linear(left_path, render_size)
+            img_right = _load_real_capture_image_linear(right_path, render_size)
+            cam_front = build_face_camera_rig(
+                "rig_1v_front", width=render_size, height=render_size
+            )[0]
+
+            occl_bool: np.ndarray | None = (
+                _load_real_occlusion_mask(mask_paths[0], render_size) if mask_paths else None
+            )
+
+            def _make_real_hint(img_lin: np.ndarray) -> FrameHint:
+                pm: np.ndarray | None = None
+                if occl_bool is not None:
+                    lum = (
+                        0.2126 * img_lin[..., 0]
+                        + 0.7152 * img_lin[..., 1]
+                        + 0.0722 * img_lin[..., 2]
+                    )
+                    pm = np.where(lum > 0.035, 1, 0).astype(np.uint8)
+                    pm[occl_bool] = 6
+                return FrameHint(
+                    parsing_mask=pm,
+                    yaw_deg=0.0,
+                    pitch_deg=0.0,
+                    roll_deg=0.0,
+                    camera_matrix=cam_front.k_array(),
+                    extrinsics_w2c=cam_front.w2c_array(),
+                )
+
+            hint_left = _make_real_hint(img_left)
+            hint_right = _make_real_hint(img_right)
+            pair_modality: FaceInputModality = "single_image"
+            pack, vis_drift, vis_mask = _run_stage_configured_reconstruction(
+                [img_left],
+                [hint_left],
+                stage_spec=spec,
+                model_lane=model_lane,
+                modality=pair_modality,
+                uv_resolution=uv_resolution,
+                commercial_only=commercial_only,
+                serving_client=serving_client,
+                gnm_weights_path=gnm_weights_path,
+            )
+            pack_r, _, _ = _run_stage_configured_reconstruction(
+                [img_right],
+                [hint_right],
+                stage_spec=spec,
+                model_lane=model_lane,
+                modality=pair_modality,
+                uv_resolution=uv_resolution,
+                commercial_only=commercial_only,
+                serving_client=serving_client,
+                gnm_weights_path=gnm_weights_path,
+            )
+            pack, vis_mask = _align_pack_to_target_template(
+                pack, vis_mask, template, gnm_weights_path=gnm_weights_path
+            )
+            pack_r, _ = _align_pack_to_target_template(
+                pack_r, vis_mask, template, gnm_weights_path=gnm_weights_path
+            )
+            front_vis = (vis_mask > 0.20) & uv_valid_mask
+            if not np.any(front_vis):
+                front_vis = uv_valid_mask
+            light_flip_de = compute_light_flip_invariance(
+                pack.albedo, pack_r.albedo, skin_mask=front_vis
+            )
+            pred_img, pred_fg, _ = render_textured_head_view(
+                template,
+                pack,
+                cam_front,
+                EVAL_LIGHT_SUITES["Eval-Studio-3Point"],
                 renderer=renderer,
             )
-            all_imgs.append(rgb)
-            all_masks.append(fg)
-        all_hints = build_frame_hints_from_views(synth_subject, all_views, all_masks)
-
-        train_imgs = [all_imgs[i] for i in train_idx]
-        train_hints = [all_hints[i] for i in train_idx]
-        pack, vis_drift, vis_mask_b = _run_stage_configured_reconstruction(
-            train_imgs,
-            train_hints,
-            stage_spec=spec,
-            model_lane=model_lane,
-            modality="video",
-            uv_resolution=uv_resolution,
-            commercial_only=commercial_only,
-            serving_client=serving_client,
+            photo = compute_face_roi_photometric_metrics(pred_img, img_left, face_mask=pred_fg)
+            id_v, _ = compute_identity_similarity(pred_img, img_left, mask=pred_fg)
+            holdout_ssim = photo["recon_ssim"]
+            holdout_id = id_v
+            recon_psnr = photo["recon_psnr_db"]
+            roi_de = photo["face_roi_delta_e00"]
+            gt_prev = {"Real-Capture-Left": img_left}
+            pred_prev = {"Eval-Studio-3Point": pred_img}
+            in_prev = img_left
+    else:
+        # Synthetic fallback (explicitly opted in for fast CI smoke when real captures are absent)
+        seed = sum(ord(c) for c in asset.asset_id) + 500
+        synth_subject: SynthesizedHeadGT = build_gt_facial_head(
+            asset.asset_id,
+            skin_profile=asset.skin_profile,
+            resolution=uv_resolution,
+            uv_space=gt_uv_space,
+            seed=seed,
             gnm_weights_path=gnm_weights_path,
         )
-        pack, _ = _align_pack_to_target_template(
-            pack, vis_mask_b, synth_subject.template, gnm_weights_path=gnm_weights_path
-        )
+        uv_valid_mask = synth_subject.uv_valid_mask
+        regions = synth_subject.regions
 
-        # Holdout-CV re-render on >= 15 deg held-out frames
-        h_ssims, h_psnrs, h_de00s, h_ids = [], [], [], []
-        gt_prev, pred_prev = {}, {}
-        for hi in holdout_idx:
-            cam = all_views[hi]
-            pred_h, pred_fg, _ = render_textured_head_view(
+        if asset.tier == "tier_b2_holdout_video":
+            all_views = build_face_camera_rig(
+                "rig_orbit_60f_expr", width=render_size, height=render_size, orbit_frames=10
+            )
+            train_idx, holdout_idx, _ = split_track_b_holdout_views(all_views, min_angle_deg=15.0)
+            suite = EVAL_LIGHT_SUITES["Eval-Studio-3Point"]
+            all_imgs, all_masks = [], []
+            for cam in all_views:
+                rgb, fg, _ = render_textured_head_view(
+                    synth_subject.template,
+                    synth_subject.gt_pack,
+                    cam,
+                    suite,
+                    id_coeffs=synth_subject.id_coeffs,
+                    renderer=renderer,
+                )
+                all_imgs.append(rgb)
+                all_masks.append(fg)
+            all_hints = build_frame_hints_from_views(synth_subject, all_views, all_masks)
+
+            train_imgs = [all_imgs[i] for i in train_idx]
+            train_hints = [all_hints[i] for i in train_idx]
+            pack, vis_drift, vis_mask_b = _run_stage_configured_reconstruction(
+                train_imgs,
+                train_hints,
+                stage_spec=spec,
+                model_lane=model_lane,
+                modality="video",
+                uv_resolution=uv_resolution,
+                commercial_only=commercial_only,
+                serving_client=serving_client,
+                gnm_weights_path=gnm_weights_path,
+            )
+            pack, _ = _align_pack_to_target_template(
+                pack, vis_mask_b, synth_subject.template, gnm_weights_path=gnm_weights_path
+            )
+
+            # Holdout-CV re-render on >= 15 deg held-out frames
+            h_ssims, h_psnrs, h_de00s, h_ids = [], [], [], []
+            gt_prev, pred_prev = {}, {}
+            for hi in holdout_idx:
+                cam = all_views[hi]
+                pred_h, pred_fg, _ = render_textured_head_view(
+                    synth_subject.template,
+                    pack,
+                    cam,
+                    suite,
+                    id_coeffs=synth_subject.id_coeffs,
+                    renderer=renderer,
+                )
+                mask = all_masks[hi] & pred_fg
+                photo = compute_face_roi_photometric_metrics(pred_h, all_imgs[hi], face_mask=mask)
+                h_ssims.append(photo["recon_ssim"])
+                h_psnrs.append(photo["recon_psnr_db"])
+                h_de00s.append(photo["face_roi_delta_e00"])
+                id_v, _ = compute_identity_similarity(pred_h, all_imgs[hi], mask=mask)
+                h_ids.append(id_v)
+                gt_prev[f"holdout_{cam.name}"] = all_imgs[hi]
+                pred_prev[f"holdout_{cam.name}"] = pred_h
+
+            light_flip_de = _compute_b2_cross_view_albedo_consistency(
+                train_imgs,
+                train_hints,
+                template=synth_subject.template,
+                uv_valid_mask=uv_valid_mask,
+                stage_spec=spec,
+                model_lane=model_lane,
+                uv_resolution=uv_resolution,
+                commercial_only=commercial_only,
+                serving_client=serving_client,
+                gnm_weights_path=gnm_weights_path,
+            )
+            holdout_ssim = float(np.mean(h_ssims))
+            holdout_id = float(np.mean(h_ids))
+            recon_psnr = float(np.mean(h_psnrs))
+            roi_de = float(np.mean(h_de00s))
+            in_prev = train_imgs[0]
+        else:
+            # B1 Cross-Lighting Pair or B3 Real Occlusion
+            bundle = render_face_benchmark_bundle(
+                synth_subject,
+                input_rig=asset.input_rig,
+                input_lights=("Light-LeftKey", "Light-RightKey"),
+                eval_lights=("Eval-Studio-3Point",),
+                render_size=render_size,
+                add_glasses_occluder=asset.has_glasses_occlusion,
+                renderer=renderer,
+            )
+            pack, vis_drift, vis_mask = _run_stage_configured_reconstruction(
+                bundle.input_renders_by_light["Light-LeftKey"],
+                bundle.input_hints_by_light["Light-LeftKey"],
+                stage_spec=spec,
+                model_lane=model_lane,
+                modality=asset.modality,
+                uv_resolution=uv_resolution,
+                commercial_only=commercial_only,
+                serving_client=serving_client,
+                gnm_weights_path=gnm_weights_path,
+            )
+            pack_r, _, _ = _run_stage_configured_reconstruction(
+                bundle.input_renders_by_light["Light-RightKey"],
+                bundle.input_hints_by_light["Light-RightKey"],
+                stage_spec=spec,
+                model_lane=model_lane,
+                modality=asset.modality,
+                uv_resolution=uv_resolution,
+                commercial_only=commercial_only,
+                serving_client=serving_client,
+                gnm_weights_path=gnm_weights_path,
+            )
+            pack, vis_mask = _align_pack_to_target_template(
+                pack, vis_mask, synth_subject.template, gnm_weights_path=gnm_weights_path
+            )
+            pack_r, _ = _align_pack_to_target_template(
+                pack_r, vis_mask, synth_subject.template, gnm_weights_path=gnm_weights_path
+            )
+            front_vis = (vis_mask > 0.20) & uv_valid_mask
+            light_flip_de = compute_light_flip_invariance(
+                pack.albedo, pack_r.albedo, skin_mask=front_vis
+            )
+            # Re-render check under neutral studio light (forwarding renderer consistently!)
+            cam0 = bundle.eval_views[1]
+            pred_img, pred_fg, _ = render_textured_head_view(
                 synth_subject.template,
                 pack,
-                cam,
-                suite,
+                cam0,
+                EVAL_LIGHT_SUITES["Eval-Studio-3Point"],
                 id_coeffs=synth_subject.id_coeffs,
                 renderer=renderer,
             )
-            mask = all_masks[hi] & pred_fg
-            photo = compute_face_roi_photometric_metrics(pred_h, all_imgs[hi], face_mask=mask)
-            h_ssims.append(photo["recon_ssim"])
-            h_psnrs.append(photo["recon_psnr_db"])
-            h_de00s.append(photo["face_roi_delta_e00"])
-            id_v, _ = compute_identity_similarity(pred_h, all_imgs[hi], mask=mask)
-            h_ids.append(id_v)
-            gt_prev[f"holdout_{cam.name}"] = all_imgs[hi]
-            pred_prev[f"holdout_{cam.name}"] = pred_h
+            gt_img = bundle.eval_gt_renders["Eval-Studio-3Point"][1]
+            mask = bundle.eval_gt_masks["Eval-Studio-3Point"][1] & pred_fg
+            photo = compute_face_roi_photometric_metrics(pred_img, gt_img, face_mask=mask)
+            id_v, _ = compute_identity_similarity(pred_img, gt_img, mask=mask)
+            holdout_ssim = photo["recon_ssim"]
+            holdout_id = id_v
+            recon_psnr = photo["recon_psnr_db"]
+            roi_de = photo["face_roi_delta_e00"]
+            gt_prev = {"Eval-Studio-3Point": gt_img}
+            pred_prev = {"Eval-Studio-3Point": pred_img}
+            in_prev = bundle.input_renders_by_light["Light-LeftKey"][0]
 
-        light_flip_de = 1.5  # Single natural illumination orbit; evaluated via Holdout-CV
-        holdout_ssim = float(np.mean(h_ssims))
-        holdout_id = float(np.mean(h_ids))
-        recon_psnr = float(np.mean(h_psnrs))
-        roi_de = float(np.mean(h_de00s))
-        in_prev = train_imgs[0]
-    else:
-        # B1 Cross-Lighting Pair or B3 Real Occlusion
-        bundle = render_face_benchmark_bundle(
-            synth_subject,
-            input_rig=asset.input_rig,
-            input_lights=("Light-LeftKey", "Light-RightKey"),
-            eval_lights=("Eval-Studio-3Point",),
-            render_size=render_size,
-            add_glasses_occluder=asset.has_glasses_occlusion,
-            renderer=renderer,
-        )
-        pack, vis_drift, vis_mask = _run_stage_configured_reconstruction(
-            bundle.input_renders_by_light["Light-LeftKey"],
-            bundle.input_hints_by_light["Light-LeftKey"],
-            stage_spec=spec,
-            model_lane=model_lane,
-            modality=asset.modality,
-            uv_resolution=uv_resolution,
-            commercial_only=commercial_only,
-            serving_client=serving_client,
-            gnm_weights_path=gnm_weights_path,
-        )
-        pack_r, _, _ = _run_stage_configured_reconstruction(
-            bundle.input_renders_by_light["Light-RightKey"],
-            bundle.input_hints_by_light["Light-RightKey"],
-            stage_spec=spec,
-            model_lane=model_lane,
-            modality=asset.modality,
-            uv_resolution=uv_resolution,
-            commercial_only=commercial_only,
-            serving_client=serving_client,
-            gnm_weights_path=gnm_weights_path,
-        )
-        pack, vis_mask = _align_pack_to_target_template(
-            pack, vis_mask, synth_subject.template, gnm_weights_path=gnm_weights_path
-        )
-        pack_r, _ = _align_pack_to_target_template(
-            pack_r, vis_mask, synth_subject.template, gnm_weights_path=gnm_weights_path
-        )
-        front_vis = (vis_mask > 0.20) & synth_subject.uv_valid_mask
-        light_flip_de = compute_light_flip_invariance(
-            pack.albedo, pack_r.albedo, skin_mask=front_vis
-        )
-        # Re-render check under neutral studio light
-        cam0 = bundle.eval_views[1]
-        pred_img, pred_fg, _ = render_textured_head_view(
-            synth_subject.template,
-            pack,
-            cam0,
-            EVAL_LIGHT_SUITES["Eval-Studio-3Point"],
-            id_coeffs=synth_subject.id_coeffs,
-        )
-        gt_img = bundle.eval_gt_renders["Eval-Studio-3Point"][1]
-        mask = bundle.eval_gt_masks["Eval-Studio-3Point"][1] & pred_fg
-        photo = compute_face_roi_photometric_metrics(pred_img, gt_img, face_mask=mask)
-        id_v, _ = compute_identity_similarity(pred_img, gt_img, mask=mask)
-        holdout_ssim = photo["recon_ssim"]
-        holdout_id = id_v
-        recon_psnr = photo["recon_psnr_db"]
-        roi_de = photo["face_roi_delta_e00"]
-        gt_prev = {"Eval-Studio-3Point": gt_img}
-        pred_prev = {"Eval-Studio-3Point": pred_img}
-        in_prev = bundle.input_renders_by_light["Light-LeftKey"][0]
-
-    tzone_m = np.clip(
-        synth_subject.regions["forehead_tzone"] + synth_subject.regions["nose_tzone"], 0.0, 1.0
-    )
-    cheeks_m = np.clip(
-        synth_subject.regions["left_cheek"] + synth_subject.regions["right_cheek"], 0.0, 1.0
-    )
+    tzone_m = np.clip(regions["forehead_tzone"] + regions["nose_tzone"], 0.0, 1.0)
+    cheeks_m = np.clip(regions["left_cheek"] + regions["right_cheek"], 0.0, 1.0)
     phys = compute_skin_physical_plausibility(
         pack.albedo,
         pack.normal,
         pack.roughness,
-        skin_mask=synth_subject.uv_valid_mask,
+        skin_mask=uv_valid_mask,
         micro_normal=pack.micro_normal,
         tzone_mask=tzone_m,
         cheek_mask=cheeks_m,
@@ -1400,9 +1873,7 @@ def evaluate_track_b_real_capture(
         id_cosine_sim=holdout_id,
         light_flip_albedo_delta_e00=light_flip_de,
         relight_ssim=holdout_ssim,
-        specular_leak_ratio=compute_specular_leak_ratio(
-            pack.albedo, skin_mask=synth_subject.uv_valid_mask
-        ),
+        specular_leak_ratio=compute_specular_leak_ratio(pack.albedo, skin_mask=uv_valid_mask),
         albedo_phys_range_pass=phys["albedo_phys_range_pass"],
         normal_unit_err=phys["normal_unit_err"],
         tzone_roughness_contrast=phys["tzone_roughness_contrast"],
@@ -1412,7 +1883,7 @@ def evaluate_track_b_real_capture(
         ),
         uv_valid_coverage=float(qual.uv_valid_coverage),
         uv_seam_discontinuity_ratio=compute_uv_seam_discontinuity(
-            pack.albedo, valid_mask=synth_subject.uv_valid_mask
+            pack.albedo, valid_mask=uv_valid_mask
         ),
         visible_protect_delta_e00=vis_drift,
         material_ir_v2_contract_pass=1.0 if qual.passed else 0.0,
@@ -1438,6 +1909,8 @@ def evaluate_track_b_real_capture(
         gt_eval_renders=gt_prev,
         pred_eval_renders=pred_prev,
         input_preview_rgb=in_prev,
+        capture_source=capture_source,
+        light_flip_source=light_flip_source,
     )
 
 

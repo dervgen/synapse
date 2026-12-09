@@ -120,13 +120,18 @@ def test_track_b_holdout_cv_and_cross_lighting_evaluation() -> None:
     rb01 = next(a for a in manifest.assets if a.asset_id == "RB01")
     rb05 = next(a for a in manifest.assets if a.asset_id == "RB05")
 
-    out_b1 = evaluate_track_b_real_capture(rb01, uv_resolution=64, render_size=96)
+    out_b1 = evaluate_track_b_real_capture(
+        rb01, uv_resolution=64, render_size=96, allow_synthetic_fallback=True
+    )
     assert out_b1.report.light_flip_albedo_delta_e00 < 5.0
     assert out_b1.report.holdout_cv_ssim is not None and out_b1.report.holdout_cv_ssim > 0.65
 
-    out_b2 = evaluate_track_b_real_capture(rb05, uv_resolution=64, render_size=96)
+    out_b2 = evaluate_track_b_real_capture(
+        rb05, uv_resolution=64, render_size=96, allow_synthetic_fallback=True
+    )
     assert out_b2.report.holdout_cv_ssim is not None and out_b2.report.holdout_cv_ssim > 0.65
     assert out_b2.report.holdout_cv_id_cos is not None and out_b2.report.holdout_cv_id_cos > 0.60
+    assert out_b2.report.light_flip_albedo_delta_e00 != 1.5
 
 
 def test_neg_ft09_fitzpatrick_fairness_across_fast_suite() -> None:
