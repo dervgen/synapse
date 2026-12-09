@@ -49,18 +49,111 @@ def _normalize_encoder_hidden_states(val: Any) -> Any:
     return normalized
 
 
+def _resolve_patch_embed_for_training(module: Any) -> Any | None:
+    """Locate Diffusers transformer patch embedding submodule for ControlNeXt injection."""
+    for attr in ("patch_embedding", "patch_embed", "pos_embed"):
+        sub = getattr(module, attr, None)
+        if sub is not None:
+            return sub
+    return None
+
+
+def attach_controlnext_stem(
+    module: Any,
+    *,
+    in_channels: int = 7,
+    hidden_dim: int | None = None,
+    temporal_stride: int = 1,
+    spatial_stride_h: int = 1,
+    spatial_stride_w: int = 1,
+) -> Any:
+    """Attach (or reuse) a trainable ``ControlNeXtPatchifyStem`` on *module*.
+
+    Enables Diffusers ``WanTransformer3DModel`` backbones whose ``forward()``
+    signature does not accept ``fgpp_cond`` to consume 7-channel FGPP tensors
+    with full autograd gradient flow into both ``fgpp_cond`` and stem weights.
+    """
+    import torch
+
+    from synapse.adapters.wan_diffusers import _build_controlnext_patchify_stem
+
+    existing = getattr(module, "_synapse_controlnext_stem", None)
+    if existing is not None and int(getattr(existing, "in_channels", -1)) == int(in_channels):
+        return existing
+
+    patch_mod = _resolve_patch_embed_for_training(module)
+    if hidden_dim is None:
+        if patch_mod is not None and hasattr(patch_mod, "out_channels"):
+            hidden_dim = int(patch_mod.out_channels)
+        elif patch_mod is not None and hasattr(patch_mod, "weight"):
+            hidden_dim = int(patch_mod.weight.shape[0])
+        elif hasattr(module, "config") and hasattr(module.config, "num_attention_heads"):
+            hidden_dim = int(module.config.num_attention_heads) * int(
+                getattr(module.config, "attention_head_dim", 64)
+            )
+        else:
+            hidden_dim = 64
+
+    stem = _build_controlnext_patchify_stem(
+        in_channels=int(in_channels),
+        hidden_dim=int(hidden_dim),
+        temporal_stride=max(1, int(temporal_stride)),
+        spatial_stride_h=max(1, int(spatial_stride_h)),
+        spatial_stride_w=max(1, int(spatial_stride_w)),
+    )
+    try:
+        ref_p = next(module.parameters())
+        stem = stem.to(device=ref_p.device, dtype=torch.float32)
+    except (StopIteration, AttributeError):
+        pass
+    module._synapse_controlnext_stem = stem
+    return stem
+
+
+def _align_control_projection(projected: Any, target: Any) -> Any:
+    """Align a 5D ControlNeXt stem output ``[B, C, T, H, W]`` to *target* shape."""
+    import torch.nn.functional as torch_f
+
+    if projected.shape == target.shape:
+        return projected.to(device=target.device, dtype=target.dtype)
+    if projected.ndim == 5 and target.ndim == 5:
+        if projected.shape[2:] != target.shape[2:]:
+            projected = torch_f.adaptive_avg_pool3d(projected, target.shape[2:])
+        if projected.shape[1] != target.shape[1]:
+            if projected.shape[1] > target.shape[1]:
+                projected = projected[:, : target.shape[1]]
+            else:
+                pad_c = target.shape[1] - projected.shape[1]
+                projected = torch_f.pad(projected, (0, 0, 0, 0, 0, 0, 0, pad_c))
+        return projected.to(device=target.device, dtype=target.dtype)
+    if projected.ndim == 5 and target.ndim == 3:
+        # [B, D, T, H, W] -> [B, L, D] token layout
+        tokens = projected.flatten(2).transpose(1, 2)
+        if tokens.shape[1] != target.shape[1]:
+            tokens = torch_f.interpolate(
+                tokens.transpose(1, 2), size=target.shape[1], mode="linear", align_corners=False
+            ).transpose(1, 2)
+        if tokens.shape[2] > target.shape[2]:
+            tokens = tokens[:, :, : target.shape[2]]
+        elif tokens.shape[2] < target.shape[2]:
+            tokens = torch_f.pad(tokens, (0, target.shape[2] - tokens.shape[2]))
+        return tokens.to(device=target.device, dtype=target.dtype)
+    return projected.to(device=target.device, dtype=target.dtype)
+
+
 def _call_module(
     module: Any,
     x: Any,
     batch: dict[str, Any],
     is_ref: bool = False,
 ) -> Any:
-    """Call module with signature-based argument routing."""
+    """Call module with signature-based argument routing and ControlNeXt FGPP hook."""
     _ = is_ref
     target = getattr(module, "forward", module)
     sig = inspect.signature(target)
     kwargs: dict[str, Any] = {}
     first_param = next(iter(sig.parameters), None)
+    fgpp_routed_directly = False
     for param_name, param in sig.parameters.items():
         if param_name == first_param:
             continue
@@ -89,18 +182,59 @@ def _call_module(
                 )
         elif param_name in ("fgpp_cond", "cond", "conditions") and "fgpp_cond" in batch:
             kwargs[param_name] = batch["fgpp_cond"]
+            fgpp_routed_directly = True
         elif param_name in ("fgpp_cond", "cond", "conditions") and "conditions" in batch:
             kwargs[param_name] = batch["conditions"]
+            fgpp_routed_directly = True
         elif param_name == "return_dict":
             kwargs[param_name] = False
 
+    # PR-M94-02: If fgpp_cond is present in batch but backbone forward() does not
+    # accept fgpp_cond (e.g. Diffusers WanTransformer3DModel), inject it via a
+    # differentiable ControlNeXtPatchifyStem hook on patch_embedding so fgpp_cond
+    # is never silently dropped and receives non-zero gradients.
+    hook_handle: Any = None
+    fgpp_raw = batch.get("fgpp_cond")
+    if not fgpp_routed_directly and fgpp_raw is not None:
+        patch_mod = _resolve_patch_embed_for_training(module)
+        if patch_mod is not None and hasattr(patch_mod, "register_forward_hook"):
+            import torch
+
+            fgpp_t = (
+                fgpp_raw
+                if isinstance(fgpp_raw, torch.Tensor)
+                else torch.as_tensor(fgpp_raw, dtype=torch.float32, device=x.device)
+            )
+            if fgpp_t.ndim == 4:
+                fgpp_t = fgpp_t.unsqueeze(0)
+            if fgpp_t.ndim == 5:
+                in_ch = int(fgpp_t.shape[1])
+                stem = attach_controlnext_stem(module, in_channels=in_ch)
+                ctrl_scale = float(batch.get("_control_scale", 1.0))
+
+                def _controlnext_hook(_mod: Any, _inp: Any, out: Any) -> Any:
+                    stem_param = next(stem.parameters(), None)
+                    stem_dtype = stem_param.dtype if stem_param is not None else torch.float32
+                    stem_dev = stem_param.device if stem_param is not None else out.device
+                    projected = stem(fgpp_t.to(device=stem_dev, dtype=stem_dtype))
+                    aligned = _align_control_projection(projected, out)
+                    return out + aligned * ctrl_scale
+
+                hook_handle = patch_mod.register_forward_hook(_controlnext_hook)
+
     try:
-        return _unwrap_model_output(module(x, **kwargs))
-    except (ValueError, TypeError) as exc:
-        msg = str(exc)
-        if kwargs and ("unexpected" in msg.lower() or "got an unexpected keyword" in msg.lower()):
-            return _unwrap_model_output(module(x))
-        raise
+        try:
+            return _unwrap_model_output(module(x, **kwargs))
+        except (ValueError, TypeError) as exc:
+            msg = str(exc)
+            if kwargs and (
+                "unexpected" in msg.lower() or "got an unexpected keyword" in msg.lower()
+            ):
+                return _unwrap_model_output(module(x))
+            raise
+    finally:
+        if hook_handle is not None:
+            hook_handle.remove()
 
 
 def _extract_foreground_mask_for_loss(
@@ -182,13 +316,31 @@ def _extract_auxiliary_from_fgpp(batch: dict[str, Any]) -> None:
 
 
 def run_sft_step(trainer: Any, module: Any, batch: dict[str, Any]) -> Any:
-    """Compute flow-matching SFT loss for *trainer*."""
+    """Compute flow-matching SFT loss for *trainer*.
+
+    Supports two velocity/timestep conventions via ``trainer._config.flow_convention``:
+    - ``"wan_diffusers"`` (default, aligned with Diffusers ``WanPipeline`` /
+      ``FlowMatchEulerDiscreteScheduler``): ``x_t = (1 - t) * x_data + t * eps``,
+      model receives ``t * timestep_scale`` (``[0, 1000]``), target velocity
+      ``v = eps - x_data``, denoised estimate ``z_pred = x_t - t * v_pred``.
+    - ``"legacy_rectified"``: ``x_t = (1 - t) * eps + t * x_data``, model receives
+      ``t in [0, 1]``, target ``v = x_data - eps``, ``z_pred = x_t + (1 - t) * v_pred``.
+    """
     x_1 = batch["latent"]
     x_0 = batch["noise"]
     t = trainer._sample_timesteps(x_1, batch)
     trainer._last_sampled_t = t
-    batch["t"] = t
-    x_t = (1.0 - t) * x_0 + t * x_1
+    conv = getattr(trainer._config, "flow_convention", "wan_diffusers")
+    t_scale = float(getattr(trainer._config, "timestep_scale", 1000.0))
+    batch["_control_scale"] = float(getattr(trainer._config, "control_scale", 1.0))
+
+    if conv == "wan_diffusers":
+        batch["t"] = t * t_scale
+        x_t = (1.0 - t) * x_1 + t * x_0
+    else:
+        batch["t"] = t
+        x_t = (1.0 - t) * x_0 + t * x_1
+
     v_pred = trainer._call_module(module, x_t, batch)
     sft_mask: Any | None = None
     if trainer._config.mask_aware:
@@ -202,6 +354,7 @@ def run_sft_step(trainer: Any, module: Any, batch: dict[str, Any]) -> Any:
         x_0,
         mask=sft_mask,
         background_weight=trainer._config.mask_background_weight,
+        velocity_convention=conv,
     )
 
     if (
@@ -211,6 +364,9 @@ def run_sft_step(trainer: Any, module: Any, batch: dict[str, Any]) -> Any:
     ):
         trainer._extract_auxiliary_from_fgpp(batch)
 
+    def _estimate_clean_latent() -> Any:
+        return (x_t - v_pred * t) if conv == "wan_diffusers" else (x_t + v_pred * (1.0 - t))
+
     z_pred: Any | None = None
     if trainer._config.edge_loss_weight > 0.0:
         depth_key = (
@@ -219,7 +375,7 @@ def run_sft_step(trainer: Any, module: Any, batch: dict[str, Any]) -> Any:
         if depth_key is not None:
             import torch as _torch
 
-            z_pred = x_t + v_pred * (1.0 - t)
+            z_pred = _estimate_clean_latent()
             depth_val = batch[depth_key]
             if depth_key == "depth_latent" or batch.get("_depth_is_log", False):
                 log_depth = depth_val
@@ -236,7 +392,7 @@ def run_sft_step(trainer: Any, module: Any, batch: dict[str, Any]) -> Any:
         if norm_key is not None:
             mask = batch.get("mask")
             if hasattr(trainer, "_geometry_probe") and trainer._geometry_probe is not None:
-                probe_in = z_pred if z_pred is not None else (x_t + v_pred * (1.0 - t))
+                probe_in = z_pred if z_pred is not None else _estimate_clean_latent()
                 n_pred = trainer._geometry_probe(probe_in)
             else:
                 n_pred = batch.get("normal_pred")
@@ -271,12 +427,22 @@ def run_dpo_step(
     x_0 = batch["noise"]
     t = trainer._sample_timesteps(chosen, batch)
     trainer._last_sampled_t = t
-    batch["t"] = t
-    x_t_w = (1.0 - t) * x_0 + t * chosen
-    x_t_l = (1.0 - t) * x_0 + t * rejected
+    conv = getattr(trainer._config, "flow_convention", "wan_diffusers")
+    t_scale = float(getattr(trainer._config, "timestep_scale", 1000.0))
+    batch["_control_scale"] = float(getattr(trainer._config, "control_scale", 1.0))
 
-    target_w = chosen - x_0
-    target_l = rejected - x_0
+    if conv == "wan_diffusers":
+        batch["t"] = t * t_scale
+        x_t_w = (1.0 - t) * chosen + t * x_0
+        x_t_l = (1.0 - t) * rejected + t * x_0
+        target_w = x_0 - chosen
+        target_l = x_0 - rejected
+    else:
+        batch["t"] = t
+        x_t_w = (1.0 - t) * x_0 + t * chosen
+        x_t_l = (1.0 - t) * x_0 + t * rejected
+        target_w = chosen - x_0
+        target_l = rejected - x_0
 
     mode = trainer._config.loss_mode
     dpo_mask: Any | None = None

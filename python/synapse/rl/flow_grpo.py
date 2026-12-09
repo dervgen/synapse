@@ -28,9 +28,32 @@ __all__ = [
     "FlowGRPOConfig",
     "FlowGRPOTrainer",
     "GRPOStepResult",
+    "WanVaeDecodedCandidateBuilder",
+    "infer_default_latent_shape",
     "infer_model_input_dim",
     "run_flow_grpo_training",
 ]
+
+
+def infer_default_latent_shape(module: Any) -> tuple[int, ...] | None:
+    """Infer a 5D ``(1, C, T, H, W)`` latent shape for video DiT models (e.g. Wan 2.1)."""
+    has_patch_embed = any(
+        getattr(module, attr, None) is not None
+        for attr in ("patch_embedding", "patch_embed", "pos_embed")
+    )
+    cfg = getattr(module, "config", None)
+    in_ch = getattr(cfg, "in_channels", None)
+    if not has_patch_embed and not isinstance(in_ch, int):
+        return None
+    ch = int(in_ch) if isinstance(in_ch, int) and in_ch > 0 else 16
+    patch_mod = (
+        getattr(module, "patch_embedding", None)
+        or getattr(module, "patch_embed", None)
+        or getattr(module, "pos_embed", None)
+    )
+    if patch_mod is not None and hasattr(patch_mod, "in_channels"):
+        ch = int(patch_mod.in_channels)
+    return (1, ch, 5, 8, 8)
 
 
 def infer_model_input_dim(module: Any, default: int = 64) -> int:
@@ -163,6 +186,7 @@ class FlowGRPOConfig(BaseModel):
     seed: int = 42
     allow_proxy_candidate: bool = False
     latent_shape: tuple[int, ...] | None = None
+    mixed_precision: Literal["fp32", "fp16", "bf16"] | None = None
     commercial_only: bool = True
     require_license_metadata: bool = False
 
@@ -245,6 +269,140 @@ def _build_default_latent_candidate(
         },
         "evaluation_mode": "latent_finiteness_proxy",
     }
+
+
+class WanVaeDecodedCandidateBuilder:
+    """Real candidate builder decoding Wan latents via ``AutoencoderKLWan.decode``.
+
+    Replaces ``latent_finiteness_proxy`` on real Wan 2.1 GPU/CPU pipelines by
+    decoding ``traj.final_latent`` into RGB video frames ``[T, H, W, 3]`` and
+    scoring real visual non-degeneracy, temporal smoothness, and optional
+    FGPP depth-edge alignment.
+    """
+
+    def __init__(
+        self,
+        vae: Any,
+        *,
+        scaling_factor: float | None = None,
+        min_spatial_variance: float = 1e-4,
+    ) -> None:
+        self.vae = vae
+        cfg = getattr(vae, "config", None)
+        self.scaling_factor = (
+            float(scaling_factor)
+            if scaling_factor is not None
+            else float(getattr(cfg, "scaling_factor", 1.0) or 1.0)
+        )
+        self.min_spatial_variance = float(min_spatial_variance)
+
+    def _decode_frames(self, latent: Any) -> np.ndarray:
+        """Decode latent ``[B, C, T, H, W]`` into float32 RGB frames ``[T, H, W, 3]`` in ``[0, 1]``."""
+        import torch
+
+        z = latent.detach()
+        if z.ndim == 4:
+            z = z.unsqueeze(0)
+        vae_param = None
+        if hasattr(self.vae, "parameters"):
+            try:
+                vae_param = next(self.vae.parameters())
+            except StopIteration:
+                vae_param = None
+        if vae_param is not None:
+            z = z.to(device=vae_param.device, dtype=vae_param.dtype)
+        z_scaled = z / max(self.scaling_factor, 1e-6)
+        with torch.no_grad():
+            decoded = self.vae.decode(z_scaled)
+        if hasattr(decoded, "sample"):
+            decoded = decoded.sample
+        elif isinstance(decoded, tuple) and len(decoded) > 0:
+            decoded = decoded[0]
+        arr = decoded.detach().float().cpu().numpy()
+        # Normalize shape to [T, H, W, 3]
+        if arr.ndim == 5:
+            arr = arr[0]  # [C, T, H, W]
+            if arr.shape[0] in (1, 3, 4):
+                arr = np.transpose(arr, (1, 2, 3, 0))
+        elif arr.ndim == 4:
+            if arr.shape[0] in (1, 3, 4) and arr.shape[-1] not in (1, 3, 4):
+                arr = np.transpose(arr, (1, 2, 3, 0))
+        elif arr.ndim == 3:
+            arr = arr[np.newaxis, ...]
+        if arr.shape[-1] > 3:
+            arr = arr[..., :3]
+        elif arr.shape[-1] == 1:
+            arr = np.repeat(arr, 3, axis=-1)
+        if arr.min() < -0.05:
+            arr = (arr + 1.0) * 0.5
+        out: np.ndarray = np.clip(arr, 0.0, 1.0).astype(np.float32, copy=False)
+        return out
+
+    def __call__(
+        self,
+        traj: SDETrajectory,
+        idx: int,
+        step: int,
+        reference: dict[str, Any] | None = None,
+    ) -> dict[str, Any]:
+        frames = self._decode_frames(traj.final_latent)
+        finite_mask = np.isfinite(frames)
+        finite_ratio = float(np.mean(finite_mask)) if frames.size > 0 else 0.0
+        if finite_ratio < 1.0 or frames.size == 0:
+            return {
+                "sample_id": f"grpo_vae_step{step}_m{idx}",
+                "layer0_passed": False,
+                "metrics": {
+                    "finite_ratio": finite_ratio,
+                    "geom_score": 0.0,
+                    "texture_score": 0.0,
+                },
+                "evaluation_mode": "wan_vae_decoded",
+                "decoded_frames_shape": list(frames.shape),
+            }
+
+        spatial_var = float(np.mean(np.var(frames.reshape(frames.shape[0], -1, 3), axis=1)))
+        non_degenerate = spatial_var > self.min_spatial_variance
+
+        if frames.shape[0] >= 2:
+            temp_diff = float(np.mean(np.abs(frames[1:] - frames[:-1])))
+            temporal_consistency = float(np.clip(1.0 / (1.0 + 4.0 * temp_diff), 0.0, 1.0))
+        else:
+            temporal_consistency = 1.0
+
+        # Real spatial gradient sharpness / texture score
+        gy = np.abs(np.diff(frames, axis=1)).mean() if frames.shape[1] >= 2 else 0.0
+        gx = np.abs(np.diff(frames, axis=2)).mean() if frames.shape[2] >= 2 else 0.0
+        grad_energy = float(0.5 * (gx + gy))
+        texture_score = float(np.clip(1.0 - abs(grad_energy - 0.12) * 3.0, 0.0, 1.0))
+
+        # Optional real FGPP depth-edge alignment when reference provides fgpp_depth
+        geom_score = temporal_consistency
+        if reference and reference.get("fgpp_depth") is not None:
+            ref_d = np.asarray(reference["fgpp_depth"], dtype=np.float32)
+            luma = frames.mean(axis=-1)
+            if ref_d.ndim == 2:
+                ref_d = np.broadcast_to(ref_d[np.newaxis, ...], luma.shape)
+            if ref_d.shape == luma.shape and luma.shape[1] >= 2 and luma.shape[2] >= 2:
+                dl_x = np.abs(np.diff(luma, axis=2)).reshape(-1)
+                dd_x = np.abs(np.diff(ref_d, axis=2)).reshape(-1)
+                denom = float(np.linalg.norm(dl_x) * np.linalg.norm(dd_x)) + 1e-8
+                edge_corr = float(np.dot(dl_x, dd_x) / denom)
+                geom_score = float(np.clip(0.5 * temporal_consistency + 0.5 * edge_corr, 0.0, 1.0))
+
+        return {
+            "sample_id": f"grpo_vae_step{step}_m{idx}",
+            "layer0_passed": non_degenerate,
+            "metrics": {
+                "finite_ratio": finite_ratio,
+                "spatial_variance": spatial_var,
+                "temporal_consistency": temporal_consistency,
+                "geom_score": geom_score,
+                "texture_score": texture_score,
+            },
+            "evaluation_mode": "wan_vae_decoded",
+            "decoded_frames_shape": list(frames.shape),
+        }
 
 
 class FlowGRPOTrainer:
@@ -538,6 +696,22 @@ class FlowGRPOTrainer:
         kl_vals: list[float] = []
         clipped_count = 0
 
+        # Resolve mixed-precision GradScaler for real CUDA fp16 backbones
+        mod_dev, mod_dtype = self.explorer._resolve_module_device_and_dtype(module, base_noise)
+        device_type = "cuda" if getattr(mod_dev, "type", "cpu") == "cuda" else "cpu"
+        eff_mp = self.config.mixed_precision
+        if eff_mp is None:
+            if mod_dtype == torch.float16:
+                eff_mp = "fp16"
+            elif mod_dtype == torch.bfloat16:
+                eff_mp = "bf16"
+            else:
+                eff_mp = "fp32"
+        use_scaler = device_type == "cuda" and eff_mp == "fp16"
+        if use_scaler and not hasattr(self, "_grad_scaler"):
+            amp_mod: Any = torch.amp
+            self._grad_scaler = amp_mod.GradScaler(device=device_type)
+
         for start in range(0, total_items, mb_size):
             chunk = update_items[start : start + mb_size]
             chunk_losses = []
@@ -558,13 +732,22 @@ class FlowGRPOTrainer:
             # Scale loss proportionally to chunk size across full batch accumulation
             mb_loss_t = torch.stack(chunk_losses).sum() / float(total_items)
             mb_loss: Any = mb_loss_t
-            mb_loss.backward()
+            if use_scaler:
+                self._grad_scaler.scale(mb_loss).backward()
+            else:
+                mb_loss.backward()
             total_loss_val += float(mb_loss_t.item())
 
         trainable = self._collect_trainable_params(module)
         if trainable:
-            torch.nn.utils.clip_grad_norm_(trainable, max_norm=float(self.config.max_grad_norm))
-            opt.step()
+            if use_scaler:
+                self._grad_scaler.unscale_(opt)
+                torch.nn.utils.clip_grad_norm_(trainable, max_norm=float(self.config.max_grad_norm))
+                self._grad_scaler.step(opt)
+                self._grad_scaler.update()
+            else:
+                torch.nn.utils.clip_grad_norm_(trainable, max_norm=float(self.config.max_grad_norm))
+                opt.step()
             opt.zero_grad()
 
         mean_kl = float(np.mean(kl_vals)) if kl_vals else 0.0
@@ -648,6 +831,8 @@ class FlowGRPOTrainer:
         resolved_shape = _normalize_latent_shape(
             latent_shape if latent_shape is not None else self.config.latent_shape
         )
+        if resolved_shape is None and base_noise is None:
+            resolved_shape = infer_default_latent_shape(module)
         dim = infer_model_input_dim(module)
         param_iter = getattr(module, "parameters", None)
         first_param = next(iter(param_iter()), None) if callable(param_iter) else None

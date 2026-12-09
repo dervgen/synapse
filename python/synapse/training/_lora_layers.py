@@ -43,6 +43,9 @@ class LoRATrainConfig(BaseModel):
     use_qlora: bool = False
     quantization_bits: Literal[4, 8, 16, 32] = 16
     qlora_block_size: int = Field(default=64, ge=4)
+    flow_convention: Literal["wan_diffusers", "legacy_rectified"] = "wan_diffusers"
+    timestep_scale: float = Field(default=1000.0, gt=0.0)
+    control_scale: float = Field(default=1.0, ge=0.0)
 
     @field_validator("rank")
     @classmethod

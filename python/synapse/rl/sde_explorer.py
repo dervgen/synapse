@@ -146,6 +146,68 @@ class SDEExplorer:
         sq_mean_diff = torch.mean((mean_policy - mean_ref) ** 2, dim=dims)
         return 0.5 * sq_mean_diff / var
 
+    @staticmethod
+    def _resolve_module_device_and_dtype(module: Any, fallback_tensor: Any) -> tuple[Any, Any]:
+        """Resolve module device and base parameter dtype (ignoring float32 LoRA adapters)."""
+        import torch
+
+        device = (
+            fallback_tensor.device if hasattr(fallback_tensor, "device") else torch.device("cpu")
+        )
+        base_dtype = torch.float32
+        found_any = False
+        named_params = getattr(module, "named_parameters", None)
+        if callable(named_params):
+            for pname, param in named_params():
+                if not found_any:
+                    device = param.device
+                    found_any = True
+                if (
+                    param.is_floating_point()
+                    and "lora_A" not in pname
+                    and "lora_B" not in pname
+                    and "_synapse_controlnext_stem" not in pname
+                ):
+                    base_dtype = param.dtype
+                    break
+        if not found_any:
+            try:
+                ref_param = next(module.parameters())
+                device = ref_param.device
+                if ref_param.is_floating_point():
+                    base_dtype = ref_param.dtype
+            except (StopIteration, AttributeError):
+                pass
+        return device, base_dtype
+
+    @staticmethod
+    def _prepare_forward_inputs(
+        x: Any,
+        call_batch: dict[str, Any],
+        device: Any,
+        model_dtype: Any,
+        autocast_enabled: bool,
+    ) -> tuple[Any, dict[str, Any]]:
+        """Cast model input tensors to *model_dtype* for fp16/bf16 backbones."""
+        import torch
+
+        need_cast = (not autocast_enabled) and (model_dtype in (torch.float16, torch.bfloat16))
+        x_in = x.to(device=device, dtype=model_dtype) if need_cast else x.to(device=device)
+        out_batch: dict[str, Any] = {}
+        for k, v in call_batch.items():
+            if hasattr(v, "to") and hasattr(v, "device"):
+                if (
+                    need_cast
+                    and k in ("t", "encoder_hidden_states", "prompt")
+                    and getattr(v, "is_floating_point", lambda: False)()
+                ):
+                    out_batch[k] = v.to(device=device, dtype=model_dtype)
+                else:
+                    out_batch[k] = v.to(device=device)
+            else:
+                out_batch[k] = v
+        return x_in, out_batch
+
     def rollout_group(
         self,
         module: Any,
@@ -177,13 +239,10 @@ class SDEExplorer:
             module.eval()
 
         base_ctx = dict(condition_batch or {})
-        try:
-            ref_param = next(module.parameters())
-            device = ref_param.device
-            dtype = torch.float32
-        except (StopIteration, AttributeError):
-            device = base_noise.device if hasattr(base_noise, "device") else torch.device("cpu")
-            dtype = torch.float32
+        device, model_dtype = self._resolve_module_device_and_dtype(module, base_noise)
+        device_type = "cuda" if getattr(device, "type", "cpu") == "cuda" else "cpu"
+        autocast_enabled = device_type == "cuda" and model_dtype in (torch.float16, torch.bfloat16)
+        dtype = torch.float32
 
         base_x0 = torch.as_tensor(base_noise, device=device, dtype=dtype)
         gen = torch.Generator(device=device.type if device.type == "cpu" else "cpu")
@@ -208,9 +267,18 @@ class SDEExplorer:
                             (x_curr.shape[0],), t_curr, device=device, dtype=dtype
                         )
                         call_batch["t"] = t_tensor
-                        v_pred = StatelessLoRATrainer._call_module(module, x_curr, call_batch)
+                        x_in, call_in = self._prepare_forward_inputs(
+                            x_curr, call_batch, device, model_dtype, autocast_enabled
+                        )
+                        with torch.autocast(
+                            device_type=device_type,
+                            dtype=model_dtype if autocast_enabled else torch.float32,
+                            enabled=autocast_enabled,
+                        ):
+                            v_pred = StatelessLoRATrainer._call_module(module, x_in, call_in)
+                        v_pred_f32 = v_pred.float()
                         mean_next, sig_step = self._step_mean(
-                            v_pred, x_curr, t_curr, dt, is_sde_step=is_sde
+                            v_pred_f32, x_curr, t_curr, dt, is_sde_step=is_sde
                         )
 
                         if is_sde and sig_step > 1e-12:
@@ -269,31 +337,49 @@ class SDEExplorer:
 
         x_t = transition.x_t
         x_next = transition.x_next
-        device = x_t.device
+        device, model_dtype = self._resolve_module_device_and_dtype(module, x_t)
+        device_type = "cuda" if getattr(device, "type", "cpu") == "cuda" else "cpu"
+        autocast_enabled = device_type == "cuda" and model_dtype in (torch.float16, torch.bfloat16)
         dtype = x_t.dtype
 
         call_batch = dict(transition.prompt_batch)
         call_batch["t"] = torch.full((x_t.shape[0],), transition.t, device=device, dtype=dtype)
+        x_in, call_in = self._prepare_forward_inputs(
+            x_t, call_batch, device, model_dtype, autocast_enabled
+        )
 
-        v_policy = StatelessLoRATrainer._call_module(module, x_t, call_batch)
+        with torch.autocast(
+            device_type=device_type,
+            dtype=model_dtype if autocast_enabled else torch.float32,
+            enabled=autocast_enabled,
+        ):
+            v_policy = StatelessLoRATrainer._call_module(module, x_in, call_in)
         mean_policy, sig_step = self._step_mean(
-            v_policy,
-            x_t,
+            v_policy.float(),
+            x_t.float(),
             transition.t,
             transition.dt,
             is_sde_step=transition.is_sde_step,
         )
-        lp_new = self.dim_mean_log_prob(x_next, mean_policy, sig_step)
+        lp_new = self.dim_mean_log_prob(x_next.float(), mean_policy, sig_step)
 
         was_training = bool(getattr(module, "training", False))
         if hasattr(module, "eval"):
             module.eval()
         try:
-            with torch.no_grad(), _disable_lora_adapters(module):
-                v_ref = StatelessLoRATrainer._call_module(module, x_t, call_batch, is_ref=True)
+            with (
+                torch.no_grad(),
+                _disable_lora_adapters(module),
+                torch.autocast(
+                    device_type=device_type,
+                    dtype=model_dtype if autocast_enabled else torch.float32,
+                    enabled=autocast_enabled,
+                ),
+            ):
+                v_ref = StatelessLoRATrainer._call_module(module, x_in, call_in, is_ref=True)
                 mean_ref, _ = self._step_mean(
-                    v_ref,
-                    x_t,
+                    v_ref.float(),
+                    x_t.float(),
                     transition.t,
                     transition.dt,
                     is_sde_step=transition.is_sde_step,
