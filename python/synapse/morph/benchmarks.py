@@ -19,6 +19,7 @@ from __future__ import annotations
 import math
 from collections.abc import Sequence
 from dataclasses import dataclass, field
+from pathlib import Path
 from typing import Any, Literal
 
 import numpy as np
@@ -73,6 +74,8 @@ __all__ = [
     "Slice0Report",
     "SpdxBucket",
     "build_rfc0124_benchmark_catalog",
+    "list_slice0_fixture_uris",
+    "resolve_omnimorph_fixture_path",
     "run_benchmark_suite",
     "run_slice0_pilots",
 ]
@@ -95,6 +98,41 @@ EXPECTED_CASE_COUNTS: dict[BenchmarkSuiteName, int] = {
     "Character-Morph-Bench": 18,
 }
 TIER_GIT_MAX_MIB: float = 15.0
+
+_REPO_ROOT: Path = Path(__file__).resolve().parents[3]
+_FIXTURES_REL_ROOT: str = "data/fixtures/omnimorph_v1"
+_FIXTURES_ROOT: Path = _REPO_ROOT / _FIXTURES_REL_ROOT
+
+
+def _fixture_uri(rel_path: str) -> str:
+    """Return a repo-relative POSIX fixture path rooted under ``data/fixtures/omnimorph_v1``."""
+    return f"{_FIXTURES_REL_ROOT}/{rel_path.lstrip('/')}"
+
+
+def resolve_omnimorph_fixture_path(uri: str) -> Path:
+    """Resolve a repo-relative OmniMorph fixture path via ``_FIXTURES_ROOT``."""
+    p = Path(uri)
+    if p.is_absolute():
+        return p
+    prefix = f"{_FIXTURES_REL_ROOT}/"
+    if uri.startswith(prefix):
+        return _FIXTURES_ROOT / uri[len(prefix) :]
+    return _REPO_ROOT / p
+
+
+def list_slice0_fixture_uris() -> tuple[str, ...]:
+    """Return all fixture URIs referenced by Slice-0 Dual Pilots and negative checks."""
+    return (
+        _fixture_uri("meshes/bordeaux_master.glb"),
+        _fixture_uri("images/champagne_flute_rolled.png"),
+        _fixture_uri("images/champagne_flute_mask.png"),
+        _fixture_uri("meshes/dervgen_head_v1_neutral.glb"),
+        _fixture_uri("images/head_front_0deg.png"),
+        _fixture_uri("images/head_3q_35deg.png"),
+        _fixture_uri("images/head_side_70deg.png"),
+        _fixture_uri("meshes/base_right_hand.glb"),
+        _fixture_uri("images/ai_6finger.png"),
+    )
 
 
 # ---------------------------------------------------------------------------
@@ -256,13 +294,13 @@ def run_slice0_pilots() -> Slice0Report:
     pilot_a_spec = MorphTargetSpec(
         task_id="slice0-pilot-a-bordeaux-to-champagne-flute",
         category="axisymmetric_prop",
-        base_asset_uri="vault://glassware/bordeaux_master.glb",
+        base_asset_uri=_fixture_uri("meshes/bordeaux_master.glb"),
         image_refs=(
             ImageReference(
-                image_uri="file:///fixtures/champagne_flute_rolled.png",
+                image_uri=_fixture_uri("images/champagne_flute_rolled.png"),
                 view_hint="front",
                 provenance="real_photo",
-                foreground_mask_uri="file:///fixtures/champagne_flute_mask.png",
+                foreground_mask_uri=_fixture_uri("images/champagne_flute_mask.png"),
             ),
         ),
         text_constraint=TextDeltaConstraint(
@@ -316,20 +354,20 @@ def run_slice0_pilots() -> Slice0Report:
     pilot_b_spec = MorphTargetSpec(
         task_id="slice0-pilot-b-3view-smile-15pct",
         category="character_face",
-        base_asset_uri="vault://heads/dervgen_head_v1_neutral.glb",
+        base_asset_uri=_fixture_uri("meshes/dervgen_head_v1_neutral.glb"),
         image_refs=(
             ImageReference(
-                image_uri="file:///fixtures/head_front_0deg.png",
+                image_uri=_fixture_uri("images/head_front_0deg.png"),
                 view_hint="front",
                 provenance="studio_scan",
             ),
             ImageReference(
-                image_uri="file:///fixtures/head_3q_35deg.png",
+                image_uri=_fixture_uri("images/head_3q_35deg.png"),
                 view_hint="three_quarter",
                 provenance="studio_scan",
             ),
             ImageReference(
-                image_uri="file:///fixtures/head_side_70deg.png",
+                image_uri=_fixture_uri("images/head_side_70deg.png"),
                 view_hint="side_70",
                 provenance="studio_scan",
             ),
@@ -563,13 +601,14 @@ def run_slice0_pilots() -> Slice0Report:
     )
     neg_freeze_res = OmniMorphController(executor=neg_freeze_exec).run(pilot_b_spec)
     # (b) AI 6-finger trap -> confidence=0.0 + AbortConflict Exit 20 (NEG-124-07)
+    ai_6finger_uri = _fixture_uri("images/ai_6finger.png")
     neg_6f_spec = MorphTargetSpec(
         task_id="slice0-neg-ai-6finger",
         category="character_hand",
-        base_asset_uri="vault://hands/base_right_hand.glb",
+        base_asset_uri=_fixture_uri("meshes/base_right_hand.glb"),
         image_refs=(
             ImageReference(
-                image_uri="file:///fixtures/ai_6finger.png",
+                image_uri=ai_6finger_uri,
                 view_hint="front",
                 provenance="ai_generated",
             ),
@@ -584,8 +623,8 @@ def run_slice0_pilots() -> Slice0Report:
     neg_6f_res = OmniMorphController().run(
         neg_6f_spec,
         image_signals={
-            "file:///fixtures/ai_6finger.png": ImageInspectionSignal(
-                image_uri="file:///fixtures/ai_6finger.png",
+            ai_6finger_uri: ImageInspectionSignal(
+                image_uri=ai_6finger_uri,
                 region_id="right_hand.fingers",
                 detected_finger_count=6,
             )
@@ -916,7 +955,7 @@ def _build_glassware_cases() -> list[BenchmarkCaseSpec]:
         m_refs: tuple[ModelReference, ...] = ()
         m_sigs: dict[str, MeshInspectionSignal] = {}
         if cid == "glass_12_bordeaux_to_ai_solid_goblet":
-            m_uri = "file:///fixtures/ai_goblet_solid.glb"
+            m_uri = _fixture_uri("meshes/ai_goblet_solid.glb")
             m_refs = (ModelReference(mesh_uri=m_uri, provenance="ai_generated", trust_prior=0.80),)
             m_sigs = {
                 m_uri: MeshInspectionSignal(
@@ -928,17 +967,28 @@ def _build_glassware_cases() -> list[BenchmarkCaseSpec]:
                 )
             }
 
+        is_rolled = "rolled" in cid
+        glass_img_uri = (
+            _fixture_uri("images/champagne_flute_rolled.png")
+            if is_rolled
+            else _fixture_uri("images/glassware_ref_front.png")
+        )
+        glass_mask_uri = (
+            _fixture_uri("images/champagne_flute_mask.png")
+            if is_rolled
+            else _fixture_uri("images/glassware_ref_mask.png")
+        )
         morph_spec = MorphTargetSpec(
             task_id=cid,
             category="axisymmetric_prop",
-            base_asset_uri="vault://glassware/bordeaux_master.glb",
+            base_asset_uri=_fixture_uri("meshes/bordeaux_master.glb"),
             model_refs=m_refs,
             image_refs=(
                 ImageReference(
-                    image_uri=f"file:///fixtures/{cid}.png",
+                    image_uri=glass_img_uri,
                     view_hint="front",
                     provenance="real_photo",
-                    foreground_mask_uri=f"file:///fixtures/{cid}_mask.png",
+                    foreground_mask_uri=glass_mask_uri,
                 ),
             ),
             text_constraint=TextDeltaConstraint(
@@ -1195,14 +1245,14 @@ def _build_face_cases() -> list[BenchmarkCaseSpec]:
         donor = (
             DonorAssetMetadata(
                 donor_id="mpfb2_synthetic_head",
-                uri="vault://heads/mpfb2_synthetic_neutral.glb",
+                uri=_fixture_uri("meshes/mpfb2_synthetic_neutral.glb"),
                 license_id="CC0-1.0",
                 research_only=False,
             )
             if comm_only
             else DonorAssetMetadata(
                 donor_id="synthetic_research_head",
-                uri="vault://research/synthetic_eval_head.glb",
+                uri=_fixture_uri("meshes/synthetic_eval_head.glb"),
                 license_id="CC-BY-NC-4.0",
                 research_only=True,
             )
@@ -1222,22 +1272,22 @@ def _build_face_cases() -> list[BenchmarkCaseSpec]:
             base_asset_uri=donor.uri,
             image_refs=(
                 ImageReference(
-                    image_uri=f"file:///fixtures/{cid}_0deg.png",
+                    image_uri=_fixture_uri("images/head_front_0deg.png"),
                     view_hint="front",
                     provenance="studio_scan",
                 ),
                 ImageReference(
-                    image_uri=f"file:///fixtures/{cid}_35deg.png",
+                    image_uri=_fixture_uri("images/head_3q_35deg.png"),
                     view_hint="three_quarter",
                     provenance="studio_scan",
                 ),
                 ImageReference(
-                    image_uri=f"file:///fixtures/{cid}_70deg.png",
+                    image_uri=_fixture_uri("images/head_side_70deg.png"),
                     view_hint="side_70",
                     provenance="studio_scan",
                 ),
                 ImageReference(
-                    image_uri=f"file:///fixtures/{cid}_90deg.png",
+                    image_uri=_fixture_uri("images/head_profile_90deg.png"),
                     view_hint="profile_90",
                     provenance="studio_scan",
                 ),
@@ -1305,6 +1355,10 @@ def _build_character_cases() -> list[BenchmarkCaseSpec]:
     specs: list[BenchmarkCaseSpec] = []
 
     # ---- Hands (6 cases: 3 positive + 3 negative traps) ----
+    hand_v1_glb = _fixture_uri("meshes/synthetic_hand_v1.glb")
+    ai_6f_uri = _fixture_uri("images/ai_6finger.png")
+    ai_flip_uri = _fixture_uri("images/ai_flip.png")
+
     specs.append(
         BenchmarkCaseSpec(
             case_id="char_hand_01_slender_fingers",
@@ -1313,10 +1367,10 @@ def _build_character_cases() -> list[BenchmarkCaseSpec]:
             morph_spec=MorphTargetSpec(
                 task_id="char_hand_01_slender_fingers",
                 category="character_hand",
-                base_asset_uri="vault://hands/synthetic_hand_v1.glb",
+                base_asset_uri=hand_v1_glb,
                 image_refs=(
                     ImageReference(
-                        image_uri="file:///fixtures/hand_01.png",
+                        image_uri=_fixture_uri("images/hand_ref_01.png"),
                         view_hint="front",
                         provenance="studio_scan",
                     ),
@@ -1342,10 +1396,10 @@ def _build_character_cases() -> list[BenchmarkCaseSpec]:
             morph_spec=MorphTargetSpec(
                 task_id="char_hand_02_piano_pose_m1c",
                 category="character_hand",
-                base_asset_uri="vault://hands/synthetic_hand_v1.glb",
+                base_asset_uri=hand_v1_glb,
                 image_refs=(
                     ImageReference(
-                        image_uri="file:///fixtures/hand_02.png",
+                        image_uri=_fixture_uri("images/hand_ref_02.png"),
                         view_hint="front",
                         provenance="real_photo",
                     ),
@@ -1371,10 +1425,10 @@ def _build_character_cases() -> list[BenchmarkCaseSpec]:
             morph_spec=MorphTargetSpec(
                 task_id="char_hand_03_paired_mirror_nails",
                 category="character_hand",
-                base_asset_uri="vault://hands/synthetic_hand_pair.glb",
+                base_asset_uri=_fixture_uri("meshes/synthetic_hand_pair.glb"),
                 image_refs=(
                     ImageReference(
-                        image_uri="file:///fixtures/hand_03.png",
+                        image_uri=_fixture_uri("images/hand_ref_03.png"),
                         view_hint="front",
                         provenance="studio_scan",
                     ),
@@ -1401,10 +1455,10 @@ def _build_character_cases() -> list[BenchmarkCaseSpec]:
             morph_spec=MorphTargetSpec(
                 task_id="char_hand_04_neg_ai_6finger_trap",
                 category="character_hand",
-                base_asset_uri="vault://hands/synthetic_hand_v1.glb",
+                base_asset_uri=hand_v1_glb,
                 image_refs=(
                     ImageReference(
-                        image_uri="file:///fixtures/ai_6f.png",
+                        image_uri=ai_6f_uri,
                         view_hint="front",
                         provenance="ai_generated",
                     ),
@@ -1424,8 +1478,8 @@ def _build_character_cases() -> list[BenchmarkCaseSpec]:
             is_negative_trap=True,
             negative_rule_id="NEG-124-07",
             image_signals={
-                "file:///fixtures/ai_6f.png": ImageInspectionSignal(
-                    image_uri="file:///fixtures/ai_6f.png",
+                ai_6f_uri: ImageInspectionSignal(
+                    image_uri=ai_6f_uri,
                     region_id="right_hand.fingers",
                     detected_finger_count=6,
                 )
@@ -1441,10 +1495,10 @@ def _build_character_cases() -> list[BenchmarkCaseSpec]:
             morph_spec=MorphTargetSpec(
                 task_id="char_hand_05_neg_flipped_chirality_trap",
                 category="character_hand",
-                base_asset_uri="vault://hands/synthetic_hand_v1.glb",
+                base_asset_uri=hand_v1_glb,
                 image_refs=(
                     ImageReference(
-                        image_uri="file:///fixtures/ai_flip.png",
+                        image_uri=ai_flip_uri,
                         view_hint="front",
                         provenance="ai_generated",
                     ),
@@ -1464,8 +1518,8 @@ def _build_character_cases() -> list[BenchmarkCaseSpec]:
             is_negative_trap=True,
             negative_rule_id="NEG-124-07",
             image_signals={
-                "file:///fixtures/ai_flip.png": ImageInspectionSignal(
-                    image_uri="file:///fixtures/ai_flip.png",
+                ai_flip_uri: ImageInspectionSignal(
+                    image_uri=ai_flip_uri,
                     region_id="right_hand.fingers",
                     detected_finger_count=5,
                     palm_chirality_sign=-1.0,
@@ -1483,10 +1537,10 @@ def _build_character_cases() -> list[BenchmarkCaseSpec]:
             morph_spec=MorphTargetSpec(
                 task_id="char_hand_06_neg_pose_welded_rest_trap",
                 category="character_hand",
-                base_asset_uri="vault://hands/synthetic_hand_v1.glb",
+                base_asset_uri=hand_v1_glb,
                 image_refs=(
                     ImageReference(
-                        image_uri="file:///fixtures/hand_pose.png",
+                        image_uri=_fixture_uri("images/hand_pose.png"),
                         view_hint="front",
                         provenance="real_photo",
                     ),
@@ -1540,10 +1594,10 @@ def _build_character_cases() -> list[BenchmarkCaseSpec]:
                 morph_spec=MorphTargetSpec(
                     task_id=cid,
                     category="character_foot",
-                    base_asset_uri="vault://feet/synthetic_foot_v1.glb",
+                    base_asset_uri=_fixture_uri("meshes/synthetic_foot_v1.glb"),
                     image_refs=(
                         ImageReference(
-                            image_uri=f"file:///fixtures/{cid}.png",
+                            image_uri=_fixture_uri("images/foot_side_70deg.png"),
                             view_hint="side_70",
                             provenance="studio_scan",
                         ),
@@ -1584,10 +1638,10 @@ def _build_character_cases() -> list[BenchmarkCaseSpec]:
             morph_spec=MorphTargetSpec(
                 task_id="char_foot_06_neg_freeze_breach_trap",
                 category="character_foot",
-                base_asset_uri="vault://feet/synthetic_foot_v1.glb",
+                base_asset_uri=_fixture_uri("meshes/synthetic_foot_v1.glb"),
                 image_refs=(
                     ImageReference(
-                        image_uri="file:///fixtures/foot_06.png",
+                        image_uri=_fixture_uri("images/foot_side_70deg.png"),
                         view_hint="side_70",
                         provenance="real_photo",
                     ),
@@ -1681,10 +1735,10 @@ def _build_character_cases() -> list[BenchmarkCaseSpec]:
                 morph_spec=MorphTargetSpec(
                     task_id=cid,
                     category="character_hair",
-                    base_asset_uri="vault://hair/synthetic_groom_v1.glb",
+                    base_asset_uri=_fixture_uri("meshes/synthetic_groom_v1.glb"),
                     image_refs=(
                         ImageReference(
-                            image_uri=f"file:///fixtures/{cid}.png",
+                            image_uri=_fixture_uri("images/hair_front.png"),
                             view_hint="front",
                             provenance="studio_scan",
                         ),
@@ -1715,10 +1769,10 @@ def _build_character_cases() -> list[BenchmarkCaseSpec]:
             morph_spec=MorphTargetSpec(
                 task_id="char_hair_06_neg_sdf_penetration_jev_override",
                 category="character_hair",
-                base_asset_uri="vault://hair/synthetic_groom_v1.glb",
+                base_asset_uri=_fixture_uri("meshes/synthetic_groom_v1.glb"),
                 image_refs=(
                     ImageReference(
-                        image_uri="file:///fixtures/hair_bad.png",
+                        image_uri=_fixture_uri("images/hair_penetration_bad.png"),
                         view_hint="front",
                         provenance="real_photo",
                     ),
