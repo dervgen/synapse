@@ -16,10 +16,12 @@ inspection over actual ``.glb`` files and multi-angle reference photographs:
 
 from __future__ import annotations
 
+import base64
 import json
 import math
 import os
 import urllib.request
+import zlib
 from collections import defaultdict
 from collections.abc import Sequence
 from dataclasses import dataclass
@@ -104,10 +106,16 @@ class FoundaryServingPerceptionClient:
             raw_mask = outputs.get("mask") or outputs.get("foreground_mask")
             if raw_mask is None:
                 return None
-            if isinstance(raw_mask, dict) and "data_b64" in raw_mask:
-                from dervgen_serving.schemas import decode_ndarray
-
-                arr = decode_ndarray(raw_mask)
+            if isinstance(raw_mask, dict) and (
+                raw_mask.get("__ndarray__") or "data_b64" in raw_mask
+            ):
+                b64_str = str(raw_mask.get("data") or raw_mask.get("data_b64") or "")
+                raw_bytes = base64.b64decode(b64_str.encode("ascii"))
+                if raw_mask.get("__ndarray__"):
+                    raw_bytes = zlib.decompress(raw_bytes)
+                shape = tuple(int(d) for d in (raw_mask.get("shape") or ()))
+                src_dtype = np.dtype(str(raw_mask.get("dtype", "float32")))
+                arr = np.frombuffer(raw_bytes, dtype=src_dtype).reshape(shape).copy()
             else:
                 arr = np.asarray(raw_mask)
             if arr.ndim == 3:
