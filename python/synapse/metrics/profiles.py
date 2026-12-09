@@ -13,16 +13,21 @@ from dataclasses import dataclass, field
 from typing import Any, Literal
 
 __all__ = [
+    "COUTURE_OPTICS_THRESHOLDS",
+    "DYNAMIC_4D_THRESHOLDS",
+    "FACE_GEN_4K_THRESHOLDS",
     "METRIC_ALIASES",
     "RSI_PROMOTION",
     "RSI_PROMOTION_TARGET",
     "TRACK_A_ASSET",
     "TRACK_B_VIDEO",
+    "DomainThresholdName",
     "GateProfileName",
     "GateVerdict",
     "GateViolation",
     "evaluate_gate",
     "evaluate_metrics_gate",
+    "get_domain_thresholds",
     "get_profile_thresholds",
     "normalize_metric_dict",
 ]
@@ -33,6 +38,11 @@ GateProfileName = Literal[
     "track_a_asset",
     "rsi_promotion",
     "rsi_promotion_target",
+]
+DomainThresholdName = Literal[
+    "face_gen_4k",
+    "couture_optics",
+    "dynamic_4d",
 ]
 
 # Direction constants
@@ -91,6 +101,17 @@ _METRIC_DIRECTIONS: dict[str, str] = {
     "style_color_de": _LOWER,
     "style_light_error_deg": _LOWER,
     "histogram_intersection": _HIGHER,
+    # SYN-RFC-0076 / PR-EV02 domain-specific fine-grained metrics
+    "identity_drift_core_vs_blind": _LOWER,
+    "hf_micro_detail_snr": _HIGHER,
+    "albedo_hf_leak_ratio": _LOWER,
+    "uv_seam_sss_chromatic_err": _LOWER,
+    "transmission_dispersion_energy_err": _LOWER,
+    "anisotropy_direction_consistency": _HIGHER,
+    "dynamic_cloth_penetration_mm": _LOWER,
+    "hair_temporal_flicker_score": _LOWER,
+    "multi_subject_clearance_err_mm": _LOWER,
+    "viseme_jaw_consistency": _HIGHER,
 }
 
 # Bidirectional metric name aliases between scenario JSONs and canonical profiles
@@ -227,6 +248,45 @@ def get_profile_thresholds(profile: GateProfileName | str) -> dict[str, float]:
     """Return a copy of the threshold table for *profile*."""
     norm = _normalize_profile_name(profile)
     return dict(_PROFILES[norm])
+
+
+# ── Isolated domain-specific threshold tables (SYN-RFC-0076 / RV-469-03) ──
+# Kept strictly separate from TRACK_B_VIDEO / TRACK_A_ASSET / RSI_PROMOTION so
+# generic evaluate_bundle(strict_coverage=True) runs never fail on domain keys.
+
+FACE_GEN_4K_THRESHOLDS: dict[str, float] = {
+    "identity_drift_core_vs_blind": 0.15,
+    "hf_micro_detail_snr": 6.0,
+    "albedo_hf_leak_ratio": 0.20,
+    "uv_seam_sss_chromatic_err": 2.5,
+}
+
+COUTURE_OPTICS_THRESHOLDS: dict[str, float] = {
+    "transmission_dispersion_energy_err": 0.18,
+    "anisotropy_direction_consistency": 0.85,
+}
+
+DYNAMIC_4D_THRESHOLDS: dict[str, float] = {
+    "dynamic_cloth_penetration_mm": 2.0,
+    "hair_temporal_flicker_score": 0.06,
+    "multi_subject_clearance_err_mm": 5.0,
+    "viseme_jaw_consistency": 0.75,
+}
+
+_DOMAIN_THRESHOLDS: dict[DomainThresholdName, dict[str, float]] = {
+    "face_gen_4k": FACE_GEN_4K_THRESHOLDS,
+    "couture_optics": COUTURE_OPTICS_THRESHOLDS,
+    "dynamic_4d": DYNAMIC_4D_THRESHOLDS,
+}
+
+
+def get_domain_thresholds(domain: DomainThresholdName | str) -> dict[str, float]:
+    """Return a copy of the isolated domain-specific threshold table for *domain*."""
+    norm = domain.strip().lower()
+    if norm not in _DOMAIN_THRESHOLDS:
+        valid = ", ".join(sorted(_DOMAIN_THRESHOLDS.keys()))
+        raise ValueError(f"Unknown domain threshold table {domain!r}. Valid domains: {valid}.")
+    return dict(_DOMAIN_THRESHOLDS[norm])
 
 
 # ── Data classes ─────────────────────────────────────────────────────
