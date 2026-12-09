@@ -1,34 +1,78 @@
 {
-  "schema_version": "1.0",
+  "schema_version": "2.0",
   "library_name": "Synapse Optical Mocap Library v1",
   "remote_uri": "gdrive:dervgen/data/datasets/mocap_library_v1",
   "index_relpath": "library_index.json",
-  "index_sha256": "1b3e2baa3d561edb79fc7c5cae7b5f9f0b6b53255371570bfcfd3c1c3a6f8de9",
+  "index_sha256": "3b0a47d1146f489504e3f4fce1f80023c11eba2905a27ad97a695574c2aab9f3",
+  "index_gz_relpath": "library_index.json.gz",
+  "index_gz_sha256": "5898837a0094012b2d376a8259ccd3a077d18c997d6fb55373e4f100609e4d03",
   "stats": {
     "remote_uri": "gdrive:dervgen/data/datasets/mocap_library_v1",
-    "clip_count": 3194,
-    "total_frames": 575902,
-    "total_duration_minutes": 319.95,
+    "clip_count": 73568,
+    "total_frames": 21585642,
+    "total_duration_minutes": 11992.1,
+    "shard_count": 259,
+    "by_person_count": {
+      "1p": 54582,
+      "2p": 18986
+    },
     "by_source": {
+      "aistpp": 411,
+      "amass_accad": 239,
+      "amass_biomotionlab_ntroje": 3060,
+      "amass_bmlhandball": 649,
+      "amass_bmlmovi": 1801,
+      "amass_cmu": 2064,
+      "amass_dancedb": 153,
+      "amass_dfaust_67": 129,
+      "amass_ekut": 348,
+      "amass_eyes_japan_dataset": 750,
+      "amass_grab": 1340,
+      "amass_human4d": 148,
+      "amass_humaneva": 28,
+      "amass_kit": 4231,
+      "amass_mpi_hdm05": 215,
+      "amass_mpi_limits": 35,
+      "amass_mpi_mosh": 77,
+      "amass_sfu": 44,
+      "amass_soma": 69,
+      "amass_ssm_synced": 30,
+      "amass_tcd_handmocap": 62,
+      "amass_totalcapture": 37,
+      "amass_transitions_mocap": 110,
       "bandai_1": 175,
       "bandai_2": 2902,
+      "beat2": 2048,
+      "cmu": 2520,
+      "interhuman": 7600,
+      "interx": 11386,
       "lafan1": 74,
-      "sfu": 43
+      "motionx_animation": 490,
+      "motionx_haa500": 5037,
+      "motionx_humman": 737,
+      "motionx_idea400": 11698,
+      "motionx_kungfu": 897,
+      "motionx_music": 3236,
+      "motionx_perform": 877,
+      "sfu": 43,
+      "style100": 7818
     },
     "by_category": {
-      "acrobatics": 25,
-      "boxing": 7,
-      "dance": 17,
-      "expressive": 2019,
-      "locomotion": 1115,
-      "martial_arts": 7,
-      "taichi": 4
+      "acrobatics": 1691,
+      "boxing": 720,
+      "dance": 1314,
+      "expressive": 39557,
+      "interaction": 13605,
+      "locomotion": 11648,
+      "martial_arts": 2478,
+      "speech_gesture": 1738,
+      "taichi": 817
     },
     "by_profile": {
-      "boxing": 7,
-      "martial_arts": 32,
-      "standard": 3151,
-      "taichi": 4
+      "boxing": 720,
+      "martial_arts": 4169,
+      "standard": 67862,
+      "taichi": 817
     }
   },
   "sources": {
@@ -47,6 +91,38 @@
     "lafan1": {
       "repo": "https://github.com/ubisoft/ubisoft-laforge-animation-dataset",
       "license": "CC-BY-NC-ND-4.0"
+    },
+    "cmu": {
+      "repo": "https://github.com/una-dinosauria/cmu-mocap",
+      "license": "CMU-Mocap-Open"
+    },
+    "aistpp": {
+      "repo": "https://github.com/google/aistplusplus_dataset",
+      "license": "CC-BY-4.0"
+    },
+    "style100": {
+      "repo": "https://huggingface.co/datasets/WenjiaWang/100style_smplx",
+      "license": "CC-BY-4.0"
+    },
+    "motionx": {
+      "repo": "https://huggingface.co/datasets/YuhongZhang/Motion-Xplusplus",
+      "license": "CC-BY-NC-SA-4.0"
+    },
+    "interhuman": {
+      "repo": "https://huggingface.co/datasets/Hang19/Interhuman",
+      "license": "InterHuman-Research"
+    },
+    "interx": {
+      "repo": "https://huggingface.co/datasets/Hang19/interx",
+      "license": "InterX-Research"
+    },
+    "beat2": {
+      "repo": "https://huggingface.co/datasets/haiyangliu0/BEAT2",
+      "license": "BEAT2-Research"
+    },
+    "amass": {
+      "repo": "https://huggingface.co/datasets/realdream-ai/AMASS",
+      "license": "AMASS-Academic"
     }
   }
 }

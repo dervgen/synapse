@@ -16,6 +16,7 @@ from synapse.recon.mocap_library import (
     MocapLibraryClient,
     MocapLibraryEntry,
     MocapLibraryIndex,
+    save_multi_person_npz,
     slice_peak_motion_window,
 )
 
@@ -124,8 +125,86 @@ def test_slice_peak_motion_window_centers_around_fastest_limb() -> None:
     assert win.joint_positions.shape == (40, 22, 3)
 
 
+def test_mocap_library_shard_zip_and_multi_person_loading(tmp_path: Path) -> None:
+    """Client lazily downloads .zip shards, extracts/verifies SHA256, searches captions & loads 2P clips."""
+    import zipfile
+
+    remote_dir = tmp_path / "mock_gdrive_sharded"
+    cache_dir = tmp_path / "local_cache_sharded"
+    (remote_dir / "shards" / "interhuman").mkdir(parents=True)
+
+    p0 = synthesize_classic_motion_gt("boxing_combo", num_frames=40, fps=30.0)
+    p1 = synthesize_classic_motion_gt("boxing_combo", num_frames=40, fps=30.0)
+    # Shift second boxer 1.4m along +X in shared Y-up world space
+    p1.joint_positions = p1.joint_positions + np.array([1.4, 0.0, 0.0], dtype=np.float32)
+    if p1.root_translations is not None:
+        p1.root_translations = p1.root_translations + np.array([1.4, 0.0, 0.0], dtype=np.float32)
+
+    tmp_npz = tmp_path / "interhuman_0001.npz"
+    save_multi_person_npz(tmp_npz, [p0, p1], caption="Two boxers spar and dodge punches.")
+    npz_sha = _sha256(tmp_npz)
+
+    shard_rel = "shards/interhuman/shard_0000.zip"
+    npz_rel = "interhuman/smpl22/interhuman_0001.npz"
+    with zipfile.ZipFile(remote_dir / shard_rel, "w", compression=zipfile.ZIP_STORED) as zf:
+        zf.write(tmp_npz, arcname=npz_rel)
+
+    idx = MocapLibraryIndex(
+        schema_version="2.0",
+        remote_uri=str(remote_dir),
+        clips=[
+            MocapLibraryEntry(
+                clip_id="interhuman_0001",
+                source="interhuman",
+                category="boxing",
+                style="sparring",
+                retarget_profile="boxing",
+                license="InterHuman-Research",
+                raw_bvh_relpath="",
+                smpl22_npz_relpath=npz_rel,
+                smpl22_npz_sha256=npz_sha,
+                frame_count=40,
+                fps=30.0,
+                duration_s=round(40 / 30.0, 2),
+                head_foot_height_m=1.42,
+                pelvis_median_y_m=0.88,
+                peak_wrist_speed_mps=6.1,
+                peak_ankle_speed_mps=2.4,
+                tags=("interhuman", "boxing", "two_person"),
+                person_count=2,
+                shard_relpath=shard_rel,
+                caption="Two boxers spar and dodge punches.",
+                source_format="smpl_pkl",
+            )
+        ],
+    )
+    idx.to_json_gz(remote_dir / "library_index.json.gz")
+
+    client = MocapLibraryClient(remote_uri=str(remote_dir), cache_dir=cache_dir)
+    stats = client.stats()
+    assert stats["by_person_count"] == {"2p": 1}
+    assert stats["shard_count"] == 1
+    assert (cache_dir / "library_index.json.gz").is_file()
+
+    hits = client.search(person_count=2, query="boxers spar")
+    assert [h.clip_id for h in hits] == ["interhuman_0001"]
+
+    res = client.load_multi_person_clip("interhuman_0001", max_frames=20, peak_window=True)
+    assert res.person_count == 2
+    assert res.frame_count == 20
+    assert (cache_dir / shard_rel).is_file()
+    assert (cache_dir / npz_rel).is_file()
+    dist_x = float(
+        np.mean(
+            res.persons[1].motion.joint_positions[:, 0, 0]
+            - res.persons[0].motion.joint_positions[:, 0, 0]
+        )
+    )
+    assert dist_x == pytest.approx(1.4, abs=1e-4)
+
+
 def test_gdrive_mocap_library_ref_pointer_schema() -> None:
-    """Committed lightweight Google Drive library pointer carries exact URI, SHA256, and >=3000 clips."""
+    """Committed lightweight Google Drive library pointer carries exact URI, SHA256, and >=70k clips."""
     import json
 
     ref_path = (
@@ -137,5 +216,21 @@ def test_gdrive_mocap_library_ref_pointer_schema() -> None:
     ref = json.loads(ref_path.read_text(encoding="utf-8"))
     assert ref["remote_uri"] == "gdrive:dervgen/data/datasets/mocap_library_v1"
     assert len(ref["index_sha256"]) == 64
-    assert int(ref["stats"]["clip_count"]) >= 3000
-    assert {"bandai_1", "bandai_2", "sfu", "lafan1"}.issubset(ref["stats"]["by_source"].keys())
+    assert len(ref["index_gz_sha256"]) == 64
+    assert int(ref["stats"]["clip_count"]) >= 70000
+    assert int(ref["stats"]["shard_count"]) >= 200
+    assert int(ref["stats"]["by_person_count"]["2p"]) >= 18000
+    assert {
+        "bandai_1",
+        "bandai_2",
+        "sfu",
+        "lafan1",
+        "cmu",
+        "aistpp",
+        "style100",
+        "beat2",
+        "interhuman",
+        "interx",
+        "motionx_kungfu",
+        "amass_kit",
+    }.issubset(ref["stats"]["by_source"].keys())
