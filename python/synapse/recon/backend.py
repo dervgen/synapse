@@ -98,8 +98,8 @@ class SynapseReconBackend(VgBackend):
         skeleton_data: dict[str, Any],
         foot_contacts: np.ndarray,
     ) -> dict[str, Any]:
-        """Solve foot zero-slip IK using synapse.recon.kinematics."""
-        from synapse.recon.kinematics import solve_zero_slip_ik as recon_solve_ik
+        """Solve foot zero-slip IK using synapse.mocap.kinematics."""
+        from synapse.mocap.kinematics import solve_zero_slip_ik as recon_solve_ik
 
         return recon_solve_ik(skeleton_data, foot_contacts)
 

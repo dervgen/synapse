@@ -15,6 +15,7 @@ from typing import TYPE_CHECKING, Any, Literal
 
 import numpy as np
 
+from synapse.mocap.kinematics import solve_zero_slip_ik
 from synapse.observability import get_probe
 from synapse.recon.delight import decompose_intrinsic
 from synapse.recon.geometry import (
@@ -22,7 +23,6 @@ from synapse.recon.geometry import (
     quad_remesh,
     validate_recon_mesh_manifold,
 )
-from synapse.recon.kinematics import solve_zero_slip_ik
 from synapse.recon.tracking import solve_camera_trajectory, solve_point_tracks
 from synapse.recon.types import (
     CameraExtrinsics,
@@ -491,7 +491,7 @@ class ReconPipeline:
 
         # 4. Kinematics Distillation & Foot-Plant IK
         if skeleton_template is not None:
-            from synapse.recon.kinematics import detect_foot_contacts
+            from synapse.mocap.kinematics import detect_foot_contacts
 
             # Real velocity + ground-height foot contact detection (no hardcoded 15f cycle)
             contacts = detect_foot_contacts(skeleton_template, fps=fps)

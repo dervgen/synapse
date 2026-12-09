@@ -8,6 +8,24 @@ Thin facade re-exporting cohesive submodules (split in PLAN-M74 Wave 3):
 
 from __future__ import annotations
 
+from synapse.mocap.human_motion_fusion import (
+    NeckHeadBlendConfig as NeckHeadBlendConfig,
+)
+from synapse.mocap.human_motion_fusion import (
+    WoodenTemplateAsset as WoodenTemplateAsset,
+)
+from synapse.mocap.human_motion_fusion import (
+    blend_neck_head_kinematics as blend_neck_head_kinematics,
+)
+from synapse.mocap.human_motion_fusion import (
+    export_body_with_gnm_head_glb as export_body_with_gnm_head_glb,
+)
+from synapse.mocap.human_motion_fusion import (
+    export_hymotion_composable_glb as export_hymotion_composable_glb,
+)
+from synapse.mocap.human_motion_fusion import (
+    load_external_wooden_template as load_external_wooden_template,
+)
 from synapse.recon._human_glb_io import (
     _append_morph_accessors_for_primitive as _append_morph_accessors_for_primitive,
 )
@@ -136,24 +154,6 @@ from synapse.recon._human_rig import (
 )
 from synapse.recon._human_rig import (
     partition_humanoid_submeshes_vectorized as partition_humanoid_submeshes_vectorized,
-)
-from synapse.recon.human_motion_fusion import (
-    NeckHeadBlendConfig as NeckHeadBlendConfig,
-)
-from synapse.recon.human_motion_fusion import (
-    WoodenTemplateAsset as WoodenTemplateAsset,
-)
-from synapse.recon.human_motion_fusion import (
-    blend_neck_head_kinematics as blend_neck_head_kinematics,
-)
-from synapse.recon.human_motion_fusion import (
-    export_body_with_gnm_head_glb as export_body_with_gnm_head_glb,
-)
-from synapse.recon.human_motion_fusion import (
-    export_hymotion_composable_glb as export_hymotion_composable_glb,
-)
-from synapse.recon.human_motion_fusion import (
-    load_external_wooden_template as load_external_wooden_template,
 )
 
 __all__ = [

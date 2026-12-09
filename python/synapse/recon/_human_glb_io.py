@@ -1148,3 +1148,12 @@ def export_gnm_head_glb(
         "morph_target_count": len(ARKIT52_BLENDSHAPE_NAMES) if arkit_deltas_full is not None else 0,
         "embedded_skin_texture": skin_base_tex_idx is not None,
     }
+
+
+def _register_default_gnm_head_exporter() -> None:
+    from synapse.mocap.human_motion_fusion import register_gnm_head_exporter
+
+    register_gnm_head_exporter(export_gnm_head_glb)
+
+
+_register_default_gnm_head_exporter()

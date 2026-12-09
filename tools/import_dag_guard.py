@@ -57,6 +57,7 @@ TIER_MAP: dict[str, int] = {
     # Tier 2 — Domain algorithms
     "adapters": 2,
     "composite": 2,
+    "mocap": 2,
     "recon": 2,
     "refine": 2,
     "inspect": 2,
