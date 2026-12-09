@@ -75,9 +75,16 @@ def handle_rl_local_dpo_construct(manifest: BundleManifest) -> dict[str, Any]:
         "pairs_dir",
         Path("output") / "local_dpo_pairs",
     )
+    serving_url = params.get("serving_url") or params.get("vace_serving_url")
+    model_path = (
+        params.get("model_path")
+        or params.get("vace_model_path")
+        or manifest.inputs.get("vace_model")
+    )
     res = run_local_dpo_construct_job(
         strategy=str(params.get("strategy", "procedural_artifact")),
-        video_path=manifest.inputs.get("video", "") or None,
+        video_path=manifest.inputs.get("video", "") or params.get("video_path") or None,
+        frames=params.get("frames"),
         num_frames=int(params.get("num_frames", 5)),
         height=int(params.get("height", 32)),
         width=int(params.get("width", 32)),
@@ -86,11 +93,20 @@ def handle_rl_local_dpo_construct(manifest: BundleManifest) -> dict[str, Any]:
         prompt=str(params.get("prompt", "localized geometry refinement")),
         sample_id=str(params.get("sample_id", "local_dpo_stage_0")),
         output_dir=out_dir,
+        vace_adapter=params.get("vace_adapter"),
+        serving_url=str(serving_url) if serving_url is not None else None,
+        model_path=model_path,
+        defect_face_mask=params.get("defect_face_mask"),
+        license_spdx=params.get("license_spdx"),
+        source_model_id=params.get("source_model_id"),
+        commercial_only=bool(params.get("commercial_only", True)),
+        require_license_metadata=bool(params.get("require_license_metadata", False)),
     )
     return {
         "output_paths": {"pairs_dir": str(res["output_dir"])},
         "sample_id": res["sample_id"],
         "strategy": res["strategy"],
+        "vace_backend": res.get("vace_backend"),
         "roi_count": res["roi_count"],
         "roi_coverage": res["roi_coverage"],
     }
@@ -99,7 +115,7 @@ def handle_rl_local_dpo_construct(manifest: BundleManifest) -> dict[str, Any]:
 @register_stage("rl_flow_grpo_train")
 def handle_rl_flow_grpo_train(manifest: BundleManifest) -> dict[str, Any]:
     """Execute stateless online Flow-GRPO LoRA training stage."""
-    from synapse.rl.flow_grpo import run_flow_grpo_training
+    from synapse.rl.flow_grpo import _normalize_latent_shape, run_flow_grpo_training
 
     params = dict(manifest.params)
     out_dir = resolve_stage_output_path(
@@ -107,6 +123,11 @@ def handle_rl_flow_grpo_train(manifest: BundleManifest) -> dict[str, Any]:
         "weights_dir",
         Path("output") / "rl_grpo_weights",
     )
+    latent_shape = _normalize_latent_shape(params.get("latent_shape"))
+    candidate_builder = params.get("candidate_builder")
+    reward_oracle = params.get("reward_oracle")
+    allow_proxy_candidate = bool(params.get("allow_proxy_candidate", True))
+
     res = run_flow_grpo_training(
         category=str(params.get("category", "motion")),
         rank=int(params.get("rank", 4)),
@@ -119,8 +140,18 @@ def handle_rl_flow_grpo_train(manifest: BundleManifest) -> dict[str, Any]:
         seed=int(params.get("seed", 42)),
         base_model=params.get("base_model"),
         mock_backbone=bool(params.get("mock_backbone", False)),
+        model_dim=int(params.get("model_dim", 64)),
         enable_hacking_guard=bool(params.get("enable_hacking_guard", True)),
         output_dir=out_dir,
+        model=params.get("model"),
+        backbone_kind=params.get("backbone_kind"),
+        candidate_builder=candidate_builder,
+        reward_oracle=reward_oracle,
+        allow_proxy_candidate=allow_proxy_candidate,
+        latent_shape=latent_shape,
+        base_noise=params.get("base_noise"),
+        condition_batch=params.get("condition_batch"),
+        reference=params.get("reference"),
     )
     return {
         "output_paths": {"weights_dir": str(res["output_dir"])},
@@ -133,6 +164,8 @@ def handle_rl_flow_grpo_train(manifest: BundleManifest) -> dict[str, Any]:
         "curriculum_phase": res["curriculum_phase"],
         "scheduler_weights": res["scheduler_weights"],
         "backbone_kind": res["backbone_kind"],
+        "latent_shape": res.get("latent_shape"),
+        "used_proxy_candidate": res.get("used_proxy_candidate"),
     }
 
 

@@ -19,6 +19,7 @@ from typing import Any
 
 from synapse.errors import ContractValidationError
 from synapse.observability import get_probe
+from synapse.training._license_guard import assert_commercial_training_license
 from synapse.training._lora_layers import (
     LoRATrainConfig as LoRATrainConfig,
 )
@@ -77,7 +78,15 @@ class StatelessLoRATrainer:
         config: Training configuration.
     """
 
-    def __init__(self, config: LoRATrainConfig) -> None:
+    def __init__(
+        self,
+        config: LoRATrainConfig,
+        *,
+        commercial_only: bool = True,
+        require_license_metadata: bool = False,
+        license_spdx: str | None = None,
+        source_model_id: str | None = None,
+    ) -> None:
         from synapse.errors import ContractValidationError
         from synapse.training.losses import (
             DiffusionDPOLoss,
@@ -91,6 +100,17 @@ class StatelessLoRATrainer:
             raise ContractValidationError(
                 f"Invalid LoRA category '{config.category}'. Allowed categories: {valid_categories}",
                 agent_fix_hint=f"Choose one of: {list(valid_categories)}",
+            )
+
+        self._commercial_only = bool(commercial_only)
+        self._require_license_metadata = bool(require_license_metadata)
+        if license_spdx is not None or source_model_id is not None:
+            assert_commercial_training_license(
+                license_spdx=license_spdx,
+                source_model_id=source_model_id,
+                commercial_only=self._commercial_only,
+                require_license_metadata=self._require_license_metadata,
+                context="StatelessLoRATrainer.__init__",
             )
 
         self._config = config
@@ -501,6 +521,18 @@ class StatelessLoRATrainer:
                 "StatelessLoRATrainer.train_step does not execute online 'grpo' trajectories directly.",
                 agent_fix_hint="Use FlowGRPOTrainer (or route via 'synapse lora train --mode=grpo' / handle_lora_train).",
             )
+
+        raw_meta = batch.get("meta")
+        batch_meta: dict[str, Any] = raw_meta if isinstance(raw_meta, dict) else {}
+        batch_spdx = batch.get("license_spdx") or batch_meta.get("license_spdx")
+        batch_source_model = batch.get("source_model_id") or batch_meta.get("source_model_id")
+        assert_commercial_training_license(
+            license_spdx=str(batch_spdx) if batch_spdx is not None else None,
+            source_model_id=str(batch_source_model) if batch_source_model is not None else None,
+            commercial_only=self._commercial_only,
+            require_license_metadata=self._require_license_metadata,
+            context=f"StatelessLoRATrainer.train_step(step={step})",
+        )
 
         probe = get_probe()
         if probe is not None and probe.active:

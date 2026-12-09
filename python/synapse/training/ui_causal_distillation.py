@@ -21,6 +21,8 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
+from synapse.training._license_guard import assert_commercial_training_license
+
 SCHEMA_VERSION_V3 = "3.0"
 DRIVE_UI_DISTILLATION_ROOT = "/dervgen/data/3d/ui-distillation"
 COLAB_EPHEMERAL_WORKDIR = "/content/work/ui_distillation"
@@ -116,6 +118,8 @@ class UiCausalGroupRecord:
     pre_action_screenshot_ref: str | None = None
     post_action_screenshot_ref: str | None = None
     capture_fidelity: str | None = None
+    license_spdx: str | None = None
+    source_model_id: str | None = None
 
 
 HIGH_FIDELITY_CAPTURE_MODES: frozenset[str] = frozenset({"gpu", "native"})
@@ -182,6 +186,9 @@ class VlmCausalBacktranslator:
                     prompt=group.prompt,
                     pre_action_screenshot_ref=group.pre_action_screenshot_ref,
                     post_action_screenshot_ref=group.post_action_screenshot_ref,
+                    capture_fidelity=group.capture_fidelity,
+                    license_spdx=group.license_spdx,
+                    source_model_id=group.source_model_id,
                 )
             )
         return results
@@ -235,6 +242,9 @@ def apply_human_audit_promotions(
                     prompt=group.prompt,
                     pre_action_screenshot_ref=group.pre_action_screenshot_ref,
                     post_action_screenshot_ref=group.post_action_screenshot_ref,
+                    capture_fidelity=group.capture_fidelity,
+                    license_spdx=group.license_spdx,
+                    source_model_id=group.source_model_id,
                 )
             )
             promoted_count += 1
@@ -259,11 +269,34 @@ class UiDistillationPackageStats:
 class UiDistillationPackager:
     """Builds sanitized 4-stream JSONL distillation datasets + SHA-256 manifest."""
 
+    def __init__(
+        self,
+        *,
+        commercial_only: bool = True,
+        require_license_metadata: bool = False,
+    ) -> None:
+        self._commercial_only = bool(commercial_only)
+        self._require_license_metadata = bool(require_license_metadata)
+
     def package_to_dir(
         self,
         groups: Sequence[UiCausalGroupRecord],
         output_dir: Path,
+        *,
+        commercial_only: bool | None = None,
     ) -> UiDistillationPackageStats:
+        effective_commercial = (
+            self._commercial_only if commercial_only is None else bool(commercial_only)
+        )
+        for group in groups:
+            assert_commercial_training_license(
+                license_spdx=group.license_spdx,
+                source_model_id=group.source_model_id,
+                commercial_only=effective_commercial,
+                require_license_metadata=self._require_license_metadata,
+                context=f"UiDistillationPackager({group.group_id})",
+            )
+
         output_dir.mkdir(parents=True, exist_ok=True)
         stats = UiDistillationPackageStats(total_groups=len(groups))
 

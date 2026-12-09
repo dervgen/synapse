@@ -18,6 +18,20 @@ from synapse.cli.common import (
     sys,
 )
 
+_PREP_SIDECAR_SUFFIXES: tuple[str, ...] = (
+    ".fgpp.npy",
+    ".fgpp_cond.npy",
+    ".camera.npy",
+    ".cameras.npy",
+)
+
+
+def _is_prep_video_npy(path: Path) -> bool:
+    name_lower = path.name.lower()
+    return name_lower.endswith(".npy") and not any(
+        name_lower.endswith(suf) for suf in _PREP_SIDECAR_SUFFIXES
+    )
+
 
 def _cmd_lora_prepare_data(
     args: argparse.Namespace,
@@ -25,8 +39,11 @@ def _cmd_lora_prepare_data(
     """Prepare training data for LoRA fine-tuning.
 
     Scans ``--input`` directory for video frame ``.npy`` files and optional
-    caption ``.txt`` files, pre-encodes them into WebDataset ``.tar`` shards
-    in ``--output``.
+    caption ``.txt``, FGPP condition, and camera matrix sidecars, then
+    pre-encodes them into WebDataset ``.tar`` shards in ``--output``.
+    Defaults to real ``WanCausalVAEEncoder`` + ``UMT5TextEncoder`` (failing
+    closed with ExitCode 30 when weights/deps are missing) unless
+    ``--mock-encoder`` is explicitly supplied.
     """
     input_dir = Path(getattr(args, "input", "."))
     output_dir = Path(getattr(args, "output", "."))
@@ -37,28 +54,71 @@ def _cmd_lora_prepare_data(
             agent_fix_hint="Provide a valid --input directory containing .npy video frame files.",
         )
 
+    raw_num_frames = getattr(args, "num_frames", None)
+    target_num_frames: int | None = None
+    if raw_num_frames is not None:
+        target_num_frames = int(raw_num_frames)
+        if target_num_frames < 1:
+            raise ContractValidationError(
+                f"--num-frames must be >= 1, got {target_num_frames}.",
+                agent_fix_hint="Pass a positive integer to --num-frames.",
+            )
+
     import numpy as np
 
     from synapse.training.feature_store import (
         FeatureStoreBuilder,
+        LatentEncoderProtocol,
         LinearProjectionEncoder,
         LinearProjectionTextEncoder,
+        TextEncoderProtocol,
+        UMT5TextEncoder,
+        WanCausalVAEEncoder,
         format_structured_caption,
     )
 
-    enc = LinearProjectionEncoder()
-    txt_enc = LinearProjectionTextEncoder()
-    builder = FeatureStoreBuilder(enc, txt_enc)
-
-    sample_files = sorted(input_dir.glob("*.npy"))
+    sample_files = sorted(p for p in input_dir.glob("*.npy") if _is_prep_video_npy(p))
     if not sample_files:
         raise AssetNotFoundError(
             f"No .npy sample files found in {input_dir}",
             agent_fix_hint="Ensure --input contains .npy video frame files of shape (T, H, W, 3) uint8.",
         )
 
+    use_mock_encoder = bool(getattr(args, "mock_encoder", False))
+    enc: LatentEncoderProtocol
+    txt_enc: TextEncoderProtocol
+    if use_mock_encoder:
+        enc = LinearProjectionEncoder()
+        txt_enc = LinearProjectionTextEncoder()
+        encoder_kind = "mock"
+    else:
+        base_model = getattr(args, "base_model", None)
+        vae_path = getattr(args, "vae_model", None) or base_model
+        t5_path = getattr(args, "text_encoder_model", None) or base_model
+        wan_enc = WanCausalVAEEncoder(model_path=vae_path)
+        t5_enc = UMT5TextEncoder(model_path=t5_path)
+        wan_enc.ensure_loaded()
+        t5_enc.ensure_loaded()
+        enc = wan_enc
+        txt_enc = t5_enc
+        encoder_kind = "wan_vae_umt5"
+
+    commercial_only = not bool(getattr(args, "allow_non_commercial", False))
+    default_license_spdx = getattr(args, "license_spdx", None)
+    default_source_model_id = getattr(args, "source_model_id", None)
+
+    builder = FeatureStoreBuilder(enc, txt_enc, commercial_only=commercial_only)
+
+    fgpp_dir_arg = getattr(args, "fgpp_dir", None)
+    camera_dir_arg = getattr(args, "camera_dir", None)
+    fgpp_dir_path = Path(fgpp_dir_arg) if fgpp_dir_arg else None
+    camera_dir_path = Path(camera_dir_arg) if camera_dir_arg else None
+
+    fgpp_cond_count = 0
+    camera_matrices_count = 0
+
     for i, npy_path in enumerate(sample_files):
-        video_frames = np.load(str(npy_path))
+        video_frames = np.asarray(np.load(str(npy_path), allow_pickle=False))
         caption_path = npy_path.with_suffix(".txt")
         if caption_path.is_file():
             caption = caption_path.read_text(encoding="utf-8").strip()
@@ -70,10 +130,75 @@ def _cmd_lora_prepare_data(
                 camera_motion="static",
                 art_style_tag="photorealistic",
             )
+
+        fgpp_cond: np.ndarray | None = None
+        for suf in (".fgpp_cond.npy", ".fgpp.npy"):
+            cand = npy_path.with_name(f"{npy_path.stem}{suf}")
+            if cand.is_file():
+                fgpp_cond = np.asarray(np.load(str(cand), allow_pickle=False))
+                break
+        if fgpp_cond is None and fgpp_dir_path is not None:
+            for cand_name in (f"{npy_path.stem}.npy", f"{npy_path.stem}.fgpp_cond.npy"):
+                cand = fgpp_dir_path / cand_name
+                if cand.is_file():
+                    fgpp_cond = np.asarray(np.load(str(cand), allow_pickle=False))
+                    break
+
+        camera_matrices: np.ndarray | None = None
+        for suf in (".camera.npy", ".cameras.npy"):
+            cand = npy_path.with_name(f"{npy_path.stem}{suf}")
+            if cand.is_file():
+                camera_matrices = np.asarray(np.load(str(cand), allow_pickle=False))
+                break
+        if camera_matrices is None and camera_dir_path is not None:
+            for cand_name in (f"{npy_path.stem}.npy", f"{npy_path.stem}.camera.npy"):
+                cand = camera_dir_path / cand_name
+                if cand.is_file():
+                    camera_matrices = np.asarray(np.load(str(cand), allow_pickle=False))
+                    break
+
+        if target_num_frames is not None:
+            if video_frames.ndim >= 1 and video_frames.shape[0] > target_num_frames:
+                video_frames = video_frames[:target_num_frames]
+            if fgpp_cond is not None and fgpp_cond.ndim == 4:
+                if (
+                    FeatureStoreBuilder._is_wan_control_layout(fgpp_cond)
+                    and fgpp_cond.shape[1] > target_num_frames
+                ):
+                    fgpp_cond = fgpp_cond[:, :target_num_frames]
+                elif fgpp_cond.shape[0] > target_num_frames:
+                    fgpp_cond = fgpp_cond[:target_num_frames]
+            if (
+                camera_matrices is not None
+                and camera_matrices.ndim == 3
+                and camera_matrices.shape[0] > target_num_frames
+            ):
+                camera_matrices = camera_matrices[:target_num_frames]
+
+        sample_spdx = default_license_spdx
+        sample_source_model = default_source_model_id
+        meta_path = npy_path.with_name(f"{npy_path.stem}.meta.json")
+        if meta_path.is_file():
+            meta_obj = json.loads(meta_path.read_text(encoding="utf-8"))
+            if isinstance(meta_obj, dict):
+                if meta_obj.get("license_spdx") is not None:
+                    sample_spdx = meta_obj["license_spdx"]
+                if meta_obj.get("source_model_id") is not None:
+                    sample_source_model = meta_obj["source_model_id"]
+
+        if fgpp_cond is not None:
+            fgpp_cond_count += 1
+        if camera_matrices is not None:
+            camera_matrices_count += 1
+
         builder.add_sample(
             sample_id=f"sample_{i:04d}",
             video_frames=video_frames,
             caption=caption,
+            fgpp_cond=fgpp_cond,
+            camera_matrices=camera_matrices,
+            license_spdx=str(sample_spdx) if sample_spdx is not None else None,
+            source_model_id=str(sample_source_model) if sample_source_model is not None else None,
         )
 
     shard_paths = builder.build_shards(output_dir)
@@ -82,8 +207,238 @@ def _cmd_lora_prepare_data(
         "shards": [str(p) for p in shard_paths],
         "total_samples": len(sample_files),
         "rejected_samples": builder.rejected_count,
+        "encoder_kind": encoder_kind,
+        "mock_encoder": use_mock_encoder,
+        "num_frames": target_num_frames,
+        "fgpp_cond_count": fgpp_cond_count,
+        "camera_matrices_count": camera_matrices_count,
         "output_dir": str(output_dir),
     }
+
+
+def _load_jev_items_from_path(
+    dataset_path: Path,
+) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+    """Load JEV Stage-A/B training items and optional preference pairs from JSON or JSONL."""
+    target_file: Path | None = None
+    if dataset_path.is_file():
+        target_file = dataset_path
+    elif dataset_path.is_dir():
+        for name in ("jev_train.json", "jev_train.jsonl", "train.json", "train.jsonl"):
+            cand = dataset_path / name
+            if cand.is_file():
+                target_file = cand
+                break
+        if target_file is None:
+            json_files = sorted(
+                list(dataset_path.glob("*.json")) + list(dataset_path.glob("*.jsonl"))
+            )
+            if json_files:
+                target_file = json_files[0]
+
+    if target_file is None or not target_file.is_file():
+        raise AssetNotFoundError(
+            f"No JEV training dataset (.json/.jsonl) found at '{dataset_path}'.",
+            agent_fix_hint=(
+                "Provide --shards-dir pointing to a JSON/JSONL file (or directory containing "
+                "jev_train.json), or pass --mock-backbone for CPU smoke training."
+            ),
+        )
+
+    raw_text = target_file.read_text(encoding="utf-8").strip()
+    if not raw_text:
+        raise ContractValidationError(
+            f"JEV training dataset file '{target_file}' is empty.",
+            agent_fix_hint="Populate the dataset file with at least one JevTrainBatchItem.",
+        )
+
+    if target_file.suffix.lower() == ".jsonl":
+        items = [json.loads(line) for line in raw_text.splitlines() if line.strip()]
+        return items, []
+
+    decoded = json.loads(raw_text)
+    if isinstance(decoded, list):
+        return decoded, []
+    if isinstance(decoded, dict):
+        items = decoded.get("train_items", [])
+        pairs = decoded.get("preference_pairs", [])
+        if not isinstance(items, list) or not isinstance(pairs, list):
+            raise ContractValidationError(
+                f"JEV dataset JSON '{target_file}' must have list 'train_items' and 'preference_pairs'.",
+                agent_fix_hint="Format JSON as {'train_items': [...], 'preference_pairs': [...]}.",
+            )
+        return items, pairs
+    raise ContractValidationError(
+        f"Unsupported JEV dataset JSON structure in '{target_file}'.",
+        agent_fix_hint="Provide a JSON list of training items or object with 'train_items'.",
+    )
+
+
+def _run_c_jev_track(args: argparse.Namespace) -> dict[str, Any]:
+    """Instantiate and execute ``JevTwoStageTrainer`` for ``--track c_jev``."""
+    from synapse.training._license_guard import assert_commercial_training_license
+    from synapse.training.jev_trainer import (
+        JevPreferenceBatchItem,
+        JevTrainBatchItem,
+        JevTrainConfig,
+        JevTwoStageTrainer,
+    )
+
+    config_str = getattr(args, "config", "{}")
+    try:
+        config_dict = json.loads(config_str) if config_str else {}
+    except json.JSONDecodeError as exc:
+        raise ContractValidationError(
+            f"Invalid JSON passed to --config for --track c_jev: {exc}",
+            agent_fix_hint='Pass valid JSON, e.g. \'{"stage_a_epochs": 2, "stage_b_epochs": 2}\'.',
+        ) from exc
+
+    if not isinstance(config_dict, dict):
+        raise ContractValidationError(
+            "--config must be a JSON object for --track c_jev.",
+            agent_fix_hint="Pass a JSON object string to --config.",
+        )
+
+    commercial_only = bool(config_dict.get("commercial_only", True))
+    assert_commercial_training_license(
+        license_spdx=config_dict.get("license_spdx"),
+        source_model_id=config_dict.get("source_model_id"),
+        commercial_only=commercial_only,
+        context="cli.lora.train(track=c_jev)",
+    )
+
+    cfg_field_names = set(JevTrainConfig.model_fields.keys())
+    jev_cfg_kwargs = {k: v for k, v in config_dict.items() if k in cfg_field_names}
+    try:
+        cfg = JevTrainConfig(**jev_cfg_kwargs)
+    except Exception as exc:
+        raise ContractValidationError(
+            f"Invalid JevTrainConfig in --config: {exc}",
+            agent_fix_hint="Check JevTrainConfig fields (stage_a_epochs, stage_b_epochs, lora_rank, etc.).",
+        ) from exc
+
+    raw_train_items: list[dict[str, Any]] = []
+    raw_pref_pairs: list[dict[str, Any]] = []
+    shards_dir_str = getattr(args, "shards_dir", None)
+    use_mock_backbone = bool(getattr(args, "mock_backbone", False))
+
+    if isinstance(config_dict.get("train_items"), list) and config_dict["train_items"]:
+        raw_train_items = list(config_dict["train_items"])
+        if isinstance(config_dict.get("preference_pairs"), list):
+            raw_pref_pairs = list(config_dict["preference_pairs"])
+    elif shards_dir_str:
+        raw_train_items, raw_pref_pairs = _load_jev_items_from_path(Path(shards_dir_str))
+    elif use_mock_backbone:
+        raw_train_items = [
+            {
+                "sample_id": "jev_smoke_bad_0",
+                "probe_id": "probe_topology",
+                "features": [1.0, 0.8, 0.2, 0.9],
+                "target_severity": 1.0,
+                "anchor_ce_loss": 0.05,
+            },
+            {
+                "sample_id": "jev_smoke_good_1",
+                "probe_id": "probe_topology",
+                "features": [-1.0, -0.7, -0.3, -0.8],
+                "target_severity": 0.0,
+                "anchor_ce_loss": 0.02,
+            },
+            {
+                "sample_id": "jev_smoke_bad_2",
+                "probe_id": "probe_silhouette",
+                "features": [0.9, 0.6, 0.4, 0.7],
+                "target_severity": 1.0,
+                "anchor_ce_loss": 0.04,
+            },
+            {
+                "sample_id": "jev_smoke_good_3",
+                "probe_id": "probe_silhouette",
+                "features": [-0.9, -0.6, -0.4, -0.7],
+                "target_severity": 0.0,
+                "anchor_ce_loss": 0.02,
+            },
+        ]
+        raw_pref_pairs = [
+            {
+                "worse_features": [1.0, 0.8, 0.2, 0.9],
+                "better_features": [-1.0, -0.7, -0.3, -0.8],
+            }
+        ]
+    else:
+        raise AssetNotFoundError(
+            "Track 'c_jev' training requires --shards-dir (JEV dataset JSON/JSONL), "
+            "'train_items' in --config, or explicit --mock-backbone for CPU smoke training.",
+            agent_fix_hint=(
+                "Provide --shards-dir <jev_train.json> or pass --mock-backbone to run "
+                "JevTwoStageTrainer Stage A/B verification."
+            ),
+        )
+
+    train_items: list[JevTrainBatchItem] = []
+    for idx, raw_item in enumerate(raw_train_items):
+        if not isinstance(raw_item, dict):
+            raise ContractValidationError(
+                f"JEV train_items[{idx}] must be a dict.",
+                agent_fix_hint="Provide objects with sample_id, probe_id, features, target_severity.",
+            )
+        assert_commercial_training_license(
+            license_spdx=raw_item.get("license_spdx"),
+            source_model_id=raw_item.get("source_model_id"),
+            commercial_only=commercial_only,
+            context=f"cli.lora.train(track=c_jev, item={idx})",
+        )
+        train_items.append(
+            JevTrainBatchItem(
+                sample_id=str(raw_item.get("sample_id", f"jev_{idx:04d}")),
+                probe_id=str(raw_item.get("probe_id", "probe_default")),
+                features=tuple(float(x) for x in raw_item.get("features", ())),
+                target_severity=float(raw_item.get("target_severity", 0.0)),
+                anchor_ce_loss=float(raw_item.get("anchor_ce_loss", 0.0)),
+            )
+        )
+
+    pref_items: list[JevPreferenceBatchItem] = []
+    for idx, raw_pair in enumerate(raw_pref_pairs):
+        if not isinstance(raw_pair, dict):
+            raise ContractValidationError(
+                f"JEV preference_pairs[{idx}] must be a dict.",
+                agent_fix_hint="Provide objects with worse_features and better_features.",
+            )
+        pref_items.append(
+            JevPreferenceBatchItem(
+                worse_features=tuple(float(x) for x in raw_pair.get("worse_features", ())),
+                better_features=tuple(float(x) for x in raw_pair.get("better_features", ())),
+            )
+        )
+
+    trainer = JevTwoStageTrainer(cfg)
+    train_res = trainer.train(train_items, pref_items)
+
+    output_dir = Path(getattr(args, "output", "output/weights"))
+    output_dir.mkdir(parents=True, exist_ok=True)
+    result_path = output_dir / "jev_training_result.json"
+    summary: dict[str, Any] = {
+        "track": "c_jev",
+        "model_id": train_res.model_id,
+        "adapter_name": train_res.adapter_name,
+        "lora_rank": train_res.lora_rank,
+        "lora_alpha": train_res.lora_alpha,
+        "max_new_tokens": train_res.max_new_tokens,
+        "freeze_vision_tower": cfg.freeze_vision_tower,
+        "target_modules": list(cfg.target_modules),
+        "stage_a_losses": list(train_res.stage_a_losses),
+        "stage_b_losses": list(train_res.stage_b_losses),
+        "weights": list(train_res.weights),
+        "bias": train_res.bias,
+        "train_item_count": len(train_items),
+        "preference_pair_count": len(pref_items),
+        "mock_backbone": use_mock_backbone,
+        "result_path": str(result_path),
+        "output_dir": str(output_dir),
+    }
+    result_path.write_text(json.dumps(summary, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+    return summary
 
 
 def _cmd_lora_train(
@@ -92,20 +447,7 @@ def _cmd_lora_train(
     """Run LoRA training from CLI config (or RFC 0105/0106 `--track` recipe)."""
     track = getattr(args, "track", None)
     if track == "c_jev":
-        from synapse.training.jev_trainer import JevTrainConfig
-
-        cfg = JevTrainConfig()
-        return {
-            "track": "c_jev",
-            "model_id": cfg.model_id,
-            "adapter_name": cfg.adapter_name,
-            "lora_rank": cfg.lora_rank,
-            "lora_alpha": cfg.lora_alpha,
-            "max_new_tokens": cfg.max_new_tokens,
-            "freeze_vision_tower": cfg.freeze_vision_tower,
-            "target_modules": list(cfg.target_modules),
-            "output_dir": str(getattr(args, "output", "output/weights")),
-        }
+        return _run_c_jev_track(args)
 
     from synapse.training.trainer import LoRATrainConfig
 
@@ -215,7 +557,12 @@ def _cmd_lora_train(
     output_dir = Path(getattr(args, "output", "output/weights"))
     output_dir.mkdir(parents=True, exist_ok=True)
 
-    trainer = StatelessLoRATrainer(validated)
+    trainer = StatelessLoRATrainer(
+        validated,
+        commercial_only=bool(config_dict.get("commercial_only", True)),
+        license_spdx=config_dict.get("license_spdx"),
+        source_model_id=config_dict.get("source_model_id"),
+    )
 
     explicit_targets = config_dict.get("target_modules")
     target_modules = resolve_target_modules(
@@ -554,6 +901,59 @@ def register_lora_subparser(
         "--output",
         default=".",
         help="Output directory for prepared data",
+    )
+    lora_prep.add_argument(
+        "--vae-model",
+        default=None,
+        help="Local path to Wan 2.1 Causal VAE checkpoint (AutoencoderKLWan)",
+    )
+    lora_prep.add_argument(
+        "--text-encoder-model",
+        default=None,
+        help="Local path to UMT5-XXL text encoder / tokenizer checkpoint",
+    )
+    lora_prep.add_argument(
+        "--base-model",
+        default=None,
+        help="Shared local Wan 2.1 model directory containing vae/ and text_encoder/",
+    )
+    lora_prep.add_argument(
+        "--mock-encoder",
+        action="store_true",
+        default=False,
+        help="Explicitly allow deterministic LinearProjection mock encoders for CPU testing",
+    )
+    lora_prep.add_argument(
+        "--num-frames",
+        type=int,
+        default=None,
+        help="Optional max frame count per sample (trims video, FGPP, and camera arrays)",
+    )
+    lora_prep.add_argument(
+        "--fgpp-dir",
+        default=None,
+        help="Optional directory of matching <stem>.npy FGPP condition tensors",
+    )
+    lora_prep.add_argument(
+        "--camera-dir",
+        default=None,
+        help="Optional directory of matching <stem>.npy [T, 4, 4] camera matrices",
+    )
+    lora_prep.add_argument(
+        "--license-spdx",
+        default=None,
+        help="Optional SPDX license tag validated by commercial license guard",
+    )
+    lora_prep.add_argument(
+        "--source-model-id",
+        default=None,
+        help="Optional upstream source model ID validated by commercial license guard",
+    )
+    lora_prep.add_argument(
+        "--allow-non-commercial",
+        action="store_true",
+        default=False,
+        help="Opt out of strict commercial SPDX/model guard (research-only)",
     )
 
     lora_train = lora_sub.add_parser(
