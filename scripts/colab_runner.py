@@ -201,22 +201,21 @@ def audit_real_gpu_report(state: dict[str, Any]) -> None:
         return
 
     found: list[str] = []
-    top_fallbacks = state.get("mock_fallbacks_used")
-    if not isinstance(top_fallbacks, list):
+    if not isinstance(top_fallbacks := state.get("mock_fallbacks_used"), list):
         found.append("missing_mock_fallbacks_used_field")
     else:
         found.extend(str(item) for item in top_fallbacks if item)
-
+    if state.get("fallback_used") is True:
+        found.append("top_level:fallback_used=True")
     completed = state.get("completed", {})
     if isinstance(completed, dict):
         for exp_id, exp_res in completed.items():
             if not isinstance(exp_res, dict):
                 continue
-            stage_fallbacks = exp_res.get("mock_fallbacks_used")
-            if isinstance(stage_fallbacks, list):
-                for item in stage_fallbacks:
-                    if item:
-                        found.append(f"{exp_id}:{item}")
+            if isinstance(stage_fallbacks := exp_res.get("mock_fallbacks_used"), list):
+                found.extend(f"{exp_id}:{item}" for item in stage_fallbacks if item)
+            if exp_res.get("fallback_used") is True:
+                found.append(f"{exp_id}:fallback_used=True")
             if exp_res.get("mode") in ("mock", "cpu-verify"):
                 found.append(f"{exp_id}:mode={exp_res.get('mode')}")
             if exp_res.get("execution_tier") == "mock":
