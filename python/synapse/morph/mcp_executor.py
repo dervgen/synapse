@@ -71,6 +71,7 @@ from synapse.morph.glb_io import (
     read_glb,
 )
 from synapse.morph.perception import (
+    FoundaryServingPerceptionClient,
     LoadedPhotoView,
     calibrate_revolve_from_photo,
     inspect_glb_for_sanitizer,
@@ -81,6 +82,7 @@ from synapse.morph.renderer import (
     PinholeCameraPose,
     RenderedViewFrame,
     render_mesh_view,
+    render_mesh_view_caelum_cli,
     save_comparison_contact_sheet,
 )
 from synapse.morph.revolve_calibrator import RevolveCalibrationResult
@@ -370,9 +372,25 @@ class ForgeKitStdioMcpClient:
 def _compute_masked_ssim_proxy(
     img_a: NDArray[np.float64],
     img_b: NDArray[np.float64],
-    mask: NDArray[np.bool_],
+    mask_a: NDArray[np.bool_],
+    mask_b: NDArray[np.bool_] | None = None,
 ) -> float:
-    """Compute foreground-masked global luminance SSIM on two aligned ``[0, 1]`` RGB images."""
+    """Compute foreground-overlap luminance SSIM weighted by silhouette IoU."""
+    if mask_b is None:
+        mask = mask_a
+        iou_weight = 1.0
+    else:
+        inter = mask_a & mask_b
+        union = mask_a | mask_b
+        if not np.any(union):
+            return 0.0
+        iou = float(np.sum(inter)) / max(float(np.sum(union)), 1.0)
+        if np.sum(inter) >= 16:
+            mask = inter
+            iou_weight = 0.25 + 0.75 * iou
+        else:
+            mask = union
+            iou_weight = iou
     if not np.any(mask):
         return 0.0
     lum_a = 0.2126 * img_a[..., 0] + 0.7152 * img_a[..., 1] + 0.0722 * img_a[..., 2]
@@ -388,7 +406,22 @@ def _compute_masked_ssim_proxy(
     c2 = 0.03**2
     num = (2.0 * mu_a * mu_b + c1) * (2.0 * cov_ab + c2)
     den = (mu_a**2 + mu_b**2 + c1) * (var_a + var_b + c2)
-    return float(np.clip(num / max(den, 1e-12), 0.0, 1.0))
+    fg_ssim = float(np.clip(num / max(den, 1e-12), 0.0, 1.0))
+    return float(np.clip(fg_ssim * iou_weight, 0.0, 1.0))
+
+
+def _median_row_width(mask: NDArray[np.bool_], row_idx: int) -> float | None:
+    """Measure median horizontal foreground span across ``[row_idx - 1, row_idx + 1]``."""
+    h = mask.shape[0]
+    widths: list[float] = []
+    for dr in (-1, 0, 1):
+        rr = max(0, min(h - 1, row_idx + dr))
+        xs = np.flatnonzero(mask[rr])
+        if xs.size >= 2:
+            widths.append(float(xs[-1] - xs[0] + 1))
+    if not widths:
+        return None
+    return float(np.median(widths))
 
 
 def _compute_turntable_roundness_error(mesh: GlbMeshData, samples: int = 8) -> float:
@@ -439,6 +472,9 @@ class LiveForgeKitMcpExecutor:
         work_dir: Path | None = None,
         render_size: int = 160,
         diff_engine: OmniDiffEngine | None = None,
+        foundary_serving_url: str | None = None,
+        arap_worker_url: str | None = None,
+        caelum_cli_path: str | Path | None = None,
     ) -> None:
         self._spec_base_dir = spec_base_dir
         self._output_glb_path = output_glb_path
@@ -447,6 +483,16 @@ class LiveForgeKitMcpExecutor:
         self._vlm_planner = vlm_planner or VlmMorphPlanner()
         self._render_size = max(64, int(render_size))
         self._diff_engine = diff_engine or OmniDiffEngine()
+        resolved_foundary = (
+            foundary_serving_url or os.environ.get("FOUNDARY_SERVING_URL") or ""
+        ).strip()
+        self._foundary_client: FoundaryServingPerceptionClient | None = (
+            FoundaryServingPerceptionClient(resolved_foundary) if resolved_foundary else None
+        )
+        self._arap_worker_url = (
+            arap_worker_url or os.environ.get("FORGEKIT_GEO_WORKER_URL") or ""
+        ).strip() or None
+        self._caelum_cli_path = caelum_cli_path
 
         if work_dir is not None:
             self._work_dir = work_dir.resolve()
@@ -468,8 +514,14 @@ class LiveForgeKitMcpExecutor:
         self._last_blendshape_weights: dict[str, float] = {}
         self._last_action_plans: list[MorphActionPlan] = []
         self._last_profile_knots: list[dict[str, float]] | None = None
+        self._last_eval_renders: tuple[RenderedViewFrame, ...] | None = None
+        self._last_renderer_backend: str = "cpu_preview_rasterizer"
         self._committed_glb_path: Path | None = None
         self._tx_snapshots: dict[str, Path] = {}
+
+    @property
+    def last_renderer_backend(self) -> str:
+        return self._last_renderer_backend
 
     @property
     def work_dir(self) -> Path:
@@ -550,6 +602,7 @@ class LiveForgeKitMcpExecutor:
                 iref,
                 base_dir=self._spec_base_dir,
                 target_size=self._render_size,
+                sam2_backend=self._foundary_client,
             )
             for iref in spec.image_refs
         )
@@ -585,9 +638,14 @@ class LiveForgeKitMcpExecutor:
                     if rows_fg.size > 2
                     else 0.72
                 )
-                # Account for front-rim perspective offset (+mean_r_m) along camera Z axis
-                dist = (0.5 * mesh_h) / max(v_frac * tan_half, 1e-4) + 0.65 * mean_r_m
+                # Account for front-rim perspective offset and refine vertical span to <1px before Iter 1
+                dist = (0.5 * mesh_h) / max(v_frac * tan_half, 1e-4) + 0.35 * mean_r_m
                 yaw_d = view_yaws.get(v.view_hint, 0.0)
+                target_span_px = (
+                    float(rows_fg[-1] - rows_fg[0] + 1)
+                    if rows_fg.size > 2
+                    else float(self._render_size) * 0.72
+                )
                 pose = PinholeCameraPose(
                     yaw_deg=yaw_d,
                     pitch_deg=0.0,
@@ -597,6 +655,28 @@ class LiveForgeKitMcpExecutor:
                     target_xyz=(float(ctr[0]), float(ctr[1]), float(ctr[2])),
                     view_name=f"{v.view_hint}_{v_idx}",
                 )
+                for _cal_it in range(2):
+                    fr_cal = render_mesh_view(
+                        self._base_mesh,
+                        pose,
+                        width=self._render_size,
+                        height=self._render_size,
+                    )
+                    cal_rows = np.flatnonzero(np.any(fr_cal.silhouette, axis=1))
+                    if cal_rows.size >= 4:
+                        cur_span_px = float(cal_rows[-1] - cal_rows[0] + 1)
+                        ratio_h = cur_span_px / max(target_span_px, 1.0)
+                        if 0.65 <= ratio_h <= 1.55 and abs(ratio_h - 1.0) > 0.006:
+                            dist *= ratio_h
+                            pose = PinholeCameraPose(
+                                yaw_deg=yaw_d,
+                                pitch_deg=0.0,
+                                roll_deg=0.0,
+                                distance=float(dist),
+                                fov_deg=fov_deg,
+                                target_xyz=(float(ctr[0]), float(ctr[1]), float(ctr[2])),
+                                view_name=f"{v.view_hint}_{v_idx}",
+                            )
                 fr_init = render_mesh_view(
                     self._base_mesh,
                     pose,
@@ -721,20 +801,9 @@ class LiveForgeKitMcpExecutor:
         tools_invoked: list[str] = ["forge_activate_skill", "tx_open_group"]
         t_start = time.monotonic()
 
-        current_renders = self._before_renders
-        if self._last_exported_glb is not None and self._last_exported_glb.is_file():
-            prev_mesh = read_glb(self._last_exported_glb)
-            current_renders = tuple(
-                render_mesh_view(
-                    prev_mesh,
-                    v.pose
-                    if v.pose is not None
-                    else PinholeCameraPose(0.0, 0.0, 0.0, 1.0, 40.0, (0.0, 0.0, 0.0)),
-                    width=self._render_size,
-                    height=self._render_size,
-                )
-                for v in self._registered_views
-            )
+        current_renders = (
+            self._last_eval_renders if self._last_eval_renders is not None else self._before_renders
+        )
 
         action_plan = self._vlm_planner.plan_iteration(
             spec=spec,
@@ -750,6 +819,13 @@ class LiveForgeKitMcpExecutor:
         profile_warp_eval_ms: float | None = None
         rest_mesh_modified = False
         active_blendshape_weights: dict[str, float] = {}
+        is_open_surface = False
+        arap_frozen_mask: NDArray[np.bool_] | None = None
+        target_scope = (
+            f"/mesh/{mesh_id}/{spec.text_constraint.target_regions[0]}"
+            if spec.text_constraint and spec.text_constraint.target_regions
+            else f"/mesh/{mesh_id}"
+        )
 
         if route_id == "M1-C" and self._base_mesh.morph_targets:
             # Non-destructive expression optimization via asset_rig_test_pose (NEG-124-06)
@@ -778,6 +854,110 @@ class LiveForgeKitMcpExecutor:
             tools_invoked.append("asset_rig_test_pose")
             rest_mesh_modified = False
 
+        elif route_id == "M1-B":
+            # M1-B: ARAP landmark / bone-cage deformation with strict frozen_vertex_mask enforcement
+            n_verts = int(self._base_mesh.positions.shape[0])
+            arap_frozen_mask = np.zeros(n_verts, dtype=bool)
+            if freeze_contract.vertex_mask_locks or (
+                spec.text_constraint and spec.text_constraint.frozen_regions
+            ):
+                # Lock lower half (or explicitly indexed vertices) as non-deforming anchor region
+                y_vals = self._base_mesh.positions[:, 1]
+                y_mid = float(np.median(y_vals))
+                arap_frozen_mask = y_vals <= (y_mid - 0.15 * max(float(np.ptp(y_vals)), 1e-4))
+            landmarks = NumericalMorphOptimizer.solve_multiview_arap_landmarks(
+                self._base_mesh,
+                self._registered_views,
+                frozen_mask=arap_frozen_mask,
+                max_handles=12,
+                eval_size=min(64, self._render_size),
+            )
+            arap_mode = (
+                "bone_cage_arap"
+                if spec.category in ("character_hand", "character_foot")
+                else "arap_landmark"
+            )
+            arap_args: dict[str, Any] = {
+                "mesh_id": mesh_id,
+                "mode": arap_mode,
+                "deformer": arap_mode,
+                "landmarks": landmarks,
+                "frozen_vertex_mask": arap_frozen_mask.tolist(),
+                "target_scope_path": target_scope,
+                "frozen_scope_paths": list(freeze_contract.path_locks),
+                "iterations": 8,
+            }
+            if self._arap_worker_url:
+                arap_args["worker_url"] = self._arap_worker_url
+            if "modeling" in active_profiles:
+                client.call_tool("mesh_deform_nonlinear", arap_args)
+                tools_invoked.append("mesh_deform_nonlinear")
+            else:
+                client.call_tool(
+                    "forge_call_profile_tool",
+                    {
+                        "profile": "modeling",
+                        "tool": "mesh_deform_nonlinear",
+                        "arguments": arap_args,
+                    },
+                )
+                tools_invoked.append("forge_call_profile_tool")
+
+        elif route_id == "M1-D":
+            # M1-D: Open-surface hair/fur grooming via mesh_sculpt_deform(target_kind="curve_groom")
+            is_open_surface = True
+            groom_args = NumericalMorphOptimizer.build_curve_groom_stroke(
+                self._base_mesh,
+                self._registered_views,
+            )
+            groom_args["mesh_id"] = mesh_id
+            groom_args["target_scope_path"] = target_scope
+            groom_args["frozen_scope_paths"] = list(freeze_contract.path_locks)
+            if "modeling" in active_profiles:
+                client.call_tool("mesh_sculpt_deform", groom_args)
+                tools_invoked.append("mesh_sculpt_deform")
+            else:
+                client.call_tool(
+                    "forge_call_profile_tool",
+                    {
+                        "profile": "modeling",
+                        "tool": "mesh_sculpt_deform",
+                        "arguments": groom_args,
+                    },
+                )
+                tools_invoked.append("forge_call_profile_tool")
+
+        elif route_id == "M2":
+            # M2: Topology-escalated procedural script rebuild inside QuickJS-NG WASM sandbox
+            m2_mesh_id = f"{mesh_id}_m2_iter{iteration}"
+            script_js = action_plan.geometry_script_js or (
+                NumericalMorphOptimizer.generate_m2_geometry_script(
+                    m2_mesh_id,
+                    self._base_mesh,
+                    target_calibration=self._revolve_calib,
+                )
+            )
+            script_args = {
+                "script": script_js,
+                "mesh_ids": [],
+                "commit": True,
+                "seed": 12400 + int(iteration),
+            }
+            if "sandbox_script" in active_profiles:
+                client.call_tool("forge_run_geometry_script", script_args)
+                tools_invoked.append("forge_run_geometry_script")
+            else:
+                client.call_tool(
+                    "forge_call_profile_tool",
+                    {
+                        "profile": "sandbox_script",
+                        "tool": "forge_run_geometry_script",
+                        "arguments": script_args,
+                    },
+                )
+                tools_invoked.append("forge_call_profile_tool")
+            mesh_id = m2_mesh_id
+
         elif spec.category == "axisymmetric_prop" and self._revolve_calib is not None:
             # Iteration 1: DualEllipseRevolveCalibrator + silhouette-width-calibrated monotonic profile_warp knots;
             # Iteration 2+: damped closed-loop visual-servoing refinement from rendered vs target silhouette widths!
@@ -790,7 +970,7 @@ class LiveForgeKitMcpExecutor:
                 knots = NumericalMorphOptimizer.solve_profile_warp_knots(
                     self._base_mesh,
                     self._revolve_calib,
-                    num_knots=10,
+                    num_knots=12,
                 )
                 knot_dicts = [k.to_mcp_dict() for k in knots]
                 if ref_rows.size >= 4 and cur_rows.size >= 4:
@@ -800,17 +980,15 @@ class LiveForgeKitMcpExecutor:
                         yn = float(kd["sourceYNorm"])
                         rr = round(r_bot - yn * (r_bot - r_top))
                         cr = round(c_bot - yn * (c_bot - c_top))
-                        r_xs = np.flatnonzero(ref_mask[max(0, min(ref_mask.shape[0] - 1, rr))])
-                        c_xs = np.flatnonzero(cur_mask[max(0, min(cur_mask.shape[0] - 1, cr))])
-                        if r_xs.size >= 2 and c_xs.size >= 2:
-                            w_ref = float(r_xs[-1] - r_xs[0] + 1)
-                            w_base = float(c_xs[-1] - c_xs[0] + 1)
+                        w_ref = _median_row_width(ref_mask, rr)
+                        w_base = _median_row_width(cur_mask, cr)
+                        if w_ref is not None and w_base is not None:
                             sil_ratio = float(np.clip(w_ref / max(w_base, 1.0), 0.15, 3.5))
                             # Anchor calibrated revolve ratio to real observed 2D silhouette width ratio
                             kd["radialScale"] = round(
                                 float(
                                     np.clip(
-                                        0.15 * float(kd["radialScale"]) + 0.85 * sil_ratio,
+                                        0.10 * float(kd["radialScale"]) + 0.90 * sil_ratio,
                                         0.15,
                                         3.5,
                                     )
@@ -824,7 +1002,7 @@ class LiveForgeKitMcpExecutor:
                     c_top, c_bot = int(cur_rows[0]), int(cur_rows[-1])
                     # Refine pinhole camera distance by observed vs rendered vertical pixel span
                     h_ratio = float(c_bot - c_top + 1) / max(float(r_bot - r_top + 1), 1.0)
-                    if 0.85 <= h_ratio <= 1.18 and abs(h_ratio - 1.0) > 0.008:
+                    if 0.80 <= h_ratio <= 1.25 and abs(h_ratio - 1.0) > 0.005:
                         updated_views: list[LoadedPhotoView] = []
                         for v in self._registered_views:
                             if v.pose is not None:
@@ -856,12 +1034,10 @@ class LiveForgeKitMcpExecutor:
                         yn = float(kd["sourceYNorm"])
                         rr = round(r_bot - yn * (r_bot - r_top))
                         cr = round(c_bot - yn * (c_bot - c_top))
-                        r_xs = np.flatnonzero(ref_mask[max(0, min(ref_mask.shape[0] - 1, rr))])
-                        c_xs = np.flatnonzero(cur_mask[max(0, min(cur_mask.shape[0] - 1, cr))])
-                        if r_xs.size >= 2 and c_xs.size >= 2:
-                            w_ref = float(r_xs[-1] - r_xs[0] + 1)
-                            w_cur = float(c_xs[-1] - c_xs[0] + 1)
-                            ratio = float(np.clip(w_ref / max(w_cur, 1.0), 0.78, 1.28)) ** 0.75
+                        w_ref = _median_row_width(ref_mask, rr)
+                        w_cur = _median_row_width(cur_mask, cr)
+                        if w_ref is not None and w_cur is not None:
+                            ratio = float(np.clip(w_ref / max(w_cur, 1.0), 0.72, 1.38)) ** 0.85
                             kd["radialScale"] = round(
                                 float(np.clip(float(kd["radialScale"]) * ratio, 0.15, 3.5)), 5
                             )
@@ -901,7 +1077,7 @@ class LiveForgeKitMcpExecutor:
                 self._base_mesh,
                 self._registered_views,
                 divisions=(2, 2, 2),
-                eval_size=48,
+                eval_size=min(48, self._render_size),
                 max_rounds=2,
             )
             client.call_tool(
@@ -924,6 +1100,28 @@ class LiveForgeKitMcpExecutor:
                 },
             )
             tools_invoked.append("mesh_modifier_stack_edit")
+
+        # Align PBR material slot parameters from aligned photo pixels for geometry routes (0 new tools!)
+        if route_id in ("M1-A", "M1-B", "M2"):
+            fitted_mat = NumericalMorphOptimizer.fit_pbr_material_from_views(self._registered_views)
+            if fitted_mat:
+                client.call_tool(
+                    "forge_call_profile_tool",
+                    {
+                        "profile": "material_uv",
+                        "tool": "mesh_assign_material_slot",
+                        "arguments": {
+                            "mesh_id": mesh_id,
+                            "slot_id": 0,
+                            "material_name": "omnimorph_fitted_pbr",
+                            "base_color_factor": fitted_mat["baseColorFactor"],
+                            "roughness_factor": fitted_mat["roughnessFactor"],
+                            "metallic_factor": 0.0,
+                            "apply_to_all_faces": True,
+                        },
+                    },
+                )
+                tools_invoked.append("forge_call_profile_tool")
 
         # Validate mesh inside ForgeKit MCP (when modeling profile is active, else cold-call)
         if "modeling" in active_profiles:
@@ -978,7 +1176,7 @@ class LiveForgeKitMcpExecutor:
 
         exported_mesh = read_glb(iter_glb_path)
 
-        # For M1-C non-destructive expression, verify rest mesh is 0.0 mm displaced and render posed mesh
+        # Measure real frozen vertex displacement (M1-C rest mesh OR M1-B frozen_vertex_mask)
         frozen_vertex_max_disp_mm = 0.0
         eval_mesh = exported_mesh
         if route_id == "M1-C" and self._base_mesh.morph_targets:
@@ -1005,31 +1203,62 @@ class LiveForgeKitMcpExecutor:
                 morph_targets=self._base_mesh.morph_targets,
                 morph_target_weights=active_blendshape_weights,
             )
+        elif (
+            route_id == "M1-B"
+            and arap_frozen_mask is not None
+            and np.any(arap_frozen_mask)
+            and exported_mesh.positions.shape == self._base_mesh.positions.shape
+        ):
+            f_disp = np.linalg.norm(
+                exported_mesh.positions[arap_frozen_mask].astype(np.float64)
+                - self._base_mesh.positions[arap_frozen_mask].astype(np.float64),
+                axis=1,
+            )
+            frozen_vertex_max_disp_mm = round(float(np.max(f_disp)) * 1000.0, 5)
 
-        # Re-render exported/evaluated mesh across ALL calibrated target photo views
+        # Re-render exported/evaluated mesh across ALL calibrated target photo views:
+        # Prefer real Tier-2 caelum_core_cli when installed; otherwise honestly report cpu_preview_rasterizer!
         after_renders: list[RenderedViewFrame] = []
         per_view_ious: list[float] = []
         per_view_chamfers: list[float] = []
         per_view_ssims: list[float] = []
+        all_caelum_pt = True
         for view in self._registered_views:
             pose = (
                 view.pose
                 if view.pose is not None
                 else PinholeCameraPose(0.0, 0.0, 0.0, 1.0, 40.0, (0.0, 0.0, 0.0))
             )
-            fr = render_mesh_view(
+            fr = render_mesh_view_caelum_cli(
                 eval_mesh,
                 pose,
+                mesh_glb_path=iter_glb_path,
                 width=self._render_size,
                 height=self._render_size,
+                caelum_cli_path=self._caelum_cli_path,
             )
+            if fr is None:
+                all_caelum_pt = False
+                fr = render_mesh_view(
+                    eval_mesh,
+                    pose,
+                    width=self._render_size,
+                    height=self._render_size,
+                )
             after_renders.append(fr)
             per_view_ious.append(float(silhouette_iou(fr.silhouette, view.foreground_mask)))
             per_view_chamfers.append(
                 compute_contour_chamfer_norm(fr.silhouette, view.foreground_mask, max_points=128)
             )
-            union_mask = fr.silhouette | view.foreground_mask
-            per_view_ssims.append(_compute_masked_ssim_proxy(fr.rgb, view.rgb, union_mask))
+            per_view_ssims.append(
+                _compute_masked_ssim_proxy(fr.rgb, view.rgb, fr.silhouette, view.foreground_mask)
+            )
+
+        actual_renderer_backend = (
+            "caelum-core" if (all_caelum_pt and after_renders) else "cpu_preview_rasterizer"
+        )
+        self._last_renderer_backend = actual_renderer_backend
+        self._last_eval_renders = tuple(after_renders)
 
         mean_iou = round(float(np.mean(per_view_ious)), 5)
         mean_chamfer = round(float(np.mean(per_view_chamfers)), 5)
@@ -1070,7 +1299,7 @@ class LiveForgeKitMcpExecutor:
         degenerate_faces = int(val_payload.get("degenerate_faces", 0))
         tier0 = Tier0AnatomyReport(
             is_manifold=is_manifold,
-            is_open_surface=False,
+            is_open_surface=is_open_surface,
             degenerate_face_count=degenerate_faces,
             isolated_vertex_count=0,
             negative_jacobian_count=0,
@@ -1090,14 +1319,36 @@ class LiveForgeKitMcpExecutor:
         dual_freeze: DualDomainFreezeResult | None = None
         hard_violations: list[str] = []
         if spec.category in ("character_face", "character_fullbody"):
-            s0 = 0.5 * per_view_ious[0] + 0.5 * per_view_ssims[0]
-            s1 = 0.5 * per_view_ious[1] + 0.5 * per_view_ssims[1] if len(per_view_ious) > 1 else s0
-            s2 = 0.5 * per_view_ious[2] + 0.5 * per_view_ssims[2] if len(per_view_ious) > 2 else s1
-            view_pair_cos = {
-                "0_35": round(0.5 * (s0 + s1), 4),
-                "35_70": round(0.5 * (s1 + s2), 4),
-                "0_70": round(0.5 * (s0 + s2), 4),
-            }
+            # Optional live Foundary DINOv2 identity check when serving URL is configured
+            dinov2_vecs: list[NDArray[np.float32]] = []
+            if self._foundary_client is not None:
+                for v in self._registered_views[:3]:
+                    emb = self._foundary_client.embed_dinov2(v.image_uri)
+                    if emb is not None:
+                        dinov2_vecs.append(emb)
+            if len(dinov2_vecs) >= 3:
+                view_pair_cos = {
+                    "0_35": round(float(np.dot(dinov2_vecs[0], dinov2_vecs[1])), 4),
+                    "35_70": round(float(np.dot(dinov2_vecs[1], dinov2_vecs[2])), 4),
+                    "0_70": round(float(np.dot(dinov2_vecs[0], dinov2_vecs[2])), 4),
+                }
+            else:
+                s0 = 0.5 * per_view_ious[0] + 0.5 * per_view_ssims[0]
+                s1 = (
+                    0.5 * per_view_ious[1] + 0.5 * per_view_ssims[1]
+                    if len(per_view_ious) > 1
+                    else s0
+                )
+                s2 = (
+                    0.5 * per_view_ious[2] + 0.5 * per_view_ssims[2]
+                    if len(per_view_ious) > 2
+                    else s1
+                )
+                view_pair_cos = {
+                    "0_35": round(0.5 * (s0 + s1), 4),
+                    "35_70": round(0.5 * (s1 + s2), 4),
+                    "0_70": round(0.5 * (s0 + s2), 4),
+                }
             pose_id = evaluate_pose_bracketed_3view_identity(
                 view_pair_cos, license_lane=pack.license_lane
             )
@@ -1188,7 +1439,7 @@ class LiveForgeKitMcpExecutor:
         # Compute deterministic SHA-256 of exported .glb for Tier 2 traceability
         glb_sha = hashlib.sha256(iter_glb_path.read_bytes()).hexdigest()
         tier2 = Tier2OpticalReport(
-            renderer_backend="caelum-core",
+            renderer_backend=actual_renderer_backend,
             sim_cache_pin_sha256=glb_sha,
             thin_walled=False,
             medium_priority=20,

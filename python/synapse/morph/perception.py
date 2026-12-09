@@ -16,7 +16,10 @@ inspection over actual ``.glb`` files and multi-angle reference photographs:
 
 from __future__ import annotations
 
+import json
 import math
+import os
+import urllib.request
 from collections import defaultdict
 from collections.abc import Sequence
 from dataclasses import dataclass
@@ -49,6 +52,7 @@ from synapse.morph.schemas import (
 )
 
 __all__ = [
+    "FoundaryServingPerceptionClient",
     "LoadedPhotoView",
     "calibrate_revolve_from_photo",
     "extract_foreground_mask_from_rgb",
@@ -57,6 +61,113 @@ __all__ = [
     "load_photo_view",
     "register_multiview_cameras",
 ]
+
+
+class FoundaryServingPerceptionClient:
+    """Optional live HTTP perception client calling Foundary / ``dervgen_serving`` endpoints.
+
+    Supports ``sam2`` foreground segmentation, ``face_landmark_ba`` 68-point facial landmarks,
+    and ``dinov2_embed`` commercial Apache-2.0 identity embeddings when ``base_url`` is configured.
+    """
+
+    def __init__(self, base_url: str, *, timeout_sec: float = 15.0) -> None:
+        self.base_url = base_url.strip().rstrip("/")
+        self.timeout_sec = float(timeout_sec)
+
+    def _post_json(self, path: str, payload: dict[str, Any]) -> dict[str, Any]:
+        url = f"{self.base_url}{path}"
+        data = json.dumps(payload).encode("utf-8")
+        req = urllib.request.Request(
+            url,
+            data=data,
+            headers={"Content-Type": "application/json"},
+            method="POST",
+        )
+        with urllib.request.urlopen(req, timeout=self.timeout_sec) as resp:
+            return dict(json.loads(resp.read().decode("utf-8")))
+
+    def segment_image(
+        self,
+        rgb: NDArray[np.float64],
+        *,
+        image_uri: str | None = None,
+    ) -> NDArray[np.bool_] | None:
+        """Query ``POST /v1/sam2`` for a binary foreground mask; returns ``None`` if unavailable."""
+        if not self.base_url:
+            return None
+        try:
+            payload: dict[str, Any] = {"inputs": {}, "params": {"commercial_only": True}}
+            if image_uri:
+                payload["inputs"]["image_uri"] = image_uri
+            resp = self._post_json("/v1/sam2", payload)
+            outputs = resp.get("outputs") or {}
+            raw_mask = outputs.get("mask") or outputs.get("foreground_mask")
+            if raw_mask is None:
+                return None
+            if isinstance(raw_mask, dict) and "data_b64" in raw_mask:
+                from dervgen_serving.schemas import decode_ndarray
+
+                arr = decode_ndarray(raw_mask)
+            else:
+                arr = np.asarray(raw_mask)
+            if arr.ndim == 3:
+                arr = arr[..., 0]
+            mask = np.asarray(arr, dtype=np.float64) > 0.5
+            if mask.shape != rgb.shape[:2]:
+                from PIL import Image
+
+                pm = Image.fromarray(mask.astype(np.uint8) * 255).resize(
+                    (rgb.shape[1], rgb.shape[0]), Image.Resampling.NEAREST
+                )
+                mask = np.asarray(pm) > 127
+            return mask if np.sum(mask) >= 16 else None
+        except Exception:
+            return None
+
+    def embed_dinov2(self, image_uri: str) -> NDArray[np.float32] | None:
+        """Query ``POST /v1/dinov2_embed`` for a normalized 768-D commercial identity vector."""
+        if not self.base_url or not image_uri:
+            return None
+        try:
+            resp = self._post_json(
+                "/v1/dinov2_embed",
+                {"inputs": {"image_uri": image_uri}, "params": {"commercial_only": True}},
+            )
+            emb = (resp.get("outputs") or {}).get("embedding_768")
+            if isinstance(emb, list) and len(emb) == 768:
+                vec = np.asarray(emb, dtype=np.float32)
+                norm = float(np.linalg.norm(vec))
+                return (vec / norm) if norm > 1e-8 else None
+        except Exception:
+            return None
+        return None
+
+    def detect_face_landmarks(self, image_uri: str) -> dict[str, Any] | None:
+        """Query ``POST /v1/face_landmark_ba`` for 68-point facial landmarks & visibility."""
+        if not self.base_url or not image_uri:
+            return None
+        try:
+            resp = self._post_json(
+                "/v1/face_landmark_ba",
+                {"inputs": {"image_uri": image_uri}, "params": {"commercial_only": True}},
+            )
+            out = resp.get("outputs")
+            return dict(out) if isinstance(out, dict) else None
+        except Exception:
+            return None
+
+
+def _try_import_pycaelum() -> Any | None:
+    """Try importing C++ ``pycaelum`` bindings (caelum-core#782); returns ``None`` if unavailable."""
+    if os.environ.get("SYNAPSE_DISABLE_PYCAELUM", "") == "1":
+        return None
+    try:
+        import pycaelum  # type: ignore[import-not-found]
+
+        return pycaelum
+    except Exception:
+        return None
+
 
 _VIEW_HINT_YAW_PITCH: dict[str, tuple[float, float]] = {
     "front": (0.0, 0.0),
@@ -165,7 +276,14 @@ def load_photo_view(
             pm = pm.resize((rgb.shape[1], rgb.shape[0]), Image.Resampling.NEAREST)
         mask = np.asarray(pm, dtype=np.float64) > 127.0
     elif sam2_backend is not None and hasattr(sam2_backend, "segment_image"):
-        mask = np.asarray(sam2_backend.segment_image(rgb), dtype=bool)
+        try:
+            seg = sam2_backend.segment_image(rgb, image_uri=str(img_path))
+        except TypeError:
+            seg = sam2_backend.segment_image(rgb)
+        if seg is not None and np.sum(np.asarray(seg, dtype=bool)) >= 16:
+            mask = np.asarray(seg, dtype=bool)
+        else:
+            mask = extract_foreground_mask_from_rgb(rgb, alpha=alpha)
     else:
         mask = extract_foreground_mask_from_rgb(rgb, alpha=alpha)
 
@@ -197,6 +315,23 @@ def register_multiview_cameras(
     rad = max(float(np.linalg.norm(0.5 * (bmax - bmin))), 1e-3)
     default_dist = rad / max(0.78 * math.sin(math.radians(fov_deg * 0.5)), 1e-4)
 
+    # Compute shared multi-view turnaround orbit distance prior when multiple views exist
+    view_v_fracs: list[float] = []
+    for v in views:
+        rows_v = np.flatnonzero(np.any(v.foreground_mask, axis=1))
+        if rows_v.size > 2:
+            view_v_fracs.append(
+                float(rows_v[-1] - rows_v[0] + 1) / max(float(v.foreground_mask.shape[0]), 1.0)
+            )
+    mesh_h = max(float(bmax[1] - bmin[1]), 1e-4)
+    tan_half = math.tan(math.radians(fov_deg * 0.5))
+    shared_height_dist = (
+        (0.5 * mesh_h) / max(float(np.median(view_v_fracs)) * tan_half, 1e-4)
+        if view_v_fracs
+        else default_dist
+    )
+
+    pycaelum_mod = _try_import_pycaelum()
     registered: list[LoadedPhotoView] = []
     for v_idx, view in enumerate(views):
         # Resize target mask to fast registration resolution
@@ -211,23 +346,71 @@ def register_multiview_cameras(
         else:
             obs_mask = obs_full
 
+        # Prefer C++ pycaelum.calibrate_silhouette_pose (caelum-core#782) when compiled & available
+        pycaelum_pose_ok = False
+        if pycaelum_mod is not None and hasattr(pycaelum_mod, "calibrate_silhouette_pose"):
+            try:
+                hy_hint, hp_hint = _VIEW_HINT_YAW_PITCH.get(view.view_hint, (0.0, 0.0))
+                cpp_res = pycaelum_mod.calibrate_silhouette_pose(
+                    base_mesh.positions.astype(np.float32).ravel().tolist(),
+                    base_mesh.indices.astype(np.uint32).ravel().tolist(),
+                    obs_mask.astype(np.uint8).ravel().tolist(),
+                    int(render_size),
+                    int(render_size),
+                    float(fov_deg),
+                    float(hy_hint),
+                    float(hp_hint),
+                )
+                if isinstance(cpp_res, dict) and float(cpp_res.get("silhouette_iou", 0.0)) > 0.2:
+                    final_pose = PinholeCameraPose(
+                        yaw_deg=float(cpp_res.get("yaw_deg", hy_hint)),
+                        pitch_deg=float(cpp_res.get("pitch_deg", hp_hint)),
+                        roll_deg=float(cpp_res.get("roll_deg", 0.0)),
+                        distance=max(float(cpp_res.get("distance", default_dist)), rad * 1.4),
+                        fov_deg=fov_deg,
+                        target_xyz=(float(ctr[0]), float(ctr[1]), float(ctr[2])),
+                        view_name=f"{view.view_hint}_{v_idx}",
+                    )
+                    registered.append(
+                        LoadedPhotoView(
+                            image_uri=view.image_uri,
+                            view_hint=view.view_hint,
+                            rgb=view.rgb,
+                            foreground_mask=view.foreground_mask,
+                            contour_xy=view.contour_xy,
+                            pose=final_pose,
+                            registration_iou=round(float(cpp_res.get("silhouette_iou", 0.0)), 4),
+                            registration_chamfer=round(
+                                float(cpp_res.get("contour_chamfer_norm", 0.0)), 5
+                            ),
+                        )
+                    )
+                    pycaelum_pose_ok = True
+            except Exception:
+                pycaelum_pose_ok = False
+        if pycaelum_pose_ok:
+            continue
+
         # Build candidate coarse starts: honor view_hint first, plus full azimuth grid for "auto"
-        rows_fg = np.flatnonzero(np.any(obs_mask, axis=1))
-        v_frac = (
-            float(rows_fg[-1] - rows_fg[0] + 1) / max(float(obs_mask.shape[0]), 1.0)
-            if rows_fg.size > 2
-            else 0.65
-        )
-        mesh_h = max(float(bmax[1] - bmin[1]), 1e-4)
-        tan_half = math.tan(math.radians(fov_deg * 0.5))
-        height_dist = (0.5 * mesh_h) / max(v_frac * tan_half, 1e-4)
         candidates: list[tuple[float, float, float]] = []
         if view.view_hint in _VIEW_HINT_YAW_PITCH:
             hy, hp = _VIEW_HINT_YAW_PITCH[view.view_hint]
-            for d_cand in (default_dist, height_dist, 1.25 * default_dist):
-                candidates.append((hy, hp, d_cand))
-            for dy in (-10.0, 10.0):
-                candidates.append((hy + dy, hp, default_dist))
+            if len(views) >= 2:
+                # Multi-view turnaround: anchor camera orbit distance consistently across views
+                candidates.append((hy, hp, default_dist))
+                candidates.append((hy, hp, shared_height_dist))
+                candidates.append((hy, hp, 0.5 * (default_dist + shared_height_dist)))
+            else:
+                for d_cand in (
+                    default_dist,
+                    shared_height_dist * 0.88,
+                    shared_height_dist,
+                    shared_height_dist * 1.15,
+                    1.25 * default_dist,
+                ):
+                    candidates.append((hy, hp, d_cand))
+                for dy in (-10.0, 10.0):
+                    candidates.append((hy + dy, hp, default_dist))
         else:
             for yaw in range(0, 360, 30):
                 for pitch in (0.0, 15.0, -10.0):
@@ -269,28 +452,34 @@ def register_multiview_cameras(
                 best_iou = iou
                 best_chamf = chamf
 
-        # Coordinate refinement on (yaw, pitch, distance, roll)
-        step_sizes = [8.0, 6.0, default_dist * 0.12, 4.0]
-        cur = list(best_params)
-        for _round in range(3):
-            for dim in range(4):
-                step = step_sizes[dim]
-                improved = False
-                for sgn in (-1.0, 1.0):
-                    trial = list(cur)
-                    trial[dim] += sgn * step
-                    trial[1] = max(-85.0, min(85.0, trial[1]))
-                    trial[2] = max(rad * 1.4, min(rad * 16.0, trial[2]))
-                    trial[3] = max(-30.0, min(30.0, trial[3]))
-                    obj, iou, chamf = _score_pose(trial[0], trial[1], trial[2], trial[3])
-                    if obj > best_obj + 1e-4:
-                        best_obj = obj
-                        best_iou = iou
-                        best_chamf = chamf
-                        cur = trial
-                        improved = True
-                if not improved:
-                    step_sizes[dim] *= 0.5
+        # Coordinate refinement: when canonical multi-view turnaround hints are given, keep
+        # canonical yaw/pitch/roll consistent across views and refine shared orbit distance cleanly;
+        # otherwise refine full 4-DoF (yaw, pitch, distance, roll).
+        if view.view_hint in _VIEW_HINT_YAW_PITCH and len(views) >= 2:
+            cur = [best_params[0], best_params[1], shared_height_dist, 0.0]
+            best_obj, best_iou, best_chamf = _score_pose(cur[0], cur[1], cur[2], cur[3])
+        else:
+            step_sizes = [8.0, 6.0, default_dist * 0.12, 4.0]
+            cur = list(best_params)
+            for _round in range(3):
+                for dim in range(4):
+                    step = step_sizes[dim]
+                    improved = False
+                    for sgn in (-1.0, 1.0):
+                        trial = list(cur)
+                        trial[dim] += sgn * step
+                        trial[1] = max(-85.0, min(85.0, trial[1]))
+                        trial[2] = max(rad * 1.4, min(rad * 16.0, trial[2]))
+                        trial[3] = max(-30.0, min(30.0, trial[3]))
+                        obj, iou, chamf = _score_pose(trial[0], trial[1], trial[2], trial[3])
+                        if obj > best_obj + 1e-4:
+                            best_obj = obj
+                            best_iou = iou
+                            best_chamf = chamf
+                            cur = trial
+                            improved = True
+                    if not improved:
+                        step_sizes[dim] *= 0.5
 
         final_pose = PinholeCameraPose(
             yaw_deg=cur[0],
@@ -324,7 +513,53 @@ def calibrate_revolve_from_photo(
     rim_ellipse: EllipseObservation | None = None,
     base_ellipse: EllipseObservation | None = None,
 ) -> RevolveCalibrationResult:
-    """Run roll-corrected dual-ellipse perspective calibration directly on a loaded photo mask."""
+    """Run roll-corrected dual-ellipse perspective calibration directly on a loaded photo mask.
+
+    Delegates to C++ ``pycaelum.calibrate_revolve_dual_ellipse`` when compiled bindings are
+    present; otherwise uses pure-NumPy :class:`DualEllipseRevolveCalibrator`.
+    """
+    pycaelum_mod = _try_import_pycaelum()
+    if pycaelum_mod is not None and hasattr(pycaelum_mod, "calibrate_revolve_dual_ellipse"):
+        try:
+            mask = np.asarray(view.foreground_mask, dtype=np.uint8)
+            h, w = mask.shape
+            cpp_out = pycaelum_mod.calibrate_revolve_dual_ellipse(
+                mask.ravel().tolist(),
+                int(w),
+                int(h),
+                int(num_profile_samples),
+            )
+            if (
+                isinstance(cpp_out, dict)
+                and isinstance(cpp_out.get("profile_r_true"), list)
+                and len(cpp_out["profile_r_true"]) == num_profile_samples
+            ):
+                y_norm = np.asarray(
+                    cpp_out.get(
+                        "profile_y_norm",
+                        np.linspace(0.0, 1.0, num_profile_samples).tolist(),
+                    ),
+                    dtype=np.float64,
+                )
+                r_true = np.asarray(cpp_out["profile_r_true"], dtype=np.float64)
+                r_raw = np.asarray(
+                    cpp_out.get("profile_r_raw", cpp_out["profile_r_true"]),
+                    dtype=np.float64,
+                )
+                return RevolveCalibrationResult(
+                    roll_deg=float(cpp_out.get("roll_deg", 0.0)),
+                    pitch_deg=float(cpp_out.get("pitch_deg", 0.0)),
+                    fov_v_deg=float(cpp_out.get("fov_v_deg", 40.0)),
+                    height_ratio=float(cpp_out.get("height_ratio", 1.0)),
+                    profile_y_norm=y_norm,
+                    profile_r_true=r_true,
+                    profile_r_raw=r_raw,
+                    axis_x_norm=float(cpp_out.get("axis_x_norm", 0.5)),
+                    confidence=float(cpp_out.get("confidence", 0.92)),
+                )
+        except Exception:
+            pass
+
     cal = DualEllipseRevolveCalibrator(num_profile_samples=num_profile_samples)
     return cal.calibrate(
         view.foreground_mask,
