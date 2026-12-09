@@ -1148,6 +1148,9 @@ class Base3DModelAdapter(BaseServingAdapter):
         else:
             self._strict_real_3d = bool(strict_real_3d)
         self.allow_non_commercial = bool(allow_non_commercial)
+        self.commercial_allowed = bool(self.profile.commercial_allowed)
+        if not self.commercial_allowed:
+            self.enforce_commercial_firewall = True
 
     def assert_commercial_policy(self, params: dict[str, Any] | None = None) -> None:
         """Enforce commercial licensing firewall for models marked ``commercial_allowed=False``."""

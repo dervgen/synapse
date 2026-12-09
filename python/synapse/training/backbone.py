@@ -373,6 +373,32 @@ def prepare_lora_training_batch(sample: dict[str, Any], torch_mod: Any) -> dict[
             0
         )
 
+    # Propagate shard license/provenance metadata so train_step() cannot be bypassed via .tar shards.
+    raw_meta = sample.get("meta")
+    meta_dict: dict[str, Any] = dict(raw_meta) if isinstance(raw_meta, dict) else {}
+    if meta_dict:
+        batch["meta"] = meta_dict
+    license_spdx = (
+        sample.get("license_spdx")
+        or sample.get("license_id")
+        or sample.get("spdx_license")
+        or meta_dict.get("license_spdx")
+        or meta_dict.get("license_id")
+        or meta_dict.get("spdx_license")
+    )
+    if license_spdx is not None and str(license_spdx).strip():
+        batch["license_spdx"] = str(license_spdx).strip()
+    source_model_id = (
+        sample.get("source_model_id")
+        or sample.get("provenance")
+        or meta_dict.get("source_model_id")
+        or meta_dict.get("provenance")
+    )
+    if source_model_id is not None and str(source_model_id).strip():
+        batch["source_model_id"] = str(source_model_id).strip()
+    if meta_dict.get("provenance") is not None and "provenance" not in batch:
+        batch["provenance"] = str(meta_dict["provenance"])
+
     return batch
 
 

@@ -19,6 +19,9 @@ from pathlib import Path
 from typing import Any, Literal
 
 from synapse.errors import ContractValidationError
+from synapse.models.spdx import EXTERNAL_DATASET_SPDX_ALLOWLIST
+
+ALLOWED_EXTERNAL_LICENSES: frozenset[str] = EXTERNAL_DATASET_SPDX_ALLOWLIST
 
 
 class ScenarioTier(StrEnum):
@@ -54,17 +57,6 @@ EXTERNAL_ASSET_SOURCES: frozenset[AssetSource] = frozenset(
         AssetSource.OMNIOBJECT3D,
         AssetSource.THINGI10K,
         AssetSource.TANKS_AND_TEMPLES,
-    }
-)
-
-ALLOWED_EXTERNAL_LICENSES: frozenset[str] = frozenset(
-    {
-        "CC-BY-4.0",
-        "CC0-1.0",
-        "CC0",
-        "MIT",
-        "Apache-2.0",
-        "BSD-3-Clause",
     }
 )
 

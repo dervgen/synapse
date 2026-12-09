@@ -32,6 +32,7 @@ from pydantic import BaseModel, Field
 from synapse.errors import ContractValidationError
 from synapse.inspect.jev_critic import PROBE_REGISTRY
 from synapse.models.profiles import STUDIO_MODEL_PROFILES
+from synapse.models.spdx import assert_anti_distillation_policy
 from synapse.training.quad_corpus_ingestor import (
     DEFAULT_SHARD_TARGET_BYTES,
     MAX_SHARD_BYTES,
@@ -411,6 +412,11 @@ def compile_jev_defect_corpus(
     # Step 3: Apply Engine E1-E8 mechanical gates and INV-106-03 / INV-106-04 transforms.
     accepted: list[JevDefectSample] = []
     for raw_sample in samples:
+        assert_anti_distillation_policy(
+            license_spdx=raw_sample.spdx_license,
+            source_model_id=raw_sample.source_recon_model_id or raw_sample.provenance,
+            context=f"compile_jev_defect_corpus({raw_sample.sample_id})",
+        )
         # Decontamination quarantine (NEG-106-03).
         if raw_sample.canonical_asset_id in quarantined_assets:
             rec = dict(quarantined_assets[raw_sample.canonical_asset_id])

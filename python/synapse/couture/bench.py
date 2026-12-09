@@ -50,6 +50,12 @@ from synapse.errors import (
     QualityGateError,
 )
 from synapse.inspect.geometry_gate import validate_mesh_geometry
+from synapse.models.spdx import (
+    COMMERCIAL_SPDX_ALLOWLIST as _SSOT_COMMERCIAL_SPDX,
+)
+from synapse.models.spdx import (
+    INTERNAL_COMMERCIAL_LICENSES as _SSOT_INTERNAL_LICENSES,
+)
 
 __all__ = [
     "COMMERCIAL_SAFE_SPDX_IDS",
@@ -84,20 +90,7 @@ COUTURE_BENCH_GATE_IDS: tuple[str, ...] = (
 )
 FAST_MODE_CATEGORIES: tuple[str, ...] = ("footwear", "lingerie_bra", "blouse")
 
-COMMERCIAL_SAFE_SPDX_IDS: frozenset[str] = frozenset(
-    {
-        "Apache-2.0",
-        "MIT",
-        "BSD-2-Clause",
-        "BSD-3-Clause",
-        "CC0-1.0",
-        "CC-BY-4.0",
-        "ISC",
-        "Unlicense",
-        "MPL-2.0",
-        "Proprietary-DervGen",
-    }
-)
+COMMERCIAL_SAFE_SPDX_IDS: frozenset[str] = _SSOT_COMMERCIAL_SPDX | _SSOT_INTERNAL_LICENSES
 
 # Specular micro-variation floors (catches flat constant roughness grids on specular parts too)
 MIN_SPECULAR_ENTROPY_BITS: float = 0.5

@@ -11,7 +11,7 @@ from pydantic import BaseModel, Field
 from synapse.observability import get_probe
 from synapse.rl.schemas import PreferencePairRecord, RLRolloutSample
 from synapse.rsi.pair_builder import PreferenceDatasetBuilder, PreferencePair
-from synapse.training._license_guard import assert_anti_distillation_policy
+from synapse.training._license_guard import assert_commercial_training_license
 
 __all__ = [
     "ActiveLearningCandidate",
@@ -47,6 +47,8 @@ class MultiSeedVariationMiner:
         *,
         category: str = "style",
         golden_pairs: Sequence[PreferencePair] | None = None,
+        commercial_only: bool = True,
+        require_license_metadata: bool = False,
     ) -> tuple[list[PreferencePairRecord], list[PreferencePair]]:
         """Mine highest-contrast pairs per prompt group and enforce R2 golden ratio if supplied."""
         mined_records: list[PreferencePairRecord] = []
@@ -55,11 +57,13 @@ class MultiSeedVariationMiner:
         for g_idx, group in enumerate(rollout_groups):
             for sample in group:
                 meta = sample.metadata or {}
-                assert_anti_distillation_policy(
+                assert_commercial_training_license(
                     license_spdx=str(meta.get("license_id") or meta.get("license_spdx") or "")
                     or None,
                     source_model_id=str(meta.get("provenance") or meta.get("source_model_id") or "")
                     or None,
+                    commercial_only=commercial_only,
+                    require_license_metadata=require_license_metadata,
                     target_model_family=str(meta.get("target_model_family") or "") or None,
                     context=f"MultiSeedVariationMiner.mine_pairs({sample.sample_id})",
                 )

@@ -524,8 +524,18 @@ class StatelessLoRATrainer:
 
         raw_meta = batch.get("meta")
         batch_meta: dict[str, Any] = raw_meta if isinstance(raw_meta, dict) else {}
-        batch_spdx = batch.get("license_spdx") or batch_meta.get("license_spdx")
-        batch_source_model = batch.get("source_model_id") or batch_meta.get("source_model_id")
+        batch_spdx = (
+            batch.get("license_spdx")
+            or batch.get("license_id")
+            or batch_meta.get("license_spdx")
+            or batch_meta.get("license_id")
+        )
+        batch_source_model = (
+            batch.get("source_model_id")
+            or batch.get("provenance")
+            or batch_meta.get("source_model_id")
+            or batch_meta.get("provenance")
+        )
         assert_commercial_training_license(
             license_spdx=str(batch_spdx) if batch_spdx is not None else None,
             source_model_id=str(batch_source_model) if batch_source_model is not None else None,

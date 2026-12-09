@@ -32,6 +32,7 @@ from synapse.bench.scenario import (
     validate_external_license,
 )
 from synapse.errors import AssetNotFoundError, QualityGateError
+from synapse.models.spdx import assert_anti_distillation_policy
 from synapse.observability import get_probe
 from synapse.render_core.mesh import load_obj
 
@@ -300,6 +301,11 @@ class ExternalCorpusIngestor:
         fallback_count = 0
 
         for spec in specs:
+            assert_anti_distillation_policy(
+                license_spdx=spec.license,
+                source_model_id=spec.asset_id,
+                context=f"ExternalCorpusIngestor.ingest_from_specs({spec.asset_id})",
+            )
             validate_external_license(spec.source, spec.license)
             canonical_id = resolve_canonical_external_asset_id(spec.asset_id)
             asset_obj = Asset(

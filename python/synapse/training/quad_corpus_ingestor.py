@@ -40,6 +40,11 @@ from synapse.models.decontam import (
     hamming_distance_hex64,
     load_decontam_lock,
 )
+from synapse.models.spdx import (
+    COMMERCIAL_SPDX_ALLOWLIST,
+    assert_anti_distillation_policy,
+    is_commercial_spdx_license,
+)
 
 __all__ = [
     "COMMERCIAL_SPDX_ALLOWLIST",
@@ -92,20 +97,6 @@ MIN_SHARD_BYTES: int = 64 * 1024 * 1024
 MAX_SHARD_BYTES: int = 256 * 1024 * 1024
 DEFAULT_SHARD_TARGET_BYTES: int = 128 * 1024 * 1024
 
-COMMERCIAL_SPDX_ALLOWLIST: frozenset[str] = frozenset(
-    {
-        "CC0-1.0",
-        "MIT",
-        "Apache-2.0",
-        "BSD-2-Clause",
-        "BSD-3-Clause",
-        "CC-BY-4.0",
-        "ODC-By-1.0",
-    }
-)
-
-_FORBIDDEN_LICENSE_TOKENS: tuple[str, ...] = ("NC", "GPL", "AGPL", "LGPL", "PROPRIETARY")
-
 _SABOTAGE_INVERSE_PAIRS: tuple[tuple[str, str, float], ...] = (
     ("spin_quad_edge", "mesh_edit_quad_flow:spin_quad_edge_inverse", 0.06),
     ("delete_joint_ring", "mesh_edit_quad_flow:insert_joint_ring", 0.09),
@@ -117,13 +108,7 @@ _SABOTAGE_INVERSE_PAIRS: tuple[tuple[str, str, float], ...] = (
 
 def is_commercial_spdx(spdx_license: str) -> bool:
     """Return True iff `spdx_license` is strictly in `COMMERCIAL_SPDX_ALLOWLIST` (NEG-105-01)."""
-    normalized = spdx_license.strip()
-    if not normalized:
-        return False
-    upper = normalized.upper()
-    if any(tok in upper for tok in _FORBIDDEN_LICENSE_TOKENS):
-        return False
-    return normalized in COMMERCIAL_SPDX_ALLOWLIST
+    return is_commercial_spdx_license(spdx_license)
 
 
 class QuadCorpusRecord(BaseModel):
@@ -611,6 +596,11 @@ def ingest_and_package_quad_corpus(
     # Step 3: Filter SPDX allowlist, decontamination group quarantine, and QuadScore floor.
     accepted_payloads: list[tuple[QuadCorpusRecord, bytes, bytes | None, bytes | None]] = []
     for item, mesh, fmesh_bytes, _fmesh_sha in parsed_items:
+        assert_anti_distillation_policy(
+            license_spdx=item.spdx_license,
+            source_model_id=item.canonical_asset_id,
+            context=f"ingest_and_package_quad_corpus({item.sample_id})",
+        )
         if config.target_tier == "Tier-C" and not is_commercial_spdx(item.spdx_license):
             rejected_license.append(
                 {

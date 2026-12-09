@@ -167,6 +167,8 @@ class BaseServingAdapter(ABC):
         )
         self._runner = runner
         self._model_handle: Any = None
+        if not self.commercial_allowed:
+            self.enforce_commercial_firewall = True
 
     def assert_commercial_policy(self, params: dict[str, Any] | None = None) -> None:
         """Enforce commercial licensing firewall for adapters marked ``commercial_allowed=False``."""
@@ -1543,6 +1545,7 @@ class GvhmrAdapter(BaseServingAdapter):
     commercial_allowed = False
     license_id = "NonCommercial-Research"
     commercial_safe_alternative = "wham_comm"
+    enforce_commercial_firewall = True
     requires_torch = False
 
     def weights_ready(self) -> bool:
@@ -1692,6 +1695,7 @@ class HamerAdapter(BaseServingAdapter):
     commercial_allowed = False
     license_id = "MANO-NonCommercial"
     commercial_safe_alternative = "wham_comm"
+    enforce_commercial_firewall = True
 
     def _infer_torch(self, inputs: dict[str, Any], params: dict[str, Any]) -> dict[str, Any]:
         torch = importlib.import_module("torch")
@@ -1748,6 +1752,7 @@ class SmirkAdapter(BaseServingAdapter):
     commercial_allowed = False
     license_id = "FLAME-NonCommercial"
     commercial_safe_alternative = "face_landmark_ba"
+    enforce_commercial_firewall = True
 
     def _infer_torch(self, inputs: dict[str, Any], params: dict[str, Any]) -> dict[str, Any]:
         torch = importlib.import_module("torch")
@@ -2018,6 +2023,7 @@ class DeclothAdapter(BaseServingAdapter):
     commercial_allowed = False
     license_id = "NonCommercial-Research"
     commercial_safe_alternative = "human_parsing"
+    enforce_commercial_firewall = True
 
     def _infer_torch(self, inputs: dict[str, Any], params: dict[str, Any]) -> dict[str, Any]:
         torch = importlib.import_module("torch")
@@ -2336,6 +2342,7 @@ class MotionExtractAdapter(BaseServingAdapter):
     commercial_allowed = False
     license_id = "NonCommercial-Research"
     commercial_safe_alternative = "wham_comm"
+    enforce_commercial_firewall = True
     requires_torch = False
 
     def weights_ready(self) -> bool:
