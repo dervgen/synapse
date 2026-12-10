@@ -212,14 +212,14 @@ def _build_face_cases() -> list[BenchmarkCaseSpec]:
         donor = (
             DonorAssetMetadata(
                 donor_id="mpfb2_synthetic_head",
-                uri=_fixture_uri("meshes/mpfb2_synthetic_neutral.glb"),
+                uri=_fixture_uri("meshes/dervgen_head_v1_neutral.glb"),
                 license_id="CC0-1.0",
                 research_only=False,
             )
             if comm_only
             else DonorAssetMetadata(
                 donor_id="synthetic_research_head",
-                uri=_fixture_uri("meshes/synthetic_eval_head.glb"),
+                uri=_fixture_uri("meshes/dervgen_head_v1_neutral.glb"),
                 license_id="CC-BY-NC-4.0",
                 research_only=True,
             )

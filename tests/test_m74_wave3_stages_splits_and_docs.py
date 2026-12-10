@@ -168,8 +168,7 @@ def test_td_p2_03_04_no_zombie_numba_shell_policy_and_bnb_qlora_param() -> None:
     assert not any("numba" in dep for group in opt_deps.values() for dep in group)
 
     for sh_name in ("setup_colab.sh", "tailscale.sh", "vscode_tunnel.sh"):
-        sh_txt = (_REPO_ROOT / "workenv" / "google-colab" / sh_name).read_text(encoding="utf-8")
-        assert "EXCEPTION: Python-First Policy" in sh_txt
+        assert not (_REPO_ROOT / "workenv" / "google-colab" / sh_name).exists()
 
     sig = inspect.signature(create_qlora_linear)
     assert "prefer_bitsandbytes" in sig.parameters

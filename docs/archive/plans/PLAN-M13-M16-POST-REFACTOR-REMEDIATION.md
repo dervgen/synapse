@@ -224,7 +224,7 @@ flowchart LR
     - 统一排除 `bazel-*`、`node_modules`、`.venv`、`dist`、`build`，消除 `bazel test //...` 递归扫描外部平台仓库报错。
   - `[MODIFY]` `csrc/geometry/.bazelrc` & `tools/data-inspector/native/.bazelrc`
     - 修复 `WARNING: The following configs were expanded more than once: [unix-common]` 重复展开告警。
-  - `[NEW]` `scripts/build_native.py` & `[MODIFY]` [workenv/google-colab/setup_colab.sh](../../../workenv/google-colab/setup_colab.sh)
+  - `[NEW]` `scripts/build_native.py` & `[MODIFY]` `workenv/google-colab/setup_colab.sh` (retired)
     - 一键检测并编译 `csrc/geometry:_c_geometry`（优先 Bazel `//:_c_geometry.so`，无 Bazel 时提供 C++20 compiler/`pybind11` 后备构建），自动拷贝命名对齐当前 Python ABI 的 `_c_geometry*.so` 至 `python/synapse/`，并在 `setup_colab.sh` 安装阶段自动执行及运行 `validate_mesh_geometry(backend="native")` 冒烟。
 - **`ubuntu24` 验收命令与门禁断言**:
   ```bash

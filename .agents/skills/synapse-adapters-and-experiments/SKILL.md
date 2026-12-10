@@ -56,7 +56,7 @@ ssh ubuntu24 "cd /root/work/workspaces/<user>/<task>/synapse && /root/venv-synap
 ### 阶段 B：在 Google Colab (T4 / L4 / A100) 上执行 GPU 实验
 
 Synapse 在 [`workenv/google-colab/`](../../../workenv/google-colab/README.md) 中提供了完整的一站式部署套件：
-- [`setup_colab.sh`](../../../workenv/google-colab/setup_colab.sh)：安装系统依赖（OpenEXR、GL、FFmpeg）与 `synapse[image,metrics,gpu,train]`
+- ``setup_colab.sh`` (retired)：安装系统依赖（OpenEXR、GL、FFmpeg）与 `synapse[image,metrics,gpu,train]`
 - [`models.json`](../../../workenv/google-colab/models.json)：模型矩阵（Wan2.1 1.3B/14B、VAE、UMT5、SAM 2.1）与 VRAM 硬件分级
 - [`io_spec.md`](../../../workenv/google-colab/io_spec.md)：各环节详细输入输出契约字典（张量形状、通道定义、退出码）
 - [`synapse_colab_workflow.ipynb`](../../../workenv/google-colab/synapse_colab_workflow.ipynb)：开箱即用 Jupyter Notebook

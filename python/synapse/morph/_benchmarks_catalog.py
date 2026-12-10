@@ -48,7 +48,7 @@ def _build_character_cases() -> list[BenchmarkCaseSpec]:
     specs: list[BenchmarkCaseSpec] = []
 
     # ---- Hands (6 cases: 3 positive + 3 negative traps) ----
-    hand_v1_glb = _fixture_uri("meshes/synthetic_hand_v1.glb")
+    hand_v1_glb = _fixture_uri("meshes/base_right_hand.glb")
     ai_6f_uri = _fixture_uri("images/ai_6finger.png")
     ai_flip_uri = _fixture_uri("images/ai_flip.png")
 

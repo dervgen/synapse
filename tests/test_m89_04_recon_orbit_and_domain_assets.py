@@ -41,8 +41,7 @@ def _sha256_bytes(data: bytes) -> str:
 
 def test_manifest_and_catalog_synced_with_canonical_orbit_video_relpaths() -> None:
     manifest_raw = json.loads((RECON_DIR / "manifest_v1.json").read_text(encoding="utf-8"))
-    catalog_raw = json.loads((RECON_DIR / "gt_asset_catalog.json").read_text(encoding="utf-8"))
-    assert manifest_raw == catalog_raw
+    assert not (RECON_DIR / "gt_asset_catalog.json").exists()
     assert len(manifest_raw["assets"]) == 24
     for entry in manifest_raw["assets"]:
         aid = entry["asset_id"]

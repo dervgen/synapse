@@ -7,12 +7,9 @@
     "meshes/base_right_hand.glb",
     "meshes/bordeaux_master.glb",
     "meshes/dervgen_head_v1_neutral.glb",
-    "meshes/mpfb2_synthetic_neutral.glb",
-    "meshes/synthetic_eval_head.glb",
     "meshes/synthetic_foot_v1.glb",
     "meshes/synthetic_groom_v1.glb",
-    "meshes/synthetic_hand_pair.glb",
-    "meshes/synthetic_hand_v1.glb"
+    "meshes/synthetic_hand_pair.glb"
   ],
   "images": [
     "images/ai_6finger.png",
