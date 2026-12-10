@@ -140,6 +140,40 @@ def register_blueprint_subparser(
         default=False,
         help="Skip exporting Wavefront .obj polyline preview file",
     )
+
+    bp_asm = bp_sub.add_parser(
+        "assemble",
+        help="Grow all parts in an assembly_blueprint.v1 pack, weld/attach connectors & export GLB",
+        parents=parents,
+    )
+    bp_asm.add_argument(
+        "assembly_path",
+        help="Path to assembly directory or assembly_blueprint.v1.json",
+    )
+    bp_asm.add_argument(
+        "--layers",
+        type=int,
+        default=256,
+        help="SDF growth layer count for volumetric parts (default: 256)",
+    )
+    bp_asm.add_argument(
+        "--grid-res",
+        type=int,
+        default=44,
+        help="Lateral voxel grid resolution per part (default: 44)",
+    )
+    bp_asm.add_argument(
+        "--sdf-union-grid-res",
+        type=int,
+        default=32,
+        help="Grid resolution for local sdf_smooth_union welding (default: 32)",
+    )
+    bp_asm.add_argument(
+        "--output",
+        "-o",
+        default="./output/blueprint_assembly",
+        help="Output directory for assembled multi-node .glb and assembly_report.json",
+    )
     return cast(argparse.ArgumentParser, bp_parser)
 
 
@@ -228,6 +262,25 @@ def _cmd_blueprint_project_guides(args: argparse.Namespace) -> dict[str, Any]:
     return payload
 
 
+def _cmd_blueprint_assemble(args: argparse.Namespace) -> dict[str, Any]:
+    from synapse.recon.blueprint.assembler import assemble_blueprint_pack
+    from synapse.recon.blueprint.slice_sdf import SliceGrowthConfig
+
+    gcfg = SliceGrowthConfig(
+        target_layers=int(getattr(args, "layers", 256)),
+        lateral_resolution=int(getattr(args, "grid_res", 44)),
+    )
+    res = assemble_blueprint_pack(
+        Path(str(args.assembly_path)),
+        output_dir=Path(str(getattr(args, "output", "./output/blueprint_assembly"))),
+        growth_config=gcfg,
+        sdf_union_grid_res=int(getattr(args, "sdf_union_grid_res", 32)),
+    )
+    payload = res.to_summary_dict()
+    payload["status"] = "ok"
+    return payload
+
+
 def dispatch_recon_blueprint(
     parsed: argparse.Namespace,
     json_mode: bool,
@@ -241,11 +294,13 @@ def dispatch_recon_blueprint(
         return _run_with_json_mode(_cmd_blueprint_grow_part, parsed, json_mode, trace_ctx)
     if bp_cmd == "project-guides":
         return _run_with_json_mode(_cmd_blueprint_project_guides, parsed, json_mode, trace_ctx)
+    if bp_cmd == "assemble":
+        return _run_with_json_mode(_cmd_blueprint_assemble, parsed, json_mode, trace_ctx)
 
     err = SynapseError(
-        "Missing blueprint sub-command (validate|grow-part|project-guides)",
+        "Missing blueprint sub-command (validate|grow-part|project-guides|assemble)",
         ExitCode.CONTRACT_ERROR,
-        "Use 'synapse recon blueprint validate|grow-part|project-guides --help'.",
+        "Use 'synapse recon blueprint validate|grow-part|project-guides|assemble --help'.",
     )
     if json_mode:
         json.dump(err.to_json_dict(trace_ctx.trace_id), sys.stdout, default=str)
