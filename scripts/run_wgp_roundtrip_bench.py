@@ -22,12 +22,21 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--mode", choices=["fast", "replay"], default="fast")
     parser.add_argument("--manifest", default=None, help="Path to manifest_v1.json")
     parser.add_argument(
-        "--output", "-o", default=None, help="Optional directory for HTML & JSON scorecard reports"
+        "--staged-dir",
+        default=None,
+        help="Optional directory with staged external Google Drive M_GT meshes (<dir>/<slot_id>/*.obj)",
+    )
+    parser.add_argument(
+        "--output",
+        "-o",
+        default=None,
+        help="Optional directory for Markdown, HTML & JSON scorecard reports",
     )
     parser.add_argument("--json", action="store_true", default=False, help="Emit pure JSON stdout")
     args = parser.parse_args(argv)
 
     manifest_path = Path(args.manifest) if args.manifest else None
+    staged_dir = Path(args.staged_dir) if args.staged_dir else None
     out_dir = Path(args.output) if args.output else None
 
     try:
@@ -36,6 +45,7 @@ def main(argv: list[str] | None = None) -> int:
         if args.mode == "replay":
             rep24 = run_wgp_roundtrip_24slot_replay(
                 manifest_path=manifest_path,
+                staged_dir=staged_dir,
                 output_dir=out_dir,
             )
             payload = rep24.to_dict()

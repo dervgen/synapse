@@ -129,6 +129,9 @@ class WgpRoundTrip24SlotReplayReport:
     elapsed_ms: float
     tier_summary: dict[str, dict[str, Any]] = field(default_factory=dict)
     slot_results: list[dict[str, Any]] = field(default_factory=list)
+    staged_gt_count: int = 0
+    tautological_self_check_count: int = 0
+    report_md_path: Path | None = None
     report_html_path: Path | None = None
     report_json_path: Path | None = None
 
@@ -140,14 +143,67 @@ class WgpRoundTrip24SlotReplayReport:
             "all_passed": self.all_passed,
             "slot_count": self.slot_count,
             "passed_count": self.passed_count,
+            "staged_gt_count": self.staged_gt_count,
+            "tautological_self_check_count": self.tautological_self_check_count,
             "commercial_slot_count": self.commercial_slot_count,
             "min_holdout_separation_deg": round(self.min_holdout_separation_deg, 3),
             "elapsed_ms": round(self.elapsed_ms, 2),
             "tier_summary": self.tier_summary,
             "slot_results": self.slot_results,
+            "report_md_path": str(self.report_md_path) if self.report_md_path else None,
             "report_html_path": str(self.report_html_path) if self.report_html_path else None,
             "report_json_path": str(self.report_json_path) if self.report_json_path else None,
         }
+
+
+def _render_24slot_replay_markdown(summary: dict[str, Any]) -> str:
+    lines = [
+        "# WGP-RoundTrip-Bench v1 — 24-Slot Gate A Replay Report",
+        "",
+        f"- **All Passed**: `{'PASS' if summary['all_passed'] else 'FAIL'}` "
+        f"(`{summary['passed_count']}/{summary['slot_count']}`)",
+        f"- **Staged Real M_GT Slots**: `{summary['staged_gt_count']}` "
+        f"(Synthetic Self-Check Slots: `{summary['tautological_self_check_count']}`)",
+        f"- **Min Holdout Separation**: `{summary['min_holdout_separation_deg']}°`",
+        f"- **Elapsed**: `{summary['elapsed_ms']} ms`",
+        "",
+        "| Slot ID | Tier | Parts | GT Source | Drift (m) | F1@2mm | Cavity | Holdout SSIM | Status |",
+        "| :--- | :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: |",
+    ]
+    for row in summary.get("slot_results", []):
+        ga = row["gate_a"]
+        src = "staged_gt" if not row.get("tautological_self_check", True) else "synthetic_self"
+        lines.append(
+            f"| `{row['slot_id']}` | `{row['tier']}` | {row['part_count']} | `{src}` | "
+            f"`{ga['max_vertex_drift_m']:.1e}` | `{ga['f1_at_2mm']:.3f}` | "
+            f"`{ga['cavity_recall']:.3f}` | `{ga['holdout_8view_ssim']:.3f}` | "
+            f"`{'PASS' if row['passed'] else 'FAIL'}` |"
+        )
+    return "\n".join(lines) + "\n"
+
+
+def _load_staged_gt_obj(slot_dir: Path) -> tuple[np.ndarray, np.ndarray] | None:
+    """Load an external staged Ground-Truth .obj mesh for non-tautological Gate A evaluation."""
+    if not slot_dir.is_dir():
+        return None
+    obj_cands = sorted(slot_dir.glob("*.obj"))
+    if not obj_cands:
+        return None
+    verts: list[tuple[float, float, float]] = []
+    faces: list[tuple[int, int, int]] = []
+    for raw_line in obj_cands[0].read_text(encoding="utf-8", errors="ignore").splitlines():
+        line = raw_line.strip()
+        if line.startswith("v "):
+            p = line.split()
+            if len(p) >= 4:
+                verts.append((float(p[1]), float(p[2]), float(p[3])))
+        elif line.startswith("f "):
+            idxs = [int(tok.split("/")[0]) - 1 for tok in line.split()[1:] if tok]
+            for k in range(1, len(idxs) - 1):
+                faces.append((idxs[0], idxs[k], idxs[k + 1]))
+    if not verts or not faces:
+        return None
+    return np.asarray(verts, dtype=np.float32), np.asarray(faces, dtype=np.int32)
 
 
 def _render_24slot_replay_html(summary: dict[str, Any]) -> str:
@@ -189,9 +245,16 @@ def _render_24slot_replay_html(summary: dict[str, Any]) -> str:
 def run_wgp_roundtrip_24slot_replay(
     *,
     manifest_path: Path | None = None,
+    staged_dir: Path | None = None,
     output_dir: Path | None = None,
 ) -> WgpRoundTrip24SlotReplayReport:
-    """Compile & verify all 24 ``manifest_v1.json`` slots against Gate A compiler ceiling."""
+    """Compile & verify all 24 ``manifest_v1.json`` slots against Gate A compiler ceiling.
+
+    When ``staged_dir`` contains external Google Drive ground-truth meshes
+    (``<staged_dir>/<slot_id>/*.obj``), Gate A evaluates ``Compile(W_GT)`` against the real
+    staged ``M_GT`` (``tautological_self_check=False``). Otherwise falls back to synthetic
+    compiler determinism replay and explicitly flags ``tautological_self_check=True``.
+    """
     t0 = time.perf_counter()
     repo_root = Path(__file__).resolve().parents[3]
     m_path = manifest_path or (
@@ -203,6 +266,8 @@ def run_wgp_roundtrip_24slot_replay(
 
     slot_rows: list[dict[str, Any]] = []
     tier_buckets: dict[str, list[dict[str, Any]]] = {}
+    staged_gt_count = 0
+    tautological_count = 0
 
     with tempfile.TemporaryDirectory(prefix="wgp_rt_replay24_") as tmp_s:
         work_dir = Path(tmp_s)
@@ -212,17 +277,26 @@ def run_wgp_roundtrip_24slot_replay(
         for sid in manifest_ids:
             case = by_id[sid]
             gt_asset = compile_wgp_geo_blueprint(case.gt_blueprint, base_dir=work_dir)
+            ext_mesh = _load_staged_gt_obj(staged_dir / sid) if staged_dir is not None else None
+            if ext_mesh is not None:
+                gt_v, gt_f = ext_mesh
+                is_self_check = False
+                staged_gt_count += 1
+            else:
+                gt_v, gt_f = gt_asset.merged_vertices, gt_asset.merged_faces
+                is_self_check = True
+                tautological_count += 1
             gt_quartet = extract_gt_quartet(
                 case.slot_id,
-                gt_asset.merged_vertices,
-                gt_asset.merged_faces,
+                gt_v,
+                gt_f,
                 num_slices=8,
                 grid_size=36,
             )
             ga = evaluate_gate_a_compiler_ceiling(
                 case.gt_blueprint,
-                gt_asset.merged_vertices,
-                gt_asset.merged_faces,
+                gt_v,
+                gt_f,
                 gt_quartet,
                 base_dir=work_dir,
             )
@@ -231,6 +305,7 @@ def run_wgp_roundtrip_24slot_replay(
                 "tier": case.tier,
                 "part_count": len(case.gt_blueprint.parts),
                 "geometry_sha256": gt_asset.geometry_sha256,
+                "tautological_self_check": is_self_check,
                 "passed": ga.passed,
                 "gate_a": ga.to_dict(),
             }
@@ -252,10 +327,12 @@ def run_wgp_roundtrip_24slot_replay(
     elapsed_ms = (time.perf_counter() - t0) * 1000.0
     all_ok = len(slot_rows) == 24 and passed_count == 24 and min_sep >= 23.0
 
+    md_out: Path | None = None
     html_out: Path | None = None
     json_out: Path | None = None
     if output_dir is not None:
         output_dir.mkdir(parents=True, exist_ok=True)
+        md_out = output_dir / "wgp_roundtrip_24slot_replay.md"
         html_out = output_dir / "wgp_roundtrip_24slot_replay.html"
         json_out = output_dir / "wgp_roundtrip_24slot_replay.json"
 
@@ -263,16 +340,20 @@ def run_wgp_roundtrip_24slot_replay(
         all_passed=all_ok,
         slot_count=len(slot_rows),
         passed_count=passed_count,
+        staged_gt_count=staged_gt_count,
+        tautological_self_check_count=tautological_count,
         commercial_slot_count=manifest.commercial_slot_count,
         min_holdout_separation_deg=min_sep,
         elapsed_ms=elapsed_ms,
         tier_summary=tier_summary,
         slot_results=slot_rows,
+        report_md_path=md_out,
         report_html_path=html_out,
         report_json_path=json_out,
     )
-    if html_out is not None and json_out is not None:
+    if md_out is not None and html_out is not None and json_out is not None:
         summary_d = rep.to_dict()
         json_out.write_text(json.dumps(summary_d, indent=2), encoding="utf-8")
+        md_out.write_text(_render_24slot_replay_markdown(summary_d), encoding="utf-8")
         html_out.write_text(_render_24slot_replay_html(summary_d), encoding="utf-8")
     return rep

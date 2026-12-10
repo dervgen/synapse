@@ -599,6 +599,7 @@ class WgpCalibSuiteReport:
     cpp_oracle_enabled: bool
     elapsed_ms: float
     results: list[WgpCalibItemResult] = field(default_factory=list)
+    report_md_path: Path | None = None
     report_html_path: Path | None = None
     report_json_path: Path | None = None
 
@@ -612,6 +613,7 @@ class WgpCalibSuiteReport:
             "cpp_oracle_enabled": self.cpp_oracle_enabled,
             "elapsed_ms": round(self.elapsed_ms, 2),
             "results": [r.to_dict() for r in self.results],
+            "report_md_path": str(self.report_md_path) if self.report_md_path else None,
             "report_html_path": str(self.report_html_path) if self.report_html_path else None,
             "report_json_path": str(self.report_json_path) if self.report_json_path else None,
         }
@@ -673,6 +675,7 @@ def run_wgp_calib_verification_suite(
 
     passed_cnt = sum(1 for r in results if r.passed)
     elapsed_ms = (time.perf_counter() - t0) * 1000.0
+    md_out: Path | None = None
     html_out: Path | None = None
     json_out: Path | None = None
 
@@ -680,6 +683,7 @@ def run_wgp_calib_verification_suite(
         output_dir.mkdir(parents=True, exist_ok=True)
         json_out = output_dir / "wgp_calib_report.json"
         if render_html_report:
+            md_out = output_dir / "wgp_calib_report.md"
             html_out = output_dir / "wgp_calib_report.html"
 
     rep = WgpCalibSuiteReport(
@@ -689,14 +693,24 @@ def run_wgp_calib_verification_suite(
         cpp_oracle_enabled=cpp_enabled,
         elapsed_ms=elapsed_ms,
         results=results,
+        report_md_path=md_out,
         report_html_path=html_out,
         report_json_path=json_out,
     )
     if json_out is not None:
         json_out.write_text(json.dumps(rep.to_dict(), indent=2), encoding="utf-8")
-    if html_out is not None:
-        from synapse.bench.wgp_calib_report import render_wgp_calib_inspection_html
+    if html_out is not None and md_out is not None and output_dir is not None:
+        from synapse.bench.wgp_calib_report import (
+            render_wgp_calib_inspection_html,
+            render_wgp_calib_inspection_markdown,
+        )
 
+        md_out.write_text(
+            render_wgp_calib_inspection_markdown(
+                rep, spec_cache, compiled_cache, output_dir=output_dir
+            ),
+            encoding="utf-8",
+        )
         html_out.write_text(
             render_wgp_calib_inspection_html(rep, spec_cache, compiled_cache),
             encoding="utf-8",

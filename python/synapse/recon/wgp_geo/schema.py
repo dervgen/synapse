@@ -22,6 +22,7 @@ from synapse.recon.blueprint.schema import (
     AssemblyConnectorMode,
     BlueprintAxis,
     BlueprintDomainCategory,
+    BlueprintProvenance,
     BlueprintTopologyPolicy,
     SocketKind,
     normalize_socket_name,
@@ -137,6 +138,7 @@ class BooleanOp(BaseModel):
     op: Literal["boolean"] = "boolean"
     mode: Literal["union", "difference", "intersection", "sdf_smooth_union"]
     blend_radius_mm: float = Field(default=0.0, ge=0.0, le=500.0)
+    voxel_res: int = Field(default=48, ge=16, le=128)
     left: GeoOperator
     right: GeoOperator
     right_offset_m: tuple[float, float, float] = (0.0, 0.0, 0.0)
@@ -144,12 +146,12 @@ class BooleanOp(BaseModel):
 
 
 class ModifierOp(BaseModel):
-    """Deterministic symmetry, array, or shell-solidify modifier."""
+    """Deterministic symmetry, array, shell-solidify, or crease-bevel modifier."""
 
     model_config = ConfigDict(extra="forbid")
 
     op: Literal["modifier"] = "modifier"
-    kind: Literal["mirror", "linear_array", "circular_array", "shell"]
+    kind: Literal["mirror", "linear_array", "circular_array", "shell", "bevel"]
     source_part_id: str | None = None
     child: GeoOperator | None = None
     axis: BlueprintAxis = "X"
@@ -157,6 +159,8 @@ class ModifierOp(BaseModel):
     step_m: tuple[float, float, float] = (0.05, 0.0, 0.0)
     radius_m: float = Field(default=0.0, ge=0.0, le=25.0)
     wall_mm: float = Field(default=3.0, gt=0.0, le=200.0)
+    bevel_width_mm: float = Field(default=1.5, gt=0.0, le=50.0)
+    bevel_angle_deg: float = Field(default=35.0, ge=5.0, le=175.0)
 
 
 class TemplatePriorOp(BaseModel):
@@ -179,6 +183,8 @@ class FieldLeafOp(BaseModel):
     engine: Literal["slice_sdf_512", "slice_triplanar_512", "hair_groom_pack"]
     axis: BlueprintAxis = "Y"
     pack_relpath: str = Field(..., min_length=1)
+    layers: int | None = Field(default=None, ge=16, le=512)
+    grid_res: int | None = Field(default=None, ge=16, le=256)
 
 
 GeoOperator = Annotated[
@@ -204,6 +210,7 @@ class GeoPart(BaseModel):
 
     part_id: str = Field(..., min_length=1)
     domain_category: BlueprintDomainCategory = "generic_rigid"
+    wearable_slot: str | None = None
     topology_policy: BlueprintTopologyPolicy = "strict"
     attach_to: str | None = None
     attach_at: str | None = None
@@ -242,6 +249,45 @@ class WgpGeoBlueprint(BaseModel):
     constraints: list[GeoConstraint] = Field(default_factory=list)
     parts: list[GeoPart] = Field(..., min_length=1)
     connections: list[GeoConnection] = Field(default_factory=list)
+    provenance: BlueprintProvenance | None = None
+
+
+def _compute_revolve_min_radial_wall_mm(profile_rz: list[tuple[float, float]]) -> float | None:
+    """Measure minimum radial wall thickness (mm) between outer & inner cavity walls at shared heights."""
+    n = len(profile_rz)
+    if n < 5:
+        return None
+    segs: list[tuple[float, float, float, float]] = []
+    for i in range(n - 1):
+        r0, y0 = float(profile_rz[i][0]), float(profile_rz[i][1])
+        r1, y1 = float(profile_rz[i + 1][0]), float(profile_rz[i + 1][1])
+        if abs(y1 - y0) > 1e-7 and (r0 > 1e-5 or r1 > 1e-5):
+            segs.append((r0, y0, r1, y1))
+    if len(segs) < 2:
+        return None
+
+    y_vals = sorted({y for _, y0, _, y1 in segs for y in (y0, y1)})
+    min_wall_m: float | None = None
+    for i in range(len(y_vals) - 1):
+        ya, yb = y_vals[i], y_vals[i + 1]
+        if yb - ya <= 1e-7:
+            continue
+        for frac in (0.15, 0.5, 0.85):
+            yq = ya + frac * (yb - ya)
+            rs: list[float] = []
+            for r0, y0, r1, y1 in segs:
+                ylo, yhi = (y0, y1) if y0 < y1 else (y1, y0)
+                if ylo <= yq <= yhi:
+                    t = (yq - y0) / (y1 - y0)
+                    rq = r0 + t * (r1 - r0)
+                    if rq > 1e-5:
+                        rs.append(rq)
+            if len(rs) >= 2:
+                rs.sort()
+                wall = abs(rs[-1] - rs[-2])
+                if min_wall_m is None or wall < min_wall_m:
+                    min_wall_m = wall
+    return (min_wall_m * 1000.0) if min_wall_m is not None else None
 
 
 def _eval_safe_constraint(expr: str, env: dict[str, float]) -> bool:
@@ -392,14 +438,11 @@ def verify_wgp_geo_blueprint(
                     agent_fix_hint="Ensure all profile_rz radii >= 0 and max(r) > 0.",
                 )
             if op.min_wall_mm > 0.0 and len(op.profile_rz) >= 5:
-                non_axis = sorted({round(r, 6) for r in radii if r > 1e-5})
-                if (
-                    len(non_axis) >= 2
-                    and (max(non_axis) - min(non_axis)) * 1000.0 + 1e-6 < op.min_wall_mm
-                ):
+                measured_wall_mm = _compute_revolve_min_radial_wall_mm(op.profile_rz)
+                if measured_wall_mm is not None and measured_wall_mm + 1e-4 < op.min_wall_mm:
                     raise ContractValidationError(
-                        f"NEG-WG04: revolve radial thickness on '{part.part_id}' violates "
-                        f"min_wall_mm={op.min_wall_mm}.",
+                        f"NEG-WG04: revolve radial wall thickness on '{part.part_id}' "
+                        f"({measured_wall_mm:.3f} mm) violates min_wall_mm={op.min_wall_mm}.",
                         agent_fix_hint="Increase wall thickness or reduce inner cavity radius.",
                     )
         elif isinstance(op, ModifierOp):

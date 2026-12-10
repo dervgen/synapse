@@ -486,3 +486,66 @@ class AetherGeoWorkerClient:
                     "quad_remesh(strict_native=False) in tests."
                 ),
             ) from exc
+
+    def bevel_creases(
+        self,
+        vertices: np.ndarray,
+        faces: np.ndarray,
+        *,
+        bevel_width_mm: float = 2.0,
+        bevel_angle_deg: float = 40.0,
+        normals: np.ndarray | None = None,
+        uvs: np.ndarray | None = None,
+        timeout_s: float = 60.0,
+    ) -> FMeshData:
+        """Invoke native dihedral crease bevel (``--algorithm bevel_creases``)."""
+        return self._run_algorithm(
+            "bevel_creases",
+            vertices,
+            faces,
+            normals=normals,
+            uvs=uvs,
+            params_payload={
+                "bevelWidthMm": float(bevel_width_mm),
+                "creaseAngleDeg": float(bevel_angle_deg),
+            },
+            timeout_s=timeout_s,
+        )
+
+    def profile_sweep(
+        self,
+        *,
+        mode: str,
+        params_payload: dict[str, object],
+        timeout_s: float = 60.0,
+    ) -> FMeshData:
+        """Invoke native ``revolve`` or ``extrude`` profile sweep (``--algorithm profile_sweep``)."""
+        worker_path = self.resolve_binary()
+        payload = {"op": str(mode), **params_payload}
+        with tempfile.TemporaryDirectory(prefix="aether_geo_") as tmp:
+            out_path = Path(tmp) / "output.fmesh.bin"
+            cmd = [
+                str(worker_path),
+                "--algorithm",
+                "profile_sweep",
+                "--output",
+                str(out_path),
+                "--params",
+                json.dumps(payload),
+            ]
+            proc = subprocess.run(  # noqa: S603
+                cmd,
+                capture_output=True,
+                text=True,
+                timeout=timeout_s,
+                shell=False,
+                check=False,
+            )
+            if proc.returncode != 0:
+                stderr = (proc.stderr or proc.stdout or "").strip()
+                raise ContractValidationError(
+                    f"aether_geo_worker --algorithm profile_sweep failed "
+                    f"(rc={proc.returncode}): {stderr}",
+                    agent_fix_hint="Inspect profile_sweep parameters and aether_geo_worker stderr.",
+                )
+            return read_fmesh_bin(out_path)
