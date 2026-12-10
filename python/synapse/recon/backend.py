@@ -2,14 +2,13 @@
 """Synapse native reconstruction backend.
 
 Provides :class:`SynapseReconBackend`, a self-contained implementation of
-:class:`~synapse.bridge.vg_bridge.VgBackend` using synapse.recon modules
+:class:`~synapse.bridge.backend.VgBackend` using synapse.recon modules
 (de-lighting, quad remesh, manifold check, IK, 6-DoF alignment).
 
 .. note::
 
-   This module was extracted from ``synapse.bridge.vg_bridge`` to break the
-   ``bridge → recon`` circular dependency (P0-ARCH-01). ``bridge.vg_bridge``
-   re-exports for backward compatibility.
+   This module registers its concrete backend into ``synapse.bridge.backend``
+   to keep the ``bridge (Tier 0) ← recon (Tier 2)`` dependency unidirectional.
 """
 
 from __future__ import annotations
@@ -130,6 +129,6 @@ def get_recon_backend(mock: bool = False) -> VgBackend:
 
 
 # Auto-register backend with Tier 0 bridge registry
-from synapse.bridge.vg_bridge import register_recon_backend  # noqa: E402
+from synapse.bridge.backend import register_recon_backend  # noqa: E402
 
 register_recon_backend(SynapseReconBackend, get_recon_backend)

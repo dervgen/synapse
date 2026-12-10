@@ -672,8 +672,8 @@ class TestCliView:
         assert "output_path" in data
         assert Path(data["output_path"]).is_file()
 
-    def test_view_serve_local_json_rejected_with_exit_code_10(self, tmp_path: Path) -> None:
-        """Combining --serve-local with --json must be rejected with exit code 10."""
+    def test_view_retired_serve_local_flag_rejected_with_exit_code_10(self, tmp_path: Path) -> None:
+        """Retired --serve-local flag is rejected as invalid CLI arg with exit code 10."""
         manifest = {"dataset_id": "cli_mutex_test", "frames": []}
         (tmp_path / "manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
 
@@ -681,9 +681,7 @@ class TestCliView:
         assert code == ExitCode.CONTRACT_ERROR
         data = json.loads(out)
         assert data["exit_code"] == ExitCode.CONTRACT_ERROR
-        assert data["error_type"] == "ContractValidationError"
         assert "agent_fix_hint" in data
-        assert "serve-local" in data["agent_fix_hint"].lower()
 
     def test_view_missing_dataset_exits_20(self, tmp_path: Path) -> None:
         """synapse view with nonexistent directory exits with code 20."""

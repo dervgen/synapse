@@ -202,19 +202,6 @@ def _cmd_rsi_gate_promote(
     baseline_report_raw = getattr(args, "baseline_report", None)
     candidate_report_raw = getattr(args, "candidate_report", None)
 
-    # Reject deprecated --scenarios argument
-    deprecated_scenarios = getattr(args, "scenarios", None)
-    if deprecated_scenarios is not None:
-        raise ContractValidationError(
-            "The '--scenarios' argument is deprecated and must not be used. "
-            "Use '--baseline-scenarios' and '--candidate-scenarios' separately "
-            "to prevent data bleeding between baseline and candidate.",
-            agent_fix_hint=(
-                "Replace '--scenarios <path>' with "
-                "'--baseline-scenarios <path> --candidate-scenarios <path>'."
-            ),
-        )
-
     # Wire --strict to raise_on_reject
     strict_mode = bool(getattr(args, "strict", False))
 
@@ -486,14 +473,6 @@ def register_rsi_subparser(
         "--candidate-report",
         default=None,
         help="Path to candidate BenchReport JSON file",
-    )
-    rsi_gate.add_argument(
-        "--scenarios",
-        default=None,
-        help=(
-            "[DEPRECATED] Use --baseline-scenarios and --candidate-scenarios instead. "
-            "Passing this argument will raise an error."
-        ),
     )
     rsi_gate.add_argument(
         "--baseline-scenarios",

@@ -249,22 +249,21 @@ class TestExportImport:
             assert out is not None
             np.testing.assert_array_equal(out, gt)
 
-    def test_import_legacy_float_cryptomatte_warns_and_decodes(self) -> None:
-        """Legacy EXRs storing Cryptomatte.ID as FLOAT must emit UserWarning and decode accurately."""
+    def test_import_float_cryptomatte_rejected_strict_uint32(self) -> None:
+        """EXRs storing Cryptomatte.ID as FLOAT must be strictly rejected with exit_code=10."""
         pytest.importorskip("OpenEXR")
         import Imath
         import OpenEXR
+        from synapse.errors import ContractValidationError
         from synapse.fgpp.io import export_fgpp, import_fgpp
 
         seq = _make_sequence(1, 16, 16)
         assert seq.frames[0].cryptomatte_id is not None
         seq.frames[0].cryptomatte_id[0, 0] = np.uint32(123456)
-        seq.frames[0].cryptomatte_id[0, 1] = np.uint32(654321)
 
         with tempfile.TemporaryDirectory() as tmpdir:
             export_fgpp(seq, tmpdir)
 
-            # Manually re-save the EXR rewriting Cryptomatte.ID as legacy FLOAT
             exr_path = Path(tmpdir) / "frame_000000.exr"
             exr_in = OpenEXR.InputFile(str(exr_path))
             header = exr_in.header()
@@ -272,7 +271,6 @@ class TestExportImport:
             chan_data = {cn: exr_in.channel(cn) for cn in chan_names}
             exr_in.close()
 
-            # Change header type and convert uint32 buffer to view(float32)
             header["channels"]["Cryptomatte.ID"] = Imath.Channel(
                 Imath.PixelType(Imath.PixelType.FLOAT)
             )
@@ -283,14 +281,9 @@ class TestExportImport:
             exr_out.writePixels(chan_data)
             exr_out.close()
 
-            with pytest.warns(UserWarning, match="legacy FLOAT"):
-                loaded = import_fgpp(tmpdir, lazy=False)
-
-            assert isinstance(loaded, FGPPSequence)
-            out = loaded.frames[0].cryptomatte_id
-            assert out is not None
-            assert out[0, 0] == np.uint32(123456)
-            assert out[0, 1] == np.uint32(654321)
+            with pytest.raises(ContractValidationError, match="PixelType mismatch") as exc_info:
+                import_fgpp(tmpdir, lazy=False)
+            assert exc_info.value.exit_code == 10
 
     def test_roundtrip_half_precision(self) -> None:
         pytest.importorskip("OpenEXR")

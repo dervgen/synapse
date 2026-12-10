@@ -434,7 +434,3 @@ def quat_to_matrix(
             ) from exc
 
     return _np_quat_to_matrix(q_arr)
-
-
-# Backward-compatible alias
-_quat_to_matrix = quat_to_matrix

@@ -180,7 +180,7 @@ flowchart LR
     - 将 `python/synapse/bench/rasterizer.py`、`camera.py`、`procedural.py`、`conditions.py`（后于 v7.0.0 退场）中的无状态基础算法下沉到 `render_core`；在 `bench/` 原路径保留薄 re-export 保持对外向后兼容。
   - `[MODIFY]` [python/synapse/models/loader.py](../../../python/synapse/models/loader.py) · [python/synapse/rsi/curriculum.py](../../../python/synapse/rsi/curriculum.py) · [python/synapse/inspect/model_evaluator.py](../../../python/synapse/inspect/model_evaluator.py) · `python/synapse/generators/rasterizer.py` · [python/synapse/inspect/flywheel_exporter.py](../../../python/synapse/inspect/flywheel_exporter.py)
     - 将上述模块所有 `synapse.bench.*` 与 `synapse.rsi.*` 导入全部切换至 `synapse.render_core.*`，彻底消除反向与横向耦合。
-  - `[MODIFY]` [python/synapse/bridge/vg_bridge.py](../../../python/synapse/bridge/vg_bridge.py) · `python/synapse/recon/loop/closed_loop_runner.py` · [python/synapse/refine/gates.py](../../../python/synapse/refine/gates.py)
+  - `[MODIFY]` `python/synapse/bridge/vg_bridge.py`（已并入 `backend.py`） · `python/synapse/recon/loop/closed_loop_runner.py` · [python/synapse/refine/gates.py](../../../python/synapse/refine/gates.py)
     - `bridge/hitl.py` 归入 Tier 0 仅依赖 `errors.py`；从 `vg_bridge.py` 中解绑反向导入 `synapse.recon.*` 的耦合（由高层调用 `recon` 或 `inspect` 代替）；解开 `bridge → recon → refine → bridge` 闭环。
   - `[NEW]` `tools/import_dag_guard.py` & `tests/test_architecture_dag.py`
     - 基于 Python AST 扫描 `python/synapse/` 全量文件间内部 `synapse.<pkg>` 导入边，断言零强连通环（Tarjan SCC 全为单节点）及 0 条反向依赖顶层包规则。
@@ -198,7 +198,7 @@ flowchart LR
 - **前置依赖**: `PR-48` · **预估规模**: ~340 LOC（1.0 人天）
 - **建议标题**: `refactor(bridge): retire legacy vg import, route manifold checks to _c_geometry, and export refine/invrender [model-tag]`
 - **改造清单**:
-  - `[MODIFY]` [python/synapse/bridge/vg_bridge.py](../../../python/synapse/bridge/vg_bridge.py)
+  - `[MODIFY]` `python/synapse/bridge/vg_bridge.py`（已并入 `backend.py`）
     - 删除尝试 `import vg` (`pip install vg-core`) 的已废弃 `NativeVgBackend` 遗留分支，明确收敛至自包含原生扩展与统一语义契约。
   - `[MODIFY]` [python/synapse/inspect/geometry_gate.py](../../../python/synapse/inspect/geometry_gate.py) & [python/synapse/recon/pipeline.py](../../../python/synapse/recon/pipeline.py)
     - `geometry_gate.py` 捕获 `_c_geometry` 缺失的 `ImportError` 并封装为结构化 `BackendUnavailableError(exit_code=30)`，携带 `python scripts/build_native.py` 修复提示；

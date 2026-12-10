@@ -21,9 +21,6 @@ if TYPE_CHECKING:
 
 logger = logging.getLogger(__name__)
 
-# Backward-compatible alias (compute_pillar_scores in synapse.bench.report is SSOT)
-_compute_pillar_scores_from_reports = compute_pillar_scores
-
 
 def export_reports_to_traceboard(
     reports: list[Any],

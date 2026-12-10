@@ -13,7 +13,6 @@ import copy
 import dataclasses
 import json
 import math
-import warnings
 from collections.abc import Iterator, Sequence
 from pathlib import Path
 from typing import Any
@@ -249,7 +248,6 @@ def _read_exr_frame(
         )
 
     try:
-        import Imath
         import OpenEXR
     except ImportError as e:
         raise BackendUnavailableError(
@@ -301,9 +299,6 @@ def _read_exr_frame(
             actual_imath_pt = ch_info.type
             pt_val = getattr(actual_imath_pt, "v", actual_imath_pt)
             actual_pt = _IMATH_PT_MAP.get(pt_val)
-            # Allow legacy FLOAT storage for Cryptomatte.ID (backward compat)
-            if ch_name == "Cryptomatte.ID" and pt_val == _Imath.PixelType.FLOAT:
-                continue
             if actual_pt is not None and actual_pt != expected_pt:
                 raise ContractValidationError(
                     f"EXR {exr_path} channel '{ch_name}' PixelType mismatch: "
@@ -363,27 +358,7 @@ def _read_exr_frame(
 
                 arr: np.ndarray
                 if pt == PixelType.UINT32:
-                    ch_info = header_channels.get(ch_name)
-                    is_legacy_float = (
-                        ch_info is not None
-                        and hasattr(ch_info, "type")
-                        and ch_info.type == Imath.PixelType(Imath.PixelType.FLOAT)
-                    )
-                    if is_legacy_float:
-                        warnings.warn(
-                            f"EXR channel '{ch_name}' is stored as legacy FLOAT; decoding via bit reinterpret view. "
-                            "Please migrate to native UINT32 OpenEXR format.",
-                            UserWarning,
-                            stacklevel=2,
-                        )
-                        arr = (
-                            np.frombuffer(raw_bytes, dtype=np.float32)
-                            .reshape(h, w)
-                            .view(np.uint32)
-                            .copy()
-                        )
-                    else:
-                        arr = np.frombuffer(raw_bytes, dtype=np.uint32).reshape(h, w).copy()
+                    arr = np.frombuffer(raw_bytes, dtype=np.uint32).reshape(h, w).copy()
                     components.append(arr)
                 elif pt == PixelType.FLOAT:
                     arr = np.frombuffer(raw_bytes, dtype=np.float32).reshape(h, w).copy()

@@ -56,6 +56,13 @@ from synapse.bridge.aether_geo_worker_client import (
     read_fmesh_bin,
     write_fmesh_bin,
 )
+from synapse.bridge.backend import (
+    MockVgBackend,
+    VgBackend,
+    enforce_distillation_geometry_gate,
+    get_recon_backend,
+    register_recon_backend,
+)
 from synapse.bridge.caelum_bridge import (
     apply_ocio_transform,
     compute_outlier_clipped_relmse,
@@ -113,25 +120,16 @@ from synapse.bridge.sam2_transport import (
     compute_mask_iou,
     fuse_sam2_cryptomatte,
 )
-from synapse.bridge.vg_bridge import (
-    MockVgBackend,
-    VgBackend,
-    enforce_distillation_geometry_gate,
-    get_vg_backend,
-    register_recon_backend,
-)
 
-# SynapseReconBackend and get_recon_backend live in synapse.recon.backend
-# (Tier 2).  bridge is Tier 0, so they are lazy re-exported via __getattr__.
-
-_LAZY_REEXPORTS = {"SynapseReconBackend", "get_recon_backend"}
+# SynapseReconBackend lives in synapse.recon.backend (Tier 2);
+# bridge is Tier 0, so it is lazy re-exported via __getattr__.
 
 
 def __getattr__(name: str) -> object:
-    if name in _LAZY_REEXPORTS:
-        from synapse.bridge.vg_bridge import __getattr__ as _vg_getattr
+    if name == "SynapseReconBackend":
+        from synapse.bridge.backend import __getattr__ as _backend_getattr
 
-        return _vg_getattr(name)
+        return _backend_getattr(name)
     raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
 
 
@@ -188,7 +186,6 @@ __all__ = [
     "get_aether_geo",
     "get_aether_metrics",
     "get_recon_backend",
-    "get_vg_backend",
     "has_aether_animation",
     "has_aether_color",
     "has_aether_compress",

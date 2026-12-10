@@ -11,7 +11,7 @@ import sys
 from contextlib import redirect_stdout
 from pathlib import Path
 
-from synapse.cli import _generate
+from synapse.cli import main_synapse
 from synapse.cli.common import _run_with_json_mode
 from synapse.errors import ExitCode
 from synapse.telemetry import TraceContext
@@ -43,10 +43,10 @@ def test_neg_m98_04_zero_http_status_in_synapse_layer() -> None:
 
 
 def test_neg_m98_04_generate_json_invalid_arg_emits_structured_error() -> None:
-    """synapse generate --json with unknown flag emits valid JSON and Exit 10."""
+    """synapse --json generate with unknown flag emits valid JSON and Exit 10."""
     buf = io.StringIO()
     with redirect_stdout(buf):
-        rc = _generate.main_data_gen(["--json", "--definitely-unknown-flag"])
+        rc = main_synapse(["--json", "generate", "--definitely-unknown-flag"])
     assert rc == int(ExitCode.CONTRACT_ERROR)
     payload = json.loads(buf.getvalue())
     assert payload["exit_code"] == 10
