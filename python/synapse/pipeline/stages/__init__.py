@@ -12,6 +12,8 @@ from __future__ import annotations
 from synapse.pipeline.stages.blueprint import (
     handle_blueprint_assemble,
     handle_blueprint_grow_part,
+    handle_wgp_geo_compile,
+    handle_wgp_geo_decompose,
 )
 from synapse.pipeline.stages.core import (
     handle_fgpp_validate,
@@ -93,4 +95,6 @@ __all__ = [
     "handle_text_to_motion",
     "handle_video_to_3d_invert",
     "handle_video_to_asset",
+    "handle_wgp_geo_compile",
+    "handle_wgp_geo_decompose",
 ]

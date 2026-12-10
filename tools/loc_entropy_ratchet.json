@@ -14,7 +14,6 @@
     "python/synapse/bench/registry.py": 1192,
     "python/synapse/bridge/aether_bridge.py": 924,
     "python/synapse/bridge/diffusion_renderer.py": 894,
-    "python/synapse/bridge/foundary_client.py": 838,
     "python/synapse/cli/_lora.py": 1170,
     "python/synapse/couture/bench.py": 1173,
     "python/synapse/couture/synth.py": 1248,
