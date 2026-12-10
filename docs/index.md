@@ -4,7 +4,7 @@ title: "synapse Docs 知识目录"
 description: "synapse 仓库文档索引。"
 tags: [synapse, index]
 status: active
-last_revised: "2026-12-10"
+last_revised: "2026-12-11"
 ---
 # synapse Docs 知识目录
 
@@ -21,6 +21,7 @@ last_revised: "2026-12-10"
 | [archive/audits/AUDIT-POST-REFACTOR-2026-11.md](archive/audits/AUDIT-POST-REFACTOR-2026-11.md) | Audit | deprecated | synapse |
 | [archive/audits/AUDIT-RFC0063-AND-CODEBASE-2026-11.md](archive/audits/AUDIT-RFC0063-AND-CODEBASE-2026-11.md) | Audit | deprecated | synapse |
 | [archive/audits/AUDIT-SYNAPSE-HOLISTIC-REVIEW-2026-12.md](archive/audits/AUDIT-SYNAPSE-HOLISTIC-REVIEW-2026-12.md) | Audit | superseded | synapse, audit, architecture, gap_analysis, cross_repo, security, evaluation, serving |
+| [archive/audits/audit-synapse-v8-post-landing-review-2026-12.md](archive/audits/audit-synapse-v8-post-landing-review-2026-12.md) | Audit | superseded | synapse, audit, architecture, implementation, tech_debt, documentation, redundancy, security, cross_repo |
 | [archive/audits/AUDIT_AND_ARCHITECTURE.md](archive/audits/AUDIT_AND_ARCHITECTURE.md) | Audit | deprecated | synapse |
 | [archive/audits/DESIGN_REVIEW_AND_ALIGNMENT.md](archive/audits/DESIGN_REVIEW_AND_ALIGNMENT.md) | Review | deprecated | synapse |
 | [archive/audits/REVIEW-POST-HORIZON10-2026-11.md](archive/audits/REVIEW-POST-HORIZON10-2026-11.md) | Review | deprecated | synapse |
@@ -68,6 +69,7 @@ last_revised: "2026-12-10"
 | [archive/plans/PLAN-M90-EVAL-METRICS-AND-BASELINES-CLOSURE.md](archive/plans/PLAN-M90-EVAL-METRICS-AND-BASELINES-CLOSURE.md) | Implementation | superseded | synapse, plan, evaluation, benchmark, metrics, gate, leaderboard, justfile, m90 |
 | [archive/plans/PLAN-M91-VERIFICATION-PARITY-AND-SEAL.md](archive/plans/PLAN-M91-VERIFICATION-PARITY-AND-SEAL.md) | Implementation | superseded | synapse, plan, verification, colab, gpu, serving, parity, security, seal, m91 |
 | [archive/plans/PLAN-M92-M96-SYNAPSE-V8-HARDENING-AND-CLOSURE.md](archive/plans/PLAN-M92-M96-SYNAPSE-V8-HARDENING-AND-CLOSURE.md) | Implementation | archived | synapse, plan, roadmap, v8, security, cross_repo, evaluation, refactoring, m92, m93, m94, m95, m96 |
+| [archive/plans/plan-m97-m101-synapse-v8-1-consolidation-and-hygiene.md](archive/plans/plan-m97-m101-synapse-v8-1-consolidation-and-hygiene.md) | Implementation | completed | synapse, plan, roadmap, v8_1, security, cross_repo, tech_debt, deduplication, documentation, m97, m98, m99, m100, m101 |
 | [archive/plans/PLAN-MOTION-MATRIX-BENCHMARK-V2.md](archive/plans/PLAN-MOTION-MATRIX-BENCHMARK-V2.md) | Implementation | superseded | synapse, benchmark, motion, recon, metrics, plan |
 | [archive/plans/plan-pipeline-eval-and-dataset-closure.md](archive/plans/plan-pipeline-eval-and-dataset-closure.md) | Implementation | superseded | synapse, plan, pipeline, evaluation, benchmark, dataset, serving, testing, m88, m89, m90, m91 |
 | [archive/plans/PLAN-TRACEBOARD-PYTHON-AND-SYNAPSE.md](archive/plans/PLAN-TRACEBOARD-PYTHON-AND-SYNAPSE.md) | Implementation | superseded | synapse, traceboard, observability, aether, plan, implementation |
@@ -77,7 +79,6 @@ last_revised: "2026-12-10"
 | [archive/README.md](archive/README.md) | Index | active | synapse, archive, index |
 | [archive/RETIREMENT-DATA-INSPECTOR.md](archive/RETIREMENT-DATA-INSPECTOR.md) | Decision | archived | synapse, data_inspector, retirement, v8, pr_m96_01 |
 | [archive/REVIEW_3D_EVAL_DELIVERY.md](archive/REVIEW_3D_EVAL_DELIVERY.md) | Review | superseded | synapse |
-| [audit-synapse-v8-post-landing-review-2026-12.md](audit-synapse-v8-post-landing-review-2026-12.md) | Audit | active | synapse, audit, architecture, implementation, tech_debt, documentation, redundancy, security, cross_repo |
 | [DESIGN-GOALS-SYNAPSE-V8-NORTH-STAR.md](DESIGN-GOALS-SYNAPSE-V8-NORTH-STAR.md) | Architecture | active | synapse, architecture, design_goals, north_star, v8, bounded_contexts, evaluation, security |
 | [DESIGN_3D_INSPECTION_AND_REFINEMENT.md](DESIGN_3D_INSPECTION_AND_REFINEMENT.md) | Design | active | synapse, design, inspect, geometry |
 | [DESIGN_3D_MODEL_ENHANCEMENT_AND_DATA_SPEC.md](DESIGN_3D_MODEL_ENHANCEMENT_AND_DATA_SPEC.md) | Design | active | synapse, design, metrics, dataset |
@@ -103,7 +104,6 @@ last_revised: "2026-12-10"
 | [IMPLEMENTATION_PLAN.md](IMPLEMENTATION_PLAN.md) | Implementation | active | synapse, plan, roadmap, v8_1 |
 | [INDUSTRY_TRACKING_AND_TRENDS.md](INDUSTRY_TRACKING_AND_TRENDS.md) | Guide | active | synapse, radar, industry |
 | [PLAN-BLUEPRINT-SLICE-GROWTH-AND-ASSEMBLY.md](PLAN-BLUEPRINT-SLICE-GROWTH-AND-ASSEMBLY.md) | Implementation | active | synapse, plan, rfc0077, blueprint, slice_sdf, retopology, assembly, hair_groom, forgekit, asset_forge, aether |
-| [plan-m97-m101-synapse-v8-1-consolidation-and-hygiene.md](plan-m97-m101-synapse-v8-1-consolidation-and-hygiene.md) | Implementation | completed | synapse, plan, roadmap, v8_1, security, cross_repo, tech_debt, deduplication, documentation, m97, m98, m99, m100, m101 |
 | [plans-and-audits-index.md](plans-and-audits-index.md) | Index | active | synapse, index |
 | [recon-bench-testing-guide.md](recon-bench-testing-guide.md) | Guide | active | synapse, benchmark, testing, 3d_reconstruction, recon_bench, colab, ablation, guide |
 | [SYN-RFC-0060-REAL-VIDEO-TO-3D-DIGITAL-TWIN.md](SYN-RFC-0060-REAL-VIDEO-TO-3D-DIGITAL-TWIN.md) | RFC | active | synapse, rfc, recon |

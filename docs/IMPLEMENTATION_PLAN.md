@@ -1,11 +1,11 @@
 ---
 type: Implementation
 title: "Synapse 全景可落地工程实施总计划 (Master Implementation Roadmap)"
-description: "Synapse M1–M101 全景演进总台账与现行 v8.1 实施导航：压缩历史冗余（详细历史子计划均归档于 docs/archive/plans/），聚焦现行 v8.0.0 基线与 PLAN-M97-M101 整顿路线。"
+description: "Synapse M1–M102 全景演进总台账与现行 v8.1 深度去重收敛实施导航：压缩历史冗余（详细历史子计划均归档于 docs/archive/plans/），聚焦现行 v8.1.0 基线与 M102 去冗余收敛路线。"
 tags: [synapse, plan, roadmap, v8_1]
 status: active
 created_date: "2026-11-15"
-last_revised: "2026-12-10"
+last_revised: "2026-12-11"
 stale_after: "2027-06-10T00:00:00Z"
 ---
 # Synapse 全景可落地工程实施总计划 (`Master Implementation Roadmap`)
@@ -16,16 +16,16 @@ stale_after: "2027-06-10T00:00:00Z"
 
 ---
 
-## 1. 当前活跃主线 (`Release v8.0.0` → `v8.1.0`)
+## 1. 当前活跃主线 (`Release v8.1.0` → `M102` 深度去重收敛)
 
-- **已封板基线 (`v8.0.0` / `dervgen-serving v1.0.0`)**：覆盖 **36 个注册 Stage（35 独立处理器 + 1 别名）**、**42 项 Serving 服务**（含 `clip_embed`）、**10 份 JSON Schema**、**305+ 测试文件**与 **48 条 `justfile` 配方**；`SYN-RFC-0060..0078` 全部核心能力已合入 `main`。
-- **最新封板整顿计划**：[**`PLAN-M97-M101` (`v2.0` · 5 Waves · 24/24 PRs 已合入 `v8.1.0`)**](plan-m97-m101-synapse-v8-1-consolidation-and-hygiene.md)
-  - **上游审计依据**：[Synapse v8.0 封板后全维度深度审查报告 (`Rev 2` · 48 项缺陷台账)](audit-synapse-v8-post-landing-review-2026-12.md)
-  - **Wave 1 (`M97`, 7 PRs · ✅ 已封板 `#552–#558`)**：恢复 Fail-Closed `just py-lint`/`py-typecheck`、斩断 `cli ↔ pipeline` 顶层循环、注册 `clip_embed` 与 `dervgen_serving` 安全止血、清零远程 Pickle/SSRF、清零 CLI/基准假绿、**159 项 `mypy --strict` 归零**、加固 `SYN-RFC-0077/0078` 与 `WGP-Calib-v1` 四重 Oracle（`architecture_hygiene_guard` 0 违规）。
-  - **Wave 4 (`M100`, 4 PRs · 🚧 进行中 `#559+`)**：线格式 SSOT 纠偏、顶层文档与 `SYN-RFC-0078` 手册修复、滞留文档归档与本计划瘦身、Colab/Skills/Benchmarks 卫生清理。
-  - **Wave 2 (`M98`, 5 PRs · 待合入)**：`SYN-RFC-0077/0078` 四仓契约合龙（`aether`/`wgp`/`forgekit`/`asset-forge`）、彻底清零文件级循环 SCC、Layer 2.5 边界收口与根配置/CI/`uv.lock` 卫生。
-  - **Wave 3 (`M99`, 5 PRs · 待合入)**：清偿 9 组机械拆分债、收口四大公共底座（I/O、软光栅、HTML 报告、HTTP）、退役废弃垫片与脚本/测试瘦身。
-  - **Wave 5 (`M101`, 3 PRs · 待合入)**：补齐核心 Serving Worker、Colab L4/A100 真实 `Tier-G` 基线入库与 `v8.1.0` `L3` 封板。
+- **已封板基线 (`v8.1.0` / `dervgen-serving v1.1.0`)**：覆盖 **36 个注册 Stage（35 独立处理器 + 1 别名）**、**42 项 Serving 服务**（含 `clip_embed`）、**10 份 JSON Schema**、**320+ 测试文件**与 **48 条 `justfile` 配方**；`SYN-RFC-0060..0078` 全部核心能力及 `PLAN-M97-M101`（24 PRs）已合入 `main`（详见已归档 [Post-v8.0 审查](archive/audits/audit-synapse-v8-post-landing-review-2026-12.md) 与 [PLAN-M97-M101 封板台账](archive/plans/plan-m97-m101-synapse-v8-1-consolidation-and-hygiene.md)）。
+- **现行深度去重与收敛主线 (`M102`, 6 PRs)**：针对 `v8.1.0` 封板后复核发现的“底座建而未迁、入口多套并行、死模块与重复夹具滞留”问题，按 `<= 12 PR/day` 节奏推进：
+  - **PR-1 (`M102-01`)**：归档已封板 `v8.1` 审计/计划，同步 `ARCHITECTURE.md` / `IMPLEMENTATION_PLAN.md` / 索引版本与状态；
+  - **PR-2 (`M102-02`)**：将剩余 12 个手拼 HTML 报告迁入 `synapse.io.report_kit` 并移除 0 调用方 `viewer/report_kit.py`；
+  - **PR-3 (`M102-03`)**：将分散的 `urllib.request` JSON 请求、Gemini 凭证引导与 `_compute_sha256` 助手统一收口至 `bridge/http_json.py` 与 `io/hashing.py`；
+  - **PR-4 (`M102-04`)**：收口重复 GLB/OBJ/PNG 编解码、法线/四元数乘法、高定法线高频能量与 UV Sphere 几何原语；
+  - **PR-5 (`M102-05`)**：退役遗留 `FaceTexBench-v1` 配方、收敛薄壳评测脚本并统一 `justfile` 入口；
+  - **PR-6 (`M102-06`)**：处置零生产调用方模块、将重复测试夹具收口至 `tests/_helpers/` 并全量回归签收。
 
 ---
 
@@ -42,7 +42,7 @@ stale_after: "2027-06-10T00:00:00Z"
 | **Bench & Domain** (`v7.1–v7.2`) | `M77–M87` | `ReconBench-v1` (24 资产)、`FaceTexRecon-v1`/`FaceTexBench-v2`、`MotionBench-v1.1`、高定 `SYN-RFC-0073`、毛发 `SYN-RFC-0074`、OmniMorph `RFC 0124` | [M77-M81](archive/plans/PLAN-M77-M81-RECON-BENCH-V1.md) · [M82-M86](archive/plans/PLAN-M82-M86-FACIAL-TEXTURE-RECONSTRUCTION.md) · [M87](archive/plans/PLAN-M87-RECON-BENCH-HARDENING.md) · [FaceTexBench-v2](archive/plans/PLAN-FACE-TEX-BENCH-V2.md) · [MotionBench](archive/plans/PLAN-MOTION-MATRIX-BENCHMARK-V2.md) |
 | **Closure & `v8.0`** (`v8.0.0`) | `M88–M96` | GNM-v3 人头、HY-Motion 1.0 (`SYN-RFC-0075`)、EvalExpand-v1 (`SYN-RFC-0076`)、管线/数据/评测收口及 `PLAN-M92-M96` 30 PRs 纵深止血与 `tools/data-inspector/` 退役 | [M88-M91 总控](archive/plans/plan-pipeline-eval-and-dataset-closure.md) · [GNM-v3](archive/plans/PLAN-GNM-HEAD-INTEGRATION.md) · [HY-Motion](archive/plans/PLAN-HY-MOTION-INTEGRATION.md) · [EvalExpand](archive/plans/PLAN-EVAL-CAPABILITY-EXPANSION.md) · [PLAN-M92-M96](archive/plans/PLAN-M92-M96-SYNAPSE-V8-HARDENING-AND-CLOSURE.md) |
 | **Blueprint & WGP-Geo** (`#534–#550`) | `RFC-0077/78` | `SYN-RFC-0077` 512 层蓝图生长组装、`SYN-RFC-0078` `WGP-Geo` 确定性建模与 24 例往返基准、`WGP-Calib-v1` 四重独立标定套件 | [PLAN-BLUEPRINT](PLAN-BLUEPRINT-SLICE-GROWTH-AND-ASSEMBLY.md) · [PLAN-WGP-GEO](archive/plans/PLAN-WGP-GEO-AND-ROUNDTRIP-BENCH.md) · [PLAN-WGP-CALIB](archive/plans/PLAN-WGP-CALIB-VERIFICATION-SUITE.md) |
-| **Consolidation (`v8.1.0`)** | **`M97–M101`** | **已封板 (`L2` / 24 PRs · 待 GPU `Tier-G`)**：核心门禁 100% 恢复、安全与 VLM 止血、11/11 跨仓契约合龙、机械拆分与代码/文档/Skill 去冗余、核心 Worker、7 套件防污染锁与 `v8.1.0` 签收 | [**`PLAN-M97-M101` (已完成)**](plan-m97-m101-synapse-v8-1-consolidation-and-hygiene.md) |
+| **Consolidation (`v8.1.0`)** | **`M97–M101`** | **已封板 (`L2` / 24 PRs · 待 GPU `Tier-G`)**：核心门禁 100% 恢复、安全与 VLM 止血、11/11 跨仓契约合龙、机械拆分与代码/文档/Skill 去冗余、核心 Worker、7 套件防污染锁与 `v8.1.0` 签收 | [**`PLAN-M97-M101` (已归档)**](archive/plans/plan-m97-m101-synapse-v8-1-consolidation-and-hygiene.md) |
 
 ---
 

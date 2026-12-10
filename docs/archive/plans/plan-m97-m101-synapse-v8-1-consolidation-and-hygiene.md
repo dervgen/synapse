@@ -5,14 +5,14 @@ description: "基于 HEAD 48c96d5 (含 PR #547–#550 / SYN-RFC-0077 & 0078 / WG
 tags: [synapse, plan, roadmap, v8_1, security, cross_repo, tech_debt, deduplication, documentation, m97, m98, m99, m100, m101]
 status: completed
 created_date: "2026-12-10"
-last_revised: "2026-12-10"
+last_revised: "2026-12-11"
 author: "Agent (gemini4-neon)"
 stale_after: "2027-06-10T00:00:00Z"
 related_repos: [synapse, aether, wgp, foundary, render-farm, asset-vault, forgekit, asset-forge, fulgur, caelum-core, tecton, rules_dervgen_env, all-overview]
 ---
 # PLAN-M97-M101: Synapse v8.1 止血、跨仓合龙、去冗余与文档瘦身实施计划 (`v2.0`)
 
-- **上游审计依据**: [Synapse v8.0 封板后全维度深度审查报告 (`48c96d5` · 48 项差距台账)](audit-synapse-v8-post-landing-review-2026-12.md)
+- **上游审计依据**: [Synapse v8.0 封板后全维度深度审查报告 (`48c96d5` · 48 项差距台账)](../audits/audit-synapse-v8-post-landing-review-2026-12.md)
 - **计划范围**: `M97–M101` · **5 Waves · 24 原子 PR**（目标封板版本：`synapse v8.1.0` / `dervgen-serving v1.1.0`）
 - **核心治理原则**:
   1. **严禁横向扩张新功能**：在 `M97–M100` 完成前，禁止新增新的 RFC / Serving 适配器 / 评测套件，一切工作聚焦“止血、对齐、合并、瘦身”；
@@ -138,11 +138,11 @@ flowchart TD
 
 ## 5. 执行封板台账 (`Release v8.1.0` / `dervgen-serving v1.1.0`)
 
-- **工程与门禁交付状态**：全部 **5 Waves / 24 原子 PRs（`#551–#575`）** 已合入 `main`，`synapse v8.1.0` / `dervgen-serving v1.1.0` 签收报告落盘于 [`data/baselines/v8_1_signoff_report.json`](../data/baselines/v8_1_signoff_report.json)。
+- **工程与门禁交付状态**：全部 **5 Waves / 24 原子 PRs（`#551–#575`）** 已合入 `main`，`synapse v8.1.0` / `dervgen-serving v1.1.0` 签收报告落盘于 [`data/baselines/v8_1_signoff_report.json`](../../../data/baselines/v8_1_signoff_report.json)。
   - **Audit & Plan**: `#551`
   - **Wave 1 (`M97`, 7/7)**: `#552` (`PR-M97-01`), `#554` (`PR-M97-02`), `#555` (`PR-M97-03`), `#556` (`PR-M97-04`), `#557` (`PR-M97-05`), `#558` (`PR-M97-06`), `#553` (`PR-M97-07`)
   - **Wave 2 (`M98`, 5/5)**: `#563` (`PR-M98-01`), `#564` (`PR-M98-02`), `#565` (`PR-M98-03`), `#566` (`PR-M98-04`), `#567` (`PR-M98-05`)
   - **Wave 3 (`M99`, 5/5)**: `#568` (`PR-M99-01`), `#569` (`PR-M99-02`), `#570` (`PR-M99-03`), `#571` (`PR-M99-04`), `#572` (`PR-M99-05`)
   - **Wave 4 (`M100`, 4/4)**: `#559` (`PR-M100-01`), `#560` (`PR-M100-02`), `#561` (`PR-M100-03`), `#562` (`PR-M100-04`)
   - **Wave 5 (`M101`, 3/3)**: `#573` (`PR-M101-01`), `#574` (`PR-M101-02`), `#575` (`PR-M101-03`)
-- **诚实声明 (`R-GOV-03`)**：本地与跨仓静态/类型/DAG/安全/契约/防污染/文档门禁已 100% 实测通过（`Tier-C` / `L2` 签收）；云端 **Colab L4/A100 实卡 `Tier-G` GPU 基线**（`E1`/`E6`/50-scene、`WGP-RoundTrip-Bench --staged-dir`、`WGP-Calib-v1 --require-aether-oracle` 与 `BlueprintBench` 人工审批集）严禁在 CPU 伪造，已以 `pending_gpu_runtime` 明确登记于 [`v8_1_signoff_report.json`](../data/baselines/v8_1_signoff_report.json) 待实卡运行回填。
+- **诚实声明 (`R-GOV-03`)**：本地与跨仓静态/类型/DAG/安全/契约/防污染/文档门禁已 100% 实测通过（`Tier-C` / `L2` 签收）；云端 **Colab L4/A100 实卡 `Tier-G` GPU 基线**（`E1`/`E6`/50-scene、`WGP-RoundTrip-Bench --staged-dir`、`WGP-Calib-v1 --require-aether-oracle` 与 `BlueprintBench` 人工审批集）严禁在 CPU 伪造，已以 `pending_gpu_runtime` 明确登记于 [`v8_1_signoff_report.json`](../../../data/baselines/v8_1_signoff_report.json) 待实卡运行回填。

@@ -4,12 +4,12 @@ title: "Synapse 整体目标审查、系统架构与跨文档对齐总纲 (Archi
 description: "synapse (Layer 2.5) 系统分层架构、五条负向边界、模块目录树、统一 CLI 语法、36 项 JobBundle Stage（35 独立处理器 + 1 别名）、42 项 Serving 服务、10 份 JSON Schema、三级质量门禁与 ACEScg 色彩主链的唯一权威事实源（SSOT）。"
 tags: [synapse, architecture, ssot]
 status: active
-last_revised: 2026-12-10
+last_revised: 2026-12-11
 stale_after: 2027-11-19T00:00:00Z
 ---
 # Synapse 整体目标审查、系统架构与跨文档对齐总纲 (Architecture & System Design SSOT)
 
-- **文档状态**: `Approved Architecture Baseline (v8.0.0 — PLAN-M92-M96 Hardening, Cross-Repo Closure & Architecture Convergence Sealed)`
+- **文档状态**: `Approved Architecture Baseline (v8.1.0 — PLAN-M97-M101 Hardening, Cross-Repo Closure & Architecture Convergence Sealed)`
 - **操作模型标识**: `[opus4.6]` / `[gemini4-hydrogen]` / `[gemini4-neon]` / `[gpt-5.2]`
 - **权威范围**:
   - `synapse` 仓库整体目标、系统分层架构、代码基线命名与跨仓定界；
@@ -455,7 +455,7 @@ flowchart TD
   - [SYN-RFC-0070](docs/SYN-RFC-0070-RL-AUGMENTED-LORA-TRAINING.md) · [SYN-RFC-0071](docs/SYN-RFC-0071-3D-MODEL-RECONSTRUCTION-BENCHMARK.md) · [SYN-RFC-0072](docs/SYN-RFC-0072-FACIAL-PBR-TEXTURE-RECONSTRUCTION.md) · [SYN-RFC-0073](docs/SYN-RFC-0073-HAUTE-COUTURE-HERO-ASSET-SYNTHESIS.md) · [SYN-RFC-0074](docs/SYN-RFC-0074-HAIR-GROOM-RECONSTRUCTION.md) · [SYN-RFC-0075](docs/SYN-RFC-0075-HY-MOTION-TEXT-TO-MOTION-AND-BENCH.md) · [SYN-RFC-0076 (`EvalExpand-v1`)](docs/SYN-RFC-0076-EVAL-EXPANSION-AND-SYNTHETIC-PROBING.md) · [SYN-RFC-0077 (`BlueprintAssembly-v1`)](docs/SYN-RFC-0077-BLUEPRINT-SLICE-GROWTH-AND-ASSEMBLY.md)（[交付手册](docs/SYN-RFC-0077-DELIVERY-AND-USER-GUIDE.md)） · [SYN-RFC-0078 (`WgpGeoRoundTrip-v1` & `WGP-Calib-v1`)](docs/SYN-RFC-0078-WGP-GEO-DETERMINISTIC-MODELING-AND-ROUNDTRIP-BENCH.md)（[交付手册](docs/SYN-RFC-0078-DELIVERY-AND-USER-GUIDE.md)）
   - [3D 建模全景流水线设计](docs/DESIGN_3D_MODELING_PIPELINE_PANORAMA.md) · [Nano Banana 3 Web 评估数据制造手册与计划](docs/guide-nano-banana3-web-eval-data-and-plan.md) · [评估扩展详细设计 (`DESIGN-SYN-0076`)](docs/DESIGN_EVAL_CAPABILITY_EXPANSION.md) · [评估扩展实施计划 (`v2.0` · 13 PRs)](docs/archive/plans/PLAN-EVAL-CAPABILITY-EXPANSION.md) · [PR #469 源码评审](docs/archive/audits/REVIEW-PR469-EVAL-CAPABILITY-EXPANSION.md) · [多品类 3D 重建架构](docs/DESIGN_DOMAIN_AWARE_3D_RECONSTRUCTION_PIPELINE.md) · [OmniMorph 多模态形态迁移 (`RFC 0124`)](docs/DESIGN_OMNIMORPH_ASSET_MORPHING.md) · [人脸贴图评测体系](docs/DESIGN_FACIAL_TEXTURE_EVALUATION_PIPELINE.md) · [Traceboard 集成](docs/DESIGN_TRACEBOARD_INTEGRATION.md) · [3D 质检与修线](docs/DESIGN_3D_INSPECTION_AND_REFINEMENT.md) · [3D 增强与数据契约](docs/DESIGN_3D_MODEL_ENHANCEMENT_AND_DATA_SPEC.md)
   - [docs/IMPLEMENTATION_PLAN.md](docs/IMPLEMENTATION_PLAN.md)
-  - [2026-12 `v8.0` 封板后全维度深度审查与 48 项差距台账 (`48c96d5`)](docs/audit-synapse-v8-post-landing-review-2026-12.md) · [PLAN-M97-M101 `v8.1` 止血、跨仓合龙、去冗余与文档瘦身实施计划 (`24 PRs`)](docs/plan-m97-m101-synapse-v8-1-consolidation-and-hygiene.md)
+  - [2026-12 `v8.0` 封板后全维度深度审查与 48 项差距台账 (`48c96d5`)](docs/archive/audits/audit-synapse-v8-post-landing-review-2026-12.md) · [PLAN-M97-M101 `v8.1` 止血、跨仓合龙、去冗余与文档瘦身实施计划 (`24 PRs`)](docs/archive/plans/plan-m97-m101-synapse-v8-1-consolidation-and-hygiene.md)
   - [2026-12 全仓深度审查与差距台账](docs/archive/audits/AUDIT-SYNAPSE-HOLISTIC-REVIEW-2026-12.md) · [Synapse v8.0 改进设计目标](docs/DESIGN-GOALS-SYNAPSE-V8-NORTH-STAR.md) · [PLAN-M92-M96 实施计划](docs/archive/plans/PLAN-M92-M96-SYNAPSE-V8-HARDENING-AND-CLOSURE.md)
 - **第三层：历史封板归档 (Historical Archive)**
-  - [docs/archive/README.md](docs/archive/README.md)：已封板阶段计划（`M1–M96`）与历史审计报告总索引。
+  - [docs/archive/README.md](docs/archive/README.md)：已封板阶段计划（`M1–M101`）与历史审计报告总索引。
