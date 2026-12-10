@@ -85,9 +85,21 @@ def register_blueprint_subparser(
     )
     bp_grow.add_argument(
         "--mode",
-        choices=["auto", "single", "triplanar"],
+        choices=["auto", "single", "triplanar", "quad-loft"],
         default="auto",
-        help="Growth engine mode: auto, single, or triplanar (default: auto)",
+        help="Growth engine mode: auto, single, triplanar, or quad-loft (default: auto)",
+    )
+    bp_grow.add_argument(
+        "--ring-vertices",
+        type=int,
+        default=24,
+        help="Target vertices per cross-section ring for quad-loft mode (default: 24)",
+    )
+    bp_grow.add_argument(
+        "--num-rings",
+        type=int,
+        default=32,
+        help="Longitudinal quad ring count for quad-loft mode (default: 32)",
     )
     bp_grow.add_argument(
         "--output",
@@ -133,13 +145,33 @@ def _cmd_blueprint_validate(args: argparse.Namespace) -> dict[str, Any]:
 
 
 def _cmd_blueprint_grow_part(args: argparse.Namespace) -> dict[str, Any]:
+    from synapse.recon.blueprint.quad_loft import QuadLoftConfig, loft_part_from_blueprint
+    from synapse.recon.blueprint.schema import load_part_manifest
     from synapse.recon.blueprint.slice_sdf import (
         GrowthMode,
         SliceGrowthConfig,
         grow_part_from_blueprint,
     )
 
+    part_path = Path(str(args.part_path))
+    out_dir = Path(str(getattr(args, "output", "./output/blueprint_growth")))
     mode_str = str(getattr(args, "mode", "auto"))
+
+    use_quad_loft = mode_str == "quad-loft"
+    if mode_str == "auto":
+        manifest, _ = load_part_manifest(part_path)
+        use_quad_loft = manifest.growth_engine == "quad_loft"
+
+    if use_quad_loft:
+        qcfg = QuadLoftConfig(
+            ring_vertex_count=int(getattr(args, "ring_vertices", 24)),
+            num_rings=int(getattr(args, "num_rings", 32)),
+        )
+        qres = loft_part_from_blueprint(part_path, config=qcfg, output_dir=out_dir)
+        payload = qres.to_summary_dict()
+        payload["status"] = "ok"
+        return payload
+
     mode_val: GrowthMode = (
         "triplanar"
         if mode_str == "triplanar"
@@ -151,8 +183,7 @@ def _cmd_blueprint_grow_part(args: argparse.Namespace) -> dict[str, Any]:
         mode=mode_val,
         save_volume_npz=bool(getattr(args, "save_volume", False)),
     )
-    out_dir = Path(str(getattr(args, "output", "./output/blueprint_growth")))
-    res = grow_part_from_blueprint(Path(str(args.part_path)), config=cfg, output_dir=out_dir)
+    res = grow_part_from_blueprint(part_path, config=cfg, output_dir=out_dir)
     payload = res.to_summary_dict()
     payload["status"] = "ok"
     return payload
