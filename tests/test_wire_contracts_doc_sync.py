@@ -26,7 +26,7 @@ def test_wire_contracts_md_lists_all_json_schemas_and_style_defaults() -> None:
     """docs/WIRE_CONTRACTS.md must enumerate every schemas/*.schema.json and match StyleDescriptor."""
     text = (_REPO_ROOT / "docs" / "WIRE_CONTRACTS.md").read_text(encoding="utf-8")
     schemas = sorted((_REPO_ROOT / "schemas").glob("*.schema.json"))
-    assert len(schemas) >= 10
+    assert len(schemas) == 8
     for sf in schemas:
         stem = sf.name.removesuffix(".schema.json")
         assert f"`{stem}`" in text, f"Schema '{stem}' missing from docs/WIRE_CONTRACTS.md"

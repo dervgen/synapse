@@ -338,7 +338,7 @@ class TestProfileMapper:
         """Output dict has correct schema version string."""
         desc = StyleDescriptor()
         d = to_style_profile_dict(desc)
-        assert d["schema_version"] == "style_profile.v2.0.0"
+        assert d["schema_version"] == "style_profile.v2.1.0"
 
     def test_to_profile_dict_structure(self) -> None:
         """Output dict has expected top-level keys."""
@@ -370,7 +370,7 @@ class TestProfileMapper:
                 import yaml
 
                 content = yaml.safe_load(raw)
-            assert content["schema_version"] == "style_profile.v2.0.0"
+            assert content["schema_version"] == "style_profile.v2.1.0"
             assert content["post_process_config"]["exposure_ev"] == 1.5
 
     def test_engine_light_overrides_keys(self) -> None:

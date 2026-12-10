@@ -12,7 +12,6 @@ from dervgen_serving.clip_embedding import (
     CLIP_MODEL_ID,
     DINOV2_MODEL_ID,
     build_vault_callback_payload,
-    normalize_embedding_model_name,
 )
 from dervgen_serving.schemas import SERVING_SERVICES
 from synapse.bridge.foundary_client import (
@@ -33,16 +32,10 @@ def test_rfc0128_canonical_model_names_match_asset_vault_exactly() -> None:
     assert CLIP_MODEL_ID == "clip-vit-base-patch32"
     assert DINOV2_MODEL_ID == "dinov2-vitb14"
 
-    # Legacy aliases resolve transparently to canonical IDs
-    assert normalize_embedding_model_name("clip-vit-b-32") == "clip-vit-base-patch32"
-    assert normalize_embedding_model_name("dinov2-vit-b-14") == "dinov2-vitb14"
-    assert normalize_embedding_model_name("clip-vit-base-patch32") == "clip-vit-base-patch32"
-    assert normalize_embedding_model_name("dinov2-vitb14") == "dinov2-vitb14"
-
     cb_clip = build_vault_callback_payload(
         asset_id="a1",
         version_id="v1",
-        result={"model": "clip-vit-b-32", "dim": 512, "embedding": [0.0] * 512},
+        result={"model": CLIP_MODEL_ID, "dim": 512, "embedding": [0.0] * 512},
     )
     assert cb_clip["embedding"]["model_name"] == "clip-vit-base-patch32"
 

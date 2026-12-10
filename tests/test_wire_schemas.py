@@ -151,10 +151,10 @@ class TestPixelTypeValidation:
 
 
 class TestStyleProfileAlignment:
-    """Test StyleProfile v2.0.0 field alignment check."""
+    """Test StyleProfile v2.1.0 field alignment check."""
 
     def test_style_profile_passes(self) -> None:
-        """StyleDescriptor fields match v2.0.0 contract."""
+        """StyleDescriptor fields match v2.1.0 contract."""
         errors = wire_guard._check_style_profile()
         assert errors == [], f"StyleProfile errors: {errors}"
 
@@ -166,10 +166,12 @@ class TestStyleProfileAlignment:
 _SCHEMA_FILENAMES = [
     "job_bundle.v1.0.schema.json",
     "lora.v1.0.schema.json",
-    "inspection.v1.0.schema.json",
     "inspection.v2.0.schema.json",
     "refine_session.v1.0.schema.json",
     "bundle.v1.0.schema.json",
+    "fgpp.v1.0.schema.json",
+    "style_profile.v2.1.0.schema.json",
+    "asset_recon_spec.v1.schema.json",
 ]
 
 
@@ -242,12 +244,9 @@ class TestJsonSchemas:
         schema = json.loads(path.read_text(encoding="utf-8"))
         assert "pattern" in schema["properties"]["adapter_sha256"]
 
-    @pytest.mark.parametrize(
-        "filename", ["inspection.v1.0.schema.json", "inspection.v2.0.schema.json"]
-    )
-    def test_inspection_schema_defect_categories(self, filename: str) -> None:
-        """Inspection schema has correct defect categories."""
-        path = _SCHEMAS_DIR / filename
+    def test_inspection_schema_defect_categories(self) -> None:
+        """Inspection v2.0 schema has all 13 canonical defect categories."""
+        path = _SCHEMAS_DIR / "inspection.v2.0.schema.json"
         schema = json.loads(path.read_text(encoding="utf-8"))
         defect_schema = schema["$defs"]["DefectAnnotation3D"]
         categories = defect_schema["properties"]["category"]["enum"]
@@ -258,19 +257,14 @@ class TestJsonSchemas:
             "floating_debris",
             "anatomical_distortion",
             "plastic_shading",
+            "quad_pinch_or_bowtie",
+            "quad_spiral_loop",
+            "quad_joint_pole",
+            "quad_semantic_flow_mismatch",
+            "rig_joint_collapse_or_candy_wrapper",
+            "rig_clipping_self_penetration",
+            "uv_checker_distortion_or_mip_bleed",
         ]
-        if filename == "inspection.v2.0.schema.json":
-            expected.extend(
-                [
-                    "quad_pinch_or_bowtie",
-                    "quad_spiral_loop",
-                    "quad_joint_pole",
-                    "quad_semantic_flow_mismatch",
-                    "rig_joint_collapse_or_candy_wrapper",
-                    "rig_clipping_self_penetration",
-                    "uv_checker_distortion_or_mip_bleed",
-                ]
-            )
         assert categories == expected
 
     def test_refine_session_regions_enum(self) -> None:

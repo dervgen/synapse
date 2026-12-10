@@ -148,10 +148,10 @@ class TestInspectionBundleManifest:
                 }
             )
 
-    def test_legacy_schema_version_warning_and_migration(self) -> None:
-        """Legacy schema_version 'inspection.v1.0' issues warning and normalizes to 'synapse.bundle.v1.0'."""
-        with pytest.warns(UserWarning, match="Legacy schema_version"):
-            m = InspectionBundleManifest.model_validate(
+    def test_unsupported_legacy_schema_version_rejected(self) -> None:
+        """Retired 'inspection.v1.0' schema_version is strictly rejected."""
+        with pytest.raises(ValidationError, match="Unsupported schema_version"):
+            InspectionBundleManifest.model_validate(
                 {
                     "schema_version": "inspection.v1.0",
                     "bundle_id": "legacy123",
@@ -160,7 +160,6 @@ class TestInspectionBundleManifest:
                     "sources": {},
                 }
             )
-        assert m.schema_version == INSPECTION_SCHEMA_VERSION
 
     def test_path_traversal_rejection(self) -> None:
         """Paths containing ``..`` must be rejected."""

@@ -23,7 +23,6 @@ logger = logging.getLogger(__name__)
 
 
 @register_stage("video_to_3d_invert")
-@register_stage("inverse_reconstruct")
 def handle_video_to_3d_invert(
     manifest: BundleManifest,
 ) -> dict[str, Any]:

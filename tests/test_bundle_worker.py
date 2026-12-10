@@ -172,7 +172,7 @@ class TestStageRegistry:
         stages = get_registered_stages()
         assert "fgpp_validate" in stages
         assert "neural_video_generate" in stages
-        assert "inverse_reconstruct" in stages
+        assert "video_to_3d_invert" in stages
         assert "kinematic_distill" in stages
         assert "style_extract_and_map" in stages
         assert "surgical_composite" in stages
@@ -398,17 +398,17 @@ class TestJobBundleWorker:
         assert result.exit_code == 20
         assert result.status == "error"
 
-    def test_inverse_reconstruct_stage(
+    def test_video_to_3d_invert_stage(
         self,
         tmp_path: Path,
     ) -> None:
-        """inverse_reconstruct without frames_dir should return exit_code=20."""
+        """video_to_3d_invert without frames_dir should return exit_code=20."""
         output_traj = tmp_path / "camera_trajectory.json"
         output_telem = tmp_path / "kinematics_telemetry.json"
 
         manifest = BundleManifest(
             job_id="test-recon",
-            stage="inverse_reconstruct",
+            stage="video_to_3d_invert",
             inputs={},
             outputs={
                 "trajectory": str(output_traj),
@@ -947,11 +947,11 @@ class TestMissingInputErrors:
         assert result.exit_code == 20
         assert result.status == "error"
 
-    def test_inverse_reconstruct_missing_frames_dir(self) -> None:
-        """inverse_reconstruct without frames_dir → exit_code=20."""
+    def test_video_to_3d_invert_missing_frames_dir(self) -> None:
+        """video_to_3d_invert without frames_dir → exit_code=20."""
         manifest = BundleManifest(
             job_id="test-recon-no-frames",
-            stage="inverse_reconstruct",
+            stage="video_to_3d_invert",
             inputs={},
             params={"width": 64, "height": 64, "num_frames": 8},
         )

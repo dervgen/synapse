@@ -6,7 +6,7 @@ consistent with the C++ header
 
 Extended checks:
   - Per-channel PixelType validation (FGPP contract §34 B/px).
-  - StyleProfile v2.0.0 Pydantic model field alignment.
+  - StyleProfile v2.1.0 Pydantic model field alignment.
   - JSON Schema alignment for JobBundle, LoRA, Inspection, RefineSession.
 
 If the C++ header is not available (no ``aether`` checkout), the tool
@@ -42,10 +42,10 @@ _PIXEL_TYPE_BYTES = {PixelType.UINT32: 4, PixelType.HALF: 2, PixelType.FLOAT: 4}
 
 
 # ---------------------------------------------------------------------------
-# StyleProfile v2.0.0 alignment check (TASK 2)
+# StyleProfile v2.1.0 alignment check (TASK 2)
 # ---------------------------------------------------------------------------
 
-# Expected v2.0.0 fields for StyleDescriptor (aligned with @aether//style).
+# Expected v2.1.0 fields for StyleDescriptor (aligned with @aether//style).
 _STYLE_PROFILE_V2_EXPECTED_FIELDS: dict[str, str] = {
     "schema_version": "str",
     "working_colorspace": "str",
@@ -68,7 +68,7 @@ def _check_style_profile(
     require_style: bool = False,
     style_header: Path | None = None,
 ) -> list[str]:
-    """Validate StyleDescriptor fields match v2.0.0 contract."""
+    """Validate StyleDescriptor fields match v2.1.0 contract."""
     errors: list[str] = []
 
     try:
@@ -84,7 +84,7 @@ def _check_style_profile(
     extra = model_fields - expected_fields
 
     if missing:
-        errors.append(f"StyleProfile v2.0.0: missing fields in Python model: {sorted(missing)}")
+        errors.append(f"StyleProfile v2.1.0: missing fields in Python model: {sorted(missing)}")
     if extra:
         pass
 
@@ -93,11 +93,11 @@ def _check_style_profile(
         inst = StyleDescriptor()
         if inst.working_colorspace != "ACEScg":
             errors.append(
-                f"StyleProfile v2.0.0: default working_colorspace is "
+                f"StyleProfile v2.1.0: default working_colorspace is "
                 f"'{inst.working_colorspace}', expected 'ACEScg'"
             )
     except Exception as e:
-        errors.append(f"StyleProfile v2.0.0: cannot instantiate default: {e}")
+        errors.append(f"StyleProfile v2.1.0: cannot instantiate default: {e}")
 
     # Cross-repo aether style header validation
     _aether_style_probes: list[Path] = []
@@ -145,7 +145,7 @@ def _check_style_profile(
             hdr_match = re.search(r"struct\s+StyleDescriptor\s*\{", header_text)
             if hdr_match is None:
                 errors.append(
-                    f"StyleProfile v2.0.0: struct StyleDescriptor not found in {aether_style_path}"
+                    f"StyleProfile v2.1.0: struct StyleDescriptor not found in {aether_style_path}"
                 )
                 scan_text = ""
             else:
@@ -161,7 +161,7 @@ def _check_style_profile(
                     pos += 1
                 if depth != 0:
                     errors.append(
-                        f"StyleProfile v2.0.0: unterminated struct StyleDescriptor in {aether_style_path}"
+                        f"StyleProfile v2.1.0: unterminated struct StyleDescriptor in {aether_style_path}"
                     )
                     scan_text = ""
                 else:
@@ -194,7 +194,7 @@ def _check_style_profile(
                     )
                     if matched_key is None:
                         errors.append(
-                            f"StyleProfile v2.0.0: field '{field_name}' "
+                            f"StyleProfile v2.1.0: field '{field_name}' "
                             f"not found as member in aether StyleDescriptor struct ({aether_style_path})"
                         )
                         continue
@@ -226,7 +226,7 @@ def _check_style_profile(
                         )
         except OSError as exc:
             if require_style:
-                errors.append(f"StyleProfile v2.0.0: failed reading {aether_style_path}: {exc}")
+                errors.append(f"StyleProfile v2.1.0: failed reading {aether_style_path}: {exc}")
     else:
         if require_style:
             errors.append(
@@ -253,10 +253,6 @@ _SCHEMA_FILES: dict[str, dict[str, str]] = {
         "expected_version_field": "schema_version",
         "expected_version_value": "synapse.lora.v1.0",
     },
-    "inspection.v1.0.schema.json": {
-        "expected_version_field": "schema_version",
-        "expected_version_value": "1.0.0",
-    },
     "inspection.v2.0.schema.json": {
         "expected_version_field": "schema_version",
         "expected_version_value": "2.0.0",
@@ -272,10 +268,6 @@ _SCHEMA_FILES: dict[str, dict[str, str]] = {
     "fgpp.v1.0.schema.json": {
         "expected_version_field": "schema_version",
         "expected_version_value": "fgpp.v1.0",
-    },
-    "style_profile.v2.0.0.schema.json": {
-        "expected_version_field": "working_colorspace",
-        "expected_version_value": "ACEScg",
     },
     "style_profile.v2.1.0.schema.json": {
         "expected_version_field": "schema_version",
@@ -308,11 +300,6 @@ _SCHEMA_PYTHON_ALIGNMENT: dict[str, tuple[str, str, list[str]]] = {
             "target_modules",
         ],
     ),
-    "inspection.v1.0.schema.json": (
-        "synapse.inspect.schemas",
-        "InspectionReportV1",
-        ["asset_id", "asset_name", "inspection_timestamp", "overall_quality_score"],
-    ),
     "inspection.v2.0.schema.json": (
         "synapse.inspect.schemas",
         "InspectionReport",
@@ -327,11 +314,6 @@ _SCHEMA_PYTHON_ALIGNMENT: dict[str, tuple[str, str, list[str]]] = {
         "synapse.bench.bundle_exporter",
         "InspectionBundleManifest",
         ["schema_version", "bundle_id", "sources"],
-    ),
-    "style_profile.v2.0.0.schema.json": (
-        "synapse.style.descriptor",
-        "StyleDescriptor",
-        ["working_colorspace"],
     ),
     "style_profile.v2.1.0.schema.json": (
         "synapse.style.descriptor",

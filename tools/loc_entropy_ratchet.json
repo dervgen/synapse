@@ -1,6 +1,6 @@
 {
   "python_legacy_ceilings": {
-    "python/dervgen_serving/clip_embedding.py": 1061,
+    "python/dervgen_serving/clip_embedding.py": 1049,
     "python/dervgen_serving/server.py": 1168,
     "python/synapse/adapters/cloud.py": 1180,
     "python/synapse/adapters/scheduler.py": 1045,
@@ -36,7 +36,7 @@
     "python/synapse/morph/revolve_calibrator.py": 926,
     "python/synapse/morph/sanitizer.py": 865,
     "python/synapse/pipeline/recon_e2e_eval.py": 874,
-    "python/synapse/pipeline/stages/recon.py": 892,
+    "python/synapse/pipeline/stages/recon.py": 891,
     "python/synapse/recon/_human_glb_io.py": 1135,
     "python/synapse/recon/face_tex/delight_pbr.py": 875,
     "python/synapse/recon/face_tex/fitting.py": 1052,
