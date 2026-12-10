@@ -412,3 +412,33 @@ def test_build_review_bundle_supports_multipart_assembly(tmp_path: Path) -> None
     html_text = bundle.dashboard_html_path.read_text(encoding="utf-8")
     assert "MULTI-PART ASSEMBLY" in html_text
     assert "http://" not in html_text and "https://" not in html_text
+
+
+def test_preview_rasterizer_zero_pinholes_on_dense_quad_sheet(tmp_path: Path) -> None:
+    """Verify interleaved 10-point barycentric rasterizer leaves zero interior background pinholes."""
+    from synapse.bench._blueprint_review_html import render_mesh_ortho_preview_png
+    from synapse.io.png import decode_png_strict
+
+    # Dense 40x40 triangulated plane facing +Z (triangles span ~4px each on 200x200 canvas)
+    n = 40
+    xs = np.linspace(-1.0, 1.0, n, dtype=np.float32)
+    ys = np.linspace(-1.0, 1.0, n, dtype=np.float32)
+    gx, gy = np.meshgrid(xs, ys)
+    verts = np.stack([gx.ravel(), gy.ravel(), np.zeros(n * n, dtype=np.float32)], axis=1)
+    faces: list[list[int]] = []
+    for r in range(n - 1):
+        for c in range(n - 1):
+            v0 = r * n + c
+            faces.append([v0, v0 + 1, v0 + n + 1])
+            faces.append([v0, v0 + n + 1, v0 + n])
+    png_bytes = render_mesh_ortho_preview_png(
+        verts, np.asarray(faces, dtype=np.int32), view="front", size=200
+    )
+    png_path = tmp_path / "dense_preview.png"
+    png_path.write_bytes(png_bytes)
+    decoded = decode_png_strict(png_path, enforce_min_resolution=False)
+    rgb = decoded.pixels[..., :3]
+    # Interior region [40:160, 40:160] should be 100% shaded blue-gray, zero dark bg (24, 26, 32)
+    interior = rgb[40:160, 40:160]
+    bg_mask = (interior[..., 0] < 40) & (interior[..., 1] < 45) & (interior[..., 2] < 60)
+    assert int(np.sum(bg_mask)) == 0, f"Found {int(np.sum(bg_mask))} interior pinhole pixels"

@@ -23,6 +23,10 @@ recommended_workbench_settings:
   contact_sheet_resolution: "4K"
   guide_resolution: "2K_or_4K"
   alignment_frame_spec: "2px #CCCCCC light-gray square border with 10% empty margin on all four sides"
+  contact_sheet_center_anchor: >
+    Every Contact Sheet cell MUST keep the primary body axis pinned to the exact geometric center of
+    the cell (use a faint 1px #E8E8E8 crosshair center anchor so asymmetric protrusions like mug
+    handles or arms never push the main body off-center between cells).
   color_legend:
     base_wire: "#000000"
     sharp_crease_and_interface: "#FF0000"

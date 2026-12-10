@@ -396,3 +396,47 @@ def test_separate_semantic_guide_channels_precision() -> None:
     # Verify missing file raises AssetNotFoundError via Tier-1 png codec
     with pytest.raises(AssetNotFoundError):
         decode_png_strict(Path("/nonexistent/blueprint_test.png"))
+
+
+def test_contact_sheet_crops_outer_calibration_frame_before_slicing() -> None:
+    """Verify outer #CCCCCC border on a 4x4 Contact Sheet is cropped before grid cell splitting."""
+    from synapse.recon.blueprint._vision import split_contact_sheet_and_align
+    from synapse.recon.blueprint.schema import CalibrationFrameSpec, SliceSheetSpec
+
+    # Create a 512x512 canvas with a 10% white margin + 2px #CCCCCC outer border around a 4x4 grid
+    img = np.full((512, 512, 3), 255, dtype=np.uint8)
+    m = 52
+    img[m : m + 2, m : 512 - m] = (204, 204, 204)
+    img[512 - m - 2 : 512 - m, m : 512 - m] = (204, 204, 204)
+    img[m : 512 - m, m : m + 2] = (204, 204, 204)
+    img[m : 512 - m, 512 - m - 2 : 512 - m] = (204, 204, 204)
+
+    inner_start = m + 4
+    inner_end = 512 - m - 4
+    grid_span = inner_end - inner_start
+    cell = grid_span // 4
+    for r in range(4):
+        for c in range(4):
+            cy = inner_start + r * cell + cell // 2
+            cx = inner_start + c * cell + cell // 2
+            yy, xx = np.ogrid[:512, :512]
+            disk = (yy - cy) ** 2 + (xx - cx) ** 2 <= (cell // 4) ** 2
+            img[disk] = (64, 64, 64)
+
+    stack = split_contact_sheet_and_align(
+        img,
+        SliceSheetSpec(relpath="sheet.png", axis="Y", grid_rows=4, grid_cols=4),
+        sha256="0" * 64,
+        calibration_spec=CalibrationFrameSpec(present=True, margin_ratio=0.10),
+    )
+    # Every cell's disk centroid should be centered near (0.5, 0.5) across all 4 rows & 4 cols
+    for cell_rep in stack.cells:
+        assert cell_rep.bbox_norm is not None
+        cx_n = 0.5 * (cell_rep.bbox_norm[0] + cell_rep.bbox_norm[2])
+        cy_n = 0.5 * (cell_rep.bbox_norm[1] + cell_rep.bbox_norm[3])
+        assert abs(cx_n - 0.5) < 0.04, (
+            f"cell ({cell_rep.row},{cell_rep.col}) x-center drifted: {cx_n}"
+        )
+        assert abs(cy_n - 0.5) < 0.04, (
+            f"cell ({cell_rep.row},{cell_rep.col}) y-center drifted: {cy_n}"
+        )

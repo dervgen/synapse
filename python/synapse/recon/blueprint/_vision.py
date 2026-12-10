@@ -434,16 +434,44 @@ def _affine_align_mask_x(
     return aligned
 
 
+def _affine_align_mask_y(
+    mask: np.ndarray,
+    *,
+    src_cy: float,
+    src_h: float,
+    dst_cy: float,
+    dst_h: float,
+) -> np.ndarray:
+    """Softly align a 2D slice mask vertically onto target orthographic depth envelope."""
+    h, _ = mask.shape
+    if src_h <= 1e-6 or dst_h <= 1e-6:
+        return mask.copy()
+    scale = dst_h / src_h
+    ys = np.linspace(0.0, 1.0, h, dtype=np.float32)
+    src_ys = (ys - float(dst_cy)) / float(scale) + float(src_cy)
+    src_idx = np.round(src_ys * float(h - 1)).astype(np.int64)
+    in_bounds = (src_idx >= 0) & (src_idx < h)
+    clipped = np.clip(src_idx, 0, h - 1)
+    aligned = mask[clipped, :]
+    aligned[~in_bounds, :] = False
+    return aligned
+
+
 def split_contact_sheet_and_align(
     rgb_u8: np.ndarray,
     spec: SliceSheetSpec,
     *,
     sha256: str,
     ortho_envelopes: list[OrthoEnvelope] | None = None,
+    calibration_spec: CalibrationFrameSpec | None = None,
     max_slice_drift: float = 0.10,
 ) -> DecodedSliceStack:
     """Split a Contact Sheet into ``R*C`` slice masks, check ``NEG-BP01`` drift & soft-align."""
-    h, w, _ = rgb_u8.shape
+    work_rgb = rgb_u8
+    if calibration_spec is not None and calibration_spec.present:
+        work_rgb, _ = detect_and_crop_calibration_frame(rgb_u8, calibration_spec)
+
+    h, w, _ = work_rgb.shape
     rows, cols = spec.grid_rows, spec.grid_cols
     cell_h_raw = h // rows
     cell_w_raw = w // cols
@@ -458,8 +486,10 @@ def split_contact_sheet_and_align(
 
     env_map = {e.view_id: e for e in (ortho_envelopes or [])}
     ref_env: OrthoEnvelope | None = None
+    depth_env: OrthoEnvelope | None = None
     if spec.axis == "Y":
         ref_env = env_map.get("front") or env_map.get("dorsal")
+        depth_env = env_map.get("side") or env_map.get("right") or env_map.get("left")
 
     n_cells = rows * cols
     t0, t1 = spec.t_range
@@ -477,9 +507,10 @@ def split_contact_sheet_and_align(
         c = idx % cols
         y_start = r * cell_h_raw + inset
         x_start = c * cell_w_raw + inset
-        cell_rgb = rgb_u8[y_start : y_start + inner_h, x_start : x_start + inner_w]
+        cell_rgb = work_rgb[y_start : y_start + inner_h, x_start : x_start + inner_w]
         lum = _luminance(cell_rgb)
-        solid = _binary_morph_close_3x3(lum < 175.0)
+        # Threshold at 160 keeps #404040 solid fill (lum=64) crisp while rejecting #CCCCCC dividers (lum=204)
+        solid = _binary_morph_close_3x3(lum < 160.0)
         solid_ratio = float(np.mean(solid))
         t_i = float(t_vals[idx])
 
@@ -528,6 +559,22 @@ def split_contact_sheet_and_align(
                         src_w=src_w,
                         dst_cx=exp_cx,
                         dst_w=exp_w,
+                    )
+
+            if depth_env is not None:
+                depth_span = depth_env.span_at_height_t(t_i)
+                if depth_span is not None:
+                    dep_y0, dep_y1 = depth_span
+                    dep_h = max(dep_y1 - dep_y0, 1e-6)
+                    dep_cy = 0.5 * (dep_y0 + dep_y1)
+                    src_h = max(by1 - by0, 1e-6)
+                    src_cy = 0.5 * (by0 + by1)
+                    solid = _affine_align_mask_y(
+                        solid,
+                        src_cy=src_cy,
+                        src_h=src_h,
+                        dst_cy=dep_cy,
+                        dst_h=dep_h,
                     )
 
         max_drift = max(max_drift, drift_ratio)
