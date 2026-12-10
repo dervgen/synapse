@@ -24,6 +24,12 @@ def main(argv: list[str] | None = None) -> int:
         help="Optional path to compiled @aether//tools:wgp_profile_sweep_oracle C++20 binary",
     )
     parser.add_argument(
+        "--require-aether-oracle",
+        action="store_true",
+        default=False,
+        help="Fail closed if Oracle 2 C++20 binary is unavailable (no silent offline skip)",
+    )
+    parser.add_argument(
         "--output",
         "-o",
         default=None,
@@ -54,6 +60,7 @@ def main(argv: list[str] | None = None) -> int:
     try:
         report = run_wgp_calib_verification_suite(
             aether_oracle_bin=oracle_bin,
+            require_aether_oracle=bool(args.require_aether_oracle),
             output_dir=out_dir,
             render_html_report=bool(args.html),
             calib_ids=selected,

@@ -88,6 +88,7 @@ def handle_blueprint_assemble(manifest: BundleManifest) -> dict[str, object]:
 def handle_wgp_geo_compile(manifest: BundleManifest) -> dict[str, object]:
     """Execute deterministic WGP-Geo v1.0 compilation via stateless JobBundleWorker."""
     from synapse.recon.wgp_geo import compile_wgp_geo_blueprint, parse_wgp_geo_dsl
+    from synapse.recon.wgp_geo.schema import safe_output_path
 
     bp_raw = manifest.inputs.get("blueprint_path") or manifest.params.get("blueprint_path")
     if not bp_raw:
@@ -104,7 +105,7 @@ def handle_wgp_geo_compile(manifest: BundleManifest) -> dict[str, object]:
         else None
     )
     out_raw = manifest.outputs.get("output_dir") or manifest.params.get("output_dir")
-    glb_path = Path(str(out_raw)) / f"{bp.blueprint_id}.glb" if out_raw else None
+    glb_path = safe_output_path(Path(str(out_raw)), f"{bp.blueprint_id}.glb") if out_raw else None
     compiled = compile_wgp_geo_blueprint(
         bp,
         base_dir=bp_path.parent,
@@ -149,11 +150,13 @@ def handle_wgp_geo_decompose(manifest: BundleManifest) -> dict[str, object]:
     summary = dict(res.to_summary_dict())
     out_raw = manifest.outputs.get("output_dir") or manifest.params.get("output_dir")
     if out_raw:
+        from synapse.recon.wgp_geo.schema import safe_output_path
+
         out_dir = Path(str(out_raw))
         out_dir.mkdir(parents=True, exist_ok=True)
-        wgp_p = out_dir / f"{res.blueprint.blueprint_id}.wgp"
+        wgp_p = safe_output_path(out_dir, f"{res.blueprint.blueprint_id}.wgp")
         wgp_p.write_text(format_wgp_geo_dsl(res.blueprint), encoding="utf-8")
-        glb_p = out_dir / f"{res.blueprint.blueprint_id}.glb"
+        glb_p = safe_output_path(out_dir, f"{res.blueprint.blueprint_id}.glb")
         export_assembled_glb(glb_p, res.compiled.parts, assembly_id=res.blueprint.blueprint_id)
         summary["wgp_path"] = str(wgp_p)
         summary["glb_path"] = str(glb_p)
