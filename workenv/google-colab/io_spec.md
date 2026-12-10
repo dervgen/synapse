@@ -1,15 +1,15 @@
 ---
 type: Standard
 title: "Synapse Google Colab 各环节输入与输出规范字典 (I/O Specification)"
-description: "Google Colab GPU 节点执行 Synapse 微调、推理与 E1–E5/E7 实验的数据线格式、张量维度、断点续跑状态与全量退出状态码（0/10/20/30/40/50/60/61/62）字典。"
-tags: [synapse, colab, io-spec, standard]
+description: "Google Colab GPU 节点执行 Synapse 微调、推理与 E1–E7 全部实验阶段的数据线格式、张量维度、断点续跑状态与全量退出状态码（0/10/20/30/40/50/60/61/62）字典。"
+tags: [synapse, colab, io_spec, standard]
 status: active
-last_revised: "2026-12-08"
+last_revised: "2026-12-10"
 stale_after: 2027-11-19T00:00:00Z
 ---
 # Synapse Google Colab 各环节输入与输出规范字典 (I/O Specification)
 
-> 本文档详细定义在 Google Colab GPU 节点上执行 Synapse 算法微调、推理与实验阶段（E1–E5, E7）的数据线格式、张量维度、元数据 Schema、检查点结构及异常退出码契约。
+> 本文档详细定义在 Google Colab GPU 节点上执行 Synapse 算法微调、推理与实验阶段（**E1–E7**）的数据线格式、张量维度、元数据 Schema、检查点结构及异常退出码契约。
 
 ---
 
@@ -21,7 +21,7 @@ stale_after: 2027-11-19T00:00:00Z
 | **时序帧率** | 默认 24.0 fps，因果窗口步长 $W=97$ 帧（约 4 秒） | `fps == 24.0` |
 | **相机矩阵主序** | **列主序（Column-Major）**，且 $\det(\mathbf{R}) = +1$（右手系无镜像） | `abs(det(world_from_camera[:3, :3]) - 1.0) < 1e-4` |
 | **线性深度** | 绝对米制正值 $z \in (0, +\infty)$，非投影空间深度 | `np.all(linear_depth > 0.0)` |
-| **世界空间法线** | 单位模长向量 $\|\mathbf{n}\| = 1.0$，空背景填 `(0, 0, 0)` | `abs(norm(n) - 1.0) < 1e-3` (前景像素) |
+| **世界空间法线** | 单位模长向量 $\|\mathbf{n}\| = 1.0$，空背景默认填 `(0, 0, 1)`（与 `synapse.fgpp.schema` 及 `WIRE_CONTRACTS.md` 对齐） | `abs(norm(n) - 1.0) < 1e-3` (前景像素) |
 | **实体 ID** | `Cryptomatte.ID` 必须为原生无符号 32 位整型（`UINT32`），**严禁双线性插值** | `dtype == np.uint32` |
 
 ---
@@ -78,8 +78,8 @@ stale_after: 2027-11-19T00:00:00Z
 - 瑕疵精修补丁图像：`patch_rgb` `[H, W, 3]` (`float32`, [0, 1])
 
 #### 输出 (Outputs)
-- **风格配置文件**：`StyleProfile` 字典（符合 `style_profile.v2.0.0` Schema）
-  - `schema_version`: `"style_profile.v2.0.0"`
+- **风格配置文件**：`StyleProfile` 字典（符合 `style_profile.v2.1.0` Schema，`ambient_ratio=0.2`）
+  - `schema_version`: `"style_profile.v2.1.0"`
   - `shading_config`: `key_light_direction`, `key_light_color`, `ambient_ratio`
   - `post_process_config`: `color_temp_kelvin`, `tint`, `exposure_ev`, `contrast`, `saturation`, `vignette_strength`
 - **手术刀掩码**：`alpha_mask` `[H, W]` (`float32`, [0.0, 1.0])
@@ -130,17 +130,39 @@ stale_after: 2027-11-19T00:00:00Z
 
 ### 6. E5 阶段：50 个场景评测基准 (`Synapse-Bench`)
 
-> **注意**：E5 为纯 CPU 软光栅评测，当前仅在 `ubuntu24` 上通过 `scripts/run_cpu_verification.py` 执行。`colab_runner.py` 不调度 E5。
+> **说明**：E5 同时支持在 `ubuntu24`（`scripts/run_cpu_verification.py`）与 Colab GPU（`scripts/colab_runner.py --exp e5` / `--exp all`）上运行；`--mode real-gpu` 启用 `strict_neural_features=True`（真 DINOv2 / LPIPS VGG / R3D-18，零代理回退）。
 
 #### 输入 (Inputs)
 - 场景定义：`python/synapse/bench/scenarios/*.json`（T1–T5 共 50 个标准场景）
 - 角色白模代理：顶点数 $\ge 1500$ 且具备铰接四肢的 Humanoid-53 Mesh
 
 #### 输出 (Outputs)
-- **无卡软光栅真值集**：深度、法线与物体 ID
-- **评测报告 JSON**：`synapse_bench_results.json`
-  - 覆盖 Tier 1 到 Tier 5，指标包含 PSNR、SSIM、CIEDE2000、时序重投影漂移误差 $\text{E}_{\text{warp}}$
-- **HTML 综合诊断报告**：可离线浏览的可视化卡片
+- **渲染真值与评测报告 JSON**：`synapse_bench_results.json`（覆盖 Tier 1–5，含 PSNR、SSIM、CIEDE2000、DINOv2、LPIPS、时序重投影漂移误差 $\text{E}_{\text{warp}}$）
+- **HTML 综合诊断报告**：零 CDN 离线可视化卡片
+
+---
+
+### 7. E6 阶段：真实多视角视频逆向 3D 数字孪生与 3DGS (`SYN-RFC-0060`)
+
+#### 输入 (Inputs)
+- `--video` 真实多视角/环绕视频（`.mp4`）与 FGPP 相机轨迹
+- 原生 `@aether//geo` 扩展（`--mode real-gpu` 下缺失则 Fail-Closed Exit `30`）
+
+#### 输出 (Outputs)
+- `canonical_mesh.glb` / `character_asset.usda`（经 Tier-0 几何硬门禁与 L1 自愈修线）
+- `compressed.s3dgs`（球谐/Smallest-Three 3DGS 压缩资产）与双轨 Chamfer / 流形校验报告 JSON
+
+---
+
+### 8. E7 阶段：Flow-GRPO 在线探索与物理 Oracle 闭环 (`SYN-RFC-0070`)
+
+#### 输入 (Inputs)
+- 5D Wan DiT 主干权重（`--mode real-gpu` 禁 mock backbone）与 4 层词典序复合奖励器 (`CompositeRewardModel`)
+- `Humanoid-53` 骨骼动作与物理仿真器（`AnalyticalPhysicsEvaluator` / `[physics]` MuJoCo）
+
+#### 输出 (Outputs)
+- `flow_grpo_report.json`：记录 Rollout 组有效样本数（全空/零方差退 `61`）、`RewardHackingDetector` 告警（违例退 `60`）、物理求解器收敛状态（发散退 `62`）与单调晋级裁决
+- `adapter_model.safetensors` + `manifest.json`（`synapse.lora.v1.0`）
 
 ---
 
@@ -168,7 +190,7 @@ stale_after: 2027-11-19T00:00:00Z
     },
     "e2": {
       "status": "PASS",
-      "style_profile_version": "2.0.0",
+      "style_profile_version": "2.1.0",
       "mask_foreground_ratio": 0.28,
       "mean_abs_diff_after": 0.012,
       "elapsed_sec": 3.85

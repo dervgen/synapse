@@ -2,7 +2,7 @@
 type: Design
 title: "SYN-RFC-0062 详细设计规范：3D 引导生成、可微逆向渲染与局部修补双向闭环"
 description: "定义 python/synapse/recon/loop/ 的 ACEScg 辐射一致性变换、LookDev 预卷相位锁、AnalyticCPU/Mitsuba3 双轨可微优化器与 CLI/Worker 契约。"
-tags: [rendering, synapse, design, closed-loop]
+tags: [rendering, synapse, design, closed_loop]
 status: active
 last_revised: "2026-12-08"
 stale_after: 2027-11-19T00:00:00Z

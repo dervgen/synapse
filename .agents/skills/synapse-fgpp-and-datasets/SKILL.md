@@ -47,20 +47,18 @@ ssh ubuntu24 "cd /root/work/workspaces/<user>/<task>/fulgur && bazel run //cours
 - **实现机制**：当开启 `--export-fgpp` 且 `m_diagnosticScene != nullptr` 时，`SampleApp::executeFrame()` 自动挂载 `PickingPass` 输出 `Editor_PickingEntityId`（`R32_UINT`，编码 `(entityId << 12) | submeshIndex`），由 `FgppExportPass` 回读写入 `Cryptomatte.ID`。
 
 ### 2. Track-A：`caelum-core` 离线路径追踪 FGPP + Beauty GT 配对导出
-使用 `caelum.camera.fgpp_exporter.export_fgpp_sequence` 同时导出 15 通道 `frame_XXXXXX.exr` 与配对路径追踪真值 `beauty_XXXXXX.exr`：
+使用 `synapse.bridge.caelum_bridge`（`FGPPBatchSession` / `synapse.fgpp.export_fgpp`）导出 15 通道 `frame_XXXXXX.exr` 与配对路径追踪真值 `beauty_XXXXXX.exr`：
 
 ```python
-from caelum.camera import FgppFrameInput, export_fgpp_sequence
+from synapse.bridge.caelum_bridge import FGPPBatchSession
 
-result = export_fgpp_sequence(
-    frames=[FgppFrameInput(aov_buffer=aov, camera=cam, frame_index=i) for i in range(17)],
+with FGPPBatchSession(
     output_dir="/root/work/datasets/synapse/track_a_caelum/cornell_spheres_17f",
     fps=24.0,
     scene_id="caelum_cornell_spheres_17f",
-    spp=256,
-    max_bounces=8,
-    export_beauty_gt=True,
-)
+) as session:
+    for frame in frames:
+        session.record_frame(frame)
 ```
 
 ---

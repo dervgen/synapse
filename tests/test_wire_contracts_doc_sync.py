@@ -115,3 +115,73 @@ def test_neg_m100_03_docs_index_matches_frontmatter_and_files() -> None:
         assert sm.group(1).strip().strip("\"'") == idx_status.strip(), (
             f"Status drift for {href}: index={idx_status.strip()!r} vs frontmatter={sm.group(1)!r}"
         )
+
+
+def test_neg_m100_04_skills_colab_benchmarks_and_zero_stale_refs() -> None:
+    """NEG-M100-04: Slim Colab skill, 100% benchmark READMEs, new Skills, snake_case tags, zero stale refs."""
+    colab_skill = _REPO_ROOT / ".agents" / "skills" / "google-colab-environment" / "SKILL.md"
+    assert colab_skill.is_file()
+    assert colab_skill.stat().st_size < 3_072, (
+        f"google-colab-environment/SKILL.md must be a <3 KB thin pointer, got {colab_skill.stat().st_size} B"
+    )
+
+    for skill_name in (
+        "synapse-serving",
+        "synapse-blueprint-wgp-geo",
+        "synapse-mocap-hymotion",
+    ):
+        assert (_REPO_ROOT / ".agents" / "skills" / skill_name / "SKILL.md").is_file(), (
+            f"Missing required domain skill: {skill_name}"
+        )
+
+    for bench_dir in sorted((_REPO_ROOT / "benchmarks").iterdir()):
+        if bench_dir.is_dir():
+            assert (bench_dir / "README.md").is_file(), (
+                f"Benchmark directory missing README.md: {bench_dir.name}"
+            )
+
+    forbidden_patterns = (
+        "caelum.camera.fgpp_exporter",
+        "tools/data-inspector/native",
+        "h:/dervgen/",
+        "H:/dervgen/",
+        "yanglei",
+    )
+    scan_roots = [
+        _REPO_ROOT / "README.md",
+        _REPO_ROOT / "ARCHITECTURE.md",
+        _REPO_ROOT / "AGENTS.md",
+        _REPO_ROOT / "workenv",
+        _REPO_ROOT / ".agents",
+        _REPO_ROOT / "benchmarks",
+        _REPO_ROOT / "docs",
+    ]
+    exempt_names = {
+        "audit-synapse-v8-post-landing-review-2026-12.md",
+        "plan-m97-m101-synapse-v8-1-consolidation-and-hygiene.md",
+    }
+    for root in scan_roots:
+        files = [root] if root.is_file() else sorted(root.rglob("*"))
+        for fp in files:
+            if not fp.is_file() or fp.suffix not in {".md", ".sh", ".ipynb"}:
+                continue
+            if "archive" in fp.parts or fp.name in exempt_names:
+                continue
+            txt = fp.read_text(encoding="utf-8")
+            for pat in forbidden_patterns:
+                assert pat not in txt, f"Forbidden stale reference {pat!r} found in {fp}"
+            if fp.suffix == ".md" and fp.parts[-2:] != ("SKILL.md",):
+                m = re.match(r"^---\n(.*?)\n---\n", txt, flags=re.DOTALL)
+                if m:
+                    tm = re.search(
+                        r"^tags:\s*\n?\s*\[([^\]]*)\]",
+                        m.group(1),
+                        flags=re.MULTILINE | re.DOTALL,
+                    )
+                    if tm:
+                        for raw_tag in tm.group(1).split(","):
+                            tag = raw_tag.strip().strip("\"'")
+                            if tag:
+                                assert re.fullmatch(r"[a-z0-9_]+", tag), (
+                                    f"Non-snake_case tag {tag!r} in {fp}"
+                                )

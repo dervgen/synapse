@@ -52,7 +52,7 @@ PYTHONPATH=python python scripts/run_motion_bench.py \
 python scripts/build_motion_bench_dataset.py \
   --output-dir /path/to/motion_bench_v1 \
   --renderer fulgur \
-  --hero-rigs-dir h:/dervgen/fulgur/samples/assets/models
+  --hero-rigs-dir ../fulgur/samples/assets/models
 
 # Optional offline path-traced GT videos via caelum-core (or both)
 python scripts/build_motion_bench_dataset.py \

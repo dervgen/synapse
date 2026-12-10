@@ -2,7 +2,7 @@
 type: Standard
 title: "Synapse Wire Contracts & Interop Specifications (SSOT)"
 description: "本文件为 Synapse 与上游渲染引擎（`fulgur`, `caelum-core`）、下游调度农场（`render-farm`）及基础库（`@aether`）交互的跨语言唯一事实源（Canonical Wire SSOT）。"
-tags: [synapse, wire-contract, fgpp]
+tags: [synapse, wire_contract, fgpp]
 status: active
 last_revised: 2026-12-10
 stale_after: 2027-11-19T00:00:00Z
