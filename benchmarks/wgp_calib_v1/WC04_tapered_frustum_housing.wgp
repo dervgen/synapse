@@ -1,0 +1,3 @@
+@blueprint WC04_tapered_frustum_housing [category: "calibration.frustum", bbox_m: [0.16, 0.06, 0.16]] {
+  @part frustum_body {"domain_category": "generic_rigid", "local_offset_m": [0.0, 0.0, 0.0], "local_rotation_quat": [0.0, 0.0, 0.0, 1.0], "operator": {"axis": "Y", "depth_m": 0.06, "hole_loops_2d": [], "op": "extrude", "open_end_cap": false, "open_start_cap": false, "outer_loop_2d": [[-0.08, -0.08], [0.08, -0.08], [0.08, 0.08], [-0.08, 0.08]], "taper_deg": 15.0}, "part_id": "frustum_body", "sockets": [], "topology_policy": "strict"}
+}
