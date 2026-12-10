@@ -163,6 +163,41 @@ def _build_default_hand_region_mask_rgba(h: int, w: int) -> np.ndarray:
     return np.asarray(np.clip(rgba, 0.0, 1.0), dtype=np.float32)
 
 
+def estimate_foreground_skin_mask(
+    rgb01: np.ndarray, *, bg_dist_threshold: float = 0.055
+) -> np.ndarray:
+    """Detect uniform studio backdrop (e.g. #808080 macro plates) and return soft [0, 1] skin mask.
+
+    For full-frame UV sheets with no uniform studio border, returns an all-ones mask so
+    existing UV-space pipelines remain unchanged.
+    """
+    h, w, _ = rgb01.shape
+    border_pixels = np.concatenate(
+        [rgb01[0, :, :], rgb01[-1, :, :], rgb01[:, 0, :], rgb01[:, -1, :]],
+        axis=0,
+    )
+    bg_color = np.median(border_pixels, axis=0)
+    # Only treat border as a studio backdrop when it is achromatic (gray/white/black);
+    # full-frame UV skin textures have warm R>B chromophore chroma and must stay unmasked.
+    bg_chroma = float(np.max(bg_color) - np.min(bg_color))
+    if bg_chroma > 0.06:
+        return np.ones((h, w), dtype=np.float32)
+
+    border_dists = np.linalg.norm(border_pixels - bg_color[None, :], axis=-1)
+    uniform_border_ratio = float(np.mean(border_dists < bg_dist_threshold))
+    if uniform_border_ratio < 0.45:
+        return np.ones((h, w), dtype=np.float32)
+
+    dists = np.linalg.norm(rgb01 - bg_color[None, None, :], axis=-1)
+    fg = (dists >= bg_dist_threshold).astype(np.float32)
+    # Erode 2 px via Gaussian threshold to exclude silhouette-edge gradient spikes.
+    eroded = (separable_gaussian(fg, 1.5) >= 0.85).astype(np.float32)
+    fg_ratio = float(np.mean(eroded))
+    if fg_ratio < 0.05 or fg_ratio > 0.92:
+        return np.ones((h, w), dtype=np.float32)
+    return np.asarray(eroded, dtype=np.float32)
+
+
 def bake_dual_pose_skin_detail(
     *,
     neutral_plate_rgb: np.ndarray,
@@ -211,6 +246,14 @@ def bake_dual_pose_skin_detail(
     delit_neu = delight_skin_plate(neu_rgb)
     delit_flx = delight_skin_plate(flx_aligned)
 
+    # Detect foreground skin overlap so uniform studio backdrop (#808080) never dilutes
+    # dual-state angular deltas or pollutes region masks.
+    fg_neu = estimate_foreground_skin_mask(neu_rgb)
+    fg_flx = estimate_foreground_skin_mask(flx_aligned)
+    fg_overlap = fg_neu * fg_flx
+    if float(np.mean(fg_overlap)) < 0.03:
+        fg_overlap = fg_neu
+
     lum_neu = _luminance(delit_neu)
     lum_flx = _luminance(delit_flx)
 
@@ -222,18 +265,24 @@ def bake_dual_pose_skin_detail(
     flx_low = separable_gaussian(lum_flx, 6.0)
     flx_mid = separable_gaussian(lum_flx, 1.5) - flx_low
 
-    base_normal = _height_to_tangent_normal(neu_mid, strength=cfg.normal_strength)
-    micro_pore_normal = _height_to_tangent_normal(neu_hf, strength=cfg.normal_strength * 1.4)
+    base_normal = _height_to_tangent_normal(neu_mid * fg_neu, strength=cfg.normal_strength)
+    micro_pore_normal = _height_to_tangent_normal(
+        neu_hf * fg_neu, strength=cfg.normal_strength * 1.4
+    )
 
     # Flexed vs neutral mid-frequency crease differential:
     # Darkened valleys (lum_flx < lum_neu) -> compression folds;
     # Brightened/flattened ridges (lum_flx > lum_neu) -> stretch flattening.
-    diff_mid = flx_mid - neu_mid
+    diff_mid = (flx_mid - neu_mid) * fg_overlap
     compress_height = np.minimum(diff_mid, 0.0) * float(cfg.delta_gain)
     stretch_height = np.maximum(diff_mid, 0.0) * float(cfg.delta_gain)
 
-    flex_comp_n = _height_to_tangent_normal(neu_mid + compress_height, strength=cfg.normal_strength)
-    flex_str_n = _height_to_tangent_normal(neu_mid + stretch_height, strength=cfg.normal_strength)
+    flex_comp_n = _height_to_tangent_normal(
+        neu_mid * fg_neu + compress_height, strength=cfg.normal_strength
+    )
+    flex_str_n = _height_to_tangent_normal(
+        neu_mid * fg_neu + stretch_height, strength=cfg.normal_strength
+    )
 
     compress_normal = rnm_inverse_delta(flex_comp_n, base_normal)
     stretch_normal = rnm_inverse_delta(flex_str_n, base_normal)
@@ -253,6 +302,8 @@ def bake_dual_pose_skin_detail(
         if region_mask_rgba is not None
         else _build_default_hand_region_mask_rgba(h, w)
     )
+    if float(np.mean(fg_overlap)) < 0.95:
+        mask_rgba = np.asarray(mask_rgba * fg_overlap[..., None], dtype=np.float32)
 
     out_path = Path(output_dir)
     out_path.mkdir(parents=True, exist_ok=True)
