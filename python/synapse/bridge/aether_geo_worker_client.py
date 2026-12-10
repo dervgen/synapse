@@ -373,18 +373,20 @@ class AetherGeoWorkerClient:
                 str(in_path),
                 "--output",
                 str(out_path),
+                "--sandbox-dir",
+                str(tmp_dir),
             ]
             if params_payload is not None:
                 merged_params: dict[str, object] = dict(params_payload)
                 if stage_file_params:
-                    for key, src_path in stage_file_params.items():
+                    for idx, (key, src_path) in enumerate(stage_file_params.items()):
                         src = Path(src_path)
                         if not src.is_file():
                             raise ContractValidationError(
                                 f"Required worker parameter file '{key}' not found: {src}",
                                 agent_fix_hint="Ensure guide/config file exists before invoking aether_geo_worker.",
                             )
-                        staged = tmp_dir / src.name
+                        staged = tmp_dir / f"param_{idx}_{src.name}"
                         shutil.copyfile(src, staged)
                         merged_params[key] = str(staged)
                 cmd.extend(["--params", json.dumps(merged_params)])
@@ -530,6 +532,8 @@ class AetherGeoWorkerClient:
                 "profile_sweep",
                 "--output",
                 str(out_path),
+                "--sandbox-dir",
+                str(tmp),
                 "--params",
                 json.dumps(payload),
             ]

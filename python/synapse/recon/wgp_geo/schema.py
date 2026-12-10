@@ -267,7 +267,7 @@ class WgpGeoBlueprint(BaseModel):
 
     model_config = ConfigDict(extra="forbid")
 
-    wgp_version: Literal["2.0.0"] = "2.0.0"
+    wgp_version: Literal["2.0.0", "2.1"] = "2.0.0"
     schema_version: Literal["wgp_geo_blueprint.v1"] = "wgp_geo_blueprint.v1"
     blueprint_id: str = Field(..., min_length=1)
     category: str = Field(..., min_length=1)
@@ -604,6 +604,38 @@ def verify_wgp_geo_blueprint(
             )
 
     return resolved
+
+
+def verify_with_wgp_if_available(
+    blueprint: WgpGeoBlueprint,
+    *,
+    param_overrides: dict[str, float] | None = None,
+) -> dict[str, Any]:
+    """Optionally cross-verify a ``WgpGeoBlueprint`` via Layer 0.5 ``wgp.geo_verifier`` if installed."""
+    resolved = verify_wgp_geo_blueprint(blueprint, param_overrides=param_overrides)
+    try:
+        import importlib
+
+        wgp_gv = importlib.import_module("wgp.geo_verifier")
+        verify_fn = getattr(wgp_gv, "verify_geo_blueprint", None)
+    except ImportError:
+        verify_fn = None
+
+    if callable(verify_fn):
+        doc = blueprint.model_dump(mode="json")
+        report = verify_fn(doc, param_overrides=param_overrides)
+        if not getattr(report, "valid", True):
+            violations = [
+                f"{getattr(v, 'rule_id', 'WGP')}: {getattr(v, 'message', str(v))}"
+                for v in getattr(report, "violations", ())
+            ]
+            raise ContractValidationError(
+                f"Layer 0.5 wgp.geo_verifier rejected '{blueprint.blueprint_id}': "
+                + "; ".join(violations),
+                agent_fix_hint="Fix WGP-Geo schema/invariant violations reported by wgp.geo_verifier.",
+            )
+        return {"verifier": "wgp+synapse", "resolved_params": resolved}
+    return {"verifier": "synapse", "resolved_params": resolved}
 
 
 def format_wgp_geo_dsl(blueprint: WgpGeoBlueprint) -> str:

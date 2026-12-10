@@ -101,12 +101,15 @@ class InverseDecompositionResult:
     backend_name: str = "analytical_vision_v1"
 
     def to_summary_dict(self) -> dict[str, Any]:
+        best_iou = round(self.final_ortho_iou, 6)
         return {
             "blueprint_id": self.blueprint.blueprint_id,
             "backend": self.backend_name,
             "part_count": len(self.blueprint.parts),
             "initial_ortho_iou": round(self.initial_ortho_iou, 6),
-            "final_ortho_iou": round(self.final_ortho_iou, 6),
+            "final_ortho_iou": best_iou,
+            "best_iou": best_iou,
+            "rounds_run": len(self.rounds),
             "iou_gain": round(self.final_ortho_iou - self.initial_ortho_iou, 6),
             "all_manifold": self.compiled.all_manifold,
             "geometry_sha256": self.compiled.geometry_sha256,

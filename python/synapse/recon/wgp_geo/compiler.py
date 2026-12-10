@@ -76,8 +76,11 @@ class CompiledWgpAsset:
             "part_count": len(self.parts),
             "total_vertices": len(self.merged_vertices),
             "total_faces": len(self.merged_faces),
+            "vertex_count": len(self.merged_vertices),
+            "face_count": len(self.merged_faces),
             "all_manifold": self.all_manifold,
             "geometry_sha256": self.geometry_sha256,
+            "mesh_sha256": self.geometry_sha256,
             "execution_backend": self.execution_backend,
             "native_ops_used": list(self.native_ops_used),
             "connectors": [c.to_dict() for c in self.connectors],
@@ -530,7 +533,12 @@ class WgpGeoCompiler:
                 assembly_id=blueprint.blueprint_id,
             )
 
-        exec_backend = "aether_geo_worker" if native_ops_used else "python_oracle"
+        if not native_ops_used:
+            exec_backend = "python_oracle"
+        elif len(native_ops_used) >= len(blueprint.parts):
+            exec_backend = "aether_geo_worker"
+        else:
+            exec_backend = "hybrid_aether_python"
         return CompiledWgpAsset(
             blueprint_id=blueprint.blueprint_id,
             resolved_params=resolved_params,

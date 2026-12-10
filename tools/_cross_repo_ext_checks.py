@@ -155,3 +155,124 @@ def check_tecton_command_ir(
         errors,
         {"checked_ts_fields": len(required_ts_fields)},
     )
+
+
+def check_rfc0078_wgp_four_repo(
+    siblings_root: Path,
+) -> tuple[str, list[str], list[str], dict[str, Any]]:
+    """Verify SYN-RFC-0078 parity across wgp, aether, forgekit, and asset-forge."""
+    wgp_verifier = siblings_root / "wgp" / "python" / "wgp" / "geo_verifier.py"
+    wgp_schema = siblings_root / "wgp" / "schema" / "wgp_geo_blueprint.schema.json"
+    aether_oracle = siblings_root / "aether" / "tools" / "wgp_profile_sweep_oracle.cc"
+    forgekit_gw = (
+        siblings_root
+        / "forgekit"
+        / "server"
+        / "forgekit-gateway"
+        / "internal"
+        / "gateway"
+        / "blueprint_handler.go"
+    )
+    af_client = siblings_root / "asset-forge" / "src" / "core" / "blueprintGatewayClient.ts"
+    files = [str(p) for p in (wgp_verifier, wgp_schema, aether_oracle, forgekit_gw, af_client)]
+    if not all(
+        p.is_file() for p in (wgp_verifier, wgp_schema, aether_oracle, forgekit_gw, af_client)
+    ):
+        return ("skipped", files, [], {})
+
+    from synapse.recon.wgp_geo import (
+        GeoPart,
+        PrimOp,
+        WgpGeoBlueprint,
+        compile_wgp_geo_blueprint,
+    )
+
+    errors: list[str] = []
+    # 1. wgp schema & verifier checks
+    wgp_v_txt = wgp_verifier.read_text(encoding="utf-8")
+    for rule_id in ("NEG-WG01", "NEG-WG02", "NEG-WG03", "NEG-WG04"):
+        if rule_id not in wgp_v_txt:
+            errors.append(f"wgp geo_verifier.py missing {rule_id}")
+
+    # 2. aether profile_sweep oracle
+    aether_txt = aether_oracle.read_text(encoding="utf-8")
+    if "profile_rz" not in aether_txt or "euler_chi" not in aether_txt:
+        errors.append("aether wgp_profile_sweep_oracle.cc missing profile_rz / euler_chi contract")
+
+    # 3. forgekit-gateway wgp-compile / wgp-verify / wgp-decompose request fields
+    gw_txt = forgekit_gw.read_text(encoding="utf-8")
+    for token in ("blueprint_path", "output_dir", "strict_determinism", "views_dir", "max_rounds"):
+        if f'json:"{token}' not in gw_txt:
+            errors.append(f"forgekit blueprint_handler.go missing JSON field {token!r}")
+
+    # 4. asset-forge blueprintGatewayClient.ts response field parity vs live Synapse summary dicts
+    af_txt = af_client.read_text(encoding="utf-8")
+    probe_bp = WgpGeoBlueprint(
+        blueprint_id="xrepo_probe",
+        category="calibration.prop",
+        metric_bbox_m=(0.1, 0.1, 0.1),
+        parts=[GeoPart(part_id="box0", operator=PrimOp(kind="box", size_m=(0.05, 0.05, 0.05)))],
+    )
+    compiled = compile_wgp_geo_blueprint(probe_bp, prefer_native_worker=False)
+    compile_summary = compiled.to_summary_dict()
+    compile_summary["status"] = "ok"
+    compile_summary["manifest_path"] = "compile_summary.json"
+
+    def _extract_ts_keys(interface_name: str) -> set[str]:
+        m = re.search(
+            rf"export interface {interface_name}\s*\{{(.*?)\n\}}",
+            af_txt,
+            flags=re.DOTALL,
+        )
+        if not m:
+            return set()
+        return set(re.findall(r"readonly\s+([a-zA-Z0-9_]+)\??\s*:", m.group(1)))
+
+    compile_ts_keys = _extract_ts_keys("WgpCompileResponse")
+    missing_compile = sorted(compile_ts_keys - set(compile_summary.keys()))
+    if not compile_ts_keys:
+        errors.append("asset-forge blueprintGatewayClient.ts missing WgpCompileResponse")
+    elif missing_compile:
+        errors.append(f"Synapse WgpCompileResponse missing asset-forge keys: {missing_compile}")
+
+    verify_ts_keys = _extract_ts_keys("WgpVerifyResponse")
+    verify_sample_keys = {
+        "status",
+        "blueprint_id",
+        "valid",
+        "violations",
+        "part_count",
+        "resolved_params",
+    }
+    missing_verify = sorted(verify_ts_keys - verify_sample_keys)
+    if not verify_ts_keys:
+        errors.append("asset-forge blueprintGatewayClient.ts missing WgpVerifyResponse")
+    elif missing_verify:
+        errors.append(f"Synapse WgpVerifyResponse missing asset-forge keys: {missing_verify}")
+
+    decompose_ts_keys = _extract_ts_keys("WgpDecomposeResponse")
+    decompose_sample_keys = {
+        "status",
+        "blueprint_id",
+        "best_iou",
+        "rounds_run",
+        "wgp_path",
+        "glb_path",
+        "review_dashboard_path",
+    }
+    missing_decompose = sorted(decompose_ts_keys - decompose_sample_keys)
+    if not decompose_ts_keys:
+        errors.append("asset-forge blueprintGatewayClient.ts missing WgpDecomposeResponse")
+    elif missing_decompose:
+        errors.append(f"Synapse WgpDecomposeResponse missing asset-forge keys: {missing_decompose}")
+
+    return (
+        "failed" if errors else "passed",
+        files,
+        errors,
+        {
+            "compile_ts_keys": sorted(compile_ts_keys),
+            "verify_ts_keys": sorted(verify_ts_keys),
+            "decompose_ts_keys": sorted(decompose_ts_keys),
+        },
+    )

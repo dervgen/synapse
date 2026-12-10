@@ -209,6 +209,7 @@ def _cmd_wgp_geo_verify(args: argparse.Namespace) -> dict[str, Any]:
         "blueprint_id": bp.blueprint_id,
         "part_count": len(bp.parts),
         "resolved_params": resolved,
+        "violations": [],
     }
 
 
@@ -241,6 +242,7 @@ def _cmd_wgp_geo_compile(args: argparse.Namespace) -> dict[str, Any]:
         summary_path = Path(str(out_raw)) / "compile_summary.json"
         summary_path.write_text(json.dumps(payload, indent=2), encoding="utf-8")
         payload["summary_json"] = str(summary_path)
+        payload["manifest_path"] = str(summary_path)
     return payload
 
 
@@ -462,6 +464,7 @@ def _cmd_wgp_geo_decompose(args: argparse.Namespace) -> dict[str, Any]:
         payload["blueprint_json_path"] = str(json_file)
         payload["glb_path"] = str(glb_file)
         payload["dashboard_md_path"] = str(md_file)
+        payload["review_dashboard_path"] = str(md_file)
     return payload
 
 
