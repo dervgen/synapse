@@ -2,11 +2,12 @@
 
 from __future__ import annotations
 
-import hashlib
 import os
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
+
+from synapse.io.hashing import sha256_file
 
 
 @dataclass(frozen=True)
@@ -21,14 +22,7 @@ class SandboxViolation:
 
 def _compute_sha256(path: Path) -> str:
     """Compute hex SHA256 digest of a file."""
-    h = hashlib.sha256()
-    with open(path, "rb") as f:
-        while True:
-            chunk = f.read(65536)
-            if not chunk:
-                break
-            h.update(chunk)
-    return h.hexdigest()
+    return sha256_file(path)
 
 
 def _check_ancestor_symlinks(p: Path) -> str | None:

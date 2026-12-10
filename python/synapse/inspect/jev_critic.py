@@ -17,16 +17,14 @@ Heavy dependencies are NOT required for this module (pure math + stdlib + numpy 
 from __future__ import annotations
 
 import datetime
-import json
 import math
-import urllib.error
-import urllib.request
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any, ClassVar, Literal, Protocol, cast, runtime_checkable
 
 import numpy as np
 
+from synapse.bridge.http_json import http_json_request
 from synapse.errors import (
     BackendUnavailableError,
     ContractValidationError,
@@ -421,24 +419,15 @@ class HttpJevTransport:
             "temperature": 0.0,
         }
 
-        req = urllib.request.Request(
-            self.endpoint_url,
-            data=json.dumps(payload).encode("utf-8"),
-            headers={"Content-Type": "application/json"},
-            method="POST",
-        )
-        if self.api_key:
-            req.add_header("Authorization", f"Bearer {self.api_key}")
-
         try:
-            from synapse.bridge.http_security import safe_urlopen
-
-            with safe_urlopen(
-                req, timeout=self.timeout, allow_loopback=self.allow_loopback
-            ) as resp:
-                resp_bytes = resp.read()
-                data = json.loads(resp_bytes.decode("utf-8"))
-        except (urllib.error.URLError, urllib.error.HTTPError, TimeoutError, OSError) as exc:
+            data = http_json_request(
+                self.endpoint_url,
+                payload=payload,
+                bearer_token=self.api_key or None,
+                timeout_sec=self.timeout,
+                allow_loopback=self.allow_loopback,
+            )
+        except BackendUnavailableError as exc:
             raise ConnectionError(f"HTTP request to '{self.endpoint_url}' failed: {exc}") from exc
 
         choices = data.get("choices", [])

@@ -43,6 +43,7 @@ from synapse.bench._four_track_probes import (
 )
 from synapse.bench.compare import aggregate_four_track_scores, compare_runs
 from synapse.bench.report import render_comparison_html
+from synapse.bridge.http_json import resolve_gemini_api_key
 from synapse.errors import (
     AssetNotFoundError,
     BackendUnavailableError,
@@ -338,18 +339,13 @@ def _build_adapter_spec(
         )
 
     if token in ("kling", "seedance", "veo"):
-        from synapse.adapters.cloud import (
-            HttpCloudTransport,
-            KlingAdapter,
-            SeedanceAdapter,
-            VeoAdapter,
-        )
+        from synapse.adapters import cloud as _cloud
 
         env_prefix = token.upper()
         api_url = url or os.environ.get(f"{env_prefix}_API_URL", "").strip()
-        api_token = os.environ.get(f"{env_prefix}_API_TOKEN", "").strip()
-        if token == "veo" and not api_token:
-            api_token = os.environ.get("GOOGLE_API_KEY", "").strip()
+        api_token = os.environ.get(f"{env_prefix}_API_TOKEN", "").strip() or (
+            resolve_gemini_api_key().api_key if token == "veo" else ""
+        )
         if not api_url or not api_token:
             raise BackendUnavailableError(
                 f"Cloud adapter '{token}' requires endpoint URL and API credentials "
@@ -358,11 +354,13 @@ def _build_adapter_spec(
                     f"Export {env_prefix}_API_URL and {env_prefix}_API_TOKEN (or pass --serving-url)."
                 ),
             )
-        transport = HttpCloudTransport(provider=token, api_token=api_token, endpoint_url=api_url)
+        transport = _cloud.HttpCloudTransport(
+            provider=token, api_token=api_token, endpoint_url=api_url
+        )
         adapter_cls: Any = {
-            "kling": KlingAdapter,
-            "seedance": SeedanceAdapter,
-            "veo": VeoAdapter,
+            "kling": _cloud.KlingAdapter,
+            "seedance": _cloud.SeedanceAdapter,
+            "veo": _cloud.VeoAdapter,
         }[token]
         return _AdapterSpec(
             label=token,

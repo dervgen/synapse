@@ -17,14 +17,13 @@ from __future__ import annotations
 import base64
 import json
 import os
-import urllib.error
-import urllib.request
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any
 
 import numpy as np
 
+from synapse.bridge.http_json import http_json_request, resolve_gemini_api_key
 from synapse.errors import BackendUnavailableError, ContractValidationError
 from synapse.metrics.motion_fidelity import (
     MotionFidelityReport,
@@ -250,28 +249,18 @@ def _default_http_transport(
     headers: dict[str, str],
     timeout_sec: float,
 ) -> dict[str, Any]:
-    req = urllib.request.Request(
-        url,
-        data=json.dumps(payload).encode("utf-8"),
-        headers=headers,
-        method="POST",
-    )
-    from synapse.bridge.http_security import safe_urlopen
-
     try:
-        with safe_urlopen(req, timeout=timeout_sec, allow_loopback=True) as resp:
-            body: dict[str, Any] = json.loads(resp.read().decode("utf-8"))
-            return body
-    except urllib.error.HTTPError as exc:
-        detail = exc.read().decode("utf-8", errors="replace")[:300]
+        return http_json_request(
+            url,
+            payload=payload,
+            headers=headers,
+            timeout_sec=timeout_sec,
+            allow_loopback=True,
+        )
+    except ContractValidationError as exc:
         raise BackendUnavailableError(
-            f"VLM SSAE judge endpoint HTTP {exc.code}: {detail}",
+            f"VLM SSAE judge endpoint invalid response at {url}: {exc}",
             agent_fix_hint="Verify VLM judge endpoint URL, API key, and model availability.",
-        ) from exc
-    except Exception as exc:
-        raise BackendUnavailableError(
-            f"VLM SSAE judge endpoint unreachable at {url}: {exc}",
-            agent_fix_hint="Check network access and DERVGEN_GEMINI_ENDPOINT / API credentials.",
         ) from exc
 
 
@@ -331,16 +320,13 @@ class HttpVlmSsaeJudge:
         return endpoint_url, env_name
 
     def _resolve_api_key(self) -> str | None:
-        candidates = (
-            [self.api_key_env_var]
+        env_order = (
+            (self.api_key_env_var,)
             if self.api_key_env_var
-            else ["DERVGEN_GEMINI_API_KEY", "GEMINI_API_KEY", "OPENAI_API_KEY"]
+            else ("DERVGEN_GEMINI_API_KEY", "GEMINI_API_KEY", "OPENAI_API_KEY")
         )
-        for key_var in candidates:
-            val = os.environ.get(key_var, "").strip()
-            if val:
-                return val
-        return None
+        cred = resolve_gemini_api_key(env_order=env_order)
+        return cred.api_key or None
 
     def __call__(self, spec: SsaePromptSpec, contact_sheet_png: bytes) -> str:
         endpoint_url, _ = self.resolve_endpoint()

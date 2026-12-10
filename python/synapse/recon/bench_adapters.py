@@ -15,10 +15,7 @@ Provides ``RECON_ADAPTER_REGISTRY`` covering:
 from __future__ import annotations
 
 import base64
-import json
 import time
-import urllib.error
-import urllib.request
 from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
@@ -26,6 +23,7 @@ from typing import Any
 
 import numpy as np
 
+from synapse.bridge.http_json import http_json_request
 from synapse.errors import AssetNotFoundError, BackendUnavailableError, ContractValidationError
 from synapse.models.profiles import STUDIO_MODEL_PROFILES
 from synapse.recon.preprocess import ReconStageContext
@@ -307,7 +305,6 @@ def _make_serving_adapter(
             decode_foundary_ndarray,
             encode_foundary_ndarray,
         )
-        from synapse.bridge.http_security import safe_urlopen
 
         service_name = _SERVING_SERVICE_ROUTE_MAP.get(model_id, model_id)
         encoded_views = [
@@ -329,21 +326,14 @@ def _make_serving_adapter(
                 "shading_mode": ctx.shading_mode,
             },
         }
-        req = urllib.request.Request(
-            f"{serving_url.rstrip('/')}/v1/{service_name}",
-            data=json.dumps(payload).encode("utf-8"),
-            headers={"Content-Type": "application/json", "Accept": "application/json"},
-            method="POST",
-        )
-
         try:
-            with safe_urlopen(
-                req,
-                timeout=float(params.get("timeout_sec", 120.0)),
+            resp_data = http_json_request(
+                f"{serving_url.rstrip('/')}/v1/{service_name}",
+                payload=payload,
+                timeout_sec=float(params.get("timeout_sec", 120.0)),
                 allow_loopback=True,
-            ) as resp:
-                resp_data = json.loads(resp.read().decode("utf-8"))
-        except (urllib.error.URLError, TimeoutError, OSError) as exc:
+            )
+        except BackendUnavailableError as exc:
             raise BackendUnavailableError(
                 f"Failed to reach dervgen_serving for '{model_id}' at {serving_url}: {exc}",
                 agent_fix_hint="Verify dervgen_serving health endpoint and GPU availability.",

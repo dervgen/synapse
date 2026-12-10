@@ -25,7 +25,6 @@ import base64
 import io
 import json
 import os
-import urllib.request
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import Any
@@ -33,6 +32,7 @@ from typing import Any
 import numpy as np
 from numpy.typing import NDArray
 
+from synapse.bridge.http_json import http_json_request, resolve_gemini_api_key
 from synapse.metrics.fgpp_fidelity import silhouette_iou
 from synapse.morph.controller import MorphRouteId
 from synapse.morph.diff_engine import compute_contour_chamfer_norm
@@ -142,12 +142,10 @@ class VlmMorphPlanner:
         self.vlm_endpoint_url = (
             vlm_endpoint_url or os.environ.get("OMNIMORPH_VLM_URL") or ""
         ).strip()
-        self.api_key = (
-            api_key
-            or os.environ.get("OMNIMORPH_VLM_API_KEY")
-            or os.environ.get("GEMINI_API_KEY")
-            or ""
-        ).strip()
+        self.api_key = resolve_gemini_api_key(
+            api_key,
+            env_order=("OMNIMORPH_VLM_API_KEY", "GEMINI_API_KEY", "GOOGLE_API_KEY"),
+        ).api_key
         self.model_name = model_name
         self.timeout_sec = float(timeout_sec)
         self.allow_loopback = bool(allow_loopback)
@@ -196,27 +194,20 @@ class VlmMorphPlanner:
             if idx < len(rendered_rgbs):
                 content_parts.append(_img_part(rendered_rgbs[idx]))
 
-        body = json.dumps(
-            {
-                "model": self.model_name,
-                "messages": [{"role": "user", "content": content_parts}],
-                "temperature": 0.1,
-                "response_format": {"type": "json_object"},
-            }
-        ).encode("utf-8")
-        headers = {"Content-Type": "application/json"}
-        if self.api_key:
-            headers["Authorization"] = f"Bearer {self.api_key}"
-        req = urllib.request.Request(
-            self.vlm_endpoint_url, data=body, headers=headers, method="POST"
-        )
-        from synapse.bridge.http_security import read_bounded_response, safe_urlopen
-
+        payload = {
+            "model": self.model_name,
+            "messages": [{"role": "user", "content": content_parts}],
+            "temperature": 0.1,
+            "response_format": {"type": "json_object"},
+        }
         try:
-            with safe_urlopen(
-                req, timeout=self.timeout_sec, allow_loopback=self.allow_loopback
-            ) as resp:
-                raw = json.loads(read_bounded_response(resp).decode("utf-8"))
+            raw = http_json_request(
+                self.vlm_endpoint_url,
+                payload=payload,
+                bearer_token=self.api_key or None,
+                timeout_sec=self.timeout_sec,
+                allow_loopback=self.allow_loopback,
+            )
             text = raw["choices"][0]["message"]["content"]
             parsed = json.loads(text)
             route = str(parsed.get("route_id", current_route))
