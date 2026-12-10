@@ -13,16 +13,16 @@ Deterministic exit codes:
 from __future__ import annotations
 
 import argparse
-import json
 import sys
 from pathlib import Path
+from typing import Any
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 if str(REPO_ROOT / "python") not in sys.path:
     sys.path.insert(0, str(REPO_ROOT / "python"))
 
 from synapse.bench.recon_runner import ReconBenchRunConfig, run_recon_bench
-from synapse.errors import SynapseError
+from synapse.cli.common import run_script_cli
 
 
 def _parse_csv(raw: str) -> tuple[str, ...]:
@@ -91,18 +91,11 @@ def main(argv: list[str] | None = None) -> int:
         export_traceboard=args.export_traceboard,
     )
 
-    try:
+    def _run() -> tuple[dict[str, Any], int]:
         res = run_recon_bench(cfg)
-    except SynapseError as exc:
-        if args.json:
-            print(json.dumps(exc.to_json_dict(), indent=2))
-        else:
-            print(f"[ERROR exit={int(exc.exit_code)}] {exc}", file=sys.stderr)
-        return int(exc.exit_code)
+        return res, int(res["exit_code"])
 
-    if args.json:
-        print(json.dumps(res, indent=2))
-    else:
+    def _print_human(res: dict[str, Any]) -> None:
         for sc in res["scorecards"]:
             agg = sc["aggregate_metrics"]
             print(
@@ -110,7 +103,13 @@ def main(argv: list[str] | None = None) -> int:
                 f"passed={sc['passed']} composite={agg.get('composite_score', 0.0):.2f} "
                 f"chamfer={agg.get('sim3_chamfer_mm', float('nan')):.2f}mm"
             )
-    return int(res["exit_code"])
+
+    return run_script_cli(
+        _run,
+        json_mode=bool(args.json),
+        indent=2,
+        on_human_output=_print_human,
+    )
 
 
 if __name__ == "__main__":

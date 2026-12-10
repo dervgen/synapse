@@ -5,14 +5,13 @@
 from __future__ import annotations
 
 import argparse
-import json
-import sys
 from pathlib import Path
 from typing import Any
 
 from synapse.bench.wgp_roundtrip_bench import run_wgp_roundtrip_pilot_suite
 from synapse.bench.wgp_roundtrip_catalog import run_wgp_roundtrip_24slot_replay
-from synapse.errors import ExitCode, SynapseError
+from synapse.cli.common import run_script_cli
+from synapse.errors import ExitCode
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -39,60 +38,25 @@ def main(argv: list[str] | None = None) -> int:
     staged_dir = Path(args.staged_dir) if args.staged_dir else None
     out_dir = Path(args.output) if args.output else None
 
-    try:
-        payload: dict[str, Any]
-        all_passed: bool
+    def _run() -> tuple[dict[str, Any], int]:
         if args.mode == "replay":
             rep24 = run_wgp_roundtrip_24slot_replay(
-                manifest_path=manifest_path,
-                staged_dir=staged_dir,
-                output_dir=out_dir,
+                manifest_path=manifest_path, staged_dir=staged_dir, output_dir=out_dir
             )
-            payload = rep24.to_dict()
-            all_passed = rep24.all_passed
+            payload, all_passed = rep24.to_dict(), rep24.all_passed
         else:
-            rep = run_wgp_roundtrip_pilot_suite(
-                manifest_path=manifest_path,
-                output_dir=out_dir,
-            )
-            payload = rep.to_dict()
-            all_passed = rep.all_passed
-    except SynapseError as exc:
-        if args.json:
-            json.dump(exc.to_json_dict("wgp-roundtrip-bench"), sys.stdout, default=str)
-            print()
-        else:
-            print(f"[WGP-RoundTrip-Bench] {exc}. {exc.agent_fix_hint}", file=sys.stderr)
-        return int(exc.exit_code)
-    except Exception as exc:
-        code = (
-            ExitCode.RESOURCE_MISSING
-            if isinstance(exc, FileNotFoundError)
-            else ExitCode.CONTRACT_ERROR
-        )
-        err = SynapseError(
-            str(exc), code, "Check --manifest / --staged-dir / --output arguments and retry."
-        )
-        if args.json:
-            json.dump(err.to_json_dict("wgp-roundtrip-bench"), sys.stdout, default=str)
-            print()
-        else:
-            print(
-                f"[WGP-RoundTrip-Bench] Unexpected error ({type(exc).__name__}): {exc}",
-                file=sys.stderr,
-            )
-        return int(err.exit_code)
+            rep = run_wgp_roundtrip_pilot_suite(manifest_path=manifest_path, output_dir=out_dir)
+            payload, all_passed = rep.to_dict(), rep.all_passed
+        payload["status"] = "ok" if all_passed else "gate_failed"
+        return payload, int(ExitCode.OK if all_passed else ExitCode.CIRCUIT_BREAKER)
 
-    payload["status"] = "ok" if all_passed else "gate_failed"
-    if args.json:
-        json.dump(payload, sys.stdout)
-        print()
-    elif args.mode == "replay":
-        print(
-            f"[WGP-RoundTrip-Bench replay] passed={payload['passed_count']}/{payload['slot_count']} "
-            f"elapsed={payload['elapsed_ms']:.1f}ms"
-        )
-    else:
+    def _print_human(payload: dict[str, Any]) -> None:
+        if args.mode == "replay":
+            print(
+                f"[WGP-RoundTrip-Bench replay] passed={payload['passed_count']}/{payload['slot_count']} "
+                f"elapsed={payload['elapsed_ms']:.1f}ms"
+            )
+            return
         for row in payload["pilot_results"]:
             tag = "PASS" if row["passed"] else "FAIL"
             ga, gb, gc = row["gate_a"], row["gate_b"], row["gate_c"]
@@ -101,7 +65,15 @@ def main(argv: list[str] | None = None) -> int:
                 f"GateB_PartF1={gb['part_graph_f1']:.3f} "
                 f"GateC_CD={gc['init_chamfer_mm']:.2f}->{gc['refined_chamfer_mm']:.2f}mm"
             )
-    return int(ExitCode.OK if all_passed else ExitCode.CIRCUIT_BREAKER)
+
+    return run_script_cli(
+        _run,
+        json_mode=bool(args.json),
+        trace_id="wgp-roundtrip-bench",
+        prefix="[WGP-RoundTrip-Bench]",
+        on_human_output=_print_human,
+        unexpected_hint="Check --manifest / --staged-dir / --output arguments and retry.",
+    )
 
 
 if __name__ == "__main__":

@@ -4,16 +4,16 @@
 from __future__ import annotations
 
 import argparse
-import json
 import sys
 from pathlib import Path
+from typing import Any
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 if str(REPO_ROOT / "python") not in sys.path:
     sys.path.insert(0, str(REPO_ROOT / "python"))
 
 from synapse.bench.gen_tex_bench import GenTexMode, run_gentex_bench
-from synapse.errors import SynapseError
+from synapse.cli.common import run_script_cli
 
 DEFAULT_RECIPES_YAML = REPO_ROOT / "benchmarks" / "face_tex_bench" / "gentex_recipes_v1.yaml"
 
@@ -30,7 +30,8 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
 
     mode: GenTexMode = "replay" if args.mode == "replay" else "fast"
-    try:
+
+    def _run() -> tuple[dict[str, Any], int]:
         report = run_gentex_bench(
             mode=mode,
             recipes_yaml=args.recipes_yaml,
@@ -40,20 +41,17 @@ def main(argv: list[str] | None = None) -> int:
             seed=args.seed,
             raise_on_fail=False,
         )
-        if args.json:
-            print(json.dumps(report.to_dict(), indent=2))
-        else:
-            print(
-                f"[GenTex-Bench] mode={report.mode} passed={report.passed} "
-                f"snr_gain={report.hf_snr_gain_r6c_vs_r6b_db:.2f}dB elapsed={report.elapsed_sec:.2f}s"
-            )
-        return int(report.exit_code)
-    except SynapseError as exc:
-        if args.json:
-            print(json.dumps(exc.to_json_dict(), indent=2))
-        else:
-            print(f"Error [{int(exc.exit_code)}]: {exc}", file=sys.stderr)
-        return int(exc.exit_code)
+        return report.to_dict(), int(report.exit_code)
+
+    return run_script_cli(
+        _run,
+        json_mode=bool(args.json),
+        indent=2,
+        on_human_output=lambda p: print(
+            f"[GenTex-Bench] mode={p['mode']} passed={p['passed']} "
+            f"snr_gain={p['hf_snr_gain_r6c_vs_r6b_db']:.2f}dB elapsed={p['elapsed_sec']:.2f}s"
+        ),
+    )
 
 
 if __name__ == "__main__":

@@ -5,12 +5,12 @@
 from __future__ import annotations
 
 import argparse
-import json
-import sys
 from pathlib import Path
+from typing import Any
 
 from synapse.bench.blueprint_bench import BenchMode, run_blueprint_bench_ablation
-from synapse.errors import ExitCode, SynapseError
+from synapse.cli.common import run_script_cli
+from synapse.errors import ExitCode
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -29,50 +29,31 @@ def main(argv: list[str] | None = None) -> int:
     manifest_path = Path(args.manifest) if args.manifest else None
     out_dir = Path(args.output) if args.output else None
 
-    try:
+    def _run() -> tuple[dict[str, Any], int]:
         report = run_blueprint_bench_ablation(
-            mode=mode,
-            manifest_path=manifest_path,
-            output_dir=out_dir,
+            mode=mode, manifest_path=manifest_path, output_dir=out_dir
         )
-    except SynapseError as exc:
-        if args.json:
-            json.dump(exc.to_json_dict("blueprint-bench"), sys.stdout, default=str)
-            print()
-        else:
-            print(f"[BlueprintBench-v1] {exc}. {exc.agent_fix_hint}", file=sys.stderr)
-        return int(exc.exit_code)
-    except Exception as exc:
-        code = (
-            ExitCode.RESOURCE_MISSING
-            if isinstance(exc, FileNotFoundError)
-            else ExitCode.CONTRACT_ERROR
-        )
-        err = SynapseError(str(exc), code, "Check --manifest / --output arguments and retry.")
-        if args.json:
-            json.dump(err.to_json_dict("blueprint-bench"), sys.stdout, default=str)
-            print()
-        else:
-            print(
-                f"[BlueprintBench-v1] Unexpected error ({type(exc).__name__}): {exc}",
-                file=sys.stderr,
-            )
-        return int(err.exit_code)
+        payload = report.to_dict()
+        payload["status"] = "ok" if report.all_passed else "gate_failed"
+        return payload, int(ExitCode.OK if report.all_passed else ExitCode.CIRCUIT_BREAKER)
 
-    payload = report.to_dict()
-    payload["status"] = "ok" if report.all_passed else "gate_failed"
-    if args.json:
-        json.dump(payload, sys.stdout)
-        print()
-    else:
-        for row in report.recipes:
-            tag = "PASS" if row.passed else "FAIL"
+    def _print_human(payload: dict[str, Any]) -> None:
+        for row in payload.get("recipes", []):
+            tag = "PASS" if row["passed"] else "FAIL"
             print(
-                f"[{tag}] {row.recipe_id}: slice_iou={row.slice_section_iou:.3f} "
-                f"fingers={row.finger_separation_score:.2f} quad={row.quad_ratio:.2f} "
-                f"({row.elapsed_ms:.1f} ms)"
+                f"[{tag}] {row['recipe_id']}: slice_iou={row['slice_section_iou']:.3f} "
+                f"fingers={row['finger_separation_score']:.2f} quad={row['quad_ratio']:.2f} "
+                f"({row['elapsed_ms']:.1f} ms)"
             )
-    return int(ExitCode.OK if report.all_passed else ExitCode.CIRCUIT_BREAKER)
+
+    return run_script_cli(
+        _run,
+        json_mode=bool(args.json),
+        trace_id="blueprint-bench",
+        prefix="[BlueprintBench-v1]",
+        on_human_output=_print_human,
+        unexpected_hint="Check --manifest / --output arguments and retry.",
+    )
 
 
 if __name__ == "__main__":
