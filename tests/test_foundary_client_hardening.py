@@ -783,6 +783,6 @@ def test_idempotent_gets_retry_transient_503_and_connection_errors(
 
 
 def test_canonical_service_count_is_consistent() -> None:
-    """CANONICAL_FOUNDARY_SERVICE_NAMES has 41 unique services matching the module comments."""
-    assert len(CANONICAL_FOUNDARY_SERVICE_NAMES) == 41
-    assert len(set(CANONICAL_FOUNDARY_SERVICE_NAMES)) == 41
+    """CANONICAL_FOUNDARY_SERVICE_NAMES has 42 unique services matching the module comments."""
+    assert len(CANONICAL_FOUNDARY_SERVICE_NAMES) == 42
+    assert len(set(CANONICAL_FOUNDARY_SERVICE_NAMES)) == 42

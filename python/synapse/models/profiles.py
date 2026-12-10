@@ -13,7 +13,18 @@ from collections.abc import Mapping, Sequence
 from pydantic import BaseModel
 
 from synapse.errors import ContractValidationError
-from synapse.models._rfc0129_profiles import build_face_morph_edit_profile as _build_fme_profile
+from synapse.models._rfc0129_profiles import (
+    EU_27_ISO_CODES as EU_27_ISO_CODES,
+)
+from synapse.models._rfc0129_profiles import (
+    HY_MOTION_EXCLUDED_TERRITORIES as HY_MOTION_EXCLUDED_TERRITORIES,
+)
+from synapse.models._rfc0129_profiles import (
+    build_clip_embed_profile as _build_clip_profile,
+)
+from synapse.models._rfc0129_profiles import (
+    build_face_morph_edit_profile as _build_fme_profile,
+)
 
 __all__ = [
     "ARKIT52_NAMES",
@@ -29,43 +40,6 @@ __all__ = [
     "assert_commercial_compliance",
     "assert_restricted_community_policy",
 ]
-
-# EU-27 ISO 3166-1 alpha-2 member country codes (Tencent HY-Motion 1.0 License §1(l), §5(c))
-EU_27_ISO_CODES: frozenset[str] = frozenset(
-    {
-        "AT",
-        "BE",
-        "BG",
-        "HR",
-        "CY",
-        "CZ",
-        "DK",
-        "EE",
-        "FI",
-        "FR",
-        "DE",
-        "GR",
-        "HU",
-        "IE",
-        "IT",
-        "LV",
-        "LT",
-        "LU",
-        "MT",
-        "NL",
-        "PL",
-        "PT",
-        "RO",
-        "SK",
-        "SI",
-        "ES",
-        "SE",
-    }
-)
-
-HY_MOTION_EXCLUDED_TERRITORIES: frozenset[str] = frozenset(
-    {"EU", "EEA", "UK", "GB", "KR"} | EU_27_ISO_CODES
-)
 
 
 class ModelProfileV1(BaseModel):
@@ -876,6 +850,7 @@ DOMAIN_AND_LEGACY_MODEL_PROFILES: dict[str, ModelProfileV1] = {
         base_credits=2,
         outputs=("landmarks_68", "camera_poses", "arkit52_weights"),
     ),
+    "clip_embed": _build_clip_profile(ModelProfileV1),
     "dinov2_embed": ModelProfileV1(
         model_id="dinov2_embed",
         family="visual_embedding",

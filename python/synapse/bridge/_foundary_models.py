@@ -13,7 +13,7 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, Field
 
-# Canonical 41 services aligned 1:1 with dervgen_serving.schemas.SERVING_SERVICES
+# Canonical 42 services aligned 1:1 with dervgen_serving.schemas.SERVING_SERVICES
 CANONICAL_FOUNDARY_SERVICE_NAMES: tuple[str, ...] = (
     # Legacy RFC 0060 / 0093 / 0094 services (12)
     "sam2",
@@ -55,8 +55,9 @@ CANONICAL_FOUNDARY_SERVICE_NAMES: tuple[str, ...] = (
     # SYN-RFC-0073 / RFC 0120 Couture & Video Motion Extraction (2)
     "couture_synth",
     "motion_extract",
-    # RFC 0124 OmniMorph commercial & research-eval services (3)
+    # RFC 0124 / RFC 0128 OmniMorph & Catalog embedding services (4)
     "face_landmark_ba",
+    "clip_embed",
     "dinov2_embed",
     "arcface_r100",
     # SYN-RFC-0075 Tencent HY-Motion 1.0 Text-to-Motion services (2)
@@ -85,7 +86,7 @@ FOUNDARY_SERVICE_NAMES: tuple[str, ...] = (
 )
 
 FoundaryServiceName = Literal[
-    # Canonical 41 dervgen_serving services
+    # Canonical 42 dervgen_serving services
     "sam2",
     "human_parsing",
     "trellis",
@@ -122,6 +123,7 @@ FoundaryServiceName = Literal[
     "couture_synth",
     "motion_extract",
     "face_landmark_ba",
+    "clip_embed",
     "dinov2_embed",
     "arcface_r100",
     "hy_motion_1_0",

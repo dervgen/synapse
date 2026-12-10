@@ -8,6 +8,61 @@ from typing import TYPE_CHECKING
 if TYPE_CHECKING:
     from synapse.models.profiles import ModelProfileV1
 
+# EU-27 ISO 3166-1 alpha-2 member country codes (Tencent HY-Motion 1.0 License §1(l), §5(c))
+EU_27_ISO_CODES: frozenset[str] = frozenset(
+    {
+        "AT",
+        "BE",
+        "BG",
+        "HR",
+        "CY",
+        "CZ",
+        "DK",
+        "EE",
+        "FI",
+        "FR",
+        "DE",
+        "GR",
+        "HU",
+        "IE",
+        "IT",
+        "LV",
+        "LT",
+        "LU",
+        "MT",
+        "NL",
+        "PL",
+        "PT",
+        "RO",
+        "SK",
+        "SI",
+        "ES",
+        "SE",
+    }
+)
+
+HY_MOTION_EXCLUDED_TERRITORIES: frozenset[str] = frozenset(
+    {"EU", "EEA", "UK", "GB", "KR"} | EU_27_ISO_CODES
+)
+
+
+def build_clip_embed_profile(profile_cls: type[ModelProfileV1]) -> ModelProfileV1:
+    """Return the canonical commercial-safe ModelProfileV1 for ``clip_embed`` (RFC 0128)."""
+    return profile_cls(
+        model_id="clip_embed",
+        family="visual_embedding",
+        display_name="OpenAI CLIP ViT-B/32 Text & Image Embedding (MIT)",
+        model_repo="openai/clip-vit-base-patch32",
+        input_modalities=("text", "single_image", "multi_view"),
+        nvme_gb=0.6,
+        min_vram_gb=2.0,
+        supports_offload=True,
+        license_id="MIT",
+        commercial_allowed=True,
+        base_credits=1,
+        outputs=("embedding",),
+    )
+
 
 def build_face_morph_edit_profile(profile_cls: type[ModelProfileV1]) -> ModelProfileV1:
     """Return the canonical commercial-safe ModelProfileV1 for ``face_morph_edit``."""

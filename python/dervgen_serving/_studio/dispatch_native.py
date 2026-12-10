@@ -303,9 +303,17 @@ def _dispatch_mediapipe_package(
             landmarker.close()
 
 
-def _extract_pil_image_for_3d(inputs: dict[str, Any]) -> Any:
+def _extract_pil_image_for_3d(
+    inputs: dict[str, Any],
+    *,
+    allowed_roots: tuple[Path, ...] | None = None,
+) -> Any:
     """Decode an RGB image input from *inputs* into a ``PIL.Image.Image`` without Python loops."""
-    from PIL import Image
+    from dervgen_serving._studio.security import (
+        _allowed_input_roots_for_adapter,
+        _resolve_safe_image_path,
+    )
+    from dervgen_serving.cas import resolve_cas_dir
 
     raw = next(
         (
@@ -319,14 +327,22 @@ def _extract_pil_image_for_3d(inputs: dict[str, Any]) -> Any:
         imgs = inputs.get("images")
         if isinstance(imgs, (list, tuple)) and len(imgs) > 0:
             raw = imgs[0]
+    if isinstance(raw, (str, Path)):
+        roots = (
+            allowed_roots
+            if allowed_roots is not None
+            else _allowed_input_roots_for_adapter(resolve_cas_dir(None))
+        )
+        safe_p = _resolve_safe_image_path(str(raw), roots)
+        from PIL import Image
+
+        return Image.open(safe_p).convert("RGB")
+    from PIL import Image
+
     if raw is None:
         return Image.fromarray(np.full((64, 64, 3), 128, dtype=np.uint8), mode="RGB")
     if isinstance(raw, Image.Image):
         return raw.convert("RGB")
-    if isinstance(raw, (str, Path)):
-        p = Path(raw)
-        if p.is_file():
-            return Image.open(p).convert("RGB")
     arr = np.asarray(decode_ndarray(raw))
     if arr.ndim == 4:
         arr = arr[0]
@@ -426,7 +442,11 @@ def _dispatch_trellis2_package(
     pipe = pipeline_cls.from_pretrained(str(model_dir))
     if hasattr(pipe, "to"):
         pipe = pipe.to(device)
-    pil_img = _extract_pil_image_for_3d(inputs)
+    from dervgen_serving._studio.security import _allowed_input_roots_for_adapter
+
+    pil_img = _extract_pil_image_for_3d(
+        inputs, allowed_roots=_allowed_input_roots_for_adapter(model_dir.parent)
+    )
     seed = int(params.get("seed", 42))
     try:
         with torch.inference_mode():
@@ -473,7 +493,11 @@ def _dispatch_hunyuan3d_package(
     pipe = pipeline_cls.from_pretrained(str(model_dir))
     if hasattr(pipe, "to"):
         pipe = pipe.to(device)
-    pil_img = _extract_pil_image_for_3d(inputs)
+    from dervgen_serving._studio.security import _allowed_input_roots_for_adapter
+
+    pil_img = _extract_pil_image_for_3d(
+        inputs, allowed_roots=_allowed_input_roots_for_adapter(model_dir.parent)
+    )
     steps = int(params.get("num_inference_steps", 30))
     try:
         with torch.inference_mode():
@@ -505,7 +529,11 @@ def _dispatch_triposg_package(
     pipe = pipeline_cls.from_pretrained(str(model_dir))
     if hasattr(pipe, "to"):
         pipe = pipe.to(device)
-    pil_img = _extract_pil_image_for_3d(inputs)
+    from dervgen_serving._studio.security import _allowed_input_roots_for_adapter
+
+    pil_img = _extract_pil_image_for_3d(
+        inputs, allowed_roots=_allowed_input_roots_for_adapter(model_dir.parent)
+    )
     steps = int(params.get("num_inference_steps", 50))
     seed = int(params.get("seed", 42))
     gen = torch.Generator(device=device if device.startswith("cuda") else "cpu").manual_seed(seed)
@@ -541,7 +569,11 @@ def _dispatch_mv_adapter_iclight_package(
     pipe = pipeline_cls.from_pretrained(str(model_dir))
     if hasattr(pipe, "to"):
         pipe = pipe.to(device)
-    pil_img = _extract_pil_image_for_3d(inputs)
+    from dervgen_serving._studio.security import _allowed_input_roots_for_adapter
+
+    pil_img = _extract_pil_image_for_3d(
+        inputs, allowed_roots=_allowed_input_roots_for_adapter(model_dir.parent)
+    )
     prompt = str(inputs.get("prompt") or params.get("prompt") or "studio neutral lighting")
     steps = int(params.get("num_inference_steps", 25))
     try:

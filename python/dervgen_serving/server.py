@@ -25,6 +25,16 @@ from typing import Any
 
 from pydantic import ValidationError
 
+from dervgen_serving._server_security import (
+    _DEFAULT_CORS_ORIGINS as _DEFAULT_CORS_ORIGINS,
+)
+from dervgen_serving._server_security import (
+    _assert_non_loopback_auth,
+    _is_cors_origin_allowed,
+    _resolve_cors_allowed_origins,
+    _validate_adapter_commercial_policy,
+    _ValidatedAdapterRegistry,
+)
 from dervgen_serving.adapters import (
     BaseServingAdapter,
     ServiceWeightsUnavailableError,
@@ -63,7 +73,7 @@ logger = logging.getLogger("dervgen_serving.server")
 _MAX_JOBS = 1024
 _MAX_IDEMPOTENCY = 512
 _MAX_BODY_BYTES = 32 * 1024 * 1024
-_DEFAULT_SERVING_VERSION = "0.2.1"
+_DEFAULT_SERVING_VERSION = "1.0.0"
 
 
 def _resolve_serving_version() -> str:
@@ -72,53 +82,6 @@ def _resolve_serving_version() -> str:
         return importlib.metadata.version("dervgen-serving")
     except importlib.metadata.PackageNotFoundError:
         return _DEFAULT_SERVING_VERSION
-
-
-def _validate_adapter_commercial_policy(service_name: str, adapter: Any) -> None:
-    """Enforce that a serving adapter declares ``commercial_allowed: bool`` and a policy hook.
-
-    Raises:
-        RuntimeError: When ``commercial_allowed`` or callable ``assert_commercial_policy``
-            is omitted.
-        TypeError: When ``commercial_allowed`` (or ``adapter.profile.commercial_allowed``)
-            is not a strict ``bool``.
-    """
-    if not hasattr(adapter, "commercial_allowed"):
-        raise RuntimeError(
-            f"ERR_ADAPTER_COMMERCIAL_POLICY_MISSING: serving adapter '{service_name}' "
-            f"({type(adapter).__name__}) must explicitly declare 'commercial_allowed: bool'."
-        )
-    declared = adapter.commercial_allowed
-    if not isinstance(declared, bool):
-        raise TypeError(
-            f"ERR_ADAPTER_COMMERCIAL_POLICY_INVALID: serving adapter '{service_name}' "
-            f"({type(adapter).__name__}) must declare 'commercial_allowed' as bool, "
-            f"got {type(declared).__name__} ({declared!r})."
-        )
-    effective_commercial = declared
-    prof = getattr(adapter, "profile", None)
-    if prof is not None:
-        if not hasattr(prof, "commercial_allowed") or not isinstance(prof.commercial_allowed, bool):
-            raise TypeError(
-                f"ERR_ADAPTER_COMMERCIAL_POLICY_INVALID: serving adapter '{service_name}' "
-                f"profile ({type(prof).__name__}) must declare 'commercial_allowed: bool'."
-            )
-        effective_commercial = bool(declared and prof.commercial_allowed)
-        if declared != effective_commercial:
-            adapter.commercial_allowed = effective_commercial
-    if not effective_commercial and not bool(
-        getattr(adapter, "enforce_commercial_firewall", False)
-    ):
-        raise RuntimeError(
-            f"ERR_ADAPTER_COMMERCIAL_FIREWALL_DISABLED: non-commercial serving adapter "
-            f"'{service_name}' ({type(adapter).__name__}) MUST set enforce_commercial_firewall=True."
-        )
-    policy_fn = getattr(adapter, "assert_commercial_policy", None)
-    if not callable(policy_fn):
-        raise RuntimeError(
-            f"ERR_ADAPTER_COMMERCIAL_POLICY_MISSING: serving adapter '{service_name}' "
-            f"({type(adapter).__name__}) must provide a callable 'assert_commercial_policy(params)'."
-        )
 
 
 def _probe_cuda_allocated_gb() -> float:
@@ -131,39 +94,6 @@ def _probe_cuda_allocated_gb() -> float:
     except Exception:
         pass
     return 0.0
-
-
-class _ValidatedAdapterRegistry(dict[str, BaseServingAdapter]):
-    """Dictionary of serving adapters enforcing commercial-policy invariants on all mutations."""
-
-    def __init__(self, initial: dict[str, BaseServingAdapter] | None = None) -> None:
-        super().__init__()
-        if initial is not None:
-            for key, value in initial.items():
-                self[key] = value
-
-    def __setitem__(self, key: str, value: BaseServingAdapter) -> None:
-        _validate_adapter_commercial_policy(key, value)
-        super().__setitem__(key, value)
-
-    def update(self, *args: Any, **kwargs: Any) -> None:
-        incoming: dict[str, BaseServingAdapter] = dict(*args, **kwargs)
-        for key, value in incoming.items():
-            self[key] = value
-
-    def setdefault(self, key: str, default: Any = None) -> Any:
-        if key in self:
-            return self[key]
-        if default is None:
-            raise RuntimeError(
-                f"ERR_ADAPTER_COMMERCIAL_POLICY_MISSING: serving adapter '{key}' cannot be None."
-            )
-        self[key] = default
-        return default
-
-    def __ior__(self, other: Any) -> _ValidatedAdapterRegistry:  # type: ignore[override,misc]
-        self.update(other)
-        return self
 
 
 class ServingEngine:
@@ -341,23 +271,26 @@ class ServingEngine:
         """Shutdown background worker pool cleanly."""
         self._executor.shutdown(wait=False, cancel_futures=True)
 
-    def health(self) -> dict[str, Any]:
+    def health(self, *, include_internal_paths: bool = False) -> dict[str, Any]:
         """Return structured health status for Kubernetes/Foundary probes."""
         weights = {name: adp.weights_ready() for name, adp in sorted(self.adapters.items())}
         runtimes = {name: adp.runtime_ready() for name, adp in sorted(self.adapters.items())}
-        return {
+        payload: dict[str, Any] = {
             "status": "ok",
             "version": _resolve_serving_version(),
             "service": self.service_filter or "all",
             "services": sorted(self.adapters.keys()),
             "supported_services": list(SERVING_SERVICES),
-            "cas_dir": str(self.cas_dir),
+            "cas_dir_configured": bool(self.cas_dir),
             "weights_ready": weights,
             "runtime_ready": runtimes,
             "allow_mock": self.allow_mock,
             "gpu_profile": self.gpu_profile,
             "vram_budget_gb": self.vram_manager.max_vram_gb,
         }
+        if include_internal_paths:
+            payload["cas_dir"] = str(self.cas_dir)
+        return payload
 
     def _build_effective_params(self, req: ServingRequest) -> dict[str, Any]:
         """Build effective request params while locking server-authoritative security policies."""
@@ -639,6 +572,20 @@ class ServingEngine:
             req_gb, allow_offload = self._vram_requirement_for(req.service, adapter)
             with self.vram_manager.pin_model(req.service, req_gb, allow_offload=allow_offload):
                 outputs = adapter.infer(req.inputs, effective_params)
+            if (
+                not self.allow_mock
+                and not effective_params.get("allow_synthetic_reference", False)
+                and isinstance(outputs, dict)
+                and outputs.get("is_mock") is True
+            ):
+                raise ServiceWeightsUnavailableError(
+                    f"ERR_WORKER_UNAVAILABLE: service '{req.service}' returned is_mock=True "
+                    "in non-mock serving mode (NEG-207-08).",
+                    agent_fix_hint=(
+                        f"Stage real weights or worker for '{req.service}'; "
+                        "mock outputs are rejected fail-closed."
+                    ),
+                )
             done = ServingJobStatus(
                 job_id=job_id,
                 service=req.service,
@@ -672,37 +619,6 @@ class ServingEngine:
         return int(HTTPStatus.OK), job.model_dump()
 
 
-_DEFAULT_CORS_ORIGINS: tuple[str, ...] = (
-    "http://127.0.0.1",
-    "http://localhost",
-    "app://dervgen",
-)
-
-
-def _resolve_cors_allowed_origins(
-    explicit: tuple[str, ...] | None = None,
-) -> tuple[str, ...]:
-    if explicit is not None:
-        return tuple(o.strip() for o in explicit if o.strip() and o.strip() != "*")
-    raw = os.environ.get("DERVGEN_SERVING_CORS_ORIGINS", "").strip()
-    if not raw:
-        return _DEFAULT_CORS_ORIGINS
-    return tuple(item.strip() for item in raw.split(",") if item.strip() and item.strip() != "*")
-
-
-def _is_cors_origin_allowed(origin: str, allowed_origins: tuple[str, ...]) -> bool:
-    cleaned = origin.strip()
-    if not cleaned or cleaned == "*" or cleaned == "null":
-        return False
-    if cleaned in allowed_origins:
-        return True
-    parsed = urllib.parse.urlparse(cleaned)
-    if not parsed.scheme or not parsed.hostname:
-        return False
-    base_origin = f"{parsed.scheme.lower()}://{parsed.hostname.lower()}"
-    return base_origin in allowed_origins and parsed.hostname.lower() in ("127.0.0.1", "localhost")
-
-
 class ServingHTTPServer(ThreadingHTTPServer):
     """Threaded HTTP server carrying a bound :class:`ServingEngine`."""
 
@@ -716,12 +632,18 @@ class ServingHTTPServer(ThreadingHTTPServer):
         *,
         auth_token: str | None = None,
         cors_allowed_origins: tuple[str, ...] | None = None,
+        allow_unauthenticated_non_loopback: bool = False,
     ) -> None:
         self.engine = engine
         self.auth_token: str = (
             auth_token.strip()
             if auth_token is not None
             else os.environ.get("DERVGEN_SERVING_AUTH_TOKEN", "").strip()
+        )
+        _assert_non_loopback_auth(
+            server_address[0],
+            self.auth_token,
+            allow_unauthenticated_non_loopback=allow_unauthenticated_non_loopback,
         )
         self.cors_allowed_origins: tuple[str, ...] = _resolve_cors_allowed_origins(
             cors_allowed_origins
@@ -847,15 +769,15 @@ class _ServingRequestHandler(BaseHTTPRequestHandler):
     def do_GET(self) -> None:
         """Handle ``GET /healthz``, ``GET /v1/models``, and ``GET /v1/jobs/{job_id}``."""
         path = self.path.split("?", 1)[0].rstrip("/") or "/"
-        if path == "/api/v1/morph/health":
-            from synapse.morph.http_service import morph_health_payload
-
-            self._send_json(int(HTTPStatus.OK), morph_health_payload())
-            return
         if path in ("/healthz", "/health"):
             self._send_json(int(HTTPStatus.OK), self.server.engine.health())
             return
         if not self._require_bearer_auth():
+            return
+        if path == "/api/v1/morph/health":
+            from synapse.morph.http_service import morph_health_payload
+
+            self._send_json(int(HTTPStatus.OK), morph_health_payload())
             return
         if path == "/v1/models":
             self._send_json(int(HTTPStatus.OK), self.server.engine.list_models())
@@ -930,6 +852,17 @@ class _ServingRequestHandler(BaseHTTPRequestHandler):
                 {
                     "status": "error",
                     "error_code": "ERR_INSUFFICIENT_VRAM",
+                    "exit_code": 30,
+                    "error_message": str(exc),
+                },
+            )
+            return
+        except VramBusyRetryError as exc:
+            self._send_json(
+                int(HTTPStatus.SERVICE_UNAVAILABLE),
+                {
+                    "status": "error",
+                    "error_code": "ERR_VRAM_BUSY",
                     "exit_code": 30,
                     "error_message": str(exc),
                 },
@@ -1076,6 +1009,7 @@ def create_http_server(
     embedding_service: CatalogEmbeddingService | None = None,
     auth_token: str | None = None,
     cors_allowed_origins: tuple[str, ...] | None = None,
+    allow_unauthenticated_non_loopback: bool = False,
 ) -> ServingHTTPServer:
     """Create a configured threaded HTTP serving instance."""
     engine = ServingEngine(
@@ -1095,6 +1029,7 @@ def create_http_server(
         engine,
         auth_token=auth_token,
         cors_allowed_origins=cors_allowed_origins,
+        allow_unauthenticated_non_loopback=allow_unauthenticated_non_loopback,
     )
 
 
@@ -1175,7 +1110,7 @@ def main(argv: list[str] | None = None) -> int:
             gpu_profile=args.gpu_profile,
         )
         try:
-            health = engine.health()
+            health = engine.health(include_internal_paths=True)
             weights_map = health["weights_ready"]
             runtime_map = health.get("runtime_ready", {})
             missing = [

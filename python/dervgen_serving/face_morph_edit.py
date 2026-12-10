@@ -261,6 +261,15 @@ class FaceMorphEditAdapter(BaseServingAdapter):
     requires_torch = False
     supports_progress_callback = True
 
+    def __init__(
+        self,
+        *args: Any,
+        _test_fixture_override: dict[str, Any] | None = None,
+        **kwargs: Any,
+    ) -> None:
+        super().__init__(*args, **kwargs)
+        self._test_fixture_override = _test_fixture_override
+
     def _find_gnm_weights(self) -> Path | None:
         env_gnm = os.environ.get("DERVGEN_GNM_WEIGHTS_PATH", "").strip()
         if env_gnm and Path(env_gnm).is_file():
@@ -318,7 +327,12 @@ class FaceMorphEditAdapter(BaseServingAdapter):
         """Run Split-Plane face morph edit with honest Fail-Closed 503 when weights are absent."""
         eff = dict(params or {})
         cb = progress_callback or eff.pop("_progress_callback", None)
-        test_fixture = eff.pop("test_fixture_override", None) or inputs.get("_synthetic_fixture")
+        if "test_fixture_override" in eff or "_synthetic_fixture" in inputs:
+            raise ValueError(
+                "ERR_FORBIDDEN_TEST_FIXTURE: client-supplied 'test_fixture_override' and "
+                "'_synthetic_fixture' are forbidden (NEG-207-08)."
+            )
+        test_fixture = self._test_fixture_override
         self.assert_commercial_policy(eff)
         self._reject_path_traversal_early(inputs)
         if self._runner is not None:
@@ -455,7 +469,7 @@ class FaceMorphEditAdapter(BaseServingAdapter):
                 gnm_model_obj = test_fixture["gnm_model"]
             else:
                 assert gnm_path is not None
-                gnm_model_obj = load_gnm_head_model(gnm_path, verify_sha256=False)
+                gnm_model_obj = load_gnm_head_model(gnm_path, verify_sha256=True)
             template_v, raw_delta, fit_meta = _fit_gnm_delta_vertices(
                 gnm_model_obj, pts_68_norm, prompt=cfg.prompt
             )
