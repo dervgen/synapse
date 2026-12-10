@@ -1,8 +1,6 @@
 """Unit and integration tests for synapse.bench, render_core, viewer, and legacy shims."""
 
 import json
-import urllib.error
-import urllib.request
 from typing import Any
 
 import numpy as np
@@ -16,11 +14,8 @@ from synapse.bench.dataset_visualizer import (
     make_contact_sheet,
 )
 from synapse.bench.model_loader import list_builtin_models, load_model
-from synapse.errors import ContractValidationError, ExitCode
 from synapse.render_core.rasterizer import SoftwareRasterizer
 from synapse.viewer.server import export_static_html
-
-from scripts.dev_preview_viewer import ViewerServer
 
 
 class TestModels:
@@ -229,122 +224,19 @@ class TestDatasetGenerator:
 
 
 class TestViewerServer:
-    """Test embedded HTTP viewer server and static HTML exporter."""
+    """Verify persistent HTTP viewer server is retired and static HTML exporter works cleanly."""
 
-    @pytest.mark.slow
-    def test_viewer_http_response(self, tmp_path: Any) -> None:
-        # Create minimal dataset dir with manifest.json
-        manifest_data = {
-            "dataset_id": "test_ds",
-            "frames": [],
-            "splits": {"train_count": 0, "val_count": 0},
-        }
-        (tmp_path / "manifest.json").write_text(json.dumps(manifest_data), encoding="utf-8")
+    def test_dev_preview_viewer_retired_under_zero_python_server_rule(self) -> None:
+        """PR-M99-04: scripts/dev_preview_viewer.py is retired; core SDK only exports static HTML."""
+        from pathlib import Path
 
-        server = ViewerServer(dataset_dir=tmp_path, port=0)
-        url = server.start(open_browser=False)
-
-        try:
-            # Test index.html endpoint
-            with urllib.request.urlopen(f"{url}/") as response:
-                assert response.status == 200
-                html = response.read().decode("utf-8")
-                assert "SYNAPSE" in html
-                assert "trajectory-canvas" in html
-
-            # Test manifest.json endpoint
-            with urllib.request.urlopen(f"{url}/manifest.json") as response:
-                assert response.status == 200
-                data = json.loads(response.read().decode("utf-8"))
-                assert data["dataset_id"] == "test_ds"
-        finally:
-            server.stop()
-
-    def test_non_loopback_host_rejected(self, tmp_path: Any) -> None:
-        """Verify non-loopback host (e.g. 0.0.0.0, 192.168.x.x) is rejected."""
-        manifest_data = {"dataset_id": "test_ds", "frames": []}
-        (tmp_path / "manifest.json").write_text(json.dumps(manifest_data), encoding="utf-8")
-
-        for bad_host in ["0.0.0.0", "192.168.1.1", "10.0.0.1", "example.com"]:
-            with pytest.raises(ContractValidationError) as exc_info:
-                ViewerServer(dataset_dir=tmp_path, host=bad_host)
-            assert exc_info.value.exit_code == ExitCode.CONTRACT_ERROR
-            assert "Non-loopback host" in str(exc_info.value)
-            assert "127.0.0.1" in exc_info.value.agent_fix_hint
-
-    def test_core_sdk_zero_python_server_rule(self) -> None:
-        """Verify core synapse.viewer does NOT export ViewerServer or launch_viewer (Zero-Python rule)."""
         import synapse.viewer
 
+        repo_root = Path(__file__).resolve().parent.parent
+        assert not (repo_root / "scripts" / "dev_preview_viewer.py").exists()
         assert not hasattr(synapse.viewer, "ViewerServer")
         assert not hasattr(synapse.viewer, "launch_viewer")
         assert hasattr(synapse.viewer, "export_static_html")
-
-    def test_percent_encoded_path_traversal_and_svg_csp(self, tmp_path: Any) -> None:
-        """Verify URL unquoting blocks %2e%2e traversal and SVG files include CSP header."""
-        manifest_data = {"dataset_id": "sec_test2", "frames": []}
-        (tmp_path / "manifest.json").write_text(json.dumps(manifest_data), encoding="utf-8")
-        (tmp_path / "outside.json").write_text("{}", encoding="utf-8")
-        sub = tmp_path / "sub"
-        sub.mkdir()
-        (sub / "badge.svg").write_text("<svg></svg>", encoding="utf-8")
-
-        server = ViewerServer(dataset_dir=sub, port=0)
-        url = server.start(open_browser=False)
-        try:
-            # %2e%2e traversal rejected
-            with pytest.raises(urllib.error.HTTPError) as exc_info:
-                urllib.request.urlopen(f"{url}/%2e%2e/outside.json")
-            assert exc_info.value.code == 403
-
-            # SVG has Content-Security-Policy header
-            with urllib.request.urlopen(f"{url}/badge.svg") as resp:
-                assert resp.status == 200
-                csp = resp.headers.get("Content-Security-Policy", "")
-                assert "default-src 'none'" in csp
-        finally:
-            server.stop()
-
-    def test_security_path_traversal_and_extensions(self, tmp_path: Any) -> None:
-        """Verify handler rejects path traversal, hidden files, directory listings, and forbidden extensions."""
-        manifest_data = {"dataset_id": "sec_test", "frames": []}
-        (tmp_path / "manifest.json").write_text(json.dumps(manifest_data), encoding="utf-8")
-        (tmp_path / "secret.py").write_text("SECRET=123", encoding="utf-8")
-        (tmp_path / ".hidden").write_text("hidden", encoding="utf-8")
-        sub = tmp_path / "subdir"
-        sub.mkdir()
-        (sub / "test.png").write_bytes(b"\x89PNG\r\n\x1a\n")
-
-        server = ViewerServer(dataset_dir=tmp_path, port=0)
-        url = server.start(open_browser=False)
-
-        try:
-            # Valid PNG in subdirectory
-            with urllib.request.urlopen(f"{url}/subdir/test.png") as resp:
-                assert resp.status == 200
-
-            # Path traversal rejected with 403
-            with pytest.raises(urllib.error.HTTPError) as exc_info:
-                urllib.request.urlopen(f"{url}/../test.py")
-            assert exc_info.value.code == 403
-
-            # Hidden file rejected with 403
-            with pytest.raises(urllib.error.HTTPError) as exc_info:
-                urllib.request.urlopen(f"{url}/.hidden")
-            assert exc_info.value.code == 403
-
-            # Disallowed extension (.py) rejected with 403
-            with pytest.raises(urllib.error.HTTPError) as exc_info:
-                urllib.request.urlopen(f"{url}/secret.py")
-            assert exc_info.value.code == 403
-
-            # Directory listing rejected with 403
-            with pytest.raises(urllib.error.HTTPError) as exc_info:
-                urllib.request.urlopen(f"{url}/subdir/")
-            assert exc_info.value.code == 403
-
-        finally:
-            server.stop()
 
     def test_static_html_export(self, tmp_path: Any) -> None:
         """Verify static self-contained HTML export embeds manifest and images."""

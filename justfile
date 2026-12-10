@@ -165,19 +165,19 @@ dynamic-4d-bench *args:
 
 # BlueprintBench-v1 fast CPU 4-recipe ablation & NEG-BP09 gate (SYN-RFC-0077)
 blueprint-bench-fast *args:
-    PYTHONPATH=python python3 scripts/run_blueprint_bench.py --mode fast --json {{args}}
+    PYTHONPATH=python python3 -m synapse.cli bench --json wgp --suite blueprint --mode fast {{args}}
 
 # WGP-RoundTrip-Bench v1 24-slot GDrive manifest audit & G1..G4 3-Gate closed-loop gate (SYN-RFC-0078)
 wgp-roundtrip-bench-fast *args:
-    PYTHONPATH=python python3 scripts/run_wgp_roundtrip_bench.py --mode fast --json {{args}}
+    PYTHONPATH=python python3 -m synapse.cli bench --json wgp --suite roundtrip --mode fast {{args}}
 
 # WGP-RoundTrip-Bench v1 full 24-slot reference W_GT Gate A compiler ceiling replay (SYN-RFC-0078)
 wgp-roundtrip-bench-replay *args:
-    PYTHONPATH=python python3 scripts/run_wgp_roundtrip_bench.py --mode replay --json {{args}}
+    PYTHONPATH=python python3 -m synapse.cli bench --json wgp --suite roundtrip --mode replay {{args}}
 
 # WGP-Calib-v1 10-model four-oracle WGP->3D calibration verification & zero-CDN HTML dashboard
 wgp-calib-verify *args:
-    PYTHONPATH=python python3 scripts/run_wgp_calib_suite.py --html --output outputs/wgp_calib_v1 --json {{args}}
+    PYTHONPATH=python python3 -m synapse.cli bench --json wgp --suite calib --html --output-dir outputs/wgp_calib_v1 {{args}}
 
 # RSI-Flywheel-Eval closed-loop monotonic progression & rollback gate (SYN-RFC-0076)
 rsi-flywheel-eval *args:

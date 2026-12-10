@@ -321,6 +321,65 @@ def _cmd_bench_quality(args: argparse.Namespace) -> dict[str, Any]:
     return payload
 
 
+def _cmd_bench_wgp(args: argparse.Namespace) -> dict[str, Any]:
+    """Canonical ``synapse bench wgp`` (BlueprintBench-v1 / WGP-RoundTrip / WGP-Calib-v1)."""
+    suite = str(getattr(args, "suite", "calib"))
+    mode = str(getattr(args, "mode", "fast"))
+    out_dir = Path(args.output_dir) if getattr(args, "output_dir", None) else None
+    manifest_path = Path(args.manifest) if getattr(args, "manifest", None) else None
+    staged_dir = Path(args.staged_dir) if getattr(args, "staged_dir", None) else None
+
+    if suite == "blueprint":
+        from synapse.bench.blueprint_bench import BenchMode, run_blueprint_bench_ablation
+
+        bmode: BenchMode = "curated" if mode == "curated" else "fast"
+        rep = run_blueprint_bench_ablation(
+            mode=bmode, manifest_path=manifest_path, output_dir=out_dir
+        )
+        payload = rep.to_dict()
+        all_passed = rep.all_passed
+    elif suite == "roundtrip":
+        if mode == "replay":
+            from synapse.bench.wgp_roundtrip_catalog import run_wgp_roundtrip_24slot_replay
+
+            rep24 = run_wgp_roundtrip_24slot_replay(
+                manifest_path=manifest_path, staged_dir=staged_dir, output_dir=out_dir
+            )
+            payload = rep24.to_dict()
+            all_passed = rep24.all_passed
+        else:
+            from synapse.bench.wgp_roundtrip_bench import run_wgp_roundtrip_pilot_suite
+
+            rep_rt = run_wgp_roundtrip_pilot_suite(manifest_path=manifest_path, output_dir=out_dir)
+            payload = rep_rt.to_dict()
+            all_passed = rep_rt.all_passed
+    else:
+        from synapse.bench.wgp_calib_verifier import run_wgp_calib_verification_suite
+
+        oracle_arg = getattr(args, "aether_oracle", None)
+        models_arg = str(getattr(args, "models", "") or "")
+        selected = [s.strip() for s in models_arg.split(",") if s.strip()] or None
+        rep_cal = run_wgp_calib_verification_suite(
+            aether_oracle_bin=Path(oracle_arg) if oracle_arg else None,
+            require_aether_oracle=bool(getattr(args, "require_aether_oracle", False)),
+            output_dir=out_dir,
+            render_html_report=bool(getattr(args, "html", False)),
+            calib_ids=selected,
+        )
+        payload = rep_cal.to_dict()
+        all_passed = rep_cal.all_passed
+
+    payload["domain"] = "wgp"
+    payload["suite"] = suite
+    if not all_passed:
+        raise QualityGateError(
+            f"WGP benchmark suite '{suite}' failed one or more gates.",
+            agent_fix_hint="Inspect failure diagnostics in the JSON report.",
+            details=payload,
+        )
+    return payload
+
+
 def register_canonical_domain_subparsers(
     subparsers: argparse._SubParsersAction,  # type: ignore[type-arg]
     parents: list[argparse.ArgumentParser],
@@ -381,6 +440,21 @@ def register_canonical_domain_subparsers(
     qp.add_argument("--candidate-json", default=None)
     qp.add_argument("--allow-non-production", action="store_true", default=False)
 
+    wp = subparsers.add_parser(
+        "wgp",
+        help="Canonical WGP/Blueprint geometry benchmark suite (BlueprintBench-v1 + WGP-RoundTrip + WGP-Calib-v1)",
+        parents=parents,
+    )
+    wp.add_argument("--suite", choices=["calib", "roundtrip", "blueprint"], default="calib")
+    wp.add_argument("--mode", choices=["fast", "replay", "curated"], default="fast")
+    wp.add_argument("--manifest", default=None)
+    wp.add_argument("--staged-dir", default=None)
+    wp.add_argument("--output-dir", "-o", default=None)
+    wp.add_argument("--aether-oracle", default=None)
+    wp.add_argument("--require-aether-oracle", action="store_true", default=False)
+    wp.add_argument("--html", action="store_true", default=False)
+    wp.add_argument("--models", default="")
+
 
 def dispatch_canonical_domain_bench(
     cmd: str,
@@ -388,12 +462,13 @@ def dispatch_canonical_domain_bench(
     json_mode: bool,
     trace_ctx: Any,
 ) -> int | None:
-    """Dispatch canonical ``video|face|motion|quality`` bench subcommands, or return None."""
+    """Dispatch canonical ``video|face|motion|quality|wgp`` bench subcommands, or return None."""
     handlers = {
         "video": _cmd_bench_video,
         "face": _cmd_bench_face,
         "motion": _cmd_bench_motion,
         "quality": _cmd_bench_quality,
+        "wgp": _cmd_bench_wgp,
     }
     handler = handlers.get(cmd)
     if handler is None:

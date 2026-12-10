@@ -182,7 +182,6 @@ ignore = [
 
 [tool.ruff.lint.per-file-ignores]
 "scripts/*" = ["E402", "S603", "T201"]
-"scripts/dev_preview_viewer.py" = ["E402", "S603", "T201", "A002"]
 "tests/*" = ["S108", "S301", "S310", "S602", "S603", "PT004", "PT011", "PT012", "PT018", "T201"]
 "tests/test_wan_anchor_and_gates.py" = ["S108", "S301", "S310", "S602", "S603", "PT004", "PT011", "PT012", "PT018", "T201", "A002"]
 "tools/*" = ["S310", "T201"]

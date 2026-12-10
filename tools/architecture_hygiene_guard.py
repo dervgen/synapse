@@ -380,7 +380,73 @@ def _check_loc_entropy(
                     )
                 )
 
+    # One-way auto-tightening slack check: legacy ratchet ceilings may only move downward.
+    for section_key, legacy_map, cap in (
+        ("python_legacy_ceilings", py_legacy, py_cap),
+        ("scripts_legacy_ceilings", sc_legacy, sc_cap),
+    ):
+        for rel, ceil in sorted(legacy_map.items()):
+            target = repo_root / rel
+            if not target.is_file():
+                violations.append(
+                    HygieneViolation(
+                        "ENTROPY-RATCHET-SLACK",
+                        rel,
+                        1,
+                        f"Stale {section_key} entry for deleted file '{rel}'; run --tighten-ratchet.",
+                    )
+                )
+                continue
+            actual_loc = len(target.read_text(encoding="utf-8").splitlines())
+            if actual_loc <= cap:
+                violations.append(
+                    HygieneViolation(
+                        "ENTROPY-RATCHET-SLACK",
+                        rel,
+                        actual_loc,
+                        f"File is now <= {cap} LOC ({actual_loc}); remove '{rel}' from {section_key} via --tighten-ratchet.",
+                    )
+                )
+            elif ceil - actual_loc >= 10:
+                violations.append(
+                    HygieneViolation(
+                        "ENTROPY-RATCHET-SLACK",
+                        rel,
+                        actual_loc,
+                        f"Ratchet ceiling has {ceil - actual_loc} LOC slack ({actual_loc} vs {ceil}); tighten via --tighten-ratchet.",
+                    )
+                )
+
     return violations, py_count, sc_count
+
+
+def tighten_ratchet(
+    *,
+    repo_root: Path | None = None,
+    ratchet_path: Path | None = None,
+) -> dict[str, Any]:
+    """One-way tighten ``loc_entropy_ratchet.json`` ceilings to actual LOC and drop files <= cap."""
+    root = repo_root.resolve() if repo_root is not None else _REPO_ROOT
+    rpath = (
+        ratchet_path if ratchet_path is not None else (root / "tools" / "loc_entropy_ratchet.json")
+    )
+    data: dict[str, Any] = json.loads(rpath.read_text(encoding="utf-8"))
+    py_cap = int(data.get("python_loc_cap", 800))
+    sc_cap = int(data.get("scripts_loc_cap", 300))
+
+    for key, cap in (("python_legacy_ceilings", py_cap), ("scripts_legacy_ceilings", sc_cap)):
+        updated: dict[str, int] = {}
+        for rel, ceil in sorted(data.get(key, {}).items()):
+            p = root / rel
+            if not p.is_file():
+                continue
+            loc = len(p.read_text(encoding="utf-8").splitlines())
+            if loc > cap:
+                updated[rel] = min(int(ceil), loc)
+        data[key] = updated
+
+    rpath.write_text(json.dumps(data, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+    return data
 
 
 def _reject_non_rfc8259(token: str) -> Any:
@@ -520,12 +586,21 @@ def main(argv: list[str] | None = None) -> int:
         help="Repository root to scan (default: auto-detected synapse root).",
     )
     parser.add_argument(
+        "--tighten-ratchet",
+        action="store_true",
+        default=False,
+        help="One-way tighten tools/loc_entropy_ratchet.json ceilings to current LOC and exit 0.",
+    )
+    parser.add_argument(
         "--json",
         action="store_true",
         default=False,
         help="Emit pure JSON report to stdout.",
     )
     args = parser.parse_args(argv)
+    if args.tighten_ratchet:
+        tighten_ratchet(repo_root=args.repo_root)
+        return 0
     code, payload = run_hygiene_guard(repo_root=args.repo_root)
     if args.json:
         print(json.dumps(payload, indent=2))
