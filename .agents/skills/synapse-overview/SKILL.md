@@ -14,12 +14,12 @@ description: >-
 
 | 协同方向 | 目标仓库 | 职责边界与交互契约 |
 | :--- | :--- | :--- |
-| **底层跨语言契约 SSOT** | `aether` (`@aether//fgpp` 已落地，`@aether//style` 规划中) | Layer 0 C++20 已落地 `@aether//fgpp`（15 标量 EXR 通道与 `fgpp.v1.0` `metadata.json`）；`@aether//style` 尚在规划中（当前 `StyleProfile` Schema 由 `synapse.style` 镜像维护）；`synapse` 在 Python 端严格镜像并通过跨语言黄金测试锁死。 |
+| **底层跨语言契约 SSOT** | `aether` (`@aether//fgpp` & `@aether//style v2.1.0` 均已落地) | Layer 0 C++20 已落地 `@aether//fgpp`（15 标量 EXR 通道与 `fgpp.v1.0` `metadata.json`）及 `@aether//style` (`v2.1.0` `StyleProfile`)；`synapse` 在 Python 端严格镜像并通过 `tools/wire_guard.py` 与 `scripts/verify_cross_repo_contracts.py` 双重门禁锁死。 |
 | **实时光栅 FGPP 生产端 (Track B)** | `fulgur` (`//engine/fgpp_export`) | 导出 15 通道 OpenEXR 序列 + `metadata.json`；当开启 `--export-fgpp` 时，`SampleApp` 自动挂载 `PickingPass` (`Editor_PickingEntityId`, `R32_UINT`) 生成非零 `Cryptomatte.ID`。 |
 | **离线光追 FGPP + 真值生产端 (Track A)** | `caelum-core` (`caelum.camera.fgpp_exporter`) | 基于 C++20/CUDA 离线路径追踪引擎，将 `AOVBuffer` 与 `Camera` 导出为 15 通道 `frame_XXXXXX.exr` (`render_track = "offline_pathtraced"`) + 配对路径追踪 `beauty_XXXXXX.exr` Ground Truth；在无卡/CI 纯 CPU 环境由 `prepare_datasets.py` 软光栅生成 `synthetic_track_a_reference` 回退。 |
 | **全仓自包含原生算法与逆向重建核** | `synapse` (`aether_bridge` + `synapse.recon`) | Layer 0 `@aether//geo` / `@aether//math` 现代 C++20 原生几何算子（通过 `scripts/build_native.py` 委托编译安装 `aether_geo`/`aether_metrics`）与 Python Ground Truth Oracle（`synapse.recon.geometry`）100% 双轨互验；实现 2-流形/水密闭合校验、简并面剔除、共面 2D SAT + Möller–Trumbore 自穿插检测、4D 点追踪、6-DoF 运镜解算、足底防滑零位移 IK 与本征去光照（RFC 0060）。 |
 | **跨仓 FFI 与 DCC 精修委托** | `synapse.bridge` (`vg_bridge`, `foundary_client`, `hitl`) | 通过薄桥接层按需调用 `foundary`（`HttpFoundaryTransport` 对接 TRELLIS/SAM2）或通过 `SynapseReconBackend` 执行自包含原生几何逆向与重拓扑；内建 `MockVgBackend` 保证脱离外部环境时全套测试与门禁 100% 跑通；通过 `PersistentHitlLedger` 维护 15 分钟（900s）HITL 熔断账本。 |
-| **分布式调度、推理侧车与上层工坊** | `render-farm` / `foundary` / `grand-studio` / `dervgen-serving` | 服务端由 Go 承载；`synapse` 主干仅作为纯算法 SDK 与单次退出的无状态 CLI Worker（遵循 `R-GO-01`）；同仓独立子包 `python/dervgen_serving/` (`v0.2.1`) 仅作受控于 `foundary` 的单卡 GPU 推理适配侧车（单向依赖 `synapse`，启动强校验全部适配器显式声明 `commercial_allowed: bool`）。 |
+| **分布式调度、推理侧车与上层工坊** | `render-farm` / `foundary` / `grand-studio` / `dervgen-serving` | 服务端由 Go 承载；`synapse` 主干仅作为纯算法 SDK 与单次退出的无状态 CLI Worker（遵循 `R-GO-01`）；同仓独立子包 `python/dervgen_serving/` (`v1.0.0`) 仅作受控于 `foundary` 的单卡 GPU 推理适配侧车（单向依赖 `synapse`，Bearer 鉴权 + CORS 白名单 + 启动强校验全部适配器显式声明 `commercial_allowed: bool`）。 |
 
 ---
 
@@ -29,7 +29,9 @@ description: >-
 | :--- | :--- | :--- |
 | `synapse.bridge.aether_bridge` | `get_aether_geo`, `get_aether_metrics`, `get_aether_color`, `has_aether_*` | Layer 0 `@aether//geo`、`@aether//metrics`、`@aether//color` C++20 原生扩展统一桥接，提供单线程毫秒级流形/闭合/自交/颜色/指标算子与纯 Python Oracle 自动回退。 |
 | `synapse.render_core` | `SoftwareRasterizer`, `CameraParams`, `procedural`, `pyramid` (Gaussian/Laplacian), `conditions` | 纯 CPU 离线软光栅核、相机投影数学模型、拉普拉斯多分辨率金字塔无损分解/重构算子、几何基元与评测环境基底。 |
-| `synapse.cli` | `_app`, `_bench`, `_couture`, `_fgpp`, `_generate`, `_inspect`, `_lora`, `_recon`, `_refine`, `_rl`, `_rsi`, `_video_to_asset`, `_worker`, `common` | 模块化解耦 CLI 领域分发核（14 个轻量模块，含 `couture-synth` 与 `video-to-asset`），遵循确定性退出状态码（`0/10/20/30/40/50/60/61/62`）与机器可读 `--json` 信封。 |
+| `synapse.io` | `glb`, `obj`, `hashing` | Tier-1 公共 I/O 基础层：全仓统一 GLB/OBJ 解析与写出、SHA-256 校验 SSOT。 |
+| `synapse.mocap` | `motion_extract`, `hymotion_codec`, `hymotion_client`, `kinematics`, `retargeting`, `bvh_loader`, `glb_anim_injector`, `human_motion_fusion` | Tier-2 动捕提取、HY-Motion 201D `o6dp` 编解码、足底零滑步 IK（$<0.3\text{ cm/s}$）、重定向与 GLB 动画注入。 |
+| `synapse.cli` | `_app`, `_bench` (`video`/`recon`/`face`/`motion`/`quality`), `_couture`, `_fgpp`, `_inspect`, `_lora`, `_recon`, `_refine`, `_rl`, `_rsi`, `_video_to_asset`, `_worker`, `common` | 模块化解耦 CLI 领域分发核（含 5 大标准 `synapse bench <domain>` 套件），遵循确定性退出状态码（`0/10/20/30/40/50/60/61/62`）与机器可读 `--json` 信封。 |
 | `synapse.recon` | `ReconPipeline`, `domains` (`DomainPack`, `run_domain_recon_pipeline`), `face_tex` (`FaceTexturePipeline`), `geometry/`, `preprocess`, `bench_adapters`, `postprocess_pipeline`, `motion_extract`, `hymotion_codec`, `hymotion_client`, `human_motion_fusion`, `composable_human`, `judge_solver_hybrid`, `loop/` | Video-to-3D 几何逆向重建、**多品类重建 DomainPack（毛发/服饰/鞋履/珠宝）**、**写实人脸 OpenPBR 贴图 (`SYN-RFC-0072`)**、**Tencent HY-Motion 1.0 Text-to-Motion (`SYN-RFC-0075`: 纯 NumPy 201D `o6dp` 编解码、受控侧车客户端、`ComposableHuman` 65 骨 + 7-UDIM `GNM Head` 单权融合)**、`ReconBench-v1` 前后处理与适配器、世界系动作提取、足底防滑零位移 IK 与可微闭环。 |
 | `synapse.couture` | `CoutureSynthConfig`, `COUTURE_CATEGORIES` (`synth`), `run_couture_bench` (`bench`) | `SYN-RFC-0073` / `RFC 0120` 部件感知高定服饰、鞋履与微距珠宝英雄资产合成管线（`synapse couture-synth`）与 `Couture-Bench` (`G-CHS-01..06`) 批量评测器。 |
 | `synapse.orchestration` | `provider_router` | `RFC 0116` 云端 HTTP 与 `foundary` GPU 商业合规路由编排（`synapse video-to-asset`）。 |
@@ -49,6 +51,7 @@ description: >-
 | `synapse.bench` | `list_scenarios`, `load_scenario`, `recon_bench`, `domain_recon_bench`, `face_tex_bench`, `motion_bench`, `motion_ssae_eval`, `whitebox_rig`, `recon_runner`, `recon_report`, `export_inspection_bundle` | `Synapse-Bench` 50 标准场景、`MotionBench-v1.1`（含 `tier_h_t2m_roundtrip` 与零 GCS 多模态 `SSAE` 评审）、`FaceTexBench-v2`、`ReconBench-v1`（24 资产两代 8 模型 3D 重建评测）及多品类 3D 重建套件。 |
 | `synapse.metrics` | `psnr_db`, `ssim`, `ciede2000`, `lpips`, `temporal_warp_error`, `flicker_score`, `chamfer_mm`, `f_score_1mm`, `recon_fidelity`, `motion_ssae`, `evaluate_metrics_gate` | 图像画质（`image_quality.py`）、色度风格、时序一致性、Clean-Room `SSAE` 6 类语义对齐与 3D 几何往返全维度量化评测指标（含 `ReconBench-v1` 双轴精确点到面 Chamfer / 人体解剖 ROI / 五维评分）及三级门禁档位。 |
 | `tools/data-inspector` | 已于 `PR-M96-01` 正式退役归档 | 由 `asset-forge`/`grand-studio` 原生视口与 `synapse view` 自包含零 CDN HTML 仪表盘替代，详见 `docs/archive/RETIREMENT-DATA-INSPECTOR.md`。 |
+| `tools/` & `scripts/verify_*` | `wire_guard.py`, `import_dag_guard.py`, `architecture_hygiene_guard.py`, `verify_cross_repo_contracts.py`, `verify_v8_vertical_slices.py` | 全栈自动门禁：FGPP/Style 契约、5-Tier 导入 DAG、AST 安全/SPDX/LOC/Tier-S/C/G 诚信守卫、6 仓跨仓契约验证与 `VS-1..VS-4` 垂直切片签收器。 |
 
 ---
 

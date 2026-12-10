@@ -26,7 +26,7 @@ sources:
 ---
 # Nano Banana 3 网页版评估数据制造手册与 Synapse 评估增强协同计划
 
-> **归属架构规约**：本手册中涉及的仓内数据入库校验、指标补齐与盲区评测器升级已统一收口至 **[SYN-RFC-0076 (`v1.1 · EvalExpand-v1`)](SYN-RFC-0076-EVAL-EXPANSION-AND-SYNTHETIC-PROBING.md)**、[Layer-B 详细设计](DESIGN_EVAL_CAPABILITY_EXPANSION.md)、[PR #469 源码评审](REVIEW-PR469-EVAL-CAPABILITY-EXPANSION.md) 与 **[PLAN-EVAL-CAPABILITY-EXPANSION (`v2.0` · 13 原子 PR)](PLAN-EVAL-CAPABILITY-EXPANSION.md)**（详见 [§6.1 `PR-NB01..04` ↔ `PR-EV01..10` 映射](SYN-RFC-0076-EVAL-EXPANSION-AND-SYNTHETIC-PROBING.md#61-与-guide-nano-banana3-web-eval-data-and-planmd-pr-nb0104-映射关系)）。
+> **归属架构规约**：本手册中涉及的仓内数据入库校验、指标补齐与盲区评测器升级已统一收口至 **[SYN-RFC-0076 (`v1.1 · EvalExpand-v1`)](SYN-RFC-0076-EVAL-EXPANSION-AND-SYNTHETIC-PROBING.md)**、[Layer-B 详细设计](DESIGN_EVAL_CAPABILITY_EXPANSION.md)、[PR #469 源码评审](REVIEW-PR469-EVAL-CAPABILITY-EXPANSION.md) 与 **[PLAN-EVAL-CAPABILITY-EXPANSION (`v2.0` · 13 原子 PR)](archive/plans/PLAN-EVAL-CAPABILITY-EXPANSION.md)**（详见 [§6.1 `PR-NB01..04` ↔ `PR-EV01..10` 映射](SYN-RFC-0076-EVAL-EXPANSION-AND-SYNTHETIC-PROBING.md#61-与-guide-nano-banana3-web-eval-data-and-planmd-pr-nb0104-映射关系)）。
 >
 > **核心工作流定位**：在网页端（**Google AI Studio / Gemini Web — Nano Banana 3**）发挥其 **原生 2K/4K 无损 PNG、多图参考一致性（Multi-Reference）、真 Alpha 透明通道、图层拆解（Layer Decomposition）与硬掩码局部编辑（Hard-Mask Editing）** 的视觉上限低成本制造高质量样本；再由 `synapse` 仓内脚本完成 **格式/分辨率/Alpha 自动体检、`SHA256` + `SimHash64` 去重锁定、与 3D 模型/Holdout 视角绑定及防作弊物理门禁评估**（整体流水线背景参见 [3D 建模全景流水线设计](DESIGN_3D_MODELING_PIPELINE_PANORAMA.md)）。
 
@@ -269,7 +269,7 @@ data/benchmarks_staging/web_nb3/<batch_id>/
 
 ## 6. 配套 `synapse` 评估增强实施计划 (`PR-NB01 ~ PR-NB04` → 统一归口 `PLAN v2.0`)
 
-针对仓库现行评估覆盖盲区（[leaderboard.json](../data/baselines/synapse_bench_4track/leaderboard.json) `coverage_ratio=0.642857`、缺失 4K 贴图/高定色散/4D 交互指标、缺 `Couture` S1→S6 E2E 与 `Jev` 真基线）与上述 Web 造数流，原 4 项 `PR-NB01 ~ PR-NB04` 已统一细化并入 **[PLAN-EVAL-CAPABILITY-EXPANSION (`v2.0` · 13 张原子 PR)](PLAN-EVAL-CAPABILITY-EXPANSION.md)**：
+针对仓库现行评估覆盖盲区（[leaderboard.json](../data/baselines/synapse_bench_4track/leaderboard.json) `coverage_ratio=0.642857`、缺失 4K 贴图/高定色散/4D 交互指标、缺 `Couture` S1→S6 E2E 与 `Jev` 真基线）与上述 Web 造数流，原 4 项 `PR-NB01 ~ PR-NB04` 已统一细化并入 **[PLAN-EVAL-CAPABILITY-EXPANSION (`v2.0` · 13 张原子 PR)](archive/plans/PLAN-EVAL-CAPABILITY-EXPANSION.md)**：
 
 ```mermaid
 flowchart LR

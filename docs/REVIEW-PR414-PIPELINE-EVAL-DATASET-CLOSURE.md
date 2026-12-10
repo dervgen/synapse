@@ -16,12 +16,12 @@ sources:
 ---
 # PR #414 (`PLAN-M88-M91`) 深度源码复核、问题评审与架构改善报告
 
-- **评审对象**: `dervgen/synapse` PR #414（`6187882`，新增 [plan-pipeline-eval-and-dataset-closure.md](plan-pipeline-eval-and-dataset-closure.md) 及索引更新）
+- **评审对象**: `dervgen/synapse` PR #414（`6187882`，新增 [plan-pipeline-eval-and-dataset-closure.md](archive/plans/plan-pipeline-eval-and-dataset-closure.md) 及索引更新）
 - **源码核验基线**: `main` @ `f43462d`（含 `PR #409`、`#410`、`#412`、`#413`、`#414`、`#415`）
 - **评审日期**: `2026-12-09`
 - **关联重构产物**:
-  - ↳ 总控伞状计划（v2.0）：[plan-pipeline-eval-and-dataset-closure.md](plan-pipeline-eval-and-dataset-closure.md)
-  - ↳ 拆解落地子计划：[M88 主干与 Serving 闭环](archive/plans/PLAN-M88-PIPELINE-AND-SERVING-CLOSURE.md) · [M89 数据集与合规治理](archive/plans/PLAN-M89-DATASETS-ASSETS-AND-LICENSE-CLOSURE.md) · [M90 评估指标与真基线](PLAN-M90-EVAL-METRICS-AND-BASELINES-CLOSURE.md) · [M91 全真验证与封板](PLAN-M91-VERIFICATION-PARITY-AND-SEAL.md)
+  - ↳ 总控伞状计划（v2.0）：[plan-pipeline-eval-and-dataset-closure.md](archive/plans/plan-pipeline-eval-and-dataset-closure.md)
+  - ↳ 拆解落地子计划：[M88 主干与 Serving 闭环](archive/plans/PLAN-M88-PIPELINE-AND-SERVING-CLOSURE.md) · [M89 数据集与合规治理](archive/plans/PLAN-M89-DATASETS-ASSETS-AND-LICENSE-CLOSURE.md) · [M90 评估指标与真基线](archive/plans/PLAN-M90-EVAL-METRICS-AND-BASELINES-CLOSURE.md) · [M91 全真验证与封板](archive/plans/PLAN-M91-VERIFICATION-PARITY-AND-SEAL.md)
 
 ---
 
@@ -168,9 +168,9 @@ PR #414 抓住了 `synapse` 在 `v7.2.0` 之后最真实的三类结构性瓶颈
 | `PR-M89-01` | Track A/B 倒置、漏 `97f` 相机错位与 `AssetRegistry` 接线断裂、混入 Mixamo/SHA256 冲突 | **`PR-M89-01`**（全仓许可证错标止血 + SHA256 对账 + `decontam_simhash.lock.json`）<br>**`PR-M89-02`**（FGPP Track B Beauty GT + 修复 `97f` 错位 + `4k+1` 黄金包）<br>**`PR-M89-03`**（`AssetRegistry` 接线修复 + `Synapse-Bench` 10 外部资产镜像） | [PLAN-M89](archive/plans/PLAN-M89-DATASETS-ASSETS-AND-LICENSE-CLOSURE.md) | `ubuntu24` + Mirror/Fulgur |
 | `PR-M89-02` | 缺 `--verify`、缺 `orbit_video` 渲染代码、假 `simhash64`、真人肖像授权未定界 | **`PR-M89-04`**（`ReconBench` 60f 轨道视频 + `Domain Recon` 4 域拉取与最小实样）<br>**`PR-M89-05`**（`FaceTexBench-v2` 真实 `simhash64` + Track B 路径/授权分层 + `--verify`） | [PLAN-M89](archive/plans/PLAN-M89-DATASETS-ASSETS-AND-LICENSE-CLOSURE.md) | `ubuntu24` + Drive |
 | `PR-M89-03` | `D01` 误判、6 语料合塞一卡、无 `<=15 MiB` Tier-Git 约束 | **`PR-M89-06`**（`MotionBench` 21 视频 SHA-256 + `Jev`/`QuadMesh`/`DPO`/`Couture`/`OmniMorph` 最小实样包） | [PLAN-M89](archive/plans/PLAN-M89-DATASETS-ASSETS-AND-LICENSE-CLOSURE.md) | `ubuntu24` + Drive |
-| `PR-M90-01` | 14/16/22 口径分裂、100× 量纲差、错链 `recon_runner.py`、隐藏 `spatial_memory` 崩溃、`_try_load_exr_sequence` 不读 EXR | **`PR-M90-01`**（指标 SSOT + 100× 量纲桥 + 真 EXR 读取 + 修复 `spatial_memory` 崩溃）<br>**`PR-M90-02`**（`_bench_bundle_eval`/`bench_runner`/`compare` 14+ 指标实算 + 防跳项假绿 + 真 VGG/DINOv2/R3D-18） | [PLAN-M90](PLAN-M90-EVAL-METRICS-AND-BASELINES-CLOSURE.md) | `ubuntu24` |
-| `PR-M90-02` | 重复造 `OmniMorph` 执行器、`Justfile` 断链、漏 2 套 `justfile` 入口、6 基准过载 | **`PR-M90-03`**（`Recon-E2E` + `FaceTexBench` Track B + `Domain Recon` 去程序化自测）<br>**`PR-M90-04`**（`OmniMorph` 接线 PR #413 `LiveForgeKitMcpExecutor` + `Couture-Bench` + `justfile` 9 套件）<br>**`PR-M90-05`**（`leaderboard.json` 双区演进兼容 `test_m51_governance` + `NEG-M90-01..06` 反作弊套件） | [PLAN-M90](PLAN-M90-EVAL-METRICS-AND-BASELINES-CLOSURE.md) | `ubuntu24` |
-| `PR-M90-03` | 依赖真实 GPU 窗口，需与代码改动解耦 | **`PR-M90-06`**（Colab L4/A100 固化 6 大真实非 Mock 行业基线榜单） | [PLAN-M90](PLAN-M90-EVAL-METRICS-AND-BASELINES-CLOSURE.md) | Colab GPU |
-| `PR-M91-01` | 遗漏 `colab_runner.py` `e5`/`e6` 缺失、E7 假 DiT、静默 `"PASS"` | **`PR-M91-01`**（`run_cpu_verification.py` E1–E7 全覆盖真跑）<br>**`PR-M91-02`**（`colab_runner.py` & `run_gpu_smoke.py` E1–E7 实卡彻底去 Mock） | [PLAN-M91](PLAN-M91-VERIFICATION-PARITY-AND-SEAL.md) | `ubuntu24` + Colab GPU |
-| `PR-M91-02` | 错链测试文件、未聚焦真 Parity & 旧适配器防火墙缺口 | **`PR-M91-03`**（离线库 vs HTTP `dervgen_serving` 实卡 Parity + 真 CUDA VRAM LRU 压测）<br>**`PR-M91-04`**（全域商用防火墙终审回归：补齐 `ProviderRouter` + 旧 RFC-0094 + 训练 SPDX） | [PLAN-M91](PLAN-M91-VERIFICATION-PARITY-AND-SEAL.md) | Colab GPU + `ubuntu24` |
-| `PR-M91-03` | 需在双端全量实测后封板 | **`PR-M91-05`**（刷新 `ubuntu24` / Colab 报告、全文档/技能同步与 `M88–M91` 封板） | [PLAN-M91](PLAN-M91-VERIFICATION-PARITY-AND-SEAL.md) | `ubuntu24` + Colab GPU |
+| `PR-M90-01` | 14/16/22 口径分裂、100× 量纲差、错链 `recon_runner.py`、隐藏 `spatial_memory` 崩溃、`_try_load_exr_sequence` 不读 EXR | **`PR-M90-01`**（指标 SSOT + 100× 量纲桥 + 真 EXR 读取 + 修复 `spatial_memory` 崩溃）<br>**`PR-M90-02`**（`_bench_bundle_eval`/`bench_runner`/`compare` 14+ 指标实算 + 防跳项假绿 + 真 VGG/DINOv2/R3D-18） | [PLAN-M90](archive/plans/PLAN-M90-EVAL-METRICS-AND-BASELINES-CLOSURE.md) | `ubuntu24` |
+| `PR-M90-02` | 重复造 `OmniMorph` 执行器、`Justfile` 断链、漏 2 套 `justfile` 入口、6 基准过载 | **`PR-M90-03`**（`Recon-E2E` + `FaceTexBench` Track B + `Domain Recon` 去程序化自测）<br>**`PR-M90-04`**（`OmniMorph` 接线 PR #413 `LiveForgeKitMcpExecutor` + `Couture-Bench` + `justfile` 9 套件）<br>**`PR-M90-05`**（`leaderboard.json` 双区演进兼容 `test_m51_governance` + `NEG-M90-01..06` 反作弊套件） | [PLAN-M90](archive/plans/PLAN-M90-EVAL-METRICS-AND-BASELINES-CLOSURE.md) | `ubuntu24` |
+| `PR-M90-03` | 依赖真实 GPU 窗口，需与代码改动解耦 | **`PR-M90-06`**（Colab L4/A100 固化 6 大真实非 Mock 行业基线榜单） | [PLAN-M90](archive/plans/PLAN-M90-EVAL-METRICS-AND-BASELINES-CLOSURE.md) | Colab GPU |
+| `PR-M91-01` | 遗漏 `colab_runner.py` `e5`/`e6` 缺失、E7 假 DiT、静默 `"PASS"` | **`PR-M91-01`**（`run_cpu_verification.py` E1–E7 全覆盖真跑）<br>**`PR-M91-02`**（`colab_runner.py` & `run_gpu_smoke.py` E1–E7 实卡彻底去 Mock） | [PLAN-M91](archive/plans/PLAN-M91-VERIFICATION-PARITY-AND-SEAL.md) | `ubuntu24` + Colab GPU |
+| `PR-M91-02` | 错链测试文件、未聚焦真 Parity & 旧适配器防火墙缺口 | **`PR-M91-03`**（离线库 vs HTTP `dervgen_serving` 实卡 Parity + 真 CUDA VRAM LRU 压测）<br>**`PR-M91-04`**（全域商用防火墙终审回归：补齐 `ProviderRouter` + 旧 RFC-0094 + 训练 SPDX） | [PLAN-M91](archive/plans/PLAN-M91-VERIFICATION-PARITY-AND-SEAL.md) | Colab GPU + `ubuntu24` |
+| `PR-M91-03` | 需在双端全量实测后封板 | **`PR-M91-05`**（刷新 `ubuntu24` / Colab 报告、全文档/技能同步与 `M88–M91` 封板） | [PLAN-M91](archive/plans/PLAN-M91-VERIFICATION-PARITY-AND-SEAL.md) | `ubuntu24` + Colab GPU |

@@ -16,7 +16,7 @@ sources:
 ---
 # PLAN-M89: 多模态数据集建设、三级算存分离与许可证合规止血实施子计划
 
-- **所属总计划**: [PLAN-M88-M91 (v2.0)](../../plan-pipeline-eval-and-dataset-closure.md) · **评审依据**: [REVIEW-PR414](../../REVIEW-PR414-PIPELINE-EVAL-DATASET-CLOSURE.md)
+- **所属总计划**: [PLAN-M88-M91 (v2.0)](plan-pipeline-eval-and-dataset-closure.md) · **评审依据**: [REVIEW-PR414](../../REVIEW-PR414-PIPELINE-EVAL-DATASET-CLOSURE.md)
 - **执行波次**: **Wave W71 (`PR-M89-01 ~ 03`) + Wave W72 (`PR-M89-04 ~ 06`)** · 共 **6 张原子 PR**
 - **三级存储与算存分离铁律 (`ADR-M88-04` / `R-ENV-03`)**：
   1. **`Tier-Git`（`<= 15 MiB` 全仓上限）**：仅入库纯文本清单、`decontam_simhash.lock.json` 与极轻量开源契约测试夹具（如 `OmniMorph` 最小 `.glb`/PNG、`QuadMesh` 最小 `.fmesh.bin`、`Jev-Eval` 盲测 JSON）；

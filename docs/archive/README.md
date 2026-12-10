@@ -1,15 +1,15 @@
 ---
 type: Index
 title: "Synapse 文档归档中枢 (Documentation Archive)"
-description: "Synapse 已封板阶段实施计划（M1–M87）、已由根架构总纲替代的早期总体审查报告，以及历史基线审计与专项交付评审的完整归档索引。"
+description: "Synapse 已封板阶段实施计划（M1–M96）、已由根架构总纲替代的早期总体审查报告，以及历史基线审计与专项交付评审的完整归档索引。"
 tags: [synapse, archive, index]
 status: active
-last_revised: 2026-12-08
+last_revised: 2026-12-10
 stale_after: 2027-11-19T00:00:00Z
 ---
 # Synapse 文档归档中枢 (Documentation Archive)
 
-本目录（`docs/archive/`）用于归档已完成历史使命（`M1–M87`）、已被主干规范完全吸收（由根目录 [ARCHITECTURE.md](../../ARCHITECTURE.md) 与 [docs/WIRE_CONTRACTS.md](../WIRE_CONTRACTS.md) 取代）、或属于特定历史会话阶段性交付评审的文档。
+本目录（`docs/archive/`）用于归档已完成历史使命（`M1–M96`）、已被主干规范完全吸收（由根目录 [ARCHITECTURE.md](../../ARCHITECTURE.md) 与 [docs/WIRE_CONTRACTS.md](../WIRE_CONTRACTS.md) 取代）、或属于特定历史会话阶段性交付评审的文档。
 
 归档文档仅保留作历史审计与技术追溯，**日常架构设计、代码开发与 Agent 任务执行请直接查阅根目录 [ARCHITECTURE.md](../../ARCHITECTURE.md) 与 [docs/index.md](../index.md)**。
 
@@ -23,6 +23,7 @@ stale_after: 2027-11-19T00:00:00Z
 | **[`DESIGN_REVIEW_AND_ALIGNMENT.md`](audits/DESIGN_REVIEW_AND_ALIGNMENT.md)** | `docs/` | `deprecated` | `RV-01~RV-17` 跨文档对齐决议 → 现行 SSOT：[ARCHITECTURE.md](../../ARCHITECTURE.md) §3.4 |
 | **[`REVIEW_3D_EVAL_DELIVERY.md`](REVIEW_3D_EVAL_DELIVERY.md)** | `docs/` | `deprecated` | 2026-11-12 专项 3D 评估交付检查单 → 现行：[DESIGN_3D_MODEL_ENHANCEMENT_AND_DATA_SPEC.md](../DESIGN_3D_MODEL_ENHANCEMENT_AND_DATA_SPEC.md) |
 | **[`PLAN-REVIEW-PR17-PR18.md`](PLAN-REVIEW-PR17-PR18.md)** | `docs/plans/` | `deprecated` | PR #17–18 联合整改建议（已全量合入关闭） → 现行：[IMPLEMENTATION_PLAN.md](../IMPLEMENTATION_PLAN.md) |
+| **[`RETIREMENT-DATA-INSPECTOR.md`](RETIREMENT-DATA-INSPECTOR.md)** | `tools/data-inspector/` | `archived` | `PR-M96-01` 方案 A 正式退役 `tools/data-inspector/`（8.4k LOC）归档决议 |
 
 ---
 
@@ -42,7 +43,7 @@ stale_after: 2027-11-19T00:00:00Z
 
 ---
 
-## 3. 已封板阶段实施子计划（`docs/archive/plans/` · 31 篇）
+## 3. 已封板阶段实施子计划（`docs/archive/plans/` · 40 篇）
 
 | 里程碑 / 主题 | 归档计划文件 | 关联现行主规约 |
 | :--- | :--- | :--- |
@@ -53,3 +54,5 @@ stale_after: 2027-11-19T00:00:00Z
 | **M65–M76 RL-LoRA 与技术债收口** | [`PLAN-M65-M70`](plans/PLAN-M65-M70-RL-AUGMENTED-LORA-TRAINING.md) · [`PLAN-M71-M73`](plans/PLAN-M71-M73-TECH-DEBT-CLOSURE.md) · [`PLAN-M74-M76`](plans/PLAN-M74-M76-ARCHITECTURE-AND-DEBT-CLOSURE.md) | [SYN-RFC-0070](../SYN-RFC-0070-RL-AUGMENTED-LORA-TRAINING.md) |
 | **M77–M87 ReconBench 与 FaceTexRecon** | [`PLAN-M77-M81`](plans/PLAN-M77-M81-RECON-BENCH-V1.md) · [`PLAN-M87`](plans/PLAN-M87-RECON-BENCH-HARDENING.md) · [`PLAN-M82-M86`](plans/PLAN-M82-M86-FACIAL-TEXTURE-RECONSTRUCTION.md) · [`PLAN-FACE-TEX-BENCH-V2`](plans/PLAN-FACE-TEX-BENCH-V2.md) | [SYN-RFC-0071](../SYN-RFC-0071-3D-MODEL-RECONSTRUCTION-BENCHMARK.md) · [SYN-RFC-0072](../SYN-RFC-0072-FACIAL-PBR-TEXTURE-RECONSTRUCTION.md) |
 | **专项闭环与可观测性计划** | [`PLAN-MOTION-MATRIX-BENCHMARK-V2`](plans/PLAN-MOTION-MATRIX-BENCHMARK-V2.md) · [`PLAN-3D-ROUNDTRIP-RECONSTRUCTION-VERIFICATION`](plans/PLAN-3D-ROUNDTRIP-RECONSTRUCTION-VERIFICATION.md) · [`PLAN-TRACEBOARD-PYTHON-AND-SYNAPSE`](plans/PLAN-TRACEBOARD-PYTHON-AND-SYNAPSE.md) · [`PLAN-TRACEBOARD-REMEDIATION-AND-HARDENING`](plans/PLAN-TRACEBOARD-REMEDIATION-AND-HARDENING.md) | [MotionBench README](../../benchmarks/motion_bench/README.md) · [DESIGN_TRACEBOARD_INTEGRATION.md](../DESIGN_TRACEBOARD_INTEGRATION.md) |
+| **M88–M91 管线/数据/评测闭环与 GNM/EvalExpand** | [`plan-pipeline-eval-and-dataset-closure`](plans/plan-pipeline-eval-and-dataset-closure.md) · [`PLAN-M88`](plans/PLAN-M88-PIPELINE-AND-SERVING-CLOSURE.md) · [`PLAN-M89`](plans/PLAN-M89-DATASETS-ASSETS-AND-LICENSE-CLOSURE.md) · [`PLAN-M90`](plans/PLAN-M90-EVAL-METRICS-AND-BASELINES-CLOSURE.md) · [`PLAN-M91`](plans/PLAN-M91-VERIFICATION-PARITY-AND-SEAL.md) · [`PLAN-GNM-HEAD-INTEGRATION`](plans/PLAN-GNM-HEAD-INTEGRATION.md) · [`PLAN-EVAL-CAPABILITY-EXPANSION`](plans/PLAN-EVAL-CAPABILITY-EXPANSION.md) | [SYN-RFC-0076](../SYN-RFC-0076-EVAL-EXPANSION-AND-SYNTHETIC-PROBING.md) · [IMPLEMENTATION_PLAN.md](../IMPLEMENTATION_PLAN.md) |
+| **M92–M96 `Release v8.0.0` 纵深止血与封板 (30 PRs)** | [`PLAN-M92-M96`](plans/PLAN-M92-M96-SYNAPSE-V8-HARDENING-AND-CLOSURE.md) | [DESIGN-GOALS-SYNAPSE-V8-NORTH-STAR.md](../DESIGN-GOALS-SYNAPSE-V8-NORTH-STAR.md) · [AUDIT-SYNAPSE-HOLISTIC-REVIEW-2026-12.md](../AUDIT-SYNAPSE-HOLISTIC-REVIEW-2026-12.md) |

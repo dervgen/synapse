@@ -16,9 +16,9 @@ sources:
 ---
 # PLAN-M91: E1–E7 全真验证、Serving 实卡 Parity 门禁与 `M88–M91` 封板收口实施子计划
 
-- **所属总计划**: [PLAN-M88-M91 (v2.0)](plan-pipeline-eval-and-dataset-closure.md) · **评审依据**: [REVIEW-PR414](REVIEW-PR414-PIPELINE-EVAL-DATASET-CLOSURE.md)
+- **所属总计划**: [PLAN-M88-M91 (v2.0)](plan-pipeline-eval-and-dataset-closure.md) · **评审依据**: [REVIEW-PR414](../../REVIEW-PR414-PIPELINE-EVAL-DATASET-CLOSURE.md)
 - **执行波次**: **Wave W75 (`PR-M91-01 ~ 02`) + Wave W76 (`PR-M91-03 ~ 05`)** · 共 **5 张原子 PR**
-- **聚焦原则（依据 `REVIEW-PR414` 去重）**：既有测试库已覆盖 GPL 静态扫描（[test_license_isolation.py](../tests/test_license_isolation.py)）、RFC-0116 HTTP 403 商用拦截（[test_plan0196_serving_dinov2_and_live_cli.py](../tests/test_plan0196_serving_dinov2_and_live_cli.py)）、900s HITL 熔断（[test_bridge_and_hitl.py](../tests/test_bridge_and_hitl.py)）与 CPU Mock VRAM LRU（[test_vram_manager.py](../tests/test_vram_manager.py)）。**`M91` 严禁重复造已有单测，全部算力集中攻克 4 项真缺口**：(1) CPU/Colab E1–E7 真跑闭环；(2) 离线库 vs HTTP `dervgen_serving` 真卡数值 Parity；(3) 真 CUDA VRAM LRU 压测与旧 RFC-0094/训练防火墙补漏；(4) 双端报告刷新与全文档同步封板。
+- **聚焦原则（依据 `REVIEW-PR414` 去重）**：既有测试库已覆盖 GPL 静态扫描（[test_license_isolation.py](../../../tests/test_license_isolation.py)）、RFC-0116 HTTP 403 商用拦截（[test_plan0196_serving_dinov2_and_live_cli.py](../../../tests/test_plan0196_serving_dinov2_and_live_cli.py)）、900s HITL 熔断（[test_bridge_and_hitl.py](../../../tests/test_bridge_and_hitl.py)）与 CPU Mock VRAM LRU（[test_vram_manager.py](../../../tests/test_vram_manager.py)）。**`M91` 严禁重复造已有单测，全部算力集中攻克 4 项真缺口**：(1) CPU/Colab E1–E7 真跑闭环；(2) 离线库 vs HTTP `dervgen_serving` 真卡数值 Parity；(3) 真 CUDA VRAM LRU 压测与旧 RFC-0094/训练防火墙补漏；(4) 双端报告刷新与全文档同步封板。
 
 ---
 
@@ -59,7 +59,7 @@ flowchart LR
 ### `PR-M91-01`: 升级 `scripts/run_cpu_verification.py` 实现 E1–E7 全覆盖真跑
 - **根治缺陷**：G-E3 + `R414-P1-04`（`--exp` 缺 `e6`、E5 只数 `>= 30` 场景文件不执行、E7 用合成 `_mk_report` 假分数和 `allow_fallback=True`、E4 写 `b"safetensors_hero"` 假字节、E1 仅查输出形状不算指标）。
 - **核心改动**：
-  1. [scripts/run_cpu_verification.py](../scripts/run_cpu_verification.py)：
+  1. [scripts/run_cpu_verification.py](../../../scripts/run_cpu_verification.py)：
      - `--exp` 补齐 `["all", "e1", "e2", "e3", "e4", "e5", "e6", "e7"]`，确保 `--exp all` 严格跑满全部 7 组；
      - **E1**：对 `MockVideoAdapter` Clean vs Defect-Injected 两组输出实算 `depth_rmse_m` / `normal_angular_error_deg` / `silhouette_iou` / `temporal_warp_error` 并断言 Clean 严格优于 Defect；
      - **E4**：通过真实 `safetensors.numpy.save_file`（或有效 Safetensors 头+张量）写出合法 `.safetensors` 文件（禁止 `b"safetensors_hero"` 假字节）并通过 `MultiLoRAManager` 完整性校验；
@@ -74,7 +74,7 @@ flowchart LR
 ### `PR-M91-02`: 彻底去 Mock 化 `scripts/colab_runner.py` & `scripts/run_gpu_smoke.py`（E1–E7 真卡闭环）
 - **根治缺陷**：G-E3 + `R414-P1-04`（`EXPERIMENTS` 漏 `e5`/`e6`、未知 stage 静默 `"PASS"`、`real-gpu` 下 E1 无 A/B/C/D 消融、E2/E3 回跑 CPU 函数、E4 用 `build_mock_dit_backbone(dim=64)` 跑 1 步、E6 造 48×48 正弦+球体+`python` 后端、E7 用 `build_mock_dit_backbone(dim=16)`）。
 - **核心改动**：
-  1. [scripts/colab_runner.py](../scripts/colab_runner.py)：
+  1. [scripts/colab_runner.py](../../../scripts/colab_runner.py)：
      - 升级 `EXPERIMENTS = ["e1", "e2", "e3", "e4", "e5", "e6", "e7"]` 并同步 `--exp` 参数；
      - 删除 L784-785 & L806-807 未知 stage 静默返回 `{"status": "PASS"}` 的兜底，改为显式抛 `NotImplementedStageError(50)`；
      - **硬性隔离 `real-gpu` 模式**（严禁任何 mock 回退，缺权重/缺 CUDA 严格退 `30`）：
@@ -85,8 +85,8 @@ flowchart LR
        - **E6**：必须读入真实多视角/轨道视频（禁止 48×48 正弦与 `SPHERE` 替代），强制 `geometry_backend="native"`（`@aether//geo`）运行真实 `ReconPipeline` + 3DGS 打包；
        - **E7**：移除 `build_mock_dit_backbone(dim=16)`，在真实 5D Wan DiT + 物理 Reward Oracle 上运行在线 `FlowGRPOTrainer` 闭环验证；
      - 报告 JSON 新增机器可审计字段 `"mock_fallbacks_used": []`（`real-gpu` 下必须为空列表，非空即退码 `40`！）。
-  2. [scripts/run_gpu_smoke.py](../scripts/run_gpu_smoke.py)：支持传入真实黄金 FGPP 帧目录替代 64×64 常量深度合成帧，严格区分 `real_weights` 与 `mock` 烟测结果。
-  3. 同步更新 [workenv/google-colab/README.md](../workenv/google-colab/README.md)（补齐 E5/E6/E7 说明与 `runtime.unassign()` 检查点）。
+  2. [scripts/run_gpu_smoke.py](../../../scripts/run_gpu_smoke.py)：支持传入真实黄金 FGPP 帧目录替代 64×64 常量深度合成帧，严格区分 `real_weights` 与 `mock` 烟测结果。
+  3. 同步更新 [workenv/google-colab/README.md](../../../workenv/google-colab/README.md)（补齐 E5/E6/E7 说明与 `runtime.unassign()` 检查点）。
 - **验收标准 (DoD & `NEG-M91-02`)**：
   - `tests/test_colab_runner_contracts.py`（CPU 可跑）：AST/静态断言 `real-gpu` 路径零调用 `build_mock_dit_backbone`、未知 stage 返回 `50`、`--exp all` 覆盖全部 7 项；
   - Colab L4/A100 实卡验收：`colab_runner.py --mode real-gpu --exp all` 全 7 项通过且 `"mock_fallbacks_used": []`，结束后执行 `runtime.unassign()`。
@@ -108,8 +108,8 @@ flowchart LR
 ### `PR-M91-04`: 全域商用防火墙与安全边界终审门禁
 - **根治缺陷**：`REVIEW-PR414` 检出的商用合规残留缺口（`ProviderRouter` 未并入 `FACE_TEX_MODEL_PROFILES`/`sam2`/`hunyuan3d_part`/`hairstep`、旧 RFC-0094 适配器策略核验、训练/推理跨模块端到端防火墙验证）。
 - **核心改动**：
-  1. [python/synapse/orchestration/provider_router.py](../python/synapse/orchestration/provider_router.py)：将 `FACE_TEX_MODEL_PROFILES` 与 `couture`/`domains` 模型档案统一并入路由许可矩阵，确保 `commercial_only=True` 对所有域 100% 生效（含自动降级至商用替代模型或 Fail-Closed 抛 `10`）；
-  2. [python/dervgen_serving/server.py](../python/dervgen_serving/server.py)：启动自检断言所有已注册适配器均显式声明 `commercial_allowed: bool`，未声明者禁止注册（防未来新适配器漏标合规属性！）；
+  1. [python/synapse/orchestration/provider_router.py](../../../python/synapse/orchestration/provider_router.py)：将 `FACE_TEX_MODEL_PROFILES` 与 `couture`/`domains` 模型档案统一并入路由许可矩阵，确保 `commercial_only=True` 对所有域 100% 生效（含自动降级至商用替代模型或 Fail-Closed 抛 `10`）；
+  2. [python/dervgen_serving/server.py](../../../python/dervgen_serving/server.py)：启动自检断言所有已注册适配器均显式声明 `commercial_allowed: bool`，未声明者禁止注册（防未来新适配器漏标合规属性！）；
   3. 新建 `tests/test_commercial_firewall_e2e.py`：一网打尽式端到端回归测试矩阵，同时覆盖：
      - `ProviderRouter(commercial_only=True)` 全档案拦截；
      - `ServingEngine(commercial_only=True)` 对新旧全量 38 个服务（含 `gvhmr`, `smirk`, `hamer`, `decloth`, `gvhmr_motion`, `diffusion_renderer`, `hunyuan3d`, `arcface_r100`）的非商用 403 拦截；
@@ -120,13 +120,13 @@ flowchart LR
 ### `PR-M91-05`: 双端全量验收报告刷新、文档/技能同步与 `M88–M91` 封板收口
 - **前置条件**：`PR-M88-01..07`、`PR-M89-01..06`、`PR-M90-01..06`、`PR-M91-01..04` 全部合入 `main`。
 - **核心交付**：
-  1. 在 `ubuntu24`（含原生 `@aether//geo` + `@aether//metrics`）运行全量静态门禁、全量单测与 `scripts/run_cpu_verification.py --exp all`，刷新 [data/manifests/ubuntu24_cpu_verification_report.json](../data/manifests/ubuntu24_cpu_verification_report.json)（完整记录 E1–E7、50 场景、`sha256_checked: true`）；
+  1. 在 `ubuntu24`（含原生 `@aether//geo` + `@aether//metrics`）运行全量静态门禁、全量单测与 `scripts/run_cpu_verification.py --exp all`，刷新 [data/manifests/ubuntu24_cpu_verification_report.json](../../../data/manifests/ubuntu24_cpu_verification_report.json)（完整记录 E1–E7、50 场景、`sha256_checked: true`）；
   2. 归档 Colab L4/A100 实卡 E1–E7 与 Serving Parity 报告摘要；
   3. 同步更新全仓活文档与 Built-in Skills：
-     - [ARCHITECTURE.md](../ARCHITECTURE.md)（Stage 总数 `28 → 31`、新下沉模块与更新后的目录树/阈值表）；
-     - [docs/IMPLEMENTATION_PLAN.md](IMPLEMENTATION_PLAN.md)（标记 §4.21 `M88–M91` ✅ 已完成并补齐 PR 编号与实测指标）；
+     - [ARCHITECTURE.md](../../../ARCHITECTURE.md)（Stage 总数 `28 → 31`、新下沉模块与更新后的目录树/阈值表）；
+     - [docs/IMPLEMENTATION_PLAN.md](../../IMPLEMENTATION_PLAN.md)（标记 §4.21 `M88–M91` ✅ 已完成并补齐 PR 编号与实测指标）；
      - [docs/plan-pipeline-eval-and-dataset-closure.md](plan-pipeline-eval-and-dataset-closure.md) 及 4 份子计划更新状态并按需归档；
-     - [docs/index.md](index.md)、[docs/plans-and-audits-index.md](plans-and-audits-index.md) 与 `.agents/skills/synapse-overview/SKILL.md` / `.agents/skills/synapse-colab-testing/SKILL.md` 同步最新能力与退出码契约。
+     - [docs/index.md](../../index.md)、[docs/plans-and-audits-index.md](../../plans-and-audits-index.md) 与 `.agents/skills/synapse-overview/SKILL.md` / `.agents/skills/synapse-colab-testing/SKILL.md` 同步最新能力与退出码契约。
 - **封板终审门禁（全部 0 错误方可合入）**：
   ```bash
   just py-lint
