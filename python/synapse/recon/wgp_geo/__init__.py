@@ -1,5 +1,5 @@
 # Copyright 2026 Sautille-Stroke / DervGen. All rights reserved.
-"""WGP-Geo v1.0 deterministic 3D modeling DSL, operators, and compiler (SYN-RFC-0078)."""
+"""WGP-Geo v1.0 deterministic 3D modeling DSL, contour snapping, decomposer & compiler."""
 
 from __future__ import annotations
 
@@ -7,6 +7,26 @@ from synapse.recon.wgp_geo.compiler import (
     CompiledWgpAsset,
     WgpGeoCompiler,
     compile_wgp_geo_blueprint,
+)
+from synapse.recon.wgp_geo.contour_snap import (
+    ExtrudeSnapResult,
+    QuadLoftSnapResult,
+    RevolveSnapResult,
+    detect_rotational_symmetry_and_profile,
+    extract_extrude_loops_from_ortho,
+    extract_tubular_spine_and_radii,
+    rdp_simplify_closed_loop,
+    rdp_simplify_polyline,
+    trace_mask_boundary_loops,
+)
+from synapse.recon.wgp_geo.inverse_decomposer import (
+    AnalyticalVisionDecomposer,
+    ClosedLoopRoundRecord,
+    InverseDecompositionResult,
+    PartVisualObservation,
+    VlmWgpBackend,
+    decompose_views_to_wgp_geo,
+    refine_blueprint_closed_loop,
 )
 from synapse.recon.wgp_geo.schema import (
     BooleanOp,
@@ -30,9 +50,12 @@ from synapse.recon.wgp_geo.schema import (
 )
 
 __all__ = [
+    "AnalyticalVisionDecomposer",
     "BooleanOp",
+    "ClosedLoopRoundRecord",
     "CompiledWgpAsset",
     "ExtrudeOp",
+    "ExtrudeSnapResult",
     "FieldLeafOp",
     "GeoConnection",
     "GeoConstraint",
@@ -40,15 +63,28 @@ __all__ = [
     "GeoParamDef",
     "GeoPart",
     "GeoSocket",
+    "InverseDecompositionResult",
     "ModifierOp",
+    "PartVisualObservation",
     "PrimOp",
     "QuadLoftOp",
+    "QuadLoftSnapResult",
     "RevolveOp",
+    "RevolveSnapResult",
     "TemplatePriorOp",
+    "VlmWgpBackend",
     "WgpGeoBlueprint",
     "WgpGeoCompiler",
     "compile_wgp_geo_blueprint",
+    "decompose_views_to_wgp_geo",
+    "detect_rotational_symmetry_and_profile",
+    "extract_extrude_loops_from_ortho",
+    "extract_tubular_spine_and_radii",
     "format_wgp_geo_dsl",
     "parse_wgp_geo_dsl",
+    "rdp_simplify_closed_loop",
+    "rdp_simplify_polyline",
+    "refine_blueprint_closed_loop",
+    "trace_mask_boundary_loops",
     "verify_wgp_geo_blueprint",
 ]
