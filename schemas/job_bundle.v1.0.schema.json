@@ -52,6 +52,7 @@
             "rl_reward_eval",
             "rsi_dual_verify",
             "rsi_quadforge_round",
+            "skin_detail_bake",
             "style_extract_and_map",
             "surgical_composite",
             "text_to_motion",

@@ -12,6 +12,7 @@ from __future__ import annotations
 from synapse.pipeline.stages.blueprint import (
     handle_blueprint_assemble,
     handle_blueprint_grow_part,
+    handle_skin_detail_bake,
     handle_wgp_geo_compile,
     handle_wgp_geo_decompose,
 )
@@ -90,6 +91,7 @@ __all__ = [
     "handle_rl_reward_eval",
     "handle_rsi_dual_verify",
     "handle_rsi_quadforge_round",
+    "handle_skin_detail_bake",
     "handle_style_extract_and_map",
     "handle_surgical_composite",
     "handle_text_to_motion",

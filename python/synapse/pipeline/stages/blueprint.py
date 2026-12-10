@@ -163,9 +163,45 @@ def handle_wgp_geo_decompose(manifest: BundleManifest) -> dict[str, object]:
     return summary
 
 
+@register_stage("skin_detail_bake")
+def handle_skin_detail_bake(manifest: BundleManifest) -> dict[str, object]:
+    """Execute SYN-RFC-0079 dual-pose skin micro-wrinkle baking via stateless JobBundleWorker."""
+    from typing import Literal, cast
+
+    from synapse.recon.skin_detail.baker import SkinDetailBakeConfig, bake_dual_pose_from_files
+
+    neu_raw = manifest.inputs.get("neutral_plate") or manifest.params.get("neutral_plate")
+    flx_raw = manifest.inputs.get("flexed_plate") or manifest.params.get("flexed_plate")
+    out_raw = manifest.outputs.get("output_dir") or manifest.params.get("output_dir")
+    if not neu_raw or not flx_raw or not out_raw:
+        raise ContractValidationError(
+            "Stage 'skin_detail_bake' requires neutral_plate, flexed_plate, and output_dir.",
+            agent_fix_hint="Provide neutral_plate, flexed_plate in inputs and output_dir in outputs/params.",
+        )
+    domain_str = str(manifest.params.get("domain", "hand"))
+    side_str = str(manifest.params.get("side", "l"))
+    domain_val: Literal["hand", "body"] = "body" if domain_str == "body" else "hand"
+    side_val: Literal["l", "r"] = "r" if side_str == "r" else "l"
+    lm_raw = manifest.inputs.get("landmarks_json") or manifest.params.get("landmarks_json")
+    res = bake_dual_pose_from_files(
+        neutral_plate_path=Path(str(neu_raw)),
+        flexed_plate_path=Path(str(flx_raw)),
+        output_dir=Path(str(out_raw)),
+        config=SkinDetailBakeConfig(
+            anatomical_domain=domain_val,
+            side=side_val,
+            displacement_max_mm=float(manifest.params.get("displacement_max_mm", 1.6)),
+            strict_native=bool(manifest.params.get("strict_native", False)),
+        ),
+        landmarks_json_path=Path(str(lm_raw)) if lm_raw else None,
+    )
+    return cast(dict[str, object], res.to_summary_dict())
+
+
 __all__ = [
     "handle_blueprint_assemble",
     "handle_blueprint_grow_part",
+    "handle_skin_detail_bake",
     "handle_wgp_geo_compile",
     "handle_wgp_geo_decompose",
 ]
