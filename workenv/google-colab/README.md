@@ -217,7 +217,7 @@ python3 -c "from google.colab import runtime; runtime.unassign()"
 | [`scripts/run_cpu_verification.py`](../../scripts/run_cpu_verification.py) | `ubuntu24` / 本地 | 在无 GPU 环境下预先校验 E1–E7 全流程（张量形状、色差收敛、97 帧滑窗切镜检测、特征分片、原生几何与 RL 闭环） |
 | [`scripts/colab_runner.py`](../../scripts/colab_runner.py) | Google Colab | Colab 主控运行器：GPU 显存侦测、数据包解压、E1–E7 严格 `real-gpu` 无 Mock 闭环、Drive Checkpoint 与 `--auto-release` |
 | [`scripts/run_gpu_smoke.py`](../../scripts/run_gpu_smoke.py) | Google Colab / `win-dev` | 自动化 GPU 真实推理烟测闭环（支持 `--fgpp-dir` 真实黄金 FGPP 帧与 `--strict-real` 零 Mock 门禁，输出 `execution_tier: real_weights|mock` + `runtime.unassign`） |
-| [`workenv/google-colab/setup_colab.sh`](setup_colab.sh) | Google Colab | 自动化安装系统库、Python 扩展、验证 OpenEXR 及 CUDA 环境 |
+| ``workenv/google-colab/setup_colab.sh`` (retired) | Google Colab | 自动化安装系统库、Python 扩展、验证 OpenEXR 及 CUDA 环境 |
 | [`workenv/google-colab/synapse_colab_workflow.ipynb`](synapse_colab_workflow.ipynb) | Google Colab | 交互式标准 Jupyter Notebook 工作流 |
 
 ---

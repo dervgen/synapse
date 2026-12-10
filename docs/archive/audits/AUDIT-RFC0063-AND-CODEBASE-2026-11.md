@@ -98,7 +98,7 @@ stale_after: 2027-11-19T00:00:00Z
 
 ### 2.4 `#48` / `#50` / `#51` 数据准备脚本与 Colab 安装链路缺陷
 
-直接审查 [workenv/google-colab/setup_colab.sh](../../../workenv/google-colab/setup_colab.sh) 与 [scripts/prepare_benchmark_assets.py](../../../scripts/prepare_benchmark_assets.py) 发现以下 P0 级阻断：
+直接审查 `workenv/google-colab/setup_colab.sh` (retired) 与 [scripts/prepare_benchmark_assets.py](../../../scripts/prepare_benchmark_assets.py) 发现以下 P0 级阻断：
 
 1. **Colab 安装脚本必崩链路（`#47` + `#48` 叠加）**：
    - `setup_colab.sh:5` 启用 `set -euo pipefail`；

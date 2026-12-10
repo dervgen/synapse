@@ -359,7 +359,7 @@ flowchart TD
 - **精确改动清单**:
   1. 将 `scripts/run_serving_parity_suite.py`（2,098L）、`scripts/run_cpu_verification.py`（1,865L）、`scripts/prepare_benchmark_assets.py`（1,813L）、`scripts/build_mocap_library_gdrive.py`（1,812L）、`scripts/run_motion_bench.py`（943L）的核心逻辑下沉至 `python/dervgen_serving/parity.py`、`python/synapse/bench/verification.py`、`python/synapse/bench/dataset_staging.py`、`python/synapse/mocap/gdrive_builder.py`，原脚本保留 `< 250 LOC` 薄 CLI 包装器；
   2. 合并 3 套重复 Colab Nightly 包装器（`run_{recon,motion,face_tex}_bench_nightly_gpu.py`）为共享 `` `python/synapse/bench/colab_nightly.py` ``，一举修复 `run_face_tex_bench_nightly_gpu.py` 缺上传/缺 venv/缺归档的致命坏死 Bug；
-  3. 退役重复脚本 `scripts/run_roundtrip_verification.py`（501L），更新 [workenv/google-colab/setup_colab.sh](../../../workenv/google-colab/setup_colab.sh) 移除违规的 Colab 端 Bazel 编译、对齐 `ubuntu24` 预编分发 SOP 并补齐 E5–E7。
+  3. 退役重复脚本 `scripts/run_roundtrip_verification.py`（501L），更新 `workenv/google-colab/setup_colab.sh` (retired) 移除违规的 Colab 端 Bazel 编译、对齐 `ubuntu24` 预编分发 SOP 并补齐 E5–E7。
 - **验收命令 (`ubuntu24`)**: `just py-lint && uv run pytest tests/test_cpu_verification_e1_e7.py tests/test_colab_runner_contracts.py tests/test_serving_parity*.py -q`
 
 #### `PR-M95-06`: 外部真实资产镜像补齐（10 外部场景 + NB3 首波 + 授权 Track B + API 探针）

@@ -42,7 +42,7 @@ def test_gt_catalog_and_manifest_have_24_assets_across_6_tiers() -> None:
 
 
 def test_procedural_only_fetcher_stages_verified_meshes_with_simhash(tmp_path: Path) -> None:
-    catalog_path = REPO_ROOT / "benchmarks" / "recon_bench" / "gt_asset_catalog.json"
+    catalog_path = REPO_ROOT / "benchmarks" / "recon_bench" / "manifest_v1.json"
     staged = stage_recon_bench_assets(catalog_path, tmp_path, procedural_only=True)
     assert len(staged.assets) == 24
     for a in staged.assets:
@@ -59,7 +59,7 @@ def test_procedural_only_fetcher_stages_verified_meshes_with_simhash(tmp_path: P
 
 
 def test_source_root_stages_external_meshes_without_procedural_overwrite(tmp_path: Path) -> None:
-    catalog_path = REPO_ROOT / "benchmarks" / "recon_bench" / "gt_asset_catalog.json"
+    catalog_path = REPO_ROOT / "benchmarks" / "recon_bench" / "manifest_v1.json"
     manifest = ReconBenchManifest.from_json(catalog_path)
     src_dir = tmp_path / "src_hires"
     src_dir.mkdir()

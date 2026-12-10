@@ -201,7 +201,7 @@ flowchart TD
 - **脚本集成**:
   - [scripts/colab_runner.py](../../../scripts/colab_runner.py): 支持 `--traceboard [LOG_DIR]`；目标位于 Google Drive FUSE 挂载路径时启用 NVMe-first 暂存（本地 `/tmp` 写入，`finally` 关停刷盘后 `shutil.copy2` + `os.replace` 原子同步至 `{job_dir}/traceboard/`，并早于 `--auto-release` 执行）。
   - [scripts/run_cpu_verification.py](../../../scripts/run_cpu_verification.py): 支持 `--traceboard [LOG_DIR]`，并在 `try...finally` 块中确保早退 `20` 时亦完整刷盘输出 `cpu_verify/*`。
-  - [workenv/google-colab/setup_colab.sh](../../../workenv/google-colab/setup_colab.sh) & [.github/workflows/ci.yml](../../../.github/workflows/ci.yml): 优先使用同级 `../aether/traceboard/python` editable 安装，通过 `has_tb` 输出状态明确驱动或显式提示跳过 `.tbevt` 实机冒烟校验。
+  - `workenv/google-colab/setup_colab.sh` (已于 PR-M99-05 退役) & [.github/workflows/ci.yml](../../../.github/workflows/ci.yml): 优先使用同级 `../aether/traceboard/python` editable 安装，通过 `has_tb` 输出状态明确驱动或显式提示跳过 `.tbevt` 实机冒烟校验。
 - **测试套件（共 86+ 项 Traceboard 专项用例，覆盖 7 个测试模块）**:
   - [tests/test_observability.py](../../../tests/test_observability.py): 生命周期、单次/重init、stage RAII、`_accepts_kwarg` 显式签名匹配、懒加载隔离、CLI flag、`bound_image_u8`、真实 SDK `.tbevt` + CRC-32 E2E。
   - [tests/test_bench_runner_traceboard.py](../../../tests/test_bench_runner_traceboard.py): `BenchPipelineRunner` 通过/失败 verdict 与 `set_fail`、关键帧 `IMAGE` / 深度残差 `HISTOGRAM` 校验。

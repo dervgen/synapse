@@ -137,7 +137,7 @@ flowchart LR
 - **精确改动清单**:
   1. 修复 [workenv/google-colab/synapse_colab_workflow.ipynb](../../../workenv/google-colab/synapse_colab_workflow.ipynb#L113) Cell 4 物理换行 `SyntaxError`，改用环境变量传递 `TS_AUTHKEY`。
   2. 收编并加固 `vscode_tunnel.sh`（彻底删除 `curl -k`，强制 TLS 校验与 `set -euo pipefail`）与 `tailscale.sh`（全变量加双引号、不经 CLI argv 传秘钥）。
-  3. 修复 [workenv/google-colab/setup_colab.sh](../../../workenv/google-colab/setup_colab.sh)：改克隆 `sautille-stroke/aether`、缺失时自动安装 `bazelisk`、调用 `python3 scripts/build_native.py --output-dir python`，冒烟检测改用 `require_aether_geo()`。
+  3. 修复 `workenv/google-colab/setup_colab.sh` (retired)：改克隆 `sautille-stroke/aether`、缺失时自动安装 `bazelisk`、调用 `python3 scripts/build_native.py --output-dir python`，冒烟检测改用 `require_aether_geo()`。
 - **`ubuntu24` 验收命令**: `bash -n workenv/google-colab/*.sh` + Notebook 全代码单元格 `ast.parse` 零语法错误。
 
 <a id="pr-156"></a>

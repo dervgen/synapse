@@ -39,7 +39,7 @@ from synapse.bench.whitebox_rig import generate_recon_bench_procedural_mesh
 from synapse.errors import AssetNotFoundError, ContractValidationError, ExitCode, SynapseError
 from synapse.metrics.recon_fidelity import compute_geometry_simhash64
 
-DEFAULT_CATALOG_PATH = REPO_ROOT / "benchmarks" / "recon_bench" / "gt_asset_catalog.json"
+DEFAULT_CATALOG_PATH = REPO_ROOT / "benchmarks" / "recon_bench" / "manifest_v1.json"
 
 
 def _sha256_file(path: Path) -> str:
@@ -170,7 +170,7 @@ def stage_recon_bench_assets(
     if not catalog_path.is_file():
         raise AssetNotFoundError(
             f"ReconBench GT catalog not found: {catalog_path}",
-            agent_fix_hint="Pass --catalog benchmarks/recon_bench/gt_asset_catalog.json.",
+            agent_fix_hint="Pass --catalog benchmarks/recon_bench/manifest_v1.json.",
         )
     raw = json.loads(catalog_path.read_text(encoding="utf-8"))
     entries = raw.get("assets")
