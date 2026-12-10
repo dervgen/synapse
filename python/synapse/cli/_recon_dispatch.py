@@ -461,6 +461,10 @@ def dispatch_recon(
         from synapse.cli._recon_wgp_geo import dispatch_recon_wgp_geo
 
         return dispatch_recon_wgp_geo(parsed, json_mode, trace_ctx)
+    elif recon_cmd == "skin-detail":
+        from synapse.cli._recon_skin_detail import dispatch_recon_skin_detail
+
+        return dispatch_recon_skin_detail(parsed, json_mode, trace_ctx)
     else:
         if json_mode:
             err = SynapseError(

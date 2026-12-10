@@ -695,8 +695,10 @@ def register_recon_subparser(
     )
 
     from synapse.cli._recon_blueprint import register_blueprint_subparser
+    from synapse.cli._recon_skin_detail import register_skin_detail_subparser
     from synapse.cli._recon_wgp_geo import register_wgp_geo_subparser
 
     register_blueprint_subparser(recon_sub, parents)
+    register_skin_detail_subparser(recon_sub, parents)
     register_wgp_geo_subparser(recon_sub, parents)
     return cast(argparse.ArgumentParser, recon_parser)

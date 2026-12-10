@@ -280,3 +280,22 @@ data/blueprints_staging/pilot_human_v1/
 2. **Step 2（自动生模与生成核查看板）**：待 `PR-BP01..06` 与 `PR-BP13A` 落地后，执行 `synapse recon blueprint curate build-review data/blueprints_staging/<slot_id>`（或在 `asset-forge` 蓝图工作台一键运行），自动完成 512 层生长/组装并输出 `.glb` 与零 CDN 交互式人工核查 HTML 看板。
 3. **Step 3（人工 6 项 Rubric 核查与签收锁死）**：在审核看板或 `asset-forge` 视口逐项核验 `R1..R6`（源图规范、剪影比例、内腔/五指分离、表面无 Z 轴阶梯、布线与接口焊缝、头发零穿模）；全部通过后执行 `synapse recon blueprint curate approve` 锁定 `SHA256` 与 `SimHash64` 写入 [manifest_v1.json](../benchmarks/blueprint_bench/manifest_v1.json) 并将大图/模型归档至 `Tier-Drive`（未达标样本标记 `needs_regen` 调整 Prompt 后重跑，严守 `NEG-BP09`）。
 
+---
+
+## §7 双姿态皮肤微褶皱与手部关节折痕特写板出图规范 (`SYN-RFC-0079`)
+
+对于手部（`MCP / PIP / DIP` 指节与掌纹）及全身皮肤关节资产，**严禁**提高切片数硬雕 50–200 µm 毛孔，而是按 [SYN-RFC-0079](SYN-RFC-0079-SKIN-MICRO-WRINKLE-AND-JOINT-CREASE-SYSTEM.md) 额外产出一组 **2K/4K 双姿态微距特写板（Dual-Pose Macro Plates）**：
+
+1. **打光铁律（防 `NEG-SW03` 光照污染）**：必须使用 **完全均匀的 360° 交叉偏振柔光（flat shadowless diffuse lighting, cross-polarized, zero specular glare, neutral gray backdrop）**，确保左右半场亮度偏差 $\le 8\%$。
+2. **成对双姿态要求（防 `NEG-SW04` 静态退化）**：
+   - **Neutral（中立伸直态）**：`hand_dorsal_neutral_4k.png`（手背平展五指微张，清晰可见指节初始环纹与毛孔）与 `hand_palmar_neutral_4k.png`（掌心平展，生命线/智慧线/指腹细纹清晰）；
+   - **Flexed（弯曲压缩/拉伸态）**：`hand_dorsal_fist_4k.png`（握拳状态：指背 MCP/PIP 皮肤绷紧展平、皮纹拉长）与 `hand_palmar_cupped_4k.png`（手掌半握弯曲：掌纹与指节内侧折痕深度压缩）。
+3. **合规溯源锁（`NEG-SW06` / `NEG-BP03`）**：在 `part_manifest.v1.json` 的 `detail_reference` 中强制声明 `"source_kind": "nano_banana_3_detail_sheet"` 与 `"training_allowed": false`，并注明 `skin_fitzpatrick_type`（`I..VI`）。
+4. **一键烘焙与校验**：
+   ```bash
+   synapse recon skin-detail bake --neutral-plate plates/hand_dorsal_neutral_4k.png \
+     --flexed-plate plates/hand_dorsal_fist_4k.png --domain hand --side l \
+     --displacement-max-mm 1.6 --output out/hand_skin_bank --json
+   synapse recon skin-detail verify --bank out/hand_skin_bank/skin_wrinkle_bank.json --json
+   ```
+

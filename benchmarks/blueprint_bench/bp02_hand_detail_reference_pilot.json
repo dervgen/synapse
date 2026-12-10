@@ -1,0 +1,31 @@
+{
+  "schema_version": "wireframe_blueprint_pack.v1",
+  "part_id": "bp02_hand_l_skin_pilot",
+  "domain_category": "hand_detail",
+  "topology_policy": "strict",
+  "growth_engine": "slice_triplanar_512",
+  "local_axis": "Y",
+  "metric_bbox_m": [0.10, 0.20, 0.04],
+  "training_allowed": false,
+  "provenance": {
+    "source": "nano_banana_3_web",
+    "generator_ui": "google_ai_studio_web",
+    "training_allowed": false,
+    "commercial_eval_allowed": true
+  },
+  "detail_reference": {
+    "mode": "dual_pose_macro_plates",
+    "source_kind": "nano_banana_3_detail_sheet",
+    "training_allowed": false,
+    "neutral_plates": {
+      "dorsal": "plates/hand_dorsal_neutral_4k.png",
+      "palmar": "plates/hand_palmar_neutral_4k.png"
+    },
+    "flexed_plates": {
+      "dorsal_fist": "plates/hand_dorsal_fist_4k.png",
+      "palmar_cupped": "plates/hand_palmar_cupped_4k.png"
+    },
+    "skin_fitzpatrick_type": "III",
+    "anatomical_landmarks_json": "plates/hand_21pt_landmarks.json"
+  }
+}
