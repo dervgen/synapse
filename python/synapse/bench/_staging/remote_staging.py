@@ -29,7 +29,7 @@ import urllib.parse
 from pathlib import Path
 from typing import Any
 
-from synapse.bench._staging.part_1 import (
+from synapse.bench._staging.local_staging import (
     _calc_rel_path,
     _ensure_dir,
     _load_assets_manifest,

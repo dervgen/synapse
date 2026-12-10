@@ -145,6 +145,30 @@ def _scan_security_and_spdx(repo_root: Path, rel_path: str, src: str) -> list[Hy
             )
         ]
 
+    # 0. Raw GLB / PNG magic constants outside canonical python/synapse/io/
+    if rel_path.startswith("python/") and not rel_path.startswith("python/synapse/io/"):
+        for node in ast.walk(tree):
+            if isinstance(node, ast.Constant):
+                const_val = node.value
+                if const_val == 0x46546C67 or const_val == b"glTF":
+                    violations.append(
+                        HygieneViolation(
+                            "IO-RAW-CODEC",
+                            rel_path,
+                            node.lineno,
+                            "Raw GLB magic literal outside python/synapse/io/; import GLB_MAGIC / GLB_MAGIC_BYTES from synapse.io.glb.",
+                        )
+                    )
+                elif const_val == b"\x89PNG\r\n\x1a\n":
+                    violations.append(
+                        HygieneViolation(
+                            "IO-RAW-CODEC",
+                            rel_path,
+                            node.lineno,
+                            "Raw PNG signature literal outside python/synapse/io/; use encode_png_stdlib() / PNG_MAGIC from synapse.io.png.",
+                        )
+                    )
+
     for node in ast.walk(tree):
         if isinstance(node, ast.Call):
             fn = _dotted_call_name(node.func)

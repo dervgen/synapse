@@ -7,6 +7,7 @@ from synapse.io.glb import (
     CHUNK_BIN,
     CHUNK_JSON,
     GLB_MAGIC,
+    GLB_MAGIC_BYTES,
     GLB_VERSION,
     pack_glb_chunks,
     parse_glb_chunks,
@@ -22,12 +23,14 @@ from synapse.io.png import (
     DecodedPngImage,
     decode_png_strict,
     encode_png_stdlib,
+    write_png_stdlib,
 )
 
 __all__ = [
     "CHUNK_BIN",
     "CHUNK_JSON",
     "GLB_MAGIC",
+    "GLB_MAGIC_BYTES",
     "GLB_VERSION",
     "PNG_MAGIC",
     "RESOLUTION_TIER_MIN_PX",
@@ -45,4 +48,5 @@ __all__ = [
     "sha256_file",
     "write_glb_chunks",
     "write_obj_raw",
+    "write_png_stdlib",
 ]

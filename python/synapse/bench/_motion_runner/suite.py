@@ -20,7 +20,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
-from synapse.bench._motion_runner.part_1 import (
+from synapse.bench._motion_runner.evaluators import (
     _detect_git_sha,
     _evaluate_clip,
 )

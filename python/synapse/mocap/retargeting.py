@@ -9,9 +9,7 @@ post-retarget zero-slip foot IK rotation recovery.
 
 from __future__ import annotations
 
-import json
 import math
-import struct
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Literal
@@ -19,6 +17,7 @@ from typing import Any, Literal
 import numpy as np
 
 from synapse.errors import AssetNotFoundError, ContractValidationError
+from synapse.io.glb import parse_glb_chunks
 from synapse.mocap.kinematics import apply_zero_slip_ik_with_rotations
 from synapse.mocap.motion_extract import forward_kinematics_positions
 from synapse.mocap.rig_spec import HUMANOID_SKELETON_SPEC
@@ -164,13 +163,7 @@ def extract_glb_skeleton_spec(glb_path: str | Path) -> SkeletonRigSpec:
             f"GLB asset not found: {p}",
             agent_fix_hint="Provide a valid rigged .glb character file.",
         )
-    raw = p.read_bytes()
-    if len(raw) < 20 or raw[:4] != b"glTF":
-        raise ContractValidationError(f"Invalid GLB header in {p}")
-    json_len, json_type = struct.unpack("<II", raw[12:20])
-    if json_type != 0x4E4F534A:
-        raise ContractValidationError(f"Missing JSON chunk in GLB {p}")
-    doc: dict[str, Any] = json.loads(raw[20 : 20 + json_len].decode("utf-8"))
+    doc, _ = parse_glb_chunks(p)
 
     skins = doc.get("skins") or []
     nodes = doc.get("nodes") or []

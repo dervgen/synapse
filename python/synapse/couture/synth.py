@@ -17,7 +17,6 @@ import struct
 import urllib.error
 import urllib.parse
 import urllib.request
-import zlib
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -396,24 +395,10 @@ def _write_grayscale_png(path: Path, grid: Sequence[Sequence[float]]) -> Path:
     arr = np.clip(np.asarray(grid, dtype=np.float32), 0.0, 1.0)
     if arr.ndim != 2 or arr.size == 0:
         arr = np.full((8, 8), 0.5, dtype=np.float32)
-    h, w = int(arr.shape[0]), int(arr.shape[1])
     u8 = np.rint(arr * 255.0).astype(np.uint8)
-    raw_scanlines = b"".join(b"\x00" + u8[y].tobytes() for y in range(h))
+    from synapse.io.png import write_png_stdlib
 
-    def _chunk(ctype: bytes, data: bytes) -> bytes:
-        crc = zlib.crc32(ctype + data) & 0xFFFFFFFF
-        return struct.pack(">I", len(data)) + ctype + data + struct.pack(">I", crc)
-
-    ihdr = struct.pack(">IIBBBBB", w, h, 8, 0, 0, 0, 0)
-    png_bytes = (
-        b"\x89PNG\r\n\x1a\n"
-        + _chunk(b"IHDR", ihdr)
-        + _chunk(b"IDAT", zlib.compress(raw_scanlines, level=6))
-        + _chunk(b"IEND", b"")
-    )
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_bytes(png_bytes)
-    return path
+    return write_png_stdlib(path, u8)
 
 
 def _write_multipart_openpbr_glb(
@@ -522,11 +507,13 @@ def _write_multipart_openpbr_glb(
     bin_pad = (4 - (len(bin_blob) % 4)) % 4
     bin_chunk = bin_blob + (b"\x00" * bin_pad)
     total_len = 12 + 8 + len(json_chunk) + 8 + len(bin_chunk)
+    from synapse.io.glb import CHUNK_BIN, CHUNK_JSON, GLB_MAGIC
+
     glb = (
-        struct.pack("<III", 0x46546C67, 2, total_len)
-        + struct.pack("<II", len(json_chunk), 0x4E4F534A)
+        struct.pack("<III", GLB_MAGIC, 2, total_len)
+        + struct.pack("<II", len(json_chunk), CHUNK_JSON)
         + json_chunk
-        + struct.pack("<II", len(bin_chunk), 0x004E4942)
+        + struct.pack("<II", len(bin_chunk), CHUNK_BIN)
         + bin_chunk
     )
     out_path.parent.mkdir(parents=True, exist_ok=True)

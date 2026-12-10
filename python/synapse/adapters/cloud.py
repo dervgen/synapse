@@ -116,8 +116,7 @@ def _frame_to_srgb_u8(radiance: np.ndarray) -> np.ndarray:
 
 def _encode_png_stdlib(image_u8: np.ndarray) -> bytes:
     """RFC-2083 pure-stdlib RGB PNG encoder (zero Pillow/cv2 dependency)."""
-    import struct
-    import zlib
+    from synapse.io.png import encode_png_stdlib
 
     arr = np.ascontiguousarray(image_u8, dtype=np.uint8)
     if arr.ndim == 2:
@@ -125,21 +124,7 @@ def _encode_png_stdlib(image_u8: np.ndarray) -> bytes:
     if arr.ndim != 3 or arr.shape[2] < 3:
         raise ValueError(f"Expected [H, W, 3] uint8 image for PNG encoding, got shape {arr.shape}")
     rgb = np.ascontiguousarray(arr[..., :3], dtype=np.uint8)
-    h, w = int(rgb.shape[0]), int(rgb.shape[1])
-
-    def _chunk(chunk_type: bytes, data: bytes) -> bytes:
-        body = chunk_type + data
-        return (
-            struct.pack(">I", len(data)) + body + struct.pack(">I", zlib.crc32(body) & 0xFFFFFFFF)
-        )
-
-    ihdr = struct.pack(">IIBBBBB", w, h, 8, 2, 0, 0, 0)
-    # Prepend filter byte 0x00 to every scanline.
-    raw_rows = b"".join(b"\x00" + rgb[row].tobytes() for row in range(h))
-    idat = zlib.compress(raw_rows, level=6)
-    return (
-        b"\x89PNG\r\n\x1a\n" + _chunk(b"IHDR", ihdr) + _chunk(b"IDAT", idat) + _chunk(b"IEND", b"")
-    )
+    return encode_png_stdlib(rgb)
 
 
 def _encode_png_bytes(image_u8: np.ndarray) -> bytes:
@@ -152,7 +137,7 @@ def _encode_png_bytes(image_u8: np.ndarray) -> bytes:
         image_u8: ``[H, W, 3]`` uint8 sRGB image.
 
     Returns:
-        Valid PNG-encoded bytes starting with ``\\x89PNG\\r\\n\\x1a\\n``.
+        Valid PNG-encoded bytes starting with the canonical PNG signature.
     """
     try:
         from PIL import Image
@@ -930,9 +915,9 @@ class GoogleGenAITransport(CloudApiTransport):
         max_poll_attempts: int = 60,
         mp4_decoder: Any | None = None,
     ) -> None:
-        self._api_key = (
-            api_key or os.environ.get("GEMINI_API_KEY", "") or os.environ.get("GOOGLE_API_KEY", "")
-        )
+        from synapse.bridge.http_json import resolve_gemini_api_key
+
+        self._api_key = resolve_gemini_api_key(api_key).api_key
         self._model = model
         self._poll_interval_seconds = max(0.0, float(poll_interval_seconds))
         self._max_poll_attempts = max(1, int(max_poll_attempts))

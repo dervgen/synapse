@@ -415,13 +415,15 @@ def attach_facial_pbr_to_human_glb(
             agent_fix_hint="Provide a valid .glb path via '--attach-glb <path>'.",
         )
 
+    from synapse.io.glb import CHUNK_JSON, GLB_MAGIC_BYTES
+
     raw = src.read_bytes()
-    if len(raw) < 20 or raw[:4] != b"glTF":
+    if len(raw) < 20 or raw[:4] != GLB_MAGIC_BYTES:
         raise AssetNotFoundError(f"Invalid GLB header in {src}")
 
     _magic, version, _total_len = struct.unpack_from("<4sII", raw, 0)
     json_len, json_type = struct.unpack_from("<II", raw, 12)
-    if json_type != 0x4E4F534A:
+    if json_type != CHUNK_JSON:
         raise AssetNotFoundError(f"Missing JSON chunk in GLB {src}")
 
     json_start = 20
@@ -471,8 +473,8 @@ def attach_facial_pbr_to_human_glb(
     new_json_padded = new_json_bytes + (b" " * pad)
     new_total_len = 12 + 8 + len(new_json_padded) + len(rest_chunks)
 
-    header = struct.pack("<4sII", b"glTF", version, new_total_len)
-    json_hdr = struct.pack("<II", len(new_json_padded), 0x4E4F534A)
+    header = struct.pack("<4sII", GLB_MAGIC_BYTES, version, new_total_len)
+    json_hdr = struct.pack("<II", len(new_json_padded), CHUNK_JSON)
 
     dst = Path(dst_glb_path)
     dst.parent.mkdir(parents=True, exist_ok=True)

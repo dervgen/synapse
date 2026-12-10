@@ -370,7 +370,9 @@ def _check_glb_external_oracle(
         return False, ["exported GLB missing or truncated"], {"validator": "none"}
 
     raw_header = glb_path.read_bytes()[:4]
-    if raw_header != b"glTF":
+    from synapse.io.glb import GLB_MAGIC_BYTES
+
+    if raw_header != GLB_MAGIC_BYTES:
         return False, ["exported GLB lacks valid glTF magic header"], {"validator": "none"}
 
     validator_name = "numpy_glb"

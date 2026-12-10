@@ -23,7 +23,8 @@ __all__ = [
     "write_glb",
 ]
 
-_GLB_MAGIC: int = 0x46546C67  # "glTF"
+from synapse.io.glb import GLB_MAGIC as _GLB_MAGIC
+
 _GLB_VERSION: int = 2
 _CHUNK_JSON: int = 0x4E4F534A  # "JSON"
 _CHUNK_BIN: int = 0x004E4942  # "BIN\0"

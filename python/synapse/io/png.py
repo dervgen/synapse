@@ -38,24 +38,42 @@ class DecodedPngImage:
 
 
 def encode_png_stdlib(image: np.ndarray) -> bytes:
-    """Encode an ``[H, W, 3]`` (RGB) or ``[H, W, 4]`` (RGBA) uint8 array as valid PNG bytes."""
+    """Encode an ``[H, W]`` (gray), ``[H, W, 3]`` (RGB), or ``[H, W, 4]`` (RGBA) uint8 array as valid PNG bytes."""
     arr = np.asarray(image, dtype=np.uint8)
-    if arr.ndim != 3 or arr.shape[-1] not in (3, 4):
+    if arr.ndim == 2:
+        h, w = arr.shape
+        color_type = 0
+        row_arr = arr
+    elif arr.ndim == 3 and arr.shape[-1] == 1:
+        h, w = arr.shape[:2]
+        color_type = 0
+        row_arr = arr[:, :, 0]
+    elif arr.ndim == 3 and arr.shape[-1] in (3, 4):
+        h, w, ch = arr.shape
+        color_type = 2 if ch == 3 else 6
+        row_arr = arr
+    else:
         raise ContractValidationError(
-            f"encode_png_stdlib expects [H, W, 3|4] uint8 array, got {arr.shape}.",
-            agent_fix_hint="Pass an RGB or RGBA uint8 array.",
+            f"encode_png_stdlib expects [H, W] or [H, W, 1|3|4] uint8 array, got {arr.shape}.",
+            agent_fix_hint="Pass a grayscale, RGB, or RGBA uint8 array.",
         )
-    h, w, ch = arr.shape
-    color_type = 2 if ch == 3 else 6
 
     def _chunk(ctype: bytes, data: bytes) -> bytes:
         raw = ctype + data
         return struct.pack(">I", len(data)) + raw + struct.pack(">I", zlib.crc32(raw) & 0xFFFFFFFF)
 
     ihdr = struct.pack(">IIBBBBB", w, h, 8, color_type, 0, 0, 0)
-    rows = [b"\x00" + arr[y].tobytes() for y in range(h)]
+    rows = [b"\x00" + row_arr[y].tobytes() for y in range(h)]
     compressed = zlib.compress(b"".join(rows), level=6)
     return PNG_MAGIC + _chunk(b"IHDR", ihdr) + _chunk(b"IDAT", compressed) + _chunk(b"IEND", b"")
+
+
+def write_png_stdlib(path: str | Path, image: np.ndarray) -> Path:
+    """Encode *image* via :func:`encode_png_stdlib` and write it to *path*."""
+    dest = Path(path)
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    dest.write_bytes(encode_png_stdlib(image))
+    return dest
 
 
 def _paeth_predictor(a: int, b: int, c: int) -> int:
