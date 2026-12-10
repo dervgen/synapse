@@ -70,6 +70,7 @@ AssemblyConnectorMode = Literal[
     "rigid_socket_mount",
 ]
 GuideSemanticChannel = Literal["sharp_crease", "edge_loop", "uv_seam", "base_wire"]
+SkinFitzpatrickType = Literal["I", "II", "III", "IV", "V", "VI"]
 
 HAIR_DOMAIN_CATEGORIES: frozenset[str] = frozenset({"hair_groom", "hair_clumps"})
 BOOLEAN_SKIN_CONNECTORS: frozenset[str] = frozenset({"seam_loop_bridge", "sdf_smooth_union"})
@@ -175,6 +176,36 @@ class GuideOverlaySpec(BaseModel):
     sha256: str = ""
 
 
+class DualPoseDetailReferenceSpec(BaseModel):
+    """Dual-pose macro skin detail plate specification (SYN-RFC-0079 / PR-SW03)."""
+
+    mode: Literal["dual_pose_macro_plates"] = "dual_pose_macro_plates"
+    source_kind: str = Field(default="nano_banana_3_detail_sheet", min_length=1)
+    training_allowed: bool = False
+    neutral_plates: dict[str, str] = Field(..., min_length=1)
+    flexed_plates: dict[str, str] = Field(..., min_length=1)
+    skin_fitzpatrick_type: SkinFitzpatrickType = "III"
+    anatomical_landmarks_json: str = ""
+
+    @model_validator(mode="after")
+    def _enforce_neg_sw06_and_paths(self) -> DualPoseDetailReferenceSpec:
+        if _is_anti_distillation_source(self.source_kind) and self.training_allowed:
+            raise ValueError(
+                f"NEG-SW06/NEG-BP03 violation: detail_reference source_kind={self.source_kind!r} "
+                "requires training_allowed=False."
+            )
+        for group_name, mapping in (
+            ("neutral_plates", self.neutral_plates),
+            ("flexed_plates", self.flexed_plates),
+        ):
+            for key, relpath in mapping.items():
+                if not key.strip() or not relpath.strip():
+                    raise ValueError(
+                        f"detail_reference.{group_name} entries must have non-empty key & relpath."
+                    )
+        return self
+
+
 class InterfaceSocketSpec(BaseModel):
     """Part interface socket aligned with ``forgekit-mesh-core`` ``MeshSocket``."""
 
@@ -209,6 +240,7 @@ class BlueprintPartManifestV1(BaseModel):
     slice_sheets: list[SliceSheetSpec] = Field(default_factory=list)
     guides: list[GuideOverlaySpec] = Field(default_factory=list)
     sockets: list[InterfaceSocketSpec] = Field(default_factory=list)
+    detail_reference: DualPoseDetailReferenceSpec | None = None
     training_allowed: bool | None = None
     provenance: BlueprintProvenance = Field(default_factory=BlueprintProvenance)
 
@@ -244,6 +276,17 @@ class BlueprintPartManifestV1(BaseModel):
                     f"Guide overlay view_id={guide.view_id!r} has no matching ortho_view in "
                     f"{sorted(view_ids)}."
                 )
+        if self.detail_reference is not None:
+            if self.detail_reference.training_allowed and self.training_allowed is False:
+                raise ValueError(
+                    "NEG-SW06 violation: detail_reference.training_allowed cannot be True "
+                    "when manifest training_allowed is False."
+                )
+            for sheet in self.slice_sheets:
+                if sheet.num_cells > 512:
+                    raise ValueError(
+                        f"NEG-SW01 violation: slice sheet cells ({sheet.num_cells}) exceed 512."
+                    )
         return self
 
 
