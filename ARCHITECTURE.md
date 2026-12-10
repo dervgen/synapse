@@ -1,7 +1,7 @@
 ---
 type: Architecture
 title: "Synapse 整体目标审查、系统架构与跨文档对齐总纲 (Architecture & System Design SSOT)"
-description: "synapse (Layer 2.5) 系统分层架构、五条负向边界、模块目录树、统一 CLI 语法、36 项 JobBundle Stage（35 独立处理器 + 1 别名）、42 项 Serving 服务、10 份 JSON Schema、三级质量门禁与 ACEScg 色彩主链的唯一权威事实源（SSOT）。"
+description: "synapse (Layer 2.5) 系统分层架构、五条负向边界、模块目录树、统一 CLI 语法、35 项 JobBundle Stage、42 项 Serving 服务、8 份 JSON Schema、三级质量门禁与 ACEScg 色彩主链的唯一权威事实源（SSOT）。"
 tags: [synapse, architecture, ssot]
 status: active
 last_revised: 2026-12-11
@@ -104,7 +104,7 @@ synapse/
 ├── ARCHITECTURE.md                      # 全系统权威架构与设计总纲 (Layer 2.5 SSOT)
 ├── README.md                            # 仓库总览与导航
 ├── pyproject.toml                       # 依赖分层: core / image / mesh / metrics / gpu / train / invrender / physics / traceboard / dev
-├── schemas/                             # 10 个 JSON Schema 契约（FGPP, Bundle, JobBundle, Inspection v1/v2, LoRA, Refine, StyleProfile v2.0.0 & v2.1.0, AssetReconSpec）
+├── schemas/                             # 8 个 JSON Schema 契约（FGPP, Bundle, JobBundle, Inspection v2.0, LoRA, Refine, StyleProfile v2.1.0, AssetReconSpec）
 ├── tools/
 │   ├── wire_guard.py                    # 从 @aether//fgpp (fgpp_types.h) & @aether//style 校验跨语言契约
 │   ├── import_dag_guard.py              # 5-Tier 架构导入分层守护器 (含 dervgen_serving 单向约束)
@@ -136,7 +136,7 @@ synapse/
 │   │   ├── aether_bridge.py             # 直连 aether_metrics / aether_geo / aether_animation / aether_compress
 │   │   ├── caelum_bridge.py             # 可选桥接 caelum-core MC 诊断、OCIO 与 FGPPBatchSession
 │   │   ├── fulgur_bridge.py             # 桥接 fulgur 无头 AOV/R32_UINT 回读、FGPP 导出与 3DGS SSBO（拒 Backend.NULL）
-│   │   ├── vg_bridge.py                 # 兼容接口注册表（外部 vg-core 已退役，统一委派 SynapseReconBackend）
+│   │   ├── backend.py                   # Tier-0 后端接口与注册表（统一委派 SynapseReconBackend 与白模门禁）
 │   │   ├── foundary_client.py           # 调用 foundary (TRELLIS/Hunyuan3D/SAM2/GVHMR/Visual-Jev) 客户端
 │   │   └── hitl.py                      # RFC 0020 CommandIRRecord 与 15 分钟 (900s) 熔断状态机
 │   ├── io/                              # [Tier 1] 公共 I/O 基础层 (GLB/OBJ/SHA256/Video 加载 SSOT)
@@ -254,7 +254,7 @@ synapse/
 │   │   ├── bench_runner.py              # BenchPipelineRunner (本地/CI 场景串联与 Bundle 导出)
 │   │   ├── bundle_worker.py             # JobBundleWorker (消费 RFC 0039 bundle_manifest.json)
 │   │   ├── video_to_asset.py            # RFC 0116 video-to-asset 编排引擎 (下沉至 pipeline 破除 cli↔pipeline 环路)
-│   │   └── stages/                      # 解耦的 Stage 适配器 (blueprint, core, inspect, recon, refine, rl, rsi, training, workflow — 共 36 个注册阶段 / 35 独立处理器 + 1 别名)
+│   │   └── stages/                      # 解耦的 Stage 适配器 (blueprint, core, inspect, recon, refine, rl, rsi, training, workflow — 共 35 个注册阶段)
 │   ├── viewer/                          # [Tier 4] 纯静态自包含 HTML 报告导出器 (零常驻服务)
 │   └── cli/                             # [Tier 4] 统一 CLI 路由层
 │       ├── _app.py                      # `synapse` 与 `synapse-bench` 双入口分发与参数树构建
@@ -294,7 +294,7 @@ synapse/
 
 ### 3.3 `JobBundleWorker` 统一无状态容器阶段契约（RFC 0039）
 
-`render-farm`（Go）通过 `synapse worker run --bundle <dir> --json` 统一调度全部 **36 个已注册**（35 独立处理器 + 1 别名 `inverse_reconstruct`）单次容器计算阶段（`python/synapse/pipeline/stages/`）：
+`render-farm`（Go）通过 `synapse worker run --bundle <dir> --json` 统一调度全部 **35 个已注册**单次容器计算阶段（`python/synapse/pipeline/stages/`）：
 
 | `stage` 枚举值 | 核心输入载荷 (`inputs`) | 核心输出产物 (`outputs`) | 落地模块 |
 | :--- | :--- | :--- | :---: |
@@ -309,7 +309,7 @@ synapse/
 | `inspect_refine` | `mesh_glb`, `inspection_report` | `refined_mesh.glb` (L1 算法自愈修线) | `synapse.inspect` |
 | `inspect_export_rl` | `journal_dir`, `format` (`dpo`\|`prm`) | `rl_dataset.jsonl` (RFC 0020/0021 训练对) | `synapse.inspect` |
 | `rsi_dual_verify` | `candidate_dir`, `gt_fgpp_dir`, `l0_anchor_manifest` | `verification_verdict.json` + 提纯偏好对记录 | `synapse.rsi` |
-| `video_to_3d_invert`（别名 `inverse_reconstruct`） | `video_path`, `sam2_mask_dir`, `rig_type` | `character_asset.usda`, `canonical_mesh.obj`, PBR maps | `synapse.recon` |
+| `video_to_3d_invert` | `video_path`, `sam2_mask_dir`, `rig_type` | `character_asset.usda`, `canonical_mesh.obj`, PBR maps | `synapse.recon` |
 | `kinematic_distill` | `skeleton`, `foot_contacts` | `ik_solved_skeleton.json` (零足底滑动 IK 骨骼) | `synapse.recon` |
 | `delight_albedo` | `video_frames` (`.npy`) | `delighted_albedo.npy` (多视角本征去光照反照率) | `synapse.recon` |
 | `anatomical_refine` | `video_frames`, `fgpp_dir`, `anchor_gallery`, `command_ir[]` | `refined_video.mp4`, `refine_session.json`, `hard_negatives.jsonl` | `synapse.refine` |

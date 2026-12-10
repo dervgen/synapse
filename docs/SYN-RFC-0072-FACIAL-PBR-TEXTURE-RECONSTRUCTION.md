@@ -330,8 +330,8 @@ synapse recon face-texture \
 
 ### 7.3 四档运行模式与确定性退出码
 
-- **`fast`**（`just face-tex-bench-fast`）：每个 PR 在 `ubuntu24` 跑 `F1` 4 例程序化头模 × `cpu_classical`（含换光不变性与跨拓扑法线旋正检验），**`< 20s` CPU**；
-- **`cpu-replay`**（`just face-tex-bench-replay`）：每日在 `ubuntu24` 跑全量 16 例回放与经典全链路消融，`< 3 min` CPU；
+- **`fast`**（`just face-tex-bench-v2-fast`）：每个 PR 在 `ubuntu24` 跑快检回归（含换光不变性与跨拓扑法线旋正检验），**`< 20s` CPU**；
+- **`cpu-replay`**（`just face-tex-bench-v2-replay`）：每日在 `ubuntu24` 跑全量回放与消融，`< 3 min` CPU；
 - **`gpu-nightly`**（Colab T4/L4）：每日在代表用例上跑 `gpu_commercial` 全栈（`MediaPipe + SegFormer + IC-Light/DiffusionRenderer + ControlNet-UV + Skin PBR`），`< 15 min` GPU；
 - **`gpu-weekly-all`**（Colab L4/A100）：每周跑全量 16 例 × `cpu_classical` / `gpu_commercial` / `gpu_sota_research` 三轨横向对比与 `fulgur`/`caelum-core` 双渲染重打光。
 - **退出码严格复用 `synapse` 契约**：`0` 通过、`10` 参数/许可违规、`20` 输入/资产缺失或 SHA256 失配、`30` GPU 推理服务不可达、`40` Hard/Delta 质量门禁失败、`60` 防作弊/污染拦截。
@@ -370,7 +370,7 @@ synapse recon face-texture \
 | **`G-FT04`** | 多视角 UV 烘焙与接缝平滑 | 多视角融合后人脸有效区域覆盖 `>= 99.5%`（补全后），拉普拉斯多频段融合相对硬拼接降低接缝梯度跳变 `>= 40%`，16px Gutter 零黑边 |
 | **`G-FT05`** | 去光照换光不变性 | `F1` 合成基准中，左侧硬光 vs 右侧硬光输入重建 Albedo 满足 `light_flip_albedo_delta_e00 <= 4.5`（CPU 基线）/ `<= 3.5`（GPU 商用轨），且显著优于未去光照直接投影 |
 | **`G-FT06`** | 动态皱纹与眼眸去高光 | 合成表情视频能精准检出抬眉/皱眉区域动态法线残差（相关系数 `>= 0.80`）；眼部合成角膜亮斑经 `EyeTextureSubPack` 去高光后残余能量下降 `>= 80%` |
-| **`G-FT07`** | `FaceTexBench-v1` 快检与仪表盘 | `just face-tex-bench-fast` 在 `ubuntu24` `< 20s` 内全绿退出 `0`；自包含 HTML 报告（5 维 SVG 雷达 + 10 通道预览 + 多光源重打光图带）与 Traceboard `.tbevt` 正常产出 |
+| **`G-FT07`** | `FaceTexBench-v2` 快检与仪表盘 | `just face-tex-bench-v2-fast` 在 `ubuntu24` `< 20s` 内全绿退出 `0`；自包含 HTML 报告（5 维 SVG 雷达 + 10 通道预览 + 多光源重打光图带）与 Traceboard `.tbevt` 正常产出 |
 | **`G-FT08`** | 全套静态与架构门禁 | `just py-lint`、`mypy --strict`、`tools/import_dag_guard.py --check`、`tools/wire_guard.py --check`、`scripts/check_doc_links.py` 全部 0 错误 |
 
 ### 9.2 负向防作弊红线 (`NEG-FT01 ~ NEG-FT10`)
