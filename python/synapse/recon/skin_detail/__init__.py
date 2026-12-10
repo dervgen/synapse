@@ -3,6 +3,33 @@
 
 from __future__ import annotations
 
+from synapse.recon.skin_detail.baker import (
+    SkinDetailBakeConfig,
+    SkinDetailBakeResult,
+    bake_dual_pose_from_files,
+    bake_dual_pose_skin_detail,
+    delight_skin_plate,
+    rnm_inverse_delta,
+)
+from synapse.recon.skin_detail.contracts import (
+    HAND_SKIN_WRINKLE_REGIONS,
+    MAX_BODY_SKIN_DISPLACEMENT_MM,
+    MAX_HAND_SKIN_DISPLACEMENT_MM,
+    MAX_SKIN_WRINKLE_BINDINGS,
+    MAX_SKIN_WRINKLE_GAIN,
+    MAX_SKIN_WRINKLE_MASK_ATLASES,
+    SKIN_WRINKLE_BANK_IR_VERSION,
+    JointWrinkleBindingSpec,
+    SkinWrinkleBankSpec,
+    SkinWrinkleRegion,
+    WrinkleDriverMode,
+    default_hand_wrinkle_bindings,
+)
+from synapse.recon.skin_detail.dual_pose_align import (
+    eval_tps_2d,
+    fit_tps_2d,
+    warp_image_tps,
+)
 from synapse.recon.skin_detail.topology_guard import (
     DEFAULT_JOINT_BAND_HALF_WIDTH_MM,
     MAX_HAND_BASE_QUADS,
@@ -15,16 +42,55 @@ from synapse.recon.skin_detail.topology_guard import (
     count_mesh_joint_rings,
     count_non_manifold_edges,
 )
+from synapse.recon.skin_detail.verifier import (
+    MAX_DELIT_LR_IMBALANCE_RATIO,
+    MIN_DUAL_STATE_ANGULAR_DIFF_DEG,
+    MIN_TANGENT_NORMAL_MEAN_Z,
+    SkinWrinkleVerificationReport,
+    compute_dual_state_angular_diff_deg,
+    compute_lr_luminance_imbalance,
+    verify_skin_wrinkle_arrays,
+    verify_skin_wrinkle_bank_file,
+)
 
 __all__ = [
     "DEFAULT_JOINT_BAND_HALF_WIDTH_MM",
+    "HAND_SKIN_WRINKLE_REGIONS",
+    "MAX_BODY_SKIN_DISPLACEMENT_MM",
+    "MAX_DELIT_LR_IMBALANCE_RATIO",
     "MAX_HAND_BASE_QUADS",
+    "MAX_HAND_SKIN_DISPLACEMENT_MM",
+    "MAX_SKIN_WRINKLE_BINDINGS",
+    "MAX_SKIN_WRINKLE_GAIN",
+    "MAX_SKIN_WRINKLE_MASK_ATLASES",
     "MAX_SLICE_LAYERS_FOR_SKIN_DETAIL",
+    "MIN_DUAL_STATE_ANGULAR_DIFF_DEG",
     "MIN_JOINT_CONCENTRIC_LOOPS",
+    "MIN_TANGENT_NORMAL_MEAN_Z",
+    "SKIN_WRINKLE_BANK_IR_VERSION",
     "JointLoopSpec",
+    "JointWrinkleBindingSpec",
+    "SkinDetailBakeConfig",
+    "SkinDetailBakeResult",
     "SkinTopologyAuditReport",
+    "SkinWrinkleBankSpec",
+    "SkinWrinkleRegion",
+    "SkinWrinkleVerificationReport",
+    "WrinkleDriverMode",
     "audit_hand_joint_topology",
+    "bake_dual_pose_from_files",
+    "bake_dual_pose_skin_detail",
+    "compute_dual_state_angular_diff_deg",
+    "compute_lr_luminance_imbalance",
     "count_closed_loops_in_guide_bundle",
     "count_mesh_joint_rings",
     "count_non_manifold_edges",
+    "default_hand_wrinkle_bindings",
+    "delight_skin_plate",
+    "eval_tps_2d",
+    "fit_tps_2d",
+    "rnm_inverse_delta",
+    "verify_skin_wrinkle_arrays",
+    "verify_skin_wrinkle_bank_file",
+    "warp_image_tps",
 ]
