@@ -24,7 +24,6 @@ dependencies = [
 [project.optional-dependencies]
 dev = [
     "pytest>=7.0.0",
-    "pytest-asyncio",
     "pytest-xdist",
     "pytest-timeout>=2.2.0",
     "ruff",
