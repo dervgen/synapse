@@ -61,13 +61,10 @@ def test_neg_m97_05_calibrate_revolve_cpp_bridge_constructs_valid_result(
 
 
 def test_neg_m97_05_mcp_live_route_step_has_no_broken_write_png_rgb_import() -> None:
-    """_mcp_live_route_step.py must use encode_png_stdlib, never missing write_png_rgb."""
-    src = (
-        Path(__file__).resolve().parents[1]
-        / "python"
-        / "synapse"
-        / "morph"
-        / "_mcp_live_route_step.py"
-    ).read_text(encoding="utf-8")
-    assert "write_png_rgb" not in src
-    assert "encode_png_stdlib" in src
+    """_mcp_live_route_step.py & _mcp_route_eval.py must use synapse.io.png, never missing write_png_rgb."""
+    morph_dir = Path(__file__).resolve().parents[1] / "python" / "synapse" / "morph"
+    step_src = (morph_dir / "_mcp_live_route_step.py").read_text(encoding="utf-8")
+    eval_src = (morph_dir / "_mcp_route_eval.py").read_text(encoding="utf-8")
+    assert "write_png_rgb" not in step_src
+    assert "write_png_rgb" not in eval_src
+    assert "encode_png_stdlib" in eval_src

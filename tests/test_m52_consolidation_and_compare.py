@@ -82,7 +82,7 @@ def test_pr214_rfc0061_foundary_k2_and_rfc0062_kappa_hard_cut() -> None:
         [[roi], []],
         foundary_client=_MockFoundaryK2(),
     )
-    assert calls == ["flux", "sdxl"]
+    assert calls == ["flux", "qwen_image_edit"]
     assert ref_res.num_patches_fused == 1
 
     # RFC 0062 ClosedLoopRunner kappa hard-cut telemetry

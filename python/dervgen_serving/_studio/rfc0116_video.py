@@ -78,12 +78,22 @@ class Rfc0116ServingAdapter(Base3DModelAdapter):
     ) -> dict[str, Any] | None:
         if not self._has_configured_real_runtime(params=params, pretrained_dir=pretrained_dir):
             return None
-        out = ReconModelRunnerRegistry.run_real_3d(
-            self.meta.service_name,
-            pretrained_dir,
-            inputs,
-            params,
-        )
+        try:
+            out = ReconModelRunnerRegistry.run_real_3d(
+                self.meta.service_name,
+                pretrained_dir,
+                inputs,
+                params,
+            )
+        except Real3DRuntimeUnavailableError:
+            has_custom_runner = self.meta.service_name in ReconModelRunnerRegistry._custom_runners
+            if (
+                not has_custom_runner
+                and self._is_explicit_mock_allowed(params)
+                and not bool(params.get("require_native_runtime", False))
+            ):
+                return None
+            raise
         decorated = self._decorate_real_3d_output(out)
         decorated["weights_loaded"] = True
         decorated["is_mock"] = False

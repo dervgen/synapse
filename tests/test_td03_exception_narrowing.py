@@ -95,10 +95,16 @@ def test_refine_foundary_failure_raises_when_strict_and_warns_otherwise(
             _ = (service, inputs)
             raise RuntimeError("foundary transport failure")
 
-    # Non-strict logs warning
+    # Non-strict logs warning and fails closed with BackendUnavailableError (NEG-M101-01 Exit 30)
+    from synapse.errors import BackendUnavailableError, ExitCode
+
     pipe_non_strict = LocalRefinementPipeline(strict=False)
-    with caplog.at_level(logging.WARNING, logger="synapse.refine.pipeline"):
+    with (
+        caplog.at_level(logging.WARNING, logger="synapse.refine.pipeline"),
+        pytest.raises(BackendUnavailableError) as exc_info,
+    ):
         pipe_non_strict.run(frames, [[roi]], foundary_client=_FailingFoundary())
+    assert exc_info.value.exit_code == ExitCode.BACKEND_UNAVAILABLE
     assert "Foundary 'flux' refinement candidate failed" in caplog.text
 
     # Strict re-raises immediately when priors/refiner succeed up to Foundary dispatch
