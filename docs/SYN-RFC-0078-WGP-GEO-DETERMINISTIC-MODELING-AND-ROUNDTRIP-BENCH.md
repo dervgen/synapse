@@ -33,8 +33,9 @@ sources:
 - **发起方**: DervGen 3D 重建与世界图谱工具链架构组
 - **三层治理导航**:
   - **Layer A (本 RFC — 理想目标与跨仓契约)**: `SYN-RFC-0078`
-  - **Layer C (可落地实施计划)**: [PLAN-WGP-GEO-AND-ROUNDTRIP-BENCH.md](PLAN-WGP-GEO-AND-ROUNDTRIP-BENCH.md)（4 Phases · 10 Atomic PRs）
-  - **真值往返评估集与三门禁规范**: [WGP-RoundTrip-Bench v1 README](../benchmarks/wgp_roundtrip_bench/README.md) · [24 例 Google Drive 真值清单 `manifest_v1.json`](../benchmarks/wgp_roundtrip_bench/manifest_v1.json)
+  - **交付与操作手册**: [SYN-RFC-0078 交付与使用说明](SYN-RFC-0078-DELIVERY-AND-USER-GUIDE.md)
+  - **Layer C (可落地实施计划)**: [PLAN-WGP-GEO-AND-ROUNDTRIP-BENCH.md](PLAN-WGP-GEO-AND-ROUNDTRIP-BENCH.md)（4 Phases · `PR-WG01..10`）· [PLAN-WGP-CALIB-VERIFICATION-SUITE.md](PLAN-WGP-CALIB-VERIFICATION-SUITE.md)（四重标定验证 `PR-WC01..03`）
+  - **真值往返与标定测试集**: [WGP-RoundTrip-Bench v1 README](../benchmarks/wgp_roundtrip_bench/README.md) · [24 例清单 `manifest_v1.json`](../benchmarks/wgp_roundtrip_bench/manifest_v1.json) · [WGP-Calib-v1 10 件套 README](../benchmarks/wgp_calib_v1/README.md)
   - **衔接前置规范**: [SYN-RFC-0077 (`BlueprintAssembly-v1`)](SYN-RFC-0077-BLUEPRINT-SLICE-GROWTH-AND-ASSEMBLY.md) · [SYN-RFC-0076 (`EvalExpand-v1`)](SYN-RFC-0076-EVAL-EXPANSION-AND-SYNTHETIC-PROBING.md) · [SYN-RFC-0071 (`ReconBench-v1`)](SYN-RFC-0071-3D-MODEL-RECONSTRUCTION-BENCHMARK.md)
 - **关联核心仓库**: `aether`（Layer 0）、`wgp`（Layer 0.5）、`synapse`（Layer 2.5）、`forgekit`（Layer 2.5）、`asset-forge`（Layer 3）
 
@@ -148,3 +149,13 @@ flowchart LR
 | **方案 A：仅使用端到端 Image-to-3D（`TRELLIS.2`）** | 单步前向推理快 | 内腔实心化、无语义分件、无参数可编辑性、无关节循环边。 |
 | **方案 B：纯文本 CAD DSL 一刀切覆盖全部角色资产** | 纯符号极简 | 符号带宽无法承载写实人脸、五指手与发丝，必然退化为低幼积木人；已改为「符号骨架 + 受控连续场叶子」双层架构。 |
 | **方案 C：仅用无真值 Prompt 题库评测（`BlueprintBench-v1`）** | 无需准备 3D 母版 | 无法定量测量未观测面、壁厚及编译器自身损耗；保留为生成式探索集，主回归基准升级为有 3D 真值的 `WGP-RoundTrip-Bench v1`。 |
+
+---
+
+## §7 落地交付与实测结果汇总 (Delivery Summary)
+
+截至 `2026-12-10`，本规范全部 4 个阶段 `10` 张原子 PR（`PR-WG01..10`）及配套非自对比标定套件 `WGP-Calib-v1` `3` 张原子 PR（`PR-WC01..03`）已在四仓库合入 `main` 并完成 `ubuntu24` 实测验收（完整命令与操作指南见 [SYN-RFC-0078-DELIVERY-AND-USER-GUIDE.md](SYN-RFC-0078-DELIVERY-AND-USER-GUIDE.md)）：
+
+- **四仓合入清单**：`dervgen/wgp#112`（Schema + `NEG-WG01..04`）、`dervgen/aether#940` & `#943`（无异常 C++20 `profile_sweep` 与差分裁判 `//tools:wgp_profile_sweep_oracle`）、`dervgen/synapse#538, #539, #542, #543, #545, #547`（编译器、24 例真值往返基准、轮廓捕捉与逆向拆解 CLI、商用 GRPO 物理奖励与 `WGP-Calib-v1` 10 件套）、`dervgen/forgekit#517`（`wgp-geo-ir.ts` 与无状态 `POST /v1/blueprint/wgp-compile`）。
+- **真值往返实测 (`WGP-RoundTrip-Bench v1`)**：`just wgp-roundtrip-bench-replay` **24/24 PASS**（`G1..G4` 各 `6/6`，`mean_f1_at_2mm = 1.0`，`mean_holdout_ssim = 1.0`）；`RT01` Gate C 渲染轮廓残差闭环精调实现 Chamfer `7.72 → 0.32 mm`、Holdout SSIM `0.628 → 0.995`。
+- **四重非自对比标定 (`WGP-Calib-v1`)**：10 件套标定模型 `WC01..WC10` **10/10 PASS**；14 个 `@aether` C++20 差分部件全部达成精确点到面 `CD = 0.0000 mm`、`vol_diff = 0.000%`、欧拉示性数 100% 一致；10 份二进制 `.glb` 经外部 `trimesh` 回读漂移 `0.0 m`。

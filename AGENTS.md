@@ -20,7 +20,7 @@
 - **`synapse-colab-gpu` / Colab GPU**：常驻 CPU 回归（`ssh root@synapse-colab-gpu`）；真实 Wan 2.1 / SAM2 / E1–E7 实验按 [synapse-colab-testing](.agents/skills/synapse-colab-testing/SKILL.md) 与 [workenv/google-colab/README.md](workenv/google-colab/README.md) 执行（算存分离于 `MyDrive/dervgen/work/{user}/synapse/`，结束务必 `runtime.unassign`）。
 - **`win-dev` / macOS**：`win-dev` 按需跨平台 GPU 联调；本地 macOS 仅允许毫秒级单测冒烟（如 `pytest tests/test_bench.py -k "test_scenario_create" -v`）。
 - **常用 `just` 任务 (`R-GIT-01`~`03`)**：
-  - `just py-lint`（`ruff check` + `ruff format --check`）、`just py-test`（`uv run pytest`）、`just build-native`（构建 `@aether//geo` + `@aether//metrics` 原生扩展）、`just recon-bench-fast` / `just recon-bench-replay`（`ReconBench-v1` 3D 重建快速/全量回放门禁）；Git/PR 与 Tier 1 门禁遵循 `00-global-core.md`。
+  - `just py-lint`（`ruff check` + `ruff format --check`）、`just py-test`（`uv run pytest`）、`just build-native`（构建 `@aether//geo` + `@aether//metrics` 原生扩展）、`just recon-bench-fast` / `just recon-bench-replay`（`ReconBench-v1` 3D 重建快速/全量回放门禁）、`just wgp-roundtrip-bench-fast` / `just wgp-roundtrip-bench-replay`（`WGP-RoundTrip-Bench v1` 24 例真值往返门禁）、`just wgp-calib-verify`（`WGP-Calib-v1` 10 件套四重独立标定门禁）；Git/PR 与 Tier 1 门禁遵循 `00-global-core.md`。
 
 ## 3. Python 编码与 Agent-Native 接口规范
 

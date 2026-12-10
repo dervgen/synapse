@@ -168,7 +168,9 @@ synapse/
 │   │   ├── kinematics.py / retargeting.py / bvh_loader.py / glb_anim_injector.py / human_motion_fusion.py
 │   │   ├── mocap_library.py / open_motion_datasets.py / hymotion_codec.py / hymotion_client.py
 │   │   └── types.py / rig_spec.py / flow_ingest.py / tactile_solver.py
-│   ├── recon/                           # [Tier 2] [RFC 0060/0062/0072/0074/0116] Video-to-3D、多品类重建与闭环
+│   ├── recon/                           # [Tier 2] [RFC 0060/0062/0072/0074/0077/0078/0116] Video-to-3D、蓝图生长、WGP-Geo 确定性建模与闭环
+│   │   ├── blueprint/                   # [SYN-RFC-0077] Nano Banana 3 512 层切片 SDF 生长、4 色布线投影与 4 大连接器组装
+│   │   ├── wgp_geo/                     # [SYN-RFC-0078] WGP-Geo v1.0 确定性几何编译器、contour_snap 与 inverse_decomposer 逆向闭环
 │   │   ├── geometry/                    # 2-流形/水密闭合/简并面/自相交 Python Oracle (双轨真值基准)
 │   │   ├── domains/                     # 公共骨架 + 品类特化 DomainPack (hair_groom/apparel/footwear/jewelry/face_pbr/generic_rigid)
 │   │   ├── face_tex/                    # [SYN-RFC-0072] FaceTexRecon-v1 写实人脸 OpenPBR 贴图重建管线
@@ -209,7 +211,7 @@ synapse/
 │   │   ├── skeleton_recovery.py         # Apache-2.0 Humanoid53 骨骼恢复 (+可选 SMPL-X 隔离适配器)
 │   │   ├── analytical_evaluator.py      # 零 MuJoCo 解析式 Y-up ZMP 稳定裕度与连续穿透深度评估
 │   │   └── mujoco_evaluator.py          # 可选 [physics] MuJoCo 刚体仿真评估 (惰性导入, Exit 30/62)
-│   ├── bench/                           # [Tier 3] Synapse-Bench (50 场景)、ReconBench-v1、FaceTexBench-v2 与 MotionBench
+│   ├── bench/                           # [Tier 3] Synapse-Bench (50 场景)、ReconBench-v1、FaceTexBench-v2、MotionBench、WGP-RoundTrip & WGP-Calib-v1
 │   │   ├── scenarios/*.json             # T1–T5 共 50 个标准场景 JSON
 │   │   ├── scenario.py                  # Scenario 模型 (含 temporal_mode 与资源寻址)
 │   │   ├── registry.py                  # 外部测试资产 SHA256 缓存拉取器
@@ -219,6 +221,8 @@ synapse/
 │   │   ├── recon_bench.py / recon_runner.py / recon_report.py / domain_recon_bench.py  # 3D 重建与多品类评测基准
 │   │   ├── face_tex_bench.py / face_tex_ablation.py / face_tex_report.py  # 写实人脸 PBR 贴图双轨评测基准
 │   │   ├── motion_bench.py / motion_report.py  # MotionBench 世界系动作评测与报告（含 eval_subset_v1 分层动捕切片）
+│   │   ├── wgp_roundtrip_gt.py / wgp_roundtrip_bench.py / wgp_roundtrip_staging.py / wgp_roundtrip_catalog.py  # [SYN-RFC-0078] 24 例真值往返基准 (Gate A/B/C)
+│   │   ├── wgp_calib_models.py / wgp_calib_verifier.py / wgp_calib_report.py  # [WGP-Calib-v1] 10 件套四重独立裁判与零 CDN 体检看板
 │   │   ├── report.py                    # 零外部依赖自包含离线 HTML 报告生成器
 │   │   └── traceboard_export.py         # Benchmark 报告向 Traceboard .tbevt 双轨导出器
 │   ├── rsi/                             # [Tier 3] 物理驱动递归自我提升 (RSI) 无状态阶段算子
@@ -244,6 +248,7 @@ synapse/
 │   │   ├── sde_explorer.py              # t:0->1 锁定 SDE 探索器与维均值 KL/对数似然比
 │   │   ├── flow_grpo.py                 # 三阶段内存安全在线 Flow-GRPO LoRA 训练器 (含 QLoRA 与微批梯度累积)
 │   │   ├── data_mining.py               # 多随机种子偏好对挖掘与 4 因子主动学习样本选择器
+│   │   ├── wgp_geo_reward.py            # [SYN-RFC-0078] 商用合规 (NEG-BP03) WGP-Geo 零偏见物理 GRPO 奖励与晋级门禁
 │   │   └── orchestrator.py              # 50 场景 RL+RSI 闭环自演进与单调回滚总控编排器
 │   ├── pipeline/                        # [Tier 4] 无状态单步 Worker 与离线评测串联器
 │   │   ├── bench_runner.py              # BenchPipelineRunner (本地/CI 场景串联与 Bundle 导出)
@@ -253,7 +258,7 @@ synapse/
 │   ├── viewer/                          # [Tier 4] 纯静态自包含 HTML 报告导出器 (零常驻服务)
 │   └── cli/                             # [Tier 4] 统一 CLI 路由层
 │       ├── _app.py                      # `synapse` 与 `synapse-bench` 双入口分发与参数树构建
-│       └── ...                          # 领域子命令处理器 (_fgpp, _bench, _worker, _lora, _rl, _inspect, _rsi, _recon, _refine, _video_to_asset, _couture, _generate; `morph` 见 `morph/cli.py`)
+│       └── ...                          # 领域子命令处理器 (_fgpp, _bench, _worker, _lora, _rl, _inspect, _rsi, _recon, _recon_blueprint, _recon_wgp_geo, _refine, _video_to_asset, _couture, _generate; `morph` 见 `morph/cli.py`)
 ├── python/dervgen_serving/              # RFC 0093/0099/0116 无状态单卡 GPU 推理侧车 (40 个注册适配器，单向依赖 synapse)
 ├── tests/                               # 单元、跨语言黄金契约与端到端回归套件 (270+ 个测试文件 / 2,800+ 项测试)
 └── scripts/
@@ -261,7 +266,10 @@ synapse/
     ├── run_cpu_verification.py            # E1–E7 全覆盖无卡 CPU + 原生 @aether//geo 验收脚本
     ├── colab_runner.py                    # Google Colab E1–E7 实卡/CPU 隔离实验执行器 (mock_fallbacks_used 门禁)
     ├── run_serving_parity_suite.py        # 离线库 vs HTTP dervgen_serving 实卡数值 Parity 与 CUDA VRAM LRU 压测
-    └── run_couture_bench.py               # Couture-Bench (SYN-RFC-0073 G-CHS-01..06) 批量评测入口
+    ├── run_couture_bench.py               # Couture-Bench (SYN-RFC-0073 G-CHS-01..06) 批量评测入口
+    ├── run_wgp_roundtrip_bench.py         # WGP-RoundTrip-Bench v1 (SYN-RFC-0078) 24 例三门禁往返评测入口
+    ├── stage_wgp_roundtrip_gdrive.py      # Google Drive 真值四元组暂存与 DecontamLock 去污锁脚本
+    └── run_wgp_calib_suite.py             # WGP-Calib-v1 10 件套四重独立标定验证与零 CDN HTML 体检看板入口
 ```
 
 ### 3.2 统一 CLI 双入口语法树（Unified CLI Grammar）
@@ -276,7 +284,7 @@ synapse/
 | **`synapse`** | `rl` | `synapse rl eval-reward --sample-json <json> [--mode hard_veto\|grpo_shaped] [--json]`<br/>`synapse rl construct-local --strategy procedural\|model_inpaint [--json]`<br/>`synapse rl train-grpo --config <json> [--mock-backbone\|--base-model <p>] [--json]`<br/>`synapse rl mine-pairs --groups-json <json> [--golden-json <json>] [--json]`<br/>`synapse rl schedule --pass-rates <csv> [--r5-boost <k>] [--json]` | 4 层复合奖励评判、局部 DPO 构建、Flow-GRPO 在线微调、偏好对挖掘与课程调度 |
 | **`synapse`** | `inspect` | `synapse inspect mesh <mesh_path> [--backend native\|python] [--require-watertight] [--report <json>] [--json]`<br/>`synapse inspect align --mesh <glb> --image <img> [--json]`<br/>`synapse inspect eval --asset-id <id> [--mock] [--json]`<br/>`synapse inspect refine --mesh <glb> --report <rep.json> --output <glb> [--json]`<br/>`synapse inspect export-rl-data --journal-dir <dir> --format dpo\|prm --output <jsonl> [--json]`<br/>`synapse inspect evaluate --input-dir <dir> --output-dir <dir> --gate-profile <p> [--json]` | Tier 0 拓扑门禁、`Visual Jev` 3D 质检、精配准、自愈修线与 RL 数据导出 |
 | **`synapse`** | `rsi` | `synapse rsi sample-curriculum --round <t> --count <n> --output <dir> [--json]`<br/>`synapse rsi verify --candidate-dir <dir> --fgpp-dir <dir> [--json]`<br/>`synapse rsi build-pairs --verified-dir <dir> --l0-golden <dir> --output <dir> [--json]`<br/>`synapse rsi gate-promote --baseline <json> --candidate <json> [--json]` | 课程域随机化采样、物理+PRM 双验算与单调晋级门禁 |
-| **`synapse`** | `recon` | `synapse recon invert-video ...` / `closed-loop ...` / `eval-e2e ...`<br/>`synapse recon compress-3dgs ...` / `export-gltf-3dgs ...` / `convert-3dgs ...` / `export-glb ...`<br/>`synapse recon run-interaction-experiment ...` / `track-combat-weapons ...` / `extract-motion ...`<br/>`synapse recon face-texture -i <input> [--mode single_image\|multi_view\|video] [--recipe cpu_classical\|gpu_commercial\|gpu_sota_research] [--json]`<br/>`synapse recon list-domains [--json]`<br/>`synapse recon run-domain --spec <json> [--inject-degradation] [-o <dir>] [--json]` | 视频逆向 3D 数字孪生、可微闭环、3DGS 导出、世界系动作提取、人脸 PBR 贴图与多品类 3D 重建 |
+| **`synapse`** | `recon` | `synapse recon invert-video ...` / `closed-loop ...` / `eval-e2e ...`<br/>`synapse recon compress-3dgs ...` / `export-gltf-3dgs ...` / `convert-3dgs ...` / `export-glb ...`<br/>`synapse recon run-interaction-experiment ...` / `track-combat-weapons ...` / `extract-motion ...`<br/>`synapse recon blueprint <validate\|grow-part\|project-guides\|assemble> ... [--json]`<br/>`synapse recon wgp-geo <verify\|compile\|snap-contour\|decompose> ... [--json]`<br/>`synapse recon face-texture -i <input> [--mode single_image\|multi_view\|video] [--recipe cpu_classical\|gpu_commercial\|gpu_sota_research] [--json]`<br/>`synapse recon list-domains [--json]`<br/>`synapse recon run-domain --spec <json> [--inject-degradation] [-o <dir>] [--json]` | 视频逆向 3D 数字孪生、蓝图 512 层生长组装、WGP-Geo 确定性编译与逆向拆解、3DGS 导出、世界系动作提取、人脸 PBR 贴图与多品类 3D 重建 |
 | **`synapse`** | `refine` | `synapse refine anatomical --video <mp4\|dir> --region <face\|left_hand\|right_hand\|all> [--output <dir>] [--fgpp-dir <dir>] [--json]` | 手部/面部局部解剖高保真瓦片修正与手术刀缝合 |
 | **`synapse`** | `video-to-asset` | `synapse video-to-asset <plan\|probe\|run> [--models ...] [--commercial-only] [--input <path>] [--foundary-url <url>] [--asset-vault-url <url>] [--forgekit-gateway-url <url>] [--render-farm-url <url>] [--require-live-gpu] [--output-dir <dir>] [--json]` | RFC 0116 视频转影视资产商业合规路由、Clay 探针与 Live HTTP 管线编排 |
 | **`synapse`** | `couture-synth` | `synapse couture-synth --category <cat> --ref <path_or_prompt> --out <dir> [--backend trellis2_4b\|hunyuan3d_part] [--serving-url <url> \| --dry-run-contract] [--json]` | SYN-RFC-0073 / RFC 0120 部件感知高定英雄资产合成、微表面质检与 Fail-Closed GPU 门禁 |
@@ -409,7 +417,7 @@ flowchart TD
 
     subgraph SpecLevel ["第二层：领域设计规约 (Domain RFCs & Specs)"]
         RFC60["SYN-RFC-0060..0063<br/>(逆向孪生 / 局部修正 / 闭环 / 横向基准)"]
-        RFC70["SYN-RFC-0070..0076<br/>(RL-RSI / ReconBench / FaceTex / Couture / Hair / HY-Motion / EvalExpand)"]
+        RFC70["SYN-RFC-0070..0078<br/>(RL-RSI / ReconBench / FaceTex / Couture / Hair / HY-Motion / EvalExpand / Blueprint / WGP-Geo)"]
         DOM["DESIGN_DOMAIN_AWARE &<br/>DESIGN_OMNIMORPH / FACE_TEX / TRACEBOARD"]
         PLAN["IMPLEMENTATION_PLAN.md &<br/>plans-and-audits-index.md"]
     end
@@ -440,7 +448,7 @@ flowchart TD
   - [SYN-RFC-0061](docs/SYN-RFC-0061-LOCAL-REFINEMENT-AND-MULTI-MODEL-FUSION.md) · [详细设计](docs/DESIGN_LOCAL_REFINEMENT_AND_MULTI_MODEL_FUSION.md) · [ForgeKit 工具链](docs/DESIGN_FORGEKIT_ANATOMICAL_REFINE_TOOLING.md)
   - [SYN-RFC-0062](docs/SYN-RFC-0062-INVERSE-RENDERING-AND-3D-NEURAL-CLOSED-LOOP.md) · [详细设计](docs/DESIGN_INVERSE_RENDERING_CLOSED_LOOP.md)
   - [SYN-RFC-0063](docs/SYN-RFC-0063-TESTING-CORRECTNESS-AND-BENCHMARKS.md) · [行业对比设计](docs/DESIGN_INDUSTRY_GAP_AND_COMPENSATION.md)
-  - [SYN-RFC-0070](docs/SYN-RFC-0070-RL-AUGMENTED-LORA-TRAINING.md) · [SYN-RFC-0071](docs/SYN-RFC-0071-3D-MODEL-RECONSTRUCTION-BENCHMARK.md) · [SYN-RFC-0072](docs/SYN-RFC-0072-FACIAL-PBR-TEXTURE-RECONSTRUCTION.md) · [SYN-RFC-0073](docs/SYN-RFC-0073-HAUTE-COUTURE-HERO-ASSET-SYNTHESIS.md) · [SYN-RFC-0074](docs/SYN-RFC-0074-HAIR-GROOM-RECONSTRUCTION.md) · [SYN-RFC-0075](docs/SYN-RFC-0075-HY-MOTION-TEXT-TO-MOTION-AND-BENCH.md) · [SYN-RFC-0076 (`EvalExpand-v1`)](docs/SYN-RFC-0076-EVAL-EXPANSION-AND-SYNTHETIC-PROBING.md)
+  - [SYN-RFC-0070](docs/SYN-RFC-0070-RL-AUGMENTED-LORA-TRAINING.md) · [SYN-RFC-0071](docs/SYN-RFC-0071-3D-MODEL-RECONSTRUCTION-BENCHMARK.md) · [SYN-RFC-0072](docs/SYN-RFC-0072-FACIAL-PBR-TEXTURE-RECONSTRUCTION.md) · [SYN-RFC-0073](docs/SYN-RFC-0073-HAUTE-COUTURE-HERO-ASSET-SYNTHESIS.md) · [SYN-RFC-0074](docs/SYN-RFC-0074-HAIR-GROOM-RECONSTRUCTION.md) · [SYN-RFC-0075](docs/SYN-RFC-0075-HY-MOTION-TEXT-TO-MOTION-AND-BENCH.md) · [SYN-RFC-0076 (`EvalExpand-v1`)](docs/SYN-RFC-0076-EVAL-EXPANSION-AND-SYNTHETIC-PROBING.md) · [SYN-RFC-0077 (`BlueprintAssembly-v1`)](docs/SYN-RFC-0077-BLUEPRINT-SLICE-GROWTH-AND-ASSEMBLY.md)（[交付手册](docs/SYN-RFC-0077-DELIVERY-AND-USER-GUIDE.md)） · [SYN-RFC-0078 (`WgpGeoRoundTrip-v1` & `WGP-Calib-v1`)](docs/SYN-RFC-0078-WGP-GEO-DETERMINISTIC-MODELING-AND-ROUNDTRIP-BENCH.md)（[交付手册](docs/SYN-RFC-0078-DELIVERY-AND-USER-GUIDE.md)）
   - [3D 建模全景流水线设计](docs/DESIGN_3D_MODELING_PIPELINE_PANORAMA.md) · [Nano Banana 3 Web 评估数据制造手册与计划](docs/guide-nano-banana3-web-eval-data-and-plan.md) · [评估扩展详细设计 (`DESIGN-SYN-0076`)](docs/DESIGN_EVAL_CAPABILITY_EXPANSION.md) · [评估扩展实施计划 (`v2.0` · 13 PRs)](docs/archive/plans/PLAN-EVAL-CAPABILITY-EXPANSION.md) · [PR #469 源码评审](docs/REVIEW-PR469-EVAL-CAPABILITY-EXPANSION.md) · [多品类 3D 重建架构](docs/DESIGN_DOMAIN_AWARE_3D_RECONSTRUCTION_PIPELINE.md) · [OmniMorph 多模态形态迁移 (`RFC 0124`)](docs/DESIGN_OMNIMORPH_ASSET_MORPHING.md) · [人脸贴图评测体系](docs/DESIGN_FACIAL_TEXTURE_EVALUATION_PIPELINE.md) · [Traceboard 集成](docs/DESIGN_TRACEBOARD_INTEGRATION.md) · [3D 质检与修线](docs/DESIGN_3D_INSPECTION_AND_REFINEMENT.md) · [3D 增强与数据契约](docs/DESIGN_3D_MODEL_ENHANCEMENT_AND_DATA_SPEC.md)
   - [docs/IMPLEMENTATION_PLAN.md](docs/IMPLEMENTATION_PLAN.md)
   - [2026-12 全仓深度审查与差距台账](docs/AUDIT-SYNAPSE-HOLISTIC-REVIEW-2026-12.md) · [Synapse v8.0 改进设计目标](docs/DESIGN-GOALS-SYNAPSE-V8-NORTH-STAR.md) · [PLAN-M92-M96 实施计划](docs/archive/plans/PLAN-M92-M96-SYNAPSE-V8-HARDENING-AND-CLOSURE.md)

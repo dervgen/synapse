@@ -64,14 +64,14 @@ flowchart LR
 | `python/synapse/io/` | Tier-1 统一 I/O 基础层（GLB/OBJ/SHA-256 公共解析与写出 SSOT） | ✅ `L2` | `PR-M95-01` |
 | `python/synapse/render_core/` | 无状态底层纯 CPU 软光栅化、相机投影模型与基础几何生成原语 | ✅ `L2` | `M93–M95` |
 | `python/synapse/mocap/` | Tier-2 动捕提取、HY-Motion 201D `o6dp` 编解码、足底零滑步 IK（$<0.3\text{ cm/s}$）、重定向与 GLB 动画注入 | ✅ `L2` (待 GPU `L3`) | `SYN-RFC-0075`, `PR-M95-02` |
-| `python/synapse/recon/` | Video-to-3D 几何逆向重建、可换装数字人拆解 (`_human_*`)、多品类重建插件 (`domains/`)、人脸 OpenPBR 贴图 (`face_tex/`, 4K 高频残差) 与 Mitsuba 3 可微闭环 | ✅ `L2` (待 GPU `L3`) | `SYN-RFC-0060..0074`, `M94–M95` |
+| `python/synapse/recon/` | Video-to-3D 几何逆向重建、蓝图 512 层生长组装 (`blueprint/`)、WGP-Geo 确定性几何编译器与轮廓残差逆向闭环 (`wgp_geo/`)、可换装数字人拆解 (`_human_*`)、多品类重建插件 (`domains/`)、人脸 OpenPBR 贴图 (`face_tex/`, 4K 高频残差) 与 Mitsuba 3 可微闭环 | ✅ `L2` (待 GPU `L3`) | `SYN-RFC-0060..0078`, `M94–M95` |
 | `python/synapse/couture/` | 部件感知高定服饰、鞋履与微距珠宝英雄资产合成管线与多部件 `.glb` 真实导出（`SYN-RFC-0073` / `RFC 0120`） | ✅ `L2` (待 GPU `L3`) | `SYN-RFC-0073`, `RFC 0120`, `M94` |
 | `python/synapse/morph/` | OmniMorph-Forge 多模态参考形态迁移、双椭圆透视标定、5 维归因、五路由控制器与 46 用例基准（`RFC 0124`） | ✅ `L2` | `RFC 0124`, `M92`, `M95` |
 | `python/synapse/orchestration/` | 云端 HTTP（含 `GoogleGenAITransport` 长异步轮询）与 `foundary` GPU 商业合规路由编排（`RFC 0116`） | ✅ `L2` | `RFC 0116`, `M93` |
 | `python/synapse/refine/` | 局部解剖智能修正与多模型融合（RFC 0061）：全帧 Tier-2 门禁、严格 Fail-Closed Exit `30` 与 512×512 瓦片缝合 | ✅ `L2` (待 GPU `L3`) | `SYN-RFC-0061`, `PR-M94-05` |
 | `python/synapse/physics/` | Apache-2.0 `Humanoid-53` 骨骼恢复、质量加权解析式 Y-Up ZMP 与启用肢体自碰撞的 `[physics]` MuJoCo 仿真评估 | ✅ `L2` | `SYN-RFC-0070`, `PR-M94-05` |
 | `python/synapse/rl/` | 4 层词典序复合奖励、自步进课程、防破解、`fp16`/`bf16` + 真 VAE 解码 `Flow-GRPO` 与闭环编排器 | ✅ `L2` (待 GPU `L3`) | `SYN-RFC-0070`, `PR-M94-02/03` |
-| `python/synapse/bench/` | 5 大标准域基准（`video`/`recon`/`face`/`motion`/`quality`）、`Tier-S/C/G` 诚实分级、`DecontamLock`（3D + 2D）与零 CDN HTML 报告 | ✅ `L2` (待 GPU `L3`) | `SYN-RFC-0076`, `M92`, `M95` |
+| `python/synapse/bench/` | 5 大标准域基准（`video`/`recon`/`face`/`motion`/`quality`）、`BlueprintBench-v1`、`WGP-RoundTrip-Bench v1` (24 例三门禁)、`WGP-Calib-v1` (10 件套四重独立裁判)、`Tier-S/C/G` 诚实分级、`DecontamLock` 与零 CDN HTML 报告 | ✅ `L2` (待 GPU `L3`) | `SYN-RFC-0076..0078`, `M92`, `M95` |
 | `python/synapse/fgpp/` | 对齐 `@aether//fgpp` 的 15 标量通道 (`34B/px`) OpenEXR 读写、消毒器与张量桥接 | ✅ `L2` | `M92–M96` |
 | `python/synapse/cli/` | 双入口统一 CLI（`synapse` / `synapse-bench`，含 `bench <video|recon|face|motion|quality>` 与确定性退出码 `0/10/20/30/40/50/60/61/62`） | ✅ `L2` | `M92`, `PR-M95-04` |
 | `python/synapse/adapters/` | 双轨视频适配器（白盒 `Wan 2.1` 潜空间暖启动 + `VACE` 7ch + 黑盒 API）、97f 因果滑窗与 Multi-LoRA | ✅ `L2` (待 GPU `L3`) | `PR-M94-01` |
@@ -96,7 +96,7 @@ flowchart LR
 - **[docs/WIRE_CONTRACTS.md](docs/WIRE_CONTRACTS.md)**：**跨语言线格式与协议规约（SSOT）**（FGPP 15ch EXR 34B/px、JobBundle 退出码、ACEScg C1 二次双射软肩、SHM Seqlock）
 - **[docs/index.md](docs/index.md)** & **[docs/plans-and-audits-index.md](docs/plans-and-audits-index.md)**：全仓文档总索引与 Plan/Audit/RFC 清单
 - **[docs/IMPLEMENTATION_PLAN.md](docs/IMPLEMENTATION_PLAN.md)**：**全景实施总计划 (`Release v8.0.0`)**
-- **[SYN-RFC-0060](docs/SYN-RFC-0060-REAL-VIDEO-TO-3D-DIGITAL-TWIN.md)**..**[0063](docs/SYN-RFC-0063-TESTING-CORRECTNESS-AND-BENCHMARKS.md)** · **[SYN-RFC-0070](docs/SYN-RFC-0070-RL-AUGMENTED-LORA-TRAINING.md)**..**[0076](docs/SYN-RFC-0076-EVAL-EXPANSION-AND-SYNTHETIC-PROBING.md)**：视频逆向数字孪生、局部修正、可微闭环、横向基准、RL-LoRA、ReconBench-v1、FaceTexRecon-v1、CoutureHeroSynth-v1、HairGroomPack-v1、HY-Motion 1.0 与 EvalExpand-v1 领域规约
+- **[SYN-RFC-0060](docs/SYN-RFC-0060-REAL-VIDEO-TO-3D-DIGITAL-TWIN.md)**..**[0063](docs/SYN-RFC-0063-TESTING-CORRECTNESS-AND-BENCHMARKS.md)** · **[SYN-RFC-0070](docs/SYN-RFC-0070-RL-AUGMENTED-LORA-TRAINING.md)**..**[0078](docs/SYN-RFC-0078-WGP-GEO-DETERMINISTIC-MODELING-AND-ROUNDTRIP-BENCH.md)**：视频逆向数字孪生、局部修正、可微闭环、横向基准、RL-LoRA、ReconBench-v1、FaceTexRecon-v1、CoutureHeroSynth-v1、HairGroomPack-v1、HY-Motion 1.0、EvalExpand-v1、BlueprintAssembly-v1（[使用手册](docs/SYN-RFC-0077-DELIVERY-AND-USER-GUIDE.md)）与 WgpGeoRoundTrip-v1 / `WGP-Calib-v1`（[使用手册](docs/SYN-RFC-0078-DELIVERY-AND-USER-GUIDE.md)）
 - **[3D 建模全景流水线设计](docs/DESIGN_3D_MODELING_PIPELINE_PANORAMA.md)** · **[Nano Banana 3 Web 评估数据制造手册与计划](docs/guide-nano-banana3-web-eval-data-and-plan.md)** · **[评估扩展详细设计 (`DESIGN-SYN-0076`)](docs/DESIGN_EVAL_CAPABILITY_EXPANSION.md)** · **[评估能力扩展实施计划 (`v2.0` · 13 PRs)](docs/archive/plans/PLAN-EVAL-CAPABILITY-EXPANSION.md)** · **[多品类 3D 重建架构](docs/DESIGN_DOMAIN_AWARE_3D_RECONSTRUCTION_PIPELINE.md)** · **[OmniMorph 多模态形态迁移 (`RFC 0124`)](docs/DESIGN_OMNIMORPH_ASSET_MORPHING.md)** · **[人脸贴图评测体系 (`FaceTexBench-v2`)](docs/DESIGN_FACIAL_TEXTURE_EVALUATION_PIPELINE.md)** · **[ReconBench 测试指南](docs/recon-bench-testing-guide.md)** · **[FaceTexBench 测试指南](docs/face-tex-bench-testing-guide.md)**
 - **[docs/archive/](docs/archive/README.md)**：**历史计划与审计归档总索引**（包含 `M1–M87` 已封板子计划与历次基线审查）
 

@@ -11,7 +11,7 @@ related_repos: [synapse, wgp, aether, forgekit]
 ---
 # WGP-RoundTrip-Bench v1 真值往返测试集合与三门禁评测规范
 
-> **归属规范**：[SYN-RFC-0078 (`WgpGeoRoundTrip-v1`)](../../docs/SYN-RFC-0078-WGP-GEO-DETERMINISTIC-MODELING-AND-ROUNDTRIP-BENCH.md) · [4-Phase 10-PR 实施计划](../../docs/PLAN-WGP-GEO-AND-ROUNDTRIP-BENCH.md) · [衔接 SYN-RFC-0077](../../docs/SYN-RFC-0077-BLUEPRINT-SLICE-GROWTH-AND-ASSEMBLY.md)
+> **归属规范**：[SYN-RFC-0078 (`WgpGeoRoundTrip-v1`)](../../docs/SYN-RFC-0078-WGP-GEO-DETERMINISTIC-MODELING-AND-ROUNDTRIP-BENCH.md) · [交付与使用手册](../../docs/SYN-RFC-0078-DELIVERY-AND-USER-GUIDE.md) · [4-Phase 10-PR 实施计划](../../docs/PLAN-WGP-GEO-AND-ROUNDTRIP-BENCH.md) · [WGP-Calib-v1 四重独立验证套件](../wgp_calib_v1/README.md) · [衔接 SYN-RFC-0077](../../docs/SYN-RFC-0077-BLUEPRINT-SLICE-GROWTH-AND-ASSEMBLY.md)
 
 ---
 
@@ -28,9 +28,30 @@ related_repos: [synapse, wgp, aether, forgekit]
 ## §2 快速运行命令
 
 ```bash
-# 运行四梯度先导真值 Gate A + Gate B + Gate C 闭环门禁 (< 10s 纯 CPU)
+# 1. 运行四梯度先导真值 Gate A + Gate B + Gate C 闭环门禁 (< 10s 纯 CPU)
 just wgp-roundtrip-bench-fast
 
-# 指定输出目录导出 JSON 与零 CDN HTML 三门禁报告
-PYTHONPATH=python python3 scripts/run_wgp_roundtrip_bench.py --mode fast --output outputs/wgp_roundtrip_fast --json
+# 2. 运行全量 24 例 RT01..RT24 (G1..G4 各 6 例) 往返基准与零 CDN HTML 看板
+just wgp-roundtrip-bench-replay
+
+# 3. 从 Google Drive 实盘网格 (.glb/.obj/.npz) 暂存四元组与去污锁 (DecontamLock)
+PYTHONPATH=python python3 scripts/stage_wgp_roundtrip_gdrive.py \
+  --manifest benchmarks/wgp_roundtrip_bench/manifest_v1.json \
+  --asset-id RT01_ceramic_mug_polyhaven \
+  --source-mesh /path/to/gdrive/ceramic_mug.glb \
+  --output-root data/wgp_roundtrip_staged --json
+
+# 4. 使用统一 CLI 对任意图像/蓝图执行静态校验、编译、轮廓捕捉或 3 轮逆向拆解
+PYTHONPATH=python python3 -m synapse.cli recon wgp-geo verify <file.wgp> --json
+PYTHONPATH=python python3 -m synapse.cli recon wgp-geo compile <file.wgp> -o out.glb --json
+PYTHONPATH=python python3 -m synapse.cli recon wgp-geo snap-contour <mask.png> --mode extrude --json
+PYTHONPATH=python python3 -m synapse.cli recon wgp-geo decompose --image <front.png> --rounds 3 -o out_dir --json
 ```
+
+---
+
+## §3 `ubuntu24` 实测基线与配套校验
+
+- **全量 24 例回放 (`just wgp-roundtrip-bench-replay`)**：**24/24 PASS**（`G1..G4` 各 `6/6`，`mean_f1_at_2mm = 1.0`，`mean_holdout_ssim = 1.0`）。
+- **Gate C 渲染残差闭环**：`RT01` 经 3 轮轮廓残差参数精调后，Chamfer 由 `7.72 mm` 降至 `0.32 mm`，8 隔离新视角 Holdout SSIM 由 `0.628` 提升至 `0.995`。
+- **编译器非自对比独立标定**：参见配套套件 [WGP-Calib-v1](../wgp_calib_v1/README.md)（`10/10 PASS`，`@aether` C++20 跨内核差分 `CD = 0.0000 mm`）。
