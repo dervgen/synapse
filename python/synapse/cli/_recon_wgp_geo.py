@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+import math
 from typing import Any, cast
 
 import numpy as np
@@ -144,6 +145,61 @@ def _parse_bbox_csv(raw: str) -> tuple[float, float, float]:
     return (vals[0], vals[1], vals[2])
 
 
+def _fill_wireframe_exterior(ink_mask: np.ndarray) -> np.ndarray:
+    """Convert a closed-contour black-on-white wireframe mask into a filled 2D silhouette.
+
+    Uses 2 passes of 3x3 closing + 1px dilation + 4-connected exterior flood-fill from image
+    borders so thin 1px wireframe contour gaps never leak into the object interior.
+    """
+    from collections import deque
+
+    from synapse.recon.blueprint._vision import _binary_morph_close_3x3
+
+    closed = _binary_morph_close_3x3(_binary_morph_close_3x3(ink_mask))
+    h, w = closed.shape
+    dil = closed.copy()
+    if h >= 3 and w >= 3:
+        dil[1:-1, 1:-1] = (
+            closed[:-2, :-2]
+            | closed[:-2, 1:-1]
+            | closed[:-2, 2:]
+            | closed[1:-1, :-2]
+            | closed[1:-1, 1:-1]
+            | closed[1:-1, 2:]
+            | closed[2:, :-2]
+            | closed[2:, 1:-1]
+            | closed[2:, 2:]
+        )
+    bg = ~dil
+    visited = np.zeros((h, w), dtype=bool)
+    q: deque[tuple[int, int]] = deque()
+
+    for x in range(w):
+        if bg[0, x] and not visited[0, x]:
+            visited[0, x] = True
+            q.append((0, x))
+        if bg[h - 1, x] and not visited[h - 1, x]:
+            visited[h - 1, x] = True
+            q.append((h - 1, x))
+    for y in range(h):
+        if bg[y, 0] and not visited[y, 0]:
+            visited[y, 0] = True
+            q.append((y, 0))
+        if bg[y, w - 1] and not visited[y, w - 1]:
+            visited[y, w - 1] = True
+            q.append((y, w - 1))
+
+    while q:
+        cy, cx = q.popleft()
+        for ny, nx in ((cy - 1, cx), (cy + 1, cx), (cy, cx - 1), (cy, cx + 1)):
+            if 0 <= ny < h and 0 <= nx < w and bg[ny, nx] and not visited[ny, nx]:
+                visited[ny, nx] = True
+                q.append((ny, nx))
+
+    filled = ~visited
+    return filled
+
+
 def _load_mask_array(path: Path) -> np.ndarray:
     if not path.is_file():
         raise AssetNotFoundError(
@@ -154,16 +210,45 @@ def _load_mask_array(path: Path) -> np.ndarray:
         arr = np.load(path)
         return np.asarray(arr > 0, dtype=bool)
     from synapse.io.png import decode_png_strict
+    from synapse.recon.blueprint._vision import detect_and_crop_calibration_frame
+    from synapse.recon.blueprint.schema import CalibrationFrameSpec
 
-    rgb = decode_png_strict(path).pixels
-    gray = (
-        np.mean(rgb[..., :3].astype(np.float64), axis=-1)
-        if rgb.ndim == 3
-        else rgb.astype(np.float64)
-    )
-    # Handle either white-on-black masks or black-on-white wireframe silhouettes
+    rgb = decode_png_strict(path, enforce_min_resolution=False).pixels
+    if rgb.ndim == 3 and rgb.shape[2] >= 3:
+        rgb3 = rgb[..., :3]
+        cropped, _ = detect_and_crop_calibration_frame(rgb3, CalibrationFrameSpec(present=True))
+        gray = np.mean(cropped.astype(np.float64), axis=-1)
+    else:
+        gray = rgb.astype(np.float64)
+
     border_mean = float(np.mean(np.concatenate([gray[0, :], gray[-1, :], gray[:, 0], gray[:, -1]])))
-    return np.asarray(gray < 128.0 if border_mean > 128.0 else gray > 128.0, dtype=bool)
+    is_dark_on_light = border_mean > 128.0
+
+    # Downsample large 2K/4K blueprint sheets to <= 256px using block-min (dark-on-light) or
+    # block-max (light-on-dark) pooling so 1px wireframe contour strokes are never dropped.
+    max_dim = max(gray.shape[0], gray.shape[1])
+    if max_dim > 256:
+        step = max(1, math.ceil(max_dim / 256.0))
+        h_trim = (gray.shape[0] // step) * step
+        w_trim = (gray.shape[1] // step) * step
+        if h_trim > 0 and w_trim > 0:
+            blocks = gray[:h_trim, :w_trim].reshape(h_trim // step, step, w_trim // step, step)
+            gray = blocks.min(axis=(1, 3)) if is_dark_on_light else blocks.max(axis=(1, 3))
+
+    if is_dark_on_light:
+        ink = np.asarray(gray < 175.0, dtype=bool)
+        if not np.any(ink):
+            return ink
+        # Wireframe drawings have sparse ink inside their bbox -> flood-fill closed exterior
+        ys, xs = np.nonzero(ink)
+        bbox_area = max(
+            1, (int(np.max(ys)) - int(np.min(ys)) + 1) * (int(np.max(xs)) - int(np.min(xs)) + 1)
+        )
+        ink_fill_ratio = float(np.sum(ink)) / float(bbox_area)
+        if ink_fill_ratio < 0.55:
+            return _fill_wireframe_exterior(ink)
+        return ink
+    return np.asarray(gray > 128.0, dtype=bool)
 
 
 def _load_blueprint_file(path: Path) -> Any:
@@ -287,10 +372,21 @@ def _cmd_wgp_geo_decompose(args: argparse.Namespace) -> dict[str, Any]:
             if cand.is_file():
                 masks[vid] = _load_mask_array(cand)
                 break
+    # SYN-RFC-0077 packs commonly name the lateral elevation ortho_side.png / side.png
+    if "right" not in masks and "left" not in masks:
+        for cand in (
+            vdir / "ortho_side.png",
+            vdir / "ortho_side.npy",
+            vdir / "side.png",
+            vdir / "side.npy",
+        ):
+            if cand.is_file():
+                masks["right"] = _load_mask_array(cand)
+                break
     if not masks:
         raise AssetNotFoundError(
             f"No orthographic masks found under {vdir}.",
-            agent_fix_hint="Place front.png/npy, right.png/npy, or top.png/npy inside --views-dir.",
+            agent_fix_hint="Place front.png/npy, side/right.png/npy, or top.png/npy inside --views-dir.",
         )
 
     bbox = _parse_bbox_csv(str(getattr(args, "bbox", "0.12,0.12,0.12")))
@@ -305,14 +401,61 @@ def _cmd_wgp_geo_decompose(args: argparse.Namespace) -> dict[str, Any]:
     payload["status"] = "ok"
     out_raw = getattr(args, "output", None)
     if out_raw:
+        from synapse.bench._blueprint_review_html import (
+            render_blueprint_review_markdown,
+            render_mesh_ortho_preview_png,
+            render_slice_montage_png,
+        )
+        from synapse.recon.blueprint.assembler import export_assembled_glb
+
         out_dir = Path(str(out_raw))
         out_dir.mkdir(parents=True, exist_ok=True)
         wgp_file = out_dir / f"{res.blueprint.blueprint_id}.wgp"
         wgp_file.write_text(format_wgp_geo_dsl(res.blueprint), encoding="utf-8")
         json_file = out_dir / f"{res.blueprint.blueprint_id}.wgp.json"
         json_file.write_text(res.blueprint.model_dump_json(indent=2), encoding="utf-8")
+        glb_file = out_dir / f"{res.blueprint.blueprint_id}.glb"
+        export_assembled_glb(
+            glb_file,
+            res.compiled.parts,
+            assembly_id=res.blueprint.blueprint_id,
+        )
+
+        # Emit Antigravity-native 6-view Markdown review dashboard alongside GLB
+        prev_dir = out_dir / "previews"
+        prev_dir.mkdir(parents=True, exist_ok=True)
+        view_relpaths: dict[str, str] = {}
+        for v in ("front", "back", "left", "right", "top", "iso"):
+            p = prev_dir / f"mesh_{v}.png"
+            p.write_bytes(
+                render_mesh_ortho_preview_png(
+                    res.compiled.merged_vertices, res.compiled.merged_faces, view=v, size=240
+                )
+            )
+            view_relpaths[v] = p.relative_to(out_dir).as_posix()
+        montage_p = prev_dir / "ortho_masks.png"
+        montage_p.write_bytes(
+            render_slice_montage_png(list(masks.values()), max_tiles=6, tile_size=104)
+        )
+        md_file = out_dir / "review_dashboard.md"
+        md_file.write_text(
+            render_blueprint_review_markdown(
+                slot_id=res.blueprint.blueprint_id,
+                is_assembly=len(res.compiled.parts) > 1,
+                input_pack_sha256="wgp_decompose_input",
+                reference_mesh_sha256=res.compiled.geometry_sha256,
+                simhash64_2d="0000000000000000",
+                glb_relpath=glb_file.relative_to(out_dir).as_posix(),
+                auto_metrics=res.to_summary_dict(),
+                view_relpaths=view_relpaths,
+                slice_montage_relpath=montage_p.relative_to(out_dir).as_posix(),
+            ),
+            encoding="utf-8",
+        )
         payload["wgp_path"] = str(wgp_file)
         payload["blueprint_json_path"] = str(json_file)
+        payload["glb_path"] = str(glb_file)
+        payload["dashboard_md_path"] = str(md_file)
     return payload
 
 

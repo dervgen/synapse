@@ -13,6 +13,7 @@ from __future__ import annotations
 import base64
 import html
 import math
+from pathlib import Path
 from typing import TYPE_CHECKING
 
 import numpy as np
@@ -288,3 +289,66 @@ def render_wgp_calib_inspection_html(
         f"<span><b>Elapsed:</b> {report.elapsed_ms:.1f} ms</span>"
         "</div>" + "\n".join(cards) + "</body></html>\n"
     )
+
+
+def render_wgp_calib_inspection_markdown(
+    report: WgpCalibSuiteReport,
+    specs: dict[str, WgpCalibSpec],
+    compiled_by_id: dict[str, CompiledWgpAsset],
+    *,
+    output_dir: Path,
+) -> str:
+    """Render an Antigravity-native Markdown four-oracle dashboard with PNG previews."""
+    prev_dir = output_dir / "previews"
+    prev_dir.mkdir(parents=True, exist_ok=True)
+    lines: list[str] = [
+        "# WGP-Calib-v1 — Four-Oracle WGP→3D Verification Dashboard",
+        "",
+        f"- **Passed**: `{report.passed_count}/{report.model_count}` "
+        f"(`{'ALL PASSED' if report.all_passed else 'FAIL'}`)",
+        f"- **@aether C++20 Differential Oracle**: `{'ENABLED' if report.cpp_oracle_enabled else 'OFFLINE'}`",
+        f"- **Elapsed**: `{report.elapsed_ms:.1f} ms`",
+        "",
+        "| Calib ID | Title | Volume (m³) | Euler χ | Non-Manifold | GLB Drift | Status |",
+        "| :--- | :--- | :---: | :---: | :---: | :---: | :---: |",
+    ]
+    for item in report.results:
+        an = item.analytic_oracle
+        glb = item.glb_oracle
+        lines.append(
+            f"| `{item.calib_id}` | {item.title} | `{an['total_signed_volume_m3']:.3e}` | "
+            f"`{an['total_euler_chi']}` | `{an['non_manifold_edges']}` | "
+            f"`{glb.get('max_vertex_drift_m', 0.0):.1e} m` | `{'PASS' if item.passed else 'FAIL'}` |"
+        )
+    lines.append("")
+    for item in report.results:
+        spec = specs[item.calib_id]
+        comp = compiled_by_id[item.calib_id]
+        v = comp.merged_vertices
+        f = comp.merged_faces
+        iso_p = prev_dir / f"{item.calib_id}_iso.png"
+        front_p = prev_dir / f"{item.calib_id}_front.png"
+        norm_p = prev_dir / f"{item.calib_id}_normals.png"
+        slice_p = prev_dir / f"{item.calib_id}_cutaway.png"
+        iso_p.write_bytes(
+            encode_png_stdlib(_shaded_tile_rgb(v, f, azimuth_deg=35.0, elevation_deg=26.0))
+        )
+        front_p.write_bytes(
+            encode_png_stdlib(_shaded_tile_rgb(v, f, azimuth_deg=0.0, elevation_deg=0.0))
+        )
+        norm_p.write_bytes(encode_png_stdlib(_normal_orientation_diagnostic_rgb(v, f)))
+        slice_p.write_bytes(
+            encode_png_stdlib(_cutaway_slice_rgb(v, f, slice_t=spec.cavity_slice_t))
+        )
+        lines.extend(
+            [
+                f"## `{item.calib_id}` — {item.title} (`{'PASS' if item.passed else 'FAIL'}`)",
+                "",
+                "| 3/4 Iso | Front | Normals | Cutaway |",
+                "| :---: | :---: | :---: | :---: |",
+                f"| ![iso](previews/{iso_p.name}) | ![front](previews/{front_p.name}) | "
+                f"![normals](previews/{norm_p.name}) | ![cutaway](previews/{slice_p.name}) |",
+                "",
+            ]
+        )
+    return "\n".join(lines) + "\n"

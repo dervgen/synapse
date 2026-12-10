@@ -27,9 +27,13 @@ from synapse.recon.blueprint._connectors import (
     assemble_scalp_hair,
     assemble_sdf_smooth_union,
     assemble_seam_loop_bridge,
+    find_nearest_boundary_loop,
     unit_vec,
 )
-from synapse.recon.blueprint._sdf_math import OpenBoundaryLoop, extract_open_boundary_loops
+from synapse.recon.blueprint._sdf_math import (
+    OpenBoundaryLoop,
+    extract_open_boundary_loops,
+)
 from synapse.recon.blueprint.assembler import export_assembled_glb
 from synapse.recon.blueprint.schema import HAIR_DOMAIN_CATEGORIES
 from synapse.recon.geometry.topology import compute_normals, validate_recon_mesh_manifold
@@ -98,16 +102,25 @@ def _topo_sort_parts(blueprint: WgpGeoBlueprint) -> list[GeoPart]:
     by_id = {p.part_id: p for p in blueprint.parts}
     indeg = {p.part_id: 0 for p in blueprint.parts}
     adj: dict[str, list[str]] = {p.part_id: [] for p in blueprint.parts}
+    seen_edges: set[tuple[str, str]] = set()
+
+    def _add_edge(u: str, v: str) -> None:
+        if u in by_id and v in by_id and u != v and (u, v) not in seen_edges:
+            seen_edges.add((u, v))
+            adj[u].append(v)
+            indeg[v] += 1
 
     for p in blueprint.parts:
-        if p.attach_to and p.attach_to in by_id:
-            adj[p.attach_to].append(p.part_id)
-            indeg[p.part_id] += 1
-        if isinstance(p.operator, ModifierOp) and p.operator.kind == "mirror":
-            src = p.operator.source_part_id
-            if src and src in by_id:
-                adj[src].append(p.part_id)
-                indeg[p.part_id] += 1
+        if p.attach_to:
+            _add_edge(p.attach_to, p.part_id)
+        if (
+            isinstance(p.operator, ModifierOp)
+            and p.operator.kind == "mirror"
+            and p.operator.source_part_id
+        ):
+            _add_edge(p.operator.source_part_id, p.part_id)
+    for conn in blueprint.connections:
+        _add_edge(conn.parent_part_id, conn.child_part_id)
 
     ready = [pid for pid in [p.part_id for p in blueprint.parts] if indeg[pid] == 0]
     ordered: list[GeoPart] = []
@@ -124,6 +137,7 @@ def _topo_sort_parts(blueprint: WgpGeoBlueprint) -> list[GeoPart]:
 def _resolve_part_sockets(
     part_spec: GeoPart,
     vertices: np.ndarray,
+    open_loops: list[OpenBoundaryLoop] | None = None,
 ) -> dict[str, SocketPose]:
     if len(vertices) == 0:
         bmin = np.zeros(3, dtype=np.float64)
@@ -143,11 +157,17 @@ def _resolve_part_sockets(
         else:
             pos = center.copy()
         nrm = unit_vec(np.array(s.local_normal, dtype=np.float64))
+        rad = float(s.radius_m)
+        if s.kind == "open_boundary_ring" and open_loops:
+            snapped = find_nearest_boundary_loop(open_loops, pos)
+            if snapped is not None:
+                pos = np.asarray(snapped.centroid_xyz, dtype=np.float64)
+                rad = max(float(snapped.mean_radius_m), 1e-4)
         out[s.socket_name] = SocketPose(
             socket_name=s.socket_name,
             position=pos,
             normal=nrm,
-            radius_m=float(s.radius_m),
+            radius_m=rad,
         )
     return out
 
@@ -172,6 +192,7 @@ class WgpGeoCompiler:
 
     base_dir: Path | None = None
     strict_determinism_check: bool = False
+    sdf_union_grid_res: int = 36
     _extra_meta: dict[str, Any] = field(default_factory=dict)
 
     def compile(
@@ -230,7 +251,11 @@ class WgpGeoCompiler:
             )
             is_man = bool(validate_recon_mesh_manifold(wv, wf))
             is_hair = p_spec.domain_category in HAIR_DOMAIN_CATEGORIES
-            wearable_slot = "HairScalp" if is_hair else "BodySkin"
+            wearable_slot = (
+                p_spec.wearable_slot
+                if p_spec.wearable_slot
+                else ("HairScalp" if is_hair else "BodySkin")
+            )
 
             assembled_by_id[p_spec.part_id] = AssembledPartMesh(
                 part_id=p_spec.part_id,
@@ -241,17 +266,28 @@ class WgpGeoCompiler:
                 normals=wn,
                 is_manifold=is_man if not is_hair else True,
                 is_watertight=is_man and len(loops) == 0,
-                sockets=_resolve_part_sockets(p_spec, wv),
+                sockets=_resolve_part_sockets(p_spec, wv, loops),
                 open_boundary_loops=loops,
             )
 
         connector_outcomes: list[ConnectorOutcome] = []
         consumed_children: set[str] = set()
+        # Union-find owner map ensures multi-hop chains (A -> B -> C) never drop grandchildren
+        part_owner: dict[str, str] = {pid: pid for pid in assembled_by_id}
+
+        def _resolve_owner(pid: str) -> str:
+            cur = pid
+            while part_owner.get(cur, cur) != cur:
+                cur = part_owner[cur]
+            part_owner[pid] = cur
+            return cur
 
         for idx, conn in enumerate(blueprint.connections):
             cid = f"conn_{idx:02d}_{conn.connector_mode}"
-            parent = assembled_by_id[conn.parent_part_id]
-            child = assembled_by_id[conn.child_part_id]
+            p_owner_id = _resolve_owner(conn.parent_part_id)
+            c_owner_id = _resolve_owner(conn.child_part_id)
+            parent = assembled_by_id[p_owner_id]
+            child = assembled_by_id[c_owner_id]
 
             if conn.connector_mode == "seam_loop_bridge":
                 assert conn.parent_socket is not None
@@ -265,14 +301,15 @@ class WgpGeoCompiler:
                     child_socket=c_sock,
                     blend_radius_mm=conn.blend_radius_mm,
                 )
-                assembled_by_id[parent.part_id] = _canonicalize_part(fused)
-                consumed_children.add(child.part_id)
+                assembled_by_id[p_owner_id] = _canonicalize_part(fused)
+                consumed_children.add(c_owner_id)
+                part_owner[c_owner_id] = p_owner_id
                 connector_outcomes.append(
                     ConnectorOutcome(
                         connector_id=cid,
                         mode=conn.connector_mode,
-                        parent_part_id=parent.part_id,
-                        child_part_id=child.part_id,
+                        parent_part_id=conn.parent_part_id,
+                        child_part_id=conn.child_part_id,
                         merged_into_parent=True,
                         is_manifold=fused.is_manifold,
                         seam_max_gap_mm=gap_mm,
@@ -290,21 +327,27 @@ class WgpGeoCompiler:
                     if conn.child_socket and conn.child_socket in child.sockets
                     else _default_socket(child)
                 )
+                has_explicit_sockets = (
+                    conn.parent_socket is not None or conn.child_socket is not None
+                )
                 fused, _ = assemble_sdf_smooth_union(
                     parent,
                     child,
                     parent_socket=p_sock_u,
                     child_socket=c_sock_u,
                     blend_radius_mm=conn.blend_radius_mm,
+                    grid_res=self.sdf_union_grid_res,
+                    align_to_sockets=has_explicit_sockets,
                 )
-                assembled_by_id[parent.part_id] = _canonicalize_part(fused)
-                consumed_children.add(child.part_id)
+                assembled_by_id[p_owner_id] = _canonicalize_part(fused)
+                consumed_children.add(c_owner_id)
+                part_owner[c_owner_id] = p_owner_id
                 connector_outcomes.append(
                     ConnectorOutcome(
                         connector_id=cid,
                         mode=conn.connector_mode,
-                        parent_part_id=parent.part_id,
-                        child_part_id=child.part_id,
+                        parent_part_id=conn.parent_part_id,
+                        child_part_id=conn.child_part_id,
                         merged_into_parent=True,
                         is_manifold=fused.is_manifold,
                         seam_max_gap_mm=0.0,
@@ -329,13 +372,13 @@ class WgpGeoCompiler:
                     child_socket=c_sock_h,
                 )
                 attached_hair.is_manifold = True
-                assembled_by_id[child.part_id] = _canonicalize_part(attached_hair)
+                assembled_by_id[c_owner_id] = _canonicalize_part(attached_hair)
                 connector_outcomes.append(
                     ConnectorOutcome(
                         connector_id=cid,
                         mode=conn.connector_mode,
-                        parent_part_id=parent.part_id,
-                        child_part_id=child.part_id,
+                        parent_part_id=conn.parent_part_id,
+                        child_part_id=conn.child_part_id,
                         merged_into_parent=False,
                         is_manifold=True,
                         seam_max_gap_mm=0.0,
@@ -354,15 +397,15 @@ class WgpGeoCompiler:
                         parent_socket=parent.sockets[conn.parent_socket],
                         child_socket=child.sockets[conn.child_socket],
                     )
-                    assembled_by_id[child.part_id] = _canonicalize_part(mounted)
+                    assembled_by_id[c_owner_id] = _canonicalize_part(mounted)
                 connector_outcomes.append(
                     ConnectorOutcome(
                         connector_id=cid,
                         mode=conn.connector_mode,
-                        parent_part_id=parent.part_id,
-                        child_part_id=child.part_id,
+                        parent_part_id=conn.parent_part_id,
+                        child_part_id=conn.child_part_id,
                         merged_into_parent=False,
-                        is_manifold=assembled_by_id[child.part_id].is_manifold,
+                        is_manifold=assembled_by_id[c_owner_id].is_manifold,
                         seam_max_gap_mm=0.0,
                         hair_penetration_ratio=0.0,
                     )

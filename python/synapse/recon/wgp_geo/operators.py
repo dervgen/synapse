@@ -453,17 +453,19 @@ def eval_boolean_op(
     op: BooleanOp,
     params: dict[str, float],
     base_dir: Path | None,
+    parts_cache: dict[str, tuple[np.ndarray, np.ndarray, list[OpenBoundaryLoop]]] | None = None,
 ) -> tuple[np.ndarray, np.ndarray, list[OpenBoundaryLoop]]:
     """Evaluate deterministic volumetric SDF boolean / smooth-union between two operators."""
-    lv, lf, _ = evaluate_geo_operator(op.left, params=params, base_dir=base_dir, parts_cache={})
-    rv, rf, _ = evaluate_geo_operator(op.right, params=params, base_dir=base_dir, parts_cache={})
+    cache = parts_cache if parts_cache is not None else {}
+    lv, lf, _ = evaluate_geo_operator(op.left, params=params, base_dir=base_dir, parts_cache=cache)
+    rv, rf, _ = evaluate_geo_operator(op.right, params=params, base_dir=base_dir, parts_cache=cache)
     rv_xf = apply_quat_and_offset(rv, op.right_rotation_quat, op.right_offset_m)
 
     all_pts = np.vstack([lv, rv_xf])
     pad = max(0.008, float(op.blend_radius_mm) * 0.001 * 2.0 + 0.005)
     bmin = np.min(all_pts, axis=0) - pad
     bmax = np.max(all_pts, axis=0) + pad
-    res = 32
+    res = int(op.voxel_res)
     xs = np.linspace(float(bmin[0]), float(bmax[0]), res)
     ys = np.linspace(float(bmin[1]), float(bmax[1]), res)
     zs = np.linspace(float(bmin[2]), float(bmax[2]), res)
@@ -607,6 +609,50 @@ def eval_modifier_op(
             v_chunks.append(v_i)
         return np.vstack(v_chunks), np.vstack(f_chunks), []
 
+    if op.kind == "bevel":
+        # Deterministic crease chamfer / Laplacian edge softening matching aether::geo::bevel_creases
+        bv = cv.astype(np.float64).copy()
+        n_v = len(bv)
+        if n_v > 0 and len(cf) > 0:
+            # Identify sharp dihedral vertices whose incident face normals exceed bevel_angle_deg
+            fn = np.cross(bv[cf[:, 1]] - bv[cf[:, 0]], bv[cf[:, 2]] - bv[cf[:, 0]])
+            fn_len = np.linalg.norm(fn, axis=1, keepdims=True)
+            fn_unit = fn / np.maximum(fn_len, 1e-12)
+            edge_faces: dict[tuple[int, int], list[int]] = {}
+            neighbors: list[set[int]] = [set() for _ in range(n_v)]
+            for fi, (a, b, c) in enumerate(cf.tolist()):
+                for u, w in ((a, b), (b, c), (c, a)):
+                    neighbors[u].add(w)
+                    neighbors[w].add(u)
+                    ek = (u, w) if u < w else (w, u)
+                    edge_faces.setdefault(ek, []).append(fi)
+            cos_thr = math.cos(math.radians(float(op.bevel_angle_deg)))
+            sharp_verts: set[int] = set()
+            for (u, w), flist in edge_faces.items():
+                if len(flist) == 2:
+                    dot = float(np.dot(fn_unit[flist[0]], fn_unit[flist[1]]))
+                    if dot < cos_thr:
+                        sharp_verts.add(u)
+                        sharp_verts.add(w)
+            width_m = float(op.bevel_width_mm) * 0.001
+            out_v = bv.copy()
+            for vi in sharp_verts:
+                nbrs = neighbors[vi]
+                if not nbrs:
+                    continue
+                avg = np.mean(bv[list(nbrs)], axis=0)
+                delta = avg - bv[vi]
+                dlen = float(np.linalg.norm(delta))
+                if dlen > 1e-9:
+                    bevel_step = min(width_m, 0.35 * dlen)
+                    out_v[vi] = bv[vi] + (delta / dlen) * bevel_step
+            return (
+                out_v.astype(np.float32),
+                cf.copy(),
+                extract_open_boundary_loops(out_v.astype(np.float32), cf),
+            )
+        return cv, cf, []
+
     # shell solidify: offset open shell inward/outward and stitch boundary loops
     nrm = compute_normals(cv, cf)
     wall_m = float(op.wall_mm) * 0.001
@@ -707,41 +753,44 @@ def eval_field_leaf_op(
     """Delegate WGP-bounded continuous leaf to SYN-RFC-0077 slice SDF or hair engine."""
     root = base_dir if base_dir is not None else Path.cwd()
     manifest_path = (root / op.pack_relpath).resolve()
+    eff_layers = int(op.layers) if op.layers is not None else field_leaf_layers
+    eff_grid = int(op.grid_res) if op.grid_res is not None else field_leaf_grid_res
     if op.engine in {"slice_sdf_512", "slice_triplanar_512"}:
         res = grow_part_from_blueprint(
             manifest_path,
             config=SliceGrowthConfig(
-                target_layers=field_leaf_layers,
-                lateral_resolution=field_leaf_grid_res,
+                target_layers=eff_layers,
+                lateral_resolution=eff_grid,
                 enforce_resolution_tier=False,
             ),
         )
         return res.vertices, res.faces, res.open_boundary_loops
 
-    # hair_groom_pack non-watertight layered card canopy within part bbox
+    # hair_groom_pack non-watertight layered curved strand ribbons within part bbox
     part_manifest, _ = load_part_manifest(manifest_path)
     bx, by, bz = part_manifest.metric_bbox_m
-    n_cards = 8
+    n_cards = 16
+    segs_v = 4
     verts: list[tuple[float, float, float]] = []
     tris: list[tuple[int, int, int]] = []
     for i in range(n_cards):
-        ang = math.pi * (-0.75 + 1.5 * (i / max(n_cards - 1, 1)))
-        r_root = 0.44 * min(bx, bz)
-        r_tip = 0.50 * min(bx, bz)
-        w = 0.018
+        ang = math.pi * (-0.85 + 1.7 * (i / max(n_cards - 1, 1)))
+        r_base = 0.44 * min(bx, bz)
         ca, sa = math.cos(ang), math.sin(ang)
-        tx, tz = -sa * w, ca * w
+        tx, tz = -sa * 0.014, ca * 0.014
         base = len(verts)
-        verts.extend(
-            [
-                (r_root * ca - tx, 0.42 * by, r_root * sa - tz),
-                (r_root * ca + tx, 0.42 * by, r_root * sa + tz),
-                (r_tip * ca + tx, -0.45 * by, r_tip * sa + tz),
-                (r_tip * ca - tx, -0.45 * by, r_tip * sa - tz),
-            ]
-        )
-        tris.append((base, base + 1, base + 2))
-        tris.append((base, base + 2, base + 3))
+        for s in range(segs_v + 1):
+            t = s / float(segs_v)
+            r_cur = r_base * (1.0 + 0.16 * math.sin(math.pi * t) + 0.08 * t)
+            y_cur = (0.45 - 0.90 * t) * by
+            w_scale = max(0.35, 1.0 - 0.55 * t)
+            verts.append((r_cur * ca - tx * w_scale, y_cur, r_cur * sa - tz * w_scale))
+            verts.append((r_cur * ca + tx * w_scale, y_cur, r_cur * sa + tz * w_scale))
+        for s in range(segs_v):
+            r0 = base + 2 * s
+            r1 = r0 + 2
+            tris.append((r0, r0 + 1, r1 + 1))
+            tris.append((r0, r1 + 1, r1))
     return np.array(verts, dtype=np.float32), np.array(tris, dtype=np.int32), []
 
 
@@ -764,7 +813,7 @@ def evaluate_geo_operator(
     if isinstance(op, QuadLoftOp):
         return eval_quad_loft_op(op)
     if isinstance(op, BooleanOp):
-        return eval_boolean_op(op, params, base_dir)
+        return eval_boolean_op(op, params, base_dir, parts_cache=parts_cache)
     if isinstance(op, ModifierOp):
         return eval_modifier_op(op, params, base_dir, parts_cache)
     if isinstance(op, TemplatePriorOp):

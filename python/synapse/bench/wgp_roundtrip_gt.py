@@ -144,16 +144,36 @@ def render_turntable_shaded_depth(
     tri_y = py[tris]
     tri_z = depth[tris]
 
-    # Fast vectorized Z-buffer path for dense high-poly meshes (sub-pixel triangles at grid_size)
+    # Fast interleaved 10-point barycentric Z-buffer path for dense high-poly meshes (zero pinholes)
     if len(tris) > 4000:
-        cx = np.clip(np.rint(np.mean(tri_x, axis=1)).astype(np.int64), 0, grid_size - 1)
-        cy = np.clip(np.rint(np.mean(tri_y, axis=1)).astype(np.int64), 0, grid_size - 1)
         cz = np.mean(tri_z, axis=1)
-        sh = (0.55 * lambert + 0.45 * np.clip(cz, 0.0, 1.0)).astype(np.float32)
-        # Painter's sort back-to-front so frontmost Z wins deterministically
         order = np.argsort(cz, kind="mergesort")
-        img[cy[order], cx[order]] = sh[order]
-        mask[cy[order], cx[order]] = True
+        sx = tri_x[order]
+        sy = tri_y[order]
+        sz = tri_z[order]
+        lam_ord = lambert[order]
+        bary = np.array(
+            [
+                [1.0, 0.0, 0.0],
+                [0.0, 1.0, 0.0],
+                [0.0, 0.0, 1.0],
+                [2.0 / 3.0, 1.0 / 3.0, 0.0],
+                [1.0 / 3.0, 2.0 / 3.0, 0.0],
+                [0.0, 2.0 / 3.0, 1.0 / 3.0],
+                [0.0, 1.0 / 3.0, 2.0 / 3.0],
+                [2.0 / 3.0, 0.0, 1.0 / 3.0],
+                [1.0 / 3.0, 0.0, 2.0 / 3.0],
+                [1.0 / 3.0, 1.0 / 3.0, 1.0 / 3.0],
+            ],
+            dtype=np.float64,
+        )
+        sample_x = np.clip(np.rint((sx @ bary.T).reshape(-1)).astype(np.int64), 0, grid_size - 1)
+        sample_y = np.clip(np.rint((sy @ bary.T).reshape(-1)).astype(np.int64), 0, grid_size - 1)
+        sample_z = (sz @ bary.T).reshape(-1)
+        sample_lam = np.repeat(lam_ord, bary.shape[0])
+        sh = (0.55 * sample_lam + 0.45 * np.clip(sample_z, 0.0, 1.0)).astype(np.float32)
+        img[sample_y, sample_x] = sh
+        mask[sample_y, sample_x] = True
         return img, mask
 
     for fi in range(len(tris)):

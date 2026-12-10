@@ -84,7 +84,85 @@ def handle_blueprint_assemble(manifest: BundleManifest) -> dict[str, object]:
     return dict(res.to_summary_dict())
 
 
+@register_stage("wgp_geo_compile")
+def handle_wgp_geo_compile(manifest: BundleManifest) -> dict[str, object]:
+    """Execute deterministic WGP-Geo v1.0 compilation via stateless JobBundleWorker."""
+    from synapse.recon.wgp_geo import compile_wgp_geo_blueprint, parse_wgp_geo_dsl
+
+    bp_raw = manifest.inputs.get("blueprint_path") or manifest.params.get("blueprint_path")
+    if not bp_raw:
+        raise ContractValidationError(
+            "Stage 'wgp_geo_compile' requires inputs['blueprint_path'] or params['blueprint_path'].",
+            agent_fix_hint="Provide blueprint_path pointing to a .wgp or .wgp.json file.",
+        )
+    bp_path = Path(str(bp_raw))
+    bp = parse_wgp_geo_dsl(bp_path.read_text(encoding="utf-8"))
+    raw_overrides = manifest.params.get("param_overrides")
+    overrides: dict[str, float] | None = (
+        {str(k): float(v) for k, v in raw_overrides.items()}
+        if isinstance(raw_overrides, dict)
+        else None
+    )
+    out_raw = manifest.outputs.get("output_dir") or manifest.params.get("output_dir")
+    glb_path = Path(str(out_raw)) / f"{bp.blueprint_id}.glb" if out_raw else None
+    compiled = compile_wgp_geo_blueprint(
+        bp,
+        base_dir=bp_path.parent,
+        param_overrides=overrides,
+        export_glb_path=glb_path,
+        strict_determinism_check=bool(manifest.params.get("strict_determinism", False)),
+    )
+    return dict(compiled.to_summary_dict())
+
+
+@register_stage("wgp_geo_decompose")
+def handle_wgp_geo_decompose(manifest: BundleManifest) -> dict[str, object]:
+    """Execute Image -> WGP-Geo inverse decomposition via stateless JobBundleWorker."""
+    from synapse.cli._recon_wgp_geo import _load_mask_array
+    from synapse.recon.blueprint.assembler import export_assembled_glb
+    from synapse.recon.wgp_geo import decompose_views_to_wgp_geo, format_wgp_geo_dsl
+
+    vdir_raw = manifest.inputs.get("views_dir") or manifest.params.get("views_dir")
+    if not vdir_raw:
+        raise ContractValidationError(
+            "Stage 'wgp_geo_decompose' requires inputs['views_dir'] or params['views_dir'].",
+            agent_fix_hint="Provide views_dir containing orthographic PNG/NPY views.",
+        )
+    vdir = Path(str(vdir_raw))
+    masks = {}
+    for vid in ("front", "back", "left", "right", "top", "bottom"):
+        for cand in (vdir / f"ortho_{vid}.png", vdir / f"{vid}.png", vdir / f"{vid}.npy"):
+            if cand.is_file():
+                masks[vid] = _load_mask_array(cand)
+                break
+    if "right" not in masks and (vdir / "ortho_side.png").is_file():
+        masks["right"] = _load_mask_array(vdir / "ortho_side.png")
+    raw_bbox = manifest.params.get("metric_bbox_m", [0.12, 0.12, 0.12])
+    bbox = (float(raw_bbox[0]), float(raw_bbox[1]), float(raw_bbox[2]))
+    res = decompose_views_to_wgp_geo(
+        blueprint_id=str(manifest.params.get("blueprint_id", "decomposed_asset")),
+        category=str(manifest.params.get("category", "prop.generic")),
+        metric_bbox_m=bbox,
+        ortho_masks=masks,
+        max_rounds=int(manifest.params.get("max_rounds", 3)),
+    )
+    summary = dict(res.to_summary_dict())
+    out_raw = manifest.outputs.get("output_dir") or manifest.params.get("output_dir")
+    if out_raw:
+        out_dir = Path(str(out_raw))
+        out_dir.mkdir(parents=True, exist_ok=True)
+        wgp_p = out_dir / f"{res.blueprint.blueprint_id}.wgp"
+        wgp_p.write_text(format_wgp_geo_dsl(res.blueprint), encoding="utf-8")
+        glb_p = out_dir / f"{res.blueprint.blueprint_id}.glb"
+        export_assembled_glb(glb_p, res.compiled.parts, assembly_id=res.blueprint.blueprint_id)
+        summary["wgp_path"] = str(wgp_p)
+        summary["glb_path"] = str(glb_p)
+    return summary
+
+
 __all__ = [
     "handle_blueprint_assemble",
     "handle_blueprint_grow_part",
+    "handle_wgp_geo_compile",
+    "handle_wgp_geo_decompose",
 ]

@@ -202,7 +202,9 @@ def _classify_and_snap_part(
             domain_category="hand_detail",
             topology_policy="strict",
             local_offset_m=obs.local_offset_m,
-            operator=FieldLeafOp(engine="slice_sdf_512", pack_relpath=obs.field_leaf_pack_relpath),
+            operator=FieldLeafOp(
+                engine="slice_triplanar_512", pack_relpath=obs.field_leaf_pack_relpath
+            ),
         )
 
     front = obs.ortho_masks.get("front")
@@ -304,6 +306,118 @@ def _classify_and_snap_part(
     )
 
 
+def split_rotational_core_and_protrusion(
+    front_mask: np.ndarray,
+    *,
+    top_mask: np.ndarray | None = None,
+    metric_bbox_m: tuple[float, float, float],
+) -> tuple[list[PartVisualObservation], list[GeoConnection]] | None:
+    """Detect an asymmetric protrusion attached to a rotational vessel core (e.g. mug + handle).
+
+    Finds the dominant circular/symmetric body center column from the top mask (or bottom/top
+    rows of the front mask), separates the symmetric core from any significant lateral protrusion
+    (e.g. a D-shaped handle extending right/left), and emits two ``PartVisualObservation`` entries
+    (``revolve`` core + ``quad_loft`` handle) joined via ``sdf_smooth_union``.
+    """
+    fm = np.asarray(front_mask, dtype=bool)
+    h, w = fm.shape
+    ys, xs = np.nonzero(fm)
+    if len(ys) < 64:
+        return None
+    y0, y1 = int(np.min(ys)), int(np.max(ys))
+    x0, x1 = int(np.min(xs)), int(np.max(xs))
+    span_y = max(y1 - y0 + 1, 1)
+    span_x = max(x1 - x0 + 1, 1)
+
+    # Estimate symmetric core center & half-width from top/bottom 15% bands (above/below handle)
+    top_band = fm[y0 : min(h, y0 + max(3, int(0.14 * span_y))), :]
+    bot_band = fm[max(0, y1 - max(3, int(0.14 * span_y))) : y1 + 1, :]
+    _, t_xs = np.nonzero(top_band)
+    _, b_xs = np.nonzero(bot_band)
+    if len(t_xs) < 6 or len(b_xs) < 6:
+        return None
+    core_x0 = int(min(np.min(t_xs), np.min(b_xs)))
+    core_x1 = int(max(np.max(t_xs), np.max(b_xs)))
+    core_w = max(core_x1 - core_x0 + 1, 1)
+
+    # Check if there is a significant lateral protrusion extending beyond the core (> 12% of width)
+    right_ext = x1 - core_x1
+    left_ext = core_x0 - x0
+    if max(right_ext, left_ext) < max(6, int(0.12 * span_x)):
+        return None
+    if core_w < int(0.35 * span_x):
+        return None
+
+    protrusion_right = right_ext >= left_ext
+    core_mask = np.zeros_like(fm)
+    prot_mask = np.zeros_like(fm)
+    if protrusion_right:
+        cut_x = min(w - 1, core_x1 + 1)
+        core_mask[:, :cut_x] = fm[:, :cut_x]
+        prot_mask[:, max(0, cut_x - 3) :] = fm[:, max(0, cut_x - 3) :]
+    else:
+        cut_x = max(0, core_x0 - 1)
+        core_mask[:, cut_x:] = fm[:, cut_x:]
+        prot_mask[:, : min(w, cut_x + 3)] = fm[:, : min(w, cut_x + 3)]
+
+    if int(np.sum(prot_mask)) < 24 or int(np.sum(core_mask)) < 64:
+        return None
+
+    # Physical bbox scaling for separated core and protrusion
+    bx, by, bz = metric_bbox_m
+    core_cx_norm = ((0.5 * (core_x0 + core_x1)) - 0.5 * (x0 + x1)) / float(span_x)
+    p_ys, p_xs = np.nonzero(prot_mask)
+    py0, py1 = int(np.min(p_ys)), int(np.max(p_ys))
+    px0, px1 = int(np.min(p_xs)), int(np.max(p_xs))
+    prot_w_m = max(bx * ((px1 - px0 + 1) / float(span_x)), 0.01)
+    prot_h_m = max(by * ((py1 - py0 + 1) / float(span_y)), 0.01)
+    prot_cx_norm = ((0.5 * (px0 + px1)) - 0.5 * (x0 + x1)) / float(span_x)
+    prot_cy_norm = (0.5 * (y0 + y1) - (0.5 * (py0 + py1))) / float(span_y)
+    core_w_m = max(bx * (core_w / float(span_x)), 0.015)
+
+    core_masks: dict[str, np.ndarray] = {"front": core_mask}
+    if top_mask is not None:
+        # Crop top mask horizontally to match core band
+        tm = np.asarray(top_mask, dtype=bool)
+        if tm.shape == fm.shape:
+            t_core = np.zeros_like(tm)
+            if protrusion_right:
+                t_core[:, :cut_x] = tm[:, :cut_x]
+            else:
+                t_core[:, cut_x:] = tm[:, cut_x:]
+            if int(np.sum(t_core)) >= 32:
+                core_masks["top"] = t_core
+
+    obs_core = PartVisualObservation(
+        part_id="primary_body",
+        ortho_masks=core_masks,
+        metric_bbox_m=(core_w_m, by, min(bz, core_w_m)),
+        local_offset_m=(round(core_cx_norm * bx, 5), round(-0.5 * by, 5), 0.0),
+        prefer_op="revolve",
+    )
+    obs_prot = PartVisualObservation(
+        part_id="lateral_protrusion",
+        ortho_masks={"front": prot_mask},
+        metric_bbox_m=(prot_w_m, prot_h_m, min(bz * 0.30, prot_w_m * 0.45)),
+        attach_to="primary_body",
+        local_offset_m=(
+            round(prot_cx_norm * bx, 5),
+            round(prot_cy_norm * by, 5),
+            0.0,
+        ),
+        prefer_op="quad_loft",
+    )
+    conns = [
+        GeoConnection(
+            parent_part_id="primary_body",
+            child_part_id="lateral_protrusion",
+            connector_mode="sdf_smooth_union",
+            blend_radius_mm=3.5,
+        )
+    ]
+    return [obs_core, obs_prot], conns
+
+
 class AnalyticalVisionDecomposer:
     """Deterministic multi-view ``Image -> WGP-Geo`` inverse decomposer (zero GPU/VLM cost)."""
 
@@ -318,16 +432,32 @@ class AnalyticalVisionDecomposer:
         ortho_masks: dict[str, np.ndarray],
         part_observations: list[PartVisualObservation] | None = None,
     ) -> WgpGeoBlueprint:
-        obs_list = part_observations or [
-            PartVisualObservation(
-                part_id="primary_body",
-                ortho_masks=ortho_masks,
-                metric_bbox_m=metric_bbox_m,
+        auto_conns: list[GeoConnection] = []
+        if part_observations is not None:
+            obs_list = part_observations
+        else:
+            split_res = (
+                split_rotational_core_and_protrusion(
+                    ortho_masks["front"],
+                    top_mask=ortho_masks.get("top"),
+                    metric_bbox_m=metric_bbox_m,
+                )
+                if "front" in ortho_masks
+                else None
             )
-        ]
+            if split_res is not None:
+                obs_list, auto_conns = split_res
+            else:
+                obs_list = [
+                    PartVisualObservation(
+                        part_id="primary_body",
+                        ortho_masks=ortho_masks,
+                        metric_bbox_m=metric_bbox_m,
+                    )
+                ]
         params: list[GeoParamDef] = []
         parts: list[GeoPart] = []
-        connections: list[GeoConnection] = []
+        connections: list[GeoConnection] = list(auto_conns)
         head_id: str | None = None
 
         for obs in obs_list:
@@ -383,7 +513,8 @@ def refine_blueprint_closed_loop(
     backend: VlmWgpBackend | None = None,
 ) -> InverseDecompositionResult:
     """Execute up to ``max_rounds`` closed-loop compile -> render -> residual -> patch cycles."""
-    compiler = WgpGeoCompiler(base_dir=base_dir)
+    compiler = WgpGeoCompiler(base_dir=base_dir, sdf_union_grid_res=20)
+    final_compiler = WgpGeoCompiler(base_dir=base_dir, sdf_union_grid_res=36)
     current_bp = blueprint
     current_params: dict[str, float] = {
         p.name: float((init_overrides or {}).get(p.name, p.default_value))
@@ -466,6 +597,9 @@ def refine_blueprint_closed_loop(
         for p in current_bp.params
     ]
     final_bp = current_bp.model_copy(update={"params": updated_params})
+    if any(c.connector_mode == "sdf_smooth_union" for c in final_bp.connections):
+        compiled = final_compiler.compile(final_bp, param_overrides=current_params)
+        best_iou, _ = _evaluate_ortho_view_ious(compiled, target_ortho_masks, bbox_min, bbox_max)
     return InverseDecompositionResult(
         blueprint=final_bp,
         compiled=compiled,

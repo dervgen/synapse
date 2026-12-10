@@ -166,3 +166,40 @@ just blueprint-bench-fast
 - **`NEG-BP05`（开放环保护）**：组装部件的肩/腕/颈/踝开放边界环严禁在切片生长阶段被错误封口。
 - **`NEG-BP06`（独立头发隔离）**：`WearableSlot.HairScalp` / `hair_groom` / `hair_clumps` 严禁与皮肤做布尔合并（`seam_loop_bridge` / `sdf_smooth_union`），必须使用 `scalp_surface_attach`。
 - **`NEG-BP09`（人工精核门禁）**：`BlueprintBench-v1` 黄金评测加载器强制拒绝任何未完成 `R1..R6` 人工签收与哈希锁定的资产。
+
+---
+
+## 5. `SYN-RFC-0078` 融合扩展：`Image → WGP-Geo → 3D` 参数化程序化建模
+
+在 `SYN-RFC-0077`（512 层体素切片生长 + 模块化装配）基础上，`SYN-RFC-0078` 进一步引入 **WGP-Geo v1.0（`wgp_geo_blueprint.v1`）** 混合几何程序中间层，将刚体/对称器物（`revolve` / `extrude` / `quad_loft` / `bevel` / `boolean`）与有机细节叶节点（`field_leaf` 复用 512 层 `slice_triplanar_512` / `hair_groom_pack`）收敛到同一份可参数化编辑的 `.wgp` 蓝图，并与五仓工具链全面打通：
+
+### 5.1 五仓协同与统一入口
+
+| 仓库 | WGP-Geo 融合能力 | 关键入口 |
+| :--- | :--- | :--- |
+| **`wgp`** (`#113`) | `wgp_geo_blueprint.schema.json` + 形式化静态验证器（配对扫描线最小壁厚校验、`NEG-BP03` 溯源、`wearable_slot`、`bevel` 修饰器、裸 `socket_` 拦截） | `schema/wgp_geo_blueprint.schema.json` · `python/wgp/geo_verifier.py` |
+| **`aether`** (`#945`) | `aether_geo_worker` 新增原生 C++20 `--algorithm bevel_creases` 与 `--algorithm profile_sweep`（`revolve` / `extrude`，支持无 `--input` 直接生成） | `tools/geo_worker_mesh_ops.cc` · `tools/worker_cli.cc` |
+| **`synapse`** | 编译器拓扑排序融合 `connections`、并查集多跳链式装配、`open_boundary_ring` 边界环吸附、`bevel` 修饰器、块最小下采样+外围漫水填充真实线框图接入、不对称核心+凸起自动拆解（如陶瓷杯身+把手）、JobBundle Stage (`wgp_geo_compile`/`wgp_geo_decompose`)、Antigravity 原生 Markdown 报告（`review_dashboard.md` / `wgp_calib_report.md` / `wgp_roundtrip_24slot_replay.md`） | `python/synapse/recon/wgp_geo/` · `python/synapse/cli/_recon_wgp_geo.py` |
+| **`forgekit`** (`#523`) | `WgpGeoBlueprintIR` TS 校验全量对齐 + `forgekit-gateway` 新增 `POST /api/v1/blueprint/wgp-{compile,verify,decompose}`（含 `/v1/*` 别名） | `packages/asset-ir/src/wgp-geo-ir.ts` · `server/forgekit-gateway/internal/gateway/blueprint_handler.go` |
+| **`asset-forge`** (`#210`) | BFF `:8087` 鉴权代理 `/api/v1/blueprint/wgp-{compile,verify,decompose}` + `BlueprintGatewayClient` SWMR Lease 守卫 + 3 个 MCP 工具（`asset_wgp_compile` / `asset_wgp_decompose` / `asset_wgp_set_params`）+ `BlueprintAssemblyWorkspace` 参数滑块面板 | `internal/bff/blueprint_proxy.go` · `src/mcp/tools/blueprintTools.ts` · `src/components/BlueprintAssemblyWorkspace.tsx` |
+
+### 5.2 快速命令行示例（`Image → WGP-Geo → 3D`）
+
+```bash
+# 1. 从真实 Nano Banana 3 正交线框图逆向拆解为参数化 .wgp + 流形 .glb + Antigravity review_dashboard.md
+PYTHONPATH=python python -m synapse.cli recon wgp-geo decompose \
+  --views-dir data/blueprints_staging/BP01_ceramic_mug_hollow \
+  --blueprint-id BP01_wgp_mug \
+  --category prop.vessel \
+  --bbox 0.12,0.10,0.09 \
+  --max-rounds 2 \
+  -o data/blueprints_staging/BP01_ceramic_mug_hollow/wgp_decompose \
+  --json
+
+# 2. 修改 @param 参数并确定性重编译（NEG-WG05 零漂移校验）
+PYTHONPATH=python python -m synapse.cli recon wgp-geo compile \
+  data/blueprints_staging/BP01_ceramic_mug_hollow/wgp_decompose/BP01_wgp_mug.wgp \
+  --param primary_body_r_scale=1.08 \
+  --strict-determinism \
+  -o /tmp/bp01_wgp_recompiled --json
+```

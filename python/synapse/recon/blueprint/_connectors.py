@@ -422,15 +422,19 @@ def assemble_sdf_smooth_union(
     child_socket: SocketPose,
     blend_radius_mm: float = 8.0,
     grid_res: int = 36,
+    align_to_sockets: bool = True,
 ) -> tuple[AssembledPartMesh, float]:
     """Fuse two meshes smoothly with polynomial smooth-min SDF (``smin``) into one watertight mesh."""
-    aligned_child = align_part_to_socket(
-        child,
-        parent_socket=parent_socket,
-        child_socket=child_socket,
-        gap_offset_m=-0.002,
-        match_radius=True,
-    )
+    if align_to_sockets:
+        aligned_child = align_part_to_socket(
+            child,
+            parent_socket=parent_socket,
+            child_socket=child_socket,
+            gap_offset_m=-0.002,
+            match_radius=True,
+        )
+    else:
+        aligned_child = child
     all_v = np.vstack([parent.vertices, aligned_child.vertices]).astype(np.float64)
     vmin = np.min(all_v, axis=0)
     vmax = np.max(all_v, axis=0)
