@@ -53,13 +53,13 @@ flowchart LR
 
 > 全系统权威架构设计见 [ARCHITECTURE.md](ARCHITECTURE.md)，北极星设计目标见 [docs/DESIGN-GOALS-SYNAPSE-V8-NORTH-STAR.md](docs/DESIGN-GOALS-SYNAPSE-V8-NORTH-STAR.md)，跨语言线格式与协议规约见 [docs/WIRE_CONTRACTS.md](docs/WIRE_CONTRACTS.md)，历史阶段归档见 [docs/archive/](docs/archive/README.md)，全景实施总计划见 [docs/IMPLEMENTATION_PLAN.md](docs/IMPLEMENTATION_PLAN.md)。
 >
-> 在 **`Release v8.0.0`**（`dervgen-serving v1.0.0`）基线上，已全面封板 **`PLAN-M92-M96`（30/30 PRs）**：完成 8 项 P0 安全止血与 `dervgen_serving` 鉴权/CORS/沙箱加固、单一 `synapse.models.spdx` 商用防火墙、反作弊指标清零与 `Tier-S/C/G` 基线诚实分级、跨仓合龙（`@aether//style 2.1.0`、`foundary#252`、`asset-vault#192`、`render-farm#243`、`tecton` 6/6 契约门禁通过）、`synapse.io` / `synapse.mocap` 解耦与 5 大 `synapse bench <video|recon|face|motion|quality>` 统一 CLI、全仓 `2,593 passed / 0 failed` 与 `VS-1..VS-4` `L2` 端到端签收（[v8_l3_signoff_report.json](data/manifests/v8_l3_signoff_report.json)）。云端 Colab L4/A100 实卡 `Tier-G` / `L3` 训练与实库联调状态诚实登记于 [gpu_tier_g_execution_status.json](data/manifests/gpu_tier_g_execution_status.json)。
+> 在 **`Release v8.0.0`**（`dervgen-serving v1.0.0`）基线上，已完成 **`PLAN-M92-M96`（30/30 PRs）** 以及 **`PLAN-M97-M101` Wave 1 (`M97`, 7/7 PRs)** 加固：覆盖 **36 个已注册 Stage（35 独立处理器 + 1 别名）**、**42 项 Serving 服务**（含 `clip_embed` 与 4 项诚实标注 `experimental_proxy` 服务）、**10 份 JSON Schema**、**305+ 测试文件**与 **48 条 `justfile` 配方**；全仓核心静态门禁 5/5 全绿（`ruff` + `import_dag_guard` 0 循环 + `architecture_hygiene_guard` 0 违规 + `wire_guard` + `sync_ruff_ssot` + `mypy --strict` 0 错误）。`VS-1..VS-4` `L2` 端到端签收见 [v8_l3_signoff_report.json](data/manifests/v8_l3_signoff_report.json)，云端 Colab L4/A100 实卡 `Tier-G` / `L3` 状态诚实登记于 [gpu_tier_g_execution_status.json](data/manifests/gpu_tier_g_execution_status.json)。
 >
 > **诚实就绪度分级（`R-GOV-03`）**：**`L2`（CPU 闭环 + 6/6 跨仓契约验证）** · **`L1`（实验/原型轨，默认 Fail-Closed）** · **`L3`（待 Colab L4/A100 GPU OAuth / 生产库实跑签收）** · **`🗄️ 已退役归档`**。
 
 | 模块路径 | 核心职责 | 就绪度 (`Release v8.0.0`) | 交付与收口里程碑 |
 | :--- | :--- | :---: | :---: |
-| `python/dervgen_serving/` | 受控于 Go `foundary` 的单卡 GPU 推理侧车（`v1.0.0`，`RFC 0093/0099/0100/0116`）：Bearer 鉴权/CORS 白名单、服务端权威 `strict_real_3d=True`、`VRAMBudgetManager` LRU、14 档 Studio 档案与 CLIP/DINOv2 目录嵌入 | ✅ `L2` (待 L4/A100 `L3`) | `RFC-0093..0116`, `M92–M96` |
+| `python/dervgen_serving/` | 受控于 Go `foundary` 的单卡 GPU 推理侧车（`v1.0.0`，`RFC 0093/0099/0100/0116`，**42 项注册服务**含 `clip_embed`）：非回环 Fail-Closed Bearer 鉴权/CORS 端口白名单、服务端权威 `strict_real_3d=True`、`VRAMBudgetManager` LRU、14 档 Studio 档案与 CLIP/DINOv2 目录嵌入 | ✅ `L2` (待 L4/A100 `L3`) | `RFC-0093..0116`, `M92–M97` |
 | `python/synapse/bridge/aether_bridge.py` | Layer 0 `@aether//geo`、`@aether//metrics`、`@aether//color` C++20 原生扩展统一桥接（线程安全 + 纯 Python Oracle 回退） | ✅ `L2` | `RFC-0071`, `M93`, `M95` |
 | `python/synapse/io/` | Tier-1 统一 I/O 基础层（GLB/OBJ/SHA-256 公共解析与写出 SSOT） | ✅ `L2` | `PR-M95-01` |
 | `python/synapse/render_core/` | 无状态底层纯 CPU 软光栅化、相机投影模型与基础几何生成原语 | ✅ `L2` | `M93–M95` |
@@ -80,7 +80,7 @@ flowchart LR
 | `python/synapse/bridge/` | `foundary` 客户端、`wire_codec`（带上限 ndarray 编解码）、`http_security`（SSRF 防护）、HITL 15m 熔断账本与 `CommandIRRecord` | ✅ `L2` | `M92`, `M93`, `M95` |
 | `python/synapse/metrics/` | 四维 16+ 项指标、真实 DINOv2/VGG/R3D-18 缓存校验、反代理门禁与三级质量门禁档位 | ✅ `L2` | `PR-M92-04` |
 | `python/synapse/models/` | 资产加载、单一权威商用防火墙 `spdx.py` 与 Studio / ARKit-52 / Wearable 共享配置档案 SSOT (`profiles.py`) | ✅ `L2` | `PR-M92-02` |
-| `python/synapse/pipeline/` | 无状态 `JobBundleWorker` 容器执行核（对接 `render-farm` `SynapseWorkerExecutor`）与 31 个已注册 Stage | ✅ `L2` | `PR-M92-05`, `PR-M93-06` |
+| `python/synapse/pipeline/` | 无状态 `JobBundleWorker` 容器执行核（对接 `render-farm` `SynapseWorkerExecutor`）与 **36 个已注册 Stage（35 独立处理器 + 1 别名）** | ✅ `L2` | `PR-M92-05`, `PR-M93-06`, `M97` |
 | `python/synapse/training/` | 流式 `FrameBucketSampler`、Flow-Matching `v = eps - x_0`、真实 `PreferencePair` JSONL 入库与 SFT/DPO/GRPO 训练器（3D/VLM 未实装轨显式标记 `L1` Fail-Closed Exit `50`） | ✅ `L2` / `L1` (实验轨) | `PR-M94-02/03` |
 | `python/synapse/inspect/` | Tier 0 几何硬门禁、L1 网格自愈修复、`Sim(3)` 精确配准、Visual Jev 判别与 QuadJev 飞轮样本导出 | ✅ `L2` | `PR-M94-03`, `PR-M96-04` |
 | `python/synapse/rsi/` | 课程域随机化、物理+PRM 双重验算、20% L0 锚点回放与严格有限值单调晋级门禁 | ✅ `L2` | `PR-M94-03` |
@@ -92,7 +92,7 @@ flowchart LR
 ## 4. 文档导航
 
 - **[AGENTS.md](AGENTS.md)**：AI Agent 与开发者行为铁律、测试机器分工与编码规范
-- **[ARCHITECTURE.md](ARCHITECTURE.md)**：**全系统权威架构设计总纲（SSOT）**（Layer 2.5 分层拓扑、模块目录树、统一 CLI 语法树、31 个 Stage 与三级门禁阈值表）
+- **[ARCHITECTURE.md](ARCHITECTURE.md)**：**全系统权威架构设计总纲（SSOT）**（Layer 2.5 分层拓扑、模块目录树、统一 CLI 语法树、36 个 Stage、42 项 Serving 服务、10 份 JSON Schema 与三级门禁阈值表）
 - **[docs/WIRE_CONTRACTS.md](docs/WIRE_CONTRACTS.md)**：**跨语言线格式与协议规约（SSOT）**（FGPP 15ch EXR 34B/px、JobBundle 退出码、ACEScg C1 二次双射软肩、SHM Seqlock）
 - **[docs/index.md](docs/index.md)** & **[docs/plans-and-audits-index.md](docs/plans-and-audits-index.md)**：全仓文档总索引与 Plan/Audit/RFC 清单
 - **[docs/IMPLEMENTATION_PLAN.md](docs/IMPLEMENTATION_PLAN.md)**：**全景实施总计划 (`Release v8.0.0`)**
@@ -112,8 +112,9 @@ uv sync --extra dev --extra image --extra metrics --extra mesh
 # 2. 编译原生几何核 (委托 @aether//geo)
 just build-native          # 等价于 python3 scripts/build_native.py --backend=auto
 
-# 3. 运行静态检查与极速单测套件
-just py-lint               # ruff check + ruff format --check
+# 3. 运行静态检查、类型检查与极速单测套件
+just py-lint               # ruff check/format + import_dag_guard + architecture_hygiene_guard + wire_guard + sync_ruff_ssot
+just py-typecheck          # mypy --strict python/synapse python/dervgen_serving tools/ (0 errors)
 just py-test tests/ -m "not slow" -q
 
 # 4. 执行跨引擎基线校验

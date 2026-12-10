@@ -19,7 +19,7 @@ sources:
 - **目标**：证明 `WGP-Geo → 3D` 编译器（`synapse.recon.wgp_geo` + `@aether//geo`）在**数学尺寸、流形拓扑、左右手系绕序、内腔壁厚、多件装配与 GLB 序列化**上全部真实正确，彻底消除自对比（tautology）盲区（端到端操作说明见 [SYN-RFC-0078 交付与使用手册](SYN-RFC-0078-DELIVERY-AND-USER-GUIDE.md) · [WGP-Calib-v1 模型库 README](../benchmarks/wgp_calib_v1/README.md)）。
 - **四重独立裁判（Non-Tautological Multi-Oracle Architecture）**：
   1. **Oracle 1 — 闭式数学解析真值**：独立手算体积 $V$、表面积 $A$、质心 $\mathbf{c}$、欧拉示性数 $\chi = V - E + F = 2 - 2g$、开放边界环数与中截面实心环面积，任何缩放错/反法线/漏焊/误封孔立即失败。
-  2. **Oracle 2 — `@aether//geo` C++20 原生跨内核差分**：调用 `//tools:wgp_profile_sweep_oracle` 独立 C++20 编译 `prim`/`revolve`/`extrude`，与 Python 编译器做双向 Chamfer（`< 0.8 mm`）、体积误差（`< 1.5%`）与 $\chi$ 一致性比对。
+  2. **Oracle 2 — `@aether//geo` C++20 原生跨内核差分**：调用 `//tools:wgp_profile_sweep_oracle` 独立 C++20 编译 `prim`/`revolve`/`extrude`，与 Python 编译器做双向 Chamfer（`<= 1.2 mm`）、体积误差（`<= 2.0%`）与 $\chi$ 一致性比对（离线未传二进制时显式报 `SKIPPED`，传 `--require-aether-oracle` 时 Fail-Closed）。
   3. **Oracle 3 — 第三方 `trimesh` GLB 独立回读验证**：将导出的二进制 `.glb` 交由外部 `trimesh`（纯 NumPy glTF 2.0 回退）重新加载，校验二进制完整、顶点数/面数一致、闭合体 watertight 与正体积。
   4. **Oracle 4 — 参数空间连续扫描**：在每个 `@param` 的 `[min, default, max]` 区间扫描，验证全参数空间均保持流形、正体积且满足 `@constraint`。
 

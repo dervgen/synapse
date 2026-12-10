@@ -43,15 +43,15 @@ PYTHONPATH=python python3 scripts/stage_wgp_roundtrip_gdrive.py \
 
 # 4. 使用统一 CLI 对任意图像/蓝图执行静态校验、编译、轮廓捕捉或 3 轮逆向拆解
 PYTHONPATH=python python3 -m synapse.cli recon wgp-geo verify <file.wgp> --json
-PYTHONPATH=python python3 -m synapse.cli recon wgp-geo compile <file.wgp> -o out.glb --json
-PYTHONPATH=python python3 -m synapse.cli recon wgp-geo snap-contour <mask.png> --mode extrude --json
-PYTHONPATH=python python3 -m synapse.cli recon wgp-geo decompose --image <front.png> --rounds 3 -o out_dir --json
+PYTHONPATH=python python3 -m synapse.cli recon wgp-geo compile <file.wgp> -o out_dir --strict-determinism --json
+PYTHONPATH=python python3 -m synapse.cli recon wgp-geo snap-contour --mask <mask.png> --mode extrude --json
+PYTHONPATH=python python3 -m synapse.cli recon wgp-geo decompose --views-dir <ortho_views_dir> --max-rounds 3 -o out_dir --json
 ```
 
 ---
 
 ## §3 `ubuntu24` 实测基线与配套校验
 
-- **全量 24 例回放 (`just wgp-roundtrip-bench-replay`)**：**24/24 PASS**（`G1..G4` 各 `6/6`，`mean_f1_at_2mm = 1.0`，`mean_holdout_ssim = 1.0`）。
+- **默认 24 例回放 (`just wgp-roundtrip-bench-replay`，无 `--staged-dir`)**：运行在 **`Tier-S` 编译器自检模式**（`tautological_self_check=true`, `staged_gt_count=0`，24/24 PASS 仅证明确定性编译与 Gate B DSL 闭环解析无损，不等同于外部 GT 评分）；真实外部真值评测需传 `--staged-dir data/wgp_roundtrip_staged`。
 - **Gate C 渲染残差闭环**：`RT01` 经 3 轮轮廓残差参数精调后，Chamfer 由 `7.72 mm` 降至 `0.32 mm`，8 隔离新视角 Holdout SSIM 由 `0.628` 提升至 `0.995`。
 - **编译器非自对比独立标定**：参见配套套件 [WGP-Calib-v1](../wgp_calib_v1/README.md)（`10/10 PASS`，`@aether` C++20 跨内核差分 `CD = 0.0000 mm`）。
