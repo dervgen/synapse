@@ -20,7 +20,7 @@ sources:
 # DESIGN-SYN-0072-GNM: Google GNM (`gnm-v3`) 人头拓扑、拟合与口腔眼眸详细工程设计
 
 - **所属架构规约 (Layer A)**: [SYN-RFC-0072 §10 (`v1.3`)](SYN-RFC-0072-FACIAL-PBR-TEXTURE-RECONSTRUCTION.md#gnm-v3-addendum)
-- **前序评审依据**: [REVIEW-PR415-GNM-HEAD-INTEGRATION.md](REVIEW-PR415-GNM-HEAD-INTEGRATION.md)（修复全部 15 项发现 `RV-415-01 ~ RV-415-15`）
+- **前序评审依据**: [REVIEW-PR415-GNM-HEAD-INTEGRATION.md](archive/audits/REVIEW-PR415-GNM-HEAD-INTEGRATION.md)（修复全部 15 项发现 `RV-415-01 ~ RV-415-15`）
 - **落地实施计划 (Layer C)**: [PLAN-GNM-HEAD-INTEGRATION.md (`v2.0` · `PR-GNM01 ~ PR-GNM07`)](archive/plans/PLAN-GNM-HEAD-INTEGRATION.md)
 - **治理边界**: 严格遵守 `all-overview/rfcs/GOVERNANCE.md §10` **Tier Q1 单仓隔离红线**——全部代码与测试 100% 收敛于 `synapse` 仓库（零修改 `aether` / `fulgur` / `caelum-core` / `foundary` / `asset-forge`）。
 

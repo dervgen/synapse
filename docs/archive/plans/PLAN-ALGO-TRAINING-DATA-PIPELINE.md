@@ -21,7 +21,7 @@ last_revised: "2026-12-08"
   - [docs/DESIGN_RSI_FLYWHEEL.md](../../DESIGN_RSI_FLYWHEEL.md) — 物理驱动 RSI 自演进规范
   - [docs/DESIGN_REVIEW_AND_ALIGNMENT.md](../audits/DESIGN_REVIEW_AND_ALIGNMENT.md) — 跨文档对齐决议（§3.4 三级门禁）
   - [docs/DESIGN_3D_INSPECTION_AND_REFINEMENT.md](../../DESIGN_3D_INSPECTION_AND_REFINEMENT.md) — 3D 质检与精修飞轮
-  - [docs/DESIGN_SYSTEM_ENHANCEMENT.md](../../DESIGN_SYSTEM_ENHANCEMENT.md) — 流式切片与拓扑突变保护
+  - [docs/DESIGN_SYSTEM_ENHANCEMENT.md](../DESIGN_SYSTEM_ENHANCEMENT.md) — 流式切片与拓扑突变保护
 
 ---
 

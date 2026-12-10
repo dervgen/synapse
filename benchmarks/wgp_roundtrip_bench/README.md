@@ -11,7 +11,7 @@ related_repos: [synapse, wgp, aether, forgekit]
 ---
 # WGP-RoundTrip-Bench v1 真值往返测试集合与三门禁评测规范
 
-> **归属规范**：[SYN-RFC-0078 (`WgpGeoRoundTrip-v1`)](../../docs/SYN-RFC-0078-WGP-GEO-DETERMINISTIC-MODELING-AND-ROUNDTRIP-BENCH.md) · [交付与使用手册](../../docs/SYN-RFC-0078-DELIVERY-AND-USER-GUIDE.md) · [4-Phase 10-PR 实施计划](../../docs/PLAN-WGP-GEO-AND-ROUNDTRIP-BENCH.md) · [WGP-Calib-v1 四重独立验证套件](../wgp_calib_v1/README.md) · [衔接 SYN-RFC-0077](../../docs/SYN-RFC-0077-BLUEPRINT-SLICE-GROWTH-AND-ASSEMBLY.md)
+> **归属规范**：[SYN-RFC-0078 (`WgpGeoRoundTrip-v1`)](../../docs/SYN-RFC-0078-WGP-GEO-DETERMINISTIC-MODELING-AND-ROUNDTRIP-BENCH.md) · [交付与使用手册](../../docs/SYN-RFC-0078-DELIVERY-AND-USER-GUIDE.md) · [4-Phase 10-PR 实施计划](../../docs/archive/plans/PLAN-WGP-GEO-AND-ROUNDTRIP-BENCH.md) · [WGP-Calib-v1 四重独立验证套件](../wgp_calib_v1/README.md) · [衔接 SYN-RFC-0077](../../docs/SYN-RFC-0077-BLUEPRINT-SLICE-GROWTH-AND-ASSEMBLY.md)
 
 ---
 

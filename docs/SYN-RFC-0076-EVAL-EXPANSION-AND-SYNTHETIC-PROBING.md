@@ -29,7 +29,7 @@ sources:
 
 > **Namespace Alias**: `SYN-RFC-0076` (repo-local design RFC). Not to be confused with ecosystem-canonical `all-overview/rfcs/0076` (`0076-top-tier-go-open-source-practices-adoption.md`).
 
-- **RFC 编号**: `SYN-RFC-0076`（仓内设计规范 · **`v1.1`**，已吸收 [REVIEW-PR469](REVIEW-PR469-EVAL-CAPABILITY-EXPANSION.md) 全部 18 项源码审计与架构改进）
+- **RFC 编号**: `SYN-RFC-0076`（仓内设计规范 · **`v1.1`**，已吸收 [REVIEW-PR469](archive/audits/REVIEW-PR469-EVAL-CAPABILITY-EXPANSION.md) 全部 18 项源码审计与架构改进）
 - **标题**: 全链路评估能力扩展、Nano Banana 3 协同造数、可控缺陷注入与 4D/RSI 闭环评测规范 (`EvalExpand-v1`)
 - **状态**: `Pilot Sealed`（已完成 Wave E1–E3 全部 12 张单仓原子 PR 与 Wave E4 Colab NVIDIA L4 实卡先导封板：`4track.v2` 达 `14/14` 覆盖且 `fvd_is_proxy=false`，`ubuntu24` 全门禁绿灯；剩余 `win-dev` 物理 GPU `fulgur`/`caelum-core` 跨渲染器抽样与全量 50 场景训练后 ControlNeXt 跑批待补）
 - **创建日期**: `2026-12-09`
@@ -38,7 +38,7 @@ sources:
 - **三层治理导航**:
   - **Layer B (详细工程设计)**: [DESIGN_EVAL_CAPABILITY_EXPANSION.md (`DESIGN-SYN-0076-EVALEXPAND`)](DESIGN_EVAL_CAPABILITY_EXPANSION.md)
   - **Layer C (可落地实施计划)**: [PLAN-EVAL-CAPABILITY-EXPANSION.md (`v2.0` · Waves `E1–E4` · 13 原子 PR)](archive/plans/PLAN-EVAL-CAPABILITY-EXPANSION.md)
-  - **前序源码评审**: [REVIEW-PR469-EVAL-CAPABILITY-EXPANSION.md](REVIEW-PR469-EVAL-CAPABILITY-EXPANSION.md)
+  - **前序源码评审**: [REVIEW-PR469-EVAL-CAPABILITY-EXPANSION.md](archive/audits/REVIEW-PR469-EVAL-CAPABILITY-EXPANSION.md)
 - **关联操作指南与前置规范**:
   - [Nano Banana 3 网页版评估数据制造手册 (`PR-NB01..04` / `NEG-WEB01..05`)](guide-nano-banana3-web-eval-data-and-plan.md)
   - [3D 建模全景流水线设计](DESIGN_3D_MODELING_PIPELINE_PANORAMA.md) · [PLAN-M88-M91 (`v2.0`)](archive/plans/plan-pipeline-eval-and-dataset-closure.md)

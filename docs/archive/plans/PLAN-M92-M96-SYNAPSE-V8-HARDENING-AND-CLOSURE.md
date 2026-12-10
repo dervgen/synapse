@@ -21,7 +21,7 @@ sources:
 
 - **计划版本**: `v1.0`（以 `dervgen/synapse` @ `628dddc` / `PR #492` 为起点，承接并统一收口 `M90-06`、`M91-02/03` 未闭合实卡项与 2026-12 深度审计全部 **48 项差距**）
 - **设计目标依据**: [DESIGN-GOALS-SYNAPSE-V8-NORTH-STAR.md](../../DESIGN-GOALS-SYNAPSE-V8-NORTH-STAR.md)（`DG-1..DG-6` · `VS-1..VS-4` · `NG-1..NG-6`）
-- **源码实证依据**: [AUDIT-SYNAPSE-HOLISTIC-REVIEW-2026-12.md](../../AUDIT-SYNAPSE-HOLISTIC-REVIEW-2026-12.md)（`16×P0 + 18×P1 + 14×P2` 差距台账）
+- **源码实证依据**: [AUDIT-SYNAPSE-HOLISTIC-REVIEW-2026-12.md](../audits/AUDIT-SYNAPSE-HOLISTIC-REVIEW-2026-12.md)（`16×P0 + 18×P1 + 14×P2` 差距台账）
 - **交付规模**: **5 个里程碑（`M92–M96`）· 10 个并发波次（`Waves W77–W86`）· 30 张原子 PR**（`28` 张 `synapse` 单仓 + `2` 张跨仓协同；每张控量 `300–600 LOC`；预估并发推进周期 **6–8 周**）
 
 > [!IMPORTANT]

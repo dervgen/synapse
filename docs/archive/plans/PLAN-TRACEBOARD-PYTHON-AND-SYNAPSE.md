@@ -170,7 +170,7 @@ flowchart TD
 | [\_\_init\_\_.py](../../../python/synapse/__init__.py) | 在 `_SUBMODULES` / `TYPE_CHECKING` / `__all__` 注册 `"observability"`。 | PEP 562 延迟加载 |
 | [pyproject.toml](../../../pyproject.toml) | 新增 optional extra `traceboard = ["aether-traceboard>=0.7.2"]`、`[full]` 纳管，及 `mypy` override。 | `pip install -e ".[traceboard]"` |
 | [cli/common.py](../../../python/synapse/cli/common.py) & [cli/_app.py](../../../python/synapse/cli/_app.py) | 为 `synapse` 与 `synapse-bench` 双入口通过 `get_json_parent_parser()` 注册 `--traceboard LOG_DIR`，并在 `finally:` 确保 `shutdown_traceboard()` 刷盘。 | `synapse [--traceboard LOG_DIR] ...` |
-| [tools/import_dag_guard.py](../../../tools/import_dag_guard.py) & [ARCHITECTURE.md](../../ARCHITECTURE.md) | `observability` 注册为 **Tier 0**，同步更新权威架构目录树以通过 `test_profiles_doc_sync.py`。 | `python tools/import_dag_guard.py --check` |
+| [tools/import_dag_guard.py](../../../tools/import_dag_guard.py) & [ARCHITECTURE.md](../../../ARCHITECTURE.md) | `observability` 注册为 **Tier 0**，同步更新权威架构目录树以通过 `test_profiles_doc_sync.py`。 | `python tools/import_dag_guard.py --check` |
 
 #### B. 全子系统非侵入埋点与富媒体观测全览
 
@@ -217,7 +217,7 @@ flowchart TD
 
 在 `#204`–`#211` 合入后、准备交付 Review 前的全面核验（`ubuntu24` 实测 + GitHub Actions CI 日志审查）中，发现并已在 **PR `#212`** (`c57f135`) 彻底修复以下 **6 类真实阻断问题**：
 
-1. **5-Tier Import DAG 漏注册导致 CI `python-slow` 全红**：`observability` 加入 `_SUBMODULES` 后未在 `tools/import_dag_guard.py` `TIER_MAP` 注册，引发 3 个致命报错；已注册为 `TIER 0` 并同步更新 [ARCHITECTURE.md](../../ARCHITECTURE.md)。
+1. **5-Tier Import DAG 漏注册导致 CI `python-slow` 全红**：`observability` 加入 `_SUBMODULES` 后未在 `tools/import_dag_guard.py` `TIER_MAP` 注册，引发 3 个致命报错；已注册为 `TIER 0` 并同步更新 [ARCHITECTURE.md](../../../ARCHITECTURE.md)。
 2. **`Probe.begin_run()` 在 `activate()` 前调用导致 `RUN_START` 静默丢失**：`aether_traceboard.Probe.begin_run()` 检查 `if not self._active: return`。`observability.py` 与 `traceboard_export.py` 原先先 `begin_run()` 后 `activate()`，导致真实 SDK E2E `test_full_lifecycle` 失败；已调换顺序确保 `RUN_START` 写入首条记录。
 3. **`log_table()` 与 `log_artifact()` 参数签名与真实 SDK 失配**：`bench/compare.py`、`inspect/jev_critic.py`、`rsi/promotion_gate.py` 原以 2 参数传 `list[dict]` 调用 `log_table`；`bench/report.py` 原用 `filename=/data=/mime_type=` 关键字调用 `log_artifact`。因原测试全部采用无约束 `MagicMock()` 而未在单测阶段暴露，接入真实 `aether_traceboard.Probe` 时会抛 `TypeError`。PR `#212` 已全部对齐为 `log_table(tag, columns, rows)` 与 `log_artifact(tag, metadata, blob)`，并补充真 SDK E2E 用例（`test_real_probe_report_and_compare_end_to_end`、`test_jev_critic_real_probe_e2e`）。
 4. **`TestPackagerLogging.test_package_logs_gate_result` 阈值越界**：原先因无 `torch` 长期跳过，CI 带 `torch` 实跑暴露 `chamfer_mm=5.00 > RSI_PROMOTION["chamfer_mm"]=4.00`；已修正测试夹具为合法值 `2.5`。

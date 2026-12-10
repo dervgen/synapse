@@ -3,7 +3,7 @@ type: Implementation
 title: "PLAN-M91: E1–E7 全真验证、Serving 实卡 Parity 门禁与 M88–M91 封板收口实施子计划 (PR-M91-01 ~ PR-M91-05)"
 description: "承接 PLAN-M88-M91 v2.0 与 PR #414 评审决议，将 M91 拆解为 Waves W75–W76 共 5 张原子 PR（PR-M91-01 ~ PR-M91-05）：补齐 run_cpu_verification.py E1-E7 全覆盖、彻底重写 colab_runner.py 实卡模式去 Mock（含 E5/E6/E7）、建立离线 vs HTTP Serving 真卡 Parity 与 CUDA VRAM LRU 压测、完成全域商用防火墙终审并刷新双端验收报告封板。"
 tags: [synapse, plan, verification, colab, gpu, serving, parity, security, seal, m91]
-status: active
+status: superseded
 created_date: "2026-12-09"
 last_revised: "2026-12-09"
 stale_after: 2027-06-09T00:00:00Z
@@ -16,7 +16,7 @@ sources:
 ---
 # PLAN-M91: E1–E7 全真验证、Serving 实卡 Parity 门禁与 `M88–M91` 封板收口实施子计划
 
-- **所属总计划**: [PLAN-M88-M91 (v2.0)](plan-pipeline-eval-and-dataset-closure.md) · **评审依据**: [REVIEW-PR414](../../REVIEW-PR414-PIPELINE-EVAL-DATASET-CLOSURE.md)
+- **所属总计划**: [PLAN-M88-M91 (v2.0)](plan-pipeline-eval-and-dataset-closure.md) · **评审依据**: [REVIEW-PR414](../audits/REVIEW-PR414-PIPELINE-EVAL-DATASET-CLOSURE.md)
 - **执行波次**: **Wave W75 (`PR-M91-01 ~ 02`) + Wave W76 (`PR-M91-03 ~ 05`)** · 共 **5 张原子 PR**
 - **聚焦原则（依据 `REVIEW-PR414` 去重）**：既有测试库已覆盖 GPL 静态扫描（[test_license_isolation.py](../../../tests/test_license_isolation.py)）、RFC-0116 HTTP 403 商用拦截（[test_plan0196_serving_dinov2_and_live_cli.py](../../../tests/test_plan0196_serving_dinov2_and_live_cli.py)）、900s HITL 熔断（[test_bridge_and_hitl.py](../../../tests/test_bridge_and_hitl.py)）与 CPU Mock VRAM LRU（[test_vram_manager.py](../../../tests/test_vram_manager.py)）。**`M91` 严禁重复造已有单测，全部算力集中攻克 4 项真缺口**：(1) CPU/Colab E1–E7 真跑闭环；(2) 离线库 vs HTTP `dervgen_serving` 真卡数值 Parity；(3) 真 CUDA VRAM LRU 压测与旧 RFC-0094/训练防火墙补漏；(4) 双端报告刷新与全文档同步封板。
 

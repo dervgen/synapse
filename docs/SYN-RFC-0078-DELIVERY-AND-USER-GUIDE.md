@@ -26,7 +26,7 @@ related_repos: [wgp, aether, synapse, forgekit]
 # SYN-RFC-0078 `WGP-Geo` 确定性建模、往返基准与 `WGP-Calib-v1` 交付与使用说明
 
 > **适用范围**：`wgp`（Layer 0.5）· `aether`（Layer 0）· `synapse`（Layer 2.5）· `forgekit`（Layer 3）  
-> **规范与计划源**：[SYN-RFC-0078](SYN-RFC-0078-WGP-GEO-DETERMINISTIC-MODELING-AND-ROUNDTRIP-BENCH.md) · [PLAN-WGP-GEO-AND-ROUNDTRIP-BENCH](PLAN-WGP-GEO-AND-ROUNDTRIP-BENCH.md) · [PLAN-WGP-CALIB-VERIFICATION-SUITE](PLAN-WGP-CALIB-VERIFICATION-SUITE.md) · [WGP-RoundTrip-Bench v1](../benchmarks/wgp_roundtrip_bench/README.md) · [WGP-Calib-v1](../benchmarks/wgp_calib_v1/README.md)
+> **规范与计划源**：[SYN-RFC-0078](SYN-RFC-0078-WGP-GEO-DETERMINISTIC-MODELING-AND-ROUNDTRIP-BENCH.md) · [PLAN-WGP-GEO-AND-ROUNDTRIP-BENCH](archive/plans/PLAN-WGP-GEO-AND-ROUNDTRIP-BENCH.md) · [PLAN-WGP-CALIB-VERIFICATION-SUITE](archive/plans/PLAN-WGP-CALIB-VERIFICATION-SUITE.md) · [WGP-RoundTrip-Bench v1](../benchmarks/wgp_roundtrip_bench/README.md) · [WGP-Calib-v1](../benchmarks/wgp_calib_v1/README.md)
 
 ---
 

@@ -3,7 +3,7 @@ type: Implementation
 title: "PLAN-M90: 评估指标 SSOT 统一、去程序化自测与非 Mock 真基线重建实施子计划 (PR-M90-01 ~ PR-M90-06)"
 description: "承接 PLAN-M88-M91 v2.0 与 PR #414 评审决议，将 M90 拆解为 Waves W73–W74 共 6 张原子 PR（PR-M90-01 ~ PR-M90-06）：统一 14/16/22 指标与 100x 量纲、修复 spatial_memory 崩溃与 EXR 读取、彻底终结跳项假绿与程序化自测、接线 PR #413 OmniMorph Live MCP、补齐 Couture-Bench 与 9 大 justfile 入口并固化真实非 Mock 排行榜。"
 tags: [synapse, plan, evaluation, benchmark, metrics, gate, leaderboard, justfile, m90]
-status: active
+status: superseded
 created_date: "2026-12-09"
 last_revised: "2026-12-09"
 stale_after: 2027-06-09T00:00:00Z
@@ -16,7 +16,7 @@ sources:
 ---
 # PLAN-M90: 评估指标 SSOT 统一、去程序化自测与非 Mock 真基线重建实施子计划
 
-- **所属总计划**: [PLAN-M88-M91 (v2.0)](plan-pipeline-eval-and-dataset-closure.md) · **评审依据**: [REVIEW-PR414](../../REVIEW-PR414-PIPELINE-EVAL-DATASET-CLOSURE.md)
+- **所属总计划**: [PLAN-M88-M91 (v2.0)](plan-pipeline-eval-and-dataset-closure.md) · **评审依据**: [REVIEW-PR414](../audits/REVIEW-PR414-PIPELINE-EVAL-DATASET-CLOSURE.md)
 - **执行波次**: **Wave W73 (`PR-M90-01 ~ 03`) + Wave W74 (`PR-M90-04 ~ 06`)** · 共 **6 张原子 PR**（前 5 张在 `ubuntu24` 纯 CPU 闭环，第 6 张 `PR-M90-06` 在 Colab L4/A100 GPU 窗口固化真实行业基线）
 - **协同边界**: `PR-M90-03` 修改 [face_tex_ablation.py](../../../python/synapse/bench/face_tex_ablation.py) 与 [run_face_tex_bench.py](../../../scripts/run_face_tex_bench.py) 时保留 `PLAN-GNM-HEAD-INTEGRATION` (`PR-GNM03`) 的 `recipes_v2.yaml` GNM 扩展位（`ADR-M88-08`）。
 

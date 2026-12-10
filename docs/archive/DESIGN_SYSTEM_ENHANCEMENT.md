@@ -3,7 +3,7 @@ type: Design
 title: "Synapse 2.0 工业级混合渲染与神经互操作系统设计增强规范 (System Architecture Enhancement & Robustness Specification)"
 description: "解决 Synapse 1.0 长镜头切片、拓扑突变重锚定、Wire Guard 代码生成、显存前瞻降级、ACEScg C1 二次双射软肩、W3C 自愈控制面与 RSI 闭环七大增强架构。"
 tags: [synapse, design, enhancement]
-status: active
+status: superseded
 last_revised: "2026-12-08"
 stale_after: 2027-11-19T00:00:00Z
 ---
@@ -13,14 +13,14 @@ stale_after: 2027-11-19T00:00:00Z
 - **修订日期**: 2026-12-08
 - **责任体系**: DervGen 核心架构组
 - **关联基线**:
-  - [ARCHITECTURE.md](../ARCHITECTURE.md) (系统分层架构与设计 SSOT)
-  - [docs/WIRE_CONTRACTS.md](WIRE_CONTRACTS.md) (跨语言线格式与 C1 二次双射软肩 SSOT)
-  - [docs/IMPLEMENTATION_PLAN.md](IMPLEMENTATION_PLAN.md)
-  - [docs/DESIGN_LORA_PIPELINE.md](DESIGN_LORA_PIPELINE.md) (LoRA 微调流水线设计)
-  - [docs/DESIGN_RSI_FLYWHEEL.md](DESIGN_RSI_FLYWHEEL.md) (递归自我提升 RSI 飞轮设计)
+  - [ARCHITECTURE.md](../../ARCHITECTURE.md) (系统分层架构与设计 SSOT)
+  - [docs/WIRE_CONTRACTS.md](../WIRE_CONTRACTS.md) (跨语言线格式与 C1 二次双射软肩 SSOT)
+  - [docs/IMPLEMENTATION_PLAN.md](../IMPLEMENTATION_PLAN.md)
+  - [docs/DESIGN_LORA_PIPELINE.md](../DESIGN_LORA_PIPELINE.md) (LoRA 微调流水线设计)
+  - [docs/DESIGN_RSI_FLYWHEEL.md](../DESIGN_RSI_FLYWHEEL.md) (递归自我提升 RSI 飞轮设计)
   - [docs/DESIGN_DATA_INSPECTOR.md](DESIGN_DATA_INSPECTOR.md) (数据检查器方案)
-  - [docs/DESIGN_3D_INSPECTION_AND_REFINEMENT.md](DESIGN_3D_INSPECTION_AND_REFINEMENT.md) (3D 质检与精修飞轮)
-  - 历史评审归档：[AUDIT_AND_ARCHITECTURE.md](archive/audits/AUDIT_AND_ARCHITECTURE.md) · [DESIGN_REVIEW_AND_ALIGNMENT.md](archive/audits/DESIGN_REVIEW_AND_ALIGNMENT.md)
+  - [docs/DESIGN_3D_INSPECTION_AND_REFINEMENT.md](../DESIGN_3D_INSPECTION_AND_REFINEMENT.md) (3D 质检与精修飞轮)
+  - 历史评审归档：[AUDIT_AND_ARCHITECTURE.md](audits/AUDIT_AND_ARCHITECTURE.md) · [DESIGN_REVIEW_AND_ALIGNMENT.md](audits/DESIGN_REVIEW_AND_ALIGNMENT.md)
 
 ---
 
@@ -234,7 +234,7 @@ t_{\text{knee}} + u + a u^2, & u = x - t_{\text{knee}} > 0
 其中：
 - **精确可逆性**：$T^{-1}(T(y)) \equiv y$ 在机器精度内严格闭合；
 - **全正域严格递增与 $C^1$ 光滑性**：$T'(t_{\text{knee}}^-) = T'(t_{\text{knee}}^+) = 1$，无硬截断也无渐变梯度消失；
-- **规范 SSOT 互锁**：数值契约与公式统一锁死于 [WIRE_CONTRACTS.md §3.2](WIRE_CONTRACTS.md#32-c1-二次双射软肩压缩算子-ty实现-ssotsynapsestyleaces_color)。
+- **规范 SSOT 互锁**：数值契约与公式统一锁死于 [WIRE_CONTRACTS.md §3.2](../WIRE_CONTRACTS.md#32-c1-二次双射软肩压缩算子-ty实现-ssotsynapsestyleaces_color)。
 
 ```mermaid
 xychart-beta
@@ -284,19 +284,19 @@ xychart-beta
 - **两级修复与数据沉淀**：通过 Trellis-Refine 算法自修正沉淀无人工偏好对 $\mathcal{D}_{\text{self}}$；通过 RFC 0044 15分钟熔断由 L2 美术介入，利用 RFC 0020 `CommandIR` 探针捕获专家五元组 $\mathcal{D}_{\text{human}}$。
 
 ### 8.2 正交解耦 LoRA 进化与单调递增发布门禁
-为杜绝灾难性遗忘，系统严格遵循 [docs/DESIGN_RSI_FLYWHEEL.md](DESIGN_RSI_FLYWHEEL.md) 与 [docs/DESIGN_LORA_PIPELINE.md](DESIGN_LORA_PIPELINE.md)：
+为杜绝灾难性遗忘，系统严格遵循 [docs/DESIGN_RSI_FLYWHEEL.md](../DESIGN_RSI_FLYWHEEL.md) 与 [docs/DESIGN_LORA_PIPELINE.md](../DESIGN_LORA_PIPELINE.md)：
 1. **五维 LoRA 正交解耦**：将权重更新严格解耦至 `control`、`motion`、`whitebox`、`identity` 与 `style` 五大专用 LoRA，根据缺陷类型靶向微调，冻结骨干网络；
 2. **Synapse-Bench 自动化发布硬门禁**：
    $$\text{PromoteCondition} \iff \text{Score}(G_{t+1}) > \text{Score}(G_t) \;\land\; \max_{k \in \text{T1..T5}} \Delta \text{Regression}_k \le 0$$
    全量回归通过后方可晋升为下一代基线，否则自动隔离回滚，确保模型进化沿时间轴**严格单调递增**。
 
-*详细数学公式、跨仓无状态编排与防御红线参见专门规范*: [docs/DESIGN_RSI_FLYWHEEL.md](DESIGN_RSI_FLYWHEEL.md)。
+*详细数学公式、跨仓无状态编排与防御红线参见专门规范*: [docs/DESIGN_RSI_FLYWHEEL.md](../DESIGN_RSI_FLYWHEEL.md)。
 
 ---
 
 ## 9. 工程实施映射与 PR 责任矩阵
 
-本设计增强规范全量吸收并对齐至 [docs/DESIGN_REVIEW_AND_ALIGNMENT.md](archive/audits/DESIGN_REVIEW_AND_ALIGNMENT.md) 与 [docs/IMPLEMENTATION_PLAN.md](IMPLEMENTATION_PLAN.md)（`v2.0`，M1–M8 阶段），各模块与权威文件路径及原子 PR 的对应落地责任如下：
+本设计增强规范全量吸收并对齐至 [docs/DESIGN_REVIEW_AND_ALIGNMENT.md](audits/DESIGN_REVIEW_AND_ALIGNMENT.md) 与 [docs/IMPLEMENTATION_PLAN.md](../IMPLEMENTATION_PLAN.md)（`v2.0`，M1–M8 阶段），各模块与权威文件路径及原子 PR 的对应落地责任如下：
 
 | 增强模块 | 对应技术实现 | 权威承载文件路径 | 归属 PR | 阶段验收门禁标准 |
 | :--- | :--- | :--- | :---: | :--- |
