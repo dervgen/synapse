@@ -205,13 +205,6 @@ ignore = [
 "python/synapse/recon/face_tex/ingest.py" = ["S310"]
 "python/synapse/cli/*" = ["T201"]
 "python/synapse/pipeline/bundle_worker.py" = ["T201"]
-"python/synapse/pipeline/_verification/*" = ["S603", "T201"]
-"python/synapse/bench/_staging/*" = ["S603", "T201"]
-"python/synapse/bench/_motion_runner/*" = ["S603", "T201"]
-"python/synapse/bench/_colab_*.py" = ["S603", "T201"]
-"python/synapse/bench/colab_nightly.py" = ["S603", "T201"]
-"python/synapse/mocap/_gdrive/*" = ["S310", "S603", "T201"]
-"python/dervgen_serving/_parity/*" = ["S603", "T201"]
 "python/synapse/inspect/flywheel_exporter.py" = ["A002"]
 
 [tool.uv]

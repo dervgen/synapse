@@ -9,6 +9,27 @@ from synapse.errors import CircuitBreakerError as CircuitBreakerError
 from synapse.errors import ContractValidationError as ContractValidationError
 from synapse.errors import NotImplementedStageError as NotImplementedStageError
 from synapse.orchestration.provider_router import ProviderRouter as ProviderRouter
+from synapse.pipeline._v2a_ingest import (
+    HttpDonorVaultConnector as HttpDonorVaultConnector,
+)
+from synapse.pipeline._v2a_ingest import (
+    HttpRenderFarmConnector as HttpRenderFarmConnector,
+)
+from synapse.pipeline._v2a_ingest import (
+    RenderFarmConnector as RenderFarmConnector,
+)
+from synapse.pipeline._v2a_ingest import (
+    _stage1_foundary_and_vault as _stage1_foundary_and_vault,
+)
+from synapse.pipeline._v2a_reconstruct import (
+    _run_aether_geo_worker as _run_aether_geo_worker,
+)
+from synapse.pipeline._v2a_reconstruct import (
+    _stage2_and_3_sculpt_bake as _stage2_and_3_sculpt_bake,
+)
+from synapse.pipeline._v2a_reconstruct import (
+    _stage4_render_farm_submit as _stage4_render_farm_submit,
+)
 from synapse.pipeline._v2a_runner import (
     run_video_to_asset as run_video_to_asset,
 )
@@ -83,27 +104,6 @@ from synapse.pipeline._v2a_schemas import (
 )
 from synapse.pipeline._v2a_schemas import (
     probe_video_to_asset as probe_video_to_asset,
-)
-from synapse.pipeline._v2a_stage1 import (
-    HttpDonorVaultConnector as HttpDonorVaultConnector,
-)
-from synapse.pipeline._v2a_stage1 import (
-    HttpRenderFarmConnector as HttpRenderFarmConnector,
-)
-from synapse.pipeline._v2a_stage1 import (
-    RenderFarmConnector as RenderFarmConnector,
-)
-from synapse.pipeline._v2a_stage1 import (
-    _stage1_foundary_and_vault as _stage1_foundary_and_vault,
-)
-from synapse.pipeline._v2a_stage23 import (
-    _run_aether_geo_worker as _run_aether_geo_worker,
-)
-from synapse.pipeline._v2a_stage23 import (
-    _stage2_and_3_sculpt_bake as _stage2_and_3_sculpt_bake,
-)
-from synapse.pipeline._v2a_stage23 import (
-    _stage4_render_farm_submit as _stage4_render_farm_submit,
 )
 from synapse.recon.donor_probe_router import EMBEDDING_DIM as EMBEDDING_DIM
 from synapse.recon.donor_probe_router import NUM_CLAY_VIEWS as NUM_CLAY_VIEWS

@@ -21,6 +21,7 @@ import argparse
 import json
 import os
 import subprocess
+import sys
 import tarfile
 import tempfile
 from collections.abc import Callable
@@ -74,7 +75,7 @@ class NightlyGpuPlan:
 
 def _detect_git_sha(repo_root: Path) -> str:
     try:
-        proc = subprocess.run(
+        proc = subprocess.run(  # noqa: S603
             ["git", "-C", str(repo_root), "rev-parse", "--short", "HEAD"],
             capture_output=True,
             text=True,
@@ -133,7 +134,7 @@ if os.path.exists(RCLONE_CONF):
 
 def run(cmd: list[str], *, env: dict[str, str] | None = None, check: bool = True) -> int:
     print("$ " + " ".join(cmd), flush=True)
-    proc = subprocess.run(cmd, env=env, check=False)
+    proc = subprocess.run(cmd, env=env, check=False)  # noqa: S603
     if check and proc.returncode != 0:
         raise SystemExit(proc.returncode)
     return proc.returncode
@@ -197,7 +198,7 @@ def execute_colab_nightly(
     env["GOOGLE_APPLICATION_CREDENTIALS"] = plan.adc_credentials_path
 
     def _default_run(cmd: list[str], run_env: dict[str, str], timeout_s: int) -> int:
-        proc = subprocess.run(cmd, env=run_env, timeout=timeout_s, check=False)
+        proc = subprocess.run(cmd, env=run_env, timeout=timeout_s, check=False)  # noqa: S603
         return int(proc.returncode)
 
     exec_fn = runner or _default_run
@@ -364,17 +365,27 @@ def main(argv: list[str] | None = None) -> int:
                 "usage:verified",
             ],
         }
-        print(
-            json.dumps(out, indent=2)
-            if args.json
-            else f"[DRY-RUN] {plan.session_name} ({plan.bench_mode})"
+        sys.stdout.write(
+            (
+                str(
+                    json.dumps(out, indent=2)
+                    if args.json
+                    else f"[DRY-RUN] {plan.session_name} ({plan.bench_mode})"
+                )
+            )
+            + "\n"
         )
         return 0
 
     result = execute_colab_nightly(plan, repo_root)
-    print(
-        json.dumps(result, indent=2)
-        if args.json
-        else f"[{result['status']}] exit={result['exit_code']}"
+    sys.stdout.write(
+        (
+            str(
+                json.dumps(result, indent=2)
+                if args.json
+                else f"[{result['status']}] exit={result['exit_code']}"
+            )
+        )
+        + "\n"
     )
     return int(result["exit_code"])

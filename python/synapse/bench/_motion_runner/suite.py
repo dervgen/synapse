@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import sys
 import tempfile
 from datetime import UTC, datetime
 from pathlib import Path
@@ -299,7 +300,7 @@ def main(argv: list[str] | None = None) -> int:
             "error": str(exc),
             "agent_fix_hint": exc.agent_fix_hint,
         }
-        print(json.dumps(err_out) if args.json else str(exc))
+        sys.stdout.write((str(json.dumps(err_out) if args.json else str(exc))) + "\n")
         return 20
     except BackendUnavailableError as exc:
         err_out = {
@@ -308,7 +309,7 @@ def main(argv: list[str] | None = None) -> int:
             "error": str(exc),
             "agent_fix_hint": exc.agent_fix_hint,
         }
-        print(json.dumps(err_out) if args.json else str(exc))
+        sys.stdout.write((str(json.dumps(err_out) if args.json else str(exc))) + "\n")
         return 30
     finally:
         if tmp_subset_ctx is not None:
@@ -329,10 +330,13 @@ def main(argv: list[str] | None = None) -> int:
         "output_dir": str(Path(args.output_dir).resolve()),
     }
     if args.json:
-        print(json.dumps(summary, indent=2))
+        sys.stdout.write((str(json.dumps(summary, indent=2))) + "\n")
     else:
-        print(
-            f"[MotionBench-v1] {summary['status'].upper()} | mode={args.mode} renderer={args.renderer} "
-            f"clips={summary['clip_count']} score={primary.aggregate_metrics.get('composite_score', 0.0):.2f}"
+        sys.stdout.write(
+            (
+                f"[MotionBench-v1] {summary['status'].upper()} | mode={args.mode} renderer={args.renderer} "
+                f"clips={summary['clip_count']} score={primary.aggregate_metrics.get('composite_score', 0.0):.2f}"
+            )
+            + "\n"
         )
     return comparison.exit_code

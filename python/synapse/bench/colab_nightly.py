@@ -139,7 +139,7 @@ def execute_colab_face_tex_bench(
         }
 
     exec_fn: RunnerFn = runner or (
-        lambda cmd: subprocess.run(cmd, check=False, capture_output=True, text=True)
+        lambda cmd: subprocess.run(cmd, check=False, capture_output=True, text=True)  # noqa: S603
     )
     run_rc = 0
     error_msg = ""

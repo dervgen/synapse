@@ -48,7 +48,7 @@ from synapse.errors import (
     ExitCode,
     RewardHackingError,
 )
-from synapse.pipeline._verification.part_2 import (
+from synapse.pipeline._verification.e4_to_e6 import (
     _build_kinematic_skeleton,
     _build_non_manifold_mesh,
     _build_unit_cube_mesh,

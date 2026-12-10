@@ -28,6 +28,7 @@ from __future__ import annotations
 import argparse
 import ast
 import json
+import re
 import sys
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -116,8 +117,22 @@ def _dotted_call_name(func: ast.expr) -> str:
     return ""
 
 
+_MECHANICAL_SPLIT_FILENAME_RE = re.compile(
+    r"^(?:part_\d+|.*_(?:core|runner)_\d+|_v2a_stage\d+)\.py$"
+)
+
+
 def _scan_security_and_spdx(repo_root: Path, rel_path: str, src: str) -> list[HygieneViolation]:
     violations: list[HygieneViolation] = []
+    if rel_path.startswith("python/") and _MECHANICAL_SPLIT_FILENAME_RE.match(Path(rel_path).name):
+        violations.append(
+            HygieneViolation(
+                "ARCH-MECH-SPLIT",
+                rel_path,
+                1,
+                f"Mechanical split filename '{Path(rel_path).name}' is banned under python/; use a domain-cohesive module name.",
+            )
+        )
     try:
         tree = ast.parse(src, filename=rel_path)
     except SyntaxError as exc:

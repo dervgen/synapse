@@ -23,6 +23,7 @@ Safety Contract:
 from __future__ import annotations
 
 import json
+import logging
 import os
 import urllib.parse
 from pathlib import Path
@@ -35,6 +36,8 @@ from synapse.bench._staging.part_1 import (
     _sha256_file,
 )
 from synapse.errors import AssetNotFoundError, BackendUnavailableError
+
+logger = logging.getLogger(__name__)
 
 
 def stage_from_remote_huggingface(
@@ -57,10 +60,11 @@ def stage_from_remote_huggingface(
     if tier in ("standard_eval", "full_industrial"):
         hf_token = os.environ.get("HF_TOKEN") or os.environ.get("HUGGINGFACE_TOKEN")
         if not hf_token and verbose:
-            print(
+            logger.info(
+                "%s",
                 "  [Human3.6M] Academic license requirement: ryushinn/Human3.6M requires license "
                 "agreement on Hugging Face (https://huggingface.co/datasets/ryushinn/Human3.6M). "
-                "Set HF_TOKEN environment variable to download."
+                "Set HF_TOKEN environment variable to download.",
             )
 
     # Load the assets manifest for remote download metadata
@@ -76,8 +80,9 @@ def stage_from_remote_huggingface(
     packages = manifest.get("packages", {})
     if not packages:
         if verbose:
-            print(
-                "  [HuggingFace] No packages found in assets/assets_manifest.json; skipping remote staging."
+            logger.info(
+                "%s",
+                "  [HuggingFace] No packages found in assets/assets_manifest.json; skipping remote staging.",
             )
         return records
 
@@ -111,8 +116,9 @@ def stage_from_remote_huggingface(
                 existing_sha = _sha256_file(vital_path)
                 if existing_sha == vital_sha256:
                     if verbose:
-                        print(
-                            f"  [HuggingFace] {pkg_name}/{vital_name} already staged and verified."
+                        logger.info(
+                            "%s",
+                            f"  [HuggingFace] {pkg_name}/{vital_name} already staged and verified.",
                         )
                     records.append(
                         {
@@ -135,7 +141,7 @@ def stage_from_remote_huggingface(
 
         # Download from HuggingFace Hub
         if verbose:
-            print(f"  [HuggingFace] Downloading {pkg_name}: {hf_repo}/{hf_filename}...")
+            logger.info("%s", f"  [HuggingFace] Downloading {pkg_name}: {hf_repo}/{hf_filename}...")
         try:
             downloaded_path = hf_hub_download(
                 repo_id=hf_repo,
@@ -148,8 +154,9 @@ def stage_from_remote_huggingface(
         except Exception as e:
             if allow_synthetic_smoke:
                 if verbose:
-                    print(
-                        f"  [HuggingFace] Failed to download {pkg_name}: {e} (continuing due to --allow-synthetic-smoke)"
+                    logger.info(
+                        "%s",
+                        f"  [HuggingFace] Failed to download {pkg_name}: {e} (continuing due to --allow-synthetic-smoke)",
                     )
                 continue
             raise AssetNotFoundError(
@@ -177,8 +184,9 @@ def stage_from_remote_huggingface(
                     # Hub unreachable/401 caused hf_hub_download to default to local file
                     if allow_synthetic_smoke:
                         if verbose:
-                            print(
-                                f"  [HuggingFace] Remote unavailable for {pkg_name}; keeping local synthetic asset (--allow-synthetic-smoke)"
+                            logger.info(
+                                "%s",
+                                f"  [HuggingFace] Remote unavailable for {pkg_name}; keeping local synthetic asset (--allow-synthetic-smoke)",
                             )
                         continue
                     raise AssetNotFoundError(
@@ -217,7 +225,7 @@ def stage_from_remote_huggingface(
                     )
 
         if verbose:
-            print(f"  [HuggingFace] ✅ {pkg_name} staged and verified.")
+            logger.info("%s", f"  [HuggingFace] ✅ {pkg_name} staged and verified.")
 
     return records
 

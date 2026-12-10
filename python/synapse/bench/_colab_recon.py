@@ -21,6 +21,7 @@ import argparse
 import json
 import os
 import subprocess
+import sys
 import tarfile
 import tempfile
 from collections.abc import Callable
@@ -98,7 +99,7 @@ class ReconGpuRunPlan:
 
 def _detect_git_sha(repo_root: Path) -> str:
     try:
-        proc = subprocess.run(
+        proc = subprocess.run(  # noqa: S603
             ["git", "-C", str(repo_root), "rev-parse", "--short", "HEAD"],
             capture_output=True,
             text=True,
@@ -204,7 +205,7 @@ if os.path.exists(RCLONE_CONF):
 
 def run(cmd: list[str], *, check: bool = True) -> int:
     print("$ " + " ".join(cmd), flush=True)
-    proc = subprocess.run(cmd, check=False)
+    proc = subprocess.run(cmd, check=False)  # noqa: S603
     if check and proc.returncode != 0:
         raise SystemExit(proc.returncode)
     return proc.returncode
@@ -241,7 +242,7 @@ try:
         "--export-traceboard",
         "--json",
     ]
-    rc = subprocess.run(cmd, env=env, check=False).returncode
+    rc = subprocess.run(cmd, env=env, check=False).returncode  # noqa: S603
     run(["rclone", "--config", RCLONE_CONF, "copy", "--stats", "0",
          str(out_dir), "{plan.drive_archive_dir}/{plan.session_name}_{plan.git_sha}"], check=False)
     if rc != 0:
@@ -452,7 +453,10 @@ def main(argv: list[str] | None = None) -> int:
         dry_run=args.dry_run,
     )
     if args.json:
-        print(json.dumps(result, indent=2))
+        sys.stdout.write((str(json.dumps(result, indent=2))) + "\n")
     else:
-        print(f"ReconBench GPU [{plan.suite}] status={result['status']} exit={result['exit_code']}")
+        sys.stdout.write(
+            (f"ReconBench GPU [{plan.suite}] status={result['status']} exit={result['exit_code']}")
+            + "\n"
+        )
     return int(result["exit_code"])

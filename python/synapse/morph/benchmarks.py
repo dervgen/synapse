@@ -9,6 +9,12 @@ from synapse.morph._benchmarks_cases import (
 from synapse.morph._benchmarks_cases import (
     run_slice0_pilots as run_slice0_pilots,
 )
+from synapse.morph._benchmarks_catalog import (
+    _build_character_cases as _build_character_cases,
+)
+from synapse.morph._benchmarks_catalog import (
+    build_rfc0124_benchmark_catalog as build_rfc0124_benchmark_catalog,
+)
 from synapse.morph._benchmarks_character import (
     BenchmarkCaseResult as BenchmarkCaseResult,
 )
@@ -23,15 +29,6 @@ from synapse.morph._benchmarks_character import (
 )
 from synapse.morph._benchmarks_runner import (
     _build_face_cases as _build_face_cases,
-)
-from synapse.morph._benchmarks_runner_5 import (
-    _build_character_cases as _build_character_cases,
-)
-from synapse.morph._benchmarks_runner_5 import (
-    build_rfc0124_benchmark_catalog as build_rfc0124_benchmark_catalog,
-)
-from synapse.morph._benchmarks_runner_6 import (
-    run_benchmark_suite as run_benchmark_suite,
 )
 from synapse.morph._benchmarks_slice0 import (
     _FIXTURES_REL_ROOT as _FIXTURES_REL_ROOT,
@@ -95,6 +92,9 @@ from synapse.morph._benchmarks_slice0 import (
 )
 from synapse.morph._benchmarks_slice0 import (
     resolve_omnimorph_fixture_path as resolve_omnimorph_fixture_path,
+)
+from synapse.morph._benchmarks_suite_runner import (
+    run_benchmark_suite as run_benchmark_suite,
 )
 from synapse.morph.attribution import FACE_SEVEN_REGIONS as FACE_SEVEN_REGIONS
 from synapse.morph.attribution import build_canonical_7region_masks as build_canonical_7region_masks

@@ -28,16 +28,12 @@ import argparse
 import json
 import os
 import subprocess
+import sys
 from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
 from typing import Any
 
-from synapse.mocap._gdrive.part_1 import (
-    ALL_SOURCE_META,
-    _sha256_file,
-    _Smpl22FastFK,
-)
-from synapse.mocap._gdrive.part_2 import (
+from synapse.mocap._gdrive.bvh_sources import (
     _convert_single_bvh_task,
     _ingest_aistpp,
     _ingest_cmu,
@@ -46,7 +42,12 @@ from synapse.mocap._gdrive.part_2 import (
     _stage_lafan1,
     _stage_sfu,
 )
-from synapse.mocap._gdrive.part_3 import (
+from synapse.mocap._gdrive.kinematics import (
+    ALL_SOURCE_META,
+    _sha256_file,
+    _Smpl22FastFK,
+)
+from synapse.mocap._gdrive.smpl_sources import (
     _ingest_amass,
     _ingest_beat2,
     _ingest_interhuman,
@@ -141,9 +142,10 @@ def main() -> int:
         if existing is not None:
             for c in existing.clips:
                 merged_by_id[c.clip_id] = c
-            print(
-                f"[MERGE] Loaded {len(merged_by_id)} existing clips from remote index.", flush=True
+            sys.stdout.write(
+                (f"[MERGE] Loaded {len(merged_by_id)} existing clips from remote index.") + "\n"
             )
+            sys.stdout.flush()
 
     new_entries: list[MocapLibraryEntry] = []
     failures: list[dict[str, str]] = []
@@ -157,7 +159,10 @@ def main() -> int:
     if "lafan1" in enabled:
         legacy_bvh_tasks.extend(_stage_lafan1(work_dir, lib_dir, args.max_frames))
     if legacy_bvh_tasks:
-        print(f"[CONVERT legacy BVH] Converting {len(legacy_bvh_tasks)} clips...", flush=True)
+        sys.stdout.write(
+            (f"[CONVERT legacy BVH] Converting {len(legacy_bvh_tasks)} clips...") + "\n"
+        )
+        sys.stdout.flush()
         with ProcessPoolExecutor(max_workers=args.workers) as pool:
             for res in pool.map(_convert_single_bvh_task, legacy_bvh_tasks):
                 if res.get("ok"):
@@ -294,7 +299,8 @@ def main() -> int:
     index_sha = _sha256_file(index_path)
     index_gz_sha = _sha256_file(index_gz_path)
     stats = index.stats()
-    print("\n[INDEX STATS]", json.dumps(stats, indent=2), flush=True)
+    sys.stdout.write((" ".join(["\n[INDEX STATS]", str(json.dumps(stats, indent=2))])) + "\n")
+    sys.stdout.flush()
 
     active_sources: dict[str, dict[str, str]] = {}
     present_src = set(stats["by_source"].keys())
@@ -323,7 +329,10 @@ def main() -> int:
         )
 
     if not args.skip_upload:
-        print(f"\n[UPLOAD] Syncing {lib_dir} -> {args.remote_uri} via rclone...", flush=True)
+        sys.stdout.write(
+            (f"\n[UPLOAD] Syncing {lib_dir} -> {args.remote_uri} via rclone...") + "\n"
+        )
+        sys.stdout.flush()
         cmd = ["rclone"]
         if args.rclone_config:
             cmd.extend(["--config", args.rclone_config])
@@ -342,7 +351,8 @@ def main() -> int:
                 args.remote_uri.rstrip("/"),
             ]
         )
-        subprocess.run(cmd, check=True)
-        print(f"[UPLOAD DONE] Library live at {args.remote_uri}", flush=True)
+        subprocess.run(cmd, check=True)  # noqa: S603
+        sys.stdout.write((f"[UPLOAD DONE] Library live at {args.remote_uri}") + "\n")
+        sys.stdout.flush()
 
     return 0

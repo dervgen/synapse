@@ -25,6 +25,7 @@ from __future__ import annotations
 import contextlib
 import hashlib
 import json
+import logging
 import os
 import shutil
 import sys
@@ -32,6 +33,8 @@ from pathlib import Path
 from typing import Any
 
 from synapse.errors import AssetNotFoundError
+
+logger = logging.getLogger(__name__)
 
 if hasattr(sys.stdout, "reconfigure"):
     with contextlib.suppress(Exception):
@@ -470,7 +473,6 @@ def stage_vbench_prompts(out_dir: Path, target_root: Path) -> list[dict[str, Any
     If the target file already exists and its SHA-256 matches, the write is
     skipped (local fast-path).
     """
-    import logging
 
     logger = logging.getLogger(__name__)
     _ensure_dir(out_dir)
@@ -536,7 +538,7 @@ def stage_from_local_open_data(
                     shutil.copy2(src, dst)
                 size_mb = dst.stat().st_size / (1024 * 1024)
                 if verbose:
-                    print(f"  [3D Scans] Staged {mesh_name} ({size_mb:.2f} MB)")
+                    logger.info("%s", f"  [3D Scans] Staged {mesh_name} ({size_mb:.2f} MB)")
                 records.append(
                     {
                         "category": "3d_reconstruction",
@@ -589,8 +591,9 @@ def stage_from_local_open_data(
                             }
                         )
         if verbose:
-            print(
-                f"  [Poly Haven PBR] Staged {len(chosen_polyhaven)} scanned PBR assets ({poly_bytes / (1024 * 1024):.2f} MB)"
+            logger.info(
+                "%s",
+                f"  [Poly Haven PBR] Staged {len(chosen_polyhaven)} scanned PBR assets ({poly_bytes / (1024 * 1024):.2f} MB)",
             )
 
     # 2. Staging Objaverse manifold GLB models (objaverse_eval / ~80 MB)
@@ -625,8 +628,9 @@ def stage_from_local_open_data(
             if staged_count >= max_files or current_bytes >= limit_bytes:
                 break
         if verbose:
-            print(
-                f"  [Objaverse] Staged {staged_count} manifold GLB models ({current_bytes / (1024 * 1024):.2f} MB)"
+            logger.info(
+                "%s",
+                f"  [Objaverse] Staged {staged_count} manifold GLB models ({current_bytes / (1024 * 1024):.2f} MB)",
             )
 
     # 3. Staging Mixamo Kinematics Animations (mixamo_dynamics / ~15 MB)
@@ -664,8 +668,9 @@ def stage_from_local_open_data(
                     }
                 )
         if verbose:
-            print(
-                f"  [Mixamo] Staged {len(chosen_animations)} animation FBX tracks ({total_anim_bytes / (1024 * 1024):.2f} MB)"
+            logger.info(
+                "%s",
+                f"  [Mixamo] Staged {len(chosen_animations)} animation FBX tracks ({total_anim_bytes / (1024 * 1024):.2f} MB)",
             )
 
     return records

@@ -55,7 +55,7 @@ from synapse.fgpp import (
     FGPPSequence,
     import_fgpp,
 )
-from synapse.pipeline._verification.part_1 import (
+from synapse.pipeline._verification.e1_to_e3 import (
     DEFAULT_DATASET_ROOT,
     _check_manifest_sha256,
     _resolve_git_sha,
@@ -63,12 +63,12 @@ from synapse.pipeline._verification.part_1 import (
     _verify_e2_style_and_composite,
     _verify_e3_long_horizon_scheduler,
 )
-from synapse.pipeline._verification.part_2 import (
+from synapse.pipeline._verification.e4_to_e6 import (
     _verify_e4_feature_store_and_multi_lora,
     _verify_e5_whitebox_and_synapse_bench,
     _verify_e6_inverse_digital_twin,
 )
-from synapse.pipeline._verification.part_3 import (
+from synapse.pipeline._verification.e7_rl import (
     _verify_e7_rl_augmented_lora,
 )
 
@@ -137,11 +137,11 @@ def main() -> int:
                 engine="synapse-cpu-verify",
             )
             tb_started = probe_inst is not None
-            print(f"[traceboard] Telemetry enabled → {tb_log_dir}")
+            sys.stdout.write((f"[traceboard] Telemetry enabled → {tb_log_dir}") + "\n")
         except Exception as tb_err:
-            print(
-                f"[traceboard] WARNING: init failed ({tb_err}); continuing without telemetry.",
-                file=sys.stderr,
+            sys.stderr.write(
+                (f"[traceboard] WARNING: init failed ({tb_err}); continuing without telemetry.")
+                + "\n"
             )
 
     t0 = time.time()
@@ -161,7 +161,7 @@ def main() -> int:
 
             bundle_tar = args.dataset_root / "synapse_colab_bundle_v1.tar.gz"
             if not dir_b_17f.exists() and bundle_tar.is_file():
-                print(f"Extracting {bundle_tar} -> {args.dataset_root} ...")
+                sys.stdout.write((f"Extracting {bundle_tar} -> {args.dataset_root} ...") + "\n")
                 with tarfile.open(bundle_tar, "r:gz") as tar:
                     tar.extractall(path=args.dataset_root, filter="data")
 
@@ -175,28 +175,41 @@ def main() -> int:
                 sha_checked_total += int(sha_res["checked"])
                 sha_failures_total += int(sha_res["failed"])
                 if sha_res["checked"] > 0:
-                    print(
-                        f"  [SHA-256] {label}: {sha_res['passed']}/{sha_res['checked']} passed"
-                        + (f", MISMATCHES: {sha_res['mismatches']}" if sha_res["failed"] else "")
+                    sys.stdout.write(
+                        (
+                            f"  [SHA-256] {label}: {sha_res['passed']}/{sha_res['checked']} passed"
+                            + (
+                                f", MISMATCHES: {sha_res['mismatches']}"
+                                if sha_res["failed"]
+                                else ""
+                            )
+                        )
+                        + "\n"
                     )
 
             if sha_checked_total == 0:
-                print(
-                    "ERROR: 0 EXR files had SHA-256 entries in metadata.json. "
-                    "Re-run scripts/prepare_datasets.py to generate per-frame SHA-256 checksums.",
-                    file=sys.stderr,
+                sys.stderr.write(
+                    (
+                        "ERROR: 0 EXR files had SHA-256 entries in metadata.json. "
+                        "Re-run scripts/prepare_datasets.py to generate per-frame SHA-256 checksums."
+                    )
+                    + "\n"
                 )
                 return int(ExitCode.RESOURCE_MISSING)
 
             if sha_failures_total > 0:
-                print(
-                    f"ERROR: {sha_failures_total} SHA-256 checksum mismatch(es) detected. "
-                    "EXR files may be corrupted or regenerated without updating the manifest.",
-                    file=sys.stderr,
+                sys.stderr.write(
+                    (
+                        f"ERROR: {sha_failures_total} SHA-256 checksum mismatch(es) detected. "
+                        "EXR files may be corrupted or regenerated without updating the manifest."
+                    )
+                    + "\n"
                 )
                 return int(ExitCode.RESOURCE_MISSING)
 
-            print("Loading Golden FGPP sequences from", args.dataset_root)
+            sys.stdout.write(
+                (" ".join(["Loading Golden FGPP sequences from", str(args.dataset_root)])) + "\n"
+            )
             import_fgpp_fn = import_fgpp
             for mod_name in ("scripts.run_cpu_verification", "synapse.pipeline.verification"):
                 mod = sys.modules.get(mod_name)
@@ -299,7 +312,7 @@ def main() -> int:
             )
 
         for exp_idx, (short_key, exp_name, runner_fn) in enumerate(stage_specs):
-            print(f"[{exp_name}] Verifying ...")
+            sys.stdout.write((f"[{exp_name}] Verifying ...") + "\n")
             with traceboard_stage(f"cpu_verify/{exp_name}") as stage:
                 exp_res = runner_fn()
                 experiments_map[exp_name] = exp_res
@@ -351,10 +364,10 @@ def main() -> int:
             if args.exp == "all"
             else f"{args.exp.upper()} CPU VERIFICATION PASSED!"
         )
-        print(f"{banner} Report -> {report_out}")
+        sys.stdout.write((f"{banner} Report -> {report_out}") + "\n")
         return 0 if all_passed else int(ExitCode.CIRCUIT_BREAKER)
     except SynapseError as err:
-        print(f"ERROR ({type(err).__name__}, exit={int(err.exit_code)}): {err}", file=sys.stderr)
+        sys.stderr.write((f"ERROR ({type(err).__name__}, exit={int(err.exit_code)}): {err}") + "\n")
         return int(err.exit_code)
     finally:
         if tb_started:

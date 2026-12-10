@@ -45,21 +45,21 @@ from synapse.errors import (
     SynapseError,
 )
 
-from dervgen_serving._parity.part_1 import (
-    PARITY_SPEC_BY_ID,
-    compute_aov_psnr_db,
-    compute_cosine_similarity,
-    compute_mask_iou,
-    compute_mesh_parity_metrics,
-)
-from dervgen_serving._parity.part_2 import (
+from dervgen_serving._parity.loopback import (
     _run_real_sam2_parity,
     compute_motion_parity_error,
     http_get_json,
     probe_cuda_runtime,
     run_loopback_serving_server,
 )
-from dervgen_serving._parity.part_3 import (
+from dervgen_serving._parity.metrics import (
+    PARITY_SPEC_BY_ID,
+    compute_aov_psnr_db,
+    compute_cosine_similarity,
+    compute_mask_iou,
+    compute_mesh_parity_metrics,
+)
+from dervgen_serving._parity.runners import (
     _run_real_diffusion_renderer_parity,
     _run_real_dinov2_parity,
     _run_real_motion_parity,
