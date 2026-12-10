@@ -48,7 +48,7 @@
     "python/synapse/recon/multiview.py": 1461,
     "python/synapse/recon/pipeline.py": 832,
     "python/synapse/recon/tracking.py": 1035,
-    "python/synapse/refine/pipeline.py": 994,
+    "python/synapse/refine/pipeline.py": 963,
     "python/synapse/render_core/procedural.py": 1151,
     "python/synapse/rl/flow_grpo.py": 1106,
     "python/synapse/training/losses.py": 987,

@@ -122,6 +122,7 @@ class LoadedModelSlot:
     last_used_ts: float = field(default_factory=time.monotonic)
     active_refs: int = 0
     offloaded: bool = False
+    unload_hook: Callable[[Any], None] | None = field(default=None, repr=False, compare=False)
 
 
 @dataclass(frozen=True)
@@ -587,7 +588,17 @@ class VRAMBudgetManager:
 
     def _evict_from_vram_locked(self, model_id: str) -> None:
         slot = self._vram_slots.pop(model_id)
-        del slot.handle
+        handle = slot.handle
+        with contextlib.suppress(Exception):
+            if slot.unload_hook is not None:
+                slot.unload_hook(handle)
+            elif hasattr(handle, "unload") and callable(handle.unload):
+                handle.unload()
+            elif hasattr(handle, "close") and callable(handle.close):
+                handle.close()
+            elif hasattr(handle, "to") and callable(handle.to):
+                handle.to("cpu")
+        del handle, slot.handle
         if self._on_evict is not None:
             self._on_evict(model_id)
         self._eviction_count += 1
@@ -611,6 +622,7 @@ class VRAMBudgetManager:
         *,
         allow_offload: bool = False,
         loader: Callable[[str, bool], Any] | None = None,
+        unload_hook: Callable[[Any], None] | None = None,
     ) -> LoadedModelSlot:
         """Acquire and pin a model in L1 VRAM, evicting unpinned LRU slots if needed."""
         req_gb = float(required_gb)
@@ -652,6 +664,7 @@ class VRAMBudgetManager:
                 last_used_ts=time.monotonic(),
                 active_refs=1,
                 offloaded=offloaded,
+                unload_hook=unload_hook,
             )
             self._vram_slots[model_id] = slot
             self._nvme_cached[model_id] = slot.last_used_ts
@@ -676,12 +689,14 @@ class VRAMBudgetManager:
         *,
         allow_offload: bool = False,
         loader: Callable[[str, bool], Any] | None = None,
+        unload_hook: Callable[[Any], None] | None = None,
     ) -> Iterator[LoadedModelSlot]:
         slot = self.acquire_model(
             model_id,
             required_gb,
             allow_offload=allow_offload,
             loader=loader,
+            unload_hook=unload_hook,
         )
         try:
             yield slot

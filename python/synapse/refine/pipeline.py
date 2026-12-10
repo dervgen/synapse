@@ -477,59 +477,28 @@ class LocalRefinementPipeline:
                             if len(ens_cands) > 1:
                                 cands = ens_cands
                         elif foundary_client is not None:
-                            from synapse.bridge.foundary_client import (
-                                decode_foundary_ndarray,
-                                encode_foundary_ndarray,
+                            from synapse.refine._foundary_candidates import (
+                                query_foundary_refine_candidates,
                             )
 
-                            remote_cands: list[np.ndarray] = []
-                            remote_inputs: dict[str, Any] = {
-                                "region": roi.region.name,
-                                "frame_index": t,
-                                "bbox_xyxy": [float(v) for v in roi_smoothed.bbox_xyxy],
-                                "shape": list(roi_smoothed.crop_acescg.shape),
-                                "crop_acescg": encode_foundary_ndarray(
-                                    np.asarray(roi_smoothed.crop_acescg, dtype=np.float32)
+                            remote_cands = query_foundary_refine_candidates(
+                                foundary_client,
+                                region_name=roi.region.name,
+                                frame_index=t,
+                                bbox_xyxy=roi_smoothed.bbox_xyxy,
+                                crop_acescg=roi_smoothed.crop_acescg,
+                                depth_crop=(
+                                    depth_maps[t, sy1:sy2, sx1:sx2]
+                                    if depth_maps is not None and t < len(depth_maps)
+                                    else None
                                 ),
-                            }
-                            if depth_maps is not None and t < len(depth_maps):
-                                remote_inputs["depth_crop"] = encode_foundary_ndarray(
-                                    np.asarray(depth_maps[t, sy1:sy2, sx1:sx2], dtype=np.float32)
-                                )
-                            if normal_maps is not None and t < len(normal_maps):
-                                remote_inputs["normal_crop"] = encode_foundary_ndarray(
-                                    np.asarray(normal_maps[t, sy1:sy2, sx1:sx2], dtype=np.float32)
-                                )
-                            for svc in ("flux", "sdxl"):
-                                try:
-                                    resp = foundary_client.infer(
-                                        svc,
-                                        inputs=remote_inputs,
-                                    )
-                                    outs = getattr(resp, "outputs", {})
-                                    if isinstance(outs, dict) and "refined_patch" in outs:
-                                        raw_patch = outs["refined_patch"]
-                                        patch = (
-                                            decode_foundary_ndarray(raw_patch, dtype=np.float32)
-                                            if isinstance(raw_patch, dict)
-                                            else np.asarray(raw_patch, dtype=np.float32)
-                                        )
-                                        if patch.shape == roi_smoothed.crop_acescg.shape:
-                                            remote_cands.append(patch)
-                                except CircuitBreakerError:
-                                    raise
-                                except Exception as exc:
-                                    logger.warning(
-                                        "Foundary '%s' refinement candidate failed "
-                                        "(region=%s, frame=%d): %s",
-                                        svc,
-                                        roi.region.name,
-                                        t,
-                                        exc,
-                                    )
-                                    if self.strict:
-                                        raise
-                                    continue
+                                normal_crop=(
+                                    normal_maps[t, sy1:sy2, sx1:sx2]
+                                    if normal_maps is not None and t < len(normal_maps)
+                                    else None
+                                ),
+                                strict=self.strict,
+                            )
                             if len(remote_cands) >= 2:
                                 cands = remote_cands
                             elif len(remote_cands) == 1:
