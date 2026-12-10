@@ -180,7 +180,7 @@ def _download_file(url: str, dst: Path, *, min_bytes: int = 1024, timeout: int =
         return dst
     dst.parent.mkdir(parents=True, exist_ok=True)
     tmp = dst.with_suffix(dst.suffix + ".part")
-    req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
+    req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})  # noqa: S310
     with safe_urlopen(req, timeout=timeout) as resp, tmp.open("wb") as fh:
         shutil.copyfileobj(resp, fh, length=1 << 20)
     os.replace(tmp, dst)

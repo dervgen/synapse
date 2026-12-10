@@ -40,13 +40,7 @@ from synapse.errors import (
     ContractValidationError,
 )
 
-from dervgen_serving._parity.part_1 import (
-    VRAM_MAX_DRIFT_MIB,
-    compute_aov_psnr_db,
-    compute_cosine_similarity,
-    compute_mesh_parity_metrics,
-)
-from dervgen_serving._parity.part_2 import (
+from dervgen_serving._parity.loopback import (
     LoopbackServerHandle,
     _assert_non_mock_http_response,
     _extract_motion_parity_components,
@@ -59,6 +53,12 @@ from dervgen_serving._parity.part_2 import (
     http_post_json,
     probe_cuda_runtime,
     run_loopback_serving_server,
+)
+from dervgen_serving._parity.metrics import (
+    VRAM_MAX_DRIFT_MIB,
+    compute_aov_psnr_db,
+    compute_cosine_similarity,
+    compute_mesh_parity_metrics,
 )
 from dervgen_serving.schemas import decode_ndarray, encode_ndarray
 from dervgen_serving.server import ServingEngine

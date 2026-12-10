@@ -34,6 +34,14 @@ from synapse.errors import (
     CircuitBreakerError,
     NotImplementedStageError,
 )
+from synapse.pipeline._v2a_ingest import (
+    RenderFarmConnector,
+    _stage1_foundary_and_vault,
+)
+from synapse.pipeline._v2a_reconstruct import (
+    _stage2_and_3_sculpt_bake,
+    _stage4_render_farm_submit,
+)
 from synapse.pipeline._v2a_schemas import (
     _VALID_STAGES,
     STAGE2_TIMEOUT_LIMIT_S,
@@ -43,14 +51,6 @@ from synapse.pipeline._v2a_schemas import (
     _write_json_artifact,
     plan_video_to_asset,
     probe_video_to_asset,
-)
-from synapse.pipeline._v2a_stage1 import (
-    RenderFarmConnector,
-    _stage1_foundary_and_vault,
-)
-from synapse.pipeline._v2a_stage23 import (
-    _stage2_and_3_sculpt_bake,
-    _stage4_render_farm_submit,
 )
 from synapse.recon.donor_probe_router import (
     ProbeBackend,

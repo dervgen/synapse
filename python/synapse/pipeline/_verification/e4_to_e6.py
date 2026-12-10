@@ -62,7 +62,7 @@ from synapse.fgpp import (
     validate_whitebox_coarseness_floor,
 )
 from synapse.metrics.roundtrip import chamfer_mm
-from synapse.pipeline._verification.part_1 import (
+from synapse.pipeline._verification.e1_to_e3 import (
     _FIXED_LIGHT_DIR,
     E5_REPRESENTATIVE_SCENARIOS,
     _linear_to_srgb_u8,

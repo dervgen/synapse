@@ -170,15 +170,27 @@ def main() -> int:
         except (AssetNotFoundError, ValueError) as exc:
             code = getattr(exc, "exit_code", 20 if isinstance(exc, AssetNotFoundError) else 10)
             if args.json:
-                print(json.dumps({"status": "error", "exit_code": int(code), "error": str(exc)}))
+                sys.stdout.write(
+                    (
+                        str(
+                            json.dumps(
+                                {"status": "error", "exit_code": int(code), "error": str(exc)}
+                            )
+                        )
+                    )
+                    + "\n"
+                )
             else:
-                print(f"Error: {exc}", file=sys.stderr)
+                sys.stderr.write((f"Error: {exc}") + "\n")
             return int(code)
         if args.json:
-            print(json.dumps({"status": "ok", **e2e_manifest}, indent=2))
+            sys.stdout.write((str(json.dumps({"status": "ok", **e2e_manifest}, indent=2))) + "\n")
         else:
-            print(
-                f"[prepare_benchmark_assets] Staged {e2e_manifest['total_assets']} E2E-ReconRig-Bench assets."
+            sys.stdout.write(
+                (
+                    f"[prepare_benchmark_assets] Staged {e2e_manifest['total_assets']} E2E-ReconRig-Bench assets."
+                )
+                + "\n"
             )
         return 0
 
@@ -233,10 +245,22 @@ def main() -> int:
         }
         manifest_path.write_text(json.dumps(payload, indent=2), encoding="utf-8")
         if args.json:
-            print(json.dumps({"status": "ok", "manifest": str(manifest_path), **payload}, indent=2))
+            sys.stdout.write(
+                (
+                    str(
+                        json.dumps(
+                            {"status": "ok", "manifest": str(manifest_path), **payload}, indent=2
+                        )
+                    )
+                )
+                + "\n"
+            )
         else:
-            print(
-                f"[prepare_benchmark_assets] Wrote {len(ext_records)} external scenarios to {manifest_path}"
+            sys.stdout.write(
+                (
+                    f"[prepare_benchmark_assets] Wrote {len(ext_records)} external scenarios to {manifest_path}"
+                )
+                + "\n"
             )
         return 0
 
@@ -284,45 +308,62 @@ def main() -> int:
                 "Run: python scripts/prepare_benchmark_assets.py --dataset all --verify",
             )
             if args.json:
-                print(
-                    json.dumps(
-                        {
-                            "status": "error",
-                            "exit_code": exit_code,
-                            "error": str(exc),
-                            "agent_fix_hint": hint,
-                        },
-                        indent=2,
+                sys.stdout.write(
+                    (
+                        str(
+                            json.dumps(
+                                {
+                                    "status": "error",
+                                    "exit_code": exit_code,
+                                    "error": str(exc),
+                                    "agent_fix_hint": hint,
+                                },
+                                indent=2,
+                            )
+                        )
                     )
+                    + "\n"
                 )
             else:
-                print(f"Error: {exc}", file=sys.stderr)
+                sys.stderr.write((f"Error: {exc}") + "\n")
             return exit_code
 
         if args.json:
-            print(json.dumps({"status": "ok", **ext_result}, indent=2))
+            sys.stdout.write((str(json.dumps({"status": "ok", **ext_result}, indent=2))) + "\n")
         else:
             if ext_result.get("mode") == "verify":
-                print(
-                    f"[prepare_benchmark_assets] Verified {ext_result['verified_count']}/"
-                    f"{ext_result['total_expected']} external scenario assets under {ext_result['external_root']}"
+                sys.stdout.write(
+                    (
+                        f"[prepare_benchmark_assets] Verified {ext_result['verified_count']}/"
+                        f"{ext_result['total_expected']} external scenario assets under {ext_result['external_root']}"
+                    )
+                    + "\n"
                 )
             else:
-                print(
-                    f"[prepare_benchmark_assets] Staged {ext_result['staged_count']} external "
-                    f"scenario assets to {ext_result['external_root']}"
+                sys.stdout.write(
+                    (
+                        f"[prepare_benchmark_assets] Staged {ext_result['staged_count']} external "
+                        f"scenario assets to {ext_result['external_root']}"
+                    )
+                    + "\n"
                 )
         return 0
 
     source_root = args.source_root.resolve() if args.source_root else DEFAULT_LOCAL_OPEN_DATA
 
     if not args.json:
-        print("======================================================================")
-        print(">>> Synapse RFC 0063 Benchmark Dataset Preparation (RFC 0062 compliant)")
-        print(f">>> Tier: {tier_canonical}")
-        print(f">>> Target Directory: {target_dir}")
-        print(f">>> Source Root: {source_root}")
-        print("======================================================================")
+        sys.stdout.write(
+            ("======================================================================") + "\n"
+        )
+        sys.stdout.write(
+            (">>> Synapse RFC 0063 Benchmark Dataset Preparation (RFC 0062 compliant)") + "\n"
+        )
+        sys.stdout.write((f">>> Tier: {tier_canonical}") + "\n")
+        sys.stdout.write((f">>> Target Directory: {target_dir}") + "\n")
+        sys.stdout.write((f">>> Source Root: {source_root}") + "\n")
+        sys.stdout.write(
+            ("======================================================================") + "\n"
+        )
 
     all_records: list[dict[str, Any]] = []
 
@@ -335,7 +376,9 @@ def main() -> int:
     # 2. Stage from local authoritative open_data if present
     if source_root.exists() and (source_root / "04_3d_meshes").exists():
         if verbose:
-            print(f"\n>>> [Fast-Path] Staging authoritative assets from {source_root}")
+            sys.stdout.write(
+                (f"\n>>> [Fast-Path] Staging authoritative assets from {source_root}") + "\n"
+            )
         local_records = stage_from_local_open_data(
             target_dir, source_root, tier_canonical, args.force, verbose=verbose
         )
@@ -362,26 +405,30 @@ def main() -> int:
             # skip remote assets and proceed if local/synthetic assets exist
             if isinstance(exc, BackendUnavailableError):
                 if not args.json:
-                    print(
-                        f"  ⚠️  Skipping remote HuggingFace assets: {err_msg}",
-                        file=sys.stderr,
-                    )
+                    sys.stderr.write((f"  ⚠️  Skipping remote HuggingFace assets: {err_msg}") + "\n")
             else:
                 if args.json:
-                    print(
-                        json.dumps(
-                            {
-                                "status": "error",
-                                "exit_code": int(exit_code),
-                                "error": err_msg,
-                                "agent_fix_hint": getattr(
-                                    exc, "agent_fix_hint", "Verify asset integrity and redownload."
-                                ),
-                            }
+                    sys.stdout.write(
+                        (
+                            str(
+                                json.dumps(
+                                    {
+                                        "status": "error",
+                                        "exit_code": int(exit_code),
+                                        "error": err_msg,
+                                        "agent_fix_hint": getattr(
+                                            exc,
+                                            "agent_fix_hint",
+                                            "Verify asset integrity and redownload.",
+                                        ),
+                                    }
+                                )
+                            )
                         )
+                        + "\n"
                     )
                 else:
-                    print(f"❌ Error: {err_msg}", file=sys.stderr)
+                    sys.stderr.write((f"❌ Error: {err_msg}") + "\n")
                 return int(exit_code)
 
     # 4. Fail-closed check: if only VBench prompts staged and no 3D meshes staged
@@ -391,8 +438,11 @@ def main() -> int:
     if not has_3d_meshes:
         if args.allow_synthetic_smoke:
             if not args.json:
-                print(
-                    "\n>>> [--allow-synthetic-smoke] Generating procedural calibration geometry..."
+                sys.stdout.write(
+                    (
+                        "\n>>> [--allow-synthetic-smoke] Generating procedural calibration geometry..."
+                    )
+                    + "\n"
                 )
             smoke_records = stage_procedural_synthetic(target_dir)
             all_records.extend(smoke_records)
@@ -403,18 +453,23 @@ def main() -> int:
                 "or pass --allow-synthetic-smoke for minimal CI smoke testing."
             )
             if args.json:
-                print(
-                    json.dumps(
-                        {
-                            "status": "error",
-                            "exit_code": 20,
-                            "error": err_msg,
-                            "agent_fix_hint": "Specify --source-root <path> or pass --allow-synthetic-smoke",
-                        }
+                sys.stdout.write(
+                    (
+                        str(
+                            json.dumps(
+                                {
+                                    "status": "error",
+                                    "exit_code": 20,
+                                    "error": err_msg,
+                                    "agent_fix_hint": "Specify --source-root <path> or pass --allow-synthetic-smoke",
+                                }
+                            )
+                        )
                     )
+                    + "\n"
                 )
             else:
-                print(f"❌ Error: {err_msg}", file=sys.stderr)
+                sys.stderr.write((f"❌ Error: {err_msg}") + "\n")
             return 20
 
     # 5. Write Manifest
@@ -437,25 +492,34 @@ def main() -> int:
         json.dump(manifest_data, f, indent=2)
 
     if args.json:
-        print(
-            json.dumps(
-                {
-                    "status": "ok",
-                    "tier": tier_canonical,
-                    "target_dir": str(target_dir),
-                    "manifest": str(manifest_path),
-                    "total_assets": len(all_records),
-                    "total_size_mb": round(total_bytes / (1024 * 1024), 2),
-                },
-                indent=2,
+        sys.stdout.write(
+            (
+                str(
+                    json.dumps(
+                        {
+                            "status": "ok",
+                            "tier": tier_canonical,
+                            "target_dir": str(target_dir),
+                            "manifest": str(manifest_path),
+                            "total_assets": len(all_records),
+                            "total_size_mb": round(total_bytes / (1024 * 1024), 2),
+                        },
+                        indent=2,
+                    )
+                )
             )
+            + "\n"
         )
     else:
-        print("\n======================================================================")
-        print(" Benchmark Dataset Staging Complete!")
-        print(f"   Total Staged Files: {len(all_records)}")
-        print(f"   Total Size: {total_bytes / (1024 * 1024):.2f} MB")
-        print(f"   Integrity Manifest: {manifest_path}")
-        print("======================================================================")
+        sys.stdout.write(
+            ("\n======================================================================") + "\n"
+        )
+        sys.stdout.write((" Benchmark Dataset Staging Complete!") + "\n")
+        sys.stdout.write((f"   Total Staged Files: {len(all_records)}") + "\n")
+        sys.stdout.write((f"   Total Size: {total_bytes / (1024 * 1024):.2f} MB") + "\n")
+        sys.stdout.write((f"   Integrity Manifest: {manifest_path}") + "\n")
+        sys.stdout.write(
+            ("======================================================================") + "\n"
+        )
 
     return 0

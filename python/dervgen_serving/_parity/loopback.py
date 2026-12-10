@@ -47,7 +47,7 @@ from synapse.errors import (
     BackendUnavailableError,
 )
 
-from dervgen_serving._parity.part_1 import (
+from dervgen_serving._parity.metrics import (
     MOTION_MAX_ERROR_RAD,
     VRAM_MAX_DRIFT_MIB,
     MotionParityResult,

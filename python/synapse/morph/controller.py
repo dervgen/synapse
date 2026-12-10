@@ -10,7 +10,7 @@ from synapse.metrics.face_texture import FaceTexMetricsReport as FaceTexMetricsR
 from synapse.morph._controller_core import (
     SimulatedForgeKitExecutor as SimulatedForgeKitExecutor,
 )
-from synapse.morph._controller_core_4 import (
+from synapse.morph._controller_engine import (
     OmniMorphController as OmniMorphController,
 )
 from synapse.morph._controller_gates import (

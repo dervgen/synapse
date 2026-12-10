@@ -25,6 +25,7 @@ directly to ``gdrive:dervgen/data/datasets/mocap_library_v1/``.
 from __future__ import annotations
 
 import io
+import logging
 import re
 import shutil
 import subprocess
@@ -38,7 +39,7 @@ from typing import Any
 import numpy as np
 
 from synapse.bridge.http_security import safe_urlopen
-from synapse.mocap._gdrive.part_1 import (
+from synapse.mocap._gdrive.kinematics import (
     AISTPP_GENRE_MAP,
     AISTPP_MOTIONS_URL,
     BANDAI_REPO_URL,
@@ -62,6 +63,8 @@ from synapse.mocap.bvh_loader import (
 from synapse.mocap.mocap_library import (
     MocapLibraryEntry,
 )
+
+logger = logging.getLogger(__name__)
 
 
 def _convert_single_bvh_task(task: dict[str, Any]) -> dict[str, Any]:
@@ -239,9 +242,9 @@ def _run_cpu_jobs_and_shard(
                         {"clip_id": str(res.get("clip_id")), "error": str(res.get("error"))}
                     )
                 if done % 250 == 0 or done == len(jobs):
-                    print(
+                    logger.info(
+                        "%s",
                         f"  progress: {done}/{len(jobs)} (ok={len(entries) + len(chunk_entries)}, failed={len(failures)})",
-                        flush=True,
                     )
             sharded = _pack_entries_into_shards(
                 chunk_entries,
@@ -259,8 +262,8 @@ def _stage_bandai(work_dir: Path, lib_dir: Path, max_frames: int) -> list[dict[s
     tasks: list[dict[str, Any]] = []
     repo_dir = work_dir / "bandai_repo"
     if not repo_dir.is_dir():
-        print(f"[STAGE] Cloning {BANDAI_REPO_URL} (depth=1)...", flush=True)
-        subprocess.run(["git", "clone", "--depth", "1", BANDAI_REPO_URL, str(repo_dir)], check=True)
+        logger.info("%s", f"[STAGE] Cloning {BANDAI_REPO_URL} (depth=1)...")
+        subprocess.run(["git", "clone", "--depth", "1", BANDAI_REPO_URL, str(repo_dir)], check=True)  # noqa: S603
     for ds_key, sub_name in (
         ("bandai_1", "Bandai-Namco-Research-Motiondataset-1"),
         ("bandai_2", "Bandai-Namco-Research-Motiondataset-2"),
@@ -298,7 +301,7 @@ def _download_one_sfu(fname: str, dst_raw: Path) -> Path | None:
     url = f"{SFU_BASE_URL}{fname}"
     for _ in range(3):
         try:
-            req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
+            req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})  # noqa: S310
             with safe_urlopen(req, timeout=35) as resp:
                 dst.write_bytes(resp.read())
             return dst
@@ -308,8 +311,8 @@ def _download_one_sfu(fname: str, dst_raw: Path) -> Path | None:
 
 
 def _stage_sfu(lib_dir: Path, max_frames: int) -> list[dict[str, Any]]:
-    print(f"[STAGE] Indexing {SFU_INDEX_URL}...", flush=True)
-    req = urllib.request.Request(SFU_INDEX_URL, headers={"User-Agent": USER_AGENT})
+    logger.info("%s", f"[STAGE] Indexing {SFU_INDEX_URL}...")
+    req = urllib.request.Request(SFU_INDEX_URL, headers={"User-Agent": USER_AGENT})  # noqa: S310
     with safe_urlopen(req, timeout=30) as resp:
         html = resp.read().decode("utf-8", errors="ignore")
     fnames = sorted({m.split("/")[-1] for m in re.findall(r"nusmocap/[\w.-]+\.bvh", html, re.I)})
@@ -374,8 +377,8 @@ def _ingest_cmu(
 ) -> tuple[list[MocapLibraryEntry], list[dict[str, str]]]:
     repo_dir = work_dir / "cmu_mocap_repo"
     if not repo_dir.is_dir():
-        print(f"[STAGE cmu] Cloning {CMU_REPO_URL} (depth=1)...", flush=True)
-        subprocess.run(["git", "clone", "--depth", "1", CMU_REPO_URL, str(repo_dir)], check=True)
+        logger.info("%s", f"[STAGE cmu] Cloning {CMU_REPO_URL} (depth=1)...")
+        subprocess.run(["git", "clone", "--depth", "1", CMU_REPO_URL, str(repo_dir)], check=True)  # noqa: S603
 
     captions: dict[str, str] = {}
     idx_txt = repo_dir / "cmu-mocap-index-text.txt"
@@ -386,7 +389,7 @@ def _ingest_cmu(
                 captions[m.group(1)] = m.group(2).strip()
 
     bvhs = sorted(repo_dir.glob("data/**/*.bvh"))
-    print(f"[STAGE cmu] Found {len(bvhs)} BVH files ({len(captions)} captions)", flush=True)
+    logger.info("%s", f"[STAGE cmu] Found {len(bvhs)} BVH files ({len(captions)} captions)")
     jobs: list[dict[str, Any]] = []
     seen_ids: set[str] = set()
     for p in bvhs:
@@ -441,7 +444,7 @@ def _ingest_aistpp(
                 "remote AIST++ .pkl members; pre-convert archive to .npz in an offline sandbox.",
                 agent_fix_hint="Convert AIST++ motion .pkl files to .npz (smpl_poses/smpl_trans/smpl_scaling) before staging.",
             )
-        print(f"[STAGE aistpp] FK evaluating {len(npzs)} dance sequences...", flush=True)
+        logger.info("%s", f"[STAGE aistpp] FK evaluating {len(npzs)} dance sequences...")
         for mem in npzs:
             with np.load(io.BytesIO(zf.read(mem)), allow_pickle=False) as d:
                 poses = np.asarray(d["smpl_poses"], dtype=np.float32)
@@ -491,9 +494,8 @@ def _ingest_style100(
     seen_ids: set[str] = set()
     with tarfile.open(tpath, "r:") as tf:
         members = [m for m in tf.getmembers() if m.isfile() and m.name.endswith(".npz")]
-        print(
-            f"[STAGE style100] FK evaluating {len(members)} stylized locomotion clips...",
-            flush=True,
+        logger.info(
+            "%s", f"[STAGE style100] FK evaluating {len(members)} stylized locomotion clips..."
         )
         for m in members:
             fh = tf.extractfile(m)

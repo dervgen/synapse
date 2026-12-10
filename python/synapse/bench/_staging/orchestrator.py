@@ -24,6 +24,7 @@ from __future__ import annotations
 
 import contextlib
 import json
+import logging
 import os
 import shutil
 from pathlib import Path
@@ -40,6 +41,8 @@ from synapse.bench._staging.part_2 import (
     _is_loopback_url,
 )
 from synapse.errors import AssetNotFoundError, ContractValidationError
+
+logger = logging.getLogger(__name__)
 
 
 def stage_external_scenarios(
@@ -413,9 +416,10 @@ def stage_external_scenarios(
         staged_records.append(rec)
         existing_manifest_entries[(src_val, asset_id)] = rec
         if verbose:
-            print(
+            logger.info(
+                "%s",
                 f"  [External/{src_val}] Staged {asset_id} -> {rec['relative_path']} "
-                f"({rec['size_bytes']} B, sha256={final_sha[:12]}...)"
+                f"({rec['size_bytes']} B, sha256={final_sha[:12]}...)",
             )
 
     merged_assets = [existing_manifest_entries[k] for k in sorted(existing_manifest_entries.keys())]

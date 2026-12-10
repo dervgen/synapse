@@ -26,6 +26,7 @@ from __future__ import annotations
 
 import importlib
 import io
+import logging
 import shutil
 import subprocess
 import zipfile
@@ -34,7 +35,10 @@ from typing import Any
 
 import numpy as np
 
-from synapse.mocap._gdrive.part_1 import (
+from synapse.mocap._gdrive.bvh_sources import (
+    _run_cpu_jobs_and_shard,
+)
+from synapse.mocap._gdrive.kinematics import (
     INTERHUMAN_ANNOTS_URL,
     INTERHUMAN_MOTIONS_URL,
     INTERX_TRAIN_H5_URL,
@@ -45,13 +49,12 @@ from synapse.mocap._gdrive.part_1 import (
     _safe_clip_id,
     _Smpl22FastFK,
 )
-from synapse.mocap._gdrive.part_2 import (
-    _run_cpu_jobs_and_shard,
-)
 from synapse.mocap.mocap_library import (
     MocapLibraryEntry,
     MocapLibraryIndex,
 )
+
+logger = logging.getLogger(__name__)
 
 
 def _ingest_motionx_subset(
@@ -75,7 +78,7 @@ def _ingest_motionx_subset(
         npys = sorted(
             n for n in zf.namelist() if n.endswith(".npy") and not n.startswith("__MACOSX")
         )
-        print(f"[STAGE {src_name}] FK evaluating {len(npys)} SMPLX-322 clips...", flush=True)
+        logger.info("%s", f"[STAGE {src_name}] FK evaluating {len(npys)} SMPLX-322 clips...")
         for idx_clip, mem in enumerate(npys):
             arr = np.load(io.BytesIO(zf.read(mem)), allow_pickle=False)
             if arr.ndim != 2 or arr.shape[1] < 312 or arr.shape[0] < 10:
@@ -168,9 +171,9 @@ def _ingest_interhuman(
             )
         if limit > 0:
             npzs = npzs[:limit]
-        print(
+        logger.info(
+            "%s",
             f"[STAGE interhuman] FK evaluating {len(npzs)} 2-person pairs ({len(captions)} captions)...",
-            flush=True,
         )
         for mem in npzs:
             with np.load(io.BytesIO(zm.read(mem)), allow_pickle=False) as d:
@@ -296,9 +299,8 @@ def _ingest_interx(
             keys = sorted(hf.keys())
             if limit > 0:
                 keys = keys[:limit]
-            print(
-                f"[STAGE interx/{split}] FK evaluating {len(keys)} 2-person SMPL-X clips...",
-                flush=True,
+            logger.info(
+                "%s", f"[STAGE interx/{split}] FK evaluating {len(keys)} 2-person SMPL-X clips..."
             )
             for k in keys:
                 arr = np.asarray(hf[k][:], dtype=np.float32)
@@ -372,7 +374,7 @@ def _ingest_beat2(
     hf_hub = importlib.import_module("huggingface_hub")
 
     beat_dir = work_dir / "beat2_raw"
-    print("[STAGE beat2] Downloading 4-language smplxflame_30 via huggingface_hub...", flush=True)
+    logger.info("%s", "[STAGE beat2] Downloading 4-language smplxflame_30 via huggingface_hub...")
     hf_hub.snapshot_download(
         repo_id="haiyangliu0/BEAT2",
         repo_type="dataset",
@@ -383,7 +385,7 @@ def _ingest_beat2(
     npzs = sorted(beat_dir.glob("*/smplxflame_30/*.npz"))
     if limit > 0:
         npzs = npzs[:limit]
-    print(f"[STAGE beat2] FK evaluating {len(npzs)} gesture clips...", flush=True)
+    logger.info("%s", f"[STAGE beat2] FK evaluating {len(npzs)} gesture clips...")
     jobs: list[dict[str, Any]] = []
     for p in npzs:
         with np.load(str(p), allow_pickle=False) as d:
@@ -441,7 +443,7 @@ def _ingest_amass(
     all_entries: list[MocapLibraryEntry] = []
     all_failures: list[dict[str, str]] = []
     for sub in sorted(raw_dirs):
-        print(f"[STAGE amass/{sub}] Downloading raw/{sub}/**.npz...", flush=True)
+        logger.info("%s", f"[STAGE amass/{sub}] Downloading raw/{sub}/**.npz...")
         hf_hub.snapshot_download(
             repo_id="realdream-ai/AMASS",
             repo_type="dataset",
@@ -450,7 +452,7 @@ def _ingest_amass(
             max_workers=12,
         )
         npzs = sorted((work_dir / "amass_dl" / "raw" / sub).rglob("*.npz"))
-        print(f"[STAGE amass/{sub}] FK evaluating {len(npzs)} sequences...", flush=True)
+        logger.info("%s", f"[STAGE amass/{sub}] FK evaluating {len(npzs)} sequences...")
         src_name = f"amass_{sub.lower()}"
         jobs: list[dict[str, Any]] = []
         seen_ids: set[str] = set()
@@ -522,7 +524,7 @@ def _pull_existing_index(
         if rclone_config:
             cmd.extend(["--config", rclone_config])
         cmd.extend(["copyto", "--stats", "0", f"{remote_uri.rstrip('/')}/{name}", str(target)])
-        proc = subprocess.run(cmd, capture_output=True, text=True, check=False)
+        proc = subprocess.run(cmd, capture_output=True, text=True, check=False)  # noqa: S603
         if proc.returncode == 0 and target.is_file():
             return MocapLibraryIndex.from_json(target)
     return None

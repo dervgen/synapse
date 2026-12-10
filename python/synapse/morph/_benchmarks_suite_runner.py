@@ -23,13 +23,13 @@ from pathlib import Path
 from synapse.morph._benchmarks_cases import (
     BenchmarkCaseSpec,
 )
+from synapse.morph._benchmarks_catalog import (
+    build_rfc0124_benchmark_catalog,
+)
 from synapse.morph._benchmarks_character import (
     BenchmarkCaseResult,
     BenchmarkCatalogReport,
     BenchmarkSuiteSummary,
-)
-from synapse.morph._benchmarks_runner_5 import (
-    build_rfc0124_benchmark_catalog,
 )
 from synapse.morph._benchmarks_slice0 import (
     _REPO_ROOT,

@@ -36,14 +36,14 @@ from synapse.errors import (
     CircuitBreakerError,
     ContractValidationError,
 )
+from synapse.pipeline._v2a_ingest import (
+    HttpRenderFarmConnector,
+    RenderFarmConnector,
+)
 from synapse.pipeline._v2a_schemas import (
     STAGE2_TIMEOUT_LIMIT_S,
     _check_service_health,
     _http_json_request,
-)
-from synapse.pipeline._v2a_stage1 import (
-    HttpRenderFarmConnector,
-    RenderFarmConnector,
 )
 
 
