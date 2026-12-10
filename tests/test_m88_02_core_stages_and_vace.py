@@ -416,7 +416,7 @@ class TestSurgicalCompositeWiring:
         style_path.write_text(
             json.dumps(
                 {
-                    "schema_version": "style_profile.v2.0.0",
+                    "schema_version": "style_profile.v2.1.0",
                     "post_process_config": {
                         "exposure_ev": 0.6,
                         "color_temp_kelvin": 3500.0,

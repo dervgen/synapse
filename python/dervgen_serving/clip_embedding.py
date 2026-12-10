@@ -41,19 +41,7 @@ EMBEDDING_VRAM_GB: dict[str, float] = {
 }
 CLIP_MODEL_ID = "clip-vit-base-patch32"
 DINOV2_MODEL_ID = "dinov2-vitb14"
-LEGACY_EMBEDDING_MODEL_ALIASES: dict[str, str] = {
-    "clip-vit-b-32": CLIP_MODEL_ID,
-    "clip_vit_b32": CLIP_MODEL_ID,
-    "dinov2-vit-b-14": DINOV2_MODEL_ID,
-    "dinov2_vitb14": DINOV2_MODEL_ID,
-}
 CALLBACK_SIGNATURE_HEADER = "X-Callback-Signature"
-
-
-def normalize_embedding_model_name(model_name: str) -> str:
-    """Resolve legacy RFC 0128 model aliases to canonical Asset Vault model IDs."""
-    key = model_name.strip()
-    return LEGACY_EMBEDDING_MODEL_ALIASES.get(key.lower(), key)
 
 
 _WEIGHT_EXTENSIONS: tuple[str, ...] = (".safetensors", ".pt", ".pth", ".bin", ".onnx")
@@ -892,7 +880,7 @@ def build_vault_callback_payload(
         "callback_type": "embedding",
         "status": "completed",
         "embedding": {
-            "model_name": normalize_embedding_model_name(str(result["model"])),
+            "model_name": str(result["model"]).strip(),
             "dim": int(result["dim"]),
             "embedding": result["embedding"],
         },

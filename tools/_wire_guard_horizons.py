@@ -6,7 +6,7 @@ consistent with the C++ header
 
 Extended checks:
   - Per-channel PixelType validation (FGPP contract §34 B/px).
-  - StyleProfile v2.0.0 Pydantic model field alignment.
+  - StyleProfile v2.1.0 Pydantic model field alignment.
   - JSON Schema alignment for JobBundle, LoRA, Inspection, RefineSession.
 
 If the C++ header is not available (no ``aether`` checkout), the tool

@@ -12,7 +12,7 @@ An inspection bundle is a self-contained directory that packages:
 - Optional reconstructed model (``reconstructed/model.glb``)
 - Optional animations (``animations/``)
 - Metrics comparison results (``metrics/comparison.json``)
-- A manifest (``bundle.json``) with schema ``inspection.v1.0``
+- A manifest (``bundle.json``) with schema ``synapse.bundle.v1.0``
 """
 
 from __future__ import annotations
@@ -20,7 +20,6 @@ from __future__ import annotations
 import json
 import re
 import shutil
-import warnings
 from datetime import UTC, datetime
 from pathlib import Path, PurePosixPath
 from typing import Any
@@ -78,7 +77,7 @@ class InspectionBundleManifest(BaseModel):
     """Top-level manifest for an InspectionBundle (``bundle.json``).
 
     Attributes:
-        schema_version: Must equal ``inspection.v1.0``.
+        schema_version: Must equal ``synapse.bundle.v1.0``.
         bundle_id: Unique identifier (UUID4 hex by default).
         scenario_name: Human-readable scenario label.
         created_at: ISO-8601 UTC timestamp.
@@ -94,13 +93,6 @@ class InspectionBundleManifest(BaseModel):
     @field_validator("schema_version")
     @classmethod
     def _check_schema_version(cls, v: str) -> str:
-        if v == "inspection.v1.0":
-            warnings.warn(
-                f"Legacy schema_version '{v}' detected; please migrate to '{INSPECTION_SCHEMA_VERSION}'.",
-                UserWarning,
-                stacklevel=2,
-            )
-            return INSPECTION_SCHEMA_VERSION
         if v != INSPECTION_SCHEMA_VERSION:
             raise ValueError(
                 f"Unsupported schema_version '{v}'; expected '{INSPECTION_SCHEMA_VERSION}'"
@@ -212,7 +204,7 @@ def validate_inspection_bundle(
     except Exception as exc:
         raise ContractValidationError(
             f"Manifest validation failed: {exc}",
-            agent_fix_hint=("Ensure bundle.json conforms to the inspection.v1.0 schema."),
+            agent_fix_hint=("Ensure bundle.json conforms to the synapse.bundle.v1.0 schema."),
         ) from exc
 
     # Verify every referenced path exists on disk, is not a symlink escaping bundle_dir,

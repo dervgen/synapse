@@ -59,7 +59,6 @@ class TestPipelineStageAdapters:
             "neural_video_generate",
             "style_extract_and_map",
             "surgical_composite",
-            "inverse_reconstruct",
             "kinematic_distill",
             "lora_preencode",
             "lora_train",

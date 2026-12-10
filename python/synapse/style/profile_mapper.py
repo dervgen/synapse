@@ -1,6 +1,6 @@
 """Map StyleDescriptor to engine-compatible formats.
 
-Provides conversions to StyleProfile v2.0.0 dict format, YAML/JSON
+Provides conversions to StyleProfile v2.1.0 dict format, YAML/JSON
 serialisation, and engine light override parameter generation.
 """
 
@@ -15,16 +15,16 @@ from synapse.style.descriptor import StyleDescriptor
 
 
 def to_style_profile_dict(desc: StyleDescriptor) -> dict[str, Any]:
-    """Convert a StyleDescriptor to StyleProfile v2.0.0 dict format.
+    """Convert a StyleDescriptor to StyleProfile v2.1.0 dict format.
 
     Args:
         desc: Extracted style descriptor.
 
     Returns:
-        Nested dict conforming to ``style_profile.v2.0.0`` schema.
+        Nested dict conforming to ``style_profile.v2.1.0`` schema.
     """
     return {
-        "schema_version": "style_profile.v2.0.0",
+        "schema_version": "style_profile.v2.1.0",
         "metadata": {
             "working_colorspace": desc.working_colorspace,
         },

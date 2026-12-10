@@ -37,7 +37,6 @@
             "fgpp_validate",
             "inspect_export_rl",
             "inspect_refine",
-            "inverse_reconstruct",
             "inverse_render_loop",
             "judge_solver_hybrid",
             "kinematic_distill",
