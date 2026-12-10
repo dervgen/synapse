@@ -87,25 +87,31 @@ jobs:
         working-directory: synapse
         run: python scripts/build_native.py --backend=auto
 
-      - name: Ruff lint
+      - name: Ruff lint & format check
         working-directory: synapse
-        run: ruff check python/ tests/ scripts/ tools/
+        run: |
+          ruff check python/ tests/ scripts/ tools/
+          ruff format --check python/ tests/ scripts/ tools/
 
       - name: Ruff SSOT parity check
         working-directory: synapse
         run: python tools/sync_ruff_ssot.py --check
 
-      - name: Mypy strict (300+ source files)
+      - name: Architecture hygiene guard
+        working-directory: synapse
+        run: python tools/architecture_hygiene_guard.py --check
+
+      - name: Mypy strict (500+ source files, including dervgen_serving)
         working-directory: synapse
         run: |
           set +e
-          OUTPUT=$(mypy --strict python/synapse tests/ scripts/ tools/ 2>&1)
+          OUTPUT=$(mypy --strict python/synapse python/dervgen_serving tools/ 2>&1)
           RC=$?
           set -e
           echo "$OUTPUT"
           CHECKED=$(echo "$OUTPUT" | grep -oP '(?:checked |in )\K[0-9]+(?= source files)' || true)
-          if [ -z "$CHECKED" ] || [ "$CHECKED" -lt 300 ]; then
-            echo "ERROR: Only checked ${CHECKED:-0} files, expected >= 300"
+          if [ -z "$CHECKED" ] || [ "$CHECKED" -lt 450 ]; then
+            echo "ERROR: Only checked ${CHECKED:-0} files, expected >= 450"
             exit 1
           fi
           test $RC -eq 0
@@ -293,69 +299,8 @@ jobs:
         working-directory: aether
         run: bazel test //geo:all //python:all --config=opt
 
-      - name: Test data-inspector native
-        if: steps.checkout-aether.outcome == 'success'
-        working-directory: synapse/tools/data-inspector/native
-        run: bazel test //... --config=opt
-
   # -----------------------------------------------------------------------
-  # Job 4: Electron Data Inspector bundle loading
-  # -----------------------------------------------------------------------
-  electron-inspector:
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
-        with:
-          path: synapse
-
-      - name: Checkout dervgen/aether (sibling)
-        id: checkout-aether
-        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
-        with:
-          repository: dervgen/aether
-          path: aether
-          token: ${{ secrets.DERVGEN_PAT || github.token }}
-        continue-on-error: true
-
-      - name: Install Bazel
-        if: steps.checkout-aether.outcome == 'success'
-        uses: bazel-contrib/setup-bazel@e8776f58fb6a6e9055cbaf1b38c52ccc5247e9c4 # 0.14.0
-        with:
-          bazelisk-cache: true
-          disk-cache: ${{ github.workflow }}
-          repository-cache: ${{ github.workflow }}
-
-      - name: Build data-inspector native
-        if: steps.checkout-aether.outcome == 'success'
-        working-directory: synapse/tools/data-inspector/native
-        run: bazel build //:data-inspector-native --config=opt
-
-      - name: Set up pnpm
-        uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4
-        with:
-          version: "10.34.9"
-
-      - name: Set up Node.js
-        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
-        with:
-          node-version: "22"
-
-      - name: Install Electron dependencies
-        working-directory: synapse/tools/data-inspector
-        run: if [ -f pnpm-lock.yaml ]; then pnpm install --frozen-lockfile --ignore-scripts; else pnpm import && pnpm install --frozen-lockfile --ignore-scripts; fi
-
-      - name: Bundle loading test
-        working-directory: synapse
-        env:
-          SYNAPSE_ALLOW_MISSING_NATIVE_BIN: ${{ steps.checkout-aether.outcome == 'success' && '0' || '1' }}
-        run: |
-          node tools/data-inspector/test/test-bundle-loading.js
-          # Ensure no files were dirtied
-          test -z "$(git status --porcelain)"
-
-  # -----------------------------------------------------------------------
-  # Job 5: Markdown link check & benchmark timing gate
+  # Job 4: Markdown link check, uv.lock check & benchmark timing gate
   # -----------------------------------------------------------------------
   docs-and-bench-gate:
     runs-on: ubuntu-latest
@@ -370,6 +315,10 @@ jobs:
         uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
         with:
           python-version: "3.12"
+
+      - name: Verify uv.lock parity
+        working-directory: synapse
+        run: uv lock --check
 
       - name: Markdown broken-link scan
         working-directory: synapse

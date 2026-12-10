@@ -31,7 +31,7 @@ related_repos: [synapse, all-overview, aether, tecton, foundary, asset-vault, fo
 | [`morph/attribution.py`](../python/synapse/morph/attribution.py) | Phase 2-B 5 维空域归因与人类/姿态校验 | `compute_uv_albedo_attribution`, `compute_feathered_occlusion_attribution` (7 区), `evaluate_3d_facial_proportions`, `PoseBracketedIdResult`, `VisibilityBaResult`, `ExpressionAuDecouplingResult`, `DualDomainFreezeResult` |
 | [`morph/controller.py`](../python/synapse/morph/controller.py) | Phase 3–4 五路由事务编排与三级门禁 | `OmniMorphController`, `ForgeKitRouteExecutor` (`Protocol`), `SimulatedForgeKitExecutor`, `DualLevelFreezeContract`, `Tier0AnatomyReport`, `Tier2OpticalReport`, `evaluate_domain_gates` |
 | [`morph/benchmarks.py`](../python/synapse/morph/benchmarks.py) | `Slice-0` 先导切片与 46 用例基准库 | `run_slice0_pilots` (`S0-1..6`), `build_rfc0124_benchmark_catalog`, `run_benchmark_suite` |
-| [`morph/cli.py`](../python/synapse/morph/cli.py) | `synapse morph` CLI 分发器 | `register_morph_subparser`, `load_morph_spec_payload`, `dispatch_morph` |
+| [`cli/_morph.py`](../python/synapse/cli/_morph.py) | `synapse morph` CLI 分发器 | `register_morph_subparser`, `load_morph_spec_payload`, `dispatch_morph` |
 | [`morph/__init__.py`](../python/synapse/morph/__init__.py) | 统一公开 API 门面与零重量级懒导入约束 | 重导出 Phase 0–4 契约、引擎与基准接口 |
 
 ---

@@ -28,7 +28,6 @@ dev = [
     "pytest-timeout>=2.2.0",
     "ruff",
     "mypy",
-    "pybind11>=2.12.0",
     "hypothesis>=6.100.0",
     "jsonschema>=4.21.0",
 ]
@@ -66,7 +65,7 @@ physics = [
     "mujoco>=3.2.0",
 ]
 geo = [
-    "aether-py>=0.9.1",
+    "aether-py>=0.11.0",
 ]
 full = [
     "synapse[image,metrics,gpu,mesh,invrender,train,traceboard,physics,geo,dev]",
@@ -128,8 +127,6 @@ module = [
     "yaml",
     "scipy",
     "scipy.*",
-    "pybind11",
-    "pybind11.*",
     "aether_asset_ir",
     "aether_animation",
     "aether_animation.*",
@@ -219,3 +216,9 @@ ignore = [
 
 [tool.uv]
 extra-index-url = ["https://pypi.dervgen.com/simple/"]
+
+[tool.uv.workspace]
+members = ["python"]
+
+[tool.uv.sources]
+synapse = { workspace = true }
