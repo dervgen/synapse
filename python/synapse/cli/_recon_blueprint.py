@@ -61,6 +61,46 @@ def register_blueprint_subparser(
         default=False,
         help="Enforce 2K/4K minimum pixel dimensions declared in manifest entries",
     )
+
+    bp_grow = bp_sub.add_parser(
+        "grow-part",
+        help="Grow a 512-layer single-axis or tri-planar SDF 3D mesh from a blueprint part pack",
+        parents=parents,
+    )
+    bp_grow.add_argument(
+        "part_path",
+        help="Path to single-part blueprint directory or part_manifest.v1.json",
+    )
+    bp_grow.add_argument(
+        "--layers",
+        type=int,
+        default=512,
+        help="Number of interpolated SDF growth layers along primary axis (default: 512)",
+    )
+    bp_grow.add_argument(
+        "--grid-res",
+        type=int,
+        default=64,
+        help="Lateral voxel grid resolution (default: 64 for fast CPU; 128/256 for high detail)",
+    )
+    bp_grow.add_argument(
+        "--mode",
+        choices=["auto", "single", "triplanar"],
+        default="auto",
+        help="Growth engine mode: auto, single, or triplanar (default: auto)",
+    )
+    bp_grow.add_argument(
+        "--output",
+        "-o",
+        default="./output/blueprint_growth",
+        help="Output directory for .glb, .obj, growth_report.json, and optional slice volume",
+    )
+    bp_grow.add_argument(
+        "--save-volume",
+        action="store_true",
+        default=False,
+        help="Also export compressed float16 SDF slice stack (.npz) for ForgeKit 512-layer scrubber",
+    )
     return cast(argparse.ArgumentParser, bp_parser)
 
 
@@ -92,6 +132,32 @@ def _cmd_blueprint_validate(args: argparse.Namespace) -> dict[str, Any]:
     return payload
 
 
+def _cmd_blueprint_grow_part(args: argparse.Namespace) -> dict[str, Any]:
+    from synapse.recon.blueprint.slice_sdf import (
+        GrowthMode,
+        SliceGrowthConfig,
+        grow_part_from_blueprint,
+    )
+
+    mode_str = str(getattr(args, "mode", "auto"))
+    mode_val: GrowthMode = (
+        "triplanar"
+        if mode_str == "triplanar"
+        else ("single" if mode_str == "single" else "auto")
+    )
+    cfg = SliceGrowthConfig(
+        target_layers=int(getattr(args, "layers", 512)),
+        lateral_resolution=int(getattr(args, "grid_res", 64)),
+        mode=mode_val,
+        save_volume_npz=bool(getattr(args, "save_volume", False)),
+    )
+    out_dir = Path(str(getattr(args, "output", "./output/blueprint_growth")))
+    res = grow_part_from_blueprint(Path(str(args.part_path)), config=cfg, output_dir=out_dir)
+    payload = res.to_summary_dict()
+    payload["status"] = "ok"
+    return payload
+
+
 def dispatch_recon_blueprint(
     parsed: argparse.Namespace,
     json_mode: bool,
@@ -101,11 +167,13 @@ def dispatch_recon_blueprint(
     bp_cmd = getattr(parsed, "blueprint_command", None)
     if bp_cmd == "validate":
         return _run_with_json_mode(_cmd_blueprint_validate, parsed, json_mode, trace_ctx)
+    if bp_cmd == "grow-part":
+        return _run_with_json_mode(_cmd_blueprint_grow_part, parsed, json_mode, trace_ctx)
 
     err = SynapseError(
-        "Missing blueprint sub-command (validate)",
+        "Missing blueprint sub-command (validate|grow-part)",
         ExitCode.CONTRACT_ERROR,
-        "Use 'synapse recon blueprint validate <pack_dir> --json'.",
+        "Use 'synapse recon blueprint validate <pack_dir> --json' or 'grow-part <part_dir> --json'.",
     )
     if json_mode:
         json.dump(err.to_json_dict(trace_ctx.trace_id), sys.stdout, default=str)

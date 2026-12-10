@@ -3,6 +3,14 @@
 
 from __future__ import annotations
 
+from synapse.recon.blueprint._sdf_math import (
+    OpenBoundaryLoop,
+    count_connected_components_2d,
+    euclidean_distance_transform_2d,
+    extract_open_boundary_loops,
+    interpolate_sdf_stack_pchip,
+    signed_distance_2d,
+)
 from synapse.recon.blueprint.ingest import (
     AssemblyValidationReport,
     CalibrationBox,
@@ -47,6 +55,15 @@ from synapse.recon.blueprint.schema import (
     load_part_manifest,
     normalize_socket_name,
 )
+from synapse.recon.blueprint.slice_sdf import (
+    GrowthMode,
+    SliceGrowthConfig,
+    SliceGrowthResult,
+    build_sdf_volume_from_stacks,
+    export_triangle_mesh_glb,
+    extract_mesh_from_sdf_volume,
+    grow_part_from_blueprint,
+)
 
 __all__ = [
     "AssemblyBlueprintV1",
@@ -66,26 +83,39 @@ __all__ = [
     "ColorLegendSpec",
     "CrossViewConsistencyReport",
     "DecodedSliceStack",
+    "GrowthMode",
     "GuideOverlaySpec",
     "GuideSemanticChannel",
     "InterfaceSocketSpec",
+    "OpenBoundaryLoop",
     "OrthoEnvelope",
     "OrthoViewId",
     "OrthoViewSpec",
     "PartValidationReport",
     "SliceCellReport",
+    "SliceGrowthConfig",
+    "SliceGrowthResult",
     "SliceOrderMode",
     "SliceSheetSpec",
     "SocketKind",
     "TopologyGuideBundleV1",
     "TopologyGuideCurve3D",
+    "build_sdf_volume_from_stacks",
     "check_cross_view_consistency",
+    "count_connected_components_2d",
     "detect_and_crop_calibration_frame",
+    "euclidean_distance_transform_2d",
+    "export_triangle_mesh_glb",
+    "extract_mesh_from_sdf_volume",
+    "extract_open_boundary_loops",
     "extract_ortho_envelope",
+    "grow_part_from_blueprint",
+    "interpolate_sdf_stack_pchip",
     "load_assembly_blueprint",
     "load_part_manifest",
     "normalize_socket_name",
     "separate_semantic_guide_channels",
+    "signed_distance_2d",
     "split_contact_sheet_and_align",
     "validate_blueprint_pack",
     "validate_blueprint_part",
