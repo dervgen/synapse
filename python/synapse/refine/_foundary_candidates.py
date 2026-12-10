@@ -11,7 +11,7 @@ import numpy as np
 
 from synapse.errors import BackendUnavailableError, CircuitBreakerError
 
-logger = logging.getLogger(__name__)
+logger = logging.getLogger("synapse.refine.pipeline")
 
 CANONICAL_REFINE_SERVICES: tuple[str, ...] = ("flux", "qwen_image_edit")
 

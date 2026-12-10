@@ -314,8 +314,8 @@ def test_license_guard_unconditionally_blocks_web_ai_training_distillation() -> 
 
 
 def test_web_data_ingest_and_png_stdlib_within_line_budget() -> None:
-    """F-06: both web_data_ingest.py and _png_stdlib.py remain strictly <= 600 LOC."""
+    """F-06: both web_data_ingest.py and consolidated synapse/io/png.py remain strictly <= 600 LOC."""
     repo_root = Path(__file__).resolve().parent.parent
-    for rel in ("python/synapse/bench/web_data_ingest.py", "python/synapse/bench/_png_stdlib.py"):
+    for rel in ("python/synapse/bench/web_data_ingest.py", "python/synapse/io/png.py"):
         lines = len((repo_root / rel).read_text(encoding="utf-8").splitlines())
         assert lines <= 600, f"{rel} exceeded 600 LOC ({lines})"

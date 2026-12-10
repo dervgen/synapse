@@ -16,7 +16,7 @@ _REPO_ROOT = Path(__file__).resolve().parent.parent
 def test_single_repo_mode_skips_missing_siblings_with_exit_0(tmp_path: Path) -> None:
     code, report = run_verification(siblings_root=tmp_path, require_siblings=False)
     assert code == 0
-    assert report["summary"]["skipped"] == 6
+    assert report["summary"]["skipped"] == 11
     assert report["summary"]["failed"] == 0
 
 
@@ -60,4 +60,4 @@ def test_cli_json_stdout_is_pure_json(tmp_path: Path) -> None:
     assert proc.returncode == 0
     parsed = json.loads(proc.stdout)
     assert parsed["exit_code"] == 0
-    assert parsed["summary"]["total"] == 6
+    assert parsed["summary"]["total"] == 11

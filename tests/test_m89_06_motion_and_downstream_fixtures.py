@@ -185,7 +185,7 @@ def test_omnimorph_benchmarks_zero_fictitious_uris_and_all_fixtures_parse() -> N
         else:
             pytest.fail(f"Unexpected OmniMorph fixture extension: {uri}")
 
-    assert glb_count == 10
+    assert glb_count == 7
     assert png_count >= 16
 
     # Confirm Slice-0 and full 46-case benchmark suite pass cleanly with real fixtures

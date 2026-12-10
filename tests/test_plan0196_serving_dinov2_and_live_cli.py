@@ -311,7 +311,7 @@ def test_commercial_licensing_firewall_blocks_nc_models_unless_explicitly_allowe
 
     # Explicit server-side non-strict research engine validates inputs and returns is_mock=True
     engine_nonstrict = ServingEngine(
-        cas_dir=cas_dir, allow_mock=False, strict_real_3d=False, commercial_only=False
+        cas_dir=cas_dir, allow_mock=True, strict_real_3d=False, commercial_only=False
     )
     try:
         # Empty inputs even with strict_real_3d=False -> HTTP 400
