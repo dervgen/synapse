@@ -11,6 +11,7 @@ import argparse
 import json
 import os
 import sys
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any, Literal, NoReturn
 
@@ -45,6 +46,7 @@ __all__ = [
     "get_json_parent_parser",
     "json",
     "os",
+    "run_script_cli",
     "sys",
 ]
 
@@ -97,6 +99,60 @@ def add_traceboard_args(
     )
 
 
+def _emit_cli_error(
+    err: SynapseError,
+    *,
+    json_mode: bool,
+    trace_id: str = "",
+    prefix: str | None = None,
+    indent: int | None = None,
+) -> int:
+    """Emit *err* as JSON on stdout or human text on stderr and return its exit code."""
+    if json_mode:
+        print(json.dumps(err.to_json_dict(trace_id), indent=indent, default=str))
+    elif prefix:
+        hint = f". {err.agent_fix_hint}" if err.agent_fix_hint else ""
+        print(f"{prefix} {err}{hint}", file=sys.stderr)
+    else:
+        print(f"Error [{int(err.exit_code)}]: {err}", file=sys.stderr)
+    return int(err.exit_code)
+
+
+def run_script_cli(
+    action: Callable[[], tuple[dict[str, Any], int]],
+    *,
+    json_mode: bool,
+    trace_id: str = "",
+    prefix: str = "",
+    on_human_output: Callable[[dict[str, Any]], None] | None = None,
+    unexpected_hint: str = "Check CLI arguments and retry.",
+    indent: int | None = None,
+) -> int:
+    """Execute a standalone benchmark script action with canonical JSON/exit-code handling."""
+    try:
+        payload, exit_code = action()
+    except SynapseError as exc:
+        return _emit_cli_error(
+            exc, json_mode=json_mode, trace_id=trace_id, prefix=prefix or None, indent=indent
+        )
+    except Exception as exc:
+        code = (
+            ExitCode.RESOURCE_MISSING
+            if isinstance(exc, FileNotFoundError)
+            else ExitCode.CONTRACT_ERROR
+        )
+        err = SynapseError(str(exc), code, unexpected_hint)
+        return _emit_cli_error(
+            err, json_mode=json_mode, trace_id=trace_id, prefix=prefix or None, indent=indent
+        )
+
+    if json_mode:
+        print(json.dumps(payload, indent=indent, default=str))
+    elif on_human_output is not None:
+        on_human_output(payload)
+    return int(exit_code)
+
+
 def _run_with_json_mode(
     func: Any,
     args: argparse.Namespace,
@@ -142,19 +198,7 @@ def _run_with_json_mode(
             print()  # trailing newline
         return 0
     except SynapseError as exc:
-        if json_mode:
-            json.dump(
-                exc.to_json_dict(trace_ctx.trace_id),
-                sys.stdout,
-                default=str,
-            )
-            print()
-        else:
-            print(
-                f"Error [{exc.exit_code}]: {exc}",
-                file=sys.stderr,
-            )
-        return int(exc.exit_code)
+        return _emit_cli_error(exc, json_mode=json_mode, trace_id=trace_ctx.trace_id)
     except SystemExit:
         # Re-raise argparse help / error exits
         raise
@@ -164,45 +208,18 @@ def _run_with_json_mode(
             ExitCode.RESOURCE_MISSING,
             "Verify the referenced file or asset path exists and retry.",
         )
-        if json_mode:
-            json.dump(
-                err.to_json_dict(trace_ctx.trace_id),
-                sys.stdout,
-                default=str,
-            )
-            print()
-        else:
-            print(f"Error [{err.exit_code}]: {exc}", file=sys.stderr)
-        return int(err.exit_code)
+        return _emit_cli_error(err, json_mode=json_mode, trace_id=trace_ctx.trace_id)
     except (ValueError, TypeError) as exc:
         err = SynapseError(
             str(exc),
             ExitCode.CONTRACT_ERROR,
             "Check input arguments and retry",
         )
-        if json_mode:
-            json.dump(
-                err.to_json_dict(trace_ctx.trace_id),
-                sys.stdout,
-                default=str,
-            )
-            print()
-        else:
-            print(f"Error [{err.exit_code}]: {exc}", file=sys.stderr)
-        return int(err.exit_code)
+        return _emit_cli_error(err, json_mode=json_mode, trace_id=trace_ctx.trace_id)
     except Exception as exc:
         err = SynapseError(
             f"Internal error ({type(exc).__name__}): {exc}",
             ExitCode.CONTRACT_ERROR,
             "Inspect the error detail and check input arguments or environment.",
         )
-        if json_mode:
-            json.dump(
-                err.to_json_dict(trace_ctx.trace_id),
-                sys.stdout,
-                default=str,
-            )
-            print()
-        else:
-            print(f"Unexpected error ({type(exc).__name__}): {exc}", file=sys.stderr)
-        return int(err.exit_code)
+        return _emit_cli_error(err, json_mode=json_mode, trace_id=trace_ctx.trace_id)

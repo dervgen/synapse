@@ -4,16 +4,16 @@
 from __future__ import annotations
 
 import argparse
-import json
 import sys
 from pathlib import Path
+from typing import Any
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 if str(REPO_ROOT / "python") not in sys.path:
     sys.path.insert(0, str(REPO_ROOT / "python"))
 
 from synapse.bench.couture_e2e_bench import CoutureE2EMode, run_couture_e2e_bench
-from synapse.errors import SynapseError
+from synapse.cli.common import run_script_cli
 
 DEFAULT_MANIFEST = REPO_ROOT / "benchmarks" / "couture_bench" / "manifest_v1.json"
 
@@ -30,7 +30,8 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
 
     mode: CoutureE2EMode = "replay" if args.mode == "replay" else "fast"
-    try:
+
+    def _run() -> tuple[dict[str, Any], int]:
         report = run_couture_e2e_bench(
             args.manifest,
             mode=mode,
@@ -40,20 +41,17 @@ def main(argv: list[str] | None = None) -> int:
             write_baseline=bool(args.write_baseline),
             raise_on_fail=False,
         )
-        if args.json:
-            print(json.dumps(report.to_dict(), indent=2))
-        else:
-            print(
-                f"[Couture-E2E] mode={report.mode} passed={report.passed} "
-                f"failed={list(report.failed_stages)} elapsed={report.elapsed_sec:.2f}s"
-            )
-        return int(report.exit_code)
-    except SynapseError as exc:
-        if args.json:
-            print(json.dumps(exc.to_json_dict(), indent=2))
-        else:
-            print(f"Error [{int(exc.exit_code)}]: {exc}", file=sys.stderr)
-        return int(exc.exit_code)
+        return report.to_dict(), int(report.exit_code)
+
+    return run_script_cli(
+        _run,
+        json_mode=bool(args.json),
+        indent=2,
+        on_human_output=lambda p: print(
+            f"[Couture-E2E] mode={p['mode']} passed={p['passed']} "
+            f"failed={list(p['failed_stages'])} elapsed={p['elapsed_sec']:.2f}s"
+        ),
+    )
 
 
 if __name__ == "__main__":

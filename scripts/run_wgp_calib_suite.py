@@ -5,13 +5,13 @@
 from __future__ import annotations
 
 import argparse
-import json
-import sys
 from pathlib import Path
+from typing import Any
 
 from synapse.bench.wgp_calib_models import export_standard_wgp_files
 from synapse.bench.wgp_calib_verifier import run_wgp_calib_verification_suite
-from synapse.errors import ExitCode, SynapseError
+from synapse.cli.common import run_script_cli
+from synapse.errors import ExitCode
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -54,7 +54,7 @@ def main(argv: list[str] | None = None) -> int:
     oracle_bin = Path(args.aether_oracle) if args.aether_oracle else None
     out_dir = Path(args.output) if args.output else None
 
-    try:
+    def _run() -> tuple[dict[str, Any], int]:
         if args.export_wgp_dir:
             export_standard_wgp_files(Path(args.export_wgp_dir))
         report = run_wgp_calib_verification_suite(
@@ -64,46 +64,30 @@ def main(argv: list[str] | None = None) -> int:
             render_html_report=bool(args.html),
             calib_ids=selected,
         )
-    except SynapseError as exc:
-        if args.json:
-            json.dump(exc.to_json_dict("wgp-calib-v1"), sys.stdout, default=str)
-            print()
-        else:
-            print(f"[WGP-Calib-v1] {exc}. {exc.agent_fix_hint}", file=sys.stderr)
-        return int(exc.exit_code)
-    except Exception as exc:
-        code = (
-            ExitCode.RESOURCE_MISSING
-            if isinstance(exc, FileNotFoundError)
-            else ExitCode.CONTRACT_ERROR
-        )
-        err = SynapseError(
-            str(exc), code, "Check --aether-oracle / --output / --models arguments and retry."
-        )
-        if args.json:
-            json.dump(err.to_json_dict("wgp-calib-v1"), sys.stdout, default=str)
-            print()
-        else:
-            print(f"[WGP-Calib-v1] Unexpected error ({type(exc).__name__}): {exc}", file=sys.stderr)
-        return int(err.exit_code)
+        payload = report.to_dict()
+        payload["status"] = "ok" if report.all_passed else "gate_failed"
+        return payload, int(ExitCode.OK if report.all_passed else ExitCode.CIRCUIT_BREAKER)
 
-    payload = report.to_dict()
-    payload["status"] = "ok" if report.all_passed else "gate_failed"
-    if args.json:
-        json.dump(payload, sys.stdout)
-        print()
-    else:
-        for row in report.results:
-            tag = "PASS" if row.passed else "FAIL"
-            an = row.analytic_oracle
+    def _print_human(payload: dict[str, Any]) -> None:
+        for row in payload.get("results", []):
+            tag = "PASS" if row["passed"] else "FAIL"
+            an = row["analytic_oracle"]
             print(
-                f"[{tag}] {row.calib_id}: vol={an['total_signed_volume_m3']:.6e} "
+                f"[{tag}] {row['calib_id']}: vol={an['total_signed_volume_m3']:.6e} "
                 f"chi={an['total_euler_chi']} non_man={an['non_manifold_edges']} "
-                f"glb={row.glb_oracle.get('validator')} fails={len(row.failures)}"
+                f"glb={row['glb_oracle'].get('validator')} fails={len(row['failures'])}"
             )
-            for msg in row.failures:
+            for msg in row["failures"]:
                 print(f"       -> {msg}")
-    return int(ExitCode.OK if report.all_passed else ExitCode.CIRCUIT_BREAKER)
+
+    return run_script_cli(
+        _run,
+        json_mode=bool(args.json),
+        trace_id="wgp-calib-v1",
+        prefix="[WGP-Calib-v1]",
+        on_human_output=_print_human,
+        unexpected_hint="Check --aether-oracle / --output / --models arguments and retry.",
+    )
 
 
 if __name__ == "__main__":
