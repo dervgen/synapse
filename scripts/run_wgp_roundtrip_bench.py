@@ -64,6 +64,24 @@ def main(argv: list[str] | None = None) -> int:
         else:
             print(f"[WGP-RoundTrip-Bench] {exc}. {exc.agent_fix_hint}", file=sys.stderr)
         return int(exc.exit_code)
+    except Exception as exc:
+        code = (
+            ExitCode.RESOURCE_MISSING
+            if isinstance(exc, FileNotFoundError)
+            else ExitCode.CONTRACT_ERROR
+        )
+        err = SynapseError(
+            str(exc), code, "Check --manifest / --staged-dir / --output arguments and retry."
+        )
+        if args.json:
+            json.dump(err.to_json_dict("wgp-roundtrip-bench"), sys.stdout, default=str)
+            print()
+        else:
+            print(
+                f"[WGP-RoundTrip-Bench] Unexpected error ({type(exc).__name__}): {exc}",
+                file=sys.stderr,
+            )
+        return int(err.exit_code)
 
     payload["status"] = "ok" if all_passed else "gate_failed"
     if args.json:

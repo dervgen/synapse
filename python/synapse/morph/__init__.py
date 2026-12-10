@@ -14,7 +14,7 @@ Provides:
   (:mod:`synapse.morph.controller`)
 - Slice-0 dual pilot runner & 46-case RFC 0124 golden benchmark suites
   (:mod:`synapse.morph.benchmarks`)
-- ``synapse morph`` CLI subcommand (:mod:`synapse.morph.cli`)
+- ``synapse morph`` CLI subcommand (:mod:`synapse.cli._morph`)
 """
 
 from __future__ import annotations
@@ -68,11 +68,6 @@ from synapse.morph.benchmarks import (
     build_rfc0124_benchmark_catalog,
     run_benchmark_suite,
     run_slice0_pilots,
-)
-from synapse.morph.cli import (
-    dispatch_morph,
-    load_morph_spec_payload,
-    register_morph_subparser,
 )
 from synapse.morph.controller import (
     FORGEKIT_MANIFEST_TOOL_COUNT,
@@ -195,6 +190,7 @@ from synapse.morph.schemas import (
     UsableSignal,
     ViewHint,
 )
+from synapse.morph.spec_loader import load_morph_spec_payload
 
 __all__ = [
     "BA_CONFLICT_THRESHOLD_PX",
@@ -318,7 +314,6 @@ __all__ = [
     "compute_view_pair_cosines",
     "compute_visibility_weighted_ba_residual",
     "derotate_mask",
-    "dispatch_morph",
     "estimate_roll_ransac",
     "evaluate_3d_facial_proportions",
     "evaluate_domain_gates",
@@ -338,7 +333,6 @@ __all__ = [
     "make_revolve_glass_mesh",
     "project_horizontal_circle_ellipse",
     "read_glb",
-    "register_morph_subparser",
     "register_multiview_cameras",
     "render_mesh_view",
     "render_synthetic_revolve_mask",

@@ -422,9 +422,9 @@ def main(argv: list[str] | None = None) -> int:
     else:
         print("  OK: All 15 channels have correct PixelType")
 
-    # --- Section 3: StyleProfile v2.0.0 alignment ---
+    # --- Section 3: StyleProfile v2.1.0 alignment ---
     print()
-    print("=== StyleProfile v2.0.0 alignment check ===")
+    print("=== StyleProfile v2.1.0 alignment check ===")
     style_errors = _check_style_profile(
         require_style=bool(args.require_style),
         style_header=args.aether_style_header,
@@ -434,7 +434,7 @@ def main(argv: list[str] | None = None) -> int:
         for e in style_errors:
             print(f"  FAIL: {e}")
     else:
-        print("  OK: StyleDescriptor matches v2.0.0 contract")
+        print("  OK: StyleDescriptor matches v2.1.0 contract")
 
     # --- Section 4: JSON Schema alignment ---
     print()
@@ -460,6 +460,15 @@ def main(argv: list[str] | None = None) -> int:
             / "fgpp_types.h"
         )
     probes.extend(_DEFAULT_HEADER_PROBES)
+    probes.append(
+        _REPO_ROOT.parent.parent
+        / "aether"
+        / "fgpp"
+        / "include"
+        / "aether"
+        / "fgpp"
+        / "fgpp_types.h"
+    )
     if header_path is None:
         for probe in probes:
             try:

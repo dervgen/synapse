@@ -123,14 +123,10 @@ def _sanitize_cryptomatte_exponent(h: int) -> int:
 
 
 def _try_native_cryptomatte_hash(name: str) -> int | None:
-    """Delegate Cryptomatte name hashing to ``aether_bridge`` or ``caelum_bridge``."""
+    """Delegate Cryptomatte name hashing to Layer-0 ``aether_bridge``."""
     from synapse.bridge.aether_bridge import native_cryptomatte_name_hash_u32
-    from synapse.bridge.caelum_bridge import native_caelum_cryptomatte_hash_u32
 
-    native_hash = native_cryptomatte_name_hash_u32(name)
-    if native_hash is not None:
-        return native_hash
-    return native_caelum_cryptomatte_hash_u32(name)
+    return native_cryptomatte_name_hash_u32(name)
 
 
 def _cryptomatte_name_hash_md5_py(name: str) -> int:

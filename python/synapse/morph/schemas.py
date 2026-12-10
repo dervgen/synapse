@@ -42,13 +42,17 @@ __all__ = [
     "ViewHint",
 ]
 
-# Deterministic exit codes aligned with RFC 0116 & RFC 0124 (DESIGN-0124-03 §3)
-EXIT_OK: int = 0
-EXIT_CONTRACT_OR_SPDX_VIOLATION: int = 10
-EXIT_CONFLICT_OR_GATE_ABORT: int = 20
-EXIT_BACKEND_UNAVAILABLE: int = 30
-EXIT_BUDGET_CIRCUIT_BREAKER: int = 40
-EXIT_INTERNAL_ERROR: int = 50
+# Deterministic exit codes aligned with RFC 0116 & RFC 0124 (DESIGN-0124-03 §3).
+# Note: in CLI quality-gate evaluations (--slice0 / --benchmark), gate failures return
+# ExitCode.CIRCUIT_BREAKER (40); EXIT_CONFLICT_OR_GATE_ABORT (20) denotes missing spec/asset
+# or irreconcilable AbortConflict (ExitCode.RESOURCE_MISSING); EXIT_INTERNAL_ERROR (50) maps
+# to ExitCode.NOT_IMPLEMENTED in Synapse CLI exit-code parity.
+EXIT_OK: int = int(ExitCode.OK)
+EXIT_CONTRACT_OR_SPDX_VIOLATION: int = int(ExitCode.CONTRACT_ERROR)
+EXIT_CONFLICT_OR_GATE_ABORT: int = int(ExitCode.RESOURCE_MISSING)
+EXIT_BACKEND_UNAVAILABLE: int = int(ExitCode.BACKEND_UNAVAILABLE)
+EXIT_BUDGET_CIRCUIT_BREAKER: int = int(ExitCode.CIRCUIT_BREAKER)
+EXIT_INTERNAL_ERROR: int = int(ExitCode.NOT_IMPLEMENTED)
 
 AssetCategory = Literal[
     "axisymmetric_prop",

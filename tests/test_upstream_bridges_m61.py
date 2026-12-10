@@ -306,11 +306,10 @@ class TestCaelumBridge:
         assert has_firefly_detector() is False
         assert detect_fireflies(img) is None
 
-        fake_cm_with_ff = SimpleNamespace(
-            _caelum_diag=object(),
+        fake_am_with_ff = SimpleNamespace(
             detect_fireflies=lambda _arr, _ts, _lr: {"count": 2, "mask": []},
         )
-        monkeypatch.setitem(sys.modules, "caelum.metrics", fake_cm_with_ff)
+        monkeypatch.setattr(caelum_bridge, "get_aether_metrics", lambda: fake_am_with_ff)
         assert has_firefly_detector() is True
         res = detect_fireflies(img)
         assert res is not None and res["count"] == 2

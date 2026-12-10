@@ -775,7 +775,7 @@ class _ServingRequestHandler(BaseHTTPRequestHandler):
         if not self._require_bearer_auth():
             return
         if path == "/api/v1/morph/health":
-            from synapse.morph.http_service import morph_health_payload
+            from dervgen_serving.morph_http import morph_health_payload
 
             self._send_json(int(HTTPStatus.OK), morph_health_payload())
             return
@@ -942,7 +942,7 @@ class _ServingRequestHandler(BaseHTTPRequestHandler):
                     {"status": "error", "error_message": str(exc)},
                 )
                 return
-            from synapse.morph.http_service import execute_morph_http_request
+            from dervgen_serving.morph_http import execute_morph_http_request
 
             code, resp = execute_morph_http_request(
                 body,

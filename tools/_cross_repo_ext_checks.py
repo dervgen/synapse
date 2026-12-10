@@ -276,3 +276,137 @@ def check_rfc0078_wgp_four_repo(
             "decompose_ts_keys": sorted(decompose_ts_keys),
         },
     )
+
+
+def check_fulgur_scene_ir_and_splat(
+    siblings_root: Path,
+) -> tuple[str, list[str], list[str], dict[str, Any]]:
+    """Verify fulgur SceneIR / GaussianSplatPass parity against ``synapse.bridge.fulgur_bridge``."""
+    scene_py = siblings_root / "fulgur" / "bindings" / "python" / "fulgur" / "scene.py"
+    rg_py = siblings_root / "fulgur" / "bindings" / "python" / "fulgur" / "render_graph.py"
+    aether_scene_h = (
+        siblings_root / "aether" / "asset_ir" / "include" / "aether" / "asset_ir" / "scene_ir.h"
+    )
+    files = [str(scene_py), str(rg_py), str(aether_scene_h)]
+    if not all(p.is_file() for p in (scene_py, rg_py, aether_scene_h)):
+        return ("skipped", files, [], {})
+
+    errors: list[str] = []
+    scene_txt = scene_py.read_text(encoding="utf-8")
+    rg_txt = rg_py.read_text(encoding="utf-8")
+    aether_txt = aether_scene_h.read_text(encoding="utf-8")
+
+    if "def from_scene_ir" not in scene_txt:
+        errors.append("fulgur scene.py missing GpuScene.from_scene_ir")
+    if "def bind_external_gaussians" not in rg_txt:
+        errors.append("fulgur render_graph.py missing RenderGraph.bind_external_gaussians")
+
+    m_ver = re.search(r"kSceneIRVersion\s*=\s*(\d+)", aether_txt)
+    max_scene_ir_ver = int(m_ver.group(1)) if m_ver else 0
+    bridge_path = (
+        Path(__file__).resolve().parent.parent
+        / "python"
+        / "synapse"
+        / "bridge"
+        / "fulgur_bridge.py"
+    )
+    bridge_txt = bridge_path.read_text(encoding="utf-8")
+    m_bridge_ver = re.search(r'"schemaVersion"\s*:\s*(\d+)', bridge_txt)
+    bridge_ver = int(m_bridge_ver.group(1)) if m_bridge_ver else 0
+    if max_scene_ir_ver < 1 or bridge_ver < 1 or bridge_ver > max_scene_ir_ver:
+        errors.append(
+            f"fulgur_bridge.py schemaVersion={bridge_ver} out of range for "
+            f"aether kSceneIRVersion={max_scene_ir_ver}"
+        )
+
+    return (
+        "failed" if errors else "passed",
+        files,
+        errors,
+        {"aether_kSceneIRVersion": max_scene_ir_ver, "bridge_schemaVersion": bridge_ver},
+    )
+
+
+def check_caelum_core_metrics_and_ocio(
+    siblings_root: Path,
+) -> tuple[str, list[str], list[str], dict[str, Any]]:
+    """Verify caelum-core metrics/OCIO symbols match ``synapse.bridge.caelum_bridge``."""
+    metrics_py = siblings_root / "caelum-core" / "caelum" / "metrics.py"
+    ocio_py = siblings_root / "caelum-core" / "caelum" / "color" / "ocio_processor.py"
+    files = [str(metrics_py), str(ocio_py)]
+    if not metrics_py.is_file() or not ocio_py.is_file():
+        return ("skipped", files, [], {})
+
+    errors: list[str] = []
+    metrics_txt = metrics_py.read_text(encoding="utf-8")
+    ocio_txt = ocio_py.read_text(encoding="utf-8")
+    for sym in ("def decompose_noise_and_bias", "def compute_outlier_clipped_relmse"):
+        if sym not in metrics_txt:
+            errors.append(f"caelum-core caelum/metrics.py missing {sym!r}")
+    if "class OcioProcessor" not in ocio_txt:
+        errors.append("caelum-core caelum/color/ocio_processor.py missing class OcioProcessor")
+
+    bridge_path = (
+        Path(__file__).resolve().parent.parent
+        / "python"
+        / "synapse"
+        / "bridge"
+        / "caelum_bridge.py"
+    )
+    bridge_txt = bridge_path.read_text(encoding="utf-8")
+    if "cryptomatte_name_hash" in bridge_txt:
+        errors.append("caelum_bridge.py still probes nonexistent caelum cryptomatte_name_hash")
+    if 'getattr(cm, "detect_fireflies"' in bridge_txt:
+        errors.append("caelum_bridge.py still probes nonexistent caelum.metrics.detect_fireflies")
+
+    return (
+        "failed" if errors else "passed",
+        files,
+        errors,
+        {
+            "verified_symbols": [
+                "decompose_noise_and_bias",
+                "compute_outlier_clipped_relmse",
+                "OcioProcessor",
+            ]
+        },
+    )
+
+
+def check_asset_vault_rfc0128_hmac(
+    siblings_root: Path,
+) -> tuple[str, list[str], list[str], dict[str, Any]]:
+    """Verify RFC 0128 callback HMAC header & format parity with ``asset-vault``."""
+    proc_go = siblings_root / "asset-vault" / "internal" / "handler" / "processing.go"
+    clip_go = siblings_root / "asset-vault" / "internal" / "worker" / "clip_task.go"
+    files = [str(proc_go), str(clip_go)]
+    if not proc_go.is_file() or not clip_go.is_file():
+        return ("skipped", files, [], {})
+
+    from dervgen_serving.clip_embedding import CALLBACK_SIGNATURE_HEADER, sign_vault_callback
+
+    errors: list[str] = []
+    proc_txt = proc_go.read_text(encoding="utf-8")
+    clip_txt = clip_go.read_text(encoding="utf-8")
+
+    if f'"{CALLBACK_SIGNATURE_HEADER}"' not in proc_txt:
+        errors.append(
+            f"asset-vault processing.go missing callback header {CALLBACK_SIGNATURE_HEADER!r}"
+        )
+    if f'"{CALLBACK_SIGNATURE_HEADER}"' not in clip_txt:
+        errors.append(
+            f"asset-vault clip_task.go missing callback header {CALLBACK_SIGNATURE_HEADER!r}"
+        )
+    if '"sha256="' not in proc_txt:
+        errors.append("asset-vault processing.go missing 'sha256=' HMAC prefix")
+
+    sig = sign_vault_callback(b'{"job":"probe"}', "test-secret")
+    if not sig.startswith("sha256=") or len(sig) != 7 + 64:
+        errors.append(f"dervgen_serving sign_vault_callback() invalid format: {sig!r}")
+
+    return (
+        "failed" if errors else "passed",
+        files,
+        errors,
+        {"header": CALLBACK_SIGNATURE_HEADER, "prefix": "sha256="},
+    )

@@ -265,26 +265,15 @@ def _check_tecton_command_ir(siblings_root: Path) -> ContractCheckResult:
     return ContractCheckResult("tecton_command_ir", "tecton", status, files, errors, details)
 
 
-def _check_rfc0077_blueprint_three_repo(siblings_root: Path) -> ContractCheckResult:
+def _run_ext_check(
+    check_id: str, repo: str, fn_name: str, siblings_root: Path
+) -> ContractCheckResult:
     if str(_REPO_ROOT) not in sys.path:
         sys.path.insert(0, str(_REPO_ROOT))
-    from tools._cross_repo_ext_checks import check_rfc0077_blueprint_three_repo
+    import tools._cross_repo_ext_checks as ext
 
-    status, files, errors, details = check_rfc0077_blueprint_three_repo(siblings_root)
-    return ContractCheckResult(
-        "rfc0077_blueprint_3repo", "aether+forgekit", status, files, errors, details
-    )
-
-
-def _check_rfc0078_wgp_four_repo(siblings_root: Path) -> ContractCheckResult:
-    if str(_REPO_ROOT) not in sys.path:
-        sys.path.insert(0, str(_REPO_ROOT))
-    from tools._cross_repo_ext_checks import check_rfc0078_wgp_four_repo
-
-    status, files, errors, details = check_rfc0078_wgp_four_repo(siblings_root)
-    return ContractCheckResult(
-        "rfc0078_wgp_4repo", "wgp+aether+forgekit+asset-forge", status, files, errors, details
-    )
+    status, files, errors, details = getattr(ext, fn_name)(siblings_root)
+    return ContractCheckResult(check_id, repo, status, files, errors, details)
 
 
 def _default_siblings_root() -> Path:
@@ -310,8 +299,24 @@ def run_verification(
         _check_render_farm(root),
         _check_asset_vault(root),
         _check_tecton_command_ir(root),
-        _check_rfc0077_blueprint_three_repo(root),
-        _check_rfc0078_wgp_four_repo(root),
+        _run_ext_check(
+            "rfc0077_blueprint_3repo", "aether+forgekit", "check_rfc0077_blueprint_three_repo", root
+        ),
+        _run_ext_check(
+            "rfc0078_wgp_4repo",
+            "wgp+aether+forgekit+asset-forge",
+            "check_rfc0078_wgp_four_repo",
+            root,
+        ),
+        _run_ext_check(
+            "fulgur_scene_ir_splat", "fulgur+aether", "check_fulgur_scene_ir_and_splat", root
+        ),
+        _run_ext_check(
+            "caelum_core_metrics_ocio", "caelum-core", "check_caelum_core_metrics_and_ocio", root
+        ),
+        _run_ext_check(
+            "asset_vault_rfc0128_hmac", "asset-vault", "check_asset_vault_rfc0128_hmac", root
+        ),
     ]
 
     failed = [c for c in checks if c.status == "failed"]

@@ -49,7 +49,7 @@ _SHLEX_SPLIT_ALLOWLIST: frozenset[str] = frozenset(
         "python/dervgen_serving/_studio/security.py",
         "python/dervgen_serving/hymotion_adapter.py",
         "python/synapse/mocap/motion_extract.py",
-        "python/synapse/morph/cli.py",
+        "python/synapse/cli/_morph.py",
         "python/synapse/pipeline/stages/workflow.py",
     }
 )

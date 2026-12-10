@@ -326,8 +326,10 @@ def render_gaussian_splats(
             )
             ssbo.write(packed)
 
+            # Aligned with aether::asset_ir::kSceneIRVersion (2) / kSceneIRMinorVersion (<=7)
             scene_ir = {
                 "schemaVersion": 2,
+                "schemaMinorVersion": 0,
                 "name": "synapse_3dgs_preview",
                 "cameraTracks": [
                     {

@@ -8,8 +8,6 @@ color-management dependencies. Never imports from higher Synapse tiers.
 from __future__ import annotations
 
 import importlib
-import struct
-import sys
 import threading
 from pathlib import Path
 from typing import Any
@@ -31,57 +29,16 @@ __all__ = [
     "has_caelum_metrics",
     "has_caelum_ocio",
     "has_firefly_detector",
-    "native_caelum_cryptomatte_hash_u32",
 ]
 
 _CAELUM_LOCK = threading.RLock()
 _OCIO_PROCESSOR_CACHE: dict[str | None, Any] = {}
-_CAELUM_CRYPTO_PROBED = False
 
 
 def clear_caelum_caches() -> None:
-    """Clear cached ``OcioProcessor`` instances and native probes (for test isolation)."""
-    global _CAELUM_CRYPTO_PROBED
+    """Clear cached ``OcioProcessor`` instances (for test isolation)."""
     with _CAELUM_LOCK:
         _OCIO_PROCESSOR_CACHE.clear()
-        _CAELUM_CRYPTO_PROBED = False
-
-
-def _extract_caelum_crypto_hash(caelum_native: object, name: str) -> int | None:
-    """Extract uint32 Cryptomatte hash from ``caelum._native`` integrators if compiled."""
-    try:
-        get_be = getattr(caelum_native, "get_backend", None)
-        native_ext = getattr(caelum_native, "_native", object())
-        be = get_be() if (callable(get_be) and native_ext is not None) else None
-        integrators = getattr(be, "integrators", None) if be is not None else None
-        fn = (
-            getattr(integrators, "cryptomatte_name_hash", None) if integrators is not None else None
-        )
-        if callable(fn):
-            f_id = float(fn(name))
-            return int(struct.unpack("<I", struct.pack("<f", f_id))[0])
-    except Exception:
-        pass
-    return None
-
-
-def native_caelum_cryptomatte_hash_u32(name: str) -> int | None:
-    """Return uint32 Cryptomatte hash from optional ``caelum._native`` (encapsulated in bridge)."""
-    global _CAELUM_CRYPTO_PROBED
-    caelum_native = sys.modules.get("caelum._native")
-    if caelum_native is not None:
-        res = _extract_caelum_crypto_hash(caelum_native, name)
-        if res is not None:
-            return res
-    with _CAELUM_LOCK:
-        if not _CAELUM_CRYPTO_PROBED:
-            _CAELUM_CRYPTO_PROBED = True
-            try:
-                caelum_nat = importlib.import_module("caelum._native")
-                return _extract_caelum_crypto_hash(caelum_nat, name)
-            except Exception:
-                pass
-    return None
 
 
 def has_caelum() -> bool:
@@ -110,22 +67,14 @@ def has_caelum_metrics() -> bool:
 
 
 def has_firefly_detector() -> bool:
-    """Return ``True`` iff an active backend provides ``detect_fireflies``.
+    """Return ``True`` iff Layer-0 ``aether_metrics`` provides ``detect_fireflies``.
 
-    Checks Layer-0 ``aether_metrics`` first, then optional ``caelum.metrics``.
-    Note that ``caelum.metrics`` exposes ``decompose_noise_and_bias`` and
-    ``compute_outlier_clipped_relmse`` even when ``detect_fireflies`` is absent,
-    so callers must probe :func:`has_firefly_detector` independently of
-    :func:`has_caelum_metrics`.
+    ``caelum.metrics`` exposes ``decompose_noise_and_bias`` and
+    ``compute_outlier_clipped_relmse`` only (not ``detect_fireflies``), so
+    firefly detection is delegated solely to ``aether_metrics``.
     """
     am = get_aether_metrics()
-    if am is not None and callable(getattr(am, "detect_fireflies", None)):
-        return True
-    try:
-        cm = importlib.import_module("caelum.metrics")
-        return callable(getattr(cm, "detect_fireflies", None))
-    except Exception:
-        return False
+    return am is not None and callable(getattr(am, "detect_fireflies", None))
 
 
 def has_caelum_ocio() -> bool:
@@ -146,20 +95,12 @@ def detect_fireflies(
     threshold_sigma: float = 5.0,
     local_ratio_threshold: float = 10.0,
 ) -> dict[str, Any] | None:
-    """Detect Monte Carlo firefly outliers via ``aether_metrics`` or ``caelum.metrics``."""
+    """Detect Monte Carlo firefly outliers via Layer-0 ``aether_metrics``."""
     arr = np.ascontiguousarray(image, dtype=np.float32)
     am = get_aether_metrics()
     if am is not None and callable(getattr(am, "detect_fireflies", None)):
         res = am.detect_fireflies(arr, float(threshold_sigma), float(local_ratio_threshold))
         return dict(res)
-    try:
-        cm = importlib.import_module("caelum.metrics")
-        fn = getattr(cm, "detect_fireflies", None)
-        if callable(fn):
-            res = fn(arr, float(threshold_sigma), float(local_ratio_threshold))
-            return dict(res)
-    except Exception:
-        pass
     return None
 
 

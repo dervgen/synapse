@@ -168,8 +168,36 @@ def main_data_gen(args: list[str] | None = None) -> int:
         help="Emit structured JSON output to stdout",
     )
 
-    parsed = parser.parse_args(args)
     trace_ctx = TraceContext.from_env_or_dict()
+    wants_json = bool(args and "--json" in args)
+    try:
+        parsed = parser.parse_args(args)
+    except ContractValidationError as err:
+        import json
+        import sys
+
+        if wants_json:
+            json.dump(err.to_json_dict(trace_ctx.trace_id), sys.stdout, default=str)
+            print()
+        else:
+            print(f"Error [{err.exit_code}]: {err}", file=sys.stderr)
+        return int(err.exit_code)
+    except SystemExit as exc:
+        code_raw = exc.code if isinstance(exc.code, int) else 2
+        if code_raw == 0:
+            return 0
+        if wants_json:
+            import json
+            import sys
+
+            exit_err = ContractValidationError(
+                f"Invalid arguments for 'synapse generate' (argparse exit {code_raw}).",
+                agent_fix_hint="Run 'synapse generate --help' to inspect valid CLI flags.",
+            )
+            json.dump(exit_err.to_json_dict(trace_ctx.trace_id), sys.stdout, default=str)
+            print()
+            return int(exit_err.exit_code)
+        raise
     code = _run_with_json_mode(_cmd_generate, parsed, parsed.json, trace_ctx)
     if code == 0 and parsed.view and not parsed.json:
         launch_viewer = _get_dev_launch_viewer()
