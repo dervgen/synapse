@@ -158,6 +158,7 @@ class SDEExplorer:
         found_any = False
         named_params = getattr(module, "named_parameters", None)
         if callable(named_params):
+            first_fp_dtype = None
             for pname, param in named_params():
                 if not found_any:
                     device = param.device
@@ -168,8 +169,15 @@ class SDEExplorer:
                     and "lora_B" not in pname
                     and "_synapse_controlnext_stem" not in pname
                 ):
-                    base_dtype = param.dtype
-                    break
+                    if first_fp_dtype is None:
+                        first_fp_dtype = param.dtype
+                    if param.dtype in (torch.bfloat16, torch.float16):
+                        base_dtype = param.dtype
+                        device = param.device
+                        break
+            else:
+                if first_fp_dtype is not None:
+                    base_dtype = first_fp_dtype
         if not found_any:
             try:
                 ref_param = next(module.parameters())
@@ -191,7 +199,8 @@ class SDEExplorer:
         """Cast model input tensors to *model_dtype* for fp16/bf16 backbones."""
         import torch
 
-        need_cast = (not autocast_enabled) and (model_dtype in (torch.float16, torch.bfloat16))
+        need_cast = model_dtype in (torch.float16, torch.bfloat16)
+        _ = autocast_enabled
         x_in = x.to(device=device, dtype=model_dtype) if need_cast else x.to(device=device)
         out_batch: dict[str, Any] = {}
         for k, v in call_batch.items():
