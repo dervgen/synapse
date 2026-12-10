@@ -54,7 +54,7 @@ stale_after: 2027-11-19T00:00:00Z
 
 ### 1.3 Horizon-7 正向交付成果（What Truly Landed）
 
-1. **彻底消除核心 SDK 常驻服务端**：[python/synapse/viewer/server.py](../../../python/synapse/viewer/server.py) 移除所有 `TCPServer`/`HTTPServer`，`python/synapse/` 零常驻监听端口，仅保留带 `\u003c` XSS 转义与严格 CSP 的静态 HTML 导出，开发预览隔离至 [scripts/dev_preview_viewer.py](../../../scripts/dev_preview_viewer.py)。
+1. **彻底消除核心 SDK 常驻服务端**：[python/synapse/viewer/server.py](../../../python/synapse/viewer/server.py) 移除所有 `TCPServer`/`HTTPServer`，`python/synapse/` 零常驻监听端口，仅保留带 `\u003c` XSS 转义与严格 CSP 的静态 HTML 导出，开发预览隔离至 `scripts/dev_preview_viewer.py`（已于 PR-M99-04 彻底退役）。
 2. **`FGPP` 契约前置止血**：原生 `Imath.PixelType.UINT` 写出 `Cryptomatte.ID`；缺失 `.exr` 抛 `AssetNotFoundError(20)`；`sanitize_fgpp_frame` 先清理 `NaN/±Inf` 再算向量模长；`load_metadata` 求逆前完成旋转矩阵正交性校验；EXR 文件句柄全部纳入 `finally` 关闭。
 3. **4D 齐次裁剪与精确欧氏距离变换**：[SoftwareRasterizer](../../../python/synapse/render_core/rasterizer.py) 移除退化的 2×2 裁剪求解器，实现 4D 齐次近面裁剪与真 `1/w` 透视校正插值；[morphology.py](../../../python/synapse/render_core/morphology.py) 落地 Felzenszwalb-Huttenlocher $O(HW)$ 精确 EDT 并统一收敛 `mask.py`/`detector.py`。
 4. **256 项 Marching Cubes 查表与视点视线**：[recon/_tri_table.py](../../../python/synapse/recon/_tri_table.py) 落地完整互补 256 项拓扑表（内部体素零裂缝）；[FaceRefiner](../../../python/synapse/refine/face.py) 修复虹膜暗质心视线估计；[KalmanBBoxTracker](../../../python/synapse/refine/roi_tracker.py) 改用 Joseph 稳定协方差更新。

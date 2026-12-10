@@ -66,27 +66,11 @@ def _cmd_generate(args: argparse.Namespace) -> dict[str, Any]:
 
 
 def _get_dev_launch_viewer() -> Any:
-    """Helper to lazily load dev preview launch_viewer without importing TCPServer into core SDK."""
-    try:
-        from scripts.dev_preview_viewer import launch_viewer
-
-        return launch_viewer
-    except ImportError:
-        import importlib.util
-
-        script_path = Path(__file__).resolve().parents[3] / "scripts" / "dev_preview_viewer.py"
-        if script_path.is_file():
-            spec = importlib.util.spec_from_file_location("dev_preview_viewer", script_path)
-            if spec and spec.loader:
-                mod = importlib.util.module_from_spec(spec)
-                spec.loader.exec_module(mod)
-                return mod.launch_viewer
-        from synapse.errors import BackendUnavailableError
-
-        raise BackendUnavailableError(
-            "Local HTTP preview server is not available (dev_preview_viewer script missing).",
-            agent_fix_hint="Use static HTML export (default) or ensure scripts/dev_preview_viewer.py exists.",
-        ) from None
+    """Fail-closed stub: persistent local HTTP viewer server was retired under NG-1."""
+    raise ContractValidationError(
+        "Local persistent HTTP preview server ('scripts/dev_preview_viewer.py') has been retired.",
+        agent_fix_hint="Use zero-server static HTML export instead: `synapse view <dataset>`.",
+    )
 
 
 def main_data_gen(args: list[str] | None = None) -> int:
