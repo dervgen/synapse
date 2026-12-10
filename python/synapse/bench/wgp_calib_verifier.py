@@ -24,6 +24,11 @@ from typing import Any
 
 import numpy as np
 
+from synapse.bench._wgp_calib_mesh import (
+    MeshMassAndTopology,
+    _surface_chamfer_mm,
+    compute_mesh_mass_and_topology,
+)
 from synapse.bench.wgp_calib_models import (
     PartAnalyticTruth,
     WgpCalibSpec,
@@ -34,7 +39,6 @@ from synapse.bench.wgp_roundtrip_gt import (
     extract_exact_mesh_slice_stack,
 )
 from synapse.bench.wgp_roundtrip_staging import load_staged_mesh_file
-from synapse.metrics.roundtrip import sample_mesh_surface
 from synapse.recon.wgp_geo import (
     CompiledWgpAsset,
     ExtrudeOp,
@@ -44,189 +48,13 @@ from synapse.recon.wgp_geo import (
 )
 from synapse.recon.wgp_geo.operators import evaluate_geo_operator
 
-
-@dataclass(frozen=True)
-class MeshMassAndTopology:
-    """Independent welded mass, orientation, and topological invariants of a triangle mesh."""
-
-    welded_vertices: int
-    valid_faces: int
-    unique_edges: int
-    boundary_edges: int
-    non_manifold_edges: int
-    open_loop_count: int
-    euler_chi: int
-    signed_volume_m3: float
-    surface_area_m2: float
-    centroid_m: tuple[float, float, float]
-    bounds_min: tuple[float, float, float]
-    bounds_max: tuple[float, float, float]
-
-
-def compute_mesh_mass_and_topology(
-    vertices: np.ndarray,
-    faces: np.ndarray,
-    *,
-    weld_tol_m: float = 1e-6,
-) -> MeshMassAndTopology:
-    """Compute welded Euler characteristic, edge manifoldness, signed volume & surface area."""
-    v = np.asarray(vertices, dtype=np.float64)
-    f = np.asarray(faces, dtype=np.int64)
-    if len(v) == 0 or len(f) == 0:
-        z3 = (0.0, 0.0, 0.0)
-        return MeshMassAndTopology(0, 0, 0, 0, 0, 0, 0, 0.0, 0.0, z3, z3, z3)
-
-    inv_tol = 1.0 / max(weld_tol_m, 1e-8)
-    q = np.rint(v * inv_tol).astype(np.int64)
-    vmap: dict[tuple[int, int, int], int] = {}
-    remap = np.empty(len(v), dtype=np.int64)
-    for i in range(len(v)):
-        key = (int(q[i, 0]), int(q[i, 1]), int(q[i, 2]))
-        idx = vmap.get(key)
-        if idx is None:
-            idx = len(vmap)
-            vmap[key] = idx
-        remap[i] = idx
-    n_unique_v = len(vmap)
-
-    a = v[f[:, 0]]
-    b = v[f[:, 1]]
-    c = v[f[:, 2]]
-    signed_vol = float(np.sum(np.einsum("ij,ij->i", a, np.cross(b, c))) / 6.0)
-    tri_cross = np.cross(b - a, c - a)
-    tri_areas = 0.5 * np.linalg.norm(tri_cross, axis=1)
-    surf_area = float(np.sum(tri_areas))
-    tri_centers = (a + b + c) / 3.0
-    if surf_area > 1e-12:
-        cent_arr = np.sum(tri_centers * tri_areas[:, None], axis=0) / surf_area
-    else:
-        cent_arr = np.mean(v, axis=0)
-
-    wf = remap[f]
-    non_deg = (wf[:, 0] != wf[:, 1]) & (wf[:, 1] != wf[:, 2]) & (wf[:, 2] != wf[:, 0])
-    wf = wf[non_deg]
-
-    edge_counts: dict[tuple[int, int], int] = {}
-    for tri in wf.tolist():
-        for e0, e1 in ((tri[0], tri[1]), (tri[1], tri[2]), (tri[2], tri[0])):
-            ek = (e0, e1) if e0 < e1 else (e1, e0)
-            edge_counts[ek] = edge_counts.get(ek, 0) + 1
-
-    boundary_adj: dict[int, list[int]] = {}
-    boundary_edges = 0
-    non_manifold_edges = 0
-    for (u, w), cnt in edge_counts.items():
-        if cnt == 1:
-            boundary_edges += 1
-            boundary_adj.setdefault(u, []).append(w)
-            boundary_adj.setdefault(w, []).append(u)
-        elif cnt > 2:
-            non_manifold_edges += 1
-
-    # Count connected components of boundary edges (= open boundary loops)
-    visited: set[int] = set()
-    open_loops = 0
-    for node in boundary_adj:
-        if node in visited:
-            continue
-        open_loops += 1
-        stack = [node]
-        visited.add(node)
-        while stack:
-            cur = stack.pop()
-            for nb in boundary_adj.get(cur, ()):
-                if nb not in visited:
-                    visited.add(nb)
-                    stack.append(nb)
-
-    euler_chi = n_unique_v - len(edge_counts) + len(wf)
-    bmin = np.min(v, axis=0)
-    bmax = np.max(v, axis=0)
-    return MeshMassAndTopology(
-        welded_vertices=n_unique_v,
-        valid_faces=len(wf),
-        unique_edges=len(edge_counts),
-        boundary_edges=boundary_edges,
-        non_manifold_edges=non_manifold_edges,
-        open_loop_count=open_loops,
-        euler_chi=euler_chi,
-        signed_volume_m3=signed_vol,
-        surface_area_m2=surf_area,
-        centroid_m=(float(cent_arr[0]), float(cent_arr[1]), float(cent_arr[2])),
-        bounds_min=(float(bmin[0]), float(bmin[1]), float(bmin[2])),
-        bounds_max=(float(bmax[0]), float(bmax[1]), float(bmax[2])),
-    )
-
-
-def _point_to_triangles_min_dist(
-    pts: np.ndarray, verts: np.ndarray, faces: np.ndarray
-) -> np.ndarray:
-    """Exact Euclidean distance from each 3D point in ``pts`` (P, 3) to triangle mesh (verts, faces)."""
-    v = np.asarray(verts, dtype=np.float64)
-    f = np.asarray(faces, dtype=np.int64)
-    a = v[f[:, 0]]  # (F, 3)
-    b = v[f[:, 1]]
-    c = v[f[:, 2]]
-    ab = b - a
-    ac = c - a
-    bc = c - b
-    ab_len2 = np.maximum(np.sum(ab * ab, axis=1), 1e-18)
-    ac_len2 = np.maximum(np.sum(ac * ac, axis=1), 1e-18)
-    bc_len2 = np.maximum(np.sum(bc * bc, axis=1), 1e-18)
-    fn = np.cross(ab, ac)
-    fn_len2 = np.maximum(np.sum(fn * fn, axis=1), 1e-18)
-    fn_unit = fn / np.sqrt(fn_len2)[:, None]
-
-    out = np.full(len(pts), float("inf"), dtype=np.float64)
-    # Chunk over points to bound memory cleanly
-    chunk = 64
-    for s in range(0, len(pts), chunk):
-        p = pts[s : s + chunk]  # (C, 3)
-        ap = p[:, None, :] - a[None, :, :]  # (C, F, 3)
-        # Signed plane distance & projected point on triangle plane
-        d_plane = np.sum(ap * fn_unit[None, :, :], axis=2)  # (C, F)
-        proj = p[:, None, :] - d_plane[:, :, None] * fn_unit[None, :, :]
-        # Barycentric inside test via edge cross-dot with fn
-        c0 = np.sum(np.cross(ab[None, :, :], proj - a[None, :, :]) * fn[None, :, :], axis=2)
-        c1 = np.sum(np.cross(bc[None, :, :], proj - b[None, :, :]) * fn[None, :, :], axis=2)
-        c2 = np.sum(np.cross(-ac[None, :, :], proj - c[None, :, :]) * fn[None, :, :], axis=2)
-        inside = (c0 >= -1e-12) & (c1 >= -1e-12) & (c2 >= -1e-12)
-        dist2 = np.where(inside, d_plane * d_plane, float("inf"))
-
-        # Closest point on each of the 3 edges (handles points projecting outside triangle)
-        t_ab = np.clip(np.sum(ap * ab[None, :, :], axis=2) / ab_len2[None, :], 0.0, 1.0)
-        e_ab = ap - t_ab[:, :, None] * ab[None, :, :]
-        dist2 = np.minimum(dist2, np.sum(e_ab * e_ab, axis=2))
-
-        t_ac = np.clip(np.sum(ap * ac[None, :, :], axis=2) / ac_len2[None, :], 0.0, 1.0)
-        e_ac = ap - t_ac[:, :, None] * ac[None, :, :]
-        dist2 = np.minimum(dist2, np.sum(e_ac * e_ac, axis=2))
-
-        bp = p[:, None, :] - b[None, :, :]
-        t_bc = np.clip(np.sum(bp * bc[None, :, :], axis=2) / bc_len2[None, :], 0.0, 1.0)
-        e_bc = bp - t_bc[:, :, None] * bc[None, :, :]
-        dist2 = np.minimum(dist2, np.sum(e_bc * e_bc, axis=2))
-
-        out[s : s + chunk] = np.sqrt(np.maximum(np.min(dist2, axis=1), 0.0))
-    return out
-
-
-def _surface_chamfer_mm(
-    v_a: np.ndarray,
-    f_a: np.ndarray,
-    v_b: np.ndarray,
-    f_b: np.ndarray,
-    *,
-    num_samples: int = 320,
-) -> float:
-    """Exact bidirectional point-to-triangle surface Chamfer distance (mm), zero MC floor."""
-    if len(v_a) == 0 or len(f_a) == 0 or len(v_b) == 0 or len(f_b) == 0:
-        return 999.0
-    pa = sample_mesh_surface(v_a, f_a, num_samples=num_samples, seed=42)
-    pb = sample_mesh_surface(v_b, f_b, num_samples=num_samples, seed=42)
-    d_a2b = _point_to_triangles_min_dist(pa, v_b, f_b)
-    d_b2a = _point_to_triangles_min_dist(pb, v_a, f_a)
-    return 0.5 * (float(np.mean(d_a2b)) + float(np.mean(d_b2a))) * 1000.0
+__all__ = [
+    "MeshMassAndTopology",
+    "WgpCalibItemResult",
+    "WgpCalibSuiteReport",
+    "compute_mesh_mass_and_topology",
+    "run_wgp_calib_verification_suite",
+]
 
 
 def _check_analytic_oracle(
@@ -326,8 +154,9 @@ def _check_analytic_oracle(
             )
 
     cavity_verified: bool | None = None
+    cavity_ring_area_m2: float | None = None
     if spec.require_interior_cavity_slice:
-        slices, _, _ = extract_exact_mesh_slice_stack(
+        slices, _ts, _cav_cnt = extract_exact_mesh_slice_stack(
             compiled.merged_vertices,
             compiled.merged_faces,
             axis="Y",
@@ -340,6 +169,54 @@ def _check_analytic_oracle(
             failures.append(
                 f"expected interior cavity at slice t={spec.cavity_slice_t:.2f} not detected"
             )
+        if spec.expected_cavity_ring_area_m2 is not None:
+            # Measure cross-sectional ring area on the cavity-bearing part (or merged mesh)
+            # at higher grid resolution using exact padded slice-plane world bounds.
+            ring_verts = compiled.merged_vertices
+            ring_faces = compiled.merged_faces
+            if len(compiled.parts) > 1:
+                for p in compiled.parts:
+                    psl, _, _ = extract_exact_mesh_slice_stack(
+                        p.vertices,
+                        p.faces,
+                        axis="Y",
+                        num_slices=1,
+                        grid_size=64,
+                        t_range=(spec.cavity_slice_t, spec.cavity_slice_t),
+                    )
+                    if _mask_has_interior_cavity(psl[0]):
+                        ring_verts = p.vertices
+                        ring_faces = p.faces
+                        break
+            ring_grid = 128
+            ring_slices, _, _ = extract_exact_mesh_slice_stack(
+                ring_verts,
+                ring_faces,
+                axis="Y",
+                num_slices=1,
+                grid_size=ring_grid,
+                t_range=(spec.cavity_slice_t, spec.cavity_slice_t),
+            )
+            if len(ring_verts) > 0 and ring_slices[0].size > 0:
+                rbmin = np.min(np.asarray(ring_verts, dtype=np.float64), axis=0)
+                rbmax = np.max(np.asarray(ring_verts, dtype=np.float64), axis=0)
+                dx_raw = float(rbmax[0] - rbmin[0])
+                dz_raw = float(rbmax[2] - rbmin[2])
+                pad_x = max(0.06 * dx_raw, 1e-4)
+                pad_z = max(0.06 * dz_raw, 1e-4)
+                span_x = dx_raw + 2.0 * pad_x
+                span_z = dz_raw + 2.0 * pad_z
+                cell_area = (span_x / float(ring_grid - 1)) * (span_z / float(ring_grid - 1))
+                cavity_ring_area_m2 = float(np.sum(ring_slices[0])) * cell_area
+                rel_ring = abs(cavity_ring_area_m2 - spec.expected_cavity_ring_area_m2) / max(
+                    spec.expected_cavity_ring_area_m2, 1e-12
+                )
+                if rel_ring > 0.20:
+                    failures.append(
+                        f"cavity ring area {cavity_ring_area_m2:.6f} m^2 deviates "
+                        f"{rel_ring * 100:.1f}% from expected "
+                        f"{spec.expected_cavity_ring_area_m2:.6f} m^2 (> 20%)"
+                    )
 
     if spec.require_grounded_y_zero and abs(merged_m.bounds_min[1]) > 0.0025:
         failures.append(
@@ -358,6 +235,9 @@ def _check_analytic_oracle(
             "total_euler_chi": merged_m.euler_chi,
             "non_manifold_edges": merged_m.non_manifold_edges,
             "cavity_verified": cavity_verified,
+            "cavity_ring_area_m2": round(cavity_ring_area_m2, 6)
+            if cavity_ring_area_m2 is not None
+            else None,
             "parts": part_reports,
         },
     )
@@ -366,9 +246,21 @@ def _check_analytic_oracle(
 def _check_aether_cpp_oracle(
     spec: WgpCalibSpec,
     aether_oracle_bin: Path | None,
+    *,
+    require_aether_oracle: bool = False,
 ) -> tuple[bool, list[str], dict[str, Any]]:
-    if aether_oracle_bin is None or not aether_oracle_bin.is_file() or not spec.diff_oracle_parts:
-        return True, [], {"enabled": False, "checked_parts": []}
+    if not spec.diff_oracle_parts:
+        return True, [], {"enabled": False, "status": "not_applicable", "checked_parts": []}
+    if aether_oracle_bin is None or not aether_oracle_bin.is_file():
+        if require_aether_oracle:
+            return (
+                False,
+                [
+                    f"Oracle 2 required (--require-aether-oracle) but binary not found: {aether_oracle_bin}"
+                ],
+                {"enabled": False, "status": "missing_required_binary", "checked_parts": []},
+            )
+        return True, [], {"enabled": False, "status": "skipped_offline", "checked_parts": []}
 
     failures: list[str] = []
     checked: list[dict[str, Any]] = []
@@ -484,13 +376,20 @@ def _check_glb_external_oracle(
     validator_name = "numpy_glb"
     try:
         import trimesh
-
-        loaded: Any = trimesh.load(str(glb_path), force="mesh")
-        re_v = np.asarray(loaded.vertices, dtype=np.float64)
-        re_f = np.asarray(loaded.faces, dtype=np.int64)
-        validator_name = "trimesh"
-    except Exception:
+    except ImportError:
         re_v, re_f = load_staged_mesh_file(glb_path)
+    else:
+        try:
+            loaded: Any = trimesh.load(str(glb_path), force="mesh")
+            re_v = np.asarray(loaded.vertices, dtype=np.float64)
+            re_f = np.asarray(loaded.faces, dtype=np.int64)
+            validator_name = "trimesh"
+        except Exception as exc:
+            return (
+                False,
+                [f"trimesh failed to parse exported GLB '{glb_path.name}': {exc}"],
+                {"validator": "trimesh", "error": str(exc)},
+            )
 
     if len(re_v) != len(compiled.merged_vertices) or len(re_f) != len(compiled.merged_faces):
         failures.append(
@@ -518,6 +417,16 @@ def _check_glb_external_oracle(
         failures.append(
             f"GLB surface area drift: reloaded={re_m.surface_area_m2:.6f} vs compiled={ref_m.surface_area_m2:.6f}"
         )
+    if ref_m.boundary_edges == 0 and re_m.boundary_edges != 0:
+        failures.append(
+            f"GLB watertightness lost on reload: boundary_edges={re_m.boundary_edges} (expected 0)"
+        )
+    if ref_m.signed_volume_m3 > 1e-9:
+        vol_tol = max(1e-7, 1e-3 * abs(ref_m.signed_volume_m3))
+        if abs(re_m.signed_volume_m3 - ref_m.signed_volume_m3) > vol_tol:
+            failures.append(
+                f"GLB signed volume drift: reloaded={re_m.signed_volume_m3:.6e} vs compiled={ref_m.signed_volume_m3:.6e}"
+            )
 
     return (
         len(failures) == 0,
@@ -528,6 +437,8 @@ def _check_glb_external_oracle(
             "reloaded_vertices": len(re_v),
             "reloaded_faces": len(re_f),
             "max_vertex_drift_m": max_drift,
+            "watertight": re_m.boundary_edges == 0,
+            "signed_volume_m3": round(re_m.signed_volume_m3, 8),
         },
     )
 
@@ -537,6 +448,10 @@ def _check_param_sweep_oracle(
 ) -> tuple[bool, list[str], list[dict[str, Any]]]:
     failures: list[str] = []
     sweep_rows: list[dict[str, Any]] = []
+    expect_positive_vol = (
+        spec.expected_total_volume_m3 is not None and spec.expected_total_volume_m3 > 0.0
+    )
+    prev_scale_vol: tuple[float, float] | None = None
     for idx, overrides in enumerate(spec.param_sweep_cases):
         comp = compile_wgp_geo_blueprint(
             spec.blueprint,
@@ -544,9 +459,26 @@ def _check_param_sweep_oracle(
             strict_determinism_check=True,
         )
         m = compute_mesh_mass_and_topology(comp.merged_vertices, comp.merged_faces)
-        ok = comp.all_manifold and m.non_manifold_edges == 0 and m.valid_faces > 0
+        vol_ok = (not expect_positive_vol) or (m.signed_volume_m3 > 0.0)
+        ok = comp.all_manifold and m.non_manifold_edges == 0 and m.valid_faces > 0 and vol_ok
         if not ok:
-            failures.append(f"param_sweep[{idx}] {overrides} failed manifold/non-empty check")
+            failures.append(
+                f"param_sweep[{idx}] {overrides} failed manifold/positive-volume check "
+                f"(vol={m.signed_volume_m3:.6e})"
+            )
+        if expect_positive_vol and len(overrides) == 1:
+            pname, pval = next(iter(overrides.items()))
+            if pname.endswith("_scale") or pname in {"scale", "radius_scale", "height_scale"}:
+                if (
+                    prev_scale_vol is not None
+                    and pval > prev_scale_vol[0] + 1e-6
+                    and m.signed_volume_m3 <= prev_scale_vol[1]
+                ):
+                    failures.append(
+                        f"param_sweep[{idx}] {pname}={pval} violated volume monotonicity "
+                        f"({m.signed_volume_m3:.6e} <= {prev_scale_vol[1]:.6e})"
+                    )
+                prev_scale_vol = (float(pval), float(m.signed_volume_m3))
         sweep_rows.append(
             {
                 "overrides": overrides,
@@ -622,30 +554,66 @@ class WgpCalibSuiteReport:
 def run_wgp_calib_verification_suite(
     *,
     aether_oracle_bin: Path | None = None,
+    require_aether_oracle: bool = False,
     output_dir: Path | None = None,
     render_html_report: bool = False,
     calib_ids: list[str] | None = None,
+    wgp_dir: Path | None = None,
 ) -> WgpCalibSuiteReport:
     """Run all 4 independent oracles across ``WGP-Calib-v1`` standard models (``WC01..WC10``)."""
+    from synapse.recon.wgp_geo.schema import parse_wgp_geo_dsl, verify_wgp_geo_blueprint
+
     t0 = time.perf_counter()
     specs = build_wgp_calib_v1_models()
     if calib_ids:
         wanted = set(calib_ids)
         specs = [s for s in specs if s.calib_id in wanted]
 
+    resolved_oracle = aether_oracle_bin
+    if resolved_oracle is None:
+        auto_cand = (
+            Path(__file__).resolve().parents[4]
+            / "aether"
+            / "bazel-bin"
+            / "tools"
+            / "wgp_profile_sweep_oracle"
+        )
+        if auto_cand.is_file():
+            resolved_oracle = auto_cand
+
+    checked_wgp_dir = (
+        wgp_dir
+        if wgp_dir is not None
+        else Path(__file__).resolve().parents[3] / "benchmarks" / "wgp_calib_v1"
+    )
+
     results: list[WgpCalibItemResult] = []
     compiled_cache: dict[str, CompiledWgpAsset] = {}
     spec_cache: dict[str, WgpCalibSpec] = {}
-    cpp_enabled = bool(aether_oracle_bin is not None and aether_oracle_bin.is_file())
+    cpp_enabled = bool(resolved_oracle is not None and resolved_oracle.is_file())
 
     with tempfile.TemporaryDirectory(prefix="wgp_calib_") as tmp_s:
         glb_root = (output_dir / "glbs") if output_dir is not None else Path(tmp_s)
         glb_root.mkdir(parents=True, exist_ok=True)
 
         for spec in specs:
+            blueprint_to_compile = spec.blueprint
+            dsl_failures: list[str] = []
+            if checked_wgp_dir.is_dir():
+                matches = sorted(checked_wgp_dir.glob(f"{spec.calib_id}_*.wgp"))
+                if matches:
+                    try:
+                        parsed_bp = parse_wgp_geo_dsl(matches[0].read_text(encoding="utf-8"))
+                        verify_wgp_geo_blueprint(parsed_bp)
+                        blueprint_to_compile = parsed_bp
+                    except Exception as exc:
+                        dsl_failures.append(
+                            f"checked-in {matches[0].name} failed parse/verify: {exc}"
+                        )
+
             glb_path = glb_root / f"{spec.calib_id}.glb"
             compiled = compile_wgp_geo_blueprint(
-                spec.blueprint,
+                blueprint_to_compile,
                 export_glb_path=glb_path,
                 strict_determinism_check=True,
             )
@@ -653,17 +621,21 @@ def run_wgp_calib_verification_suite(
             spec_cache[spec.calib_id] = spec
 
             ok1, f1, rep1 = _check_analytic_oracle(spec, compiled)
-            ok2, f2, rep2 = _check_aether_cpp_oracle(spec, aether_oracle_bin)
+            ok2, f2, rep2 = _check_aether_cpp_oracle(
+                spec,
+                resolved_oracle,
+                require_aether_oracle=require_aether_oracle,
+            )
             ok3, f3, rep3 = _check_glb_external_oracle(compiled, glb_path)
             ok4, f4, rep4 = _check_param_sweep_oracle(spec)
 
-            all_fail = [*f1, *f2, *f3, *f4]
+            all_fail = [*dsl_failures, *f1, *f2, *f3, *f4]
             results.append(
                 WgpCalibItemResult(
                     calib_id=spec.calib_id,
                     title=spec.title,
                     category_group=spec.category_group,
-                    passed=(ok1 and ok2 and ok3 and ok4),
+                    passed=(len(dsl_failures) == 0 and ok1 and ok2 and ok3 and ok4),
                     failures=all_fail,
                     analytic_oracle=rep1,
                     cpp_diff_oracle=rep2,

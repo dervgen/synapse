@@ -11,9 +11,10 @@ from __future__ import annotations
 import ast
 import json
 import re
+from pathlib import Path
 from typing import Annotated, Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from synapse.errors import ContractValidationError
 from synapse.recon.blueprint.schema import (
@@ -235,6 +236,31 @@ class GeoConnection(BaseModel):
     blend_radius_mm: float = Field(default=4.0, ge=0.0, le=500.0)
 
 
+_SAFE_BLUEPRINT_ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]{0,127}$")
+
+
+def validate_safe_blueprint_id(value: str) -> str:
+    """Validate that *value* is a single-segment path-safe identifier (no traversal)."""
+    if not _SAFE_BLUEPRINT_ID_RE.fullmatch(value) or ".." in value or "/" in value or "\\" in value:
+        raise ContractValidationError(
+            f"NEG-WG01: unsafe blueprint_id {value!r}; must match [A-Za-z0-9][A-Za-z0-9_.-]{{0,127}} without '..'.",
+            agent_fix_hint="Use a plain identifier such as 'ceramic_mug_v1' without path separators or '..'.",
+        )
+    return value
+
+
+def safe_output_path(root_dir: Path, filename: str) -> Path:
+    """Resolve *filename* strictly inside *root_dir*, rejecting path traversal."""
+    root_resolved = root_dir.resolve()
+    candidate = (root_resolved / filename).resolve()
+    if not candidate.is_relative_to(root_resolved) or candidate == root_resolved:
+        raise ContractValidationError(
+            f"NEG-WG01: output path {filename!r} escapes output directory {root_dir}.",
+            agent_fix_hint="Use a single-segment filename inside the configured output directory.",
+        )
+    return candidate
+
+
 class WgpGeoBlueprint(BaseModel):
     """Root WGP-Geo v1.0 deterministic 3D modeling blueprint (SYN-RFC-0078)."""
 
@@ -250,6 +276,11 @@ class WgpGeoBlueprint(BaseModel):
     parts: list[GeoPart] = Field(..., min_length=1)
     connections: list[GeoConnection] = Field(default_factory=list)
     provenance: BlueprintProvenance | None = None
+
+    @field_validator("blueprint_id")
+    @classmethod
+    def _validate_blueprint_id(cls, value: str) -> str:
+        return validate_safe_blueprint_id(value)
 
 
 def _compute_revolve_min_radial_wall_mm(profile_rz: list[tuple[float, float]]) -> float | None:
@@ -352,7 +383,17 @@ def verify_wgp_geo_blueprint(
     *,
     param_overrides: dict[str, float] | None = None,
 ) -> dict[str, float]:
-    """Enforce ``NEG-WG01..04`` formal pre-compilation invariants and return resolved params."""
+    """Enforce ``NEG-WG01..04`` & ``NEG-BP03`` formal pre-compilation invariants."""
+    validate_safe_blueprint_id(blueprint.blueprint_id)
+    if (
+        blueprint.provenance is not None
+        and blueprint.provenance.training_allowed
+        and blueprint.provenance.source in {"nano_banana_3", "gemini_vlm", "web_reference"}
+    ):
+        raise ContractValidationError(
+            f"NEG-BP03: provenance source={blueprint.provenance.source!r} must set training_allowed=False.",
+            agent_fix_hint="Set provenance.training_allowed=False for VLM/web-sourced blueprints.",
+        )
     if any(d <= 0.0 or d > 50.0 for d in blueprint.metric_bbox_m):
         raise ContractValidationError(
             f"NEG-WG01: metric_bbox_m must be in (0, 50] m, got {blueprint.metric_bbox_m}.",
@@ -570,12 +611,16 @@ def format_wgp_geo_dsl(blueprint: WgpGeoBlueprint) -> str:
         lines.append(f"  @part {part.part_id} {json.dumps(payload, sort_keys=True)}")
     for conn in blueprint.connections:
         lines.append(f"  @connect {json.dumps(conn.model_dump(exclude_none=True), sort_keys=True)}")
+    if blueprint.provenance is not None:
+        lines.append(
+            f"  @provenance {json.dumps(blueprint.provenance.model_dump(exclude_none=True), sort_keys=True)}"
+        )
     lines.append("}")
     return "\n".join(lines) + "\n"
 
 
 _BP_HEADER_RE = re.compile(
-    r'^@blueprint\s+([A-Za-z0-9_.-]+)\s+\[category:\s*"([^"]+)",\s*bbox_m:\s*(\[[^\]]+\])\]\s*\{$'
+    r'^@blueprint\s+([A-Za-z0-9][A-Za-z0-9_.-]{0,127})\s+\[category:\s*"([^"]+)",\s*bbox_m:\s*(\[[^\]]+\])\]\s*\{$'
 )
 
 
@@ -592,6 +637,7 @@ def parse_wgp_geo_dsl(dsl_text: str) -> WgpGeoBlueprint:
     constraints: list[dict[str, Any]] = []
     parts: list[dict[str, Any]] = []
     connections: list[dict[str, Any]] = []
+    provenance: dict[str, Any] | None = None
 
     for raw_line in stripped.splitlines():
         line = raw_line.strip()
@@ -604,7 +650,7 @@ def parse_wgp_geo_dsl(dsl_text: str) -> WgpGeoBlueprint:
                     f"NEG-WG01: malformed @blueprint header: {line!r}",
                     agent_fix_hint='Use: @blueprint <id> [category: "<cat>", bbox_m: [x, y, z]] {',
                 )
-            bp_id, category = m.group(1), m.group(2)
+            bp_id, category = validate_safe_blueprint_id(m.group(1)), m.group(2)
             b_list = json.loads(m.group(3))
             bbox = (float(b_list[0]), float(b_list[1]), float(b_list[2]))
         elif line.startswith("@param "):
@@ -623,22 +669,26 @@ def parse_wgp_geo_dsl(dsl_text: str) -> WgpGeoBlueprint:
         elif line.startswith("@connect "):
             _, _, json_part = line.partition(" ")
             connections.append(json.loads(json_part))
+        elif line.startswith("@provenance "):
+            _, _, json_part = line.partition(" ")
+            provenance = json.loads(json_part)
         else:
             raise ContractValidationError(
                 f"NEG-WG01: unrecognized WGP-Geo DSL directive: {line!r}",
-                agent_fix_hint="Use @blueprint, @param, @constraint, @part, or @connect.",
+                agent_fix_hint="Use @blueprint, @param, @constraint, @part, @connect, or @provenance.",
             )
 
-    return WgpGeoBlueprint.model_validate(
-        {
-            "wgp_version": "2.0.0",
-            "schema_version": "wgp_geo_blueprint.v1",
-            "blueprint_id": bp_id,
-            "category": category,
-            "metric_bbox_m": bbox,
-            "params": params,
-            "constraints": constraints,
-            "parts": parts,
-            "connections": connections,
-        }
-    )
+    payload: dict[str, Any] = {
+        "wgp_version": "2.0.0",
+        "schema_version": "wgp_geo_blueprint.v1",
+        "blueprint_id": bp_id,
+        "category": category,
+        "metric_bbox_m": bbox,
+        "params": params,
+        "constraints": constraints,
+        "parts": parts,
+        "connections": connections,
+    }
+    if provenance is not None:
+        payload["provenance"] = provenance
+    return WgpGeoBlueprint.model_validate(payload)

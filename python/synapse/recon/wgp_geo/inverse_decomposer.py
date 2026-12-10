@@ -11,7 +11,6 @@ Implements ``SYN-RFC-0078 PR-WG08`` (Tier 2, zero heavy runtime dependencies):
 
 from __future__ import annotations
 
-import math
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Protocol
@@ -19,8 +18,19 @@ from typing import Any, Protocol
 import numpy as np
 
 from synapse.errors import ContractValidationError
-from synapse.metrics.blueprint_fidelity import rasterize_mesh_ortho_mask
 from synapse.recon.blueprint.schema import BlueprintDomainCategory, BlueprintTopologyPolicy
+from synapse.recon.wgp_geo._inverse_hollow import (
+    HollowCavitySpec as HollowCavitySpec,
+)
+from synapse.recon.wgp_geo._inverse_hollow import (
+    apply_hollow_cavity_to_revolve as _apply_hollow_cavity_to_revolve,
+)
+from synapse.recon.wgp_geo._inverse_hollow import (
+    build_hollow_c_handle_loft as _build_hollow_c_handle_loft,
+)
+from synapse.recon.wgp_geo._inverse_hollow import (
+    evaluate_ortho_view_ious as _evaluate_ortho_view_ious,
+)
 from synapse.recon.wgp_geo.compiler import CompiledWgpAsset, WgpGeoCompiler
 from synapse.recon.wgp_geo.contour_snap import (
     detect_rotational_symmetry_and_profile,
@@ -35,21 +45,10 @@ from synapse.recon.wgp_geo.schema import (
     GeoParamDef,
     GeoPart,
     ModifierOp,
-    QuadLoftOp,
-    RevolveOp,
     TemplatePriorOp,
     WgpGeoBlueprint,
     verify_wgp_geo_blueprint,
 )
-
-
-@dataclass(frozen=True)
-class HollowCavitySpec:
-    """Measured internal hollow cavity geometry extracted from Contact Sheet slices."""
-
-    floor_y_frac: float  # normalized height fraction [0.04, 0.40] where inner floor begins
-    wall_thickness_m: float  # physical radial wall thickness in meters (e.g. 0.0055 m)
-    cavity_slice_count: int = 0
 
 
 @dataclass(frozen=True)
@@ -137,147 +136,6 @@ class VlmWgpBackend(Protocol):
         round_index: int,
         per_view_iou: dict[str, float],
     ) -> WgpGeoBlueprint: ...
-
-
-def _evaluate_ortho_view_ious(
-    compiled: CompiledWgpAsset,
-    target_masks: dict[str, np.ndarray],
-    bbox_min: np.ndarray,
-    bbox_max: np.ndarray,
-) -> tuple[float, dict[str, float]]:
-    per_view: dict[str, float] = {}
-    for vid in ("front", "right", "top", "left", "back"):
-        if vid not in target_masks:
-            continue
-        tgt = np.asarray(target_masks[vid], dtype=bool)
-        gsize = int(tgt.shape[0])
-        ren = rasterize_mesh_ortho_mask(
-            compiled.merged_vertices,
-            compiled.merged_faces,
-            view=vid,
-            grid_size=gsize,
-            bbox_min=bbox_min,
-            bbox_max=bbox_max,
-        )
-        uni = int(np.sum(ren | tgt))
-        per_view[vid] = float(np.sum(ren & tgt)) / float(uni) if uni > 0 else 1.0
-    mean_iou = float(np.mean(list(per_view.values()))) if per_view else 0.0
-    return mean_iou, per_view
-
-
-def _apply_hollow_cavity_to_revolve(
-    rev_op: RevolveOp,
-    cavity: HollowCavitySpec,
-) -> RevolveOp:
-    """Convert a solid outer ``RevolveOp`` profile into a true hollow-walled vessel profile."""
-    pts = list(rev_op.profile_rz)
-    if len(pts) < 4:
-        return rev_op
-    # Strip closing top-axis pole (0, y_top) if present; keep bottom pole (0, y_bot) + outer wall
-    y_bot = float(pts[0][1])
-    y_top = max(float(p[1]) for p in pts)
-    span_y = max(y_top - y_bot, 1e-4)
-    y_floor = y_bot + float(np.clip(cavity.floor_y_frac, 0.06, 0.45)) * span_y
-    wall_m = float(np.clip(cavity.wall_thickness_m, 0.0035, 0.015))
-
-    outer_wall = [(float(r), float(y)) for r, y in pts if float(r) > 1e-5]
-    if len(outer_wall) < 2:
-        return rev_op
-    # Sort outer wall ascending in Y
-    outer_wall.sort(key=lambda item: item[1])
-    max_outer_r = max(r for r, _ in outer_wall)
-    if max_outer_r - wall_m < 0.006:
-        return rev_op
-
-    above_floor = [(r, y) for r, y in outer_wall if y >= y_floor - 1e-5]
-    if len(above_floor) < 2:
-        r_top = outer_wall[-1][0]
-        above_floor = [(r_top, y_floor), (r_top, y_top)]
-
-    # Interpolate outer radius at exact y_floor so inner wall meets floor cleanly
-    r_at_floor = above_floor[0][0]
-    inner_wall: list[tuple[float, float]] = []
-    for r_out, y_val in reversed(above_floor):
-        r_in = max(0.004, r_out - wall_m)
-        inner_wall.append((round(r_in, 6), round(y_val, 6)))
-    r_floor_in = max(0.004, r_at_floor - wall_m)
-    if abs(inner_wall[-1][1] - y_floor) > 1e-4:
-        inner_wall.append((round(r_floor_in, 6), round(y_floor, 6)))
-
-    hollow_profile: list[tuple[float, float]] = [
-        (0.0, round(y_bot, 6)),
-        *[(round(r, 6), round(y, 6)) for r, y in outer_wall],
-        *inner_wall,
-        (0.0, round(y_floor, 6)),
-    ]
-    safe_min_wall_mm = round(max(2.5, wall_m * 1000.0 - 0.6), 2)
-    return rev_op.model_copy(
-        update={
-            "profile_rz": hollow_profile,
-            "min_wall_mm": safe_min_wall_mm,
-        }
-    )
-
-
-def _build_hollow_c_handle_loft(
-    front_mask: np.ndarray,
-    *,
-    metric_bbox_m: tuple[float, float, float],
-    side: str = "right",
-    tube_radius_m: float | None = None,
-    open_ends: bool = False,
-) -> QuadLoftOp:
-    """Build a true hollow C-shaped handle ``QuadLoftOp`` along the protrusion outer arc."""
-    fm = np.asarray(front_mask, dtype=bool)
-    ys, xs = np.nonzero(fm)
-    bx, by, bz = metric_bbox_m
-    y0, y1 = int(np.min(ys)), int(np.max(ys))
-    x0, x1 = int(np.min(xs)), int(np.max(xs))
-    span_x = max(x1 - x0 + 1, 1)
-    side_sign = 1.0 if side != "left" else -1.0
-
-    r_tube = (
-        float(np.clip(tube_radius_m, 0.0045, 0.0095))
-        if tube_radius_m is not None
-        else float(np.clip(0.22 * bx, 0.0055, 0.0080))
-    )
-    r_tube_z = float(np.clip(r_tube * 0.85, 0.0040, min(0.0075, 0.48 * bz)))
-    # Embed upper & lower handle ends slightly inside the adjacent core wall for clean fillet union
-    x_embed = -side_sign * (0.5 * bx + 0.0045)
-    t_samples = (0.08, 0.20, 0.35, 0.50, 0.65, 0.80, 0.92)
-    spine: list[tuple[float, float, float]] = []
-    radii: list[tuple[float, float]] = []
-    for idx, t_frac in enumerate(t_samples):
-        y_local = (0.5 - t_frac) * by
-        if idx == 0 or idx == len(t_samples) - 1:
-            x_local = x_embed
-        else:
-            row_y = round(y0 + t_frac * (y1 - y0))
-            row_lo = max(y0, row_y - 2)
-            row_hi = min(y1 + 1, row_y + 3)
-            _, rxs = np.nonzero(fm[row_lo:row_hi, :])
-            if len(rxs) > 0:
-                far_px = float(np.max(rxs)) if side_sign > 0 else float(np.min(rxs))
-                far_norm = (far_px - 0.5 * (x0 + x1)) / float(span_x)
-                x_far_m = far_norm * bx
-                x_local = x_far_m - side_sign * r_tube
-                # Ensure mid-arc bows cleanly outward past the core wall to guarantee an open hole
-                min_out = side_sign * max(0.0, 0.10 * bx)
-                x_local = max(x_local, min_out) if side_sign > 0 else min(x_local, min_out)
-            else:
-                arc = math.sin(math.pi * t_frac)
-                x_local = side_sign * ((0.5 * bx - r_tube) * arc)
-        spine.append((round(x_local, 6), round(y_local, 6), 0.0))
-        radii.append((round(r_tube, 6), round(r_tube_z, 6)))
-
-    return QuadLoftOp(
-        spine_3d=spine,
-        radii_profile_m=radii,
-        ring_vertex_count=16,
-        open_start_ring=open_ends,
-        open_end_ring=open_ends,
-        closed_loop=False,
-    )
 
 
 def _classify_and_snap_part(
@@ -738,7 +596,11 @@ def refine_blueprint_closed_loop(
             )
             if patched is not current_bp:
                 try:
-                    c_patch = compiler.compile(patched, param_overrides=current_params)
+                    patched_params: dict[str, float] = {
+                        p.name: float(current_params.get(p.name, p.default_value))
+                        for p in patched.params
+                    }
+                    c_patch = compiler.compile(patched, param_overrides=patched_params)
                     iou_p, pv_p = _evaluate_ortho_view_ious(
                         c_patch, target_ortho_masks, bbox_min, bbox_max
                     )
@@ -747,6 +609,18 @@ def refine_blueprint_closed_loop(
                         compiled = c_patch
                         best_iou = iou_p
                         per_view = pv_p
+                        current_params = patched_params
+                        ranges = {
+                            p.name: (
+                                float(p.min_value)
+                                if p.min_value is not None
+                                else p.default_value * 0.5,
+                                float(p.max_value)
+                                if p.max_value is not None
+                                else p.default_value * 1.5,
+                            )
+                            for p in current_bp.params
+                        }
                 except ContractValidationError:
                     pass
 

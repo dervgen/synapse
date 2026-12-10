@@ -214,6 +214,7 @@ def _cmd_wgp_geo_verify(args: argparse.Namespace) -> dict[str, Any]:
 
 def _cmd_wgp_geo_compile(args: argparse.Namespace) -> dict[str, Any]:
     from synapse.recon.wgp_geo import compile_wgp_geo_blueprint
+    from synapse.recon.wgp_geo.schema import safe_output_path
 
     bp_path = Path(str(args.blueprint_path))
     bp = _load_blueprint_file(bp_path)
@@ -223,7 +224,7 @@ def _cmd_wgp_geo_compile(args: argparse.Namespace) -> dict[str, Any]:
     if out_raw:
         out_dir = Path(str(out_raw))
         out_dir.mkdir(parents=True, exist_ok=True)
-        glb_path = out_dir / f"{bp.blueprint_id}.glb"
+        glb_path = safe_output_path(out_dir, f"{bp.blueprint_id}.glb")
 
     compiled = compile_wgp_geo_blueprint(
         bp,
@@ -358,6 +359,8 @@ def _cmd_wgp_geo_decompose(args: argparse.Namespace) -> dict[str, Any]:
             model=str(getattr(args, "vlm_model", "gemini-4-hydrogen")),
             strict=bool(getattr(args, "strict_vlm", False)),
             raw_image_paths={k: p for k, p in raw_paths.items() if p.suffix.lower() != ".npy"},
+            hollow_cavity=hollow_cavity,
+            front_ink_mask=front_ink,
         )
 
     res = decompose_views_to_wgp_geo(
@@ -384,25 +387,45 @@ def _cmd_wgp_geo_decompose(args: argparse.Namespace) -> dict[str, Any]:
             payload["vlm_fallback_reason"] = vlm_backend.fallback_reason
     out_raw = getattr(args, "output", None)
     if out_raw:
+        import hashlib
+
         from synapse.bench._blueprint_review_html import (
             render_blueprint_review_markdown,
             render_mesh_ortho_preview_png,
             render_slice_montage_png,
         )
         from synapse.recon.blueprint.assembler import export_assembled_glb
+        from synapse.recon.wgp_geo.schema import safe_output_path
 
         out_dir = Path(str(out_raw))
         out_dir.mkdir(parents=True, exist_ok=True)
-        wgp_file = out_dir / f"{res.blueprint.blueprint_id}.wgp"
+        wgp_file = safe_output_path(out_dir, f"{res.blueprint.blueprint_id}.wgp")
         wgp_file.write_text(format_wgp_geo_dsl(res.blueprint), encoding="utf-8")
-        json_file = out_dir / f"{res.blueprint.blueprint_id}.wgp.json"
+        json_file = safe_output_path(out_dir, f"{res.blueprint.blueprint_id}.wgp.json")
         json_file.write_text(res.blueprint.model_dump_json(indent=2), encoding="utf-8")
-        glb_file = out_dir / f"{res.blueprint.blueprint_id}.glb"
+        glb_file = safe_output_path(out_dir, f"{res.blueprint.blueprint_id}.glb")
         export_assembled_glb(
             glb_file,
             res.compiled.parts,
             assembly_id=res.blueprint.blueprint_id,
         )
+
+        # Compute deterministic SHA-256 & 64-bit perceptual mask fingerprint (no placeholder hashes)
+        h_in = hashlib.sha256()
+        for k in sorted(masks.keys()):
+            h_in.update(k.encode("utf-8"))
+            h_in.update(np.ascontiguousarray(masks[k], dtype=np.uint8).tobytes())
+        input_sha256 = h_in.hexdigest()
+        first_mask = masks[sorted(masks.keys())[0]]
+        mh, mw = first_mask.shape
+        ys_idx = np.linspace(0, max(mh - 1, 0), 8).astype(int)
+        xs_idx = np.linspace(0, max(mw - 1, 0), 8).astype(int)
+        bits_64 = first_mask[np.ix_(ys_idx, xs_idx)].reshape(-1)
+        simhash_int = 0
+        for bit_idx, bval in enumerate(bits_64):
+            if bool(bval):
+                simhash_int |= 1 << bit_idx
+        simhash_hex = f"{simhash_int:016x}"
 
         # Emit Antigravity-native 6-view Markdown review dashboard alongside GLB
         prev_dir = out_dir / "previews"
@@ -425,9 +448,9 @@ def _cmd_wgp_geo_decompose(args: argparse.Namespace) -> dict[str, Any]:
             render_blueprint_review_markdown(
                 slot_id=res.blueprint.blueprint_id,
                 is_assembly=len(res.compiled.parts) > 1,
-                input_pack_sha256="wgp_decompose_input",
+                input_pack_sha256=input_sha256,
                 reference_mesh_sha256=res.compiled.geometry_sha256,
-                simhash64_2d="0000000000000000",
+                simhash64_2d=simhash_hex,
                 glb_relpath=glb_file.relative_to(out_dir).as_posix(),
                 auto_metrics=res.to_summary_dict(),
                 view_relpaths=view_relpaths,
