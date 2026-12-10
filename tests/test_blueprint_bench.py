@@ -177,7 +177,11 @@ def test_run_blueprint_bench_fast_ablation_and_script_cli(
     assert by_id["R3_quad_loft_and_assembly"].quad_ratio == pytest.approx(1.0)
     assert by_id["R3_quad_loft_and_assembly"].hair_penetration_ratio == 0.0
 
-    # Zero-CDN HTML & JSON readback
+    # Antigravity-native Markdown, Zero-CDN HTML & JSON readback
+    assert report.report_md_path is not None and report.report_md_path.is_file()
+    md_text = report.report_md_path.read_text(encoding="utf-8")
+    assert "BlueprintBench-v1 Ablation Report" in md_text
+    assert "`R1_single_axis_hollow_sdf`" in md_text
     assert report.report_html_path is not None and report.report_html_path.is_file()
     assert report.report_json_path is not None and report.report_json_path.is_file()
     html_text = report.report_html_path.read_text(encoding="utf-8")

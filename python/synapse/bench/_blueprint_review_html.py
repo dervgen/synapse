@@ -432,3 +432,121 @@ def render_blueprint_review_html(
 </body>
 </html>
 """
+
+
+def render_blueprint_review_markdown(
+    *,
+    slot_id: str,
+    is_assembly: bool,
+    input_pack_sha256: str,
+    reference_mesh_sha256: str,
+    simhash64_2d: str,
+    glb_relpath: str,
+    auto_metrics: dict[str, Any],
+    view_relpaths: dict[str, str],
+    slice_montage_relpath: str,
+    manifest_hint_path: str = "benchmarks/blueprint_bench/manifest_v1.json",
+    input_image_relpaths: dict[str, str] | None = None,
+) -> str:
+    """Render an Antigravity-native Markdown review report with embedded PNG preview links."""
+    mode_badge = "MULTI-PART ASSEMBLY" if is_assembly else "SINGLE PART"
+    r6_flag = "" if is_assembly else " --r6-na"
+
+    lines: list[str] = [
+        f"# BlueprintBench-v1 人工核查报告 · `{slot_id}` ({mode_badge})",
+        "",
+        "> **规范**：`SYN-RFC-0077` · **`NEG-BP09` 人工签核前置审计** · `training_allowed=false`  ",
+        "> 本文档为原生 Markdown 格式，可直接在 Antigravity / VS Code / GitHub 预览全部 6 视角渲染与切片条带。",
+        "",
+        "## 0. 资产指纹与产出路径",
+        "",
+        "| 字段 | 确定性指纹 / 相对路径 |",
+        "| :--- | :--- |",
+        f"| `slot_id` | `{slot_id}` |",
+        f"| `mode` | `{mode_badge}` |",
+        f"| `input_pack_sha256` | `{input_pack_sha256}` |",
+        f"| `reference_mesh_sha256` | `{reference_mesh_sha256}` |",
+        f"| `simhash64_2d` | `{simhash64_2d}` |",
+        f"| `generated_glb` | `{glb_relpath}` |",
+        "",
+    ]
+
+    if input_image_relpaths:
+        lines.extend(
+            [
+                "## 1. Nano Banana 3 原始输入蓝图",
+                "",
+                "| " + " | ".join(input_image_relpaths.keys()) + " |",
+                "| " + " | ".join(":---:" for _ in input_image_relpaths) + " |",
+                "| " + " | ".join(f"![{k}]({p})" for k, p in input_image_relpaths.items()) + " |",
+                "",
+            ]
+        )
+
+    sec_offset = 1 if input_image_relpaths else 0
+    row1 = ("front", "back", "left")
+    row2 = ("right", "top", "iso")
+    lines.extend(
+        [
+            f"## {1 + sec_offset}. 六视角 3D 产出预览 (Front / Back / Left / Right / Top / 3/4 Iso)",
+            "",
+            "| Front | Back | Left |",
+            "| :---: | :---: | :---: |",
+            "| "
+            + " | ".join(f"![{v}]({view_relpaths[v]})" if v in view_relpaths else "—" for v in row1)
+            + " |",
+            "",
+            "| Right | Top | 3/4 Iso |",
+            "| :---: | :---: | :---: |",
+            "| "
+            + " | ".join(f"![{v}]({view_relpaths[v]})" if v in view_relpaths else "—" for v in row2)
+            + " |",
+            "",
+            f"## {2 + sec_offset}. 关键横截面切片抽样条带",
+            "",
+            f"![Cross-section slice montage]({slice_montage_relpath})",
+            "",
+            f"## {3 + sec_offset}. 自动几何与拓扑预检指标",
+            "",
+            "| 指标 | 实测值 |",
+            "| :--- | :--- |",
+        ]
+    )
+
+    for k, v in auto_metrics.items():
+        val_str = json.dumps(v, ensure_ascii=False) if isinstance(v, (dict, list)) else str(v)
+        lines.append(f"| `{k}` | `{val_str}` |")
+
+    lines.extend(
+        [
+            "",
+            f"## {4 + sec_offset}. 6 项人工核查 Rubric 签核清单 (`NEG-BP09`)",
+            "",
+        ]
+    )
+    for item_id, title_zh, desc_zh in RUBRIC_DESCRIPTIONS:
+        lines.append(f"- [ ] **`{item_id}` · {title_zh}**：{desc_zh}")
+
+    lines.extend(
+        [
+            "",
+            f"## {5 + sec_offset}. 人工签收 / 驳回 CLI 命令",
+            "",
+            "```bash",
+            "# 核查通过 → 锁定 SHA256/SimHash64 入库黄金测试集：",
+            f"uv run synapse recon blueprint curate approve {slot_id} \\",
+            f"  --manifest {manifest_hint_path} \\",
+            "  --bundle-dir . \\",
+            f"  --reviewer <your_name> --pass-all{r6_flag} \\",
+            '  --notes "verified in review_dashboard.md"',
+            "",
+            "# 发现源图漂移/阶梯/粘连 → 驳回并标记重绘：",
+            f"uv run synapse recon blueprint curate reject {slot_id} \\",
+            f"  --manifest {manifest_hint_path} \\",
+            "  --reviewer <your_name> --status needs_regen \\",
+            '  --notes "<describe defect found in R1..R6>"',
+            "```",
+            "",
+        ]
+    )
+    return "\n".join(lines)

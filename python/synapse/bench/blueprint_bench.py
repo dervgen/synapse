@@ -111,6 +111,7 @@ class BlueprintBenchReport:
     approved_gold_count: int
     total_manifest_slots: int
     recipes: list[BlueprintAblationRecipeRow] = field(default_factory=list)
+    report_md_path: Path | None = None
     report_html_path: Path | None = None
     report_json_path: Path | None = None
 
@@ -123,6 +124,7 @@ class BlueprintBenchReport:
             "approved_gold_count": self.approved_gold_count,
             "total_manifest_slots": self.total_manifest_slots,
             "recipes": [r.to_dict() for r in self.recipes],
+            "report_md_path": str(self.report_md_path) if self.report_md_path else None,
             "report_html_path": str(self.report_html_path) if self.report_html_path else None,
             "report_json_path": str(self.report_json_path) if self.report_json_path else None,
         }
@@ -624,6 +626,7 @@ def run_blueprint_bench_ablation(
         )
 
     all_passed = all(r.passed for r in recipes)
+    md_path: Path | None = None
     html_path: Path | None = None
     json_path: Path | None = None
     prelim = BlueprintBenchReport(
@@ -636,8 +639,26 @@ def run_blueprint_bench_ablation(
     if output_dir is not None:
         out = Path(output_dir)
         out.mkdir(parents=True, exist_ok=True)
+        md_path = out / "blueprint_bench_report.md"
         html_path = out / "blueprint_bench_report.html"
         json_path = out / "blueprint_bench_report.json"
+        md_lines = [
+            f"# BlueprintBench-v1 Ablation Report (`{mode}`)",
+            "",
+            f"- **All Passed**: `{'PASS' if all_passed else 'FAIL'}`",
+            f"- **Approved Gold Slots**: `{len(manifest.approved_slots)} / {len(manifest.slots)}`",
+            "",
+            "| Recipe | Description | Slice IoU | Finger Sep | Quad Ratio | Manifold | Hair Pen | Elapsed (ms) | Status | Notes |",
+            "| :--- | :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :--- |",
+        ]
+        for r in recipes:
+            md_lines.append(
+                f"| `{r.recipe_id}` | {r.description} | `{r.slice_section_iou:.4f}` | "
+                f"`{r.finger_separation_score:.3f}` | `{r.quad_ratio:.3f}` | "
+                f"`{r.is_manifold}` | `{r.hair_penetration_ratio:.4f}` | "
+                f"`{r.elapsed_ms:.1f}` | `{'PASS' if r.passed else 'FAIL'}` | {r.notes} |"
+            )
+        md_path.write_text("\n".join(md_lines) + "\n", encoding="utf-8")
         html_path.write_text(_render_bench_html(prelim), encoding="utf-8")
 
     final_report = BlueprintBenchReport(
@@ -646,6 +667,7 @@ def run_blueprint_bench_ablation(
         approved_gold_count=len(manifest.approved_slots),
         total_manifest_slots=len(manifest.slots),
         recipes=recipes,
+        report_md_path=md_path,
         report_html_path=html_path,
         report_json_path=json_path,
     )

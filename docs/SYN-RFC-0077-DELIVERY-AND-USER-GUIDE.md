@@ -109,13 +109,13 @@ uv run synapse recon blueprint assemble data/blueprints_staging/BP09_humanoid_mo
 ```bash
 # Step 1: 将 Nano Banana 3 生成图按 slot_id 放入 data/blueprints_staging/<slot_id>/
 
-# Step 2: 一键校验 + 3D 生长 + 4色布线投影 + 生成零 CDN 6 视角审查面板
+# Step 2: 一键校验 + 3D 生长 + 4色布线投影 + 生成 Antigravity 原生 Markdown 审查报告 (review_dashboard.md)
 uv run synapse recon blueprint curate build-review BP01_ceramic_mug_hollow \
   data/blueprints_staging/BP01_ceramic_mug_hollow \
   -o data/blueprints_staging/BP01_ceramic_mug_hollow/review \
   --layers 128 --grid-res 64 --json
 
-# Step 3a: 打开 review/review_dashboard.html 目视核查 R1..R6；合格则签收入库并锁定 SHA256/SimHash64
+# Step 3a: 在 Antigravity 中直接打开 review/review_dashboard.md 目视核查 R1..R6（含 6 视角 PNG 与切片条带）；合格则签收入库
 uv run synapse recon blueprint curate approve BP01_ceramic_mug_hollow \
   --manifest benchmarks/blueprint_bench/manifest_v1.json \
   --bundle-dir data/blueprints_staging/BP01_ceramic_mug_hollow/review \
