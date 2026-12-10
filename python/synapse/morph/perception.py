@@ -71,9 +71,12 @@ class FoundaryServingPerceptionClient:
     and ``dinov2_embed`` commercial Apache-2.0 identity embeddings when ``base_url`` is configured.
     """
 
-    def __init__(self, base_url: str, *, timeout_sec: float = 15.0) -> None:
+    def __init__(
+        self, base_url: str, *, timeout_sec: float = 15.0, allow_loopback: bool = False
+    ) -> None:
         self.base_url = base_url.strip().rstrip("/")
         self.timeout_sec = float(timeout_sec)
+        self.allow_loopback = bool(allow_loopback)
 
     def _post_json(self, path: str, payload: dict[str, Any]) -> dict[str, Any]:
         from synapse.bridge.http_security import safe_urlopen
@@ -86,8 +89,14 @@ class FoundaryServingPerceptionClient:
             headers={"Content-Type": "application/json"},
             method="POST",
         )
-        with safe_urlopen(req, timeout=self.timeout_sec, allow_loopback=True) as resp:
-            return dict(json.loads(resp.read().decode("utf-8")))
+        max_bytes = 16 * 1024 * 1024
+        with safe_urlopen(
+            req, timeout=self.timeout_sec, allow_loopback=self.allow_loopback
+        ) as resp:
+            raw = resp.read(max_bytes + 1)
+            if len(raw) > max_bytes:
+                raise ValueError(f"Perception response exceeded {max_bytes} byte limit.")
+            return dict(json.loads(raw.decode("utf-8")))
 
     def segment_image(
         self,

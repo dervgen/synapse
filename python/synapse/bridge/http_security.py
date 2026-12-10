@@ -358,3 +358,24 @@ def safe_urlopen(
 
     opener = build_safe_opener(allow_loopback=allow_loopback)
     return opener.open(req, timeout=timeout)
+
+
+def read_bounded_response(resp: Any, *, max_bytes: int = 16 * 1024 * 1024) -> bytes:
+    """Read at most ``max_bytes`` from an HTTP response, raising ValueError if exceeded."""
+    raw = bytes(resp.read(max_bytes + 1))
+    if len(raw) > max_bytes:
+        raise ValueError(f"HTTP response exceeded {max_bytes} byte limit.")
+    return raw
+
+
+def bounded_zlib_decompress(
+    data: bytes, *, wbits: int = 15, max_bytes: int = 64 * 1024 * 1024
+) -> bytes:
+    """Decompress zlib/raw-deflate bytes with an upper output size ceiling."""
+    import zlib
+
+    decomp = zlib.decompressobj(wbits)
+    out = decomp.decompress(data, max_bytes + 1)
+    if len(out) > max_bytes or not decomp.eof:
+        raise ValueError(f"Decompressed payload exceeds {max_bytes} byte limit.")
+    return out

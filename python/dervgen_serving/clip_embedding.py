@@ -617,16 +617,19 @@ def _default_dinov2_loader(model_dir: Path, candidates: list[Path]) -> Dinov2Enc
     )
 
 
-def _parse_allowed_callback_hosts() -> tuple[
-    set[str], list[ipaddress.IPv4Network | ipaddress.IPv6Network]
-]:
-    """Parse ``DERVGEN_ALLOWED_CALLBACK_HOSTS`` comma-separated hostnames, IPs, or CIDRs."""
-    raw = os.environ.get("DERVGEN_ALLOWED_CALLBACK_HOSTS", "").strip()
+def _parse_allowed_outbound_hosts(
+    purpose: str = "callback",
+) -> tuple[set[str], list[ipaddress.IPv4Network | ipaddress.IPv6Network]]:
+    """Parse allowed hostnames/IPs/CIDRs strictly separated by purpose (image_url vs callback)."""
+    env_var = (
+        "DERVGEN_ALLOWED_IMAGE_HOSTS"
+        if purpose == "image_url"
+        else "DERVGEN_ALLOWED_CALLBACK_HOSTS"
+    )
+    raw = os.environ.get(env_var, "").strip()
     hosts: set[str] = set()
     networks: list[ipaddress.IPv4Network | ipaddress.IPv6Network] = []
-    if not raw:
-        return hosts, networks
-    for token in raw.split(","):
+    for token in raw.split(",") if raw else ():
         item = token.strip().lower().rstrip(".")
         if not item:
             continue
@@ -638,12 +641,16 @@ def _parse_allowed_callback_hosts() -> tuple[
                 pass
         if item.startswith("[") and "]" in item:
             item = item[1 : item.index("]")]
-        elif item.count(":") == 1:
-            host_part, port_part = item.split(":", 1)
-            if port_part.isdigit():
-                item = host_part
+        elif item.count(":") == 1 and item.split(":", 1)[1].isdigit():
+            item = item.split(":", 1)[0]
         hosts.add(item)
     return hosts, networks
+
+
+def _parse_allowed_callback_hosts() -> tuple[
+    set[str], list[ipaddress.IPv4Network | ipaddress.IPv6Network]
+]:
+    return _parse_allowed_outbound_hosts("callback")
 
 
 def _is_ip_allowed(
@@ -692,7 +699,7 @@ def validate_outbound_url(raw_url: str, *, purpose: str = "callback") -> str:
             error_code="ERR_SSRF_BLOCKED",
         )
 
-    allowed_hosts, allowed_networks = _parse_allowed_callback_hosts()
+    allowed_hosts, allowed_networks = _parse_allowed_outbound_hosts(purpose)
     if hostname in allowed_hosts:
         return cleaned
 
@@ -746,36 +753,31 @@ def validate_outbound_url(raw_url: str, *, purpose: str = "callback") -> str:
     return cleaned
 
 
-class _SSRFSafeRedirectHandler(urllib.request.HTTPRedirectHandler):
-    """Redirect handler that re-validates every redirect target against SSRF rules."""
-
-    def __init__(self, purpose: str) -> None:
-        super().__init__()
-        self._purpose = purpose
-
-    def redirect_request(
-        self,
-        req: urllib.request.Request,
-        fp: Any,
-        code: int,
-        msg: str,
-        headers: Any,
-        newurl: str,
-    ) -> urllib.request.Request | None:
-        validate_outbound_url(newurl, purpose=self._purpose)
-        return super().redirect_request(req, fp, code, msg, headers, newurl)
+def _is_explicitly_allowlisted_host(raw_url: str, purpose: str) -> bool:
+    host = (urllib.parse.urlsplit(raw_url.strip()).hostname or "").strip().lower().rstrip(".")
+    allowed_hosts, allowed_nets = _parse_allowed_outbound_hosts(purpose)
+    if host in allowed_hosts:
+        return True
+    try:
+        ip_lit = ipaddress.ip_address(host)
+    except ValueError:
+        return False
+    return any(ip_lit in net for net in allowed_nets)
 
 
 def fetch_image_from_url(raw_url: str, *, timeout_sec: float = 10.0) -> bytes:
-    """Download image bytes from an SSRF-validated HTTP/HTTPS URL with bounded size."""
+    """Download image bytes from an SSRF-validated HTTP/HTTPS URL with pinned-IP sockets."""
+    from synapse.bridge.http_security import safe_urlopen
+
     safe_url = validate_outbound_url(raw_url, purpose="image_url")
-    opener = urllib.request.build_opener(_SSRFSafeRedirectHandler("image_url"))
     req = urllib.request.Request(  # noqa: S310
-        safe_url,
-        headers={"User-Agent": "dervgen-serving/0.2"},
-        method="GET",
+        safe_url, headers={"User-Agent": "dervgen-serving/1.0"}, method="GET"
     )
-    with opener.open(req, timeout=timeout_sec) as resp:
+    with safe_urlopen(
+        req,
+        timeout=timeout_sec,
+        allow_loopback=_is_explicitly_allowlisted_host(safe_url, "image_url"),
+    ) as resp:
         data = resp.read(_MAX_IMAGE_DOWNLOAD_BYTES + 1)
     if len(data) > _MAX_IMAGE_DOWNLOAD_BYTES:
         raise ValueError(
@@ -788,14 +790,7 @@ def fetch_image_from_url(raw_url: str, *, timeout_sec: float = 10.0) -> bytes:
 
 def _resolve_allowed_media_roots() -> tuple[Path, ...]:
     raw = os.environ.get("DERVGEN_SERVING_MEDIA_ROOT", "").strip()
-    if not raw:
-        return ()
-    roots: list[Path] = []
-    for item in raw.split(os.pathsep):
-        cleaned = item.strip()
-        if cleaned:
-            roots.append(Path(cleaned).expanduser().resolve())
-    return tuple(roots)
+    return tuple(Path(c).expanduser().resolve() for s in raw.split(os.pathsep) if (c := s.strip()))
 
 
 def resolve_safe_media_image_path(raw_path: str) -> Path:
@@ -909,16 +904,18 @@ def post_catalog_embedding_callback(
     hmac_secret: str | None = None,
     timeout_sec: float = 10.0,
 ) -> int:
-    """Validate SSRF rules and POST signed ``ProcessingCallbackInput`` to Asset Vault."""
+    """Validate SSRF rules and POST signed ``ProcessingCallbackInput`` via pinned-IP sockets."""
+    from synapse.bridge.http_security import safe_urlopen
+
     safe_url = validate_outbound_url(callback_url, purpose="callback")
+    allow_lb = _is_explicitly_allowlisted_host(safe_url, "callback")
     secret = resolve_callback_secret() if hmac_secret is None else hmac_secret
     body = json.dumps(payload, separators=(",", ":")).encode()
     headers = {"Content-Type": "application/json"}
     if secret:
         headers[CALLBACK_SIGNATURE_HEADER] = sign_vault_callback(body, secret)
-    opener = urllib.request.build_opener(_SSRFSafeRedirectHandler("callback"))
     req = urllib.request.Request(safe_url, data=body, headers=headers, method="POST")  # noqa: S310
-    with opener.open(req, timeout=timeout_sec) as resp:
+    with safe_urlopen(req, timeout=timeout_sec, allow_loopback=allow_lb) as resp:
         return int(resp.status)
 
 

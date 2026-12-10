@@ -133,7 +133,7 @@ def _scan_security_and_spdx(repo_root: Path, rel_path: str, src: str) -> list[Hy
     for node in ast.walk(tree):
         if isinstance(node, ast.Call):
             fn = _dotted_call_name(node.func)
-            # 1a. Direct urllib.request.urlopen outside http_security.py
+            # 1a. Direct urllib.request.urlopen / opener.open outside http_security.py
             if (
                 fn in ("urlopen", "urllib.request.urlopen", "request.urlopen")
                 and rel_path not in _URLOPEN_ALLOWLIST
@@ -146,6 +146,17 @@ def _scan_security_and_spdx(repo_root: Path, rel_path: str, src: str) -> list[Hy
                         f"Direct '{fn}' is banned outside {_SPDX_SSOT_FILE.replace('models/spdx.py', 'bridge/http_security.py')}; use safe_urlopen().",
                     )
                 )
+            if (
+                fn == "opener.open" or fn.endswith("_opener.open") or fn == "build_opener"
+            ) and rel_path not in _URLOPEN_ALLOWLIST:
+                violations.append(
+                    HygieneViolation(
+                        "SEC-OPENER-OPEN",
+                        rel_path,
+                        node.lineno,
+                        f"Direct '{fn}' bypasses pinned-IP SSRF protection; use safe_urlopen() from synapse.bridge.http_security.",
+                    )
+                )
             # 1b. Unbounded zlib.decompress
             if fn == "zlib.decompress":
                 violations.append(
@@ -156,6 +167,36 @@ def _scan_security_and_spdx(repo_root: Path, rel_path: str, src: str) -> list[Hy
                         "Unbounded 'zlib.decompress' is banned; use zlib.decompressobj().decompress(data, max_bytes + 1).",
                     )
                 )
+            # 1c. Raw pickle.load / pickle.loads and torch.load(..., weights_only=False)
+            if fn in (
+                "pickle.load",
+                "pickle.loads",
+                "_pickle.load",
+                "_pickle.loads",
+                "cPickle.load",
+                "cPickle.loads",
+            ):
+                violations.append(
+                    HygieneViolation(
+                        "SEC-PICKLE",
+                        rel_path,
+                        node.lineno,
+                        f"Direct '{fn}' is banned (remote code execution risk); use .npz/.json or a restricted Unpickler.",
+                    )
+                )
+            if fn in ("torch.load", "torch_mod.load"):
+                wo_kw = next((kw for kw in node.keywords if kw.arg == "weights_only"), None)
+                if wo_kw is None or not (
+                    isinstance(wo_kw.value, ast.Constant) and wo_kw.value.value is True
+                ):
+                    violations.append(
+                        HygieneViolation(
+                            "SEC-TORCH-LOAD",
+                            rel_path,
+                            node.lineno,
+                            f"'{fn}' must explicitly pass weights_only=True to prevent pickle RCE.",
+                        )
+                    )
             # 1c. allow_pickle=True
             for kw in node.keywords:
                 if (
@@ -401,13 +442,13 @@ def run_hygiene_guard(
 
     report = GuardReport(repo_root=str(root))
 
-    py_dir = root / "python"
-    if py_dir.is_dir():
-        for p in sorted(py_dir.rglob("*.py")):
-            rel = p.relative_to(root).as_posix()
-            report.violations.extend(
-                _scan_security_and_spdx(root, rel, p.read_text(encoding="utf-8"))
-            )
+    for scan_root in (root / "python", root / "scripts"):
+        if scan_root.is_dir():
+            for p in sorted(scan_root.rglob("*.py")):
+                rel = p.relative_to(root).as_posix()
+                report.violations.extend(
+                    _scan_security_and_spdx(root, rel, p.read_text(encoding="utf-8"))
+                )
 
     loc_v, py_cnt, sc_cnt = _check_loc_entropy(root, ratchet)
     report.violations.extend(loc_v)

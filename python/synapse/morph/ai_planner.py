@@ -137,6 +137,7 @@ class VlmMorphPlanner:
         api_key: str | None = None,
         model_name: str = "qwen2.5-vl-7b",
         timeout_sec: float = 30.0,
+        allow_loopback: bool = False,
     ) -> None:
         self.vlm_endpoint_url = (
             vlm_endpoint_url or os.environ.get("OMNIMORPH_VLM_URL") or ""
@@ -149,6 +150,7 @@ class VlmMorphPlanner:
         ).strip()
         self.model_name = model_name
         self.timeout_sec = float(timeout_sec)
+        self.allow_loopback = bool(allow_loopback)
 
     def _call_live_vlm(
         self,
@@ -182,22 +184,17 @@ class VlmMorphPlanner:
             f"hotspots={json.dumps(hs_summary)}."
         )
         content_parts: list[dict[str, Any]] = [{"type": "text", "text": prompt}]
+
+        def _img_part(arr: NDArray[np.float64]) -> dict[str, Any]:
+            return {
+                "type": "image_url",
+                "image_url": {"url": f"data:image/png;base64,{_encode_rgb_png_b64(arr)}"},
+            }
+
         for idx, img in enumerate(target_rgbs[:3]):
-            content_parts.append(
-                {
-                    "type": "image_url",
-                    "image_url": {"url": f"data:image/png;base64,{_encode_rgb_png_b64(img)}"},
-                }
-            )
+            content_parts.append(_img_part(img))
             if idx < len(rendered_rgbs):
-                content_parts.append(
-                    {
-                        "type": "image_url",
-                        "image_url": {
-                            "url": f"data:image/png;base64,{_encode_rgb_png_b64(rendered_rgbs[idx])}"
-                        },
-                    }
-                )
+                content_parts.append(_img_part(rendered_rgbs[idx]))
 
         body = json.dumps(
             {
@@ -213,11 +210,13 @@ class VlmMorphPlanner:
         req = urllib.request.Request(
             self.vlm_endpoint_url, data=body, headers=headers, method="POST"
         )
-        from synapse.bridge.http_security import safe_urlopen
+        from synapse.bridge.http_security import read_bounded_response, safe_urlopen
 
         try:
-            with safe_urlopen(req, timeout=self.timeout_sec, allow_loopback=True) as resp:
-                raw = json.loads(resp.read().decode("utf-8"))
+            with safe_urlopen(
+                req, timeout=self.timeout_sec, allow_loopback=self.allow_loopback
+            ) as resp:
+                raw = json.loads(read_bounded_response(resp).decode("utf-8"))
             text = raw["choices"][0]["message"]["content"]
             parsed = json.loads(text)
             route = str(parsed.get("route_id", current_route))

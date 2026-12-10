@@ -109,7 +109,7 @@ def stage_open_motion_benchmark(
     max_frames: int | None = 150,
     max_clips: int = 20,
     copy_videos: bool = False,
-    allow_pickle: bool = True,
+    allow_pickle: bool = False,
 ) -> tuple[MotionBenchManifest, Path, list[dict[str, Any]]]:
     """Convert and stage open-source GT clips into a pickle-free Tier G MotionBench bundle."""
     info = OPEN_MOTION_DATASET_CATALOG.get(dataset_format)
@@ -253,10 +253,9 @@ def main(argv: list[str] | None = None) -> int:
     )
     parser.add_argument("--max-clips", type=int, default=20, help="Max sequences to stage.")
     parser.add_argument(
-        "--no-pickle",
-        action="store_true",
-        help="Reject .pkl files and require pickle-free .npz/.json inputs only.",
+        "--allow-pickle", action="store_true", default=False, help="Allow restricted .pkl loading."
     )
+    parser.add_argument("--no-pickle", action="store_true", help="Reject .pkl files (default).")
     parser.add_argument("--json", action="store_true", help="Emit pure JSON summary to stdout.")
     args = parser.parse_args(argv)
 
@@ -269,7 +268,7 @@ def main(argv: list[str] | None = None) -> int:
             target_fps=float(args.target_fps),
             max_frames=int(args.max_frames) if int(args.max_frames) > 0 else None,
             max_clips=int(args.max_clips),
-            allow_pickle=not bool(args.no_pickle),
+            allow_pickle=bool(args.allow_pickle) and not bool(args.no_pickle),
         )
         payload = {
             "status": "ok",

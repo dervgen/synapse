@@ -26,7 +26,6 @@ from __future__ import annotations
 
 import importlib
 import io
-import pickle
 import shutil
 import subprocess
 import zipfile
@@ -153,14 +152,39 @@ def _ingest_interhuman(
         )
         if limit > 0:
             pkls = pkls[:limit]
+        npzs = sorted(
+            n for n in zm.namelist() if n.endswith(".npz") and not n.startswith("__MACOSX")
+        )
+        pkls = sorted(
+            n for n in zm.namelist() if n.endswith(".pkl") and not n.startswith("__MACOSX")
+        )
+        if not npzs and pkls:
+            from synapse.errors import ContractValidationError
+
+            raise ContractValidationError(
+                f"ERR_UNSAFE_PICKLE_FORBIDDEN: Refusing to execute pickle.loads() on {len(pkls)} "
+                "remote InterHuman .pkl members; pre-convert archive to .npz in an offline sandbox.",
+                agent_fix_hint="Convert InterHuman motion .pkl files to .npz before staging.",
+            )
+        if limit > 0:
+            npzs = npzs[:limit]
         print(
-            f"[STAGE interhuman] FK evaluating {len(pkls)} 2-person pairs ({len(captions)} captions)...",
+            f"[STAGE interhuman] FK evaluating {len(npzs)} 2-person pairs ({len(captions)} captions)...",
             flush=True,
         )
-        for mem in pkls:
-            d = pickle.loads(zm.read(mem))  # noqa: S301
-            fps_raw = float(d.get("mocap_framerate", 30.0))
-            p1, p2 = d["person1"], d["person2"]
+        for mem in npzs:
+            with np.load(io.BytesIO(zm.read(mem)), allow_pickle=False) as d:
+                fps_raw = float(d["mocap_framerate"]) if "mocap_framerate" in d else 30.0
+                p1 = {
+                    "trans": np.asarray(d["p1_trans"], dtype=np.float32),
+                    "root_orient": np.asarray(d["p1_root_orient"], dtype=np.float32),
+                    "pose_body": np.asarray(d["p1_pose_body"], dtype=np.float32),
+                }
+                p2 = {
+                    "trans": np.asarray(d["p2_trans"], dtype=np.float32),
+                    "root_orient": np.asarray(d["p2_root_orient"], dtype=np.float32),
+                    "pose_body": np.asarray(d["p2_pose_body"], dtype=np.float32),
+                }
             t_raw = int(min(len(p1["trans"]), len(p2["trans"])))
             idx = _resample_indices(t_raw, fps_raw, 30.0, max_frames)
             if idx.shape[0] < 10:

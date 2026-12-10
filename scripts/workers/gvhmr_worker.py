@@ -196,7 +196,7 @@ def _convert_gvhmr_pt_to_synapse(
     )
     from synapse.recon.types import MocapKinematics
 
-    data: dict[str, Any] = torch.load(str(hmr_pt_path), map_location="cpu", weights_only=False)
+    data: dict[str, Any] = torch.load(str(hmr_pt_path), map_location="cpu", weights_only=True)
     smpl_global = data.get("smpl_params_global") or data.get("smpl_params_incam") or {}
     if not smpl_global:
         raise RuntimeError(f"GVHMR output missing 'smpl_params_global' in {hmr_pt_path}")
