@@ -375,6 +375,22 @@ def _make_meshopt_preset(preset_name: str) -> PostprocessFn:
     return _run
 
 
+def _stage_blueprint_slice_sdf_carve(
+    ctx: ReconStageContext, params: dict[str, Any]
+) -> ReconStageContext:
+    from synapse.recon.blueprint.stages import stage_blueprint_slice_sdf_carve
+
+    return stage_blueprint_slice_sdf_carve(ctx, params)
+
+
+def _stage_blueprint_silhouette_refine(
+    ctx: ReconStageContext, params: dict[str, Any]
+) -> ReconStageContext:
+    from synapse.recon.blueprint.stages import stage_blueprint_silhouette_refine
+
+    return stage_blueprint_silhouette_refine(ctx, params)
+
+
 POSTPROCESS_REGISTRY: dict[str, PostprocessFn] = {
     "pca_canonicalize_ground": _stage_pca_canonicalize_ground,
     "sanitize_cull_shells": _stage_sanitize_cull_shells,
@@ -386,6 +402,8 @@ POSTPROCESS_REGISTRY: dict[str, PostprocessFn] = {
     "qem_simplify_normals": _stage_qem_simplify_normals,
     "bilateral_symmetry_snap": _stage_bilateral_symmetry_snap,
     "uv_space_delight": _stage_uv_space_delight,
+    "blueprint_slice_sdf_carve": _stage_blueprint_slice_sdf_carve,
+    "blueprint_silhouette_refine": _stage_blueprint_silhouette_refine,
     "hybrid_h1_best_of_n": _stage_hybrid_h1_best_of_n,
     "hybrid_h3_macro_surgery": _stage_hybrid_h3_macro_surgery,
     "unirig_deform_audit": _stage_unirig_deform_audit,

@@ -44,6 +44,9 @@ class ReconStageContext:
     mesh_path: Path | None = None
     mesh_vertices: np.ndarray | None = None
     mesh_faces: np.ndarray | None = None
+    blueprint_pack_path: Path | None = None
+    blueprint_sdf_volume: np.ndarray | None = None
+    blueprint_topology_guides: dict[str, Any] | None = None
     stage_timings_sec: dict[str, float] = field(default_factory=dict)
     stage_metadata: dict[str, Any] = field(default_factory=dict)
 
@@ -64,6 +67,15 @@ class ReconStageContext:
             mesh_path=self.mesh_path,
             mesh_vertices=self.mesh_vertices.copy() if self.mesh_vertices is not None else None,
             mesh_faces=self.mesh_faces.copy() if self.mesh_faces is not None else None,
+            blueprint_pack_path=self.blueprint_pack_path,
+            blueprint_sdf_volume=(
+                self.blueprint_sdf_volume.copy() if self.blueprint_sdf_volume is not None else None
+            ),
+            blueprint_topology_guides=(
+                copy.deepcopy(self.blueprint_topology_guides)
+                if self.blueprint_topology_guides is not None
+                else None
+            ),
             stage_timings_sec=dict(self.stage_timings_sec),
             stage_metadata=copy.deepcopy(self.stage_metadata),
         )
@@ -368,6 +380,14 @@ def _make_neural_preprocess_stage(stage_id: str) -> PreprocessFn:
     return _fn
 
 
+def _stage_blueprint_ortho_calibrate(
+    ctx: ReconStageContext, params: dict[str, Any]
+) -> ReconStageContext:
+    from synapse.recon.blueprint.stages import stage_blueprint_ortho_calibrate
+
+    return stage_blueprint_ortho_calibrate(ctx, params)
+
+
 PREPROCESS_REGISTRY: dict[str, PreprocessFn] = {
     "alpha_crop_center": _stage_alpha_crop_center,
     "bg_chroma_flood": _stage_bg_chroma_flood,
@@ -377,6 +397,7 @@ PREPROCESS_REGISTRY: dict[str, PreprocessFn] = {
     "video_sharp_keyframe": _stage_video_sharp_keyframe,
     "pose_noise_inject": _stage_pose_noise_inject,
     "intrinsic_delight_pre": _stage_intrinsic_delight_pre,
+    "blueprint_ortho_calibrate": _stage_blueprint_ortho_calibrate,
     "rembg_birefnet": _make_neural_preprocess_stage("rembg_birefnet"),
     "sam2_mask": _make_neural_preprocess_stage("sam2_mask"),
     "mv_expand_zero123": _make_neural_preprocess_stage("mv_expand_zero123"),

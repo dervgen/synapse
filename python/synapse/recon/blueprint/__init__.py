@@ -28,6 +28,14 @@ from synapse.recon.blueprint.ingest import (
     validate_blueprint_pack,
     validate_blueprint_part,
 )
+from synapse.recon.blueprint.quad_loft import (
+    QuadLoftConfig,
+    QuadLoftResult,
+    extract_outer_contour_2d,
+    loft_part_from_blueprint,
+    loft_slice_stack_to_quad_mesh,
+    write_quad_obj,
+)
 from synapse.recon.blueprint.schema import (
     AssemblyBlueprintV1,
     AssemblyConnectionSpec,
@@ -92,6 +100,8 @@ __all__ = [
     "OrthoViewId",
     "OrthoViewSpec",
     "PartValidationReport",
+    "QuadLoftConfig",
+    "QuadLoftResult",
     "SliceCellReport",
     "SliceGrowthConfig",
     "SliceGrowthResult",
@@ -109,14 +119,18 @@ __all__ = [
     "extract_mesh_from_sdf_volume",
     "extract_open_boundary_loops",
     "extract_ortho_envelope",
+    "extract_outer_contour_2d",
     "grow_part_from_blueprint",
     "interpolate_sdf_stack_pchip",
     "load_assembly_blueprint",
     "load_part_manifest",
+    "loft_part_from_blueprint",
+    "loft_slice_stack_to_quad_mesh",
     "normalize_socket_name",
     "separate_semantic_guide_channels",
     "signed_distance_2d",
     "split_contact_sheet_and_align",
     "validate_blueprint_pack",
     "validate_blueprint_part",
+    "write_quad_obj",
 ]
