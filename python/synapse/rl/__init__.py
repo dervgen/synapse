@@ -50,11 +50,20 @@ from synapse.rl.sde_explorer import (
     SDEStepTransition,
     SDETrajectory,
 )
+from synapse.rl.wgp_geo_reward import (
+    CommercialWgpSeed,
+    WgpGeoPhysicalReward,
+    WgpGrpoTrainingPair,
+    compute_wgp_geo_physical_reward,
+    evaluate_wgp_grpo_promotion,
+    generate_commercial_parametric_variations,
+)
 
 __all__ = [
     "REWARD_WEIGHT_KEYS",
     "ActiveLearningCandidate",
     "ActiveLearningSelector",
+    "CommercialWgpSeed",
     "CompositeRewardBreakdown",
     "CompositeRewardConfig",
     "CompositeRewardModel",
@@ -80,8 +89,13 @@ __all__ = [
     "SDETrajectory",
     "SchedulerConfig",
     "SelfPacedRewardScheduler",
+    "WgpGeoPhysicalReward",
+    "WgpGrpoTrainingPair",
     "build_timestep_schedule",
     "compute_timestep_importance_weights",
+    "compute_wgp_geo_physical_reward",
+    "evaluate_wgp_grpo_promotion",
+    "generate_commercial_parametric_variations",
     "infer_model_input_dim",
     "select_sde_active_steps",
 ]

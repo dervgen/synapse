@@ -1,7 +1,7 @@
 ---
 type: RFC
 rfc_id: "SYN-RFC-0078"
-rfc_status: Draft
+rfc_status: Implemented
 title: "SYN-RFC-0078: 基于 WGP-Geo 确定性建模语言、逆向视觉拆解与 Google Drive 真值往返评测规范 (WgpGeoRoundTrip-v1)"
 description: "在 SYN-RFC-0077 (BlueprintAssembly-v1) 基础上，引入 @wgp 声明式 3D 几何与混合装配建模语言 (WGP-Geo v1.0)、确定性几何编译器，以及基于 Google Drive 24 例四梯度电影/高精度真值模型的三门禁往返评测基准 (WGP-RoundTrip-Bench v1)，将 3D 重建拆解为可验证的『Image -> WGP 逆向拆解 + WGP -> 3D 100% 确定性编译』闭环。"
 tags: [synapse, rfc, wgp, wgp_geo, 3d_modeling, deterministic_compiler, inverse_procedural, roundtrip_bench, google_drive, nano_banana_3]
@@ -27,7 +27,7 @@ sources:
 
 - **RFC 编号**: `SYN-RFC-0078`（`v1.0`）
 - **标题**: 基于 `WGP-Geo` 确定性建模语言、逆向视觉拆解与 Google Drive 真值往返评测规范 (`WgpGeoRoundTrip-v1`)
-- **状态**: `Draft`
+- **状态**: `Implemented`（4 Phases · `PR-WG01 ~ PR-WG10` 跨 `wgp` / `aether` / `synapse` / `forgekit` 全部落地并通过 `ubuntu24` 验收）
 - **创建日期**: `2026-12-10`
 - **最后修订**: `2026-12-10`
 - **发起方**: DervGen 3D 重建与世界图谱工具链架构组
