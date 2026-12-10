@@ -216,6 +216,18 @@ def register_blueprint_subparser(
     cur_build.add_argument(
         "--grid-res", type=int, default=44, help="Lateral grid resolution (default: 44)"
     )
+    cur_build.add_argument(
+        "--max-view-drift",
+        type=float,
+        default=0.08,
+        help="Maximum allowed orthographic cross-view drift ratio (default: 0.08)",
+    )
+    cur_build.add_argument(
+        "--max-slice-drift",
+        type=float,
+        default=0.10,
+        help="Maximum allowed Contact Sheet cell envelope drift ratio (default: 0.10)",
+    )
 
     cur_app = cur_sub.add_parser(
         "approve",
@@ -411,6 +423,8 @@ def _cmd_blueprint_curate_build(args: argparse.Namespace) -> dict[str, Any]:
         manifest_path=Path(str(manifest_raw)) if manifest_raw else None,
         target_layers=int(getattr(args, "layers", 128)),
         lateral_resolution=int(getattr(args, "grid_res", 44)),
+        max_view_drift=float(getattr(args, "max_view_drift", 0.08)),
+        max_slice_drift=float(getattr(args, "max_slice_drift", 0.10)),
         update_manifest_status=bool(getattr(args, "update_manifest", False)),
     )
     payload = res.to_dict()

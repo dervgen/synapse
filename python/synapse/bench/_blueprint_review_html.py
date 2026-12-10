@@ -151,52 +151,50 @@ def render_mesh_ortho_preview_png(
     span_y = np.max(tri_y, axis=1) - np.min(tri_y, axis=1)
     max_span = np.maximum(span_x, span_y)
 
-    # 1. Fast vectorized splat for small/medium triangles (handles dense MC meshes in <5 ms)
-    small_mask = max_span <= 4.5
+    # 1. Fast back-to-front vectorized barycentric splat for small triangles (<= 3.0 px span)
+    #    Interleaves all 10 barycentric samples *per triangle* so nearer triangles always overwrite
+    #    farther ones cleanly with zero pinhole stippling.
+    small_mask = max_span <= 3.0
     if np.any(small_mask):
         order = np.argsort(mean_d[small_mask])
         s_idx = np.flatnonzero(small_mask)[order]
-        sx = tri_x[s_idx]
+        sx = tri_x[s_idx]  # (N, 3)
         sy = tri_y[s_idx]
-        sd = mean_d[s_idx]
+        sd = tri_d[s_idx]
         sc = base_rgb[s_idx]
 
-        # 7 sample points per triangle: 3 verts, 3 edge midpoints, 1 centroid
-        sample_x = np.concatenate(
+        # 10 barycentric weights on the 4-level triangle lattice (u, v in {0, 1/3, 2/3, 1})
+        bary = np.array(
             [
-                sx[:, 0],
-                sx[:, 1],
-                sx[:, 2],
-                0.5 * (sx[:, 0] + sx[:, 1]),
-                0.5 * (sx[:, 1] + sx[:, 2]),
-                0.5 * (sx[:, 2] + sx[:, 0]),
-                (sx[:, 0] + sx[:, 1] + sx[:, 2]) / 3.0,
-            ]
-        )
-        sample_y = np.concatenate(
-            [
-                sy[:, 0],
-                sy[:, 1],
-                sy[:, 2],
-                0.5 * (sy[:, 0] + sy[:, 1]),
-                0.5 * (sy[:, 1] + sy[:, 2]),
-                0.5 * (sy[:, 2] + sy[:, 0]),
-                (sy[:, 0] + sy[:, 1] + sy[:, 2]) / 3.0,
-            ]
-        )
-        sample_c = np.tile(sc, (7, 1))
-        sample_d = np.tile(sd, 7)
+                [1.0, 0.0, 0.0],
+                [0.0, 1.0, 0.0],
+                [0.0, 0.0, 1.0],
+                [2.0 / 3.0, 1.0 / 3.0, 0.0],
+                [1.0 / 3.0, 2.0 / 3.0, 0.0],
+                [0.0, 2.0 / 3.0, 1.0 / 3.0],
+                [0.0, 1.0 / 3.0, 2.0 / 3.0],
+                [2.0 / 3.0, 0.0, 1.0 / 3.0],
+                [1.0 / 3.0, 0.0, 2.0 / 3.0],
+                [1.0 / 3.0, 1.0 / 3.0, 1.0 / 3.0],
+            ],
+            dtype=np.float64,
+        )  # (10, 3)
+        sample_x = (sx @ bary.T).reshape(-1)
+        sample_y = (sy @ bary.T).reshape(-1)
+        sample_d = (sd @ bary.T).reshape(-1)
+        sample_c = np.repeat(sc, bary.shape[0], axis=0)
 
         ix = np.clip(np.rint(sample_x).astype(np.int64), 0, size - 1)
         iy = np.clip(np.rint(sample_y).astype(np.int64), 0, size - 1)
         canvas[iy, ix] = sample_c
         zbuf[iy, ix] = np.maximum(zbuf[iy, ix], sample_d)
 
-    # 2. Exact barycentric rasterization for larger triangles (coarse quad-loft / props)
+    # 2. Exact barycentric rasterization for medium/large triangles (> 3.0 px span)
     large_idx = np.flatnonzero(~small_mask)
-    # Cap iteration count defensively for pathological inputs
-    if len(large_idx) > 6000:
-        large_idx = large_idx[np.argsort(mean_d[large_idx])[-6000:]]
+    if len(large_idx) > 30000:
+        large_idx = large_idx[np.argsort(mean_d[large_idx])[-30000:]]
+    else:
+        large_idx = large_idx[np.argsort(mean_d[large_idx])]
     for fi in large_idx:
         x0, x1, x2 = float(tri_x[fi, 0]), float(tri_x[fi, 1]), float(tri_x[fi, 2])
         y0, y1, y2 = float(tri_y[fi, 0]), float(tri_y[fi, 1]), float(tri_y[fi, 2])

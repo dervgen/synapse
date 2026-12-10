@@ -28,6 +28,7 @@ from synapse.bench._blueprint_review_html import (
 )
 from synapse.errors import AssetNotFoundError, ContractValidationError
 from synapse.recon.blueprint.assembler import assemble_blueprint_pack
+from synapse.recon.blueprint.guide_project import project_blueprint_guides_onto_mesh
 from synapse.recon.blueprint.ingest import (
     AssemblyValidationReport,
     PartValidationReport,
@@ -202,10 +203,16 @@ def build_review_bundle(
     target_layers: int = 128,
     lateral_resolution: int = 44,
     sdf_union_grid_res: int = 32,
+    max_view_drift: float = 0.08,
+    max_slice_drift: float = 0.10,
     update_manifest_status: bool = False,
 ) -> ReviewBundleResult:
     """Validate a staged blueprint pack, grow/assemble its 3D mesh, and render a zero-CDN HTML review dashboard."""
-    val_report = validate_blueprint_pack(staging_dir)
+    val_report = validate_blueprint_pack(
+        staging_dir,
+        max_view_drift=max_view_drift,
+        max_slice_drift=max_slice_drift,
+    )
     out_root = Path(output_dir)
     mesh_dir = out_root / "mesh"
     mesh_dir.mkdir(parents=True, exist_ok=True)
@@ -221,6 +228,8 @@ def build_review_bundle(
             growth_config=SliceGrowthConfig(
                 target_layers=target_layers,
                 lateral_resolution=lateral_resolution,
+                max_view_drift=max_view_drift,
+                max_slice_drift=max_slice_drift,
             ),
             sdf_union_grid_res=sdf_union_grid_res,
         )
@@ -267,6 +276,8 @@ def build_review_bundle(
                 config=SliceGrowthConfig(
                     target_layers=target_layers,
                     lateral_resolution=lateral_resolution,
+                    max_view_drift=max_view_drift,
+                    max_slice_drift=max_slice_drift,
                 ),
                 output_dir=mesh_dir,
             )
@@ -283,6 +294,13 @@ def build_review_bundle(
                 "mean_slice_section_iou": round(sres.mean_slice_section_iou, 6),
                 "open_boundary_loop_count": len(sres.open_boundary_loops),
             }
+        if part_manifest.guides:
+            guide_res = project_blueprint_guides_onto_mesh(
+                staging_dir,
+                glb_path,
+                output_dir=out_root / "guides",
+            )
+            auto_metrics["guide_curves_projected"] = len(guide_res.bundle.curves)
         simhash64_2d = _normalize_simhash64(val_report.part_simhash64)
         for st in val_report.slice_stacks:
             slice_masks.extend(list(st.masks))

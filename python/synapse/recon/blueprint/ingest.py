@@ -149,6 +149,7 @@ def validate_blueprint_part(
             s_spec,
             sha256=decoded.sha256,
             ortho_envelopes=envelopes,
+            calibration_spec=manifest.calibration_frame,
             max_slice_drift=max_slice_drift,
         )
         slice_stacks.append(stack)
