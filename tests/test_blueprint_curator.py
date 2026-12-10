@@ -408,6 +408,13 @@ def test_build_review_bundle_supports_multipart_assembly(tmp_path: Path) -> None
     assert bundle.is_assembly is True
     assert bundle.auto_metrics["node_count"] == 2
     assert bundle.auto_metrics["max_hair_penetration_ratio"] == 0.0
+    assert bundle.dashboard_md_path.is_file()
+    md_text = bundle.dashboard_md_path.read_text(encoding="utf-8")
+    assert "MULTI-PART ASSEMBLY" in md_text
+    assert "![front](previews/mesh_front.png)" in md_text
+    assert "![iso](previews/mesh_iso.png)" in md_text
+    assert (out_dir / "previews" / "mesh_front.png").is_file()
+    assert (out_dir / "previews" / "slice_montage.png").is_file()
     assert bundle.dashboard_html_path.is_file()
     html_text = bundle.dashboard_html_path.read_text(encoding="utf-8")
     assert "MULTI-PART ASSEMBLY" in html_text

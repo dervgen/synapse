@@ -23,6 +23,7 @@ import numpy as np
 
 from synapse.bench._blueprint_review_html import (
     render_blueprint_review_html,
+    render_blueprint_review_markdown,
     render_mesh_ortho_preview_png,
     render_slice_montage_png,
 )
@@ -63,6 +64,7 @@ class ReviewBundleResult:
     reference_mesh_sha256: str
     simhash64_2d: str
     glb_path: Path
+    dashboard_md_path: Path
     dashboard_html_path: Path
     bundle_json_path: Path
     auto_metrics: dict[str, Any]
@@ -76,6 +78,7 @@ class ReviewBundleResult:
             "reference_mesh_sha256": self.reference_mesh_sha256,
             "simhash64_2d": self.simhash64_2d,
             "glb_path": str(self.glb_path),
+            "dashboard_md_path": str(self.dashboard_md_path),
             "dashboard_html_path": str(self.dashboard_html_path),
             "bundle_json_path": str(self.bundle_json_path),
             "auto_metrics": self.auto_metrics,
@@ -308,11 +311,40 @@ def build_review_bundle(
     input_pack_sha256 = compute_directory_sha256(staging_dir)
     reference_mesh_sha256 = compute_file_sha256(glb_path)
 
-    view_pngs = {
-        v: render_mesh_ortho_preview_png(preview_v, preview_f, view=v, size=200)
-        for v in ("front", "back", "left", "right", "top", "iso")
-    }
-    slice_montage = render_slice_montage_png(slice_masks, max_tiles=8, tile_size=96)
+    previews_dir = out_root / "previews"
+    previews_dir.mkdir(parents=True, exist_ok=True)
+    view_pngs: dict[str, bytes] = {}
+    view_relpaths: dict[str, str] = {}
+    for v in ("front", "back", "left", "right", "top", "iso"):
+        png_bytes = render_mesh_ortho_preview_png(preview_v, preview_f, view=v, size=240)
+        view_pngs[v] = png_bytes
+        vpath = previews_dir / f"mesh_{v}.png"
+        vpath.write_bytes(png_bytes)
+        view_relpaths[v] = vpath.relative_to(out_root).as_posix()
+
+    slice_montage = render_slice_montage_png(slice_masks, max_tiles=8, tile_size=104)
+    montage_path = previews_dir / "slice_montage.png"
+    montage_path.write_bytes(slice_montage)
+
+    manifest_hint = (
+        str(manifest_path) if manifest_path else "benchmarks/blueprint_bench/manifest_v1.json"
+    )
+    glb_rel = glb_path.relative_to(out_root).as_posix()
+
+    dashboard_md_path = out_root / "review_dashboard.md"
+    md_text = render_blueprint_review_markdown(
+        slot_id=slot_id,
+        is_assembly=is_assembly,
+        input_pack_sha256=input_pack_sha256,
+        reference_mesh_sha256=reference_mesh_sha256,
+        simhash64_2d=simhash64_2d,
+        glb_relpath=glb_rel,
+        auto_metrics=auto_metrics,
+        view_relpaths=view_relpaths,
+        slice_montage_relpath=montage_path.relative_to(out_root).as_posix(),
+        manifest_hint_path=manifest_hint,
+    )
+    dashboard_md_path.write_text(md_text, encoding="utf-8")
 
     dashboard_path = out_root / "review_dashboard.html"
     html_text = render_blueprint_review_html(
@@ -321,13 +353,11 @@ def build_review_bundle(
         input_pack_sha256=input_pack_sha256,
         reference_mesh_sha256=reference_mesh_sha256,
         simhash64_2d=simhash64_2d,
-        glb_relpath=glb_path.relative_to(out_root).as_posix(),
+        glb_relpath=glb_rel,
         auto_metrics=auto_metrics,
         view_pngs=view_pngs,
         slice_montage_png=slice_montage,
-        manifest_hint_path=str(manifest_path)
-        if manifest_path
-        else "benchmarks/blueprint_bench/manifest_v1.json",
+        manifest_hint_path=manifest_hint,
     )
     dashboard_path.write_text(html_text, encoding="utf-8")
 
@@ -340,6 +370,7 @@ def build_review_bundle(
         reference_mesh_sha256=reference_mesh_sha256,
         simhash64_2d=simhash64_2d,
         glb_path=glb_path,
+        dashboard_md_path=dashboard_md_path,
         dashboard_html_path=dashboard_path,
         bundle_json_path=bundle_json_path,
         auto_metrics=auto_metrics,
