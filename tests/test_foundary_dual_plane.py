@@ -134,8 +134,9 @@ def test_direct_serving_url_env(
     dual_plane_urls: tuple[str, str],
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """DERVGEN_SERVING_URL reaches data plane directly without FOUNDARY_URL."""
+    """DERVGEN_SERVING_URL reaches data plane directly without FOUNDRY_URL / FOUNDARY_URL."""
     _, data_url = dual_plane_urls
+    monkeypatch.delenv("FOUNDRY_URL", raising=False)
     monkeypatch.delenv("FOUNDARY_URL", raising=False)
     monkeypatch.setenv("DERVGEN_SERVING_URL", data_url)
 
@@ -193,7 +194,8 @@ def test_live_foundary_sam2_and_trellis_backends(
 
 
 def test_unconnected_backends_fail_closed(monkeypatch: pytest.MonkeyPatch) -> None:
-    """NEG-125-10: Empty FOUNDARY_URL / DERVGEN_SERVING_URL fails with Exit 30."""
+    """NEG-125-10: Empty FOUNDRY_URL / FOUNDARY_URL / DERVGEN_SERVING_URL fails with Exit 30."""
+    monkeypatch.delenv("FOUNDRY_URL", raising=False)
     monkeypatch.delenv("FOUNDARY_URL", raising=False)
     monkeypatch.delenv("DERVGEN_SERVING_URL", raising=False)
 
