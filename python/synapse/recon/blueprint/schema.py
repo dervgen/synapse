@@ -14,7 +14,15 @@ import json
 from pathlib import Path
 from typing import Literal
 
-from pydantic import BaseModel, Field, ValidationError, field_validator, model_validator
+from pydantic import (
+    AliasChoices,
+    BaseModel,
+    ConfigDict,
+    Field,
+    ValidationError,
+    field_validator,
+    model_validator,
+)
 
 from synapse.errors import AssetNotFoundError, ContractValidationError
 from synapse.models.decontam import WEB_ANTI_DISTILLATION_PROVENANCE
@@ -40,7 +48,6 @@ BlueprintGrowthEngine = Literal[
     "quad_loft",
     "hair_groom_pack",
     "mirror_clone",
-    "multi_part_assembly",
 ]
 OrthoViewId = Literal[
     "front",
@@ -174,7 +181,7 @@ class InterfaceSocketSpec(BaseModel):
     socket_name: str = Field(..., min_length=1)
     kind: SocketKind = "open_boundary_ring"
     axis: BlueprintAxis = "Y"
-    ring_vertex_count: int = Field(default=16, ge=4, le=128)
+    ring_vertex_count: int = Field(default=24, ge=4, le=128)
     radius_m: float = Field(default=0.04, gt=0.0, le=5.0)
     local_position: tuple[float, float, float] = (0.0, 0.0, 0.0)
     local_normal: tuple[float, float, float] = (0.0, 1.0, 0.0)
@@ -202,6 +209,7 @@ class BlueprintPartManifestV1(BaseModel):
     slice_sheets: list[SliceSheetSpec] = Field(default_factory=list)
     guides: list[GuideOverlaySpec] = Field(default_factory=list)
     sockets: list[InterfaceSocketSpec] = Field(default_factory=list)
+    training_allowed: bool | None = None
     provenance: BlueprintProvenance = Field(default_factory=BlueprintProvenance)
 
     @field_validator("metric_bbox_m")
@@ -213,6 +221,17 @@ class BlueprintPartManifestV1(BaseModel):
 
     @model_validator(mode="after")
     def _validate_part_semantics(self) -> BlueprintPartManifestV1:
+        if self.training_allowed is True:
+            if _is_anti_distillation_source(self.provenance.source):
+                raise ValueError(
+                    f"NEG-BP03 violation: flat training_allowed=True forbidden for "
+                    f"source={self.provenance.source!r}."
+                )
+            self.provenance = self.provenance.model_copy(update={"training_allowed": True})
+        elif self.training_allowed is False:
+            self.provenance = self.provenance.model_copy(update={"training_allowed": False})
+        else:
+            self.training_allowed = self.provenance.training_allowed
         if self.domain_category == "hair_groom" and self.topology_policy == "strict":
             raise ValueError(
                 "NEG-BP06 violation: domain_category='hair_groom' cannot use watertight 'strict' "
@@ -233,7 +252,7 @@ class AssemblyPartRef(BaseModel):
 
     part_id: str = Field(..., min_length=1)
     manifest_relpath: str = ""
-    domain_category: BlueprintDomainCategory = "body_skin"
+    domain_category: BlueprintDomainCategory = "generic_rigid"
     growth_engine: BlueprintGrowthEngine = "slice_sdf_512"
     wearable_slot: str = "BodySkin"
     metric_bbox_m: tuple[float, float, float] | None = None
@@ -263,7 +282,7 @@ class AssemblyConnectionSpec(BaseModel):
     child_part_id: str = Field(..., min_length=1)
     child_socket: str = Field(..., min_length=1)
     mode: AssemblyConnectorMode = "seam_loop_bridge"
-    ring_vertex_count: int = Field(default=16, ge=0, le=128)
+    ring_vertex_count: int = Field(default=24, ge=0, le=128)
     blend_radius_mm: float = Field(default=8.0, ge=0.0, le=100.0)
 
     @field_validator("parent_socket", "child_socket")
@@ -277,6 +296,7 @@ class AssemblyBlueprintV1(BaseModel):
 
     schema_version: Literal["assembly_blueprint.v1"] = "assembly_blueprint.v1"
     assembly_id: str = Field(..., min_length=1)
+    training_allowed: bool | None = None
     provenance: BlueprintProvenance = Field(default_factory=BlueprintProvenance)
     macro_ref_views: list[OrthoViewSpec] = Field(default_factory=list)
     parts: list[AssemblyPartRef] = Field(..., min_length=1)
@@ -284,6 +304,18 @@ class AssemblyBlueprintV1(BaseModel):
 
     @model_validator(mode="after")
     def _validate_assembly_graph(self) -> AssemblyBlueprintV1:
+        if self.training_allowed is True:
+            if _is_anti_distillation_source(self.provenance.source):
+                raise ValueError(
+                    f"NEG-BP03 violation: flat training_allowed=True forbidden for "
+                    f"assembly '{self.assembly_id}' (source={self.provenance.source!r})."
+                )
+            self.provenance = self.provenance.model_copy(update={"training_allowed": True})
+        elif self.training_allowed is False:
+            self.provenance = self.provenance.model_copy(update={"training_allowed": False})
+        else:
+            self.training_allowed = self.provenance.training_allowed
+
         part_map: dict[str, AssemblyPartRef] = {}
         for part in self.parts:
             if part.part_id in part_map:
@@ -300,7 +332,13 @@ class AssemblyBlueprintV1(BaseModel):
                 if part.mirror_source_part_id == part.part_id:
                     raise ValueError(f"Mirror part '{part.part_id}' cannot mirror itself.")
 
+        seen_connector_ids: set[str] = set()
         for conn in self.connections:
+            if conn.connector_id in seen_connector_ids:
+                raise ValueError(
+                    f"Duplicate connector_id '{conn.connector_id}' in assembly manifest."
+                )
+            seen_connector_ids.add(conn.connector_id)
             if conn.parent_part_id not in part_map:
                 raise ValueError(
                     f"Connection '{conn.connector_id}' references unknown parent_part_id "
@@ -333,18 +371,25 @@ class AssemblyBlueprintV1(BaseModel):
 class TopologyGuideCurve3D(BaseModel):
     """3D surface-projected retopology guide polyline (``guides.v1.json``)."""
 
+    model_config = ConfigDict(populate_by_name=True)
+
     curve_id: str = Field(..., min_length=1)
     channel: GuideSemanticChannel
     source_view_id: OrthoViewId
     points_xyz: list[tuple[float, float, float]] = Field(..., min_length=2)
-    closed: bool = False
+    closed: bool = Field(default=False, validation_alias=AliasChoices("closed", "is_closed"))
     weight: float = Field(default=1.0, gt=0.0, le=10.0)
+
+    @property
+    def is_closed(self) -> bool:
+        """Cross-repo alias aligned with ``@dervgen/forgekit-asset-ir`` ``GuideCurve3DIR.isClosed``."""
+        return self.closed
 
 
 class TopologyGuideBundleV1(BaseModel):
     """Serialized 3D topology guide bundle consumed by ``@aether//geo`` & ``forgekit``."""
 
-    schema_version: Literal["topology_guide_bundle.v1"] = "topology_guide_bundle.v1"
+    schema_version: Literal["blueprint_guides.v1"] = "blueprint_guides.v1"
     part_id: str = Field(..., min_length=1)
     curves: list[TopologyGuideCurve3D] = Field(default_factory=list)
     symmetry_axis: BlueprintAxis | None = "X"

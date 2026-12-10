@@ -257,73 +257,31 @@ def _check_asset_vault(siblings_root: Path) -> ContractCheckResult:
 
 
 def _check_tecton_command_ir(siblings_root: Path) -> ContractCheckResult:
-    ts_file = siblings_root / "tecton" / "packages" / "types" / "src" / "command-ir.ts"
-    if not ts_file.is_file():
-        return ContractCheckResult("tecton_command_ir", "tecton", "skipped", [str(ts_file)])
+    if str(_REPO_ROOT) not in sys.path:
+        sys.path.insert(0, str(_REPO_ROOT))
+    from tools._cross_repo_ext_checks import check_tecton_command_ir
 
-    from synapse.bridge.hitl import CommandIRRecord, to_tecton_command_group_ir
+    status, files, errors, details = check_tecton_command_ir(siblings_root)
+    return ContractCheckResult("tecton_command_ir", "tecton", status, files, errors, details)
 
-    ts_txt = ts_file.read_text(encoding="utf-8")
-    errors: list[str] = []
 
-    m_iface = re.search(r"export interface CommandIR<[^>]*>\s*\{(.*?)\n\}", ts_txt, re.DOTALL)
-    if not m_iface:
-        errors.append("tecton command-ir.ts missing 'export interface CommandIR'")
-        iface_body = ""
-    else:
-        iface_body = m_iface.group(1)
+def _check_rfc0077_blueprint_three_repo(siblings_root: Path) -> ContractCheckResult:
+    if str(_REPO_ROOT) not in sys.path:
+        sys.path.insert(0, str(_REPO_ROOT))
+    from tools._cross_repo_ext_checks import check_rfc0077_blueprint_three_repo
 
-    required_ts_fields = (
-        "id",
-        "workspaceId",
-        "domain",
-        "type",
-        "targetId",
-        "clientSeq",
-        "timestamp",
-        "operator",
-        "forward",
-        "inverse",
-        "intentGroupId",
-    )
-    for fld in required_ts_fields:
-        if not re.search(rf"\b{re.escape(fld)}\??\s*:", iface_body):
-            errors.append(f"tecton CommandIR missing field {fld!r}")
-
-    sample = to_tecton_command_group_ir(
-        CommandIRRecord(
-            intent_group_id="grp-test",
-            intent="verify contract",
-            actions=[{"type": "stage.move", "target_id": "ent-1", "forward": {}, "inverse": {}}],
-        ),
-        workspace_id="ws-1",
-    )
-    commands = sample.get("children", [])
-    if not isinstance(commands, list) or not commands:
-        errors.append("to_tecton_command_group_ir() produced empty children list")
-    else:
-        cmd0 = commands[0]
-        for key in (
-            "id",
-            "workspaceId",
-            "domain",
-            "type",
-            "targetId",
-            "operator",
-            "forward",
-            "inverse",
-            "intentGroupId",
-        ):
-            if key not in cmd0:
-                errors.append(f"Synapse to_tecton_command_group_ir() child missing key {key!r}")
-
+    status, files, errors, details = check_rfc0077_blueprint_three_repo(siblings_root)
     return ContractCheckResult(
-        check_id="tecton_command_ir",
-        repo="tecton",
-        status="failed" if errors else "passed",
-        files=[str(ts_file)],
-        errors=errors,
-        details={"checked_ts_fields": len(required_ts_fields)},
+        "rfc0077_blueprint_3repo", "aether+forgekit", status, files, errors, details
+    )
+
+
+def _default_siblings_root() -> Path:
+    parent = _REPO_ROOT.parent
+    return (
+        parent.parent
+        if parent.name == "worktrees" and (parent.parent / "aether").is_dir()
+        else parent
     )
 
 
@@ -332,8 +290,8 @@ def run_verification(
     siblings_root: Path | None = None,
     require_siblings: bool = False,
 ) -> tuple[int, dict[str, Any]]:
-    """Run all 6 cross-repo contract verifiers and return ``(exit_code, report)``."""
-    root = siblings_root.resolve() if siblings_root is not None else _REPO_ROOT.parent
+    """Run all cross-repo contract verifiers and return ``(exit_code, report)``."""
+    root = siblings_root.resolve() if siblings_root is not None else _default_siblings_root()
     checks = [
         _check_aether_fgpp(root),
         _check_aether_style(root),
@@ -341,6 +299,7 @@ def run_verification(
         _check_render_farm(root),
         _check_asset_vault(root),
         _check_tecton_command_ir(root),
+        _check_rfc0077_blueprint_three_repo(root),
     ]
 
     failed = [c for c in checks if c.status == "failed"]

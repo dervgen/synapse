@@ -57,6 +57,7 @@ from _wire_guard_horizons import (  # noqa: E402
     _check_horizon15_contracts,
     _check_horizon16_contracts,
     _check_syn_rfc_0073_0076_contracts,
+    _check_syn_rfc_0077_blueprint_contracts,
 )
 from _wire_guard_schemas import (  # noqa: E402
     _SCHEMA_DIR,
@@ -558,6 +559,19 @@ def main(argv: list[str] | None = None) -> int:
             print(f"  FAIL: {e}")
     else:
         print("  OK: SYN-RFC-0073..0076 exports, stages, domain packs, and thresholds verified")
+
+    # --- Section 11: SYN-RFC-0077 BlueprintAssembly-v1 contract parity ---
+    print()
+    print("=== SYN-RFC-0077 (BlueprintAssembly-v1) 3-repo wire contract check ===")
+    rfc77_errors = _check_syn_rfc_0077_blueprint_contracts()
+    all_errors.extend(rfc77_errors)
+    if rfc77_errors:
+        for e in rfc77_errors:
+            print(f"  FAIL: {e}")
+    else:
+        print(
+            "  OK: SYN-RFC-0077 blueprint_guides.v1, 5 growth engines, defaults, and stages verified"
+        )
 
     print()
     mode_tag = " [CI --check]" if args.check else ""
