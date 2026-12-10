@@ -3,7 +3,7 @@ type: RFC
 rfc_status: Implemented
 title: "SYN-RFC-0062: 3D 动画引导生成、可微逆向渲染与局部修补双向闭环设计规范"
 description: "确立 3D 引导生成、可微逆向渲染回收与局部纹理几何修补双向协同飞轮的规范、状态契约与闭环收口路径。"
-tags: [rendering, synapse, rfc, closed-loop]
+tags: [rendering, synapse, rfc, closed_loop]
 status: active
 last_revised: "2026-12-08"
 stale_after: 2027-11-19T00:00:00Z

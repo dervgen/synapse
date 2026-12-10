@@ -31,28 +31,15 @@ stale_after: 2027-12-07T00:00:00Z
 
 ## 2. `ubuntu24` 单元测试与本地快速门禁
 
-在 `ubuntu24` 隔离工作区执行全套 14 个 `ReconBench-v1` 测试文件（**49 项用例**；连同 `M87` 加固套件 `tests/test_recon_hardening_m87.py` 5 项共 **54 项**，全部 22 个 `tests/test_recon_*.py` 共 **162 项**），务必同时验证 **原生 `aether_geo.so`** 与 **纯 Python 回退** 双轨一致性：
+> **命令 SSOT**：全仓静态门禁与类型检查请直接执行 `just py-lint && just py-typecheck`；8 模型实卡榜单与 Colab 配方 SSOT 见 [benchmarks/recon_bench/README.md](../benchmarks/recon_bench/README.md) 与 [workenv/google-colab/README.md](../workenv/google-colab/README.md)。
 
 ```bash
-cd /root/work/workspaces/<user>/<task>/synapse
-VENV=/root/venv-synapse/bin
+# 全仓静态/类型/链接门禁（0 错误）
+just py-lint && just py-typecheck && python3 scripts/check_doc_links.py
 
-# 静态门禁（0 错误）
-"$VENV/ruff" check python/synapse/bench/recon_*.py python/synapse/bench/whitebox_rig.py \
-  python/synapse/inspect/mesh_align_3d.py python/synapse/metrics/recon_fidelity.py \
-  python/synapse/recon/preprocess.py python/synapse/recon/bench_adapters.py \
-  python/synapse/recon/postprocess_pipeline.py scripts/*recon_bench*.py tests/test_recon_*.py
-"$VENV/mypy" --strict --follow-imports=silent python/synapse/bench/recon_*.py \
-  python/synapse/bench/whitebox_rig.py python/synapse/inspect/mesh_align_3d.py \
-  python/synapse/metrics/recon_fidelity.py python/synapse/recon/preprocess.py \
-  python/synapse/recon/bench_adapters.py python/synapse/recon/postprocess_pipeline.py \
-  scripts/*recon_bench*.py tests/test_recon_*.py
-"$VENV/python" tools/import_dag_guard.py --check
-"$VENV/python" scripts/check_doc_links.py
-
-# 双模式全部 recon 单测（162 项：加载 aether_geo.so + 纯 Python 回退）
-PYTHONPATH=python:../aether/bazel-bin/python "$VENV/pytest" -n auto -q tests/test_recon_*.py
-PYTHONPATH=python "$VENV/pytest" -n auto -q tests/test_recon_*.py
+# 双模式全部 recon 单测（加载 aether_geo.so + 纯 Python 回退）
+PYTHONPATH=python:../aether/bazel-bin/python uv run pytest -n auto -q tests/test_recon_*.py
+PYTHONPATH=python uv run pytest -n auto -q tests/test_recon_*.py
 
 # 极速 CLI 端到端冒烟（<30s，生成 HTML 报告与 JSON）
 just recon-bench-fast

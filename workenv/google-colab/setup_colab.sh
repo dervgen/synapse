@@ -82,7 +82,7 @@ mkdir -p /content/datasets/synapse
 mkdir -p /content/synapse_checkpoints
 
 DERVGEN_DRIVE_ROOT="${DERVGEN_DRIVE_ROOT:-/content/drive/MyDrive/dervgen}"
-USER_ID="${COLAB_USER:-yanglei}"
+USER_ID="${COLAB_USER:-agent}"
 JOB_DATE="$(date +%F)"
 if [ -d "/content/drive/MyDrive" ]; then
     # SSOT V2.0: All experiment outputs under /dervgen/work/{user}/synapse/{date}/{job_id}/

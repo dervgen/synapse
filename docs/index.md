@@ -89,7 +89,7 @@ last_revised: "2026-12-10"
 | [DESIGN_GNM_HEAD_INTEGRATION.md](DESIGN_GNM_HEAD_INTEGRATION.md) | Design | active | synapse, design, gnm, facial_texture, face_reconstruction, 3dmm, lbs, udim, viseme, serving, benchmark |
 | [DESIGN_HY_MOTION_INTEGRATION.md](DESIGN_HY_MOTION_INTEGRATION.md) | Design | active | synapse, design, hy_motion, motion_generation, text_to_motion, smpl22, kinematics, glb, gnm, ssae, license, serving, benchmark |
 | [DESIGN_INDUSTRY_GAP_AND_COMPENSATION.md](DESIGN_INDUSTRY_GAP_AND_COMPENSATION.md) | Design | active | synapse, design, benchmark |
-| [DESIGN_INVERSE_RENDERING_CLOSED_LOOP.md](DESIGN_INVERSE_RENDERING_CLOSED_LOOP.md) | Design | active | rendering, synapse, design, closed-loop |
+| [DESIGN_INVERSE_RENDERING_CLOSED_LOOP.md](DESIGN_INVERSE_RENDERING_CLOSED_LOOP.md) | Design | active | rendering, synapse, design, closed_loop |
 | [DESIGN_LOCAL_REFINEMENT_AND_MULTI_MODEL_FUSION.md](DESIGN_LOCAL_REFINEMENT_AND_MULTI_MODEL_FUSION.md) | Design | active | synapse, design, refine, anatomical |
 | [DESIGN_LORA_PIPELINE.md](DESIGN_LORA_PIPELINE.md) | Design | active | synapse, design, lora, training |
 | [DESIGN_OMNIMORPH_ASSET_MORPHING.md](DESIGN_OMNIMORPH_ASSET_MORPHING.md) | Design | active | synapse, design, rfc_0124, omnimorph, morph, evaluation, benchmark, revolve, face, anatomy, spdx |
@@ -108,7 +108,7 @@ last_revised: "2026-12-10"
 | [recon-bench-testing-guide.md](recon-bench-testing-guide.md) | Guide | active | synapse, benchmark, testing, 3d_reconstruction, recon_bench, colab, ablation, guide |
 | [SYN-RFC-0060-REAL-VIDEO-TO-3D-DIGITAL-TWIN.md](SYN-RFC-0060-REAL-VIDEO-TO-3D-DIGITAL-TWIN.md) | RFC | active | synapse, rfc, recon |
 | [SYN-RFC-0061-LOCAL-REFINEMENT-AND-MULTI-MODEL-FUSION.md](SYN-RFC-0061-LOCAL-REFINEMENT-AND-MULTI-MODEL-FUSION.md) | RFC | active | synapse, rfc, refine |
-| [SYN-RFC-0062-INVERSE-RENDERING-AND-3D-NEURAL-CLOSED-LOOP.md](SYN-RFC-0062-INVERSE-RENDERING-AND-3D-NEURAL-CLOSED-LOOP.md) | RFC | active | rendering, synapse, rfc, closed-loop |
+| [SYN-RFC-0062-INVERSE-RENDERING-AND-3D-NEURAL-CLOSED-LOOP.md](SYN-RFC-0062-INVERSE-RENDERING-AND-3D-NEURAL-CLOSED-LOOP.md) | RFC | active | rendering, synapse, rfc, closed_loop |
 | [SYN-RFC-0063-TESTING-CORRECTNESS-AND-BENCHMARKS.md](SYN-RFC-0063-TESTING-CORRECTNESS-AND-BENCHMARKS.md) | RFC | active | synapse, testing, rfc, benchmark |
 | [SYN-RFC-0070-RL-AUGMENTED-LORA-TRAINING.md](SYN-RFC-0070-RL-AUGMENTED-LORA-TRAINING.md) | RFC | active | synapse, rl, lora, rsi, training |
 | [SYN-RFC-0071-3D-MODEL-RECONSTRUCTION-BENCHMARK.md](SYN-RFC-0071-3D-MODEL-RECONSTRUCTION-BENCHMARK.md) | RFC | active | synapse, rfc, benchmark, 3d_reconstruction, whitebox, multi_view, ablation, evaluation, recon_bench |
@@ -121,6 +121,6 @@ last_revised: "2026-12-10"
 | [SYN-RFC-0077-DELIVERY-AND-USER-GUIDE.md](SYN-RFC-0077-DELIVERY-AND-USER-GUIDE.md) | Guide | active | synapse, guide, rfc0077, blueprint, nano_banana_3, slice_sdf, retopology, assembly, hair_groom, blueprint_bench, forgekit, asset_forge, aether, delivery |
 | [SYN-RFC-0078-DELIVERY-AND-USER-GUIDE.md](SYN-RFC-0078-DELIVERY-AND-USER-GUIDE.md) | Guide | active | synapse, guide, rfc0078, wgp, wgp_geo, deterministic_compiler, roundtrip_bench, wgp_calib, aether, forgekit, delivery |
 | [SYN-RFC-0078-WGP-GEO-DETERMINISTIC-MODELING-AND-ROUNDTRIP-BENCH.md](SYN-RFC-0078-WGP-GEO-DETERMINISTIC-MODELING-AND-ROUNDTRIP-BENCH.md) | RFC | active | synapse, rfc, wgp, wgp_geo, 3d_modeling, deterministic_compiler, inverse_procedural, roundtrip_bench, google_drive, nano_banana_3 |
-| [WIRE_CONTRACTS.md](WIRE_CONTRACTS.md) | Standard | active | synapse, wire-contract, fgpp |
+| [WIRE_CONTRACTS.md](WIRE_CONTRACTS.md) | Standard | active | synapse, wire_contract, fgpp |
 
 > 本索引共收录 110 篇文档，与仓库内文件列表及 OKF frontmatter 一致。

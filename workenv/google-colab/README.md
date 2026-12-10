@@ -9,7 +9,7 @@ stale_after: 2027-11-19T00:00:00Z
 ---
 # Synapse Google Colab 实验与微调运行环境指南 (SSOT V2.0)
 
-> 本目录（`workenv/google-colab/`）为 **Synapse Layer 2.5** 算法在 Google Colab GPU 算力节点（T4 / L4 / A100）与 High-RAM CPU 上进行全量自动化测试（232+ 个测试文件 / 2,422+ 项单测）、视频生成适配器推理、长时序滑窗调度、ACEScg 风格合成与 LoRA/RL 微调实验的完整环境规范与自动化部署套件。遵循 DervGen 全生态统一规范（详见 [synapse-colab-testing](../../.agents/skills/synapse-colab-testing/SKILL.md) 与 [google-colab-environment](../../.agents/skills/google-colab-environment/SKILL.md)）。
+> 本目录（`workenv/google-colab/`）为 **Synapse Layer 2.5** 算法在 Google Colab GPU 算力节点（T4 / L4 / A100）与 High-RAM CPU 上进行全量自动化测试（305+ 个测试文件 / 3,200+ 项单测）、视频生成适配器推理、长时序滑窗调度、ACEScg 风格合成与 LoRA/RL 微调实验的完整环境规范与自动化部署套件。遵循 DervGen 全生态统一规范（详见 [synapse-colab-testing](../../.agents/skills/synapse-colab-testing/SKILL.md) 与 [google-colab-environment](../../.agents/skills/google-colab-environment/SKILL.md)）。
 
 ---
 
@@ -17,7 +17,7 @@ stale_after: 2027-11-19T00:00:00Z
 
 1. **恰当选型，精准用量 (Right Runtime, Right Job)**：
    - 单元测试回归（`pytest tests/`）：推荐 **T4 GPU**（16GB，低成本且激活真实 CUDA 检测分支）或常驻标准 CPU 节点。
-   - C++ 原生扩展与检查器编译（`@aether//python:aether_geo`、`tools/data-inspector/native`）：推荐 **High-RAM CPU**（51GB RAM，防 OOM）。
+   - C++ 原生扩展编译（`@aether//python:aether_geo`、`@aether//python:aether_metrics`）：推荐 **High-RAM CPU**（51GB RAM，防 OOM）。
    - 轻量推理与 3D 反演：推荐 **L4 GPU**（24GB，Wan 2.1 1.3B 全显存驻留）。
    - 旗舰底模推理与全量微调：推荐 **A100 GPU**（40GB/80GB，Wan 2.1 14B 全显存常驻）。
 2. **主动释放，杜绝浪费 (Stop The Meter!)**：
@@ -113,12 +113,11 @@ Colab 容器基于 Ubuntu 22.04 LTS，需安装底层图像与多媒体 C/C++ �
 - `tar` & `gzip`：数据包解压。
 
 ### Python 核心依赖 Extra
-安装 Synapse 官方完整支持套件 `pip install -e ".[image,metrics,gpu,train]"`：
-- **核心计算**：`numpy>=1.24.0`, `pydantic>=2.0.0`
-- **图像与 EXR**：`openexr>=3.2.0`, `opencv-python-headless>=4.8.0`, `pillow>=9.5.0`
-- **模型与推理**：`torch>=2.0.0`, `diffusers>=0.30.0`, `accelerate>=0.33.0`, `safetensors>=0.4.0`
-- **训练与分片**：`webdataset>=0.2.86`, `pyyaml>=6.0`
-- **评测指标**：`scipy>=1.10.0`, `scikit-image>=0.20.0`
+安装 Synapse 官方完整支持套件 `uv sync --extra image --extra metrics --extra gpu --extra mesh`（或 `pip install -e ".[image,metrics,gpu,mesh]"`）：
+- **核心计算**：`numpy>=1.26.0`, `pydantic>=2.0.0`, `pyyaml>=6.0`
+- **图像与 EXR**：`openexr>=3.2.0`, `opencv-python-headless>=4.8.0`, `pillow>=10.0.0`
+- **模型与推理**：`torch>=2.1.0`, `diffusers>=0.30.0`, `accelerate>=0.33.0`, `safetensors>=0.4.0`
+- **几何与评测指标**：`scipy>=1.11.0`, `trimesh>=4.0.0`（分片打包采用 Python 标准库 `tarfile` + `synapse.training` 原生实现，无需外部 `webdataset`/`scikit-image`）
 
 ---
 
@@ -138,7 +137,7 @@ Colab 容器基于 Ubuntu 22.04 LTS，需安装底层图像与多媒体 C/C++ �
 1. **挂载 Google Drive 与安全凭据**：连接个人云端硬盘 `/content/drive/MyDrive/dervgen/` (SSOT V2.0)，从 Secrets 读取 `GITHUB_TOKEN` / `HF_TOKEN`。
 2. **初始化环境**：执行 `!bash workenv/google-colab/setup_colab.sh`。
 3. **启动看门狗与硬件自检**：启动 `start_timeout_watchdog(max_hours=1.5)` 并执行 `python scripts/colab_runner.py --check-env`。
-4. **运行全量单测套件**：执行 `!pytest tests/ -v --durations=10`（232+ 个测试文件，2,422+ 项用例全量回归）。
+4. **运行全量单测套件**：执行 `!pytest tests/ -v --durations=10`（305+ 个测试文件全量回归）。
 5. **挂载数据并执行闭环实验**：运行 `python scripts/colab_runner.py --exp all --mode auto`。
 6. **主动释放实例**：执行 `runtime.unassign()` 停止算力计费。
 
@@ -152,7 +151,7 @@ chmod +x workenv/google-colab/setup_colab.sh
 # 2. 检查 GPU / VRAM Profile
 python scripts/colab_runner.py --check-env
 
-# 3. 运行全量单测回归 (232+ 个测试文件, 2,422+ 项用例)
+# 3. 运行全量单测回归 (305+ 个测试文件)
 pytest tests/ -v --durations=10
 
 # 4. 指定 Google Drive 目录以严格 real-gpu 模式运行全部 7 组实验 (E1-E7 断点续跑)
@@ -161,7 +160,7 @@ python scripts/colab_runner.py \
   --dataset-dir /content/datasets/synapse \
   --wan-model-path /content/models/wan21 \
   --video /content/datasets/orbit_real.mp4 \
-  --job-dir /content/drive/MyDrive/dervgen/work/yanglei/synapse/$(date +%F)/exp01-real-gpu-e1-e7 \
+  --job-dir /content/drive/MyDrive/dervgen/work/${COLAB_USER:-agent}/synapse/$(date +%F)/exp01-real-gpu-e1-e7 \
   --mode real-gpu \
   --exp all \
   --auto-release

@@ -45,19 +45,11 @@ stale_after: 2028-12-07T00:00:00Z
 
 ## 3. `ubuntu24` 单元测试与本地/CI 门禁命令
 
-```bash
-cd /root/work/workspaces/<user>/<task>/synapse
-VENV=/root/venv-synapse/bin
+> **命令 SSOT**：全仓静态门禁请直接执行 `just py-lint && just py-typecheck`；榜单与 Colab 实卡配置见 [benchmarks/face_tex_bench/README.md](../benchmarks/face_tex_bench/README.md) 与 [workenv/google-colab/README.md](../workenv/google-colab/README.md)。
 
-# 静态门禁（0 错误）
-"$VENV/ruff" check python/synapse/metrics/face_texture.py python/synapse/inspect/face_jev_critic.py \
-  python/synapse/bench/face_tex_*.py scripts/*face_tex*.py tests/test_face_*.py
-"$VENV/ruff" format --check python/synapse/metrics/face_texture.py python/synapse/inspect/face_jev_critic.py \
-  python/synapse/bench/face_tex_*.py scripts/*face_tex*.py tests/test_face_*.py
-"$VENV/mypy" --strict --follow-imports=silent python/synapse/metrics/face_texture.py \
-  python/synapse/inspect/face_jev_critic.py python/synapse/bench/face_tex_*.py \
-  scripts/*face_tex*.py tests/test_face_*.py
-PYTHONPATH=python "$VENV/python" tools/import_dag_guard.py --check
+```bash
+# 全仓静态/类型/链接门禁（0 错误）
+just py-lint && just py-typecheck && python3 scripts/check_doc_links.py
 "$VENV/python" scripts/check_doc_links.py
 
 # 全量单测（v1 + v2 全部 52 项用例）
