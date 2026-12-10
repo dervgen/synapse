@@ -258,8 +258,17 @@ def test_face_morph_edit_registration_and_zero_node_subprocess(
     img_b64, _rgb, pm = _make_face_png_b64(96, with_glasses=True, with_beard=True)
     gnm_stub = _StubGnmHeadModel(n_verts=120)
     stages_seen: list[tuple[str, int]] = []
+    adp_fixture = FaceMorphEditAdapter(
+        cas_dir=tmp_path / "cas",
+        allow_mock=False,
+        _test_fixture_override={
+            "landmarks_478": _make_fake_landmarks_478(),
+            "parsing_mask": pm,
+            "gnm_model": gnm_stub,
+        },
+    )
 
-    out = adp.infer(
+    out = adp_fixture.infer(
         {"image_b64": img_b64},
         {
             "topology": "gnm_v3",
@@ -269,11 +278,6 @@ def test_face_morph_edit_registration_and_zero_node_subprocess(
             "preserve_eyebrows_mode": "extract_style_from_photo",
             "preserve_beard_mode": "match_stubble_density",
             "texture_resolution": 64,
-            "test_fixture_override": {
-                "landmarks_478": _make_fake_landmarks_478(),
-                "parsing_mask": pm,
-                "gnm_model": gnm_stub,
-            },
         },
         progress_callback=lambda stage, pct, _meta: stages_seen.append((stage, pct)),
     )
@@ -492,17 +496,20 @@ def test_frozen_region_guard_and_route_b_vram_and_missing_weights_503(tmp_path: 
     cas_dir.mkdir()
     img_b64, _rgb, pm = _make_face_png_b64(64)
     verts_b64 = base64.b64encode(np.ascontiguousarray(verts, dtype="<f4").tobytes()).decode("ascii")
-    adp = FaceMorphEditAdapter(cas_dir=cas_dir, allow_mock=False)
+    adp = FaceMorphEditAdapter(
+        cas_dir=cas_dir,
+        allow_mock=False,
+        _test_fixture_override={
+            "landmarks_478": _make_fake_landmarks_478(),
+            "parsing_mask": pm,
+        },
+    )
     out_b = adp.infer(
         {"image_b64": img_b64, "base_vertices_b64": verts_b64},
         {
             "topology": "generic",
             "allow_remesh": False,
             "texture_resolution": 64,
-            "test_fixture_override": {
-                "landmarks_478": _make_fake_landmarks_478(),
-                "parsing_mask": pm,
-            },
         },
     )
     assert out_b["omni_diff_report"]["route"] == "route_b_generic_equal_topo"

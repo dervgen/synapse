@@ -57,7 +57,7 @@ def test_rfc0128_canonical_model_names_match_asset_vault_exactly() -> None:
 def test_foundary_client_catalog_matches_all_40_serving_services() -> None:
     """CANONICAL_FOUNDARY_SERVICE_NAMES matches dervgen_serving.schemas.SERVING_SERVICES 1:1."""
     assert set(CANONICAL_FOUNDARY_SERVICE_NAMES) == set(SERVING_SERVICES)
-    assert len(CANONICAL_FOUNDARY_SERVICE_NAMES) == 41
+    assert len(CANONICAL_FOUNDARY_SERVICE_NAMES) == 42
     assert set(DEPRECATED_FOUNDARY_SERVICE_NAMES).isdisjoint(set(CANONICAL_FOUNDARY_SERVICE_NAMES))
     assert set(FOUNDARY_SERVICE_NAMES) == (
         set(CANONICAL_FOUNDARY_SERVICE_NAMES) | set(DEPRECATED_FOUNDARY_SERVICE_NAMES)

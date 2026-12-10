@@ -71,8 +71,9 @@ SERVING_SERVICES: tuple[str, ...] = (
     # SYN-RFC-0073 / RFC 0120 Cinema Couture & Video Motion Extraction services (PLAN-0195 PR-195-06)
     "couture_synth",
     "motion_extract",
-    # RFC 0124 OmniMorph commercial & research-eval serving services
+    # RFC 0124 / RFC 0128 OmniMorph & Catalog embedding services
     "face_landmark_ba",
+    "clip_embed",
     "dinov2_embed",
     "arcface_r100",
     # SYN-RFC-0075 Tencent HY-Motion 1.0 Text-to-Motion services (community-restricted)

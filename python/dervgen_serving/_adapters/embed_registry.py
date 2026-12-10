@@ -499,6 +499,101 @@ class ArcfaceR100Adapter(BaseServingAdapter):
         }
 
 
+class ClipEmbedAdapter(BaseServingAdapter):
+    """Commercial-safe OpenAI CLIP ViT-B/32 512-D text/image embedding adapter (RFC 0128)."""
+
+    meta = AdapterMetadata(
+        service_name="clip_embed",
+        model_repo="openai/clip-vit-base-patch32",
+        role="embedding",
+        min_vram_gb=2,
+    )
+    license_id = "MIT"
+    commercial_allowed = True
+    requires_torch = False
+
+    def _service(self) -> Any:
+        from dervgen_serving.clip_embedding import CatalogEmbeddingService
+
+        svc = getattr(self, "_clip_svc", None)
+        if svc is None:
+            svc = CatalogEmbeddingService(cas_dir=self.cas_dir)
+            self._clip_svc = svc
+        return svc
+
+    def weights_ready(self) -> bool:
+        """Delegate to CatalogEmbeddingService CLIP weight inspection."""
+        if self._runner is not None:
+            return True
+        from dervgen_serving.clip_embedding import (
+            EmbeddingWeightsUnavailableError,
+            _resolve_model_dir_and_manifest,
+        )
+
+        try:
+            _resolve_model_dir_and_manifest(
+                self.cas_dir,
+                env_keys=("DERVGEN_CLIP_WEIGHTS_DIR", "SYNAPSE_CLIP_WEIGHTS_DIR"),
+                subdirs=("clip_vit_b32", "clip-vit-b-32", "clip-vit-base-patch32", "clip"),
+                model_label="CLIP ViT-B/32",
+            )
+            return True
+        except EmbeddingWeightsUnavailableError:
+            return False
+
+    def runtime_ready(self) -> bool:
+        """Ready when custom runner or verified CLIP weights + runtime are available."""
+        if self._runner is not None:
+            return True
+        return self.weights_ready()
+
+    def release_model_handle(self) -> None:
+        svc = getattr(self, "_clip_svc", None)
+        if svc is not None:
+            svc.evict_runtime("clip_embed")
+        self._model_handle = None
+
+    def _infer_torch(self, inputs: dict[str, Any], params: dict[str, Any]) -> dict[str, Any]:
+        _ = params
+        from dervgen_serving.clip_embedding import (
+            EmbeddingWeightsUnavailableError,
+            collect_image_payloads,
+        )
+
+        svc = self._service()
+        try:
+            if "text" in inputs and inputs["text"] is not None:
+                res = svc.encode_text(str(inputs["text"]))
+            else:
+                raw_imgs = collect_image_payloads(inputs)
+                res = svc.encode_images_clip(raw_imgs)
+        except EmbeddingWeightsUnavailableError as exc:
+            raise ServiceWeightsUnavailableError(
+                str(exc), agent_fix_hint=exc.agent_fix_hint
+            ) from exc
+        return {
+            **res,
+            "license_id": self.license_id,
+            "commercial_allowed": True,
+            "weights_loaded": True,
+            "is_mock": False,
+        }
+
+    def _infer_synthetic(self, inputs: dict[str, Any], params: dict[str, Any]) -> dict[str, Any]:
+        _ = (inputs, params)
+        vec = np.zeros(512, dtype=np.float32)
+        vec[0] = 1.0
+        return {
+            "model": "clip-vit-base-patch32",
+            "dim": 512,
+            "embedding": vec.tolist(),
+            "license_id": self.license_id,
+            "commercial_allowed": True,
+            "weights_loaded": False,
+            "is_mock": True,
+        }
+
+
 _ADAPTER_CLASSES: dict[str, type[BaseServingAdapter]] = {
     "sam2": SAM2Adapter,
     "human_parsing": HumanParsingAdapter,
@@ -515,6 +610,7 @@ _ADAPTER_CLASSES: dict[str, type[BaseServingAdapter]] = {
     "couture_synth": CoutureSynthAdapter,
     "motion_extract": MotionExtractAdapter,
     "face_landmark_ba": FaceLandmarkBaAdapter,
+    "clip_embed": ClipEmbedAdapter,
     "dinov2_embed": Dinov2EmbedAdapter,
     "arcface_r100": ArcfaceR100Adapter,
 }
