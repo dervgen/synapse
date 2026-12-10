@@ -19,14 +19,13 @@ Implements ``DESIGN_FACIAL_TEXTURE_EVALUATION_PIPELINE.md §5.2``:
 from __future__ import annotations
 
 import json
-import urllib.error
-import urllib.request
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import Any, Literal, Protocol, runtime_checkable
 
 import numpy as np
 
+from synapse.bridge.http_json import http_json_request
 from synapse.errors import BackendUnavailableError, ContractValidationError
 from synapse.metrics.face_texture import FaceTexMetricsReport
 from synapse.style.aces_color import ciede2000_delta_e, rgb_to_cielab
@@ -377,33 +376,24 @@ class HttpFaceJevTransport:
         for uri in obs.panel_data_uris:
             content.append({"type": "image_url", "image_url": {"url": uri}})
 
-        body = json.dumps(
-            {
-                "model": self.model,
-                "temperature": 0.0,
-                "response_format": {"type": "json_object"},
-                "messages": [
-                    {"role": "system", "content": sys_prompt},
-                    {"role": "user", "content": content},
-                ],
-            }
-        ).encode("utf-8")
-        headers = {"Content-Type": "application/json"}
-        if self.api_key:
-            headers["Authorization"] = f"Bearer {self.api_key}"
-
-        req = urllib.request.Request(
-            f"{self.endpoint_url}/v1/chat/completions",
-            data=body,
-            headers=headers,
-            method="POST",
-        )
-        from synapse.bridge.http_security import safe_urlopen
-
+        payload = {
+            "model": self.model,
+            "temperature": 0.0,
+            "response_format": {"type": "json_object"},
+            "messages": [
+                {"role": "system", "content": sys_prompt},
+                {"role": "user", "content": content},
+            ],
+        }
         try:
-            with safe_urlopen(req, timeout=self.timeout_sec, allow_loopback=True) as resp:
-                raw_resp = json.loads(resp.read().decode("utf-8"))
-        except (urllib.error.URLError, TimeoutError, OSError, json.JSONDecodeError) as exc:
+            raw_resp = http_json_request(
+                f"{self.endpoint_url}/v1/chat/completions",
+                payload=payload,
+                bearer_token=self.api_key or None,
+                timeout_sec=self.timeout_sec,
+                allow_loopback=True,
+            )
+        except BackendUnavailableError as exc:
             raise BackendUnavailableError(
                 f"FaceJevCritic VLM endpoint unreachable ({self.endpoint_url}): {exc}",
                 agent_fix_hint="Start Foundary Qwen2.5-VL vLLM or omit '--vlm-url' to use deterministic heuristic critic.",

@@ -10,7 +10,6 @@ Heavy dependencies are lazy-imported inside methods.
 
 from __future__ import annotations
 
-import hashlib
 import io
 import json
 import os
@@ -30,6 +29,7 @@ from synapse.errors import (
     AssetNotFoundError,
     ContractValidationError,
 )
+from synapse.io.hashing import sha256_file
 from synapse.training._feature_encoders import logger
 
 # -------------------------------------------------------------------
@@ -54,14 +54,7 @@ def _get_stage_lock(target: Path) -> threading.Lock:
 
 def _compute_sha256(path: Path) -> str:
     """Return lowercase hexadecimal SHA-256 digest of ``path`` using 1 MiB chunked reads."""
-    digest = hashlib.sha256()
-    with path.open("rb") as fh:
-        while True:
-            block = fh.read(1024 * 1024)
-            if not block:
-                break
-            digest.update(block)
-    return digest.hexdigest()
+    return sha256_file(path, chunk_size=1024 * 1024)
 
 
 def _lookup_expected_sha256(

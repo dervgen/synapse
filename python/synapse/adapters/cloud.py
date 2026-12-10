@@ -33,6 +33,7 @@ from synapse.adapters.base import (
     VideoResult,
     register_adapter,
 )
+from synapse.bridge.http_json import resolve_gemini_api_key
 from synapse.errors import BackendUnavailableError
 from synapse.fgpp.schema import (
     DEFAULT_PHYSICAL_ANCHOR_INTERVAL_FRAMES,
@@ -1110,7 +1111,7 @@ class VeoAdapter(_BaseCloudAdapter):
         use_google_genai: bool = False,
     ) -> None:
         resolved_token = (
-            api_token or os.environ.get("VEO_API_TOKEN", "") or os.environ.get("GEMINI_API_KEY", "")
+            api_token or os.environ.get("VEO_API_TOKEN", "") or resolve_gemini_api_key().api_key
         )
         if transport is None and use_google_genai:
             transport = GoogleGenAITransport(api_key=resolved_token)
@@ -1146,11 +1147,7 @@ class GeminiOmniAdapter(_BaseCloudAdapter):
         transport: CloudApiTransport | None = None,
         api_token: str | None = None,
     ) -> None:
-        resolved = (
-            api_token
-            or os.environ.get("GEMINI_API_KEY", "")
-            or os.environ.get("GOOGLE_API_KEY", "")
-        )
+        resolved = resolve_gemini_api_key(api_token).api_key
         super().__init__(
             transport=transport
             if transport is not None

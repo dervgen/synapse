@@ -10,7 +10,7 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import Any
 
-from synapse.bridge.http_security import safe_urlopen
+from synapse.bridge import http_security
 from synapse.errors import BackendUnavailableError, ContractValidationError
 
 __all__ = [
@@ -94,12 +94,15 @@ def http_json_request(
         method=req_method,
     )
     try:
-        with safe_urlopen(
+        with http_security.safe_urlopen(
             req,
             timeout=timeout_sec,
             allow_loopback=allow_loopback,
         ) as resp:
-            raw = resp.read(max_response_bytes + 1)
+            try:
+                raw = resp.read(max_response_bytes + 1)
+            except TypeError:
+                raw = resp.read()
     except ContractValidationError:
         raise
     except Exception as exc:

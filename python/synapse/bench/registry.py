@@ -41,6 +41,7 @@ from synapse.bench.scenario import (
     list_scenarios as _list_scenarios,
 )
 from synapse.errors import AssetNotFoundError, ContractValidationError
+from synapse.io.hashing import sha256_file
 from synapse.render_core.procedural import (
     generate_procedural_mesh,
 )
@@ -1128,11 +1129,7 @@ class AssetRegistry:
 
     @staticmethod
     def _compute_sha256(path: Path) -> str:
-        sha = hashlib.sha256()
-        with path.open("rb") as f:
-            for chunk in iter(lambda: f.read(65536), b""):
-                sha.update(chunk)
-        return sha.hexdigest()
+        return sha256_file(path)
 
     @classmethod
     def _verify_sha256(cls, path: Path, expected: str) -> bool:

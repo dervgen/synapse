@@ -17,7 +17,6 @@ An inspection bundle is a self-contained directory that packages:
 
 from __future__ import annotations
 
-import hashlib
 import json
 import re
 import shutil
@@ -30,6 +29,7 @@ from uuid import uuid4
 from pydantic import BaseModel, field_validator
 
 from synapse.errors import ContractValidationError
+from synapse.io.hashing import sha256_file
 
 # -------------------------------------------------------------------
 # Constants
@@ -115,11 +115,7 @@ class InspectionBundleManifest(BaseModel):
 
 def _compute_sha256(path: Path) -> str:
     """Compute hex SHA-256 digest of a file on disk."""
-    h = hashlib.sha256()
-    with open(path, "rb") as f:
-        while chunk := f.read(65536):
-            h.update(chunk)
-    return h.hexdigest()
+    return sha256_file(path)
 
 
 # -------------------------------------------------------------------
