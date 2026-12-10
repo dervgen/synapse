@@ -561,10 +561,10 @@ class Base3DModelAdapter(BaseServingAdapter):
 
 STUDIO_RUNTIME_TIERS: dict[str, str] = {
     "flux": "production_ready",
-    "face_parsing": "production_ready",
-    "face_flame_fit": "production_ready",
+    "face_parsing": "experimental_proxy",
+    "face_flame_fit": "experimental_proxy",
     "face_gnm_fit": "production_ready",
-    "face_delight_iclight": "production_ready",
+    "face_delight_iclight": "experimental_proxy",
     "face_uv_inpaint": "production_ready",
     "trellis2": "experimental_worker_only",
     "trellis": "experimental_worker_only",

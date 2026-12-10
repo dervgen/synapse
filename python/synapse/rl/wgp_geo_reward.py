@@ -362,11 +362,13 @@ def _rewards_to_bench_report(
 ) -> BenchReport:
     scenarios: list[BenchScenarioScore] = []
     for r in rewards:
-        clamped = max(0.0, r.total_reward)
+        # Preserve negative compile/manifold penalties monotonically into [0, 1]
+        # (-1.0 compile fail -> 0.0; -0.5 non-manifold -> 0.25; 0.0 valid zero-overlap -> 0.5; +1.0 -> 1.0).
+        norm_overall = float(np.clip(0.5 * (float(r.total_reward) + 1.0), 0.0, 1.0))
         scenarios.append(
             BenchScenarioScore(
                 scenario_id=r.scenario_id,
-                overall=clamped,
+                overall=norm_overall,
                 geom=max(0.0, 0.5 * (r.f1_at_2mm + r.voxel_iou_3d)),
                 temporal=max(0.0, r.part_graph_f1),
                 style=max(0.0, r.ortho_view_iou),

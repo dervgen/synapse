@@ -257,7 +257,7 @@ class FaceMorphEditAdapter(BaseServingAdapter):
     )
     commercial_allowed = True
     license_id = "Apache-2.0"
-    runtime_tier = "production_ready"
+    runtime_tier = "experimental_proxy"
     requires_torch = False
     supports_progress_callback = True
 

@@ -139,28 +139,16 @@ def _cmd_bench_face(args: argparse.Namespace) -> dict[str, Any]:
         all_passed = all_passed and gt_rep.passed
 
     if suite in ("v2", "all"):
-        from synapse.bench.face_tex_ablation import FaceTexBenchManifestV2
+        from synapse.errors import NotImplementedStageError
 
-        manifest_p = Path(
-            str(
-                getattr(
-                    args, "manifest", Path("benchmarks") / "face_tex_bench" / "manifest_v2.json"
-                )
-            )
+        raise NotImplementedStageError(
+            "ERR_BENCH_RUNNER_NOT_WIRED: 'synapse bench face --suite v2' requires GPU "
+            "FaceTexBench-v2 inference runner (manifest-only fake-green is forbidden by R-GOV-03).",
+            agent_fix_hint=(
+                "Run 'synapse bench face --suite gentex' for fast CPU verification, or "
+                "invoke scripts/run_face_tex_bench.py on GPU with staged tracks."
+            ),
         )
-        if not manifest_p.is_file():
-            raise AssetNotFoundError(
-                f"FaceTexBench-v2 manifest not found: {manifest_p}",
-                agent_fix_hint="Pass --manifest benchmarks/face_tex_bench/manifest_v2.json.",
-            )
-        m_obj = FaceTexBenchManifestV2.load(manifest_p)
-        results["face_tex_v2"] = {
-            "manifest_path": str(manifest_p),
-            "asset_count": len(m_obj.assets),
-            "track_a_count": sum(1 for a in m_obj.assets if a.track == "track_a_3d_gt"),
-            "track_b_count": sum(1 for a in m_obj.assets if a.track == "track_b_real_capture"),
-            "v1_status": "deprecated_superseded_by_v2",
-        }
 
     payload: dict[str, Any] = {
         "schema_version": "synapse.bench.face.v1",
@@ -207,23 +195,16 @@ def _cmd_bench_motion(args: argparse.Namespace) -> dict[str, Any]:
         all_passed = all_passed and d4_rep.passed
 
     if suite in ("motion_v1", "hymotion", "all"):
-        manifest_p = Path(
-            str(getattr(args, "manifest", Path("benchmarks") / "motion_bench" / "manifest_v1.json"))
-        )
-        if not manifest_p.is_file():
-            raise AssetNotFoundError(
-                f"MotionBench manifest not found: {manifest_p}",
-                agent_fix_hint="Pass --manifest benchmarks/motion_bench/manifest_v1.json.",
-            )
-        import json
+        from synapse.errors import NotImplementedStageError
 
-        raw_m = json.loads(manifest_p.read_text(encoding="utf-8"))
-        clips = raw_m.get("clips", raw_m.get("scenes", []))
-        results["motion_v1"] = {
-            "manifest_path": str(manifest_p),
-            "clip_count": len(clips) if isinstance(clips, list) else 0,
-            "suite_requested": suite,
-        }
+        raise NotImplementedStageError(
+            f"ERR_BENCH_RUNNER_NOT_WIRED: 'synapse bench motion --suite {suite}' requires GPU "
+            "motion inference runner (manifest clip-count fake-green is forbidden by R-GOV-03).",
+            agent_fix_hint=(
+                "Run 'synapse bench motion --suite dynamic_4d' for CPU/replay verification, or "
+                "invoke synapse.bench.motion_runner on GPU."
+            ),
+        )
 
     tier = "Tier-C" if seq_npz is not None else "Tier-S"
     payload: dict[str, Any] = {
@@ -277,22 +258,30 @@ def _cmd_bench_quality(args: argparse.Namespace) -> dict[str, Any]:
         all_passed = all_passed and bool(rep.passed)
 
     if suite in ("rsi", "all"):
+        from synapse.errors import NotImplementedStageError
         from synapse.rsi.promotion_gate import BenchReport, evaluate_monotonic_promotion
 
-        base_rep = BenchReport(
-            overall_score=0.70,
-            geom_score=0.70,
-            temporal_score=0.70,
-            style_score=0.70,
-            fgpp_fidelity_score=0.70,
-        )
-        cand_rep = BenchReport(
-            overall_score=0.78,
-            geom_score=0.78,
-            temporal_score=0.78,
-            style_score=0.78,
-            fgpp_fidelity_score=0.78,
-        )
+        base_json_raw = getattr(args, "baseline_json", None)
+        cand_json_raw = getattr(args, "candidate_json", None)
+        if not base_json_raw or not cand_json_raw:
+            raise NotImplementedStageError(
+                "ERR_BENCH_RUNNER_NOT_WIRED: 'synapse bench quality --suite rsi' requires real "
+                "--baseline-json and --candidate-json BenchReport artifacts (hardcoded synthetic "
+                "promotion scores are forbidden by R-GOV-03).",
+                agent_fix_hint=(
+                    "Pass --baseline-json <path> --candidate-json <path>, or run "
+                    "'synapse bench quality --suite jev'."
+                ),
+            )
+        base_p = Path(str(base_json_raw))
+        cand_p = Path(str(cand_json_raw))
+        if not base_p.is_file() or not cand_p.is_file():
+            raise AssetNotFoundError(
+                f"RSI BenchReport artifact missing: baseline={base_p}, candidate={cand_p}",
+                agent_fix_hint="Provide existing JSON BenchReport files for both baseline and candidate.",
+            )
+        base_rep = BenchReport.model_validate_json(base_p.read_text(encoding="utf-8"))
+        cand_rep = BenchReport.model_validate_json(cand_p.read_text(encoding="utf-8"))
         decision = evaluate_monotonic_promotion(
             baseline=base_rep,
             candidate=cand_rep,
@@ -307,13 +296,13 @@ def _cmd_bench_quality(args: argparse.Namespace) -> dict[str, Any]:
         all_passed = all_passed and bool(decision.promoted)
 
     if suite in ("morph", "all"):
-        from synapse.morph.benchmarks import build_rfc0124_benchmark_catalog
+        from synapse.errors import NotImplementedStageError
 
-        catalog = build_rfc0124_benchmark_catalog()
-        results["omnimorph"] = {
-            "case_count": len(catalog),
-            "mode": mode_raw,
-        }
+        raise NotImplementedStageError(
+            "ERR_BENCH_RUNNER_NOT_WIRED: 'synapse bench quality --suite morph' requires live "
+            "OmniMorph execution harness (catalog-count fake-green is forbidden by R-GOV-03).",
+            agent_fix_hint="Run 'synapse bench quality --suite jev' or invoke synapse.morph.benchmarks runner.",
+        )
 
     payload: dict[str, Any] = {
         "schema_version": "synapse.bench.quality.v1",
@@ -388,6 +377,8 @@ def register_canonical_domain_subparsers(
         "--bundle",
         default=str(Path("benchmarks") / "jev_eval_bench" / "blind_eval_bundle_v1.json"),
     )
+    qp.add_argument("--baseline-json", default=None)
+    qp.add_argument("--candidate-json", default=None)
     qp.add_argument("--allow-non-production", action="store_true", default=False)
 
 
