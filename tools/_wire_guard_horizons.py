@@ -327,6 +327,59 @@ def _check_syn_rfc_0073_0076_contracts() -> list[str]:
     return errors
 
 
+def _check_syn_rfc_0077_blueprint_contracts() -> list[str]:
+    """Validate SYN-RFC-0077 (BlueprintAssembly-v1) 3-repo wire invariants."""
+    from typing import get_args
+
+    errors: list[str] = []
+    try:
+        from synapse.pipeline.bundle_worker import get_registered_stages
+        from synapse.recon.blueprint.schema import (
+            AssemblyPartRef,
+            BlueprintGrowthEngine,
+            InterfaceSocketSpec,
+            TopologyGuideBundleV1,
+        )
+    except Exception as exc:
+        return [f"SYN-RFC-0077 import failure: {exc}"]
+
+    bundle = TopologyGuideBundleV1(part_id="probe")
+    if bundle.schema_version != "blueprint_guides.v1":
+        errors.append(
+            f"SYN-RFC-0077: TopologyGuideBundleV1.schema_version={bundle.schema_version!r} "
+            f"!= 'blueprint_guides.v1'"
+        )
+    expected_engines = (
+        "slice_sdf_512",
+        "slice_triplanar_512",
+        "quad_loft",
+        "hair_groom_pack",
+        "mirror_clone",
+    )
+    actual_engines = get_args(BlueprintGrowthEngine)
+    if actual_engines != expected_engines:
+        errors.append(
+            f"SYN-RFC-0077: BlueprintGrowthEngine={actual_engines!r} != {expected_engines!r}"
+        )
+    sock = InterfaceSocketSpec(socket_name="socket_neck")
+    if sock.ring_vertex_count != 24:
+        errors.append(
+            f"SYN-RFC-0077: InterfaceSocketSpec default ring_vertex_count={sock.ring_vertex_count} != 24"
+        )
+    part_ref = AssemblyPartRef(part_id="p", manifest_relpath="p/part_manifest.v1.json")
+    if part_ref.domain_category != "generic_rigid":
+        errors.append(
+            f"SYN-RFC-0077: AssemblyPartRef default domain_category={part_ref.domain_category!r} "
+            f"!= 'generic_rigid'"
+        )
+    stages = set(get_registered_stages())
+    for stg in ("blueprint_grow_part", "blueprint_assemble"):
+        if stg not in stages:
+            errors.append(f"SYN-RFC-0077: required worker stage {stg!r} is not registered")
+
+    return errors
+
+
 def _check_face_tex_contracts() -> list[str]:
     """Validate SYN-RFC-0072 FaceTexRecon-v1 profile, MaterialIR v2 slot & serving route parity."""
     errors: list[str] = []

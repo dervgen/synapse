@@ -250,9 +250,7 @@ def test_quadriflow_stages_guides_inside_worker_sandbox(tmp_path: Path) -> None:
     guides_dir = tmp_path / "external_guides"
     guides_dir.mkdir()
     guides_file = guides_dir / "part_guides.v1.json"
-    guides_file.write_text(
-        '{"schema_version":"topology_guide_bundle.v1","curves":[]}', encoding="utf-8"
-    )
+    guides_file.write_text('{"schema_version":"blueprint_guides.v1","curves":[]}', encoding="utf-8")
 
     fake_worker = tmp_path / "fake_aether_geo_worker.py"
     fake_worker.write_text(
