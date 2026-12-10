@@ -34,7 +34,7 @@ from synapse.bench.compare import (
 )
 from synapse.bench.scenario import load_scenario
 from synapse.errors import BackendUnavailableError, ContractValidationError, ExitCode
-from synapse.fgpp import CameraParams, FGPPFrame
+from synapse.fgpp import FGPPFrame
 from synapse.metrics.perceptual import dino_cosine_sim, lpips_vgg
 from synapse.metrics.profiles import evaluate_gate, normalize_metric_dict
 from synapse.metrics.temporal import compute_fvd_from_videos
@@ -47,6 +47,7 @@ from scripts.run_4track_baseline import (
     generate_four_track_baseline,
 )
 from scripts.run_4track_baseline import main as baseline_main
+from tests._helpers import make_test_camera as _make_camera
 
 _REPO_ROOT = Path(__file__).resolve().parent.parent
 
@@ -84,22 +85,6 @@ def _full_14_metrics(
         "albedo_delta_e00": albedo_delta_e00,
         "light_dir_error_deg": light_dir_error_deg,
     }
-
-
-def _make_camera(w: int = 16, h: int = 16) -> CameraParams:
-    vm = np.eye(4, dtype=np.float64)
-    return CameraParams(
-        fx=100.0,
-        fy=100.0,
-        cx=w / 2.0,
-        cy=h / 2.0,
-        width=w,
-        height=h,
-        view_matrix=vm,
-        world_matrix=vm.copy(),
-        z_near=0.1,
-        z_far=100.0,
-    )
 
 
 def _make_fgpp_frames(n_frames: int = 5, h: int = 16, w: int = 16) -> list[FGPPFrame]:

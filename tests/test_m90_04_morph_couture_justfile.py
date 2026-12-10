@@ -26,12 +26,10 @@ import re
 import subprocess
 import sys
 import textwrap
-from io import StringIO
 from pathlib import Path
 
 import numpy as np
 import pytest
-from synapse.cli import main_synapse
 from synapse.couture import (
     COUTURE_BENCH_GATE_IDS,
     COUTURE_CATEGORIES,
@@ -44,22 +42,11 @@ from synapse.morph.benchmarks import (
     run_slice0_pilots,
 )
 
+from tests._helpers import capture_synapse_cli as _capture_cli
+
 REPO_ROOT = Path(__file__).resolve().parents[1]
 COUTURE_MANIFEST = REPO_ROOT / "benchmarks" / "couture_bench" / "manifest_v1.json"
 JUSTFILE_PATH = REPO_ROOT / "justfile"
-
-
-def _capture_cli(args: list[str]) -> tuple[int, str, str]:
-    old_out, old_err = sys.stdout, sys.stderr
-    sys.stdout = buf_out = StringIO()
-    sys.stderr = buf_err = StringIO()
-    try:
-        code = main_synapse(args)
-    except SystemExit as exc:
-        code = int(exc.code) if exc.code is not None else 0
-    finally:
-        sys.stdout, sys.stderr = old_out, old_err
-    return code, buf_out.getvalue(), buf_err.getvalue()
 
 
 def _run_script(script_rel: str, args: list[str]) -> subprocess.CompletedProcess[str]:

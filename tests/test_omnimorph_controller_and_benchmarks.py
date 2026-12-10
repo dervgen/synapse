@@ -14,12 +14,9 @@ Covers PLAN-0192 PR-192-12:
 from __future__ import annotations
 
 import json
-import sys
-from io import StringIO
 from pathlib import Path
 from typing import Any
 
-from synapse.cli import main_synapse
 from synapse.morph import (
     BENCHMARK_SUITE_NAMES,
     EXIT_BACKEND_UNAVAILABLE,
@@ -49,18 +46,7 @@ from synapse.morph import (
     run_slice0_pilots,
 )
 
-
-def _capture_cli(args: list[str]) -> tuple[int, str, str]:
-    old_out, old_err = sys.stdout, sys.stderr
-    sys.stdout = buf_out = StringIO()
-    sys.stderr = buf_err = StringIO()
-    try:
-        code = main_synapse(args)
-    except SystemExit as exc:
-        code = int(exc.code) if exc.code is not None else 0
-    finally:
-        sys.stdout, sys.stderr = old_out, old_err
-    return code, buf_out.getvalue(), buf_err.getvalue()
+from tests._helpers import capture_synapse_cli as _capture_cli
 
 
 def _glass_spec(task_id: str = "test-glass") -> MorphTargetSpec:

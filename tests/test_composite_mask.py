@@ -19,23 +19,13 @@ from synapse.composite.mask import (
     apply_surgical_mask,
     generate_surgical_mask,
 )
-from synapse.fgpp.frame import CameraParams, FGPPFrame
+from synapse.fgpp.frame import FGPPFrame
+
+from tests._helpers import make_test_camera
 
 # ---------------------------------------------------------------------------
 # Helpers
 # ---------------------------------------------------------------------------
-
-
-def _make_camera(w: int = 64, h: int = 64) -> CameraParams:
-    """Create a simple pinhole camera for testing."""
-    return CameraParams(
-        fx=float(w),
-        fy=float(h),
-        cx=w / 2.0,
-        cy=h / 2.0,
-        width=w,
-        height=h,
-    )
 
 
 def _make_fgpp_frame(
@@ -47,7 +37,7 @@ def _make_fgpp_frame(
 ) -> FGPPFrame:
     """Create a minimal FGPPFrame for testing."""
     return FGPPFrame(
-        camera=_make_camera(w, h),
+        camera=make_test_camera(w, h, fx=None, fy=None),
         depth=np.ones((h, w), dtype=np.float32) * 5.0,
         frame_index=frame_index,
         motion_vector=motion_vector,
@@ -329,7 +319,7 @@ class TestPR96CompositeHardening:
         from synapse.composite.detector import _detect_ground_violation
 
         w, h, t_count = 64, 64, 3
-        cam = _make_camera(w, h)
+        cam = make_test_camera(w, h, fx=None, fy=None)
         # Identity camera-to-world matrix looking down -Z, +Y is up
         cam.world_matrix = np.eye(4, dtype=np.float32)
 

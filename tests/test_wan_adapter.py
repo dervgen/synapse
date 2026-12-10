@@ -28,63 +28,14 @@ from synapse.adapters.wan import (
     _world_normal_to_camera,
 )
 from synapse.errors import BackendUnavailableError
-from synapse.fgpp.frame import CameraParams, FGPPFrame, FGPPSequence
+from synapse.fgpp.frame import FGPPFrame, FGPPSequence
 
-# ---------------------------------------------------------------------------
-# Helpers
-# ---------------------------------------------------------------------------
-
-
-def _make_camera(
-    w: int = 8,
-    h: int = 8,
-    view_matrix: np.ndarray | None = None,
-) -> CameraParams:
-    """Create a minimal CameraParams with optional view_matrix override."""
-    vm = view_matrix if view_matrix is not None else np.eye(4, dtype=np.float64)
-    return CameraParams(
-        fx=100.0,
-        fy=100.0,
-        cx=w / 2.0,
-        cy=h / 2.0,
-        width=w,
-        height=h,
-        view_matrix=vm,
-        world_matrix=np.linalg.inv(vm),
-        z_near=0.1,
-        z_far=100.0,
-    )
-
-
-def _make_fgpp_sequence(
-    n_frames: int = 4,
-    h: int = 8,
-    w: int = 8,
-    view_matrix: np.ndarray | None = None,
-) -> FGPPSequence:
-    """Build a synthetic FGPPSequence with filled channels."""
-    rng = np.random.RandomState(42)
-    frames: list[FGPPFrame] = []
-    for i in range(n_frames):
-        cam = _make_camera(w, h, view_matrix)
-        depth = rng.uniform(0.5, 50.0, (h, w)).astype(np.float32)
-        # Normalised random world normals
-        wn = rng.randn(h, w, 3).astype(np.float32)
-        mag = np.linalg.norm(wn, axis=-1, keepdims=True)
-        mag = np.where(mag < 1e-6, 1.0, mag)
-        wn = wn / mag
-        radiance = rng.uniform(0.0, 2.0, (h, w, 3)).astype(np.float16)
-        frames.append(
-            FGPPFrame(
-                camera=cam,
-                depth=depth,
-                world_normal=wn,
-                direct_radiance=radiance,
-                frame_index=i,
-            )
-        )
-    return FGPPSequence(frames=frames, fps=24.0, scene_id="test")
-
+from tests._helpers import (
+    make_test_camera as _make_camera,
+)
+from tests._helpers import (
+    make_test_fgpp_sequence as _make_fgpp_sequence,
+)
 
 # ===================================================================
 # TestWorldToCameraNormal

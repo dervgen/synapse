@@ -24,7 +24,9 @@ from synapse.adapters.base import (
     VideoResult,
 )
 from synapse.adapters.wan import LocalCallableBackend, WanAdapter
-from synapse.fgpp.frame import CameraParams, FGPPFrame
+from synapse.fgpp.frame import FGPPFrame
+
+from tests._helpers import make_test_camera as _make_camera
 
 # ---------------------------------------------------------------------------
 # Typed stub replacing MagicMock for MultiLoRAManager method tracking
@@ -116,21 +118,6 @@ class _SpatialHooksTracker:
 # ---------------------------------------------------------------------------
 # Helpers
 # ---------------------------------------------------------------------------
-
-
-def _make_camera(w: int = 8, h: int = 8) -> CameraParams:
-    return CameraParams(
-        fx=100.0,
-        fy=100.0,
-        cx=w / 2.0,
-        cy=h / 2.0,
-        width=w,
-        height=h,
-        view_matrix=np.eye(4, dtype=np.float64),
-        world_matrix=np.eye(4, dtype=np.float64),
-        z_near=0.1,
-        z_far=100.0,
-    )
 
 
 def _make_lora_manifests() -> list[tuple[Any, float]]:

@@ -8,34 +8,22 @@ from pathlib import Path
 import numpy as np
 import pytest
 from synapse.errors import AssetNotFoundError
-from synapse.fgpp.frame import CameraParams, FGPPFrame, FGPPSequence
+from synapse.fgpp.frame import FGPPFrame, FGPPSequence
 from synapse.fgpp.io import (
     resize_fgpp_frame,
     sanitize_fgpp_frame,
 )
+
+from tests._helpers import make_test_camera
 
 # ---------------------------------------------------------------------------
 # Helpers
 # ---------------------------------------------------------------------------
 
 
-def _make_camera(w: int = 64, h: int = 64) -> CameraParams:
-    return CameraParams(
-        fx=50.0,
-        fy=50.0,
-        cx=w / 2.0,
-        cy=h / 2.0,
-        width=w,
-        height=h,
-        fov_degrees=60.0,
-        z_near=0.1,
-        z_far=100.0,
-    )
-
-
 def _make_frame(w: int = 64, h: int = 64, idx: int = 0) -> FGPPFrame:
     rng = np.random.default_rng(42 + idx)
-    cam = _make_camera(w, h)
+    cam = make_test_camera(w, h, fx=50.0, fy=50.0)
     depth = rng.uniform(0.5, 50.0, (h, w)).astype(np.float32)
     normals = rng.standard_normal((h, w, 3)).astype(np.float16)
     # Normalise
