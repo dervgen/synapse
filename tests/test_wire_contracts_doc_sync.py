@@ -156,16 +156,12 @@ def test_neg_m100_04_skills_colab_benchmarks_and_zero_stale_refs() -> None:
         _REPO_ROOT / "benchmarks",
         _REPO_ROOT / "docs",
     ]
-    exempt_names = {
-        "audit-synapse-v8-post-landing-review-2026-12.md",
-        "plan-m97-m101-synapse-v8-1-consolidation-and-hygiene.md",
-    }
     for root in scan_roots:
         files = [root] if root.is_file() else sorted(root.rglob("*"))
         for fp in files:
             if not fp.is_file() or fp.suffix not in {".md", ".sh", ".ipynb"}:
                 continue
-            if "archive" in fp.parts or fp.name in exempt_names:
+            if "archive" in fp.parts:
                 continue
             txt = fp.read_text(encoding="utf-8")
             for pat in forbidden_patterns:

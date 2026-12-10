@@ -3,9 +3,9 @@ type: Audit
 title: "Synapse v8.0 封板后架构、工程实现、技术债务、文档质量与冗余信息深度审查报告 (2026-12 · Rev 2)"
 description: "基于 HEAD 48c96d5 (v8.0.0 + PR #524–#550 / SYN-RFC-0077 & 0078 / WGP-Calib-v1 / Gemini VLM，全仓 403.0k LOC / 1,162 文件与跨 11 仓源码实核) 对 synapse 架构边界、工程实现与安全质量、技术债务、文档质量及全仓冗余信息的系统性审计报告，输出 48 项 P0/P1/P2 缺陷台账与改进路线锚点。"
 tags: [synapse, audit, architecture, implementation, tech_debt, documentation, redundancy, security, cross_repo]
-status: active
+status: superseded
 created_date: "2026-12-10"
-last_revised: "2026-12-10"
+last_revised: "2026-12-11"
 author: "Agent (gemini4-neon)"
 stale_after: "2027-06-10T00:00:00Z"
 related_repos: [synapse, aether, wgp, foundary, render-farm, asset-vault, forgekit, asset-forge, fulgur, caelum-core, tecton, rules_dervgen_env, all-overview]
@@ -13,11 +13,11 @@ related_repos: [synapse, aether, wgp, foundary, render-farm, asset-vault, forgek
 # Synapse v8.0 封板后全维度深度审查报告 (`Post-v8.0 Review · 2026-12 · Rev 2`)
 
 - **审查基线**: `synapse` @ `main` (`48c96d5`, `PR #550`, `synapse==8.0.0`, `dervgen-serving==1.0.0`)
-- **增量窗口**: 继 [2026-12-09 首次全仓审查](archive/audits/AUDIT-SYNAPSE-HOLISTIC-REVIEW-2026-12.md)（`628dddc`, `v7.2.0`）与 `PLAN-M92-M96`（30 PRs 封板 `v8.0.0` @ `8215fd1`）之后，主干密集合入 **27 个 PR（`#524–#550`）**，涵盖 Colab L4 Tier-G 验证、`PLAN-0207`、`PLAN-0210`、`SYN-RFC-0077`（蓝图 512 层切片生长与组装）、`SYN-RFC-0078`（`WGP-Geo` 确定性建模、往返基准、空心腔/C柄与 `GeminiVlmWgpBackend`）及 `WGP-Calib-v1` 四重标定验证套件（`#547–#550` 联动 `aether#943/#945`、`wgp#113`、`forgekit#523`、`asset-forge#210/#211`、`foundary#262/#263`）。
+- **增量窗口**: 继 [2026-12-09 首次全仓审查](AUDIT-SYNAPSE-HOLISTIC-REVIEW-2026-12.md)（`628dddc`, `v7.2.0`）与 `PLAN-M92-M96`（30 PRs 封板 `v8.0.0` @ `8215fd1`）之后，主干密集合入 **27 个 PR（`#524–#550`）**，涵盖 Colab L4 Tier-G 验证、`PLAN-0207`、`PLAN-0210`、`SYN-RFC-0077`（蓝图 512 层切片生长与组装）、`SYN-RFC-0078`（`WGP-Geo` 确定性建模、往返基准、空心腔/C柄与 `GeminiVlmWgpBackend`）及 `WGP-Calib-v1` 四重标定验证套件（`#547–#550` 联动 `aether#943/#945`、`wgp#113`、`forgekit#523`、`asset-forge#210/#211`、`foundary#262/#263`）。
 - **审查规模**:
   - **仓内全量资产（403,010 LOC / 1,162 文件）**：`python/synapse/`（442 `.py` / 195,262 LOC；含非 `.py` 共 494 文件 / 197,468 LOC）、`python/dervgen_serving/`（36 `.py` / 16,534 LOC）、`scripts/`（63 `.py` / 20,606 LOC）、`tools/`（6 `.py` + 1 `.json` / 3,108 LOC）、`tests/`（298 文件 / 102,937 LOC / 3,100+ 测试项）、`docs/`（109 文件 / 29,117 LOC / 3.11 MB；含根文档、Benchmark README、Colab 文档与 Skills 共 **131 篇 Markdown / 32,300+ LOC / 3.39 MB**）、`benchmarks/`（54 文件 / 11,578 LOC）、`schemas/`（10 文件 / 1,307 LOC）、`data/`（72 文件 / 17,535 LOC）、`workenv/`（8 文件 / 1,441 LOC）、`.agents/`（10 文件 / 1,379 LOC）。
   - **跨仓只读实核（11 个关联仓库）**：`aether`、`wgp`、`foundary`、`render-farm`、`asset-vault`、`forgekit`、`asset-forge`、`fulgur`、`caelum-core`、`tecton`、`rules_dervgen_env`、`all-overview`。
-- **配套改进计划**: [`PLAN-M97-M101` (`Synapse v8.1` 止血、跨仓合龙、去冗余与文档瘦身实施计划 · 5 Waves · 24 原子 PR)](plan-m97-m101-synapse-v8-1-consolidation-and-hygiene.md)
+- **配套改进计划**: [`PLAN-M97-M101` (`Synapse v8.1` 止血、跨仓合龙、去冗余与文档瘦身实施计划 · 5 Waves · 24 原子 PR)](../plans/plan-m97-m101-synapse-v8-1-consolidation-and-hygiene.md)
 
 ---
 
@@ -189,4 +189,4 @@ related_repos: [synapse, aether, wgp, foundary, render-farm, asset-vault, forgek
 | **M100（Wave 4）：SSOT 纠偏、交付手册修复、文档对齐门禁、知识瘦身与 Skills** | `GAP-97-27`–`33`, `41`, `42`, `48` | **4 P0 + 5 P1 + 1 P2** | `PR-M100-01` .. `PR-M100-04` |
 | **M101（Wave 5）：缺失 Worker 补齐、真实 `Tier-G` 基线与 `v8.1.0` L3 封板** | `GAP-97-20`, `21` | **2 P1** | `PR-M101-01` .. `PR-M101-03` |
 
-> 完整波次排期、逐 PR 改动清单、负向测试（`NEG-M97-01 .. NEG-M101-03`）与验收命令见：[PLAN-M97-M101: Synapse v8.1 止血、跨仓合龙、去冗余与文档瘦身实施计划](plan-m97-m101-synapse-v8-1-consolidation-and-hygiene.md)。
+> 完整波次排期、逐 PR 改动清单、负向测试（`NEG-M97-01 .. NEG-M101-03`）与验收命令见：[PLAN-M97-M101: Synapse v8.1 止血、跨仓合龙、去冗余与文档瘦身实施计划](../plans/plan-m97-m101-synapse-v8-1-consolidation-and-hygiene.md)。

@@ -4,25 +4,24 @@ title: "Synapse 核心计划、审计与设计文档索引"
 description: "Synapse 全量现行规范、RFC、设计文档与已归档历史里程碑导航索引。"
 tags: [synapse, index]
 status: active
-last_revised: 2026-12-10
+last_revised: 2026-12-11
 stale_after: 2028-11-13T00:00:00Z
 ---
 # Synapse 核心计划、审计与设计文档索引
 
-> 全仓活文档 SSOT 与设计规约导航；按字母序自动清单见 [index.md](index.md)，已封板历史计划（`M1–M87`）与审计总目见 [archive/README.md](archive/README.md)。
+> 全仓活文档 SSOT 与设计规约导航；按字母序自动清单见 [index.md](index.md)，已封板历史计划（`M1–M101`）与审计总目见 [archive/README.md](archive/README.md)。
 
 - **系统架构与设计权威总纲（必读 SSOT）**：[ARCHITECTURE.md](../ARCHITECTURE.md) · [WIRE_CONTRACTS.md](WIRE_CONTRACTS.md)
-- **2026-12 `v8.0` 封板后全维度深度审查（`48c96d5` 含 `SYN-RFC-0077/0078` & `WGP-Calib-v1` · 48 项差距台账）与 `v8.1` 整顿实施计划（`PLAN-M97-M101` v2.0 · 5 Waves · 24 原子 PR）**：[Post-v8.0 全维度深度审查报告 (Rev 2)](audit-synapse-v8-post-landing-review-2026-12.md) · [PLAN-M97-M101 止血、跨仓合龙、去冗余与文档瘦身实施计划 (`M97–M101` · 24 PRs)](plan-m97-m101-synapse-v8-1-consolidation-and-hygiene.md)
+- **已封板 `v8.1.0` 全维度审查与整顿归档（`PLAN-M97-M101` · 24 原子 PR）**：[Post-v8.0 全维度深度审查报告 (Rev 2)](archive/audits/audit-synapse-v8-post-landing-review-2026-12.md) · [PLAN-M97-M101 止血、跨仓合龙、去冗余与文档瘦身实施计划 (`M97–M101` · 24 PRs)](archive/plans/plan-m97-m101-synapse-v8-1-consolidation-and-hygiene.md)
 - **2026-12 全仓设计目标、各环节实现与差距深度审查、v8.0 改进设计目标及可落地计划（`PLAN-M92-M96` · 30 原子 PR）**：[全仓深度审查与 48 项差距台账](archive/audits/AUDIT-SYNAPSE-HOLISTIC-REVIEW-2026-12.md) · [Synapse v8.0 改进设计目标与北极星](DESIGN-GOALS-SYNAPSE-V8-NORTH-STAR.md) · [PLAN-M92-M96 可落地实施计划 (`M92–M96` · 10 Waves · 30 PRs)](archive/plans/PLAN-M92-M96-SYNAPSE-V8-HARDENING-AND-CLOSURE.md)
 - **Synapse 3D 建模与重建全景流水线架构设计（静态 / 动态 / P0–P3 多精度 / 评估 / 演进路线）**：[DESIGN_3D_MODELING_PIPELINE_PANORAMA.md](DESIGN_3D_MODELING_PIPELINE_PANORAMA.md)
 - **基于 `WGP-Geo` 确定性建模语言、逆向视觉拆解与 Google Drive 真值往返评测规范 (`SYN-RFC-0078` / `WgpGeoRoundTrip-v1` & `WGP-Calib-v1` · ✅ Implemented)**：[交付与使用说明文档](SYN-RFC-0078-DELIVERY-AND-USER-GUIDE.md) · [SYN-RFC-0078 规范](SYN-RFC-0078-WGP-GEO-DETERMINISTIC-MODELING-AND-ROUNDTRIP-BENCH.md) · [4-Phase 10-PR 跨仓实施计划 (`PR-WG01..10`)](archive/plans/PLAN-WGP-GEO-AND-ROUNDTRIP-BENCH.md) · [WGP-RoundTrip-Bench v1 24 例真值往返基准](../benchmarks/wgp_roundtrip_bench/README.md) · [WGP-Calib-v1 四重独立标定验证计划 (`PR-WC01..03`)](archive/plans/PLAN-WGP-CALIB-VERIFICATION-SUITE.md) · [WGP-Calib-v1 10 件套标定模型库](../benchmarks/wgp_calib_v1/README.md)
 - **基于 2D 线框蓝图的 512 层切片生长、语义布线重拓扑与多部件组装建模规范 (`SYN-RFC-0077` / `BlueprintAssembly-v1` · ✅ Implemented & Hardened)**：[交付与使用说明文档](SYN-RFC-0077-DELIVERY-AND-USER-GUIDE.md) · [SYN-RFC-0077 规范](SYN-RFC-0077-BLUEPRINT-SLICE-GROWTH-AND-ASSEMBLY.md) · [5-Phase 15-PR 跨仓实施计划 (`PR-BP01..14`)](PLAN-BLUEPRINT-SLICE-GROWTH-AND-ASSEMBLY.md) · [Nano Banana 3 4K Contact Sheet 切片与分件组装出图手册](guide-nano-banana3-blueprint-assembly-sop.md) · [BlueprintBench-v1 测试集与 10 例 Prompt 题库](../benchmarks/blueprint_bench/README.md)
 - **Nano Banana 3 网页版评估数据制造手册与评估增强协同计划（`PR-NB01..04` · `NEG-WEB01..05` · 归口 `SYN-RFC-0076`）**：[guide-nano-banana3-web-eval-data-and-plan.md](guide-nano-banana3-web-eval-data-and-plan.md)
 - **全链路评估能力扩展、Nano Banana 3 协同造数、可控缺陷注入与 4D/RSI 闭环评测规范 (`SYN-RFC-0076` / `EvalExpand-v1` · 🟡 Pilot Sealed)**：[SYN-RFC-0076 规范 (v1.1)](SYN-RFC-0076-EVAL-EXPANSION-AND-SYNTHETIC-PROBING.md) · [详细工程设计 (`DESIGN-SYN-0076`)](DESIGN_EVAL_CAPABILITY_EXPANSION.md) · [PR #469 源码评审 (`REVIEW-PR469`)](archive/audits/REVIEW-PR469-EVAL-CAPABILITY-EXPANSION.md) · [原子实施计划 (`v2.0` · Waves `E1–E4` · 13 PRs)](archive/plans/PLAN-EVAL-CAPABILITY-EXPANSION.md)
-- **全景可落地实施总计划（M1–M87 + `RFC 0116/0120/0124` · `v7.2.0` 基线及 `#409–#415` 收口）**：[IMPLEMENTATION_PLAN.md](IMPLEMENTATION_PLAN.md)
-  - **现行增量实施计划（`M88–M91` v2.0 · 8 波次 24 原子 PR · 全链路闭环、合规数据集、评估真基线与 Parity 封板）**：[PLAN-M88-M91 总计划 (v2.0)](archive/plans/plan-pipeline-eval-and-dataset-closure.md) · [PR #414 深度源码评审与改善报告](archive/audits/REVIEW-PR414-PIPELINE-EVAL-DATASET-CLOSURE.md) · [M88 主干与 Serving](archive/plans/PLAN-M88-PIPELINE-AND-SERVING-CLOSURE.md) · [M89 数据集与合规](archive/plans/PLAN-M89-DATASETS-ASSETS-AND-LICENSE-CLOSURE.md) · [M90 评估与真基线](archive/plans/PLAN-M90-EVAL-METRICS-AND-BASELINES-CLOSURE.md) · [M91 全真验证与封板](archive/plans/PLAN-M91-VERIFICATION-PARITY-AND-SEAL.md)
-  - 已封板历史子计划（已统一归档至 `docs/archive/plans/`）：[M1–M96 全量归档索引](archive/README.md#3-已封板阶段实施子计划docsarchiveplans--42-篇) · [PLAN-M65-M70 (SYN-RFC-0070 RL LoRA)](archive/plans/PLAN-M65-M70-RL-AUGMENTED-LORA-TRAINING.md) · [PLAN-M71-M73 (Post-v7.0.0 技术债收口)](archive/plans/PLAN-M71-M73-TECH-DEBT-CLOSURE.md) · [PLAN-M74-M76 (Post-RFC0106 安全加固与架构收口)](archive/plans/PLAN-M74-M76-ARCHITECTURE-AND-DEBT-CLOSURE.md) · [PLAN-M77-M81 (ReconBench-v1)](archive/plans/PLAN-M77-M81-RECON-BENCH-V1.md) · [PLAN-M87 (ReconBench-v1.2 加固)](archive/plans/PLAN-M87-RECON-BENCH-HARDENING.md) · [PLAN-M82-M86 (FaceTexRecon-v1)](archive/plans/PLAN-M82-M86-FACIAL-TEXTURE-RECONSTRUCTION.md) · [PLAN-FACE-TEX-BENCH-V2](archive/plans/PLAN-FACE-TEX-BENCH-V2.md) · [PLAN-MOTION-MATRIX-BENCHMARK-V2](archive/plans/PLAN-MOTION-MATRIX-BENCHMARK-V2.md)
-- **历史总览审计与跨文档对齐决议（已归档）**：[DESIGN_REVIEW_AND_ALIGNMENT.md](archive/audits/DESIGN_REVIEW_AND_ALIGNMENT.md) · [AUDIT_AND_ARCHITECTURE.md](archive/audits/AUDIT_AND_ARCHITECTURE.md) · [M1–M16 与 Horizon 5–10 / PR414–469 审计合集](archive/README.md#2-历史审计与阶段复审报告docsarchiveaudits--16-篇)
+- **全景可落地实施总计划（`M1–M102` · `v8.1.0` 基线与去重收敛）**：[IMPLEMENTATION_PLAN.md](IMPLEMENTATION_PLAN.md)
+  - 已封板历史子计划（已统一归档至 `docs/archive/plans/`）：[M1–M101 全量归档索引](archive/README.md#3-已封板阶段实施子计划docsarchiveplans--43-篇) · [PLAN-M88-M91 总计划 (v2.0)](archive/plans/plan-pipeline-eval-and-dataset-closure.md) · [PLAN-M92-M96 (`v8.0.0`)](archive/plans/PLAN-M92-M96-SYNAPSE-V8-HARDENING-AND-CLOSURE.md) · [PLAN-M97-M101 (`v8.1.0`)](archive/plans/plan-m97-m101-synapse-v8-1-consolidation-and-hygiene.md)
+- **历史总览审计与阶段复审报告（已归档）**：[DESIGN_REVIEW_AND_ALIGNMENT.md](archive/audits/DESIGN_REVIEW_AND_ALIGNMENT.md) · [AUDIT_AND_ARCHITECTURE.md](archive/audits/AUDIT_AND_ARCHITECTURE.md) · [全量审计归档合集](archive/README.md#2-历史审计与阶段复审报告docsarchiveaudits--17-篇)
 - **行业成熟流水线对比差距与代偿设计规范**：[DESIGN_INDUSTRY_GAP_AND_COMPENSATION.md](DESIGN_INDUSTRY_GAP_AND_COMPENSATION.md)
 - **行业前沿技术追踪、演进趋势与架构启示录**：[INDUSTRY_TRACKING_AND_TRENDS.md](INDUSTRY_TRACKING_AND_TRENDS.md)
 - **全系统工程设计增强规范（已归档）**：[archive/DESIGN_SYSTEM_ENHANCEMENT.md](archive/DESIGN_SYSTEM_ENHANCEMENT.md)
