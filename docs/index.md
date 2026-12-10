@@ -97,6 +97,7 @@ last_revised: "2026-12-10"
 | [PLAN-M91-VERIFICATION-PARITY-AND-SEAL.md](archive/plans/PLAN-M91-VERIFICATION-PARITY-AND-SEAL.md) | Implementation | active | synapse, plan, verification, colab, gpu, serving, parity, security, seal, m91 |
 | [PLAN-M92-M96-SYNAPSE-V8-HARDENING-AND-CLOSURE.md](archive/plans/PLAN-M92-M96-SYNAPSE-V8-HARDENING-AND-CLOSURE.md) | Implementation | active | synapse, plan, roadmap, v8, security, cross_repo, evaluation, refactoring, m92, m93, m94, m95, m96 |
 | [plan-pipeline-eval-and-dataset-closure.md](archive/plans/plan-pipeline-eval-and-dataset-closure.md) | Implementation | active | synapse, plan, pipeline, evaluation, benchmark, dataset, serving, testing, m88, m89, m90, m91 |
+| [PLAN-WGP-GEO-AND-ROUNDTRIP-BENCH.md](PLAN-WGP-GEO-AND-ROUNDTRIP-BENCH.md) | Implementation | active | synapse, plan, rfc0078, wgp, wgp_geo, deterministic_compiler, roundtrip_bench, google_drive, evaluation |
 | [plans-and-audits-index.md](plans-and-audits-index.md) | Index | active | synapse, index |
 | [recon-bench-testing-guide.md](recon-bench-testing-guide.md) | Guide | active | synapse, benchmark, testing, 3d_reconstruction, recon_bench, colab, ablation, guide |
 | [REVIEW-PR414-PIPELINE-EVAL-DATASET-CLOSURE.md](REVIEW-PR414-PIPELINE-EVAL-DATASET-CLOSURE.md) | Review | active | synapse, review, audit, pr414, plan, pipeline, evaluation, dataset, serving, m88, m89, m90, m91 |
@@ -115,6 +116,7 @@ last_revised: "2026-12-10"
 | [SYN-RFC-0075-HY-MOTION-TEXT-TO-MOTION-AND-BENCH.md](SYN-RFC-0075-HY-MOTION-TEXT-TO-MOTION-AND-BENCH.md) | RFC | active | synapse, rfc, hy_motion, motion_generation, text_to_motion, smplh, smpl22, kinematics, ssae, license, benchmark |
 | [SYN-RFC-0076-EVAL-EXPANSION-AND-SYNTHETIC-PROBING.md](SYN-RFC-0076-EVAL-EXPANSION-AND-SYNTHETIC-PROBING.md) | RFC | active | synapse, rfc, evaluation, benchmark, dataset, metrics, nano_banana_3, defect_synth, gentex_bench, dynamic_4d, rsi_flywheel, anticheat |
 | [SYN-RFC-0077-BLUEPRINT-SLICE-GROWTH-AND-ASSEMBLY.md](SYN-RFC-0077-BLUEPRINT-SLICE-GROWTH-AND-ASSEMBLY.md) | RFC | active | synapse, rfc, 3d_modeling, blueprint, slice_sdf, retopology, assembly, hair_groom, nano_banana_3, forgekit, asset_forge |
+| [SYN-RFC-0078-WGP-GEO-DETERMINISTIC-MODELING-AND-ROUNDTRIP-BENCH.md](SYN-RFC-0078-WGP-GEO-DETERMINISTIC-MODELING-AND-ROUNDTRIP-BENCH.md) | RFC | active | synapse, rfc, wgp, wgp_geo, 3d_modeling, deterministic_compiler, inverse_procedural, roundtrip_bench, google_drive, nano_banana_3 |
 | [WIRE_CONTRACTS.md](WIRE_CONTRACTS.md) | Standard | active | synapse, wire-contract, fgpp |
 
-> 本索引共收录 104 篇文档，与仓库内文件列表及 OKF frontmatter 一致。
+> 本索引共收录 106 篇文档，与仓库内文件列表及 OKF frontmatter 一致。
