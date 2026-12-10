@@ -37,8 +37,9 @@ sources:
 - **发起方**: DervGen 3D 重建与数字人工具链架构组
 - **三层治理导航**:
   - **Layer A (本 RFC — 理想目标与跨仓契约)**: `SYN-RFC-0077`
-  - **Layer C (可落地实施计划)**: [PLAN-BLUEPRINT-SLICE-GROWTH-AND-ASSEMBLY.md](PLAN-BLUEPRINT-SLICE-GROWTH-AND-ASSEMBLY.md)（5 Phases · 14 Atomic PRs）
+  - **Layer C (可落地实施计划)**: [PLAN-BLUEPRINT-SLICE-GROWTH-AND-ASSEMBLY.md](PLAN-BLUEPRINT-SLICE-GROWTH-AND-ASSEMBLY.md)（5 Phases · 15 Atomic PRs）
   - **操作手册与 Prompt 模板**: [guide-nano-banana3-blueprint-assembly-sop.md](guide-nano-banana3-blueprint-assembly-sop.md)
+  - **黄金测试集合与题库**: [BlueprintBench-v1 README](../benchmarks/blueprint_bench/README.md) · [Nano Banana 3 10 例 Prompt 题库](../benchmarks/blueprint_bench/nano_banana3_prompts_v1.yaml) · [测试集清单 `manifest_v1.json`](../benchmarks/blueprint_bench/manifest_v1.json)
 - **前置规范衔接**: [DESIGN_3D_MODELING_PIPELINE_PANORAMA.md](DESIGN_3D_MODELING_PIPELINE_PANORAMA.md) · [guide-nano-banana3-web-eval-data-and-plan.md](guide-nano-banana3-web-eval-data-and-plan.md) · [SYN-RFC-0071](SYN-RFC-0071-3D-MODEL-RECONSTRUCTION-BENCHMARK.md) · [SYN-RFC-0074 (`HairGroomPack-v1`)](SYN-RFC-0074-HAIR-GROOM-RECONSTRUCTION.md) · [DESIGN_FORGEKIT_ANATOMICAL_REFINE_TOOLING.md](DESIGN_FORGEKIT_ANATOMICAL_REFINE_TOOLING.md)
 - **关联核心仓库**: `aether`（Layer 0）、`synapse`（Layer 2.5）、`forgekit`（Layer 2.5）、`asset-forge`（Layer 3）
 
@@ -154,8 +155,15 @@ flowchart TB
 | **`NEG-BP06`** | **头发非水密隔离红线 (`SYN-RFC-0074`)**：头发部件严禁与身体皮肤做实心布尔合并，必须走 `WearableSlot.HairScalp` 且满足 `G-HR-01/02`（穿模率 `0%`） | `10` / `40` |
 | **`NEG-BP07`** | **焊缝拓扑健康硬检**：`seam_loop_bridge` / `sdf_smooth_union` 后过渡带必须满足 100% 2-流形、零简并面、零局部自穿插 | `40` |
 | **`NEG-BP08`** | **前端与层级纯净红线**：`forgekit` Level 2 包禁引入 React/DOM；`asset-forge/src/components` 禁引入 `electron`/`fs`/Three.js/Python；`synapse` 严守 5-Tier Import DAG | Lint / CI Fail |
+| **`NEG-BP09`** | **测试集人工核查准入红线 (`Curated Gold Gate`)**：`BlueprintBench-v1` 正式回归集仅采纳经过「Prompt 生图 → 3D 生成 → 6 项人工 Rubric 签核 (`APPROVED`)」且锁定 `SHA256` / `SimHash64` / `training_allowed=false` 的样本，未签核草稿严禁冒充 Gold 集 | `10` |
 
-### 4.4 非目标 (Non-Goals)
+### 4.4 人工核查准入测试集合契约 (`BlueprintBench-v1 Curated Gold Testset`)
+为避免系统仅靠程序化合成几何自证，确立与本 RFC 同源的 **三步闭环测试集构建规范**（详见 [BlueprintBench-v1 README](../benchmarks/blueprint_bench/README.md)）：
+1. **Step 1 · 标准化 Prompt 题库与生图**：维护 [nano_banana3_prompts_v1.yaml](../benchmarks/blueprint_bench/nano_banana3_prompts_v1.yaml)（10 例覆盖 `Tier S1` 单件/内腔、`Tier S2` 臂/五指手/头、`Tier S3` 独立头发、`Tier S4` 全身模块化分件组装），按统一规范在 Nano Banana 3 生成基准图并落盘至本地 `data/blueprints_staging/<slot_id>/`。
+2. **Step 2 · 蓝图生成 3D 模型与审核包打包**：对每组图运行 `synapse recon blueprint` 自动体检、512 层生长/组装与几何预检，输出 `.glb` 与零 CDN 交互式人工核查 HTML 看板（6 视角转台、切片叠加对照、五指/焊缝微距截图与流形/穿模指标）。
+3. **Step 3 · 人工核查质量准入与锁死**：人工按 6 项标准 Rubric（`R1` 源图规范、`R2` 剪影比例、`R3` 内腔/五指分离、`R4` 表面无 Z 轴阶梯抖动、`R5` 布线与焊缝质量、`R6` 头发隔离零穿模）逐项签核；仅 `APPROVED` 样本允许通过签核工具锁定 `SHA256` 与 `SimHash64` 写入 [manifest_v1.json](../benchmarks/blueprint_bench/manifest_v1.json) 并归档 `Tier-Drive`，未通过项标 `NEEDS_REGEN` 回炉微调 Prompt。
+
+### 4.5 非目标 (Non-Goals)
 - **不直接把 2D 像素线框矢量化为最终 CAD 精密三角网**：所有 2D 线框仅作为带置信度校验的体素/曲线先验，最终几何拓扑受 `@aether//geo` 与 `synapse.inspect` 确定性校验。
 - **不在 `asset-forge` 或 `forgekit` 前端内嵌 Python/PyTorch**：所有重计算通过 Go `forgekit-gateway` (`:8086`) / `JobBundle` 无状态委托 `synapse` CLI 与 `@aether//geo`。
 - **本期不建设独立 Blender 插件作为主交付**：主交互工作台直接原生落位于 `forgekit` + `asset-forge`（Fulgur WebGPU 视口）。
@@ -164,7 +172,7 @@ flowchart TB
 
 ## §5 分阶段实施路线图 (Implementation Roadmap)
 
-详细逐 PR 文件映射、锁步单测与验收命令见 [PLAN-BLUEPRINT-SLICE-GROWTH-AND-ASSEMBLY.md](PLAN-BLUEPRINT-SLICE-GROWTH-AND-ASSEMBLY.md)（共 **5 个 Phase · 14 张原子 PR**）：
+详细逐 PR 文件映射、锁步单测与验收命令见 [PLAN-BLUEPRINT-SLICE-GROWTH-AND-ASSEMBLY.md](PLAN-BLUEPRINT-SLICE-GROWTH-AND-ASSEMBLY.md)（共 **5 个 Phase · 15 张原子 PR**）：
 
 ```mermaid
 flowchart LR

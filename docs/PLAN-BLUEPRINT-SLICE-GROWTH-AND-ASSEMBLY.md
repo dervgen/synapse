@@ -1,7 +1,7 @@
 ---
 type: Implementation
-title: "PLAN-BLUEPRINT-SLICE-GROWTH-AND-ASSEMBLY: SYN-RFC-0077 5-Phase 14-PR 跨仓原子实施计划 (PR-BP01 ~ PR-BP14)"
-description: "将 SYN-RFC-0077 (BlueprintAssembly-v1) 拆解为 5 个阶段、14 张跨仓原子 PR（覆盖 synapse、aether、forgekit 与 asset-forge），包含现状基线盘点、精确文件与模块映射、锁步单测清单、NEG-BP01..08 负向验收与 ubuntu24/WebGPU 可执行门禁命令。"
+title: "PLAN-BLUEPRINT-SLICE-GROWTH-AND-ASSEMBLY: SYN-RFC-0077 5-Phase 15-PR 跨仓原子实施计划 (PR-BP01 ~ PR-BP14, 含 BlueprintBench 测试集建设)"
+description: "将 SYN-RFC-0077 (BlueprintAssembly-v1) 拆解为 5 个阶段、15 张跨仓原子 PR（覆盖 synapse、aether、forgekit 与 asset-forge），完整涵盖 512 层切片生长、多部件组装、Nano Banana 3 10 例标准 Prompt 题库生图 -> 3D 生成 -> 6 项人工核查准入测试集闭环（NEG-BP01..09）与 ubuntu24/WebGPU 可执行门禁命令。"
 tags: [synapse, plan, rfc0077, blueprint, slice_sdf, retopology, assembly, hair_groom, forgekit, asset_forge, aether]
 status: active
 created_date: "2026-12-10"
@@ -16,13 +16,13 @@ sources:
   - resource: "DESIGN_3D_MODELING_PIPELINE_PANORAMA.md"
     title: "Synapse 3D 建模与重建全景流水线架构设计"
 ---
-# PLAN-BLUEPRINT-SLICE-GROWTH-AND-ASSEMBLY (`v1.0`): `SYN-RFC-0077` 5-Phase 14-PR 跨仓原子实施计划
+# PLAN-BLUEPRINT-SLICE-GROWTH-AND-ASSEMBLY (`v1.1`): `SYN-RFC-0077` 5-Phase 15-PR 跨仓原子实施计划
 
-- **计划版本**: `v1.0`（与 [SYN-RFC-0077](SYN-RFC-0077-BLUEPRINT-SLICE-GROWTH-AND-ASSEMBLY.md) `Draft` 及 [Nano Banana 3 蓝图分件出图手册](guide-nano-banana3-blueprint-assembly-sop.md) 同批立项）
+- **计划版本**: `v1.1`（与 [SYN-RFC-0077](SYN-RFC-0077-BLUEPRINT-SLICE-GROWTH-AND-ASSEMBLY.md) `Draft`、[Nano Banana 3 蓝图分件出图手册](guide-nano-banana3-blueprint-assembly-sop.md) 及 [BlueprintBench-v1 测试集与 10 例 Prompt 题库](../benchmarks/blueprint_bench/README.md) 同步对齐）
 - **基线起点**:
-  - `dervgen/synapse` @ `origin/main` (`45d6ead`, `v8.0.0`)
+  - `dervgen/synapse` @ `origin/main` (`f250831`, `v8.0.0`, 已合入 `PR #528` Phase 0 立项基线)
   - 协同仓基线：`aether`（Layer 0）、`forgekit` (`v0.22.5` · 22 个工作区子包)、`asset-forge`（Layer 3 React 19 + Fulgur WebGPU + Go BFF `:8087` + MCP Server）
-- **交付规模**: **5 个 Phase（`Phase 0 ~ Phase 4`）· 14 张原子 PR（`PR-BP01 ~ PR-BP14`）**，单仓隔离分支 + `git worktree` + Squash Merge，遵守单 PLAN 每日 `<= 12 PR`（`R-GIT-02`）与每 PR 自跑 Tier-1 门禁（`R-GIT-03`）。
+- **交付规模**: **5 个 Phase（`Phase 0 ~ Phase 4`）· 15 张原子 PR（`PR-BP01 ~ PR-BP12`, `PR-BP13A`, `PR-BP13B`, `PR-BP14`）**，单仓隔离分支 + `git worktree` + Squash Merge，遵守单 PLAN 每日 `<= 12 PR`（`R-GIT-02`）与每 PR 自跑 Tier-1 门禁（`R-GIT-03`）。
 
 > [!IMPORTANT]
 > **执行铁律（与 `AGENTS.md` / `00-global-core.md` 对齐）**：
@@ -41,10 +41,11 @@ sources:
 | **四边面重拓扑** | [remesh.py](../python/synapse/recon/geometry/remesh.py) 含纯 Python 共面配对 Oracle；[aether_geo_worker_client.py](../python/synapse/bridge/aether_geo_worker_client.py) 含 `.fmesh.bin` 编码与 `NEG-100-08` Fail-Closed 客户端 | `aether_geo_worker --algorithm quadriflow` 当前上游仍为 stub（退码 `50`）；缺 2D 布线→3D 表面曲线投影与 Guided QuadriFlow 真实实现（`PR-BP04..05`） |
 | **分件组装与独立头发** | `synapse` 已有 `HairGroomPack`、`FootwearPack.mirror_mesh_x`、`NeckHeadBlendConfig`；`forgekit` 已有 `WearableSlot`、`MeshSocket`、`HierarchyTier.Part/Assembly`、`ArticulationJointIR` | 缺跨部件接口环（`InterfaceRingSocket`）定义与统一组装器（`SeamLoopBridge` / `SdfSmoothUnion` / `ScalpSurfaceAttach` / `MirrorSocketClone`）（`PR-BP06..07`） |
 | **交互视口与网关** | `forgekit` 已有 `@dervgen/forgekit-viewport` (`fulgur-wasm` WebGPU)、`forgekit-gateway` (`:8086`)；`asset-forge` 已有 `MeshHierarchy.tsx`、`ForgeViewportWrapper.tsx`、`sculptGatewayClient.ts`、Go BFF (`:8087`) 与 MCP Server | 缺 `@dervgen/forgekit-blueprint` 交互包（正交参考板、512 层生长条、关键切片 2D 精修画布、布线与 Socket Gizmo）及 `asset-forge` 蓝图组装工作台与 MCP 工具（`PR-BP08..12`） |
+| **黄金测试集合与人工准入** | 已落盘 [BlueprintBench-v1 README](../benchmarks/blueprint_bench/README.md)、10 例标准 Prompt 题库 [nano_banana3_prompts_v1.yaml](../benchmarks/blueprint_bench/nano_banana3_prompts_v1.yaml) 与初始清单 [manifest_v1.json](../benchmarks/blueprint_bench/manifest_v1.json)（10/10 `pending_generation`） | 缺自动化审核包生成器、6 项 Rubric 人工签收入库 CLI（`PR-BP13A`）、`BlueprintBench-v1` 指标与 4 组消融评测器（`PR-BP13B`）及真实 10 例生图→生模→人工签收填充（`PR-BP14`） |
 
 ---
 
-## §2 跨仓全局依赖拓扑 (`5 Phases · 14 Atomic PRs`)
+## §2 跨仓全局依赖拓扑 (`5 Phases · 15 Atomic PRs`)
 
 ```mermaid
 flowchart TB
@@ -76,15 +77,16 @@ flowchart TB
         BP07 --> BP10
     end
 
-    subgraph PH4["Phase 4 · asset-forge 原生工坊与验收 (2周)"]
+    subgraph PH4["Phase 4 · asset-forge 原生工坊、测试集人工准入与验收 (2-3周)"]
         BP11["PR-BP11 [asset-forge · React/Core]\nBlueprint & Assembly 工作台 UI\n+ MeshHierarchy 扩展 + blueprintGatewayClient.ts"]
         BP12["PR-BP12 [asset-forge · Go BFF & MCP]\ninternal/bff 蓝图代理 + src/mcp/tools\nasset_blueprint_* & asset_assembly_*"]
-        BP13["PR-BP13 [synapse · Tier 1/3]\nmetrics/blueprint_fidelity.py + bench/blueprint_bench.py\n+ inspect 接入 + just blueprint-bench-fast"]
-        BP14["PR-BP14 [跨仓集成封板]\n人体分件先导包端到端验收 (躯干/臂/五指手/头/发)\n+ 回写 RFC 状态与基线 JSON"]
+        BP13A["PR-BP13A [synapse · Tier 3/4]\nblueprint_curator.py + curate CLI\n图包生模 -> 零CDN审核HTML看板 -> 人工6项Rubric签核锁Hash"]
+        BP13B["PR-BP13B [synapse · Tier 1/3]\nmetrics/blueprint_fidelity.py + bench/blueprint_bench.py\n+ NEG-BP09强门禁 + just blueprint-bench-fast"]
+        BP14["PR-BP14 [跨仓集成封板]\n10例 Nano Banana 3 测试集完成生图/生模/人工核查入库\n+ asset-forge 全链路验收与基线固化"]
         BP09 --> BP11
         BP10 --> BP11 --> BP12 --> BP14
         BP06 --> BP10
-        BP06 --> BP13 --> BP14
+        BP06 --> BP13A --> BP13B --> BP14
     end
 
     BP00 --> BP01
@@ -99,8 +101,8 @@ flowchart TB
 
 | 交付项 | 归属仓库 | 交付内容与 Done Definition |
 | :--- | :---: | :--- |
-| **`Phase 0 PR`（本立项 PR）** | `synapse` | 落盘 [SYN-RFC-0077](SYN-RFC-0077-BLUEPRINT-SLICE-GROWTH-AND-ASSEMBLY.md)、本 `PLAN` 与 [Nano Banana 3 蓝图分件出图手册](guide-nano-banana3-blueprint-assembly-sop.md)，更新 [plans-and-audits-index.md](plans-and-audits-index.md) 与 [index.md](index.md)；`scripts/check_doc_links.py` 0 broken。 |
-| **先导图包试产（人工）** | 本地暂存 | 用户按出图手册在 Nano Banana 3 Web 端试产 1 套人体分件先导包（`torso_base` + `arm_l` + `hand_l` 三轴 + `head_main` + `hair_main`），落盘于 `data/blueprints_staging/pilot_human_v1/`（已被 `.gitignore` 忽略不入 Git），用于 Phase 1 参数实测校准。 |
+| **`Phase 0 PR`（已合入 `#528` + 本测试集补充 PR）** | `synapse` | 落盘 [SYN-RFC-0077](SYN-RFC-0077-BLUEPRINT-SLICE-GROWTH-AND-ASSEMBLY.md)、本 `PLAN`、[Nano Banana 3 蓝图分件出图手册](guide-nano-banana3-blueprint-assembly-sop.md) 与 [BlueprintBench-v1 测试集骨架及 10 例 Prompt 题库](../benchmarks/blueprint_bench/README.md)，更新索引与 `.gitignore`；`scripts/check_doc_links.py` 0 broken。 |
+| **Step 1：先导与 10 例基准图生成（人工 / Web）** | 本地暂存 | 按 [nano_banana3_prompts_v1.yaml](../benchmarks/blueprint_bench/nano_banana3_prompts_v1.yaml) 在 Nano Banana 3 生成首批代表图包（先跑 `BP01`/`BP05`/`BP09` 先导 3 例，再补齐全部 `BP01..BP10`），落盘于 `data/blueprints_staging/<slot_id>/`（不入 Git）。 |
 
 ---
 
@@ -215,18 +217,29 @@ flowchart TB
   - `src/mcp/tools/blueprintTools.ts`（注册 `asset_blueprint_load_pack`、`asset_blueprint_grow_part`、`asset_blueprint_edit_slice_keyframe`、`asset_assembly_attach_part`、`asset_assembly_inspect`，全带 `agent_fix_hint`）
 - **验收标准**：`go test ./...` + `src/mcp/` 合约单测全绿。
 
-#### `PR-BP13`：`BlueprintBench-v1` 指标体系、消融评测与 `inspect` 接入（`synapse` · Tier 1/3）
+#### `PR-BP13A`：测试集自动化生模、审核看板生成与人工签核入库工具（`synapse` · Tier 3/4）
+- **新增文件**：
+  - `python/synapse/bench/blueprint_curator.py`（实现三步闭环的 Step 2 & Step 3：对 `data/blueprints_staging/<slot_id>/` 批量调用蓝图验证与 3D 生长/组装生成 `.glb`；渲染 6 视角转台图、关键切片叠图、五指/焊缝微距图并打包为零 CDN 交互式人工核查 HTML 看板；提供 6 项 Rubric 签核写入 `human_review.json`、计算并锁定 `input_pack_sha256` / `reference_mesh_sha256` / 2D `simhash64`、自动更新 [manifest_v1.json](../benchmarks/blueprint_bench/manifest_v1.json) 与生成 `Tier-Drive` 归档包）
+  - `scripts/curate_blueprint_testset.py`
+  - `tests/test_blueprint_curator.py`
+- **修改文件**：`python/synapse/cli/_recon_parsers.py`、`python/synapse/cli/_recon_cmds_3d.py`（新增 `synapse recon blueprint curate {build-review, approve, reject}` 子命令）
+- **验收标准 (`ubuntu24`)**：
+  - 合成候选图包一键跑通 `build-review`（产出 `.glb` + 零 CDN HTML 审核看板）→ `approve --reviewer <id> --rubric-all-pass` 锁定哈希更新 manifest；
+  - 任一项 Rubric 为 `fail` 时强拒准入 `curated_gold` 并标记 `needs_regen`；`training_allowed=true` 触发 `NEG-BP03` 拦截退码 `10`。
+
+#### `PR-BP13B`：`BlueprintBench-v1` 指标体系、消融评测与 `inspect` 接入（`synapse` · Tier 1/3）
 - **新增文件**：
   - `python/synapse/metrics/blueprint_fidelity.py`（纯 NumPy：`ortho_silhouette_iou`、`slice_section_iou`、`crease_snap_distance_mm`、`edge_flow_alignment_deg`、`seam_continuity_mm`、`finger_separation_score`、`hair_penetration_ratio`）
-  - `python/synapse/bench/blueprint_bench.py`（4 组消融：`R0 单体基线` / `R1 +正交与512单轴切片` / `R2 +三轴分件高精` / `R3 +布线重拓扑与整机组装` + 零 CDN HTML 报告）
+  - `python/synapse/bench/blueprint_bench.py`（4 组消融：`R0 单体基线` / `R1 +正交与512单轴切片` / `R2 +三轴分件高精` / `R3 +布线重拓扑与整机组装` + 零 CDN HTML 报告；强制执行 `NEG-BP09` 拦截未经过人工签核却声明为 `curated_gold` 的条目）
   - `tests/test_blueprint_bench.py`
 - **修改文件**：`python/synapse/inspect/`（可选蓝图与焊缝健康检查接入 L0/L1/L2 分流）、[justfile](../justfile)（新增 `just blueprint-bench-fast`）。
-- **验收标准 (`ubuntu24`)**：`just blueprint-bench-fast` `< 20s` 纯 CPU 全绿；`import_dag_guard.py --check` 0 越层/0 环。
+- **验收标准 (`ubuntu24`)**：`just blueprint-bench-fast` `< 20s` 纯 CPU 全绿；`NEG-BP09` 未签核注入单测稳定退码 `10`；`import_dag_guard.py --check` 0 越层/0 环。
 
-#### `PR-BP14`：端到端先导验证与状态封板（跨仓验收）
-- 使用 Phase 0 产出的真实 Nano Banana 3 人体分件先导图包，完成完整链路实测：
-  1. `asset-forge` 导入图包 → 自动切格校验 → 独立生长 `躯干 + 头 + 左臂 + 三轴高精左手`（观察 `0→511` 生长与关键帧微调）→ 自动镜像右臂/右手 → 独立生成并吸附头发 → 无缝焊接导出可绑定多 Prim GLB；
-  2. 在 `synapse` 固化 `benchmarks/blueprint_bench/baseline_v1.json`，将 [SYN-RFC-0077](SYN-RFC-0077-BLUEPRINT-SLICE-GROWTH-AND-ASSEMBLY.md) 状态由 `Draft` 同步升级并记录实测证据。
+#### `PR-BP14`：10 例测试集人工核查入库与跨仓端到端封板（跨仓验收）
+- 完成 [nano_banana3_prompts_v1.yaml](../benchmarks/blueprint_bench/nano_banana3_prompts_v1.yaml) `BP01..BP10`（首期至少完成 `S1/S2/S3/S4` 全覆盖代表子集并逐步补齐 10/10）的三步闭环：
+  1. **Step 1**：Nano Banana 3 按题库产出无损 PNG 蓝图包；
+  2. **Step 2**：经 `synapse` + `asset-forge` 生成 3D 模型与审核看板（验证 512 层生长、关键切片修补、五指分离、左右镜像、头发吸附与接口焊接）；
+  3. **Step 3**：人工逐项完成 6 项 Rubric 核查并通过 `curate approve` 锁死哈希入库 [manifest_v1.json](../benchmarks/blueprint_bench/manifest_v1.json) 与 `Tier-Drive` 归档，固化 `benchmarks/blueprint_bench/baseline_v1.json` 并更新 [SYN-RFC-0077](SYN-RFC-0077-BLUEPRINT-SLICE-GROWTH-AND-ASSEMBLY.md) 状态。
 
 ---
 
