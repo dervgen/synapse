@@ -22,6 +22,13 @@ from synapse.adapters.cloud import (
 )
 from synapse.errors import ContentPolicyViolationError, ExitCode
 from synapse.fgpp.frame import CameraParams, FGPPFrame, FGPPSequence
+from synapse.mocap.flow_ingest import (
+    assign_dual_tone_actor_reid,
+    classify_content_policy,
+    detect_shot_cuts,
+    ingest_performance_video,
+)
+from synapse.mocap.tactile_solver import solve_tactile_contact_sequence
 from synapse.recon.composable_human import (
     ARKIT52_BLENDSHAPE_NAMES,
     HUMANOID_SKELETON_SPEC,
@@ -31,14 +38,7 @@ from synapse.recon.composable_human import (
     compute_rigid_humanoid_skinning,
     inspect_glb_summary,
 )
-from synapse.recon.flow_ingest import (
-    assign_dual_tone_actor_reid,
-    classify_content_policy,
-    detect_shot_cuts,
-    ingest_performance_video,
-)
 from synapse.recon.interaction_solver import solve_multi_actor_interaction
-from synapse.recon.tactile_solver import solve_tactile_contact_sequence
 
 
 def test_65_bone_skeleton_and_normalized_skinning_weights() -> None:

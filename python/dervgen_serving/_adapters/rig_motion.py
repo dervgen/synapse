@@ -444,7 +444,7 @@ class GvhmrAdapter(BaseServingAdapter):
         # Real upstream GVHMR isolated worker path when DERVGEN_RECON_WORKER_GVHMR & video_path are provided
         has_worker = bool(os.environ.get("DERVGEN_RECON_WORKER_GVHMR", "").strip())
         if has_worker and inputs.get("video_path"):
-            from synapse.recon.motion_extract import MotionExtractionConfig, extract_video_motion
+            from synapse.mocap.motion_extract import MotionExtractionConfig, extract_video_motion
 
             from dervgen_serving.studio_adapters import (
                 _allowed_input_roots_for_adapter,

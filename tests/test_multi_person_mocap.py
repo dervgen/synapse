@@ -11,7 +11,7 @@ from synapse.metrics.motion_fidelity import (
     evaluate_multi_person_fidelity,
     match_multi_person_tracks,
 )
-from synapse.recon.multi_person import (
+from synapse.mocap.multi_person import (
     MultiPersonExtractionConfig,
     MultiPersonMotionResult,
     MultiPersonWorkerRegistry,

@@ -33,8 +33,8 @@ from synapse.metrics.profiles import (
     GateProfileName,
     get_profile_thresholds,
 )
+from synapse.models.spdx import assert_commercial_training_license
 from synapse.observability import get_probe
-from synapse.training._license_guard import assert_commercial_training_license
 
 # -------------------------------------------------------------------
 # Quality gate thresholds

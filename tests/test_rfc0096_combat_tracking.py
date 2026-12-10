@@ -11,7 +11,7 @@ import numpy as np
 import pytest
 from synapse.cli import main_synapse
 from synapse.errors import ContractValidationError, ExitCode
-from synapse.recon.combat_tracking import (
+from synapse.mocap.combat_tracking import (
     SUPPORTED_WEAPON_KINDS,
     build_directional_motion_kernel,
     deblur_combat_frames,

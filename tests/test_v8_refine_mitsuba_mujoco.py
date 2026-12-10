@@ -5,11 +5,11 @@ from __future__ import annotations
 import numpy as np
 import pytest
 from synapse.errors import BackendUnavailableError
+from synapse.mocap.kinematics import detect_foot_contacts
 from synapse.physics.analytical_evaluator import AnalyticalPhysicsEvaluator, _segment_mass_weights
 from synapse.physics.mujoco_evaluator import MuJoCoPhysicsEvaluator, _build_articulated_mjcf
 from synapse.physics.schemas import RecoveredSkeleton
 from synapse.recon.interaction_solver import solve_multi_actor_interaction
-from synapse.recon.kinematics import detect_foot_contacts
 from synapse.recon.loop.mitsuba_optimizer import DrJitLambertianOptimizer
 from synapse.refine.pipeline import LocalRefinementPipeline
 from synapse.refine.tiled_executor import TiledBypassExecutor

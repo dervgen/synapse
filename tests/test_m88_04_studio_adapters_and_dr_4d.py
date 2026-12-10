@@ -324,7 +324,7 @@ def test_gvhmr_motion_adapter_reuses_gvhmr_worker_protocol_and_isolated_workers(
                 "from pathlib import Path",
                 f"sys.path.insert(0, {str(_REPO_ROOT / 'python')!r})",
                 "import numpy as np",
-                "from synapse.recon.motion_extract import SMPL22_JOINT_NAMES, SMPL22_PARENTS, SMPL22_REST_LOCAL_POSITIONS_M",
+                "from synapse.mocap.motion_extract import SMPL22_JOINT_NAMES, SMPL22_PARENTS, SMPL22_REST_LOCAL_POSITIONS_M",
                 "from synapse.recon.types import MocapKinematics",
                 "req = json.loads(sys.stdin.read())",
                 "t = 6",

@@ -36,10 +36,10 @@ from synapse.errors import (
     ContractValidationError,
 )
 from synapse.fgpp.frame import CameraParams, FGPPFrame, FGPPSequence
+from synapse.models.spdx import assert_commercial_training_license
 from synapse.observability import get_probe
 from synapse.refine.stitcher import ScalpelStitcher, StitchConfig
 from synapse.refine.types import AnatomicalRegion, FusionMethod, RefinementResult
-from synapse.training._license_guard import assert_commercial_training_license
 
 __all__ = [
     "LocalCorruptConfig",

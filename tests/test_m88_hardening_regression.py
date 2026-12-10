@@ -220,7 +220,7 @@ def test_motion_video_path_traversal_blocked_with_http_400_before_read(
         called.append(video_path)
         raise AssertionError("extract_video_motion must NOT be called for unsafe video_path")
 
-    import synapse.recon.motion_extract as motion_extract_mod
+    import synapse.mocap.motion_extract as motion_extract_mod
 
     monkeypatch.setenv("DERVGEN_RECON_WORKER_GVHMR", "/bin/true")
     monkeypatch.setattr(motion_extract_mod, "extract_video_motion", _boom_extract)

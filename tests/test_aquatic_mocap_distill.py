@@ -5,7 +5,7 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-from synapse.recon.aquatic_mocap_distill import distill_aquatic_four_shot_motion_pack
+from synapse.mocap.aquatic_mocap_distill import distill_aquatic_four_shot_motion_pack
 
 
 def test_distill_aquatic_four_shot_motion_pack_passes_g170_02_gates(tmp_path: Path) -> None:

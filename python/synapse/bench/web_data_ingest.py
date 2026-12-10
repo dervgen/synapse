@@ -22,14 +22,14 @@ from typing import Any, Literal
 import numpy as np
 from pydantic import BaseModel, Field, ValidationError, field_validator
 
-from synapse.bench._png_stdlib import (
+from synapse.errors import AssetNotFoundError, ContractValidationError
+from synapse.io.png import (
     PNG_MAGIC,
     RESOLUTION_TIER_MIN_PX,
     DecodedPngImage,
     decode_png_strict,
     encode_png_stdlib,
 )
-from synapse.errors import AssetNotFoundError, ContractValidationError
 from synapse.models.decontam import (
     DecontamLock,
     DecontamLockEntry,

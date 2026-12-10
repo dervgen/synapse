@@ -5,7 +5,7 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-from synapse.recon.bvh_loader import load_bvh_as_kinematics
+from synapse.mocap.bvh_loader import load_bvh_as_kinematics
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 CATALOG_PATH = REPO_ROOT / "benchmarks" / "motion_bench" / "classic_bvh_catalog.json"

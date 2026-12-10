@@ -148,6 +148,36 @@ class MeshData:
         return self.export_obj(path)
 
 
+def compute_vertex_normals(
+    vertices: np.ndarray,
+    faces: np.ndarray,
+    *,
+    fallback_normal: tuple[float, float, float] | None = (0.0, 1.0, 0.0),
+    dtype: Any = np.float32,
+) -> np.ndarray:
+    """Compute area-weighted unit vertex normals for a triangle mesh ``(V, 3), (F, 3)`` (Tier-0 SSOT)."""
+    v = np.asarray(vertices, dtype=np.float64)
+    f = np.asarray(faces, dtype=np.int64)
+    normals = np.zeros_like(v, dtype=np.float64)
+    if v.size == 0 or f.size == 0:
+        return normals.astype(dtype)
+    v0 = v[f[:, 0]]
+    v1 = v[f[:, 1]]
+    v2 = v[f[:, 2]]
+    fn = np.cross(v1 - v0, v2 - v0)
+    np.add.at(normals, f[:, 0], fn)
+    np.add.at(normals, f[:, 1], fn)
+    np.add.at(normals, f[:, 2], fn)
+    lens = np.linalg.norm(normals, axis=1, keepdims=True)
+    fb = (
+        np.array(fallback_normal, dtype=np.float64)
+        if fallback_normal is not None
+        else np.zeros(3, dtype=np.float64)
+    )
+    normals = np.where(lens > 1e-12, normals / np.maximum(lens, 1e-12), fb)
+    return np.asarray(normals, dtype=dtype)
+
+
 def weld_positional_topology(
     vertices: np.ndarray,
     faces: np.ndarray,

@@ -8,7 +8,7 @@ This package may only import from: ``synapse.errors``, ``synapse.telemetry``,
 ``synapse.fgpp``, standard library, and ``numpy``.
 """
 
-from synapse.render_core.backend import MockVgBackend, VgBackend
+from synapse.bridge.backend import MockVgBackend, VgBackend
 from synapse.render_core.camera import CameraTrajectoryType, generate_cameras
 
 # Camera mathematics SSOT (look-at, projection, pose conversion).

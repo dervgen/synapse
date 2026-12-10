@@ -253,7 +253,7 @@ data/benchmarks_staging/web_nb3/<batch_id>/
 ```
 
 > [!IMPORTANT]
-> 遵循平台服务条款与 `NEG-EV03` 反蒸馏红线，`web_synth_sample.v1` 强制 `training_allowed: false`（仅用于评估探针，严禁进入 LoRA / DPO / GRPO / Jev 训练集，由 [`_license_guard.py`](../python/synapse/training/_license_guard.py) 无条件拦截退码 `10`）。
+> 遵循平台服务条款与 `NEG-EV03` 反蒸馏红线，`web_synth_sample.v1` 强制 `training_allowed: false`（仅用于评估探针，严禁进入 LoRA / DPO / GRPO / Jev 训练集，由 [`_license_guard.py`](../python/synapse/models/spdx.py) 无条件拦截退码 `10`）。
 
 ---
 
@@ -281,7 +281,7 @@ flowchart LR
 
 | 原编号 | 归口 `PLAN v2.0` PR | 核心改动模块（严格遵循全作用域 5-Tier DAG） | 解决的核心问题 | 验收门禁（`ubuntu24` / GPU） |
 |---|---|---|---|---|
-| **`PR-NB01`** | **`PR-EV06A`** | 更新 [`.gitignore`](../.gitignore) 与 [`_license_guard.py`](../python/synapse/training/_license_guard.py)；新增 `python/synapse/bench/web_data_ingest.py`、`scripts/ingest_web_eval_assets.py`、`tests/test_web_data_ingest.py` | 浏览器下载的 Nano Banana 3 图片纯 stdlib 一键体检、零误报假 Alpha 棋盘格识别、2D `SimHash64` (`dist < 6`) 查重与 ToS `training_allowed=False` 拦截 | 伪棋盘格/低分辨率/冒充 Track B 退码 `10`；2D 撞库退码 `60`；纯色棚底 0 误报；合规批次返回 `0` |
+| **`PR-NB01`** | **`PR-EV06A`** | 更新 [`.gitignore`](../.gitignore) 与 [`_license_guard.py`](../python/synapse/models/spdx.py)；新增 `python/synapse/bench/web_data_ingest.py`、`scripts/ingest_web_eval_assets.py`、`tests/test_web_data_ingest.py` | 浏览器下载的 Nano Banana 3 图片纯 stdlib 一键体检、零误报假 Alpha 棋盘格识别、2D `SimHash64` (`dist < 6`) 查重与 ToS `training_allowed=False` 拦截 | 伪棋盘格/低分辨率/冒充 Track B 退码 `10`；2D 撞库退码 `60`；纯色棚底 0 误报；合规批次返回 `0` |
 | **`PR-NB02`** | **`PR-EV01` + `PR-EV02`** | 新增 `bench/_four_track_probes.py`、`metrics/face_detail_4k.py`、`metrics/couture_optics.py`、`metrics/dynamic_4d.py`；更新 [`run_4track_baseline.py`](../scripts/run_4track_baseline.py)、[`metrics/profiles.py`](../python/synapse/metrics/profiles.py)（不污染基础 4 档） | ① 补齐 4 轨道 `14/14` 真根因探针与默认 `strict_coverage=True`；② 新增 10 项纯 NumPy 精细指标及独立专域阈值表 | `run_4track_baseline.py` `coverage_ratio == 1.0`；[`test_profiles_doc_sync.py`](../tests/test_profiles_doc_sync.py) 与 `test_td04_module_splits.py` 全绿 |
 | **`PR-NB03`** | **`PR-EV07` + `PR-EV08A` + `PR-EV08B`** | 新增 Tier-3 `bench/couture_e2e_bench.py`、`bench/gen_tex_bench.py`、`bench/dynamic_4d_bench.py`、`benchmarks/face_tex_bench/gentex_recipes_v1.yaml` 与对应 CLI 脚本；扩展 [`jev_eval_bench.py`](../python/synapse/bench/jev_eval_bench.py) 成对人脸桥接 | 打通“NB3 Web 数据 → `GenTex-Bench` (`R6a/b/c`) / `Couture S1→S6 E2E` / `Jev` 人脸配对桥接 / `Dynamic4D-Bench`”闭环并强制 `NEG-EV01..05` | 纯 CPU `fast` 模式全链 `< 30s` 通过；`import_dag_guard.py --check` 0 越层/0 环；防作弊负向单测全绿 |
 | **`PR-NB04`** | **`PR-EV09` + `PR-EV10`** | 更新 [`justfile`](../justfile)、固化 `benchmarks/couture_bench/baseline_v1.json` / `benchmarks/jev_eval_bench/baseline_v1.json` / `baseline_face_v1.json` / `GenTex` / `Dynamic4D` / `4-Track` 真实基线与文档索引 | 固化首批 Nano Banana 3 Web 样本与垂类真实非 Mock 基线数值，接入日常 CI 回归门禁 | `just py-lint`、`mypy --strict`、`import_dag_guard`、`wire_guard`、`check_doc_links` 与全套件通过 |

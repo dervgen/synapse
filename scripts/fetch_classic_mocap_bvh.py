@@ -27,7 +27,7 @@ if str(REPO_ROOT / "python") not in sys.path:
     sys.path.insert(0, str(REPO_ROOT / "python"))
 
 from synapse.bridge.http_security import bounded_zlib_decompress, safe_urlopen
-from synapse.recon.bvh_loader import load_bvh_as_kinematics
+from synapse.mocap.bvh_loader import load_bvh_as_kinematics
 
 DEFAULT_CATALOG_PATH = REPO_ROOT / "benchmarks" / "motion_bench" / "classic_bvh_catalog.json"
 USER_AGENT = "synapse-motion-bench/1.0"

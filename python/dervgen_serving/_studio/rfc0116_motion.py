@@ -208,7 +208,7 @@ class GvhmrMotionAdapter(_BaseWorldMotionAdapter):
                 vpath_str,
                 _allowed_input_roots_for_adapter(self.cas_dir),
             )
-            from synapse.recon.motion_extract import MotionExtractionConfig, extract_video_motion
+            from synapse.mocap.motion_extract import MotionExtractionConfig, extract_video_motion
 
             res = extract_video_motion(
                 str(safe_vpath),

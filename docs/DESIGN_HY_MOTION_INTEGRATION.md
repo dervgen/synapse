@@ -32,11 +32,11 @@ sources:
 
 | 子系统 / 能力维度 | 当前真实状态 (`As-Built`) | 真实文件映射 | 落地 PR 与实测证据 |
 |---|:---:|---|---|
-| **商业与反蒸馏防火墙 (`EU-27/UK/KR` + `MAU` + 溯源)** | ✅ 已实测合入 | [profiles.py](../python/synapse/models/profiles.py) · [provider_router.py](../python/synapse/orchestration/provider_router.py) · [_license_guard.py](../python/synapse/training/_license_guard.py) · [types.py](../python/synapse/recon/types.py) · [test_hymotion_license_firewall.py](../tests/test_hymotion_license_firewall.py) | `PR-HM01` (`#451`) 全栈落地并锁步通过 `test_commercial_firewall_e2e.py` |
-| **纯 NumPy `o6dp` 201D 编解码与零滑步 IK** | ✅ 已实测合入 | [hymotion_codec.py](../python/synapse/recon/hymotion_codec.py) · [kinematics.py](../python/synapse/recon/kinematics.py) · [test_hymotion_o6dp_codec.py](../tests/test_hymotion_o6dp_codec.py) | `PR-HM02` (`#453`) 落地；Colab L4 真权重 `G-HM01` 对齐误差 `transl <= 2.0e-7 m`, `rot_mat <= 3.8e-6`；`foot_sliding = 0.044 cm/s`, `bone_drift = 0.0002 mm`；预留 `FlowHMR` V2M 数组编解码复用槽位 |
+| **商业与反蒸馏防火墙 (`EU-27/UK/KR` + `MAU` + 溯源)** | ✅ 已实测合入 | [profiles.py](../python/synapse/models/profiles.py) · [provider_router.py](../python/synapse/orchestration/provider_router.py) · [_license_guard.py](../python/synapse/models/spdx.py) · [types.py](../python/synapse/recon/types.py) · [test_hymotion_license_firewall.py](../tests/test_hymotion_license_firewall.py) | `PR-HM01` (`#451`) 全栈落地并锁步通过 `test_commercial_firewall_e2e.py` |
+| **纯 NumPy `o6dp` 201D 编解码与零滑步 IK** | ✅ 已实测合入 | [hymotion_codec.py](../python/synapse/mocap/hymotion_codec.py) · [kinematics.py](../python/synapse/mocap/kinematics.py) · [test_hymotion_o6dp_codec.py](../tests/test_hymotion_o6dp_codec.py) | `PR-HM02` (`#453`) 落地；Colab L4 真权重 `G-HM01` 对齐误差 `transl <= 2.0e-7 m`, `rot_mat <= 3.8e-6`；`foot_sliding = 0.044 cm/s`, `bone_drift = 0.0002 mm`；预留 `FlowHMR` V2M 数组编解码复用槽位 |
 | **`dervgen_serving` 双路由 GPU 侧车与顺序卸载** | ✅ 已实测合入 | [schemas.py](../python/dervgen_serving/schemas.py) · [hymotion_adapter.py](../python/dervgen_serving/hymotion_adapter.py) · [studio_adapters.py](../python/dervgen_serving/studio_adapters.py) · [hymotion_worker.py](../scripts/workers/hymotion_worker.py) · [test_hymotion_serving.py](../tests/test_hymotion_serving.py) | `PR-HM03` (`#455`) 落地；Colab L4 真权重两阶段顺序卸载实测峰值 **`15.897 GB → 0.010 GB → 1.846 GB`**（远低于 L4 `22.5 GB` 预算） |
-| **客户端、CLI、JobBundle Stage 与 CAS 校验** | ✅ 已实测合入 | [hymotion_client.py](../python/synapse/recon/hymotion_client.py) · [cli/_recon.py](../python/synapse/cli/_recon.py) · [stages/recon.py](../python/synapse/pipeline/stages/recon.py) · [fetch_hymotion_assets.py](../scripts/fetch_hymotion_assets.py) · [test_hymotion_cli_and_stage.py](../tests/test_hymotion_cli_and_stage.py) | `PR-HM04` (`#458`) 落地；`fetch_hymotion_assets.py --verify` 真权重 CAS 校验通过（`Mean.npy` SHA256 `a4bbe5f6...`, `Std.npy` SHA256 `6cc86d1c...`, `zero_std_dims=3`） |
-| **65 骨重定向、`weights` 表情轨道与 GNM 融合** | ✅ 已实测合入 | [glb_anim_injector.py](../python/synapse/recon/glb_anim_injector.py) · [human_motion_fusion.py](../python/synapse/recon/human_motion_fusion.py) · [composable_human.py](../python/synapse/recon/composable_human.py) · [test_hymotion_composable_fusion.py](../tests/test_hymotion_composable_fusion.py) | `PR-HM05` (`#460`) 落地；6 类真权重动作全部无 `fbxsdkpy`/无 `dump_wooden` 导出 65 骨 `.glb`（`151,284 B`/clip） |
+| **客户端、CLI、JobBundle Stage 与 CAS 校验** | ✅ 已实测合入 | [hymotion_client.py](../python/synapse/mocap/hymotion_client.py) · [cli/_recon.py](../python/synapse/cli/_recon.py) · [stages/recon.py](../python/synapse/pipeline/stages/recon.py) · [fetch_hymotion_assets.py](../scripts/fetch_hymotion_assets.py) · [test_hymotion_cli_and_stage.py](../tests/test_hymotion_cli_and_stage.py) | `PR-HM04` (`#458`) 落地；`fetch_hymotion_assets.py --verify` 真权重 CAS 校验通过（`Mean.npy` SHA256 `a4bbe5f6...`, `Std.npy` SHA256 `6cc86d1c...`, `zero_std_dims=3`） |
+| **65 骨重定向、`weights` 表情轨道与 GNM 融合** | ✅ 已实测合入 | [glb_anim_injector.py](../python/synapse/mocap/glb_anim_injector.py) · [human_motion_fusion.py](../python/synapse/mocap/human_motion_fusion.py) · [composable_human.py](../python/synapse/recon/composable_human.py) · [test_hymotion_composable_fusion.py](../tests/test_hymotion_composable_fusion.py) | `PR-HM05` (`#460`) 落地；6 类真权重动作全部无 `fbxsdkpy`/无 `dump_wooden` 导出 65 骨 `.glb`（`151,284 B`/clip） |
 | **Clean-Room `SSAE` 与 `MotionBench-v1.1` 闭环** | ✅ 已实测合入 | [motion_ssae.py](../python/synapse/metrics/motion_ssae.py) · [motion_ssae_eval.py](../python/synapse/bench/motion_ssae_eval.py) · [motion_bench.py](../python/synapse/bench/motion_bench.py) · [motion_report.py](../python/synapse/bench/motion_report.py) · [test_hymotion_ssae_and_bench.py](../tests/test_hymotion_ssae_and_bench.py) | `PR-HM06` (`#462`) 落地；`import_dag_guard.py --check` 0 越层（`#467` 清理全仓 DAG），6 类真权重联系表 PNG 与 HTML 报告已归档 Drive（未配 VLM Key 时诚实标 `N/A`） |
 | **Colab L4 真权重实测、`justfile` 门禁与 Tier Q1 裁决** | ✅ 已实测合入 | [run_hymotion_eval.py](../scripts/run_hymotion_eval.py) · [justfile](../justfile) · [test_hymotion_eval_script.py](../tests/test_hymotion_eval_script.py) | `PR-HM07` (`#463`) + 真权重 L4 实测归档至 `gdrive:dervgen/data/models/actor_dynamics/hy_motion_1_0/` 与 `gdrive:dervgen/work/<user>/synapse/2026-12-09/hymotion-colab-l4-real/`；**Tier Q1 裁决**：全部代码维持 `synapse` 单仓隔离，暂不跨仓提升 |
 
@@ -140,7 +140,7 @@ HY_MOTION_EXCLUDED_TERRITORIES: frozenset[str] = frozenset(
 
 依据 *Tencent HY-Motion 1.0 Community License §5(b)*，禁止将 HY-Motion 权重或产出用于改进任何非 HY-Motion 系 AI 模型——**该禁令不因 `commercial_only=False`（内部科研模式）而失效**。
 
-1. 在 `python/synapse/training/_license_guard.py` 新增：
+1. 在 `python/synapse/models/spdx.py` 新增：
    - `NO_CROSS_MODEL_TRAINING_MODELS: frozenset[str]`：`{"hy_motion_1_0", "hy_motion_1_0_lite", "hy_motion", "hymotion", "tencent_hy_motion"}`（经 `_normalize_model_id_candidates` 自动匹配 `hy-motion-1.0` / `tencent/HY-Motion-1.0` 等变体）；
    - `NO_CROSS_MODEL_TRAINING_LICENSES: tuple[str, ...]`：`("tencent-hy-motion",)`；
    - `assert_anti_distillation_policy(license_spdx, source_model_id, *, target_model_family: str | None = None, context: str = "training") -> None`：若来源命中上述集合且 `target_model_family != "hy_motion_derivative"`，**无条件**抛出 `ContractValidationError(ExitCode 10)`（含 `agent_fix_hint`）；
@@ -196,12 +196,12 @@ HY_MOTION_EXCLUDED_TERRITORIES: frozenset[str] = frozenset(
    - 在 `hymotion_codec.py` 定义 `HYMOTION_SMPL22_REST_LOCAL_POSITIONS_M`（精确匹配 HY-Motion 规范 SMPL-H 中性骨架）；
    - 当 `o6dp` 包含有效 `[135:201]` 辅助坐标时，按每根骨骼 $(p \to j)$ 在全序列中计算欧氏距离中位数 $L_j = \text{median}_t \|P^{\text{aux}}_{t,j} - P^{\text{aux}}_{t,p}\|_2$，将 `rest_local_positions[j]` 沿规范方向等比缩放至 $L_j$（若某骨中位长度异常 `< 1e-4` 则保留规范值），从而使 `transl` 与 FK 腿长 100% 尺度自洽，且全序列骨长漂移严格 `<= 0.02 mm`。
 2. **前向运动学与足底贴地校准 (`min_y -> 0`)**：
-   - 调用 [`forward_kinematics_positions`](../python/synapse/recon/motion_extract.py#L277) 计算世界关节坐标 $P^{\text{world}} \in \mathbb{R}^{T \times 22 \times 3}$；
+   - 调用 [`forward_kinematics_positions`](../python/synapse/mocap/motion_extract.py#L277) 计算世界关节坐标 $P^{\text{world}} \in \mathbb{R}^{T \times 22 \times 3}$；
    - 取双足末端（`left_foot=10`, `right_foot=11`）与踝部（`left_ankle=7`, `right_ankle=8` 减去 `ankle_sole_clearance_m = 0.055 m`）在第 `0..min(5, T)` 帧或全序列最低 5% 分位的地面高度 $y_{\text{ground}}$，将 `root_translations[:, 1]` 与 `joint_positions[:, :, 1]` 同步平移 $-y_{\text{ground}}$，保证首帧足底贴地 $y_{\min} = 0 \pm 10^{-3}\,\text{m}$。
 3. **显式双相触地掩码推导 (`compute_hymotion_foot_contacts`)**：
    - 不依赖 `_extract_hysteresis_stance` 单一 `ankle_y <= 0.05 m` 默认阈值，显式基于 `foot_sole_y = min(foot_y, ankle_y - ankle_sole_clearance_m) <= 0.045 m` 且水平速度 `<= 0.12 m/s`（配合 3 帧形态学去噪）生成 `foot_contacts (T, 2)` 写入 `MocapKinematics`。
 4. **零滑步 IK 闭环与双口径指标说明**：
-   - 调用 [`apply_zero_slip_ik_with_rotations`](../python/synapse/recon/kinematics.py#L976)（**绝非**原案误写的 `solve_zero_slip_ik_with_rotations`），显式传入 `_infer_leg_joint_indices` 映射，回写更新后的髋/膝局部四元数、骨盆微调位移与重算 FK 坐标；
+   - 调用 [`apply_zero_slip_ik_with_rotations`](../python/synapse/mocap/kinematics.py#L976)（**绝非**原案误写的 `solve_zero_slip_ik_with_rotations`），显式传入 `_infer_leg_joint_indices` 映射，回写更新后的髋/膝局部四元数、骨盆微调位移与重算 FK 坐标；
    - **指标口径厘清**：
      - `max_foot_slide_cm <= 0.5 cm`：`kinematics.py:90` `validate_foot_slide_gate` 与 `ARCHITECTURE.md §3.4` `TRACK_A/B` 峰值支撑滑动门禁；
      - `clamped_foot_slip_cm_s < 0.3 cm/s`：`MocapKinematics.to_telemetry():206` 支撑期平均滑速遥测；
@@ -267,7 +267,7 @@ sequenceDiagram
 ## §5 跨拓扑重定向、GLB 表情轨道与 `ComposableHuman + GNM Head` 融合 (`RV-416-06`, `RV-416-11`)
 
 1. **复用既有资产零重复造轮子**：
-   - `SMPL22 -> Humanoid65 / Mixamo / Hero GLB` 重定向直接复接 [`retargeting.retarget_motion_to_rig()`](../python/synapse/recon/retargeting.py) 与 [`glb_anim_injector.inject_motion_into_glb()`](../python/synapse/recon/glb_anim_injector.py)；
+   - `SMPL22 -> Humanoid65 / Mixamo / Hero GLB` 重定向直接复接 [`retargeting.retarget_motion_to_rig()`](../python/synapse/mocap/retargeting.py) 与 [`glb_anim_injector.inject_motion_into_glb()`](../python/synapse/mocap/glb_anim_injector.py)；
    - 严禁在 `composable_human.py` 堆砌实现逻辑（保持其薄门面角色）。
 2. **`glb_anim_injector.py` 扩展 `weights` 动画轨道**：
    - 新增可选参数 `morph_weights: np.ndarray | None = None`（`shape (T, M)`，`float32`，如 `M = 52` 对应 `ARKit52`）与 `morph_target_node_name: str | None = None`；

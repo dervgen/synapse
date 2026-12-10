@@ -8,10 +8,10 @@ from typing import Any
 import numpy as np
 from pydantic import BaseModel, Field
 
+from synapse.models.spdx import assert_commercial_training_license
 from synapse.observability import get_probe
 from synapse.rl.schemas import PreferencePairRecord, RLRolloutSample
 from synapse.rsi.pair_builder import PreferenceDatasetBuilder, PreferencePair
-from synapse.training._license_guard import assert_commercial_training_license
 
 __all__ = [
     "ActiveLearningCandidate",

@@ -177,9 +177,9 @@ flowchart LR
 - **来源编号**: `PLAN-0100 PR-100-16`, `R100-F07`, `G100-11`, `NEG-100-08`, `NEG-100-09`
 - **前置依赖**: `PR-194`, `PR-196` · **跨仓前置**: `aether/python/bindings*.cc` 暴露 `two_bone_ik` / `fabrik` / `foot_ik` pybind11 绑定（对齐 `../aether/animation/include/aether/animation/ik/{two_bone_ik.h,fabrik.h}` 与 `../fulgur/engine/animation/src/{foot_ik.cc,ik_solver.cc}`）
 - **预估体量**: ~420 LOC · **Worktree 分支**: `feat/pr-197-cpp-ik-zero-python-bridge`
-- **现状核查**: [python/synapse/recon/kinematics.py](../../../python/synapse/recon/kinematics.py#L6-L13) 文档字符串仍误称 `fulgur/engine/animator/` 不存在并声明 Python IK 为唯一实现；实际上 `../fulgur/engine/animation/src/foot_ik.cc` 与 `../aether/animation/include/aether/animation/ik/two_bone_ik.h` 均已存在。
+- **现状核查**: [python/synapse/mocap/kinematics.py](../../../python/synapse/mocap/kinematics.py#L6-L13) 文档字符串仍误称 `fulgur/engine/animator/` 不存在并声明 Python IK 为唯一实现；实际上 `../fulgur/engine/animation/src/foot_ik.cc` 与 `../aether/animation/include/aether/animation/ik/two_bone_ik.h` 均已存在。
 - **精确改动清单**:
-  1. 清理 [python/synapse/recon/kinematics.py](../../../python/synapse/recon/kinematics.py) 过时文档注释；扩展 [python/synapse/bridge/aether_bridge.py](../../../python/synapse/bridge/aether_bridge.py) 增加 `has_aether_animation()` / `get_aether_animation()` 探测。
+  1. 清理 [python/synapse/mocap/kinematics.py](../../../python/synapse/mocap/kinematics.py) 过时文档注释；扩展 [python/synapse/bridge/aether_bridge.py](../../../python/synapse/bridge/aether_bridge.py) 增加 `has_aether_animation()` / `get_aether_animation()` 探测。
   2. 在 `solve_zero_slip_ik` 新增 `backend: Literal["native", "python"] = "native"`：生产默认路径强制委托 C++ IK 核求解（足底滑移 `<= 0.2 cm`）；当 `backend="native"` 且原生扩展不可用时严格抛出 `BackendUnavailableError(30)` / `ExitCode.CONTRACT_ERROR(10)` 阻断静默 Python 回退（`NEG-100-08`）；纯 Python `solve_two_bone_ik` 保留仅作 `tests/` 双轨数学 Oracle 对照。
   3. 强化足滑质检门禁：任何阶段实测 `foot_sliding_cm > 0.5`（`NEG-100-09`）直接阻断晋级并触发 `ExitCode.CIRCUIT_BREAKER = 40`。
 - **`ubuntu24` 验收命令**:

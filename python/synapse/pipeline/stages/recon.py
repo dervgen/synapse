@@ -203,7 +203,7 @@ def handle_kinematic_distill(
         Dict with ``output_paths`` to the IK-solved skeleton data.
     """
     from synapse.errors import AssetNotFoundError
-    from synapse.recon.kinematics import solve_zero_slip_ik
+    from synapse.mocap.kinematics import solve_zero_slip_ik
 
     params = dict(manifest.params)
     fps = float(params.get("fps", 30.0))
@@ -849,7 +849,7 @@ def handle_domain_recon_bench(manifest: BundleManifest) -> dict[str, Any]:
 @register_stage("text_to_motion")
 def handle_text_to_motion(manifest: BundleManifest) -> dict[str, Any]:
     """Execute stateless HY-Motion 1.0 Text-to-Motion generation stage (SYN-RFC-0075)."""
-    from synapse.recon.hymotion_client import (
+    from synapse.mocap.hymotion_client import (
         HyMotionModelId,
         TextToMotionConfig,
         generate_text_to_motion,

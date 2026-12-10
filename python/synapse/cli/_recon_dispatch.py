@@ -34,7 +34,7 @@ from synapse.cli._recon_cmds_motion import (
 
 def _cmd_recon_text_to_motion(args: argparse.Namespace) -> dict[str, Any]:
     """Generate grounded SMPL22 3D human motion from text via HY-Motion 1.0 (SYN-RFC-0075)."""
-    from synapse.recon.hymotion_client import (
+    from synapse.mocap.hymotion_client import (
         HyMotionModelId,
         TextToMotionConfig,
         generate_text_to_motion,
@@ -66,14 +66,14 @@ def _cmd_recon_text_to_motion(args: argparse.Namespace) -> dict[str, Any]:
 
 def _cmd_recon_extract_motion(args: argparse.Namespace) -> dict[str, Any]:
     """Extract world-grounded 3D skeleton motion and optionally export dual GLB + UsdSkel."""
-    from synapse.recon.glb_anim_injector import inject_motion_into_glb
-    from synapse.recon.motion_extract import (
+    from synapse.mocap.glb_anim_injector import inject_motion_into_glb
+    from synapse.mocap.motion_extract import (
         CameraMode,
         MotionBackendName,
         MotionExtractionConfig,
         extract_video_motion,
     )
-    from synapse.recon.retargeting import (
+    from synapse.mocap.retargeting import (
         RetargetConfig,
         extract_glb_skeleton_spec,
         retarget_motion_to_rig,

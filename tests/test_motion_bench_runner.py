@@ -140,7 +140,7 @@ def test_motion_bench_runner_tier_f_multi_person_and_open_emdb_gt(tmp_path: Path
 
     import numpy as np
     from synapse.bench.motion_bench import MotionBenchClip
-    from synapse.recon.multi_person import synthesize_multi_person_scene_gt
+    from synapse.mocap.multi_person import synthesize_multi_person_scene_gt
 
     repo_root = Path(__file__).resolve().parents[1]
     spec = importlib.util.spec_from_file_location(

@@ -13,6 +13,7 @@ from dervgen_serving.server import ServingEngine
 from synapse.bench.scenario import ALLOWED_EXTERNAL_LICENSES
 from synapse.couture.bench import COMMERCIAL_SAFE_SPDX_IDS
 from synapse.errors import ContractValidationError, ExitCode
+from synapse.mocap.mocap_library import COMMERCIAL_MOCAP_LICENSES
 from synapse.models.profiles import (
     COMMERCIAL_SAFE_ALTERNATIVE_PROFILES,
     DOMAIN_AND_LEGACY_MODEL_PROFILES,
@@ -23,15 +24,14 @@ from synapse.models.spdx import (
     assert_commercial_training_license,
     is_commercial_spdx_license,
 )
+from synapse.models.spdx import (
+    COMMERCIAL_SPDX_ALLOWLIST as GUARD_ALLOWLIST,
+)
 from synapse.recon.domains.base import ALLOWED_COMMERCIAL_SPDX
 from synapse.recon.donor_probe_router import COMMERCIAL_SAFE_SPDX
-from synapse.recon.mocap_library import COMMERCIAL_MOCAP_LICENSES
 from synapse.rl.data_mining import MultiSeedVariationMiner
 from synapse.rl.flow_grpo import FlowGRPOConfig, FlowGRPOTrainer
 from synapse.rl.schemas import RLRolloutSample
-from synapse.training._license_guard import (
-    COMMERCIAL_SPDX_ALLOWLIST as GUARD_ALLOWLIST,
-)
 from synapse.training.backbone import prepare_lora_training_batch
 from synapse.training.jev_trainer import JevTrainBatchItem, JevTrainConfig, JevTwoStageTrainer
 from synapse.training.packager import package_and_gate_lora_bundle

@@ -623,7 +623,7 @@ class MotionExtractAdapter(BaseServingAdapter):
 
     def _infer_torch(self, inputs: dict[str, Any], params: dict[str, Any]) -> dict[str, Any]:
         from synapse.errors import BackendUnavailableError
-        from synapse.recon.motion_extract import (
+        from synapse.mocap.motion_extract import (
             MotionExtractionConfig,
             MotionWorkerRegistry,
             extract_video_motion,

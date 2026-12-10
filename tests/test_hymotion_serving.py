@@ -14,7 +14,7 @@ from dervgen_serving.schemas import SERVING_SERVICES, decode_ndarray, encode_nda
 from dervgen_serving.server import ServingEngine
 from dervgen_serving.studio_adapters import ReconModelRunnerRegistry
 from dervgen_serving.vram_manager import VRAMBudgetManager
-from synapse.recon.hymotion_codec import build_synthetic_o6dp_walk_fixture
+from synapse.mocap.hymotion_codec import build_synthetic_o6dp_walk_fixture
 
 
 class TestHyMotionServingRoutesAndPolicy:

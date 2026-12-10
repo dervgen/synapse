@@ -31,7 +31,7 @@ from synapse.metrics.motion_fidelity import (
     matrices_to_quats_xyzw,
     quats_xyzw_to_matrices,
 )
-from synapse.recon.motion_extract import SMPL22_PARENTS, _synthesize_oracle_motion
+from synapse.mocap.motion_extract import SMPL22_PARENTS, _synthesize_oracle_motion
 
 
 def test_mpjpe_pelvis_rigid_is_rotation_invariant_but_detects_scale_error() -> None:

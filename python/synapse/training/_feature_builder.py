@@ -20,6 +20,7 @@ import numpy as np
 from synapse.errors import (
     ContractValidationError,
 )
+from synapse.models.spdx import assert_commercial_training_license
 from synapse.training._feature_builder_prefs import _FeatureStorePreferenceMixin
 from synapse.training._feature_encoders import (
     _SAMPLE_ID_REGEX,
@@ -27,7 +28,6 @@ from synapse.training._feature_encoders import (
     TextEncoderProtocol,
     logger,
 )
-from synapse.training._license_guard import assert_commercial_training_license
 
 # -------------------------------------------------------------------
 # FeatureStoreBuilder

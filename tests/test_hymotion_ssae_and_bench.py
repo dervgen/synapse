@@ -32,7 +32,7 @@ from synapse.metrics.motion_ssae import (
     parse_ssae_judge_response,
     score_ssae_verdicts,
 )
-from synapse.recon.hymotion_codec import (
+from synapse.mocap.hymotion_codec import (
     build_synthetic_o6dp_walk_fixture,
     decode_o6dp_to_kinematics,
 )

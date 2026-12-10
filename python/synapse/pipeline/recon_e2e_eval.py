@@ -159,22 +159,10 @@ def _score_stage(metrics: dict[str, Any] | None, *, passed_key: str = "passed") 
 
 
 def _compute_vertex_normals(verts: np.ndarray, faces: np.ndarray) -> np.ndarray:
-    """Compute area-weighted unit vertex normals for triangle mesh ``(V, 3), (F, 3)``."""
-    v = np.asarray(verts, dtype=np.float64)
-    f = np.asarray(faces, dtype=np.int64)
-    normals = np.zeros_like(v, dtype=np.float64)
-    if len(f) == 0 or len(v) == 0:
-        return normals.astype(np.float32)
-    v0 = v[f[:, 0]]
-    v1 = v[f[:, 1]]
-    v2 = v[f[:, 2]]
-    fn = np.cross(v1 - v0, v2 - v0)
-    np.add.at(normals, f[:, 0], fn)
-    np.add.at(normals, f[:, 1], fn)
-    np.add.at(normals, f[:, 2], fn)
-    lens = np.linalg.norm(normals, axis=1, keepdims=True)
-    normals = np.where(lens > 1e-12, normals / np.maximum(lens, 1e-12), np.array([0.0, 1.0, 0.0]))
-    return normals.astype(np.float32)
+    """Delegate vertex normal computation to Tier-0 :func:`synapse.render_core.mesh.compute_vertex_normals`."""
+    from synapse.render_core.mesh import compute_vertex_normals
+
+    return compute_vertex_normals(verts, faces, fallback_normal=(0.0, 1.0, 0.0), dtype=np.float32)
 
 
 def _load_glb_mesh_arrays(

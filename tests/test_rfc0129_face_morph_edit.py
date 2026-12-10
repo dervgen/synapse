@@ -583,7 +583,7 @@ def test_motion_extract_adapter_returns_real_kinematics(
     )
 
     monkeypatch.setattr(
-        "synapse.recon.motion_extract.extract_video_motion",
+        "synapse.mocap.motion_extract.extract_video_motion",
         lambda *_a, **_kw: SimpleNamespace(kinematics=fake_kin),
     )
 

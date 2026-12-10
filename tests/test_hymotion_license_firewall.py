@@ -14,6 +14,11 @@ from synapse.models.profiles import (
     assert_commercial_compliance,
     assert_restricted_community_policy,
 )
+from synapse.models.spdx import (
+    assert_anti_distillation_policy,
+    assert_commercial_training_license,
+    is_anti_distillation_restricted_source,
+)
 from synapse.orchestration.provider_router import ProviderRouter
 from synapse.recon.types import MocapKinematics
 from synapse.rl.data_mining import MultiSeedVariationMiner
@@ -22,11 +27,6 @@ from synapse.rl.orchestrator import RLRSIClosedLoopOrchestrator
 from synapse.rl.schemas import RLRolloutSample
 from synapse.rl.sde_explorer import SDETrajectory
 from synapse.rsi.promotion_gate import BenchReport
-from synapse.training._license_guard import (
-    assert_anti_distillation_policy,
-    assert_commercial_training_license,
-    is_anti_distillation_restricted_source,
-)
 from synapse.training.feature_store import (
     FeatureStoreBuilder,
     LinearProjectionEncoder,

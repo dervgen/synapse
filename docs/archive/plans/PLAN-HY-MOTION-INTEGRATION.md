@@ -99,7 +99,7 @@ flowchart LR
     - 新增共享校验函数 `assert_restricted_community_policy(...)`（缺省地域/命中 EU-27/UK/GB/KR/`mau > 1M`/未 opt-in 均抛 `ContractValidationError (ExitCode 10)`）。
   - 修改 [python/synapse/orchestration/provider_router.py](../../../python/synapse/orchestration/provider_router.py)：
     - `ProviderRouter.resolve()` 与 `plan_pipeline()` 增补向后兼容关键字参数 `territory: str | None = None`、`mau_estimate: int | None = None`、`allow_restricted_community: bool = False` 并调用 `assert_restricted_community_policy`。
-  - 修改 [python/synapse/training/_license_guard.py](../../../python/synapse/training/_license_guard.py)：
+  - 修改 [python/synapse/models/spdx.py](../../../python/synapse/models/spdx.py)：
     - 新增 `NO_CROSS_MODEL_TRAINING_MODELS`、`NO_CROSS_MODEL_TRAINING_LICENSES` 与 `assert_anti_distillation_policy(..., target_model_family: str | None = None)`；
     - 在 `assert_commercial_training_license()` 顶部（**`if not commercial_only: return` 之前**）无条件执行反蒸馏拦截，并把 `hy_motion_1_0` / `hy_motion_1_0_lite` 加入 `NON_COMMERCIAL_SOURCE_MODELS`。
   - 修改 [python/synapse/training/packager.py](../../../python/synapse/training/packager.py)、[python/synapse/training/jev_trainer.py](../../../python/synapse/training/jev_trainer.py)、[python/synapse/rl/flow_grpo.py](../../../python/synapse/rl/flow_grpo.py)、[python/synapse/rl/data_mining.py](../../../python/synapse/rl/data_mining.py)、[python/synapse/rl/orchestrator.py](../../../python/synapse/rl/orchestrator.py)：接入 `assert_anti_distillation_policy` 校验输入样本/rollout/manifest 的 `provenance`/`source_model_id`/`license_spdx`。
@@ -111,7 +111,7 @@ flowchart LR
   ```bash
   ruff check python/synapse/models/profiles.py python/synapse/orchestration/provider_router.py python/synapse/training python/synapse/rl python/synapse/recon/types.py python/dervgen_serving/postprocess.py tests/test_hymotion_license_firewall.py tests/test_studio_models_and_weights.py tests/test_commercial_firewall_e2e.py
   ruff format --check python/synapse/models/profiles.py python/synapse/orchestration/provider_router.py python/synapse/training python/synapse/rl python/synapse/recon/types.py python/dervgen_serving/postprocess.py tests/test_hymotion_license_firewall.py tests/test_studio_models_and_weights.py tests/test_commercial_firewall_e2e.py
-  mypy --strict python/synapse/models/profiles.py python/synapse/orchestration/provider_router.py python/synapse/training/_license_guard.py python/synapse/recon/types.py python/dervgen_serving/postprocess.py tests/test_hymotion_license_firewall.py
+  mypy --strict python/synapse/models/profiles.py python/synapse/orchestration/provider_router.py python/synapse/models/spdx.py python/synapse/recon/types.py python/dervgen_serving/postprocess.py tests/test_hymotion_license_firewall.py
   PYTHONPATH=python python tools/import_dag_guard.py --check && PYTHONPATH=python python tools/wire_guard.py --check
   PYTHONPATH=python pytest tests/test_hymotion_license_firewall.py tests/test_commercial_firewall_e2e.py tests/test_studio_models_and_weights.py tests/test_postprocess_recon_opt.py tests/test_rfc0116_video_to_asset.py -q
   ```
@@ -128,20 +128,20 @@ flowchart LR
 - **分支**: `feat/hymotion-02-o6dp-codec-and-zero-slip-ik` · **前置**: `PR-HM01` · **预估规模**: ~520 行 · **工时**: 2.0d
 - **解决评审缺陷**: `RV-416-04`（修正 `apply_zero_slip_ik_with_rotations`、HY-Motion 骨长对齐与足底/踝净空触地检测）、`RV-416-08`（纯 NumPy SavGol/Markley 零 `scipy`、`allow_pickle=False` 安全加载与 6D 退化保护）、`RV-416-15`（`20..360` 帧边界 Fail-Closed）、`RV-416-16`（暴露 `FlowHMR` 共用数组原语）
 - **涉及文件**:
-  - 新增 `` `python/synapse/recon/hymotion_codec.py` ``：
+  - 新增 `` `python/synapse/mocap/hymotion_codec.py` ``：
     - 常量与配置：`O6DP_DIM = 201`、`HYMOTION_FPS = 30.0`、`HYMOTION_MIN_FRAMES = 20`、`HYMOTION_MAX_FRAMES = 360`、`HYMOTION_SMPL22_REST_LOCAL_POSITIONS_M`、`HyMotionStats`、`HyMotionDecodeConfig`；
     - 安全加载：`resolve_hymotion_stats_dir()` + `load_hymotion_stats()`（强制 `np.load(..., allow_pickle=False)`，缺失/SHA256 错抛 `AssetNotFoundError (20)`，形状/NaN 错抛 `ContractValidationError (10)`）；
     - 几何原语：`rotation_6d_to_matrix_row_major` / `matrix_to_rotation_6d_row_major`（行主序 + 退化回退 + `det=+1`）、`matrix_to_quat_xyzw` / `quat_xyzw_to_matrix`、`quat_wxyz_to_xyzw` / `quat_xyzw_to_wxyz`、`enforce_quaternion_continuity`；
     - 纯 NumPy 平滑（零 `scipy`）：`savgol_smooth_trajectory(arr, window=11, poly=5)`（Vandermonde 闭式核）与 `gaussian_markley_quat_smooth(quats_xyzw, sigma=1.0)`；
-    - 顶层编解码与 IK 桥：`decode_o6dp_array`、`encode_o6dp_array`、`decode_o6dp_to_kinematics`（含 `[135:201]` 中位骨长对齐、首帧 `min_y -> 0` 贴地、显式 `compute_hymotion_foot_contacts`、调用 [`apply_zero_slip_ik_with_rotations`](../../../python/synapse/recon/kinematics.py#L976) 并自动注入 `provenance` / `license_id`）与 `encode_kinematics_to_o6dp`；
+    - 顶层编解码与 IK 桥：`decode_o6dp_array`、`encode_o6dp_array`、`decode_o6dp_to_kinematics`（含 `[135:201]` 中位骨长对齐、首帧 `min_y -> 0` 贴地、显式 `compute_hymotion_foot_contacts`、调用 [`apply_zero_slip_ik_with_rotations`](../../../python/synapse/mocap/kinematics.py#L976) 并自动注入 `provenance` / `license_id`）与 `encode_kinematics_to_o6dp`；
     - 确定性合成测试夹具 `build_synthetic_o6dp_walk_fixture(num_frames=90)`（仅限单测与显式 `--allow-mock`）。
   - 修改 [python/synapse/recon/__init__.py](../../../python/synapse/recon/__init__.py)：导出核心 `o6dp` 编解码符号（懒加载零重量级导入）。
   - 新增 `` `tests/test_hymotion_o6dp_codec.py` ``：覆盖 `G-HM01`（数值往返误差 `<= 1e-5`、行主序 vs 列主序互斥校验、`WXYZ↔XYZW`、`Std[135:138] < 1e-3` 零除零）、`G-HM02`（`max_foot_slide_cm <= 0.5 cm`、`clamped_foot_slip_cm_s < 0.3 cm/s`、`max_bone_length_drift_mm <= 0.02 mm`、首帧贴地）、`NEG-HM03`（断言 `sys.modules` 无 `torch`/`scipy`/`fbxsdkpy`）与 `NEG-HM06`（`T=19`, `T=361`, `NaN` 全抛 `ExitCode 10`）。
 - **验收命令 (`ubuntu24`)**:
   ```bash
-  ruff check python/synapse/recon/hymotion_codec.py python/synapse/recon/__init__.py tests/test_hymotion_o6dp_codec.py
-  ruff format --check python/synapse/recon/hymotion_codec.py python/synapse/recon/__init__.py tests/test_hymotion_o6dp_codec.py
-  mypy --strict python/synapse/recon/hymotion_codec.py tests/test_hymotion_o6dp_codec.py
+  ruff check python/synapse/mocap/hymotion_codec.py python/synapse/recon/__init__.py tests/test_hymotion_o6dp_codec.py
+  ruff format --check python/synapse/mocap/hymotion_codec.py python/synapse/recon/__init__.py tests/test_hymotion_o6dp_codec.py
+  mypy --strict python/synapse/mocap/hymotion_codec.py tests/test_hymotion_o6dp_codec.py
   PYTHONPATH=python python tools/import_dag_guard.py --check
   PYTHONPATH=python pytest tests/test_hymotion_o6dp_codec.py tests/test_kinematics*.py -q
   ```
@@ -190,7 +190,7 @@ flowchart LR
 - **分支**: `feat/hymotion-04-client-cli-and-job-stage` · **前置**: `PR-HM03` · **预估规模**: ~440 行 · **工时**: 1.5d
 - **解决评审缺陷**: `RV-416-10`（CLI 分发、`stages/__init__.py` 显式导入、`ClosureType` Tier Q1 隔离）、`RV-416-13`（三权重 CAS `--verify` 校验脚本）
 - **涉及文件**:
-  - 新增 `` `python/synapse/recon/hymotion_client.py` ``：
+  - 新增 `` `python/synapse/mocap/hymotion_client.py` ``：
     - `TextToMotionConfig`、`TextToMotionResult`、`HyMotionRunnerRegistry`（内存测试 Hook）；
     - `generate_text_to_motion(prompt, config)`：先经 `ProviderRouter().resolve()` 强校验地域/MAU/社区策略（违规抛 `ContractValidationError (10)`），再通过 stdlib `urllib.request` 调用 `dervgen_serving` `/v1/hy_motion_1_0[_lite]` 或注册 Hook，经 `hymotion_codec.decode_o6dp_to_kinematics()` 解码与零滑步 IK 落地并持久化 `motion.npz`（含 `provenance` / `license_id`）；服务不可达或 HTTP `503` 映射为 `BackendUnavailableError (30)`，HTTP `403` 映射为 `ContractValidationError (10)`。
   - 修改 [python/synapse/cli/_recon.py](../../../python/synapse/cli/_recon.py)：新增 `synapse recon text-to-motion` 子命令与处理函数（支持 `--prompt`, `--model hy_motion_1_0|hy_motion_1_0_lite`, `--duration`, `--seed`, `--serving-url`, `--stats-dir`, `--territory`, `--allow-restricted-community`, `--commercial-only`, `--mau-estimate`, `--output`, `--strict-slip-gate`, `--allow-mock`, `--json`）。
@@ -199,9 +199,9 @@ flowchart LR
   - 新增 `` `tests/test_hymotion_cli_and_stage.py` ``：覆盖 CLI `--json` 纯 JSON 输出与退出码 `0/10/20/30/40`、`JobBundleWorker` `text_to_motion` Stage 调度、`fetch_hymotion_assets.py --verify` 缺失退码 `20`。
 - **验收命令 (`ubuntu24`)**:
   ```bash
-  ruff check python/synapse/recon/hymotion_client.py python/synapse/cli/_recon.py python/synapse/pipeline/stages/recon.py python/synapse/pipeline/stages/__init__.py scripts/fetch_hymotion_assets.py tests/test_hymotion_cli_and_stage.py
-  ruff format --check python/synapse/recon/hymotion_client.py python/synapse/cli/_recon.py python/synapse/pipeline/stages/recon.py python/synapse/pipeline/stages/__init__.py scripts/fetch_hymotion_assets.py tests/test_hymotion_cli_and_stage.py
-  mypy --strict python/synapse/recon/hymotion_client.py python/synapse/cli/_recon.py python/synapse/pipeline/stages/recon.py scripts/fetch_hymotion_assets.py tests/test_hymotion_cli_and_stage.py
+  ruff check python/synapse/mocap/hymotion_client.py python/synapse/cli/_recon.py python/synapse/pipeline/stages/recon.py python/synapse/pipeline/stages/__init__.py scripts/fetch_hymotion_assets.py tests/test_hymotion_cli_and_stage.py
+  ruff format --check python/synapse/mocap/hymotion_client.py python/synapse/cli/_recon.py python/synapse/pipeline/stages/recon.py python/synapse/pipeline/stages/__init__.py scripts/fetch_hymotion_assets.py tests/test_hymotion_cli_and_stage.py
+  mypy --strict python/synapse/mocap/hymotion_client.py python/synapse/cli/_recon.py python/synapse/pipeline/stages/recon.py scripts/fetch_hymotion_assets.py tests/test_hymotion_cli_and_stage.py
   PYTHONPATH=python python tools/import_dag_guard.py --check && PYTHONPATH=python python tools/wire_guard.py --check
   PYTHONPATH=python pytest tests/test_hymotion_cli_and_stage.py tests/test_profiles_doc_sync.py -q
   ```
@@ -220,19 +220,19 @@ flowchart LR
 - **分支**: `feat/hymotion-05-retarget-glb-and-gnm-fusion` · **前置**: `PR-HM02`（可与 `PR-HM03/04` 并行） · **预估规模**: ~520 行 · **工时**: 1.5d
 - **解决评审缺陷**: `RV-416-06`（复接 `retargeting.py`/`glb_anim_injector.py`/`export_gnm_head_glb`、补齐 `weights` 表情轨道、单权颈首融合杜绝双重旋转）、`RV-416-11`（零 `dump_wooden` 入仓 + 外挂安全读取）
 - **涉及文件**:
-  - 修改 [python/synapse/recon/glb_anim_injector.py](../../../python/synapse/recon/glb_anim_injector.py)：扩展 `inject_motion_into_glb()` 支持可选 `morph_weights: np.ndarray | None = None` (`(T, M)` float32) 与 `morph_target_node_name: str | None = None`，写入规范 glTF `target.path = "weights"` 通道并校验 `M == len(mesh.primitives[0].targets)`。
-  - 新增 `` `python/synapse/recon/human_motion_fusion.py` ``：
+  - 修改 [python/synapse/mocap/glb_anim_injector.py](../../../python/synapse/mocap/glb_anim_injector.py)：扩展 `inject_motion_into_glb()` 支持可选 `morph_weights: np.ndarray | None = None` (`(T, M)` float32) 与 `morph_target_node_name: str | None = None`，写入规范 glTF `target.path = "weights"` 通道并校验 `M == len(mesh.primitives[0].targets)`。
+  - 新增 `` `python/synapse/mocap/human_motion_fusion.py` ``：
     - `NeckHeadBlendConfig(gnm_neck_weight: float = 0.0, gnm_head_weight: float = 0.0, preserve_lower_body_ik: bool = True)`（强校验权重在 `[0, 1]`，恒满足 `w_body + w_gnm == 1.0`）；
-    - `export_hymotion_composable_glb(...)`：将 `SMPL22` `MocapKinematics` 经 [`retarget_motion_to_rig()`](../../../python/synapse/recon/retargeting.py) 重定向至 `Humanoid65` 或任意 Hero `.glb`（Soldier/Michelle）并调用 `inject_motion_into_glb()` 输出无 `fbxsdkpy` 蒙皮动画 `.glb`；
+    - `export_hymotion_composable_glb(...)`：将 `SMPL22` `MocapKinematics` 经 [`retarget_motion_to_rig()`](../../../python/synapse/mocap/retargeting.py) 重定向至 `Humanoid65` 或任意 Hero `.glb`（Soldier/Michelle）并调用 `inject_motion_into_glb()` 输出无 `fbxsdkpy` 蒙皮动画 `.glb`；
     - `export_body_with_gnm_head_glb(...)`：将 `ComposableHuman` 65 骨动画与 `PR-GNM06` [`export_gnm_head_glb()`](../../../python/synapse/recon/_human_glb_io.py#L834) 产出的 7-Primitive UDIM `1001..1007` GNM Head + 52 `ARKit` `weights` 逐帧曲线融合输出单一合法 `.glb`（GNM 局部 `neck`/`head` 归零防双重旋转，保留 `left_eye`/`right_eye` 眼球转动，下半身 IK 零漂移）；
     - `load_external_wooden_template(dir_path)`：可选外部 `dump_wooden` 安全读取器（边界校验 + 零 pickle + 强标 `license_id="Tencent-HY-Motion-1.0-Community"`, `commercial_allowed=False`）。
   - 修改 [python/synapse/recon/composable_human.py](../../../python/synapse/recon/composable_human.py)：保持薄门面定位，仅做符号再导出。
   - 新增 `` `tests/test_hymotion_composable_fusion.py` ``：解析生成 `.glb` JSON/BIN 块验证 65 骨 `translation`/`rotation` 通道 + 52 `ARKit` `weights` 通道 + 7 UDIM 材质槽、验证单权颈首无双重旋转（$\alpha \in \{0.0, 0.5, 1.0\}$）、验证下半身骨长漂移 `<= 0.02 mm` 与 `foot_sliding_cm <= 0.5 cm`、验证畸形 `dump_wooden` 二进制被安全拒绝。
 - **验收命令 (`ubuntu24`)**:
   ```bash
-  ruff check python/synapse/recon/glb_anim_injector.py python/synapse/recon/human_motion_fusion.py python/synapse/recon/composable_human.py tests/test_hymotion_composable_fusion.py
-  ruff format --check python/synapse/recon/glb_anim_injector.py python/synapse/recon/human_motion_fusion.py python/synapse/recon/composable_human.py tests/test_hymotion_composable_fusion.py
-  mypy --strict python/synapse/recon/glb_anim_injector.py python/synapse/recon/human_motion_fusion.py tests/test_hymotion_composable_fusion.py
+  ruff check python/synapse/mocap/glb_anim_injector.py python/synapse/mocap/human_motion_fusion.py python/synapse/recon/composable_human.py tests/test_hymotion_composable_fusion.py
+  ruff format --check python/synapse/mocap/glb_anim_injector.py python/synapse/mocap/human_motion_fusion.py python/synapse/recon/composable_human.py tests/test_hymotion_composable_fusion.py
+  mypy --strict python/synapse/mocap/glb_anim_injector.py python/synapse/mocap/human_motion_fusion.py tests/test_hymotion_composable_fusion.py
   PYTHONPATH=python python tools/import_dag_guard.py --check
   PYTHONPATH=python pytest tests/test_hymotion_composable_fusion.py tests/test_gnm_oral_ocular_glb.py tests/test_retargeting*.py -q
   ```

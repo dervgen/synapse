@@ -56,22 +56,12 @@ def compute_vertex_normals(
     positions: NDArray[np.float32],
     indices: NDArray[np.uint32],
 ) -> NDArray[np.float32]:
-    """Compute smooth area-weighted per-vertex normals ``(V, 3)``."""
-    pos = np.asarray(positions, dtype=np.float64)
-    idx = np.asarray(indices, dtype=np.int64)
-    normals = np.zeros_like(pos, dtype=np.float64)
-    if idx.size == 0 or pos.size == 0:
-        return normals.astype(np.float32)
-    p0 = pos[idx[:, 0]]
-    p1 = pos[idx[:, 1]]
-    p2 = pos[idx[:, 2]]
-    fn = np.cross(p1 - p0, p2 - p0)
-    np.add.at(normals, idx[:, 0], fn)
-    np.add.at(normals, idx[:, 1], fn)
-    np.add.at(normals, idx[:, 2], fn)
-    lens = np.linalg.norm(normals, axis=1, keepdims=True)
-    normals = np.where(lens > 1e-10, normals / np.maximum(lens, 1e-10), np.array([0.0, 1.0, 0.0]))
-    return normals.astype(np.float32)
+    """Compute smooth area-weighted per-vertex normals ``(V, 3)`` via Tier-0 SSOT."""
+    from synapse.render_core.mesh import compute_vertex_normals as _compute_normals_ssot
+
+    return _compute_normals_ssot(
+        positions, indices, fallback_normal=(0.0, 1.0, 0.0), dtype=np.float32
+    )
 
 
 def compute_mesh_bounds(

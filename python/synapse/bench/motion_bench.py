@@ -20,7 +20,7 @@ from synapse.metrics.motion_fidelity import MotionFidelityReport, MultiPersonFid
 from synapse.models.spdx import COMMERCIAL_SPDX_ALLOWLIST as _SSOT_COMMERCIAL_SPDX
 
 if TYPE_CHECKING:
-    from synapse.recon.mocap_library import MocapLibraryClient
+    from synapse.mocap.mocap_library import MocapLibraryClient
     from synapse.recon.types import CameraTrajectory, MocapKinematics
 
 COMMERCIAL_MOTION_SPDX_ALLOWLIST: frozenset[str] = _SSOT_COMMERCIAL_SPDX
@@ -975,8 +975,8 @@ def stage_eval_subset_as_manifest(
     selected_ids: set[str] | None = None,
 ) -> tuple[MotionBenchManifest, list[dict[str, Any]]]:
     """Pull curated subset clips via ``MocapLibraryClient`` and stage as ``MotionBenchManifest``."""
-    from synapse.recon.mocap_library import load_eval_subset_entries
-    from synapse.recon.multi_person import MultiPersonMotionResult
+    from synapse.mocap.mocap_library import load_eval_subset_entries
+    from synapse.mocap.multi_person import MultiPersonMotionResult
     from synapse.recon.types import MocapKinematics
 
     entries = load_eval_subset_entries(

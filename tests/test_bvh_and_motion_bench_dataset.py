@@ -11,7 +11,7 @@ from pathlib import Path
 import numpy as np
 import pytest
 from synapse.bench.motion_bench import MotionBenchManifest
-from synapse.recon.bvh_loader import (
+from synapse.mocap.bvh_loader import (
     extract_glb_animation_gt,
     load_bvh_as_kinematics,
     parse_bvh_file,

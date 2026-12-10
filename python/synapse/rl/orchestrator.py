@@ -17,6 +17,7 @@ from pydantic import BaseModel, Field
 
 from synapse.errors import ContractValidationError, RewardHackingError
 from synapse.inspect.jev_critic import EnsembleJevCritic
+from synapse.models.spdx import assert_commercial_training_license
 from synapse.observability import get_probe
 from synapse.rl.data_mining import ActiveLearningSelector, MultiSeedVariationMiner
 from synapse.rl.flow_grpo import FlowGRPOTrainer
@@ -36,7 +37,6 @@ from synapse.rsi.promotion_gate import (
     evaluate_monotonic_promotion,
     write_quarantine_manifest,
 )
-from synapse.training._license_guard import assert_commercial_training_license
 
 __all__ = [
     "RLRSIClosedLoopOrchestrator",

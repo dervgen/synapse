@@ -276,7 +276,7 @@ def _load_jev_items_from_path(
 
 def _run_c_jev_track(args: argparse.Namespace) -> dict[str, Any]:
     """Instantiate and execute ``JevTwoStageTrainer`` for ``--track c_jev``."""
-    from synapse.training._license_guard import assert_commercial_training_license
+    from synapse.models.spdx import assert_commercial_training_license
     from synapse.training.jev_trainer import (
         JevPreferenceBatchItem,
         JevTrainBatchItem,
