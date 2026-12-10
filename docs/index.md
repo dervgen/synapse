@@ -4,7 +4,7 @@ title: "synapse Docs 知识目录"
 description: "synapse 仓库文档索引。"
 tags: [synapse, index]
 status: active
-last_revised: "2026-12-09"
+last_revised: "2026-12-10"
 ---
 # synapse Docs 知识目录
 
@@ -83,9 +83,11 @@ last_revised: "2026-12-09"
 | [DESIGN_SYSTEM_ENHANCEMENT.md](DESIGN_SYSTEM_ENHANCEMENT.md) | Design | active | synapse, design, enhancement |
 | [DESIGN_TRACEBOARD_INTEGRATION.md](DESIGN_TRACEBOARD_INTEGRATION.md) | Design | active | synapse, traceboard, observability, aether |
 | [face-tex-bench-testing-guide.md](face-tex-bench-testing-guide.md) | Guide | active | synapse, benchmark, testing, facial_texture, face_tex_bench, colab, ablation, vlm_critic, guide |
+| [guide-nano-banana3-blueprint-assembly-sop.md](guide-nano-banana3-blueprint-assembly-sop.md) | Guide | active | synapse, guide, nano_banana_3, blueprint, wireframe, slice_sdf, contact_sheet, assembly, hair_groom, asset_forge |
 | [guide-nano-banana3-web-eval-data-and-plan.md](guide-nano-banana3-web-eval-data-and-plan.md) | Guide | active | synapse, guide, plan, nano_banana_3, web_workflow, dataset, evaluation, benchmark, pbr, face_tex, couture |
 | [IMPLEMENTATION_PLAN.md](IMPLEMENTATION_PLAN.md) | Implementation | active | synapse, plan, roadmap |
 | [INDUSTRY_TRACKING_AND_TRENDS.md](INDUSTRY_TRACKING_AND_TRENDS.md) | Guide | active | synapse, radar, industry |
+| [PLAN-BLUEPRINT-SLICE-GROWTH-AND-ASSEMBLY.md](PLAN-BLUEPRINT-SLICE-GROWTH-AND-ASSEMBLY.md) | Implementation | active | synapse, plan, rfc0077, blueprint, slice_sdf, retopology, assembly, hair_groom, forgekit, asset_forge, aether |
 | [PLAN-EVAL-CAPABILITY-EXPANSION.md](archive/plans/PLAN-EVAL-CAPABILITY-EXPANSION.md) | Implementation | active | synapse, plan, evaluation, benchmark, dataset, metrics, nano_banana_3, defect_synth, gentex_bench, dynamic_4d, rsi_flywheel |
 | [PLAN-GNM-HEAD-INTEGRATION.md](archive/plans/PLAN-GNM-HEAD-INTEGRATION.md) | Implementation | active | synapse, plan, gnm, facial_texture, face_reconstruction, 3dmm, lbs, udim, viseme, serving, benchmark |
 | [PLAN-HY-MOTION-INTEGRATION.md](archive/plans/PLAN-HY-MOTION-INTEGRATION.md) | Implementation | active | synapse, plan, hy_motion, motion_generation, text_to_motion, kinematics, ssae, license, benchmark |
@@ -112,6 +114,7 @@ last_revised: "2026-12-09"
 | [SYN-RFC-0074-HAIR-GROOM-RECONSTRUCTION.md](SYN-RFC-0074-HAIR-GROOM-RECONSTRUCTION.md) | RFC | active | synapse, rfc, hair_groom, strand_curves, hair_cards, domain_pack, 3d_reconstruction, openpbr, marschner |
 | [SYN-RFC-0075-HY-MOTION-TEXT-TO-MOTION-AND-BENCH.md](SYN-RFC-0075-HY-MOTION-TEXT-TO-MOTION-AND-BENCH.md) | RFC | active | synapse, rfc, hy_motion, motion_generation, text_to_motion, smplh, smpl22, kinematics, ssae, license, benchmark |
 | [SYN-RFC-0076-EVAL-EXPANSION-AND-SYNTHETIC-PROBING.md](SYN-RFC-0076-EVAL-EXPANSION-AND-SYNTHETIC-PROBING.md) | RFC | active | synapse, rfc, evaluation, benchmark, dataset, metrics, nano_banana_3, defect_synth, gentex_bench, dynamic_4d, rsi_flywheel, anticheat |
+| [SYN-RFC-0077-BLUEPRINT-SLICE-GROWTH-AND-ASSEMBLY.md](SYN-RFC-0077-BLUEPRINT-SLICE-GROWTH-AND-ASSEMBLY.md) | RFC | active | synapse, rfc, 3d_modeling, blueprint, slice_sdf, retopology, assembly, hair_groom, nano_banana_3, forgekit, asset_forge |
 | [WIRE_CONTRACTS.md](WIRE_CONTRACTS.md) | Standard | active | synapse, wire-contract, fgpp |
 
-> 本索引共收录 100 篇文档，与仓库内文件列表及 OKF frontmatter 一致。
+> 本索引共收录 104 篇文档，与仓库内文件列表及 OKF frontmatter 一致。
