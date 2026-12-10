@@ -453,6 +453,10 @@ def dispatch_recon(
             json_mode,
             trace_ctx,
         )
+    elif recon_cmd == "blueprint":
+        from synapse.cli._recon_blueprint import dispatch_recon_blueprint
+
+        return dispatch_recon_blueprint(parsed, json_mode, trace_ctx)
     else:
         if json_mode:
             err = SynapseError(
