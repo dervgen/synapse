@@ -81,7 +81,6 @@
     "scripts/stage_open_motion_benchmark.py": 307,
     "scripts/stage_training_smoke_corpora.py": 485,
     "scripts/verify_cross_repo_contracts.py": 404,
-    "scripts/verify_decontam_lock.py": 330,
     "scripts/workers/gvhmr_worker.py": 415,
     "scripts/workers/multi_person_gvhmr_worker.py": 683
   },

@@ -35,90 +35,27 @@ if str(_PY_ROOT) not in sys.path:
     sys.path.insert(0, str(_PY_ROOT))
 
 from synapse.errors import ExitCode
+from synapse.models._decontam_ext import (
+    REQUIRED_SEVEN_BENCHMARKS,
+    detect_sequential_dummy_runs,
+    expected_face_tex_sha256,
+    is_trivial_dummy_hash,
+    normalize_simhash64,
+    verify_extended_benchmark_parity,
+)
 from synapse.models.decontam import DecontamLockEntry, load_decontam_lock
 
 DEFAULT_LOCK_PATH = REPO_ROOT / "data" / "manifests" / "decontam_simhash.lock.json"
 DEFAULT_RECON_MANIFEST = REPO_ROOT / "benchmarks" / "recon_bench" / "manifest_v1.json"
 DEFAULT_FACE_TEX_MANIFEST = REPO_ROOT / "benchmarks" / "face_tex_bench" / "manifest_v2.json"
+DEFAULT_BLUEPRINT_MANIFEST = REPO_ROOT / "benchmarks" / "blueprint_bench" / "manifest_v1.json"
+DEFAULT_WGP_ROUNDTRIP_MANIFEST = (
+    REPO_ROOT / "benchmarks" / "wgp_roundtrip_bench" / "manifest_v1.json"
+)
+DEFAULT_WGP_CALIB_DIR = REPO_ROOT / "benchmarks" / "wgp_calib_v1"
 
 _HEX64_RE = re.compile(r"^0x[0-9a-fA-F]{16}$")
 _SHA256_RE = re.compile(r"^[0-9a-fA-F]{64}$")
-_SENTINEL_DUMMY_HASHES: frozenset[int] = frozenset(
-    {
-        0x0000000000000000,
-        0xFFFFFFFFFFFFFFFF,
-        0x0123456789ABCDEF,
-        0xFEDCBA9876543210,
-        0xDEADBEEFDEADBEEF,
-        0xDEADBEEF00000000,
-        0xCAFEBABECAFEBABE,
-    }
-)
-
-
-def _normalize_simhash64(raw: Any) -> str | None:
-    """Normalize an int or ``0x...`` string into lowercase ``0x{val:016x}``."""
-    if isinstance(raw, int) and not isinstance(raw, bool) and 0 <= raw <= 0xFFFFFFFFFFFFFFFF:
-        return f"0x{raw:016x}"
-    if isinstance(raw, str):
-        s = raw.strip()
-        if _HEX64_RE.match(s):
-            return s.lower()
-    return None
-
-
-def _is_trivial_dummy_hash(hex_val: str) -> str | None:
-    """Return a reason string if *hex_val* looks like a placeholder/dummy 64-bit hash."""
-    digits = hex_val[2:].lower()
-    val = int(digits, 16)
-    if val in _SENTINEL_DUMMY_HASHES:
-        return f"sentinel dummy hash {hex_val}"
-    if val < 0x10000:
-        return f"low-entropy sequential placeholder hash {hex_val} (< 0x10000)"
-    if len(set(digits)) == 1:
-        return f"repeated-nibble placeholder hash {hex_val}"
-    return None
-
-
-def _detect_sequential_dummy_runs(entries: list[DecontamLockEntry]) -> list[str]:
-    """Detect runs of >= 3 consecutive entries with constant small arithmetic deltas."""
-    errors: list[str] = []
-    by_bench: dict[str, list[tuple[str, int]]] = {}
-    for entry in entries:
-        if _HEX64_RE.match(entry.geometry_simhash64):
-            by_bench.setdefault(entry.benchmark, []).append(
-                (entry.task_id, int(entry.geometry_simhash64, 16))
-            )
-
-    for bench, items in by_bench.items():
-        if len(items) < 3:
-            continue
-        for idx in range(len(items) - 2):
-            t0, v0 = items[idx]
-            t1, v1 = items[idx + 1]
-            t2, v2 = items[idx + 2]
-            d1 = v1 - v0
-            d2 = v2 - v1
-            if d1 == d2 and abs(d1) <= 0x1000:
-                errors.append(
-                    f"{bench}: sequential dummy SimHash run detected at "
-                    f"{t0} (0x{v0:016x}), {t1} (0x{v1:016x}), {t2} (0x{v2:016x}) (step={d1})"
-                )
-                break
-    return errors
-
-
-def _expected_face_tex_sha256(asset: dict[str, Any]) -> str:
-    """Resolve the canonical primary SHA-256 recorded for a FaceTexBench-v2 asset."""
-    cap_shas = asset.get("capture_sha256s")
-    if not isinstance(cap_shas, dict) or not cap_shas:
-        return ""
-    asset_id = str(asset.get("asset_id", ""))
-    preferred_key = f"track_a/{asset_id}/bundle_meta.json"
-    if preferred_key in cap_shas:
-        return str(cap_shas[preferred_key]).strip().lower()
-    first_val = next(iter(cap_shas.values()), "")
-    return str(first_val).strip().lower()
 
 
 def verify_decontam_lock(
@@ -126,6 +63,9 @@ def verify_decontam_lock(
     *,
     recon_manifest_path: Path = DEFAULT_RECON_MANIFEST,
     face_tex_manifest_path: Path = DEFAULT_FACE_TEX_MANIFEST,
+    blueprint_manifest_path: Path = DEFAULT_BLUEPRINT_MANIFEST,
+    wgp_roundtrip_manifest_path: Path = DEFAULT_WGP_ROUNDTRIP_MANIFEST,
+    wgp_calib_dir: Path = DEFAULT_WGP_CALIB_DIR,
     require_image_perceptual_2d: bool = False,
 ) -> tuple[int, dict[str, Any]]:
     """Audit ``decontam_simhash.lock.json`` schema, hashes, and benchmark manifest parity."""
@@ -160,9 +100,6 @@ def verify_decontam_lock(
     errors: list[str] = []
     if not lock.entries:
         errors.append("Lock file contains zero entries.")
-    for required_bench in ("recon-bench-v1", "face-tex-bench-v2"):
-        if required_bench not in lock.locked_benchmarks:
-            errors.append(f"locked_benchmarks missing required benchmark '{required_bench}'.")
 
     seen_keys: set[tuple[str, str]] = set()
     by_bench: dict[str, dict[str, DecontamLockEntry]] = {}
@@ -180,7 +117,7 @@ def verify_decontam_lock(
                 f"{entry.geometry_simhash64!r} must match 0x[0-9a-f]{{16}}."
             )
         else:
-            dummy_reason = _is_trivial_dummy_hash(entry.geometry_simhash64)
+            dummy_reason = is_trivial_dummy_hash(entry.geometry_simhash64)
             if dummy_reason is not None:
                 errors.append(f"{entry.benchmark}/{entry.task_id}: {dummy_reason}.")
 
@@ -189,7 +126,7 @@ def verify_decontam_lock(
                 f"{entry.benchmark}/{entry.task_id}: sha256 {entry.sha256!r} must be 64 hex chars."
             )
 
-    errors.extend(_detect_sequential_dummy_runs(lock.entries))
+    errors.extend(detect_sequential_dummy_runs(lock.entries))
 
     # 1. ReconBench-v1 manifest parity
     try:
@@ -213,7 +150,7 @@ def verify_decontam_lock(
             errors.append(
                 f"recon-bench-v1/{tid}: sha256 mismatch (lock={l_entry.sha256!r}, manifest={exp_sha!r})."
             )
-        exp_sim = _normalize_simhash64(asset.get("simhash64"))
+        exp_sim = normalize_simhash64(asset.get("simhash64"))
         if exp_sim is None:
             errors.append(
                 f"recon-bench-v1/{tid}: invalid manifest simhash64={asset.get('simhash64')!r}."
@@ -244,13 +181,13 @@ def verify_decontam_lock(
             errors.append(f"face-tex-bench-v2: manifest task '{tid}' missing from decontam lock.")
             continue
         l_entry = ft_lock[tid]
-        exp_sha = _expected_face_tex_sha256(asset)
+        exp_sha = expected_face_tex_sha256(asset)
         if l_entry.sha256.lower() != exp_sha:
             errors.append(
                 f"face-tex-bench-v2/{tid}: sha256 mismatch "
                 f"(lock={l_entry.sha256!r}, manifest={exp_sha!r})."
             )
-        exp_sim = _normalize_simhash64(asset.get("simhash64"))
+        exp_sim = normalize_simhash64(asset.get("simhash64"))
         if exp_sim is None:
             errors.append(
                 f"face-tex-bench-v2/{tid}: invalid manifest simhash64={asset.get('simhash64')!r}."
@@ -264,6 +201,16 @@ def verify_decontam_lock(
     if extra_ft:
         errors.append(f"face-tex-bench-v2: lock contains unknown task_id(s): {extra_ft}")
 
+    errors.extend(
+        verify_extended_benchmark_parity(
+            lock,
+            by_bench,
+            blueprint_manifest_path=blueprint_manifest_path,
+            wgp_roundtrip_manifest_path=wgp_roundtrip_manifest_path,
+            wgp_calib_dir=wgp_calib_dir,
+        )
+    )
+
     hash_space_counts: dict[str, int] = {}
     for entry in lock.entries:
         hash_space_counts[entry.hash_space] = hash_space_counts.get(entry.hash_space, 0) + 1
@@ -272,8 +219,8 @@ def verify_decontam_lock(
         errors.append("Lock file contains zero 'image_perceptual_2d' entries.")
 
     bench_counts = {bench: len(entries_map) for bench, entries_map in sorted(by_bench.items())}
-    bench_counts.setdefault("recon-bench-v1", len(recon_lock))
-    bench_counts.setdefault("face-tex-bench-v2", len(ft_lock))
+    for bench_name in REQUIRED_SEVEN_BENCHMARKS:
+        bench_counts.setdefault(bench_name, len(by_bench.get(bench_name, {})))
 
     ok = not errors
     code = int(ExitCode.OK) if ok else int(ExitCode.CONTRACT_ERROR)
@@ -302,6 +249,11 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--lock-path", type=Path, default=DEFAULT_LOCK_PATH)
     parser.add_argument("--recon-manifest", type=Path, default=DEFAULT_RECON_MANIFEST)
     parser.add_argument("--face-tex-manifest", type=Path, default=DEFAULT_FACE_TEX_MANIFEST)
+    parser.add_argument("--blueprint-manifest", type=Path, default=DEFAULT_BLUEPRINT_MANIFEST)
+    parser.add_argument(
+        "--wgp-roundtrip-manifest", type=Path, default=DEFAULT_WGP_ROUNDTRIP_MANIFEST
+    )
+    parser.add_argument("--wgp-calib-dir", type=Path, default=DEFAULT_WGP_CALIB_DIR)
     parser.add_argument("--require-2d-space", action="store_true", default=False)
     parser.add_argument("--json", action="store_true", default=False)
     args = parser.parse_args(argv)
@@ -310,6 +262,9 @@ def main(argv: list[str] | None = None) -> int:
         args.lock_path,
         recon_manifest_path=args.recon_manifest,
         face_tex_manifest_path=args.face_tex_manifest,
+        blueprint_manifest_path=args.blueprint_manifest,
+        wgp_roundtrip_manifest_path=args.wgp_roundtrip_manifest,
+        wgp_calib_dir=args.wgp_calib_dir,
         require_image_perceptual_2d=bool(args.require_2d_space),
     )
     if args.json:
