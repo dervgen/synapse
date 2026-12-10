@@ -15,6 +15,7 @@ last_revised: "2026-12-10"
 | [../ARCHITECTURE.md](../ARCHITECTURE.md) | Architecture | active | synapse, architecture, ssot |
 | [ARCHITECTURE.md](ARCHITECTURE.md) | Architecture | deprecated | synapse, architecture |
 | [AUDIT-SYNAPSE-HOLISTIC-REVIEW-2026-12.md](AUDIT-SYNAPSE-HOLISTIC-REVIEW-2026-12.md) | Audit | active | synapse, audit, architecture, gap_analysis, cross_repo, security, evaluation, serving |
+| [audit-synapse-v8-post-landing-review-2026-12.md](audit-synapse-v8-post-landing-review-2026-12.md) | Audit | active | synapse, audit, architecture, implementation, tech_debt, documentation, redundancy, security, cross_repo |
 | [archive/audits/AUDIT-POST-HORIZON5-2026-11.md](archive/audits/AUDIT-POST-HORIZON5-2026-11.md) | Audit | deprecated | synapse |
 | [archive/audits/AUDIT-POST-HORIZON6-2026-11.md](archive/audits/AUDIT-POST-HORIZON6-2026-11.md) | Audit | deprecated | synapse |
 | [archive/audits/AUDIT-POST-HORIZON7-2026-11.md](archive/audits/AUDIT-POST-HORIZON7-2026-11.md) | Audit | deprecated | synapse |
@@ -64,7 +65,7 @@ last_revised: "2026-12-10"
 | [DESIGN_3D_INSPECTION_AND_REFINEMENT.md](DESIGN_3D_INSPECTION_AND_REFINEMENT.md) | Design | active | synapse, design, inspect, geometry |
 | [DESIGN_3D_MODELING_PIPELINE_PANORAMA.md](DESIGN_3D_MODELING_PIPELINE_PANORAMA.md) | Design | active | synapse, design, 3d_modeling, pipeline, panorama, static, dynamic, precision, pbr, evaluation |
 | [DESIGN_3D_MODEL_ENHANCEMENT_AND_DATA_SPEC.md](DESIGN_3D_MODEL_ENHANCEMENT_AND_DATA_SPEC.md) | Design | active | synapse, design, metrics, dataset |
-| [DESIGN_DATA_INSPECTOR.md](DESIGN_DATA_INSPECTOR.md) | Design | archived | synapse, design, data-inspector, shm |
+| [DESIGN_DATA_INSPECTOR.md](DESIGN_DATA_INSPECTOR.md) | Design | active | synapse, design, data-inspector, shm |
 | [archive/RETIREMENT-DATA-INSPECTOR.md](archive/RETIREMENT-DATA-INSPECTOR.md) | Decision | archived | synapse, data-inspector, retirement, PR-M96-01 |
 | [DESIGN_DOMAIN_AWARE_3D_RECONSTRUCTION_PIPELINE.md](DESIGN_DOMAIN_AWARE_3D_RECONSTRUCTION_PIPELINE.md) | Design | active | synapse, design, 3d_reconstruction, domain_pack, hair_groom, apparel, footwear, jewelry, recon_bench, evaluation, rsi_flywheel, openpbr |
 | [DESIGN_EVAL_CAPABILITY_EXPANSION.md](DESIGN_EVAL_CAPABILITY_EXPANSION.md) | Design | active | synapse, design, rfc0076, evaluation, benchmark, dataset, metrics, nano_banana_3, defect_synth, gentex_bench, dynamic_4d, rsi_flywheel, anticheat |
@@ -89,13 +90,14 @@ last_revised: "2026-12-10"
 | [INDUSTRY_TRACKING_AND_TRENDS.md](INDUSTRY_TRACKING_AND_TRENDS.md) | Guide | active | synapse, radar, industry |
 | [PLAN-BLUEPRINT-SLICE-GROWTH-AND-ASSEMBLY.md](PLAN-BLUEPRINT-SLICE-GROWTH-AND-ASSEMBLY.md) | Implementation | active | synapse, plan, rfc0077, blueprint, slice_sdf, retopology, assembly, hair_groom, forgekit, asset_forge, aether |
 | [PLAN-EVAL-CAPABILITY-EXPANSION.md](archive/plans/PLAN-EVAL-CAPABILITY-EXPANSION.md) | Implementation | active | synapse, plan, evaluation, benchmark, dataset, metrics, nano_banana_3, defect_synth, gentex_bench, dynamic_4d, rsi_flywheel |
-| [PLAN-GNM-HEAD-INTEGRATION.md](archive/plans/PLAN-GNM-HEAD-INTEGRATION.md) | Implementation | active | synapse, plan, gnm, facial_texture, face_reconstruction, 3dmm, lbs, udim, viseme, serving, benchmark |
-| [PLAN-HY-MOTION-INTEGRATION.md](archive/plans/PLAN-HY-MOTION-INTEGRATION.md) | Implementation | active | synapse, plan, hy_motion, motion_generation, text_to_motion, kinematics, ssae, license, benchmark |
-| [PLAN-M88-PIPELINE-AND-SERVING-CLOSURE.md](archive/plans/PLAN-M88-PIPELINE-AND-SERVING-CLOSURE.md) | Implementation | active | synapse, plan, pipeline, serving, fgpp, recon, lora, rl, m88 |
-| [PLAN-M89-DATASETS-ASSETS-AND-LICENSE-CLOSURE.md](archive/plans/PLAN-M89-DATASETS-ASSETS-AND-LICENSE-CLOSURE.md) | Implementation | active | synapse, plan, dataset, benchmark, assets, license, fgpp, recon_bench, face_tex_bench, motion_bench, m89 |
+| [PLAN-GNM-HEAD-INTEGRATION.md](archive/plans/PLAN-GNM-HEAD-INTEGRATION.md) | Implementation | completed | synapse, plan, gnm, facial_texture, face_reconstruction, 3dmm, lbs, udim, viseme, serving, benchmark |
+| [PLAN-HY-MOTION-INTEGRATION.md](archive/plans/PLAN-HY-MOTION-INTEGRATION.md) | Implementation | completed | synapse, plan, hy_motion, motion_generation, text_to_motion, kinematics, ssae, license, benchmark |
+| [PLAN-M88-PIPELINE-AND-SERVING-CLOSURE.md](archive/plans/PLAN-M88-PIPELINE-AND-SERVING-CLOSURE.md) | Implementation | completed | synapse, plan, pipeline, serving, fgpp, recon, lora, rl, m88 |
+| [PLAN-M89-DATASETS-ASSETS-AND-LICENSE-CLOSURE.md](archive/plans/PLAN-M89-DATASETS-ASSETS-AND-LICENSE-CLOSURE.md) | Implementation | completed | synapse, plan, dataset, benchmark, assets, license, fgpp, recon_bench, face_tex_bench, motion_bench, m89 |
 | [PLAN-M90-EVAL-METRICS-AND-BASELINES-CLOSURE.md](archive/plans/PLAN-M90-EVAL-METRICS-AND-BASELINES-CLOSURE.md) | Implementation | active | synapse, plan, evaluation, benchmark, metrics, gate, leaderboard, justfile, m90 |
 | [PLAN-M91-VERIFICATION-PARITY-AND-SEAL.md](archive/plans/PLAN-M91-VERIFICATION-PARITY-AND-SEAL.md) | Implementation | active | synapse, plan, verification, colab, gpu, serving, parity, security, seal, m91 |
-| [PLAN-M92-M96-SYNAPSE-V8-HARDENING-AND-CLOSURE.md](archive/plans/PLAN-M92-M96-SYNAPSE-V8-HARDENING-AND-CLOSURE.md) | Implementation | active | synapse, plan, roadmap, v8, security, cross_repo, evaluation, refactoring, m92, m93, m94, m95, m96 |
+| [PLAN-M92-M96-SYNAPSE-V8-HARDENING-AND-CLOSURE.md](archive/plans/PLAN-M92-M96-SYNAPSE-V8-HARDENING-AND-CLOSURE.md) | Implementation | archived | synapse, plan, roadmap, v8, security, cross_repo, evaluation, refactoring, m92, m93, m94, m95, m96 |
+| [plan-m97-m101-synapse-v8-1-consolidation-and-hygiene.md](plan-m97-m101-synapse-v8-1-consolidation-and-hygiene.md) | Implementation | active | synapse, plan, roadmap, v8_1, security, cross_repo, tech_debt, deduplication, documentation, m97, m98, m99, m100, m101 |
 | [plan-pipeline-eval-and-dataset-closure.md](archive/plans/plan-pipeline-eval-and-dataset-closure.md) | Implementation | active | synapse, plan, pipeline, evaluation, benchmark, dataset, serving, testing, m88, m89, m90, m91 |
 | [PLAN-WGP-CALIB-VERIFICATION-SUITE.md](PLAN-WGP-CALIB-VERIFICATION-SUITE.md) | Implementation | completed | synapse, aether, wgp_geo, calibration, verification, oracle, plan |
 | [PLAN-WGP-GEO-AND-ROUNDTRIP-BENCH.md](PLAN-WGP-GEO-AND-ROUNDTRIP-BENCH.md) | Implementation | completed | synapse, plan, rfc0078, wgp, wgp_geo, deterministic_compiler, roundtrip_bench, google_drive, evaluation |
@@ -122,4 +124,4 @@ last_revised: "2026-12-10"
 | [SYN-RFC-0078-WGP-GEO-DETERMINISTIC-MODELING-AND-ROUNDTRIP-BENCH.md](SYN-RFC-0078-WGP-GEO-DETERMINISTIC-MODELING-AND-ROUNDTRIP-BENCH.md) | RFC | active | synapse, rfc, wgp, wgp_geo, 3d_modeling, deterministic_compiler, inverse_procedural, roundtrip_bench, google_drive, nano_banana_3 |
 | [WIRE_CONTRACTS.md](WIRE_CONTRACTS.md) | Standard | active | synapse, wire-contract, fgpp |
 
-> 本索引共收录 109 篇文档，与仓库内文件列表及 OKF frontmatter 一致。
+> 本索引共收录 111 篇文档，与仓库内文件列表及 OKF frontmatter 一致。
