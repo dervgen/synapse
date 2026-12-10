@@ -1,0 +1,7 @@
+@blueprint WC02_hollow_ceramic_mug_calib [category: "calibration.vessel", bbox_m: [0.13, 0.1, 0.1]] {
+  @param r_scale {"name": "r_scale", "default_value": 1.0, "min_value": 0.8, "max_value": 1.25, "unit": ""}
+  @param h_scale {"name": "h_scale", "default_value": 1.0, "min_value": 0.8, "max_value": 1.25, "unit": ""}
+  @constraint {"expression": "r_scale >= 0.80 && h_scale >= 0.80", "message": ""}
+  @part cup_body {"domain_category": "generic_rigid", "local_offset_m": [0.0, 0.0, 0.0], "local_rotation_quat": [0.0, 0.0, 0.0, 1.0], "operator": {"angle_deg": 360.0, "axis": "Y", "height_scale_param": "h_scale", "min_wall_mm": 3.5, "op": "revolve", "profile_rz": [[0.0, 0.0], [0.046, 0.0], [0.046, 0.095], [0.0415, 0.095], [0.0415, 0.008], [0.0, 0.008]], "radial_scale_param": "r_scale", "radial_segments": 48}, "part_id": "cup_body", "sockets": [], "topology_policy": "strict"}
+  @part ear_handle {"domain_category": "generic_rigid", "local_offset_m": [0.0, 0.0, 0.0], "local_rotation_quat": [0.0, 0.0, 0.0, 1.0], "operator": {"closed_loop": false, "op": "quad_loft", "open_end_ring": false, "open_start_ring": false, "radii_profile_m": [[0.0055, 0.0045], [0.0055, 0.0045], [0.0055, 0.0045], [0.0055, 0.0045], [0.0055, 0.0045]], "ring_vertex_count": 12, "spine_3d": [[0.044, 0.078, 0.0], [0.07, 0.075, 0.0], [0.074, 0.05, 0.0], [0.068, 0.025, 0.0], [0.044, 0.022, 0.0]]}, "part_id": "ear_handle", "sockets": [], "topology_policy": "strict"}
+}
