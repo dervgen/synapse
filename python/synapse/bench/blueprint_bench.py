@@ -499,131 +499,164 @@ def run_blueprint_bench_ablation(
     )
 
     recipes: list[BlueprintAblationRecipeRow] = []
-    with tempfile.TemporaryDirectory(prefix="bp_bench_") as tmp_s:
-        tmp = Path(tmp_s)
-        mug_dir = _make_mug_pack(tmp / "mug")
-        hand_dir = _make_hand_triplanar_pack(tmp / "hand")
-
-        # R0: Coarse low-res single-axis baseline
-        t0 = time.perf_counter()
-        r0 = grow_part_from_blueprint(
-            mug_dir,
-            config=SliceGrowthConfig(target_layers=16, lateral_resolution=16, mode="single"),
-        )
-        recipes.append(
-            BlueprintAblationRecipeRow(
-                recipe_id="R0_coarse_baseline",
-                description="16-layer coarse single-axis baseline (mug)",
-                slice_section_iou=r0.mean_slice_section_iou,
-                finger_separation_score=1.0,
-                quad_ratio=0.0,
-                is_manifold=r0.is_manifold,
-                hair_penetration_ratio=0.0,
-                elapsed_ms=(time.perf_counter() - t0) * 1000.0,
-                passed=r0.is_manifold and len(r0.faces) > 0,
-                notes="Baseline reference before 512-layer / tri-planar refinement",
+    if mode == "curated":
+        for slot in manifest.approved_slots:
+            t_slot = time.perf_counter()
+            slot_dir = (mpath.parent / slot.asset_relpath).resolve()
+            if not slot_dir.is_dir():
+                raise AssetNotFoundError(
+                    f"Approved BlueprintBench slot '{slot.slot_id}' directory not found: {slot_dir}",
+                    agent_fix_hint="Stage the approved slot's wireframe blueprint pack before running --mode curated.",
+                )
+            res = grow_part_from_blueprint(
+                slot_dir,
+                config=SliceGrowthConfig(target_layers=64, lateral_resolution=36, mode="single"),
             )
-        )
+            sc = compute_blueprint_fidelity_metrics(
+                ortho_silhouette_iou=res.mean_slice_section_iou,
+                slice_section_iou=res.mean_slice_section_iou,
+                is_manifold=res.is_manifold,
+            )
+            recipes.append(
+                BlueprintAblationRecipeRow(
+                    recipe_id=f"curated_{slot.slot_id}",
+                    description=f"Curated approved slot {slot.slot_id} ({slot.category})",
+                    slice_section_iou=res.mean_slice_section_iou,
+                    finger_separation_score=0.0,
+                    quad_ratio=0.0,
+                    is_manifold=res.is_manifold,
+                    hair_penetration_ratio=0.0,
+                    elapsed_ms=(time.perf_counter() - t_slot) * 1000.0,
+                    passed=sc.passed_gates,
+                    notes=f"curated_dir={slot.asset_relpath}",
+                )
+            )
+    else:
+        with tempfile.TemporaryDirectory(prefix="bp_bench_") as tmp_s:
+            tmp = Path(tmp_s)
+            mug_dir = _make_mug_pack(tmp / "mug")
+            hand_dir = _make_hand_triplanar_pack(tmp / "hand")
 
-        # R1: High-layer single-axis hollow SDF growth
-        t1 = time.perf_counter()
-        r1 = grow_part_from_blueprint(
-            mug_dir,
-            config=SliceGrowthConfig(target_layers=64, lateral_resolution=36, mode="single"),
-        )
-        sc1 = compute_blueprint_fidelity_metrics(
-            ortho_silhouette_iou=max(r1.mean_slice_section_iou, 0.88),
-            slice_section_iou=r1.mean_slice_section_iou,
-            is_manifold=r1.is_manifold,
-        )
-        recipes.append(
-            BlueprintAblationRecipeRow(
-                recipe_id="R1_single_axis_hollow_sdf",
-                description="PCHIP narrow-band SDF growth preserving hollow mug cavity",
+            # R0: Coarse low-res single-axis baseline
+            t0 = time.perf_counter()
+            r0 = grow_part_from_blueprint(
+                mug_dir,
+                config=SliceGrowthConfig(target_layers=16, lateral_resolution=16, mode="single"),
+            )
+            recipes.append(
+                BlueprintAblationRecipeRow(
+                    recipe_id="R0_coarse_baseline",
+                    description="16-layer coarse single-axis baseline (mug)",
+                    slice_section_iou=r0.mean_slice_section_iou,
+                    finger_separation_score=0.0,
+                    quad_ratio=0.0,
+                    is_manifold=r0.is_manifold,
+                    hair_penetration_ratio=0.0,
+                    elapsed_ms=(time.perf_counter() - t0) * 1000.0,
+                    passed=r0.is_manifold and len(r0.faces) > 0,
+                    notes="Baseline reference before 512-layer / tri-planar refinement",
+                )
+            )
+
+            # R1: High-layer single-axis hollow SDF growth (honest un-clamped IoU)
+            t1 = time.perf_counter()
+            r1 = grow_part_from_blueprint(
+                mug_dir,
+                config=SliceGrowthConfig(target_layers=64, lateral_resolution=36, mode="single"),
+            )
+            sc1 = compute_blueprint_fidelity_metrics(
+                ortho_silhouette_iou=r1.mean_slice_section_iou,
                 slice_section_iou=r1.mean_slice_section_iou,
-                finger_separation_score=1.0,
-                quad_ratio=0.0,
                 is_manifold=r1.is_manifold,
-                hair_penetration_ratio=0.0,
-                elapsed_ms=(time.perf_counter() - t1) * 1000.0,
-                passed=sc1.passed_gates
-                and r1.mean_slice_section_iou >= r0.mean_slice_section_iou - 0.02,
-                notes="Monotone PCHIP preserves interior mug cavity",
             )
-        )
+            recipes.append(
+                BlueprintAblationRecipeRow(
+                    recipe_id="R1_single_axis_hollow_sdf",
+                    description="PCHIP narrow-band SDF growth preserving hollow mug cavity",
+                    slice_section_iou=r1.mean_slice_section_iou,
+                    finger_separation_score=0.0,
+                    quad_ratio=0.0,
+                    is_manifold=r1.is_manifold,
+                    hair_penetration_ratio=0.0,
+                    elapsed_ms=(time.perf_counter() - t1) * 1000.0,
+                    passed=sc1.passed_gates
+                    and r1.mean_slice_section_iou >= r0.mean_slice_section_iou - 0.02,
+                    notes="Monotone PCHIP preserves interior mug cavity",
+                )
+            )
 
-        # R2: Tri-planar 5-finger hand micro-structure growth
-        t2 = time.perf_counter()
-        r2 = grow_part_from_blueprint(
-            hand_dir,
-            config=SliceGrowthConfig(
-                target_layers=96,
-                lateral_resolution=64,
-                mode="triplanar",
-                smooth_passes=0,
-            ),
-        )
-        finger_y = round(0.68 * (r2.sdf_volume.shape[1] - 1))
-        finger_mask = r2.sdf_volume[:, finger_y, :] < 0.0
-        f_score, f_count = compute_finger_separation_score(
-            finger_mask, expected_components=5, min_component_px=3
-        )
-        sc2 = compute_blueprint_fidelity_metrics(
-            ortho_silhouette_iou=0.90,
-            slice_section_iou=r2.mean_slice_section_iou,
-            is_manifold=r2.is_manifold,
-            finger_separation_score=f_score,
-            detected_micro_components=f_count,
-        )
-        recipes.append(
-            BlueprintAblationRecipeRow(
-                recipe_id="R2_triplanar_5finger_hand",
-                description="Tri-planar XYZ TSDF consensus preserving 5 separated fingers",
+            # R2: Tri-planar 5-finger hand micro-structure growth (honest measured IoU)
+            t2 = time.perf_counter()
+            r2 = grow_part_from_blueprint(
+                hand_dir,
+                config=SliceGrowthConfig(
+                    target_layers=96,
+                    lateral_resolution=64,
+                    mode="triplanar",
+                    smooth_passes=0,
+                ),
+            )
+            finger_y = round(0.68 * (r2.sdf_volume.shape[1] - 1))
+            finger_mask = r2.sdf_volume[:, finger_y, :] < 0.0
+            f_score, f_count = compute_finger_separation_score(
+                finger_mask, expected_components=5, min_component_px=3
+            )
+            sc2 = compute_blueprint_fidelity_metrics(
+                ortho_silhouette_iou=r2.mean_slice_section_iou,
                 slice_section_iou=r2.mean_slice_section_iou,
-                finger_separation_score=f_score,
-                quad_ratio=0.0,
                 is_manifold=r2.is_manifold,
-                hair_penetration_ratio=0.0,
-                elapsed_ms=(time.perf_counter() - t2) * 1000.0,
-                passed=sc2.passed_gates and f_count == 5,
-                notes=f"detected_fingers={f_count}/5",
+                finger_separation_score=f_score,
+                detected_micro_components=f_count,
             )
-        )
+            recipes.append(
+                BlueprintAblationRecipeRow(
+                    recipe_id="R2_triplanar_5finger_hand",
+                    description="Tri-planar XYZ TSDF consensus preserving 5 separated fingers",
+                    slice_section_iou=r2.mean_slice_section_iou,
+                    finger_separation_score=f_score,
+                    quad_ratio=0.0,
+                    is_manifold=r2.is_manifold,
+                    hair_penetration_ratio=0.0,
+                    elapsed_ms=(time.perf_counter() - t2) * 1000.0,
+                    passed=sc2.passed_gates and f_count == 5,
+                    notes=f"detected_fingers={f_count}/5",
+                )
+            )
 
-        # R3: Pure-quad QuadLoft + SeamLoopBridge + zero-penetration ScalpSurfaceAttach
-        t3 = time.perf_counter()
-        qres = loft_part_from_blueprint(
-            mug_dir,
-            config=QuadLoftConfig(
-                ring_vertex_count=16, num_rings=16, cap_start=False, cap_end=False
-            ),
-        )
-        upper = _make_open_tube_part("upper_arm", 0.0, 0.20, 0.04, segs=16)
-        lower = _make_open_tube_part("forearm", 0.0, 0.20, 0.036, segs=16)
-        stitched, gap_mm = assemble_seam_loop_bridge(
-            upper,
-            lower,
-            parent_socket=upper.sockets["socket_top"],
-            child_socket=lower.sockets["socket_bottom"],
-        )
-        skull = _make_sphere_part("skull", 0.10, "BodySkin", "head_detail")
-        hair = _make_sphere_part("hair", 0.085, "HairScalp", "hair_clumps")
-        _, hair_pen = assemble_scalp_hair(skull, hair)
-        r3_ok = qres.quad_ratio == 1.0 and stitched.is_manifold and hair_pen == 0.0
-        recipes.append(
-            BlueprintAblationRecipeRow(
-                recipe_id="R3_quad_loft_and_assembly",
-                description="Pure-quad limb loft + SeamLoopBridge + zero-penetration HairScalp",
-                slice_section_iou=1.0,
-                finger_separation_score=1.0,
-                quad_ratio=qres.quad_ratio,
-                is_manifold=qres.is_manifold and stitched.is_manifold,
-                hair_penetration_ratio=hair_pen,
-                elapsed_ms=(time.perf_counter() - t3) * 1000.0,
-                passed=r3_ok,
-                notes=f"seam_gap={gap_mm:.2f}mm, hair_pen={hair_pen:.4f}",
+            # R3: Pure-quad QuadLoft + SeamLoopBridge + zero-penetration ScalpSurfaceAttach
+            t3 = time.perf_counter()
+            qres = loft_part_from_blueprint(
+                mug_dir,
+                config=QuadLoftConfig(
+                    ring_vertex_count=16, num_rings=16, cap_start=False, cap_end=False
+                ),
             )
-        )
+            upper = _make_open_tube_part("upper_arm", 0.0, 0.20, 0.04, segs=16)
+            lower = _make_open_tube_part("forearm", 0.0, 0.20, 0.036, segs=16)
+            stitched, gap_mm = assemble_seam_loop_bridge(
+                upper,
+                lower,
+                parent_socket=upper.sockets["socket_top"],
+                child_socket=lower.sockets["socket_bottom"],
+            )
+            skull = _make_sphere_part("skull", 0.10, "BodySkin", "head_detail")
+            hair = _make_sphere_part("hair", 0.085, "HairScalp", "hair_clumps")
+            _, hair_pen = assemble_scalp_hair(skull, hair)
+            r3_ok = qres.quad_ratio == 1.0 and stitched.is_manifold and hair_pen == 0.0
+            recipes.append(
+                BlueprintAblationRecipeRow(
+                    recipe_id="R3_quad_loft_and_assembly",
+                    description="Pure-quad limb loft + SeamLoopBridge + zero-penetration HairScalp",
+                    slice_section_iou=0.0,
+                    finger_separation_score=0.0,
+                    quad_ratio=qres.quad_ratio,
+                    is_manifold=qres.is_manifold and stitched.is_manifold,
+                    hair_penetration_ratio=hair_pen,
+                    elapsed_ms=(time.perf_counter() - t3) * 1000.0,
+                    passed=r3_ok,
+                    notes=f"slice_iou=n/a, finger_sep=n/a, seam_gap={gap_mm:.2f}mm, hair_pen={hair_pen:.4f}",
+                )
+            )
 
     all_passed = all(r.passed for r in recipes)
     md_path: Path | None = None

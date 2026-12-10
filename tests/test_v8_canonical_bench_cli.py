@@ -97,13 +97,24 @@ def test_five_canonical_bench_cli_domains_emit_pure_json() -> None:
     rc_v, j_v = _run_cli_json(["bench", "video", "--limit", "1", "--resolution", "32"])
     assert rc_v == 0 and j_v["domain"] == "video" and j_v["provenance_tier"] == "Tier-S"
 
-    rc_f, j_f = _run_cli_json(["bench", "face", "--suite", "all", "--mode", "fast"])
+    rc_f, j_f = _run_cli_json(["bench", "face", "--suite", "gentex", "--mode", "fast"])
     assert rc_f == 0 and j_f["domain"] == "face" and j_f["passed"] is True
 
-    rc_m, j_m = _run_cli_json(["bench", "motion", "--suite", "all", "--mode", "fast"])
+    rc_m, j_m = _run_cli_json(["bench", "motion", "--suite", "dynamic_4d", "--mode", "fast"])
     assert rc_m == 0 and j_m["domain"] == "motion" and j_m["passed"] is True
 
     rc_q, j_q = _run_cli_json(
-        ["bench", "quality", "--suite", "all", "--mode", "fast", "--allow-non-production"]
+        ["bench", "quality", "--suite", "jev", "--mode", "fast", "--allow-non-production"]
     )
     assert rc_q == 0 and j_q["domain"] == "quality" and j_q["passed"] is True
+
+    # R-GOV-03: unwired suites must fail closed with exit 50 (never fake-green)
+    for unwired_argv in (
+        ["bench", "face", "--suite", "v2"],
+        ["bench", "motion", "--suite", "motion_v1"],
+        ["bench", "quality", "--suite", "rsi"],
+        ["bench", "quality", "--suite", "morph"],
+    ):
+        rc_u, j_u = _run_cli_json(unwired_argv)
+        assert rc_u == 50
+        assert "ERR_BENCH_RUNNER_NOT_WIRED" in str(j_u.get("message", ""))

@@ -129,7 +129,8 @@ def _unit_sphere_template(
 ADAPTER_RUNTIME_TIERS: dict[str, str] = {
     "sam2": "production_ready",
     "face_landmark_ba": "production_ready",
-    "face_morph_edit": "production_ready",
+    "face_morph_edit": "experimental_proxy",
+    "clip_embed": "production_ready",
     "dinov2_embed": "production_ready",
     "arcface_r100": "production_ready",
     "trellis": "experimental_worker_only",

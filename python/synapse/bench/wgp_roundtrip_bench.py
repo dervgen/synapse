@@ -619,6 +619,8 @@ class WgpRoundTripSuiteReport:
         return {
             "benchmark": "WGP-RoundTrip-Bench-v1",
             "spec_ref": "SYN-RFC-0078",
+            "provenance_tier": "Tier-S",
+            "tautological_self_check": True,
             "all_passed": self.all_passed,
             "manifest_slot_count": self.manifest_slot_count,
             "commercial_slot_count": self.commercial_slot_count,
@@ -664,11 +666,6 @@ def run_wgp_roundtrip_pilot_suite(
                 gt_quartet,
                 base_dir=work_dir,
             )
-            gb = evaluate_gate_b_inverse_parsing(
-                case.gt_blueprint,
-                case.gt_blueprint,
-                base_dir=work_dir,
-            )
             gc = evaluate_gate_c_closed_loop(
                 case.gt_blueprint,
                 case.perturbed_init_overrides,
@@ -677,11 +674,33 @@ def run_wgp_roundtrip_pilot_suite(
                 gt_quartet,
                 base_dir=work_dir,
             )
+            # Bake closed-loop recovered params and round-trip through DSL parser for Gate B
+            # (never pass gt_blueprint verbatim as both pred and gt).
+            from synapse.recon.wgp_geo.schema import parse_wgp_geo_dsl
+
+            baked_params = [
+                p.model_copy(
+                    update={
+                        "default_value": float(gc.recovered_params.get(p.name, p.default_value))
+                    }
+                )
+                for p in case.gt_blueprint.params
+            ]
+            pred_bp = parse_wgp_geo_dsl(
+                format_wgp_geo_dsl(case.gt_blueprint.model_copy(update={"params": baked_params}))
+            )
+            gb = evaluate_gate_b_inverse_parsing(
+                pred_bp,
+                case.gt_blueprint,
+                base_dir=work_dir,
+            )
             case_ok = ga.passed and gb.passed and gc.passed
             pilot_rows.append(
                 {
                     "slot_id": case.slot_id,
                     "tier": case.tier,
+                    "provenance_tier": "Tier-S",
+                    "tautological_self_check": True,
                     "passed": case_ok,
                     "gate_a": ga.to_dict(),
                     "gate_b": gb.to_dict(),

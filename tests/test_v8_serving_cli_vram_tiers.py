@@ -220,7 +220,12 @@ def test_list_models_discloses_runtime_tier_and_pyproject_extras(tmp_path: Path)
     engine = ServingEngine(cas_dir=tmp_path, allow_mock=True)
     try:
         listing = engine.list_models()
-        valid_tiers = {"production_ready", "experimental_worker_only", "synthetic_harness"}
+        valid_tiers = {
+            "production_ready",
+            "experimental_proxy",
+            "experimental_worker_only",
+            "synthetic_harness",
+        }
         models = listing["models"]
         assert len(models) >= 39
         non_prod = 0
@@ -230,9 +235,13 @@ def test_list_models_discloses_runtime_tier_and_pyproject_extras(tmp_path: Path)
             assert isinstance(item["commercial_allowed"], bool)
             if item["runtime_tier"] != "production_ready":
                 non_prod += 1
-        assert non_prod >= 18
+        assert non_prod >= 21
         by_name = {m["service_name"]: m for m in models}
-        assert by_name["face_flame_fit"]["runtime_tier"] == "production_ready"
+        assert by_name["face_flame_fit"]["runtime_tier"] == "experimental_proxy"
+        assert by_name["face_parsing"]["runtime_tier"] == "experimental_proxy"
+        assert by_name["face_delight_iclight"]["runtime_tier"] == "experimental_proxy"
+        assert by_name["face_morph_edit"]["runtime_tier"] == "experimental_proxy"
+        assert by_name["face_gnm_fit"]["runtime_tier"] == "production_ready"
         assert by_name["composable_human"]["runtime_tier"] == "synthetic_harness"
         assert by_name["trellis2"]["runtime_tier"] == "experimental_worker_only"
     finally:
