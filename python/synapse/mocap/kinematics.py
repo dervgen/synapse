@@ -1013,7 +1013,7 @@ def apply_zero_slip_ik_with_rotations(
     joint_indices: dict[str, int] | None = None,
 ) -> Any:
     """Run ``solve_zero_slip_ik`` and write recovered leg local rotations back into ``MocapKinematics``."""
-    from synapse.mocap.motion_extract import _infer_leg_joint_indices, forward_kinematics_positions
+    from synapse.mocap._fk_math import _infer_leg_joint_indices, forward_kinematics_positions
 
     res = copy.deepcopy(kinematics)
     if res.joint_positions is None or np.asarray(res.joint_positions).ndim != 3:

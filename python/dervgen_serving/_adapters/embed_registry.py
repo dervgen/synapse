@@ -652,7 +652,7 @@ def get_adapter(
     if cls is None:
         supported = ", ".join(sorted(_ADAPTER_CLASSES))
         raise KeyError(f"Unknown serving service {service!r}; supported: {supported}")
-    from dervgen_serving.studio_adapters import Base3DModelAdapter
+    from dervgen_serving._studio.base_3d import Base3DModelAdapter
 
     if issubclass(cls, Base3DModelAdapter):
         return cls(

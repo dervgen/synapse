@@ -21,6 +21,7 @@ from typing import Any
 import numpy as np
 from synapse.models.profiles import FACE_TEX_MODEL_PROFILES
 
+from dervgen_serving._adapters.base import AdapterMetadata
 from dervgen_serving._studio.base_3d import (
     STUDIO_RUNTIME_TIERS,
     Base3DModelAdapter,
@@ -35,9 +36,6 @@ from dervgen_serving._studio.security import (
     ReconModelRunnerSpec,
     _reject_untrusted_worker_cmd,
     _select_cuda_device_and_dtype,
-)
-from dervgen_serving.adapters import (
-    AdapterMetadata,
 )
 from dervgen_serving.schemas import (
     STUDIO_MODEL_PROFILES,

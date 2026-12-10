@@ -208,7 +208,7 @@ def run_face_landmark_ba_live(adapter: Any, inputs: dict[str, Any]) -> dict[str,
     """Run MediaPipe Tasks FaceLandmarker for FaceLandmarkBaAdapter (478->68 + ARKit52)."""
     from PIL import Image
 
-    from dervgen_serving.adapters import ServiceWeightsUnavailableError
+    from dervgen_serving._errors import ServiceWeightsUnavailableError
 
     image_uri = str(inputs.get("image_uri") or inputs.get("image_path") or "").strip()
     if not image_uri:

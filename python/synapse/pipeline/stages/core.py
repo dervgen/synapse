@@ -9,7 +9,7 @@ from typing import Any
 
 import numpy as np
 
-from synapse.pipeline.bundle_worker import BundleManifest, register_stage
+from synapse.pipeline.registry import BundleManifest, register_stage
 from synapse.pipeline.sandbox import resolve_stage_output_path
 from synapse.pipeline.stages._core_io import (
     _align_frames_to_style_profile,

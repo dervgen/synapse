@@ -24,7 +24,7 @@ from pathlib import Path
 import numpy as np
 
 from synapse.errors import AssetNotFoundError, ContractValidationError
-from synapse.recon.face_tex.topology import (
+from synapse.recon.face_tex._template_types import (
     CanonicalHeadTemplate,
     compute_vertex_tangent_frame,
 )

@@ -597,6 +597,77 @@ def check_tier_violations(
 # ---------------------------------------------------------------------------
 
 
+def _scan_pkg_file_cycles(pkg_root: Path) -> list[list[str]]:
+    """Run file-level Tarjan SCC over all runtime imports (excl. TYPE_CHECKING) in *pkg_root*."""
+    if not pkg_root.is_dir():
+        return []
+    py_files: dict[str, Path] = {}
+    for p in sorted(pkg_root.rglob("*.py")):
+        rel = p.relative_to(pkg_root.parent).with_suffix("")
+        parts = list(rel.parts)
+        mod = ".".join(parts[:-1]) if parts[-1] == "__init__" else ".".join(parts)
+        py_files[mod] = p
+
+    edges: set[tuple[str, str]] = set()
+
+    def _resolve(
+        cur_mod: str,
+        is_init: bool,
+        module: str | None,
+        level: int,
+        names: list[str],
+    ) -> list[str]:
+        targets: list[str] = []
+        if level > 0:
+            cur_parts = cur_mod.split(".")
+            base = cur_parts if is_init else cur_parts[:-1]
+            up = level - 1
+            base = base[: len(base) - up] if up > 0 else base
+            prefix = ".".join(base)
+            full = f"{prefix}.{module}" if module else prefix
+        else:
+            full = module or ""
+        if full in py_files:
+            targets.append(full)
+        for nm in names:
+            cand = f"{full}.{nm}" if full else nm
+            if cand in py_files:
+                targets.append(cand)
+        return targets
+
+    def _walk(node: ast.AST, cur_mod: str, is_init: bool) -> None:
+        if isinstance(node, ast.If):
+            test = node.test
+            if (isinstance(test, ast.Name) and test.id == "TYPE_CHECKING") or (
+                isinstance(test, ast.Attribute) and test.attr == "TYPE_CHECKING"
+            ):
+                return
+        if isinstance(node, ast.Import):
+            for alias in node.names:
+                if alias.name in py_files and alias.name != cur_mod:
+                    edges.add((cur_mod, alias.name))
+            return
+        if isinstance(node, ast.ImportFrom):
+            for tgt in _resolve(
+                cur_mod, is_init, node.module, node.level, [a.name for a in node.names]
+            ):
+                if tgt != cur_mod:
+                    edges.add((cur_mod, tgt))
+            return
+        for child in ast.iter_child_nodes(node):
+            _walk(child, cur_mod, is_init)
+
+    for mod, p in py_files.items():
+        try:
+            tree = ast.parse(p.read_text(encoding="utf-8"), filename=str(p))
+        except (SyntaxError, UnicodeDecodeError):
+            continue
+        _walk(tree, mod, p.name == "__init__.py")
+
+    sccs = _tarjan_scc(set(py_files.keys()), edges)
+    return [sorted(scc) for scc in sccs if len(scc) > 1]
+
+
 def validate(
     root: Path,
 ) -> tuple[list[list[str]], list[tuple[str, str, int, int]], set[tuple[str, str]], list[str]]:
@@ -641,6 +712,8 @@ def validate(
 
     sccs = _tarjan_scc(all_pkgs, all_edges)
     cycles = [scc for scc in sccs if len(scc) > 1]
+    cycles.extend(_scan_pkg_file_cycles(root / "python" / "synapse"))
+    cycles.extend(_scan_pkg_file_cycles(root / "python" / "dervgen_serving"))
     tier_violations, unreg = check_tier_violations(all_edges)
     errors = errors + unreg
 

@@ -21,6 +21,11 @@ from pydantic import BaseModel, Field, ValidationError, field_validator
 from synapse.recon.face_tex.gnm_model import load_gnm_head_model, resolve_gnm_weights_path
 from synapse.recon.face_tex.ingest import CpuHeuristicFaceParser
 
+from dervgen_serving._adapters.base import (
+    AdapterMetadata,
+    BaseServingAdapter,
+    ServiceWeightsUnavailableError,
+)
 from dervgen_serving._face_morph_helpers import (
     DEFAULT_FROZEN_REGIONS,
     MAX_FROZEN_DISP_MM_CEILING,
@@ -34,11 +39,6 @@ from dervgen_serving._face_morph_helpers import (
     project_mediapipe_478_to_68,
     run_mediapipe_face_landmarker,
     synthesize_delit_pbr_maps,
-)
-from dervgen_serving.adapters import (
-    AdapterMetadata,
-    BaseServingAdapter,
-    ServiceWeightsUnavailableError,
 )
 from dervgen_serving.vram_manager import InsufficientVramError
 

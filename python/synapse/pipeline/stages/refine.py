@@ -2,7 +2,7 @@
 """Pipeline stage adapter for anatomical local refinement (RFC 0061).
 
 Registers ``anatomical_refine`` stage with the
-:func:`~synapse.pipeline.bundle_worker.register_stage` decorator
+:func:`~synapse.pipeline.registry.register_stage` decorator
 so it is discoverable by the ``JobBundleWorker``.
 """
 
@@ -11,7 +11,7 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any
 
-from synapse.pipeline.bundle_worker import BundleManifest, register_stage
+from synapse.pipeline.registry import BundleManifest, register_stage
 from synapse.pipeline.sandbox import resolve_stage_output_path
 
 

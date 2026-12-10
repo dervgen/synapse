@@ -6,7 +6,7 @@ import json
 from pathlib import Path
 from typing import Any
 
-from synapse.pipeline.bundle_worker import (
+from synapse.pipeline.registry import (
     BundleManifest,
     register_stage,
 )

@@ -21,6 +21,7 @@ from typing import Any
 
 import numpy as np
 
+from dervgen_serving._adapters.base import AdapterMetadata, BaseServingAdapter
 from dervgen_serving._studio.dispatch_3d import (
     ReconModelRunnerRegistry,
     _validate_single_weight_tensor,
@@ -39,10 +40,6 @@ from dervgen_serving._studio.security import (
     _resolve_safe_image_path,
     _select_cuda_device_and_dtype,
     validate_finite_mesh,
-)
-from dervgen_serving.adapters import (
-    AdapterMetadata,
-    BaseServingAdapter,
 )
 from dervgen_serving.cas import compute_sha256, verify_blob_sha256
 from dervgen_serving.schemas import (

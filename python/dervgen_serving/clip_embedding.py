@@ -814,7 +814,7 @@ def resolve_safe_media_image_path(raw_path: str) -> Path:
             "local image_path reads are forbidden.",
             error_code="ERR_UNSAFE_IMAGE_PATH",
         )
-    from dervgen_serving.studio_adapters import UnsafeImagePathError, _resolve_safe_image_path
+    from dervgen_serving._studio.security import UnsafeImagePathError, _resolve_safe_image_path
 
     try:
         resolved = _resolve_safe_image_path(cleaned, allowed_roots)

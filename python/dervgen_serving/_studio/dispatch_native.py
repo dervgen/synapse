@@ -100,7 +100,7 @@ def _dispatch_dust3r_package(
                 if hasattr(pts_raw, "detach")
                 else np.asarray(pts_raw, dtype=np.float32)
             )
-            from dervgen_serving._studio.base_3d import depth_map_to_watertight_mesh
+            from dervgen_serving._studio._mesh_utils import depth_map_to_watertight_mesh
 
             pts2d = pts[0] if pts.ndim == 4 else pts
             depth = np.linalg.norm(pts2d[..., :3], axis=-1).astype(np.float32)

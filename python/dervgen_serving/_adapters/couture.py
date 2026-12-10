@@ -391,7 +391,7 @@ class CoutureSynthAdapter(BaseServingAdapter):
 
         from synapse.couture.synth import CoutureSynthConfig, run_couture_synth
 
-        from dervgen_serving.studio_adapters import ReconModelRunnerRegistry
+        from dervgen_serving._studio.dispatch_3d import ReconModelRunnerRegistry
 
         worker_cmd = os.environ.get("DERVGEN_RECON_WORKER_COUTURE_SYNTH", "").strip()
         weight_files = self._find_couture_weight_files()
@@ -472,7 +472,7 @@ class CoutureSynthAdapter(BaseServingAdapter):
                 ),
             )
 
-        from dervgen_serving.studio_adapters import (
+        from dervgen_serving._studio.security import (
             _allowed_input_roots_for_adapter,
             _resolve_safe_image_path,
             _resolve_safe_output_path,
@@ -652,7 +652,7 @@ class MotionExtractAdapter(BaseServingAdapter):
         if not video_path:
             raise ValueError("ERR_INVALID_INPUT: motion_extract requires non-empty video_path.")
 
-        from dervgen_serving.studio_adapters import (
+        from dervgen_serving._studio.security import (
             _allowed_input_roots_for_adapter,
             _resolve_safe_image_path,
         )

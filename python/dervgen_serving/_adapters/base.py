@@ -13,6 +13,9 @@ from typing import Any
 
 import numpy as np
 
+from dervgen_serving._errors import (
+    ServiceWeightsUnavailableError as ServiceWeightsUnavailableError,
+)
 from dervgen_serving.cas import resolve_cas_blob, resolve_cas_dir
 from dervgen_serving.neural_models import (
     build_adapter_module,
@@ -27,17 +30,6 @@ _WEIGHT_EXTENSIONS: tuple[str, ...] = (".safetensors", ".pt", ".pth", ".bin")
 _COUTURE_WEIGHT_EXTENSIONS: tuple[str, ...] = (".safetensors", ".pt", ".pth", ".onnx", ".bin")
 
 _ARCFACE_WEIGHT_EXTENSIONS: tuple[str, ...] = (".onnx", ".pt", ".pth", ".safetensors", ".bin")
-
-
-class ServiceWeightsUnavailableError(RuntimeError):
-    """Raised when real model weights/CAS artifacts are unavailable and mock mode is off."""
-
-    exit_code: int = 30
-    error_code: str = "ERR_MODEL_WEIGHTS_INVALID"
-
-    def __init__(self, message: str, *, agent_fix_hint: str = "") -> None:
-        super().__init__(message)
-        self.agent_fix_hint = agent_fix_hint
 
 
 RunnerCallable = Callable[[dict[str, Any], dict[str, Any]], dict[str, Any]]
@@ -205,7 +197,7 @@ class BaseServingAdapter(ABC):
         ):
             return
         if req_params.get("commercial_only") is True or self.enforce_commercial_firewall:
-            from dervgen_serving.studio_adapters import CommercialLicenseViolationError
+            from dervgen_serving._studio.security import CommercialLicenseViolationError
 
             alt = self.commercial_safe_alternative or "trellis2"
             prefix = "NEG-FT01: " if self.meta.service_name == "arcface_r100" else ""
@@ -275,7 +267,7 @@ class BaseServingAdapter(ABC):
 
     def _resolve_safe_image(self, raw_uri: str) -> Path:
         """Validate ``raw_uri`` against serving sandbox roots via ``_resolve_safe_image_path``."""
-        from dervgen_serving.studio_adapters import _resolve_safe_image_path
+        from dervgen_serving._studio.security import _resolve_safe_image_path
 
         cleaned = self._strip_file_uri(raw_uri)
         return _resolve_safe_image_path(cleaned, self._allowed_image_roots())
@@ -314,7 +306,7 @@ class BaseServingAdapter(ABC):
         """Base runtime check (custom runner, native registry runner, or materialized CAS file)."""
         if self._runner is not None:
             return True
-        from dervgen_serving.studio_adapters import ReconModelRunnerRegistry
+        from dervgen_serving._studio.dispatch_3d import ReconModelRunnerRegistry
 
         svc_dir = self.cas_dir / self.meta.service_name
         model_dir = svc_dir if svc_dir.is_dir() else None
@@ -478,7 +470,7 @@ class BaseServingAdapter(ABC):
 
     def _infer_with_weights(self, inputs: dict[str, Any], params: dict[str, Any]) -> dict[str, Any]:
         """Execute inference via registered native runner first, then materialized CAS/PyTorch weights."""
-        from dervgen_serving.studio_adapters import ReconModelRunnerRegistry
+        from dervgen_serving._studio.dispatch_3d import ReconModelRunnerRegistry
 
         svc_dir = self.cas_dir / self.meta.service_name
         model_dir = svc_dir if svc_dir.is_dir() else None

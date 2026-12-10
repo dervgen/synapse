@@ -19,6 +19,7 @@ from typing import Any
 import numpy as np
 from synapse.orchestration.provider_router import COMMERCIAL_SAFE_ALTERNATIVE_PROFILES
 
+from dervgen_serving._adapters.base import AdapterMetadata
 from dervgen_serving._studio.base_3d import (
     Base3DModelAdapter,
 )
@@ -39,9 +40,6 @@ from dervgen_serving._studio.security import (
     UnsafeImagePathError,
     _allowed_input_roots_for_adapter,
     _resolve_safe_image_path,
-)
-from dervgen_serving.adapters import (
-    AdapterMetadata,
 )
 from dervgen_serving.schemas import (
     STUDIO_MODEL_PROFILES,

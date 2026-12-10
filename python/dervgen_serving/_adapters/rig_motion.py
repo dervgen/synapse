@@ -581,7 +581,7 @@ class HamerAdapter(BaseServingAdapter):
 
     def _infer_with_weights(self, inputs: dict[str, Any], params: dict[str, Any]) -> dict[str, Any]:
         from dervgen_serving._adapter_helpers import decorate_research_worker_output
-        from dervgen_serving.studio_adapters import ReconModelRunnerRegistry
+        from dervgen_serving._studio.dispatch_3d import ReconModelRunnerRegistry
 
         svc_dir = self.cas_dir / self.meta.service_name
         model_dir = svc_dir if svc_dir.is_dir() else None
@@ -655,7 +655,7 @@ class SmirkAdapter(BaseServingAdapter):
 
     def _infer_with_weights(self, inputs: dict[str, Any], params: dict[str, Any]) -> dict[str, Any]:
         from dervgen_serving._adapter_helpers import decorate_research_worker_output
-        from dervgen_serving.studio_adapters import ReconModelRunnerRegistry
+        from dervgen_serving._studio.dispatch_3d import ReconModelRunnerRegistry
 
         svc_dir = self.cas_dir / self.meta.service_name
         model_dir = svc_dir if svc_dir.is_dir() else None

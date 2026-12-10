@@ -28,7 +28,6 @@ import logging
 import os
 import sys
 import time
-from collections.abc import Callable
 from pathlib import Path
 from typing import Any, Literal
 
@@ -45,6 +44,7 @@ from synapse.pipeline.manifest import (
     ResultManifest,
     SceneSpec,
 )
+from synapse.pipeline.registry import _STAGE_HANDLERS, register_stage
 from synapse.pipeline.sandbox import (
     SandboxViolation,
     _check_ancestor_symlinks,
@@ -62,7 +62,6 @@ logger = logging.getLogger(__name__)
 # Stage handler registry
 # ---------------------------------------------------------------------------
 
-_STAGE_HANDLERS: dict[str, Callable[..., dict[str, Any]]] = {}
 _STAGE_ADAPTERS_LOADED: bool = False
 
 
@@ -72,45 +71,6 @@ def _ensure_stage_adapters_loaded() -> None:
     if not _STAGE_ADAPTERS_LOADED:
         _STAGE_ADAPTERS_LOADED = True
         import synapse.pipeline.stages  # noqa: F401
-
-
-def register_stage(
-    name: str,
-) -> Callable[
-    [Callable[..., dict[str, Any]]],
-    Callable[..., dict[str, Any]],
-]:
-    """Decorator that registers a stage handler function.
-
-    Usage::
-
-        @register_stage("my_stage")
-        def _handle_my_stage(
-            manifest: BundleManifest,
-        ) -> dict[str, Any]:
-            ...
-
-    Args:
-        name: Unique stage name used in ``BundleManifest.stage``.
-
-    Returns:
-        Decorator that registers the handler and returns it unchanged.
-    """
-
-    def _decorator(
-        fn: Callable[..., dict[str, Any]],
-    ) -> Callable[..., dict[str, Any]]:
-        if name in _STAGE_HANDLERS and _STAGE_HANDLERS[name] is not fn:
-            existing = _STAGE_HANDLERS[name]
-            raise RuntimeError(
-                f"Duplicate stage registration: '{name}' is already "
-                f"registered to {existing.__module__}.{existing.__qualname__}; "
-                f"cannot re-register to {fn.__module__}.{fn.__qualname__}."
-            )
-        _STAGE_HANDLERS[name] = fn
-        return fn
-
-    return _decorator
 
 
 def get_registered_stages() -> list[str]:

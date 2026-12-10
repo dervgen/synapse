@@ -7,7 +7,7 @@ import os
 import urllib.parse
 from typing import Any
 
-from dervgen_serving.adapters import BaseServingAdapter
+from dervgen_serving._adapters.base import BaseServingAdapter
 
 _LOOPBACK_HOSTS: frozenset[str] = frozenset({"127.0.0.1", "::1", "localhost"})
 _DEFAULT_CORS_LOOPBACK_PORTS: frozenset[int] = frozenset(
