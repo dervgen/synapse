@@ -144,6 +144,18 @@ def render_turntable_shaded_depth(
     tri_y = py[tris]
     tri_z = depth[tris]
 
+    # Fast vectorized Z-buffer path for dense high-poly meshes (sub-pixel triangles at grid_size)
+    if len(tris) > 4000:
+        cx = np.clip(np.rint(np.mean(tri_x, axis=1)).astype(np.int64), 0, grid_size - 1)
+        cy = np.clip(np.rint(np.mean(tri_y, axis=1)).astype(np.int64), 0, grid_size - 1)
+        cz = np.mean(tri_z, axis=1)
+        sh = (0.55 * lambert + 0.45 * np.clip(cz, 0.0, 1.0)).astype(np.float32)
+        # Painter's sort back-to-front so frontmost Z wins deterministically
+        order = np.argsort(cz, kind="mergesort")
+        img[cy[order], cx[order]] = sh[order]
+        mask[cy[order], cx[order]] = True
+        return img, mask
+
     for fi in range(len(tris)):
         x0, x1, x2 = float(tri_x[fi, 0]), float(tri_x[fi, 1]), float(tri_x[fi, 2])
         y0, y1, y2 = float(tri_y[fi, 0]), float(tri_y[fi, 1]), float(tri_y[fi, 2])

@@ -161,6 +161,10 @@ blueprint-bench-fast *args:
 wgp-roundtrip-bench-fast *args:
     PYTHONPATH=python python3 scripts/run_wgp_roundtrip_bench.py --mode fast --json {{args}}
 
+# WGP-RoundTrip-Bench v1 full 24-slot reference W_GT Gate A compiler ceiling replay (SYN-RFC-0078)
+wgp-roundtrip-bench-replay *args:
+    PYTHONPATH=python python3 scripts/run_wgp_roundtrip_bench.py --mode replay --json {{args}}
+
 # RSI-Flywheel-Eval closed-loop monotonic progression & rollback gate (SYN-RFC-0076)
 rsi-flywheel-eval *args:
     PYTHONPATH=python python3 scripts/run_rsi_flywheel_eval.py --mode fast --json {{args}}

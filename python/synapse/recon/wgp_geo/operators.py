@@ -700,6 +700,9 @@ def eval_template_prior_op(
 def eval_field_leaf_op(
     op: FieldLeafOp,
     base_dir: Path | None,
+    *,
+    field_leaf_layers: int = 48,
+    field_leaf_grid_res: int = 28,
 ) -> tuple[np.ndarray, np.ndarray, list[OpenBoundaryLoop]]:
     """Delegate WGP-bounded continuous leaf to SYN-RFC-0077 slice SDF or hair engine."""
     root = base_dir if base_dir is not None else Path.cwd()
@@ -707,7 +710,11 @@ def eval_field_leaf_op(
     if op.engine in {"slice_sdf_512", "slice_triplanar_512"}:
         res = grow_part_from_blueprint(
             manifest_path,
-            config=SliceGrowthConfig(lateral_resolution=64, enforce_resolution_tier=False),
+            config=SliceGrowthConfig(
+                target_layers=field_leaf_layers,
+                lateral_resolution=field_leaf_grid_res,
+                enforce_resolution_tier=False,
+            ),
         )
         return res.vertices, res.faces, res.open_boundary_loops
 
@@ -744,6 +751,8 @@ def evaluate_geo_operator(
     params: dict[str, float],
     base_dir: Path | None,
     parts_cache: dict[str, tuple[np.ndarray, np.ndarray, list[OpenBoundaryLoop]]],
+    field_leaf_layers: int = 48,
+    field_leaf_grid_res: int = 28,
 ) -> tuple[np.ndarray, np.ndarray, list[OpenBoundaryLoop]]:
     """Dispatch a validated ``GeoOperator`` AST node to its deterministic evaluator."""
     if isinstance(op, PrimOp):
@@ -760,4 +769,9 @@ def evaluate_geo_operator(
         return eval_modifier_op(op, params, base_dir, parts_cache)
     if isinstance(op, TemplatePriorOp):
         return eval_template_prior_op(op)
-    return eval_field_leaf_op(op, base_dir)
+    return eval_field_leaf_op(
+        op,
+        base_dir,
+        field_leaf_layers=field_leaf_layers,
+        field_leaf_grid_res=field_leaf_grid_res,
+    )
