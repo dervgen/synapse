@@ -19,6 +19,7 @@ RFC0116_WORKER_SPECS: dict[str, SubprocessWorkerSpec] = {
     "diffusion_renderer": SubprocessWorkerSpec(
         service_name="diffusion_renderer",
         env_worker_vars=("DERVGEN_RECON_WORKER_DIFFUSION_RENDERER",),
+        default_worker_script="scripts/workers/diffusion_renderer_worker.py",
         required_outputs=("depth", "normals", "albedo", "roughness", "metallic"),
     ),
     "gvhmr_motion": SubprocessWorkerSpec(
@@ -31,6 +32,7 @@ RFC0116_WORKER_SPECS: dict[str, SubprocessWorkerSpec] = {
     "delight_open": SubprocessWorkerSpec(
         service_name="delight_open",
         env_worker_vars=("DERVGEN_RECON_WORKER_DELIGHT_OPEN", "DERVGEN_RECON_WORKER_OPEN_DELIGHT"),
+        default_worker_script="scripts/workers/diffusion_renderer_worker.py",
         required_outputs=("depth", "normals", "albedo", "roughness", "metallic"),
     ),
     "wham_comm": SubprocessWorkerSpec(
