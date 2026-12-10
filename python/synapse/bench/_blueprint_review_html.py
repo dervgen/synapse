@@ -187,7 +187,7 @@ def render_mesh_ortho_preview_png(
         ix = np.clip(np.rint(sample_x).astype(np.int64), 0, size - 1)
         iy = np.clip(np.rint(sample_y).astype(np.int64), 0, size - 1)
         canvas[iy, ix] = sample_c
-        zbuf[iy, ix] = np.maximum(zbuf[iy, ix], sample_d)
+        np.maximum.at(zbuf, (iy, ix), sample_d)
 
     # 2. Exact barycentric rasterization for medium/large triangles (> 3.0 px span)
     large_idx = np.flatnonzero(~small_mask)

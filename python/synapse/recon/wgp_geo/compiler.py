@@ -19,7 +19,12 @@ from typing import Any
 import numpy as np
 
 from synapse.bridge.aether_geo_worker_client import AetherGeoWorkerClient
-from synapse.errors import BackendUnavailableError, NotImplementedStageError, QualityGateError
+from synapse.errors import (
+    BackendUnavailableError,
+    ContractValidationError,
+    NotImplementedStageError,
+    QualityGateError,
+)
 from synapse.recon.blueprint._connectors import (
     AssembledPartMesh,
     ConnectorOutcome,
@@ -318,8 +323,25 @@ class WgpGeoCompiler:
             child = assembled_by_id[c_owner_id]
 
             if conn.connector_mode == "seam_loop_bridge":
-                assert conn.parent_socket is not None
-                assert conn.child_socket is not None
+                if p_owner_id == c_owner_id:
+                    connector_outcomes.append(
+                        ConnectorOutcome(
+                            connector_id=cid,
+                            mode=conn.connector_mode,
+                            parent_part_id=conn.parent_part_id,
+                            child_part_id=conn.child_part_id,
+                            merged_into_parent=False,
+                            is_manifold=parent.is_manifold,
+                            seam_max_gap_mm=0.0,
+                            hair_penetration_ratio=0.0,
+                        )
+                    )
+                    continue
+                if conn.parent_socket is None or conn.child_socket is None:
+                    raise ContractValidationError(
+                        f"Connector '{cid}' (seam_loop_bridge) requires both parent_socket and child_socket.",
+                        agent_fix_hint="Declare parent_socket and child_socket on seam_loop_bridge connections.",
+                    )
                 p_sock = parent.sockets[conn.parent_socket]
                 c_sock = child.sockets[conn.child_socket]
                 fused, gap_mm = assemble_seam_loop_bridge(
@@ -345,6 +367,20 @@ class WgpGeoCompiler:
                     )
                 )
             elif conn.connector_mode == "sdf_smooth_union":
+                if p_owner_id == c_owner_id:
+                    connector_outcomes.append(
+                        ConnectorOutcome(
+                            connector_id=cid,
+                            mode=conn.connector_mode,
+                            parent_part_id=conn.parent_part_id,
+                            child_part_id=conn.child_part_id,
+                            merged_into_parent=False,
+                            is_manifold=parent.is_manifold,
+                            seam_max_gap_mm=0.0,
+                            hair_penetration_ratio=0.0,
+                        )
+                    )
+                    continue
                 p_sock_u = (
                     parent.sockets[conn.parent_socket]
                     if conn.parent_socket and conn.parent_socket in parent.sockets

@@ -245,23 +245,34 @@ def write_quad_obj(
     vertices: np.ndarray,
     quad_faces: np.ndarray,
     uvs: np.ndarray | None = None,
+    *,
+    cap_tris: np.ndarray | None = None,
 ) -> Path:
-    """Write a native Wavefront ``.obj`` preserving 4-vertex pure quad faces."""
+    """Write a native Wavefront ``.obj`` preserving 4-vertex quads and optional cap triangles."""
     dest = Path(out_path)
     dest.parent.mkdir(parents=True, exist_ok=True)
     lines: list[str] = ["# Synapse SYN-RFC-0077 QuadLoft pure-quad mesh\n"]
     for v in vertices:
         lines.append(f"v {float(v[0]):.6f} {float(v[1]):.6f} {float(v[2]):.6f}\n")
-    if uvs is not None and len(uvs) == len(vertices):
+    has_uvs = uvs is not None and len(uvs) == len(vertices)
+    if has_uvs and uvs is not None:
         for uv in uvs:
             lines.append(f"vt {float(uv[0]):.6f} {float(uv[1]):.6f}\n")
         for q in quad_faces:
             a, b, c, d = int(q[0]) + 1, int(q[1]) + 1, int(q[2]) + 1, int(q[3]) + 1
             lines.append(f"f {a}/{a} {b}/{b} {c}/{c} {d}/{d}\n")
+        if cap_tris is not None:
+            for t in cap_tris:
+                a, b, c = int(t[0]) + 1, int(t[1]) + 1, int(t[2]) + 1
+                lines.append(f"f {a}/{a} {b}/{b} {c}/{c}\n")
     else:
         for q in quad_faces:
             a, b, c, d = int(q[0]) + 1, int(q[1]) + 1, int(q[2]) + 1, int(q[3]) + 1
             lines.append(f"f {a} {b} {c} {d}\n")
+        if cap_tris is not None:
+            for t in cap_tris:
+                a, b, c = int(t[0]) + 1, int(t[1]) + 1, int(t[2]) + 1
+                lines.append(f"f {a} {b} {c}\n")
     dest.write_text("".join(lines), encoding="utf-8")
     return dest
 
@@ -429,11 +440,14 @@ def loft_part_from_blueprint(
 
     out_root = Path(output_dir)
     out_root.mkdir(parents=True, exist_ok=True)
+    cap_tris_cnt = len(res.tri_faces) - 2 * len(res.quad_faces)
+    cap_tris = res.tri_faces[-cap_tris_cnt:] if cap_tris_cnt > 0 else None
     obj_path = write_quad_obj(
         out_root / f"{manifest.part_id}_quad.obj",
         res.vertices,
         res.quad_faces,
         res.uvs,
+        cap_tris=cap_tris,
     )
     glb_path = export_triangle_mesh_glb(
         out_root / f"{manifest.part_id}.glb",
