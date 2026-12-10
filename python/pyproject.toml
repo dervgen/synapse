@@ -36,7 +36,7 @@ vision = [
 ]
 geo = [
     # Upgrade anchor: bump to aether-py>=0.17.6 & aether-traceboard>=0.17.6 once aether 0.17.6 publishes to private PyPI.
-    "aether-py>=0.9.1",
+    "aether-py>=0.11.0",
 ]
 
 [project.scripts]
