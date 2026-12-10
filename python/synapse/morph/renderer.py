@@ -426,7 +426,7 @@ def _mask_outline(mask: NDArray[np.bool_]) -> NDArray[np.bool_]:
     m = np.asarray(mask, dtype=bool)
     p = np.pad(m, 1, mode="constant", constant_values=False)
     interior = p[1:-1, 1:-1] & p[:-2, 1:-1] & p[2:, 1:-1] & p[1:-1, :-2] & p[1:-1, 2:]
-    return m & (~interior)
+    return np.asarray(m & (~interior), dtype=np.bool_)
 
 
 def save_comparison_contact_sheet(

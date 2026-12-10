@@ -73,7 +73,7 @@ def _get_lora_linear_class() -> type:
 
     import torch
 
-    class LoRALinear(torch.nn.Module):
+    class LoRALinear(torch.nn.Module):  # type: ignore[misc]
         """Drop-in nn.Linear replacement with LoRA A/B adapters."""
 
         def __init__(

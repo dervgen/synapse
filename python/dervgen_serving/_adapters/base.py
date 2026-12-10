@@ -159,6 +159,7 @@ class BaseServingAdapter(ABC):
     commercial_safe_alternative: str = ""
     requires_torch: bool = True
     runtime_tier: str = "production_ready"
+    _model_handle: Any = None
 
     def release_model_handle(self) -> None:
         """Release resident GPU/CPU weight handle when evicted from VRAMBudgetManager."""
@@ -183,7 +184,7 @@ class BaseServingAdapter(ABC):
             or os.environ.get("DERVGEN_SERVING_ALLOW_SYNTHETIC_REFERENCE", "") == "1"
         )
         self._runner = runner
-        self._model_handle: Any = None
+        self._model_handle = None
         if (
             self.meta.service_name in ADAPTER_RUNTIME_TIERS
             and type(self).runtime_tier == "production_ready"

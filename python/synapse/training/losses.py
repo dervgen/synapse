@@ -254,7 +254,7 @@ def _get_latent_geometry_probe_class() -> type:
 
     import torch
 
-    class _LatentGeometryProbeImpl(torch.nn.Module):
+    class _LatentGeometryProbeImpl(torch.nn.Module):  # type: ignore[misc]
         """Lightweight 1x1x1 convolutional probe projecting 16-channel DiT latent
         velocity to geometric fields (1-ch depth or 3-ch normal).
 

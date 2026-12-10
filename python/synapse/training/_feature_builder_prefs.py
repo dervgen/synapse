@@ -16,7 +16,7 @@ import re
 import tarfile
 from collections.abc import Callable, Sequence
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 import numpy as np
 
@@ -30,6 +30,28 @@ from synapse.training._license_guard import assert_commercial_training_license
 
 class _FeatureStorePreferenceMixin:
     """Preference-pair ingestion & shard serialization mixin for FeatureStoreBuilder (PR-M95-03)."""
+
+    if TYPE_CHECKING:
+        _commercial_only: bool
+        _require_license_metadata: bool
+        rejected_count: int
+        _lat_enc: Any
+        _txt_enc: Any
+        _streaming: bool
+        _stream_output_dir: Path | None
+        _stream_tar: tarfile.TarFile | None
+        _stream_path: Path | None
+        _stream_shard_size: int
+        _stream_shard_idx: int
+        _stream_shard_paths: list[Path]
+        _max_shard: int
+        _samples: list[
+            tuple[str, np.ndarray, np.ndarray, np.ndarray | None, str, str | None, str | None]
+        ]
+        _preference_entries: list[list[tuple[str, bytes]]]
+
+        def _validate_ingestion_quality(self, *args: Any, **kwargs: Any) -> Any: ...
+        def build_shards(self, *args: Any, **kwargs: Any) -> Any: ...
 
     def add_preference_sample(
         self,

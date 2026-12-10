@@ -24,7 +24,9 @@ import numpy as np
 from dervgen_serving._studio.dispatch_3d import (
     ReconModelRunnerRegistry,
     _validate_single_weight_tensor,
-    depth_map_to_watertight_mesh,
+)
+from dervgen_serving._studio.dispatch_3d import (
+    depth_map_to_watertight_mesh as depth_map_to_watertight_mesh,
 )
 from dervgen_serving._studio.security import (
     _REAL_WEIGHT_GLOBS,

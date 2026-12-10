@@ -42,7 +42,7 @@ def _pil_to_rgb_array(img: Any) -> np.ndarray | None:
     try:
         from PIL import Image
     except ImportError:
-        Image = None  # type: ignore[assignment]
+        Image = None
     if Image is not None and isinstance(img, Image.Image):
         if img.mode != "RGB":
             img = img.convert("RGB")

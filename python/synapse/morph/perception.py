@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import base64
 import json
+import logging
 import math
 import os
 import urllib.request
@@ -25,7 +26,7 @@ from collections import defaultdict
 from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 
 import numpy as np
 from numpy.typing import NDArray
@@ -250,7 +251,7 @@ def extract_foreground_mask_from_rgb(
             exit_code=EXIT_CONTRACT_OR_SPDX_VIOLATION,
             agent_fix_hint="Provide foreground_mask_uri, RGBA image, or enable Foundary SAM2 SPI.",
         )
-    return mask
+    return np.asarray(mask, dtype=np.bool_)
 
 
 def load_photo_view(
@@ -560,23 +561,40 @@ def calibrate_revolve_from_photo(
                     dtype=np.float64,
                 )
                 r_true = np.asarray(cpp_out["profile_r_true"], dtype=np.float64)
-                r_raw = np.asarray(
-                    cpp_out.get("profile_r_raw", cpp_out["profile_r_true"]),
-                    dtype=np.float64,
+                roll_deg = float(cpp_out.get("roll_deg", 0.0))
+                roll_rad = float(cpp_out.get("roll_rad", math.radians(roll_deg)))
+                raw_mode = str(cpp_out.get("calib_mode", "dual_ellipse"))
+                calib_mode: Literal["dual_ellipse", "single_ellipse_prior"] = (
+                    "dual_ellipse" if raw_mode == "dual_ellipse" else "single_ellipse_prior"
                 )
+                elev_raw = cpp_out.get("elevation_deg")
+                if elev_raw is None:
+                    elev_raw = cpp_out.get("pitch_deg")
+                fov_raw = cpp_out.get("fov_deg")
+                if fov_raw is None:
+                    fov_raw = cpp_out.get("fov_v_deg")
                 return RevolveCalibrationResult(
-                    roll_deg=float(cpp_out.get("roll_deg", 0.0)),
-                    pitch_deg=float(cpp_out.get("pitch_deg", 0.0)),
-                    fov_v_deg=float(cpp_out.get("fov_v_deg", 40.0)),
-                    height_ratio=float(cpp_out.get("height_ratio", 1.0)),
+                    roll_rad=roll_rad,
+                    roll_deg=roll_deg,
+                    elevation_deg=float(elev_raw) if elev_raw is not None else 0.0,
+                    distance_ratio=float(cpp_out.get("distance_ratio", 6.0)),
+                    fov_deg=float(fov_raw) if fov_raw is not None else 40.0,
+                    y_center_norm=float(cpp_out.get("y_center_norm", 0.5)),
+                    r_rim=float(cpp_out.get("r_rim", float(r_true[-1]) if len(r_true) else 0.0)),
+                    r_base=float(cpp_out.get("r_base", float(r_true[0]) if len(r_true) else 0.0)),
+                    calib_mode=calib_mode,
+                    reprojection_residual_px=float(cpp_out.get("reprojection_residual_px", 0.0)),
                     profile_y_norm=y_norm,
                     profile_r_true=r_true,
-                    profile_r_raw=r_raw,
-                    axis_x_norm=float(cpp_out.get("axis_x_norm", 0.5)),
-                    confidence=float(cpp_out.get("confidence", 0.92)),
+                    landmarks={
+                        str(k): float(v) for k, v in dict(cpp_out.get("landmarks", {})).items()
+                    },
+                    is_calibrated=bool(cpp_out.get("is_calibrated", True)),
                 )
-        except Exception:
-            pass
+        except (AttributeError, RuntimeError, ValueError):
+            logging.getLogger(__name__).debug(
+                "pycaelum.calibrate_revolve_dual_ellipse unavailable; falling back to NumPy."
+            )
 
     cal = DualEllipseRevolveCalibrator(num_profile_samples=num_profile_samples)
     return cal.calibrate(

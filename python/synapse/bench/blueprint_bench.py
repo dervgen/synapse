@@ -502,7 +502,11 @@ def run_blueprint_bench_ablation(
     if mode == "curated":
         for slot in manifest.approved_slots:
             t_slot = time.perf_counter()
-            slot_dir = (mpath.parent / slot.asset_relpath).resolve()
+            cand_dirs = (
+                (mpath.parent / "packs" / slot.slot_id).resolve(),
+                (mpath.parent / slot.slot_id).resolve(),
+            )
+            slot_dir = next((d for d in cand_dirs if d.is_dir()), cand_dirs[0])
             if not slot_dir.is_dir():
                 raise AssetNotFoundError(
                     f"Approved BlueprintBench slot '{slot.slot_id}' directory not found: {slot_dir}",
@@ -520,7 +524,7 @@ def run_blueprint_bench_ablation(
             recipes.append(
                 BlueprintAblationRecipeRow(
                     recipe_id=f"curated_{slot.slot_id}",
-                    description=f"Curated approved slot {slot.slot_id} ({slot.category})",
+                    description=f"Curated approved slot {slot.slot_id} ({slot.domain_category})",
                     slice_section_iou=res.mean_slice_section_iou,
                     finger_separation_score=0.0,
                     quad_ratio=0.0,
@@ -528,7 +532,7 @@ def run_blueprint_bench_ablation(
                     hair_penetration_ratio=0.0,
                     elapsed_ms=(time.perf_counter() - t_slot) * 1000.0,
                     passed=sc.passed_gates,
-                    notes=f"curated_dir={slot.asset_relpath}",
+                    notes=f"curated_dir={slot_dir.name}",
                 )
             )
     else:

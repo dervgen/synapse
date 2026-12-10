@@ -76,7 +76,7 @@ def build_mock_dit_backbone(dim: int = 64) -> Any:
             agent_fix_hint="Install torch via 'pip install torch'.",
         ) from exc
 
-    class _WhitelistDiT(torch.nn.Module):
+    class _WhitelistDiT(torch.nn.Module):  # type: ignore[misc]
         """Mock Wan DiT backbone with all 4 attention/FFN blocks wired in forward()."""
 
         def __init__(self, hidden_dim: int) -> None:
