@@ -56,11 +56,13 @@ _SEM_POSITION = 1
 _SEM_NORMAL = 2
 _SEM_TEXCOORD0 = 4
 _SEM_INDICES = 8
+_SEM_FACE_COUNTS = 13
 
 # Component types matching FMeshStreamDescriptor
 _TYPE_F32 = 0
 _TYPE_U16 = 1
 _TYPE_U32 = 2
+_TYPE_U8 = 4
 
 
 def _align16(offset: int) -> int:
@@ -69,12 +71,14 @@ def _align16(offset: int) -> int:
 
 @dataclass
 class FMeshData:
-    """Decoded triangle mesh payload from a ``.fmesh.bin`` wire file."""
+    """Decoded triangle or polygon mesh payload from a ``.fmesh.bin`` wire file."""
 
     vertices: np.ndarray  # (V, 3) float32
-    faces: np.ndarray  # (F, 3) int32
+    faces: np.ndarray  # (F, 3) or (F, 4) int32
     normals: np.ndarray | None = None  # (V, 3) float32
     uvs: np.ndarray | None = None  # (V, 2) float32
+    face_counts: np.ndarray | None = None  # (P,) uint32 polygon arities when kFaceCounts present
+    poly_indices: np.ndarray | None = None  # (I,) int32 raw flat polygon indices when mixed
 
 
 def write_fmesh_bin(
@@ -215,7 +219,8 @@ def read_fmesh_bin(path: str | Path) -> FMeshData:
         )
 
     vertices: np.ndarray | None = None
-    faces: np.ndarray | None = None
+    flat_indices: np.ndarray | None = None
+    face_counts: np.ndarray | None = None
     normals: np.ndarray | None = None
     uvs: np.ndarray | None = None
 
@@ -245,15 +250,64 @@ def read_fmesh_bin(path: str | Path) -> FMeshData:
                     f"Index stream length {len(flat_idx)} != header index_count {index_count}.",
                     agent_fix_hint="Verify .fmesh.bin index stream consistency.",
                 )
-            faces = flat_idx.reshape(-1, 3).copy()
+            flat_indices = flat_idx.copy()
+        elif sem_id == _SEM_FACE_COUNTS:
+            if comp_type == _TYPE_U8:
+                face_counts = np.frombuffer(chunk, dtype=np.uint8).astype(np.uint32).copy()
+            elif comp_type == _TYPE_U16:
+                face_counts = np.frombuffer(chunk, dtype=np.uint16).astype(np.uint32).copy()
+            else:
+                face_counts = np.frombuffer(chunk, dtype=np.uint32).copy()
 
-    if vertices is None or faces is None:
+    if vertices is None or flat_indices is None:
         raise ContractValidationError(
             ".fmesh.bin missing required Position or Indices stream.",
             agent_fix_hint="Include semantic_id 1 (Position) and 8 (Indices) streams.",
         )
 
-    return FMeshData(vertices=vertices, faces=faces, normals=normals, uvs=uvs)
+    poly_indices: np.ndarray | None = None
+    if face_counts is not None and len(face_counts) > 0:
+        total_corners = int(np.sum(face_counts, dtype=np.int64))
+        if total_corners != len(flat_indices):
+            raise ContractValidationError(
+                f"kFaceCounts sum ({total_corners}) != index_count ({len(flat_indices)}).",
+                agent_fix_hint="Verify .fmesh.bin kFaceCounts and Indices streams match.",
+            )
+        poly_indices = flat_indices
+        if bool(np.all(face_counts == 4)):
+            faces = flat_indices.reshape(-1, 4).copy()
+        elif bool(np.all(face_counts == 3)):
+            faces = flat_indices.reshape(-1, 3).copy()
+        else:
+            tris: list[tuple[int, int, int]] = []
+            cursor = 0
+            for arity_u32 in face_counts:
+                arity = int(arity_u32)
+                if arity >= 3:
+                    v0 = int(flat_indices[cursor])
+                    for k in range(1, arity - 1):
+                        tris.append(
+                            (v0, int(flat_indices[cursor + k]), int(flat_indices[cursor + k + 1]))
+                        )
+                cursor += arity
+            faces = np.asarray(tris, dtype=np.int32) if tris else np.zeros((0, 3), dtype=np.int32)
+    else:
+        if len(flat_indices) % 3 != 0:
+            raise ContractValidationError(
+                f"Triangle index count ({len(flat_indices)}) is not divisible by 3 and no "
+                "kFaceCounts stream was present.",
+                agent_fix_hint="Include semantic_id 13 (kFaceCounts) for non-triangle meshes.",
+            )
+        faces = flat_indices.reshape(-1, 3).copy()
+
+    return FMeshData(
+        vertices=vertices,
+        faces=faces,
+        normals=normals,
+        uvs=uvs,
+        face_counts=face_counts,
+        poly_indices=poly_indices,
+    )
 
 
 class AetherGeoWorkerClient:
@@ -301,12 +355,15 @@ class AetherGeoWorkerClient:
         normals: np.ndarray | None = None,
         uvs: np.ndarray | None = None,
         extra_args: list[str] | None = None,
+        params_payload: dict[str, object] | None = None,
+        stage_file_params: dict[str, Path] | None = None,
         timeout_s: float = 60.0,
     ) -> FMeshData:
         worker_path = self.resolve_binary()
         with tempfile.TemporaryDirectory(prefix="aether_geo_") as tmp:
-            in_path = Path(tmp) / "input.fmesh.bin"
-            out_path = Path(tmp) / "output.fmesh.bin"
+            tmp_dir = Path(tmp)
+            in_path = tmp_dir / "input.fmesh.bin"
+            out_path = tmp_dir / "output.fmesh.bin"
             write_fmesh_bin(in_path, vertices, faces, normals=normals, uvs=uvs)
             cmd = [
                 str(worker_path),
@@ -317,6 +374,20 @@ class AetherGeoWorkerClient:
                 "--output",
                 str(out_path),
             ]
+            if params_payload is not None:
+                merged_params: dict[str, object] = dict(params_payload)
+                if stage_file_params:
+                    for key, src_path in stage_file_params.items():
+                        src = Path(src_path)
+                        if not src.is_file():
+                            raise ContractValidationError(
+                                f"Required worker parameter file '{key}' not found: {src}",
+                                agent_fix_hint="Ensure guide/config file exists before invoking aether_geo_worker.",
+                            )
+                        staged = tmp_dir / src.name
+                        shutil.copyfile(src, staged)
+                        merged_params[key] = str(staged)
+                cmd.extend(["--params", json.dumps(merged_params)])
             if extra_args:
                 cmd.extend(extra_args)
 
@@ -385,8 +456,15 @@ class AetherGeoWorkerClient:
         running against a legacy stub worker or when the worker binary is unavailable.
         """
         params_payload: dict[str, object] = {"targetFaceCount": int(target_faces)}
+        stage_files: dict[str, Path] = {}
         if guide_curves_path is not None:
-            params_payload["guideCurvesPath"] = str(guide_curves_path)
+            gpath = Path(guide_curves_path)
+            if gpath.is_file():
+                # Stage inside the worker's per-invocation sandbox directory so
+                # aether_geo_worker's strict sandbox containment check passes.
+                stage_files["guideCurvesPath"] = gpath
+            else:
+                params_payload["guideCurvesPath"] = str(gpath)
         if symmetry_axis is not None:
             params_payload["symmetryAxis"] = str(symmetry_axis)
         try:
@@ -396,7 +474,8 @@ class AetherGeoWorkerClient:
                 faces,
                 normals=normals,
                 uvs=uvs,
-                extra_args=["--params", json.dumps(params_payload)],
+                params_payload=params_payload,
+                stage_file_params=stage_files or None,
                 timeout_s=timeout_s,
             )
         except BackendUnavailableError as exc:
