@@ -5,7 +5,7 @@
 ## 1. 仓库定位、边界与红线 (`Layer 2.5`)
 
 - **上下游协同**：
-  - 底层 SSOT `@aether`（`../aether`）：`scripts/build_native.py` 委托编译安装 `aether_geo` / `aether_metrics` 原生扩展，`@aether//fgpp` 锁定 15 标量 EXR 通道（`34 B/px`），`@aether//style`（规划中，现由 `synapse.style` 镜像 `StyleProfile`）；Python `synapse.recon.geometry` 仅作对比 Oracle。
+  - 底层 SSOT `@aether`（`../aether`）：`scripts/build_native.py` 委托编译安装 `aether_geo` / `aether_metrics` 原生扩展，`@aether//fgpp` 锁定 15 标量 EXR 通道（`34 B/px`），`@aether//style` 提供 `StyleProfile` SSOT（`synapse.style` 与之镜像对齐）；Python `synapse.recon.geometry` 仅作对比 Oracle。
   - 输入端：`fulgur`（Track B）与 `caelum-core`（Track A）导出多通道 OpenEXR + `metadata.json`。
   - 调度与上层：`render-farm` (Go) 通过 `JobBundle` 调度 `foundary` 容器内无状态 CLI Worker（承接 `film-studio` / `grand-studio` 创作任务）；`grand-studio` / `*forge` 桌面端严禁直接内嵌重型 PyTorch 环境。
 - **四条绝对红线**：
@@ -19,9 +19,8 @@
 - **`ubuntu24` (`P0`)**：默认全量闭环（`just py-lint`、`just py-test tests/ -q`、`just build-native`、`mypy --strict python/synapse python/dervgen_serving tests/ scripts/ tools/`、`prepare_datasets.py`、`run_cpu_verification.py`），在 `/root/work/workspaces/{user}/{task}/` 隔离运行（依赖同级 `../aether`，共享 `/root/work/cache/bazel`）。
 - **`synapse-colab-gpu` / Colab GPU**：常驻 CPU 回归（`ssh root@synapse-colab-gpu`）；真实 Wan 2.1 / SAM2 / E1–E7 实验按 [synapse-colab-testing](.agents/skills/synapse-colab-testing/SKILL.md) 与 [workenv/google-colab/README.md](workenv/google-colab/README.md) 执行（算存分离于 `MyDrive/dervgen/work/{user}/synapse/`，结束务必 `runtime.unassign`）。
 - **`win-dev` / macOS**：`win-dev` 按需跨平台 GPU 联调；本地 macOS 仅允许毫秒级单测冒烟（如 `pytest tests/test_bench.py -k "test_scenario_create" -v`）。
-- **常用 `just` 任务与 Git 契约 (`R-GIT-01`~`03`)**：
-  - `just py-lint`（`ruff check` + `ruff format --check`）、`just py-test`（`uv run pytest`）、`just build-native`（构建 `@aether//geo` + `@aether//metrics` 原生扩展）、`just recon-bench-fast` / `just recon-bench-replay`（`ReconBench-v1` 3D 重建快速/全量回放门禁）。
-  - 严禁直推 `main`（`git worktree` → PR → Squash Merge）；Commit/PR 标题遵循 `<type>(<scope>): <desc> [<model-tag>]`，PR 正文首行写 ``> **Operated by**: `<model-tag>` ``，单 PLAN 每日 `<= 12 PR`（`R-GIT-02`）；忽略 GitHub Actions CI 状态，合入前自跑 Tier 1 静态门禁与单测（`R-GIT-03`）。
+- **常用 `just` 任务 (`R-GIT-01`~`03`)**：
+  - `just py-lint`（`ruff check` + `ruff format --check`）、`just py-test`（`uv run pytest`）、`just build-native`（构建 `@aether//geo` + `@aether//metrics` 原生扩展）、`just recon-bench-fast` / `just recon-bench-replay`（`ReconBench-v1` 3D 重建快速/全量回放门禁）；Git/PR 与 Tier 1 门禁遵循 `00-global-core.md`。
 
 ## 3. Python 编码与 Agent-Native 接口规范
 
