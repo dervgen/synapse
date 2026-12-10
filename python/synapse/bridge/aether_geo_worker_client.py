@@ -373,14 +373,22 @@ class AetherGeoWorkerClient:
         target_faces: int = 1500,
         normals: np.ndarray | None = None,
         uvs: np.ndarray | None = None,
+        guide_curves_path: str | Path | None = None,
+        symmetry_axis: str | None = None,
         timeout_s: float = 120.0,
     ) -> FMeshData:
         """Invoke native cross-field quad remeshing (``--algorithm quadriflow``).
 
-        Passes ``--params '{"targetFaceCount": ...}'`` per RFC 0100 / ``aether#729``.
+        Passes ``--params '{"targetFaceCount": ...}'`` per RFC 0100 / ``aether#729`` and
+        optional SYN-RFC-0077 ``guideCurvesPath`` / ``symmetryAxis`` constraints.
         Fails closed with ``NotImplementedStageError`` (exit code ``50``) only when
         running against a legacy stub worker or when the worker binary is unavailable.
         """
+        params_payload: dict[str, object] = {"targetFaceCount": int(target_faces)}
+        if guide_curves_path is not None:
+            params_payload["guideCurvesPath"] = str(guide_curves_path)
+        if symmetry_axis is not None:
+            params_payload["symmetryAxis"] = str(symmetry_axis)
         try:
             return self._run_algorithm(
                 "quadriflow",
@@ -388,7 +396,7 @@ class AetherGeoWorkerClient:
                 faces,
                 normals=normals,
                 uvs=uvs,
-                extra_args=["--params", json.dumps({"targetFaceCount": int(target_faces)})],
+                extra_args=["--params", json.dumps(params_payload)],
                 timeout_s=timeout_s,
             )
         except BackendUnavailableError as exc:
