@@ -380,6 +380,39 @@ def _check_syn_rfc_0077_blueprint_contracts() -> list[str]:
     return errors
 
 
+def _check_syn_rfc_0078_wgp_contracts() -> list[str]:
+    """Validate SYN-RFC-0078 (WGP-Geo v1.0) & WGP-Calib-v1 contract invariants."""
+    errors: list[str] = []
+    try:
+        from synapse.pipeline.bundle_worker import get_registered_stages
+        from synapse.recon.wgp_geo import (
+            GeoPart,
+            PrimOp,
+            WgpGeoBlueprint,
+            compile_wgp_geo_blueprint,
+        )
+    except Exception as exc:
+        return [f"SYN-RFC-0078 import failure: {exc}"]
+
+    stages = set(get_registered_stages())
+    for stg in ("wgp_geo_compile", "wgp_geo_decompose"):
+        if stg not in stages:
+            errors.append(f"SYN-RFC-0078: required worker stage {stg!r} is not registered")
+
+    bp = WgpGeoBlueprint(
+        blueprint_id="wg_wire_probe",
+        category="calibration.prop",
+        metric_bbox_m=(0.1, 0.1, 0.1),
+        parts=[GeoPart(part_id="b0", operator=PrimOp(kind="box", size_m=(0.05, 0.05, 0.05)))],
+    )
+    summary = compile_wgp_geo_blueprint(bp, prefer_native_worker=False).to_summary_dict()
+    for req_key in ("vertex_count", "face_count", "mesh_sha256", "total_vertices", "total_faces"):
+        if req_key not in summary:
+            errors.append(f"SYN-RFC-0078: CompiledWgpAsset.to_summary_dict() missing {req_key!r}")
+
+    return errors
+
+
 def _check_face_tex_contracts() -> list[str]:
     """Validate SYN-RFC-0072 FaceTexRecon-v1 profile, MaterialIR v2 slot & serving route parity."""
     errors: list[str] = []

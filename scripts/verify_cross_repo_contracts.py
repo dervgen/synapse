@@ -276,6 +276,17 @@ def _check_rfc0077_blueprint_three_repo(siblings_root: Path) -> ContractCheckRes
     )
 
 
+def _check_rfc0078_wgp_four_repo(siblings_root: Path) -> ContractCheckResult:
+    if str(_REPO_ROOT) not in sys.path:
+        sys.path.insert(0, str(_REPO_ROOT))
+    from tools._cross_repo_ext_checks import check_rfc0078_wgp_four_repo
+
+    status, files, errors, details = check_rfc0078_wgp_four_repo(siblings_root)
+    return ContractCheckResult(
+        "rfc0078_wgp_4repo", "wgp+aether+forgekit+asset-forge", status, files, errors, details
+    )
+
+
 def _default_siblings_root() -> Path:
     parent = _REPO_ROOT.parent
     return (
@@ -300,6 +311,7 @@ def run_verification(
         _check_asset_vault(root),
         _check_tecton_command_ir(root),
         _check_rfc0077_blueprint_three_repo(root),
+        _check_rfc0078_wgp_four_repo(root),
     ]
 
     failed = [c for c in checks if c.status == "failed"]

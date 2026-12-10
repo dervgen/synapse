@@ -77,6 +77,10 @@ def _permute_from_y_axis(vertices: np.ndarray, axis: BlueprintAxis) -> np.ndarra
 def eval_prim_op(
     op: PrimOp,
     params: dict[str, float],
+    *,
+    worker_client: AetherGeoWorkerClient | None = None,
+    strict_native: bool = False,
+    native_ops_used: list[str] | None = None,
 ) -> tuple[np.ndarray, np.ndarray, list[OpenBoundaryLoop]]:
     """Generate a closed 2-manifold primitive triangle mesh."""
     sx, sy, sz = (float(x) for x in op.size_m)
@@ -134,11 +138,23 @@ def eval_prim_op(
             (radius, 0.5 * height),
             (0.0, 0.5 * height),
         ]
-        return eval_revolve_op(RevolveOp(profile_rz=prof, radial_segments=seg), params)
+        return eval_revolve_op(
+            RevolveOp(profile_rz=prof, radial_segments=seg),
+            params,
+            worker_client=worker_client,
+            strict_native=strict_native,
+            native_ops_used=native_ops_used,
+        )
 
     if op.kind == "cone":
         prof = [(0.0, -0.5 * height), (radius, -0.5 * height), (0.0, 0.5 * height)]
-        return eval_revolve_op(RevolveOp(profile_rz=prof, radial_segments=seg), params)
+        return eval_revolve_op(
+            RevolveOp(profile_rz=prof, radial_segments=seg),
+            params,
+            worker_client=worker_client,
+            strict_native=strict_native,
+            native_ops_used=native_ops_used,
+        )
 
     if op.kind == "sphere":
         prof_s: list[tuple[float, float]] = []
@@ -148,7 +164,13 @@ def eval_prim_op(
             if i in {0, rings}:
                 r = 0.0
             prof_s.append((r, radius * math.sin(phi)))
-        return eval_revolve_op(RevolveOp(profile_rz=prof_s, radial_segments=seg), params)
+        return eval_revolve_op(
+            RevolveOp(profile_rz=prof_s, radial_segments=seg),
+            params,
+            worker_client=worker_client,
+            strict_native=strict_native,
+            native_ops_used=native_ops_used,
+        )
 
     if op.kind == "capsule":
         prof_c: list[tuple[float, float]] = []
@@ -162,7 +184,13 @@ def eval_prim_op(
             phi = 0.5 * math.pi * (i / half_rings)
             r = 0.0 if i == half_rings else max(0.0, radius * math.cos(phi))
             prof_c.append((r, half_h + radius * math.sin(phi)))
-        return eval_revolve_op(RevolveOp(profile_rz=prof_c, radial_segments=seg), params)
+        return eval_revolve_op(
+            RevolveOp(profile_rz=prof_c, radial_segments=seg),
+            params,
+            worker_client=worker_client,
+            strict_native=strict_native,
+            native_ops_used=native_ops_used,
+        )
 
     # torus
     verts_list: list[tuple[float, float, float]] = []
@@ -693,7 +721,13 @@ def evaluate_geo_operator(
 ) -> tuple[np.ndarray, np.ndarray, list[OpenBoundaryLoop]]:
     """Dispatch a validated ``GeoOperator`` AST node to its deterministic evaluator."""
     if isinstance(op, PrimOp):
-        return eval_prim_op(op, params)
+        return eval_prim_op(
+            op,
+            params,
+            worker_client=worker_client,
+            strict_native=strict_native,
+            native_ops_used=native_ops_used,
+        )
     if isinstance(op, RevolveOp):
         return eval_revolve_op(
             op,
