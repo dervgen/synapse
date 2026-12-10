@@ -30,6 +30,7 @@ from synapse.recon.skin_detail.contracts import (
     MAX_HAND_SKIN_DISPLACEMENT_MM,
     JointWrinkleBindingSpec,
     SkinWrinkleBankSpec,
+    default_body_wrinkle_bindings,
     default_hand_wrinkle_bindings,
 )
 from synapse.recon.skin_detail.dual_pose_align import warp_image_tps
@@ -274,7 +275,13 @@ def bake_dual_pose_skin_detail(
     np.save(out_path / "displacement_mm.npy", displacement_mm)
 
     resolved_bindings = (
-        list(bindings) if bindings is not None else default_hand_wrinkle_bindings(side=cfg.side)
+        list(bindings)
+        if bindings is not None
+        else (
+            default_body_wrinkle_bindings(side=cfg.side)
+            if cfg.anatomical_domain == "body"
+            else default_hand_wrinkle_bindings(side=cfg.side)
+        )
     )
     bank = SkinWrinkleBankSpec(
         compress_normal_map="wrinkle_compress_normal.png",
