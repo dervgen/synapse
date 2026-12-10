@@ -5,6 +5,14 @@ rendering condition factors, camera trajectory generators, procedural
 GT geometry, and the pure-NumPy software rasterizer.
 """
 
+from synapse.bench.blueprint_curator import (
+    RUBRIC_ITEMS,
+    ReviewBundleResult,
+    approve_slot,
+    build_review_bundle,
+    reject_slot,
+    validate_rubric_for_approval,
+)
 from synapse.bench.bundle_exporter import (
     InspectionBundleManifest,
     SourceEntry,
@@ -111,6 +119,7 @@ __all__ = [
     "ALLOWED_EXTERNAL_LICENSES",
     "CROSS_CONDITIONS",
     "RENDERING_CONDITION_FACTORS",
+    "RUBRIC_ITEMS",
     "SINGLE_FACTOR_CONDITIONS",
     "TRACKED_MOTION_METRICS",
     "TRACK_DEFINITIONS",
@@ -145,6 +154,7 @@ __all__ = [
     "MotionBenchTier",
     "ProceduralMesh",
     "ProceduralMeshType",
+    "ReviewBundleResult",
     "Scenario",
     "ScenarioRegistry",
     "ScenarioTier",
@@ -152,6 +162,8 @@ __all__ = [
     "SourceEntry",
     "TrackScore",
     "aggregate_four_track_scores",
+    "approve_slot",
+    "build_review_bundle",
     "colorize_depth",
     "colorize_flow",
     "colorize_mask",
@@ -175,8 +187,10 @@ __all__ = [
     "load_scenario",
     "make_contact_sheet",
     "normalize_external_mesh",
+    "reject_slot",
     "render_comparison_html",
     "render_motion_bench_html",
     "validate_external_license",
     "validate_inspection_bundle",
+    "validate_rubric_for_approval",
 ]
