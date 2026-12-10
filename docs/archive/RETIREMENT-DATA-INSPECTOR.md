@@ -1,9 +1,11 @@
 ---
-title: Retirement Notice — tools/data-inspector
-type: decision
+title: "Retirement Notice — tools/data-inspector"
+type: Decision
+description: "Formal retirement notice for tools/data-inspector/ (PR-M96-01 Option A), superseded by asset-forge/grand-studio native viewports and zero-CDN HTML dashboards."
 status: archived
-tags: [synapse, data-inspector, retirement, v8, PR-M96-01]
-updated: 2026-12-10
+tags: [synapse, data_inspector, retirement, v8, pr_m96_01]
+created_date: "2026-12-10"
+last_revised: "2026-12-10"
 ---
 
 # Retirement Notice: `tools/data-inspector/` (PR-M96-01 · Option A)
@@ -22,4 +24,4 @@ updated: 2026-12-10
 
 ## Historical Preservation
 
-The full source tree and history of `tools/data-inspector/` remain preserved in Git history prior to `PR-M96-01` (tag/commit ancestor `9ad627a`). The historical design specification remains archived at [DESIGN_DATA_INSPECTOR.md](../DESIGN_DATA_INSPECTOR.md).
+The full source tree and history of `tools/data-inspector/` remain preserved in Git history prior to `PR-M96-01` (tag/commit ancestor `9ad627a`). The historical design specification remains archived at [DESIGN_DATA_INSPECTOR.md](DESIGN_DATA_INSPECTOR.md).

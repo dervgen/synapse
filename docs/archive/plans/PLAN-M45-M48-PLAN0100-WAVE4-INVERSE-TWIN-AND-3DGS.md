@@ -264,7 +264,7 @@ flowchart LR
   1. 在 `tests/test_cross_repo_contracts.py` 与 `tests/test_recon_closed_loop_e2e.py` 固化的 2 项 `PLAN-0100` 强制负向变异测试：
      - **`NEG-100-08`**：强制屏蔽 C++ IK / `aether_geo_worker` 连接时，`ReconPipeline` / `solve_zero_slip_ik` 生产模式必须显式抛出错误并返回非零退出码（`10`/`30`/`50`），严禁静默降级至 Python Oracle；
      - **`NEG-100-09`**：向运动学求解测试注入 `> 0.5 cm` 足底滑动时，门禁 `G100-11` 必须立即拦截并触发退出码 `40`。
-  2. 更新 `README.md`、[docs/ARCHITECTURE.md](../../ARCHITECTURE.md) 与 [docs/IMPLEMENTATION_PLAN.md](../../IMPLEMENTATION_PLAN.md) 状态。
+  2. 更新 `README.md`、[docs/ARCHITECTURE.md](../../../ARCHITECTURE.md) 与 [docs/IMPLEMENTATION_PLAN.md](../../IMPLEMENTATION_PLAN.md) 状态。
   3. 整理完整实测日志（Commit SHA、Pytest/Mypy/Ruff 输出、`colab-gpu` E6 实测数值）用于回填 `dervgen/all-overview` `IMPL-0060` / `IMPL-0061` / `IMPL-0063` / `IMPL-0065` 与 `PLAN-0100` Wave 4–5 签收。
 - **`ubuntu24` 验收命令**: 全套 16 项门禁 + `python scripts/check_doc_links.py`。
 

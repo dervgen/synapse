@@ -3,7 +3,7 @@ type: Implementation
 title: "PLAN-WGP-CALIB-VERIFICATION-SUITE: WGP-Calib-v1 标准标定模型库与四重非自对比验证计划 (PR-WC01 ~ PR-WC03)"
 description: "构建 10 件套标准 WGP-Geo 标定模型 (WC01..WC10) 与四重独立裁判（闭式数学解析真值、@aether C++20 跨内核差分、trimesh GLB 独立回读、参数区间扫描），辅以含法线诊断与中央剖面切开的零 CDN HTML 工程体检看板，彻底消除 WGP -> 3D 编译器的自对比盲区。"
 tags: [synapse, aether, wgp_geo, calibration, verification, oracle, plan]
-status: completed
+status: superseded
 created_date: "2026-12-10"
 last_revised: "2026-12-10"
 stale_after: "2028-06-10T00:00:00Z"
@@ -16,7 +16,7 @@ sources:
 ---
 # PLAN-WGP-CALIB-VERIFICATION-SUITE (`v1.0`): `WGP-Calib-v1` 标准标定模型与四重独立验证计划
 
-- **目标**：证明 `WGP-Geo → 3D` 编译器（`synapse.recon.wgp_geo` + `@aether//geo`）在**数学尺寸、流形拓扑、左右手系绕序、内腔壁厚、多件装配与 GLB 序列化**上全部真实正确，彻底消除自对比（tautology）盲区（端到端操作说明见 [SYN-RFC-0078 交付与使用手册](SYN-RFC-0078-DELIVERY-AND-USER-GUIDE.md) · [WGP-Calib-v1 模型库 README](../benchmarks/wgp_calib_v1/README.md)）。
+- **目标**：证明 `WGP-Geo → 3D` 编译器（`synapse.recon.wgp_geo` + `@aether//geo`）在**数学尺寸、流形拓扑、左右手系绕序、内腔壁厚、多件装配与 GLB 序列化**上全部真实正确，彻底消除自对比（tautology）盲区（端到端操作说明见 [SYN-RFC-0078 交付与使用手册](../../SYN-RFC-0078-DELIVERY-AND-USER-GUIDE.md) · [WGP-Calib-v1 模型库 README](../../../benchmarks/wgp_calib_v1/README.md)）。
 - **四重独立裁判（Non-Tautological Multi-Oracle Architecture）**：
   1. **Oracle 1 — 闭式数学解析真值**：独立手算体积 $V$、表面积 $A$、质心 $\mathbf{c}$、欧拉示性数 $\chi = V - E + F = 2 - 2g$、开放边界环数与中截面实心环面积，任何缩放错/反法线/漏焊/误封孔立即失败。
   2. **Oracle 2 — `@aether//geo` C++20 原生跨内核差分**：调用 `//tools:wgp_profile_sweep_oracle` 独立 C++20 编译 `prim`/`revolve`/`extrude`，与 Python 编译器做双向 Chamfer（`<= 1.2 mm`）、体积误差（`<= 2.0%`）与 $\chi$ 一致性比对（离线未传二进制时显式报 `SKIPPED`，传 `--require-aether-oracle` 时 Fail-Closed）。
@@ -28,8 +28,8 @@ sources:
 | PR 编号 | 仓库 | 状态 | 核心交付 | 实测验收 (`ubuntu24`) |
 | :---: | :--- | :---: | :--- | :--- |
 | **`PR-WC01`** | `aether` (`L0`) | ✅ `dervgen/aether#943` | `tools/wgp_profile_sweep_oracle.cc` + `//tools:wgp_profile_sweep_oracle`（无异常 C++20 JSON 差分裁判二进制，覆盖 `prim`/`revolve`/`extrude`） | `clang-format --Werror` + `bazel build //tools:wgp_profile_sweep_oracle` + 实时 JSON 校验通过 |
-| **`PR-WC02`** | `synapse` (`L2.5`) | ✅ `dervgen/synapse#547` | 10 件套标准标定件 `WC01..WC10`（[wgp_calib_models.py](../python/synapse/bench/wgp_calib_models.py) + `benchmarks/wgp_calib_v1/*.wgp`）+ 四重独立裁判引擎（[wgp_calib_verifier.py](../python/synapse/bench/wgp_calib_verifier.py)） | **10/10 PASS**：14 个部件 C++20 差分 `CD = 0.0000 mm` / `vol_diff = 0.000%` / `chi` 全精确匹配；10 个 `.glb` 经 `trimesh` 回读 `drift = 0.0 m` |
-| **`PR-WC03`** | `synapse` (`L2.5`) | ✅ `dervgen/synapse#547` | 零 CDN 工程体检 HTML 看板（[wgp_calib_report.py](../python/synapse/bench/wgp_calib_report.py)）+ [run_wgp_calib_suite.py](../scripts/run_wgp_calib_suite.py) + `just wgp-calib-verify` | `3/3` pytest + `ruff` / `mypy --strict` / `import_dag_guard` / `check_doc_links` (0 断链) 全绿 |
+| **`PR-WC02`** | `synapse` (`L2.5`) | ✅ `dervgen/synapse#547` | 10 件套标准标定件 `WC01..WC10`（[wgp_calib_models.py](../../../python/synapse/bench/wgp_calib_models.py) + `benchmarks/wgp_calib_v1/*.wgp`）+ 四重独立裁判引擎（[wgp_calib_verifier.py](../../../python/synapse/bench/wgp_calib_verifier.py)） | **10/10 PASS**：14 个部件 C++20 差分 `CD = 0.0000 mm` / `vol_diff = 0.000%` / `chi` 全精确匹配；10 个 `.glb` 经 `trimesh` 回读 `drift = 0.0 m` |
+| **`PR-WC03`** | `synapse` (`L2.5`) | ✅ `dervgen/synapse#547` | 零 CDN 工程体检 HTML 看板（[wgp_calib_report.py](../../../python/synapse/bench/wgp_calib_report.py)）+ [run_wgp_calib_suite.py](../../../scripts/run_wgp_calib_suite.py) + `just wgp-calib-verify` | `3/3` pytest + `ruff` / `mypy --strict` / `import_dag_guard` / `check_doc_links` (0 断链) 全绿 |
 
 ## §2 10 件套标准标定件 (`WC01 ~ WC10`)
 

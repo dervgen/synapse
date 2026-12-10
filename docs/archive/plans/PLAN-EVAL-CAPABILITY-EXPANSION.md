@@ -3,7 +3,7 @@ type: Implementation
 title: "PLAN-EVAL-CAPABILITY-EXPANSION (v2.0): Synapse EvalExpand-v1 4-Wave 13-PR 原子实施计划 (PR-EV01 ~ PR-EV10)"
 description: "基于 REVIEW-PR469 全部 18 项源码审计决议与 Layer-B 详细工程设计，严格遵循 GOVERNANCE.md §10 Tier Q1 单仓隔离准则与全作用域 5-Tier Import DAG，将 SYN-RFC-0076 (EvalExpand-v1) 与 Nano Banana 3 Web 协同造数 (PR-NB01..04) 重构拆解为 4 个波次 (Waves E1–E4) 共 13 张高内聚单仓原子 PR（每张 300–520 行），配备精确文件映射、锁步单测清单、ubuntu24 可执行验收命令与 Done Definition。"
 tags: [synapse, plan, evaluation, benchmark, dataset, metrics, nano_banana_3, defect_synth, gentex_bench, dynamic_4d, rsi_flywheel, anticheat]
-status: active
+status: superseded
 created_date: "2026-12-09"
 last_revised: "2026-12-09"
 stale_after: "2028-06-09T00:00:00Z"
@@ -20,12 +20,12 @@ sources:
 ---
 # PLAN-EVAL-CAPABILITY-EXPANSION (`v2.0`): Synapse 全链路评估能力扩展实施计划 (`13 Atomic PRs`)
 
-- **计划版本**: **`v2.0`**（吸收 [REVIEW-PR469](../../REVIEW-PR469-EVAL-CAPABILITY-EXPANSION.md) 全部 18 项发现，由 `v1.0` 11 张含超载的 PR 精炼重构为 **4 Waves · 13 张高内聚原子 PR**，拆出 `PR-EV04A/04B` 与 `PR-EV08A/08B`）
+- **计划版本**: **`v2.0`**（吸收 [REVIEW-PR469](../audits/REVIEW-PR469-EVAL-CAPABILITY-EXPANSION.md) 全部 18 项发现，由 `v1.0` 11 张含超载的 PR 精炼重构为 **4 Waves · 13 张高内聚原子 PR**，拆出 `PR-EV04A/04B` 与 `PR-EV08A/08B`）
 - **基线起点**: `dervgen/synapse` @ `origin/main`（`c03fec3`，已合入 `M88–M91` CPU 闭环、`GNM-v3`、`SYN-RFC-0075 HY-Motion 1.0 Implemented`、`PLAN-0203 CLIP/DINOv2` 及 `#465/#469`）
 - **三层治理导航**:
   - **Layer A (RFC 契约)**: [SYN-RFC-0076 (`v1.1`)](../../SYN-RFC-0076-EVAL-EXPANSION-AND-SYNTHETIC-PROBING.md)
   - **Layer B (详细设计)**: [DESIGN_EVAL_CAPABILITY_EXPANSION.md](../../DESIGN_EVAL_CAPABILITY_EXPANSION.md)（所有数据结构、数学公式、双空间 `SimHash64`、纯 stdlib PNG/棋盘格算法、`MODEL_FAMILY_MAP` 与门禁阈值以此为准）
-  - **前序评审**: [REVIEW-PR469-EVAL-CAPABILITY-EXPANSION.md](../../REVIEW-PR469-EVAL-CAPABILITY-EXPANSION.md)
+  - **前序评审**: [REVIEW-PR469-EVAL-CAPABILITY-EXPANSION.md](../audits/REVIEW-PR469-EVAL-CAPABILITY-EXPANSION.md)
 - **交付规模**: **4 个 Wave（`E1–E4`）· 13 张单仓原子 PR（100% 收敛在 `synapse` 仓库 · 每张净增严格控制于 `300–520` 行 · 并发工期约 9–11 工作日）**
 
 > [!IMPORTANT]

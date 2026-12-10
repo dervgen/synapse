@@ -18,7 +18,8 @@ sources:
 ---
 # PLAN-BLUEPRINT-SLICE-GROWTH-AND-ASSEMBLY (`v1.1`): `SYN-RFC-0077` 5-Phase 15-PR 跨仓原子实施计划
 
-- **计划版本**: `v1.1`（与 [SYN-RFC-0077](SYN-RFC-0077-BLUEPRINT-SLICE-GROWTH-AND-ASSEMBLY.md) `Draft`、[Nano Banana 3 蓝图分件出图手册](guide-nano-banana3-blueprint-assembly-sop.md) 及 [BlueprintBench-v1 测试集与 10 例 Prompt 题库](../benchmarks/blueprint_bench/README.md) 同步对齐）
+- **计划版本**: `v1.2`（与 [SYN-RFC-0077](SYN-RFC-0077-BLUEPRINT-SLICE-GROWTH-AND-ASSEMBLY.md) `Implemented`、[交付与使用说明](SYN-RFC-0077-DELIVERY-AND-USER-GUIDE.md)、[Nano Banana 3 蓝图分件出图手册](guide-nano-banana3-blueprint-assembly-sop.md) 及 [BlueprintBench-v1 测试集与 10 例 Prompt 题库](../benchmarks/blueprint_bench/README.md) 同步对齐）
+- **当前落地进展 (`2026-12-10`)**：✅ **Phase 0–3 全四仓核心能力（`PR-BP01 ~ PR-BP13B`）已合入并经 `PR-M97-04`/`PR-M97-06` 加固**（覆盖 `aether` `BlueprintAssemblyIR` + Guided QuadriFlow、`synapse` `recon/blueprint/*` + `blueprint_curator`/`blueprint_bench`、`forgekit` IR/React/Go 网关、`asset-forge` Studio 工作台/BFF/MCP）；仅余 **`PR-BP14`（10 例真实 Nano Banana 3 生图 → 生长 → 人工 6 项 Rubric 签收入库）** 与 **`PR-M98-01`（三仓 `blueprint_guides.v1` 线格式对齐）** 待收口。
 - **基线起点**:
   - `dervgen/synapse` @ `origin/main` (`f250831`, `v8.0.0`, 已合入 `PR #528` Phase 0 立项基线)
   - 协同仓基线：`aether`（Layer 0）、`forgekit` (`v0.22.5` · 22 个工作区子包)、`asset-forge`（Layer 3 React 19 + Fulgur WebGPU + Go BFF `:8087` + MCP Server）

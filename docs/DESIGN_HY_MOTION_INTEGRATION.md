@@ -20,7 +20,7 @@ sources:
 # DESIGN-SYN-0075-HYMOTION: Tencent HY-Motion 1.0 接入详细工程设计
 
 - **所属架构规约 (Layer A)**: [SYN-RFC-0075 (`v1.1`)](SYN-RFC-0075-HY-MOTION-TEXT-TO-MOTION-AND-BENCH.md)
-- **前序评审依据**: [REVIEW-PR416-HY-MOTION-INTEGRATION.md](REVIEW-PR416-HY-MOTION-INTEGRATION.md)（修复全部 16 项发现 `RV-416-01 ~ RV-416-16`）
+- **前序评审依据**: [REVIEW-PR416-HY-MOTION-INTEGRATION.md](archive/audits/REVIEW-PR416-HY-MOTION-INTEGRATION.md)（修复全部 16 项发现 `RV-416-01 ~ RV-416-16`）
 - **落地实施计划 (Layer C)**: [PLAN-HY-MOTION-INTEGRATION.md (`v2.0` · `PR-HM01 ~ PR-HM07`)](archive/plans/PLAN-HY-MOTION-INTEGRATION.md)
 - **治理边界**: 严格遵守 `all-overview/rfcs/GOVERNANCE.md §10` **Tier Q1 单仓隔离红线**——全部代码与测试 100% 收敛于 `synapse` 仓库（零修改 `aether` / `fulgur` / `caelum-core` / `foundary` / `asset-forge`，不改 `ClosureType` 跨仓枚举）。
 

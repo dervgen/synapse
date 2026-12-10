@@ -3,7 +3,7 @@ type: Implementation
 title: "PLAN-M88-M91 (v2.0): Synapse 全链路工程闭环、评估基准补齐与数据集建设实施总计划"
 description: "基于 PR #414 深度源码评审与架构改善决议（REVIEW-PR414），将 M88–M91 重构为 8 波次（Waves W69–W76）共 24 张可独立落地的原子 PR，并拆解为 4 份里程碑可执行子计划与 1 份评审报告。"
 tags: [synapse, plan, pipeline, evaluation, benchmark, dataset, serving, testing, m88, m89, m90, m91]
-status: active
+status: superseded
 created_date: "2026-12-09"
 last_revised: "2026-12-09"
 stale_after: 2027-06-09T00:00:00Z
@@ -18,7 +18,7 @@ sources:
 
 > **上游基线**：[ARCHITECTURE.md](../../../ARCHITECTURE.md) · [IMPLEMENTATION_PLAN.md](../../IMPLEMENTATION_PLAN.md) · [WIRE_CONTRACTS.md](../../WIRE_CONTRACTS.md)
 > **源码核验与评审基线**：`main` @ `f43462d`（含 `PR #409 / #410 / #412 / #413 / #414 / #415`）
-> **深度评审与架构改善依据**：↳ [REVIEW-PR414: PR #414 源码复核、问题评审与 8 项架构改善决议](../../REVIEW-PR414-PIPELINE-EVAL-DATASET-CLOSURE.md)
+> **深度评审与架构改善依据**：↳ [REVIEW-PR414: PR #414 源码复核、问题评审与 8 项架构改善决议](../audits/REVIEW-PR414-PIPELINE-EVAL-DATASET-CLOSURE.md)
 
 ---
 
@@ -30,7 +30,7 @@ sources:
 
 | 文档 | 类型 | 覆盖里程碑 / 波次 | 原子 PR 数 | CPU/GPU 分工 |
 | :--- | :---: | :--- | :---: | :--- |
-| **[REVIEW-PR414](../../REVIEW-PR414-PIPELINE-EVAL-DATASET-CLOSURE.md)** | `Review` | PR #414 实证评审、`13` 项缺陷、`ADR-M88-01..08` 与 `12 → 24 PR` 映射 | — | 评审依据 |
+| **[REVIEW-PR414](../audits/REVIEW-PR414-PIPELINE-EVAL-DATASET-CLOSURE.md)** | `Review` | PR #414 实证评审、`13` 项缺陷、`ADR-M88-01..08` 与 `12 → 24 PR` 映射 | — | 评审依据 |
 | **[PLAN-M88](PLAN-M88-PIPELINE-AND-SERVING-CLOSURE.md)** | `Implementation` | **`M88`**（Waves `W69–W70`）：FGPP 透传、Core 阶段与 `VaceAdapter`、`dervgen_serving` 36 适配器去替身、4D `DiffusionRenderer`、子管线真推理、`video-to-asset` 下沉破环与 LoRA/RL 真核 | **7/7 ✅ 已合入**<br>(`#421, #422, #424, #425, #428, #431, #432`) | **7/7 `ubuntu24` CPU 闭环** |
 | **[PLAN-M89](PLAN-M89-DATASETS-ASSETS-AND-LICENSE-CLOSURE.md)** | `Implementation` | **`M89`**（Waves `W71–W72`）：全仓许可错标止血与 `decontam_simhash.lock.json`、FGPP Track B Beauty GT 与 `97f` 修复、`AssetRegistry` 10 外部资产、`ReconBench` 轨道视频、`Domain`/`FaceTexBench`/`MotionBench` 与 `<=15 MiB` Tier-Git 夹具 | **6/6 ✅ 已合入**<br>(`#420, #436, #437, #438, #439, #440`) | **6/6 `ubuntu24` CPU 闭环**<br>重数据走 Mirror / Drive |
 | **[PLAN-M90](PLAN-M90-EVAL-METRICS-AND-BASELINES-CLOSURE.md)** | `Implementation` | **`M90`**（Waves `W73–W74`）：14/16/22 指标 SSOT 与 `100×` 量纲桥、修 `spatial_memory` 崩溃、真 `.exr` 读取、防“跳项假绿”、三大基准去自测、`OmniMorph` 接 PR #413 MCP、`Couture-Bench`、`justfile` 9 套件与 6 大真卡基线 | **5/6 ✅ CPU 已合入**<br>(`#430, #434, #443, #445, #447`; `M90-06` ⏳ GPU 窗口) | 5/5 `ubuntu24` CPU 闭环<br>1 张 (`PR-M90-06`) 待 Colab GPU |

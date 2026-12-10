@@ -20,9 +20,9 @@ last_revised: "2026-12-08"
 - **关联重构后深度审计**: [docs/audits/AUDIT-POST-REFACTOR-2026-11.md](AUDIT-POST-REFACTOR-2026-11.md)
 - **关联设计规范**:
   - **行业差距与代偿设计规范**: [docs/DESIGN_INDUSTRY_GAP_AND_COMPENSATION.md](../../DESIGN_INDUSTRY_GAP_AND_COMPENSATION.md)
-  - **全系统设计增强规范**: [docs/DESIGN_SYSTEM_ENHANCEMENT.md](../../DESIGN_SYSTEM_ENHANCEMENT.md)
+  - **全系统设计增强规范**: [docs/DESIGN_SYSTEM_ENHANCEMENT.md](../DESIGN_SYSTEM_ENHANCEMENT.md)
   - **LoRA 微调流水线设计**: [docs/DESIGN_LORA_PIPELINE.md](../../DESIGN_LORA_PIPELINE.md)
-  - **数据检查器方案**: [docs/DESIGN_DATA_INSPECTOR.md](../../DESIGN_DATA_INSPECTOR.md)
+  - **数据检查器方案**: [docs/DESIGN_DATA_INSPECTOR.md](../DESIGN_DATA_INSPECTOR.md)
   - **3D 质检与精修飞轮**: [docs/DESIGN_3D_INSPECTION_AND_REFINEMENT.md](../../DESIGN_3D_INSPECTION_AND_REFINEMENT.md)
   - **递归自我提升 RSI 飞轮**: [docs/DESIGN_RSI_FLYWHEEL.md](../../DESIGN_RSI_FLYWHEEL.md)
   - **3D 逆向反演 (RFC 0060)**: [docs/DESIGN_REAL_VIDEO_TO_3D_INVERSE_RENDERING.md](../../DESIGN_REAL_VIDEO_TO_3D_INVERSE_RENDERING.md)
@@ -150,7 +150,7 @@ flowchart TD
   - 原 `RFC 0059` §5 规划在 Python 中实现几何重建、物理比值+残差去光照、多视角材质提取与运动蒸馏，而在拆出 `synapse` 时甚至遗漏了 `inverse` 与 `hitl` 目录。与此同时，（历史上）`vg-core` 与 `caelum-core`（已退役的 `computeDelightPrior` / `SubFrustumMaskBaker`）曾承载同类原生算子。
 - **纠偏与终态决议**：
   - 通过薄桥接层 `synapse.bridge`（`aether_bridge` / `caelum_bridge` / `fulgur_bridge` / `foundary_client`）统一委托 `@aether` / `fulgur` / `caelum-core` 原生能力与 `foundary` 容器服务（`TRELLIS` / `GVHMR` / `SAM2`），不再引用已退役的 `vg-core` 或 `caelum` 废弃算子。
-  - **永久留存白名单（`SYNAPSE-ONLY`）**：`render_core/rasterizer.py`（零 GPU 测试替身）、`recon/tracking.py`、`recon/multiview.py`、`recon/loop/texture_extractor.py`、`recon/gltf_splat.py`、`recon/usd_packager.py`、`render_core/{pyramid,morphology}.py` 以及 `adapters/`、`composite/`、`refine/`、`rsi/`、`training/`、`inspect/`、`bench/` 永久保留在 `synapse`（详见 [ARCHITECTURE.md](../../ARCHITECTURE.md#35-禁止迁出白名单synapse-only-architectural-allowlist--horizon-15-locked)）。
+  - **永久留存白名单（`SYNAPSE-ONLY`）**：`render_core/rasterizer.py`（零 GPU 测试替身）、`recon/tracking.py`、`recon/multiview.py`、`recon/loop/texture_extractor.py`、`recon/gltf_splat.py`、`recon/usd_packager.py`、`render_core/{pyramid,morphology}.py` 以及 `adapters/`、`composite/`、`refine/`、`rsi/`、`training/`、`inspect/`、`bench/` 永久保留在 `synapse`（详见 [ARCHITECTURE.md](../../../ARCHITECTURE.md#35-禁止迁出白名单synapse-only-architectural-allowlist--horizon-15-locked)）。
   - 强制内置 **RFC 0044 §4.4 白模反投防呆门禁**：在 Track B（粗白模流）下，严禁直接将生成视频反投回粗糙白模 UV，必须先经过 `Gen3D` 高模生成 + 重拓扑步骤后才允许进入贴图烘焙。
 
 #### [P0-4] `synapse.style` 与生态 `StyleProfile`（RFC 0043）及 ACEScg 色彩空间（RFC 0058）脱节
@@ -289,7 +289,7 @@ synapse/
 
 ## 5. Synapse 2.0 系统设计增强与工业级鲁棒性演进
 
-为确保从原型研发向工业级生产环境平稳演进，针对长视频时序生成、极端拓扑形变、显存 OOM 弹性容错与跨语言黄金守卫等深水区挑战，全系统正式确立 **[docs/DESIGN_SYSTEM_ENHANCEMENT.md](../../DESIGN_SYSTEM_ENHANCEMENT.md)** 作为架构级增强规范：
+为确保从原型研发向工业级生产环境平稳演进，针对长视频时序生成、极端拓扑形变、显存 OOM 弹性容错与跨语言黄金守卫等深水区挑战，全系统正式确立 **[docs/DESIGN_SYSTEM_ENHANCEMENT.md](../DESIGN_SYSTEM_ENHANCEMENT.md)** 作为架构级增强规范：
 
 1. **长镜头因果流式切片 (`Causal Latent Streaming`)**：以 $W=97$ 因果滑动窗口、$S=64$ 步长与 $\Delta=33$ 帧因果重叠带打破显存限制，采用 Sigmoid 因果退火实现长视频无缝融合；
 2. **拓扑突变检测与自适应重锚定 (`Topological Discontinuity Protection`)**：通过几何-光学梯度突变指数 $\kappa_{\text{frame}}$ 实时检测网格剧烈变形与遮挡，动态插入物理强锚点并重置光流累积，彻底消除局部伪影；

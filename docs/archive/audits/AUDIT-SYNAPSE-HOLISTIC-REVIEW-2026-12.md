@@ -3,7 +3,7 @@ type: Audit
 title: "Synapse 全仓设计目标、各环节实现与差距深度审查报告 (Holistic Audit 2026-12)"
 description: "基于 HEAD 628dddc (v7.2.0 + PR #410–#492，全仓 342k LOC 与跨 12 仓源码实核) 对 synapse 设计目标、12 大工程环节、40 个 Serving 适配器、15 套评测基准与全部基线 JSON 的穿透式审计报告，输出四级能力就绪雷达 (L0–L3) 与完整 P0/P1/P2 差距台账。"
 tags: [synapse, audit, architecture, gap_analysis, cross_repo, security, evaluation, serving]
-status: active
+status: superseded
 created_date: "2026-12-09"
 last_revised: "2026-12-09"
 author: "Agent (gemini4-neon)"
@@ -30,8 +30,8 @@ sources:
   - **仓内全量代码与数据（~342k LOC / 870+ 文件）**: `python/synapse/`（368 文件 / 161,599 LOC）、`python/dervgen_serving/`（12 文件 / 10,769 LOC）、`tools/`（40 文件 / 10,623 LOC，含 `data-inspector` 8,388 LOC）、`scripts/`（57 文件 / 29,262 LOC）、`benchmarks/`（38 文件 / 10,632 LOC）、`schemas/`（9 文件 / 1,132 LOC）、`tests/`（255 文件 / 91,023 LOC）、`docs/`（97 文件 / 26,674 LOC）与 `data/`；
   - **跨仓契约只读实核（11 个关联仓库）**: `aether`、`fulgur`、`caelum-core`、`foundary`、`render-farm`、`asset-vault`、`forgekit`、`asset-forge`、`grand-studio`、`tecton`、`all-overview`。
 - **关联后续产出**:
-  - **改进后设计目标 (`v8.0` 北极星)**: [DESIGN-GOALS-SYNAPSE-V8-NORTH-STAR.md](DESIGN-GOALS-SYNAPSE-V8-NORTH-STAR.md)
-  - **可落地工程实施计划 (`M92–M96` · 30 原子 PR)**: [PLAN-M92-M96-SYNAPSE-V8-HARDENING-AND-CLOSURE.md](archive/plans/PLAN-M92-M96-SYNAPSE-V8-HARDENING-AND-CLOSURE.md)
+  - **改进后设计目标 (`v8.0` 北极星)**: [DESIGN-GOALS-SYNAPSE-V8-NORTH-STAR.md](../../DESIGN-GOALS-SYNAPSE-V8-NORTH-STAR.md)
+  - **可落地工程实施计划 (`M92–M96` · 30 原子 PR)**: [PLAN-M92-M96-SYNAPSE-V8-HARDENING-AND-CLOSURE.md](../plans/PLAN-M92-M96-SYNAPSE-V8-HARDENING-AND-CLOSURE.md)
 
 ---
 
@@ -41,7 +41,7 @@ sources:
 
 `synapse` 已建成一套**体量庞大、纯 NumPy/C++20 数学底座扎实、单仓静态门禁全绿（`wire_guard` / `import_dag_guard` / `check_doc_links` / `verify_decontam_lock` 全通过）**的算法原型平台，但在经历了 M1–M91 与 RFC 0116/0120/0124/0127/0128 的高速横向扩张后，已出现严重的**“设计目标膨胀失焦、横铺 Mock 掩盖纵深断点、跨仓真接线断裂、评测基线混真掺假、以及 Serving 安全边界失守”**五大系统性病灶。
 
-[README.md](../README.md) 第 3 节将全部 **24 个核心模块** 统一标为 `✅ 全面就绪`，但以 **防静默失败四问核对法（存在问 · 内聚问 · 接线问 · 真执行问）** 逐行穿透源码与跨仓调用链后，真实成熟度分布如下：
+[README.md](../../../README.md) 第 3 节将全部 **24 个核心模块** 统一标为 `✅ 全面就绪`，但以 **防静默失败四问核对法（存在问 · 内聚问 · 接线问 · 真执行问）** 逐行穿透源码与跨仓调用链后，真实成熟度分布如下：
 
 | 维度 | 客观评分 | 核心实证结论 |
 | :--- | :---: | :--- |
@@ -233,7 +233,7 @@ sources:
 
 ## 4. 全仓优先级差距与缺陷总台账 (`Gap & Defect Ledger`)
 
-> 以下全部 **48 项核心差距（`16×P0` + `18×P1` + `14×P2`）** 一一映射至改进设计目标（[DESIGN-GOALS-SYNAPSE-V8-NORTH-STAR.md](DESIGN-GOALS-SYNAPSE-V8-NORTH-STAR.md)）与可落地实施计划（[PLAN-M92-M96-SYNAPSE-V8-HARDENING-AND-CLOSURE.md](archive/plans/PLAN-M92-M96-SYNAPSE-V8-HARDENING-AND-CLOSURE.md)）。
+> 以下全部 **48 项核心差距（`16×P0` + `18×P1` + `14×P2`）** 一一映射至改进设计目标（[DESIGN-GOALS-SYNAPSE-V8-NORTH-STAR.md](../../DESIGN-GOALS-SYNAPSE-V8-NORTH-STAR.md)）与可落地实施计划（[PLAN-M92-M96-SYNAPSE-V8-HARDENING-AND-CLOSURE.md](../plans/PLAN-M92-M96-SYNAPSE-V8-HARDENING-AND-CLOSURE.md)）。
 
 ### 4.1 P0 阻断级差距（安全漏洞、跨仓中断、R-GOV-03 假绿与合规穿透 — 16 项）
 

@@ -20,13 +20,13 @@ sources:
 ---
 # SYN-RFC-0075: 面向文本驱动 3D 人体动作生成、纯 NumPy 201 维动捕编译与合规隔离评测的互操作规范 (`HY-Motion1.0-Interop`)
 
-- **RFC 编号**: `SYN-RFC-0075`（仓内设计规范 · `v1.1`，已吸收 [REVIEW-PR416](REVIEW-PR416-HY-MOTION-INTEGRATION.md) 全部 16 项改进）
+- **RFC 编号**: `SYN-RFC-0075`（仓内设计规范 · `v1.1`，已吸收 [REVIEW-PR416](archive/audits/REVIEW-PR416-HY-MOTION-INTEGRATION.md) 全部 16 项改进）
 - **状态**: `Implemented`（`PR-HM01 ~ PR-HM07` 全部合入且已于 `2026-12-09` 完成 Google Colab NVIDIA L4 真实 `HY-Motion-1.0-Lite` + `Qwen3-8B` + `CLIP-L` 端到端实卡验收，实测数据见 [DESIGN_HY_MOTION_INTEGRATION.md §0.1](DESIGN_HY_MOTION_INTEGRATION.md#01-google-colab-nvidia-l4-真权重实测基线-2026-12-09)）
 - **发起方**: DervGen 数字人与动作合成架构组
 - **三层治理导航**:
   - **Layer B (详细工程设计)**: [DESIGN_HY_MOTION_INTEGRATION.md](DESIGN_HY_MOTION_INTEGRATION.md)
   - **Layer C (可落地实施计划)**: [PLAN-HY-MOTION-INTEGRATION.md (`v2.0` · `PR-HM01 ~ PR-HM07`)](archive/plans/PLAN-HY-MOTION-INTEGRATION.md)
-  - **前序源码评审**: [REVIEW-PR416-HY-MOTION-INTEGRATION.md](REVIEW-PR416-HY-MOTION-INTEGRATION.md)
+  - **前序源码评审**: [REVIEW-PR416-HY-MOTION-INTEGRATION.md](archive/audits/REVIEW-PR416-HY-MOTION-INTEGRATION.md)
 - **关联规范与已有底座**: [SYN-RFC-0060](SYN-RFC-0060-REAL-VIDEO-TO-3D-DIGITAL-TWIN.md) · [SYN-RFC-0063](SYN-RFC-0063-TESTING-CORRECTNESS-AND-BENCHMARKS.md) · [SYN-RFC-0072 §10 (GNM Head)](SYN-RFC-0072-FACIAL-PBR-TEXTURE-RECONSTRUCTION.md#gnm-v3-addendum) · [DESIGN_GNM_HEAD_INTEGRATION.md](DESIGN_GNM_HEAD_INTEGRATION.md) · [PLAN-M88-M91](archive/plans/plan-pipeline-eval-and-dataset-closure.md) · [kinematics.py](../python/synapse/recon/kinematics.py) · [motion_extract.py](../python/synapse/recon/motion_extract.py) · [retargeting.py](../python/synapse/recon/retargeting.py) · [glb_anim_injector.py](../python/synapse/recon/glb_anim_injector.py) · [motion_bench.py](../python/synapse/bench/motion_bench.py) · [profiles.py](../python/synapse/models/profiles.py) · [provider_router.py](../python/synapse/orchestration/provider_router.py)
 
 ---

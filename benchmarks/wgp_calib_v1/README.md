@@ -10,7 +10,7 @@ stale_after: "2028-06-10T00:00:00Z"
 ---
 # WGP-Calib-v1 Standard Calibration Models (`WC01..WC10`)
 
-Canonical standard `.wgp` modeling benchmarks for non-tautological verification of `WGP-Geo v1.0 -> 3D` compilation ([PLAN-WGP-CALIB-VERIFICATION-SUITE.md](../../docs/PLAN-WGP-CALIB-VERIFICATION-SUITE.md) · [SYN-RFC-0078 Delivery Guide](../../docs/SYN-RFC-0078-DELIVERY-AND-USER-GUIDE.md) · [WGP-RoundTrip-Bench v1](../wgp_roundtrip_bench/README.md)):
+Canonical standard `.wgp` modeling benchmarks for non-tautological verification of `WGP-Geo v1.0 -> 3D` compilation ([PLAN-WGP-CALIB-VERIFICATION-SUITE.md](../../docs/archive/plans/PLAN-WGP-CALIB-VERIFICATION-SUITE.md) · [SYN-RFC-0078 Delivery Guide](../../docs/SYN-RFC-0078-DELIVERY-AND-USER-GUIDE.md) · [WGP-RoundTrip-Bench v1](../wgp_roundtrip_bench/README.md)):
 
 - `WC01_analytic_sphere_box_torus.wgp` — Closed-form primitives (`box` + `sphere` + genus-1 `torus`, $\chi = 4$)
 - `WC02_hollow_ceramic_mug_calib.wgp` — Hollow 4.5 mm `revolve` mug + curved `quad_loft` handle + interior cavity check

@@ -18,12 +18,12 @@ sources:
 ---
 # Tencent HY-Motion 1.0 接入可落地实施计划 (`v2.0` · `PR-HM01 ~ PR-HM07`)
 
-- **计划版本**: `v2.0`（承接 [REVIEW-PR416](../../REVIEW-PR416-HY-MOTION-INTEGRATION.md) 全部 16 项改进，由 `v1.0` 4 张超载 PR 精炼重构为 **3 Waves · 7 张原子 PR**）
+- **计划版本**: `v2.0`（承接 [REVIEW-PR416](../audits/REVIEW-PR416-HY-MOTION-INTEGRATION.md) 全部 16 项改进，由 `v1.0` 4 张超载 PR 精炼重构为 **3 Waves · 7 张原子 PR**）
 - **基线起点**: `dervgen/synapse` @ `0c29292`（`v7.2.0` + `PR-GNM01..08` + `PR-M88..M91` CPU 闭环 + `PR #416..#449` 合入后主干）
 - **三层治理导航**:
   - **Layer A (RFC 契约)**: [SYN-RFC-0075 (`v1.1`)](../../SYN-RFC-0075-HY-MOTION-TEXT-TO-MOTION-AND-BENCH.md)
   - **Layer B (详细设计)**: [DESIGN_HY_MOTION_INTEGRATION.md](../../DESIGN_HY_MOTION_INTEGRATION.md)（全部数据结构、数学公式、地域/反蒸馏策略、L4 顺序卸载协议、GNM 颈首融合与 SSAE 分层以此为准）
-  - **前序评审**: [REVIEW-PR416-HY-MOTION-INTEGRATION.md](../../REVIEW-PR416-HY-MOTION-INTEGRATION.md)
+  - **前序评审**: [REVIEW-PR416-HY-MOTION-INTEGRATION.md](../audits/REVIEW-PR416-HY-MOTION-INTEGRATION.md)
 - **交付规模**: **3 个 Wave · 7 张单仓原子 PR（`PR-HM01 ~ PR-HM07`，100% 收敛在 `synapse` 仓库 · ✅ 全部开发合入并通过 Colab NVIDIA L4 真权重端到端验收）**
 
 > [!IMPORTANT]

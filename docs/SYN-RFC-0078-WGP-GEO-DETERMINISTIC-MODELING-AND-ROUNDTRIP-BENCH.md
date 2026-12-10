@@ -34,7 +34,7 @@ sources:
 - **三层治理导航**:
   - **Layer A (本 RFC — 理想目标与跨仓契约)**: `SYN-RFC-0078`
   - **交付与操作手册**: [SYN-RFC-0078 交付与使用说明](SYN-RFC-0078-DELIVERY-AND-USER-GUIDE.md)
-  - **Layer C (可落地实施计划)**: [PLAN-WGP-GEO-AND-ROUNDTRIP-BENCH.md](PLAN-WGP-GEO-AND-ROUNDTRIP-BENCH.md)（4 Phases · `PR-WG01..10`）· [PLAN-WGP-CALIB-VERIFICATION-SUITE.md](PLAN-WGP-CALIB-VERIFICATION-SUITE.md)（四重标定验证 `PR-WC01..03`）
+  - **Layer C (可落地实施计划)**: [PLAN-WGP-GEO-AND-ROUNDTRIP-BENCH.md](archive/plans/PLAN-WGP-GEO-AND-ROUNDTRIP-BENCH.md)（4 Phases · `PR-WG01..10`）· [PLAN-WGP-CALIB-VERIFICATION-SUITE.md](archive/plans/PLAN-WGP-CALIB-VERIFICATION-SUITE.md)（四重标定验证 `PR-WC01..03`）
   - **真值往返与标定测试集**: [WGP-RoundTrip-Bench v1 README](../benchmarks/wgp_roundtrip_bench/README.md) · [24 例清单 `manifest_v1.json`](../benchmarks/wgp_roundtrip_bench/manifest_v1.json) · [WGP-Calib-v1 10 件套 README](../benchmarks/wgp_calib_v1/README.md)
   - **衔接前置规范**: [SYN-RFC-0077 (`BlueprintAssembly-v1`)](SYN-RFC-0077-BLUEPRINT-SLICE-GROWTH-AND-ASSEMBLY.md) · [SYN-RFC-0076 (`EvalExpand-v1`)](SYN-RFC-0076-EVAL-EXPANSION-AND-SYNTHETIC-PROBING.md) · [SYN-RFC-0071 (`ReconBench-v1`)](SYN-RFC-0071-3D-MODEL-RECONSTRUCTION-BENCHMARK.md)
 - **关联核心仓库**: `aether`（Layer 0）、`wgp`（Layer 0.5）、`synapse`（Layer 2.5）、`forgekit`（Layer 2.5）、`asset-forge`（Layer 3）
@@ -134,7 +134,7 @@ flowchart LR
 
 ## §5 分阶段实施路线图 (Implementation Roadmap)
 
-详细逐 PR 文件映射与 `ubuntu24` 验收命令见 [PLAN-WGP-GEO-AND-ROUNDTRIP-BENCH.md](PLAN-WGP-GEO-AND-ROUNDTRIP-BENCH.md)：
+详细逐 PR 文件映射与 `ubuntu24` 验收命令见 [PLAN-WGP-GEO-AND-ROUNDTRIP-BENCH.md](archive/plans/PLAN-WGP-GEO-AND-ROUNDTRIP-BENCH.md)：
 - **Phase 1（`PR-WG01..03`）**：`@wgp` Schema 与静态校验器 + `synapse` `WgpGeoCompiler` 确定性几何编译器 + 8 例先导资产 **Gate A** 验证。
 - **Phase 2（`PR-WG04..06`）**：Google Drive 24 例 `WGP-RoundTrip-Bench v1` 清单、程序化真值网格切片器（$B_{\text{GT}}$）与 Gate A/B/C 三门禁评测看板。
 - **Phase 3（`PR-WG07..09`）**：`Image → WGP-Geo` 逆向拆解器、Powell 渲染轮廓连续参数精调闭环与 `forgekit` 参数联动。
