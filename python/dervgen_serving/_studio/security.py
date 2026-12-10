@@ -26,9 +26,7 @@ from typing import Any
 import numpy as np
 from synapse.errors import ContractValidationError
 
-from dervgen_serving.adapters import (
-    ServiceWeightsUnavailableError,
-)
+from dervgen_serving._errors import ServiceWeightsUnavailableError
 from dervgen_serving.schemas import (
     decode_ndarray,
     encode_ndarray,

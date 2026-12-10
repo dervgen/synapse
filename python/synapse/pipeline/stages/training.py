@@ -13,7 +13,7 @@ from synapse.errors import (
     ContractValidationError,
     QualityGateError,
 )
-from synapse.pipeline.bundle_worker import (
+from synapse.pipeline.registry import (
     BundleManifest,
     register_stage,
 )

@@ -3,7 +3,7 @@
 
 Registers ``video_to_3d_invert``, ``inverse_render_loop``, and
 ``delight_albedo`` stages with the
-:func:`~synapse.pipeline.bundle_worker.register_stage` decorator so
+:func:`~synapse.pipeline.registry.register_stage` decorator so
 they are discoverable by the ``JobBundleWorker``.
 """
 
@@ -16,7 +16,7 @@ from typing import Any
 
 import numpy as np
 
-from synapse.pipeline.bundle_worker import BundleManifest, register_stage
+from synapse.pipeline.registry import BundleManifest, register_stage
 from synapse.pipeline.sandbox import resolve_stage_optional_path, resolve_stage_output_path
 
 logger = logging.getLogger(__name__)

@@ -186,7 +186,7 @@ def _load_staged_gt_obj(slot_dir: Path) -> tuple[np.ndarray, np.ndarray] | None:
     """Load an external staged Ground-Truth mesh via canonical ``load_staged_mesh_file``."""
     if not slot_dir.is_dir():
         return None
-    from synapse.bench.wgp_roundtrip_staging import load_staged_mesh_file
+    from synapse.bench._wgp_mesh_io import load_staged_mesh_file
 
     for pat in ("*.obj", "*.glb"):
         cands = sorted(slot_dir.glob(pat))

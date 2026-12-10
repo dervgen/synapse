@@ -7,7 +7,7 @@ from pathlib import Path
 from typing import Any, Literal
 
 from synapse.errors import AssetNotFoundError, ContractValidationError
-from synapse.pipeline.bundle_worker import BundleManifest, register_stage
+from synapse.pipeline.registry import BundleManifest, register_stage
 from synapse.pipeline.sandbox import resolve_stage_output_path
 
 

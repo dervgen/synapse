@@ -110,7 +110,7 @@ class SAM2Adapter(BaseServingAdapter):
             resolved_video = Path(cleaned_video).expanduser().resolve()
             allowed = tuple(r.expanduser().resolve() for r in self._allowed_image_roots())
             if not any(resolved_video.is_relative_to(root) for root in allowed):
-                from dervgen_serving.studio_adapters import UnsafeImagePathError
+                from dervgen_serving._studio.security import UnsafeImagePathError
 
                 raise UnsafeImagePathError(
                     f"{UnsafeImagePathError.error_code}: video_path '{raw_video}' escapes allowed serving roots"
@@ -528,7 +528,7 @@ class TrellisAdapter(BaseServingAdapter):
         return bool(params.get("strict_real_3d", self._strict_real_3d))
 
     def _infer_torch(self, inputs: dict[str, Any], params: dict[str, Any]) -> dict[str, Any]:
-        from dervgen_serving.studio_adapters import Real3DRuntimeUnavailableError
+        from dervgen_serving._studio.security import Real3DRuntimeUnavailableError
 
         explicit_strict = params.get("strict_real_3d")
         if explicit_strict is True or (

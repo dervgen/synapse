@@ -301,7 +301,7 @@ class MultiLoRAManager:
         """
         import torch  # lazy
 
-        from synapse.adapters.lora.patcher import LoRAPatchHook
+        from synapse.adapters.lora._hook import LoRAPatchHook
 
         attached_hooks: list[tuple[LoRAPatchHook, Any]] = []
 

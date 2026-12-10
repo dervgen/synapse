@@ -1,6 +1,6 @@
 """Pipeline stage adapters for couture synthesis, OmniMorph-Forge, and Video-to-Asset.
 
-Registers 3 high-level workflow stages onto :class:`~synapse.pipeline.bundle_worker.JobBundleWorker`
+Registers 3 high-level workflow stages onto :class:`~synapse.pipeline.registry.JobBundleWorker`
 (expanding the worker registry from 28 to 31 stages):
 
 - ``couture_synth``: SYN-RFC-0073 / RFC 0120 couture synthesis (:mod:`synapse.couture.synth`)
@@ -28,7 +28,7 @@ from synapse.morph.perception import (
 )
 from synapse.morph.sanitizer import ReferenceSanitizer, compile_dual_level_freeze
 from synapse.morph.schemas import EXIT_OK, _to_synapse_exit_code
-from synapse.pipeline.bundle_worker import BundleManifest, register_stage
+from synapse.pipeline.registry import BundleManifest, register_stage
 from synapse.pipeline.video_to_asset import STAGE2_TIMEOUT_LIMIT_S, run_video_to_asset
 from synapse.recon.donor_probe_router import ProbeBackend
 

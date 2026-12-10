@@ -6,7 +6,7 @@ from __future__ import annotations
 from pathlib import Path
 
 from synapse.errors import ContractValidationError
-from synapse.pipeline.bundle_worker import BundleManifest, register_stage
+from synapse.pipeline.registry import BundleManifest, register_stage
 
 
 @register_stage("blueprint_grow_part")

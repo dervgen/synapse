@@ -22,7 +22,7 @@ from synapse.inspect.jev_critic import (
     MockJevTransport,
     VisualJevCritic,
 )
-from synapse.pipeline.bundle_worker import (
+from synapse.pipeline.registry import (
     BundleManifest,
     register_stage,
 )

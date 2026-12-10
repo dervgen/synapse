@@ -18,8 +18,8 @@ from typing import TYPE_CHECKING, Any
 
 from pydantic import ValidationError
 
+from dervgen_serving._studio.security import CommercialLicenseViolationError
 from dervgen_serving.schemas import ServingRequest, ServingResponse
-from dervgen_serving.studio_adapters import CommercialLicenseViolationError
 
 if TYPE_CHECKING:
     from http.server import BaseHTTPRequestHandler
