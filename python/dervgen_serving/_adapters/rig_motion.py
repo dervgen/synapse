@@ -579,6 +579,23 @@ class HamerAdapter(BaseServingAdapter):
     commercial_safe_alternative = "wham_comm"
     enforce_commercial_firewall = True
 
+    def _infer_with_weights(self, inputs: dict[str, Any], params: dict[str, Any]) -> dict[str, Any]:
+        from dervgen_serving._adapter_helpers import decorate_research_worker_output
+        from dervgen_serving.studio_adapters import ReconModelRunnerRegistry
+
+        svc_dir = self.cas_dir / self.meta.service_name
+        model_dir = svc_dir if svc_dir.is_dir() else None
+        if ReconModelRunnerRegistry.is_native_runtime_available(
+            self.meta.service_name, params=params, model_dir=model_dir
+        ):
+            raw = ReconModelRunnerRegistry.run_real_3d(
+                self.meta.service_name, model_dir, inputs, params
+            )
+            return decorate_research_worker_output(
+                raw, service_name=self.meta.service_name, license_id=self.license_id
+            )
+        return super()._infer_with_weights(inputs, params)
+
     def _infer_torch(self, inputs: dict[str, Any], params: dict[str, Any]) -> dict[str, Any]:
         torch = importlib.import_module("torch")
         device, model = self._load_strict_model(torch, params=params)
@@ -635,6 +652,26 @@ class SmirkAdapter(BaseServingAdapter):
     license_id = "FLAME-NonCommercial"
     commercial_safe_alternative = "face_landmark_ba"
     enforce_commercial_firewall = True
+
+    def _infer_with_weights(self, inputs: dict[str, Any], params: dict[str, Any]) -> dict[str, Any]:
+        from dervgen_serving._adapter_helpers import decorate_research_worker_output
+        from dervgen_serving.studio_adapters import ReconModelRunnerRegistry
+
+        svc_dir = self.cas_dir / self.meta.service_name
+        model_dir = svc_dir if svc_dir.is_dir() else None
+        if ReconModelRunnerRegistry.is_native_runtime_available(
+            self.meta.service_name, params=params, model_dir=model_dir
+        ):
+            raw = ReconModelRunnerRegistry.run_real_3d(
+                self.meta.service_name, model_dir, inputs, params
+            )
+            return decorate_research_worker_output(
+                raw,
+                service_name=self.meta.service_name,
+                license_id=self.license_id,
+                extra_defaults={"blendshape_names": list(ARKIT52_NAMES)},
+            )
+        return super()._infer_with_weights(inputs, params)
 
     def _infer_torch(self, inputs: dict[str, Any], params: dict[str, Any]) -> dict[str, Any]:
         torch = importlib.import_module("torch")

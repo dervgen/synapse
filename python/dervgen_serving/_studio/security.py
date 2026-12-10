@@ -149,6 +149,20 @@ _RECON_MODEL_SPECS: dict[str, ReconModelRunnerSpec] = {
         pipeline_attr="MVAdapterI2MVSDXLPipeline",
         env_worker_var="DERVGEN_RECON_WORKER_MV_ADAPTER_ICLIGHT",
     ),
+    "hamer": ReconModelRunnerSpec(
+        model_id="hamer",
+        native_module="hamer.models",
+        pipeline_attr="load_hamer",
+        env_worker_var="DERVGEN_RECON_WORKER_HAMER",
+        required_outputs=("left_hand_joints", "right_hand_joints", "hand_confidence"),
+    ),
+    "smirk": ReconModelRunnerSpec(
+        model_id="smirk",
+        native_module="smirk.models",
+        pipeline_attr="SmirkEncoder",
+        env_worker_var="DERVGEN_RECON_WORKER_SMIRK",
+        required_outputs=("arkit52_weights", "jaw_pose", "gaze_direction"),
+    ),
 }
 
 
@@ -380,9 +394,15 @@ def _invoke_isolated_worker(
         "inputs": inputs,
         "params": {k: v for k, v in params.items() if k != "worker_cmd"},
     }
+    py_root = str(Path(__file__).resolve().parents[2])
+    env = dict(os.environ)
+    existing_pp = env.get("PYTHONPATH", "")
+    if py_root not in existing_pp.split(os.pathsep):
+        env["PYTHONPATH"] = f"{py_root}{os.pathsep}{existing_pp}" if existing_pp else py_root
     proc = subprocess.run(  # noqa: S603
         argv,
         input=json.dumps(req_payload),
+        env=env,
         capture_output=True,
         text=True,
         timeout=timeout_sec,
@@ -404,6 +424,16 @@ def _invoke_isolated_worker(
         raise Real3DRuntimeUnavailableError(
             f"ERR_REAL_3D_RUNTIME_UNAVAILABLE: isolated worker for '{model_id}' must emit a JSON object"
         )
+    if bool(out.get("is_mock", False)):
+        err = Real3DRuntimeUnavailableError(
+            f"ERR_WORKER_UNAVAILABLE: isolated worker for '{model_id}' returned is_mock=True (NEG-207-08).",
+            agent_fix_hint=(
+                f"Provide a real weight-backed worker for '{model_id}'; "
+                "mock outputs are forbidden on serving acceptance paths."
+            ),
+        )
+        err.error_code = "ERR_WORKER_UNAVAILABLE"
+        raise err
     _validate_runner_output_payload(out, spec or _RECON_MODEL_SPECS.get(model_id), params)
     out.setdefault("inference_backend", "isolated_worker_3d")
     out["real_3d_model"] = True

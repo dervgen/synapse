@@ -459,6 +459,18 @@ class ServingEngine:
         try:
             with self.vram_manager.pin_model(key, req_gb, allow_offload=allow_offload):
                 outputs = adapter.infer(req.inputs, effective_params)
+            if (
+                not self.allow_mock
+                and not effective_params.get("allow_synthetic_reference", False)
+                and isinstance(outputs, dict)
+                and outputs.get("is_mock") is True
+            ):
+                err = ServiceWeightsUnavailableError(
+                    f"ERR_WORKER_UNAVAILABLE: service '{key}' returned is_mock=True in non-mock serving mode (NEG-207-08).",
+                    agent_fix_hint=f"Stage real weights or worker for '{key}'; mock outputs are rejected fail-closed.",
+                )
+                err.error_code = "ERR_WORKER_UNAVAILABLE"
+                raise err
             elapsed = time.monotonic() - t0
             body = ServingResponse(
                 status="ok",
@@ -513,8 +525,14 @@ class ServingEngine:
                 error_message=f"{exc} Hint: {exc.agent_fix_hint}",
                 elapsed_seconds=elapsed,
             ).model_dump()
+            comm_ok = bool(getattr(adapter, "commercial_allowed", True))
             body["error_code"] = getattr(exc, "error_code", "ERR_MODEL_WEIGHTS_INVALID")
-            body["agent_fix_hint"] = exc.agent_fix_hint
+            body["agent_fix_hint"] = (
+                exc.agent_fix_hint or f"Stage verified weights or worker for '{key}'."
+            )
+            body["commercial_allowed"] = comm_ok
+            body["license_id"] = str(getattr(adapter, "license_id", "Apache-2.0"))
+            body["compliance_tier"] = "production_safe" if comm_ok else "research_only"
             return int(HTTPStatus.SERVICE_UNAVAILABLE), body
         except (ValueError, ValidationError) as exc:
             elapsed = time.monotonic() - t0

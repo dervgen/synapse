@@ -47,6 +47,7 @@ from synapse.metrics.face_texture import (
 )
 from synapse.recon._human_glb_io import _write_png_stdlib
 from synapse.recon.face_tex.delight_pbr import decompose_skin_pbr_classical
+from synapse.recon.face_tex.facial_hair_eyewear import apply_facial_hair_modifier_uv
 from synapse.recon.face_tex.fitting import _project_points
 from synapse.recon.face_tex.ingest import FrameHint
 from synapse.recon.face_tex.packager import validate_facial_pbr_pack
@@ -515,6 +516,7 @@ def build_gt_facial_head(
     oily_tzone_boost: float = 0.0,
     age_wrinkle_strength: float = 0.0,
     gnm_weights_path: str | Path | None = None,
+    modifier: str = "",
 ) -> SynthesizedHeadGT:
     """Deterministically synthesize a known 3D facial head + full 10+1 channel GT PBR pack."""
     rng = np.random.default_rng(seed)
@@ -550,27 +552,26 @@ def build_gt_facial_head(
 
     gt_albedo = np.broadcast_to(base_rgb, (resolution, resolution, 3)).copy()
     gt_albedo += pigment[..., None]
-    gt_albedo[..., 0] = np.clip(
-        gt_albedo[..., 0] + 0.075 * lips_m + 0.03 * cheek_blush - 0.14 * brows_m - 0.12 * mole,
-        0.05,
-        0.84,
-    )
-    gt_albedo[..., 1] = np.clip(
-        gt_albedo[..., 1] - 0.050 * lips_m - 0.01 * cheek_blush - 0.12 * brows_m - 0.10 * mole,
-        0.05,
-        0.80,
-    )
-    gt_albedo[..., 2] = np.clip(
-        gt_albedo[..., 2] - 0.040 * lips_m - 0.01 * cheek_blush - 0.10 * brows_m - 0.08 * mole,
-        0.04,
-        0.78,
-    )
+    for ch, (lp, cb, br, ml, lo, hi) in enumerate(
+        (
+            (0.075, 0.03, -0.14, -0.12, 0.05, 0.84),
+            (-0.050, -0.01, -0.12, -0.10, 0.05, 0.80),
+            (-0.040, -0.01, -0.10, -0.08, 0.04, 0.78),
+        )
+    ):
+        gt_albedo[..., ch] = np.clip(
+            gt_albedo[..., ch] + lp * lips_m + cb * cheek_blush + br * brows_m + ml * mole, lo, hi
+        )
     gt_albedo_f32 = gt_albedo.astype(np.float32)
 
     spec_hint = np.zeros((resolution, resolution), dtype=np.float32)
     gt_pack = decompose_skin_pbr_classical(
         gt_albedo_f32, spec_hint, uv_space, visibility_mask=valid.astype(np.float32)
     )
+    if modifier:
+        gt_pack.albedo, gt_pack.roughness, _ = apply_facial_hair_modifier_uv(
+            gt_pack.albedo, gt_pack.roughness, regions, modifier=modifier, seed=seed
+        )
     if oily_tzone_boost > 0.0:
         tzone = np.clip(regions["forehead_tzone"] + regions["nose_tzone"], 0.0, 1.0)
         gt_pack.roughness = np.clip(
@@ -581,45 +582,41 @@ def build_gt_facial_head(
         ).astype(np.float32)
 
     # Populate calibrated GT dynamic wrinkle bank (4 anatomical zones)
-    forehead_w = np.zeros((resolution, resolution, 3), dtype=np.float32)
-    forehead_w[..., 2] = 1.0
-    fh_wave = np.sin(2.0 * np.pi * yy * 18.0) * regions["forehead_tzone"]
-    forehead_w[..., 1] = (0.35 + 0.25 * age_wrinkle_strength) * fh_wave
-    forehead_w /= np.maximum(np.linalg.norm(forehead_w, axis=-1, keepdims=True), 1e-8)
-
-    crows_w = np.zeros((resolution, resolution, 3), dtype=np.float32)
-    crows_w[..., 2] = 1.0
-    cf_wave = np.sin(2.0 * np.pi * (xx * 14.0 + yy * 14.0)) * regions["eye_sockets"]
-    crows_w[..., 0] = (0.30 + 0.20 * age_wrinkle_strength) * cf_wave
-    crows_w /= np.maximum(np.linalg.norm(crows_w, axis=-1, keepdims=True), 1e-8)
-
-    naso_w = np.zeros((resolution, resolution, 3), dtype=np.float32)
-    naso_w[..., 2] = 1.0
-    nf_wave = np.cos(2.0 * np.pi * (xx * 10.0 - yy * 8.0)) * cheek_blush
-    naso_w[..., 0] = (0.28 + 0.20 * age_wrinkle_strength) * nf_wave
-    naso_w /= np.maximum(np.linalg.norm(naso_w, axis=-1, keepdims=True), 1e-8)
-
-    glab_w = np.zeros((resolution, resolution, 3), dtype=np.float32)
-    glab_w[..., 2] = 1.0
-    gl_wave = np.sin(2.0 * np.pi * xx * 22.0) * regions["eyebrows"]
-    glab_w[..., 0] = (0.32 + 0.20 * age_wrinkle_strength) * gl_wave
-    glab_w /= np.maximum(np.linalg.norm(glab_w, axis=-1, keepdims=True), 1e-8)
-
-    gt_pack.wrinkle_bank = DynamicWrinkleBank(
-        source="prior",
-        normal_deltas={
-            "brow_raise": forehead_w.astype(np.float32),
-            "brow_frown": glab_w.astype(np.float32),
-            "eye_squint": crows_w.astype(np.float32),
-            "nasolabial_smile": naso_w.astype(np.float32),
-        },
-        tension_weights={
-            "brow_raise": 0.45,
-            "brow_frown": 0.40,
-            "eye_squint": 0.35,
-            "nasolabial_smile": 0.40,
-        },
+    w_specs = (
+        (
+            "brow_raise",
+            1,
+            0.35 + 0.25 * age_wrinkle_strength,
+            np.sin(2.0 * np.pi * yy * 18.0) * regions["forehead_tzone"],
+        ),
+        (
+            "brow_frown",
+            0,
+            0.32 + 0.20 * age_wrinkle_strength,
+            np.sin(2.0 * np.pi * xx * 22.0) * regions["eyebrows"],
+        ),
+        (
+            "eye_squint",
+            0,
+            0.30 + 0.20 * age_wrinkle_strength,
+            np.sin(2.0 * np.pi * (xx * 14.0 + yy * 14.0)) * regions["eye_sockets"],
+        ),
+        (
+            "nasolabial_smile",
+            0,
+            0.28 + 0.20 * age_wrinkle_strength,
+            np.cos(2.0 * np.pi * (xx * 10.0 - yy * 8.0)) * cheek_blush,
+        ),
     )
+    normal_deltas: dict[str, np.ndarray] = {}
+    for w_name, w_axis, w_amp, w_wave in w_specs:
+        w_arr = np.zeros((resolution, resolution, 3), dtype=np.float32)
+        w_arr[..., 2] = 1.0
+        w_arr[..., w_axis] = w_amp * w_wave
+        normal_deltas[w_name] = (
+            w_arr / np.maximum(np.linalg.norm(w_arr, axis=-1, keepdims=True), 1e-8)
+        ).astype(np.float32)
+    gt_pack.wrinkle_bank = DynamicWrinkleBank(source="prior", normal_deltas=normal_deltas)
 
     # Clean de-glinted iris subpack
     iris_r = max(32, resolution // 4)
