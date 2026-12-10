@@ -9,6 +9,10 @@ that never import ``synapse.pipeline``.
 
 from __future__ import annotations
 
+from synapse.pipeline.stages.blueprint import (
+    handle_blueprint_assemble,
+    handle_blueprint_grow_part,
+)
 from synapse.pipeline.stages.core import (
     handle_fgpp_validate,
     handle_neural_video_generate,
@@ -58,6 +62,8 @@ from synapse.pipeline.stages.workflow import (
 __all__ = [
     "handle_anatomical_refine",
     "handle_asset_inspect_3d",
+    "handle_blueprint_assemble",
+    "handle_blueprint_grow_part",
     "handle_composable_human_export",
     "handle_couture_synth",
     "handle_delight_albedo",
