@@ -1,0 +1,330 @@
+# Nano Banana 3 Prompt Bank for BlueprintBench-v1 (SYN-RFC-0077)
+#
+# 3-Step Curation Workflow:
+#   Step 1: Generate lossless 2K ortho + 4K Contact Sheet + 4-color topology PNGs in Nano Banana 3
+#           and save each case under data/blueprints_staging/<slot_id>/
+#   Step 2: Run 3D growth/assembly & build review bundle (PR-BP01..06 + PR-BP13A)
+#   Step 3: Perform 6-item human visual/topology review; approved cases lock SHA256/SimHash64
+#           into benchmarks/blueprint_bench/manifest_v1.json (training_allowed: false, NEG-BP03/BP09)
+
+schema_version: "blueprint_prompt_bank.v1"
+benchmark_name: "BlueprintBench-v1"
+spec_ref: "SYN-RFC-0077"
+provenance_policy:
+  source: "nano_banana_3_web"
+  training_allowed: false
+  commercial_eval_allowed: true
+
+recommended_workbench_settings:
+  mime_type: "image/png"
+  aspect_ratio: "1:1"
+  thinking_level: "high"
+  ortho_resolution: "2K"
+  contact_sheet_resolution: "4K"
+  guide_resolution: "2K_or_4K"
+  alignment_frame_spec: "2px #CCCCCC light-gray square border with 10% empty margin on all four sides"
+  color_legend:
+    base_wire: "#000000"
+    sharp_crease_and_interface: "#FF0000"
+    primary_edge_loop: "#0066FF"
+    symmetry_and_uv_seam: "#00B84C"
+
+cases:
+  # =========================================================================
+  # Tier S1: Single-Part Geometry, Hollow Cavities & Hard-Surface Overhangs
+  # =========================================================================
+  - slot_id: "BP01_ceramic_mug_hollow"
+    tier: "S1_single_cavity"
+    domain_category: "generic_rigid"
+    growth_engine: "slice_sdf_512"
+    metric_bbox_m: [0.12, 0.10, 0.09]
+    required_files:
+      - "ortho_front.png"
+      - "ortho_side.png"
+      - "ortho_top.png"
+      - "slices_y_4x4_4k.png"
+      - "guides_front.png"
+    prompts:
+      ortho_front: >
+        Strict orthographic technical CAD wireframe elevation (front view with D-shaped handle
+        extending cleanly to the right side) of a thick-walled ceramic coffee mug with gently
+        tapered cylindrical body and smooth beveled rim. Hidden-line removal ENABLED (solid opaque
+        white occlusion, NO back-facing see-through lines), crisp #000000 quad wireframe on pure
+        #FFFFFF background, thin 2px #CCCCCC square alignment frame with 10% margin, zero shading,
+        zero perspective, 2K lossless PNG, 1:1.
+      ortho_side_and_top: >
+        Using [ortho_front.png] as exact 3D proportion and height anchor: render strict orthographic
+        90-degree side view (handle facing camera) and 90-degree top-down view (clearly showing the
+        hollow interior cavity wall thickness and right-side handle profile) inside the identical
+        #CCCCCC alignment frame with 10% margin. Hidden-line removal enabled, crisp #000000 lines
+        on #FFFFFF background, 2K lossless PNG, 1:1.
+      slices_y_4x4_4k: >
+        Based strictly on [ortho_front.png] and [ortho_top.png]: generate a strict 4x4 uniform
+        contact sheet grid (16 equal square cells separated by crisp 4px #CCCCCC dividers, NO text
+        labels overlapping shapes) showing 16 evenly spaced horizontal cross-section slices from
+        bottom base (cell #1 top-left, t=0.03) to top rim (cell #16 bottom-right, t=0.97) along the
+        Y axis. Pure #404040 solid fill for ceramic wall and handle cross-section, crisp #000000
+        outer and inner cavity contours, pure #FFFFFF for background, hollow interior cavity, and
+        the open gap inside the handle loop. Identical centered scale in all cells, lossless 4K PNG, 1:1.
+      guides_front: >
+        Using [ortho_front.png] as exact pixel-locked silhouette anchor: draw 4-color quad retopology
+        guide lines ONLY on pure #FFFFFF background: pure #FF0000 RED on rim bevel, base foot crease,
+        and handle-to-body attachment seams; pure #0066FF BLUE on primary horizontal body and handle
+        ring edge loops; pure #00B84C GREEN on vertical symmetry seam; thin #000000 BLACK for base
+        silhouette. Keep identical #CCCCCC alignment frame, lossless 2K PNG, 1:1.
+
+  - slot_id: "BP02_mechanical_bracket_slots"
+    tier: "S1_single_cavity"
+    domain_category: "generic_rigid"
+    growth_engine: "slice_triplanar_512"
+    metric_bbox_m: [0.18, 0.14, 0.12]
+    required_files:
+      - "ortho_front.png"
+      - "ortho_side.png"
+      - "ortho_top.png"
+      - "slices_x_4x4_4k.png"
+      - "slices_y_4x4_4k.png"
+      - "slices_z_4x4_4k.png"
+      - "guides_front.png"
+    prompts:
+      ortho_front: >
+        Strict orthographic CAD wireframe elevation (front view) of an anodized CNC-machined L-shaped
+        mechanical mounting bracket with a central triangular gusset rib, two oblong bolt through-slots
+        on the base flange, and a stepped cylindrical bearing bore through the vertical wall.
+        Hidden-line removal ENABLED, crisp #000000 wireframe on pure #FFFFFF background, 2px #CCCCCC
+        alignment frame with 10% margin, zero perspective, 2K lossless PNG, 1:1.
+      slices_triplanar_4x4_4k: >
+        Using [ortho_front.png], [ortho_side.png], and [ortho_top.png] as exact geometric anchors:
+        generate three separate 4x4 uniform 4K contact sheets along X (left-to-right), Y (bottom-to-top),
+        and Z (front-to-back) axes respectively (16 cells per sheet separated by 4px #CCCCCC borders,
+        no overlapping labels). Fill solid aluminum sections with flat #404040, crisp #000000 outer
+        and inner bore/slot outlines, pure #FFFFFF for exterior air and all through-holes/slots.
+        Lossless 4K PNG, 1:1.
+      guides_front: >
+        Pixel-locked to [ortho_front.png]: mark all 90-degree CNC chamfers, gusset edges, and bore
+        rims in pure #FF0000 RED; bore and slot support edge loops in #0066FF BLUE; mirror centerline
+        in #00B84C GREEN; base contour in thin #000000 BLACK on pure #FFFFFF background. 2K PNG, 1:1.
+
+  - slot_id: "BP03_stiletto_shoe_cavity"
+    tier: "S1_single_cavity"
+    domain_category: "footwear"
+    growth_engine: "slice_triplanar_512"
+    metric_bbox_m: [0.09, 0.16, 0.25]
+    required_files:
+      - "ortho_front.png"
+      - "ortho_side.png"
+      - "ortho_top.png"
+      - "slices_y_4x4_4k.png"
+      - "slices_z_4x4_4k.png"
+      - "guides_side.png"
+    prompts:
+      ortho_side: >
+        Strict orthographic left-side profile CAD wireframe of a single left-foot haute couture
+        pointed-toe stiletto pump with 10cm slender heel, clean arch curvature, and smooth collar
+        opening. Hidden-line removal ENABLED, crisp #000000 quad wireframe on pure #FFFFFF background,
+        2px #CCCCCC alignment frame with 10% margin, zero perspective, 2K lossless PNG, 1:1.
+      slices_y_and_z_4x4_4k: >
+        Using [ortho_side.png], [ortho_front.png], and [ortho_top.png]: generate two 4x4 uniform 4K
+        contact sheets — one along Y (heel tip to top collar) and one along Z (heel back to pointed
+        toe) — clearly capturing the thin slender stiletto heel cross-section and the hollow foot-last
+        interior cavity in pure #FFFFFF against flat #404040 shoe shell walls and crisp #000000
+        outlines. 4px #CCCCCC dividers, no text overlays, lossless 4K PNG, 1:1.
+      guides_side: >
+        Pixel-locked to [ortho_side.png]: mark sole-to-upper seam, heel-seat junction, and collar
+        rim in pure #FF0000 RED; toe-box and heel-cup shaping loops in #0066FF BLUE; outsole center
+        and back-heel UV seam in #00B84C GREEN; base lines in #000000 BLACK on #FFFFFF. 2K PNG, 1:1.
+
+  # =========================================================================
+  # Tier S2: Isolated Humanoid Limbs & High-Precision Micro-Anatomy
+  # =========================================================================
+  - slot_id: "BP04_human_arm_quadloft"
+    tier: "S2_limb_micro"
+    domain_category: "limb_organic"
+    growth_engine: "quad_loft"
+    metric_bbox_m: [0.65, 0.12, 0.12]
+    required_files:
+      - "ortho_front.png"
+      - "ortho_top.png"
+      - "slices_limb_4x4_4k.png"
+      - "guides_front.png"
+    prompts:
+      ortho_front: >
+        Strict orthographic front technical wireframe of an isolated left human arm (from clean flat
+        deltoid shoulder cut plane on the left to clean flat wrist cut plane on the right, relaxed
+        straight anatomical alignment along the horizontal X axis, NO hand attached). Hidden-line
+        removal ENABLED, clean quad edge flow in #000000 on pure #FFFFFF, 2px #CCCCCC alignment
+        frame with 10% margin, 2K lossless PNG, 1:1.
+      slices_limb_4x4_4k: >
+        Using [ortho_front.png] and [ortho_top.png]: generate a strict 4x4 uniform 4K contact sheet
+        of 16 sequential cross-section slices along the arm bone axis from shoulder open interface
+        ring (cell #1, t=0.02) through bicep, elbow, and forearm to wrist open interface ring
+        (cell #16, t=0.98). Flat #404040 interior fill, crisp #000000 elliptical/anatomical contours,
+        pure #FFFFFF exterior, identical centered alignment in every cell, 4px #CCCCCC dividers, 4K PNG.
+      guides_front: >
+        Pixel-locked to [ortho_front.png]: mark shoulder and wrist open connection boundary rings
+        in pure #FF0000 RED; deltoid, bicep, elbow crease, and wrist deformation loops in #0066FF
+        BLUE; underside inner-arm UV seam line in #00B84C GREEN; base quad lines in #000000 BLACK
+        on pure #FFFFFF. 2K PNG, 1:1.
+
+  - slot_id: "BP05_human_hand_five_fingers"
+    tier: "S2_limb_micro"
+    domain_category: "hand_detail"
+    growth_engine: "slice_triplanar_512"
+    metric_bbox_m: [0.10, 0.20, 0.04]
+    required_files:
+      - "ortho_dorsal.png"
+      - "ortho_palmar.png"
+      - "ortho_side.png"
+      - "slices_x_4x4_4k.png"
+      - "slices_y_4x4_4k.png"
+      - "slices_z_4x4_4k.png"
+      - "guides_dorsal.png"
+    prompts:
+      ortho_dorsal: >
+        Strict orthographic dorsal (back-of-hand) CAD wireframe of an isolated left human hand from
+        flat wrist cut plane at bottom to fingertips at top, all five fingers naturally straight and
+        clearly spread apart with crisp white gaps between every adjacent finger, realistic knuckle
+        and fingernail proportions. Hidden-line removal ENABLED, clean quad wireframe in #000000 on
+        pure #FFFFFF background, 2px #CCCCCC alignment frame with 10% margin, 2K lossless PNG, 1:1.
+      slices_triplanar_4x4_4k: >
+        Using [ortho_dorsal.png], [ortho_palmar.png], and [ortho_side.png]: generate three separate
+        4x4 uniform 4K contact sheets along X (thumb-to-pinky), Y (wrist-to-fingertips, showing the
+        wrist ring expanding into palm then splitting cleanly into 5 distinct separated finger ovals),
+        and Z (palm-to-dorsal thickness). Flat #404040 solid interior, crisp #000000 contours, pure
+        #FFFFFF background and wide crisp white gaps between all five fingers with zero merging.
+        4px #CCCCCC grid borders, no labels, lossless 4K PNG, 1:1.
+      guides_dorsal: >
+        Pixel-locked to [ortho_dorsal.png]: mark flat wrist interface cut rim and fingernail plate
+        creases in pure #FF0000 RED; MCP, PIP, DIP knuckle deformation edge loops around every finger
+        and thumb base loop in #0066FF BLUE; palm-to-dorsal side UV seam boundary in #00B84C GREEN;
+        base quad flow in #000000 BLACK on pure #FFFFFF. 4K PNG, 1:1.
+
+  - slot_id: "BP06_human_head_neutral"
+    tier: "S2_limb_micro"
+    domain_category: "head_detail"
+    growth_engine: "slice_triplanar_512"
+    metric_bbox_m: [0.18, 0.26, 0.22]
+    required_files:
+      - "ortho_front.png"
+      - "ortho_side.png"
+      - "ortho_back.png"
+      - "slices_y_4x4_4k.png"
+      - "slices_z_4x4_4k.png"
+      - "guides_front.png"
+    prompts:
+      ortho_front: >
+        Strict orthographic front CAD wireframe of a bald stylized-realistic human head with neutral
+        relaxed expression, ears visible, terminating in a clean flat horizontal neck base cut plane
+        at the bottom. Hidden-line removal ENABLED, clean facial animation quad topology in #000000
+        on pure #FFFFFF, 2px #CCCCCC alignment frame with 10% margin, 2K lossless PNG, 1:1.
+      slices_y_and_z_4x4_4k: >
+        Using [ortho_front.png] and [ortho_side.png]: generate two 4x4 uniform 4K contact sheets —
+        Y axis (neck base cut plane to skull crown) and Z axis (back of skull to nose tip) —
+        accurately capturing neck cylinder, jawline, ear silhouettes, nose bridge, brow ridge, and
+        cranium contour. Flat #404040 solid fill, crisp #000000 contours, pure #FFFFFF background,
+        4px #CCCCCC dividers, lossless 4K PNG, 1:1.
+      guides_front: >
+        Pixel-locked to [ortho_front.png]: mark neck base open interface ring, ear root border, and
+        eyelid/lip borders in pure #FF0000 RED; concentric eye mask loops, nasolabial/mouth loops,
+        and jaw loop in #0066FF BLUE; vertical facial symmetry axis in #00B84C GREEN; base facial
+        quad wireframe in #000000 BLACK on pure #FFFFFF. 4K PNG, 1:1.
+
+  # =========================================================================
+  # Tier S3: Non-Watertight Standalone Hair (Scalp Attach, Never Boolean Merged)
+  # =========================================================================
+  - slot_id: "BP07_hair_layered_wavy_cards"
+    tier: "S3_hair_standalone"
+    domain_category: "hair_groom"
+    growth_engine: "hair_groom_pack"
+    metric_bbox_m: [0.24, 0.34, 0.26]
+    required_files:
+      - "hair_front.png"
+      - "hair_side.png"
+      - "hair_back.png"
+      - "hair_top.png"
+    prompts:
+      hair_4views_alpha: >
+        Using [BP06_human_head_neutral/ortho_front.png] (and matching side/back/top views) strictly
+        as the pixel-locked scalp shape and camera anchor: generate ONLY a standalone layered
+        shoulder-length wavy dark-brown hairstyle fitted naturally onto the scalp contour, shown in
+        strict orthographic front, left-side, back, and top views. Emphasize clear continuous strand
+        flow directionality, natural crown hair part, and wispy layered hair-card silhouette under
+        flat shadowless 5500K diffuse studio lighting. Pure transparent alpha channel background
+        (true alpha PNG, NO checkerboard, NO mannequin head skin baked into hair layer), 2K PNG, 1:1.
+
+  - slot_id: "BP08_hair_stylized_clumps"
+    tier: "S3_hair_standalone"
+    domain_category: "hair_clumps"
+    growth_engine: "slice_sdf_512"
+    metric_bbox_m: [0.24, 0.32, 0.26]
+    required_files:
+      - "ortho_front.png"
+      - "ortho_side.png"
+      - "ortho_back.png"
+      - "slices_y_4x4_4k.png"
+      - "guides_front.png"
+    prompts:
+      ortho_and_slices: >
+        Using [BP06_human_head_neutral] strictly as inner skull boundary anchor: design a standalone
+        stylized sculpted multi-clump anime/figurine hairstyle (fitted scalp cap + swept front bangs
+        + distinct tapered side and back hair locks) in strict orthographic hidden-line wireframe
+        (front/side/back 2K PNG) plus a 4x4 4K Y-axis cross-section contact sheet showing the hollow
+        interior skull cavity (#FFFFFF) surrounded by distinct separated hair-clump cross-sections
+        (#404040 fill, #000000 outlines) so hair never merges into a solid skull block. 1:1 PNG.
+
+  # =========================================================================
+  # Tier S4: Full Multi-Part Modular Assembly Hero Benchmarks
+  # =========================================================================
+  - slot_id: "BP09_humanoid_modular_assembly"
+    tier: "S4_full_assembly"
+    domain_category: "body_skin"
+    growth_engine: "multi_part_assembly"
+    metric_bbox_m: [1.65, 1.75, 0.35]
+    parts_composition:
+      - "torso_base (new Y-axis 4x4 4K sheet + ortho + guides)"
+      - "head_main (linked from BP06_human_head_neutral)"
+      - "arm_l (linked from BP04_human_arm_quadloft)"
+      - "hand_l (linked from BP05_human_hand_five_fingers)"
+      - "arm_r (mirror_clone of arm_l)"
+      - "hand_r (mirror_clone of hand_l)"
+      - "hair_main (linked from BP07 or BP08 via scalp_surface_attach)"
+    required_files:
+      - "macro_ref/full_front.png"
+      - "macro_ref/full_side.png"
+      - "parts/torso_base/ortho_front.png"
+      - "parts/torso_base/ortho_side.png"
+      - "parts/torso_base/slices_y_4x4_4k.png"
+      - "parts/torso_base/guides_front.png"
+      - "assembly_blueprint.v1.json"
+    prompts:
+      macro_ref_and_torso: >
+        1) Generate full-body A-pose orthographic front and side technical line drawings (2K PNG,
+        #CCCCCC alignment frame) establishing exact height ratios for head, torso, arms, hands, and
+        legs as the global assembly scale reference.
+        2) Generate isolated torso_base (from pelvis/hip base to neck base, arms cleanly removed at
+        flat circular deltoid shoulder cut sockets, head removed at flat neck cut socket): 2K hidden-line
+        front/side/back wireframes, 4K 4x4 Y-axis contact sheet slices (#404040 fill, #000000 contour,
+        #FFFFFF outside), and 4-color topology guide marking neck and shoulder open socket rims in
+        pure #FF0000 RED and ribcage/waist/pelvis loops in #0066FF BLUE.
+
+  - slot_id: "BP10_armored_character_with_props"
+    tier: "S4_full_assembly"
+    domain_category: "apparel"
+    growth_engine: "multi_part_assembly"
+    metric_bbox_m: [1.70, 1.78, 0.42]
+    required_files:
+      - "macro_ref/full_front.png"
+      - "parts/tunic_open_shell/ortho_front.png"
+      - "parts/tunic_open_shell/slices_y_4x4_4k.png"
+      - "parts/pauldron_l/ortho_front.png"
+      - "parts/pauldron_l/slices_y_4x4_4k.png"
+      - "assembly_blueprint.v1.json"
+    prompts:
+      tunic_and_pauldron: >
+        1) Open-shell sleeveless sci-fi/fantasy tunic (topology_policy: open_surface_allowed): 2K
+        orthographic front/side/back wireframes + 4K 4x4 Y-axis cross-section contact sheet showing
+        thin open hollow garment wall (#404040 ring, #FFFFFF hollow center for torso, open collar,
+        armholes, and bottom hem marked in #FF0000 RED).
+        2) Layered rigid left shoulder pauldron armor piece: 2K orthographic wireframes + 4K 4x4
+        contact sheet + 4-color guide (#FF0000 hard armor bevels, #0066FF curvature loops) designed
+        to attach via RigidSocketMount on socket_shoulder_l and mirror to socket_shoulder_r.

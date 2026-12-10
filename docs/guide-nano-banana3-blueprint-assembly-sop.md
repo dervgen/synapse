@@ -269,3 +269,14 @@ data/blueprints_staging/pilot_human_v1/
 - [ ] 语义布线图严格仅用 `#FF0000` / `#0066FF` / `#00B84C` / `#000000` 四色且与正交轮廓像素对齐；
 - [ ] 头发作为独立 `WearableSlot.HairScalp` 部件存放，未与头模实心合并；
 - [ ] 清单中显式标注 `"training_allowed": false`（严守 `NEG-BP03` 反蒸馏合规红线）。
+
+---
+
+## §6 测试集合三步构建与人工核查入库流程 (`BlueprintBench-v1`)
+
+如需将生成的蓝图与 3D 产出正式沉淀为回归测试集合（详见 [BlueprintBench-v1 README](../benchmarks/blueprint_bench/README.md)），严格按以下三步执行：
+
+1. **Step 1（按标准题库出图）**：直接从 [nano_banana3_prompts_v1.yaml](../benchmarks/blueprint_bench/nano_banana3_prompts_v1.yaml) 选取 `BP01..BP10` 槽位（推荐先出 `BP01` 内腔杯、`BP05` 五指左手、`BP09` 完整人体分件组装 3 个代表案例），在 Nano Banana 3 生成全套 2K/4K 无损 PNG，按槽位名落盘到 `data/blueprints_staging/<slot_id>/`。
+2. **Step 2（自动生模与生成核查看板）**：待 `PR-BP01..06` 与 `PR-BP13A` 落地后，执行 `synapse recon blueprint curate build-review data/blueprints_staging/<slot_id>`（或在 `asset-forge` 蓝图工作台一键运行），自动完成 512 层生长/组装并输出 `.glb` 与零 CDN 交互式人工核查 HTML 看板。
+3. **Step 3（人工 6 项 Rubric 核查与签收锁死）**：在审核看板或 `asset-forge` 视口逐项核验 `R1..R6`（源图规范、剪影比例、内腔/五指分离、表面无 Z 轴阶梯、布线与接口焊缝、头发零穿模）；全部通过后执行 `synapse recon blueprint curate approve` 锁定 `SHA256` 与 `SimHash64` 写入 [manifest_v1.json](../benchmarks/blueprint_bench/manifest_v1.json) 并将大图/模型归档至 `Tier-Drive`（未达标样本标记 `needs_regen` 调整 Prompt 后重跑，严守 `NEG-BP09`）。
+
