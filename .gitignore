@@ -60,6 +60,7 @@ tmp/
 data/datasets/
 data/benchmarks/
 data/benchmarks_staging/
+data/blueprints_staging/
 data/golden_datasets/
 
 # L-Asset external cache & archives (RFC 0062)
