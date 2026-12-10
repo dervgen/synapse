@@ -514,3 +514,67 @@ def _check_face_tex_contracts() -> list[str]:
         errors.append(f"Failed to verify dervgen_serving face routes: {exc}")
 
     return errors
+
+
+def _check_syn_rfc_0079_skin_wrinkle_contracts() -> list[str]:
+    """Validate SYN-RFC-0079 (SkinWrinkleSystem-v1) stage, IR wire parity & SkinWrinkleBench-v1."""
+    errors: list[str] = []
+    try:
+        import json
+
+        from synapse.pipeline.bundle_worker import get_registered_stages
+        from synapse.recon.skin_detail import (
+            MAX_BODY_SKIN_DISPLACEMENT_MM,
+            MAX_HAND_SKIN_DISPLACEMENT_MM,
+            SkinWrinkleBankSpec,
+            default_hand_wrinkle_bindings,
+        )
+    except Exception as exc:
+        return [f"SYN-RFC-0079 import failure: {exc}"]
+
+    stages = set(get_registered_stages())
+    if "skin_detail_bake" not in stages:
+        errors.append("SYN-RFC-0079: required worker stage 'skin_detail_bake' is not registered")
+
+    if MAX_HAND_SKIN_DISPLACEMENT_MM != 2.0 or MAX_BODY_SKIN_DISPLACEMENT_MM != 3.5:
+        errors.append(
+            f"SYN-RFC-0079: displacement ceilings drifted ({MAX_HAND_SKIN_DISPLACEMENT_MM}, "
+            f"{MAX_BODY_SKIN_DISPLACEMENT_MM}); expected (2.0, 3.5)"
+        )
+
+    bank = SkinWrinkleBankSpec(
+        compress_normal_map="c.png",
+        stretch_normal_map="s.png",
+        displacement_max_mm=1.6,
+        region_mask_maps=["m0.png"],
+        bindings=default_hand_wrinkle_bindings("l"),
+    )
+    wire = bank.to_aether_wire_dict()
+    for req_key in (
+        "schemaVersion",
+        "compressNormalMap",
+        "stretchNormalMap",
+        "displacementMaxMm",
+        "bindings",
+    ):
+        if req_key not in wire:
+            errors.append(f"SYN-RFC-0079: SkinWrinkleBankSpec wire dict missing {req_key!r}")
+
+    bench_manifest = _REPO_ROOT / "benchmarks" / "skin_wrinkle_bench" / "manifest.json"
+    if not bench_manifest.is_file():
+        errors.append(f"SYN-RFC-0079: missing SkinWrinkleBench-v1 manifest at {bench_manifest}")
+    else:
+        data = json.loads(bench_manifest.read_text(encoding="utf-8"))
+        cases = data.get("cases", [])
+        if len(cases) < 6:
+            errors.append(
+                f"SYN-RFC-0079: expected >= 6 SkinWrinkleBench-v1 cases, found {len(cases)}"
+            )
+        groups = {str(c.get("fitzpatrick_group", "")) for c in cases}
+        for grp in ("I-II", "III-IV", "V-VI"):
+            if grp not in groups:
+                errors.append(
+                    f"SYN-RFC-0079 NEG-SW05: missing Fitzpatrick group {grp!r} in manifest"
+                )
+
+    return errors

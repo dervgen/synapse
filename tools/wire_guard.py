@@ -59,6 +59,7 @@ from _wire_guard_horizons import (  # noqa: E402
     _check_syn_rfc_0073_0076_contracts,
     _check_syn_rfc_0077_blueprint_contracts,
     _check_syn_rfc_0078_wgp_contracts,
+    _check_syn_rfc_0079_skin_wrinkle_contracts,
 )
 from _wire_guard_schemas import (  # noqa: E402
     _SCHEMA_DIR,
@@ -593,6 +594,19 @@ def main(argv: list[str] | None = None) -> int:
             print(f"  FAIL: {e}")
     else:
         print("  OK: SYN-RFC-0078 stages and Studio/asset-forge JSON summary keys verified")
+
+    # --- Section 13: SYN-RFC-0079 SkinWrinkleSystem-v1 contract parity ---
+    print()
+    print("=== SYN-RFC-0079 (SkinWrinkleSystem-v1) contract parity check ===")
+    rfc79_errors = _check_syn_rfc_0079_skin_wrinkle_contracts()
+    all_errors.extend(rfc79_errors)
+    if rfc79_errors:
+        for e in rfc79_errors:
+            print(f"  FAIL: {e}")
+    else:
+        print(
+            "  OK: SYN-RFC-0079 stage, aether wire parity, NEG-SW07 ceilings & SkinWrinkleBench-v1 verified"
+        )
 
     print()
     mode_tag = " [CI --check]" if args.check else ""
