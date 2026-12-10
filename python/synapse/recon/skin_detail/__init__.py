@@ -9,6 +9,7 @@ from synapse.recon.skin_detail.baker import (
     bake_dual_pose_from_files,
     bake_dual_pose_skin_detail,
     delight_skin_plate,
+    estimate_foreground_skin_mask,
     rnm_inverse_delta,
 )
 from synapse.recon.skin_detail.contracts import (
@@ -87,6 +88,7 @@ __all__ = [
     "count_non_manifold_edges",
     "default_hand_wrinkle_bindings",
     "delight_skin_plate",
+    "estimate_foreground_skin_mask",
     "eval_tps_2d",
     "fit_tps_2d",
     "rnm_inverse_delta",

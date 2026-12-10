@@ -160,3 +160,23 @@ def test_neg_sw07_displacement_ceiling_and_neg_sw08_strict_native(
             output_dir=tmp_path / "strict_fail",
             config=SkinDetailBakeConfig(strict_native=True),
         )
+
+
+def test_studio_gray_backdrop_plate_masks_out_background_for_neg_sw04(tmp_path: Path) -> None:
+    """Plates with a uniform #808080 backdrop must mask out background so NEG-SW04 evaluates skin."""
+    neu_inner, flx_inner = _make_synthetic_hand_plates(64, 64)
+    bg = np.full((128, 128, 3), 0.5, dtype=np.float32)
+    neu_studio = bg.copy()
+    flx_studio = bg.copy()
+    neu_studio[32:96, 32:96] = neu_inner
+    flx_studio[32:96, 32:96] = flx_inner
+
+    res = bake_dual_pose_skin_detail(
+        neutral_plate_rgb=neu_studio,
+        flexed_plate_rgb=flx_studio,
+        output_dir=tmp_path / "studio_bg",
+    )
+    # Corners must be masked out to 0 in region_mask_rgba while central skin passes NEG-SW04.
+    assert float(np.max(res.region_mask_rgba[:16, :16])) == 0.0
+    assert res.verification.passed is True
+    assert res.verification.dual_state_mean_angle_deg >= 3.5
