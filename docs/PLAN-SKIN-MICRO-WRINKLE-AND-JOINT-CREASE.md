@@ -3,7 +3,7 @@ type: Implementation
 title: "PLAN-SKIN-MICRO-WRINKLE-AND-JOINT-CREASE: SYN-RFC-0079 皮肤微褶皱与手部/全身关节动态折痕跨仓实施计划"
 description: "SYN-RFC-0079 (SkinWrinkleSystem-v1) 的 4 阶段 10 原子 PR 跨仓实施计划（aether / synapse / fulgur / forgekit / asset-forge），涵盖 Layer 0 SSOT、Nano Banana 3 双姿态微结构烘焙、Fulgur 实时应变与双态 RNM 混合、Studio/MCP 检视工具与 SkinWrinkleBench-v1 验收。"
 tags: [synapse, plan, rfc0079, skin_wrinkle, joint_crease, hand_anatomy, micro_displacement, openpbr, aether, fulgur, forgekit, asset_forge]
-status: active
+status: completed
 created_date: "2026-12-11"
 last_revised: "2026-12-11"
 stale_after: "2027-06-11T00:00:00Z"
@@ -218,14 +218,14 @@ flowchart TD
 
 | 序号 | 阶段 | 仓库 | 主题 | 状态 | PR / Commit |
 |---|---|---|---|---|---|
-| `Phase 0` | 规划立项 | `synapse` | `SYN-RFC-0079` 规范 + 本实施计划 + 文档索引注册 | 🚧 In Progress | 当前 PR |
-| `PR-SW01` | Phase 1 | `aether` | `skin_wrinkle_ir.h` SSOT + `MaterialIR`/`Layers` 集成 | ⏳ Pending | — |
-| `PR-SW02` | Phase 1 | `forgekit` | `@dervgen/forgekit-asset-ir` TS 镜像与校验器 | ⏳ Pending | — |
-| `PR-SW03` | Phase 2 | `synapse` | `part_manifest.v1` 双姿态特写 + 手部 3-Loop 拓扑门禁 | ⏳ Pending | — |
-| `PR-SW04` | Phase 2 | `synapse` | `synapse.recon.skin_detail` 双姿态配准与三频烘焙器 | ⏳ Pending | — |
-| `PR-SW05` | Phase 2 | `synapse` | CLI `skin-detail` + Stage `skin_detail_bake` + `BP02` 试点 | ⏳ Pending | — |
-| `PR-SW06` | Phase 2 | `synapse` | `SkinWrinkleBench-v1` 与 Antigravity Markdown 看板 | ⏳ Pending | — |
-| `PR-SW07` | Phase 3 | `fulgur` | 骨骼转角 + 逐顶点边应变 + 双态 RNM/Toksvig 混合 | ⏳ Pending | — |
-| `PR-SW08` | Phase 3 | `fulgur` | Hero 手部 `0°↔90°` 视觉回归与 `<0.35ms` 性能门禁 | ⏳ Pending | — |
-| `PR-SW09` | Phase 4 | `forgekit` | `:8086` `skin-detail-bake` 路由 + Studio 弯曲状态模型 | ⏳ Pending | — |
-| `PR-SW10` | Phase 4 | `asset-forge` | BFF `:8087` + Studio 0–100% 滑块 + 2 项 MCP 工具 | ⏳ Pending | — |
+| `Phase 0` | 规划立项 | `synapse` | `SYN-RFC-0079` 规范 + 本实施计划 + 文档索引注册 | ✅ Merged | `dervgen/synapse#583` (`579a0e4`) |
+| `PR-SW01` | Phase 1 | `aether` | `skin_wrinkle_ir.h` SSOT + `MaterialIR`/`Layers` 集成 | ✅ Merged | `dervgen/aether#952` (`6707b16d`) |
+| `PR-SW02` | Phase 1 | `forgekit` | `@dervgen/forgekit-asset-ir` TS 镜像与校验器 | ✅ Merged | `dervgen/forgekit#525` (`4c756fb5`) |
+| `PR-SW03` | Phase 2 | `synapse` | `part_manifest.v1` 双姿态特写 + 手部 3-Loop 拓扑门禁 | ✅ Merged | `dervgen/synapse#587` (`57c313a`) |
+| `PR-SW04` | Phase 2 | `synapse` | `synapse.recon.skin_detail` 双姿态配准与三频烘焙器 | ✅ Merged | `dervgen/synapse#588` (`167e143`) |
+| `PR-SW05` | Phase 2 | `synapse` | CLI `skin-detail` + Stage `skin_detail_bake` + `BP02` 试点 | ✅ Merged | `dervgen/synapse#589` (`3f5d902`) |
+| `PR-SW06` | Phase 2 | `synapse` | `SkinWrinkleBench-v1` 与 Antigravity Markdown 看板 | ✅ Merged | `dervgen/synapse#590` (`853d665`) |
+| `PR-SW07` | Phase 3 | `fulgur` | 骨骼转角 + 逐顶点边应变 + 双态 RNM/Toksvig 混合 | ✅ Merged | `dervgen/fulgur#1044` (`0c05b108`) |
+| `PR-SW08` | Phase 3 | `fulgur` | Hero 手部 `0°↔90°` 视觉回归与 `<0.35ms` 性能门禁 | ✅ Merged | `dervgen/fulgur#1046` (`1885cb77`) |
+| `PR-SW09` | Phase 4 | `forgekit` | `:8086` `skin-detail-bake` 路由 + Studio 弯曲状态模型 | ✅ Merged | `dervgen/forgekit#526` (`3337aafe`) |
+| `PR-SW10` | Phase 4 | `asset-forge` | BFF `:8087` + Studio 0–100% 滑块 + 2 项 MCP 工具 | ✅ Merged | `dervgen/asset-forge#215` (`1fcefb0`) |

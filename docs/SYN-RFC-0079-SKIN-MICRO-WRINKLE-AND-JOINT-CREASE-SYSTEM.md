@@ -1,7 +1,7 @@
 ---
 type: RFC
 rfc_id: "SYN-RFC-0079"
-rfc_status: Draft
+rfc_status: Implemented
 title: "SYN-RFC-0079: 皮肤微褶皱与手部/全身关节动态折痕系统规范 (SkinWrinkleSystem-v1)"
 description: "定义面向写实数字人手部（MCP/PIP/DIP 指节与掌纹）及全身皮肤微褶皱的三层架构：L1 关节三环拓扑、L2 静态微距法线/置换/孔隙烘焙与 Nano Banana 3 双姿态细节入库、L3 骨骼转角与边缘应变驱动的双态（Stretch/Compress）实时褶皱混合与评测基准 SkinWrinkleBench-v1。"
 tags: [synapse, rfc, skin_wrinkle, joint_crease, hand_anatomy, micro_displacement, normal_map, openpbr, material_ir, nano_banana_3, fulgur, aether, forgekit, asset_forge]
@@ -19,7 +19,7 @@ sources:
 # SYN-RFC-0079: 皮肤微褶皱与手部/全身关节动态折痕系统规范 (SkinWrinkleSystem-v1)
 
 - **RFC 编号**: `SYN-RFC-0079`
-- **状态**: `Draft`
+- **状态**: `Implemented`
 - **作者**: Antigravity (`gemini4-neon`) / DervGen 3D Character & Rendering Team
 - **创建日期**: 2026-12-11
 - **适用范围**: `aether` (Layer 0 SSOT) · `synapse` (Layer 2.5 离线烘焙/双姿态入库/评测) · `fulgur` (Layer 1 实时着色/应变驱动) · `forgekit` & `asset-forge` (Layer 2.5/3 编辑器检视与 MCP)

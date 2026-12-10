@@ -104,7 +104,7 @@ last_revised: "2026-12-11"
 | [IMPLEMENTATION_PLAN.md](IMPLEMENTATION_PLAN.md) | Implementation | active | synapse, plan, roadmap, v8_1 |
 | [INDUSTRY_TRACKING_AND_TRENDS.md](INDUSTRY_TRACKING_AND_TRENDS.md) | Guide | active | synapse, radar, industry |
 | [PLAN-BLUEPRINT-SLICE-GROWTH-AND-ASSEMBLY.md](PLAN-BLUEPRINT-SLICE-GROWTH-AND-ASSEMBLY.md) | Implementation | active | synapse, plan, rfc0077, blueprint, slice_sdf, retopology, assembly, hair_groom, forgekit, asset_forge, aether |
-| [PLAN-SKIN-MICRO-WRINKLE-AND-JOINT-CREASE.md](PLAN-SKIN-MICRO-WRINKLE-AND-JOINT-CREASE.md) | Implementation | active | synapse, plan, rfc0079, skin_wrinkle, joint_crease, hand_anatomy, micro_displacement, openpbr, aether, fulgur, forgekit, asset_forge |
+| [PLAN-SKIN-MICRO-WRINKLE-AND-JOINT-CREASE.md](PLAN-SKIN-MICRO-WRINKLE-AND-JOINT-CREASE.md) | Implementation | completed | synapse, plan, rfc0079, skin_wrinkle, joint_crease, hand_anatomy, micro_displacement, openpbr, aether, fulgur, forgekit, asset_forge |
 | [plans-and-audits-index.md](plans-and-audits-index.md) | Index | active | synapse, index |
 | [recon-bench-testing-guide.md](recon-bench-testing-guide.md) | Guide | active | synapse, benchmark, testing, 3d_reconstruction, recon_bench, colab, ablation, guide |
 | [SYN-RFC-0060-REAL-VIDEO-TO-3D-DIGITAL-TWIN.md](SYN-RFC-0060-REAL-VIDEO-TO-3D-DIGITAL-TWIN.md) | RFC | active | synapse, rfc, recon |
