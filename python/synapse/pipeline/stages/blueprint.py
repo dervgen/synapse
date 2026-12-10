@@ -118,9 +118,9 @@ def handle_wgp_geo_compile(manifest: BundleManifest) -> dict[str, object]:
 @register_stage("wgp_geo_decompose")
 def handle_wgp_geo_decompose(manifest: BundleManifest) -> dict[str, object]:
     """Execute Image -> WGP-Geo inverse decomposition via stateless JobBundleWorker."""
-    from synapse.cli._recon_wgp_geo import _load_mask_array
     from synapse.recon.blueprint.assembler import export_assembled_glb
     from synapse.recon.wgp_geo import decompose_views_to_wgp_geo, format_wgp_geo_dsl
+    from synapse.recon.wgp_geo.vision_ingest import load_mask_array as _load_mask_array
 
     vdir_raw = manifest.inputs.get("views_dir") or manifest.params.get("views_dir")
     if not vdir_raw:

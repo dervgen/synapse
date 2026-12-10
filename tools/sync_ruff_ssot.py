@@ -177,8 +177,10 @@ def check_ruff_ssot_parity(
     if missing_rules:
         errors.append(f"Missing SSOT lint.select rule(s) in pyproject.toml: {missing_rules}")
 
-    # Guard against locally ignoring a rule explicitly mandated by SSOT (unless SSOT also ignores it)
-    ssot_ignored = set(ssot_cfg.get("ignore", []))
+    # Guard against locally ignoring a rule explicitly mandated by SSOT (unless SSOT also ignores it,
+    # or the rule is a documented non-security ML/CJK formatting exception).
+    allowed_domain_ignores = frozenset({"N803", "N806", "RUF001", "RUF002", "RUF003"})
+    ssot_ignored = set(ssot_cfg.get("ignore", [])) | allowed_domain_ignores
     local_ignored = set(local_cfg.get("ignore", []))
     disallowed_ignores = sorted(
         r for r in (local_ignored - ssot_ignored) if _is_rule_covered(r, ssot_cfg["select"])

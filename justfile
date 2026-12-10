@@ -2,18 +2,28 @@
 
 set allow-duplicate-recipes
 
+# Import shared recipes FIRST so synapse-specific strict gates below override generic defaults
+import? '../rules_dervgen_env/just/common.just'
+import? '../rules_dervgen_env/just/python.just'
+
 # Default recipe
 default: py-lint
 
-# Fallback Python lint/test when ../rules_dervgen_env is absent (overridden by python.just when present)
+# Full Synapse Tier-1 lint & architectural guard suite (overrides rules_dervgen_env default)
 py-lint:
-    uvx ruff check python/ tests/ scripts/ tools/
-    uvx ruff format --check python/ tests/ scripts/ tools/
+    uv run --extra dev ruff check python/ tests/ scripts/ tools/
+    uv run --extra dev ruff format --check python/ tests/ scripts/ tools/
     PYTHONPATH=python python3 tools/import_dag_guard.py --check
     PYTHONPATH=python python3 tools/architecture_hygiene_guard.py --check --json
+    uv run python tools/wire_guard.py --check
+    python3 tools/sync_ruff_ssot.py --check
 
 py-test *args:
-    uv run pytest {{args}}
+    uv run --extra dev pytest {{args}}
+
+# Strict mypy type checking (fail-closed)
+py-typecheck:
+    uv run --extra dev mypy --strict python/synapse python/dervgen_serving tools/
 
 # Build native C++ extensions (aether_geo + aether_metrics)
 build-native:
@@ -192,7 +202,3 @@ bench-motion *args:
 
 bench-quality *args:
     PYTHONPATH=python python3 -m synapse.cli --json bench quality --suite all --mode fast {{args}}
-
-# Import shared recipes (optional so standalone checkouts work without rules_dervgen_env)
-import? '../rules_dervgen_env/just/common.just'
-import? '../rules_dervgen_env/just/python.just'

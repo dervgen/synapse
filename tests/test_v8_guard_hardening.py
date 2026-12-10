@@ -109,6 +109,8 @@ def test_all_syn_rfcs_have_okf_rfc_status_and_changelog_single_unreleased() -> N
     for rfc_path in sorted((REPO_ROOT / "docs").glob("SYN-RFC-*.md")):
         txt = rfc_path.read_text(encoding="utf-8")
         fm = txt.split("---")[1] if txt.startswith("---") else ""
+        if "type: Guide" in fm:
+            continue
         assert "rfc_status:" in fm, f"{rfc_path.name} missing OKF rfc_status in frontmatter"
 
     changelog = (REPO_ROOT / "CHANGELOG.md").read_text(encoding="utf-8")
