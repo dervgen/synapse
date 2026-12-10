@@ -27,10 +27,8 @@ import hashlib
 import json
 import math
 import shutil
-import struct
 import subprocess
 import sys
-import zlib
 from pathlib import Path
 from typing import Any
 
@@ -77,23 +75,10 @@ def _deterministic_seed(asset_id: str) -> int:
 
 
 def _encode_png_rgba(image: np.ndarray) -> bytes:
-    """Encode an ``[H, W, 4]`` uint8 array as deterministic PNG bytes using stdlib zlib."""
-    arr = np.asarray(image, dtype=np.uint8)
-    h, w = arr.shape[:2]
+    """Encode an ``[H, W, 4]`` uint8 array as PNG bytes via :func:`synapse.io.png.encode_png_stdlib`."""
+    from synapse.io.png import encode_png_stdlib
 
-    def _chunk(ctype: bytes, data: bytes) -> bytes:
-        raw = ctype + data
-        return struct.pack(">I", len(data)) + raw + struct.pack(">I", zlib.crc32(raw) & 0xFFFFFFFF)
-
-    ihdr = struct.pack(">IIBBBBB", w, h, 8, 6, 0, 0, 0)
-    rows = [b"\x00" + arr[y].tobytes() for y in range(h)]
-    compressed = zlib.compress(b"".join(rows), level=6)
-    return (
-        b"\x89PNG\r\n\x1a\n"
-        + _chunk(b"IHDR", ihdr)
-        + _chunk(b"IDAT", compressed)
-        + _chunk(b"IEND", b"")
-    )
+    return encode_png_stdlib(np.asarray(image, dtype=np.uint8))
 
 
 def _write_multi_group_obj(

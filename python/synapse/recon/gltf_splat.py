@@ -8,7 +8,6 @@ and bidirectional ``.ply`` <-> ``.glb`` / ``.s3dgs`` / ``.npz`` conversion.
 
 from __future__ import annotations
 
-import json
 import struct
 import zlib
 from dataclasses import dataclass
@@ -18,7 +17,7 @@ from typing import Any
 import numpy as np
 
 from synapse.errors import AssetNotFoundError, ContractValidationError
-from synapse.io.glb import GLB_MAGIC as GLTF_MAGIC
+from synapse.io.glb import parse_glb_chunks_bytes, read_glb_accessor, write_glb_chunks
 from synapse.metrics.image_quality import psnr_db
 from synapse.recon.gs_quantizer import (
     GaussianSplatCloud,
@@ -31,10 +30,6 @@ from synapse.recon.gs_quantizer import (
 
 KHR_GS_EXTENSION = "KHR_gaussian_splatting"
 KHR_GS_SPZ_EXTENSION = "KHR_gaussian_splatting_compression_spz_2"
-
-GLTF_VERSION = 2
-GLTF_CHUNK_JSON = 0x4E4F534A  # b"JSON"
-GLTF_CHUNK_BIN = 0x004E4942  # b"BIN\0"
 
 GLTF_COMPONENT_FLOAT = 5126
 GLTF_ARRAY_BUFFER = 34962
@@ -443,16 +438,7 @@ def export_gltf_gaussian_splat(
     if accessors:
         gltf_doc["accessors"] = accessors
 
-    json_bytes = _pad4(
-        json.dumps(gltf_doc, separators=(",", ":"), sort_keys=True).encode("utf-8"),
-        b" ",
-    )
-    total_len = 12 + 8 + len(json_bytes) + 8 + len(bin_payload)
-    header = struct.pack("<III", GLTF_MAGIC, GLTF_VERSION, total_len)
-    json_chunk_hdr = struct.pack("<II", len(json_bytes), GLTF_CHUNK_JSON)
-    bin_chunk_hdr = struct.pack("<II", len(bin_payload), GLTF_CHUNK_BIN)
-
-    out.write_bytes(header + json_chunk_hdr + json_bytes + bin_chunk_hdr + bin_payload)
+    write_glb_chunks(out, gltf_doc, bin_payload)
 
     decoded = load_gltf_gaussian_splat(out)
     psnr = _compute_preview_psnr(cloud, decoded)
@@ -473,42 +459,14 @@ def export_gltf_gaussian_splat(
 
 
 def _parse_glb(raw: bytes) -> tuple[dict[str, Any], bytes]:
-    if len(raw) < 20:
-        raise ContractValidationError(
-            "Truncated .glb file header",
-            agent_fix_hint="Provide a valid glTF 2.0 binary (.glb) file.",
-        )
-    magic, version, total_len = struct.unpack_from("<III", raw, 0)
-    if magic != GLTF_MAGIC or version != GLTF_VERSION:
-        raise ContractValidationError(
-            f"Invalid GLB magic/version: magic={magic:#x}, version={version}",
-            agent_fix_hint="Ensure input file is glTF 2.0 binary (.glb).",
-        )
-    if total_len > len(raw):
-        raise ContractValidationError(
-            f"GLB declared length {total_len} exceeds file size {len(raw)}",
-            agent_fix_hint="Re-export the corrupted .glb file.",
-        )
-
-    offset = 12
-    gltf_json: dict[str, Any] | None = None
-    bin_data = b""
-    while offset + 8 <= total_len:
-        chunk_len, chunk_type = struct.unpack_from("<II", raw, offset)
-        offset += 8
-        chunk_bytes = raw[offset : offset + chunk_len]
-        offset += chunk_len
-        if chunk_type == GLTF_CHUNK_JSON:
-            gltf_json = json.loads(chunk_bytes.decode("utf-8").rstrip(" \x00"))
-        elif chunk_type == GLTF_CHUNK_BIN:
-            bin_data = chunk_bytes
-
-    if gltf_json is None:
-        raise ContractValidationError(
-            "GLB missing JSON chunk",
-            agent_fix_hint="Provide a valid glTF 2.0 .glb with KHR_gaussian_splatting.",
-        )
-    return gltf_json, bin_data
+    if len(raw) >= 12:
+        _magic, _ver, total_len = struct.unpack_from("<III", raw, 0)
+        if total_len > len(raw):
+            raise ContractValidationError(
+                f"GLB declared length {total_len} exceeds file size {len(raw)}",
+                agent_fix_hint="Re-export the corrupted .glb file.",
+            )
+    return parse_glb_chunks_bytes(raw, source_label="<gltf_splat>")
 
 
 def _read_accessor_array(
@@ -519,22 +477,13 @@ def _read_accessor_array(
     accessors = gltf.get("accessors", [])
     buffer_views = gltf.get("bufferViews", [])
     acc = accessors[acc_idx]
-    bv = buffer_views[int(acc["bufferView"])]
     comp_type = int(acc["componentType"])
     if comp_type != GLTF_COMPONENT_FLOAT:
         raise ContractValidationError(
             f"Unsupported glTF accessor componentType {comp_type}; expected FLOAT (5126)",
             agent_fix_hint="Export KHR_gaussian_splatting attributes as FLOAT or SPZ.",
         )
-    acc_type = str(acc["type"])
-    width_map = {"SCALAR": 1, "VEC2": 2, "VEC3": 3, "VEC4": 4}
-    width = width_map[acc_type]
-    count = int(acc["count"])
-    bv_offset = int(bv.get("byteOffset", 0)) + int(acc.get("byteOffset", 0))
-    arr = np.frombuffer(bin_data, dtype="<f4", count=count * width, offset=bv_offset)
-    if width == 1:
-        return np.asarray(arr, dtype=np.float32).copy()
-    return np.asarray(arr.reshape(count, width), dtype=np.float32).copy()
+    return np.asarray(read_glb_accessor(bin_data, buffer_views, acc), dtype=np.float32)
 
 
 def load_gltf_gaussian_splat(path: str | Path) -> GaussianSplatCloud:

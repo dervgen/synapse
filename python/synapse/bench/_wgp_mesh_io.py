@@ -3,95 +3,32 @@
 
 from __future__ import annotations
 
-import json
-import struct
 from pathlib import Path
 from typing import Any
 
 import numpy as np
 
 from synapse.errors import AssetNotFoundError, ContractValidationError
+from synapse.io.glb import parse_glb_chunks, read_glb_accessor
+from synapse.io.obj import read_obj_raw
 
 
 def _load_obj_mesh(path: Path) -> tuple[np.ndarray, np.ndarray]:
-    verts: list[tuple[float, float, float]] = []
-    faces: list[tuple[int, int, int]] = []
-    for raw_line in path.read_text(encoding="utf-8", errors="ignore").splitlines():
-        line = raw_line.strip()
-        if line.startswith("v "):
-            parts = line.split()
-            if len(parts) >= 4:
-                verts.append((float(parts[1]), float(parts[2]), float(parts[3])))
-        elif line.startswith("f "):
-            toks = line.split()[1:]
-            idxs: list[int] = []
-            for tok in toks:
-                raw_i = tok.split("/")[0]
-                if not raw_i:
-                    continue
-                vi = int(raw_i)
-                idxs.append(vi - 1 if vi > 0 else len(verts) + vi)
-            for k in range(1, len(idxs) - 1):
-                faces.append((idxs[0], idxs[k], idxs[k + 1]))
-    if not verts or not faces:
+    verts, faces = read_obj_raw(path)
+    if len(verts) == 0 or len(faces) == 0:
         raise ContractValidationError(
             f"OBJ mesh '{path}' has empty geometry (V={len(verts)}, F={len(faces)}).",
             agent_fix_hint="Provide a non-empty triangulated or polygonal Wavefront .obj mesh.",
         )
-    return np.asarray(verts, dtype=np.float64), np.asarray(faces, dtype=np.int64)
+    return verts, faces
 
 
 def _load_glb_mesh(path: Path) -> tuple[np.ndarray, np.ndarray]:
     """Minimal zero-dependency binary glTF 2.0 (.glb) POSITION + INDICES mesh reader."""
-    raw = path.read_bytes()
-    from synapse.io.glb import GLB_MAGIC_BYTES
-
-    if len(raw) < 20 or raw[:4] != GLB_MAGIC_BYTES:
-        raise ContractValidationError(
-            f"Invalid GLB magic header in '{path}'.",
-            agent_fix_hint="Provide a valid binary glTF 2.0 (.glb) file.",
-        )
-    offset = 12
-    gltf_json: dict[str, Any] = {}
-    bin_chunk = b""
-    while offset + 8 <= len(raw):
-        chunk_len, chunk_type = struct.unpack_from("<II", raw, offset)
-        offset += 8
-        chunk_data = raw[offset : offset + chunk_len]
-        offset += chunk_len
-        if chunk_type == 0x4E4F534A:
-            gltf_json = json.loads(chunk_data.decode("utf-8"))
-        elif chunk_type == 0x004E4942:
-            bin_chunk = chunk_data
-
+    gltf_json, bin_chunk = parse_glb_chunks(path)
     accessors: list[dict[str, Any]] = gltf_json.get("accessors", [])
     views: list[dict[str, Any]] = gltf_json.get("bufferViews", [])
     meshes: list[dict[str, Any]] = gltf_json.get("meshes", [])
-    comp_dtypes: dict[int, np.dtype[Any]] = {
-        5121: np.dtype("<u1"),
-        5123: np.dtype("<u2"),
-        5125: np.dtype("<u4"),
-        5126: np.dtype("<f4"),
-    }
-    type_counts = {"SCALAR": 1, "VEC2": 2, "VEC3": 3, "VEC4": 4}
-
-    def _read_accessor(acc_idx: int) -> np.ndarray:
-        acc = accessors[acc_idx]
-        bv = views[int(acc["bufferView"])]
-        byte_off = int(bv.get("byteOffset", 0)) + int(acc.get("byteOffset", 0))
-        dtype = comp_dtypes[int(acc["componentType"])]
-        n_comp = type_counts[str(acc["type"])]
-        count = int(acc["count"])
-        byte_stride = int(bv.get("byteStride", 0))
-        elem_bytes = dtype.itemsize * n_comp
-        if byte_stride <= elem_bytes:
-            arr = np.frombuffer(bin_chunk, dtype=dtype, count=count * n_comp, offset=byte_off)
-            return arr.reshape((count, n_comp)) if n_comp > 1 else arr.copy()
-        out = np.empty((count, n_comp), dtype=dtype)
-        for i in range(count):
-            start = byte_off + i * byte_stride
-            out[i] = np.frombuffer(bin_chunk, dtype=dtype, count=n_comp, offset=start)
-        return out if n_comp > 1 else out[:, 0]
 
     all_v: list[np.ndarray] = []
     all_f: list[np.ndarray] = []
@@ -101,9 +38,15 @@ def _load_glb_mesh(path: Path) -> tuple[np.ndarray, np.ndarray]:
             attrs = prim.get("attributes", {})
             if "POSITION" not in attrs:
                 continue
-            pos = _read_accessor(int(attrs["POSITION"])).astype(np.float64)
+            pos = read_glb_accessor(bin_chunk, views, accessors[int(attrs["POSITION"])]).astype(
+                np.float64
+            )
             if "indices" in prim:
-                idx = _read_accessor(int(prim["indices"])).astype(np.int64).reshape(-1, 3)
+                idx = (
+                    read_glb_accessor(bin_chunk, views, accessors[int(prim["indices"])])
+                    .astype(np.int64)
+                    .reshape(-1, 3)
+                )
             else:
                 n_tri = (len(pos) // 3) * 3
                 idx = np.arange(n_tri, dtype=np.int64).reshape(-1, 3)
