@@ -113,6 +113,33 @@ def register_blueprint_subparser(
         default=False,
         help="Also export compressed float16 SDF slice stack (.npz) for ForgeKit 512-layer scrubber",
     )
+
+    bp_proj = bp_sub.add_parser(
+        "project-guides",
+        help="Project 4-color 2D semantic topology guide images onto a 3D mesh (guides.v1.json)",
+        parents=parents,
+    )
+    bp_proj.add_argument(
+        "part_path",
+        help="Path to blueprint part directory or part_manifest.v1.json",
+    )
+    bp_proj.add_argument(
+        "--mesh",
+        required=True,
+        help="Target 3D mesh (.glb or .obj) onto which 2D guides are raycast-projected",
+    )
+    bp_proj.add_argument(
+        "--output",
+        "-o",
+        default="./output/blueprint_guides",
+        help="Output directory for guides.v1.json and optional guides.obj",
+    )
+    bp_proj.add_argument(
+        "--no-obj",
+        action="store_true",
+        default=False,
+        help="Skip exporting Wavefront .obj polyline preview file",
+    )
     return cast(argparse.ArgumentParser, bp_parser)
 
 
@@ -173,9 +200,7 @@ def _cmd_blueprint_grow_part(args: argparse.Namespace) -> dict[str, Any]:
         return payload
 
     mode_val: GrowthMode = (
-        "triplanar"
-        if mode_str == "triplanar"
-        else ("single" if mode_str == "single" else "auto")
+        "triplanar" if mode_str == "triplanar" else ("single" if mode_str == "single" else "auto")
     )
     cfg = SliceGrowthConfig(
         target_layers=int(getattr(args, "layers", 512)),
@@ -184,6 +209,20 @@ def _cmd_blueprint_grow_part(args: argparse.Namespace) -> dict[str, Any]:
         save_volume_npz=bool(getattr(args, "save_volume", False)),
     )
     res = grow_part_from_blueprint(part_path, config=cfg, output_dir=out_dir)
+    payload = res.to_summary_dict()
+    payload["status"] = "ok"
+    return payload
+
+
+def _cmd_blueprint_project_guides(args: argparse.Namespace) -> dict[str, Any]:
+    from synapse.recon.blueprint.guide_project import project_blueprint_guides_onto_mesh
+
+    res = project_blueprint_guides_onto_mesh(
+        Path(str(args.part_path)),
+        Path(str(args.mesh)),
+        output_dir=Path(str(getattr(args, "output", "./output/blueprint_guides"))),
+        export_obj=not bool(getattr(args, "no_obj", False)),
+    )
     payload = res.to_summary_dict()
     payload["status"] = "ok"
     return payload
@@ -200,11 +239,13 @@ def dispatch_recon_blueprint(
         return _run_with_json_mode(_cmd_blueprint_validate, parsed, json_mode, trace_ctx)
     if bp_cmd == "grow-part":
         return _run_with_json_mode(_cmd_blueprint_grow_part, parsed, json_mode, trace_ctx)
+    if bp_cmd == "project-guides":
+        return _run_with_json_mode(_cmd_blueprint_project_guides, parsed, json_mode, trace_ctx)
 
     err = SynapseError(
-        "Missing blueprint sub-command (validate|grow-part)",
+        "Missing blueprint sub-command (validate|grow-part|project-guides)",
         ExitCode.CONTRACT_ERROR,
-        "Use 'synapse recon blueprint validate <pack_dir> --json' or 'grow-part <part_dir> --json'.",
+        "Use 'synapse recon blueprint validate|grow-part|project-guides --help'.",
     )
     if json_mode:
         json.dump(err.to_json_dict(trace_ctx.trace_id), sys.stdout, default=str)

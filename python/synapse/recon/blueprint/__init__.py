@@ -11,6 +11,15 @@ from synapse.recon.blueprint._sdf_math import (
     interpolate_sdf_stack_pchip,
     signed_distance_2d,
 )
+from synapse.recon.blueprint.guide_project import (
+    GuideProjectionConfig,
+    GuideProjectionResult,
+    project_blueprint_guides_onto_mesh,
+    raycast_ortho_points_onto_mesh,
+    skeletonize_binary_2d,
+    trace_skeleton_polylines,
+    write_guides_obj,
+)
 from synapse.recon.blueprint.ingest import (
     AssemblyValidationReport,
     CalibrationBox,
@@ -35,6 +44,11 @@ from synapse.recon.blueprint.quad_loft import (
     loft_part_from_blueprint,
     loft_slice_stack_to_quad_mesh,
     write_quad_obj,
+)
+from synapse.recon.blueprint.retopo_bridge import (
+    GuidedRetopoResult,
+    compute_guide_mesh_alignment,
+    retopologize_with_guides,
 )
 from synapse.recon.blueprint.schema import (
     AssemblyBlueprintV1,
@@ -93,7 +107,10 @@ __all__ = [
     "DecodedSliceStack",
     "GrowthMode",
     "GuideOverlaySpec",
+    "GuideProjectionConfig",
+    "GuideProjectionResult",
     "GuideSemanticChannel",
+    "GuidedRetopoResult",
     "InterfaceSocketSpec",
     "OpenBoundaryLoop",
     "OrthoEnvelope",
@@ -112,6 +129,7 @@ __all__ = [
     "TopologyGuideCurve3D",
     "build_sdf_volume_from_stacks",
     "check_cross_view_consistency",
+    "compute_guide_mesh_alignment",
     "count_connected_components_2d",
     "detect_and_crop_calibration_frame",
     "euclidean_distance_transform_2d",
@@ -127,10 +145,16 @@ __all__ = [
     "loft_part_from_blueprint",
     "loft_slice_stack_to_quad_mesh",
     "normalize_socket_name",
+    "project_blueprint_guides_onto_mesh",
+    "raycast_ortho_points_onto_mesh",
+    "retopologize_with_guides",
     "separate_semantic_guide_channels",
     "signed_distance_2d",
+    "skeletonize_binary_2d",
     "split_contact_sheet_and_align",
+    "trace_skeleton_polylines",
     "validate_blueprint_pack",
     "validate_blueprint_part",
+    "write_guides_obj",
     "write_quad_obj",
 ]
