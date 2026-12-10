@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import ast
 import json
+import math
 import re
 from pathlib import Path
 from typing import Annotated, Any, Literal
@@ -394,16 +395,21 @@ def verify_wgp_geo_blueprint(
             f"NEG-BP03: provenance source={blueprint.provenance.source!r} must set training_allowed=False.",
             agent_fix_hint="Set provenance.training_allowed=False for VLM/web-sourced blueprints.",
         )
-    if any(d <= 0.0 or d > 50.0 for d in blueprint.metric_bbox_m):
+    if any((not math.isfinite(d)) or d <= 0.0 or d > 50.0 for d in blueprint.metric_bbox_m):
         raise ContractValidationError(
-            f"NEG-WG01: metric_bbox_m must be in (0, 50] m, got {blueprint.metric_bbox_m}.",
-            agent_fix_hint="Provide positive meter dimensions within (0, 50] m.",
+            f"NEG-WG01: metric_bbox_m must be finite and in (0, 50] m, got {blueprint.metric_bbox_m}.",
+            agent_fix_hint="Provide finite positive meter dimensions within (0, 50] m.",
         )
 
     resolved: dict[str, float] = {}
     overrides = param_overrides or {}
     for pdef in blueprint.params:
         val = float(overrides.get(pdef.name, pdef.default_value))
+        if not math.isfinite(val):
+            raise ContractValidationError(
+                f"NEG-WG01: param '{pdef.name}' must be finite, got {val!r}.",
+                agent_fix_hint=f"Provide a finite numeric value for '{pdef.name}'.",
+            )
         if pdef.min_value is not None and val < pdef.min_value - 1e-9:
             raise ContractValidationError(
                 f"NEG-WG01: param '{pdef.name}'={val} < min_value={pdef.min_value}.",
@@ -479,13 +485,17 @@ def verify_wgp_geo_blueprint(
                     agent_fix_hint="Ensure all profile_rz radii >= 0 and max(r) > 0.",
                 )
             if op.min_wall_mm > 0.0 and len(op.profile_rz) >= 5:
+                r_scale = resolved.get(op.radial_scale_param, 1.0) if op.radial_scale_param else 1.0
                 measured_wall_mm = _compute_revolve_min_radial_wall_mm(op.profile_rz)
-                if measured_wall_mm is not None and measured_wall_mm + 1e-4 < op.min_wall_mm:
-                    raise ContractValidationError(
-                        f"NEG-WG04: revolve radial wall thickness on '{part.part_id}' "
-                        f"({measured_wall_mm:.3f} mm) violates min_wall_mm={op.min_wall_mm}.",
-                        agent_fix_hint="Increase wall thickness or reduce inner cavity radius.",
-                    )
+                if measured_wall_mm is not None:
+                    scaled_wall_mm = measured_wall_mm * float(r_scale)
+                    if scaled_wall_mm + 1e-4 < op.min_wall_mm:
+                        raise ContractValidationError(
+                            f"NEG-WG04: revolve radial wall thickness on '{part.part_id}' "
+                            f"({scaled_wall_mm:.3f} mm after r_scale={r_scale:.3f}) violates "
+                            f"min_wall_mm={op.min_wall_mm}.",
+                            agent_fix_hint="Increase wall thickness or tighten radial_scale_param lower bound.",
+                        )
         elif isinstance(op, ModifierOp):
             if op.kind == "mirror" and not op.source_part_id and op.child is None:
                 raise ContractValidationError(

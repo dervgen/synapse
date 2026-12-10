@@ -192,9 +192,9 @@ def _write_manifest_atomic(manifest_path: Path, manifest: dict[str, Any]) -> Non
     )
     manifest["slot_count"] = len(manifest["slots"])
     manifest["approved_gold_count"] = approved_count
-    manifest_path.write_text(
-        json.dumps(manifest, indent=2, ensure_ascii=False) + "\n", encoding="utf-8"
-    )
+    tmp_path = manifest_path.with_suffix(manifest_path.suffix + ".tmp")
+    tmp_path.write_text(json.dumps(manifest, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    tmp_path.replace(manifest_path)
 
 
 def build_review_bundle(
@@ -236,7 +236,11 @@ def build_review_bundle(
             ),
             sdf_union_grid_res=sdf_union_grid_res,
         )
-        assert asm_res.glb_path is not None
+        if asm_res.glb_path is None:
+            raise ContractValidationError(
+                f"Assembly '{slot_id}' did not emit a GLB artifact under {mesh_dir}.",
+                agent_fix_hint="Check assembly manifest parts and connector outputs.",
+            )
         glb_path = asm_res.glb_path
         preview_v, preview_f = _merge_mesh_list([(p.vertices, p.faces) for p in asm_res.parts])
         simhash64_2d = _combine_simhashes(val_report.part_reports)
@@ -463,6 +467,13 @@ def approve_slot(
                 agent_fix_hint="Run 'curate build-review' first to generate review_bundle.json.",
             )
         bdata = json.loads(bjson.read_text(encoding="utf-8"))
+        bundle_slot = str(bdata.get("slot_id", "")).strip()
+        if bundle_slot and bundle_slot != slot_id:
+            raise ContractValidationError(
+                f"NEG-BP09 violation: review bundle slot_id '{bundle_slot}' does not match "
+                f"requested approval slot_id '{slot_id}'.",
+                agent_fix_hint="Pass the --bundle-dir generated specifically for this slot_id.",
+            )
         input_pack_sha256 = input_pack_sha256 or str(bdata.get("input_pack_sha256", ""))
         reference_mesh_sha256 = reference_mesh_sha256 or str(bdata.get("reference_mesh_sha256", ""))
         simhash64_2d = simhash64_2d or str(bdata.get("simhash64_2d", ""))

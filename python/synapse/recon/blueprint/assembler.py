@@ -252,6 +252,17 @@ def _execute_connection(
     c_sock = _resolve_socket_pose(child, conn.child_socket)
 
     if conn.mode == "seam_loop_bridge":
+        if parent_key == child_key:
+            return ConnectorOutcome(
+                connector_id=conn.connector_id,
+                mode=conn.mode,
+                parent_part_id=conn.parent_part_id,
+                child_part_id=conn.child_part_id,
+                merged_into_parent=False,
+                is_manifold=parent.is_manifold,
+                seam_max_gap_mm=0.0,
+                hair_penetration_ratio=0.0,
+            )
         merged, gap_mm = assemble_seam_loop_bridge(
             parent,
             child,
@@ -274,6 +285,17 @@ def _execute_connection(
         )
 
     if conn.mode == "sdf_smooth_union":
+        if parent_key == child_key:
+            return ConnectorOutcome(
+                connector_id=conn.connector_id,
+                mode=conn.mode,
+                parent_part_id=conn.parent_part_id,
+                child_part_id=conn.child_part_id,
+                merged_into_parent=False,
+                is_manifold=parent.is_manifold,
+                seam_max_gap_mm=0.0,
+                hair_penetration_ratio=0.0,
+            )
         merged, gap_mm = assemble_sdf_smooth_union(
             parent,
             child,
@@ -348,7 +370,12 @@ def assemble_blueprint_pack(
         if pref.growth_engine == "mirror_clone":
             mirror_refs.append(pref)
             continue
-        p_path = base_dir / pref.manifest_relpath
+        p_path = (base_dir / pref.manifest_relpath).resolve()
+        if not p_path.is_relative_to(base_dir.resolve()):
+            raise ContractValidationError(
+                f"Part '{pref.part_id}' manifest_relpath '{pref.manifest_relpath}' escapes assembly root.",
+                agent_fix_hint="Use a relative path inside the assembly directory without '..'.",
+            )
         p_manifest, _ = load_part_manifest(p_path)
         if p_manifest.growth_engine == "quad_loft" or pref.growth_engine == "quad_loft":
             open_socks = [s for s in p_manifest.sockets if s.kind == "open_boundary_ring"]

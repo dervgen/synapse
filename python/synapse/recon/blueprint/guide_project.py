@@ -497,7 +497,13 @@ def project_blueprint_guides_onto_mesh(
     hit_pts = 0
 
     for g_spec in manifest.guides:
-        decoded = decode_png_strict(base_dir / g_spec.relpath, enforce_min_resolution=False)
+        g_path = (base_dir / g_spec.relpath).resolve()
+        if not g_path.is_relative_to(base_dir.resolve()):
+            raise ContractValidationError(
+                f"Guide relpath '{g_spec.relpath}' escapes blueprint root directory.",
+                agent_fix_hint="Use a relative path inside the part blueprint pack without '..'.",
+            )
+        decoded = decode_png_strict(g_path, enforce_min_resolution=False)
         pix = decoded.pixels
         rgb_u8 = pix[..., :3] if pix.shape[-1] == 4 else pix
         cropped, _ = detect_and_crop_calibration_frame(rgb_u8, manifest.calibration_frame)

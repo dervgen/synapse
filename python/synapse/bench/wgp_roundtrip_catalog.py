@@ -183,27 +183,18 @@ def _render_24slot_replay_markdown(summary: dict[str, Any]) -> str:
 
 
 def _load_staged_gt_obj(slot_dir: Path) -> tuple[np.ndarray, np.ndarray] | None:
-    """Load an external staged Ground-Truth .obj mesh for non-tautological Gate A evaluation."""
+    """Load an external staged Ground-Truth mesh via canonical ``load_staged_mesh_file``."""
     if not slot_dir.is_dir():
         return None
-    obj_cands = sorted(slot_dir.glob("*.obj"))
-    if not obj_cands:
-        return None
-    verts: list[tuple[float, float, float]] = []
-    faces: list[tuple[int, int, int]] = []
-    for raw_line in obj_cands[0].read_text(encoding="utf-8", errors="ignore").splitlines():
-        line = raw_line.strip()
-        if line.startswith("v "):
-            p = line.split()
-            if len(p) >= 4:
-                verts.append((float(p[1]), float(p[2]), float(p[3])))
-        elif line.startswith("f "):
-            idxs = [int(tok.split("/")[0]) - 1 for tok in line.split()[1:] if tok]
-            for k in range(1, len(idxs) - 1):
-                faces.append((idxs[0], idxs[k], idxs[k + 1]))
-    if not verts or not faces:
-        return None
-    return np.asarray(verts, dtype=np.float32), np.asarray(faces, dtype=np.int32)
+    from synapse.bench.wgp_roundtrip_staging import load_staged_mesh_file
+
+    for pat in ("*.obj", "*.glb"):
+        cands = sorted(slot_dir.glob(pat))
+        if cands:
+            verts, faces = load_staged_mesh_file(cands[0])
+            if len(verts) > 0 and len(faces) > 0:
+                return verts, faces
+    return None
 
 
 def _render_24slot_replay_html(summary: dict[str, Any]) -> str:
