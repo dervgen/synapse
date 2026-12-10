@@ -3,7 +3,7 @@ type: Review
 title: "3D 模型评估体系 — 完整交付清单与 Review 指南"
 description: "历史归档文档：3D 模型评估体系 — 完整交付清单与 Review 指南。"
 tags: [synapse]
-status: deprecated
+status: superseded
 stale_after: 2027-11-19T00:00:00Z
 ---
 # 3D 模型评估体系 — 完整交付清单与 Review 指南

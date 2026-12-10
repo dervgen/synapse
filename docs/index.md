@@ -27,7 +27,7 @@ last_revised: "2026-12-10"
 | [archive/audits/DESIGN_REVIEW_AND_ALIGNMENT.md](archive/audits/DESIGN_REVIEW_AND_ALIGNMENT.md) | Review | deprecated | synapse |
 | [archive/audits/REVIEW-POST-HORIZON10-2026-11.md](archive/audits/REVIEW-POST-HORIZON10-2026-11.md) | Review | deprecated | synapse |
 | [archive/audits/REVIEW-PR213-TRACEBOARD-INTEGRATION-2026-11.md](archive/audits/REVIEW-PR213-TRACEBOARD-INTEGRATION-2026-11.md) | Review | deprecated | synapse, traceboard, observability, aether, review, audit |
-| [archive/PLAN-REVIEW-PR17-PR18.md](archive/PLAN-REVIEW-PR17-PR18.md) | Review | deprecated | synapse |
+| [archive/PLAN-REVIEW-PR17-PR18.md](archive/PLAN-REVIEW-PR17-PR18.md) | Review | superseded | synapse |
 | [archive/plans/PLAN-3D-ROUNDTRIP-RECONSTRUCTION-VERIFICATION.md](archive/plans/PLAN-3D-ROUNDTRIP-RECONSTRUCTION-VERIFICATION.md) | Implementation | superseded | synapse |
 | [archive/plans/PLAN-ALGO-TRAINING-DATA-PIPELINE.md](archive/plans/PLAN-ALGO-TRAINING-DATA-PIPELINE.md) | Implementation | superseded | synapse |
 | [archive/plans/PLAN-FACE-TEX-BENCH-V2.md](archive/plans/PLAN-FACE-TEX-BENCH-V2.md) | Implementation | superseded | synapse, plan, benchmark, facial_texture, face_tex_bench, pbr, relighting, ablation, vlm_critic, evaluation |
@@ -60,7 +60,7 @@ last_revised: "2026-12-10"
 | [archive/plans/PLAN-TRACEBOARD-PYTHON-AND-SYNAPSE.md](archive/plans/PLAN-TRACEBOARD-PYTHON-AND-SYNAPSE.md) | Implementation | superseded | synapse, traceboard, observability, aether, plan, implementation |
 | [archive/plans/PLAN-TRACEBOARD-REMEDIATION-AND-HARDENING.md](archive/plans/PLAN-TRACEBOARD-REMEDIATION-AND-HARDENING.md) | Implementation | superseded | synapse, traceboard, observability, aether, plan, remediation |
 | [archive/README.md](archive/README.md) | Index | active | synapse, archive, index |
-| [archive/REVIEW_3D_EVAL_DELIVERY.md](archive/REVIEW_3D_EVAL_DELIVERY.md) | Review | deprecated | synapse |
+| [archive/REVIEW_3D_EVAL_DELIVERY.md](archive/REVIEW_3D_EVAL_DELIVERY.md) | Review | superseded | synapse |
 | [DESIGN-GOALS-SYNAPSE-V8-NORTH-STAR.md](DESIGN-GOALS-SYNAPSE-V8-NORTH-STAR.md) | Architecture | active | synapse, architecture, design_goals, north_star, v8, bounded_contexts, evaluation, security |
 | [DESIGN_3D_INSPECTION_AND_REFINEMENT.md](DESIGN_3D_INSPECTION_AND_REFINEMENT.md) | Design | active | synapse, design, inspect, geometry |
 | [DESIGN_3D_MODELING_PIPELINE_PANORAMA.md](DESIGN_3D_MODELING_PIPELINE_PANORAMA.md) | Design | active | synapse, design, 3d_modeling, pipeline, panorama, static, dynamic, precision, pbr, evaluation |

@@ -1,7 +1,7 @@
 ---
 type: RFC
 rfc_id: "SYN-RFC-0076"
-rfc_status: Pilot Sealed
+rfc_status: Implemented
 title: "SYN-RFC-0076: 全链路评估能力扩展、Nano Banana 3 协同造数、可控缺陷注入与 4D/RSI 闭环评测规范 (EvalExpand-v1)"
 description: "遵循 GOVERNANCE.md §10 Tier Q1 单仓隔离准则与全作用域 5-Tier Import DAG 架构，吸收 REVIEW-PR469 全部 18 项源码审计决议，定义 Synapse EvalExpand-v1 评估扩展规范：以真根因探针补齐 Synapse-Bench 4 轨道 14/14 全指标覆盖（消除 0.642857 覆盖断层）、新增 3 个模块化 Tier-1 纯 NumPy 精细指标包与不污染基础档位的专域门禁、下沉 Tier-1 双空间 DecontamLock (dist < 6) 消除 bench↔training 循环、建设四大自动化与 Nano Banana 3 Web 协同评估数据工厂（含纯 stdlib PNG/假棋盘格检测与 ToS 反蒸馏拦截）、接入 GenTex-Bench / Couture S1→S6 E2E + HairGroom 曲线 / Dynamic4D-Bench / Jev NB3 人脸桥接 / RSI-Flywheel-Eval，并强制实施 G-EV01..08 与 NEG-EV01..05 / NEG-WEB01..05 防作弊与商业隔离红线。"
 tags: [synapse, rfc, evaluation, benchmark, dataset, metrics, nano_banana_3, defect_synth, gentex_bench, dynamic_4d, rsi_flywheel, anticheat]

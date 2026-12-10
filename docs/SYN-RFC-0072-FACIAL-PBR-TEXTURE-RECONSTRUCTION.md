@@ -1,7 +1,7 @@
 ---
 type: RFC
 rfc_id: "SYN-RFC-0072"
-rfc_status: Implementing
+rfc_status: Implemented
 title: "SYN-RFC-0072: 面向单图、多视角与视频的写实人脸 PBR 贴图重建管线与评测规范 (FaceTexRecon-v1)"
 description: "基于工业界成熟人脸 3DMM/FLAME 参数化拟合、19 类人脸语义分割、多视角/视频可见性加权光度 UV 融合、分析+神经双轨皮肤去光照与全套 OpenPBR/MaterialIR v2 皮肤/眼眸/动态皱纹贴图分解技术，在 synapse 中建立商业许可安全、可跨拓扑 UV 迁移、可量化评测的端到端人脸贴图重建流水线与 FaceTexBench-v1 基准。"
 tags: [synapse, rfc, facial_texture, face_reconstruction, pbr, skin, openpbr, material_ir, uv_baking, delighting, flame, mediapipe, arkit52, benchmark]
