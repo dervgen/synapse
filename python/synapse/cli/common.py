@@ -158,7 +158,23 @@ def _run_with_json_mode(
     except SystemExit:
         # Re-raise argparse help / error exits
         raise
-    except Exception as exc:
+    except FileNotFoundError as exc:
+        err = SynapseError(
+            str(exc),
+            ExitCode.RESOURCE_MISSING,
+            "Verify the referenced file or asset path exists and retry.",
+        )
+        if json_mode:
+            json.dump(
+                err.to_json_dict(trace_ctx.trace_id),
+                sys.stdout,
+                default=str,
+            )
+            print()
+        else:
+            print(f"Error [{err.exit_code}]: {exc}", file=sys.stderr)
+        return int(err.exit_code)
+    except (ValueError, TypeError) as exc:
         err = SynapseError(
             str(exc),
             ExitCode.CONTRACT_ERROR,
@@ -172,5 +188,21 @@ def _run_with_json_mode(
             )
             print()
         else:
-            print(f"Unexpected error: {exc}", file=sys.stderr)
+            print(f"Error [{err.exit_code}]: {exc}", file=sys.stderr)
+        return int(err.exit_code)
+    except Exception as exc:
+        err = SynapseError(
+            f"Internal error ({type(exc).__name__}): {exc}",
+            ExitCode.CONTRACT_ERROR,
+            "Inspect the error detail and check input arguments or environment.",
+        )
+        if json_mode:
+            json.dump(
+                err.to_json_dict(trace_ctx.trace_id),
+                sys.stdout,
+                default=str,
+            )
+            print()
+        else:
+            print(f"Unexpected error ({type(exc).__name__}): {exc}", file=sys.stderr)
         return int(err.exit_code)

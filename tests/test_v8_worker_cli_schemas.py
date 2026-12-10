@@ -280,7 +280,7 @@ def test_cli_exit_codes_couture_lora_morph_and_face_texture(tmp_path: Path) -> N
     assert payload_l["exit_code"] == 50
 
     # 3. morph uncaught CLI exception returns Exit 10 (not 50)
-    with patch("synapse.morph.cli.run_slice0_pilots", side_effect=RuntimeError("boom")):
+    with patch("synapse.cli._morph.run_slice0_pilots", side_effect=RuntimeError("boom")):
         rc_m, out_m, _ = _capture_cli(["--json", "morph", "--slice0"])
     assert rc_m == int(ExitCode.CONTRACT_ERROR)
     assert json.loads(out_m)["exit_code"] == 10
@@ -293,7 +293,7 @@ def test_cli_exit_codes_couture_lora_morph_and_face_texture(tmp_path: Path) -> N
         def to_dict(self) -> dict[str, Any]:
             return {"passed_count": 0, "total_checks": 1, "all_passed": False}
 
-    with patch("synapse.morph.cli.run_slice0_pilots", return_value=_FailedSlice0()):
+    with patch("synapse.cli._morph.run_slice0_pilots", return_value=_FailedSlice0()):
         rc_s0, out_s0, _ = _capture_cli(["--json", "morph", "--slice0"])
     assert rc_s0 == int(ExitCode.CIRCUIT_BREAKER)
     assert json.loads(out_s0)["exit_code"] == 40

@@ -410,6 +410,25 @@ def _check_syn_rfc_0078_wgp_contracts() -> list[str]:
         if req_key not in summary:
             errors.append(f"SYN-RFC-0078: CompiledWgpAsset.to_summary_dict() missing {req_key!r}")
 
+    # WGP-Calib-v1 canonical 10-model fixture presence check
+    calib_dir = _REPO_ROOT / "benchmarks" / "wgp_calib_v1"
+    wgp_files = sorted(calib_dir.glob("WC*.wgp")) if calib_dir.is_dir() else []
+    if len(wgp_files) < 10:
+        errors.append(
+            f"WGP-Calib-v1: expected >=10 canonical WC*.wgp files in {calib_dir}, found {len(wgp_files)}"
+        )
+
+    # Guard serving default version against stale 0.2.1 regression
+    try:
+        from dervgen_serving.server import _DEFAULT_SERVING_VERSION
+
+        if _DEFAULT_SERVING_VERSION == "0.2.1":
+            errors.append(
+                "dervgen_serving.server._DEFAULT_SERVING_VERSION regressed to stale 0.2.1"
+            )
+    except Exception as exc:
+        errors.append(f"Failed to verify dervgen_serving._DEFAULT_SERVING_VERSION: {exc}")
+
     return errors
 
 

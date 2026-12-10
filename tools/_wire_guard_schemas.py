@@ -122,6 +122,13 @@ def _check_style_profile(
                 / "aether"
                 / "style"
                 / "style_types.h",
+                _REPO_ROOT.parent.parent
+                / "aether"
+                / "style"
+                / "include"
+                / "aether"
+                / "style"
+                / "style_types.h",
                 Path("../aether/style/include/aether/style/style_types.h"),
             ]
         )
@@ -326,6 +333,16 @@ _SCHEMA_PYTHON_ALIGNMENT: dict[str, tuple[str, str, list[str]]] = {
         "StyleDescriptor",
         ["working_colorspace"],
     ),
+    "style_profile.v2.1.0.schema.json": (
+        "synapse.style.descriptor",
+        "StyleDescriptor",
+        ["working_colorspace"],
+    ),
+    "asset_recon_spec.v1.schema.json": (
+        "synapse.recon.domains.base",
+        "AssetReconSpec",
+        ["schema", "asset_id", "domain", "representation"],
+    ),
 }
 
 # FGPP metadata schema fields emitted by FGPPSequence.save_metadata()
@@ -428,10 +445,15 @@ def _check_json_schemas(
                 mod = importlib.import_module(mod_path)
                 cls = getattr(mod, cls_name)
 
-                # Get fields from Pydantic model or dataclass
+                # Get fields from Pydantic model (respecting serialization/validation aliases) or dataclass
+                alias_to_attr: dict[str, str] = {}
                 if hasattr(cls, "model_fields"):
                     # Pydantic v2
-                    py_fields = set(cls.model_fields.keys())
+                    py_fields = set()
+                    for fname, finfo in cls.model_fields.items():
+                        wire_name = finfo.alias or fname
+                        py_fields.add(wire_name)
+                        alias_to_attr[wire_name] = fname
                 elif hasattr(cls, "__dataclass_fields__"):
                     py_fields = set(cls.__dataclass_fields__.keys())
                 else:
@@ -475,15 +497,60 @@ def _check_json_schemas(
                             inst = cls.model_construct()
                     except Exception:
                         pass
-                if inst is not None and hasattr(inst, ver_field):
-                    inst_ver = getattr(inst, ver_field)
+                attr_name = alias_to_attr.get(ver_field, ver_field)
+                if inst is not None and hasattr(inst, attr_name):
+                    inst_ver = getattr(inst, attr_name)
                     if inst_ver != meta["expected_version_value"]:
                         errors.append(
-                            f"Schema '{filename}': Python {cls_name}.{ver_field} default "
+                            f"Schema '{filename}': Python {cls_name}.{attr_name} default "
                             f"is '{inst_ver}', expected '{meta['expected_version_value']}'"
                         )
             except (ImportError, AttributeError) as e:
                 errors.append(f"Schema '{filename}': cannot import {mod_path}.{cls_name}: {e}")
+
+        # Validate job_bundle.v1.0.schema.json stage enum (oneOf[0]) and closure_type enum (oneOf[1])
+        if filename == "job_bundle.v1.0.schema.json":
+            try:
+                from synapse.pipeline.bundle_worker import (
+                    CLOSURE_TYPE_MAP,
+                    get_registered_stages,
+                )
+
+                one_of_branches = schema.get("oneOf", [])
+                if len(one_of_branches) < 2:
+                    errors.append(
+                        f"Schema '{filename}': expected >=2 oneOf branches (native + RFC 0039 upstream)"
+                    )
+                else:
+                    stage_prop = one_of_branches[0].get("properties", {}).get("stage", {})
+                    schema_stages = stage_prop.get("enum")
+                    live_stages = sorted(get_registered_stages())
+                    if not isinstance(schema_stages, list):
+                        errors.append(
+                            f"Schema '{filename}': oneOf[0].properties.stage missing 'enum' list"
+                        )
+                    elif sorted(schema_stages) != live_stages:
+                        missing_s = sorted(set(live_stages) - set(schema_stages))
+                        extra_s = sorted(set(schema_stages) - set(live_stages))
+                        errors.append(
+                            f"Schema '{filename}': oneOf[0].stage enum drift vs registered stages "
+                            f"(missing={missing_s}, extra={extra_s})"
+                        )
+
+                    closure_prop = one_of_branches[1].get("properties", {}).get("closure_type", {})
+                    schema_closures = closure_prop.get("enum")
+                    live_closures = sorted(str(k) for k in CLOSURE_TYPE_MAP)
+                    if not isinstance(schema_closures, list):
+                        errors.append(
+                            f"Schema '{filename}': oneOf[1].properties.closure_type missing 'enum' list"
+                        )
+                    elif sorted(schema_closures) != live_closures:
+                        errors.append(
+                            f"Schema '{filename}': oneOf[1].closure_type enum drift "
+                            f"(schema={sorted(schema_closures)} vs live={live_closures})"
+                        )
+            except Exception as exc:
+                errors.append(f"Schema '{filename}': stage/closure enum parity check failed: {exc}")
 
         # Validate fgpp.v1.0.schema.json against a REAL FGPPSequence.save_metadata() output
         if filename == "fgpp.v1.0.schema.json":

@@ -30,6 +30,7 @@ from synapse.cli._inspect import (
     register_inspect_subparser,
 )
 from synapse.cli._lora import dispatch_lora, register_lora_subparser
+from synapse.cli._morph import dispatch_morph, register_morph_subparser
 from synapse.cli._recon import dispatch_recon, register_recon_subparser
 from synapse.cli._refine import (
     dispatch_refine,
@@ -51,7 +52,6 @@ from synapse.cli.common import (
     get_json_parent_parser,
 )
 from synapse.errors import ContractValidationError
-from synapse.morph.cli import dispatch_morph, register_morph_subparser
 
 
 def main_synapse(args: list[str] | None = None) -> int:

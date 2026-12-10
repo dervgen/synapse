@@ -8,10 +8,10 @@ from typing import Any
 
 import numpy as np
 import pytest
+from dervgen_serving.morph_http import build_measured_metrics_payload
 from synapse.couture.bench import GlbPartMesh, _check_mikk_tangent_continuity
 from synapse.errors import BackendUnavailableError, ExitCode, NotImplementedStageError
 from synapse.morph.controller import MorphRunResult
-from synapse.morph.http_service import build_measured_metrics_payload
 from synapse.morph.schemas import DualLevelFreezeSpec, ImageReference, MorphTargetSpec
 from synapse.physics.skeleton_recovery import (
     Humanoid53SkeletonFitter,

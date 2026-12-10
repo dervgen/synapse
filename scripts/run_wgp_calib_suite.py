@@ -50,14 +50,13 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--json", action="store_true", default=False, help="Emit pure JSON stdout")
     args = parser.parse_args(argv)
 
-    if args.export_wgp_dir:
-        export_standard_wgp_files(Path(args.export_wgp_dir))
-
     selected = [s.strip() for s in args.models.split(",") if s.strip()] or None
     oracle_bin = Path(args.aether_oracle) if args.aether_oracle else None
     out_dir = Path(args.output) if args.output else None
 
     try:
+        if args.export_wgp_dir:
+            export_standard_wgp_files(Path(args.export_wgp_dir))
         report = run_wgp_calib_verification_suite(
             aether_oracle_bin=oracle_bin,
             require_aether_oracle=bool(args.require_aether_oracle),
@@ -72,6 +71,21 @@ def main(argv: list[str] | None = None) -> int:
         else:
             print(f"[WGP-Calib-v1] {exc}. {exc.agent_fix_hint}", file=sys.stderr)
         return int(exc.exit_code)
+    except Exception as exc:
+        code = (
+            ExitCode.RESOURCE_MISSING
+            if isinstance(exc, FileNotFoundError)
+            else ExitCode.CONTRACT_ERROR
+        )
+        err = SynapseError(
+            str(exc), code, "Check --aether-oracle / --output / --models arguments and retry."
+        )
+        if args.json:
+            json.dump(err.to_json_dict("wgp-calib-v1"), sys.stdout, default=str)
+            print()
+        else:
+            print(f"[WGP-Calib-v1] Unexpected error ({type(exc).__name__}): {exc}", file=sys.stderr)
+        return int(err.exit_code)
 
     payload = report.to_dict()
     payload["status"] = "ok" if report.all_passed else "gate_failed"

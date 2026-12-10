@@ -18,7 +18,6 @@ from typing import Any, cast
 from synapse.couture.synth import CoutureSynthConfig, run_couture_synth
 from synapse.errors import AssetNotFoundError, ContractValidationError, ExitCode, SynapseError
 from synapse.morph.ai_planner import VlmMorphPlanner
-from synapse.morph.cli import _build_executor_from_sim, load_morph_spec_payload
 from synapse.morph.controller import ForgeKitRouteExecutor, OmniMorphController
 from synapse.morph.mcp_executor import LiveForgeKitMcpExecutor
 from synapse.morph.perception import (
@@ -28,6 +27,7 @@ from synapse.morph.perception import (
 )
 from synapse.morph.sanitizer import ReferenceSanitizer, compile_dual_level_freeze
 from synapse.morph.schemas import EXIT_OK, _to_synapse_exit_code
+from synapse.morph.spec_loader import _build_executor_from_sim, load_morph_spec_payload
 from synapse.pipeline.registry import BundleManifest, register_stage
 from synapse.pipeline.video_to_asset import STAGE2_TIMEOUT_LIMIT_S, run_video_to_asset
 from synapse.recon.donor_probe_router import ProbeBackend

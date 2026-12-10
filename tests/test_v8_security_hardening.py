@@ -22,14 +22,14 @@ from dervgen_serving.adapters import (
     MotionExtractAdapter,
     UnirigAdapter,
 )
+from dervgen_serving.morph_http import execute_morph_http_request
 from dervgen_serving.schemas import encode_ndarray
 from dervgen_serving.server import ServingEngine, create_http_server
 from dervgen_serving.studio_adapters import UnsafeImagePathError
 from synapse.bridge.foundary_client import decode_foundary_ndarray
 from synapse.bridge.http_security import SafeRedirectHandler
+from synapse.cli._morph import register_morph_subparser
 from synapse.errors import ContractValidationError, ExitCode
-from synapse.morph.cli import register_morph_subparser
-from synapse.morph.http_service import execute_morph_http_request
 from synapse.viewer.server import export_static_html
 
 
