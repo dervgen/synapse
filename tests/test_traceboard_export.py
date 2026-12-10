@@ -246,14 +246,12 @@ class TestExportWithoutTraceboard:
 # Test: pillar score computation
 # ---------------------------------------------------------------------------
 class TestPillarScores:
-    """Test compute_pillar_scores (SSOT in synapse.bench.report) & export alias parity."""
+    """Test compute_pillar_scores (SSOT in synapse.bench.report)."""
 
     def test_pillar_temporal(self) -> None:
         """Temporal pillar should derive from flicker_score."""
         from synapse.bench.report import compute_pillar_scores
-        from synapse.bench.traceboard_export import _compute_pillar_scores_from_reports
 
-        assert _compute_pillar_scores_from_reports is compute_pillar_scores
         reports = [
             _FakeReport(
                 scenario_name="t1",

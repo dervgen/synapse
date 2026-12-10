@@ -119,7 +119,7 @@ def _resolve_relative_import(
         node_module: The ``module`` field of ``ImportFrom`` AST node.
         node_level: Number of leading dots (0 = absolute, 1 = current pkg, etc.).
         file_package: The dotted package of the source file
-            (e.g. ``synapse.bridge`` for ``synapse/bridge/vg_bridge.py``).
+            (e.g. ``synapse.bridge`` for ``synapse/bridge/backend.py``).
 
     Returns:
         Fully qualified module name or None if unresolvable.

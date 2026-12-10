@@ -205,7 +205,7 @@ flowchart LR
      - 同步检测 `importlib.import_module("synapse....")` 与 `__import__("synapse....")` 字符串常量调用；
      - 移除 `len(parts) < 2`（第 97 行）豁免，纳入 `python/synapse/__init__.py` 顶层导出边界检查；
      - 审查并收紧 `201` 行白名单（将跨层共享 DTO 下沉至 `synapse.render_core` 或 `synapse.metrics`，禁止通过白名单隐藏反转依赖）。
-  2. 消除 [vg_bridge.py:181-215](../../../python/synapse/bridge/vg_bridge.py#L181-L215) 与 [closed_loop_runner.py:226-229,352-357](../../../python/synapse/recon/loop/closed_loop_runner.py#L226-L229) 中的 `importlib.import_module` 绕过：将 `StitchConfig` / `AnatomicalRegion` / 轻量裁剪拼接协议或 `BackendResult` 下沉至公共基础层，令全仓静态 + 动态导入均满足严格单向 DAG。
+  2. 消除 `vg_bridge.py:181-215`（已并入 `backend.py`） 与 [closed_loop_runner.py:226-229,352-357](../../../python/synapse/recon/loop/closed_loop_runner.py#L226-L229) 中的 `importlib.import_module` 绕过：将 `StitchConfig` / `AnatomicalRegion` / 轻量裁剪拼接协议或 `BackendResult` 下沉至公共基础层，令全仓静态 + 动态导入均满足严格单向 DAG。
 - **验收门禁 (`ubuntu24`)**：
   - `/root/venv-synapse/bin/python tools/import_dag_guard.py --check`
   - `/root/venv-synapse/bin/pytest tests/test_architecture_dag.py -v`

@@ -411,7 +411,7 @@ class ReconPipeline:
                 and skeleton_template is not None
                 and not has_gen3d_highpoly
             ):
-                from synapse.bridge.vg_bridge import enforce_distillation_geometry_gate
+                from synapse.bridge.backend import enforce_distillation_geometry_gate
 
                 enforce_distillation_geometry_gate(
                     track=track,
@@ -424,7 +424,7 @@ class ReconPipeline:
             # Enforce Track-B distillation geometry gate (Redline #3):
             # coarse whitebox proxies must pass through gen3d reconstruction
             # before texture back-projection is permitted.
-            from synapse.bridge.vg_bridge import enforce_distillation_geometry_gate
+            from synapse.bridge.backend import enforce_distillation_geometry_gate
 
             # Redline #3 fail-closed: has_gen3d_highpoly must be
             # explicitly set True by the caller after verified Gen-3D

@@ -190,7 +190,7 @@ class ClosedLoopRunner:
             :class:`ClosedLoopResult` with all diagnostics.
         """
         if track is not None:
-            from synapse.bridge.vg_bridge import enforce_distillation_geometry_gate
+            from synapse.bridge.backend import enforce_distillation_geometry_gate
 
             enforce_distillation_geometry_gate(
                 track=track,

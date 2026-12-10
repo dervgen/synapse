@@ -10,19 +10,18 @@ import sys
 from contextlib import redirect_stdout
 from pathlib import Path
 
-import pytest
 from synapse.cli import main_synapse
-from synapse.cli._generate import _get_dev_launch_viewer
-from synapse.errors import ContractValidationError
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 
 
-def test_neg_m99_04_dev_preview_viewer_retired_and_fails_closed() -> None:
-    """scripts/dev_preview_viewer.py is deleted and _get_dev_launch_viewer fails closed."""
+def test_neg_m99_04_dev_preview_viewer_retired() -> None:
+    """scripts/dev_preview_viewer.py and legacy _get_dev_launch_viewer stub are removed."""
+    import synapse.cli._generate as gen_mod
+
     assert not (REPO_ROOT / "scripts" / "dev_preview_viewer.py").exists()
-    with pytest.raises(ContractValidationError, match="retired"):
-        _get_dev_launch_viewer()
+    assert not hasattr(gen_mod, "_get_dev_launch_viewer")
+    assert not hasattr(gen_mod, "main_data_gen")
 
 
 def test_neg_m99_04_ratchet_slack_guard_and_auto_tighten(tmp_path: Path) -> None:

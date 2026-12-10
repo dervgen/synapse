@@ -223,10 +223,6 @@ def _weld_vertices(
     return welded_verts.astype(np.float32), remapped_faces
 
 
-# Keep backward-compatible alias
-_marching_cubes_naive = _marching_cubes
-
-
 # ---------------------------------------------------------------------------
 # MultiViewInitializer
 # ---------------------------------------------------------------------------

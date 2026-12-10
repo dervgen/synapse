@@ -7,10 +7,7 @@ from typing import Any
 
 import numpy as np
 import pytest
-from synapse.bridge.vg_bridge import (
-    VgBackend,
-    get_vg_backend,
-)
+from synapse.bridge.backend import VgBackend
 from synapse.recon import (
     CameraTrajectory,
     DelightResult,
@@ -961,11 +958,6 @@ class TestReconBackendInterop:
         backend = get_recon_backend(mock=False)
         assert isinstance(backend, SynapseReconBackend)
 
-    def test_get_vg_backend_fallback(self) -> None:
-        """get_vg_backend(fallback_to_recon=True) returns SynapseReconBackend."""
-        backend = get_vg_backend(mock=False, fallback_to_recon=True)
-        assert isinstance(backend, SynapseReconBackend)
-
 
 # ===================================================================
 # PR-80: stages/recon persisted file can be read back with non-empty faces (test-c)
@@ -1239,9 +1231,9 @@ class TestPR188ReconHardening:
             assert len(nat_v) < len(verts)
             assert check_manifold(nat_v, nat_f)
 
-    def test_vg_bridge_rejects_unknown_track_enum(self) -> None:
+    def test_backend_rejects_unknown_track_enum(self) -> None:
         """Unknown distillation track must raise ContractValidationError (no silent bypass)."""
-        from synapse.bridge.vg_bridge import enforce_distillation_geometry_gate
+        from synapse.bridge.backend import enforce_distillation_geometry_gate
         from synapse.errors import ContractValidationError
 
         with pytest.raises(ContractValidationError, match="Unrecognized distillation track"):

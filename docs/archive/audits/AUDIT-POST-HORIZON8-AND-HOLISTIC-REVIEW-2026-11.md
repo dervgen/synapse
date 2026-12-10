@@ -185,7 +185,7 @@ stale_after: 2027-11-19T00:00:00Z
 - **根因**: `blend.py` 对双边均为 `False` 的环形带 `inner_band` 做形态学剥离，令 `inner_band` 最内圈直接出现 `1.0 -> 0.0` 跳变硬缝且多跑 16 次腐蚀；`viewer/server.py:52` 在 `L60` `is_symlink()` 检查前先行 `.resolve()` 使目录符号链接守卫完全成死代码，且未拦截 `frames/`/`visualizations/` 内指向敏感文件的子符号链接。
 
 #### `[H9-P0-14]` `stages/recon.py` 序列化 `DelightResult` 物件损坏 `.npy`；红线 #3 全仓生产零调用；`cli/_recon.py` 丢弃重建网格 (`PR-142`)
-- **位置**: [python/synapse/pipeline/stages/recon.py](../../../python/synapse/pipeline/stages/recon.py#L111,L291), [python/synapse/cli/_recon.py](../../../python/synapse/cli/_recon.py#L44-L73), [python/synapse/bridge/vg_bridge.py](../../../python/synapse/bridge/vg_bridge.py#L119-L170)
+- **位置**: [python/synapse/pipeline/stages/recon.py](../../../python/synapse/pipeline/stages/recon.py#L111,L291), [python/synapse/cli/_recon.py](../../../python/synapse/cli/_recon.py#L44-L73), `python/synapse/bridge/vg_bridge.py`（已并入 `backend.py`）
 - **根因**: `stages/recon.py:111,291` 将 `DelightResult` dataclass 直接传给 `np.save`，写出 `dtype=object` Pickle 数组导致下游 `allow_pickle=False` 读取崩溃；`validate_whitebox_coarseness_floor`、`enforce_distillation_geometry_gate` 与 `evaluate_hitl_circuit_breaker(..., domain="asset_3d")` 在 `python/synapse/` 生产路径调用数为 **`0`**；`cli/_recon.py` 仅写 `camera_trajectory.json` 丢弃 `result.mesh` 与 PBR 贴图。
 
 #### `[H9-P0-15]` TSDF 双壁空腔、Visual Hull 漏雕视锥角、`_validate_cameras` 原点 `90°` 假通过与 `quad_remesh` 一环 T-junction 裂缝 (`PR-142`)

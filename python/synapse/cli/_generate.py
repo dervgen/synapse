@@ -5,15 +5,10 @@ from __future__ import annotations
 from synapse.cli.common import (
     Any,
     AssetNotFoundError,
-    ContractValidationError,
     Path,
     _run_with_json_mode,
     argparse,
 )
-
-# -------------------------------------------------------------------
-# Legacy standalone entry points (kept for backward compatibility)
-# -------------------------------------------------------------------
 
 
 def _cmd_generate(args: argparse.Namespace) -> dict[str, Any]:
@@ -65,149 +60,11 @@ def _cmd_generate(args: argparse.Namespace) -> dict[str, Any]:
     }
 
 
-def _get_dev_launch_viewer() -> Any:
-    """Fail-closed stub: persistent local HTTP viewer server was retired under NG-1."""
-    raise ContractValidationError(
-        "Local persistent HTTP preview server ('scripts/dev_preview_viewer.py') has been retired.",
-        agent_fix_hint="Use zero-server static HTML export instead: `synapse view <dataset>`.",
-    )
-
-
-def main_data_gen(args: list[str] | None = None) -> int:
-    """CLI tool: Generate multi-angle video & FGPP datasets."""
-    from synapse.bench.model_loader import list_builtin_models
-    from synapse.cli.common import SynapseArgumentParser
-    from synapse.telemetry import TraceContext
-
-    parser = SynapseArgumentParser(
-        prog="synapse-data-gen",
-        description=("Generate multi-angle video & FGPP ground-truth dataset from 3D models."),
-    )
-    parser.add_argument(
-        "--model",
-        "-m",
-        default="damaged_helmet",
-        help=f"Model name or file path. Built-in: {list_builtin_models()}",
-    )
-    parser.add_argument(
-        "--trajectory",
-        "-t",
-        default="orbit",
-        choices=["orbit", "spiral", "hemisphere", "dolly", "arc"],
-        help="Camera trajectory type (default: orbit)",
-    )
-    parser.add_argument(
-        "--frames",
-        "-n",
-        type=int,
-        default=17,
-        help="Number of frames to render (must satisfy T = 4k + 1, default: 17)",
-    )
-    parser.add_argument(
-        "--allow-npz-only",
-        action="store_true",
-        default=False,
-        help="Allow NPZ-only export (strict_exr=False) when OpenEXR is unavailable.",
-    )
-    parser.add_argument(
-        "--res",
-        "-r",
-        type=int,
-        default=512,
-        help="Resolution width & height in pixels (default: 512)",
-    )
-    parser.add_argument(
-        "--fps",
-        type=float,
-        default=24.0,
-        help="Video frame rate (default: 24.0)",
-    )
-    parser.add_argument(
-        "--radius",
-        type=float,
-        default=2.4,
-        help="Camera orbit distance/radius from origin (default: 2.4)",
-    )
-    parser.add_argument(
-        "--val-ratio",
-        type=float,
-        default=0.2,
-        help="Validation split ratio for held-out views (default: 0.2)",
-    )
-    parser.add_argument(
-        "--out",
-        "-o",
-        default="./data/datasets/sample",
-        help="Output dataset directory path",
-    )
-    parser.add_argument(
-        "--view",
-        action="store_true",
-        help="Immediately launch interactive web viewer after generation",
-    )
-    parser.add_argument(
-        "--json",
-        action="store_true",
-        default=False,
-        help="Emit structured JSON output to stdout",
-    )
-
-    trace_ctx = TraceContext.from_env_or_dict()
-    wants_json = bool(args and "--json" in args)
-    try:
-        parsed = parser.parse_args(args)
-    except ContractValidationError as err:
-        import json
-        import sys
-
-        if wants_json:
-            json.dump(err.to_json_dict(trace_ctx.trace_id), sys.stdout, default=str)
-            print()
-        else:
-            print(f"Error [{err.exit_code}]: {err}", file=sys.stderr)
-        return int(err.exit_code)
-    except SystemExit as exc:
-        code_raw = exc.code if isinstance(exc.code, int) else 2
-        if code_raw == 0:
-            return 0
-        if wants_json:
-            import json
-            import sys
-
-            exit_err = ContractValidationError(
-                f"Invalid arguments for 'synapse generate' (argparse exit {code_raw}).",
-                agent_fix_hint="Run 'synapse generate --help' to inspect valid CLI flags.",
-            )
-            json.dump(exit_err.to_json_dict(trace_ctx.trace_id), sys.stdout, default=str)
-            print()
-            return int(exit_err.exit_code)
-        raise
-    code = _run_with_json_mode(_cmd_generate, parsed, parsed.json, trace_ctx)
-    if code == 0 and parsed.view and not parsed.json:
-        launch_viewer = _get_dev_launch_viewer()
-        launch_viewer(Path(parsed.out), port=8765, open_browser=True, block=True)
-    return code
-
-
 def _cmd_view(args: argparse.Namespace) -> dict[str, Any]:
-    """Handle 'synapse view' sub-command.
-
-    Default: Export static self-contained HTML file (zero persistent process).
-    --serve-local: Launch local loopback HTTP preview server.
-    --serve-local with --json: Rejected with ContractValidationError (exit_code=10).
-    """
+    """Handle 'synapse view' sub-command: export self-contained static HTML (zero persistent server)."""
     from synapse.viewer.server import export_static_html
 
     json_mode = bool(getattr(args, "json", False))
-    serve_local = bool(getattr(args, "serve_local", False))
-
-    if json_mode and serve_local:
-        raise ContractValidationError(
-            "Combining '--serve-local' with '--json' is forbidden. "
-            "Background preview servers conflict with headless agent JSON execution.",
-            agent_fix_hint="Omit '--serve-local' when running with '--json' to export static HTML.",
-        )
-
     dataset_path = Path(args.dataset)
     if not dataset_path.exists():
         raise AssetNotFoundError(
@@ -215,26 +72,6 @@ def _cmd_view(args: argparse.Namespace) -> dict[str, Any]:
             agent_fix_hint=f"Ensure '{dataset_path}' exists and contains manifest.json.",
         )
 
-    if serve_local:
-        host = getattr(args, "host", "127.0.0.1")
-        port = int(getattr(args, "port", 8765))
-        no_browser = bool(getattr(args, "no_browser", False))
-        launch_viewer = _get_dev_launch_viewer()
-        launch_viewer(
-            dataset_path,
-            port=port,
-            host=host,
-            open_browser=not no_browser,
-            block=True,
-        )
-        return {
-            "status": "served",
-            "dataset": str(dataset_path),
-            "host": host,
-            "port": port,
-        }
-
-    # Default mode: export self-contained static HTML
     out_path = getattr(args, "output", None)
     output_path = Path(out_path) if out_path else dataset_path / "viewer.html"
     result_path = export_static_html(dataset_path, output_path=output_path)
@@ -291,7 +128,7 @@ def register_generate_subparser(
 
     view_parser = subparsers.add_parser(
         "view",
-        help="View dataset (default: static HTML export; --serve-local: loopback preview)",
+        help="Export dataset to a self-contained static HTML viewer",
         parents=parents,
     )
     view_parser.add_argument(
@@ -305,30 +142,6 @@ def register_generate_subparser(
         "-o",
         default=None,
         help="Output HTML path for static export (default: <dataset>/viewer.html)",
-    )
-    view_parser.add_argument(
-        "--serve-local",
-        action="store_true",
-        default=False,
-        help="Start local loopback HTTP preview server instead of static HTML export",
-    )
-    view_parser.add_argument(
-        "--port",
-        "-p",
-        type=int,
-        default=8765,
-        help="Port for preview server (default: 8765)",
-    )
-    view_parser.add_argument(
-        "--host",
-        default="127.0.0.1",
-        help="Loopback host address (default: 127.0.0.1)",
-    )
-    view_parser.add_argument(
-        "--no-browser",
-        action="store_true",
-        default=False,
-        help="Do not auto-open web browser in --serve-local mode",
     )
 
 

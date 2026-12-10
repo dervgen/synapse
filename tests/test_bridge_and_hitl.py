@@ -8,6 +8,12 @@ from typing import Any
 import numpy as np
 import pytest
 import synapse.recon  # noqa: F401  # registers SynapseReconBackend with bridge
+from synapse.bridge.backend import (
+    MockVgBackend,
+    VgBackend,
+    enforce_distillation_geometry_gate,
+    get_recon_backend,
+)
 from synapse.bridge.foundary_client import (
     FoundaryRequest,
     FoundaryResponse,
@@ -18,12 +24,6 @@ from synapse.bridge.hitl import (
     CommandIRRecord,
     OperatorIdentity,
     evaluate_hitl_circuit_breaker,
-)
-from synapse.bridge.vg_bridge import (
-    MockVgBackend,
-    VgBackend,
-    enforce_distillation_geometry_gate,
-    get_vg_backend,
 )
 from synapse.errors import (
     BackendUnavailableError,
@@ -83,32 +83,31 @@ class TestVgBridge:
         np.testing.assert_array_almost_equal(result, np.eye(4))
 
     def test_get_backend_mock(self) -> None:
-        """get_vg_backend(mock=True) returns MockVgBackend."""
-        backend = get_vg_backend(mock=True)
+        """get_recon_backend(mock=True) returns MockVgBackend."""
+        backend = get_recon_backend(mock=True)
         assert isinstance(backend, MockVgBackend)
 
     def test_get_backend_production_returns_recon_backend(self) -> None:
-        """get_vg_backend(mock=False) returns SynapseReconBackend (P1-ARCH-02)."""
-        backend = get_vg_backend(mock=False)
+        """get_recon_backend(mock=False) returns SynapseReconBackend (P1-ARCH-02)."""
+        backend = get_recon_backend(mock=False)
         assert isinstance(backend, VgBackend)
         assert backend.__class__.__name__ == "SynapseReconBackend"
 
-    def test_native_vg_backend_removed(self) -> None:
-        """NativeVgBackend has been removed from synapse.bridge and vg_bridge."""
+    def test_native_vg_backend_and_vg_bridge_removed(self) -> None:
+        """NativeVgBackend and legacy vg_bridge shim have been removed."""
         import synapse.bridge as bridge_pkg
-        import synapse.bridge.vg_bridge as vg_mod
+        import synapse.bridge.backend as backend_mod
 
         assert not hasattr(bridge_pkg, "NativeVgBackend")
-        assert not hasattr(vg_mod, "NativeVgBackend")
+        assert not hasattr(backend_mod, "NativeVgBackend")
+        assert not hasattr(bridge_pkg, "get_vg_backend")
 
     def test_no_vg_import_attempted(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        """get_vg_backend does not attempt to import 'vg' (external vg-core dead branch removed)."""
+        """get_recon_backend does not attempt to import 'vg'."""
         import sys
 
-        # Block 'vg' import explicitly
         monkeypatch.setitem(sys.modules, "vg", None)
-        # get_vg_backend should succeed and not attempt to import vg
-        backend = get_vg_backend(mock=False)
+        backend = get_recon_backend(mock=False)
         assert isinstance(backend, VgBackend)
         assert backend.__class__.__name__ == "SynapseReconBackend"
 
@@ -553,14 +552,14 @@ class TestHttpSecurityAndLedger:
         # Read query must not rewrite file
         assert mtime_before == mtime_after
 
-    def test_get_vg_backend_production_unregistered_raises_backend_unavailable(
+    def test_get_recon_backend_production_unregistered_raises_backend_unavailable(
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        import synapse.bridge.vg_bridge as vb
+        import synapse.bridge.backend as backend_mod
 
-        monkeypatch.setattr(vb, "_RECON_BACKEND_FACTORY", None)
+        monkeypatch.setattr(backend_mod, "_RECON_BACKEND_FACTORY", None)
         monkeypatch.delenv("SYNAPSE_VG_MOCK", raising=False)
 
         with pytest.raises(BackendUnavailableError) as exc_info:
-            vb.get_vg_backend(mock=False)
+            backend_mod.get_recon_backend(mock=False)
         assert exc_info.value.exit_code == 30

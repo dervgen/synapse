@@ -19,7 +19,6 @@ from typing import Any
 import numpy as np
 import pytest
 from synapse.cli import main_bench, main_synapse
-from synapse.cli._generate import main_data_gen
 from synapse.errors import ExitCode
 from synapse.fgpp.frame import CameraParams, FGPPFrame, FGPPSequence
 from synapse.fgpp.io import export_fgpp
@@ -46,20 +45,6 @@ def _capture_bench(args: list[str]) -> tuple[int, str, str]:
     sys.stderr = buf_err = StringIO()
     try:
         code = main_bench(args)
-    except SystemExit as exc:
-        code = int(exc.code) if exc.code is not None else 0
-    finally:
-        sys.stdout, sys.stderr = old_out, old_err
-    return code, buf_out.getvalue(), buf_err.getvalue()
-
-
-def _capture_data_gen(args: list[str]) -> tuple[int, str, str]:
-    """Run main_data_gen capturing stdout/stderr."""
-    old_out, old_err = sys.stdout, sys.stderr
-    sys.stdout = buf_out = StringIO()
-    sys.stderr = buf_err = StringIO()
-    try:
-        code = main_data_gen(args)
     except SystemExit as exc:
         code = int(exc.code) if exc.code is not None else 0
     finally:
@@ -432,32 +417,6 @@ class TestGenerateCliJsonEnvelopes:
         assert payload["exit_code"] == 0
         assert payload["frames_count"] == 5
         assert payload["model"] == "cube"
-
-    def test_standalone_data_gen_json_flag(self, tmp_path: Path) -> None:
-        """'synapse-data-gen --json' should emit 100% parseable JSON to stdout."""
-        pytest.importorskip("OpenEXR", reason="OpenEXR not installed")
-        pytest.importorskip("cv2", reason="cv2 not installed (needed for dataset rendering)")
-        out_dir = tmp_path / "data_gen_out"
-        code, out, _err = _capture_data_gen(
-            [
-                "--json",
-                "--model",
-                "cube",
-                "--frames",
-                "5",
-                "--res",
-                "64",
-                "--out",
-                str(out_dir),
-            ]
-        )
-        assert code == 0
-        clean_out = out.strip()
-        assert clean_out.startswith("{") and clean_out.endswith("}")
-        payload = json.loads(clean_out)
-        assert payload["status"] == "ok"
-        assert payload["exit_code"] == 0
-        assert payload["frames_count"] == 5
 
 
 class TestCliJsonHardening:
