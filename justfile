@@ -153,6 +153,10 @@ couture-e2e-bench *args:
 dynamic-4d-bench *args:
     PYTHONPATH=python python3 scripts/run_dynamic_4d_bench.py --mode fast --json {{args}}
 
+# BlueprintBench-v1 fast CPU 4-recipe ablation & NEG-BP09 gate (SYN-RFC-0077)
+blueprint-bench-fast *args:
+    PYTHONPATH=python python3 scripts/run_blueprint_bench.py --mode fast --json {{args}}
+
 # RSI-Flywheel-Eval closed-loop monotonic progression & rollback gate (SYN-RFC-0076)
 rsi-flywheel-eval *args:
     PYTHONPATH=python python3 scripts/run_rsi_flywheel_eval.py --mode fast --json {{args}}

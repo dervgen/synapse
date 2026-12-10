@@ -5,6 +5,15 @@ rendering condition factors, camera trajectory generators, procedural
 GT geometry, and the pure-NumPy software rasterizer.
 """
 
+from synapse.bench.blueprint_bench import (
+    BenchMode,
+    BlueprintAblationRecipeRow,
+    BlueprintBenchManifest,
+    BlueprintBenchReport,
+    BlueprintBenchSlot,
+    load_blueprint_bench_manifest,
+    run_blueprint_bench_ablation,
+)
 from synapse.bench.blueprint_curator import (
     RUBRIC_ITEMS,
     ReviewBundleResult,
@@ -129,6 +138,11 @@ __all__ = [
     "AssetSource",
     "BaselineComparisonResult",
     "BaselineDeltaItem",
+    "BenchMode",
+    "BlueprintAblationRecipeRow",
+    "BlueprintBenchManifest",
+    "BlueprintBenchReport",
+    "BlueprintBenchSlot",
     "CameraTrajectoryType",
     "ClipEvalOutcome",
     "ConditionLevel",
@@ -180,6 +194,7 @@ __all__ = [
     "generate_procedural_mesh",
     "list_builtin_models",
     "list_scenarios",
+    "load_blueprint_bench_manifest",
     "load_mesh",
     "load_model",
     "load_obj",
@@ -190,6 +205,7 @@ __all__ = [
     "reject_slot",
     "render_comparison_html",
     "render_motion_bench_html",
+    "run_blueprint_bench_ablation",
     "validate_external_license",
     "validate_inspection_bundle",
     "validate_rubric_for_approval",

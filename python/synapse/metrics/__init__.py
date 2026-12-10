@@ -21,6 +21,14 @@ from synapse.metrics.attribution import (
     attribute_tridomain_failure_to_track,
     compute_delta_attribution,
 )
+from synapse.metrics.blueprint_fidelity import (
+    BlueprintFidelityScorecard,
+    compute_blueprint_fidelity_metrics,
+    compute_finger_separation_score,
+    compute_ortho_silhouette_iou,
+    compute_slice_section_iou,
+    rasterize_mesh_ortho_mask,
+)
 from synapse.metrics.edge_flow import (
     compute_edge_flow_cosine,
     compute_surface_reconstruction_metrics,
@@ -132,6 +140,7 @@ __all__ = [
     "SMPL22_REGION_INDICES",
     "TRACK_A_ASSET",
     "TRACK_B_VIDEO",
+    "BlueprintFidelityScorecard",
     "FVDResult",
     # profiles
     "GateProfileName",
@@ -158,10 +167,12 @@ __all__ = [
     "ciede2000",
     "compare_hdr_frames",
     "compute_acceleration_jitter",
+    "compute_blueprint_fidelity_metrics",
     "compute_cross_renderer_parity",
     "compute_delta_attribution",
     # edge_flow (PLAN-0141 PR-141-05)
     "compute_edge_flow_cosine",
+    "compute_finger_separation_score",
     "compute_fk_global_rotations",
     "compute_fvd_from_videos",
     "compute_gait_phase_correlation",
@@ -170,8 +181,10 @@ __all__ = [
     "compute_motion_matrix_rotation_errors",
     "compute_mpjpe_and_pa_mpjpe",
     "compute_mpjpe_pelvis_rigid",
+    "compute_ortho_silhouette_iou",
     "compute_per_region_pa_mpjpe",
     "compute_reprojection_pck",
+    "compute_slice_section_iou",
     "compute_surface_reconstruction_metrics",
     "compute_swing_lift_preservation",
     "compute_world_trajectory_errors",
@@ -210,6 +223,7 @@ __all__ = [
     # image_quality
     "psnr_db",
     "quats_xyzw_to_matrices",
+    "rasterize_mesh_ortho_mask",
     "reprojection_error_px",
     "run_anima_rig_eval",
     "scale_invariant_depth_error",
