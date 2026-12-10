@@ -24,6 +24,7 @@ from synapse.bench.wgp_roundtrip_gt import (
     min_holdout_separation_from_ortho_deg,
 )
 from synapse.io.png import encode_png_stdlib
+from synapse.io.report_kit import render_html_document
 from synapse.recon.wgp_geo import compile_wgp_geo_blueprint
 
 
@@ -215,13 +216,7 @@ def _render_24slot_replay_html(summary: dict[str, Any]) -> str:
             f"<td style='color:{color};font-weight:700'>{badge}</td>"
             "</tr>"
         )
-    return (
-        "<!doctype html><html lang='en'><head><meta charset='utf-8'/>"
-        "<title>WGP-RoundTrip-Bench v1 — 24-Slot Gate A Replay</title>"
-        "<style>body{font-family:system-ui,sans-serif;background:#0f172a;color:#e2e8f0;padding:24px}"
-        "table{border-collapse:collapse;width:100%;margin-top:16px}"
-        "th,td{border:1px solid #334155;padding:8px 10px;text-align:left}"
-        "th{background:#1e293b}code{color:#93c5fd}</style></head><body>"
+    body = (
         "<h1>WGP-RoundTrip-Bench v1 &mdash; 24-Slot Gate A Compiler Ceiling Replay</h1>"
         f"<p>Passed: <b>{summary.get('passed_count', 0)}/{summary.get('slot_count', 0)}</b> | "
         f"Commercial Slots: <b>{summary.get('commercial_slot_count', 0)}</b> | "
@@ -229,7 +224,12 @@ def _render_24slot_replay_html(summary: dict[str, Any]) -> str:
         "<table><thead><tr><th>Slot ID</th><th>Tier</th><th>Parts</th>"
         "<th>Max Drift</th><th>F1@2mm</th><th>Cavity Recall</th>"
         "<th>8-View Holdout SSIM</th><th>Status</th></tr></thead>"
-        f"<tbody>{''.join(rows)}</tbody></table></body></html>\n"
+        f"<tbody>{''.join(rows)}</tbody></table>"
+    )
+    return render_html_document(
+        "WGP-RoundTrip-Bench v1 — 24-Slot Gate A Replay",
+        body,
+        extra_css="th{background:#1e293b}code{color:#93c5fd}",
     )
 
 

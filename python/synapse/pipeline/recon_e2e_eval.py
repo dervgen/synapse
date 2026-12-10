@@ -41,6 +41,7 @@ from synapse.errors import (
     RewardHackingError,
 )
 from synapse.io.glb import parse_glb_chunks
+from synapse.io.report_kit import render_html_document
 from synapse.metrics.attribution import compute_delta_attribution
 
 VALID_ORACLE_INJECTIONS: frozenset[str] = frozenset(
@@ -727,22 +728,15 @@ def render_e2e_html_report(report: dict[str, Any]) -> str:
     verdict = "PASS" if report.get("passed") else "FAIL"
     bottleneck = report.get("delta_attribution", {}).get("dominant_bottleneck_stage") or "none"
     exec_mode = report.get("execution_mode", "override_summary")
-    return (
-        "<!DOCTYPE html><html><head><meta charset='utf-8'>"
-        f"<title>E2E-ReconRig-Bench Report: {html.escape(str(report.get('task_id', '')))}</title>"
-        "<style>body{font-family:system-ui,sans-serif;margin:2rem;}"
-        "table{border-collapse:collapse;width:100%;max-width:720px;}"
-        "th,td{border:1px solid #ccc;padding:8px;text-align:left;}</style></head><body>"
+    title = f"E2E-ReconRig-Bench Report: {report.get('task_id', '')}"
+    body = (
         f"<h1>E2E-ReconRig-Bench ({html.escape(str(report.get('schema_version')))}): {html.escape(verdict)}</h1>"
-        f"<p>Task: <code>{html.escape(str(report.get('task_id')))}</code> | "
-        f"Mode: <code>{html.escape(str(exec_mode))}</code> | "
-        f"Bucket: <code>{html.escape(str(report.get('suite_bucket')))}</code> | "
-        f"Model: <code>{html.escape(str(report.get('model_id')))}</code> | "
-        f"Oracle Injection: <code>{html.escape(str(report.get('oracle_injection')))}</code> | "
-        f"Bottleneck: <code>{html.escape(str(bottleneck))}</code></p>"
-        "<table><thead><tr><th>Stage</th><th>Status</th><th>Score</th></tr></thead>"
-        f"<tbody>{''.join(rows)}</tbody></table></body></html>\n"
+        f"<p>Task: <code>{html.escape(str(report.get('task_id')))}</code> | Mode: <code>{html.escape(str(exec_mode))}</code> | "
+        f"Bucket: <code>{html.escape(str(report.get('suite_bucket')))}</code> | Model: <code>{html.escape(str(report.get('model_id')))}</code> | "
+        f"Oracle Injection: <code>{html.escape(str(report.get('oracle_injection')))}</code> | Bottleneck: <code>{html.escape(str(bottleneck))}</code></p>"
+        f"<table><thead><tr><th>Stage</th><th>Status</th><th>Score</th></tr></thead><tbody>{''.join(rows)}</tbody></table>"
     )
+    return render_html_document(title, body, extra_css="table{max-width:720px;}")
 
 
 def run_e2e_eval(req: E2EEvalRequest) -> dict[str, Any]:

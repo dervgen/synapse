@@ -17,6 +17,7 @@ from typing import Any
 import numpy as np
 
 from synapse.errors import AssetNotFoundError, ContractValidationError, ExitCode
+from synapse.io.report_kit import render_html_document
 from synapse.metrics.dynamic_4d import compute_hair_temporal_flicker_score
 from synapse.recon.domains import (
     APPAREL_OPENPBR_PRESETS,
@@ -1037,26 +1038,21 @@ def render_domain_recon_html(suite_reports: Sequence[DomainBenchSuiteReport]) ->
             f"<tbody>{''.join(rows)}</tbody></table></section>"
         )
 
-    return (
-        "<!DOCTYPE html><html lang='en'><head><meta charset='utf-8'/>"
-        "<title>Synapse Multi-Domain 3D Recon Report</title>"
-        "<style>"
-        "body{font-family:system-ui,-apple-system,sans-serif;background:#0f172a;color:#e2e8f0;margin:24px;}"
-        "h1{color:#38bdf8;font-size:22px;margin-bottom:16px;}"
-        ".card{background:#1e293b;border:1px solid #334155;border-radius:10px;padding:16px;margin-bottom:18px;}"
-        "h2{margin:0 0 8px 0;font-size:17px;color:#f8fafc;}"
-        ".meta{color:#94a3b8;font-size:13px;margin:0 0 12px 0;}"
-        ".badge{padding:2px 8px;border-radius:12px;font-size:12px;margin-left:8px;}"
-        ".badge.pass{background:#065f46;color:#a7f3d0;}.badge.fail{background:#7f1d1d;color:#fecaca;}"
-        ".tag{padding:2px 6px;border-radius:6px;font-size:11px;font-weight:600;}"
-        ".tag.l0_pass{background:#064e3b;color:#6ee7b7;}"
-        ".tag.l1_repaired_pass{background:#1e3a8a;color:#93c5fd;}"
-        ".tag.l2_manual_refine{background:#7f1d1d;color:#fca5a5;}"
-        "table{width:100%;border-collapse:collapse;font-size:13px;}"
-        "th,td{border-bottom:1px solid #334155;padding:7px 8px;text-align:left;}"
-        "th{color:#94a3b8;font-weight:600;}"
-        "</style></head><body>"
+    body = (
         "<h1>Synapse Common Backbone + Domain Packs — Multi-Domain 3D Recon Dashboard</h1>"
         + "".join(cards)
-        + "</body></html>"
+    )
+    return render_html_document(
+        "Synapse Multi-Domain 3D Recon Report",
+        body,
+        extra_css=(
+            "h1{color:#38bdf8;font-size:22px;margin-bottom:16px;}"
+            "h2{margin:0 0 8px 0;font-size:17px;color:#f8fafc;}"
+            ".meta{color:#94a3b8;font-size:13px;margin:0 0 12px 0;}"
+            ".badge.pass{background:#065f46;color:#a7f3d0;}.badge.fail{background:#7f1d1d;color:#fecaca;}"
+            ".tag{padding:2px 6px;border-radius:6px;font-size:11px;font-weight:600;}"
+            ".tag.l0_pass{background:#064e3b;color:#6ee7b7;}"
+            ".tag.l1_repaired_pass{background:#1e3a8a;color:#93c5fd;}"
+            ".tag.l2_manual_refine{background:#7f1d1d;color:#fca5a5;}"
+        ),
     )

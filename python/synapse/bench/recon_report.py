@@ -11,6 +11,7 @@ from pathlib import Path
 from typing import Any
 
 from synapse.bench.recon_bench import ReconBaselineComparisonResult, ReconBenchScorecard
+from synapse.io.report_kit import render_html_document
 
 _B64_RE = re.compile(r"^[A-Za-z0-9+/=\s]*$")
 
@@ -296,41 +297,30 @@ def render_recon_bench_html(
         else '<div class="badge-up">All Hard Gates & Baseline Delta Gates Passed</div>'
     )
 
-    doc = f"""<!DOCTYPE html>
-<html lang="en">
-<head>
-<meta charset="utf-8"/>
-<title>ReconBench-v1 Report — {html.escape(primary.model_id)} / {html.escape(primary.recipe_id)}</title>
-<style>
-body {{ font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; background:#0b1120; color:#e2e8f0; margin:24px; }}
-h1, h2, h3, h4 {{ color:#f8fafc; margin-top:0; }}
-.grid {{ display:grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap:18px; margin-bottom:20px; }}
-.card {{ background:#1e293b; border:1px solid #334155; border-radius:10px; padding:16px; }}
-table {{ width:100%; border-collapse:collapse; font-size:13px; }}
-th, td {{ border-bottom:1px solid #334155; padding:8px 10px; text-align:left; }}
-th {{ color:#94a3b8; font-weight:600; }}
-.badge-up {{ background:#065f46; color:#a7f3d0; padding:2px 7px; border-radius:999px; font-size:12px; }}
-.badge-down {{ background:#7f1d1d; color:#fecaca; padding:2px 7px; border-radius:999px; font-size:12px; }}
-.badge-flat {{ background:#334155; color:#cbd5e1; padding:2px 7px; border-radius:999px; font-size:12px; }}
-.muted {{ color:#94a3b8; font-size:12px; }}
-.thumb-card {{ margin-bottom:14px; }}
-.thumb-row {{ display:flex; gap:10px; flex-wrap:wrap; }}
-figure {{ margin:0; text-align:center; }}
-figure img {{ width:96px; height:96px; border-radius:6px; border:1px solid #334155; }}
-figcaption {{ font-size:11px; color:#94a3b8; margin-top:4px; }}
-.tier-btn {{ background:#0f172a; color:#cbd5e1; border:1px solid #334155; border-radius:6px; padding:4px 10px; cursor:pointer; font-size:12px; }}
-.tier-btn:hover {{ border-color:#38bdf8; color:#f8fafc; }}
-</style>
-<script>
-function filterTier(tier) {{
-  document.querySelectorAll('.thumb-card').forEach(function(el) {{
-    el.style.display = (tier === 'all' || el.getAttribute('data-tier') === tier) ? '' : 'none';
-  }});
-}}
-</script>
-</head>
-<body>
-<h1>ReconBench-v1 Evaluation &amp; Ablation Dashboard</h1>
+    recon_css = (
+        ".grid { display:grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap:18px; margin-bottom:20px; }\n"
+        ".badge-up { background:#065f46; color:#a7f3d0; padding:2px 7px; border-radius:999px; font-size:12px; }\n"
+        ".badge-down { background:#7f1d1d; color:#fecaca; padding:2px 7px; border-radius:999px; font-size:12px; }\n"
+        ".badge-flat { background:#334155; color:#cbd5e1; padding:2px 7px; border-radius:999px; font-size:12px; }\n"
+        ".muted { color:#94a3b8; font-size:12px; }\n"
+        ".thumb-card { margin-bottom:14px; }\n"
+        ".thumb-row { display:flex; gap:10px; flex-wrap:wrap; }\n"
+        "figure { margin:0; text-align:center; }\n"
+        "figure img { width:96px; height:96px; border-radius:6px; border:1px solid #334155; }\n"
+        "figcaption { font-size:11px; color:#94a3b8; margin-top:4px; }\n"
+        ".tier-btn { background:#0f172a; color:#cbd5e1; border:1px solid #334155; border-radius:6px; padding:4px 10px; cursor:pointer; font-size:12px; }\n"
+        ".tier-btn:hover { border-color:#38bdf8; color:#f8fafc; }"
+    )
+    filter_script = (
+        "<script>\n"
+        "function filterTier(tier) {\n"
+        "  document.querySelectorAll('.thumb-card').forEach(function(el) {\n"
+        "    el.style.display = (tier === 'all' || el.getAttribute('data-tier') === tier) ? '' : 'none';\n"
+        "  });\n"
+        "}\n"
+        "</script>"
+    )
+    body = f"""<h1>ReconBench-v1 Evaluation &amp; Ablation Dashboard</h1>
 <p class="muted">Suite: <b>{html.escape(primary.suite_mode)}</b> · Renderer: <b>{html.escape(primary.renderer)}</b> · Shading: <b>{html.escape(primary.shading_mode)}</b> · Git: <b>{html.escape(primary.git_sha)}</b> · Timestamp: {html.escape(primary.timestamp_utc)}</p>
 
 <div class="grid">
@@ -358,10 +348,13 @@ function filterTier(tier) {{
 <div class="card">
   <h2>Per-Asset Multi-View Comparison Strip</h2>
   {thumbs_html}
-</div>
-</body>
-</html>
-"""
+</div>"""
+    doc = render_html_document(
+        f"ReconBench-v1 Report — {primary.model_id} / {primary.recipe_id}",
+        body,
+        extra_css=recon_css,
+        head_extra=filter_script,
+    )
     if output_path is not None:
         out = Path(output_path)
         out.parent.mkdir(parents=True, exist_ok=True)

@@ -8,6 +8,7 @@ from pathlib import Path
 from typing import Any
 
 from synapse.bench.motion_bench import BaselineComparisonResult, MotionBenchScorecard
+from synapse.io.report_kit import render_html_document
 
 
 def _pillar_scores_for_radar(scorecard: MotionBenchScorecard) -> list[tuple[str, float | None]]:
@@ -270,22 +271,7 @@ def render_motion_bench_html(
             f'<td class="{st_cls}">{st_txt}</td><td class="err">{viol_txt}</td></tr>'
         )
 
-    return f"""<!DOCTYPE html>
-<html lang="en"><head><meta charset="utf-8"/>
-<title>MotionBench-v1 Report ({html.escape(scorecard.backend)} / {html.escape(scorecard.git_sha)})</title>
-<style>
-body{{font-family:system-ui,-apple-system,sans-serif;background:#0f172a;color:#e2e8f0;margin:24px;}}
-h1,h2{{color:#f8fafc;}}
-.badge{{display:inline-block;padding:4px 12px;border-radius:999px;font-weight:700;font-size:13px;}}
-.pass{{background:#065f46;color:#a7f3d0;}} .fail{{background:#7f1d1d;color:#fecaca;}}
-.grid{{display:flex;gap:24px;flex-wrap:wrap;align-items:flex-start;margin:16px 0;}}
-.card{{background:#1e293b;border:1px solid #334155;border-radius:10px;padding:16px;}}
-table{{border-collapse:collapse;width:100%;margin-top:12px;background:#1e293b;}}
-th,td{{border:1px solid #334155;padding:8px 10px;text-align:left;font-size:13px;}}
-th{{background:#0f172a;color:#94a3b8;}}
-.ok{{color:#34d399;font-weight:600;}} .err{{color:#f87171;font-weight:600;}} .muted{{color:#94a3b8;}}
-</style></head><body>
-<h1>MotionBench-v1 Scorecard <span class="badge {badge_cls}">{badge_txt}</span></h1>
+    body = f"""<h1>MotionBench-v1 Scorecard <span class="badge {badge_cls}">{badge_txt}</span></h1>
 <p class="muted">Backend: <b>{html.escape(scorecard.backend)}</b> |
 Renderer: <b>{html.escape(scorecard.renderer)}</b> |
 Suite: <b>{html.escape(scorecard.suite_mode)}</b> |
@@ -301,9 +287,17 @@ Composite Score: <b>{comp_score:.2f} / 100</b></p>
 <table><thead><tr><th>ID</th><th>Scene</th><th>Tier</th><th>PA-MPJPE (mm)</th>
 <th>MPJPE Rigid (mm)</th><th>WA-MPJPE (mm)</th><th>Local SO(3)</th><th>Gait Corr</th>
 <th>Foot Slide (cm/s)</th><th>SSAE</th><th>Score</th><th>Status</th><th>Violations</th></tr></thead>
-<tbody>{clip_rows}</tbody></table>
-</body></html>
-"""
+<tbody>{clip_rows}</tbody></table>"""
+    return render_html_document(
+        f"MotionBench-v1 Report ({scorecard.backend} / {scorecard.git_sha})",
+        body,
+        extra_css=(
+            ".pass{background:#065f46;color:#a7f3d0;} .fail{background:#7f1d1d;color:#fecaca;}\n"
+            ".grid{display:flex;gap:24px;flex-wrap:wrap;align-items:flex-start;margin:16px 0;}\n"
+            "table{background:#1e293b;} th{background:#0f172a;}\n"
+            ".ok{color:#34d399;font-weight:600;} .err{color:#f87171;font-weight:600;} .muted{color:#94a3b8;}"
+        ),
+    )
 
 
 def export_motion_scorecard_to_traceboard(

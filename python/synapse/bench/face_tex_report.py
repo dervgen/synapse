@@ -3,14 +3,12 @@
 
 from __future__ import annotations
 
-import base64
 import contextlib
 import html
 import json
 import math
 import shutil
 import subprocess
-import tempfile
 from collections.abc import Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -33,21 +31,15 @@ from synapse.bench.face_tex_rig import (
     shade_head_gbuffer,
 )
 from synapse.inspect.face_jev_critic import FaceJevAuditReport
-from synapse.recon._human_glb_io import _write_png_stdlib
+from synapse.io.png import write_png_stdlib as _write_png_stdlib
+from synapse.io.report_kit import png_data_uri, render_html_document
 from synapse.recon.face_tex.schemas import FacialPBRPack
 from synapse.style.aces_color import linear_to_srgb
 
 
 def _encode_rgb_u8_to_png_data_uri(u8_rgb: np.ndarray) -> str:
     """Encode an ``(H, W, 3)`` uint8 sRGB image to a base64 PNG data URI with zero external deps."""
-    with tempfile.NamedTemporaryFile(suffix=".png", delete=False) as tf:
-        tmp_p = Path(tf.name)
-    try:
-        _write_png_stdlib(tmp_p, np.asarray(u8_rgb, dtype=np.uint8))
-        b64 = base64.b64encode(tmp_p.read_bytes()).decode("ascii")
-    finally:
-        tmp_p.unlink(missing_ok=True)
-    return f"data:image/png;base64,{b64}"
+    return png_data_uri(np.asarray(u8_rgb, dtype=np.uint8))
 
 
 def _array_to_srgb_u8(
@@ -563,28 +555,16 @@ def render_face_tex_bench_html(
         else '<p class="ok">0 Hard Gate violations &amp; 0 baseline regressions.</p>'
     )
 
-    doc = f"""<!DOCTYPE html>
-<html lang="en">
-<head>
-<meta charset="utf-8"/>
-<title>FaceTexBench-v1 Dashboard ({html.escape(primary.suite_mode)})</title>
-<style>
-body {{ font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; background:#0f172a; color:#e2e8f0; margin:24px; }}
-h1,h2 {{ color:#f8fafc; }}
-.grid {{ display:flex; flex-wrap:wrap; gap:12px; margin:12px 0; }}
-.card {{ background:#1e293b; border:1px solid #334155; border-radius:8px; padding:8px; width:136px; text-align:center; }}
-.card img {{ width:120px; height:120px; object-fit:contain; border-radius:4px; background:#020617; }}
-.cap {{ font-size:11px; margin-top:6px; color:#cbd5e1; }}
-table {{ border-collapse:collapse; width:100%; background:#1e293b; margin:12px 0; }}
-th,td {{ border:1px solid #334155; padding:8px 10px; text-align:left; font-size:13px; }}
-th {{ background:#0f172a; color:#94a3b8; }}
-.ok {{ color:#4ade80; font-weight:600; }}
-.fail {{ color:#f87171; font-weight:600; }}
-.hero {{ display:flex; gap:24px; align-items:center; flex-wrap:wrap; background:#1e293b; padding:16px; border-radius:10px; border:1px solid #334155; }}
-</style>
-</head>
-<body>
-<h1>FaceTexBench-v1 Facial PBR Texture Benchmark</h1>
+    v1_css = (
+        ".grid { display:flex; flex-wrap:wrap; gap:12px; margin:12px 0; }\n"
+        ".card { width:136px; padding:8px; text-align:center; }\n"
+        ".card img { width:120px; height:120px; object-fit:contain; border-radius:4px; background:#020617; }\n"
+        ".cap { font-size:11px; margin-top:6px; color:#cbd5e1; }\n"
+        "table { background:#1e293b; margin:12px 0; } th { background:#0f172a; }\n"
+        ".ok { color:#4ade80; font-weight:600; } .fail { color:#f87171; font-weight:600; }\n"
+        ".hero { display:flex; gap:24px; align-items:center; flex-wrap:wrap; background:#1e293b; padding:16px; border-radius:10px; border:1px solid #334155; }"
+    )
+    body_v1 = f"""<h1>FaceTexBench-v1 Facial PBR Texture Benchmark</h1>
 <div class="hero">
   <div>{radar_svg}</div>
   <div>
@@ -601,10 +581,12 @@ th {{ background:#0f172a; color:#94a3b8; }}
 <h2>Multi-Light Relighting Strip</h2>
 <div class="grid">{"".join(relight_cards)}</div>
 <h2>10+1 Channel OpenPBR / MaterialIR v2 UV Preview Matrix</h2>
-<div class="grid">{"".join(channel_cards)}</div>
-</body>
-</html>
-"""
+<div class="grid">{"".join(channel_cards)}</div>"""
+    doc = render_html_document(
+        f"FaceTexBench-v1 Dashboard ({primary.suite_mode})",
+        body_v1,
+        extra_css=v1_css,
+    )
     if output_path is not None:
         out_p = Path(output_path)
         out_p.parent.mkdir(parents=True, exist_ok=True)
@@ -825,33 +807,21 @@ def render_face_tex_bench_v2_html(
         "el.style.display = show ? 'block' : 'none'; }); }"
     )
 
-    doc = f"""<!DOCTYPE html>
-<html lang="en">
-<head>
-<meta charset="utf-8"/>
-<title>FaceTexBench-v2 Dashboard ({html.escape(suite_mode)})</title>
-<style>
-body {{ font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; background:#0f172a; color:#e2e8f0; margin:24px; }}
-h1,h2,h3 {{ color:#f8fafc; }}
-.hero {{ display:flex; gap:24px; align-items:center; flex-wrap:wrap; background:#1e293b; padding:16px; border-radius:10px; border:1px solid #334155; }}
-.grid {{ display:flex; flex-wrap:wrap; gap:12px; margin:12px 0; }}
-.vcard {{ background:#1e293b; border:1px solid #334155; border-radius:8px; padding:12px; max-width:440px; }}
-.acard {{ background:#1e293b; border:1px solid #334155; border-radius:8px; padding:14px; margin:12px 0; }}
-.mini {{ background:#0f172a; border:1px solid #334155; border-radius:6px; padding:6px; width:112px; text-align:center; }}
-.mini img {{ width:96px; height:96px; object-fit:contain; border-radius:4px; }}
-.cap {{ font-size:11px; margin-top:4px; color:#cbd5e1; }}
-.muted {{ color:#94a3b8; font-size:12.5px; }}
-table {{ border-collapse:collapse; width:100%; background:#1e293b; margin:12px 0; }}
-th,td {{ border:1px solid #334155; padding:7px 10px; text-align:left; font-size:13px; }}
-th {{ background:#0f172a; color:#94a3b8; }}
-.ok {{ color:#4ade80; font-weight:600; }}
-.fail {{ color:#f87171; font-weight:600; }}
-button {{ background:#1e293b; color:#e2e8f0; border:1px solid #475569; border-radius:6px; padding:6px 12px; cursor:pointer; margin-right:6px; }}
-button:hover {{ background:#334155; }}
-</style>
-</head>
-<body>
-<h1>FaceTexBench-v2 Dual-Track Facial PBR Evaluation Dashboard</h1>
+    v2_css = (
+        ".hero { display:flex; gap:24px; align-items:center; flex-wrap:wrap; background:#1e293b; padding:16px; border-radius:10px; border:1px solid #334155; }\n"
+        ".grid { display:flex; flex-wrap:wrap; gap:12px; margin:12px 0; }\n"
+        ".vcard { background:#1e293b; border:1px solid #334155; border-radius:8px; padding:12px; max-width:440px; }\n"
+        ".acard { background:#1e293b; border:1px solid #334155; border-radius:8px; padding:14px; margin:12px 0; }\n"
+        ".mini { background:#0f172a; border:1px solid #334155; border-radius:6px; padding:6px; width:112px; text-align:center; }\n"
+        ".mini img { width:96px; height:96px; object-fit:contain; border-radius:4px; }\n"
+        ".cap { font-size:11px; margin-top:4px; color:#cbd5e1; }\n"
+        ".muted { color:#94a3b8; font-size:12.5px; }\n"
+        "table { background:#1e293b; margin:12px 0; } th { background:#0f172a; }\n"
+        ".ok { color:#4ade80; font-weight:600; } .fail { color:#f87171; font-weight:600; }\n"
+        "button { background:#1e293b; color:#e2e8f0; border:1px solid #475569; border-radius:6px; padding:6px 12px; cursor:pointer; margin-right:6px; }\n"
+        "button:hover { background:#334155; }"
+    )
+    body_v2 = f"""<h1>FaceTexBench-v2 Dual-Track Facial PBR Evaluation Dashboard</h1>
 <div class="hero">
   <div>{radar_svg}</div>
   <div>
@@ -879,10 +849,12 @@ button:hover {{ background:#334155; }}
   <button onclick="filterCards('fail')">FAIL Only</button>
 </div>
 {"".join(gallery_cards)}
-<script>{anim_js}</script>
-</body>
-</html>
-"""
+<script>{anim_js}</script>"""
+    doc = render_html_document(
+        f"FaceTexBench-v2 Dashboard ({suite_mode})",
+        body_v2,
+        extra_css=v2_css,
+    )
     if output_path is not None:
         out_p = Path(output_path)
         out_p.parent.mkdir(parents=True, exist_ok=True)

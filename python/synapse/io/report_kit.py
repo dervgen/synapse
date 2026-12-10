@@ -95,16 +95,29 @@ def render_html_document(
     body_html: str,
     *,
     extra_css: str = "",
+    lang: str = "en",
+    head_extra: str = "",
+    use_default_css: bool = True,
 ) -> str:
     """Wrap *body_html* in a self-contained zero-CDN HTML5 document."""
-    css = DEFAULT_DARK_CSS if not extra_css else f"{DEFAULT_DARK_CSS}\n{extra_css}"
+    if use_default_css:
+        css = DEFAULT_DARK_CSS if not extra_css else f"{DEFAULT_DARK_CSS}\n{extra_css}"
+    else:
+        css = extra_css
+    head_parts = [
+        '<meta charset="utf-8">',
+        f"<title>{escape_html(title)}</title>",
+    ]
+    if head_extra:
+        head_parts.append(head_extra)
+    if css:
+        head_parts.append(f"<style>\n{css}\n</style>")
+    head_block = "\n".join(head_parts)
     return (
         "<!DOCTYPE html>\n"
-        '<html lang="en">\n'
+        f'<html lang="{escape_html(lang)}">\n'
         "<head>\n"
-        '<meta charset="utf-8">\n'
-        f"<title>{escape_html(title)}</title>\n"
-        f"<style>\n{css}\n</style>\n"
+        f"{head_block}\n"
         "</head>\n"
         "<body>\n"
         f"{body_html}\n"

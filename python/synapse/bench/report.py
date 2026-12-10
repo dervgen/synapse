@@ -13,6 +13,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
+from synapse.io.report_kit import render_html_document
 from synapse.observability import get_probe, safe_log_artifact
 
 
@@ -246,19 +247,8 @@ def generate_html_report(
     # Compute pillar scores for radar chart
     pillar_scores = compute_pillar_scores(reports)
 
-    # Build HTML
+    # Build HTML body
     parts: list[str] = []
-    parts.append("<!DOCTYPE html>")
-    parts.append('<html lang="en">')
-    parts.append("<head>")
-    parts.append('<meta charset="utf-8">')
-    parts.append('<meta name="viewport" content="width=device-width, initial-scale=1">')
-    parts.append("<title>Synapse-Bench Report</title>")
-    parts.append("<style>")
-    parts.append(_CSS)
-    parts.append("</style>")
-    parts.append("</head>")
-    parts.append("<body>")
 
     # Header
     parts.append("<header>")
@@ -358,10 +348,14 @@ def generate_html_report(
     )
 
     parts.append("</main>")
-    parts.append("</body>")
-    parts.append("</html>")
 
-    html_content = "\n".join(parts)
+    html_content = render_html_document(
+        "Synapse-Bench Report",
+        "\n".join(parts),
+        head_extra='<meta name="viewport" content="width=device-width, initial-scale=1">',
+        extra_css=_CSS,
+        use_default_css=False,
+    )
     output_path.write_text(html_content, encoding="utf-8")
 
     # Log the HTML report as a Traceboard artifact
@@ -526,16 +520,8 @@ def render_comparison_html(
         for tid in TRACK_DEFINITIONS
     )
 
-    doc = "\n".join(
+    body_html = "\n".join(
         [
-            "<!DOCTYPE html>",
-            '<html lang="en">',
-            "<head>",
-            '<meta charset="utf-8">',
-            "<title>Synapse-Bench 4-Track Leaderboard</title>",
-            f"<style>{_CSS}</style>",
-            "</head>",
-            "<body>",
             "<header>",
             "<h1>Synapse-Bench 4-Track Comparison Leaderboard</h1>",
             f'<p class="subtitle">Overall Winner: <strong>{html.escape(overall_winner)}</strong></p>',
@@ -556,9 +542,13 @@ def render_comparison_html(
             "<h2>Per-Track Winners</h2>",
             f"<ul>{winner_items}</ul>",
             "</section>",
-            "</body>",
-            "</html>",
         ]
+    )
+    doc = render_html_document(
+        "Synapse-Bench 4-Track Leaderboard",
+        body_html,
+        extra_css=_CSS,
+        use_default_css=False,
     )
 
     if output_path is not None:

@@ -23,6 +23,7 @@ from synapse.bench.wgp_roundtrip_gt import (
 )
 from synapse.io.png import encode_png_stdlib
 from synapse.io.report_kit import png_data_uri as _png_data_uri
+from synapse.io.report_kit import render_html_document
 from synapse.recon.wgp_geo import CompiledWgpAsset
 from synapse.render_core.rasterizer import rasterize_ortho_normal_diagnostic
 
@@ -201,28 +202,28 @@ def render_wgp_calib_inspection_html(
             "</section>"
         )
 
-    return (
-        "<!doctype html><html lang='en'><head><meta charset='utf-8'/>"
-        "<title>WGP-Calib-v1 Engineering Inspection Dashboard</title>"
-        "<style>"
-        "body{font-family:system-ui,sans-serif;background:#0b1120;color:#e2e8f0;margin:0;padding:24px}"
-        "h1{margin:0 0 8px}code{color:#7dd3fc}"
-        ".summary{background:#111827;border:1px solid #1e293b;border-radius:10px;padding:14px 18px;margin-bottom:20px;display:flex;gap:24px;flex-wrap:wrap}"
-        ".card{background:#111827;border:1px solid #1e293b;border-radius:10px;padding:16px;margin-bottom:18px}"
-        ".card-hdr{display:flex;justify-content:space-between;align-items:center;margin-bottom:12px}"
-        ".card-hdr h2{margin:0;font-size:16px}.badge{padding:4px 10px;border-radius:6px;font-weight:700;font-size:12px;color:#0b1120}"
-        ".grid4{display:grid;grid-template-columns:repeat(4,minmax(120px,180px));gap:12px}"
-        "figure{margin:0;text-align:center}img{width:100%;border-radius:6px;border:1px solid #334155;image-rendering:pixelated}"
-        "figcaption{font-size:11px;color:#94a3b8;margin-top:4px}"
-        ".meta{display:flex;flex-wrap:wrap;gap:14px;font-size:12px;color:#cbd5e1;margin-top:12px;border-top:1px solid #1e293b;padding-top:10px}"
-        ".fail-box{margin-top:10px;padding:10px;background:#450a0a;border:1px solid #ef4444;border-radius:6px;color:#fecaca;font-size:12px}"
-        "</style></head><body>"
+    body = (
         "<h1>WGP-Calib-v1 &mdash; Four-Oracle WGP&rarr;3D Verification Dashboard</h1>"
         "<div class='summary'>"
         f"<span><b>Passed:</b> {report.passed_count}/{report.model_count}</span>"
         f"<span><b>@aether C++20 Differential Oracle:</b> {'ENABLED' if report.cpp_oracle_enabled else 'OFFLINE'}</span>"
         f"<span><b>Elapsed:</b> {report.elapsed_ms:.1f} ms</span>"
-        "</div>" + "\n".join(cards) + "</body></html>\n"
+        "</div>" + "\n".join(cards)
+    )
+    return render_html_document(
+        "WGP-Calib-v1 Engineering Inspection Dashboard",
+        body,
+        extra_css=(
+            "code{color:#7dd3fc}"
+            ".summary{background:#111827;border:1px solid #1e293b;border-radius:10px;padding:14px 18px;margin-bottom:20px;display:flex;gap:24px;flex-wrap:wrap}"
+            ".card-hdr{display:flex;justify-content:space-between;align-items:center;margin-bottom:12px}"
+            ".card-hdr h2{margin:0;font-size:16px}.badge{padding:4px 10px;border-radius:6px;font-weight:700;font-size:12px;color:#0b1120}"
+            ".grid4{display:grid;grid-template-columns:repeat(4,minmax(120px,180px));gap:12px}"
+            "figure{margin:0;text-align:center}img{width:100%;border-radius:6px;border:1px solid #334155;image-rendering:pixelated}"
+            "figcaption{font-size:11px;color:#94a3b8;margin-top:4px}"
+            ".meta{display:flex;flex-wrap:wrap;gap:14px;font-size:12px;color:#cbd5e1;margin-top:12px;border-top:1px solid #1e293b;padding-top:10px}"
+            ".fail-box{margin-top:10px;padding:10px;background:#450a0a;border:1px solid #ef4444;border-radius:6px;color:#fecaca;font-size:12px}"
+        ),
     )
 
 

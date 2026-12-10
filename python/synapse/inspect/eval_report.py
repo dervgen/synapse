@@ -13,6 +13,8 @@ import re
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from synapse.io.report_kit import render_html_document
+
 # Base64 content sanitization pattern
 _B64_RE = re.compile(r"^[A-Za-z0-9+/=\s]*$")
 
@@ -315,17 +317,6 @@ def generate_eval_html_report(
     n_fail = n_total - n_pass
 
     parts: list[str] = []
-    parts.append("<!DOCTYPE html>")
-    parts.append('<html lang="en">')
-    parts.append("<head>")
-    parts.append('<meta charset="utf-8">')
-    parts.append('<meta name="viewport" content="width=device-width, initial-scale=1">')
-    parts.append("<title>Synapse 3D Model Evaluation Report</title>")
-    parts.append("<style>")
-    parts.append(_CSS)
-    parts.append("</style>")
-    parts.append("</head>")
-    parts.append("<body>")
 
     # ---- Header ----
     parts.append("<header>")
@@ -389,10 +380,14 @@ def generate_eval_html_report(
     )
 
     parts.append("</main>")
-    parts.append("</body>")
-    parts.append("</html>")
 
-    html_content = "\n".join(parts)
+    html_content = render_html_document(
+        "Synapse 3D Model Evaluation Report",
+        "\n".join(parts),
+        head_extra='<meta name="viewport" content="width=device-width, initial-scale=1">',
+        extra_css=_CSS,
+        use_default_css=False,
+    )
     output_path.write_text(html_content, encoding="utf-8")
     return output_path
 
