@@ -20,16 +20,15 @@ from synapse.metrics.motion_fidelity import (
     evaluate_motion_fidelity,
     project_joints_to_2d,
 )
-from synapse.recon._human_rig import build_default_humanoid_skeleton, build_walk_animation_clip
-from synapse.recon.glb_anim_injector import (
+from synapse.mocap.glb_anim_injector import (
     _parse_glb_chunks,
     _write_glb_chunks,
     inject_motion_into_glb,
 )
-from synapse.recon.kinematics import (
+from synapse.mocap.kinematics import (
     recover_two_bone_local_rotations,
 )
-from synapse.recon.motion_extract import (
+from synapse.mocap.motion_extract import (
     SMPL22_JOINT_NAMES,
     SMPL22_PARENTS,
     MotionExtractionConfig,
@@ -37,7 +36,7 @@ from synapse.recon.motion_extract import (
     extract_video_motion,
     forward_kinematics_positions,
 )
-from synapse.recon.retargeting import (
+from synapse.mocap.retargeting import (
     RetargetConfig,
     build_humanoid65_rig_spec,
     enforce_quaternion_hemisphere_continuity,
@@ -45,6 +44,7 @@ from synapse.recon.retargeting import (
     retarget_motion_to_rig,
     smooth_so3_rotations_zero_phase,
 )
+from synapse.recon._human_rig import build_default_humanoid_skeleton, build_walk_animation_clip
 from synapse.recon.types import MocapKinematics
 from synapse.recon.usd_packager import (
     export_hero_glb_motion_to_usda,
@@ -251,7 +251,7 @@ def test_extract_video_motion_subprocess_worker_ipc(
             [
                 "import json, sys",
                 "from pathlib import Path",
-                "from synapse.recon.motion_extract import _synthesize_oracle_motion",
+                "from synapse.mocap.motion_extract import _synthesize_oracle_motion",
                 "req = json.loads(sys.stdin.read())",
                 "kin, cam = _synthesize_oracle_motion(req['num_frames'], req['fps'], req['width'], req['height'])",
                 "out_npz = Path(req['output_motion_npz'])",
@@ -289,7 +289,7 @@ def test_ik_local_rotation_recovery_matches_fk_target() -> None:
     l2 = float(np.linalg.norm(ankle - knee))
     target_ankle = np.array([0.1, 0.05, 0.08], dtype=np.float64)
 
-    from synapse.recon.kinematics import solve_two_bone_ik
+    from synapse.mocap.kinematics import solve_two_bone_ik
 
     new_knee, new_ankle = solve_two_bone_ik(
         new_hip, knee + pelvis_shift, ankle + pelvis_shift, target_ankle
@@ -527,12 +527,12 @@ def test_retarget_neg_z_facing_armature_rig_preserves_downward_arms_and_facing(
     tmp_path: Path,
 ) -> None:
     """Regression for Soldier.glb (-Z rest facing + -90deg X Armature): arms must hang DOWN, not flip overhead."""
-    from synapse.recon.motion_extract import (
+    from synapse.mocap.motion_extract import (
         SMPL22_JOINT_NAMES,
         SMPL22_PARENTS,
         SMPL22_REST_LOCAL_POSITIONS_M,
     )
-    from synapse.recon.retargeting import SkeletonRigSpec
+    from synapse.mocap.retargeting import SkeletonRigSpec
 
     vid = _create_dummy_video_npy(tmp_path / "walk.npy", num_frames=12)
     ext = extract_video_motion(vid, config=MotionExtractionConfig(allow_mock=True))
@@ -590,7 +590,7 @@ def test_retarget_neg_z_facing_armature_rig_preserves_downward_arms_and_facing(
 
 def test_zero_slip_ik_preserves_unpinned_and_swing_phase_trajectories() -> None:
     """Regression: solve_zero_slip_ik must not Laplacian-flatten unpinned or mid-swing foot arcs."""
-    from synapse.recon.kinematics import solve_zero_slip_ik
+    from synapse.mocap.kinematics import solve_zero_slip_ik
 
     # Case 1: Zero stance frames (all feet elevated & zero contacts) -> exact identity preservation
     n_f = 40

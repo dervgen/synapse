@@ -27,7 +27,7 @@ sources:
   - **Layer B (详细工程设计)**: [DESIGN_HY_MOTION_INTEGRATION.md](DESIGN_HY_MOTION_INTEGRATION.md)
   - **Layer C (可落地实施计划)**: [PLAN-HY-MOTION-INTEGRATION.md (`v2.0` · `PR-HM01 ~ PR-HM07`)](archive/plans/PLAN-HY-MOTION-INTEGRATION.md)
   - **前序源码评审**: [REVIEW-PR416-HY-MOTION-INTEGRATION.md](archive/audits/REVIEW-PR416-HY-MOTION-INTEGRATION.md)
-- **关联规范与已有底座**: [SYN-RFC-0060](SYN-RFC-0060-REAL-VIDEO-TO-3D-DIGITAL-TWIN.md) · [SYN-RFC-0063](SYN-RFC-0063-TESTING-CORRECTNESS-AND-BENCHMARKS.md) · [SYN-RFC-0072 §10 (GNM Head)](SYN-RFC-0072-FACIAL-PBR-TEXTURE-RECONSTRUCTION.md#gnm-v3-addendum) · [DESIGN_GNM_HEAD_INTEGRATION.md](DESIGN_GNM_HEAD_INTEGRATION.md) · [PLAN-M88-M91](archive/plans/plan-pipeline-eval-and-dataset-closure.md) · [kinematics.py](../python/synapse/recon/kinematics.py) · [motion_extract.py](../python/synapse/recon/motion_extract.py) · [retargeting.py](../python/synapse/recon/retargeting.py) · [glb_anim_injector.py](../python/synapse/recon/glb_anim_injector.py) · [motion_bench.py](../python/synapse/bench/motion_bench.py) · [profiles.py](../python/synapse/models/profiles.py) · [provider_router.py](../python/synapse/orchestration/provider_router.py)
+- **关联规范与已有底座**: [SYN-RFC-0060](SYN-RFC-0060-REAL-VIDEO-TO-3D-DIGITAL-TWIN.md) · [SYN-RFC-0063](SYN-RFC-0063-TESTING-CORRECTNESS-AND-BENCHMARKS.md) · [SYN-RFC-0072 §10 (GNM Head)](SYN-RFC-0072-FACIAL-PBR-TEXTURE-RECONSTRUCTION.md#gnm-v3-addendum) · [DESIGN_GNM_HEAD_INTEGRATION.md](DESIGN_GNM_HEAD_INTEGRATION.md) · [PLAN-M88-M91](archive/plans/plan-pipeline-eval-and-dataset-closure.md) · [kinematics.py](../python/synapse/mocap/kinematics.py) · [motion_extract.py](../python/synapse/mocap/motion_extract.py) · [retargeting.py](../python/synapse/mocap/retargeting.py) · [glb_anim_injector.py](../python/synapse/mocap/glb_anim_injector.py) · [motion_bench.py](../python/synapse/bench/motion_bench.py) · [profiles.py](../python/synapse/models/profiles.py) · [provider_router.py](../python/synapse/orchestration/provider_router.py)
 
 ---
 
@@ -36,7 +36,7 @@ sources:
 ### 1.1 问题背景与能力互补
 
 当前 `synapse` 在动作管线已有两条成熟能力：
-1. **视频逆向动捕提取 (`Video -> SMPL22`)**：`synapse.recon.motion_extract` 对接 `gvhmr` / `prompthmr` / `wham` / `sam3d_body`，经 [`apply_zero_slip_ik_with_rotations`](../python/synapse/recon/kinematics.py#L976) 零滑步 Heel-Ball-Toe Two-Bone IK 落地，并经 [`retargeting.py`](../python/synapse/recon/retargeting.py) 与 [`glb_anim_injector.py`](../python/synapse/recon/glb_anim_injector.py) 驱动 65 骨 `ComposableHuman` / Hero `.glb`；
+1. **视频逆向动捕提取 (`Video -> SMPL22`)**：`synapse.recon.motion_extract` 对接 `gvhmr` / `prompthmr` / `wham` / `sam3d_body`，经 [`apply_zero_slip_ik_with_rotations`](../python/synapse/mocap/kinematics.py#L976) 零滑步 Heel-Ball-Toe Two-Bone IK 落地，并经 [`retargeting.py`](../python/synapse/mocap/retargeting.py) 与 [`glb_anim_injector.py`](../python/synapse/mocap/glb_anim_injector.py) 驱动 65 骨 `ComposableHuman` / Hero `.glb`；
 2. **多维度动作保真评估 (`MotionBench-v1.1`)**：覆盖世界轨迹（`WA-MPJPE`/`RTE%`）、$SO(3)/SE(3)$ 局部/全局测地误差、足底滑步与重投影指标。
 
 但目前生态缺少**高语义遵从度的原生 Text-to-3D Human Motion 生成前端**，导致 `Synapse-Bench` 人形场景与多视角可控视频生成（FGPP 骨骼/深度前置驱动）仍高度依赖少量预设动作脚本或经典 BVH 库。
@@ -58,7 +58,7 @@ sources:
 |---|---|---|
 | **地域排他 (`§1(l), §5(c)`)** | Territory 明示**排除欧盟（EU 全部 27 个成员国）、英国（UK/GB）与韩国（KR）**；域外任何使用/生成结果均无授权 | 在 Tier-1 [`profiles.py`](../python/synapse/models/profiles.py) 固化唯一事实来源 `EU_27_ISO_CODES` + `HY_MOTION_EXCLUDED_TERRITORIES`；在 `ProviderRouter` 与 `dervgen_serving` 双端强制：默认 `commercial_only=True` 一律阻断；研究调用须显式 `allow_restricted_community=True` 且显式声明非排除 `territory`（缺失或命中 EU-27/EU/EEA/UK/GB/KR 均抛 `ExitCode 10` / HTTP `403`） |
 | **月活上限 (`§4`)** | 发布时产品月活 **> 1M MAU** 须向 `hunyuan3d@tencent.com` 单独申请书面商业授权 | `ModelProfileV1` 显式标定 `commercial_allowed=False`、`license_id="Tencent-HY-Motion-1.0-Community"`、`max_mau=1_000_000`、`requires_restricted_community_opt_in=True`；`mau_estimate > 1_000_000` 强制阻断 |
-| **无条件禁止跨模型蒸馏/训他模 (`§5(b)`)** | *“You must not use the Tencent HY-Motion 1.0 Works or any Output ... to improve any other AI model (other than Tencent HY-MOTION 1.0 or Model Derivatives thereof).”* | **`NEG-HM01` 无条件硬红线**：在 [`_license_guard.py`](../python/synapse/training/_license_guard.py) 新增**先于 `commercial_only` 检查**的无条件反蒸馏守卫（**即使 `commercial_only=False` 仍强制拦截**），全覆盖 `FeatureStoreBuilder` / `LocalDPO` / `trainer` / `ui_causal_distillation` / `jev_trainer` / `packager` (`LoRAManifest`) / `synapse.rl.*` (`FlowGRPO`/`data_mining`/`orchestrator`)；`MocapKinematics` 持久化 `provenance` 与 `license_id` 至 `.npz` |
+| **无条件禁止跨模型蒸馏/训他模 (`§5(b)`)** | *“You must not use the Tencent HY-Motion 1.0 Works or any Output ... to improve any other AI model (other than Tencent HY-MOTION 1.0 or Model Derivatives thereof).”* | **`NEG-HM01` 无条件硬红线**：在 [`_license_guard.py`](../python/synapse/models/spdx.py) 新增**先于 `commercial_only` 检查**的无条件反蒸馏守卫（**即使 `commercial_only=False` 仍强制拦截**），全覆盖 `FeatureStoreBuilder` / `LocalDPO` / `trainer` / `ui_causal_distillation` / `jev_trainer` / `packager` (`LoRAManifest`) / `synapse.rl.*` (`FlowGRPO`/`data_mining`/`orchestrator`)；`MocapKinematics` 持久化 `provenance` 与 `license_id` 至 `.npz` |
 | **产物归属与非 ML 使用 (`§6(d)`)** | *“Tencent claims no rights in Outputs You generate.”*（仍受 `§5(b)` 禁跨模型训练与 `§5(c)` 地域限制约束） | 允许（在合法地域与 MAU 内）直接用于 3D 场景预演、`fulgur`/`caelum` 动画渲染、推理期 FGPP 条件引导及 `MotionBench` / `SSAE` 评测对照（样本强标 `commercial_allowed=False`） |
 | **配套仓库与工具隔离** | 上游代码含 `fbxsdkpy==2020.1.post2`（Autodesk 专有 SDK）；`dump_wooden` 位于社区许可仓内（**非**已验证 MIT） | **`synapse` 主线拒绝引入 `fbxsdkpy` 且严禁将 `dump_wooden` 打入 Git**；默认统一输出 `MocapKinematics`、无 Pickle `.npz` 与 DervGen 原生 `ComposableHuman .glb`；外部 `dump_wooden` 仅作可选外挂并自动继承社区许可溯源；SSAE 算子遵循 `open-source-license-standards.md` 红线 #3 **Clean-Room 自研** |
 
@@ -77,7 +77,7 @@ sources:
 |---|---:|---|---|
 | `[0:3]` | `3` | 全局骨盆根位移 `transl` | 单位**米**，右手系 Y-Up、`+Z` 前向、`+X` 角色左侧；与 `Mean.npy`/`Std.npy` (`shape (201,)`, `allow_pickle=False`) 配对反标准化（`std < 1e-3` 掩码防除零） |
 | `[3:9]` | `6` | 骨盆全局朝向 `root_rot6d` | Zhou 连续 6D 旋转，取 $3 \times 3$ 旋转矩阵的**前两行 `[R[0,:], R[1,:]]`**；解算按行做 Gram-Schmidt 正交化（含退化/共线回退）并取叉积得第三行 `b3 = cross(b1, b2)` 保证 $\det(R)=+1$（**严禁按列主序重构**） |
-| `[9:135]` | `126` | `21` 个局部关节旋转 `body_rot6d` | `21 × 6`，顺序与 [`SMPL22_JOINT_NAMES`](../python/synapse/recon/motion_extract.py#L39-L87) (`joints 1..21`) **1:1 完全一致**（`left_hip..right_wrist`），父子拓扑与 `SMPL22_PARENTS` 零偏差 |
+| `[9:135]` | `126` | `21` 个局部关节旋转 `body_rot6d` | `21 × 6`，顺序与 [`SMPL22_JOINT_NAMES`](../python/synapse/mocap/motion_extract.py#L39-L87) (`joints 1..21`) **1:1 完全一致**（`left_hip..right_wrist`），父子拓扑与 `SMPL22_PARENTS` 零偏差 |
 | `[135:201]` | `66` | 骨盆局部 3D 关节位置 | `22 × 3` 辅助坐标头（实核 `Std.npy[135:138] < 1e-3`）；用于中位骨长校准 `rest_local_positions`，规范世界关节坐标统一由 `rot6d` 经 FK 产出以保证骨长恒定 |
 
 ### 3.2 时域滤波、四元数序转换与零滑步落地
@@ -86,7 +86,7 @@ sources:
 2. **规范骨长对齐、地面校准与零滑步 IK 闭环**：
    - 使用与 HY-Motion 1:1 对齐的 `HYMOTION_SMPL22_REST_LOCAL_POSITIONS_M`（并支持由 `[135:201]` 中位骨长校准），消除与手写 `SMPL22_REST_LOCAL_POSITIONS_M`（`0.92 m`）的尺度偏差；
    - 按双足末端与踝部净空（`ankle_sole_clearance_m = 0.055 m`）将首帧足底校准至 `y = 0 ± 1e-3 m` 并显式推导 `foot_contacts (T, 2)`；
-   - 调用 [`apply_zero_slip_ik_with_rotations`](../python/synapse/recon/kinematics.py#L976) 执行 Heel-Ball-Toe 双相接触锁定与 Two-Bone 腿部 IK，满足门禁 `max_foot_slide_cm <= 0.5 cm`、`clamped_foot_slip_cm_s < 0.3 cm/s` 与 `max_bone_length_drift_mm <= 0.02 mm`。
+   - 调用 [`apply_zero_slip_ik_with_rotations`](../python/synapse/mocap/kinematics.py#L976) 执行 Heel-Ball-Toe 双相接触锁定与 Two-Bone 腿部 IK，满足门禁 `max_foot_slide_cm <= 0.5 cm`、`clamped_foot_slip_cm_s < 0.3 cm/s` 与 `max_bone_length_drift_mm <= 0.02 mm`。
 3. **帧率与时长契约 (`NEG-HM06`)**：标准输出固定 `30 fps`，合法单段范围 **`20 ~ 360 frames`（`0.67 s ~ 12.0 s`）**；超出范围或空提示词必须 Fail-Closed 抛出 `ContractValidationError (ExitCode 10)`，严禁静默截断。
 
 ---

@@ -33,7 +33,7 @@ if str(REPO_ROOT / "python") not in sys.path:
 
 from synapse.bench.motion_bench import MotionBenchClip, MotionBenchManifest
 from synapse.errors import AssetNotFoundError, ContractValidationError
-from synapse.recon.open_motion_datasets import (
+from synapse.mocap.open_motion_datasets import (
     OPEN_MOTION_DATASET_CATALOG,
     OpenMotionFormat,
     load_open_motion_gt,

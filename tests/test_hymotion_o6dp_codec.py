@@ -10,7 +10,7 @@ from pathlib import Path
 import numpy as np
 import pytest
 from synapse.errors import AssetNotFoundError, ContractValidationError, ExitCode
-from synapse.recon.hymotion_codec import (
+from synapse.mocap.hymotion_codec import (
     HYMOTION_DEFAULT_LICENSE_ID,
     HYMOTION_MAX_FRAMES,
     HYMOTION_MIN_FRAMES,
@@ -35,7 +35,7 @@ from synapse.recon.hymotion_codec import (
     savgol_smooth_trajectory,
     validate_o6dp_tensor,
 )
-from synapse.recon.motion_extract import SMPL22_JOINT_NAMES, SMPL22_PARENTS
+from synapse.mocap.motion_extract import SMPL22_JOINT_NAMES, SMPL22_PARENTS
 
 
 class TestO6dpMathAndRotationContract:
@@ -209,7 +209,7 @@ class TestO6dpZeroSlipIkAndNegativeGates:
         repo_root = Path(__file__).resolve().parent.parent
         code = (
             "import sys; "
-            "from synapse.recon.hymotion_codec import build_synthetic_o6dp_walk_fixture, decode_o6dp_to_kinematics; "
+            "from synapse.mocap.hymotion_codec import build_synthetic_o6dp_walk_fixture, decode_o6dp_to_kinematics; "
             "decode_o6dp_to_kinematics(build_synthetic_o6dp_walk_fixture(num_frames=30)); "
             "assert 'fbxsdkpy' not in sys.modules and 'scipy' not in sys.modules and 'torch' not in sys.modules"
         )

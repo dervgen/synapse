@@ -10,6 +10,21 @@ from pathlib import Path
 import numpy as np
 import pytest
 from synapse.errors import AssetNotFoundError, ContractValidationError, ExitCode
+from synapse.mocap.glb_anim_injector import (
+    _parse_glb_chunks,
+    _read_accessor,
+    inject_motion_into_glb,
+)
+from synapse.mocap.human_motion_fusion import (
+    HYMOTION_COMMUNITY_LICENSE_ID,
+    _build_procedural_humanoid65_glb,
+    quat_slerp_xyzw,
+)
+from synapse.mocap.hymotion_codec import (
+    build_synthetic_o6dp_walk_fixture,
+    decode_o6dp_to_kinematics,
+)
+from synapse.mocap.retargeting import build_humanoid65_rig_spec, retarget_motion_to_rig
 from synapse.recon.composable_human import (
     NeckHeadBlendConfig,
     blend_neck_head_kinematics,
@@ -18,21 +33,6 @@ from synapse.recon.composable_human import (
     load_external_wooden_template,
 )
 from synapse.recon.face_tex.gnm_model import GnmHeadModel, load_gnm_head_model
-from synapse.recon.glb_anim_injector import (
-    _parse_glb_chunks,
-    _read_accessor,
-    inject_motion_into_glb,
-)
-from synapse.recon.human_motion_fusion import (
-    HYMOTION_COMMUNITY_LICENSE_ID,
-    _build_procedural_humanoid65_glb,
-    quat_slerp_xyzw,
-)
-from synapse.recon.hymotion_codec import (
-    build_synthetic_o6dp_walk_fixture,
-    decode_o6dp_to_kinematics,
-)
-from synapse.recon.retargeting import build_humanoid65_rig_spec, retarget_motion_to_rig
 
 
 def _axis_angle_quat_xyzw(axis: tuple[float, float, float], angle_rad: float) -> np.ndarray:

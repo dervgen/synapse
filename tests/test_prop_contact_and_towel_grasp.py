@@ -5,12 +5,12 @@ from __future__ import annotations
 import numpy as np
 import pytest
 from synapse.errors import ContractValidationError
-from synapse.physics.skeleton_recovery import recover_hand_towel_grasp_pins
-from synapse.recon.tactile_solver import (
+from synapse.mocap.tactile_solver import (
     solve_seat_surface_contact_ik,
     solve_towel_wipe_surface_offset_ik,
     validate_surface_penetration_gate,
 )
+from synapse.physics.skeleton_recovery import recover_hand_towel_grasp_pins
 
 
 def _make_flat_surface(

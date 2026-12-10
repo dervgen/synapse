@@ -15,6 +15,11 @@ import pytest
 from synapse.adapters.vace import _encode_vace_ndarray
 from synapse.cli._app import main_synapse
 from synapse.errors import BackendUnavailableError, ContractValidationError, ExitCode
+from synapse.models.spdx import (
+    COMMERCIAL_SPDX_ALLOWLIST,
+    NON_COMMERCIAL_SOURCE_MODELS,
+    assert_commercial_training_license,
+)
 from synapse.pipeline.manifest import BundleManifest
 from synapse.pipeline.stages.rl import (
     handle_rl_flow_grpo_train,
@@ -28,11 +33,6 @@ from synapse.rl.flow_grpo import (
     run_flow_grpo_training,
 )
 from synapse.rl.sde_explorer import SDETrajectory
-from synapse.training._license_guard import (
-    COMMERCIAL_SPDX_ALLOWLIST,
-    NON_COMMERCIAL_SOURCE_MODELS,
-    assert_commercial_training_license,
-)
 from synapse.training.feature_store import (
     FeatureStoreBuilder,
     LinearProjectionEncoder,

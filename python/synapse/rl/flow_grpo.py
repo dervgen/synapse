@@ -17,11 +17,11 @@ from synapse.errors import (
     ContractValidationError,
     EmptyAdvantageGroupError,
 )
+from synapse.models.spdx import assert_commercial_training_license
 from synapse.observability import get_probe
 from synapse.rl.reward_model import CompositeRewardModel
 from synapse.rl.schemas import CompositeRewardBreakdown, CompositeRewardConfig
 from synapse.rl.sde_explorer import SDEExplorer, SDEExplorerConfig, SDETrajectory
-from synapse.training._license_guard import assert_commercial_training_license
 from synapse.training.trainer import _is_lora_adapter
 
 __all__ = [

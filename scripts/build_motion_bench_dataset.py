@@ -26,14 +26,14 @@ from synapse.bench.motion_bench import (
     build_studio_camera_trajectory,
     stage_eval_subset_as_manifest,
 )
-from synapse.recon.bvh_loader import (
+from synapse.mocap.bvh_loader import (
     extract_glb_animation_gt,
     load_bvh_as_kinematics,
     synthesize_classic_motion_gt,
 )
-from synapse.recon.glb_anim_injector import inject_motion_into_glb
-from synapse.recon.mocap_library import DEFAULT_GDRIVE_MOCAP_LIBRARY_URI, MocapLibraryClient
-from synapse.recon.retargeting import (
+from synapse.mocap.glb_anim_injector import inject_motion_into_glb
+from synapse.mocap.mocap_library import DEFAULT_GDRIVE_MOCAP_LIBRARY_URI, MocapLibraryClient
+from synapse.mocap.retargeting import (
     RetargetConfig,
     extract_glb_skeleton_spec,
     retarget_motion_to_rig,
@@ -267,7 +267,7 @@ def _bake_posed_glb_for_fulgur(
     """Bake per-frame LBS skinning into a static Y-up GLB preserving all PBR textures/materials."""
     import copy
 
-    from synapse.recon.glb_anim_injector import _read_accessor, _write_glb_chunks
+    from synapse.mocap.glb_anim_injector import _read_accessor, _write_glb_chunks
 
     gltf = copy.deepcopy(base_gltf)
     buf = bytearray(base_bin)
@@ -355,7 +355,7 @@ def _render_clip_with_fulgur(
     except Exception:
         return False
 
-    from synapse.recon.glb_anim_injector import _parse_glb_chunks, extract_glb_skinned_mesh
+    from synapse.mocap.glb_anim_injector import _parse_glb_chunks, extract_glb_skinned_mesh
 
     if retargeted_kin.joint_rotations_xyzw is None or retargeted_kin.root_translations is None:
         return False
@@ -525,7 +525,7 @@ def _render_clip_with_caelum(
     except Exception:
         return False
 
-    from synapse.recon.glb_anim_injector import extract_glb_skinned_mesh
+    from synapse.mocap.glb_anim_injector import extract_glb_skinned_mesh
 
     _ = require_backend()
     skinned = extract_glb_skinned_mesh(hero_glb)

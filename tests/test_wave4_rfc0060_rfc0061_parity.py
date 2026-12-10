@@ -19,9 +19,9 @@ from synapse.bridge.foundary_client import (
     FoundaryServiceName,
     MockFoundaryTransport,
 )
+from synapse.mocap.kinematics import solve_zero_slip_ik
 from synapse.recon.delight import blend_multiview_seams
 from synapse.recon.gs_quantizer import GaussianSplatCloud, dequantize_3dgs, quantize_3dgs
-from synapse.recon.kinematics import solve_zero_slip_ik
 
 _REQUIRE_NATIVE = os.environ.get("SYNAPSE_REQUIRE_NATIVE_WAVE4", "0") == "1"
 

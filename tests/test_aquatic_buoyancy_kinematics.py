@@ -6,7 +6,7 @@ import numpy as np
 import pytest
 from synapse.bridge import aether_bridge
 from synapse.errors import BackendUnavailableError
-from synapse.recon.kinematics import (
+from synapse.mocap.kinematics import (
     filter_aquatic_buoyancy_trajectory,
     solve_zero_slip_ik,
 )

@@ -188,7 +188,7 @@ def _convert_gvhmr_pt_to_synapse(
 ) -> dict[str, Any]:
     """Convert GVHMR ``hmr4d_results.pt`` into Synapse Y-up ``motion.npz`` & ``camera_trajectory.json``."""
     import torch
-    from synapse.recon.motion_extract import (
+    from synapse.mocap.motion_extract import (
         SMPL22_JOINT_NAMES,
         SMPL22_PARENTS,
         SMPL22_REST_LOCAL_POSITIONS_M,

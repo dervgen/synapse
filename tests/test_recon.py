@@ -1139,7 +1139,7 @@ class TestKinematicsAnchorFixed:
         corrected foot Y after IK should be closer to 0.0 than -0.1 (clamped
         upward, not pushed further down).
         """
-        from synapse.recon.kinematics import solve_zero_slip_ik
+        from synapse.mocap.kinematics import solve_zero_slip_ik
 
         # 5 frames, 9 joints (minimum for the default joint index layout)
         num_frames = 5

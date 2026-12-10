@@ -47,13 +47,13 @@ from synapse.models.decontam import (
     assert_no_same_family_judge,
     resolve_model_family,
 )
-from synapse.rl.orchestrator import RLRSIClosedLoopOrchestrator, RLRSILoopConfig
-from synapse.rl.schemas import RLRolloutSample
-from synapse.rsi.promotion_gate import BenchReport, BenchScenarioScore
-from synapse.training._license_guard import (
+from synapse.models.spdx import (
     assert_anti_distillation_policy,
     assert_commercial_training_license,
 )
+from synapse.rl.orchestrator import RLRSIClosedLoopOrchestrator, RLRSILoopConfig
+from synapse.rl.schemas import RLRolloutSample
+from synapse.rsi.promotion_gate import BenchReport, BenchScenarioScore
 
 from scripts.run_4track_baseline import _AdapterSpec, generate_four_track_baseline
 from scripts.run_rsi_flywheel_eval import main as rsi_eval_main

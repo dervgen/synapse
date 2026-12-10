@@ -69,22 +69,10 @@ def extract_open_boundary_loops(faces: np.ndarray) -> list[list[int]]:
 
 
 def compute_vertex_normals(vertices: np.ndarray, faces: np.ndarray) -> np.ndarray:
-    """Compute area-weighted unit vertex normals."""
-    v = np.asarray(vertices, dtype=np.float64)
-    f = np.asarray(faces, dtype=np.int64)
-    normals = np.zeros_like(v, dtype=np.float64)
-    if len(f) == 0 or len(v) == 0:
-        return normals
-    v0 = v[f[:, 0]]
-    v1 = v[f[:, 1]]
-    v2 = v[f[:, 2]]
-    fn = np.cross(v1 - v0, v2 - v0)
-    np.add.at(normals, f[:, 0], fn)
-    np.add.at(normals, f[:, 1], fn)
-    np.add.at(normals, f[:, 2], fn)
-    norms = np.linalg.norm(normals, axis=1, keepdims=True)
-    normals = np.where(norms > 1e-12, normals / np.maximum(norms, 1e-12), 0.0)
-    return normals
+    """Compute area-weighted unit vertex normals via Tier-0 :mod:`synapse.render_core.mesh`."""
+    from synapse.render_core.mesh import compute_vertex_normals as _compute_normals_ssot
+
+    return _compute_normals_ssot(vertices, faces, fallback_normal=None, dtype=np.float64)
 
 
 # ---------------------------------------------------------------------------

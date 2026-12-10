@@ -307,7 +307,7 @@ def test_gvhmr_and_motion_extract_runtime_ready_without_dummy_cas_file(
             ),
         )
 
-    import synapse.recon.motion_extract as motion_extract_mod
+    import synapse.mocap.motion_extract as motion_extract_mod
 
     monkeypatch.setattr(motion_extract_mod, "extract_video_motion", _fake_extract_video_motion)
 

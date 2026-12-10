@@ -4,8 +4,6 @@
 from __future__ import annotations
 
 import importlib
-import sys
-import warnings
 
 import synapse.mocap as mocap
 
@@ -23,15 +21,31 @@ def test_mocap_package_exports_core_symbols() -> None:
     assert len(mocap.HUMANOID_SKELETON_SPEC) == 65
 
 
-def test_recon_shim_emits_deprecation_warning_and_preserves_identity() -> None:
-    mod_name = "synapse.recon.kinematics"
-    sys.modules.pop(mod_name, None)
-    with warnings.catch_warnings(record=True) as caught:
-        warnings.simplefilter("always")
-        shim = importlib.import_module(mod_name)
-    assert any(issubclass(w.category, DeprecationWarning) for w in caught)
-    assert shim.solve_zero_slip_ik is mocap.solve_zero_slip_ik
-    assert shim.detect_foot_contacts is mocap.detect_foot_contacts
+def test_deprecated_recon_mocap_shims_sunset() -> None:
+    """PR-M99-03: deprecated synapse.recon.* mocap shims are sunset in favor of synapse.mocap.*."""
+    from pathlib import Path
+
+    recon_dir = Path(__file__).resolve().parent.parent / "python" / "synapse" / "recon"
+    for mod in (
+        "aquatic_mocap_distill",
+        "bvh_loader",
+        "combat_tracking",
+        "flow_ingest",
+        "glb_anim_injector",
+        "human_motion_fusion",
+        "hymotion_client",
+        "hymotion_codec",
+        "kinematics",
+        "mocap_library",
+        "motion_extract",
+        "multi_person",
+        "open_motion_datasets",
+        "retargeting",
+        "tactile_solver",
+    ):
+        assert not (recon_dir / f"{mod}.py").exists(), f"Deprecated shim still present: {mod}.py"
+        loaded = importlib.import_module(f"synapse.mocap.{mod}")
+        assert loaded is not None
 
 
 def test_recon_and_mocap_types_are_identical_classes() -> None:

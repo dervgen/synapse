@@ -18,7 +18,7 @@ REPO_ROOT = Path(__file__).resolve().parent.parent
 if str(REPO_ROOT / "python") not in sys.path:
     sys.path.insert(0, str(REPO_ROOT / "python"))
 
-from synapse.recon.mocap_library import (
+from synapse.mocap.mocap_library import (
     DEFAULT_EVAL_SUBSET_QUOTAS_V1,
     DEFAULT_GDRIVE_MOCAP_LIBRARY_URI,
     MocapLibraryClient,

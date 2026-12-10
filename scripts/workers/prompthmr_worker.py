@@ -46,7 +46,7 @@ def _convert_prompthmr_output(
     width: int,
     height: int,
 ) -> dict[str, Any]:
-    from synapse.recon.motion_extract import (
+    from synapse.mocap.motion_extract import (
         SMPL22_JOINT_NAMES,
         SMPL22_PARENTS,
         SMPL22_REST_LOCAL_POSITIONS_M,

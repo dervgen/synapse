@@ -8,18 +8,10 @@ import numpy as np
 
 
 def _compute_vertex_normals(vertices: np.ndarray, faces: np.ndarray) -> np.ndarray:
-    """Compute area-weighted vertex normals from triangle mesh."""
-    v0 = vertices[faces[:, 0]]
-    v1 = vertices[faces[:, 1]]
-    v2 = vertices[faces[:, 2]]
-    face_normals = np.cross(v1 - v0, v2 - v0)
-    normals = np.zeros_like(vertices, dtype=np.float64)
-    np.add.at(normals, faces[:, 0], face_normals)
-    np.add.at(normals, faces[:, 1], face_normals)
-    np.add.at(normals, faces[:, 2], face_normals)
-    lens = np.linalg.norm(normals, axis=1, keepdims=True)
-    lens = np.where(lens > 1e-12, lens, 1.0)
-    return (normals / lens).astype(np.float32)
+    """Delegate vertex normal computation to Tier-0 :func:`synapse.render_core.mesh.compute_vertex_normals`."""
+    from synapse.render_core.mesh import compute_vertex_normals
+
+    return compute_vertex_normals(vertices, faces, fallback_normal=None, dtype=np.float32)
 
 
 def _build_rasterizer_kwargs(

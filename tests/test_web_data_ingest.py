@@ -21,7 +21,7 @@ from synapse.models.decontam import (
     compute_image_simhash64,
     save_decontam_lock,
 )
-from synapse.training._license_guard import (
+from synapse.models.spdx import (
     assert_anti_distillation_policy,
     assert_commercial_training_license,
 )

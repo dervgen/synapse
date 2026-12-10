@@ -8,11 +8,11 @@ from pathlib import Path
 import numpy as np
 import pytest
 from synapse.errors import AssetNotFoundError
-from synapse.recon.bvh_loader import (
+from synapse.mocap.bvh_loader import (
     canonicalize_smpl22_rotations_from_positions,
     synthesize_classic_motion_gt,
 )
-from synapse.recon.mocap_library import (
+from synapse.mocap.mocap_library import (
     DEFAULT_EVAL_SUBSET_QUOTAS_V1,
     MocapLibraryClient,
     MocapLibraryEntry,

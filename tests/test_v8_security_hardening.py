@@ -360,7 +360,7 @@ def test_neg_v8_01_gvhmr_motion_adapter_does_not_mutate_os_environ(
         observed_override.append(getattr(config, "worker_cmd_override", None))
         raise RuntimeError("sentinel_stop")
 
-    monkeypatch.setattr("synapse.recon.motion_extract.extract_video_motion", _fake_extract)
+    monkeypatch.setattr("synapse.mocap.motion_extract.extract_video_motion", _fake_extract)
     adp = GvhmrMotionAdapter(cas_dir=cas_dir, allow_mock=False, allow_non_commercial=True)
     with pytest.raises(RuntimeError, match="sentinel_stop"):
         adp._try_run_real_runtime({"video_path": str(vid)}, {}, None)

@@ -5,7 +5,7 @@ Verifies real runtime fixes surfaced by strict mypy:
   - morph/perception.py calibrate_revolve_from_photo() C++ pycaelum bridge constructs
     a valid RevolveCalibrationResult with the real dataclass fields (no swallowed TypeError).
   - morph/_mcp_live_route_step.py uses synapse.io.png.encode_png_stdlib instead of
-    non-existent synapse.bench._png_stdlib.write_png_rgb.
+    non-existent synapse.io.png.write_png_rgb.
 """
 
 from __future__ import annotations

@@ -30,14 +30,14 @@ from synapse.metrics.motion_fidelity import (
     evaluate_motion_fidelity,
     project_joints_to_2d,
 )
-from synapse.recon.glb_anim_injector import inject_motion_into_glb
-from synapse.recon.motion_extract import (
+from synapse.mocap.glb_anim_injector import inject_motion_into_glb
+from synapse.mocap.motion_extract import (
     CameraMode,
     MotionBackendName,
     MotionExtractionConfig,
     extract_video_motion,
 )
-from synapse.recon.retargeting import (
+from synapse.mocap.retargeting import (
     RetargetConfig,
     build_humanoid65_rig_spec,
     extract_glb_skeleton_spec,

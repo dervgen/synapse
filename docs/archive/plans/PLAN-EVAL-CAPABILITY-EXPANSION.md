@@ -191,12 +191,12 @@ flowchart LR
   - 修改 [`.gitignore`](../../../.gitignore)：新增 `data/benchmarks_staging/` 与 `outputs/`；
   - 新增 `` `python/synapse/bench/web_data_ingest.py` ``（**Tier 3**）：实现 `WebSynthSampleV1`（强校验 `is_synthetic_web=True`, `eval_allowed=True`, `training_allowed=False`, 禁止 `target_benchmark="track_b_real_capture"`）、纯 stdlib `decode_png_strict()`（支持 8/16-bit RGB/RGBA 与 5 种 PNG 滤镜，拦截伪后缀 JPEG/截断/低分辨率 `2K < 1536` / `4K < 3072`）、零误报 `detect_fake_alpha_checkerboard()`（对纯色 `#808080`/`#181818` 棚底 0 误报，对无透明通道或边界双灰周期格退码 `10`）、经 Tier-1 `compute_image_simhash64()` 在 `image_perceptual_2d` 空间执行 `dist < 6` 查重（撞库抛 `RewardHackingError(60)`）；
   - 新增 `` `scripts/ingest_web_eval_assets.py` ``：支持 `--staging-dir`, `--lock-path`, `--out-manifest`, `--write-lock`, `--json`，输出纯 JSON 与确定性退出码 `0/10/20/60`；
-  - 修改 [`python/synapse/training/_license_guard.py`](../../../python/synapse/training/_license_guard.py)：将 `nano_banana_3_web` / `ai_generated_web` / `google_ai_studio_web` / `gemini_web` 纳入无条件训练/蒸馏拦截集（`ExitCode 10`）；
+  - 修改 [`python/synapse/models/spdx.py`](../../../python/synapse/models/spdx.py)：将 `nano_banana_3_web` / `ai_generated_web` / `google_ai_studio_web` / `gemini_web` 纳入无条件训练/蒸馏拦截集（`ExitCode 10`）；
   - 新增 `` `tests/test_web_data_ingest.py` ``：覆盖纯 stdlib PNG 解码（无 Pillow 场景）、伪棋盘格拒收（`10`）、纯色 `#808080`/`#181818` 合法放行（`0`）、冒充 Track B 拒收（`10`）、2D `SimHash64` 撞库（`60`）、`_license_guard.py` 拦截 `nano_banana_3_web` 进入 LoRA/DPO/GRPO 训练集（`10`）。
 - **验收命令 (`ubuntu24`)**:
   ```bash
   just py-lint
-  uv run mypy --strict python/synapse/bench/web_data_ingest.py scripts/ingest_web_eval_assets.py python/synapse/training/_license_guard.py tests/test_web_data_ingest.py
+  uv run mypy --strict python/synapse/bench/web_data_ingest.py scripts/ingest_web_eval_assets.py python/synapse/models/spdx.py tests/test_web_data_ingest.py
   PYTHONPATH=python python3 tools/import_dag_guard.py --check
   uv run pytest tests/test_web_data_ingest.py tests/test_hymotion_license_firewall.py tests/test_commercial_firewall_e2e.py -q
   ```

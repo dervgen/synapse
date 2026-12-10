@@ -40,12 +40,12 @@ from synapse.errors import (
     SynapseError,
 )
 from synapse.metrics.motion_ssae import SsaeCategory, aggregate_ssae_scores
-from synapse.orchestration.provider_router import ProviderRouter
-from synapse.recon.composable_human import export_hymotion_composable_glb
-from synapse.recon.hymotion_client import (
+from synapse.mocap.hymotion_client import (
     TextToMotionConfig,
     generate_text_to_motion,
 )
+from synapse.orchestration.provider_router import ProviderRouter
+from synapse.recon.composable_human import export_hymotion_composable_glb
 
 STANDARD_6_CATEGORY_PROMPTS: tuple[tuple[SsaeCategory, str, float], ...] = (
     ("daily", "Stand up from rest and then wave with the right hand.", 3.0),

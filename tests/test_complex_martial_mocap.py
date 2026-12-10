@@ -9,13 +9,13 @@ from synapse.metrics.motion_fidelity import (
     compute_acceleration_jitter,
     evaluate_motion_fidelity,
 )
-from synapse.recon.bvh_loader import synthesize_classic_motion_gt
-from synapse.recon.motion_extract import (
+from synapse.mocap.bvh_loader import synthesize_classic_motion_gt
+from synapse.mocap.motion_extract import (
     SMPL22_JOINT_NAMES,
     SMPL22_PARENTS,
     SMPL22_REST_LOCAL_POSITIONS_M,
 )
-from synapse.recon.retargeting import (
+from synapse.mocap.retargeting import (
     SkeletonRigSpec,
     build_retarget_config,
     retarget_motion_to_rig,

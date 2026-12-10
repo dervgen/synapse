@@ -19,7 +19,7 @@ from typing import Any
 
 import numpy as np
 
-from synapse.render_core.backend import MockVgBackend, VgBackend
+from synapse.bridge.backend import MockVgBackend, VgBackend
 
 
 class SynapseReconBackend(VgBackend):

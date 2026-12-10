@@ -23,13 +23,13 @@ from synapse.errors import (
     QualityGateError,
 )
 from synapse.inspect.jev_critic import MockJevTransport, VisualJevCritic
+from synapse.mocap.kinematics import solve_zero_slip_ik, validate_foot_slide_gate
 from synapse.recon.delight import blend_multiview_seams
 from synapse.recon.gs_quantizer import (
     GaussianSplatCloud,
     dequantize_3dgs,
     quantize_3dgs,
 )
-from synapse.recon.kinematics import solve_zero_slip_ik, validate_foot_slide_gate
 from synapse.recon.loop import (
     ClosedLoopRunner,
     FulgurSlangADRendererAdapter,
@@ -76,7 +76,7 @@ def test_pr197_ik_bridge_and_neg_gates() -> None:
             hip: np.ndarray, knee: np.ndarray, ankle: np.ndarray, target: np.ndarray
         ) -> tuple[np.ndarray, np.ndarray]:
             calls.append(1)
-            from synapse.recon.kinematics import solve_two_bone_ik
+            from synapse.mocap.kinematics import solve_two_bone_ik
 
             return solve_two_bone_ik(hip, knee, ankle, target)
 

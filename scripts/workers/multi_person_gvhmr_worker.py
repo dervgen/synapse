@@ -283,11 +283,11 @@ def run_multi_person_gvhmr_inprocess(
     import smplx  # type: ignore[import-not-found]
     import torch
     from hydra import compose, initialize_config_module
-    from synapse.recon.motion_extract import (
+    from synapse.mocap.motion_extract import (
         SMPL22_JOINT_NAMES,
         SMPL22_PARENTS,
     )
-    from synapse.recon.multi_person import (
+    from synapse.mocap.multi_person import (
         MultiPersonMotionResult,
         TrackedPersonMotion,
         align_multi_person_world_space,

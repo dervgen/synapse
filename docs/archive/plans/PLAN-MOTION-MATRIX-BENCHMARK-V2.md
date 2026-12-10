@@ -50,7 +50,7 @@ flowchart LR
   - 将 `wa_mpjpe_mm`、`local_joint_geodesic_err_deg`、`root_rot_err_deg` 接入 `compute_motion_composite_score`。
 
 ### WP2：开源动作数据集统一适配器与离线 Staging CLI
-- **交付文件**：`python/synapse/recon/open_motion_datasets.py`、`python/synapse/recon/__init__.py`、`scripts/stage_open_motion_benchmark.py`
+- **交付文件**：`python/synapse/mocap/open_motion_datasets.py`、`python/synapse/recon/__init__.py`、`scripts/stage_open_motion_benchmark.py`
 - **关键改动**：
   - 支持 **EMDB**（含 `good_frames_mask` 与动态 OpenCV 相机）、**AIST++**（60→30fps 重采样、厘米级 `smpl_scaling` 归一化与多机位标定 JSON）、**AMASS / BEDLAM**（Z-up → Y-up 精确旋转与相机转换）、**3DPW**（多人 track 选择与 OpenCV → Y-up 投影不变变换）。
   - 所有外部研究数据集携带 `OpenMotionDatasetInfo(commercial_allowed=False)` 合规元数据；`stage_open_motion_benchmark.py` 拒绝写入商用训练路径，将 `.pkl` 一次性转为无 Pickle 的规范 `.npz` + `camera.json` + Tier G `MotionBenchManifest`（带 SHA256 摘要）。

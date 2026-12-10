@@ -35,11 +35,11 @@ def _cmd_recon_run_interaction_experiment(
         encode_foundary_ndarray,
     )
     from synapse.errors import BackendUnavailableError
+    from synapse.mocap.flow_ingest import ingest_performance_video
+    from synapse.mocap.tactile_solver import solve_tactile_contact_sequence
     from synapse.recon.composable_human import export_composable_human_glb
-    from synapse.recon.flow_ingest import ingest_performance_video
     from synapse.recon.interaction_solver import solve_multi_actor_interaction
     from synapse.recon.io import load_video_frames
-    from synapse.recon.tactile_solver import solve_tactile_contact_sequence
 
     prompt = str(getattr(args, "prompt", "Dramatic two-actor cheek touch in warm candlelight"))
     output_dir = Path(getattr(args, "output", "./output/interaction_experiment"))
@@ -268,7 +268,7 @@ def _cmd_recon_track_combat_weapons(
     args: argparse.Namespace,
 ) -> dict[str, Any]:
     """Run RFC 0096 high-speed martial-arts motion deblur and multi-weapon 6DoF tracking CLI."""
-    from synapse.recon.combat_tracking import (
+    from synapse.mocap.combat_tracking import (
         SUPPORTED_WEAPON_KINDS,
         WeaponKind,
         deblur_combat_frames,

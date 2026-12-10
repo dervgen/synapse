@@ -17,14 +17,14 @@ from dervgen_serving.server import create_http_server
 from dervgen_serving.studio_adapters import ReconModelRunnerRegistry
 from synapse.cli import main as cli_main
 from synapse.errors import BackendUnavailableError, ContractValidationError, ExitCode
-from synapse.pipeline.bundle_worker import JobBundleWorker
-from synapse.pipeline.manifest import BundleManifest
-from synapse.recon.hymotion_client import (
+from synapse.mocap.hymotion_client import (
     HyMotionRunnerRegistry,
     TextToMotionConfig,
     generate_text_to_motion,
 )
-from synapse.recon.hymotion_codec import O6DP_DIM, build_synthetic_o6dp_walk_fixture
+from synapse.mocap.hymotion_codec import O6DP_DIM, build_synthetic_o6dp_walk_fixture
+from synapse.pipeline.bundle_worker import JobBundleWorker
+from synapse.pipeline.manifest import BundleManifest
 from synapse.recon.types import MocapKinematics
 
 

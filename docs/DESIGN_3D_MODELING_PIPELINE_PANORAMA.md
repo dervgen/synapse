@@ -118,7 +118,7 @@ flowchart TB
 | **A. 静态通用与多品类资产** | 单图 / 多视角 / 环绕白模图 / 文本 | 水密实体（`generic_rigid`）、开放薄壳（`apparel`）、带内腔镜像装配体（`footwear`）、微距高亏格分件（`jewelry` / `couture`） | [recon/domains/](../python/synapse/recon/domains/__init__.py) · [couture/synth.py](../python/synapse/couture/synth.py) (`SYN-RFC-0071 / 0073`) | 分件 `.glb`、`extras.openpbr`、`KHR_materials_*`、`wearable_anchor.json` |
 | **B1. 写实人脸 PBR 贴图与头模** | 单图 / 多视角 / 单目表情视频 | 规范 UV（`gnm_v3` 7-UDIM `Apache-2.0` / `dervgen_head_v1` / `mpfb2_head` / `metahuman_compat` / `flame_2023`）+ 10+1 通道 OpenPBR + 口腔眼眸 + `ARKit52`/`Viseme15` | [recon/face_tex/pipeline.py](../python/synapse/recon/face_tex/pipeline.py) · [gnm_model.py](../python/synapse/recon/face_tex/gnm_model.py) (`SYN-RFC-0072`) | `albedo` / `normal` / `micro_normal` / `roughness` / `thickness` / `wrinkle_maps` / `iris_detail` + 16F EXR / 7-Primitive GLB |
 | **B2. 影视/实时毛发建模** | 单图 / 多视角 + 头皮代理 | 非水密表达：1D 空间曲线束（`strand_curves`）或分层半透明发片（`hair_cards`）+ Marschner 光学 | [domains/hair_groom.py](../python/synapse/recon/domains/hair_groom.py) (`SYN-RFC-0074`) | `.abc` 曲线束或 `.glb` 发片 + Flow/Alpha 贴图 |
-| **C. 动态 4D 数字孪生与动作生成** | 单目/多视角实拍视频 + 可选 FGPP EXR / 深度 / Mask / 动作文本 | 时变 6-DoF 相机 + `Humanoid53`/`Humanoid65`/`SMPL-22` 骨骼 + `o6dp` 201D 编解码 + 防滑 IK + 动态交互/15-Viseme 口型 + 可微反演 PBR + 3DGS | [recon/pipeline.py](../python/synapse/recon/pipeline.py) · [hymotion_codec.py](../python/synapse/recon/hymotion_codec.py) · [recon/loop/](../python/synapse/recon/loop/closed_loop_runner.py) (`SYN-RFC-0060 / 0062 / 0075`) | `.usda` OpenUSD、绑骨动画 `.glb`、`KHR_gaussian_splatting` (`.glb`/SPZ) |
+| **C. 动态 4D 数字孪生与动作生成** | 单目/多视角实拍视频 + 可选 FGPP EXR / 深度 / Mask / 动作文本 | 时变 6-DoF 相机 + `Humanoid53`/`Humanoid65`/`SMPL-22` 骨骼 + `o6dp` 201D 编解码 + 防滑 IK + 动态交互/15-Viseme 口型 + 可微反演 PBR + 3DGS | [recon/pipeline.py](../python/synapse/recon/pipeline.py) · [hymotion_codec.py](../python/synapse/mocap/hymotion_codec.py) · [recon/loop/](../python/synapse/recon/loop/closed_loop_runner.py) (`SYN-RFC-0060 / 0062 / 0075`) | `.usda` OpenUSD、绑骨动画 `.glb`、`KHR_gaussian_splatting` (`.glb`/SPZ) |
 | **D. 供体形态迁移与局部精修** | 已有 3D 供体 + 参考图/文本/局部缺陷热区 | 双层几何/UV 冻结约束下的 5 路由形变（`M1-A..D`, `M2`）+ `512x512` 解剖瓦片融合缝合 | [morph/](../python/synapse/morph/__init__.py) · [refine/pipeline.py](../python/synapse/refine/pipeline.py) (`RFC 0124 / SYN-RFC-0061`) | 局部保持/结构迁移后的 `.glb`、无缝修复视频序列 |
 
 ---
@@ -208,7 +208,7 @@ flowchart LR
 **关键技术亮点**：
 * **渲染与反向微分正交解耦**：`fulgur` 专注前向实时渲染与 FGPP 导出（含轻量 `DifferentiableRasterResidualPass`），重型物理可微反演由 `Mitsuba 3`（GPU）与纯 NumPy `AnalyticUVInverseOptimizer`（CPU）承担。
 * **严格的辐射度空间契约**：在 [radiometric.py](../python/synapse/recon/loop/radiometric.py) 与 [aces_color.py](../python/synapse/style/aces_color.py) 中，像素 L1 残差在场景线性 ACEScg 计算，LPIPS 必须经解析可逆 $C^1$ 二次双射软肩 $T(y)$ 映射至显示 sRGB 后再比对。
-* **纯 NumPy `o6dp` 动作编解码与防滑物理桥**：[hymotion_codec.py](../python/synapse/recon/hymotion_codec.py) 实现 `HY-Motion 1.0` 201 维特征与骨骼运动零滑步 IK 对齐，支持后续与 `ComposableHuman + GNM 7-UDIM Head` 单权颈首融合导出。
+* **纯 NumPy `o6dp` 动作编解码与防滑物理桥**：[hymotion_codec.py](../python/synapse/mocap/hymotion_codec.py) 实现 `HY-Motion 1.0` 201 维特征与骨骼运动零滑步 IK 对齐，支持后续与 `ComposableHuman + GNM 7-UDIM Head` 单权颈首融合导出。
 
 ---
 

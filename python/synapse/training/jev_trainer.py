@@ -26,7 +26,7 @@ from synapse.errors import (
     ContractValidationError,
     NotImplementedStageError,
 )
-from synapse.training._license_guard import assert_commercial_training_license
+from synapse.models.spdx import assert_commercial_training_license
 from synapse.training.jev_calibrator import _softplus, sigmoid_stable
 
 __all__ = [

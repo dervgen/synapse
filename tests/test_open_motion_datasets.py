@@ -14,7 +14,7 @@ from synapse.metrics.motion_fidelity import (
     evaluate_motion_fidelity,
     project_joints_to_2d,
 )
-from synapse.recon.open_motion_datasets import (
+from synapse.mocap.open_motion_datasets import (
     OPEN_MOTION_DATASET_CATALOG,
     axis_angle_to_rotmat,
     detect_open_motion_format,

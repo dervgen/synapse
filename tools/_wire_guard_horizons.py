@@ -303,9 +303,9 @@ def _check_syn_rfc_0073_0076_contracts() -> list[str]:
             DYNAMIC_4D_THRESHOLDS,
             FACE_GEN_4K_THRESHOLDS,
         )
+        from synapse.mocap.hymotion_client import TextToMotionConfig, generate_text_to_motion
         from synapse.pipeline.bundle_worker import get_registered_stages
         from synapse.recon.domains import list_domain_packs
-        from synapse.recon.hymotion_client import TextToMotionConfig, generate_text_to_motion
 
         _ = (CoutureSynthConfig, run_couture_synth, TextToMotionConfig, generate_text_to_motion)
     except Exception as exc:

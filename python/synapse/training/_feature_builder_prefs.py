@@ -24,8 +24,8 @@ from synapse.errors import (
     AssetNotFoundError,
     ContractValidationError,
 )
+from synapse.models.spdx import assert_commercial_training_license
 from synapse.training._feature_encoders import _SAMPLE_ID_REGEX, logger
-from synapse.training._license_guard import assert_commercial_training_license
 
 
 class _FeatureStorePreferenceMixin:

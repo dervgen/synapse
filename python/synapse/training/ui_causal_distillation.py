@@ -21,7 +21,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-from synapse.training._license_guard import assert_commercial_training_license
+from synapse.models.spdx import assert_commercial_training_license
 
 SCHEMA_VERSION_V3 = "3.0"
 DRIVE_UI_DISTILLATION_ROOT = "/dervgen/data/3d/ui-distillation"
