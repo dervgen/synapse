@@ -19,13 +19,13 @@ stale_after: "2027-06-10T00:00:00Z"
 ## 1. 当前活跃主线 (`Release v8.1.0` → `M102` 深度去重收敛)
 
 - **已封板基线 (`v8.1.0` / `dervgen-serving v1.1.0`)**：覆盖 **36 个注册 Stage（35 独立处理器 + 1 别名）**、**42 项 Serving 服务**（含 `clip_embed`）、**10 份 JSON Schema**、**320+ 测试文件**与 **48 条 `justfile` 配方**；`SYN-RFC-0060..0078` 全部核心能力及 `PLAN-M97-M101`（24 PRs）已合入 `main`（详见已归档 [Post-v8.0 审查](archive/audits/audit-synapse-v8-post-landing-review-2026-12.md) 与 [PLAN-M97-M101 封板台账](archive/plans/plan-m97-m101-synapse-v8-1-consolidation-and-hygiene.md)）。
-- **现行深度去重与收敛主线 (`M102`, 6 PRs)**：针对 `v8.1.0` 封板后复核发现的“底座建而未迁、入口多套并行、死模块与重复夹具滞留”问题，按 `<= 12 PR/day` 节奏推进：
-  - **PR-1 (`M102-01`)**：归档已封板 `v8.1` 审计/计划，同步 `ARCHITECTURE.md` / `IMPLEMENTATION_PLAN.md` / 索引版本与状态；
-  - **PR-2 (`M102-02`)**：将剩余 12 个手拼 HTML 报告迁入 `synapse.io.report_kit` 并移除 0 调用方 `viewer/report_kit.py`；
-  - **PR-3 (`M102-03`)**：将分散的 `urllib.request` JSON 请求、Gemini 凭证引导与 `_compute_sha256` 助手统一收口至 `bridge/http_json.py` 与 `io/hashing.py`；
-  - **PR-4 (`M102-04`)**：收口重复 GLB/OBJ/PNG 编解码、法线/四元数乘法、高定法线高频能量与 UV Sphere 几何原语；
-  - **PR-5 (`M102-05`)**：退役遗留 `FaceTexBench-v1` 配方、收敛薄壳评测脚本并统一 `justfile` 入口；
-  - **PR-6 (`M102-06`)**：处置零生产调用方模块、将重复测试夹具收口至 `tests/_helpers/` 并全量回归签收。
+- **已完成深度去重与收敛主线 (`M102`, 6 PRs, `#577–#582`)**：针对 `v8.1.0` 封板后复核发现的“底座建而未迁、入口多套并行、未导出模块与重复夹具滞留”问题，按 `<= 12 PR/day` 节奏全部落地：
+  - **PR-1 (`#577`, `M102-01`)**：归档已封板 `v8.1` 审计/计划，同步 `ARCHITECTURE.md` / `IMPLEMENTATION_PLAN.md` / 索引版本与状态，清理 `test_wire_contracts_doc_sync.py` 过期豁免；
+  - **PR-2 (`#578`, `M102-02`)**：将剩余 12 个手拼 HTML 报告迁入 `synapse.io.report_kit` 并移除 0 调用方 `viewer/report_kit.py`；
+  - **PR-3 (`#579`, `M102-03`)**：将分散的 `urllib.request` JSON 请求、Gemini 凭证引导与 `_compute_sha256` 助手统一收口至 `bridge/http_json.py` 与 `io/hashing.py`；
+  - **PR-4 (`#580`, `M102-04`)**：收口重复 GLB/OBJ/PNG 编解码、`MeshData.compute_normals` 与 `mocap/kinematics.py` 四元数乘法；
+  - **PR-5 (`#581`, `M102-05`)**：抽离 `synapse.cli.common.run_script_cli`，统一 7 个基准 CLI 脚本的错误映射与 `--json` 输出包装；
+  - **PR-6 (`#582`, `M102-06`)**：将 5 个已测未导出模块接入包级 `__init__.py` 公开导出，将重复 CLI/Camera/FGPP 测试夹具收口至 `tests/_helpers/` 并全量门禁签收。
 
 ---
 
@@ -43,6 +43,7 @@ stale_after: "2027-06-10T00:00:00Z"
 | **Closure & `v8.0`** (`v8.0.0`) | `M88–M96` | GNM-v3 人头、HY-Motion 1.0 (`SYN-RFC-0075`)、EvalExpand-v1 (`SYN-RFC-0076`)、管线/数据/评测收口及 `PLAN-M92-M96` 30 PRs 纵深止血与 `tools/data-inspector/` 退役 | [M88-M91 总控](archive/plans/plan-pipeline-eval-and-dataset-closure.md) · [GNM-v3](archive/plans/PLAN-GNM-HEAD-INTEGRATION.md) · [HY-Motion](archive/plans/PLAN-HY-MOTION-INTEGRATION.md) · [EvalExpand](archive/plans/PLAN-EVAL-CAPABILITY-EXPANSION.md) · [PLAN-M92-M96](archive/plans/PLAN-M92-M96-SYNAPSE-V8-HARDENING-AND-CLOSURE.md) |
 | **Blueprint & WGP-Geo** (`#534–#550`) | `RFC-0077/78` | `SYN-RFC-0077` 512 层蓝图生长组装、`SYN-RFC-0078` `WGP-Geo` 确定性建模与 24 例往返基准、`WGP-Calib-v1` 四重独立标定套件 | [PLAN-BLUEPRINT](PLAN-BLUEPRINT-SLICE-GROWTH-AND-ASSEMBLY.md) · [PLAN-WGP-GEO](archive/plans/PLAN-WGP-GEO-AND-ROUNDTRIP-BENCH.md) · [PLAN-WGP-CALIB](archive/plans/PLAN-WGP-CALIB-VERIFICATION-SUITE.md) |
 | **Consolidation (`v8.1.0`)** | **`M97–M101`** | **已封板 (`L2` / 24 PRs · 待 GPU `Tier-G`)**：核心门禁 100% 恢复、安全与 VLM 止血、11/11 跨仓契约合龙、机械拆分与代码/文档/Skill 去冗余、核心 Worker、7 套件防污染锁与 `v8.1.0` 签收 | [**`PLAN-M97-M101` (已归档)**](archive/plans/plan-m97-m101-synapse-v8-1-consolidation-and-hygiene.md) |
+| **Deep Dedup (`v8.1.1`)** | **`M102`** | **已封板 (`#577–#582`, 6 PRs)**：文档归档与 SSOT 对齐、12 HTML 报告迁移 `report_kit`、HTTP/Gemini/SHA256 统一、GLB/OBJ/PNG 与法线/四元数收口、7 基准脚本 CLI 包装统一、包级公开导出与 `tests/_helpers/` 夹具收口 | 本文 `§1` |
 
 ---
 

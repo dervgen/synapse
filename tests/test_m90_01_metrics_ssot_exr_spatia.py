@@ -23,7 +23,7 @@ from synapse.adapters.base import (
 )
 from synapse.adapters.wan import LocalCallableBackend, WanAdapter
 from synapse.errors import ContractValidationError, ExitCode
-from synapse.fgpp import CameraParams, FGPPFrame, FGPPSequence, export_fgpp
+from synapse.fgpp import FGPPFrame, FGPPSequence, export_fgpp
 from synapse.metrics.profiles import (
     _METRIC_DIRECTIONS,
     RSI_PROMOTION,
@@ -36,6 +36,8 @@ from synapse.metrics.profiles import (
 from synapse.metrics.roundtrip import compute_uv_area_distortion_ratio
 from synapse.pipeline._bench_bundle_eval import _try_load_exr_sequence
 from synapse.pipeline.bench_runner import BenchPipelineRunner
+
+from tests._helpers import make_test_camera as _make_camera
 
 # ---------------------------------------------------------------------------
 # 1. Metrics SSOT Normalization & 100x Scale Bridge
@@ -265,22 +267,6 @@ class TestComputeUvAreaDistortionRatio:
 # ---------------------------------------------------------------------------
 # 3. Real OpenEXR Sequence Loading in _try_load_exr_sequence
 # ---------------------------------------------------------------------------
-
-
-def _make_camera(w: int = 8, h: int = 8) -> CameraParams:
-    vm = np.eye(4, dtype=np.float64)
-    return CameraParams(
-        fx=100.0,
-        fy=100.0,
-        cx=w / 2.0,
-        cy=h / 2.0,
-        width=w,
-        height=h,
-        view_matrix=vm,
-        world_matrix=vm.copy(),
-        z_near=0.1,
-        z_far=100.0,
-    )
 
 
 class TestTryLoadExrSequence:

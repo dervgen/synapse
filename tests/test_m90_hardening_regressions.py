@@ -22,35 +22,22 @@ import json
 import os
 import subprocess
 import sys
-from io import StringIO
 from pathlib import Path
 from unittest import mock
 
 import numpy as np
 import pytest
-from synapse.cli import main_synapse
 from synapse.errors import ExitCode
 from synapse.metrics.temporal import FVDResult
 from synapse.pipeline.bench_runner import evaluate_bundle
 from synapse.style.aces_color import linear_to_srgb
 
+from tests._helpers import capture_synapse_cli as _capture_cli
+
 REPO_ROOT = Path(__file__).resolve().parents[1]
 BASELINES_DIR = REPO_ROOT / "data" / "baselines" / "synapse_bench_4track"
 COUTURE_MANIFEST = REPO_ROOT / "benchmarks" / "couture_bench" / "manifest_v1.json"
 JEV_BUNDLE = REPO_ROOT / "benchmarks" / "jev_eval_bench" / "blind_eval_bundle_v1.json"
-
-
-def _capture_cli(args: list[str]) -> tuple[int, str, str]:
-    old_out, old_err = sys.stdout, sys.stderr
-    sys.stdout = buf_out = StringIO()
-    sys.stderr = buf_err = StringIO()
-    try:
-        code = main_synapse(args)
-    except SystemExit as exc:
-        code = int(exc.code) if exc.code is not None else 0
-    finally:
-        sys.stdout, sys.stderr = old_out, old_err
-    return code, buf_out.getvalue(), buf_err.getvalue()
 
 
 def _run_script(script_rel: str, args: list[str]) -> subprocess.CompletedProcess[str]:

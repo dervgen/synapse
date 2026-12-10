@@ -51,6 +51,20 @@ from synapse.bench.domain_randomizer import (
     DomainRandomizationConfig,
     DomainRandomizer,
 )
+from synapse.bench.face_tex_hair_eyewear_bench import (
+    CANONICAL_HAIR_EYEWEAR_CASES,
+    FaceHairEyewearBenchReport,
+    FacialHairEyewearCaseKind,
+    FacialHairEyewearCaseMetrics,
+    FacialHairEyewearSample,
+    compute_beard_segmentation_metrics,
+    compute_ciede2000_map,
+    compute_eyewear_shadow_residual,
+    compute_mean_ciede2000,
+    evaluate_hair_eyewear_case,
+    run_face_hair_eyewear_benchmark,
+    synthesize_facial_hair_eyewear_case,
+)
 from synapse.bench.model_loader import (
     MeshData,
     ModelAsset,
@@ -102,6 +116,9 @@ from synapse.bench.scenario import (
     load_scenario,
     validate_external_license,
 )
+from synapse.bench.traceboard_export import (
+    export_reports_to_traceboard,
+)
 from synapse.render_core.camera import (
     CameraTrajectoryType,
     generate_cameras,
@@ -126,6 +143,7 @@ from synapse.render_core.rasterizer import (
 
 __all__ = [
     "ALLOWED_EXTERNAL_LICENSES",
+    "CANONICAL_HAIR_EYEWEAR_CASES",
     "CROSS_CONDITIONS",
     "RENDERING_CONDITION_FACTORS",
     "RUBRIC_ITEMS",
@@ -153,6 +171,10 @@ __all__ = [
     "DomainRandomizer",
     "ExpectedMetrics",
     "ExternalDatasetSpec",
+    "FaceHairEyewearBenchReport",
+    "FacialHairEyewearCaseKind",
+    "FacialHairEyewearCaseMetrics",
+    "FacialHairEyewearSample",
     "FourTrackComparisonReport",
     "InspectionBundleManifest",
     "MeshData",
@@ -184,9 +206,15 @@ __all__ = [
     "colorize_normal",
     "compare_runs",
     "compare_scorecard_to_baseline",
+    "compute_beard_segmentation_metrics",
+    "compute_ciede2000_map",
+    "compute_eyewear_shadow_residual",
+    "compute_mean_ciede2000",
     "entity_hash",
+    "evaluate_hair_eyewear_case",
     "export_inspection_bundle",
     "export_motion_scorecard_to_traceboard",
+    "export_reports_to_traceboard",
     "filter_stage0_quality",
     "generate_cameras",
     "generate_html_report",
@@ -206,6 +234,8 @@ __all__ = [
     "render_comparison_html",
     "render_motion_bench_html",
     "run_blueprint_bench_ablation",
+    "run_face_hair_eyewear_benchmark",
+    "synthesize_facial_hair_eyewear_case",
     "validate_external_license",
     "validate_inspection_bundle",
     "validate_rubric_for_approval",

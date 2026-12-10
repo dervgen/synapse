@@ -22,7 +22,7 @@ from synapse.bench.compare import (
     aggregate_four_track_scores,
 )
 from synapse.errors import BackendUnavailableError, ExitCode
-from synapse.fgpp import CameraParams, FGPPFrame
+from synapse.fgpp import FGPPFrame
 from synapse.metrics.perceptual import (
     dino_cosine_sim,
     dino_cosine_sim_with_meta,
@@ -36,6 +36,8 @@ from synapse.metrics.profiles import TRACK_B_VIDEO, evaluate_gate
 from synapse.metrics.temporal import FVDResult, compute_fvd_from_videos
 from synapse.pipeline._bench_bundle_eval import _compute_metrics, evaluate_bundle
 from synapse.pipeline.bench_runner import BenchPipelineRunner
+
+from tests._helpers import make_test_camera as _make_camera
 
 # ---------------------------------------------------------------------------
 # Helpers
@@ -90,22 +92,6 @@ def _make_unit_cube() -> tuple[np.ndarray, np.ndarray, np.ndarray]:
         dtype=np.float64,
     )
     return verts, faces, uvs
-
-
-def _make_camera(w: int = 16, h: int = 16) -> CameraParams:
-    vm = np.eye(4, dtype=np.float64)
-    return CameraParams(
-        fx=100.0,
-        fy=100.0,
-        cx=w / 2.0,
-        cy=h / 2.0,
-        width=w,
-        height=h,
-        view_matrix=vm,
-        world_matrix=vm.copy(),
-        z_near=0.1,
-        z_far=100.0,
-    )
 
 
 def _make_fgpp_frames(n_frames: int = 4, h: int = 16, w: int = 16) -> list[FGPPFrame]:

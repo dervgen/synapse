@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import io
 import json
 from pathlib import Path
 from typing import Any
@@ -10,7 +9,6 @@ from unittest.mock import patch
 
 import numpy as np
 import pytest
-from synapse.cli._app import main_synapse
 from synapse.errors import (
     AssetNotFoundError,
     BackendUnavailableError,
@@ -27,15 +25,9 @@ from synapse.pipeline.video_to_asset import (
     run_video_to_asset,
 )
 
+from tests._helpers import capture_synapse_cli as _capture_cli
+
 REPO_ROOT = Path(__file__).resolve().parents[1]
-
-
-def _capture_cli(argv: list[str]) -> tuple[int, str, str]:
-    out_buf = io.StringIO()
-    err_buf = io.StringIO()
-    with patch("sys.stdout", out_buf), patch("sys.stderr", err_buf):
-        rc = main_synapse(argv)
-    return rc, out_buf.getvalue(), err_buf.getvalue()
 
 
 def test_inspect_refine_never_overwrites_mesh_path_with_json(tmp_path: Path) -> None:
