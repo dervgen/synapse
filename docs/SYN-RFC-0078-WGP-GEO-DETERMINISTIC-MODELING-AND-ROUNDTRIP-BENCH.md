@@ -34,6 +34,7 @@ sources:
 - **三层治理导航**:
   - **Layer A (本 RFC — 理想目标与跨仓契约)**: `SYN-RFC-0078`
   - **Layer C (可落地实施计划)**: [PLAN-WGP-GEO-AND-ROUNDTRIP-BENCH.md](PLAN-WGP-GEO-AND-ROUNDTRIP-BENCH.md)（4 Phases · 10 Atomic PRs）
+  - **真值往返评估集与三门禁规范**: [WGP-RoundTrip-Bench v1 README](../benchmarks/wgp_roundtrip_bench/README.md) · [24 例 Google Drive 真值清单 `manifest_v1.json`](../benchmarks/wgp_roundtrip_bench/manifest_v1.json)
   - **衔接前置规范**: [SYN-RFC-0077 (`BlueprintAssembly-v1`)](SYN-RFC-0077-BLUEPRINT-SLICE-GROWTH-AND-ASSEMBLY.md) · [SYN-RFC-0076 (`EvalExpand-v1`)](SYN-RFC-0076-EVAL-EXPANSION-AND-SYNTHETIC-PROBING.md) · [SYN-RFC-0071 (`ReconBench-v1`)](SYN-RFC-0071-3D-MODEL-RECONSTRUCTION-BENCHMARK.md)
 - **关联核心仓库**: `aether`（Layer 0）、`wgp`（Layer 0.5）、`synapse`（Layer 2.5）、`forgekit`（Layer 2.5）、`asset-forge`（Layer 3）
 

@@ -3,6 +3,10 @@
 
 from __future__ import annotations
 
+import math
+
+import numpy as np
+
 
 def polygon_signed_area_2d(poly: list[tuple[float, float]]) -> float:
     """Compute signed planar polygon area (positive for counter-clockwise winding)."""
@@ -106,3 +110,83 @@ def ear_clip_triangulate(poly: list[tuple[float, float]]) -> list[tuple[int, int
     if len(idxs) == 3:
         tris.append((idxs[0], idxs[1], idxs[2]))
     return tris
+
+
+def eval_prim_analytic_sdf(
+    kind: str,
+    qpts: object,
+    *,
+    size_m: tuple[float, float, float],
+    radius_m: float,
+    minor_radius_m: float,
+    height_m: float,
+) -> object:
+    """Exact closed-form 3D signed distance field for canonical Y-Up primitives (inside < 0)."""
+    p = np.asarray(qpts, dtype=np.float64)
+    if kind == "sphere":
+        return np.linalg.norm(p, axis=1) - radius_m
+    if kind == "box":
+        half = 0.5 * np.array(size_m, dtype=np.float64)
+        q = np.abs(p) - half[None, :]
+        return np.linalg.norm(np.maximum(q, 0.0), axis=1) + np.minimum(np.max(q, axis=1), 0.0)
+    if kind == "cylinder":
+        d_rad = np.hypot(p[:, 0], p[:, 2]) - radius_m
+        d_y = np.abs(p[:, 1]) - 0.5 * height_m
+        q2 = np.stack([d_rad, d_y], axis=1)
+        return np.linalg.norm(np.maximum(q2, 0.0), axis=1) + np.minimum(np.max(q2, axis=1), 0.0)
+    if kind == "capsule":
+        hh = 0.5 * height_m
+        cy = np.clip(p[:, 1], -hh, hh)
+        return np.sqrt(p[:, 0] ** 2 + (p[:, 1] - cy) ** 2 + p[:, 2] ** 2) - radius_m
+    if kind == "torus":
+        qx = np.hypot(p[:, 0], p[:, 2]) - radius_m
+        return np.hypot(qx, p[:, 1]) - minor_radius_m
+    return None
+
+
+def apply_quat_and_offset(
+    vertices: np.ndarray,
+    quat_xyzw: tuple[float, float, float, float] = (0.0, 0.0, 0.0, 1.0),
+    offset_m: tuple[float, float, float] = (0.0, 0.0, 0.0),
+) -> np.ndarray:
+    """Apply unit quaternion rotation ``(x, y, z, w)`` followed by translation ``offset_m``."""
+    v = np.asarray(vertices, dtype=np.float64)
+    if len(v) == 0:
+        return v.astype(np.float32)
+    qx, qy, qz, qw = (float(c) for c in quat_xyzw)
+    nrm = math.sqrt(qx * qx + qy * qy + qz * qz + qw * qw)
+    qx, qy, qz, qw = (
+        (qx / nrm, qy / nrm, qz / nrm, qw / nrm) if nrm > 1e-12 else (0.0, 0.0, 0.0, 1.0)
+    )
+    rot = np.array(
+        [
+            [1 - 2 * (qy * qy + qz * qz), 2 * (qx * qy - qz * qw), 2 * (qx * qz + qy * qw)],
+            [2 * (qx * qy + qz * qw), 1 - 2 * (qx * qx + qz * qz), 2 * (qy * qz - qx * qw)],
+            [2 * (qx * qz - qy * qw), 2 * (qy * qz + qx * qw), 1 - 2 * (qx * qx + qy * qy)],
+        ],
+        dtype=np.float64,
+    )
+    return (v @ rot.T + np.array(offset_m, dtype=np.float64)).astype(np.float32)
+
+
+def weld_close_vertices(
+    vertices: np.ndarray,
+    faces: np.ndarray,
+    *,
+    tol: float = 1e-6,
+) -> tuple[np.ndarray, np.ndarray]:
+    """Deterministically weld vertices within ``tol`` meters and drop degenerate triangles."""
+    if len(vertices) == 0 or len(faces) == 0:
+        return np.zeros((0, 3), dtype=np.float32), np.zeros((0, 3), dtype=np.int32)
+    v64 = np.asarray(vertices, dtype=np.float64)
+    quant = np.rint(v64 / tol).astype(np.int64)
+    _, first_idx, inv = np.unique(quant, axis=0, return_index=True, return_inverse=True)
+    order = np.argsort(first_idx)
+    remap = np.empty_like(order)
+    remap[order] = np.arange(len(order))
+    new_v = v64[first_idx[order]].astype(np.float32)
+    new_f: np.ndarray = remap[inv[np.asarray(faces, dtype=np.int64)]].astype(np.int32)
+    valid = (
+        (new_f[:, 0] != new_f[:, 1]) & (new_f[:, 1] != new_f[:, 2]) & (new_f[:, 2] != new_f[:, 0])
+    )
+    return new_v, new_f[valid]

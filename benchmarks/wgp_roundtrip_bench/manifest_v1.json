@@ -1,0 +1,260 @@
+{
+  "schema_version": "wgp_roundtrip_bench_manifest.v1",
+  "benchmark_name": "WGP-RoundTrip-Bench-v1",
+  "spec_ref": "SYN-RFC-0078",
+  "provenance_tier": "Tier-C",
+  "archive_remote_root": "gdrive:dervgen/data/benchmarks/wgp_roundtrip_bench_v1",
+  "curation_policy": {
+    "negative_guard_ids": ["NEG-WG01", "NEG-WG02", "NEG-WG03", "NEG-WG04", "NEG-WG05", "NEG-WG06", "NEG-BP03"],
+    "training_allowed": false,
+    "min_holdout_view_separation_deg": 23.0,
+    "evaluation_gates": [
+      "GateA_compiler_expressiveness_ceiling",
+      "GateB_inverse_part_graph_hungarian_f1",
+      "GateC_end_to_end_closed_loop_roundtrip"
+    ]
+  },
+  "slot_count": 24,
+  "slots": [
+    {
+      "slot_id": "RT01_ceramic_mug_hollow",
+      "tier": "G1_analytic_hardsurface",
+      "domain_category": "generic_rigid",
+      "primary_ops": ["revolve", "quad_loft"],
+      "gdrive_source_uri": "gdrive:dervgen/data/cg/models/polyhaven_3d/ceramic_mug_01",
+      "spdx_license": "CC0-1.0",
+      "commercial_allowed": true,
+      "training_allowed": false
+    },
+    {
+      "slot_id": "RT02_turned_wood_side_table",
+      "tier": "G1_analytic_hardsurface",
+      "domain_category": "generic_rigid",
+      "primary_ops": ["revolve", "prim", "modifier"],
+      "gdrive_source_uri": "gdrive:dervgen/data/cg/models/polyhaven_3d/wooden_table_round_01",
+      "spdx_license": "CC0-1.0",
+      "commercial_allowed": true,
+      "training_allowed": false
+    },
+    {
+      "slot_id": "RT03_brass_candlestick_vase",
+      "tier": "G1_analytic_hardsurface",
+      "domain_category": "generic_rigid",
+      "primary_ops": ["revolve"],
+      "gdrive_source_uri": "gdrive:dervgen/data/cg/models/polyhaven_3d/brass_vase_01",
+      "spdx_license": "CC0-1.0",
+      "commercial_allowed": true,
+      "training_allowed": false
+    },
+    {
+      "slot_id": "RT04_industrial_flange_bracket",
+      "tier": "G1_analytic_hardsurface",
+      "domain_category": "generic_rigid",
+      "primary_ops": ["extrude", "boolean", "modifier"],
+      "gdrive_source_uri": "gdrive:dervgen/data/cg/models/polyhaven_3d/industrial_bracket_01",
+      "spdx_license": "CC0-1.0",
+      "commercial_allowed": true,
+      "training_allowed": false
+    },
+    {
+      "slot_id": "RT05_pcb_pin_header_housing",
+      "tier": "G1_analytic_hardsurface",
+      "domain_category": "rigid_prop",
+      "primary_ops": ["extrude", "modifier"],
+      "gdrive_source_uri": "gdrive:dervgen/data/cg/models/kicad_3d_glb/conn_pinheader_2x08",
+      "spdx_license": "CC-BY-SA-4.0",
+      "commercial_allowed": false,
+      "training_allowed": false
+    },
+    {
+      "slot_id": "RT06_pixar_kitchen_kettle",
+      "tier": "G1_analytic_hardsurface",
+      "domain_category": "generic_rigid",
+      "primary_ops": ["revolve", "quad_loft", "boolean"],
+      "gdrive_source_uri": "gdrive:dervgen/data/cg/scenes/pixar_kitchen/props/kettle",
+      "spdx_license": "Research-NC-Pixar",
+      "commercial_allowed": false,
+      "training_allowed": false
+    },
+    {
+      "slot_id": "RT07_articulated_drawer_cabinet",
+      "tier": "G2_articulated_assembly",
+      "domain_category": "rigid_prop",
+      "primary_ops": ["extrude", "prim", "modifier"],
+      "gdrive_source_uri": "gdrive:dervgen/data/cg/models/nvidia_usdcraft_daily_10k/cabinet_0042",
+      "spdx_license": "Apache-2.0",
+      "commercial_allowed": true,
+      "training_allowed": false
+    },
+    {
+      "slot_id": "RT08_articulated_desk_lamp",
+      "tier": "G2_articulated_assembly",
+      "domain_category": "rigid_prop",
+      "primary_ops": ["revolve", "quad_loft", "prim"],
+      "gdrive_source_uri": "gdrive:dervgen/data/cg/models/nvidia_usdcraft_daily_10k/desk_lamp_0118",
+      "spdx_license": "Apache-2.0",
+      "commercial_allowed": true,
+      "training_allowed": false
+    },
+    {
+      "slot_id": "RT09_parallel_robotic_gripper",
+      "tier": "G2_articulated_assembly",
+      "domain_category": "rigid_prop",
+      "primary_ops": ["extrude", "modifier"],
+      "gdrive_source_uri": "gdrive:dervgen/data/cg/models/omnigibson_robot_assets/gripper_parallel",
+      "spdx_license": "MIT",
+      "commercial_allowed": true,
+      "training_allowed": false
+    },
+    {
+      "slot_id": "RT10_modular_tufted_armchair",
+      "tier": "G2_articulated_assembly",
+      "domain_category": "generic_rigid",
+      "primary_ops": ["extrude", "prim", "modifier"],
+      "gdrive_source_uri": "gdrive:dervgen/data/cg/models/amazon_berkeley_objects/armchair_b07",
+      "spdx_license": "CC-BY-4.0",
+      "commercial_allowed": true,
+      "training_allowed": false
+    },
+    {
+      "slot_id": "RT11_blender_wasp_bot_torso",
+      "tier": "G2_articulated_assembly",
+      "domain_category": "rigid_prop",
+      "primary_ops": ["extrude", "boolean", "modifier"],
+      "gdrive_source_uri": "gdrive:dervgen/data/3d/blender_production/wasp_bot",
+      "spdx_license": "CC0-1.0",
+      "commercial_allowed": true,
+      "training_allowed": false
+    },
+    {
+      "slot_id": "RT12_bmw_alloy_wheel_caliper",
+      "tier": "G2_articulated_assembly",
+      "domain_category": "rigid_prop",
+      "primary_ops": ["revolve", "modifier", "extrude"],
+      "gdrive_source_uri": "gdrive:dervgen/data/3d/blender_production/bmw_car/wheel_front_l",
+      "spdx_license": "CC0-1.0",
+      "commercial_allowed": true,
+      "training_allowed": false
+    },
+    {
+      "slot_id": "RT13_garmentcode_tailored_jacket",
+      "tier": "G3_open_shell_hybrid",
+      "domain_category": "apparel",
+      "primary_ops": ["quad_loft", "modifier"],
+      "gdrive_source_uri": "gdrive:dervgen/data/3d/garments/GarmentCode/jacket_open_collar",
+      "spdx_license": "MIT",
+      "commercial_allowed": true,
+      "training_allowed": false
+    },
+    {
+      "slot_id": "RT14_garmentcode_pleated_skirt",
+      "tier": "G3_open_shell_hybrid",
+      "domain_category": "apparel",
+      "primary_ops": ["extrude", "quad_loft"],
+      "gdrive_source_uri": "gdrive:dervgen/data/3d/garments/GarmentCode/skirt_pleated_a_line",
+      "spdx_license": "MIT",
+      "commercial_allowed": true,
+      "training_allowed": false
+    },
+    {
+      "slot_id": "RT15_polyhaven_leather_boot_pair",
+      "tier": "G3_open_shell_hybrid",
+      "domain_category": "footwear",
+      "primary_ops": ["field_leaf", "modifier"],
+      "gdrive_source_uri": "gdrive:dervgen/data/cg/models/polyhaven_3d/leather_boot_01",
+      "spdx_license": "CC0-1.0",
+      "commercial_allowed": true,
+      "training_allowed": false
+    },
+    {
+      "slot_id": "RT16_smithsonian_fluted_column",
+      "tier": "G3_open_shell_hybrid",
+      "domain_category": "generic_rigid",
+      "primary_ops": ["revolve", "modifier", "extrude"],
+      "gdrive_source_uri": "gdrive:dervgen/data/cg/models/smithsonian_cc0_glb/classical_column_02",
+      "spdx_license": "CC0-1.0",
+      "commercial_allowed": true,
+      "training_allowed": false
+    },
+    {
+      "slot_id": "RT17_dpel_alab_oscilloscope_rig",
+      "tier": "G3_open_shell_hybrid",
+      "domain_category": "rigid_prop",
+      "primary_ops": ["extrude", "revolve", "modifier"],
+      "gdrive_source_uri": "gdrive:dervgen/data/cg/dpel/alab/props/bench_instrument",
+      "spdx_license": "Research-NC-ASWF-DPEL",
+      "commercial_allowed": false,
+      "training_allowed": false
+    },
+    {
+      "slot_id": "RT18_dpel_moore_lane_vintage_radio",
+      "tier": "G3_open_shell_hybrid",
+      "domain_category": "rigid_prop",
+      "primary_ops": ["extrude", "boolean", "revolve"],
+      "gdrive_source_uri": "gdrive:dervgen/data/cg/dpel/4004_moore_lane/props/table_radio",
+      "spdx_license": "Research-NC-ASWF-DPEL",
+      "commercial_allowed": false,
+      "training_allowed": false
+    },
+    {
+      "slot_id": "RT19_blender_cc0_spread_hand_5finger",
+      "tier": "G4_cinema_organic_hero",
+      "domain_category": "hand_detail",
+      "primary_ops": ["field_leaf"],
+      "gdrive_source_uri": "gdrive:dervgen/data/benchmarks/recon_bench_v1/R18_human_spread_hand_5finger",
+      "spdx_license": "CC0-1.0",
+      "commercial_allowed": true,
+      "training_allowed": false
+    },
+    {
+      "slot_id": "RT20_blender_cc0_head_facial_sculpt",
+      "tier": "G4_cinema_organic_hero",
+      "domain_category": "head_detail",
+      "primary_ops": ["template_prior"],
+      "gdrive_source_uri": "gdrive:dervgen/data/benchmarks/recon_bench_v1/R17_human_head_facial_sculpt",
+      "spdx_license": "CC0-1.0",
+      "commercial_allowed": true,
+      "training_allowed": false
+    },
+    {
+      "slot_id": "RT21_blender_cc0_modular_female_body",
+      "tier": "G4_cinema_organic_hero",
+      "domain_category": "body_skin",
+      "primary_ops": ["template_prior", "quad_loft", "modifier", "field_leaf"],
+      "gdrive_source_uri": "gdrive:dervgen/data/benchmarks/recon_bench_v1/R16_human_realistic_female",
+      "spdx_license": "CC0-1.0",
+      "commercial_allowed": true,
+      "training_allowed": false
+    },
+    {
+      "slot_id": "RT22_cem_yuksel_wavy_hair_groom",
+      "tier": "G4_cinema_organic_hero",
+      "domain_category": "hair_groom",
+      "primary_ops": ["template_prior", "field_leaf"],
+      "gdrive_source_uri": "gdrive:dervgen/data/3d/hair_terrain/cem_yuksel_hair/wWavy.hair",
+      "spdx_license": "MIT",
+      "commercial_allowed": true,
+      "training_allowed": false
+    },
+    {
+      "slot_id": "RT23_dpel_aws_noa_hero_character",
+      "tier": "G4_cinema_organic_hero",
+      "domain_category": "body_skin",
+      "primary_ops": ["template_prior", "quad_loft", "field_leaf", "modifier"],
+      "gdrive_source_uri": "gdrive:dervgen/data/cg/dpel/aws_noa/aws-spanner-char-noa.zip",
+      "spdx_license": "Research-NC-ASWF-DPEL",
+      "commercial_allowed": false,
+      "training_allowed": false
+    },
+    {
+      "slot_id": "RT24_ten24_8k_scan_realistic_head",
+      "tier": "G4_cinema_organic_hero",
+      "domain_category": "head_detail",
+      "primary_ops": ["template_prior", "field_leaf"],
+      "gdrive_source_uri": "gdrive:dervgen/data/anim/facial/ten24_free_8k_head",
+      "spdx_license": "Research-NC-Ten24",
+      "commercial_allowed": false,
+      "training_allowed": false
+    }
+  ]
+}

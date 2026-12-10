@@ -157,6 +157,10 @@ dynamic-4d-bench *args:
 blueprint-bench-fast *args:
     PYTHONPATH=python python3 scripts/run_blueprint_bench.py --mode fast --json {{args}}
 
+# WGP-RoundTrip-Bench v1 24-slot GDrive manifest audit & G1..G4 3-Gate closed-loop gate (SYN-RFC-0078)
+wgp-roundtrip-bench-fast *args:
+    PYTHONPATH=python python3 scripts/run_wgp_roundtrip_bench.py --mode fast --json {{args}}
+
 # RSI-Flywheel-Eval closed-loop monotonic progression & rollback gate (SYN-RFC-0076)
 rsi-flywheel-eval *args:
     PYTHONPATH=python python3 scripts/run_rsi_flywheel_eval.py --mode fast --json {{args}}

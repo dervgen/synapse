@@ -27,9 +27,14 @@ from synapse.recon.domains.geometry_ops import compute_signed_distances_to_proxy
 from synapse.recon.geometry.topology import compute_normals
 from synapse.recon.multiview import _marching_cubes
 from synapse.recon.wgp_geo._poly2d import (
+    apply_quat_and_offset,
     ear_clip_triangulate,
+    eval_prim_analytic_sdf,
     merge_holes_into_simple_polygon,
     polygon_signed_area_2d,
+)
+from synapse.recon.wgp_geo._poly2d import (
+    weld_close_vertices as _weld_close_vertices,
 )
 from synapse.recon.wgp_geo.schema import (
     BooleanOp,
@@ -44,34 +49,6 @@ from synapse.recon.wgp_geo.schema import (
 )
 
 
-def apply_quat_and_offset(
-    vertices: np.ndarray,
-    quat_xyzw: tuple[float, float, float, float] = (0.0, 0.0, 0.0, 1.0),
-    offset_m: tuple[float, float, float] = (0.0, 0.0, 0.0),
-) -> np.ndarray:
-    """Apply unit quaternion rotation ``(x, y, z, w)`` followed by translation ``offset_m``."""
-    v = np.asarray(vertices, dtype=np.float64)
-    if len(v) == 0:
-        return v.astype(np.float32)
-    qx, qy, qz, qw = (float(c) for c in quat_xyzw)
-    nrm = math.sqrt(qx * qx + qy * qy + qz * qz + qw * qw)
-    if nrm > 1e-12:
-        qx, qy, qz, qw = qx / nrm, qy / nrm, qz / nrm, qw / nrm
-    else:
-        qx, qy, qz, qw = 0.0, 0.0, 0.0, 1.0
-
-    rot = np.array(
-        [
-            [1 - 2 * (qy * qy + qz * qz), 2 * (qx * qy - qz * qw), 2 * (qx * qz + qy * qw)],
-            [2 * (qx * qy + qz * qw), 1 - 2 * (qx * qx + qz * qz), 2 * (qy * qz - qx * qw)],
-            [2 * (qx * qz - qy * qw), 2 * (qy * qz + qx * qw), 1 - 2 * (qx * qx + qy * qy)],
-        ],
-        dtype=np.float64,
-    )
-    off = np.array(offset_m, dtype=np.float64)
-    return (v @ rot.T + off).astype(np.float32)
-
-
 def _permute_from_y_axis(vertices: np.ndarray, axis: BlueprintAxis) -> np.ndarray:
     """Map canonical Y-axis aligned coordinates ``(x, y_up, z)`` onto target principal axis."""
     if axis == "Y":
@@ -83,29 +60,6 @@ def _permute_from_y_axis(vertices: np.ndarray, axis: BlueprintAxis) -> np.ndarra
         return out
     # axis == "Z": (x, y, z) -> (x, -z, y)
     return np.stack([v[:, 0], -v[:, 2], v[:, 1]], axis=1)
-
-
-def _weld_close_vertices(
-    vertices: np.ndarray,
-    faces: np.ndarray,
-    *,
-    tol: float = 1e-6,
-) -> tuple[np.ndarray, np.ndarray]:
-    """Deterministically weld vertices within ``tol`` meters and drop degenerate triangles."""
-    if len(vertices) == 0 or len(faces) == 0:
-        return np.zeros((0, 3), dtype=np.float32), np.zeros((0, 3), dtype=np.int32)
-    v64 = np.asarray(vertices, dtype=np.float64)
-    quant = np.rint(v64 / tol).astype(np.int64)
-    _, first_idx, inv = np.unique(quant, axis=0, return_index=True, return_inverse=True)
-    order = np.argsort(first_idx)
-    remap = np.empty_like(order)
-    remap[order] = np.arange(len(order))
-    new_v = v64[first_idx[order]].astype(np.float32)
-    new_f: np.ndarray = remap[inv[np.asarray(faces, dtype=np.int64)]].astype(np.int32)
-    valid = (
-        (new_f[:, 0] != new_f[:, 1]) & (new_f[:, 1] != new_f[:, 2]) & (new_f[:, 2] != new_f[:, 0])
-    )
-    return new_v, new_f[valid]
 
 
 def eval_prim_op(
@@ -297,12 +251,12 @@ def eval_revolve_op(
             a, b = row0[k], row0[nk]
             c, d = row1[nk], row1[k]
             if pole0:
-                tris.append((a, d, c))
+                tris.append((a, c, d))
             elif pole1:
                 tris.append((a, b, d))
             else:
-                tris.append((a, d, c))
-                tris.append((a, c, b))
+                tris.append((a, b, c))
+                tris.append((a, c, d))
 
     v_arr = _permute_from_y_axis(np.array(verts, dtype=np.float32), op.axis)
     v_arr, f_arr = _weld_close_vertices(v_arr, np.array(tris, dtype=np.int32))
@@ -509,15 +463,51 @@ def eval_boolean_op(
     pad = max(0.008, float(op.blend_radius_mm) * 0.001 * 2.0 + 0.005)
     bmin = np.min(all_pts, axis=0) - pad
     bmax = np.max(all_pts, axis=0) + pad
-    res = 40
+    res = 32
     xs = np.linspace(float(bmin[0]), float(bmax[0]), res)
     ys = np.linspace(float(bmin[1]), float(bmax[1]), res)
     zs = np.linspace(float(bmin[2]), float(bmax[2]), res)
     gx, gy, gz = np.meshgrid(xs, ys, zs, indexing="ij")
     qpts = np.stack([gx.ravel(), gy.ravel(), gz.ravel()], axis=1).astype(np.float64)
 
-    d1, _, _ = compute_signed_distances_to_proxy(qpts, lv, lf)
-    d2, _, _ = compute_signed_distances_to_proxy(qpts, rv_xf, rf)
+    def _op_sdf(
+        sub_op: GeoOperator,
+        pts_q: np.ndarray,
+        mv: np.ndarray,
+        mf: np.ndarray,
+    ) -> np.ndarray:
+        if isinstance(sub_op, PrimOp) and sub_op.kind != "cone":
+            sx, sy, sz = (float(x) for x in sub_op.size_m)
+            rad_p = float(params.get(sub_op.param_bindings.get("radius_m", ""), sub_op.radius_m))
+            min_r = float(
+                params.get(sub_op.param_bindings.get("minor_radius_m", ""), sub_op.minor_radius_m)
+            )
+            h_p = float(params.get(sub_op.param_bindings.get("height_m", ""), sub_op.height_m))
+            res_a = eval_prim_analytic_sdf(
+                sub_op.kind,
+                pts_q,
+                size_m=(sx, sy, sz),
+                radius_m=rad_p,
+                minor_radius_m=min_r,
+                height_m=h_p,
+            )
+            if isinstance(res_a, np.ndarray):
+                return res_a
+        sd, _, _ = compute_signed_distances_to_proxy(pts_q, mv, mf)
+        return sd
+
+    d1 = _op_sdf(op.left, qpts, lv, lf)
+    is_ident_xf = op.right_offset_m == (0.0, 0.0, 0.0) and op.right_rotation_quat == (
+        0.0,
+        0.0,
+        0.0,
+        1.0,
+    )
+    d2 = (
+        _op_sdf(op.right, qpts, rv_xf, rf)
+        if is_ident_xf
+        else compute_signed_distances_to_proxy(qpts, rv_xf, rf)[0]
+    )
 
     if op.mode == "union":
         d = np.minimum(d1, d2)

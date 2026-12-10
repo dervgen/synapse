@@ -33,7 +33,8 @@ from synapse.recon.blueprint._sdf_math import OpenBoundaryLoop, extract_open_bou
 from synapse.recon.blueprint.assembler import export_assembled_glb
 from synapse.recon.blueprint.schema import HAIR_DOMAIN_CATEGORIES
 from synapse.recon.geometry.topology import compute_normals, validate_recon_mesh_manifold
-from synapse.recon.wgp_geo.operators import apply_quat_and_offset, evaluate_geo_operator
+from synapse.recon.wgp_geo._poly2d import apply_quat_and_offset
+from synapse.recon.wgp_geo.operators import evaluate_geo_operator
 from synapse.recon.wgp_geo.schema import (
     GeoPart,
     ModifierOp,
