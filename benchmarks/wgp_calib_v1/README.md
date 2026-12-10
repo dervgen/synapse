@@ -26,17 +26,19 @@ Canonical standard `.wgp` modeling benchmarks for non-tautological verification 
 ## Quick Run (`ubuntu24`)
 
 ```bash
+# Python-only run (Oracle 2 explicitly reported as SKIPPED unless --aether-oracle is provided):
 just wgp-calib-verify
-# With @aether C++20 differential oracle enabled:
+
+# Fail-closed 4-oracle run with @aether C++20 differential oracle + 4-panel HTML dashboard:
 PYTHONPATH=python python3 scripts/run_wgp_calib_suite.py \
   --aether-oracle ../aether/bazel-bin/tools/wgp_profile_sweep_oracle \
-  --html --output outputs/wgp_calib_v1
+  --require-aether-oracle --html --output outputs/wgp_calib_v1 --json
 ```
 
 ## Verified Baseline (`ubuntu24`)
 
-- **Overall**: **10/10 PASS** (`11.5s` end-to-end with `@aether` C++20 differential oracle + HTML inspection dashboard).
-- **Oracle 1 (Closed-Form Analytic Math)**: Volume, surface area, centroid, Euler characteristic ($\chi \in \{4, 2, -10, 0, -2\}$), cavity mid-section area, and open boundary loop count (`6` on `WC09`) all verified within tolerance.
-- **Oracle 2 (`@aether//geo` C++20 Differential)**: All 14 differential parts (`prim`/`revolve`/`extrude`) achieved exact point-to-triangle **`CD = 0.0000 mm`**, **`vol_diff = 0.000%`**, and 100% $\chi$ parity.
-- **Oracle 3 (External `trimesh` GLB Reload)**: All 10 binary `.glb` exports reloaded cleanly with **`0.0 m` vertex drift** and positive signed volume on every watertight solid.
-- **Oracle 4 (Parametric Sweep)**: Full `[min, default, max]` sweep preserved manifold topology and `@constraint` invariants across every parameterized model.
+- **Overall**: **10/10 PASS** (directly parsing checked-in `WC01..WC10.wgp` files + 4-panel zero-CDN HTML inspection dashboard: `3/4 Iso Shaded`, `Front Ortho`, `Normals`, `Cutaway`).
+- **Oracle 1 (Closed-Form Analytic Math)**: Volume, surface area, centroid, Euler characteristic ($\chi \in \{4, 2, -10, 0, -2\}$), mid-section cavity ring area (`expected_cavity_ring_area_m2`), and open boundary loop count (`6` on `WC09`) all verified within tolerance.
+- **Oracle 2 (`@aether//geo` C++20 Differential)**: Thresholds **`Chamfer <= 1.2 mm`**, **`vol_diff <= 2.0%`**, and exact $\chi$ parity (`SKIPPED` when binary is omitted; fails closed under `--require-aether-oracle`). On `ubuntu24`, all 14 differential parts (`prim`/`revolve`/`extrude`) achieved **`CD = 0.0000 mm`**, **`vol_diff = 0.000%`**, and 100% $\chi$ parity.
+- **Oracle 3 (External `trimesh` GLB Reload)**: All 10 binary `.glb` exports reloaded with **`0.0 m` vertex drift** (`<= 1e-5 m`), verified `watertight` and positive signed volume (fail-closed on `trimesh` parse errors; no silent fallback).
+- **Oracle 4 (Parametric Sweep)**: Full `[min, default, max]` sweep preserved manifold topology, positive volume, scale monotonicity, and `@constraint` invariants across every parameterized model.

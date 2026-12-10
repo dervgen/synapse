@@ -1,7 +1,7 @@
 ---
 type: Architecture
 title: "Synapse 整体目标审查、系统架构与跨文档对齐总纲 (Architecture & System Design SSOT)"
-description: "synapse (Layer 2.5) 系统分层架构、五条负向边界、模块目录树、统一 CLI 语法、32 项 JobBundle Stage、40 项 Serving 适配器、三级质量门禁与 ACEScg 色彩主链的唯一权威事实源（SSOT）。"
+description: "synapse (Layer 2.5) 系统分层架构、五条负向边界、模块目录树、统一 CLI 语法、36 项 JobBundle Stage（35 独立处理器 + 1 别名）、42 项 Serving 服务、10 份 JSON Schema、三级质量门禁与 ACEScg 色彩主链的唯一权威事实源（SSOT）。"
 tags: [synapse, architecture, ssot]
 status: active
 last_revised: 2026-12-10
@@ -104,7 +104,7 @@ synapse/
 ├── ARCHITECTURE.md                      # 全系统权威架构与设计总纲 (Layer 2.5 SSOT)
 ├── README.md                            # 仓库总览与导航
 ├── pyproject.toml                       # 依赖分层: core / image / mesh / metrics / gpu / train / invrender / physics / traceboard / dev
-├── schemas/                             # 9 个 JSON Schema 契约（FGPP, Bundle, JobBundle, Inspection v1/v2, LoRA, Refine, StyleProfile, AssetReconSpec）
+├── schemas/                             # 10 个 JSON Schema 契约（FGPP, Bundle, JobBundle, Inspection v1/v2, LoRA, Refine, StyleProfile v2.0.0 & v2.1.0, AssetReconSpec）
 ├── tools/
 │   ├── wire_guard.py                    # 从 @aether//fgpp (fgpp_types.h) & @aether//style 校验跨语言契约
 │   ├── import_dag_guard.py              # 5-Tier 架构导入分层守护器 (含 dervgen_serving 单向约束)
@@ -144,7 +144,7 @@ synapse/
 │   │   ├── aces_color.py                # sRGB <-> ACEScg 变换、C1 二次双射软肩 T(y)/T⁻¹(x)、CIEDE2000
 │   │   ├── descriptor.py                # StyleDescriptor 强类型数据模型
 │   │   ├── extractor.py                 # histogram_optical & fgpp_intrinsic 球谐主光提取
-│   │   └── profile_mapper.py            # 导出 @aether//style StyleProfile v2.0.0 (YAML/JSON)
+│   │   └── profile_mapper.py            # 导出 @aether//style StyleProfile v2.1.0 (YAML/JSON)
 │   ├── metrics/                         # [Tier 1] 四维 16+ 项评测指标与三级门禁档位
 │   │   ├── profiles.py                  # 三级门禁阈值定义 (track_b_video / track_a_asset / rsi_promotion)
 │   │   ├── temporal.py                  # temporal_warp_error, flicker_score, fvd
@@ -254,13 +254,13 @@ synapse/
 │   │   ├── bench_runner.py              # BenchPipelineRunner (本地/CI 场景串联与 Bundle 导出)
 │   │   ├── bundle_worker.py             # JobBundleWorker (消费 RFC 0039 bundle_manifest.json)
 │   │   ├── video_to_asset.py            # RFC 0116 video-to-asset 编排引擎 (下沉至 pipeline 破除 cli↔pipeline 环路)
-│   │   └── stages/                      # 解耦的 Stage 适配器 (core, inspect, recon, refine, rl, rsi, training, workflow — 共 32 个注册阶段)
+│   │   └── stages/                      # 解耦的 Stage 适配器 (blueprint, core, inspect, recon, refine, rl, rsi, training, workflow — 共 36 个注册阶段 / 35 独立处理器 + 1 别名)
 │   ├── viewer/                          # [Tier 4] 纯静态自包含 HTML 报告导出器 (零常驻服务)
 │   └── cli/                             # [Tier 4] 统一 CLI 路由层
 │       ├── _app.py                      # `synapse` 与 `synapse-bench` 双入口分发与参数树构建
 │       └── ...                          # 领域子命令处理器 (_fgpp, _bench, _worker, _lora, _rl, _inspect, _rsi, _recon, _recon_blueprint, _recon_wgp_geo, _refine, _video_to_asset, _couture, _generate; `morph` 见 `morph/cli.py`)
-├── python/dervgen_serving/              # RFC 0093/0099/0116 无状态单卡 GPU 推理侧车 (40 个注册适配器，单向依赖 synapse)
-├── tests/                               # 单元、跨语言黄金契约与端到端回归套件 (270+ 个测试文件 / 2,800+ 项测试)
+├── python/dervgen_serving/              # RFC 0093/0099/0116/0128 无状态单卡 GPU 推理侧车 (42 项注册服务含 clip_embed，单向依赖 synapse)
+├── tests/                               # 单元、跨语言黄金契约与端到端回归套件 (305+ 个测试文件 / 3,200+ 项测试)
 └── scripts/
     ├── prepare_datasets.py               # FGPP 黄金数据集准备与 --verify 校验
     ├── run_cpu_verification.py            # E1–E7 全覆盖无卡 CPU + 原生 @aether//geo 验收脚本
@@ -294,13 +294,13 @@ synapse/
 
 ### 3.3 `JobBundleWorker` 统一无状态容器阶段契约（RFC 0039）
 
-`render-farm`（Go）通过 `synapse worker run --bundle <dir> --json` 统一调度全部 **32 个已注册**单次容器计算阶段（`python/synapse/pipeline/stages/`）：
+`render-farm`（Go）通过 `synapse worker run --bundle <dir> --json` 统一调度全部 **36 个已注册**（35 独立处理器 + 1 别名 `inverse_reconstruct`）单次容器计算阶段（`python/synapse/pipeline/stages/`）：
 
 | `stage` 枚举值 | 核心输入载荷 (`inputs`) | 核心输出产物 (`outputs`) | 落地模块 |
 | :--- | :--- | :--- | :---: |
 | `fgpp_validate` | `fgpp_dir` | 校验摘要与通道统计 (`result_manifest.json`) | `synapse.fgpp` |
 | `neural_video_generate` | `fgpp_dir`, `prompt`, `adapter_config`, `lora_bundles[]` | `generated_video.mp4`, 逐帧 PNG, `reanchor_requests[]` | `synapse.adapters` |
-| `style_extract_and_map` | `video_or_frames`, `fgpp_dir` (可选) | `style_profile.yaml` (RFC 0043 v2.0.0), `usd_light_overrides.json` | `synapse.style` |
+| `style_extract_and_map` | `video_or_frames`, `fgpp_dir` (可选) | `style_profile.yaml` (RFC 0043 v2.1.0), `usd_light_overrides.json` | `synapse.style` |
 | `surgical_composite` | `base_video`, `patch_video`, `fgpp_new`, `sam2_mask`, `caelum_aov` | `composited_video.mp4`, 环带色差诊断 | `synapse.composite` |
 | `lora_preencode` | `fgpp_dir`, `target_video`, `caption` | `WebDataset` 潜空间分片 (`shard-*.tar`) | `synapse.training` |
 | `lora_train` | `wds_shards[]`, `lora_train_config.yaml`, `base_checkpoint` | `lora_bundle/` (`adapter_model.safetensors` + `lora_manifest.json`) | `synapse.training` |
@@ -328,7 +328,11 @@ synapse/
 | `couture_synth` | `category`, `reference` / `prompt`, `serving_url` / `dry_run_contract` | `couture_synth/` (高定部件网格、微表面质检与报告) | `synapse.couture` |
 | `morph_run` | `spec` / `slice0` / `benchmark_suite`, `live` / `simulate` | `morph_run/` (OmniMorph 形态迁移报告与指标) | `synapse.morph` |
 | `video_to_asset` | `action` (`plan`\|`probe`\|`run`), `input`, `models[]`, `commercial_only` | `video_to_asset/` (RFC 0116 商业合规路由与 Live 执行产物) | `synapse.pipeline` |
-| `text_to_motion` | `prompt`, `duration_sec`, `serving_url` / `model_id` | `text_to_motion/` (SYN-RFC-0075 HY-Motion `o6dp` 201D 骨骼动作轨迹) | `synapse.recon` |
+| `text_to_motion` | `prompt`, `duration_sec`, `serving_url` / `model_id` | `text_to_motion/` (SYN-RFC-0075 HY-Motion `o6dp` 201D 骨骼动作轨迹) | `synapse.mocap` |
+| `blueprint_grow_part` | `blueprint_dir`, `mode` (`single`\|`triplanar`\|`quad_loft`), `layers` | `part_mesh.glb`, `growth_report.json` (SYN-RFC-0077 512 层蓝图生长) | `synapse.recon.blueprint` |
+| `blueprint_assemble` | `assembly_blueprint`, `parts_dir` | `assembled.glb`, `assembly_report.json` (SYN-RFC-0077 四类连接器组装) | `synapse.recon.blueprint` |
+| `wgp_geo_compile` | `blueprint_path`, `params`, `strict_determinism` | `compiled.glb`, `compile_summary.json` (SYN-RFC-0078 确定性编译) | `synapse.recon.wgp_geo` |
+| `wgp_geo_decompose` | `views_dir`, `blueprint_id`, `max_rounds`, `backend` | `decomposed.wgp`, `decomposed.glb`, `decompose_report.json` (SYN-RFC-0078 逆向拆解) | `synapse.recon.wgp_geo` |
 
 ### 3.4 三级质量门禁统一阈值矩阵（Reconciled Quality Gate Profiles）
 

@@ -25,7 +25,7 @@ related_repos: [wgp, aether, synapse, forgekit]
 
 # SYN-RFC-0078 `WGP-Geo` 确定性建模、往返基准与 `WGP-Calib-v1` 交付与使用说明
 
-> **适用范围**：`wgp`（Layer 0.5）· `aether`（Layer 0）· `synapse`（Layer 2.5）· `forgekit`（Layer 2.5）  
+> **适用范围**：`wgp`（Layer 0.5）· `aether`（Layer 0）· `synapse`（Layer 2.5）· `forgekit`（Layer 3）  
 > **规范与计划源**：[SYN-RFC-0078](SYN-RFC-0078-WGP-GEO-DETERMINISTIC-MODELING-AND-ROUNDTRIP-BENCH.md) · [PLAN-WGP-GEO-AND-ROUNDTRIP-BENCH](PLAN-WGP-GEO-AND-ROUNDTRIP-BENCH.md) · [PLAN-WGP-CALIB-VERIFICATION-SUITE](PLAN-WGP-CALIB-VERIFICATION-SUITE.md) · [WGP-RoundTrip-Bench v1](../benchmarks/wgp_roundtrip_bench/README.md) · [WGP-Calib-v1](../benchmarks/wgp_calib_v1/README.md)
 
 ---
@@ -40,7 +40,7 @@ related_repos: [wgp, aether, synapse, forgekit]
 ```mermaid
 flowchart LR
   IMG["多视角图 I_GT / 实拍图"] --> SNAP["synapse recon wgp-geo<br/>snap-contour & decompose<br/>轮廓捕捉 + 3 轮渲染残差精调"]
-  SNAP --> VER["@wgp verify_geo_blueprint<br/>NEG-WG01..04 静态形式化拦截"]
+  SNAP --> VER["synapse verify_wgp_geo_blueprint<br/>NEG-WG01..04 静态形式化拦截<br/>(对齐 @wgp schema; PR-M98-02 合龙)"]
   VER --> COMP["WgpGeoCompiler (synapse)<br/>8 大算子 + 4 大连接器<br/>ΔV_max = 0.0 m 确定性编译"]
   COMP --> GLB["多部件语义 .glb<br/>+ socket_* 装配层级"]
   COMP -.->|"Oracle 2 差分校验"| AETHER["@aether//geo C++20<br/>profile_sweep + wgp_profile_sweep_oracle"]
@@ -58,9 +58,9 @@ flowchart LR
 | **`SYN-RFC-0078`** | `PR-WG02` | `synapse` (`L2.5`) | `dervgen/synapse#538` | `python/synapse/recon/wgp_geo/`（8 类算子、`WgpGeoCompiler`、紧凑 `.wgp` DSL） | `4/4` pytest + `mypy --strict` + 双次编译 `0.0 m` 漂移 |
 | **`SYN-RFC-0078`** | `PR-WG03` | `aether` (`L0`) | `dervgen/aether#940` | `geo/include/aether/geo/profile_sweep.h` + `geo/src/profile_sweep.cc`（无异常 C++20 `revolve` / 带孔 `extrude` / `bevel`） | `clang-format --Werror` 0 error + `3/3` Bazel 测试全绿 |
 | **`SYN-RFC-0078`** | `PR-WG04` | `synapse` (`L2.5`) | `dervgen/synapse#539` | `benchmarks/wgp_roundtrip_bench/manifest_v1.json`、`wgp_roundtrip_gt.py`、`wgp_roundtrip_bench.py` | `7/7` pytest；`RT01` Gate C 闭环 CD `7.72→0.32 mm`、SSIM `0.628→0.995` |
-| **`SYN-RFC-0078`** | `PR-WG05/06` | `synapse` (`L2.5`) | `dervgen/synapse#542` | `wgp_roundtrip_staging.py`、`stage_wgp_roundtrip_gdrive.py`、`wgp_roundtrip_catalog.py`（24 例 `RT01..RT24`） | `just wgp-roundtrip-bench-replay` **24/24 PASS**（`G1..G4` 各 6/6，`F1@2mm = 1.0`，`SSIM = 1.0`） |
+| **`SYN-RFC-0078`** | `PR-WG05/06` | `synapse` (`L2.5`) | `dervgen/synapse#542` | `wgp_roundtrip_staging.py`、`stage_wgp_roundtrip_gdrive.py`、`wgp_roundtrip_catalog.py`（24 例 `RT01..RT24`） | 默认无 `--staged-dir` 为 **`Tier-S` 编译器自检**（`tautological_self_check=true`, `staged_gt_count=0`, `24/24 PASS`）；真实 GT 评测须传 `--staged-dir` |
 | **`SYN-RFC-0078`** | `PR-WG07/08` | `synapse` (`L2.5`) | `dervgen/synapse#543` | `contour_snap.py`、`inverse_decomposer.py`、`_recon_wgp_geo.py` CLI 家族 | `7/7` pytest；轮廓 IoU `>= 0.94`，Gate B `Part_Graph_F1 >= 0.80` |
-| **`SYN-RFC-0078`** | `PR-WG09` | `forgekit` (`L2.5`) | `dervgen/forgekit#517` | `packages/asset-ir/src/wgp-geo-ir.ts` + Go 无状态 `POST /v1/blueprint/wgp-compile` | `17/17` Vitest (`156/156`) + `tsc` + `eslint` + `CGO_ENABLED=1 go test -race` |
+| **`SYN-RFC-0078`** | `PR-WG09` | `forgekit` (`L3`) | `dervgen/forgekit#517` | `packages/asset-ir/src/wgp-geo-ir.ts` + Go 无状态 `POST /v1/blueprint/wgp-compile` | `17/17` Vitest (`156/156`) + `tsc` + `eslint` + `CGO_ENABLED=1 go test -race` |
 | **`SYN-RFC-0078`** | `PR-WG10` | `synapse` (`L2.5`) | `dervgen/synapse#545` | `python/synapse/rl/wgp_geo_reward.py`（商用 SPDX 过滤 + 物理 GRPO 奖励 + `promotion_gate`） | `5/5` pytest；`NEG-BP03` 非商/Web 语料硬拦截 |
 | **`WGP-Calib-v1`** | `PR-WC01` | `aether` (`L0`) | `dervgen/aether#943` | `tools/wgp_profile_sweep_oracle.cc`（`//tools:wgp_profile_sweep_oracle` C++20 差分裁判） | `bazel build //tools:wgp_profile_sweep_oracle` + 实时 JSON 差分通过 |
 | **`WGP-Calib-v1`** | `PR-WC02/03` | `synapse` (`L2.5`) | `dervgen/synapse#547` | `benchmarks/wgp_calib_v1/WC01..WC10.wgp`、`wgp_calib_verifier.py`、`wgp_calib_report.py`、`run_wgp_calib_suite.py` | **10/10 PASS**：14 个 C++20 差分部件 `CD = 0.0000 mm` / `vol_diff = 0.000%`；10 个 GLB `trimesh` 回读 `drift = 0.0 m` |
@@ -78,18 +78,20 @@ flowchart LR
 PYTHONPATH=python python3 -m synapse.cli recon wgp-geo verify \
   benchmarks/wgp_calib_v1/WC02_hollow_ceramic_mug_calib.wgp --json
 
-# 2. 确定性编译为多部件 .glb（保留独立子部件与 socket_* 层级，双次编译 0.0 m 漂移）
+# 2. 确定性编译为多部件 .glb（-o/--output 为输出目录，写出 <blueprint_id>.glb 与 compile_summary.json）
 PYTHONPATH=python python3 -m synapse.cli recon wgp-geo compile \
   benchmarks/wgp_calib_v1/WC02_hollow_ceramic_mug_calib.wgp \
-  -o outputs/wc02_mug.glb --json
+  -o outputs/wc02_mug --strict-determinism --json
 
-# 3. 从前景掩膜 PNG 自动提取带内孔的 2D 挤出或旋转轮廓
+# 3. 从前景掩膜 PNG/NPY 自动提取带内孔的 2D 挤出或旋转轮廓
 PYTHONPATH=python python3 -m synapse.cli recon wgp-geo snap-contour \
-  path/to/mask.png --mode extrude --json
+  --mask path/to/mask.png --mode extrude --json
 
-# 4. 从单/多视角参考图逆向拆解为 WGP-Geo 并执行多轮渲染轮廓残差精调
+# 4. 从正交多视角掩膜目录逆向拆解为 WGP-Geo 并执行多轮渲染轮廓残差精调
+#    （--backend 可选 analytical 或 gemini；--views-dir 含 front/right/top .npy 或 .png）
 PYTHONPATH=python python3 -m synapse.cli recon wgp-geo decompose \
-  --image path/to/ortho_front.png --rounds 3 -o outputs/decomposed --json
+  --views-dir path/to/ortho_views --max-rounds 3 --backend analytical \
+  -o outputs/decomposed --json
 ```
 
 ### 2.2 一键运行 `WGP-Calib-v1` 四重独立验证与工程体检看板
@@ -97,17 +99,17 @@ PYTHONPATH=python python3 -m synapse.cli recon wgp-geo decompose \
 `WGP-Calib-v1` 通过 **10 件标准标定模型 (`WC01..WC10`)** + **四重独立裁判（闭式数学解析真值 · `@aether` C++20 跨内核差分 · 外部 `trimesh` GLB 回读 · 参数区间扫描）**，在不依赖任何自对比的前提下证明 `WGP → 3D` 正确无误：
 
 ```bash
-# 纯 Python 三重裁判快速门禁（闭式数学 + trimesh GLB 回读 + 参数扫描）
+# 纯 Python 三重裁判快速门禁（未传 --aether-oracle 时 Oracle 2 显式标 SKIPPED）
 just wgp-calib-verify
 
-# 启用 @aether C++20 差分裁判并生成零 CDN 工程体检 HTML 看板（含法线诊断与中央剖面切开）
+# 启用 @aether C++20 差分裁判（--require-aether-oracle 缺失时 Fail-Closed）并生成零 CDN 工程体检 HTML 看板
 # 需先在 aether 仓构建: bazel build //tools:wgp_profile_sweep_oracle
 PYTHONPATH=python python3 scripts/run_wgp_calib_suite.py \
   --aether-oracle ../aether/bazel-bin/tools/wgp_profile_sweep_oracle \
-  --html --output outputs/wgp_calib_v1 --json
+  --require-aether-oracle --html --output outputs/wgp_calib_v1 --json
 ```
 
-> **看板检查要点**：生成的 `outputs/wgp_calib_v1/wgp_calib_report.html`（~98 KB，零外部 CDN）为每件标定模型渲染 5 视角可视化面板——`3/4 视角`、`正视图`、`顶视图`、`外法线着色诊断（绿=外法线正常，红=翻面）` 与 **`Y=0` / `Z=0` 中央剖面切开图**（可直视中空杯壁厚度、6 通孔法兰内壁与通孔方体通道）。
+> **看板检查要点**：生成的 `outputs/wgp_calib_v1/wgp_calib_report.html`（零外部 CDN）为每件标定模型渲染 **4 面板可视化诊断**——`3/4 Iso Shaded`（等轴阴影视图）、`Front Ortho`（正视图）、`Normals (Green=Out / Red=Inv)`（外法线着色诊断，绿=正常，红=翻面）与 **`Cutaway` 中央剖面切开图**（实心壁面青色 + 封闭内腔琥珀色，可直视中空杯壁厚度、6 通孔法兰内壁与通孔方体通道）。
 
 ### 2.3 一键运行 `WGP-RoundTrip-Bench v1` 三门禁真值往返基准
 
@@ -131,11 +133,12 @@ PYTHONPATH=python python3 scripts/stage_wgp_roundtrip_gdrive.py \
 `forgekit-gateway`（Go 1.27.4，`:8086`）提供无状态沙箱路由 `POST /v1/blueprint/wgp-compile`，供 `asset-forge` 或上游 Studio 工具在参数滑块拖动时调用 `synapse recon wgp-geo compile`：
 
 ```json
-POST /v1/blueprint/wgp-compile
+// POST /v1/blueprint/wgp-compile
 {
-  "wgp_path": "benchmarks/wgp_calib_v1/WC02_hollow_ceramic_mug_calib.wgp",
-  "output_glb": "outputs/wc02_preview.glb",
-  "params_override": { "body_height": 0.105 }
+  "blueprint_path": "benchmarks/wgp_calib_v1/WC02_hollow_ceramic_mug_calib.wgp",
+  "output_dir": "outputs/wc02_preview",
+  "params": { "h_scale": 1.05 },
+  "strict_determinism": true
 }
 ```
 
@@ -149,18 +152,12 @@ POST /v1/blueprint/wgp-compile
 
 `WGP-Geo v1.0` 同时支持标准 JSON（对齐 `wgp/schema/wgp_geo_blueprint.schema.json`）与人类/LLM 友好的 `.wgp` 紧凑文本语法：
 
-```text
-@asset "wc02_hollow_mug" schema="wgp.geo.v1" license="CC0-1.0" units="meters" up="Y"
-@param body_height = 0.095 range=[0.06, 0.16]
-@param outer_r = 0.042 range=[0.03, 0.06]
-@param wall = 0.0045 range=[0.0025, 0.008]
-@constraint "outer_r - wall >= 0.02"
-
-@part mug_body kind=revolve category=hard_surface min_wall_mm=2.5 {
-  segments: 48
-  profile: [(0.0, 0.0), (outer_r, 0.0), (outer_r, body_height),
-            (outer_r - wall, body_height), (outer_r - wall, wall), (0.0, wall)]
-  socket socket_handle_top = (outer_r, body_height * 0.78, 0.0) dir=(1, 0, 0)
+```wgp
+@blueprint WC02_hollow_ceramic_mug_example [category: "calibration.vessel", bbox_m: [0.13, 0.1, 0.1]] {
+  @param r_scale {"name": "r_scale", "default_value": 1.0, "min_value": 0.8, "max_value": 1.25, "unit": ""}
+  @param h_scale {"name": "h_scale", "default_value": 1.0, "min_value": 0.8, "max_value": 1.25, "unit": ""}
+  @constraint {"expression": "r_scale >= 0.80 && h_scale >= 0.80", "message": "scale within physical bounds"}
+  @part cup_body {"domain_category": "generic_rigid", "local_offset_m": [0.0, 0.0, 0.0], "local_rotation_quat": [0.0, 0.0, 0.0, 1.0], "operator": {"angle_deg": 360.0, "axis": "Y", "height_scale_param": "h_scale", "min_wall_mm": 3.5, "op": "revolve", "profile_rz": [[0.0, 0.0], [0.046, 0.0], [0.046, 0.095], [0.0415, 0.095], [0.0415, 0.008], [0.0, 0.008]], "radial_scale_param": "r_scale", "radial_segments": 48}, "part_id": "cup_body", "sockets": [{"socket_name": "socket_handle_top", "kind": "open_boundary_ring", "axis": "X", "ring_vertex_count": 16}], "topology_policy": "strict"}
 }
 ```
 
@@ -179,9 +176,11 @@ POST /v1/blueprint/wgp-compile
 
 ## 4. `ubuntu24` 实测验收基线摘要
 
-- **`WGP-Calib-v1` 四重独立裁判（10/10 PASS，总耗时 `11.5s`）**：
-  - **Oracle 1（闭式数学解析真值）**：10 件模型的解析体积、表面积、质心、欧拉示性数（$\chi \in \{4, 2, -10, 0, -2\}$）、中截面内腔环面积与开放边界环数全部命中容差。
-  - **Oracle 2（`@aether//geo` C++20 跨内核差分）**：覆盖 14 个独立部件，**全部实现精确点到面 `CD = 0.0000 mm`、`vol_diff = 0.000%`、欧拉示性数 100% 一致**。
-  - **Oracle 3（外部 `trimesh` GLB 回读）**：10 份二进制 `.glb` 经外部 `trimesh` 重新解码，**最大顶点漂移 `0.0 m`**，闭合体全数 `watertight = True` 且体积严格为正。
-  - **Oracle 4（参数区间扫描）**：`[min, default, max]` 区间扫描全部保持 2-流形、正体积且满足 `@constraint`。
-- **`WGP-RoundTrip-Bench v1`（24/24 PASS）**：`G1`（硬表面）、`G2`（铰接装配）、`G3`（服饰薄壳）、`G4`（电影角色）各 `6/6` 全绿；Gate A 平均 `F1@2mm = 1.0`、`Holdout SSIM = 1.0`；`RT01` Gate C 三轮轮廓残差精调实现 Chamfer `7.72 mm → 0.32 mm`、Holdout SSIM `0.628 → 0.995`。
+- **`WGP-Calib-v1` 四重独立裁判（10/10 PASS，入库 `WC01..WC10.wgp` 实解析验收）**：
+  - **Oracle 1（闭式数学解析真值）**：校验体积、表面积、质心、欧拉示性数（$\chi \in \{4, 2, -10, 0, -2\}$）、中截面内腔环面积（`expected_cavity_ring_area_m2`）与开放边界环数。
+  - **Oracle 2（`@aether//geo` C++20 跨内核差分）**：硬门禁阈值为 **`Chamfer <= 1.2 mm`**、**`vol_diff <= 2.0%`** 且欧拉示性数精确一致（未传 `--aether-oracle` 时显式报 `SKIPPED`，传 `--require-aether-oracle` 则 Fail-Closed）；在 `ubuntu24` 启用 `@aether` 二进制实测 14 部件 `CD = 0.0000 mm`、`vol_diff = 0.000%`。
+  - **Oracle 3（外部 `trimesh` GLB 回读）**：校验 glTF magic、顶点数/面数一致、最大顶点漂移 `<= 1e-5 m`（实测 `0.0 m`）、闭合体 `watertight` 与正有符号体积（`trimesh` 异常时直接失败，禁静默回退自对比）。
+  - **Oracle 4（参数区间扫描）**：`[min, default, max]` 区间扫描保持 2-流形、闭合体正体积、缩放参数体积单调性与 `@constraint` 约束。
+- **`WGP-RoundTrip-Bench v1`**：
+  - **默认 `just wgp-roundtrip-bench-replay`（无 `--staged-dir`）**：运行在 **`Tier-S` 编译器自检模式**（`provenance_tier="Tier-S"`, `tautological_self_check=true`, `staged_gt_count=0`，24/24 编译与 Gate B DSL 闭环解析自检通过，不等同于外部真值评测）；
+  - **真实外部 GT 评测**：需先通过 `stage_wgp_roundtrip_gdrive.py` 暂存 Google Drive 实盘 `.glb` 并传入 `--staged-dir` 执行非自对比 Gate A / B / C 评测（`RT01` 3 轮闭环轮廓残差精调 Chamfer `7.72 mm → 0.32 mm`、Holdout SSIM `0.628 → 0.995`）。

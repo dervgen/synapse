@@ -16,6 +16,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### `PLAN-M97-M101` — Synapse v8.1 Consolidation, Security Hardening, Strict Typing & Docs Hygiene (`synapse#551–#559`, in progress)
+- **Post-v8.0 Audit & Plan (`#551`)**: Published 5-dimension review (`docs/audit-synapse-v8-post-landing-review-2026-12.md`, 48 findings `GAP-97-01..48`) and 5-wave / 24-PR plan (`docs/plan-m97-m101-synapse-v8-1-consolidation-and-hygiene.md`).
+- **Wave 1 (`M97`, 7/7 PRs · `#552–#558`)**:
+  - `PR-M97-01` (`#552`): Restored fail-closed `just py-lint` / `just py-typecheck` (removed tail `import?` override & `|| true`), aligned `sync_ruff_ssot.py`, broke top-level `cli ↔ pipeline` cycle via Tier-2 `synapse.recon.wgp_geo.vision_ingest`, and split `foundary_client.py` (1,287 LOC → 4 modules `<=722 LOC`) with retry/auth/streaming hardening.
+  - `PR-M97-02` (`#554`): Registered `ClipEmbedAdapter` (`clip_embed`, bringing canonical serving services to **42**), enforced fail-closed non-loopback Bearer auth, protected `/api/v1/morph/health`, redacted `cas_dir` from `/healthz`, locked localhost CORS, blocked `face_morph_edit` client `test_fixture_override` bypasses, sandboxed `_studio/dispatch_native.py` image loading, and fixed `_DEFAULT_SERVING_VERSION = "1.0.0"`.
+  - `PR-M97-03` (`#555`): Eliminated remote `pickle.loads()` RCE in `mocap/_gdrive/part_{2,3}.py`, added `_RestrictedNumpyUnpickler`, enforced `torch.load(..., weights_only=True)`, migrated `clip_embedding.py` and fetch scripts to pinned-IP `safe_urlopen()` + bounded zlib decompression with separated image/callback host allowlists, and upgraded `architecture_hygiene_guard.py` to scan `scripts/` and detect `SEC-OPENER-OPEN`/`SEC-PICKLE`/`SEC-TORCH-LOAD`.
+  - `PR-M97-04` (`#556`): Replaced 4 fake-green CLI benchmark branches in `cli/_bench_domains.py`, purged hardcoded/clamped metrics in `blueprint_bench.py` with real `--mode curated` asset loading, closed Gate B DSL round-trip + explicit `Tier-S` / `tautological_self_check` surfacing in `wgp_roundtrip_bench.py`, fixed `wgp_geo_reward.py` negative penalty clamping, and honestly labeled 4 proxy serving adapters as `experimental_proxy`.
+  - `PR-M97-05` (`#557`): Resolved all **159 `mypy --strict` errors → 0 errors** across 493 source files (`python/synapse`, `python/dervgen_serving`, `tools/`), fixing real runtime bugs in `morph/perception.py`, `morph/_mcp_live_route_step.py`, `recon/pipeline.py`, and `blueprint_bench.py`.
+  - `PR-M97-06` (`#558`): Hardened `SYN-RFC-0077` & `SYN-RFC-0078` geometry/topology/assembler/compiler correctness (self-merge guards, path-traversal guards, `math.isfinite` & scaled `min_wall_mm`, OBJ/GLB cap parity, atomic manifest writes, deterministic `np.maximum.at` Z-buffer).
+  - `PR-M97-07` (`#553`): Hardened `WgpGeoBlueprint.blueprint_id` & `FieldLeafOp.pack_relpath` sandboxing, hardened `GeminiVlmWgpBackend` (`repr=False`, `NEG-BP03` provenance round-trip, bounded reads/timeouts), split `wgp_geo/operators.py` & `inverse_decomposer.py` to achieve 0 `architecture_hygiene_guard` violations, and sealed all 4 `WGP-Calib-v1` oracles (explicit Oracle 2 `SKIPPED`/`--require-aether-oracle`, no silent GLB fallback, cavity ring area, volume monotonicity, and checked-in `WC01..WC10.wgp` verification).
+- **Wave 4 (`M100`, `#559`+)**:
+  - `PR-M100-01` (`#559`): Reconciled `docs/WIRE_CONTRACTS.md` (`ExitCode` names, `WorldNormal=[0,0,1]`, 10 schemas, `StyleProfile v2.1.0` `ambient_ratio=0.2`), aligned `SYN-RFC-0072/0076/0077` statuses, marked archived plans/reviews `superseded`, and added `tests/test_wire_contracts_doc_sync.py`.
+
+### Post-v8.0 Feature Landings (`synapse#524–#550`)
+- **Colab L4 Tier-G & Security/Studio Integrations (`#524–#533`)**: Colab L4 real-GPU validation harnesses, `PLAN-0207` / `PLAN-0210` integrations, `face_morph_edit` & `clip_embedding` serving adapters, and `foundary_client` async/tunnel support (`#540`).
+- **`SYN-RFC-0077` (`BlueprintAssembly-v1` · `#534–#537`)**: Nano Banana 3 wireframe/contact-sheet ingestion, 512-layer single/triplanar SDF growth + pure-quad `QuadLoft`, 4-color topology guide projection, 4-connector modular assembly (`blueprint_grow_part`/`blueprint_assemble` stages), and `BlueprintBench-v1` Curator & zero-CDN HTML review dashboard.
+- **`SYN-RFC-0078` (`WgpGeoRoundTrip-v1`) & `WGP-Calib-v1` (`#538–#550`)**: `WGP-Geo v1.0` declarative `.wgp` DSL & 8 deterministic operators (`wgp_geo_compile`/`wgp_geo_decompose` stages), 24-asset `WGP-RoundTrip-Bench v1` three-gate harness, `contour_snap` & `inverse_decomposer` (hollow cavity + C-handle + `GeminiVlmWgpBackend`), `wgp_geo_reward.py` (`NEG-BP03`), `@aether//geo` native `profile_sweep` bridge, and 10-model `WGP-Calib-v1` four-oracle verification suite (`WC01..WC10.wgp`).
+
 ## [8.0.0] — 2026-12-10
 
 ### `PLAN-M92-M96`: Synapse v8.0 Hardening, Cross-Repo Closure, Vertical Slice Verification & Architecture Convergence (`30/30 PRs`)
@@ -119,7 +137,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Observability core & CLI (`#204`, `#205`, `#212`)**: Added PEP 562 lazy `synapse.observability` wrapper (`init_traceboard`, `get_probe`, `shutdown_traceboard`, `traceboard_stage`), registered `observability` in Tier 0 of `tools/import_dag_guard.py`, added `[traceboard]` optional extra (`aether-traceboard>=0.1.0`), and wired `--traceboard LOG_DIR` into `synapse` and `synapse-bench`.
 - **Module instrumentation (`#206`–`#209`, `#212`)**: Added non-invasive Traceboard telemetry across 9 subsystems (`adapters`, `bench`, `composite`, `inspect`, `pipeline`, `recon`, `rsi`, `style`, `training`) with zero runtime overhead when uninitialized or absent.
 - **Colab / CI / Dual-Track Export (`#210`, `#211`, `#212`)**: Added `--traceboard` to `scripts/colab_runner.py` and `scripts/run_cpu_verification.py`, added dual-track `synapse.bench.traceboard_export.export_reports_to_traceboard()`, documented integration architecture in `docs/DESIGN_TRACEBOARD_INTEGRATION.md`, and published complete plan & landing summary in `docs/archive/plans/PLAN-TRACEBOARD-PYTHON-AND-SYNAPSE.md`.
-- **Post-PR #213 Deep Review & Remediation Blueprint**: Completed deep cross-repo review (`docs/audits/REVIEW-PR213-TRACEBOARD-INTEGRATION-2026-11.md`, identifying 20 findings: 6 P0 / 9 P1 / 5 P2) and published an actionable 3-Wave, 8-PR remediation & hardening plan (`docs/plans/PLAN-TRACEBOARD-REMEDIATION-AND-HARDENING.md`).
+- **Post-PR #213 Deep Review & Remediation Blueprint**: Completed deep cross-repo review (`docs/archive/audits/REVIEW-PR213-TRACEBOARD-INTEGRATION-2026-11.md`, identifying 20 findings: 6 P0 / 9 P1 / 5 P2) and published an actionable 3-Wave, 8-PR remediation & hardening plan (`docs/archive/plans/PLAN-TRACEBOARD-REMEDIATION-AND-HARDENING.md`).
 
 ## [5.0.0] — 2026-11-24
 
@@ -323,6 +341,15 @@ core FGPP pipeline, Wan 2.1 adapter with causal sliding window, ACEScg style
 lock, Cryptomatte spatial masking, Synapse-Bench framework, 3D model
 evaluation, and cross-repo contract verification.
 
-[4.1.0]: https://github.com/sautille-stroke/synapse/compare/v4.0.0...v4.1.0
-[4.0.0]: https://github.com/sautille-stroke/synapse/compare/v3.6.0...v4.0.0
-[3.6.0]: https://github.com/sautille-stroke/synapse/releases/tag/v3.6.0
+[Unreleased]: https://github.com/dervgen/synapse/compare/v8.0.0...HEAD
+[8.0.0]: https://github.com/dervgen/synapse/compare/v7.2.0...v8.0.0
+[7.2.0]: https://github.com/dervgen/synapse/compare/v7.1.0...v7.2.0
+[7.1.0]: https://github.com/dervgen/synapse/compare/v7.0.0...v7.1.0
+[7.0.0]: https://github.com/dervgen/synapse/compare/v6.1.0...v7.0.0
+[6.1.0]: https://github.com/dervgen/synapse/compare/v6.0.0...v6.1.0
+[6.0.0]: https://github.com/dervgen/synapse/compare/v5.0.0...v6.0.0
+[5.0.0]: https://github.com/dervgen/synapse/compare/v4.2.0...v5.0.0
+[4.2.0]: https://github.com/dervgen/synapse/compare/v4.1.0...v4.2.0
+[4.1.0]: https://github.com/dervgen/synapse/compare/v4.0.0...v4.1.0
+[4.0.0]: https://github.com/dervgen/synapse/compare/v3.6.0...v4.0.0
+[3.6.0]: https://github.com/dervgen/synapse/releases/tag/v3.6.0

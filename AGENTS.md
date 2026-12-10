@@ -16,11 +16,11 @@
 
 ## 2. 测试环境调度 (`R-ENV-03`)
 
-- **`ubuntu24` (`P0`)**：默认全量闭环（`just py-lint`、`just py-test tests/ -q`、`just build-native`、`mypy --strict python/synapse python/dervgen_serving tests/ scripts/ tools/`、`prepare_datasets.py`、`run_cpu_verification.py`），在 `/root/work/workspaces/{user}/{task}/` 隔离运行（依赖同级 `../aether`，共享 `/root/work/cache/bazel`）。
+- **`ubuntu24` (`P0`)**：默认全量闭环（`just py-lint`、`just py-typecheck`、`just py-test tests/ -q`、`just build-native`、`prepare_datasets.py`、`run_cpu_verification.py`），在 `/root/work/workspaces/{user}/{task}/` 隔离运行（依赖同级 `../aether`，共享 `/root/work/cache/bazel`）。当前仓库覆盖 **36 个 Stage（35 独立处理器 + 1 别名）**、**42 项 Serving 服务**、**10 份 JSON Schema** 与 **48 条 `justfile` 配方**。
 - **`synapse-colab-gpu` / Colab GPU**：常驻 CPU 回归（`ssh root@synapse-colab-gpu`）；真实 Wan 2.1 / SAM2 / E1–E7 实验按 [synapse-colab-testing](.agents/skills/synapse-colab-testing/SKILL.md) 与 [workenv/google-colab/README.md](workenv/google-colab/README.md) 执行（算存分离于 `MyDrive/dervgen/work/{user}/synapse/`，结束务必 `runtime.unassign`）。
 - **`win-dev` / macOS**：`win-dev` 按需跨平台 GPU 联调；本地 macOS 仅允许毫秒级单测冒烟（如 `pytest tests/test_bench.py -k "test_scenario_create" -v`）。
 - **常用 `just` 任务 (`R-GIT-01`~`03`)**：
-  - `just py-lint`（`ruff check` + `ruff format --check`）、`just py-test`（`uv run pytest`）、`just build-native`（构建 `@aether//geo` + `@aether//metrics` 原生扩展）、`just recon-bench-fast` / `just recon-bench-replay`（`ReconBench-v1` 3D 重建快速/全量回放门禁）、`just wgp-roundtrip-bench-fast` / `just wgp-roundtrip-bench-replay`（`WGP-RoundTrip-Bench v1` 24 例真值往返门禁）、`just wgp-calib-verify`（`WGP-Calib-v1` 10 件套四重独立标定门禁）；Git/PR 与 Tier 1 门禁遵循 `00-global-core.md`。
+  - `just py-lint`（强制串行 `ruff check` + `ruff format --check` + `import_dag_guard` + `architecture_hygiene_guard` + `wire_guard` + `sync_ruff_ssot`）、`just py-typecheck`（`mypy --strict python/synapse python/dervgen_serving tools/`，零 `|| true`）、`just py-test`（`uv run pytest`）、`just build-native`（构建 `@aether//geo` + `@aether//metrics` 原生扩展）、`just recon-bench-fast` / `just recon-bench-replay`（`ReconBench-v1` 3D 重建快速/全量回放门禁）、`just wgp-roundtrip-bench-fast` / `just wgp-roundtrip-bench-replay`（`WGP-RoundTrip-Bench v1` 24 例真值往返门禁）、`just wgp-calib-verify`（`WGP-Calib-v1` 10 件套标定门禁）；Git/PR 与 Tier 1 门禁遵循 `00-global-core.md`。
 
 ## 3. Python 编码与 Agent-Native 接口规范
 

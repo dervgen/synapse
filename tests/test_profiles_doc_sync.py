@@ -311,3 +311,78 @@ class TestProfilesDocSync:
         assert "🟡" not in readme_text, (
             "README.md status table still contains yellow in-progress 🟡 markers"
         )
+
+    def test_neg_m100_02_top_level_doc_counts_match_live_code(self) -> None:
+        """NEG-M100-02: Verify README.md and ARCHITECTURE.md reflect live stage/service/schema counts."""
+        import synapse.pipeline.bundle_worker as bw
+        import synapse.pipeline.stages  # noqa: F401
+        from dervgen_serving.server import SERVING_SERVICES
+
+        repo_root = Path(__file__).resolve().parent.parent
+        stage_count = len(bw._STAGE_HANDLERS)
+        service_count = len(SERVING_SERVICES)
+        schema_count = len(list((repo_root / "schemas").glob("*.schema.json")))
+
+        readme_text = (repo_root / "README.md").read_text(encoding="utf-8")
+        arch_text = _get_architecture_doc_path().read_text(encoding="utf-8")
+
+        assert f"{stage_count} 个已注册 Stage" in readme_text
+        assert f"{stage_count} 项 JobBundle Stage" in arch_text
+        assert f"{service_count} 项 Serving 服务" in readme_text
+        assert f"{service_count} 项 Serving 服务" in arch_text
+        assert f"{schema_count} 份 JSON Schema" in readme_text
+        assert f"{schema_count} 个 JSON Schema" in arch_text
+
+        for stage_name in (
+            "blueprint_grow_part",
+            "blueprint_assemble",
+            "wgp_geo_compile",
+            "wgp_geo_decompose",
+        ):
+            assert f"`{stage_name}`" in arch_text, (
+                f"Registered stage {stage_name!r} missing from ARCHITECTURE.md §3.3"
+            )
+
+    def test_neg_m100_02_wgp_guide_dsl_and_cli_examples_are_valid(self) -> None:
+        """NEG-M100-02: Parse & verify .wgp blocks and forbid broken CLI/HTTP examples in RFC-0078 guides."""
+        from synapse.recon.wgp_geo import parse_wgp_geo_dsl, verify_wgp_geo_blueprint
+
+        repo_root = Path(__file__).resolve().parent.parent
+        guide_path = repo_root / "docs" / "SYN-RFC-0078-DELIVERY-AND-USER-GUIDE.md"
+        guide_text = guide_path.read_text(encoding="utf-8")
+
+        wgp_blocks = re.findall(r"```wgp\n(.*?)```", guide_text, flags=re.DOTALL)
+        assert wgp_blocks, "SYN-RFC-0078-DELIVERY-AND-USER-GUIDE.md must include a ```wgp example"
+        for idx, block in enumerate(wgp_blocks):
+            bp = parse_wgp_geo_dsl(block)
+            resolved = verify_wgp_geo_blueprint(bp)
+            assert bp.parts, f"WGP example #{idx} must contain at least one @part"
+            assert isinstance(resolved, dict)
+
+        rt_readme = (repo_root / "benchmarks" / "wgp_roundtrip_bench" / "README.md").read_text(
+            encoding="utf-8"
+        )
+        for doc_name, text in (
+            ("SYN-RFC-0078-DELIVERY-AND-USER-GUIDE.md", guide_text),
+            ("benchmarks/wgp_roundtrip_bench/README.md", rt_readme),
+        ):
+            assert "--image " not in text, f"{doc_name} still uses non-existent --image flag"
+            assert "--rounds " not in text, f"{doc_name} still uses non-existent --rounds flag"
+            assert "snap-contour path/to/mask.png" not in text
+            assert "snap-contour <mask.png>" not in text
+            assert "-o outputs/wc02_mug.glb" not in text
+            assert "-o out.glb" not in text
+            assert '"wgp_path"' not in text
+            assert '"output_glb"' not in text
+            assert '"params_override"' not in text
+
+        assert '"blueprint_path"' in guide_text
+        assert '"output_dir"' in guide_text
+        assert '"params"' in guide_text
+        assert "1.2 mm" in guide_text
+        assert "2.0%" in guide_text
+
+        rfc77_guide = (repo_root / "docs" / "SYN-RFC-0077-DELIVERY-AND-USER-GUIDE.md").read_text(
+            encoding="utf-8"
+        )
+        assert "created_date:" in rfc77_guide
