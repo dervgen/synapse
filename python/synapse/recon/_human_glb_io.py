@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import json
 import struct
-import zlib
 from pathlib import Path
 from typing import Any
 
@@ -40,25 +39,9 @@ def _write_png_stdlib(out_path: Path, rgb_u8: np.ndarray) -> None:
         arr = np.repeat(arr, 3, axis=2)
     elif arr.shape[2] > 4:
         arr = arr[..., :3]
-    h, w, c = arr.shape
-    color_type = 6 if c == 4 else 2
-    raw = np.concatenate([np.zeros((h, 1), dtype=np.uint8), arr.reshape(h, w * c)], axis=1)
-    compressed = zlib.compress(raw.tobytes(), level=6)
+    from synapse.io.png import write_png_stdlib
 
-    def _chunk(tag: bytes, payload: bytes) -> bytes:
-        crc = zlib.crc32(tag + payload) & 0xFFFFFFFF
-        return struct.pack(">I", len(payload)) + tag + payload + struct.pack(">I", crc)
-
-    ihdr = struct.pack(">IIBBBBB", w, h, 8, color_type, 0, 0, 0)
-    png_bytes = b"".join(
-        [
-            b"\x89PNG\r\n\x1a\n",
-            _chunk(b"IHDR", ihdr),
-            _chunk(b"IDAT", compressed),
-            _chunk(b"IEND", b""),
-        ]
-    )
-    out_path.write_bytes(png_bytes)
+    write_png_stdlib(out_path, arr)
 
 
 def _array_to_uint8_image(arr: np.ndarray) -> np.ndarray:
@@ -243,11 +226,13 @@ def _attach_glb_morph_targets(
     Slices morph deltas per compacted SubMesh primitive so every primitive's
     `targets[k].POSITION.count == attributes.POSITION.count` (`R093-PL-04b` / `NEG-136-02`).
     """
+    from synapse.io.glb import CHUNK_JSON, GLB_MAGIC_BYTES
+
     raw = glb_path.read_bytes()
-    if len(raw) < 20 or raw[:4] != b"glTF":
+    if len(raw) < 20 or raw[:4] != GLB_MAGIC_BYTES:
         raise ContractValidationError(f"Invalid GLB header in {glb_path}")
     json_len, json_type = struct.unpack("<II", raw[12:20])
-    if json_type != 0x4E4F534A:
+    if json_type != CHUNK_JSON:
         raise ContractValidationError(f"Expected JSON chunk first in {glb_path}")
     doc = json.loads(raw[20 : 20 + json_len].decode("utf-8"))
 
@@ -281,10 +266,12 @@ def _attach_glb_morph_targets(
     while len(json_bytes) % 4 != 0:
         json_bytes += b" "
 
+    from synapse.io.glb import CHUNK_BIN, CHUNK_JSON, GLB_MAGIC
+
     total_len = 12 + 8 + len(json_bytes) + 8 + len(bin_data)
-    header = struct.pack("<III", 0x46546C67, 2, total_len)
-    json_hdr = struct.pack("<II", len(json_bytes), 0x4E4F534A)
-    bin_hdr = struct.pack("<II", len(bin_data), 0x004E4942)
+    header = struct.pack("<III", GLB_MAGIC, 2, total_len)
+    json_hdr = struct.pack("<II", len(json_bytes), CHUNK_JSON)
+    bin_hdr = struct.pack("<II", len(bin_data), CHUNK_BIN)
     glb_path.write_bytes(header + json_hdr + json_bytes + bin_hdr + bytes(bin_data))
 
 
@@ -309,15 +296,17 @@ def _check_primitive_morph_count_match(
 
 def inspect_glb_summary(glb_path: Path) -> dict[str, Any]:
     """Parse glTF 2.0 binary header and JSON chunk to verify emitted GLB contracts."""
+    from synapse.io.glb import CHUNK_JSON, GLB_MAGIC, GLB_MAGIC_BYTES
+
     raw = glb_path.read_bytes()
-    if len(raw) < 20 or raw[:4] != b"glTF":
+    if len(raw) < 20 or raw[:4] != GLB_MAGIC_BYTES:
         raise ContractValidationError(
             f"Output file is not a valid GLB 2.0 container: {glb_path}",
             agent_fix_hint="Verify @aether//io:GltfWriter wrote a valid binary GLB.",
         )
     magic, version, total_len = struct.unpack("<III", raw[:12])
     chunk_len, chunk_type = struct.unpack("<II", raw[12:20])
-    if magic != 0x46546C67 or version != 2 or chunk_type != 0x4E4F534A:
+    if magic != GLB_MAGIC or version != 2 or chunk_type != CHUNK_JSON:
         raise ContractValidationError(
             f"Invalid GLB JSON chunk header in {glb_path}",
             agent_fix_hint="Inspect @aether//io:GltfWriter binary output.",
@@ -811,24 +800,9 @@ def _encode_png_bytes_stdlib(rgb_u8: np.ndarray) -> bytes:
         arr = np.repeat(arr, 3, axis=2)
     elif arr.shape[2] > 4:
         arr = arr[..., :3]
-    h, w, c = arr.shape
-    color_type = 6 if c == 4 else 2
-    raw = np.concatenate([np.zeros((h, 1), dtype=np.uint8), arr.reshape(h, w * c)], axis=1)
-    compressed = zlib.compress(raw.tobytes(), level=6)
+    from synapse.io.png import encode_png_stdlib
 
-    def _chunk(tag: bytes, payload: bytes) -> bytes:
-        crc = zlib.crc32(tag + payload) & 0xFFFFFFFF
-        return struct.pack(">I", len(payload)) + tag + payload + struct.pack(">I", crc)
-
-    ihdr = struct.pack(">IIBBBBB", w, h, 8, color_type, 0, 0, 0)
-    return b"".join(
-        [
-            b"\x89PNG\r\n\x1a\n",
-            _chunk(b"IHDR", ihdr),
-            _chunk(b"IDAT", compressed),
-            _chunk(b"IEND", b""),
-        ]
-    )
+    return encode_png_stdlib(arr)
 
 
 def export_gnm_head_glb(
@@ -1133,10 +1107,12 @@ def export_gnm_head_glb(
         json_bytes += b" "
     _pad4()
 
+    from synapse.io.glb import CHUNK_BIN, CHUNK_JSON, GLB_MAGIC
+
     total_len = 12 + 8 + len(json_bytes) + 8 + len(bin_data)
-    header = struct.pack("<III", 0x46546C67, 2, total_len)
-    json_hdr = struct.pack("<II", len(json_bytes), 0x4E4F534A)
-    bin_hdr = struct.pack("<II", len(bin_data), 0x004E4942)
+    header = struct.pack("<III", GLB_MAGIC, 2, total_len)
+    json_hdr = struct.pack("<II", len(json_bytes), CHUNK_JSON)
+    bin_hdr = struct.pack("<II", len(bin_data), CHUNK_BIN)
     out_path.write_bytes(header + json_hdr + json_bytes + bin_hdr + bytes(bin_data))
 
     return {

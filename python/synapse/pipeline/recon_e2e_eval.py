@@ -27,7 +27,6 @@ import hashlib
 import html
 import json
 import math
-import struct
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -41,6 +40,7 @@ from synapse.errors import (
     QualityGateError,
     RewardHackingError,
 )
+from synapse.io.glb import parse_glb_chunks
 from synapse.metrics.attribution import compute_delta_attribution
 
 VALID_ORACLE_INJECTIONS: frozenset[str] = frozenset(
@@ -181,22 +181,8 @@ def _load_glb_mesh_arrays(
     path: Path,
 ) -> tuple[np.ndarray, np.ndarray, np.ndarray | None, np.ndarray | None]:
     """Decode first mesh primitive's POSITION, INDICES, optional TEXCOORD_0 & NORMAL from a GLB."""
-    raw = path.read_bytes()
-    if len(raw) < 20 or raw[:4] != b"glTF":
-        raise ContractValidationError(
-            f"Invalid GLB binary header in '{path}'.",
-            agent_fix_hint="Provide a valid glTF 2.0 .glb, Wavefront .obj, or NumPy .npz mesh.",
-        )
-    json_len, json_type = struct.unpack_from("<II", raw, 12)
-    if json_type != 0x4E4F534A:
-        raise ContractValidationError(f"GLB '{path}' missing JSON chunk.")
-    gltf = json.loads(raw[20 : 20 + json_len].decode("utf-8"))
-    bin_offset = 20 + json_len
-    bin_bytes = b""
-    if bin_offset + 8 <= len(raw):
-        bin_len, bin_type = struct.unpack_from("<II", raw, bin_offset)
-        if bin_type == 0x004E4942:
-            bin_bytes = raw[bin_offset + 8 : bin_offset + 8 + bin_len]
+    gltf, bin_buf = parse_glb_chunks(path)
+    bin_bytes = bytes(bin_buf)
 
     accessors = gltf.get("accessors", [])
     buffer_views = gltf.get("bufferViews", [])

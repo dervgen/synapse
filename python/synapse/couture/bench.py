@@ -49,6 +49,7 @@ from synapse.errors import (
     QualityGateError,
 )
 from synapse.inspect.geometry_gate import validate_mesh_geometry
+from synapse.io.glb import GLB_MAGIC as _GLB_MAGIC
 from synapse.models.spdx import (
     COMMERCIAL_SPDX_ALLOWLIST as _SSOT_COMMERCIAL_SPDX,
 )
@@ -100,14 +101,12 @@ MIN_SPECULAR_HF_ENERGY: float = 1e-3
 MAX_TEXEL_DENSITY_CV: float = 0.50
 MIN_UV_COVERAGE_RATIO: float = 0.50
 
-_GLB_MAGIC: int = 0x46546C67  # "glTF"
 _GLB_VERSION: int = 2
 _CHUNK_JSON: int = 0x4E4F534A  # "JSON"
 _CHUNK_BIN: int = 0x004E4942  # "BIN\0"
 _REPO_ROOT: Path = Path(__file__).resolve().parents[3]
 
 
-# ---------------------------------------------------------------------------
 # Self-contained Multi-Part Binary glTF 2.0 (.glb) Reader (Tier-2 safe)
 # ---------------------------------------------------------------------------
 

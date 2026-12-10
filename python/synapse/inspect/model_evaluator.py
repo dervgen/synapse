@@ -9,8 +9,6 @@ from __future__ import annotations
 import base64
 import json
 import logging
-import struct
-import zlib
 from collections import Counter
 from collections.abc import Callable
 from datetime import UTC, datetime
@@ -127,22 +125,10 @@ def normalize_eval_profile(profile_name: str) -> str:
 
 
 def encode_png_rgb(image: np.ndarray) -> bytes:
-    """Encode an ``[H, W, 3]`` uint8 array as PNG bytes using stdlib ``zlib``."""
-    h, w = image.shape[:2]
+    """Encode an ``[H, W, 3]`` uint8 array as PNG bytes via :mod:`synapse.io.png`."""
+    from synapse.io.png import encode_png_stdlib
 
-    def _chunk(chunk_type: bytes, data: bytes) -> bytes:
-        raw = chunk_type + data
-        return struct.pack(">I", len(data)) + raw + struct.pack(">I", zlib.crc32(raw) & 0xFFFFFFFF)
-
-    ihdr = struct.pack(">IIBBBBB", w, h, 8, 2, 0, 0, 0)
-    rows = [b"\x00" + image[y].tobytes() for y in range(h)]
-    compressed = zlib.compress(b"".join(rows))
-
-    png = b"\x89PNG\r\n\x1a\n"
-    png += _chunk(b"IHDR", ihdr)
-    png += _chunk(b"IDAT", compressed)
-    png += _chunk(b"IEND", b"")
-    return png
+    return encode_png_stdlib(image)
 
 
 def count_boundary_edges(faces: np.ndarray) -> int:

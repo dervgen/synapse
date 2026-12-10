@@ -10,9 +10,7 @@ Generates inline base64 PNG diagnostic tiles per standard calibration model (``W
 
 from __future__ import annotations
 
-import base64
 import html
-import math
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -24,15 +22,12 @@ from synapse.bench.wgp_roundtrip_gt import (
     render_turntable_shaded_depth,
 )
 from synapse.io.png import encode_png_stdlib
+from synapse.io.report_kit import png_data_uri as _png_data_uri
 from synapse.recon.wgp_geo import CompiledWgpAsset
+from synapse.render_core.rasterizer import rasterize_ortho_normal_diagnostic
 
 if TYPE_CHECKING:
     from synapse.bench.wgp_calib_verifier import WgpCalibSuiteReport
-
-
-def _png_data_uri(rgb_u8: np.ndarray) -> str:
-    b64 = base64.b64encode(encode_png_stdlib(rgb_u8)).decode("ascii")
-    return f"data:image/png;base64,{b64}"
 
 
 def _shaded_tile_rgb(
@@ -70,74 +65,14 @@ def _normal_orientation_diagnostic_rgb(
     elevation_deg: float = 26.0,
     grid_size: int = 128,
 ) -> np.ndarray:
-    """Color outward-facing triangles emerald green and inverted/back-facing triangles crimson."""
-    canvas = np.full((grid_size, grid_size, 3), 18, dtype=np.uint8)
-    v = np.asarray(vertices, dtype=np.float64)
-    f = np.asarray(faces, dtype=np.int64)
-    if len(v) == 0 or len(f) == 0:
-        return canvas
-
-    center = 0.5 * (np.min(v, axis=0) + np.max(v, axis=0))
-    rad = max(float(np.max(np.linalg.norm(v - center[None, :], axis=1))), 1e-5) * 1.08
-
-    az, el = math.radians(azimuth_deg), math.radians(elevation_deg)
-    fwd = np.array(
-        [math.cos(el) * math.sin(az), math.sin(el), math.cos(el) * math.cos(az)],
-        dtype=np.float64,
+    """Delegate normal orientation diagnostic rendering to :mod:`synapse.render_core.rasterizer`."""
+    return rasterize_ortho_normal_diagnostic(
+        vertices,
+        faces,
+        azimuth_deg=azimuth_deg,
+        elevation_deg=elevation_deg,
+        grid_size=grid_size,
     )
-    right = np.cross(np.array([0.0, 1.0, 0.0]), fwd)
-    right /= max(float(np.linalg.norm(right)), 1e-12)
-    up = np.cross(fwd, right)
-
-    rel = v - center[None, :]
-    px = ((rel @ right) / (2.0 * rad) + 0.5) * float(grid_size - 1)
-    py = (0.5 - (rel @ up) / (2.0 * rad)) * float(grid_size - 1)
-    pz = (rel @ fwd) / (2.0 * rad) + 0.5
-
-    v0, v1, v2 = v[f[:, 0]], v[f[:, 1]], v[f[:, 2]]
-    fn = np.cross(v1 - v0, v2 - v0)
-    fn_unit = fn / np.maximum(np.linalg.norm(fn, axis=1, keepdims=True), 1e-12)
-    ndotv = fn_unit @ fwd  # > 0 means outward CCW facing camera
-
-    zbuf = np.full((grid_size, grid_size), -1e9, dtype=np.float64)
-    tx, ty, tz = px[f], py[f], pz[f]
-
-    # Rasterize front-facing (ndotv > 0) and back-facing (ndotv < 0) with signed Z-buffer
-    for fi in range(len(f)):
-        x0, x1, x2 = float(tx[fi, 0]), float(tx[fi, 1]), float(tx[fi, 2])
-        y0, y1, y2 = float(ty[fi, 0]), float(ty[fi, 1]), float(ty[fi, 2])
-        min_x = max(0, math.floor(min(x0, x1, x2)))
-        max_x = min(grid_size - 1, math.ceil(max(x0, x1, x2)))
-        min_y = max(0, math.floor(min(y0, y1, y2)))
-        max_y = min(grid_size - 1, math.ceil(max(y0, y1, y2)))
-        if max_x < min_x or max_y < min_y:
-            continue
-        denom = (y1 - y2) * (x0 - x2) + (x2 - x1) * (y0 - y2)
-        if abs(denom) < 1e-9:
-            continue
-        gx, gy = np.meshgrid(
-            np.arange(min_x, max_x + 1, dtype=np.float64),
-            np.arange(min_y, max_y + 1, dtype=np.float64),
-        )
-        w0 = ((y1 - y2) * (gx - x2) + (x2 - x1) * (gy - y2)) / denom
-        w1 = ((y2 - y0) * (gx - x2) + (x0 - x2) * (gy - y2)) / denom
-        w2 = 1.0 - w0 - w1
-        inside = (w0 >= -1e-4) & (w1 >= -1e-4) & (w2 >= -1e-4)
-        if not np.any(inside):
-            continue
-        zi = w0 * float(tz[fi, 0]) + w1 * float(tz[fi, 1]) + w2 * float(tz[fi, 2])
-        patch_z = zbuf[min_y : max_y + 1, min_x : max_x + 1]
-        closer = inside & (zi > patch_z)
-        if np.any(closer):
-            patch_z[closer] = zi[closer]
-            lum = 0.45 + 0.55 * min(1.0, abs(float(ndotv[fi])))
-            if float(ndotv[fi]) >= 0.0:
-                col = np.array([int(34 * lum), int(215 * lum), int(125 * lum)], dtype=np.uint8)
-            else:
-                col = np.array([int(240 * lum), int(55 * lum), int(65 * lum)], dtype=np.uint8)
-            patch_c = canvas[min_y : max_y + 1, min_x : max_x + 1]
-            patch_c[closer] = col
-    return canvas
 
 
 def _cutaway_slice_rgb(

@@ -28,7 +28,7 @@ import sys
 from pathlib import Path
 from typing import Any
 
-from synapse.bench._staging.part_1 import (
+from synapse.bench._staging.local_staging import (
     DEFAULT_BENCHMARK_DIR,
     DEFAULT_LOCAL_OPEN_DATA,
     TIER_ALIASES,
@@ -36,12 +36,12 @@ from synapse.bench._staging.part_1 import (
     stage_from_local_open_data,
     stage_vbench_prompts,
 )
-from synapse.bench._staging.part_2 import (
+from synapse.bench._staging.orchestrator import (
+    stage_external_scenarios,
+)
+from synapse.bench._staging.remote_staging import (
     stage_from_remote_huggingface,
     stage_procedural_synthetic,
-)
-from synapse.bench._staging.part_3 import (
-    stage_external_scenarios,
 )
 from synapse.errors import AssetNotFoundError, BackendUnavailableError, ContractValidationError
 

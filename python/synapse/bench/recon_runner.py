@@ -8,9 +8,7 @@ from __future__ import annotations
 
 import base64
 import json
-import struct
 import subprocess
-import zlib
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
@@ -60,22 +58,10 @@ from synapse.render_core.mesh import load_obj, weld_positional_topology
 
 
 def _encode_png_rgb_b64(rgb: np.ndarray) -> str:
+    from synapse.io.png import encode_png_stdlib
+
     arr = np.asarray(rgb, dtype=np.uint8)
-    h, w = arr.shape[:2]
-
-    def _chunk(ctype: bytes, data: bytes) -> bytes:
-        raw = ctype + data
-        return struct.pack(">I", len(data)) + raw + struct.pack(">I", zlib.crc32(raw) & 0xFFFFFFFF)
-
-    ihdr = struct.pack(">IIBBBBB", w, h, 8, 2, 0, 0, 0)
-    rows = [b"\x00" + arr[y].tobytes() for y in range(h)]
-    png = (
-        b"\x89PNG\r\n\x1a\n"
-        + _chunk(b"IHDR", ihdr)
-        + _chunk(b"IDAT", zlib.compress(b"".join(rows), level=6))
-        + _chunk(b"IEND", b"")
-    )
-    return base64.b64encode(png).decode("ascii")
+    return base64.b64encode(encode_png_stdlib(arr)).decode("ascii")
 
 
 def _detect_git_sha() -> str:

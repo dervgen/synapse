@@ -13,7 +13,6 @@ Safety & fail-closed contracts (hardened in PR-M97-07):
 from __future__ import annotations
 
 import base64
-import os
 import re
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -146,13 +145,9 @@ def _load_image_blocks(
 
 def _resolve_gemini_api_key(explicit_key: str | None) -> str:
     """Resolve Gemini API key across canonical ecosystem environment variables."""
-    if explicit_key and explicit_key.strip():
-        return explicit_key.strip()
-    for env_name in ("GEMINI_API_KEY", "GOOGLE_API_KEY", "DERVGEN_GEMINI_API_KEY"):
-        val = os.environ.get(env_name, "").strip()
-        if val:
-            return val
-    return ""
+    from synapse.bridge.http_json import resolve_gemini_api_key
+
+    return resolve_gemini_api_key(explicit_key).api_key
 
 
 @dataclass

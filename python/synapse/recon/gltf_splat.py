@@ -18,6 +18,7 @@ from typing import Any
 import numpy as np
 
 from synapse.errors import AssetNotFoundError, ContractValidationError
+from synapse.io.glb import GLB_MAGIC as GLTF_MAGIC
 from synapse.metrics.image_quality import psnr_db
 from synapse.recon.gs_quantizer import (
     GaussianSplatCloud,
@@ -31,7 +32,6 @@ from synapse.recon.gs_quantizer import (
 KHR_GS_EXTENSION = "KHR_gaussian_splatting"
 KHR_GS_SPZ_EXTENSION = "KHR_gaussian_splatting_compression_spz_2"
 
-GLTF_MAGIC = 0x46546C67  # b"glTF"
 GLTF_VERSION = 2
 GLTF_CHUNK_JSON = 0x4E4F534A  # b"JSON"
 GLTF_CHUNK_BIN = 0x004E4942  # b"BIN\0"
@@ -140,7 +140,6 @@ def _compute_preview_psnr(orig: GaussianSplatCloud, decoded: GaussianSplatCloud)
     return min(psnr, 99.0) if np.isfinite(psnr) else 99.0
 
 
-# ---------------------------------------------------------------------------
 # Compact SPZ v2 Payload Codec (KHR_gaussian_splatting_compression_spz_2)
 # ---------------------------------------------------------------------------
 

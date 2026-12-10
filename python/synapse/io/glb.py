@@ -17,6 +17,7 @@ __all__ = [
     "CHUNK_BIN",
     "CHUNK_JSON",
     "GLB_MAGIC",
+    "GLB_MAGIC_BYTES",
     "GLB_VERSION",
     "pack_glb_chunks",
     "parse_glb_chunks",
@@ -26,6 +27,7 @@ __all__ = [
 ]
 
 GLB_MAGIC: int = 0x46546C67  # b"glTF"
+GLB_MAGIC_BYTES: bytes = b"glTF"
 GLB_VERSION: int = 2
 CHUNK_JSON: int = 0x4E4F534A  # b"JSON"
 CHUNK_BIN: int = 0x004E4942  # b"BIN\0"

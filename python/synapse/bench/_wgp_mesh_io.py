@@ -44,7 +44,9 @@ def _load_obj_mesh(path: Path) -> tuple[np.ndarray, np.ndarray]:
 def _load_glb_mesh(path: Path) -> tuple[np.ndarray, np.ndarray]:
     """Minimal zero-dependency binary glTF 2.0 (.glb) POSITION + INDICES mesh reader."""
     raw = path.read_bytes()
-    if len(raw) < 20 or raw[:4] != b"glTF":
+    from synapse.io.glb import GLB_MAGIC_BYTES
+
+    if len(raw) < 20 or raw[:4] != GLB_MAGIC_BYTES:
         raise ContractValidationError(
             f"Invalid GLB magic header in '{path}'.",
             agent_fix_hint="Provide a valid binary glTF 2.0 (.glb) file.",

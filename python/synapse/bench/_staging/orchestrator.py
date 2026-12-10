@@ -30,12 +30,12 @@ import shutil
 from pathlib import Path
 from typing import Any
 
-from synapse.bench._staging.part_1 import (
+from synapse.bench._staging.local_staging import (
     _calc_rel_path,
     _ensure_dir,
     _sha256_file,
 )
-from synapse.bench._staging.part_2 import (
+from synapse.bench._staging.remote_staging import (
     _fetch_optional_mirror_manifest,
     _find_staged_external_file,
     _is_loopback_url,
