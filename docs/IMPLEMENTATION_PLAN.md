@@ -18,7 +18,7 @@ stale_after: "2027-06-10T00:00:00Z"
 
 ## 1. 当前活跃主线 (`Release v8.1.0` → `M102` 深度去重收敛)
 
-- **已封板基线 (`v8.1.0` / `dervgen-serving v1.1.0`)**：覆盖 **36 个注册 Stage（35 独立处理器 + 1 别名）**、**42 项 Serving 服务**（含 `clip_embed`）、**10 份 JSON Schema**、**320+ 测试文件**与 **48 条 `justfile` 配方**；`SYN-RFC-0060..0078` 全部核心能力及 `PLAN-M97-M101`（24 PRs）已合入 `main`（详见已归档 [Post-v8.0 审查](archive/audits/audit-synapse-v8-post-landing-review-2026-12.md) 与 [PLAN-M97-M101 封板台账](archive/plans/plan-m97-m101-synapse-v8-1-consolidation-and-hygiene.md)）。
+- **当前封板基线 (`v8.1.2` / `dervgen-serving v1.1.0`)**：覆盖 **35 个注册 Stage（0 别名）**、**42 项 Serving 服务**（含 `clip_embed`）、**8 份 JSON Schema**、**320+ 测试文件**与 **44 条 `justfile` 配方**；`SYN-RFC-0060..0078` 全部核心能力、`PLAN-M97-M101`（24 PRs）、`M102`（6 PRs）与 `M103`（3 PRs）均已合入 `main`（详见已归档 [Post-v8.0 审查](archive/audits/audit-synapse-v8-post-landing-review-2026-12.md) 与 [PLAN-M97-M101 封板台账](archive/plans/plan-m97-m101-synapse-v8-1-consolidation-and-hygiene.md)）。
 - **已完成深度去重与收敛主线 (`M102`, 6 PRs, `#577–#582`)**：针对 `v8.1.0` 封板后复核发现的“底座建而未迁、入口多套并行、未导出模块与重复夹具滞留”问题，按 `<= 12 PR/day` 节奏全部落地：
   - **PR-1 (`#577`, `M102-01`)**：归档已封板 `v8.1` 审计/计划，同步 `ARCHITECTURE.md` / `IMPLEMENTATION_PLAN.md` / 索引版本与状态，清理 `test_wire_contracts_doc_sync.py` 过期豁免；
   - **PR-2 (`#578`, `M102-02`)**：将剩余 12 个手拼 HTML 报告迁入 `synapse.io.report_kit` 并移除 0 调用方 `viewer/report_kit.py`；
@@ -26,6 +26,10 @@ stale_after: "2027-06-10T00:00:00Z"
   - **PR-4 (`#580`, `M102-04`)**：收口重复 GLB/OBJ/PNG 编解码、`MeshData.compute_normals` 与 `mocap/kinematics.py` 四元数乘法；
   - **PR-5 (`#581`, `M102-05`)**：抽离 `synapse.cli.common.run_script_cli`，统一 7 个基准 CLI 脚本的错误映射与 `--json` 输出包装；
   - **PR-6 (`#582`, `M102-06`)**：将 5 个已测未导出模块接入包级 `__init__.py` 公开导出，将重复 CLI/Camera/FGPP 测试夹具收口至 `tests/_helpers/` 并全量门禁签收。
+- **已完成未发布兼容包袱清退主线 (`M103`, 3 PRs, `#584–#586`)**：因尚未正式发布，彻底清退历史兼容契约与过渡垫片：
+  - **PR-1 (`#584`, `M103-01`)**：删除 `style_profile.v2.0.0` / `inspection.v1.0` Schema 与 `InspectionReportV1`，移除 `inverse_reconstruct` 阶段别名与旧版嵌入模型别名（收口至 8 份 Schema / 35 个 Stage）；
+  - **PR-2 (`#585`, `M103-02`)**：删除废弃 `bridge/vg_bridge.py`（迁入 `bridge/backend.py`）、`main_data_gen`/`--serve-local`/`--scenarios` 旧 CLI 桩、FLOAT `Cryptomatte.ID` 回退与 4 个单用途兼容别名；
+  - **PR-3 (`#586`, `M103-03`)**：退役 `justfile` 旧版 `FaceTexBench-v1` 配方并全量同步 SSOT 指标与文档。
 
 ---
 
@@ -44,6 +48,7 @@ stale_after: "2027-06-10T00:00:00Z"
 | **Blueprint & WGP-Geo** (`#534–#550`) | `RFC-0077/78` | `SYN-RFC-0077` 512 层蓝图生长组装、`SYN-RFC-0078` `WGP-Geo` 确定性建模与 24 例往返基准、`WGP-Calib-v1` 四重独立标定套件 | [PLAN-BLUEPRINT](PLAN-BLUEPRINT-SLICE-GROWTH-AND-ASSEMBLY.md) · [PLAN-WGP-GEO](archive/plans/PLAN-WGP-GEO-AND-ROUNDTRIP-BENCH.md) · [PLAN-WGP-CALIB](archive/plans/PLAN-WGP-CALIB-VERIFICATION-SUITE.md) |
 | **Consolidation (`v8.1.0`)** | **`M97–M101`** | **已封板 (`L2` / 24 PRs · 待 GPU `Tier-G`)**：核心门禁 100% 恢复、安全与 VLM 止血、11/11 跨仓契约合龙、机械拆分与代码/文档/Skill 去冗余、核心 Worker、7 套件防污染锁与 `v8.1.0` 签收 | [**`PLAN-M97-M101` (已归档)**](archive/plans/plan-m97-m101-synapse-v8-1-consolidation-and-hygiene.md) |
 | **Deep Dedup (`v8.1.1`)** | **`M102`** | **已封板 (`#577–#582`, 6 PRs)**：文档归档与 SSOT 对齐、12 HTML 报告迁移 `report_kit`、HTTP/Gemini/SHA256 统一、GLB/OBJ/PNG 与法线/四元数收口、7 基准脚本 CLI 包装统一、包级公开导出与 `tests/_helpers/` 夹具收口 | 本文 `§1` |
+| **Compat Purge (`v8.1.2`)** | **`M103`** | **已封板 (`#584–#586`, 3 PRs)**：删除未发布旧版 Schema（`v2.0.0`/`v1.0`）与 `InspectionReportV1`、清退 `vg_bridge`/旧 CLI 桩/FLOAT `Cryptomatte`/兼容别名、退役 `FaceTexBench-v1` `justfile` 配方并同步 SSOT | 本文 `§1` |
 
 ---
 

@@ -61,18 +61,6 @@ recon-bench-replay *args:
 recon-bench-weekly *args:
     PYTHONPATH=python python3 scripts/run_recon_bench.py --mode gpu-weekly-all --renderer fulgur --json {{args}}
 
-# FaceTexBench-v1 fast PR gate (<20s CPU, Fitzpatrick I-VI light-flip invariance + UV transfer)
-face-tex-bench-fast *args:
-    PYTHONPATH=python python3 scripts/run_face_tex_bench.py --mode fast --recipes cpu_classical --baseline benchmarks/face_tex_bench/baseline_v1.json --json {{args}}
-
-# FaceTexBench-v1 full 16-case CPU replay & HTML dashboard gate
-face-tex-bench-replay *args:
-    PYTHONPATH=python python3 scripts/run_face_tex_bench.py --mode cpu-replay --recipes cpu_classical --baseline benchmarks/face_tex_bench/baseline_v1.json --json {{args}}
-
-# FaceTexBench-v1 Colab GPU weekly multi-recipe benchmark
-face-tex-bench-weekly *args:
-    PYTHONPATH=python python3 scripts/run_face_tex_bench_nightly_gpu.py --suite weekly-all --json {{args}}
-
 # FaceTexBench-v2 fast PR gate (3D->2D->Pipeline->3D roundtrip, R0 vs R5 ablation, NEG-FT08/09)
 face-tex-bench-v2-fast *args:
     PYTHONPATH=python python3 scripts/run_face_tex_bench.py --version v2 --mode fast --resolution 64 --render-size 96 --stage-recipes R0_raw_uv_bake,R5_cross_topo_glb --baseline benchmarks/face_tex_bench/baseline_v2.json --json {{args}}

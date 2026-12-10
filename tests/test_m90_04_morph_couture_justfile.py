@@ -545,9 +545,6 @@ class TestJustfileNineBenchmarkSuites:
                 "recon-bench-weekly",
             ),
             "FaceTexBench": (
-                "face-tex-bench-fast",
-                "face-tex-bench-replay",
-                "face-tex-bench-weekly",
                 "face-tex-bench-v2-fast",
                 "face-tex-bench-v2-replay",
                 "face-tex-bench-v2-weekly",
@@ -576,9 +573,15 @@ class TestJustfileNineBenchmarkSuites:
         }
         assert len(expected_9_suites) == 9
 
-        # Existing core recipes remain intact
+        # Existing core recipes remain intact; retired FaceTexBench-v1 recipes stay absent
         for core_target in ("default", "py-lint", "py-test", "build-native"):
             assert core_target in recipes, f"Core justfile target missing: {core_target}"
+        for retired_target in (
+            "face-tex-bench-fast",
+            "face-tex-bench-replay",
+            "face-tex-bench-weekly",
+        ):
+            assert retired_target not in recipes, f"Retired recipe still present: {retired_target}"
 
         script_pat = re.compile(r"\b(scripts/[A-Za-z0-9_./-]+\.py)\b")
         bench_file_pat = re.compile(r"\b(benchmarks/[A-Za-z0-9_./-]+\.json)\b")
