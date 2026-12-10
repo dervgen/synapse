@@ -5,7 +5,10 @@
     "recon-bench-v1",
     "face-tex-bench-v2",
     "face-tex-track-a-plus-v1",
-    "web-nb3-v1"
+    "web-nb3-v1",
+    "blueprint-bench-v1",
+    "wgp-roundtrip-bench-v1",
+    "wgp-calib-v1"
   ],
   "entries": [
     {
@@ -567,6 +570,314 @@
       "sha256": "9b581868751c8433c38690983785655cd860448ea873fd600387cbb2801eed6e",
       "geometry_simhash64": "0x9e966969a6659a86",
       "hash_space": "image_perceptual_2d"
+    },
+    {
+      "benchmark": "blueprint-bench-v1",
+      "task_id": "BP01_ceramic_mug_hollow",
+      "sha256": "c521a9ff8796c786fd96c3acc62eab9308ee64988f806c5592678a1d0de13260",
+      "geometry_simhash64": "0xd96d35b7c6f09068",
+      "hash_space": "image_perceptual_2d"
+    },
+    {
+      "benchmark": "blueprint-bench-v1",
+      "task_id": "BP02_mechanical_bracket_slots",
+      "sha256": "46233828abd77f42a75fee77b2d1f09f1e445c9564c998ae60ac77d72607cad1",
+      "geometry_simhash64": "0xa247a0523fb3df76",
+      "hash_space": "image_perceptual_2d"
+    },
+    {
+      "benchmark": "blueprint-bench-v1",
+      "task_id": "BP03_stiletto_shoe_cavity",
+      "sha256": "d452da0537b5b9cbce3aba3a2ad41fb6530483ec4481959d33609c7c0a0fffa9",
+      "geometry_simhash64": "0xaaa4d3d5e29c684b",
+      "hash_space": "image_perceptual_2d"
+    },
+    {
+      "benchmark": "blueprint-bench-v1",
+      "task_id": "BP04_human_arm_quadloft",
+      "sha256": "251f51650a6b65f6cc372b18cbcca2b390eae4d3745b8c6faefd4ee360d36fab",
+      "geometry_simhash64": "0x5980f00945dfd345",
+      "hash_space": "image_perceptual_2d"
+    },
+    {
+      "benchmark": "blueprint-bench-v1",
+      "task_id": "BP05_human_hand_five_fingers",
+      "sha256": "1321fe4ed51ac027b9ff244cd7983ba866774286924fc568debb8184ec14a42b",
+      "geometry_simhash64": "0x5bb1184f52c69bc9",
+      "hash_space": "image_perceptual_2d"
+    },
+    {
+      "benchmark": "blueprint-bench-v1",
+      "task_id": "BP06_human_head_neutral",
+      "sha256": "354143c3047325256dc26d07e726994701892eda336e588d66417396cc73a2d0",
+      "geometry_simhash64": "0x8e0a26683f128f3e",
+      "hash_space": "image_perceptual_2d"
+    },
+    {
+      "benchmark": "blueprint-bench-v1",
+      "task_id": "BP07_hair_layered_wavy_cards",
+      "sha256": "03e954aff6c7a85c87f82f8a22ad7f78a9027f06f169becf3b0f95e0af4ac23d",
+      "geometry_simhash64": "0xd62cdeb1b032fea3",
+      "hash_space": "image_perceptual_2d"
+    },
+    {
+      "benchmark": "blueprint-bench-v1",
+      "task_id": "BP08_hair_stylized_clumps",
+      "sha256": "1625b1bd7b262eead190633a01b6bbf82c9618fd6a53aca0ed51bb85554f06b3",
+      "geometry_simhash64": "0xdb579b79894c3c4d",
+      "hash_space": "image_perceptual_2d"
+    },
+    {
+      "benchmark": "blueprint-bench-v1",
+      "task_id": "BP09_humanoid_modular_assembly",
+      "sha256": "d2634a177aeca4b100c7611a1f39453cbbbc34a39f02716aa5fd2ba274e6a9c0",
+      "geometry_simhash64": "0xdbd67b7441092006",
+      "hash_space": "image_perceptual_2d"
+    },
+    {
+      "benchmark": "blueprint-bench-v1",
+      "task_id": "BP10_armored_character_with_props",
+      "sha256": "49fd23c9c517aa8fde17c71856813d39b270c80f285fa6485a1c78e7364c82c2",
+      "geometry_simhash64": "0x08ce32adb53c02ac",
+      "hash_space": "image_perceptual_2d"
+    },
+    {
+      "benchmark": "wgp-roundtrip-bench-v1",
+      "task_id": "RT01_ceramic_mug_hollow",
+      "sha256": "afe959436ac512efae498a176f9680f519ead9599786e2ca29849ffd8a980b34",
+      "geometry_simhash64": "0xf70806d61b6bb802",
+      "hash_space": "geometry_3d"
+    },
+    {
+      "benchmark": "wgp-roundtrip-bench-v1",
+      "task_id": "RT02_turned_wood_side_table",
+      "sha256": "1ca2abef490427af182aece862a0e3260ed59b7c766972fce0fdcfebd4b0815e",
+      "geometry_simhash64": "0xfa08061e5f7fbce6",
+      "hash_space": "geometry_3d"
+    },
+    {
+      "benchmark": "wgp-roundtrip-bench-v1",
+      "task_id": "RT03_brass_candlestick_vase",
+      "sha256": "3c081538beaada18ad3a708e34a7551ca1bccb6ee8624f194fccd7de1d4410d2",
+      "geometry_simhash64": "0xfa0c865e0f7db8e0",
+      "hash_space": "geometry_3d"
+    },
+    {
+      "benchmark": "wgp-roundtrip-bench-v1",
+      "task_id": "RT04_industrial_flange_bracket",
+      "sha256": "960ec20ab3588cdc814e43768517662afc6692ae29309d2b7c0f86ba6823b020",
+      "geometry_simhash64": "0xfa1c175e0f6fb8e2",
+      "hash_space": "geometry_3d"
+    },
+    {
+      "benchmark": "wgp-roundtrip-bench-v1",
+      "task_id": "RT05_pcb_pin_header_housing",
+      "sha256": "2ac73528dc735c8d732c865a0b312b265acf346e94b8b24058612133095ca0ad",
+      "geometry_simhash64": "0xfa0c065e0f4f98a2",
+      "hash_space": "geometry_3d"
+    },
+    {
+      "benchmark": "wgp-roundtrip-bench-v1",
+      "task_id": "RT06_pixar_kitchen_kettle",
+      "sha256": "e7c744b513b488cdc8489f89261e80f25aab6e085519153492c998069eb25147",
+      "geometry_simhash64": "0xff0806de5b7b3006",
+      "hash_space": "geometry_3d"
+    },
+    {
+      "benchmark": "wgp-roundtrip-bench-v1",
+      "task_id": "RT07_articulated_drawer_cabinet",
+      "sha256": "52cda30c1a44c7bd133404a552442e18ebff596362eeff37be8e740c2d4e7031",
+      "geometry_simhash64": "0xf208865e5f7fb802",
+      "hash_space": "geometry_3d"
+    },
+    {
+      "benchmark": "wgp-roundtrip-bench-v1",
+      "task_id": "RT08_articulated_desk_lamp",
+      "sha256": "936d3c63089bb03c6f6afd6ddf2a99b83ac3ab49aaac806ebc1462d0c3a20489",
+      "geometry_simhash64": "0xfb18060e5f4fb006",
+      "hash_space": "geometry_3d"
+    },
+    {
+      "benchmark": "wgp-roundtrip-bench-v1",
+      "task_id": "RT09_parallel_robotic_gripper",
+      "sha256": "867783391aa1554acfa5e05ba2bf92ca470fb341dd1e8dc67f115a4e6f4782e6",
+      "geometry_simhash64": "0xfa0c065e5f7fbc22",
+      "hash_space": "geometry_3d"
+    },
+    {
+      "benchmark": "wgp-roundtrip-bench-v1",
+      "task_id": "RT10_modular_tufted_armchair",
+      "sha256": "cc229eb773e3bb0b671925b6743263674955d06ee2fe891d7bfc77993609b6a1",
+      "geometry_simhash64": "0xf308065e1f4bb802",
+      "hash_space": "geometry_3d"
+    },
+    {
+      "benchmark": "wgp-roundtrip-bench-v1",
+      "task_id": "RT11_blender_wasp_bot_torso",
+      "sha256": "3ded5079382bf34be4c05086cc03633a30d5f1e81d52c7221d08d6b367f7a26e",
+      "geometry_simhash64": "0xfe0806de1f7bb822",
+      "hash_space": "geometry_3d"
+    },
+    {
+      "benchmark": "wgp-roundtrip-bench-v1",
+      "task_id": "RT12_bmw_alloy_wheel_caliper",
+      "sha256": "39bafef0203f095a63793a9cddbaa9747eb942e26bc0b8a7139f1f2f8a50dd5b",
+      "geometry_simhash64": "0xbb18965e5b41a802",
+      "hash_space": "geometry_3d"
+    },
+    {
+      "benchmark": "wgp-roundtrip-bench-v1",
+      "task_id": "RT13_garmentcode_tailored_jacket",
+      "sha256": "39aaeb273fcd440c45a24c82a2632bde822b18f6916c367c11f76af93f3e29c3",
+      "geometry_simhash64": "0xfa0c061e0fffbce0",
+      "hash_space": "geometry_3d"
+    },
+    {
+      "benchmark": "wgp-roundtrip-bench-v1",
+      "task_id": "RT14_garmentcode_pleated_skirt",
+      "sha256": "59cc8e7d06d3161948583873809db2b4b1506b0ca30677a3681b1ca7252e5aa9",
+      "geometry_simhash64": "0xf30806961f6b3806",
+      "hash_space": "geometry_3d"
+    },
+    {
+      "benchmark": "wgp-roundtrip-bench-v1",
+      "task_id": "RT15_polyhaven_leather_boot_pair",
+      "sha256": "646efb63cf187c0b9eaf329d3b578bd513990bd42ccc0662b561e2e5aaee0e1a",
+      "geometry_simhash64": "0xf20886de1f7fb802",
+      "hash_space": "geometry_3d"
+    },
+    {
+      "benchmark": "wgp-roundtrip-bench-v1",
+      "task_id": "RT16_smithsonian_fluted_column",
+      "sha256": "9d43e2907d618fca4bc9bddcca9705fcd0c6e7d0dc8d436758571be7e722b79b",
+      "geometry_simhash64": "0x9a04969ecf419c02",
+      "hash_space": "geometry_3d"
+    },
+    {
+      "benchmark": "wgp-roundtrip-bench-v1",
+      "task_id": "RT17_dpel_alab_oscilloscope_rig",
+      "sha256": "f907d38d0c9eff022a016e61cb07619c54b886088690006de680698c07a13da4",
+      "geometry_simhash64": "0xf30806de5b7bb802",
+      "hash_space": "geometry_3d"
+    },
+    {
+      "benchmark": "wgp-roundtrip-bench-v1",
+      "task_id": "RT18_dpel_moore_lane_vintage_radio",
+      "sha256": "d88f1fc4c909de86f93c526137b3054cf14aa85501122ebb5f12cb9b8ca51827",
+      "geometry_simhash64": "0xf30c965e5f7bbc22",
+      "hash_space": "geometry_3d"
+    },
+    {
+      "benchmark": "wgp-roundtrip-bench-v1",
+      "task_id": "RT19_blender_cc0_spread_hand_5finger",
+      "sha256": "62013bd4d6ab52502197f40d7a9a63cbc09b58a475432f2ba098ebd780f2de86",
+      "geometry_simhash64": "0xfa1c171e0f6f98e2",
+      "hash_space": "geometry_3d"
+    },
+    {
+      "benchmark": "wgp-roundtrip-bench-v1",
+      "task_id": "RT20_blender_cc0_head_facial_sculpt",
+      "sha256": "ac4e7e39b68f7138c2512dae5b88a21dd1e1ca6ba34bda8f3785701026881468",
+      "geometry_simhash64": "0xf20806de5b6bb806",
+      "hash_space": "geometry_3d"
+    },
+    {
+      "benchmark": "wgp-roundtrip-bench-v1",
+      "task_id": "RT21_blender_cc0_modular_female_body",
+      "sha256": "348306ae13dcf2fdacb6e3c5b1ba6680b26f5bd68b32344da7aec88e90b1bc5c",
+      "geometry_simhash64": "0x9b1c875e0fd59802",
+      "hash_space": "geometry_3d"
+    },
+    {
+      "benchmark": "wgp-roundtrip-bench-v1",
+      "task_id": "RT22_cem_yuksel_wavy_hair_groom",
+      "sha256": "db2861d404d7316b1cc479e092c378c474878376577ad722dd88425389b9012f",
+      "geometry_simhash64": "0xf20c865edffdbc60",
+      "hash_space": "geometry_3d"
+    },
+    {
+      "benchmark": "wgp-roundtrip-bench-v1",
+      "task_id": "RT23_dpel_aws_noa_hero_character",
+      "sha256": "2bafd6bd9e5312ef320097f72ac586acc2c85e0aa69b7915315e3ed618b95780",
+      "geometry_simhash64": "0xfa1c07160f7fb8a0",
+      "hash_space": "geometry_3d"
+    },
+    {
+      "benchmark": "wgp-roundtrip-bench-v1",
+      "task_id": "RT24_ten24_8k_scan_realistic_head",
+      "sha256": "9c0c81f638caed418ee91c2eb4ce9ac4825723e32c1d2e1b25cd94970f02c67e",
+      "geometry_simhash64": "0xf20806de5b7bb806",
+      "hash_space": "geometry_3d"
+    },
+    {
+      "benchmark": "wgp-calib-v1",
+      "task_id": "WC01_analytic_sphere_box_torus",
+      "sha256": "b7d523521d12f0b1c91a3891a3c547d1ba4d1028b41b1246ebc7ccd192c7cda0",
+      "geometry_simhash64": "0xba1c175a8f4dd8c2",
+      "hash_space": "geometry_3d"
+    },
+    {
+      "benchmark": "wgp-calib-v1",
+      "task_id": "WC02_hollow_ceramic_mug_calib",
+      "sha256": "9bd2c3057b20058e338116d3c09d1e6ec67366e7397a3b82f8d9a13c3107d800",
+      "geometry_simhash64": "0xf70806de5b6b3802",
+      "hash_space": "geometry_3d"
+    },
+    {
+      "benchmark": "wgp-calib-v1",
+      "task_id": "WC03_six_hole_flange_plate",
+      "sha256": "d7c0ead15cd311e81bc620a974217a7a69d4b8d627cf73c022021480d4364209",
+      "geometry_simhash64": "0xba0c965e4f4fb802",
+      "hash_space": "geometry_3d"
+    },
+    {
+      "benchmark": "wgp-calib-v1",
+      "task_id": "WC04_tapered_frustum_housing",
+      "sha256": "628ff28338c689d06cde783c4a572f59e3bc0bd2d40530677bc2e22fa4fb144d",
+      "geometry_simhash64": "0xf208865e5f5fb802",
+      "hash_space": "geometry_3d"
+    },
+    {
+      "benchmark": "wgp-calib-v1",
+      "task_id": "WC05_boolean_drilled_block",
+      "sha256": "94a337b680a090cd6702b7216af3d98d3f65459386ee4fe38c050a4602059824",
+      "geometry_simhash64": "0xf30886de5b5db802",
+      "hash_space": "geometry_3d"
+    },
+    {
+      "benchmark": "wgp-calib-v1",
+      "task_id": "WC06_circular_array_5spoke_wheel",
+      "sha256": "d20bd211ee6750d1adb29cc2d58145f4fcd87b044e79c240030971ca64b19b86",
+      "geometry_simhash64": "0x1918964edb45a802",
+      "hash_space": "geometry_3d"
+    },
+    {
+      "benchmark": "wgp-calib-v1",
+      "task_id": "WC07_mirrored_parallel_gripper",
+      "sha256": "1384b023c019d7cd0611fd6250d283c2786db0c2a1e4339bdbb400d3cf4814cd",
+      "geometry_simhash64": "0xfa0c065e5f7fb822",
+      "hash_space": "geometry_3d"
+    },
+    {
+      "benchmark": "wgp-calib-v1",
+      "task_id": "WC08_articulated_socket_lamp",
+      "sha256": "127058bde92ffe0a0752e96351c3bd1748f04d79d447f7144b3fa53d9e652821",
+      "geometry_simhash64": "0xfa18060c5f4fb006",
+      "hash_space": "geometry_3d"
+    },
+    {
+      "benchmark": "wgp-calib-v1",
+      "task_id": "WC09_open_shell_garment_sleeve",
+      "sha256": "882afdf9c73b75b8071e3ff5ad9ab0b87577892e31c3cdb6272c6f894e1fceeb",
+      "geometry_simhash64": "0xfa0c065e4f7fbc62",
+      "hash_space": "geometry_3d"
+    },
+    {
+      "benchmark": "wgp-calib-v1",
+      "task_id": "WC10_torture_concave_thinwall",
+      "sha256": "1e798c95060d26bb172d1dedf66b344adc9b34ab3ed19c6bcf82140e2cb54981",
+      "geometry_simhash64": "0xfa0c961e0f4fb822",
+      "hash_space": "geometry_3d"
     }
   ]
 }
