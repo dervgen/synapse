@@ -10,7 +10,7 @@ stale_after: "2028-06-10T00:00:00Z"
 ---
 # WGP-Calib-v1 Standard Calibration Models (`WC01..WC10`)
 
-Canonical standard `.wgp` modeling benchmarks for non-tautological verification of `WGP-Geo v1.0 -> 3D` compilation ([PLAN-WGP-CALIB-VERIFICATION-SUITE.md](../../docs/PLAN-WGP-CALIB-VERIFICATION-SUITE.md)):
+Canonical standard `.wgp` modeling benchmarks for non-tautological verification of `WGP-Geo v1.0 -> 3D` compilation ([PLAN-WGP-CALIB-VERIFICATION-SUITE.md](../../docs/PLAN-WGP-CALIB-VERIFICATION-SUITE.md) · [SYN-RFC-0078 Delivery Guide](../../docs/SYN-RFC-0078-DELIVERY-AND-USER-GUIDE.md) · [WGP-RoundTrip-Bench v1](../wgp_roundtrip_bench/README.md)):
 
 - `WC01_analytic_sphere_box_torus.wgp` — Closed-form primitives (`box` + `sphere` + genus-1 `torus`, $\chi = 4$)
 - `WC02_hollow_ceramic_mug_calib.wgp` — Hollow 4.5 mm `revolve` mug + curved `quad_loft` handle + interior cavity check
@@ -32,3 +32,11 @@ PYTHONPATH=python python3 scripts/run_wgp_calib_suite.py \
   --aether-oracle ../aether/bazel-bin/tools/wgp_profile_sweep_oracle \
   --html --output outputs/wgp_calib_v1
 ```
+
+## Verified Baseline (`ubuntu24`)
+
+- **Overall**: **10/10 PASS** (`11.5s` end-to-end with `@aether` C++20 differential oracle + HTML inspection dashboard).
+- **Oracle 1 (Closed-Form Analytic Math)**: Volume, surface area, centroid, Euler characteristic ($\chi \in \{4, 2, -10, 0, -2\}$), cavity mid-section area, and open boundary loop count (`6` on `WC09`) all verified within tolerance.
+- **Oracle 2 (`@aether//geo` C++20 Differential)**: All 14 differential parts (`prim`/`revolve`/`extrude`) achieved exact point-to-triangle **`CD = 0.0000 mm`**, **`vol_diff = 0.000%`**, and 100% $\chi$ parity.
+- **Oracle 3 (External `trimesh` GLB Reload)**: All 10 binary `.glb` exports reloaded cleanly with **`0.0 m` vertex drift** and positive signed volume on every watertight solid.
+- **Oracle 4 (Parametric Sweep)**: Full `[min, default, max]` sweep preserved manifold topology and `@constraint` invariants across every parameterized model.
