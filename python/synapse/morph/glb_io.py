@@ -3,15 +3,16 @@
 
 from __future__ import annotations
 
-import json
 import math
-import struct
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
 import numpy as np
 from numpy.typing import NDArray
+
+from synapse.errors import ContractValidationError
+from synapse.io.glb import parse_glb_chunks_bytes, read_glb_accessor, write_glb_chunks
 
 __all__ = [
     "GlbMeshData",
@@ -22,12 +23,6 @@ __all__ = [
     "read_glb",
     "write_glb",
 ]
-
-from synapse.io.glb import GLB_MAGIC as _GLB_MAGIC
-
-_GLB_VERSION: int = 2
-_CHUNK_JSON: int = 0x4E4F534A  # "JSON"
-_CHUNK_BIN: int = 0x004E4942  # "BIN\0"
 
 
 @dataclass
@@ -79,34 +74,15 @@ def _read_accessor(
     buffer_views: list[dict[str, Any]],
     accessor: dict[str, Any],
 ) -> NDArray[Any]:
-    from synapse.io.glb import read_glb_accessor
-
     return read_glb_accessor(bin_data, buffer_views, accessor)
 
 
 def read_glb(path: str | Path) -> GlbMeshData:
     """Read a binary glTF 2.0 (``.glb``) mesh file into :class:`GlbMeshData`."""
-    raw = Path(path).read_bytes()
-    if len(raw) < 20:
-        raise ValueError(f"GLB file too small: {path}")
-    magic, version, _length = struct.unpack_from("<III", raw, 0)
-    if magic != _GLB_MAGIC or version != _GLB_VERSION:
-        raise ValueError(f"Invalid GLB header in {path}: magic=0x{magic:x}, version={version}")
-
-    json_obj: dict[str, Any] | None = None
-    bin_data: bytes = b""
-    off = 12
-    while off + 8 <= len(raw):
-        chunk_len, chunk_type = struct.unpack_from("<II", raw, off)
-        body = raw[off + 8 : off + 8 + chunk_len]
-        if chunk_type == _CHUNK_JSON:
-            json_obj = json.loads(body.decode("utf-8"))
-        elif chunk_type == _CHUNK_BIN:
-            bin_data = body
-        off += 8 + chunk_len
-
-    if json_obj is None:
-        raise ValueError(f"GLB missing JSON chunk: {path}")
+    try:
+        json_obj, bin_data = parse_glb_chunks_bytes(Path(path).read_bytes(), source_label=str(path))
+    except ContractValidationError as exc:
+        raise ValueError(str(exc)) from exc
 
     meshes = json_obj.get("meshes") or []
     if not meshes:
@@ -311,16 +287,7 @@ def write_glb(path: str | Path, mesh: GlbMeshData) -> Path:
         "accessors": accessors,
     }
 
-    json_raw = json.dumps(gltf, separators=(",", ":")).encode("utf-8")
-    json_pad = (4 - (len(json_raw) % 4)) % 4
-    json_bytes = json_raw + (b" " * json_pad)
-
-    total_len = 12 + 8 + len(json_bytes) + 8 + len(bin_bytes)
-    header = struct.pack("<III", _GLB_MAGIC, _GLB_VERSION, total_len)
-    j_hdr = struct.pack("<II", len(json_bytes), _CHUNK_JSON)
-    b_hdr = struct.pack("<II", len(bin_bytes), _CHUNK_BIN)
-    out_path.write_bytes(header + j_hdr + json_bytes + b_hdr + bin_bytes)
-    return out_path
+    return write_glb_chunks(out_path, gltf, bin_bytes)
 
 
 def extract_mesh_axisymmetric_profile(

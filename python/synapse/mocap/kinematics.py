@@ -23,6 +23,8 @@ from typing import Any, Literal
 
 import numpy as np
 
+from synapse.mocap._fk_math import _quat_mul_xyzw
+
 
 def _quintic_minimum_jerk(tau: float) -> float:
     t = max(0.0, min(1.0, float(tau)))
@@ -903,20 +905,6 @@ def _quat_normalize_xyzw(q: np.ndarray) -> np.ndarray:
     if n < 1e-12:
         return np.array([0.0, 0.0, 0.0, 1.0], dtype=np.float64)
     return arr / n
-
-
-def _quat_mul_xyzw(a: np.ndarray, b: np.ndarray) -> np.ndarray:
-    ax, ay, az, aw = float(a[0]), float(a[1]), float(a[2]), float(a[3])
-    bx, by, bz, bw = float(b[0]), float(b[1]), float(b[2]), float(b[3])
-    return np.array(
-        [
-            aw * bx + ax * bw + ay * bz - az * by,
-            aw * by - ax * bz + ay * bw + az * bx,
-            aw * bz + ax * by - ay * bx + az * bw,
-            aw * bw - ax * bx - ay * by - az * bz,
-        ],
-        dtype=np.float64,
-    )
 
 
 def _quat_conj_xyzw(q: np.ndarray) -> np.ndarray:

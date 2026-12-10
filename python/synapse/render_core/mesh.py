@@ -90,22 +90,10 @@ class MeshData:
         )
 
     def compute_normals(self) -> MeshData:
-        """Recompute vertex normals from face geometry."""
-        v = self.vertices
-        f = self.faces
-        if len(v) == 0 or len(f) == 0:
-            self.normals = np.zeros_like(v, dtype=np.float32)
-            return self
-        v0, v1, v2 = v[f[:, 0]], v[f[:, 1]], v[f[:, 2]]
-        face_normals = np.cross(v1 - v0, v2 - v0)
-
-        vert_normals = np.zeros_like(v, dtype=np.float32)
-        for i in range(3):
-            np.add.at(vert_normals, f[:, i], face_normals)
-
-        norms = np.linalg.norm(vert_normals, axis=1, keepdims=True)
-        norms = np.where(norms < 1e-12, 1.0, norms)
-        self.normals = (vert_normals / norms).astype(np.float32)
+        """Recompute vertex normals from face geometry via :func:`compute_vertex_normals`."""
+        self.normals = compute_vertex_normals(
+            self.vertices, self.faces, fallback_normal=None, dtype=np.float32
+        )
         return self
 
     def export_obj(self, path: str | Path) -> Path:

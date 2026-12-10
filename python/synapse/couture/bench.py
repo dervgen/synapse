@@ -20,7 +20,6 @@ from __future__ import annotations
 
 import json
 import math
-import struct
 import time
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
@@ -49,7 +48,7 @@ from synapse.errors import (
     QualityGateError,
 )
 from synapse.inspect.geometry_gate import validate_mesh_geometry
-from synapse.io.glb import GLB_MAGIC as _GLB_MAGIC
+from synapse.io.glb import parse_glb_chunks, read_glb_accessor
 from synapse.models.spdx import (
     COMMERCIAL_SPDX_ALLOWLIST as _SSOT_COMMERCIAL_SPDX,
 )
@@ -101,9 +100,6 @@ MIN_SPECULAR_HF_ENERGY: float = 1e-3
 MAX_TEXEL_DENSITY_CV: float = 0.50
 MIN_UV_COVERAGE_RATIO: float = 0.50
 
-_GLB_VERSION: int = 2
-_CHUNK_JSON: int = 0x4E4F534A  # "JSON"
-_CHUNK_BIN: int = 0x004E4942  # "BIN\0"
 _REPO_ROOT: Path = Path(__file__).resolve().parents[3]
 
 
@@ -128,12 +124,10 @@ class GlbPartMesh:
 
 
 def _read_glb_accessor(
-    bin_data: bytes,
+    bin_data: bytes | bytearray,
     buffer_views: list[dict[str, Any]],
     accessor: dict[str, Any],
 ) -> NDArray[Any]:
-    from synapse.io.glb import read_glb_accessor
-
     return read_glb_accessor(bin_data, buffer_views, accessor)
 
 
@@ -146,33 +140,7 @@ def read_glb_parts(glb_path: Path) -> list[GlbPartMesh]:
             details={"path": str(glb_path)},
         )
 
-    raw = glb_path.read_bytes()
-    if len(raw) < 20:
-        raise ContractValidationError(
-            f"GLB file too small ({len(raw)} bytes): {glb_path}",
-            agent_fix_hint="Regenerate or re-fetch a valid glTF 2.0 binary .glb file.",
-        )
-    magic, version, _length = struct.unpack_from("<III", raw, 0)
-    if magic != _GLB_MAGIC or version != _GLB_VERSION:
-        raise ContractValidationError(
-            f"Invalid GLB header in {glb_path}: magic=0x{magic:x}, version={version}",
-            agent_fix_hint="Ensure the asset is a valid glTF 2.0 binary (.glb) file.",
-        )
-
-    json_obj: dict[str, Any] | None = None
-    bin_data = b""
-    off = 12
-    while off + 8 <= len(raw):
-        chunk_len, chunk_type = struct.unpack_from("<II", raw, off)
-        body = raw[off + 8 : off + 8 + chunk_len]
-        if chunk_type == _CHUNK_JSON:
-            json_obj = json.loads(body.decode("utf-8"))
-        elif chunk_type == _CHUNK_BIN:
-            bin_data = body
-        off += 8 + chunk_len
-
-    if json_obj is None:
-        raise ContractValidationError(f"GLB missing JSON chunk: {glb_path}")
+    json_obj, bin_data = parse_glb_chunks(glb_path)
 
     meshes = json_obj.get("meshes") or []
     accessors = json_obj.get("accessors") or []
