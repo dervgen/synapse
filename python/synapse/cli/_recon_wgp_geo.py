@@ -67,6 +67,18 @@ def register_wgp_geo_subparser(
         default=False,
         help="Run double-compile NEG-WG05 zero-drift verification",
     )
+    p_compile.add_argument(
+        "--strict-native",
+        action="store_true",
+        default=False,
+        help="Require native @aether//tools:aether_geo_worker (fail closed exit 50 if missing)",
+    )
+    p_compile.add_argument(
+        "--no-native-worker",
+        action="store_true",
+        default=False,
+        help="Force Python reference oracle even when aether_geo_worker is installed",
+    )
 
     p_snap = wg_sub.add_parser(
         "snap-contour",
@@ -107,6 +119,23 @@ def register_wgp_geo_subparser(
     )
     p_dec.add_argument(
         "--max-rounds", type=int, default=3, help="Closed-loop refinement rounds (default: 3)"
+    )
+    p_dec.add_argument(
+        "--backend",
+        choices=["analytical", "gemini"],
+        default="analytical",
+        help="Inverse decomposer backend: deterministic analytical or Gemini VLM (default: analytical)",
+    )
+    p_dec.add_argument(
+        "--vlm-model",
+        default="gemini-4-hydrogen",
+        help="Gemini Interactions API model for --backend gemini (default: gemini-4-hydrogen)",
+    )
+    p_dec.add_argument(
+        "--strict-vlm",
+        action="store_true",
+        default=False,
+        help="Fail closed (exit 30) instead of falling back to analytical if Gemini VLM is unavailable",
     )
     p_dec.add_argument(
         "--output", "-o", default=None, help="Optional output directory for .wgp/.json/.glb"
@@ -297,6 +326,8 @@ def _cmd_wgp_geo_compile(args: argparse.Namespace) -> dict[str, Any]:
         base_dir=bp_path.parent,
         export_glb_path=glb_path,
         strict_determinism_check=bool(getattr(args, "strict_determinism", False)),
+        prefer_native_worker=not bool(getattr(args, "no_native_worker", False)),
+        strict_native=bool(getattr(args, "strict_native", False)),
     )
     payload = compiled.to_summary_dict()
     payload["status"] = "ok"
@@ -352,8 +383,105 @@ def _cmd_wgp_geo_snap_contour(args: argparse.Namespace) -> dict[str, Any]:
     }
 
 
+def _load_wireframe_ink_mask(path: Path) -> np.ndarray | None:
+    """Return dark wireframe ink strokes (<=256px) prior to exterior flood-fill, if dark-on-light."""
+    if not path.is_file() or path.suffix.lower() == ".npy":
+        return None
+    from synapse.io.png import decode_png_strict
+    from synapse.recon.blueprint._vision import detect_and_crop_calibration_frame
+    from synapse.recon.blueprint.schema import CalibrationFrameSpec
+
+    rgb = decode_png_strict(path, enforce_min_resolution=False).pixels
+    if rgb.ndim == 3 and rgb.shape[2] >= 3:
+        cropped, _ = detect_and_crop_calibration_frame(
+            rgb[..., :3], CalibrationFrameSpec(present=True)
+        )
+        gray = np.mean(cropped.astype(np.float64), axis=-1)
+    else:
+        gray = rgb.astype(np.float64)
+    border_mean = float(np.mean(np.concatenate([gray[0, :], gray[-1, :], gray[:, 0], gray[:, -1]])))
+    if border_mean <= 128.0:
+        return None
+    max_dim = max(gray.shape[0], gray.shape[1])
+    if max_dim > 256:
+        step = max(1, math.ceil(max_dim / 256.0))
+        h_trim = (gray.shape[0] // step) * step
+        w_trim = (gray.shape[1] // step) * step
+        if h_trim > 0 and w_trim > 0:
+            gray = (
+                gray[:h_trim, :w_trim]
+                .reshape(h_trim // step, step, w_trim // step, step)
+                .min(axis=(1, 3))
+            )
+    return np.asarray(gray < 175.0, dtype=bool)
+
+
+def _extract_slice_cavity_spec(
+    views_dir: Path,
+    metric_bbox_m: tuple[float, float, float],
+) -> Any | None:
+    """Extract hollow vessel wall thickness & floor height from a 4x4 Contact Sheet if present."""
+    from synapse.io.png import decode_png_strict
+    from synapse.recon.blueprint._vision import split_contact_sheet_and_align
+    from synapse.recon.blueprint.schema import CalibrationFrameSpec, SliceSheetSpec
+    from synapse.recon.wgp_geo.inverse_decomposer import HollowCavitySpec
+
+    sheet_path: Path | None = None
+    for name in ("slices_y_4x4_4k.png", "slices_y_4x4.png", "slices_y.png"):
+        cand = views_dir / name
+        if cand.is_file():
+            sheet_path = cand
+            break
+    if sheet_path is None:
+        return None
+    try:
+        decoded = decode_png_strict(sheet_path, enforce_min_resolution=False)
+        stack = split_contact_sheet_and_align(
+            decoded.pixels[..., :3],
+            SliceSheetSpec(relpath=sheet_path.name, axis="Y", grid_rows=4, grid_cols=4),
+            sha256="slice_cavity_probe",
+            calibration_spec=CalibrationFrameSpec(present=True),
+            max_slice_drift=0.50,
+        )
+    except Exception:
+        return None
+
+    r_outer_ref_m = 0.5 * min(metric_bbox_m[0], metric_bbox_m[2])
+    cavity_indices: list[int] = []
+    wall_ratios: list[float] = []
+    n_slices = max(len(stack.masks), 1)
+    for k, smask in enumerate(stack.masks):
+        m = np.asarray(smask, dtype=bool)
+        if int(np.sum(m)) < 16:
+            continue
+        filled = _fill_wireframe_exterior(m)
+        hole = filled & (~m)
+        area_total = int(np.sum(filled))
+        area_hole = int(np.sum(hole))
+        if area_total > 0 and area_hole >= max(16, int(0.10 * area_total)):
+            cavity_indices.append(k)
+            r_out_px = math.sqrt(float(area_total) / math.pi)
+            r_in_px = math.sqrt(float(area_hole) / math.pi)
+            if r_out_px > 1.0:
+                wall_ratios.append(max(0.05, min(0.35, 1.0 - (r_in_px / r_out_px))))
+    if len(cavity_indices) < 3:
+        return None
+    floor_frac = max(0.08, min(0.35, float(min(cavity_indices)) / float(n_slices)))
+    med_ratio = float(np.median(wall_ratios)) if wall_ratios else 0.12
+    wall_m = float(np.clip(med_ratio * r_outer_ref_m, 0.0045, 0.010))
+    return HollowCavitySpec(
+        floor_y_frac=round(floor_frac, 4),
+        wall_thickness_m=round(wall_m, 5),
+        cavity_slice_count=len(cavity_indices),
+    )
+
+
 def _cmd_wgp_geo_decompose(args: argparse.Namespace) -> dict[str, Any]:
-    from synapse.recon.wgp_geo import decompose_views_to_wgp_geo, format_wgp_geo_dsl
+    from synapse.recon.wgp_geo import (
+        GeminiVlmWgpBackend,
+        decompose_views_to_wgp_geo,
+        format_wgp_geo_dsl,
+    )
 
     vdir = Path(str(args.views_dir))
     if not vdir.is_dir():
@@ -362,6 +490,7 @@ def _cmd_wgp_geo_decompose(args: argparse.Namespace) -> dict[str, Any]:
             agent_fix_hint="Provide --views-dir pointing to a folder with front/right/top masks.",
         )
     masks: dict[str, np.ndarray] = {}
+    raw_paths: dict[str, Path] = {}
     for vid in ("front", "back", "left", "right", "top", "bottom"):
         for cand in (
             vdir / f"ortho_{vid}.png",
@@ -371,6 +500,7 @@ def _cmd_wgp_geo_decompose(args: argparse.Namespace) -> dict[str, Any]:
         ):
             if cand.is_file():
                 masks[vid] = _load_mask_array(cand)
+                raw_paths[vid] = cand
                 break
     # SYN-RFC-0077 packs commonly name the lateral elevation ortho_side.png / side.png
     if "right" not in masks and "left" not in masks:
@@ -382,6 +512,7 @@ def _cmd_wgp_geo_decompose(args: argparse.Namespace) -> dict[str, Any]:
         ):
             if cand.is_file():
                 masks["right"] = _load_mask_array(cand)
+                raw_paths["right"] = cand
                 break
     if not masks:
         raise AssetNotFoundError(
@@ -390,15 +521,40 @@ def _cmd_wgp_geo_decompose(args: argparse.Namespace) -> dict[str, Any]:
         )
 
     bbox = _parse_bbox_csv(str(getattr(args, "bbox", "0.12,0.12,0.12")))
+    hollow_cavity = _extract_slice_cavity_spec(vdir, bbox)
+    front_ink = _load_wireframe_ink_mask(raw_paths["front"]) if "front" in raw_paths else None
+
+    backend_choice = str(getattr(args, "backend", "analytical"))
+    vlm_backend: Any | None = None
+    if backend_choice == "gemini":
+        vlm_backend = GeminiVlmWgpBackend(
+            model=str(getattr(args, "vlm_model", "gemini-4-hydrogen")),
+            strict=bool(getattr(args, "strict_vlm", False)),
+            raw_image_paths={k: p for k, p in raw_paths.items() if p.suffix.lower() != ".npy"},
+        )
+
     res = decompose_views_to_wgp_geo(
         blueprint_id=str(getattr(args, "blueprint_id", "decomposed_asset")),
         category=str(getattr(args, "category", "prop.generic")),
         metric_bbox_m=bbox,
         ortho_masks=masks,
         max_rounds=int(getattr(args, "max_rounds", 3)),
+        backend=vlm_backend,
+        hollow_cavity=hollow_cavity,
+        front_ink_mask=front_ink,
     )
     payload = res.to_summary_dict()
     payload["status"] = "ok"
+    if hollow_cavity is not None:
+        payload["hollow_cavity"] = {
+            "floor_y_frac": hollow_cavity.floor_y_frac,
+            "wall_thickness_mm": round(hollow_cavity.wall_thickness_m * 1000.0, 2),
+            "cavity_slice_count": hollow_cavity.cavity_slice_count,
+        }
+    if vlm_backend is not None:
+        payload["vlm_fallback_used"] = bool(vlm_backend.fallback_used)
+        if vlm_backend.fallback_reason:
+            payload["vlm_fallback_reason"] = vlm_backend.fallback_reason
     out_raw = getattr(args, "output", None)
     if out_raw:
         from synapse.bench._blueprint_review_html import (

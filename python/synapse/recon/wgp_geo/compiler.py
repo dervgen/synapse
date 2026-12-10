@@ -18,7 +18,8 @@ from typing import Any
 
 import numpy as np
 
-from synapse.errors import QualityGateError
+from synapse.bridge.aether_geo_worker_client import AetherGeoWorkerClient
+from synapse.errors import BackendUnavailableError, NotImplementedStageError, QualityGateError
 from synapse.recon.blueprint._connectors import (
     AssembledPartMesh,
     ConnectorOutcome,
@@ -60,6 +61,8 @@ class CompiledWgpAsset:
     all_manifold: bool
     geometry_sha256: str
     glb_path: Path | None = None
+    execution_backend: str = "python_oracle"
+    native_ops_used: tuple[str, ...] = ()
 
     def to_summary_dict(self) -> dict[str, Any]:
         return {
@@ -70,6 +73,8 @@ class CompiledWgpAsset:
             "total_faces": len(self.merged_faces),
             "all_manifold": self.all_manifold,
             "geometry_sha256": self.geometry_sha256,
+            "execution_backend": self.execution_backend,
+            "native_ops_used": list(self.native_ops_used),
             "connectors": [c.to_dict() for c in self.connectors],
             "glb_path": str(self.glb_path) if self.glb_path else None,
         }
@@ -193,7 +198,25 @@ class WgpGeoCompiler:
     base_dir: Path | None = None
     strict_determinism_check: bool = False
     sdf_union_grid_res: int = 36
+    prefer_native_worker: bool = True
+    strict_native: bool = False
+    worker_bin: Path | None = None
     _extra_meta: dict[str, Any] = field(default_factory=dict)
+
+    def _resolve_worker_client(self) -> AetherGeoWorkerClient | None:
+        if not self.prefer_native_worker:
+            return None
+        client = AetherGeoWorkerClient(self.worker_bin)
+        try:
+            client.resolve_binary()
+            return client
+        except BackendUnavailableError as exc:
+            if self.strict_native:
+                raise NotImplementedStageError(
+                    f"NEG-BP04: strict_native=True requires @aether//tools:aether_geo_worker: {exc}",
+                    agent_fix_hint="Build //tools:aether_geo_worker in ../aether or set AETHER_GEO_WORKER_BIN.",
+                ) from exc
+            return None
 
     def compile(
         self,
@@ -205,6 +228,8 @@ class WgpGeoCompiler:
         """Compile ``blueprint`` deterministically into multi-part & merged 3D meshes."""
         resolved_params = verify_wgp_geo_blueprint(blueprint, param_overrides=param_overrides)
         ordered_specs = _topo_sort_parts(blueprint)
+        worker_client = self._resolve_worker_client()
+        native_ops_used: list[str] = []
 
         raw_local_cache: dict[str, tuple[np.ndarray, np.ndarray, list[OpenBoundaryLoop]]] = {}
         assembled_by_id: dict[str, AssembledPartMesh] = {}
@@ -216,6 +241,9 @@ class WgpGeoCompiler:
                 params=resolved_params,
                 base_dir=self.base_dir,
                 parts_cache=raw_local_cache,
+                worker_client=worker_client,
+                strict_native=self.strict_native,
+                native_ops_used=native_ops_used,
             )
             raw_local_cache[p_spec.part_id] = (lv.copy(), lf.copy(), list(open_loops))
 
@@ -438,7 +466,14 @@ class WgpGeoCompiler:
         digest = _compute_geometry_digest(final_parts)
 
         if self.strict_determinism_check:
-            checker = WgpGeoCompiler(base_dir=self.base_dir, strict_determinism_check=False)
+            checker = WgpGeoCompiler(
+                base_dir=self.base_dir,
+                strict_determinism_check=False,
+                sdf_union_grid_res=self.sdf_union_grid_res,
+                prefer_native_worker=self.prefer_native_worker,
+                strict_native=self.strict_native,
+                worker_bin=self.worker_bin,
+            )
             rerun = checker.compile(blueprint, param_overrides=param_overrides)
             drift = (
                 float(np.max(np.abs(merged_v - rerun.merged_vertices))) if len(merged_v) else 0.0
@@ -459,6 +494,7 @@ class WgpGeoCompiler:
                 assembly_id=blueprint.blueprint_id,
             )
 
+        exec_backend = "aether_geo_worker" if native_ops_used else "python_oracle"
         return CompiledWgpAsset(
             blueprint_id=blueprint.blueprint_id,
             resolved_params=resolved_params,
@@ -469,6 +505,8 @@ class WgpGeoCompiler:
             all_manifold=all_manifold,
             geometry_sha256=digest,
             glb_path=written_glb,
+            execution_backend=exec_backend,
+            native_ops_used=tuple(native_ops_used),
         )
 
 
@@ -479,11 +517,17 @@ def compile_wgp_geo_blueprint(
     base_dir: Path | None = None,
     export_glb_path: Path | None = None,
     strict_determinism_check: bool = False,
+    prefer_native_worker: bool = True,
+    strict_native: bool = False,
+    worker_bin: Path | None = None,
 ) -> CompiledWgpAsset:
     """Convenience entry point for deterministic WGP-Geo 3D compilation."""
     compiler = WgpGeoCompiler(
         base_dir=base_dir,
         strict_determinism_check=strict_determinism_check,
+        prefer_native_worker=prefer_native_worker,
+        strict_native=strict_native,
+        worker_bin=worker_bin,
     )
     return compiler.compile(
         blueprint,
