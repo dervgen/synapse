@@ -4,7 +4,7 @@ title: "Synapse Wire Contracts & Interop Specifications (SSOT)"
 description: "本文件为 Synapse 与上游渲染引擎（`fulgur`, `caelum-core`）、下游调度农场（`render-farm`）及基础库（`@aether`）交互的跨语言唯一事实源（Canonical Wire SSOT）。"
 tags: [synapse, wire-contract, fgpp]
 status: active
-last_revised: 2026-12-08
+last_revised: 2026-12-10
 stale_after: 2027-11-19T00:00:00Z
 ---
 # Synapse Wire Contracts & Interop Specifications (SSOT)
@@ -36,8 +36,8 @@ FGPP（Feature Guidance Package Protocol）是 3D CG 渲染引擎导出供神经
 | `RoughnessMetallic.G` | 金属度 (Metallic) | `HALF` (float16) | $[0.0, 1.0]$ | 2 B | 0.0 |
 | `RoughnessMetallic.R` | 表面微平面粗糙度 (Roughness) | `HALF` (float16) | $[0.04, 1.0]$ | 2 B | 0.5 |
 | `WorldNormal.X` | 世界空间单位法线 X 分量 | `HALF` (float16) | $[-1.0, 1.0]$ | 2 B | 0.0 |
-| `WorldNormal.Y` | 世界空间单位法线 Y 分量 | `HALF` (float16) | $[-1.0, 1.0]$ | 2 B | 1.0 |
-| `WorldNormal.Z` | 世界空间单位法线 Z 分量 | `HALF` (float16) | $[-1.0, 1.0]$ | 2 B | 0.0 |
+| `WorldNormal.Y` | 世界空间单位法线 Y 分量 | `HALF` (float16) | $[-1.0, 1.0]$ | 2 B | 0.0 |
+| `WorldNormal.Z` | 世界空间单位法线 Z 分量 | `HALF` (float16) | $[-1.0, 1.0]$ | 2 B | 1.0 |
 
 > **合计**：13×HALF (26 B) + 1×FLOAT (4 B) + 1×UINT32 (4 B) = **15 通道 / 34 B/px**
 
@@ -79,17 +79,17 @@ FGPP（Feature Guidance Package Protocol）是 3D CG 渲染引擎导出供神经
       └── report.json
 ```
 
-> 全仓 JSON Schema 契约统一收口于 `schemas/`（共 9 份：`fgpp.v1.0`、`bundle.v1.0`、`job_bundle.v1.0`、`inspection.v1.0/v2.0`、`lora.v1.0`、`refine_session.v1.0`、`style_profile.v2.0.0`、`asset_recon_spec.v1`）。
+> 全仓 JSON Schema 契约统一收口于 `schemas/`（共 10 份：`fgpp.v1.0`、`bundle.v1.0`、`job_bundle.v1.0`、`inspection.v1.0`、`inspection.v2.0`、`lora.v1.0`、`refine_session.v1.0`、`style_profile.v2.0.0`、`style_profile.v2.1.0`、`asset_recon_spec.v1`）。
 
 ### 2.2 统一确定性退出状态码
 
 | 状态码 | 常量名 | 触发语义 | Agent 修复指引 |
 | :---: | :--- | :--- | :--- |
-| `0` | `SUCCESS` | 阶段顺利完成并产出有效非退化张量 | 无需干预 |
-| `10` | `INVALID_ARGUMENT` | 命令行参数格式错误或 Schema 契约校验失败 | 检查输入 JSON 格式并依据错误定位修正 |
-| `20` | `ASSET_NOT_FOUND` | 输入场景、网格、FGPP EXR 丢失或 SHA256 不匹配 | 检查资产挂载路径并执行前置资产同步 |
+| `0` | `OK` | 阶段顺利完成并产出有效非退化张量 | 无需干预 |
+| `10` | `CONTRACT_ERROR` | 命令行参数格式错误、SPDX 商业合规违规或 Schema 契约校验失败 | 检查输入 JSON 格式并依据错误定位修正 |
+| `20` | `RESOURCE_MISSING` | 输入场景、网格、FGPP EXR 丢失或 SHA256 不匹配 | 检查资产挂载路径并执行前置资产同步 |
 | `30` | `BACKEND_UNAVAILABLE` | GPU 显存不足（OOM）、驱动不可达或缺少深度学习框架 | 降级分辨率/批量大小或切换至 CPU 验证模式 |
-| `40` | `QUALITY_GATE_FAILED` | 质量门禁不达标（如 PSNR/SSIM 不足或人体结构崩溃） | 调优引导权重或触发人工 HITL 精修工作流 |
+| `40` | `CIRCUIT_BREAKER` | HITL 15 分钟熔断或质量门禁不达标（如 PSNR/SSIM 不足或人体结构崩溃） | 调优引导权重或触发人工 HITL 精修工作流 |
 | `50` | `NOT_IMPLEMENTED` | 请求的特性、算子或阶段尚未实现（严禁假冒 0 退出） | 审查待实现桩函数或确认环境依赖 |
 | `60` | `REWARD_HACKING` | Reward HackingDetector 检出 Goodhart/NaN/退化或连续违例熔断 | 启用 Rule R5 增权 L0+L2，检查奖励曲线与 KL |
 | `61` | `EMPTY_ADVANTAGE_GROUP` | Flow-GRPO Rollout 组全空或全零方差退化组无法更新 | 扩大采样多样度、`group_size` 或检查硬门禁 |
@@ -118,13 +118,13 @@ t_{\text{knee}} + u + a u^2, & u = x - t_{\text{knee}} > 0
 \end{cases}$$
 该算子确保全正域严格单调递增、在拐点处 $C^1$ 连续（$T'(t_{\text{knee}}) = 1$）、无高光截断且可精确无损逆推还原线性辐射亮度。
 
-### 3.3 StyleProfile v2.0.0 (`StyleDescriptor`) 字段规约
+### 3.3 StyleProfile v2.1.0 (`StyleDescriptor`) 字段规约
 
-`synapse.style.descriptor.StyleDescriptor`（对应 `schemas/style_profile.v2.0.0.schema.json`）定义以下跨引擎光学与风格描述字段：
+`synapse.style.descriptor.StyleDescriptor`（对应 `schemas/style_profile.v2.1.0.schema.json`，向后兼容 `style_profile.v2.0.0.schema.json`）定义以下跨引擎光学与风格描述字段：
 
 | 字段名 | 类型 | 默认值 / 范围 | 语义说明 |
 | :--- | :--- | :--- | :--- |
-| `schema_version` | `str` | `"2.0.0"` | Wire 协议语义版本号（与 `@aether//style` `kCurrentSchemaVersion` 对齐） |
+| `schema_version` | `str` | `"2.1.0"` | Wire 协议语义版本号（与 `@aether//style` `kCurrentSchemaVersion` 对齐） |
 | `working_colorspace` | `str` | `"ACEScg"` | 工作色彩空间标识（必须为 `ACEScg`） |
 | `color_temp_kelvin` | `float` | `6500.0` (`[1000, 40000]`) | 相关色温（开尔文） |
 | `tint` | `float` | `0.0` (`[-1.0, 1.0]`) | 绿-品红偏色补偿 |
@@ -133,7 +133,7 @@ t_{\text{knee}} + u + a u^2, & u = x - t_{\text{knee}} > 0
 | `saturation` | `float` | `1.0` (`[0.0, 2.0]`) | 色度饱和度倍率 |
 | `key_light_dir_world` | `list[float]` (3) | `[0.0, 1.0, 0.0]` | 世界空间主光单位方向向量 |
 | `key_light_rgb` | `list[float]` (3) | `[1.0, 1.0, 1.0]` | 主光线性 RGB 辐射色 |
-| `ambient_ratio` | `float` | `0.3` (`[0.0, 1.0]`) | 环境光与主光能量比 |
+| `ambient_ratio` | `float` | `0.2` (`[0.0, 1.0]`) | 环境光与主光能量比 |
 | `grain_sigma` | `float` | `0.0` (`>= 0.0`) | 胶片颗粒噪声标准差 |
 | `vignette_strength` | `float` | `0.0` (`[0.0, 1.0]`) | 镜头暗角强度 |
 | `tone_curve_lut_1d` | `list[float] \| None` | `None` | 可选 1D 色调映射 LUT |
