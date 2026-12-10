@@ -84,7 +84,10 @@ def test_neg_m97_02_non_loopback_bind_fails_closed_without_auth(
 
 def test_neg_m97_02_morph_health_auth_healthz_redaction_and_cors_ports(tmp_path: Path) -> None:
     """/api/v1/morph/health requires Bearer auth, /healthz hides cas_dir, CORS blocks bad ports."""
-    assert _DEFAULT_SERVING_VERSION == "1.0.0"
+    import dervgen_serving
+
+    assert dervgen_serving.__version__ == _DEFAULT_SERVING_VERSION
+    assert _DEFAULT_SERVING_VERSION != "0.2.1"
 
     # Loopback CORS port restriction
     allowed = ("http://127.0.0.1", "app://dervgen")

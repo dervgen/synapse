@@ -103,7 +103,7 @@ last_revised: "2026-12-10"
 | [IMPLEMENTATION_PLAN.md](IMPLEMENTATION_PLAN.md) | Implementation | active | synapse, plan, roadmap, v8_1 |
 | [INDUSTRY_TRACKING_AND_TRENDS.md](INDUSTRY_TRACKING_AND_TRENDS.md) | Guide | active | synapse, radar, industry |
 | [PLAN-BLUEPRINT-SLICE-GROWTH-AND-ASSEMBLY.md](PLAN-BLUEPRINT-SLICE-GROWTH-AND-ASSEMBLY.md) | Implementation | active | synapse, plan, rfc0077, blueprint, slice_sdf, retopology, assembly, hair_groom, forgekit, asset_forge, aether |
-| [plan-m97-m101-synapse-v8-1-consolidation-and-hygiene.md](plan-m97-m101-synapse-v8-1-consolidation-and-hygiene.md) | Implementation | active | synapse, plan, roadmap, v8_1, security, cross_repo, tech_debt, deduplication, documentation, m97, m98, m99, m100, m101 |
+| [plan-m97-m101-synapse-v8-1-consolidation-and-hygiene.md](plan-m97-m101-synapse-v8-1-consolidation-and-hygiene.md) | Implementation | completed | synapse, plan, roadmap, v8_1, security, cross_repo, tech_debt, deduplication, documentation, m97, m98, m99, m100, m101 |
 | [plans-and-audits-index.md](plans-and-audits-index.md) | Index | active | synapse, index |
 | [recon-bench-testing-guide.md](recon-bench-testing-guide.md) | Guide | active | synapse, benchmark, testing, 3d_reconstruction, recon_bench, colab, ablation, guide |
 | [SYN-RFC-0060-REAL-VIDEO-TO-3D-DIGITAL-TWIN.md](SYN-RFC-0060-REAL-VIDEO-TO-3D-DIGITAL-TWIN.md) | RFC | active | synapse, rfc, recon |
