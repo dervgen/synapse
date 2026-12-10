@@ -1,0 +1,129 @@
+{
+  "schema_version": "synapse_colab_tier_g_report_v1",
+  "executed_at": "2026-12-10T01:08:00+00:00",
+  "git_sha": "8215fd1",
+  "synapse_version": "8.0.0",
+  "dervgen_serving_version": "1.0.0",
+  "provenance_tier": "Tier-G",
+  "is_mock": false,
+  "is_synthetic_fixture": false,
+  "mock_fallbacks_used": [],
+  "hardware": {
+    "provider": "Google Colab (win-dev ADC session synapse-v8-gpu)",
+    "gpu": "NVIDIA L4",
+    "vram_mb": 22563,
+    "compute_cap": "8.9",
+    "driver_version": "580.82.07",
+    "cuda_version": "12.6",
+    "pytorch_version": "2.14.1+cu126",
+    "vcpu_count": 12,
+    "system_ram_gib": 52,
+    "python_abi": "cpython-3.12.3 (/content/venv312 with Ubuntu cp312 aether_*.so)"
+  },
+  "accounting": {
+    "cu_before": 4813.26,
+    "cu_after": 4811.9,
+    "cu_consumed": 1.36,
+    "rclone_secret_scrubbed": true,
+    "active_assignments_after_stop": 0
+  },
+  "verified_workloads": {
+    "gpu_smoke_real_wan": {
+      "status": "PASS",
+      "exit_code": 0,
+      "execution_tier": "real_weights",
+      "strict_real": true,
+      "mock_fallbacks_used": [],
+      "frames_shape": [5, 480, 832, 3],
+      "controlnext_stem_shape": [1, 16, 2, 2, 2],
+      "injected_lora_layers": 120,
+      "lora_train_loss": 2.561769,
+      "exported_safetensors_count": 240,
+      "exported_safetensors_bytes": 26075832,
+      "peak_vram_gb": 17.6277,
+      "elapsed_sec": 47.9393
+    },
+    "gpu_and_native_aether_pytest": {
+      "status": "PASS",
+      "exit_code": 0,
+      "passed": 70,
+      "skipped": 0,
+      "failed": 0,
+      "native_aether_geo_loaded": true,
+      "native_aether_metrics_loaded": true,
+      "elapsed_sec": 10.84
+    },
+    "colab_real_gpu_e2": {
+      "status": "PASS",
+      "exit_code": 0,
+      "execution_tier": "real_weights",
+      "mock_fallbacks_used": [],
+      "sam2_backend": "_LocalMetaSAM2Transport (sam2.1_hiera_large.pt)",
+      "sam2_cryptomatte_iou": 0.73825,
+      "mean_abs_diff_before": 0.176213,
+      "mean_abs_diff_after": 0.020798,
+      "style_profile_version": "style_profile.v2.0.0",
+      "elapsed_sec": 58.547
+    },
+    "colab_real_gpu_e3": {
+      "status": "PASS",
+      "exit_code": 0,
+      "execution_tier": "real_weights",
+      "mock_fallbacks_used": [],
+      "num_windows_97f": 1,
+      "num_windows_201f": 3,
+      "reanchor_warmup_cleared": true,
+      "cut_post_gt_l1_without_reanchor": 0.253062,
+      "cut_post_gt_l1_with_reanchor": 0.187597,
+      "overlap_energy_drift_pct": 3.7886,
+      "fused_overlap_shape": [9, 480, 832, 3],
+      "elapsed_sec": 139.824
+    },
+    "colab_real_gpu_e4": {
+      "status": "PASS",
+      "exit_code": 0,
+      "execution_tier": "real_weights",
+      "mock_fallbacks_used": [],
+      "backbone_kind": "real",
+      "injected_layers": 120,
+      "steps_executed": 10,
+      "initial_avg_loss": 0.845592,
+      "trailing_avg_loss": 0.163164,
+      "num_reloaded_tensors": 240,
+      "lora_sha256": "e4962b48b4360d0e82ff10aa59e79bfb2c265f3152d1c2d1e436eb7d4c495ad3",
+      "elapsed_sec": 94.499
+    },
+    "colab_real_gpu_e5": {
+      "status": "PASS",
+      "exit_code": 0,
+      "execution_tier": "real_weights",
+      "mock_fallbacks_used": [],
+      "strict_neural_features": true,
+      "scenarios_evaluated": ["t1_rigid_cube_orbit", "t1_rigid_sphere_orbit"],
+      "passed_scenarios": 2,
+      "elapsed_sec": 56.92
+    },
+    "colab_real_gpu_e7": {
+      "status": "PASS",
+      "exit_code": 0,
+      "execution_tier": "real_weights",
+      "candidate_evaluator": "WanVaeDecodedCandidateBuilder",
+      "allow_proxy_candidate": false,
+      "mock_fallbacks_used": [],
+      "grpo_steps": 2,
+      "grpo_final_loss": 2e-06,
+      "grpo_mean_reward": 0.70182,
+      "num_reloaded_tensors": 240,
+      "elapsed_sec": 8.55
+    }
+  },
+  "real_gpu_bugs_discovered_and_fixed": [
+    "E4 L4 22GB OOM: offloaded UMT5TextEncoder to CPU RAM on <32GB GPUs, ordered shard encoding before DiT load with cuda.empty_cache(), and enabled WanTransformer3DModel gradient checkpointing.",
+    "E7 bf16 Conv3d dtype mismatch: fixed SDEExplorer._resolve_module_device_and_dtype to detect bf16/fp16 backbone weights instead of breaking on leading fp32 rope/norm parameters, and cast forward inputs to model_dtype."
+  ],
+  "deferred_workloads": {
+    "colab_real_gpu_e1": "Requires live SYNAPSE_INVERSE_URL (FoundaryDiffusionRendererBackend) endpoint.",
+    "colab_real_gpu_e6": "Requires external real multi-view orbit video (--video).",
+    "serving_parity_trellis2_4model_a100": "SAM 2.1 + DINOv2-base verified ready on L4; full TRELLIS.2-4B serving parity requires A100 + trellis/flexgemm/cumesh native stack."
+  }
+}

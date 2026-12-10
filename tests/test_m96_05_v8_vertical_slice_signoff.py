@@ -64,4 +64,7 @@ def test_committed_v8_l3_signoff_report_is_honest_and_strict_json() -> None:
     assert by_id["VS-3"]["checks"]["dinov2_model_id"] == "dinov2-vitb14"
     assert by_id["VS-4"]["checks"]["fgpp_channels"] == 15
     assert by_id["VS-4"]["checks"]["fgpp_bytes_per_pixel"] == 34
-    assert by_id["VS-4"]["checks"]["gpu_tier_g_honesty_manifest"] == "pending_colab_gpu_session"
+    assert by_id["VS-4"]["checks"]["gpu_tier_g_honesty_manifest"] in (
+        "pending_colab_gpu_session",
+        "verified_l4_tier_g_core",
+    )

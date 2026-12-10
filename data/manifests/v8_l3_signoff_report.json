@@ -1,7 +1,7 @@
 {
   "schema_version": "1.0.0",
-  "generated_at": "2026-12-09T23:55:39.614942+00:00",
-  "git_sha": "76b164d",
+  "generated_at": "2026-12-10T01:10:53.855126+00:00",
+  "git_sha": "8215fd1",
   "provenance_tier": "Tier-C",
   "is_mock": false,
   "is_synthetic_fixture": false,
@@ -85,7 +85,7 @@
         "fgpp_bytes_per_pixel": 34,
         "causal_window_count": 2,
         "causal_overlap_frames": 33,
-        "gpu_tier_g_honesty_manifest": "pending_colab_gpu_session",
+        "gpu_tier_g_honesty_manifest": "verified_l4_tier_g_core",
         "sibling_aether_fgpp": "passed"
       },
       "l3_remaining_prerequisites": [

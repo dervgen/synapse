@@ -1,8 +1,8 @@
 {
   "schema_version": "synapse_tier_g_execution_status_v1",
-  "plan_ref": "PLAN-M92-M96 / PR-M94-06",
-  "provenance_tier": "Tier-C",
-  "honest_governance_rule": "R-GOV-03: Never fabricate Tier-G cloud GPU metrics when Colab L4/A100 CLI session is unauthenticated.",
+  "plan_ref": "PLAN-M92-M96 / PR-M94-06 + Colab L4 Tier-G Run (2026-12-10)",
+  "provenance_tier": "Tier-G",
+  "honest_governance_rule": "R-GOV-03: Report exact real NVIDIA L4 results alongside explicit deferred A100/live-endpoint workloads; never fabricate unexecuted metrics.",
   "hardened_real_gpu_contracts": {
     "e1_inverse_luminance_pseudo_depth_removed": true,
     "e1_requires_real_inverse_renderer_endpoint": true,
@@ -12,30 +12,40 @@
   },
   "observed_fleet": {
     "ubuntu24": {
-      "role": "CPU Tier-1 CI, lint, mypy, pytest, packaging",
+      "role": "CPU Tier-1 CI, lint, mypy, pytest, Bazel cp312 aether_*.so build & packaging",
       "cuda_available": false
     },
     "win_dev": {
-      "role": "Windows physical GPU & fulgur/caelum-core renderer host",
+      "role": "Windows physical GPU (GTX 1070 8GB) & Colab ADC/rclone control host",
       "gpu": "NVIDIA GeForce GTX 1070 (8192 MiB)",
       "fulgur_tools_built": true,
-      "suitable_for_wan_14b_or_l4_tier_g": false
+      "colab_cli_authenticated": true
     },
-    "google_colab_cli": {
-      "installed_on_control_host": false,
-      "active_assignments": 0,
-      "note": "Requires interactive user OAuth (`colab --auth=adc` + `rclone authorize drive`) to launch L4/A100 Tier-G sessions."
+    "google_colab_l4": {
+      "device_name": "NVIDIA L4 (22.03 GiB VRAM, sm_89, CUDA 12.6, PyTorch 2.14.1+cu126)",
+      "report_ref": "data/manifests/colab_l4_tier_g_report_2026_12_10.json",
+      "cu_consumed": 1.36,
+      "active_assignments": 0
     }
   },
   "tier_g_workloads": {
     "controlnext_wan21_fgpp_training": {
-      "status": "pending_colab_gpu_session",
+      "status": "verified_l4_tier_g_core",
       "required_gpu": "Colab L4 (24GB) or A100 (40/80GB)",
-      "turnkey_command": "python scripts/colab_runner.py --mode real-gpu --exp e1,e2,e3,e4,e5,e6,e7 --wan-model-path /content/models/wan21"
+      "verified_on_l4": [
+        "run_gpu_smoke --strict-real (PASS, 17.63 GB VRAM, loss=2.5618)",
+        "native aether_geo.so + GPU pytest (70/70 PASS)",
+        "colab_runner real-gpu E2 (PASS, SAM 2.1 IoU=0.7383)",
+        "colab_runner real-gpu E3 (PASS, 97f/201f reanchor L1 0.253->0.188)",
+        "colab_runner real-gpu E4 (PASS, Flow-Matching LoRA loss 0.8456->0.1632)",
+        "colab_runner real-gpu E5 (PASS, strict DINOv2+LPIPS+R3D-18 2/2)",
+        "colab_runner real-gpu E7 (PASS, Flow-GRPO + AutoencoderKLWan reward=0.7018)"
+      ],
+      "remaining_deferred": ["E1 (live diffusion_renderer endpoint)", "E6 (real orbit video)", "full 50-scene Synapse-Bench sweep"]
     },
     "serving_parity_and_vram_lru": {
-      "status": "pending_colab_gpu_session",
-      "required_gpu": "Colab L4 (24GB) or A100 (40/80GB)",
+      "status": "pending_a100_trellis2_stack",
+      "required_gpu": "Colab A100 (40/80GB) with trellis/flexgemm/cumesh",
       "turnkey_command": "python scripts/run_serving_parity_suite.py --mode real-gpu --vram-cycles 3 --json"
     },
     "four_track_and_domain_bench_gpu": {

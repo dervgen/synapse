@@ -857,7 +857,16 @@ def _resolve_or_encode_real_feature_shards(
             )
         return existing
 
-    # Encode real PR-M88-07 shards on CUDA using WanCausalVAEEncoder + UMT5TextEncoder
+    # Encode real PR-M88-07 shards on CUDA using WanCausalVAEEncoder + UMT5TextEncoder.
+    # Offload UMT5-XXL (~22.7 GB fp32 / ~11.4 GB bf16) to CPU RAM on <= 32 GB GPUs (e.g. L4/T4).
+    import gc
+
+    import torch
+
+    total_vram_gb = 0.0
+    if torch.cuda.is_available():
+        total_vram_gb = torch.cuda.get_device_properties(0).total_memory / (1024.0**3)
+    txt_device = "cpu" if total_vram_gb < 32.0 else device
     vae_enc = WanCausalVAEEncoder(
         model_path=model_id,
         device=device,
@@ -865,7 +874,7 @@ def _resolve_or_encode_real_feature_shards(
     )
     txt_enc = UMT5TextEncoder(
         model_path=model_id,
-        device=device,
+        device=txt_device,
         torch_dtype=torch_dtype,
     )
     builder = FeatureStoreBuilder(latent_encoder=vae_enc, text_encoder=txt_enc)
@@ -876,7 +885,12 @@ def _resolve_or_encode_real_feature_shards(
         caption="sks, studio spheres, key fill lighting, slow dolly, path_traced",
     )
     shard_out_dir.mkdir(parents=True, exist_ok=True)
-    return builder.build_shards(shard_out_dir)
+    shards = builder.build_shards(shard_out_dir)
+    del builder, vae_enc, txt_enc
+    gc.collect()
+    if torch.cuda.is_available():
+        torch.cuda.empty_cache()
+    return shards
 
 
 def verify_e4_real_gpu(
@@ -917,9 +931,6 @@ def verify_e4_real_gpu(
     dtype_name = str(gpu_profile.get("dtype", "float16"))
     torch_dtype = getattr(torch, dtype_name, torch.float16)
 
-    # Load real pretrained Wan DiT backbone on CUDA (ZERO mock fallback)
-    dit_module = load_real_dit_backbone(model_id, torch_dtype=torch_dtype, device="cuda")
-
     shard_dir = checkpoint_dir / "e4_real_shards"
     shard_paths = _resolve_or_encode_real_feature_shards(
         seq_track_a,
@@ -929,6 +940,10 @@ def verify_e4_real_gpu(
         device="cuda",
         torch_dtype=torch_dtype,
     )
+    # Load real pretrained Wan DiT backbone on CUDA AFTER shard encoders are freed (ZERO mock fallback)
+    dit_module = load_real_dit_backbone(model_id, torch_dtype=torch_dtype, device="cuda")
+    if hasattr(dit_module, "enable_gradient_checkpointing"):
+        dit_module.enable_gradient_checkpointing()
     cached_samples = list(iter_feature_shards(shard_paths))
     if not cached_samples:
         raise AssetNotFoundError(

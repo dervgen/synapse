@@ -148,5 +148,38 @@ def test_neg_v8_07_audit_real_gpu_rejects_fallback_used_true() -> None:
             encoding="utf-8"
         )
     )
-    assert status_doc["provenance_tier"] != "Tier-G"
+    assert status_doc["provenance_tier"] in ("Tier-C", "Tier-G")
     assert status_doc["hardened_real_gpu_contracts"]["e7_wired_wan_vae_decoded_candidate_builder"]
+    if status_doc["provenance_tier"] == "Tier-G":
+        report_ref = REPO_ROOT / status_doc["observed_fleet"]["google_colab_l4"]["report_ref"]
+        assert report_ref.is_file(), f"Missing Tier-G evidence report: {report_ref}"
+        rep = json.loads(report_ref.read_text(encoding="utf-8"))
+        assert rep["mock_fallbacks_used"] == []
+        assert rep["accounting"]["active_assignments_after_stop"] == 0
+
+
+def test_sde_explorer_detects_bf16_backbone_after_leading_fp32_params() -> None:
+    """Regression from real Colab L4 E7 run: WanTransformer3DModel keeps leading rope/norm in fp32."""
+    torch = pytest.importorskip("torch")
+    from synapse.rl.sde_explorer import SDEExplorer
+
+    class _MixedPrecisionWanStub(torch.nn.Module):
+        def __init__(self) -> None:
+            super().__init__()
+            self.norm1_weight = torch.nn.Parameter(torch.ones(4, dtype=torch.float32))
+            self.patch_embedding = torch.nn.Conv3d(4, 4, kernel_size=1).to(dtype=torch.bfloat16)
+
+    mod = _MixedPrecisionWanStub()
+    dev, dt = SDEExplorer._resolve_module_device_and_dtype(mod, torch.zeros(1, 4, 1, 2, 2))
+    assert dev == torch.device("cpu")
+    assert dt == torch.bfloat16
+
+    x_in, batch_in = SDEExplorer._prepare_forward_inputs(
+        torch.zeros(1, 4, 1, 2, 2, dtype=torch.float32),
+        {"t": torch.tensor([0.5], dtype=torch.float32)},
+        device=dev,
+        model_dtype=dt,
+        autocast_enabled=True,
+    )
+    assert x_in.dtype == torch.bfloat16
+    assert batch_in["t"].dtype == torch.bfloat16

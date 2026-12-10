@@ -234,7 +234,10 @@ def _verify_vs4(siblings: dict[str, str]) -> dict[str, Any]:
         )
     )
     tier_g_state = gpu_status["tier_g_workloads"]["controlnext_wan21_fgpp_training"]["status"]
-    _req(tier_g_state == "pending_colab_gpu_session", "unexpected tier-g state")
+    _req(
+        tier_g_state in ("pending_colab_gpu_session", "verified_l4_tier_g_core"),
+        f"unexpected tier-g state: {tier_g_state}",
+    )
 
     return {
         "slice_id": "VS-4",
