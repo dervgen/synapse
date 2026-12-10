@@ -17,7 +17,6 @@ from synapse.io.report_kit import (
     render_status_badge,
 )
 from synapse.render_core.rasterizer import rasterize_ortho_normal_diagnostic
-from synapse.viewer.report_kit import render_html_document as viewer_render_html_document
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 
@@ -65,7 +64,16 @@ def test_neg_m99_02_shared_io_png_glb_report_kit_and_rasterizer(tmp_path: Path) 
     badge = render_status_badge("<script>alert(1)</script>", state="fail")
     assert "<script>" not in badge and "&lt;script&gt;" in badge
     html_doc = render_html_document("Test <Report>", badge)
-    assert html_doc == viewer_render_html_document("Test <Report>", badge)
+    assert "<!DOCTYPE html>" in html_doc and "<title>Test &lt;Report&gt;</title>" in html_doc
+    html_zh = render_html_document(
+        "Test",
+        badge,
+        lang="zh-CN",
+        head_extra='<meta name="viewport" content="width=device-width">',
+        use_default_css=False,
+        extra_css="body{margin:0}",
+    )
+    assert '<html lang="zh-CN">' in html_zh and "body{margin:0}" in html_zh
     assert "http://" not in html_doc and "https://" not in html_doc
     md = render_markdown_table(["Model", "Status"], [["WC01", "PASS"]])
     assert "| WC01 | PASS |" in md

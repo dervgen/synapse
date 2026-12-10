@@ -3,7 +3,6 @@
 
 from __future__ import annotations
 
-import base64
 import html
 import json
 import math
@@ -12,6 +11,7 @@ from typing import Any
 import numpy as np
 
 from synapse.io.png import encode_png_stdlib
+from synapse.io.report_kit import png_bytes_data_uri, render_html_document
 
 RUBRIC_DESCRIPTIONS: tuple[tuple[str, str, str], ...] = (
     (
@@ -268,10 +268,6 @@ def render_slice_montage_png(
     return encode_png_stdlib(canvas)
 
 
-def _b64_png(png_bytes: bytes) -> str:
-    return "data:image/png;base64," + base64.b64encode(png_bytes).decode("ascii")
-
-
 def render_blueprint_review_html(
     *,
     slot_id: str,
@@ -296,7 +292,7 @@ def render_blueprint_review_html(
     view_cards = []
     for v_name in ("front", "back", "left", "right", "top", "iso"):
         if v_name in view_pngs:
-            src = _b64_png(view_pngs[v_name])
+            src = png_bytes_data_uri(view_pngs[v_name])
             view_cards.append(
                 f'<div class="card"><div class="card-title">{v_name.upper()}</div>'
                 f'<img src="{src}" alt="{esc_slot} {v_name} preview" /></div>'
@@ -325,46 +321,39 @@ def render_blueprint_review_html(
             "</select></td></tr>"
         )
 
-    slice_uri = _b64_png(slice_montage_png)
+    slice_uri = png_bytes_data_uri(slice_montage_png)
     mode_badge = "MULTI-PART ASSEMBLY" if is_assembly else "SINGLE PART"
 
-    return f"""<!DOCTYPE html>
-<html lang="zh-CN">
-<head>
-<meta charset="utf-8" />
-<meta name="viewport" content="width=device-width, initial-scale=1" />
-<title>BlueprintBench-v1 Review · {esc_slot}</title>
-<style>
-  :root {{
+    review_css = """
+  :root {
     --bg: #0f1117; --panel: #181a20; --border: #2a2f3d;
     --text: #e2e8f0; --muted: #94a3b8; --accent: #6366f1; --ok: #10b981;
-  }}
-  body {{ margin: 0; padding: 20px; background: var(--bg); color: var(--text);
-         font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }}
-  h1, h2 {{ margin: 0 0 12px 0; font-weight: 600; }}
-  .badge {{ display: inline-block; padding: 3px 10px; border-radius: 999px; font-size: 12px;
-            background: rgba(99,102,241,0.2); color: #a5b4fc; border: 1px solid var(--accent); }}
-  .panel {{ background: var(--panel); border: 1px solid var(--border); border-radius: 10px;
-            padding: 16px; margin-bottom: 16px; }}
-  .grid-6 {{ display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 12px; }}
-  .card {{ background: #12141a; border: 1px solid var(--border); border-radius: 8px; padding: 8px; text-align: center; }}
-  .card-title {{ font-size: 11px; letter-spacing: 0.08em; color: var(--muted); margin-bottom: 6px; }}
-  .card img {{ width: 100%; max-width: 200px; border-radius: 4px; display: block; margin: 0 auto; }}
-  .slice-strip {{ width: 100%; overflow-x: auto; }}
-  .slice-strip img {{ max-width: 100%; border-radius: 6px; border: 1px solid var(--border); }}
-  table {{ width: 100%; border-collapse: collapse; font-size: 13px; }}
-  th, td {{ text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--border); vertical-align: top; }}
-  th {{ color: var(--muted); font-weight: 600; }}
-  code {{ font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; color: #c7d2fe; }}
-  .muted {{ color: var(--muted); font-size: 12px; }}
-  select, input {{ background: #0f1117; color: var(--text); border: 1px solid var(--border);
-                   border-radius: 6px; padding: 6px 8px; font-size: 13px; }}
-  pre {{ background: #0b0d12; border: 1px solid var(--border); border-radius: 8px; padding: 12px;
-         overflow-x: auto; font-size: 12px; color: #86efac; }}
-</style>
-</head>
-<body>
-  <div class="panel">
+  }
+  body { margin: 0; padding: 20px; background: var(--bg); color: var(--text);
+         font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
+  h1, h2 { margin: 0 0 12px 0; font-weight: 600; }
+  .badge { display: inline-block; padding: 3px 10px; border-radius: 999px; font-size: 12px;
+            background: rgba(99,102,241,0.2); color: #a5b4fc; border: 1px solid var(--accent); }
+  .panel { background: var(--panel); border: 1px solid var(--border); border-radius: 10px;
+            padding: 16px; margin-bottom: 16px; }
+  .grid-6 { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 12px; }
+  .card { background: #12141a; border: 1px solid var(--border); border-radius: 8px; padding: 8px; text-align: center; }
+  .card-title { font-size: 11px; letter-spacing: 0.08em; color: var(--muted); margin-bottom: 6px; }
+  .card img { width: 100%; max-width: 200px; border-radius: 4px; display: block; margin: 0 auto; }
+  .slice-strip { width: 100%; overflow-x: auto; }
+  .slice-strip img { max-width: 100%; border-radius: 6px; border: 1px solid var(--border); }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--border); vertical-align: top; }
+  th { color: var(--muted); font-weight: 600; }
+  code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; color: #c7d2fe; }
+  .muted { color: var(--muted); font-size: 12px; }
+  select, input { background: #0f1117; color: var(--text); border: 1px solid var(--border);
+                   border-radius: 6px; padding: 6px 8px; font-size: 13px; }
+  pre { background: #0b0d12; border: 1px solid var(--border); border-radius: 8px; padding: 12px;
+         overflow-x: auto; font-size: 12px; color: #86efac; }
+""".strip()
+
+    body_html = f"""  <div class="panel">
     <h1>BlueprintBench-v1 人工核查看板 · <code>{esc_slot}</code> <span class="badge">{mode_badge}</span></h1>
     <p class="muted">SYN-RFC-0077 · NEG-BP09 人工签核前置审计 · training_allowed=false (Zero-CDN Self-Contained HTML)</p>
     <table>
@@ -428,10 +417,15 @@ def render_blueprint_review_html(
   }});
   updateCmd();
 }})();
-</script>
-</body>
-</html>
-"""
+</script>"""
+    return render_html_document(
+        f"BlueprintBench-v1 Review · {slot_id}",
+        body_html,
+        lang="zh-CN",
+        head_extra='<meta name="viewport" content="width=device-width, initial-scale=1" />',
+        extra_css=review_css,
+        use_default_css=False,
+    )
 
 
 def render_blueprint_review_markdown(

@@ -11,6 +11,7 @@ from typing import Any
 import numpy as np
 
 from synapse.io.png import encode_png_stdlib
+from synapse.io.report_kit import render_html_document
 from synapse.recon.wgp_geo.schema import WgpGeoBlueprint
 
 
@@ -376,13 +377,7 @@ def render_wgp_roundtrip_html(summary: dict[str, Any]) -> str:
             "</tr>"
         )
     table_body = "\n".join(rows_html)
-    return (
-        "<!doctype html><html lang='en'><head><meta charset='utf-8'/>"
-        "<title>WGP-RoundTrip-Bench v1 (SYN-RFC-0078)</title>"
-        "<style>body{font-family:system-ui,sans-serif;background:#0f172a;color:#e2e8f0;padding:24px}"
-        "table{border-collapse:collapse;width:100%;margin-top:16px}"
-        "th,td{border:1px solid #334155;padding:10px;text-align:left}"
-        "th{background:#1e293b}code{color:#93c5fd}</style></head><body>"
+    body = (
         "<h1>WGP-RoundTrip-Bench v1 &mdash; 3-Gate Ground-Truth Attribution Report</h1>"
         f"<p>Provenance Tier: <code>{html.escape(str(summary.get('provenance_tier', 'Tier-S')))}</code> | "
         f"Tautological Self-Check: <b>{bool(summary.get('tautological_self_check', True))}</b> | "
@@ -391,5 +386,10 @@ def render_wgp_roundtrip_html(summary: dict[str, Any]) -> str:
         "<table><thead><tr><th>Slot ID</th><th>Tier</th><th>Gate A (Drift / F1@2mm)</th>"
         "<th>Gate B (Part-Graph F1)</th><th>Gate C Chamfer (1-Shot &rarr; Loop)</th>"
         "<th>Gate C 8-View Holdout SSIM</th><th>Status</th></tr></thead>"
-        f"<tbody>{table_body}</tbody></table></body></html>\n"
+        f"<tbody>{table_body}</tbody></table>"
+    )
+    return render_html_document(
+        "WGP-RoundTrip-Bench v1 (SYN-RFC-0078)",
+        body,
+        extra_css="th{background:#1e293b}code{color:#93c5fd}",
     )

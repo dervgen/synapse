@@ -28,6 +28,7 @@ from synapse.bench.blueprint_curator import (
 )
 from synapse.errors import AssetNotFoundError, ContractValidationError
 from synapse.io.png import encode_png_stdlib
+from synapse.io.report_kit import render_html_document
 from synapse.metrics.blueprint_fidelity import (
     compute_blueprint_fidelity_metrics,
     compute_finger_separation_score,
@@ -447,25 +448,7 @@ def _render_bench_html(report: BlueprintBenchReport) -> str:
             f"<td>{badge}</td></tr>"
         )
     status = "ALL GATES PASSED" if report.all_passed else "GATE FAILURE"
-    return f"""<!DOCTYPE html>
-<html lang="zh-CN">
-<head>
-<meta charset="utf-8" />
-<title>BlueprintBench-v1 Ablation Report (SYN-RFC-0077)</title>
-<style>
-  body {{ margin:0; padding:20px; background:#0f1117; color:#e2e8f0;
-         font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif; }}
-  .panel {{ background:#181a20; border:1px solid #2a2f3d; border-radius:10px; padding:16px; }}
-  table {{ width:100%; border-collapse:collapse; font-size:13px; margin-top:12px; }}
-  th, td {{ text-align:left; padding:8px 10px; border-bottom:1px solid #2a2f3d; }}
-  th {{ color:#94a3b8; }}
-  code {{ color:#c7d2fe; font-family:ui-monospace,Menlo,monospace; }}
-  .ok {{ color:#10b981; font-weight:600; }}
-  .fail {{ color:#ef4444; font-weight:600; }}
-</style>
-</head>
-<body>
-  <div class="panel">
+    body = f"""  <div class="panel">
     <h1>BlueprintBench-v1 · 4-Recipe Ablation Report ({status})</h1>
     <p>Mode: <code>{html.escape(report.mode)}</code> · Approved Curated Gold Slots:
        <code>{report.approved_gold_count}/{report.total_manifest_slots}</code> · Zero-CDN HTML</p>
@@ -476,10 +459,18 @@ def _render_bench_html(report: BlueprintBenchReport) -> str:
       </tr>
       {"".join(rows)}
     </table>
-  </div>
-</body>
-</html>
-"""
+  </div>"""
+    return render_html_document(
+        "BlueprintBench-v1 Ablation Report (SYN-RFC-0077)",
+        body,
+        lang="zh-CN",
+        extra_css=(
+            ".panel { background:#181a20; border:1px solid #2a2f3d; border-radius:10px; padding:16px; }\n"
+            "code { color:#c7d2fe; font-family:ui-monospace,Menlo,monospace; }\n"
+            ".ok { color:#10b981; font-weight:600; }\n"
+            ".fail { color:#ef4444; font-weight:600; }"
+        ),
+    )
 
 
 def run_blueprint_bench_ablation(
