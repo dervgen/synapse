@@ -258,3 +258,61 @@ def default_hand_wrinkle_bindings(side: Literal["l", "r"] = "l") -> list[JointWr
             driver_mode="edge_strain",
         ),
     ]
+
+
+def default_body_wrinkle_bindings(side: Literal["l", "r"] = "l") -> list[JointWrinkleBindingSpec]:
+    """Return canonical 4-channel limb/body joint bindings (elbow/knee/wrist/neck)."""
+    return [
+        JointWrinkleBindingSpec(
+            region="elbow_inner_crease",
+            bone_name=f"lowerarm_{side}",
+            rotation_axis=0,
+            rest_angle_deg=0.0,
+            full_compress_deg=120.0,
+            full_stretch_deg=-10.0,
+            mask_channel=0,
+            mask_atlas_index=0,
+            compress_gain=1.15,
+            stretch_gain=0.9,
+            driver_mode="hybrid_max",
+        ),
+        JointWrinkleBindingSpec(
+            region="knee_posterior",
+            bone_name=f"calf_{side}",
+            rotation_axis=0,
+            rest_angle_deg=0.0,
+            full_compress_deg=125.0,
+            full_stretch_deg=-5.0,
+            mask_channel=1,
+            mask_atlas_index=0,
+            compress_gain=1.2,
+            stretch_gain=0.9,
+            driver_mode="hybrid_max",
+        ),
+        JointWrinkleBindingSpec(
+            region="wrist_flexion",
+            bone_name=f"hand_{side}",
+            rotation_axis=0,
+            rest_angle_deg=0.0,
+            full_compress_deg=75.0,
+            full_stretch_deg=-45.0,
+            mask_channel=2,
+            mask_atlas_index=0,
+            compress_gain=1.1,
+            stretch_gain=0.95,
+            driver_mode="hybrid_max",
+        ),
+        JointWrinkleBindingSpec(
+            region="neck_platysma",
+            bone_name="neck_01",
+            rotation_axis=0,
+            rest_angle_deg=0.0,
+            full_compress_deg=40.0,
+            full_stretch_deg=-35.0,
+            mask_channel=3,
+            mask_atlas_index=0,
+            compress_gain=1.0,
+            stretch_gain=1.0,
+            driver_mode="edge_strain",
+        ),
+    ]

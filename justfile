@@ -167,6 +167,14 @@ wgp-roundtrip-bench-replay *args:
 wgp-calib-verify *args:
     PYTHONPATH=python python3 -m synapse.cli bench --json wgp --suite calib --html --output-dir outputs/wgp_calib_v1 {{args}}
 
+# SkinWrinkleBench-v1 fast 6-case Fitzpatrick I-VI & joint-crease gate (SYN-RFC-0079)
+skin-wrinkle-bench-fast *args:
+    uv run python benchmarks/skin_wrinkle_bench/evaluate.py --mode fast --json {{args}}
+
+# SkinWrinkleBench-v1 full replay 6-case evaluation & Antigravity Markdown dashboard (SYN-RFC-0079)
+skin-wrinkle-bench-replay *args:
+    uv run python benchmarks/skin_wrinkle_bench/evaluate.py --mode replay --json {{args}}
+
 # RSI-Flywheel-Eval closed-loop monotonic progression & rollback gate (SYN-RFC-0076)
 rsi-flywheel-eval *args:
     PYTHONPATH=python python3 scripts/run_rsi_flywheel_eval.py --mode fast --json {{args}}
