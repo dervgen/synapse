@@ -1,0 +1,512 @@
+# Copyright 2026 Sautille-Stroke / DervGen. All rights reserved.
+"""Image-to-WGP-Geo Inverse Decomposer & 3-Round Render-Residual Closed-Loop Refiner.
+
+Implements ``SYN-RFC-0078 PR-WG08`` (Tier 2, zero heavy runtime dependencies):
+  - ``VlmWgpBackend`` protocol for pluggable VLM/API program synthesis & graph patching.
+  - ``AnalyticalVisionDecomposer`` deterministic multi-view orthographic inverse parser
+    routing parts across ``revolve``, ``extrude``, ``quad_loft``, ``mirror``,
+    ``template_prior``, and ``field_leaf`` while obeying ``NEG-WG01..04``.
+  - ``refine_blueprint_closed_loop`` 3-round render-residual coordinate/patch refinement.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Any, Protocol
+
+import numpy as np
+
+from synapse.errors import ContractValidationError
+from synapse.metrics.blueprint_fidelity import rasterize_mesh_ortho_mask
+from synapse.recon.blueprint.schema import BlueprintDomainCategory, BlueprintTopologyPolicy
+from synapse.recon.wgp_geo.compiler import CompiledWgpAsset, WgpGeoCompiler
+from synapse.recon.wgp_geo.contour_snap import (
+    detect_rotational_symmetry_and_profile,
+    extract_extrude_loops_from_ortho,
+    extract_tubular_spine_and_radii,
+    trace_mask_boundary_loops,
+)
+from synapse.recon.wgp_geo.schema import (
+    FieldLeafOp,
+    GeoConnection,
+    GeoOperator,
+    GeoParamDef,
+    GeoPart,
+    ModifierOp,
+    TemplatePriorOp,
+    WgpGeoBlueprint,
+    verify_wgp_geo_blueprint,
+)
+
+
+@dataclass(frozen=True)
+class PartVisualObservation:
+    """Observed orthographic masks & domain metadata for one segmented part."""
+
+    part_id: str
+    ortho_masks: dict[str, np.ndarray]
+    metric_bbox_m: tuple[float, float, float]
+    domain_category: BlueprintDomainCategory = "generic_rigid"
+    topology_policy: BlueprintTopologyPolicy = "strict"
+    local_offset_m: tuple[float, float, float] = (0.0, 0.0, 0.0)
+    mirror_from_part_id: str | None = None
+    attach_to: str | None = None
+    field_leaf_pack_relpath: str | None = None
+    prefer_op: str | None = None  # optional hint: 'revolve'|'extrude'|'quad_loft'
+
+
+@dataclass(frozen=True)
+class ClosedLoopRoundRecord:
+    """Diagnostic record for one closed-loop render-residual refinement round."""
+
+    round_index: int
+    mean_ortho_iou: float
+    per_view_iou: dict[str, float]
+    resolved_params: dict[str, float]
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "round_index": self.round_index,
+            "mean_ortho_iou": round(self.mean_ortho_iou, 6),
+            "per_view_iou": {k: round(v, 6) for k, v in self.per_view_iou.items()},
+            "resolved_params": {k: round(v, 6) for k, v in self.resolved_params.items()},
+        }
+
+
+@dataclass(frozen=True)
+class InverseDecompositionResult:
+    """Result of ``Image -> WGP-Geo`` decomposition and closed-loop refinement."""
+
+    blueprint: WgpGeoBlueprint
+    compiled: CompiledWgpAsset
+    initial_ortho_iou: float
+    final_ortho_iou: float
+    rounds: list[ClosedLoopRoundRecord] = field(default_factory=list)
+    backend_name: str = "analytical_vision_v1"
+
+    def to_summary_dict(self) -> dict[str, Any]:
+        return {
+            "blueprint_id": self.blueprint.blueprint_id,
+            "backend": self.backend_name,
+            "part_count": len(self.blueprint.parts),
+            "initial_ortho_iou": round(self.initial_ortho_iou, 6),
+            "final_ortho_iou": round(self.final_ortho_iou, 6),
+            "iou_gain": round(self.final_ortho_iou - self.initial_ortho_iou, 6),
+            "all_manifold": self.compiled.all_manifold,
+            "geometry_sha256": self.compiled.geometry_sha256,
+            "rounds": [r.to_dict() for r in self.rounds],
+        }
+
+
+class VlmWgpBackend(Protocol):
+    """Pluggable VLM backend protocol for ``Image -> WGP-Geo`` program synthesis & patching."""
+
+    name: str
+
+    def propose_blueprint(
+        self,
+        *,
+        blueprint_id: str,
+        category: str,
+        metric_bbox_m: tuple[float, float, float],
+        ortho_masks: dict[str, np.ndarray],
+        part_observations: list[PartVisualObservation] | None = None,
+    ) -> WgpGeoBlueprint: ...
+
+    def propose_graph_patch(
+        self,
+        blueprint: WgpGeoBlueprint,
+        *,
+        round_index: int,
+        per_view_iou: dict[str, float],
+    ) -> WgpGeoBlueprint: ...
+
+
+def _evaluate_ortho_view_ious(
+    compiled: CompiledWgpAsset,
+    target_masks: dict[str, np.ndarray],
+    bbox_min: np.ndarray,
+    bbox_max: np.ndarray,
+) -> tuple[float, dict[str, float]]:
+    per_view: dict[str, float] = {}
+    for vid in ("front", "right", "top", "left", "back"):
+        if vid not in target_masks:
+            continue
+        tgt = np.asarray(target_masks[vid], dtype=bool)
+        gsize = int(tgt.shape[0])
+        ren = rasterize_mesh_ortho_mask(
+            compiled.merged_vertices,
+            compiled.merged_faces,
+            view=vid,
+            grid_size=gsize,
+            bbox_min=bbox_min,
+            bbox_max=bbox_max,
+        )
+        uni = int(np.sum(ren | tgt))
+        per_view[vid] = float(np.sum(ren & tgt)) / float(uni) if uni > 0 else 1.0
+    mean_iou = float(np.mean(list(per_view.values()))) if per_view else 0.0
+    return mean_iou, per_view
+
+
+def _classify_and_snap_part(
+    obs: PartVisualObservation,
+    params_out: list[GeoParamDef],
+) -> GeoPart:
+    """Deterministically route a segmented part observation to its canonical WGP-Geo operator."""
+    if obs.mirror_from_part_id:
+        return GeoPart(
+            part_id=obs.part_id,
+            domain_category=obs.domain_category,
+            topology_policy=obs.topology_policy,
+            local_offset_m=obs.local_offset_m,
+            operator=ModifierOp(
+                kind="mirror",
+                axis="X",
+                source_part_id=obs.mirror_from_part_id,
+            ),
+        )
+
+    # Enforce NEG-WG02 organic detail routing
+    if obs.domain_category == "head_detail":
+        return GeoPart(
+            part_id=obs.part_id,
+            domain_category="head_detail",
+            topology_policy="open_surface_allowed",
+            local_offset_m=obs.local_offset_m,
+            operator=TemplatePriorOp(family="gnm_v3_head"),
+        )
+    if obs.domain_category in ("hair_groom", "hair_clumps"):
+        if not obs.field_leaf_pack_relpath:
+            raise ContractValidationError(
+                f"NEG-WG02: hair part '{obs.part_id}' requires field_leaf_pack_relpath.",
+                agent_fix_hint="Provide a hair_groom_pack manifest relpath for hair parts.",
+            )
+        return GeoPart(
+            part_id=obs.part_id,
+            domain_category=obs.domain_category,
+            topology_policy="curve_bundle",
+            local_offset_m=obs.local_offset_m,
+            operator=FieldLeafOp(
+                engine="hair_groom_pack", pack_relpath=obs.field_leaf_pack_relpath
+            ),
+        )
+    if obs.domain_category == "hand_detail":
+        if not obs.field_leaf_pack_relpath:
+            raise ContractValidationError(
+                f"NEG-WG02: hand_detail part '{obs.part_id}' requires field_leaf_pack_relpath.",
+                agent_fix_hint="Provide a slice_sdf_512 blueprint pack relpath for hand_detail.",
+            )
+        return GeoPart(
+            part_id=obs.part_id,
+            domain_category="hand_detail",
+            topology_policy="strict",
+            local_offset_m=obs.local_offset_m,
+            operator=FieldLeafOp(engine="slice_sdf_512", pack_relpath=obs.field_leaf_pack_relpath),
+        )
+
+    front = obs.ortho_masks.get("front")
+    side = (
+        obs.ortho_masks.get("right") if "right" in obs.ortho_masks else obs.ortho_masks.get("left")
+    )
+    top = obs.ortho_masks.get("top")
+    if front is None and top is None:
+        raise ContractValidationError(
+            f"Part '{obs.part_id}' requires at least 'front' or 'top' orthographic mask.",
+            agent_fix_hint="Provide front/right/top boolean ortho masks for inverse decomposition.",
+        )
+
+    # Check if top view has multi-hole planar profile (bracket/flange -> extrude)
+    top_has_multiple_holes = False
+    if top is not None:
+        _, holes = trace_mask_boundary_loops(top, min_loop_area_px=6.0)
+        top_has_multiple_holes = len(holes) >= 2
+
+    op: GeoOperator
+    p_prefix = obs.part_id.replace("-", "_")
+
+    if obs.prefer_op == "extrude" or (
+        obs.prefer_op is None and top is not None and top_has_multiple_holes
+    ):
+        assert top is not None
+        ext_res = extract_extrude_loops_from_ortho(
+            top, side_mask=side if side is not None else front, metric_bbox_m=obs.metric_bbox_m
+        )
+        dp_name = f"{p_prefix}_depth"
+        d0 = ext_res.operator.depth_m
+        params_out.append(
+            GeoParamDef(
+                name=dp_name, default_value=d0, min_value=max(d0 * 0.5, 0.001), max_value=d0 * 1.6
+            )
+        )
+        op = ext_res.operator.model_copy(update={"depth_param": dp_name})
+    elif obs.prefer_op == "quad_loft":
+        assert front is not None
+        ql_res = extract_tubular_spine_and_radii(
+            front,
+            side_mask=side,
+            metric_bbox_m=obs.metric_bbox_m,
+            open_ends=(obs.topology_policy == "open_surface_allowed"),
+        )
+        op = ql_res.operator
+    else:
+        # Test rotational symmetry first on front/side/top
+        if front is not None:
+            rev_res = detect_rotational_symmetry_and_profile(
+                front, side_mask=side, top_mask=top, metric_bbox_m=obs.metric_bbox_m
+            )
+            if obs.prefer_op == "revolve" or rev_res.is_rotationally_symmetric:
+                rp_name = f"{p_prefix}_r_scale"
+                hp_name = f"{p_prefix}_h_scale"
+                params_out.append(
+                    GeoParamDef(name=rp_name, default_value=1.0, min_value=0.65, max_value=1.40)
+                )
+                params_out.append(
+                    GeoParamDef(name=hp_name, default_value=1.0, min_value=0.65, max_value=1.40)
+                )
+                op = rev_res.operator.model_copy(
+                    update={"radial_scale_param": rp_name, "height_scale_param": hp_name}
+                )
+            elif top is not None:
+                ext_res = extract_extrude_loops_from_ortho(
+                    top,
+                    side_mask=side if side is not None else front,
+                    metric_bbox_m=obs.metric_bbox_m,
+                )
+                dp_name = f"{p_prefix}_depth"
+                d0 = ext_res.operator.depth_m
+                params_out.append(
+                    GeoParamDef(
+                        name=dp_name,
+                        default_value=d0,
+                        min_value=max(d0 * 0.5, 0.001),
+                        max_value=d0 * 1.6,
+                    )
+                )
+                op = ext_res.operator.model_copy(update={"depth_param": dp_name})
+            else:
+                ql_res = extract_tubular_spine_and_radii(
+                    front, side_mask=side, metric_bbox_m=obs.metric_bbox_m
+                )
+                op = ql_res.operator
+        else:
+            assert top is not None
+            ext_res = extract_extrude_loops_from_ortho(top, metric_bbox_m=obs.metric_bbox_m)
+            op = ext_res.operator
+
+    return GeoPart(
+        part_id=obs.part_id,
+        domain_category=obs.domain_category,
+        topology_policy=obs.topology_policy,
+        attach_to=obs.attach_to,
+        local_offset_m=obs.local_offset_m,
+        operator=op,
+    )
+
+
+class AnalyticalVisionDecomposer:
+    """Deterministic multi-view ``Image -> WGP-Geo`` inverse decomposer (zero GPU/VLM cost)."""
+
+    name: str = "analytical_vision_v1"
+
+    def propose_blueprint(
+        self,
+        *,
+        blueprint_id: str,
+        category: str,
+        metric_bbox_m: tuple[float, float, float],
+        ortho_masks: dict[str, np.ndarray],
+        part_observations: list[PartVisualObservation] | None = None,
+    ) -> WgpGeoBlueprint:
+        obs_list = part_observations or [
+            PartVisualObservation(
+                part_id="primary_body",
+                ortho_masks=ortho_masks,
+                metric_bbox_m=metric_bbox_m,
+            )
+        ]
+        params: list[GeoParamDef] = []
+        parts: list[GeoPart] = []
+        connections: list[GeoConnection] = []
+        head_id: str | None = None
+
+        for obs in obs_list:
+            part = _classify_and_snap_part(obs, params)
+            parts.append(part)
+            if part.domain_category == "head_detail" and head_id is None:
+                head_id = part.part_id
+
+        # Automatically wire hair parts via scalp_surface_attach (NEG-WG04 / NEG-BP06)
+        if head_id is not None:
+            for part in parts:
+                if part.domain_category in ("hair_groom", "hair_clumps"):
+                    connections.append(
+                        GeoConnection(
+                            parent_part_id=head_id,
+                            child_part_id=part.part_id,
+                            connector_mode="scalp_surface_attach",
+                        )
+                    )
+
+        bp = WgpGeoBlueprint(
+            blueprint_id=blueprint_id,
+            category=category,
+            metric_bbox_m=metric_bbox_m,
+            params=params,
+            parts=parts,
+            connections=connections,
+        )
+        verify_wgp_geo_blueprint(bp)
+        return bp
+
+    def propose_graph_patch(
+        self,
+        blueprint: WgpGeoBlueprint,
+        *,
+        round_index: int,
+        per_view_iou: dict[str, float],
+    ) -> WgpGeoBlueprint:
+        """Identity structural patch hook (continuous parameters refined via coordinate search)."""
+        _ = (round_index, per_view_iou)
+        return blueprint
+
+
+def refine_blueprint_closed_loop(
+    blueprint: WgpGeoBlueprint,
+    target_ortho_masks: dict[str, np.ndarray],
+    *,
+    bbox_min: np.ndarray,
+    bbox_max: np.ndarray,
+    base_dir: Path | None = None,
+    max_rounds: int = 3,
+    init_overrides: dict[str, float] | None = None,
+    backend: VlmWgpBackend | None = None,
+) -> InverseDecompositionResult:
+    """Execute up to ``max_rounds`` closed-loop compile -> render -> residual -> patch cycles."""
+    compiler = WgpGeoCompiler(base_dir=base_dir)
+    current_bp = blueprint
+    current_params: dict[str, float] = {
+        p.name: float((init_overrides or {}).get(p.name, p.default_value))
+        for p in current_bp.params
+    }
+    ranges: dict[str, tuple[float, float]] = {
+        p.name: (
+            float(p.min_value) if p.min_value is not None else p.default_value * 0.5,
+            float(p.max_value) if p.max_value is not None else p.default_value * 1.5,
+        )
+        for p in current_bp.params
+    }
+
+    compiled = compiler.compile(current_bp, param_overrides=current_params)
+    init_iou, per_view = _evaluate_ortho_view_ious(compiled, target_ortho_masks, bbox_min, bbox_max)
+    best_iou = init_iou
+    rounds: list[ClosedLoopRoundRecord] = [
+        ClosedLoopRoundRecord(
+            round_index=0,
+            mean_ortho_iou=init_iou,
+            per_view_iou=per_view,
+            resolved_params=dict(current_params),
+        )
+    ]
+
+    step_schedule = (0.12, 0.05, 0.02)
+    for r_idx in range(1, max(1, max_rounds) + 1):
+        if backend is not None:
+            patched = backend.propose_graph_patch(
+                current_bp, round_index=r_idx, per_view_iou=per_view
+            )
+            if patched is not current_bp:
+                try:
+                    c_patch = compiler.compile(patched, param_overrides=current_params)
+                    iou_p, pv_p = _evaluate_ortho_view_ious(
+                        c_patch, target_ortho_masks, bbox_min, bbox_max
+                    )
+                    if iou_p > best_iou + 1e-5:
+                        current_bp = patched
+                        compiled = c_patch
+                        best_iou = iou_p
+                        per_view = pv_p
+                except ContractValidationError:
+                    pass
+
+        ratio = step_schedule[min(r_idx - 1, len(step_schedule) - 1)]
+        for pname, (lo, hi) in ranges.items():
+            delta = (hi - lo) * ratio
+            for sign in (-1.0, 1.0):
+                trial = dict(current_params)
+                trial[pname] = float(np.clip(current_params[pname] + sign * delta, lo, hi))
+                try:
+                    cand_comp = compiler.compile(current_bp, param_overrides=trial)
+                except ContractValidationError:
+                    continue
+                cand_iou, cand_pv = _evaluate_ortho_view_ious(
+                    cand_comp, target_ortho_masks, bbox_min, bbox_max
+                )
+                if cand_iou > best_iou + 1e-5:
+                    best_iou = cand_iou
+                    per_view = cand_pv
+                    current_params = trial
+                    compiled = cand_comp
+                    break
+
+        rounds.append(
+            ClosedLoopRoundRecord(
+                round_index=r_idx,
+                mean_ortho_iou=best_iou,
+                per_view_iou=per_view,
+                resolved_params=dict(current_params),
+            )
+        )
+
+    # Bake refined parameter defaults into returned blueprint
+    updated_params = [
+        p.model_copy(
+            update={"default_value": round(current_params.get(p.name, p.default_value), 6)}
+        )
+        for p in current_bp.params
+    ]
+    final_bp = current_bp.model_copy(update={"params": updated_params})
+    return InverseDecompositionResult(
+        blueprint=final_bp,
+        compiled=compiled,
+        initial_ortho_iou=init_iou,
+        final_ortho_iou=best_iou,
+        rounds=rounds,
+        backend_name=backend.name if backend is not None else "coordinate_refiner_v1",
+    )
+
+
+def decompose_views_to_wgp_geo(
+    *,
+    blueprint_id: str,
+    category: str,
+    metric_bbox_m: tuple[float, float, float],
+    ortho_masks: dict[str, np.ndarray],
+    bbox_min: np.ndarray | None = None,
+    bbox_max: np.ndarray | None = None,
+    part_observations: list[PartVisualObservation] | None = None,
+    backend: VlmWgpBackend | None = None,
+    base_dir: Path | None = None,
+    max_rounds: int = 3,
+) -> InverseDecompositionResult:
+    """End-to-end ``Image -> WGP-Geo`` decomposition + 3-round render-residual refinement."""
+    active_backend: VlmWgpBackend = backend or AnalyticalVisionDecomposer()
+    proposal = active_backend.propose_blueprint(
+        blueprint_id=blueprint_id,
+        category=category,
+        metric_bbox_m=metric_bbox_m,
+        ortho_masks=ortho_masks,
+        part_observations=part_observations,
+    )
+    half = 0.5 * np.asarray(metric_bbox_m, dtype=np.float64)
+    bmin = bbox_min if bbox_min is not None else -half * 1.35
+    bmax = bbox_max if bbox_max is not None else half * 1.35
+    return refine_blueprint_closed_loop(
+        proposal,
+        ortho_masks,
+        bbox_min=bmin,
+        bbox_max=bmax,
+        base_dir=base_dir,
+        max_rounds=max_rounds,
+        backend=active_backend,
+    )

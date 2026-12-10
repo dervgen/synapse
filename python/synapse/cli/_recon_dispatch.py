@@ -457,6 +457,10 @@ def dispatch_recon(
         from synapse.cli._recon_blueprint import dispatch_recon_blueprint
 
         return dispatch_recon_blueprint(parsed, json_mode, trace_ctx)
+    elif recon_cmd == "wgp-geo":
+        from synapse.cli._recon_wgp_geo import dispatch_recon_wgp_geo
+
+        return dispatch_recon_wgp_geo(parsed, json_mode, trace_ctx)
     else:
         if json_mode:
             err = SynapseError(
