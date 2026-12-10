@@ -16,7 +16,7 @@ sources:
 ---
 # PLAN-M88: 核心管线真实接线、`dervgen_serving` 去替身与 DAG 闭环实施子计划
 
-- **所属总计划**: [PLAN-M88-M91 (v2.0)](../../plan-pipeline-eval-and-dataset-closure.md) · **评审依据**: [REVIEW-PR414](../../REVIEW-PR414-PIPELINE-EVAL-DATASET-CLOSURE.md)
+- **所属总计划**: [PLAN-M88-M91 (v2.0)](plan-pipeline-eval-and-dataset-closure.md) · **评审依据**: [REVIEW-PR414](../../REVIEW-PR414-PIPELINE-EVAL-DATASET-CLOSURE.md)
 - **执行波次**: **Wave W69 (`PR-M88-01 ~ 04`) + Wave W70 (`PR-M88-05 ~ 07`)** · 共 **7 张原子 PR**（单 PR `350~580 LOC`，全量可在 `ubuntu24` 纯 CPU + `@aether//geo` 闭环验证）
 - **协同边界**: 遵循 `ADR-M88-08`，修改 [studio_adapters.py](../../../python/dervgen_serving/studio_adapters.py) 时保留 `FACE_TEX_ADAPTER_CLASSES` 扩展槽兼容 [PLAN-GNM-HEAD-INTEGRATION.md](PLAN-GNM-HEAD-INTEGRATION.md) (`PR-GNM02`)。
 

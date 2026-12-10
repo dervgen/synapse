@@ -373,7 +373,7 @@ FaceTexRecipe = Literal[
    - 在 `FaceTexMetricsReport` 新增可选几何保真指标 `fitted_silhouette_iou`（由 `fit_state` 拟合出的 3D 网格在 `rig_eval_novel_8v` 侧脸新视角下的前景掩码 IoU vs GT 掩码），直观量化 GNM 真实人类颅面几何在 $\pm 68^\circ$ 侧脸轮廓上相对程序化椭球的净收益！
 4. **消除“椭球 GT 自测偏差”与联动 `PLAN-M88-M91`**：
    - Track A 新增 `--gt-topology {dervgen_head_v1, gnm_v3}` 选项（默认 `dervgen_head_v1` 保障旧基线零回归；启用 `--gt-topology gnm_v3` 时使用真实 `gnm_head.npz` 采样多样化人类头型作为 GT，使 `cpu_classical` 与 `cpu_gnm` 站在真实人类形态上公平对决！）。
-   - Track B 与 [PLAN-M88-M91 (`PR-M89-05` / `PR-M90-03` · `ADR-M88-08`)](plan-pipeline-eval-and-dataset-closure.md) 对齐，支持 `--data-dir` 加载真实拍摄照片/双侧光配对与 Holdout 视频；同时新增 `scripts/fetch_gnm_assets.py` 一键从 Google Drive SSOT / HuggingFace 拉取并校验 `gnm_head.npz` SHA256。
+   - Track B 与 [PLAN-M88-M91 (`PR-M89-05` / `PR-M90-03` · `ADR-M88-08`)](archive/plans/plan-pipeline-eval-and-dataset-closure.md) 对齐，支持 `--data-dir` 加载真实拍摄照片/双侧光配对与 Holdout 视频；同时新增 `scripts/fetch_gnm_assets.py` 一键从 Google Drive SSOT / HuggingFace 拉取并校验 `gnm_head.npz` SHA256。
 
 ---
 

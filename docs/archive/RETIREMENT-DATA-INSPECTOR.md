@@ -8,7 +8,7 @@ updated: 2026-12-10
 
 # Retirement Notice: `tools/data-inspector/` (PR-M96-01 · Option A)
 
-> **Decision Date**: 2026-12-10 · **Plan Reference**: [PLAN-M92-M96-SYNAPSE-V8-HARDENING-AND-CLOSURE.md](../PLAN-M92-M96-SYNAPSE-V8-HARDENING-AND-CLOSURE.md#pr-m96-01) · **Closes**: `GAP-TOOL-01`, `GAP-XREPO-06`
+> **Decision Date**: 2026-12-10 · **Plan Reference**: [PLAN-M92-M96-SYNAPSE-V8-HARDENING-AND-CLOSURE.md](plans/PLAN-M92-M96-SYNAPSE-V8-HARDENING-AND-CLOSURE.md#pr-m96-01) · **Closes**: `GAP-TOOL-01`, `GAP-XREPO-06`
 
 ## Rationale
 

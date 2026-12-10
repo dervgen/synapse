@@ -31,7 +31,7 @@ sources:
   - **跨仓契约只读实核（11 个关联仓库）**: `aether`、`fulgur`、`caelum-core`、`foundary`、`render-farm`、`asset-vault`、`forgekit`、`asset-forge`、`grand-studio`、`tecton`、`all-overview`。
 - **关联后续产出**:
   - **改进后设计目标 (`v8.0` 北极星)**: [DESIGN-GOALS-SYNAPSE-V8-NORTH-STAR.md](DESIGN-GOALS-SYNAPSE-V8-NORTH-STAR.md)
-  - **可落地工程实施计划 (`M92–M96` · 30 原子 PR)**: [PLAN-M92-M96-SYNAPSE-V8-HARDENING-AND-CLOSURE.md](PLAN-M92-M96-SYNAPSE-V8-HARDENING-AND-CLOSURE.md)
+  - **可落地工程实施计划 (`M92–M96` · 30 原子 PR)**: [PLAN-M92-M96-SYNAPSE-V8-HARDENING-AND-CLOSURE.md](archive/plans/PLAN-M92-M96-SYNAPSE-V8-HARDENING-AND-CLOSURE.md)
 
 ---
 
@@ -233,7 +233,7 @@ sources:
 
 ## 4. 全仓优先级差距与缺陷总台账 (`Gap & Defect Ledger`)
 
-> 以下全部 **48 项核心差距（`16×P0` + `18×P1` + `14×P2`）** 一一映射至改进设计目标（[DESIGN-GOALS-SYNAPSE-V8-NORTH-STAR.md](DESIGN-GOALS-SYNAPSE-V8-NORTH-STAR.md)）与可落地实施计划（[PLAN-M92-M96-SYNAPSE-V8-HARDENING-AND-CLOSURE.md](PLAN-M92-M96-SYNAPSE-V8-HARDENING-AND-CLOSURE.md)）。
+> 以下全部 **48 项核心差距（`16×P0` + `18×P1` + `14×P2`）** 一一映射至改进设计目标（[DESIGN-GOALS-SYNAPSE-V8-NORTH-STAR.md](DESIGN-GOALS-SYNAPSE-V8-NORTH-STAR.md)）与可落地实施计划（[PLAN-M92-M96-SYNAPSE-V8-HARDENING-AND-CLOSURE.md](archive/plans/PLAN-M92-M96-SYNAPSE-V8-HARDENING-AND-CLOSURE.md)）。
 
 ### 4.1 P0 阻断级差距（安全漏洞、跨仓中断、R-GOV-03 假绿与合规穿透 — 16 项）
 

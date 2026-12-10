@@ -37,11 +37,11 @@ sources:
 - **发起方**: DervGen 评测架构与数字人算法组
 - **三层治理导航**:
   - **Layer B (详细工程设计)**: [DESIGN_EVAL_CAPABILITY_EXPANSION.md (`DESIGN-SYN-0076-EVALEXPAND`)](DESIGN_EVAL_CAPABILITY_EXPANSION.md)
-  - **Layer C (可落地实施计划)**: [PLAN-EVAL-CAPABILITY-EXPANSION.md (`v2.0` · Waves `E1–E4` · 13 原子 PR)](PLAN-EVAL-CAPABILITY-EXPANSION.md)
+  - **Layer C (可落地实施计划)**: [PLAN-EVAL-CAPABILITY-EXPANSION.md (`v2.0` · Waves `E1–E4` · 13 原子 PR)](archive/plans/PLAN-EVAL-CAPABILITY-EXPANSION.md)
   - **前序源码评审**: [REVIEW-PR469-EVAL-CAPABILITY-EXPANSION.md](REVIEW-PR469-EVAL-CAPABILITY-EXPANSION.md)
 - **关联操作指南与前置规范**:
   - [Nano Banana 3 网页版评估数据制造手册 (`PR-NB01..04` / `NEG-WEB01..05`)](guide-nano-banana3-web-eval-data-and-plan.md)
-  - [3D 建模全景流水线设计](DESIGN_3D_MODELING_PIPELINE_PANORAMA.md) · [PLAN-M88-M91 (`v2.0`)](plan-pipeline-eval-and-dataset-closure.md)
+  - [3D 建模全景流水线设计](DESIGN_3D_MODELING_PIPELINE_PANORAMA.md) · [PLAN-M88-M91 (`v2.0`)](archive/plans/plan-pipeline-eval-and-dataset-closure.md)
   - [SYN-RFC-0063 (质量保障与 4 轨道横向评测)](SYN-RFC-0063-TESTING-CORRECTNESS-AND-BENCHMARKS.md) · [SYN-RFC-0071 (`ReconBench-v1`)](SYN-RFC-0071-3D-MODEL-RECONSTRUCTION-BENCHMARK.md) · [SYN-RFC-0072 (`FaceTexRecon-v1` / `FaceTexBench-v2`)](SYN-RFC-0072-FACIAL-PBR-TEXTURE-RECONSTRUCTION.md) · [SYN-RFC-0073 (`CoutureHeroSynth-v1`)](SYN-RFC-0073-HAUTE-COUTURE-HERO-ASSET-SYNTHESIS.md) · [SYN-RFC-0074 (`HairGroomPack-v1`)](SYN-RFC-0074-HAIR-GROOM-RECONSTRUCTION.md) · [SYN-RFC-0075 (`HY-Motion1.0-Interop`)](SYN-RFC-0075-HY-MOTION-TEXT-TO-MOTION-AND-BENCH.md)
 - **关联仓库**: `synapse`（唯一改动实现仓），只读协同消费 `aether`、`fulgur`、`caelum-core`、`foundary`、`all-overview`
 
@@ -218,7 +218,7 @@ flowchart TB
 
 ## §6 分阶段实施路线图与 `PR-NB` / `PR-EV` 对齐表
 
-完整原子拆解、依赖拓扑图、锁步单测清单、逐 PR `ubuntu24` 命令与 Done Definition 见 **[PLAN-EVAL-CAPABILITY-EXPANSION.md (`v2.0`)](PLAN-EVAL-CAPABILITY-EXPANSION.md)**（**4 个 Wave · 13 张单仓原子 PR · 每张 `300–520` 行**）。
+完整原子拆解、依赖拓扑图、锁步单测清单、逐 PR `ubuntu24` 命令与 Done Definition 见 **[PLAN-EVAL-CAPABILITY-EXPANSION.md (`v2.0`)](archive/plans/PLAN-EVAL-CAPABILITY-EXPANSION.md)**（**4 个 Wave · 13 张单仓原子 PR · 每张 `300–520` 行**）。
 
 ### §6.1 与 `guide-nano-banana3-web-eval-data-and-plan.md` (`PR-NB01..04`) 映射关系
 
@@ -253,16 +253,16 @@ flowchart TB
 
 | 里程碑 / PR | Wave | 状态 | 关联 PR | 关联计划章节 | 备注 |
 |---|:---:|:---:|---|---|---|
-| `PR-EV01`: 4 轨道 `14/14` 真根因探针与严格覆盖 | E1 | ✅ 已合入 | `#471` | [PLAN PR-EV01](PLAN-EVAL-CAPABILITY-EXPANSION.md#pr-ev01) | `_four_track_probes.py` + `run_4track_baseline.py` (`coverage=1.0`) |
-| `PR-EV02`: Tier-1 10 项精细指标（3 模块）与专域阈值 | E1 | ✅ 已合入 | `#472` | [PLAN PR-EV02](PLAN-EVAL-CAPABILITY-EXPANSION.md#pr-ev02) | 不污染基础 4 档，对齐 `test_profiles_doc_sync.py` |
-| `PR-EV03`: Tier-1 双空间 `DecontamLock` + `defect_synth` | E1 | ✅ 已合入 | `#473` | [PLAN PR-EV03](PLAN-EVAL-CAPABILITY-EXPANSION.md#pr-ev03) | 消 `bench↔training` 环；复用 `recon/geometry/defects.py` |
-| `PR-EV06A`: `NB3` Web 入库体检 + `.gitignore` + ToS 守卫 (`=PR-NB01`) | E1 | ✅ 已合入 | `#474` | [PLAN PR-EV06A](PLAN-EVAL-CAPABILITY-EXPANSION.md#pr-ev06a) | 纯 stdlib PNG/零误报棋盘格/2D `SimHash64` (`dist < 6`) |
-| `PR-EV04A`: `ReconBench` 24×60f 视频 + `Domain` 商用扩展侧清单 | E2 | ✅ 已合入 | `#475` | [PLAN PR-EV04A](PLAN-EVAL-CAPABILITY-EXPANSION.md#pr-ev04a) | 清零 `24/24` 空哈希，保持 `*_suite_v1.json` 兼容 |
-| `PR-EV04B`: `MotionBench` `CC0/Apache-2.0` 商用侧清单与视频哈希 | E2 | ✅ 已合入 | `#476` | [PLAN PR-EV04B](PLAN-EVAL-CAPABILITY-EXPANSION.md#pr-ev04b) | 保持原 22 片段 `manifest_v1.json` 兼容 + `--extra-manifest` |
-| `PR-EV05`: `GNM-v3` `Track A-Plus` 24 例商用人脸侧清单 | E2 | ✅ 已合入 | `#477` | [PLAN PR-EV05](PLAN-EVAL-CAPABILITY-EXPANSION.md#pr-ev05) | `manifest_track_a_plus_v1.json` (`Holdout >= 20°`) |
-| `PR-EV06B`: API 压力探针生成器 (`G01–G04` + 光照对) | E2 | ✅ 已合入 | `#478` | [PLAN PR-EV06B](PLAN-EVAL-CAPABILITY-EXPANSION.md#pr-ev06b) | 经 `ProviderRouter` 路由 `wan4_open`/`flux`，产出 `manifest_probes_v1.json` |
-| `PR-EV07`: Tier-3 `Couture S1→S6 E2E` & `HairGroom` 曲线协议 | E3 | ✅ 已合入 | `#479` | [PLAN PR-EV07](PLAN-EVAL-CAPABILITY-EXPANSION.md#pr-ev07) | 修复 `orchestrator.py` 发丝路由，零 DAG 违规 |
-| `PR-EV08A`: `GenTex-Bench` (`R6a/b/c`) & `Jev` NB3 成对人脸桥接 | E3 | ✅ 已合入 | `#480` | [PLAN PR-EV08A](PLAN-EVAL-CAPABILITY-EXPANSION.md#pr-ev08a) | 独立 `gen_tex_bench.py`；防 `compute_binary_auroc` 单类崩溃 |
-| `PR-EV08B`: `Dynamic4D-Bench` 多子系统 4D 联合耦合评测器 | E3 | ✅ 已合入 | `#481` | [PLAN PR-EV08B](PLAN-EVAL-CAPABILITY-EXPANSION.md#pr-ev08b) | 人体 + 服饰 + GNM 皱纹 + 毛发双渲染器一致度 |
-| `PR-EV09`: `RSI-Flywheel-Eval` + `MODEL_FAMILY_MAP`/`NEG-EV` + `justfile` | E3 | ✅ 已合入 | `#482` | [PLAN PR-EV09](PLAN-EVAL-CAPABILITY-EXPANSION.md#pr-ev09) | 防作弊全矩阵与统一 `--json` 快捷入口 |
-| `PR-EV10`: 多机实卡标定、缺失基线固化与锁步更新 (`=PR-NB04`) | E4 | 🟡 Pilot Sealed | `#489` / 待 `PR-M94-06` | [PLAN PR-EV10](PLAN-EVAL-CAPABILITY-EXPANSION.md#pr-ev10) | 先导 L4 已合入；`Tier-G` 真实多卡/双渲染器终验并入 `PR-M94-06` |
+| `PR-EV01`: 4 轨道 `14/14` 真根因探针与严格覆盖 | E1 | ✅ 已合入 | `#471` | [PLAN PR-EV01](archive/plans/PLAN-EVAL-CAPABILITY-EXPANSION.md#pr-ev01) | `_four_track_probes.py` + `run_4track_baseline.py` (`coverage=1.0`) |
+| `PR-EV02`: Tier-1 10 项精细指标（3 模块）与专域阈值 | E1 | ✅ 已合入 | `#472` | [PLAN PR-EV02](archive/plans/PLAN-EVAL-CAPABILITY-EXPANSION.md#pr-ev02) | 不污染基础 4 档，对齐 `test_profiles_doc_sync.py` |
+| `PR-EV03`: Tier-1 双空间 `DecontamLock` + `defect_synth` | E1 | ✅ 已合入 | `#473` | [PLAN PR-EV03](archive/plans/PLAN-EVAL-CAPABILITY-EXPANSION.md#pr-ev03) | 消 `bench↔training` 环；复用 `recon/geometry/defects.py` |
+| `PR-EV06A`: `NB3` Web 入库体检 + `.gitignore` + ToS 守卫 (`=PR-NB01`) | E1 | ✅ 已合入 | `#474` | [PLAN PR-EV06A](archive/plans/PLAN-EVAL-CAPABILITY-EXPANSION.md#pr-ev06a) | 纯 stdlib PNG/零误报棋盘格/2D `SimHash64` (`dist < 6`) |
+| `PR-EV04A`: `ReconBench` 24×60f 视频 + `Domain` 商用扩展侧清单 | E2 | ✅ 已合入 | `#475` | [PLAN PR-EV04A](archive/plans/PLAN-EVAL-CAPABILITY-EXPANSION.md#pr-ev04a) | 清零 `24/24` 空哈希，保持 `*_suite_v1.json` 兼容 |
+| `PR-EV04B`: `MotionBench` `CC0/Apache-2.0` 商用侧清单与视频哈希 | E2 | ✅ 已合入 | `#476` | [PLAN PR-EV04B](archive/plans/PLAN-EVAL-CAPABILITY-EXPANSION.md#pr-ev04b) | 保持原 22 片段 `manifest_v1.json` 兼容 + `--extra-manifest` |
+| `PR-EV05`: `GNM-v3` `Track A-Plus` 24 例商用人脸侧清单 | E2 | ✅ 已合入 | `#477` | [PLAN PR-EV05](archive/plans/PLAN-EVAL-CAPABILITY-EXPANSION.md#pr-ev05) | `manifest_track_a_plus_v1.json` (`Holdout >= 20°`) |
+| `PR-EV06B`: API 压力探针生成器 (`G01–G04` + 光照对) | E2 | ✅ 已合入 | `#478` | [PLAN PR-EV06B](archive/plans/PLAN-EVAL-CAPABILITY-EXPANSION.md#pr-ev06b) | 经 `ProviderRouter` 路由 `wan4_open`/`flux`，产出 `manifest_probes_v1.json` |
+| `PR-EV07`: Tier-3 `Couture S1→S6 E2E` & `HairGroom` 曲线协议 | E3 | ✅ 已合入 | `#479` | [PLAN PR-EV07](archive/plans/PLAN-EVAL-CAPABILITY-EXPANSION.md#pr-ev07) | 修复 `orchestrator.py` 发丝路由，零 DAG 违规 |
+| `PR-EV08A`: `GenTex-Bench` (`R6a/b/c`) & `Jev` NB3 成对人脸桥接 | E3 | ✅ 已合入 | `#480` | [PLAN PR-EV08A](archive/plans/PLAN-EVAL-CAPABILITY-EXPANSION.md#pr-ev08a) | 独立 `gen_tex_bench.py`；防 `compute_binary_auroc` 单类崩溃 |
+| `PR-EV08B`: `Dynamic4D-Bench` 多子系统 4D 联合耦合评测器 | E3 | ✅ 已合入 | `#481` | [PLAN PR-EV08B](archive/plans/PLAN-EVAL-CAPABILITY-EXPANSION.md#pr-ev08b) | 人体 + 服饰 + GNM 皱纹 + 毛发双渲染器一致度 |
+| `PR-EV09`: `RSI-Flywheel-Eval` + `MODEL_FAMILY_MAP`/`NEG-EV` + `justfile` | E3 | ✅ 已合入 | `#482` | [PLAN PR-EV09](archive/plans/PLAN-EVAL-CAPABILITY-EXPANSION.md#pr-ev09) | 防作弊全矩阵与统一 `--json` 快捷入口 |
+| `PR-EV10`: 多机实卡标定、缺失基线固化与锁步更新 (`=PR-NB04`) | E4 | 🟡 Pilot Sealed | `#489` / 待 `PR-M94-06` | [PLAN PR-EV10](archive/plans/PLAN-EVAL-CAPABILITY-EXPANSION.md#pr-ev10) | 先导 L4 已合入；`Tier-G` 真实多卡/双渲染器终验并入 `PR-M94-06` |

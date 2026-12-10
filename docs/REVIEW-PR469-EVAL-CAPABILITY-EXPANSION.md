@@ -27,7 +27,7 @@ sources:
 - **改进后三层治理承接文档**:
   - **Layer A (RFC 契约)**: [SYN-RFC-0076 (`v1.1`)](SYN-RFC-0076-EVAL-EXPANSION-AND-SYNTHETIC-PROBING.md)
   - **Layer B (详细工程设计)**: [DESIGN_EVAL_CAPABILITY_EXPANSION.md (`DESIGN-SYN-0076-EVALEXPAND`)](DESIGN_EVAL_CAPABILITY_EXPANSION.md)
-  - **Layer C (可落地实施计划)**: [PLAN-EVAL-CAPABILITY-EXPANSION.md (`v2.0` · 4 Waves · 13 张原子 PR)](PLAN-EVAL-CAPABILITY-EXPANSION.md)
+  - **Layer C (可落地实施计划)**: [PLAN-EVAL-CAPABILITY-EXPANSION.md (`v2.0` · 4 Waves · 13 张原子 PR)](archive/plans/PLAN-EVAL-CAPABILITY-EXPANSION.md)
 
 ---
 
@@ -38,7 +38,7 @@ PR #469 为纯文档立项提交（8 个文件，`+522 / -8` 行），将 PR #46
 | # | 变更文件 | 行数变化 | PR #469 实际交付内容 | 拆解定位与完整度评估 |
 |:---:|---|:---:|---|---|
 | 1 | [docs/SYN-RFC-0076-EVAL-EXPANSION-AND-SYNTHETIC-PROBING.md](SYN-RFC-0076-EVAL-EXPANSION-AND-SYNTHETIC-PROBING.md) | `+267 / -0` | 新建 267 行 `Draft v1.0` RFC：定义四类评测盲区、Tier Q1 单仓隔离、5-Tier DAG 落位、4 轨道 `14/14` 修复、10 项 Tier-1 精细指标、四大工厂、四大盲区评测器、`NEG-EV01..05` 与 `PR-NB ↔ PR-EV` 映射 | 🟡 **战略清晰但多处与主干源码冲突**：误判 4-Track 缺失根因、误写 `import_dag_guard` 仅查顶层且未规避既有 `training/rsi → bench` 边、混淆 3D 几何与 2D 感知 `SimHash64` 及 `d <= 6` vs `d < 6` 边界、误称 `data/benchmarks_staging/` 已入 `.gitignore`、缺 `MODEL_FAMILY_MAP` 与 `G-EV` 门禁表 |
-| 2 | [docs/PLAN-EVAL-CAPABILITY-EXPANSION.md](PLAN-EVAL-CAPABILITY-EXPANSION.md) | `+237 / -0` | 新建 237 行 `v1.0` 实施计划：4 个 Wave 共 11 张 PR（`PR-EV01 ~ PR-EV10`）、Mermaid 依赖图与 §4 统一验收命令 | 🔴 **不足以无障碍落地**：缺 Layer-B 详细设计；`PR-EV08`（~1,300L）与 `PR-EV04`（~800L）严重超载；未列出 10+ 处会爆红的锁步测试；无逐 PR 验收命令与 Done Definition；§4 写错不存在的 `tests/test_couture*.py` 导致命令直挂 |
+| 2 | [docs/PLAN-EVAL-CAPABILITY-EXPANSION.md](archive/plans/PLAN-EVAL-CAPABILITY-EXPANSION.md) | `+237 / -0` | 新建 237 行 `v1.0` 实施计划：4 个 Wave 共 11 张 PR（`PR-EV01 ~ PR-EV10`）、Mermaid 依赖图与 §4 统一验收命令 | 🔴 **不足以无障碍落地**：缺 Layer-B 详细设计；`PR-EV08`（~1,300L）与 `PR-EV04`（~800L）严重超载；未列出 10+ 处会爆红的锁步测试；无逐 PR 验收命令与 Done Definition；§4 写错不存在的 `tests/test_couture*.py` 导致命令直挂 |
 | 3 | [docs/guide-nano-banana3-web-eval-data-and-plan.md](guide-nano-banana3-web-eval-data-and-plan.md) | `+6 / -0` | 顶部补入归口 `SYN-RFC-0076` 提示块 | 🟡 **遗留两处硬冲突未清**：§4.2 仍标 `"commercial_allowed": true` 而缺 `training_allowed: false`（ToS 反蒸馏风险）；§6 `PR-NB03` 仍指向 Tier-2 `python/synapse/couture/e2e_eval.py` 与 RFC 的 Tier-3 `bench/couture_e2e_bench.py` 矛盾 |
 | 4–8 | `ARCHITECTURE.md`、`README.md`、`docs/IMPLEMENTATION_PLAN.md`、`docs/index.md`、`docs/plans-and-audits-index.md` | `+20 / -8` | 更新全仓索引、文档计数 (`93 -> 95`) 与 RFC 导航 | ✅ 基础索引已同步（本次随 `DESIGN` + `REVIEW-PR469` + `v2.0 13-PR` 同步升级至 `97` 篇，并同步更新已合入的 `SYN-RFC-0075` 状态） |
 
@@ -91,7 +91,7 @@ PR #469 为纯文档立项提交（8 个文件，`+522 / -8` 行），将 PR #46
 | ID | 问题点 | 具体表现 | 改进措施 |
 | :---: | :--- | :--- | :--- |
 | **`RV-469-15`** | **缺失 Layer-B 详细工程设计文档** | 违背仓库三层治理规范（`RFC ↔ Design ↔ Plan`，对标 `SYN-RFC-0072` 与 `SYN-RFC-0075`），无 `As-Built vs Target` 看板与精确接口契约 | 新建 [DESIGN_EVAL_CAPABILITY_EXPANSION.md](DESIGN_EVAL_CAPABILITY_EXPANSION.md)（含 §0 现状看板、全作用域 5-Tier DAG、完整数据结构与数学公式、`G-EV01..08` 量化门禁） |
-| **`RV-469-16`** | **`PLAN v1.0 §4` 包含不存在的 `tests/test_couture*.py` 通配符，且缺失逐 PR `ubuntu24` 命令、锁步单测清单与 Done Definition** | 仓库内无 `tests/test_couture*.py`（实为 `test_rfc0120_couture_and_viseme.py` 与 `test_m90_04_morph_couture_justfile.py`），在 zsh 下直接报错 `no matches found`；每张 PR 仅 4–5 行概要无可执行验收脚本 | 升级 [PLAN-EVAL-CAPABILITY-EXPANSION.md](PLAN-EVAL-CAPABILITY-EXPANSION.md) 至 **`v2.0`**，修正全部测试路径，为 13 张原子 PR 逐一补齐解决缺陷 ID、精确文件清单、锁步单测清单、`ubuntu24` 验收命令与 Done Definition |
+| **`RV-469-16`** | **`PLAN v1.0 §4` 包含不存在的 `tests/test_couture*.py` 通配符，且缺失逐 PR `ubuntu24` 命令、锁步单测清单与 Done Definition** | 仓库内无 `tests/test_couture*.py`（实为 `test_rfc0120_couture_and_viseme.py` 与 `test_m90_04_morph_couture_justfile.py`），在 zsh 下直接报错 `no matches found`；每张 PR 仅 4–5 行概要无可执行验收脚本 | 升级 [PLAN-EVAL-CAPABILITY-EXPANSION.md](archive/plans/PLAN-EVAL-CAPABILITY-EXPANSION.md) 至 **`v2.0`**，修正全部测试路径，为 13 张原子 PR 逐一补齐解决缺陷 ID、精确文件清单、锁步单测清单、`ubuntu24` 验收命令与 Done Definition |
 | **`RV-469-17`** | **`NEG-EV01..05` 退出码口径未完全钉死，且新增脚本 `--json` 契约需显式约束** | `SYN-RFC-0076 §5` 将 `NEG-EV04` 笼统写作 `10 / 60`；既有 [`run_jev_eval_bench.py:251`](../scripts/run_jev_eval_bench.py#L251) 报错写 `stderr` 而非纯 JSON `stdout` | 在 `SYN-RFC-0076 v1.1` 与 `DESIGN §6.2` 精确锚定：`10` = 契约/PNG/棋盘格/SPDX/ToS/Track-B 冒充，`20` = 缺文件或 SHA-256 失配，`30` = GPU/Serving/VLM 凭证不可达，`40` = 同族自评 (`NEG-EV01`)/缺指标 (`NEG-EV02`)/门禁不达标，`60` = `SimHash64` 撞库泄露 (`NEG-EV04`)/RSI 作弊崩溃；所有新增 CLI/脚本统一 `--json` 纯 JSON stdout + `agent_fix_hint` |
 | **`RV-469-18`** | **跨文档漂移（Web 手册、`plans-and-audits-index.md`、`IMPLEMENTATION_PLAN.md`、`index.md`）** | `guide-nano-banana3` §4.2/§6 与 `SYN-RFC-0076` 存在路径与授权字段冲突；`plans-and-audits-index.md` 与 `IMPLEMENTATION_PLAN.md` 仍将已合入实卡验证的 `SYN-RFC-0075` 标为 `📋 待开始` | 同步修订 `guide-nano-banana3-web-eval-data-and-plan.md` 消除冲突；同步更新 `docs/index.md`（`95 -> 97`）、`docs/plans-and-audits-index.md`、`docs/IMPLEMENTATION_PLAN.md`、`ARCHITECTURE.md`、`README.md`（保持 `README.md` 零 `🟡`/`待 PR-` 以通过 [`test_profiles_doc_sync.py:302-313`](../tests/test_profiles_doc_sync.py#L302-L313)） |
 
@@ -101,7 +101,7 @@ PR #469 为纯文档立项提交（8 个文件，`+522 / -8` 行），将 PR #46
 
 | 维度 | PR #469 原案 (`v1.0`) | 改进后方案 (`v2.0` · 本评审落地) |
 |---|---|---|
-| **三层治理结构** | Layer A RFC (`v1.0`) + Layer C 粗略 Plan (`v1.0`)，无 Design、无 Review | Layer A [SYN-RFC-0076 `v1.1`](SYN-RFC-0076-EVAL-EXPANSION-AND-SYNTHETIC-PROBING.md) + Layer B [DESIGN_EVAL_CAPABILITY_EXPANSION.md](DESIGN_EVAL_CAPABILITY_EXPANSION.md) + Layer C [PLAN `v2.0` (13 PRs)](PLAN-EVAL-CAPABILITY-EXPANSION.md) + 本 Review |
+| **三层治理结构** | Layer A RFC (`v1.0`) + Layer C 粗略 Plan (`v1.0`)，无 Design、无 Review | Layer A [SYN-RFC-0076 `v1.1`](SYN-RFC-0076-EVAL-EXPANSION-AND-SYNTHETIC-PROBING.md) + Layer B [DESIGN_EVAL_CAPABILITY_EXPANSION.md](DESIGN_EVAL_CAPABILITY_EXPANSION.md) + Layer C [PLAN `v2.0` (13 PRs)](archive/plans/PLAN-EVAL-CAPABILITY-EXPANSION.md) + 本 Review |
 | **PR 拆分粒度** | 11 张 PR（其中 `PR-EV08` ~1,300L、`PR-EV04` ~800L 严重超载） | **4 Waves · 13 张高内聚原子 PR**（拆出 `PR-EV04A/04B`、`PR-EV08A/08B`，单 PR 严格 `300–520` 行，开放明确并行窗口） |
 | **4-Track `14/14` 修复** | 误指修改已有实现的 `_bench_bundle_metrics.py`/`_bench_bundle_eval.py`（撞 550L 红线） | 精准靶向 `run_4track_baseline.py` + `_four_track_probes.py`（补齐 `uv_stretch`、运动学/体积探针、逆渲染深度探针与 `strict_coverage=True` 默认门禁） |
 | **5-Tier Import DAG** | 误称仅查模块顶层，未规避已存在的 `training/rsi → bench` 边；手册残留 Tier-2 `couture/e2e_eval.py` | 严守全作用域 `all_edges` 门禁；将 `DecontamLock`/`SimHash64` 下沉至 **Tier-1 `models/decontam.py`** 彻底杜绝 `bench ↔ training` 循环；统一 `Couture E2E` 于 Tier-3 `bench/couture_e2e_bench.py` |
@@ -117,5 +117,5 @@ PR #469 为纯文档立项提交（8 个文件，`+522 / -8` 行），将 PR #46
 
 - [x] PR #469 全部 8 份变更文件及 PR #465 关联指南逐行核验完毕
 - [x] `synapse` 相关 25+ 核心源码、防作弊/锁步单测、`import_dag_guard.py` 与 `.gitignore` 完成交叉实核（基准 `@ c03fec3`）
-- [x] 18 项发现（`RV-469-01 ~ RV-469-18`）全部固化至 [DESIGN_EVAL_CAPABILITY_EXPANSION.md](DESIGN_EVAL_CAPABILITY_EXPANSION.md) 与 [PLAN-EVAL-CAPABILITY-EXPANSION.md (`v2.0`)](PLAN-EVAL-CAPABILITY-EXPANSION.md)
+- [x] 18 项发现（`RV-469-01 ~ RV-469-18`）全部固化至 [DESIGN_EVAL_CAPABILITY_EXPANSION.md](DESIGN_EVAL_CAPABILITY_EXPANSION.md) 与 [PLAN-EVAL-CAPABILITY-EXPANSION.md (`v2.0`)](archive/plans/PLAN-EVAL-CAPABILITY-EXPANSION.md)
 - [x] [SYN-RFC-0076](SYN-RFC-0076-EVAL-EXPANSION-AND-SYNTHETIC-PROBING.md) 升级至 `v1.1` 并完成跨文档与全仓索引同步（零代码改动，符合“暂不改代码”前置约束）

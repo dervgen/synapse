@@ -23,7 +23,7 @@ sources:
 
 - **所属架构规约 (Layer A)**: [SYN-RFC-0076 (`v1.1`)](SYN-RFC-0076-EVAL-EXPANSION-AND-SYNTHETIC-PROBING.md)
 - **前序评审依据**: [REVIEW-PR469-EVAL-CAPABILITY-EXPANSION.md](REVIEW-PR469-EVAL-CAPABILITY-EXPANSION.md)（吸收全部 18 项源码审计决议 `RV-469-01 ~ RV-469-18`）
-- **落地实施计划 (Layer C)**: [PLAN-EVAL-CAPABILITY-EXPANSION.md (`v2.0` · 4 Waves · 13 张原子 PR)](PLAN-EVAL-CAPABILITY-EXPANSION.md)
+- **落地实施计划 (Layer C)**: [PLAN-EVAL-CAPABILITY-EXPANSION.md (`v2.0` · 4 Waves · 13 张原子 PR)](archive/plans/PLAN-EVAL-CAPABILITY-EXPANSION.md)
 - **治理边界**: 严格遵守 `all-overview/rfcs/GOVERNANCE.md §10` **Tier Q1 单仓隔离红线**——全部代码与脚本 100% 收敛于 `synapse` 仓库（零修改 `aether` / `fulgur` / `caelum-core` / `foundary`）；严守 `R-PY-01` 核心依赖 `[numpy, pydantic]`。
 
 ---

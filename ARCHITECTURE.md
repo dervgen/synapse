@@ -4,13 +4,13 @@ title: "Synapse 整体目标审查、系统架构与跨文档对齐总纲 (Archi
 description: "synapse (Layer 2.5) 系统分层架构、五条负向边界、模块目录树、统一 CLI 语法、32 项 JobBundle Stage、40 项 Serving 适配器、三级质量门禁与 ACEScg 色彩主链的唯一权威事实源（SSOT）。"
 tags: [synapse, architecture, ssot]
 status: active
-last_revised: 2026-12-09
+last_revised: 2026-12-10
 stale_after: 2027-11-19T00:00:00Z
 ---
 # Synapse 整体目标审查、系统架构与跨文档对齐总纲 (Architecture & System Design SSOT)
 
-- **文档状态**: `Approved Architecture Baseline (v7.2.0 — Horizon 16 + RFC 0116, 0120 & 0124 / SYN-RFC-0070..0074 Sealed)`
-- **操作模型标识**: `[opus4.6]` / `[gemini4-hydrogen]` / `[gemini4]` / `[gpt-5.2]`
+- **文档状态**: `Approved Architecture Baseline (v8.0.0 — PLAN-M92-M96 Hardening, Cross-Repo Closure & Architecture Convergence Sealed)`
+- **操作模型标识**: `[opus4.6]` / `[gemini4-hydrogen]` / `[gemini4-neon]` / `[gpt-5.2]`
 - **权威范围**:
   - `synapse` 仓库整体目标、系统分层架构、代码基线命名与跨仓定界；
   - 整合并替代已归档的历史审计 `docs/archive/audits/AUDIT_AND_ARCHITECTURE.md` 与 `docs/archive/audits/DESIGN_REVIEW_AND_ALIGNMENT.md`，作为 Layer 2.5 唯一的架构与设计权威事实源（SSOT）；
@@ -29,7 +29,7 @@ stale_after: 2027-11-19T00:00:00Z
 1. **Python 算法库 (`import synapse`)**：供 `foundary` 上的 GPU 推理容器（`Wan 2.1`、`SAM2`、风格提取、局部修复合成）与逆向重建反演管线直接调用；
 2. **无状态作业执行 CLI (`synapse worker run --bundle ...`)**：由 `render-farm`（Go）下发自洽 `JobBundle` 闭包启动单次容器进程，读取输入 EXR/视频、执行张量计算、写出结果并退出；遵循确定性退出状态码（`0 / 10 / 20 / 30 / 40 / 50 / 60 / 61 / 62`）；
 3. **离线评测 CLI (`synapse-bench ...`)**：在 `ubuntu24` 或 GPU 节点上执行 T1–T5 场景正向生成与逆向重建往返评测，输出纯 JSON 与自包含 HTML 诊断报告。
-4. **RFC 0093 无状态单卡 GPU 容器推理侧车 (`python/dervgen_serving/`, `v0.2.1`)**：受控于 Go `foundary` 的单卡 GPU 容器推理适配侧车（`127.0.0.1:8080`，`VRAMBudgetManager` LRU，默认 `strict_real_3d=True` Fail-Closed），严禁承担有状态业务 BFF/数据库/队列，且单向依赖 `synapse`。
+4. **RFC 0093 无状态单卡 GPU 容器推理侧车 (`python/dervgen_serving/`, `v1.0.0`)**：受控于 Go `foundary` 的单卡 GPU 容器推理适配侧车（`127.0.0.1:8080`，Bearer 鉴权 + CORS 白名单 + 服务端权威 `strict_real_3d=True` Fail-Closed + `VRAMBudgetManager` LRU），严禁承担有状态业务 BFF/数据库/队列，且单向依赖 `synapse`。
 
 ### 1.2 跨仓协同拓扑与职责切分
 
@@ -88,7 +88,9 @@ flowchart TD
 | **NG-5** | ❌ **严禁在桌面客户端（`grand-studio` / `scene-forge` / `asset-forge`）内直接 `import synapse` 拉起 PyTorch** | 客户端仅组装 JSON `JobBundle` 发往远端 `render-farm` | **RFC 0044 §3.1**（桌面端零重型 Python 依赖） |
 
 > [!NOTE]
-> **NG-1 落地执行**：`synapse.viewer` 模块为纯静态自包含 HTML 报告导出器（`export_static_html`），零常驻服务进程；同仓独立子包 `python/dervgen_serving/`（`v0.2.1`，`RFC 0093 / 0099 / 0116`）仅作受控于 Go `foundary` 的单卡 GPU 推理侧车（`127.0.0.1:8080`，无数据库与业务编排，单向依赖 `synapse`）。
+> **NG-1 落地执行**：`synapse.viewer` 模块为纯静态自包含 HTML 报告导出器（`export_static_html`），零常驻服务进程；同仓独立子包 `python/dervgen_serving/`（`v1.0.0`，`RFC 0093 / 0099 / 0116`）仅作受控于 Go `foundary` 的单卡 GPU 推理侧车（`127.0.0.1:8080`，无数据库与业务编排，单向依赖 `synapse`）。
+>
+> **v8.0 北极星目标与诚信分级 (`DG-1..DG-6` / `R-GOV-03`)**：所有评测基线强制标注 `provenance_tier ∈ {"Tier-S", "Tier-C", "Tier-G"}`（禁止将合成/CPU 代理结果写入 `Tier-G`），能力就绪度按 `L0–L3` 诚实分级（当前 `VS-1..VS-4` 全部达成 `L2` CPU + 6/6 实仓契约签收，见 [v8_l3_signoff_report.json](data/manifests/v8_l3_signoff_report.json)；`Tier-G` 云端 Colab L4/A100 GPU 任务见 [gpu_tier_g_execution_status.json](data/manifests/gpu_tier_g_execution_status.json)），由 `tools/architecture_hygiene_guard.py`、`scripts/verify_cross_repo_contracts.py` 与 `scripts/verify_v8_vertical_slices.py` 自动化守门。
 
 ---
 
@@ -104,15 +106,12 @@ synapse/
 ├── pyproject.toml                       # 依赖分层: core / image / mesh / metrics / gpu / train / invrender / physics / traceboard / dev
 ├── schemas/                             # 9 个 JSON Schema 契约（FGPP, Bundle, JobBundle, Inspection v1/v2, LoRA, Refine, StyleProfile, AssetReconSpec）
 ├── tools/
-│   ├── wire_guard.py                    # 从 @aether//fgpp (fgpp_types.h) 生成并校验 schema.py
-│   ├── import_dag_guard.py              # 5-Tier 架构导入分层守护器
+│   ├── wire_guard.py                    # 从 @aether//fgpp (fgpp_types.h) & @aether//style 校验跨语言契约
+│   ├── import_dag_guard.py              # 5-Tier 架构导入分层守护器 (含 dervgen_serving 单向约束)
+│   ├── architecture_hygiene_guard.py    # AST 安全守卫、SPDX 单源守卫、LOC 熵增棘轮与基线 Tier-S/C/G 诚信守卫
 │   ├── sync_ruff_ssot.py                # 同步并校验 @rules_dervgen_env//config/ruff.toml SSOT
 │   └── (data-inspector/ 已于 PR-M96-01 退役归档，见 docs/archive/RETIREMENT-DATA-INSPECTOR.md)
-│       ├── package.json                 # Electron 33 + pnpm-lock.yaml (Apache-2.0)
-│       ├── electron/                    # 主进程 (SHM 读取、Bundle 管理、synapse-bench CLI 桥接)
-│       ├── renderer/                    # 5 大视图 (Source / Anim / Video+FGPP / Recon / Compare)
-│       └── native/                      # 独立 MODULE.bazel C++20 渲染进程 (依赖 @aether//pal:shm)
-├── python/dervgen_serving/              # [独立子包 v0.2.1] 受控于 Go foundary 的 GPU 推理侧车 (单向依赖 synapse)
+├── python/dervgen_serving/              # [独立子包 v1.0.0] 受控于 Go foundary 的 GPU 推理侧车 (单向依赖 synapse)
 ├── ../aether/                           # [Layer 0 跨仓原生核] `aether_geo` / `aether_metrics` / `@aether//fgpp` / `@aether//render_math` / `@aether//io`
 ├── python/synapse/
 │   ├── py.typed                         # PEP 561 强类型标记
@@ -442,8 +441,8 @@ flowchart TD
   - [SYN-RFC-0062](docs/SYN-RFC-0062-INVERSE-RENDERING-AND-3D-NEURAL-CLOSED-LOOP.md) · [详细设计](docs/DESIGN_INVERSE_RENDERING_CLOSED_LOOP.md)
   - [SYN-RFC-0063](docs/SYN-RFC-0063-TESTING-CORRECTNESS-AND-BENCHMARKS.md) · [行业对比设计](docs/DESIGN_INDUSTRY_GAP_AND_COMPENSATION.md)
   - [SYN-RFC-0070](docs/SYN-RFC-0070-RL-AUGMENTED-LORA-TRAINING.md) · [SYN-RFC-0071](docs/SYN-RFC-0071-3D-MODEL-RECONSTRUCTION-BENCHMARK.md) · [SYN-RFC-0072](docs/SYN-RFC-0072-FACIAL-PBR-TEXTURE-RECONSTRUCTION.md) · [SYN-RFC-0073](docs/SYN-RFC-0073-HAUTE-COUTURE-HERO-ASSET-SYNTHESIS.md) · [SYN-RFC-0074](docs/SYN-RFC-0074-HAIR-GROOM-RECONSTRUCTION.md) · [SYN-RFC-0075](docs/SYN-RFC-0075-HY-MOTION-TEXT-TO-MOTION-AND-BENCH.md) · [SYN-RFC-0076 (`EvalExpand-v1`)](docs/SYN-RFC-0076-EVAL-EXPANSION-AND-SYNTHETIC-PROBING.md)
-  - [3D 建模全景流水线设计](docs/DESIGN_3D_MODELING_PIPELINE_PANORAMA.md) · [Nano Banana 3 Web 评估数据制造手册与计划](docs/guide-nano-banana3-web-eval-data-and-plan.md) · [评估扩展详细设计 (`DESIGN-SYN-0076`)](docs/DESIGN_EVAL_CAPABILITY_EXPANSION.md) · [评估扩展实施计划 (`v2.0` · 13 PRs)](docs/PLAN-EVAL-CAPABILITY-EXPANSION.md) · [PR #469 源码评审](docs/REVIEW-PR469-EVAL-CAPABILITY-EXPANSION.md) · [多品类 3D 重建架构](docs/DESIGN_DOMAIN_AWARE_3D_RECONSTRUCTION_PIPELINE.md) · [OmniMorph 多模态形态迁移 (`RFC 0124`)](docs/DESIGN_OMNIMORPH_ASSET_MORPHING.md) · [人脸贴图评测体系](docs/DESIGN_FACIAL_TEXTURE_EVALUATION_PIPELINE.md) · [Traceboard 集成](docs/DESIGN_TRACEBOARD_INTEGRATION.md) · [3D 质检与修线](docs/DESIGN_3D_INSPECTION_AND_REFINEMENT.md) · [3D 增强与数据契约](docs/DESIGN_3D_MODEL_ENHANCEMENT_AND_DATA_SPEC.md)
+  - [3D 建模全景流水线设计](docs/DESIGN_3D_MODELING_PIPELINE_PANORAMA.md) · [Nano Banana 3 Web 评估数据制造手册与计划](docs/guide-nano-banana3-web-eval-data-and-plan.md) · [评估扩展详细设计 (`DESIGN-SYN-0076`)](docs/DESIGN_EVAL_CAPABILITY_EXPANSION.md) · [评估扩展实施计划 (`v2.0` · 13 PRs)](docs/archive/plans/PLAN-EVAL-CAPABILITY-EXPANSION.md) · [PR #469 源码评审](docs/REVIEW-PR469-EVAL-CAPABILITY-EXPANSION.md) · [多品类 3D 重建架构](docs/DESIGN_DOMAIN_AWARE_3D_RECONSTRUCTION_PIPELINE.md) · [OmniMorph 多模态形态迁移 (`RFC 0124`)](docs/DESIGN_OMNIMORPH_ASSET_MORPHING.md) · [人脸贴图评测体系](docs/DESIGN_FACIAL_TEXTURE_EVALUATION_PIPELINE.md) · [Traceboard 集成](docs/DESIGN_TRACEBOARD_INTEGRATION.md) · [3D 质检与修线](docs/DESIGN_3D_INSPECTION_AND_REFINEMENT.md) · [3D 增强与数据契约](docs/DESIGN_3D_MODEL_ENHANCEMENT_AND_DATA_SPEC.md)
   - [docs/IMPLEMENTATION_PLAN.md](docs/IMPLEMENTATION_PLAN.md)
-  - [2026-12 全仓深度审查与差距台账](docs/AUDIT-SYNAPSE-HOLISTIC-REVIEW-2026-12.md) · [Synapse v8.0 改进设计目标](docs/DESIGN-GOALS-SYNAPSE-V8-NORTH-STAR.md) · [PLAN-M92-M96 实施计划](docs/PLAN-M92-M96-SYNAPSE-V8-HARDENING-AND-CLOSURE.md)
+  - [2026-12 全仓深度审查与差距台账](docs/AUDIT-SYNAPSE-HOLISTIC-REVIEW-2026-12.md) · [Synapse v8.0 改进设计目标](docs/DESIGN-GOALS-SYNAPSE-V8-NORTH-STAR.md) · [PLAN-M92-M96 实施计划](docs/archive/plans/PLAN-M92-M96-SYNAPSE-V8-HARDENING-AND-CLOSURE.md)
 - **第三层：历史封板归档 (Historical Archive)**
-  - [docs/archive/README.md](docs/archive/README.md)：已封板阶段计划（`M1–M87`）与历史审计报告总索引。
+  - [docs/archive/README.md](docs/archive/README.md)：已封板阶段计划（`M1–M96`）与历史审计报告总索引。

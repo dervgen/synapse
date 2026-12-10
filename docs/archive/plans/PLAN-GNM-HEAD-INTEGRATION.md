@@ -24,7 +24,7 @@ sources:
   - **Layer A (RFC 契约)**: [SYN-RFC-0072 §10 (`v1.3`)](../../SYN-RFC-0072-FACIAL-PBR-TEXTURE-RECONSTRUCTION.md#gnm-v3-addendum)
   - **Layer B (详细设计)**: [DESIGN_GNM_HEAD_INTEGRATION.md](../../DESIGN_GNM_HEAD_INTEGRATION.md)（全部数据结构、数学公式、UV/Chirality/UDIM 契约与 `NEG-FT10` 细则以此为准）
   - **前序评审**: [REVIEW-PR415-GNM-HEAD-INTEGRATION.md](../../REVIEW-PR415-GNM-HEAD-INTEGRATION.md)
-  - **协同计划**: [PLAN-M88-M91 (`PR-M89-05` / `PR-M90-03` · `ADR-M88-08` Track B 实拍数据协同)](../../plan-pipeline-eval-and-dataset-closure.md)
+  - **协同计划**: [PLAN-M88-M91 (`PR-M89-05` / `PR-M90-03` · `ADR-M88-08` Track B 实拍数据协同)](plan-pipeline-eval-and-dataset-closure.md)
 - **结项与跨仓晋升指针**: 7/7 原子 PR 已合入（含 `#435` / `#441` 真权重实测封板），并正式晋升为生态 **`RFC 0127`**（跨仓人头 PBR/GNM 规范）。
 - **交付规模**: **3 个 Wave · 7 张单仓原子 PR（`PR-GNM01 ~ PR-GNM07`，每张 `320–580` 行，100% 收敛在 `synapse` 仓库）**
 

@@ -1,10 +1,10 @@
 ---
 type: Guide
 title: "Changelog"
-description: "Synapse release changelog covering v3.6.0 through v7.2.0 and unreleased history."
+description: "Synapse release changelog covering v3.6.0 through v8.0.0."
 tags: [synapse, changelog]
 status: active
-last_revised: "2026-12-08"
+last_revised: "2026-12-10"
 stale_after: 2027-11-19T00:00:00Z
 ---
 # Changelog
@@ -16,14 +16,38 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-### v8.0 Hardening (`PLAN-M92-M96` Milestone `M92` · `synapse#493–#499`)
-- **Audit & `v8.0` Plan (`#493`)**: Published full-repo holistic review (`docs/AUDIT-SYNAPSE-V8-DESIGN-AND-GAP-REVIEW-2026-12.md`) and 30-PR executable closure plan (`docs/PLAN-M92-M96-SYNAPSE-V8-HARDENING-AND-CLOSURE.md`).
+## [8.0.0] — 2026-12-10
+
+### `PLAN-M92-M96`: Synapse v8.0 Hardening, Cross-Repo Closure, Vertical Slice Verification & Architecture Convergence (`30/30 PRs`)
+
+#### Milestone `M92` — Security, SPDX SSOT, Anti-Cheat & Baseline Provenance (`synapse#493–#499`)
+- **Audit & `v8.0` Plan (`#493`)**: Published full-repo holistic review (`docs/AUDIT-SYNAPSE-HOLISTIC-REVIEW-2026-12.md`), North-Star goals (`docs/DESIGN-GOALS-SYNAPSE-V8-NORTH-STAR.md`), and 30-PR executable closure plan (`docs/archive/plans/PLAN-M92-M96-SYNAPSE-V8-HARDENING-AND-CLOSURE.md`).
 - **Security Hardening (`PR-M92-01` · `#494`)**: Eliminated `/api/v1/morph/run` RCE, removed `synapse morph --serve`, locked server-authoritative `allow_mock`/`strict_real_3d` with Bearer auth & CORS allowlist in `dervgen_serving`, bounded zlib decompression, stripped auth headers on cross-origin redirects, and replaced all raw `urllib.request.urlopen` calls with `safe_urlopen`.
 - **SPDX SSOT & Anti-Distillation Firewall (`PR-M92-02` · `#495`)**: Consolidated 7 diverging SPDX allowlists into `synapse.models.spdx`, centralized all model profiles in `models/profiles.py`, enforced `enforce_commercial_firewall=True` across all 13 non-commercial serving adapters, and closed shard metadata propagation in training/RL.
 - **Anti-Cheat Purge (`PR-M92-03` · `#496`)**: Purged tautological/fabricated metrics across `face_tex`, `morph`, `recon/delight`, `recon/multiview`, `couture/bench` (upgrading all 7 fixture `.glb` files with real orthonormal `TANGENT`), `physics/skeleton_recovery`, and `recon/domains`.
 - **Metrics Honesty & Baseline Provenance Tiers (`PR-M92-04` · `#497`)**: Fixed `uv_stretch` `[1.0, inf)` normalization and non-double-pooling in `bench/compare.py`; blocked `dino_is_proxy`/`lpips_vgg_is_proxy` in `evaluate_metrics_gate`; added DINOv2 & R3D-18 caching + CUDA + `<16f` FVD proxy guard; sanitized all baseline JSONs to strict RFC-8259 with explicit `provenance_tier` (`Tier-S`/`Tier-C`/`Tier-G`).
 - **Worker Stages, Connectors, CLI & Schemas (`PR-M92-05` · `#498`)**: Fixed `inspect_refine` mesh-vs-JSON output separation, `video_to_asset` Stage 1 skip + injectable `DonorVaultConnector`/`RenderFarmConnector`, `fgpp_validate` full EXR/matrix checks, fail-closed `neural_video_generate`/`kinematic_distill`, unified CLI exit codes (`morph`, `couture-synth`, `face-texture`, `lora`), and synced `fgpp.v1.0` & `job_bundle.v1.0` JSON schemas.
-- **Guard Hardening & Doc Governance (`PR-M92-06`)**: Hardened `wire_guard.py` (9/9 schemas, real `save_metadata()` probe, strict identifier-boundary C++ `@aether//style` parser, `SYN-RFC-0073..0076`), `import_dag_guard.py` (`dervgen_serving` + UTF-8 fail-closed), and `sync_ruff_ssot.py`; archived 4 completed plans and reconciled doc contradictions.
+- **Guard Hardening & Doc Governance (`PR-M92-06` · `#499`)**: Hardened `wire_guard.py` (10/10 schemas, real `save_metadata()` probe, strict identifier-boundary C++ `@aether//style` parser, `SYN-RFC-0073..0076`), `import_dag_guard.py` (`dervgen_serving` + UTF-8 fail-closed), and `sync_ruff_ssot.py`.
+
+#### Milestone `M93` — Cross-Repo Ecosystem Convergence (`synapse#500–#503`, `foundary#252`, `asset-vault#192`, `render-farm#243`)
+- **Embedding Parity & Serving Alignment (`PR-M93-01` · `#500`, `asset-vault#192`)**: Aligned `dervgen_serving/clip_embedding.py` (`clip-vit-base-patch32`, `dinov2-vitb14`) with `asset-vault` `pgvector` visual/hybrid search.
+- **StyleProfile v2.1.0 & CommandIR Alignment (`PR-M93-02` · `#501`)**: Synchronized `@aether//style 2.1.0` and `tecton` `CommandIR` fields across C++/TS/Python.
+- **HTTP Bridge Payload & Cloud Orchestration Closure (`PR-M93-03` · `#502`, `PR-M93-04` · `#503`)**: Wired real payloads for 5 HTTP bridges (`foundary_client`, `sam2_transport`, `diffusion_renderer`, `caelum_bridge`, `aether_bridge`), removed cross-modality fallback in `ProviderRouter`, and implemented async long-running `GoogleGenAITransport` polling.
+- **Cross-Repo Companions (`PR-M93-05` · `foundary#252`, `PR-M93-06` · `render-farm#243`)**: Aligned `foundary` `serving_recipes.go` CLI flags & VRAM tables and registered `SynapseWorkerExecutor` in `render-farm` `default_registry.go`.
+
+#### Milestone `M94` — Vertical Slice Algorithms & Real-GPU Anti-Cheat (`synapse#504–#508, #520`)
+- **Video, Flow-Matching, RL & RSI (`PR-M94-01..03` · `#504–#506`)**: Fixed camera-space spatial memory rotation & warm-start latent fusion in `Wan`/`VACE`/`Scheduler`; aligned Flow-Matching velocity `v = eps - x_0`, `ControlNeXtPatchifyStem` gradient hook, streaming `FrameBucketSampler`, `fp16`/`bf16` `FlowGRPOTrainer`, and `WanVaeDecodedCandidateBuilder`; wired real `PreferencePair` JSONL ingestion & DPO/RSI promotion gates.
+- **Couture, Domains, Face HF, Refine & MuJoCo (`PR-M94-04..05` · `#507–#508`)**: Delivered real multi-part `.glb` export in `couture_synth`, generalized winding-number SDF sign detection, 4K `NEG-FT03`-guarded face micro-detail residuals, strict full-frame `LocalRefinementPipeline`, real Mitsuba 3 `load_dict`, and self-collision-enabled `MuJoCoPhysicsEvaluator`.
+- **Real-GPU Anti-Cheat Closure (`PR-M94-06` · `#520`)**: Purged inverse-luminance E1 pseudo-depth and E7 stick-figure pseudo-Oracle in `scripts/_colab_real_gpu.py`, enforced `NEG-V8-07` Fail-Closed Exit `30`/`40` in `colab_runner.py`, and recorded honest `Tier-G` Colab GPU execution status in `data/manifests/gpu_tier_g_execution_status.json`.
+
+#### Milestone `M95` — Architecture Convergence & Slimming (`synapse#510–#511, #515–#516, #518–#519`)
+- **Shared I/O & Package Extraction (`PR-M95-01..03` · `#510, #511, #515`)**: Consolidated GLB/OBJ/SHA256 into Tier-1 `synapse.io`, consolidated bounded `wire_codec`, extracted Tier-2 `synapse.mocap`, and decomposed Top-20 monoliths to `<= 800 LOC`.
+- **5 Canonical Bench Suites, Slimmed `scripts/` & External Assets (`PR-M95-04..06` · `#516, #518, #519`)**: Unified 15 benchmark suites into `synapse bench <video|recon|face|motion|quality>`, sank 5 giant scripts (8.5k LOC) into package modules + unified 3 Colab Nightly runners, and ingested `batch_nb3_pilot_v1` 2K PNGs into `decontam_simhash.lock.json` (`image_perceptual_2d`).
+
+#### Milestone `M96` — Governance Guards, Vertical Slice Signoff & `v8.0.0` Seal (`synapse#512–#514, #521–#522, PR-M96-06`)
+- **Data-Inspector Retirement & Automated Guards (`PR-M96-01..03` · `#512–#514`)**: Retired `tools/data-inspector/` (Option A), added `scripts/verify_cross_repo_contracts.py` (6/6 sibling repos), and added AST security/SPDX/LOC/Tier-honesty gate `tools/architecture_hygiene_guard.py`.
+- **Full-Repo Verification & `VS-1..VS-4` Signoff (`PR-M96-04..05` · `#521–#522`)**: Added `dervgen_serving` security regression matrix, resolved split regressions to achieve **2,593 passed / 0 failed** on `ubuntu24`, and added `scripts/verify_v8_vertical_slices.py` + honest `L2` signoff report `data/manifests/v8_l3_signoff_report.json`.
+- **`Release v8.0.0` Seal (`PR-M96-06`)**: Bumped `synapse` to `8.0.0` and `dervgen-serving` to `1.0.0`, upgraded living SSOT docs (`README.md`, `ARCHITECTURE.md`, `CHANGELOG.md`, `SKILL.md`) with honest `L0–L3` readiness, and archived 5 completed plans into `docs/archive/plans/`.
 
 ### M88–M91, GNM-v3, HY-Motion 1.0 & EvalExpand-v1 (`synapse#412–#492`)
 - **Pipeline & Serving Closure (`PLAN-M88` · `#417–#434`)**: Decoupled `video_to_asset` into `synapse.pipeline`, wired real `fgpp_dir`/`sam2_mask`/`caelum_aov`/`style_profile` stages, and added live serving parity tests.
