@@ -174,6 +174,125 @@ def register_blueprint_subparser(
         default="./output/blueprint_assembly",
         help="Output directory for assembled multi-node .glb and assembly_report.json",
     )
+
+    bp_cur = bp_sub.add_parser(
+        "curate",
+        help="BlueprintBench-v1 testset curation: build review dashboard & human Rubric sign-off",
+        parents=parents,
+    )
+    cur_sub = bp_cur.add_subparsers(dest="curate_command")
+
+    cur_build = cur_sub.add_parser(
+        "build-review",
+        help="Validate staged pack, grow/assemble 3D GLB & emit zero-CDN HTML review dashboard",
+        parents=parents,
+    )
+    cur_build.add_argument(
+        "slot_id", help="Slot ID from manifest_v1.json (e.g. BP01_ceramic_mug_hollow)"
+    )
+    cur_build.add_argument(
+        "staging_dir", help="Path to staged blueprint pack directory or manifest JSON"
+    )
+    cur_build.add_argument(
+        "--output",
+        "-o",
+        default="./output/blueprint_review",
+        help="Output directory for mesh/, review_dashboard.html, and review_bundle.json",
+    )
+    cur_build.add_argument(
+        "--manifest",
+        default=None,
+        help="Optional manifest_v1.json path (used for hint & --update-manifest)",
+    )
+    cur_build.add_argument(
+        "--update-manifest",
+        action="store_true",
+        default=False,
+        help="Update slot review_status in manifest_v1.json to mesh_generated_pending_review",
+    )
+    cur_build.add_argument(
+        "--layers", type=int, default=128, help="SDF growth layers (default: 128)"
+    )
+    cur_build.add_argument(
+        "--grid-res", type=int, default=44, help="Lateral grid resolution (default: 44)"
+    )
+
+    cur_app = cur_sub.add_parser(
+        "approve",
+        help="Sign off all 6 human Rubric items (NEG-BP09) & lock hashes into manifest_v1.json",
+        parents=parents,
+    )
+    cur_app.add_argument("slot_id", help="Slot ID to promote to approved curated gold")
+    cur_app.add_argument(
+        "--manifest",
+        default="benchmarks/blueprint_bench/manifest_v1.json",
+        help="Path to BlueprintBench manifest_v1.json",
+    )
+    cur_app.add_argument("--reviewer", required=True, help="Human reviewer identifier")
+    cur_app.add_argument(
+        "--bundle-dir",
+        default=None,
+        help="Directory produced by curate build-review (reads hashes from review_bundle.json)",
+    )
+    cur_app.add_argument(
+        "--rubric-json",
+        default=None,
+        help="JSON object mapping R1..R6 to 'pass'|'fail'|'not_applicable'",
+    )
+    cur_app.add_argument(
+        "--pass-all",
+        action="store_true",
+        default=False,
+        help="Convenience flag setting R1..R6='pass' (combine with --r6-na for non-hair single parts)",
+    )
+    cur_app.add_argument(
+        "--r6-na",
+        action="store_true",
+        default=False,
+        help="With --pass-all, set R6_hair_and_slot_isolation='not_applicable'",
+    )
+    cur_app.add_argument(
+        "--input-pack-sha256", default="", help="Explicit pack SHA-256 (overrides bundle)"
+    )
+    cur_app.add_argument(
+        "--reference-mesh-sha256", default="", help="Explicit GLB SHA-256 (overrides bundle)"
+    )
+    cur_app.add_argument(
+        "--simhash64-2d", default="", help="Explicit 16-hex SimHash64 (overrides bundle)"
+    )
+    cur_app.add_argument("--notes", default="", help="Optional human review notes")
+    cur_app.add_argument(
+        "--human-review-out", default=None, help="Optional path to write human_review.json"
+    )
+
+    cur_rej = cur_sub.add_parser(
+        "reject",
+        help="Mark a candidate slot as needs_regen or rejected after human inspection",
+        parents=parents,
+    )
+    cur_rej.add_argument("slot_id", help="Slot ID to reject or return for regeneration")
+    cur_rej.add_argument(
+        "--manifest",
+        default="benchmarks/blueprint_bench/manifest_v1.json",
+        help="Path to BlueprintBench manifest_v1.json",
+    )
+    cur_rej.add_argument("--reviewer", required=True, help="Human reviewer identifier")
+    cur_rej.add_argument(
+        "--status",
+        choices=["needs_regen", "rejected"],
+        default="needs_regen",
+        help="Outcome status (default: needs_regen)",
+    )
+    cur_rej.add_argument(
+        "--rubric-json", default=None, help="Optional partial/full rubric verdicts JSON"
+    )
+    cur_rej.add_argument(
+        "--notes", default="", help="Reason for rejection or prompt refinement notes"
+    )
+    cur_rej.add_argument(
+        "--human-review-out", default=None, help="Optional path to write human_review.json"
+    )
+
     return cast(argparse.ArgumentParser, bp_parser)
 
 
@@ -281,6 +400,109 @@ def _cmd_blueprint_assemble(args: argparse.Namespace) -> dict[str, Any]:
     return payload
 
 
+def _cmd_blueprint_curate_build(args: argparse.Namespace) -> dict[str, Any]:
+    from synapse.bench.blueprint_curator import build_review_bundle
+
+    manifest_raw = getattr(args, "manifest", None)
+    res = build_review_bundle(
+        str(args.slot_id),
+        Path(str(args.staging_dir)),
+        Path(str(getattr(args, "output", "./output/blueprint_review"))),
+        manifest_path=Path(str(manifest_raw)) if manifest_raw else None,
+        target_layers=int(getattr(args, "layers", 128)),
+        lateral_resolution=int(getattr(args, "grid_res", 44)),
+        update_manifest_status=bool(getattr(args, "update_manifest", False)),
+    )
+    payload = res.to_dict()
+    payload["status"] = "ok"
+    return payload
+
+
+def _parse_rubric_arg(args: argparse.Namespace) -> dict[str, str]:
+    from synapse.bench.blueprint_curator import RUBRIC_ITEMS
+
+    raw_json = getattr(args, "rubric_json", None)
+    if raw_json:
+        try:
+            parsed = json.loads(str(raw_json))
+        except json.JSONDecodeError as exc:
+            raise ContractValidationError(
+                f"Invalid --rubric-json payload: {exc}",
+                agent_fix_hint="Pass a valid JSON object mapping R1..R6 to 'pass'/'fail'/'not_applicable'.",
+            ) from exc
+        if not isinstance(parsed, dict):
+            raise ContractValidationError(
+                "--rubric-json must decode to a JSON object.",
+                agent_fix_hint="Pass a JSON object mapping R1..R6 keys.",
+            )
+        return {str(k): str(v) for k, v in parsed.items()}
+
+    if bool(getattr(args, "pass_all", False)):
+        rubric = dict.fromkeys(RUBRIC_ITEMS, "pass")
+        if bool(getattr(args, "r6_na", False)):
+            rubric["R6_hair_and_slot_isolation"] = "not_applicable"
+        return rubric
+
+    raise ContractValidationError(
+        "Either --rubric-json or --pass-all is required for curate approve.",
+        agent_fix_hint="Pass --rubric-json '{...}' or --pass-all [--r6-na] after completing visual review.",
+    )
+
+
+def _cmd_blueprint_curate_approve(args: argparse.Namespace) -> dict[str, Any]:
+    from synapse.bench.blueprint_curator import approve_slot
+
+    rubric = _parse_rubric_arg(args)
+    bdir_raw = getattr(args, "bundle_dir", None)
+    h_out_raw = getattr(args, "human_review_out", None)
+    payload = approve_slot(
+        Path(str(args.manifest)),
+        str(args.slot_id),
+        reviewer=str(args.reviewer),
+        rubric=rubric,
+        bundle_dir=Path(str(bdir_raw)) if bdir_raw else None,
+        input_pack_sha256=str(getattr(args, "input_pack_sha256", "")),
+        reference_mesh_sha256=str(getattr(args, "reference_mesh_sha256", "")),
+        simhash64_2d=str(getattr(args, "simhash64_2d", "")),
+        notes=str(getattr(args, "notes", "")),
+        human_review_out=Path(str(h_out_raw)) if h_out_raw else None,
+    )
+    payload["status"] = "ok"
+    return payload
+
+
+def _cmd_blueprint_curate_reject(args: argparse.Namespace) -> dict[str, Any]:
+    from synapse.bench.blueprint_curator import ReviewRejectStatus, reject_slot
+
+    raw_json = getattr(args, "rubric_json", None)
+    rubric: dict[str, str] | None = None
+    if raw_json:
+        try:
+            parsed = json.loads(str(raw_json))
+        except json.JSONDecodeError as exc:
+            raise ContractValidationError(
+                f"Invalid --rubric-json payload: {exc}",
+                agent_fix_hint="Pass a valid JSON object.",
+            ) from exc
+        if isinstance(parsed, dict):
+            rubric = {str(k): str(v) for k, v in parsed.items()}
+
+    status_raw = str(getattr(args, "status", "needs_regen"))
+    status_val: ReviewRejectStatus = "rejected" if status_raw == "rejected" else "needs_regen"
+    h_out_raw = getattr(args, "human_review_out", None)
+    payload = reject_slot(
+        Path(str(args.manifest)),
+        str(args.slot_id),
+        reviewer=str(args.reviewer),
+        status=status_val,
+        rubric=rubric,
+        notes=str(getattr(args, "notes", "")),
+        human_review_out=Path(str(h_out_raw)) if h_out_raw else None,
+    )
+    payload["status"] = "ok"
+    return payload
+
+
 def dispatch_recon_blueprint(
     parsed: argparse.Namespace,
     json_mode: bool,
@@ -296,11 +518,30 @@ def dispatch_recon_blueprint(
         return _run_with_json_mode(_cmd_blueprint_project_guides, parsed, json_mode, trace_ctx)
     if bp_cmd == "assemble":
         return _run_with_json_mode(_cmd_blueprint_assemble, parsed, json_mode, trace_ctx)
+    if bp_cmd == "curate":
+        cur_cmd = getattr(parsed, "curate_command", None)
+        if cur_cmd == "build-review":
+            return _run_with_json_mode(_cmd_blueprint_curate_build, parsed, json_mode, trace_ctx)
+        if cur_cmd == "approve":
+            return _run_with_json_mode(_cmd_blueprint_curate_approve, parsed, json_mode, trace_ctx)
+        if cur_cmd == "reject":
+            return _run_with_json_mode(_cmd_blueprint_curate_reject, parsed, json_mode, trace_ctx)
+        err = SynapseError(
+            "Missing curate sub-command (build-review|approve|reject)",
+            ExitCode.CONTRACT_ERROR,
+            "Use 'synapse recon blueprint curate build-review|approve|reject --help'.",
+        )
+        if json_mode:
+            json.dump(err.to_json_dict(trace_ctx.trace_id), sys.stdout, default=str)
+            print()
+        else:
+            print(f"[Synapse] {err}. {err.agent_fix_hint}", file=sys.stderr)
+        return int(err.exit_code)
 
     err = SynapseError(
-        "Missing blueprint sub-command (validate|grow-part|project-guides|assemble)",
+        "Missing blueprint sub-command (validate|grow-part|project-guides|assemble|curate)",
         ExitCode.CONTRACT_ERROR,
-        "Use 'synapse recon blueprint validate|grow-part|project-guides|assemble --help'.",
+        "Use 'synapse recon blueprint validate|grow-part|project-guides|assemble|curate --help'.",
     )
     if json_mode:
         json.dump(err.to_json_dict(trace_ctx.trace_id), sys.stdout, default=str)
