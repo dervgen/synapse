@@ -129,6 +129,15 @@ class ReconModelRunnerRegistry:
         custom = cls._custom_runners.get(model_id)
         if custom is not None:
             out = dict(custom(model_dir, inputs, params))
+            if bool(out.get("is_mock", False)):
+                err = Real3DRuntimeUnavailableError(
+                    f"ERR_WORKER_UNAVAILABLE: registered runner for '{model_id}' returned is_mock=True (NEG-207-08).",
+                    agent_fix_hint=(
+                        f"Replace mock runner with real weight-backed inference for '{model_id}'."
+                    ),
+                )
+                err.error_code = "ERR_WORKER_UNAVAILABLE"
+                raise err
             _validate_runner_output_payload(out, spec, params)
             out.setdefault("inference_backend", f"native_3d_{model_id}")
             out["real_3d_model"] = True

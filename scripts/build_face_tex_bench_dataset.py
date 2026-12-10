@@ -104,6 +104,7 @@ def build_track_a_plus_manifest(
                     skin_profile=skin_profile,
                     resolution=uv_resolution,
                     seed=cand_seed,
+                    modifier=modifier,
                 )
                 deformed_verts = gt.template.deform(id_coeffs=gt.id_coeffs)
                 cand_hex = compute_face_asset_simhash64(
@@ -526,16 +527,15 @@ def main(argv: list[str] | None = None) -> int:
             tok = token.strip()
             if not tok:
                 continue
-            if ":" in tok:
-                aid, skin = tok.split(":", 1)
-            else:
-                aid, skin = tok, "fitz_iii"
-            aid_clean = aid.strip()
+            parts = [seg.strip() for seg in tok.split(":")]
+            aid_clean, skin = parts[0], (parts[1] if len(parts) > 1 and parts[1] else "fitz_iii")
+            mod = parts[2] if len(parts) > 2 else ""
             gt = build_gt_facial_head(
                 aid_clean,
-                skin_profile=skin.strip(),
+                skin_profile=skin,
                 resolution=args.uv_resolution,
                 seed=face_tex_asset_seed(aid_clean),
+                modifier=mod,
             )
             deformed_verts = gt.template.deform(id_coeffs=gt.id_coeffs)
             simhash64 = compute_face_asset_simhash64(

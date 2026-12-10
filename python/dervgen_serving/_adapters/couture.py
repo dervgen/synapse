@@ -610,21 +610,47 @@ class MotionExtractAdapter(BaseServingAdapter):
         return self.runtime_ready()
 
     def runtime_ready(self) -> bool:
-        """Ready when GVHMR/motion worker is configured or base runtime/weights exist."""
+        """Ready when GVHMR/motion worker is configured or registered."""
+        from synapse.mocap.motion_extract import MotionWorkerRegistry
+
         if (
             os.environ.get("DERVGEN_RECON_WORKER_GVHMR", "").strip()
             or os.environ.get("DERVGEN_RECON_WORKER_MOTION_EXTRACT", "").strip()
+            or MotionWorkerRegistry.get("gvhmr") is not None
         ):
             return True
         return self._base_runtime_ready()
 
     def _infer_torch(self, inputs: dict[str, Any], params: dict[str, Any]) -> dict[str, Any]:
-        video_path = str(inputs.get("video_path") or "").strip()
-        if not video_path or not os.environ.get("DERVGEN_RECON_WORKER_GVHMR", "").strip():
-            raise ServiceWeightsUnavailableError(
-                "motion_extract requires video_path and configured DERVGEN_RECON_WORKER_GVHMR worker."
+        from synapse.errors import BackendUnavailableError
+        from synapse.recon.motion_extract import (
+            MotionExtractionConfig,
+            MotionWorkerRegistry,
+            extract_video_motion,
+        )
+
+        backend = str(params.get("backend", "gvhmr")).strip().lower() or "gvhmr"
+        worker_cmd = (
+            os.environ.get("DERVGEN_RECON_WORKER_GVHMR", "").strip()
+            or os.environ.get("DERVGEN_RECON_WORKER_MOTION_EXTRACT", "").strip()
+        )
+        registered = MotionWorkerRegistry.get(backend)  # type: ignore[arg-type]
+        if not worker_cmd and registered is None:
+            err = ServiceWeightsUnavailableError(
+                "ERR_WORKER_UNAVAILABLE: motion_extract requires configured "
+                "DERVGEN_RECON_WORKER_GVHMR / DERVGEN_RECON_WORKER_MOTION_EXTRACT worker "
+                "with verified GVHMR weights (NEG-207-08).",
+                agent_fix_hint=(
+                    "Set DERVGEN_RECON_WORKER_GVHMR='python scripts/workers/gvhmr_worker.py' "
+                    "and stage GVHMR checkpoints under $DERVGEN_CAS_ROOT/gvhmr/."
+                ),
             )
-        from synapse.recon.motion_extract import MotionExtractionConfig, extract_video_motion
+            err.error_code = "ERR_WORKER_UNAVAILABLE"
+            raise err
+
+        video_path = str(inputs.get("video_path") or "").strip()
+        if not video_path:
+            raise ValueError("ERR_INVALID_INPUT: motion_extract requires non-empty video_path.")
 
         from dervgen_serving.studio_adapters import (
             _allowed_input_roots_for_adapter,
@@ -634,19 +660,45 @@ class MotionExtractAdapter(BaseServingAdapter):
         safe_vpath = _resolve_safe_image_path(
             video_path, _allowed_input_roots_for_adapter(self.cas_dir)
         )
-        res = extract_video_motion(
-            str(safe_vpath),
-            config=MotionExtractionConfig(
-                backend=str(params.get("backend", "gvhmr")),  # type: ignore[arg-type]
-                camera_mode=str(params.get("camera_mode", "auto")),  # type: ignore[arg-type]
-                fps_override=float(params["fps"]) if params.get("fps") else None,
-                apply_zero_slip_ik=bool(params.get("apply_zero_slip_ik", True)),
-                allow_mock=False,
-            ),
-        )
+        try:
+            res = extract_video_motion(
+                str(safe_vpath),
+                config=MotionExtractionConfig(
+                    backend=backend,  # type: ignore[arg-type]
+                    camera_mode=str(params.get("camera_mode", "auto")),  # type: ignore[arg-type]
+                    fps_override=float(params["fps"]) if params.get("fps") else None,
+                    apply_zero_slip_ik=bool(params.get("apply_zero_slip_ik", True)),
+                    allow_mock=False,
+                    worker_cmd_override=worker_cmd or None,
+                ),
+            )
+        except BackendUnavailableError as exc:
+            err = ServiceWeightsUnavailableError(
+                str(exc),
+                agent_fix_hint=(
+                    exc.agent_fix_hint
+                    or "Verify GVHMR worker command and staged checkpoints under $DERVGEN_CAS_ROOT/gvhmr/."
+                ),
+            )
+            err.error_code = "ERR_WORKER_UNAVAILABLE"
+            raise err from exc
+
+        worker_tel = (getattr(res, "telemetry", None) or {}).get("worker") or {}
+        if bool(getattr(res, "is_synthetic", False)) or bool(worker_tel.get("is_mock", False)):
+            err = ServiceWeightsUnavailableError(
+                "ERR_WORKER_UNAVAILABLE: motion_extract rejected mock/synthetic worker output (NEG-207-08).",
+                agent_fix_hint="Configure a real weight-backed GVHMR worker without is_mock=True.",
+            )
+            err.error_code = "ERR_WORKER_UNAVAILABLE"
+            raise err
+
         from dervgen_serving._adapter_helpers import format_motion_extract_output
 
-        return format_motion_extract_output(res.kinematics)
+        return format_motion_extract_output(
+            res.kinematics,
+            inference_backend=f"isolated_worker_{backend}",
+            license_id=self.license_id,
+        )
 
     def _infer_synthetic(self, inputs: dict[str, Any], params: dict[str, Any]) -> dict[str, Any]:
         from dervgen_serving._adapter_helpers import format_motion_extract_synthetic

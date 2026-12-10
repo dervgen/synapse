@@ -727,17 +727,11 @@ def _infer_leg_joint_indices(name_to_idx: dict[str, int]) -> dict[str, int] | No
     r_hip = _pick("right_hip", "thigh_r", "rightupleg")
     r_knee = _pick("right_knee", "shin_r", "rightleg")
     r_foot = _pick("right_ankle", "ankle_r", "rightfoot", "right_foot")
-    if None in (pelvis, l_hip, l_knee, l_foot, r_hip, r_knee, r_foot):
+    req = (pelvis, l_hip, l_knee, l_foot, r_hip, r_knee, r_foot)
+    if any(v is None for v in req):
         return None
-    out: dict[str, int] = {
-        "pelvis": int(pelvis),  # type: ignore[arg-type]
-        "left_hip": int(l_hip),  # type: ignore[arg-type]
-        "left_knee": int(l_knee),  # type: ignore[arg-type]
-        "left_foot": int(l_foot),  # type: ignore[arg-type]
-        "right_hip": int(r_hip),  # type: ignore[arg-type]
-        "right_knee": int(r_knee),  # type: ignore[arg-type]
-        "right_foot": int(r_foot),  # type: ignore[arg-type]
-    }
+    keys = ("pelvis", "left_hip", "left_knee", "left_foot", "right_hip", "right_knee", "right_foot")
+    out: dict[str, int] = {k: int(v) for k, v in zip(keys, req, strict=True) if v is not None}
     l_toe = _pick("left_foot", "toe_base_l", "lefttoebase")
     r_toe = _pick("right_foot", "toe_base_r", "righttoebase")
     if l_toe is not None and l_toe != out["left_foot"]:
@@ -756,6 +750,11 @@ def _hydrate_worker_response(
     height: int,
 ) -> tuple[MocapKinematics, CameraTrajectory, dict[str, Any]]:
     """Hydrate ``MocapKinematics`` and ``CameraTrajectory`` from a worker JSON response."""
+    if bool(resp.get("is_mock", False)) or bool(resp.get("is_synthetic", False)):
+        raise BackendUnavailableError(
+            "ERR_WORKER_UNAVAILABLE: upstream motion worker returned is_mock=True (NEG-207-08).",
+            agent_fix_hint="Replace mock motion worker with real weight-backed GVHMR inference.",
+        )
     if isinstance(resp.get("kinematics"), MocapKinematics):
         kin = resp["kinematics"]
     else:
@@ -776,18 +775,16 @@ def _hydrate_worker_response(
                 json.loads(cam_path.read_text(encoding="utf-8"))
             )
         else:
-            focal = float(max(width, height)) * 1.15
-            cam_traj = CameraTrajectory(
-                frame_count=num_frames,
-                intrinsics={
-                    "fx": focal,
-                    "fy": focal,
-                    "cx": float(width) * 0.5,
-                    "cy": float(height) * 0.5,
-                    "width": float(width),
-                    "height": float(height),
-                },
-            )
+            f = float(max(width, height)) * 1.15
+            intr = {
+                "fx": f,
+                "fy": f,
+                "cx": width * 0.5,
+                "cy": height * 0.5,
+                "width": float(width),
+                "height": float(height),
+            }
+            cam_traj = CameraTrajectory(frame_count=num_frames, intrinsics=intr)
     telemetry = dict(resp.get("telemetry") or {})
     return kin, cam_traj, telemetry
 

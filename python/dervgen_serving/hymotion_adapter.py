@@ -174,8 +174,15 @@ class _BaseHyMotionAdapter(Rfc0116ServingAdapter):
                 "--response",
                 str(resp_path),
             ]
+            py_root = str(Path(__file__).resolve().parents[1])
+            env = dict(os.environ)
+            existing_pp = env.get("PYTHONPATH", "")
+            if py_root not in existing_pp.split(os.pathsep):
+                env["PYTHONPATH"] = (
+                    f"{py_root}{os.pathsep}{existing_pp}" if existing_pp else py_root
+                )
             proc = subprocess.run(  # noqa: S603
-                argv, capture_output=True, text=True, timeout=600, check=False
+                argv, env=env, capture_output=True, text=True, timeout=600, check=False
             )
             if proc.returncode != 0 or not resp_path.is_file():
                 raise Real3DRuntimeUnavailableError(
@@ -203,6 +210,9 @@ class _BaseHyMotionAdapter(Rfc0116ServingAdapter):
             "provenance": self.meta.service_name,
             "license_id": self.profile.license_id,
             "commercial_allowed": False,
+            "compliance_tier": "research_only",
+            "research_only": True,
+            "weights_loaded": not bool(is_mock),
             "is_mock": bool(is_mock),
             "real_3d_model": not bool(is_mock),
             "inference_backend": inference_backend,
@@ -256,6 +266,14 @@ class _BaseHyMotionAdapter(Rfc0116ServingAdapter):
                 {"prompt": prompt, "num_frames": num_frames},
                 parsed.model_dump(),
             )
+            if bool(raw_out.get("is_mock", False)):
+                err = Real3DRuntimeUnavailableError(
+                    f"ERR_WORKER_UNAVAILABLE: runner for '{self.meta.service_name}' "
+                    "returned is_mock=True (NEG-207-08).",
+                    agent_fix_hint="Replace mock runner with real HY-Motion weight-backed inference.",
+                )
+                err.error_code = "ERR_WORKER_UNAVAILABLE"
+                raise err
             if "o6dp" not in raw_out:
                 raise Real3DRuntimeUnavailableError(
                     f"{Real3DRuntimeUnavailableError.error_code}: runner for "
@@ -282,6 +300,14 @@ class _BaseHyMotionAdapter(Rfc0116ServingAdapter):
             raw_out = self._run_isolated_worker(
                 worker_cmd, prompt, parsed, num_frames, pretrained_dir
             )
+            if bool(raw_out.get("is_mock", False)):
+                err = Real3DRuntimeUnavailableError(
+                    f"ERR_WORKER_UNAVAILABLE: isolated worker for '{self.meta.service_name}' "
+                    "returned is_mock=True (NEG-207-08).",
+                    agent_fix_hint="Replace mock HY-Motion worker with real weight-backed inference.",
+                )
+                err.error_code = "ERR_WORKER_UNAVAILABLE"
+                raise err
             if "o6dp" not in raw_out:
                 raise Real3DRuntimeUnavailableError(
                     f"{Real3DRuntimeUnavailableError.error_code}: worker omitted 'o6dp' output."
