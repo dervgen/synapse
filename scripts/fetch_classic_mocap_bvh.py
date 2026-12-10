@@ -17,7 +17,6 @@ import struct
 import subprocess
 import sys
 import urllib.request
-import zlib
 from pathlib import Path
 from typing import Any
 
@@ -27,6 +26,7 @@ REPO_ROOT = Path(__file__).resolve().parent.parent
 if str(REPO_ROOT / "python") not in sys.path:
     sys.path.insert(0, str(REPO_ROOT / "python"))
 
+from synapse.bridge.http_security import bounded_zlib_decompress, safe_urlopen
 from synapse.recon.bvh_loader import load_bvh_as_kinematics
 
 DEFAULT_CATALOG_PATH = REPO_ROOT / "benchmarks" / "motion_bench" / "classic_bvh_catalog.json"
@@ -55,7 +55,7 @@ def _http_get_bytes(
             headers["Range"] = f"bytes={byte_range[0]}-{byte_range[1]}"
         req = urllib.request.Request(url, headers=headers)  # noqa: S310
         try:
-            with urllib.request.urlopen(req, timeout=timeout) as resp:  # noqa: S310
+            with safe_urlopen(req, timeout=timeout) as resp:
                 return bytes(resp.read())
         except Exception as exc:
             last_exc = exc
@@ -67,7 +67,7 @@ def _http_get_bytes(
 
 def _http_content_length(url: str, *, timeout: float = 20.0) -> int:
     req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT, "Range": "bytes=0-0"})  # noqa: S310
-    with urllib.request.urlopen(req, timeout=timeout) as resp:  # noqa: S310
+    with safe_urlopen(req, timeout=timeout) as resp:
         cr = resp.headers.get("Content-Range", "")
         if "/" in cr:
             return int(cr.rsplit("/", 1)[-1].strip())
@@ -127,7 +127,7 @@ class RemoteZipIndex:
         if comp_method == 0:
             return comp_bytes
         if comp_method == 8:
-            return zlib.decompress(comp_bytes, -15)
+            return bounded_zlib_decompress(comp_bytes, wbits=-15, max_bytes=64 * 1024 * 1024)
         raise RuntimeError(f"Unsupported ZIP compression method {comp_method} for '{member_name}'")
 
 

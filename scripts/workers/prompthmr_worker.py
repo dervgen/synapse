@@ -59,7 +59,7 @@ def _convert_prompthmr_output(
     else:
         import torch  # type: ignore[import-not-found]
 
-        raw = torch.load(str(result_file), map_location="cpu", weights_only=False)
+        raw = torch.load(str(result_file), map_location="cpu", weights_only=True)
 
     def _np(key: str) -> np.ndarray | None:
         v = raw.get(key)

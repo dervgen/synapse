@@ -28,7 +28,6 @@ from __future__ import annotations
 
 import json
 import math
-import pickle
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Literal
@@ -425,8 +424,9 @@ def _load_mapping_file(path: Path, *, allow_pickle: bool = True) -> dict[str, An
                 f"Pickle loading disabled for '{path}'. Convert to .npz or pass allow_pickle=True.",
                 agent_fix_hint="Only enable allow_pickle=True for trusted official academic dataset archives.",
             )
-        with path.open("rb") as fh:
-            obj = pickle.load(fh)  # noqa: S301
+        from synapse.mocap._safe_pickle import safe_restricted_pickle_load
+
+        obj = safe_restricted_pickle_load(path)
         if not isinstance(obj, dict):
             raise ContractValidationError(f"Expected dict payload inside '{path}'.")
         return obj

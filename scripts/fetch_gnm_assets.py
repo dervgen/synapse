@@ -77,10 +77,10 @@ def _download_from_url(url: str, dest: Path) -> None:
     dest.parent.mkdir(parents=True, exist_ok=True)
     tmp = dest.with_suffix(".npz.part")
     try:
-        req = urllib.request.Request(  # noqa: S310
-            url, headers={"User-Agent": "dervgen-synapse/7.2"}
-        )
-        with urllib.request.urlopen(req, timeout=180) as resp, tmp.open("wb") as out:  # noqa: S310
+        from synapse.bridge.http_security import safe_urlopen
+
+        req = urllib.request.Request(url, headers={"User-Agent": "dervgen-synapse/7.2"})  # noqa: S310
+        with safe_urlopen(req, timeout=180) as resp, tmp.open("wb") as out:
             shutil.copyfileobj(resp, out, length=1 << 20)
         tmp.replace(dest)
     except Exception:

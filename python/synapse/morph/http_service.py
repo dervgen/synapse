@@ -466,6 +466,8 @@ def execute_morph_http_request(
                 exit_code=EXIT_CONTRACT_OR_SPDX_VIOLATION,
             )
 
+        work_dir: Path | None = None
+        keep_work_dir = False
         safe_task_prefix = (
             "".join(ch if (ch.isalnum() or ch in ("-", "_")) else "_" for ch in task_id)[:48]
             or "task"
@@ -649,6 +651,7 @@ def execute_morph_http_request(
         resp_dict["renderer_backend"] = renderer_backend
         resp_dict["is_preview_render"] = renderer_backend.strip().lower() != "caelum-core"
         resp_dict["measured_metrics"] = measured_metrics
+        keep_work_dir = not (bool(out_glb_raw) and bool(out_sheet_raw))
         return int(HTTPStatus.OK), resp_dict
 
     except OmniMorphExitError as exc:
@@ -672,3 +675,12 @@ def execute_morph_http_request(
             "exit_code": EXIT_INTERNAL_ERROR,
             "message": f"Unexpected OmniMorph HTTP error: {exc}",
         }
+    finally:
+        if (
+            "work_dir" in locals()
+            and work_dir is not None
+            and not locals().get("keep_work_dir", False)
+        ):
+            import shutil
+
+            shutil.rmtree(work_dir, ignore_errors=True)

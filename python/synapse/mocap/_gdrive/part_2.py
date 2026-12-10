@@ -25,7 +25,6 @@ directly to ``gdrive:dervgen/data/datasets/mocap_library_v1/``.
 from __future__ import annotations
 
 import io
-import pickle
 import re
 import shutil
 import subprocess
@@ -428,15 +427,26 @@ def _ingest_aistpp(
     )
     jobs: list[dict[str, Any]] = []
     with zipfile.ZipFile(zpath, "r") as zf:
+        npzs = sorted(
+            n for n in zf.namelist() if n.endswith(".npz") and not n.startswith("__MACOSX")
+        )
         pkls = sorted(
             n for n in zf.namelist() if n.endswith(".pkl") and not n.startswith("__MACOSX")
         )
-        print(f"[STAGE aistpp] FK evaluating {len(pkls)} dance sequences...", flush=True)
-        for mem in pkls:
-            d = pickle.loads(zf.read(mem))  # noqa: S301
-            poses = np.asarray(d["smpl_poses"], dtype=np.float32)
-            trans = np.asarray(d["smpl_trans"], dtype=np.float32)
-            scale = float(np.asarray(d["smpl_scaling"]).reshape(-1)[0])
+        if not npzs and pkls:
+            from synapse.errors import ContractValidationError
+
+            raise ContractValidationError(
+                f"ERR_UNSAFE_PICKLE_FORBIDDEN: Refusing to execute pickle.loads() on {len(pkls)} "
+                "remote AIST++ .pkl members; pre-convert archive to .npz in an offline sandbox.",
+                agent_fix_hint="Convert AIST++ motion .pkl files to .npz (smpl_poses/smpl_trans/smpl_scaling) before staging.",
+            )
+        print(f"[STAGE aistpp] FK evaluating {len(npzs)} dance sequences...", flush=True)
+        for mem in npzs:
+            with np.load(io.BytesIO(zf.read(mem)), allow_pickle=False) as d:
+                poses = np.asarray(d["smpl_poses"], dtype=np.float32)
+                trans = np.asarray(d["smpl_trans"], dtype=np.float32)
+                scale = float(np.asarray(d["smpl_scaling"]).reshape(-1)[0])
             if scale > 1e-3:
                 trans = trans / scale
             idx = _resample_indices(poses.shape[0], 60.0, 30.0, max_frames)
