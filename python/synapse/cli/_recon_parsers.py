@@ -693,4 +693,8 @@ def register_recon_subparser(
         default=None,
         help="Optional output directory to write domain_run_result.json",
     )
+
+    from synapse.cli._recon_blueprint import register_blueprint_subparser
+
+    register_blueprint_subparser(recon_sub, parents)
     return cast(argparse.ArgumentParser, recon_parser)

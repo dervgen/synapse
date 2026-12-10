@@ -16,12 +16,24 @@ from synapse.io.glb import (
 )
 from synapse.io.hashing import sha256_bytes, sha256_file
 from synapse.io.obj import parse_obj_text, read_obj_groups, read_obj_raw, write_obj_raw
+from synapse.io.png import (
+    PNG_MAGIC,
+    RESOLUTION_TIER_MIN_PX,
+    DecodedPngImage,
+    decode_png_strict,
+    encode_png_stdlib,
+)
 
 __all__ = [
     "CHUNK_BIN",
     "CHUNK_JSON",
     "GLB_MAGIC",
     "GLB_VERSION",
+    "PNG_MAGIC",
+    "RESOLUTION_TIER_MIN_PX",
+    "DecodedPngImage",
+    "decode_png_strict",
+    "encode_png_stdlib",
     "pack_glb_chunks",
     "parse_glb_chunks",
     "parse_glb_chunks_bytes",
