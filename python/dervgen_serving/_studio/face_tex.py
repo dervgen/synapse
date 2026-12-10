@@ -278,8 +278,8 @@ class FaceGnmFitServingAdapter(Base3DModelAdapter):
         """Run Stage-2 differentiable landmark + soft-silhouette Adam refinement on CUDA."""
         import time
 
-        import torch  # type: ignore[import-not-found]
-        import torch.nn.functional as torch_f  # type: ignore[import-not-found]
+        import torch
+        import torch.nn.functional as torch_f
         from synapse.recon.face_tex.gnm_model import (
             load_gnm_head_model,
             load_gnm_sparse_68_landmarks,

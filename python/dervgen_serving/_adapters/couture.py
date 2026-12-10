@@ -634,7 +634,7 @@ class MotionExtractAdapter(BaseServingAdapter):
             os.environ.get("DERVGEN_RECON_WORKER_GVHMR", "").strip()
             or os.environ.get("DERVGEN_RECON_WORKER_MOTION_EXTRACT", "").strip()
         )
-        registered = MotionWorkerRegistry.get(backend)  # type: ignore[arg-type]
+        registered = MotionWorkerRegistry.get(backend)
         if not worker_cmd and registered is None:
             err = ServiceWeightsUnavailableError(
                 "ERR_WORKER_UNAVAILABLE: motion_extract requires configured "

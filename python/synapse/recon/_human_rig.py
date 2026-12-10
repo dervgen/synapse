@@ -10,9 +10,13 @@ import numpy as np
 
 from synapse.errors import ContractValidationError
 from synapse.mocap.rig_spec import (
-    ARKIT52_BLENDSHAPE_NAMES,
-    CINEMA_FULL_BODY_SKELETON_SPEC,
-    HUMANOID_SKELETON_SPEC,
+    ARKIT52_BLENDSHAPE_NAMES as ARKIT52_BLENDSHAPE_NAMES,
+)
+from synapse.mocap.rig_spec import (
+    CINEMA_FULL_BODY_SKELETON_SPEC as CINEMA_FULL_BODY_SKELETON_SPEC,
+)
+from synapse.mocap.rig_spec import (
+    HUMANOID_SKELETON_SPEC as HUMANOID_SKELETON_SPEC,
 )
 from synapse.mocap.types import MocapKinematics
 

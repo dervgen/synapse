@@ -358,7 +358,7 @@ def open_weight_mmap(
             return mv, mv.release
 
         try:
-            import aether_fs  # type: ignore[import-not-found]
+            import aether_fs
         except ImportError as exc:
             raise RuntimeError(
                 "aether_fs extension is required to memory-map entries inside .pak/.flpk"
@@ -475,7 +475,7 @@ class VRAMBudgetManager:
     def _default_cuda_cleanup() -> None:
         gc.collect()
         try:
-            import torch  # type: ignore[import-not-found]
+            import torch
 
             if torch.cuda.is_available():
                 torch.cuda.empty_cache()

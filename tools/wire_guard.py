@@ -73,10 +73,12 @@ from _wire_guard_schemas import (  # noqa: E402
 
 def _check_json_schemas(*, strict_unregistered: bool = False) -> list[str]:
     """Validate JSON schemas using module-level ``_SCHEMA_DIR`` / ``_SCHEMA_FILES`` (patchable)."""
-    return _check_json_schemas_impl(
-        strict_unregistered=strict_unregistered,
-        schema_dir=_SCHEMA_DIR,
-        schema_files=_SCHEMA_FILES,
+    return list(
+        _check_json_schemas_impl(
+            strict_unregistered=strict_unregistered,
+            schema_dir=_SCHEMA_DIR,
+            schema_files=_SCHEMA_FILES,
+        )
     )
 
 

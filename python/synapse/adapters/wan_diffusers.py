@@ -39,7 +39,7 @@ def _build_controlnext_patchify_stem(
     """
     import torch
 
-    class ControlNeXtPatchifyStem(torch.nn.Module):
+    class ControlNeXtPatchifyStem(torch.nn.Module):  # type: ignore[misc]
         def __init__(self) -> None:
             super().__init__()
             self.in_channels = in_channels

@@ -256,10 +256,11 @@ def _build_dinov2_vitb14_backbone(
     img_size: int = DINOV2_IMAGE_SIZE,
 ) -> Any:
     """Construct a real ViT-B/14 (``dinov2_vitb14``) PyTorch module (lazy ``torch`` only)."""
-    nn = torch_mod.nn
+    nn: Any = torch_mod.nn
+    _BaseMod: Any = object if False else nn.Module
     num_patches = (img_size // patch_size) ** 2
 
-    class _PatchEmbed(nn.Module):
+    class _PatchEmbed(_BaseMod):  # type: ignore[misc]
         def __init__(self) -> None:
             super().__init__()
             self.proj = nn.Conv2d(3, embed_dim, kernel_size=patch_size, stride=patch_size)
@@ -267,7 +268,7 @@ def _build_dinov2_vitb14_backbone(
         def forward(self, x: Any) -> Any:
             return self.proj(x).flatten(2).transpose(1, 2)
 
-    class _Dinov2ViTB14(nn.Module):
+    class _Dinov2ViTB14(_BaseMod):  # type: ignore[misc]
         def __init__(self) -> None:
             super().__init__()
             self.patch_embed = _PatchEmbed()
@@ -537,7 +538,7 @@ def extract_8view_clay_probe(
         vec = np.zeros(EMBEDDING_DIM, dtype=np.float32)
         vec[0] = 1.0
         return vec
-    return (vec / norm).astype(np.float32)
+    return np.asarray(vec / norm, dtype=np.float32)
 
 
 def route_donor_initialization(

@@ -237,7 +237,7 @@ def _get_qlora_linear_class() -> type:
 
     import torch
 
-    class QLoRALinear(torch.nn.Module):
+    class QLoRALinear(torch.nn.Module):  # type: ignore[misc]
         """Drop-in ``nn.Linear`` replacement with frozen NF4 base weights.
 
         Base weights are stored compressed as 4-bit packed ``uint8`` buffers
@@ -371,7 +371,7 @@ def _try_create_bnb_qlora_linear(
         if linear4bit_cls is None:
             return None
 
-        class _BnbQLoRALinear(torch.nn.Module):
+        class _BnbQLoRALinear(torch.nn.Module):  # type: ignore[misc]
             is_qlora_linear: bool = True
 
             def __init__(self) -> None:

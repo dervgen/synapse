@@ -26,7 +26,7 @@ from dervgen_serving._studio.dispatch_3d import (
     ReconModelRunnerRegistry,
 )
 from dervgen_serving._studio.face_tex import (
-    RFC0116_WORKER_SPECS,
+    RFC0116_WORKER_SPECS as RFC0116_WORKER_SPECS,
 )
 from dervgen_serving._studio.security import (
     _REAL_WEIGHT_GLOBS,

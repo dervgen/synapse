@@ -15,7 +15,12 @@ from typing import TYPE_CHECKING, Any
 import numpy as np
 
 if TYPE_CHECKING:
-    import torch.nn as _torch_nn
+
+    class _BaseModule:
+        def __init__(self, *args: Any, **kwargs: Any) -> None: ...
+        def __call__(self, *args: Any, **kwargs: Any) -> Any: ...
+        def __getattr__(self, name: str) -> Any: ...
+
 
 IS_SYNTHETIC_REFERENCE_MODULE: bool = True
 
@@ -61,7 +66,8 @@ def _build_adapter_module_impl(service_name: str, torch_mod: Any | None = None) 
     """Internal builder for synthetic test-harness ``torch.nn.Module`` architectures."""
     torch = torch_mod if torch_mod is not None else _require_torch()
     nn: Any = torch.nn
-    _BaseModule: type[Any] = _torch_nn.Module if TYPE_CHECKING else nn.Module
+    if not TYPE_CHECKING:
+        _BaseModule = nn.Module
     key = service_name.strip().lower()
 
     if key == "sam2":

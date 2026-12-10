@@ -304,7 +304,7 @@ class _TransformersClipRuntime:
             arr = feats.detach().float().cpu().numpy().astype(np.float32)
         if arr.ndim == 2:
             arr = arr[0]
-        return arr
+        return np.asarray(arr, dtype=np.float32)
 
     def encode_images(self, pil_images: list[Any]) -> np.ndarray:
         encoded = self._processor(images=pil_images, return_tensors="pt")
@@ -314,8 +314,8 @@ class _TransformersClipRuntime:
             feats = self._extract_tensor(raw, ("image_embeds", "pooler_output"))
             arr = feats.detach().float().cpu().numpy().astype(np.float32)
         if arr.ndim == 1:
-            return arr
-        return arr.mean(axis=0)
+            return np.asarray(arr, dtype=np.float32)
+        return np.asarray(arr.mean(axis=0), dtype=np.float32)
 
 
 class _OpenClipRuntime:
@@ -343,7 +343,7 @@ class _OpenClipRuntime:
         with self._torch.no_grad():
             feats = self._model.encode_text(tokens)
             arr = feats.detach().float().cpu().numpy().astype(np.float32)
-        return arr[0] if arr.ndim == 2 else arr
+        return np.asarray(arr[0] if arr.ndim == 2 else arr, dtype=np.float32)
 
     def encode_images(self, pil_images: list[Any]) -> np.ndarray:
         batch = self._torch.stack([self._preprocess(img) for img in pil_images])
@@ -352,7 +352,7 @@ class _OpenClipRuntime:
         with self._torch.no_grad():
             feats = self._model.encode_image(batch)
             arr = feats.detach().float().cpu().numpy().astype(np.float32)
-        return arr if arr.ndim == 1 else arr.mean(axis=0)
+        return np.asarray(arr if arr.ndim == 1 else arr.mean(axis=0), dtype=np.float32)
 
 
 class _OnnxClipRuntime:
@@ -445,7 +445,7 @@ class _TorchDinov2Runtime:
                 f"DINOv2 forward pass returned invalid shape {arr.shape}, expected (N, {DINOV2_EMBEDDING_DIM}).",
                 error_code="WEIGHTS_MISSING",
             )
-        return arr.mean(axis=0)
+        return np.asarray(arr.mean(axis=0), dtype=np.float32)
 
 
 def _default_clip_loader(model_dir: Path, candidates: list[Path]) -> ClipEncoderRuntime:
@@ -511,16 +511,15 @@ def _default_clip_loader(model_dir: Path, candidates: list[Path]) -> ClipEncoder
     device = torch_mod.device("cuda" if torch_mod.cuda.is_available() else "cpu")
 
     if (model_dir / "config.json").is_file():
+        tf_mod: Any = None
         try:
-            transformers = importlib.import_module("transformers")
+            tf_mod = importlib.import_module("transformers")
         except ImportError:
-            transformers = None
-        if transformers is not None:
+            tf_mod = None
+        if tf_mod is not None:
             try:
-                model = transformers.CLIPModel.from_pretrained(
-                    str(model_dir), local_files_only=True
-                )
-                processor = transformers.CLIPProcessor.from_pretrained(
+                model = tf_mod.CLIPModel.from_pretrained(str(model_dir), local_files_only=True)
+                processor = tf_mod.CLIPProcessor.from_pretrained(
                     str(model_dir), local_files_only=True
                 )
                 model = model.to(device)
@@ -849,12 +848,15 @@ def parse_multipart_images(
         payload = part.get_payload(decode=True)
         if payload is None:
             continue
+        raw_bytes = (
+            bytes(payload) if isinstance(payload, (bytes, bytearray)) else str(payload).encode()
+        )
         if field_name in ("file", "files"):
-            if not payload:
+            if not raw_bytes:
                 raise ValueError(f"Uploaded multipart field '{field_name}' is empty.")
-            images.append(bytes(payload))
+            images.append(raw_bytes)
         else:
-            fields[str(field_name)] = payload.decode("utf-8", errors="replace").strip()
+            fields[str(field_name)] = raw_bytes.decode("utf-8", errors="replace").strip()
     return images, fields
 
 

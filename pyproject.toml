@@ -159,6 +159,14 @@ module = [
     "fulgur.*",
     "mujoco",
     "mujoco.*",
+    "PIL",
+    "PIL.*",
+    "torch",
+    "torch.*",
+    "google",
+    "google.*",
+    "_wire_guard_horizons",
+    "_wire_guard_schemas",
 ]
 ignore_missing_imports = true
 

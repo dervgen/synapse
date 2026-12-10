@@ -726,7 +726,7 @@ class ReconPipeline:
                     ),
                     domain="asset_3d",
                 )
-            if jev_score < 0.85 and jev_hitl:
+            if jev_score is not None and jev_score < 0.85 and jev_hitl:
                 raise QualityGateError(
                     f"Visual-JEV quality gate failed (score={jev_score:.3f} < 0.85)",
                     agent_fix_hint="Route asset to grand-studio L2 refinement or re-run with cleaner views.",

@@ -100,7 +100,7 @@ def _detect_available_vram_gb(override: float | None = None) -> float:
         except ValueError:
             pass
     try:
-        import torch  # type: ignore[import-not-found]
+        import torch
 
         if torch.cuda.is_available():
             props = torch.cuda.get_device_properties(0)
@@ -387,7 +387,7 @@ class FaceMorphEditAdapter(BaseServingAdapter):
         h_img, w_img = int(rgb_u8.shape[0]), int(rgb_u8.shape[1])
 
         # Stage 1: parsing (FaceLandmarker 478->68 + semantic parsing + eyebrow/beard analysis)
-        if has_fixture and "landmarks_478" in test_fixture:
+        if test_fixture is not None and "landmarks_478" in test_fixture:
             pts_478 = np.asarray(test_fixture["landmarks_478"], dtype=np.float32)
             pts_68_norm = project_mediapipe_478_to_68(pts_478)[:, :2]
             pts_68_px = np.stack(
@@ -409,7 +409,7 @@ class FaceMorphEditAdapter(BaseServingAdapter):
             arkit52 = dict(lmk_res["arkit52_blendshapes"])
             lmk_backend = str(lmk_res["inference_backend"])
 
-        if has_fixture and "parsing_mask" in test_fixture:
+        if test_fixture is not None and "parsing_mask" in test_fixture:
             parsing_mask = np.asarray(test_fixture["parsing_mask"], dtype=np.uint8)
         else:
             _, parsing_mask, _, _ = CpuHeuristicFaceParser().detect_and_parse(rgb_f32)
@@ -456,8 +456,8 @@ class FaceMorphEditAdapter(BaseServingAdapter):
             max_frozen_disp_mm=cfg.max_frozen_disp_mm,
         )
         explicit_frozen = (
-            np.asarray(test_fixture["frozen_vertex_mask"], dtype=bool)
-            if has_fixture and "frozen_vertex_mask" in test_fixture
+            np.asarray(test_fixture["frozen_vertex_mask"], dtype=np.bool_)
+            if test_fixture is not None and "frozen_vertex_mask" in test_fixture
             else None
         )
         base_verts_in = _decode_base_vertices(inputs)
@@ -465,7 +465,7 @@ class FaceMorphEditAdapter(BaseServingAdapter):
         route_info: dict[str, Any] = {}
 
         if cfg.topology == "gnm_v3":
-            if has_fixture and "gnm_model" in test_fixture:
+            if test_fixture is not None and "gnm_model" in test_fixture:
                 gnm_model_obj = test_fixture["gnm_model"]
             else:
                 assert gnm_path is not None
@@ -483,7 +483,7 @@ class FaceMorphEditAdapter(BaseServingAdapter):
             route_info.update(fit_meta)
         else:
             if cfg.allow_remesh:
-                if not (has_fixture and "remesh_vertices" in test_fixture):
+                if test_fixture is None or "remesh_vertices" not in test_fixture:
                     raise ServiceWeightsUnavailableError(
                         "ERR_TRELLIS2_WEIGHTS_MISSING: Route B allow_remesh=True requires "
                         "materialized trellis2 worker/weights on >=18 GB VRAM node (NEG-207-08).",

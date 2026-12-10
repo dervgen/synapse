@@ -20,7 +20,7 @@ import numpy as np
 from numpy.typing import NDArray
 
 from synapse.inspect.face_jev_critic import FaceJevAuditReport, FaceJevCritic, FaceJevObservation
-from synapse.metrics.fgpp_fidelity import silhouette_iou
+from synapse.metrics.fgpp_fidelity import silhouette_iou as silhouette_iou
 from synapse.morph.attribution import (
     FACE_SEVEN_REGIONS,
     DualDomainFreezeResult,

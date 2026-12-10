@@ -217,7 +217,7 @@ def _execute_live_route_step(
                 target_calibration=self._revolve_calib,
             )
         )
-        script_args = {
+        script_args: dict[str, Any] = {
             "script": script_js,
             "mesh_ids": [],
             "commit": True,
@@ -603,7 +603,7 @@ def _execute_live_route_step(
         # Live Foundary DINOv2 identity check: compare MORPHED RENDER vs TARGET PHOTO (not target vs target!)
         per_view_id_cos: list[float] = []
         if self._foundary_client is not None:
-            from synapse.bench._png_stdlib import write_png_rgb
+            from synapse.io.png import encode_png_stdlib
 
             for v_idx, (v, rend) in enumerate(
                 zip(self._registered_views[:3], after_renders[:3], strict=False)
@@ -613,7 +613,7 @@ def _execute_live_route_step(
                 rgb_u8 = np.clip(np.asarray(rend.rgb, dtype=np.float64) * 255.0, 0.0, 255.0).astype(
                     np.uint8
                 )
-                write_png_rgb(render_png, rgb_u8)
+                render_png.write_bytes(encode_png_stdlib(rgb_u8))
                 render_emb = self._foundary_client.embed_dinov2(str(render_png))
                 if target_emb is not None and render_emb is not None:
                     t_norm = float(np.linalg.norm(target_emb))
