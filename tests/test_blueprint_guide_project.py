@@ -171,3 +171,109 @@ def test_project_guides_cli_and_retopo_bridge_dual_track(
     assert oracle.backend == "python_oracle"
     assert len(oracle.faces) > 0
     assert oracle.edge_flow_alignment_deg <= 45.0
+
+
+def test_read_fmesh_bin_decodes_quad_and_mixed_face_counts(tmp_path: Path) -> None:
+    """Verify .fmesh.bin v2 kFaceCounts (semantic_id=13) decodes pure quads and mixed polygons."""
+    import struct
+
+    from synapse.bridge.aether_geo_worker_client import (
+        FMESH_MAGIC,
+        FMESH_VERSION,
+        read_fmesh_bin,
+    )
+
+    def _build_poly_fmesh(path: Path, verts: np.ndarray, idx: np.ndarray, fc: np.ndarray) -> None:
+        v_bytes = np.ascontiguousarray(verts, dtype=np.float32).tobytes()
+        i_bytes = np.ascontiguousarray(idx, dtype=np.uint32).tobytes()
+        c_bytes = np.ascontiguousarray(fc, dtype=np.uint32).tobytes()
+        streams = [(1, 3, 0, v_bytes), (8, 1, 2, i_bytes), (13, 1, 2, c_bytes)]
+        header = struct.pack(
+            "<IHHIIII3f3f16s",
+            FMESH_MAGIC,
+            FMESH_VERSION,
+            0,
+            len(verts),
+            len(idx),
+            1,
+            len(streams),
+            0.0,
+            0.0,
+            0.0,
+            1.0,
+            1.0,
+            1.0,
+            b"\x00" * 16,
+        )
+        data_off = ((64 + len(streams) * 16) + 15) & ~15
+        pre_pad = data_off - (64 + len(streams) * 16)
+        descs = bytearray()
+        payload = bytearray()
+        cur = data_off
+        for sem, comp_c, comp_t, raw in streams:
+            descs.extend(struct.pack("<HHIII", sem, comp_c, comp_t, cur, len(raw)))
+            payload.extend(raw)
+            nxt = (cur + len(raw) + 15) & ~15
+            payload.extend(b"\x00" * (nxt - (cur + len(raw))))
+            cur = nxt
+        path.write_bytes(header + bytes(descs) + (b"\x00" * pre_pad) + bytes(payload))
+
+    verts = np.array(
+        [[0, 0, 0], [1, 0, 0], [1, 1, 0], [0, 1, 0], [2, 0, 0]],
+        dtype=np.float32,
+    )
+    quad_path = tmp_path / "quad.fmesh.bin"
+    _build_poly_fmesh(quad_path, verts[:4], np.array([0, 1, 2, 3], dtype=np.uint32), np.array([4]))
+    quad_mesh = read_fmesh_bin(quad_path)
+    assert quad_mesh.faces.shape == (1, 4)
+    assert quad_mesh.face_counts is not None and list(quad_mesh.face_counts) == [4]
+
+    mixed_path = tmp_path / "mixed.fmesh.bin"
+    _build_poly_fmesh(
+        mixed_path,
+        verts,
+        np.array([0, 1, 2, 3, 1, 4, 2], dtype=np.uint32),
+        np.array([4, 3]),
+    )
+    mixed_mesh = read_fmesh_bin(mixed_path)
+    assert mixed_mesh.faces.shape == (3, 3)  # quad -> 2 tris + 1 tri
+    assert mixed_mesh.face_counts is not None and list(mixed_mesh.face_counts) == [4, 3]
+
+
+def test_quadriflow_stages_guides_inside_worker_sandbox(tmp_path: Path) -> None:
+    """Ensure AetherGeoWorkerClient stages guideCurvesPath beside input.fmesh.bin."""
+    import stat
+    import sys
+
+    from synapse.bridge.aether_geo_worker_client import AetherGeoWorkerClient
+
+    guides_dir = tmp_path / "external_guides"
+    guides_dir.mkdir()
+    guides_file = guides_dir / "part_guides.v1.json"
+    guides_file.write_text(
+        '{"schema_version":"topology_guide_bundle.v1","curves":[]}', encoding="utf-8"
+    )
+
+    fake_worker = tmp_path / "fake_aether_geo_worker.py"
+    fake_worker.write_text(
+        f"#!{sys.executable}\n"
+        "import json, shutil, sys\n"
+        "from pathlib import Path\n"
+        "args = sys.argv[1:]\n"
+        "in_p = Path(args[args.index('--input') + 1])\n"
+        "out_p = Path(args[args.index('--output') + 1])\n"
+        "params = json.loads(args[args.index('--params') + 1])\n"
+        "gp = Path(params['guideCurvesPath'])\n"
+        "if gp.parent.resolve() != in_p.parent.resolve() or not gp.is_file():\n"
+        "    sys.stderr.write(f'guide_curves_path escapes sandbox: {gp}\\n')\n"
+        "    sys.exit(4)\n"
+        "shutil.copyfile(in_p, out_p)\n",
+        encoding="utf-8",
+    )
+    fake_worker.chmod(fake_worker.stat().st_mode | stat.S_IEXEC)
+
+    client = AetherGeoWorkerClient(worker_bin=fake_worker)
+    verts = np.array([[0, 0, 0], [1, 0, 0], [0, 1, 0]], dtype=np.float32)
+    faces = np.array([[0, 1, 2]], dtype=np.int32)
+    out = client.quadriflow(verts, faces, target_faces=4, guide_curves_path=guides_file)
+    assert out.faces.shape == (1, 3)
