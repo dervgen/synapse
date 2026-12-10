@@ -418,16 +418,41 @@ def _check_syn_rfc_0078_wgp_contracts() -> list[str]:
             f"WGP-Calib-v1: expected >=10 canonical WC*.wgp files in {calib_dir}, found {len(wgp_files)}"
         )
 
-    # Guard serving default version against stale 0.2.1 regression
+    # Guard synapse v8.1.0 and dervgen_serving v1.1.0 version parity across SSOTs
     try:
+        import tomllib
+
+        import dervgen_serving
+        import synapse
         from dervgen_serving.server import _DEFAULT_SERVING_VERSION
 
-        if _DEFAULT_SERVING_VERSION == "0.2.1":
+        root_ver = str(
+            tomllib.loads((_REPO_ROOT / "pyproject.toml").read_text(encoding="utf-8"))["project"][
+                "version"
+            ]
+        )
+        serving_ver = str(
+            tomllib.loads((_REPO_ROOT / "python" / "pyproject.toml").read_text(encoding="utf-8"))[
+                "project"
+            ]["version"]
+        )
+        if synapse.__version__ != root_ver or tuple(
+            int(x) for x in synapse.__version__.split(".")[:3]
+        ) < (8, 1, 0):
             errors.append(
-                "dervgen_serving.server._DEFAULT_SERVING_VERSION regressed to stale 0.2.1"
+                f"Synapse version parity/floor violation: __version__={synapse.__version__!r}, pyproject={root_ver!r} (expected >= 8.1.0)"
+            )
+        if (
+            dervgen_serving.__version__ != serving_ver
+            or serving_ver != _DEFAULT_SERVING_VERSION
+            or tuple(int(x) for x in serving_ver.split(".")[:3]) < (1, 1, 0)
+        ):
+            errors.append(
+                f"dervgen-serving version parity/floor violation: __version__={dervgen_serving.__version__!r}, "
+                f"_DEFAULT_SERVING_VERSION={_DEFAULT_SERVING_VERSION!r}, pyproject={serving_ver!r} (expected >= 1.1.0)"
             )
     except Exception as exc:
-        errors.append(f"Failed to verify dervgen_serving._DEFAULT_SERVING_VERSION: {exc}")
+        errors.append(f"Failed to verify v8.1.0 / serving v1.1.0 version parity: {exc}")
 
     return errors
 

@@ -1,0 +1,100 @@
+{
+  "schema_version": "synapse_v8_1_signoff_report.v1",
+  "release_version": "8.1.0",
+  "serving_version": "1.1.0",
+  "plan_id": "PLAN-M97-M101",
+  "signoff_date": "2026-12-10",
+  "provenance_tier": "Tier-C",
+  "is_synthetic_fixture": false,
+  "readiness_level_verified": "L2",
+  "readiness_level_pending": "L3_gpu_tier_g",
+  "waves_landed": {
+    "audit_and_plan": ["#551"],
+    "wave_1_m97": ["#552", "#553", "#554", "#555", "#556", "#557", "#558"],
+    "wave_2_m98": ["#563", "#564", "#565", "#566", "#567"],
+    "wave_3_m99": ["#568", "#569", "#570", "#571", "#572"],
+    "wave_4_m100": ["#559", "#560", "#561", "#562"],
+    "wave_5_m101": ["#573", "#574", "#575"]
+  },
+  "gates_verified_pass": {
+    "ruff_check": {
+      "status": "passed",
+      "exit_code": 0,
+      "errors": 0
+    },
+    "ruff_format_check": {
+      "status": "passed",
+      "exit_code": 0,
+      "errors": 0
+    },
+    "mypy_strict": {
+      "status": "passed",
+      "exit_code": 0,
+      "targets": ["python/synapse", "python/dervgen_serving", "tools/"],
+      "errors": 0
+    },
+    "import_dag_guard": {
+      "status": "passed",
+      "exit_code": 0,
+      "file_level_sccs": 0,
+      "tier_violations": 0
+    },
+    "architecture_hygiene_guard": {
+      "status": "passed",
+      "exit_code": 0,
+      "violations": 0
+    },
+    "wire_guard": {
+      "status": "passed",
+      "exit_code": 0,
+      "sections_passed": 12,
+      "schemas_validated": 10
+    },
+    "cross_repo_contracts": {
+      "status": "passed",
+      "exit_code": 0,
+      "checks_passed": 11,
+      "checks_total": 11,
+      "siblings_verified": [
+        "aether",
+        "wgp",
+        "foundary",
+        "render-farm",
+        "asset-vault",
+        "tecton",
+        "forgekit",
+        "asset-forge",
+        "fulgur",
+        "caelum-core"
+      ]
+    },
+    "decontam_lock": {
+      "status": "passed",
+      "exit_code": 0,
+      "benchmarks_locked": 7,
+      "entry_count": 124,
+      "geometry_3d_entries": 110,
+      "image_perceptual_2d_entries": 14
+    },
+    "doc_links": {
+      "status": "passed",
+      "exit_code": 0,
+      "broken_links": 0
+    },
+    "uv_lock_check": {
+      "status": "passed",
+      "exit_code": 0,
+      "workspace_packages": ["synapse==8.1.0", "dervgen-serving==1.1.0"]
+    }
+  },
+  "gpu_tier_g_replay": {
+    "status": "pending_gpu_runtime",
+    "reason": "Honest R-GOV-03 gate: local signoff executed on CPU-only host without NVIDIA L4/A100 GPU or Colab GDrive mount; Tier-G GPU baselines are never fabricated on CPU.",
+    "commands_to_run_on_colab_gpu": [
+      "uv run python scripts/run_wgp_calib_suite.py --require-aether-oracle --output-dir outputs/wgp_calib_v1_tier_g",
+      "uv run python scripts/run_wgp_roundtrip_bench.py --staged-dir /content/drive/MyDrive/dervgen/data/benchmarks/wgp_roundtrip_bench_v1 --output-dir outputs/wgp_roundtrip_tier_g",
+      "uv run python scripts/run_blueprint_bench.py --mode curated --output-dir outputs/blueprint_bench_tier_g",
+      "uv run python scripts/colab_runner.py --suite e1_e6_50scene --strict-tier-g"
+    ]
+  }
+}

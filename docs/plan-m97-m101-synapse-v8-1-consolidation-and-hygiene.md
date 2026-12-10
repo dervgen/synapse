@@ -3,7 +3,7 @@ type: Implementation
 title: "PLAN-M97-M101: Synapse v8.1 止血、跨仓合龙、去冗余与文档瘦身实施计划 (v2.0)"
 description: "基于 HEAD 48c96d5 (含 PR #547–#550 / SYN-RFC-0077 & 0078 / WGP-Calib-v1 / Gemini VLM) 全维度深度审查（48 项 P0/P1/P2 缺陷台账），制定 5 里程碑 / 5 波次 / 24 个原子 PR 的零新功能扩张整顿计划，系统修复 5/5 红灯门禁、安全漏洞、跨仓漂移、机械拆分与代码/脚本/测试/文档冗余并冲击 v8.1.0。"
 tags: [synapse, plan, roadmap, v8_1, security, cross_repo, tech_debt, deduplication, documentation, m97, m98, m99, m100, m101]
-status: active
+status: completed
 created_date: "2026-12-10"
 last_revised: "2026-12-10"
 author: "Agent (gemini4-neon)"
@@ -133,3 +133,16 @@ flowchart TD
 1. **防门禁失效**：`PR-M97-01` 完成后，`just py-lint` 与 `.github/workflows/ci.yml` 强制串行执行 6 项守卫（`ruff check`/`ruff format --check`/`import_dag_guard`/`architecture_hygiene_guard`/`wire_guard`/`sync_ruff_ssot`），外加无 `|| true` 的 `py-typecheck` 与 `audit_doc_alignment --strict`，永久禁止尾部 `import?` 静默覆盖。
 2. **防巨石与机械拆分反弹**：`PR-M99-01` / `PR-M99-04` 启用 `loc_entropy_ratchet.json` 单向自动收紧与 `part_\d+.py` / `_core_\d+.py` 机械切块文件名禁令。
 3. **跨仓合龙顺序**：`PR-M98-01`（`aether`/`forgekit` `blueprint_guides.v1`）与 `PR-M98-02`（`wgp`/`aether`/`forgekit`/`asset-forge` `WGP-Geo`）严守“底层契约仓优先 → 中间 `synapse` 消费 → 上层 `forgekit`/`asset-forge` 同步”顺序，由 `verify_cross_repo_contracts.py --require-siblings` 统一收口。
+
+---
+
+## 5. 执行封板台账 (`Release v8.1.0` / `dervgen-serving v1.1.0`)
+
+- **工程与门禁交付状态**：全部 **5 Waves / 24 原子 PRs（`#551–#575`）** 已合入 `main`，`synapse v8.1.0` / `dervgen-serving v1.1.0` 签收报告落盘于 [`data/baselines/v8_1_signoff_report.json`](../data/baselines/v8_1_signoff_report.json)。
+  - **Audit & Plan**: `#551`
+  - **Wave 1 (`M97`, 7/7)**: `#552` (`PR-M97-01`), `#554` (`PR-M97-02`), `#555` (`PR-M97-03`), `#556` (`PR-M97-04`), `#557` (`PR-M97-05`), `#558` (`PR-M97-06`), `#553` (`PR-M97-07`)
+  - **Wave 2 (`M98`, 5/5)**: `#563` (`PR-M98-01`), `#564` (`PR-M98-02`), `#565` (`PR-M98-03`), `#566` (`PR-M98-04`), `#567` (`PR-M98-05`)
+  - **Wave 3 (`M99`, 5/5)**: `#568` (`PR-M99-01`), `#569` (`PR-M99-02`), `#570` (`PR-M99-03`), `#571` (`PR-M99-04`), `#572` (`PR-M99-05`)
+  - **Wave 4 (`M100`, 4/4)**: `#559` (`PR-M100-01`), `#560` (`PR-M100-02`), `#561` (`PR-M100-03`), `#562` (`PR-M100-04`)
+  - **Wave 5 (`M101`, 3/3)**: `#573` (`PR-M101-01`), `#574` (`PR-M101-02`), `#575` (`PR-M101-03`)
+- **诚实声明 (`R-GOV-03`)**：本地与跨仓静态/类型/DAG/安全/契约/防污染/文档门禁已 100% 实测通过（`Tier-C` / `L2` 签收）；云端 **Colab L4/A100 实卡 `Tier-G` GPU 基线**（`E1`/`E6`/50-scene、`WGP-RoundTrip-Bench --staged-dir`、`WGP-Calib-v1 --require-aether-oracle` 与 `BlueprintBench` 人工审批集）严禁在 CPU 伪造，已以 `pending_gpu_runtime` 明确登记于 [`v8_1_signoff_report.json`](../data/baselines/v8_1_signoff_report.json) 待实卡运行回填。

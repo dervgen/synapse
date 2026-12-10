@@ -300,11 +300,11 @@ class TestProfilesDocSync:
             )
 
     def test_readme_status_markers_clean_and_released(self) -> None:
-        """Verify README.md contains no unmerged '待 PR-' markers and shows Release v8.0.0."""
+        """Verify README.md contains no unmerged '待 PR-' markers and shows Release v8.1.0."""
         repo_root = Path(__file__).resolve().parent.parent
         readme_text = (repo_root / "README.md").read_text(encoding="utf-8")
 
-        assert "Release v8.0.0" in readme_text, "README.md must announce Release v8.0.0"
+        assert "Release v8.1.0" in readme_text, "README.md must announce Release v8.1.0"
         assert "待 PR-" not in readme_text, (
             "README.md status table still contains unmerged '待 PR-' placeholder markers"
         )

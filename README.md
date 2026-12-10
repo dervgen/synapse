@@ -53,13 +53,13 @@ flowchart LR
 
 > 全系统权威架构设计见 [ARCHITECTURE.md](ARCHITECTURE.md)，北极星设计目标见 [docs/DESIGN-GOALS-SYNAPSE-V8-NORTH-STAR.md](docs/DESIGN-GOALS-SYNAPSE-V8-NORTH-STAR.md)，跨语言线格式与协议规约见 [docs/WIRE_CONTRACTS.md](docs/WIRE_CONTRACTS.md)，历史阶段归档见 [docs/archive/](docs/archive/README.md)，全景实施总计划见 [docs/IMPLEMENTATION_PLAN.md](docs/IMPLEMENTATION_PLAN.md)。
 >
-> 在 **`Release v8.0.0`**（`dervgen-serving v1.0.0`）基线上，已完成 **`PLAN-M92-M96`（30/30 PRs）** 以及 **`PLAN-M97-M101` Wave 1 (`M97`, 7/7 PRs)** 加固：覆盖 **36 个已注册 Stage（35 独立处理器 + 1 别名）**、**42 项 Serving 服务**（含 `clip_embed` 与 4 项诚实标注 `experimental_proxy` 服务）、**10 份 JSON Schema**、**305+ 测试文件**与 **48 条 `justfile` 配方**；全仓核心静态门禁 5/5 全绿（`ruff` + `import_dag_guard` 0 循环 + `architecture_hygiene_guard` 0 违规 + `wire_guard` + `sync_ruff_ssot` + `mypy --strict` 0 错误）。`VS-1..VS-4` `L2` 端到端签收见 [v8_l3_signoff_report.json](data/manifests/v8_l3_signoff_report.json)，云端 Colab L4/A100 实卡 `Tier-G` / `L3` 状态诚实登记于 [gpu_tier_g_execution_status.json](data/manifests/gpu_tier_g_execution_status.json)。
+> 在 **`Release v8.1.0`**（`dervgen-serving v1.1.0`）基线上，已完成 **`PLAN-M92-M96`（30/30 PRs）** 以及 **`PLAN-M97-M101`（5 Waves · 24/24 PRs）** 全面整顿与跨仓合龙：覆盖 **36 个已注册 Stage（35 独立处理器 + 1 别名）**、**42 项 Serving 服务**（含 `clip_embed` 与 4 项诚实标注 `experimental_proxy` 服务）、**10 份 JSON Schema**、**7 大基准 124 条 `DecontamLock` 指纹**与 **11/11 实仓跨仓契约验证**；全仓核心静态与类型门禁 100% 全绿（`ruff` + `import_dag_guard` 0 文件级循环 + `architecture_hygiene_guard` 0 违规 + `wire_guard` 12/12 + `sync_ruff_ssot` + `mypy --strict` 0 错误 + `uv lock --check`）。`v8.1.0` 诚实签收报告见 [v8_1_signoff_report.json](data/baselines/v8_1_signoff_report.json)（`VS-1..VS-4` 见 [v8_l3_signoff_report.json](data/manifests/v8_l3_signoff_report.json)），云端 Colab L4/A100 实卡 `Tier-G` / `L3` 状态诚实登记于 [gpu_tier_g_execution_status.json](data/manifests/gpu_tier_g_execution_status.json)。
 >
-> **诚实就绪度分级（`R-GOV-03`）**：**`L2`（CPU 闭环 + 6/6 跨仓契约验证）** · **`L1`（实验/原型轨，默认 Fail-Closed）** · **`L3`（待 Colab L4/A100 GPU OAuth / 生产库实跑签收）** · **`🗄️ 已退役归档`**。
+> **诚实就绪度分级（`R-GOV-03`）**：**`L2`（CPU 闭环 + 11/11 跨仓契约验证）** · **`L1`（实验/原型轨，默认 Fail-Closed）** · **`L3`（待 Colab L4/A100 GPU OAuth / 生产库实跑签收）** · **`🗄️ 已退役归档`**。
 
-| 模块路径 | 核心职责 | 就绪度 (`Release v8.0.0`) | 交付与收口里程碑 |
+| 模块路径 | 核心职责 | 就绪度 (`Release v8.1.0`) | 交付与收口里程碑 |
 | :--- | :--- | :---: | :---: |
-| `python/dervgen_serving/` | 受控于 Go `foundary` 的单卡 GPU 推理侧车（`v1.0.0`，`RFC 0093/0099/0100/0116`，**42 项注册服务**含 `clip_embed`）：非回环 Fail-Closed Bearer 鉴权/CORS 端口白名单、服务端权威 `strict_real_3d=True`、`VRAMBudgetManager` LRU、14 档 Studio 档案与 CLIP/DINOv2 目录嵌入 | ✅ `L2` (待 L4/A100 `L3`) | `RFC-0093..0116`, `M92–M97` |
+| `python/dervgen_serving/` | 受控于 Go `foundary` 的单卡 GPU 推理侧车（`v1.1.0`，`RFC 0093/0099/0100/0116`，**42 项注册服务**含 `clip_embed`）：非回环 Fail-Closed Bearer 鉴权/CORS 端口白名单、服务端权威 `strict_real_3d=True`、`VRAMBudgetManager` 真卸载钩子、14 档 Studio 档案、CLIP/DINOv2 目录嵌入与 `morph_http` 路由 | ✅ `L2` (待 L4/A100 `L3`) | `RFC-0093..0116`, `M92–M101` |
 | `python/synapse/bridge/aether_bridge.py` | Layer 0 `@aether//geo`、`@aether//metrics`、`@aether//color` C++20 原生扩展统一桥接（线程安全 + 纯 Python Oracle 回退） | ✅ `L2` | `RFC-0071`, `M93`, `M95` |
 | `python/synapse/io/` | Tier-1 统一 I/O 基础层（GLB/OBJ/SHA-256 公共解析与写出 SSOT） | ✅ `L2` | `PR-M95-01` |
 | `python/synapse/render_core/` | 无状态底层纯 CPU 软光栅化、相机投影模型与基础几何生成原语 | ✅ `L2` | `M93–M95` |
@@ -95,7 +95,7 @@ flowchart LR
 - **[ARCHITECTURE.md](ARCHITECTURE.md)**：**全系统权威架构设计总纲（SSOT）**（Layer 2.5 分层拓扑、模块目录树、统一 CLI 语法树、36 个 Stage、42 项 Serving 服务、10 份 JSON Schema 与三级门禁阈值表）
 - **[docs/WIRE_CONTRACTS.md](docs/WIRE_CONTRACTS.md)**：**跨语言线格式与协议规约（SSOT）**（FGPP 15ch EXR 34B/px、JobBundle 退出码、ACEScg C1 二次双射软肩、SHM Seqlock）
 - **[docs/index.md](docs/index.md)** & **[docs/plans-and-audits-index.md](docs/plans-and-audits-index.md)**：全仓文档总索引与 Plan/Audit/RFC 清单
-- **[docs/IMPLEMENTATION_PLAN.md](docs/IMPLEMENTATION_PLAN.md)**：**全景实施总计划 (`Release v8.0.0`)**
+- **[docs/IMPLEMENTATION_PLAN.md](docs/IMPLEMENTATION_PLAN.md)**：**全景实施总计划 (`Release v8.1.0`)**
 - **[SYN-RFC-0060](docs/SYN-RFC-0060-REAL-VIDEO-TO-3D-DIGITAL-TWIN.md)**..**[0063](docs/SYN-RFC-0063-TESTING-CORRECTNESS-AND-BENCHMARKS.md)** · **[SYN-RFC-0070](docs/SYN-RFC-0070-RL-AUGMENTED-LORA-TRAINING.md)**..**[0078](docs/SYN-RFC-0078-WGP-GEO-DETERMINISTIC-MODELING-AND-ROUNDTRIP-BENCH.md)**：视频逆向数字孪生、局部修正、可微闭环、横向基准、RL-LoRA、ReconBench-v1、FaceTexRecon-v1、CoutureHeroSynth-v1、HairGroomPack-v1、HY-Motion 1.0、EvalExpand-v1、BlueprintAssembly-v1（[使用手册](docs/SYN-RFC-0077-DELIVERY-AND-USER-GUIDE.md)）与 WgpGeoRoundTrip-v1 / `WGP-Calib-v1`（[使用手册](docs/SYN-RFC-0078-DELIVERY-AND-USER-GUIDE.md)）
 - **[3D 建模全景流水线设计](docs/DESIGN_3D_MODELING_PIPELINE_PANORAMA.md)** · **[Nano Banana 3 Web 评估数据制造手册与计划](docs/guide-nano-banana3-web-eval-data-and-plan.md)** · **[评估扩展详细设计 (`DESIGN-SYN-0076`)](docs/DESIGN_EVAL_CAPABILITY_EXPANSION.md)** · **[评估能力扩展实施计划 (`v2.0` · 13 PRs)](docs/archive/plans/PLAN-EVAL-CAPABILITY-EXPANSION.md)** · **[多品类 3D 重建架构](docs/DESIGN_DOMAIN_AWARE_3D_RECONSTRUCTION_PIPELINE.md)** · **[OmniMorph 多模态形态迁移 (`RFC 0124`)](docs/DESIGN_OMNIMORPH_ASSET_MORPHING.md)** · **[人脸贴图评测体系 (`FaceTexBench-v2`)](docs/DESIGN_FACIAL_TEXTURE_EVALUATION_PIPELINE.md)** · **[ReconBench 测试指南](docs/recon-bench-testing-guide.md)** · **[FaceTexBench 测试指南](docs/face-tex-bench-testing-guide.md)**
 - **[docs/archive/](docs/archive/README.md)**：**历史计划与审计归档总索引**（包含 `M1–M87` 已封板子计划与历次基线审查）
