@@ -11,6 +11,7 @@ Implements ``SYN-RFC-0078 PR-WG08`` (Tier 2, zero heavy runtime dependencies):
 
 from __future__ import annotations
 
+import math
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Protocol
@@ -34,10 +35,21 @@ from synapse.recon.wgp_geo.schema import (
     GeoParamDef,
     GeoPart,
     ModifierOp,
+    QuadLoftOp,
+    RevolveOp,
     TemplatePriorOp,
     WgpGeoBlueprint,
     verify_wgp_geo_blueprint,
 )
+
+
+@dataclass(frozen=True)
+class HollowCavitySpec:
+    """Measured internal hollow cavity geometry extracted from Contact Sheet slices."""
+
+    floor_y_frac: float  # normalized height fraction [0.04, 0.40] where inner floor begins
+    wall_thickness_m: float  # physical radial wall thickness in meters (e.g. 0.0055 m)
+    cavity_slice_count: int = 0
 
 
 @dataclass(frozen=True)
@@ -54,6 +66,10 @@ class PartVisualObservation:
     attach_to: str | None = None
     field_leaf_pack_relpath: str | None = None
     prefer_op: str | None = None  # optional hint: 'revolve'|'extrude'|'quad_loft'
+    hollow_cavity: HollowCavitySpec | None = None
+    protrusion_is_hollow_loop: bool = False
+    protrusion_side: str = "right"  # 'right' | 'left'
+    handle_tube_radius_m: float | None = None
 
 
 @dataclass(frozen=True)
@@ -147,6 +163,121 @@ def _evaluate_ortho_view_ious(
         per_view[vid] = float(np.sum(ren & tgt)) / float(uni) if uni > 0 else 1.0
     mean_iou = float(np.mean(list(per_view.values()))) if per_view else 0.0
     return mean_iou, per_view
+
+
+def _apply_hollow_cavity_to_revolve(
+    rev_op: RevolveOp,
+    cavity: HollowCavitySpec,
+) -> RevolveOp:
+    """Convert a solid outer ``RevolveOp`` profile into a true hollow-walled vessel profile."""
+    pts = list(rev_op.profile_rz)
+    if len(pts) < 4:
+        return rev_op
+    # Strip closing top-axis pole (0, y_top) if present; keep bottom pole (0, y_bot) + outer wall
+    y_bot = float(pts[0][1])
+    y_top = max(float(p[1]) for p in pts)
+    span_y = max(y_top - y_bot, 1e-4)
+    y_floor = y_bot + float(np.clip(cavity.floor_y_frac, 0.06, 0.45)) * span_y
+    wall_m = float(np.clip(cavity.wall_thickness_m, 0.0035, 0.015))
+
+    outer_wall = [(float(r), float(y)) for r, y in pts if float(r) > 1e-5]
+    if len(outer_wall) < 2:
+        return rev_op
+    # Sort outer wall ascending in Y
+    outer_wall.sort(key=lambda item: item[1])
+    max_outer_r = max(r for r, _ in outer_wall)
+    if max_outer_r - wall_m < 0.006:
+        return rev_op
+
+    above_floor = [(r, y) for r, y in outer_wall if y >= y_floor - 1e-5]
+    if len(above_floor) < 2:
+        r_top = outer_wall[-1][0]
+        above_floor = [(r_top, y_floor), (r_top, y_top)]
+
+    # Interpolate outer radius at exact y_floor so inner wall meets floor cleanly
+    r_at_floor = above_floor[0][0]
+    inner_wall: list[tuple[float, float]] = []
+    for r_out, y_val in reversed(above_floor):
+        r_in = max(0.004, r_out - wall_m)
+        inner_wall.append((round(r_in, 6), round(y_val, 6)))
+    r_floor_in = max(0.004, r_at_floor - wall_m)
+    if abs(inner_wall[-1][1] - y_floor) > 1e-4:
+        inner_wall.append((round(r_floor_in, 6), round(y_floor, 6)))
+
+    hollow_profile: list[tuple[float, float]] = [
+        (0.0, round(y_bot, 6)),
+        *[(round(r, 6), round(y, 6)) for r, y in outer_wall],
+        *inner_wall,
+        (0.0, round(y_floor, 6)),
+    ]
+    safe_min_wall_mm = round(max(2.5, wall_m * 1000.0 - 0.6), 2)
+    return rev_op.model_copy(
+        update={
+            "profile_rz": hollow_profile,
+            "min_wall_mm": safe_min_wall_mm,
+        }
+    )
+
+
+def _build_hollow_c_handle_loft(
+    front_mask: np.ndarray,
+    *,
+    metric_bbox_m: tuple[float, float, float],
+    side: str = "right",
+    tube_radius_m: float | None = None,
+    open_ends: bool = False,
+) -> QuadLoftOp:
+    """Build a true hollow C-shaped handle ``QuadLoftOp`` along the protrusion outer arc."""
+    fm = np.asarray(front_mask, dtype=bool)
+    ys, xs = np.nonzero(fm)
+    bx, by, bz = metric_bbox_m
+    y0, y1 = int(np.min(ys)), int(np.max(ys))
+    x0, x1 = int(np.min(xs)), int(np.max(xs))
+    span_x = max(x1 - x0 + 1, 1)
+    side_sign = 1.0 if side != "left" else -1.0
+
+    r_tube = (
+        float(np.clip(tube_radius_m, 0.0045, 0.0095))
+        if tube_radius_m is not None
+        else float(np.clip(0.22 * bx, 0.0055, 0.0080))
+    )
+    r_tube_z = float(np.clip(r_tube * 0.85, 0.0040, min(0.0075, 0.48 * bz)))
+    # Embed upper & lower handle ends slightly inside the adjacent core wall for clean fillet union
+    x_embed = -side_sign * (0.5 * bx + 0.0045)
+    t_samples = (0.08, 0.20, 0.35, 0.50, 0.65, 0.80, 0.92)
+    spine: list[tuple[float, float, float]] = []
+    radii: list[tuple[float, float]] = []
+    for idx, t_frac in enumerate(t_samples):
+        y_local = (0.5 - t_frac) * by
+        if idx == 0 or idx == len(t_samples) - 1:
+            x_local = x_embed
+        else:
+            row_y = round(y0 + t_frac * (y1 - y0))
+            row_lo = max(y0, row_y - 2)
+            row_hi = min(y1 + 1, row_y + 3)
+            _, rxs = np.nonzero(fm[row_lo:row_hi, :])
+            if len(rxs) > 0:
+                far_px = float(np.max(rxs)) if side_sign > 0 else float(np.min(rxs))
+                far_norm = (far_px - 0.5 * (x0 + x1)) / float(span_x)
+                x_far_m = far_norm * bx
+                x_local = x_far_m - side_sign * r_tube
+                # Ensure mid-arc bows cleanly outward past the core wall to guarantee an open hole
+                min_out = side_sign * max(0.0, 0.10 * bx)
+                x_local = max(x_local, min_out) if side_sign > 0 else min(x_local, min_out)
+            else:
+                arc = math.sin(math.pi * t_frac)
+                x_local = side_sign * ((0.5 * bx - r_tube) * arc)
+        spine.append((round(x_local, 6), round(y_local, 6), 0.0))
+        radii.append((round(r_tube, 6), round(r_tube_z, 6)))
+
+    return QuadLoftOp(
+        spine_3d=spine,
+        radii_profile_m=radii,
+        ring_vertex_count=16,
+        open_start_ring=open_ends,
+        open_end_ring=open_ends,
+        closed_loop=False,
+    )
 
 
 def _classify_and_snap_part(
@@ -244,13 +375,22 @@ def _classify_and_snap_part(
         op = ext_res.operator.model_copy(update={"depth_param": dp_name})
     elif obs.prefer_op == "quad_loft":
         assert front is not None
-        ql_res = extract_tubular_spine_and_radii(
-            front,
-            side_mask=side,
-            metric_bbox_m=obs.metric_bbox_m,
-            open_ends=(obs.topology_policy == "open_surface_allowed"),
-        )
-        op = ql_res.operator
+        if obs.protrusion_is_hollow_loop:
+            op = _build_hollow_c_handle_loft(
+                front,
+                metric_bbox_m=obs.metric_bbox_m,
+                side=obs.protrusion_side,
+                tube_radius_m=obs.handle_tube_radius_m,
+                open_ends=(obs.topology_policy == "open_surface_allowed"),
+            )
+        else:
+            ql_res = extract_tubular_spine_and_radii(
+                front,
+                side_mask=side,
+                metric_bbox_m=obs.metric_bbox_m,
+                open_ends=(obs.topology_policy == "open_surface_allowed"),
+            )
+            op = ql_res.operator
     else:
         # Test rotational symmetry first on front/side/top
         if front is not None:
@@ -266,9 +406,12 @@ def _classify_and_snap_part(
                 params_out.append(
                     GeoParamDef(name=hp_name, default_value=1.0, min_value=0.65, max_value=1.40)
                 )
-                op = rev_res.operator.model_copy(
+                rev_op = rev_res.operator.model_copy(
                     update={"radial_scale_param": rp_name, "height_scale_param": hp_name}
                 )
+                if obs.hollow_cavity is not None:
+                    rev_op = _apply_hollow_cavity_to_revolve(rev_op, obs.hollow_cavity)
+                op = rev_op
             elif top is not None:
                 ext_res = extract_extrude_loops_from_ortho(
                     top,
@@ -311,6 +454,8 @@ def split_rotational_core_and_protrusion(
     *,
     top_mask: np.ndarray | None = None,
     metric_bbox_m: tuple[float, float, float],
+    hollow_cavity: HollowCavitySpec | None = None,
+    front_ink_mask: np.ndarray | None = None,
 ) -> tuple[list[PartVisualObservation], list[GeoConnection]] | None:
     """Detect an asymmetric protrusion attached to a rotational vessel core (e.g. mug + handle).
 
@@ -388,12 +533,42 @@ def split_rotational_core_and_protrusion(
             if int(np.sum(t_core)) >= 32:
                 core_masks["top"] = t_core
 
+    # Detect whether the lateral protrusion is a hollow C-loop handle (vs a solid spout/fin):
+    # either the raw wireframe ink inside the protrusion has an open center pocket, OR the
+    # protrusion is vertically elongated and bulges outward in its mid-height band.
+    prot_span_y = max(py1 - py0 + 1, 1)
+    prot_span_x = max(px1 - px0 + 1, 1)
+    is_hollow_loop = (prot_span_y >= int(1.15 * prot_span_x)) and (prot_span_y >= 16)
+    tube_r_m: float | None = None
+    if front_ink_mask is not None and front_ink_mask.shape == fm.shape:
+        prot_ink = np.asarray(front_ink_mask, dtype=bool) & prot_mask
+        ink_ratio = float(np.sum(prot_ink)) / float(max(int(np.sum(prot_mask)), 1))
+        if ink_ratio < 0.72:
+            is_hollow_loop = True
+        # Estimate handle tube cross-section radius from outer vertical arc stroke band
+        mid_row = (py0 + py1) // 2
+        row_band = prot_ink[max(py0, mid_row - 3) : min(py1 + 1, mid_row + 4), :]
+        band_xs = np.nonzero(row_band)[1]
+        if len(band_xs) >= 2:
+            outer_edge = int(np.max(band_xs)) if protrusion_right else int(np.min(band_xs))
+            # Measure thickness of outer arc near mid-height
+            near_outer = [
+                int(x)
+                for x in band_xs
+                if abs(int(x) - outer_edge) <= max(4, int(0.42 * prot_span_x))
+            ]
+            if near_outer:
+                band_px = max(max(near_outer) - min(near_outer) + 1, 2)
+                est_r = 0.5 * (band_px / float(span_x)) * bx
+                tube_r_m = float(np.clip(est_r, 0.0055, 0.0085))
+
     obs_core = PartVisualObservation(
         part_id="primary_body",
         ortho_masks=core_masks,
         metric_bbox_m=(core_w_m, by, min(bz, core_w_m)),
         local_offset_m=(round(core_cx_norm * bx, 5), round(-0.5 * by, 5), 0.0),
         prefer_op="revolve",
+        hollow_cavity=hollow_cavity,
     )
     obs_prot = PartVisualObservation(
         part_id="lateral_protrusion",
@@ -406,6 +581,9 @@ def split_rotational_core_and_protrusion(
             0.0,
         ),
         prefer_op="quad_loft",
+        protrusion_is_hollow_loop=is_hollow_loop,
+        protrusion_side="right" if protrusion_right else "left",
+        handle_tube_radius_m=tube_r_m,
     )
     conns = [
         GeoConnection(
@@ -422,6 +600,15 @@ class AnalyticalVisionDecomposer:
     """Deterministic multi-view ``Image -> WGP-Geo`` inverse decomposer (zero GPU/VLM cost)."""
 
     name: str = "analytical_vision_v1"
+
+    def __init__(
+        self,
+        *,
+        hollow_cavity: HollowCavitySpec | None = None,
+        front_ink_mask: np.ndarray | None = None,
+    ) -> None:
+        self.hollow_cavity = hollow_cavity
+        self.front_ink_mask = front_ink_mask
 
     def propose_blueprint(
         self,
@@ -441,6 +628,8 @@ class AnalyticalVisionDecomposer:
                     ortho_masks["front"],
                     top_mask=ortho_masks.get("top"),
                     metric_bbox_m=metric_bbox_m,
+                    hollow_cavity=self.hollow_cavity,
+                    front_ink_mask=self.front_ink_mask,
                 )
                 if "front" in ortho_masks
                 else None
@@ -453,6 +642,7 @@ class AnalyticalVisionDecomposer:
                         part_id="primary_body",
                         ortho_masks=ortho_masks,
                         metric_bbox_m=metric_bbox_m,
+                        hollow_cavity=self.hollow_cavity,
                     )
                 ]
         params: list[GeoParamDef] = []
@@ -513,8 +703,8 @@ def refine_blueprint_closed_loop(
     backend: VlmWgpBackend | None = None,
 ) -> InverseDecompositionResult:
     """Execute up to ``max_rounds`` closed-loop compile -> render -> residual -> patch cycles."""
-    compiler = WgpGeoCompiler(base_dir=base_dir, sdf_union_grid_res=20)
-    final_compiler = WgpGeoCompiler(base_dir=base_dir, sdf_union_grid_res=36)
+    compiler = WgpGeoCompiler(base_dir=base_dir, sdf_union_grid_res=22)
+    final_compiler = WgpGeoCompiler(base_dir=base_dir, sdf_union_grid_res=48)
     current_bp = blueprint
     current_params: dict[str, float] = {
         p.name: float((init_overrides or {}).get(p.name, p.default_value))
@@ -622,9 +812,14 @@ def decompose_views_to_wgp_geo(
     backend: VlmWgpBackend | None = None,
     base_dir: Path | None = None,
     max_rounds: int = 3,
+    hollow_cavity: HollowCavitySpec | None = None,
+    front_ink_mask: np.ndarray | None = None,
 ) -> InverseDecompositionResult:
     """End-to-end ``Image -> WGP-Geo`` decomposition + 3-round render-residual refinement."""
-    active_backend: VlmWgpBackend = backend or AnalyticalVisionDecomposer()
+    active_backend: VlmWgpBackend = backend or AnalyticalVisionDecomposer(
+        hollow_cavity=hollow_cavity,
+        front_ink_mask=front_ink_mask,
+    )
     proposal = active_backend.propose_blueprint(
         blueprint_id=blueprint_id,
         category=category,

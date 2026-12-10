@@ -22,6 +22,7 @@ from synapse.recon.wgp_geo.contour_snap import (
 from synapse.recon.wgp_geo.inverse_decomposer import (
     AnalyticalVisionDecomposer,
     ClosedLoopRoundRecord,
+    HollowCavitySpec,
     InverseDecompositionResult,
     PartVisualObservation,
     VlmWgpBackend,
@@ -48,8 +49,13 @@ from synapse.recon.wgp_geo.schema import (
     parse_wgp_geo_dsl,
     verify_wgp_geo_blueprint,
 )
+from synapse.recon.wgp_geo.vlm_backend import (
+    DEFAULT_GEMINI_VLM_MODEL,
+    GeminiVlmWgpBackend,
+)
 
 __all__ = [
+    "DEFAULT_GEMINI_VLM_MODEL",
     "AnalyticalVisionDecomposer",
     "BooleanOp",
     "ClosedLoopRoundRecord",
@@ -57,12 +63,14 @@ __all__ = [
     "ExtrudeOp",
     "ExtrudeSnapResult",
     "FieldLeafOp",
+    "GeminiVlmWgpBackend",
     "GeoConnection",
     "GeoConstraint",
     "GeoOperator",
     "GeoParamDef",
     "GeoPart",
     "GeoSocket",
+    "HollowCavitySpec",
     "InverseDecompositionResult",
     "ModifierOp",
     "PartVisualObservation",

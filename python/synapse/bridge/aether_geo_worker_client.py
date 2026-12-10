@@ -549,3 +549,52 @@ class AetherGeoWorkerClient:
                     agent_fix_hint="Inspect profile_sweep parameters and aether_geo_worker stderr.",
                 )
             return read_fmesh_bin(out_path)
+
+    def boolean(
+        self,
+        vertices_a: np.ndarray,
+        faces_a: np.ndarray,
+        vertices_b: np.ndarray,
+        faces_b: np.ndarray,
+        *,
+        mode: str = "union",
+        timeout_s: float = 60.0,
+    ) -> FMeshData:
+        """Invoke native exact manifold boolean CSG (``--algorithm manifold``)."""
+        worker_path = self.resolve_binary()
+        with tempfile.TemporaryDirectory(prefix="aether_geo_") as tmp:
+            tmp_dir = Path(tmp)
+            a_path = tmp_dir / "operand_a.fmesh.bin"
+            b_path = tmp_dir / "operand_b.fmesh.bin"
+            out_path = tmp_dir / "output.fmesh.bin"
+            write_fmesh_bin(a_path, vertices_a, faces_a)
+            write_fmesh_bin(b_path, vertices_b, faces_b)
+            cmd = [
+                str(worker_path),
+                "--algorithm",
+                "manifold",
+                "--input",
+                str(a_path),
+                "--output",
+                str(out_path),
+                "--sandbox-dir",
+                str(tmp_dir),
+                "--params",
+                json.dumps({"op": str(mode), "targetMeshPath": str(b_path)}),
+            ]
+            proc = subprocess.run(  # noqa: S603
+                cmd,
+                capture_output=True,
+                text=True,
+                timeout=timeout_s,
+                shell=False,
+                check=False,
+            )
+            if proc.returncode != 0:
+                stderr = (proc.stderr or proc.stdout or "").strip()
+                raise ContractValidationError(
+                    f"aether_geo_worker --algorithm manifold ({mode}) failed "
+                    f"(rc={proc.returncode}): {stderr}",
+                    agent_fix_hint="Verify both boolean operands are closed 2-manifold triangle meshes.",
+                )
+            return read_fmesh_bin(out_path)

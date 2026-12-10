@@ -19,7 +19,12 @@ from pathlib import Path
 
 import numpy as np
 
-from synapse.errors import ContractValidationError
+from synapse.bridge.aether_geo_worker_client import AetherGeoWorkerClient
+from synapse.errors import (
+    BackendUnavailableError,
+    ContractValidationError,
+    NotImplementedStageError,
+)
 from synapse.recon.blueprint._sdf_math import OpenBoundaryLoop, extract_open_boundary_loops
 from synapse.recon.blueprint.schema import BlueprintAxis, load_part_manifest
 from synapse.recon.blueprint.slice_sdf import SliceGrowthConfig, grow_part_from_blueprint
@@ -186,11 +191,39 @@ def _signed_profile_area_rz(pts: list[tuple[float, float]]) -> float:
 def eval_revolve_op(
     op: RevolveOp,
     params: dict[str, float],
+    *,
+    worker_client: AetherGeoWorkerClient | None = None,
+    strict_native: bool = False,
+    native_ops_used: list[str] | None = None,
 ) -> tuple[np.ndarray, np.ndarray, list[OpenBoundaryLoop]]:
     """Generate a closed 2-manifold solid of revolution (including hollow inner cavities)."""
     r_scale = float(params.get(op.radial_scale_param, 1.0)) if op.radial_scale_param else 1.0
     h_scale = float(params.get(op.height_scale_param, 1.0)) if op.height_scale_param else 1.0
     pts = [(max(0.0, float(r) * r_scale), float(h) * h_scale) for r, h in op.profile_rz]
+
+    if worker_client is not None:
+        try:
+            fmesh = worker_client.profile_sweep(
+                mode="revolve",
+                params_payload={
+                    "axis": op.axis,
+                    "angle_deg": float(op.angle_deg),
+                    "radial_segments": int(op.radial_segments),
+                    "min_wall_mm": float(op.min_wall_mm),
+                    "profile_rz": [[r, y] for r, y in pts],
+                },
+            )
+            if native_ops_used is not None:
+                native_ops_used.append("revolve:aether_geo_worker")
+            v_nat = fmesh.vertices.astype(np.float32)
+            f_nat = fmesh.faces.astype(np.int32)
+            return v_nat, f_nat, extract_open_boundary_loops(v_nat, f_nat)
+        except (BackendUnavailableError, ContractValidationError) as exc:
+            if strict_native:
+                raise NotImplementedStageError(
+                    f"NEG-BP04: native aether_geo_worker revolve failed/unavailable: {exc}",
+                    agent_fix_hint="Build @aether//tools:aether_geo_worker or disable strict_native.",
+                ) from exc
 
     # Ensure consistent counter-clockwise half-profile orientation so outward normals point out
     if _signed_profile_area_rz(pts) < 0.0:
@@ -266,6 +299,10 @@ def eval_revolve_op(
 def eval_extrude_op(
     op: ExtrudeOp,
     params: dict[str, float],
+    *,
+    worker_client: AetherGeoWorkerClient | None = None,
+    strict_native: bool = False,
+    native_ops_used: list[str] | None = None,
 ) -> tuple[np.ndarray, np.ndarray, list[OpenBoundaryLoop]]:
     """Extrude a 2D polygon (with optional inner holes) into a 3D mesh along ``op.axis``."""
     depth = float(params.get(op.depth_param, op.depth_m)) if op.depth_param else float(op.depth_m)
@@ -278,6 +315,37 @@ def eval_extrude_op(
         if polygon_signed_area_2d(hl) > 0.0:
             hl.reverse()
         holes.append(hl)
+
+    if worker_client is not None:
+        try:
+            fmesh = worker_client.profile_sweep(
+                mode="extrude",
+                params_payload={
+                    "axis": op.axis,
+                    "depth_m": float(depth),
+                    "taper_deg": float(op.taper_deg),
+                    "open_start_cap": bool(op.open_start_cap),
+                    "open_end_cap": bool(op.open_end_cap),
+                    "outer_loop": [[u, v] for u, v in outer],
+                    "hole_loops": [[[u, v] for u, v in hl] for hl in holes],
+                },
+            )
+            if native_ops_used is not None:
+                native_ops_used.append("extrude:aether_geo_worker")
+            v_nat = fmesh.vertices.astype(np.float32)
+            f_nat = fmesh.faces.astype(np.int32)
+            loops_nat = (
+                extract_open_boundary_loops(v_nat, f_nat)
+                if (op.open_start_cap or op.open_end_cap)
+                else []
+            )
+            return v_nat, f_nat, loops_nat
+        except (BackendUnavailableError, ContractValidationError) as exc:
+            if strict_native:
+                raise NotImplementedStageError(
+                    f"NEG-BP04: native aether_geo_worker extrude failed/unavailable: {exc}",
+                    agent_fix_hint="Build @aether//tools:aether_geo_worker or disable strict_native.",
+                ) from exc
 
     merged_poly = merge_holes_into_simple_polygon(outer, holes)
     cap_tris_2d = ear_clip_triangulate(merged_poly)
@@ -454,12 +522,48 @@ def eval_boolean_op(
     params: dict[str, float],
     base_dir: Path | None,
     parts_cache: dict[str, tuple[np.ndarray, np.ndarray, list[OpenBoundaryLoop]]] | None = None,
+    *,
+    worker_client: AetherGeoWorkerClient | None = None,
+    strict_native: bool = False,
+    native_ops_used: list[str] | None = None,
 ) -> tuple[np.ndarray, np.ndarray, list[OpenBoundaryLoop]]:
     """Evaluate deterministic volumetric SDF boolean / smooth-union between two operators."""
     cache = parts_cache if parts_cache is not None else {}
-    lv, lf, _ = evaluate_geo_operator(op.left, params=params, base_dir=base_dir, parts_cache=cache)
-    rv, rf, _ = evaluate_geo_operator(op.right, params=params, base_dir=base_dir, parts_cache=cache)
+    lv, lf, _ = evaluate_geo_operator(
+        op.left,
+        params=params,
+        base_dir=base_dir,
+        parts_cache=cache,
+        worker_client=worker_client,
+        strict_native=strict_native,
+        native_ops_used=native_ops_used,
+    )
+    rv, rf, _ = evaluate_geo_operator(
+        op.right,
+        params=params,
+        base_dir=base_dir,
+        parts_cache=cache,
+        worker_client=worker_client,
+        strict_native=strict_native,
+        native_ops_used=native_ops_used,
+    )
     rv_xf = apply_quat_and_offset(rv, op.right_rotation_quat, op.right_offset_m)
+
+    if worker_client is not None and op.mode in {"union", "difference", "intersection"}:
+        try:
+            fmesh = worker_client.boolean(lv, lf, rv_xf, rf, mode=op.mode)
+            if native_ops_used is not None:
+                native_ops_used.append(f"boolean_{op.mode}:aether_geo_worker")
+            v_nat, f_nat = _weld_close_vertices(
+                fmesh.vertices.astype(np.float32), fmesh.faces.astype(np.int32)
+            )
+            return v_nat, f_nat, []
+        except (BackendUnavailableError, ContractValidationError) as exc:
+            if strict_native:
+                raise NotImplementedStageError(
+                    f"NEG-BP04: native aether_geo_worker manifold boolean failed: {exc}",
+                    agent_fix_hint="Build @aether//tools:aether_geo_worker or disable strict_native.",
+                ) from exc
 
     all_pts = np.vstack([lv, rv_xf])
     pad = max(0.008, float(op.blend_radius_mm) * 0.001 * 2.0 + 0.005)
@@ -555,8 +659,12 @@ def eval_modifier_op(
     params: dict[str, float],
     base_dir: Path | None,
     parts_cache: dict[str, tuple[np.ndarray, np.ndarray, list[OpenBoundaryLoop]]],
+    *,
+    worker_client: AetherGeoWorkerClient | None = None,
+    strict_native: bool = False,
+    native_ops_used: list[str] | None = None,
 ) -> tuple[np.ndarray, np.ndarray, list[OpenBoundaryLoop]]:
-    """Evaluate mirror, linear_array, circular_array, or shell modifier deterministically."""
+    """Evaluate mirror, linear_array, circular_array, bevel, or shell modifier deterministically."""
     if op.kind == "mirror":
         if op.source_part_id:
             if op.source_part_id not in parts_cache:
@@ -567,7 +675,13 @@ def eval_modifier_op(
             sv, sf, _ = parts_cache[op.source_part_id]
         elif op.child is not None:
             sv, sf, _ = evaluate_geo_operator(
-                op.child, params=params, base_dir=base_dir, parts_cache=parts_cache
+                op.child,
+                params=params,
+                base_dir=base_dir,
+                parts_cache=parts_cache,
+                worker_client=worker_client,
+                strict_native=strict_native,
+                native_ops_used=native_ops_used,
             )
         else:
             raise ContractValidationError(
@@ -580,7 +694,13 @@ def eval_modifier_op(
 
     assert op.child is not None
     cv, cf, _ = evaluate_geo_operator(
-        op.child, params=params, base_dir=base_dir, parts_cache=parts_cache
+        op.child,
+        params=params,
+        base_dir=base_dir,
+        parts_cache=parts_cache,
+        worker_client=worker_client,
+        strict_native=strict_native,
+        native_ops_used=native_ops_used,
     )
 
     if op.kind == "linear_array":
@@ -610,6 +730,25 @@ def eval_modifier_op(
         return np.vstack(v_chunks), np.vstack(f_chunks), []
 
     if op.kind == "bevel":
+        if worker_client is not None and len(cv) > 0 and len(cf) > 0:
+            try:
+                fmesh = worker_client.bevel_creases(
+                    cv,
+                    cf,
+                    bevel_width_mm=float(op.bevel_width_mm),
+                    bevel_angle_deg=float(op.bevel_angle_deg),
+                )
+                if native_ops_used is not None:
+                    native_ops_used.append("bevel:aether_geo_worker")
+                v_nat = fmesh.vertices.astype(np.float32)
+                f_nat = fmesh.faces.astype(np.int32)
+                return v_nat, f_nat, extract_open_boundary_loops(v_nat, f_nat)
+            except (BackendUnavailableError, ContractValidationError) as exc:
+                if strict_native:
+                    raise NotImplementedStageError(
+                        f"NEG-BP04: native aether_geo_worker bevel_creases failed: {exc}",
+                        agent_fix_hint="Build @aether//tools:aether_geo_worker or disable strict_native.",
+                    ) from exc
         # Deterministic crease chamfer / Laplacian edge softening matching aether::geo::bevel_creases
         bv = cv.astype(np.float64).copy()
         n_v = len(bv)
@@ -802,20 +941,51 @@ def evaluate_geo_operator(
     parts_cache: dict[str, tuple[np.ndarray, np.ndarray, list[OpenBoundaryLoop]]],
     field_leaf_layers: int = 48,
     field_leaf_grid_res: int = 28,
+    worker_client: AetherGeoWorkerClient | None = None,
+    strict_native: bool = False,
+    native_ops_used: list[str] | None = None,
 ) -> tuple[np.ndarray, np.ndarray, list[OpenBoundaryLoop]]:
     """Dispatch a validated ``GeoOperator`` AST node to its deterministic evaluator."""
     if isinstance(op, PrimOp):
         return eval_prim_op(op, params)
     if isinstance(op, RevolveOp):
-        return eval_revolve_op(op, params)
+        return eval_revolve_op(
+            op,
+            params,
+            worker_client=worker_client,
+            strict_native=strict_native,
+            native_ops_used=native_ops_used,
+        )
     if isinstance(op, ExtrudeOp):
-        return eval_extrude_op(op, params)
+        return eval_extrude_op(
+            op,
+            params,
+            worker_client=worker_client,
+            strict_native=strict_native,
+            native_ops_used=native_ops_used,
+        )
     if isinstance(op, QuadLoftOp):
         return eval_quad_loft_op(op)
     if isinstance(op, BooleanOp):
-        return eval_boolean_op(op, params, base_dir, parts_cache=parts_cache)
+        return eval_boolean_op(
+            op,
+            params,
+            base_dir,
+            parts_cache=parts_cache,
+            worker_client=worker_client,
+            strict_native=strict_native,
+            native_ops_used=native_ops_used,
+        )
     if isinstance(op, ModifierOp):
-        return eval_modifier_op(op, params, base_dir, parts_cache)
+        return eval_modifier_op(
+            op,
+            params,
+            base_dir,
+            parts_cache,
+            worker_client=worker_client,
+            strict_native=strict_native,
+            native_ops_used=native_ops_used,
+        )
     if isinstance(op, TemplatePriorOp):
         return eval_template_prior_op(op)
     return eval_field_leaf_op(
