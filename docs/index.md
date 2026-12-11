@@ -123,6 +123,9 @@ last_revised: "2026-12-11"
 | [SYN-RFC-0078-DELIVERY-AND-USER-GUIDE.md](SYN-RFC-0078-DELIVERY-AND-USER-GUIDE.md) | Guide | active | synapse, guide, rfc0078, wgp, wgp_geo, deterministic_compiler, roundtrip_bench, wgp_calib, aether, forgekit, delivery |
 | [SYN-RFC-0078-WGP-GEO-DETERMINISTIC-MODELING-AND-ROUNDTRIP-BENCH.md](SYN-RFC-0078-WGP-GEO-DETERMINISTIC-MODELING-AND-ROUNDTRIP-BENCH.md) | RFC | active | synapse, rfc, wgp, wgp_geo, 3d_modeling, deterministic_compiler, inverse_procedural, roundtrip_bench, google_drive, nano_banana_3 |
 | [SYN-RFC-0079-SKIN-MICRO-WRINKLE-AND-JOINT-CREASE-SYSTEM.md](SYN-RFC-0079-SKIN-MICRO-WRINKLE-AND-JOINT-CREASE-SYSTEM.md) | RFC | active | synapse, rfc, skin_wrinkle, joint_crease, hand_anatomy, micro_displacement, normal_map, openpbr, material_ir, nano_banana_3, fulgur, aether, forgekit, asset_forge |
+| [SYN-RFC-0080-EXTREMITY-FOOT-ANKLE-NAIL-AND-MULTI-FINGER-SKIN-RECON.md](SYN-RFC-0080-EXTREMITY-FOOT-ANKLE-NAIL-AND-MULTI-FINGER-SKIN-RECON.md) | RFC | draft | synapse, rfc, skin_detail, extremity, hand, fingers, nail, foot, ankle, plantar, wrinkle, openpbr, benchmark |
+| [SYN-RFC-0081-INVERSE-MUSCLE-SOFT-TISSUE-AND-SUBDERMAL-DETAIL-RECON.md](SYN-RFC-0081-INVERSE-MUSCLE-SOFT-TISSUE-AND-SUBDERMAL-DETAIL-RECON.md) | RFC | draft | synapse, rfc, muscle, soft_tissue, inverse_recon, psd, rbf, vein, sulcus, biomechanics, benchmark |
+| [SYN-RFC-0082-ORAL-AURICULAR-AND-3D-FACIAL-BODY-HAIR-RECON.md](SYN-RFC-0082-ORAL-AURICULAR-AND-3D-FACIAL-BODY-HAIR-RECON.md) | RFC | draft | synapse, rfc, face_tex, wrinkles, lips, ear, teeth, gums, tongue, eyebrow, eyelash, beard, vellus, body_hair, groom, compliance, benchmark |
 | [WIRE_CONTRACTS.md](WIRE_CONTRACTS.md) | Standard | active | synapse, wire_contract, fgpp |
 
-> 本索引共收录 112 篇文档，与仓库内文件列表及 OKF frontmatter 一致。
+> 本索引共收录 115 篇文档，与仓库内文件列表及 OKF frontmatter 一致。
