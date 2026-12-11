@@ -33,6 +33,19 @@ from synapse.models.profiles import (
 from synapse.models.spdx import is_commercial_spdx_license, is_non_commercial_source_model
 
 DEFAULT_COMPLIANCE_SCOPE: str = "commercial_general"
+VALID_COMPLIANCE_SCOPES: frozenset[str] = frozenset(
+    {
+        "commercial_general",
+        "rated_mature_controlled",
+        "medical_anatomy",
+    }
+)
+
+
+def is_valid_compliance_scope(scope: str) -> bool:
+    """Return True when ``scope`` matches an RFC 0132 §3.3 / aether L0 compliance scope."""
+    return scope.strip().lower() in VALID_COMPLIANCE_SCOPES
+
 
 # Legal visible anatomical groom domains under commercial_general scope.
 LEGAL_MICRO_GROOM_REGIONS: frozenset[str] = frozenset(
