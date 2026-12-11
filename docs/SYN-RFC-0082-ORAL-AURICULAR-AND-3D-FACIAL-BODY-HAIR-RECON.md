@@ -1,11 +1,11 @@
 ---
 type: RFC
 rfc_id: "SYN-RFC-0082"
-rfc_status: Draft
+rfc_status: Implemented
 title: "SYN-RFC-0082: 精细面部皱纹/唇纹、耳廓与口腔（牙/龈/舌）及 3D 立体面部/体表微毛发逆向重建规范 (OralAuricularMicroGroomRecon-v1)"
 description: "补齐 SYN-RFC-0072 与 SYN-RFC-0074 的局部高精重建缺口：扩展面部动态皱纹至 12 区 FACS 与精细唇纹干湿渐变；补齐耳廓软骨拟合与真实射线厚度烘焙；解冻开口帧牙齿/牙龈与舌头贴图及舌乳头微结构重建；并将 2D 眉/睫/胡茬升级为 3D CurveGroomIR 立体发丝及全身汗毛/合法体毛重建（严守 ModestyBaseLayerGuard 合规红线）。"
 tags: [synapse, rfc, face_tex, wrinkles, lips, ear, teeth, gums, tongue, eyebrow, eyelash, beard, vellus, body_hair, groom, compliance, benchmark]
-status: draft
+status: active
 created_date: "2026-12-11"
 last_revised: "2026-12-11"
 author: "DervGen Digital Human Reconstruction Team ([gemini4-neon])"
@@ -20,9 +20,9 @@ sources:
 # SYN-RFC-0082: 精细面部皱纹/唇纹、耳廓与口腔（牙/龈/舌）及 3D 立体面部/体表微毛发逆向重建规范 (`OralAuricularMicroGroomRecon-v1`)
 
 - **RFC 编号**: `SYN-RFC-0082`（仓内重建规范，对接生态跨仓标准 `all-overview/rfcs/0132-oral-auricular-and-full-body-groom-dual-track-standard.md` 与 `0131-full-body-skin-microdetail-and-muscle-rendering-closure.md`）
-- **状态**: `Draft`
+- **状态**: `Implemented`
 - **创建日期**: `2026-12-11`
-- **最后修订**: `2026-12-11 (v1.0 — 初稿建案)`
+- **最后修订**: `2026-12-11 (v1.1 — synapse Tier Q1 闭环合入 #595, #599, #602)`
 - **发起方**: DervGen 数字人重建与毛发算法组 (`[gemini4-neon]`)
 - **前置依赖**: [SYN-RFC-0072 (人脸 PBR 贴图与 GNM-v3)](SYN-RFC-0072-FACIAL-PBR-TEXTURE-RECONSTRUCTION.md) · [DESIGN_GNM_HEAD_INTEGRATION.md](DESIGN_GNM_HEAD_INTEGRATION.md) · [SYN-RFC-0074 (毛发 3D 重建 HairGroomPack-v1)](SYN-RFC-0074-HAIR-GROOM-RECONSTRUCTION.md)
 - **关联实施计划**: [PLAN-ORAL-AURICULAR-AND-MICRO-GROOM-RECON (`PR-OG01 ~ PR-OG06`)](PLAN-ORAL-AURICULAR-AND-MICRO-GROOM-RECON.md)
@@ -153,7 +153,7 @@ flowchart TB
 
 | 阶段 | 状态 | 核心产出 | 验证门禁 |
 |---|:---:|---|---|
-| `OG-P0` | 🟡 进行中 | `SYN-RFC-0082` 初稿定案 | `check_doc_links.py` |
-| `OG-P1` | 🔲 未开始 | 12 区 FACS 皱纹 + 唇纹干湿 + 耳廓精修/真厚度 | `NEG-OG03, 07` |
-| `OG-P2` | 🔲 未开始 | 开口帧齿龈/舌头重建与微结构烘焙 | `NEG-OG01, 02` |
-| `OG-P3` | 🔲 未开始 | 3D 眉/睫/胡须/全身汗毛/合法体毛重建 + `OralMicroGroomBench-v1` | `NEG-OG04..08` 全绿 |
+| `OG-P0` | ✅ 已完成 | `SYN-RFC-0082` 规范 + `PLAN-ORAL-AURICULAR-AND-MICRO-GROOM-RECON` (`#594`, `#595`) | `check_doc_links.py` 0 broken |
+| `OG-P1` | ✅ 已完成 | 12 区 FACS 皱纹 + 唇纹干湿 + 耳廓精修/真射线厚度 (`#599`) | `NEG-OG03, 07` 全绿 |
+| `OG-P2` | ✅ 已完成 | 开口帧 GNM 条件解冻齿龈/舌头重建与双子材质烘焙 (`#599`) | `NEG-OG01, 02` 全绿 |
+| `OG-P3` | ✅ 已完成 | 3D 眉/睫/胡须/全身汗毛/合法体毛 + CLI/Stage #39 + `OralMicroGroomBench-v1` (`#599`, `#602`) | `ubuntu-dev2` `0.25s` 12/12 全绿 |

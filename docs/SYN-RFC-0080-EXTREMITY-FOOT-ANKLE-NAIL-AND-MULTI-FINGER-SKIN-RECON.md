@@ -1,11 +1,11 @@
 ---
 type: RFC
 rfc_id: "SYN-RFC-0080"
-rfc_status: Draft
+rfc_status: Implemented
 title: "SYN-RFC-0080: 末端肢体（五指全关节、指甲、脚、脚趾、足底与脚踝）高精皮肤纹理与动态折痕重建规范 (ExtremitySkinRecon-v1)"
 description: "承接 SYN-RFC-0079 与跨仓 RFC 0131，将双姿态微褶皱与微距皮肤 PBR 重建从单食指/手掌基线全面扩展至五指全关节、指甲与甲小皮（kNailKeratin）、脚踝、脚背、五趾、足底纹与脚跟粗皮角质层，并建立 ExtremitySkinBench-v1 评测体系。"
 tags: [synapse, rfc, skin_detail, extremity, hand, fingers, nail, foot, ankle, plantar, wrinkle, openpbr, benchmark]
-status: draft
+status: active
 created_date: "2026-12-11"
 last_revised: "2026-12-11"
 author: "DervGen 3D Character Reconstruction Team ([gemini4-neon])"
@@ -19,9 +19,9 @@ sources:
 # SYN-RFC-0080: 末端肢体（五指全关节、指甲、脚、脚趾、足底与脚踝）高精皮肤纹理与动态折痕重建规范 (`ExtremitySkinRecon-v1`)
 
 - **RFC 编号**: `SYN-RFC-0080`（仓内重建规范，对接生态跨仓渲染规范 `all-overview/rfcs/0131-full-body-skin-microdetail-and-muscle-rendering-closure.md`）
-- **状态**: `Draft`
+- **状态**: `Implemented`
 - **创建日期**: `2026-12-11`
-- **最后修订**: `2026-12-11 (v1.0 — 初稿建案)`
+- **最后修订**: `2026-12-11 (v1.1 — synapse Tier Q1 闭环合入 #595, #597, #600)`
 - **发起方**: DervGen 数字人重建与算法组 (`[gemini4-neon]`)
 - **前置依赖**: [SYN-RFC-0079 (皮肤微褶皱与手部/全身关节动态折痕系统 v1)](SYN-RFC-0079-SKIN-MICRO-WRINKLE-AND-JOINT-CREASE-SYSTEM.md) · [SYN-RFC-0072 (人脸 PBR 贴图重建)](SYN-RFC-0072-FACIAL-PBR-TEXTURE-RECONSTRUCTION.md) · [SYN-RFC-0077 (蓝图切片生长与组装)](SYN-RFC-0077-BLUEPRINT-SLICE-GROWTH-AND-ASSEMBLY.md)
 - **关联实施计划**: [PLAN-EXTREMITY-SKIN-RECON (`PR-EX01 ~ PR-EX05`)](PLAN-EXTREMITY-SKIN-RECON.md)
@@ -140,7 +140,7 @@ flowchart TB
 
 | 阶段 | 状态 | 核心产出 | 验证门禁 |
 |---|:---:|---|---|
-| `EX-P0` | 🟡 进行中 | `SYN-RFC-0080` 初稿定案 | `check_doc_links.py` |
-| `EX-P1` | 🔲 未开始 | 五指/足踝/指甲契约与 3-Loop 守卫 | `pytest tests/test_extremity_skin_*.py` |
-| `EX-P2` | 🔲 未开始 | 21/24 点分段对齐 + 足跟角质 + 指甲烘焙器 | `NEG-EX01..07` 全绿 |
-| `EX-P3` | 🔲 未开始 | `ExtremitySkinBench-v1` 12 例看板与 `RFC 0131` 契约联动 | `ubuntu24` `< 30s` 回归 |
+| `EX-P0` | ✅ 已完成 | `SYN-RFC-0080` 规范 + `PLAN-EXTREMITY-SKIN-RECON` (`#594`, `#595`) | `check_doc_links.py` 0 broken |
+| `EX-P1` | ✅ 已完成 | 五指 18 区/足踝 8 区/指甲契约与全指/五趾 3-Loop 守卫 (`#597`) | `pytest tests/test_extremity_skin_*.py` |
+| `EX-P2` | ✅ 已完成 | 21/24 点分段对齐 + 足跟角质 + `nail_pbr` 烘焙器 (`#597`) | `NEG-EX01..07` 全绿 |
+| `EX-P3` | ✅ 已完成 | CLI + Stage #37 + `ExtremitySkinBench-v1` 12 例看板 + `wire_guard` (`#600`) | `ubuntu-dev2` `0.30s` 12/12 全绿 |

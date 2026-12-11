@@ -3,7 +3,7 @@ type: Implementation
 title: "PLAN-INVERSE-MUSCLE-SOFT-TISSUE-RECON: SYN-RFC-0081 多视角与动作视频驱动的个性化肌群、软组织参数与皮下微细节逆向重建实施计划"
 description: "SYN-RFC-0081 (InverseMuscleRecon-v1) 的 4 阶段 5 原子 PR 实施计划（synapse Tier Q1 单仓闭环 PR-MR01..05 + RFC 0110/0131 跨仓晋升交接门禁），涵盖 16 组肌群与 11 区软组织契约、与 fulgur muscle_deform_pass.slang 位级等价的纯 NumPy 前向镜像核、双姿态/视频等体积肌纤维与 RBF PSD 反演求解器、多尺度 Frangi 皮下静脉/肌沟 AO/表皮紧绷烘焙、CLI/Stage #38 及 MuscleReconBench-v1 8 场景基准。"
 tags: [synapse, plan, rfc0081, muscle, soft_tissue, inverse_recon, psd, rbf, vein, sulcus, biomechanics, benchmark]
-status: active
+status: completed
 created_date: "2026-12-11"
 last_revised: "2026-12-11"
 stale_after: "2027-06-11T00:00:00Z"
@@ -192,9 +192,9 @@ flowchart TD
 
 | 序号 | 阶段 | 仓库 | 主题 | 状态 | PR / Commit |
 |---|---|---|---|---|---|
-| `Phase 0` | 规划立项 | `synapse` | `SYN-RFC-0081` 规范 + 本实施计划 + 文档索引注册 | 🟡 In Progress | 本 PR |
-| `PR-MR01` | Phase 1 | `synapse` | 11 区/16 肌群契约模板 + `fulgur` 等价纯 NumPy 解析前向核 | 🔲 Planned | — |
-| `PR-MR02` | Phase 2 | `synapse` | LBS 残差剥离 + 等体积肌纤维/RBF PSD 反演 + 视频二阶晃动辨识 | 🔲 Planned | — |
-| `PR-MR03` | Phase 2 | `synapse` | 多尺度 Frangi 静脉置换 + 肌沟 AO + 表皮紧绷粗糙度 + `NEG-MR01..07` 校验器 | 🔲 Planned | — |
-| `PR-MR04` | Phase 3 | `synapse` | 端到端流水线 + CLI `muscle-detail {fit,verify}` + Stage #38 + `wire_guard` 锁 | 🔲 Planned | — |
-| `PR-MR05` | Phase 3 | `synapse` | `MuscleReconBench-v1` 8 场景看板 + `just` 配方 + `RFC 0110/0131` 晋升校验 | 🔲 Planned | — |
+| `Phase 0` | 规划立项 | `synapse` | `SYN-RFC-0081` 规范 + 本实施计划 + 文档索引注册 | ✅ Merged | `dervgen/synapse#594`, `#595` (`35ce91f`) |
+| `PR-MR01` | Phase 1 | `synapse` | 11 区/16 肌群契约模板 + `fulgur` 等价纯 NumPy 解析前向核 | ✅ Merged | `dervgen/synapse#598` (`281a02b`) |
+| `PR-MR02` | Phase 2 | `synapse` | LBS 残差剥离 + 等体积肌纤维/RBF PSD 反演 + 视频二阶晃动辨识 | ✅ Merged | `dervgen/synapse#598` (`281a02b`) |
+| `PR-MR03` | Phase 2 | `synapse` | 多尺度 Frangi 静脉置换 + 肌沟 AO + 表皮紧绷粗糙度 + `NEG-MR01..07` 校验器 | ✅ Merged | `dervgen/synapse#598` (`281a02b`) |
+| `PR-MR04` | Phase 3 | `synapse` | 端到端流水线 + CLI `muscle-detail {fit,verify}` + Stage #38 + `wire_guard` 锁 | ✅ Merged | `dervgen/synapse#601` (`bd3e110`) |
+| `PR-MR05` | Phase 3 | `synapse` | `MuscleReconBench-v1` 8 场景看板 + `just` 配方 + `RFC 0110/0131` 晋升校验 | ✅ Merged | `dervgen/synapse#601` (`bd3e110`) |

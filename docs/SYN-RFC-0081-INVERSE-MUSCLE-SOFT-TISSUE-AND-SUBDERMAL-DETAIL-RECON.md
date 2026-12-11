@@ -1,11 +1,11 @@
 ---
 type: RFC
 rfc_id: "SYN-RFC-0081"
-rfc_status: Draft
+rfc_status: Implemented
 title: "SYN-RFC-0081: 多视角与动作视频驱动的个性化肌群、软组织参数与皮下微细节逆向重建规范 (InverseMuscleRecon-v1)"
 description: "补齐 RFC 0110 的上游逆向重建空白：从松弛/发力多视角图像或单目动作视频反推个体 11 区软组织厚度、MuscleFiberSpec 等体积鼓胀增益、PoseSpaceRbfTargetSpec 修正形变，以及皮下青筋微置换、肌间沟壑 AO 与表皮张力粗糙度贴图。"
 tags: [synapse, rfc, muscle, soft_tissue, inverse_recon, psd, rbf, vein, sulcus, biomechanics, benchmark]
-status: draft
+status: active
 created_date: "2026-12-11"
 last_revised: "2026-12-11"
 author: "DervGen 3D Character Reconstruction & Physics Team ([gemini4-neon])"
@@ -19,9 +19,9 @@ sources:
 # SYN-RFC-0081: 多视角与动作视频驱动的个性化肌群、软组织参数与皮下微细节逆向重建规范 (`InverseMuscleRecon-v1`)
 
 - **RFC 编号**: `SYN-RFC-0081`（仓内重建规范，对接生态 `all-overview/rfcs/0110-anatomy-agnostic-secondary-dynamics-muscle-and-soft-tissue.md` 与 `0131-full-body-skin-microdetail-and-muscle-rendering-closure.md`）
-- **状态**: `Draft`
+- **状态**: `Implemented`
 - **创建日期**: `2026-12-11`
-- **最后修订**: `2026-12-11 (v1.0 — 初稿建案)`
+- **最后修订**: `2026-12-11 (v1.1 — synapse Tier Q1 闭环合入 #595, #598, #601)`
 - **发起方**: DervGen 数字人逆向重建与生物力学组 (`[gemini4-neon]`)
 - **前置依赖**: [SYN-RFC-0060 (真实视频逆向 3D 数字孪生)](SYN-RFC-0060-REAL-VIDEO-TO-3D-DIGITAL-TWIN.md) · [SYN-RFC-0075 (HY-Motion / 运动学基座)](SYN-RFC-0075-HY-MOTION-TEXT-TO-MOTION-AND-BENCH.md) · [SYN-RFC-0079 (皮肤微褶皱系统)](SYN-RFC-0079-SKIN-MICRO-WRINKLE-AND-JOINT-CREASE-SYSTEM.md)
 - **关联实施计划**: [PLAN-INVERSE-MUSCLE-SOFT-TISSUE-RECON (`PR-MR01 ~ PR-MR05`)](PLAN-INVERSE-MUSCLE-SOFT-TISSUE-RECON.md)
@@ -144,7 +144,7 @@ flowchart TB
 
 | 阶段 | 状态 | 核心产出 | 验证门禁 |
 |---|:---:|---|---|
-| `MR-P0` | 🟡 进行中 | `SYN-RFC-0081` 初稿定案 | `check_doc_links.py` |
-| `MR-P1` | 🔲 未开始 | 肌纤维解析镜像核与 16 肌群模板契约 | `pytest tests/test_muscle_detail_*.py` |
-| `MR-P2` | 🔲 未开始 | 双姿态/视频肌纤维与软区顺应性反演求解器 | `NEG-MR01..03, 06` |
-| `MR-P3` | 🔲 未开始 | 皮下静脉/肌沟烘焙器 + `MuscleReconBench-v1` | `NEG-MR01..07` 全绿 |
+| `MR-P0` | ✅ 已完成 | `SYN-RFC-0081` 规范 + `PLAN-INVERSE-MUSCLE-SOFT-TISSUE-RECON` (`#594`, `#595`) | `check_doc_links.py` 0 broken |
+| `MR-P1` | ✅ 已完成 | 肌纤维解析镜像核与 16 肌群 / 11 软区模板契约 (`#598`) | `pytest tests/test_muscle_detail_*.py` |
+| `MR-P2` | ✅ 已完成 | 双姿态/视频肌纤维、RBF PSD 与软区顺应性反演求解器 (`#598`) | `NEG-MR01..03, 06` 全绿 |
+| `MR-P3` | ✅ 已完成 | 皮下静脉/肌沟烘焙器 + CLI/Stage #38 + `MuscleReconBench-v1` (`#598`, `#601`) | `ubuntu-dev2` `0.34s` 8/8 全绿 |
