@@ -86,3 +86,30 @@ def build_face_morph_edit_profile(profile_cls: type[ModelProfileV1]) -> ModelPro
             "omni_diff_report",
         ),
     )
+
+
+def build_nonverbal_audio_synth_profile(profile_cls: type[ModelProfileV1]) -> ModelProfileV1:
+    """Return the canonical commercial-safe ModelProfileV1 for ``nonverbal_audio_synth``."""
+    return profile_cls(
+        model_id="nonverbal_audio_synth",
+        family="audio_physio",
+        display_name="SYN-RFC-0083 Paralinguistic Nonverbal Audio Synthesizer (Apache-2.0)",
+        model_repo="dervgen/paralinguistic-audio-synth-v1",
+        input_modalities=("text", "paralinguistic_tags"),
+        nvme_gb=1.8,
+        min_vram_gb=4.0,
+        supports_offload=True,
+        license_id="Apache-2.0",
+        commercial_allowed=True,
+        base_credits=2,
+        outputs=("waveform_48khz_b64", "sample_rate_hz", "clock_locked", "physio_track"),
+    )
+
+
+def register_extra_model_profiles(
+    target: dict[str, ModelProfileV1],
+    profile_cls: type[ModelProfileV1],
+) -> None:
+    """Register post-v8.0 extension model profiles without growing profiles.py LOC."""
+    target["face_morph_edit"] = build_face_morph_edit_profile(profile_cls)
+    target["nonverbal_audio_synth"] = build_nonverbal_audio_synth_profile(profile_cls)

@@ -81,6 +81,8 @@ SERVING_SERVICES: tuple[str, ...] = (
     "hy_motion_1_0_lite",
     # RFC 0129 Split-Plane photo-guided face morph edit (Apache-2.0, zero Node/MCP)
     "face_morph_edit",
+    # SYN-RFC-0083 Paralinguistic nonverbal audio synthesis (Apache-2.0, fail-closed Exit 30)
+    "nonverbal_audio_synth",
 )
 
 

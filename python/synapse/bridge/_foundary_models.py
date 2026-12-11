@@ -13,7 +13,7 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, Field
 
-# Canonical 42 services aligned 1:1 with dervgen_serving.schemas.SERVING_SERVICES
+# Canonical 43 services aligned 1:1 with dervgen_serving.schemas.SERVING_SERVICES
 CANONICAL_FOUNDARY_SERVICE_NAMES: tuple[str, ...] = (
     # Legacy RFC 0060 / 0093 / 0094 services (12)
     "sam2",
@@ -65,6 +65,8 @@ CANONICAL_FOUNDARY_SERVICE_NAMES: tuple[str, ...] = (
     "hy_motion_1_0_lite",
     # RFC 0129 Split-Plane photo-guided face morph edit (1)
     "face_morph_edit",
+    # SYN-RFC-0083 Paralinguistic nonverbal audio synthesis (1)
+    "nonverbal_audio_synth",
 )
 
 # Deprecated / legacy aliases retained only for backward-compatible contract parsing
@@ -86,7 +88,7 @@ FOUNDARY_SERVICE_NAMES: tuple[str, ...] = (
 )
 
 FoundaryServiceName = Literal[
-    # Canonical 42 dervgen_serving services
+    # Canonical 43 dervgen_serving services
     "sam2",
     "human_parsing",
     "trellis",
@@ -129,6 +131,7 @@ FoundaryServiceName = Literal[
     "hy_motion_1_0",
     "hy_motion_1_0_lite",
     "face_morph_edit",
+    "nonverbal_audio_synth",
     "cotracker",
     "megasam",
     "depth_anything",

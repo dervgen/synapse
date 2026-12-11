@@ -621,8 +621,10 @@ def _ensure_studio_adapters_registered() -> None:
         "trellis2" in _ADAPTER_CLASSES
         and "face_parsing" in _ADAPTER_CLASSES
         and "face_morph_edit" in _ADAPTER_CLASSES
+        and "nonverbal_audio_synth" in _ADAPTER_CLASSES
     ):
         return
+    from dervgen_serving._adapters.audio_physio import NonverbalAudioSynthAdapter
     from dervgen_serving.face_morph_edit import FaceMorphEditAdapter
     from dervgen_serving.studio_adapters import (
         FACE_TEX_ADAPTER_CLASSES,
@@ -632,6 +634,7 @@ def _ensure_studio_adapters_registered() -> None:
     _ADAPTER_CLASSES.update(STUDIO_ADAPTER_CLASSES)
     _ADAPTER_CLASSES.update(FACE_TEX_ADAPTER_CLASSES)
     _ADAPTER_CLASSES["face_morph_edit"] = FaceMorphEditAdapter
+    _ADAPTER_CLASSES["nonverbal_audio_synth"] = NonverbalAudioSynthAdapter
 
 
 def get_adapter(

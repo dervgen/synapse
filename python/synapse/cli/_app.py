@@ -10,6 +10,10 @@ import json
 import os
 import sys
 
+from synapse.cli._audio_physio import (
+    dispatch_audio_physio,
+    register_audio_physio_subparser,
+)
 from synapse.cli._bench import (
     dispatch_bench,
     register_bench_subparser,
@@ -91,6 +95,7 @@ def main_synapse(args: list[str] | None = None) -> int:
     v2a_parser = register_video_to_asset_subparser(subparsers, json_parent=json_parent)
     couture_parser = register_couture_synth_subparser(subparsers, json_parent=json_parent)
     morph_parser = register_morph_subparser(subparsers, json_parent=json_parent)
+    audio_physio_parser = register_audio_physio_subparser(subparsers, json_parent=json_parent)
 
     raw_args = list(args) if args is not None else list(sys.argv[1:])
     is_json_in_raw = "--json" in raw_args
@@ -191,6 +196,8 @@ def main_synapse(args: list[str] | None = None) -> int:
             exit_code = dispatch_couture_synth(parsed, json_mode, trace_ctx, couture_parser)
         elif parsed.command == "morph":
             exit_code = dispatch_morph(parsed, json_mode, trace_ctx, morph_parser)
+        elif parsed.command == "audio-physio":
+            exit_code = dispatch_audio_physio(parsed, json_mode, trace_ctx, audio_physio_parser)
         else:
             parser.print_help()
             exit_code = 0

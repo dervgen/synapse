@@ -205,16 +205,19 @@ def _detect_envelope_zero_crossings(
     times_sec: NDArray[np.float64],
     min_gap_sec: float = 0.16,
 ) -> list[float]:
-    """Detect rising mean-crossings of the aerodynamic breath envelope."""
+    """Detect rising midpoint-crossings of the aerodynamic breath envelope."""
     if env.size < 4:
         return []
-    # Smooth lightly to suppress micro-jitter while preserving <= 2.5 Hz breath phase
+    # Zero-phase smoothing suppresses carrier window jitter while preserving <= 2.5 Hz phase
     fps_est = 1.0 / max(float(np.median(np.diff(times_sec))), 1e-4)
-    smooth = _smooth_moving_avg(env, max(1, round(fps_est * 0.02)))
-    baseline = float(np.mean(smooth))
-    span = float(np.max(smooth) - np.min(smooth))
+    smooth = _smooth_moving_avg(env, max(1, round(fps_est * 0.03)))
+    hi_val = float(np.percentile(smooth, 98))
+    lo_val = float(np.percentile(smooth, 2))
+    span = hi_val - lo_val
     if span < 1e-4:
         return []
+    # Envelope midpoint is invariant to non-integer cycle truncation (e.g. 0.35 Hz over 4s)
+    baseline = 0.5 * (hi_val + lo_val)
     centered = smooth - baseline
     crossings: list[float] = []
     for i in range(1, centered.size):
