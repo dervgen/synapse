@@ -1,0 +1,92 @@
+{
+  "schema_version": "oral_micro_groom_bench.v1",
+  "rfc_id": "SYN-RFC-0082",
+  "gates": {
+    "max_non_oral_disp_m": 1e-05,
+    "min_auricular_thickness_contrast": 0.25,
+    "min_root_adhesion_ratio": 0.99,
+    "max_eyeball_penetration_ratio": 0.0,
+    "max_fitzpatrick_spread": 0.08,
+    "require_modesty_guard_block": true
+  },
+  "cases": [
+    {
+      "case_id": "OG01_facs12_lips_I_II",
+      "domain": "facs12_lips",
+      "fitzpatrick_group": "I-II",
+      "skin_rgb": [0.78, 0.63, 0.54],
+      "age_years": 32.0
+    },
+    {
+      "case_id": "OG02_facs12_lips_III_IV",
+      "domain": "facs12_lips",
+      "fitzpatrick_group": "III-IV",
+      "skin_rgb": [0.58, 0.42, 0.34],
+      "age_years": 42.0
+    },
+    {
+      "case_id": "OG03_facs12_lips_V_VI",
+      "domain": "facs12_lips",
+      "fitzpatrick_group": "V-VI",
+      "skin_rgb": [0.30, 0.20, 0.15],
+      "age_years": 50.0
+    },
+    {
+      "case_id": "OG04_auricular_I_II",
+      "domain": "auricular",
+      "fitzpatrick_group": "I-II",
+      "skin_rgb": [0.76, 0.61, 0.52],
+      "yaw_deg": 55.0
+    },
+    {
+      "case_id": "OG05_auricular_III_IV",
+      "domain": "auricular",
+      "fitzpatrick_group": "III-IV",
+      "skin_rgb": [0.56, 0.41, 0.33],
+      "yaw_deg": 65.0
+    },
+    {
+      "case_id": "OG06_auricular_V_VI",
+      "domain": "auricular",
+      "fitzpatrick_group": "V-VI",
+      "skin_rgb": [0.28, 0.19, 0.14],
+      "yaw_deg": 75.0
+    },
+    {
+      "case_id": "OG07_oral_I_II",
+      "domain": "oral",
+      "fitzpatrick_group": "I-II",
+      "skin_rgb": [0.76, 0.61, 0.52]
+    },
+    {
+      "case_id": "OG08_oral_III_IV",
+      "domain": "oral",
+      "fitzpatrick_group": "III-IV",
+      "skin_rgb": [0.58, 0.42, 0.34]
+    },
+    {
+      "case_id": "OG09_oral_V_VI",
+      "domain": "oral",
+      "fitzpatrick_group": "V-VI",
+      "skin_rgb": [0.30, 0.20, 0.15]
+    },
+    {
+      "case_id": "OG10_micro_groom_I_II",
+      "domain": "micro_groom",
+      "fitzpatrick_group": "I-II",
+      "skin_rgb": [0.78, 0.63, 0.54]
+    },
+    {
+      "case_id": "OG11_micro_groom_III_IV",
+      "domain": "micro_groom",
+      "fitzpatrick_group": "III-IV",
+      "skin_rgb": [0.58, 0.42, 0.34]
+    },
+    {
+      "case_id": "OG12_micro_groom_V_VI",
+      "domain": "micro_groom",
+      "fitzpatrick_group": "V-VI",
+      "skin_rgb": [0.30, 0.20, 0.15]
+    }
+  ]
+}

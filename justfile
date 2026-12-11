@@ -191,6 +191,14 @@ muscle-recon-bench-fast *args:
 muscle-recon-bench-replay *args:
     PYTHONPATH=python python3 benchmarks/muscle_recon_bench/evaluate.py --mode replay --json {{args}}
 
+# OralMicroGroomBench-v1 fast 12-case FACS12/ear/oral/3D-groom & Modesty gate (SYN-RFC-0082)
+oral-micro-groom-bench-fast *args:
+    PYTHONPATH=python python3 benchmarks/oral_micro_groom_bench/evaluate.py --mode fast --json {{args}}
+
+# OralMicroGroomBench-v1 full replay 12-case evaluation & zero-CDN HTML dashboard (SYN-RFC-0082)
+oral-micro-groom-bench-replay *args:
+    PYTHONPATH=python python3 benchmarks/oral_micro_groom_bench/evaluate.py --mode replay --json {{args}}
+
 # RSI-Flywheel-Eval closed-loop monotonic progression & rollback gate (SYN-RFC-0076)
 rsi-flywheel-eval *args:
     PYTHONPATH=python python3 scripts/run_rsi_flywheel_eval.py --mode fast --json {{args}}
