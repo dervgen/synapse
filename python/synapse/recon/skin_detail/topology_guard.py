@@ -13,7 +13,7 @@ from __future__ import annotations
 
 from collections import Counter
 from dataclasses import dataclass, field
-from typing import Any
+from typing import Any, Literal
 
 import numpy as np
 
@@ -30,6 +30,32 @@ HAND_JOINT_REGIONS_REQUIRING_3_LOOPS: frozenset[str] = frozenset(
         "hand_dorsal_pip",
         "hand_dorsal_dip",
     }
+)
+
+EXTREMITY_JOINT_REGIONS_REQUIRING_3_LOOPS: frozenset[str] = HAND_JOINT_REGIONS_REQUIRING_3_LOOPS | (
+    frozenset(
+        {
+            "hand_thumb_cmc",
+            "hand_thumb_mcp",
+            "hand_thumb_ip",
+            "hand_index_mcp",
+            "hand_index_pip",
+            "hand_index_dip",
+            "hand_middle_mcp",
+            "hand_middle_pip",
+            "hand_middle_dip",
+            "hand_ring_mcp",
+            "hand_ring_pip",
+            "hand_ring_dip",
+            "hand_pinky_mcp",
+            "hand_pinky_pip",
+            "hand_pinky_dip",
+            "ankle_anterior_crease",
+            "ankle_achilles_fold",
+            "foot_toe_mtp",
+            "foot_toe_ip",
+        }
+    )
 )
 
 
@@ -247,6 +273,177 @@ def audit_hand_joint_topology(
         ):
             violations.append(
                 f"NEG-SW02: joint '{joint.joint_name}' ({joint.region}) has only "
+                f"{effective_loops} closed deformation_loop ring(s) within "
+                f"+-{joint.band_half_width_mm:.1f} mm (required >= {min_loops_per_joint})."
+            )
+
+    passed = len(violations) == 0
+    return SkinTopologyAuditReport(
+        passed=passed,
+        exit_code=0 if passed else 10,
+        quad_equivalent_faces=quad_equiv,
+        max_quads_allowed=max_quads_allowed,
+        slice_layers=int(slice_layers),
+        non_manifold_edge_count=non_manifold,
+        joint_loop_counts=joint_loop_counts,
+        violations=tuple(violations),
+    )
+
+
+def default_full_hand_joint_specs(side: Literal["l", "r"] = "l") -> list[JointLoopSpec]:
+    """Return canonical 15-joint specs for all 5 fingers (thumb CMC/MCP/IP + 4× MCP/PIP/DIP)."""
+    sign = 1.0 if side == "l" else -1.0
+    specs: list[JointLoopSpec] = [
+        JointLoopSpec(
+            joint_name=f"thumb_01_{side}",
+            region="hand_thumb_cmc",
+            center_m=(sign * -0.036, 0.025, 0.015),
+            bone_axis=(0.0, 1.0, 0.0),
+            radius_m=0.012,
+        ),
+        JointLoopSpec(
+            joint_name=f"thumb_02_{side}",
+            region="hand_thumb_mcp",
+            center_m=(sign * -0.044, 0.055, 0.022),
+            bone_axis=(0.0, 1.0, 0.0),
+            radius_m=0.010,
+        ),
+        JointLoopSpec(
+            joint_name=f"thumb_03_{side}",
+            region="hand_thumb_ip",
+            center_m=(sign * -0.048, 0.082, 0.026),
+            bone_axis=(0.0, 1.0, 0.0),
+            radius_m=0.009,
+        ),
+    ]
+    finger_layout: tuple[tuple[str, float, float, float, float, float], ...] = (
+        ("index", -0.030, 0.080, 0.115, 0.140, 0.0080),
+        ("middle", -0.008, 0.085, 0.125, 0.153, 0.0080),
+        ("ring", 0.014, 0.080, 0.116, 0.140, 0.0076),
+        ("pinky", 0.036, 0.072, 0.100, 0.120, 0.0070),
+    )
+    for finger, x_m, y_mcp, y_pip, y_dip, rad_m in finger_layout:
+        specs.extend(
+            [
+                JointLoopSpec(
+                    joint_name=f"{finger}_01_{side}",
+                    region=f"hand_{finger}_mcp",
+                    center_m=(sign * x_m, y_mcp, 0.0),
+                    bone_axis=(0.0, 1.0, 0.0),
+                    radius_m=rad_m,
+                ),
+                JointLoopSpec(
+                    joint_name=f"{finger}_02_{side}",
+                    region=f"hand_{finger}_pip",
+                    center_m=(sign * x_m, y_pip, 0.0),
+                    bone_axis=(0.0, 1.0, 0.0),
+                    radius_m=rad_m * 0.92,
+                ),
+                JointLoopSpec(
+                    joint_name=f"{finger}_03_{side}",
+                    region=f"hand_{finger}_dip",
+                    center_m=(sign * x_m, y_dip, 0.0),
+                    bone_axis=(0.0, 1.0, 0.0),
+                    radius_m=rad_m * 0.85,
+                ),
+            ]
+        )
+    return specs
+
+
+def default_foot_toe_joint_specs(side: Literal["l", "r"] = "l") -> list[JointLoopSpec]:
+    """Return canonical ankle + 5-toe MTP & IP joint specs aligned with 103-bone rig names."""
+    sign = 1.0 if side == "l" else -1.0
+    specs: list[JointLoopSpec] = [
+        JointLoopSpec(
+            joint_name=f"ankle_{side}",
+            region="ankle_anterior_crease",
+            center_m=(0.0, 0.080, 0.0),
+            bone_axis=(0.0, 1.0, 0.0),
+            radius_m=0.038,
+        ),
+    ]
+    toe_layout: tuple[tuple[str, float, float, float, float], ...] = (
+        ("hallux", -0.036, 0.145, 0.172, 0.0095),
+        ("index", -0.012, 0.148, 0.174, 0.0068),
+        ("middle", 0.008, 0.144, 0.168, 0.0065),
+        ("ring", 0.027, 0.138, 0.160, 0.0062),
+        ("pinky", 0.045, 0.130, 0.148, 0.0058),
+    )
+    for toe, x_m, z_mtp, z_ip, rad_m in toe_layout:
+        specs.extend(
+            [
+                JointLoopSpec(
+                    joint_name=f"toe_{toe}_01_{side}",
+                    region="foot_toe_mtp",
+                    center_m=(sign * x_m, 0.018, z_mtp),
+                    bone_axis=(0.0, 0.0, 1.0),
+                    radius_m=rad_m,
+                ),
+                JointLoopSpec(
+                    joint_name=f"toe_{toe}_02_{side}",
+                    region="foot_toe_ip",
+                    center_m=(sign * x_m, 0.016, z_ip),
+                    bone_axis=(0.0, 0.0, 1.0),
+                    radius_m=rad_m * 0.85,
+                ),
+            ]
+        )
+    return specs
+
+
+def audit_extremity_joint_topology(
+    *,
+    vertices: np.ndarray,
+    faces: np.ndarray,
+    joints: list[JointLoopSpec],
+    guide_bundle: TopologyGuideBundleV1 | None = None,
+    slice_layers: int = 512,
+    max_quads_allowed: int = MAX_HAND_BASE_QUADS,
+    min_loops_per_joint: int = MIN_JOINT_CONCENTRIC_LOOPS,
+) -> SkinTopologyAuditReport:
+    """Run fail-closed L1 3-loop & manifoldness audit for 5-finger/ankle/5-toe meshes (``NEG-EX01``).
+
+    Returns exit code ``0`` when every declared extremity joint has ``>= 3`` closed concentric
+    ``deformation_loop`` rings within ``+-4 mm`` and zero non-manifold edges, else ``10``.
+    """
+    f_arr = np.asarray(faces, dtype=np.int64)
+    face_count = int(f_arr.shape[0]) if f_arr.ndim == 2 else 0
+    quad_equiv = face_count if (f_arr.ndim == 2 and f_arr.shape[1] >= 4) else (face_count + 1) // 2
+    non_manifold = count_non_manifold_edges(f_arr)
+
+    violations: list[str] = []
+    if quad_equiv > max_quads_allowed:
+        violations.append(
+            f"NEG-EX01: base extremity mesh quad-equivalent face count ({quad_equiv}) exceeds "
+            f"budget ({max_quads_allowed}); micro-wrinkles must use L2/L3 maps."
+        )
+    if slice_layers > MAX_SLICE_LAYERS_FOR_SKIN_DETAIL:
+        violations.append(
+            f"NEG-EX01: slice_layers ({slice_layers}) exceeds maximum allowed "
+            f"({MAX_SLICE_LAYERS_FOR_SKIN_DETAIL})."
+        )
+    if non_manifold > 0:
+        violations.append(
+            f"NEG-EX01: detected {non_manifold} non-manifold edge(s) in extremity joint mesh."
+        )
+
+    joint_loop_counts: dict[str, int] = {}
+    for joint in joints:
+        mesh_rings = count_mesh_joint_rings(vertices, f_arr, joint)
+        guide_loops = (
+            count_closed_loops_in_guide_bundle(guide_bundle, joint)
+            if guide_bundle is not None
+            else 0
+        )
+        effective_loops = max(mesh_rings, guide_loops)
+        joint_loop_counts[joint.joint_name] = effective_loops
+        if (
+            joint.region in EXTREMITY_JOINT_REGIONS_REQUIRING_3_LOOPS
+            and effective_loops < min_loops_per_joint
+        ):
+            violations.append(
+                f"NEG-EX01: extremity joint '{joint.joint_name}' ({joint.region}) has only "
                 f"{effective_loops} closed deformation_loop ring(s) within "
                 f"+-{joint.band_half_width_mm:.1f} mm (required >= {min_loops_per_joint})."
             )
