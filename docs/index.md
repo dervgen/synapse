@@ -107,6 +107,7 @@ last_revised: "2026-12-11"
 | [PLAN-EXTREMITY-SKIN-RECON.md](PLAN-EXTREMITY-SKIN-RECON.md) | Implementation | completed | synapse, plan, rfc0080, skin_detail, extremity, hand, fingers, nail, foot, ankle, plantar, wrinkle, openpbr, benchmark |
 | [PLAN-INVERSE-MUSCLE-SOFT-TISSUE-RECON.md](PLAN-INVERSE-MUSCLE-SOFT-TISSUE-RECON.md) | Implementation | completed | synapse, plan, rfc0081, muscle, soft_tissue, inverse_recon, psd, rbf, vein, sulcus, biomechanics, benchmark |
 | [PLAN-ORAL-AURICULAR-AND-MICRO-GROOM-RECON.md](PLAN-ORAL-AURICULAR-AND-MICRO-GROOM-RECON.md) | Implementation | completed | synapse, plan, rfc0082, face_tex, wrinkles, lips, ear, teeth, gums, tongue, eyebrow, eyelash, beard, vellus, body_hair, groom, compliance, benchmark |
+| [PLAN-PHYSIO-AV-AND-GRAVITY-DERMAL-RECON.md](PLAN-PHYSIO-AV-AND-GRAVITY-DERMAL-RECON.md) | Implementation | active | synapse, plan, rfc0083, audio_physio, nonverbal_audio, respiration, gravity_inversion, rest_pose, makeup_decoupling, serving, benchmark |
 | [PLAN-SKIN-MICRO-WRINKLE-AND-JOINT-CREASE.md](PLAN-SKIN-MICRO-WRINKLE-AND-JOINT-CREASE.md) | Implementation | completed | synapse, plan, rfc0079, skin_wrinkle, joint_crease, hand_anatomy, micro_displacement, openpbr, aether, fulgur, forgekit, asset_forge |
 | [plans-and-audits-index.md](plans-and-audits-index.md) | Index | active | synapse, index |
 | [recon-bench-testing-guide.md](recon-bench-testing-guide.md) | Guide | active | synapse, benchmark, testing, 3d_reconstruction, recon_bench, colab, ablation, guide |
@@ -132,4 +133,4 @@ last_revised: "2026-12-11"
 | [SYN-RFC-0083-NONVERBAL-AUDIO-TO-PHYSIO-AND-GRAVITY-FREE-DERMAL-RECON.md](SYN-RFC-0083-NONVERBAL-AUDIO-TO-PHYSIO-AND-GRAVITY-FREE-DERMAL-RECON.md) | RFC | draft | synapse, rfc, audio_physio, nonverbal_audio, paralinguistic, respiration, spasm, gravity_inversion, rest_pose, makeup_decoupling, dermal_memory, benchmark |
 | [WIRE_CONTRACTS.md](WIRE_CONTRACTS.md) | Standard | active | synapse, wire_contract, fgpp |
 
-> 本索引共收录 119 篇文档，与仓库内文件列表及 OKF frontmatter 一致。
+> 本索引共收录 120 篇文档，与仓库内文件列表及 OKF frontmatter 一致。
