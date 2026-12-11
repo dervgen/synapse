@@ -70,6 +70,14 @@ CLOUD_CLOSED_PROVIDERS: dict[str, CloudProviderSpec] = {
         license_id="Google-Commercial-API",
         supports_multimodal_vision=True,
     ),
+    "gemini-nano-banana-3": CloudProviderSpec(
+        provider_id="gemini-nano-banana-3",
+        vendor="google",
+        endpoint_env_var="GEMINI_API_KEY",
+        commercial_allowed=True,
+        license_id="Google-Commercial-API",
+        supports_multimodal_vision=True,
+    ),
     "deepseek-cloud": CloudProviderSpec(
         provider_id="deepseek-cloud",
         vendor="deepseek",

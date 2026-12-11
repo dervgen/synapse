@@ -31,6 +31,8 @@ HashSpace = Literal["geometry_3d", "image_perceptual_2d"]
 WEB_ANTI_DISTILLATION_PROVENANCE: frozenset[str] = frozenset(
     {
         "nano_banana_3_web",
+        "gemini_nano_banana_3",
+        "gemini_nano_banana_2.1",
         "ai_generated_web",
         "google_ai_studio_web",
         "gemini_web",
@@ -41,6 +43,8 @@ WEB_ANTI_DISTILLATION_PROVENANCE: frozenset[str] = frozenset(
 MODEL_FAMILY_MAP: dict[str, str] = {
     "nano_banana_3_web": "google_gemini_family",
     "nano_banana": "google_gemini_family",
+    "gemini-nano-banana-3": "google_gemini_family",
+    "gemini-nano-banana-2.1": "google_gemini_family",
     "gemini-4-hydrogen": "google_gemini_family",
     "gemini-4-pro": "google_gemini_family",
     "gemini-4-neon": "google_gemini_family",

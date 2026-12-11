@@ -43,6 +43,20 @@ from synapse.adapters.lora import (
 
 # Import mock module to trigger @register_adapter side-effect.
 from synapse.adapters.mock import DefectInjectionConfig, MockVideoAdapter
+from synapse.adapters.nano_banana3 import (
+    NB3_BANNED_PARAMS,
+    NB3_MODEL_ID,
+    GoogleGenAINanoBanana3Transport,
+    MockNanoBanana3Transport,
+    NanoBanana3Adapter,
+    NanoBanana3Transport,
+    NB3RateLimitError,
+    NB3ReferenceImage,
+    NB3RequestSpec,
+    NB3ResponseArtifact,
+    NB3SanitizedPayload,
+    build_nb3_interactions_payload,
+)
 from synapse.adapters.scheduler import (
     CausalWindowPlan,
     ConditionScheduler,
@@ -83,6 +97,8 @@ from synapse.adapters.wan import (
 from synapse.adapters.wan_diffusers import DiffusersWanBackend
 
 __all__ = [
+    "NB3_BANNED_PARAMS",
+    "NB3_MODEL_ID",
     "AdapterTier",
     "CausalWindowPlan",
     "CloudApiTransport",
@@ -93,6 +109,7 @@ __all__ = [
     "DiffusersWanBackend",
     "DiscontinuityDetector",
     "FoundaryHttpTransport",
+    "GoogleGenAINanoBanana3Transport",
     "HttpCloudTransport",
     "HttpSegmentTransport",
     "KlingAdapter",
@@ -100,9 +117,17 @@ __all__ = [
     "LoRAPatchHook",
     "LocalCallableBackend",
     "MockCloudTransport",
+    "MockNanoBanana3Transport",
     "MockVaceBackend",
     "MockVideoAdapter",
     "MultiLoRAManager",
+    "NB3RateLimitError",
+    "NB3ReferenceImage",
+    "NB3RequestSpec",
+    "NB3ResponseArtifact",
+    "NB3SanitizedPayload",
+    "NanoBanana3Adapter",
+    "NanoBanana3Transport",
     "PreparedConditionPayload",
     "ReanchorRequest",
     "ScheduledWindow",
@@ -121,6 +146,7 @@ __all__ = [
     "WanAdapter",
     "WanBackendTransport",
     "WindowSlice",
+    "build_nb3_interactions_payload",
     "compute_latent_flow_operator",
     "compute_reference_consistency_score",
     "create_adapter",

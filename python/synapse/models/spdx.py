@@ -179,7 +179,7 @@ def is_anti_distillation_restricted_source(
                 cand in NO_CROSS_MODEL_TRAINING_MODELS
                 or cand in WEB_ANTI_DISTILLATION_PROVENANCE
                 or cand.startswith("hy_motion")
-                or cand.startswith("nano_banana")
+                or "nano_banana" in cand
             ):
                 return True
     if license_spdx is not None and str(license_spdx).strip():
@@ -198,7 +198,7 @@ def _is_web_anti_distillation_source(
 ) -> bool:
     if source_model_id is not None and str(source_model_id).strip():
         for cand in _normalize_model_id_candidates(str(source_model_id)):
-            if cand in WEB_ANTI_DISTILLATION_PROVENANCE or cand.startswith("nano_banana"):
+            if cand in WEB_ANTI_DISTILLATION_PROVENANCE or "nano_banana" in cand:
                 return True
     if license_spdx is not None and str(license_spdx).strip():
         lic_norm = str(license_spdx).strip().lower().replace("-", "_")
@@ -223,8 +223,9 @@ def assert_anti_distillation_policy(
             f"[{context}] Blocked web-generated evaluation asset (source_model_id={source_model_id!r}, "
             f"license={license_spdx!r}) from training/distillation (training_allowed=False / NEG-EV03).",
             agent_fix_hint=(
-                "Web-generated evaluation assets (e.g. nano_banana_3_web / ai_generated_web) are "
-                "strictly eval-only and must never enter LoRA/DPO/GRPO training datasets."
+                "Nano Banana / web-generated assets (e.g. nano_banana_3_web, gemini-nano-banana-3, "
+                "ai_generated_web) are strictly eval/inference-only and must never enter "
+                "LoRA/DPO/GRPO/RSI training datasets."
             ),
             details={
                 "source_model_id": source_model_id,
