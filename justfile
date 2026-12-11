@@ -183,6 +183,14 @@ extremity-skin-bench-fast *args:
 extremity-skin-bench-replay *args:
     PYTHONPATH=python python3 benchmarks/extremity_skin_bench/evaluate.py --mode replay --json {{args}}
 
+# MuscleReconBench-v1 fast 8-scenario inverse muscle/tissue/vein gate (SYN-RFC-0081)
+muscle-recon-bench-fast *args:
+    PYTHONPATH=python python3 benchmarks/muscle_recon_bench/evaluate.py --mode fast --json {{args}}
+
+# MuscleReconBench-v1 full replay 8-scenario evaluation & zero-CDN HTML dashboard (SYN-RFC-0081)
+muscle-recon-bench-replay *args:
+    PYTHONPATH=python python3 benchmarks/muscle_recon_bench/evaluate.py --mode replay --json {{args}}
+
 # RSI-Flywheel-Eval closed-loop monotonic progression & rollback gate (SYN-RFC-0076)
 rsi-flywheel-eval *args:
     PYTHONPATH=python python3 scripts/run_rsi_flywheel_eval.py --mode fast --json {{args}}

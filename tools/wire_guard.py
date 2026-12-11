@@ -61,6 +61,7 @@ from _wire_guard_horizons import (  # noqa: E402
     _check_syn_rfc_0078_wgp_contracts,
     _check_syn_rfc_0079_skin_wrinkle_contracts,
     _check_syn_rfc_0080_extremity_contracts,
+    _check_syn_rfc_0081_muscle_contracts,
 )
 from _wire_guard_schemas import (  # noqa: E402
     _SCHEMA_DIR,
@@ -620,6 +621,19 @@ def main(argv: list[str] | None = None) -> int:
     else:
         print(
             "  OK: SYN-RFC-0080 stage, 103-bone bindings, NEG-EX06 ceilings & ExtremitySkinBench-v1 verified"
+        )
+
+    # --- Section 15: SYN-RFC-0081 InverseMuscleRecon-v1 contract parity ---
+    print()
+    print("=== SYN-RFC-0081 (InverseMuscleRecon-v1) contract parity check ===")
+    rfc81_errors = _check_syn_rfc_0081_muscle_contracts()
+    all_errors.extend(rfc81_errors)
+    if rfc81_errors:
+        for e in rfc81_errors:
+            print(f"  FAIL: {e}")
+    else:
+        print(
+            "  OK: SYN-RFC-0081 stage, 11-zone TissueZoneIR, NEG-MR01/04 ceilings & MuscleReconBench-v1 verified"
         )
 
     print()

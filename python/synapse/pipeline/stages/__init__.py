@@ -23,6 +23,7 @@ from synapse.pipeline.stages.core import (
     handle_style_extract_and_map,
     handle_surgical_composite,
 )
+from synapse.pipeline.stages.human_detail import handle_muscle_detail_recon
 from synapse.pipeline.stages.inspect import (
     handle_asset_inspect_3d,
     handle_inspect_export_rl,
@@ -85,6 +86,7 @@ __all__ = [
     "handle_lora_preencode",
     "handle_lora_train",
     "handle_morph_run",
+    "handle_muscle_detail_recon",
     "handle_neural_video_generate",
     "handle_recon_bench_eval",
     "handle_rl_flow_grpo_train",

@@ -1,0 +1,85 @@
+{
+  "schema_version": "muscle_recon_bench.v1",
+  "rfc_id": "SYN-RFC-0081",
+  "gates": {
+    "max_volume_drift_pct": 3.0,
+    "max_vein_height_mm": 1.2,
+    "max_fitzpatrick_f1_spread": 0.08,
+    "max_radial_bulge_err_mm": 1.5,
+    "min_sulcus_corr": 0.5
+  },
+  "scenarios": [
+    {
+      "scenario_id": "MR01_athletic_elbow_flex_I_II",
+      "body_profile": "athletic",
+      "action": "elbow_flex",
+      "fitzpatrick_group": "I-II",
+      "skin_rgb": [0.76, 0.61, 0.52],
+      "gt_bulge_mm": 12.0,
+      "gt_radius_mm": 70.0
+    },
+    {
+      "scenario_id": "MR02_athletic_forearm_grip_III_IV",
+      "body_profile": "athletic",
+      "action": "forearm_grip",
+      "fitzpatrick_group": "III-IV",
+      "skin_rgb": [0.58, 0.42, 0.34],
+      "gt_bulge_mm": 5.5,
+      "gt_radius_mm": 52.0
+    },
+    {
+      "scenario_id": "MR03_athletic_squat_V_VI",
+      "body_profile": "athletic",
+      "action": "squat",
+      "fitzpatrick_group": "V-VI",
+      "skin_rgb": [0.30, 0.20, 0.15],
+      "gt_bulge_mm": 14.0,
+      "gt_radius_mm": 95.0
+    },
+    {
+      "scenario_id": "MR04_average_elbow_flex_III_IV",
+      "body_profile": "average",
+      "action": "elbow_flex",
+      "fitzpatrick_group": "III-IV",
+      "skin_rgb": [0.56, 0.41, 0.33],
+      "gt_bulge_mm": 8.0,
+      "gt_radius_mm": 68.0
+    },
+    {
+      "scenario_id": "MR05_average_arm_raise_I_II",
+      "body_profile": "average",
+      "action": "arm_raise",
+      "fitzpatrick_group": "I-II",
+      "skin_rgb": [0.74, 0.59, 0.50],
+      "gt_bulge_mm": 7.5,
+      "gt_radius_mm": 75.0
+    },
+    {
+      "scenario_id": "MR06_average_squat_V_VI",
+      "body_profile": "average",
+      "action": "squat",
+      "fitzpatrick_group": "V-VI",
+      "skin_rgb": [0.28, 0.19, 0.14],
+      "gt_bulge_mm": 10.0,
+      "gt_radius_mm": 95.0
+    },
+    {
+      "scenario_id": "MR07_high_adipose_arm_raise_III_IV",
+      "body_profile": "high_adipose",
+      "action": "arm_raise",
+      "fitzpatrick_group": "III-IV",
+      "skin_rgb": [0.60, 0.44, 0.36],
+      "gt_bulge_mm": 5.5,
+      "gt_radius_mm": 78.0
+    },
+    {
+      "scenario_id": "MR08_high_adipose_forearm_grip_I_II",
+      "body_profile": "high_adipose",
+      "action": "forearm_grip",
+      "fitzpatrick_group": "I-II",
+      "skin_rgb": [0.78, 0.63, 0.54],
+      "gt_bulge_mm": 4.0,
+      "gt_radius_mm": 50.0
+    }
+  ]
+}

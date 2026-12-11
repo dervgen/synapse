@@ -650,3 +650,65 @@ def _check_syn_rfc_0080_extremity_contracts() -> list[str]:
                 errors.append(f"SYN-RFC-0080 NEG-EX05: missing Fitzpatrick group {grp!r}.")
 
     return errors
+
+
+def _check_syn_rfc_0081_muscle_contracts() -> list[str]:
+    """Validate SYN-RFC-0081 (InverseMuscleRecon-v1) stage, IR wire parity & MuscleReconBench-v1."""
+    errors: list[str] = []
+    try:
+        import json
+
+        from synapse.pipeline.bundle_worker import get_registered_stages
+        from synapse.pipeline.stages import handle_muscle_detail_recon  # noqa: F401
+        from synapse.recon.muscle_detail.contracts import (
+            MAX_VEIN_HEIGHT_MM,
+            MAX_VOLUME_DRIFT_PCT,
+            MuscleTissueIRBundle,
+            TissueZoneId,
+        )
+        from synapse.recon.muscle_detail.templates import (
+            CANONICAL_MUSCLE_GROUP_TEMPLATES,
+            build_canonical_muscle_fibers,
+            build_canonical_tissue_zones,
+        )
+    except Exception as exc:
+        errors.append(f"SYN-RFC-0081 import failure: {exc}")
+        return errors
+
+    if "muscle_detail_recon" not in set(get_registered_stages()):
+        errors.append("SYN-RFC-0081: stage 'muscle_detail_recon' is not registered.")
+
+    if MAX_VEIN_HEIGHT_MM != 1.2 or MAX_VOLUME_DRIFT_PCT != 3.0:
+        errors.append("SYN-RFC-0081 NEG-MR01/04: vein/volume ceilings drifted.")
+
+    if len(TissueZoneId) != 11:
+        errors.append(f"SYN-RFC-0081: expected 11 TissueZoneId values, got {len(TissueZoneId)}")
+    if len(CANONICAL_MUSCLE_GROUP_TEMPLATES) < 14:
+        errors.append("SYN-RFC-0081: canonical muscle group templates incomplete.")
+
+    bundle = MuscleTissueIRBundle(
+        character_id="wg_check",
+        tissue_zones=build_canonical_tissue_zones("average"),
+        muscle_fibers=build_canonical_muscle_fibers("average"),
+    )
+    wire = bundle.to_aether_wire_dict()
+    for req_key in ("characterId", "tissueZones", "muscleFibers"):
+        if req_key not in wire:
+            errors.append(f"SYN-RFC-0081: MuscleTissueIRBundle wire dict missing {req_key!r}")
+
+    bench_manifest = _REPO_ROOT / "benchmarks" / "muscle_recon_bench" / "manifest.json"
+    if not bench_manifest.is_file():
+        errors.append(f"SYN-RFC-0081: missing MuscleReconBench-v1 manifest at {bench_manifest}")
+    else:
+        data = json.loads(bench_manifest.read_text(encoding="utf-8"))
+        scenarios = data.get("scenarios", [])
+        if len(scenarios) < 8:
+            errors.append(
+                f"SYN-RFC-0081: expected >= 8 MuscleReconBench-v1 scenarios, found {len(scenarios)}"
+            )
+        groups = {str(s.get("fitzpatrick_group", "")) for s in scenarios}
+        for grp in ("I-II", "III-IV", "V-VI"):
+            if grp not in groups:
+                errors.append(f"SYN-RFC-0081 NEG-MR05: missing Fitzpatrick group {grp!r}.")
+
+    return errors
