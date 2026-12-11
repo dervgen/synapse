@@ -3,7 +3,7 @@ type: Implementation
 title: "PLAN-ORAL-AURICULAR-AND-MICRO-GROOM-RECON: SYN-RFC-0082 精细面部皱纹/唇纹、耳廓与口腔及 3D 面部/体表微毛发逆向重建实施计划"
 description: "SYN-RFC-0082 (OralAuricularMicroGroomRecon-v1) 的 4 阶段 6 原子 PR 实施计划（synapse Tier Q1 单仓闭环 PR-OG01..06 + RFC 0132 跨仓晋升交接门禁），涵盖 12 区 FACS 皱纹与唇纹干湿渐变、耳廓 20 点软骨精修与真实射线厚度烘焙、开口帧条件解冻 GNM 齿龈/舌头重建与双子材质导出、3D 眉/睫/胡须与全身汗毛/合法体毛重建（含 ModestyBaseLayerGuard 合规防火墙）、CLI/Stage #39 及 OralMicroGroomBench-v1 12 例评测看板。"
 tags: [synapse, plan, rfc0082, face_tex, wrinkles, lips, ear, teeth, gums, tongue, eyebrow, eyelash, beard, vellus, body_hair, groom, compliance, benchmark]
-status: active
+status: completed
 created_date: "2026-12-11"
 last_revised: "2026-12-11"
 stale_after: "2027-06-11T00:00:00Z"
@@ -210,10 +210,10 @@ flowchart TD
 
 | 序号 | 阶段 | 仓库 | 主题 | 状态 | PR / Commit |
 |---|---|---|---|---|---|
-| `Phase 0` | 规划立项 | `synapse` | `SYN-RFC-0082` 规范 + 本实施计划 + 文档索引注册 | 🟡 In Progress | 本 PR |
-| `PR-OG01` | Phase 1 | `synapse` | 12 区 FACS 皱纹 + 唇纹微置换/干湿渐变 + `FacialPBRPack v2` 扩展 | 🔲 Planned | — |
-| `PR-OG02` | Phase 1 | `synapse` | 侧脸 `|yaw|>=45°` 耳廓 20 点精修 + 真实反转法线射线厚度与耳道 AO | 🔲 Planned | — |
-| `PR-OG03` | Phase 2 | `synapse` | 开口帧 GNM 条件解冻齿龈拟合 + UDIM `1006` 双材质 + `1007` 舌乳头微结构 | 🔲 Planned | — |
-| `PR-OG04` | Phase 2 | `synapse` | 3D 眉/睫/胡须 + 全身汗毛/合法体毛 + `SurfacePin` + `ModestyBaseLayerGuard` 防火墙 | 🔲 Planned | — |
-| `PR-OG05` | Phase 3 | `synapse` | CLI `oral-groom {run,verify}` + Stage #39 `oral_auricular_micro_groom` + `wire_guard` 锁 | 🔲 Planned | — |
-| `PR-OG06` | Phase 3 | `synapse` | `OralMicroGroomBench-v1` 12 例看板 + `just` 配方 + `RFC 0132` 晋升校验 | 🔲 Planned | — |
+| `Phase 0` | 规划立项 | `synapse` | `SYN-RFC-0082` 规范 + 本实施计划 + 文档索引注册 | ✅ Merged | `dervgen/synapse#594`, `#595` (`35ce91f`) |
+| `PR-OG01` | Phase 1 | `synapse` | 12 区 FACS 皱纹 + 唇纹微置换/干湿渐变 + `FacialPBRPack v2` 扩展 | ✅ Merged | `dervgen/synapse#599` (`5235a8a`) |
+| `PR-OG02` | Phase 1 | `synapse` | 侧脸 `|yaw|>=45°` 耳廓 20 点精修 + 真实反转法线射线厚度与耳道 AO | ✅ Merged | `dervgen/synapse#599` (`5235a8a`) |
+| `PR-OG03` | Phase 2 | `synapse` | 开口帧 GNM 条件解冻齿龈拟合 + UDIM `1006` 双材质 + `1007` 舌乳头微结构 | ✅ Merged | `dervgen/synapse#599` (`5235a8a`) |
+| `PR-OG04` | Phase 2 | `synapse` | 3D 眉/睫/胡须 + 全身汗毛/合法体毛 + `SurfacePin` + `ModestyBaseLayerGuard` 防火墙 | ✅ Merged | `dervgen/synapse#599` (`5235a8a`) |
+| `PR-OG05` | Phase 3 | `synapse` | CLI `oral-groom {run,verify}` + Stage #39 `oral_auricular_micro_groom` + `wire_guard` 锁 | ✅ Merged | `dervgen/synapse#602` (`aeece36`) |
+| `PR-OG06` | Phase 3 | `synapse` | `OralMicroGroomBench-v1` 12 例看板 + `just` 配方 + `RFC 0132` 晋升校验 | ✅ Merged | `dervgen/synapse#602` (`aeece36`) |

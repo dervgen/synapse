@@ -3,7 +3,7 @@ type: Implementation
 title: "PLAN-EXTREMITY-SKIN-RECON: SYN-RFC-0080 末端肢体（五指全关节、指甲、脚/脚趾/足底与脚踝）高精皮肤纹理与动态折痕实施计划"
 description: "SYN-RFC-0080 (ExtremitySkinRecon-v1) 的 4 阶段 5 原子 PR 实施计划（synapse Tier Q1 单仓闭环 PR-EX01..05 + RFC 0131 跨仓晋升交接门禁），涵盖五指 18 分区与足踝 8 分区 103 骨契约、全指/五趾 3-Loop 拓扑守卫、手 21 点/脚 24 点分段 TPS 与多视角 UV 融合、足跟厚角质粗糙度先验与 kNailKeratin 指/趾甲子包烘焙、CLI/Stage #37 及 ExtremitySkinBench-v1 12 例评测看板。"
 tags: [synapse, plan, rfc0080, skin_detail, extremity, hand, fingers, nail, foot, ankle, plantar, wrinkle, openpbr, benchmark]
-status: active
+status: completed
 created_date: "2026-12-11"
 last_revised: "2026-12-11"
 stale_after: "2027-06-11T00:00:00Z"
@@ -195,9 +195,9 @@ flowchart TD
 
 | 序号 | 阶段 | 仓库 | 主题 | 状态 | PR / Commit |
 |---|---|---|---|---|---|
-| `Phase 0` | 规划立项 | `synapse` | `SYN-RFC-0080` 规范 + 本实施计划 + 文档索引注册 | 🟡 In Progress | 本 PR |
-| `PR-EX01` | Phase 1 | `synapse` | `extremity_contracts.py` (五指18区/足踝8区/指甲/103骨) + 全指/五趾 3-Loop 守卫 | 🔲 Planned | — |
-| `PR-EX02` | Phase 2 | `synapse` | 手 21 点/脚 24 点地标解析 + 分段 TPS 与 Z-Buffer 多视角 UV 对齐 | 🔲 Planned | — |
-| `PR-EX03` | Phase 2 | `synapse` | 末端特化 PBR 烘焙器 + 足跟角质 + `nail_pbr` (`kNailKeratin`) + `NEG-EX02..07` 校验器 | 🔲 Planned | — |
-| `PR-EX04` | Phase 3 | `synapse` | CLI `extremity-{bake,verify}` + Stage #37 `extremity_skin_bake` + `wire_guard` 锁 | 🔲 Planned | — |
-| `PR-EX05` | Phase 3 | `synapse` | `ExtremitySkinBench-v1` 12 例看板 + `just` 配方 + `RFC 0131` 晋升就绪校验 | 🔲 Planned | — |
+| `Phase 0` | 规划立项 | `synapse` | `SYN-RFC-0080` 规范 + 本实施计划 + 文档索引注册 | ✅ Merged | `dervgen/synapse#594`, `#595` (`35ce91f`) |
+| `PR-EX01` | Phase 1 | `synapse` | `extremity_contracts.py` (五指18区/足踝8区/指甲/103骨) + 全指/五趾 3-Loop 守卫 | ✅ Merged | `dervgen/synapse#597` (`11d9864`) |
+| `PR-EX02` | Phase 2 | `synapse` | 手 21 点/脚 24 点地标解析 + 分段 TPS 与 Z-Buffer 多视角 UV 对齐 | ✅ Merged | `dervgen/synapse#597` (`11d9864`) |
+| `PR-EX03` | Phase 2 | `synapse` | 末端特化 PBR 烘焙器 + 足跟角质 + `nail_pbr` (`kNailKeratin`) + `NEG-EX02..07` 校验器 | ✅ Merged | `dervgen/synapse#597` (`11d9864`) |
+| `PR-EX04` | Phase 3 | `synapse` | CLI `extremity-{bake,verify}` + Stage #37 `extremity_skin_bake` + `wire_guard` 锁 | ✅ Merged | `dervgen/synapse#600` (`4c8f96d`) |
+| `PR-EX05` | Phase 3 | `synapse` | `ExtremitySkinBench-v1` 12 例看板 + `just` 配方 + `RFC 0131` 晋升就绪校验 | ✅ Merged | `dervgen/synapse#600` (`4c8f96d`) |
