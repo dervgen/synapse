@@ -111,6 +111,7 @@ last_revised: "2026-12-11"
 | [PLAN-SKIN-MICRO-WRINKLE-AND-JOINT-CREASE.md](PLAN-SKIN-MICRO-WRINKLE-AND-JOINT-CREASE.md) | Implementation | completed | synapse, plan, rfc0079, skin_wrinkle, joint_crease, hand_anatomy, micro_displacement, openpbr, aether, fulgur, forgekit, asset_forge |
 | [plans-and-audits-index.md](plans-and-audits-index.md) | Index | active | synapse, index |
 | [recon-bench-testing-guide.md](recon-bench-testing-guide.md) | Guide | active | synapse, benchmark, testing, 3d_reconstruction, recon_bench, colab, ablation, guide |
+| [review-nano-banana3-practices-and-adoption.md](review-nano-banana3-practices-and-adoption.md) | Review | active | synapse, review, research, nano_banana_3, blueprint, slice_sdf, skin_wrinkle, web_workflow, evaluation, pbr, adapter |
 | [SYN-RFC-0060-REAL-VIDEO-TO-3D-DIGITAL-TWIN.md](SYN-RFC-0060-REAL-VIDEO-TO-3D-DIGITAL-TWIN.md) | RFC | active | synapse, rfc, recon |
 | [SYN-RFC-0061-LOCAL-REFINEMENT-AND-MULTI-MODEL-FUSION.md](SYN-RFC-0061-LOCAL-REFINEMENT-AND-MULTI-MODEL-FUSION.md) | RFC | active | synapse, rfc, refine |
 | [SYN-RFC-0062-INVERSE-RENDERING-AND-3D-NEURAL-CLOSED-LOOP.md](SYN-RFC-0062-INVERSE-RENDERING-AND-3D-NEURAL-CLOSED-LOOP.md) | RFC | active | rendering, synapse, rfc, closed_loop |
@@ -133,4 +134,4 @@ last_revised: "2026-12-11"
 | [SYN-RFC-0083-NONVERBAL-AUDIO-TO-PHYSIO-AND-GRAVITY-FREE-DERMAL-RECON.md](SYN-RFC-0083-NONVERBAL-AUDIO-TO-PHYSIO-AND-GRAVITY-FREE-DERMAL-RECON.md) | RFC | active | synapse, rfc, audio_physio, nonverbal_audio, paralinguistic, respiration, spasm, gravity_inversion, rest_pose, makeup_decoupling, dermal_memory, benchmark |
 | [WIRE_CONTRACTS.md](WIRE_CONTRACTS.md) | Standard | active | synapse, wire_contract, fgpp |
 
-> 本索引共收录 120 篇文档，与仓库内文件列表及 OKF frontmatter 一致。
+> 本索引共收录 121 篇文档，与仓库内文件列表及 OKF frontmatter 一致。
