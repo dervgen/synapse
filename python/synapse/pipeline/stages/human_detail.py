@@ -53,6 +53,36 @@ def handle_muscle_detail_recon(manifest: BundleManifest) -> dict[str, object]:
     return cast(dict[str, object], res.to_summary_dict())
 
 
+@register_stage("oral_auricular_micro_groom")
+def handle_oral_auricular_micro_groom(manifest: BundleManifest) -> dict[str, object]:
+    """Execute SYN-RFC-0082 FACS12, auricular, oral & 3D micro-groom reconstruction stage."""
+    from synapse.recon.domains.oral_groom_pipeline import run_oral_groom_bundle
+
+    in_raw = manifest.inputs.get("input_manifest") or manifest.params.get("input_manifest")
+    mesh_raw = manifest.inputs.get("mesh_path") or manifest.params.get("mesh_path")
+    out_raw = manifest.outputs.get("output_dir") or manifest.params.get("output_dir")
+    if not in_raw or not mesh_raw or not out_raw:
+        raise ContractValidationError(
+            "Stage 'oral_auricular_micro_groom' requires input_manifest, mesh_path, and output_dir.",
+            agent_fix_hint="Provide input_manifest and mesh_path in inputs and output_dir in outputs/params.",
+        )
+    modes_raw = manifest.params.get("modes", ["facs12", "auricular", "oral", "micro_groom"])
+    if isinstance(modes_raw, str):
+        modes = {m.strip() for m in modes_raw.split(",") if m.strip()}
+    else:
+        modes = {str(m).strip() for m in modes_raw if str(m).strip()}
+    res = run_oral_groom_bundle(
+        input_path=Path(str(in_raw)),
+        mesh_path=Path(str(mesh_raw)),
+        output_dir=Path(str(out_raw)),
+        modes=modes,
+        commercial_only=bool(manifest.params.get("commercial_only", True)),
+        require_gpu=bool(manifest.params.get("require_gpu", False)),
+    )
+    return cast(dict[str, object], res)
+
+
 __all__ = [
     "handle_muscle_detail_recon",
+    "handle_oral_auricular_micro_groom",
 ]

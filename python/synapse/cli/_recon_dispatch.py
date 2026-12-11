@@ -469,6 +469,10 @@ def dispatch_recon(
         from synapse.cli._recon_muscle_detail import dispatch_recon_muscle_detail
 
         return dispatch_recon_muscle_detail(parsed, json_mode, trace_ctx)
+    elif recon_cmd == "oral-groom":
+        from synapse.cli._recon_oral_groom import dispatch_recon_oral_groom
+
+        return dispatch_recon_oral_groom(parsed, json_mode, trace_ctx)
     else:
         if json_mode:
             err = SynapseError(

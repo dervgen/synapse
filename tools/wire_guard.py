@@ -62,6 +62,7 @@ from _wire_guard_horizons import (  # noqa: E402
     _check_syn_rfc_0079_skin_wrinkle_contracts,
     _check_syn_rfc_0080_extremity_contracts,
     _check_syn_rfc_0081_muscle_contracts,
+    _check_syn_rfc_0082_oral_groom_contracts,
 )
 from _wire_guard_schemas import (  # noqa: E402
     _SCHEMA_DIR,
@@ -634,6 +635,19 @@ def main(argv: list[str] | None = None) -> int:
     else:
         print(
             "  OK: SYN-RFC-0081 stage, 11-zone TissueZoneIR, NEG-MR01/04 ceilings & MuscleReconBench-v1 verified"
+        )
+
+    # --- Section 16: SYN-RFC-0082 OralAuricularMicroGroomRecon-v1 contract parity ---
+    print()
+    print("=== SYN-RFC-0082 (OralAuricularMicroGroomRecon-v1) contract parity check ===")
+    rfc82_errors = _check_syn_rfc_0082_oral_groom_contracts()
+    all_errors.extend(rfc82_errors)
+    if rfc82_errors:
+        for e in rfc82_errors:
+            print(f"  FAIL: {e}")
+    else:
+        print(
+            "  OK: SYN-RFC-0082 stage, 12-zone FACS, 6 GroomTypes, ModestyGuard & OralMicroGroomBench-v1 verified"
         )
 
     print()

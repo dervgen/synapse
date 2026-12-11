@@ -47,6 +47,7 @@
             "morph_run",
             "muscle_detail_recon",
             "neural_video_generate",
+            "oral_auricular_micro_groom",
             "recon_bench_eval",
             "rl_flow_grpo_train",
             "rl_local_dpo_construct",

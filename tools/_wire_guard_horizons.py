@@ -712,3 +712,54 @@ def _check_syn_rfc_0081_muscle_contracts() -> list[str]:
                 errors.append(f"SYN-RFC-0081 NEG-MR05: missing Fitzpatrick group {grp!r}.")
 
     return errors
+
+
+def _check_syn_rfc_0082_oral_groom_contracts() -> list[str]:
+    """Validate SYN-RFC-0082 (OralAuricularMicroGroomRecon-v1) stage, IR parity & Modesty guard."""
+    errors: list[str] = []
+    try:
+        import json
+
+        from synapse.pipeline.bundle_worker import get_registered_stages
+        from synapse.pipeline.stages import handle_oral_auricular_micro_groom  # noqa: F401
+        from synapse.recon.domains.micro_groom_compliance import ModestyBaseLayerGuard
+        from synapse.recon.domains.micro_groom_types import GroomAnatomicalType
+        from synapse.recon.face_tex.facs12_wrinkles import FACS12_ZONE_NAMES
+    except Exception as exc:
+        errors.append(f"SYN-RFC-0082 import failure: {exc}")
+        return errors
+
+    if "oral_auricular_micro_groom" not in set(get_registered_stages()):
+        errors.append("SYN-RFC-0082: stage 'oral_auricular_micro_groom' is not registered.")
+
+    if len(FACS12_ZONE_NAMES) != 12:
+        errors.append(f"SYN-RFC-0082: expected 12 FACS zones, found {len(FACS12_ZONE_NAMES)}")
+    if len(GroomAnatomicalType) != 6:
+        errors.append(
+            f"SYN-RFC-0082: expected 6 GroomAnatomicalType values, found {len(GroomAnatomicalType)}"
+        )
+
+    guard = ModestyBaseLayerGuard()
+    if guard.compliance_scope != "commercial_general":
+        errors.append("SYN-RFC-0082 NEG-OG06: default compliance_scope must be commercial_general.")
+
+    bench_manifest = _REPO_ROOT / "benchmarks" / "oral_micro_groom_bench" / "manifest.json"
+    if not bench_manifest.is_file():
+        errors.append(f"SYN-RFC-0082: missing OralMicroGroomBench-v1 manifest at {bench_manifest}")
+    else:
+        data = json.loads(bench_manifest.read_text(encoding="utf-8"))
+        cases = data.get("cases", [])
+        if len(cases) < 12:
+            errors.append(
+                f"SYN-RFC-0082: expected >= 12 OralMicroGroomBench-v1 cases, found {len(cases)}"
+            )
+        domains = {str(c.get("domain", "")) for c in cases}
+        for dom in ("facs12_lips", "auricular", "oral", "micro_groom"):
+            if dom not in domains:
+                errors.append(f"SYN-RFC-0082: missing domain {dom!r} in OralMicroGroomBench-v1.")
+        groups = {str(c.get("fitzpatrick_group", "")) for c in cases}
+        for grp in ("I-II", "III-IV", "V-VI"):
+            if grp not in groups:
+                errors.append(f"SYN-RFC-0082 NEG-OG07: missing Fitzpatrick group {grp!r}.")
+
+    return errors

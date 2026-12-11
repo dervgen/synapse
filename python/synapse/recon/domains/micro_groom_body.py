@@ -118,6 +118,11 @@ def reconstruct_body_vellus_and_terminal_hair(
     ux = np.clip(np.round(tri_uv[:, 0] * (resolution - 1)).astype(np.int64), 0, resolution - 1)
     vy = np.clip(np.round(tri_uv[:, 1] * (resolution - 1)).astype(np.int64), 0, resolution - 1)
     legal_tri = p_mask[vy, ux] < 0.5
+    for corner in range(3):
+        c_uv = uv[f[:, corner]]
+        c_ux = np.clip(np.round(c_uv[:, 0] * (resolution - 1)).astype(np.int64), 0, resolution - 1)
+        c_vy = np.clip(np.round(c_uv[:, 1] * (resolution - 1)).astype(np.int64), 0, resolution - 1)
+        legal_tri = legal_tri & (p_mask[c_vy, c_ux] < 0.5)
 
     mel = float(np.clip(vellus_melanin, 0.01, VELLUS_MAX_MELANIN))
     v_roots, v_nrms, v_pin = sample_surface_roots(
