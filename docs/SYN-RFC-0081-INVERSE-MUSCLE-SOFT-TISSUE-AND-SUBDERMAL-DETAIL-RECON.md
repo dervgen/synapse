@@ -24,6 +24,7 @@ sources:
 - **最后修订**: `2026-12-11 (v1.0 — 初稿建案)`
 - **发起方**: DervGen 数字人逆向重建与生物力学组 (`[gemini4-neon]`)
 - **前置依赖**: [SYN-RFC-0060 (真实视频逆向 3D 数字孪生)](SYN-RFC-0060-REAL-VIDEO-TO-3D-DIGITAL-TWIN.md) · [SYN-RFC-0075 (HY-Motion / 运动学基座)](SYN-RFC-0075-HY-MOTION-TEXT-TO-MOTION-AND-BENCH.md) · [SYN-RFC-0079 (皮肤微褶皱系统)](SYN-RFC-0079-SKIN-MICRO-WRINKLE-AND-JOINT-CREASE-SYSTEM.md)
+- **关联实施计划**: [PLAN-INVERSE-MUSCLE-SOFT-TISSUE-RECON (`PR-MR01 ~ PR-MR05`)](PLAN-INVERSE-MUSCLE-SOFT-TISSUE-RECON.md)
 - **关联仓库**: `synapse`（Tier Q1 隔离主施工仓）；下游消费 `aether`（`muscle_tissue_ir.h`）、`fulgur`（`MuscleDeformPass` / `SoftTissueXPBDPass`）、`caelum-core`（`.dcache`）
 
 ---

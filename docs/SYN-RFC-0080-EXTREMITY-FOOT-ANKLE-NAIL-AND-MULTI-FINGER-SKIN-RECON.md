@@ -24,6 +24,7 @@ sources:
 - **最后修订**: `2026-12-11 (v1.0 — 初稿建案)`
 - **发起方**: DervGen 数字人重建与算法组 (`[gemini4-neon]`)
 - **前置依赖**: [SYN-RFC-0079 (皮肤微褶皱与手部/全身关节动态折痕系统 v1)](SYN-RFC-0079-SKIN-MICRO-WRINKLE-AND-JOINT-CREASE-SYSTEM.md) · [SYN-RFC-0072 (人脸 PBR 贴图重建)](SYN-RFC-0072-FACIAL-PBR-TEXTURE-RECONSTRUCTION.md) · [SYN-RFC-0077 (蓝图切片生长与组装)](SYN-RFC-0077-BLUEPRINT-SLICE-GROWTH-AND-ASSEMBLY.md)
+- **关联实施计划**: [PLAN-EXTREMITY-SKIN-RECON (`PR-EX01 ~ PR-EX05`)](PLAN-EXTREMITY-SKIN-RECON.md)
 - **关联仓库**: `synapse`（Tier Q1 主施工与 PoC 验证仓）；下游消费仓 `aether`、`fulgur`、`caelum-core`、`forgekit`、`asset-forge`（通过 `RFC 0131` 衔接）
 
 ---
