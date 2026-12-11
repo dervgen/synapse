@@ -473,6 +473,14 @@ def dispatch_recon(
         from synapse.cli._recon_oral_groom import dispatch_recon_oral_groom
 
         return dispatch_recon_oral_groom(parsed, json_mode, trace_ctx)
+    elif recon_cmd == "invert-gravity":
+        from synapse.cli._recon_gravity_dermal import dispatch_recon_invert_gravity
+
+        return dispatch_recon_invert_gravity(parsed, json_mode, trace_ctx)
+    elif recon_cmd == "decouple-makeup":
+        from synapse.cli._recon_gravity_dermal import dispatch_recon_decouple_makeup
+
+        return dispatch_recon_decouple_makeup(parsed, json_mode, trace_ctx)
     else:
         if json_mode:
             err = SynapseError(

@@ -763,3 +763,67 @@ def _check_syn_rfc_0082_oral_groom_contracts() -> list[str]:
                 errors.append(f"SYN-RFC-0082 NEG-OG07: missing Fitzpatrick group {grp!r}.")
 
     return errors
+
+
+def _check_syn_rfc_0083_physio_av_contracts() -> list[str]:
+    """Validate SYN-RFC-0083 (PhysioAV-GravRecon-v1) stage, serving #43 & 12-case manifest."""
+    errors: list[str] = []
+    try:
+        import json
+
+        from dervgen_serving.schemas import SERVING_SERVICES
+        from synapse.audio_physio import (
+            MAX_BREATH_ZERO_CROSSING_ERR_MS,
+            MIN_VOICING_SEPARABILITY_AUC,
+            PARALINGUISTIC_TAGS,
+            STANDARD_AUDIO_SAMPLE_RATE_HZ,
+        )
+        from synapse.bridge._foundary_models import CANONICAL_FOUNDARY_SERVICE_NAMES
+        from synapse.pipeline.bundle_worker import get_registered_stages
+        from synapse.pipeline.stages import handle_physio_av_gravity_dermal  # noqa: F401
+        from synapse.recon.gravity_dermal import (
+            MAX_BARE_SKIN_FALSE_MAKEUP_PCT,
+            MAX_GRAVITY_REPLAY_RMSE_MM,
+            MAX_GRAVITY_VOLUME_DRIFT_PCT,
+            MIN_MAKEUP_RECON_PSNR_DB,
+        )
+    except Exception as exc:
+        errors.append(f"SYN-RFC-0083 import failure: {exc}")
+        return errors
+
+    if "physio_av_gravity_dermal" not in set(get_registered_stages()):
+        errors.append("SYN-RFC-0083: stage 'physio_av_gravity_dermal' is not registered.")
+    if "nonverbal_audio_synth" not in set(SERVING_SERVICES):
+        errors.append("SYN-RFC-0083: 'nonverbal_audio_synth' missing from SERVING_SERVICES.")
+    if "nonverbal_audio_synth" not in set(CANONICAL_FOUNDARY_SERVICE_NAMES):
+        errors.append(
+            "SYN-RFC-0083: 'nonverbal_audio_synth' missing from CANONICAL_FOUNDARY_SERVICE_NAMES."
+        )
+    if STANDARD_AUDIO_SAMPLE_RATE_HZ != 48000 or len(PARALINGUISTIC_TAGS) != 7:
+        errors.append("SYN-RFC-0083: 48 kHz sample clock or 7 paralinguistic tags drifted.")
+    if (
+        MAX_BREATH_ZERO_CROSSING_ERR_MS != 12.0
+        or MIN_VOICING_SEPARABILITY_AUC != 0.92
+        or MAX_GRAVITY_REPLAY_RMSE_MM != 0.6
+        or MAX_GRAVITY_VOLUME_DRIFT_PCT != 3.0
+        or MIN_MAKEUP_RECON_PSNR_DB != 34.0
+        or MAX_BARE_SKIN_FALSE_MAKEUP_PCT != 3.0
+    ):
+        errors.append("SYN-RFC-0083 NEG-AV83-01..05 threshold constants drifted.")
+
+    bench_manifest = _REPO_ROOT / "benchmarks" / "physio_av_grav_bench" / "manifest.json"
+    if not bench_manifest.is_file():
+        errors.append(f"SYN-RFC-0083: missing PhysioAV-GravBench-v1 manifest at {bench_manifest}")
+    else:
+        data = json.loads(bench_manifest.read_text(encoding="utf-8"))
+        cases = data.get("cases", [])
+        if len(cases) < 12:
+            errors.append(
+                f"SYN-RFC-0083: expected >= 12 PhysioAV-GravBench-v1 cases, found {len(cases)}"
+            )
+        domains = {str(c.get("domain", "")) for c in cases}
+        for dom in ("audio_physio", "gravity_inversion", "makeup_decouple"):
+            if dom not in domains:
+                errors.append(f"SYN-RFC-0083: missing domain {dom!r} in PhysioAV-GravBench-v1.")
+
+    return errors

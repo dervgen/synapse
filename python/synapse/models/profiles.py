@@ -23,7 +23,7 @@ from synapse.models._rfc0129_profiles import (
     build_clip_embed_profile as _build_clip_profile,
 )
 from synapse.models._rfc0129_profiles import (
-    build_face_morph_edit_profile as _build_fme_profile,
+    register_extra_model_profiles as _register_extra_profiles,
 )
 
 __all__ = [
@@ -1094,7 +1094,7 @@ DOMAIN_AND_LEGACY_MODEL_PROFILES: dict[str, ModelProfileV1] = {
 }
 
 
-DOMAIN_AND_LEGACY_MODEL_PROFILES["face_morph_edit"] = _build_fme_profile(ModelProfileV1)
+_register_extra_profiles(DOMAIN_AND_LEGACY_MODEL_PROFILES, ModelProfileV1)
 
 
 def assert_commercial_compliance(

@@ -1,0 +1,91 @@
+{
+  "schema_version": "physio_av_grav_bench.v1",
+  "rfc_id": "SYN-RFC-0083",
+  "gates": {
+    "max_breath_zero_crossing_err_ms": 12.0,
+    "min_voicing_separability_auc": 0.92,
+    "max_gravity_replay_rmse_mm": 0.6,
+    "max_gravity_volume_drift_pct": 3.0,
+    "min_makeup_recon_psnr_db": 34.0,
+    "max_bare_skin_false_makeup_pct": 3.0,
+    "require_commercial_firewall": true
+  },
+  "cases": [
+    {
+      "case_id": "AV01_audio_breath_slow_0p35hz",
+      "domain": "audio_physio",
+      "variant": "breath_slow",
+      "breath_hz": 0.35
+    },
+    {
+      "case_id": "AV02_audio_pant_fast_2p0hz",
+      "domain": "audio_physio",
+      "variant": "pant_fast",
+      "breath_hz": 2.0
+    },
+    {
+      "case_id": "AV03_audio_voiced_sigh_0p5hz",
+      "domain": "audio_physio",
+      "variant": "voiced_sigh",
+      "breath_hz": 0.5
+    },
+    {
+      "case_id": "AV04_audio_mixed_breath_vocal_0p5hz",
+      "domain": "audio_physio",
+      "variant": "mixed_breath_vocal",
+      "breath_hz": 0.5
+    },
+    {
+      "case_id": "AV05_grav_cheek_lip",
+      "domain": "gravity_inversion",
+      "variant": "phantom_tet",
+      "zone_name": "kCheekLip"
+    },
+    {
+      "case_id": "AV06_grav_torso_abdomen",
+      "domain": "gravity_inversion",
+      "variant": "phantom_tet",
+      "zone_name": "kTorsoAbdomen"
+    },
+    {
+      "case_id": "AV07_grav_mammary",
+      "domain": "gravity_inversion",
+      "variant": "phantom_tet",
+      "zone_name": "kBreastMammary"
+    },
+    {
+      "case_id": "AV08_grav_gluteal",
+      "domain": "gravity_inversion",
+      "variant": "phantom_tet",
+      "zone_name": "kGluteal"
+    },
+    {
+      "case_id": "AV09_makeup_full_fp1",
+      "domain": "makeup_decouple",
+      "variant": "makeup",
+      "fitzpatrick_type": 1,
+      "apply_makeup": true
+    },
+    {
+      "case_id": "AV10_makeup_full_fp6",
+      "domain": "makeup_decouple",
+      "variant": "makeup",
+      "fitzpatrick_type": 6,
+      "apply_makeup": true
+    },
+    {
+      "case_id": "AV11_bare_skin_fp2",
+      "domain": "makeup_decouple",
+      "variant": "bare",
+      "fitzpatrick_type": 2,
+      "apply_makeup": false
+    },
+    {
+      "case_id": "AV12_bare_skin_fp6",
+      "domain": "makeup_decouple",
+      "variant": "bare",
+      "fitzpatrick_type": 6,
+      "apply_makeup": false
+    }
+  ]
+}

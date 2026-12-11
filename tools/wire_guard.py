@@ -63,6 +63,7 @@ from _wire_guard_horizons import (  # noqa: E402
     _check_syn_rfc_0080_extremity_contracts,
     _check_syn_rfc_0081_muscle_contracts,
     _check_syn_rfc_0082_oral_groom_contracts,
+    _check_syn_rfc_0083_physio_av_contracts,
 )
 from _wire_guard_schemas import (  # noqa: E402
     _SCHEMA_DIR,
@@ -648,6 +649,19 @@ def main(argv: list[str] | None = None) -> int:
     else:
         print(
             "  OK: SYN-RFC-0082 stage, 12-zone FACS, 6 GroomTypes, ModestyGuard & OralMicroGroomBench-v1 verified"
+        )
+
+    # --- Section 17: SYN-RFC-0083 PhysioAV-GravRecon-v1 contract parity ---
+    print()
+    print("=== SYN-RFC-0083 (PhysioAV-GravRecon-v1) contract parity check ===")
+    rfc83_errors = _check_syn_rfc_0083_physio_av_contracts()
+    all_errors.extend(rfc83_errors)
+    if rfc83_errors:
+        for e in rfc83_errors:
+            print(f"  FAIL: {e}")
+    else:
+        print(
+            "  OK: SYN-RFC-0083 stage #40, serving #43 nonverbal_audio_synth, NEG-AV83 thresholds & PhysioAV-GravBench-v1 verified"
         )
 
     print()

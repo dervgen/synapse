@@ -26,6 +26,7 @@ from synapse.pipeline.stages.core import (
 from synapse.pipeline.stages.human_detail import (
     handle_muscle_detail_recon,
     handle_oral_auricular_micro_groom,
+    handle_physio_av_gravity_dermal,
 )
 from synapse.pipeline.stages.inspect import (
     handle_asset_inspect_3d,
@@ -92,6 +93,7 @@ __all__ = [
     "handle_muscle_detail_recon",
     "handle_neural_video_generate",
     "handle_oral_auricular_micro_groom",
+    "handle_physio_av_gravity_dermal",
     "handle_recon_bench_eval",
     "handle_rl_flow_grpo_train",
     "handle_rl_local_dpo_construct",

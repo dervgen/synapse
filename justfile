@@ -177,27 +177,35 @@ skin-wrinkle-bench-replay *args:
 
 # ExtremitySkinBench-v1 fast 12-case 5-finger/nail/foot-ankle gate (SYN-RFC-0080)
 extremity-skin-bench-fast *args:
-    PYTHONPATH=python python3 benchmarks/extremity_skin_bench/evaluate.py --mode fast --json {{args}}
+    uv run python benchmarks/extremity_skin_bench/evaluate.py --mode fast --json {{args}}
 
 # ExtremitySkinBench-v1 full replay 12-case evaluation & zero-CDN 4x macro HTML dashboard (SYN-RFC-0080)
 extremity-skin-bench-replay *args:
-    PYTHONPATH=python python3 benchmarks/extremity_skin_bench/evaluate.py --mode replay --json {{args}}
+    uv run python benchmarks/extremity_skin_bench/evaluate.py --mode replay --json {{args}}
 
 # MuscleReconBench-v1 fast 8-scenario inverse muscle/tissue/vein gate (SYN-RFC-0081)
 muscle-recon-bench-fast *args:
-    PYTHONPATH=python python3 benchmarks/muscle_recon_bench/evaluate.py --mode fast --json {{args}}
+    uv run python benchmarks/muscle_recon_bench/evaluate.py --mode fast --json {{args}}
 
 # MuscleReconBench-v1 full replay 8-scenario evaluation & zero-CDN HTML dashboard (SYN-RFC-0081)
 muscle-recon-bench-replay *args:
-    PYTHONPATH=python python3 benchmarks/muscle_recon_bench/evaluate.py --mode replay --json {{args}}
+    uv run python benchmarks/muscle_recon_bench/evaluate.py --mode replay --json {{args}}
 
 # OralMicroGroomBench-v1 fast 12-case FACS12/ear/oral/3D-groom & Modesty gate (SYN-RFC-0082)
 oral-micro-groom-bench-fast *args:
-    PYTHONPATH=python python3 benchmarks/oral_micro_groom_bench/evaluate.py --mode fast --json {{args}}
+    uv run python benchmarks/oral_micro_groom_bench/evaluate.py --mode fast --json {{args}}
 
 # OralMicroGroomBench-v1 full replay 12-case evaluation & zero-CDN HTML dashboard (SYN-RFC-0082)
 oral-micro-groom-bench-replay *args:
-    PYTHONPATH=python python3 benchmarks/oral_micro_groom_bench/evaluate.py --mode replay --json {{args}}
+    uv run python benchmarks/oral_micro_groom_bench/evaluate.py --mode replay --json {{args}}
+
+# PhysioAV-GravBench-v1 fast 12-case Audio-to-Physio/gravity/makeup gate (SYN-RFC-0083)
+physio-av-grav-bench-fast *args:
+    uv run python benchmarks/physio_av_grav_bench/evaluate.py --mode fast --json {{args}}
+
+# PhysioAV-GravBench-v1 full replay 12-case evaluation & zero-CDN HTML dashboard (SYN-RFC-0083)
+physio-av-grav-bench-replay *args:
+    uv run python benchmarks/physio_av_grav_bench/evaluate.py --mode replay --json {{args}}
 
 # RSI-Flywheel-Eval closed-loop monotonic progression & rollback gate (SYN-RFC-0076)
 rsi-flywheel-eval *args:
