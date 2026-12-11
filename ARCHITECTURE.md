@@ -1,7 +1,7 @@
 ---
 type: Architecture
 title: "Synapse 整体目标审查、系统架构与跨文档对齐总纲 (Architecture & System Design SSOT)"
-description: "synapse (Layer 2.5) 系统分层架构、五条负向边界、模块目录树、统一 CLI 语法、35 项 JobBundle Stage、42 项 Serving 服务、8 份 JSON Schema、三级质量门禁与 ACEScg 色彩主链的唯一权威事实源（SSOT）。"
+description: "synapse (Layer 2.5) 系统分层架构、五条负向边界、模块目录树、统一 CLI 语法、39 项 JobBundle Stage、42 项 Serving 服务、8 份 JSON Schema、三级质量门禁与 ACEScg 色彩主链的唯一权威事实源（SSOT）。"
 tags: [synapse, architecture, ssot]
 status: active
 last_revised: 2026-12-11
@@ -254,7 +254,7 @@ synapse/
 │   │   ├── bench_runner.py              # BenchPipelineRunner (本地/CI 场景串联与 Bundle 导出)
 │   │   ├── bundle_worker.py             # JobBundleWorker (消费 RFC 0039 bundle_manifest.json)
 │   │   ├── video_to_asset.py            # RFC 0116 video-to-asset 编排引擎 (下沉至 pipeline 破除 cli↔pipeline 环路)
-│   │   └── stages/                      # 解耦的 Stage 适配器 (blueprint, core, inspect, recon, refine, rl, rsi, training, workflow — 共 35 个注册阶段)
+│   │   └── stages/                      # 解耦的 Stage 适配器 (blueprint, core, human_detail, inspect, recon, refine, rl, rsi, training, workflow — 共 39 个注册阶段)
 │   ├── viewer/                          # [Tier 4] 纯静态自包含 HTML 报告导出器 (零常驻服务)
 │   └── cli/                             # [Tier 4] 统一 CLI 路由层
 │       ├── _app.py                      # `synapse` 与 `synapse-bench` 双入口分发与参数树构建
@@ -294,7 +294,7 @@ synapse/
 
 ### 3.3 `JobBundleWorker` 统一无状态容器阶段契约（RFC 0039）
 
-`render-farm`（Go）通过 `synapse worker run --bundle <dir> --json` 统一调度全部 **35 个已注册**单次容器计算阶段（`python/synapse/pipeline/stages/`）：
+`render-farm`（Go）通过 `synapse worker run --bundle <dir> --json` 统一调度全部 **39 个已注册**单次容器计算阶段（`python/synapse/pipeline/stages/`）：
 
 | `stage` 枚举值 | 核心输入载荷 (`inputs`) | 核心输出产物 (`outputs`) | 落地模块 |
 | :--- | :--- | :--- | :---: |
@@ -333,6 +333,10 @@ synapse/
 | `blueprint_assemble` | `assembly_blueprint`, `parts_dir` | `assembled.glb`, `assembly_report.json` (SYN-RFC-0077 四类连接器组装) | `synapse.recon.blueprint` |
 | `wgp_geo_compile` | `blueprint_path`, `params`, `strict_determinism` | `compiled.glb`, `compile_summary.json` (SYN-RFC-0078 确定性编译) | `synapse.recon.wgp_geo` |
 | `wgp_geo_decompose` | `views_dir`, `blueprint_id`, `max_rounds`, `backend` | `decomposed.wgp`, `decomposed.glb`, `decompose_report.json` (SYN-RFC-0078 逆向拆解) | `synapse.recon.wgp_geo` |
+| `skin_detail_bake` | `neutral_plate`, `flexed_plate`, `landmarks_json` (可选) | `skin_wrinkle_bank.json` 与双态法线/毛孔/微置换贴图 (SYN-RFC-0079) | `synapse.recon.skin_detail` |
+| `extremity_skin_bake` | `neutral_plate`, `flexed_plate`, `domain` (`hand_full`\|`foot_ankle`\|`elbow_knee`) | `extremity_wrinkle_bank.json`、`nail_subpack.json` 与多图集贴图 (SYN-RFC-0080) | `synapse.recon.skin_detail` |
+| `muscle_detail_recon` | `relaxed_mesh`, `flexed_mesh`, `body_profile` | `muscle_tissue_ir.json`、`muscle_surface_detail.json` 与静脉/肌沟贴图 (SYN-RFC-0081) | `synapse.recon.muscle_detail` |
+| `oral_auricular_micro_groom` | `input_manifest`, `mesh_path`, `modes` | `oral_groom_bundle.json`、FACS12/耳廓/口腔/`CurveGroomIR v2` 产物 (SYN-RFC-0082) | `synapse.recon.domains` |
 
 ### 3.4 三级质量门禁统一阈值矩阵（Reconciled Quality Gate Profiles）
 

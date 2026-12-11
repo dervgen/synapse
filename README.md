@@ -53,7 +53,7 @@ flowchart LR
 
 > 全系统权威架构设计见 [ARCHITECTURE.md](ARCHITECTURE.md)，北极星设计目标见 [docs/DESIGN-GOALS-SYNAPSE-V8-NORTH-STAR.md](docs/DESIGN-GOALS-SYNAPSE-V8-NORTH-STAR.md)，跨语言线格式与协议规约见 [docs/WIRE_CONTRACTS.md](docs/WIRE_CONTRACTS.md)，历史阶段归档见 [docs/archive/](docs/archive/README.md)，全景实施总计划见 [docs/IMPLEMENTATION_PLAN.md](docs/IMPLEMENTATION_PLAN.md)。
 >
-> 在 **`Release v8.1.0`**（`dervgen-serving v1.1.0`）基线上，已完成 **`PLAN-M92-M96`（30/30 PRs）** 以及 **`PLAN-M97-M101`（5 Waves · 24/24 PRs）** 全面整顿与跨仓合龙：覆盖 **35 个已注册 Stage**、**42 项 Serving 服务**（含 `clip_embed` 与 4 项诚实标注 `experimental_proxy` 服务）、**8 份 JSON Schema**、**7 大基准 124 条 `DecontamLock` 指纹**与 **11/11 实仓跨仓契约验证**；全仓核心静态与类型门禁 100% 全绿（`ruff` + `import_dag_guard` 0 文件级循环 + `architecture_hygiene_guard` 0 违规 + `wire_guard` 12/12 + `sync_ruff_ssot` + `mypy --strict` 0 错误 + `uv lock --check`）。`v8.1.0` 诚实签收报告见 [v8_1_signoff_report.json](data/baselines/v8_1_signoff_report.json)（`VS-1..VS-4` 见 [v8_l3_signoff_report.json](data/manifests/v8_l3_signoff_report.json)），云端 Colab L4/A100 实卡 `Tier-G` / `L3` 状态诚实登记于 [gpu_tier_g_execution_status.json](data/manifests/gpu_tier_g_execution_status.json)。
+> 在 **`Release v8.1.0`**（`dervgen-serving v1.1.0`）基线上，已完成 **`PLAN-M92-M96`（30/30 PRs）** 以及 **`PLAN-M97-M101`（5 Waves · 24/24 PRs）** 全面整顿与跨仓合龙：覆盖 **39 个已注册 Stage**、**42 项 Serving 服务**（含 `clip_embed` 与 4 项诚实标注 `experimental_proxy` 服务）、**8 份 JSON Schema**、**7 大基准 124 条 `DecontamLock` 指纹**与 **11/11 实仓跨仓契约验证**；全仓核心静态与类型门禁 100% 全绿（`ruff` + `import_dag_guard` 0 文件级循环 + `architecture_hygiene_guard` 0 违规 + `wire_guard` 12/12 + `sync_ruff_ssot` + `mypy --strict` 0 错误 + `uv lock --check`）。`v8.1.0` 诚实签收报告见 [v8_1_signoff_report.json](data/baselines/v8_1_signoff_report.json)（`VS-1..VS-4` 见 [v8_l3_signoff_report.json](data/manifests/v8_l3_signoff_report.json)），云端 Colab L4/A100 实卡 `Tier-G` / `L3` 状态诚实登记于 [gpu_tier_g_execution_status.json](data/manifests/gpu_tier_g_execution_status.json)。
 >
 > **诚实就绪度分级（`R-GOV-03`）**：**`L2`（CPU 闭环 + 11/11 跨仓契约验证）** · **`L1`（实验/原型轨，默认 Fail-Closed）** · **`L3`（待 Colab L4/A100 GPU OAuth / 生产库实跑签收）** · **`🗄️ 已退役归档`**。
 
@@ -80,7 +80,7 @@ flowchart LR
 | `python/synapse/bridge/` | `foundary` 客户端、`wire_codec`（带上限 ndarray 编解码）、`http_security`（SSRF 防护）、HITL 15m 熔断账本与 `CommandIRRecord` | ✅ `L2` | `M92`, `M93`, `M95` |
 | `python/synapse/metrics/` | 四维 16+ 项指标、真实 DINOv2/VGG/R3D-18 缓存校验、反代理门禁与三级质量门禁档位 | ✅ `L2` | `PR-M92-04` |
 | `python/synapse/models/` | 资产加载、单一权威商用防火墙 `spdx.py` 与 Studio / ARKit-52 / Wearable 共享配置档案 SSOT (`profiles.py`) | ✅ `L2` | `PR-M92-02` |
-| `python/synapse/pipeline/` | 无状态 `JobBundleWorker` 容器执行核（对接 `render-farm` `SynapseWorkerExecutor`）与 **35 个已注册 Stage** | ✅ `L2` | `PR-M92-05`, `PR-M93-06`, `M97`, `M103` |
+| `python/synapse/pipeline/` | 无状态 `JobBundleWorker` 容器执行核（对接 `render-farm` `SynapseWorkerExecutor`）与 **39 个已注册 Stage** | ✅ `L2` | `PR-M92-05`, `PR-M93-06`, `M97`, `M103`, `RFC-0079..0082` |
 | `python/synapse/training/` | 流式 `FrameBucketSampler`、Flow-Matching `v = eps - x_0`、真实 `PreferencePair` JSONL 入库与 SFT/DPO/GRPO 训练器（3D/VLM 未实装轨显式标记 `L1` Fail-Closed Exit `50`） | ✅ `L2` / `L1` (实验轨) | `PR-M94-02/03` |
 | `python/synapse/inspect/` | Tier 0 几何硬门禁、L1 网格自愈修复、`Sim(3)` 精确配准、Visual Jev 判别与 QuadJev 飞轮样本导出 | ✅ `L2` | `PR-M94-03`, `PR-M96-04` |
 | `python/synapse/rsi/` | 课程域随机化、物理+PRM 双重验算、20% L0 锚点回放与严格有限值单调晋级门禁 | ✅ `L2` | `PR-M94-03` |
@@ -92,7 +92,7 @@ flowchart LR
 ## 4. 文档导航
 
 - **[AGENTS.md](AGENTS.md)**：AI Agent 与开发者行为铁律、测试机器分工与编码规范
-- **[ARCHITECTURE.md](ARCHITECTURE.md)**：**全系统权威架构设计总纲（SSOT）**（Layer 2.5 分层拓扑、模块目录树、统一 CLI 语法树、35 个 Stage、42 项 Serving 服务、8 份 JSON Schema 与三级门禁阈值表）
+- **[ARCHITECTURE.md](ARCHITECTURE.md)**：**全系统权威架构设计总纲（SSOT）**（Layer 2.5 分层拓扑、模块目录树、统一 CLI 语法树、39 个 Stage、42 项 Serving 服务、8 份 JSON Schema 与三级门禁阈值表）
 - **[docs/WIRE_CONTRACTS.md](docs/WIRE_CONTRACTS.md)**：**跨语言线格式与协议规约（SSOT）**（FGPP 15ch EXR 34B/px、JobBundle 退出码、ACEScg C1 二次双射软肩、SHM Seqlock）
 - **[docs/index.md](docs/index.md)** & **[docs/plans-and-audits-index.md](docs/plans-and-audits-index.md)**：全仓文档总索引与 Plan/Audit/RFC 清单
 - **[docs/IMPLEMENTATION_PLAN.md](docs/IMPLEMENTATION_PLAN.md)**：**全景实施总计划 (`Release v8.1.0`)**
