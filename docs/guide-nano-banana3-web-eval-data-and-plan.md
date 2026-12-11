@@ -5,8 +5,8 @@ description: "规范如何通过网页版 Nano Banana 3 (Google AI Studio / Gemi
 tags: [synapse, guide, plan, nano_banana_3, web_workflow, dataset, evaluation, benchmark, pbr, face_tex, couture]
 status: active
 created_date: "2026-12-09"
-last_revised: "2026-12-09"
-stale_after: "2027-12-09T00:00:00Z"
+last_revised: "2026-12-11"
+stale_after: "2027-12-11T00:00:00Z"
 related_repos: [synapse, aether, fulgur, caelum-core]
 sources:
   - resource: "DESIGN_3D_MODELING_PIPELINE_PANORAMA.md"
@@ -23,6 +23,8 @@ sources:
     title: "REVIEW-PR469: SYN-RFC-0076 源码核验与架构评审报告"
   - resource: "PLAN-EVAL-CAPABILITY-EXPANSION.md"
     title: "PLAN-EVAL-CAPABILITY-EXPANSION (v2.0 · 13 Atomic PRs)"
+  - resource: "review-nano-banana3-practices-and-adoption.md"
+    title: "Nano Banana 3 网络实践调研、现有设计穿透审查与吸纳采纳方案"
 ---
 # Nano Banana 3 网页版评估数据制造手册与 Synapse 评估增强协同计划
 
@@ -37,7 +39,7 @@ sources:
 ```mermaid
 flowchart TB
     subgraph WEB["1. 网页端制造工厂 (Nano Banana 3 Web / Google AI Studio)"]
-        CFG["工作台标准设置\n格式: image/png 无损 | 分辨率: 2K原生 / 4K放大\n比例: 1:1 / 4:5 / 16:9 | Thinking Level: High"]
+        CFG["工作台标准设置\n格式: image/png 无损 | 分辨率: 2K原生 / 4K放大\n比例: 1:1 / 4:5 / 16:9 | Thinking: 分场景 high/medium (禁low)\n跨视图/跨光照严格 Reset Context 单轮锚定"]
         REF["输入参考准备\n3D白模多视角图 / 基础人头渲染图 / UV线框与二值Mask"]
         GEN1["品类 1: 人脸多光/遮挡/4K微毛孔与UV盲区配对"]
         GEN2["品类 2: 高定服饰/鞋履/珠宝 4视角透明底(Alpha PNG)"]
@@ -76,12 +78,14 @@ flowchart TB
 
 | 配置项 | 推荐设定 | 工程原因与避坑说明 |
 |---|---|---|
-| **输出格式（Mime Type）** | 强制 **`image/png`**（无损 PNG） | 严禁保存或截图为 `.jpg`/`.webp`；JPEG 块效应会污染高频毛孔 PSD 指标和 Alpha 边缘 |
-| **分辨率档位** | 原画/多视角底图用 **2K 原生**；毛孔微细节与平铺材质用 **4K** | 2K 适合 4 视角组图保持结构一致；4K 适合 UV Patch、虹膜与 PBR 平铺素材的高频提取 |
+| **输出格式（Mime Type）** | 强制 **`image/png`**（无损 PNG，API `v1beta` 下 `response_format.mime_type="image/png"`） | 严禁保存或截图为 `.jpg`/`.webp`；JPEG 块效应会污染高频毛孔 PSD 指标和 Alpha 边缘 |
+| **分辨率档位** | 原画/多视角底图用 **`2K`**；毛孔微细节与平铺材质用 **`4K`**（不支持 `512`；`8K` 需 `v1beta` 且 `upscale` 要求输入 `>= 2K`） | 2K 适合 4 视角组图保持结构一致；4K 适合 UV Patch、虹膜与 PBR 平铺素材的高频提取 |
 | **长宽比（Aspect Ratio）** | 3D 单品/人脸/UV/平铺材质统一用 **`1:1`**；全身/走秀参考可用 **`3:4` 或 `4:5`** | 保证与 `ReconBench` / `FaceTexBench` 正方形投影及相机内参比例一致 |
-| **Thinking Level** | 复杂多图参考、4 视角对齐、Layer Decomposition 时设为 **`high`** | 提升空间透视对齐与多参考部件绑定准确度 |
-| **透明背景（Alpha）** | 需要单品抠像时，显式要求 **true transparent alpha channel (no checkerboard)** | Nano Banana 3 原生支持真 Alpha 通道，可直接跳过抠像边缘毛刺误差，也可用作抠像真值对照 |
-| **局部硬掩码（Hard-Mask）** | 仅补全 UV 盲区或局部改光照/遮挡时，使用 **遮罩/Mask 涂抹或上传二值 Mask** | 确保 Mask 外部的已知真实皮肤/五官像素 100% 保持原样不发生身份漂移 |
+| **Thinking Level** | 复杂多图参考、4 视角对齐、Layer Decomposition、Dense Visual Perception 设为 **`"high"`**；**4K 皮肤微毛孔/织物微距质感板对比验证 `"medium"` vs `"high"`**（**严禁传 `"low"`**，返回 `HTTP 400`） | 空间/结构推理依赖 `"high"`；皮肤微距全开 `"high"` 易诱发塑料/蜡像平滑感（`NB3-FIX-04`） |
+| **上下文隔离（Reset Context）** | **生成不同视角/不同光照变体时，每次重置无历史会话（Reset Context）**并重新挂载 `Ref 1`（+ `#808080` 灰卡参考），或采用单张 4K `2×2` 网格同屏生成再切格 | 严禁在长对话中连续追问 `left/back/right` 或左右光照，根治多轮色调与比例漂移（`NB3-OPT-01`） |
+| **透明背景（Alpha）与图层拆解互斥** | **普通硬边单品抠像**：设置 `response_format.background="transparent"` + `mime_type="image/png"`（`transparent + image/jpeg` 报 `HTTP 400`），下游按官方标准以 **`alpha < 16`** 裁定空像素；<br/>**图层拆解（Layer Decomposition，3–6 层）与细发丝/薄纱/水晶**：**必须令 `background` 留空或 `"auto"`**（**禁传 `"transparent"`**，否则 `Layer 0` 背景底板一并透明化），匹配源 `aspect_ratio`、`thinking_level="high"` 且 Prompt 声明 **`do not re-center or crop`** | 解决 `NB3-FIX-02` 图层拆解底板透明化与 `NB3-FIX-03` 细发丝/欧根纱/水晶 Alpha Halo 灰白渗色问题 |
+| **局部硬掩码（Hard-Mask）** | `v1beta` 下用 `ImageContent.annotations` 标注 `reference_type="base_image"` + `"mask"`（无损 PNG 掩码须与 **EXIF 朝向一致的 `base_image` 尺寸严格匹配**，白 `> 127` 编辑、黑保护）；**4K UV 局改采用防御性两段式**：`<= 2K` Hard-Mask 编辑 → **下游代码级可见区硬覆盖**（`np.where`）→ 按需 `task="upscale"` 升 4K | **严禁假设掩码外 100% 比特级像素恒等**；局改常伴随轻微全局色彩和谐化，须由程序重锚并审计 `unmasked_drift_delta_e00`（`NB3-FIX-01`） |
+| **API 禁参与超时红线（`v1beta`）** | `google-genai >= 3.8.0` Paid Tier；5 项高级字段须开启 `v1beta`；**禁传 `temperature`/`top_p`/`top_k`/`seed`/`max_output_tokens`**（`HTTP 400`）；`task="upscale"` 禁带文本 `prompt`/`aspect_ratio`/`tools`；`task="svg_layering"` 仅限单轮无工具；`4K/8K`/图层拆解客户端超时 **`>= 300s`** | 供自动化脚本与未来 `ProviderRouter` NB3 Adapter 统一强校验（详见 [NB3 实践审查报告](review-nano-banana3-practices-and-adoption.md#24-nb3-fix-04-v1beta-接口边界参数禁用红线与-thinking_level--皮肤微结构权衡)） |
 
 ---
 
@@ -96,7 +100,7 @@ flowchart TB
 
 #### 场景 1A：同主体“左右镜像硬光配对”与“均匀去光照基准”
 * **用途**：补充 `FaceTexBench-v2` 的 `light_flip_albedo_delta_e00`（左右光一致性）与极端光照去光照压力样本。
-* **操作方式**：上传 1 张中性表情正面人头参考图（`Ref 1`），使用同一角色连续生成 3 张图（复用 Multi-Reference 锁定 `Ref 1`）：
+* **操作方式（严格 `Reset Context` 单轮锚定，防多轮色偏）**：上传 1 张中性表情正面人头参考图（`Ref 1`，可附带 `#808080` 标准灰卡参考 `Ref 2`），**每生成 1 个光照条件必须开启全新无历史会话（Reset Context）** 并重复挂载同一 `Ref 1`（严禁在同一对话内连续追问导致肤色漂移）；也可将 4 个条件排入单张 4K `2×2` 网格同屏出图后切格。每条 Prompt 末尾保留显式 `Keep Clause`：
   1. **均匀漫射真值参考 (`even_diffuse`)**：
      ```text
      Using [Ref 1] as the exact facial identity, bone structure, skin tone, and expression anchor:
@@ -117,48 +121,53 @@ flowchart TB
   ```
 
 #### 场景 1C：4K 局部毛孔 / 虹膜高频微细节参考图（服务 `GenTex-Bench` 消融）
-* **操作方式**：上传低清（如 512px）的皮肤区域 Crop（鼻翼/面颊）或去高光后的眼部虹膜图，开启 **4K** 输出：
+* **操作方式**：上传低清（如 512px）的皮肤区域 Crop（鼻翼/面颊）或去高光后的眼部虹膜图，开启 **4K** 输出；建议对比 **`thinking_level="medium"` vs `"high"`**（避免过度推理触发蜡像磨皮平滑，严禁传 `"low"`）：
   ```text
-  Upscale and enhance [Ref 1] to ultra-sharp 4K macro dermatological photography detail under flat shadowless diffused studio lighting. Preserve the exact skin hue, freckle positions, and macro structure of [Ref 1], while synthesizing realistic fine skin pores, micro skin-grain creases, fine vellus peach fuzz, and natural pore variation. No artificial smoothing, no beauty filter, no plastic skin, lossless PNG.
+  Upscale and enhance [Ref 1] to ultra-sharp 4K raw unretouched macro dermatological photography detail (100mm macro lens) under flat shadowless cross-polarized diffused studio lighting (5500K). Preserve the exact skin hue, freckle positions, and macro structure of [Ref 1], while synthesizing crisp 50-200um dermal ridges, open skin pores, micro skin-grain creases, fine vellus peach fuzz, and natural pore variation. Zero artificial smoothing, zero beauty filter, zero plastic or waxy specular sheen, lossless PNG. Keep overall skin pigment, white balance, and macro proportions strictly identical to [Ref 1].
   ```
 
-#### 场景 1D：UV 盲区 Hard-Mask 补全样本
-* **操作方式**：上传阶段 3 烘焙并去光照后的 `canonical_uv_raw.png`（`1:1`）和对应的二值盲区掩码 `uv_hole_mask.png`（耳后、颈部边缘、发际线遮挡处为待编辑区）：
+#### 场景 1D：UV 盲区 Hard-Mask 补全样本（防御性 `<= 2K` 两段式 + 代码硬锁）
+* **操作方式**：将阶段 3 烘焙并去光照后的 `canonical_uv_raw.png`（`1:1`，先下采或原生置于 **`<= 2K` 防御性分辨率**）与**EXIF 朝向及像素尺寸严格匹配的无损 PNG 二值盲区掩码** `uv_hole_mask.png`（白像素 `> 127` 为耳后/颈部边缘/发际线待补全区，黑像素为保护区）送入 Hard-Mask 编辑；取回结果后，**必须由下游 [`delight_pbr.py`](../python/synapse/recon/face_tex/delight_pbr.py#L718-L720) 对高置信可见区执行代码级像素硬覆盖 (`np.where`) + 边界 LAB 匹配**，再按需用 `generation_config.image_config={"task": "upscale"}`（纯图像输入、无 `prompt`、无 `aspect_ratio`）升 4K 或注入 `R6c` 高频残差：
   ```text
-  Using the provided UV map and edit mask: ONLY inpaint and complete the masked missing/black border regions (behind ears, neck transition, hairline edges) so skin tone, freckle density, and pore texture transition seamlessly across the mask boundary. Strictly leave all unmasked facial areas (eyes, nose, lips, cheeks) 100% pixel-identical. Flat unlit albedo style, 2K PNG.
+  Using the provided UV map and binary edit mask: ONLY inpaint and complete the masked white missing/border regions (behind ears, neck transition, hairline edges) so skin tone, freckle density, and pore texture transition seamlessly across the mask boundary. Minimize any tonal or color shift outside the masked region (visible facial regions will be programmatically locked downstream). Flat unlit albedo style, 2K lossless PNG.
   ```
 
 ---
 
 ### 品类 2：高定英雄单品与多品类 4 视角透明底图集（服务 [Couture-Bench](../benchmarks/couture_bench/manifest_v1.json) & `DomainReconBench`）
 
-* **核心优势**：直接利用 Nano Banana 3 的 **Native Alpha PNG** 与 **Multi-Reference**，生成天然无背景干扰的 4 视角正交图，直接输入 `TRELLIS.2-4B` / `Hunyuan3D-2mv` / [SYN-RFC-0073](SYN-RFC-0073-HAUTE-COUTURE-HERO-ASSET-SYNTHESIS.md) 流水线。
-* **连续四视角生成模板（先生成 `front`，再把 `front` 作为 `Ref 1` 生成 `left` / `back` / `right` 与 `macro`）**：
-  1. **主视角（0° Front + 透明 Alpha 底）**：
+* **核心优势与防 Alpha Halo 选型策略 (`NB3-FIX-02` / `NB3-FIX-03`)**：
+  - **硬边不透明单品**（如金属/皮革鞋履、雕塑首饰）：可直接用 `background="transparent"` + `image/png` 生成 4 视角真 Alpha 透明底图，Prompt 明确追加 `"zero white outline, zero outer glow, zero drop shadow"`，下游以 `alpha < 16` 裁定空像素。
+  - **强折射水晶 / 半透明欧根纱 / 细碎羽毛与蕾丝**：**严禁盲目直出 `background="transparent"`**（极易出现灰白 Alpha Halo 边缘溢色或折射体失去环境参考烤成灰块）；优先在 `v1beta` 下使用 **Layer Decomposition（`response_format.background="auto"` / 留空，`mime_type="image/png"`，匹配 `aspect_ratio`，`thinking_level="high"`，Prompt 声明 `"do not re-center or crop, clean edge-inpainting underneath occluded regions, zero background color bleed"`）** 分离不透明棚底 `Layer 0` 与透明主体 `Layer 1–N`，或采用中性棚底 + 下游去色溢对照验证。
+  - **蕾丝/刺绣平面矢量贴花（可选）**：可用 `generation_config.image_config={"task": "svg_layering"}`（单轮调用、无 `previous_interaction_id`、无 `tools`、`thinking_level` 取 `"medium"`/`"high"`）直接产出可编辑 `image/svg+xml` + PNG 预览赋能 `ApparelPack`。
+* **四视角一致性生成模板（推荐 `Reset Context` 单轮锚定或单张 4K `2×2` 网格同屏生成再切格；严禁长对话多轮串联漂移）**：
+  1. **主视角（0° Front + 透明 Alpha 底或中性棚底+Layer Decomp）**：
      ```text
      Studio product photography of a [haute couture faceted lead-crystal stiletto pump with 11cm spike heel, platinum diamond sunburst toe brooch, and champagne leather insole], straight orthographic-like front 3/4 view, centered with 15% margin on all sides.
      Lighting: flat neutral 5500K softbox studio lighting to minimize baked harsh reflections while clearly showing crystal facets and material boundaries.
-     Output requirement: pure transparent background with clean alpha channel (alpha PNG), no drop shadow on floor, no props, 1:1 aspect ratio, 2K PNG.
+     Output requirement: pure transparent background with clean alpha channel (alpha PNG, zero white outline, zero outer glow, zero drop shadow, zero background color bleed), no props, 1:1 aspect ratio, 2K lossless PNG.
      ```
-  2. **一致性侧/背/左视角（上传刚生成的 `front` 为 `Ref 1`）**：
+  2. **一致性侧/背/左视角（**每次 Reset Context 新开无历史会话**，上传刚生成的 `front` 为 `Ref 1`）**：
      ```text
      Using [Ref 1] as the exact 3D object design, material, color, and geometry reference:
      Show the exact same [crystal stiletto pump] rotated cleanly to a strict [90-degree left side profile / 180-degree back heel view / 90-degree right side profile], matching exact proportions, heel curvature, brooch placement, and lighting consistency.
-     Pure transparent background with clean alpha channel (alpha PNG), centered with 15% margin, no floor shadow, 1:1 aspect ratio, 2K PNG.
+     Pure transparent background with clean alpha channel (alpha PNG, zero white outline, zero outer glow, zero drop shadow, zero background color bleed), centered with 15% margin, 1:1 aspect ratio, 2K lossless PNG.
+     Keep overall silhouette scale, color palette, and lighting temperature strictly identical to [Ref 1].
      ```
-  3. **部件拆解测试（利用 Layer Decomposition）**：
-     对复杂穿搭（如连衣裙+金属腰带+吊灯耳环），使用 Layer Decomposition 指令拆出独立主体层，用于验证 `ApparelPack` / `JewelryPack` 部件分割真值。
+  3. **部件拆解测试（利用 Layer Decomposition，`background="auto"`）**：
+     对复杂穿搭（如连衣裙+金属腰带+吊灯耳环），保持 **`response_format.background` 留空或 `"auto"`**（严禁设为 `"transparent"`）、设置 `mime_type="image/png"` 与 `thinking_level="high"`，在指令中明确要求 **拆为 3–6 层完整画布无损 PNG、`do not re-center or crop`、`clean edge-inpainting underneath occluded regions`**，用于验证 `ApparelPack` / `JewelryPack` 部件分割真值。
 
 ---
 
 ### 品类 3：4K 无缝平铺（Seamless Tileable）PBR 基础材质库
 
 * **用途**：作为高定皮革/真丝/蕾丝微表面，以及通用 3D 资产 Albedo-to-PBR 分解的 4K 高频真值基准（验证 [couture/bench.py](../python/synapse/couture/bench.py) `G-CHS-02` 粗糙度熵与 `G-CHS-04` 切空间 HF 能量）。
-* **Prompt 模板（4K, 1:1）**：
+* **Prompt 模板（先生成 2K 原生底纹 → 50% 环形偏移修缝 → `task="upscale"` 升 4K，`NB3-OPT-04`）**：
   ```text
   Top-down orthographic macro texture capture of [fine grain black calfskin leather / woven champagne silk satin / brushed 18k white gold / weathered red brick wall].
-  Requirements: 100% seamless tileable on all four edges (top-to-bottom and left-to-right), strictly flat shadowless uniform diffused studio lighting (pure albedo reference, no vignette, no directional light gradient, no hot specular glare), extreme 4K micro-surface fiber and grain sharpness, 1:1 square aspect ratio, lossless PNG.
+  Requirements: 100% seamless tileable on all four edges (top-to-bottom and left-to-right), strictly flat shadowless uniform diffused studio lighting (pure albedo reference, no vignette, no directional light gradient, no hot specular glare, zero plastic smoothing), extreme micro-surface fiber and grain sharpness, 1:1 square aspect ratio, lossless PNG.
   ```
+* **50% 环形偏移修缝闭环（防假无缝）**：仅靠文本 `"100% seamless tileable"` 仍常残留四边亮度阶跃。推荐对 2K 初稿执行 Python `np.roll(img, (H//2, W//2), axis=(0, 1))` 把外边缘接缝移至画布中央十字 → 生成窄十字无损 PNG 掩码送 NB3 2K Hard-Mask 缝合 → 反向 `np.roll` 复位 → 用纯 NumPy 四边 LAB $\Delta E_{00}$ 连续性检验通过后，再经 `generation_config.image_config={"task": "upscale"}` 升至 4K（无 `prompt` / 无 `aspect_ratio`）。
 
 ---
 
@@ -175,13 +184,13 @@ flowchart TB
 ### 品类 5：VLM 质检（`Visual-JEV` / `FaceJevCritic`）困难负样本制造
 
 * **用途**：弥补 [Jev-Eval-Bench](../benchmarks/jev_eval_bench/blind_eval_bundle_v1.json) 与 [FaceJevCritic](../python/synapse/inspect/face_jev_critic.py) 缺少“微妙但致命的高级 AI 伪影”测试样本（如蜡像感塑料皮肤、五官轻度重影、接缝断裂、不自然高光烘焙）。
-* **操作方式**：上传一张正常高质量渲染图 `Ref 1`，用 **Hard-Mask** 指定局部区域制造**已知缺陷类别标签**的困难负样本（`label = 1`, `defect_category = <probe_id>`）：
+* **操作方式**：上传一张正常高质量渲染图 `Ref 1`，用 **`<= 2K` Hard-Mask**（EXIF 尺寸对齐的无损 PNG 掩码）指定局部区域制造**已知缺陷类别标签**的困难负样本（`label = 1`, `defect_category = <probe_id>`）；落盘 `sample_meta.json` 时保存 `mask.png` 路径，且对刻意制造的 Alpha Halo/接缝等退化对照样本标注 `expected_clean: false`（供入库体检器放行并记录诊断指标而非误杀，`RQ-03`）。下游 `jev_eval_bench.py` 消费时应审计 `unmasked_drift_delta_e00` 并按需在掩码外程序重锚回 `clean_ref`（`NB3-FIX-01`）：
   ```text
-  Edit ONLY the masked region of [Ref 1] to introduce a realistic 3D texturing/rendering artifact for quality-inspection testing:
+  Edit ONLY the masked white region of [Ref 1] to introduce a realistic 3D texturing/rendering artifact for quality-inspection testing:
   [Case A - plastic_wax_skin]: Over-smooth the masked cheek skin removing all micro pores and adding an unnatural uniform waxy sheen while keeping underlying facial landmarks unchanged.
   [Case B - uv_seam_or_stretch]: Create a sharp vertical color brightness mismatch and texture stretching seam line along the masked jawline border.
   [Case C - double_feature_ghosting]: Introduce a subtle faint ghosted double-edge artifact next to the masked eyelid/lip contour as seen in misaligned multi-view projection.
-  Leave everything outside the mask pixel-identical. 2K PNG.
+  Keep unmasked facial regions, global white balance, and skin tone as consistent as possible with [Ref 1] (unmasked pixels will be audited/re-anchored downstream). 2K lossless PNG.
   ```
 
 ---
