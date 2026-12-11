@@ -254,6 +254,35 @@ def transfer_facial_pbr_pack(
         wrinkle_tension_weight=pack.wrinkle_tension_weight,
         displacement_scale_m=pack.displacement_scale_m,
         gutter_px=gpx,
+        lip_micro_normal=(
+            dilate_uv_gutter(
+                transfer_tangent_normal_map(pack.lip_micro_normal, lut), vmask, gutter_px=gpx
+            )
+            if pack.lip_micro_normal is not None
+            else None
+        ),
+        lip_displacement=(
+            dilate_uv_gutter(
+                transfer_scalar_or_color_map(pack.lip_displacement, lut, fill_value=0.0),
+                vmask,
+                gutter_px=gpx,
+            )
+            if pack.lip_displacement is not None
+            else None
+        ),
+        lip_wetness_mask=(
+            dilate_uv_gutter(
+                transfer_scalar_or_color_map(pack.lip_wetness_mask, lut, fill_value=0.0),
+                vmask,
+                gutter_px=gpx,
+            )
+            if pack.lip_wetness_mask is not None
+            else None
+        ),
+        facs12_tension_weights=(
+            dict(pack.facs12_tension_weights) if pack.facs12_tension_weights is not None else None
+        ),
+        oral_subpack=pack.oral_subpack,
     )
 
 
@@ -365,6 +394,45 @@ def export_facial_pbr_pack(
         ).astype(np.uint8)
         _save_png("iris_detail", iris_u8)
 
+    # 6b. Optional SYN-RFC-0082 lip micro-detail & oral sub-pack maps
+    if pack.lip_micro_normal is not None:
+        _save_png("lip_micro_normal", _encode_normal_uint8(pack.lip_micro_normal, conv))
+    if pack.lip_displacement is not None:
+        # Encode physical lip displacement ([-0.6mm, +0.6mm]) around 0.5 midpoint
+        lip_disp_norm = np.clip(0.5 + 0.5 * (pack.lip_displacement / 0.0006), 0.0, 1.0)
+        _save_png("lip_displacement", np.round(lip_disp_norm * 255.0).astype(np.uint8))
+    if pack.lip_wetness_mask is not None:
+        _save_png(
+            "lip_wetness_mask",
+            np.clip(np.round(pack.lip_wetness_mask * 255.0), 0.0, 255.0).astype(np.uint8),
+        )
+    if pack.oral_subpack is not None and hasattr(
+        pack.oral_subpack, "udim_1006_tooth_enamel_albedo"
+    ):
+        oral = pack.oral_subpack
+        _save_png(
+            "oral_tooth_enamel_albedo",
+            np.clip(
+                np.round(linear_to_srgb(oral.udim_1006_tooth_enamel_albedo) * 255.0), 0.0, 255.0
+            ).astype(np.uint8),
+        )
+        _save_png(
+            "oral_gum_mucosa_albedo",
+            np.clip(
+                np.round(linear_to_srgb(oral.udim_1006_gum_mucosa_albedo) * 255.0), 0.0, 255.0
+            ).astype(np.uint8),
+        )
+        _save_png(
+            "oral_tongue_albedo",
+            np.clip(
+                np.round(linear_to_srgb(oral.udim_1007_tongue_albedo) * 255.0), 0.0, 255.0
+            ).astype(np.uint8),
+        )
+        _save_png(
+            "oral_tongue_normal",
+            _encode_normal_uint8(oral.udim_1007_tongue_normal, conv),
+        )
+
     # 7. Optional linear 16F OpenEXR export for offline caelum-core lookdev
     if export_exr:
         exr_dir = out_root / "exr"
@@ -390,6 +458,8 @@ def export_facial_pbr_pack(
         "toksvig_variance": pack.toksvig_variance,
         "wrinkle_source": pack.wrinkle_bank.source,
         "has_eye_subpack": pack.eye_subpack is not None,
+        "has_oral_subpack": pack.oral_subpack is not None,
+        "has_lip_micro_detail": pack.lip_micro_normal is not None,
         "artifacts": rel_paths,
         "sha256": sha256_map,
     }

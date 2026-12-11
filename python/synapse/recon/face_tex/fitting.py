@@ -152,20 +152,8 @@ def _init_extrinsics_from_landmarks(
     roll_deg: float,
 ) -> np.ndarray:
     """Initialize 4x4 world-to-camera pose from 2D/3D landmark scale, centroid, and Euler hint."""
-    # Head faces +Z in world space; camera looks along -Z in camera space (flip z so front points at cam).
-    r_head = _euler_yxz_to_matrix(yaw_deg, pitch_deg, roll_deg)
-    # In our projection convention u = fx * X_cam / Z_cam, v = -fy * Y_cam / Z_cam + cy,
-    # points in front of camera have Z_cam > 0, and face looking toward camera has Z_world = +0.1 -> smaller Z_cam.
-    # Mirror Z via diag(1, 1, -1) composed with 180 deg Y rotation -> proper SO(3) diag(-1, 1, -1) or R_cam = R_y(pi) @ R_head.
-    r_flip = np.diag([1.0, 1.0, 1.0])
-    # Wait: if head faces +Z, placing camera at (0, 0, +d) looking toward -Z gives:
-    # X_cam = -X_world, Y_cam = Y_world, Z_cam = d - Z_world.
-    # To match right-handed front portrait (left cheek on image left -> X_world < 0 -> X_cam < 0):
-    # We use canonical camera-facing-face convention: Z_cam = d - Z_world, X_cam = +X_world, Y_cam = +Y_world
-    # Equivalently rotate head 180 deg around Y? No: with +X right and +Y up, X_world < 0 is left cheek.
-    # Standard OpenCV looking at origin from +Z: X_cam = X_world (camera X points right), Y_cam = Y_world (up),
-    # Z_cam = d - Z_world (depth from camera). Let's express via standard R_w2c where face is at Z_cam > 0:
-    r_w2c = r_flip @ r_head
+    # Canonical camera-facing-face convention: face looks along +Z, Z_cam > 0 in front of camera.
+    r_w2c = _euler_yxz_to_matrix(yaw_deg, pitch_deg, roll_deg)
     rot_pts = lmk_3d @ r_w2c.T
     span_3d = max(float(np.std(rot_pts[:, :2])), 1e-3)
     span_2d = max(float(np.std(lmk_2d)), 1.0)
@@ -501,6 +489,9 @@ class GnmNumpyBaFitter:
         lambda_expr: float = 4.0,
         huber_delta_px: float = 6.0,
         verify_sha256: bool = True,
+        allow_oral_unfreeze: bool = False,
+        oral_unfreeze_max_modes: int = 16,
+        lambda_teeth: float = 12.0,
     ) -> None:
         self._gnm_weights_path = gnm_weights_path
         self._ba_iters = max(1, int(ba_iters))
@@ -510,6 +501,9 @@ class GnmNumpyBaFitter:
         self._lambda_expr = max(1e-4, float(lambda_expr))
         self._huber_delta_px = max(0.5, float(huber_delta_px))
         self._verify_sha256 = bool(verify_sha256)
+        self._allow_oral_unfreeze = bool(allow_oral_unfreeze)
+        self._oral_unfreeze_max_modes = max(1, min(16, int(oral_unfreeze_max_modes)))
+        self._lambda_teeth = max(1e-2, float(lambda_teeth))
 
     @staticmethod
     def _select_active_identity_indices(
@@ -643,98 +637,90 @@ class GnmNumpyBaFitter:
                 )
                 fixed_cam.append(False)
 
-        # Mildly increasing prior weights on higher PCA/blendshape modes
-        prior_id = self._lambda_id * np.linspace(1.0, 2.5, k_id_act, dtype=np.float64)
-        prior_exp = self._lambda_expr * np.linspace(1.0, 2.5, k_exp_act, dtype=np.float64)
+        if self._allow_oral_unfreeze:
+            from synapse.recon.face_tex.oral_recon import fit_oral_unfreeze_keyframes
 
-        for _ in range(self._ba_iters):
-            # Step 1: Shared active identity update with exact Jacobian + prior gradient -Lambda*beta
+            beta_full = fit_oral_unfreeze_keyframes(
+                gnm_model,
+                keyframes,
+                ks,
+                w2cs,
+                oral_unfreeze_max_modes=self._oral_unfreeze_max_modes,
+                lambda_teeth=self._lambda_teeth,
+            )
+            psi_act_list = [np.zeros(k_exp_act, dtype=np.float64) for _ in range(n_frames)]
+        else:
+            prior_id = self._lambda_id * np.linspace(1.0, 2.5, k_id_act, dtype=np.float64)
+            prior_exp = self._lambda_expr * np.linspace(1.0, 2.5, k_exp_act, dtype=np.float64)
+
+            def _lmk_pts(fi_idx: int) -> np.ndarray:
+                pts = base_lmk_3d.copy()
+                if k_id_act > 0:
+                    pts = pts + np.tensordot(beta_act, id_lmk_act, axes=([0], [0]))
+                if k_exp_act > 0:
+                    pts = pts + np.tensordot(psi_act_list[fi_idx], exp_lmk_act, axes=([0], [0]))
+                return pts
+
+            for _ in range(self._ba_iters):
+                if k_id_act > 0:
+                    h_id = np.diag(prior_id)
+                    g_id = -(prior_id * beta_act)
+                    for fi, kf in enumerate(keyframes):
+                        proj, _, j_world = _project_points_with_jacobian(
+                            _lmk_pts(fi), ks[fi], w2cs[fi]
+                        )
+                        res_2d = kf.landmarks_2d.astype(np.float64) - proj
+                        w_huber = self._huber_weights(res_2d, self._huber_delta_px)
+                        jac_id = np.einsum("nid,knd->nik", j_world, id_lmk_act).reshape(
+                            res_2d.size, k_id_act
+                        )
+                        w_jac = jac_id * w_huber[:, None]
+                        h_id += jac_id.T @ w_jac
+                        g_id += w_jac.T @ res_2d.ravel()
+                    beta_act = np.clip(beta_act + 0.75 * np.linalg.solve(h_id, g_id), -3.5, 3.5)
+
+                if k_exp_act > 0:
+                    for fi, kf in enumerate(keyframes):
+                        proj, _, j_world = _project_points_with_jacobian(
+                            _lmk_pts(fi), ks[fi], w2cs[fi]
+                        )
+                        res_2d = kf.landmarks_2d.astype(np.float64) - proj
+                        w_huber = self._huber_weights(res_2d, self._huber_delta_px)
+                        jac_exp = np.einsum("nid,knd->nik", j_world, exp_lmk_act).reshape(
+                            res_2d.size, k_exp_act
+                        )
+                        w_jac = jac_exp * w_huber[:, None]
+                        h_exp = jac_exp.T @ w_jac + np.diag(prior_exp)
+                        g_exp = w_jac.T @ res_2d.ravel() - (prior_exp * psi_act_list[fi])
+                        psi_act_list[fi] = np.clip(
+                            psi_act_list[fi] + 0.75 * np.linalg.solve(h_exp, g_exp), -2.5, 2.5
+                        )
+
+                if config.modality == "video" and n_frames >= 3 and k_exp_act > 0:
+                    psi_act_list = [
+                        psi_act_list[0].copy(),
+                        *[
+                            0.2 * psi_act_list[fi - 1]
+                            + 0.6 * psi_act_list[fi]
+                            + 0.2 * psi_act_list[fi + 1]
+                            for fi in range(1, n_frames - 1)
+                        ],
+                        psi_act_list[-1].copy(),
+                    ]
+
+                for fi, kf in enumerate(keyframes):
+                    if not fixed_cam[fi]:
+                        w2cs[fi] = _refine_pose_gauss_newton(
+                            _lmk_pts(fi),
+                            kf.landmarks_2d.astype(np.float64),
+                            ks[fi],
+                            w2cs[fi],
+                            iters=4,
+                        )
+
+            beta_full = np.zeros(gnm_model.identity_dim, dtype=np.float32)
             if k_id_act > 0:
-                h_id = np.diag(prior_id)
-                g_id = -(prior_id * beta_act)
-                for fi, kf in enumerate(keyframes):
-                    pts_cur = (
-                        base_lmk_3d
-                        + np.tensordot(beta_act, id_lmk_act, axes=([0], [0]))
-                        + (
-                            np.tensordot(psi_act_list[fi], exp_lmk_act, axes=([0], [0]))
-                            if k_exp_act > 0
-                            else 0.0
-                        )
-                    )
-                    proj, _, j_world = _project_points_with_jacobian(pts_cur, ks[fi], w2cs[fi])
-                    res_2d = kf.landmarks_2d.astype(np.float64) - proj
-                    w_huber = self._huber_weights(res_2d, self._huber_delta_px)
-                    res = res_2d.ravel()
-                    jac_id = np.einsum("nid,knd->nik", j_world, id_lmk_act).reshape(
-                        res.size, k_id_act
-                    )
-                    w_jac = jac_id * w_huber[:, None]
-                    h_id += jac_id.T @ w_jac
-                    g_id += w_jac.T @ res
-                delta_id = np.linalg.solve(h_id, g_id)
-                beta_act = np.clip(beta_act + 0.75 * delta_id, -3.5, 3.5)
-
-            # Step 2: Per-frame active expression update with exact Jacobian + prior gradient
-            if k_exp_act > 0:
-                id_offset = (
-                    np.tensordot(beta_act, id_lmk_act, axes=([0], [0])) if k_id_act > 0 else 0.0
-                )
-                for fi, kf in enumerate(keyframes):
-                    pts_cur = (
-                        base_lmk_3d
-                        + id_offset
-                        + np.tensordot(psi_act_list[fi], exp_lmk_act, axes=([0], [0]))
-                    )
-                    proj, _, j_world = _project_points_with_jacobian(pts_cur, ks[fi], w2cs[fi])
-                    res_2d = kf.landmarks_2d.astype(np.float64) - proj
-                    w_huber = self._huber_weights(res_2d, self._huber_delta_px)
-                    res = res_2d.ravel()
-                    jac_exp = np.einsum("nid,knd->nik", j_world, exp_lmk_act).reshape(
-                        res.size, k_exp_act
-                    )
-                    w_jac = jac_exp * w_huber[:, None]
-                    h_exp = jac_exp.T @ w_jac + np.diag(prior_exp)
-                    g_exp = w_jac.T @ res - (prior_exp * psi_act_list[fi])
-                    delta_exp = np.linalg.solve(h_exp, g_exp)
-                    psi_act_list[fi] = np.clip(psi_act_list[fi] + 0.75 * delta_exp, -2.5, 2.5)
-
-            # Video temporal smoothing on active expression trajectory
-            if config.modality == "video" and n_frames >= 3 and k_exp_act > 0:
-                smoothed = [psi_act_list[0].copy()]
-                for fi in range(1, n_frames - 1):
-                    smoothed.append(
-                        0.2 * psi_act_list[fi - 1]
-                        + 0.6 * psi_act_list[fi]
-                        + 0.2 * psi_act_list[fi + 1]
-                    )
-                smoothed.append(psi_act_list[-1].copy())
-                psi_act_list = smoothed
-
-            # Step 3: Re-refine uncalibrated camera poses (gauge-locked: joints stay 0)
-            for fi, kf in enumerate(keyframes):
-                if not fixed_cam[fi]:
-                    pts_cur = (
-                        base_lmk_3d
-                        + (
-                            np.tensordot(beta_act, id_lmk_act, axes=([0], [0]))
-                            if k_id_act > 0
-                            else 0.0
-                        )
-                        + (
-                            np.tensordot(psi_act_list[fi], exp_lmk_act, axes=([0], [0]))
-                            if k_exp_act > 0
-                            else 0.0
-                        )
-                    )
-                    w2cs[fi] = _refine_pose_gauss_newton(
-                        pts_cur, kf.landmarks_2d.astype(np.float64), ks[fi], w2cs[fi], iters=4
-                    )
-
-        # Scatter active coefficients back into full GNM vectors (frozen groups strictly 0.0)
-        beta_full = np.zeros(gnm_model.identity_dim, dtype=np.float32)
-        if k_id_act > 0:
-            beta_full[active_id_idx] = beta_act.astype(np.float32)
+                beta_full[active_id_idx] = beta_act.astype(np.float32)
 
         frame_fits: list[FaceFrameFit] = []
         reproj_errs: list[float] = []

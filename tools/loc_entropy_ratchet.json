@@ -39,7 +39,7 @@
     "python/synapse/pipeline/stages/recon.py": 891,
     "python/synapse/recon/_human_glb_io.py": 1135,
     "python/synapse/recon/face_tex/delight_pbr.py": 875,
-    "python/synapse/recon/face_tex/fitting.py": 1052,
+    "python/synapse/recon/face_tex/fitting.py": 1030,
     "python/synapse/recon/face_tex/gnm_model.py": 1013,
     "python/synapse/recon/face_tex/topology.py": 815,
     "python/synapse/recon/gltf_splat.py": 862,
