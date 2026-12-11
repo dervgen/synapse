@@ -25,6 +25,7 @@ sources:
 - **最后修订**: `2026-12-11 (v1.0 — 初稿建案)`
 - **发起方**: DervGen 数字人重建与毛发算法组 (`[gemini4-neon]`)
 - **前置依赖**: [SYN-RFC-0072 (人脸 PBR 贴图与 GNM-v3)](SYN-RFC-0072-FACIAL-PBR-TEXTURE-RECONSTRUCTION.md) · [DESIGN_GNM_HEAD_INTEGRATION.md](DESIGN_GNM_HEAD_INTEGRATION.md) · [SYN-RFC-0074 (毛发 3D 重建 HairGroomPack-v1)](SYN-RFC-0074-HAIR-GROOM-RECONSTRUCTION.md)
+- **关联实施计划**: [PLAN-ORAL-AURICULAR-AND-MICRO-GROOM-RECON (`PR-OG01 ~ PR-OG06`)](PLAN-ORAL-AURICULAR-AND-MICRO-GROOM-RECON.md)
 - **关联仓库**: `synapse`（Tier Q1 单仓 PoC 主施工仓）；下游消费 `aether`、`fulgur`、`caelum-core`、`asset-forge`、`asset-vault`（通过 `RFC 0132` 衔接）
 
 ---
