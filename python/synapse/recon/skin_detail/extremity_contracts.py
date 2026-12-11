@@ -27,9 +27,13 @@ EXTREMITY_SKIN_BANK_IR_VERSION: int = 2
 MAX_EXTREMITY_MASK_ATLASES: int = 8
 MAX_EXTREMITY_BINDINGS: int = 32
 MAX_HAND_DISPLACEMENT_MM: float = 2.0
+MAX_FACE_DISPLACEMENT_MM: float = 2.5
+MAX_THIN_FOLD_DISPLACEMENT_MM: float = 2.5
 MAX_FOOT_ANKLE_DISPLACEMENT_MM: float = 3.0
 MAX_ELBOW_KNEE_DISPLACEMENT_MM: float = 3.5
 MAX_NAIL_RIDGE_MM: float = 0.25
+DEFAULT_COMPRESS_STRAIN_SCALE: float = 0.18
+MAX_HIGH_ELASTIC_COMPRESS_STRAIN_SCALE: float = 0.60
 
 ExtremityDomain = Literal["hand_full", "foot_ankle", "elbow_knee"]
 
@@ -39,6 +43,11 @@ ExtremitySkinRegion = Literal[
     "face_crows_feet",
     "face_nasolabial",
     "face_forehead",
+    "face_glabella",
+    "face_bunny_lines",
+    "face_marionette",
+    "face_perioral_radial",
+    "face_tear_trough",
     "hand_dorsal_mcp",
     "hand_dorsal_pip",
     "hand_dorsal_dip",
@@ -77,7 +86,19 @@ ExtremitySkinRegion = Literal[
     "foot_toe_ip",
     "foot_plantar_arch",
     "foot_heel_callus",
+    # RFC 0131 §3.1/§3.4 specialized high-elastic thin skin & mucocutaneous junction (60..62)
+    "areolar_nodular",
+    "high_elastic_thin_fold",
+    "mucosal_cutaneous_junction",
 ]
+
+SPECIALIZED_THIN_FOLD_REGIONS: frozenset[str] = frozenset(
+    {
+        "areolar_nodular",
+        "high_elastic_thin_fold",
+        "mucosal_cutaneous_junction",
+    }
+)
 
 FULL_HAND_FINGER_JOINT_REGIONS: frozenset[str] = frozenset(
     {
