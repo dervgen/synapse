@@ -115,6 +115,39 @@ class ModestyBaseLayerGuard:
     allow_pin_release_on_guard: bool = False
     default_uv_resolution: int = 128
 
+    def __post_init__(self) -> None:
+        """Fail closed on unsupported compliance_scope or commercial_general guard bypass (NEG-215-04)."""
+        if not is_valid_compliance_scope(self.compliance_scope):
+            raise ContentPolicyViolationError(
+                f"NEG-215-04 violation: unsupported compliance_scope={self.compliance_scope!r} "
+                f"(expected one of {sorted(VALID_COMPLIANCE_SCOPES)}).",
+                agent_fix_hint=(
+                    "Set compliance_scope to commercial_general, rated_mature_controlled, "
+                    "or medical_anatomy."
+                ),
+                details={
+                    "rule": "NEG-215-04",
+                    "compliance_scope": self.compliance_scope,
+                },
+            )
+        if (
+            self.compliance_scope.strip().lower() == DEFAULT_COMPLIANCE_SCOPE
+            and not self.required_for_adult_humanoid
+        ):
+            raise ContentPolicyViolationError(
+                "NEG-215-04 violation: required_for_adult_humanoid cannot be False under "
+                "compliance_scope='commercial_general'.",
+                agent_fix_hint=(
+                    "Keep required_for_adult_humanoid=True in commercial_general scope, or "
+                    "explicitly switch to a controlled scope."
+                ),
+                details={
+                    "rule": "NEG-215-04",
+                    "compliance_scope": self.compliance_scope,
+                    "required_for_adult_humanoid": False,
+                },
+            )
+
     def is_enforced(self) -> bool:
         """Return True when Stage-0 modesty protection is active."""
         return bool(self.required_for_adult_humanoid) or (
