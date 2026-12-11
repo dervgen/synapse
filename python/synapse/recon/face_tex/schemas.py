@@ -446,6 +446,11 @@ class FacialPBRPack:
     displacement_scale_m: float = 0.0025
     gutter_px: int = 16
     pre_completion_albedo: np.ndarray | None = None
+    lip_micro_normal: np.ndarray | None = None
+    lip_displacement: np.ndarray | None = None
+    lip_wetness_mask: np.ndarray | None = None
+    facs12_tension_weights: dict[str, float] | None = None
+    oral_subpack: Any = None
 
     def to_material_ir_v2_dict(
         self,
@@ -512,11 +517,23 @@ class FacialPBRPack:
                 "gutter_px": int(self.gutter_px),
             },
         }
+        if self.lip_micro_normal is not None:
+            skin_mat["extras"]["lip_micro_normal_path"] = texture_paths.get("lip_micro_normal", "")
+        if self.lip_displacement is not None:
+            skin_mat["extras"]["lip_displacement_path"] = texture_paths.get("lip_displacement", "")
+        if self.lip_wetness_mask is not None:
+            skin_mat["extras"]["lip_wetness_mask_path"] = texture_paths.get("lip_wetness_mask", "")
+        if self.facs12_tension_weights is not None:
+            skin_mat["extras"]["facs12_tension_weights"] = {
+                str(k): float(v) for k, v in self.facs12_tension_weights.items()
+            }
 
         payload: dict[str, Any] = {
             "schema_version": 2,
             "skin_material": skin_mat,
         }
+        if self.oral_subpack is not None and hasattr(self.oral_subpack, "to_material_ir_dict"):
+            payload["oral_materials"] = self.oral_subpack.to_material_ir_dict()
         if self.eye_subpack is not None:
             payload["eye_material"] = {
                 "schema_version": 2,

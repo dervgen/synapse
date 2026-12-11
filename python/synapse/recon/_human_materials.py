@@ -284,6 +284,137 @@ def build_gnm_udim_material_descriptors(
     ]
 
 
+def build_gnm_oral_split_materials(
+    *,
+    pbr_pack: Any = None,
+    oral_subpack: Any = None,
+    texture_rel_paths: dict[str, str] | None = None,
+) -> list[dict[str, Any]]:
+    """Build 8 GNM material descriptors splitting UDIM 1006 into enamel + gums & textured tongue.
+
+    Preserves ``build_gnm_udim_material_descriptors`` (7 materials) unchanged while exporting:
+    - ``gnm_udim_1006_teeth_enamel`` (``ior=1.62``, ``coat=0.85``, enamel luminance > gum)
+    - ``gnm_udim_1006_gum_mucosa`` (``subsurface=0.78``, gingival stippling micro-normal)
+    - ``gnm_udim_1007_tongue`` (dorsal papillae micro-normal/roughness + saliva coat)
+    """
+    base_7 = build_gnm_udim_material_descriptors(
+        pbr_pack=pbr_pack,
+        texture_rel_paths=texture_rel_paths,
+    )
+    tex_paths = texture_rel_paths or {}
+
+    enamel_rgb = [0.88, 0.85, 0.79, 1.0]
+    gum_rgb = [0.62, 0.29, 0.31, 1.0]
+    tongue_rgb = [0.62, 0.28, 0.30, 1.0]
+    enamel_rough = 0.14
+    gum_rough = 0.34
+    tongue_rough = 0.42
+    enamel_ior = 1.62
+    enamel_coat = 0.85
+    gum_sss = 0.78
+    tongue_coat = 0.55
+
+    if oral_subpack is not None:
+        if hasattr(oral_subpack, "udim_1006_tooth_enamel_albedo") and hasattr(
+            oral_subpack, "udim_1006_tooth_enamel_mask"
+        ):
+            t_m = np.asarray(oral_subpack.udim_1006_tooth_enamel_mask, dtype=np.float64) > 0.5
+            t_alb = np.asarray(oral_subpack.udim_1006_tooth_enamel_albedo, dtype=np.float64)
+            if np.any(t_m):
+                mc = np.mean(t_alb[t_m], axis=0)
+                enamel_rgb = [float(mc[0]), float(mc[1]), float(mc[2]), 1.0]
+        if hasattr(oral_subpack, "udim_1006_gum_mucosa_albedo") and hasattr(
+            oral_subpack, "udim_1006_gum_mucosa_mask"
+        ):
+            g_m = np.asarray(oral_subpack.udim_1006_gum_mucosa_mask, dtype=np.float64) > 0.5
+            g_alb = np.asarray(oral_subpack.udim_1006_gum_mucosa_albedo, dtype=np.float64)
+            if np.any(g_m):
+                mc = np.mean(g_alb[g_m], axis=0)
+                gum_rgb = [float(mc[0]), float(mc[1]), float(mc[2]), 1.0]
+        if hasattr(oral_subpack, "udim_1007_tongue_albedo"):
+            tg_c = np.mean(
+                np.asarray(oral_subpack.udim_1007_tongue_albedo, dtype=np.float64).reshape(-1, 3),
+                axis=0,
+            )
+            tongue_rgb = [float(tg_c[0]), float(tg_c[1]), float(tg_c[2]), 1.0]
+        if hasattr(oral_subpack, "udim_1006_tooth_enamel_roughness"):
+            enamel_rough = float(np.mean(oral_subpack.udim_1006_tooth_enamel_roughness))
+        if hasattr(oral_subpack, "udim_1006_gum_mucosa_roughness"):
+            gum_rough = float(np.mean(oral_subpack.udim_1006_gum_mucosa_roughness))
+        if hasattr(oral_subpack, "udim_1007_tongue_roughness"):
+            tongue_rough = float(np.mean(oral_subpack.udim_1007_tongue_roughness))
+        enamel_ior = float(getattr(oral_subpack, "tooth_enamel_ior", enamel_ior))
+        enamel_coat = float(getattr(oral_subpack, "tooth_enamel_coat", enamel_coat))
+        gum_sss = float(getattr(oral_subpack, "gum_mucosa_subsurface", gum_sss))
+        tongue_coat = float(getattr(oral_subpack, "tongue_saliva_coat", tongue_coat))
+
+    teeth_enamel: dict[str, Any] = {
+        "name": "gnm_udim_1006_teeth_enamel",
+        "udim_tile": 1006,
+        "material_category": 0,
+        "material_category_name": MATERIAL_CATEGORY_NAMES[0],
+        "base_color_factor": enamel_rgb,
+        "metallic_factor": 0.0,
+        "roughness_factor": float(np.clip(enamel_rough, 0.06, 0.30)),
+        "ior": enamel_ior,
+        "coat": enamel_coat,
+        "alpha_mode": "OPAQUE",
+        "extras": {
+            "gnm_udim_tile": 1006,
+            "gnm_component": "teeth_enamel",
+            "oral_role": "oral_tooth_enamel",
+            "ior": enamel_ior,
+            "coat": enamel_coat,
+            "albedo_path": tex_paths.get("oral_tooth_enamel_albedo", ""),
+            "roughness_path": tex_paths.get("oral_tooth_enamel_roughness", ""),
+        },
+    }
+    gum_mucosa: dict[str, Any] = {
+        "name": "gnm_udim_1006_gum_mucosa",
+        "udim_tile": 1006,
+        "material_category": 1,
+        "material_category_name": MATERIAL_CATEGORY_NAMES[1],
+        "base_color_factor": gum_rgb,
+        "metallic_factor": 0.0,
+        "roughness_factor": float(np.clip(gum_rough, 0.20, 0.55)),
+        "subsurface": gum_sss,
+        "alpha_mode": "OPAQUE",
+        "extras": {
+            "gnm_udim_tile": 1006,
+            "gnm_component": "gum_mucosa",
+            "oral_role": "oral_gum_mucosa",
+            "subsurface": gum_sss,
+            "albedo_path": tex_paths.get("oral_gum_mucosa_albedo", ""),
+            "normal_path": tex_paths.get("oral_gum_mucosa_normal", ""),
+        },
+    }
+    tongue_textured: dict[str, Any] = {
+        "name": "gnm_udim_1007_tongue",
+        "udim_tile": 1007,
+        "material_category": 1,
+        "material_category_name": MATERIAL_CATEGORY_NAMES[1],
+        "base_color_factor": tongue_rgb,
+        "metallic_factor": 0.0,
+        "roughness_factor": float(np.clip(tongue_rough, 0.20, 0.55)),
+        "subsurface": 0.85,
+        "coat": tongue_coat,
+        "alpha_mode": "OPAQUE",
+        "extras": {
+            "gnm_udim_tile": 1007,
+            "gnm_component": "tongue",
+            "oral_role": "tongue_mucosa_papillae",
+            "saliva_coat": tongue_coat,
+            "has_papillae_micro_normal": True,
+            "albedo_path": tex_paths.get("oral_tongue_albedo", ""),
+            "normal_path": tex_paths.get("oral_tongue_normal", ""),
+            "roughness_path": tex_paths.get("oral_tongue_roughness", ""),
+            "wetness_path": tex_paths.get("oral_tongue_wetness", ""),
+        },
+    }
+
+    return [*base_7[:5], teeth_enamel, gum_mucosa, tongue_textured]
+
+
 def generate_manifold_body_skin_template(
     *,
     bounds_min: tuple[float, float, float] = (-0.28, 0.0, -0.18),
