@@ -16,6 +16,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [8.1.3] — 2026-12-11
+
+### Added & Fixed (`SYN-RFC-0083`, `RFC 0132` & Review Audit · `synapse#611–#613`)
+- **`#611`**: Aligned `SYN-RFC-0083` gravity inversion and makeup decoupling with `@aether 0.18.5` (package version bumped to `8.1.3`).
+- **`#612`**: Enforced `RFC 0132` compliance allowlist & high-elastic strain/thin-fold bounds at runtime in `synapse.recon`.
+- **`#613`**: Added Nano Banana 3 web practices audit and adoption plan under `docs/`.
+
 ## [8.1.0] — 2026-12-10
 
 ### `PLAN-M97-M101` — Synapse v8.1 Consolidation, Security Hardening, Strict Typing, Deduplication & Docs Hygiene (`24/24 PRs` · `synapse#551–#575`)
