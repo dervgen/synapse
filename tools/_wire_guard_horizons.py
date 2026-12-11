@@ -578,3 +578,75 @@ def _check_syn_rfc_0079_skin_wrinkle_contracts() -> list[str]:
                 )
 
     return errors
+
+
+def _check_syn_rfc_0080_extremity_contracts() -> list[str]:
+    """Validate SYN-RFC-0080 (ExtremitySkinRecon-v1) stage, IR wire parity & ExtremitySkinBench-v1."""
+    errors: list[str] = []
+    try:
+        import json
+
+        from synapse.mocap.rig_spec import CINEMA_FULL_BODY_SKELETON_SPEC
+        from synapse.pipeline.bundle_worker import get_registered_stages
+        from synapse.pipeline.stages import handle_extremity_skin_bake  # noqa: F401
+        from synapse.recon.skin_detail.extremity_contracts import (
+            MAX_FOOT_ANKLE_DISPLACEMENT_MM,
+            MAX_HAND_DISPLACEMENT_MM,
+            MAX_NAIL_RIDGE_MM,
+            ExtremityWrinkleBankSpec,
+            default_foot_ankle_wrinkle_bindings,
+            default_full_hand_wrinkle_bindings,
+        )
+    except Exception as exc:
+        errors.append(f"SYN-RFC-0080 import failure: {exc}")
+        return errors
+
+    if "extremity_skin_bake" not in set(get_registered_stages()):
+        errors.append("SYN-RFC-0080: stage 'extremity_skin_bake' is not registered.")
+
+    if (
+        MAX_HAND_DISPLACEMENT_MM != 2.0
+        or MAX_FOOT_ANKLE_DISPLACEMENT_MM != 3.0
+        or MAX_NAIL_RIDGE_MM != 0.25
+    ):
+        errors.append("SYN-RFC-0080 NEG-EX06: extremity displacement ceilings drifted.")
+
+    valid_bones = {name for name, _, _ in CINEMA_FULL_BODY_SKELETON_SPEC}
+    for b in default_full_hand_wrinkle_bindings("l") + default_foot_ankle_wrinkle_bindings("l"):
+        if b.bone_name not in valid_bones:
+            errors.append(f"SYN-RFC-0080: bone {b.bone_name!r} not in 103-bone skeleton spec.")
+
+    bank = ExtremityWrinkleBankSpec(
+        anatomical_domain="hand_full",
+        side="l",
+        compress_normal_map="c.png",
+        stretch_normal_map="s.png",
+        displacement_max_mm=1.8,
+        region_mask_maps=[f"m{i}.png" for i in range(5)],
+        bindings=default_full_hand_wrinkle_bindings("l"),
+    )
+    wire = bank.to_aether_wire_dict()
+    for req_key in ("schemaVersion", "compressNormalMap", "stretchNormalMap", "bindings"):
+        if req_key not in wire:
+            errors.append(f"SYN-RFC-0080: ExtremityWrinkleBankSpec wire dict missing {req_key!r}")
+
+    bench_manifest = _REPO_ROOT / "benchmarks" / "extremity_skin_bench" / "manifest.json"
+    if not bench_manifest.is_file():
+        errors.append(f"SYN-RFC-0080: missing ExtremitySkinBench-v1 manifest at {bench_manifest}")
+    else:
+        data = json.loads(bench_manifest.read_text(encoding="utf-8"))
+        cases = data.get("cases", [])
+        if len(cases) < 12:
+            errors.append(
+                f"SYN-RFC-0080: expected >= 12 ExtremitySkinBench-v1 cases, found {len(cases)}"
+            )
+        domains = {str(c.get("domain", "")) for c in cases}
+        for dom in ("hand_full", "foot_ankle"):
+            if dom not in domains:
+                errors.append(f"SYN-RFC-0080: missing domain {dom!r} in ExtremitySkinBench-v1.")
+        groups = {str(c.get("fitzpatrick_group", "")) for c in cases}
+        for grp in ("I-II", "III-IV", "V-VI"):
+            if grp not in groups:
+                errors.append(f"SYN-RFC-0080 NEG-EX05: missing Fitzpatrick group {grp!r}.")
+
+    return errors

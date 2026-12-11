@@ -33,6 +33,7 @@
             "delight_albedo",
             "domain_recon_bench",
             "domain_recon_run",
+            "extremity_skin_bake",
             "face_texture_recon",
             "fgpp_validate",
             "inspect_export_rl",
