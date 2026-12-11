@@ -94,3 +94,82 @@ def test_aether_0183_groom_anatomical_type_and_compliance_scope_alignment() -> N
 
     guard = ModestyBaseLayerGuard(compliance_scope="commercial_general")
     assert guard.is_enforced()
+
+
+def test_modesty_guard_runtime_fail_closed_on_invalid_scope_and_commercial_bypass() -> None:
+    import numpy as np
+    import pytest
+    from synapse.errors import ContentPolicyViolationError
+    from synapse.recon.domains.micro_groom_compliance import ModestyBaseLayerGuard
+
+    # Spoofed/unknown compliance_scope must fail closed even if required_for_adult_humanoid=False
+    for bad_scope in ("", "bypass_scope", "unapproved_custom"):
+        with pytest.raises(ContentPolicyViolationError):
+            ModestyBaseLayerGuard(compliance_scope=bad_scope, required_for_adult_humanoid=False)
+
+    # NEG-215-04: commercial_general cannot disable required_for_adult_humanoid
+    with pytest.raises(ContentPolicyViolationError):
+        ModestyBaseLayerGuard(
+            compliance_scope="commercial_general",
+            required_for_adult_humanoid=False,
+        )
+
+    # Valid medical_anatomy controlled scope is accepted
+    med_guard = ModestyBaseLayerGuard(
+        compliance_scope="medical_anatomy",
+        required_for_adult_humanoid=False,
+    )
+    assert not med_guard.is_enforced()
+
+    # Valid commercial_general guard enforces disallowed region rejection at Stage 0
+    comm_guard = ModestyBaseLayerGuard(compliance_scope="commercial_general")
+    with pytest.raises(ContentPolicyViolationError):
+        comm_guard.enforce_stage0_mask_guard(
+            np.zeros((16, 16), dtype=np.float32), region_name="pubic"
+        )
+
+
+def test_extremity_binding_high_elastic_strain_scale_and_thin_fold_ceiling_runtime() -> None:
+    import pytest
+    from pydantic import ValidationError
+    from synapse.recon.skin_detail.extremity_contracts import (
+        MAX_HIGH_ELASTIC_COMPRESS_STRAIN_SCALE,
+        MAX_THIN_FOLD_DISPLACEMENT_MM,
+        ExtremityWrinkleBankSpec,
+        ExtremityWrinkleBindingSpec,
+    )
+
+    # Valid high-elastic thin-fold binding roundtrips compressStrainScale through aether wire dict
+    binding = ExtremityWrinkleBindingSpec(
+        region="high_elastic_thin_fold",
+        bone_name="pelvis_fold_l",
+        compress_strain_scale=MAX_HIGH_ELASTIC_COMPRESS_STRAIN_SCALE,
+    )
+    wire = binding.to_aether_wire_dict()
+    assert wire["compressStrainScale"] == MAX_HIGH_ELASTIC_COMPRESS_STRAIN_SCALE
+    restored = ExtremityWrinkleBindingSpec.from_aether_wire_dict(wire)
+    assert restored.compress_strain_scale == MAX_HIGH_ELASTIC_COMPRESS_STRAIN_SCALE
+
+    # Out-of-range compress_strain_scale fails closed
+    for bad_scale in (0.0, -0.1, 0.95, float("nan")):
+        with pytest.raises((ValidationError, ValueError)):
+            ExtremityWrinkleBindingSpec(
+                region="high_elastic_thin_fold",
+                bone_name="pelvis_fold_l",
+                compress_strain_scale=bad_scale,
+            )
+
+    # Specialized thin-fold region enforces MAX_THIN_FOLD_DISPLACEMENT_MM (2.5 mm) even on elbow_knee (3.5 mm)
+    with pytest.raises(ValidationError):
+        ExtremityWrinkleBankSpec(
+            anatomical_domain="elbow_knee",
+            displacement_max_mm=3.2,
+            bindings=[binding],
+        )
+
+    ok_bank = ExtremityWrinkleBankSpec(
+        anatomical_domain="elbow_knee",
+        displacement_max_mm=MAX_THIN_FOLD_DISPLACEMENT_MM,
+        bindings=[binding],
+    )
+    assert ok_bank.displacement_max_mm == MAX_THIN_FOLD_DISPLACEMENT_MM

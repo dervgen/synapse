@@ -274,6 +274,11 @@ class ExtremityWrinkleBindingSpec(BaseModel):
     compress_gain: float = Field(default=1.0, ge=0.0, le=MAX_SKIN_WRINKLE_GAIN)
     stretch_gain: float = Field(default=1.0, ge=0.0, le=MAX_SKIN_WRINKLE_GAIN)
     driver_mode: WrinkleDriverMode = "hybrid_max"
+    compress_strain_scale: float = Field(
+        default=DEFAULT_COMPRESS_STRAIN_SCALE,
+        gt=0.0,
+        le=MAX_HIGH_ELASTIC_COMPRESS_STRAIN_SCALE,
+    )
 
     @model_validator(mode="after")
     def _validate_angles(self) -> ExtremityWrinkleBindingSpec:
@@ -281,8 +286,11 @@ class ExtremityWrinkleBindingSpec(BaseModel):
             math.isfinite(self.rest_angle_deg)
             and math.isfinite(self.full_compress_deg)
             and math.isfinite(self.full_stretch_deg)
+            and math.isfinite(self.compress_strain_scale)
         ):
-            raise ValueError("Extremity joint wrinkle angles must be finite.")
+            raise ValueError(
+                "Extremity joint wrinkle angles and compress_strain_scale must be finite."
+            )
         if abs(self.full_compress_deg - self.rest_angle_deg) < 1.0:
             raise ValueError("full_compress_deg must differ from rest_angle_deg by >= 1 deg.")
         if abs(self.rest_angle_deg - self.full_stretch_deg) < 1.0:
@@ -302,6 +310,7 @@ class ExtremityWrinkleBindingSpec(BaseModel):
             "compressGain": self.compress_gain,
             "stretchGain": self.stretch_gain,
             "driverMode": self.driver_mode,
+            "compressStrainScale": self.compress_strain_scale,
         }
 
     @classmethod
@@ -318,6 +327,9 @@ class ExtremityWrinkleBindingSpec(BaseModel):
             compress_gain=float(data.get("compressGain", 1.0)),
             stretch_gain=float(data.get("stretchGain", 1.0)),
             driver_mode=data.get("driverMode", "hybrid_max"),
+            compress_strain_scale=float(
+                data.get("compressStrainScale", DEFAULT_COMPRESS_STRAIN_SCALE)
+            ),
         )
 
 
@@ -359,6 +371,7 @@ class ExtremityWrinkleBankSpec(BaseModel):
         atlas_count = len(self.region_mask_maps)
         all_hand = bool(self.bindings)
         all_foot = bool(self.bindings)
+        has_thin_fold = False
         for b in self.bindings:
             if atlas_count > 0 and b.mask_atlas_index >= atlas_count:
                 raise ValueError(
@@ -375,12 +388,16 @@ class ExtremityWrinkleBankSpec(BaseModel):
                 all_hand = False
             if b.region not in FOOT_ANKLE_EXTREMITY_REGIONS:
                 all_foot = False
+            if b.region in SPECIALIZED_THIN_FOLD_REGIONS:
+                has_thin_fold = True
 
         ceiling = domain_displacement_ceiling_mm(self.anatomical_domain)
         if all_hand:
             ceiling = min(ceiling, MAX_HAND_DISPLACEMENT_MM)
         elif all_foot:
             ceiling = min(ceiling, MAX_FOOT_ANKLE_DISPLACEMENT_MM)
+        if has_thin_fold:
+            ceiling = min(ceiling, MAX_THIN_FOLD_DISPLACEMENT_MM)
 
         if not math.isfinite(self.displacement_max_mm) or self.displacement_max_mm > ceiling:
             raise ValueError(
