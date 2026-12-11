@@ -18,7 +18,7 @@ Tier Map::
 
     Tier 0: fgpp, errors, telemetry, observability, render_core, bridge
     Tier 1: style, metrics, models, orchestration
-    Tier 2: adapters, composite, recon, refine, inspect, physics, couture
+    Tier 2: adapters, audio_physio, composite, mocap, recon, refine, inspect, physics, couture
     Tier 3: bench, rsi, training, rl, morph
     Tier 4: pipeline, cli, viewer
     Downstream sidecar: python/dervgen_serving/ (depends unidirectionally on synapse)
@@ -56,6 +56,7 @@ TIER_MAP: dict[str, int] = {
     "orchestration": 1,
     # Tier 2 — Domain algorithms
     "adapters": 2,
+    "audio_physio": 2,
     "composite": 2,
     "mocap": 2,
     "recon": 2,
