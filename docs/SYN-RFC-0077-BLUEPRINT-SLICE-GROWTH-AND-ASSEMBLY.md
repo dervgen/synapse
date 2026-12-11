@@ -7,7 +7,7 @@ description: "定义基于 Nano Banana 3 生成的多视角消隐线框、4K Con
 tags: [synapse, rfc, 3d_modeling, blueprint, slice_sdf, retopology, assembly, hair_groom, nano_banana_3, forgekit, asset_forge]
 status: active
 created_date: "2026-12-10"
-last_revised: "2026-12-10"
+last_revised: "2026-12-11"
 author: "DervGen 3D 重建与数字人工具链架构组"
 stale_after: "2028-12-10T00:00:00Z"
 related_repos: [synapse, aether, forgekit, asset-forge, fulgur]
@@ -31,9 +31,9 @@ sources:
 
 - **RFC 编号**: `SYN-RFC-0077`（`v1.0`）
 - **标题**: 基于 2D 线框蓝图的 512 层切片生长、语义布线重拓扑与多部件组装建模规范 (`BlueprintAssembly-v1`)
-- **状态**: `Draft`
+- **状态**: `Implemented`（四仓主干已落地；Nano Banana 3 实践审查与 SOP/契约纠偏见 [review-nano-banana3-practices-and-adoption.md](review-nano-banana3-practices-and-adoption.md)）
 - **创建日期**: `2026-12-10`
-- **最后修订**: `2026-12-10`
+- **最后修订**: `2026-12-11`
 - **发起方**: DervGen 3D 重建与数字人工具链架构组
 - **三层治理导航**:
   - **Layer A (本 RFC — 理想目标与跨仓契约)**: `SYN-RFC-0077`
@@ -134,8 +134,8 @@ flowchart TB
 
 ### 4.1 标准化蓝图包契约 (`AssemblyBlueprintPack v1.0`)
 - **目录与主清单**：采用 `assembly_blueprint.v1.json` 描述装配树、母子 Socket 接口配对（复用 `forgekit-mesh-core` `normalizeSocketName` 约定 `socket_<name>`）、左右镜像映射与 `WearableSlot` 槽位；每个独立部件位于 `parts/<part_id>/part_manifest.v1.json`，遵循 `wireframe_blueprint_pack.v1` schema。
-- **Contact Sheet 网格约定**：单张 `4K (4096×4096)` 无损 PNG 排布 `4×4`（16 格）或 `8×8`（64 格）均分网格（`4px #CCCCCC` 分隔框），按自底向上从左至右顺序排布；每张关键切片强制以同部件正交视图的外轮廓包络反锁其 X/Z 边界与质心，再经 2D Signed EDT → PCHIP 单调样条插值上采样为 **512 层**连续 SDF 体积（预览档 `128` 供交互拖拽，精算档 `512` 供出模）。
-- **4 色正交语义布线槽**：`#000000` 主轮廓与基础四边面、`#FF0000` 硬折痕/分件线/接口断口、`#0066FF` 关键形变循环边（关节/腕/指节/眼眶）、`#00B84C` UV 接缝与对称中线；解析时按 HSV 连通域主色相投票而非逐像素硬阈值，规避抗锯齿混色。
+- **Contact Sheet 网格约定**：单张 `4K (4096×4096)` 无损 PNG 排布 `4×4`（16 格）或 `8×8`（64 格）均分网格（`4px #CCCCCC` 分隔框 + `1px #E8E8E8` 中心准星），生成时推荐直接将程序生成的空白 4K 网格底板 PNG 作为 `Ref 3` 锚定结构（`NB3-OPT-02`）；按自底向上从左至右顺序排布；每张关键切片强制以同部件正交视图的外轮廓包络反锁其 X/Z 边界与质心，再经 2D Signed EDT → PCHIP 单调样条插值上采样为 **512 层**连续 SDF 体积（预览档 `128` 供交互拖拽，精算档 `512` 供出模）。单格错位返修支持截取 `2×2` 邻域（`2048×2048`, 2K）做 `v1beta` Hard-Mask 单格重绘回贴（`NB3-OPT-03`）。
+- **4 色正交语义布线槽**：`#000000` 主轮廓与基础四边面、`#FF0000` 硬折痕/分件线/接口断口、`#0066FF` 关键形变循环边（关节/腕/指节/眼眶）、`#00B84C` UV 接缝与对称中线；解析时按 HSV 连通域主色相投票而非逐像素硬阈值，规避抗锯齿混色。鉴于图生图不保证 100% 比特像素恒等（`NB3-FIX-01` / `RQ-02`），入库须对照同视角 `ortho_envelopes[view_id]` 校验外包络漂移（硬门禁 **`<= 0.05`**，阈值内确定性仿射对齐、超限退码 `10`）。
 
 ### 4.2 四大组装连接器语义契约
 1. **`sdf_smooth_union`（体素阶段无缝融合）**：按配对 Socket 求解 `Sim(3)` 贴合，仅在接口 `±blend_radius_mm` 局部包围盒内做多项式 `smin(d1, d2, k)` 软融合并重提等值面，根除肩口/腕口/颈口台阶与自穿插。

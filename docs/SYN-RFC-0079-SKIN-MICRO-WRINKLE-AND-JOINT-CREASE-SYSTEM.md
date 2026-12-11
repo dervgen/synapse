@@ -166,6 +166,8 @@ struct SkinWrinkleBankIR {
 }
 ```
 
+> **Nano Banana 3 出图最佳实践对齐（`RQ-04` / `NB3-FIX-04`）**：双姿态微距特写板默认采用单张 **4K `2×2` 同屏网格**（每格 `2048×2048`，必要时单格走 `v1beta` `task="upscale"` 升 4K）共享同一光照与肤色潜空间，从源头满足 `NEG-SW03 <= 8%` 与 `NEG-SW05` Fitzpatrick 一致性；`thinking_level` 对比 `"medium"` vs `"high"`（严禁 `"low"`）并显式加入反塑料平滑微距皮肤学提示词（详见 [出图 SOP §7](guide-nano-banana3-blueprint-assembly-sop.md#7-双姿态皮肤微褶皱与手部关节折痕特写板出图规范-syn-rfc-0079) 与 [NB3 实践审查报告](review-nano-banana3-practices-and-adoption.md)）。
+
 **Synapse 离线烘焙流水线（`synapse.recon.skin_detail`）执行 5 步确定性处理**：
 1. **平光去照（Delighting）**：复用 `synapse.recon.face_tex.delight`，剥离参考板中的环境方向光与高光反射，分离纯 `albedo` 与高频明暗微结构；
 2. **双姿态地标对齐（21-Point Hand / Limb Landmark TPS Warp）**：基于中立态与弯曲态解剖地标（如手部 21 关键点 MCP/PIP/DIP/指尖/掌根）执行薄板样条（TPS）配准，将弯曲态特写像素精确映射回中立态 UV 空间；

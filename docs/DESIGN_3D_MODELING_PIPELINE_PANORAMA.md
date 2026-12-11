@@ -6,8 +6,8 @@ description: "统合 Synapse (Layer 2.5) 静态多品类/高定资产建模、�
 tags: [synapse, design, 3d_modeling, pipeline, panorama, static, dynamic, precision, pbr, evaluation]
 status: active
 created_date: "2026-12-09"
-last_revised: "2026-12-09"
-stale_after: 2027-12-09T00:00:00Z
+last_revised: "2026-12-11"
+stale_after: 2027-12-11T00:00:00Z
 related_repos: [synapse, aether, fulgur, caelum-core, foundary, asset-vault, asset-forge]
 sources:
   - resource: "../ARCHITECTURE.md"
@@ -175,11 +175,11 @@ flowchart LR
 ```
 
 * **`Google GNM Head v3.0` (`Apache-2.0`) 集成亮点**：[gnm_model.py](../python/synapse/recon/face_tex/gnm_model.py) 与 [gnm_rig_bridge.py](../python/synapse/recon/face_tex/gnm_rig_bridge.py) 落地了商用合规 SOTA 人头拓扑（`17,821` 顶点、`35,324` 面、4 关节 LBS + Pose Correctives、7-UDIM `1001–1007` 口腔/牙齿/舌/眼眸分件及 `Viseme15/ARKit52 <-> GNM 383` 隔离块驱动），使商用轨无需依赖非商 `FLAME 2023` 即可获得完整口腔眼眸结构。
-* **2K/4K 通用图像生成大模型（如 Nano Banana）在贴图链路中的四个精准补强位**：
-  1. **Stage 1 前置补全与扩视**：概念人像单图生成多视角均匀漫射光视图；戴眼镜/重刘海输入先做 2D 遮挡预去除。
-  2. **Stage 4A 盲区 UV Inpaint**：挂接于 [delight_pbr.py](../python/synapse/recon/face_tex/delight_pbr.py) 的 `face_uv_inpaint` 推理接口，仅补全耳后、下颌底、遮挡孔洞，代码级硬锁高置信可见区（`visibility_mask >= visible_protect_threshold`，保证 `NEG-FT03` 可见区色差漂移 `<= 1.5`）。
-  3. **Stage 4B 高频微细节残差注入（最优落地路径）**：由生成模型将局部 1K 贴图重绘为 4K 皮肤毛孔/织物微结构后，**仅抽取高通高频残差**写入 `micro_normal`（`coat_normal_map`）、`displacement` 与 `ao_cavity`，避免覆盖 `albedo` 低频色彩导致肤色偏差或五官身份漂移。
-  4. **Stage 4B/扩展 局部子贴图与外观变体**：用于低清虹膜去角膜高光补全（`extract_eye_iris_subpack`）、发丝 Alpha 卡及战损/妆容/衰老 Delta 差分图层生成。
+* **2K/4K 通用图像生成大模型（如 Nano Banana 3 / `gemini-nano-banana-3`）在贴图链路中的四个精准补强位**（API 边界与采纳审查详见 [review-nano-banana3-practices-and-adoption.md](review-nano-banana3-practices-and-adoption.md)）：
+  1. **Stage 1 前置补全与扩视**：概念人像单图生成多视角均匀漫射光视图（强制 **Reset Context 单轮锚定** 或 4K `2×2` 同屏切格防跨视角色偏）；戴眼镜/重刘海输入先做 2D 遮挡预去除。
+  2. **Stage 4A 盲区 UV Inpaint（防御性 `<= 2K` 两段式 + 代码硬锁）**：挂接于 [delight_pbr.py](../python/synapse/recon/face_tex/delight_pbr.py) 的 `face_uv_inpaint` 推理接口，先在 `<= 2K` 下通过 `v1beta` Hard-Mask（`ImageContent.annotations` `image_metadata` `base_image`+`mask`，EXIF 对齐无损 PNG）补全耳后、下颌底、遮挡孔洞，取回后**必须由代码级硬锁高置信可见区**（`visibility_mask >= visible_protect_threshold`，`np.where` 强覆写，保证 `NEG-FT03` 可见区色差漂移 `<= 1.5`，绝不盲信单次编辑掩码外 100% 像素恒等）+ 边界 LAB 匹配，再按需经 `generation_config.image_config={"task": "upscale"}`（纯图像输入、禁 `prompt`/`aspect_ratio`/`tools`）升至 4K。
+  3. **Stage 4B 高频微细节残差注入（最优落地路径）**：由生成模型将局部 1K 贴图重绘为 4K 皮肤毛孔/织物微结构后（对比 `thinking_level="medium"` vs `"high"` 防塑料蜡像平滑，严禁 `"low"`），**仅抽取高通高频残差**写入 `micro_normal`（`coat_normal_map`）、`displacement` 与 `ao_cavity`，避免覆盖 `albedo` 低频色彩导致肤色偏差或五官身份漂移。
+  4. **Stage 4B/扩展 局部子贴图与外观变体**：用于低清虹膜去角膜高光补全（`extract_eye_iris_subpack`）、发丝 Alpha 卡（优先采用 `v1beta` Layer Decomposition `response_format.background="auto"` + `"do not re-center or crop"` 替代直出透明底以规避 Alpha Halo 灰边渗色）及战损/妆容/衰老 Delta 差分图层生成。
 
 #### B2. 影视/实时毛发建模（`HairGroomPack-v1`）
 
@@ -303,10 +303,11 @@ flowchart LR
 ### 7.2 未来演进路线图（Future Improvements）
 
 1. **近期（Near-Term）：4K 生成式高频先验与物理反演“手术刀协同”**
-   * 将 **Nano Banana / 4K 原生生图与局部编辑模型** 封装为受控 Adapter 接入 `FaceTexRecon-v1` 与 `CoutureHeroSynth-v1`：
-     * **多视角均匀光视图扩增**（受 `Sim(3)` 与身份一致性校验）；
-     * **高锁定掩码 UV 盲区补全**（死守 `NEG-FT03` 可见区 `visible_protect_delta_e00 <= 1.5`）；
-     * **4K 高频光度残差提取注入 `micro_normal` / `displacement` / `8K VDM`**，在不漂移基础肤色与五官身份的前提下实现毛孔、织物经纬与金属微划痕的电影级质感跃迁。
+   * 将 **Nano Banana 3 (`gemini-nano-banana-3`)** 封装为受控 `cloud_http` 商业推理 Adapter 登记至 `ProviderRouter` `CLOUD_CLOSED_PROVIDERS`（`gpu_slots_allocated=0`，Paid Tier 商用推理 `commercial_allowed=True`，但对其输出无条件死锁 `training_allowed=False` 禁入任何 LoRA/RSI 训练集，在 `GenTex-Bench` 中作为闭源天花板对照基线，生产默认基线仍以可自托管商用开源模型为主），接入 `FaceTexRecon-v1` 与 `CoutureHeroSynth-v1`：
+     * **统一 Interactions API `v1beta` 适配契约（`google-genai >= 3.8.0`）**：强开 `v1beta`、`timeout >= 300s` + `Retry-After` 退避；适配器层硬性剥离禁用参数（`temperature`/`top_p`/`top_k`/`seed`/`max_output_tokens`）、拦截 `thinking_level="low"`、`Layer Decomposition` 锁死 `response_format.background="auto"`（禁 `"transparent"`）+ 防裁剪、`task="upscale"` 禁带 `prompt`/`aspect_ratio`/`tools`（`8K` 需 `>= 2K` 输入）、`task="svg_layering"` 限单轮无工具；
+     * **多视角均匀光视图扩增与 2K Dense Visual Perception 辅助探针**（Reset Context 单轮锚定，受 `Sim(3)` 与身份一致性校验；无损 PNG 法线/深度仅作辅助交叉对标，不替代 FGPP EXR 真值）；
+     * **防御性 `<= 2K` 硬掩码 UV 盲区补全 + 代码级可见区硬覆盖 + 4K 升采**（死守 `NEG-FT03` 可见区 `visible_protect_delta_e00 <= 1.5`）；
+     * **4K 高频光度残差提取注入 `micro_normal` / `displacement` / `8K VDM`**（对比 `thinking_level="medium"` vs `"high"` 防塑料蜡像回归），在不漂移基础肤色与五官身份的前提下实现毛孔、织物经纬与金属微划痕的电影级质感跃迁。
 2. **中期（Mid-Term）：原生 4D 刚柔耦合与跨渲染器准实时可微闭环**
    * 从“逐帧/单帧重构 + 事后防滑 IK”演进至 **4D 联合时空场**，在同一物理时间轴下联合优化躯干骨骼、表情（`ARKit52`/`GNM 383`）、发丝动力学与服饰布料接触；
    * 依托 `fulgur` Slang 可微光栅 Pass 与 `caelum-core` OpenPBR 校验，将多视角 PBR 反演从分钟级压缩至秒级交互式 Lookdev。

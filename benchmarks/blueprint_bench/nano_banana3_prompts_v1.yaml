@@ -19,9 +19,27 @@ recommended_workbench_settings:
   mime_type: "image/png"
   aspect_ratio: "1:1"
   thinking_level: "high"
+  thinking_level_policy:
+    wireframe_slices_guides_layer_decomp: "high"
+    skin_micro_wrinkle_plates: "medium_vs_high_ablation"
+    forbidden_values: ["low"]
+  reset_context_per_view: true
   ortho_resolution: "2K"
   contact_sheet_resolution: "4K"
   guide_resolution: "2K_or_4K"
+  guide_alignment_max_drift: 0.05
+  template_grid_ref_slot: >
+    Pass a programmatically generated blank 4K 4x4/8x8 PNG containing exact 4px #CCCCCC dividers
+    and faint 1px #E8E8E8 cell center crosshairs as [Ref 3] (leverages NB3's 14 reference slots)
+    instead of relying on text-only grid drawing.
+  single_cell_regen_strategy: >
+    For single-cell NEEDS_REGEN on a 4K 4x4 sheet, crop a 2x2 cell neighborhood (2048x2048, 2K),
+    mask ONLY the defective cell white (>127) while keeping the 3 valid neighbor cells black as
+    spatial/scale anchors, run v1beta Hard-Mask repaint, and paste back.
+  hair_h1_alpha_strategy: >
+    Prefer v1beta Layer Decomposition with response_format.background="auto" (NEVER "transparent"),
+    matching aspect_ratio, thinking_level="high", and explicit "do not re-center or crop" to split
+    Layer 0 (#808080 mannequin guide) from Layer 1 (standalone RGBA hair without gray halo bleed).
   alignment_frame_spec: "2px #CCCCCC light-gray square border with 10% empty margin on all four sides"
   contact_sheet_center_anchor: >
     Every Contact Sheet cell MUST keep the primary body axis pinned to the exact geometric center of
@@ -71,11 +89,12 @@ cases:
         outer and inner cavity contours, pure #FFFFFF for background, hollow interior cavity, and
         the open gap inside the handle loop. Identical centered scale in all cells, lossless 4K PNG, 1:1.
       guides_front: >
-        Using [ortho_front.png] as exact pixel-locked silhouette anchor: draw 4-color quad retopology
-        guide lines ONLY on pure #FFFFFF background: pure #FF0000 RED on rim bevel, base foot crease,
-        and handle-to-body attachment seams; pure #0066FF BLUE on primary horizontal body and handle
-        ring edge loops; pure #00B84C GREEN on vertical symmetry seam; thin #000000 BLACK for base
-        silhouette. Keep identical #CCCCCC alignment frame, lossless 2K PNG, 1:1.
+        Anchored strictly to [ortho_front.png] silhouette and #CCCCCC alignment frame (do NOT shift,
+        scale, or crop; downstream blueprint/ingest verifies <= 0.05 bbox drift): draw 4-color quad
+        retopology guide lines ONLY on pure #FFFFFF background: pure #FF0000 RED on rim bevel, base
+        foot crease, and handle-to-body attachment seams; pure #0066FF BLUE on primary horizontal
+        body and handle ring edge loops; pure #00B84C GREEN on vertical symmetry seam; thin #000000
+        BLACK for base silhouette. Keep identical #CCCCCC alignment frame, lossless 2K PNG, 1:1.
 
   - slot_id: "BP02_mechanical_bracket_slots"
     tier: "S1_single_cavity"
@@ -248,13 +267,16 @@ cases:
       - "hair_top.png"
     prompts:
       hair_4views_alpha: >
-        Using [BP06_human_head_neutral/ortho_front.png] (and matching side/back/top views) strictly
-        as the pixel-locked scalp shape and camera anchor: generate ONLY a standalone layered
-        shoulder-length wavy dark-brown hairstyle fitted naturally onto the scalp contour, shown in
-        strict orthographic front, left-side, back, and top views. Emphasize clear continuous strand
-        flow directionality, natural crown hair part, and wispy layered hair-card silhouette under
-        flat shadowless 5500K diffuse studio lighting. Pure transparent alpha channel background
-        (true alpha PNG, NO checkerboard, NO mannequin head skin baked into hair layer), 2K PNG, 1:1.
+        Using [BP06_human_head_neutral/ortho_front.png] (and matching side/back/top views in separate
+        Reset-Context turns) strictly as the scalp shape and orthographic camera anchor (do NOT
+        re-center or crop): prefer v1beta Layer Decomposition (response_format.background="auto",
+        mime_type="image/png", thinking_level="high") splitting Layer 0 (opaque neutral #808080 head
+        proxy guide) and Layer 1 (standalone RGBA layered shoulder-length wavy dark-brown hairstyle
+        fitted naturally onto the scalp contour) across strict orthographic front, left-side, back,
+        and top views. Emphasize clear continuous strand flow directionality, natural crown hair
+        part, and wispy layered hair-card silhouette under flat shadowless 5500K diffuse studio
+        lighting, with clean edge-inpainting underneath occluded regions, zero #808080 color bleed,
+        zero white outline/halo, zero drop shadow, and NO checkerboard. 2K lossless PNG, 1:1.
 
   - slot_id: "BP08_hair_stylized_clumps"
     tier: "S3_hair_standalone"
