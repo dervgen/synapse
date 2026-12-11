@@ -28,5 +28,5 @@ description: >-
 
 ```bash
 just py-lint && just py-typecheck
-uv run pytest tests/test_v8_security_hardening.py tests/test_rfc0128_clip_dinov2_serving.py tests/test_pr_m97_02_serving_hardening.py -q
+uv run pytest tests/test_v8_security_hardening.py tests/test_rfc0128_clip_dinov2_serving.py tests/test_domain_serving_and_security_gates.py tests/test_serving_boundary_hardening.py -q
 ```

@@ -38,5 +38,5 @@ PYTHONPATH=python python3 -m synapse.cli recon wgp-geo decompose --views-dir <vi
 
 ```bash
 just py-lint && just py-typecheck
-uv run pytest tests/test_wgp_calib_suite.py tests/test_wgp_roundtrip_bench.py tests/test_blueprint_bench.py tests/test_pr_m97_07_wgp_hardening.py tests/test_pr_m97_06_geometry_correctness.py -q
+uv run pytest tests/test_wgp_calib_suite.py tests/test_wgp_roundtrip_bench.py tests/test_blueprint_bench.py tests/test_domain_geometry_and_morph_gates.py -q
 ```

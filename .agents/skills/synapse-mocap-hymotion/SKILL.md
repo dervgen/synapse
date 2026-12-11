@@ -26,5 +26,5 @@ Always import from **`synapse.mocap.*`** (legacy `synapse.recon.{motion_extract,
 
 ```bash
 just py-lint && just py-typecheck
-uv run pytest tests/test_v8_mocap_package_split.py tests/test_hymotion_*.py tests/test_pr_m97_03_security_rce_ssrf.py -q
+uv run pytest tests/test_v8_mocap_package_split.py tests/test_hymotion_*.py tests/test_domain_serving_and_security_gates.py -q
 ```
