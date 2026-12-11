@@ -198,9 +198,54 @@ def handle_skin_detail_bake(manifest: BundleManifest) -> dict[str, object]:
     return cast(dict[str, object], res.to_summary_dict())
 
 
+@register_stage("extremity_skin_bake")
+def handle_extremity_skin_bake(manifest: BundleManifest) -> dict[str, object]:
+    """Execute SYN-RFC-0080 extremity (5-finger/nail/foot-ankle) dual-pose PBR baking."""
+    from typing import Literal, cast
+
+    from synapse.recon.skin_detail.extremity_baker import (
+        ExtremityBakeConfig,
+        bake_extremity_from_files,
+    )
+    from synapse.recon.skin_detail.extremity_contracts import ExtremityDomain
+
+    neu_raw = manifest.inputs.get("neutral_plate") or manifest.params.get("neutral_plate")
+    flx_raw = manifest.inputs.get("flexed_plate") or manifest.params.get("flexed_plate")
+    out_raw = manifest.outputs.get("output_dir") or manifest.params.get("output_dir")
+    if not neu_raw or not flx_raw or not out_raw:
+        raise ContractValidationError(
+            "Stage 'extremity_skin_bake' requires neutral_plate, flexed_plate, and output_dir.",
+            agent_fix_hint="Provide neutral_plate, flexed_plate in inputs and output_dir in outputs/params.",
+        )
+    domain_str = str(manifest.params.get("domain", "hand_full"))
+    if domain_str not in ("hand_full", "foot_ankle", "elbow_knee"):
+        raise ContractValidationError(
+            f"Unsupported extremity_skin_bake domain: {domain_str!r}.",
+            agent_fix_hint="Set domain to 'hand_full', 'foot_ankle', or 'elbow_knee'.",
+        )
+    domain_val = cast(ExtremityDomain, domain_str)
+    side_val: Literal["l", "r"] = "r" if str(manifest.params.get("side", "l")) == "r" else "l"
+    default_disp = {"hand_full": 1.8, "foot_ankle": 2.5, "elbow_knee": 3.0}[domain_val]
+    lm_raw = manifest.inputs.get("landmarks_json") or manifest.params.get("landmarks_json")
+    res = bake_extremity_from_files(
+        neutral_plate_path=Path(str(neu_raw)),
+        flexed_plate_path=Path(str(flx_raw)),
+        output_dir=Path(str(out_raw)),
+        config=ExtremityBakeConfig(
+            anatomical_domain=domain_val,
+            side=side_val,
+            displacement_max_mm=float(manifest.params.get("displacement_max_mm", default_disp)),
+            strict_native=bool(manifest.params.get("strict_native", False)),
+        ),
+        landmarks_json_path=Path(str(lm_raw)) if lm_raw else None,
+    )
+    return cast(dict[str, object], res.to_summary_dict())
+
+
 __all__ = [
     "handle_blueprint_assemble",
     "handle_blueprint_grow_part",
+    "handle_extremity_skin_bake",
     "handle_skin_detail_bake",
     "handle_wgp_geo_compile",
     "handle_wgp_geo_decompose",

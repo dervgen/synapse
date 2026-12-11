@@ -175,6 +175,14 @@ skin-wrinkle-bench-fast *args:
 skin-wrinkle-bench-replay *args:
     uv run python benchmarks/skin_wrinkle_bench/evaluate.py --mode replay --json {{args}}
 
+# ExtremitySkinBench-v1 fast 12-case 5-finger/nail/foot-ankle gate (SYN-RFC-0080)
+extremity-skin-bench-fast *args:
+    PYTHONPATH=python python3 benchmarks/extremity_skin_bench/evaluate.py --mode fast --json {{args}}
+
+# ExtremitySkinBench-v1 full replay 12-case evaluation & zero-CDN 4x macro HTML dashboard (SYN-RFC-0080)
+extremity-skin-bench-replay *args:
+    PYTHONPATH=python python3 benchmarks/extremity_skin_bench/evaluate.py --mode replay --json {{args}}
+
 # RSI-Flywheel-Eval closed-loop monotonic progression & rollback gate (SYN-RFC-0076)
 rsi-flywheel-eval *args:
     PYTHONPATH=python python3 scripts/run_rsi_flywheel_eval.py --mode fast --json {{args}}

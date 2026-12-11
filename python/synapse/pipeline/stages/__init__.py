@@ -12,6 +12,7 @@ from __future__ import annotations
 from synapse.pipeline.stages.blueprint import (
     handle_blueprint_assemble,
     handle_blueprint_grow_part,
+    handle_extremity_skin_bake,
     handle_skin_detail_bake,
     handle_wgp_geo_compile,
     handle_wgp_geo_decompose,
@@ -72,6 +73,7 @@ __all__ = [
     "handle_delight_albedo",
     "handle_domain_recon_bench",
     "handle_domain_recon_run",
+    "handle_extremity_skin_bake",
     "handle_face_texture_recon",
     "handle_fgpp_validate",
     "handle_inspect_export_rl",

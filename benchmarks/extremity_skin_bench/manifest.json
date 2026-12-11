@@ -1,0 +1,123 @@
+{
+  "schema_version": "extremity_skin_bench.v1",
+  "rfc_id": "SYN-RFC-0080",
+  "gates": {
+    "min_dual_state_angle_deg": 3.5,
+    "max_glabrous_fuzz_mean": 0.01,
+    "min_callus_dorsum_roughness_delta": 0.12,
+    "max_delit_delta_e": 4.0,
+    "max_fitzpatrick_delta_e_spread": 1.5,
+    "min_nail_normal_mean_z": 0.96,
+    "min_joint_loops": 3
+  },
+  "cases": [
+    {
+      "case_id": "EX01_hand_l_fitz_I_II",
+      "domain": "hand_full",
+      "side": "l",
+      "fitzpatrick_group": "I-II",
+      "dorsal_rgb": [0.76, 0.61, 0.52],
+      "palm_delta_rgb": [0.09, 0.08, 0.07],
+      "displacement_max_mm": 1.8
+    },
+    {
+      "case_id": "EX02_hand_r_fitz_I_II",
+      "domain": "hand_full",
+      "side": "r",
+      "fitzpatrick_group": "I-II",
+      "dorsal_rgb": [0.74, 0.59, 0.50],
+      "palm_delta_rgb": [0.09, 0.08, 0.07],
+      "displacement_max_mm": 1.8
+    },
+    {
+      "case_id": "EX03_hand_l_fitz_III_IV",
+      "domain": "hand_full",
+      "side": "l",
+      "fitzpatrick_group": "III-IV",
+      "dorsal_rgb": [0.58, 0.42, 0.34],
+      "palm_delta_rgb": [0.14, 0.12, 0.10],
+      "displacement_max_mm": 1.8
+    },
+    {
+      "case_id": "EX04_hand_r_fitz_III_IV",
+      "domain": "hand_full",
+      "side": "r",
+      "fitzpatrick_group": "III-IV",
+      "dorsal_rgb": [0.56, 0.41, 0.33],
+      "palm_delta_rgb": [0.14, 0.12, 0.10],
+      "displacement_max_mm": 1.8
+    },
+    {
+      "case_id": "EX05_hand_l_fitz_V_VI",
+      "domain": "hand_full",
+      "side": "l",
+      "fitzpatrick_group": "V-VI",
+      "dorsal_rgb": [0.30, 0.20, 0.15],
+      "palm_delta_rgb": [0.18, 0.15, 0.12],
+      "displacement_max_mm": 1.8
+    },
+    {
+      "case_id": "EX06_hand_r_fitz_V_VI",
+      "domain": "hand_full",
+      "side": "r",
+      "fitzpatrick_group": "V-VI",
+      "dorsal_rgb": [0.28, 0.19, 0.14],
+      "palm_delta_rgb": [0.18, 0.15, 0.12],
+      "displacement_max_mm": 1.8
+    },
+    {
+      "case_id": "EX07_foot_l_fitz_I_II",
+      "domain": "foot_ankle",
+      "side": "l",
+      "fitzpatrick_group": "I-II",
+      "dorsal_rgb": [0.76, 0.61, 0.52],
+      "palm_delta_rgb": [0.09, 0.08, 0.07],
+      "displacement_max_mm": 2.6
+    },
+    {
+      "case_id": "EX08_foot_r_fitz_I_II",
+      "domain": "foot_ankle",
+      "side": "r",
+      "fitzpatrick_group": "I-II",
+      "dorsal_rgb": [0.74, 0.59, 0.50],
+      "palm_delta_rgb": [0.09, 0.08, 0.07],
+      "displacement_max_mm": 2.6
+    },
+    {
+      "case_id": "EX09_foot_l_fitz_III_IV",
+      "domain": "foot_ankle",
+      "side": "l",
+      "fitzpatrick_group": "III-IV",
+      "dorsal_rgb": [0.58, 0.42, 0.34],
+      "palm_delta_rgb": [0.14, 0.12, 0.10],
+      "displacement_max_mm": 2.6
+    },
+    {
+      "case_id": "EX10_foot_r_fitz_III_IV",
+      "domain": "foot_ankle",
+      "side": "r",
+      "fitzpatrick_group": "III-IV",
+      "dorsal_rgb": [0.56, 0.41, 0.33],
+      "palm_delta_rgb": [0.14, 0.12, 0.10],
+      "displacement_max_mm": 2.6
+    },
+    {
+      "case_id": "EX11_foot_l_fitz_V_VI",
+      "domain": "foot_ankle",
+      "side": "l",
+      "fitzpatrick_group": "V-VI",
+      "dorsal_rgb": [0.30, 0.20, 0.15],
+      "palm_delta_rgb": [0.18, 0.15, 0.12],
+      "displacement_max_mm": 2.6
+    },
+    {
+      "case_id": "EX12_foot_r_fitz_V_VI",
+      "domain": "foot_ankle",
+      "side": "r",
+      "fitzpatrick_group": "V-VI",
+      "dorsal_rgb": [0.28, 0.19, 0.14],
+      "palm_delta_rgb": [0.18, 0.15, 0.12],
+      "displacement_max_mm": 2.6
+    }
+  ]
+}
