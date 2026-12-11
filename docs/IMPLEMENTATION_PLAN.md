@@ -18,7 +18,7 @@ stale_after: "2027-06-10T00:00:00Z"
 
 ## 1. 当前活跃主线 (`Release v8.1.0` → `M102` 深度去重收敛)
 
-- **当前封板基线 (`v8.1.2` / `dervgen-serving v1.1.0`)**：覆盖 **39 个注册 Stage（0 别名）**、**42 项 Serving 服务**（含 `clip_embed`）、**8 份 JSON Schema**、**330+ 测试文件**与 **54 条 `justfile` 配方**；`SYN-RFC-0060..0082` 全部核心能力、`PLAN-M97-M101`（24 PRs）、`M102`（6 PRs）与 `M103`（3 PRs）均已合入 `main`（详见已归档 [Post-v8.0 审查](archive/audits/audit-synapse-v8-post-landing-review-2026-12.md) 与 [PLAN-M97-M101 封板台账](archive/plans/plan-m97-m101-synapse-v8-1-consolidation-and-hygiene.md)）。
+- **当前封板基线 (`v8.1.2` / `dervgen-serving v1.1.0`)**：覆盖 **40 个注册 Stage（0 别名）**、**43 项 Serving 服务**（含 `clip_embed` & `nonverbal_audio_synth`）、**8 份 JSON Schema**、**335+ 测试文件**与 **56 条 `justfile` 配方**；`SYN-RFC-0060..0083` 全部核心能力、`PLAN-M97-M101`（24 PRs）、`M102`（6 PRs）与 `M103`（3 PRs）均已合入 `main`（详见已归档 [Post-v8.0 审查](archive/audits/audit-synapse-v8-post-landing-review-2026-12.md) 与 [PLAN-M97-M101 封板台账](archive/plans/plan-m97-m101-synapse-v8-1-consolidation-and-hygiene.md)）。
 - **已完成深度去重与收敛主线 (`M102`, 6 PRs, `#577–#582`)**：针对 `v8.1.0` 封板后复核发现的“底座建而未迁、入口多套并行、未导出模块与重复夹具滞留”问题，按 `<= 12 PR/day` 节奏全部落地：
   - **PR-1 (`#577`, `M102-01`)**：归档已封板 `v8.1` 审计/计划，同步 `ARCHITECTURE.md` / `IMPLEMENTATION_PLAN.md` / 索引版本与状态，清理 `test_wire_contracts_doc_sync.py` 过期豁免；
   - **PR-2 (`#578`, `M102-02`)**：将剩余 12 个手拼 HTML 报告迁入 `synapse.io.report_kit` 并移除 0 调用方 `viewer/report_kit.py`；

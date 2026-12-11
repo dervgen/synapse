@@ -3,7 +3,7 @@ type: Implementation
 title: "PLAN-PHYSIO-AV-AND-GRAVITY-DERMAL-RECON: SYN-RFC-0083 副语言发声、Audio-to-Physio、无重力静止态反解与妆容解耦实施计划"
 description: "SYN-RFC-0083 (PhysioAV-GravRecon-v1) 的 4 阶段 4 原子 PR 实施计划（synapse Tier Q1 单仓闭环 PR-AV00..04），涵盖 48 kHz AudioSampleClock 锁相声学-生理反演器、11 区四面体固定点逆向无重力静止态求解器（含 Exit 62 发散熔断）、三层妆容-裸肤频谱色度解耦器（Fitzpatrick I-VI 公平性）、可选第 43 项 dervgen_serving 服务 nonverbal_audio_synth（SPDX 商用防火墙 + 无权重 Exit 30 fail-closed）、CLI/Stage #40 与 PhysioAV-GravBench-v1 12 例零 CDN 评测看板。"
 tags: [synapse, plan, rfc0083, audio_physio, nonverbal_audio, respiration, gravity_inversion, rest_pose, makeup_decoupling, serving, benchmark]
-status: active
+status: completed
 created_date: "2026-12-11"
 last_revised: "2026-12-11"
 stale_after: "2027-06-11T00:00:00Z"
@@ -100,7 +100,7 @@ flowchart LR
 
 | PR | 状态 | 范围 | 验收证据 |
 |---|:---:|---|---|
-| `PR-AV00` | 🟡 进行中 | 实施计划与索引注册 | `check_doc_links.py` |
-| `PR-AV01` | 🔲 待开始 | `synapse.audio_physio` + `synapse.recon.gravity_dermal` + `NEG-AV83-01..05` | `ubuntu24` `py-lint` / `py-typecheck` / `py-test` |
-| `PR-AV02` | 🔲 待开始 | Serving #43 + CLI + Stage #40 + `wire_guard` + `PhysioAV-GravBench-v1` | `ubuntu24` `physio-av-grav-bench-fast` + `NEG-AV83-01..06` |
-| `PR-AV03` | 🔲 待开始 | `SYN-RFC-0083 -> Implemented` & SSOT 计数同步 | `check_doc_links.py` + `py-lint` |
+| `PR-AV00` | ✅ 已合入 (`#605`) | 实施计划与索引注册 | `check_doc_links.py` 152 files 0 broken |
+| `PR-AV01` | ✅ 已合入 (`#606`) | `synapse.audio_physio` + `synapse.recon.gravity_dermal` + `NEG-AV83-01..05` | `ubuntu-dev2` `py-lint` / `mypy --strict` / 22/22 PASS |
+| `PR-AV02` | ✅ 已合入 (`#607`) | Serving #43 + CLI + Stage #40 + `wire_guard` + `PhysioAV-GravBench-v1` (12/12) | `ubuntu-dev2` `py-lint` / `mypy --strict` (537 files) / `physio-av-grav-bench-fast` 12/12 / 70/70 PASS |
+| `PR-AV03` | ✅ 已封板 | `SYN-RFC-0083 -> Implemented` & 40 Stage / 43 Serving / 56 Recipe SSOT 同步 | `check_doc_links.py` + `py-lint` |

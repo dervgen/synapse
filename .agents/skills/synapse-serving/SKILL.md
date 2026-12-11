@@ -1,15 +1,15 @@
 ---
 name: synapse-serving
 description: >-
-  Guide for python/dervgen_serving/ — Synapse's stateless single-GPU container inference sidecar controlled by Go foundary (42 canonical services incl. clip_embed, non-loopback fail-closed Bearer auth, CORS port allowlist, VRAMBudgetManager LRU, SPDX commercial firewall, and experimental_proxy labeling). Read before modifying serving adapters, HTTP routes, or foundary recipes.
+  Guide for python/dervgen_serving/ — Synapse's stateless single-GPU container inference sidecar controlled by Go foundary (43 canonical services incl. clip_embed & nonverbal_audio_synth, non-loopback fail-closed Bearer auth, CORS port allowlist, VRAMBudgetManager LRU, SPDX commercial firewall, and experimental_proxy labeling). Read before modifying serving adapters, HTTP routes, or foundary recipes.
 ---
 # Synapse `dervgen_serving` Sidecar Guide (`Layer 2.5`)
 
 > **Architecture Boundary (`R-GO-01` / `RFC 0093/0099/0116/0128`)**: `python/dervgen_serving/` (`v1.0.0`) is strictly a **stateless single-GPU container adapter sidecar** managed by Go `foundary`. It depends one-way on `synapse`; `synapse` must never import `dervgen_serving` in runtime code.
 
-## 1. Service Inventory & Readiness Labels (`42` Canonical Services)
+## 1. Service Inventory & Readiness Labels (`43` Canonical Services)
 
-- All **42** canonical services (including `clip_embed` registered in `PR-M97-02`) are aligned 1:1 across:
+- All **43** canonical services (including `clip_embed` registered in `PR-M97-02` and `nonverbal_audio_synth` registered in `SYN-RFC-0083`) are aligned 1:1 across:
   - `python/dervgen_serving/_adapters/embed_registry.py` (`_ADAPTER_CLASSES`)
   - `python/dervgen_serving/server.py` (`SERVING_SERVICES`)
   - `python/synapse/models/profiles.py` (`CANONICAL_FOUNDARY_SERVICE_NAMES` & `DOMAIN_AND_LEGACY_MODEL_PROFILES`)
