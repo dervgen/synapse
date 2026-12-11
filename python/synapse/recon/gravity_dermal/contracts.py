@@ -17,6 +17,7 @@ from synapse.errors import AssetNotFoundError, ContractValidationError
 
 GRAVITY_REST_POSE_SCHEMA_VERSION: str = "synapse.gravity_free_rest_pose.v1"
 MAKEUP_DECOUPLE_SCHEMA_VERSION: str = "synapse.makeup_decouple.v1"
+AETHER_CONTINUUM_DERMAL_WIRE_VERSION: str = "0.18.5"
 MAX_GRAVITY_REPLAY_RMSE_MM: float = 0.6
 MAX_GRAVITY_VOLUME_DRIFT_PCT: float = 3.0
 MIN_MAKEUP_RECON_PSNR_DB: float = 34.0
