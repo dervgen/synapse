@@ -262,12 +262,13 @@ def decode_png_strict(
     resolution_tier: Literal["2k", "4k"] | None = None,
     enforce_min_resolution: bool = True,
     force_stdlib: bool = False,
+    allow_grayscale: bool = False,
 ) -> DecodedPngImage:
-    """Strictly verify and decode an 8/16-bit RGB/RGBA PNG without requiring Pillow/cv2.
+    """Strictly verify and decode an 8/16-bit RGB/RGBA (or optional grayscale) PNG without Pillow/cv2.
 
     Always checks the 8-byte PNG magic signature, chunk CRC32 checksums, ``IHDR``
-    fields (``bit_depth in {8, 16}``, ``color_type in {2, 6}``, ``interlace == 0``),
-    and resolution tier threshold before returning pixel data.
+    fields (``bit_depth in {8, 16}``, ``color_type in {2, 6}`` or ``{0, 2, 6}`` when
+    ``allow_grayscale=True``, ``interlace == 0``), and resolution tier threshold.
     """
     png_path = Path(path)
     if not png_path.is_file():
@@ -350,10 +351,12 @@ def decode_png_strict(
             f"Unsupported PNG bit_depth={bit_depth} in '{png_path.name}' (expected 8 or 16).",
             agent_fix_hint="Export 8-bit or 16-bit RGB/RGBA PNG.",
         )
-    if color_type not in (2, 6):
+    allowed_color_types = (0, 2, 6) if allow_grayscale else (2, 6)
+    if color_type not in allowed_color_types:
+        expected_desc = "0=Gray, 2=RGB, or 6=RGBA" if allow_grayscale else "2=RGB or 6=RGBA"
         raise ContractValidationError(
-            f"Unsupported PNG color_type={color_type} in '{png_path.name}' (expected 2=RGB or 6=RGBA).",
-            agent_fix_hint="Export RGB (color_type=2) or RGBA (color_type=6) PNG.",
+            f"Unsupported PNG color_type={color_type} in '{png_path.name}' (expected {expected_desc}).",
+            agent_fix_hint=f"Export {expected_desc} PNG.",
         )
     if compression != 0 or filter_method != 0 or interlace != 0:
         raise ContractValidationError(
@@ -373,7 +376,7 @@ def decode_png_strict(
                 ),
             )
 
-    channels = 3 if color_type == 2 else 4
+    channels = 1 if color_type == 0 else (3 if color_type == 2 else 4)
     pixels: np.ndarray | None = None
     if not force_stdlib:
         try:
@@ -382,8 +385,11 @@ def decode_png_strict(
             from PIL import Image  # type: ignore[import-not-found,unused-ignore]
 
             with Image.open(io.BytesIO(raw)) as pil_img:
-                mode = "RGBA" if channels == 4 else "RGB"
-                pixels = np.asarray(pil_img.convert(mode), dtype=np.uint8)
+                if channels == 1:
+                    pixels = np.asarray(pil_img.convert("L"), dtype=np.uint8)[:, :, None]
+                else:
+                    mode = "RGBA" if channels == 4 else "RGB"
+                    pixels = np.asarray(pil_img.convert(mode), dtype=np.uint8)
         except Exception:
             pixels = None
 

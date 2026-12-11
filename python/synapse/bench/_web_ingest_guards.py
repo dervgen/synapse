@@ -60,6 +60,70 @@ class TileableSeamCheckResult:
         }
 
 
+def _local_opaque_fg_rgb(
+    rgb: np.ndarray,
+    opaque_mask: np.ndarray,
+    *,
+    global_fg_mean: np.ndarray,
+    radius: int = 2,
+) -> np.ndarray:
+    """Compute local ``(2r+1)x(2r+1)`` opaque-foreground RGB mean, falling back to global mean."""
+    h, w, _ = rgb.shape
+    w_mask = opaque_mask.astype(np.float64)
+    padded_rgb = np.pad(
+        rgb * w_mask[..., None],
+        ((radius, radius), (radius, radius), (0, 0)),
+        mode="constant",
+        constant_values=0.0,
+    )
+    padded_cnt = np.pad(
+        w_mask, ((radius, radius), (radius, radius)), mode="constant", constant_values=0.0
+    )
+    acc_rgb = np.zeros((h, w, 3), dtype=np.float64)
+    acc_cnt = np.zeros((h, w), dtype=np.float64)
+    win = 2 * radius + 1
+    for dy in range(win):
+        for dx in range(win):
+            acc_rgb += padded_rgb[dy : dy + h, dx : dx + w]
+            acc_cnt += padded_cnt[dy : dy + h, dx : dx + w]
+    has_local = acc_cnt > 0.0
+    local_rgb = np.empty_like(acc_rgb)
+    local_rgb[:] = global_fg_mean[None, None, :]
+    local_rgb[has_local] = acc_rgb[has_local] / acc_cnt[has_local, None]
+    return local_rgb
+
+
+def compute_unmasked_drift_delta_e00(
+    clean_rgb_or_rgba: np.ndarray,
+    defect_rgb_or_rgba: np.ndarray,
+    mask_arr: np.ndarray,
+) -> tuple[float, float]:
+    """Compute mean CIE LAB ΔE00 outside white (>127) hard-mask pixels and edit pixel ratio."""
+    clean = np.asarray(clean_rgb_or_rgba, dtype=np.float64)[..., :3]
+    defect = np.asarray(defect_rgb_or_rgba, dtype=np.float64)[..., :3]
+    if clean.size > 0 and float(np.max(clean)) > 1.5:
+        clean = clean / 255.0
+    if defect.size > 0 and float(np.max(defect)) > 1.5:
+        defect = defect / 255.0
+    clean = np.clip(clean, 0.0, 1.0)
+    defect = np.clip(defect, 0.0, 1.0)
+
+    m = np.asarray(mask_arr, dtype=np.float64)
+    if m.ndim == 3:
+        m = m[..., 0]
+    thresh = 127.0 if (m.size > 0 and float(np.max(m)) > 1.5) else 0.5
+    edit_bool = m > thresh
+    edit_ratio = float(np.mean(edit_bool)) if edit_bool.size > 0 else 0.0
+    unmasked = ~edit_bool
+    if not np.any(unmasked):
+        return 0.0, round(edit_ratio, 6)
+    de_map = ciede2000_delta_e(
+        rgb_to_lab(clean, is_linear=False),
+        rgb_to_lab(defect, is_linear=False),
+    )
+    return round(float(np.mean(de_map[unmasked])), 6), round(edit_ratio, 6)
+
+
 def check_alpha_halo_bleed(
     rgba: np.ndarray,
     *,
@@ -120,11 +184,15 @@ def check_alpha_halo_bleed(
 
     fg_rgb = rgb[opaque_mask]
     fg_mean = np.mean(fg_rgb, axis=0)
-    fg_sat = float(np.mean(np.max(fg_rgb, axis=-1) - np.min(fg_rgb, axis=-1)))
-    fg_lum = float(0.2126 * fg_mean[0] + 0.7152 * fg_mean[1] + 0.0722 * fg_mean[2])
+    local_fg_map = _local_opaque_fg_rgb(rgb, opaque_mask, global_fg_mean=fg_mean, radius=2)
+    local_fg_edge = local_fg_map[trans_band]
+    local_lum = (
+        0.2126 * local_fg_edge[:, 0] + 0.7152 * local_fg_edge[:, 1] + 0.0722 * local_fg_edge[:, 2]
+    )
+    local_sat = np.max(local_fg_edge, axis=-1) - np.min(local_fg_edge, axis=-1)
 
     edge_rgb = rgb[trans_band]
-    dist_fg = np.linalg.norm(edge_rgb - fg_mean[None, :], axis=-1)
+    dist_fg = np.linalg.norm(edge_rgb - local_fg_edge, axis=-1)
     mean_shift = float(np.mean(dist_fg))
 
     white_target = np.array([255.0, 255.0, 255.0], dtype=np.float64)
@@ -133,16 +201,13 @@ def check_alpha_halo_bleed(
     dist_grey = np.linalg.norm(edge_rgb - grey_target[None, :], axis=-1)
 
     white_halo = (
-        (fg_lum < 210.0) & (dist_white + 35.0 < dist_fg) & (np.min(edge_rgb, axis=-1) >= 215.0)
+        (local_lum < 210.0) & (dist_white + 35.0 < dist_fg) & (np.min(edge_rgb, axis=-1) >= 215.0)
     )
     grey_halo = (
-        (
-            (np.linalg.norm(fg_mean - grey_target) >= 45.0)
-            & (dist_grey + 35.0 < dist_fg)
-            & ((np.max(edge_rgb, axis=-1) - np.min(edge_rgb, axis=-1)) <= 16.0)
-        )
-        if fg_sat >= 18.0 or abs(fg_lum - 128.0) >= 40.0
-        else np.zeros(trans_count, dtype=bool)
+        (np.linalg.norm(local_fg_edge - grey_target[None, :], axis=-1) >= 45.0)
+        & ((local_sat >= 18.0) | (np.abs(local_lum - 128.0) >= 40.0))
+        & (dist_grey + 35.0 < dist_fg)
+        & ((np.max(edge_rgb, axis=-1) - np.min(edge_rgb, axis=-1)) <= 16.0)
     )
     halo_ratio = float(np.mean(white_halo | grey_halo))
 
@@ -279,4 +344,5 @@ __all__ = [
     "TileableSeamCheckResult",
     "check_alpha_halo_bleed",
     "check_tileable_seam_continuity",
+    "compute_unmasked_drift_delta_e00",
 ]

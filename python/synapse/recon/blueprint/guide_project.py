@@ -499,13 +499,20 @@ def project_blueprint_guides_onto_mesh(
     total_pts = 0
     hit_pts = 0
 
+    def _rgba_over_white(pix: np.ndarray) -> np.ndarray:
+        if pix.shape[-1] == 3:
+            return pix
+        alpha = pix[..., 3:4].astype(np.float32) / 255.0
+        comp = pix[..., :3].astype(np.float32) * alpha + 255.0 * (1.0 - alpha)
+        out: np.ndarray = np.clip(np.round(comp), 0, 255).astype(np.uint8)
+        return out
+
     env_by_view: dict[OrthoViewId, OrthoEnvelope] = {}
     for v_spec in manifest.ortho_views:
         v_path = (base_dir / v_spec.relpath).resolve()
         if v_path.is_relative_to(base_dir.resolve()) and v_path.is_file():
             v_dec = decode_png_strict(v_path, enforce_min_resolution=False)
-            v_pix = v_dec.pixels
-            v_rgb = v_pix[..., :3] if v_pix.shape[-1] == 4 else v_pix
+            v_rgb = _rgba_over_white(v_dec.pixels)
             env_by_view[v_spec.view_id] = extract_ortho_envelope(
                 v_rgb,
                 view_id=v_spec.view_id,
@@ -521,8 +528,7 @@ def project_blueprint_guides_onto_mesh(
                 agent_fix_hint="Use a relative path inside the part blueprint pack without '..'.",
             )
         decoded = decode_png_strict(g_path, enforce_min_resolution=False)
-        pix = decoded.pixels
-        rgb_u8 = pix[..., :3] if pix.shape[-1] == 4 else pix
+        rgb_u8 = _rgba_over_white(decoded.pixels)
         cropped, _ = detect_and_crop_calibration_frame(rgb_u8, manifest.calibration_frame)
         if g_spec.view_id in env_by_view:
             cropped, _ = align_guide_to_ortho_envelope(

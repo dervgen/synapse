@@ -198,3 +198,62 @@ def test_jev_face_bridge_audits_unmasked_drift_and_reanchors_outside_mask(tmp_pa
     assert defect_sample.unmasked_drift_delta_e00 is not None
     assert defect_sample.unmasked_drift_delta_e00 > 2.0
     assert defect_sample.probe_probs["plastic_wax_skin"] > 0.30
+
+
+def test_jev_face_bridge_grayscale_2d_mask_prevents_global_color_shift_fp(tmp_path: Path) -> None:
+    """P0 + P2 fix: 2D grayscale mask PNG loads cleanly & re-anchoring blocks outside-mask FP."""
+    h, w = 48, 48
+    yy, xx = np.mgrid[0:h, 0:w].astype(np.float64)
+    clean_img = np.clip(
+        np.stack(
+            [
+                0.52 + 0.12 * np.sin(xx * 0.8) * np.cos(yy * 0.8),
+                0.40 + 0.10 * np.cos(xx * 0.7),
+                0.33 + 0.08 * np.sin(yy * 0.7),
+            ],
+            axis=-1,
+        )
+        * 255.0,
+        0,
+        255,
+    ).astype(np.uint8)
+
+    # Pure 2D grayscale binary mask (encoded as PNG color_type=0)
+    mask_2d = np.zeros((h, w), dtype=np.uint8)
+    mask_2d[16:32, 16:32] = 255
+
+    # Simulate ONLY global color drift outside the mask; inside the mask is identical to clean_img!
+    shifted_outside = clean_img.copy().astype(np.int16)
+    shifted_outside[..., 0] = np.clip(shifted_outside[..., 0] + 24, 0, 255)
+    shifted_outside[16:32, 16:32] = clean_img[16:32, 16:32]
+    shifted_u8 = shifted_outside.astype(np.uint8)
+
+    clean_png = tmp_path / "clean_2d.png"
+    shifted_png = tmp_path / "shifted_only.png"
+    mask_png = tmp_path / "mask_gray.png"
+    clean_png.write_bytes(encode_png_stdlib(clean_img))
+    shifted_png.write_bytes(encode_png_stdlib(shifted_u8))
+    mask_png.write_bytes(encode_png_stdlib(mask_2d))
+
+    # With reanchor_unmasked=True + grayscale 2D mask, outside drift is audited AND prob stays clean
+    bundle = build_face_jev_eval_bundle_from_web_samples(
+        [
+            {
+                "sample_id": "NB3_GRAY_MASK_01",
+                "probe_id": "plastic_wax_skin",
+                "clean_ref": clean_png,
+                "defect_sample": shifted_png,
+                "mask": mask_png,
+            }
+        ],
+        critic_model_id="qwen2.5-vl",
+        generator_model="nano_banana_3_web",
+        reanchor_unmasked=True,
+    )
+    clean_s = next(s for s in bundle.samples if s.sample_id.endswith("_clean"))
+    defect_s = next(s for s in bundle.samples if s.sample_id.endswith("_defect"))
+    assert defect_s.unmasked_drift_delta_e00 is not None
+    assert defect_s.unmasked_drift_delta_e00 > 2.5
+    assert defect_s.probe_probs["plastic_wax_skin"] == pytest.approx(
+        clean_s.probe_probs["plastic_wax_skin"], abs=1e-6
+    )

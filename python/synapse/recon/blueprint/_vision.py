@@ -199,6 +199,29 @@ def _luminance(rgb_u8: np.ndarray) -> np.ndarray:
     return lum
 
 
+def _outer_contiguous_run(indices: np.ndarray, *, from_start: bool) -> tuple[int, int]:
+    """Return ``(start, end)`` inclusive of the outermost contiguous run in sorted 1D indices."""
+    if from_start:
+        start = int(indices[0])
+        end = start
+        for val in indices[1:]:
+            iv = int(val)
+            if iv <= end + 2:
+                end = iv
+            else:
+                break
+        return start, end
+    end = int(indices[-1])
+    start = end
+    for val in indices[-2::-1]:
+        iv = int(val)
+        if iv >= start - 2:
+            start = iv
+        else:
+            break
+    return start, end
+
+
 def detect_and_crop_calibration_frame(
     rgb_u8: np.ndarray,
     spec: CalibrationFrameSpec,
@@ -224,11 +247,38 @@ def detect_and_crop_calibration_frame(
     right_hits = np.flatnonzero(col_frac[w - max_band_x :] >= 0.45) + (w - max_band_x)
 
     if len(top_hits) > 0 and len(bot_hits) > 0 and len(left_hits) > 0 and len(right_hits) > 0:
+        top_s, top_e = _outer_contiguous_run(top_hits, from_start=True)
+        bot_s, bot_e = _outer_contiguous_run(bot_hits, from_start=False)
+        left_s, left_e = _outer_contiguous_run(left_hits, from_start=True)
+        right_s, right_e = _outer_contiguous_run(right_hits, from_start=False)
+
+        # Reject internal grid dividers (e.g. borderless 8x8 Contact Sheets at 12.5%) whose
+        # exterior margin contains slice foreground ink or perpendicular grid lines.
+        exterior_mask = np.zeros((h, w), dtype=bool)
+        if top_s > 2:
+            exterior_mask[: top_s - 1, :] = True
+        if bot_e < h - 3:
+            exterior_mask[bot_e + 2 :, :] = True
+        if left_s > 2:
+            exterior_mask[:, : left_s - 1] = True
+        if right_e < w - 3:
+            exterior_mask[:, right_e + 2 :] = True
+        if np.any(exterior_mask):
+            lum = _luminance(rgb_u8)
+            ext_non_white_ratio = float(np.mean(lum[exterior_mask] < 238.0))
+            if ext_non_white_ratio >= 0.02:
+                return rgb_u8, CalibrationBox(0, 0, w, h, frame_detected=False)
+
+        # A flush 0-margin outer border (e.g. blank Contact Sheet template drawn at pixels 0..2)
+        # does not need cropping; preserving exact WxH avoids shifting uniform grid boundaries.
+        if top_s <= 1 and bot_e >= h - 2 and left_s <= 1 and right_e >= w - 2:
+            return rgb_u8, CalibrationBox(x0=0, y0=0, x1=w, y1=h, frame_detected=True)
+
         pad = 2
-        y0 = int(top_hits[-1]) + pad
-        y1 = int(bot_hits[0]) - pad
-        x0 = int(left_hits[-1]) + pad
-        x1 = int(right_hits[0]) - pad
+        y0 = top_e + pad
+        y1 = bot_s - pad
+        x0 = left_e + pad
+        x1 = right_s - pad
         if y1 - y0 >= 8 and x1 - x0 >= 8:
             box = CalibrationBox(x0=x0, y0=y0, x1=x1, y1=y1, frame_detected=True)
             return rgb_u8[y0:y1, x0:x1], box
@@ -505,8 +555,8 @@ def split_contact_sheet_and_align(
     for idx in range(n_cells):
         r = idx // cols
         c = idx % cols
-        y_start = r * cell_h_raw + inset
-        x_start = c * cell_w_raw + inset
+        y_start = min(h - inner_h, round(r * h / rows) + inset)
+        x_start = min(w - inner_w, round(c * w / cols) + inset)
         cell_rgb = work_rgb[y_start : y_start + inner_h, x_start : x_start + inner_w]
         lum = _luminance(cell_rgb)
         # Threshold at 160 keeps #404040 solid fill (lum=64) crisp while rejecting #CCCCCC dividers (lum=204)

@@ -543,3 +543,47 @@ def test_nb3_workflow_helpers_template_2x2_patch_and_toroidal_roll() -> None:
     assert int(seam_mask[5, 32]) == 255  # vertical center band
     assert int(seam_mask[5, 5]) == 0  # corner untouched
     assert np.array_equal(unroll_toroidal_image(rolled), tex)
+
+
+def test_8x8_contact_sheet_template_and_borderless_8x8_preserve_all_64_cells() -> None:
+    """P1-3 fix: 8x8 sheets (with outer border OR borderless) never crop away outer ring of cells."""
+    from synapse.recon.blueprint import generate_contact_sheet_template
+    from synapse.recon.blueprint._vision import split_contact_sheet_and_align
+    from synapse.recon.blueprint.schema import CalibrationFrameSpec, SliceSheetSpec
+
+    for include_outer_border in (True, False):
+        sheet = generate_contact_sheet_template(
+            8, 8, size_px=512, divider_px=4, draw_crosshair=True
+        )
+        if not include_outer_border:
+            sheet[:3, :] = 255
+            sheet[-3:, :] = 255
+            sheet[:, :3] = 255
+            sheet[:, -3:] = 255
+
+        cell = 512 // 8
+        yy, xx = np.ogrid[:512, :512]
+        for r in range(8):
+            for c in range(8):
+                cy = r * cell + cell // 2
+                cx = c * cell + cell // 2
+                disk = (yy - cy) ** 2 + (xx - cx) ** 2 <= (cell // 4) ** 2
+                sheet[disk] = (64, 64, 64)
+
+        stack = split_contact_sheet_and_align(
+            sheet,
+            SliceSheetSpec(relpath="sheet_8x8.png", axis="Y", grid_rows=8, grid_cols=8),
+            sha256="1" * 64,
+            calibration_spec=CalibrationFrameSpec(present=True, margin_ratio=0.10),
+        )
+        assert stack.masks.shape[0] == 64
+        for cell_rep in stack.cells:
+            assert cell_rep.bbox_norm is not None
+            cx_n = 0.5 * (cell_rep.bbox_norm[0] + cell_rep.bbox_norm[2])
+            cy_n = 0.5 * (cell_rep.bbox_norm[1] + cell_rep.bbox_norm[3])
+            assert abs(cx_n - 0.5) < 0.08, (
+                f"8x8 cell ({cell_rep.row},{cell_rep.col}) x drifted: {cx_n}"
+            )
+            assert abs(cy_n - 0.5) < 0.08, (
+                f"8x8 cell ({cell_rep.row},{cell_rep.col}) y drifted: {cy_n}"
+            )

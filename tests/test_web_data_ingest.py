@@ -434,3 +434,176 @@ def test_tileable_seam_continuity_strict_vs_degraded_and_staging_hook(tmp_path: 
     res = ingest_web_eval_staging(tmp_path / "staging_tile", enforce_min_resolution=False)
     assert res["status"] == "ok"
     assert res["manifest"]["samples"][0]["files"]["albedo"]["tileable_seam"]["passed"] is True
+
+
+def test_grayscale_mask_png_roundtrip_and_default_reject(tmp_path: Path) -> None:
+    """P0 fix: 2D grayscale mask PNG (color_type=0) round-trips with allow_grayscale=True."""
+    from synapse.recon.blueprint.nb3_helpers import build_toroidal_roll_seam_mask
+
+    tex = np.full((32, 32, 3), 120, dtype=np.uint8)
+    _, mask_2d = build_toroidal_roll_seam_mask(tex, seam_band_px=6)
+    mask_path = tmp_path / "seam_mask.png"
+    mask_path.write_bytes(encode_png_stdlib(mask_2d))
+
+    # Default strict RGB/RGBA mode still rejects grayscale PNG
+    with pytest.raises(ContractValidationError) as exc_def:
+        decode_png_strict(mask_path, enforce_min_resolution=False)
+    assert exc_def.value.exit_code == ExitCode.CONTRACT_ERROR
+
+    # allow_grayscale=True succeeds identically on both stdlib and PIL paths
+    dec_std = decode_png_strict(
+        mask_path, enforce_min_resolution=False, force_stdlib=True, allow_grayscale=True
+    )
+    dec_pil = decode_png_strict(
+        mask_path, enforce_min_resolution=False, force_stdlib=False, allow_grayscale=True
+    )
+    assert dec_std.color_type == 0
+    assert dec_std.pixels.shape == (32, 32, 1)
+    assert np.array_equal(dec_std.pixels[..., 0], mask_2d)
+    assert np.array_equal(dec_pil.pixels, dec_std.pixels)
+
+
+def test_png_ancillary_ztxt_itxt_and_exif_chunk_parsing(tmp_path: Path) -> None:
+    """P2 fix: decode_png_strict parses zTXt, compressed/uncompressed iTXt, and eXIf chunks safely."""
+    import struct
+    import zlib
+
+    def _chunk(ctype: bytes, payload: bytes) -> bytes:
+        raw = ctype + payload
+        return (
+            struct.pack(">I", len(payload)) + raw + struct.pack(">I", zlib.crc32(raw) & 0xFFFFFFFF)
+        )
+
+    base_png = encode_png_stdlib(_make_studio_portrait(16, 16, bg_grey=128))
+    # Inject eXIf, zTXt, and compressed iTXt right before IEND (last 12 bytes)
+    exif_chunk = _chunk(b"eXIf", b"II*\x00\x08\x00\x00\x00")
+    ztxt_chunk = _chunk(b"zTXt", b"Comment\x00\x00" + zlib.compress(b"Nano Banana 3 export"))
+    itxt_chunk = _chunk(
+        b"iTXt",
+        b"XML:com.adobe.xmp\x00\x01\x00en\x00\x00"
+        + zlib.compress(b"<xmp>c2pa:trainedAlgorithmicMedia</xmp>"),
+    )
+    patched = base_png[:-12] + exif_chunk + ztxt_chunk + itxt_chunk + base_png[-12:]
+    p = tmp_path / "ancillary.png"
+    p.write_bytes(patched)
+
+    dec = decode_png_strict(p, enforce_min_resolution=False, force_stdlib=True)
+    assert dec.has_exif is True
+    assert dec.has_c2pa_or_provenance_hint is True
+    assert "eXIf" in dec.ancillary_chunks
+    assert "zTXt" in dec.ancillary_chunks
+    assert "iTXt" in dec.ancillary_chunks
+    assert dec.text_chunks["Comment"] == "Nano Banana 3 export"
+    assert "trainedAlgorithmicMedia" in dec.text_chunks["XML:com.adobe.xmp"]
+
+
+def test_alpha_halo_zero_fp_on_multicolor_black_and_white_garment() -> None:
+    """P1-2 fix: local 5x5 opaque foreground prevents FP on white collar of dark couture dress."""
+    rgba = np.zeros((64, 64, 4), dtype=np.uint8)
+    # Dark black gown body (bottom 2/3)
+    rgba[24:56, 16:48, :3] = [20, 20, 25]
+    rgba[24:56, 16:48, 3] = 255
+    # Bright white silk collar (top 1/3)
+    rgba[12:24, 20:44, :3] = [248, 248, 248]
+    rgba[12:24, 20:44, 3] = 255
+    # Clean semi-transparent anti-aliased edge around white collar (bright white RGB)
+    rgba[10:12, 20:44, :3] = [246, 246, 246]
+    rgba[10:12, 20:44, 3] = 128
+    # Clean semi-transparent edge around black hem (dark RGB matching local black dress)
+    rgba[56:58, 16:48, :3] = [22, 22, 28]
+    rgba[56:58, 16:48, 3] = 128
+
+    clean_res = check_alpha_halo_bleed(rgba, fail_on_violation=True)
+    assert clean_res.passed is True
+    assert clean_res.halo_bleed_ratio == 0.0
+
+    # Inject genuine white halo bleed around the dark hem -> must fail closed (Exit 10)
+    bad_rgba = rgba.copy()
+    bad_rgba[56:58, 16:48, :3] = [248, 248, 248]
+    with pytest.raises(ContractValidationError) as exc_halo:
+        check_alpha_halo_bleed(bad_rgba, fail_on_violation=True)
+    assert exc_halo.value.exit_code == ExitCode.CONTRACT_ERROR
+
+
+def test_web_ingest_mask_relpath_wiring_dimension_check_and_drift(tmp_path: Path) -> None:
+    """P1-1 fix: mask_relpath enforces containment, grayscale decode, dim match, and unmasked ΔE00."""
+    # 1. Valid paired clean_ref + defect_sample + 2D grayscale mask_relpath
+    ok_dir = tmp_path / "staging_mask_ok" / "WEB_JEV01"
+    ok_dir.mkdir(parents=True)
+    clean = _make_studio_portrait(48, 48, bg_grey=128)
+    defect = np.clip(clean.astype(np.int16) + np.array([18, 0, 0]), 0, 255).astype(np.uint8)
+    defect[16:32, 16:32] = [140, 100, 80]
+    mask_2d = np.zeros((48, 48), dtype=np.uint8)
+    mask_2d[16:32, 16:32] = 255
+    (ok_dir / "clean_ref.png").write_bytes(encode_png_stdlib(clean))
+    (ok_dir / "defect_sample.png").write_bytes(encode_png_stdlib(defect))
+    (ok_dir / "mask.png").write_bytes(encode_png_stdlib(mask_2d))
+    (ok_dir / "sample_meta.json").write_text(
+        json.dumps(
+            {
+                "schema_version": "web_synth_sample.v1",
+                "sample_id": "WEB_JEV01",
+                "target_benchmark": "jev_eval_bench",
+                "category": "jev_hard_negatives",
+                "expected_clean": False,
+                "mask_relpath": "mask.png",
+                "paired_files": {
+                    "clean_ref": "clean_ref.png",
+                    "defect_sample": "defect_sample.png",
+                },
+            }
+        ),
+        encoding="utf-8",
+    )
+    res = ingest_web_eval_staging(tmp_path / "staging_mask_ok", enforce_min_resolution=False)
+    assert res["status"] == "ok"
+    mask_audit = res["manifest"]["samples"][0]["mask_audit"]
+    assert mask_audit["color_type"] == 0
+    assert mask_audit["width"] == 48 and mask_audit["height"] == 48
+    assert mask_audit["edit_pixel_ratio"] == pytest.approx((16 * 16) / (48 * 48), abs=1e-4)
+    assert mask_audit["unmasked_drift_delta_e00"] > 2.0
+
+    # 2. Mismatched mask dimensions (32x32 vs 48x48) -> ExitCode 10
+    bad_dim_dir = tmp_path / "staging_mask_dim" / "WEB_JEV02"
+    bad_dim_dir.mkdir(parents=True)
+    (bad_dim_dir / "clean_ref.png").write_bytes(encode_png_stdlib(clean))
+    (bad_dim_dir / "mask_small.png").write_bytes(
+        encode_png_stdlib(np.zeros((32, 32), dtype=np.uint8))
+    )
+    (bad_dim_dir / "sample_meta.json").write_text(
+        json.dumps(
+            {
+                "schema_version": "web_synth_sample.v1",
+                "sample_id": "WEB_JEV02",
+                "target_benchmark": "jev_eval_bench",
+                "category": "jev_hard_negatives",
+                "mask_relpath": "mask_small.png",
+                "paired_files": {"clean_ref": "clean_ref.png"},
+            }
+        ),
+        encoding="utf-8",
+    )
+    with pytest.raises(ContractValidationError) as exc_dim:
+        ingest_web_eval_staging(tmp_path / "staging_mask_dim", enforce_min_resolution=False)
+    assert exc_dim.value.exit_code == ExitCode.CONTRACT_ERROR
+
+    # 3. Path traversal in mask_relpath -> ExitCode 10
+    bad_path_dir = tmp_path / "staging_mask_esc" / "WEB_JEV03"
+    bad_path_dir.mkdir(parents=True)
+    (bad_path_dir / "clean_ref.png").write_bytes(encode_png_stdlib(clean))
+    (bad_path_dir / "sample_meta.json").write_text(
+        json.dumps(
+            {
+                "schema_version": "web_synth_sample.v1",
+                "sample_id": "WEB_JEV03",
+                "target_benchmark": "jev_eval_bench",
+                "category": "jev_hard_negatives",
+                "mask_relpath": "../escape.png",
+                "paired_files": {"clean_ref": "clean_ref.png"},
+            }
+        ),
+        encoding="utf-8",
+    )
+    with pytest.raises(ContractValidationError) as exc_esc:
+        ingest_web_eval_staging(tmp_path / "staging_mask_esc", enforce_min_resolution=False)
+    assert exc_esc.value.exit_code == ExitCode.CONTRACT_ERROR

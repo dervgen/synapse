@@ -13,6 +13,7 @@ from synapse.cli import main_synapse as cli_main
 from synapse.errors import NotImplementedStageError
 from synapse.io.png import encode_png_stdlib
 from synapse.recon.blueprint import (
+    GuideProjectionConfig,
     export_triangle_mesh_glb,
     project_blueprint_guides_onto_mesh,
     raycast_ortho_points_onto_mesh,
@@ -275,3 +276,37 @@ def test_quadriflow_stages_guides_inside_worker_sandbox(tmp_path: Path) -> None:
     faces = np.array([[0, 1, 2]], dtype=np.int32)
     out = client.quadriflow(verts, faces, target_faces=4, guide_curves_path=guides_file)
     assert out.faces.shape == (1, 3)
+
+
+def test_project_guides_rgba_transparent_bg_composited_over_white(tmp_path: Path) -> None:
+    """P1-3 fix: RGBA guide PNG with (0,0,0,0) transparent bg is composited over #FFFFFF, not black wire."""
+    part_dir = tmp_path / "rgba_guides"
+    part_dir.mkdir()
+
+    # Transparent background has RGB=(0,0,0), Alpha=0 (would become solid black without compositing!)
+    rgba = np.zeros((128, 128, 4), dtype=np.uint8)
+    # Opaque red sharp crease + blue edge loop only
+    rgba[36:40, 26:102] = (255, 0, 0, 255)
+    rgba[56:88, 44:84] = (0, 102, 255, 255)
+    rgba[61:83, 49:79] = (0, 0, 0, 0)  # transparent hole inside blue loop
+    (part_dir / "guides_front.png").write_bytes(encode_png_stdlib(rgba))
+
+    manifest = {
+        "schema_version": "wireframe_blueprint_pack.v1",
+        "part_id": "rgba_box",
+        "calibration_frame": {"present": False},
+        "guides": [{"view_id": "front", "relpath": "guides_front.png"}],
+        "provenance": {"source": "nano_banana_3_web", "training_allowed": False},
+    }
+    (part_dir / "part_manifest.v1.json").write_text(json.dumps(manifest), encoding="utf-8")
+
+    verts, faces = _make_unit_box_mesh(0.20, 0.20, 0.20)
+    proj = project_blueprint_guides_onto_mesh(
+        part_dir,
+        (verts, faces),
+        config=GuideProjectionConfig(include_base_wire=True),
+    )
+    assert proj.curve_count_by_channel["sharp_crease"] >= 1
+    assert proj.curve_count_by_channel["edge_loop"] >= 1
+    # Transparent (0,0,0,0) background MUST NOT generate any phantom base_wire curves
+    assert proj.curve_count_by_channel["base_wire"] == 0

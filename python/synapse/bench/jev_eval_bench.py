@@ -622,7 +622,11 @@ def build_face_jev_eval_bundle_from_web_samples(
 
     def _load_mask(item: Any) -> np.ndarray:
         if isinstance(item, (str, Path)):
-            decoded = decode_png_strict(Path(item), enforce_min_resolution=False)
+            decoded = decode_png_strict(
+                Path(item),
+                enforce_min_resolution=False,
+                allow_grayscale=True,
+            )
             return np.asarray(decoded.pixels[..., 0], dtype=np.float64)
         arr = np.asarray(item, dtype=np.float64)
         return arr[..., 0] if arr.ndim == 3 else arr

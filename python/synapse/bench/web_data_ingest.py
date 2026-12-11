@@ -27,6 +27,7 @@ from synapse.bench._web_ingest_guards import (
     TileableSeamCheckResult,
     check_alpha_halo_bleed,
     check_tileable_seam_continuity,
+    compute_unmasked_drift_delta_e00,
 )
 from synapse.errors import AssetNotFoundError, ContractValidationError
 from synapse.io.png import (
@@ -262,6 +263,7 @@ def ingest_web_eval_staging(
             "tileable" in sample.category.lower() or "tileable" in sample.target_benchmark.lower()
         )
         file_records: dict[str, dict[str, Any]] = {}
+        decoded_by_role: dict[str, DecodedPngImage] = {}
         for role, rel_name in sorted(sample.paired_files.items()):
             img_path = meta_path.parent / rel_name
             decoded = decode_png_strict(
@@ -269,13 +271,15 @@ def ingest_web_eval_staging(
                 resolution_tier=sample.resolution_tier,
                 enforce_min_resolution=enforce_min_resolution,
                 force_stdlib=force_stdlib_png,
+                allow_grayscale=(role == "mask"),
             )
+            decoded_by_role[role] = decoded
             cb_res = detect_fake_alpha_checkerboard(
                 decoded.pixels,
-                require_alpha=sample.has_alpha,
+                require_alpha=(sample.has_alpha and role != "mask"),
             )
             halo_res: AlphaHaloCheckResult | None = None
-            if sample.has_alpha and decoded.pixels.shape[-1] == 4:
+            if sample.has_alpha and role != "mask" and decoded.pixels.shape[-1] == 4:
                 halo_res = check_alpha_halo_bleed(
                     decoded.pixels,
                     fail_on_violation=sample.expected_clean,
@@ -329,12 +333,56 @@ def ingest_web_eval_staging(
                 )
             )
 
-        ingested_samples.append(
-            {
-                **sample.model_dump(),
-                "files": file_records,
+        mask_audit: dict[str, Any] | None = None
+        if sample.mask_relpath:
+            mask_path = (meta_path.parent / sample.mask_relpath).resolve()
+            if not mask_path.is_relative_to(meta_path.parent.resolve()):
+                raise ContractValidationError(
+                    f"mask_relpath '{sample.mask_relpath}' escapes sample directory '{meta_path.parent}'.",
+                    agent_fix_hint="Use a relative path inside the sample directory without '..'.",
+                )
+            mask_dec = decode_png_strict(
+                mask_path,
+                enforce_min_resolution=False,
+                force_stdlib=force_stdlib_png,
+                allow_grayscale=True,
+            )
+            for role, ref_dec in decoded_by_role.items():
+                if (mask_dec.width, mask_dec.height) != (ref_dec.width, ref_dec.height):
+                    raise ContractValidationError(
+                        f"NB3-FIX-01 mask dimension mismatch for '{sample.sample_id}': "
+                        f"mask {mask_dec.width}x{mask_dec.height} != "
+                        f"'{role}' {ref_dec.width}x{ref_dec.height}.",
+                        agent_fix_hint=(
+                            "Hard-mask lossless PNG must match EXIF-oriented base_image dimensions."
+                        ),
+                    )
+            mask_channel = mask_dec.pixels[..., 0]
+            thresh = 127.0 if (mask_channel.size > 0 and float(np.max(mask_channel)) > 1.5) else 0.5
+            edit_ratio = round(float(np.mean(mask_channel > thresh)), 6)
+            mask_audit = {
+                "relpath": str(mask_path.relative_to(root.resolve())).replace("\\", "/"),
+                "width": mask_dec.width,
+                "height": mask_dec.height,
+                "color_type": mask_dec.color_type,
+                "sha256": mask_dec.sha256,
+                "edit_pixel_ratio": edit_ratio,
             }
-        )
+            if "clean_ref" in decoded_by_role and "defect_sample" in decoded_by_role:
+                drift_de, _ = compute_unmasked_drift_delta_e00(
+                    decoded_by_role["clean_ref"].pixels,
+                    decoded_by_role["defect_sample"].pixels,
+                    mask_dec.pixels,
+                )
+                mask_audit["unmasked_drift_delta_e00"] = drift_de
+
+        sample_entry: dict[str, Any] = {
+            **sample.model_dump(),
+            "files": file_records,
+        }
+        if mask_audit is not None:
+            sample_entry["mask_audit"] = mask_audit
+        ingested_samples.append(sample_entry)
 
     if write_lock and lock is not None and lock_path is not None:
         if WEB_NB3_LOCK_BENCHMARK not in lock.locked_benchmarks:
