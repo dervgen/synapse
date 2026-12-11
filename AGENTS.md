@@ -16,7 +16,7 @@
 
 ## 2. 测试环境调度 (`R-ENV-03`)
 
-- **`ubuntu24` (`P0`)**：默认全量闭环（`just py-lint`、`just py-typecheck`、`just py-test tests/ -q`、`just build-native`、`prepare_datasets.py`、`run_cpu_verification.py`），在 `/root/work/workspaces/{user}/{task}/` 隔离运行（依赖同级 `../aether`，共享 `/root/work/cache/bazel`）。当前仓库覆盖 **39 个 Stage**、**42 项 Serving 服务**、**8 份 JSON Schema** 与 **54 条 `justfile` 配方**。
+- **`ubuntu24` (`P0`)**：默认全量闭环（`just py-lint`、`just py-typecheck`、`just py-test tests/ -q`、`just build-native`、`prepare_datasets.py`、`run_cpu_verification.py`），在 `/root/work/workspaces/{user}/{task}/` 隔离运行（依赖同级 `../aether`，共享 `/root/work/cache/bazel`）。当前仓库覆盖 **40 个 Stage**、**43 项 Serving 服务**、**8 份 JSON Schema** 与 **56 条 `justfile` 配方**。
 - **`synapse-colab-gpu` / Colab GPU**：常驻 CPU 回归（`ssh root@synapse-colab-gpu`）；真实 Wan 2.1 / SAM2 / E1–E7 实验按 [synapse-colab-testing](.agents/skills/synapse-colab-testing/SKILL.md) 与 [workenv/google-colab/README.md](workenv/google-colab/README.md) 执行（算存分离于 `MyDrive/dervgen/work/{user}/synapse/`，结束务必 `runtime.unassign`）。
 - **`win-dev` / macOS**：`win-dev` 按需跨平台 GPU 联调；本地 macOS 仅允许毫秒级单测冒烟（如 `pytest tests/test_bench.py -k "test_scenario_create" -v`）。
 - **常用 `just` 任务 (`R-GIT-01`~`03`)**：
@@ -44,5 +44,5 @@
 ## 4. 文档索引与 Built-in Skills 导航
 
 - **架构与文档索引**：总览见 [ARCHITECTURE.md](ARCHITECTURE.md) · 全仓目录见 [docs/index.md](docs/index.md) · 全部 Plan/Audit/Design/Synapse-RFC 清单见 [docs/plans-and-audits-index.md](docs/plans-and-audits-index.md)。
-- **仓库内置 Skills（`.agents/skills/`）**：`synapse-overview`（全模块/`aether_bridge`/退出码）、`synapse-serving`（`dervgen_serving` 42 项服务、鉴权/CORS/沙箱与 `experimental_proxy` 边界）、`synapse-blueprint-wgp-geo`（`SYN-RFC-0077`/`0078` 512 层蓝图生长、`WGP-Geo` CLI 与 `WGP-Calib-v1` 四重裁判）、`synapse-mocap-hymotion`（`synapse.mocap`、HY-Motion 1.0 `o6dp` 与 `NEG-HM01` 防火墙）、`synapse-fgpp-and-datasets`（EXR 线格式与 Colab 数据包）、`synapse-adapters-and-experiments`（Wan 7 通道与 W=97 滑窗实验）、`synapse-lora-and-flywheel`（LoRA/RSI 飞轮）、`synapse-recon-bench`（`ReconBench-v1`）、`synapse-face-tex-bench`（`FaceTexBench-v2`）、`synapse-colab-testing`、`google-colab-environment`（薄指针）、`okf-knowledge-format`。
+- **仓库内置 Skills（`.agents/skills/`）**：`synapse-overview`（全模块/`aether_bridge`/退出码）、`synapse-serving`（`dervgen_serving` 43 项服务、鉴权/CORS/沙箱与 `experimental_proxy` 边界）、`synapse-blueprint-wgp-geo`（`SYN-RFC-0077`/`0078` 512 层蓝图生长、`WGP-Geo` CLI 与 `WGP-Calib-v1` 四重裁判）、`synapse-mocap-hymotion`（`synapse.mocap`、HY-Motion 1.0 `o6dp` 与 `NEG-HM01` 防火墙）、`synapse-fgpp-and-datasets`（EXR 线格式与 Colab 数据包）、`synapse-adapters-and-experiments`（Wan 7 通道与 W=97 滑窗实验）、`synapse-lora-and-flywheel`（LoRA/RSI 飞轮）、`synapse-recon-bench`（`ReconBench-v1`）、`synapse-face-tex-bench`（`FaceTexBench-v2`）、`synapse-colab-testing`、`google-colab-environment`（薄指针）、`okf-knowledge-format`。
 - **生态入口**：`../all-overview/workenv/machines.md` · `../all-overview/architecture/toolchains-and-environments-overview.md` · `../all-overview/architecture/bcr-and-tooling-distribution-matrix.md`

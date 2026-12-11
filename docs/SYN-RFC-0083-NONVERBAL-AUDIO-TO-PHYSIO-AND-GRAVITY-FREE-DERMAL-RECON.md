@@ -1,11 +1,11 @@
 ---
 type: RFC
 rfc_id: "SYN-RFC-0083"
-rfc_status: Draft
+rfc_status: Implemented
 title: "SYN-RFC-0083: 副语言非语言发声合成、Audio-to-Physio 生理曲线反推与无重力静止态/妆容解耦重建规范 (PhysioAV-GravRecon-v1)"
 description: "在 synapse Tier Q1 仓内建立面向生态 RFC 0134 与 RFC 0135 的离线 AI 合成、逆向反演与评测规范：包含可控副语言音频（喘息/叹息/倒吸气/呻吟/吞咽）合成与 Audio-to-Physio 48 kHz 锁相生理驱动曲线提取、基于逆向 XPBD/FEM 从站姿扫描反解无重力静止态四面体参考构型（消除卧姿双倍重力穿帮）、裸肤与妆容（口红/睫毛膏/底妆）分层解耦贴图重建，以及 PhysioAV-GravBench-v1 自动化评测门禁。"
 tags: [synapse, rfc, audio_physio, nonverbal_audio, paralinguistic, respiration, spasm, gravity_inversion, rest_pose, makeup_decoupling, dermal_memory, benchmark]
-status: draft
+status: active
 created_date: "2026-12-11"
 last_revised: "2026-12-11"
 author: "DervGen Digital Human Reconstruction & Audio-Visual Team ([gemini4-neon])"
@@ -20,9 +20,9 @@ sources:
 # SYN-RFC-0083: 副语言非语言发声合成、Audio-to-Physio 生理曲线反推与无重力静止态/妆容解耦重建规范 (`PhysioAV-GravRecon-v1`)
 
 - **RFC 编号**: `SYN-RFC-0083`（仓内算法与评测规范，对接生态跨仓标准 `all-overview/rfcs/0134-autonomic-neuromuscular-respiratory-and-nonverbal-av-coupling.md` 与 `0135-mutual-soft-tissue-gravity-redistribution-and-dermal-memory.md`）
-- **状态**: `Draft`
+- **状态**: `Implemented`（Tier Q1 单仓闭环已封板：`#596` / `#605` / `#606` / `#607`）
 - **创建日期**: `2026-12-11`
-- **最后修订**: `2026-12-11 (v1.0 — 初稿建案，可独立于 RFC 0134/0135 先行在 synapse 仓内开展 PoC 与评测闭环)`
+- **最后修订**: `2026-12-11 (v1.1 — 全部 4 阶段实装、Stage #40、Serving #43 与 PhysioAV-GravBench-v1 12/12 全绿封板)`
 - **发起方**: DervGen 数字人重建与视听算法组 (`[gemini4-neon]`)
 - **前置协同规范**: [SYN-RFC-0072 (人脸 PBR 贴图与 GNM-v3)](SYN-RFC-0072-FACIAL-PBR-TEXTURE-RECONSTRUCTION.md) · [SYN-RFC-0081 (逆向肌群与软组织重建)](SYN-RFC-0081-INVERSE-MUSCLE-SOFT-TISSUE-AND-SUBDERMAL-DETAIL-RECON.md) · [SYN-RFC-0082 (口腔/耳廓与微毛发重建)](SYN-RFC-0082-ORAL-AURICULAR-AND-3D-FACIAL-BODY-HAIR-RECON.md)
 - **关联仓库**: `synapse`（Tier Q1 单仓主施工仓，含 `dervgen_serving` 无状态侧车可选推理路由）；下游消费 `aether`、`fulgur`、`anima`、`caelum-core`、`asset-forge`（通过 `RFC 0134 / 0135` 衔接）
@@ -149,7 +149,7 @@ flowchart TB
 
 | 阶段 | 状态 | 核心产出 | 验证门禁 |
 |---|:---:|---|---|
-| `AV83-P0` | 🟡 进行中 | `SYN-RFC-0083` 初稿定案 | `check_doc_links.py` |
-| `AV83-P1` | 🔲 未开始 | `synapse.audio_physio` 锁相声学-生理反演器 | `NEG-AV83-01, 02` |
-| `AV83-P2` | 🔲 未开始 | 无重力静止态逆向求解器 (`GravityFreeRestPose`) | `NEG-AV83-03, 04` |
-| `AV83-P3` | 🔲 未开始 | 妆容-裸肤解耦器 + 可选 `nonverbal_audio_synth` + `PhysioAV-GravBench-v1` | `NEG-AV83-05, 06` 全绿 |
+| `AV83-P0` | ✅ 已合入 (`#596`, `#605`) | `SYN-RFC-0083` 规范与 4-PR 实施计划定案 | `check_doc_links.py` 0 broken |
+| `AV83-P1` | ✅ 已合入 (`#606`) | `synapse.audio_physio` 48 kHz 锁相声学-生理反演器 | `NEG-AV83-01, 02` 全绿 |
+| `AV83-P2` | ✅ 已合入 (`#606`) | `synapse.recon.gravity_dermal` 无重力静止态逆向 FEM 求解器 (`Exit 62`) | `NEG-AV83-03, 04` 全绿 |
+| `AV83-P3` | ✅ 已合入 (`#606`, `#607`) | 妆容-裸肤解耦器 + Serving #43 `nonverbal_audio_synth` + CLI + Stage #40 + `PhysioAV-GravBench-v1` (12/12) | `NEG-AV83-05, 06` & 70/70 全绿 |
