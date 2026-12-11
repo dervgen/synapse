@@ -113,20 +113,47 @@ def _make_contact_sheet_png(
     return encode_png_stdlib(img)
 
 
-def _make_4color_guide_png(size: int = 128) -> bytes:
-    """Synthesize a crisp 4-color semantic topology guide PNG with AA fringe."""
+def _make_4color_guide_png(
+    size: int = 256,
+    *,
+    box_x0: float = 0.25,
+    box_x1: float = 0.75,
+    box_y0: float = 0.15,
+    box_y1: float = 0.85,
+    margin: int = 12,
+) -> bytes:
+    """Synthesize a crisp 4-color semantic topology guide PNG aligned to the ortho silhouette."""
     img = np.full((size, size, 3), 255, dtype=np.uint8)
-    _draw_alignment_frame(img, margin=8)
-    # Red sharp crease bar
-    img[24:30, 24:104] = (255, 0, 0)
-    # Anti-aliased reddish fringe adjacent to red bar
-    img[30:31, 24:104] = (220, 120, 120)
+    _draw_alignment_frame(img, margin=margin)
+    inner_0 = margin + 4
+    inner_1 = size - margin - 4
+    span = inner_1 - inner_0
+    x0 = inner_0 + round(box_x0 * span)
+    x1 = inner_0 + round(box_x1 * span)
+    y0 = inner_0 + round(box_y0 * span)
+    y1 = inner_0 + round(box_y1 * span)
+    w_box = x1 - x0
+    h_box = y1 - y0
+    mid_x = (x0 + x1) // 2
+
+    # Black outer silhouette border
+    img[y0 : y0 + 2, x0:x1] = (0, 0, 0)
+    img[y1 - 2 : y1, x0:x1] = (0, 0, 0)
+    img[y0:y1, x0 : x0 + 2] = (0, 0, 0)
+    img[y0:y1, x1 - 2 : x1] = (0, 0, 0)
+    # Red sharp crease bar + anti-aliased fringe
+    r_y0 = y0 + round(0.12 * h_box)
+    img[r_y0 : r_y0 + 6, x0 + 4 : x1 - 4] = (255, 0, 0)
+    img[r_y0 + 6 : r_y0 + 7, x0 + 4 : x1 - 4] = (220, 120, 120)
     # Blue primary edge loop bar
-    img[48:54, 24:104] = (0, 102, 255)
+    b_y0 = y0 + round(0.42 * h_box)
+    img[b_y0 : b_y0 + 6, x0 + 4 : x1 - 4] = (0, 102, 255)
     # Green symmetry / UV seam vertical bar
-    img[24:104, 62:66] = (0, 184, 76)
-    # Black base wireframe bar
-    img[80:84, 24:104] = (0, 0, 0)
+    img[y0 + 4 : y1 - 4, mid_x - 2 : mid_x + 2] = (0, 184, 76)
+    # Black base interior horizontal quad line
+    k_y0 = y0 + round(0.72 * h_box)
+    img[k_y0 : k_y0 + 4, x0 + 4 : x1 - 4] = (0, 0, 0)
+    assert w_box > 10 and h_box > 10
     return encode_png_stdlib(img)
 
 
@@ -440,3 +467,79 @@ def test_contact_sheet_crops_outer_calibration_frame_before_slicing() -> None:
         assert abs(cy_n - 0.5) < 0.04, (
             f"cell ({cell_rep.row},{cell_rep.col}) y-center drifted: {cy_n}"
         )
+
+
+def test_guide_alignment_auto_corrects_small_drift_and_rejects_large_drift(tmp_path: Path) -> None:
+    """NB3-FIX-01 / RQ-02: guide drift <= 5% auto-aligns to ortho_envelopes; > 5% fails closed (10)."""
+    # 1) Small 2% X-center shift (within <= 0.05 threshold) -> passes and records affine correction
+    small_dir = _write_valid_part(tmp_path / "small_guide_drift")
+    (small_dir / "guides_front.png").write_bytes(
+        _make_4color_guide_png(box_x0=0.26, box_x1=0.76, box_y0=0.15, box_y1=0.85)
+    )
+    rep = validate_blueprint_part(small_dir, max_guide_drift=0.05)
+    assert rep.passed is True
+    assert "front" in rep.guide_alignments
+    g_rep = rep.guide_alignments["front"]
+    assert g_rep.passed is True
+    assert 0.005 < g_rep.drift_ratio <= 0.05
+    assert abs(g_rep.applied_shift_x) > 0.005
+
+    # 2) Severe 16% X-center shift (> 0.05 threshold) -> NEG-BP01 ContractValidationError (ExitCode 10)
+    bad_dir = _write_valid_part(tmp_path / "severe_guide_drift")
+    (bad_dir / "guides_front.png").write_bytes(
+        _make_4color_guide_png(box_x0=0.33, box_x1=0.83, box_y0=0.15, box_y1=0.85)
+    )
+    with pytest.raises(ContractValidationError) as exc_info:
+        validate_blueprint_part(bad_dir, max_guide_drift=0.05)
+    assert "NEG-BP01" in str(exc_info.value)
+    assert "front" in str(exc_info.value)
+
+
+def test_nb3_workflow_helpers_template_2x2_patch_and_toroidal_roll() -> None:
+    """NB3-OPT-01..04: verify Contact Sheet Ref-3 template, 2x2 split, neighbor mask, and toroidal roll."""
+    from synapse.recon.blueprint import (
+        build_toroidal_roll_seam_mask,
+        extract_2x2_neighbor_patch_and_mask,
+        generate_contact_sheet_template,
+        split_2x2_grid_image,
+        unroll_toroidal_image,
+    )
+
+    # 1. Blank 4x4 #CCCCCC + #E8E8E8 crosshair template (NB3-OPT-02)
+    tpl = generate_contact_sheet_template(4, 4, size_px=256, divider_px=4, draw_crosshair=True)
+    assert tpl.shape == (256, 256, 3)
+    assert tuple(int(c) for c in tpl[64, 32]) == (204, 204, 204)  # #CCCCCC horizontal divider
+    assert tuple(int(c) for c in tpl[32, 32]) == (232, 232, 232)  # #E8E8E8 center crosshair
+
+    # 2. 2x2 single-pass grid splitter (NB3-OPT-01 / RQ-04)
+    grid2 = np.zeros((128, 128, 3), dtype=np.uint8)
+    grid2[:62, :62] = (10, 20, 30)
+    grid2[:62, 66:] = (40, 50, 60)
+    grid2[66:, :62] = (70, 80, 90)
+    grid2[66:, 66:] = (100, 110, 120)
+    quads = split_2x2_grid_image(grid2, divider_px=4)
+    assert set(quads.keys()) == {"top_left", "top_right", "bottom_left", "bottom_right"}
+    assert tuple(int(c) for c in quads["top_left"][10, 10]) == (10, 20, 30)
+    assert tuple(int(c) for c in quads["bottom_right"][10, 10]) == (100, 110, 120)
+
+    # 3. 2x2 neighbor 2K-style Hard-Mask extraction on 4x4 sheet (NB3-OPT-03)
+    patch, mask, bbox = extract_2x2_neighbor_patch_and_mask(
+        tpl, grid_rows=4, grid_cols=4, bad_row=3, bad_col=3, divider_px=4
+    )
+    assert patch.shape == (128, 128, 3)
+    assert mask.shape == (128, 128)
+    assert bbox == (128, 256, 128, 256)
+    # Only the bottom-right quadrant of the 2x2 patch (cell 3,3) is white (255)
+    assert int(mask[96, 96]) == 255
+    assert int(mask[32, 32]) == 0
+    assert int(mask[32, 96]) == 0
+    assert int(mask[96, 32]) == 0
+
+    # 4. 50% toroidal roll + cross seam mask + exact inverse unroll (NB3-OPT-04)
+    tex = np.arange(64 * 64 * 3, dtype=np.uint8).reshape(64, 64, 3)
+    rolled, seam_mask = build_toroidal_roll_seam_mask(tex, seam_band_px=8)
+    assert seam_mask.shape == (64, 64)
+    assert int(seam_mask[32, 5]) == 255  # horizontal center band
+    assert int(seam_mask[5, 32]) == 255  # vertical center band
+    assert int(seam_mask[5, 5]) == 0  # corner untouched
+    assert np.array_equal(unroll_toroidal_image(rolled), tex)

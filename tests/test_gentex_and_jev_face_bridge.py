@@ -9,6 +9,7 @@ import numpy as np
 import pytest
 from synapse.bench.gen_tex_bench import run_gentex_bench
 from synapse.bench.jev_eval_bench import (
+    audit_and_reanchor_masked_pair,
     build_face_jev_eval_bundle_from_web_samples,
     compute_binary_auroc,
 )
@@ -136,3 +137,64 @@ def test_jev_face_nb3_paired_bridge_auroc_and_neg_ev01_firewall(tmp_path: Path) 
             has_physical_anchor=False,
         )
     assert exc_same.value.exit_code == ExitCode.CIRCUIT_BREAKER
+
+
+def test_jev_face_bridge_audits_unmasked_drift_and_reanchors_outside_mask(tmp_path: Path) -> None:
+    """NB3-FIX-01: optional Hard-Mask audits unmasked LAB ΔE00 drift and re-anchors outside pixels."""
+    h, w = 48, 48
+    yy, xx = np.mgrid[0:h, 0:w].astype(np.float64)
+    clean_img = np.clip(
+        np.stack(
+            [
+                0.55 + 0.12 * np.sin(xx * 0.8) * np.cos(yy * 0.8),
+                0.42 + 0.10 * np.cos(xx * 0.7),
+                0.34 + 0.08 * np.sin(yy * 0.7),
+            ],
+            axis=-1,
+        )
+        * 255.0,
+        0,
+        255,
+    ).astype(np.uint8)
+
+    # Binary mask editing only central 16x16 cheek patch
+    mask = np.zeros((h, w, 3), dtype=np.uint8)
+    mask[16:32, 16:32] = 255
+
+    # Simulate NB3 global color shift (+18 red outside mask) + localized waxy smoothing inside mask
+    defect_img = clean_img.copy().astype(np.int16)
+    defect_img[..., 0] = np.clip(defect_img[..., 0] + 18, 0, 255)
+    defect_img[16:32, 16:32] = [142, 106, 86]
+    defect_u8 = defect_img.astype(np.uint8)
+
+    anchored, drift_de00 = audit_and_reanchor_masked_pair(clean_img, defect_u8, mask, reanchor=True)
+    assert drift_de00 > 2.0
+    # Unmasked pixels are 100% anchored back to clean_img while masked pixels stay edited
+    assert np.allclose(anchored[0, 0], clean_img[0, 0] / 255.0, atol=1e-6)
+    assert np.allclose(anchored[20, 20], np.array([142, 106, 86]) / 255.0, atol=1e-6)
+
+    clean_png = tmp_path / "clean.png"
+    defect_png = tmp_path / "defect.png"
+    mask_png = tmp_path / "mask.png"
+    clean_png.write_bytes(encode_png_stdlib(clean_img))
+    defect_png.write_bytes(encode_png_stdlib(defect_u8))
+    mask_png.write_bytes(encode_png_stdlib(mask))
+
+    bundle = build_face_jev_eval_bundle_from_web_samples(
+        [
+            {
+                "sample_id": "NB3_MASKED_01",
+                "probe_id": "plastic_wax_skin",
+                "clean_ref": clean_png,
+                "defect_sample": defect_png,
+                "mask": mask_png,
+            }
+        ],
+        critic_model_id="qwen2.5-vl",
+        generator_model="nano_banana_3_web",
+        reanchor_unmasked=True,
+    )
+    defect_sample = next(s for s in bundle.samples if s.sample_id.endswith("_defect"))
+    assert defect_sample.unmasked_drift_delta_e00 is not None
+    assert defect_sample.unmasked_drift_delta_e00 > 2.0
+    assert defect_sample.probe_probs["plastic_wax_skin"] > 0.30
