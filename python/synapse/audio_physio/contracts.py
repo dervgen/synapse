@@ -15,10 +15,12 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_valida
 from synapse.errors import AssetNotFoundError, ContractValidationError
 
 PHYSIO_TRACK_SCHEMA_VERSION: str = "synapse.audio_physio_track.v1"
+AETHER_AUTONOMIC_PHYSIO_WIRE_VERSION: str = "0.18.4"
 STANDARD_AUDIO_SAMPLE_RATE_HZ: int = 48000
 MAX_BREATH_ZERO_CROSSING_ERR_MS: float = 12.0
 MIN_VOICING_SEPARABILITY_AUC: float = 0.92
 MAX_CLOCK_DRIFT_MS: float = 1.0
+MAX_TRACK_B_FAIL_CLOSED_DRIFT_MS: float = 25.0
 MIN_RESPIRATION_HZ: float = 0.15
 MAX_RESPIRATION_HZ: float = 2.50
 
@@ -103,6 +105,8 @@ class AutonomicPhysioFrame(BaseModel):
     tremor_intensity: float = Field(..., ge=0.0, le=1.0)
     airflow_envelope: float = Field(..., ge=0.0, le=1.0)
     is_inhale: bool = False
+    smooth_muscle_contraction: float = Field(default=0.0, ge=0.0, le=1.0)
+    vascular_tumescence: float = Field(default=0.0, ge=0.0, le=1.0)
 
 
 class AudioPhysioExtractionConfig(BaseModel):
@@ -282,9 +286,11 @@ class AudioPhysioVerificationReport(BaseModel):
 
 
 __all__ = [
+    "AETHER_AUTONOMIC_PHYSIO_WIRE_VERSION",
     "MAX_BREATH_ZERO_CROSSING_ERR_MS",
     "MAX_CLOCK_DRIFT_MS",
     "MAX_RESPIRATION_HZ",
+    "MAX_TRACK_B_FAIL_CLOSED_DRIFT_MS",
     "MIN_RESPIRATION_HZ",
     "MIN_VOICING_SEPARABILITY_AUC",
     "PARALINGUISTIC_TAGS",
