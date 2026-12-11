@@ -9,7 +9,8 @@ from __future__ import annotations
 import hashlib
 import struct
 import zlib
-from dataclasses import dataclass
+from collections.abc import Mapping
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Literal
 
@@ -25,6 +26,22 @@ RESOLUTION_TIER_MIN_PX: dict[str, int] = {
 }
 
 
+_MAX_TEXT_CHUNK_DECOMPRESS_BYTES = 65_536
+
+_PROVENANCE_CHUNK_TYPES: frozenset[bytes] = frozenset({b"eXIf", b"c2pa", b"jumb"})
+
+_PROVENANCE_TEXT_TOKENS: tuple[str, ...] = (
+    "c2pa",
+    "synthid",
+    "trainedalgorithmicmedia",
+    "digitalsourcetype",
+    "digital_source_type",
+    "gemini",
+    "nano banana",
+    "xml:com.adobe.xmp",
+)
+
+
 @dataclass(frozen=True)
 class DecodedPngImage:
     """Strictly verified PNG metadata and decoded uint8/uint16 pixel array."""
@@ -35,9 +52,90 @@ class DecodedPngImage:
     color_type: int
     pixels: np.ndarray  # [H, W, 3|4] uint8 (16-bit scaled to uint8 for perceptual metrics)
     sha256: str
+    ancillary_chunks: tuple[str, ...] = ()
+    text_chunks: dict[str, str] = field(default_factory=dict)
+    has_exif: bool = False
+    has_c2pa_or_provenance_hint: bool = False
 
 
-def encode_png_stdlib(image: np.ndarray) -> bytes:
+def _bounded_zlib_inflate(
+    payload: bytes, max_bytes: int = _MAX_TEXT_CHUNK_DECOMPRESS_BYTES
+) -> bytes:
+    """Safely inflate compressed PNG text chunks under an explicit memory cap."""
+    decomp = zlib.decompressobj()
+    out = decomp.decompress(payload, max_bytes + 1)
+    if len(out) > max_bytes or decomp.unconsumed_tail:
+        return out[:max_bytes]
+    return out + decomp.flush()
+
+
+def _parse_ancillary_text_chunk(chunk_type: bytes, chunk_data: bytes) -> tuple[str, str] | None:
+    """Best-effort parser for PNG ``tEXt``, ``zTXt``, and ``iTXt`` metadata chunks."""
+    if chunk_type == b"tEXt":
+        sep = chunk_data.find(b"\x00")
+        if sep <= 0:
+            return None
+        key = chunk_data[:sep].decode("latin-1", errors="replace").strip()
+        val = chunk_data[sep + 1 :].decode("latin-1", errors="replace")
+        return (key, val) if key else None
+    if chunk_type == b"zTXt":
+        sep = chunk_data.find(b"\x00")
+        if sep <= 0 or sep + 2 > len(chunk_data):
+            return None
+        key = chunk_data[:sep].decode("latin-1", errors="replace").strip()
+        comp_method = chunk_data[sep + 1]
+        if comp_method != 0:
+            return None
+        try:
+            raw_val = _bounded_zlib_inflate(chunk_data[sep + 2 :])
+        except zlib.error:
+            return None
+        return (key, raw_val.decode("latin-1", errors="replace")) if key else None
+    if chunk_type == b"iTXt":
+        sep = chunk_data.find(b"\x00")
+        if sep <= 0 or sep + 3 > len(chunk_data):
+            return None
+        key = chunk_data[:sep].decode("latin-1", errors="replace").strip()
+        comp_flag = chunk_data[sep + 1]
+        comp_method = chunk_data[sep + 2]
+        rest = chunk_data[sep + 3 :]
+        lang_sep = rest.find(b"\x00")
+        if lang_sep < 0:
+            return None
+        rest = rest[lang_sep + 1 :]
+        trans_sep = rest.find(b"\x00")
+        if trans_sep < 0:
+            return None
+        text_bytes = rest[trans_sep + 1 :]
+        if comp_flag == 1:
+            if comp_method != 0:
+                return None
+            try:
+                text_bytes = _bounded_zlib_inflate(text_bytes)
+            except zlib.error:
+                return None
+        return (key, text_bytes.decode("utf-8", errors="replace")) if key else None
+    return None
+
+
+def _has_provenance_signal(
+    seen_types: set[bytes],
+    text_chunks: Mapping[str, str],
+) -> bool:
+    if seen_types & _PROVENANCE_CHUNK_TYPES:
+        return True
+    for key, val in text_chunks.items():
+        haystack = f"{key} {val[:256]}".lower()
+        if any(tok in haystack for tok in _PROVENANCE_TEXT_TOKENS):
+            return True
+    return False
+
+
+def encode_png_stdlib(
+    image: np.ndarray,
+    *,
+    text_chunks: Mapping[str, str] | None = None,
+) -> bytes:
     """Encode an ``[H, W]`` (gray), ``[H, W, 3]`` (RGB), or ``[H, W, 4]`` (RGBA) uint8 array as valid PNG bytes."""
     arr = np.asarray(image, dtype=np.uint8)
     if arr.ndim == 2:
@@ -63,9 +161,23 @@ def encode_png_stdlib(image: np.ndarray) -> bytes:
         return struct.pack(">I", len(data)) + raw + struct.pack(">I", zlib.crc32(raw) & 0xFFFFFFFF)
 
     ihdr = struct.pack(">IIBBBBB", w, h, 8, color_type, 0, 0, 0)
+    extra_chunks = b""
+    if text_chunks:
+        for k, v in sorted(text_chunks.items()):
+            key_b = str(k).encode("latin-1", errors="ignore")[:79]
+            if not key_b:
+                continue
+            val_b = str(v).encode("latin-1", errors="replace")
+            extra_chunks += _chunk(b"tEXt", key_b + b"\x00" + val_b)
     rows = [b"\x00" + row_arr[y].tobytes() for y in range(h)]
     compressed = zlib.compress(b"".join(rows), level=6)
-    return PNG_MAGIC + _chunk(b"IHDR", ihdr) + _chunk(b"IDAT", compressed) + _chunk(b"IEND", b"")
+    return (
+        PNG_MAGIC
+        + _chunk(b"IHDR", ihdr)
+        + extra_chunks
+        + _chunk(b"IDAT", compressed)
+        + _chunk(b"IEND", b"")
+    )
 
 
 def write_png_stdlib(path: str | Path, image: np.ndarray) -> Path:
@@ -175,6 +287,9 @@ def decode_png_strict(
     pos = 8
     ihdr_parsed: tuple[int, int, int, int, int, int, int] | None = None
     idat_chunks: list[bytes] = []
+    ancillary_order: list[str] = []
+    ancillary_seen_bytes: set[bytes] = set()
+    text_chunks: dict[str, str] = {}
     seen_iend = False
 
     while pos + 8 <= len(raw):
@@ -208,6 +323,15 @@ def decode_png_strict(
         elif chunk_type == b"IEND":
             seen_iend = True
             break
+        else:
+            ctype_name = chunk_type.decode("ascii", errors="replace")
+            if chunk_type not in ancillary_seen_bytes:
+                ancillary_seen_bytes.add(chunk_type)
+                ancillary_order.append(ctype_name)
+            if chunk_type in (b"tEXt", b"zTXt", b"iTXt"):
+                parsed_kv = _parse_ancillary_text_chunk(chunk_type, chunk_data)
+                if parsed_kv is not None:
+                    text_chunks[parsed_kv[0]] = parsed_kv[1]
 
     if ihdr_parsed is None or not seen_iend or not idat_chunks:
         raise ContractValidationError(
@@ -302,6 +426,10 @@ def decode_png_strict(
         color_type=color_type,
         pixels=pixels,
         sha256=sha256_hex,
+        ancillary_chunks=tuple(ancillary_order),
+        text_chunks=text_chunks,
+        has_exif=b"eXIf" in ancillary_seen_bytes,
+        has_c2pa_or_provenance_hint=_has_provenance_signal(ancillary_seen_bytes, text_chunks),
     )
 
 

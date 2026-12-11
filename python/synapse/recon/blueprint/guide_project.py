@@ -25,9 +25,12 @@ from synapse.io.glb import parse_glb_chunks, read_glb_accessor
 from synapse.io.obj import read_obj_raw
 from synapse.io.png import decode_png_strict
 from synapse.recon.blueprint._vision import (
+    OrthoEnvelope,
     detect_and_crop_calibration_frame,
+    extract_ortho_envelope,
     separate_semantic_guide_channels,
 )
+from synapse.recon.blueprint.nb3_helpers import align_guide_to_ortho_envelope
 from synapse.recon.blueprint.schema import (
     BlueprintAxis,
     GuideSemanticChannel,
@@ -496,6 +499,20 @@ def project_blueprint_guides_onto_mesh(
     total_pts = 0
     hit_pts = 0
 
+    env_by_view: dict[OrthoViewId, OrthoEnvelope] = {}
+    for v_spec in manifest.ortho_views:
+        v_path = (base_dir / v_spec.relpath).resolve()
+        if v_path.is_relative_to(base_dir.resolve()) and v_path.is_file():
+            v_dec = decode_png_strict(v_path, enforce_min_resolution=False)
+            v_pix = v_dec.pixels
+            v_rgb = v_pix[..., :3] if v_pix.shape[-1] == 4 else v_pix
+            env_by_view[v_spec.view_id] = extract_ortho_envelope(
+                v_rgb,
+                view_id=v_spec.view_id,
+                calibration_spec=manifest.calibration_frame,
+                sha256=v_dec.sha256,
+            )
+
     for g_spec in manifest.guides:
         g_path = (base_dir / g_spec.relpath).resolve()
         if not g_path.is_relative_to(base_dir.resolve()):
@@ -507,6 +524,12 @@ def project_blueprint_guides_onto_mesh(
         pix = decoded.pixels
         rgb_u8 = pix[..., :3] if pix.shape[-1] == 4 else pix
         cropped, _ = detect_and_crop_calibration_frame(rgb_u8, manifest.calibration_frame)
+        if g_spec.view_id in env_by_view:
+            cropped, _ = align_guide_to_ortho_envelope(
+                cropped,
+                env_by_view[g_spec.view_id],
+                legend=manifest.color_legend,
+            )
         ch_masks = separate_semantic_guide_channels(cropped, manifest.color_legend)
         _h, _w = cropped.shape[:2]
 

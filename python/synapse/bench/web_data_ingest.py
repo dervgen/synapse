@@ -22,6 +22,12 @@ from typing import Any, Literal
 import numpy as np
 from pydantic import BaseModel, Field, ValidationError, field_validator
 
+from synapse.bench._web_ingest_guards import (
+    AlphaHaloCheckResult,
+    TileableSeamCheckResult,
+    check_alpha_halo_bleed,
+    check_tileable_seam_continuity,
+)
 from synapse.errors import AssetNotFoundError, ContractValidationError
 from synapse.io.png import (
     PNG_MAGIC,
@@ -66,6 +72,8 @@ class WebSynthSampleV1(BaseModel):
     commercial_eval_allowed: bool = True
     resolution_tier: Literal["2k", "4k"] = "2k"
     has_alpha: bool = False
+    expected_clean: bool = True
+    mask_relpath: str | None = None
     holdout_protocol: str = Field(default="cross_light_pair_and_holdout_cv_15deg", min_length=1)
     paired_files: dict[str, str] = Field(..., min_length=1)
 
@@ -250,6 +258,9 @@ def ingest_web_eval_staging(
                 ),
             ) from exc
 
+        is_tileable_sample = (
+            "tileable" in sample.category.lower() or "tileable" in sample.target_benchmark.lower()
+        )
         file_records: dict[str, dict[str, Any]] = {}
         for role, rel_name in sorted(sample.paired_files.items()):
             img_path = meta_path.parent / rel_name
@@ -263,6 +274,18 @@ def ingest_web_eval_staging(
                 decoded.pixels,
                 require_alpha=sample.has_alpha,
             )
+            halo_res: AlphaHaloCheckResult | None = None
+            if sample.has_alpha and decoded.pixels.shape[-1] == 4:
+                halo_res = check_alpha_halo_bleed(
+                    decoded.pixels,
+                    fail_on_violation=sample.expected_clean,
+                )
+            seam_res: TileableSeamCheckResult | None = None
+            if is_tileable_sample and role != "mask":
+                seam_res = check_tileable_seam_continuity(
+                    decoded.pixels,
+                    fail_on_violation=sample.expected_clean,
+                )
             simhash64 = compute_image_simhash64(decoded.pixels)
             task_key = f"{sample.sample_id}:{role}"
 
@@ -275,7 +298,7 @@ def ingest_web_eval_staging(
                     candidate_id=task_key,
                 )
 
-            file_records[role] = {
+            rec_entry: dict[str, Any] = {
                 "relpath": str(img_path.relative_to(root)).replace("\\", "/"),
                 "width": decoded.width,
                 "height": decoded.height,
@@ -284,7 +307,18 @@ def ingest_web_eval_staging(
                 "simhash64": simhash64,
                 "hash_space": "image_perceptual_2d",
                 "transparent_ratio": cb_res.transparent_ratio,
+                "provenance_chunks": {
+                    "ancillary_chunks": list(decoded.ancillary_chunks),
+                    "has_exif": decoded.has_exif,
+                    "has_c2pa_or_provenance_hint": decoded.has_c2pa_or_provenance_hint,
+                    "text_keys": sorted(decoded.text_chunks.keys()),
+                },
             }
+            if halo_res is not None:
+                rec_entry["alpha_halo"] = halo_res.to_dict()
+            if seam_res is not None:
+                rec_entry["tileable_seam"] = seam_res.to_dict()
+            file_records[role] = rec_entry
             new_lock_entries.append(
                 DecontamLockEntry(
                     benchmark=WEB_NB3_LOCK_BENCHMARK,
@@ -342,9 +376,13 @@ __all__ = [
     "PNG_MAGIC",
     "RESOLUTION_TIER_MIN_PX",
     "WEB_NB3_LOCK_BENCHMARK",
+    "AlphaHaloCheckResult",
     "CheckerboardCheckResult",
     "DecodedPngImage",
+    "TileableSeamCheckResult",
     "WebSynthSampleV1",
+    "check_alpha_halo_bleed",
+    "check_tileable_seam_continuity",
     "decode_png_strict",
     "detect_fake_alpha_checkerboard",
     "encode_png_stdlib",

@@ -3,7 +3,7 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
@@ -29,6 +29,10 @@ from synapse.recon.blueprint._vision import (
     separate_semantic_guide_channels,
     split_contact_sheet_and_align,
 )
+from synapse.recon.blueprint.nb3_helpers import (
+    GuideAlignmentReport,
+    align_guide_to_ortho_envelope,
+)
 from synapse.recon.blueprint.schema import load_assembly_blueprint, load_part_manifest
 
 
@@ -44,6 +48,7 @@ class PartValidationReport:
     slice_stacks: list[DecodedSliceStack]
     guide_pixel_counts: dict[str, dict[str, int]]
     part_simhash64: str
+    guide_alignments: dict[str, GuideAlignmentReport] = field(default_factory=dict)
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -55,6 +60,7 @@ class PartValidationReport:
             "cross_view_consistency": self.cross_view.to_dict(),
             "slice_sheets": [s.to_summary_dict() for s in self.slice_stacks],
             "guide_pixel_counts": self.guide_pixel_counts,
+            "guide_alignments": {k: v.to_dict() for k, v in self.guide_alignments.items()},
         }
 
 
@@ -107,6 +113,7 @@ def validate_blueprint_part(
     decontam_lock: DecontamLock | None = None,
     max_view_drift: float = 0.08,
     max_slice_drift: float = 0.10,
+    max_guide_drift: float = 0.05,
     enforce_resolution_tier: bool = False,
 ) -> PartValidationReport:
     """Validate a single ``wireframe_blueprint_pack.v1`` part directory or manifest."""
@@ -155,13 +162,23 @@ def validate_blueprint_part(
         slice_stacks.append(stack)
         simhash_candidates.append(stack.simhash64)
 
+    env_by_view = {env.view_id: env for env in envelopes}
     guide_counts: dict[str, dict[str, int]] = {}
+    guide_alignments: dict[str, GuideAlignmentReport] = {}
     for g_spec in manifest.guides:
         img_path = base_dir / g_spec.relpath
         decoded = decode_png_strict(img_path, enforce_min_resolution=False)
         _verify_file_sha256(decoded, g_spec.sha256, f"{manifest.part_id}:guide:{g_spec.view_id}")
         rgb_u8 = _to_rgb_u8(decoded)
         cropped, _ = detect_and_crop_calibration_frame(rgb_u8, manifest.calibration_frame)
+        if g_spec.view_id in env_by_view:
+            cropped, align_rep = align_guide_to_ortho_envelope(
+                cropped,
+                env_by_view[g_spec.view_id],
+                legend=manifest.color_legend,
+                max_guide_drift=max_guide_drift,
+            )
+            guide_alignments[g_spec.view_id] = align_rep
         masks = separate_semantic_guide_channels(cropped, manifest.color_legend)
         guide_counts[g_spec.view_id] = masks.pixel_counts()
 
@@ -183,6 +200,7 @@ def validate_blueprint_part(
         slice_stacks=slice_stacks,
         guide_pixel_counts=guide_counts,
         part_simhash64=part_simhash,
+        guide_alignments=guide_alignments,
     )
 
 
@@ -192,6 +210,7 @@ def validate_blueprint_pack(
     decontam_lock_path: Path | None = None,
     max_view_drift: float = 0.08,
     max_slice_drift: float = 0.10,
+    max_guide_drift: float = 0.05,
     enforce_resolution_tier: bool = False,
 ) -> PartValidationReport | AssemblyValidationReport:
     """Validate either a single-part pack or a multi-part ``assembly_blueprint.v1`` pack."""
@@ -208,6 +227,7 @@ def validate_blueprint_pack(
             decontam_lock=lock,
             max_view_drift=max_view_drift,
             max_slice_drift=max_slice_drift,
+            max_guide_drift=max_guide_drift,
             enforce_resolution_tier=enforce_resolution_tier,
         )
 
@@ -224,6 +244,7 @@ def validate_blueprint_pack(
             decontam_lock=lock,
             max_view_drift=max_view_drift,
             max_slice_drift=max_slice_drift,
+            max_guide_drift=max_guide_drift,
             enforce_resolution_tier=enforce_resolution_tier,
         )
         part_reports.append(p_report)
@@ -244,9 +265,11 @@ __all__ = [
     "ColorChannelMasks",
     "CrossViewConsistencyReport",
     "DecodedSliceStack",
+    "GuideAlignmentReport",
     "OrthoEnvelope",
     "PartValidationReport",
     "SliceCellReport",
+    "align_guide_to_ortho_envelope",
     "check_cross_view_consistency",
     "detect_and_crop_calibration_frame",
     "extract_ortho_envelope",

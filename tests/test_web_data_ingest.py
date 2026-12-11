@@ -9,6 +9,8 @@ from typing import Any
 import numpy as np
 import pytest
 from synapse.bench.web_data_ingest import (
+    check_alpha_halo_bleed,
+    check_tileable_seam_continuity,
     decode_png_strict,
     detect_fake_alpha_checkerboard,
     encode_png_stdlib,
@@ -316,6 +318,119 @@ def test_license_guard_unconditionally_blocks_web_ai_training_distillation() -> 
 def test_web_data_ingest_and_png_stdlib_within_line_budget() -> None:
     """F-06: both web_data_ingest.py and consolidated synapse/io/png.py remain strictly <= 600 LOC."""
     repo_root = Path(__file__).resolve().parent.parent
-    for rel in ("python/synapse/bench/web_data_ingest.py", "python/synapse/io/png.py"):
+    for rel in (
+        "python/synapse/bench/web_data_ingest.py",
+        "python/synapse/bench/_web_ingest_guards.py",
+        "python/synapse/io/png.py",
+    ):
         lines = len((repo_root / rel).read_text(encoding="utf-8").splitlines())
         assert lines <= 600, f"{rel} exceeded 600 LOC ({lines})"
+
+
+def test_png_ancillary_text_provenance_chunks_roundtrip(tmp_path: Path) -> None:
+    """NB3-OPT-07: pure-stdlib PNG decoder parses tEXt chunks and flags provenance hints."""
+    rgb = _make_studio_portrait(32, 32, bg_grey=128)
+    png_path = tmp_path / "with_meta.png"
+    png_path.write_bytes(
+        encode_png_stdlib(
+            rgb,
+            text_chunks={
+                "Software": "Google Gemini Nano Banana 3",
+                "DigitalSourceType": "trainedAlgorithmicMedia",
+            },
+        )
+    )
+    decoded = decode_png_strict(png_path, force_stdlib=True)
+    assert "tEXt" in decoded.ancillary_chunks
+    assert decoded.text_chunks["Software"] == "Google Gemini Nano Banana 3"
+    assert decoded.has_c2pa_or_provenance_hint is True
+    assert decoded.has_exif is False
+
+
+def test_alpha_halo_bleed_strict_clean_vs_degraded_control_probe(tmp_path: Path) -> None:
+    """NB3-FIX-03 / RQ-03: Alpha Halo fails clean GT (Exit 10) but passes expected_clean=False."""
+    # 1. Clean native RGBA with matching semi-transparent edge RGB -> passes
+    clean_rgba = np.zeros((64, 64, 4), dtype=np.uint8)
+    clean_rgba[16:48, 16:48, :3] = [180, 45, 55]
+    clean_rgba[16:48, 16:48, 3] = 255
+    clean_rgba[14:16, 16:48, :3] = [180, 45, 55]
+    clean_rgba[14:16, 16:48, 3] = 128
+    clean_res = check_alpha_halo_bleed(clean_rgba, fail_on_violation=True)
+    assert clean_res.passed is True
+    assert clean_res.halo_bleed_ratio == 0.0
+
+    # 2. White/grey halo edge bleed on dark crimson foreground -> fails when expected_clean=True
+    halo_rgba = clean_rgba.copy()
+    halo_rgba[14:16, 16:48, :3] = [245, 245, 245]  # white halo fringe
+    halo_rgba[48:50, 16:48, :3] = [128, 128, 128]  # #808080 mannequin bleed
+    halo_rgba[48:50, 16:48, 3] = 120
+    with pytest.raises(ContractValidationError) as exc_halo:
+        check_alpha_halo_bleed(halo_rgba, fail_on_violation=True)
+    assert exc_halo.value.exit_code == ExitCode.CONTRACT_ERROR
+
+    # 3. Same halo image ingested as intentional degraded probe (expected_clean=False) -> passes with report
+    probe_dir = tmp_path / "staging_halo" / "WEB_HALO_PROBE"
+    probe_dir.mkdir(parents=True)
+    (probe_dir / "cutout.png").write_bytes(encode_png_stdlib(halo_rgba))
+    (probe_dir / "sample_meta.json").write_text(
+        json.dumps(
+            {
+                "schema_version": "web_synth_sample.v1",
+                "sample_id": "WEB_HALO_PROBE",
+                "target_benchmark": "couture_bench",
+                "category": "couture_alpha_halo_probe",
+                "has_alpha": True,
+                "expected_clean": False,
+                "paired_files": {"front": "cutout.png"},
+            }
+        ),
+        encoding="utf-8",
+    )
+    ing = ingest_web_eval_staging(tmp_path / "staging_halo", enforce_min_resolution=False)
+    assert ing["status"] == "ok"
+    halo_diag = ing["manifest"]["samples"][0]["files"]["front"]["alpha_halo"]
+    assert halo_diag["passed"] is False
+    assert halo_diag["halo_bleed_ratio"] > 0.5
+
+
+def test_tileable_seam_continuity_strict_vs_degraded_and_staging_hook(tmp_path: Path) -> None:
+    """NB3-OPT-04 / RQ-03: periodic seamless PBR passes; hard border seam fails clean GT (Exit 10)."""
+    h, w = 64, 64
+    yy, xx = np.mgrid[0:h, 0:w].astype(np.float64)
+    # Smooth periodic tileable pattern (identical top/bottom & left/right borders)
+    wave = 0.5 + 0.15 * np.cos(2.0 * np.pi * xx / w) * np.cos(2.0 * np.pi * yy / h)
+    seamless = np.clip(np.stack([wave, wave * 0.85, wave * 0.7], axis=-1) * 255.0, 0, 255).astype(
+        np.uint8
+    )
+    ok_res = check_tileable_seam_continuity(seamless, fail_on_violation=True)
+    assert ok_res.passed is True
+    assert ok_res.max_seam_delta_e00 < 1.0
+
+    # Non-seamless gradient ramp across X (strong left-vs-right step)
+    ramp = np.linspace(40, 220, w, dtype=np.float64)[None, :, None]
+    seamed = np.broadcast_to(ramp, (h, w, 3)).astype(np.uint8).copy()
+    with pytest.raises(ContractValidationError) as exc_seam:
+        check_tileable_seam_continuity(seamed, fail_on_violation=True)
+    assert exc_seam.value.exit_code == ExitCode.CONTRACT_ERROR
+
+    # Ingesting clean seamless texture under tileable_pbr_4k category populates tileable_seam report
+    t_dir = tmp_path / "staging_tile" / "WEB_MAT01"
+    t_dir.mkdir(parents=True)
+    (t_dir / "albedo.png").write_bytes(encode_png_stdlib(seamless))
+    (t_dir / "sample_meta.json").write_text(
+        json.dumps(
+            {
+                "schema_version": "web_synth_sample.v1",
+                "sample_id": "WEB_MAT01",
+                "target_benchmark": "couture_bench",
+                "category": "tileable_pbr_4k",
+                "has_alpha": False,
+                "expected_clean": True,
+                "paired_files": {"albedo": "albedo.png"},
+            }
+        ),
+        encoding="utf-8",
+    )
+    res = ingest_web_eval_staging(tmp_path / "staging_tile", enforce_min_resolution=False)
+    assert res["status"] == "ok"
+    assert res["manifest"]["samples"][0]["files"]["albedo"]["tileable_seam"]["passed"] is True

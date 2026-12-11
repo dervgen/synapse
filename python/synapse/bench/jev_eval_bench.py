@@ -42,6 +42,7 @@ __all__ = [
     "JevEvalReportV1",
     "JevEvalSplitName",
     "JevEvalThresholds",
+    "audit_and_reanchor_masked_pair",
     "audit_simhash_zero_collision",
     "build_face_jev_eval_bundle_from_web_samples",
     "compute_binary_auroc",
@@ -87,6 +88,7 @@ class JevBlindSample(BaseModel):
     trap_detected: bool | None = None
     oracle_4d_score: float | None = Field(default=None, ge=0.0, le=1.0)
     jev_predicted_score: float | None = Field(default=None, ge=0.0, le=1.0)
+    unmasked_drift_delta_e00: float | None = Field(default=None, ge=0.0)
     production_eligible: bool = True
 
 
@@ -512,6 +514,61 @@ def write_jev_eval_report(report: JevEvalReportV1, output_path: Path) -> Path:
     return out.resolve()
 
 
+def audit_and_reanchor_masked_pair(
+    clean_rgb: Any,
+    defect_rgb: Any,
+    edit_mask: Any,
+    *,
+    reanchor: bool = True,
+) -> tuple[Any, float]:
+    """Audit unmasked CIE LAB ΔE00 drift and optionally re-anchor outside-mask pixels (NB3-FIX-01).
+
+    ``edit_mask`` follows NB3 hard-mask semantics: white pixels (``> 127`` for uint8 or
+    ``> 0.5`` for float) denote the edited defect zone; black pixels are protected unmasked
+    background/face pixels.
+    """
+    import numpy as np
+
+    from synapse.style.aces_color import ciede2000_delta_e, rgb_to_lab
+
+    clean = np.asarray(clean_rgb, dtype=np.float64)
+    defect = np.asarray(defect_rgb, dtype=np.float64)
+    if clean.shape != defect.shape or clean.ndim != 3 or clean.shape[-1] < 3:
+        raise ContractValidationError(
+            f"clean_rgb {clean.shape} and defect_rgb {defect.shape} must share [H, W, 3] shape.",
+            agent_fix_hint="Provide matching-resolution clean_ref and defect_sample images.",
+        )
+    if clean.size > 0 and float(np.max(clean)) > 1.5:
+        clean = clean / 255.0
+    if defect.size > 0 and float(np.max(defect)) > 1.5:
+        defect = defect / 255.0
+    clean = np.clip(clean[..., :3], 0.0, 1.0)
+    defect = np.clip(defect[..., :3], 0.0, 1.0)
+
+    mask_arr = np.asarray(edit_mask, dtype=np.float64)
+    if mask_arr.ndim == 3:
+        mask_arr = mask_arr[..., 0]
+    if mask_arr.shape != clean.shape[:2]:
+        raise ContractValidationError(
+            f"Hard-mask shape {mask_arr.shape} must match base image shape {clean.shape[:2]}.",
+            agent_fix_hint="Provide a lossless PNG mask matching EXIF-oriented base_image dimensions.",
+        )
+    thresh = 127.0 if float(np.max(mask_arr)) > 1.5 else 0.5
+    edit_bool = mask_arr > thresh
+    unmasked_bool = ~edit_bool
+
+    if np.any(unmasked_bool):
+        lab_clean = rgb_to_lab(clean, is_linear=False)
+        lab_defect = rgb_to_lab(defect, is_linear=False)
+        de_map = ciede2000_delta_e(lab_clean, lab_defect)
+        unmasked_drift = float(np.mean(de_map[unmasked_bool]))
+    else:
+        unmasked_drift = 0.0
+
+    anchored = np.where(edit_bool[..., None], defect, clean) if reanchor else defect
+    return anchored, round(unmasked_drift, 6)
+
+
 def build_face_jev_eval_bundle_from_web_samples(
     paired_samples: Sequence[Mapping[str, Any]],
     *,
@@ -521,6 +578,7 @@ def build_face_jev_eval_bundle_from_web_samples(
     production_eligible: bool = False,
     split: JevEvalSplitName = "Blind-RoundTrip",
     train_val_simhashes: Sequence[int] = (),
+    reanchor_unmasked: bool = True,
 ) -> JevEvalBundle:
     """Bridge paired NB3 facial hard negatives into a valid ``JevEvalBundle`` (RV-469-08).
 
@@ -562,9 +620,24 @@ def build_face_jev_eval_bundle_from_web_samples(
             arr = arr / 255.0
         return np.clip(arr[..., :3], 0.0, 1.0)
 
-    def _heuristic_probe_prob(rgb: np.ndarray, ref_rgb: np.ndarray, probe_id: str) -> float:
+    def _load_mask(item: Any) -> np.ndarray:
+        if isinstance(item, (str, Path)):
+            decoded = decode_png_strict(Path(item), enforce_min_resolution=False)
+            return np.asarray(decoded.pixels[..., 0], dtype=np.float64)
+        arr = np.asarray(item, dtype=np.float64)
+        return arr[..., 0] if arr.ndim == 3 else arr
+
+    def _heuristic_probe_prob(
+        rgb: np.ndarray,
+        ref_rgb: np.ndarray,
+        probe_id: str,
+        edit_mask: np.ndarray | None = None,
+    ) -> float:
         """Deterministic physical image proxy probability for CPU FaceJevCritic bridge."""
-        diff_l1 = float(np.mean(np.abs(rgb - ref_rgb)))
+        if edit_mask is not None and np.any(edit_mask):
+            diff_l1 = float(np.mean(np.abs(rgb[edit_mask] - ref_rgb[edit_mask])))
+        else:
+            diff_l1 = float(np.mean(np.abs(rgb - ref_rgb)))
         # Measure local high-frequency energy drop (waxy blur) or edge step (seam/ghosting)
         lap_rgb = np.abs(
             rgb[1:-1, 1:-1]
@@ -575,7 +648,13 @@ def build_face_jev_eval_bundle_from_web_samples(
             - 0.25
             * (ref_rgb[:-2, 1:-1] + ref_rgb[2:, 1:-1] + ref_rgb[1:-1, :-2] + ref_rgb[1:-1, 2:])
         )
-        hf_drop = max(0.0, float(np.mean(lap_ref)) - float(np.mean(lap_rgb)))
+        if edit_mask is not None and np.any(edit_mask[1:-1, 1:-1]):
+            inner_mask = edit_mask[1:-1, 1:-1]
+            hf_drop = max(
+                0.0, float(np.mean(lap_ref[inner_mask])) - float(np.mean(lap_rgb[inner_mask]))
+            )
+        else:
+            hf_drop = max(0.0, float(np.mean(lap_ref)) - float(np.mean(lap_rgb)))
         if probe_id == "plastic_wax_skin":
             raw = 0.08 + min(0.88, hf_drop * 18.0 + diff_l1 * 2.5)
         else:
@@ -600,11 +679,24 @@ def build_face_jev_eval_bundle_from_web_samples(
 
         clean_rgb = _load_rgb(rec["clean_ref"], "clean_ref")
         defect_rgb = _load_rgb(rec["defect_sample"], "defect_sample")
+        edit_bool: np.ndarray | None = None
+        unmasked_drift: float | None = None
+        if rec.get("mask") is not None:
+            raw_mask = _load_mask(rec["mask"])
+            defect_rgb, unmasked_drift = audit_and_reanchor_masked_pair(
+                clean_rgb,
+                defect_rgb,
+                raw_mask,
+                reanchor=reanchor_unmasked,
+            )
+            thresh = 127.0 if float(np.max(raw_mask)) > 1.5 else 0.5
+            edit_bool = raw_mask > thresh
+
         clean_hash = int(compute_image_simhash64(clean_rgb), 16)
         defect_hash = int(compute_image_simhash64(defect_rgb), 16)
 
-        prob_clean = _heuristic_probe_prob(clean_rgb, clean_rgb, probe_id)
-        prob_defect = _heuristic_probe_prob(defect_rgb, clean_rgb, probe_id)
+        prob_clean = _heuristic_probe_prob(clean_rgb, clean_rgb, probe_id, edit_mask=edit_bool)
+        prob_defect = _heuristic_probe_prob(defect_rgb, clean_rgb, probe_id, edit_mask=edit_bool)
 
         samples.append(
             JevBlindSample(
@@ -614,6 +706,7 @@ def build_face_jev_eval_bundle_from_web_samples(
                 simhash64=clean_hash,
                 probe_labels={probe_id: 0},
                 probe_probs={probe_id: prob_clean},
+                unmasked_drift_delta_e00=0.0 if unmasked_drift is not None else None,
                 production_eligible=production_eligible,
             )
         )
@@ -627,6 +720,7 @@ def build_face_jev_eval_bundle_from_web_samples(
                 probe_probs={probe_id: prob_defect},
                 is_goodhart_trap=(split == "Blind-Goodhart-Trap"),
                 trap_detected=(prob_defect >= 0.5) if split == "Blind-Goodhart-Trap" else None,
+                unmasked_drift_delta_e00=unmasked_drift,
                 production_eligible=production_eligible,
             )
         )
