@@ -16,7 +16,7 @@
 
 ## 2. 测试环境调度 (`R-ENV-03`)
 
-- **`ubuntu24` (`P0`)**：默认全量闭环（`just py-lint`、`just py-typecheck`、`just py-test tests/ -q`、`just build-native`、`prepare_datasets.py`、`run_cpu_verification.py`），在 `/root/work/workspaces/{user}/{task}/` 隔离运行（依赖同级 `../aether`，共享 `/root/work/cache/bazel`）。当前仓库覆盖 **35 个 Stage**、**42 项 Serving 服务**、**8 份 JSON Schema** 与 **44 条 `justfile` 配方**。
+- **`ubuntu24` (`P0`)**：默认全量闭环（`just py-lint`、`just py-typecheck`、`just py-test tests/ -q`、`just build-native`、`prepare_datasets.py`、`run_cpu_verification.py`），在 `/root/work/workspaces/{user}/{task}/` 隔离运行（依赖同级 `../aether`，共享 `/root/work/cache/bazel`）。当前仓库覆盖 **39 个 Stage**、**42 项 Serving 服务**、**8 份 JSON Schema** 与 **54 条 `justfile` 配方**。
 - **`synapse-colab-gpu` / Colab GPU**：常驻 CPU 回归（`ssh root@synapse-colab-gpu`）；真实 Wan 2.1 / SAM2 / E1–E7 实验按 [synapse-colab-testing](.agents/skills/synapse-colab-testing/SKILL.md) 与 [workenv/google-colab/README.md](workenv/google-colab/README.md) 执行（算存分离于 `MyDrive/dervgen/work/{user}/synapse/`，结束务必 `runtime.unassign`）。
 - **`win-dev` / macOS**：`win-dev` 按需跨平台 GPU 联调；本地 macOS 仅允许毫秒级单测冒烟（如 `pytest tests/test_bench.py -k "test_scenario_create" -v`）。
 - **常用 `just` 任务 (`R-GIT-01`~`03`)**：
