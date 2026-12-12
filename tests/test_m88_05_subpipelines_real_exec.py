@@ -508,7 +508,7 @@ def test_inspect_refine_stage_and_cli_auto_fix_real_defective_obj(
     assert Path(direct["remediated_mesh_path"]).is_file()
 
     defective_report = {
-        "schema_version": "2.0.0",
+        "schema_version": "2.1.0",
         "asset_id": "defective_cube_01",
         "asset_name": "Defective Cube",
         "inspection_timestamp": "2026-12-09T00:00:00Z",

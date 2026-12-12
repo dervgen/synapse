@@ -15,7 +15,7 @@ from pydantic import BaseModel, Field
 
 # Canonical 43 services aligned 1:1 with dervgen_serving.schemas.SERVING_SERVICES
 CANONICAL_FOUNDARY_SERVICE_NAMES: tuple[str, ...] = (
-    # Legacy RFC 0060 / 0093 / 0094 services (12)
+    # Core RFC 0060 / 0093 / 0094 services (12)
     "sam2",
     "human_parsing",
     "trellis",
@@ -69,23 +69,7 @@ CANONICAL_FOUNDARY_SERVICE_NAMES: tuple[str, ...] = (
     "nonverbal_audio_synth",
 )
 
-# Deprecated / legacy aliases retained only for backward-compatible contract parsing
-DEPRECATED_FOUNDARY_SERVICE_NAMES: tuple[str, ...] = (
-    "cotracker",
-    "megasam",
-    "depth_anything",
-    "visual_jev",
-    "delight",
-    "wan",
-    "sdxl",
-    "dust3r",
-    "metric3d",
-    "intrinsic_image",
-)
-
-FOUNDARY_SERVICE_NAMES: tuple[str, ...] = (
-    CANONICAL_FOUNDARY_SERVICE_NAMES + DEPRECATED_FOUNDARY_SERVICE_NAMES
-)
+FOUNDARY_SERVICE_NAMES: tuple[str, ...] = CANONICAL_FOUNDARY_SERVICE_NAMES
 
 FoundaryServiceName = Literal[
     # Canonical 43 dervgen_serving services
@@ -132,16 +116,6 @@ FoundaryServiceName = Literal[
     "hy_motion_1_0_lite",
     "face_morph_edit",
     "nonverbal_audio_synth",
-    "cotracker",
-    "megasam",
-    "depth_anything",
-    "visual_jev",
-    "delight",
-    "wan",
-    "sdxl",
-    "dust3r",
-    "metric3d",
-    "intrinsic_image",
 ]
 
 

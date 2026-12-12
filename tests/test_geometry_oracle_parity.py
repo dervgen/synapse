@@ -590,7 +590,7 @@ class TestNativeVsPythonOracleParity:
         assert hasattr(_c_geometry, "marching_cubes")
         assert hasattr(_c_geometry, "catmull_clark_subdivide")
         assert hasattr(_c_geometry, "unwrap_uv_atlas")
-        assert hasattr(_c_geometry, "bvh_closest_points")
+        assert hasattr(_c_geometry, "kd_tree_closest_points")
 
         # 1. Marching Cubes
         grid = np.zeros((8, 8, 8), dtype=np.float32)
@@ -646,10 +646,10 @@ class TestNativeVsPythonOracleParity:
         assert len(uv_res["uvs"]) > 0
         assert 0.0 <= uv_res["utilization"] <= 1.0
 
-        # 4. BVH / KD-Tree closest points
+        # 4. KD-Tree closest points
         tgt = np.array([[0.0, 0.0, 0.0], [10.0, 0.0, 0.0], [0.0, 10.0, 0.0]], dtype=np.float64)
         queries = np.array([[0.1, 0.2, 0.0], [9.8, -0.1, 0.0]], dtype=np.float64)
-        indices, dists = _c_geometry.bvh_closest_points(tgt, queries)
+        indices, dists = _c_geometry.kd_tree_closest_points(tgt, queries)
         assert list(indices) == [0, 1]
         assert dists[0] < 0.5 and dists[1] < 0.5
 

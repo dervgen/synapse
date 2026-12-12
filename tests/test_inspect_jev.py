@@ -254,7 +254,7 @@ class TestVisualJevCriticEvaluate:
         # All defects should have "accept" action
         assert report.overall_quality_score > 0.8
         assert not report.requires_hitl
-        assert report.schema_version == "2.0.0"
+        assert report.schema_version == "2.1.0"
         assert report.asset_id == "asset_001"
         # All suggested actions should be "accept"
         for d in report.defects:
@@ -320,11 +320,11 @@ class TestVisualJevCriticEvaluate:
         assert int(exc_info.value.exit_code) == 30
 
     def test_report_schema_version(self) -> None:
-        """Report schema version should be 2.0.0."""
+        """Report schema version should be 2.1.0."""
         transport = MockJevTransport()
         critic = VisualJevCritic(transport)
         report = critic.evaluate("a", "b", [])
-        assert report.schema_version == "2.0.0"
+        assert report.schema_version == "2.1.0"
 
     def test_defect_ids_unique(self) -> None:
         """All defect IDs should be unique."""

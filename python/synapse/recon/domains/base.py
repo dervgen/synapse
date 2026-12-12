@@ -340,13 +340,13 @@ class DomainReconPlan:
 
 
 # ---------------------------------------------------------------------------
-# Backward-compatible DomainReconContext
+# Multi-domain DomainReconContext
 # ---------------------------------------------------------------------------
 
 
 @dataclass
 class DomainReconContext(ReconStageContext):
-    """Backward-compatible extension of ``ReconStageContext`` for multi-domain pipelines."""
+    """Multi-domain extension of ``ReconStageContext`` for unified domain pipelines."""
 
     domain: AssetDomain = "generic_rigid"
     representation: RepresentationType = "watertight_mesh"

@@ -106,7 +106,6 @@ from synapse.bridge.hitl import (
     FallbackAction,
     OperatorIdentity,
     PersistentHitlLedger,
-    evaluate_hitl_circuit_breaker,
 )
 from synapse.bridge.sam2_transport import (
     FoundarySAM2Backend,
@@ -177,7 +176,6 @@ __all__ = [
     "decompose_noise_and_bias",
     "detect_fireflies",
     "enforce_distillation_geometry_gate",
-    "evaluate_hitl_circuit_breaker",
     "fgpp_channels_to_gbuffer_inputs",
     "fuse_sam2_cryptomatte",
     "gbuffer_to_fgpp_channels",

@@ -1,15 +1,8 @@
-"""HITL (Human-In-The-Loop) circuit breaker and CommandIR records.
+"""HITL (Human-In-The-Loop) circuit breaker ledger and CommandIR records.
 
-Implements the 15-minute engineering circuit breaker from RFC 0044 §4.4:
-any single asset or shot that exceeds the maximum manual-refinement
-budget triggers a :class:`~synapse.errors.CircuitBreakerError` with a
-domain-specific fallback recommendation.
-
-.. note::
-
-   ``evaluate_hitl_circuit_breaker`` has been moved to :mod:`synapse.errors`
-   (Tier-0) to break the ``refine → bridge`` circular dependency.
-   This module re-exports it for backward compatibility.
+Implements the persistent HITL ledger and Tecton CommandGroupIR serialization
+for RFC 0044 §4.4; ``evaluate_hitl_circuit_breaker`` canonically lives in
+:mod:`synapse.errors` (Tier-0).
 """
 
 from __future__ import annotations
@@ -25,6 +18,7 @@ from pathlib import Path
 from typing import Any, Literal
 
 from synapse.errors import (
+    _DEFAULT_MAX_SECONDS,
     CircuitBreakerError,
     ContractValidationError,
     evaluate_hitl_circuit_breaker,
@@ -35,7 +29,6 @@ __all__ = [
     "CommandIRRecord",
     "OperatorIdentity",
     "PersistentHitlLedger",
-    "evaluate_hitl_circuit_breaker",
     "from_tecton_command_group_ir",
     "to_tecton_command_group_ir",
 ]
@@ -242,12 +235,6 @@ FallbackAction = Literal[
   fall back to single-view decal projection or procedural material.
 """
 
-
-# -----------------------------------------------------------------------
-# Circuit breaker — canonical implementation moved to synapse.errors
-# -----------------------------------------------------------------------
-
-_DEFAULT_MAX_SECONDS: float = 900.0  # 15 minutes (kept for backward compat)
 
 # -----------------------------------------------------------------------
 # Persistent HITL Ledger with cross-process file locking

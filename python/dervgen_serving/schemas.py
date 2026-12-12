@@ -31,7 +31,7 @@ from synapse.models.profiles import (
 DEFAULT_MAX_DECODED_ARRAY_BYTES: int = 256 * 1024 * 1024  # 256 MiB decompression-bomb ceiling
 
 SERVING_SERVICES: tuple[str, ...] = (
-    # Legacy RFC 0060 / 0093 / 0094 services (12 preserved 100% backward-compatible)
+    # Core RFC 0060 / 0093 / 0094 services (12)
     "sam2",
     "human_parsing",
     "trellis",

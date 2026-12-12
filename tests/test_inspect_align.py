@@ -34,7 +34,7 @@ from synapse.inspect.align import (  # noqa: E402
 
 
 class TestInspectionSchemas:
-    """Pydantic schema validation for InspectionReport v2.0."""
+    """Pydantic schema validation for InspectionReport v2.1."""
 
     def test_valid_inspection_report(self) -> None:
         """Minimal valid InspectionReport round-trips correctly."""
@@ -44,7 +44,7 @@ class TestInspectionSchemas:
             inspection_timestamp="2026-01-01T00:00:00Z",
             overall_quality_score=0.95,
         )
-        assert report.schema_version == "2.0.0"
+        assert report.schema_version == "2.1.0"
         assert report.asset_id == "asset-001"
         assert report.defects == []
         assert report.requires_hitl is False
@@ -55,14 +55,14 @@ class TestInspectionSchemas:
         assert restored.asset_id == report.asset_id
 
     def test_schema_version_default(self) -> None:
-        """Schema version defaults to 2.0.0."""
+        """Schema version defaults to 2.1.0."""
         report = InspectionReport(
             asset_id="a",
             asset_name="b",
             inspection_timestamp="t",
             overall_quality_score=0.5,
         )
-        assert report.schema_version == "2.0.0"
+        assert report.schema_version == "2.1.0"
 
     def test_defect_annotation_all_fields(self) -> None:
         """DefectAnnotation3D accepts all fields."""

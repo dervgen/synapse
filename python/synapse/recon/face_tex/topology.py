@@ -561,7 +561,7 @@ def build_uv_transfer_lut(
 ) -> UVTransferLUT:
     """Build a sparse barycentric UVTransferLUT mapping ``src_template`` onto ``dst_template``.
 
-    Uses ``@aether//geo`` ``bvh_closest_points`` when available, falling back to
+    Uses ``@aether//geo`` ``kd_tree_closest_points`` when available, falling back to
     vectorized triangle-centroid KD-Tree + barycentric projection. Computes the
     exact 2x2 orthonormal tangent-frame Jacobian so tangent-space normal maps
     rotate accurately across arbitrarily oriented UV layouts (``G-FT02``, ``NEG-FT06``).
@@ -607,7 +607,7 @@ def build_uv_transfer_lut(
     src_tan = src_template.tangents.astype(np.float64)
     src_bit = src_template.bitangents.astype(np.float64)
 
-    # Find top-K candidate source triangles per query point via @aether//geo BVH
+    # Find top-K candidate source triangles per query point via @aether//geo KD-Tree
     # (when native extension is present) or scipy cKDTree / NumPy centroid fallback.
     centroids = (
         src_verts[src_faces[:, 0]] + src_verts[src_faces[:, 1]] + src_verts[src_faces[:, 2]]
@@ -616,13 +616,13 @@ def build_uv_transfer_lut(
     k_cand = min(12, centroids.shape[0])
     cand_faces: np.ndarray | None = None
     geo = get_aether_geo()
-    if geo is not None and hasattr(geo, "bvh_closest_points"):
+    if geo is not None and hasattr(geo, "kd_tree_closest_points"):
         try:
-            bvh_idx_raw, _ = geo.bvh_closest_points(
+            kdtree_idx_raw, _ = geo.kd_tree_closest_points(
                 np.ascontiguousarray(src_verts, dtype=np.float32),
                 np.ascontiguousarray(q_pts, dtype=np.float32),
             )
-            nearest_v = np.asarray(bvh_idx_raw, dtype=np.int64).ravel()
+            nearest_v = np.asarray(kdtree_idx_raw, dtype=np.int64).ravel()
             if nearest_v.shape[0] == q_pts.shape[0]:
                 # Map each source vertex to its incident triangles (up to k_cand per vertex).
                 n_sv = src_verts.shape[0]

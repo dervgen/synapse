@@ -103,13 +103,6 @@ BUILTIN_EXTERNAL_ASSET_SPECS: tuple[tuple[str, AssetSource, str, str], ...] = (
     ("thingi10k_lattice", AssetSource.THINGI10K, "MIT", "torus"),
 )
 
-# Backwards-compatible lookup aliases for legacy M50/RFC-0063 prototype IDs.
-LEGACY_EXTERNAL_ASSET_ALIASES: dict[str, str] = {
-    "gso_shoe": "gso_sneaker_scan",
-    "gso_camera": "gso_ceramic_mug",
-    "objaverse_chair": "abo_wooden_chair",
-}
-
 _PREPARE_FIX_HINT: str = (
     "Run 'python scripts/prepare_benchmark_assets.py --dataset all --verify' "
     "to stage and verify external assets locally, or set SYNAPSE_EXTERNAL_DATASETS_DIR."
@@ -519,7 +512,7 @@ class AssetRegistry:
         self._entries[entry.name] = entry
 
     def get(self, name: str) -> AssetEntry:
-        """Retrieve an asset entry by name (with legacy alias fallback).
+        """Retrieve an asset entry by canonical name.
 
         Raises
         ------
@@ -528,9 +521,6 @@ class AssetRegistry:
         """
         if name in self._entries:
             return self._entries[name]
-        alias_target = LEGACY_EXTERNAL_ASSET_ALIASES.get(name)
-        if alias_target and alias_target in self._entries:
-            return self._entries[alias_target]
         raise KeyError(f"Asset '{name}' not registered. Available: {sorted(self._entries.keys())}")
 
     def list_all(self) -> list[AssetEntry]:
@@ -701,12 +691,7 @@ class AssetRegistry:
         cache_dir = self._effective_cache_dir()
         cache_dir.mkdir(parents=True, exist_ok=True)
 
-        alias_target = (
-            LEGACY_EXTERNAL_ASSET_ALIASES.get(name) if name not in self._entries else None
-        )
-        entry = self._entries.get(name) or (
-            self._entries.get(alias_target) if alias_target else None
-        )
+        entry = self._entries.get(name)
         effective_source = source if source is not None else (entry.source if entry else None)
         src_sub = (
             effective_source.value
@@ -736,8 +721,6 @@ class AssetRegistry:
         # 2. Local external dataset roots (always checked before remote downloads)
         ext_roots = self._build_local_search_roots(local_root)
         search_names = [name]
-        if alias_target and alias_target != name:
-            search_names.append(alias_target)
 
         local_hit = self._find_local_external(ext_roots, search_names, src_sub)
         if local_hit is not None:
@@ -745,9 +728,7 @@ class AssetRegistry:
             manifest_entry = (
                 None
                 if effective_sha256
-                else _lookup_staged_manifest_entry(
-                    matched_base, cand, alias_target or name, src_sub
-                )
+                else _lookup_staged_manifest_entry(matched_base, cand, name, src_sub)
             )
             manifest_sha = manifest_entry[0] if manifest_entry is not None else ""
             manifest_is_pinned = manifest_entry[1] if manifest_entry is not None else False

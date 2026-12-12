@@ -1,4 +1,4 @@
-"""InspectionReport v2.0 Pydantic schemas.
+"""InspectionReport v2.1 Pydantic schemas.
 
 Defines the wire-format for 3D asset quality inspection reports,
 per-defect annotations with macro-camera metadata, and camera poses
@@ -141,7 +141,7 @@ class DefectAnnotation3D(BaseModel):
 
 
 class InspectionReport(BaseModel):
-    """InspectionReport v2.0 — top-level quality inspection output.
+    """InspectionReport v2.1 — top-level quality inspection output.
 
     Attributes
     ----------
@@ -165,7 +165,7 @@ class InspectionReport(BaseModel):
         Key-value summary of computed quality metrics.
     """
 
-    schema_version: Literal["2.0.0", "2.1.0"] = "2.0.0"
+    schema_version: Literal["2.1.0"] = "2.1.0"
     asset_id: str
     asset_name: str
     inspection_timestamp: str

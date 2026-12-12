@@ -253,9 +253,9 @@ _SCHEMA_FILES: dict[str, dict[str, str]] = {
         "expected_version_field": "schema_version",
         "expected_version_value": "synapse.lora.v1.0",
     },
-    "inspection.v2.0.schema.json": {
+    "inspection.v2.1.0.schema.json": {
         "expected_version_field": "schema_version",
-        "expected_version_value": "2.0.0",
+        "expected_version_value": "2.1.0",
     },
     "refine_session.v1.0.schema.json": {
         "expected_version_field": "schema_version",
@@ -300,7 +300,7 @@ _SCHEMA_PYTHON_ALIGNMENT: dict[str, tuple[str, str, list[str]]] = {
             "target_modules",
         ],
     ),
-    "inspection.v2.0.schema.json": (
+    "inspection.v2.1.0.schema.json": (
         "synapse.inspect.schemas",
         "InspectionReport",
         ["asset_id", "asset_name", "inspection_timestamp", "overall_quality_score"],

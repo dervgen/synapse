@@ -107,27 +107,27 @@ def test_export_recon_fgpp_sequence_roundtrip(tmp_path: Path) -> None:
 
 
 def test_foundary_client_10_services_async_and_tracking_scale() -> None:
-    """PR-194: FoundaryClient supports all services + async polling, plus anchor_metric_scale."""
+    """PR-194: FoundaryClient supports canonical services + async polling, plus anchor_metric_scale."""
     for expected in (
-        "cotracker",
-        "megasam",
-        "depth_anything",
+        "motion_extract",
+        "dust3r_sam2",
+        "diffusion_renderer",
         "trellis",
         "hunyuan3d",
         "sam2",
-        "delight",
-        "wan",
+        "open_delight",
+        "wan4_open",
         "flux",
-        "sdxl",
+        "trellis2",
     ):
         assert expected in FOUNDARY_SERVICE_NAMES
 
     mock_transport = MockFoundaryTransport()
     client = FoundaryClient(mock_transport)
-    resp = client.infer("cotracker", inputs={"num_frames": 4}, async_mode=True)
+    resp = client.infer("motion_extract", inputs={"num_frames": 4}, async_mode=True)
     assert resp.status == "ok"
-    assert resp.service == "cotracker"
-    job_st = mock_transport.submit_job(FoundaryRequest(service="delight", job_id="j1"))
+    assert resp.service == "motion_extract"
+    job_st = mock_transport.submit_job(FoundaryRequest(service="open_delight", job_id="j1"))
     assert job_st.state == "succeeded"
 
     # Unreachable HTTP endpoint fails closed with BackendUnavailableError (exit 30)
@@ -139,7 +139,7 @@ def test_foundary_client_10_services_async_and_tracking_scale() -> None:
     # Tracking Foundary hook + affine metric scale anchoring
     class _TrackStubClient:
         def infer(self, service: str, **kwargs: Any) -> Any:
-            if service == "cotracker":
+            if service == "motion_extract":
                 return type(
                     "R",
                     (),

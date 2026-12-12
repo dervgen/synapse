@@ -34,7 +34,7 @@ def delight_multiview_albedo(
     """Multi-view albedo de-lighting via UV texel-space inverse rendering."""
     if foundary_client is not None:
         resp = foundary_client.infer(
-            "delight",
+            "open_delight",
             inputs={
                 "num_views": int(np.asarray(frames).shape[0]),
                 "shading_model": shading_model,
@@ -443,7 +443,7 @@ def blend_multiview_seams(
 
     if foundary_client is not None:
         resp = foundary_client.infer(
-            "delight",
+            "open_delight",
             inputs={"operation": "graph_cut_seam_blend", "num_views": n_views},
             params={"feather_width": feather_width},
         )

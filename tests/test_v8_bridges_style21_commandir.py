@@ -202,7 +202,7 @@ def test_refine_and_tracking_foundary_calls_send_real_tensors() -> None:
             self, service: str, inputs: dict[str, Any], params: dict[str, Any] | None = None
         ) -> FoundaryResponse:
             recorded.append((service, inputs))
-            if service == "megasam":
+            if service == "dust3r_sam2":
                 return FoundaryResponse(status="ok", outputs={"metric_scale": 1.25})
             crop = decode_foundary_ndarray(inputs["crop_acescg"], dtype=np.float32)
             return FoundaryResponse(
@@ -246,10 +246,10 @@ def test_refine_and_tracking_foundary_calls_send_real_tensors() -> None:
     vid = np.full((3, 16, 16, 3), 90, dtype=np.uint8)
     traj = solve_camera_trajectory(tracks, foundary_client=client, frames=vid)
     assert traj.metric_scale == pytest.approx(1.25)
-    megasam_calls = [inp for svc, inp in recorded if svc == "megasam"]
-    assert len(megasam_calls) == 1
-    assert decode_foundary_ndarray(megasam_calls[0]["frames"]).shape == (3, 16, 16, 3)
-    assert decode_foundary_ndarray(megasam_calls[0]["tracks_2d"]).shape == (3, 12, 2)
+    sfm_calls = [inp for svc, inp in recorded if svc == "dust3r_sam2"]
+    assert len(sfm_calls) == 1
+    assert decode_foundary_ndarray(sfm_calls[0]["frames"]).shape == (3, 16, 16, 3)
+    assert decode_foundary_ndarray(sfm_calls[0]["tracks_2d"]).shape == (3, 12, 2)
 
 
 def test_sam2_multi_point_prompts_centered_dilation_and_empty_combined_mask() -> None:

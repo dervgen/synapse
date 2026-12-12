@@ -8,15 +8,16 @@ from typing import Any
 from unittest.mock import patch
 
 import pytest
+import synapse.bridge.foundary_client as foundary_client_mod
 from dervgen_serving.clip_embedding import (
     CLIP_MODEL_ID,
     DINOV2_MODEL_ID,
     build_vault_callback_payload,
 )
 from dervgen_serving.schemas import SERVING_SERVICES
+from pydantic import ValidationError
 from synapse.bridge.foundary_client import (
     CANONICAL_FOUNDARY_SERVICE_NAMES,
-    DEPRECATED_FOUNDARY_SERVICE_NAMES,
     FOUNDARY_SERVICE_NAMES,
     FoundaryClient,
     FoundaryRequest,
@@ -51,10 +52,24 @@ def test_foundary_client_catalog_matches_all_40_serving_services() -> None:
     """CANONICAL_FOUNDARY_SERVICE_NAMES matches dervgen_serving.schemas.SERVING_SERVICES 1:1."""
     assert set(CANONICAL_FOUNDARY_SERVICE_NAMES) == set(SERVING_SERVICES)
     assert len(CANONICAL_FOUNDARY_SERVICE_NAMES) == 43
-    assert set(DEPRECATED_FOUNDARY_SERVICE_NAMES).isdisjoint(set(CANONICAL_FOUNDARY_SERVICE_NAMES))
-    assert set(FOUNDARY_SERVICE_NAMES) == (
-        set(CANONICAL_FOUNDARY_SERVICE_NAMES) | set(DEPRECATED_FOUNDARY_SERVICE_NAMES)
-    )
+    assert not hasattr(foundary_client_mod, "DEPRECATED_FOUNDARY_SERVICE_NAMES")
+    assert FOUNDARY_SERVICE_NAMES == CANONICAL_FOUNDARY_SERVICE_NAMES
+
+    for retired in (
+        "cotracker",
+        "megasam",
+        "depth_anything",
+        "visual_jev",
+        "delight",
+        "wan",
+        "sdxl",
+        "dust3r",
+        "metric3d",
+        "intrinsic_image",
+    ):
+        assert retired not in FOUNDARY_SERVICE_NAMES
+        with pytest.raises(ValidationError):
+            FoundaryRequest(service=retired)  # type: ignore[arg-type]
 
     client = FoundaryClient(MockFoundaryTransport())
     for svc in ("wan4_open", "open_delight", "face_gnm_fit", "couture_synth", "hy_motion_1_0"):

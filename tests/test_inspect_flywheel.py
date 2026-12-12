@@ -34,7 +34,7 @@ from synapse.inspect.flywheel_exporter import (
 def clean_report() -> dict[str, Any]:
     """InspectionReport with no defects."""
     return {
-        "schema_version": "2.0.0",
+        "schema_version": "2.1.0",
         "asset_id": "test_asset_001",
         "asset_name": "Clean Sphere",
         "inspection_timestamp": "2026-01-01T00:00:00Z",
@@ -48,7 +48,7 @@ def clean_report() -> dict[str, Any]:
 def defective_report() -> dict[str, Any]:
     """InspectionReport with mixed defect actions."""
     return {
-        "schema_version": "2.0.0",
+        "schema_version": "2.1.0",
         "asset_id": "test_asset_002",
         "asset_name": "Defective Model",
         "inspection_timestamp": "2026-01-01T00:00:00Z",

@@ -14,7 +14,6 @@ from typing import Any
 
 from synapse.bridge._foundary_models import (
     CANONICAL_FOUNDARY_SERVICE_NAMES,
-    DEPRECATED_FOUNDARY_SERVICE_NAMES,
     FOUNDARY_SERVICE_NAMES,
     FoundaryJobStatus,
     FoundaryRequest,
@@ -143,7 +142,6 @@ class FoundaryClient:
 
 __all__ = [
     "CANONICAL_FOUNDARY_SERVICE_NAMES",
-    "DEPRECATED_FOUNDARY_SERVICE_NAMES",
     "FOUNDARY_SERVICE_NAMES",
     "_DEFAULT_ENDPOINT_CACHE_TTL_SECONDS",
     "_DEFAULT_MAX_HTTP_RESPONSE_BYTES",

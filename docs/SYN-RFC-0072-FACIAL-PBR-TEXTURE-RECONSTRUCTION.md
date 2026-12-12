@@ -201,7 +201,7 @@ flowchart TB
 2. **精确跨拓扑迁移算子 (`UVTransferLUT`)**：
    - 对于源拓扑 $S$ 与目标拓扑 $T$（预先对齐至统一规范头部空间），对目标 UV 网格中的每个纹素 $(u_T, v_T)$：
      1. 定位所在目标三角形与重心坐标 $\rightarrow$ 计算对应 3D 表面点 $\mathbf{p}_T$；
-     2. 经 `@aether//geo` `bvh_closest_points`（纯 Python 回退至向量化 KD-Tree/三角形投影）在源网格 $S$ 上找到最近面片与重心坐标 $\rightarrow$ 反算源 UV 坐标 $(u_S, v_S)$ 与切空间局部旋转角 $\Delta\theta_{\text{tangent}}$；
+     2. 经 `@aether//geo` `kd_tree_closest_points`（纯 Python 回退至向量化 KD-Tree/三角形投影）在源网格 $S$ 上找到最近面片与重心坐标 $\rightarrow$ 反算源 UV 坐标 $(u_S, v_S)$ 与切空间局部旋转角 $\Delta\theta_{\text{tangent}}$；
      3. 缓存为轻量化 `.npz` 查找表（`src_u`, `src_v`, `valid_mask`, `tangent_rot_cos`, `tangent_rot_sin`）；
    - **标量/颜色贴图**（Albedo/Roughness/AO/Displacement/Thickness/Fuzz）直接做双线性/双三次重采样；
    - **切空间向量贴图**（`normal` / `micro_normal` / `wrinkle_maps`）严格按 `tangent_rot_cos/sin` **同步旋转 $(n_x, n_y)$ 分量并重新单位化**，彻底杜绝跨 UV 迁移时法线朝向错乱！

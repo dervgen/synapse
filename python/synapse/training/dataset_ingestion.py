@@ -55,9 +55,9 @@ DATASET_ATTRIBUTIONS: dict[AssetSource, str] = {
     AssetSource.TANKS_AND_TEMPLES: "Tanks and Temples Benchmark (CC-BY-4.0)",
 }
 
-# Canonical mapping from Synapse-Bench external scenario IDs (and legacy M69 IDs)
-# to the 10 canonical external asset IDs so ExternalCorpusIngestor and Synapse-Bench
-# resolve the exact same staged cache directory.
+# Canonical mapping from Synapse-Bench external scenario IDs to the 10 canonical
+# external asset IDs so ExternalCorpusIngestor and Synapse-Bench resolve the
+# exact same staged cache directory.
 SCENARIO_EXTERNAL_ID_ALIASES: dict[str, str] = {
     # 10 canonical Synapse-Bench scenario IDs -> canonical asset IDs
     "t1_ext_gso_ceramic_mug": "gso_ceramic_mug",
@@ -70,18 +70,11 @@ SCENARIO_EXTERNAL_ID_ALIASES: dict[str, str] = {
     "t3_ext_omni_plush_bear": "omni_plush_bear",
     "t3_ext_thingi10k_gear_mechanism": "thingi10k_gear",
     "t4_ext_thingi10k_lattice_stress": "thingi10k_lattice",
-    # Legacy M69 training corpus IDs -> canonical asset IDs
-    "abo_armchair_frame": "abo_wooden_chair",
-    "abo_table_lamp": "abo_metal_lamp",
-    "omni_sculpted_vase": "omni_plush_bear",
-    "omni_apple_scan": "omni_scanned_fruit",
-    "thingi_mechanical_gear": "thingi10k_gear",
-    "thingi_bracket_mount": "thingi10k_lattice",
 }
 
 
 def resolve_canonical_external_asset_id(asset_or_scenario_id: str) -> str:
-    """Resolve a Synapse-Bench scenario ID or legacy corpus ID to its canonical asset ID."""
+    """Resolve a Synapse-Bench scenario ID to its canonical asset ID."""
     return SCENARIO_EXTERNAL_ID_ALIASES.get(asset_or_scenario_id, asset_or_scenario_id)
 
 

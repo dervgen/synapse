@@ -33,9 +33,9 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+import synapse.bench.registry as registry_mod
 from synapse.bench.registry import (
     BUILTIN_EXTERNAL_ASSET_SPECS,
-    LEGACY_EXTERNAL_ASSET_ALIASES,
     AssetRegistry,
     filter_stage0_quality,
     safe_extract_archive,
@@ -169,15 +169,18 @@ def test_ten_external_scenarios_mirror_schema_and_builtins() -> None:
         assert sc.asset.license in ALLOWED_EXTERNAL_LICENSES
         assert "sha256" in raw_asset
 
-    # Builtin registry has the 10 real external IDs (not the 3 stale IDs),
-    # while legacy aliases remain resolvable via get().
+    # Builtin registry has the 10 canonical external IDs and fails closed on removed legacy aliases.
     reg = AssetRegistry()
     registered_names = {e.name for e in reg.list_all()}
     assert set(EXPECTED_10_ASSET_IDS).issubset(registered_names)
     assert len(BUILTIN_EXTERNAL_ASSET_SPECS) == 10
-    for stale_id, target_id in LEGACY_EXTERNAL_ASSET_ALIASES.items():
+    assert not hasattr(registry_mod, "LEGACY_EXTERNAL_ASSET_ALIASES")
+    for stale_id in ("gso_shoe", "gso_camera", "objaverse_chair"):
         assert stale_id not in registered_names
-        assert reg.get(stale_id).name == target_id
+        with pytest.raises(KeyError):
+            reg.get(stale_id)
+        with pytest.raises(AssetNotFoundError):
+            reg.resolve(stale_id, strict_external=True)
 
 
 def test_stage_and_verify_10_external_assets_via_loopback_mirror_and_neg_tamper(

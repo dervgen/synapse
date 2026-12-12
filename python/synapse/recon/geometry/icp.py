@@ -64,20 +64,20 @@ def refine_pose_6dof(
     accum_r = np.eye(3, dtype=np.float64)
     accum_t = np.zeros(3, dtype=np.float64)
 
-    # Fast KD-Tree / BVH nearest neighbor lookup if available
-    _has_cg_bvh = False
+    # Fast KD-Tree nearest neighbor lookup if available
+    _has_cg_kdtree = False
     _cg = None
     try:
         from synapse.bridge.aether_bridge import get_aether_geo
 
         _cg = get_aether_geo()
-        if _cg is not None and hasattr(_cg, "bvh_closest_points"):
-            _has_cg_bvh = True
+        if _cg is not None and hasattr(_cg, "kd_tree_closest_points"):
+            _has_cg_kdtree = True
     except AttributeError:
-        _has_cg_bvh = False
+        _has_cg_kdtree = False
 
     _has_scipy_tree = False
-    if not _has_cg_bvh:
+    if not _has_cg_kdtree:
         try:
             from scipy.spatial import cKDTree
 
@@ -91,9 +91,9 @@ def refine_pose_6dof(
 
     def _find_nn(source: np.ndarray, target: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
         """Find nearest-neighbor indices and distances from source to target."""
-        if _has_cg_bvh:
+        if _has_cg_kdtree:
             assert _cg is not None
-            return cast(tuple[np.ndarray, np.ndarray], _cg.bvh_closest_points(target, source))
+            return cast(tuple[np.ndarray, np.ndarray], _cg.kd_tree_closest_points(target, source))
         elif _has_scipy_tree:
             target_id = id(target)
             if target_id in _tree_cache:

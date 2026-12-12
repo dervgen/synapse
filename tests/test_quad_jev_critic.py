@@ -6,6 +6,7 @@ import math
 
 import pytest
 from dervgen_serving.schemas import VISUAL_JEV_SERVING_METADATA
+from pydantic import ValidationError
 from synapse.errors import ContractValidationError
 from synapse.inspect.jev_critic import (
     ALL_DEFECT_PROBES,
@@ -113,17 +114,17 @@ def test_quad_jev_critic_13_probes_7_actions_and_per_probe_calibration() -> None
     assert actions_by_cat["uv_checker_distortion_or_mip_bleed"] == "re_cut_uv_seam"
     assert actions_by_cat["rig_joint_collapse_or_candy_wrapper"] == "adjust_rig_weights"
 
-    # Backward-compatible InspectionReport v2.0.0 deserialization
-    v20 = InspectionReport.model_validate(
-        {
-            "schema_version": "2.0.0",
-            "asset_id": "legacy-1",
-            "asset_name": "LegacyCrate",
-            "inspection_timestamp": "2026-12-05T00:00:00Z",
-            "overall_quality_score": 0.95,
-        }
-    )
-    assert v20.schema_version == "2.0.0"
+    # Fail-Closed rejection of retired InspectionReport v2.0.0 schema_version
+    with pytest.raises(ValidationError):
+        InspectionReport.model_validate(
+            {
+                "schema_version": "2.0.0",
+                "asset_id": "legacy-1",
+                "asset_name": "LegacyCrate",
+                "inspection_timestamp": "2026-12-05T00:00:00Z",
+                "overall_quality_score": 0.95,
+            }
+        )
 
     # Dynamic 4-domain evaluate_hi3deval & compute_reward_score
     hi3d = critic.evaluate_hi3deval("asset-quad-1", ["v0.png"])
@@ -176,8 +177,8 @@ def test_cascade_jev_transport_escalates_only_in_gray_zone() -> None:
     assert VISUAL_JEV_SERVING_METADATA.max_lora_rank == 32
     assert VISUAL_JEV_SERVING_METADATA.top_logprobs == 5
 
-    # Verify legacy VisualJevCritic retains 6 probes & v2.0.0 default
+    # Verify 6-probe VisualJevCritic emits canonical v2.1.0 schema_version
     base_critic = VisualJevCritic(MockJevTransport())
-    base_rep = base_critic.evaluate("legacy", "Legacy", ["v0.png"])
-    assert base_rep.schema_version == "2.0.0"
+    base_rep = base_critic.evaluate("base", "Base", ["v0.png"])
+    assert base_rep.schema_version == "2.1.0"
     assert len(base_rep.probe_severities) == 6

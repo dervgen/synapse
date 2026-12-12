@@ -37,7 +37,7 @@ def _nearest_neighbor_distances(
 ) -> np.ndarray:
     """Compute exact Euclidean nearest-neighbour distance from each *src* point to *tgt*.
 
-    Uses ``aether_geo.bvh_closest_points`` when the native extension is available,
+    Uses ``aether_geo.kd_tree_closest_points`` when the native extension is available,
     falling back to a pure NumPy brute-force / scipy KDTree implementation otherwise.
     """
     if len(src) == 0 or len(tgt) == 0:
@@ -46,9 +46,9 @@ def _nearest_neighbor_distances(
     from synapse.bridge.aether_bridge import get_aether_geo
 
     geo = get_aether_geo()
-    if geo is not None:
+    if geo is not None and hasattr(geo, "kd_tree_closest_points"):
         try:
-            _, dists = geo.bvh_closest_points(tgt, src)
+            _, dists = geo.kd_tree_closest_points(tgt, src)
             return np.asarray(dists, dtype=np.float64)
         except (RuntimeError, ValueError, TypeError, AttributeError):
             pass
