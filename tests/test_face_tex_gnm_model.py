@@ -224,12 +224,14 @@ def test_gnm_synthetic_forward_equivalence_and_uv_seam_splitting(tmp_path: Path)
     assert tpl.faces.shape == (2, 3)
 
 
-def test_uv_transfer_lut_uses_aether_geo_bvh_when_present(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Verify build_uv_transfer_lut exercises get_aether_geo().bvh_closest_points fast-path."""
+def test_uv_transfer_lut_uses_aether_geo_kdtree_when_present(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Verify build_uv_transfer_lut exercises get_aether_geo().kd_tree_closest_points fast-path."""
     calls: list[int] = []
 
     class _MockGeo:
-        def bvh_closest_points(
+        def kd_tree_closest_points(
             self, target: np.ndarray, queries: np.ndarray
         ) -> tuple[np.ndarray, np.ndarray]:
             calls.append(queries.shape[0])

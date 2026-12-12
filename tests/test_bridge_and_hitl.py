@@ -23,12 +23,12 @@ from synapse.bridge.foundary_client import (
 from synapse.bridge.hitl import (
     CommandIRRecord,
     OperatorIdentity,
-    evaluate_hitl_circuit_breaker,
 )
 from synapse.errors import (
     BackendUnavailableError,
     CircuitBreakerError,
     ContractValidationError,
+    evaluate_hitl_circuit_breaker,
 )
 
 # ===================================================================

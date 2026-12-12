@@ -166,7 +166,7 @@ class TestStyleProfileAlignment:
 _SCHEMA_FILENAMES = [
     "job_bundle.v1.0.schema.json",
     "lora.v1.0.schema.json",
-    "inspection.v2.0.schema.json",
+    "inspection.v2.1.0.schema.json",
     "refine_session.v1.0.schema.json",
     "bundle.v1.0.schema.json",
     "fgpp.v1.0.schema.json",
@@ -245,8 +245,8 @@ class TestJsonSchemas:
         assert "pattern" in schema["properties"]["adapter_sha256"]
 
     def test_inspection_schema_defect_categories(self) -> None:
-        """Inspection v2.0 schema has all 13 canonical defect categories."""
-        path = _SCHEMAS_DIR / "inspection.v2.0.schema.json"
+        """Inspection v2.1.0 schema has all 13 canonical defect categories."""
+        path = _SCHEMAS_DIR / "inspection.v2.1.0.schema.json"
         schema = json.loads(path.read_text(encoding="utf-8"))
         defect_schema = schema["$defs"]["DefectAnnotation3D"]
         categories = defect_schema["properties"]["category"]["enum"]

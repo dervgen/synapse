@@ -61,6 +61,8 @@ def test_wire_guard_covers_all_canonical_schemas_and_syn_rfc_0073_0076() -> None
     assert "asset_recon_spec.v1.schema.json" in wg._SCHEMA_FILES
     assert "style_profile.v2.1.0.schema.json" in wg._SCHEMA_FILES
     assert "style_profile.v2.0.0.schema.json" not in wg._SCHEMA_FILES
+    assert "inspection.v2.1.0.schema.json" in wg._SCHEMA_FILES
+    assert "inspection.v2.0.schema.json" not in wg._SCHEMA_FILES
     assert "inspection.v1.0.schema.json" not in wg._SCHEMA_FILES
     assert wg._check_json_schemas() == []
     assert wg._check_syn_rfc_0073_0076_contracts() == []

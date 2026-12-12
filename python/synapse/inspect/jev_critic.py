@@ -7,7 +7,7 @@ Provides:
 - ``MockJevTransport``: Deterministic 13-probe test transport
 - ``JevProbeSpec`` & ``PROBE_REGISTRY``: 13-probe taxonomy across geometry/topology/rigging/texture
 - ``JevViewBundle``: <=8-image per-request multimodal view router with prefix-cache grouping
-- ``VisualJevCritic``: Backward-compatible 6-probe temperature-scaled critic (v2.0.0)
+- ``VisualJevCritic``: 6-probe temperature-scaled appearance/geometry critic (v2.1.0)
 - ``QuadJevCritic``: Full 13-probe Quad/Rig/UV + appearance critic (v2.1.0)
 - ``EnsembleJevCritic``: Multi-critic weighted ensemble with partial-failure tolerance
 
@@ -277,7 +277,7 @@ class JevViewBundle:
         max_images: int = MAX_IMAGES_PER_PROMPT,
         strict_limit: bool = False,
     ) -> JevViewBundle:
-        """Build a view bundle from a legacy flat list of image URIs."""
+        """Build a view bundle from a flat list of image URIs."""
         uris = [u for u in image_uris if isinstance(u, str) and u.strip()]
         if strict_limit and len(uris) > max_images:
             raise ContractValidationError(
@@ -668,7 +668,7 @@ def _extract_yes_no_logprobs(
 
 
 # -------------------------------------------------------------------
-# Visual Jev Critic (base 6 probes, v2.0.0) & QuadJevCritic (13 probes, v2.1.0)
+# Visual Jev Critic (base 6 probes) & QuadJevCritic (13 probes), v2.1.0
 # -------------------------------------------------------------------
 
 
@@ -676,7 +676,7 @@ class VisualJevCritic:
     """Calibrated VLM-based 3D asset defect detector with per-probe temperatures."""
 
     DEFECT_PROBES: ClassVar[list[DefectCategory]] = list(BASE_DEFECT_PROBES)
-    REPORT_SCHEMA_VERSION: ClassVar[Literal["2.0.0", "2.1.0"]] = "2.0.0"
+    REPORT_SCHEMA_VERSION: ClassVar[Literal["2.1.0"]] = "2.1.0"
 
     SEVERITY_HITL_THRESHOLD: float = 0.7
     SEVERITY_AUTO_THRESHOLD: float = 0.3
@@ -1130,7 +1130,6 @@ class QuadJevCritic(VisualJevCritic):
     """RFC 0105 / 0106 full 13-probe Quad/Rig/UV + appearance calibrated critic (v2.1.0)."""
 
     DEFECT_PROBES: ClassVar[list[DefectCategory]] = list(ALL_DEFECT_PROBES)
-    REPORT_SCHEMA_VERSION: ClassVar[Literal["2.0.0", "2.1.0"]] = "2.1.0"
 
 
 class EnsembleJevCritic:

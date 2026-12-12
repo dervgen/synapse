@@ -276,7 +276,7 @@ class TestHypothesisJsonSchemaParity:
             (_SCHEMAS_DIR / "bundle.v1.0.schema.json").read_text(encoding="utf-8")
         )
         self.inspection_report_schema = json.loads(
-            (_SCHEMAS_DIR / "inspection.v2.0.schema.json").read_text(encoding="utf-8")
+            (_SCHEMAS_DIR / "inspection.v2.1.0.schema.json").read_text(encoding="utf-8")
         )
 
     @settings(max_examples=10, derandomize=True, deadline=None)

@@ -104,9 +104,9 @@ def _nearest_indices_and_distances(
         return np.zeros(len(src), dtype=np.int64), np.zeros(len(src), dtype=np.float64)
 
     geo = get_aether_geo()
-    if geo is not None and hasattr(geo, "bvh_closest_points"):
+    if geo is not None and hasattr(geo, "kd_tree_closest_points"):
         try:
-            idx, dists = geo.bvh_closest_points(tgt, src)
+            idx, dists = geo.kd_tree_closest_points(tgt, src)
             return np.asarray(idx, dtype=np.int64), np.asarray(dists, dtype=np.float64)
         except (RuntimeError, ValueError, TypeError, AttributeError):
             pass

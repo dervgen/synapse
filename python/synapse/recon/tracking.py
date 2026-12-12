@@ -333,7 +333,7 @@ def solve_point_tracks(
 
     if foundary_client is not None:
         resp = foundary_client.infer(
-            "cotracker",
+            "motion_extract",
             inputs={"num_frames": num_frames, "height": height, "width": width},
             params={"num_points": num_points},
         )
@@ -946,7 +946,7 @@ def solve_camera_trajectory(
                 np.asarray(tracks_3d, dtype=np.float32)
             )
         resp = foundary_client.infer(
-            "megasam",
+            "dust3r_sam2",
             inputs=megasam_inputs,
             params={"intrinsics": intrinsics},
         )

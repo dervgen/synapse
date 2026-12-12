@@ -1174,7 +1174,3 @@ class GeminiOmniAdapter(_BaseCloudAdapter):
     @property
     def _supports_normal_guide(self) -> bool:
         return True
-
-
-# Alias for backward and cross-subsystem compatibility
-HttpSegmentTransport = HttpCloudTransport

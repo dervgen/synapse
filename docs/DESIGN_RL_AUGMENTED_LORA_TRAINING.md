@@ -241,7 +241,7 @@ flowchart TD
    - **接触与平衡一致性（Y-Up ZMP 支撑多边形裕度）**：利用全身质量分布计算质心 $\mathbf{c} = (c_x, c_y, c_z)$ 与加速度 $\ddot{\mathbf{c}}$，在 Synapse Y-Up 坐标系（重力 $\mathbf{g} = (0, -g, 0)$）下计算零力矩点投影 $(p_x, p_z)$：
      $$p_x = c_x - \frac{c_y}{g + \ddot{c}_y}\ddot{c}_x, \quad p_z = c_z - \frac{c_y}{g + \ddot{c}_y}\ddot{c}_z$$
      结合 `foot_sliding_cm` 校验支撑相（Stance）下 $(p_x, p_z)$ 到双足凸包（Convex Hull）的有符号边距与足部水平滑移；
-   - **连续穿透深度（Continuous BVH Penetration）**：复用 `aether_geo.bvh_closest_points` 计算交叉面或人体自穿插的最大/均方根穿透深度（替代原始二值布尔判定，提供连续物理梯度的软分数）。
+   - **连续穿透深度（Continuous BVH Penetration）**：复用 `aether_geo.kd_tree_closest_points` 计算交叉面或人体自穿插的最大/均方根穿透深度（替代原始二值布尔判定，提供连续物理梯度的软分数）。
 3. **`MuJoCoPhysicsEvaluator` (`physics/mujoco_evaluator.py`, 可选 `[physics]` Extra)**：
    - 函数内懒加载 `import mujoco`；当指定 `backend="mujoco"` 但缺失包时抛出 `BackendUnavailableError(30)`；仿真发散（NaN 状态/剧烈爆炸）或超出单资产墙钟时间上限时立即终止并抛出 `PhysicsSimulationError(62)`；
    - 预留 `FulgurJoltPhysicsEvaluator` 接口槽位待未来 `fulgur::dynamics` 导出 Python C-ABI 后无缝接入。

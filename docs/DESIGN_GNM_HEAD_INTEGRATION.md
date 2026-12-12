@@ -51,7 +51,7 @@ sources:
 flowchart TB
     subgraph T0["Tier 0 — Foundation"]
         ERR["synapse.errors<br/>AssetNotFoundError(20) / BackendUnavailableError(30)<br/>ContractValidationError(10) / QualityGateError(40)"]
-        BRG["synapse.bridge.aether_bridge<br/>get_aether_geo().bvh_closest_points"]
+        BRG["synapse.bridge.aether_bridge<br/>get_aether_geo().kd_tree_closest_points"]
     end
 
     subgraph T1["Tier 1 — Shared Services"]
@@ -338,7 +338,7 @@ FaceTexRecipe = Literal[
    - 观察：`rasterize_uv_geometry(verts, nrms, faces, uvs, res)` 的 UV 三角面覆盖关系 `(tri_idx (R,R), w0 (R,R), w1 (R,R), valid (R,R))` **仅取决于 `(faces, uvs, resolution)`，对同一 `FaceFitState` 的全部帧完全不变！**
    - 在 `uv_bake.py` 新增 `build_static_uv_raster_cache(faces, uvs, resolution)`，每批次只执行一次 UV 光栅化（`24,820` 面约 60–90 ms），后续每帧（5 视角或 60 帧视频）通过纯向量化索引 `w0*V[i0] + w1*V[i1] + w2*V[i2]` 在 **`< 3 ms/帧`** 内求出 `pos_uv` 与 `nrm_uv`（整体提速 **10–30×**）！
 2. **`UVTransferLUT` 真正接线 `@aether//geo` BVH + `k_cand=12` 回退**：
-   - 在 `topology.py:build_uv_transfer_lut` 优先调用 `synapse.bridge.aether_bridge.get_aether_geo().bvh_closest_points`（若原生扩展可用）；
+   - 在 `topology.py:build_uv_transfer_lut` 优先调用 `synapse.bridge.aether_bridge.get_aether_geo().kd_tree_closest_points`（若原生扩展可用）；
    - 纯 Python `cKDTree` 回退将 `k_cand` 从 `6` 提升至 `12`，避免 GNM 唇缘/眼睑/耳廓高长宽比三角面漏检，并满足 `dervgen_head_v1 <-> gnm_v3` 往返 `PSNR >= 38 dB`、法线角度误差 `<= 1.5°`。
 
 ---

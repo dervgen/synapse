@@ -36,15 +36,15 @@ def _require_or_skip(mod: object | None, name: str) -> None:
 
 
 def test_foundary_rfc0060_services_and_serving_recipes_catalog() -> None:
-    """Verify RFC 0060 Foundary service schemas and recipe discovery client."""
+    """Verify canonical Foundary service schemas and recipe discovery client."""
     expected: tuple[FoundaryServiceName, ...] = (
         "sam2",
-        "dust3r",
-        "metric3d",
-        "cotracker",
+        "dust3r_sam2",
+        "motion_extract",
         "wham",
         "trellis",
-        "intrinsic_image",
+        "open_delight",
+        "diffusion_renderer",
     )
     for svc in expected:
         assert svc in FOUNDARY_SERVICE_NAMES

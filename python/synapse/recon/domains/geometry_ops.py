@@ -11,8 +11,6 @@ from collections import Counter, defaultdict
 
 import numpy as np
 
-from synapse.bridge.aether_bridge import get_aether_geo
-
 # ---------------------------------------------------------------------------
 # Topology & Boundary Loop Analysis
 # ---------------------------------------------------------------------------
@@ -220,25 +218,6 @@ def compute_signed_distances_to_proxy(
     # Generalized winding number sign: |W(p)| > 0.5 => inside (-1.0), else outside (+1.0)
     wn = _generalized_winding_numbers(pts, f0_all, f1_all, f2_all)
     wn_sign = np.where(np.abs(wn) > 0.5, -1.0, 1.0)
-
-    geo = get_aether_geo()
-    if geo is not None and hasattr(geo, "bvh_closest_points"):
-        try:
-            res = geo.bvh_closest_points(
-                pts.astype(np.float32),
-                pv.astype(np.float32),
-                pf.astype(np.int32),
-            )
-            if isinstance(res, dict) and "closest_points" in res:
-                closest = np.asarray(res["closest_points"], dtype=np.float64)
-                face_ids = np.asarray(res.get("face_indices", []), dtype=np.int64)
-                if len(face_ids) == len(pts) and len(pf) > 0:
-                    fn = fn_all[face_ids]
-                    diff = pts - closest
-                    dist = np.linalg.norm(diff, axis=1)
-                    return wn_sign * dist, closest, fn
-        except (RuntimeError, ValueError, TypeError, AttributeError):
-            pass
 
     # Vectorized exact point-to-triangle projection against top-K nearest face centroids
     n_q = len(pts)
