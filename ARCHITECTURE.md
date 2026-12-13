@@ -1,10 +1,10 @@
 ---
 type: Architecture
 title: "Synapse 整体目标审查、系统架构与跨文档对齐总纲 (Architecture & System Design SSOT)"
-description: "synapse (Layer 2.5) 系统分层架构、五条负向边界、模块目录树、统一 CLI 语法、40 项 JobBundle Stage、43 项 Serving 服务、8 份 JSON Schema、三级质量门禁与 ACEScg 色彩主链的唯一权威事实源（SSOT）。"
+description: "synapse (Layer 2.5) 面向电影与游戏的 AI 原生 3D 资产构建流水线算法核系统分层架构、五方生态边界、模块目录树、统一 CLI 语法、40 项 JobBundle Stage、43 项 Serving 服务、8 份 JSON Schema、三级质量门禁与 ACEScg 色彩主链的唯一权威事实源（SSOT）。"
 tags: [synapse, architecture, ssot]
 status: active
-last_revised: 2026-12-12
+last_revised: 2026-12-13
 stale_after: 2027-11-19T00:00:00Z
 ---
 # Synapse 整体目标审查、系统架构与跨文档对齐总纲 (Architecture & System Design SSOT)
@@ -22,57 +22,66 @@ stale_after: 2027-11-19T00:00:00Z
 
 ## 1. 核心定位与生态边界
 
-### 1.1 仓库定位（Layer 2.5 Python GPU Worker, Interop SDK & RFC 0093 GPU Serving Sidecar）
-> **`synapse` 是 DervGen 生态 Layer 2.5 的“3D CG 渲染与神经视频生成互操作算法 SDK、无状态推理容器执行核（Worker Runtime）与跨模态往返评测基准（`Synapse-Bench`）”。**
+### 1.1 仓库定位（Layer 2.5 AI 原生 3D 资产构建流水线算法核 · `v8.1.3` 实态 → `v9.0` 目标转型）
+> **`synapse` 是 DervGen 生态 Layer 2.5 的“面向电影与游戏生产的 AI 原生 3D 资产构建流水线算法核心（Python 算法 SDK、无状态 `JobBundleWorker` 执行核、受控单卡 GPU 推理侧车与 3D 资产评测基准）”。**
 
-它致力于解决 **“确定性 3D 物理渲染（时空几何与辐射度量）”** 与 **“潜空间神经视频扩散模型（时序潜变量分布）”** 之间的表示鸿沟，在生态中以三种严格形态被调用：
-1. **Python 算法库 (`import synapse`)**：供 `foundary` 上的 GPU 推理容器（`Wan 2.1`、`SAM2`、风格提取、局部修复合成）与逆向重建反演管线直接调用；
-2. **无状态作业执行 CLI (`synapse worker run --bundle ...`)**：由 `render-farm`（Go）下发自洽 `JobBundle` 闭包启动单次容器进程，读取输入 EXR/视频、执行张量计算、写出结果并退出；遵循确定性退出状态码（`0 / 10 / 20 / 30 / 40 / 50 / 60 / 61 / 62`）；
-3. **离线评测 CLI (`synapse-bench ...`)**：在 `ubuntu24` 或 GPU 节点上执行 T1–T5 场景正向生成与逆向重建往返评测，输出纯 JSON 与自包含 HTML 诊断报告。
-4. **RFC 0093 无状态单卡 GPU 容器推理侧车 (`python/dervgen_serving/`, `v1.0.0`)**：受控于 Go `foundary` 的单卡 GPU 容器推理适配侧车（`127.0.0.1:8080`，Bearer 鉴权 + CORS 白名单 + 服务端权威 `strict_real_3d=True` Fail-Closed + `VRAMBudgetManager` LRU），严禁承担有状态业务 BFF/数据库/队列，且单向依赖 `synapse`。
+> [!IMPORTANT]
+> **战略定位校准 (`2026-12-13` · `PLAN-0239` / [design-synapse-v9-ai-3d-asset-core.md](docs/design-synapse-v9-ai-3d-asset-core.md))**：
+> - **`synapse` 核心目的**：构建面向电影、游戏等工业生产的 3D 资产，聚焦**基于最新 AI 进展的 3D 资产流水线算法核心**（AI 3D 模型重建与原生生成、AI 运动捕捉/文本动作生成/自动绑骨、LLM/VLM 大模型直接 3D 建模、神经去光照与写实数字人 PBR、AI 3D 质检 `Visual-JEV` / Test-Time Scaling 与 3D RLVR 后训练），**并在流水线内按需综合调用下层经典确定性算法与渲染核**；
+> - **生态五方硬边界**：
+>   1. **传统经典确定性算法与双轨渲染核 → `aether` / `fulgur` / `caelum-core`**：经典几何/流形/精确布尔/重拓扑/UV/LOD/CoACD/烘焙、骨骼/IK/Motion Matching、物理仿真（Jolt/VBD-XPBD）、ACEScg 色彩与实时/离线渲染核全部归属下层，严禁在 `synapse` 内重复造经典轮子；
+>   2. **场景/空间定位/镜头/世界设定/情节中间语言库 → `wgp` (Layer 0.5)**：作为全生态统一语义中间语言库，向下编译为 `SceneStageIR`，并作为 `synapse` 大模型直接建模（`WGP-Geo`）的原生语义基底；
+>   3. **交互式 3D 工具与创作工作台 → `forgekit` 及其派生工坊**（`asset-forge` / `scene-forge` / `film-studio` / `avatar-stage` / `game-recon` / `grand-studio` / `kalpa`）：全部视口、交互编辑、审阅面板、MCP 工具与 Agent 会话编排、HITL `CommandIR` 录制审批与工坊 BFF 均归属工坊工具层；
+>   4. **云端算力、DAG 调度与资产 DAM → Go `foundary` / `render-farm` / `asset-vault`**；
+>   5. **历史 CG↔神经视频生成互操作栈**：`v8.1.3` 代码库中仍保留 `adapters/`、`composite/`、`refine/` 及 50 场景视频基准（下文 `§3` 如实反映当前 `v8.1.3` 实装基线），将在 `PLAN-0239` 中逐步隔离为可选 `video_legacy` 域，不再作为 `synapse` 主定位。
+
+在生态中，`synapse` 以四种严格形态被调用：
+1. **Python 算法库 (`import synapse`)**：提供 AI 3D 重建与原生生成、AI 动捕与自动绑骨、LLM/VLM 大模型直接建模、写实人脸/数字人神经 PBR 与 AI 3D 质检等纯算法流水线 API，并在关键环节调用 `@aether` / `fulgur` / `caelum-core` 经典核与 `wgp` 中间语言；
+2. **无状态作业执行 CLI (`synapse worker run --bundle ...`)**：由 `render-farm`（Go）下发自洽 `JobBundle` 闭包启动单次容器进程，执行 3D 资产构建、质检或后训练阶段计算并退出；遵循确定性退出状态码（`0 / 10 / 20 / 30 / 40 / 50 / 60 / 61 / 62`）；
+3. **离线 3D 评测 CLI (`synapse-bench ...`)**：在 `ubuntu24` 或 GPU 节点上执行 `ReconBench-v1`、`FaceTexBench-v2`、`MotionBench`、`WGP-RoundTrip-Bench` 及历史往返评测，输出纯 JSON 与自包含 HTML 诊断报告；
+4. **受控单卡 GPU 容器推理侧车 (`python/dervgen_serving/`, `v1.1.0` · `RFC 0093/0099/0116`)**：受控于 Go `foundary` 的单卡 GPU 推理适配侧车（`127.0.0.1:8080`，Bearer 鉴权 + CORS 白名单 + 服务端权威 `strict_real_3d=True` Fail-Closed + `VRAMBudgetManager` LRU），严禁承担有状态业务 BFF/数据库/队列，且单向依赖 `synapse`。
 
 ### 1.2 跨仓协同拓扑与职责切分
 
 ```mermaid
 flowchart TD
-    subgraph L4_L3 ["Layer 4 & 3: 创作工作台与业务编排 (Go / TypeScript)"]
-        GS["grand-studio (DervGen Studio)<br/>HITL 审阅面板 / JobBundle 签发"]
-        FS_SF["film-studio + scene-forge + wgp<br/>阶段①: 白模布景 / 运镜规划 / metadata.json"]
-        AF["asset-forge<br/>阶段③: 水密重拓扑修线 / 去光照笔刷修脏"]
-        AV["asset-vault (Go :8083)<br/>OpenUSD 资产库 / D_pair 训练对归档"]
+    subgraph L4_L3 ["Layer 4 & 3: 交互式 DCC 派生工坊与资产中枢 (TypeScript / Go)"]
+        GS["grand-studio / asset-forge / scene-forge / film-studio / avatar-stage<br/>交互工具 / WebGPU 视口 / MCP 会话 / HITL 审阅 / 资产精修"]
+        FG["forgekit (Layer 2.5 交互工具底座 + :8086 Go 网关)<br/>157 MCP 工具 · Gizmo · 雕刻会话池 · Agent 空间会话编排"]
+        AV["asset-vault (Go :8083)<br/>OpenUSD/GLB 资产库 / pgvector 检索 / 训练样本归档"]
     end
 
-    subgraph L25_Interop ["Layer 2.5: 神经-物理互操作 SDK、无状态 Worker 与 RFC 0093 推理侧车"]
-        SYN["★ synapse (Python SDK, Stateless Worker & dervgen_serving)<br/>render_core 底层光栅 · FGPP PySDK · 双轨模型 Adapter<br/>风格提取对齐 · 3D+SAM2 局部合成 · 物理驱动 RSI · Synapse-Bench 评测"]
+    subgraph L25_Interop ["Layer 2.5: AI 原生 3D 资产构建流水线算法核 (Python SDK / Worker / Thin Serving)"]
+        SYN["★ synapse (AI 3D Asset Pipeline Core & dervgen_serving)<br/>流水线 A: AI 3D 重建与原生生成 (TRELLIS.2/Direct3D/Part3D/神经 PBR)<br/>流水线 B: AI 动捕/自动绑骨/数字人 (AllTracker/Kimodo/UniRig/GNM-v3)<br/>流水线 C: LLM/VLM 大模型直接 3D 建模 (WGP-Geo + Qwen4/DeepSeek)<br/>流水线 D: AI 3D 质检 (Visual-JEV) / Best-of-N / 3D RLVR 后训练"]
     end
 
-    subgraph L2_Compute ["Layer 2: 离线光追内核与分布式渲染农场"]
-        RF["render-farm (Go :8084)<br/>NewHybridVideoRenderDAG 分布式调度"]
-        CC["caelum-core (C++20/CUDA)<br/>Track A 16-64 SPP 光追 FGPP & 光学增量层"]
+    subgraph L2_Compute ["Layer 2: 离线经典光追核与分布式计算调度"]
+        RF["render-farm (Go :8084)<br/>多阶段 DAG 编排与 JobBundle 派发"]
+        CC["caelum-core (C++20/CUDA)<br/>传统经典离线路径追踪 & OpenPBR 真值渲染"]
     end
 
-    subgraph L1_Engine ["Layer 1: 实时渲染引擎与算力容器调度底座"]
-        FUL["fulgur (C++20)<br/>Track B 毫秒级 (<2ms) 光栅 FGPP EXR 导出"]
-        FD["foundary (Go :8082)<br/>Wan 2.1 / TRELLIS / SAM2 容器池调度"]
+    subgraph L1_Engine ["Layer 1: 实时经典渲染/物理运行时与算力平台"]
+        FUL["fulgur (C++20)<br/>传统经典实时 PBR/AOV 渲染 · Jolt/XPBD 物理 · 骨骼动画"]
+        FD["foundary (Go :8082)<br/>GPU 算力池 / 队列 / Webhook / 容器调度"]
     end
 
-    subgraph L0_Base ["Layer 0: 跨语言契约 SSOT 与原生几何核"]
-        AE["@aether//fgpp (已落地) & @aether//style (已落地 v2.1.0)<br/>FGPP 15 通道 EXR 线格式 SSOT & StyleProfile Schema SSOT"]
-        GEO["@aether//geo & @aether//math<br/>原生拓扑流形核与向量数学底座"]
+    subgraph L05_L0 ["Layer 0.5 & 0: 语义中间语言库与传统经典确定性算法底座"]
+        WGP["wgp (Layer 0.5 中间语言库)<br/>描述场景 / 空间定位 / 镜头 / 世界设定 / 情节"]
+        GEO["@aether (Layer 0 经典确定性算法与契约 SSOT)<br/>//geo 流形/布尔/重拓扑/UV/LOD/烘焙 · //animation IK · //color ACEScg · //fgpp · //style · //asset_ir"]
     end
 
-    GS --> FS_SF
+    GS --> FG
     GS -->|"提交 JobBundle"| RF
-    FS_SF -->|"提交 JobBundle"| RF
-    RF -->|"Track B 烘焙"| FUL
-    RF -->|"Track A 烘焙"| CC
     RF -->|"容器单步调度"| FD
-    FD -->|"运行无状态容器"| SYN
-    SYN -->|"委托原生几何计算"| GEO
-    FUL -.->|"严格遵循线格式"| AE
-    CC -.->|"严格遵循线格式"| AE
-    SYN -.->|"严格镜像线格式与校验"| AE
-    GS -->|"归档 OpenUSD & CommandIR"| AV
+    FD -->|"运行无状态容器 / Serving"| SYN
+    SYN -->|"消费语义中间语言"| WGP
+    SYN -->|"委托经典几何/IK/色彩/度量"| GEO
+    SYN -->|"实时 PBR/AOV 渲染与物理校验"| FUL
+    SYN -->|"离线光追真值校验"| CC
+    FUL -.-> GEO
+    CC -.-> GEO
+    WGP -.-> GEO
+    GS -->|"归档 OpenUSD/GLB & CommandIR"| AV
 ```
 
 ---
@@ -86,6 +95,8 @@ flowchart TD
 | **NG-3** | ❌ **严禁在生产管线手写低效几何循环**；核心拓扑、流形闭合与网格 IO 已全面收口至 Layer 0 **`@aether//geo` / `@aether//math`**（由 `synapse.bridge.aether_bridge` 零拷贝绑定 `aether_geo` 与 `aether_metrics`）并保留 `synapse.recon.geometry` 纯 Python 参考 Oracle；重型四边面重拓扑由 `synapse.recon` 或 `@aether//tools:aether_geo_worker` 委托处理 | `@aether//geo` (`aether_geo`) + `synapse.recon` | **零外部强依赖与跨仓能力复用铁律** |
 | **NG-4** | ❌ **严禁在 `synapse` 内直连 `asset-vault` 数据库/API 或硬编码存储凭证** | 通过 `JobBundle` 传入本地挂载路径或 Presigned URLs | **RFC 0039**（资产/算力解耦与自洽作业闭包） |
 | **NG-5** | ❌ **严禁在桌面客户端（`grand-studio` / `scene-forge` / `asset-forge`）内直接 `import synapse` 拉起 PyTorch** | 客户端仅组装 JSON `JobBundle` 发往远端 `render-farm` | **RFC 0044 §3.1**（桌面端零重型 Python 依赖） |
+| **NG-6** | ❌ **严禁自对比、代数捏造指标、跨子系统拼分排行或允许客户端覆写服务端安全/Fail-Closed 开关** | 严格分表 `Tier-S/C/G`，服务端策略唯一权威 | **`R-GOV-03`（零静默假绿与反自证）** |
+| **NG-7** | ❌ **严禁在 `synapse` 内重复编写传统经典几何/FEM/光栅引擎，或承载交互式 3D 编辑工具/MCP 会话编排/UI 仪表盘** | 经典算法归 `aether`/`fulgur`/`caelum-core`；中间语言归 `wgp`；交互工具与 MCP 会话归 `forgekit` 及其派生工坊 | **`PLAN-0239`（AI 3D 资产算法核单责边界）** |
 
 > [!NOTE]
 > **NG-1 落地执行**：`synapse.viewer` 模块为纯静态自包含 HTML 报告导出器（`export_static_html`），零常驻服务进程；同仓独立子包 `python/dervgen_serving/`（`v1.0.0`，`RFC 0093 / 0099 / 0116`）仅作受控于 Go `foundary` 的单卡 GPU 推理侧车（`127.0.0.1:8080`，无数据库与业务编排，单向依赖 `synapse`）。
@@ -371,7 +382,7 @@ synapse/
 
 | 白名单分组 | 模块路径 | 锁定留存理由（Architectural Invariant） |
 | :--- | :--- | :--- |
-| **CPU 零依赖参考光栅器** | `python/synapse/render_core/rasterizer.py` | 纯 NumPy/CPU 测试替身与算法 Oracle（`fulgur` `Backend.NULL` 不产生像素且纯 CPU CI 不可强依 Vulkan） |
+| **CPU 零依赖参考光栅器** | `python/synapse/render_core/rasterizer.py` | 纯 NumPy/CPU 测试替身与算法 Oracle（`fulgur` `Backend.NULL` 不产生像素且纯 CPU CI 不可强依 Vulkan；**`PLAN-0239` 双模契约**：仅保留此唯一 CPU 光栅器专供 `Tier-S`/`Tier-C` 几何单测，清理其余 11 套业务重复软光栅，并严禁将灰模输出送入 `DINOv2`/`LPIPS`/`Visual-JEV` 或 `Tier-G` 评测） |
 | **视觉与体素重建前端** | `python/synapse/recon/tracking.py`<br/>`python/synapse/recon/multiview.py`<br/>`python/synapse/recon/loop/texture_extractor.py` | Harris+LK+PnP 稀疏追踪、TSDF/Visual Hull 初始化及 UV 烘焙/TV 正则等高层 Python 重建前端 |
 | **3DGS / OpenUSD 资产编解码** | `python/synapse/recon/gltf_splat.py`<br/>`python/synapse/recon/usd_packager.py` | `.glb`/SPZ v2/`.ply` 二进制编解码与 `UsdGeom.Mesh` + OpenPBR + `UsdSkel` 打包（与 `fulgur::asset::UsdSubsetComposer` LIVRPS 覆盖层正交） |
 | **全量生成与评测业务层** | `adapters/`, `composite/`, `refine/`, `rsi/`, `training/`, `inspect/`, `bench/`<br/>`python/synapse/render_core/pyramid.py`<br/>`python/synapse/render_core/morphology.py` | 神经视频适配、16px 手术刀合成、局部解剖精修、LoRA 训练、Visual Jev 质检、RSI 飞轮及 50+ 场景往返评测 |
@@ -401,7 +412,7 @@ $$T^{-1}(x) = \begin{cases}
 x, & x \le t_{\text{knee}} \\
 t_{\text{knee}} + u + a u^2, & u = x - t_{\text{knee}} > 0
 \end{cases}$$
-保证全正域严格递增、$T(y) \in [0, \infty)$ 在 $t_{\text{knee}}$ 处 $C^1$ 连续（$T'(t_{\text{knee}}) = 1$）且可零误差还原线光。
+保证全正域严格递增、$T(y) \in [0, \infty)$ 在 $t_{\text{knee}}$ 处 $C^1$ 连续（$T'(t_{\text{knee}}) = 1$）且可零误差还原线光。（注：上述为 `v8.1.3` 现行实装基线；由于 $y > 1.04$ 时 $T(y) > 1.0$ 会在下游 `[0, 1]` 显示裁剪中丢失高光，[`PLAN-0239` / `v9.0` 目标设计](docs/design-synapse-v9-ai-3d-asset-core.md) 已锁步 `@aether//color` 规划升级为严格有界 $[0, 1)$ 的 $C^1$ 有理双射软肩 $T_{\text{bounded}}(y) = 1 - \frac{(1 - t_{\text{knee}})^2}{(1 - t_{\text{knee}}) + (y - t_{\text{knee}})}$。）
 
 ### 4.4 跨仓双轨计算与闭环反演
 为兼顾无 GPU CI 确定性与生产高性能：
@@ -459,7 +470,7 @@ flowchart TD
   - [SYN-RFC-0063](docs/SYN-RFC-0063-TESTING-CORRECTNESS-AND-BENCHMARKS.md) · [行业对比设计](docs/DESIGN_INDUSTRY_GAP_AND_COMPENSATION.md)
   - [SYN-RFC-0070](docs/SYN-RFC-0070-RL-AUGMENTED-LORA-TRAINING.md) · [SYN-RFC-0071](docs/SYN-RFC-0071-3D-MODEL-RECONSTRUCTION-BENCHMARK.md) · [SYN-RFC-0072](docs/SYN-RFC-0072-FACIAL-PBR-TEXTURE-RECONSTRUCTION.md) · [SYN-RFC-0073](docs/SYN-RFC-0073-HAUTE-COUTURE-HERO-ASSET-SYNTHESIS.md) · [SYN-RFC-0074](docs/SYN-RFC-0074-HAIR-GROOM-RECONSTRUCTION.md) · [SYN-RFC-0075](docs/SYN-RFC-0075-HY-MOTION-TEXT-TO-MOTION-AND-BENCH.md) · [SYN-RFC-0076 (`EvalExpand-v1`)](docs/SYN-RFC-0076-EVAL-EXPANSION-AND-SYNTHETIC-PROBING.md) · [SYN-RFC-0077 (`BlueprintAssembly-v1`)](docs/SYN-RFC-0077-BLUEPRINT-SLICE-GROWTH-AND-ASSEMBLY.md)（[交付手册](docs/SYN-RFC-0077-DELIVERY-AND-USER-GUIDE.md)） · [SYN-RFC-0078 (`WgpGeoRoundTrip-v1` & `WGP-Calib-v1`)](docs/SYN-RFC-0078-WGP-GEO-DETERMINISTIC-MODELING-AND-ROUNDTRIP-BENCH.md)（[交付手册](docs/SYN-RFC-0078-DELIVERY-AND-USER-GUIDE.md)）
   - [3D 建模全景流水线设计](docs/DESIGN_3D_MODELING_PIPELINE_PANORAMA.md) · [Nano Banana 3 Web 评估数据制造手册与计划](docs/guide-nano-banana3-web-eval-data-and-plan.md) · [评估扩展详细设计 (`DESIGN-SYN-0076`)](docs/DESIGN_EVAL_CAPABILITY_EXPANSION.md) · [评估扩展实施计划 (`v2.0` · 13 PRs)](docs/archive/plans/PLAN-EVAL-CAPABILITY-EXPANSION.md) · [PR #469 源码评审](docs/archive/audits/REVIEW-PR469-EVAL-CAPABILITY-EXPANSION.md) · [多品类 3D 重建架构](docs/DESIGN_DOMAIN_AWARE_3D_RECONSTRUCTION_PIPELINE.md) · [OmniMorph 多模态形态迁移 (`RFC 0124`)](docs/DESIGN_OMNIMORPH_ASSET_MORPHING.md) · [人脸贴图评测体系](docs/DESIGN_FACIAL_TEXTURE_EVALUATION_PIPELINE.md) · [Traceboard 集成](docs/DESIGN_TRACEBOARD_INTEGRATION.md) · [3D 质检与修线](docs/DESIGN_3D_INSPECTION_AND_REFINEMENT.md) · [3D 增强与数据契约](docs/DESIGN_3D_MODEL_ENHANCEMENT_AND_DATA_SPEC.md)
-  - [docs/IMPLEMENTATION_PLAN.md](docs/IMPLEMENTATION_PLAN.md)
+  - [docs/IMPLEMENTATION_PLAN.md](docs/IMPLEMENTATION_PLAN.md) · [Synapse v9.0 AI 3D 资产算法核目标设计](docs/design-synapse-v9-ai-3d-asset-core.md) · [PLAN-0239 转型与边界收敛改造计划 (Draft)](docs/plan-synapse-ai-3d-asset-core-rearchitecture.md)
   - [2026-12 `v8.0` 封板后全维度深度审查与 48 项差距台账 (`48c96d5`)](docs/archive/audits/audit-synapse-v8-post-landing-review-2026-12.md) · [PLAN-M97-M101 `v8.1` 止血、跨仓合龙、去冗余与文档瘦身实施计划 (`24 PRs`)](docs/archive/plans/plan-m97-m101-synapse-v8-1-consolidation-and-hygiene.md)
   - [2026-12 全仓深度审查与差距台账](docs/archive/audits/AUDIT-SYNAPSE-HOLISTIC-REVIEW-2026-12.md) · [Synapse v8.0 改进设计目标](docs/DESIGN-GOALS-SYNAPSE-V8-NORTH-STAR.md) · [PLAN-M92-M96 实施计划](docs/archive/plans/PLAN-M92-M96-SYNAPSE-V8-HARDENING-AND-CLOSURE.md)
 - **第三层：历史封板归档 (Historical Archive)**

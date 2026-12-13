@@ -21,7 +21,7 @@ sources:
 ---
 # Synapse `v8.0` 改进设计目标、演进边界与架构北极星 (`Refined Design Goals & North Star`)
 
-- **文档定位**: 面向 `v7.2.0 → v8.0.0` 演进周期的**顶层设计目标升级纲领**（不修改现有代码，指导 `PLAN-M92-M96` 落地并在 `v8.0.0` 封板时回写 [ARCHITECTURE.md](../ARCHITECTURE.md)）
+- **文档定位**: 面向 `v7.2.0 → v8.0.0` 演进周期的**历史顶层设计目标纲领**（已完成 `PLAN-M92-M96` 与 `PLAN-M97-M101` `L2` 封板；面向电影/游戏 **AI 原生 3D 资产构建流水线算法核** 的新一轮 `v9.0` 目标设计与五方边界重塑请直接参阅 **[design-synapse-v9-ai-3d-asset-core.md](design-synapse-v9-ai-3d-asset-core.md)** 与 **[plan-synapse-ai-3d-asset-core-rearchitecture.md](plan-synapse-ai-3d-asset-core-rearchitecture.md)** (`PLAN-0239`)）
 - **实证依据**: [AUDIT-SYNAPSE-HOLISTIC-REVIEW-2026-12.md](archive/audits/AUDIT-SYNAPSE-HOLISTIC-REVIEW-2026-12.md)（`HEAD = 628dddc`，全仓 342k LOC + 跨 12 仓源码穿透审计）
 - **配套执行计划**: [PLAN-M92-M96-SYNAPSE-V8-HARDENING-AND-CLOSURE.md](archive/plans/PLAN-M92-M96-SYNAPSE-V8-HARDENING-AND-CLOSURE.md)（5 里程碑 · 10 波次 · 30 原子 PR）
 

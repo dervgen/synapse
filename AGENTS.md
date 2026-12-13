@@ -1,13 +1,14 @@
 # synapse Agent 指引与开发者规范
 
-> 本文件为 AI Agent 及开发者在 **`synapse`**（Layer 2.5 互操作算法 SDK、无状态 CLI Worker、`Synapse-Bench` 与 RFC 0093 GPU 推理侧车）作业时的仓库级上下文与专属边界；全局跨仓铁律（`R-ARCH-*` / `R-PY-*` / `R-ENV-*` / `R-GIT-*` / `R-OPS-*`）见 [`all-overview/devenv-rules/rules/00-global-core.md`](https://github.com/dervgen/all-overview/blob/main/devenv-rules/rules/00-global-core.md) 与 [`architecture/principles.md`](https://github.com/dervgen/all-overview/blob/main/architecture/principles.md)（本地 `../all-overview/`）。
+> 本文件为 AI Agent 及开发者在 **`synapse`**（Layer 2.5 面向电影与游戏的 AI 原生 3D 资产构建流水线算法核、无状态 CLI Worker、3D 评测基准与 RFC 0093 GPU 推理侧车）作业时的仓库级上下文与专属边界；全局跨仓铁律（`R-ARCH-*` / `R-PY-*` / `R-ENV-*` / `R-GIT-*` / `R-OPS-*`）见 [`all-overview/devenv-rules/rules/00-global-core.md`](https://github.com/dervgen/all-overview/blob/main/devenv-rules/rules/00-global-core.md) 与 [`architecture/principles.md`](https://github.com/dervgen/all-overview/blob/main/architecture/principles.md)（本地 `../all-overview/`）。
 
 ## 1. 仓库定位、边界与红线 (`Layer 2.5`)
 
-- **上下游协同**：
-  - 底层 SSOT `@aether`（`../aether`）：`scripts/build_native.py` 委托编译安装 `aether_geo` / `aether_metrics` 原生扩展，`@aether//fgpp` 锁定 15 标量 EXR 通道（`34 B/px`），`@aether//style` 提供 `StyleProfile` SSOT（`synapse.style` 与之镜像对齐）；Python `synapse.recon.geometry` 仅作对比 Oracle。
-  - 输入端：`fulgur`（Track B）与 `caelum-core`（Track A）导出多通道 OpenEXR + `metadata.json`。
-  - 调度与上层：`render-farm` (Go) 通过 `JobBundle` 调度 `foundary` 容器内无状态 CLI Worker（承接 `film-studio` / `grand-studio` 创作任务）；`grand-studio` / `*forge` 桌面端严禁直接内嵌重型 PyTorch 环境。
+- **上下游协同（五方边界 · `PLAN-0239`）**：
+  - **传统经典算法与渲染底座**：底层 SSOT `@aether`（`../aether`：`@aether//geo` 经典几何/流形/精确布尔/重拓扑/UV/LOD/烘焙、`@aether//animation` 骨骼 IK、`@aether//color`、`@aether//metrics`、`@aether//fgpp`、`@aether//style`），实时渲染与物理底座 `fulgur`（Track B），离线光追真值核 `caelum-core`（Track A）；`synapse` 在 AI 3D 资产流水线中综合调用下层经典核，Python `synapse.recon.geometry` 仅作轻量对照 Oracle；
+  - **场景/定位/镜头/世界设定/情节中间语言库**：`wgp`（Layer 0.5）统一承载语义中间语言，供 `synapse` 大模型直接建模（`WGP-Geo`）与上层工坊消费；
+  - **交互式 3D 工具与创作工作台**：全部视口、交互编辑、MCP 会话编排与 HITL 审批归属 `forgekit` 及其派生工坊（`asset-forge` / `scene-forge` / `film-studio` / `avatar-stage` / `grand-studio` / `kalpa`），桌面端严禁直接内嵌重型 PyTorch 环境；
+  - **Go 调度与资产基础设施**：`render-farm` (Go) 通过 `JobBundle` 调度 `foundary` 容器内无状态 CLI Worker，`asset-vault` (Go) 托管 OpenUSD/GLB 资产入库。
 - **四条绝对红线**：
   1. **非服务端 (`R-GO-01` / `R-OPS-04`)**：`synapse` 主包严禁常驻 HTTP/WebSocket 业务微服务、数据库连接池或任务队列守护进程，仅作纯 SDK + 单次退出 CLI Worker；同仓独立子包 `python/dervgen_serving/`（`v1.0.0`，经 **RFC 0093 / 0099 / 0116** 批准）仅作为受控于 Go `foundary` 的**无状态单卡 GPU 容器推理适配侧车**（`127.0.0.1:8080`，`VRAMBudgetManager` LRU，严禁有状态业务 BFF/数据库/任务队列），且单向依赖 `synapse`。
   2. **FGPP 契约零漂移**：15 通道名、米制 `CameraLinearDepth.Z`、`WorldNormal.XYZ`、`UINT32` 无插值 `Cryptomatte.ID` 与矩阵主序须 100% 对齐 `aether/fgpp/include/aether/fgpp/fgpp_types.h`。

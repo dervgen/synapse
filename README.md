@@ -1,38 +1,38 @@
 ---
 type: Guide
 title: "Synapse (神经突触)"
-description: "Interoperability SDK, Stateless GPU Worker Runtime & Benchmark Suite between 3D CG Rendering and Generative Video Models."
+description: "AI-Based 3D Asset Pipeline Core (3D Reconstruction, AI Mocap/Auto-Rig, LLM/VLM Direct 3D Modeling, Neural PBR & 3D Eval) for Film & Games."
 tags: [synapse]
 status: active
-last_revised: 2026-12-12
+last_revised: 2026-12-13
 stale_after: 2027-11-19T00:00:00Z
 ---
 # Synapse (神经突触)
 
-> **3D CG 渲染与神经视频生成互操作算法 SDK、无状态推理容器 Worker 与跨模态评测基准 (`Synapse-Bench`)**  
-> Interoperability SDK, Stateless GPU Worker Runtime & Benchmark Suite between 3D CG Rendering and Generative Video Models.
+> **面向电影与游戏生产的 AI 原生 3D 资产构建流水线算法核（Python 算法 SDK、无状态推理容器 Worker 与 3D 资产评测基准）**  
+> AI-Based 3D Asset Construction Pipeline Core, Stateless GPU Worker Runtime & Evaluation Suite for Film and Games.
 
 ---
 
 ## 1. 核心定位与生态边界
 
-当前 3D 物理渲染（确定性时空几何与辐射度量）与生成式视频扩散模型（潜空间时序分布）存在根本性的表示鸿沟。  
-**`synapse`** 位于 DervGen 生态 **Layer 2.5**，扮演连接两者的“神经突触”算法与评测层（落实 **RFC 0044** 神经-物理混合工业流水线）：
+**`synapse`** 位于 DervGen 生态 **Layer 2.5**，核心目标是**面向电影、游戏等工业生产，构建基于前沿 AI 进展的 3D 资产构建流水线算法核心**（详见 [v9.0 目标架构设计](docs/design-synapse-v9-ai-3d-asset-core.md) 与 [PLAN-0239 改造计划](docs/plan-synapse-ai-3d-asset-core-rearchitecture.md)）：
 
-- **向上承接编排**：作为无状态单步 GPU Worker（消费 **RFC 0039 `JobBundle`**），由 Go 分布式农场 `render-farm` 在 `foundary` 推理容器中按需拉起执行（配合上层 `film-studio` / `grand-studio`），**绝不自建常驻 Python 服务端**；
-- **向下严守契约**：Python 端 `synapse.fgpp` 严格镜像 Layer 0 **`@aether//fgpp`** C++20 线格式 SSOT，与 `fulgur`（Track B 毫秒级光栅）和 `caelum-core`（Track A 物理光追）实现多通道 OpenEXR 2.0 零歧义互通；
-- **横向原生闭环**：风格描述符对齐 **`@aether//style` (`RFC 0043`)** 与 **ACEScg (`RFC 0058`)**；4D 点追踪、6-DoF 运镜解算、流形闭合校验与 Quad 重拓扑、Humanoid-53 足底防滑锁定 IK（$<0.3\text{ cm/s}$）以及球谐/Retinex 混合去光照全面由原生算法模块 **`synapse.recon`** 提供，实现零外部 C++ 强依赖开箱即用，并统一注册至 `synapse.bridge.backend` 抽象。
+- **AI 3D 资产流水线算法核心（`synapse` 主责）**：聚焦 AI 3D 模型重建与原生/部件级生成（`TRELLIS.2-4B` / `Direct3D-V3` / `Hi3DGen` / `MapAnything` / `MeshAnythingV2`）、AI 运动捕捉/动作生成与自动绑骨（`AllTracker` / `Kimodo` / `HY-Motion` / `UniRig`）、LLM/VLM 大模型直接 3D 建模（`WGP-Geo` + `Qwen4` / `DeepSeek-V4.1`）、写实数字人神经去光照与 OpenPBR 贴图（`Google GNM-v3` / `Marigold-IID`），以及 `Visual-JEV` AI 3D 质检、Best-of-N 与 3D RLVR 后训练；
+- **综合调用下层经典确定性核（不重复造传统算法轮子）**：传统经典的几何修复/精确布尔/重拓扑/UV/LOD/烘焙、骨骼 IK/Motion Matching、物理仿真（Jolt/VBD-XPBD）、ACEScg 色彩与实时/离线渲染核统一归属 Layer 0–2 的 **`aether` / `fulgur` / `caelum-core`**，`synapse` 在流水线中按需编排调用；
+- **消费统一语义中间语言（`wgp`）**：描述**场景、空间定位、镜头、世界设定与情节**的中间语言库由 Layer 0.5 **`wgp`** 统一承载，`synapse` 大模型直接建模与场景资产构建消费其规范；
+- **工具外置与无状态编排**：全部交互式 3D 编辑工具、视口、审阅面板、MCP 会话控制与 HITL 审批统一归属 **`forgekit` 及其派生工坊**（`asset-forge` / `scene-forge` / `film-studio` / `avatar-stage` / `grand-studio` / `kalpa`）；`synapse` 仅作为无状态 Python SDK / 单步 `JobBundleWorker` CLI 与受控于 Go `foundary` 的单卡推理侧车（`dervgen_serving`）运行，**绝不自建常驻 Python 业务服务**。
 
 ---
 
-## 2. 混合渲染管线协同全景（5 阶段）
+## 2. AI + 经典混合 3D 资产构建流水线全景（4 条核心流水线）
 
 ```mermaid
 flowchart LR
-    A["① 分镜布景\n(scene-forge + film-studio + wgp)"] --> B["② 白模引导视频生成\n(fulgur/caelum FGPP → synapse.adapters)"]
-    B --> C["③ 精细 3D 资产反哺\n(foundary Gen3D + synapse.recon + asset-forge)"]
-    C --> D["④ 局部重渲染与风格对齐\n(synapse.style + synapse.composite)"]
-    D --> E["⑤ 终审光学合成与成片\n(caelum-core 增量 + render-farm / film-studio)"]
+    A["① 多模态输入与语义意图\n单图/多视角/视频/文本/wgp 中间语言"] --> B["② AI 核心 3D 资产构建\nA: AI 3D 重建与原生生成\nB: AI 动捕/自动绑骨/数字人 PBR\nC: LLM/VLM 大模型直接建模"]
+    B --> C["③ 经典确定性算法融合\n@aether//geo 重拓扑/UV/LOD/烘焙\n@aether//animation 零滑步 IK\nfulgur/caelum-core PBR 双轨渲染"]
+    C --> D["④ AI 3D 质检与后训练飞轮\nTier-0 硬门禁 + Visual-JEV + Best-of-N\n3D RLVR / CommandIR 偏好回流"]
+    D --> E["⑤ 工坊精修与工业交付\nforgekit / asset-forge 精修\nasset-vault OpenUSD/GLB 资产入库"]
 
     style A fill:#e3f2fd,stroke:#1565c0
     style B fill:#fff3e0,stroke:#e65100
@@ -41,11 +41,10 @@ flowchart LR
     style E fill:#f3e5f5,stroke:#6a1b9a
 ```
 
-1. **分镜布景**：在 `grand-studio` 宿主内通过 `scene-forge`、`film-studio` 与 `wgp` 完成 3D 代理白模（角色满足 $\ge 1500$ 顶点粗糙度下限）与运镜轨迹规划。
-2. **白模引导生成**：`fulgur` / `caelum-core` 导出 15 标量通道 **FGPP** OpenEXR 序列，`synapse.adapters` 驱动白盒主力（`Wan 2.1 14B` + ControlNeXt + 3D Causal VAE 软光流偏置）或黑盒商业 API（`Seedance 2.5` / `Kling 1.5` / `Veo`）生成时空受控视频。
-3. **精细 3D 资产反哺**：经 `foundary` 正交关键帧 3D 重建（`TRELLIS`/`Hunyuan3D`）破解白模反投悖论，由自包含逆向重建模块 `synapse.recon` 与 `@aether//geo` 原生几何加速桥（`synapse.bridge.aether_bridge`）完成流形门禁、去光照、Quad 重拓扑与足底防滑 IK，并由 L2 美术在 `asset-forge` 限时精修（15 分钟硬熔断）。
-4. **局部手术刀重渲染与风格对齐**：`synapse.style` 提取视频色温、曝光与球谐主光映射为 `StyleProfile` 驱动 3D 局部重渲；`synapse.composite` 构建 `3D ∪ SAM2` 运动膨胀掩膜，在 CIE LAB 与线性 ACEScg 空间完成无缝融合。
-5. **终审合成与评测闭环**：叠加高阶物理接触阴影/焦散，全流程由 `Synapse-Bench` 四维 16 项指标量化守门。
+1. **流水线 A（AI 3D 重建与原生生成）**：以 `SAM 2.1`/`BiRefNet`、多视角重建（`MapAnything`）、生成式/部件级 3D（`TRELLIS.2-4B`/`Direct3D-V3`/`Hi3DGen`/`Part3D`）及神经去光照 PBR（`Marigold-IID`）为核心，委托 `@aether//geo` 完成流形修复、重拓扑、UV、LOD、CoACD 碰撞体与 Cage 烘焙。
+2. **流水线 B（AI 动捕、自动绑骨与数字人）**：以 `AllTracker`/`Kimodo`/`HY-Motion`/`UniRig`/`Google GNM-v3` 为核心，结合 `@aether//animation` 零滑步 IK（$<0.3\text{ cm/s}$）与 `fulgur::dynamics` 物理碰撞校验，交付面向电影与游戏的绑骨动画与 7-UDIM 人脸 PBR 资产。
+3. **流水线 C（LLM/VLM 大模型直接 3D 建模）**：以 `Qwen4`/`DeepSeek-V4.1`/`Gemini` 输出基于 `wgp` 中间语言的声明式结构程序（`WGP-Geo`），经 `@aether//geo` 精确几何编译与 `fulgur` 多视角渲染闭环反馈迭代精修。
+4. **流水线 D（AI 3D 质检、Test-Time Scaling 与 3D 飞轮）**：以 `@aether//geo` Tier-0 几何硬门禁 + 真实 `Visual-JEV` 多模态判官 + `Best-of-N` 选优守门，结合 `forgekit`/`asset-forge` 人工精修轨迹与 `wgp_geo_reward` RLVR 持续提升模型质量（历史 `v8.1` CG↔视频互操作模块在 `PLAN-0239` 中逐步隔离为可选 `video_legacy` 域）。
 
 ---
 
@@ -95,7 +94,7 @@ flowchart LR
 - **[ARCHITECTURE.md](ARCHITECTURE.md)**：**全系统权威架构设计总纲（SSOT）**（Layer 2.5 分层拓扑、模块目录树、统一 CLI 语法树、40 个 Stage、43 项 Serving 服务、8 份 JSON Schema 与三级门禁阈值表）
 - **[docs/WIRE_CONTRACTS.md](docs/WIRE_CONTRACTS.md)**：**跨语言线格式与协议规约（SSOT）**（FGPP 15ch EXR 34B/px、JobBundle 退出码、ACEScg C1 二次双射软肩、SHM Seqlock）
 - **[docs/index.md](docs/index.md)** & **[docs/plans-and-audits-index.md](docs/plans-and-audits-index.md)**：全仓文档总索引与 Plan/Audit/RFC 清单
-- **[docs/IMPLEMENTATION_PLAN.md](docs/IMPLEMENTATION_PLAN.md)**：**全景实施总计划 (`Release v8.1.3`)** · **[全链路候选模型升级与 Google Drive 同步计划 (`PLAN-0236` · Draft)](docs/plan-pipeline-model-refresh-and-gdrive-sync.md)** · **[行业前沿追踪 (`2026-12`)](docs/INDUSTRY_TRACKING_AND_TRENDS.md)**
+- **[docs/IMPLEMENTATION_PLAN.md](docs/IMPLEMENTATION_PLAN.md)**：**全景实施总计划 (`Release v8.1.3`)** · **[v9.0 AI 3D 资产算法核目标设计](docs/design-synapse-v9-ai-3d-asset-core.md)** · **[AI 3D 资产核转型改造计划 (`PLAN-0239` · Draft)](docs/plan-synapse-ai-3d-asset-core-rearchitecture.md)** · **[全链路候选模型升级与 Google Drive 同步计划 (`PLAN-0236` · Draft)](docs/plan-pipeline-model-refresh-and-gdrive-sync.md)** · **[行业前沿追踪 (`2026-12`)](docs/INDUSTRY_TRACKING_AND_TRENDS.md)**
 - **[SYN-RFC-0060](docs/SYN-RFC-0060-REAL-VIDEO-TO-3D-DIGITAL-TWIN.md)**..**[0063](docs/SYN-RFC-0063-TESTING-CORRECTNESS-AND-BENCHMARKS.md)** · **[SYN-RFC-0070](docs/SYN-RFC-0070-RL-AUGMENTED-LORA-TRAINING.md)**..**[0078](docs/SYN-RFC-0078-WGP-GEO-DETERMINISTIC-MODELING-AND-ROUNDTRIP-BENCH.md)**：视频逆向数字孪生、局部修正、可微闭环、横向基准、RL-LoRA、ReconBench-v1、FaceTexRecon-v1、CoutureHeroSynth-v1、HairGroomPack-v1、HY-Motion 1.0、EvalExpand-v1、BlueprintAssembly-v1（[使用手册](docs/SYN-RFC-0077-DELIVERY-AND-USER-GUIDE.md)）与 WgpGeoRoundTrip-v1 / `WGP-Calib-v1`（[使用手册](docs/SYN-RFC-0078-DELIVERY-AND-USER-GUIDE.md)）
 - **[3D 建模全景流水线设计](docs/DESIGN_3D_MODELING_PIPELINE_PANORAMA.md)** · **[Nano Banana 3 Web 评估数据制造手册与计划](docs/guide-nano-banana3-web-eval-data-and-plan.md)** · **[评估扩展详细设计 (`DESIGN-SYN-0076`)](docs/DESIGN_EVAL_CAPABILITY_EXPANSION.md)** · **[评估能力扩展实施计划 (`v2.0` · 13 PRs)](docs/archive/plans/PLAN-EVAL-CAPABILITY-EXPANSION.md)** · **[多品类 3D 重建架构](docs/DESIGN_DOMAIN_AWARE_3D_RECONSTRUCTION_PIPELINE.md)** · **[OmniMorph 多模态形态迁移 (`RFC 0124`)](docs/DESIGN_OMNIMORPH_ASSET_MORPHING.md)** · **[人脸贴图评测体系 (`FaceTexBench-v2`)](docs/DESIGN_FACIAL_TEXTURE_EVALUATION_PIPELINE.md)** · **[ReconBench 测试指南](docs/recon-bench-testing-guide.md)** · **[FaceTexBench 测试指南](docs/face-tex-bench-testing-guide.md)**
 - **[docs/archive/](docs/archive/README.md)**：**历史计划与审计归档总索引**（包含 `M1–M87` 已封板子计划与历次基线审查）
