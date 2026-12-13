@@ -4,7 +4,7 @@ title: "Synapse Wire Contracts & Interop Specifications (SSOT)"
 description: "本文件为 Synapse 与上游渲染引擎（`fulgur`, `caelum-core`）、下游调度农场（`render-farm`）及基础库（`@aether`）交互的跨语言唯一事实源（Canonical Wire SSOT）。"
 tags: [synapse, wire_contract, fgpp]
 status: active
-last_revised: 2026-12-12
+last_revised: 2026-12-13
 stale_after: 2027-11-19T00:00:00Z
 ---
 # Synapse Wire Contracts & Interop Specifications (SSOT)
@@ -90,8 +90,8 @@ FGPP（Feature Guidance Package Protocol）是 3D CG 渲染引擎导出供神经
 | `20` | `RESOURCE_MISSING` | 输入场景、网格、FGPP EXR 丢失或 SHA256 不匹配 | 检查资产挂载路径并执行前置资产同步 |
 | `30` | `BACKEND_UNAVAILABLE` | GPU 显存不足（OOM）、驱动不可达或缺少深度学习框架 | 降级分辨率/批量大小或切换至 CPU 验证模式 |
 | `40` | `CIRCUIT_BREAKER` | HITL 15 分钟熔断或质量门禁不达标（如 PSNR/SSIM 不足或人体结构崩溃） | 调优引导权重或触发人工 HITL 精修工作流 |
-| `42` | `ANTI_DISTILLATION_VIOLATION` | 防蒸馏红线触发（NB3 传入 `training_allowed=True` 或侧车元数据含 `training_allowed=False` / `gemini-nano-banana-3`） | 保持 `training_allowed=False` 并严禁将闭源 API 产物纳入训练/蒸馏语料 |
-| `43` | `UNANCHORED_MOVING_CAMERA_EDIT` | 多帧运动镜头请求无 3D 逆投射的逐帧 2D `hard_mask_recomposite_2d` 修图 | 改用 `camera_reproject_decal_3d` 或 `uv_bake_patch_3d` 以保证跨帧时域一致 |
+| `42` | `ANTI_DISTILLATION_VIOLATION` | 防蒸馏红线触发（NB3 传入 `training_allowed=True` 或侧车 `.meta.json` 含 `training_allowed=False` / `gemini-nano-banana-3`） | 保持 `training_allowed=False` 并严禁将闭源 API 产物纳入 4 大训练/蒸馏入库管线 |
+| `43` | `UNANCHORED_MOVING_CAMERA_EDIT` | 多帧运动镜头请求无 3D 逆投射的逐帧 2D `hard_mask_recomposite_2d` 修图，或运动镜头 `camera_reproject_decal_3d`/`uv_bake_patch_3d` 缺失 `camera_view_proj` | 改用 `camera_reproject_decal_3d` 或 `uv_bake_patch_3d` 并提供显式 16 浮点列主序 `camera_view_proj` 矩阵 |
 | `50` | `NOT_IMPLEMENTED` | 请求的特性、算子或阶段尚未实现（严禁假冒 0 退出） | 审查待实现桩函数或确认环境依赖 |
 | `60` | `REWARD_HACKING` | Reward HackingDetector 检出 Goodhart/NaN/退化或连续违例熔断 | 启用 Rule R5 增权 L0+L2，检查奖励曲线与 KL |
 | `61` | `EMPTY_ADVANTAGE_GROUP` | Flow-GRPO Rollout 组全空或全零方差退化组无法更新 | 扩大采样多样度、`group_size` 或检查硬门禁 |
@@ -181,3 +181,33 @@ do {
     seq2 = shm->frameReady.load(std::memory_order_acquire);
 } while (seq1 != seq2);
 ```
+
+---
+
+## 5. RFC 0146 `SceneLayerNb3Bridge` 与 `.meta.json` 防蒸馏侧车契约 (`v8.3.1`)
+
+### 5.1 3D 场景层 ↔ Nano Banana 3 双向桥接 (`python/synapse/adapters/scene_layer_nb3_bridge.py`)
+
+`SceneLayerNb3Bridge`（协同内部图像核 `python/synapse/adapters/_nb3_image_ops.py`）承载云端 HTTP 平面（`execution_plane = "cloud_http"`, `gpu_slots_allocated = 0`）的无状态双向 3D 场景层桥接：
+
+- **4 种编辑模式 (`EditMode`)**：
+  - 正向 3D 层局部编辑：`hard_mask_recomposite_2d`、`camera_reproject_decal_3d`（输出 `ProjectiveDecalLayerIR` JSON）、`uv_bake_patch_3d`（输出 UV 补丁贴花 IR）；
+  - 逆向 2D 概念图分层：`multiplane_2_5d_blocking`（针孔相机校准 `2.5D` 由远及近多平面遮罩卡清单 + 可插拔 `settler_fn` 前景 3D 提升钩子）。
+- **像素保真与几何输入硬契约**：
+  - **掩膜二值化阈值**：精确 3D Cryptomatte 掩膜严格采用 `mask_u8[..., 0] > 127`（`NB3_HARD_MASK_THRESHOLD = 127`）；
+  - **对称 EXIF 归一化**：目标 RGBA 与 Cryptomatte 掩膜分别经 `load_exif_normalized_rgba` / `load_exif_normalized_mask` 对称解析 PNG `eXIf` Orientation (`1..8`)，损坏 EXIF 触发 Fail-Closed `ExitCode 10`；
+  - **Lanczos-3 4K/8K 重采样与标准宽高比量化**：输入超 2K 或 4K/8K 超分回锁均经 `resize_rgba_lanczos`（掩膜经 `resize_mask_nearest`）与 `quantize_nb3_aspect_ratio` 量化至 10 档 NB3 标准宽高比（`1:1`、`16:9`、`9:16`、`4:3`、`3:4`、`3:2`、`2:3`、`5:4`、`4:5`、`21:9`）；
+  - **零未遮罩像素漂移硬锁 (`NEG-241-08`)**：落盘前经 `np.where(mask > 127, edited, orig)` 与 `verify_unmasked_zero_drift` 校验 `max_abs_diff == 0` 且 `unmasked_drift_delta_e00 == 0.0`；
+  - **运动镜头 3D 锚定门禁 (`NEG-241-07b` / `ExitCode 43`)**：`frame_count > 1 and camera_is_moving` 拒绝 `hard_mask_recomposite_2d`；且 `camera_is_moving` 下调用 `camera_reproject_decal_3d` 或 `uv_bake_patch_3d` 若缺失有效 16 浮点列主序 `camera_view_proj` 同样触发 `ExitCode 43`。
+- **强制 `.meta.json` 防蒸馏侧车**：每次输出 PNG 均同步写出 `<artifact>.meta.json`，锁定 `source_provider = "gemini-nano-banana-3"`、`training_allowed = false`、`gpu_slots_allocated = 0`、`artifact_sha256` 与 `anti_distillation_rule = "NEG-241-07a/NEG-EV03/NEG-BP03"`；请求传入 `training_allowed=True` 无条件触发 `ExitCode 42`。
+
+### 5.2 四管线 `.meta.json` 防蒸馏侧车硬锁 (`synapse.models.spdx` · `v8.3.1`)
+
+`python/synapse/models/spdx.py` 提供同级 `.meta.json` 自动发现与机械拒收 API（`discover_sidecar_meta_paths`、`assert_sidecar_training_allowed`、`assert_asset_sidecar_training_allowed`、`assert_anti_distillation_policy`、`assert_commercial_training_license`），并在 `v8.3.1` 全量接入 4 条训练/入库管线（检出 `training_allowed=false` 或 `gemini-nano-banana-3` 即 Fail-Closed 退 `ExitCode 42`）：
+
+| 训练 / 语料入库管线 | 模块路径 | 防蒸馏侧车校验接线 |
+| :--- | :--- | :--- |
+| **外部 3D 语料入库** | `python/synapse/training/dataset_ingestion.py` | 校验样本清单与同级 `.meta.json` 侧车（`ExitCode 42`） |
+| **Visual-JEV 缺陷样本工厂** | `python/synapse/training/jev_defect_factory.py` | 样本资产路径自动发现 `.meta.json` 并阻断闭源 API 产物（`ExitCode 42`） |
+| **Quad 语料入库器** | `python/synapse/training/quad_corpus_ingestor.py` | 语料条目及资产同级 `.meta.json` 强制过 `spdx` 防蒸馏守卫（`ExitCode 42`） |
+| **QuadForge 训练轨道** | `python/synapse/training/quadforge_tracks.py` | 轨道输入样本/资产自动扫描同级 `.meta.json` 侧车并拒绝入训（`ExitCode 42`） |
