@@ -323,11 +323,6 @@ class JevViewBundle:
         return selected
 
 
-# -------------------------------------------------------------------
-# Transport protocol
-# -------------------------------------------------------------------
-
-
 @runtime_checkable
 class JevTransportProtocol(Protocol):
     """Protocol for VLM logprobs query endpoints."""
@@ -337,22 +332,8 @@ class JevTransportProtocol(Protocol):
         image_uris: list[str],
         prompt: str,
     ) -> dict[str, float]:
-        """Return top-token log-probabilities.
-
-        Args:
-            image_uris: URIs to inspection images (``<= 8``).
-            prompt: Binary Yes/No probe prompt.
-
-        Returns:
-            Mapping of token string to its log-probability,
-            e.g. ``{"Yes": -0.5, "No": -1.2}``.
-        """
+        """Return top-token log-probabilities for ``<= 8`` inspection images."""
         ...
-
-
-# -------------------------------------------------------------------
-# HTTP transport for OpenAI / vLLM endpoints
-# -------------------------------------------------------------------
 
 
 class HttpJevTransport:
