@@ -19,11 +19,11 @@ import numpy as np
 from synapse.bridge.aether_bridge import get_aether_geo
 from synapse.recon.face_tex._uv_raster_cache import (
     StaticUVRasterCache as StaticUVRasterCache,
-    _iter_rasterized_triangle_chunks,
-    build_static_uv_raster_cache,
+    _iter_rasterized_triangle_chunks as _iter_rasterized_triangle_chunks,
+    build_static_uv_raster_cache as build_static_uv_raster_cache,
     clear_static_uv_raster_cache as clear_static_uv_raster_cache,
     rasterize_uv_geometry as rasterize_uv_geometry,
-    sample_cached_uv_geometry,
+    sample_cached_uv_geometry as sample_cached_uv_geometry,
 )
 from synapse.recon.face_tex.fitting import _project_points
 from synapse.recon.face_tex.schemas import FaceFitState, FaceFrameFit, FaceKeyframe

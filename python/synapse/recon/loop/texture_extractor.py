@@ -131,7 +131,8 @@ def bake_uv_normal_map(
             cov = baked.get("coverage")
             if cov is not None:
                 tn[cov <= 0.5] = np.array([0.0, 0.0, 1.0], dtype=np.float32)
-            return tn.astype(np.float32)
+            res_tn: np.ndarray = np.asarray(tn, dtype=np.float32)
+            return res_tn
     # Promote to 4-D if single-view
     if world_normals.ndim == 3:
         world_normals = world_normals[np.newaxis, ...]

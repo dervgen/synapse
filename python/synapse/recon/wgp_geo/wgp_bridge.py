@@ -24,10 +24,13 @@ from synapse.io.glb import parse_glb_chunks_bytes, write_glb_chunks
 from synapse.recon.blueprint._connectors import AssembledPartMesh, ConnectorOutcome
 from synapse.recon.wgp_geo.schema import WgpGeoBlueprint, verify_wgp_geo_blueprint
 
+_wgp_mod: Any = None
 try:
-    import wgp as _wgp_mod
+    import wgp as _imported_wgp
+
+    _wgp_mod = _imported_wgp
 except ImportError:
-    _wgp_mod = None
+    pass
 
 EXT_WGP_AFFORDANCE_NAME = "EXT_wgp_affordance"
 SCENE_STAGE_IR_V3_VERSION = "3.0"
