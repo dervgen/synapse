@@ -11,6 +11,8 @@ Exit code mapping::
     20 — Missing scene, asset, or EXR file
     30 — GPU OOM or inference backend unreachable
     40 — HITL 15-min circuit breaker or quality gate not met
+    42 — Anti-distillation policy violation (training_allowed=False / NB3)
+    43 — Unanchored 2D edit attempted on moving-camera multi-frame shot
     50 — Stage or CLI subcommand not yet implemented
     60 — Reward hacking or anti-cheat safety gate triggered
     61 — GRPO advantage group empty or degenerate
@@ -33,6 +35,8 @@ class ExitCode(IntEnum):
     RESOURCE_MISSING = 20
     BACKEND_UNAVAILABLE = 30
     CIRCUIT_BREAKER = 40
+    ANTI_DISTILLATION_VIOLATION = 42
+    UNANCHORED_MOVING_CAMERA_EDIT = 43
     NOT_IMPLEMENTED = 50
     REWARD_HACKING = 60
     EMPTY_ADVANTAGE_GROUP = 61
@@ -227,6 +231,57 @@ class QualityGateError(SynapseError):
             message,
             exit_code=ExitCode.CIRCUIT_BREAKER,
             agent_fix_hint=agent_fix_hint,
+            details=details,
+        )
+
+
+class AntiDistillationViolationError(SynapseError):
+    """Anti-distillation policy violation (exit_code=42, NEG-241-07a / NEG-EV03 / NEG-BP03).
+
+    Raised when a closed-API / Nano Banana 3 request sets ``training_allowed=True``
+    or when sidecar metadata with ``training_allowed=False`` /
+    ``source_provider="gemini-nano-banana-3"`` is fed into a training pipeline.
+    """
+
+    def __init__(
+        self,
+        message: str,
+        agent_fix_hint: str = "",
+        details: dict[str, Any] | None = None,
+    ) -> None:
+        super().__init__(
+            message,
+            exit_code=ExitCode.ANTI_DISTILLATION_VIOLATION,
+            agent_fix_hint=agent_fix_hint
+            or (
+                "Set training_allowed=False and exclude all Nano Banana 3 / closed-API "
+                "artifacts from training or distillation datasets."
+            ),
+            details=details,
+        )
+
+
+class UnanchoredMovingCameraEditError(SynapseError):
+    """Unanchored 2D edit attempted on a moving-camera multi-frame shot (exit_code=43, NEG-241-07b).
+
+    Raised when ``frame_count > 1`` and ``camera_is_moving=True`` while
+    ``edit_mode="hard_mask_recomposite_2d"``.
+    """
+
+    def __init__(
+        self,
+        message: str,
+        agent_fix_hint: str = "",
+        details: dict[str, Any] | None = None,
+    ) -> None:
+        super().__init__(
+            message,
+            exit_code=ExitCode.UNANCHORED_MOVING_CAMERA_EDIT,
+            agent_fix_hint=agent_fix_hint
+            or (
+                "Use camera_reproject_decal_3d or uv_bake_patch_3d for moving-camera shots "
+                "to guarantee temporal consistency"
+            ),
             details=details,
         )
 

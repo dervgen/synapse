@@ -90,6 +90,8 @@ FGPP（Feature Guidance Package Protocol）是 3D CG 渲染引擎导出供神经
 | `20` | `RESOURCE_MISSING` | 输入场景、网格、FGPP EXR 丢失或 SHA256 不匹配 | 检查资产挂载路径并执行前置资产同步 |
 | `30` | `BACKEND_UNAVAILABLE` | GPU 显存不足（OOM）、驱动不可达或缺少深度学习框架 | 降级分辨率/批量大小或切换至 CPU 验证模式 |
 | `40` | `CIRCUIT_BREAKER` | HITL 15 分钟熔断或质量门禁不达标（如 PSNR/SSIM 不足或人体结构崩溃） | 调优引导权重或触发人工 HITL 精修工作流 |
+| `42` | `ANTI_DISTILLATION_VIOLATION` | 防蒸馏红线触发（NB3 传入 `training_allowed=True` 或侧车元数据含 `training_allowed=False` / `gemini-nano-banana-3`） | 保持 `training_allowed=False` 并严禁将闭源 API 产物纳入训练/蒸馏语料 |
+| `43` | `UNANCHORED_MOVING_CAMERA_EDIT` | 多帧运动镜头请求无 3D 逆投射的逐帧 2D `hard_mask_recomposite_2d` 修图 | 改用 `camera_reproject_decal_3d` 或 `uv_bake_patch_3d` 以保证跨帧时域一致 |
 | `50` | `NOT_IMPLEMENTED` | 请求的特性、算子或阶段尚未实现（严禁假冒 0 退出） | 审查待实现桩函数或确认环境依赖 |
 | `60` | `REWARD_HACKING` | Reward HackingDetector 检出 Goodhart/NaN/退化或连续违例熔断 | 启用 Rule R5 增权 L0+L2，检查奖励曲线与 KL |
 | `61` | `EMPTY_ADVANTAGE_GROUP` | Flow-GRPO Rollout 组全空或全零方差退化组无法更新 | 扩大采样多样度、`group_size` 或检查硬门禁 |

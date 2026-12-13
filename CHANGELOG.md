@@ -16,6 +16,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [8.2.0] — 2026-12-13
+
+### Added & Fixed (`RFC 0146` / `PLAN-0241 PR-241-06` · `R241-F06`, `R241-F14`)
+- Added `ExitCode.ANTI_DISTILLATION_VIOLATION` (`42`), `ExitCode.UNANCHORED_MOVING_CAMERA_EDIT` (`43`), `AntiDistillationViolationError`, and `UnanchoredMovingCameraEditError` in `synapse.errors`.
+- Added `assert_sidecar_training_allowed` in `synapse.models.spdx` (and wired optional `sidecar_meta` into `assert_anti_distillation_policy`) to mechanically reject `training_allowed=False` and `source_provider="gemini-nano-banana-3"` sidecars with `ExitCode 42`.
+- Fixed `NanoBanana3Adapter._apply_hard_mask_visible_lock` to preserve full 4-channel RGBA alpha and compute `unmasked_drift_delta_e00` post-lock (`0.0`) while retaining `pre_lock_unmasked_drift_delta_e00` telemetry.
+- Added stateless bidirectional `SceneLayerNb3Bridge` (`synapse.adapters.scene_layer_nb3_bridge`) for 3D Cryptomatte zero-drift editing, `ProjectiveDecalLayerIR` / UV patch emission, optional `4K`/`8K` upscale + re-mask, `.meta.json` sidecar stamping, and reverse `2.5D` multiplane blocking with pluggable `settler_fn` foreground promotion.
+
 ## [8.1.3] — 2026-12-11
 
 ### Added & Fixed (`SYN-RFC-0083`, `RFC 0132` & Review Audit · `synapse#611–#613`)

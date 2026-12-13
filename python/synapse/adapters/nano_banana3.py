@@ -145,6 +145,7 @@ class NB3ResponseArtifact:
     client_business_id: str
     provenance: dict[str, Any]
     unmasked_drift_delta_e00: float | None = None
+    pre_lock_unmasked_drift_delta_e00: float | None = None
     visible_locked_applied: bool = False
     attempts: int = 1
     stripped_banned_params: tuple[str, ...] = ()
@@ -525,14 +526,39 @@ def _extract_outputs_from_response(raw: Mapping[str, Any]) -> tuple[list[bytes],
     return images, svg_xml
 
 
+def _ensure_rgba_u8(pixels: np.ndarray) -> np.ndarray:
+    """Promote an ``[H, W, 3]`` uint8 array to ``[H, W, 4]`` opaque RGBA, or pass through RGBA."""
+    if pixels.shape[-1] == 4:
+        return pixels.astype(np.uint8, copy=False)
+    alpha = np.full((*pixels.shape[:2], 1), 255, dtype=np.uint8)
+    return np.concatenate([pixels[..., :3].astype(np.uint8, copy=False), alpha], axis=-1)
+
+
+def _compute_unmasked_drift_de00(
+    base_pixels: np.ndarray,
+    cand_pixels: np.ndarray,
+    unmasked: np.ndarray,
+) -> float:
+    """Compute mean CIE LAB ΔE00 color drift over unmasked pixels."""
+    if not np.any(unmasked):
+        return 0.0
+    base_rgb = base_pixels[..., :3].astype(np.float64) / 255.0
+    cand_rgb = cand_pixels[..., :3].astype(np.float64) / 255.0
+    de_map = ciede2000_delta_e(
+        rgb_to_lab(base_rgb, is_linear=False),
+        rgb_to_lab(cand_rgb, is_linear=False),
+    )
+    return round(float(np.mean(de_map[unmasked])), 6)
+
+
 def _apply_hard_mask_visible_lock(
     base_png: bytes,
     mask_png: bytes,
     edited_png: bytes,
     *,
     enforce_lock: bool,
-) -> tuple[bytes, float]:
-    """Audit unmasked CIE LAB ΔE00 drift and programmatically lock black mask pixels to base_image."""
+) -> tuple[bytes, float, float]:
+    """Lock unmasked pixels to ``base_image`` (preserving RGBA) and report post-lock & pre-lock ΔE00."""
     with tempfile.TemporaryDirectory(prefix="synapse_nb3_lock_") as tmpdir:
         root = Path(tmpdir)
         base_p = root / "base.png"
@@ -553,25 +579,24 @@ def _apply_hard_mask_visible_lock(
             agent_fix_hint="Ensure hard_mask output resolution matches base_image dimensions.",
         )
 
-    base_rgb = base_dec.pixels[..., :3].astype(np.float64) / 255.0
-    edit_rgb = edit_dec.pixels[..., :3].astype(np.float64) / 255.0
     edit_bool = mask_dec.pixels[..., 0] > 127
     unmasked = ~edit_bool
 
-    if np.any(unmasked):
-        de_map = ciede2000_delta_e(
-            rgb_to_lab(base_rgb, is_linear=False),
-            rgb_to_lab(edit_rgb, is_linear=False),
-        )
-        drift_de00 = round(float(np.mean(de_map[unmasked])), 6)
-    else:
-        drift_de00 = 0.0
+    pre_lock_drift_de00 = _compute_unmasked_drift_de00(base_dec.pixels, edit_dec.pixels, unmasked)
 
     if not enforce_lock:
-        return edited_png, drift_de00
+        return edited_png, pre_lock_drift_de00, pre_lock_drift_de00
 
-    locked_rgb = np.where(edit_bool[..., None], edit_dec.pixels[..., :3], base_dec.pixels[..., :3])
-    return encode_png_stdlib(locked_rgb.astype(np.uint8)), drift_de00
+    if base_dec.pixels.shape[-1] == 4 or edit_dec.pixels.shape[-1] == 4:
+        base_work = _ensure_rgba_u8(base_dec.pixels)
+        edit_work = _ensure_rgba_u8(edit_dec.pixels)
+    else:
+        base_work = base_dec.pixels[..., :3].astype(np.uint8, copy=False)
+        edit_work = edit_dec.pixels[..., :3].astype(np.uint8, copy=False)
+
+    locked_pixels = np.where(edit_bool[..., None], edit_work, base_work).astype(np.uint8)
+    post_lock_drift_de00 = _compute_unmasked_drift_de00(base_work, locked_pixels, unmasked)
+    return encode_png_stdlib(locked_pixels), post_lock_drift_de00, pre_lock_drift_de00
 
 
 class NanoBanana3Adapter:
@@ -616,12 +641,13 @@ class NanoBanana3Adapter:
         assert raw_resp is not None
         images, svg_xml = _extract_outputs_from_response(raw_resp)
         unmasked_drift: float | None = None
+        pre_lock_drift: float | None = None
         locked_applied = False
 
         if spec.task_mode == "hard_mask" and images:
             base_ref = next(r for r in spec.references if r.reference_type == "base_image")
             mask_ref = next(r for r in spec.references if r.reference_type == "mask")
-            locked_png, unmasked_drift = _apply_hard_mask_visible_lock(
+            locked_png, unmasked_drift, pre_lock_drift = _apply_hard_mask_visible_lock(
                 base_ref.png_bytes,
                 mask_ref.png_bytes,
                 images[0],
@@ -646,6 +672,7 @@ class NanoBanana3Adapter:
                 "anti_distillation_rule": "NEG-EV03/NEG-BP03",
             },
             unmasked_drift_delta_e00=unmasked_drift,
+            pre_lock_unmasked_drift_delta_e00=pre_lock_drift,
             visible_locked_applied=locked_applied,
             attempts=attempts,
             stripped_banned_params=payload.stripped_banned_params,
