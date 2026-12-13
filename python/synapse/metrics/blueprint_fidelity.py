@@ -92,89 +92,16 @@ def rasterize_mesh_ortho_mask(
     bbox_max: np.ndarray | None = None,
 ) -> np.ndarray:
     """Rasterize a triangle mesh into a binary ``[grid_size, grid_size]`` orthographic silhouette mask."""
-    mask = np.zeros((grid_size, grid_size), dtype=bool)
-    verts = np.asarray(vertices, dtype=np.float64)
-    tris = np.asarray(faces, dtype=np.int64)
-    if len(verts) == 0 or len(tris) == 0:
-        return mask
+    from synapse.render_core.ortho_clay import rasterize_ortho_silhouette_mask
 
-    if view not in _ORTHO_AXES:
-        raise ContractValidationError(
-            f"Unsupported orthographic view '{view}'.",
-            agent_fix_hint=f"Use one of {sorted(_ORTHO_AXES.keys())}.",
-        )
-    u_ax, v_ax, u_sign, v_sign = _ORTHO_AXES[view]
-    bmin = np.min(verts, axis=0) if bbox_min is None else np.asarray(bbox_min, dtype=np.float64)
-    bmax = np.max(verts, axis=0) if bbox_max is None else np.asarray(bbox_max, dtype=np.float64)
-    center = 0.5 * (bmin + bmax)
-    half_u = max(0.5 * float(bmax[u_ax] - bmin[u_ax]), 1e-6)
-    half_v = max(0.5 * float(bmax[v_ax] - bmin[v_ax]), 1e-6)
-
-    u_norm = ((verts[:, u_ax] - center[u_ax]) * u_sign) / (2.0 * half_u) + 0.5
-    v_norm = 0.5 - ((verts[:, v_ax] - center[v_ax]) * v_sign) / (2.0 * half_v)
-    px = u_norm * float(grid_size - 1)
-    py = v_norm * float(grid_size - 1)
-
-    tri_x = px[tris]
-    tri_y = py[tris]
-    span = np.maximum(
-        np.max(tri_x, axis=1) - np.min(tri_x, axis=1),
-        np.max(tri_y, axis=1) - np.min(tri_y, axis=1),
+    return rasterize_ortho_silhouette_mask(
+        vertices,
+        faces,
+        view=view,
+        grid_size=grid_size,
+        bbox_min=bbox_min,
+        bbox_max=bbox_max,
     )
-
-    small = span <= 3.5
-    if np.any(small):
-        sx = tri_x[small]
-        sy = tri_y[small]
-        pts_x = np.concatenate(
-            [
-                sx[:, 0],
-                sx[:, 1],
-                sx[:, 2],
-                0.5 * (sx[:, 0] + sx[:, 1]),
-                0.5 * (sx[:, 1] + sx[:, 2]),
-                0.5 * (sx[:, 2] + sx[:, 0]),
-                (sx[:, 0] + sx[:, 1] + sx[:, 2]) / 3.0,
-            ]
-        )
-        pts_y = np.concatenate(
-            [
-                sy[:, 0],
-                sy[:, 1],
-                sy[:, 2],
-                0.5 * (sy[:, 0] + sy[:, 1]),
-                0.5 * (sy[:, 1] + sy[:, 2]),
-                0.5 * (sy[:, 2] + sy[:, 0]),
-                (sy[:, 0] + sy[:, 1] + sy[:, 2]) / 3.0,
-            ]
-        )
-        ix = np.clip(np.rint(pts_x).astype(np.int64), 0, grid_size - 1)
-        iy = np.clip(np.rint(pts_y).astype(np.int64), 0, grid_size - 1)
-        mask[iy, ix] = True
-
-    for fi in np.flatnonzero(~small):
-        x0, x1, x2 = float(tri_x[fi, 0]), float(tri_x[fi, 1]), float(tri_x[fi, 2])
-        y0, y1, y2 = float(tri_y[fi, 0]), float(tri_y[fi, 1]), float(tri_y[fi, 2])
-        min_x = max(0, math.floor(min(x0, x1, x2)))
-        max_x = min(grid_size - 1, math.ceil(max(x0, x1, x2)))
-        min_y = max(0, math.floor(min(y0, y1, y2)))
-        max_y = min(grid_size - 1, math.ceil(max(y0, y1, y2)))
-        if max_x < min_x or max_y < min_y:
-            continue
-        denom = (y1 - y2) * (x0 - x2) + (x2 - x1) * (y0 - y2)
-        if abs(denom) < 1e-8:
-            continue
-        gx, gy = np.meshgrid(
-            np.arange(min_x, max_x + 1, dtype=np.float64),
-            np.arange(min_y, max_y + 1, dtype=np.float64),
-        )
-        w0 = ((y1 - y2) * (gx - x2) + (x2 - x1) * (gy - y2)) / denom
-        w1 = ((y2 - y0) * (gx - x2) + (x0 - x2) * (gy - y2)) / denom
-        w2 = 1.0 - w0 - w1
-        inside = (w0 >= -1e-4) & (w1 >= -1e-4) & (w2 >= -1e-4)
-        mask[min_y : max_y + 1, min_x : max_x + 1] |= inside
-
-    return mask
 
 
 def compute_ortho_silhouette_iou(

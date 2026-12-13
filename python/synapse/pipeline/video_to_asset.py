@@ -10,12 +10,6 @@ from synapse.errors import ContractValidationError as ContractValidationError
 from synapse.errors import NotImplementedStageError as NotImplementedStageError
 from synapse.orchestration.provider_router import ProviderRouter as ProviderRouter
 from synapse.pipeline._v2a_ingest import (
-    HttpDonorVaultConnector as HttpDonorVaultConnector,
-)
-from synapse.pipeline._v2a_ingest import (
-    HttpRenderFarmConnector as HttpRenderFarmConnector,
-)
-from synapse.pipeline._v2a_ingest import (
     RenderFarmConnector as RenderFarmConnector,
 )
 from synapse.pipeline._v2a_ingest import (
@@ -121,8 +115,6 @@ from synapse.recon.donor_probe_router import (
 __all__ = [
     "STAGE2_TIMEOUT_LIMIT_S",
     "DonorVaultConnector",
-    "HttpDonorVaultConnector",
-    "HttpRenderFarmConnector",
     "RenderFarmConnector",
     "decode_keyframes_for_probe",
     "plan_video_to_asset",

@@ -22,7 +22,6 @@ from dervgen_serving.adapters import (
     MotionExtractAdapter,
     UnirigAdapter,
 )
-from dervgen_serving.morph_http import execute_morph_http_request
 from dervgen_serving.schemas import encode_ndarray
 from dervgen_serving.server import ServingEngine, create_http_server
 from dervgen_serving.studio_adapters import UnsafeImagePathError
@@ -52,58 +51,25 @@ def _http_call(
         return int(err.code), {k.lower(): v for k, v in err.headers.items()}, err.read()
 
 
-def test_neg_v8_01_morph_http_rejects_rce_path_escape_and_ssrf(tmp_path: Path) -> None:
-    """NEG-V8-01: /api/v1/morph/run rejects forgekit_mcp_cmd RCE, path escapes, and SSRF."""
-    marker = tmp_path / "pwned_marker"
-    code, resp = execute_morph_http_request(
-        {
-            "task_id": "rce_probe",
-            "base_asset_uri": str(tmp_path / "base.glb"),
-            "image_refs": [{"image_uri": str(tmp_path / "ref.png")}],
-            "forgekit_mcp_cmd": f"sh -c 'touch {marker}'",
-        },
-        allowed_roots=(tmp_path,),
-    )
-    assert code == 400
-    assert resp["error_code"] == "ERR_UNTRUSTED_WORKER_CMD"
-    assert resp["exit_code"] == int(ExitCode.CONTRACT_ERROR)
-    assert not marker.exists()
-
-    # Path escape on output_glb and base_asset_uri must be rejected
-    safe_dir = tmp_path / "sandbox"
-    safe_dir.mkdir()
-    outside = tmp_path / "outside.glb"
-    outside.write_bytes(b"glTF")
-    code_esc, resp_esc = execute_morph_http_request(
-        {
-            "task_id": "escape_probe",
-            "base_asset_uri": str(outside),
-            "image_refs": [{"image_uri": str(safe_dir / "ref.png")}],
-        },
-        allowed_roots=(safe_dir,),
-    )
-    assert code_esc == 400
-    assert "ERR_UNSAFE_PATH" in str(resp_esc.get("message", ""))
-
-    # SSRF to AWS IMDS metadata endpoint or loopback via per-request vlm_url / foundary_url
-    (safe_dir / "base.glb").write_bytes(b"glTF")
-    (safe_dir / "ref.png").write_bytes(b"\x89PNG\r\n\x1a\n")
-    for field_name, bad_url in (
-        ("vlm_url", "http://169.254.169.254/latest/meta-data/"),
-        ("foundary_url", "http://127.0.0.1:8080"),
-    ):
-        code_ssrf, resp_ssrf = execute_morph_http_request(
-            {
-                "task_id": "ssrf_probe",
-                "profile": "character_face",
-                "base_asset_uri": str(safe_dir / "base.glb"),
-                "image_refs": [{"image_uri": str(safe_dir / "ref.png")}],
-                field_name: bad_url,
-            },
-            allowed_roots=(safe_dir,),
+def test_neg_v8_01_morph_http_retired_from_dervgen_serving(tmp_path: Path) -> None:
+    """PLAN-0239 PR-239-10: /api/v1/morph/* routes are retired from dervgen_serving (moved to forgekit@0.27.1)."""
+    srv = create_http_server("127.0.0.1", 0, cas_dir=tmp_path / "cas", allow_mock=True)
+    th = threading.Thread(target=srv.serve_forever, daemon=True)
+    th.start()
+    try:
+        base = f"http://127.0.0.1:{srv.server_address[1]}"
+        code_health, _, _ = _http_call(f"{base}/api/v1/morph/health")
+        assert code_health == 404
+        code_run, _, _ = _http_call(
+            f"{base}/api/v1/morph/run",
+            method="POST",
+            body={"task_id": "retired_probe"},
         )
-        assert code_ssrf == 400
-        assert "ERR_SSRF_BLOCKED" in str(resp_ssrf.get("message", ""))
+        assert code_run == 404
+    finally:
+        srv.shutdown()
+        srv.server_close()
+        th.join(timeout=2.0)
 
 
 def test_neg_v8_01_morph_cli_removed_serve_daemon_flag() -> None:

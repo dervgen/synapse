@@ -439,79 +439,29 @@ def _rasterize_uv_surface(
     bitangents: np.ndarray,
     resolution: int,
 ) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
-    """Rasterize mesh surface position, tangent, and bitangent into a ``(R, R)`` UV grid."""
+    """Rasterize mesh surface position, tangent, and bitangent into a ``(R, R)`` UV grid via ``uv_bake``."""
+    from synapse.recon.face_tex._uv_raster_cache import build_static_uv_raster_cache
+
     v = np.asarray(vertices, dtype=np.float64)
-    f = np.asarray(faces, dtype=np.int64)
-    uv = np.asarray(uvs, dtype=np.float64)
     t_arr = np.asarray(tangents, dtype=np.float64)
     b_arr = np.asarray(bitangents, dtype=np.float64)
+    cache = build_static_uv_raster_cache(faces, uvs, int(resolution))
 
     pos_map = np.zeros((resolution, resolution, 3), dtype=np.float64)
     tan_map = np.zeros((resolution, resolution, 3), dtype=np.float64)
     bit_map = np.zeros((resolution, resolution, 3), dtype=np.float64)
-    valid = np.zeros((resolution, resolution), dtype=np.bool_)
-
-    px_uv = uv * float(resolution - 1)
-    uv0 = px_uv[f[:, 0]]
-    uv1 = px_uv[f[:, 1]]
-    uv2 = px_uv[f[:, 2]]
-
-    min_x = np.clip(
-        np.floor(np.minimum(np.minimum(uv0[:, 0], uv1[:, 0]), uv2[:, 0])), 0, resolution - 1
-    ).astype(np.int64)
-    max_x = np.clip(
-        np.ceil(np.maximum(np.maximum(uv0[:, 0], uv1[:, 0]), uv2[:, 0])), 0, resolution - 1
-    ).astype(np.int64)
-    min_y = np.clip(
-        np.floor(np.minimum(np.minimum(uv0[:, 1], uv1[:, 1]), uv2[:, 1])), 0, resolution - 1
-    ).astype(np.int64)
-    max_y = np.clip(
-        np.ceil(np.maximum(np.maximum(uv0[:, 1], uv1[:, 1]), uv2[:, 1])), 0, resolution - 1
-    ).astype(np.int64)
-
-    area = (uv1[:, 0] - uv0[:, 0]) * (uv2[:, 1] - uv0[:, 1]) - (uv1[:, 1] - uv0[:, 1]) * (
-        uv2[:, 0] - uv0[:, 0]
-    )
-    non_deg = np.flatnonzero(np.abs(area) > 1e-8)
-
-    for fi in non_deg:
-        x0, x1 = int(min_x[fi]), int(max_x[fi])
-        y0, y1 = int(min_y[fi]), int(max_y[fi])
-        if x1 < x0 or y1 < y0:
-            continue
-        gx = np.arange(x0, x1 + 1, dtype=np.float64)
-        gy = np.arange(y0, y1 + 1, dtype=np.float64)
-        xx, yy = np.meshgrid(gx, gy)
-
-        inv_a = 1.0 / area[fi]
-        a0, b0 = uv0[fi, 0], uv0[fi, 1]
-        a1, b1 = uv1[fi, 0], uv1[fi, 1]
-        a2, b2 = uv2[fi, 0], uv2[fi, 1]
-
-        w0 = ((a1 - xx) * (b2 - yy) - (b1 - yy) * (a2 - xx)) * inv_a
-        w1 = ((a2 - xx) * (b0 - yy) - (b2 - yy) * (a0 - xx)) * inv_a
-        w2 = 1.0 - w0 - w1
-
-        inside = (w0 >= -1e-4) & (w1 >= -1e-4) & (w2 >= -1e-4)
-        if not np.any(inside):
-            continue
-
-        iy, ix = np.nonzero(inside)
-        ry = y0 + iy
-        rx = x0 + ix
-        bw0 = w0[iy, ix][:, None]
-        bw1 = w1[iy, ix][:, None]
-        bw2 = w2[iy, ix][:, None]
-
-        i0, i1, i2 = f[fi, 0], f[fi, 1], f[fi, 2]
+    if cache.valid_rows.size > 0:
+        ry, rx = cache.valid_rows, cache.valid_cols
+        bw0 = cache.w0.astype(np.float64)[:, None]
+        bw1 = cache.w1.astype(np.float64)[:, None]
+        bw2 = cache.w2.astype(np.float64)[:, None]
+        i0, i1, i2 = cache.v0_idx, cache.v1_idx, cache.v2_idx
         pos_map[ry, rx] = bw0 * v[i0] + bw1 * v[i1] + bw2 * v[i2]
         tan_map[ry, rx] = bw0 * t_arr[i0] + bw1 * t_arr[i1] + bw2 * t_arr[i2]
         bit_map[ry, rx] = bw0 * b_arr[i0] + bw1 * b_arr[i1] + bw2 * b_arr[i2]
-        valid[ry, rx] = True
-
-    tan_map /= np.maximum(np.linalg.norm(tan_map, axis=-1, keepdims=True), 1e-8)
-    bit_map /= np.maximum(np.linalg.norm(bit_map, axis=-1, keepdims=True), 1e-8)
-    return pos_map, tan_map, bit_map, valid
+        tan_map /= np.maximum(np.linalg.norm(tan_map, axis=-1, keepdims=True), 1e-8)
+        bit_map /= np.maximum(np.linalg.norm(bit_map, axis=-1, keepdims=True), 1e-8)
+    return pos_map, tan_map, bit_map, cache.valid_mask.copy()
 
 
 def _closest_point_on_triangles_barycentric(

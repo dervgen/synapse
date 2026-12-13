@@ -95,130 +95,17 @@ def render_turntable_shaded_depth(
     bbox_radius: float | None = None,
 ) -> tuple[np.ndarray, np.ndarray]:
     """Deterministically rasterize an orthographic novel-view Z-buffer shaded map & silhouette mask."""
-    img = np.zeros((grid_size, grid_size), dtype=np.float32)
-    mask = np.zeros((grid_size, grid_size), dtype=bool)
-    verts = np.asarray(vertices, dtype=np.float64)
-    tris = np.asarray(faces, dtype=np.int64)
-    if len(verts) == 0 or len(tris) == 0:
-        return img, mask
+    from synapse.render_core.ortho_clay import rasterize_turntable_shaded_depth
 
-    center = (
-        0.5 * (np.min(verts, axis=0) + np.max(verts, axis=0))
-        if bbox_center is None
-        else np.asarray(bbox_center, dtype=np.float64)
+    return rasterize_turntable_shaded_depth(
+        vertices,
+        faces,
+        azimuth_deg=azimuth_deg,
+        elevation_deg=elevation_deg,
+        grid_size=grid_size,
+        bbox_center=bbox_center,
+        bbox_radius=bbox_radius,
     )
-    rad = (
-        max(float(np.max(np.linalg.norm(verts - center[None, :], axis=1))), 1e-5) * 1.08
-        if bbox_radius is None
-        else max(float(bbox_radius), 1e-5)
-    )
-
-    az, el = math.radians(azimuth_deg), math.radians(elevation_deg)
-    fwd = np.array(
-        [math.cos(el) * math.sin(az), math.sin(el), math.cos(el) * math.cos(az)],
-        dtype=np.float64,
-    )
-    world_up = np.array([0.0, 1.0, 0.0], dtype=np.float64)
-    right = np.cross(world_up, fwd)
-    right /= max(float(np.linalg.norm(right)), 1e-12)
-    up = np.cross(fwd, right)
-
-    rel = verts - center[None, :]
-    u = (rel @ right) / (2.0 * rad) + 0.5
-    v = 0.5 - (rel @ up) / (2.0 * rad)
-    depth = (rel @ fwd) / (2.0 * rad) + 0.5  # larger = closer to camera
-
-    px = u * float(grid_size - 1)
-    py = v * float(grid_size - 1)
-    zbuf = np.full((grid_size, grid_size), -1e9, dtype=np.float64)
-
-    v0 = verts[tris[:, 0]]
-    v1 = verts[tris[:, 1]]
-    v2 = verts[tris[:, 2]]
-    fn = np.cross(v1 - v0, v2 - v0)
-    fn_norm = np.maximum(np.linalg.norm(fn, axis=1, keepdims=True), 1e-12)
-    fn_unit = fn / fn_norm
-    lambert = np.clip(np.abs(fn_unit @ fwd), 0.15, 1.0)
-
-    tri_x = px[tris]
-    tri_y = py[tris]
-    tri_z = depth[tris]
-
-    # Fast interleaved 10-point barycentric Z-buffer path for dense high-poly meshes (zero pinholes)
-    if len(tris) > 4000:
-        cz = np.mean(tri_z, axis=1)
-        order = np.argsort(cz, kind="mergesort")
-        sx = tri_x[order]
-        sy = tri_y[order]
-        sz = tri_z[order]
-        lam_ord = lambert[order]
-        bary = np.array(
-            [
-                [1.0, 0.0, 0.0],
-                [0.0, 1.0, 0.0],
-                [0.0, 0.0, 1.0],
-                [2.0 / 3.0, 1.0 / 3.0, 0.0],
-                [1.0 / 3.0, 2.0 / 3.0, 0.0],
-                [0.0, 2.0 / 3.0, 1.0 / 3.0],
-                [0.0, 1.0 / 3.0, 2.0 / 3.0],
-                [2.0 / 3.0, 0.0, 1.0 / 3.0],
-                [1.0 / 3.0, 0.0, 2.0 / 3.0],
-                [1.0 / 3.0, 1.0 / 3.0, 1.0 / 3.0],
-            ],
-            dtype=np.float64,
-        )
-        sample_x = np.clip(np.rint((sx @ bary.T).reshape(-1)).astype(np.int64), 0, grid_size - 1)
-        sample_y = np.clip(np.rint((sy @ bary.T).reshape(-1)).astype(np.int64), 0, grid_size - 1)
-        sample_z = (sz @ bary.T).reshape(-1)
-        sample_lam = np.repeat(lam_ord, bary.shape[0])
-        sh = (0.55 * sample_lam + 0.45 * np.clip(sample_z, 0.0, 1.0)).astype(np.float32)
-        img[sample_y, sample_x] = sh
-        mask[sample_y, sample_x] = True
-        return img, mask
-
-    for fi in range(len(tris)):
-        x0, x1, x2 = float(tri_x[fi, 0]), float(tri_x[fi, 1]), float(tri_x[fi, 2])
-        y0, y1, y2 = float(tri_y[fi, 0]), float(tri_y[fi, 1]), float(tri_y[fi, 2])
-        min_x = max(0, math.floor(min(x0, x1, x2)))
-        max_x = min(grid_size - 1, math.ceil(max(x0, x1, x2)))
-        min_y = max(0, math.floor(min(y0, y1, y2)))
-        max_y = min(grid_size - 1, math.ceil(max(y0, y1, y2)))
-        if max_x < min_x or max_y < min_y:
-            continue
-        denom = (y1 - y2) * (x0 - x2) + (x2 - x1) * (y0 - y2)
-        if abs(denom) < 1e-9:
-            ix = int(np.clip(round((x0 + x1 + x2) / 3.0), 0, grid_size - 1))
-            iy = int(np.clip(round((y0 + y1 + y2) / 3.0), 0, grid_size - 1))
-            zc = float(np.mean(tri_z[fi]))
-            if zc > zbuf[iy, ix]:
-                zbuf[iy, ix] = zc
-                img[iy, ix] = float(0.55 * lambert[fi] + 0.45 * np.clip(zc, 0.0, 1.0))
-                mask[iy, ix] = True
-            continue
-        gx, gy = np.meshgrid(
-            np.arange(min_x, max_x + 1, dtype=np.float64),
-            np.arange(min_y, max_y + 1, dtype=np.float64),
-        )
-        w0 = ((y1 - y2) * (gx - x2) + (x2 - x1) * (gy - y2)) / denom
-        w1 = ((y2 - y0) * (gx - x2) + (x0 - x2) * (gy - y2)) / denom
-        w2 = 1.0 - w0 - w1
-        inside = (w0 >= -1e-4) & (w1 >= -1e-4) & (w2 >= -1e-4)
-        if not np.any(inside):
-            continue
-        z_interp = w0 * float(tri_z[fi, 0]) + w1 * float(tri_z[fi, 1]) + w2 * float(tri_z[fi, 2])
-        patch_z = zbuf[min_y : max_y + 1, min_x : max_x + 1]
-        closer = inside & (z_interp > patch_z)
-        if np.any(closer):
-            patch_z[closer] = z_interp[closer]
-            shade = (0.55 * float(lambert[fi]) + 0.45 * np.clip(z_interp[closer], 0.0, 1.0)).astype(
-                np.float32
-            )
-            patch_img = img[min_y : max_y + 1, min_x : max_x + 1]
-            patch_img[closer] = shade
-            patch_m = mask[min_y : max_y + 1, min_x : max_x + 1]
-            patch_m[closer] = True
-
-    return img, mask
 
 
 def _mask_has_interior_cavity(mask: np.ndarray) -> bool:

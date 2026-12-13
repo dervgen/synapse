@@ -37,7 +37,6 @@ from synapse.errors import (
     ContractValidationError,
 )
 from synapse.pipeline._v2a_ingest import (
-    HttpRenderFarmConnector,
     RenderFarmConnector,
 )
 from synapse.pipeline._v2a_schemas import (
@@ -447,7 +446,15 @@ def _stage4_render_farm_submit(
         }
     active_farm_connector: RenderFarmConnector | None = render_farm_connector
     if active_farm_connector is None and render_farm_url:
-        active_farm_connector = HttpRenderFarmConnector(render_farm_url, timeout_s=http_timeout_s)
+        raise ContractValidationError(
+            "NEG-239-10 violation: direct render-farm project HTTP submission from synapse is retired; "
+            "Go render-farm BuildVideoToAssetDAG (PR-239-09) orchestrates multi-stage DAGs.",
+            agent_fix_hint=(
+                "Submit multi-stage video_to_asset DAGs directly to Go render-farm "
+                "or inject an explicit RenderFarmConnector in unit tests."
+            ),
+            details={"redline": "NEG-239-10"},
+        )
     if active_farm_connector is None:
         if allow_partial_skip:
             return {

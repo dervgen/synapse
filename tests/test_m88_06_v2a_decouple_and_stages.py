@@ -313,17 +313,23 @@ def test_v2a_executes_cloud_http_route_and_aligns_foundary_dinov2_payloads(
             }
         return 404, {"error": path}
 
-    def _vault_handler(method: str, path: str, body: Any) -> tuple[int, dict[str, Any]]:
-        if method == "POST" and path == "/api/v1/donor-templates/query":
-            got_vec = np.asarray(body["shape_vec"], dtype=np.float32)
+    class _InjectedDonorConnector:
+        def query_donors(
+            self,
+            *,
+            category: str,
+            shape_vec: list[float],
+            commercial_only: bool,
+            top_k: int = 5,
+        ) -> tuple[list[dict[str, Any]], dict[str, Any]]:
+            _ = (category, commercial_only, top_k)
+            got_vec = np.asarray(shape_vec, dtype=np.float32)
             assert np.allclose(got_vec, expected_vec, atol=1e-5)
-            return 200, {"matches": [], "count": 0}
-        return 404, {"error": path}
+            return [], {"match_count": 0, "source": "injected_connector"}
 
     with (
         _LoopbackHTTPServer(_cloud_handler) as cloud_srv,
         _LoopbackHTTPServer(_foundary_handler) as foundary_srv,
-        _LoopbackHTTPServer(_vault_handler) as vault_srv,
     ):
         monkeypatch.setenv("DERVGEN_GEMINI_ENDPOINT", f"{cloud_srv.url}/v1/chat")
         res = run_video_to_asset(
@@ -332,7 +338,7 @@ def test_v2a_executes_cloud_http_route_and_aligns_foundary_dinov2_payloads(
             asset_id="hero_cloud_test",
             models="gemini-4-hydrogen,wan4_open,trellis2",
             foundary_url=foundary_srv.url,
-            asset_vault_url=vault_srv.url,
+            donor_vault_connector=_InjectedDonorConnector(),
             require_live_gpu=True,
         )
 

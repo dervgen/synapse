@@ -499,16 +499,9 @@ def _rasterize_uv_rects(
     rects: Sequence[tuple[float, float, float, float]],
 ) -> np.ndarray:
     """Vectorized rasterization of normalized ``[u0, v0, u1, v1]`` UV band rectangles."""
-    mask = np.zeros((height, width), dtype=np.float32)
-    if height <= 0 or width <= 0 or not rects:
-        return mask
-    u = (np.arange(width, dtype=np.float32) + 0.5) / float(width)
-    v = (np.arange(height, dtype=np.float32) + 0.5) / float(height)
-    uu, vv = np.meshgrid(u, v)
-    for u0, v0, u1, v1 in rects:
-        inside = (uu >= u0) & (uu <= u1) & (vv >= v0) & (vv <= v1)
-        mask = np.where(inside, 1.0, mask)
-    return mask.astype(np.float32)
+    from synapse.render_core.ortho_clay import rasterize_normalized_uv_rects
+
+    return rasterize_normalized_uv_rects(height, width, rects)
 
 
 def build_uv_vascular_band_mask(

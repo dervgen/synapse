@@ -14,6 +14,7 @@ from pathlib import Path
 
 import numpy as np
 
+from synapse.bridge.aether_classical_ops import native_bevel_creases
 from synapse.bridge.aether_geo_worker_client import AetherGeoWorkerClient
 from synapse.errors import (
     BackendUnavailableError,
@@ -28,6 +29,7 @@ from synapse.recon.wgp_geo.schema import (
     FieldLeafOp,
     GeoOperator,
     ModifierOp,
+    QuadLoftOp,
     RevolveOp,
     TemplatePriorOp,
 )
@@ -48,6 +50,117 @@ def _mirror_axis(
     v[:, ax] = -v[:, ax]
     f = faces[:, [0, 2, 1]].copy()
     return v, f
+
+
+def eval_quad_loft_op(
+    op: QuadLoftOp,
+) -> tuple[np.ndarray, np.ndarray, list[OpenBoundaryLoop]]:
+    """Sweep elliptical rings along a 3D spine using parallel-transport frames."""
+    spine = np.array(op.spine_3d, dtype=np.float64)
+    n_rings = len(spine)
+    radii_raw = np.array(op.radii_profile_m, dtype=np.float64)
+    if len(radii_raw) != n_rings:
+        ts_src = np.linspace(0.0, 1.0, len(radii_raw))
+        ts_dst = np.linspace(0.0, 1.0, n_rings)
+        radii = np.stack(
+            [
+                np.interp(ts_dst, ts_src, radii_raw[:, 0]),
+                np.interp(ts_dst, ts_src, radii_raw[:, 1]),
+            ],
+            axis=1,
+        )
+    else:
+        radii = radii_raw
+
+    tangents = np.zeros_like(spine)
+    for i in range(n_rings):
+        if i == 0:
+            d = spine[1] - spine[0]
+        elif i == n_rings - 1:
+            d = spine[-1] - spine[-2]
+        else:
+            d = spine[i + 1] - spine[i - 1]
+        norm = float(np.linalg.norm(d))
+        tangents[i] = d / norm if norm > 1e-12 else np.array([0.0, 1.0, 0.0])
+
+    t0 = tangents[0]
+    up = np.array([0.0, 0.0, 1.0]) if abs(float(t0[2])) < 0.9 else np.array([1.0, 0.0, 0.0])
+    n0 = np.cross(up, t0)
+    n0 /= max(float(np.linalg.norm(n0)), 1e-12)
+    b0 = np.cross(t0, n0)
+
+    normals_frame = [n0]
+    binormals_frame = [b0]
+    for i in range(1, n_rings):
+        t_prev, t_cur = tangents[i - 1], tangents[i]
+        axis_rot = np.cross(t_prev, t_cur)
+        sin_a = float(np.linalg.norm(axis_rot))
+        cos_a = float(np.clip(np.dot(t_prev, t_cur), -1.0, 1.0))
+        n_prev = normals_frame[-1]
+        if sin_a > 1e-8:
+            k_unit = axis_rot / sin_a
+            n_cur = (
+                n_prev * cos_a
+                + np.cross(k_unit, n_prev) * sin_a
+                + k_unit * float(np.dot(k_unit, n_prev)) * (1.0 - cos_a)
+            )
+        else:
+            n_cur = n_prev.copy()
+        n_cur -= t_cur * float(np.dot(n_cur, t_cur))
+        n_cur /= max(float(np.linalg.norm(n_cur)), 1e-12)
+        normals_frame.append(n_cur)
+        binormals_frame.append(np.cross(t_cur, n_cur))
+
+    rv = int(op.ring_vertex_count)
+    verts: list[np.ndarray] = []
+    angles = np.linspace(0.0, 2.0 * math.pi, rv, endpoint=False)
+    ca, sa = np.cos(angles), np.sin(angles)
+    for i in range(n_rings):
+        rx, rz = float(radii[i, 0]), float(radii[i, 1])
+        ring_pts = (
+            spine[i][None, :]
+            + (rx * ca)[:, None] * normals_frame[i][None, :]
+            + (rz * sa)[:, None] * binormals_frame[i][None, :]
+        )
+        verts.append(ring_pts)
+
+    v_all = np.vstack(verts).tolist()
+    tris: list[tuple[int, int, int]] = []
+    ring_pairs = [(i, i + 1) for i in range(n_rings - 1)]
+    if op.closed_loop:
+        ring_pairs.append((n_rings - 1, 0))
+
+    for r0, r1 in ring_pairs:
+        base0, base1 = r0 * rv, r1 * rv
+        for k in range(rv):
+            nk = (k + 1) % rv
+            v00, v01 = base0 + k, base0 + nk
+            v11, v10 = base1 + nk, base1 + k
+            tris.append((v00, v01, v11))
+            tris.append((v00, v11, v10))
+
+    if not op.closed_loop and not op.open_start_ring:
+        c_start_idx = len(v_all)
+        v_all.append(spine[0].tolist())
+        for k in range(rv):
+            nk = (k + 1) % rv
+            tris.append((int(c_start_idx), int(nk), int(k)))
+    if not op.closed_loop and not op.open_end_ring:
+        c_end_idx = len(v_all)
+        v_all.append(spine[-1].tolist())
+        b_last = (n_rings - 1) * rv
+        for k in range(rv):
+            nk = (k + 1) % rv
+            tris.append((int(c_end_idx), int(b_last + k), int(b_last + nk)))
+
+    v_arr = np.array(v_all, dtype=np.float32)
+    f_arr = np.array(tris, dtype=np.int32)
+    loops = (
+        extract_open_boundary_loops(v_arr, f_arr)
+        if (op.open_start_ring or op.open_end_ring)
+        else []
+    )
+    return v_arr, f_arr, loops
 
 
 def eval_modifier_op(
@@ -131,6 +244,17 @@ def eval_modifier_op(
         return np.vstack(v_chunks), np.vstack(f_chunks), []
 
     if op.kind == "bevel":
+        if len(cv) > 0 and len(cf) > 0:
+            nat_bev = native_bevel_creases(
+                cv,
+                cf,
+                chamfer_width_m=float(op.bevel_width_mm) * 0.001,
+                crease_angle_deg=float(op.bevel_angle_deg),
+            )
+            if nat_bev is not None:
+                if native_ops_used is not None:
+                    native_ops_used.append("bevel:aether_geo")
+                return nat_bev[0], nat_bev[1], extract_open_boundary_loops(nat_bev[0], nat_bev[1])
         if worker_client is not None and len(cv) > 0 and len(cf) > 0:
             try:
                 fmesh = worker_client.bevel_creases(

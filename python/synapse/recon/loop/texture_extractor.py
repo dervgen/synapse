@@ -18,6 +18,11 @@ from pathlib import Path
 
 import numpy as np
 
+from synapse.bridge.aether_classical_ops import (
+    native_bake_high_to_low_pbr,
+    native_compute_mikktspace_tangents,
+)
+
 
 @dataclass
 class PBRTextureSet:
@@ -87,25 +92,46 @@ def bake_uv_normal_map(
     world_normals: np.ndarray,
     uv_coords: np.ndarray,
     resolution: int = 256,
+    *,
+    low_vertices: np.ndarray | None = None,
+    low_faces: np.ndarray | None = None,
+    low_uvs: np.ndarray | None = None,
+    high_vertices: np.ndarray | None = None,
+    high_faces: np.ndarray | None = None,
+    high_normals: np.ndarray | None = None,
 ) -> np.ndarray:
-    """Bake world-space normals into a tangent-space UV normal map.
+    """Bake world-space normals into a MikkTSpace-aligned tangent-space UV normal map.
 
-    Performs nearest-neighbour UV splatting of per-pixel world-space normals
-    from one or more views into a ``(resolution, resolution, 3)`` texture,
-    then converts to tangent-space using a local finite-difference tangent
-    frame.
-
-    Args:
-        world_normals: ``(N, H, W, 3)`` or ``(H, W, 3)`` float32
-            world-space surface normals.
-        uv_coords: ``(N, H, W, 2)`` or ``(H, W, 2)`` float32 UV coordinates.
-        resolution: Output normal map resolution.
-
-    Returns:
-        ``(resolution, resolution, 3)`` float32 tangent-space normal map
-        with values in ``[-1, 1]``.  Un-covered texels default to
-        ``[0, 0, 1]`` (flat normal).
+    When low/high mesh geometry is provided and ``aether_geo>=0.23.1`` is installed,
+    delegates directly to C++20 ``MeshBaker`` Cage + ``MikkTSpace`` baking
+    (``use_mikktspace_tangents=True``, PLAN-0239 ``G239-10``).
     """
+    if (
+        low_vertices is not None
+        and low_faces is not None
+        and low_uvs is not None
+        and high_vertices is not None
+        and high_faces is not None
+    ):
+        baked = native_bake_high_to_low_pbr(
+            low_vertices,
+            low_faces,
+            low_uvs,
+            high_vertices,
+            high_faces,
+            high_normals=high_normals,
+            resolution=resolution,
+            use_mikktspace_tangents=True,
+        )
+        if baked is not None and "tangent_normal" in baked:
+            # aether_geo encodes tangent normals in [0, 1]; convert to [-1, 1] unit vectors
+            tn = baked["tangent_normal"].astype(np.float32) * 2.0 - 1.0
+            tn_norm = np.linalg.norm(tn, axis=-1, keepdims=True)
+            tn = tn / np.maximum(tn_norm, 1e-8)
+            cov = baked.get("coverage")
+            if cov is not None:
+                tn[cov <= 0.5] = np.array([0.0, 0.0, 1.0], dtype=np.float32)
+            return tn.astype(np.float32)
     # Promote to 4-D if single-view
     if world_normals.ndim == 3:
         world_normals = world_normals[np.newaxis, ...]
@@ -171,7 +197,12 @@ def bake_uv_normal_map(
     # that tangent-space = [right, up, normal] where right ≈ [1,0,0],
     # up ≈ [0,1,0] in object space and construct the tangent frame via
     # Gram–Schmidt orthonormalisation.
-    tangent_map = _world_to_tangent_space(accum_normal)
+    tangent_map = _world_to_mikktspace_uv_tangent(
+        accum_normal,
+        low_vertices=low_vertices,
+        low_faces=low_faces,
+        low_uvs=low_uvs,
+    )
 
     # Set uncovered texels to flat normal [0, 0, 1]
     tangent_map[~valid] = np.array([0.0, 0.0, 1.0])
@@ -179,26 +210,23 @@ def bake_uv_normal_map(
     return tangent_map.astype(np.float32)
 
 
-def _world_to_tangent_space(normals: np.ndarray) -> np.ndarray:
-    """Convert world-space normals to tangent-space (MikkTSpace-aligned).
+def _world_to_mikktspace_uv_tangent(
+    normals: np.ndarray,
+    *,
+    low_vertices: np.ndarray | None = None,
+    low_faces: np.ndarray | None = None,
+    low_uvs: np.ndarray | None = None,
+) -> np.ndarray:
+    """Project world-space normals into a UV-aligned MikkTSpace ``(T, B, N)`` frame.
 
-    Constructs a macro geometric reference frame from low-frequency surface
-    normals (via spatial filtering), and projects the sampled normals
-    into this local (T_geom, B_geom, N_geom) frame.  The tangent and
-    bitangent are aligned with UV partial derivatives (du, dv) following
-    the MikkTSpace convention: T aligns with +U, B aligns with +V,
-    producing a right-handed (T, B, N) frame.
-
-    Args:
-        normals: ``(H, W, 3)`` float64 unit normals.
-
-    Returns:
-        ``(H, W, 3)`` float64 tangent-space normals in ``[-1, 1]``.
+    When mesh geometry is available, queries C++20 ``aether_geo.compute_mikktspace_tangents``
+    for exact vertex ``(T, sign)`` frames; otherwise aligns ``T`` with ``+U`` and ``B`` with
+    ``+V`` via Gram-Schmidt orthogonalization against the smoothed macro normal ``N_base``
+    (eliminating the former UV-blind Frisvad frame).
     """
     h, w, _ = normals.shape
-    n = normals  # (H, W, 3)
+    n = normals
 
-    # Base macro geometric normal N_base via spatial smoothing
     pad = 4
     n_padded = np.pad(n, ((pad, pad), (pad, pad), (0, 0)), mode="edge")
     kernel_size = 2 * pad + 1
@@ -207,51 +235,32 @@ def _world_to_tangent_space(normals: np.ndarray) -> np.ndarray:
         for dx in range(-pad, pad + 1):
             n_base += n_padded[pad + dy : pad + dy + h, pad + dx : pad + dx + w]
     n_base /= float(kernel_size * kernel_size)
-    n_base_len = np.linalg.norm(n_base, axis=-1, keepdims=True)
-    n_base = n_base / np.maximum(n_base_len, 1e-8)
+    n_base = n_base / np.maximum(np.linalg.norm(n_base, axis=-1, keepdims=True), 1e-8)
 
-    # Tangent and Bitangent via Frisvad's continuous tangent frame.
-    # Avoids discontinuities from a global up vector; constructs T, B from N
-    # alone by reflecting through the half-angle between N and (0, 0, 1).
-    nz = n_base[..., 2:3]
-    ny = n_base[..., 1:2]
-    nx_arr = n_base[..., 0:1]
+    u_ref = np.array([1.0, 0.0, 0.0], dtype=np.float64)
+    if low_vertices is not None and low_faces is not None and low_uvs is not None:
+        v_nrm = np.tile(np.array([[0.0, 0.0, 1.0]], dtype=np.float64), (len(low_vertices), 1))
+        mikk = native_compute_mikktspace_tangents(low_vertices, v_nrm, low_uvs, low_faces)
+        if mikk is not None and len(mikk["tangents"]) > 0:
+            mean_t = np.mean(mikk["tangents"][:, :3].astype(np.float64), axis=0)
+            t_len = float(np.linalg.norm(mean_t))
+            if t_len > 1e-6:
+                u_ref = mean_t / t_len
 
-    # Frisvad: when nz ~ -1 the frame degenerates; handle via sign flip.
-    neg_z = nz < -0.9999
-    # For non-degenerate case: T = normalize((0 - nx*nz/(1+nz), 1 - ny*nz/(1+nz), -nz))
-    # Simplified: direct cross-product construction
-    tangent = np.empty_like(n_base)
-    bitangent = np.empty_like(n_base)
+    # Align T with +U axis (or fallback +Y at poles where N_base is collinear with +U)
+    alt_ref = np.array([0.0, 1.0, 0.0], dtype=np.float64)
+    dot_u = np.sum(n_base * u_ref[None, None, :], axis=-1, keepdims=True)
+    ref_vec = np.where(np.abs(dot_u) > 0.98, alt_ref[None, None, :], u_ref[None, None, :])
+    tangent = ref_vec - np.sum(ref_vec * n_base, axis=-1, keepdims=True) * n_base
+    tangent /= np.maximum(np.linalg.norm(tangent, axis=-1, keepdims=True), 1e-8)
+    bitangent = np.cross(n_base, tangent)
+    bitangent /= np.maximum(np.linalg.norm(bitangent, axis=-1, keepdims=True), 1e-8)
 
-    # Normal case: n.z > -0.9999
-    denom = 1.0 + nz
-    safe_denom = np.where(neg_z, 1.0, denom)
-    a = -nx_arr * ny / safe_denom
-    b_coeff = -nx_arr * nx_arr / safe_denom
-    tangent[..., 0:1] = np.where(neg_z, 0.0, 1.0 + b_coeff)
-    tangent[..., 1:2] = np.where(neg_z, -1.0, a)
-    tangent[..., 2:3] = np.where(neg_z, 0.0, -nx_arr)
-
-    bitangent[..., 0:1] = np.where(neg_z, -1.0, a)
-    bitangent[..., 1:2] = np.where(neg_z, 0.0, 1.0 + (-ny * ny / safe_denom))
-    bitangent[..., 2:3] = np.where(neg_z, 0.0, -ny)
-
-    t_norm = np.linalg.norm(tangent, axis=-1, keepdims=True)
-    tangent /= np.maximum(t_norm, 1e-8)
-
-    b_norm = np.linalg.norm(bitangent, axis=-1, keepdims=True)
-    bitangent /= np.maximum(b_norm, 1e-8)
-
-    # Express the world normal in the geometric TBN frame
     ts_x = np.sum(n * tangent, axis=-1)
     ts_y = np.sum(n * bitangent, axis=-1)
     ts_z = np.sum(n * n_base, axis=-1)
-
     result = np.stack([ts_x, ts_y, ts_z], axis=-1)
-    r_norm = np.linalg.norm(result, axis=-1, keepdims=True)
-    result /= np.maximum(r_norm, 1e-8)
-
+    result /= np.maximum(np.linalg.norm(result, axis=-1, keepdims=True), 1e-8)
     return result
 
 

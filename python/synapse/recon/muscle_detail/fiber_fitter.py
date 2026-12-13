@@ -84,21 +84,9 @@ def _rasterize_silhouette_2d(
     grid_size: int = 96,
 ) -> np.ndarray:
     """Vectorized 2D orthographic silhouette occupancy with scanline interior fill."""
-    span = np.maximum(bounds_max - bounds_min, 1e-6)
-    norm = np.clip((pts_2d - bounds_min[None, :]) / span[None, :], 0.0, 1.0)
-    ix = np.clip(np.round(norm[:, 0] * (grid_size - 1)).astype(np.int64), 0, grid_size - 1)
-    iy = np.clip(np.round(norm[:, 1] * (grid_size - 1)).astype(np.int64), 0, grid_size - 1)
-    occ = np.zeros((grid_size, grid_size), dtype=bool)
-    occ[iy, ix] = True
-    row_has = np.any(occ, axis=1)
-    if not bool(np.any(row_has)):
-        return occ
-    x_min = np.argmax(occ, axis=1)
-    x_max = (grid_size - 1) - np.argmax(occ[:, ::-1], axis=1)
-    cols = np.arange(grid_size, dtype=np.int64)[None, :]
-    return np.asarray(
-        row_has[:, None] & (cols >= x_min[:, None]) & (cols <= x_max[:, None]), dtype=bool
-    )
+    from synapse.render_core.ortho_clay import rasterize_2d_points_scanline_silhouette
+
+    return rasterize_2d_points_scanline_silhouette(pts_2d, bounds_min, bounds_max, grid_size=grid_size)
 
 
 def compute_contour_iou_gain(

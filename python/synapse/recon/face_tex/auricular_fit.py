@@ -308,61 +308,19 @@ def refine_auricular_cartilage(
 def _rasterize_uv_pos_and_normal(
     vertices: np.ndarray, faces: np.ndarray, uvs: np.ndarray, resolution: int
 ) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
-    """Rasterize world positions & unit outward normals onto an ``(R, R)`` UV grid."""
-    v = np.asarray(vertices, dtype=np.float64)
-    f = np.asarray(faces, dtype=np.int64)
-    uv = np.asarray(uvs, dtype=np.float64)
-    vn = compute_vertex_tangent_frame(
-        v.astype(np.float32), f.astype(np.int32), uv.astype(np.float32)
-    )[0].astype(np.float64)
-
-    pos_map = np.zeros((resolution, resolution, 3), dtype=np.float64)
-    nrm_map = np.zeros((resolution, resolution, 3), dtype=np.float64)
-    valid = np.zeros((resolution, resolution), dtype=np.bool_)
-
-    px = uv * float(resolution - 1)
-    uv0, uv1, uv2 = px[f[:, 0]], px[f[:, 1]], px[f[:, 2]]
-    min_x = np.clip(
-        np.floor(np.minimum(np.minimum(uv0[:, 0], uv1[:, 0]), uv2[:, 0])), 0, resolution - 1
-    ).astype(np.int64)
-    max_x = np.clip(
-        np.ceil(np.maximum(np.maximum(uv0[:, 0], uv1[:, 0]), uv2[:, 0])), 0, resolution - 1
-    ).astype(np.int64)
-    min_y = np.clip(
-        np.floor(np.minimum(np.minimum(uv0[:, 1], uv1[:, 1]), uv2[:, 1])), 0, resolution - 1
-    ).astype(np.int64)
-    max_y = np.clip(
-        np.ceil(np.maximum(np.maximum(uv0[:, 1], uv1[:, 1]), uv2[:, 1])), 0, resolution - 1
-    ).astype(np.int64)
-    area = (uv1[:, 0] - uv0[:, 0]) * (uv2[:, 1] - uv0[:, 1]) - (uv1[:, 1] - uv0[:, 1]) * (
-        uv2[:, 0] - uv0[:, 0]
+    """Rasterize world positions & unit outward normals onto an ``(R, R)`` UV grid via ``uv_bake``."""
+    from synapse.recon.face_tex._uv_raster_cache import (
+        build_static_uv_raster_cache,
+        sample_cached_uv_geometry,
     )
 
-    for fi in np.flatnonzero(np.abs(area) > 1e-8):
-        x0, x1, y0, y1 = int(min_x[fi]), int(max_x[fi]), int(min_y[fi]), int(max_y[fi])
-        if x1 < x0 or y1 < y0:
-            continue
-        xx, yy = np.meshgrid(
-            np.arange(x0, x1 + 1, dtype=np.float64), np.arange(y0, y1 + 1, dtype=np.float64)
-        )
-        inv_a = 1.0 / area[fi]
-        w0 = ((uv1[fi, 0] - xx) * (uv2[fi, 1] - yy) - (uv1[fi, 1] - yy) * (uv2[fi, 0] - xx)) * inv_a
-        w1 = ((uv2[fi, 0] - xx) * (uv0[fi, 1] - yy) - (uv2[fi, 1] - yy) * (uv0[fi, 0] - xx)) * inv_a
-        w2 = 1.0 - w0 - w1
-        inside = (w0 >= -1e-4) & (w1 >= -1e-4) & (w2 >= -1e-4)
-        if not np.any(inside):
-            continue
-        iy, ix = np.nonzero(inside)
-        ry, rx = y0 + iy, x0 + ix
-        bw0, bw1, bw2 = w0[iy, ix][:, None], w1[iy, ix][:, None], w2[iy, ix][:, None]
-        i0, i1, i2 = f[fi, 0], f[fi, 1], f[fi, 2]
-        pos_map[ry, rx] = bw0 * v[i0] + bw1 * v[i1] + bw2 * v[i2]
-        nrm_map[ry, rx] = bw0 * vn[i0] + bw1 * vn[i1] + bw2 * vn[i2]
-        valid[ry, rx] = True
-
-    n_len = np.linalg.norm(nrm_map, axis=-1, keepdims=True)
-    nrm_map = np.where(n_len > 1e-8, nrm_map / np.maximum(n_len, 1e-8), np.array([0.0, 0.0, 1.0]))
-    return pos_map, nrm_map, valid
+    v = np.asarray(vertices, dtype=np.float32)
+    f = np.asarray(faces, dtype=np.int32)
+    uv = np.asarray(uvs, dtype=np.float32)
+    vn = compute_vertex_tangent_frame(v, f, uv)[0]
+    cache = build_static_uv_raster_cache(f, uv, int(resolution))
+    pos_f32, nrm_f32, valid = sample_cached_uv_geometry(v, vn, cache)
+    return pos_f32.astype(np.float64), nrm_f32.astype(np.float64), valid
 
 
 def _generate_cone_local_dirs(num_rays: int, half_angle_deg: float) -> np.ndarray:

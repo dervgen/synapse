@@ -1,7 +1,7 @@
 {
   "python_legacy_ceilings": {
     "python/dervgen_serving/clip_embedding.py": 1049,
-    "python/dervgen_serving/server.py": 1150,
+    "python/dervgen_serving/server.py": 1121,
     "python/synapse/adapters/cloud.py": 1176,
     "python/synapse/adapters/scheduler.py": 1045,
     "python/synapse/adapters/vace.py": 1147,
@@ -18,7 +18,7 @@
     "python/synapse/couture/bench.py": 1140,
     "python/synapse/couture/synth.py": 1235,
     "python/synapse/fgpp/io.py": 842,
-    "python/synapse/inspect/jev_critic.py": 1252,
+    "python/synapse/inspect/jev_critic.py": 1240,
     "python/synapse/inspect/model_evaluator.py": 806,
     "python/synapse/metrics/image_quality.py": 869,
     "python/synapse/metrics/recon_fidelity.py": 1170,
@@ -41,7 +41,6 @@
     "python/synapse/recon/face_tex/delight_pbr.py": 875,
     "python/synapse/recon/face_tex/fitting.py": 1038,
     "python/synapse/recon/face_tex/gnm_model.py": 1013,
-    "python/synapse/recon/face_tex/topology.py": 815,
     "python/synapse/recon/gltf_splat.py": 862,
     "python/synapse/recon/loop/mitsuba_optimizer.py": 1183,
     "python/synapse/recon/multiview.py": 1457,

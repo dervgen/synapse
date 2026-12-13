@@ -243,7 +243,7 @@ def _resolve_live_mcp_command_or_raise(
         raise BackendUnavailableError(
             str(exc),
             agent_fix_hint=exc.agent_fix_hint
-            or "Build @dervgen/forgekit-mcp-server and set FORGEKIT_MCP_CLI, or pass simulate=True.",
+            or "Use @dervgen/forgekit-spatial-agent (forgekit@0.27.1) or pass simulate=True.",
             details=exc.diagnostics,
         ) from exc
 
@@ -252,7 +252,7 @@ def _resolve_live_mcp_command_or_raise(
         raise BackendUnavailableError(
             f"Live forgekit-mcp command executable not found: {exe!r}.",
             agent_fix_hint=(
-                "Provide a valid forgekit-mcp binary via mcp_command / FORGEKIT_MCP_CLI, "
+                "Provide a valid non-Node test transport executable via mcp_command, "
                 "or pass simulate=True for offline contract verification."
             ),
             details={"command": cmd},

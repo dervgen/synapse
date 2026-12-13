@@ -670,6 +670,95 @@ def _scan_pkg_file_cycles(pkg_root: Path) -> list[list[str]]:
     return [sorted(scc) for scc in sccs if len(scc) > 1]
 
 
+# ---------------------------------------------------------------------------
+# PLAN-0239 AST Redlines (NEG-239-10)
+# ---------------------------------------------------------------------------
+
+_FORBIDDEN_SERVING_TRAIN_PKGS: frozenset[str] = frozenset({"training", "rl", "rsi"})
+
+_PERCEPTUAL_JUDGE_FILES: frozenset[str] = frozenset(
+    {
+        "inspect/jev_critic.py",
+        "inspect/face_jev_critic.py",
+        "metrics/image_quality.py",
+        "metrics/face_texture.py",
+    }
+)
+
+_FORBIDDEN_SYNAPSE_STRING_LITERALS: tuple[tuple[str, str], ...] = (
+    ("/api/v1/donor-templates/query", "direct asset-vault donor HTTP query (NEG-239-10)"),
+    ("/api/v1/projects", "direct render-farm project HTTP submission (NEG-239-10)"),
+    ("packages/mcp-server/dist/cli.js", "Node.js forgekit-mcp subprocess path (NEG-239-10)"),
+    ("FORGEKIT_MCP_CLI", "Node.js forgekit-mcp env discovery (NEG-239-10)"),
+)
+
+
+def check_plan0239_ast_redlines(root: Path) -> list[str]:
+    """Enforce NEG-239-10 AST isolation redlines across python/synapse and python/dervgen_serving."""
+    redline_errors: list[str] = []
+    synapse_root = root / "python" / "synapse"
+    serving_root = root / "python" / "dervgen_serving"
+
+    if (serving_root / "morph_http.py").exists():
+        redline_errors.append(
+            "NEG-239-10: python/dervgen_serving/morph_http.py must remain retired (moved to forgekit@0.27.1)."
+        )
+
+    # 1. dervgen_serving (Topic 04 production sidecar) MUST NEVER import synapse.{training,rl,rsi}
+    if serving_root.is_dir():
+        for py_path in sorted(serving_root.rglob("*.py")):
+            try:
+                tree = ast.parse(py_path.read_text(encoding="utf-8"), filename=str(py_path))
+            except (SyntaxError, UnicodeDecodeError):
+                continue
+            rel = py_path.relative_to(root).as_posix()
+            for node in ast.walk(tree):
+                mods: list[str] = []
+                if isinstance(node, ast.Import):
+                    mods.extend(a.name for a in node.names)
+                elif isinstance(node, ast.ImportFrom) and node.module:
+                    mods.append(node.module)
+                for m in mods:
+                    pkg = _extract_synapse_pkg(m)
+                    if pkg in _FORBIDDEN_SERVING_TRAIN_PKGS:
+                        redline_errors.append(
+                            f"NEG-239-10 (Topic 04/08): {rel}:{getattr(node, 'lineno', 0)} "
+                            f"imports forbidden training/RL package {m!r}."
+                        )
+
+    # 2. python/synapse: zero direct asset-vault/render-farm HTTP literals, zero Node.js MCP spawning,
+    #    and perceptual judges never import software clay rasterizers.
+    if synapse_root.is_dir():
+        for py_path in sorted(synapse_root.rglob("*.py")):
+            try:
+                tree = ast.parse(py_path.read_text(encoding="utf-8"), filename=str(py_path))
+            except (SyntaxError, UnicodeDecodeError):
+                continue
+            rel_syn = py_path.relative_to(synapse_root).as_posix()
+            for node in ast.walk(tree):
+                if isinstance(node, ast.Constant) and isinstance(node.value, str):
+                    for lit, reason in _FORBIDDEN_SYNAPSE_STRING_LITERALS:
+                        if lit in node.value:
+                            redline_errors.append(
+                                f"NEG-239-10: python/synapse/{rel_syn}:{node.lineno} contains {lit!r} ({reason})."
+                            )
+                if rel_syn in _PERCEPTUAL_JUDGE_FILES:
+                    mods_j: list[str] = []
+                    if isinstance(node, ast.Import):
+                        mods_j.extend(a.name for a in node.names)
+                    elif isinstance(node, ast.ImportFrom) and node.module:
+                        mods_j.append(node.module)
+                        for alias in node.names:
+                            mods_j.append(f"{node.module}.{alias.name}")
+                    for mj in mods_j:
+                        if "render_core.rasterizer" in mj or "render_core.ortho_clay" in mj:
+                            redline_errors.append(
+                                f"NEG-239-10: perceptual judge python/synapse/{rel_syn}:{getattr(node, 'lineno', 0)} "
+                                f"imports software clay rasterizer {mj!r}."
+                            )
+    return redline_errors
+
+
 def validate(
     root: Path,
 ) -> tuple[list[list[str]], list[tuple[str, str, int, int]], set[tuple[str, str]], list[str]]:
@@ -717,7 +806,7 @@ def validate(
     cycles.extend(_scan_pkg_file_cycles(root / "python" / "synapse"))
     cycles.extend(_scan_pkg_file_cycles(root / "python" / "dervgen_serving"))
     tier_violations, unreg = check_tier_violations(all_edges)
-    errors = errors + unreg
+    errors = errors + unreg + check_plan0239_ast_redlines(root)
 
     return cycles, tier_violations, all_edges, errors
 

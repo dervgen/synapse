@@ -28,6 +28,7 @@ import numpy as np
 from synapse.bridge.http_json import http_json_request
 from synapse.errors import BackendUnavailableError, ContractValidationError
 from synapse.metrics.face_texture import FaceTexMetricsReport
+from synapse.render_core.provenance_guard import assert_real_pbr_for_perceptual_judge
 from synapse.style.aces_color import ciede2000_delta_e, rgb_to_cielab
 
 FaceJevProbeId = Literal[
@@ -461,6 +462,8 @@ class FaceJevCritic:
 
     def audit(self, obs: FaceJevObservation) -> FaceJevAuditReport:
         """Run all 10 facial defect probes and compute weighted ``cleanliness_score`` in ``[0, 1]``."""
+        assert_real_pbr_for_perceptual_judge(obs.panel_data_uris, judge_name="FaceJevCritic")
+        assert_real_pbr_for_perceptual_judge(obs, judge_name="FaceJevCritic")
         results = self._transport.evaluate_probes(obs, self._specs)
         total_w = 0.0
         penalty_w = 0.0
