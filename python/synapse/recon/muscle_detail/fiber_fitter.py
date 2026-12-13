@@ -86,7 +86,9 @@ def _rasterize_silhouette_2d(
     """Vectorized 2D orthographic silhouette occupancy with scanline interior fill."""
     from synapse.render_core.ortho_clay import rasterize_2d_points_scanline_silhouette
 
-    return rasterize_2d_points_scanline_silhouette(pts_2d, bounds_min, bounds_max, grid_size=grid_size)
+    return rasterize_2d_points_scanline_silhouette(
+        pts_2d, bounds_min, bounds_max, grid_size=grid_size
+    )
 
 
 def compute_contour_iou_gain(

@@ -33,12 +33,6 @@ from synapse.render_core.morphology import (
     binary_erosion,
     circular_structuring_element,
 )
-from synapse.render_core.procedural import (
-    ProceduralMesh,
-    ProceduralMeshType,
-    generate_humanoid_proxy,
-    generate_procedural_mesh,
-)
 
 # Re-export pyramid primitives used by composite/blend and refine/fusion.
 from synapse.render_core.ortho_clay import (
@@ -47,6 +41,12 @@ from synapse.render_core.ortho_clay import (
     rasterize_normalized_uv_rects,
     rasterize_ortho_silhouette_mask,
     rasterize_turntable_shaded_depth,
+)
+from synapse.render_core.procedural import (
+    ProceduralMesh,
+    ProceduralMeshType,
+    generate_humanoid_proxy,
+    generate_procedural_mesh,
 )
 from synapse.render_core.provenance_guard import (
     SOFTWARE_CLAY_PROVENANCE,

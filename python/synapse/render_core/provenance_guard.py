@@ -74,14 +74,19 @@ def assert_real_pbr_for_perceptual_judge(
     views_attr = getattr(image_or_meta, "views", None)
     if isinstance(views_attr, Mapping):
         for seq in views_attr.values():
-            assert_real_pbr_for_perceptual_judge(seq, strict_real=strict_real, judge_name=judge_name)
+            assert_real_pbr_for_perceptual_judge(
+                seq, strict_real=strict_real, judge_name=judge_name
+            )
         return
     if isinstance(image_or_meta, Mapping) and not any(
-        k in image_or_meta for k in ("provenance", "renderer_fidelity", "renderer_backend", "renderer")
+        k in image_or_meta
+        for k in ("provenance", "renderer_fidelity", "renderer_backend", "renderer")
     ):
         for val in image_or_meta.values():
             if isinstance(val, (list, tuple)):
-                assert_real_pbr_for_perceptual_judge(val, strict_real=strict_real, judge_name=judge_name)
+                assert_real_pbr_for_perceptual_judge(
+                    val, strict_real=strict_real, judge_name=judge_name
+                )
         return
     items: Sequence[Any] = (
         image_or_meta if isinstance(image_or_meta, (list, tuple)) else (image_or_meta,)

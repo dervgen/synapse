@@ -783,7 +783,9 @@ class VisualJevCritic:
         view_bundle: JevViewBundle | Mapping[ViewMode, Sequence[str]] | None = None,
     ) -> InspectionReport:
         """Run all active defect probes and assemble an ``InspectionReport``."""
-        assert_real_pbr_for_perceptual_judge((image_uris, view_bundle), judge_name="VisualJevCritic")
+        assert_real_pbr_for_perceptual_judge(
+            (image_uris, view_bundle), judge_name="VisualJevCritic"
+        )
         try:
             planned = self._plan_probe_queries(image_uris, view_bundle)
             defects: list[DefectAnnotation3D] = []

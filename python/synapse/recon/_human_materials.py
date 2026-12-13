@@ -18,10 +18,25 @@ from synapse.recon._human_rig import (
 MATERIAL_CATEGORY_NAMES: dict[int, str] = dict(
     enumerate(
         (
-            "GenericDielectric", "Skin", "Eye", "Hair", "HosieryWeave",
-            "SilkSatin", "Leather", "WoodVarnished", "MarbleStone", "PreciousMetal",
-            "Gemstone", "EmissiveScreen", "Foliage", "NailKeratin", "CrystalQuartz",
-            "KnitSweater", "LingerieLace", "NacreHornButton", "ScreenDisplay",
+            "GenericDielectric",
+            "Skin",
+            "Eye",
+            "Hair",
+            "HosieryWeave",
+            "SilkSatin",
+            "Leather",
+            "WoodVarnished",
+            "MarbleStone",
+            "PreciousMetal",
+            "Gemstone",
+            "EmissiveScreen",
+            "Foliage",
+            "NailKeratin",
+            "CrystalQuartz",
+            "KnitSweater",
+            "LingerieLace",
+            "NacreHornButton",
+            "ScreenDisplay",
         )
     )
 )
@@ -73,12 +88,25 @@ def _compute_toksvig_and_wrinkle_from_normals(
     else:
         # Microsurface default Toksvig variance by material class (non-zero for organic/woven surfaces)
         slot_default_var = {
-            "body_skin": 0.045, "hair_scalp": 0.085, "hosiery": 0.070, "apparel_inner": 0.055,
-            "apparel_mid": 0.060, "apparel_outer": 0.075, "footwear": 0.050, "gloves": 0.050,
+            "body_skin": 0.045,
+            "hair_scalp": 0.085,
+            "hosiery": 0.070,
+            "apparel_inner": 0.055,
+            "apparel_mid": 0.060,
+            "apparel_outer": 0.075,
+            "footwear": 0.050,
+            "gloves": 0.050,
         }
         toksvig_var = slot_default_var.get(slot_name, 0.020)
 
-    wrinkle_slots = {"body_skin", "apparel_inner", "apparel_mid", "apparel_outer", "hosiery", "gloves"}
+    wrinkle_slots = {
+        "body_skin",
+        "apparel_inner",
+        "apparel_mid",
+        "apparel_outer",
+        "hosiery",
+        "gloves",
+    }
     base_wrinkle = 0.22 if slot_name in wrinkle_slots else 0.05
     wrinkle_tension = float(np.clip(base_wrinkle + toksvig_var * 0.65, 0.0, 1.0))
     return float(toksvig_var), wrinkle_tension
@@ -113,7 +141,16 @@ def build_material_descriptor_for_slot(
             "gloves": (0.22, 0.18, 0.16, 1.0),
             "brooch": (0.90, 0.76, 0.35, 1.0),
         }
-        if slot_name in {"necklace", "bracelet_l", "bracelet_r", "anklet_l", "anklet_r", "earring_l", "earring_r", "ring"}:
+        if slot_name in {
+            "necklace",
+            "bracelet_l",
+            "bracelet_r",
+            "anklet_l",
+            "anklet_r",
+            "earring_l",
+            "earring_r",
+            "ring",
+        }:
             base_srgb = gold
         else:
             base_srgb = palette.get(slot_name, (0.72, 0.72, 0.72, 1.0))
@@ -186,13 +223,22 @@ def build_gnm_udim_material_descriptors(
     if pbr_pack is not None and hasattr(pbr_pack, "to_material_ir_v2_dict"):
         skin_extras["material_ir_v2"] = pbr_pack.to_material_ir_v2_dict(tex_paths)
     skin_mat = _make_gnm_udim_mat(
-        "gnm_udim_1001_skin", 1001, 1, [0.80, 0.62, 0.52, 1.0], skin_rough,
-        subsurface=1.0, extras=skin_extras,
+        "gnm_udim_1001_skin",
+        1001,
+        1,
+        [0.80, 0.62, 0.52, 1.0],
+        skin_rough,
+        subsurface=1.0,
+        extras=skin_extras,
     )
 
     def _eye_in(tile: int, side: str) -> dict[str, Any]:
         return _make_gnm_udim_mat(
-            f"gnm_udim_{tile}_{side}_eye_interior", tile, 2, [0.92, 0.90, 0.88, 1.0], 0.32,
+            f"gnm_udim_{tile}_{side}_eye_interior",
+            tile,
+            2,
+            [0.92, 0.90, 0.88, 1.0],
+            0.32,
             extras={
                 "gnm_component": f"{side}_eye_interior",
                 "eye_role": "interior_iris_sclera",
@@ -202,20 +248,42 @@ def build_gnm_udim_material_descriptors(
 
     def _eye_ex(tile: int, side: str) -> dict[str, Any]:
         return _make_gnm_udim_mat(
-            f"gnm_udim_{tile}_{side}_eye_exterior", tile, 2, [1.0, 1.0, 1.0, 0.12], 0.02,
-            alpha_mode="BLEND", ior=1.376,
+            f"gnm_udim_{tile}_{side}_eye_exterior",
+            tile,
+            2,
+            [1.0, 1.0, 1.0, 0.12],
+            0.02,
+            alpha_mode="BLEND",
+            ior=1.376,
             extras={"gnm_component": f"{side}_eye_exterior", "eye_role": "exterior_cornea"},
         )
 
     teeth_gums = _make_gnm_udim_mat(
-        "gnm_udim_1006_teeth_and_gums", 1006, 0, [0.92, 0.89, 0.82, 1.0], 0.18,
+        "gnm_udim_1006_teeth_and_gums",
+        1006,
+        0,
+        [0.92, 0.89, 0.82, 1.0],
+        0.18,
         extras={"gnm_component": "teeth_and_gums", "oral_role": "teeth_enamel_gums", "coat": 0.80},
     )
     tongue = _make_gnm_udim_mat(
-        "gnm_udim_1007_tongue", 1007, 1, [0.68, 0.30, 0.32, 1.0], 0.22,
-        subsurface=0.85, extras={"gnm_component": "tongue", "oral_role": "tongue_mucosa"},
+        "gnm_udim_1007_tongue",
+        1007,
+        1,
+        [0.68, 0.30, 0.32, 1.0],
+        0.22,
+        subsurface=0.85,
+        extras={"gnm_component": "tongue", "oral_role": "tongue_mucosa"},
     )
-    return [skin_mat, _eye_in(1002, "left"), _eye_ex(1003, "left"), _eye_in(1004, "right"), _eye_ex(1005, "right"), teeth_gums, tongue]
+    return [
+        skin_mat,
+        _eye_in(1002, "left"),
+        _eye_ex(1003, "left"),
+        _eye_in(1004, "right"),
+        _eye_ex(1005, "right"),
+        teeth_gums,
+        tongue,
+    ]
 
 
 def build_gnm_oral_split_materials(
@@ -225,9 +293,15 @@ def build_gnm_oral_split_materials(
     texture_rel_paths: dict[str, str] | None = None,
 ) -> list[dict[str, Any]]:
     """Build 8 GNM material descriptors splitting UDIM 1006 into enamel + gums & textured tongue."""
-    base_7 = build_gnm_udim_material_descriptors(pbr_pack=pbr_pack, texture_rel_paths=texture_rel_paths)
+    base_7 = build_gnm_udim_material_descriptors(
+        pbr_pack=pbr_pack, texture_rel_paths=texture_rel_paths
+    )
     tex_paths = texture_rel_paths or {}
-    enamel_rgb, gum_rgb, tongue_rgb = [0.88, 0.85, 0.79, 1.0], [0.62, 0.29, 0.31, 1.0], [0.62, 0.28, 0.30, 1.0]
+    enamel_rgb, gum_rgb, tongue_rgb = (
+        [0.88, 0.85, 0.79, 1.0],
+        [0.62, 0.29, 0.31, 1.0],
+        [0.62, 0.28, 0.30, 1.0],
+    )
     enamel_rough, gum_rough, tongue_rough = 0.14, 0.34, 0.42
     enamel_ior, enamel_coat, gum_sss, tongue_coat = 1.62, 0.85, 0.78, 0.55
 
@@ -239,10 +313,15 @@ def build_gnm_oral_split_materials(
             if hasattr(oral_subpack, alb_attr) and hasattr(oral_subpack, mask_attr):
                 m = np.asarray(getattr(oral_subpack, mask_attr), dtype=np.float64) > 0.5
                 if np.any(m):
-                    mc = np.mean(np.asarray(getattr(oral_subpack, alb_attr), dtype=np.float64)[m], axis=0)
+                    mc = np.mean(
+                        np.asarray(getattr(oral_subpack, alb_attr), dtype=np.float64)[m], axis=0
+                    )
                     dst[:3] = [float(mc[0]), float(mc[1]), float(mc[2])]
         if hasattr(oral_subpack, "udim_1007_tongue_albedo"):
-            tg_c = np.mean(np.asarray(oral_subpack.udim_1007_tongue_albedo, dtype=np.float64).reshape(-1, 3), axis=0)
+            tg_c = np.mean(
+                np.asarray(oral_subpack.udim_1007_tongue_albedo, dtype=np.float64).reshape(-1, 3),
+                axis=0,
+            )
             tongue_rgb = [float(tg_c[0]), float(tg_c[1]), float(tg_c[2]), 1.0]
         if hasattr(oral_subpack, "udim_1006_tooth_enamel_roughness"):
             enamel_rough = float(np.mean(oral_subpack.udim_1006_tooth_enamel_roughness))
@@ -256,30 +335,50 @@ def build_gnm_oral_split_materials(
         tongue_coat = float(getattr(oral_subpack, "tongue_saliva_coat", tongue_coat))
 
     teeth_enamel = _make_gnm_udim_mat(
-        "gnm_udim_1006_teeth_enamel", 1006, 0, enamel_rgb, float(np.clip(enamel_rough, 0.06, 0.30)),
-        ior=enamel_ior, coat=enamel_coat,
+        "gnm_udim_1006_teeth_enamel",
+        1006,
+        0,
+        enamel_rgb,
+        float(np.clip(enamel_rough, 0.06, 0.30)),
+        ior=enamel_ior,
+        coat=enamel_coat,
         extras={
-            "gnm_component": "teeth_enamel", "oral_role": "oral_tooth_enamel",
-            "ior": enamel_ior, "coat": enamel_coat,
+            "gnm_component": "teeth_enamel",
+            "oral_role": "oral_tooth_enamel",
+            "ior": enamel_ior,
+            "coat": enamel_coat,
             "albedo_path": tex_paths.get("oral_tooth_enamel_albedo", ""),
             "roughness_path": tex_paths.get("oral_tooth_enamel_roughness", ""),
         },
     )
     gum_mucosa = _make_gnm_udim_mat(
-        "gnm_udim_1006_gum_mucosa", 1006, 1, gum_rgb, float(np.clip(gum_rough, 0.20, 0.55)),
+        "gnm_udim_1006_gum_mucosa",
+        1006,
+        1,
+        gum_rgb,
+        float(np.clip(gum_rough, 0.20, 0.55)),
         subsurface=gum_sss,
         extras={
-            "gnm_component": "gum_mucosa", "oral_role": "oral_gum_mucosa", "subsurface": gum_sss,
+            "gnm_component": "gum_mucosa",
+            "oral_role": "oral_gum_mucosa",
+            "subsurface": gum_sss,
             "albedo_path": tex_paths.get("oral_gum_mucosa_albedo", ""),
             "normal_path": tex_paths.get("oral_gum_mucosa_normal", ""),
         },
     )
     tongue_textured = _make_gnm_udim_mat(
-        "gnm_udim_1007_tongue", 1007, 1, tongue_rgb, float(np.clip(tongue_rough, 0.20, 0.55)),
-        subsurface=0.85, coat=tongue_coat,
+        "gnm_udim_1007_tongue",
+        1007,
+        1,
+        tongue_rgb,
+        float(np.clip(tongue_rough, 0.20, 0.55)),
+        subsurface=0.85,
+        coat=tongue_coat,
         extras={
-            "gnm_component": "tongue", "oral_role": "tongue_mucosa_papillae",
-            "saliva_coat": tongue_coat, "has_papillae_micro_normal": True,
+            "gnm_component": "tongue",
+            "oral_role": "tongue_mucosa_papillae",
+            "saliva_coat": tongue_coat,
+            "has_papillae_micro_normal": True,
             "albedo_path": tex_paths.get("oral_tongue_albedo", ""),
             "normal_path": tex_paths.get("oral_tongue_normal", ""),
             "roughness_path": tex_paths.get("oral_tongue_roughness", ""),

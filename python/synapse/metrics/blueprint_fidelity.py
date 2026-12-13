@@ -11,7 +11,6 @@ Provides deterministic, zero-external-dependency geometric fidelity metrics for
 
 from __future__ import annotations
 
-import math
 from dataclasses import dataclass, field
 from typing import Any
 

@@ -159,8 +159,8 @@ def build_scene_stage_ir_v3(
                 "childNodeIds": children_of[p.part_id],
                 "domainCategory": p.domain_category,
                 "wearableSlot": p.wearable_slot,
-                "vertexCount": int(len(p.vertices)),
-                "faceCount": int(len(p.faces)),
+                "vertexCount": len(p.vertices),
+                "faceCount": len(p.faces),
                 "isManifold": bool(p.is_manifold),
                 "sockets": socks,
             }

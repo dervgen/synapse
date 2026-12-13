@@ -1375,6 +1375,7 @@ def verify_e7_real_gpu(
     dit_model = load_real_dit_backbone(model_id, torch_dtype=torch_dtype, device="cuda")
     wan_vae = _load_real_wan_vae(model_id, torch_dtype=torch_dtype, device="cuda")
     from safetensors.numpy import load_file
+
     vae_candidate_builder = WanVaeDecodedCandidateBuilder(wan_vae)
 
     cfg_obj = getattr(dit_model, "config", None)

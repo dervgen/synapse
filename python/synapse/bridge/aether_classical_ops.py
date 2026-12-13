@@ -289,9 +289,7 @@ def native_bake_high_to_low_pbr(
         np.ascontiguousarray(high_vertices, dtype=np.float64),
         np.ascontiguousarray(high_faces, dtype=np.int32),
         low_normals=(
-            np.ascontiguousarray(low_normals, dtype=np.float64)
-            if low_normals is not None
-            else None
+            np.ascontiguousarray(low_normals, dtype=np.float64) if low_normals is not None else None
         ),
         high_normals=(
             np.ascontiguousarray(high_normals, dtype=np.float64)

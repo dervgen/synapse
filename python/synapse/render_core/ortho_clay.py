@@ -22,12 +22,6 @@ from collections.abc import Sequence
 import numpy as np
 
 from synapse.errors import ContractValidationError
-from synapse.render_core.provenance_guard import (
-    SOFTWARE_CLAY_PROVENANCE,
-    SOFTWARE_PREVIEW_FIDELITIES,
-    assert_real_pbr_for_perceptual_judge,
-    tag_software_clay_meta,
-)
 
 ORTHO_VIEW_AXES: dict[str, tuple[int, int, float, float]] = {
     "front": (0, 1, 1.0, 1.0),
@@ -101,8 +95,14 @@ def rasterize_ortho_silhouette_mask(
     for fi in np.flatnonzero(~small):
         x0, x1, x2 = float(tri_x[fi, 0]), float(tri_x[fi, 1]), float(tri_x[fi, 2])
         y0, y1, y2 = float(tri_y[fi, 0]), float(tri_y[fi, 1]), float(tri_y[fi, 2])
-        min_x, max_x = max(0, math.floor(min(x0, x1, x2))), min(grid_size - 1, math.ceil(max(x0, x1, x2)))
-        min_y, max_y = max(0, math.floor(min(y0, y1, y2))), min(grid_size - 1, math.ceil(max(y0, y1, y2)))
+        min_x, max_x = (
+            max(0, math.floor(min(x0, x1, x2))),
+            min(grid_size - 1, math.ceil(max(x0, x1, x2))),
+        )
+        min_y, max_y = (
+            max(0, math.floor(min(y0, y1, y2))),
+            min(grid_size - 1, math.ceil(max(y0, y1, y2))),
+        )
         if max_x < min_x or max_y < min_y:
             continue
         denom = (y1 - y2) * (x0 - x2) + (x2 - x1) * (y0 - y2)
@@ -151,7 +151,9 @@ def rasterize_turntable_shaded_depth(
         else max(float(bbox_radius), 1e-5)
     )
     az, el = math.radians(azimuth_deg), math.radians(elevation_deg)
-    fwd = np.array([math.cos(el) * math.sin(az), math.sin(el), math.cos(el) * math.cos(az)], dtype=np.float64)
+    fwd = np.array(
+        [math.cos(el) * math.sin(az), math.sin(el), math.cos(el) * math.cos(az)], dtype=np.float64
+    )
     right = np.cross(np.array([0.0, 1.0, 0.0], dtype=np.float64), fwd)
     right /= max(float(np.linalg.norm(right)), 1e-12)
     up = np.cross(fwd, right)
@@ -182,8 +184,14 @@ def rasterize_turntable_shaded_depth(
         x0, x1, x2 = float(tri_x[fi, 0]), float(tri_x[fi, 1]), float(tri_x[fi, 2])
         y0, y1, y2 = float(tri_y[fi, 0]), float(tri_y[fi, 1]), float(tri_y[fi, 2])
         z0, z1, z2 = float(tri_z[fi, 0]), float(tri_z[fi, 1]), float(tri_z[fi, 2])
-        min_x, max_x = max(0, math.floor(min(x0, x1, x2))), min(grid_size - 1, math.ceil(max(x0, x1, x2)))
-        min_y, max_y = max(0, math.floor(min(y0, y1, y2))), min(grid_size - 1, math.ceil(max(y0, y1, y2)))
+        min_x, max_x = (
+            max(0, math.floor(min(x0, x1, x2))),
+            min(grid_size - 1, math.ceil(max(x0, x1, x2))),
+        )
+        min_y, max_y = (
+            max(0, math.floor(min(y0, y1, y2))),
+            min(grid_size - 1, math.ceil(max(y0, y1, y2))),
+        )
         if max_x < min_x or max_y < min_y:
             continue
         denom = (y1 - y2) * (x0 - x2) + (x2 - x1) * (y0 - y2)
@@ -213,9 +221,9 @@ def rasterize_turntable_shaded_depth(
             sub_z[win] = zz[win]
             sub_img = img[min_y : max_y + 1, min_x : max_x + 1]
             sub_msk = mask[min_y : max_y + 1, min_x : max_x + 1]
-            sub_img[win] = (
-                0.55 * float(lambert[fi]) + 0.45 * np.clip(zz[win], 0.0, 1.0)
-            ).astype(np.float32)
+            sub_img[win] = (0.55 * float(lambert[fi]) + 0.45 * np.clip(zz[win], 0.0, 1.0)).astype(
+                np.float32
+            )
             sub_msk[win] = True
     return img, mask
 

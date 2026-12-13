@@ -78,7 +78,9 @@ def _prepare_corotational_sparse_operator(
     lam: NDArray[np.float64],
     positions: NDArray[np.float64],
     tets: NDArray[np.int32],
-) -> tuple[NDArray[np.float64], NDArray[np.float64], NDArray[np.float64], NDArray[np.float64], float]:
+) -> tuple[
+    NDArray[np.float64], NDArray[np.float64], NDArray[np.float64], NDArray[np.float64], float
+]:
     """Compute nodal forces ``(N, 3)``, tet shape gradients ``(T, 4, 3)``, polar ``R (T, 3, 3)``, and Jacobi diagonal ``(N, 3)``.
 
     Eliminates the dense ``(3N, 3N)`` float64 matrix allocation (22.9 GB on GNM-v3) in favor of an

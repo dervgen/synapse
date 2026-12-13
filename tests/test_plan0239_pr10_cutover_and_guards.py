@@ -111,7 +111,9 @@ def test_gravity_inversion_uses_matrix_free_pcg_without_dense_3n_stiffness() -> 
     assert pack.rest_positions.shape == scan_pos.shape
     assert pack.min_jacobian_det > 0.0
     assert (
-        float(np.max(np.linalg.norm(pack.rest_positions[fixed_mask] - scan_pos[fixed_mask], axis=1)))
+        float(
+            np.max(np.linalg.norm(pack.rest_positions[fixed_mask] - scan_pos[fixed_mask], axis=1))
+        )
         == 0.0
     )
     # Unloading downward -Y gravity lifts free vertices upward (+Y) in 0g rest state
@@ -120,9 +122,9 @@ def test_gravity_inversion_uses_matrix_free_pcg_without_dense_3n_stiffness() -> 
 
 def test_mikktspace_tangent_normal_extractor_and_classical_ops_contract() -> None:
     """G239-10: texture_extractor uses UV-aligned MikkTSpace frame (zero Frisvad UV-blind frame)."""
-    src = (
-        REPO_ROOT / "python" / "synapse" / "recon" / "loop" / "texture_extractor.py"
-    ).read_text(encoding="utf-8")
+    src = (REPO_ROOT / "python" / "synapse" / "recon" / "loop" / "texture_extractor.py").read_text(
+        encoding="utf-8"
+    )
     assert "Frisvad" not in src
 
     low_v = np.array(
