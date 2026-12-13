@@ -223,7 +223,7 @@ def _world_to_mikktspace_uv_tangent(
     When mesh geometry is available, queries C++20 ``aether_geo.compute_mikktspace_tangents``
     for exact vertex ``(T, sign)`` frames; otherwise aligns ``T`` with ``+U`` and ``B`` with
     ``+V`` via Gram-Schmidt orthogonalization against the smoothed macro normal ``N_base``
-    (eliminating the former UV-blind Frisvad frame).
+    (eliminating arbitrary UV-unaligned orthonormal basis drift).
     """
     h, w, _ = normals.shape
     n = normals

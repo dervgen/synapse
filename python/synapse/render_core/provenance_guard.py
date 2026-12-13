@@ -87,6 +87,17 @@ def assert_real_pbr_for_perceptual_judge(
         image_or_meta if isinstance(image_or_meta, (list, tuple)) else (image_or_meta,)
     )
     for it in items:
+        if it is None:
+            continue
+        if isinstance(it, (list, tuple, set, frozenset)) or isinstance(
+            getattr(it, "views", None), Mapping
+        ):
+            assert_real_pbr_for_perceptual_judge(
+                tuple(it) if isinstance(it, (set, frozenset)) else it,
+                strict_real=strict_real,
+                judge_name=judge_name,
+            )
+            continue
         hit = _detect_software_clay_token(it)
         if hit is not None:
             raise BackendUnavailableError(

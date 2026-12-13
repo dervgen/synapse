@@ -3,7 +3,7 @@
 
 Covers:
 1. Matrix-free PCG corotational gravity inversion (zero ``(3N, 3N)`` dense float64 matrix).
-2. MikkTSpace UV-aligned tangent-space displacement extraction & ``aether_classical_ops`` wrappers.
+2. MikkTSpace UV-aligned tangent-space normal baking & ``aether_classical_ops`` wrappers.
 3. Native ``wgp`` 5D verification bridge + hierarchy-preserving multi-node ``.glb``,
    ``SceneStageIR v3.0`` & ``EXT_wgp_affordance`` in ``synapse.recon.wgp_geo``.
 4. Consolidated ``synapse.render_core.ortho_clay`` rasterizers & ``provenance_guard``
@@ -31,16 +31,30 @@ from synapse.bridge.aether_classical_ops import (
     native_revolve_profile,
 )
 from synapse.errors import BackendUnavailableError, ContractValidationError, ExitCode
-from synapse.inspect.face_jev_critic import FaceJevCritic, FaceJevObservation, MockFaceJevTransport
+from synapse.inspect.face_jev_critic import (
+    FaceJevCritic,
+    FaceJevObservation,
+    MockFaceJevTransport,
+)
 from synapse.inspect.jev_critic import MockJevTransport, VisualJevCritic
 from synapse.metrics.face_texture import FaceTexMetricsReport
 from synapse.pipeline.video_to_asset import run_video_to_asset
+from synapse.recon.gravity_dermal.contracts import GravityInversionConfig
 from synapse.recon.gravity_dermal.gravity_inversion import (
-    GravityInversionConfig,
-    invert_gravity_free_rest_shape,
+    build_soft_tissue_phantom_tet_mesh,
+    invert_gravity_rest_pose,
+    solve_forward_static_equilibrium,
 )
-from synapse.recon.loop.texture_extractor import extract_displacement_and_normal_maps
-from synapse.recon.wgp_geo import compile_wgp_program
+from synapse.recon.loop.texture_extractor import bake_uv_normal_map
+from synapse.recon.wgp_geo import (
+    GeoPart,
+    GeoSocket,
+    PrimOp,
+    WgpGeoBlueprint,
+    compile_wgp_geo_blueprint,
+    format_wgp_geo_dsl,
+    parse_wgp_geo_dsl,
+)
 from synapse.render_core.ortho_clay import (
     rasterize_ortho_silhouette_mask,
     rasterize_turntable_shaded_depth,
@@ -71,37 +85,40 @@ def test_gravity_inversion_uses_matrix_free_pcg_without_dense_3n_stiffness() -> 
     assert "np.zeros((dof, dof)" not in src
     assert "np.linalg.solve(k_ff" not in src
 
-    # Build a small cantilevered quad strip (6 verts, 4 tris) pinned at x == 0
-    verts = np.array(
-        [
-            [0.0, 0.0, 0.0],
-            [0.0, 0.0, 0.1],
-            [0.1, -0.005, 0.0],
-            [0.1, -0.005, 0.1],
-            [0.2, -0.015, 0.0],
-            [0.2, -0.015, 0.1],
-        ],
-        dtype=np.float32,
+    rest_true, tets, fixed_mask, zone_ids = build_soft_tissue_phantom_tet_mesh(
+        nx=1,
+        ny=2,
+        nz=1,
     )
-    faces = np.array([[0, 2, 1], [1, 2, 3], [2, 4, 3], [3, 4, 5]], dtype=np.int32)
-    pin_mask = np.array([True, True, False, False, False, False], dtype=bool)
-    compliance = np.full((6,), 1e-4, dtype=np.float32)
+    cfg = GravityInversionConfig(max_iterations=4)
+    scan_pos, _, min_det_scan = solve_forward_static_equilibrium(
+        rest_true,
+        tets,
+        fixed_mask,
+        zone_ids,
+        cfg.standing_gravity_mps2,
+        cfg,
+    )
+    assert min_det_scan > 0.0
 
-    res = invert_gravity_free_rest_shape(
-        verts,
-        faces,
-        compliance_m_per_pa=compliance,
-        bone_pin_mask=pin_mask,
-        config=GravityInversionConfig(num_load_steps=2, newton_iters_per_step=2),
+    pack = invert_gravity_rest_pose(
+        scan_pos,
+        tets,
+        fixed_mask,
+        zone_ids,
+        cfg,
     )
-    assert res.converged is True
-    assert res.rest_vertices_0g.shape == (6, 3)
-    assert float(np.max(np.linalg.norm(res.rest_vertices_0g[pin_mask] - verts[pin_mask], axis=1))) == 0.0
+    assert pack.rest_positions.shape == scan_pos.shape
+    assert pack.min_jacobian_det > 0.0
+    assert (
+        float(np.max(np.linalg.norm(pack.rest_positions[fixed_mask] - scan_pos[fixed_mask], axis=1)))
+        == 0.0
+    )
     # Unloading downward -Y gravity lifts free vertices upward (+Y) in 0g rest state
-    assert float(np.mean(res.rest_vertices_0g[~pin_mask, 1] - verts[~pin_mask, 1])) > 0.0
+    assert float(np.mean(pack.rest_positions[~fixed_mask, 1] - scan_pos[~fixed_mask, 1])) > 0.0
 
 
-def test_mikktspace_tangent_displacement_extractor_and_classical_ops_contract() -> None:
+def test_mikktspace_tangent_normal_extractor_and_classical_ops_contract() -> None:
     """G239-10: texture_extractor uses UV-aligned MikkTSpace frame (zero Frisvad UV-blind frame)."""
     src = (
         REPO_ROOT / "python" / "synapse" / "recon" / "loop" / "texture_extractor.py"
@@ -117,16 +134,29 @@ def test_mikktspace_tangent_displacement_extractor_and_classical_ops_contract() 
     high_v = low_v.copy()
     high_v[:, 2] += 0.004
 
-    disp, nrm = extract_displacement_and_normal_maps(
-        high_v, low_f, low_v, low_f, low_uv, resolution=16
+    grid_u, grid_v = np.meshgrid(
+        np.linspace(0.0, 1.0, 8, dtype=np.float32),
+        np.linspace(0.0, 1.0, 8, dtype=np.float32),
     )
-    assert disp.shape == (16, 16)
+    uv_coords = np.stack([grid_u, grid_v], axis=-1)
+    world_normals = np.tile(np.array([0.0, 0.0, 1.0], dtype=np.float32), (8, 8, 1))
+
+    nrm = bake_uv_normal_map(
+        world_normals,
+        uv_coords,
+        resolution=16,
+        low_vertices=low_v,
+        low_faces=low_f,
+        low_uvs=low_uv,
+        high_vertices=high_v,
+        high_faces=low_f,
+    )
     assert nrm.shape == (16, 16, 3)
-    assert np.all(np.isfinite(disp))
     assert np.all(np.isfinite(nrm))
 
     # Typed classical ops wrappers are callable (return tuple or None when C++ .so absent)
-    assert native_mesh_boolean(low_v, low_f, low_v, low_f, "union") in (None,) or True
+    res_bool = native_mesh_boolean(low_v, low_f, low_v, low_f, op="union")
+    assert res_bool is None or isinstance(res_bool, tuple)
     assert callable(native_revolve_profile)
     assert callable(native_extrude_polygon_2d)
     assert callable(native_bevel_creases)
@@ -136,37 +166,59 @@ def test_mikktspace_tangent_displacement_extractor_and_classical_ops_contract() 
 def test_wgp_geo_compiler_emits_hierarchical_multinode_glb_and_scene_stage_ir_v3(
     tmp_path: Path,
 ) -> None:
-    """G239-10: compile_wgp_program emits multi-node GLB hierarchy + SceneStageIR v3.0 + EXT_wgp_affordance."""
-    dsl = """
-    wgp_geo 1.0
-    asset "plan0239_cabinet" category="furniture"
-    material "oak" base_color=(0.55, 0.38, 0.22) roughness=0.58 metallic=0.0
-    material "brass" base_color=(0.85, 0.68, 0.25) roughness=0.25 metallic=0.92
-    part "carcass" parent="root" material="oak" {
-      box size=(0.8, 1.0, 0.45) center=(0.0, 0.5, 0.0)
-    }
-    part "handle" parent="carcass" joint="fixed" attach=(0.0, 0.65, 0.24) material="brass" {
-      cylinder r=0.02 h=0.14 segments=16 center=(0.0, 0.0, 0.0)
-    }
-    """
-    compiled = compile_wgp_program(dsl, out_dir=tmp_path)
+    """G239-10: compile_wgp_geo_blueprint emits multi-node GLB + SceneStageIR v3.0 + EXT_wgp_affordance."""
+    bp = WgpGeoBlueprint(
+        blueprint_id="plan0239_cabinet",
+        category="furniture",
+        metric_bbox_m=(0.8, 1.0, 0.5),
+        parts=[
+            GeoPart(
+                part_id="carcass",
+                operator=PrimOp(kind="box", size_m=(0.8, 1.0, 0.45)),
+                sockets=[
+                    GeoSocket(
+                        socket_name="socket_handle_front",
+                        kind="rigid_mount",
+                        radius_m=0.02,
+                        local_position_m=(0.0, 0.15, 0.225),
+                        local_normal=(0.0, 0.0, 1.0),
+                    )
+                ],
+            ),
+            GeoPart(
+                part_id="handle",
+                attach_to="carcass",
+                local_offset_m=(0.0, 0.15, 0.245),
+                operator=PrimOp(kind="cylinder", radius_m=0.02, height_m=0.14, radial_segments=16),
+            ),
+        ],
+    )
+    dsl_text = format_wgp_geo_dsl(bp)
+    parsed = parse_wgp_geo_dsl(dsl_text)
+    out_glb = tmp_path / "plan0239_cabinet.glb"
+    compiled = compile_wgp_geo_blueprint(
+        parsed,
+        export_glb_path=out_glb,
+        prefer_native_worker=False,
+    )
     summary = compiled.to_summary_dict()
-    assert summary["hierarchy_preserved"] is True
-    assert summary["scene_stage_ir"]["ir_version"] == "3.0"
-    assert "EXT_wgp_affordance" in summary["wgp_affordance_extension"]
+    assert summary["scene_stage_ir_version"] == "3.0"
+    assert "EXT_wgp_affordance" in summary["gltf_extensions"]
+    assert compiled.scene_stage_ir_v3["schemaVersion"] == "3.0"
+    assert len(compiled.scene_stage_ir_v3["hierarchyNodes"]) == 2
 
-    glb_bytes = compiled.glb_bytes
+    glb_bytes = out_glb.read_bytes()
     magic, version, _total_len = struct.unpack_from("<4sII", glb_bytes, 0)
     assert magic == b"glTF"
     assert version == 2
     json_len, json_type = struct.unpack_from("<II", glb_bytes, 12)
     assert json_type == 0x4E4F534A
     gltf_doc = json.loads(glb_bytes[20 : 20 + json_len].decode("utf-8"))
-    # Root container node + 2 distinct part mesh nodes (never flattened into 1 single mesh!)
+    # Distinct part mesh nodes (never flattened into 1 single merged mesh!)
     assert len(gltf_doc["meshes"]) == 2
-    assert len(gltf_doc["nodes"]) >= 3
+    assert len(gltf_doc["nodes"]) >= 2
     assert "EXT_wgp_affordance" in gltf_doc.get("extensionsUsed", [])
-    assert (tmp_path / "plan0239_cabinet.scene_stage_ir.json").is_file()
+    assert (tmp_path / "plan0239_cabinet.scene_stage_ir.v3.json").is_file()
 
 
 def test_ortho_clay_consolidation_and_perceptual_provenance_firewall() -> None:
@@ -200,11 +252,7 @@ def test_ortho_clay_consolidation_and_perceptual_provenance_firewall() -> None:
     assert exc_jev.value.exit_code == 30
 
     face_critic = FaceJevCritic(transport=MockFaceJevTransport())
-    dummy_metrics = FaceTexMetricsReport(
-        asset_id="ft_clay",
-        recipe="R0",
-        skin_profile="fitz_iii",
-    )
+    dummy_metrics = FaceTexMetricsReport()
     obs_bad = FaceJevObservation(
         asset_id="ft_clay",
         metrics=dummy_metrics,
@@ -216,7 +264,7 @@ def test_ortho_clay_consolidation_and_perceptual_provenance_firewall() -> None:
 
 
 def test_neg_239_10_direct_asset_vault_and_ast_redline_mutations(tmp_path: Path) -> None:
-    """NEG-239-10: direct asset_vault_url fails closed (Exit 10) and AST guard catches all 4 mutations."""
+    """NEG-239-10: direct asset_vault_url fails closed (Exit 10) and AST guard catches all mutations."""
     frame_npy = tmp_path / "frames.npy"
     np.save(frame_npy, np.full((2, 16, 16, 3), 128, dtype=np.uint8))
     with pytest.raises(ContractValidationError) as exc_v2a:
@@ -232,7 +280,7 @@ def test_neg_239_10_direct_asset_vault_and_ast_redline_mutations(tmp_path: Path)
     dag_guard = _load_import_dag_guard()
     assert dag_guard.check_plan0239_ast_redlines(REPO_ROOT) == []
 
-    # Synthetic repo mutation tree verifying all 4 NEG-239-10 AST blocks fire
+    # Synthetic repo mutation tree verifying all NEG-239-10 AST blocks fire
     fake_root = tmp_path / "fake_repo"
     (fake_root / "python" / "dervgen_serving").mkdir(parents=True)
     (fake_root / "python" / "synapse" / "inspect").mkdir(parents=True)

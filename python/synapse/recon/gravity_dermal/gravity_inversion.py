@@ -78,8 +78,8 @@ def _prepare_corotational_sparse_operator(
     lam: NDArray[np.float64],
     positions: NDArray[np.float64],
     tets: NDArray[np.int32],
-) -> tuple[NDArray[np.float64], NDArray[np.float64], NDArray[np.float64], float]:
-    """Compute nodal forces ``(N, 3)``, rotated tet gradients ``(T, 4, 3)``, and Jacobi diagonal ``(N, 3)``.
+) -> tuple[NDArray[np.float64], NDArray[np.float64], NDArray[np.float64], NDArray[np.float64], float]:
+    """Compute nodal forces ``(N, 3)``, tet shape gradients ``(T, 4, 3)``, polar ``R (T, 3, 3)``, and Jacobi diagonal ``(N, 3)``.
 
     Eliminates the dense ``(3N, 3N)`` float64 matrix allocation (22.9 GB on GNM-v3) in favor of an
     exact ``O(V + T)`` matrix-free corotational operator solved via Preconditioned Conjugate Gradient
@@ -122,39 +122,35 @@ def _prepare_corotational_sparse_operator(
     g3 = rest_dm_inv[:, 2, :]
     g0 = -(g1 + g2 + g3)
     grads = np.stack([g0, g1, g2, g3], axis=1)  # (T, 4, 3)
-    g_rot = np.einsum("tai,tji->taj", grads, R)  # (T, 4, 3)
 
-    g_sq = g_rot * g_rot  # (T, 4, 3)
-    g_norm2 = np.sum(g_sq, axis=2, keepdims=True)  # (T, 4, 1)
+    g_norm2 = np.sum(grads * grads, axis=2, keepdims=True)  # (T, 4, 1)
+    rg = np.einsum("tij,taj->tai", R, grads)  # (T, 4, 3)
     tet_diag = rest_volumes[:, None, None] * (
-        mu[:, None, None] * g_norm2 + (mu + lam)[:, None, None] * g_sq
+        2.0 * mu[:, None, None] * g_norm2 + lam[:, None, None] * (rg * rg)
     )
     diag_k = np.zeros((n_verts, 3), dtype=np.float64)
     for a in range(4):
         np.add.at(diag_k, tets[:, a], tet_diag[:, a, :])
 
-    return f_int, g_rot, diag_k, min_det
+    return f_int, grads, R, diag_k, min_det
 
 
 def _apply_corotational_stiffness_matvec(
     rest_volumes: NDArray[np.float64],
     mu: NDArray[np.float64],
     lam: NDArray[np.float64],
-    g_rot: NDArray[np.float64],
+    grads: NDArray[np.float64],
+    rot_r: NDArray[np.float64],
     tets: NDArray[np.int32],
     u_full: NDArray[np.float64],
     diag_reg: float,
 ) -> NDArray[np.float64]:
     """Evaluate exact ``(K + diag_reg * I) u`` in ``O(V + T)`` memory without materializing ``K``."""
     u_tet = u_full[tets]  # (T, 4, 3)
-    j_tet = np.einsum("tai,taj->tij", u_tet, g_rot)  # (T, 3, 3)
-    tr_j = j_tet[:, 0, 0] + j_tet[:, 1, 1] + j_tet[:, 2, 2]
-    sigma = mu[:, None, None] * (j_tet + np.swapaxes(j_tet, 1, 2))
-    lam_tr = lam * tr_j
-    sigma[:, 0, 0] += lam_tr
-    sigma[:, 1, 1] += lam_tr
-    sigma[:, 2, 2] += lam_tr
-    ku_tet = rest_volumes[:, None, None] * np.einsum("tij,taj->tai", sigma, g_rot)  # (T, 4, 3)
+    df = np.einsum("tai,taj->tij", u_tet, grads)  # (T, 3, 3)
+    tr_rt_df = np.einsum("tij,tij->t", rot_r, df)  # (T,)
+    dp = 2.0 * mu[:, None, None] * df + (lam * tr_rt_df)[:, None, None] * rot_r  # (T, 3, 3)
+    ku_tet = rest_volumes[:, None, None] * np.einsum("tij,taj->tai", dp, grads)  # (T, 4, 3)
 
     out = diag_reg * u_full
     for a in range(4):
@@ -166,7 +162,8 @@ def _solve_free_displacements_pcg(
     rest_volumes: NDArray[np.float64],
     mu: NDArray[np.float64],
     lam: NDArray[np.float64],
-    g_rot: NDArray[np.float64],
+    grads: NDArray[np.float64],
+    rot_r: NDArray[np.float64],
     diag_k: NDArray[np.float64],
     tets: NDArray[np.int32],
     free_mask: NDArray[np.bool_],
@@ -201,13 +198,16 @@ def _solve_free_displacements_pcg(
     p_full = np.zeros((n_verts, 3), dtype=np.float64)
 
     for _ in range(max_cg_iters):
+        p_norm2 = float(np.sum(p * p))
+        if p_norm2 <= 1e-30 or rz <= 1e-30:
+            break
         p_full.fill(0.0)
         p_full[free_mask] = p
         ap = _apply_corotational_stiffness_matvec(
-            rest_volumes, mu, lam, g_rot, tets, p_full, diag_scale
+            rest_volumes, mu, lam, grads, rot_r, tets, p_full, diag_scale
         )[free_mask]
         pap = float(np.sum(p * ap))
-        if not math.isfinite(pap) or pap <= 1e-30:
+        if not math.isfinite(pap) or pap <= 0.0:
             raise PhysicsSolverError(
                 "NEG-AV83-03 violation: non-SPD stiffness operator encountered in matrix-free PCG.",
                 agent_fix_hint="Verify boundary anchors and positive-volume tetrahedra.",
@@ -219,7 +219,9 @@ def _solve_free_displacements_pcg(
             break
         z = inv_m * r
         rz_new = float(np.sum(r * z))
-        p = z + (rz_new / max(rz, 1e-30)) * p
+        if rz_new <= 1e-30:
+            break
+        p = z + (rz_new / rz) * p
         rz = rz_new
 
     if not np.all(np.isfinite(du_full)):
@@ -296,7 +298,7 @@ def solve_forward_static_equilibrium(
     X = X0.copy()
     min_det = min_det0
     for _step in range(cfg.newton_max_steps):
-        f_int, g_rot, diag_k, min_det = _prepare_corotational_sparse_operator(
+        f_int, grads, rot_r, diag_k, min_det = _prepare_corotational_sparse_operator(
             dm0_inv, vol0, mu, lam, X, tet_arr
         )
         # Residual r = f_ext + f_int (at equilibrium f_int + f_ext = 0)
@@ -306,7 +308,7 @@ def solve_forward_static_equilibrium(
             break
 
         du_mat = _solve_free_displacements_pcg(
-            vol0, mu, lam, g_rot, diag_k, tet_arr, free_mask, res_mat
+            vol0, mu, lam, grads, rot_r, diag_k, tet_arr, free_mask, res_mat
         )
 
         # Backtracking line search to guarantee det(D_s) > 0 at every step
