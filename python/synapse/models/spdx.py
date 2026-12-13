@@ -13,8 +13,10 @@ than defining local allowlist copies.
 from __future__ import annotations
 
 import re
+from collections.abc import Mapping
+from typing import Any
 
-from synapse.errors import ContractValidationError
+from synapse.errors import AntiDistillationViolationError, ContractValidationError
 from synapse.models.decontam import WEB_ANTI_DISTILLATION_PROVENANCE
 
 __all__ = [
@@ -28,6 +30,7 @@ __all__ = [
     "WEB_ANTI_DISTILLATION_PROVENANCE",
     "assert_anti_distillation_policy",
     "assert_commercial_training_license",
+    "assert_sidecar_training_allowed",
     "is_anti_distillation_restricted_source",
     "is_commercial_spdx_license",
     "is_non_commercial_source_model",
@@ -207,14 +210,81 @@ def _is_web_anti_distillation_source(
     return False
 
 
+def assert_sidecar_training_allowed(
+    meta: Mapping[str, Any],
+    *,
+    context: str = "",
+) -> None:
+    """Mechanically reject sidecar metadata marked non-trainable or sourced from Nano Banana 3.
+
+    Raises :class:`AntiDistillationViolationError` (``ExitCode 42`` / ``NEG-241-07a``)
+    whenever ``meta`` (or a nested ``provenance`` mapping) declares
+    ``training_allowed is False`` or ``source_provider == "gemini-nano-banana-3"``.
+    """
+    prefix = f"[{context}] " if context else ""
+    provenance = meta.get("provenance")
+    prov_map: Mapping[str, Any] | None = provenance if isinstance(provenance, Mapping) else None
+
+    training_flag = meta.get("training_allowed")
+    if training_flag is False or (
+        prov_map is not None and prov_map.get("training_allowed") is False
+    ):
+        raise AntiDistillationViolationError(
+            f"{prefix}Sidecar metadata forbids model training/distillation (training_allowed=False / NEG-241-07a).",
+            agent_fix_hint=(
+                "Exclude all artifacts with sidecar training_allowed=False from training, "
+                "fine-tuning, LoRA, DPO, GRPO, or distillation corpora."
+            ),
+            details={
+                "context": context,
+                "training_allowed": False,
+                "source_provider": meta.get("source_provider"),
+                "rule": "NEG-241-07a",
+            },
+        )
+
+    provider_candidates: list[str] = []
+    for key in ("source_provider", "source", "source_model_id"):
+        val = meta.get(key)
+        if isinstance(val, str) and val.strip():
+            provider_candidates.append(val.strip())
+        if prov_map is not None:
+            pval = prov_map.get(key)
+            if isinstance(pval, str) and pval.strip():
+                provider_candidates.append(pval.strip())
+
+    for provider in provider_candidates:
+        norm = provider.lower()
+        if norm == "gemini-nano-banana-3" or _is_web_anti_distillation_source(
+            source_model_id=provider
+        ):
+            raise AntiDistillationViolationError(
+                f"{prefix}Sidecar metadata carries closed-API anti-distillation provider "
+                f"{provider!r} (NEG-241-07a / NEG-EV03).",
+                agent_fix_hint=(
+                    "Remove all gemini-nano-banana-3 / closed-API derived artifacts from "
+                    "training or distillation datasets."
+                ),
+                details={
+                    "context": context,
+                    "source_provider": provider,
+                    "training_allowed": False,
+                    "rule": "NEG-241-07a",
+                },
+            )
+
+
 def assert_anti_distillation_policy(
     license_spdx: str | None = None,
     source_model_id: str | None = None,
     *,
     target_model_family: str | None = None,
     context: str = "training",
+    sidecar_meta: Mapping[str, Any] | None = None,
 ) -> None:
-    """Unconditionally block cross-model training/distillation (NEG-HM01 & NEG-EV03 Web ToS)."""
+    """Unconditionally block cross-model training/distillation (NEG-HM01, NEG-EV03 & NEG-241-07a)."""
+    if sidecar_meta is not None:
+        assert_sidecar_training_allowed(sidecar_meta, context=context)
     if _is_web_anti_distillation_source(
         license_spdx=license_spdx,
         source_model_id=source_model_id,

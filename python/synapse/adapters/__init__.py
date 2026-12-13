@@ -56,6 +56,14 @@ from synapse.adapters.nano_banana3 import (
     NB3SanitizedPayload,
     build_nb3_interactions_payload,
 )
+from synapse.adapters.scene_layer_nb3_bridge import (
+    EditMode,
+    SceneLayerNb3Bridge,
+    SceneLayerNb3Request,
+    SceneLayerNb3Result,
+    SettlerFn,
+    verify_unmasked_zero_drift,
+)
 from synapse.adapters.scheduler import (
     CausalWindowPlan,
     ConditionScheduler,
@@ -107,6 +115,7 @@ __all__ = [
     "DegradedSegment",
     "DiffusersWanBackend",
     "DiscontinuityDetector",
+    "EditMode",
     "FoundaryHttpTransport",
     "GoogleGenAINanoBanana3Transport",
     "HttpCloudTransport",
@@ -128,8 +137,12 @@ __all__ = [
     "NanoBanana3Transport",
     "PreparedConditionPayload",
     "ReanchorRequest",
+    "SceneLayerNb3Bridge",
+    "SceneLayerNb3Request",
+    "SceneLayerNb3Result",
     "ScheduledWindow",
     "SeedanceAdapter",
+    "SettlerFn",
     "SpatialMemory",
     "SpatialMemoryConfig",
     "SpatialPointCloud",
@@ -156,4 +169,5 @@ __all__ = [
     "list_adapters",
     "patch_wan_adapter_with_lora",
     "register_adapter",
+    "verify_unmasked_zero_drift",
 ]

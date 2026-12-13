@@ -333,7 +333,11 @@ def test_nb3_hard_mask_visible_lock_retry_after_backoff_and_missing_key(
     assert adapter.backoff_delays_recorded == [2.5, 2.0]
     assert art.api_version == "v1beta"
     assert art.visible_locked_applied is True
-    assert art.unmasked_drift_delta_e00 is not None and art.unmasked_drift_delta_e00 > 2.0
+    assert art.unmasked_drift_delta_e00 == 0.0
+    assert (
+        art.pre_lock_unmasked_drift_delta_e00 is not None
+        and art.pre_lock_unmasked_drift_delta_e00 > 2.0
+    )
     assert art.provenance["training_allowed"] is False
     assert art.provenance["gpu_slots_allocated"] == 0
 

@@ -410,3 +410,101 @@ def check_asset_vault_rfc0128_hmac(
         errors,
         {"header": CALLBACK_SIGNATURE_HEADER, "prefix": "sha256="},
     )
+
+
+_FOUNDARY_SERVICE_ALIASES: dict[str, str] = {
+    "delight_open": "open_delight",
+}
+
+
+def extract_foundary_container_service_ids(go_text: str) -> set[str]:
+    """Extract all ``dervgen_serving`` container recipe IDs from foundary serving_recipes.go."""
+    cleaned = re.sub(r"//[^\n]*", "", go_text)
+    const_map: dict[str, str] = {
+        m.group(1): m.group(2)
+        for m in re.finditer(r'\b([A-Za-z_][A-Za-z0-9_]*)\s*=\s*"([a-z0-9_]+)"', cleaned)
+    }
+
+    found: set[str] = set()
+    for m in re.finditer(
+        r'\bnew[A-Za-z0-9_]*Recipe\(\s*(?:"([a-z0-9_]+)"|([A-Za-z_][A-Za-z0-9_]*))',
+        cleaned,
+    ):
+        literal, ident = m.group(1), m.group(2)
+        if literal:
+            found.add(literal)
+        elif ident and ident in const_map:
+            found.add(const_map[ident])
+
+    for m in re.finditer(r'\bid:\s*"([a-z0-9_]+)"', cleaned):
+        found.add(m.group(1))
+    for m in re.finditer(r'ID:\s*"([a-z0-9_]+)"', cleaned):
+        found.add(m.group(1))
+    for m in re.finditer(
+        r'(?:defaultHostServingArgs|containerServingArgs)\(\s*"([a-z0-9_]+)"',
+        cleaned,
+    ):
+        found.add(m.group(1))
+
+    return found
+
+
+def check_foundary_serving(
+    siblings_root: Path,
+) -> tuple[str, list[str], list[str], dict[str, Any]]:
+    """Verify foundary serving recipe parity (port, CLI flags, GNM SHA-256, 43/43 services)."""
+    recipes = siblings_root / "foundary" / "internal" / "service" / "serving_recipes.go"
+    if not recipes.is_file():
+        return ("skipped", [str(recipes)], [], {})
+
+    from dervgen_serving.schemas import SERVING_SERVICES
+    from dervgen_serving.server import _parse_args
+    from synapse.recon.face_tex.gnm_model import GNM_HEAD_SHA256
+
+    text = recipes.read_text(encoding="utf-8")
+    errors: list[str] = []
+
+    if 'servingModuleServer     = "dervgen_serving.server"' not in text and (
+        '"dervgen_serving.server"' not in text
+    ):
+        errors.append("foundary serving_recipes.go does not reference 'dervgen_serving.server'")
+
+    m_port = re.search(r'servingContainerPort\s*=\s*"(\d+)"', text)
+    go_port = m_port.group(1) if m_port else ""
+    if go_port != "8080":
+        errors.append(f"foundary servingContainerPort={go_port!r} != '8080'")
+
+    try:
+        parsed = _parse_args(["--host", "0.0.0.0", "--service", "sam2", "--port", "8080"])
+        if parsed.host != "0.0.0.0" or parsed.service != "sam2" or parsed.port != 8080:
+            errors.append(f"dervgen_serving.server CLI parse mismatch: {parsed!r}")
+    except SystemExit as exc:
+        errors.append(f"dervgen_serving.server rejected foundary CLI flags (exit={exc.code})")
+
+    m_sha = re.search(r'gnmHeadNpzSHA256\s*=\s*"([0-9a-f]{64})"', text)
+    go_sha = m_sha.group(1) if m_sha else ""
+    if go_sha != GNM_HEAD_SHA256:
+        errors.append(f"GNM head SHA-256 drift: foundary={go_sha!r} != synapse={GNM_HEAD_SHA256!r}")
+
+    py_canonical = {_FOUNDARY_SERVICE_ALIASES.get(svc, svc) for svc in SERVING_SERVICES}
+    go_services = extract_foundary_container_service_ids(text)
+    missing_in_foundary = sorted(py_canonical - go_services)
+    extra_in_foundary = sorted(go_services - py_canonical)
+    if missing_in_foundary or extra_in_foundary:
+        errors.append(
+            "foundary <-> synapse SERVING_SERVICES drift (NEG-227-05): "
+            f"missing_in_foundary={missing_in_foundary}, extra_in_foundary={extra_in_foundary}"
+        )
+
+    return (
+        "failed" if errors else "passed",
+        [str(recipes)],
+        errors,
+        {
+            "container_port": go_port,
+            "gnm_sha256_match": go_sha == GNM_HEAD_SHA256,
+            "synapse_service_count": len(SERVING_SERVICES),
+            "synapse_canonical_count": len(py_canonical),
+            "foundary_container_recipe_count": len(go_services),
+        },
+    )
