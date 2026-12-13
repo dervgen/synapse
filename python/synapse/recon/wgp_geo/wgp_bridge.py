@@ -59,6 +59,8 @@ def verify_blueprint_and_world_via_wgp(
         return {"verifier": "synapse", "resolved_params": resolved, "unsat_core_ids": []}
 
     bp_doc = blueprint.model_dump(mode="json", exclude_none=True)
+    if bp_doc.get("wgp_version") == "2.1":
+        bp_doc["wgp_version"] = "2.0.0"
     geo_verifier = getattr(_wgp_mod, "geo_verifier", None)
     if geo_verifier is None:
         import importlib
@@ -197,6 +199,8 @@ def export_wgp_hierarchical_glb(
 
     stage_ir = build_scene_stage_ir_v3(blueprint, parts, connectors)
     bp_doc = blueprint.model_dump(mode="json", exclude_none=True)
+    if bp_doc.get("wgp_version") == "2.1":
+        bp_doc["wgp_version"] = "2.0.0"
 
     if _wgp_mod is not None and hasattr(_wgp_mod, "build_hierarchical_gltf_with_affordance"):
         part_dicts = [

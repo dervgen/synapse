@@ -47,7 +47,11 @@ def _get_cached_lpips_net(net_name: str = "alex", *, verbose: bool = False) -> A
     test doubles remain isolated.
     """
     import lpips as torch_lpips  # type: ignore[import-not-found]
-    import torch  # type: ignore[import-not-found,unused-ignore]
+
+    try:
+        import torch  # type: ignore[import-not-found,unused-ignore]
+    except ImportError:
+        torch = None  # type: ignore[assignment,unused-ignore]
 
     ctor = torch_lpips.LPIPS
     key = (net_name, id(ctor))
@@ -57,8 +61,8 @@ def _get_cached_lpips_net(net_name: str = "alex", *, verbose: bool = False) -> A
             cached = ctor(net=net_name, verbose=verbose)
             if hasattr(cached, "eval"):
                 cached.eval()
-            device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
-            if hasattr(cached, "to"):
+            if torch is not None and hasattr(cached, "to"):
+                device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
                 cached = cached.to(device)
             _LPIPS_MODEL_CACHE[key] = cached
         return cached

@@ -506,7 +506,9 @@ def _check_json_schemas(
                 else:
                     stage_prop = one_of_branches[0].get("properties", {}).get("stage", {})
                     schema_stages = stage_prop.get("enum")
-                    live_stages = sorted(get_registered_stages())
+                    live_stages = sorted(
+                        s for s in get_registered_stages() if not str(s).startswith("_test_")
+                    )
                     if not isinstance(schema_stages, list):
                         errors.append(
                             f"Schema '{filename}': oneOf[0].properties.stage missing 'enum' list"

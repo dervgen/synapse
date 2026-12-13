@@ -1364,7 +1364,6 @@ def verify_e7_real_gpu(
             agent_fix_hint="Install safetensors via `pip install safetensors`.",
         )
 
-    from safetensors.numpy import load_file
     from synapse.rl.flow_grpo import WanVaeDecodedCandidateBuilder, run_flow_grpo_training
     from synapse.training.backbone import load_real_dit_backbone
 
@@ -1379,6 +1378,13 @@ def verify_e7_real_gpu(
     # Load real 5D Wan DiT backbone & real Wan VAE on CUDA (ZERO mock/stick-figure fallback)
     dit_model = load_real_dit_backbone(model_id, torch_dtype=torch_dtype, device="cuda")
     wan_vae = _load_real_wan_vae(model_id, torch_dtype=torch_dtype, device="cuda")
+    try:
+        from safetensors.numpy import load_file
+    except ImportError as exc:
+        raise BackendUnavailableError(
+            "safetensors is required for E7 real-gpu Flow-GRPO checkpoint export.",
+            agent_fix_hint="Install safetensors via `pip install safetensors`.",
+        ) from exc
     vae_candidate_builder = WanVaeDecodedCandidateBuilder(wan_vae)
 
     cfg_obj = getattr(dit_model, "config", None)
