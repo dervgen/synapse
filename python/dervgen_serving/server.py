@@ -24,6 +24,7 @@ from pathlib import Path
 from typing import Any
 
 from pydantic import ValidationError
+from synapse.errors import NotImplementedStageError
 
 from dervgen_serving._server_security import (
     _DEFAULT_CORS_ORIGINS as _DEFAULT_CORS_ORIGINS,
@@ -148,6 +149,7 @@ class ServingEngine:
         self.adapters: dict[str, BaseServingAdapter] = _ValidatedAdapterRegistry(raw_adapters)
         self._assert_all_adapters_declare_commercial_policy()
         self._lock = threading.Lock()
+        self._gpu_exec_lock = threading.RLock()
         self._jobs: OrderedDict[str, ServingJobStatus] = OrderedDict()
         self._idempotency: OrderedDict[tuple[str, str], dict[str, Any]] = OrderedDict()
         if vram_manager is not None:
@@ -195,11 +197,12 @@ class ServingEngine:
         slot_id: str,
         fn: Callable[[], dict[str, Any]],
     ) -> dict[str, Any]:
-        """Run a CatalogEmbeddingService call under VRAMBudgetManager accounting & LRU eviction."""
+        """Run a CatalogEmbeddingService call under VRAMBudgetManager accounting & single-GPU lock."""
         req_gb = float(EMBEDDING_VRAM_GB.get(slot_id, 1.5))
         self.vram_manager.acquire_model(slot_id, req_gb, allow_offload=True)
         try:
-            return fn()
+            with self._gpu_exec_lock:
+                return fn()
         finally:
             self.vram_manager.release_model(slot_id)
 
@@ -369,20 +372,28 @@ class ServingEngine:
             return int(HTTPStatus.BAD_REQUEST), body
         effective_params = self._build_effective_params(req)
         t0 = time.monotonic()
+
+        def _err(msg: str, code: str) -> dict[str, Any]:
+            b = ServingResponse(
+                status="error",
+                service=key,
+                error_message=msg,
+                elapsed_seconds=time.monotonic() - t0,
+            ).model_dump()
+            b["error_code"] = code
+            return b
+
         try:
             adapter.assert_commercial_policy(effective_params)
         except CommercialLicenseViolationError as exc:
-            elapsed = time.monotonic() - t0
-            body = ServingResponse(
-                status="error",
-                service=key,
-                error_message=f"{exc} Hint: {exc.agent_fix_hint}",
-                elapsed_seconds=elapsed,
-            ).model_dump()
-            body["error_code"] = exc.error_code
-            body["exit_code"] = int(exc.exit_code)
-            body["commercial_allowed"] = False
-            body["agent_fix_hint"] = exc.agent_fix_hint
+            body = _err(f"{exc} Hint: {exc.agent_fix_hint}", exc.error_code)
+            body.update(
+                {
+                    "exit_code": int(exc.exit_code),
+                    "commercial_allowed": False,
+                    "agent_fix_hint": exc.agent_fix_hint,
+                }
+            )
             return int(HTTPStatus.FORBIDDEN), body
         req_gb, allow_offload = self._vram_requirement_for(key, adapter)
         if key == "face_morph_edit":
@@ -390,7 +401,10 @@ class ServingEngine:
         if progress_callback is not None and getattr(adapter, "supports_progress_callback", False):
             effective_params["_progress_callback"] = progress_callback
         try:
-            with self.vram_manager.pin_model(key, req_gb, allow_offload=allow_offload):
+            with (
+                self.vram_manager.pin_model(key, req_gb, allow_offload=allow_offload),
+                self._gpu_exec_lock,
+            ):
                 outputs = adapter.infer(req.inputs, effective_params)
             if (
                 not self.allow_mock
@@ -404,12 +418,8 @@ class ServingEngine:
                 )
                 err.error_code = "ERR_WORKER_UNAVAILABLE"
                 raise err
-            elapsed = time.monotonic() - t0
             body = ServingResponse(
-                status="ok",
-                service=key,
-                outputs=outputs,
-                elapsed_seconds=elapsed,
+                status="ok", service=key, outputs=outputs, elapsed_seconds=time.monotonic() - t0
             ).model_dump()
             if idempotency_key:
                 with self._lock:
@@ -418,76 +428,48 @@ class ServingEngine:
                         self._idempotency.popitem(last=False)
             return int(HTTPStatus.OK), body
         except CommercialLicenseViolationError as exc:
-            elapsed = time.monotonic() - t0
-            body = ServingResponse(
-                status="error",
-                service=key,
-                error_message=f"{exc} Hint: {exc.agent_fix_hint}",
-                elapsed_seconds=elapsed,
-            ).model_dump()
-            body["error_code"] = exc.error_code
-            body["exit_code"] = int(exc.exit_code)
-            body["commercial_allowed"] = False
-            body["agent_fix_hint"] = exc.agent_fix_hint
+            body = _err(f"{exc} Hint: {exc.agent_fix_hint}", exc.error_code)
+            body.update(
+                {
+                    "exit_code": int(exc.exit_code),
+                    "commercial_allowed": False,
+                    "agent_fix_hint": exc.agent_fix_hint,
+                }
+            )
             return int(HTTPStatus.FORBIDDEN), body
         except InsufficientVramError as exc:
-            elapsed = time.monotonic() - t0
-            body = ServingResponse(
-                status="error",
-                service=key,
-                error_message=str(exc),
-                elapsed_seconds=elapsed,
-            ).model_dump()
-            body["error_code"] = "ERR_INSUFFICIENT_VRAM"
-            return int(HTTPStatus.SERVICE_UNAVAILABLE), body
+            return int(HTTPStatus.SERVICE_UNAVAILABLE), _err(str(exc), "ERR_INSUFFICIENT_VRAM")
         except VramBusyRetryError as exc:
-            elapsed = time.monotonic() - t0
-            body = ServingResponse(
-                status="error",
-                service=key,
-                error_message=str(exc),
-                elapsed_seconds=elapsed,
-            ).model_dump()
-            body["error_code"] = "ERR_VRAM_BUSY"
-            return int(HTTPStatus.SERVICE_UNAVAILABLE), body
+            return int(HTTPStatus.SERVICE_UNAVAILABLE), _err(str(exc), "ERR_VRAM_BUSY")
         except ServiceWeightsUnavailableError as exc:
-            elapsed = time.monotonic() - t0
-            body = ServingResponse(
-                status="error",
-                service=key,
-                error_message=f"{exc} Hint: {exc.agent_fix_hint}",
-                elapsed_seconds=elapsed,
-            ).model_dump()
             comm_ok = bool(getattr(adapter, "commercial_allowed", True))
-            body["error_code"] = getattr(exc, "error_code", "ERR_MODEL_WEIGHTS_INVALID")
-            body["agent_fix_hint"] = (
-                exc.agent_fix_hint or f"Stage verified weights or worker for '{key}'."
+            body = _err(
+                f"{exc} Hint: {exc.agent_fix_hint}",
+                getattr(exc, "error_code", "ERR_MODEL_WEIGHTS_INVALID"),
             )
-            body["commercial_allowed"] = comm_ok
-            body["license_id"] = str(getattr(adapter, "license_id", "Apache-2.0"))
-            body["compliance_tier"] = "production_safe" if comm_ok else "research_only"
+            body.update(
+                {
+                    "agent_fix_hint": exc.agent_fix_hint
+                    or f"Stage verified weights or worker for '{key}'.",
+                    "commercial_allowed": comm_ok,
+                    "license_id": str(getattr(adapter, "license_id", "Apache-2.0")),
+                    "compliance_tier": "production_safe" if comm_ok else "research_only",
+                }
+            )
             return int(HTTPStatus.SERVICE_UNAVAILABLE), body
+        except NotImplementedStageError as exc:
+            body = _err(str(exc), "ERR_EXPERIMENTAL_NOT_IMPLEMENTED")
+            body.update({"exit_code": int(exc.exit_code), "agent_fix_hint": exc.agent_fix_hint})
+            return int(HTTPStatus.NOT_IMPLEMENTED), body
         except (ValueError, ValidationError) as exc:
-            elapsed = time.monotonic() - t0
-            body = ServingResponse(
-                status="error",
-                service=key,
-                error_message=str(exc),
-                elapsed_seconds=elapsed,
-            ).model_dump()
-            body["error_code"] = getattr(exc, "error_code", "ERR_INVALID_REQUEST")
-            return int(HTTPStatus.BAD_REQUEST), body
+            return int(HTTPStatus.BAD_REQUEST), _err(
+                str(exc), getattr(exc, "error_code", "ERR_INVALID_REQUEST")
+            )
         except Exception as exc:
-            elapsed = time.monotonic() - t0
             logger.exception("Unhandled internal error during inference for service '%s'", key)
-            body = ServingResponse(
-                status="error",
-                service=key,
-                error_message=str(exc),
-                elapsed_seconds=elapsed,
-            ).model_dump()
-            body["error_code"] = getattr(exc, "error_code", "ERR_INTERNAL_SERVER_ERROR")
-            return int(HTTPStatus.INTERNAL_SERVER_ERROR), body
+            return int(HTTPStatus.INTERNAL_SERVER_ERROR), _err(
+                str(exc), getattr(exc, "error_code", "ERR_INTERNAL_SERVER_ERROR")
+            )
 
     def submit_job(self, service: str, payload: dict[str, Any]) -> tuple[int, dict[str, Any]]:
         """Enqueue asynchronous ``POST /v1/{service}/jobs`` inference."""

@@ -64,12 +64,13 @@ TIER_MAP: dict[str, int] = {
     "inspect": 2,
     "physics": 2,
     "couture": 2,
-    # Tier 3 — Evaluation, training, generation
+    # Tier 3 — Evaluation, training, generation & isolated legacy video shim
     "bench": 3,
     "rsi": 3,
     "training": 3,
     "rl": 3,
     "morph": 3,
+    "video_legacy": 3,
     # Tier 4 — Entry points / orchestrators
     "pipeline": 4,
     "cli": 4,

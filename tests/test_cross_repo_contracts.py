@@ -1099,7 +1099,7 @@ class TestAetherStyleContract:
             "style_validator.h",
             "style_interpolator.h",
             "style_json.h",
-            "style_migrator.h",
+            "style_io.h",
             "style_registry.h",
         ):
             assert (style_dir / required_hdr).is_file(), (

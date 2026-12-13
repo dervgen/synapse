@@ -37,6 +37,7 @@ class NonverbalAudioSynthAdapter(BaseServingAdapter):
     license_id = "Apache-2.0"
     commercial_allowed = True
     requires_torch = False
+    runtime_tier = "experimental_worker_only"
 
     def runtime_ready(self) -> bool:
         """Ready only when an explicit worker binary/endpoint or CAS checkpoint exists."""
@@ -99,6 +100,22 @@ class NonverbalAudioSynthAdapter(BaseServingAdapter):
             return self._runner(inputs, params)
         if self._synthetic_reference_allowed(params) and not self.runtime_ready():
             return self._mark_mock_output(self._infer_synthetic(inputs, params))
+        strict_prod = bool(params.get("strict_production", False)) or (
+            os.environ.get("SYNAPSE_STRICT_PRODUCTION", "").strip() == "1"
+            and os.environ.get("SYNAPSE_ALLOW_EXPERIMENTAL", "").strip() != "1"
+            and not bool(params.get("allow_experimental", False))
+        )
+        if strict_prod and not self.runtime_ready():
+            from synapse.errors import NotImplementedStageError
+
+            raise NotImplementedStageError(
+                "NEG-239-02: nonverbal_audio_synth is experimental_worker_only and unimplemented "
+                "without an external worker in strict production mode (exit_code=50).",
+                agent_fix_hint=(
+                    "Configure DERVGEN_AUDIO_WORKER_NONVERBAL_SYNTH or unset strict_production."
+                ),
+                details={"service": self.meta.service_name, "runtime_tier": self.runtime_tier},
+            )
         if not self.runtime_ready():
             raise ServiceWeightsUnavailableError(
                 "NEG-AV83-06: nonverbal_audio_synth real weights are unavailable in CAS; "

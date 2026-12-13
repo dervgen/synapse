@@ -26,6 +26,8 @@ __all__ = [
     "reset_native_color_cache",
     "rgb_to_cielab",
     "rgb_to_lab",
+    "soft_knee_bounded_forward_tonemap",
+    "soft_knee_bounded_inverse_tonemap",
     "soft_knee_forward_tonemap",
     "soft_knee_inverse_tonemap",
     "soft_knee_tonemap",
@@ -188,6 +190,55 @@ def _fallback_soft_knee_forward_tonemap(hdr_linear: np.ndarray) -> np.ndarray:
     v = np.maximum(y - _SOFT_KNEE_THRESHOLD, 0.0)
     high = _SOFT_KNEE_THRESHOLD + (2.0 * v) / (1.0 + np.sqrt(1.0 + 4.0 * _SOFT_KNEE_QUAD_A * v))
     return np.asarray(np.where(y <= _SOFT_KNEE_THRESHOLD, y, high))
+
+
+def soft_knee_bounded_forward_tonemap(
+    hdr_linear: np.ndarray,
+    *,
+    knee: float = _SOFT_KNEE_THRESHOLD,
+) -> np.ndarray:
+    """Strictly [0, 1)-bounded C1 rational bijective forward soft-knee tonemap (R239-F08).
+
+    Maps ``(-inf, +inf) -> (-inf, 1.0)`` with C1 continuity at ``t_knee``:
+    - For ``y <= t_knee``: ``T_bounded(y) = y``
+    - For ``y > t_knee``:  ``T_bounded(y) = 1 - (1 - t_knee)^2 / ((1 - t_knee) + (y - t_knee))``
+
+    Guarantees ``T_bounded(t_knee) = t_knee``, ``T_bounded'(t_knee^-) = T_bounded'(t_knee^+) = 1``,
+    and ``T_bounded(y) in (t_knee, 1.0)`` for all finite ``y > t_knee`` (zero [0, 1] hard clipping).
+    """
+    t = float(knee)
+    if not (0.0 <= t < 1.0):
+        raise ValueError(f"soft_knee_bounded_forward_tonemap requires 0 <= knee < 1, got {t}")
+    y = np.asarray(hdr_linear, dtype=np.float64)
+    y = np.where(np.isfinite(y), y, 0.0)
+    headroom = 1.0 - t
+    delta = np.maximum(y - t, 0.0)
+    high = 1.0 - (headroom * headroom) / (headroom + delta)
+    return np.asarray(np.where(y <= t, y, high))
+
+
+def soft_knee_bounded_inverse_tonemap(
+    ldr_linear: np.ndarray,
+    *,
+    knee: float = _SOFT_KNEE_THRESHOLD,
+    max_ldr: float = 1.0 - 1e-9,
+) -> np.ndarray:
+    """Exact algebraic C1 inverse of :func:`soft_knee_bounded_forward_tonemap` on ``(-inf, 1)``.
+
+    For ``t_knee < x < 1``::
+
+        T_bounded^{-1}(x) = t_knee + (1 - t_knee) * (x - t_knee) / (1 - x)
+    """
+    t = float(knee)
+    if not (0.0 <= t < 1.0):
+        raise ValueError(f"soft_knee_bounded_inverse_tonemap requires 0 <= knee < 1, got {t}")
+    x = np.asarray(ldr_linear, dtype=np.float64)
+    x = np.where(np.isfinite(x), x, 0.0)
+    x_clamped = np.minimum(x, float(max_ldr))
+    headroom = 1.0 - t
+    u = np.maximum(x_clamped - t, 0.0)
+    high = t + (headroom * u) / np.maximum(1.0 - x_clamped, 1e-12)
+    return np.asarray(np.where(x_clamped <= t, x_clamped, high))
 
 
 # --- CIE Lab and CIEDE2000 -----------------------------------------

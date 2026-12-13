@@ -42,7 +42,16 @@ def handle_blueprint_grow_part(manifest: BundleManifest) -> dict[str, object]:
             num_rings=int(manifest.params.get("num_rings", 32)),
         )
         qres = loft_part_from_blueprint(part_path, config=qcfg, output_dir=out_dir)
-        return dict(qres.to_summary_dict())
+        q_summary = dict(qres.to_summary_dict())
+        q_outputs: dict[str, str] = {}
+        if qres.mesh_glb_path:
+            q_outputs["glb"] = str(qres.mesh_glb_path)
+        if qres.mesh_obj_path:
+            q_outputs["obj"] = str(qres.mesh_obj_path)
+        if qres.report_json_path:
+            q_outputs["report_json"] = str(qres.report_json_path)
+        q_summary["output_paths"] = q_outputs
+        return q_summary
 
     mode_val: GrowthMode = (
         "triplanar" if mode_str == "triplanar" else ("single" if mode_str == "single" else "auto")
@@ -54,7 +63,18 @@ def handle_blueprint_grow_part(manifest: BundleManifest) -> dict[str, object]:
         save_volume_npz=bool(manifest.params.get("save_volume", False)),
     )
     sres = grow_part_from_blueprint(part_path, config=scfg, output_dir=out_dir)
-    return dict(sres.to_summary_dict())
+    s_summary = dict(sres.to_summary_dict())
+    s_outputs: dict[str, str] = {}
+    if sres.mesh_glb_path:
+        s_outputs["glb"] = str(sres.mesh_glb_path)
+    if sres.mesh_obj_path:
+        s_outputs["obj"] = str(sres.mesh_obj_path)
+    if sres.volume_npz_path:
+        s_outputs["volume_npz"] = str(sres.volume_npz_path)
+    if sres.report_json_path:
+        s_outputs["report_json"] = str(sres.report_json_path)
+    s_summary["output_paths"] = s_outputs
+    return s_summary
 
 
 @register_stage("blueprint_assemble")
@@ -81,7 +101,14 @@ def handle_blueprint_assemble(manifest: BundleManifest) -> dict[str, object]:
         growth_config=gcfg,
         sdf_union_grid_res=int(manifest.params.get("sdf_union_grid_res", 32)),
     )
-    return dict(res.to_summary_dict())
+    summary = dict(res.to_summary_dict())
+    output_paths: dict[str, str] = {}
+    if res.glb_path:
+        output_paths["glb"] = str(res.glb_path)
+    if res.report_json_path:
+        output_paths["report_json"] = str(res.report_json_path)
+    summary["output_paths"] = output_paths
+    return summary
 
 
 @register_stage("wgp_geo_compile")
@@ -113,7 +140,12 @@ def handle_wgp_geo_compile(manifest: BundleManifest) -> dict[str, object]:
         export_glb_path=glb_path,
         strict_determinism_check=bool(manifest.params.get("strict_determinism", False)),
     )
-    return dict(compiled.to_summary_dict())
+    summary = dict(compiled.to_summary_dict())
+    output_paths: dict[str, str] = {}
+    if compiled.glb_path:
+        output_paths["glb"] = str(compiled.glb_path)
+    summary["output_paths"] = output_paths
+    return summary
 
 
 @register_stage("wgp_geo_decompose")
@@ -148,6 +180,7 @@ def handle_wgp_geo_decompose(manifest: BundleManifest) -> dict[str, object]:
         max_rounds=int(manifest.params.get("max_rounds", 3)),
     )
     summary = dict(res.to_summary_dict())
+    output_paths: dict[str, str] = {}
     out_raw = manifest.outputs.get("output_dir") or manifest.params.get("output_dir")
     if out_raw:
         from synapse.recon.wgp_geo.schema import safe_output_path
@@ -160,6 +193,9 @@ def handle_wgp_geo_decompose(manifest: BundleManifest) -> dict[str, object]:
         export_assembled_glb(glb_p, res.compiled.parts, assembly_id=res.blueprint.blueprint_id)
         summary["wgp_path"] = str(wgp_p)
         summary["glb_path"] = str(glb_p)
+        output_paths["wgp"] = str(wgp_p)
+        output_paths["glb"] = str(glb_p)
+    summary["output_paths"] = output_paths
     return summary
 
 
@@ -195,7 +231,12 @@ def handle_skin_detail_bake(manifest: BundleManifest) -> dict[str, object]:
         ),
         landmarks_json_path=Path(str(lm_raw)) if lm_raw else None,
     )
-    return cast(dict[str, object], res.to_summary_dict())
+    summary = cast(dict[str, object], res.to_summary_dict())
+    output_paths: dict[str, str] = {"output_dir": str(res.output_dir)}
+    if res.bank_json_path:
+        output_paths["bank_json"] = str(res.bank_json_path)
+    summary["output_paths"] = output_paths
+    return summary
 
 
 @register_stage("extremity_skin_bake")
@@ -239,7 +280,12 @@ def handle_extremity_skin_bake(manifest: BundleManifest) -> dict[str, object]:
         ),
         landmarks_json_path=Path(str(lm_raw)) if lm_raw else None,
     )
-    return cast(dict[str, object], res.to_summary_dict())
+    summary = cast(dict[str, object], res.to_summary_dict())
+    output_paths: dict[str, str] = {"output_dir": str(res.output_dir)}
+    if res.bank_json_path:
+        output_paths["bank_json"] = str(res.bank_json_path)
+    summary["output_paths"] = output_paths
+    return summary
 
 
 __all__ = [

@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import sys
 from pathlib import Path
 from typing import Any
@@ -153,6 +154,23 @@ def _cmd_audio_physio_synth(args: argparse.Namespace) -> dict[str, Any]:
 
     serving_url = str(getattr(args, "serving_url", "") or "").strip()
     if not serving_url:
+        from synapse.video_legacy import is_strict_production_mode
+
+        if (
+            is_strict_production_mode()
+            and os.environ.get("SYNAPSE_ALLOW_EXPERIMENTAL", "").strip() != "1"
+        ):
+            from synapse.errors import NotImplementedStageError
+
+            raise NotImplementedStageError(
+                "NEG-239-02: nonverbal_audio_synth is experimental_worker_only and blocked in "
+                "strict production mode without a live worker endpoint (exit_code=50).",
+                agent_fix_hint="Configure --serving-url with a live worker or unset SYNAPSE_STRICT_PRODUCTION.",
+                details={
+                    "service": "nonverbal_audio_synth",
+                    "runtime_tier": "experimental_worker_only",
+                },
+            )
         raise BackendUnavailableError(
             "NEG-AV83-06: nonverbal_audio_synth serving backend/weights unavailable; "
             "synthetic sine-wave fallback is prohibited (fail-closed Exit 30).",
