@@ -13,7 +13,7 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, Field
 
-# Canonical 43 services aligned 1:1 with dervgen_serving.schemas.SERVING_SERVICES
+# Canonical 46 services aligned 1:1 with dervgen_serving.schemas.SERVING_SERVICES
 CANONICAL_FOUNDARY_SERVICE_NAMES: tuple[str, ...] = (
     # Core RFC 0060 / 0093 / 0094 services (12)
     "sam2",
@@ -67,12 +67,16 @@ CANONICAL_FOUNDARY_SERVICE_NAMES: tuple[str, ...] = (
     "face_morph_edit",
     # SYN-RFC-0083 Paralinguistic nonverbal audio synthesis (1)
     "nonverbal_audio_synth",
+    # RFC 0145 / PLAN-0240 Human, Fauna & Everyday Compositional Scene Realism (3)
+    "audio_to_viseme",
+    "fauna_pose_recon",
+    "compositional_scene_recon",
 )
 
 FOUNDARY_SERVICE_NAMES: tuple[str, ...] = CANONICAL_FOUNDARY_SERVICE_NAMES
 
 FoundaryServiceName = Literal[
-    # Canonical 43 dervgen_serving services
+    # Canonical 46 dervgen_serving services
     "sam2",
     "human_parsing",
     "trellis",
@@ -116,6 +120,9 @@ FoundaryServiceName = Literal[
     "hy_motion_1_0_lite",
     "face_morph_edit",
     "nonverbal_audio_synth",
+    "audio_to_viseme",
+    "fauna_pose_recon",
+    "compositional_scene_recon",
 ]
 
 

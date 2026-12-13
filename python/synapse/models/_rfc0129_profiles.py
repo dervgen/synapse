@@ -106,6 +106,60 @@ def build_nonverbal_audio_synth_profile(profile_cls: type[ModelProfileV1]) -> Mo
     )
 
 
+def build_audio_to_viseme_profile(profile_cls: type[ModelProfileV1]) -> ModelProfileV1:
+    """Return the canonical commercial-safe ModelProfileV1 for ``audio_to_viseme`` (RFC 0145)."""
+    return profile_cls(
+        model_id="audio_to_viseme",
+        family="audio_physio",
+        display_name="RFC 0145 48kHz Audio2Viseme 52-ARKit & Tongue-Hyoid (Apache-2.0)",
+        model_repo="dervgen/audio-to-viseme-52-v1",
+        input_modalities=("audio_48khz", "facial_rig"),
+        nvme_gb=1.6,
+        min_vram_gb=4.0,
+        supports_offload=True,
+        license_id="Apache-2.0",
+        commercial_allowed=True,
+        base_credits=2,
+        outputs=("audio_viseme52_track_ir", "sample_rate_hz", "clock_locked"),
+    )
+
+
+def build_fauna_pose_recon_profile(profile_cls: type[ModelProfileV1]) -> ModelProfileV1:
+    """Return the canonical commercial-safe ModelProfileV1 for ``fauna_pose_recon`` (RFC 0145)."""
+    return profile_cls(
+        model_id="fauna_pose_recon",
+        family="fauna_recon",
+        display_name="RFC 0145 Fauna 3D Pose, Mesh & Dual-Layer CurveGroom (Apache-2.0)",
+        model_repo="dervgen/fauna-pose-recon-v1",
+        input_modalities=("video_scan", "multi_view"),
+        nvme_gb=3.2,
+        min_vram_gb=8.0,
+        supports_offload=True,
+        license_id="Apache-2.0",
+        commercial_allowed=True,
+        base_credits=4,
+        outputs=("fauna_glb", "curve_groom_v2_bundle", "fauna_motion_track"),
+    )
+
+
+def build_compositional_scene_recon_profile(profile_cls: type[ModelProfileV1]) -> ModelProfileV1:
+    """Return the canonical commercial-safe ModelProfileV1 for ``compositional_scene_recon``."""
+    return profile_cls(
+        model_id="compositional_scene_recon",
+        family="compositional_scene",
+        display_name="RFC 0145 Compositional Everyday Multi-Object & Articulated Scene (MIT)",
+        model_repo="dervgen/compositional-scene-recon-v1",
+        input_modalities=("single_image", "multi_view", "video_scan"),
+        nvme_gb=6.4,
+        min_vram_gb=16.0,
+        supports_offload=True,
+        license_id="MIT",
+        commercial_allowed=True,
+        base_credits=8,
+        outputs=("scene_stage_ir_v3", "articulated_mechanisms", "ext_wgp_affordance"),
+    )
+
+
 def register_extra_model_profiles(
     target: dict[str, ModelProfileV1],
     profile_cls: type[ModelProfileV1],
@@ -113,3 +167,6 @@ def register_extra_model_profiles(
     """Register post-v8.0 extension model profiles without growing profiles.py LOC."""
     target["face_morph_edit"] = build_face_morph_edit_profile(profile_cls)
     target["nonverbal_audio_synth"] = build_nonverbal_audio_synth_profile(profile_cls)
+    target["audio_to_viseme"] = build_audio_to_viseme_profile(profile_cls)
+    target["fauna_pose_recon"] = build_fauna_pose_recon_profile(profile_cls)
+    target["compositional_scene_recon"] = build_compositional_scene_recon_profile(profile_cls)
