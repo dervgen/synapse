@@ -16,6 +16,7 @@ from dataclasses import dataclass
 
 import numpy as np
 
+from synapse.bridge.aether_bridge import get_aether_geo
 from synapse.recon.face_tex._uv_raster_cache import (
     StaticUVRasterCache as StaticUVRasterCache,
     _iter_rasterized_triangle_chunks,
