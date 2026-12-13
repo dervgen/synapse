@@ -301,6 +301,13 @@ class AnalyticalPhysicsEvaluator:
 
         zmp_margin = float(min(zmp_margins)) if zmp_margins else 0.0
         skating_vel = float(max(skating_vels)) if skating_vels else 0.0
+        unphysical_levitation = False
+        if foot_idxs and airborne_frames == num_t:
+            mean_ay = float(np.mean(acc[:, 1])) if num_t >= 3 else 0.0
+            if num_t < 3 or mean_ay > -0.5 * g:
+                unphysical_levitation = True
+                min_foot_clearance = float(np.min(joints[:, foot_idxs, 1]) - y_floor)
+                zmp_margin = -max(min_foot_clearance, 0.05)
 
         pen_cm = 0.0
         pen_pairs = 0
@@ -322,6 +329,10 @@ class AnalyticalPhysicsEvaluator:
                 pen_pairs = int(np.sum(joints[:, :, 1] < y_floor))
 
         failure_reasons: list[str] = []
+        if unphysical_levitation:
+            failure_reasons.append(
+                f"Unphysical floating/levitating pose: zero ground contact across all {num_t} frame(s)."
+            )
         if zmp_margin < self.config.zmp_margin_min_m:
             failure_reasons.append(
                 f"ZMP instability: margin={zmp_margin:.4f}m < min={self.config.zmp_margin_min_m:.4f}m."
@@ -372,6 +383,8 @@ class AnalyticalPhysicsEvaluator:
                 0.30 * s_zmp + 0.25 * s_pen + 0.25 * s_slip + 0.10 * s_bone + 0.10 * s_ang, 0.0, 1.0
             )
         )
+        if unphysical_levitation:
+            score = 0.0
 
         metrics = {
             "zmp_margin_m": round(zmp_margin, 6),

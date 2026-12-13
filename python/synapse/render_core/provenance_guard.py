@@ -52,13 +52,19 @@ def _detect_software_clay_token(item: Any) -> str | None:
     if isinstance(item, Mapping):
         for key in ("provenance", "renderer_fidelity", "renderer_backend", "renderer"):
             val = str(item.get(key, "")).strip().lower()
-            if val in SOFTWARE_PREVIEW_FIDELITIES:
+            if val in SOFTWARE_PREVIEW_FIDELITIES or (
+                val and _detect_software_clay_token(val) is not None
+            ):
                 return f"{key}={val}"
         return None
     for attr in ("provenance", "renderer_fidelity", "renderer_backend"):
         raw = getattr(item, attr, None)
-        if isinstance(raw, str) and raw.strip().lower() in SOFTWARE_PREVIEW_FIDELITIES:
-            return f"{attr}={raw.strip().lower()}"
+        if isinstance(raw, str):
+            low_attr = raw.strip().lower()
+            if low_attr in SOFTWARE_PREVIEW_FIDELITIES or (
+                low_attr and _detect_software_clay_token(low_attr) is not None
+            ):
+                return f"{attr}={low_attr}"
     return None
 
 

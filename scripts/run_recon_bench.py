@@ -68,6 +68,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--serving-url", type=str, default="")
     parser.add_argument("--eval-resolution", type=int, default=64)
     parser.add_argument("--allow-synthetic-replay", action="store_true")
+    parser.add_argument("--strict-real", action="store_true")
     parser.add_argument("--export-traceboard", action="store_true")
     parser.add_argument("--json", action="store_true")
     args = parser.parse_args(argv)
@@ -88,6 +89,7 @@ def main(argv: list[str] | None = None) -> int:
         serving_url=args.serving_url,
         eval_resolution=args.eval_resolution,
         allow_synthetic_replay=args.allow_synthetic_replay,
+        strict_real=bool(args.strict_real),
         export_traceboard=args.export_traceboard,
     )
 

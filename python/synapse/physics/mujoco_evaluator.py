@@ -424,6 +424,17 @@ class MuJoCoPhysicsEvaluator:
             total_steps = max(n_steps, min(n_frames_seq * 4, 200)) if n_frames_seq > 1 else n_steps
 
             for step_i in range(total_steps):
+                target_com_step = (
+                    init_com
+                    + (
+                        com_traj[
+                            min(n_frames_seq - 1, (step_i * n_frames_seq) // max(total_steps, 1))
+                        ]
+                        - com0
+                    )
+                    if n_frames_seq > 1
+                    else init_com
+                )
                 if (
                     n_frames_seq > 1
                     and isinstance(getattr(data, "qpos", None), np.ndarray)
@@ -479,7 +490,7 @@ class MuJoCoPhysicsEvaluator:
                     if has_subtree_com
                     else (qpos[:3] if qpos.size >= 3 else init_com)
                 )
-                com_drifts.append(float(np.linalg.norm(cur_com - init_com)))
+                com_drifts.append(float(np.linalg.norm(cur_com - target_com_step)))
         except PhysicsSolverError:
             raise
         except Exception as exc:

@@ -682,6 +682,7 @@ _PERCEPTUAL_JUDGE_FILES: frozenset[str] = frozenset(
         "inspect/face_jev_critic.py",
         "metrics/image_quality.py",
         "metrics/face_texture.py",
+        "pipeline/hybrid_3d_pipelines.py",
     }
 )
 
@@ -741,6 +742,18 @@ def check_plan0239_ast_redlines(root: Path) -> list[str]:
                         if lit in node.value:
                             redline_errors.append(
                                 f"NEG-239-10: python/synapse/{rel_syn}:{node.lineno} contains {lit!r} ({reason})."
+                            )
+                if rel_syn == "pipeline/hybrid_3d_pipelines.py":
+                    mods_t4: list[str] = []
+                    if isinstance(node, ast.Import):
+                        mods_t4.extend(a.name for a in node.names)
+                    elif isinstance(node, ast.ImportFrom) and node.module:
+                        mods_t4.append(node.module)
+                    for mt4 in mods_t4:
+                        if _extract_synapse_pkg(mt4) in _FORBIDDEN_SERVING_TRAIN_PKGS:
+                            redline_errors.append(
+                                f"NEG-239-11 (Topic 04/08): python/synapse/{rel_syn}:{getattr(node, 'lineno', 0)} "
+                                f"imports forbidden training/RL package {mt4!r}."
                             )
                 if rel_syn in _PERCEPTUAL_JUDGE_FILES:
                     mods_j: list[str] = []

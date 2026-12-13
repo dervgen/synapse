@@ -57,6 +57,7 @@ def run_benchmark_suite(
     history_dir: Path | None,
     output_dir: Path,
     policy: MotionBenchGatePolicy | None = None,
+    strict_real: bool = False,
 ) -> tuple[list[MotionBenchScorecard], BaselineComparisonResult]:
     """Execute MotionBench-v1 across requested *backends* and write JSON/HTML/Traceboard artifacts."""
     pol = policy or MotionBenchGatePolicy()
@@ -74,6 +75,7 @@ def run_benchmark_suite(
                 data_dir=data_dir,
                 hero_rigs_dir=hero_rigs_dir,
                 policy=pol,
+                strict_real=strict_real,
             )
             for clip in clips
         ]

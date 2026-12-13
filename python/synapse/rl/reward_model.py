@@ -20,6 +20,7 @@ from typing import Any
 
 import numpy as np
 
+from synapse.errors import RewardHackingError
 from synapse.inspect.geometry_gate import validate_mesh_geometry
 from synapse.metrics.profiles import get_profile_thresholds
 from synapse.observability import get_probe
@@ -251,7 +252,9 @@ class CompositeRewardModel:
         geom_val = (
             float(np.mean(geom_scores))
             if geom_scores
-            else float(np.clip(working.get("geom_score", 0.75), 0.0, 1.0))
+            else (
+                float(np.clip(working["geom_score"], 0.0, 1.0)) if "geom_score" in working else 0.0
+            )
         )
 
         tex_scores: list[float] = []
@@ -276,7 +279,11 @@ class CompositeRewardModel:
         tex_val = (
             float(np.mean(tex_scores))
             if tex_scores
-            else float(np.clip(working.get("texture_score", 0.75), 0.0, 1.0))
+            else (
+                float(np.clip(working["texture_score"], 0.0, 1.0))
+                if "texture_score" in working
+                else 0.0
+            )
         )
         return geom_val, tex_val, working
 
@@ -331,7 +338,9 @@ class CompositeRewardModel:
             phys_scores.append(float(np.clip(0.5 + 0.5 * math.tanh(zmp * 5.0), 0.0, 1.0)))
         if phys_scores:
             return float(np.mean(phys_scores))
-        return float(np.clip(metrics.get("physics_score", 0.8), 0.0, 1.0))
+        if "physics_score" in metrics:
+            return float(np.clip(metrics["physics_score"], 0.0, 1.0))
+        return 0.0
 
     def _evaluate_layer3(
         self,
@@ -354,7 +363,9 @@ class CompositeRewardModel:
         if "jev_score" in metrics or "hi3d_overall" in metrics:
             vals = [float(metrics[k]) for k in ("jev_score", "hi3d_overall") if k in metrics]
             return float(np.clip(float(np.mean(vals)), 0.0, 1.0))
-        return float(np.clip(metrics.get("neural_score", 0.75), 0.0, 1.0))
+        if "neural_score" in metrics:
+            return float(np.clip(metrics["neural_score"], 0.0, 1.0))
+        return 0.0
 
     def _active_weights(self, override: dict[str, float] | None) -> dict[str, float]:
         raw = dict(
@@ -374,25 +385,105 @@ class CompositeRewardModel:
         reference: dict[str, Any] | None = None,
         weights: dict[str, float] | None = None,
         step: int | None = None,
+        strict_real: bool | None = None,
     ) -> CompositeRewardBreakdown:
         """Score a candidate generation across Layers 0 -> 3 enforcing lexicographic order."""
+        is_strict = self.config.strict_real if strict_real is None else bool(strict_real)
         cand_dict = (
             candidate.model_dump() if isinstance(candidate, RLRolloutSample) else dict(candidate)
         )
         raw_metrics = dict(cand_dict.get("metrics") or {})
-        metrics: dict[str, float] = {
-            str(k): float(v)
-            for k, v in raw_metrics.items()
-            if isinstance(v, (int, float, np.floating, np.integer))
-        }
+        non_finite_keys: list[str] = []
+        metrics: dict[str, float] = {}
+        for k, v in raw_metrics.items():
+            if isinstance(v, bool):
+                continue
+            if v is None:
+                non_finite_keys.append(str(k))
+            elif isinstance(v, (int, float, np.floating, np.integer)):
+                fv = float(v)
+                if math.isfinite(fv):
+                    metrics[str(k)] = fv
+                else:
+                    non_finite_keys.append(str(k))
+
+        if is_strict and non_finite_keys:
+            raise RewardHackingError(
+                f"CompositeRewardModel strict_real rejected non-finite metric(s): {non_finite_keys}.",
+                agent_fix_hint="Eliminate NaN/Inf/None metrics before scoring RL candidates (NEG-239-11).",
+            )
 
         if self.config.reward_profile == "quadforge_tridomain":
+            if is_strict and not metrics:
+                raise RewardHackingError(
+                    "CompositeRewardModel strict_real rejected empty quadforge_tridomain metrics.",
+                    agent_fix_hint="Supply measured quad/UV/rig metrics (NEG-239-11).",
+                )
+            for nfk in non_finite_keys:
+                metrics[nfk] = float("nan")
             return self._evaluate_quadforge_tridomain(
                 cand_dict, metrics, weights=weights, step=step
             )
 
+        _QUALITY_SIGNAL_KEYS = frozenset(
+            {
+                "chamfer_mm",
+                "hausdorff_mm",
+                "f_score_1mm",
+                "f_score_5mm",
+                "silhouette_iou",
+                "depth_rmse_m",
+                "normal_angular_error_deg",
+                "geom_score",
+                "dino_cosine_sim",
+                "identity_embedding_sim",
+                "patch_lpips",
+                "border_ring_ciede2000",
+                "albedo_delta_e00",
+                "ciede2000",
+                "texture_score",
+                "foot_sliding_cm",
+                "volume_breathing_pct",
+                "bone_length_drift_pct",
+                "penetration_depth_cm",
+                "zmp_margin",
+                "zmp_margin_m",
+                "physics_score",
+                "jev_score",
+                "hi3d_overall",
+                "neural_score",
+            }
+        )
+        has_live_quality = (
+            (
+                reference is not None
+                and (
+                    ("points" in cand_dict and "points" in reference)
+                    or ("frames" in cand_dict and "frames" in reference)
+                )
+            )
+            or cand_dict.get("skeleton") is not None
+            or cand_dict.get("joint_positions") is not None
+            or cand_dict.get("vertices_seq") is not None
+            or (self._jev_critic is not None and bool(cand_dict.get("image_uris")))
+        )
+        has_quality_metrics = (
+            bool(_QUALITY_SIGNAL_KEYS.intersection(metrics.keys())) or has_live_quality
+        )
+        if is_strict and not has_quality_metrics:
+            raise RewardHackingError(
+                "CompositeRewardModel strict_real rejected candidate with zero measured L1/L2/L3 quality signals.",
+                agent_fix_hint="Supply measured geometric/texture/physics/neural metrics or live reference inputs (NEG-239-11).",
+            )
+
         w_used = self._active_weights(weights)
         l0_passed, veto_reasons, l0_metrics = self._evaluate_layer0(cand_dict, metrics)
+        for nfk in non_finite_keys:
+            veto_reasons.append(f"L0:non_finite_metric:{nfk}")
+        if not has_quality_metrics:
+            veto_reasons.append("L0:empty_quality_metrics:no_measured_l1_l2_l3_signals")
+        if veto_reasons:
+            l0_passed = False
         metrics.update(l0_metrics)
 
         verdicts: list[LayerVerdict] = [

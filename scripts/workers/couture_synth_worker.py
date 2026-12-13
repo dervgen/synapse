@@ -1,38 +1,89 @@
 #!/usr/bin/env python3
 # Copyright 2026 Sautille-Stroke / DervGen. All rights reserved.
-"""Isolated subprocess worker for Couture-Synth garment synthesis (PR-M101-01 / R-GOV-03 fail-closed)."""
+"""Isolated subprocess worker for Couture-Synth multi-part garment synthesis (PLAN-0239 PR-239-11)."""
 
 from __future__ import annotations
 
 import argparse
 import json
 import sys
+import tempfile
 from pathlib import Path
 from typing import Any
 
-from synapse.errors import ExitCode
+_REPO_ROOT = Path(__file__).resolve().parents[2]
+for _p in (str(_REPO_ROOT), str(_REPO_ROOT / "python")):
+    if _p not in sys.path:
+        sys.path.insert(0, _p)
+
+from synapse.errors import ExitCode, SynapseError
 
 
 def run_worker(
     request: dict[str, Any], *, model_dir: Path | None = None
 ) -> tuple[int, dict[str, Any]]:
-    """Run Couture-Synth via TRELLIS.2 checkpoint + garment post-processing, or fail closed (Exit 30)."""
+    """Run Couture-Synth via real TRELLIS.2-4B checkpoint + multi-part OpenPBR GLB segmentation."""
     from scripts.workers.trellis2_worker import run_worker as run_trellis2
 
     rc, gen_payload = run_trellis2(request, model_dir=model_dir)
     if rc != int(ExitCode.OK):
         gen_payload["service"] = "couture_synth"
         return rc, gen_payload
-    gen_payload["service"] = "couture_synth"
-    gen_payload["generator_backend"] = "trellis2_4b"
-    return int(ExitCode.OK), gen_payload
+
+    from synapse.couture.synth import COUTURE_CATEGORIES, CoutureSynthConfig, run_couture_synth
+
+    inputs = request.get("inputs") if isinstance(request.get("inputs"), dict) else {}
+    raw_cat = str(request.get("category") or inputs.get("category") or "footwear").strip().lower()
+    category = raw_cat if raw_cat in COUTURE_CATEGORIES else "footwear"
+    image_ref = str(inputs.get("image_path") or request.get("image_path") or "couture_ref")
+    raw_out = request.get("out_dir") or inputs.get("out_dir")
+    out_dir = Path(str(raw_out)) if raw_out else Path(tempfile.mkdtemp(prefix="couture_synth_"))
+
+    try:
+        synth_res = run_couture_synth(
+            CoutureSynthConfig(
+                category=category,
+                ref=image_ref,
+                out_dir=out_dir,
+                generator_backend="trellis2_4b",
+                mesh_runner=lambda _cfg: {
+                    "vertices": gen_payload["vertices"],
+                    "faces": gen_payload["faces"],
+                },
+            )
+        )
+    except SynapseError as exc:
+        return (
+            int(exc.exit_code),
+            {
+                "status": "error",
+                "service": "couture_synth",
+                "exit_code": int(exc.exit_code),
+                "error": str(exc),
+                "agent_fix_hint": exc.agent_fix_hint,
+            },
+        )
+
+    out_payload: dict[str, Any] = {
+        **gen_payload,
+        "service": "couture_synth",
+        "generator_backend": "trellis2_4b",
+        "asset_id": synth_res.asset_id,
+        "category": synth_res.category,
+        "parts": synth_res.parts,
+        "glb_path": synth_res.glb_path,
+        "manifest_path": synth_res.manifest_path,
+        "provenance_path": synth_res.provenance_path,
+        "microsurface_report": synth_res.microsurface_report,
+    }
+    return int(ExitCode.OK), out_payload
 
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         description="Fail-closed Couture-Synth isolated serving worker."
     )
-    parser.add_argument("--model-dir", default=None, help="Path to garment/TRELLIS.2 weights.")
+    parser.add_argument("--model-dir", default=None, help="Path to garment/TRELLIS.2-4B weights.")
     parser.add_argument(
         "--input-json", default=None, help="Optional JSON request file (else stdin)."
     )

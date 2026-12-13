@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # Copyright 2026 Sautille-Stroke / DervGen. All rights reserved.
-"""Isolated subprocess worker for TRELLIS.2 image-to-3D serving (PR-M101-01 / R-GOV-03 fail-closed)."""
+"""Isolated subprocess worker for TRELLIS.2-4B image-to-3D serving (PLAN-0239 PR-239-11 / R-GOV-03)."""
 
 from __future__ import annotations
 
@@ -10,6 +10,11 @@ import json
 import sys
 from pathlib import Path
 from typing import Any
+
+_REPO_ROOT = Path(__file__).resolve().parents[2]
+for _p in (str(_REPO_ROOT), str(_REPO_ROOT / "python")):
+    if _p not in sys.path:
+        sys.path.insert(0, _p)
 
 from synapse.errors import ExitCode
 
@@ -21,7 +26,7 @@ def _fail(message: str, *, code: ExitCode = ExitCode.BACKEND_UNAVAILABLE, hint: 
         "exit_code": int(code),
         "error": message,
         "agent_fix_hint": hint
-        or "Install the 'trellis' / 'trellis2' GPU runtime and materialize real .safetensors weights.",
+        or "Install the 'trellis2' GPU runtime (Trellis2ImageTo3DPipeline) and stage trellis2_4b .safetensors weights.",
     }
     sys.stdout.write(json.dumps(payload) + "\n")
     return int(code)
@@ -30,7 +35,10 @@ def _fail(message: str, *, code: ExitCode = ExitCode.BACKEND_UNAVAILABLE, hint: 
 def run_worker(
     request: dict[str, Any], *, model_dir: Path | None = None
 ) -> tuple[int, dict[str, Any]]:
-    """Execute TRELLIS.2 inference if runtime + checkpoints are present, else fail closed (Exit 30)."""
+    """Execute TRELLIS.2-4B inference if runtime + checkpoints are present, else fail closed (Exit 30).
+
+    Explicitly forbids falling back to legacy TRELLIS v1 (`trellis.pipelines.TrellisImageTo3DPipeline`).
+    """
     resolved_dir = model_dir or (
         Path(str(request["model_dir"])) if request.get("model_dir") else None
     )
@@ -41,7 +49,7 @@ def run_worker(
                 "status": "error",
                 "service": "trellis2",
                 "exit_code": int(ExitCode.BACKEND_UNAVAILABLE),
-                "error": f"TRELLIS.2 model directory not found: {resolved_dir}",
+                "error": f"TRELLIS.2-4B model directory not found: {resolved_dir}",
             },
         )
     weights = [
@@ -56,12 +64,12 @@ def run_worker(
                 "status": "error",
                 "service": "trellis2",
                 "exit_code": int(ExitCode.BACKEND_UNAVAILABLE),
-                "error": f"No checkpoint weight files found under {resolved_dir}",
+                "error": f"No TRELLIS.2-4B checkpoint weight files found under {resolved_dir}",
             },
         )
     try:
-        trellis_mod = importlib.import_module("trellis.pipelines")
-        pipe_cls = getattr(trellis_mod, "TrellisImageTo3DPipeline", None)
+        trellis2_mod = importlib.import_module("trellis2.pipelines")
+        pipe_cls = getattr(trellis2_mod, "Trellis2ImageTo3DPipeline", None)
     except Exception as exc:
         return (
             int(ExitCode.BACKEND_UNAVAILABLE),
@@ -69,7 +77,10 @@ def run_worker(
                 "status": "error",
                 "service": "trellis2",
                 "exit_code": int(ExitCode.BACKEND_UNAVAILABLE),
-                "error": f"trellis.pipelines runtime unavailable: {exc}",
+                "error": (
+                    f"trellis2.pipelines (Trellis2ImageTo3DPipeline / trellis2_4b) unavailable: {exc}; "
+                    "legacy TRELLIS v1 fallback is forbidden (R-GOV-03)."
+                ),
             },
         )
     if pipe_cls is None:
@@ -79,7 +90,7 @@ def run_worker(
                 "status": "error",
                 "service": "trellis2",
                 "exit_code": int(ExitCode.BACKEND_UNAVAILABLE),
-                "error": "TrellisImageTo3DPipeline not found in trellis.pipelines",
+                "error": "Trellis2ImageTo3DPipeline not found in trellis2.pipelines (legacy v1 rejected).",
             },
         )
 
@@ -103,13 +114,23 @@ def run_worker(
     faces = mesh.faces.detach().cpu().numpy().tolist()
     return (
         int(ExitCode.OK),
-        {"status": "ok", "service": "trellis2", "vertices": verts, "faces": faces},
+        {
+            "status": "ok",
+            "service": "trellis2",
+            "generator_backend": "trellis2_4b",
+            "vertices": verts,
+            "faces": faces,
+        },
     )
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description="Fail-closed TRELLIS.2 isolated serving worker.")
-    parser.add_argument("--model-dir", default=None, help="Path to TRELLIS.2 checkpoint directory.")
+    parser = argparse.ArgumentParser(
+        description="Fail-closed TRELLIS.2-4B isolated serving worker."
+    )
+    parser.add_argument(
+        "--model-dir", default=None, help="Path to TRELLIS.2-4B checkpoint directory."
+    )
     parser.add_argument(
         "--input-json", default=None, help="Optional JSON request file (else stdin)."
     )
