@@ -171,11 +171,16 @@ class CameraConvention:
     UNKNOWN = "unknown"
 
     @staticmethod
-    def detect(proj: np.ndarray) -> str:
+    def detect(
+        proj: np.ndarray,
+        *,
+        z_near_hint: float | None = None,
+    ) -> str:
         """Detect the camera convention from a 4x4 projection matrix (row-major).
 
         Returns one of the CameraConvention string constants.
         """
+        p11 = float(proj[1, 1])
         p22 = float(proj[2, 2])
         p23 = float(proj[2, 3])
         p32 = float(proj[3, 2])
@@ -192,13 +197,25 @@ class CameraConvention:
         if abs(p32 + 1.0) < 1e-6 and p22 > 0.0 and p23 > 0.0:
             return CameraConvention.FULGUR_FINITE_REVERSED_Z
 
-        # Vulkan RH_ZO [0,1]: p22 = -far/(far-near) < 0, p23 = -(far*near)/(far-near) < 0
-        # p32 == -1, and -1 < p22 < 0
-        if abs(p32 + 1.0) < 1e-6 and p22 < 0.0 and p22 > -1.0 - 1e-6 and p23 < 0.0:
-            return CameraConvention.VULKAN_RH_ZO
+        # Vulkan RH_ZO [0, 1]: p22 = -far/(far-near) < 0, p23 = -(far*near)/(far-near) < 0, p32 == -1.
+        # Note: for any finite 0 < near < far, p22 = -far/(far-near) < -1.0 (not in (-1, 0)).
+        # Vulkan clip-space Y-flip sets p11 < 0; unflipped RH_ZO is disambiguated via (-1, 0) or z_near_hint.
+        if abs(p32 + 1.0) < 1e-6 and p22 < 0.0 and p23 < 0.0:
+            if p22 > -1.0 - 1e-6 or p11 < 0.0:
+                return CameraConvention.VULKAN_RH_ZO
+            if (
+                z_near_hint is not None
+                and math.isfinite(z_near_hint)
+                and z_near_hint > 0.0
+                and abs(p22) > 1e-8
+                and abs(p22 - 1.0) > 1e-8
+            ):
+                vk_near = p23 / p22
+                gl_near = p23 / (p22 - 1.0)
+                if abs(vk_near - z_near_hint) + 1e-9 < abs(gl_near - z_near_hint):
+                    return CameraConvention.VULKAN_RH_ZO
 
-        # OpenGL [-1,1]: p22 = -(far+near)/(far-near) ≈ -1 (or < -1), p32 == -1
-        # p23 = -2*far*near/(far-near) < 0
+        # OpenGL [-1,1]: p22 = -(far+near)/(far-near) < -1, p32 == -1, p23 = -2*far*near/(far-near) < 0
         if abs(p32 + 1.0) < 1e-6:
             return CameraConvention.OPENGL
 
@@ -633,7 +650,9 @@ class FGPPSequence:
                         proj_row, width, height, default_fov_deg=fov_deg
                     )
                     p22, p23 = proj_row[2, 2], proj_row[2, 3]
-                    convention = CameraConvention.detect(proj_row)
+                    raw_z_near = fr.get("z_near", raw.get("z_near"))
+                    hint_near = float(raw_z_near) if isinstance(raw_z_near, (int, float)) else None
+                    convention = CameraConvention.detect(proj_row, z_near_hint=hint_near)
 
                     # Near and far reconstruction based on convention
                     if convention == CameraConvention.FULGUR_INF_REVERSED_Z:

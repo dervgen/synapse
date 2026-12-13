@@ -3,11 +3,16 @@
 from __future__ import annotations
 
 import os
+import re
+import urllib.parse
+import urllib.request
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
 from synapse.io.hashing import sha256_file
+
+_URI_SCHEME_RE = re.compile(r"^([a-zA-Z][a-zA-Z0-9+.-]*)://")
 
 
 @dataclass(frozen=True)
@@ -176,8 +181,19 @@ def validate_params_paths(
         if not isinstance(pval, str) or pkey.startswith("_"):
             continue
         is_path_key = pkey.endswith(("_path", "_dir", "_file"))
-        if os.sep in pval or "/" in pval or is_path_key:
-            raw_p = Path(pval)
+        uri_match = _URI_SCHEME_RE.match(pval.strip())
+        candidate_str = pval
+        if uri_match is not None:
+            scheme = uri_match.group(1).lower()
+            if scheme == "file":
+                parsed = urllib.parse.urlparse(pval.strip())
+                candidate_str = urllib.request.url2pathname(parsed.path)
+                is_path_key = True
+            elif not is_path_key:
+                # Non-file network/object URIs (http/https/s3/gs/gdrive/grpc/ws) are not local paths.
+                continue
+        if os.sep in candidate_str or "/" in candidate_str or is_path_key:
+            raw_p = Path(candidate_str)
             if not raw_p.is_absolute() and workspace_root is not None:
                 raw_p = workspace_root / raw_p
             if raw_p.is_symlink():

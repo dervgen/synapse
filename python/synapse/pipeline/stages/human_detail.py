@@ -50,7 +50,13 @@ def handle_muscle_detail_recon(manifest: BundleManifest) -> dict[str, object]:
         flexed_obs=flexed_obs,
         config=cfg,
     )
-    return cast(dict[str, object], res.to_summary_dict())
+    summary = cast(dict[str, object], res.to_summary_dict())
+    output_paths: dict[str, str] = {"output_dir": str(out_raw)}
+    for k, v in res.exported_files.items():
+        if v:
+            output_paths[str(k)] = str(v)
+    summary["output_paths"] = output_paths
+    return summary
 
 
 @register_stage("oral_auricular_micro_groom")
@@ -79,7 +85,18 @@ def handle_oral_auricular_micro_groom(manifest: BundleManifest) -> dict[str, obj
         commercial_only=bool(manifest.params.get("commercial_only", True)),
         require_gpu=bool(manifest.params.get("require_gpu", False)),
     )
-    return cast(dict[str, object], res)
+    summary = cast(dict[str, object], dict(res))
+    output_paths: dict[str, str] = {"output_dir": str(out_raw)}
+    artifacts = res.get("artifacts")
+    if isinstance(artifacts, dict):
+        for k, v in artifacts.items():
+            if v:
+                output_paths[str(k)] = str(v)
+    bm_path = res.get("bundle_manifest_path")
+    if bm_path:
+        output_paths["bundle_manifest"] = str(bm_path)
+    summary["output_paths"] = output_paths
+    return summary
 
 
 @register_stage("physio_av_gravity_dermal")
@@ -177,9 +194,17 @@ def handle_physio_av_gravity_dermal(manifest: BundleManifest) -> dict[str, objec
 
     summary["subpipelines"] = subs
     summary["passed"] = True
-    (out_dir / "physio_av_gravity_dermal_summary.json").write_text(
-        json.dumps(summary, indent=2) + "\n", encoding="utf-8"
-    )
+    summary_json_p = out_dir / "physio_av_gravity_dermal_summary.json"
+    output_paths: dict[str, str] = {"summary_json": str(summary_json_p)}
+    if audio_raw:
+        output_paths["autonomic_physio_json"] = str(out_dir / "autonomic_physio_track.json")
+        output_paths["autonomic_physio_npz"] = str(out_dir / "autonomic_physio_track.npz")
+    if mesh_raw:
+        output_paths["gravity_free_rest_pose_npz"] = str(out_dir / "gravity_free_rest_pose.npz")
+    if makeup_raw:
+        output_paths["makeup_decouple_pack_npz"] = str(out_dir / "makeup_decouple_pack.npz")
+    summary["output_paths"] = output_paths
+    summary_json_p.write_text(json.dumps(summary, indent=2) + "\n", encoding="utf-8")
     return summary
 
 

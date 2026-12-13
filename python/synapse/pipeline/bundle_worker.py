@@ -229,6 +229,13 @@ class JobBundleWorker:
             )
 
         try:
+            from synapse.video_legacy import (
+                assert_experimental_stage_allowed,
+                assert_video_legacy_enabled,
+            )
+
+            assert_video_legacy_enabled(manifest.stage, manifest.params)
+            assert_experimental_stage_allowed(manifest.stage, manifest.params)
             result_data = handler(manifest)
         except Exception as exc:
             t_end = time.monotonic()
@@ -314,6 +321,35 @@ class JobBundleWorker:
                     sha256=hasher.hexdigest(),
                     size_bytes=total_bytes,
                 )
+
+        raw_exit_val = result_data.get("exit_code", 0)
+        stage_exit_code = int(raw_exit_val) if isinstance(raw_exit_val, (int, float)) else 0
+        if stage_exit_code != 0:
+            default_err_type = (
+                "QualityGateError" if stage_exit_code == 40 else "StageExecutionError"
+            )
+            err_type = str(result_data.get("error_type") or default_err_type)
+            err_msg = str(
+                result_data.get("message")
+                or f"Stage '{manifest.stage}' exited with quality/gate status code {stage_exit_code}."
+            )
+            fix_hint = str(
+                result_data.get("agent_fix_hint")
+                or f"Inspect stage '{manifest.stage}' quality gate metrics and remediation report."
+            )
+            return ResultManifest(
+                job_id=manifest.job_id,
+                stage=manifest.stage,
+                status="error",
+                exit_code=stage_exit_code,
+                error_type=err_type,
+                message=err_msg,
+                output_files=output_files,
+                reanchor_requests=result_data.get("reanchor_requests"),
+                timings={"total_seconds": t_end - t_start},
+                fallback_level=result_data.get("fallback_level"),
+                agent_fix_hint=fix_hint,
+            )
 
         fallback_level = result_data.get("fallback_level")
         status: Literal["success", "fallback", "error"] = (

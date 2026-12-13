@@ -650,7 +650,7 @@ def handle_recon_bench_eval(manifest: BundleManifest) -> dict[str, Any]:
         allow_synthetic_replay=bool(params.get("allow_synthetic_replay", False)),
         export_traceboard=bool(params.get("export_traceboard", False)),
     )
-    return run_recon_bench(cfg)
+    return {"output_paths": {}, **run_recon_bench(cfg)}
 
 
 @register_stage("face_texture_recon")
@@ -822,14 +822,9 @@ def handle_domain_recon_bench(manifest: BundleManifest) -> dict[str, Any]:
     params = dict(manifest.params)
     suite_paths = [Path(str(p)) for p in params.get("suite_paths", [])]
     if not suite_paths:
-        suites_dir = Path(
-            str(params.get("suites_dir", Path("benchmarks") / "recon_bench" / "domains"))
-        )
+        sdir = Path(str(params.get("suites_dir", Path("benchmarks") / "recon_bench" / "domains")))
         suite_paths = [
-            suites_dir / "hair_suite_v1.json",
-            suites_dir / "apparel_suite_v1.json",
-            suites_dir / "footwear_suite_v1.json",
-            suites_dir / "jewelry_suite_v1.json",
+            sdir / f"{n}_suite_v1.json" for n in ("hair", "apparel", "footwear", "jewelry")
         ]
     out_dir = resolve_stage_output_path(
         manifest,
@@ -837,12 +832,15 @@ def handle_domain_recon_bench(manifest: BundleManifest) -> dict[str, Any]:
         Path("output") / "domain_recon_bench",
         param_keys=("output_dir",),
     )
-    return run_domain_recon_bench(
-        suite_paths,
-        mode=str(params.get("mode", "fast")),
-        inject_degradation=bool(params.get("inject_degradation", False)),
-        output_dir=out_dir,
-    )
+    return {
+        "output_paths": {},
+        **run_domain_recon_bench(
+            suite_paths,
+            mode=str(params.get("mode", "fast")),
+            inject_degradation=bool(params.get("inject_degradation", False)),
+            output_dir=out_dir,
+        ),
+    }
 
 
 @register_stage("text_to_motion")

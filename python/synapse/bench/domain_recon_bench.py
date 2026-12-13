@@ -1,8 +1,4 @@
-"""Multi-domain 3D reconstruction benchmark runner, procedural GT factory & HTML report.
-
-Extends ``ReconBench-v1`` (``SYN-RFC-0071``) with domain-specific benchmark suites for
-``hair_groom``, ``apparel``, ``footwear``, and ``jewelry`` (``DESIGN-RECON-DOMAIN-UNIFIED-v1``).
-"""
+"""Multi-domain 3D reconstruction benchmark runner, procedural GT factory & HTML report."""
 
 from __future__ import annotations
 
@@ -35,10 +31,6 @@ from synapse.recon.domains import (
     run_domain_recon_pipeline,
 )
 from synapse.recon.domains.orchestrator import load_domain_recon_context_from_inputs
-
-# ---------------------------------------------------------------------------
-# Procedural Domain GT & Proxy Factory (Deterministic CPU Fixtures)
-# ---------------------------------------------------------------------------
 
 
 def _make_uv_sphere(
@@ -961,15 +953,16 @@ def run_domain_recon_bench(
         l2 = sum(1 for r in results if r.triage == "L2_MANUAL_REFINE")
         all_passed = all(r.passed for r in results)
 
-        # Aggregate numeric metrics across assets in suite
-        metric_keys: set[str] = set()
-        for r in results:
-            metric_keys.update(r.domain_report.metrics.keys())
-        agg_metrics: dict[str, float] = {}
-        for k in sorted(metric_keys):
-            vals = [r.domain_report.metrics[k] for r in results if k in r.domain_report.metrics]
-            if vals:
-                agg_metrics[k] = float(np.mean(vals))
+        metric_keys = {k for r in results for k in r.domain_report.metrics}
+        agg_metrics = {
+            k: float(
+                np.mean(
+                    [r.domain_report.metrics[k] for r in results if k in r.domain_report.metrics]
+                )
+            )
+            for k in sorted(metric_keys)
+            if any(k in r.domain_report.metrics for r in results)
+        }
 
         suite_reports.append(
             DomainBenchSuiteReport(
@@ -1001,11 +994,14 @@ def run_domain_recon_bench(
     if output_dir is not None:
         output_dir.mkdir(parents=True, exist_ok=True)
         summary_path = output_dir / "domain_recon_summary.json"
-        summary_path.write_text(json.dumps(payload, indent=2), encoding="utf-8")
         html_path = output_dir / "domain_recon_report.html"
+        summary_path.write_text(json.dumps(payload, indent=2), encoding="utf-8")
         html_path.write_text(render_domain_recon_html(suite_reports), encoding="utf-8")
-        payload["summary_json"] = str(summary_path)
-        payload["report_html"] = str(html_path)
+        out_map = {"summary_json": str(summary_path), "report_html": str(html_path)}
+        payload.update(out_map)
+        payload["output_paths"] = out_map
+    else:
+        payload["output_paths"] = {}
 
     return payload
 

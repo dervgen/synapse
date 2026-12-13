@@ -41,7 +41,7 @@ from synapse.style.aces_color import (
     linear_srgb_to_acescg,
     linear_to_srgb,
     rgb_to_cielab,
-    soft_knee_forward_tonemap,
+    soft_knee_bounded_forward_tonemap,
     soft_knee_inverse_tonemap,
     srgb_to_linear,
 )
@@ -686,10 +686,10 @@ def composite_optical_increments(
                 )
             frame_acescg = frame_acescg + caustics_acescg
 
-        # 5. ACEScg → linear sRGB → soft-knee forward tonemap → sRGB display.
+        # 5. ACEScg → linear sRGB → [0, 1)-bounded C1 soft-knee forward tonemap → sRGB display.
         frame_linear_out = acescg_to_linear_srgb(frame_acescg)
         frame_linear_out = np.clip(frame_linear_out, 0.0, None)
-        frame_tonemapped = soft_knee_forward_tonemap(frame_linear_out)
+        frame_tonemapped = soft_knee_bounded_forward_tonemap(frame_linear_out)
         frame_srgb_out = linear_to_srgb(frame_tonemapped)
         frame_srgb_out = np.clip(frame_srgb_out, 0.0, 1.0)
 

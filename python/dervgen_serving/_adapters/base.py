@@ -138,6 +138,7 @@ ADAPTER_RUNTIME_TIERS: dict[str, str] = {
     "buddi": "synthetic_harness",
     "mv_adapter": "synthetic_harness",
     "decloth": "synthetic_harness",
+    "nonverbal_audio_synth": "experimental_worker_only",
 }
 
 

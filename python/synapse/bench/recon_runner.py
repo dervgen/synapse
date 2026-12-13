@@ -604,6 +604,7 @@ def run_recon_bench(
                 worst_exit = max(worst_exit, cmp.exit_code)
 
     out_paths: dict[str, str] = {}
+    tb_exported = False
     if config.output_dir is not None:
         odir = config.output_dir
         odir.mkdir(parents=True, exist_ok=True)
@@ -631,8 +632,10 @@ def run_recon_bench(
         out_paths["ablation_summary"] = str(summary_path)
 
         if config.export_traceboard:
-            tb_ok = export_recon_scorecard_to_traceboard(scorecards[0], log_dir=odir / "traceboard")
-            out_paths["traceboard_exported"] = str(tb_ok)
+            tb_dir = odir / "traceboard"
+            tb_exported = bool(export_recon_scorecard_to_traceboard(scorecards[0], log_dir=tb_dir))
+            if tb_exported and tb_dir.exists():
+                out_paths["traceboard_dir"] = str(tb_dir)
 
     return {
         "status": "ok" if worst_exit == 0 else "gate_failed",
@@ -645,6 +648,7 @@ def run_recon_bench(
         "asset_count": len(assets),
         "scorecards": [sc.to_dict() for sc in scorecards],
         "comparisons": {k: v.to_dict() for k, v in comparisons.items()},
+        "traceboard_exported": tb_exported,
         "output_paths": out_paths,
     }
 
