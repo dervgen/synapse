@@ -18,6 +18,7 @@ from synapse.adapters.nano_banana3 import (
     build_nb3_interactions_payload,
 )
 from synapse.errors import (
+    AntiDistillationViolationError,
     BackendUnavailableError,
     ContractValidationError,
     ExitCode,
@@ -60,30 +61,32 @@ def test_provider_router_registers_gemini_nano_banana_3_and_zero_gpu_slots() -> 
 
 
 def test_spdx_and_decontam_block_gemini_nano_banana_3_distillation_and_self_judge() -> None:
-    """NEG-EV01 & NEG-EV03: gemini-nano-banana-3 is unconditionally banned from training & self-judging."""
+    """NEG-EV01 & NEG-241-07a: gemini-nano-banana-3 is unconditionally banned from training (Exit 42) & self-judging."""
     for model_id in (
         "gemini-nano-banana-3",
         "gemini-nano-banana-2.1",
         "models/gemini-nano-banana-3",
     ):
         for commercial_only in (True, False):
-            with pytest.raises(ContractValidationError) as exc_train:
+            with pytest.raises(AntiDistillationViolationError) as exc_train:
                 assert_commercial_training_license(
                     license_spdx="Apache-2.0",
                     source_model_id=model_id,
                     commercial_only=commercial_only,
                     context="rsi_lora_trainer",
                 )
-            assert exc_train.value.exit_code == ExitCode.CONTRACT_ERROR
+            assert exc_train.value.exit_code == ExitCode.ANTI_DISTILLATION_VIOLATION
+            assert int(exc_train.value.exit_code) == 42
 
-        with pytest.raises(ContractValidationError) as exc_distill:
+        with pytest.raises(AntiDistillationViolationError) as exc_distill:
             assert_anti_distillation_policy(
                 license_spdx="Google-Commercial-API",
                 source_model_id=model_id,
                 target_model_family="hy_motion_derivative",
                 context="dpo_dataset_builder",
             )
-        assert exc_distill.value.exit_code == ExitCode.CONTRACT_ERROR
+        assert exc_distill.value.exit_code == ExitCode.ANTI_DISTILLATION_VIOLATION
+        assert int(exc_distill.value.exit_code) == 42
 
     # Same-family judge (gemini-4-neon judging gemini-nano-banana-3 without physical anchor) -> Exit 40
     with pytest.raises(QualityGateError) as exc_judge:

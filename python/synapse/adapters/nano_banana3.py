@@ -47,6 +47,7 @@ NB3_DEFAULT_TIMEOUT_MS = 120_000
 NB3_MAX_REFERENCE_IMAGES = 14
 NB3_MIN_2K_PX = 1536
 NB3_DEFENSIVE_HARD_MASK_MAX_PX = 2048
+NB3_HARD_MASK_THRESHOLD = 127
 
 NB3_BANNED_PARAMS: frozenset[str] = frozenset(
     {
@@ -579,7 +580,7 @@ def _apply_hard_mask_visible_lock(
             agent_fix_hint="Ensure hard_mask output resolution matches base_image dimensions.",
         )
 
-    edit_bool = mask_dec.pixels[..., 0] > 127
+    edit_bool = mask_dec.pixels[..., 0] > NB3_HARD_MASK_THRESHOLD
     unmasked = ~edit_bool
 
     pre_lock_drift_de00 = _compute_unmasked_drift_de00(base_dec.pixels, edit_dec.pixels, unmasked)
@@ -682,6 +683,7 @@ class NanoBanana3Adapter:
 __all__ = [
     "NB3_BANNED_PARAMS",
     "NB3_DEFENSIVE_HARD_MASK_MAX_PX",
+    "NB3_HARD_MASK_THRESHOLD",
     "NB3_MAX_REFERENCE_IMAGES",
     "NB3_MIN_2K_PX",
     "NB3_MIN_TIMEOUT_MS",

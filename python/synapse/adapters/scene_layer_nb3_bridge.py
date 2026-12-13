@@ -21,11 +21,9 @@ Implements ``PR-241-06``:
 from __future__ import annotations
 
 import hashlib
-import io
 import json
 import math
 import re
-import tempfile
 from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
@@ -33,15 +31,25 @@ from typing import Any, Literal
 
 import numpy as np
 
+from synapse.adapters._nb3_image_ops import (
+    NB3_STANDARD_ASPECT_RATIOS,
+    alpha_composite_back_to_front,
+    decode_png_bytes_to_rgba,
+    load_exif_normalized_mask,
+    load_exif_normalized_rgba,
+    quantize_nb3_aspect_ratio,
+    resize_mask_nearest,
+    resize_rgba_lanczos,
+)
 from synapse.adapters.nano_banana3 import (
     NB3_DEFENSIVE_HARD_MASK_MAX_PX,
+    NB3_HARD_MASK_THRESHOLD,
     NB3_MIN_2K_PX,
     NB3_MODEL_ID,
     NanoBanana3Adapter,
     NB3ReferenceImage,
     NB3RequestSpec,
     _compute_unmasked_drift_de00,
-    _ensure_rgba_u8,
 )
 from synapse.errors import (
     AntiDistillationViolationError,
@@ -49,7 +57,7 @@ from synapse.errors import (
     ContractValidationError,
     UnanchoredMovingCameraEditError,
 )
-from synapse.io.png import decode_png_strict, encode_png_stdlib
+from synapse.io.png import encode_png_stdlib
 
 EditMode = Literal[
     "hard_mask_recomposite_2d",
@@ -152,59 +160,7 @@ def _sanitize_slug(raw: str) -> str:
 
 
 def _compute_aspect_ratio_str(width: int, height: int) -> str:
-    g = math.gcd(max(1, width), max(1, height))
-    return f"{width // g}:{height // g}"
-
-
-def _load_exif_normalized_rgba(path: Path) -> np.ndarray:
-    """Strictly verify PNG and return an EXIF-oriented ``[H, W, 4]`` uint8 RGBA array."""
-    if not path.is_file():
-        raise AssetNotFoundError(
-            f"Target layer PNG not found: {path}",
-            agent_fix_hint="Provide an existing lossless RGBA/RGB PNG path for target_layer_rgba_path.",
-        )
-    decoded = decode_png_strict(path, enforce_min_resolution=False)
-    if decoded.has_exif:
-        try:
-            from PIL import Image, ImageOps  # type: ignore[import-not-found,unused-ignore]
-
-            with Image.open(io.BytesIO(path.read_bytes())) as pil_img:
-                transposed = ImageOps.exif_transpose(pil_img)
-                return np.asarray(transposed.convert("RGBA"), dtype=np.uint8)
-        except Exception:
-            pass
-    return _ensure_rgba_u8(decoded.pixels)
-
-
-def _decode_png_bytes_to_rgba(png_bytes: bytes) -> np.ndarray:
-    """Decode lossless PNG bytes strictly and promote to ``[H, W, 4]`` uint8 RGBA."""
-    with tempfile.TemporaryDirectory(prefix="synapse_scene_nb3_dec_") as tmpdir:
-        tmp_path = Path(tmpdir) / "image.png"
-        tmp_path.write_bytes(png_bytes)
-        dec = decode_png_strict(tmp_path, enforce_min_resolution=False)
-    return _ensure_rgba_u8(dec.pixels)
-
-
-def _resize_nearest(arr: np.ndarray, target_h: int, target_w: int) -> np.ndarray:
-    """Pure-NumPy deterministic nearest-neighbor resize preserving exact binary masks and RGBA values."""
-    src_h, src_w = arr.shape[:2]
-    if (src_h, src_w) == (target_h, target_w):
-        return arr
-    y_idx = np.clip(
-        np.floor((np.arange(target_h, dtype=np.float64) + 0.5) * (src_h / target_h)).astype(
-            np.int64
-        ),
-        0,
-        src_h - 1,
-    )
-    x_idx = np.clip(
-        np.floor((np.arange(target_w, dtype=np.float64) + 0.5) * (src_w / target_w)).astype(
-            np.int64
-        ),
-        0,
-        src_w - 1,
-    )
-    return arr[np.ix_(y_idx, x_idx)]
+    return quantize_nb3_aspect_ratio(width, height)
 
 
 def verify_unmasked_zero_drift(
@@ -242,7 +198,7 @@ def verify_unmasked_zero_drift(
             f"NEG-241-08 unmasked pixel drift detected: max_abs_diff={max_abs_diff}, "
             f"unmasked_drift_delta_e00={drift_de00:.6f} (must be strictly 0 / 0.0).",
             agent_fix_hint=(
-                "Enable enforce_visible_pixel_lock=True so np.where(mask > 0, edited, orig) "
+                "Enable enforce_visible_pixel_lock=True so np.where(mask > 127, edited, orig) "
                 "hard-locks all unmasked RGBA pixels before disk export."
             ),
             details={
@@ -285,30 +241,6 @@ def _write_sidecar_meta(
         payload.update(extra)
     sidecar_path.write_text(json.dumps(payload, indent=2, sort_keys=True) + "\n", encoding="utf-8")
     return sidecar_path
-
-
-def _alpha_composite_back_to_front(layers_rgba: list[np.ndarray]) -> np.ndarray:
-    """Alpha-composite depth-ordered ``[H, W, 4]`` RGBA layers back-to-front (Porter-Duff Over)."""
-    h, w = layers_rgba[0].shape[:2]
-    acc_rgb = np.zeros((h, w, 3), dtype=np.float64)
-    acc_a = np.zeros((h, w, 1), dtype=np.float64)
-    for layer in layers_rgba:
-        aligned = _resize_nearest(layer, h, w) if layer.shape[:2] != (h, w) else layer
-        src_rgb = aligned[..., :3].astype(np.float64) / 255.0
-        src_a = aligned[..., 3:4].astype(np.float64) / 255.0
-        inv_src_a = 1.0 - src_a
-        out_a = src_a + acc_a * inv_src_a
-        numer = src_rgb * src_a + acc_rgb * acc_a * inv_src_a
-        acc_rgb = np.where(out_a > 1e-8, numer / np.maximum(out_a, 1e-8), 0.0)
-        acc_a = out_a
-    out_rgba = np.concatenate(
-        [
-            np.clip(np.round(acc_rgb * 255.0), 0, 255),
-            np.clip(np.round(acc_a * 255.0), 0, 255),
-        ],
-        axis=-1,
-    )
-    return out_rgba.astype(np.uint8)
 
 
 class SceneLayerNb3Bridge:
@@ -368,6 +300,28 @@ class SceneLayerNb3Bridge:
                 },
             )
 
+        # Guard 2b (R241R-23): Moving-camera 3D decal/UV reprojection MUST supply camera_view_proj (ExitCode 43)
+        if (
+            req.camera_is_moving
+            and req.edit_mode in ("camera_reproject_decal_3d", "uv_bake_patch_3d")
+            and req.camera_view_proj is None
+        ):
+            raise UnanchoredMovingCameraEditError(
+                f"NEG-241-07b violation: stack '{req.stack_id}' requested moving-camera "
+                f"{req.edit_mode} without a valid 16-float camera_view_proj matrix.",
+                agent_fix_hint=(
+                    "Provide an explicit 16-float column-major camera_view_proj matrix for "
+                    "moving-camera camera_reproject_decal_3d or uv_bake_patch_3d edits."
+                ),
+                details={
+                    "stack_id": req.stack_id,
+                    "edit_mode": req.edit_mode,
+                    "camera_is_moving": req.camera_is_moving,
+                    "camera_view_proj": None,
+                    "rule": "NEG-241-07b",
+                },
+            )
+
         if req.camera_view_proj is not None and (
             len(req.camera_view_proj) != 16
             or not all(math.isfinite(float(v)) for v in req.camera_view_proj)
@@ -405,18 +359,19 @@ class SceneLayerNb3Bridge:
                 agent_fix_hint="Verify cryptomatte_mask_png_path exists on disk.",
             )
 
-        orig_rgba = _load_exif_normalized_rgba(target_path)
-        mask_dec = decode_png_strict(mask_path, enforce_min_resolution=False, allow_grayscale=True)
+        orig_rgba = load_exif_normalized_rgba(target_path)
+        mask_u8 = load_exif_normalized_mask(mask_path)
 
         orig_h, orig_w = orig_rgba.shape[:2]
-        if (mask_dec.height, mask_dec.width) != (orig_h, orig_w):
+        mask_h, mask_w = mask_u8.shape[:2]
+        if (mask_h, mask_w) != (orig_h, orig_w):
             raise ContractValidationError(
-                f"3D Cryptomatte mask dimensions {mask_dec.width}x{mask_dec.height} != "
+                f"3D Cryptomatte mask dimensions {mask_w}x{mask_h} != "
                 f"target_layer_rgba dimensions {orig_w}x{orig_h}.",
                 agent_fix_hint="Export Cryptomatte mask at the exact EXIF-normalized base layer resolution.",
             )
 
-        orig_mask_bool = mask_dec.pixels[..., 0] > 0
+        orig_mask_bool = mask_u8[..., 0] > NB3_HARD_MASK_THRESHOLD
 
         # Defensive <= 2K scaling for NB3 hard_mask contract (NB3-FIX-01)
         work_rgba = orig_rgba
@@ -425,8 +380,8 @@ class SceneLayerNb3Bridge:
             scale = NB3_DEFENSIVE_HARD_MASK_MAX_PX / float(max(orig_h, orig_w))
             work_h = max(1, round(orig_h * scale))
             work_w = max(1, round(orig_w * scale))
-            work_rgba = _resize_nearest(orig_rgba, work_h, work_w)
-            work_mask_bool = _resize_nearest(orig_mask_bool.astype(np.uint8), work_h, work_w) > 0
+            work_rgba = resize_rgba_lanczos(orig_rgba, work_h, work_w)
+            work_mask_bool = resize_mask_nearest(orig_mask_bool, work_h, work_w)
 
         work_mask_u8 = np.where(work_mask_bool, 255, 0).astype(np.uint8)
         base_png_bytes = encode_png_stdlib(work_rgba)
@@ -453,7 +408,7 @@ class SceneLayerNb3Bridge:
                 agent_fix_hint="Inspect NB3 transport/response payload and retry hard_mask invocation.",
             )
 
-        edited_rgba = _decode_png_bytes_to_rgba(hm_art.images_png[0])
+        edited_rgba = decode_png_bytes_to_rgba(hm_art.images_png[0])
         if edited_rgba.shape[:2] != work_rgba.shape[:2]:
             raise ContractValidationError(
                 f"NB3 hard_mask output shape {edited_rgba.shape[:2]} != input shape {work_rgba.shape[:2]}.",
@@ -508,17 +463,17 @@ class SceneLayerNb3Bridge:
                     f"NB3 upscale ({req.output_resolution}) response returned zero PNG images.",
                     agent_fix_hint="Retry upscale invocation or inspect NB3 transport output.",
                 )
-            upscaled_rgba = _decode_png_bytes_to_rgba(up_art.images_png[0])
+            upscaled_rgba = decode_png_bytes_to_rgba(up_art.images_png[0])
             up_h, up_w = upscaled_rgba.shape[:2]
             ref_orig_up = (
                 orig_rgba
                 if (orig_h, orig_w) == (up_h, up_w)
-                else _resize_nearest(orig_rgba, up_h, up_w)
+                else resize_rgba_lanczos(orig_rgba, up_h, up_w)
             )
             ref_mask_up = (
                 orig_mask_bool
                 if (orig_h, orig_w) == (up_h, up_w)
-                else _resize_nearest(orig_mask_bool.astype(np.uint8), up_h, up_w) > 0
+                else resize_mask_nearest(orig_mask_bool, up_h, up_w)
             )
             if req.enforce_visible_pixel_lock:
                 upscaled_rgba = np.where(ref_mask_up[..., None], upscaled_rgba, ref_orig_up).astype(
@@ -531,6 +486,21 @@ class SceneLayerNb3Bridge:
             )
             final_rgba = upscaled_rgba
             upscale_applied = True
+        elif final_rgba.shape[:2] != (orig_h, orig_w):
+            # > 2K source with enable_upscale=False (or 2K target): composite masked edit back onto
+            # full original resolution canvas so unmasked high-res pixels are never degraded.
+            edited_full = resize_rgba_lanczos(edited_rgba, orig_h, orig_w)
+            if req.enforce_visible_pixel_lock:
+                final_rgba = np.where(orig_mask_bool[..., None], edited_full, orig_rgba).astype(
+                    np.uint8
+                )
+            else:
+                final_rgba = edited_full
+            max_abs_diff, drift_de00 = verify_unmasked_zero_drift(
+                orig_rgba,
+                final_rgba,
+                orig_mask_bool,
+            )
 
         out_dir = self._resolve_output_dir(req)
         slug = _sanitize_slug(req.stack_id)
@@ -555,6 +525,11 @@ class SceneLayerNb3Bridge:
 
         decal_json: str | None = None
         if req.edit_mode in ("camera_reproject_decal_3d", "uv_bake_patch_3d"):
+            if req.camera_is_moving and req.camera_view_proj is None:
+                raise UnanchoredMovingCameraEditError(
+                    f"NEG-241-07b violation: moving-camera {req.edit_mode} requires camera_view_proj.",
+                    details={"stack_id": req.stack_id, "edit_mode": req.edit_mode},
+                )
             view_proj = list(
                 req.camera_view_proj
                 if req.camera_view_proj is not None
@@ -597,7 +572,7 @@ class SceneLayerNb3Bridge:
 
     def _execute_reverse_multiplane(self, req: SceneLayerNb3Request) -> SceneLayerNb3Result:
         source_path = Path(req.target_layer_rgba_path)
-        source_rgba = _load_exif_normalized_rgba(source_path)
+        source_rgba = load_exif_normalized_rgba(source_path)
         src_h, src_w = source_rgba.shape[:2]
         aspect_float = float(src_w) / float(max(1, src_h))
         aspect_ratio = _compute_aspect_ratio_str(src_w, src_h)
@@ -630,6 +605,22 @@ class SceneLayerNb3Bridge:
             )
 
         n_layers = len(ld_art.images_png)
+        invalid_promote_indices = [
+            idx for idx in req.promote_foreground_indices if idx < 0 or idx >= n_layers
+        ]
+        if invalid_promote_indices:
+            raise ContractValidationError(
+                f"promote_foreground_indices contains out-of-bounds indices "
+                f"{invalid_promote_indices} for {n_layers} decomposed layers "
+                f"(valid range: 0..{n_layers - 1}).",
+                agent_fix_hint=(
+                    f"Provide promote_foreground_indices strictly within [0, {n_layers - 1}]."
+                ),
+                details={
+                    "invalid_indices": invalid_promote_indices,
+                    "n_layers": n_layers,
+                },
+            )
         if req.layer_depths_m:
             if len(req.layer_depths_m) != n_layers:
                 raise ContractValidationError(
@@ -651,7 +642,7 @@ class SceneLayerNb3Bridge:
             ]
 
         # Pair layers with depths and sort far-to-near (largest z_distance_m = Layer 0 background)
-        decoded_layers = [_decode_png_bytes_to_rgba(b) for b in ld_art.images_png]
+        decoded_layers = [decode_png_bytes_to_rgba(b) for b in ld_art.images_png]
         ordered_pairs = sorted(
             enumerate(zip(decoded_layers, raw_depths, strict=True)),
             key=lambda item: item[1][1],
@@ -674,7 +665,7 @@ class SceneLayerNb3Bridge:
 
             world_h = round(2.0 * z_m * tan_half_fov, 6)
             world_w = round(aspect_float * world_h, 6)
-            is_promoted = ordered_idx in promote_set
+            is_promoted = (ordered_idx in promote_set) and (self._settler_fn is not None)
             keep_as_matte_card = not is_promoted
 
             layer_sidecar = _write_sidecar_meta(
@@ -711,7 +702,7 @@ class SceneLayerNb3Bridge:
 
             manifest_layers.append(card_entry)
 
-        composite_rgba = _alpha_composite_back_to_front(ordered_rgba_arrays)
+        composite_rgba = alpha_composite_back_to_front(ordered_rgba_arrays)
         composite_png_path = out_dir / f"{slug}_multiplane_composite.png"
         composite_png_path.write_bytes(encode_png_stdlib(composite_rgba))
         composite_sidecar = _write_sidecar_meta(
@@ -754,10 +745,12 @@ class SceneLayerNb3Bridge:
 
 
 __all__ = [
+    "NB3_STANDARD_ASPECT_RATIOS",
     "EditMode",
     "SceneLayerNb3Bridge",
     "SceneLayerNb3Request",
     "SceneLayerNb3Result",
     "SettlerFn",
+    "quantize_nb3_aspect_ratio",
     "verify_unmasked_zero_drift",
 ]

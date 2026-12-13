@@ -16,6 +16,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [8.3.1] — 2026-12-13
+
+### Fixed & Hardened (`RFC 0146` / `PLAN-0241 PR-241R-06` · `R241R-22`, `R241R-23`, `T241R-14`)
+- Fixed `assert_anti_distillation_policy(source_model_id="gemini-nano-banana-3")` in `synapse.models.spdx` to unconditionally raise `AntiDistillationViolationError` (`ExitCode 42`) even without `sidecar_meta`, and extended `assert_commercial_training_license` with `sidecar_meta` and automatic sibling `.meta.json` sidecar discovery (`discover_sidecar_meta_paths` / `assert_asset_sidecar_training_allowed`).
+- Wired automatic `.meta.json` anti-distillation sidecar enforcement (`ExitCode 42`) into all 4 training ingestion pipelines: `dataset_ingestion.py`, `quad_corpus_ingestor.py`, `quadforge_tracks.py`, and `jev_defect_factory.py`.
+- Hardened `SceneLayerNb3Bridge` (`synapse.adapters.scene_layer_nb3_bridge`): fail-closed `ExitCode 43` on moving-camera 3D decal/UV edits missing `camera_view_proj`, unified `> 127` hard-mask threshold with `nano_banana3.py`, symmetric EXIF orientation transposition for both target image and mask with zero silent error swallowing, Lanczos RGBA resampling & full-resolution compositing for `> 2K` edits with `enable_upscale=False`, NB3 standard aspect ratio quantization, and `promote_foreground_indices` bounds validation + `keep_as_matte_card=True` when `settler_fn is None`.
+
 ## [8.2.0] — 2026-12-13
 
 ### Added & Fixed (`RFC 0146` / `PLAN-0241 PR-241-06` · `R241-F06`, `R241-F14`)

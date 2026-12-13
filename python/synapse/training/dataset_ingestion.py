@@ -14,7 +14,7 @@ validation across:
 from __future__ import annotations
 
 import hashlib
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import Any
 
@@ -32,7 +32,11 @@ from synapse.bench.scenario import (
     validate_external_license,
 )
 from synapse.errors import AssetNotFoundError, QualityGateError
-from synapse.models.spdx import assert_anti_distillation_policy
+from synapse.models.spdx import (
+    assert_anti_distillation_policy,
+    assert_asset_sidecar_training_allowed,
+    assert_sidecar_training_allowed,
+)
 from synapse.observability import get_probe
 from synapse.render_core.mesh import load_obj
 
@@ -318,6 +322,11 @@ class ExternalCorpusIngestor:
                 )
             except AssetNotFoundError:
                 raise
+
+            ctx = f"ExternalCorpusIngestor.ingest_from_specs({spec.asset_id})"
+            assert_asset_sidecar_training_allowed(resolved_path, context=ctx)
+            if isinstance(meta, Mapping):
+                assert_sidecar_training_allowed(meta, context=ctx)
 
             fallback_used = bool(meta.get("fallback_used", False))
             if not allow_fallback and fallback_used:
