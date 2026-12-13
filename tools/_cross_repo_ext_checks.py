@@ -412,9 +412,8 @@ def check_asset_vault_rfc0128_hmac(
     )
 
 
-_FOUNDARY_SERVICE_ALIASES: dict[str, str] = {
-    "delight_open": "open_delight",
-}
+# Exact 1:1 46/46 bijection with foundary serving_recipes.go (delight_open landed in foundary#282).
+_FOUNDARY_SERVICE_ALIASES: dict[str, str] = {}
 
 
 def extract_foundary_container_service_ids(go_text: str) -> set[str]:
@@ -452,7 +451,7 @@ def extract_foundary_container_service_ids(go_text: str) -> set[str]:
 def check_foundary_serving(
     siblings_root: Path,
 ) -> tuple[str, list[str], list[str], dict[str, Any]]:
-    """Verify foundary serving recipe parity (port, CLI flags, GNM SHA-256, 43/43 services)."""
+    """Verify foundary serving recipe parity (port, CLI flags, GNM SHA-256, 46/46 services)."""
     recipes = siblings_root / "foundary" / "internal" / "service" / "serving_recipes.go"
     if not recipes.is_file():
         return ("skipped", [str(recipes)], [], {})
