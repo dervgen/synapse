@@ -224,15 +224,52 @@ def _run_headless_scene_settler(
     objects: list[CompositionalObjectSpec],
     max_substeps: int,
 ) -> tuple[list[CompositionalObjectSpec], int, str]:
-    """Delegate settling to ``fulgur`` world_host binding when installed, else deterministic contact projection."""
-    backend_name = "fulgur_world_host_projection"
+    """Delegate settling to real C++ Jolt ``fulgur.settle_scene`` when available (DEC-0145-03).
+
+    Falls back to deterministic contact projection ONLY when ``fulgur_py`` / ``fulgur_c`` is not
+    installed in a minimal CPU environment, reporting the exact backend honestly (zero spoofing).
+    """
     try:
         fulgur_mod = importlib.import_module("fulgur")
-        if hasattr(fulgur_mod, "settle_scene"):
-            backend_name = "fulgur_py_world_host"
-    except ImportError:
+        settle_fn = getattr(fulgur_mod, "settle_scene", None)
+        body_spec_cls = getattr(fulgur_mod, "SceneSettleBodySpec", None)
+        if callable(settle_fn) and body_spec_cls is not None:
+            floor_y = (
+                min((o.support_surface_y_m for o in objects if not o.is_static), default=0.0)
+                if objects
+                else 0.0
+            )
+            c_bodies = [
+                body_spec_cls(
+                    position_m=o.position_m,
+                    half_extents_m=o.half_extents_m,
+                    mass_kg=o.mass_kg,
+                    is_static=o.is_static,
+                )
+                for o in objects
+            ]
+            jolt_rep = settle_fn(
+                c_bodies,
+                max_substeps=int(max_substeps),
+                floor_y=float(floor_y),
+                max_residual_drop_mm=MAX_RESIDUAL_DROP_MM,
+                max_penetration_mm=MAX_STATIC_PENETRATION_MM,
+            )
+            jolt_bodies = getattr(jolt_rep, "bodies", ())
+            if len(jolt_bodies) == len(objects):
+                settled_jolt = [
+                    obj.model_copy(update={"position_m": tuple(float(c) for c in jb.position_m)})
+                    for obj, jb in zip(objects, jolt_bodies, strict=True)
+                ]
+                return (
+                    settled_jolt,
+                    int(getattr(jolt_rep, "substeps_executed", 1)),
+                    "fulgur_py_jolt_world_host",
+                )
+    except (ImportError, OSError, RuntimeError):
         pass
 
+    backend_name = "python_contact_projection_fallback"
     settled = [obj.model_copy() for obj in objects]
     substeps = 0
     for step in range(1, max_substeps + 1):

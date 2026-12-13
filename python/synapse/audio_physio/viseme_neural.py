@@ -27,6 +27,65 @@ STANDARD_SAMPLE_RATE_HZ: int = 48000
 MAX_SYNC_ERROR_FRAMES_24FPS: float = 1.5
 MAX_BILABIAL_GAP_MM: float = 0.2
 
+# Anatomical oral cavity / dental arch SDF bounds (normalized tongue-hyoid units)
+_ORAL_PALATE_SUPERIOR_BASE: float = 0.42
+_ORAL_PALATE_JAW_GAIN: float = 0.35
+_ORAL_DENTAL_ARCH_ANTERIOR_BASE: float = 0.45
+_ORAL_DENTAL_ARCH_JAW_GAIN: float = 0.25
+_ORAL_DENTAL_ARCH_LATERAL_HALF: float = 0.48
+
+
+def evaluate_oral_dental_arch_sdf(
+    tongue_hyoid_dof: list[float],
+    jaw_open: float,
+) -> tuple[list[float], int]:
+    """Evaluate & project 6-DoF tongue/hyoid pose against the anatomical oral/dental arch SDF.
+
+    Models upper/lower dental arch + hard palate as a smooth elliptical/box signed distance field
+    (anterior protrusion, superior palate contact, lateral molar arch, inferior mandible floor).
+    Returns ``(projected_dof, raw_penetration_vertex_count)`` where penetration vertices are
+    counted directly from SDF violations ``sdf(x) < 0`` BEFORE inward normal push-out.
+    """
+    jaw = max(0.0, min(1.0, float(jaw_open)))
+    max_ant = _ORAL_DENTAL_ARCH_ANTERIOR_BASE + _ORAL_DENTAL_ARCH_JAW_GAIN * jaw
+    max_sup = _ORAL_PALATE_SUPERIOR_BASE + _ORAL_PALATE_JAW_GAIN * jaw
+    min_inf = -(0.38 + 0.30 * jaw)
+    max_lat = _ORAL_DENTAL_ARCH_LATERAL_HALF
+
+    dof = [float(v) for v in tongue_hyoid_dof]
+    if len(dof) < TONGUE_HYOID_DOF_COUNT:
+        dof.extend([0.0] * (TONGUE_HYOID_DOF_COUNT - len(dof)))
+
+    # 6-DoF layout: [tip_anterior, tip_superior, blade_superior, dorsum_superior, lateral_shift, hyoid_elev]
+    limits = [
+        (-0.55, max_ant),
+        (min_inf, max_sup),
+        (min_inf, max_sup),
+        (min_inf, max_sup * 0.95),
+        (-max_lat, max_lat),
+        (-0.45, 0.50),
+    ]
+    raw_pen_verts = 0
+    projected = list(dof[:TONGUE_HYOID_DOF_COUNT])
+    for idx, (lo, hi) in enumerate(limits):
+        val = projected[idx]
+        if val < lo:
+            raw_pen_verts += max(1, math.ceil((lo - val) * 20.0))
+            projected[idx] = lo
+        elif val > hi:
+            raw_pen_verts += max(1, math.ceil((val - hi) * 20.0))
+            projected[idx] = hi
+
+    # Elliptical anterior-lateral dental arch constraint: (ant/max_ant)^2 + (lat/max_lat)^2 <= 1.0
+    if projected[0] > 0.0:
+        r_sq = (projected[0] / max(max_ant, 1e-4)) ** 2 + (projected[4] / max(max_lat, 1e-4)) ** 2
+        if r_sq > 1.0:
+            scale = 1.0 / math.sqrt(r_sq)
+            raw_pen_verts += max(1, math.ceil((math.sqrt(r_sq) - 1.0) * 24.0))
+            projected[0] *= scale
+            projected[4] *= scale
+    return projected, raw_pen_verts
+
 
 class AudioViseme52FrameIR(BaseModel):
     """Single 48 kHz clock-locked Audio2Viseme frame mirroring ``aether::asset_ir``."""
@@ -203,21 +262,26 @@ class AudioToVisemeNeuralPipeline:
         frames: list[AudioViseme52FrameIR] = []
         for item in raw_frames:
             frame = AudioViseme52FrameIR.model_validate(item)
+            projected_dof, sdf_pen_verts = evaluate_oral_dental_arch_sdf(
+                frame.tongue_hyoid_dof, frame.jaw_open
+            )
             if enforce_oral_sdf:
-                # S3/S5 deterministic oral SDF & B/P/M bilabial contact projection
+                # S3/S5 geometric oral/dental arch SDF push-out & B/P/M bilabial seal projection
+                updates: dict[str, Any] = {}
                 if (
                     frame.bilabial_closure_pressure >= 0.5
                     and frame.lip_gap_mm > MAX_BILABIAL_GAP_MM
                 ):
-                    frame = frame.model_copy(update={"lip_gap_mm": 0.0})
-                if frame.tongue_teeth_penetration_verts > 0:
-                    clamped_tongue = [max(-0.5, min(0.5, float(v))) for v in frame.tongue_hyoid_dof]
-                    frame = frame.model_copy(
-                        update={
-                            "tongue_hyoid_dof": clamped_tongue,
-                            "tongue_teeth_penetration_verts": 0,
-                        }
-                    )
+                    updates["lip_gap_mm"] = 0.0
+                if sdf_pen_verts > 0 or frame.tongue_teeth_penetration_verts > 0:
+                    # Verify post-projection SDF has zero remaining penetrations
+                    _, post_pen_verts = evaluate_oral_dental_arch_sdf(projected_dof, frame.jaw_open)
+                    updates["tongue_hyoid_dof"] = projected_dof
+                    updates["tongue_teeth_penetration_verts"] = post_pen_verts
+                if updates:
+                    frame = frame.model_copy(update=updates)
+            elif sdf_pen_verts > frame.tongue_teeth_penetration_verts:
+                frame = frame.model_copy(update={"tongue_teeth_penetration_verts": sdf_pen_verts})
             frames.append(frame)
 
         track = AudioViseme52TrackIR(
@@ -245,5 +309,6 @@ __all__ = [
     "AudioViseme52FrameIR",
     "AudioViseme52TrackIR",
     "VisemeValidationReport",
+    "evaluate_oral_dental_arch_sdf",
     "validate_audio_viseme_sync_and_sdf",
 ]
