@@ -5,12 +5,15 @@ from __future__ import annotations
 
 import json
 import math
+import struct
+import zlib
 from pathlib import Path
 from typing import Any
 
 import numpy as np
 import pytest
 from synapse.adapters.nano_banana3 import (
+    NB3_HARD_MASK_THRESHOLD,
     NB3_MODEL_ID,
     MockNanoBanana3Transport,
     NanoBanana3Adapter,
@@ -20,6 +23,7 @@ from synapse.adapters.nano_banana3 import (
 from synapse.adapters.scene_layer_nb3_bridge import (
     SceneLayerNb3Bridge,
     SceneLayerNb3Request,
+    quantize_nb3_aspect_ratio,
     verify_unmasked_zero_drift,
 )
 from synapse.errors import (
@@ -487,3 +491,323 @@ def test_reverse_multiplane_2_5d_blocking_emits_depth_ordered_manifest_and_settl
 
     assert len(settled_calls) == 1
     assert len(res.promoted_foreground_results) == 1
+
+
+# ---------------------------------------------------------------------------
+# Wave R Hardening Tests (R241R-23 / T241R-14)
+# ---------------------------------------------------------------------------
+
+
+def _inject_png_exif_chunk(png_bytes: bytes, exif_payload: bytes) -> bytes:
+    """Insert a valid CRC-checked PNG ``eXIf`` chunk immediately after ``IHDR``."""
+    # PNG magic (8) + IHDR chunk (4 len + 4 type + 13 data + 4 crc = 25) = 33 bytes
+    head = png_bytes[:33]
+    tail = png_bytes[33:]
+    chunk_body = b"eXIf" + exif_payload
+    chunk = (
+        struct.pack(">I", len(exif_payload))
+        + chunk_body
+        + struct.pack(">I", zlib.crc32(chunk_body) & 0xFFFFFFFF)
+    )
+    return head + chunk + tail
+
+
+def _build_tiff_orientation_exif(orientation: int) -> bytes:
+    """Build a minimal valid little-endian TIFF EXIF payload carrying Orientation tag 0x0112."""
+    header = b"II" + struct.pack("<HI", 42, 8)
+    ifd0 = (
+        struct.pack("<H", 1)
+        + struct.pack("<HHIHH", 0x0112, 3, 1, orientation, 0)
+        + struct.pack("<I", 0)
+    )
+    return header + ifd0
+
+
+@pytest.mark.parametrize("edit_mode", ["camera_reproject_decal_3d", "uv_bake_patch_3d"])
+def test_r241r_23_moving_camera_missing_view_proj_fails_closed_exit_43(
+    tmp_path: Path,
+    edit_mode: str,
+) -> None:
+    """R241R-23: Moving-camera 3D decal/UV edit without camera_view_proj raises ExitCode 43 (never identity)."""
+    base_rgba, mask, drifted_edit = _make_rgba_layer_and_mask()
+    base_path = tmp_path / "moving_base.png"
+    mask_path = tmp_path / "moving_mask.png"
+    base_path.write_bytes(encode_png_stdlib(base_rgba))
+    mask_path.write_bytes(encode_png_stdlib(mask))
+
+    transport = MockNanoBanana3Transport(response_images=[encode_png_stdlib(drifted_edit)])
+    bridge = SceneLayerNb3Bridge(
+        adapter=NanoBanana3Adapter(transport=transport, sleep_fn=lambda _: None)
+    )
+
+    with pytest.raises(UnanchoredMovingCameraEditError) as exc_info:
+        bridge.execute(
+            SceneLayerNb3Request(
+                stack_id="moving_missing_vp",
+                edit_mode=edit_mode,  # type: ignore[arg-type]
+                prompt="add rain streaks",
+                target_layer_rgba_path=str(base_path),
+                cryptomatte_mask_png_path=str(mask_path),
+                camera_view_proj=None,
+                camera_is_moving=True,
+                frame_count=24,
+                output_resolution="2K",
+                output_dir=str(tmp_path / "out"),
+            )
+        )
+    assert exc_info.value.exit_code == ExitCode.UNANCHORED_MOVING_CAMERA_EDIT
+    assert int(exc_info.value.exit_code) == 43
+    assert len(transport.received_payloads) == 0
+
+
+def test_r241r_23_unified_hard_mask_threshold_127_vs_128(tmp_path: Path) -> None:
+    """R241R-23: Mask threshold is unified at > 127 across nano_banana3.py and scene_layer_nb3_bridge.py."""
+    assert NB3_HARD_MASK_THRESHOLD == 127
+    base_rgba = np.full((16, 16, 4), [30, 50, 70, 255], dtype=np.uint8)
+    mask = np.zeros((16, 16), dtype=np.uint8)
+    mask[2:6, 2:6] = 127  # MUST be treated as UNMASKED (<= 127)
+    mask[8:12, 8:12] = 128  # MUST be treated as MASKED (> 127)
+
+    edited = np.full((16, 16, 4), [210, 40, 190, 240], dtype=np.uint8)
+
+    base_path = tmp_path / "thresh_base.png"
+    mask_path = tmp_path / "thresh_mask.png"
+    base_path.write_bytes(encode_png_stdlib(base_rgba))
+    mask_path.write_bytes(encode_png_stdlib(mask))
+
+    transport = MockNanoBanana3Transport(response_images=[encode_png_stdlib(edited)])
+    bridge = SceneLayerNb3Bridge(
+        adapter=NanoBanana3Adapter(transport=transport, sleep_fn=lambda _: None)
+    )
+    res = bridge.execute(
+        SceneLayerNb3Request(
+            stack_id="threshold_127_128",
+            edit_mode="hard_mask_recomposite_2d",
+            prompt="recolor masked square",
+            target_layer_rgba_path=str(base_path),
+            cryptomatte_mask_png_path=str(mask_path),
+            output_resolution="2K",
+            enable_upscale=False,
+            output_dir=str(tmp_path / "out"),
+        )
+    )
+    assert res.max_abs_unmasked_diff == 0
+    assert res.unmasked_drift_delta_e00 == 0.0
+    out = decode_png_strict(Path(res.edited_rgba_png_path), enforce_min_resolution=False).pixels
+    # Value 127 region is UNMASKED -> must stay locked to base_rgba!
+    assert tuple(int(c) for c in out[4, 4]) == (30, 50, 70, 255)
+    # Value 128 region is MASKED -> must take edited RGBA!
+    assert tuple(int(c) for c in out[10, 10]) == (210, 40, 190, 240)
+
+
+def test_r241r_23_exif_rotated_target_and_mask_parity_and_corrupt_exif_fails_closed(
+    tmp_path: Path,
+) -> None:
+    """R241R-23: EXIF Orientation=6 is applied symmetrically to target & mask; corrupt EXIF never silently passes."""
+    # Raw stored shape is (H=12, W=20); Orientation=6 (90 deg CW) transposes to (H=20, W=12)
+    raw_base = np.full((12, 20, 4), [40, 60, 80, 255], dtype=np.uint8)
+    raw_base[0:4, 0:4] = [10, 200, 30, 255]  # Top-left of raw -> lands at top-right after 90 CW!
+
+    raw_mask = np.zeros((12, 20), dtype=np.uint8)
+    raw_mask[0:4, 0:4] = 255
+
+    exif_o6 = _build_tiff_orientation_exif(6)
+    base_path = tmp_path / "exif_o6_base.png"
+    mask_path = tmp_path / "exif_o6_mask.png"
+    base_path.write_bytes(_inject_png_exif_chunk(encode_png_stdlib(raw_base), exif_o6))
+    mask_path.write_bytes(_inject_png_exif_chunk(encode_png_stdlib(raw_mask), exif_o6))
+
+    # NB3 operates on EXIF-transposed (20, 12) canvas
+    edited_transposed = np.full((20, 12, 4), [220, 150, 45, 255], dtype=np.uint8)
+    transport = MockNanoBanana3Transport(response_images=[encode_png_stdlib(edited_transposed)])
+    bridge = SceneLayerNb3Bridge(
+        adapter=NanoBanana3Adapter(transport=transport, sleep_fn=lambda _: None)
+    )
+
+    res = bridge.execute(
+        SceneLayerNb3Request(
+            stack_id="exif_o6_parity",
+            edit_mode="hard_mask_recomposite_2d",
+            prompt="paint top-right corner",
+            target_layer_rgba_path=str(base_path),
+            cryptomatte_mask_png_path=str(mask_path),
+            output_resolution="2K",
+            enable_upscale=False,
+            output_dir=str(tmp_path / "out"),
+        )
+    )
+    out = decode_png_strict(Path(res.edited_rgba_png_path), enforce_min_resolution=False).pixels
+    assert out.shape == (20, 12, 4)
+    # Raw (0:4, 0:4) rotated 90 deg CW lands at rows 0:4, cols 8:12
+    assert tuple(int(c) for c in out[1, 10]) == (220, 150, 45, 255)
+    # Unmasked bottom-left stays bit-exact base
+    assert tuple(int(c) for c in out[18, 1]) == (40, 60, 80, 255)
+    assert res.max_abs_unmasked_diff == 0
+
+    # Corrupt EXIF chunk MUST fail closed with ContractValidationError (never silently ignored)
+    corrupt_base = tmp_path / "corrupt_exif.png"
+    corrupt_base.write_bytes(_inject_png_exif_chunk(encode_png_stdlib(raw_base), b"BAD!EXIF"))
+    with pytest.raises(ContractValidationError):
+        bridge.execute(
+            SceneLayerNb3Request(
+                stack_id="corrupt_exif_fail",
+                edit_mode="hard_mask_recomposite_2d",
+                prompt="should fail closed",
+                target_layer_rgba_path=str(corrupt_base),
+                cryptomatte_mask_png_path=str(mask_path),
+                output_resolution="2K",
+                enable_upscale=False,
+                output_dir=str(tmp_path / "out_bad"),
+            )
+        )
+
+
+def test_r241r_23_quantizes_aspect_ratios_to_valid_nb3_presets(tmp_path: Path) -> None:
+    """R241R-23: Arbitrary dimensions like 1366x768 quantize to '16:9', never raw gcd '683:384'."""
+    assert quantize_nb3_aspect_ratio(1366, 768) == "16:9"
+    assert quantize_nb3_aspect_ratio(768, 1366) == "9:16"
+    assert quantize_nb3_aspect_ratio(1024, 1024) == "1:1"
+    assert quantize_nb3_aspect_ratio(1200, 900) == "4:3"
+    assert quantize_nb3_aspect_ratio(2560, 1080) == "21:9"
+
+    # End-to-end check on arbitrary non-standard dimensions (136x77 has gcd=1 -> must quantize to '16:9')
+    w, h = 136, 77
+    base_rgba = np.full((h, w, 4), [60, 70, 80, 255], dtype=np.uint8)
+    mask = np.zeros((h, w), dtype=np.uint8)
+    mask[10:30, 20:50] = 255
+    edited = base_rgba.copy()
+    edited[10:30, 20:50] = [200, 100, 50, 255]
+
+    base_path = tmp_path / "wxga_136x77.png"
+    mask_path = tmp_path / "wxga_mask.png"
+    base_path.write_bytes(encode_png_stdlib(base_rgba))
+    mask_path.write_bytes(encode_png_stdlib(mask))
+
+    transport = MockNanoBanana3Transport(response_images=[encode_png_stdlib(edited)])
+    bridge = SceneLayerNb3Bridge(
+        adapter=NanoBanana3Adapter(transport=transport, sleep_fn=lambda _: None)
+    )
+    bridge.execute(
+        SceneLayerNb3Request(
+            stack_id="wxga_aspect_quant",
+            edit_mode="hard_mask_recomposite_2d",
+            prompt="edit wxga patch",
+            target_layer_rgba_path=str(base_path),
+            cryptomatte_mask_png_path=str(mask_path),
+            output_resolution="2K",
+            enable_upscale=False,
+            output_dir=str(tmp_path / "out"),
+        )
+    )
+    assert len(transport.received_payloads) == 1
+    assert transport.received_payloads[0].request_body["response_format"]["aspect_ratio"] == "16:9"
+
+
+def test_r241r_23_gt_2k_without_upscale_preserves_full_resolution_original_unmasked_pixels(
+    tmp_path: Path,
+) -> None:
+    """R241R-23: > 2K input with enable_upscale=False composites masked edit back onto full original resolution."""
+    orig_h, orig_w = 2100, 32
+    # Smooth gradient on original > 2K canvas so any nearest-neighbor/downsample loss would fail
+    y_grad = np.linspace(10, 240, orig_h, dtype=np.uint8)[:, None]
+    x_grad = np.linspace(20, 220, orig_w, dtype=np.uint8)[None, :]
+    orig_rgba = np.zeros((orig_h, orig_w, 4), dtype=np.uint8)
+    orig_rgba[..., 0] = y_grad
+    orig_rgba[..., 1] = x_grad
+    orig_rgba[..., 2] = 128
+    orig_rgba[..., 3] = 255
+
+    mask = np.zeros((orig_h, orig_w), dtype=np.uint8)
+    mask[400:700, 8:24] = 255
+
+    # Defensive <= 2K work size: scale = 2048 / 2100 -> (2048, round(32 * 2048 / 2100) = 31)
+    work_h = 2048
+    work_w = max(1, round(orig_w * (2048.0 / float(orig_h))))
+    work_edited = np.full((work_h, work_w, 4), [25, 215, 95, 255], dtype=np.uint8)
+
+    base_path = tmp_path / "hi_res.png"
+    mask_path = tmp_path / "hi_res_mask.png"
+    base_path.write_bytes(encode_png_stdlib(orig_rgba))
+    mask_path.write_bytes(encode_png_stdlib(mask))
+
+    transport = MockNanoBanana3Transport(response_images=[encode_png_stdlib(work_edited)])
+    bridge = SceneLayerNb3Bridge(
+        adapter=NanoBanana3Adapter(transport=transport, sleep_fn=lambda _: None)
+    )
+    res = bridge.execute(
+        SceneLayerNb3Request(
+            stack_id="hi_res_no_upscale",
+            edit_mode="hard_mask_recomposite_2d",
+            prompt="recolor hi-res patch",
+            target_layer_rgba_path=str(base_path),
+            cryptomatte_mask_png_path=str(mask_path),
+            output_resolution="2K",
+            enable_upscale=False,
+            output_dir=str(tmp_path / "out"),
+        )
+    )
+    out = decode_png_strict(Path(res.edited_rgba_png_path), enforce_min_resolution=False).pixels
+    # Output MUST preserve full original 2100x32 resolution, NOT silently write downsampled 2048x31!
+    assert out.shape == (orig_h, orig_w, 4)
+    unmasked = mask <= 127
+    assert int(np.max(np.abs(out[unmasked].astype(np.int16) - orig_rgba[unmasked]))) == 0
+    assert tuple(int(c) for c in out[550, 16]) == (25, 215, 95, 255)
+    assert res.max_abs_unmasked_diff == 0
+    assert res.unmasked_drift_delta_e00 == 0.0
+
+
+def test_r241r_23_promote_foreground_indices_bounds_and_no_settler_matte_card_invariant(
+    tmp_path: Path,
+) -> None:
+    """R241R-23: Out-of-bounds promote_foreground_indices fail closed; settler_fn=None keeps keep_as_matte_card=True."""
+    concept = np.full((32, 32, 4), [90, 120, 150, 255], dtype=np.uint8)
+    concept_path = tmp_path / "concept.png"
+    concept_path.write_bytes(encode_png_stdlib(concept))
+
+    layer_a = np.full((32, 32, 4), [100, 110, 120, 255], dtype=np.uint8)
+    layer_b = np.full((32, 32, 4), [180, 90, 60, 255], dtype=np.uint8)
+
+    for bad_indices in ((-1,), (2,), (0, 5)):
+        transport = MockNanoBanana3Transport(
+            response_images=[encode_png_stdlib(layer_a), encode_png_stdlib(layer_b)]
+        )
+        bridge = SceneLayerNb3Bridge(
+            adapter=NanoBanana3Adapter(transport=transport, sleep_fn=lambda _: None),
+            settler_fn=None,
+        )
+        with pytest.raises(ContractValidationError, match="promote_foreground_indices"):
+            bridge.execute(
+                SceneLayerNb3Request(
+                    stack_id="bad_promote_bounds",
+                    edit_mode="multiplane_2_5d_blocking",
+                    prompt="decompose",
+                    target_layer_rgba_path=str(concept_path),
+                    output_resolution="2K",
+                    output_dir=str(tmp_path / "out_bad"),
+                    promote_foreground_indices=bad_indices,
+                )
+            )
+
+    # Valid index (1,) with settler_fn=None MUST preserve keep_as_matte_card=True
+    transport_ok = MockNanoBanana3Transport(
+        response_images=[encode_png_stdlib(layer_a), encode_png_stdlib(layer_b)]
+    )
+    bridge_no_settler = SceneLayerNb3Bridge(
+        adapter=NanoBanana3Adapter(transport=transport_ok, sleep_fn=lambda _: None),
+        settler_fn=None,
+    )
+    res = bridge_no_settler.execute(
+        SceneLayerNb3Request(
+            stack_id="no_settler_matte",
+            edit_mode="multiplane_2_5d_blocking",
+            prompt="decompose",
+            target_layer_rgba_path=str(concept_path),
+            output_resolution="2K",
+            output_dir=str(tmp_path / "out_no_settler"),
+            promote_foreground_indices=(1,),
+        )
+    )
+    assert res.multiplane_cards_manifest_json is not None
+    manifest = json.loads(res.multiplane_cards_manifest_json)
+    assert all(layer["keep_as_matte_card"] is True for layer in manifest["layers"])
+    assert res.promoted_foreground_results == ()

@@ -12,8 +12,10 @@ than defining local allowlist copies.
 
 from __future__ import annotations
 
+import json
 import re
 from collections.abc import Mapping
+from pathlib import Path
 from typing import Any
 
 from synapse.errors import AntiDistillationViolationError, ContractValidationError
@@ -29,8 +31,10 @@ __all__ = [
     "NO_CROSS_MODEL_TRAINING_MODELS",
     "WEB_ANTI_DISTILLATION_PROVENANCE",
     "assert_anti_distillation_policy",
+    "assert_asset_sidecar_training_allowed",
     "assert_commercial_training_license",
     "assert_sidecar_training_allowed",
+    "discover_sidecar_meta_paths",
     "is_anti_distillation_restricted_source",
     "is_commercial_spdx_license",
     "is_non_commercial_source_model",
@@ -194,6 +198,23 @@ def is_anti_distillation_restricted_source(
     return False
 
 
+def _is_closed_api_nb3_source(
+    *,
+    license_spdx: str | None = None,
+    source_model_id: str | None = None,
+) -> bool:
+    """Return ``True`` if source metadata identifies a closed-API Nano Banana provider (ExitCode 42)."""
+    if source_model_id is not None and str(source_model_id).strip():
+        for cand in _normalize_model_id_candidates(str(source_model_id)):
+            if cand.startswith("gemini_nano_banana") or cand.startswith("gemini-nano-banana"):
+                return True
+    if license_spdx is not None and str(license_spdx).strip():
+        lic_norm = str(license_spdx).strip().lower().replace("-", "_")
+        if lic_norm.startswith("gemini_nano_banana"):
+            return True
+    return False
+
+
 def _is_web_anti_distillation_source(
     *,
     license_spdx: str | None = None,
@@ -208,6 +229,38 @@ def _is_web_anti_distillation_source(
         if lic_norm in WEB_ANTI_DISTILLATION_PROVENANCE:
             return True
     return False
+
+
+def discover_sidecar_meta_paths(asset_path: Path | str) -> tuple[Path, ...]:
+    """Return existing sibling ``.meta.json`` sidecar paths for *asset_path* in deterministic order."""
+    path = Path(asset_path)
+    candidates: list[Path] = []
+    if path.name.lower().endswith(".meta.json") and path.is_file():
+        candidates.append(path)
+        return tuple(candidates)
+
+    exact = Path(f"{path}.meta.json")
+    if exact.is_file():
+        candidates.append(exact)
+
+    if path.suffix:
+        stem_sidecar = path.with_suffix(".meta.json")
+        if stem_sidecar not in candidates and stem_sidecar.is_file():
+            candidates.append(stem_sidecar)
+        low_name = path.name.lower()
+        for compound_suffix in (".fmesh.bin", ".tar.zst", ".tar.gz"):
+            if low_name.endswith(compound_suffix):
+                base_stem = path.name[: -len(compound_suffix)]
+                compound_sidecar = path.with_name(f"{base_stem}.meta.json")
+                if compound_sidecar not in candidates and compound_sidecar.is_file():
+                    candidates.append(compound_sidecar)
+
+    if path.is_dir():
+        for child in sorted(path.glob("*.meta.json")):
+            if child.is_file() and child not in candidates:
+                candidates.append(child)
+
+    return tuple(candidates)
 
 
 def assert_sidecar_training_allowed(
@@ -244,6 +297,8 @@ def assert_sidecar_training_allowed(
         )
 
     provider_candidates: list[str] = []
+    if isinstance(provenance, str) and provenance.strip():
+        provider_candidates.append(provenance.strip())
     for key in ("source_provider", "source", "source_model_id"):
         val = meta.get(key)
         if isinstance(val, str) and val.strip():
@@ -255,8 +310,10 @@ def assert_sidecar_training_allowed(
 
     for provider in provider_candidates:
         norm = provider.lower()
-        if norm == "gemini-nano-banana-3" or _is_web_anti_distillation_source(
-            source_model_id=provider
+        if (
+            norm == "gemini-nano-banana-3"
+            or _is_closed_api_nb3_source(source_model_id=provider)
+            or _is_web_anti_distillation_source(source_model_id=provider)
         ):
             raise AntiDistillationViolationError(
                 f"{prefix}Sidecar metadata carries closed-API anti-distillation provider "
@@ -274,6 +331,30 @@ def assert_sidecar_training_allowed(
             )
 
 
+def assert_asset_sidecar_training_allowed(
+    asset_path: Path | str,
+    *,
+    context: str = "",
+) -> None:
+    """Auto-discover sibling ``.meta.json`` sidecar(s) for *asset_path* and enforce ExitCode 42 guard."""
+    for sidecar_path in discover_sidecar_meta_paths(asset_path):
+        try:
+            raw_obj = json.loads(sidecar_path.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError) as exc:
+            raise ContractValidationError(
+                f"[{context or 'training'}] Failed to read/parse sidecar metadata '{sidecar_path}': {exc}",
+                agent_fix_hint="Ensure sibling .meta.json sidecar contains valid UTF-8 JSON.",
+                details={"sidecar_path": str(sidecar_path), "context": context},
+            ) from exc
+        if not isinstance(raw_obj, Mapping):
+            raise ContractValidationError(
+                f"[{context or 'training'}] Sidecar metadata '{sidecar_path}' must be a JSON object.",
+                agent_fix_hint="Store sidecar metadata as a JSON mapping with training_allowed/source_provider.",
+                details={"sidecar_path": str(sidecar_path), "context": context},
+            )
+        assert_sidecar_training_allowed(raw_obj, context=context or str(sidecar_path))
+
+
 def assert_anti_distillation_policy(
     license_spdx: str | None = None,
     source_model_id: str | None = None,
@@ -281,10 +362,32 @@ def assert_anti_distillation_policy(
     target_model_family: str | None = None,
     context: str = "training",
     sidecar_meta: Mapping[str, Any] | None = None,
+    asset_path: Path | str | None = None,
 ) -> None:
     """Unconditionally block cross-model training/distillation (NEG-HM01, NEG-EV03 & NEG-241-07a)."""
     if sidecar_meta is not None:
         assert_sidecar_training_allowed(sidecar_meta, context=context)
+    if asset_path is not None:
+        assert_asset_sidecar_training_allowed(asset_path, context=context)
+    if _is_closed_api_nb3_source(
+        license_spdx=license_spdx,
+        source_model_id=source_model_id,
+    ):
+        raise AntiDistillationViolationError(
+            f"[{context}] Blocked closed-API Nano Banana source (source_model_id={source_model_id!r}, "
+            f"license={license_spdx!r}) from training/distillation (training_allowed=False / NEG-241-07a).",
+            agent_fix_hint=(
+                "Exclude all gemini-nano-banana-3 / closed-API derived artifacts from "
+                "LoRA/DPO/GRPO/RSI training or distillation datasets."
+            ),
+            details={
+                "source_model_id": source_model_id,
+                "license_spdx": license_spdx,
+                "target_model_family": target_model_family,
+                "training_allowed": False,
+                "rule": "NEG-241-07a",
+            },
+        )
     if _is_web_anti_distillation_source(
         license_spdx=license_spdx,
         source_model_id=source_model_id,
@@ -337,17 +440,23 @@ def assert_commercial_training_license(
     require_license_metadata: bool | None = None,
     target_model_family: str | None = None,
     context: str = "training",
+    sidecar_meta: Mapping[str, Any] | None = None,
+    asset_path: Path | str | None = None,
 ) -> None:
-    """Fail closed (ExitCode 10) on anti-distillation violations or non-commercial training data.
+    """Fail closed on anti-distillation violations (ExitCode 42/10) or non-commercial training data (ExitCode 10).
 
     Under ``commercial_only=True``, ``require_license_metadata`` defaults to ``True``
     so unlabeled samples cannot silently bypass the commercial firewall (``NEG-V8-02``).
+    When ``sidecar_meta`` or ``asset_path`` is provided, sibling ``.meta.json`` sidecars
+    are automatically discovered and validated via :func:`assert_sidecar_training_allowed`.
     """
     assert_anti_distillation_policy(
         license_spdx=license_spdx,
         source_model_id=source_model_id,
         target_model_family=target_model_family,
         context=context,
+        sidecar_meta=sidecar_meta,
+        asset_path=asset_path,
     )
     if not commercial_only:
         return

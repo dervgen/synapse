@@ -43,6 +43,8 @@ from synapse.models.decontam import (
 from synapse.models.spdx import (
     COMMERCIAL_SPDX_ALLOWLIST,
     assert_anti_distillation_policy,
+    assert_asset_sidecar_training_allowed,
+    assert_sidecar_training_allowed,
     is_commercial_spdx_license,
 )
 
@@ -346,7 +348,11 @@ def validate_lossless_quad_source(
     *,
     require_lossless_quad: bool = True,
 ) -> FMeshV2Data:
-    """Validate and load a lossless quad source, rejecting `.glb`/`.gltf` (NEG-105-02)."""
+    """Validate and load a lossless quad source, rejecting `.glb`/`.gltf` (NEG-105-02) & NB3 sidecars."""
+    assert_asset_sidecar_training_allowed(
+        source_path,
+        context=f"validate_lossless_quad_source({source_path.name})",
+    )
     suffix = source_path.suffix.lower()
     name_low = source_path.name.lower()
     if suffix in {".glb", ".gltf"}:
@@ -508,6 +514,7 @@ class RawQuadAssetInput:
     has_uv0: bool = True
     synthesize_trace: bool = True
     seed: int = 42
+    sidecar_meta: dict[str, Any] | None = None
 
 
 @dataclass(frozen=True)
@@ -568,10 +575,21 @@ def ingest_and_package_quad_corpus(
     quarantined_decontam: list[dict[str, Any]] = []
     rejected_quality: list[dict[str, Any]] = []
 
-    # Step 1: Validate lossless source (raises ContractValidationError immediately on .glb NEG-105-02)
-    # and collect per-candidate fmesh bytes + sha256.
+    # Step 1: Enforce anti-distillation sidecar guards (ExitCode 42), validate lossless source
+    # (raises ContractValidationError immediately on .glb NEG-105-02), and collect fmesh bytes.
     parsed_items: list[tuple[RawQuadAssetInput, FMeshV2Data, bytes, str]] = []
     for item in candidates:
+        ctx = f"ingest_and_package_quad_corpus({item.sample_id})"
+        if item.sidecar_meta is not None:
+            assert_sidecar_training_allowed(item.sidecar_meta, context=ctx)
+        assert_asset_sidecar_training_allowed(item.source_path, context=ctx)
+        assert_anti_distillation_policy(
+            license_spdx=item.spdx_license,
+            source_model_id=item.canonical_asset_id,
+            sidecar_meta=item.sidecar_meta,
+            asset_path=item.source_path,
+            context=ctx,
+        )
         mesh = validate_lossless_quad_source(
             item.source_path, require_lossless_quad=config.require_lossless_quad
         )

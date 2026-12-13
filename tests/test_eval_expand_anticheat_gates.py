@@ -33,6 +33,7 @@ from synapse.bench.web_data_ingest import (
     encode_png_stdlib,
 )
 from synapse.errors import (
+    AntiDistillationViolationError,
     ContractValidationError,
     ExitCode,
     QualityGateError,
@@ -168,22 +169,30 @@ def test_neg_ev02_missing_metric_under_strict_coverage_exits_40(
     [*sorted(WEB_ANTI_DISTILLATION_PROVENANCE), "hy_motion_1_0", "hy_motion_1_0_lite"],
 )
 def test_neg_ev03_and_web05_unconditional_training_block_exit_10(provenance: str) -> None:
-    """Web AI / HY-Motion sources are unconditionally blocked from training (Exit 10)."""
-    with pytest.raises(ContractValidationError) as exc_info:
+    """Web AI / HY-Motion sources are unconditionally blocked from training (Exit 42 for closed-API NB3, Exit 10 for web/HY-Motion)."""
+    is_closed_nb3 = provenance.startswith("gemini_nano_banana")
+    expected_exc: type[Exception] = (
+        AntiDistillationViolationError if is_closed_nb3 else ContractValidationError
+    )
+    expected_code = (
+        ExitCode.ANTI_DISTILLATION_VIOLATION if is_closed_nb3 else ExitCode.CONTRACT_ERROR
+    )
+
+    with pytest.raises(expected_exc) as exc_info:
         assert_anti_distillation_policy(
             source_model_id=provenance,
             context="test_neg_ev03_training_block",
         )
-    assert exc_info.value.exit_code == ExitCode.CONTRACT_ERROR
+    assert getattr(exc_info.value, "exit_code", None) == expected_code
 
-    with pytest.raises(ContractValidationError) as exc_comm:
+    with pytest.raises(expected_exc) as exc_comm:
         assert_commercial_training_license(
             license_spdx="Apache-2.0",
             source_model_id=provenance,
             commercial_only=False,
             context="test_neg_ev03_non_commercial_still_blocked",
         )
-    assert exc_comm.value.exit_code == ExitCode.CONTRACT_ERROR
+    assert getattr(exc_comm.value, "exit_code", None) == expected_code
 
 
 def test_neg_ev03_rsi_orchestrator_rejects_web_ai_rollout_metadata() -> None:

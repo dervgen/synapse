@@ -31,7 +31,12 @@ from synapse.errors import (
     ContractValidationError,
     NotImplementedStageError,
 )
-from synapse.models.spdx import assert_anti_distillation_policy, assert_commercial_training_license
+from synapse.models.spdx import (
+    assert_anti_distillation_policy,
+    assert_asset_sidecar_training_allowed,
+    assert_commercial_training_license,
+    assert_sidecar_training_allowed,
+)
 from synapse.training.jev_calibrator import _softplus, sigmoid_stable
 from synapse.training.jev_trainer import (
     FROZEN_VISION_PREFIXES,
@@ -219,19 +224,91 @@ def validate_anchor_mix_ratio(
     return round(ratio, 6)
 
 
+_BATCH_SINGLE_PATH_KEYS: tuple[str, ...] = (
+    "asset_path",
+    "source_path",
+    "image_path",
+    "path",
+    "file_path",
+    "sidecar_meta_path",
+)
+_BATCH_MULTI_PATH_KEYS: tuple[str, ...] = (
+    "asset_paths",
+    "image_paths",
+    "source_paths",
+)
+
+
+def _assert_training_sidecars_clean(
+    *,
+    context: str,
+    sidecar_meta: Mapping[str, Any] | None = None,
+    asset_path: Path | str | None = None,
+    dataset_paths: Sequence[Path | str] = (),
+    batches: Sequence[Mapping[str, Any]] = (),
+) -> None:
+    """Enforce sidecar anti-distillation checks (ExitCode 42) across metadata, paths, and batches."""
+    if sidecar_meta is not None:
+        assert_sidecar_training_allowed(sidecar_meta, context=context)
+    if asset_path is not None:
+        assert_asset_sidecar_training_allowed(asset_path, context=context)
+    for ds_path in dataset_paths:
+        assert_asset_sidecar_training_allowed(ds_path, context=context)
+
+    for idx, item in enumerate(batches):
+        item_ctx = f"{context}[batch={idx}]"
+        assert_sidecar_training_allowed(item, context=item_ctx)
+        for nested_key in ("sidecar_meta", "meta"):
+            nested = item.get(nested_key)
+            if isinstance(nested, Mapping):
+                assert_sidecar_training_allowed(nested, context=item_ctx)
+        lic_val = item.get("license_spdx")
+        src_val = item.get("source_model_id") or item.get("source_provider")
+        if (isinstance(lic_val, str) and lic_val.strip()) or (
+            isinstance(src_val, str) and src_val.strip()
+        ):
+            assert_anti_distillation_policy(
+                license_spdx=str(lic_val) if isinstance(lic_val, str) else None,
+                source_model_id=str(src_val) if isinstance(src_val, str) else None,
+                context=item_ctx,
+            )
+        for path_key in _BATCH_SINGLE_PATH_KEYS:
+            raw_p = item.get(path_key)
+            if isinstance(raw_p, (str, Path)) and str(raw_p).strip():
+                assert_asset_sidecar_training_allowed(raw_p, context=item_ctx)
+        for paths_key in _BATCH_MULTI_PATH_KEYS:
+            raw_seq = item.get(paths_key)
+            if isinstance(raw_seq, Sequence) and not isinstance(raw_seq, (str, bytes)):
+                for sub_p in raw_seq:
+                    if isinstance(sub_p, (str, Path)) and str(sub_p).strip():
+                        assert_asset_sidecar_training_allowed(sub_p, context=item_ctx)
+
+
 def validate_track_commercial_safety(
     recipe: QuadForgeTrackRecipe,
     *,
     target_tier: Literal["Tier-C", "Tier-R"] = "Tier-C",
     base_model_override: str | None = None,
+    sidecar_meta: Mapping[str, Any] | None = None,
+    asset_path: Path | str | None = None,
+    dataset_paths: Sequence[Path | str] = (),
 ) -> None:
-    """Enforce NEG-105-01 & anti-distillation: reject NC/anti-distillation models in Tier-C."""
+    """Enforce NEG-105-01 & anti-distillation: reject NC/anti-distillation models & sidecars."""
     model_name = (base_model_override or recipe.base_model_id).strip()
+    ctx = f"QuadForgeTrack({recipe.track_id})"
+    _assert_training_sidecars_clean(
+        context=ctx,
+        sidecar_meta=sidecar_meta,
+        asset_path=asset_path,
+        dataset_paths=dataset_paths,
+    )
     assert_anti_distillation_policy(
         license_spdx=recipe.base_model_license,
         source_model_id=model_name,
         target_model_family=recipe.track_id,
-        context=f"QuadForgeTrack({recipe.track_id})",
+        context=ctx,
+        sidecar_meta=sidecar_meta,
+        asset_path=asset_path,
     )
     norm = model_name.lower().replace(" ", "_")
     if target_tier == "Tier-C":
@@ -254,7 +331,9 @@ def validate_track_commercial_safety(
             commercial_only=True,
             require_license_metadata=True,
             target_model_family=recipe.track_id,
-            context=f"QuadForgeTrack({recipe.track_id})",
+            context=ctx,
+            sidecar_meta=sidecar_meta,
+            asset_path=asset_path,
         )
 
 
@@ -333,12 +412,18 @@ class QuadForgeTrackTrainer:
         target_tier: Literal["Tier-C", "Tier-R"] = "Tier-C",
         base_model_override: str | None = None,
         vram_budget_gb: float = 24.0,
+        sidecar_meta: Mapping[str, Any] | None = None,
+        asset_path: Path | str | None = None,
+        dataset_paths: Sequence[Path | str] = (),
     ) -> QuadForgeTrackRunPlan:
         recipe = get_quadforge_track_recipe(track_id)
         validate_track_commercial_safety(
             recipe,
             target_tier=target_tier,
             base_model_override=base_model_override,
+            sidecar_meta=sidecar_meta,
+            asset_path=asset_path,
+            dataset_paths=dataset_paths,
         )
         anchor_ratio = validate_anchor_mix_ratio(
             anchor_count=anchor_count,
@@ -370,6 +455,9 @@ class QuadForgeTrackTrainer:
         lr: float = 1e-2,
         output_dir: Path | None = None,
         allow_experimental_linear_baseline: bool = False,
+        sidecar_meta: Mapping[str, Any] | None = None,
+        asset_path: Path | str | None = None,
+        dataset_paths: Sequence[Path | str] = (),
     ) -> QuadForgeTrackTrainResult:
         """Gate via ``prepare_run_plan`` and run real PyTorch 4-bit ``QLoRALinear`` optimization."""
         plan = self.prepare_run_plan(
@@ -379,6 +467,16 @@ class QuadForgeTrackTrainer:
             target_tier=target_tier,
             base_model_override=base_model_override,
             vram_budget_gb=vram_budget_gb,
+            sidecar_meta=sidecar_meta,
+            asset_path=asset_path,
+            dataset_paths=dataset_paths,
+        )
+        _assert_training_sidecars_clean(
+            context=f"QuadForgeTrackTrainer.train_track_qlora({track_id})",
+            sidecar_meta=sidecar_meta,
+            asset_path=asset_path,
+            dataset_paths=dataset_paths,
+            batches=batches,
         )
         if not plan.fits_vram_budget:
             raise ContractValidationError(

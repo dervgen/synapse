@@ -32,7 +32,11 @@ from pydantic import BaseModel, Field
 from synapse.errors import ContractValidationError
 from synapse.inspect.jev_critic import PROBE_REGISTRY
 from synapse.models.profiles import STUDIO_MODEL_PROFILES
-from synapse.models.spdx import assert_anti_distillation_policy
+from synapse.models.spdx import (
+    assert_anti_distillation_policy,
+    assert_asset_sidecar_training_allowed,
+    assert_sidecar_training_allowed,
+)
 from synapse.training.quad_corpus_ingestor import (
     DEFAULT_SHARD_TARGET_BYTES,
     MAX_SHARD_BYTES,
@@ -164,6 +168,9 @@ class JevDefectSample(BaseModel):
     ladder_level: int | None = None
     hdri_preset: str | None = None
     is_counterfactual_negative: bool = False
+    asset_path: str | None = None
+    view_paths: dict[str, str] = Field(default_factory=dict)
+    sidecar_meta: dict[str, Any] | None = None
 
 
 class JevPreferencePair(BaseModel):
@@ -233,8 +240,18 @@ def sample_from_ui_causal_group(
     geometry_simhash64: str,
     probe_severities: dict[str, float],
     view_payloads: dict[str, bytes],
+    asset_path: Path | str | None = None,
+    view_paths: dict[str, str] | None = None,
+    sidecar_meta: dict[str, Any] | None = None,
 ) -> JevDefectSample:
     """Convert a Schema v3.0 `UiCausalGroupRecord` into an Engine E8 `JevDefectSample`."""
+    ctx = f"sample_from_ui_causal_group({group.group_id})"
+    if sidecar_meta is not None:
+        assert_sidecar_training_allowed(sidecar_meta, context=ctx)
+    if asset_path is not None:
+        assert_asset_sidecar_training_allowed(asset_path, context=ctx)
+    for v_path in (view_paths or {}).values():
+        assert_asset_sidecar_training_allowed(v_path, context=ctx)
     if not is_high_fidelity_visual_eligible(group):
         fidelity = group.capture_fidelity or "missing"
         prov = group.causal_rationale.provenance if group.causal_rationale else "missing"
@@ -261,6 +278,9 @@ def sample_from_ui_causal_group(
         capture_fidelity=fidelity_lit,
         provenance=group.causal_rationale.provenance,
         purpose=group.causal_rationale.purpose,
+        asset_path=str(asset_path) if asset_path is not None else None,
+        view_paths=dict(view_paths) if view_paths else {},
+        sidecar_meta=dict(sidecar_meta) if sidecar_meta is not None else None,
     )
 
 
@@ -412,11 +432,25 @@ def compile_jev_defect_corpus(
     # Step 3: Apply Engine E1-E8 mechanical gates and INV-106-03 / INV-106-04 transforms.
     accepted: list[JevDefectSample] = []
     for raw_sample in samples:
+        ctx = f"compile_jev_defect_corpus({raw_sample.sample_id})"
+        if raw_sample.sidecar_meta is not None:
+            assert_sidecar_training_allowed(raw_sample.sidecar_meta, context=ctx)
+        if raw_sample.asset_path is not None:
+            assert_asset_sidecar_training_allowed(raw_sample.asset_path, context=ctx)
+        for view_path in raw_sample.view_paths.values():
+            assert_asset_sidecar_training_allowed(view_path, context=ctx)
         assert_anti_distillation_policy(
             license_spdx=raw_sample.spdx_license,
             source_model_id=raw_sample.source_recon_model_id or raw_sample.provenance,
-            context=f"compile_jev_defect_corpus({raw_sample.sample_id})",
+            sidecar_meta=raw_sample.sidecar_meta,
+            asset_path=raw_sample.asset_path,
+            context=ctx,
         )
+        if raw_sample.source_recon_model_id and raw_sample.provenance:
+            assert_anti_distillation_policy(
+                source_model_id=raw_sample.provenance,
+                context=ctx,
+            )
         # Decontamination quarantine (NEG-106-03).
         if raw_sample.canonical_asset_id in quarantined_assets:
             rec = dict(quarantined_assets[raw_sample.canonical_asset_id])
