@@ -26,7 +26,7 @@ from synapse.recon.wgp_geo.schema import WgpGeoBlueprint, verify_wgp_geo_bluepri
 
 _wgp_mod: Any = None
 try:
-    import wgp as _imported_wgp
+    import wgp as _imported_wgp  # type: ignore[import-not-found,unused-ignore]
 
     _wgp_mod = _imported_wgp
 except ImportError:
@@ -316,13 +316,15 @@ def _export_hierarchical_glb_fallback(
                 ],
             }
         )
+        p_min = np.min(v, axis=0)
+        p_max = np.max(v, axis=0)
+        p_dims = [max(1e-4, float(p_max[k] - p_min[k])) for k in range(3)]
+        p_center = [round(0.5 * float(p_min[k] + p_max[k]), 6) for k in range(3)]
         part_socks = [
             {
                 "name": s_name,
-                "part_id": part.part_id,
                 "position": [round(float(x), 6) for x in sp.position],
-                "normal": [round(float(x), 6) for x in sp.normal],
-                "radius_m": round(float(sp.radius_m), 6),
+                "rotation": [0.0, 0.0, 0.0, 1.0],
             }
             for s_name, sp in sorted(part.sockets.items())
         ]
@@ -340,9 +342,14 @@ def _export_hierarchical_glb_fallback(
                 },
                 "extensions": {
                     EXT_WGP_AFFORDANCE_NAME: {
-                        "part_id": part.part_id,
-                        "domain_category": part.domain_category,
+                        "wgp_version": "2.0.0",
+                        "model_id": f"{blueprint.blueprint_id}.{part.part_id}",
+                        "category": part.domain_category,
+                        "supported_verbs": [{"verb": str(vb)} for vb in verbs],
                         "sockets": part_socks,
+                        "proxy_colliders": [
+                            {"type": "box", "dimensions": p_dims, "offset": p_center}
+                        ],
                     }
                 },
             }
@@ -358,28 +365,35 @@ def _export_hierarchical_glb_fallback(
         else:
             top_children.append(n_idx)
 
+    root_dims = [max(1e-4, float(x)) for x in blueprint.metric_bbox_m]
+    root_aff = {
+        "wgp_version": "2.0.0",
+        "model_id": blueprint.blueprint_id,
+        "category": blueprint.category,
+        "supported_verbs": [{"verb": str(vb)} for vb in verbs],
+        "sockets": all_sockets,
+        "proxy_colliders": [
+            {"type": "box", "dimensions": root_dims, "offset": [0.0, 0.5 * root_dims[1], 0.0]}
+        ],
+    }
     root_idx = len(nodes)
     nodes.append(
         {
             "name": blueprint.blueprint_id,
             "children": top_children,
-            "extras": {"assembly_id": blueprint.blueprint_id, "hierarchy_tier": 1},
-            "extensions": {
-                EXT_WGP_AFFORDANCE_NAME: {
-                    "wgp_version": "2.0.0",
-                    "model_id": blueprint.blueprint_id,
-                    "category": blueprint.category,
-                    "bbox_meters": [float(x) for x in blueprint.metric_bbox_m],
-                    "verbs": list(verbs),
-                    "sockets": all_sockets,
-                }
+            "extras": {
+                "assembly_id": blueprint.blueprint_id,
+                "hierarchy_tier": 1,
+                "bbox_meters": [float(x) for x in blueprint.metric_bbox_m],
             },
+            "extensions": {EXT_WGP_AFFORDANCE_NAME: root_aff},
         }
     )
 
     doc: dict[str, Any] = {
         "asset": {"version": "2.0", "generator": "synapse-wgp-geo-v9"},
         "extensionsUsed": [EXT_WGP_AFFORDANCE_NAME],
+        "extensions": {EXT_WGP_AFFORDANCE_NAME: root_aff},
         "scene": 0,
         "scenes": [{"name": blueprint.blueprint_id, "nodes": [root_idx]}],
         "nodes": nodes,

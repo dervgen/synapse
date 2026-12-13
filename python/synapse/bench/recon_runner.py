@@ -225,20 +225,21 @@ def _measure_cross_renderer_iou(
     primary_views: list[Any],
     *,
     strict_real: bool = False,
-) -> float:
+) -> float | None:
+    """Measure dual-renderer silhouette IoU strictly from two distinct hardware renderers.
+
+    Never compares ``render_whitebox_views_software(..., clay_matte)`` against
+    ``render_whitebox_views_software(..., clay_normal)`` (same rasterizer = tautological 1.0).
+    In CPU/software mode without dual hardware AOVs, returns ``None`` (unverified); when
+    ``strict_real=True``, raises :class:`BackendUnavailableError` (Exit 30).
+    """
+    _ = (verts, faces, ev_rig, primary_views)
     if strict_real:
         raise BackendUnavailableError(
             "ReconBench strict_real=True renderer='both' requires live Fulgur + Caelum hardware AOV renders.",
             agent_fix_hint="Provide dual hardware AOV renders rather than software whitebox silhouettes (NEG-239-11).",
         )
-    alt_views = render_whitebox_views_software(verts, faces, ev_rig, shading_mode="clay_normal")
-    ious: list[float] = []
-    for va, vb in zip(primary_views, alt_views, strict=False):
-        ma = np.asarray(va.mask) > 0.5
-        mb = np.asarray(vb.mask) > 0.5
-        union = int(np.sum(ma | mb))
-        ious.append(float(np.sum(ma & mb)) / float(union) if union > 0 else 1.0)
-    return float(np.mean(ious)) if ious else 0.0
+    return None
 
 
 def _synthesize_fast_replay_mesh(

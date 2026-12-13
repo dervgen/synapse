@@ -302,12 +302,45 @@ class AnalyticalPhysicsEvaluator:
         zmp_margin = float(min(zmp_margins)) if zmp_margins else 0.0
         skating_vel = float(max(skating_vels)) if skating_vels else 0.0
         unphysical_levitation = False
-        if foot_idxs and airborne_frames == num_t:
-            mean_ay = float(np.mean(acc[:, 1])) if num_t >= 3 else 0.0
-            if num_t < 3 or mean_ay > -0.5 * g:
-                unphysical_levitation = True
-                min_foot_clearance = float(np.min(joints[:, foot_idxs, 1]) - y_floor)
-                zmp_margin = -max(min_foot_clearance, 0.05)
+        if foot_idxs and num_t > 0:
+            # Build per-frame airborne mask (no foot within contact height of ground)
+            airborne_mask = np.array(
+                [
+                    all(
+                        joints[t, f_idx, 1] > (y_floor + self.config.foot_contact_height_m)
+                        for f_idx in foot_idxs
+                    )
+                    for t in range(num_t)
+                ],
+                dtype=bool,
+            )
+            if airborne_frames == num_t:
+                mean_ay = float(np.mean(acc[:, 1])) if num_t >= 3 else 0.0
+                if num_t < 3 or mean_ay > -0.5 * g:
+                    unphysical_levitation = True
+                    min_foot_clearance = float(np.min(joints[:, foot_idxs, 1]) - y_floor)
+                    zmp_margin = -max(min_foot_clearance, 0.05)
+            else:
+                # Detect sustained partial-horizon hover (e.g., 1 grounded frame + 99 hovering frames):
+                # any contiguous airborne run >= max(5 frames, 0.25s) with mean vertical accel > -0.5*g
+                min_hover_frames = max(5, round(0.25 / max(dt, 1e-4)))
+                run_start = -1
+                for t in range(num_t + 1):
+                    is_air = bool(airborne_mask[t]) if t < num_t else False
+                    if is_air and run_start < 0:
+                        run_start = t
+                    elif not is_air and run_start >= 0:
+                        run_len = t - run_start
+                        if run_len >= min_hover_frames:
+                            seg_ay = float(np.mean(acc[run_start:t, 1]))
+                            if seg_ay > -0.5 * g:
+                                unphysical_levitation = True
+                                seg_clear = float(
+                                    np.min(joints[run_start:t, foot_idxs, 1]) - y_floor
+                                )
+                                zmp_margin = min(zmp_margin, -max(seg_clear, 0.05))
+                                break
+                        run_start = -1
 
         pen_cm = 0.0
         pen_pairs = 0

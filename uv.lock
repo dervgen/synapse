@@ -41,10 +41,10 @@ wheels = [
 
 [[package]]
 name = "aether-py"
-version = "0.11.0"
+version = "0.23.6"
 source = { registry = "https://pypi.dervgen.com/simple/" }
 wheels = [
-    { url = "https://pypi.dervgen.com/packages/aether_py-0.11.0-cp312-cp312-linux_x86_64.whl", hash = "sha256:f2fecf8bf1543fc8218c8ffa3c5a6574875d0b3af40c0a88997e34ef412c8f32" },
+    { url = "https://pypi.dervgen.com/packages/aether_py-0.23.6-cp312-cp312-linux_x86_64.whl", hash = "sha256:22e11a4b8054e33a82c51e118a43eeb184eea36026b37403fede71124fb1b93e" },
 ]
 
 [[package]]
@@ -570,7 +570,7 @@ wheels = [
 
 [[package]]
 name = "dervgen-serving"
-version = "1.1.0"
+version = "1.1.2"
 source = { editable = "python" }
 dependencies = [
     { name = "numpy" },
@@ -601,7 +601,7 @@ vision = [
 
 [package.metadata]
 requires-dist = [
-    { name = "aether-py", marker = "extra == 'geo'", specifier = ">=0.11.0" },
+    { name = "aether-py", marker = "extra == 'geo'", specifier = ">=0.23.1" },
     { name = "diffusers", marker = "extra == 'gpu'", specifier = ">=0.30.0" },
     { name = "mediapipe", marker = "extra == 'vision'", specifier = ">=0.10.14" },
     { name = "numpy", specifier = ">=1.24.0" },
@@ -619,6 +619,15 @@ requires-dist = [
     { name = "transformers", marker = "extra == 'gpu'", specifier = ">=4.44.0" },
 ]
 provides-extras = ["gpu", "vision", "geo"]
+
+[[package]]
+name = "dervgen-wgp"
+version = "0.7.3"
+source = { registry = "https://pypi.dervgen.com/simple/" }
+sdist = { url = "https://pypi.dervgen.com/packages/dervgen_wgp-0.7.3.tar.gz", hash = "sha256:3af8cf582d1d6ab78208e493b6d75038261e3b6d49916304701d185bde7e9160" }
+wheels = [
+    { url = "https://pypi.dervgen.com/packages/dervgen_wgp-0.7.3-py3-none-any.whl", hash = "sha256:9448cbb14de4502bac7b441d349d624441493c5409a352cc371802f47ae26fad" },
+]
 
 [[package]]
 name = "diffusers"
@@ -771,6 +780,15 @@ sdist = { url = "https://files.pythonhosted.org/packages/a5/d3/8650919bc3c7c6e90
 wheels = [
     { url = "https://files.pythonhosted.org/packages/ab/6e/81d47999aebc1b155f81eca4477a616a70f238a2549848c38983f3c22a82/ftfy-6.3.1-py3-none-any.whl", hash = "sha256:7c70eb532015cd2f9adb53f101fb6c7945988d023a085d127d1573dc49dd0083", size = 44821, upload-time = "2024-10-26T00:50:33.425Z" },
 ]
+
+[[package]]
+name = "fulgur"
+version = "1.20.1"
+source = { registry = "https://pypi.dervgen.com/simple/" }
+dependencies = [
+    { name = "aether-py" },
+]
+sdist = { url = "https://pypi.dervgen.com/packages/fulgur-1.20.1.tar.gz", hash = "sha256:50069beef58d6e561d91d27cbe00191c8b556e8ae03085370f574576c8a133ca" }
 
 [[package]]
 name = "glfw"
@@ -2959,7 +2977,7 @@ wheels = [
 
 [[package]]
 name = "synapse"
-version = "9.0.0"
+version = "9.0.2"
 source = { editable = "." }
 dependencies = [
     { name = "numpy" },
@@ -2975,6 +2993,9 @@ dev = [
     { name = "pytest-timeout" },
     { name = "pytest-xdist" },
     { name = "ruff" },
+]
+fulgur = [
+    { name = "fulgur" },
 ]
 full = [
     { name = "accelerate" },
@@ -3039,14 +3060,19 @@ train = [
     { name = "pyyaml" },
     { name = "safetensors" },
 ]
+wgp = [
+    { name = "dervgen-wgp" },
+]
 
 [package.metadata]
 requires-dist = [
     { name = "accelerate", marker = "extra == 'gpu'", specifier = ">=0.33.0" },
-    { name = "aether-py", marker = "extra == 'geo'", specifier = ">=0.11.0" },
+    { name = "aether-py", marker = "extra == 'geo'", specifier = ">=0.23.1" },
     { name = "aether-traceboard", marker = "extra == 'traceboard'", specifier = ">=0.8.1" },
+    { name = "dervgen-wgp", marker = "extra == 'wgp'", specifier = ">=0.7.1" },
     { name = "diffusers", marker = "extra == 'gpu'", specifier = ">=0.30.0" },
     { name = "drjit", marker = "extra == 'invrender'", specifier = ">=0.4.5" },
+    { name = "fulgur", marker = "extra == 'fulgur'", specifier = ">=1.20.1" },
     { name = "huggingface-hub", marker = "extra == 'gpu'", specifier = ">=0.24.0" },
     { name = "hypothesis", marker = "extra == 'dev'", specifier = ">=6.100.0" },
     { name = "jsonschema", marker = "extra == 'dev'", specifier = ">=4.21.0" },
@@ -3071,7 +3097,7 @@ requires-dist = [
     { name = "transformers", marker = "extra == 'gpu'", specifier = ">=4.44.0" },
     { name = "trimesh", marker = "extra == 'mesh'", specifier = ">=4.0.0" },
 ]
-provides-extras = ["dev", "image", "metrics", "gpu", "mesh", "invrender", "train", "traceboard", "physics", "geo", "full"]
+provides-extras = ["dev", "image", "metrics", "gpu", "mesh", "invrender", "train", "traceboard", "physics", "geo", "wgp", "fulgur", "full"]
 
 [[package]]
 name = "tiktoken"

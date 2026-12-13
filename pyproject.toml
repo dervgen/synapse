@@ -4,8 +4,8 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "synapse"
-version = "9.0.1"
-description = "3D CG Rendering & Neural Video Generation Interoperability Hub & Hybrid Cinema Pipeline"
+version = "9.0.2"
+description = "AI-Native 3D Asset Construction Algorithm Core (3D Recon, Mocap, WGP-Geo Direct Modeling, Hybrid Post-Processing & Serving Sidecar)"
 readme = "README.md"
 requires-python = ">=3.12"
 license = { text = "Apache-2.0" }
@@ -13,8 +13,8 @@ authors = [
     { name = "DervGen", email = "dev@dervgen.org" },
 ]
 keywords = [
-    "rendering", "video-generation", "interoperability", "3d", "cg",
-    "hybrid-rendering", "diffusion", "fgpp", "benchmark"
+    "3d-assets", "ai-3d", "3d-reconstruction", "mocap", "wgp-geo",
+    "pbr", "rendering", "fgpp", "benchmark"
 ]
 dependencies = [
     "numpy>=1.24.0",
@@ -65,7 +65,13 @@ physics = [
     "mujoco>=3.2.0",
 ]
 geo = [
-    "aether-py>=0.11.0",
+    "aether-py>=0.23.1",
+]
+wgp = [
+    "dervgen-wgp>=0.7.1",
+]
+fulgur = [
+    "fulgur>=1.20.1",
 ]
 full = [
     "synapse[image,metrics,gpu,mesh,invrender,train,traceboard,physics,geo,dev]",

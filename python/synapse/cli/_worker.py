@@ -42,6 +42,16 @@ def register_worker_subparser(
         default=None,
         help="Optional workspace root for strict path sandboxing",
     )
+    worker_pipes = worker_sub.add_parser(
+        "pipelines",
+        help="Inspect or resolve v9.0 canonical 4-pipeline AI-3D convergence catalog",
+        parents=parents,
+    )
+    worker_pipes.add_argument(
+        "--resolve",
+        default=None,
+        help="Optional legacy or canonical pipeline name to resolve",
+    )
     return cast(argparse.ArgumentParser, worker_parser)
 
 
@@ -64,6 +74,33 @@ def dispatch_worker(
             trace_ctx=trace_ctx,
             workspace_root=getattr(parsed, "workspace_root", None),
         )
+    if worker_cmd == "pipelines":
+        from synapse.pipeline.hybrid_3d_pipelines import (
+            DRIVE_COMMERCIAL_WEIGHT_CATALOG,
+            LEGACY_PIPELINE_CONVERGENCE_MAP,
+            resolve_canonical_pipeline,
+        )
+
+        target = getattr(parsed, "resolve", None)
+        payload: dict[str, Any] = {
+            "status": "ok",
+            "exit_code": 0,
+            "canonical_pipelines": sorted(set(LEGACY_PIPELINE_CONVERGENCE_MAP.values())),
+            "legacy_convergence_map": dict(LEGACY_PIPELINE_CONVERGENCE_MAP),
+            "commercial_weight_catalog": dict(DRIVE_COMMERCIAL_WEIGHT_CATALOG),
+        }
+        if target:
+            payload["resolved_pipeline"] = resolve_canonical_pipeline(str(target))
+        if json_mode:
+            json.dump(payload, sys.stdout, default=str)
+            print()
+        else:
+            if target:
+                print(f"{target} -> {payload['resolved_pipeline']}")
+            else:
+                for p in payload["canonical_pipelines"]:
+                    print(f"  - {p}")
+        return 0
     else:
         if json_mode:
             err = SynapseError(

@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "dervgen-serving"
-version = "1.1.1"
+version = "1.1.2"
 description = "DervGen GPU container serving adapters and HTTP inference runtime (RFC 0093)"
 requires-python = ">=3.12"
 license = { text = "Apache-2.0" }
@@ -35,8 +35,7 @@ vision = [
     "open-clip-torch>=2.24.0",
 ]
 geo = [
-    # Upgrade anchor: bump to aether-py>=0.17.6 & aether-traceboard>=0.17.6 once aether 0.17.6 publishes to private PyPI.
-    "aether-py>=0.11.0",
+    "aether-py>=0.23.1",
 ]
 
 [project.scripts]

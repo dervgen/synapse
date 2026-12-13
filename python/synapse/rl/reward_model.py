@@ -414,11 +414,22 @@ class CompositeRewardModel:
             )
 
         if self.config.reward_profile == "quadforge_tridomain":
-            if is_strict and not metrics:
-                raise RewardHackingError(
-                    "CompositeRewardModel strict_real rejected empty quadforge_tridomain metrics.",
-                    agent_fix_hint="Supply measured quad/UV/rig metrics (NEG-239-11).",
-                )
+            _QF_REQUIRED_KEYS = (
+                "quad_score_total",
+                "hd95",
+                "uv_utilization",
+                "bake_ssim",
+                "skeleton_accuracy",
+                "skin_weight_score",
+            )
+            if is_strict:
+                missing_qf = [k for k in _QF_REQUIRED_KEYS if k not in metrics]
+                if missing_qf:
+                    raise RewardHackingError(
+                        "CompositeRewardModel strict_real rejected quadforge_tridomain candidate "
+                        f"missing mandatory measured metric(s): {missing_qf}.",
+                        agent_fix_hint="Supply all measured quad/UV/rig metrics (NEG-239-11).",
+                    )
             for nfk in non_finite_keys:
                 metrics[nfk] = float("nan")
             return self._evaluate_quadforge_tridomain(
@@ -747,10 +758,17 @@ class CompositeRewardModel:
         reference: dict[str, Any] | None = None,
         weights: dict[str, float] | None = None,
         step: int | None = None,
+        strict_real: bool | None = None,
     ) -> list[CompositeRewardBreakdown]:
         """Evaluate a group of candidates uniformly."""
         return [
-            self.evaluate(cand, reference=reference, weights=weights, step=step)
+            self.evaluate(
+                cand,
+                reference=reference,
+                weights=weights,
+                step=step,
+                strict_real=strict_real,
+            )
             for cand in candidates
         ]
 

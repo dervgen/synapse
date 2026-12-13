@@ -73,7 +73,7 @@ from dervgen_serving.vram_manager import (
     resolve_gpu_budget_profile,
 )
 
-__version__ = "1.1.1"
+__version__ = "1.1.2"
 
 __all__ = [
     "ARKIT52_NAMES",

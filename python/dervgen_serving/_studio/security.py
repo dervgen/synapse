@@ -101,8 +101,8 @@ _RECON_MODEL_SPECS: dict[str, ReconModelRunnerSpec] = {
     ),
     "trellis2": ReconModelRunnerSpec(
         model_id="trellis2",
-        native_module="trellis.pipelines",
-        pipeline_attr="TrellisImageTo3DPipeline",
+        native_module="trellis2.pipelines",
+        pipeline_attr="Trellis2ImageTo3DPipeline",
         env_worker_var="DERVGEN_RECON_WORKER_TRELLIS2",
     ),
     "trellis": ReconModelRunnerSpec(
@@ -387,6 +387,7 @@ def _invoke_isolated_worker(
             f"ERR_REAL_3D_RUNTIME_UNAVAILABLE: empty worker_cmd for '{model_id}'"
         )
     req_payload = {
+        "service": model_id,
         "model_id": model_id,
         "model_dir": str(model_dir) if model_dir is not None else None,
         "inputs": inputs,
@@ -407,7 +408,7 @@ def _invoke_isolated_worker(
         check=False,
     )
     if proc.returncode != 0:
-        stderr_snippet = proc.stderr.strip()[:400]
+        stderr_snippet = (proc.stderr.strip() or proc.stdout.strip())[:400]
         raise Real3DRuntimeUnavailableError(
             f"ERR_REAL_3D_RUNTIME_UNAVAILABLE: isolated worker for '{model_id}' exited with "
             f"code {proc.returncode}: {stderr_snippet}"

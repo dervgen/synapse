@@ -1,12 +1,12 @@
 ---
 name: synapse-overview
 description: >-
-  Synapse（Layer 2.5）3D CG 渲染与神经视频生成互操作算法 SDK、无状态推理容器执行核与跨模态往返评测基准（Synapse-Bench）全景指南。涵盖架构边界、全模块索引（含 3D 模型评估、`aether_bridge` 双轨原生几何核、`synapse.recon` 多品类重建与人脸贴图、`synapse.couture`、`synapse.orchestration`、`SceneLayerNb3Bridge` 与防蒸馏 `.meta.json` 硬锁）、跨仓协作契约（@aether//fgpp、fulgur、caelum-core、foundary）、CLI 确定性状态码（0/10/20/30/40/42/43/50/60/61/62）以及 ubuntu24 + Google Colab 双阶段实验工作流。在进入 synapse 开发、定位模块或执行测试前必读。
+  Synapse（Layer 2.5，v9.0.2）面向电影与游戏的 AI 原生 3D 资产构建流水线算法核 SDK、无状态推理容器执行核与 3D 资产评测基准全景指南。涵盖五方架构边界、4 条标准 AI-3D 混合主线（`hybrid_3d_pipelines`）、`aether_bridge`/`aether_classical_ops`/`fulgur_bridge`/`wgp_bridge` 跨仓原生桥接、`synapse.recon`/`synapse.mocap`/`synapse.couture`、`synapse.video_legacy` 隔离域、`SceneLayerNb3Bridge` 与防蒸馏 `.meta.json` 硬锁、CLI 确定性状态码（0/10/20/30/40/42/43/50/60/61/62）以及 ubuntu24 + Google Colab 双阶段实验工作流。在进入 synapse 开发、定位模块或执行测试前必读。
 ---
 
 # Synapse 架构全景与开发指南
 
-> `synapse` 是 DervGen 生态 **Layer 2.5** 的 **3D CG 渲染与神经视频生成互操作算法 SDK、无状态推理容器执行核（Worker Runtime）与跨模态往返评测基准（`Synapse-Bench`）**。
+> `synapse`（`v9.0.2`）是 DervGen 生态 **Layer 2.5** 的 **面向电影与游戏的 AI 原生 3D 资产构建流水线算法核心 SDK、无状态推理容器执行核（Worker Runtime）与 3D 资产评测基准**。
 
 ---
 

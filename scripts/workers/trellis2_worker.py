@@ -32,6 +32,56 @@ def _fail(message: str, *, code: ExitCode = ExitCode.BACKEND_UNAVAILABLE, hint: 
     return int(code)
 
 
+def _resolve_model_dir(request: dict[str, Any], model_dir: Path | None) -> Path | None:
+    if model_dir is not None:
+        return model_dir
+    if request.get("model_dir"):
+        return Path(str(request["model_dir"]))
+    params = request.get("params") if isinstance(request.get("params"), dict) else {}
+    if params.get("model_dir"):
+        return Path(str(params["model_dir"]))
+    weight_files = request.get("weights_files")
+    if isinstance(weight_files, list) and weight_files:
+        first = Path(str(weight_files[0]))
+        return first.parent if first.is_file() else first
+    return None
+
+
+def _load_input_rgb_image(request: dict[str, Any]) -> Any:
+    """Resolve input RGB PIL.Image from path (`image_path`/`ref`) or ndarray payload (`image`/`concept_image`)."""
+    import numpy as np
+    from PIL import Image
+
+    inputs = request.get("inputs") if isinstance(request.get("inputs"), dict) else {}
+    raw_path = (
+        inputs.get("image_path")
+        or inputs.get("ref")
+        or request.get("image_path")
+        or request.get("ref")
+    )
+    if isinstance(raw_path, str) and raw_path.strip():
+        p = Path(raw_path.strip())
+        if p.is_file():
+            return Image.open(str(p)).convert("RGB")
+    for key in ("image", "concept_image", "rgb"):
+        val = inputs.get(key)
+        if val is None:
+            continue
+        if isinstance(val, dict) and "__ndarray__" in val:
+            from dervgen_serving.protocol import decode_ndarray
+
+            arr = np.asarray(decode_ndarray(val))
+        else:
+            arr = np.asarray(val)
+        if arr.ndim == 3 and arr.shape[2] >= 3:
+            if np.issubdtype(arr.dtype, np.floating):
+                arr_u8 = np.clip(arr[..., :3] * 255.0, 0, 255).astype(np.uint8)
+            else:
+                arr_u8 = np.clip(arr[..., :3], 0, 255).astype(np.uint8)
+            return Image.fromarray(arr_u8, mode="RGB")
+    return None
+
+
 def run_worker(
     request: dict[str, Any], *, model_dir: Path | None = None
 ) -> tuple[int, dict[str, Any]]:
@@ -39,9 +89,7 @@ def run_worker(
 
     Explicitly forbids falling back to legacy TRELLIS v1 (`trellis.pipelines.TrellisImageTo3DPipeline`).
     """
-    resolved_dir = model_dir or (
-        Path(str(request["model_dir"])) if request.get("model_dir") else None
-    )
+    resolved_dir = _resolve_model_dir(request, model_dir)
     if resolved_dir is None or not resolved_dir.is_dir():
         return (
             int(ExitCode.BACKEND_UNAVAILABLE),
@@ -94,24 +142,44 @@ def run_worker(
             },
         )
 
-    from PIL import Image
-
-    image_path = request.get("inputs", {}).get("image_path") or request.get("image_path")
-    if not image_path or not Path(str(image_path)).is_file():
+    pil_img = _load_input_rgb_image(request)
+    if pil_img is None:
         return (
             int(ExitCode.RESOURCE_MISSING),
             {
                 "status": "error",
                 "service": "trellis2",
                 "exit_code": int(ExitCode.RESOURCE_MISSING),
-                "error": f"Input image_path not found: {image_path}",
+                "error": "Input image_path/ref/image not found or unreadable.",
             },
         )
     pipe = pipe_cls.from_pretrained(str(resolved_dir))
-    outputs = pipe.run(Image.open(str(image_path)).convert("RGB"))
-    mesh = outputs["mesh"][0]
-    verts = mesh.vertices.detach().cpu().numpy().tolist()
-    faces = mesh.faces.detach().cpu().numpy().tolist()
+    try:
+        import torch  # type: ignore[import-not-found]
+
+        if torch.cuda.is_available() and hasattr(pipe, "cuda"):
+            pipe.cuda()
+    except ImportError:
+        pass
+    outputs = pipe.run(pil_img)
+    if isinstance(outputs, dict) and "mesh" in outputs:
+        mesh = outputs["mesh"][0]
+    elif isinstance(outputs, (list, tuple)) and outputs:
+        mesh = outputs[0]
+    else:
+        mesh = outputs
+    verts_raw = mesh.vertices
+    faces_raw = mesh.faces
+    verts = (
+        verts_raw.detach().cpu().numpy().tolist()
+        if hasattr(verts_raw, "detach")
+        else list(verts_raw)
+    )
+    faces = (
+        faces_raw.detach().cpu().numpy().tolist()
+        if hasattr(faces_raw, "detach")
+        else list(faces_raw)
+    )
     return (
         int(ExitCode.OK),
         {
@@ -145,7 +213,10 @@ def main(argv: list[str] | None = None) -> int:
     except Exception as exc:
         return _fail(f"Invalid JSON input: {exc}", code=ExitCode.CONTRACT_ERROR)
     rc, payload = run_worker(req, model_dir=Path(args.model_dir) if args.model_dir else None)
-    sys.stdout.write(json.dumps(payload) + "\n")
+    serialized = json.dumps(payload) + "\n"
+    if rc != int(ExitCode.OK):
+        sys.stderr.write(serialized)
+    sys.stdout.write(serialized)
     return rc
 
 

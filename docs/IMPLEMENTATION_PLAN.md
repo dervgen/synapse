@@ -1,7 +1,7 @@
 ---
 type: Implementation
 title: "Synapse 全景可落地工程实施总计划 (Master Implementation Roadmap)"
-description: "Synapse M1–M102 全景演进总台账与现行 v8.1 深度去重收敛实施导航：压缩历史冗余（详细历史子计划均归档于 docs/archive/plans/），聚焦现行 v8.1.0 基线与 M102 去冗余收敛路线。"
+description: "Synapse M1–M103 全景演进总台账与现行 v9.0.2 AI 3D 资产算法核实施导航。"
 tags: [synapse, plan, roadmap, v8_1]
 status: active
 created_date: "2026-11-15"
@@ -16,10 +16,10 @@ stale_after: "2027-06-10T00:00:00Z"
 
 ---
 
-## 1. 当前活跃主线 (`Release v8.1.3` → `PLAN-0239` AI 3D 资产核转型 & `PLAN-0236` 模型刷新)
+## 1. 当前活跃主线 (`Release v9.0.2` · `PLAN-0239` AI 3D 资产核转型 + Wave R & `PLAN-0236` 模型刷新)
 
-- **当前封板基线 (`v8.1.3` / `dervgen-serving v1.1.0`)**：覆盖 **40 个注册 Stage（0 别名）**、**43 项 Serving 服务**（含 `clip_embed` & `nonverbal_audio_synth`）、**8 份 JSON Schema**、**334+ 测试文件**与 **56 条 `justfile` 配方**；`SYN-RFC-0060..0083` 全部核心能力、`Nano Banana 3` Wave P0–P2A（`#613–#619`）、`PLAN-M97-M101`（24 PRs）、`M102`（6 PRs）与 `M103`（3 PRs）均已合入 `main`（详见已归档 [Post-v8.0 审查](archive/audits/audit-synapse-v8-post-landing-review-2026-12.md) 与 [PLAN-M97-M101 封板台账](archive/plans/plan-m97-m101-synapse-v8-1-consolidation-and-hygiene.md)）。
-- **核心转型拟议计划（[`PLAN-0239` · `status: draft`](plan-synapse-ai-3d-asset-core-rearchitecture.md) · 目标架构 [v9.0](design-synapse-v9-ai-3d-asset-core.md)）**：确立 `synapse` 为面向电影与游戏的 **AI 原生 3D 资产构建流水线算法核**（AI 3D 重建与原生/部件生成、AI 动捕/动作生成/自动绑骨与数字人 PBR、LLM/VLM 大模型直接建模、AI 3D 质检/`Visual-JEV` 与 3D RLVR 后训练）；在流水线内综合调用 `aether`/`fulgur`/`caelum-core` 传统经典确定性核，原生消费 `wgp`（场景/定位/镜头/世界设定/情节）中间语言库；将交互工具/MCP 会话控制/队列与多阶段编排分别归位 `forgekit`/`asset-forge`/Go `foundary`/`render-farm`，隔离历史视频栈为 `video_legacy`，并基于 Drive `647.71 GiB` 实盘权重完成 `3D-VS1..3D-VS4` `Tier-G` 实卡签收。
+- **当前封板基线 (`v9.0.2` / `dervgen-serving v1.1.2`)**：覆盖 **4 条标准 AI-3D 混合主线（`Pipeline A/B/C/D1`）**、**40 个注册 Stage（0 别名）**、**46 项 Serving 服务**（含 `clip_embed`、`nonverbal_audio_synth`、RFC 0145 `audio_to_viseme` / `fauna_pose_recon` / `compositional_scene_recon`）、**8 份 JSON Schema**、**340+ 测试文件**与 **56 条 `justfile` 配方**；`SYN-RFC-0060..0083`、`RFC 0145`、`RFC 0146 / PLAN-0241` 与 `PLAN-0239`（含 Wave R 跨仓真实原生联调收口）均已合入 `main`。
+- **核心转型计划（[`PLAN-0239`](plan-synapse-ai-3d-asset-core-rearchitecture.md) · 目标架构 [v9.0](design-synapse-v9-ai-3d-asset-core.md)）**：确立 `synapse` 为面向电影与游戏的 **AI 原生 3D 资产构建流水线算法核**（AI 3D 重建与原生/部件生成、AI 动捕/动作生成/自动绑骨与数字人 PBR、LLM/VLM 大模型直接建模、AI 3D 质检/`Visual-JEV` 与 3D RLVR 后训练）；在流水线内综合调用 `aether`/`fulgur`/`caelum-core` 传统经典确定性核，原生消费 `wgp`（场景/定位/镜头/世界设定/情节）中间语言库；将交互工具/MCP 会话控制/队列与多阶段编排分别归位 `forgekit`/`asset-forge`/Go `foundary`/`render-farm`，隔离历史视频栈为 `video_legacy`，并基于 Drive `647.71 GiB` 实盘权重推进 `3D-VS1..3D-VS4` `Tier-G` 实卡签收。
 - **在途拟议计划（[`PLAN-0236` · `status: draft`](plan-pipeline-model-refresh-and-gdrive-sync.md)）**：在 `foundary#271` 配方对齐与 Drive `2026-12-10`（`951` 文件 / `647.71 GiB`）先期入库基础上，清退 `profiles.py` / `serving_recipes.go` 残余 `401` 仓（含 `Tencent-Hunyuan`、`TRELLIS.2-large`、`Wan4-Open`、`DeepSeek-V4`、`cotracker3`、`hair_strand_comm`），纠偏 `wham`/`multi_hmr`/`buddi`/`qwen2.5-vl-72b` 商用误标，引入 **`Qwen/Qwen4-35B-A3B[-FP8]`（`Apache-2.0`）** / `Qwen4-Max`、**`DeepSeek-V4.1-Flash-1017` / `V4-Flash-Vision-Exp` / `V4-Pro-0813`（`MIT`）**、**`MiniMax-M4/M3.1-Flash/M3/H3`（API / `Track-R` 隔离）**、**`Wan 2.2`** / `lingbot-world` / `Kimodo` / `Direct3D-V3` / `AllTracker` / `Z-Image-Turbo`，并推高云盘清册至 `INDEX.json v2.0.0`。
 - **已完成深度去重与收敛主线 (`M102`, 6 PRs, `#577–#582`)**：针对 `v8.1.0` 封板后复核发现的“底座建而未迁、入口多套并行、未导出模块与重复夹具滞留”问题，按 `<= 12 PR/day` 节奏全部落地：
   - **PR-1 (`#577`, `M102-01`)**：归档已封板 `v8.1` 审计/计划，同步 `ARCHITECTURE.md` / `IMPLEMENTATION_PLAN.md` / 索引版本与状态，清理 `test_wire_contracts_doc_sync.py` 过期豁免；

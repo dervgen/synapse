@@ -76,7 +76,7 @@ def main_synapse(args: list[str] | None = None) -> int:
     json_parent = get_json_parent_parser()
     parser = SynapseArgumentParser(
         prog="synapse",
-        description="Synapse -- 3D CG Rendering & Neural Video Interop CLI",
+        description="Synapse -- AI-Native 3D Asset Construction Algorithm Core CLI (v9.0)",
         parents=[json_parent],
     )
     subparsers = parser.add_subparsers(dest="command", parser_class=SynapseArgumentParser)

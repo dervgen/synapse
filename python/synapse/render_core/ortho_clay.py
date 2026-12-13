@@ -154,7 +154,10 @@ def rasterize_turntable_shaded_depth(
     fwd = np.array(
         [math.cos(el) * math.sin(az), math.sin(el), math.cos(el) * math.cos(az)], dtype=np.float64
     )
-    right = np.cross(np.array([0.0, 1.0, 0.0], dtype=np.float64), fwd)
+    world_up = np.array([0.0, 1.0, 0.0], dtype=np.float64)
+    if abs(float(np.dot(world_up, fwd))) > 0.999:
+        world_up = np.array([0.0, 0.0, 1.0], dtype=np.float64)
+    right = np.cross(world_up, fwd)
     right /= max(float(np.linalg.norm(right)), 1e-12)
     up = np.cross(fwd, right)
 

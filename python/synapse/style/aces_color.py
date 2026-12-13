@@ -210,11 +210,12 @@ def soft_knee_bounded_forward_tonemap(
     if not (0.0 <= t < 1.0):
         raise ValueError(f"soft_knee_bounded_forward_tonemap requires 0 <= knee < 1, got {t}")
     y = np.asarray(hdr_linear, dtype=np.float64)
-    y = np.where(np.isfinite(y), y, 0.0)
+    y = np.where(np.isposinf(y), 1e12, np.where(np.isfinite(y), y, 0.0))
     headroom = 1.0 - t
     delta = np.maximum(y - t, 0.0)
     high = 1.0 - (headroom * headroom) / (headroom + delta)
-    return np.asarray(np.where(y <= t, y, high))
+    out = np.where(y <= t, y, high)
+    return np.asarray(np.where(np.isposinf(hdr_linear), 1.0, out))
 
 
 def soft_knee_bounded_inverse_tonemap(
@@ -233,7 +234,7 @@ def soft_knee_bounded_inverse_tonemap(
     if not (0.0 <= t < 1.0):
         raise ValueError(f"soft_knee_bounded_inverse_tonemap requires 0 <= knee < 1, got {t}")
     x = np.asarray(ldr_linear, dtype=np.float64)
-    x = np.where(np.isfinite(x), x, 0.0)
+    x = np.where(np.isposinf(x), float(max_ldr), np.where(np.isfinite(x), x, 0.0))
     x_clamped = np.minimum(x, float(max_ldr))
     headroom = 1.0 - t
     u = np.maximum(x_clamped - t, 0.0)

@@ -415,42 +415,81 @@ def render_multiview_pbr_aovs_via_fulgur(
         except Exception as exc:
             raise BackendUnavailableError(
                 f"Upstream 'fulgur.headless' multi-view PBR bindings unavailable: {exc}",
-                agent_fix_hint="Install fulgur>=1.19.1 (Fence F239-1 PR-239-05).",
+                agent_fix_hint="Install fulgur>=1.20.3 (PLAN-0239 Wave R).",
             ) from exc
         if cam_cls is None or not callable(render_fn):
             raise BackendUnavailableError(
                 "fulgur.headless is missing MultiviewCameraSpec / render_multiview_pbr_aovs.",
-                agent_fix_hint="Upgrade fulgur Python bindings to >=1.19.1 (PR-239-05).",
+                agent_fix_hint="Upgrade fulgur Python bindings to >=1.20.3 (PLAN-0239 Wave R).",
             )
-        specs = [
-            cam_cls(
-                eye=tuple(float(v) for v in c.get("eye", (0.0, 0.0, 2.5))),
-                target=tuple(float(v) for v in c.get("target", (0.0, 0.0, 0.0))),
-                up=tuple(float(v) for v in c.get("up", (0.0, 1.0, 0.0))),
-                fov_y_deg=float(c.get("fov_y_deg", 45.0)),
-                z_near=float(c.get("z_near", 0.05)),
-                z_far=float(c.get("z_far", 50.0)),
+        _ = enable_ibl
+        specs = []
+        for idx, c in enumerate(cameras):
+            pos_raw = c.get("position", c.get("eye", (0.0, 0.0, 2.5)))
+            yfov = (
+                float(c["yfov_rad"])
+                if "yfov_rad" in c
+                else float(np.deg2rad(float(c.get("fov_y_deg", 45.0))))
             )
-            for c in cameras
-        ]
+            specs.append(
+                cam_cls(
+                    view_id=str(c.get("view_id", f"view_{idx}")),
+                    position=tuple(float(v) for v in pos_raw),
+                    target=tuple(float(v) for v in c.get("target", (0.0, 0.0, 0.0))),
+                    up=tuple(float(v) for v in c.get("up", (0.0, 1.0, 0.0))),
+                    yfov_rad=yfov,
+                    znear=float(c.get("znear", c.get("z_near", 0.05))),
+                    zfar=float(c.get("zfar", c.get("z_far", 50.0))),
+                )
+            )
         frames = render_fn(
             dev,
             scene,
             specs,
             width=int(width),
             height=int(height),
-            enable_ibl=bool(enable_ibl),
         )
         out: list[dict[str, Any]] = []
         for fr in frames:
+            fw, fh = int(fr.width), int(fr.height)
+            ldr_rgba = (
+                np.frombuffer(fr.ldr_rgba8, dtype=np.uint8).reshape((fh, fw, 4)).astype(np.float32)
+                / 255.0
+            )
+            aovs = getattr(fr, "aovs_rgba32f", None) or {}
+            aov_by_name: dict[str, np.ndarray] = {}
+            for kind_key, mv in aovs.items():
+                k_name = getattr(kind_key, "name", str(kind_key)).upper()
+                arr = np.frombuffer(mv, dtype=np.float32).reshape((fh, fw, 4)).copy()
+                aov_by_name[k_name] = arr
+            depth_arr = aov_by_name.get("STAGE1_LINEAR_DEPTH")
+            normal_arr = aov_by_name.get("STAGE3_SHADING_NORMAL")
+            albedo_orm = aov_by_name.get("STAGE4_ALBEDO_ORM")
             out.append(
                 {
-                    "beauty_rgba": np.asarray(fr.beauty_rgba, dtype=np.float32),
-                    "world_normal_xyz": np.asarray(fr.world_normal_xyz, dtype=np.float32),
-                    "linear_depth_m": np.asarray(fr.linear_depth_m, dtype=np.float32),
-                    "albedo_rgb": np.asarray(fr.albedo_rgb, dtype=np.float32),
-                    "roughness_metallic": np.asarray(fr.roughness_metallic, dtype=np.float32),
-                    "entity_id_u32": np.asarray(fr.entity_id_u32, dtype=np.uint32),
+                    "view_id": str(fr.view_id),
+                    "width": fw,
+                    "height": fh,
+                    "beauty_rgba": ldr_rgba,
+                    "world_normal_xyz": (
+                        normal_arr[..., :3]
+                        if normal_arr is not None
+                        else np.zeros((fh, fw, 3), dtype=np.float32)
+                    ),
+                    "linear_depth_m": (
+                        depth_arr[..., 0]
+                        if depth_arr is not None
+                        else np.zeros((fh, fw), dtype=np.float32)
+                    ),
+                    "albedo_rgb": (
+                        albedo_orm[..., :3] if albedo_orm is not None else ldr_rgba[..., :3].copy()
+                    ),
+                    "roughness_metallic": (
+                        albedo_orm[..., 2:4]
+                        if albedo_orm is not None
+                        else np.zeros((fh, fw, 2), dtype=np.float32)
+                    ),
+                    "aovs_rgba32f": aov_by_name,
                     "renderer_provenance": "fulgur_headless_pbr",
                 }
             )
@@ -480,34 +519,43 @@ def verify_ground_contact_and_equilibrium_via_fulgur(
     except Exception as exc:
         raise BackendUnavailableError(
             f"Upstream 'fulgur.physics_verify' bindings unavailable: {exc}",
-            agent_fix_hint="Install fulgur>=1.19.1 with libfulgur_c (Fence F239-1 PR-239-05).",
+            agent_fix_hint="Install fulgur>=1.20.3 with libfulgur_c (PLAN-0239 Wave R).",
         ) from exc
     if cfg_cls is None or not callable(verify_fn):
         raise BackendUnavailableError(
             "fulgur.physics_verify lacks verify_kinematic_ground_contact_and_equilibrium.",
-            agent_fix_hint="Upgrade fulgur Python bindings to >=1.19.1 (PR-239-05).",
+            agent_fix_hint="Upgrade fulgur Python bindings to >=1.20.3 (PLAN-0239 Wave R).",
         )
     cfg = cfg_cls(
-        ground_y_m=float(ground_y_m),
+        ground_plane_y_m=float(ground_y_m),
         max_ground_clearance_m=float(max_ground_clearance_m),
-        max_penetration_m=float(max_penetration_m),
-        max_residual_disp_m=float(max_residual_disp_m),
-        solver_iterations=int(solver_iterations),
+        max_ground_penetration_m=float(max_penetration_m),
+        relaxation_steps=int(solver_iterations),
+        max_mean_displacement_m=float(max_residual_disp_m),
     )
-    pos = np.ascontiguousarray(positions_xyz, dtype=np.float32)
-    tris = (
-        np.ascontiguousarray(triangle_indices, dtype=np.uint32)
+    pos_2d = np.ascontiguousarray(positions_xyz, dtype=np.float32)
+    pos_flat = pos_2d.ravel().tolist()
+    tris_flat = (
+        np.ascontiguousarray(triangle_indices, dtype=np.uint32).ravel().tolist()
         if triangle_indices is not None
         else None
     )
-    rep = verify_fn(pos, tris, pinned_vertices=pinned_vertices, config=cfg)
+    rep = verify_fn(pos_flat, tris_flat, pinned_vertices=pinned_vertices, config=cfg)
+    signed_off = float(rep.signed_ground_offset_m)
     return {
         "passed": bool(rep.passed),
-        "is_floating": bool(rep.is_floating),
-        "has_ground_penetration": bool(rep.has_ground_penetration),
-        "min_height_above_ground_m": float(rep.min_height_above_ground_m),
-        "max_penetration_depth_m": float(rep.max_penetration_depth_m),
-        "equilibrium_max_disp_m": float(rep.equilibrium_max_disp_m),
-        "equilibrium_rms_disp_m": float(rep.equilibrium_rms_disp_m),
-        "contact_vertex_count": int(rep.contact_vertex_count),
+        "is_floating": bool(rep.floating_violation),
+        "has_ground_penetration": bool(rep.penetration_violation),
+        "floating_violation": bool(rep.floating_violation),
+        "penetration_violation": bool(rep.penetration_violation),
+        "min_vertex_y_m": float(rep.min_vertex_y_m),
+        "signed_ground_offset_m": signed_off,
+        "min_height_above_ground_m": max(0.0, signed_off),
+        "max_penetration_depth_m": max(0.0, -signed_off),
+        "mean_relaxation_disp_m": float(rep.mean_relaxation_disp_m),
+        "max_relaxation_disp_m": float(rep.max_relaxation_disp_m),
+        "equilibrium_max_disp_m": float(rep.max_relaxation_disp_m),
+        "equilibrium_mean_disp_m": float(rep.mean_relaxation_disp_m),
+        "equilibrium_score": float(rep.equilibrium_score),
+        "self_intersection_count": int(rep.self_intersection_count),
     }

@@ -431,7 +431,9 @@ def invert_gravity_rest_pose(
     # Final multi-posture physical consistency verification (standing, supine, lateral)
     _, vol0_final = compute_tet_edge_matrices(X0, tet_arr)
     min_det_rest = float(np.min(vol0_final * 6.0))
-    free_rest_centroid = np.mean(X0[free_mask], axis=0)
+    free_rest_centroid = (
+        np.mean(X0[free_mask], axis=0) if np.any(free_mask) else np.mean(X0, axis=0)
+    )
 
     posture_specs: list[tuple[str, tuple[float, float, float]]] = [
         ("standing", cfg.standing_gravity_mps2),
@@ -446,7 +448,11 @@ def invert_gravity_rest_pose(
         X_def, vol_drift_pct, det_def = solve_forward_static_equilibrium(
             X0, tet_arr, fixed, zones, g_vec, cfg
         )
-        shift_m = np.mean(X_def[free_mask], axis=0) - free_rest_centroid
+        shift_m = (
+            np.mean(X_def[free_mask], axis=0) - free_rest_centroid
+            if np.any(free_mask)
+            else np.zeros(3, dtype=np.float64)
+        )
         shift_mm = tuple(float(v * 1000.0) for v in shift_m.tolist())
         g_arr = np.asarray(g_vec, dtype=np.float64)
         g_norm = float(np.linalg.norm(g_arr))

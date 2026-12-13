@@ -197,11 +197,12 @@ class CameraConvention:
         if abs(p32 + 1.0) < 1e-6 and p22 > 0.0 and p23 > 0.0:
             return CameraConvention.FULGUR_FINITE_REVERSED_Z
 
-        # Vulkan RH_ZO [0, 1]: p22 = -far/(far-near) < 0, p23 = -(far*near)/(far-near) < 0, p32 == -1.
-        # Note: for any finite 0 < near < far, p22 = -far/(far-near) < -1.0 (not in (-1, 0)).
-        # Vulkan clip-space Y-flip sets p11 < 0; unflipped RH_ZO is disambiguated via (-1, 0) or z_near_hint.
+        # Vulkan RH_ZO [0, 1]: p22 = -far/(far-near) < -1.0, p23 = -(far*near)/(far-near) < 0, p32 == -1.
+        # Vulkan clip-space Y-flip sets p11 < 0; unflipped RH_ZO is disambiguated via p22 in (-1, 0)
+        # (non-standard/clamped) or z_near_hint. Note: never use p22 > -1.0 - 1e-6 because high far/near
+        # OpenGL matrices (e.g. near=0.01, far=25000 -> p22=-1.0000008) would be misclassified as Vulkan!
         if abs(p32 + 1.0) < 1e-6 and p22 < 0.0 and p23 < 0.0:
-            if p22 > -1.0 - 1e-6 or p11 < 0.0:
+            if p22 > -1.0 + 1e-9 or p11 < 0.0:
                 return CameraConvention.VULKAN_RH_ZO
             if (
                 z_near_hint is not None
@@ -655,7 +656,23 @@ class FGPPSequence:
                         proj_row, width, height, default_fov_deg=fov_deg
                     )
                     p22, p23 = proj_row[2, 2], proj_row[2, 3]
-                    raw_z_near = fr.get("z_near", raw.get("z_near"))
+                    raw_z_near = (
+                        fr.get("z_near")
+                        if fr.get("z_near") is not None
+                        else (
+                            fr.get("z_near_meters")
+                            if fr.get("z_near_meters") is not None
+                            else (
+                                fr.get("z_near_m")
+                                if fr.get("z_near_m") is not None
+                                else (
+                                    raw.get("z_near")
+                                    if raw.get("z_near") is not None
+                                    else raw.get("z_near_meters", raw.get("z_near_m"))
+                                )
+                            )
+                        )
+                    )
                     hint_near = float(raw_z_near) if isinstance(raw_z_near, (int, float)) else None
                     convention = CameraConvention.detect(proj_row, z_near_hint=hint_near)
 

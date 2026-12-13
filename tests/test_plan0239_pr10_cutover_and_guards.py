@@ -156,9 +156,40 @@ def test_mikktspace_tangent_normal_extractor_and_classical_ops_contract() -> Non
     assert nrm.shape == (16, 16, 3)
     assert np.all(np.isfinite(nrm))
 
-    # Typed classical ops wrappers are callable (return tuple or None when C++ .so absent)
-    res_bool = native_mesh_boolean(low_v, low_f, low_v, low_f, op="union")
-    assert res_bool is None or isinstance(res_bool, tuple)
+    # Typed classical ops wrappers are callable (use closed watertight cubes for exact CSG)
+    cube_a_v = np.array(
+        [
+            [0.0, 0.0, 0.0],
+            [1.0, 0.0, 0.0],
+            [1.0, 1.0, 0.0],
+            [0.0, 1.0, 0.0],
+            [0.0, 0.0, 1.0],
+            [1.0, 0.0, 1.0],
+            [1.0, 1.0, 1.0],
+            [0.0, 1.0, 1.0],
+        ],
+        dtype=np.float32,
+    )
+    cube_f = np.array(
+        [
+            [0, 2, 1],
+            [0, 3, 2],
+            [4, 5, 6],
+            [4, 6, 7],
+            [0, 1, 5],
+            [0, 5, 4],
+            [2, 3, 7],
+            [2, 7, 6],
+            [0, 4, 7],
+            [0, 7, 3],
+            [1, 2, 6],
+            [1, 6, 5],
+        ],
+        dtype=np.int32,
+    )
+    cube_b_v = cube_a_v + np.array([0.5, 0.0, 0.0], dtype=np.float32)
+    res_bool = native_mesh_boolean(cube_a_v, cube_f, cube_b_v, cube_f, op="union")
+    assert res_bool is None or (isinstance(res_bool, tuple) and len(res_bool[1]) > 0)
     assert callable(native_revolve_profile)
     assert callable(native_extrude_polygon_2d)
     assert callable(native_bevel_creases)

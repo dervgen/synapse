@@ -33,10 +33,26 @@ def run_worker(
     from synapse.couture.synth import COUTURE_CATEGORIES, CoutureSynthConfig, run_couture_synth
 
     inputs = request.get("inputs") if isinstance(request.get("inputs"), dict) else {}
-    raw_cat = str(request.get("category") or inputs.get("category") or "footwear").strip().lower()
+    params = request.get("params") if isinstance(request.get("params"), dict) else {}
+    raw_cat = (
+        str(
+            params.get("category")
+            or request.get("category")
+            or inputs.get("category")
+            or "footwear"
+        )
+        .strip()
+        .lower()
+    )
     category = raw_cat if raw_cat in COUTURE_CATEGORIES else "footwear"
-    image_ref = str(inputs.get("image_path") or request.get("image_path") or "couture_ref")
-    raw_out = request.get("out_dir") or inputs.get("out_dir")
+    image_ref = str(
+        inputs.get("image_path")
+        or inputs.get("ref")
+        or request.get("image_path")
+        or request.get("ref")
+        or "couture_ref"
+    )
+    raw_out = params.get("out_dir") or request.get("out_dir") or inputs.get("out_dir")
     out_dir = Path(str(raw_out)) if raw_out else Path(tempfile.mkdtemp(prefix="couture_synth_"))
 
     try:
@@ -109,7 +125,10 @@ def main(argv: list[str] | None = None) -> int:
         )
         return int(ExitCode.CONTRACT_ERROR)
     rc, payload = run_worker(req, model_dir=Path(args.model_dir) if args.model_dir else None)
-    sys.stdout.write(json.dumps(payload) + "\n")
+    serialized = json.dumps(payload) + "\n"
+    if rc != int(ExitCode.OK):
+        sys.stderr.write(serialized)
+    sys.stdout.write(serialized)
     return rc
 
 

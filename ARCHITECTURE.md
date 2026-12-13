@@ -9,7 +9,7 @@ stale_after: 2027-11-19T00:00:00Z
 ---
 # Synapse 整体目标审查、系统架构与跨文档对齐总纲 (Architecture & System Design SSOT)
 
-- **文档状态**: `Approved Architecture Baseline (v8.3.1 — PLAN-M97-M101, RFC 0145 46-Service Lockstep & RFC 0146 NB3/Anti-Distillation Sealed)`
+- **文档状态**: `Approved Architecture Baseline (v9.0.2 — PLAN-0239 AI 3D Asset Core + Wave R Real Cross-Repo Integration, RFC 0145 46-Service & RFC 0146 NB3/Anti-Distillation Sealed)`
 - **操作模型标识**: `[opus4.6]` / `[gemini4-hydrogen]` / `[gemini4-neon]` / `[gpt-5.2]`
 - **权威范围**:
   - `synapse` 仓库整体目标、系统分层架构、代码基线命名与跨仓定界；
@@ -22,7 +22,7 @@ stale_after: 2027-11-19T00:00:00Z
 
 ## 1. 核心定位与生态边界
 
-### 1.1 仓库定位（Layer 2.5 AI 原生 3D 资产构建流水线算法核 · `v8.3.1` 实态 → `v9.0` 目标转型）
+### 1.1 仓库定位（Layer 2.5 AI 原生 3D 资产构建流水线算法核 · `v9.0.2` 基线）
 > **`synapse` 是 DervGen 生态 Layer 2.5 的“面向电影与游戏生产的 AI 原生 3D 资产构建流水线算法核心（Python 算法 SDK、无状态 `JobBundleWorker` 执行核、受控单卡 GPU 推理侧车与 3D 资产评测基准）”。**
 
 > [!IMPORTANT]
@@ -33,13 +33,13 @@ stale_after: 2027-11-19T00:00:00Z
 >   2. **场景/空间定位/镜头/世界设定/情节中间语言库 → `wgp` (Layer 0.5)**：作为全生态统一语义中间语言库，向下编译为 `SceneStageIR`，并作为 `synapse` 大模型直接建模（`WGP-Geo`）的原生语义基底；
 >   3. **交互式 3D 工具与创作工作台 → `forgekit` 及其派生工坊**（`asset-forge` / `scene-forge` / `film-studio` / `avatar-stage` / `game-recon` / `grand-studio` / `kalpa`）：全部视口、交互编辑、审阅面板、MCP 工具与 Agent 会话编排、HITL `CommandIR` 录制审批与工坊 BFF 均归属工坊工具层；
 >   4. **云端算力、DAG 调度与资产 DAM → Go `foundary` / `render-farm` / `asset-vault`**；
->   5. **历史 CG↔神经视频生成互操作栈**：`v8.3.1` 代码库中仍保留 `adapters/`、`composite/`、`refine/` 及 50 场景视频基准（下文 `§3` 如实反映当前 `v8.3.1` 实装基线），将在 `PLAN-0239` 中逐步隔离为可选 `video_legacy` 域，不再作为 `synapse` 主定位。
+>   5. **历史 CG↔神经视频生成互操作栈**：已通过 `synapse.video_legacy` 隔离命名空间对外收口，不再作为 `synapse` 主定位。
 
 在生态中，`synapse` 以四种严格形态被调用：
 1. **Python 算法库 (`import synapse`)**：提供 AI 3D 重建与原生生成、AI 动捕与自动绑骨、LLM/VLM 大模型直接建模、写实人脸/数字人神经 PBR 与 AI 3D 质检等纯算法流水线 API，并在关键环节调用 `@aether` / `fulgur` / `caelum-core` 经典核与 `wgp` 中间语言；
 2. **无状态作业执行 CLI (`synapse worker run --bundle ...`)**：由 `render-farm`（Go）下发自洽 `JobBundle` 闭包启动单次容器进程，执行 3D 资产构建、质检或后训练阶段计算并退出；遵循确定性退出状态码（`0 / 10 / 20 / 30 / 40 / 42 / 43 / 50 / 60 / 61 / 62`）；
 3. **离线 3D 评测 CLI (`synapse-bench ...`)**：在 `ubuntu24` 或 GPU 节点上执行 `ReconBench-v1`、`FaceTexBench-v2`、`MotionBench`、`WGP-RoundTrip-Bench` 及历史往返评测，输出纯 JSON 与自包含 HTML 诊断报告；
-4. **受控单卡 GPU 容器推理侧车 (`python/dervgen_serving/`, `v1.1.0` · `RFC 0093/0099/0116`)**：受控于 Go `foundary` 的单卡 GPU 推理适配侧车（`127.0.0.1:8080`，Bearer 鉴权 + CORS 白名单 + 服务端权威 `strict_real_3d=True` Fail-Closed + `VRAMBudgetManager` LRU），严禁承担有状态业务 BFF/数据库/队列，且单向依赖 `synapse`。
+4. **受控单卡 GPU 容器推理侧车 (`python/dervgen_serving/`, `v1.1.2` · `RFC 0093/0099/0116`)**：受控于 Go `foundary` 的单卡 GPU 推理适配侧车（`127.0.0.1:8080`，Bearer 鉴权 + CORS 白名单 + 服务端权威 `strict_real_3d=True` Fail-Closed + `VRAMBudgetManager` LRU），严禁承担有状态业务 BFF/数据库/队列，且单向依赖 `synapse`。
 
 ### 1.2 跨仓协同拓扑与职责切分
 

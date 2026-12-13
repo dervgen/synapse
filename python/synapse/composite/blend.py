@@ -42,7 +42,7 @@ from synapse.style.aces_color import (
     linear_to_srgb,
     rgb_to_cielab,
     soft_knee_bounded_forward_tonemap,
-    soft_knee_inverse_tonemap,
+    soft_knee_bounded_inverse_tonemap,
     srgb_to_linear,
 )
 
@@ -643,9 +643,9 @@ def composite_optical_increments(
         if is_int:
             frame_srgb = frame_srgb / int_max
 
-        # 1. LDR → linear → soft-knee inverse tonemap → ACEScg.
+        # 1. LDR → linear → [0, 1)-bounded C1 soft-knee inverse tonemap → ACEScg.
         frame_linear = srgb_to_linear(frame_srgb)
-        frame_hdr = soft_knee_inverse_tonemap(frame_linear)
+        frame_hdr = soft_knee_bounded_inverse_tonemap(frame_linear)
         frame_acescg = linear_srgb_to_acescg(frame_hdr)
 
         # 2. Build guide from Cryptomatte boundary (preserve 3ch separation via weighted luminance).
