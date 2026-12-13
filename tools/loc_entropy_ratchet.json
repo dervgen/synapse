@@ -1,12 +1,12 @@
 {
   "python_legacy_ceilings": {
     "python/dervgen_serving/clip_embedding.py": 1049,
-    "python/dervgen_serving/server.py": 1168,
+    "python/dervgen_serving/server.py": 1150,
     "python/synapse/adapters/cloud.py": 1176,
     "python/synapse/adapters/scheduler.py": 1045,
     "python/synapse/adapters/vace.py": 1147,
     "python/synapse/adapters/wan.py": 1175,
-    "python/synapse/bench/domain_recon_bench.py": 1058,
+    "python/synapse/bench/domain_recon_bench.py": 1054,
     "python/synapse/bench/face_tex_bench.py": 884,
     "python/synapse/bench/face_tex_report.py": 889,
     "python/synapse/bench/face_tex_rig.py": 1448,
@@ -36,7 +36,7 @@
     "python/synapse/morph/revolve_calibrator.py": 926,
     "python/synapse/morph/sanitizer.py": 865,
     "python/synapse/pipeline/recon_e2e_eval.py": 874,
-    "python/synapse/pipeline/stages/recon.py": 891,
+    "python/synapse/pipeline/stages/recon.py": 889,
     "python/synapse/recon/_human_glb_io.py": 1135,
     "python/synapse/recon/face_tex/delight_pbr.py": 875,
     "python/synapse/recon/face_tex/fitting.py": 1038,
