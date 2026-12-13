@@ -203,6 +203,7 @@ class ReconBenchRunConfig:
     eval_resolution: int = 64
     surface_samples: int = 1024
     allow_synthetic_replay: bool = False
+    strict_real: bool = False
     render_thumbnails: bool = True
     export_traceboard: bool = False
 
@@ -215,6 +216,29 @@ def _load_gt_mesh(asset: ReconBenchAsset, data_dir: Path | None) -> tuple[np.nda
             return md.vertices.astype(np.float32), md.faces.astype(np.int32)
     recipe = asset.procedural_recipe or "chamfer_cube"
     return generate_recon_bench_procedural_mesh(recipe, metric_height_m=asset.metric_height_m)
+
+
+def _measure_cross_renderer_iou(
+    verts: np.ndarray,
+    faces: np.ndarray,
+    ev_rig: Any,
+    primary_views: list[Any],
+    *,
+    strict_real: bool = False,
+) -> float:
+    if strict_real:
+        raise BackendUnavailableError(
+            "ReconBench strict_real=True renderer='both' requires live Fulgur + Caelum hardware AOV renders.",
+            agent_fix_hint="Provide dual hardware AOV renders rather than software whitebox silhouettes (NEG-239-11).",
+        )
+    alt_views = render_whitebox_views_software(verts, faces, ev_rig, shading_mode="clay_normal")
+    ious: list[float] = []
+    for va, vb in zip(primary_views, alt_views, strict=False):
+        ma = np.asarray(va.mask) > 0.5
+        mb = np.asarray(vb.mask) > 0.5
+        union = int(np.sum(ma | mb))
+        ious.append(float(np.sum(ma & mb)) / float(union) if union > 0 else 1.0)
+    return float(np.mean(ious)) if ious else 0.0
 
 
 def _synthesize_fast_replay_mesh(
@@ -454,6 +478,11 @@ def run_recon_bench(
                     )
                     if replay_file is not None and replay_file.is_file():
                         recon_params["replay_mesh_path"] = str(replay_file)
+                    elif config.strict_real:
+                        raise BackendUnavailableError(
+                            f"ReconBench strict_real=True forbids synthetic perturbed-GT replay on {asset.asset_id!r}.",
+                            agent_fix_hint="Run real 3D model weights via Foundary serving sidecar (NEG-239-11).",
+                        )
                     elif config.mode == "fast" or config.allow_synthetic_replay:
                         # Inject deterministic fast-replay mesh directly via synthetic transport
                         rv, rf = _synthesize_fast_replay_mesh(asset, gt_v, gt_f)
@@ -548,7 +577,17 @@ def run_recon_bench(
                     anatomy_rois=asset.anatomy_rois or None,
                     novel_view_metrics=novel_vis,
                     quad_score_composite=quad_score,
-                    cross_renderer_iou=1.0 if config.renderer == "both" else None,
+                    cross_renderer_iou=(
+                        _measure_cross_renderer_iou(
+                            aln.aligned_verts_sim3,
+                            pred_f,
+                            ev_rig,
+                            pred_ev_views,
+                            strict_real=config.strict_real,
+                        )
+                        if config.renderer == "both"
+                        else None
+                    ),
                     n_samples=config.surface_samples,
                 )
                 viols = pol.evaluate_asset_hard_gates(report, asset)

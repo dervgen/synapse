@@ -430,6 +430,7 @@ def _evaluate_clip(
     data_dir: Path | None,
     hero_rigs_dir: Path | None,
     policy: MotionBenchGatePolicy,
+    strict_real: bool = False,
 ) -> ClipEvalOutcome:
     """Evaluate a single MotionBench clip in fast, cpu-replay, or live GPU mode."""
     # Tier F multi-person clips (multi_person_summary.json)
@@ -536,6 +537,11 @@ def _evaluate_clip(
         extract_sec_60f = elapsed * (60.0 / max(pred_kin.frame_count, 1))
         pred_cam_mats = _camera_trajectory_to_mats(ext.camera_trajectory)
     else:
+        if strict_real:
+            raise BackendUnavailableError(
+                f"MotionBench strict_real=True forbids CPU replay / tautological GT IK self-comparison on clip {clip.clip_id!r}.",
+                agent_fix_hint="Run MotionBench in gpu-nightly or gpu-weekly-all mode with real videos and weights (NEG-239-11).",
+            )
         # CPU fast / replay mode: replay pre-recorded motion.npz or deterministic classic GT
         replay_p = (
             data_dir / clip.replay_npz_relpath

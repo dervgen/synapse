@@ -2959,7 +2959,7 @@ wheels = [
 
 [[package]]
 name = "synapse"
-version = "8.3.1"
+version = "9.0.0"
 source = { editable = "." }
 dependencies = [
     { name = "numpy" },

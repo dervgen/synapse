@@ -17,6 +17,7 @@ from typing import Any
 
 import numpy as np
 
+from synapse.errors import BackendUnavailableError
 from synapse.metrics.image_quality import psnr_db, ssim
 from synapse.style.aces_color import ciede2000_delta_e, rgb_to_cielab
 
@@ -114,6 +115,7 @@ def compute_identity_similarity(
     gt: np.ndarray,
     *,
     mask: np.ndarray | None = None,
+    strict_real: bool = False,
 ) -> tuple[float, str]:
     """Compute facial identity cosine similarity from 1-D embeddings or 2-D RGB images."""
     a = np.asarray(pred, dtype=np.float64)
@@ -125,6 +127,13 @@ def compute_identity_similarity(
             return 0.0, "embedding_zero"
         cos_val = float(np.dot(a, b) / (na * nb))
         return float(np.clip(cos_val, -1.0, 1.0)), "embedding_cosine"
+
+    if strict_real:
+        raise BackendUnavailableError(
+            "compute_identity_similarity(strict_real=True) requires 1-D ArcFace/InsightFace embeddings; "
+            "refusing 8x8 RGB cpu_spatial_descriptor proxy (NEG-239-11).",
+            agent_fix_hint="Run real ArcFace/InsightFace embedding extraction before strict_real identity evaluation.",
+        )
 
     da = _extract_cpu_face_descriptor(a, mask=mask)
     db = _extract_cpu_face_descriptor(b, mask=mask)

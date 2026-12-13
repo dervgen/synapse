@@ -16,6 +16,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [9.0.0] — 2026-12-13
+
+### Changed, Added & Fixed (`PLAN-0239` · Waves `W0–W4` · `PR-239-02, 10, 11` · AI 3D Asset Core Rearchitecture)
+- **4 Canonical Hybrid AI + Classical 3D Asset Pipelines (`synapse.pipeline.hybrid_3d_pipelines`)**: Converged the 7 historical 3D pipelines into `Pipeline A` (AI 3D reconstruction & part generation + `@aether//geo` LOD/CoACD), `Pipeline B` (AI mocap/text-to-motion/auto-rigging & digital human + `@aether//animation` zero-slip IK), `Pipeline C` (LLM/VLM visual-closed-loop `.wgp` direct modeling + native `wgp@0.7.1` 5D verification + hierarchy-preserving `.glb`), and `Pipeline D1` (`Topic 04` frozen `Visual-JEV` QA + `judge_solver_hybrid` `Best-of-N` Test-Time Scaling with zero `training`/`rl`/`rsi` imports).
+- **Classical Kernels & Thin Sidecar Cutover (`PR-239-10`)**: Replaced dense `(3N, 3N)` dermal FEM with `O(V+T)` matrix-free PCG, switched WGP-Geo & Cage baking to `@aether//geo` + `fulgur@1.20.1`, retired `dervgen_serving/morph_http.py` (migrated to `forgekit@0.28.1`), and enforced `NEG-239-10` AST guards.
+- **Real Commercial Workers & Anti-Cheat Hardening (`PR-239-11` / `NEG-239-11`)**: Upgraded `trellis2_worker` to `Trellis2ImageTo3DPipeline` (`trellis2_4b`, forbidding v1 fallback) and `couture_synth_worker` to multi-part segmented OpenPBR `.glb`; fixed all 6 evaluation flaws across `CompositeRewardModel`, `AnalyticalPhysicsEvaluator`, `MuJoCoPhysicsEvaluator`, `ReconBench`, `FaceTexBench`, and `MotionBench`.
+
 ## [8.3.1] — 2026-12-13
 
 ### Fixed & Hardened (`RFC 0146` / `PLAN-0241 PR-241R-06` · `R241R-22`, `R241R-23`, `T241R-14`)

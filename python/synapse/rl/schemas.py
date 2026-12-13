@@ -72,6 +72,7 @@ class CompositeRewardConfig(BaseModel):
     mode: Literal["hard_veto", "grpo_shaped"] = "hard_veto"
     geometry_backend: Literal["auto", "native", "python"] = "auto"
     require_watertight: bool = False
+    strict_real: bool = False
     max_boundary_edge_ratio: float = Field(default=0.15, ge=0.0, le=1.0)
     hard_veto_reward: float = Field(default=-1.0, lt=0.0)
     grpo_base_penalty: float = Field(default=-0.5, lt=0.0)

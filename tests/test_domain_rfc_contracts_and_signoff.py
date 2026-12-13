@@ -539,7 +539,9 @@ def test_v8_1_0_and_serving_v1_1_0_version_parity() -> None:
     assert dervgen_serving.__version__ == serving_ver
     assert serving_ver == _DEFAULT_SERVING_VERSION
     assert tuple(int(p) for p in serving_ver.split(".")[:3]) >= (1, 1, 0)
-    assert any(dep == "synapse>=8.1.0" for dep in serving_py["project"]["dependencies"])
+    assert any(
+        dep in ("synapse>=8.1.0", "synapse>=9.0.0") for dep in serving_py["project"]["dependencies"]
+    )
 
 
 def test_v8_1_signoff_report_is_honest_and_passes_hygiene_guard() -> None:
