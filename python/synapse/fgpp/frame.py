@@ -241,13 +241,16 @@ class CameraConvention:
         if convention == CameraConvention.OPENGL:
             return out
         elif convention == CameraConvention.VULKAN_RH_ZO:
-            # Convert from [0,1] to [-1,1]: p22' = 2*p22 + 1, p23' = 2*p23
+            # Convert from [0,1] to [-1,1] and unflip Vulkan -Y clip axis if present
+            if float(out[1, 1]) < 0.0:
+                out[1, :] = -out[1, :]
             out[2, 2] = 2.0 * proj[2, 2] + 1.0
             out[2, 3] = 2.0 * proj[2, 3]
             return out
         elif convention == CameraConvention.FULGUR_INF_REVERSED_Z:
             # Infinite reversed-Z: p22=0, p32=-1, p23=z_near
-            # Reconstruct a standard OpenGL matrix with z_far = 10000 * z_near
+            if float(out[1, 1]) < 0.0:
+                out[1, :] = -out[1, :]
             z_near = float(proj[2, 3])
             z_far = 10000.0 * max(z_near, 1e-7)
             out[2, 2] = -(z_far + z_near) / (z_far - z_near)
@@ -255,6 +258,8 @@ class CameraConvention:
             return out
         elif convention == CameraConvention.FULGUR_FINITE_REVERSED_Z:
             # Finite reversed-Z: p22 = n/(f-n) > 0, p23 = f*n/(f-n) > 0
+            if float(out[1, 1]) < 0.0:
+                out[1, :] = -out[1, :]
             p22 = float(proj[2, 2])
             p23 = float(proj[2, 3])
             if p22 > 1e-12 and p23 > 0.0:

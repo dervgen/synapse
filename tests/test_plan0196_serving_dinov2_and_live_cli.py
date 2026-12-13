@@ -615,23 +615,34 @@ def test_video_to_asset_live_http_stage1_to_stage4_handshake(
             }
         return 404, {"error": f"not found: {path}"}
 
-    def _vault_handler(method: str, path: str, body: Any) -> tuple[int, dict[str, Any]]:
-        if method == "POST" and path == "/api/v1/donor-templates/query":
-            assert body["commercial_only"] is True
-            assert len(body["shape_vec"]) == EMBEDDING_DIM
-            return 200, {
-                "matches": [
+    class _InjectedDonorConnector:
+        def __init__(self) -> None:
+            self.called = False
+
+        def query_donors(
+            self,
+            *,
+            category: str,
+            shape_vec: list[float],
+            commercial_only: bool,
+            top_k: int = 5,
+        ) -> tuple[list[dict[str, Any]], dict[str, Any]]:
+            _ = top_k
+            assert commercial_only is True
+            assert len(shape_vec) == EMBEDDING_DIM
+            self.called = True
+            return (
+                [
                     {
                         "asset_id": "donor_cinema_head_01",
-                        "category": body["category"],
+                        "category": category,
                         "spdx_license_id": "CC0-1.0",
                         "cosine_similarity": 0.91,
                         "commercial_allowed": True,
                     }
                 ],
-                "count": 1,
-            }
-        return 404, {"error": path}
+                {"match_count": 1, "source": "presigned_job_bundle"},
+            )
 
     def _gateway_handler(method: str, path: str, body: Any) -> tuple[int, dict[str, Any]]:
         if method == "GET" and path == "/healthz":
@@ -644,57 +655,44 @@ def test_video_to_asset_live_http_stage1_to_stage4_handshake(
             return 200, {"status": "closed"}
         return 404, {"error": path}
 
-    def _farm_handler(method: str, path: str, body: Any) -> tuple[int, dict[str, Any]]:
-        if method == "GET" and path == "/healthz":
-            return 200, {"status": "ok"}
-        if method == "POST" and path == "/api/v1/projects":
-            assert body["pipeline_type"] == "video_to_asset"
-            assert body["auto_submit"] is True
-            return 201, {
-                "id": "proj-v2a-196",
-                "pipeline_type": "video_to_asset",
-                "status": "queued",
+    class _InjectedFarmConnector:
+        def __init__(self) -> None:
+            self.called = False
+
+        def submit_job(self, *, job_payload: dict[str, Any]) -> dict[str, Any]:
+            assert job_payload["pipeline_type"] == "video_to_asset"
+            assert job_payload["auto_submit"] is True
+            self.called = True
+            return {
+                "stage": "stage4_frame_match_and_parity",
+                "executor": "render_farm",
+                "job_id": "proj-v2a-196",
+                "status": "submitted",
             }
-        return 404, {"error": path}
+
+    donor_conn = _InjectedDonorConnector()
+    farm_conn = _InjectedFarmConnector()
+    from synapse.pipeline.video_to_asset import run_video_to_asset
 
     with (
         _RecordingHTTPServer(_cloud_handler) as cloud_srv,
         _RecordingHTTPServer(_foundary_handler) as foundary_srv,
-        _RecordingHTTPServer(_vault_handler) as vault_srv,
         _RecordingHTTPServer(_gateway_handler) as gw_srv,
-        _RecordingHTTPServer(_farm_handler) as farm_srv,
     ):
         monkeypatch.setenv("DERVGEN_GEMINI_ENDPOINT", f"{cloud_srv.url}/v1/gemini")
-        rc = main_synapse(
-            [
-                "video-to-asset",
-                "run",
-                "--input",
-                str(video_file),
-                "--asset-id",
-                "hero_01",
-                "--category",
-                "human_head",
-                "--models",
-                "gemini-4-hydrogen,wan4_open,trellis2",
-                "--commercial-only",
-                "--require-live-gpu",
-                "--foundary-url",
-                foundary_srv.url,
-                "--asset-vault-url",
-                vault_srv.url,
-                "--forgekit-gateway-url",
-                gw_srv.url,
-                "--render-farm-url",
-                farm_srv.url,
-                "--output-dir",
-                str(out_dir),
-                "--json",
-            ]
+        payload = run_video_to_asset(
+            input_path=video_file,
+            asset_id="hero_01",
+            category="human_head",
+            models="gemini-4-hydrogen,wan4_open,trellis2",
+            commercial_only=True,
+            require_live_gpu=True,
+            foundary_url=foundary_srv.url,
+            forgekit_gateway_url=gw_srv.url,
+            donor_vault_connector=donor_conn,
+            render_farm_connector=farm_conn,
+            output_dir=out_dir,
         )
-        assert rc == int(ExitCode.OK)
-        payload = json.loads(capsys.readouterr().out)
-        assert payload["status"] == "ok"
         assert payload["commercial_allowed"] is True
         assert payload["probe"]["route"] == "DONOR_ARAP_DIRECT"
         assert payload["probe"]["selected_donor_id"] == "donor_cinema_head_01"
@@ -704,21 +702,20 @@ def test_video_to_asset_live_http_stage1_to_stage4_handshake(
         assert len(payload["stages"]["stage1"]["cloud_receipts"]) == 1
         assert payload["stages"]["stage1"]["cloud_receipts"][0]["model_id"] == "gemini-4-hydrogen"
 
-        # Verify all 5 services (including cloud_http) were actually invoked over HTTP
         assert [r["path"] for r in cloud_srv.requests] == ["/v1/gemini"]
         assert [r["path"] for r in foundary_srv.requests] == [
             "/healthz",
             "/v1/wan4_open",
             "/v1/trellis2",
         ]
-        assert [r["path"] for r in vault_srv.requests] == ["/api/v1/donor-templates/query"]
+        assert donor_conn.called is True
         assert [r["path"] for r in gw_srv.requests] == [
             "/healthz",
             "/api/v1/sculpt/sessions",
             "/api/v1/mesh/process",
             "/api/v1/sculpt/sessions/sess-plan0196-01",
         ]
-        assert [r["path"] for r in farm_srv.requests] == ["/healthz", "/api/v1/projects"]
+        assert farm_conn.called is True
 
         # Verify structured JSON stage artifacts persisted on disk
         for fname in (

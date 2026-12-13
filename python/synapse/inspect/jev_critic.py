@@ -1,18 +1,4 @@
-"""Visual Jev & QuadJev calibrated logits critic for 3D asset defect detection.
-
-Provides:
-- ``JevTransportProtocol``: Protocol for VLM logprobs endpoints
-- ``HttpJevTransport``: HTTP transport for remote VLM logprobs endpoints (OpenAI/vLLM)
-- ``CascadeJevTransport``: 7B -> 72B gray-zone escalating transport
-- ``MockJevTransport``: Deterministic 13-probe test transport
-- ``JevProbeSpec`` & ``PROBE_REGISTRY``: 13-probe taxonomy across geometry/topology/rigging/texture
-- ``JevViewBundle``: <=8-image per-request multimodal view router with prefix-cache grouping
-- ``VisualJevCritic``: 6-probe temperature-scaled appearance/geometry critic (v2.1.0)
-- ``QuadJevCritic``: Full 13-probe Quad/Rig/UV + appearance critic (v2.1.0)
-- ``EnsembleJevCritic``: Multi-critic weighted ensemble with partial-failure tolerance
-
-Heavy dependencies are NOT required for this module (pure math + stdlib + numpy + pydantic).
-"""
+"""Visual Jev & QuadJev calibrated logits critic for 3D asset defect detection (pure math + stdlib + numpy + pydantic)."""
 
 from __future__ import annotations
 
@@ -38,6 +24,7 @@ from synapse.inspect.schemas import (
     ViewMode,
 )
 from synapse.observability import get_probe
+from synapse.render_core.provenance_guard import assert_real_pbr_for_perceptual_judge
 
 MAX_IMAGES_PER_PROMPT: int = 8
 MAX_MACRO_ROIS_PER_PROBE: int = 2
@@ -336,11 +323,6 @@ class JevViewBundle:
         return selected
 
 
-# -------------------------------------------------------------------
-# Transport protocol
-# -------------------------------------------------------------------
-
-
 @runtime_checkable
 class JevTransportProtocol(Protocol):
     """Protocol for VLM logprobs query endpoints."""
@@ -350,22 +332,8 @@ class JevTransportProtocol(Protocol):
         image_uris: list[str],
         prompt: str,
     ) -> dict[str, float]:
-        """Return top-token log-probabilities.
-
-        Args:
-            image_uris: URIs to inspection images (``<= 8``).
-            prompt: Binary Yes/No probe prompt.
-
-        Returns:
-            Mapping of token string to its log-probability,
-            e.g. ``{"Yes": -0.5, "No": -1.2}``.
-        """
+        """Return top-token log-probabilities for ``<= 8`` inspection images."""
         ...
-
-
-# -------------------------------------------------------------------
-# HTTP transport for OpenAI / vLLM endpoints
-# -------------------------------------------------------------------
 
 
 class HttpJevTransport:
@@ -815,6 +783,9 @@ class VisualJevCritic:
         view_bundle: JevViewBundle | Mapping[ViewMode, Sequence[str]] | None = None,
     ) -> InspectionReport:
         """Run all active defect probes and assemble an ``InspectionReport``."""
+        assert_real_pbr_for_perceptual_judge(
+            (image_uris, view_bundle), judge_name="VisualJevCritic"
+        )
         try:
             planned = self._plan_probe_queries(image_uris, view_bundle)
             defects: list[DefectAnnotation3D] = []

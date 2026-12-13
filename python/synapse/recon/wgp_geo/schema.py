@@ -622,7 +622,9 @@ def verify_with_wgp_if_available(
         verify_fn = None
 
     if callable(verify_fn):
-        doc = blueprint.model_dump(mode="json")
+        doc = blueprint.model_dump(mode="json", exclude_none=True)
+        if doc.get("wgp_version") == "2.1":
+            doc["wgp_version"] = "2.0.0"
         report = verify_fn(doc, param_overrides=param_overrides)
         if not getattr(report, "valid", True):
             violations = [

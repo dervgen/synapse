@@ -71,15 +71,22 @@ def _polar_rotation_batch(F: NDArray[np.float64]) -> NDArray[np.float64]:
     return R
 
 
-def _assemble_corotational_force_and_stiffness(
+def _prepare_corotational_sparse_operator(
     rest_dm_inv: NDArray[np.float64],
     rest_volumes: NDArray[np.float64],
     mu: NDArray[np.float64],
     lam: NDArray[np.float64],
     positions: NDArray[np.float64],
     tets: NDArray[np.int32],
-) -> tuple[NDArray[np.float64], NDArray[np.float64], float]:
-    """Assemble global internal nodal forces (N, 3) and corotational stiffness (3N, 3N)."""
+) -> tuple[
+    NDArray[np.float64], NDArray[np.float64], NDArray[np.float64], NDArray[np.float64], float
+]:
+    """Compute nodal forces ``(N, 3)``, tet shape gradients ``(T, 4, 3)``, polar ``R (T, 3, 3)``, and Jacobi diagonal ``(N, 3)``.
+
+    Eliminates the dense ``(3N, 3N)`` float64 matrix allocation (22.9 GB on GNM-v3) in favor of an
+    exact ``O(V + T)`` matrix-free corotational operator solved via Preconditioned Conjugate Gradient
+    (PLAN-0239 PR-239-10 / G239-10).
+    """
     n_verts = int(positions.shape[0])
     n_tets = int(tets.shape[0])
 
@@ -99,12 +106,10 @@ def _assemble_corotational_force_and_stiffness(
 
     # First Piola-Kirchhoff stress P = 2*mu*(F - R) + lam*tr(R^T F - I)*R
     P = 2.0 * mu[:, None, None] * (F - R) + (lam * tr_strain)[:, None, None] * R
-    # H = -V * P * Dm^{-T}
     dm_inv_t = np.swapaxes(rest_dm_inv, 1, 2)
     H = -rest_volumes[:, None, None] * (P @ dm_inv_t)  # (T, 3, 3)
 
     f_int = np.zeros((n_verts, 3), dtype=np.float64)
-    # Columns 0,1,2 of H are forces on nodes 1,2,3; node 0 gets negative sum
     f1 = H[:, :, 0]
     f2 = H[:, :, 1]
     f3 = H[:, :, 2]
@@ -114,42 +119,119 @@ def _assemble_corotational_force_and_stiffness(
     np.add.at(f_int, tets[:, 2], f2)
     np.add.at(f_int, tets[:, 3], f3)
 
-    # Assemble positive-definite corotational tangent stiffness K = sum_e R_e K_e0 R_e^T
-    # Using exact small-strain reference B-matrix rotated by R_e (symmetric SPD)
-    K = np.zeros((3 * n_verts, 3 * n_verts), dtype=np.float64)
-    # Precompute shape gradients in reference coordinates: grad N_1..3 are rows of Dm^{-1}
-    g1 = rest_dm_inv[:, 0, :]  # (T, 3)
+    g1 = rest_dm_inv[:, 0, :]
     g2 = rest_dm_inv[:, 1, :]
     g3 = rest_dm_inv[:, 2, :]
     g0 = -(g1 + g2 + g3)
     grads = np.stack([g0, g1, g2, g3], axis=1)  # (T, 4, 3)
-    # Rotate shape gradients into world frame via R_e: g_rot = grads @ R^T
-    g_rot = np.einsum("tai,tji->taj", grads, R)  # (T, 4, 3)
 
-    eye3 = np.eye(3, dtype=np.float64)
-    for e in range(n_tets):
-        ve = float(rest_volumes[e])
-        mue = float(mu[e])
-        lame = float(lam[e])
-        gr = g_rot[e]  # (4, 3)
-        nodes = tets[e]
-        for a in range(4):
-            ga = gr[a]
-            ia = 3 * int(nodes[a])
-            for b in range(a, 4):
-                gb = gr[b]
-                ib = 3 * int(nodes[b])
-                # Exact linear-elastic 3x3 block: V * [mu*(ga.gb)*I + mu*(gb ga^T) + lam*(ga gb^T)]
-                kab = ve * (
-                    mue * float(np.dot(ga, gb)) * eye3
-                    + mue * np.outer(gb, ga)
-                    + lame * np.outer(ga, gb)
-                )
-                K[ia : ia + 3, ib : ib + 3] += kab
-                if a != b:
-                    K[ib : ib + 3, ia : ia + 3] += kab.T
+    g_norm2 = np.sum(grads * grads, axis=2, keepdims=True)  # (T, 4, 1)
+    rg = np.einsum("tij,taj->tai", R, grads)  # (T, 4, 3)
+    tet_diag = rest_volumes[:, None, None] * (
+        2.0 * mu[:, None, None] * g_norm2 + lam[:, None, None] * (rg * rg)
+    )
+    diag_k = np.zeros((n_verts, 3), dtype=np.float64)
+    for a in range(4):
+        np.add.at(diag_k, tets[:, a], tet_diag[:, a, :])
 
-    return f_int, K, min_det
+    return f_int, grads, R, diag_k, min_det
+
+
+def _apply_corotational_stiffness_matvec(
+    rest_volumes: NDArray[np.float64],
+    mu: NDArray[np.float64],
+    lam: NDArray[np.float64],
+    grads: NDArray[np.float64],
+    rot_r: NDArray[np.float64],
+    tets: NDArray[np.int32],
+    u_full: NDArray[np.float64],
+    diag_reg: float,
+) -> NDArray[np.float64]:
+    """Evaluate exact ``(K + diag_reg * I) u`` in ``O(V + T)`` memory without materializing ``K``."""
+    u_tet = u_full[tets]  # (T, 4, 3)
+    df = np.einsum("tai,taj->tij", u_tet, grads)  # (T, 3, 3)
+    tr_rt_df = np.einsum("tij,tij->t", rot_r, df)  # (T,)
+    dp = 2.0 * mu[:, None, None] * df + (lam * tr_rt_df)[:, None, None] * rot_r  # (T, 3, 3)
+    ku_tet = rest_volumes[:, None, None] * np.einsum("tij,taj->tai", dp, grads)  # (T, 4, 3)
+
+    out = diag_reg * u_full
+    for a in range(4):
+        np.add.at(out, tets[:, a], ku_tet[:, a, :])
+    return out
+
+
+def _solve_free_displacements_pcg(
+    rest_volumes: NDArray[np.float64],
+    mu: NDArray[np.float64],
+    lam: NDArray[np.float64],
+    grads: NDArray[np.float64],
+    rot_r: NDArray[np.float64],
+    diag_k: NDArray[np.float64],
+    tets: NDArray[np.int32],
+    free_mask: NDArray[np.bool_],
+    rhs_full: NDArray[np.float64],
+) -> NDArray[np.float64]:
+    """Solve ``(K_ff + diag_reg * I) du_free = rhs_free`` via Jacobi-preconditioned CG."""
+    n_verts = int(rhs_full.shape[0])
+    du_full = np.zeros((n_verts, 3), dtype=np.float64)
+    n_free = int(np.count_nonzero(free_mask))
+    if n_free == 0:
+        return du_full
+
+    diag_free = diag_k[free_mask]
+    diag_scale = max(float(np.mean(diag_free)) * 1e-9, 1e-12)
+    denom = diag_free + diag_scale
+    if np.any(denom <= 0.0) or not np.all(np.isfinite(denom)):
+        raise PhysicsSolverError(
+            "NEG-AV83-03 violation: non-positive stiffness diagonal during matrix-free PCG solve.",
+            agent_fix_hint="Verify boundary anchors and positive-volume tetrahedra.",
+        )
+    inv_m = 1.0 / denom
+
+    r = rhs_full[free_mask].copy()
+    r0_norm = float(np.linalg.norm(r))
+    if r0_norm <= 1e-15:
+        return du_full
+
+    z = inv_m * r
+    p = z.copy()
+    rz = float(np.sum(r * z))
+    max_cg_iters = min(max(3 * n_free + 16, 64), 1024)
+    p_full = np.zeros((n_verts, 3), dtype=np.float64)
+
+    for _ in range(max_cg_iters):
+        p_norm2 = float(np.sum(p * p))
+        if p_norm2 <= 1e-30 or rz <= 1e-30:
+            break
+        p_full.fill(0.0)
+        p_full[free_mask] = p
+        ap = _apply_corotational_stiffness_matvec(
+            rest_volumes, mu, lam, grads, rot_r, tets, p_full, diag_scale
+        )[free_mask]
+        pap = float(np.sum(p * ap))
+        if not math.isfinite(pap) or pap <= 0.0:
+            raise PhysicsSolverError(
+                "NEG-AV83-03 violation: non-SPD stiffness operator encountered in matrix-free PCG.",
+                agent_fix_hint="Verify boundary anchors and positive-volume tetrahedra.",
+            )
+        alpha = rz / pap
+        du_full[free_mask] += alpha * p
+        r = r - alpha * ap
+        if float(np.linalg.norm(r)) <= 1e-11 * r0_norm:
+            break
+        z = inv_m * r
+        rz_new = float(np.sum(r * z))
+        if rz_new <= 1e-30:
+            break
+        p = z + (rz_new / rz) * p
+        rz = rz_new
+
+    if not np.all(np.isfinite(du_full)):
+        raise PhysicsSolverError(
+            "NEG-AV83-03 violation: non-finite displacement encountered in FEM solve.",
+            agent_fix_hint="Check stiffness/density conditioning and retry.",
+        )
+    return du_full
 
 
 def solve_forward_static_equilibrium(
@@ -213,44 +295,23 @@ def solve_forward_static_equilibrium(
     g_vec = np.asarray(gravity_vec_mps2, dtype=np.float64).reshape(1, 3)
     f_ext = masses[:, None] * g_vec  # (N, 3)
 
-    free_verts = np.flatnonzero(~fixed)
-    free_dofs = np.concatenate([3 * free_verts + c for c in range(3)])
-    free_dofs.sort()
+    free_mask = ~fixed
 
     X = X0.copy()
     min_det = min_det0
     for _step in range(cfg.newton_max_steps):
-        f_int, K, min_det = _assemble_corotational_force_and_stiffness(
+        f_int, grads, rot_r, diag_k, min_det = _prepare_corotational_sparse_operator(
             dm0_inv, vol0, mu, lam, X, tet_arr
         )
         # Residual r = f_ext + f_int (at equilibrium f_int + f_ext = 0)
-        res = (f_ext + f_int).reshape(-1)
-        r_free = res[free_dofs]
+        res_mat = f_ext + f_int
+        r_free = res_mat[free_mask].reshape(-1)
         if float(np.linalg.norm(r_free, ord=np.inf)) < 1e-7:
             break
 
-        K_ff = K[np.ix_(free_dofs, free_dofs)]
-        # Mild Tikhonov regularization for numerical robustness
-        diag_scale = max(float(np.mean(np.diag(K_ff))) * 1e-9, 1e-12)
-        K_ff[np.diag_indices_from(K_ff)] += diag_scale
-
-        try:
-            du_free = np.linalg.solve(K_ff, r_free)
-        except np.linalg.LinAlgError as exc:
-            raise PhysicsSolverError(
-                f"NEG-AV83-03 violation: singular stiffness matrix during equilibrium solve: {exc}",
-                agent_fix_hint="Verify boundary anchors and positive-volume tetrahedra.",
-            ) from exc
-
-        if not np.all(np.isfinite(du_free)):
-            raise PhysicsSolverError(
-                "NEG-AV83-03 violation: non-finite displacement encountered in FEM solve.",
-                agent_fix_hint="Check stiffness/density conditioning and retry.",
-            )
-
-        du_full = np.zeros(3 * n_verts, dtype=np.float64)
-        du_full[free_dofs] = du_free
-        du_mat = du_full.reshape(n_verts, 3)
+        du_mat = _solve_free_displacements_pcg(
+            vol0, mu, lam, grads, rot_r, diag_k, tet_arr, free_mask, res_mat
+        )
 
         # Backtracking line search to guarantee det(D_s) > 0 at every step
         alpha = 1.0

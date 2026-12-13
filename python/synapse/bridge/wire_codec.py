@@ -133,7 +133,9 @@ def generate_traceparent() -> str:
 
 def select_default_cuda_dtype(torch_mod: Any, device: str) -> Any:
     """Select ``bfloat16`` on Ampere+ (SM >= 8.0), ``float16`` on Turing/Volta (e.g. T4 SM 7.5), else ``float32``."""
-    if str(device).startswith("cuda") and torch_mod.cuda.is_available():
+    is_avail_fn = getattr(torch_mod.cuda, "is_available", None)
+    cuda_ok = bool(is_avail_fn()) if callable(is_avail_fn) else True
+    if str(device).startswith("cuda") and cuda_ok:
         try:
             bf16_supported = bool(torch_mod.cuda.is_bf16_supported())
         except Exception:

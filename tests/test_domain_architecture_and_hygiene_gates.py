@@ -226,13 +226,13 @@ def test_neg_m98_04_zero_http_status_in_synapse_layer() -> None:
     assert hits == [], f"Found forbidden HTTPStatus in python/synapse/: {hits}"
     assert not (synapse_root / "morph" / "http_service.py").exists()
     assert not (synapse_root / "morph" / "cli.py").exists()
+    assert not (REPO_ROOT / "python" / "dervgen_serving" / "morph_http.py").exists()
 
-    from dervgen_serving.morph_http import execute_morph_http_request, morph_health_payload
     from synapse.cli._morph import dispatch_morph, register_morph_subparser
+    from synapse.morph.metrics_report import build_measured_metrics_payload
     from synapse.morph.spec_loader import load_morph_spec_payload
 
-    assert callable(execute_morph_http_request)
-    assert callable(morph_health_payload)
+    assert callable(build_measured_metrics_payload)
     assert callable(register_morph_subparser)
     assert callable(dispatch_morph)
     assert callable(load_morph_spec_payload)

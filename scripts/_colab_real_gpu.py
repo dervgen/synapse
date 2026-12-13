@@ -1352,11 +1352,7 @@ def verify_e7_real_gpu(
     has_wan_weights_fn: Callable[[str], bool],
     wan_model_path: Path | None = None,
 ) -> dict[str, Any]:
-    """E7 (`real-gpu`): online FlowGRPOTrainer on real 5D Wan DiT + real VAE-decoded rewards.
-
-    Strictly forbids ``build_mock_dit_backbone``, stick-figure pseudo-oracles, and
-    sets ``allow_proxy_candidate=False`` using :class:`WanVaeDecodedCandidateBuilder`.
-    """
+    """E7 (`real-gpu`): online FlowGRPOTrainer on real 5D Wan DiT + real VAE-decoded rewards."""
     torch = _require_cuda(gpu_profile)
     if importlib.util.find_spec("safetensors") is None:
         raise BackendUnavailableError(
@@ -1364,7 +1360,6 @@ def verify_e7_real_gpu(
             agent_fix_hint="Install safetensors via `pip install safetensors`.",
         )
 
-    from safetensors.numpy import load_file
     from synapse.rl.flow_grpo import WanVaeDecodedCandidateBuilder, run_flow_grpo_training
     from synapse.training.backbone import load_real_dit_backbone
 
@@ -1379,6 +1374,8 @@ def verify_e7_real_gpu(
     # Load real 5D Wan DiT backbone & real Wan VAE on CUDA (ZERO mock/stick-figure fallback)
     dit_model = load_real_dit_backbone(model_id, torch_dtype=torch_dtype, device="cuda")
     wan_vae = _load_real_wan_vae(model_id, torch_dtype=torch_dtype, device="cuda")
+    from safetensors.numpy import load_file
+
     vae_candidate_builder = WanVaeDecodedCandidateBuilder(wan_vae)
 
     cfg_obj = getattr(dit_model, "config", None)

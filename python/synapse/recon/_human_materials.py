@@ -15,27 +15,31 @@ from synapse.recon._human_rig import (
 )
 
 # RFC 0091 MaterialCategory (0..18) canonical 19-class SSOT aligned 1:1 with aether/asset_ir/material_ir.h
-MATERIAL_CATEGORY_NAMES: dict[int, str] = {
-    0: "GenericDielectric",
-    1: "Skin",
-    2: "Eye",
-    3: "Hair",
-    4: "HosieryWeave",
-    5: "SilkSatin",
-    6: "Leather",
-    7: "WoodVarnished",
-    8: "MarbleStone",
-    9: "PreciousMetal",
-    10: "Gemstone",
-    11: "EmissiveScreen",
-    12: "Foliage",
-    13: "NailKeratin",
-    14: "CrystalQuartz",
-    15: "KnitSweater",
-    16: "LingerieLace",
-    17: "NacreHornButton",
-    18: "ScreenDisplay",
-}
+MATERIAL_CATEGORY_NAMES: dict[int, str] = dict(
+    enumerate(
+        (
+            "GenericDielectric",
+            "Skin",
+            "Eye",
+            "Hair",
+            "HosieryWeave",
+            "SilkSatin",
+            "Leather",
+            "WoodVarnished",
+            "MarbleStone",
+            "PreciousMetal",
+            "Gemstone",
+            "EmissiveScreen",
+            "Foliage",
+            "NailKeratin",
+            "CrystalQuartz",
+            "KnitSweater",
+            "LingerieLace",
+            "NacreHornButton",
+            "ScreenDisplay",
+        )
+    )
+)
 
 
 def _compute_toksvig_and_wrinkle_from_normals(
@@ -124,6 +128,7 @@ def build_material_descriptor_for_slot(
         slot_name, WEARABLE_SLOT_DEFAULTS["custom"]
     )
     if base_srgb is None:
+        gold = (0.92, 0.78, 0.38, 1.0)
         palette: dict[str, tuple[float, float, float, float]] = {
             "body_skin": (0.82, 0.65, 0.54, 1.0),
             "hair_scalp": (0.18, 0.13, 0.10, 1.0),
@@ -134,17 +139,21 @@ def build_material_descriptor_for_slot(
             "apparel_outer": (0.18, 0.22, 0.28, 1.0),
             "footwear": (0.20, 0.16, 0.14, 1.0),
             "gloves": (0.22, 0.18, 0.16, 1.0),
-            "necklace": (0.92, 0.78, 0.38, 1.0),
             "brooch": (0.90, 0.76, 0.35, 1.0),
-            "bracelet_l": (0.92, 0.78, 0.38, 1.0),
-            "bracelet_r": (0.92, 0.78, 0.38, 1.0),
-            "anklet_l": (0.92, 0.78, 0.38, 1.0),
-            "anklet_r": (0.92, 0.78, 0.38, 1.0),
-            "earring_l": (0.92, 0.78, 0.38, 1.0),
-            "earring_r": (0.92, 0.78, 0.38, 1.0),
-            "ring": (0.92, 0.78, 0.38, 1.0),
         }
-        base_srgb = palette.get(slot_name, (0.72, 0.72, 0.72, 1.0))
+        if slot_name in {
+            "necklace",
+            "bracelet_l",
+            "bracelet_r",
+            "anklet_l",
+            "anklet_r",
+            "earring_l",
+            "earring_r",
+            "ring",
+        }:
+            base_srgb = gold
+        else:
+            base_srgb = palette.get(slot_name, (0.72, 0.72, 0.72, 1.0))
 
     lin_rgb = srgb_to_linear(np.asarray(base_srgb[:3], dtype=np.float64).reshape(1, 3))
     acescg_rgb = linear_srgb_to_acescg(lin_rgb).reshape(3)
@@ -168,117 +177,110 @@ def build_material_descriptor_for_slot(
     }
 
 
+def _make_gnm_udim_mat(
+    name: str,
+    tile: int,
+    cat: int,
+    base_rgba: list[float],
+    roughness: float,
+    *,
+    alpha_mode: str = "OPAQUE",
+    extras: dict[str, Any] | None = None,
+    **opt_fields: Any,
+) -> dict[str, Any]:
+    mat: dict[str, Any] = {
+        "name": name,
+        "udim_tile": tile,
+        "material_category": cat,
+        "material_category_name": MATERIAL_CATEGORY_NAMES[cat],
+        "base_color_factor": base_rgba,
+        "metallic_factor": 0.0,
+        "roughness_factor": roughness,
+        "alpha_mode": alpha_mode,
+        "extras": {"gnm_udim_tile": tile, **(extras or {})},
+    }
+    mat.update(opt_fields)
+    return mat
+
+
 def build_gnm_udim_material_descriptors(
     *,
     pbr_pack: Any = None,
     texture_rel_paths: dict[str, str] | None = None,
 ) -> list[dict[str, Any]]:
-    """Build 7 MaterialIR-v2 / glTF material descriptors for GNM UDIM tiles ``1001..1007``.
-
-    Strictly adheres to existing ``aether/asset_ir/material_ir.h`` ``MaterialCategory`` enum
-    values (0=GenericDielectric, 1=Skin, 2=Eye) without modifying Layer 0 ``aether``.
-    """
+    """Build 7 MaterialIR-v2 / glTF material descriptors for GNM UDIM tiles ``1001..1007``."""
     tex_paths = texture_rel_paths or {}
     skin_rough = (
         float(np.clip(float(np.mean(pbr_pack.roughness)), 0.22, 0.88))
         if pbr_pack is not None and hasattr(pbr_pack, "roughness")
         else 0.44
     )
-    skin_mat: dict[str, Any] = {
-        "name": "gnm_udim_1001_skin",
-        "udim_tile": 1001,
-        "material_category": 1,
-        "material_category_name": MATERIAL_CATEGORY_NAMES[1],
-        "base_color_factor": [0.80, 0.62, 0.52, 1.0],
-        "metallic_factor": 0.0,
-        "roughness_factor": skin_rough,
-        "subsurface": 1.0,
-        "alpha_mode": "OPAQUE",
-        "extras": {
-            "gnm_udim_tile": 1001,
-            "gnm_component": "skin",
-            "albedo_path": tex_paths.get("albedo", ""),
-            "normal_path": tex_paths.get("normal", ""),
-        },
+    skin_extras: dict[str, Any] = {
+        "gnm_component": "skin",
+        "albedo_path": tex_paths.get("albedo", ""),
+        "normal_path": tex_paths.get("normal", ""),
     }
     if pbr_pack is not None and hasattr(pbr_pack, "to_material_ir_v2_dict"):
-        skin_mat["extras"]["material_ir_v2"] = pbr_pack.to_material_ir_v2_dict(tex_paths)
+        skin_extras["material_ir_v2"] = pbr_pack.to_material_ir_v2_dict(tex_paths)
+    skin_mat = _make_gnm_udim_mat(
+        "gnm_udim_1001_skin",
+        1001,
+        1,
+        [0.80, 0.62, 0.52, 1.0],
+        skin_rough,
+        subsurface=1.0,
+        extras=skin_extras,
+    )
 
-    def _eye_interior(tile: int, side: str) -> dict[str, Any]:
-        return {
-            "name": f"gnm_udim_{tile}_{side}_eye_interior",
-            "udim_tile": tile,
-            "material_category": 2,
-            "material_category_name": MATERIAL_CATEGORY_NAMES[2],
-            "base_color_factor": [0.92, 0.90, 0.88, 1.0],
-            "metallic_factor": 0.0,
-            "roughness_factor": 0.32,
-            "alpha_mode": "OPAQUE",
-            "extras": {
-                "gnm_udim_tile": tile,
+    def _eye_in(tile: int, side: str) -> dict[str, Any]:
+        return _make_gnm_udim_mat(
+            f"gnm_udim_{tile}_{side}_eye_interior",
+            tile,
+            2,
+            [0.92, 0.90, 0.88, 1.0],
+            0.32,
+            extras={
                 "gnm_component": f"{side}_eye_interior",
                 "eye_role": "interior_iris_sclera",
                 "iris_detail_path": tex_paths.get("iris_detail", ""),
             },
-        }
+        )
 
-    def _eye_exterior(tile: int, side: str) -> dict[str, Any]:
-        return {
-            "name": f"gnm_udim_{tile}_{side}_eye_exterior",
-            "udim_tile": tile,
-            "material_category": 2,
-            "material_category_name": MATERIAL_CATEGORY_NAMES[2],
-            "base_color_factor": [1.0, 1.0, 1.0, 0.12],
-            "metallic_factor": 0.0,
-            "roughness_factor": 0.02,
-            "alpha_mode": "BLEND",
-            "ior": 1.376,
-            "extras": {
-                "gnm_udim_tile": tile,
-                "gnm_component": f"{side}_eye_exterior",
-                "eye_role": "exterior_cornea",
-            },
-        }
+    def _eye_ex(tile: int, side: str) -> dict[str, Any]:
+        return _make_gnm_udim_mat(
+            f"gnm_udim_{tile}_{side}_eye_exterior",
+            tile,
+            2,
+            [1.0, 1.0, 1.0, 0.12],
+            0.02,
+            alpha_mode="BLEND",
+            ior=1.376,
+            extras={"gnm_component": f"{side}_eye_exterior", "eye_role": "exterior_cornea"},
+        )
 
-    teeth_gums: dict[str, Any] = {
-        "name": "gnm_udim_1006_teeth_and_gums",
-        "udim_tile": 1006,
-        "material_category": 0,
-        "material_category_name": MATERIAL_CATEGORY_NAMES[0],
-        "base_color_factor": [0.92, 0.89, 0.82, 1.0],
-        "metallic_factor": 0.0,
-        "roughness_factor": 0.18,
-        "alpha_mode": "OPAQUE",
-        "extras": {
-            "gnm_udim_tile": 1006,
-            "gnm_component": "teeth_and_gums",
-            "oral_role": "teeth_enamel_gums",
-            "coat": 0.80,
-        },
-    }
-    tongue: dict[str, Any] = {
-        "name": "gnm_udim_1007_tongue",
-        "udim_tile": 1007,
-        "material_category": 1,
-        "material_category_name": MATERIAL_CATEGORY_NAMES[1],
-        "base_color_factor": [0.68, 0.30, 0.32, 1.0],
-        "metallic_factor": 0.0,
-        "roughness_factor": 0.22,
-        "subsurface": 0.85,
-        "alpha_mode": "OPAQUE",
-        "extras": {
-            "gnm_udim_tile": 1007,
-            "gnm_component": "tongue",
-            "oral_role": "tongue_mucosa",
-        },
-    }
-
+    teeth_gums = _make_gnm_udim_mat(
+        "gnm_udim_1006_teeth_and_gums",
+        1006,
+        0,
+        [0.92, 0.89, 0.82, 1.0],
+        0.18,
+        extras={"gnm_component": "teeth_and_gums", "oral_role": "teeth_enamel_gums", "coat": 0.80},
+    )
+    tongue = _make_gnm_udim_mat(
+        "gnm_udim_1007_tongue",
+        1007,
+        1,
+        [0.68, 0.30, 0.32, 1.0],
+        0.22,
+        subsurface=0.85,
+        extras={"gnm_component": "tongue", "oral_role": "tongue_mucosa"},
+    )
     return [
         skin_mat,
-        _eye_interior(1002, "left"),
-        _eye_exterior(1003, "left"),
-        _eye_interior(1004, "right"),
-        _eye_exterior(1005, "right"),
+        _eye_in(1002, "left"),
+        _eye_ex(1003, "left"),
+        _eye_in(1004, "right"),
+        _eye_ex(1005, "right"),
         teeth_gums,
         tongue,
     ]
@@ -290,47 +292,31 @@ def build_gnm_oral_split_materials(
     oral_subpack: Any = None,
     texture_rel_paths: dict[str, str] | None = None,
 ) -> list[dict[str, Any]]:
-    """Build 8 GNM material descriptors splitting UDIM 1006 into enamel + gums & textured tongue.
-
-    Preserves ``build_gnm_udim_material_descriptors`` (7 materials) unchanged while exporting:
-    - ``gnm_udim_1006_teeth_enamel`` (``ior=1.62``, ``coat=0.85``, enamel luminance > gum)
-    - ``gnm_udim_1006_gum_mucosa`` (``subsurface=0.78``, gingival stippling micro-normal)
-    - ``gnm_udim_1007_tongue`` (dorsal papillae micro-normal/roughness + saliva coat)
-    """
+    """Build 8 GNM material descriptors splitting UDIM 1006 into enamel + gums & textured tongue."""
     base_7 = build_gnm_udim_material_descriptors(
-        pbr_pack=pbr_pack,
-        texture_rel_paths=texture_rel_paths,
+        pbr_pack=pbr_pack, texture_rel_paths=texture_rel_paths
     )
     tex_paths = texture_rel_paths or {}
-
-    enamel_rgb = [0.88, 0.85, 0.79, 1.0]
-    gum_rgb = [0.62, 0.29, 0.31, 1.0]
-    tongue_rgb = [0.62, 0.28, 0.30, 1.0]
-    enamel_rough = 0.14
-    gum_rough = 0.34
-    tongue_rough = 0.42
-    enamel_ior = 1.62
-    enamel_coat = 0.85
-    gum_sss = 0.78
-    tongue_coat = 0.55
+    enamel_rgb, gum_rgb, tongue_rgb = (
+        [0.88, 0.85, 0.79, 1.0],
+        [0.62, 0.29, 0.31, 1.0],
+        [0.62, 0.28, 0.30, 1.0],
+    )
+    enamel_rough, gum_rough, tongue_rough = 0.14, 0.34, 0.42
+    enamel_ior, enamel_coat, gum_sss, tongue_coat = 1.62, 0.85, 0.78, 0.55
 
     if oral_subpack is not None:
-        if hasattr(oral_subpack, "udim_1006_tooth_enamel_albedo") and hasattr(
-            oral_subpack, "udim_1006_tooth_enamel_mask"
+        for alb_attr, mask_attr, dst in (
+            ("udim_1006_tooth_enamel_albedo", "udim_1006_tooth_enamel_mask", enamel_rgb),
+            ("udim_1006_gum_mucosa_albedo", "udim_1006_gum_mucosa_mask", gum_rgb),
         ):
-            t_m = np.asarray(oral_subpack.udim_1006_tooth_enamel_mask, dtype=np.float64) > 0.5
-            t_alb = np.asarray(oral_subpack.udim_1006_tooth_enamel_albedo, dtype=np.float64)
-            if np.any(t_m):
-                mc = np.mean(t_alb[t_m], axis=0)
-                enamel_rgb = [float(mc[0]), float(mc[1]), float(mc[2]), 1.0]
-        if hasattr(oral_subpack, "udim_1006_gum_mucosa_albedo") and hasattr(
-            oral_subpack, "udim_1006_gum_mucosa_mask"
-        ):
-            g_m = np.asarray(oral_subpack.udim_1006_gum_mucosa_mask, dtype=np.float64) > 0.5
-            g_alb = np.asarray(oral_subpack.udim_1006_gum_mucosa_albedo, dtype=np.float64)
-            if np.any(g_m):
-                mc = np.mean(g_alb[g_m], axis=0)
-                gum_rgb = [float(mc[0]), float(mc[1]), float(mc[2]), 1.0]
+            if hasattr(oral_subpack, alb_attr) and hasattr(oral_subpack, mask_attr):
+                m = np.asarray(getattr(oral_subpack, mask_attr), dtype=np.float64) > 0.5
+                if np.any(m):
+                    mc = np.mean(
+                        np.asarray(getattr(oral_subpack, alb_attr), dtype=np.float64)[m], axis=0
+                    )
+                    dst[:3] = [float(mc[0]), float(mc[1]), float(mc[2])]
         if hasattr(oral_subpack, "udim_1007_tongue_albedo"):
             tg_c = np.mean(
                 np.asarray(oral_subpack.udim_1007_tongue_albedo, dtype=np.float64).reshape(-1, 3),
@@ -348,19 +334,15 @@ def build_gnm_oral_split_materials(
         gum_sss = float(getattr(oral_subpack, "gum_mucosa_subsurface", gum_sss))
         tongue_coat = float(getattr(oral_subpack, "tongue_saliva_coat", tongue_coat))
 
-    teeth_enamel: dict[str, Any] = {
-        "name": "gnm_udim_1006_teeth_enamel",
-        "udim_tile": 1006,
-        "material_category": 0,
-        "material_category_name": MATERIAL_CATEGORY_NAMES[0],
-        "base_color_factor": enamel_rgb,
-        "metallic_factor": 0.0,
-        "roughness_factor": float(np.clip(enamel_rough, 0.06, 0.30)),
-        "ior": enamel_ior,
-        "coat": enamel_coat,
-        "alpha_mode": "OPAQUE",
-        "extras": {
-            "gnm_udim_tile": 1006,
+    teeth_enamel = _make_gnm_udim_mat(
+        "gnm_udim_1006_teeth_enamel",
+        1006,
+        0,
+        enamel_rgb,
+        float(np.clip(enamel_rough, 0.06, 0.30)),
+        ior=enamel_ior,
+        coat=enamel_coat,
+        extras={
             "gnm_component": "teeth_enamel",
             "oral_role": "oral_tooth_enamel",
             "ior": enamel_ior,
@@ -368,39 +350,31 @@ def build_gnm_oral_split_materials(
             "albedo_path": tex_paths.get("oral_tooth_enamel_albedo", ""),
             "roughness_path": tex_paths.get("oral_tooth_enamel_roughness", ""),
         },
-    }
-    gum_mucosa: dict[str, Any] = {
-        "name": "gnm_udim_1006_gum_mucosa",
-        "udim_tile": 1006,
-        "material_category": 1,
-        "material_category_name": MATERIAL_CATEGORY_NAMES[1],
-        "base_color_factor": gum_rgb,
-        "metallic_factor": 0.0,
-        "roughness_factor": float(np.clip(gum_rough, 0.20, 0.55)),
-        "subsurface": gum_sss,
-        "alpha_mode": "OPAQUE",
-        "extras": {
-            "gnm_udim_tile": 1006,
+    )
+    gum_mucosa = _make_gnm_udim_mat(
+        "gnm_udim_1006_gum_mucosa",
+        1006,
+        1,
+        gum_rgb,
+        float(np.clip(gum_rough, 0.20, 0.55)),
+        subsurface=gum_sss,
+        extras={
             "gnm_component": "gum_mucosa",
             "oral_role": "oral_gum_mucosa",
             "subsurface": gum_sss,
             "albedo_path": tex_paths.get("oral_gum_mucosa_albedo", ""),
             "normal_path": tex_paths.get("oral_gum_mucosa_normal", ""),
         },
-    }
-    tongue_textured: dict[str, Any] = {
-        "name": "gnm_udim_1007_tongue",
-        "udim_tile": 1007,
-        "material_category": 1,
-        "material_category_name": MATERIAL_CATEGORY_NAMES[1],
-        "base_color_factor": tongue_rgb,
-        "metallic_factor": 0.0,
-        "roughness_factor": float(np.clip(tongue_rough, 0.20, 0.55)),
-        "subsurface": 0.85,
-        "coat": tongue_coat,
-        "alpha_mode": "OPAQUE",
-        "extras": {
-            "gnm_udim_tile": 1007,
+    )
+    tongue_textured = _make_gnm_udim_mat(
+        "gnm_udim_1007_tongue",
+        1007,
+        1,
+        tongue_rgb,
+        float(np.clip(tongue_rough, 0.20, 0.55)),
+        subsurface=0.85,
+        coat=tongue_coat,
+        extras={
             "gnm_component": "tongue",
             "oral_role": "tongue_mucosa_papillae",
             "saliva_coat": tongue_coat,
@@ -410,8 +384,7 @@ def build_gnm_oral_split_materials(
             "roughness_path": tex_paths.get("oral_tongue_roughness", ""),
             "wetness_path": tex_paths.get("oral_tongue_wetness", ""),
         },
-    }
-
+    )
     return [*base_7[:5], teeth_enamel, gum_mucosa, tongue_textured]
 
 

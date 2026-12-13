@@ -22,6 +22,8 @@ __all__ = [
     "FulgurHeadlessAovProvider",
     "has_fulgur",
     "render_gaussian_splats",
+    "render_multiview_pbr_aovs_via_fulgur",
+    "verify_ground_contact_and_equilibrium_via_fulgur",
 ]
 
 _NULL_BACKEND_INT = 3
@@ -379,3 +381,133 @@ def render_gaussian_splats(
                 ssbo.destroy()
             if gpu_scene is not None and hasattr(gpu_scene, "destroy"):
                 gpu_scene.destroy()
+
+
+def render_multiview_pbr_aovs_via_fulgur(
+    scene: Any,
+    cameras: list[dict[str, Any]],
+    *,
+    width: int = 256,
+    height: int = 256,
+    device: Any = None,
+    backend: Any = None,
+    enable_ibl: bool = True,
+) -> list[dict[str, Any]]:
+    """Render batch multi-view PBR AOV frames via ``fulgur.headless.render_multiview_pbr_aovs``.
+
+    Enforces ``NEG-239-05`` / ``NEG-239-10``: refuses ``Backend.NULL`` fail-closed with
+    :class:`~synapse.errors.BackendUnavailableError` (Exit 30) and stamps each frame
+    ``"renderer_provenance": "fulgur_headless_pbr"`` for downstream perceptual critics.
+    """
+    if not cameras:
+        return []
+    with FulgurHeadlessAovProvider(
+        backend=backend,
+        device=device,
+        width=width,
+        height=height,
+    ) as prov:
+        dev = prov._device
+        try:
+            headless_mod = importlib.import_module("fulgur.headless")
+            cam_cls = getattr(headless_mod, "MultiviewCameraSpec", None)
+            render_fn = getattr(headless_mod, "render_multiview_pbr_aovs", None)
+        except Exception as exc:
+            raise BackendUnavailableError(
+                f"Upstream 'fulgur.headless' multi-view PBR bindings unavailable: {exc}",
+                agent_fix_hint="Install fulgur>=1.19.1 (Fence F239-1 PR-239-05).",
+            ) from exc
+        if cam_cls is None or not callable(render_fn):
+            raise BackendUnavailableError(
+                "fulgur.headless is missing MultiviewCameraSpec / render_multiview_pbr_aovs.",
+                agent_fix_hint="Upgrade fulgur Python bindings to >=1.19.1 (PR-239-05).",
+            )
+        specs = [
+            cam_cls(
+                eye=tuple(float(v) for v in c.get("eye", (0.0, 0.0, 2.5))),
+                target=tuple(float(v) for v in c.get("target", (0.0, 0.0, 0.0))),
+                up=tuple(float(v) for v in c.get("up", (0.0, 1.0, 0.0))),
+                fov_y_deg=float(c.get("fov_y_deg", 45.0)),
+                z_near=float(c.get("z_near", 0.05)),
+                z_far=float(c.get("z_far", 50.0)),
+            )
+            for c in cameras
+        ]
+        frames = render_fn(
+            dev,
+            scene,
+            specs,
+            width=int(width),
+            height=int(height),
+            enable_ibl=bool(enable_ibl),
+        )
+        out: list[dict[str, Any]] = []
+        for fr in frames:
+            out.append(
+                {
+                    "beauty_rgba": np.asarray(fr.beauty_rgba, dtype=np.float32),
+                    "world_normal_xyz": np.asarray(fr.world_normal_xyz, dtype=np.float32),
+                    "linear_depth_m": np.asarray(fr.linear_depth_m, dtype=np.float32),
+                    "albedo_rgb": np.asarray(fr.albedo_rgb, dtype=np.float32),
+                    "roughness_metallic": np.asarray(fr.roughness_metallic, dtype=np.float32),
+                    "entity_id_u32": np.asarray(fr.entity_id_u32, dtype=np.uint32),
+                    "renderer_provenance": "fulgur_headless_pbr",
+                }
+            )
+        return out
+
+
+def verify_ground_contact_and_equilibrium_via_fulgur(
+    positions_xyz: np.ndarray,
+    triangle_indices: np.ndarray | None = None,
+    *,
+    pinned_vertices: list[int] | None = None,
+    ground_y_m: float = 0.0,
+    max_ground_clearance_m: float = 0.02,
+    max_penetration_m: float = 0.005,
+    max_residual_disp_m: float = 0.015,
+    solver_iterations: int = 12,
+) -> dict[str, Any]:
+    """Verify ground contact & sparse CSR VBD static equilibrium via ``fulgur.physics_verify``.
+
+    Replaces dense 22.9 GB FEM equilibrium checks and catches 1 m floating poses fail-closed
+    (``NEG-239-05`` / ``G239-10``).
+    """
+    try:
+        phys_mod = importlib.import_module("fulgur.physics_verify")
+        cfg_cls = getattr(phys_mod, "KinematicEquilibriumConfig", None)
+        verify_fn = getattr(phys_mod, "verify_kinematic_ground_contact_and_equilibrium", None)
+    except Exception as exc:
+        raise BackendUnavailableError(
+            f"Upstream 'fulgur.physics_verify' bindings unavailable: {exc}",
+            agent_fix_hint="Install fulgur>=1.19.1 with libfulgur_c (Fence F239-1 PR-239-05).",
+        ) from exc
+    if cfg_cls is None or not callable(verify_fn):
+        raise BackendUnavailableError(
+            "fulgur.physics_verify lacks verify_kinematic_ground_contact_and_equilibrium.",
+            agent_fix_hint="Upgrade fulgur Python bindings to >=1.19.1 (PR-239-05).",
+        )
+    cfg = cfg_cls(
+        ground_y_m=float(ground_y_m),
+        max_ground_clearance_m=float(max_ground_clearance_m),
+        max_penetration_m=float(max_penetration_m),
+        max_residual_disp_m=float(max_residual_disp_m),
+        solver_iterations=int(solver_iterations),
+    )
+    pos = np.ascontiguousarray(positions_xyz, dtype=np.float32)
+    tris = (
+        np.ascontiguousarray(triangle_indices, dtype=np.uint32)
+        if triangle_indices is not None
+        else None
+    )
+    rep = verify_fn(pos, tris, pinned_vertices=pinned_vertices, config=cfg)
+    return {
+        "passed": bool(rep.passed),
+        "is_floating": bool(rep.is_floating),
+        "has_ground_penetration": bool(rep.has_ground_penetration),
+        "min_height_above_ground_m": float(rep.min_height_above_ground_m),
+        "max_penetration_depth_m": float(rep.max_penetration_depth_m),
+        "equilibrium_max_disp_m": float(rep.equilibrium_max_disp_m),
+        "equilibrium_rms_disp_m": float(rep.equilibrium_rms_disp_m),
+        "contact_vertex_count": int(rep.contact_vertex_count),
+    }

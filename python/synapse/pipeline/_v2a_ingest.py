@@ -67,125 +67,6 @@ class RenderFarmConnector(Protocol):
         ...
 
 
-class HttpDonorVaultConnector:
-    """Default HTTP adapter for explicit ``asset_vault_url`` donor queries."""
-
-    def __init__(self, asset_vault_url: str, *, timeout_s: float = 30.0) -> None:
-        self._root = asset_vault_url.rstrip("/")
-        self._timeout_s = timeout_s
-
-    def query_donors(
-        self,
-        *,
-        category: str,
-        shape_vec: list[float],
-        commercial_only: bool,
-        top_k: int = 5,
-    ) -> tuple[list[dict[str, Any]], dict[str, Any]]:
-        try:
-            v_status, v_body = _http_json_request(
-                f"{self._root}/api/v1/donor-templates/query",
-                method="POST",
-                payload={
-                    "category": category,
-                    "shape_vec": shape_vec,
-                    "commercial_only": commercial_only,
-                    "exclude_copyleft": commercial_only,
-                    "top_k": top_k,
-                },
-                timeout_s=self._timeout_s,
-                service_label="asset-vault",
-            )
-        except TimeoutError as exc:
-            raise BackendUnavailableError(
-                f"asset-vault donor query timed out: {exc}",
-                agent_fix_hint="Verify asset-vault availability at --asset-vault-url / ASSET_VAULT_URL.",
-            ) from exc
-
-        if v_status >= 500:
-            raise BackendUnavailableError(
-                f"asset-vault donor-templates query failed (HTTP {v_status}): {v_body}",
-                agent_fix_hint="Verify asset-vault PostgreSQL/pgvector pool health.",
-                details={"http_status": v_status, "asset_vault_url": self._root},
-            )
-        if v_status >= 400:
-            raise ContractValidationError(
-                f"asset-vault rejected donor-templates query (HTTP {v_status}): {v_body}",
-                agent_fix_hint=str(
-                    v_body.get(
-                        "agent_fix_hint",
-                        "Verify category and 768-dim shape_vec for POST /api/v1/donor-templates/query.",
-                    )
-                ),
-                details={"http_status": v_status},
-            )
-
-        raw_matches = v_body.get("matches")
-        matches = (
-            [item for item in raw_matches if isinstance(item, dict)]
-            if isinstance(raw_matches, list)
-            else []
-        )
-        summary = {
-            "endpoint": f"{self._root}/api/v1/donor-templates/query",
-            "http_status": v_status,
-            "match_count": len(matches),
-            "commercial_only": commercial_only,
-        }
-        return matches, summary
-
-
-class HttpRenderFarmConnector:
-    """Default HTTP adapter for explicit ``render_farm_url`` job submission."""
-
-    def __init__(self, render_farm_url: str, *, timeout_s: float = 30.0) -> None:
-        self._root = render_farm_url.rstrip("/")
-        self._timeout_s = timeout_s
-
-    def submit_job(self, *, job_payload: dict[str, Any]) -> dict[str, Any]:
-        rf_health = _check_service_health(
-            self._root, service_label="render-farm", timeout_s=self._timeout_s
-        )
-        try:
-            status, body = _http_json_request(
-                f"{self._root}/api/v1/projects",
-                method="POST",
-                payload=job_payload,
-                timeout_s=self._timeout_s,
-                service_label="render-farm",
-            )
-        except TimeoutError as exc:
-            raise BackendUnavailableError(
-                f"render-farm video_to_asset submission timed out: {exc}",
-                agent_fix_hint="Verify render-farm API responsiveness at --render-farm-url / RENDER_FARM_URL.",
-            ) from exc
-
-        if status >= 500:
-            raise BackendUnavailableError(
-                f"render-farm video_to_asset job submission failed (HTTP {status}): {body}",
-                agent_fix_hint="Inspect render-farm API/worker logs and retry.",
-                details={"http_status": status, "render_farm_url": self._root},
-            )
-        if status >= 400:
-            raise ContractValidationError(
-                f"render-farm rejected video_to_asset job payload (HTTP {status}): {body}",
-                agent_fix_hint="Verify render-farm POST /api/v1/projects contract and pipeline_type='video_to_asset'.",
-                details={"http_status": status},
-            )
-
-        return {
-            "stage": "stage4_frame_match_and_parity",
-            "executor": "render_farm",
-            "render_farm_url": self._root,
-            "render_farm_health": rf_health,
-            "pipeline_type": "video_to_asset",
-            "http_status": status,
-            "job_id": body.get("id") or body.get("job_id") or body.get("project_id"),
-            "status": "submitted",
-            "response": body,
-        }
-
-
 def _stage1_foundary_and_vault(
     *,
     src: Path,
@@ -537,12 +418,20 @@ def _stage1_foundary_and_vault(
             weights_path=dinov2_weights,
         )
 
-    # 1D. Asset-Vault donor query (via injectable DonorVaultConnector protocol) + 3-way ARAP routing
+    # 1D. Donor candidate routing via injected DonorVaultConnector protocol (PLAN-0239 NEG-239-10)
     candidates: list[DonorCandidate] = []
     vault_response_summary: dict[str, Any] | None = None
     active_vault_connector: DonorVaultConnector | None = donor_vault_connector
     if active_vault_connector is None and asset_vault_url and not dry_run_plan:
-        active_vault_connector = HttpDonorVaultConnector(asset_vault_url, timeout_s=http_timeout_s)
+        raise ContractValidationError(
+            "NEG-239-10 violation: direct asset-vault HTTP queries from synapse are retired; "
+            "Go render-farm (PR-239-09) injects donor candidates via Presigned JobBundle.",
+            agent_fix_hint=(
+                "Orchestrate multi-stage video_to_asset via Go render-farm BuildVideoToAssetDAG "
+                "or inject an explicit DonorVaultConnector in unit tests."
+            ),
+            details={"redline": "NEG-239-10"},
+        )
     if active_vault_connector is not None and not dry_run_plan:
         raw_matches, vault_response_summary = active_vault_connector.query_donors(
             category=category,

@@ -19,6 +19,11 @@ from pathlib import Path
 
 import numpy as np
 
+from synapse.bridge.aether_classical_ops import (
+    native_extrude_polygon_2d,
+    native_mesh_boolean,
+    native_revolve_profile,
+)
 from synapse.bridge.aether_geo_worker_client import AetherGeoWorkerClient
 from synapse.errors import (
     BackendUnavailableError,
@@ -32,6 +37,7 @@ from synapse.recon.multiview import _marching_cubes
 from synapse.recon.wgp_geo._operators_modifiers import (
     _mirror_axis,
     eval_field_leaf_op,
+    eval_quad_loft_op,
 )
 from synapse.recon.wgp_geo._operators_modifiers import (
     eval_modifier_op as _eval_modifier_op_impl,
@@ -235,6 +241,17 @@ def eval_revolve_op(
     r_scale = float(params.get(op.radial_scale_param, 1.0)) if op.radial_scale_param else 1.0
     h_scale = float(params.get(op.height_scale_param, 1.0)) if op.height_scale_param else 1.0
     pts = [(max(0.0, float(r) * r_scale), float(h) * h_scale) for r, h in op.profile_rz]
+    nat_rev = native_revolve_profile(
+        pts,
+        axis=op.axis,
+        angle_deg=float(op.angle_deg),
+        radial_segments=int(op.radial_segments),
+        min_wall_mm=float(op.min_wall_mm),
+    )
+    if nat_rev is not None:
+        if native_ops_used is not None:
+            native_ops_used.append("revolve:aether_geo")
+        return nat_rev[0], nat_rev[1], extract_open_boundary_loops(nat_rev[0], nat_rev[1])
 
     if worker_client is not None:
         try:
@@ -350,6 +367,24 @@ def eval_extrude_op(
         if polygon_signed_area_2d(hl) > 0.0:
             hl.reverse()
         holes.append(hl)
+    nat_ext = native_extrude_polygon_2d(
+        outer,
+        holes,
+        axis=op.axis,
+        depth_m=float(depth),
+        taper_deg=float(op.taper_deg),
+        open_start_cap=bool(op.open_start_cap),
+        open_end_cap=bool(op.open_end_cap),
+    )
+    if nat_ext is not None:
+        if native_ops_used is not None:
+            native_ops_used.append("extrude:aether_geo")
+        loops_nat = (
+            extract_open_boundary_loops(nat_ext[0], nat_ext[1])
+            if (op.open_start_cap or op.open_end_cap)
+            else []
+        )
+        return nat_ext[0], nat_ext[1], loops_nat
 
     if worker_client is not None:
         try:
@@ -440,118 +475,6 @@ def eval_extrude_op(
     return v_arr, f_arr, loops
 
 
-def eval_quad_loft_op(
-    op: QuadLoftOp,
-) -> tuple[np.ndarray, np.ndarray, list[OpenBoundaryLoop]]:
-    """Sweep elliptical rings along a 3D spine using parallel-transport frames."""
-    spine = np.array(op.spine_3d, dtype=np.float64)
-    n_rings = len(spine)
-    radii_raw = np.array(op.radii_profile_m, dtype=np.float64)
-    if len(radii_raw) != n_rings:
-        ts_src = np.linspace(0.0, 1.0, len(radii_raw))
-        ts_dst = np.linspace(0.0, 1.0, n_rings)
-        radii = np.stack(
-            [
-                np.interp(ts_dst, ts_src, radii_raw[:, 0]),
-                np.interp(ts_dst, ts_src, radii_raw[:, 1]),
-            ],
-            axis=1,
-        )
-    else:
-        radii = radii_raw
-
-    tangents = np.zeros_like(spine)
-    for i in range(n_rings):
-        if i == 0:
-            d = spine[1] - spine[0]
-        elif i == n_rings - 1:
-            d = spine[-1] - spine[-2]
-        else:
-            d = spine[i + 1] - spine[i - 1]
-        norm = float(np.linalg.norm(d))
-        tangents[i] = d / norm if norm > 1e-12 else np.array([0.0, 1.0, 0.0])
-
-    # Parallel transport frame initialization
-    t0 = tangents[0]
-    up = np.array([0.0, 0.0, 1.0]) if abs(float(t0[2])) < 0.9 else np.array([1.0, 0.0, 0.0])
-    n0 = np.cross(up, t0)
-    n0 /= max(float(np.linalg.norm(n0)), 1e-12)
-    b0 = np.cross(t0, n0)
-
-    normals_frame = [n0]
-    binormals_frame = [b0]
-    for i in range(1, n_rings):
-        t_prev, t_cur = tangents[i - 1], tangents[i]
-        axis_rot = np.cross(t_prev, t_cur)
-        sin_a = float(np.linalg.norm(axis_rot))
-        cos_a = float(np.clip(np.dot(t_prev, t_cur), -1.0, 1.0))
-        n_prev = normals_frame[-1]
-        if sin_a > 1e-8:
-            k_unit = axis_rot / sin_a
-            n_cur = (
-                n_prev * cos_a
-                + np.cross(k_unit, n_prev) * sin_a
-                + k_unit * float(np.dot(k_unit, n_prev)) * (1.0 - cos_a)
-            )
-        else:
-            n_cur = n_prev.copy()
-        n_cur -= t_cur * float(np.dot(n_cur, t_cur))
-        n_cur /= max(float(np.linalg.norm(n_cur)), 1e-12)
-        normals_frame.append(n_cur)
-        binormals_frame.append(np.cross(t_cur, n_cur))
-
-    rv = int(op.ring_vertex_count)
-    verts: list[np.ndarray] = []
-    angles = np.linspace(0.0, 2.0 * math.pi, rv, endpoint=False)
-    ca, sa = np.cos(angles), np.sin(angles)
-    for i in range(n_rings):
-        rx, rz = float(radii[i, 0]), float(radii[i, 1])
-        ring_pts = (
-            spine[i][None, :]
-            + (rx * ca)[:, None] * normals_frame[i][None, :]
-            + (rz * sa)[:, None] * binormals_frame[i][None, :]
-        )
-        verts.append(ring_pts)
-
-    v_all = np.vstack(verts).tolist()
-    tris: list[tuple[int, int, int]] = []
-    ring_pairs = [(i, i + 1) for i in range(n_rings - 1)]
-    if op.closed_loop:
-        ring_pairs.append((n_rings - 1, 0))
-
-    for r0, r1 in ring_pairs:
-        base0, base1 = r0 * rv, r1 * rv
-        for k in range(rv):
-            nk = (k + 1) % rv
-            v00, v01 = base0 + k, base0 + nk
-            v11, v10 = base1 + nk, base1 + k
-            tris.append((v00, v01, v11))
-            tris.append((v00, v11, v10))
-
-    if not op.closed_loop and not op.open_start_ring:
-        c_start_idx = len(v_all)
-        v_all.append(spine[0].tolist())
-        for k in range(rv):
-            nk = (k + 1) % rv
-            tris.append((int(c_start_idx), int(nk), int(k)))
-    if not op.closed_loop and not op.open_end_ring:
-        c_end_idx = len(v_all)
-        v_all.append(spine[-1].tolist())
-        b_last = (n_rings - 1) * rv
-        for k in range(rv):
-            nk = (k + 1) % rv
-            tris.append((int(c_end_idx), int(b_last + k), int(b_last + nk)))
-
-    v_arr = np.array(v_all, dtype=np.float32)
-    f_arr = np.array(tris, dtype=np.int32)
-    loops = (
-        extract_open_boundary_loops(v_arr, f_arr)
-        if (op.open_start_ring or op.open_end_ring)
-        else []
-    )
-    return v_arr, f_arr, loops
-
-
 def eval_boolean_op(
     op: BooleanOp,
     params: dict[str, float],
@@ -584,21 +507,39 @@ def eval_boolean_op(
     )
     rv_xf = apply_quat_and_offset(rv, op.right_rotation_quat, op.right_offset_m)
 
-    if worker_client is not None and op.mode in {"union", "difference", "intersection"}:
+    if op.mode in {"union", "difference", "intersection"}:
         try:
-            fmesh = worker_client.boolean(lv, lf, rv_xf, rf, mode=op.mode)
+            nat_bool = native_mesh_boolean(lv, lf, rv_xf, rf, op=op.mode)
+        except (ValueError, RuntimeError) as exc:
+            raise ContractValidationError(
+                f"NEG-239-03: exact aether_geo.mesh_boolean rejected input mesh: {exc}",
+                agent_fix_hint="Ensure boolean operands are watertight, non-self-intersecting manifolds.",
+            ) from exc
+        if nat_bool is not None:
+            v_nat, f_nat = _weld_close_vertices(nat_bool[0], nat_bool[1])
             if native_ops_used is not None:
-                native_ops_used.append(f"boolean_{op.mode}:aether_geo_worker")
-            v_nat, f_nat = _weld_close_vertices(
-                fmesh.vertices.astype(np.float32), fmesh.faces.astype(np.int32)
-            )
+                native_ops_used.append(f"boolean_{op.mode}:aether_geo")
             return v_nat, f_nat, []
-        except (BackendUnavailableError, ContractValidationError) as exc:
-            if strict_native:
-                raise NotImplementedStageError(
-                    f"NEG-BP04: native aether_geo_worker manifold boolean failed: {exc}",
-                    agent_fix_hint="Build @aether//tools:aether_geo_worker or disable strict_native.",
-                ) from exc
+        if worker_client is not None:
+            try:
+                fmesh = worker_client.boolean(lv, lf, rv_xf, rf, mode=op.mode)
+                if native_ops_used is not None:
+                    native_ops_used.append(f"boolean_{op.mode}:aether_geo_worker")
+                v_nat, f_nat = _weld_close_vertices(
+                    fmesh.vertices.astype(np.float32), fmesh.faces.astype(np.int32)
+                )
+                return v_nat, f_nat, []
+            except (BackendUnavailableError, ContractValidationError) as exc:
+                if strict_native:
+                    raise NotImplementedStageError(
+                        f"NEG-BP04: native aether_geo_worker manifold boolean failed: {exc}",
+                        agent_fix_hint="Build @aether//tools:aether_geo_worker or install aether_geo>=0.23.1.",
+                    ) from exc
+        elif strict_native:
+            raise BackendUnavailableError(
+                "Exact C++20 MeshBoolean unavailable (neither aether_geo>=0.23.1 nor aether_geo_worker loaded).",
+                agent_fix_hint="Install aether-py>=0.23.1 (Fence F239-1) or build @aether//tools:aether_geo_worker.",
+            )
 
     all_pts = np.vstack([lv, rv_xf])
     pad = max(0.008, float(op.blend_radius_mm) * 0.001 * 2.0 + 0.005)

@@ -104,7 +104,7 @@ def register_morph_subparser(
     parser.add_argument(
         "--forgekit-mcp-cmd",
         default=None,
-        help="Explicit command to spawn forgekit-mcp stdio server (overrides FORGEKIT_MCP_CLI).",
+        help="Explicit non-Node test transport command for offline stdio MCP contract tests.",
     )
     parser.add_argument(
         "--vlm-url",

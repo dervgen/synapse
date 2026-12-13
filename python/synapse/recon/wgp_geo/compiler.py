@@ -40,7 +40,6 @@ from synapse.recon.blueprint._sdf_math import (
     OpenBoundaryLoop,
     extract_open_boundary_loops,
 )
-from synapse.recon.blueprint.assembler import export_assembled_glb
 from synapse.recon.blueprint.schema import HAIR_DOMAIN_CATEGORIES
 from synapse.recon.geometry.topology import compute_normals, validate_recon_mesh_manifold
 from synapse.recon.wgp_geo._poly2d import apply_quat_and_offset
@@ -49,7 +48,13 @@ from synapse.recon.wgp_geo.schema import (
     GeoPart,
     ModifierOp,
     WgpGeoBlueprint,
-    verify_wgp_geo_blueprint,
+)
+from synapse.recon.wgp_geo.wgp_bridge import (
+    EXT_WGP_AFFORDANCE_NAME,
+    SCENE_STAGE_IR_V3_VERSION,
+    build_scene_stage_ir_v3,
+    export_wgp_hierarchical_glb,
+    verify_blueprint_and_world_via_wgp,
 )
 
 
@@ -68,6 +73,7 @@ class CompiledWgpAsset:
     glb_path: Path | None = None
     execution_backend: str = "python_oracle"
     native_ops_used: tuple[str, ...] = ()
+    scene_stage_ir_v3: dict[str, Any] = field(default_factory=dict)
 
     def to_summary_dict(self) -> dict[str, Any]:
         return {
@@ -85,6 +91,8 @@ class CompiledWgpAsset:
             "native_ops_used": list(self.native_ops_used),
             "connectors": [c.to_dict() for c in self.connectors],
             "glb_path": str(self.glb_path) if self.glb_path else None,
+            "scene_stage_ir_version": SCENE_STAGE_IR_V3_VERSION,
+            "gltf_extensions": [EXT_WGP_AFFORDANCE_NAME],
         }
 
 
@@ -234,7 +242,11 @@ class WgpGeoCompiler:
         export_glb_path: Path | None = None,
     ) -> CompiledWgpAsset:
         """Compile ``blueprint`` deterministically into multi-part & merged 3D meshes."""
-        resolved_params = verify_wgp_geo_blueprint(blueprint, param_overrides=param_overrides)
+        wgp_check = verify_blueprint_and_world_via_wgp(
+            blueprint,
+            param_overrides=param_overrides,
+        )
+        resolved_params = dict(wgp_check["resolved_params"])
         ordered_specs = _topo_sort_parts(blueprint)
         worker_client = self._resolve_worker_client()
         native_ops_used: list[str] = []
@@ -527,14 +539,21 @@ class WgpGeoCompiler:
         written_glb: Path | None = None
         if export_glb_path is not None:
             export_glb_path.parent.mkdir(parents=True, exist_ok=True)
-            written_glb = export_assembled_glb(
+            written_glb, stage_ir_v3 = export_wgp_hierarchical_glb(
                 export_glb_path,
+                blueprint,
                 final_parts,
-                assembly_id=blueprint.blueprint_id,
+                connector_outcomes,
             )
+        else:
+            stage_ir_v3 = build_scene_stage_ir_v3(blueprint, final_parts, connector_outcomes)
 
         if not native_ops_used:
             exec_backend = "python_oracle"
+        elif all(tag.endswith(":aether_geo") for tag in native_ops_used) and len(
+            native_ops_used
+        ) >= len(blueprint.parts):
+            exec_backend = "aether_geo"
         elif len(native_ops_used) >= len(blueprint.parts):
             exec_backend = "aether_geo_worker"
         else:
@@ -551,6 +570,7 @@ class WgpGeoCompiler:
             glb_path=written_glb,
             execution_backend=exec_backend,
             native_ops_used=tuple(native_ops_used),
+            scene_stage_ir_v3=stage_ir_v3,
         )
 
 

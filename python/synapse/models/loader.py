@@ -39,11 +39,14 @@ def _pil_to_rgb_array(img: Any) -> np.ndarray | None:
     """Convert PIL image or trimesh texture to uint8 RGB numpy array."""
     if img is None:
         return None
+    pil_image_mod: Any = None
     try:
-        from PIL import Image
+        from PIL import Image as _PilImage
+
+        pil_image_mod = _PilImage
     except ImportError:
-        Image = None
-    if Image is not None and isinstance(img, Image.Image):
+        pass
+    if pil_image_mod is not None and isinstance(img, pil_image_mod.Image):
         if img.mode != "RGB":
             img = img.convert("RGB")
         return np.array(img, dtype=np.uint8)

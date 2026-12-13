@@ -17,7 +17,6 @@ import urllib.parse
 import uuid
 from collections import OrderedDict
 from collections.abc import Callable
-from concurrent.futures import ThreadPoolExecutor
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -71,7 +70,7 @@ from dervgen_serving.vram_manager import (
 
 logger = logging.getLogger("dervgen_serving.server")
 
-_MAX_JOBS = 1024
+_RECENT_RECEIPTS_CAP = 16
 _MAX_IDEMPOTENCY = 512
 _MAX_BODY_BYTES = 32 * 1024 * 1024
 _DEFAULT_SERVING_VERSION = "1.1.0"
@@ -150,7 +149,7 @@ class ServingEngine:
         self._assert_all_adapters_declare_commercial_policy()
         self._lock = threading.Lock()
         self._gpu_exec_lock = threading.RLock()
-        self._jobs: OrderedDict[str, ServingJobStatus] = OrderedDict()
+        self._recent_receipts: OrderedDict[str, ServingJobStatus] = OrderedDict()
         self._idempotency: OrderedDict[tuple[str, str], dict[str, Any]] = OrderedDict()
         if vram_manager is not None:
             self.gpu_profile = (gpu_profile or "custom").strip().lower()
@@ -163,10 +162,7 @@ class ServingEngine:
                 on_evict=self._evict_adapter_handle,
                 allocated_vram_probe=_probe_cuda_allocated_gb,
             )
-        self._executor = ThreadPoolExecutor(
-            max_workers=max(1, max_workers),
-            thread_name_prefix="dervgen-serving",
-        )
+        _ = max_workers  # Single-GPU stateless sidecar; queueing moved to Go foundary (PR-239-08).
 
     def _assert_all_adapters_declare_commercial_policy(self) -> None:
         """Startup invariant: verify every registered adapter declares ``commercial_allowed: bool``."""
@@ -271,8 +267,9 @@ class ServingEngine:
         return stream_job_events_sync(self, service, payload)
 
     def close(self) -> None:
-        """Shutdown background worker pool cleanly."""
-        self._executor.shutdown(wait=False, cancel_futures=True)
+        """Clear transient receipts cleanly (stateless single-GPU sidecar)."""
+        with self._lock:
+            self._recent_receipts.clear()
 
     def health(self, *, include_internal_paths: bool = False) -> dict[str, Any]:
         """Return structured health status for Kubernetes/Foundary probes."""
@@ -530,29 +527,28 @@ class ServingEngine:
             state="queued",
             progress=0.0,
         )
+        # Execute synchronously under single-GPU lock (1024-slot background queue moved to Go foundary PR-239-08)
+        done = self._execute_single_shot_job(jid, adapter, req)
         with self._lock:
-            self._jobs[jid] = initial
-            while len(self._jobs) > _MAX_JOBS:
-                self._jobs.popitem(last=False)
-
-        self._executor.submit(self._run_async_job, jid, adapter, req)
+            self._recent_receipts[jid] = done
+            while len(self._recent_receipts) > _RECENT_RECEIPTS_CAP:
+                self._recent_receipts.popitem(last=False)
         return int(HTTPStatus.ACCEPTED), initial.model_dump()
 
-    def _run_async_job(
+    def _execute_single_shot_job(
         self,
         job_id: str,
         adapter: BaseServingAdapter,
         req: ServingRequest,
-    ) -> None:
-        with self._lock:
-            cur = self._jobs.get(job_id)
-            if cur is not None:
-                self._jobs[job_id] = cur.model_copy(update={"state": "running", "progress": 0.1})
+    ) -> ServingJobStatus:
         try:
             effective_params = self._build_effective_params(req)
             adapter.assert_commercial_policy(effective_params)
             req_gb, allow_offload = self._vram_requirement_for(req.service, adapter)
-            with self.vram_manager.pin_model(req.service, req_gb, allow_offload=allow_offload):
+            with (
+                self.vram_manager.pin_model(req.service, req_gb, allow_offload=allow_offload),
+                self._gpu_exec_lock,
+            ):
                 outputs = adapter.infer(req.inputs, effective_params)
             if (
                 not self.allow_mock
@@ -568,7 +564,7 @@ class ServingEngine:
                         "mock outputs are rejected fail-closed."
                     ),
                 )
-            done = ServingJobStatus(
+            return ServingJobStatus(
                 job_id=job_id,
                 service=req.service,
                 state="succeeded",
@@ -576,20 +572,18 @@ class ServingEngine:
                 outputs=outputs,
             )
         except Exception as exc:
-            done = ServingJobStatus(
+            return ServingJobStatus(
                 job_id=job_id,
                 service=req.service,
                 state="failed",
                 progress=1.0,
                 error_message=str(exc),
             )
-        with self._lock:
-            self._jobs[job_id] = done
 
     def get_job(self, job_id: str) -> tuple[int, dict[str, Any]]:
-        """Query asynchronous ``GET /v1/jobs/{job_id}`` state."""
+        """Query stateless single-shot ``GET /v1/jobs/{job_id}`` receipt."""
         with self._lock:
-            job = self._jobs.get(job_id)
+            job = self._recent_receipts.get(job_id)
         if job is None:
             missing = ServingJobStatus(
                 job_id=job_id,
@@ -756,11 +750,6 @@ class _ServingRequestHandler(BaseHTTPRequestHandler):
             return
         if not self._require_bearer_auth():
             return
-        if path == "/api/v1/morph/health":
-            from dervgen_serving.morph_http import morph_health_payload
-
-            self._send_json(int(HTTPStatus.OK), morph_health_payload())
-            return
         if path == "/v1/models":
             self._send_json(int(HTTPStatus.OK), self.server.engine.list_models())
             return
@@ -915,24 +904,6 @@ class _ServingRequestHandler(BaseHTTPRequestHandler):
             return
         path_only, _, query = self.path.partition("?")
         path = path_only.rstrip("/")
-        if path == "/api/v1/morph/run":
-            try:
-                body = self._read_json_body()
-            except Exception as exc:
-                self._send_json(
-                    int(HTTPStatus.BAD_REQUEST),
-                    {"status": "error", "error_message": str(exc)},
-                )
-                return
-            from dervgen_serving.morph_http import execute_morph_http_request
-
-            code, resp = execute_morph_http_request(
-                body,
-                allowed_roots=(self.server.engine.cas_dir,),
-                allow_temp_root=self.server.engine.allow_mock,
-            )
-            self._send_json(code, resp)
-            return
         if path in (
             "/encode-text",
             "/v1/clip/encode-text",

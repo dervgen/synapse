@@ -273,11 +273,18 @@ def test_neg_m97_02_morph_health_auth_healthz_redaction_and_cors_ports(tmp_path:
 
         code_unauth, _, _ = http_request(f"{base}/api/v1/morph/health")
         assert code_unauth == 401
-        code_auth, _, _ = http_request(
+        code_morph_retired, _, _ = http_request(
             f"{base}/api/v1/morph/health",
             headers={"Authorization": "Bearer tok-m97-02"},
         )
-        assert code_auth == 200
+        assert code_morph_retired == 404
+        code_models_unauth, _, _ = http_request(f"{base}/v1/models")
+        assert code_models_unauth == 401
+        code_models_auth, _, _ = http_request(
+            f"{base}/v1/models",
+            headers={"Authorization": "Bearer tok-m97-02"},
+        )
+        assert code_models_auth == 200
     finally:
         server.shutdown()
         server.server_close()

@@ -1,18 +1,9 @@
 """Image & multi-view visual quality metrics (PSNR, SSIM, CIEDE2000, LPIPS).
 
-Provides pure-NumPy, deterministic implementations of:
-  - ``psnr_db``: Peak Signal-to-Noise Ratio in decibels (dB).
-  - ``ssim``: Structural Similarity Index (Wang et al., 2004) with an
-    11x11 separable Gaussian window (sigma=1.5).
-  - ``ciede2000``: Mean perceptual CIEDE2000 colour difference over sRGB
-    images or video sequences.
-  - ``lpips``: Perceptual similarity distance in ``[0, 1]`` (uses optional
-    ``lpips``/``torch`` when pre-loaded, otherwise a deterministic multi-scale
-    gradient-structure perceptual distance with zero network calls).
-
-All functions accept single images ``[H, W]`` / ``[H, W, C]`` or frame batches
-``[T, H, W, C]`` in either floating-point ``[0, data_range]`` or ``uint8``
-``[0, 255]`` (automatically normalised to ``[0, 1]`` when ``dtype == uint8``).
+Pure-NumPy deterministic implementations of ``psnr_db``, ``ssim`` (11x11 Gaussian window),
+``ciede2000``, and ``lpips`` (uses optional pre-loaded ``lpips``/``torch`` or deterministic
+multi-scale gradient-structure perceptual distance). Accepts ``[H, W[, C]]`` or ``[T, H, W, C]``
+in float ``[0, data_range]`` or ``uint8`` ``[0, 255]``.
 """
 
 from __future__ import annotations
@@ -47,7 +38,11 @@ def _get_cached_lpips_net(net_name: str = "alex", *, verbose: bool = False) -> A
     test doubles remain isolated.
     """
     import lpips as torch_lpips  # type: ignore[import-not-found]
-    import torch  # type: ignore[import-not-found,unused-ignore]
+
+    try:
+        import torch  # type: ignore[import-not-found,unused-ignore]
+    except ImportError:
+        torch = None  # type: ignore[assignment,unused-ignore]
 
     ctor = torch_lpips.LPIPS
     key = (net_name, id(ctor))
@@ -57,8 +52,8 @@ def _get_cached_lpips_net(net_name: str = "alex", *, verbose: bool = False) -> A
             cached = ctor(net=net_name, verbose=verbose)
             if hasattr(cached, "eval"):
                 cached.eval()
-            device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
-            if hasattr(cached, "to"):
+            if torch is not None and hasattr(cached, "to"):
+                device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
                 cached = cached.to(device)
             _LPIPS_MODEL_CACHE[key] = cached
         return cached

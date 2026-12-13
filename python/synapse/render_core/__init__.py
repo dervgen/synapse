@@ -33,14 +33,27 @@ from synapse.render_core.morphology import (
     binary_erosion,
     circular_structuring_element,
 )
+
+# Re-export pyramid primitives used by composite/blend and refine/fusion.
+from synapse.render_core.ortho_clay import (
+    ORTHO_VIEW_AXES,
+    rasterize_2d_points_scanline_silhouette,
+    rasterize_normalized_uv_rects,
+    rasterize_ortho_silhouette_mask,
+    rasterize_turntable_shaded_depth,
+)
 from synapse.render_core.procedural import (
     ProceduralMesh,
     ProceduralMeshType,
     generate_humanoid_proxy,
     generate_procedural_mesh,
 )
-
-# Re-export pyramid primitives used by composite/blend and refine/fusion.
+from synapse.render_core.provenance_guard import (
+    SOFTWARE_CLAY_PROVENANCE,
+    SOFTWARE_PREVIEW_FIDELITIES,
+    assert_real_pbr_for_perceptual_judge,
+    tag_software_clay_meta,
+)
 from synapse.render_core.pyramid import (
     build_gaussian_pyramid,
     build_laplacian_pyramid,
@@ -54,8 +67,11 @@ from synapse.render_core.rasterizer import SoftwareRasterizer, entity_hash
 
 __all__ = [
     "CROSS_CONDITIONS",
+    "ORTHO_VIEW_AXES",
     "RENDERING_CONDITION_FACTORS",
     "SINGLE_FACTOR_CONDITIONS",
+    "SOFTWARE_CLAY_PROVENANCE",
+    "SOFTWARE_PREVIEW_FIDELITIES",
     "CameraTrajectoryType",
     "ConditionLevel",
     "Conditions",
@@ -65,6 +81,7 @@ __all__ = [
     "ProceduralMeshType",
     "SoftwareRasterizer",
     "VgBackend",
+    "assert_real_pbr_for_perceptual_judge",
     "binary_dilation",
     "binary_erosion",
     "build_gaussian_pyramid",
@@ -83,8 +100,13 @@ __all__ = [
     "perspective_projection",
     "pose_from_view_matrix",
     "quat_to_matrix",
+    "rasterize_2d_points_scanline_silhouette",
+    "rasterize_normalized_uv_rects",
+    "rasterize_ortho_silhouette_mask",
+    "rasterize_turntable_shaded_depth",
     "reconstruct_laplacian_pyramid",
     "separable_gaussian",
+    "tag_software_clay_meta",
     "upsample2x",
     "view_matrix_from_pose",
 ]

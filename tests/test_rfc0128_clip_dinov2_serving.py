@@ -413,6 +413,7 @@ def test_g203_09_real_clip_dinov2_multipart_image_urls_caching_and_vault_wire_co
     monkeypatch.setenv("DERVGEN_SERVING_MEDIA_ROOT", str(media_root))
     monkeypatch.setenv("AV_CALLBACK_SECRET", env_secret)
     monkeypatch.setenv("DERVGEN_ALLOWED_CALLBACK_HOSTS", "127.0.0.1")
+    monkeypatch.setenv("DERVGEN_ALLOWED_IMAGE_HOSTS", "127.0.0.1")
 
     # Track compute_sha256 calls to verify checkpoints are NOT re-hashed per request
     sha_calls = 0

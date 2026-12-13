@@ -58,7 +58,7 @@ class MissingWeightsError(BackendUnavailableError):
 
 @dataclass(frozen=True, slots=True)
 class DonorCandidate:
-    """Candidate donor template returned by asset-vault ``/api/v1/donor-templates/query``."""
+    """Candidate donor template injected via Presigned JobBundle or DonorVaultConnector."""
 
     donor_id: str
     category: str
@@ -120,7 +120,7 @@ def assert_donor_spdx_compliance(
             f"Commercial-only policy rejected donor template {donor_id!r} with license "
             f"{license_id!r} (commercial_allowed=False).",
             agent_fix_hint=(
-                "Query asset-vault /api/v1/donor-templates/query with commercial_only=true "
+                "Filter donor templates with commercial_only=true in Go render-farm JobBundle "
                 "or select a CC0-1.0/Apache-2.0/MIT donor template."
             ),
             details={

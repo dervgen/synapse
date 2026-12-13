@@ -21,8 +21,6 @@ loop without any hardcoded step plans or simulated outcomes:
 from __future__ import annotations
 
 import json
-import os
-import shutil
 import subprocess
 from collections.abc import Sequence
 from pathlib import Path
@@ -60,9 +58,24 @@ def resolve_forgekit_mcp_command(
     *,
     safe_root: Path,
 ) -> list[str]:
-    """Resolve the runnable ``forgekit-mcp`` stdio command or fail closed with ``ExitCode 30``."""
+    """Validate an explicitly injected non-Node test transport or fail closed (PLAN-0239 NEG-239-10).
+
+    Per PLAN-0239 (PR-239-06 / PR-239-10), interactive ForgeKit MCP session orchestration
+    lives exclusively in ``@dervgen/forgekit-spatial-agent`` (``forgekit@0.27.1``);
+    ``synapse`` MUST NEVER auto-discover or spawn a Node.js ``forgekit-mcp`` subprocess.
+    """
     if explicit_cmd:
-        cmd = list(explicit_cmd)
+        cmd = [str(part) for part in explicit_cmd]
+        first_lower = Path(cmd[0]).name.lower() if cmd else ""
+        if first_lower in ("node", "node.exe", "npx", "npx.cmd") or any(
+            part.endswith("cli.js") for part in cmd
+        ):
+            raise OmniMorphExitError(
+                "NEG-239-10 violation: spawning Node.js MCP subprocesses inside synapse is retired; "
+                "use @dervgen/forgekit-spatial-agent (forgekit@0.27.1) or forgekit-gateway (:8086).",
+                exit_code=EXIT_BACKEND_UNAVAILABLE,
+                agent_fix_hint="Route interactive MCP morph sessions via @dervgen/forgekit-spatial-agent.",
+            )
         if "--transport" not in cmd:
             cmd.extend(["--transport", "stdio"])
         if "--mode" not in cmd:
@@ -71,71 +84,13 @@ def resolve_forgekit_mcp_command(
             cmd.extend(["--safe-root", str(safe_root)])
         return cmd
 
-    env_cli = os.environ.get("FORGEKIT_MCP_CLI", "").strip()
-    if env_cli:
-        cli_path = Path(env_cli).expanduser().resolve()
-        if cli_path.is_file():
-            node_bin = shutil.which("node") or "node"
-            return [
-                node_bin,
-                str(cli_path),
-                "--transport",
-                "stdio",
-                "--mode",
-                "headless",
-                "--safe-root",
-                str(safe_root),
-            ]
-
-    binary = shutil.which("forgekit-mcp")
-    if binary:
-        return [
-            binary,
-            "--transport",
-            "stdio",
-            "--mode",
-            "headless",
-            "--safe-root",
-            str(safe_root),
-        ]
-
-    # Check common sibling repo locations in DervGen workspace
-    repo_candidates = [
-        Path(__file__).resolve().parents[4]
-        / "forgekit"
-        / "packages"
-        / "mcp-server"
-        / "dist"
-        / "cli.js",
-        Path(__file__).resolve().parents[3]
-        / ".."
-        / "forgekit"
-        / "packages"
-        / "mcp-server"
-        / "dist"
-        / "cli.js",
-    ]
-    for cand in repo_candidates:
-        resolved = cand.resolve()
-        if resolved.is_file():
-            node_bin = shutil.which("node") or "node"
-            return [
-                node_bin,
-                str(resolved),
-                "--transport",
-                "stdio",
-                "--mode",
-                "headless",
-                "--safe-root",
-                str(safe_root),
-            ]
-
     raise OmniMorphExitError(
-        "Live forgekit-mcp CLI binary not found (set FORGEKIT_MCP_CLI or --forgekit-mcp-cmd).",
+        "Interactive MCP session spawning is retired from synapse (PLAN-0239 PR-239-10); "
+        "use @dervgen/forgekit-spatial-agent (forgekit@0.27.1) or pass --simulate for offline checks.",
         exit_code=EXIT_BACKEND_UNAVAILABLE,
         agent_fix_hint=(
-            "Build @dervgen/forgekit-mcp-server and set FORGEKIT_MCP_CLI=<path>/dist/cli.js, "
-            "or pass --simulate for offline contract testing."
+            "Run interactive OmniMorph MCP sessions via @dervgen/forgekit-spatial-agent "
+            "(forgekit@0.27.1) or pass --simulate for offline algorithm contract tests."
         ),
     )
 
