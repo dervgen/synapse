@@ -433,6 +433,11 @@ def _evaluate_clip(
     strict_real: bool = False,
 ) -> ClipEvalOutcome:
     """Evaluate a single MotionBench clip in fast, cpu-replay, or live GPU mode."""
+    if strict_real and mode not in ("gpu-nightly", "gpu-weekly-all"):
+        raise BackendUnavailableError(
+            f"MotionBench strict_real=True forbids CPU replay / synthetic GT / tautological self-comparison on clip {clip.clip_id!r}.",
+            agent_fix_hint="Run MotionBench in gpu-nightly or gpu-weekly-all mode with real videos and hardware renderers (NEG-239-11).",
+        )
     # Tier F multi-person clips (multi_person_summary.json)
     if (
         clip.tier == "tier_f_multi_person"

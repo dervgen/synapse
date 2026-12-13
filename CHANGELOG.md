@@ -1,10 +1,10 @@
 ---
 type: Guide
 title: "Changelog"
-description: "Synapse release changelog covering v3.6.0 through v8.1.0."
+description: "Synapse release changelog covering v3.6.0 through v9.0.2."
 tags: [synapse, changelog]
 status: active
-last_revised: "2026-12-10"
+last_revised: "2026-12-13"
 stale_after: 2027-11-19T00:00:00Z
 ---
 # Changelog
@@ -15,6 +15,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
+
+## [9.0.2] — 2026-12-13
+
+### Fixed & Verified (`PLAN-0239 Wave R` · `PR-239R-07` · Post-Landing Adversarial Audit Remediation)
+- **Cross-Repo Native Bridges Aligned & Integration-Tested Against Real Binaries**: Fixed `aether_classical_ops.py` (`native_generate_lod_chain`, `native_select_lod_level`, `native_compute_mikktspace_tangents`, `native_bake_high_to_low_pbr`, `native_bevel_creases` fail-closed default), `fulgur_bridge.py` (`render_multiview_pbr_aovs_via_fulgur`, `verify_ground_contact_and_equilibrium_via_fulgur`), `recon/loop/texture_extractor.py` (real area-weighted normals & per-texel MikkTSpace splat), and `recon/wgp_geo/wgp_bridge.py` (schema-valid `EXT_wgp_affordance`).
+- **Color Math & FGPP Precision**: Paired `soft_knee_bounded_inverse_tonemap` with `soft_knee_bounded_forward_tonemap` in `composite/blend.py`, mapped `+inf -> 1.0` in `style/aces_color.py`, and fixed high-`far/near` OpenGL misclassification and `z_near_meters` metadata loading in `fgpp/frame.py`.
+- **Serving Workers & 4-Pipeline Wiring**: Switched `dervgen_serving/_studio/security.py` `"trellis2"` to `trellis2.pipelines.Trellis2ImageTo3DPipeline`, registered `trellis2` and `couture_synth` in `_worker_specs.py`, aligned worker stdin/stdout/stderr & `weights_files`/`ref`/`params.category` IPC contracts, wired `hybrid_3d_pipelines.py` into `synapse worker pipelines`, enforced allowlist `commercial_only=True`, fixed SMPL-22 leg chains & real foot-slip computation, and aligned `DRIVE_COMMERCIAL_WEIGHT_CATALOG` paths and `gnm_v3` `Apache-2.0` license.
+- **Anti-Cheat Hardening**: Removed tautological same-rasterizer `IoU=1.0` self-comparison in `ReconBench` `_measure_cross_renderer_iou`, added `--strict-real` on `synapse bench recon`, closed `CompositeRewardModel` `quadforge_tridomain` partial-metric bypass & `evaluate_group(strict_real=...)`, enforced `strict_real` before `MotionBench` Tier-F/`D01`/`D02` early returns, detected partial-horizon sustained levitation in `AnalyticalPhysicsEvaluator`, penalized `MuJoCoPhysicsEvaluator` self-collision/levitation scores, and hardened `provenance_guard.py` recursive dict/string inspection wired into `DINOv2`.
+- **Package Metadata & Docs**: Updated `pyproject.toml`, `python/pyproject.toml` (`dervgen-serving 1.1.2`), `synapse/__init__.py`, `README.md`, `ARCHITECTURE.md`, `AGENTS.md`, and `synapse-overview` skill to `v9.0.2`.
 
 ## [9.0.0] — 2026-12-13
 

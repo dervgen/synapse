@@ -702,7 +702,7 @@ def check_plan0239_ast_redlines(root: Path) -> list[str]:
 
     if (serving_root / "morph_http.py").exists():
         redline_errors.append(
-            "NEG-239-10: python/dervgen_serving/morph_http.py must remain retired (moved to forgekit@0.27.1)."
+            "NEG-239-10: python/dervgen_serving/morph_http.py must remain retired (moved to forgekit@0.29.1)."
         )
 
     # 1. dervgen_serving (Topic 04 production sidecar) MUST NEVER import synapse.{training,rl,rsi}

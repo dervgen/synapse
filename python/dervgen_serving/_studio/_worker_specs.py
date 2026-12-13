@@ -40,6 +40,12 @@ RFC0116_WORKER_SPECS: dict[str, SubprocessWorkerSpec] = {
         env_worker_vars=("DERVGEN_RECON_WORKER_WHAM_COMM", "DERVGEN_RECON_WORKER_WHAM"),
         required_outputs=("smplx_world_motion", "camera_gravity_poses"),
     ),
+    "trellis2": SubprocessWorkerSpec(
+        service_name="trellis2",
+        env_worker_vars=("DERVGEN_RECON_WORKER_TRELLIS2",),
+        default_worker_script="scripts/workers/trellis2_worker.py",
+        required_outputs=("vertices", "faces"),
+    ),
 }
 
 __all__ = ["RFC0116_WORKER_SPECS"]

@@ -61,7 +61,7 @@ def resolve_forgekit_mcp_command(
     """Validate an explicitly injected non-Node test transport or fail closed (PLAN-0239 NEG-239-10).
 
     Per PLAN-0239 (PR-239-06 / PR-239-10), interactive ForgeKit MCP session orchestration
-    lives exclusively in ``@dervgen/forgekit-spatial-agent`` (``forgekit@0.27.1``);
+    lives exclusively in ``@dervgen/forgekit-spatial-agent`` (``forgekit@0.29.1``);
     ``synapse`` MUST NEVER auto-discover or spawn a Node.js ``forgekit-mcp`` subprocess.
     """
     if explicit_cmd:
@@ -72,7 +72,7 @@ def resolve_forgekit_mcp_command(
         ):
             raise OmniMorphExitError(
                 "NEG-239-10 violation: spawning Node.js MCP subprocesses inside synapse is retired; "
-                "use @dervgen/forgekit-spatial-agent (forgekit@0.27.1) or forgekit-gateway (:8086).",
+                "use @dervgen/forgekit-spatial-agent (forgekit@0.29.1) or forgekit-gateway (:8086).",
                 exit_code=EXIT_BACKEND_UNAVAILABLE,
                 agent_fix_hint="Route interactive MCP morph sessions via @dervgen/forgekit-spatial-agent.",
             )
@@ -86,11 +86,11 @@ def resolve_forgekit_mcp_command(
 
     raise OmniMorphExitError(
         "Interactive MCP session spawning is retired from synapse (PLAN-0239 PR-239-10); "
-        "use @dervgen/forgekit-spatial-agent (forgekit@0.27.1) or pass --simulate for offline checks.",
+        "use @dervgen/forgekit-spatial-agent (forgekit@0.29.1) or pass --simulate for offline checks.",
         exit_code=EXIT_BACKEND_UNAVAILABLE,
         agent_fix_hint=(
             "Run interactive OmniMorph MCP sessions via @dervgen/forgekit-spatial-agent "
-            "(forgekit@0.27.1) or pass --simulate for offline algorithm contract tests."
+            "(forgekit@0.29.1) or pass --simulate for offline algorithm contract tests."
         ),
     )
 

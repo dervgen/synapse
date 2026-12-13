@@ -94,37 +94,37 @@ DRIVE_COMMERCIAL_WEIGHT_CATALOG: dict[str, dict[str, Any]] = {
     },
     "marigold_iid": {
         "pipeline": "pipeline_a_recon_parts",
-        "drive_relpath": "intrinsic/marigold_iid",
+        "drive_relpath": "texture_gen/marigold_iid",
         "spdx_license": "Apache-2.0",
         "commercial_allowed": True,
     },
     "alltracker": {
         "pipeline": "pipeline_b_mocap_rig_human",
-        "drive_relpath": "motion/alltracker",
+        "drive_relpath": "3d_recon/alltracker",
         "spdx_license": "Apache-2.0",
         "commercial_allowed": True,
     },
     "kimodo": {
         "pipeline": "pipeline_b_mocap_rig_human",
-        "drive_relpath": "motion/kimodo",
+        "drive_relpath": "actor_dynamics/kimodo",
         "spdx_license": "Apache-2.0",
         "commercial_allowed": True,
     },
     "gnm_v3": {
         "pipeline": "pipeline_b_mocap_rig_human",
-        "drive_relpath": "human/gnm-v3",
-        "spdx_license": "Proprietary-DervGen",
+        "drive_relpath": "google/gnm-v3",
+        "spdx_license": "Apache-2.0",
         "commercial_allowed": True,
     },
     "qwen4_35b_a3b_fp8": {
         "pipeline": "pipeline_c_wgp_direct_modeling",
-        "drive_relpath": "vlm/qwen4-35b-a3b-fp8",
+        "drive_relpath": "foundation/qwen3_8b",
         "spdx_license": "Apache-2.0",
         "commercial_allowed": True,
     },
     "deepseek_v4_1_flash": {
         "pipeline": "pipeline_c_wgp_direct_modeling",
-        "drive_relpath": "vlm/deepseek-v4.1-flash-1017",
+        "drive_relpath": "foundation/deepseek",
         "spdx_license": "MIT",
         "commercial_allowed": True,
     },
@@ -311,10 +311,10 @@ def run_pipeline_a_recon_and_classical_post(
 ) -> PipelineAReconResult:
     """Execute Pipeline A: AI 3D generator -> Tier-0 check -> ``@aether//geo`` LOD & CoACD."""
     cat = DRIVE_COMMERCIAL_WEIGHT_CATALOG.get(model_id)
-    if commercial_only and cat is not None and not bool(cat.get("commercial_allowed", False)):
+    if commercial_only and (cat is None or not bool(cat.get("commercial_allowed", False))):
         raise ContractValidationError(
             f"Model {model_id!r} is not permitted in commercial_only=True Pipeline A.",
-            agent_fix_hint="Select trellis2_4b, direct3d_v3, or map_anything_apache.",
+            agent_fix_hint="Select an allowlisted commercial model such as trellis2_4b, direct3d_v3, or map_anything_apache.",
         )
     if ai_generator_fn is None:
         raise BackendUnavailableError(
@@ -328,15 +328,15 @@ def run_pipeline_a_recon_and_classical_post(
         v.astype(np.float64), f.astype(np.int64), require_watertight=False, backend="python"
     )
 
-    lod_count = 1
+    lod_count = 0
     if generate_lods:
         lods = native_generate_lod_chain(v, f, lod_ratios=(1.0, 0.5, 0.25, 0.125))
-        lod_count = len(lods) if lods is not None else 1
+        lod_count = len(lods) if lods is not None else 0
 
     hull_count = 0
     if generate_collision_hulls:
         hulls = native_convex_decompose(v, f, max_hulls=8)
-        hull_count = len(hulls) if hulls is not None else 1
+        hull_count = len(hulls) if hulls is not None else 0
 
     return PipelineAReconResult(
         asset_id=asset_id,
@@ -347,6 +347,41 @@ def run_pipeline_a_recon_and_classical_post(
         convex_hull_count=hull_count,
         tier0_passed=bool(geo_check.passed),
     )
+
+
+def _resolve_leg_chain(num_joints: int, foot_idx: int) -> tuple[int, int, int]:
+    """Return ``(hip, knee, ankle)`` indices for SMPL-22/24/55 or generic skeletons."""
+    if num_joints >= 12:
+        # SMPL-22 / SMPL-H / SMPL-X canonical leg topology:
+        # L_Hip=1, L_Knee=4, L_Ankle=7, L_Foot=10; R_Hip=2, R_Knee=5, R_Ankle=8, R_Foot=11
+        if foot_idx in (7, 10):
+            return (1, 4, foot_idx)
+        if foot_idx in (8, 11):
+            return (2, 5, foot_idx)
+    return (max(0, foot_idx - 2), max(0, foot_idx - 1), foot_idx)
+
+
+def _measure_horizontal_foot_slip_cm_s(
+    joints: np.ndarray,
+    foot_indices: Sequence[int],
+    *,
+    ground_y_m: float,
+    fps: float,
+    contact_band_m: float = 0.05,
+) -> float:
+    if joints.shape[0] < 2 or not foot_indices or fps <= 0.0:
+        return 0.0
+    max_speed_mps = 0.0
+    for fi in foot_indices:
+        y = joints[:, fi, 1]
+        planted = (y[:-1] <= ground_y_m + contact_band_m) & (y[1:] <= ground_y_m + contact_band_m)
+        if not np.any(planted):
+            continue
+        dx = joints[1:, fi, 0] - joints[:-1, fi, 0]
+        dz = joints[1:, fi, 2] - joints[:-1, fi, 2]
+        horiz_speed = np.hypot(dx, dz)[planted] * float(fps)
+        max_speed_mps = max(max_speed_mps, float(np.max(horiz_speed)))
+    return max_speed_mps * 100.0
 
 
 def run_pipeline_b_mocap_and_zero_slip_ik(
@@ -361,14 +396,16 @@ def run_pipeline_b_mocap_and_zero_slip_ik(
     if jp.ndim != 3 or jp.shape[2] != 3:
         raise ContractValidationError(f"Expected joint_positions (T, J, 3), got {jp.shape}.")
     valid_feet = [int(i) for i in foot_indices if 0 <= int(i) < jp.shape[1]]
-    limbs = [
-        {
-            "hips": jp[:, max(0, fi - 2), :],
-            "knees": jp[:, max(0, fi - 1), :],
-            "ankles": jp[:, fi, :],
-        }
-        for fi in valid_feet
-    ]
+    limbs = []
+    for fi in valid_feet:
+        hip_i, knee_i, ankle_i = _resolve_leg_chain(jp.shape[1], fi)
+        limbs.append(
+            {
+                "hips": jp[:, hip_i, :],
+                "knees": jp[:, knee_i, :],
+                "ankles": jp[:, ankle_i, :],
+            }
+        )
     native_ik = (
         native_solve_zero_slip_foot_ik(
             jp[:, 0, :],
@@ -387,12 +424,24 @@ def run_pipeline_b_mocap_and_zero_slip_ik(
                 clamped[:, fi, :] = np.asarray(sl["ankles"], dtype=np.float32)
         for fi in valid_feet:
             clamped[:, fi, 1] = np.maximum(clamped[:, fi, 1], float(ground_y_m))
-        max_slip_cm_s = float(native_ik.get("max_foot_slip_cm_s", 0.0))
+        if "max_stance_slide_m" in native_ik or "mean_stance_slide_speed_mps" in native_ik:
+            mean_mps = float(native_ik.get("mean_stance_slide_speed_mps", 0.0))
+            max_step_mps = float(native_ik.get("max_stance_slide_m", 0.0)) * float(fps)
+            measured_cm_s = _measure_horizontal_foot_slip_cm_s(
+                clamped, valid_feet, ground_y_m=ground_y_m, fps=fps
+            )
+            max_slip_cm_s = max(mean_mps * 100.0, max_step_mps * 100.0, measured_cm_s)
+        else:
+            max_slip_cm_s = _measure_horizontal_foot_slip_cm_s(
+                clamped, valid_feet, ground_y_m=ground_y_m, fps=fps
+            )
         backend = "aether_animation_cpp20"
     else:
         for fi in valid_feet:
             clamped[:, fi, 1] = np.maximum(clamped[:, fi, 1], float(ground_y_m))
-        max_slip_cm_s = 0.0
+        max_slip_cm_s = _measure_horizontal_foot_slip_cm_s(
+            clamped, valid_feet, ground_y_m=ground_y_m, fps=fps
+        )
         backend = "python_ground_clamp_fallback"
     return {
         "pipeline": "pipeline_b_mocap_rig_human",

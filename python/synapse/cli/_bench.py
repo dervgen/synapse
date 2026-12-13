@@ -502,6 +502,12 @@ def register_bench_subparsers(
     recon_parser.add_argument("--serving-url", default="")
     recon_parser.add_argument("--eval-resolution", type=int, default=64)
     recon_parser.add_argument("--allow-synthetic-replay", action="store_true", default=False)
+    recon_parser.add_argument(
+        "--strict-real",
+        action="store_true",
+        default=False,
+        help="Fail closed if software-only/synthetic replay paths are reached (NEG-239-11).",
+    )
     recon_parser.add_argument("--export-traceboard", action="store_true", default=False)
 
     recon_dom_parser = subparsers.add_parser(
@@ -580,6 +586,7 @@ def _cmd_bench_recon(args: argparse.Namespace) -> dict[str, Any]:
         serving_url=str(getattr(args, "serving_url", "")),
         eval_resolution=int(getattr(args, "eval_resolution", 64)),
         allow_synthetic_replay=bool(getattr(args, "allow_synthetic_replay", False)),
+        strict_real=bool(getattr(args, "strict_real", False)),
         export_traceboard=bool(getattr(args, "export_traceboard", False)),
     )
     res = run_recon_bench(cfg)

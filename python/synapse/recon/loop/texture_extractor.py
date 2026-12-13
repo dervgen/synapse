@@ -238,17 +238,67 @@ def _world_to_mikktspace_uv_tangent(
     n_base /= float(kernel_size * kernel_size)
     n_base = n_base / np.maximum(np.linalg.norm(n_base, axis=-1, keepdims=True), 1e-8)
 
-    u_ref = np.array([1.0, 0.0, 0.0], dtype=np.float64)
     if low_vertices is not None and low_faces is not None and low_uvs is not None:
-        v_nrm = np.tile(np.array([[0.0, 0.0, 1.0]], dtype=np.float64), (len(low_vertices), 1))
-        mikk = native_compute_mikktspace_tangents(low_vertices, v_nrm, low_uvs, low_faces)
+        lv = np.asarray(low_vertices, dtype=np.float64)
+        lf = np.asarray(low_faces, dtype=np.int32)
+        lu = np.asarray(low_uvs, dtype=np.float64)
+        # Compute real area-weighted vertex normals (never hardcoded [0, 0, 1])
+        v_nrm = np.zeros_like(lv, dtype=np.float64)
+        if len(lf) > 0:
+            e1 = lv[lf[:, 1]] - lv[lf[:, 0]]
+            e2 = lv[lf[:, 2]] - lv[lf[:, 0]]
+            fn = np.cross(e1, e2)
+            for corner in range(3):
+                np.add.at(v_nrm, lf[:, corner], fn)
+        n_len = np.linalg.norm(v_nrm, axis=-1, keepdims=True)
+        v_nrm = np.where(n_len > 1e-12, v_nrm / np.maximum(n_len, 1e-12), np.array([0.0, 0.0, 1.0]))
+        mikk = native_compute_mikktspace_tangents(lv, v_nrm, lu, lf)
         if mikk is not None and len(mikk["tangents"]) > 0:
-            mean_t = np.mean(mikk["tangents"][:, :3].astype(np.float64), axis=0)
-            t_len = float(np.linalg.norm(mean_t))
-            if t_len > 1e-6:
-                u_ref = mean_t / t_len
+            # Splat per-vertex MikkTSpace (T, sign, N) frames into UV texels instead of global averaging
+            t_grid = np.zeros((h, w, 3), dtype=np.float64)
+            b_grid = np.zeros((h, w, 3), dtype=np.float64)
+            w_grid = np.zeros((h, w), dtype=np.float64)
+            m_uv = np.asarray(mikk["uvs"], dtype=np.float64)
+            m_tan = np.asarray(mikk["tangents"], dtype=np.float64)
+            m_nrm = np.asarray(mikk["normals"], dtype=np.float64)
+            tx = np.clip(np.rint(m_uv[:, 0] * (w - 1)).astype(np.intp), 0, w - 1)
+            ty = np.clip(np.rint(m_uv[:, 1] * (h - 1)).astype(np.intp), 0, h - 1)
+            m_bitan = np.cross(m_nrm, m_tan[:, :3]) * m_tan[:, 3:4]
+            for c in range(3):
+                np.add.at(t_grid[:, :, c], (ty, tx), m_tan[:, c])
+                np.add.at(b_grid[:, :, c], (ty, tx), m_bitan[:, c])
+            np.add.at(w_grid, (ty, tx), 1.0)
+            has_mikk = w_grid > 0.0
+            if np.any(has_mikk):
+                t_grid[has_mikk] /= w_grid[has_mikk, None]
+                b_grid[has_mikk] /= w_grid[has_mikk, None]
+                t_norm = np.linalg.norm(t_grid, axis=-1, keepdims=True)
+                b_norm = np.linalg.norm(b_grid, axis=-1, keepdims=True)
+                valid_tb = has_mikk & (t_norm[..., 0] > 1e-6) & (b_norm[..., 0] > 1e-6)
+                t_grid = np.where(valid_tb[..., None], t_grid / np.maximum(t_norm, 1e-8), 0.0)
+                b_grid = np.where(valid_tb[..., None], b_grid / np.maximum(b_norm, 1e-8), 0.0)
+                # Build fallback basis for uncovered UV texels, override covered texels with MikkTSpace
+                alt_ref = np.array([0.0, 1.0, 0.0], dtype=np.float64)
+                u_ref = np.array([1.0, 0.0, 0.0], dtype=np.float64)
+                dot_u = np.sum(n_base * u_ref[None, None, :], axis=-1, keepdims=True)
+                ref_vec = np.where(
+                    np.abs(dot_u) > 0.98, alt_ref[None, None, :], u_ref[None, None, :]
+                )
+                fb_t = ref_vec - np.sum(ref_vec * n_base, axis=-1, keepdims=True) * n_base
+                fb_t /= np.maximum(np.linalg.norm(fb_t, axis=-1, keepdims=True), 1e-8)
+                fb_b = np.cross(n_base, fb_t)
+                fb_b /= np.maximum(np.linalg.norm(fb_b, axis=-1, keepdims=True), 1e-8)
+                tangent = np.where(valid_tb[..., None], t_grid, fb_t)
+                bitangent = np.where(valid_tb[..., None], b_grid, fb_b)
+                ts_x = np.sum(n * tangent, axis=-1)
+                ts_y = np.sum(n * bitangent, axis=-1)
+                ts_z = np.sum(n * n_base, axis=-1)
+                result = np.stack([ts_x, ts_y, ts_z], axis=-1)
+                result /= np.maximum(np.linalg.norm(result, axis=-1, keepdims=True), 1e-8)
+                return result
 
     # Align T with +U axis (or fallback +Y at poles where N_base is collinear with +U)
+    u_ref = np.array([1.0, 0.0, 0.0], dtype=np.float64)
     alt_ref = np.array([0.0, 1.0, 0.0], dtype=np.float64)
     dot_u = np.sum(n_base * u_ref[None, None, :], axis=-1, keepdims=True)
     ref_vec = np.where(np.abs(dot_u) > 0.98, alt_ref[None, None, :], u_ref[None, None, :])

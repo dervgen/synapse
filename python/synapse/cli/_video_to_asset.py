@@ -226,7 +226,7 @@ def register_video_to_asset_subparser(
             sub.add_argument(
                 "--asset-vault-url",
                 default="",
-                help="asset-vault HTTP endpoint URL for donor-templates/query (or set ASSET_VAULT_URL)",
+                help="[DEPRECATED v9.0 / NEG-239-10] Forbidden direct asset-vault HTTP URL; use JobBundle presigned URLs.",
             )
             sub.add_argument(
                 "--forgekit-gateway-url",
@@ -236,7 +236,7 @@ def register_video_to_asset_subparser(
             sub.add_argument(
                 "--render-farm-url",
                 default="",
-                help="render-farm HTTP endpoint URL for video_to_asset job submission (or set RENDER_FARM_URL)",
+                help="[DEPRECATED v9.0 / NEG-239-10] Forbidden direct render-farm HTTP URL; submit via render-farm Go scheduler.",
             )
             sub.add_argument(
                 "--aether-geo-worker-bin",

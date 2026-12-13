@@ -84,23 +84,35 @@ def assert_real_pbr_for_perceptual_judge(
                 seq, strict_real=strict_real, judge_name=judge_name
             )
         return
-    if isinstance(image_or_meta, Mapping) and not any(
-        k in image_or_meta
-        for k in ("provenance", "renderer_fidelity", "renderer_backend", "renderer")
-    ):
+    if isinstance(image_or_meta, Mapping):
+        hit_top = _detect_software_clay_token(image_or_meta)
+        if hit_top is not None:
+            raise BackendUnavailableError(
+                f"NEG-239-10 violation: {judge_name} rejected Tier-S software-clay render "
+                f"({hit_top}); real PBR rendering via fulgur (Vulkan/D3D12/Metal) or caelum-core "
+                "is required for perceptual/VLM scoring.",
+                agent_fix_hint=(
+                    "Render multi-view PBR frames via fulgur.headless.render_multiview_pbr_aovs "
+                    "or caelum-core before invoking DINOv2, LPIPS, CLIP, Visual-JEV, or FaceJevCritic."
+                ),
+            )
         for val in image_or_meta.values():
-            if isinstance(val, (list, tuple)):
+            if isinstance(val, (Mapping, list, tuple, set, frozenset, str)) or isinstance(
+                getattr(val, "views", None), Mapping
+            ):
                 assert_real_pbr_for_perceptual_judge(
                     val, strict_real=strict_real, judge_name=judge_name
                 )
         return
     items: Sequence[Any] = (
-        image_or_meta if isinstance(image_or_meta, (list, tuple)) else (image_or_meta,)
+        tuple(image_or_meta)
+        if isinstance(image_or_meta, (list, tuple, set, frozenset))
+        else (image_or_meta,)
     )
     for it in items:
         if it is None:
             continue
-        if isinstance(it, (list, tuple, set, frozenset)) or isinstance(
+        if isinstance(it, (Mapping, list, tuple, set, frozenset)) or isinstance(
             getattr(it, "views", None), Mapping
         ):
             assert_real_pbr_for_perceptual_judge(

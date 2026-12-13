@@ -527,6 +527,10 @@ class MuJoCoPhysicsEvaluator:
         combined_score = float(np.clip(0.65 * base_res.physics_score + 0.35 * mj_score, 0.0, 1.0))
         failure_reasons = list(base_res.failure_reasons)
         passed = bool(base_res.passed)
+        if any("Unphysical floating/levitating" in r for r in failure_reasons):
+            mj_score = 0.0
+            combined_score = 0.0
+            passed = False
         if mj_score < 0.35:
             passed = False
             failure_reasons.append(
@@ -535,6 +539,11 @@ class MuJoCoPhysicsEvaluator:
             )
         if total_self_pen_cm > float(self.config.max_penetration_depth_cm):
             passed = False
+            pen_excess = total_self_pen_cm - float(self.config.max_penetration_depth_cm)
+            pen_factor = 1.0 / (
+                1.0 + pen_excess / max(float(self.config.max_penetration_depth_cm), 0.5)
+            )
+            combined_score = float(np.clip(combined_score * pen_factor * 0.5, 0.0, 0.49))
             failure_reasons.append(
                 f"MuJoCo limb self-collision detected: penetration={total_self_pen_cm:.2f}cm "
                 f"> {self.config.max_penetration_depth_cm:.2f}cm ({total_self_pairs} contact pair(s))."

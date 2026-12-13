@@ -199,8 +199,17 @@ def dino_cosine_sim_with_meta(
     *,
     backend: Literal["auto", "hog_oracle", "dinov2"] = "auto",
     strict_neural_features: bool = False,
+    provenance_meta: Any = None,
 ) -> PerceptualMetricResult:
     """Compute DINO cosine similarity and return proxy/backbone metadata."""
+    if strict_neural_features and provenance_meta is not None:
+        from synapse.render_core.provenance_guard import assert_real_pbr_for_perceptual_judge
+
+        assert_real_pbr_for_perceptual_judge(
+            provenance_meta,
+            strict_real=True,
+            judge_name="DINOv2",
+        )
     a, b = _normalize_batch_rgb(img_a, img_b)
 
     if backend not in ("auto", "hog_oracle", "dinov2"):

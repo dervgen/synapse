@@ -370,9 +370,9 @@ class CoutureSynthAdapter(BaseServingAdapter):
             check=False,
         )
         if proc.returncode != 0:
+            err_detail = proc.stderr.strip() or proc.stdout.strip()
             raise ServiceWeightsUnavailableError(
-                f"couture_synth isolated worker failed (rc={proc.returncode}): "
-                f"{proc.stderr.strip()[:400]}"
+                f"couture_synth isolated worker failed (rc={proc.returncode}): {err_detail[:400]}"
             )
         try:
             out = json.loads(proc.stdout)
