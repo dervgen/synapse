@@ -95,7 +95,7 @@ def test_foundary_serving_43_bidirectional_guard_and_neg_227_05(tmp_path: Path) 
     assert code_ok == 0
     chk_ok = next(c for c in rep_ok["checks"] if c["check_id"] == "foundary_serving")
     assert chk_ok["status"] == "passed"
-    assert chk_ok["details"]["synapse_service_count"] == 43
+    assert chk_ok["details"]["synapse_service_count"] == 46
     assert chk_ok["details"]["foundary_container_recipe_count"] == len(canonical)
 
     # NEG-227-05: Deleting nonverbal_audio_synth from foundary serving_recipes.go MUST FAIL (exit 10).

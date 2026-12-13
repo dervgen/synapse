@@ -83,6 +83,10 @@ SERVING_SERVICES: tuple[str, ...] = (
     "face_morph_edit",
     # SYN-RFC-0083 Paralinguistic nonverbal audio synthesis (Apache-2.0, fail-closed Exit 30)
     "nonverbal_audio_synth",
+    # RFC 0145 / PLAN-0240 Human, Fauna & Everyday Compositional Scene Realism (3 commercial clean-room services -> 46)
+    "audio_to_viseme",
+    "fauna_pose_recon",
+    "compositional_scene_recon",
 )
 
 
