@@ -4,7 +4,7 @@ title: "Synapse 核心计划、审计与设计文档索引"
 description: "Synapse 全量现行规范、RFC、设计文档与已归档历史里程碑导航索引。"
 tags: [synapse, index]
 status: active
-last_revised: 2026-12-12
+last_revised: 2026-12-13
 stale_after: 2028-11-13T00:00:00Z
 ---
 # Synapse 核心计划、审计与设计文档索引
@@ -12,6 +12,7 @@ stale_after: 2028-11-13T00:00:00Z
 > 全仓活文档 SSOT 与设计规约导航；按字母序自动清单见 [index.md](index.md)，已封板历史计划（`M1–M103`）与审计总目见 [archive/README.md](archive/README.md)。
 
 - **系统架构与设计权威总纲（必读 SSOT）**：[ARCHITECTURE.md](../ARCHITECTURE.md) · [WIRE_CONTRACTS.md](WIRE_CONTRACTS.md)
+- **Synapse `v9.0` AI 原生 3D 资产构建算法核目标架构与转型改造计划（`PLAN-0239` · 📋 Draft · 9 仓 12 卡）**：[v9.0 目标架构设计](design-synapse-v9-ai-3d-asset-core.md) · [Synapse 侧转型与边界收敛实施计划 (`PLAN-0239`)](plan-synapse-ai-3d-asset-core-rearchitecture.md)（确立面向电影/游戏的 AI 3D 资产流水线算法核定位、经典算法下沉 `aether`/`fulgur`/`caelum-core`、原生接入 `wgp` 五维中间语言库、交互工具迁出至 `forgekit` 及其派生工坊、收敛 7→4 条混合流水线并完成 `3D-VS1..3D-VS4` `Tier-G` 实卡签收）
 - **已封板 `v8.1.0` 全维度审查与整顿归档（`PLAN-M97-M101` · 24 原子 PR）**：[Post-v8.0 全维度深度审查报告 (Rev 2)](archive/audits/audit-synapse-v8-post-landing-review-2026-12.md) · [PLAN-M97-M101 止血、跨仓合龙、去冗余与文档瘦身实施计划 (`M97–M101` · 24 PRs)](archive/plans/plan-m97-m101-synapse-v8-1-consolidation-and-hygiene.md)
 - **2026-12 全仓设计目标、各环节实现与差距深度审查、v8.0 改进设计目标及可落地计划（`PLAN-M92-M96` · 30 原子 PR）**：[全仓深度审查与 48 项差距台账](archive/audits/AUDIT-SYNAPSE-HOLISTIC-REVIEW-2026-12.md) · [Synapse v8.0 改进设计目标与北极星](DESIGN-GOALS-SYNAPSE-V8-NORTH-STAR.md) · [PLAN-M92-M96 可落地实施计划 (`M92–M96` · 10 Waves · 30 PRs)](archive/plans/PLAN-M92-M96-SYNAPSE-V8-HARDENING-AND-CLOSURE.md)
 - **Synapse 3D 建模与重建全景流水线架构设计（静态 / 动态 / P0–P3 多精度 / 评估 / 演进路线）**：[DESIGN_3D_MODELING_PIPELINE_PANORAMA.md](DESIGN_3D_MODELING_PIPELINE_PANORAMA.md)

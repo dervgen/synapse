@@ -4,7 +4,7 @@ title: "synapse Docs 知识目录"
 description: "synapse 仓库文档索引。"
 tags: [synapse, index]
 status: active
-last_revised: "2026-12-12"
+last_revised: "2026-12-13"
 ---
 # synapse Docs 知识目录
 
@@ -80,6 +80,7 @@ last_revised: "2026-12-12"
 | [archive/RETIREMENT-DATA-INSPECTOR.md](archive/RETIREMENT-DATA-INSPECTOR.md) | Decision | archived | synapse, data_inspector, retirement, v8, pr_m96_01 |
 | [archive/REVIEW_3D_EVAL_DELIVERY.md](archive/REVIEW_3D_EVAL_DELIVERY.md) | Review | superseded | synapse |
 | [DESIGN-GOALS-SYNAPSE-V8-NORTH-STAR.md](DESIGN-GOALS-SYNAPSE-V8-NORTH-STAR.md) | Architecture | active | synapse, architecture, design_goals, north_star, v8, bounded_contexts, evaluation, security |
+| [design-synapse-v9-ai-3d-asset-core.md](design-synapse-v9-ai-3d-asset-core.md) | Architecture | active | synapse, architecture, design_goals, ai_3d_asset, v9, plan_0239, wgp, aether, forgekit, evaluation |
 | [DESIGN_3D_INSPECTION_AND_REFINEMENT.md](DESIGN_3D_INSPECTION_AND_REFINEMENT.md) | Design | active | synapse, design, inspect, geometry |
 | [DESIGN_3D_MODEL_ENHANCEMENT_AND_DATA_SPEC.md](DESIGN_3D_MODEL_ENHANCEMENT_AND_DATA_SPEC.md) | Design | active | synapse, design, metrics, dataset |
 | [DESIGN_3D_MODELING_PIPELINE_PANORAMA.md](DESIGN_3D_MODELING_PIPELINE_PANORAMA.md) | Design | active | synapse, design, 3d_modeling, pipeline, panorama, static, dynamic, precision, pbr, evaluation |
@@ -110,6 +111,7 @@ last_revised: "2026-12-12"
 | [PLAN-PHYSIO-AV-AND-GRAVITY-DERMAL-RECON.md](PLAN-PHYSIO-AV-AND-GRAVITY-DERMAL-RECON.md) | Implementation | completed | synapse, plan, rfc0083, audio_physio, nonverbal_audio, respiration, gravity_inversion, rest_pose, makeup_decoupling, serving, benchmark |
 | [PLAN-SKIN-MICRO-WRINKLE-AND-JOINT-CREASE.md](PLAN-SKIN-MICRO-WRINKLE-AND-JOINT-CREASE.md) | Implementation | completed | synapse, plan, rfc0079, skin_wrinkle, joint_crease, hand_anatomy, micro_displacement, openpbr, aether, fulgur, forgekit, asset_forge |
 | [plan-pipeline-model-refresh-and-gdrive-sync.md](plan-pipeline-model-refresh-and-gdrive-sync.md) | Implementation | draft | synapse, plan, models, gdrive, foundary, qwen4, minimax, deepseek, wan2_2, license, colab, benchmark |
+| [plan-synapse-ai-3d-asset-core-rearchitecture.md](plan-synapse-ai-3d-asset-core-rearchitecture.md) | Implementation | draft | synapse, plan, plan_0239, ai_3d_asset, rearchitecture, wgp, aether, forgekit, tier_g, evaluation |
 | [plans-and-audits-index.md](plans-and-audits-index.md) | Index | active | synapse, index |
 | [recon-bench-testing-guide.md](recon-bench-testing-guide.md) | Guide | active | synapse, benchmark, testing, 3d_reconstruction, recon_bench, colab, ablation, guide |
 | [review-nano-banana3-practices-and-adoption.md](review-nano-banana3-practices-and-adoption.md) | Review | active | synapse, review, research, nano_banana_3, blueprint, slice_sdf, skin_wrinkle, web_workflow, evaluation, pbr, adapter |
@@ -135,4 +137,4 @@ last_revised: "2026-12-12"
 | [SYN-RFC-0083-NONVERBAL-AUDIO-TO-PHYSIO-AND-GRAVITY-FREE-DERMAL-RECON.md](SYN-RFC-0083-NONVERBAL-AUDIO-TO-PHYSIO-AND-GRAVITY-FREE-DERMAL-RECON.md) | RFC | active | synapse, rfc, audio_physio, nonverbal_audio, paralinguistic, respiration, spasm, gravity_inversion, rest_pose, makeup_decoupling, dermal_memory, benchmark |
 | [WIRE_CONTRACTS.md](WIRE_CONTRACTS.md) | Standard | active | synapse, wire_contract, fgpp |
 
-> 本索引共收录 122 篇文档，与仓库内文件列表及 OKF frontmatter 一致。
+> 本索引共收录 124 篇文档，与仓库内文件列表及 OKF frontmatter 一致。
