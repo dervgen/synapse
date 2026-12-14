@@ -52,7 +52,7 @@ mesh = [
 ]
 invrender = [
     "mitsuba>=3.5.0",
-    "drjit>=0.4.5",
+    "drjit>=1.5.0",
 ]
 train = [
     "safetensors>=0.4.0",
