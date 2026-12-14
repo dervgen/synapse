@@ -99,7 +99,7 @@ flowchart TD
 | **NG-7** | ❌ **严禁在 `synapse` 内重复编写传统经典几何/FEM/光栅引擎，或承载交互式 3D 编辑工具/MCP 会话编排/UI 仪表盘** | 经典算法归 `aether`/`fulgur`/`caelum-core`；中间语言归 `wgp`；交互工具与 MCP 会话归 `forgekit` 及其派生工坊 | **`PLAN-0239`（AI 3D 资产算法核单责边界）** |
 
 > [!NOTE]
-> **NG-1 落地执行**：`synapse.viewer` 模块为纯静态自包含 HTML 报告导出器（`export_static_html`），零常驻服务进程；同仓独立子包 `python/dervgen_serving/`（`v1.1.0`，`RFC 0093 / 0099 / 0116 / 0128 / 0145`，**46 项 Serving 服务**）仅作受控于 Go `foundary` 的单卡 GPU 推理侧车（`127.0.0.1:8080`，无数据库与业务编排，单向依赖 `synapse`）。
+> **NG-1 落地执行**：`synapse.viewer` 模块为纯静态自包含 HTML 报告导出器（`export_static_html`），零常驻服务进程；同仓独立子包 `python/dervgen_serving/`（`v1.1.2`，`RFC 0093 / 0099 / 0116 / 0128 / 0145`，**46 项 Serving 服务**）仅作受控于 Go `foundary` 的单卡 GPU 推理侧车（`127.0.0.1:8080`，无数据库与业务编排，单向依赖 `synapse`）。
 >
 > **v8.0 北极星目标与诚信分级 (`DG-1..DG-6` / `R-GOV-03`)**：所有评测基线强制标注 `provenance_tier ∈ {"Tier-S", "Tier-C", "Tier-G"}`（禁止将合成/CPU 代理结果写入 `Tier-G`），能力就绪度按 `L0–L3` 诚实分级（当前 `VS-1..VS-4` 全部达成 `L2` CPU + 6/6 实仓契约签收，见 [v8_l3_signoff_report.json](data/manifests/v8_l3_signoff_report.json)；`Tier-G` 云端 Colab L4/A100 GPU 任务见 [gpu_tier_g_execution_status.json](data/manifests/gpu_tier_g_execution_status.json)），由 `tools/architecture_hygiene_guard.py`、`scripts/verify_cross_repo_contracts.py` 与 `scripts/verify_v8_vertical_slices.py` 自动化守门。
 
@@ -115,14 +115,14 @@ synapse/
 ├── ARCHITECTURE.md                      # 全系统权威架构与设计总纲 (Layer 2.5 SSOT)
 ├── README.md                            # 仓库总览与导航
 ├── pyproject.toml                       # 依赖分层: core / image / mesh / metrics / gpu / train / invrender / physics / traceboard / dev
-├── schemas/                             # 8 个 JSON Schema 契约（FGPP, Bundle, JobBundle, Inspection v2.0, LoRA, Refine, StyleProfile v2.1.0, AssetReconSpec）
+├── schemas/                             # 8 个 JSON Schema 契约（FGPP, Bundle, JobBundle, Inspection v2.1.0, LoRA, Refine, StyleProfile v2.1.0, AssetReconSpec）
 ├── tools/
-│   ├── wire_guard.py                    # 从 @aether//fgpp (fgpp_types.h) & @aether//style 校验跨语言契约
-│   ├── import_dag_guard.py              # 5-Tier 架构导入分层守护器 (含 dervgen_serving 单向约束)
-│   ├── architecture_hygiene_guard.py    # AST 安全守卫、SPDX 单源守卫、LOC 熵增棘轮与基线 Tier-S/C/G 诚信守卫
+│   ├── wire_guard.py                    # 从 @aether//fgpp (fgpp_types.h) & @aether//style 校验跨语言契约（拆分 _wire_guard_horizons / _wire_guard_schemas / _cross_repo_ext_checks）
+│   ├── import_dag_guard.py              # 5-Tier 架构导入分层守护器 (含 dervgen_serving 单向约束与 PLAN-0239 红线)
+│   ├── architecture_hygiene_guard.py    # AST 安全守卫、SPDX 单源守卫、LOC 熵增棘轮 (loc_entropy_ratchet.json) 与基线 Tier-S/C/G 诚信守卫
 │   ├── sync_ruff_ssot.py                # 同步并校验 @rules_dervgen_env//config/ruff.toml SSOT
-│   └── (data-inspector/ 已于 PR-M96-01 退役归档，见 docs/archive/RETIREMENT-DATA-INSPECTOR.md)
-├── python/dervgen_serving/              # [独立子包 v1.1.0] 受控于 Go foundary 的 GPU 推理侧车 (46 项 Serving 服务，单向依赖 synapse)
+│   └── (data-inspector/ 已于 PR-M96-01 彻底清理移除，见 docs/archive/RETIREMENT-DATA-INSPECTOR.md)
+├── python/dervgen_serving/              # [独立子包 v1.1.2] 受控于 Go foundary 的 GPU 推理侧车 (46 项 Serving 服务，单向依赖 synapse)
 ├── ../aether/                           # [Layer 0 跨仓原生核] `aether_geo` / `aether_metrics` / `@aether//fgpp` / `@aether//render_math` / `@aether//io`
 ├── python/synapse/
 │   ├── py.typed                         # PEP 561 强类型标记
@@ -187,6 +187,8 @@ synapse/
 │   │   ├── geometry/                    # 2-流形/水密闭合/简并面/自相交 Python Oracle (双轨真值基准)
 │   │   ├── domains/                     # 公共骨架 + 品类特化 DomainPack (hair_groom/apparel/footwear/jewelry/face_pbr/generic_rigid)
 │   │   ├── face_tex/                    # [SYN-RFC-0072] FaceTexRecon-v1 写实人脸 OpenPBR 贴图重建管线
+│   │   ├── compositional_scene/         # [RFC 0145] 多物体日常组合场景与铰接轴重建
+│   │   ├── skin_detail/ & muscle_detail/ & gravity_dermal/  # [SYN-RFC-0079..0083] 皮肤微皱纹、肌肉软组织、无重力静止态与妆容解耦
 │   │   ├── multiview.py                 # MultiViewInitializer (轮廓刻蚀/TSDF 初始化)
 │   │   ├── delight.py                   # Retinex & 球谐本征去光照
 │   │   ├── tracking.py                  # 4D 稠密点追踪与 6-DoF 相机位姿轨迹求解
@@ -267,6 +269,7 @@ synapse/
 │   │   ├── data_mining.py               # 多随机种子偏好对挖掘与 4 因子主动学习样本选择器
 │   │   ├── wgp_geo_reward.py            # [SYN-RFC-0078] 商用合规 (NEG-BP03) WGP-Geo 零偏见物理 GRPO 奖励与晋级门禁
 │   │   └── orchestrator.py              # 50 场景 RL+RSI 闭环自演进与单调回滚总控编排器
+│   ├── video_legacy/                    # [Tier 3] PLAN-0239 遗留视频生成管线隔离开关与严格生产模式 Fail-Closed 门禁
 │   ├── pipeline/                        # [Tier 4] 无状态单步 Worker 与离线评测串联器
 │   │   ├── bench_runner.py              # BenchPipelineRunner (本地/CI 场景串联与 Bundle 导出)
 │   │   ├── bundle_worker.py             # JobBundleWorker (消费 RFC 0039 bundle_manifest.json)
@@ -276,8 +279,8 @@ synapse/
 │   └── cli/                             # [Tier 4] 统一 CLI 路由层
 │       ├── _app.py                      # `synapse` 与 `synapse-bench` 双入口分发与参数树构建
 │       └── ...                          # 领域子命令处理器 (_fgpp, _bench, _worker, _lora, _rl, _inspect, _rsi, _recon, _recon_blueprint, _recon_wgp_geo, _refine, _video_to_asset, _couture, _generate; `morph` 见 `morph/cli.py`)
-├── python/dervgen_serving/              # RFC 0093/0099/0116/0128/0145 无状态单卡 GPU 推理侧车 (v1.1.0，46 项 Serving 服务含 clip_embed、nonverbal_audio_synth 与 audio_to_viseme / fauna_pose_recon / compositional_scene_recon，单向依赖 synapse)
-├── tests/                               # 单元、跨语言黄金契约与端到端回归套件 (334+ 个测试文件 / 3,200+ 项测试)
+├── python/dervgen_serving/              # RFC 0093/0099/0116/0128/0145 无状态单卡 GPU 推理侧车 (v1.1.2，46 项 Serving 服务含 clip_embed、nonverbal_audio_synth 与 audio_to_viseme / fauna_pose_recon / compositional_scene_recon，单向依赖 synapse)
+├── tests/                               # 单元、跨语言黄金契约与端到端回归套件 (341 个 test_*.py 文件 / 3,200+ 项测试)
 └── scripts/
     ├── prepare_datasets.py               # FGPP 黄金数据集准备与 --verify 校验
     ├── run_cpu_verification.py            # E1–E7 全覆盖无卡 CPU + 原生 @aether//geo 验收脚本
@@ -354,10 +357,11 @@ synapse/
 | `extremity_skin_bake` | `neutral_plate`, `flexed_plate`, `domain` (`hand_full`\|`foot_ankle`\|`elbow_knee`) | `extremity_wrinkle_bank.json`、`nail_subpack.json` 与多图集贴图 (SYN-RFC-0080) | `synapse.recon.skin_detail` |
 | `muscle_detail_recon` | `relaxed_mesh`, `flexed_mesh`, `body_profile` | `muscle_tissue_ir.json`、`muscle_surface_detail.json` 与静脉/肌沟贴图 (SYN-RFC-0081) | `synapse.recon.muscle_detail` |
 | `oral_auricular_micro_groom` | `input_manifest`, `mesh_path`, `modes` | `oral_groom_bundle.json`、FACS12/耳廓/口腔/`CurveGroomIR v2` 产物 (SYN-RFC-0082) | `synapse.recon.domains` |
+| `physio_av_gravity_dermal` | `audio_wav`, `mesh_npz`, `makeup_npz` (至少一项) | `autonomic_physio_track.{json,npz}`、`gravity_free_rest_pose.npz`、`makeup_decouple_pack.npz` 与汇总报告 (SYN-RFC-0083) | `synapse.audio_physio` / `synapse.recon.gravity_dermal` |
 
-### 3.3.1 `dervgen_serving` 46 项 Serving 服务（`v1.1.0`）与 RFC 0145 / RFC 0146 契约增量
+### 3.3.1 `dervgen_serving` 46 项 Serving 服务（`v1.1.2`）与 RFC 0145 / RFC 0146 契约增量
 
-`python/dervgen_serving/`（`v1.1.0`）共注册 **46 项 Serving 服务**（`SERVING_SERVICES` 与 `foundary/internal/service/serving_recipes.go` 1:1 锁步），在既有 43 项服务（含 `clip_embed`、`nonverbal_audio_synth` 与 4 项 `experimental_proxy`）基础上于 `v8.3.0`（`RFC 0145`）新增 3 项商用洁净室服务（`NEG-240-04` SPDX 防火墙 + `NEG-240-05` 缺真权重 Fail-Closed `ExitCode 30`）：
+`python/dervgen_serving/`（`v1.1.2`）共注册 **46 项 Serving 服务**（`SERVING_SERVICES` 与 `foundary/internal/service/serving_recipes.go` 1:1 锁步），在既有 43 项服务（含 `clip_embed`、`nonverbal_audio_synth` 与 4 项 `experimental_proxy`）基础上于 `v8.3.0`（`RFC 0145`）新增 3 项商用洁净室服务（`NEG-240-04` SPDX 防火墙 + `NEG-240-05` 缺真权重 Fail-Closed `ExitCode 30`）：
 
 | Serving 服务名 | 显存预算 / 许可 | 核心职责与落点 |
 | :--- | :---: | :--- |

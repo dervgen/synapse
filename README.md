@@ -59,9 +59,10 @@ flowchart LR
 | 模块路径 | 核心职责 | 就绪度 (`v9.0.2` · AI 3D 资产算法核) | 交付与收口里程碑 |
 | :--- | :--- | :---: | :---: |
 | `python/dervgen_serving/` | 受控于 Go `foundary` 的单卡 GPU 推理侧车（`v1.1.2`，`RFC 0093/0099/0100/0116/0145`，**46 项 Serving 服务**含 `clip_embed`、`nonverbal_audio_synth` 与 `audio_to_viseme` / `fauna_pose_recon` / `compositional_scene_recon`）：非回环 Fail-Closed Bearer 鉴权/CORS 端口白名单、服务端权威 `strict_real_3d=True`、`VRAMBudgetManager` 真卸载钩子、14 档 Studio 档案、TRELLIS.2/Couture 隔离 Worker 与 CLIP/DINOv2 目录嵌入（原 `morph_http` 已迁入 `forgekit@0.29.1`） | ✅ `L2` (待 L4/A100 `L3`) | `RFC-0093..0145`, `PLAN-0239` |
-| `python/synapse/bridge/aether_bridge.py` | Layer 0 `@aether//geo`、`@aether//metrics`、`@aether//color` C++20 原生扩展统一桥接（线程安全 + 纯 Python Oracle 回退） | ✅ `L2` | `RFC-0071`, `M93`, `M95` |
+| `python/synapse/bridge/` | Layer 0 `@aether//geo`/`@aether//metrics`/`@aether//color` C++20 原生扩展桥接（含 `aether_bridge.py`）、`foundary` 双平面传输、`wire_codec`、`http_security`（SSRF 防护）、HITL 15m 熔断账本与 `CommandIRRecord` | ✅ `L2` | `RFC-0071`, `M92–M95` |
 | `python/synapse/io/` | Tier-1 统一 I/O 基础层（GLB/OBJ/SHA-256 公共解析与写出 SSOT） | ✅ `L2` | `PR-M95-01` |
 | `python/synapse/render_core/` | 无状态底层纯 CPU 软光栅化、相机投影模型与基础几何生成原语 | ✅ `L2` | `M93–M95` |
+| `python/synapse/audio_physio/` | Tier-2 `48 kHz` AudioSampleClock 锁相副语言声学-生理反演与 `Viseme52`/齿弓 SDF 校验 | ✅ `L2` | `SYN-RFC-0083` |
 | `python/synapse/mocap/` | Tier-2 动捕提取、HY-Motion 201D `o6dp` 编解码、足底零滑步 IK（$<0.3\text{ cm/s}$）、重定向与 GLB 动画注入 | ✅ `L2` (待 GPU `L3`) | `SYN-RFC-0075`, `PR-M95-02` |
 | `python/synapse/recon/` | Video-to-3D 几何逆向重建、蓝图 512 层生长组装 (`blueprint/`)、WGP-Geo 确定性几何编译器与轮廓残差逆向闭环 (`wgp_geo/`)、可换装数字人拆解 (`_human_*`)、多品类重建插件 (`domains/`)、人脸 OpenPBR 贴图 (`face_tex/`, 4K 高频残差) 与 Mitsuba 3 可微闭环 | ✅ `L2` (待 GPU `L3`) | `SYN-RFC-0060..0078`, `M94–M95` |
 | `python/synapse/couture/` | 部件感知高定服饰、鞋履与微距珠宝英雄资产合成管线与多部件 `.glb` 真实导出（`SYN-RFC-0073` / `RFC 0120`） | ✅ `L2` (待 GPU `L3`) | `SYN-RFC-0073`, `RFC 0120`, `M94` |
@@ -76,15 +77,15 @@ flowchart LR
 | `python/synapse/adapters/` | 双轨视频适配器（白盒 `Wan 2.1` 潜空间暖启动 + `VACE` 7ch + 黑盒 API）、97f 因果滑窗、Multi-LoRA 与 RFC 0146 `SceneLayerNb3Bridge`（`scene_layer_nb3_bridge.py`：3D 场景层 ↔ NB3 双向桥接、`camera_reproject_decal_3d`/`uv_bake_patch_3d`、运动镜头缺 `camera_view_proj` 触发 `ExitCode 43`、`> 127` 掩膜阈值、对称 EXIF、Lanczos 4K、标准宽高比量化与强制 `.meta.json` 防蒸馏侧车） | ✅ `L2` (待 GPU `L3`) | `PR-M94-01`, `RFC 0146` (`v8.3.1`) |
 | `python/synapse/style/` | 严格 `[0, 1)` 有界 $C^1$ 有理双射软肩 ACEScg 色调映射、球谐主光提取与 `@aether//style` `StyleProfile v2.1.0` 双向对齐 | ✅ `L2` | `PR-M93-02`, `PLAN-0239` |
 | `python/synapse/composite/` | 穿模/闪烁检测、`3D ∪ SAM2` 膨胀掩膜、16px 环带 LAB 与光学增量拉普拉斯金字塔融合 | ✅ `L2` | `PR-M95-01` |
-| `python/synapse/bridge/` | `foundary` 客户端、`wire_codec`（带上限 ndarray 编解码）、`http_security`（SSRF 防护）、HITL 15m 熔断账本与 `CommandIRRecord` | ✅ `L2` | `M92`, `M93`, `M95` |
 | `python/synapse/metrics/` | 四维 16+ 项指标、真实 DINOv2/VGG/R3D-18 缓存校验、反代理门禁与三级质量门禁档位 | ✅ `L2` | `PR-M92-04` |
 | `python/synapse/models/` | 资产加载、单一权威商用防火墙与防蒸馏守卫 `spdx.py`（含同级 `.meta.json` 自动发现与 `ExitCode 42` 闭源 API 硬锁）及 Studio / ARKit-52 / Wearable 共享配置档案 SSOT (`profiles.py`) | ✅ `L2` | `PR-M92-02`, `RFC 0146` (`v8.3.1`) |
 | `python/synapse/pipeline/` | 无状态 `JobBundleWorker` 容器执行核（对接 `render-farm` `SynapseWorkerExecutor`）与 **40 个已注册 Stage** | ✅ `L2` | `PR-M92-05`, `PR-M93-06`, `M97`, `M103`, `RFC-0079..0083` |
 | `python/synapse/training/` | 流式 `FrameBucketSampler`、Flow-Matching `v = eps - x_0`、真实 `PreferencePair` JSONL 入库、SFT/DPO/GRPO 训练器，以及 `v8.3.1` 4 管线 `.meta.json` 防蒸馏侧车硬锁（`ExitCode 42`，覆盖 `dataset_ingestion.py`、`jev_defect_factory.py`、`quad_corpus_ingestor.py`、`quadforge_tracks.py`；3D/VLM 未实装轨显式标记 `L1` Fail-Closed Exit `50`） | ✅ `L2` / `L1` (实验轨) | `PR-M94-02/03`, `RFC 0146` (`v8.3.1`) |
 | `python/synapse/inspect/` | Tier 0 几何硬门禁、L1 网格自愈修复、`Sim(3)` 精确配准、Visual Jev 判别与 QuadJev 飞轮样本导出 | ✅ `L2` | `PR-M94-03`, `PR-M96-04` |
 | `python/synapse/rsi/` | 课程域随机化、物理+PRM 双重验算、20% L0 锚点回放与严格有限值单调晋级门禁 | ✅ `L2` | `PR-M94-03` |
+| `python/synapse/video_legacy/` | Tier-3 `PLAN-0239` 遗留视频生成管线隔离开关与严格生产模式 Fail-Closed 门禁 | ✅ `L2` | `PLAN-0239` |
 | `python/synapse/viewer/` | 静态自包含零 CDN HTML 比较报告导出器（零常驻服务进程） | ✅ `L2` | `PR-M95-01` |
-| `tools/data-inspector/` | Electron 33 + `@aether//pal:shm` Native C++ 检查器（已由 `asset-forge`/`grand-studio` 与零 CDN HTML 仪表盘替代） | 🗄️ 已退役归档 ([说明](docs/archive/RETIREMENT-DATA-INSPECTOR.md)) | `PR-M96-01` |
+| `tools/data-inspector/` *(已移除)* | 原 Electron 33 + `@aether//pal:shm` Native C++ 检查器（已由 `asset-forge`/`grand-studio` 与零 CDN HTML 仪表盘替代并彻底移除目录） | 🗄️ 已退役归档 ([说明](docs/archive/RETIREMENT-DATA-INSPECTOR.md)) | `PR-M96-01` |
 
 ---
 
