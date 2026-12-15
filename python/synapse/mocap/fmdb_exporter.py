@@ -15,6 +15,7 @@ from typing import Any
 import numpy as np
 
 from synapse.bridge.fulgur_anim_bridge import (
+    cook_fmdb_v3_corpus_via_fulgur,
     cook_fmdb_v3_via_fulgur,
     validate_fmdb_v3_via_fulgur,
 )
@@ -23,13 +24,23 @@ from synapse.mocap.motion_extract import forward_kinematics_positions
 from synapse.mocap.types import MocapKinematics
 
 __all__ = [
+    "RETARGET_CHAIN_MODE_FK_ROTATION",
+    "RETARGET_CHAIN_MODE_FK_TRANSLATION_SCALE",
+    "RETARGET_CHAIN_MODE_TWO_BONE_IK_CONTACT_LOCK",
     "animation_ir_to_mocap_kinematics",
     "build_retarget_profile_ir",
+    "export_mocap_corpus_to_fmdb_v3",
     "export_mocap_to_fmdb_v3",
     "mocap_kinematics_to_animation_ir",
     "skeleton_rig_to_ir",
     "validate_fmdb_v3_file",
 ]
+
+
+# Canonical aether::asset_ir::RetargetChainModeIR enum values (R253R-01).
+RETARGET_CHAIN_MODE_FK_ROTATION: int = 0
+RETARGET_CHAIN_MODE_FK_TRANSLATION_SCALE: int = 1
+RETARGET_CHAIN_MODE_TWO_BONE_IK_CONTACT_LOCK: int = 2
 
 
 def skeleton_rig_to_ir(rig: Any) -> dict[str, Any]:
@@ -108,7 +119,7 @@ def mocap_kinematics_to_animation_ir(
             }
         )
 
-    return {
+    out_ir: dict[str, Any] = {
         "schemaVersion": 1,
         "name": str(clip_name),
         "duration": float(duration),
@@ -116,6 +127,32 @@ def mocap_kinematics_to_animation_ir(
         "looping": bool(looping),
         "channels": channels,
     }
+    if kin.foot_contacts is not None:
+        fc = np.asarray(kin.foot_contacts, dtype=np.float64)
+        if fc.ndim == 2 and fc.shape[0] == t_count and fc.shape[1] >= 1:
+            dt = 1.0 / fps
+            limbs: list[list[dict[str, Any]]] = []
+            for li in range(fc.shape[1]):
+                intervals: list[dict[str, Any]] = []
+                f = 0
+                while f < t_count:
+                    planted = bool(fc[f, li] >= 0.5)
+                    start_f = f
+                    while f < t_count and bool(fc[f, li] >= 0.5) == planted:
+                        f += 1
+                    t0 = float(start_f) * dt
+                    t1 = min(float(f) * dt, duration)
+                    if t1 > t0:
+                        intervals.append(
+                            {
+                                "startTime": t0,
+                                "endTime": t1,
+                                "planted": planted,
+                            }
+                        )
+                limbs.append(intervals)
+            out_ir["contactTrack"] = {"limbs": limbs}
+    return out_ir
 
 
 def animation_ir_to_mocap_kinematics(
@@ -245,13 +282,33 @@ def build_retarget_profile_ir(
                 }
             )
 
-    # Group standard anatomical chains first (legs use IK contact-lock mode = 1).
-    _try_add_chain("spine", ["spine1", "spine2", "spine3", "neck", "head"], mode=0)
-    _try_add_chain("left_leg", ["left_hip", "left_knee", "left_ankle"], mode=1, ik_weight=1.0)
-    _try_add_chain("right_leg", ["right_hip", "right_knee", "right_ankle"], mode=1, ik_weight=1.0)
-    _try_add_chain("left_arm", ["left_collar", "left_shoulder", "left_elbow", "left_wrist"], mode=0)
+    # Group standard anatomical chains first (legs use TwoBoneIkContactLock mode = 2, R253R-01).
     _try_add_chain(
-        "right_arm", ["right_collar", "right_shoulder", "right_elbow", "right_wrist"], mode=0
+        "spine",
+        ["spine1", "spine2", "spine3", "neck", "head"],
+        mode=RETARGET_CHAIN_MODE_FK_ROTATION,
+    )
+    _try_add_chain(
+        "left_leg",
+        ["left_hip", "left_knee", "left_ankle"],
+        mode=RETARGET_CHAIN_MODE_TWO_BONE_IK_CONTACT_LOCK,
+        ik_weight=1.0,
+    )
+    _try_add_chain(
+        "right_leg",
+        ["right_hip", "right_knee", "right_ankle"],
+        mode=RETARGET_CHAIN_MODE_TWO_BONE_IK_CONTACT_LOCK,
+        ik_weight=1.0,
+    )
+    _try_add_chain(
+        "left_arm",
+        ["left_collar", "left_shoulder", "left_elbow", "left_wrist"],
+        mode=RETARGET_CHAIN_MODE_FK_ROTATION,
+    )
+    _try_add_chain(
+        "right_arm",
+        ["right_collar", "right_shoulder", "right_elbow", "right_wrist"],
+        mode=RETARGET_CHAIN_MODE_FK_ROTATION,
     )
 
     # Include any remaining mapped bones as individual FK chains (preserving uniqueness).
@@ -324,3 +381,37 @@ def validate_fmdb_v3_file(path: Path | str) -> tuple[int, int]:
     if not p.is_file():
         raise ContractValidationError(f"FMDB v3 file not found: {p}")
     return validate_fmdb_v3_via_fulgur(p.read_bytes())
+
+
+def export_mocap_corpus_to_fmdb_v3(
+    clips: list[tuple[str, MocapKinematics]],
+    rig: Any,
+    output_path: Path | str,
+    *,
+    database_name: str = "cmu_corpus",
+    sample_rate_hz: float = 30.0,
+) -> dict[str, Any]:
+    """Export a multi-clip mocap corpus into ONE unified canonical ``.fmdb`` v3 file (R253R-08)."""
+    if not clips:
+        raise ContractValidationError("export_mocap_corpus_to_fmdb_v3 requires >= 1 clip.")
+    skel_ir = skeleton_rig_to_ir(rig)
+    clip_irs = [mocap_kinematics_to_animation_ir(k, clip_name=name) for name, k in clips]
+    blob = cook_fmdb_v3_corpus_via_fulgur(
+        skel_ir,
+        clip_irs,
+        database_name=database_name,
+        sample_rate_hz=sample_rate_hz,
+    )
+    db_count, entry_count = validate_fmdb_v3_via_fulgur(blob)
+    out_p = Path(output_path)
+    out_p.parent.mkdir(parents=True, exist_ok=True)
+    out_p.write_bytes(blob)
+    return {
+        "path": str(out_p),
+        "bytes": len(blob),
+        "clip_count": len(clips),
+        "sha256": hashlib.sha256(blob).hexdigest(),
+        "database_count": db_count,
+        "entry_count": entry_count,
+        "magic": blob[:4].decode("ascii", errors="replace"),
+    }

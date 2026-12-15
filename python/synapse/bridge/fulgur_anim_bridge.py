@@ -22,6 +22,7 @@ from typing import Any
 from synapse.errors import BackendUnavailableError, ContractValidationError
 
 __all__ = [
+    "cook_fmdb_v3_corpus_via_fulgur",
     "cook_fmdb_v3_via_fulgur",
     "has_fulgur_anim_capi",
     "reset_fulgur_anim_cache",
@@ -106,6 +107,19 @@ def _load_capi_lib() -> ctypes.CDLL | None:
             ctypes.POINTER(ctypes.c_void_p),
         ]
         lib.fulgur_anim_cook_fmdb_v3_from_json.restype = ctypes.c_int
+
+        if hasattr(lib, "fulgur_anim_cook_fmdb_v3_corpus_from_json"):
+            lib.fulgur_anim_cook_fmdb_v3_corpus_from_json.argtypes = [
+                ctypes.c_char_p,
+                ctypes.POINTER(ctypes.c_char_p),
+                ctypes.c_size_t,
+                ctypes.c_char_p,
+                ctypes.c_float,
+                ctypes.POINTER(ctypes.c_void_p),
+                ctypes.POINTER(ctypes.c_size_t),
+                ctypes.POINTER(ctypes.c_void_p),
+            ]
+            lib.fulgur_anim_cook_fmdb_v3_corpus_from_json.restype = ctypes.c_int
 
         lib.fulgur_anim_validate_fmdb_v3.argtypes = [
             ctypes.c_void_p,
@@ -259,3 +273,54 @@ def validate_fmdb_v3_via_fulgur(payload: bytes) -> tuple[int, int]:
             agent_fix_hint="Re-export .fmdb v3 via cook_fmdb_v3_via_fulgur without truncation.",
         )
     return int(db_count.value), int(entry_count.value)
+
+
+def cook_fmdb_v3_corpus_via_fulgur(
+    skel_ir: dict[str, Any] | str,
+    clip_irs: list[dict[str, Any] | str],
+    *,
+    database_name: str = "corpus",
+    sample_rate_hz: float = 30.0,
+) -> bytes:
+    """Cook a multi-clip canonical FMDB v3 (``FMD3``) corpus via ``fulgur`` (R253R-05)."""
+    lib = _require_capi_lib()
+    if not clip_irs:
+        raise ContractValidationError("FMDB v3 corpus requires at least one clip.")
+    if not hasattr(lib, "fulgur_anim_cook_fmdb_v3_corpus_from_json"):
+        raise BackendUnavailableError(
+            "Loaded libfulgur_anim_c does not export fulgur_anim_cook_fmdb_v3_corpus_from_json.",
+            agent_fix_hint="Rebuild //bindings/c:fulgur_anim_c from fulgur >= 1.28.1.",
+        )
+    skel_s = skel_ir if isinstance(skel_ir, str) else json.dumps(skel_ir, allow_nan=False)
+    encoded_clips = [
+        (c if isinstance(c, str) else json.dumps(c, allow_nan=False)).encode("utf-8")
+        for c in clip_irs
+    ]
+    arr_type = ctypes.c_char_p * len(encoded_clips)
+    c_clips = arr_type(*encoded_clips)
+
+    out_ptr = ctypes.c_void_p()
+    out_size = ctypes.c_size_t(0)
+    err_ptr = ctypes.c_void_p()
+    rc = lib.fulgur_anim_cook_fmdb_v3_corpus_from_json(
+        skel_s.encode("utf-8"),
+        c_clips,
+        ctypes.c_size_t(len(encoded_clips)),
+        database_name.encode("utf-8"),
+        ctypes.c_float(float(sample_rate_hz)),
+        ctypes.byref(out_ptr),
+        ctypes.byref(out_size),
+        ctypes.byref(err_ptr),
+    )
+    err_msg = _consume_c_string(lib, err_ptr)
+    if rc != 0 or not out_ptr.value or out_size.value == 0:
+        if out_ptr.value:
+            lib.fulgur_anim_free(out_ptr)
+        raise ContractValidationError(
+            f"fulgur multi-clip FMDB v3 cooker failed (rc={rc}): {err_msg}",
+            agent_fix_hint="Check SkeletonIR and every clip AnimationIR in corpus.",
+        )
+    try:
+        return ctypes.string_at(out_ptr.value, out_size.value)
+    finally:
+        lib.fulgur_anim_free(out_ptr)

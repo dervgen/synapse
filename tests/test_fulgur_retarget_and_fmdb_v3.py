@@ -17,8 +17,10 @@ from synapse.bridge.fulgur_anim_bridge import (
 )
 from synapse.errors import BackendUnavailableError, ContractValidationError
 from synapse.mocap.fmdb_exporter import (
+    RETARGET_CHAIN_MODE_TWO_BONE_IK_CONTACT_LOCK,
     animation_ir_to_mocap_kinematics,
     build_retarget_profile_ir,
+    export_mocap_corpus_to_fmdb_v3,
     export_mocap_to_fmdb_v3,
     mocap_kinematics_to_animation_ir,
     skeleton_rig_to_ir,
@@ -28,6 +30,7 @@ from synapse.mocap.motion_extract import forward_kinematics_positions
 from synapse.mocap.retargeting import (
     SkeletonRigSpec,
     build_humanoid65_rig_spec,
+    retarget_motion_to_rig,
     retarget_motion_with_fulgur_profile,
 )
 from synapse.mocap.types import MocapKinematics
@@ -317,3 +320,87 @@ def test_g253_04_cmu_corpus_fmdb_v3_export_and_neg_253_03(tmp_path: Path) -> Non
     }
     with pytest.raises(ContractValidationError):
         retarget_motion_with_fulgur_profile(corpus[0][1], target_rig, profile_ir=bad_profile)
+
+
+@pytest.mark.skipif(
+    not has_fulgur_anim_capi(),
+    reason="Requires compiled libfulgur_anim_c (set FULGUR_ANIM_CAPI_LIB or FULGUR_ROOT)",
+)
+def test_r253r_01_leg_mode_2_and_contact_lock_slip_under_1_5mm() -> None:
+    """R253R-01 / R253R-05 / R253R-08: leg chains MUST use mode=2, forward foot_contacts,
+    and route cleanly via retarget_motion_to_rig(..., backend='fulgur') with P95 slip < 1.5 mm."""
+    cmu_walk = _make_cmu_locomotion_clip("07_01_walk", frames=45, speed_z=1.15)
+    target_rig = _scale_rig(build_humanoid65_rig_spec(), 1.26, "dervgen65_tall_195cm")
+
+    res = retarget_motion_to_rig(cmu_walk, target_rig, backend="fulgur")
+    assert res.telemetry["solver_backend"] == "fulgur_cpp_ik_retargeter"
+
+    src_rig = SkeletonRigSpec(
+        convention=cmu_walk.skeleton_convention,
+        joint_names=tuple(cmu_walk.joint_names),
+        parent_indices=tuple(cmu_walk.parent_indices),
+        rest_local_positions=cmu_walk.rest_local_positions.copy(),
+        rest_local_rotations_xyzw=np.tile(
+            np.array([0.0, 0.0, 0.0, 1.0], dtype=np.float32), (len(cmu_walk.joint_names), 1)
+        ),
+    )
+    prof = build_retarget_profile_ir(src_rig, target_rig, mapped_pairs=res.mapped_joint_pairs)
+    leg_chains = [c for c in prof["chains"] if c["chain_id"] in ("left_leg", "right_leg")]
+    assert len(leg_chains) == 2
+    for lc in leg_chains:
+        assert lc["mode"] == RETARGET_CHAIN_MODE_TWO_BONE_IK_CONTACT_LOCK == 2
+
+    # Verify AnimationIR carries foot_contacts -> contactTrack intervals.
+    clip_ir = mocap_kinematics_to_animation_ir(cmu_walk, clip_name="walk_with_contacts")
+    assert "contactTrack" in clip_ir
+    assert len(clip_ir["contactTrack"]["limbs"]) == 2
+    assert len(clip_ir["contactTrack"]["limbs"][0]) >= 1
+
+    # Measure planted ankle slip across contiguous planted intervals (< 1.5 mm P95).
+    l_ankle_idx = target_rig.joint_names.index(res.mapped_joint_pairs["left_ankle"])
+    slips_mm: list[float] = []
+    wp = res.kinematics.joint_positions
+    fc = cmu_walk.foot_contacts
+    for f in range(1, cmu_walk.frame_count):
+        if fc[f - 1, 0] >= 0.5 and fc[f, 0] >= 0.5:
+            slips_mm.append(
+                float(np.linalg.norm(wp[f, l_ankle_idx] - wp[f - 1, l_ankle_idx])) * 1000.0
+            )
+    assert len(slips_mm) >= 5
+    p95_mm = float(np.percentile(slips_mm, 95))
+    assert p95_mm < 1.5, f"Planted left foot slip P95={p95_mm:.3f} mm >= 1.5 mm"
+
+
+@pytest.mark.skipif(
+    not has_fulgur_anim_capi(),
+    reason="Requires compiled libfulgur_anim_c (set FULGUR_ANIM_CAPI_LIB or FULGUR_ROOT)",
+)
+def test_r253r_05_multi_clip_cmu_corpus_unified_fmdb_v3(tmp_path: Path) -> None:
+    """R253R-05 / R253R-08: pack 3 CMU locomotion clips into ONE unified FMDB v3 database."""
+    target_rig = build_humanoid65_rig_spec()
+    raw_clips = [
+        ("cmu_07_01_walk", _make_cmu_locomotion_clip("07_01_walk", frames=45, speed_z=1.25)),
+        ("cmu_09_01_run", _make_cmu_locomotion_clip("09_01_run", frames=45, speed_z=3.10)),
+        (
+            "cmu_16_15_turn",
+            _make_cmu_locomotion_clip("16_15_turn", frames=45, speed_z=1.10, yaw_rate=0.9),
+        ),
+    ]
+    retargeted_clips = [
+        (name, retarget_motion_to_rig(clip, target_rig, backend="fulgur").kinematics)
+        for name, clip in raw_clips
+    ]
+    out_a = tmp_path / "cmu_unified_a.fmdb"
+    out_b = tmp_path / "cmu_unified_b.fmdb"
+    meta_a = export_mocap_corpus_to_fmdb_v3(
+        retargeted_clips, target_rig, out_a, database_name="cmu_loco"
+    )
+    meta_b = export_mocap_corpus_to_fmdb_v3(
+        retargeted_clips, target_rig, out_b, database_name="cmu_loco"
+    )
+    assert meta_a["magic"] == "FMD3"
+    assert meta_a["clip_count"] == 3
+    assert meta_a["sha256"] == meta_b["sha256"]
+    assert meta_a["database_count"] == 1
+    assert meta_a["entry_count"] >= 120
+    assert validate_fmdb_v3_file(out_a) == (meta_a["database_count"], meta_a["entry_count"])
