@@ -37,6 +37,10 @@ from synapse.mocap.flow_ingest import (
     detect_shot_cuts,
     ingest_performance_video,
 )
+from synapse.mocap.fmdb_exporter import (
+    export_mocap_to_fmdb_v3,
+    validate_fmdb_v3_file,
+)
 from synapse.mocap.glb_anim_injector import (
     GlbSkinnedMeshData,
     extract_glb_skinned_mesh,
@@ -144,6 +148,7 @@ from synapse.mocap.retargeting import (
     extract_glb_skeleton_spec,
     normalize_bone_name,
     retarget_motion_to_rig,
+    retarget_motion_with_fulgur_profile,
     smooth_so3_rotations_zero_phase,
 )
 from synapse.mocap.rig_spec import ARKIT52_BLENDSHAPE_NAMES, HUMANOID_SKELETON_SPEC
@@ -244,6 +249,7 @@ __all__ = [
     "export_body_with_gnm_head_glb",
     "export_eval_subset_manifest",
     "export_hymotion_composable_glb",
+    "export_mocap_to_fmdb_v3",
     "export_multi_person_usda",
     "extract_glb_animation_gt",
     "extract_glb_skeleton_spec",
@@ -271,6 +277,7 @@ __all__ = [
     "register_gnm_head_exporter",
     "resolve_inter_person_collisions",
     "retarget_motion_to_rig",
+    "retarget_motion_with_fulgur_profile",
     "rotmat_to_quat_xyzw",
     "save_multi_person_npz",
     "slice_peak_motion_window",
@@ -280,5 +287,6 @@ __all__ = [
     "solve_zero_slip_ik",
     "synthesize_classic_motion_gt",
     "synthesize_multi_person_scene_gt",
+    "validate_fmdb_v3_file",
     "validate_foot_slide_gate",
 ]
