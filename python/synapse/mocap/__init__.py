@@ -38,6 +38,7 @@ from synapse.mocap.flow_ingest import (
     ingest_performance_video,
 )
 from synapse.mocap.fmdb_exporter import (
+    export_mocap_corpus_to_fmdb_v3,
     export_mocap_to_fmdb_v3,
     validate_fmdb_v3_file,
 )
@@ -249,6 +250,7 @@ __all__ = [
     "export_body_with_gnm_head_glb",
     "export_eval_subset_manifest",
     "export_hymotion_composable_glb",
+    "export_mocap_corpus_to_fmdb_v3",
     "export_mocap_to_fmdb_v3",
     "export_multi_person_usda",
     "extract_glb_animation_gt",

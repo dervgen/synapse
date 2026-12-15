@@ -586,6 +586,7 @@ def retarget_motion_to_rig(
     target_rig: SkeletonRigSpec,
     *,
     config: RetargetConfig | None = None,
+    backend: Literal["python_oracle", "fulgur"] = "python_oracle",
 ) -> RetargetResult:
     """Retarget a source :class:`MocapKinematics` sequence onto *target_rig*.
 
@@ -594,6 +595,12 @@ def retarget_motion_to_rig(
     (including Mixamo non-identity rest orientations and extra intermediate joints).
     """
     cfg = config or RetargetConfig()
+    if backend == "fulgur":
+        return retarget_motion_with_fulgur_profile(
+            source,
+            target_rig,
+            lock_foot_contacts=cfg.apply_zero_slip_ik,
+        )
     if source.joint_rotations_xyzw is None:
         raise ContractValidationError(
             "Source MocapKinematics lacks joint_rotations_xyzw required for retargeting.",
