@@ -818,6 +818,102 @@ def _measure_max_bone_length_drift(
     return max_drift
 
 
+def _source_rig_from_kinematics(source: MocapKinematics) -> SkeletonRigSpec:
+    """Build a canonical :class:`SkeletonRigSpec` for a source :class:`MocapKinematics`."""
+    n = len(source.joint_names)
+    rest_rot = np.zeros((n, 4), dtype=np.float32)
+    rest_rot[:, 3] = 1.0
+    return SkeletonRigSpec(
+        convention=str(source.skeleton_convention),
+        joint_names=tuple(source.joint_names),
+        parent_indices=tuple(int(p) for p in source.parent_indices),
+        rest_local_positions=np.asarray(source.rest_local_positions, dtype=np.float32).copy(),
+        rest_local_rotations_xyzw=rest_rot,
+    )
+
+
+def retarget_motion_with_fulgur_profile(
+    source: MocapKinematics,
+    target_rig: SkeletonRigSpec,
+    *,
+    source_rig: SkeletonRigSpec | None = None,
+    profile_ir: dict[str, Any] | None = None,
+    clip_name: str = "mocap_clip",
+    lock_foot_contacts: bool = True,
+) -> RetargetResult:
+    """Retarget *source* onto *target_rig* via canonical C++ ``fulgur::ProfileIKRetargeter``.
+
+    Strictly Fail-Closed (``NEG-253-03``): raises :class:`BackendUnavailableError` when
+    ``libfulgur_anim_c`` is unavailable rather than approximating in Python.
+    """
+    from synapse.bridge.fulgur_anim_bridge import retarget_clip_via_fulgur_profile
+    from synapse.mocap.fmdb_exporter import (
+        animation_ir_to_mocap_kinematics,
+        build_retarget_profile_ir,
+        mocap_kinematics_to_animation_ir,
+        skeleton_rig_to_ir,
+    )
+
+    src_rig = source_rig if source_rig is not None else _source_rig_from_kinematics(source)
+    tgt_to_src = _build_source_to_target_map(list(src_rig.joint_names), target_rig.joint_names)
+    mapped_pairs: dict[str, str] = {}
+    used_tgt: set[str] = set()
+    for t_idx, s_idx in sorted(tgt_to_src.items()):
+        s_name = str(src_rig.joint_names[s_idx])
+        t_name = str(target_rig.joint_names[t_idx])
+        if s_name not in mapped_pairs and t_name not in used_tgt:
+            mapped_pairs[s_name] = t_name
+            used_tgt.add(t_name)
+    prof = (
+        profile_ir
+        if profile_ir is not None
+        else build_retarget_profile_ir(
+            src_rig,
+            target_rig,
+            mapped_pairs=mapped_pairs,
+            lock_foot_contacts=lock_foot_contacts,
+        )
+    )
+    src_skel_ir = skeleton_rig_to_ir(src_rig)
+    dst_skel_ir = skeleton_rig_to_ir(target_rig)
+    src_clip_ir = mocap_kinematics_to_animation_ir(source, clip_name=clip_name)
+
+    out_clip_ir = retarget_clip_via_fulgur_profile(
+        src_skel_ir,
+        dst_skel_ir,
+        src_clip_ir,
+        prof,
+    )
+    out_kin = animation_ir_to_mocap_kinematics(
+        out_clip_ir,
+        target_rig,
+        fps=float(source.fps),
+        foot_contacts=source.foot_contacts,
+    )
+    max_drift = _measure_max_bone_length_drift(
+        out_kin.joint_positions,
+        list(target_rig.parent_indices),
+    )
+    src_pelvis_y = float(src_rig.rest_local_positions[0, 1])
+    dst_pelvis_y = float(target_rig.rest_local_positions[0, 1])
+    ratio = dst_pelvis_y / src_pelvis_y if src_pelvis_y > 1e-4 else 1.0
+
+    return RetargetResult(
+        kinematics=out_kin,
+        target_rig=target_rig,
+        mapped_joint_pairs=mapped_pairs,
+        leg_scale_ratio=ratio,
+        max_bone_length_drift_m=max_drift,
+        telemetry={
+            "solver_backend": "fulgur_cpp_ik_retargeter",
+            "mapped_joint_count": len(mapped_pairs),
+            "target_joint_count": len(target_rig.joint_names),
+            "leg_scale_ratio": round(ratio, 4),
+            "max_bone_length_drift_m": round(max_drift, 6),
+        },
+    )
+
+
 __all__ = [
     "RETARGET_PROFILES",
     "SMPL22_CANONICAL_ALIASES",
@@ -831,5 +927,6 @@ __all__ = [
     "extract_glb_skeleton_spec",
     "normalize_bone_name",
     "retarget_motion_to_rig",
+    "retarget_motion_with_fulgur_profile",
     "smooth_so3_rotations_zero_phase",
 ]
