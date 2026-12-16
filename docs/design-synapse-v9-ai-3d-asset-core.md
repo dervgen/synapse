@@ -7,7 +7,7 @@ status: active
 created_date: "2026-12-13"
 last_revised: "2026-12-13"
 stale_after: "2027-12-13T00:00:00Z"
-related_repos: [synapse, aether, wgp, fulgur, caelum-core, forgekit, asset-forge, scene-forge, film-studio, grand-studio, foundary, render-farm, asset-vault, all-overview]
+related_repos: [synapse, aether, wgp, fulgur, caelum-core, forgekit, grand-studio, foundary, render-farm, asset-vault, all-overview]
 sources:
   - resource: "../ARCHITECTURE.md"
     title: "Synapse 系统架构与跨文档对齐总纲 (SSOT)"
@@ -49,7 +49,7 @@ sources:
 | **`aether` / `fulgur` / `caelum-core`** | `L0` / `L1` / `L2` | **传统经典确定性算法与双轨渲染核** | `@aether//geo`（既有 `MeshBoolean`/`profile_sweep`/`ConvexDecomposer`/Quad 重拓扑/UV/LOD/`MeshBaker`+MikkTSpace）、`@aether//animation`（骨骼/IK/DQS/Motion Matching）、`@aether//color` & `metrics`（ACEScg/有界软肩/CIEDE2000/Chamfer/FLIP）、`@aether//asset_ir`（`SceneStageIR v3.0`）、`fulgur`（实时 PBR/AOV、Jolt/XPBD 物理、WebGPU WASM）、`caelum-core`（离线 GPU 路径追踪与 OpenPBR 真值） | 生成式 AI 权重、PyTorch 训练/推理、交互式 DCC UI；且 `caelum-core` 零物理求解器、严禁 `fulgur` 与 `caelum-core` 互相依赖 |
 | **`wgp`** | `L0.5` | **描述场景、定位、镜头、世界设定、情节的中间语言库** | C++20 / `@dervgen/wgp-wasm` / Python / JSON Schema 确定性中间语言（IR/DSL）：**场景**（`SceneTopology`/`Zone`/`Portal`/`ModelAffordance`/`Assembly`）、**空间定位**（`SnapAnchor`/`StagingDiagram`/布局与走位约束）、**镜头**（机位/运镜/180° 轴线/`CueSheet`/`TakeSpec`）、**世界设定**（世界观本体/`Machinations` 经济/`StateLedger` 守恒账本）、**情节**（`MissionGraph`/`ActionStatechart`/`Sequencer`）；向下单向编译至 `SceneStageIR` | 具体 AI 模型权重、出站网络请求、重型 GPU 推理或交互式编辑器 UI |
 | **`synapse`** | `L2.5` | **面向电影与游戏的 AI 原生 3D 资产构建流水线算法核** | 4 条 AI+经典混合 3D 资产流水线（AI 3D 重建与原生生成、AI 动捕/自动绑骨/数字人 PBR、LLM/VLM 视觉闭环直接建模、`D1` 生产级 3D 质检/`Best-of-N` + `D2` 隔离态离线 3D RLVR 后训练）、受控单卡薄推理侧车 `dervgen_serving`、无状态 `JobBundleWorker` 与 3D 评测基准 | 重复造纯 NumPy 经典几何/稠密 FEM/11 套业务软光栅、交互式工具/MCP 会话编排/桌面 UI、业务队列/Webhook/数据库 BFF、直连 `asset-vault` |
-| **`forgekit` 及其派生工坊** | `L2.5` / `L3` / `L4` | **交互式 3D 工具与创作工作台** | `forgekit`（WebGPU 视口、Gizmo、NodeGraph、QuickJS-NG `ForgeScript v2` & `ForgeSceneDSL`、157 MCP 工具与 `<= 64` 活跃路由、`forgekit-spatial-agent`、`:8086` `forgekit-gateway`）；派生工坊 `asset-forge`（`:8087` Studio BFF、保留 `SceneGraph` 多部件导入）、`scene-forge`、`film-studio`、`avatar-stage`、`game-recon`、`grand-studio`、`kalpa` | 重型 PyTorch 运行时、大模型权重推理或本地训练循环 |
+| **`forgekit` 及其上层工坊宿主** | `L2.5` / `L4` | **交互式 3D 工具与创作工作台** | `forgekit`（WebGPU 视口、Gizmo、NodeGraph、QuickJS-NG `ForgeScript v2` & `ForgeSceneDSL`、157 MCP 工具与 `<= 64` 活跃路由、`forgekit-spatial-agent`、`:8086` `forgekit-gateway`）；统一宿主 `grand-studio`（`:8091` Gateway/BFF，依 RFC 0152 整合原 `asset-forge` / `scene-forge` / `avatar-stage` / `film-studio` / `loreforge` 为 `packages/workshop-*` 并保留 `SceneGraph` 多部件导入）、`game-recon`、`kalpa` | 重型 PyTorch 运行时、大模型权重推理或本地训练循环 |
 | **`foundary` / `render-farm` / `asset-vault`** | `L1` / `L2` / `L3` | **Go 云端算力、DAG 调度与资产 DAM 基础设施** | `foundary`（GPU 算力池、1024+ 作业排队、Webhook、隔离 `bpy`/`build123d` 代码转码容器）、`render-farm`（多阶段 DAG 编排与 `JobBundle` 派发）、`asset-vault`（OpenUSD/GLB/贴图 DAM 版本库、pgvector 检索与 Presigned URL） | Python 常驻业务微服务、算法模型细节或前端 3D 编辑内核 |
 
 ---
@@ -73,7 +73,7 @@ sources:
 1. **与 `RFC 0144` 的三层大模型直接建模正交协同（`R239-F02`）**：
    - **Layer 0.5 `wgp`**：定义场景、定位（`SnapAnchor`/`StagingDiagram`）、镜头（`CueSheet`/`TakeSpec`）、世界设定（`Machinations`/`StateLedger`）、情节（`MissionGraph`/`ActionStatechart`）及部件插槽语义（`ModelAffordance`/`Assembly` → `EXT_wgp_affordance`）。
    - **Layer 2.5 `synapse`（流水线 C · AI 视觉闭环与后训练层）**：驱动多模态大模型（`Qwen4` / `DeepSeek-V4.1` / `Gemini`）生成原生 `.wgp`（`WGP-Geo`）或调度 `foundary` 隔离代码转码容器（`bpy`/`build123d`），调用 `@aether//geo` 编译、`fulgur` 真实 PBR 多视角渲染与 `OmniDiffEngine`/`Visual-JEV` 轮廓残差评估执行多轮自纠错，**强制输出保留父子层级与 `socket_*` 锚点的多节点 `.glb + SceneStageIR v3.0 + EXT_wgp_affordance`（绝不压扁为单网格）**。
-   - **Layer 2.5/3 `forgekit` & `asset-forge` / `scene-forge`（`RFC 0144` 交互与沙箱层）**：负责浏览器端 QuickJS-NG WASM `ForgeScript v2`、`ForgeSceneDSL` 交互式编写预览、保留 `SceneGraph` 层级的资产/场景分流摄取及 `<= 64` 活跃 MCP 工具路由。
+   - **Layer 2.5/4 `forgekit` & `grand-studio`（`RFC 0144` 交互与沙箱层）**：负责浏览器端 QuickJS-NG WASM `ForgeScript v2`、`ForgeSceneDSL` 交互式编写预览、保留 `SceneGraph` 层级的资产/场景分流摄取（`workshop-asset` / `workshop-scene`）及 `<= 64` 活跃 MCP 工具路由。
 2. **双模渲染契约：保护纯 CPU CI 同时根除“灰模喂神经判官”（`R239-F07`）**：
    - 删除散落在 `recon/`、`bench/`、`inspect/`、`morph/` 的 **11 套重复软光栅器**，仅保留唯一权威 `synapse.render_core.rasterizer` 专供 `ubuntu24` 无卡 `Tier-S`/`Tier-C` 几何剪影/深度单测；
    - 凡涉及 `DINOv2`、`LPIPS`、`CLIP`、`Visual-JEV`、`FaceJevCritic` 或 `Tier-G` 基准的感知与材质评估，**强制要求调用 `fulgur`（无头 PBR）或 `caelum-core`（离线光追）真实着色图像**，不可用时立即 Fail-Closed 返回 Exit `30`。

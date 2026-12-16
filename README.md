@@ -21,7 +21,7 @@ stale_after: 2027-11-19T00:00:00Z
 - **AI 3D 资产流水线算法核心（`synapse` 主责）**：聚焦 AI 3D 模型重建与原生/部件级生成（`TRELLIS.2-4B` / `Direct3D-V3` / `Hi3DGen` / `MapAnything` / `MeshAnythingV2`）、AI 运动捕捉/动作生成与自动绑骨（`AllTracker` / `Kimodo` / `HY-Motion` / `UniRig`）、LLM/VLM 大模型直接 3D 建模（`WGP-Geo` + `Qwen4` / `DeepSeek-V4.1`）、写实数字人神经去光照与 OpenPBR 贴图（`Google GNM-v3` / `Marigold-IID`），以及 `Visual-JEV` AI 3D 质检、Best-of-N 与 3D RLVR 后训练；
 - **综合调用下层经典确定性核（不重复造传统算法轮子）**：传统经典的几何修复/精确布尔/重拓扑/UV/LOD/烘焙、骨骼 IK/Motion Matching、物理仿真（Jolt/VBD-XPBD）、ACEScg 色彩与实时/离线渲染核统一归属 Layer 0–2 的 **`aether` / `fulgur` / `caelum-core`**，`synapse` 在流水线中按需编排调用；
 - **消费统一语义中间语言（`wgp`）**：描述**场景、空间定位、镜头、世界设定与情节**的中间语言库由 Layer 0.5 **`wgp`** 统一承载，`synapse` 大模型直接建模与场景资产构建消费其规范；
-- **工具外置与无状态编排**：全部交互式 3D 编辑工具、视口、审阅面板、MCP 会话控制与 HITL 审批统一归属 **`forgekit` 及其派生工坊**（`asset-forge` / `scene-forge` / `film-studio` / `avatar-stage` / `grand-studio` / `kalpa`）；`synapse` 仅作为无状态 Python SDK / 单步 `JobBundleWorker` CLI 与受控于 Go `foundary` 的单卡推理侧车（`dervgen_serving`）运行，**绝不自建常驻 Python 业务服务**。
+- **工具外置与无状态编排**：全部交互式 3D 编辑工具、视口、审阅面板、MCP 会话控制与 HITL 审批统一归属 **`forgekit` 及其上层工坊宿主**（`grand-studio` [已依 RFC 0152 整合原 `asset-forge` / `scene-forge` / `avatar-stage` / `film-studio` / `loreforge` 为 `packages/workshop-*`] / `kalpa`）；`synapse` 仅作为无状态 Python SDK / 单步 `JobBundleWorker` CLI 与受控于 Go `foundary` 的单卡推理侧车（`dervgen_serving`）运行，**绝不自建常驻 Python 业务服务**。
 
 ---
 
@@ -32,7 +32,7 @@ flowchart LR
     A["① 多模态输入与语义意图\n单图/多视角/视频/文本/wgp 中间语言"] --> B["② AI 核心 3D 资产构建\nA: AI 3D 重建与原生生成\nB: AI 动捕/自动绑骨/数字人 PBR\nC: LLM/VLM 大模型直接建模"]
     B --> C["③ 经典确定性算法融合\n@aether//geo 重拓扑/UV/LOD/烘焙\n@aether//animation 零滑步 IK\nfulgur/caelum-core PBR 双轨渲染"]
     C --> D["④ AI 3D 质检与后训练飞轮\nTier-0 硬门禁 + Visual-JEV + Best-of-N\n3D RLVR / CommandIR 偏好回流"]
-    D --> E["⑤ 工坊精修与工业交付\nforgekit / asset-forge 精修\nasset-vault OpenUSD/GLB 资产入库"]
+    D --> E["⑤ 工坊精修与工业交付\nforgekit / grand-studio (workshop-asset) 精修\nasset-vault OpenUSD/GLB 资产入库"]
 
     style A fill:#e3f2fd,stroke:#1565c0
     style B fill:#fff3e0,stroke:#e65100
@@ -44,7 +44,7 @@ flowchart LR
 1. **流水线 A（AI 3D 重建与原生生成）**：以 `SAM 2.1`/`BiRefNet`、多视角重建（`MapAnything`）、生成式/部件级 3D（`TRELLIS.2-4B`/`Direct3D-V3`/`Hi3DGen`/`Part3D`）及神经去光照 PBR（`Marigold-IID`）为核心，委托 `@aether//geo` 完成流形修复、重拓扑、UV、LOD、CoACD 碰撞体与 Cage 烘焙。
 2. **流水线 B（AI 动捕、自动绑骨与数字人）**：以 `AllTracker`/`Kimodo`/`HY-Motion`/`UniRig`/`Google GNM-v3` 为核心，结合 `@aether//animation` 零滑步 IK（$<0.3\text{ cm/s}$）与 `fulgur::dynamics` 物理碰撞校验，交付面向电影与游戏的绑骨动画与 7-UDIM 人脸 PBR 资产。
 3. **流水线 C（LLM/VLM 大模型直接 3D 建模）**：以 `Qwen4`/`DeepSeek-V4.1`/`Gemini` 输出基于 `wgp` 中间语言的声明式结构程序（`WGP-Geo`），经 `@aether//geo` 精确几何编译与 `fulgur` 多视角渲染闭环反馈迭代精修。
-4. **流水线 D（AI 3D 质检、Test-Time Scaling 与 3D 飞轮）**：以 `@aether//geo` Tier-0 几何硬门禁 + 真实 `Visual-JEV` 多模态判官 + `Best-of-N` 选优守门，结合 `forgekit`/`asset-forge` 人工精修轨迹与 `wgp_geo_reward` RLVR 持续提升模型质量（历史 `v8.1` CG↔视频互操作模块在 `PLAN-0239` 中逐步隔离为可选 `video_legacy` 域）。
+4. **流水线 D（AI 3D 质检、Test-Time Scaling 与 3D 飞轮）**：以 `@aether//geo` Tier-0 几何硬门禁 + 真实 `Visual-JEV` 多模态判官 + `Best-of-N` 选优守门，结合 `forgekit`/`grand-studio`（`workshop-asset`）人工精修轨迹与 `wgp_geo_reward` RLVR 持续提升模型质量（历史 `v8.1` CG↔视频互操作模块在 `PLAN-0239` 中逐步隔离为可选 `video_legacy` 域）。
 
 ---
 
@@ -85,7 +85,7 @@ flowchart LR
 | `python/synapse/rsi/` | 课程域随机化、物理+PRM 双重验算、20% L0 锚点回放与严格有限值单调晋级门禁 | ✅ `L2` | `PR-M94-03` |
 | `python/synapse/video_legacy/` | Tier-3 `PLAN-0239` 遗留视频生成管线隔离开关与严格生产模式 Fail-Closed 门禁 | ✅ `L2` | `PLAN-0239` |
 | `python/synapse/viewer/` | 静态自包含零 CDN HTML 比较报告导出器（零常驻服务进程） | ✅ `L2` | `PR-M95-01` |
-| `tools/data-inspector/` *(已移除)* | 原 Electron 33 + `@aether//pal:shm` Native C++ 检查器（已由 `asset-forge`/`grand-studio` 与零 CDN HTML 仪表盘替代并彻底移除目录） | 🗄️ 已退役归档 ([说明](docs/archive/RETIREMENT-DATA-INSPECTOR.md)) | `PR-M96-01` |
+| `tools/data-inspector/` *(已移除)* | 原 Electron 33 + `@aether//pal:shm` Native C++ 检查器（已由 `grand-studio` 与零 CDN HTML 仪表盘替代并彻底移除目录） | 🗄️ 已退役归档 ([说明](docs/archive/RETIREMENT-DATA-INSPECTOR.md)) | `PR-M96-01` |
 
 ---
 

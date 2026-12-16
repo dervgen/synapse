@@ -31,7 +31,7 @@ stale_after: 2027-11-19T00:00:00Z
 > - **生态五方硬边界**：
 >   1. **传统经典确定性算法与双轨渲染核 → `aether` / `fulgur` / `caelum-core`**：经典几何/流形/精确布尔/重拓扑/UV/LOD/CoACD/烘焙、骨骼/IK/Motion Matching、物理仿真（Jolt/VBD-XPBD）、ACEScg 色彩与实时/离线渲染核全部归属下层，严禁在 `synapse` 内重复造经典轮子；
 >   2. **场景/空间定位/镜头/世界设定/情节中间语言库 → `wgp` (Layer 0.5)**：作为全生态统一语义中间语言库，向下编译为 `SceneStageIR`，并作为 `synapse` 大模型直接建模（`WGP-Geo`）的原生语义基底；
->   3. **交互式 3D 工具与创作工作台 → `forgekit` 及其派生工坊**（`asset-forge` / `scene-forge` / `film-studio` / `avatar-stage` / `game-recon` / `grand-studio` / `kalpa`）：全部视口、交互编辑、审阅面板、MCP 工具与 Agent 会话编排、HITL `CommandIR` 录制审批与工坊 BFF 均归属工坊工具层；
+>   3. **交互式 3D 工具与创作工作台 → `forgekit` 及其上层工坊宿主**（`grand-studio` [已依 RFC 0152 整合原 `asset-forge` / `scene-forge` / `avatar-stage` / `film-studio` / `loreforge` 为 `packages/workshop-*`] / `game-recon` / `kalpa`）：全部视口、交互编辑、审阅面板、MCP 工具与 Agent 会话编排、HITL `CommandIR` 录制审批与工坊 BFF 均归属工坊工具层；
 >   4. **云端算力、DAG 调度与资产 DAM → Go `foundary` / `render-farm` / `asset-vault`**；
 >   5. **历史 CG↔神经视频生成互操作栈**：已通过 `synapse.video_legacy` 隔离命名空间对外收口，不再作为 `synapse` 主定位。
 
@@ -46,7 +46,7 @@ stale_after: 2027-11-19T00:00:00Z
 ```mermaid
 flowchart TD
     subgraph L4_L3 ["Layer 4 & 3: 交互式 DCC 派生工坊与资产中枢 (TypeScript / Go)"]
-        GS["grand-studio / asset-forge / scene-forge / film-studio / avatar-stage<br/>交互工具 / WebGPU 视口 / MCP 会话 / HITL 审阅 / 资产精修"]
+        GS["grand-studio (packages/workshop-{asset,scene,avatar,film,lore}) / kalpa<br/>交互工具 / WebGPU 视口 / MCP 会话 / HITL 审阅 / 资产精修"]
         FG["forgekit (Layer 2.5 交互工具底座 + :8086 Go 网关)<br/>157 MCP 工具 · Gizmo · 雕刻会话池 · Agent 空间会话编排"]
         AV["asset-vault (Go :8083)<br/>OpenUSD/GLB 资产库 / pgvector 检索 / 训练样本归档"]
     end
@@ -94,7 +94,7 @@ flowchart TD
 | **NG-2** | ❌ **严禁在 `synapse` 中另起炉灶重新定义 FGPP 线格式字段或脱离 `@aether//fgpp` 演进** | `@aether//fgpp` (`fgpp_types.h`) 为唯一跨语言 Wire SSOT | **`rfc-design-governance` §5.1**（跨语言契约收敛至 Layer 0 `aether`） |
 | **NG-3** | ❌ **严禁在生产管线手写低效几何循环**；核心拓扑、流形闭合与网格 IO 已全面收口至 Layer 0 **`@aether//geo` / `@aether//math`**（由 `synapse.bridge.aether_bridge` 零拷贝绑定 `aether_geo` 与 `aether_metrics`）并保留 `synapse.recon.geometry` 纯 Python 参考 Oracle；重型四边面重拓扑由 `synapse.recon` 或 `@aether//tools:aether_geo_worker` 委托处理 | `@aether//geo` (`aether_geo`) + `synapse.recon` | **零外部强依赖与跨仓能力复用铁律** |
 | **NG-4** | ❌ **严禁在 `synapse` 内直连 `asset-vault` 数据库/API 或硬编码存储凭证** | 通过 `JobBundle` 传入本地挂载路径或 Presigned URLs | **RFC 0039**（资产/算力解耦与自洽作业闭包） |
-| **NG-5** | ❌ **严禁在桌面客户端（`grand-studio` / `scene-forge` / `asset-forge`）内直接 `import synapse` 拉起 PyTorch** | 客户端仅组装 JSON `JobBundle` 发往远端 `render-farm` | **RFC 0044 §3.1**（桌面端零重型 Python 依赖） |
+| **NG-5** | ❌ **严禁在桌面客户端（`grand-studio` / `kalpa`；含已归档 `scene-forge` / `asset-forge`）内直接 `import synapse` 拉起 PyTorch** | 客户端仅组装 JSON `JobBundle` 发往远端 `render-farm` | **RFC 0044 §3.1**（桌面端零重型 Python 依赖） |
 | **NG-6** | ❌ **严禁自对比、代数捏造指标、跨子系统拼分排行或允许客户端覆写服务端安全/Fail-Closed 开关** | 严格分表 `Tier-S/C/G`，服务端策略唯一权威 | **`R-GOV-03`（零静默假绿与反自证）** |
 | **NG-7** | ❌ **严禁在 `synapse` 内重复编写传统经典几何/FEM/光栅引擎，或承载交互式 3D 编辑工具/MCP 会话编排/UI 仪表盘** | 经典算法归 `aether`/`fulgur`/`caelum-core`；中间语言归 `wgp`；交互工具与 MCP 会话归 `forgekit` 及其派生工坊 | **`PLAN-0239`（AI 3D 资产算法核单责边界）** |
 
