@@ -270,15 +270,25 @@ def build_retarget_profile_ir(
             used_src.add(sb)
             used_dst.add(tb)
         if s_bones:
+            effective_mode = mode
+            effective_ik_weight = ik_weight
+            if effective_mode == RETARGET_CHAIN_MODE_TWO_BONE_IK_CONTACT_LOCK and (
+                len(s_bones) < 3 or len(t_bones) < 3
+            ):
+                # Two-bone IK requires at least 3 joints (hip, knee, ankle); partial rigs without
+                # ankle/foot joints fall back cleanly to FK rotation while full 3-bone legs keep
+                # mode = 2 (`R253R-01`).
+                effective_mode = RETARGET_CHAIN_MODE_FK_ROTATION
+                effective_ik_weight = 0.0
             chains.append(
                 {
                     "chain_id": chain_id,
                     "source_bones": s_bones,
                     "target_bones": t_bones,
-                    "mode": mode,
+                    "mode": effective_mode,
                     "rotation_alpha": 1.0,
                     "translation_scale_override": 0.0,
-                    "ik_contact_weight": ik_weight,
+                    "ik_contact_weight": effective_ik_weight,
                 }
             )
 
