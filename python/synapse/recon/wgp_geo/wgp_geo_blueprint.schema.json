@@ -1,0 +1,359 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://wgp.dervgen.dev/schemas/wgp_geo_blueprint.schema.json",
+  "title": "WGPGeoBlueprint",
+  "description": "Canonical schema for WGP-Geo v1.0 deterministic 3D geometry & hybrid assembly modeling blueprints (SYN-RFC-0078).",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "wgp_version",
+    "schema_version",
+    "blueprint_id",
+    "category",
+    "metric_bbox_m",
+    "parts"
+  ],
+  "properties": {
+    "wgp_version": { "type": "string", "const": "2.0.0" },
+    "schema_version": { "type": "string", "const": "wgp_geo_blueprint.v1" },
+    "blueprint_id": { "type": "string", "minLength": 1 },
+    "category": { "type": "string", "minLength": 1 },
+    "metric_bbox_m": { "$ref": "#/definitions/PositiveVec3" },
+    "params": {
+      "type": "array",
+      "items": { "$ref": "#/definitions/GeoParamDef" }
+    },
+    "constraints": {
+      "type": "array",
+      "items": { "$ref": "#/definitions/GeoConstraint" }
+    },
+    "parts": {
+      "type": "array",
+      "minItems": 1,
+      "items": { "$ref": "#/definitions/GeoPart" }
+    },
+    "connections": {
+      "type": "array",
+      "items": { "$ref": "#/definitions/GeoConnection" }
+    },
+    "provenance": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "source": { "type": "string", "minLength": 1 },
+        "generator_ui": { "type": "string", "minLength": 1 },
+        "training_allowed": { "type": "boolean" },
+        "commercial_eval_allowed": { "type": "boolean" },
+        "simhash64": { "type": "string" },
+        "created_date": { "type": "string" }
+      }
+    }
+  },
+  "definitions": {
+    "Axis": {
+      "type": "string",
+      "enum": ["X", "Y", "Z"]
+    },
+    "Vec2": {
+      "type": "array",
+      "items": { "type": "number" },
+      "minItems": 2,
+      "maxItems": 2
+    },
+    "Vec3": {
+      "type": "array",
+      "items": { "type": "number" },
+      "minItems": 3,
+      "maxItems": 3
+    },
+    "PositiveVec3": {
+      "type": "array",
+      "items": { "type": "number", "exclusiveMinimum": 0, "maximum": 50.0 },
+      "minItems": 3,
+      "maxItems": 3
+    },
+    "Quat": {
+      "type": "array",
+      "items": { "type": "number" },
+      "minItems": 4,
+      "maxItems": 4
+    },
+    "DomainCategory": {
+      "type": "string",
+      "enum": [
+        "generic_rigid",
+        "body_skin",
+        "limb_organic",
+        "hand_detail",
+        "head_detail",
+        "hair_groom",
+        "hair_clumps",
+        "apparel",
+        "footwear",
+        "jewelry",
+        "rigid_prop"
+      ]
+    },
+    "TopologyPolicy": {
+      "type": "string",
+      "enum": ["strict", "open_surface_allowed", "curve_bundle"]
+    },
+    "GeoParamDef": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "default_value"],
+      "properties": {
+        "name": { "type": "string", "minLength": 1 },
+        "default_value": { "type": "number" },
+        "min_value": { "type": ["number", "null"] },
+        "max_value": { "type": ["number", "null"] },
+        "unit": { "type": "string" }
+      }
+    },
+    "GeoConstraint": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["expression"],
+      "properties": {
+        "expression": { "type": "string", "minLength": 1 },
+        "message": { "type": "string" }
+      }
+    },
+    "GeoSocket": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["socket_name"],
+      "properties": {
+        "socket_name": { "type": "string", "minLength": 1 },
+        "kind": {
+          "type": "string",
+          "enum": ["open_boundary_ring", "surface_patch", "rigid_mount"]
+        },
+        "axis": { "$ref": "#/definitions/Axis" },
+        "ring_vertex_count": { "type": "integer", "minimum": 4, "maximum": 128 },
+        "radius_m": { "type": "number", "exclusiveMinimum": 0, "maximum": 5.0 },
+        "pos_rel": { "$ref": "#/definitions/Vec3" },
+        "local_position_m": { "$ref": "#/definitions/Vec3" },
+        "local_normal": { "$ref": "#/definitions/Vec3" }
+      }
+    },
+    "PrimOp": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["op", "kind"],
+      "properties": {
+        "op": { "type": "string", "const": "prim" },
+        "kind": {
+          "type": "string",
+          "enum": ["box", "cylinder", "sphere", "cone", "capsule", "torus"]
+        },
+        "size_m": { "$ref": "#/definitions/PositiveVec3" },
+        "radius_m": { "type": "number", "exclusiveMinimum": 0, "maximum": 25.0 },
+        "minor_radius_m": { "type": "number", "exclusiveMinimum": 0, "maximum": 10.0 },
+        "height_m": { "type": "number", "exclusiveMinimum": 0, "maximum": 50.0 },
+        "radial_segments": { "type": "integer", "minimum": 3, "maximum": 256 },
+        "rings": { "type": "integer", "minimum": 2, "maximum": 128 },
+        "param_bindings": {
+          "type": "object",
+          "additionalProperties": { "type": "string", "minLength": 1 }
+        }
+      }
+    },
+    "RevolveOp": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["op", "profile_rz"],
+      "properties": {
+        "op": { "type": "string", "const": "revolve" },
+        "axis": { "$ref": "#/definitions/Axis" },
+        "angle_deg": { "type": "number", "exclusiveMinimum": 0, "maximum": 360.0 },
+        "radial_segments": { "type": "integer", "minimum": 6, "maximum": 256 },
+        "profile_rz": {
+          "type": "array",
+          "minItems": 3,
+          "items": { "$ref": "#/definitions/Vec2" }
+        },
+        "min_wall_mm": { "type": "number", "minimum": 0, "maximum": 500.0 },
+        "radial_scale_param": { "type": "string", "minLength": 1 },
+        "height_scale_param": { "type": "string", "minLength": 1 }
+      }
+    },
+    "ExtrudeOp": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["op", "outer_loop_2d", "depth_m"],
+      "properties": {
+        "op": { "type": "string", "const": "extrude" },
+        "axis": { "$ref": "#/definitions/Axis" },
+        "depth_m": { "type": "number", "exclusiveMinimum": 0, "maximum": 50.0 },
+        "taper_deg": { "type": "number", "minimum": -60.0, "maximum": 60.0 },
+        "open_start_cap": { "type": "boolean" },
+        "open_end_cap": { "type": "boolean" },
+        "outer_loop_2d": {
+          "type": "array",
+          "minItems": 3,
+          "items": { "$ref": "#/definitions/Vec2" }
+        },
+        "hole_loops_2d": {
+          "type": "array",
+          "items": {
+            "type": "array",
+            "minItems": 3,
+            "items": { "$ref": "#/definitions/Vec2" }
+          }
+        },
+        "depth_param": { "type": "string", "minLength": 1 }
+      }
+    },
+    "QuadLoftOp": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["op", "spine_3d", "radii_profile_m"],
+      "properties": {
+        "op": { "type": "string", "const": "quad_loft" },
+        "spine_3d": {
+          "type": "array",
+          "minItems": 2,
+          "items": { "$ref": "#/definitions/Vec3" }
+        },
+        "radii_profile_m": {
+          "type": "array",
+          "minItems": 2,
+          "items": { "$ref": "#/definitions/Vec2" }
+        },
+        "ring_vertex_count": { "type": "integer", "minimum": 4, "maximum": 128 },
+        "open_start_ring": { "type": "boolean" },
+        "open_end_ring": { "type": "boolean" },
+        "closed_loop": { "type": "boolean" }
+      }
+    },
+    "BooleanOp": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["op", "mode", "left", "right"],
+      "properties": {
+        "op": { "type": "string", "const": "boolean" },
+        "mode": {
+          "type": "string",
+          "enum": ["union", "difference", "intersection", "sdf_smooth_union"]
+        },
+        "blend_radius_mm": { "type": "number", "minimum": 0, "maximum": 500.0 },
+        "voxel_res": { "type": "integer", "minimum": 16, "maximum": 128 },
+        "left": { "$ref": "#/definitions/GeoOperator" },
+        "right": { "$ref": "#/definitions/GeoOperator" },
+        "right_offset_m": { "$ref": "#/definitions/Vec3" },
+        "right_rotation_quat": { "$ref": "#/definitions/Quat" }
+      }
+    },
+    "ModifierOp": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["op", "kind"],
+      "properties": {
+        "op": { "type": "string", "const": "modifier" },
+        "kind": {
+          "type": "string",
+          "enum": ["mirror", "linear_array", "circular_array", "shell", "bevel"]
+        },
+        "source_part_id": { "type": "string", "minLength": 1 },
+        "child": { "$ref": "#/definitions/GeoOperator" },
+        "axis": { "$ref": "#/definitions/Axis" },
+        "count": { "type": "integer", "minimum": 1, "maximum": 256 },
+        "step_m": { "$ref": "#/definitions/Vec3" },
+        "radius_m": { "type": "number", "minimum": 0, "maximum": 25.0 },
+        "wall_mm": { "type": "number", "exclusiveMinimum": 0, "maximum": 200.0 },
+        "bevel_width_mm": { "type": "number", "exclusiveMinimum": 0, "maximum": 50.0 },
+        "bevel_angle_deg": { "type": "number", "minimum": 5.0, "maximum": 175.0 }
+      }
+    },
+    "TemplatePriorOp": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["op", "family"],
+      "properties": {
+        "op": { "type": "string", "const": "template_prior" },
+        "family": {
+          "type": "string",
+          "enum": ["gnm_v3_head", "mpfb2_torso", "parametric_gem_cut"]
+        },
+        "shape_coeffs": {
+          "type": "array",
+          "items": { "type": "number" },
+          "maxItems": 64
+        },
+        "scale": { "type": "number", "exclusiveMinimum": 0, "maximum": 10.0 }
+      }
+    },
+    "FieldLeafOp": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["op", "engine", "pack_relpath"],
+      "properties": {
+        "op": { "type": "string", "const": "field_leaf" },
+        "engine": {
+          "type": "string",
+          "enum": ["slice_sdf_512", "slice_triplanar_512", "hair_groom_pack"]
+        },
+        "axis": { "$ref": "#/definitions/Axis" },
+        "pack_relpath": { "type": "string", "minLength": 1 },
+        "layers": { "type": "integer", "minimum": 16, "maximum": 512 },
+        "grid_res": { "type": "integer", "minimum": 16, "maximum": 256 }
+      }
+    },
+    "GeoOperator": {
+      "oneOf": [
+        { "$ref": "#/definitions/PrimOp" },
+        { "$ref": "#/definitions/RevolveOp" },
+        { "$ref": "#/definitions/ExtrudeOp" },
+        { "$ref": "#/definitions/QuadLoftOp" },
+        { "$ref": "#/definitions/BooleanOp" },
+        { "$ref": "#/definitions/ModifierOp" },
+        { "$ref": "#/definitions/TemplatePriorOp" },
+        { "$ref": "#/definitions/FieldLeafOp" }
+      ]
+    },
+    "GeoPart": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["part_id", "operator"],
+      "properties": {
+        "part_id": { "type": "string", "minLength": 1 },
+        "domain_category": { "$ref": "#/definitions/DomainCategory" },
+        "wearable_slot": { "type": "string", "minLength": 1 },
+        "topology_policy": { "$ref": "#/definitions/TopologyPolicy" },
+        "attach_to": { "type": "string", "minLength": 1 },
+        "attach_at": { "type": "string", "minLength": 1 },
+        "pos_rel": { "$ref": "#/definitions/Vec3" },
+        "local_offset_m": { "$ref": "#/definitions/Vec3" },
+        "local_rotation_quat": { "$ref": "#/definitions/Quat" },
+        "metric_bbox_m": { "$ref": "#/definitions/PositiveVec3" },
+        "operator": { "$ref": "#/definitions/GeoOperator" },
+        "sockets": {
+          "type": "array",
+          "items": { "$ref": "#/definitions/GeoSocket" }
+        }
+      }
+    },
+    "GeoConnection": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["parent_part_id", "child_part_id", "connector_mode"],
+      "properties": {
+        "parent_part_id": { "type": "string", "minLength": 1 },
+        "parent_socket": { "type": "string", "minLength": 1 },
+        "child_part_id": { "type": "string", "minLength": 1 },
+        "child_socket": { "type": "string", "minLength": 1 },
+        "connector_mode": {
+          "type": "string",
+          "enum": [
+            "seam_loop_bridge",
+            "sdf_smooth_union",
+            "scalp_surface_attach",
+            "rigid_socket_mount"
+          ]
+        },
+        "blend_radius_mm": { "type": "number", "minimum": 0, "maximum": 500.0 }
+      }
+    }
+  }
+}

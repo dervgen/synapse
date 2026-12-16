@@ -326,6 +326,11 @@ def _eval_safe_constraint(expr: str, env: dict[str, float]) -> bool:
     """Evaluate a pure arithmetic/comparison boolean expression over scalar parameters."""
     py_expr = expr.replace("&&", " and ").replace("||", " or ")
     py_expr = re.sub(r"(?<![=!<>])!(?!=)", " not ", py_expr)
+    py_expr = re.sub(r"\bAND\b", "and", py_expr, flags=re.IGNORECASE)
+    py_expr = re.sub(r"\bOR\b", "or", py_expr, flags=re.IGNORECASE)
+    py_expr = re.sub(r"\bNOT\b", "not", py_expr, flags=re.IGNORECASE)
+    py_expr = re.sub(r"\btrue\b", "True", py_expr, flags=re.IGNORECASE)
+    py_expr = re.sub(r"\bfalse\b", "False", py_expr, flags=re.IGNORECASE)
     tree = ast.parse(py_expr, mode="eval")
 
     def _walk(node: ast.AST) -> Any:
