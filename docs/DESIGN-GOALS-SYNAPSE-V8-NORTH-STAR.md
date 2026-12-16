@@ -59,7 +59,7 @@ sources:
 2. **受控实验沙箱 (`Experimental Sandbox` — 允许 `L0–L1`，强制显式标记 `experimental=True`)**：
    - 尚未具备真实生产权重或完整物理闭环的前沿能力（如 `QuadForge` 6 轨 3D/VLM 微调、神经发丝 `HairStep` 研究轨、`Mitsuba` 全路径可微反演、自动 `RSI` 多轮闭环）必须显式标记为实验态，缺失真实运行时严格退码 `50`（`NotImplementedStageError`）或 `30`，**严禁**以 MSE 桩或合成正弦波静默返回成功。
 3. **剥离/退役决策域 (`Retire or Decouple`)**：
-   - `tools/data-inspector/`（8.4k LOC 僵尸检查器）：在 `M96` 执行二选一硬决策（**强烈推荐方案 A：正式退役归档**，由 `asset-forge`/`grand-studio` 原生视口与自包含 HTML 报告全面替代；仅在明确业务刚需下走方案 B 升级）；
+   - `tools/data-inspector/`（8.4k LOC 僵尸检查器）：在 `M96` 执行二选一硬决策（**强烈推荐方案 A：正式退役归档**，由 `grand-studio`（已整合原 `asset-forge`）原生视口与自包含 HTML 报告全面替代；仅在明确业务刚需下走方案 B 升级）；
    - `bridge/vg_bridge.py` & `render_core/backend.py`：彻底清除历史 `vg-core` 遗产；
    - `couture/` 独立顶层包：并入统一 `recon/domains/` 品类框架（或仅保留薄门面），消除与 `domains/{apparel,footwear,jewelry}` 的双套标准。
 
@@ -179,7 +179,7 @@ flowchart TB
         RF["render-farm (Go)\nSynapseWorkerExecutor -> synapse worker run"]
         FD["foundary (Go)\nserving_recipes (--service) -> dervgen_serving"]
         AV["asset-vault (Go)\npgvector (clip-vit-base-patch32 / dinov2-vitb14)"]
-        GS["grand-studio / asset-forge / forgekit\nCommandIR & Live MCP (无伪造指标)"]
+        GS["grand-studio / forgekit\nCommandIR & Live MCP (无伪造指标)"]
     end
 
     subgraph L25_SYN["Layer 2.5: synapse v8.0 (严格 5-Tier DAG · 零常驻服务)"]

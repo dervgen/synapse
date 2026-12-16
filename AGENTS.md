@@ -7,7 +7,7 @@
 - **上下游协同（五方边界 · `PLAN-0239`）**：
   - **传统经典算法与渲染底座**：底层 SSOT `@aether`（`../aether`：`@aether//geo` 经典几何/流形/精确布尔/重拓扑/UV/LOD/烘焙、`@aether//animation` 骨骼 IK、`@aether//color`、`@aether//metrics`、`@aether//fgpp`、`@aether//style`），实时渲染与物理底座 `fulgur`（Track B），离线光追真值核 `caelum-core`（Track A）；`synapse` 在 AI 3D 资产流水线中综合调用下层经典核，Python `synapse.recon.geometry` 仅作轻量对照 Oracle；
   - **场景/定位/镜头/世界设定/情节中间语言库**：`wgp`（Layer 0.5）统一承载语义中间语言，供 `synapse` 大模型直接建模（`WGP-Geo`）与上层工坊消费；
-  - **交互式 3D 工具与创作工作台**：全部视口、交互编辑、MCP 会话编排与 HITL 审批归属 `forgekit` 及其派生工坊（`asset-forge` / `scene-forge` / `film-studio` / `avatar-stage` / `grand-studio` / `kalpa`），桌面端严禁直接内嵌重型 PyTorch 环境；
+  - **交互式 3D 工具与创作工作台**：全部视口、交互编辑、MCP 会话编排与 HITL 审批归属 `forgekit` 及其上层工坊宿主（`grand-studio` [已依 RFC 0152 整合原 `asset-forge` / `scene-forge` / `avatar-stage` / `film-studio` / `loreforge` 为 `packages/workshop-*`] / `kalpa`），桌面端严禁直接内嵌重型 PyTorch 环境；
   - **Go 调度与资产基础设施**：`render-farm` (Go) 通过 `JobBundle` 调度 `foundary` 容器内无状态 CLI Worker，`asset-vault` (Go) 托管 OpenUSD/GLB 资产入库。
 - **四条绝对红线**：
   1. **非服务端 (`R-GO-01` / `R-OPS-04`)**：`synapse` 主包（`v9.0.2`）严禁常驻 HTTP/WebSocket 业务微服务、数据库连接池或任务队列守护进程，仅作纯 SDK + 单次退出 CLI Worker（汇聚 4 条标准 AI-3D 混合流水线 `synapse.pipeline.hybrid_3d_pipelines` + 可选隔离域 `synapse.video_legacy`）；同仓独立子包 `python/dervgen_serving/`（`v1.1.2`，经 **RFC 0093 / 0099 / 0116 / 0128 / 0145** 批准）仅作为受控于 Go `foundary` 的**无状态单卡 GPU 容器推理适配侧车**（`127.0.0.1:8080`，`VRAMBudgetManager` LRU，严禁有状态业务 BFF/数据库/任务队列），且单向依赖 `synapse`。

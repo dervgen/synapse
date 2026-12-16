@@ -8,7 +8,7 @@ status: active
 created_date: "2026-12-09"
 last_revised: "2026-12-13"
 stale_after: 2027-12-11T00:00:00Z
-related_repos: [synapse, aether, wgp, fulgur, caelum-core, forgekit, foundary, asset-vault, asset-forge]
+related_repos: [synapse, aether, wgp, fulgur, caelum-core, forgekit, foundary, asset-vault, grand-studio]
 sources:
   - resource: "../ARCHITECTURE.md"
     title: "Synapse 系统架构与跨文档对齐总纲 (SSOT)"
@@ -40,7 +40,7 @@ sources:
 1. **AI 流水线与经典核/中间语言/交互工具的四向硬边界（`NG-7` / `PLAN-0239`）**：
    - 传统经典确定性算法（流形修复、精确布尔、Quad 重拓扑、UV 展开、LOD、CoACD 碰撞体、Cage 烘焙、骨骼 IK、物理仿真、ACEScg 色彩与实时/离线双轨渲染）全部归属 **`aether` / `fulgur` / `caelum-core`**，`synapse` 组合调用而不重复实现；
    - 描述**场景、空间定位、镜头、世界设定与情节**的中间语言库统一归属 **`wgp` (Layer 0.5)**，`synapse` 大模型直接建模（`WGP-Geo`）原生消费 `wgp` 契约；
-   - 全部交互式 3D 编辑工具、视口审阅、MCP 会话控制与 HITL 审批归属 **`forgekit` 及其派生工坊**（`asset-forge` / `scene-forge` / `film-studio` / `grand-studio`）。
+   - 全部交互式 3D 编辑工具、视口审阅、MCP 会话控制与 HITL 审批归属 **`forgekit` 及其上层工坊宿主**（`grand-studio` [已依 RFC 0152 整合原 `asset-forge` / `scene-forge` / `film-studio` / `avatar-stage` / `loreforge` 为 `packages/workshop-*`]、`kalpa`）。
 2. **无状态单步执行与算力解耦（`R-GO-01` / `R-OPS-04` / `RFC 0116`）**：所有建模流水线以纯 Python SDK、单次退出的无状态 CLI / `JobBundleWorker`（40 个已注册 Stage）或受控于 Go `foundary` 的薄单卡推理侧车（`python/dervgen_serving/`）运行；多阶段 DAG 编排与队列归 Go `render-farm`/`foundary`，闭源云端大模型仅走 HTTP 代理（零本地 GPU 槽位）。
 3. **双轨许可与地域防火墙（`NEG-RB01` / `NEG-FT01` / `NEG-HM01`）**：由 [profiles.py](../python/synapse/models/profiles.py) 与 [provider_router.py](../python/synapse/orchestration/provider_router.py) 强制执行 `commercial_only`、EU-27/UK/GB/KR 地域隔离、MAU 上限及无条件反蒸馏防火墙。
 4. **跨仓双轨互验与白模防呆（`NG-3` / `RFC 0044`）**：重拓扑、BVH、流形校验、精确布尔与色彩度量收敛至 Layer 0 `@aether//geo` / `@aether//metrics`，Python 端仅保留轻量确定性 Reference Oracle；严禁 `< 1500` 顶点或无铰接四肢的粗白模直接反投视频纹理。
@@ -277,7 +277,7 @@ flowchart LR
     TRI -->|"全门禁绿灯"| L0["L0 自动放行\n归档 OpenUSD/GLB -> asset-vault"]
     TRI -->|"仅可修复缺陷"| L1["L1 品类确定性自愈 (<= 2轮)\nMeshOpt-Pipe / RootSnap / 对称修复 / 软肩去光修复"]
     L1 -->|"复检通过"| L0
-    L1 -->|"仍失败或语义缺陷"| L2["L2 HITL 人工精修包 (900s熔断)\n导出至 asset-forge 并录制 RFC 0020 CommandIR"]
+    L1 -->|"仍失败或语义缺陷"| L2["L2 HITL 人工精修包 (900s熔断)\n导出至 grand-studio (workshop-asset) 并录制 RFC 0020 CommandIR"]
     L0 -->|"采样 >=20% 黄金锚点"| PAIR["PreferenceDatasetBuilder\n4层词典序复合奖励 + 双轨验算"]
     L2 -->|"人工精修轨迹"| PAIR
     PAIR -->|"日级消融"| T1["Tier-1: Recipe 配方参数优化"]
@@ -302,16 +302,16 @@ flowchart LR
 | **AI 3D 重建与原生/部件生成** | `ReconBench-v1` 24 资产框架、5 大 `DomainPack`、`Couture-Bench` (`G-CHS-01..06`)；Google Drive 已实盘入库 `trellis2_4b` / `direct3d_v3` / `hi3dgen` / `map_anything_apache` / `meshanything_v2` / `marigold_iid` / `pbrfusion4` | ① `trellis2_worker.py` 仍实跑 TRELLIS v1、`couture_synth_worker` 返回未分件单网格；② 7 条平行 3D 管线碎片化，需收敛至统一 4 条 AI+经典混合管线并补齐 Part3D 原生分件与 `@aether//geo` LOD/CoACD/Cage 烘焙；③ 尚无 `Tier-G` 实卡真权重基准报告，且 `ReconBench` 存在 perturbed-GT 与 `cross_renderer_iou=1.0` 硬编码漏洞待清零 |
 | **写实人脸 PBR、数字人与动捕/自动绑骨** | `FaceTexturePipeline`、`Google GNM-v3` 7-UDIM、`HY-Motion 1.0` `o6dp` 编解码与 SSAE、`Kimodo`/`AllTracker` 权重已入 Drive | ① `FaceTexBench` 仍以 8×8 下采样替代 `id_cosine_sim` 且无真实 GPU 轨跑分；② `SYN-RFC-0079..0083` 存在纯正弦波/反相呼吸/稠密 `(3N, 3N)` 22.9GB FEM 与未实现 `nonverbal_audio_synth` 桩，需下沉物理至 `fulgur`/`aether` 并将无真权重启发式降级为 `experimental`；③ 补齐真实 `UniRig` 神经自动绑骨与真实碰撞物理评估（堵住浮空 0.98 漏洞） |
 | **LLM/VLM 大模型直接 3D 建模 (`WGP-Geo`)** | `WGP-Geo` DSL 解析器、`WGP-RoundTrip-Bench v1` 24 例真值框架、`WGP-Calib-v1` 与 `wgp_geo_reward.py` | ① `synapse/recon/wgp_geo/` 当前对 `wgp` 仓零导入，且底层几何算子用 `36³` 体素化近似布尔破坏硬表面折边；需接入真实 `wgp` 中间语言库并将精确布尔/倒角/扫掠下沉 `@aether//geo`；② 接通 `fulgur` 多视角真实渲染反馈 + `Qwen4`/`DeepSeek-V4.1` 真 VLM 实跑 + `wgp_geo_reward` RLVR 后训练 |
-| **边界净化、实卡基线与跨仓收敛** | `M88–M103` CPU 闭环与 11/11 静态契约门禁已合入 | ① 剥离越界工具与编排：`morph_http`/`morph` MCP 会话控制迁回 `forgekit`/`asset-forge`，`video_to_asset` 编排迁回 Go `render-farm`，`dervgen_serving` 队列/Webhook 迁回 Go `foundary` 并加单卡推理锁；② 历史视频栈隔离至 `video_legacy`；③ 协同 [PLAN-0236](plan-pipeline-model-refresh-and-gdrive-sync.md) 清理 `401` 幻觉仓并按 [PLAN-0239](plan-synapse-ai-3d-asset-core-rearchitecture.md) 完成 `3D-VS1..3D-VS4` `Tier-G` 实卡签收 |
+| **边界净化、实卡基线与跨仓收敛** | `M88–M103` CPU 闭环与 11/11 静态契约门禁已合入 | ① 剥离越界工具与编排：`morph_http`/`morph` MCP 会话控制迁回 `forgekit`/`grand-studio` (`workshop-asset`)，`video_to_asset` 编排迁回 Go `render-farm`，`dervgen_serving` 队列/Webhook 迁回 Go `foundary` 并加单卡推理锁；② 历史视频栈隔离至 `video_legacy`；③ 协同 [PLAN-0236](plan-pipeline-model-refresh-and-gdrive-sync.md) 清理 `401` 幻觉仓并按 [PLAN-0239](plan-synapse-ai-3d-asset-core-rearchitecture.md) 完成 `3D-VS1..3D-VS4` `Tier-G` 实卡签收 |
 
 ### 7.2 未来演进路线图（`v9.0` AI 3D 资产核演进三阶段）
 
 1. **近期（`PLAN-0239` Wave W0–W2）：止血、下沉经典核与剥离交互工具**
    * 立即修复 10/40 Stage 缺失 `output_paths`、`exit_code=40` 被吞为 Exit 0、`dervgen_serving` 并发竞态、`fgpp/frame.py` Vulkan 投影与 `aces_color.py` 无界软肩缺陷，清退 `401` 幻觉仓并将无真权重启发式标为 `experimental`；
-   * 下沉稠密 FEM、精确布尔/倒角/扫掠、LOD/CoACD/Cage 烘焙与真 MikkTSpace 至 `@aether//geo` / `fulgur`，接入真实 `wgp` 中间语言库，把 `morph_http`/MCP 控制器/`video_to_asset` 编排/HTML 看板分别归位 `forgekit`/`asset-forge`/Go `render-farm`/`foundary`，并将历史视频栈隔离至 `video_legacy`。
+   * 下沉稠密 FEM、精确布尔/倒角/扫掠、LOD/CoACD/Cage 烘焙与真 MikkTSpace 至 `@aether//geo` / `fulgur`，接入真实 `wgp` 中间语言库，把 `morph_http`/MCP 控制器/`video_to_asset` 编排/HTML 看板分别归位 `forgekit`/`grand-studio` (`workshop-asset`)/Go `render-farm`/`foundary`，并将历史视频栈隔离至 `video_legacy`。
 2. **中期（`PLAN-0239` Wave W3–W4）：激活 647 GiB 真实 AI 权重与闭环推理期扩展**
    * 将 Google Drive 已入库的 `TRELLIS.2-4B`、`Direct3D-V3`、`Hi3DGen`、`MapAnything`、`MeshAnythingV2`、`Marigold-IID`、`AllTracker`、`Kimodo`、`HY-Motion`、`GNM-v3` 接通生产路径，合并 7 条碎片管线为 4 条混合流水线；
    * 用 `fulgur` 真实 PBR 渲染图驱动 `Qwen4`/`Qwen3-VL` `Visual-JEV` 与 `Best-of-N` Test-Time Scaling，并打通 `WGP-Geo` + `wgp_geo_reward` RLVR 闭环与 Nano Banana 3（`cloud_http` 禁训）受控 4K 高频微细节残差对照。
 3. **远期（`PLAN-0239` Wave W5 & `v9.x`）：全量 `Tier-G` 实卡签收与 3D 资产自演进飞轮**
    * 彻底清零自对比/代理漏洞，完成 `3D-VS1..3D-VS4` 实卡 `L3` `Tier-G` 签收（`ReconBench-v1` / `FaceTexBench-v2` / `MotionBench` / `WGP-RoundTrip-Bench`）；
-   * 规模化回流 `forgekit`/`asset-forge` 真实人工精修 `CommandIR` 轨迹，持续驱动 3D 生成、大模型直接建模与 `Visual-JEV` 判官的单调提质飞轮。
+   * 规模化回流 `forgekit`/`grand-studio` (`workshop-asset`) 真实人工精修 `CommandIR` 轨迹，持续驱动 3D 生成、大模型直接建模与 `Visual-JEV` 判官的单调提质飞轮。
