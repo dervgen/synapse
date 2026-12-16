@@ -1,0 +1,77 @@
+{
+  "schema_version": "avatar_stage_cinema_pack.v1",
+  "rfc_id": "RFC 0114",
+  "vignette_id": "MV-P8-04",
+  "pillar": "P8",
+  "subdomain": "P8.4",
+  "scene_id": "vignette:mv-p8-04_cinema_multi_tier_ladder_stylized",
+  "title": "Unified T5..T0 Cross-Platform Quality Ladder & Stylized Hero-ROI Comparison",
+  "pack_group": "weather_ground_tier",
+  "covered_effects": [
+    "VFX-D10-001",
+    "VFX-D10-002",
+    "VFX-D10-003",
+    "VFX-D10-004"
+  ],
+  "license_tier": "permissive",
+  "asset_tier": "cc0_cinema_substitute",
+  "drive_refs": [
+    "gdrive:/dervgen/data/cg/models/khronos_pbr_extended/glb/SpecularSilkPouf.glb",
+    "gdrive:/dervgen/data/cg/models/damaged_helmet/DamagedHelmet.glb",
+    "gdrive:/dervgen/data/cg/materials/ambientcg_8k_png/Marble016_8K-PNG.zip"
+  ],
+  "still_spec": {
+    "cameras": [
+      "cam01_establishing_35mm",
+      "cam02_grazing_50mm",
+      "cam03_macro_85mm_f1_8",
+      "cam04_rim_24mm"
+    ],
+    "review_resolution": [
+      1280,
+      720
+    ],
+    "release_resolution": [
+      1920,
+      1080
+    ],
+    "offline_spp": {
+      "review": 64,
+      "release": 128
+    },
+    "luma_range": [
+      0.24,
+      0.56
+    ],
+    "max_clip_ratio": 0.02
+  },
+  "video_spec": {
+    "fps": 24,
+    "shutter_angle_deg": 180.0,
+    "frame_count": 48,
+    "resolution": [
+      960,
+      540
+    ],
+    "offline_spp": 48,
+    "require_inter_frame_diff": true,
+    "max_tsi": 0.015,
+    "motion_script": "Synchronized orbital camera outputs 6-tier T5..T0 split-screen plus stylized ROI toggle verifying graceful degradation",
+    "physics_telemetry_assertions": [
+      "all_six_tiers_non_black",
+      "t0_wgsl_validation_errors_eq_0",
+      "monotonic_tier_psnr_ladder"
+    ]
+  },
+  "tracks": {
+    "offline_t5": true,
+    "realtime_tiers": [
+      "T4",
+      "T3",
+      "T2",
+      "T1",
+      "T0"
+    ]
+  },
+  "upstream_relpath": "catalog/vignettes/p8/mv-p8-04/vignette.spec.json"
+}

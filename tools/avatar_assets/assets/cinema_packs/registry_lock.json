@@ -1,0 +1,115 @@
+{
+  "schema_version": "cinema_packs_registry_lock.v1",
+  "rfc_id": "RFC 0114",
+  "policy": "permissive_cc0_only",
+  "packs": [
+    {
+      "vignette_id": "MV-P1-01",
+      "scene_id": "vignette:mv-p1-01_cinema_portrait_skin_facs",
+      "pack_group": "character_micro",
+      "license_tier": "permissive",
+      "local_pack_relpath": "assets/cinema_packs/mv-p1-01.pack.json",
+      "vfx_showcase_relpath": "catalog/vignettes/p1/mv-p1-01/vignette.spec.json",
+      "sha256": "f3005f0869895403b407c7ea542a9a28f7e1beb64eb1519ee3004da0548b8200"
+    },
+    {
+      "vignette_id": "MV-P1-02",
+      "scene_id": "vignette:mv-p1-02_cinema_eye_cornea_tear",
+      "pack_group": "character_micro",
+      "license_tier": "permissive",
+      "local_pack_relpath": "assets/cinema_packs/mv-p1-02.pack.json",
+      "vfx_showcase_relpath": "catalog/vignettes/p1/mv-p1-02/vignette.spec.json",
+      "sha256": "f1a1a79126d6cb7b74c36540451cafd8e0156a6df678c18add3e3c947fc00539"
+    },
+    {
+      "vignette_id": "MV-P1-03",
+      "scene_id": "vignette:mv-p1-03_cinema_hair_groom_wet_clump",
+      "pack_group": "character_micro",
+      "license_tier": "permissive",
+      "local_pack_relpath": "assets/cinema_packs/mv-p1-03.pack.json",
+      "vfx_showcase_relpath": "catalog/vignettes/p1/mv-p1-03/vignette.spec.json",
+      "sha256": "8c67f9e11e86dba52805e2c55954638dae4f08b3039438693e451b7caf6c8762"
+    },
+    {
+      "vignette_id": "MV-P1-04",
+      "scene_id": "vignette:mv-p1-04_cinema_skin_sweat_droplet_slide",
+      "pack_group": "character_micro",
+      "license_tier": "permissive",
+      "local_pack_relpath": "assets/cinema_packs/mv-p1-04.pack.json",
+      "vfx_showcase_relpath": "catalog/vignettes/p1/mv-p1-04/vignette.spec.json",
+      "sha256": "2e91f810be1eb2059eb1dec65806fc963e56d813f390c538944bf8ddcab24f20"
+    },
+    {
+      "vignette_id": "MV-P2-01",
+      "scene_id": "vignette:mv-p2-01_cinema_haute_joaillerie_gems",
+      "pack_group": "wardrobe_jewelry",
+      "license_tier": "permissive",
+      "local_pack_relpath": "assets/cinema_packs/mv-p2-01.pack.json",
+      "vfx_showcase_relpath": "catalog/vignettes/p2/mv-p2-01/vignette.spec.json",
+      "sha256": "aa7b9c6ea90bf5ddff298c943315f6770746a2988fa288d47829b64fca1dad38"
+    },
+    {
+      "vignette_id": "MV-P2-02",
+      "scene_id": "vignette:mv-p2-02_cinema_pearls_jade_crystal_heels",
+      "pack_group": "wardrobe_jewelry",
+      "license_tier": "permissive",
+      "local_pack_relpath": "assets/cinema_packs/mv-p2-02.pack.json",
+      "vfx_showcase_relpath": "catalog/vignettes/p2/mv-p2-02/vignette.spec.json",
+      "sha256": "ecdd79bd9954573a7ea0125a5311e290a40fbd4c5f85562ba803aab37d4f93e0"
+    },
+    {
+      "vignette_id": "MV-P2-03",
+      "scene_id": "vignette:mv-p2-03_cinema_silk_velvet_organza_lace",
+      "pack_group": "wardrobe_jewelry",
+      "license_tier": "permissive",
+      "local_pack_relpath": "assets/cinema_packs/mv-p2-03.pack.json",
+      "vfx_showcase_relpath": "catalog/vignettes/p2/mv-p2-03/vignette.spec.json",
+      "sha256": "b3434391a7bb349f6e3092e750a1e31036505a7f72753ec4d021bda72802f67b"
+    },
+    {
+      "vignette_id": "MV-P2-05",
+      "scene_id": "vignette:mv-p2-05_cinema_wardrobe_layering_contact",
+      "pack_group": "wardrobe_jewelry",
+      "license_tier": "permissive",
+      "local_pack_relpath": "assets/cinema_packs/mv-p2-05.pack.json",
+      "vfx_showcase_relpath": "catalog/vignettes/p2/mv-p2-05/vignette.spec.json",
+      "sha256": "cd576b795b9b7f51b26b27d749b0ca300ab64c4cb7b18e3558a2221eb71705d7"
+    },
+    {
+      "vignette_id": "MV-P4-04",
+      "scene_id": "vignette:mv-p4-04_cinema_rain_puddle_mud_footprints",
+      "pack_group": "weather_ground_tier",
+      "license_tier": "permissive",
+      "local_pack_relpath": "assets/cinema_packs/mv-p4-04.pack.json",
+      "vfx_showcase_relpath": "catalog/vignettes/p4/mv-p4-04/vignette.spec.json",
+      "sha256": "32dc89cac4c73e89406403424d88412427d4f8f8b563d972a08413661c9ef9c0"
+    },
+    {
+      "vignette_id": "MV-P5-01",
+      "scene_id": "vignette:mv-p5-01_cinema_weather_sun_godrays_overcast",
+      "pack_group": "weather_ground_tier",
+      "license_tier": "permissive",
+      "local_pack_relpath": "assets/cinema_packs/mv-p5-01.pack.json",
+      "vfx_showcase_relpath": "catalog/vignettes/p5/mv-p5-01/vignette.spec.json",
+      "sha256": "6f51d061ffa20e64d3b6818b072853d957c98320cdb965fdbc52a4f6c0b4c4e0"
+    },
+    {
+      "vignette_id": "MV-P5-02",
+      "scene_id": "vignette:mv-p5-02_cinema_rainstorm_streaks_lens_drops",
+      "pack_group": "weather_ground_tier",
+      "license_tier": "permissive",
+      "local_pack_relpath": "assets/cinema_packs/mv-p5-02.pack.json",
+      "vfx_showcase_relpath": "catalog/vignettes/p5/mv-p5-02/vignette.spec.json",
+      "sha256": "9f2d76e53d06c3eb384c17b1bc226d97324511774ab961f9843cc6b8ee1248bb"
+    },
+    {
+      "vignette_id": "MV-P8-04",
+      "scene_id": "vignette:mv-p8-04_cinema_multi_tier_ladder_stylized",
+      "pack_group": "weather_ground_tier",
+      "license_tier": "permissive",
+      "local_pack_relpath": "assets/cinema_packs/mv-p8-04.pack.json",
+      "vfx_showcase_relpath": "catalog/vignettes/p8/mv-p8-04/vignette.spec.json",
+      "sha256": "bab7a268f1d2ae246921ff0de3c25a6ee2a6ae6082e554c5cf454c370ab10382"
+    }
+  ]
+}

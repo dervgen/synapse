@@ -1,0 +1,74 @@
+{
+  "schema_version": "avatar_stage_cinema_pack.v1",
+  "rfc_id": "RFC 0114",
+  "vignette_id": "MV-P2-03",
+  "pillar": "P2",
+  "subdomain": "P2.3",
+  "scene_id": "vignette:mv-p2-03_cinema_silk_velvet_organza_lace",
+  "title": "Couture Soft Fabrics: Champagne Silk, Emerald Velvet, 3-Layer Organza & Lace",
+  "pack_group": "wardrobe_jewelry",
+  "covered_effects": [
+    "VFX-D04-001",
+    "VFX-D04-006"
+  ],
+  "license_tier": "permissive",
+  "asset_tier": "cc0_cinema_substitute",
+  "drive_refs": [
+    "gdrive:/dervgen/data/cg/models/khronos_pbr_extended/glb/SpecularSilkPouf.glb",
+    "gdrive:/dervgen/data/cg/models/khronos_pbr_extended/glb/GlamVelvetSofa.glb",
+    "gdrive:/dervgen/data/cg/materials/ambientcg_4k_png/Fabric030_4K-PNG.zip"
+  ],
+  "still_spec": {
+    "cameras": [
+      "cam01_establishing_35mm",
+      "cam02_grazing_50mm",
+      "cam03_macro_85mm_f1_8",
+      "cam04_rim_24mm"
+    ],
+    "review_resolution": [
+      1280,
+      720
+    ],
+    "release_resolution": [
+      1920,
+      1080
+    ],
+    "offline_spp": {
+      "review": 64,
+      "release": 128
+    },
+    "luma_range": [
+      0.24,
+      0.56
+    ],
+    "max_clip_ratio": 0.02
+  },
+  "video_spec": {
+    "fps": 24,
+    "shutter_angle_deg": 180.0,
+    "frame_count": 72,
+    "resolution": [
+      960,
+      540
+    ],
+    "offline_spp": 48,
+    "require_inter_frame_diff": true,
+    "max_tsi": 0.015,
+    "motion_script": "Gentle studio cross-breeze ripples 3-layer sheer organza and champagne silk skirt pleats over velvet plinth",
+    "physics_telemetry_assertions": [
+      "organza_3layer_oit_zero_sort_flip",
+      "all_soft_fabrics_coat_eq_0",
+      "silk_anisotropic_ripple_active"
+    ]
+  },
+  "tracks": {
+    "offline_t5": true,
+    "realtime_tiers": [
+      "T4",
+      "T3",
+      "T2",
+      "T0"
+    ]
+  },
+  "upstream_relpath": "catalog/vignettes/p2/mv-p2-03/vignette.spec.json"
+}

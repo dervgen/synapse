@@ -1,0 +1,975 @@
+{
+  "wgp_version": "2.0.0",
+  "world_id": "stage_royal_palace_ballroom",
+  "world_name": "Versailles Baroque Grand Royal Ballroom",
+  "title": "凡尔赛巴洛克皇宫大舞厅 · Royal Palace Ballroom (v5.1)",
+  "scene_topology": {
+    "wgp_version": "2.0.0",
+    "zones": [
+      {
+        "id": "zone_royal_entry",
+        "name": "Royal Guard Archway",
+        "zone_type": "corridor",
+        "mood": "ceremonial",
+        "area_square_meters": 36,
+        "tags": [
+          "grand_reveal",
+          "entry_arch",
+          "processional"
+        ]
+      },
+      {
+        "id": "zone_grand_ballroom",
+        "name": "Parquet Grand Waltz Floor",
+        "zone_type": "indoor",
+        "mood": "baroque_candlelight",
+        "area_square_meters": 260,
+        "tags": [
+          "hero_stage",
+          "multi_actor_waltz",
+          "cloth_gown_showcase",
+          "triple_chandelier"
+        ]
+      },
+      {
+        "id": "zone_mirror_colonnade",
+        "name": "Hall of Mirrors West Wing",
+        "zone_type": "corridor",
+        "mood": "infinite_reflection",
+        "area_square_meters": 56,
+        "tags": [
+          "mirror_wall",
+          "raytrace_reflection",
+          "corinthian_arcade"
+        ]
+      },
+      {
+        "id": "zone_garden_windows",
+        "name": "East Tall Arched Windows",
+        "zone_type": "corridor",
+        "mood": "moonlit_volumetric",
+        "area_square_meters": 56,
+        "tags": [
+          "god_rays",
+          "cool_rim_light",
+          "moonlight_shafts"
+        ]
+      },
+      {
+        "id": "zone_throne_dais",
+        "name": "Elevated Royal Throne Dais",
+        "zone_type": "indoor",
+        "mood": "sovereign_drama",
+        "area_square_meters": 48,
+        "tags": [
+          "crimson_velvet",
+          "elevated_platform",
+          "royal_audience"
+        ]
+      },
+      {
+        "id": "zone_orchestra_balcony",
+        "name": "Upper Orchestra Gallery",
+        "zone_type": "indoor",
+        "mood": "acoustic_chamber",
+        "area_square_meters": 40,
+        "tags": [
+          "boom_camera_perch",
+          "string_quartet",
+          "waltz_acoustics"
+        ]
+      }
+    ],
+    "portals": [
+      {
+        "id": "p_royal_entry",
+        "source": "zone_royal_entry",
+        "target": "zone_grand_ballroom",
+        "portal_type": "gilded_double_door",
+        "is_bidirectional": true,
+        "is_locked": false,
+        "travel_cost": 1.0
+      },
+      {
+        "id": "p_ball_mirrors",
+        "source": "zone_grand_ballroom",
+        "target": "zone_mirror_colonnade",
+        "portal_type": "corinthian_arcade",
+        "is_bidirectional": true,
+        "is_locked": false,
+        "travel_cost": 0.4
+      },
+      {
+        "id": "p_ball_windows",
+        "source": "zone_grand_ballroom",
+        "target": "zone_garden_windows",
+        "portal_type": "corinthian_arcade",
+        "is_bidirectional": true,
+        "is_locked": false,
+        "travel_cost": 0.4
+      },
+      {
+        "id": "p_ball_dais",
+        "source": "zone_grand_ballroom",
+        "target": "zone_throne_dais",
+        "portal_type": "red_carpet_steps",
+        "is_bidirectional": true,
+        "is_locked": false,
+        "travel_cost": 1.2
+      }
+    ],
+    "anchors": [
+      {
+        "id": "anchor_palace_shell",
+        "zone_id": "zone_grand_ballroom",
+        "tag": "architecture_shell",
+        "intended_category": "architecture",
+        "priority": 10
+      },
+      {
+        "id": "anchor_waltz_center",
+        "zone_id": "zone_grand_ballroom",
+        "tag": "smart_object_waltz_sync",
+        "intended_category": "actor_pair",
+        "priority": 10
+      },
+      {
+        "id": "anchor_chandelier_hero",
+        "zone_id": "zone_grand_ballroom",
+        "tag": "triple_chandelier_axis",
+        "intended_category": "lighting",
+        "priority": 10
+      },
+      {
+        "id": "anchor_throne_canopy",
+        "zone_id": "zone_throne_dais",
+        "tag": "royal_seat",
+        "intended_category": "furniture",
+        "priority": 9
+      },
+      {
+        "id": "anchor_colonnade_candles",
+        "zone_id": "zone_mirror_colonnade",
+        "tag": "candle_practical_line",
+        "intended_category": "lighting",
+        "priority": 8
+      }
+    ]
+  },
+  "interior_floorplans": [
+    {
+      "wgp_version": "2.0.0",
+      "id": "fp_royal_ballroom",
+      "building_id": "bldg_royal_palace",
+      "rooms": [
+        {
+          "id": "room_ballroom",
+          "name": "Grand Royal Ballroom",
+          "room_type": "palace_ballroom",
+          "bounds_min": [
+            -14.0,
+            -9.0
+          ],
+          "bounds_max": [
+            14.0,
+            9.0
+          ],
+          "ceiling_height_meters": 11.5,
+          "enclosing_wall_ids": [
+            "w_entry_west",
+            "w_dais_east",
+            "w_mirrors_north",
+            "w_windows_south"
+          ]
+        }
+      ],
+      "walls": [
+        {
+          "id": "w_entry_west",
+          "start": [
+            -14.0,
+            -9.0
+          ],
+          "end": [
+            -14.0,
+            9.0
+          ],
+          "thickness_meters": 0.65,
+          "height_meters": 11.5,
+          "is_exterior": false,
+          "openings": [
+            {
+              "id": "op_royal_doors",
+              "type": "DoubleDoor",
+              "offset_normalized": 0.5,
+              "width_meters": 4.2,
+              "height_meters": 6.4,
+              "sill_height_meters": 0.0
+            }
+          ]
+        },
+        {
+          "id": "w_dais_east",
+          "start": [
+            14.0,
+            -9.0
+          ],
+          "end": [
+            14.0,
+            9.0
+          ],
+          "thickness_meters": 0.65,
+          "height_meters": 11.5,
+          "is_exterior": false,
+          "openings": []
+        },
+        {
+          "id": "w_mirrors_north",
+          "start": [
+            -14.0,
+            9.0
+          ],
+          "end": [
+            14.0,
+            9.0
+          ],
+          "thickness_meters": 0.55,
+          "height_meters": 11.5,
+          "is_exterior": false,
+          "openings": []
+        },
+        {
+          "id": "w_windows_south",
+          "start": [
+            -14.0,
+            -9.0
+          ],
+          "end": [
+            14.0,
+            -9.0
+          ],
+          "thickness_meters": 0.6,
+          "height_meters": 11.5,
+          "is_exterior": true,
+          "openings": [
+            {
+              "id": "op_arch_win_1",
+              "type": "Archway",
+              "offset_normalized": 0.25,
+              "width_meters": 3.4,
+              "height_meters": 8.0,
+              "sill_height_meters": 0.8
+            },
+            {
+              "id": "op_arch_win_2",
+              "type": "Archway",
+              "offset_normalized": 0.5,
+              "width_meters": 3.4,
+              "height_meters": 8.0,
+              "sill_height_meters": 0.8
+            },
+            {
+              "id": "op_arch_win_3",
+              "type": "Archway",
+              "offset_normalized": 0.75,
+              "width_meters": 3.4,
+              "height_meters": 8.0,
+              "sill_height_meters": 0.8
+            }
+          ]
+        }
+      ],
+      "props": [
+        {
+          "id": "palace_sponza_shell",
+          "name": "Sponza Classical Colonnade Hall",
+          "category": "architecture",
+          "model_id": "khronos-sponza-palace-gltf",
+          "local_position": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "dimensions": [
+            28.0,
+            18.0,
+            11.5
+          ],
+          "yaw_degrees": 0,
+          "semantic": "RoomCenter",
+          "anchor_target_id": "anchor_palace_shell",
+          "clearance_margin": 0.0
+        },
+        {
+          "id": "chandelier_west",
+          "name": "Baroque Crystal Chandelier West",
+          "category": "lighting",
+          "model_id": "polyhaven-chandelier-01",
+          "local_position": [
+            -6.5,
+            0.0,
+            8.2
+          ],
+          "dimensions": [
+            2.6,
+            2.6,
+            2.8
+          ],
+          "yaw_degrees": 0,
+          "semantic": "CeilingMounted",
+          "anchor_target_id": "anchor_chandelier_hero",
+          "clearance_margin": 0.8
+        },
+        {
+          "id": "chandelier_center",
+          "name": "Grand Central Crystal Chandelier",
+          "category": "lighting",
+          "model_id": "polyhaven-chandelier-02",
+          "local_position": [
+            0.0,
+            0.0,
+            7.8
+          ],
+          "dimensions": [
+            3.6,
+            3.6,
+            3.4
+          ],
+          "yaw_degrees": 0,
+          "semantic": "CeilingMounted",
+          "anchor_target_id": "anchor_chandelier_hero",
+          "clearance_margin": 1.0
+        },
+        {
+          "id": "chandelier_east",
+          "name": "Baroque Crystal Chandelier East",
+          "category": "lighting",
+          "model_id": "polyhaven-chandelier-01",
+          "local_position": [
+            6.5,
+            0.0,
+            8.2
+          ],
+          "dimensions": [
+            2.6,
+            2.6,
+            2.8
+          ],
+          "yaw_degrees": 0,
+          "semantic": "CeilingMounted",
+          "anchor_target_id": "anchor_chandelier_hero",
+          "clearance_margin": 0.8
+        },
+        {
+          "id": "royal_velvet_sofa",
+          "name": "Royal Dais Velvet Sofa",
+          "category": "furniture",
+          "model_id": "khronos-glam-velvet-sofa",
+          "local_position": [
+            11.2,
+            0.0,
+            0.45
+          ],
+          "dimensions": [
+            2.2,
+            1.0,
+            0.95
+          ],
+          "yaw_degrees": -90,
+          "semantic": "AgainstWall",
+          "anchor_target_id": "anchor_throne_canopy",
+          "clearance_margin": 1.4
+        },
+        {
+          "id": "royal_sheen_chair_north",
+          "name": "Royal Guest Sheen Armchair North",
+          "category": "furniture",
+          "model_id": "khronos-sheen-chair",
+          "local_position": [
+            9.6,
+            2.6,
+            0.0
+          ],
+          "dimensions": [
+            0.85,
+            0.85,
+            0.95
+          ],
+          "yaw_degrees": -125,
+          "semantic": "ClusteredAround",
+          "anchor_target_id": "anchor_throne_canopy",
+          "clearance_margin": 0.8
+        },
+        {
+          "id": "royal_sheen_chair_south",
+          "name": "Royal Guest Sheen Armchair South",
+          "category": "furniture",
+          "model_id": "khronos-sheen-chair",
+          "local_position": [
+            9.6,
+            -2.6,
+            0.0
+          ],
+          "dimensions": [
+            0.85,
+            0.85,
+            0.95
+          ],
+          "yaw_degrees": -55,
+          "semantic": "ClusteredAround",
+          "anchor_target_id": "anchor_throne_canopy",
+          "clearance_margin": 0.8
+        },
+        {
+          "id": "royal_silk_pouf",
+          "name": "Specular Silk Ottoman Pouf",
+          "category": "furniture",
+          "model_id": "khronos-specular-silk-pouf",
+          "local_position": [
+            9.0,
+            0.0,
+            0.0
+          ],
+          "dimensions": [
+            0.75,
+            0.75,
+            0.45
+          ],
+          "yaw_degrees": 0,
+          "semantic": "ClusteredAround",
+          "anchor_target_id": "anchor_throne_canopy",
+          "clearance_margin": 0.6
+        },
+        {
+          "id": "candle_holder_nw",
+          "name": "Hurricane Candle Holder NW",
+          "category": "lighting",
+          "model_id": "khronos-glass-hurricane-candle",
+          "local_position": [
+            -4.5,
+            5.4,
+            1.05
+          ],
+          "dimensions": [
+            0.28,
+            0.28,
+            0.48
+          ],
+          "yaw_degrees": 0,
+          "semantic": "OnSurface",
+          "anchor_target_id": "anchor_colonnade_candles",
+          "clearance_margin": 0.3
+        },
+        {
+          "id": "candle_holder_ne",
+          "name": "Hurricane Candle Holder NE",
+          "category": "lighting",
+          "model_id": "khronos-glass-hurricane-candle",
+          "local_position": [
+            4.5,
+            5.4,
+            1.05
+          ],
+          "dimensions": [
+            0.28,
+            0.28,
+            0.48
+          ],
+          "yaw_degrees": 0,
+          "semantic": "OnSurface",
+          "anchor_target_id": "anchor_colonnade_candles",
+          "clearance_margin": 0.3
+        },
+        {
+          "id": "floral_vase_dais_north",
+          "name": "Crystal Floral Vase North",
+          "category": "decor",
+          "model_id": "khronos-glass-vase-flowers",
+          "local_position": [
+            10.6,
+            3.8,
+            0.9
+          ],
+          "dimensions": [
+            0.42,
+            0.42,
+            0.72
+          ],
+          "yaw_degrees": 0,
+          "semantic": "OnSurface",
+          "anchor_target_id": "anchor_throne_canopy",
+          "clearance_margin": 0.3
+        },
+        {
+          "id": "floral_vase_dais_south",
+          "name": "Crystal Floral Vase South",
+          "category": "decor",
+          "model_id": "khronos-glass-vase-flowers",
+          "local_position": [
+            10.6,
+            -3.8,
+            0.9
+          ],
+          "dimensions": [
+            0.42,
+            0.42,
+            0.72
+          ],
+          "yaw_degrees": 0,
+          "semantic": "OnSurface",
+          "anchor_target_id": "anchor_throne_canopy",
+          "clearance_margin": 0.3
+        },
+        {
+          "id": "palace_baroque_console_n",
+          "name": "Carved Baroque Walnut Console Table",
+          "category": "furniture",
+          "model_id": "polyhaven-classic-console-01",
+          "local_position": [
+            -2.2,
+            6.2,
+            0.0
+          ],
+          "dimensions": [
+            1.55,
+            0.56,
+            0.88
+          ],
+          "yaw_degrees": 180,
+          "semantic": "AgainstWall",
+          "anchor_target_id": "anchor_mirror_gallery",
+          "clearance_margin": 0.35
+        },
+        {
+          "id": "palace_gallery_bust",
+          "name": "Versailles Classical Marble Bust",
+          "category": "decor",
+          "model_id": "polyhaven-marble-bust-01",
+          "local_position": [
+            -2.2,
+            6.2,
+            0.88
+          ],
+          "dimensions": [
+            0.3,
+            0.26,
+            0.46
+          ],
+          "yaw_degrees": 180,
+          "semantic": "OnSurface",
+          "anchor_target_id": "anchor_mirror_gallery",
+          "clearance_margin": 0.18
+        },
+        {
+          "id": "palace_brass_urn_e",
+          "name": "Gilded Baroque Brass Urn East",
+          "category": "decor",
+          "model_id": "polyhaven-brass-vase-01",
+          "local_position": [
+            6.8,
+            -2.6,
+            0.65
+          ],
+          "dimensions": [
+            0.32,
+            0.32,
+            0.68
+          ],
+          "yaw_degrees": -90,
+          "semantic": "OnSurface",
+          "anchor_target_id": "anchor_throne_canopy",
+          "clearance_margin": 0.22
+        }
+      ]
+    }
+  ],
+  "layout_constraints": [
+    {
+      "wgp_version": "2.0.0",
+      "id": "lc_chandelier_throne_axis",
+      "kind": "aligned_with",
+      "subject_id": "chandelier_center",
+      "target_id": "royal_velvet_sofa",
+      "axis": "y",
+      "priority": 10
+    },
+    {
+      "wgp_version": "2.0.0",
+      "id": "lc_waltz_floor_clearance",
+      "kind": "keep_clear",
+      "subject_id": "chandelier_center",
+      "target_id": "room_ballroom",
+      "priority": 10,
+      "clearance_m": 4.5
+    },
+    {
+      "wgp_version": "2.0.0",
+      "id": "lc_sofa_against_dais",
+      "kind": "against_wall",
+      "subject_id": "royal_velvet_sofa",
+      "target_id": "w_dais_east",
+      "priority": 9,
+      "clearance_m": 1.4
+    }
+  ],
+  "cinematography": {
+    "wgp_version": "2.0.0",
+    "total_duration": 16.0,
+    "shots": [
+      {
+        "id": "shot_waltz_orbit_wide",
+        "camera_name": "CAM1_VersaillesGrandWaltz",
+        "start_seconds": 0.0,
+        "duration_seconds": 6.0,
+        "primary_subject": "actor_1",
+        "framing": "WideEstablishing",
+        "composition": "LeadingLines",
+        "camera_position": {
+          "x": -7.6,
+          "y": 1.48,
+          "z": 0.9
+        },
+        "look_at_target": {
+          "x": 0.0,
+          "y": 1.42,
+          "z": 0.0
+        },
+        "optics": {
+          "focal_length_mm": 28,
+          "aperture_f_stop": 2.2,
+          "focus_distance_meters": 7.6
+        },
+        "motion_track": {
+          "movement_verb": "Orbit",
+          "keyframes": [
+            {
+              "time_offset_seconds": 0.0,
+              "position": {
+                "x": -7.6,
+                "y": 1.48,
+                "z": 0.9
+              },
+              "look_at": {
+                "x": 0.0,
+                "y": 1.42,
+                "z": 0.0
+              },
+              "focal_length_mm": 28,
+              "aperture_f_stop": 2.2,
+              "focus_distance_m": 7.6,
+              "easing": "ease_in_out"
+            },
+            {
+              "time_offset_seconds": 6.0,
+              "position": {
+                "x": -3.8,
+                "y": 1.44,
+                "z": 2.0
+              },
+              "look_at": {
+                "x": 0.0,
+                "y": 1.38,
+                "z": 0.0
+              },
+              "focal_length_mm": 32,
+              "aperture_f_stop": 2.2,
+              "focus_distance_m": 4.3,
+              "easing": "ease_out"
+            }
+          ]
+        },
+        "secondary_subject": "actor_2"
+      },
+      {
+        "id": "shot_dais_boom_reveal",
+        "camera_name": "CAM2_ThroneDaisGrandBoom",
+        "start_seconds": 6.0,
+        "duration_seconds": 6.0,
+        "primary_subject": "actor_2",
+        "framing": "FullShot",
+        "composition": "GoldenRatio",
+        "camera_position": {
+          "x": 2.6,
+          "y": 1.52,
+          "z": -2.2
+        },
+        "look_at_target": {
+          "x": 6.4,
+          "y": 1.48,
+          "z": 0.0
+        },
+        "optics": {
+          "focal_length_mm": 32,
+          "aperture_f_stop": 2.2,
+          "focus_distance_meters": 4.4
+        },
+        "motion_track": {
+          "movement_verb": "Boom",
+          "keyframes": [
+            {
+              "time_offset_seconds": 0.0,
+              "position": {
+                "x": 2.6,
+                "y": 1.52,
+                "z": -2.2
+              },
+              "look_at": {
+                "x": 6.4,
+                "y": 1.48,
+                "z": 0.0
+              },
+              "focal_length_mm": 32,
+              "aperture_f_stop": 2.2,
+              "focus_distance_m": 4.4,
+              "easing": "ease_in_out"
+            },
+            {
+              "time_offset_seconds": 6.0,
+              "position": {
+                "x": 6.2,
+                "y": 4.35,
+                "z": -1.15
+              },
+              "look_at": {
+                "x": 0.0,
+                "y": 1.45,
+                "z": 0.0
+              },
+              "focal_length_mm": 24,
+              "aperture_f_stop": 2.2,
+              "focus_distance_m": 6.8,
+              "easing": "ease_out"
+            }
+          ]
+        },
+        "secondary_subject": "actor_1"
+      },
+      {
+        "id": "shot_dais_velvet_macro",
+        "camera_name": "CAM3_CrystalCandleMacro50mm",
+        "start_seconds": 12.0,
+        "duration_seconds": 2.0,
+        "primary_subject": "mirror_candle_1",
+        "framing": "CloseUp",
+        "composition": "RuleOfThirdsBottomRight",
+        "camera_position": {
+          "x": -0.85,
+          "y": 1.16,
+          "z": -4.65
+        },
+        "look_at_target": {
+          "x": -2.2,
+          "y": 1.02,
+          "z": -6.2
+        },
+        "optics": {
+          "focal_length_mm": 50,
+          "aperture_f_stop": 1.8,
+          "focus_distance_meters": 2.05
+        },
+        "motion_track": {
+          "movement_verb": "DollyIn",
+          "keyframes": [
+            {
+              "time_offset_seconds": 0.0,
+              "position": {
+                "x": -0.85,
+                "y": 1.16,
+                "z": -4.65
+              },
+              "look_at": {
+                "x": -2.2,
+                "y": 1.02,
+                "z": -6.2
+              },
+              "focal_length_mm": 50,
+              "aperture_f_stop": 1.8,
+              "focus_distance_m": 2.05,
+              "easing": "ease_in_out"
+            },
+            {
+              "time_offset_seconds": 2.0,
+              "position": {
+                "x": -1.05,
+                "y": 1.14,
+                "z": -4.85
+              },
+              "look_at": {
+                "x": -2.2,
+                "y": 1.02,
+                "z": -6.2
+              },
+              "focal_length_mm": 50,
+              "aperture_f_stop": 1.8,
+              "focus_distance_m": 1.82,
+              "easing": "ease_out"
+            }
+          ]
+        }
+      },
+      {
+        "id": "shot_mirror_colonnade_axis",
+        "camera_name": "CAM4_HallOfMirrorsAxis",
+        "start_seconds": 14.0,
+        "duration_seconds": 2.0,
+        "primary_subject": "chandelier_center",
+        "framing": "MediumShot",
+        "composition": "Centered",
+        "camera_position": {
+          "x": -6.2,
+          "y": 1.48,
+          "z": -4.8
+        },
+        "look_at_target": {
+          "x": 4.5,
+          "y": 1.85,
+          "z": 1.8
+        },
+        "optics": {
+          "focal_length_mm": 34,
+          "aperture_f_stop": 2.2,
+          "focus_distance_meters": 8.4
+        },
+        "motion_track": {
+          "movement_verb": "Static",
+          "keyframes": [
+            {
+              "time_offset_seconds": 0.0,
+              "position": {
+                "x": -6.2,
+                "y": 1.48,
+                "z": -4.8
+              },
+              "look_at": {
+                "x": 4.5,
+                "y": 1.85,
+                "z": 1.8
+              },
+              "focal_length_mm": 34,
+              "aperture_f_stop": 2.2,
+              "focus_distance_m": 8.4,
+              "easing": "ease_in_out"
+            }
+          ]
+        }
+      }
+    ],
+    "transitions": [
+      {
+        "from_shot_id": "shot_waltz_orbit_wide",
+        "to_shot_id": "shot_dais_boom_reveal",
+        "type": "CrossDissolve",
+        "duration_seconds": 0.5
+      },
+      {
+        "from_shot_id": "shot_dais_boom_reveal",
+        "to_shot_id": "shot_dais_velvet_macro",
+        "type": "HardCut",
+        "duration_seconds": 0.0
+      },
+      {
+        "from_shot_id": "shot_dais_velvet_macro",
+        "to_shot_id": "shot_mirror_colonnade_axis",
+        "type": "CrossDissolve",
+        "duration_seconds": 0.4
+      }
+    ],
+    "audio_beats": [
+      {
+        "timestamp_seconds": 0.0,
+        "beat_index": 0,
+        "intensity": 0.85,
+        "cue_tag": "waltz_downbeat_1"
+      },
+      {
+        "timestamp_seconds": 1.5,
+        "beat_index": 3,
+        "intensity": 0.9,
+        "cue_tag": "waltz_downbeat_2"
+      },
+      {
+        "timestamp_seconds": 8.0,
+        "beat_index": 16,
+        "intensity": 0.95,
+        "cue_tag": "grand_crescendo_boom"
+      }
+    ],
+    "blocking_paths": [
+      {
+        "actor_id": "actor_1",
+        "avoid_obstacles": true,
+        "collision_radius_m": 0.55,
+        "waypoints": [
+          {
+            "time_seconds": 0.0,
+            "position": {
+              "x": -11.5,
+              "y": 0.0,
+              "z": 0.0
+            },
+            "gait": "walk"
+          },
+          {
+            "time_seconds": 4.0,
+            "position": {
+              "x": 0.0,
+              "y": 0.0,
+              "z": 0.0
+            },
+            "gait": "walk",
+            "action_ref": "anima:waltz_turn_loop"
+          },
+          {
+            "time_seconds": 10.0,
+            "position": {
+              "x": 2.2,
+              "y": 0.0,
+              "z": -1.5
+            },
+            "gait": "walk",
+            "action_ref": "anima:waltz_dip_finale"
+          }
+        ]
+      },
+      {
+        "actor_id": "actor_2",
+        "avoid_obstacles": true,
+        "collision_radius_m": 0.55,
+        "waypoints": [
+          {
+            "time_seconds": 0.0,
+            "position": {
+              "x": 0.0,
+              "y": 0.0,
+              "z": 0.8
+            },
+            "gait": "idle",
+            "facing_actor": "actor_1"
+          },
+          {
+            "time_seconds": 4.0,
+            "position": {
+              "x": 0.0,
+              "y": 0.0,
+              "z": 0.65
+            },
+            "gait": "walk",
+            "facing_actor": "actor_1",
+            "action_ref": "anima:waltz_partner_loop"
+          },
+          {
+            "time_seconds": 10.0,
+            "position": {
+              "x": 2.2,
+              "y": 0.0,
+              "z": -0.85
+            },
+            "gait": "walk",
+            "facing_actor": "actor_1",
+            "action_ref": "anima:waltz_dip_partner"
+          }
+        ]
+      }
+    ]
+  }
+}

@@ -1,0 +1,80 @@
+{
+  "schema_version": "wgp_stage_registry_lock.v1",
+  "source_repository": "https://github.com/dervgen/vfx-showcase",
+  "source_registry_path": "catalog/scene_registry.json",
+  "description": "SHA-256 locked WGP 2.0 stage snapshots selected from vfx-showcase/stages/wgp/ (SSOT).",
+  "stages": [
+    {
+      "stage_id": "luxury-cliffside-villa",
+      "vfx_showcase_scene_id": "stage:luxury_cliffside_villa",
+      "vfx_showcase_relpath": "stages/wgp/luxury-cliffside-villa/world.wgp.json",
+      "local_wgp_relpath": "assets/stages/wgp/luxury-cliffside-villa.wgp.json",
+      "craft_tier": "v5.1_ultra_craft",
+      "qa_status": "caelum_t4_v5_1_masterpiece_verified",
+      "sha256": "c2bd67616121fb14123346c5c9d38e47c5769e155822592db5097036c312159a"
+    },
+    {
+      "stage_id": "luxury-executive-office",
+      "vfx_showcase_scene_id": "stage:luxury_executive_office",
+      "vfx_showcase_relpath": "stages/wgp/luxury-executive-office/world.wgp.json",
+      "local_wgp_relpath": "assets/stages/wgp/luxury-executive-office.wgp.json",
+      "craft_tier": "v5.1_ultra_craft",
+      "qa_status": "caelum_t4_v5_1_masterpiece_verified",
+      "sha256": "ca900d25ed422f26648ba2f0fd42ef155e34c719d7d0eb1aae00cff4d3f91732"
+    },
+    {
+      "stage_id": "luxury-hotel-grand-lobby",
+      "vfx_showcase_scene_id": "stage:luxury_hotel_grand_lobby",
+      "vfx_showcase_relpath": "stages/wgp/luxury-hotel-grand-lobby/world.wgp.json",
+      "local_wgp_relpath": "assets/stages/wgp/luxury-hotel-grand-lobby.wgp.json",
+      "craft_tier": "v5.1_ultra_craft",
+      "qa_status": "caelum_t4_v5_1_masterpiece_verified",
+      "sha256": "21ecb08f1b34aa66b3b955d962fa161cd491874d8029396ecb6b334729998527"
+    },
+    {
+      "stage_id": "modern-indoor",
+      "vfx_showcase_scene_id": "stage:modern_indoor",
+      "vfx_showcase_relpath": "stages/wgp/modern-indoor/world.wgp.json",
+      "local_wgp_relpath": "assets/stages/wgp/modern-indoor.wgp.json",
+      "craft_tier": "v5.1_ultra_craft",
+      "qa_status": "caelum_t4_v5_1_masterpiece_verified",
+      "sha256": "bbb401da66d4fb1a406b7ab9de7336c0a9ec545d5e8c42bc0a4dd36d0eb877dd"
+    },
+    {
+      "stage_id": "natural-daylight",
+      "vfx_showcase_scene_id": "stage:natural_daylight",
+      "vfx_showcase_relpath": "stages/wgp/natural-daylight/world.wgp.json",
+      "local_wgp_relpath": "assets/stages/wgp/natural-daylight.wgp.json",
+      "craft_tier": "v5.1_ultra_craft",
+      "qa_status": "caelum_t4_v5_1_masterpiece_verified",
+      "sha256": "62734f802a03ef94a1daa3a9c29401fd8df551b018164aa0af0843ae197e61f9"
+    },
+    {
+      "stage_id": "royal-palace-ballroom",
+      "vfx_showcase_scene_id": "stage:royal_palace_ballroom",
+      "vfx_showcase_relpath": "stages/wgp/royal-palace-ballroom/world.wgp.json",
+      "local_wgp_relpath": "assets/stages/wgp/royal-palace-ballroom.wgp.json",
+      "craft_tier": "v5.1_ultra_craft",
+      "qa_status": "caelum_t4_v5_1_masterpiece_verified",
+      "sha256": "42bc8e55634a8937a89a993b8c2c0c303e0537940e899e1720a84ea421f93fbb"
+    },
+    {
+      "stage_id": "studio-soft",
+      "vfx_showcase_scene_id": "stage:studio_soft",
+      "vfx_showcase_relpath": "stages/wgp/studio-soft/world.wgp.json",
+      "local_wgp_relpath": "assets/stages/wgp/studio-soft.wgp.json",
+      "craft_tier": "v5.1_ultra_craft",
+      "qa_status": "caelum_t4_v5_1_masterpiece_verified",
+      "sha256": "402dc969ca32292134997b28d69e2561e2d7795871535ba8bff4a6b7522f9b76"
+    },
+    {
+      "stage_id": "urban-night",
+      "vfx_showcase_scene_id": "stage:urban_night",
+      "vfx_showcase_relpath": "stages/wgp/urban-night/world.wgp.json",
+      "local_wgp_relpath": "assets/stages/wgp/urban-night.wgp.json",
+      "craft_tier": "v5.1_ultra_craft",
+      "qa_status": "caelum_t4_v5_1_masterpiece_verified",
+      "sha256": "a4387d2ff8bc22cc943ac26e55d3d2b4323733c9827b65482cb82b203127e0f0"
+    }
+  ]
+}

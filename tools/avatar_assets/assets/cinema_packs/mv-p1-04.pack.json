@@ -1,0 +1,72 @@
+{
+  "schema_version": "avatar_stage_cinema_pack.v1",
+  "rfc_id": "RFC 0114",
+  "vignette_id": "MV-P1-04",
+  "pillar": "P1",
+  "subdomain": "P1.4",
+  "scene_id": "vignette:mv-p1-04_cinema_skin_sweat_droplet_slide",
+  "title": "Sliding Sweat & Water Droplets on Skin with Capillary Trail & Towel Wipe",
+  "pack_group": "character_micro",
+  "covered_effects": [
+    "VFX-D02-004"
+  ],
+  "license_tier": "permissive",
+  "asset_tier": "cc0_cinema_substitute",
+  "drive_refs": [
+    "gdrive:/dervgen/open_data/05_game_assets/makehuman_mpfb2/assetpacks/bodyparts01_cc0.zip",
+    "gdrive:/dervgen/data/cg/materials/ambientcg_4k_png/Fabric030_4K-PNG.zip"
+  ],
+  "still_spec": {
+    "cameras": [
+      "cam01_establishing_35mm",
+      "cam02_grazing_50mm",
+      "cam03_macro_85mm_f1_8",
+      "cam04_rim_24mm"
+    ],
+    "review_resolution": [
+      1280,
+      720
+    ],
+    "release_resolution": [
+      1920,
+      1080
+    ],
+    "offline_spp": {
+      "review": 64,
+      "release": 128
+    },
+    "luma_range": [
+      0.22,
+      0.56
+    ],
+    "max_clip_ratio": 0.02
+  },
+  "video_spec": {
+    "fps": 24,
+    "shutter_angle_deg": 180.0,
+    "frame_count": 72,
+    "resolution": [
+      960,
+      540
+    ],
+    "offline_spp": 48,
+    "require_inter_frame_diff": true,
+    "max_tsi": 0.015,
+    "motion_script": "Sweat beads nucleate at brow/clavicle, accelerate down curved skin leaving evaporating wet trails, coalesce, and dry after towel wipe",
+    "physics_telemetry_assertions": [
+      "droplet_slide_distance_gt_0.04m",
+      "trail_roughness_drop_ge_0.22",
+      "towel_mass_conservation_within_1pct"
+    ]
+  },
+  "tracks": {
+    "offline_t5": true,
+    "realtime_tiers": [
+      "T4",
+      "T3",
+      "T2",
+      "T0"
+    ]
+  },
+  "upstream_relpath": "catalog/vignettes/p1/mv-p1-04/vignette.spec.json"
+}

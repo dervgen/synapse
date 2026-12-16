@@ -1,0 +1,805 @@
+{
+  "wgp_version": "2.0.0",
+  "world_id": "stage_urban_night",
+  "world_name": "Rain-Slicked Cyber-Noir Neon Backstreet",
+  "title": "电影级雨夜霓虹都市街景 · Rain-Slicked Cyber-Noir Neon Street",
+  "scene_topology": {
+    "wgp_version": "2.0.0",
+    "zones": [
+      {
+        "id": "zone_wet_crosswalk",
+        "name": "Rain-Washed Asphalt Crosswalk",
+        "zone_type": "outdoor",
+        "mood": "cyber_noir_reflection",
+        "area_square_meters": 110,
+        "tags": [
+          "hero_stage",
+          "wet_asphalt_puddles",
+          "neon_reflections",
+          "low_key"
+        ]
+      },
+      {
+        "id": "zone_cafe_storefront",
+        "name": "Amber Glass Bistro & Izakaya Vitrine",
+        "zone_type": "exterior",
+        "mood": "warm_amber_spill",
+        "area_square_meters": 44,
+        "tags": [
+          "warm_storefront",
+          "glass_refraction",
+          "bistro_seating"
+        ]
+      },
+      {
+        "id": "zone_neon_arcade",
+        "name": "Vertical Neon Signage Arcade",
+        "zone_type": "corridor",
+        "mood": "cyan_magenta_rim",
+        "area_square_meters": 48,
+        "tags": [
+          "diffused_neon_signs",
+          "cast_iron_streetlamps",
+          "3d_parallax_towers"
+        ]
+      },
+      {
+        "id": "zone_alley_overlook",
+        "name": "Distant Rainy Alley Depth Corridor",
+        "zone_type": "exterior",
+        "mood": "atmospheric_noir",
+        "area_square_meters": 64,
+        "tags": [
+          "bokeh_depth",
+          "silhouette_entrance",
+          "dual_actor_encounter"
+        ]
+      }
+    ],
+    "portals": [
+      {
+        "id": "p_street_cafe",
+        "source": "zone_wet_crosswalk",
+        "target": "zone_cafe_storefront",
+        "portal_type": "granite_curb_step",
+        "is_bidirectional": true,
+        "is_locked": false,
+        "travel_cost": 0.4
+      },
+      {
+        "id": "p_street_arcade",
+        "source": "zone_wet_crosswalk",
+        "target": "zone_neon_arcade",
+        "portal_type": "open_street",
+        "is_bidirectional": true,
+        "is_locked": false,
+        "travel_cost": 0.5
+      },
+      {
+        "id": "p_arcade_alley",
+        "source": "zone_neon_arcade",
+        "target": "zone_alley_overlook",
+        "portal_type": "alley_arch",
+        "is_bidirectional": true,
+        "is_locked": false,
+        "travel_cost": 0.7
+      }
+    ],
+    "anchors": [
+      {
+        "id": "anchor_puddle_center",
+        "zone_id": "zone_wet_crosswalk",
+        "tag": "hero_reflection_mark",
+        "intended_category": "actor",
+        "priority": 10
+      },
+      {
+        "id": "anchor_cafe_vitrine",
+        "zone_id": "zone_cafe_storefront",
+        "tag": "amber_storefront",
+        "intended_category": "furniture",
+        "priority": 10
+      },
+      {
+        "id": "anchor_neon_signage",
+        "zone_id": "zone_neon_arcade",
+        "tag": "cyan_crimson_rim",
+        "intended_category": "lighting",
+        "priority": 9
+      },
+      {
+        "id": "anchor_streetlamp_hero",
+        "zone_id": "zone_wet_crosswalk",
+        "tag": "practical_streetlight",
+        "intended_category": "lighting",
+        "priority": 9
+      },
+      {
+        "id": "anchor_alley_depth",
+        "zone_id": "zone_alley_overlook",
+        "tag": "silhouette_depth",
+        "intended_category": "actor_pair",
+        "priority": 8
+      }
+    ]
+  },
+  "interior_floorplans": [
+    {
+      "wgp_version": "2.0.0",
+      "id": "fp_urban_night",
+      "building_id": "bldg_shinjuku_noir_block",
+      "rooms": [
+        {
+          "id": "room_neon_street",
+          "name": "Shinjuku Rain-Slicked Neon Street Set",
+          "room_type": "urban_street",
+          "bounds_min": [
+            -9.0,
+            -12.0
+          ],
+          "bounds_max": [
+            9.0,
+            12.0
+          ],
+          "ceiling_height_meters": 12.0,
+          "enclosing_wall_ids": [
+            "w_facade_west",
+            "w_facade_east"
+          ]
+        }
+      ],
+      "walls": [
+        {
+          "id": "w_facade_west",
+          "start": [
+            -5.2,
+            -12.0
+          ],
+          "end": [
+            -5.2,
+            12.0
+          ],
+          "thickness_meters": 0.45,
+          "height_meters": 11.0,
+          "is_exterior": true,
+          "openings": [
+            {
+              "id": "op_cafe_window_w",
+              "type": "FrenchWindow",
+              "offset_normalized": 0.45,
+              "width_meters": 5.2,
+              "height_meters": 3.0,
+              "sill_height_meters": 0.65
+            }
+          ]
+        },
+        {
+          "id": "w_facade_east",
+          "start": [
+            5.2,
+            -12.0
+          ],
+          "end": [
+            5.2,
+            12.0
+          ],
+          "thickness_meters": 0.45,
+          "height_meters": 11.0,
+          "is_exterior": true,
+          "openings": [
+            {
+              "id": "op_gallery_window_e",
+              "type": "FrenchWindow",
+              "offset_normalized": 0.55,
+              "width_meters": 4.8,
+              "height_meters": 3.0,
+              "sill_height_meters": 0.65
+            }
+          ]
+        }
+      ],
+      "props": [
+        {
+          "id": "street_cafe_chair_1",
+          "name": "Bistro Cast-Iron & Wood Chair West",
+          "category": "furniture",
+          "model_id": "polyhaven-bar-chair-round-01",
+          "local_position": [
+            -3.55,
+            -0.85,
+            0.14
+          ],
+          "dimensions": [
+            0.52,
+            0.52,
+            0.78
+          ],
+          "yaw_degrees": 32,
+          "semantic": "ClusteredAround",
+          "anchor_target_id": "anchor_cafe_vitrine",
+          "clearance_margin": 0.4
+        },
+        {
+          "id": "street_cafe_chair_2",
+          "name": "Bistro Cast-Iron & Wood Chair East",
+          "category": "furniture",
+          "model_id": "polyhaven-bar-chair-round-01",
+          "local_position": [
+            -3.55,
+            0.55,
+            0.14
+          ],
+          "dimensions": [
+            0.52,
+            0.52,
+            0.78
+          ],
+          "yaw_degrees": -145,
+          "semantic": "ClusteredAround",
+          "anchor_target_id": "anchor_cafe_vitrine",
+          "clearance_margin": 0.4
+        },
+        {
+          "id": "street_cafe_lamp",
+          "name": "Warm Brass Cafe Window Barn Lamp",
+          "category": "lighting",
+          "model_id": "khronos-anisotropy-barn-lamp",
+          "local_position": [
+            -4.75,
+            -0.15,
+            2.85
+          ],
+          "dimensions": [
+            0.34,
+            0.34,
+            0.46
+          ],
+          "yaw_degrees": 90,
+          "semantic": "AgainstWall",
+          "anchor_target_id": "anchor_cafe_vitrine",
+          "clearance_margin": 0.25
+        },
+        {
+          "id": "street_cafe_candle",
+          "name": "Refractive Glass Bistro Table Candle",
+          "category": "lighting",
+          "model_id": "khronos-glass-hurricane-candle",
+          "local_position": [
+            -3.55,
+            -0.15,
+            0.88
+          ],
+          "dimensions": [
+            0.16,
+            0.16,
+            0.28
+          ],
+          "yaw_degrees": 0,
+          "semantic": "OnSurface",
+          "anchor_target_id": "anchor_cafe_vitrine",
+          "clearance_margin": 0.12
+        },
+        {
+          "id": "street_cafe_teacup",
+          "name": "Midnight Espresso Porcelain Cup",
+          "category": "decor",
+          "model_id": "khronos-diffuse-transmission-teacup",
+          "local_position": [
+            -3.38,
+            -0.28,
+            0.88
+          ],
+          "dimensions": [
+            0.12,
+            0.12,
+            0.072
+          ],
+          "yaw_degrees": 20,
+          "semantic": "OnSurface",
+          "anchor_target_id": "anchor_cafe_vitrine",
+          "clearance_margin": 0.1
+        },
+        {
+          "id": "street_lantern_nw",
+          "name": "Weathered Bronze Alley Lantern NW",
+          "category": "lighting",
+          "model_id": "polyhaven-lantern-01",
+          "local_position": [
+            -4.65,
+            3.65,
+            2.35
+          ],
+          "dimensions": [
+            0.28,
+            0.28,
+            0.48
+          ],
+          "yaw_degrees": 90,
+          "semantic": "AgainstWall",
+          "anchor_target_id": "anchor_streetlamp_hero",
+          "clearance_margin": 0.25
+        },
+        {
+          "id": "street_lantern_ne",
+          "name": "Weathered Bronze Alley Lantern NE",
+          "category": "lighting",
+          "model_id": "polyhaven-lantern-01",
+          "local_position": [
+            4.65,
+            2.85,
+            2.35
+          ],
+          "dimensions": [
+            0.28,
+            0.28,
+            0.48
+          ],
+          "yaw_degrees": -90,
+          "semantic": "AgainstWall",
+          "anchor_target_id": "anchor_neon_signage",
+          "clearance_margin": 0.25
+        },
+        {
+          "id": "street_vitrine_watch",
+          "name": "Illuminated Boutiques Watch Display",
+          "category": "decor",
+          "model_id": "khronos-chronograph-watch",
+          "local_position": [
+            4.45,
+            0.65,
+            1.12
+          ],
+          "dimensions": [
+            0.14,
+            0.14,
+            0.06
+          ],
+          "yaw_degrees": -85,
+          "semantic": "OnSurface",
+          "anchor_target_id": "anchor_neon_signage",
+          "clearance_margin": 0.12
+        },
+        {
+          "id": "street_vitrine_camera",
+          "name": "Illuminated Vintage Camera Showcase",
+          "category": "decor",
+          "model_id": "khronos-antique-camera",
+          "local_position": [
+            4.45,
+            1.45,
+            1.12
+          ],
+          "dimensions": [
+            0.24,
+            0.22,
+            0.25
+          ],
+          "yaw_degrees": -105,
+          "semantic": "OnSurface",
+          "anchor_target_id": "anchor_neon_signage",
+          "clearance_margin": 0.15
+        },
+        {
+          "id": "street_planter_w",
+          "name": "Rain-Misted Concrete Sidewalk Planter W",
+          "category": "decor",
+          "model_id": "khronos-diffuse-transmission-plant",
+          "local_position": [
+            -4.2,
+            -3.4,
+            0.14
+          ],
+          "dimensions": [
+            0.85,
+            0.85,
+            1.55
+          ],
+          "yaw_degrees": 18,
+          "semantic": "AgainstWall",
+          "anchor_target_id": "anchor_cafe_vitrine",
+          "clearance_margin": 0.4
+        },
+        {
+          "id": "street_planter_e",
+          "name": "Rain-Misted Concrete Sidewalk Planter E",
+          "category": "decor",
+          "model_id": "khronos-diffuse-transmission-plant",
+          "local_position": [
+            4.15,
+            -2.6,
+            0.14
+          ],
+          "dimensions": [
+            0.85,
+            0.85,
+            1.55
+          ],
+          "yaw_degrees": -35,
+          "semantic": "AgainstWall",
+          "anchor_target_id": "anchor_neon_signage",
+          "clearance_margin": 0.4
+        },
+        {
+          "id": "street_gallery_vase",
+          "name": "Backlit Storefront Crystal Floral Display",
+          "category": "decor",
+          "model_id": "khronos-glass-vase-flowers",
+          "local_position": [
+            4.45,
+            -0.35,
+            1.12
+          ],
+          "dimensions": [
+            0.32,
+            0.32,
+            0.46
+          ],
+          "yaw_degrees": -90,
+          "semantic": "OnSurface",
+          "anchor_target_id": "anchor_neon_signage",
+          "clearance_margin": 0.18
+        }
+      ]
+    }
+  ],
+  "layout_constraints": [
+    {
+      "wgp_version": "2.0.0",
+      "id": "lc_street_lamp_west",
+      "kind": "against_wall",
+      "subject_id": "street_cafe_lamp",
+      "target_id": "w_facade_west",
+      "priority": 9
+    },
+    {
+      "wgp_version": "2.0.0",
+      "id": "lc_street_lantern_east",
+      "kind": "against_wall",
+      "subject_id": "street_lantern_ne",
+      "target_id": "w_facade_east",
+      "priority": 9
+    },
+    {
+      "wgp_version": "2.0.0",
+      "id": "lc_street_clear_roadway",
+      "kind": "keep_clear",
+      "subject_id": "street_planter_w",
+      "target_id": "street_planter_e",
+      "priority": 10,
+      "clearance_m": 6.5
+    }
+  ],
+  "cinematography": {
+    "wgp_version": "2.0.0",
+    "total_duration": 14.0,
+    "shots": [
+      {
+        "id": "shot_neon_puddle_establishing",
+        "camera_name": "CAM1_NeonPuddleEstablishing",
+        "start_seconds": 0.0,
+        "duration_seconds": 4.0,
+        "primary_subject": "actor_1",
+        "framing": "WideEstablishing",
+        "composition": "LeadingLines",
+        "camera_position": {
+          "x": 1.25,
+          "y": 1.12,
+          "z": 7.85
+        },
+        "look_at_target": {
+          "x": -0.35,
+          "y": 1.38,
+          "z": -2.85
+        },
+        "optics": {
+          "focal_length_mm": 32,
+          "aperture_f_stop": 2.0,
+          "focus_distance_meters": 8.2
+        },
+        "motion_track": {
+          "movement_verb": "DollyIn",
+          "keyframes": [
+            {
+              "time_offset_seconds": 0.0,
+              "position": {
+                "x": 1.25,
+                "y": 1.12,
+                "z": 7.85
+              },
+              "look_at": {
+                "x": -0.35,
+                "y": 1.38,
+                "z": -2.85
+              },
+              "focal_length_mm": 32,
+              "aperture_f_stop": 2.0,
+              "focus_distance_m": 8.2,
+              "easing": "ease_in_out"
+            },
+            {
+              "time_offset_seconds": 4.0,
+              "position": {
+                "x": 0.85,
+                "y": 1.18,
+                "z": 6.25
+              },
+              "look_at": {
+                "x": -0.25,
+                "y": 1.36,
+                "z": -2.6
+              },
+              "focal_length_mm": 35,
+              "aperture_f_stop": 2.0,
+              "focus_distance_m": 6.8,
+              "easing": "ease_out"
+            }
+          ]
+        }
+      },
+      {
+        "id": "shot_neon_alley_dolly",
+        "camera_name": "CAM2_NeonAlley50mmDolly",
+        "start_seconds": 4.0,
+        "duration_seconds": 4.5,
+        "primary_subject": "actor_1",
+        "framing": "FullShot",
+        "composition": "RuleOfThirdsTopLeft",
+        "camera_position": {
+          "x": -1.55,
+          "y": 1.42,
+          "z": 4.45
+        },
+        "look_at_target": {
+          "x": 0.35,
+          "y": 1.36,
+          "z": -3.5
+        },
+        "optics": {
+          "focal_length_mm": 50,
+          "aperture_f_stop": 1.8,
+          "focus_distance_meters": 5.2
+        },
+        "motion_track": {
+          "movement_verb": "Truck",
+          "keyframes": [
+            {
+              "time_offset_seconds": 0.0,
+              "position": {
+                "x": -1.55,
+                "y": 1.42,
+                "z": 4.45
+              },
+              "look_at": {
+                "x": 0.35,
+                "y": 1.36,
+                "z": -3.5
+              },
+              "focal_length_mm": 50,
+              "aperture_f_stop": 1.8,
+              "focus_distance_m": 5.2,
+              "easing": "ease_in_out"
+            },
+            {
+              "time_offset_seconds": 4.5,
+              "position": {
+                "x": -0.65,
+                "y": 1.4,
+                "z": 3.65
+              },
+              "look_at": {
+                "x": 0.15,
+                "y": 1.36,
+                "z": -3.8
+              },
+              "focal_length_mm": 50,
+              "aperture_f_stop": 1.8,
+              "focus_distance_m": 4.6,
+              "easing": "ease_out"
+            }
+          ]
+        },
+        "secondary_subject": "actor_2"
+      },
+      {
+        "id": "shot_cafe_bistro_macro",
+        "camera_name": "CAM3_CafeBistroMacro50mm",
+        "start_seconds": 8.5,
+        "duration_seconds": 2.75,
+        "primary_subject": "street_cafe_candle",
+        "framing": "CloseUp",
+        "composition": "RuleOfThirdsBottomRight",
+        "camera_position": {
+          "x": -2.15,
+          "y": 1.08,
+          "z": 1.42
+        },
+        "look_at_target": {
+          "x": -3.55,
+          "y": 0.94,
+          "z": 0.12
+        },
+        "optics": {
+          "focal_length_mm": 50,
+          "aperture_f_stop": 1.8,
+          "focus_distance_meters": 1.92
+        },
+        "motion_track": {
+          "movement_verb": "DollyIn",
+          "keyframes": [
+            {
+              "time_offset_seconds": 0.0,
+              "position": {
+                "x": -2.15,
+                "y": 1.08,
+                "z": 1.42
+              },
+              "look_at": {
+                "x": -3.55,
+                "y": 0.94,
+                "z": 0.12
+              },
+              "focal_length_mm": 50,
+              "aperture_f_stop": 1.8,
+              "focus_distance_m": 1.92,
+              "easing": "ease_in_out"
+            },
+            {
+              "time_offset_seconds": 2.75,
+              "position": {
+                "x": -2.35,
+                "y": 1.06,
+                "z": 1.24
+              },
+              "look_at": {
+                "x": -3.55,
+                "y": 0.94,
+                "z": 0.12
+              },
+              "focal_length_mm": 50,
+              "aperture_f_stop": 1.8,
+              "focus_distance_m": 1.65,
+              "easing": "ease_out"
+            }
+          ]
+        }
+      },
+      {
+        "id": "shot_noir_silhouette_low",
+        "camera_name": "CAM4_NoirSilhouetteLow",
+        "start_seconds": 11.25,
+        "duration_seconds": 2.75,
+        "primary_subject": "actor_2",
+        "framing": "MediumShot",
+        "composition": "GoldenRatio",
+        "camera_position": {
+          "x": -1.85,
+          "y": 0.72,
+          "z": -4.65
+        },
+        "look_at_target": {
+          "x": 0.65,
+          "y": 1.52,
+          "z": 2.45
+        },
+        "optics": {
+          "focal_length_mm": 40,
+          "aperture_f_stop": 2.0,
+          "focus_distance_meters": 6.2
+        },
+        "motion_track": {
+          "movement_verb": "Static",
+          "keyframes": [
+            {
+              "time_offset_seconds": 0.0,
+              "position": {
+                "x": -1.85,
+                "y": 0.72,
+                "z": -4.65
+              },
+              "look_at": {
+                "x": 0.65,
+                "y": 1.52,
+                "z": 2.45
+              },
+              "focal_length_mm": 40,
+              "aperture_f_stop": 2.0,
+              "focus_distance_m": 6.2,
+              "easing": "ease_in_out"
+            }
+          ]
+        }
+      }
+    ],
+    "transitions": [
+      {
+        "from_shot_id": "shot_neon_puddle_establishing",
+        "to_shot_id": "shot_neon_alley_dolly",
+        "type": "CrossDissolve",
+        "duration_seconds": 0.4
+      },
+      {
+        "from_shot_id": "shot_neon_alley_dolly",
+        "to_shot_id": "shot_cafe_bistro_macro",
+        "type": "HardCut",
+        "duration_seconds": 0.0
+      },
+      {
+        "from_shot_id": "shot_cafe_bistro_macro",
+        "to_shot_id": "shot_noir_silhouette_low",
+        "type": "CrossDissolve",
+        "duration_seconds": 0.5
+      }
+    ],
+    "audio_beats": [
+      {
+        "timestamp_seconds": 0.0,
+        "beat_index": 0,
+        "intensity": 0.65,
+        "cue_tag": "rain_asphalt_bed"
+      },
+      {
+        "timestamp_seconds": 4.0,
+        "beat_index": 1,
+        "intensity": 0.85,
+        "cue_tag": "footstep_puddle_splash"
+      },
+      {
+        "timestamp_seconds": 8.5,
+        "beat_index": 2,
+        "intensity": 0.5,
+        "cue_tag": "cafe_jazz_muffled"
+      },
+      {
+        "timestamp_seconds": 11.25,
+        "beat_index": 3,
+        "intensity": 0.8,
+        "cue_tag": "neon_hum_crescendo"
+      }
+    ],
+    "blocking_paths": [
+      {
+        "actor_id": "actor_1",
+        "avoid_obstacles": true,
+        "collision_radius_m": 0.45,
+        "waypoints": [
+          {
+            "time_seconds": 0.0,
+            "position": {
+              "x": -0.6,
+              "y": 0.0,
+              "z": 2.4
+            },
+            "gait": "walk"
+          },
+          {
+            "time_seconds": 5.0,
+            "position": {
+              "x": -0.2,
+              "y": 0.0,
+              "z": -0.8
+            },
+            "gait": "walk",
+            "facing_actor": "actor_2"
+          }
+        ]
+      },
+      {
+        "actor_id": "actor_2",
+        "avoid_obstacles": true,
+        "collision_radius_m": 0.45,
+        "waypoints": [
+          {
+            "time_seconds": 0.0,
+            "position": {
+              "x": 0.8,
+              "y": 0.0,
+              "z": -2.2
+            },
+            "gait": "idle",
+            "facing_actor": "actor_1"
+          }
+        ]
+      }
+    ]
+  }
+}

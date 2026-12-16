@@ -1,0 +1,891 @@
+{
+  "wgp_version": "2.0.0",
+  "world_id": "stage_luxury_hotel_grand_lobby",
+  "world_name": "Grand Continental Luxury Hotel Lobby",
+  "title": "豪华五星酒店挑高大堂 · Luxury Hotel Grand Lobby (v5.1)",
+  "scene_topology": {
+    "wgp_version": "2.0.0",
+    "zones": [
+      {
+        "id": "zone_portico",
+        "name": "Revolving Door Portico",
+        "zone_type": "corridor",
+        "mood": "grand_arrival",
+        "area_square_meters": 24,
+        "tags": [
+          "entry",
+          "cool_daylight_bleed",
+          "brass_revolving_door"
+        ]
+      },
+      {
+        "id": "zone_grand_lobby",
+        "name": "Double-Height Marble Atrium",
+        "zone_type": "indoor",
+        "mood": "opulent_warm",
+        "area_square_meters": 120,
+        "tags": [
+          "hero_stage",
+          "reflective_marble_floor",
+          "crystal_chandelier"
+        ]
+      },
+      {
+        "id": "zone_concierge",
+        "name": "Brass & Marble Concierge",
+        "zone_type": "indoor",
+        "mood": "intimate_warm",
+        "area_square_meters": 28,
+        "tags": [
+          "dialogue_zone",
+          "practical_lamp",
+          "brass_counter"
+        ]
+      },
+      {
+        "id": "zone_lounge_bar",
+        "name": "Velvet Executive Lounge",
+        "zone_type": "indoor",
+        "mood": "noir_warm",
+        "area_square_meters": 48,
+        "tags": [
+          "seating",
+          "dual_actor_talk",
+          "velvet_sofa"
+        ]
+      },
+      {
+        "id": "zone_mezzanine",
+        "name": "Grand Curved Staircase",
+        "zone_type": "indoor",
+        "mood": "theatrical",
+        "area_square_meters": 32,
+        "tags": [
+          "catwalk_entrance",
+          "elevated_camera",
+          "red_carpet"
+        ]
+      }
+    ],
+    "portals": [
+      {
+        "id": "p_entry",
+        "source": "zone_portico",
+        "target": "zone_grand_lobby",
+        "portal_type": "revolving_door",
+        "is_bidirectional": true,
+        "is_locked": false,
+        "travel_cost": 1.0
+      },
+      {
+        "id": "p_concierge",
+        "source": "zone_grand_lobby",
+        "target": "zone_concierge",
+        "portal_type": "open_archway",
+        "is_bidirectional": true,
+        "is_locked": false,
+        "travel_cost": 0.5
+      },
+      {
+        "id": "p_lounge",
+        "source": "zone_grand_lobby",
+        "target": "zone_lounge_bar",
+        "portal_type": "brass_archway",
+        "is_bidirectional": true,
+        "is_locked": false,
+        "travel_cost": 0.8
+      },
+      {
+        "id": "p_stair",
+        "source": "zone_grand_lobby",
+        "target": "zone_mezzanine",
+        "portal_type": "grand_stair",
+        "is_bidirectional": true,
+        "is_locked": false,
+        "travel_cost": 2.0
+      }
+    ],
+    "anchors": [
+      {
+        "id": "anchor_chandelier_center",
+        "zone_id": "zone_grand_lobby",
+        "tag": "ceiling_hero_fixture",
+        "intended_category": "lighting",
+        "priority": 10
+      },
+      {
+        "id": "anchor_floral_table",
+        "zone_id": "zone_grand_lobby",
+        "tag": "centerpiece",
+        "intended_category": "furniture",
+        "priority": 9
+      },
+      {
+        "id": "anchor_hero_arrival",
+        "zone_id": "zone_grand_lobby",
+        "tag": "actor_spawn_lead",
+        "intended_category": "actor",
+        "priority": 10
+      },
+      {
+        "id": "anchor_concierge_talk",
+        "zone_id": "zone_concierge",
+        "tag": "smart_object_dialogue",
+        "intended_category": "actor_pair",
+        "priority": 9
+      },
+      {
+        "id": "anchor_lounge_seating",
+        "zone_id": "zone_lounge_bar",
+        "tag": "velvet_cluster",
+        "intended_category": "furniture",
+        "priority": 8
+      }
+    ]
+  },
+  "interior_floorplans": [
+    {
+      "wgp_version": "2.0.0",
+      "id": "fp_hotel_lobby",
+      "building_id": "bldg_grand_continental_hotel",
+      "rooms": [
+        {
+          "id": "room_atrium",
+          "name": "Grand Hotel Atrium",
+          "room_type": "hotel_lobby",
+          "bounds_min": [
+            -9.0,
+            -7.0
+          ],
+          "bounds_max": [
+            9.0,
+            7.0
+          ],
+          "ceiling_height_meters": 7.2,
+          "enclosing_wall_ids": [
+            "w_south",
+            "w_north",
+            "w_west",
+            "w_east"
+          ]
+        }
+      ],
+      "walls": [
+        {
+          "id": "w_south",
+          "start": [
+            -9.0,
+            -7.0
+          ],
+          "end": [
+            9.0,
+            -7.0
+          ],
+          "thickness_meters": 0.4,
+          "height_meters": 7.2,
+          "is_exterior": true,
+          "openings": [
+            {
+              "id": "op_revolving",
+              "type": "DoubleDoor",
+              "offset_normalized": 0.5,
+              "width_meters": 3.6,
+              "height_meters": 3.8,
+              "sill_height_meters": 0.0
+            }
+          ]
+        },
+        {
+          "id": "w_north",
+          "start": [
+            -9.0,
+            7.0
+          ],
+          "end": [
+            9.0,
+            7.0
+          ],
+          "thickness_meters": 0.4,
+          "height_meters": 7.2,
+          "is_exterior": false,
+          "openings": [
+            {
+              "id": "op_stair_arch",
+              "type": "Archway",
+              "offset_normalized": 0.5,
+              "width_meters": 5.5,
+              "height_meters": 5.8,
+              "sill_height_meters": 0.0
+            }
+          ]
+        },
+        {
+          "id": "w_west",
+          "start": [
+            -9.0,
+            -7.0
+          ],
+          "end": [
+            -9.0,
+            7.0
+          ],
+          "thickness_meters": 0.35,
+          "height_meters": 7.2,
+          "is_exterior": false,
+          "openings": []
+        },
+        {
+          "id": "w_east",
+          "start": [
+            9.0,
+            -7.0
+          ],
+          "end": [
+            9.0,
+            7.0
+          ],
+          "thickness_meters": 0.35,
+          "height_meters": 7.2,
+          "is_exterior": false,
+          "openings": []
+        }
+      ],
+      "props": [
+        {
+          "id": "hotel_chandelier_main",
+          "name": "Art-Deco Grand Crystal Chandelier",
+          "category": "lighting",
+          "model_id": "polyhaven-chandelier-02",
+          "local_position": [
+            0.0,
+            0.0,
+            5.1
+          ],
+          "dimensions": [
+            2.8,
+            2.8,
+            2.2
+          ],
+          "yaw_degrees": 0,
+          "semantic": "CeilingMounted",
+          "anchor_target_id": "anchor_chandelier_center",
+          "clearance_margin": 0.6
+        },
+        {
+          "id": "atrium_floral_vase",
+          "name": "Atrium Marble Pedestal Floral Vase",
+          "category": "decor",
+          "model_id": "khronos-glass-vase-flowers",
+          "local_position": [
+            0.0,
+            0.0,
+            0.92
+          ],
+          "dimensions": [
+            0.55,
+            0.55,
+            0.95
+          ],
+          "yaw_degrees": 0,
+          "semantic": "RoomCenter",
+          "anchor_target_id": "anchor_floral_table",
+          "clearance_margin": 1.6
+        },
+        {
+          "id": "concierge_lamp_north",
+          "name": "Concierge Brass Lamp North",
+          "category": "lighting",
+          "model_id": "khronos-anisotropy-barn-lamp",
+          "local_position": [
+            -6.2,
+            1.4,
+            1.12
+          ],
+          "dimensions": [
+            0.35,
+            0.35,
+            0.45
+          ],
+          "yaw_degrees": 90,
+          "semantic": "OnSurface",
+          "anchor_target_id": "anchor_concierge_talk",
+          "clearance_margin": 0.3
+        },
+        {
+          "id": "concierge_lamp_south",
+          "name": "Concierge Brass Lamp South",
+          "category": "lighting",
+          "model_id": "khronos-anisotropy-barn-lamp",
+          "local_position": [
+            -6.2,
+            -1.4,
+            1.12
+          ],
+          "dimensions": [
+            0.35,
+            0.35,
+            0.45
+          ],
+          "yaw_degrees": 90,
+          "semantic": "OnSurface",
+          "anchor_target_id": "anchor_concierge_talk",
+          "clearance_margin": 0.3
+        },
+        {
+          "id": "lounge_velvet_sofa",
+          "name": "Executive Lounge Velvet Sofa",
+          "category": "furniture",
+          "model_id": "khronos-glam-velvet-sofa",
+          "local_position": [
+            6.4,
+            0.4,
+            0.0
+          ],
+          "dimensions": [
+            2.2,
+            1.0,
+            0.95
+          ],
+          "yaw_degrees": -90,
+          "semantic": "ClusteredAround",
+          "anchor_target_id": "anchor_lounge_seating",
+          "clearance_margin": 1.0
+        },
+        {
+          "id": "lounge_sheen_chair_north",
+          "name": "Lounge Velvet Armchair North",
+          "category": "furniture",
+          "model_id": "khronos-sheen-chair",
+          "local_position": [
+            4.9,
+            2.1,
+            0.0
+          ],
+          "dimensions": [
+            0.85,
+            0.85,
+            0.95
+          ],
+          "yaw_degrees": -135,
+          "semantic": "ClusteredAround",
+          "anchor_target_id": "anchor_lounge_seating",
+          "clearance_margin": 0.8
+        },
+        {
+          "id": "lounge_sheen_chair_south",
+          "name": "Lounge Velvet Armchair South",
+          "category": "furniture",
+          "model_id": "khronos-sheen-chair",
+          "local_position": [
+            4.9,
+            -1.5,
+            0.0
+          ],
+          "dimensions": [
+            0.85,
+            0.85,
+            0.95
+          ],
+          "yaw_degrees": -45,
+          "semantic": "ClusteredAround",
+          "anchor_target_id": "anchor_lounge_seating",
+          "clearance_margin": 0.8
+        },
+        {
+          "id": "lounge_silk_pouf",
+          "name": "Lounge Silk Ottoman",
+          "category": "furniture",
+          "model_id": "khronos-specular-silk-pouf",
+          "local_position": [
+            4.8,
+            0.4,
+            0.0
+          ],
+          "dimensions": [
+            0.75,
+            0.75,
+            0.45
+          ],
+          "yaw_degrees": 0,
+          "semantic": "ClusteredAround",
+          "anchor_target_id": "anchor_lounge_seating",
+          "clearance_margin": 0.6
+        },
+        {
+          "id": "lobby_candle_west",
+          "name": "Marble Column Candle West",
+          "category": "lighting",
+          "model_id": "khronos-glass-hurricane-candle",
+          "local_position": [
+            -2.8,
+            4.8,
+            1.05
+          ],
+          "dimensions": [
+            0.28,
+            0.28,
+            0.48
+          ],
+          "yaw_degrees": 0,
+          "semantic": "OnSurface",
+          "anchor_target_id": "anchor_hero_arrival",
+          "clearance_margin": 0.3
+        },
+        {
+          "id": "lobby_candle_east",
+          "name": "Marble Column Candle East",
+          "category": "lighting",
+          "model_id": "khronos-glass-hurricane-candle",
+          "local_position": [
+            2.8,
+            4.8,
+            1.05
+          ],
+          "dimensions": [
+            0.28,
+            0.28,
+            0.48
+          ],
+          "yaw_degrees": 0,
+          "semantic": "OnSurface",
+          "anchor_target_id": "anchor_hero_arrival",
+          "clearance_margin": 0.3
+        },
+        {
+          "id": "lobby_concierge_watch",
+          "name": "Concierge Collector Desk Timepiece",
+          "category": "decor",
+          "model_id": "khronos-chronograph-watch",
+          "local_position": [
+            -6.25,
+            -0.35,
+            1.12
+          ],
+          "dimensions": [
+            0.12,
+            0.12,
+            0.05
+          ],
+          "yaw_degrees": 80,
+          "semantic": "OnSurface",
+          "anchor_target_id": "anchor_concierge_talk",
+          "clearance_margin": 0.1
+        },
+        {
+          "id": "lobby_lounge_console",
+          "name": "Carved Walnut Art-Deco Lounge Console",
+          "category": "furniture",
+          "model_id": "polyhaven-classic-console-01",
+          "local_position": [
+            7.15,
+            0.4,
+            0.0
+          ],
+          "dimensions": [
+            1.55,
+            0.56,
+            0.88
+          ],
+          "yaw_degrees": -90,
+          "semantic": "AgainstWall",
+          "anchor_target_id": "anchor_lounge_seating",
+          "clearance_margin": 0.35
+        },
+        {
+          "id": "lobby_lounge_brass_urn",
+          "name": "Sculpted Brushed Brass Atrium Urn",
+          "category": "decor",
+          "model_id": "polyhaven-brass-vase-03",
+          "local_position": [
+            7.15,
+            0.4,
+            0.88
+          ],
+          "dimensions": [
+            0.34,
+            0.34,
+            0.62
+          ],
+          "yaw_degrees": -90,
+          "semantic": "OnSurface",
+          "anchor_target_id": "anchor_lounge_seating",
+          "clearance_margin": 0.2
+        },
+        {
+          "id": "lobby_portico_plant_w",
+          "name": "Grand Atrium Botanical Planter W",
+          "category": "decor",
+          "model_id": "khronos-diffuse-transmission-plant",
+          "local_position": [
+            -4.8,
+            -5.6,
+            0.0
+          ],
+          "dimensions": [
+            0.95,
+            0.95,
+            1.85
+          ],
+          "yaw_degrees": 25,
+          "semantic": "InCorner",
+          "anchor_target_id": "anchor_hero_arrival",
+          "clearance_margin": 0.45
+        }
+      ]
+    }
+  ],
+  "layout_constraints": [
+    {
+      "wgp_version": "2.0.0",
+      "id": "lc_atrium_vase_center",
+      "kind": "centered_in",
+      "subject_id": "atrium_floral_vase",
+      "target_id": "room_atrium",
+      "priority": 10,
+      "clearance_m": 1.6
+    },
+    {
+      "wgp_version": "2.0.0",
+      "id": "lc_lounge_against_east",
+      "kind": "against_wall",
+      "subject_id": "lounge_velvet_sofa",
+      "target_id": "w_east",
+      "priority": 9,
+      "clearance_m": 1.0
+    },
+    {
+      "wgp_version": "2.0.0",
+      "id": "lc_candle_symmetry",
+      "kind": "aligned_with",
+      "subject_id": "lobby_candle_west",
+      "target_id": "lobby_candle_east",
+      "axis": "y",
+      "priority": 8
+    }
+  ],
+  "cinematography": {
+    "wgp_version": "2.0.0",
+    "total_duration": 16.0,
+    "shots": [
+      {
+        "id": "shot_lobby_grand_arrival",
+        "camera_name": "CAM1_GrandAtriumArrival",
+        "start_seconds": 0.0,
+        "duration_seconds": 5.5,
+        "primary_subject": "actor_1",
+        "framing": "WideEstablishing",
+        "composition": "Centered",
+        "camera_position": {
+          "x": 0.0,
+          "y": 1.54,
+          "z": 7.6
+        },
+        "look_at_target": {
+          "x": 0.0,
+          "y": 1.5,
+          "z": -1.8
+        },
+        "optics": {
+          "focal_length_mm": 30,
+          "aperture_f_stop": 2.2,
+          "focus_distance_meters": 7.6
+        },
+        "motion_track": {
+          "movement_verb": "DollyIn",
+          "keyframes": [
+            {
+              "time_offset_seconds": 0.0,
+              "position": {
+                "x": 0.0,
+                "y": 1.54,
+                "z": 7.6
+              },
+              "look_at": {
+                "x": 0.0,
+                "y": 1.5,
+                "z": -1.8
+              },
+              "focal_length_mm": 30,
+              "aperture_f_stop": 2.2,
+              "focus_distance_m": 7.6,
+              "easing": "ease_in_out"
+            },
+            {
+              "time_offset_seconds": 5.5,
+              "position": {
+                "x": 0.0,
+                "y": 1.5,
+                "z": 4.8
+              },
+              "look_at": {
+                "x": 0.0,
+                "y": 1.46,
+                "z": -2.2
+              },
+              "focal_length_mm": 34,
+              "aperture_f_stop": 2.2,
+              "focus_distance_m": 5.2,
+              "easing": "ease_out"
+            }
+          ]
+        },
+        "secondary_subject": "actor_2"
+      },
+      {
+        "id": "shot_lobby_concierge_pan",
+        "camera_name": "CAM2_ConciergeBrassMedium",
+        "start_seconds": 5.5,
+        "duration_seconds": 5.5,
+        "primary_subject": "actor_2",
+        "framing": "MediumShot",
+        "composition": "RuleOfThirdsTopLeft",
+        "camera_position": {
+          "x": -1.85,
+          "y": 1.46,
+          "z": 3.2
+        },
+        "look_at_target": {
+          "x": -6.35,
+          "y": 1.38,
+          "z": -0.2
+        },
+        "optics": {
+          "focal_length_mm": 42,
+          "aperture_f_stop": 2.0,
+          "focus_distance_meters": 5.2
+        },
+        "motion_track": {
+          "movement_verb": "Truck",
+          "keyframes": [
+            {
+              "time_offset_seconds": 0.0,
+              "position": {
+                "x": -1.85,
+                "y": 1.46,
+                "z": 3.2
+              },
+              "look_at": {
+                "x": -6.35,
+                "y": 1.38,
+                "z": -0.2
+              },
+              "focal_length_mm": 42,
+              "aperture_f_stop": 2.0,
+              "focus_distance_m": 5.2,
+              "easing": "ease_in_out"
+            },
+            {
+              "time_offset_seconds": 5.5,
+              "position": {
+                "x": -2.65,
+                "y": 1.44,
+                "z": 2.4
+              },
+              "look_at": {
+                "x": -6.35,
+                "y": 1.38,
+                "z": -0.2
+              },
+              "focal_length_mm": 45,
+              "aperture_f_stop": 2.0,
+              "focus_distance_m": 4.2,
+              "easing": "ease_out"
+            }
+          ]
+        },
+        "secondary_subject": "actor_1"
+      },
+      {
+        "id": "shot_lobby_floral_macro",
+        "camera_name": "CAM3_AtriumFloralMacro50mm",
+        "start_seconds": 11.0,
+        "duration_seconds": 2.5,
+        "primary_subject": "atrium_floral_centerpiece",
+        "framing": "CloseUp",
+        "composition": "GoldenRatio",
+        "camera_position": {
+          "x": 1.42,
+          "y": 1.24,
+          "z": 1.72
+        },
+        "look_at_target": {
+          "x": 0.0,
+          "y": 1.08,
+          "z": 0.0
+        },
+        "optics": {
+          "focal_length_mm": 50,
+          "aperture_f_stop": 1.8,
+          "focus_distance_meters": 2.15
+        },
+        "motion_track": {
+          "movement_verb": "DollyIn",
+          "keyframes": [
+            {
+              "time_offset_seconds": 0.0,
+              "position": {
+                "x": 1.42,
+                "y": 1.24,
+                "z": 1.72
+              },
+              "look_at": {
+                "x": 0.0,
+                "y": 1.08,
+                "z": 0.0
+              },
+              "focal_length_mm": 50,
+              "aperture_f_stop": 1.8,
+              "focus_distance_m": 2.15,
+              "easing": "ease_in_out"
+            },
+            {
+              "time_offset_seconds": 2.5,
+              "position": {
+                "x": 1.22,
+                "y": 1.22,
+                "z": 1.52
+              },
+              "look_at": {
+                "x": 0.0,
+                "y": 1.08,
+                "z": 0.0
+              },
+              "focal_length_mm": 50,
+              "aperture_f_stop": 1.8,
+              "focus_distance_m": 1.88,
+              "easing": "ease_out"
+            }
+          ]
+        }
+      },
+      {
+        "id": "shot_lobby_velvet_lounge",
+        "camera_name": "CAM4_VelvetLoungeDiagonal",
+        "start_seconds": 13.5,
+        "duration_seconds": 2.5,
+        "primary_subject": "lounge_velvet_sofa",
+        "framing": "MediumShot",
+        "composition": "LeadingLines",
+        "camera_position": {
+          "x": -1.45,
+          "y": 1.46,
+          "z": -3.45
+        },
+        "look_at_target": {
+          "x": 5.65,
+          "y": 1.28,
+          "z": 0.4
+        },
+        "optics": {
+          "focal_length_mm": 38,
+          "aperture_f_stop": 2.0,
+          "focus_distance_meters": 7.4
+        },
+        "motion_track": {
+          "movement_verb": "Static",
+          "keyframes": [
+            {
+              "time_offset_seconds": 0.0,
+              "position": {
+                "x": -1.45,
+                "y": 1.46,
+                "z": -3.45
+              },
+              "look_at": {
+                "x": 5.65,
+                "y": 1.28,
+                "z": 0.4
+              },
+              "focal_length_mm": 38,
+              "aperture_f_stop": 2.0,
+              "focus_distance_m": 7.4,
+              "easing": "ease_in_out"
+            }
+          ]
+        }
+      }
+    ],
+    "transitions": [
+      {
+        "from_shot_id": "shot_lobby_grand_arrival",
+        "to_shot_id": "shot_lobby_concierge_pan",
+        "type": "CrossDissolve",
+        "duration_seconds": 0.5
+      },
+      {
+        "from_shot_id": "shot_lobby_concierge_pan",
+        "to_shot_id": "shot_lobby_floral_macro",
+        "type": "HardCut",
+        "duration_seconds": 0.0
+      },
+      {
+        "from_shot_id": "shot_lobby_floral_macro",
+        "to_shot_id": "shot_lobby_velvet_lounge",
+        "type": "CrossDissolve",
+        "duration_seconds": 0.4
+      }
+    ],
+    "audio_beats": [
+      {
+        "timestamp_seconds": 0.0,
+        "beat_index": 0,
+        "intensity": 0.45,
+        "cue_tag": "ambient_marble_hall_piano"
+      }
+    ],
+    "blocking_paths": [
+      {
+        "actor_id": "actor_1",
+        "avoid_obstacles": true,
+        "collision_radius_m": 0.45,
+        "waypoints": [
+          {
+            "time_seconds": 0.0,
+            "position": {
+              "x": 0.0,
+              "y": 0.0,
+              "z": 5.4
+            },
+            "gait": "walk"
+          },
+          {
+            "time_seconds": 4.0,
+            "position": {
+              "x": -2.2,
+              "y": 0.0,
+              "z": 1.4
+            },
+            "gait": "walk"
+          },
+          {
+            "time_seconds": 8.0,
+            "position": {
+              "x": -4.6,
+              "y": 0.0,
+              "z": 0.2
+            },
+            "gait": "idle",
+            "facing_actor": "actor_2"
+          }
+        ]
+      },
+      {
+        "actor_id": "actor_2",
+        "avoid_obstacles": true,
+        "collision_radius_m": 0.45,
+        "waypoints": [
+          {
+            "time_seconds": 0.0,
+            "position": {
+              "x": -7.1,
+              "y": 0.0,
+              "z": 0.2
+            },
+            "gait": "idle",
+            "facing_actor": "actor_1"
+          }
+        ]
+      }
+    ]
+  }
+}
