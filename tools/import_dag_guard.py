@@ -18,7 +18,7 @@ Tier Map::
 
     Tier 0: fgpp, errors, telemetry, observability, render_core, bridge
     Tier 1: style, metrics, models, orchestration
-    Tier 2: adapters, audio_physio, composite, mocap, recon, refine, inspect, physics, couture
+    Tier 2: adapters, audio_physio, composite, mocap, recon, refine, reverse, inspect, physics, couture, terrain
     Tier 3: bench, rsi, training, rl, morph
     Tier 4: pipeline, cli, viewer
     Downstream sidecar: python/dervgen_serving/ (depends unidirectionally on synapse)
@@ -61,9 +61,11 @@ TIER_MAP: dict[str, int] = {
     "mocap": 2,
     "recon": 2,
     "refine": 2,
+    "reverse": 2,
     "inspect": 2,
     "physics": 2,
     "couture": 2,
+    "terrain": 2,
     # Tier 3 — Evaluation, training, generation & isolated legacy video shim
     "bench": 3,
     "rsi": 3,

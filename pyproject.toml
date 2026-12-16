@@ -92,6 +92,7 @@ synapse = [
     "bench/scenarios/*.json",
     "recon/face_tex/data/*.txt",
     "recon/face_tex/data/*.json",
+    "recon/wgp_geo/*.json",
 ]
 
 [tool.pytest.ini_options]
@@ -208,6 +209,7 @@ ignore = [
 "python/synapse/recon/bench_adapters.py" = ["S310"]
 "python/synapse/recon/domains/orchestrator.py" = ["S310"]
 "python/synapse/recon/face_tex/ingest.py" = ["S310"]
+"python/synapse/reverse/llm_backend.py" = ["S310"]
 "python/synapse/cli/*" = ["T201"]
 "python/synapse/pipeline/bundle_worker.py" = ["T201"]
 "python/synapse/inspect/flywheel_exporter.py" = ["A002"]
