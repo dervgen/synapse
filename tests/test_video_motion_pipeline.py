@@ -10,6 +10,7 @@ from typing import Any
 
 import numpy as np
 import pytest
+from synapse.bridge.fulgur_anim_bridge import has_fulgur_anim_capi
 from synapse.cli import main_synapse
 from synapse.errors import BackendUnavailableError
 from synapse.metrics.motion_fidelity import (
@@ -323,7 +324,10 @@ def test_retarget_smpl22_to_humanoid65_and_mixamo_glb(tmp_path: Path) -> None:
     # 1. Retarget to canonical DervGen 65-bone rig
     rig65 = build_humanoid65_rig_spec()
     rt65 = retarget_motion_to_rig(
-        ext.kinematics, rig65, config=RetargetConfig(apply_zero_slip_ik=True)
+        ext.kinematics,
+        rig65,
+        config=RetargetConfig(apply_zero_slip_ik=True),
+        backend="fulgur" if has_fulgur_anim_capi() else "python_oracle",
     )
     assert rt65.kinematics.joint_rotations_xyzw is not None
     assert rt65.kinematics.joint_rotations_xyzw.shape == (24, 65, 4)
@@ -342,7 +346,10 @@ def test_retarget_smpl22_to_humanoid65_and_mixamo_glb(tmp_path: Path) -> None:
     mixamo_rig = extract_glb_skeleton_spec(hero_glb)
     assert "mixamo" in mixamo_rig.convention
     rt_mix = retarget_motion_to_rig(
-        ext.kinematics, mixamo_rig, config=RetargetConfig(apply_zero_slip_ik=True)
+        ext.kinematics,
+        mixamo_rig,
+        config=RetargetConfig(apply_zero_slip_ik=True),
+        backend="fulgur" if has_fulgur_anim_capi() else "python_oracle",
     )
     assert rt_mix.kinematics.joint_rotations_xyzw is not None
     assert rt_mix.kinematics.joint_rotations_xyzw.shape == (24, len(mixamo_rig.joint_names), 4)
@@ -379,7 +386,11 @@ def test_dual_export_glb_injection_and_caelum_usdskel(tmp_path: Path) -> None:
     ext = extract_video_motion(vid, config=MotionExtractionConfig(allow_mock=True))
     hero_glb = _create_synthetic_rigged_mixamo_glb(tmp_path / "hero.glb")
     rig = extract_glb_skeleton_spec(hero_glb)
-    rt = retarget_motion_to_rig(ext.kinematics, rig)
+    rt = retarget_motion_to_rig(
+        ext.kinematics,
+        rig,
+        backend="fulgur" if has_fulgur_anim_capi() else "python_oracle",
+    )
 
     # 1. Inject into GLB for realtime fulgur
     out_glb = tmp_path / "animated_hero.glb"
@@ -425,24 +436,25 @@ def test_motion_fidelity_metrics_and_e0_cli_demo(
     hero_glb = _create_synthetic_rigged_mixamo_glb(tmp_path / "hero.glb")
     out_dir = tmp_path / "cli_out"
 
-    rc = main_synapse(
-        [
-            "recon",
-            "extract-motion",
-            "--video",
-            str(vid),
-            "--backend",
-            "gvhmr",
-            "--camera-mode",
-            "static",
-            "--hero-glb",
-            str(hero_glb),
-            "--output",
-            str(out_dir),
-            "--allow-mock",
-            "--json",
-        ]
-    )
+    cli_args = [
+        "recon",
+        "extract-motion",
+        "--video",
+        str(vid),
+        "--backend",
+        "gvhmr",
+        "--camera-mode",
+        "static",
+        "--hero-glb",
+        str(hero_glb),
+        "--output",
+        str(out_dir),
+        "--allow-mock",
+        "--json",
+    ]
+    if not has_fulgur_anim_capi():
+        cli_args.extend(["--retarget-backend", "python_oracle"])
+    rc = main_synapse(cli_args)
     assert rc == 0
     captured = json.loads(capsys.readouterr().out)
     assert captured["status"] == "ok"
@@ -500,7 +512,11 @@ def test_real_fulgur_michelle_glb_retarget_and_dual_export_if_present(tmp_path: 
     ext = extract_video_motion(vid, config=MotionExtractionConfig(allow_mock=True))
     rig = extract_glb_skeleton_spec(michelle)
     assert len(rig.joint_names) >= 50
-    rt = retarget_motion_to_rig(ext.kinematics, rig)
+    rt = retarget_motion_to_rig(
+        ext.kinematics,
+        rig,
+        backend="fulgur" if has_fulgur_anim_capi() else "python_oracle",
+    )
     assert len(rt.mapped_joint_pairs) >= 18
     assert rt.max_bone_length_drift_m < 1e-3
 
@@ -559,6 +575,7 @@ def test_retarget_neg_z_facing_armature_rig_preserves_downward_arms_and_facing(
         ext.kinematics,
         neg_z_rig,
         config=RetargetConfig(smooth_sigma_frames=0.0, apply_zero_slip_ik=False),
+        backend="python_oracle",
     )
     assert abs(abs(float(rt.telemetry["rest_facing_alignment_deg"])) - 180.0) < 1e-2
 

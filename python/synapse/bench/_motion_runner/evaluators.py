@@ -108,11 +108,13 @@ def _evaluate_adversarial_d01(
         source_kin,
         neg_z_rig,
         config=RetargetConfig(smooth_sigma_frames=0.5, apply_zero_slip_ik=True),
+        backend="fulgur",
     )
     rt_h65 = retarget_motion_to_rig(
         source_kin,
         build_humanoid65_rig_spec(),
         config=RetargetConfig(smooth_sigma_frames=0.5, apply_zero_slip_ik=True),
+        backend="fulgur",
     )
 
     usd_glb_ok = True
@@ -126,6 +128,7 @@ def _evaluate_adversarial_d01(
                 source_kin,
                 rig,
                 config=RetargetConfig(smooth_sigma_frames=0.5, apply_zero_slip_ik=True),
+                backend="fulgur",
             )
             with tempfile.TemporaryDirectory(prefix="mbench_d01_") as td:
                 tdir = Path(td)
@@ -584,6 +587,7 @@ def _evaluate_clip(
         pred_kin,
         neg_z_rig,
         config=RetargetConfig(smooth_sigma_frames=0.5, apply_zero_slip_ik=False),
+        backend="fulgur",
     )
 
     # Optional 2D reprojection check when GT skeleton & camera calibration exist

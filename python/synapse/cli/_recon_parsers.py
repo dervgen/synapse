@@ -470,6 +470,12 @@ def register_recon_subparser(
         default=False,
         help="Fail with exit 40 if post-IK foot sliding exceeds 0.5 cm",
     )
+    recon_motion.add_argument(
+        "--retarget-backend",
+        choices=["fulgur", "python_oracle"],
+        default="fulgur",
+        help="Retargeting backend (default: 'fulgur' C++ ProfileIKRetargeter, Fail-Closed)",
+    )
 
     recon_t2m = recon_sub.add_parser(
         "text-to-motion",
