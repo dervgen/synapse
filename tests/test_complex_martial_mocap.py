@@ -40,8 +40,12 @@ def _make_neg_z_rig() -> SkeletonRigSpec:
 def test_boxing_profile_preserves_high_speed_punch_extension() -> None:
     kin = synthesize_classic_motion_gt("boxing_combo", num_frames=72, fps=30.0)
     rig = _make_neg_z_rig()
-    rt_box = retarget_motion_to_rig(kin, rig, config=build_retarget_config("boxing"))
-    rt_slow = retarget_motion_to_rig(kin, rig, config=build_retarget_config("taichi"))
+    rt_box = retarget_motion_to_rig(
+        kin, rig, config=build_retarget_config("boxing"), backend="python_oracle"
+    )
+    rt_slow = retarget_motion_to_rig(
+        kin, rig, config=build_retarget_config("taichi"), backend="python_oracle"
+    )
 
     # Measure peak left/right wrist linear speed (m/s)
     def _peak_wrist_speed(jp: np.ndarray) -> float:
@@ -66,7 +70,9 @@ def test_wushu_360_airborne_spinning_kick_continuity_and_zero_false_contact() ->
     assert float(np.max(kin.joint_positions[airborne_mask, 0, 1])) > 1.25
 
     rig = _make_neg_z_rig()
-    rt = retarget_motion_to_rig(kin, rig, config=build_retarget_config("martial_arts"))
+    rt = retarget_motion_to_rig(
+        kin, rig, config=build_retarget_config("martial_arts"), backend="python_oracle"
+    )
     assert rt.kinematics.joint_rotations_xyzw is not None
     q = rt.kinematics.joint_rotations_xyzw
     min_dot = float(np.min(np.sum(q[1:] * q[:-1], axis=-1)))
@@ -80,7 +86,9 @@ def test_wushu_360_airborne_spinning_kick_continuity_and_zero_false_contact() ->
 def test_taichi_cloud_hands_smoothness_and_golden_rooster_single_leg_balance() -> None:
     kin = synthesize_classic_motion_gt("taichi_cloud_hands", num_frames=90, fps=30.0)
     rig = _make_neg_z_rig()
-    rt = retarget_motion_to_rig(kin, rig, config=build_retarget_config("taichi"))
+    rt = retarget_motion_to_rig(
+        kin, rig, config=build_retarget_config("taichi"), backend="python_oracle"
+    )
 
     # Golden Rooster single-leg phase (last 20 frames): left foot planted, right knee lifted high
     jp = rt.kinematics.joint_positions

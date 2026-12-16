@@ -586,13 +586,15 @@ def retarget_motion_to_rig(
     target_rig: SkeletonRigSpec,
     *,
     config: RetargetConfig | None = None,
-    backend: Literal["python_oracle", "fulgur"] = "python_oracle",
+    backend: Literal["fulgur", "python_oracle"] = "fulgur",
 ) -> RetargetResult:
     """Retarget a source :class:`MocapKinematics` sequence onto *target_rig*.
 
-    Uses world-space rotational delta transfer (``W_tgt(t) = Delta_W_src(t) * W_tgt_rest``),
-    ensuring exact T-pose identity and invariance to target bone local coordinate axes
-    (including Mixamo non-identity rest orientations and extra intermediate joints).
+    Defaults to canonical C++ ``fulgur::ProfileIKRetargeter`` (``backend="fulgur"``,
+    ``RFC 0147 DEC-0147-01`` / ``PLAN-0260 PR-260-02`` / ``NEG-260-01``), which fails closed
+    with :class:`BackendUnavailableError` when ``libfulgur_anim_c`` is unavailable rather than
+    silently falling back to ``python_oracle``. ``backend="python_oracle"`` is retained strictly
+    as an explicit offline reference oracle for unit tests.
     """
     cfg = config or RetargetConfig()
     if backend == "fulgur":
@@ -600,6 +602,11 @@ def retarget_motion_to_rig(
             source,
             target_rig,
             lock_foot_contacts=cfg.apply_zero_slip_ik,
+        )
+    if backend != "python_oracle":
+        raise ContractValidationError(
+            f"Unsupported retarget backend {backend!r}; expected 'fulgur' or 'python_oracle'.",
+            agent_fix_hint="Use default backend='fulgur' for production or explicit 'python_oracle' in reference tests.",
         )
     if source.joint_rotations_xyzw is None:
         raise ContractValidationError(

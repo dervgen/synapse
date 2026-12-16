@@ -9,6 +9,7 @@ from pathlib import Path
 
 import numpy as np
 import pytest
+from synapse.bridge.fulgur_anim_bridge import has_fulgur_anim_capi
 from synapse.errors import AssetNotFoundError, ContractValidationError, ExitCode
 from synapse.mocap.glb_anim_injector import (
     _parse_glb_chunks,
@@ -140,7 +141,11 @@ class TestGlbMorphWeightsInjection:
         )
         o6dp = build_synthetic_o6dp_walk_fixture(num_frames=30)
         kin_smpl = decode_o6dp_to_kinematics(o6dp)
-        kin65 = retarget_motion_to_rig(kin_smpl, build_humanoid65_rig_spec()).kinematics
+        kin65 = retarget_motion_to_rig(
+            kin_smpl,
+            build_humanoid65_rig_spec(),
+            backend="fulgur" if has_fulgur_anim_capi() else "python_oracle",
+        ).kinematics
 
         mw = np.zeros((30, 52), dtype=np.float32)
         mw[:, 0] = np.linspace(0.0, 1.0, 30, dtype=np.float32)
@@ -195,7 +200,11 @@ class TestComposableHumanGnmFusion:
         kin = decode_o6dp_to_kinematics(o6dp)
         out_glb = tmp_path / "hymotion_body.glb"
 
-        res = export_hymotion_composable_glb(kin, out_glb)
+        res = export_hymotion_composable_glb(
+            kin,
+            out_glb,
+            retarget_backend="fulgur" if has_fulgur_anim_capi() else "python_oracle",
+        )
         assert out_glb.is_file()
         assert res["animated_joint_count"] == 65
         assert res["frame_count"] == 36
@@ -211,7 +220,11 @@ class TestComposableHumanGnmFusion:
     def test_single_authority_neck_head_slerp_and_lower_body_invariance(self, alpha: float) -> None:
         o6dp = build_synthetic_o6dp_walk_fixture(num_frames=24)
         kin_smpl = decode_o6dp_to_kinematics(o6dp)
-        body65 = retarget_motion_to_rig(kin_smpl, build_humanoid65_rig_spec()).kinematics
+        body65 = retarget_motion_to_rig(
+            kin_smpl,
+            build_humanoid65_rig_spec(),
+            backend="fulgur" if has_fulgur_anim_capi() else "python_oracle",
+        ).kinematics
         assert body65.joint_rotations_xyzw is not None
 
         t_count = body65.frame_count
@@ -290,6 +303,7 @@ class TestComposableHumanGnmFusion:
             arkit52_weights=arkit52,
             eye_rotations_xyzw=(eye_l, eye_r),
             blend_config=NeckHeadBlendConfig(gnm_neck_weight=0.0, gnm_head_weight=0.25),
+            retarget_backend="fulgur" if has_fulgur_anim_capi() else "python_oracle",
         )
         assert out_glb.is_file()
         assert report["body_joint_count"] == 65

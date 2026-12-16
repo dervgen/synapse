@@ -404,3 +404,79 @@ def test_r253r_05_multi_clip_cmu_corpus_unified_fmdb_v3(tmp_path: Path) -> None:
     assert meta_a["database_count"] == 1
     assert meta_a["entry_count"] >= 120
     assert validate_fmdb_v3_file(out_a) == (meta_a["database_count"], meta_a["entry_count"])
+
+
+def test_neg_260_01_default_backend_is_fulgur_and_fails_closed(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """NEG-260-01 (PLAN-0260 PR-260-02): default retarget_motion_to_rig() backend MUST be 'fulgur'
+    and MUST fail closed with BackendUnavailableError when libfulgur_anim_c is missing (no silent
+    python_oracle fallback); production callers MUST never specify backend='python_oracle'."""
+    import ast
+    import inspect
+
+    sig = inspect.signature(retarget_motion_to_rig)
+    assert sig.parameters["backend"].default == "fulgur", (
+        f"NEG-260-01 violation: retarget_motion_to_rig default backend is "
+        f"{sig.parameters['backend'].default!r}, expected 'fulgur'"
+    )
+
+    monkeypatch.delenv("FULGUR_ANIM_CAPI_LIB", raising=False)
+    monkeypatch.delenv("FULGUR_ROOT", raising=False)
+    reset_fulgur_anim_cache()
+    try:
+        src = _make_cmu_locomotion_clip("07_01_walk", frames=12)
+        tgt_rig = build_humanoid65_rig_spec()
+        with pytest.raises(BackendUnavailableError):
+            retarget_motion_to_rig(src, tgt_rig)
+    finally:
+        reset_fulgur_anim_cache()
+
+    # Static AST guard: production CLI / fusion / benchmark evaluators MUST NOT pass python_oracle.
+    repo_root = Path(__file__).resolve().parent.parent
+    prod_files = [
+        repo_root / "python/synapse/cli/_recon_dispatch.py",
+        repo_root / "python/synapse/mocap/human_motion_fusion.py",
+        repo_root / "python/synapse/bench/_motion_runner/evaluators.py",
+    ]
+    for pf in prod_files:
+        tree = ast.parse(pf.read_text(encoding="utf-8"), filename=str(pf))
+        found_calls = 0
+        for node in ast.walk(tree):
+            if isinstance(node, ast.Call):
+                fn = node.func
+                is_retarget = (isinstance(fn, ast.Name) and fn.id == "retarget_motion_to_rig") or (
+                    isinstance(fn, ast.Attribute) and fn.attr == "retarget_motion_to_rig"
+                )
+                if not is_retarget:
+                    continue
+                found_calls += 1
+                backend_kw = next((kw for kw in node.keywords if kw.arg == "backend"), None)
+                if backend_kw is not None:
+                    if isinstance(backend_kw.value, ast.Constant):
+                        assert backend_kw.value.value == "fulgur", (
+                            f"NEG-260-01 violation in {pf}: non-fulgur backend kwarg"
+                        )
+                    else:
+                        # Parameter pass-through (e.g. retarget_backend) must default to 'fulgur'.
+                        assert isinstance(backend_kw.value, ast.Name)
+        assert found_calls >= 1, f"Expected >= 1 retarget_motion_to_rig call in {pf}"
+
+    from synapse.mocap.human_motion_fusion import export_hymotion_composable_glb
+
+    assert (
+        inspect.signature(export_hymotion_composable_glb).parameters["retarget_backend"].default
+        == "fulgur"
+    )
+
+
+@pytest.mark.skipif(
+    not has_fulgur_anim_capi(),
+    reason="Requires compiled libfulgur_anim_c (set FULGUR_ANIM_CAPI_LIB or FULGUR_ROOT)",
+)
+def test_pr260_02_default_retarget_routes_to_fulgur_cpp() -> None:
+    """PR-260-02: calling retarget_motion_to_rig(src, tgt) with default args uses C++ fulgur."""
+    cmu_walk = _make_cmu_locomotion_clip("07_01_walk", frames=24, speed_z=1.2)
+    target_rig = build_humanoid65_rig_spec()
+    res = retarget_motion_to_rig(cmu_walk, target_rig)
+    assert res.telemetry["solver_backend"] == "fulgur_cpp_ik_retargeter"

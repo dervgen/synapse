@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, cast
+from typing import TYPE_CHECKING, Literal, cast
 
 from synapse.cli.common import (
     Any,
@@ -99,6 +99,10 @@ def _cmd_recon_extract_motion(args: argparse.Namespace) -> dict[str, Any]:
     if hero_raw:
         hero_path = Path(str(hero_raw))
         target_rig = extract_glb_skeleton_spec(hero_path)
+        retarget_backend_val = cast(
+            Literal["fulgur", "python_oracle"],
+            str(getattr(args, "retarget_backend", "fulgur")),
+        )
         rt_res = retarget_motion_to_rig(
             ext.kinematics,
             target_rig,
@@ -106,6 +110,7 @@ def _cmd_recon_extract_motion(args: argparse.Namespace) -> dict[str, Any]:
                 apply_zero_slip_ik=True,
                 strict_slip_gate=bool(getattr(args, "strict_slip_gate", False)),
             ),
+            backend=retarget_backend_val,
         )
         rt_npz = rt_res.kinematics.to_npz(out_dir / "retargeted_motion.npz")
         glb_info = inject_motion_into_glb(

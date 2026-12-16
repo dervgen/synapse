@@ -19,7 +19,7 @@ import tempfile
 from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 
 import numpy as np
 
@@ -466,6 +466,8 @@ def _ensure_retargeted_to_rig(
     kinematics: MocapKinematics,
     target_rig_path: Path | None,
     retarget_config: RetargetConfig | None,
+    *,
+    retarget_backend: Literal["fulgur", "python_oracle"] = "fulgur",
 ) -> tuple[MocapKinematics, dict[str, Any]]:
     """Retarget *kinematics* onto target GLB rig or canonical ``Humanoid65`` rig."""
     target_rig = (
@@ -486,7 +488,12 @@ def _ensure_retargeted_to_rig(
             "clamped_foot_slip_cm_s": float(kinematics.clamped_foot_slip_cm_s),
         }
 
-    res = retarget_motion_to_rig(kinematics, target_rig, config=retarget_config)
+    res = retarget_motion_to_rig(
+        kinematics,
+        target_rig,
+        config=retarget_config,
+        backend=retarget_backend,
+    )
     # Preserve provenance & license_id across retargeting
     retargeted = res.kinematics
     retargeted.provenance = kinematics.provenance
@@ -500,6 +507,7 @@ def export_hymotion_composable_glb(
     *,
     source_glb_path: str | Path | None = None,
     retarget_config: RetargetConfig | None = None,
+    retarget_backend: Literal["fulgur", "python_oracle"] = "fulgur",
     morph_weights: np.ndarray | None = None,
     morph_target_node_name: str | None = None,
     clip_name: str = "hymotion_clip",
@@ -521,7 +529,10 @@ def export_hymotion_composable_glb(
             )
 
         retargeted, retarget_telemetry = _ensure_retargeted_to_rig(
-            kinematics, base_glb if source_glb_path is not None else None, retarget_config
+            kinematics,
+            base_glb if source_glb_path is not None else None,
+            retarget_config,
+            retarget_backend=retarget_backend,
         )
         inj = inject_motion_into_glb(
             base_glb,
@@ -679,6 +690,7 @@ def export_body_with_gnm_head_glb(
     eye_rotations_xyzw: tuple[np.ndarray, np.ndarray] | None = None,
     blend_config: NeckHeadBlendConfig | None = None,
     retarget_config: RetargetConfig | None = None,
+    retarget_backend: Literal["fulgur", "python_oracle"] = "fulgur",
     identity_coeffs: np.ndarray | None = None,
     pbr_pack: Any = None,
     clip_name: str = "hymotion_gnm_fused",
@@ -709,6 +721,7 @@ def export_body_with_gnm_head_glb(
             body_kinematics,
             base_body_glb if body_glb_path is not None else None,
             retarget_config,
+            retarget_backend=retarget_backend,
         )
         # 2. Single-authority neck/head SLERP fusion (lower-body bit-exact preserved)
         fused_body = blend_neck_head_kinematics(
