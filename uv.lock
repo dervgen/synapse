@@ -41,11 +41,9 @@ wheels = [
 
 [[package]]
 name = "aether-py"
-version = "0.23.6"
+version = "0.29.0"
 source = { registry = "https://pypi.dervgen.com/simple/" }
-wheels = [
-    { url = "https://pypi.dervgen.com/packages/aether_py-0.23.6-cp312-cp312-linux_x86_64.whl", hash = "sha256:22e11a4b8054e33a82c51e118a43eeb184eea36026b37403fede71124fb1b93e" },
-]
+sdist = { url = "https://pypi.dervgen.com/packages/aether_py-0.29.0.tar.gz", hash = "sha256:4ec8e870c83d7db978af74201c8130bce60dbafca9433f78c2267ad4b85844bf" }
 
 [[package]]
 name = "aether-traceboard"
@@ -601,7 +599,7 @@ vision = [
 
 [package.metadata]
 requires-dist = [
-    { name = "aether-py", marker = "extra == 'geo'", specifier = ">=0.23.1" },
+    { name = "aether-py", marker = "extra == 'geo'", specifier = ">=0.29.0" },
     { name = "diffusers", marker = "extra == 'gpu'", specifier = ">=0.30.0" },
     { name = "mediapipe", marker = "extra == 'vision'", specifier = ">=0.10.14" },
     { name = "numpy", specifier = ">=1.24.0" },
@@ -3067,7 +3065,7 @@ wgp = [
 [package.metadata]
 requires-dist = [
     { name = "accelerate", marker = "extra == 'gpu'", specifier = ">=0.33.0" },
-    { name = "aether-py", marker = "extra == 'geo'", specifier = ">=0.23.1" },
+    { name = "aether-py", marker = "extra == 'geo'", specifier = ">=0.29.0" },
     { name = "aether-traceboard", marker = "extra == 'traceboard'", specifier = ">=0.8.1" },
     { name = "dervgen-wgp", marker = "extra == 'wgp'", specifier = ">=0.7.1" },
     { name = "diffusers", marker = "extra == 'gpu'", specifier = ">=0.30.0" },
