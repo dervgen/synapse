@@ -1,0 +1,72 @@
+{
+  "schema_version": "avatar_stage_cinema_pack.v1",
+  "rfc_id": "RFC 0114",
+  "vignette_id": "MV-P1-01",
+  "pillar": "P1",
+  "subdomain": "P1.1",
+  "scene_id": "vignette:mv-p1-01_cinema_portrait_skin_facs",
+  "title": "8K Portrait Skin, Pores & FACS Micro-Expression Booth",
+  "pack_group": "character_micro",
+  "covered_effects": [
+    "VFX-D08-002"
+  ],
+  "license_tier": "permissive",
+  "asset_tier": "cc0_cinema_substitute",
+  "drive_refs": [
+    "gdrive:/dervgen/open_data/05_game_assets/makehuman_mpfb2/assetpacks/bodyparts01_cc0.zip",
+    "gdrive:/dervgen/data/common/hdri/polyhaven_8k_exr/studio_small_08_8k.exr"
+  ],
+  "still_spec": {
+    "cameras": [
+      "cam01_establishing_35mm",
+      "cam02_grazing_50mm",
+      "cam03_macro_85mm_f1_8",
+      "cam04_rim_24mm"
+    ],
+    "review_resolution": [
+      1280,
+      720
+    ],
+    "release_resolution": [
+      1920,
+      1080
+    ],
+    "offline_spp": {
+      "review": 64,
+      "release": 128
+    },
+    "luma_range": [
+      0.24,
+      0.56
+    ],
+    "max_clip_ratio": 0.02
+  },
+  "video_spec": {
+    "fps": 24,
+    "shutter_angle_deg": 180.0,
+    "frame_count": 72,
+    "resolution": [
+      960,
+      540
+    ],
+    "offline_spp": 48,
+    "require_inter_frame_diff": true,
+    "max_tsi": 0.015,
+    "motion_script": "30-deg head turn with FACS blink and smile under warm-key/cool-rim studio lighting and 85mm f/1.8 push-in",
+    "physics_telemetry_assertions": [
+      "sss_scale_meters_eq_0.0092",
+      "dry_skin_coat_eq_0",
+      "non_zero_facs_wrinkle_delta"
+    ]
+  },
+  "tracks": {
+    "offline_t5": true,
+    "realtime_tiers": [
+      "T4",
+      "T3",
+      "T2",
+      "T0"
+    ]
+  },
+  "upstream_relpath": "catalog/vignettes/p1/mv-p1-01/vignette.spec.json"
+}

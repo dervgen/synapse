@@ -1,0 +1,886 @@
+{
+  "wgp_version": "2.0.0",
+  "world_id": "stage_modern_indoor",
+  "world_name": "SoHo Double-Height Architectural Daylight Loft",
+  "title": "SoHo 挑高艺术工业阁楼 · SoHo Architectural Daylight Loft",
+  "scene_topology": {
+    "wgp_version": "2.0.0",
+    "zones": [
+      {
+        "id": "zone_loft_living",
+        "name": "Double-Height Sunlit Living",
+        "zone_type": "indoor",
+        "mood": "warm_daylight_architectural",
+        "area_square_meters": 74,
+        "tags": [
+          "hero_stage",
+          "steel_mullion_windows",
+          "herringbone_oak",
+          "travertine_table"
+        ]
+      },
+      {
+        "id": "zone_gallery_library",
+        "name": "Floor-to-Ceiling Walnut Library",
+        "zone_type": "indoor",
+        "mood": "editorial_curated",
+        "area_square_meters": 32,
+        "tags": [
+          "backlit_shelves",
+          "museum_objects",
+          "warm_practical"
+        ]
+      },
+      {
+        "id": "zone_window_alcove",
+        "name": "Cast-Iron Bay Window Alcove",
+        "zone_type": "indoor",
+        "mood": "crisp_daylight_rim",
+        "area_square_meters": 26,
+        "tags": [
+          "3d_parallax_brownstones",
+          "portrait_mark",
+          "linen_drapery"
+        ]
+      },
+      {
+        "id": "zone_kitchen_bar",
+        "name": "Monolithic Stone Espresso Island",
+        "zone_type": "indoor",
+        "mood": "warm_tungsten",
+        "area_square_meters": 28,
+        "tags": [
+          "nero_marquina_island",
+          "brass_pendants",
+          "dual_actor_talk"
+        ]
+      }
+    ],
+    "portals": [
+      {
+        "id": "p_loft_library",
+        "source": "zone_loft_living",
+        "target": "zone_gallery_library",
+        "portal_type": "open_plan",
+        "is_bidirectional": true,
+        "is_locked": false,
+        "travel_cost": 0.4
+      },
+      {
+        "id": "p_loft_window",
+        "source": "zone_loft_living",
+        "target": "zone_window_alcove",
+        "portal_type": "open_plan",
+        "is_bidirectional": true,
+        "is_locked": false,
+        "travel_cost": 0.4
+      },
+      {
+        "id": "p_loft_kitchen",
+        "source": "zone_loft_living",
+        "target": "zone_kitchen_bar",
+        "portal_type": "open_plan",
+        "is_bidirectional": true,
+        "is_locked": false,
+        "travel_cost": 0.5
+      }
+    ],
+    "anchors": [
+      {
+        "id": "anchor_loft_conversation",
+        "zone_id": "zone_loft_living",
+        "tag": "hero_seating",
+        "intended_category": "furniture",
+        "priority": 10
+      },
+      {
+        "id": "anchor_window_portrait",
+        "zone_id": "zone_window_alcove",
+        "tag": "daylight_actor_mark",
+        "intended_category": "actor",
+        "priority": 10
+      },
+      {
+        "id": "anchor_library_wall",
+        "zone_id": "zone_gallery_library",
+        "tag": "curated_bookshelf",
+        "intended_category": "architecture",
+        "priority": 9
+      },
+      {
+        "id": "anchor_espresso_island",
+        "zone_id": "zone_kitchen_bar",
+        "tag": "tabletop_macro",
+        "intended_category": "furniture",
+        "priority": 9
+      },
+      {
+        "id": "anchor_botanical_corner",
+        "zone_id": "zone_window_alcove",
+        "tag": "sunlit_foliage",
+        "intended_category": "decor",
+        "priority": 8
+      }
+    ]
+  },
+  "interior_floorplans": [
+    {
+      "wgp_version": "2.0.0",
+      "id": "fp_modern_indoor",
+      "building_id": "bldg_soho_cast_iron_loft",
+      "rooms": [
+        {
+          "id": "room_loft_main",
+          "name": "SoHo Cast-Iron Loft Main Hall",
+          "room_type": "loft_living",
+          "bounds_min": [
+            -6.5,
+            -5.0
+          ],
+          "bounds_max": [
+            6.5,
+            5.0
+          ],
+          "ceiling_height_meters": 4.4,
+          "enclosing_wall_ids": [
+            "w_loft_north",
+            "w_loft_east",
+            "w_loft_south",
+            "w_loft_west"
+          ]
+        }
+      ],
+      "walls": [
+        {
+          "id": "w_loft_north",
+          "start": [
+            -6.5,
+            5.0
+          ],
+          "end": [
+            6.5,
+            5.0
+          ],
+          "thickness_meters": 0.24,
+          "height_meters": 4.4,
+          "is_exterior": true,
+          "openings": [
+            {
+              "id": "op_loft_french_n",
+              "type": "FrenchWindow",
+              "offset_normalized": 0.5,
+              "width_meters": 10.4,
+              "height_meters": 3.8,
+              "sill_height_meters": 0.45
+            }
+          ]
+        },
+        {
+          "id": "w_loft_east",
+          "start": [
+            6.5,
+            -5.0
+          ],
+          "end": [
+            6.5,
+            5.0
+          ],
+          "thickness_meters": 0.24,
+          "height_meters": 4.4,
+          "is_exterior": true,
+          "openings": [
+            {
+              "id": "op_loft_french_e",
+              "type": "FrenchWindow",
+              "offset_normalized": 0.55,
+              "width_meters": 6.4,
+              "height_meters": 3.8,
+              "sill_height_meters": 0.45
+            }
+          ]
+        },
+        {
+          "id": "w_loft_south",
+          "start": [
+            -6.5,
+            -5.0
+          ],
+          "end": [
+            6.5,
+            -5.0
+          ],
+          "thickness_meters": 0.36,
+          "height_meters": 4.4,
+          "is_exterior": false,
+          "openings": []
+        },
+        {
+          "id": "w_loft_west",
+          "start": [
+            -6.5,
+            -5.0
+          ],
+          "end": [
+            -6.5,
+            5.0
+          ],
+          "thickness_meters": 0.36,
+          "height_meters": 4.4,
+          "is_exterior": false,
+          "openings": [
+            {
+              "id": "op_loft_entry",
+              "type": "DoubleDoor",
+              "offset_normalized": 0.18,
+              "width_meters": 1.8,
+              "height_meters": 2.7,
+              "sill_height_meters": 0.0
+            }
+          ]
+        }
+      ],
+      "props": [
+        {
+          "id": "loft_hero_sofa",
+          "name": "Walnut & Full-Grain Leather Loft Sofa",
+          "category": "furniture",
+          "model_id": "khronos-sheen-wood-leather-sofa",
+          "local_position": [
+            -0.8,
+            -0.8,
+            0.02
+          ],
+          "dimensions": [
+            2.35,
+            1.0,
+            0.85
+          ],
+          "yaw_degrees": 0,
+          "semantic": "ClusteredAround",
+          "anchor_target_id": "anchor_loft_conversation",
+          "clearance_margin": 0.85
+        },
+        {
+          "id": "loft_lounge_chair",
+          "name": "Mid-Century Cognac Lounge Chair",
+          "category": "furniture",
+          "model_id": "polyhaven-mid-century-lounge-chair",
+          "local_position": [
+            2.15,
+            0.55,
+            0.02
+          ],
+          "dimensions": [
+            0.82,
+            0.84,
+            0.86
+          ],
+          "yaw_degrees": -132,
+          "semantic": "ClusteredAround",
+          "anchor_target_id": "anchor_loft_conversation",
+          "clearance_margin": 0.7
+        },
+        {
+          "id": "loft_armchair_west",
+          "name": "Sculptural Black Leather Armchair",
+          "category": "furniture",
+          "model_id": "polyhaven-modern-arm-chair-01",
+          "local_position": [
+            -3.1,
+            0.65,
+            0.02
+          ],
+          "dimensions": [
+            0.8,
+            0.8,
+            0.88
+          ],
+          "yaw_degrees": 52,
+          "semantic": "ClusteredAround",
+          "anchor_target_id": "anchor_loft_conversation",
+          "clearance_margin": 0.7
+        },
+        {
+          "id": "loft_leather_ottoman",
+          "name": "Stitched Espresso Leather Ottoman",
+          "category": "furniture",
+          "model_id": "polyhaven-ottoman-01",
+          "local_position": [
+            1.65,
+            -1.65,
+            0.02
+          ],
+          "dimensions": [
+            1.05,
+            0.72,
+            0.44
+          ],
+          "yaw_degrees": -22,
+          "semantic": "ClusteredAround",
+          "anchor_target_id": "anchor_loft_conversation",
+          "clearance_margin": 0.55
+        },
+        {
+          "id": "loft_table_vase",
+          "name": "Crystal Bouquet Tabletop Centerpiece",
+          "category": "decor",
+          "model_id": "khronos-glass-vase-flowers",
+          "local_position": [
+            -0.55,
+            1.05,
+            0.44
+          ],
+          "dimensions": [
+            0.32,
+            0.32,
+            0.46
+          ],
+          "yaw_degrees": 15,
+          "semantic": "OnSurface",
+          "anchor_target_id": "anchor_loft_conversation",
+          "clearance_margin": 0.16
+        },
+        {
+          "id": "loft_table_teacup",
+          "name": "Artisan Bone China Espresso Set",
+          "category": "decor",
+          "model_id": "khronos-diffuse-transmission-teacup",
+          "local_position": [
+            -1.15,
+            0.92,
+            0.44
+          ],
+          "dimensions": [
+            0.12,
+            0.12,
+            0.072
+          ],
+          "yaw_degrees": -24,
+          "semantic": "OnSurface",
+          "anchor_target_id": "anchor_loft_conversation",
+          "clearance_margin": 0.12
+        },
+        {
+          "id": "loft_table_candle",
+          "name": "Refractive Glass Hurricane Candle",
+          "category": "lighting",
+          "model_id": "khronos-glass-hurricane-candle",
+          "local_position": [
+            -0.12,
+            0.82,
+            0.44
+          ],
+          "dimensions": [
+            0.16,
+            0.16,
+            0.28
+          ],
+          "yaw_degrees": 0,
+          "semantic": "OnSurface",
+          "anchor_target_id": "anchor_loft_conversation",
+          "clearance_margin": 0.12
+        },
+        {
+          "id": "loft_table_books",
+          "name": "Architectural Monograph Hardcover Stack",
+          "category": "decor",
+          "model_id": "polyhaven-decorative-book-set-01",
+          "local_position": [
+            -0.85,
+            -4.38,
+            1.32
+          ],
+          "dimensions": [
+            0.38,
+            0.24,
+            0.32
+          ],
+          "yaw_degrees": 0,
+          "semantic": "OnSurface",
+          "anchor_target_id": "anchor_library_wall",
+          "clearance_margin": 0.14
+        },
+        {
+          "id": "loft_shelf_bust",
+          "name": "Gallery Classical Marble Bust",
+          "category": "decor",
+          "model_id": "polyhaven-marble-bust-01",
+          "local_position": [
+            -1.85,
+            -4.38,
+            1.32
+          ],
+          "dimensions": [
+            0.28,
+            0.24,
+            0.44
+          ],
+          "yaw_degrees": 14,
+          "semantic": "OnSurface",
+          "anchor_target_id": "anchor_library_wall",
+          "clearance_margin": 0.2
+        },
+        {
+          "id": "loft_shelf_camera",
+          "name": "Collector Brass Rangefinder Camera",
+          "category": "decor",
+          "model_id": "khronos-antique-camera",
+          "local_position": [
+            0.25,
+            -4.38,
+            1.32
+          ],
+          "dimensions": [
+            0.24,
+            0.22,
+            0.25
+          ],
+          "yaw_degrees": -20,
+          "semantic": "OnSurface",
+          "anchor_target_id": "anchor_library_wall",
+          "clearance_margin": 0.15
+        },
+        {
+          "id": "loft_shelf_ceramic_vase",
+          "name": "Hand-Painted Blue Ceramic Gallery Vase",
+          "category": "decor",
+          "model_id": "polyhaven-antique-ceramic-vase-01",
+          "local_position": [
+            1.25,
+            -4.38,
+            1.32
+          ],
+          "dimensions": [
+            0.26,
+            0.26,
+            0.42
+          ],
+          "yaw_degrees": 8,
+          "semantic": "OnSurface",
+          "anchor_target_id": "anchor_library_wall",
+          "clearance_margin": 0.18
+        },
+        {
+          "id": "loft_island_lamp",
+          "name": "Brushed Brass Architectural Island Lamp",
+          "category": "lighting",
+          "model_id": "khronos-anisotropy-barn-lamp",
+          "local_position": [
+            4.35,
+            -2.55,
+            0.94
+          ],
+          "dimensions": [
+            0.32,
+            0.32,
+            0.46
+          ],
+          "yaw_degrees": -40,
+          "semantic": "OnSurface",
+          "anchor_target_id": "anchor_espresso_island",
+          "clearance_margin": 0.2
+        },
+        {
+          "id": "loft_window_plant_ne",
+          "name": "Sunlit Architectural Indoor Ficus",
+          "category": "decor",
+          "model_id": "khronos-diffuse-transmission-plant",
+          "local_position": [
+            4.85,
+            3.65,
+            0.0
+          ],
+          "dimensions": [
+            0.95,
+            0.95,
+            1.85
+          ],
+          "yaw_degrees": -45,
+          "semantic": "InCorner",
+          "anchor_target_id": "anchor_botanical_corner",
+          "clearance_margin": 0.45
+        },
+        {
+          "id": "loft_window_plant_nw",
+          "name": "Translucent Botanical Window Planter",
+          "category": "decor",
+          "model_id": "khronos-diffuse-transmission-plant",
+          "local_position": [
+            -4.95,
+            3.75,
+            0.0
+          ],
+          "dimensions": [
+            0.85,
+            0.85,
+            1.65
+          ],
+          "yaw_degrees": 35,
+          "semantic": "InCorner",
+          "anchor_target_id": "anchor_botanical_corner",
+          "clearance_margin": 0.45
+        }
+      ]
+    }
+  ],
+  "layout_constraints": [
+    {
+      "wgp_version": "2.0.0",
+      "id": "lc_loft_sofa_face_window",
+      "kind": "facing",
+      "subject_id": "loft_hero_sofa",
+      "target_id": "op_loft_french_n",
+      "priority": 10
+    },
+    {
+      "wgp_version": "2.0.0",
+      "id": "lc_loft_books_south",
+      "kind": "against_wall",
+      "subject_id": "loft_table_books",
+      "target_id": "w_loft_south",
+      "priority": 9
+    },
+    {
+      "wgp_version": "2.0.0",
+      "id": "lc_loft_chair_clear",
+      "kind": "keep_clear",
+      "subject_id": "loft_lounge_chair",
+      "target_id": "loft_hero_sofa",
+      "priority": 8,
+      "clearance_m": 0.9
+    }
+  ],
+  "cinematography": {
+    "wgp_version": "2.0.0",
+    "total_duration": 14.0,
+    "shots": [
+      {
+        "id": "shot_loft_architectural_wide",
+        "camera_name": "CAM1_LoftArchitecturalWide",
+        "start_seconds": 0.0,
+        "duration_seconds": 4.0,
+        "primary_subject": "actor_1",
+        "framing": "WideEstablishing",
+        "composition": "LeadingLines",
+        "camera_position": {
+          "x": -4.85,
+          "y": 1.48,
+          "z": -3.15
+        },
+        "look_at_target": {
+          "x": 0.85,
+          "y": 1.42,
+          "z": 1.35
+        },
+        "optics": {
+          "focal_length_mm": 30,
+          "aperture_f_stop": 2.2,
+          "focus_distance_meters": 5.4
+        },
+        "motion_track": {
+          "movement_verb": "DollyIn",
+          "keyframes": [
+            {
+              "time_offset_seconds": 0.0,
+              "position": {
+                "x": -4.85,
+                "y": 1.48,
+                "z": -3.15
+              },
+              "look_at": {
+                "x": 0.85,
+                "y": 1.42,
+                "z": 1.35
+              },
+              "focal_length_mm": 30,
+              "aperture_f_stop": 2.2,
+              "focus_distance_m": 5.4,
+              "easing": "ease_in_out"
+            },
+            {
+              "time_offset_seconds": 4.0,
+              "position": {
+                "x": -3.95,
+                "y": 1.45,
+                "z": -2.55
+              },
+              "look_at": {
+                "x": 0.65,
+                "y": 1.38,
+                "z": 1.2
+              },
+              "focal_length_mm": 34,
+              "aperture_f_stop": 2.2,
+              "focus_distance_m": 4.6,
+              "easing": "ease_out"
+            }
+          ]
+        }
+      },
+      {
+        "id": "shot_loft_window_portrait",
+        "camera_name": "CAM2_SunlitWindowPortrait",
+        "start_seconds": 4.0,
+        "duration_seconds": 4.5,
+        "primary_subject": "actor_1",
+        "framing": "MediumShot",
+        "composition": "RuleOfThirdsTopRight",
+        "camera_position": {
+          "x": -2.15,
+          "y": 1.44,
+          "z": 2.45
+        },
+        "look_at_target": {
+          "x": 2.25,
+          "y": 1.36,
+          "z": -1.35
+        },
+        "optics": {
+          "focal_length_mm": 42,
+          "aperture_f_stop": 2.0,
+          "focus_distance_meters": 4.35
+        },
+        "motion_track": {
+          "movement_verb": "Truck",
+          "keyframes": [
+            {
+              "time_offset_seconds": 0.0,
+              "position": {
+                "x": -2.15,
+                "y": 1.44,
+                "z": 2.45
+              },
+              "look_at": {
+                "x": 2.25,
+                "y": 1.36,
+                "z": -1.35
+              },
+              "focal_length_mm": 42,
+              "aperture_f_stop": 2.0,
+              "focus_distance_m": 4.35,
+              "easing": "ease_in_out"
+            },
+            {
+              "time_offset_seconds": 4.5,
+              "position": {
+                "x": -1.15,
+                "y": 1.42,
+                "z": 2.15
+              },
+              "look_at": {
+                "x": 2.55,
+                "y": 1.34,
+                "z": -1.65
+              },
+              "focal_length_mm": 45,
+              "aperture_f_stop": 2.0,
+              "focus_distance_m": 3.9,
+              "easing": "ease_out"
+            }
+          ]
+        },
+        "secondary_subject": "actor_2"
+      },
+      {
+        "id": "shot_loft_table_macro",
+        "camera_name": "CAM3_TravertineTableMacro50mm",
+        "start_seconds": 8.5,
+        "duration_seconds": 2.75,
+        "primary_subject": "loft_table_vase",
+        "framing": "CloseUp",
+        "composition": "GoldenRatio",
+        "camera_position": {
+          "x": -1.95,
+          "y": 0.88,
+          "z": -1.92
+        },
+        "look_at_target": {
+          "x": -0.58,
+          "y": 0.62,
+          "z": -0.98
+        },
+        "optics": {
+          "focal_length_mm": 50,
+          "aperture_f_stop": 1.8,
+          "focus_distance_meters": 1.52
+        },
+        "motion_track": {
+          "movement_verb": "DollyIn",
+          "keyframes": [
+            {
+              "time_offset_seconds": 0.0,
+              "position": {
+                "x": -1.95,
+                "y": 0.88,
+                "z": -1.92
+              },
+              "look_at": {
+                "x": -0.58,
+                "y": 0.62,
+                "z": -0.98
+              },
+              "focal_length_mm": 50,
+              "aperture_f_stop": 1.8,
+              "focus_distance_m": 1.52,
+              "easing": "ease_in_out"
+            },
+            {
+              "time_offset_seconds": 2.75,
+              "position": {
+                "x": -1.78,
+                "y": 0.86,
+                "z": -1.78
+              },
+              "look_at": {
+                "x": -0.58,
+                "y": 0.62,
+                "z": -0.98
+              },
+              "focal_length_mm": 50,
+              "aperture_f_stop": 1.8,
+              "focus_distance_m": 1.34,
+              "easing": "ease_out"
+            }
+          ]
+        }
+      },
+      {
+        "id": "shot_loft_library_reverse",
+        "camera_name": "CAM4_WalnutLibraryReverse",
+        "start_seconds": 11.25,
+        "duration_seconds": 2.75,
+        "primary_subject": "loft_shelf_bust",
+        "framing": "MediumShot",
+        "composition": "Centered",
+        "camera_position": {
+          "x": 2.15,
+          "y": 1.46,
+          "z": -0.85
+        },
+        "look_at_target": {
+          "x": -0.65,
+          "y": 1.42,
+          "z": 4.25
+        },
+        "optics": {
+          "focal_length_mm": 38,
+          "aperture_f_stop": 2.0,
+          "focus_distance_meters": 5.1
+        },
+        "motion_track": {
+          "movement_verb": "Static",
+          "keyframes": [
+            {
+              "time_offset_seconds": 0.0,
+              "position": {
+                "x": 2.15,
+                "y": 1.46,
+                "z": -0.85
+              },
+              "look_at": {
+                "x": -0.65,
+                "y": 1.42,
+                "z": 4.25
+              },
+              "focal_length_mm": 38,
+              "aperture_f_stop": 2.0,
+              "focus_distance_m": 5.1,
+              "easing": "ease_in_out"
+            }
+          ]
+        }
+      }
+    ],
+    "transitions": [
+      {
+        "from_shot_id": "shot_loft_architectural_wide",
+        "to_shot_id": "shot_loft_window_portrait",
+        "type": "CrossDissolve",
+        "duration_seconds": 0.4
+      },
+      {
+        "from_shot_id": "shot_loft_window_portrait",
+        "to_shot_id": "shot_loft_table_macro",
+        "type": "HardCut",
+        "duration_seconds": 0.0
+      },
+      {
+        "from_shot_id": "shot_loft_table_macro",
+        "to_shot_id": "shot_loft_library_reverse",
+        "type": "CrossDissolve",
+        "duration_seconds": 0.5
+      }
+    ],
+    "audio_beats": [
+      {
+        "timestamp_seconds": 0.0,
+        "beat_index": 0,
+        "intensity": 0.5,
+        "cue_tag": "morning_loft_ambience"
+      },
+      {
+        "timestamp_seconds": 4.0,
+        "beat_index": 1,
+        "intensity": 0.75,
+        "cue_tag": "window_dialogue_beat"
+      },
+      {
+        "timestamp_seconds": 8.5,
+        "beat_index": 2,
+        "intensity": 0.4,
+        "cue_tag": "espresso_pour_foley"
+      },
+      {
+        "timestamp_seconds": 11.25,
+        "beat_index": 3,
+        "intensity": 0.65,
+        "cue_tag": "library_gallery_hold"
+      }
+    ],
+    "blocking_paths": [
+      {
+        "actor_id": "actor_1",
+        "avoid_obstacles": true,
+        "collision_radius_m": 0.45,
+        "waypoints": [
+          {
+            "time_seconds": 0.0,
+            "position": {
+              "x": -0.4,
+              "y": 0.0,
+              "z": -1.8
+            },
+            "gait": "idle"
+          },
+          {
+            "time_seconds": 5.0,
+            "position": {
+              "x": 1.2,
+              "y": 0.0,
+              "z": -2.4
+            },
+            "gait": "walk",
+            "facing_actor": "actor_2"
+          }
+        ]
+      },
+      {
+        "actor_id": "actor_2",
+        "avoid_obstacles": true,
+        "collision_radius_m": 0.45,
+        "waypoints": [
+          {
+            "time_seconds": 0.0,
+            "position": {
+              "x": 2.4,
+              "y": 0.0,
+              "z": -1.4
+            },
+            "gait": "idle",
+            "facing_actor": "actor_1"
+          }
+        ]
+      }
+    ]
+  }
+}

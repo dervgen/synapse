@@ -1,0 +1,74 @@
+{
+  "schema_version": "avatar_stage_cinema_pack.v1",
+  "rfc_id": "RFC 0114",
+  "vignette_id": "MV-P5-02",
+  "pillar": "P5",
+  "subdomain": "P5.2",
+  "scene_id": "vignette:mv-p5-02_cinema_rainstorm_streaks_lens_drops",
+  "title": "Downpour Rainstorm, Backlit Rain Streaks, Splash Crowns & Sliding Lens Droplets",
+  "pack_group": "weather_ground_tier",
+  "covered_effects": [
+    "VFX-D06-001",
+    "VFX-D09-004"
+  ],
+  "license_tier": "permissive",
+  "asset_tier": "cc0_cinema_substitute",
+  "drive_refs": [
+    "gdrive:/dervgen/data/cg/materials/ambientcg_8k_png/PavingStones138_8K-PNG.zip",
+    "gdrive:/dervgen/data/cg/materials/ambientcg_8k_png/Metal038_8K-PNG.zip",
+    "gdrive:/dervgen/data/common/hdri/polyhaven_8k_exr/shanghai_bund_8k.exr"
+  ],
+  "still_spec": {
+    "cameras": [
+      "cam01_establishing_35mm",
+      "cam02_grazing_50mm",
+      "cam03_macro_85mm_f1_8",
+      "cam04_rim_24mm"
+    ],
+    "review_resolution": [
+      1280,
+      720
+    ],
+    "release_resolution": [
+      1920,
+      1080
+    ],
+    "offline_spp": {
+      "review": 64,
+      "release": 128
+    },
+    "luma_range": [
+      0.18,
+      0.46
+    ],
+    "max_clip_ratio": 0.02
+  },
+  "video_spec": {
+    "fps": 24,
+    "shutter_angle_deg": 180.0,
+    "frame_count": 72,
+    "resolution": [
+      960,
+      540
+    ],
+    "offline_spp": 48,
+    "require_inter_frame_diff": true,
+    "max_tsi": 0.015,
+    "motion_script": "Drizzle intensifies into driving wind-slanted downpour under backlit lamp as steps darken and lens raindrops slide across bokeh",
+    "physics_telemetry_assertions": [
+      "rain_streak_motion_blur_present",
+      "surface_wetness_monotonic_rise",
+      "lens_droplet_refraction_active"
+    ]
+  },
+  "tracks": {
+    "offline_t5": true,
+    "realtime_tiers": [
+      "T4",
+      "T3",
+      "T2",
+      "T0"
+    ]
+  },
+  "upstream_relpath": "catalog/vignettes/p5/mv-p5-02/vignette.spec.json"
+}

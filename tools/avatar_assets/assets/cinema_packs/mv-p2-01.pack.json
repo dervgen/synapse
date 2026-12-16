@@ -1,0 +1,74 @@
+{
+  "schema_version": "avatar_stage_cinema_pack.v1",
+  "rfc_id": "RFC 0114",
+  "vignette_id": "MV-P2-01",
+  "pillar": "P2",
+  "subdomain": "P2.1",
+  "scene_id": "vignette:mv-p2-01_cinema_haute_joaillerie_gems",
+  "title": "Haute Joaillerie Showcase: Diamond Dispersion, Emeralds, 18K Gold & Watch",
+  "pack_group": "wardrobe_jewelry",
+  "covered_effects": [
+    "VFX-D08-004"
+  ],
+  "license_tier": "permissive",
+  "asset_tier": "cc0_cinema_substitute",
+  "drive_refs": [
+    "gdrive:/dervgen/data/cg/models/khronos_pbr_extended/glb/ChronographWatch.glb",
+    "gdrive:/dervgen/data/cg/materials/ambientcg_8k_png/Marble016_8K-PNG.zip",
+    "gdrive:/dervgen/data/common/hdri/polyhaven_8k_exr/studio_small_08_8k.exr",
+    "gdrive:/dervgen/data/cg/materials/epfl_rgl_brdf/epfl_rgl_measured_brdf.tar.zst"
+  ],
+  "still_spec": {
+    "cameras": [
+      "cam01_establishing_35mm",
+      "cam02_grazing_50mm",
+      "cam03_macro_85mm_f1_8",
+      "cam04_rim_24mm"
+    ],
+    "review_resolution": [
+      1280,
+      720
+    ],
+    "release_resolution": [
+      1920,
+      1080
+    ],
+    "offline_spp": {
+      "review": 64,
+      "release": 128
+    },
+    "luma_range": [
+      0.18,
+      0.48
+    ],
+    "max_clip_ratio": 0.02
+  },
+  "video_spec": {
+    "fps": 24,
+    "shutter_angle_deg": 180.0,
+    "frame_count": 72,
+    "resolution": [
+      960,
+      540
+    ],
+    "offline_spp": 48,
+    "require_inter_frame_diff": true,
+    "max_tsi": 0.015,
+    "motion_script": "90-deg macro slider arc with narrow spotlight sweep igniting chromatic diamond fire caustics across black velvet",
+    "physics_telemetry_assertions": [
+      "diamond_tir_bounces_ge_6",
+      "chromatic_dispersion_delta_gt_0.04",
+      "metal_anisotropy_lobe_verified"
+    ]
+  },
+  "tracks": {
+    "offline_t5": true,
+    "realtime_tiers": [
+      "T4",
+      "T3",
+      "T2",
+      "T0"
+    ]
+  },
+  "upstream_relpath": "catalog/vignettes/p2/mv-p2-01/vignette.spec.json"
+}
