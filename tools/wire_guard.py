@@ -597,7 +597,9 @@ def main(argv: list[str] | None = None) -> int:
         for e in rfc78_errors:
             print(f"  FAIL: {e}")
     else:
-        print("  OK: SYN-RFC-0078 stages and Studio/asset-forge JSON summary keys verified")
+        print(
+            "  OK: SYN-RFC-0078 stages and grand-studio workshop-asset JSON summary keys verified"
+        )
 
     # --- Section 13: SYN-RFC-0079 SkinWrinkleSystem-v1 contract parity ---
     print()

@@ -7,7 +7,8 @@ import os
 import sys
 import tempfile
 import types
-import unittest
+
+import pytest
 
 
 def _load_ai_mesh_ingest():
@@ -25,6 +26,7 @@ def _has_real_trimesh() -> bool:
     try:
         import numpy  # noqa: F401
         import trimesh  # noqa: F401
+
         return True
     except Exception:
         return False
@@ -105,7 +107,7 @@ class _FakeScene:
             f.write(b"glTF\x02\x00\x00\x00\x0c\x00\x00\x00")
 
 
-class TestAiMeshIngestPreserveHierarchy(unittest.TestCase):
+class TestAiMeshIngestPreserveHierarchy:
     def test_preserve_hierarchy_and_ground_align_y_min_zero(self) -> None:
         if _has_real_trimesh():
             import trimesh
@@ -128,23 +130,23 @@ class TestAiMeshIngestPreserveHierarchy(unittest.TestCase):
                 rep_preserved = mod.process_ai_mesh(
                     in_path, out_preserved, ground_align=True, preserve_hierarchy=True
                 )
-                self.assertTrue(rep_preserved["preserved_hierarchy"])
-                self.assertEqual(rep_preserved["node_count"], 2)
-                self.assertAlmostEqual(rep_preserved["bounds_min"][1], 0.0, places=4)
+                assert rep_preserved["preserved_hierarchy"]
+                assert rep_preserved["node_count"] == 2
+                assert rep_preserved["bounds_min"][1] == pytest.approx(0.0, abs=1e-4)
                 reloaded = trimesh.load(out_preserved, force="scene")
-                self.assertGreaterEqual(len(reloaded.graph.nodes_geometry), 2)
+                assert len(reloaded.graph.nodes_geometry) >= 2
 
                 rep_flat = mod.process_ai_mesh(
                     in_path, out_flat, ground_align=True, preserve_hierarchy=False
                 )
-                self.assertNotIn("preserved_hierarchy", rep_flat)
-                self.assertAlmostEqual(rep_flat["bounds_min"][1], 0.0, places=4)
+                assert "preserved_hierarchy" not in rep_flat
+                assert rep_flat["bounds_min"][1] == pytest.approx(0.0, abs=1e-4)
             return
 
         # Deterministic pure-Python fallback when trimesh wheel is not installed on host.
         class _Vec(list):
             def __add__(self, other):
-                return _Vec([a + b for a, b in zip(self, other)])
+                return _Vec([a + b for a, b in zip(self, other, strict=True)])
 
             def __truediv__(self, scalar):
                 return _Vec([a / scalar for a in self])
@@ -217,10 +219,10 @@ class TestAiMeshIngestPreserveHierarchy(unittest.TestCase):
                 rep = mod.process_ai_mesh(
                     in_path, out_path, ground_align=True, preserve_hierarchy=True
                 )
-                self.assertTrue(rep["preserved_hierarchy"])
-                self.assertEqual(rep["node_count"], 2)
-                self.assertAlmostEqual(rep["bounds_min"][1], 0.0, places=4)
-                self.assertTrue(os.path.exists(out_path))
+                assert rep["preserved_hierarchy"]
+                assert rep["node_count"] == 2
+                assert abs(rep["bounds_min"][1]) < 1e-4
+                assert os.path.exists(out_path)
         finally:
             if saved_np is not None:
                 sys.modules["numpy"] = saved_np
@@ -230,7 +232,3 @@ class TestAiMeshIngestPreserveHierarchy(unittest.TestCase):
                 sys.modules["trimesh"] = saved_tm
             else:
                 sys.modules.pop("trimesh", None)
-
-
-if __name__ == "__main__":
-    unittest.main()

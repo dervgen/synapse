@@ -78,7 +78,7 @@ def check_git_isolation(repo_root: Path = REPO_ROOT) -> list[str]:
     if not (repo_root / ".git").exists():
         return []
     try:
-        proc = subprocess.run(
+        proc = subprocess.run(  # noqa: S603
             ["git", "-C", str(repo_root), "ls-files", "--", "assets/research"],
             capture_output=True,
             text=True,

@@ -264,7 +264,7 @@ def run_verification(
         ),
         _run_ext_check(
             "rfc0078_wgp_4repo",
-            "wgp+aether+forgekit+asset-forge",
+            "wgp+aether+forgekit+grand-studio",
             "check_rfc0078_wgp_four_repo",
             root,
         ),

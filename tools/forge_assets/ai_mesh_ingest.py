@@ -11,10 +11,12 @@ before loading into MoldForge or fulgur-3d pipelines:
   5. Validates watertightness and outputs a structured topology report
 """
 
+import argparse
 import os
 import sys
-import argparse
+
 import numpy as np
+
 
 def process_ai_mesh(
     input_path: str,
@@ -26,21 +28,28 @@ def process_ai_mesh(
     try:
         import trimesh
     except ImportError:
-        print("Error: 'trimesh' is required for mesh preprocessing. Please install with: pip install trimesh[easy]", file=sys.stderr)
+        print(
+            "Error: 'trimesh' is required for mesh preprocessing. Please install with: pip install trimesh[easy]",
+            file=sys.stderr,
+        )
         sys.exit(1)
 
     if not os.path.exists(input_path):
         raise FileNotFoundError(f"Input file not found: {input_path}")
 
     print(f"[MoldForge Ingest] Loading raw mesh: {input_path}")
-    loaded = trimesh.load(input_path, force='scene' if preserve_hierarchy else 'mesh')
+    loaded = trimesh.load(input_path, force="scene" if preserve_hierarchy else "mesh")
 
     # Preserve multi-node hierarchy without collapsing into a single flat mesh (PLAN-0238 PR-238-04)
     if preserve_hierarchy and isinstance(loaded, trimesh.Scene):
         if len(loaded.geometry) == 0:
             raise ValueError("Empty geometry scene.")
-        initial_verts = sum(len(g.vertices) for g in loaded.geometry.values() if isinstance(g, trimesh.Trimesh))
-        initial_faces = sum(len(g.faces) for g in loaded.geometry.values() if isinstance(g, trimesh.Trimesh))
+        initial_verts = sum(
+            len(g.vertices) for g in loaded.geometry.values() if isinstance(g, trimesh.Trimesh)
+        )
+        initial_faces = sum(
+            len(g.faces) for g in loaded.geometry.values() if isinstance(g, trimesh.Trimesh)
+        )
         for geom in loaded.geometry.values():
             if not isinstance(geom, trimesh.Trimesh):
                 continue
@@ -68,21 +77,43 @@ def process_ai_mesh(
             "node_count": len(node_names),
             "initial_vertices": initial_verts,
             "initial_faces": initial_faces,
-            "final_vertices": sum(len(g.vertices) for g in loaded.geometry.values() if isinstance(g, trimesh.Trimesh)),
-            "final_faces": sum(len(g.faces) for g in loaded.geometry.values() if isinstance(g, trimesh.Trimesh)),
+            "final_vertices": sum(
+                len(g.vertices) for g in loaded.geometry.values() if isinstance(g, trimesh.Trimesh)
+            ),
+            "final_faces": sum(
+                len(g.faces) for g in loaded.geometry.values() if isinstance(g, trimesh.Trimesh)
+            ),
             "filtered_floaters": 0,
-            "is_watertight": all(bool(g.is_watertight) for g in loaded.geometry.values() if isinstance(g, trimesh.Trimesh)),
-            "is_winding_consistent": all(bool(g.is_winding_consistent) for g in loaded.geometry.values() if isinstance(g, trimesh.Trimesh)),
+            "is_watertight": all(
+                bool(g.is_watertight)
+                for g in loaded.geometry.values()
+                if isinstance(g, trimesh.Trimesh)
+            ),
+            "is_winding_consistent": all(
+                bool(g.is_winding_consistent)
+                for g in loaded.geometry.values()
+                if isinstance(g, trimesh.Trimesh)
+            ),
             "extents_meters": [float(extents[0]), float(extents[1]), float(extents[2])],
-            "bounds_min": [float(final_bounds[0][0]), float(final_bounds[0][1]), float(final_bounds[0][2])],
-            "bounds_max": [float(final_bounds[1][0]), float(final_bounds[1][1]), float(final_bounds[1][2])],
+            "bounds_min": [
+                float(final_bounds[0][0]),
+                float(final_bounds[0][1]),
+                float(final_bounds[0][2]),
+            ],
+            "bounds_max": [
+                float(final_bounds[1][0]),
+                float(final_bounds[1][1]),
+                float(final_bounds[1][2]),
+            ],
         }
 
     # Convert Scene to single Trimesh if necessary
     if isinstance(loaded, trimesh.Scene):
         if len(loaded.geometry) == 0:
             raise ValueError("Empty geometry scene.")
-        mesh = trimesh.util.concatenate([g for g in loaded.geometry.values() if isinstance(g, trimesh.Trimesh)])
+        mesh = trimesh.util.concatenate(
+            [g for g in loaded.geometry.values() if isinstance(g, trimesh.Trimesh)]
+        )
     else:
         mesh = loaded
 
@@ -135,30 +166,54 @@ def process_ai_mesh(
         "is_watertight": bool(mesh.is_watertight),
         "is_winding_consistent": bool(mesh.is_winding_consistent),
         "extents_meters": [float(extents[0]), float(extents[1]), float(extents[2])],
-        "bounds_min": [float(final_bounds[0][0]), float(final_bounds[0][1]), float(final_bounds[0][2])],
-        "bounds_max": [float(final_bounds[1][0]), float(final_bounds[1][1]), float(final_bounds[1][2])],
+        "bounds_min": [
+            float(final_bounds[0][0]),
+            float(final_bounds[0][1]),
+            float(final_bounds[0][2]),
+        ],
+        "bounds_max": [
+            float(final_bounds[1][0]),
+            float(final_bounds[1][1]),
+            float(final_bounds[1][2]),
+        ],
     }
 
     # 6. Save Normalized Mesh
     os.makedirs(os.path.dirname(os.path.abspath(output_path)), exist_ok=True)
     mesh.export(output_path)
 
-    print(f"\n[MoldForge Ingest] Normalization completed successfully:")
-    print(f"  - Faces: {initial_faces:,} -> {report['final_faces']:,} (Removed {initial_faces - report['final_faces']} dirty/floater faces)")
+    print("\n[MoldForge Ingest] Normalization completed successfully:")
+    print(
+        f"  - Faces: {initial_faces:,} -> {report['final_faces']:,} (Removed {initial_faces - report['final_faces']} dirty/floater faces)"
+    )
     print(f"  - Vertices: {initial_verts:,} -> {report['final_vertices']:,}")
     print(f"  - Watertight: {report['is_watertight']}")
-    print(f"  - Bounding Box: {extents[0]:.3f}m x {extents[1]:.3f}m x {extents[2]:.3f}m (W x H x D)")
+    print(
+        f"  - Bounding Box: {extents[0]:.3f}m x {extents[1]:.3f}m x {extents[2]:.3f}m (W x H x D)"
+    )
     print(f"  - Exported To: {output_path}\n")
 
     return report
+
 
 def main():
     parser = argparse.ArgumentParser(description="MoldForge AI Mesh Ingestion Preprocessor")
     parser.add_argument("input", help="Path to input raw AI mesh (.glb, .obj, .ply)")
     parser.add_argument("output", help="Path to output cleaned & normalized mesh (.glb, .obj)")
-    parser.add_argument("--min-ratio", type=float, default=0.01, help="Min component face ratio to keep (default: 0.01)")
-    parser.add_argument("--no-ground", action="store_true", help="Do not align bottom of mesh to Y=0")
-    parser.add_argument("--preserve-hierarchy", action="store_true", help="Preserve multi-node glTF scene graph instead of merging into a single flat mesh")
+    parser.add_argument(
+        "--min-ratio",
+        type=float,
+        default=0.01,
+        help="Min component face ratio to keep (default: 0.01)",
+    )
+    parser.add_argument(
+        "--no-ground", action="store_true", help="Do not align bottom of mesh to Y=0"
+    )
+    parser.add_argument(
+        "--preserve-hierarchy",
+        action="store_true",
+        help="Preserve multi-node glTF scene graph instead of merging into a single flat mesh",
+    )
 
     args = parser.parse_args()
     process_ai_mesh(
@@ -169,5 +224,6 @@ def main():
         preserve_hierarchy=args.preserve_hierarchy,
     )
 
-if __name__ == '__main__':
+
+if __name__ == "__main__":
     main()

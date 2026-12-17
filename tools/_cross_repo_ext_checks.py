@@ -160,9 +160,11 @@ def check_tecton_command_ir(
 def check_rfc0078_wgp_four_repo(
     siblings_root: Path,
 ) -> tuple[str, list[str], list[str], dict[str, Any]]:
-    """Verify SYN-RFC-0078 parity across wgp, aether, forgekit, and asset-forge."""
+    """Verify SYN-RFC-0078 parity across wgp, aether, forgekit, and grand-studio."""
     wgp_verifier = siblings_root / "wgp" / "python" / "wgp" / "geo_verifier.py"
     wgp_schema = siblings_root / "wgp" / "schema" / "wgp_geo_blueprint.schema.json"
+    wgp_schema_val = siblings_root / "wgp" / "python" / "wgp" / "_schema_validation.py"
+    wgp_pkg_schema = siblings_root / "wgp" / "schema" / "wgp_world_package.schema.json"
     aether_oracle = siblings_root / "aether" / "tools" / "wgp_profile_sweep_oracle.cc"
     forgekit_gw = (
         siblings_root
@@ -173,10 +175,24 @@ def check_rfc0078_wgp_four_repo(
         / "gateway"
         / "blueprint_handler.go"
     )
-    af_client = siblings_root / "asset-forge" / "src" / "core" / "blueprintGatewayClient.ts"
-    files = [str(p) for p in (wgp_verifier, wgp_schema, aether_oracle, forgekit_gw, af_client)]
-    if not all(
-        p.is_file() for p in (wgp_verifier, wgp_schema, aether_oracle, forgekit_gw, af_client)
+    af_client = (
+        siblings_root
+        / "grand-studio"
+        / "packages"
+        / "workshop-asset"
+        / "src"
+        / "core"
+        / "blueprintGatewayClient.ts"
+    )
+    has_legacy_wgp = wgp_verifier.is_file() and wgp_schema.is_file()
+    has_slim_wgp = wgp_schema_val.is_file() and wgp_pkg_schema.is_file()
+    wgp_files = [wgp_verifier, wgp_schema] if has_legacy_wgp else [wgp_schema_val, wgp_pkg_schema]
+    files = [str(p) for p in (*wgp_files, aether_oracle, forgekit_gw, af_client)]
+    if not (
+        (has_legacy_wgp or has_slim_wgp)
+        and aether_oracle.is_file()
+        and forgekit_gw.is_file()
+        and af_client.is_file()
     ):
         return ("skipped", files, [], {})
 
@@ -188,11 +204,16 @@ def check_rfc0078_wgp_four_repo(
     )
 
     errors: list[str] = []
-    # 1. wgp schema & verifier checks
-    wgp_v_txt = wgp_verifier.read_text(encoding="utf-8")
-    for rule_id in ("NEG-WG01", "NEG-WG02", "NEG-WG03", "NEG-WG04"):
-        if rule_id not in wgp_v_txt:
-            errors.append(f"wgp geo_verifier.py missing {rule_id}")
+    # 1. wgp schema & verifier checks (supports both PLAN-0265 slimmed wgp and legacy layout)
+    if has_legacy_wgp:
+        wgp_v_txt = wgp_verifier.read_text(encoding="utf-8")
+        for rule_id in ("NEG-WG01", "NEG-WG02", "NEG-WG03", "NEG-WG04"):
+            if rule_id not in wgp_v_txt:
+                errors.append(f"wgp geo_verifier.py missing {rule_id}")
+    else:
+        wgp_sv_txt = wgp_schema_val.read_text(encoding="utf-8")
+        if "load_schema_validator" not in wgp_sv_txt:
+            errors.append("wgp _schema_validation.py missing load_schema_validator")
 
     # 2. aether profile_sweep oracle
     aether_txt = aether_oracle.read_text(encoding="utf-8")
@@ -205,7 +226,7 @@ def check_rfc0078_wgp_four_repo(
         if f'json:"{token}' not in gw_txt:
             errors.append(f"forgekit blueprint_handler.go missing JSON field {token!r}")
 
-    # 4. asset-forge blueprintGatewayClient.ts response field parity vs live Synapse summary dicts
+    # 4. grand-studio workshop-asset blueprintGatewayClient.ts response field parity vs live Synapse summary dicts
     af_txt = af_client.read_text(encoding="utf-8")
     probe_bp = WgpGeoBlueprint(
         blueprint_id="xrepo_probe",
@@ -231,9 +252,9 @@ def check_rfc0078_wgp_four_repo(
     compile_ts_keys = _extract_ts_keys("WgpCompileResponse")
     missing_compile = sorted(compile_ts_keys - set(compile_summary.keys()))
     if not compile_ts_keys:
-        errors.append("asset-forge blueprintGatewayClient.ts missing WgpCompileResponse")
+        errors.append("grand-studio blueprintGatewayClient.ts missing WgpCompileResponse")
     elif missing_compile:
-        errors.append(f"Synapse WgpCompileResponse missing asset-forge keys: {missing_compile}")
+        errors.append(f"Synapse WgpCompileResponse missing grand-studio keys: {missing_compile}")
 
     verify_ts_keys = _extract_ts_keys("WgpVerifyResponse")
     verify_sample_keys = {
@@ -246,9 +267,9 @@ def check_rfc0078_wgp_four_repo(
     }
     missing_verify = sorted(verify_ts_keys - verify_sample_keys)
     if not verify_ts_keys:
-        errors.append("asset-forge blueprintGatewayClient.ts missing WgpVerifyResponse")
+        errors.append("grand-studio blueprintGatewayClient.ts missing WgpVerifyResponse")
     elif missing_verify:
-        errors.append(f"Synapse WgpVerifyResponse missing asset-forge keys: {missing_verify}")
+        errors.append(f"Synapse WgpVerifyResponse missing grand-studio keys: {missing_verify}")
 
     decompose_ts_keys = _extract_ts_keys("WgpDecomposeResponse")
     decompose_sample_keys = {
@@ -262,9 +283,11 @@ def check_rfc0078_wgp_four_repo(
     }
     missing_decompose = sorted(decompose_ts_keys - decompose_sample_keys)
     if not decompose_ts_keys:
-        errors.append("asset-forge blueprintGatewayClient.ts missing WgpDecomposeResponse")
+        errors.append("grand-studio blueprintGatewayClient.ts missing WgpDecomposeResponse")
     elif missing_decompose:
-        errors.append(f"Synapse WgpDecomposeResponse missing asset-forge keys: {missing_decompose}")
+        errors.append(
+            f"Synapse WgpDecomposeResponse missing grand-studio keys: {missing_decompose}"
+        )
 
     return (
         "failed" if errors else "passed",
@@ -302,6 +325,21 @@ def check_fulgur_scene_ir_and_splat(
         errors.append("fulgur render_graph.py missing RenderGraph.bind_external_gaussians")
 
     m_ver = re.search(r"kSceneIRVersion\s*=\s*(\d+)", aether_txt)
+    if not m_ver:
+        aether_core_h = (
+            siblings_root
+            / "aether"
+            / "asset_ir"
+            / "include"
+            / "aether"
+            / "asset_ir"
+            / "scene_ir_core.h"
+        )
+        if aether_core_h.is_file():
+            files.append(str(aether_core_h))
+            m_ver = re.search(
+                r"kSceneIRVersion\s*=\s*(\d+)", aether_core_h.read_text(encoding="utf-8")
+            )
     max_scene_ir_ver = int(m_ver.group(1)) if m_ver else 0
     bridge_path = (
         Path(__file__).resolve().parent.parent

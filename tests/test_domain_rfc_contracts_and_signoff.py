@@ -262,7 +262,7 @@ def test_neg_m98_01_cross_repo_contract_verifier_passes_when_siblings_present() 
 
 
 def test_neg_m98_02_cli_json_matches_asset_forge_response_interfaces(tmp_path: Path) -> None:
-    """Verify WgpCompile/WgpVerify/WgpDecompose JSON outputs expose every asset-forge TS field."""
+    """Verify WgpCompile/WgpVerify/WgpDecompose JSON outputs expose every grand-studio workshop-asset TS field."""
     bp = WgpGeoBlueprint(
         wgp_version="2.1",
         blueprint_id="af_parity_cube",
@@ -301,7 +301,7 @@ def test_neg_m98_02_cli_json_matches_asset_forge_response_interfaces(tmp_path: P
         "glb_path",
         "manifest_path",
     ):
-        assert key in c_res, f"Missing asset-forge WgpCompileResponse key: {key}"
+        assert key in c_res, f"Missing grand-studio WgpCompileResponse key: {key}"
     assert c_res["vertex_count"] == c_res["total_vertices"] > 0
     assert c_res["face_count"] == c_res["total_faces"] > 0
     assert c_res["mesh_sha256"] == c_res["geometry_sha256"]
@@ -334,7 +334,7 @@ def test_neg_m98_02_cli_json_matches_asset_forge_response_interfaces(tmp_path: P
         "glb_path",
         "review_dashboard_path",
     ):
-        assert key in d_res, f"Missing asset-forge WgpDecomposeResponse key: {key}"
+        assert key in d_res, f"Missing grand-studio WgpDecomposeResponse key: {key}"
     assert isinstance(d_res["rounds_run"], int)
     assert d_res["review_dashboard_path"] == d_res["dashboard_md_path"]
 
@@ -388,7 +388,7 @@ def test_neg_m98_02_wgp_version_and_four_repo_cross_check() -> None:
 
     mod = load_cross_repo_verifier("_verify_cross_repo_m98_02")
     siblings = mod._default_siblings_root()
-    has_all = all((siblings / r).is_dir() for r in ("wgp", "aether", "forgekit", "asset-forge"))
+    has_all = all((siblings / r).is_dir() for r in ("wgp", "aether", "forgekit", "grand-studio"))
     code, report = mod.run_verification(siblings_root=siblings, require_siblings=has_all)
     assert code == 0, f"Cross-repo verification failed: {report}"
     chk = next(c for c in report["checks"] if c["check_id"] == "rfc0078_wgp_4repo")
