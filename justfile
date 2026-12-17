@@ -17,6 +17,7 @@ py-lint:
     PYTHONPATH=python python3 tools/architecture_hygiene_guard.py --check --json
     uv run python tools/wire_guard.py --check
     python3 tools/sync_ruff_ssot.py --check
+    python3 -m unittest tests/test_python_native_boundary.py -v
 
 py-test *args:
     uv run --extra dev pytest {{args}}
