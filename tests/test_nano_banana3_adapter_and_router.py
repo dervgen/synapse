@@ -44,7 +44,7 @@ def test_provider_router_registers_gemini_nano_banana_3_and_zero_gpu_slots() -> 
     assert NB3_MODEL_ID in CLOUD_CLOSED_PROVIDERS
     spec = CLOUD_CLOSED_PROVIDERS[NB3_MODEL_ID]
     assert spec.vendor == "google"
-    assert spec.endpoint_env_var == "GEMINI_API_KEY"
+    assert spec.endpoint_env_var == "DERVGEN_AI_GATEWAY_URL"
     assert spec.commercial_allowed is True
 
     router = ProviderRouter()

@@ -63,8 +63,10 @@ from dervgen_serving.schemas import (
 from dervgen_serving.studio_adapters import CommercialLicenseViolationError
 from dervgen_serving.synapse_contract import (
     HEADER_DERVGEN_CONTRACT,
+    ROUTE_SYNAPSE_JOBS_PREFIX,
     SYNAPSE_CONTRACT_ROUTES,
     SYNAPSE_CONTRACT_VERSION,
+    SynapseContractJobStore,
     dispatch_synapse_contract_request,
 )
 from dervgen_serving.vram_manager import (
@@ -156,6 +158,7 @@ class ServingEngine:
         self._lock = threading.Lock()
         self._gpu_exec_lock = threading.RLock()
         self._recent_receipts: OrderedDict[str, ServingJobStatus] = OrderedDict()
+        self._synapse_contract_jobs = SynapseContractJobStore()
         self._idempotency: OrderedDict[tuple[str, str], dict[str, Any]] = OrderedDict()
         if vram_manager is not None:
             self.gpu_profile = (gpu_profile or "custom").strip().lower()
@@ -768,6 +771,28 @@ class _ServingRequestHandler(BaseHTTPRequestHandler):
         if path == "/v1/models":
             self._send_json(int(HTTPStatus.OK), self.server.engine.list_models())
             return
+        if path.startswith(ROUTE_SYNAPSE_JOBS_PREFIX):
+            job_id = path[len(ROUTE_SYNAPSE_JOBS_PREFIX) :].strip()
+            receipt = self.server.engine._synapse_contract_jobs.get(job_id)
+            if receipt is None:
+                self._send_json(
+                    int(HTTPStatus.NOT_FOUND),
+                    {
+                        "contract_version": SYNAPSE_CONTRACT_VERSION,
+                        "state": "failed",
+                        "error": f"Unknown synapse contract job_id: {job_id}",
+                        "exit_code": 10,
+                        "training_allowed": False,
+                    },
+                    extra_headers={HEADER_DERVGEN_CONTRACT: SYNAPSE_CONTRACT_VERSION},
+                )
+                return
+            self._send_json(
+                int(HTTPStatus.OK),
+                receipt,
+                extra_headers={HEADER_DERVGEN_CONTRACT: SYNAPSE_CONTRACT_VERSION},
+            )
+            return
         if path.startswith("/v1/jobs/"):
             job_id = path[len("/v1/jobs/") :].strip()
             if not job_id:
@@ -1023,7 +1048,11 @@ class _ServingRequestHandler(BaseHTTPRequestHandler):
                 extra_headers={HEADER_DERVGEN_CONTRACT: SYNAPSE_CONTRACT_VERSION},
             )
             return
-        status_code, resp_body = dispatch_synapse_contract_request(path, body)
+        status_code, resp_body = dispatch_synapse_contract_request(
+            path,
+            body,
+            job_store=self.server.engine._synapse_contract_jobs,
+        )
         self._send_json(
             status_code,
             resp_body,
