@@ -167,7 +167,9 @@ def test_face_gnm_fit_drive_lookup_and_default_sha256_fail_closed(
             method="POST",
             payload={"inputs": {"landmarks_2d": encode_ndarray(lmk_dummy)}, "params": {}},
         )
-        assert sc_tampered == 503, f"Expected 503 for tampered weights, got {sc_tampered}: {body_tampered}"
+        assert sc_tampered == 503, (
+            f"Expected 503 for tampered weights, got {sc_tampered}: {body_tampered}"
+        )
 
         # Explicit GNM_HEAD_NPZ_SHA256 env var (injected by foundary) overrides verify_sha256=False
         monkeypatch.setenv("GNM_HEAD_NPZ_SHA256", "a" * 64)
@@ -179,7 +181,9 @@ def test_face_gnm_fit_drive_lookup_and_default_sha256_fail_closed(
                 "params": {"verify_sha256": False},
             },
         )
-        assert sc_env == 503, f"Expected 503 for GNM_HEAD_NPZ_SHA256 mismatch, got {sc_env}: {body_env}"
+        assert sc_env == 503, (
+            f"Expected 503 for GNM_HEAD_NPZ_SHA256 mismatch, got {sc_env}: {body_env}"
+        )
     finally:
         server.shutdown()
         server.server_close()
