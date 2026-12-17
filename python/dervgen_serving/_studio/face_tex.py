@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import importlib
 import importlib.util
+import os
 from collections import deque
 from pathlib import Path
 from typing import Any
@@ -67,6 +68,30 @@ class FaceGnmFitServingAdapter(Base3DModelAdapter):
         "skinning_weights",
     )
 
+    def _find_weight_file(self) -> Path | None:
+        """Locate GNM v3.0 weights from CAS, SYNAPSE_GNM_WEIGHTS_PATH, or mounted Drive/models."""
+        found = super()._find_weight_file()
+        if found is not None:
+            return found
+        from synapse.recon.face_tex.gnm_model import GNM_HEAD_DRIVE_RELPATH
+
+        env_path = os.environ.get("SYNAPSE_GNM_WEIGHTS_PATH", "").strip()
+        if env_path:
+            cand = Path(env_path).expanduser()
+            if cand.is_file():
+                return cand.resolve()
+        models_root = os.environ.get("DERVGEN_MODELS_ROOT", "").strip()
+        if models_root:
+            cand = Path(models_root).expanduser() / GNM_HEAD_DRIVE_RELPATH
+            if cand.is_file():
+                return cand.resolve()
+        drive_root = os.environ.get("DERVGEN_DRIVE_ROOT", "").strip()
+        if drive_root:
+            cand = Path(drive_root).expanduser() / "data" / "models" / GNM_HEAD_DRIVE_RELPATH
+            if cand.is_file():
+                return cand.resolve()
+        return None
+
     def weights_ready(self) -> bool:
         """Ready only when a custom/worker runner or CAS ``.npz`` checkpoint is materialized."""
         if self._runner is not None:
@@ -106,7 +131,18 @@ class FaceGnmFitServingAdapter(Base3DModelAdapter):
                 ),
             )
 
-        sha256_hex = self._verify_cas_weight_integrity(weight_path, params)
+        from synapse.recon.face_tex.gnm_model import GNM_HEAD_SHA256
+
+        verify_official_sha = bool(params.get("verify_sha256", True))
+        env_locked_sha = os.environ.get("GNM_HEAD_NPZ_SHA256", "").strip()
+        effective_params = dict(params)
+        if not str(effective_params.get("expected_sha256", "")).strip():
+            if env_locked_sha:
+                effective_params["expected_sha256"] = env_locked_sha
+            elif verify_official_sha:
+                effective_params["expected_sha256"] = GNM_HEAD_SHA256
+
+        sha256_hex = self._verify_cas_weight_integrity(weight_path, effective_params)
         self._load_and_validate_state(weight_path)
 
         require_gpu_refine = bool(params.get("require_gpu_refine", False))
@@ -142,12 +178,7 @@ class FaceGnmFitServingAdapter(Base3DModelAdapter):
         rolls = inputs.get("rolls_deg") or [0.0] * n_frames
 
         from synapse.recon.face_tex.fitting import GnmNumpyBaFitter
-        from synapse.recon.face_tex.gnm_model import GNM_HEAD_SHA256
         from synapse.recon.face_tex.schemas import FaceKeyframe, FaceTexConfig
-
-        verify_official_sha = bool(
-            params.get("verify_sha256", sha256_hex.lower() == GNM_HEAD_SHA256.lower())
-        )
 
         def _build_keyframe(fi: int) -> FaceKeyframe:
             img_i = (

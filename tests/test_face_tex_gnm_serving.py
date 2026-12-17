@@ -124,6 +124,67 @@ def test_face_gnm_fit_route_registration_and_fail_closed_503(tmp_path: Path) -> 
         server.server_close()
 
 
+def test_face_gnm_fit_drive_lookup_and_default_sha256_fail_closed(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Q127-04: Adapter discovers Drive/models mirror and fails closed HTTP 503 on tampered weights."""
+    monkeypatch.delenv("SYNAPSE_GNM_WEIGHTS_PATH", raising=False)
+    monkeypatch.delenv("DERVGEN_MODELS_ROOT", raising=False)
+    monkeypatch.delenv("GNM_HEAD_NPZ_SHA256", raising=False)
+
+    drive_root = tmp_path / "MyDrive" / "dervgen"
+    drive_npz = drive_root / "data" / "models" / "google" / "gnm-v3" / "v3_0" / "gnm_head.npz"
+    drive_npz.parent.mkdir(parents=True)
+    # Write syntactically valid .npz with non-official SHA-256 (simulating tampered checkpoint)
+    np.savez(
+        drive_npz,
+        template_vertex_positions=np.zeros((4, 3), dtype=np.float32),
+        vertex_identity_basis=np.zeros((2, 4, 3), dtype=np.float32),
+        expression_basis=np.zeros((2, 4, 3), dtype=np.float32),
+        skinning_weights=np.ones((4, 4), dtype=np.float32),
+    )
+    monkeypatch.setenv("DERVGEN_DRIVE_ROOT", str(drive_root))
+
+    adapter = FaceGnmFitServingAdapter(cas_dir=tmp_path / "empty_cas", allow_mock=False)
+    assert adapter.weights_ready() is True
+    assert adapter._find_weight_file() == drive_npz.resolve()
+
+    # Tampered weights MUST fail closed with HTTP 503 even when caller omits verify_sha256/expected_sha256
+    server = create_http_server(
+        "127.0.0.1",
+        0,
+        cas_dir=tmp_path / "empty_cas",
+        allow_mock=False,
+        gpu_profile="t4",
+    )
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    try:
+        base = f"http://127.0.0.1:{server.server_address[1]}"
+        lmk_dummy = np.zeros((1, 68, 2), dtype=np.float32)
+        sc_tampered, body_tampered = _http_json(
+            f"{base}/v1/face_gnm_fit",
+            method="POST",
+            payload={"inputs": {"landmarks_2d": encode_ndarray(lmk_dummy)}, "params": {}},
+        )
+        assert sc_tampered == 503, f"Expected 503 for tampered weights, got {sc_tampered}: {body_tampered}"
+
+        # Explicit GNM_HEAD_NPZ_SHA256 env var (injected by foundary) overrides verify_sha256=False
+        monkeypatch.setenv("GNM_HEAD_NPZ_SHA256", "a" * 64)
+        sc_env, body_env = _http_json(
+            f"{base}/v1/face_gnm_fit",
+            method="POST",
+            payload={
+                "inputs": {"landmarks_2d": encode_ndarray(lmk_dummy)},
+                "params": {"verify_sha256": False},
+            },
+        )
+        assert sc_env == 503, f"Expected 503 for GNM_HEAD_NPZ_SHA256 mismatch, got {sc_env}: {body_env}"
+    finally:
+        server.shutdown()
+        server.server_close()
+
+
 def _try_resolve_real_gnm() -> Path | None:
     try:
         return resolve_gnm_weights_path(verify_sha256=True)
