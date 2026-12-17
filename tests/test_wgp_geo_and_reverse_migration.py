@@ -490,3 +490,90 @@ def test_neg_265_06_nb3_multiplane_anti_distillation_exit_code_42() -> None:
                 "layers": [{"layer_id": "bg", "z_distance_m": 100.0}],
             }
         )
+
+
+def test_wgp_bridge_works_with_slim_wgp_without_legacy_geo_verifier(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """R265R-06: verify_blueprint_and_world_via_wgp must NOT crash on slim wgp@0.10.x (no wgp.geo_verifier)."""
+    import types
+
+    from synapse.recon.wgp_geo import GeoPart, PrimOp, WgpGeoBlueprint
+    from synapse.recon.wgp_geo import wgp_bridge as wb
+
+    slim_wgp = types.SimpleNamespace(World=object)
+    monkeypatch.setattr(wb, "_wgp_mod", slim_wgp)
+    assert wb.has_native_wgp() is True
+
+    bp = WgpGeoBlueprint(
+        blueprint_id="slim_bridge_probe",
+        category="calibration.prop",
+        metric_bbox_m=(0.2, 0.2, 0.2),
+        parts=[GeoPart(part_id="box0", operator=PrimOp(kind="box", size_m=(0.1, 0.1, 0.1)))],
+    )
+    res = wb.verify_blueprint_and_world_via_wgp(bp, strict_wgp=True)
+    assert res["verifier"] == "wgp+synapse"
+    assert res["unsat_core_ids"] == []
+
+
+def test_serving_reverse_extract_route_matches_grand_studio_bff_contract(tmp_path: Path) -> None:
+    """R265R-06: POST /v1/reverse/extract serves grand-studio :8091 BFF & fails closed on bad inputs."""
+    import json
+    import threading
+    import urllib.error
+    import urllib.request
+
+    from dervgen_serving.server import create_http_server
+
+    server = create_http_server(host="127.0.0.1", port=0, cas_dir=tmp_path, allow_mock=True)
+    port = server.server_address[1]
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    try:
+        url = f"http://127.0.0.1:{port}/v1/reverse/extract"
+
+        def _post(payload: dict) -> tuple[int, dict]:
+            req = urllib.request.Request(
+                url,
+                data=json.dumps(payload).encode("utf-8"),
+                headers={"Content-Type": "application/json"},
+                method="POST",
+            )
+            try:
+                with urllib.request.urlopen(req, timeout=5) as resp:
+                    return resp.status, json.loads(resp.read().decode("utf-8"))
+            except urllib.error.HTTPError as err:
+                return err.code, json.loads(err.read().decode("utf-8"))
+
+        status, body = _post(
+            {
+                "work_id": "novel_plan0265",
+                "corpus_uri": "vault://books/novel_01.txt",
+                "tenant_id": "tenant_alpha",
+                "extraction_route": "fullbook_outline",
+                "chapter_range": [1, 20],
+                "genre_profiles": ["xianxia"],
+            }
+        )
+        assert status == 202
+        assert body["status"] == "accepted"
+        assert body["job_id"].startswith("synrev_")
+        assert body["work_id"] == "novel_plan0265"
+        assert body["backend"] == "synapse.reverse"
+
+        # Fail-closed negative: path traversal in corpus_uri -> 400
+        bad_status, _ = _post({"work_id": "w1", "corpus_uri": "vault://../etc/passwd"})
+        assert bad_status == 400
+
+        # Fail-closed negative: inverted chapter_range -> 400
+        bad_range, _ = _post(
+            {
+                "work_id": "w1",
+                "corpus_uri": "vault://books/ok.txt",
+                "chapter_range": [10, 5],
+            }
+        )
+        assert bad_range == 400
+    finally:
+        server.shutdown()
+        server.server_close()

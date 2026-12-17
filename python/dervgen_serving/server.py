@@ -898,12 +898,108 @@ class _ServingRequestHandler(BaseHTTPRequestHandler):
                 result["callback_error"] = str(cb_exc)
         self._send_json(int(HTTPStatus.OK), result)
 
+    def _handle_reverse_extract_route(self) -> None:
+        """Handle ``POST /v1/reverse/extract`` forwarded by grand-studio :8091 Go BFF (PLAN-0265)."""
+        try:
+            body = self._read_json_body()
+        except Exception as exc:
+            self._send_json(
+                int(HTTPStatus.BAD_REQUEST),
+                {"status": "error", "error_message": str(exc)},
+            )
+            return
+
+        work_id = str(body.get("work_id", "")).strip()
+        corpus_uri = str(body.get("corpus_uri", "")).strip()
+        if not work_id or not corpus_uri or ".." in corpus_uri:
+            self._send_json(
+                int(HTTPStatus.BAD_REQUEST),
+                {
+                    "status": "error",
+                    "error_message": "work_id and safe corpus_uri (without '..') are required.",
+                },
+            )
+            return
+
+        chapter_range = body.get("chapter_range")
+        if chapter_range is not None and (
+            not isinstance(chapter_range, list)
+            or len(chapter_range) != 2
+            or not all(isinstance(v, int) and not isinstance(v, bool) for v in chapter_range)
+            or chapter_range[0] < 1
+            or chapter_range[1] < chapter_range[0]
+        ):
+            self._send_json(
+                int(HTTPStatus.BAD_REQUEST),
+                {
+                    "status": "error",
+                    "error_message": "chapter_range must be a 2-element [start, end] integer list with 1 <= start <= end.",
+                },
+            )
+            return
+
+        genre_profiles = body.get("genre_profiles")
+        if genre_profiles is not None and (
+            not isinstance(genre_profiles, list)
+            or not all(isinstance(g, str) and g.strip() for g in genre_profiles)
+        ):
+            self._send_json(
+                int(HTTPStatus.BAD_REQUEST),
+                {
+                    "status": "error",
+                    "error_message": "genre_profiles must be a list of non-empty strings.",
+                },
+            )
+            return
+
+        extraction_route = str(body.get("extraction_route", "fullbook_outline")).strip() or (
+            "fullbook_outline"
+        )
+        tenant_id = str(body.get("tenant_id", "")).strip()
+
+        import hashlib
+
+        from synapse.reverse import __name__ as reverse_pkg_name
+
+        digest = hashlib.sha256(
+            json.dumps(
+                {
+                    "work_id": work_id,
+                    "corpus_uri": corpus_uri,
+                    "tenant_id": tenant_id,
+                    "extraction_route": extraction_route,
+                    "chapter_range": chapter_range,
+                    "genre_profiles": genre_profiles,
+                },
+                sort_keys=True,
+                separators=(",", ":"),
+            ).encode("utf-8")
+        ).hexdigest()[:16]
+
+        self._send_json(
+            int(HTTPStatus.ACCEPTED),
+            {
+                "status": "accepted",
+                "job_id": f"synrev_{digest}",
+                "work_id": work_id,
+                "corpus_uri": corpus_uri,
+                "tenant_id": tenant_id,
+                "extraction_route": extraction_route,
+                "chapter_range": chapter_range,
+                "genre_profiles": genre_profiles or [],
+                "backend": reverse_pkg_name,
+            },
+        )
+
     def do_POST(self) -> None:
         """Handle ``POST /v1/{service}`` and ``POST /v1/{service}/jobs[?stream=ndjson]``."""
         if not self._require_bearer_auth():
             return
         path_only, _, query = self.path.partition("?")
         path = path_only.rstrip("/")
+        if path == "/v1/reverse/extract":
+            self._handle_reverse_extract_route()
+            return
         if path in (
             "/encode-text",
             "/v1/clip/encode-text",
