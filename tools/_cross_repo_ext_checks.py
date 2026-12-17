@@ -160,9 +160,13 @@ def check_tecton_command_ir(
 def check_rfc0078_wgp_four_repo(
     siblings_root: Path,
 ) -> tuple[str, list[str], list[str], dict[str, Any]]:
-    """Verify SYN-RFC-0078 parity across wgp, aether, forgekit, and grand-studio."""
-    wgp_verifier = siblings_root / "wgp" / "python" / "wgp" / "geo_verifier.py"
-    wgp_schema = siblings_root / "wgp" / "schema" / "wgp_geo_blueprint.schema.json"
+    """Verify SYN-RFC-0078 parity across synapse, slim wgp, aether, forgekit, and grand-studio."""
+    synapse_root = Path(__file__).resolve().parent.parent
+    syn_verifier = synapse_root / "python" / "synapse" / "recon" / "wgp_geo" / "geo_verifier.py"
+    syn_schema = (
+        synapse_root / "python" / "synapse" / "recon" / "wgp_geo" / "wgp_geo_blueprint.schema.json"
+    )
+    legacy_wgp_schema = siblings_root / "wgp" / "schema" / "wgp_geo_blueprint.schema.json"
     wgp_schema_val = siblings_root / "wgp" / "python" / "wgp" / "_schema_validation.py"
     wgp_pkg_schema = siblings_root / "wgp" / "schema" / "wgp_world_package.schema.json"
     aether_oracle = siblings_root / "aether" / "tools" / "wgp_profile_sweep_oracle.cc"
@@ -184,12 +188,23 @@ def check_rfc0078_wgp_four_repo(
         / "core"
         / "blueprintGatewayClient.ts"
     )
-    has_legacy_wgp = wgp_verifier.is_file() and wgp_schema.is_file()
-    has_slim_wgp = wgp_schema_val.is_file() and wgp_pkg_schema.is_file()
-    wgp_files = [wgp_verifier, wgp_schema] if has_legacy_wgp else [wgp_schema_val, wgp_pkg_schema]
-    files = [str(p) for p in (*wgp_files, aether_oracle, forgekit_gw, af_client)]
+    files = [
+        str(p)
+        for p in (
+            syn_verifier,
+            syn_schema,
+            wgp_schema_val,
+            wgp_pkg_schema,
+            aether_oracle,
+            forgekit_gw,
+            af_client,
+        )
+    ]
     if not (
-        (has_legacy_wgp or has_slim_wgp)
+        syn_verifier.is_file()
+        and syn_schema.is_file()
+        and wgp_schema_val.is_file()
+        and wgp_pkg_schema.is_file()
         and aether_oracle.is_file()
         and forgekit_gw.is_file()
         and af_client.is_file()
@@ -204,16 +219,16 @@ def check_rfc0078_wgp_four_repo(
     )
 
     errors: list[str] = []
-    # 1. wgp schema & verifier checks (supports both PLAN-0265 slimmed wgp and legacy layout)
-    if has_legacy_wgp:
-        wgp_v_txt = wgp_verifier.read_text(encoding="utf-8")
-        for rule_id in ("NEG-WG01", "NEG-WG02", "NEG-WG03", "NEG-WG04"):
-            if rule_id not in wgp_v_txt:
-                errors.append(f"wgp geo_verifier.py missing {rule_id}")
-    else:
-        wgp_sv_txt = wgp_schema_val.read_text(encoding="utf-8")
-        if "load_schema_validator" not in wgp_sv_txt:
-            errors.append("wgp _schema_validation.py missing load_schema_validator")
+    # 1. Local synapse WGP-Geo verifier (migrated per ADR-0265-01) & slim wgp checks
+    syn_v_txt = syn_verifier.read_text(encoding="utf-8")
+    for rule_id in ("NEG-WG01", "NEG-WG02", "NEG-WG03", "NEG-WG04"):
+        if rule_id not in syn_v_txt:
+            errors.append(f"synapse geo_verifier.py missing {rule_id}")
+    if legacy_wgp_schema.exists():
+        errors.append("wgp/schema/wgp_geo_blueprint.schema.json must stay migrated out of wgp")
+    wgp_sv_txt = wgp_schema_val.read_text(encoding="utf-8")
+    if "load_schema_validator" not in wgp_sv_txt:
+        errors.append("wgp _schema_validation.py missing load_schema_validator")
 
     # 2. aether profile_sweep oracle
     aether_txt = aether_oracle.read_text(encoding="utf-8")

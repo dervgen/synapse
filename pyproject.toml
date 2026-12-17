@@ -68,7 +68,7 @@ geo = [
     "aether-py>=0.29.0",
 ]
 wgp = [
-    "dervgen-wgp>=0.7.1",
+    "dervgen-wgp>=0.10.1",
 ]
 fulgur = [
     "fulgur>=1.20.1",

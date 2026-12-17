@@ -37,8 +37,10 @@ SCENE_STAGE_IR_V3_VERSION = "3.0"
 
 
 def has_native_wgp() -> bool:
-    """Return ``True`` iff Layer 0.5 ``wgp`` Python SDK (``>= 0.7.1``) is importable."""
-    return _wgp_mod is not None and hasattr(_wgp_mod, "build_hierarchical_gltf_with_affordance")
+    """Return ``True`` iff Layer 0.5 ``wgp`` Python SDK (``>= 0.10.1``) is importable."""
+    return _wgp_mod is not None and (
+        hasattr(_wgp_mod, "World") or hasattr(_wgp_mod, "build_hierarchical_gltf_with_affordance")
+    )
 
 
 def verify_blueprint_and_world_via_wgp(
@@ -48,37 +50,33 @@ def verify_blueprint_and_world_via_wgp(
     param_overrides: dict[str, float] | None = None,
     strict_wgp: bool = False,
 ) -> dict[str, Any]:
-    """Verify ``blueprint`` (and optional 5D ``wgp.World``) through native Layer 0.5 ``wgp``."""
-    resolved = verify_wgp_geo_blueprint(blueprint, param_overrides=param_overrides)
-    if _wgp_mod is None:
-        if strict_wgp:
-            raise BackendUnavailableError(
-                "Upstream 'wgp' (>=0.7.1) package is not installed in current Python environment.",
-                agent_fix_hint="Install dervgen-wgp>=0.7.1 from Fence F239-1 or add wgp/python to PYTHONPATH.",
-            )
-        return {"verifier": "synapse", "resolved_params": resolved, "unsat_core_ids": []}
+    """Verify ``blueprint`` via local ``synapse.recon.wgp_geo.geo_verifier`` and optional ``wgp.World``."""
+    from synapse.recon.wgp_geo.geo_verifier import verify_geo_blueprint
 
+    resolved = verify_wgp_geo_blueprint(blueprint, param_overrides=param_overrides)
     bp_doc = blueprint.model_dump(mode="json", exclude_none=True)
     if bp_doc.get("wgp_version") == "2.1":
         bp_doc["wgp_version"] = "2.0.0"
-    geo_verifier = getattr(_wgp_mod, "geo_verifier", None)
-    if geo_verifier is None:
-        import importlib
 
-        geo_verifier = importlib.import_module("wgp.geo_verifier")
-    verify_geo_fn = getattr(geo_verifier, "verify_geo_blueprint", None)
-    if callable(verify_geo_fn):
-        rep = verify_geo_fn(bp_doc, param_overrides=param_overrides)
-        if not getattr(rep, "valid", True):
-            violations = [
-                f"{getattr(v, 'rule_id', 'WGP')}: {getattr(v, 'message', str(v))}"
-                for v in getattr(rep, "violations", ())
-            ]
-            raise ContractValidationError(
-                f"Layer 0.5 wgp.geo_verifier rejected '{blueprint.blueprint_id}': "
-                + "; ".join(violations),
-                agent_fix_hint="Fix WGP-Geo schema/socket invariants reported by wgp.geo_verifier.",
+    rep = verify_geo_blueprint(bp_doc, param_overrides=param_overrides)
+    if not getattr(rep, "valid", True):
+        violations = [
+            f"{getattr(v, 'rule_id', 'WGP')}: {getattr(v, 'message', str(v))}"
+            for v in getattr(rep, "violations", ())
+        ]
+        raise ContractValidationError(
+            f"synapse.recon.wgp_geo.geo_verifier rejected '{blueprint.blueprint_id}': "
+            + "; ".join(violations),
+            agent_fix_hint="Fix WGP-Geo schema/socket invariants reported by geo_verifier.",
+        )
+
+    if _wgp_mod is None:
+        if strict_wgp:
+            raise BackendUnavailableError(
+                "Upstream 'wgp' (>=0.10.1) package is not installed in current Python environment.",
+                agent_fix_hint="Install dervgen-wgp>=0.10.1 or add wgp/python to PYTHONPATH.",
             )
+        return {"verifier": "synapse", "resolved_params": resolved, "unsat_core_ids": []}
 
     unsat_ids: list[str] = []
     five_dim_fn = getattr(_wgp_mod, "verify_five_dim_world_and_geo", None)
@@ -91,6 +89,13 @@ def verify_blueprint_and_world_via_wgp(
                 f"unsat_core_ids={unsat_ids}",
                 agent_fix_hint="Resolve SnapAnchor collisions, 180-deg camera axis, or dangling sockets.",
                 details={"unsat_core_ids": unsat_ids},
+            )
+    elif world is not None and hasattr(world, "to_dict"):
+        world_doc = world.to_dict()
+        if not isinstance(world_doc, dict) or not world_doc.get("world_id"):
+            raise ContractValidationError(
+                f"Invalid Layer 0.5 wgp.World attached to '{blueprint.blueprint_id}': missing world_id.",
+                agent_fix_hint="Ensure wgp.World has a non-empty world_id.",
             )
 
     return {
