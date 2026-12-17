@@ -31,6 +31,7 @@ from synapse.recon.face_tex._template_types import (
 
 # Official Google GNM v3.0 head weights provenance (Apache-2.0, HuggingFace google/gnm-v3)
 GNM_HEAD_FILENAME: str = "gnm_head.npz"
+GNM_HEAD_DRIVE_RELPATH: str = "google/gnm-v3/v3_0/gnm_head.npz"
 GNM_HEAD_SHA256: str = "61d78bbfb4ad8e0b38495804a4caef3214d3df00f8c3f68761e63b41ce3747eb"
 GNM_HEAD_URL: str = "https://huggingface.co/google/gnm-v3/resolve/main/v3_0/gnm_head.npz"
 GNM_HEAD_LICENSE: str = "Apache-2.0"
@@ -91,6 +92,8 @@ def resolve_gnm_weights_path(
     2. ``SYNAPSE_GNM_WEIGHTS_PATH`` environment variable
     3. ``$DERVGEN_CAS_ROOT/face_gnm_fit/gnm_head.npz``
     4. ``~/.cache/dervgen/cas/face_gnm_fit/gnm_head.npz``
+    5. ``$DERVGEN_MODELS_ROOT/google/gnm-v3/v3_0/gnm_head.npz`` (Drive/local models mirror)
+    6. ``$DERVGEN_DRIVE_ROOT/data/models/google/gnm-v3/v3_0/gnm_head.npz`` (Colab Drive SSOT)
 
     Fails closed with :class:`~synapse.errors.AssetNotFoundError` (ExitCode 20)
     when the file does not exist or fails SHA-256 verification.
@@ -108,6 +111,14 @@ def resolve_gnm_weights_path(
         candidates.append(
             Path.home() / ".cache" / "dervgen" / "cas" / "face_gnm_fit" / GNM_HEAD_FILENAME
         )
+        models_root = os.environ.get("DERVGEN_MODELS_ROOT", "").strip()
+        if models_root:
+            candidates.append(Path(models_root).expanduser() / GNM_HEAD_DRIVE_RELPATH)
+        drive_root = os.environ.get("DERVGEN_DRIVE_ROOT", "").strip()
+        if drive_root:
+            candidates.append(
+                Path(drive_root).expanduser() / "data" / "models" / GNM_HEAD_DRIVE_RELPATH
+            )
 
     resolved: Path | None = None
     for cand in candidates:

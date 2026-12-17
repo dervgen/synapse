@@ -197,6 +197,42 @@ def test_gnm_safe_loader_rejects_pickled_npz_and_sha_mismatch(tmp_path: Path) ->
         GnmHeadModel.from_npz(bad_npz, verify_sha256=False)
 
 
+def test_resolve_gnm_weights_path_supports_models_root_and_drive_root(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Verify RFC 0127 Drive/models mirror lookup (google/gnm-v3/v3_0/gnm_head.npz) stays SHA-256 fail-closed."""
+    monkeypatch.delenv("SYNAPSE_GNM_WEIGHTS_PATH", raising=False)
+    monkeypatch.setenv("DERVGEN_CAS_ROOT", str(tmp_path / "empty_cas"))
+    monkeypatch.setattr(Path, "home", classmethod(lambda cls: tmp_path / "empty_home"))
+
+    # 1. DERVGEN_MODELS_ROOT/google/gnm-v3/v3_0/gnm_head.npz
+    models_root = tmp_path / "models"
+    models_npz = models_root / "google" / "gnm-v3" / "v3_0" / "gnm_head.npz"
+    models_npz.parent.mkdir(parents=True)
+    _, sha_models = _write_synthetic_gnm_npz(models_npz)
+    monkeypatch.setenv("DERVGEN_MODELS_ROOT", str(models_root))
+    monkeypatch.delenv("DERVGEN_DRIVE_ROOT", raising=False)
+    assert (
+        resolve_gnm_weights_path(verify_sha256=True, expected_sha256=sha_models)
+        == models_npz.resolve()
+    )
+
+    # 2. DERVGEN_DRIVE_ROOT/data/models/google/gnm-v3/v3_0/gnm_head.npz
+    monkeypatch.delenv("DERVGEN_MODELS_ROOT", raising=False)
+    drive_root = tmp_path / "MyDrive" / "dervgen"
+    drive_npz = drive_root / "data" / "models" / "google" / "gnm-v3" / "v3_0" / "gnm_head.npz"
+    drive_npz.parent.mkdir(parents=True)
+    _, sha_drive = _write_synthetic_gnm_npz(drive_npz)
+    monkeypatch.setenv("DERVGEN_DRIVE_ROOT", str(drive_root))
+    assert (
+        resolve_gnm_weights_path(verify_sha256=True, expected_sha256=sha_drive)
+        == drive_npz.resolve()
+    )
+    with pytest.raises(AssetNotFoundError) as exc_bad:
+        resolve_gnm_weights_path(verify_sha256=True, expected_sha256="f" * 64)
+    assert exc_bad.value.exit_code == ExitCode.RESOURCE_MISSING
+
+
 def test_gnm_synthetic_forward_equivalence_and_uv_seam_splitting(tmp_path: Path) -> None:
     npz_path, sha = _write_synthetic_gnm_npz(tmp_path / "gnm_head.npz")
     model = GnmHeadModel.from_npz(npz_path, verify_sha256=True, expected_sha256=sha)

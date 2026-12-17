@@ -30,6 +30,7 @@ if str(_PYTHON_DIR) not in sys.path:
 
 from synapse.errors import ExitCode
 from synapse.recon.face_tex.gnm_model import (
+    GNM_HEAD_DRIVE_RELPATH,
     GNM_HEAD_FILENAME,
     GNM_HEAD_LICENSE,
     GNM_HEAD_SHA256,
@@ -109,7 +110,10 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument(
         "--drive-uri",
         default="",
-        help="Optional rclone Drive mirror URI (e.g. gdrive:dervgen/models/google/gnm-v3/gnm_head.npz)",
+        help=(
+            "Optional rclone Drive mirror URI "
+            f"(e.g. gdrive:dervgen/data/models/{GNM_HEAD_DRIVE_RELPATH})"
+        ),
     )
     parser.add_argument("--url", default=GNM_HEAD_URL, help="Fallback HTTP URL for gnm_head.npz")
     parser.add_argument(
