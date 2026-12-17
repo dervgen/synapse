@@ -61,6 +61,12 @@ from dervgen_serving.schemas import (
     ServingResponse,
 )
 from dervgen_serving.studio_adapters import CommercialLicenseViolationError
+from dervgen_serving.synapse_contract import (
+    HEADER_DERVGEN_CONTRACT,
+    SYNAPSE_CONTRACT_ROUTES,
+    SYNAPSE_CONTRACT_VERSION,
+    dispatch_synapse_contract_request,
+)
 from dervgen_serving.vram_manager import (
     InsufficientVramError,
     VRAMBudgetManager,
@@ -686,11 +692,20 @@ class _ServingRequestHandler(BaseHTTPRequestHandler):
             return False
         return True
 
-    def _send_json(self, status_code: int, body: dict[str, Any]) -> None:
+    def _send_json(
+        self,
+        status_code: int,
+        body: dict[str, Any],
+        *,
+        extra_headers: dict[str, str] | None = None,
+    ) -> None:
         raw = json.dumps(body, default=str).encode("utf-8")
         self.send_response(status_code)
         self.send_header("Content-Type", "application/json; charset=utf-8")
         self.send_header("Content-Length", str(len(raw)))
+        if extra_headers:
+            for h_key, h_val in extra_headers.items():
+                self.send_header(h_key, h_val)
         self._emit_cors_headers()
         traceparent = self.headers.get("traceparent")
         if traceparent:
@@ -991,12 +1006,39 @@ class _ServingRequestHandler(BaseHTTPRequestHandler):
             },
         )
 
+    def _handle_synapse_contract_route(self, path: str) -> None:
+        """Handle RFC 0155 ``dervgen.synapse_service.v1`` contract routes."""
+        try:
+            body = self._read_json_body()
+        except Exception as exc:
+            self._send_json(
+                int(HTTPStatus.BAD_REQUEST),
+                {
+                    "contract_version": SYNAPSE_CONTRACT_VERSION,
+                    "state": "failed",
+                    "error": str(exc),
+                    "exit_code": 10,
+                    "training_allowed": False,
+                },
+                extra_headers={HEADER_DERVGEN_CONTRACT: SYNAPSE_CONTRACT_VERSION},
+            )
+            return
+        status_code, resp_body = dispatch_synapse_contract_request(path, body)
+        self._send_json(
+            status_code,
+            resp_body,
+            extra_headers={HEADER_DERVGEN_CONTRACT: SYNAPSE_CONTRACT_VERSION},
+        )
+
     def do_POST(self) -> None:
         """Handle ``POST /v1/{service}`` and ``POST /v1/{service}/jobs[?stream=ndjson]``."""
         if not self._require_bearer_auth():
             return
         path_only, _, query = self.path.partition("?")
         path = path_only.rstrip("/")
+        if path in SYNAPSE_CONTRACT_ROUTES:
+            self._handle_synapse_contract_route(path)
+            return
         if path == "/v1/reverse/extract":
             self._handle_reverse_extract_route()
             return

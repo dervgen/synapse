@@ -26,10 +26,13 @@ from __future__ import annotations
 
 import base64
 import hashlib
+import json
 import os
 import struct
 import tempfile
 import time
+import urllib.error
+import urllib.request
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -42,6 +45,9 @@ from synapse.io.png import PNG_MAGIC, decode_png_strict, encode_png_stdlib
 from synapse.style.aces_color import ciede2000_delta_e, rgb_to_lab
 
 NB3_MODEL_ID = "gemini-nano-banana-3"
+NB3_GATEWAY_URL_ENV = "DERVGEN_AI_GATEWAY_URL"
+NB3_GEMINI_ENDPOINT_ENV = "DERVGEN_GEMINI_ENDPOINT"
+NB3_GATEWAY_TOKEN_ENV = "DERVGEN_AI_GATEWAY_TOKEN"
 NB3_MIN_TIMEOUT_MS = 300_000
 NB3_DEFAULT_TIMEOUT_MS = 120_000
 NB3_MAX_REFERENCE_IMAGES = 14
@@ -431,6 +437,156 @@ def build_nb3_interactions_payload(spec: NB3RequestSpec) -> NB3SanitizedPayload:
     )
 
 
+def _resolve_gateway_gemini_url(base_url: str) -> str:
+    """Normalize an L1 AI Egress gateway URL to its ``/gemini/generate`` endpoint."""
+    cleaned = base_url.strip().rstrip("/")
+    if not cleaned:
+        return ""
+    if cleaned.endswith("/gemini/generate"):
+        return cleaned
+    if cleaned.endswith("/api/v1/ai"):
+        return f"{cleaned}/gemini/generate"
+    return f"{cleaned}/api/v1/ai/gemini/generate"
+
+
+def _parse_retry_after_header(value: str | None) -> float | None:
+    if not value:
+        return None
+    try:
+        parsed = float(value.strip())
+    except ValueError:
+        return None
+    return parsed if parsed >= 0.0 else None
+
+
+class GatewayNB3Provider:
+    """RFC 0155 default NB3 provider routing through Foundary L1 AI Egress (``/api/v1/ai/gemini/generate``).
+
+    Authenticates with Passport M2M Bearer tokens (never reads static ``GEMINI_API_KEY``).
+    """
+
+    def __init__(
+        self,
+        *,
+        gateway_url: str | None = None,
+        bearer_token: str | None = None,
+        token_provider: Callable[[], str] | None = None,
+        url_env: str = NB3_GATEWAY_URL_ENV,
+        fallback_url_env: str = NB3_GEMINI_ENDPOINT_ENV,
+        token_env: str = NB3_GATEWAY_TOKEN_ENV,
+    ) -> None:
+        self._gateway_url = gateway_url
+        self._bearer_token = bearer_token
+        self._token_provider = token_provider
+        self._url_env = url_env
+        self._fallback_url_env = fallback_url_env
+        self._token_env = token_env
+
+    def _target_url(self) -> str:
+        raw = (
+            self._gateway_url
+            or os.environ.get(self._url_env, "")
+            or os.environ.get(self._fallback_url_env, "")
+        )
+        resolved = _resolve_gateway_gemini_url(raw)
+        if not resolved:
+            raise BackendUnavailableError(
+                f"Missing L1 AI Egress gateway URL ({self._url_env} or {self._fallback_url_env}).",
+                agent_fix_hint=(
+                    f"Set {self._url_env}=http://127.0.0.1:8082/api/v1/ai (Foundary L1 AI Egress) "
+                    "or explicitly select OfficialAPINB3Provider for standalone deployments."
+                ),
+            )
+        return resolved
+
+    def _resolve_bearer_token(self) -> str:
+        if self._token_provider is not None:
+            return self._token_provider().strip()
+        if self._bearer_token is not None:
+            return self._bearer_token.strip()
+        return (
+            os.environ.get(self._token_env, "").strip()
+            or os.environ.get("DERVGEN_PASSPORT_TOKEN", "").strip()
+        )
+
+    def send(self, payload: NB3SanitizedPayload) -> dict[str, Any]:
+        target_url = self._target_url()
+        envelope = {
+            "api_version": payload.api_version,
+            "model": payload.model,
+            "client_business_id": payload.client_business_id,
+            "request_body": payload.request_body,
+        }
+        headers = {
+            "Content-Type": "application/json",
+            "Accept": "application/json",
+            "X-Client-Business-Id": payload.client_business_id,
+        }
+        token = self._resolve_bearer_token()
+        if token:
+            headers["Authorization"] = f"Bearer {token}"
+
+        if not target_url.startswith(("http://", "https://")):
+            raise ContractValidationError(
+                f"Unsafe L1 AI Egress gateway URL scheme: {target_url!r} (only http/https permitted).",
+                agent_fix_hint="Configure DERVGEN_AI_GATEWAY_URL with an http:// or https:// URL.",
+            )
+        req = urllib.request.Request(  # noqa: S310 -- scheme explicitly restricted to http/https above
+            target_url,
+            data=json.dumps(envelope).encode("utf-8"),
+            headers=headers,
+            method="POST",
+        )
+        timeout_s = max(5.0, float(payload.timeout_ms) / 1000.0)
+        try:
+            with urllib.request.urlopen(req, timeout=timeout_s) as resp:  # noqa: S310
+                raw_bytes = resp.read()
+        except urllib.error.HTTPError as exc:
+            err_body = ""
+            try:
+                err_body = exc.read().decode("utf-8", errors="replace")[:512]
+            except Exception:
+                err_body = ""
+            if exc.code in (429, 503):
+                retry_after = _parse_retry_after_header(
+                    exc.headers.get("Retry-After") if exc.headers else None
+                )
+                raise NB3RateLimitError(
+                    f"L1 AI Egress returned HTTP {exc.code}: {err_body}",
+                    retry_after_s=retry_after,
+                ) from exc
+            if exc.code in (400, 422):
+                raise ContractValidationError(
+                    f"L1 AI Egress rejected NB3 request with HTTP {exc.code}: {err_body}",
+                    agent_fix_hint="Inspect NB3 request contract and anti-distillation compliance.",
+                ) from exc
+            raise BackendUnavailableError(
+                f"L1 AI Egress request failed with HTTP {exc.code}: {err_body}",
+                agent_fix_hint="Verify Foundary L1 AI Egress health and M2M token permissions.",
+            ) from exc
+        except urllib.error.URLError as exc:
+            raise BackendUnavailableError(
+                f"L1 AI Egress unreachable at {target_url}: {exc.reason}",
+                agent_fix_hint="Verify Foundary (:8082) or forge-dev AI Gateway emulator is running.",
+            ) from exc
+
+        try:
+            decoded: dict[str, Any] = json.loads(raw_bytes.decode("utf-8"))
+        except Exception as exc:
+            raise BackendUnavailableError(
+                "L1 AI Egress returned non-JSON response body.",
+                agent_fix_hint="Verify /api/v1/ai/gemini/generate upstream JSON response.",
+            ) from exc
+
+        # Normalize flat emulator/gateway `outputs` shape into Interactions API `steps` shape.
+        if "steps" not in decoded and isinstance(decoded.get("outputs"), list):
+            decoded = {
+                "id": decoded.get("id") or f"gw_{payload.client_business_id}",
+                "steps": [{"type": "model_output", "content": decoded["outputs"]}],
+            }
+        return decoded
+
+
 class GoogleGenAINanoBanana3Transport:
     """Lazy live transport backed by ``google-genai >= 3.8.0`` Interactions API."""
 
@@ -504,6 +660,63 @@ class MockNanoBanana3Transport:
             "id": f"inter_{payload.client_business_id}",
             "steps": [{"type": "model_output", "content": content}],
         }
+
+
+OfficialAPINB3Provider = GoogleGenAINanoBanana3Transport
+MockNB3Provider = MockNanoBanana3Transport
+
+
+def create_nb3_provider(
+    mode: Literal["auto", "gateway", "official", "mock"] = "auto",
+    *,
+    gateway_url: str | None = None,
+    bearer_token: str | None = None,
+    token_provider: Callable[[], str] | None = None,
+    api_key_env: str = "GEMINI_API_KEY",
+    response_images: Sequence[bytes] = (),
+    svg_xml: str | None = None,
+    transient_failures: Sequence[float | None] = (),
+) -> NanoBanana3Transport:
+    """Construct the RFC 0155 dual-provider NB3 transport.
+
+    - ``"gateway"``: routes through Foundary L1 AI Egress (``GatewayNB3Provider``).
+    - ``"official"``: standalone official ``google-genai`` SDK (``OfficialAPINB3Provider``).
+    - ``"mock"``: deterministic offline transport (``MockNB3Provider``).
+    - ``"auto"`` (default): selects ``GatewayNB3Provider`` when ``DERVGEN_AI_GATEWAY_URL``
+      or ``DERVGEN_GEMINI_ENDPOINT`` (or explicit ``gateway_url``) is configured; otherwise
+      falls back to ``OfficialAPINB3Provider`` for standalone deployments.
+    """
+    if mode == "mock":
+        return MockNB3Provider(
+            response_images=response_images,
+            svg_xml=svg_xml,
+            transient_failures=transient_failures,
+        )
+    if mode == "gateway":
+        return GatewayNB3Provider(
+            gateway_url=gateway_url,
+            bearer_token=bearer_token,
+            token_provider=token_provider,
+        )
+    if mode == "official":
+        return OfficialAPINB3Provider(api_key_env=api_key_env)
+    if mode != "auto":
+        raise ContractValidationError(
+            f"Unsupported NB3 provider mode={mode!r} (expected 'auto', 'gateway', 'official', or 'mock').",
+            agent_fix_hint="Pass mode in {'auto', 'gateway', 'official', 'mock'}.",
+        )
+    has_gateway = bool(
+        (gateway_url and gateway_url.strip())
+        or os.environ.get(NB3_GATEWAY_URL_ENV, "").strip()
+        or os.environ.get(NB3_GEMINI_ENDPOINT_ENV, "").strip()
+    )
+    if has_gateway:
+        return GatewayNB3Provider(
+            gateway_url=gateway_url,
+            bearer_token=bearer_token,
+            token_provider=token_provider,
+        )
+    return OfficialAPINB3Provider(api_key_env=api_key_env)
 
 
 def _extract_outputs_from_response(raw: Mapping[str, Any]) -> tuple[list[bytes], str | None]:
@@ -611,7 +824,7 @@ class NanoBanana3Adapter:
         base_backoff_s: float = 1.0,
         sleep_fn: Callable[[float], None] = time.sleep,
     ) -> None:
-        self._transport: NanoBanana3Transport = transport or GoogleGenAINanoBanana3Transport()
+        self._transport: NanoBanana3Transport = transport or create_nb3_provider("auto")
         self._max_retries = max(0, max_retries)
         self._base_backoff_s = max(0.0, base_backoff_s)
         self._sleep = sleep_fn
@@ -683,6 +896,9 @@ class NanoBanana3Adapter:
 __all__ = [
     "NB3_BANNED_PARAMS",
     "NB3_DEFENSIVE_HARD_MASK_MAX_PX",
+    "NB3_GATEWAY_TOKEN_ENV",
+    "NB3_GATEWAY_URL_ENV",
+    "NB3_GEMINI_ENDPOINT_ENV",
     "NB3_HARD_MASK_THRESHOLD",
     "NB3_MAX_REFERENCE_IMAGES",
     "NB3_MIN_2K_PX",
@@ -690,7 +906,9 @@ __all__ = [
     "NB3_MODEL_ID",
     "NB3_VALID_RESOLUTIONS",
     "NB3_VALID_THINKING_LEVELS",
+    "GatewayNB3Provider",
     "GoogleGenAINanoBanana3Transport",
+    "MockNB3Provider",
     "MockNanoBanana3Transport",
     "NB3BackgroundMode",
     "NB3RateLimitError",
@@ -704,5 +922,7 @@ __all__ = [
     "NB3ThinkingLevel",
     "NanoBanana3Adapter",
     "NanoBanana3Transport",
+    "OfficialAPINB3Provider",
     "build_nb3_interactions_payload",
+    "create_nb3_provider",
 ]
