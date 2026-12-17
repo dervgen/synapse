@@ -73,7 +73,7 @@ CLOUD_CLOSED_PROVIDERS: dict[str, CloudProviderSpec] = {
     "gemini-nano-banana-3": CloudProviderSpec(
         provider_id="gemini-nano-banana-3",
         vendor="google",
-        endpoint_env_var="GEMINI_API_KEY",
+        endpoint_env_var="DERVGEN_AI_GATEWAY_URL",
         commercial_allowed=True,
         license_id="Google-Commercial-API",
         supports_multimodal_vision=True,

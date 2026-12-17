@@ -147,61 +147,100 @@ def test_gateway_nb3_provider_routes_m2m_retries_429_and_enforces_antidistill(
 
 
 def test_dervgen_serving_synapse_contract_v1_routes_and_exit_mapping() -> None:
-    """dervgen_serving hosts /v1/synapse/* matching forgekit synapsecontract v1 and maps ExitCode 42 -> 422."""
+    """dervgen_serving hosts /v1/synapse/* matching forgekit synapsecontract v1 with real fail-closed validation & job receipts."""
     assert map_exit_code_to_http_status(0) == 200
     assert map_exit_code_to_http_status(10) == 400
+    assert map_exit_code_to_http_status(20) == 404
     assert map_exit_code_to_http_status(30) == 503
     assert map_exit_code_to_http_status(42) == 422
     assert map_exit_code_to_http_status(50) == 501
+    assert map_exit_code_to_http_status(60) == 409
 
     srv = create_http_server(host="127.0.0.1", port=0, allow_mock=True, adapters={})
     port = srv.server_address[1]
     thread = threading.Thread(target=srv.serve_forever, daemon=True)
     thread.start()
     try:
-        # 1. Valid blueprint validate
-        req_ok = urllib.request.Request(
+        # 1. Nonexistent blueprint pack MUST fail closed (404 / ExitCode 20 RESOURCE_MISSING — zero fake-green stubs; R274R-01)
+        req_missing = urllib.request.Request(
             f"http://127.0.0.1:{port}{ROUTE_BLUEPRINT_VALIDATE}",
             data=json.dumps(
                 {
                     "contract_version": SYNAPSE_CONTRACT_VERSION,
-                    "kind": "blueprint.validate",
-                    "pack_path": "/packs/lantern.json",
+                    "kind": "blueprint_validate",
+                    "pack_path": "/nonexistent/does_not_exist_pack.json",
                     "commercial_only": True,
                 }
             ).encode("utf-8"),
             headers={"Content-Type": "application/json"},
             method="POST",
         )
-        with urllib.request.urlopen(req_ok, timeout=5) as resp:
-            assert resp.status == 200
-            assert resp.headers.get(HEADER_DERVGEN_CONTRACT) == SYNAPSE_CONTRACT_VERSION
-            body = json.loads(resp.read().decode("utf-8"))
-            assert body["exit_code"] == 0
-            assert body["training_allowed"] is False
-            assert body["payload"]["valid"] is True
+        with pytest.raises(urllib.error.HTTPError) as exc_missing:
+            urllib.request.urlopen(req_missing, timeout=5)
+        assert exc_missing.value.code == 404
+        missing_body = json.loads(exc_missing.value.read().decode("utf-8"))
+        assert missing_body["exit_code"] == 20
+        assert missing_body["state"] == "failed"
 
-        # 2. Anti-distillation ExitCode 42 -> HTTP 422
-        req_distill = urllib.request.Request(
+        # 2. Anti-distillation ExitCode 42 -> HTTP 422 (including TS enum nb3_multiview_recon; R274R-09)
+        for closed_kind in ("nb3", "nb3_multiview_recon"):
+            req_distill = urllib.request.Request(
+                f"http://127.0.0.1:{port}{ROUTE_SYNAPSE_JOBS}",
+                data=json.dumps(
+                    {
+                        "contract_version": SYNAPSE_CONTRACT_VERSION,
+                        "kind": closed_kind,
+                        "params": {"training_allowed": True},
+                    }
+                ).encode("utf-8"),
+                headers={"Content-Type": "application/json"},
+                method="POST",
+            )
+            with pytest.raises(urllib.error.HTTPError) as exc_info:
+                urllib.request.urlopen(req_distill, timeout=5)
+            assert exc_info.value.code == 422
+            err_body = json.loads(exc_info.value.read().decode("utf-8"))
+            assert err_body["exit_code"] == 42
+            assert err_body["training_allowed"] is False
+
+        # 3. POST /v1/synapse/jobs -> GET /v1/synapse/jobs/{id} receipt roundtrip + 404 on unknown id
+        req_job = urllib.request.Request(
             f"http://127.0.0.1:{port}{ROUTE_SYNAPSE_JOBS}",
             data=json.dumps(
                 {
                     "contract_version": SYNAPSE_CONTRACT_VERSION,
-                    "kind": "nb3",
-                    "params": {"training_allowed": True},
+                    "kind": "recon_3d",
+                    "input_uri": "vault://assets/lantern-01",
+                    "commercial_only": True,
                 }
             ).encode("utf-8"),
             headers={"Content-Type": "application/json"},
             method="POST",
         )
-        with pytest.raises(urllib.error.HTTPError) as exc_info:
-            urllib.request.urlopen(req_distill, timeout=5)
-        assert exc_info.value.code == 422
-        err_body = json.loads(exc_info.value.read().decode("utf-8"))
-        assert err_body["exit_code"] == 42
-        assert err_body["training_allowed"] is False
+        with urllib.request.urlopen(req_job, timeout=5) as resp_job:
+            assert resp_job.status == 200
+            assert resp_job.headers.get(HEADER_DERVGEN_CONTRACT) == SYNAPSE_CONTRACT_VERSION
+            created = json.loads(resp_job.read().decode("utf-8"))
+            job_id = created["job_id"]
+            assert job_id.startswith("synjob_")
+            assert created["state"] == "queued"
 
-        # 3. Path traversal -> ExitCode 10 -> HTTP 400
+        with urllib.request.urlopen(
+            f"http://127.0.0.1:{port}/v1/synapse/jobs/{job_id}", timeout=5
+        ) as resp_get:
+            assert resp_get.status == 200
+            assert resp_get.headers.get(HEADER_DERVGEN_CONTRACT) == SYNAPSE_CONTRACT_VERSION
+            fetched = json.loads(resp_get.read().decode("utf-8"))
+            assert fetched["job_id"] == job_id
+            assert fetched["kind"] == "recon_3d"
+
+        with pytest.raises(urllib.error.HTTPError) as exc_404:
+            urllib.request.urlopen(
+                f"http://127.0.0.1:{port}/v1/synapse/jobs/synjob_unknown_404", timeout=5
+            )
+        assert exc_404.value.code == 404
+
+        # 4. Path traversal -> ExitCode 10 -> HTTP 400
         req_bad = urllib.request.Request(
             f"http://127.0.0.1:{port}{ROUTE_BLUEPRINT_VALIDATE}",
             data=json.dumps(

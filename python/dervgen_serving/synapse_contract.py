@@ -3,15 +3,26 @@
 
 Aligns 1:1 with ``forgekit/server/forgekit-gateway/pkg/synapsecontract/contract.go``
 and ``forgekit/packages/server/src/synapse-contract.ts`` (``dervgen.synapse_service.v1``).
+
+Wave R (R274R-01 & R274R-09):
+- Dispatches ``/v1/synapse/recon/blueprint/{validate,project,assemble}`` to real
+  ``synapse.recon.blueprint.{ingest,guide_project,assembler}`` implementations (zero stubs).
+- Tracks real job receipts in a thread-safe registry supporting both ``POST /v1/synapse/jobs``
+  and ``GET /v1/synapse/jobs/{job_id}``.
+- Enforces anti-distillation (ExitCode 42 -> HTTP 422) for ALL NB3 / closed-cloud job kinds
+  including ``nb3_multiview_recon``, ``nb3``, ``nano_banana_3``, and ``gemini_nb3``.
 """
 
 from __future__ import annotations
 
 import hashlib
 import json
+import threading
+from pathlib import Path
 from typing import Any
 
 from pydantic import BaseModel, Field
+from synapse.errors import SynapseError
 
 SYNAPSE_CONTRACT_VERSION = "dervgen.synapse_service.v1"
 HEADER_DERVGEN_CONTRACT = "X-DervGen-Contract"
@@ -20,6 +31,7 @@ ROUTE_BLUEPRINT_VALIDATE = "/v1/synapse/recon/blueprint/validate"
 ROUTE_BLUEPRINT_PROJECT = "/v1/synapse/recon/blueprint/project"
 ROUTE_BLUEPRINT_ASSEMBLE = "/v1/synapse/recon/blueprint/assemble"
 ROUTE_SYNAPSE_JOBS = "/v1/synapse/jobs"
+ROUTE_SYNAPSE_JOBS_PREFIX = "/v1/synapse/jobs/"
 
 SYNAPSE_CONTRACT_ROUTES: frozenset[str] = frozenset(
     {
@@ -30,7 +42,12 @@ SYNAPSE_CONTRACT_ROUTES: frozenset[str] = frozenset(
     }
 )
 
-_CLOSED_CLOUD_KINDS: frozenset[str] = frozenset({"nb3", "nano_banana_3", "gemini_nb3"})
+_CLOSED_CLOUD_SUBSTRINGS: tuple[str, ...] = (
+    "nb3",
+    "nano_banana",
+    "gemini_nb3",
+    "gemini-nano-banana",
+)
 
 
 class SynapseJobRequest(BaseModel):
@@ -60,23 +77,67 @@ class SynapseJobResponse(BaseModel):
     training_allowed: bool = False
 
 
+class SynapseContractJobStore:
+    """Thread-safe in-memory receipt store backing POST /v1/synapse/jobs & GET /v1/synapse/jobs/{id}."""
+
+    def __init__(self, max_entries: int = 512) -> None:
+        self._lock = threading.Lock()
+        self._max_entries = max(16, max_entries)
+        self._jobs: dict[str, dict[str, Any]] = {}
+        self._order: list[str] = []
+
+    def put(self, job_id: str, receipt: dict[str, Any]) -> None:
+        with self._lock:
+            if job_id not in self._jobs:
+                self._order.append(job_id)
+            self._jobs[job_id] = dict(receipt)
+            while len(self._order) > self._max_entries:
+                evict = self._order.pop(0)
+                self._jobs.pop(evict, None)
+
+    def get(self, job_id: str) -> dict[str, Any] | None:
+        with self._lock:
+            item = self._jobs.get(job_id)
+            return dict(item) if item is not None else None
+
+
 def map_exit_code_to_http_status(exit_code: int) -> int:
     """Map canonical Synapse ExitCode values to HTTP status codes (mirrors Go MapExitCodeToHTTPStatus)."""
     if exit_code == 0:
         return 200
     if exit_code == 10:
         return 400
+    if exit_code == 20:
+        return 404
     if exit_code == 30:
         return 503
     if exit_code in (40, 42, 43):
         return 422
     if exit_code == 50:
         return 501
+    if exit_code == 60:
+        return 409
     return 500
 
 
 def _contains_path_traversal(value: str) -> bool:
     return ".." in value or "\x00" in value
+
+
+def _is_closed_cloud_kind(kind: str) -> bool:
+    norm = kind.strip().lower()
+    return any(tok in norm for tok in _CLOSED_CLOUD_SUBSTRINGS)
+
+
+def _extract_arg_value(args: list[str], *flags: str) -> str:
+    for idx, tok in enumerate(args):
+        for flag in flags:
+            if tok == flag and idx + 1 < len(args):
+                return args[idx + 1].strip()
+            prefix = f"{flag}="
+            if tok.startswith(prefix):
+                return tok[len(prefix) :].strip()
+    return ""
 
 
 def _stable_job_id(path: str, req: SynapseJobRequest) -> str:
@@ -97,123 +158,252 @@ def _stable_job_id(path: str, req: SynapseJobRequest) -> str:
     return f"synjob_{digest}"
 
 
-def dispatch_synapse_contract_request(
-    path: str, raw_body: dict[str, Any]
+def _error_response(
+    *,
+    kind: str,
+    exit_code: int,
+    error: str,
+    agent_fix_hint: str = "",
 ) -> tuple[int, dict[str, Any]]:
-    """Validate and dispatch a ``dervgen.synapse_service.v1`` contract request."""
+    resp = SynapseJobResponse(
+        kind=kind,
+        state="failed",
+        error=error,
+        agent_fix_hint=agent_fix_hint,
+        exit_code=exit_code,
+        training_allowed=False,
+    )
+    return map_exit_code_to_http_status(exit_code), resp.model_dump()
+
+
+def _execute_blueprint_validate(req: SynapseJobRequest) -> dict[str, Any]:
+    from synapse.recon.blueprint.ingest import validate_blueprint_pack
+
+    pack_str = (
+        req.pack_path.strip()
+        or str(req.params.get("pack_path", "")).strip()
+        or _extract_arg_value(req.args, "--pack", "--pack-path", "--input")
+    )
+    if not pack_str:
+        raise ValueError("pack_path is required for blueprint validate")
+    if _contains_path_traversal(pack_str):
+        raise ValueError("Unsafe path traversal detected in pack_path")
+
+    lock_raw = str(req.params.get("decontam_lock", "")).strip() or _extract_arg_value(
+        req.args, "--decontam-lock"
+    )
+    lock_path = Path(lock_raw) if lock_raw else None
+    max_view_drift = float(req.params.get("max_view_drift", 0.08))
+    max_slice_drift = float(req.params.get("max_slice_drift", 0.10))
+    enforce_res = bool(req.params.get("enforce_resolution_tier", False))
+
+    report = validate_blueprint_pack(
+        Path(pack_str),
+        decontam_lock_path=lock_path,
+        max_view_drift=max_view_drift,
+        max_slice_drift=max_slice_drift,
+        enforce_resolution_tier=enforce_res,
+    )
+    payload = report.to_dict()
+    payload["status"] = "ok"
+    return payload
+
+
+def _execute_blueprint_project(req: SynapseJobRequest) -> dict[str, Any]:
+    from synapse.recon.blueprint.guide_project import project_blueprint_guides_onto_mesh
+
+    part_str = (
+        req.pack_path.strip()
+        or str(req.params.get("part_path", "")).strip()
+        or _extract_arg_value(req.args, "--part", "--part-path", "--pack")
+    )
+    mesh_str = (
+        req.input_uri.strip()
+        or str(req.params.get("mesh_path", "")).strip()
+        or _extract_arg_value(req.args, "--mesh", "--input")
+    )
+    out_str = (
+        str(req.params.get("output_dir", "")).strip()
+        or _extract_arg_value(req.args, "--output", "-o")
+        or "./output/blueprint_guides"
+    )
+    if not part_str or not mesh_str:
+        raise ValueError(
+            "part_path/pack_path and mesh_path/input_uri are required for blueprint project"
+        )
+    if (
+        _contains_path_traversal(part_str)
+        or _contains_path_traversal(mesh_str)
+        or _contains_path_traversal(out_str)
+    ):
+        raise ValueError("Unsafe path traversal detected in blueprint project parameters")
+
+    res = project_blueprint_guides_onto_mesh(
+        Path(part_str),
+        Path(mesh_str),
+        output_dir=Path(out_str),
+        export_obj=not bool(req.params.get("no_obj", False)),
+    )
+    payload = res.to_summary_dict()
+    payload["status"] = "ok"
+    return payload
+
+
+def _execute_blueprint_assemble(req: SynapseJobRequest) -> dict[str, Any]:
+    from synapse.recon.blueprint.assembler import assemble_blueprint_pack
+    from synapse.recon.blueprint.slice_sdf import SliceGrowthConfig
+
+    asm_str = (
+        req.pack_path.strip()
+        or str(req.params.get("assembly_path", "")).strip()
+        or _extract_arg_value(req.args, "--assembly", "--pack", "--pack-path")
+    )
+    out_str = (
+        str(req.params.get("output_dir", "")).strip()
+        or _extract_arg_value(req.args, "--output", "-o")
+        or "./output/blueprint_assembly"
+    )
+    if not asm_str:
+        raise ValueError("assembly_path/pack_path is required for blueprint assemble")
+    if _contains_path_traversal(asm_str) or _contains_path_traversal(out_str):
+        raise ValueError("Unsafe path traversal detected in blueprint assemble parameters")
+
+    gcfg = SliceGrowthConfig(
+        target_layers=int(req.params.get("layers", 256)),
+        lateral_resolution=int(req.params.get("grid_res", 44)),
+    )
+    res = assemble_blueprint_pack(
+        Path(asm_str),
+        output_dir=Path(out_str),
+        growth_config=gcfg,
+        sdf_union_grid_res=int(req.params.get("sdf_union_grid_res", 32)),
+    )
+    payload = res.to_summary_dict()
+    payload["status"] = "ok"
+    return payload
+
+
+def dispatch_synapse_contract_request(
+    path: str,
+    raw_body: dict[str, Any],
+    *,
+    job_store: SynapseContractJobStore | None = None,
+) -> tuple[int, dict[str, Any]]:
+    """Validate and dispatch a ``dervgen.synapse_service.v1`` contract request to real Synapse executors."""
     try:
         req = SynapseJobRequest.model_validate(raw_body)
     except Exception as exc:
-        resp = SynapseJobResponse(
-            state="failed",
+        return _error_response(
+            kind="",
+            exit_code=10,
             error=f"Invalid synapsecontract v1 request payload: {exc}",
             agent_fix_hint="Match dervgen.synapse_service.v1 JobRequest schema.",
-            exit_code=10,
-            training_allowed=False,
         )
-        return map_exit_code_to_http_status(10), resp.model_dump()
 
     if req.contract_version and req.contract_version != SYNAPSE_CONTRACT_VERSION:
-        resp = SynapseJobResponse(
+        return _error_response(
             kind=req.kind,
-            state="failed",
+            exit_code=10,
             error=f"Unsupported contract_version={req.contract_version!r}; expected {SYNAPSE_CONTRACT_VERSION!r}.",
             agent_fix_hint=f"Set contract_version={SYNAPSE_CONTRACT_VERSION!r}.",
-            exit_code=10,
-            training_allowed=False,
         )
-        return map_exit_code_to_http_status(10), resp.model_dump()
 
     if _contains_path_traversal(req.pack_path) or _contains_path_traversal(req.input_uri):
-        resp = SynapseJobResponse(
+        return _error_response(
             kind=req.kind,
-            state="failed",
+            exit_code=10,
             error="Unsafe path traversal detected in pack_path or input_uri.",
             agent_fix_hint="Provide canonical normalized paths or asset-vault URIs without '..'.",
-            exit_code=10,
-            training_allowed=False,
         )
-        return map_exit_code_to_http_status(10), resp.model_dump()
 
-    # Anti-distillation firewall (NEG-EV03 / NEG-BP03 / ExitCode 42)
-    norm_kind = req.kind.strip().lower()
-    if norm_kind in _CLOSED_CLOUD_KINDS and bool(req.params.get("training_allowed")):
-        resp = SynapseJobResponse(
+    # Anti-distillation firewall (NEG-EV03 / NEG-BP03 / ExitCode 42 — catches nb3, nb3_multiview_recon, etc.)
+    if _is_closed_cloud_kind(req.kind) and bool(req.params.get("training_allowed")):
+        return _error_response(
             kind=req.kind,
-            state="failed",
+            exit_code=42,
             error="Anti-distillation violation (ExitCode 42): closed cloud NB3 outputs cannot set training_allowed=true.",
             agent_fix_hint="Remove training_allowed=true; NB3 outputs are inference/eval-only.",
-            exit_code=42,
-            training_allowed=False,
         )
-        return map_exit_code_to_http_status(42), resp.model_dump()
 
     if path in (ROUTE_BLUEPRINT_VALIDATE, ROUTE_BLUEPRINT_PROJECT, ROUTE_BLUEPRINT_ASSEMBLE):
         op_name = path.rsplit("/", 1)[-1]
-        if not req.pack_path.strip() and not req.input_uri.strip() and not req.args:
-            resp = SynapseJobResponse(
-                kind=req.kind or f"blueprint.{op_name}",
-                state="failed",
-                error=f"Blueprint route '{op_name}' requires pack_path, input_uri, or args.",
-                agent_fix_hint="Provide pack_path or input_uri pointing to a blueprint pack.",
-                exit_code=10,
-                training_allowed=False,
+        kind = req.kind or f"blueprint_{op_name}"
+        try:
+            if path == ROUTE_BLUEPRINT_VALIDATE:
+                payload = _execute_blueprint_validate(req)
+            elif path == ROUTE_BLUEPRINT_PROJECT:
+                payload = _execute_blueprint_project(req)
+            else:
+                payload = _execute_blueprint_assemble(req)
+        except SynapseError as exc:
+            return _error_response(
+                kind=kind,
+                exit_code=int(exc.exit_code),
+                error=str(exc),
+                agent_fix_hint=exc.agent_fix_hint,
             )
-            return map_exit_code_to_http_status(10), resp.model_dump()
+        except (FileNotFoundError, ValueError) as exc:
+            return _error_response(
+                kind=kind,
+                exit_code=10,
+                error=str(exc),
+                agent_fix_hint="Provide an existing, valid blueprint pack manifest path.",
+            )
+        except Exception as exc:
+            return _error_response(
+                kind=kind,
+                exit_code=1,
+                error=f"Blueprint {op_name} failed: {exc}",
+            )
 
         job_id = _stable_job_id(path, req)
         resp = SynapseJobResponse(
             job_id=job_id,
-            kind=req.kind or f"blueprint.{op_name}",
+            kind=kind,
             state="succeeded",
-            payload={
-                "operation": op_name,
-                "pack_path": req.pack_path,
-                "input_uri": req.input_uri,
-                "args": req.args,
-                "commercial_only": req.commercial_only,
-                "valid": True,
-            },
+            payload=payload,
             exit_code=0,
             training_allowed=False,
         )
-        return map_exit_code_to_http_status(0), resp.model_dump()
+        dumped = resp.model_dump()
+        if job_store is not None:
+            job_store.put(job_id, dumped)
+        return map_exit_code_to_http_status(0), dumped
 
     if path == ROUTE_SYNAPSE_JOBS:
-        if not norm_kind:
-            resp = SynapseJobResponse(
-                state="failed",
-                error="Field 'kind' is required for POST /v1/synapse/jobs.",
-                agent_fix_hint="Set kind (e.g. 'recon', 'rig', 'nb3', 'delight').",
+        if not req.kind.strip():
+            return _error_response(
+                kind="",
                 exit_code=10,
-                training_allowed=False,
+                error="Field 'kind' is required for POST /v1/synapse/jobs.",
+                agent_fix_hint="Set kind (e.g. 'recon_3d', 'nb3_multiview_recon', 'auto_rig', 'pbr_delight').",
             )
-            return map_exit_code_to_http_status(10), resp.model_dump()
 
         job_id = _stable_job_id(path, req)
-        is_closed_cloud = norm_kind in _CLOSED_CLOUD_KINDS
+        is_closed_cloud = _is_closed_cloud_kind(req.kind)
         resp = SynapseJobResponse(
             job_id=job_id,
             kind=req.kind,
             state="queued",
             payload={
                 "input_uri": req.input_uri,
+                "pack_path": req.pack_path,
                 "commercial_only": req.commercial_only,
                 "execution_plane": "cloud_http" if is_closed_cloud else "foundary_gpu",
             },
             exit_code=0,
             training_allowed=False,
         )
-        return map_exit_code_to_http_status(0), resp.model_dump()
+        dumped = resp.model_dump()
+        if job_store is not None:
+            job_store.put(job_id, dumped)
+        return map_exit_code_to_http_status(0), dumped
 
-    resp = SynapseJobResponse(
+    return _error_response(
         kind=req.kind,
-        state="failed",
-        error=f"Unknown synapsecontract v1 route: {path}",
         exit_code=50,
-        training_allowed=False,
+        error=f"Unknown synapsecontract v1 route: {path}",
     )
-    return map_exit_code_to_http_status(50), resp.model_dump()
 
 
 __all__ = [
@@ -222,8 +412,10 @@ __all__ = [
     "ROUTE_BLUEPRINT_PROJECT",
     "ROUTE_BLUEPRINT_VALIDATE",
     "ROUTE_SYNAPSE_JOBS",
+    "ROUTE_SYNAPSE_JOBS_PREFIX",
     "SYNAPSE_CONTRACT_ROUTES",
     "SYNAPSE_CONTRACT_VERSION",
+    "SynapseContractJobStore",
     "SynapseJobRequest",
     "SynapseJobResponse",
     "dispatch_synapse_contract_request",
