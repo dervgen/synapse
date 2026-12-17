@@ -44,9 +44,14 @@ from synapse.adapters.lora import (
 from synapse.adapters.mock import DefectInjectionConfig, MockVideoAdapter
 from synapse.adapters.nano_banana3 import (
     NB3_BANNED_PARAMS,
+    NB3_GATEWAY_TOKEN_ENV,
+    NB3_GATEWAY_URL_ENV,
+    NB3_GEMINI_ENDPOINT_ENV,
     NB3_MODEL_ID,
+    GatewayNB3Provider,
     GoogleGenAINanoBanana3Transport,
     MockNanoBanana3Transport,
+    MockNB3Provider,
     NanoBanana3Adapter,
     NanoBanana3Transport,
     NB3RateLimitError,
@@ -54,7 +59,9 @@ from synapse.adapters.nano_banana3 import (
     NB3RequestSpec,
     NB3ResponseArtifact,
     NB3SanitizedPayload,
+    OfficialAPINB3Provider,
     build_nb3_interactions_payload,
+    create_nb3_provider,
 )
 from synapse.adapters.scene_layer_nb3_bridge import (
     EditMode,
@@ -105,6 +112,9 @@ from synapse.adapters.wan_diffusers import DiffusersWanBackend
 
 __all__ = [
     "NB3_BANNED_PARAMS",
+    "NB3_GATEWAY_TOKEN_ENV",
+    "NB3_GATEWAY_URL_ENV",
+    "NB3_GEMINI_ENDPOINT_ENV",
     "NB3_MODEL_ID",
     "AdapterTier",
     "CausalWindowPlan",
@@ -117,6 +127,7 @@ __all__ = [
     "DiscontinuityDetector",
     "EditMode",
     "FoundaryHttpTransport",
+    "GatewayNB3Provider",
     "GoogleGenAINanoBanana3Transport",
     "HttpCloudTransport",
     "KlingAdapter",
@@ -124,6 +135,7 @@ __all__ = [
     "LoRAPatchHook",
     "LocalCallableBackend",
     "MockCloudTransport",
+    "MockNB3Provider",
     "MockNanoBanana3Transport",
     "MockVaceBackend",
     "MockVideoAdapter",
@@ -135,6 +147,7 @@ __all__ = [
     "NB3SanitizedPayload",
     "NanoBanana3Adapter",
     "NanoBanana3Transport",
+    "OfficialAPINB3Provider",
     "PreparedConditionPayload",
     "ReanchorRequest",
     "SceneLayerNb3Bridge",
@@ -161,6 +174,7 @@ __all__ = [
     "compute_latent_flow_operator",
     "compute_reference_consistency_score",
     "create_adapter",
+    "create_nb3_provider",
     "cross_dissolve_pixels",
     "degrade_fgpp_for_blackbox",
     "depth_to_world_points",
