@@ -436,7 +436,7 @@ class FaceGnmFitServingAdapter(Base3DModelAdapter):
             loss_sil = (1.0 - sampled_mask).mean()
             loss_reg = 0.05 * (id_param.pow(2).mean()) + 0.10 * (exp_param.pow(2).mean())
             loss = loss_lmk + 0.25 * loss_sil + loss_reg
-            loss.backward()
+            loss.backward()  # type: ignore[no-untyped-call]
             opt.step()
 
         deque(map(_adam_step, range(max(1, refine_steps))), maxlen=0)
