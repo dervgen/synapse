@@ -5,7 +5,6 @@ from __future__ import annotations
 import json
 import sys
 import tempfile
-import unittest
 from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parents[1] / "tools" / "avatar_assets"
@@ -14,10 +13,10 @@ sys.path.insert(0, str(REPO_ROOT))
 import research_assets as ra  # noqa: E402
 
 
-class ResearchAssetsGuardrailTest(unittest.TestCase):
+class TestResearchAssetsGuardrail:
     def test_repo_manifest_is_valid(self) -> None:
         errors = ra.verify_manifest(ra.DEFAULT_MANIFEST, repo_root=REPO_ROOT)
-        self.assertEqual(errors, [])
+        assert errors == []
 
     def test_rejects_path_traversal(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
@@ -46,7 +45,7 @@ class ResearchAssetsGuardrailTest(unittest.TestCase):
                 encoding="utf-8",
             )
             errors = ra.verify_manifest(manifest, repo_root=root)
-            self.assertTrue(any("escapes assets/research/" in e for e in errors))
+            assert any("escapes assets/research/" in e for e in errors)
 
     def test_rejects_malformed_sha256(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
@@ -75,7 +74,7 @@ class ResearchAssetsGuardrailTest(unittest.TestCase):
                 encoding="utf-8",
             )
             errors = ra.verify_manifest(manifest, repo_root=root)
-            self.assertTrue(any("invalid sha256 format" in e for e in errors))
+            assert any("invalid sha256 format" in e for e in errors)
 
     def test_neg_164_02_check_dist_blocks_leaked_research_nc(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
@@ -107,7 +106,7 @@ class ResearchAssetsGuardrailTest(unittest.TestCase):
             leaked.parent.mkdir(parents=True, exist_ok=True)
             leaked.write_bytes(b"nc-binary")
             errors = ra.check_dist_isolation(manifest, repo_root=root)
-            self.assertTrue(any("smplx-nc" in e for e in errors))
+            assert any("smplx-nc" in e for e in errors)
 
     def test_check_dist_passes_when_clean(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
@@ -116,7 +115,7 @@ class ResearchAssetsGuardrailTest(unittest.TestCase):
             clean_file.parent.mkdir(parents=True, exist_ok=True)
             clean_file.write_text("console.log('ok');", encoding="utf-8")
             errors = ra.check_dist_isolation(ra.DEFAULT_MANIFEST, repo_root=root)
-            self.assertEqual(errors, [])
+            assert errors == []
 
     def test_rejects_gdrive_path_traversal_and_missing_relpath(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
@@ -157,8 +156,8 @@ class ResearchAssetsGuardrailTest(unittest.TestCase):
                 encoding="utf-8",
             )
             errors = ra.verify_manifest(manifest, repo_root=root)
-            self.assertTrue(any("requires non-empty gdrive_relpath" in e for e in errors))
-            self.assertTrue(any("must be a safe relative path" in e for e in errors))
+            assert any("requires non-empty gdrive_relpath" in e for e in errors)
+            assert any("must be a safe relative path" in e for e in errors)
 
     def test_sync_gdrive_respects_license_tier_and_copies_files(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
@@ -213,13 +212,11 @@ class ResearchAssetsGuardrailTest(unittest.TestCase):
                 gdrive_data_root=drive,
                 repo_root=root,
             )
-            self.assertEqual(rc, 0)
-            self.assertTrue(
-                (root / "assets" / "research" / "scenes" / "props" / "sofa.glb").is_file()
-            )
-            self.assertFalse(
-                (root / "assets" / "research" / "scenes" / "temple_nc" / "temple.fbx").exists()
-            )
+            assert rc == 0
+            assert (root / "assets" / "research" / "scenes" / "props" / "sofa.glb").is_file()
+            assert not (
+                root / "assets" / "research" / "scenes" / "temple_nc" / "temple.fbx"
+            ).exists()
 
             rc_nc = ra.sync_gdrive_assets(
                 manifest,
@@ -228,11 +225,5 @@ class ResearchAssetsGuardrailTest(unittest.TestCase):
                 gdrive_data_root=drive,
                 repo_root=root,
             )
-            self.assertEqual(rc_nc, 0)
-            self.assertTrue(
-                (root / "assets" / "research" / "scenes" / "temple_nc" / "temple.fbx").is_file()
-            )
-
-
-if __name__ == "__main__":
-    unittest.main()
+            assert rc_nc == 0
+            assert (root / "assets" / "research" / "scenes" / "temple_nc" / "temple.fbx").is_file()

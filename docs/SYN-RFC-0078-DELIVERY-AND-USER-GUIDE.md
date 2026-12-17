@@ -130,7 +130,7 @@ PYTHONPATH=python python3 scripts/stage_wgp_roundtrip_gdrive.py \
 
 ### 2.4 调用 `forgekit-gateway` 无状态 HTTP 编译接口
 
-`forgekit-gateway`（Go 1.27.4，`:8086`）提供无状态沙箱路由 `POST /v1/blueprint/wgp-compile`，供 `asset-forge` 或上游 Studio 工具在参数滑块拖动时调用 `synapse recon wgp-geo compile`：
+`forgekit-gateway`（Go 1.27.4，`:8086`）提供无状态沙箱路由 `POST /v1/blueprint/wgp-compile`，供 `grand-studio`（已整合原 `asset-forge`）或上游 Studio 工具在参数滑块拖动时调用 `synapse recon wgp-geo compile`：
 
 ```json
 // POST /v1/blueprint/wgp-compile

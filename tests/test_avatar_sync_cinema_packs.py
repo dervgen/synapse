@@ -8,9 +8,10 @@ import json
 import subprocess
 import sys
 import tempfile
-import unittest
 from pathlib import Path
 from typing import Any
+
+import pytest
 
 REPO_ROOT = Path(__file__).resolve().parents[1] / "tools" / "avatar_assets"
 sys.path.insert(0, str(REPO_ROOT))
@@ -86,10 +87,10 @@ def _write_locked_pack_workspace(
     return packs, lock_path
 
 
-class SyncCinemaPacksTest(unittest.TestCase):
+class TestSyncCinemaPacks:
     def test_repo_lockfile_passes_strict_verification(self) -> None:
         errs = scps.verify_lock()
-        self.assertEqual(errs, [], f"Unexpected lockfile errors: {errs}")
+        assert errs == [], f"Unexpected lockfile errors: {errs}"
 
     def test_neg_180_07_detects_sha256_tamper(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
@@ -122,15 +123,13 @@ class SyncCinemaPacksTest(unittest.TestCase):
                 ),
                 encoding="utf-8",
             )
-            self.assertEqual(scps.verify_lock(packs, lock_path), [])
+            assert scps.verify_lock(packs, lock_path) == []
 
             # Tamper one pack file -> must fail with NEG-180-07!
             tampered = packs / "mv-p1-01.pack.json"
             tampered.write_text('{"vignette_id":"MV-P1-01","tampered":true}\n', encoding="utf-8")
             errs = scps.verify_lock(packs, lock_path)
-            self.assertTrue(
-                any("NEG-180-07" in e for e in errs), f"Expected NEG-180-07, got {errs}"
-            )
+            assert any("NEG-180-07" in e for e in errs), f"Expected NEG-180-07, got {errs}"
 
     def test_neg_180_08_rejects_research_only_license_leak(self) -> None:
         bad_spec = {
@@ -151,19 +150,19 @@ class SyncCinemaPacksTest(unittest.TestCase):
             "video_spec": {},
             "tracks": {},
         }
-        with self.assertRaises(ValueError) as ctx:
+        with pytest.raises(ValueError) as ctx:
             scps.build_permissive_pack_from_spec(
                 bad_spec, "catalog/vignettes/p1/mv-p1-01/vignette.spec.json"
             )
-        self.assertIn("NEG-180-08", str(ctx.exception))
+        assert "NEG-180-08" in str(ctx.value)
 
         # Even if license_tier says permissive, forbidden research URI marker must still be rejected!
         bad_spec["cinema_craft"]["asset_tier_cc0"]["license_tier"] = "permissive"
-        with self.assertRaises(ValueError) as ctx2:
+        with pytest.raises(ValueError) as ctx2:
             scps.build_permissive_pack_from_spec(
                 bad_spec, "catalog/vignettes/p1/mv-p1-01/vignette.spec.json"
             )
-        self.assertIn("NEG-180-08", str(ctx2.exception))
+        assert "NEG-180-08" in str(ctx2.value)
 
     def test_neg_208_09_accepts_valid_file_level_drive_refs(self) -> None:
         valid_refs = [
@@ -174,11 +173,11 @@ class SyncCinemaPacksTest(unittest.TestCase):
         pack = scps.build_permissive_pack_from_spec(
             spec, "catalog/vignettes/p1/mv-p1-01/vignette.spec.json"
         )
-        self.assertEqual(pack["drive_refs"], valid_refs)
+        assert pack["drive_refs"] == valid_refs
 
         with tempfile.TemporaryDirectory() as tmp:
             packs, lock_path = _write_locked_pack_workspace(Path(tmp))
-            self.assertEqual(scps.verify_lock(packs, lock_path), [])
+            assert scps.verify_lock(packs, lock_path) == []
             stdout_buf = io.StringIO()
             stderr_buf = io.StringIO()
             with (
@@ -194,9 +193,9 @@ class SyncCinemaPacksTest(unittest.TestCase):
                         str(lock_path),
                     ]
                 )
-            self.assertEqual(rc, 0)
-            self.assertIn("PASS:", stdout_buf.getvalue())
-            self.assertEqual(stderr_buf.getvalue(), "")
+            assert rc == 0
+            assert "PASS:" in stdout_buf.getvalue()
+            assert stderr_buf.getvalue() == ""
 
     def test_neg_208_09_rejects_trailing_slash_drive_refs_in_spec_and_lock(self) -> None:
         bad_drive_ref_cases: list[tuple[str, Any]] = [
@@ -215,37 +214,35 @@ class SyncCinemaPacksTest(unittest.TestCase):
         ]
 
         for label, bad_refs in bad_drive_ref_cases:
-            with self.subTest(case=label):
-                spec = _make_sample_spec(bad_refs)
-                with self.assertRaises(ValueError) as ctx:
-                    scps.build_permissive_pack_from_spec(
-                        spec, "catalog/vignettes/p1/mv-p1-01/vignette.spec.json"
-                    )
-                self.assertIn("NEG-208-09", str(ctx.exception))
+            spec = _make_sample_spec(bad_refs)
+            with pytest.raises(ValueError) as ctx:
+                scps.build_permissive_pack_from_spec(
+                    spec, "catalog/vignettes/p1/mv-p1-01/vignette.spec.json"
+                )
+            assert "NEG-208-09" in str(ctx.value), f"case={label}"
 
-                with tempfile.TemporaryDirectory() as tmp:
-                    packs, lock_path = _write_locked_pack_workspace(
-                        Path(tmp),
-                        drive_refs_by_vid={"MV-P1-01": bad_refs},
+            with tempfile.TemporaryDirectory() as tmp:
+                packs, lock_path = _write_locked_pack_workspace(
+                    Path(tmp),
+                    drive_refs_by_vid={"MV-P1-01": bad_refs},
+                )
+                errs = scps.verify_lock(packs, lock_path)
+                assert any("NEG-208-09" in err for err in errs), (
+                    f"Expected NEG-208-09 for case={label}, got {errs}"
+                )
+                stderr_buf = io.StringIO()
+                with contextlib.redirect_stderr(stderr_buf):
+                    rc = scps.main(
+                        [
+                            "--verify",
+                            "--packs-dir",
+                            str(packs),
+                            "--lock-file",
+                            str(lock_path),
+                        ]
                     )
-                    errs = scps.verify_lock(packs, lock_path)
-                    self.assertTrue(
-                        any("NEG-208-09" in err for err in errs),
-                        f"Expected NEG-208-09 for case={label}, got {errs}",
-                    )
-                    stderr_buf = io.StringIO()
-                    with contextlib.redirect_stderr(stderr_buf):
-                        rc = scps.main(
-                            [
-                                "--verify",
-                                "--packs-dir",
-                                str(packs),
-                                "--lock-file",
-                                str(lock_path),
-                            ]
-                        )
-                    self.assertEqual(rc, 1)
-                    self.assertIn("NEG-208-09", stderr_buf.getvalue())
+                assert rc == 1, f"case={label}"
+                assert "NEG-208-09" in stderr_buf.getvalue(), f"case={label}"
 
     def test_neg_208_09_cli_exits_nonzero_on_trailing_slash_drive_ref(self) -> None:
         script = REPO_ROOT / "sync_cinema_packs_from_showcase.py"
@@ -268,9 +265,5 @@ class SyncCinemaPacksTest(unittest.TestCase):
                 text=True,
                 check=False,
             )
-            self.assertNotEqual(proc.returncode, 0)
-            self.assertIn("NEG-208-09", proc.stderr)
-
-
-if __name__ == "__main__":
-    unittest.main()
+            assert proc.returncode != 0
+            assert "NEG-208-09" in proc.stderr
