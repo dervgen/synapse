@@ -3,9 +3,11 @@
 from __future__ import annotations
 
 import argparse
+import hashlib
 import hmac
 import importlib
 import importlib.metadata
+import ipaddress
 import json
 import logging
 import os
@@ -159,6 +161,7 @@ class ServingEngine:
         self._gpu_exec_lock = threading.RLock()
         self._recent_receipts: OrderedDict[str, ServingJobStatus] = OrderedDict()
         self._synapse_contract_jobs = SynapseContractJobStore()
+        self._reverse_extract_jobs: OrderedDict[str, dict[str, Any]] = OrderedDict()
         self._idempotency: OrderedDict[tuple[str, str], dict[str, Any]] = OrderedDict()
         if vram_manager is not None:
             self.gpu_profile = (gpu_profile or "custom").strip().lower()
@@ -793,6 +796,21 @@ class _ServingRequestHandler(BaseHTTPRequestHandler):
                 extra_headers={HEADER_DERVGEN_CONTRACT: SYNAPSE_CONTRACT_VERSION},
             )
             return
+        if path.startswith("/v1/reverse/jobs/"):
+            job_id = path[len("/v1/reverse/jobs/") :].strip()
+            with self.server.engine._lock:
+                receipt = self.server.engine._reverse_extract_jobs.get(job_id)
+            if receipt is None:
+                self._send_json(
+                    int(HTTPStatus.NOT_FOUND),
+                    {
+                        "status": "error",
+                        "error_message": f"Unknown reverse extraction job_id: {job_id}",
+                    },
+                )
+                return
+            self._send_json(int(HTTPStatus.OK), dict(receipt))
+            return
         if path.startswith("/v1/jobs/"):
             job_id = path[len("/v1/jobs/") :].strip()
             if not job_id:
@@ -938,8 +956,57 @@ class _ServingRequestHandler(BaseHTTPRequestHandler):
                 result["callback_error"] = str(cb_exc)
         self._send_json(int(HTTPStatus.OK), result)
 
+    @staticmethod
+    def _validate_reverse_corpus_uri(raw_uri: str) -> str:
+        """Enforce canonical ``vault://`` or public ``https://`` corpus_uri (PLAN-0280 NEG-280-04)."""
+        uri = raw_uri.strip()
+        if not uri:
+            raise ValueError("corpus_uri must be a non-empty canonical vault:// or https:// URI.")
+        if any(ord(ch) < 32 or ch.isspace() for ch in uri):
+            raise ValueError("corpus_uri must not contain whitespace or control characters.")
+        if ".." in uri or "\\" in uri:
+            raise ValueError(
+                "corpus_uri must not contain path traversal segments ('..' or '\\\\')."
+            )
+        parsed = urllib.parse.urlsplit(uri)
+        scheme = parsed.scheme.lower()
+        if scheme not in ("vault", "https"):
+            raise ValueError(
+                f"Unsupported corpus_uri scheme '{scheme or '<none>'}': only 'vault://' and 'https://' are allowed."
+            )
+        if parsed.username or parsed.password:
+            raise ValueError("corpus_uri must not embed userinfo credentials.")
+        if scheme == "vault":
+            if not (parsed.netloc or parsed.path.lstrip("/")):
+                raise ValueError("vault:// corpus_uri must specify an object path.")
+            return uri
+        host = (parsed.hostname or "").strip().lower().rstrip(".")
+        if not host:
+            raise ValueError("https:// corpus_uri must include a valid hostname.")
+        if host in ("localhost", "ip6-localhost", "ip6-loopback") or host.endswith(
+            (".localhost", ".local", ".internal")
+        ):
+            raise ValueError(f"Blocked loopback/internal https host in corpus_uri: '{host}'.")
+        try:
+            addr = ipaddress.ip_address(host)
+        except ValueError:
+            addr = None
+        if addr is not None and (
+            addr.is_loopback
+            or addr.is_private
+            or addr.is_link_local
+            or addr.is_multicast
+            or addr.is_reserved
+            or addr.is_unspecified
+        ):
+            raise ValueError(f"Blocked non-public IP address in corpus_uri: '{host}'.")
+        return uri
+
     def _handle_reverse_extract_route(self) -> None:
-        """Handle ``POST /v1/reverse/extract`` forwarded by grand-studio :8091 Go BFF (PLAN-0265)."""
+        """Handle ``POST /v1/reverse/extract`` forwarded by grand-studio :8091 Go BFF (PLAN-0265 / PLAN-0280)."""
+        allowed_routes = frozenset(
+            {"fullbook_outline", "world_distill", "ingest_corpus", "ingest_script"}
+        )
         try:
             body = self._read_json_body()
         except Exception as exc:
@@ -950,14 +1017,21 @@ class _ServingRequestHandler(BaseHTTPRequestHandler):
             return
 
         work_id = str(body.get("work_id", "")).strip()
-        corpus_uri = str(body.get("corpus_uri", "")).strip()
-        if not work_id or not corpus_uri or ".." in corpus_uri:
+        if not work_id:
             self._send_json(
                 int(HTTPStatus.BAD_REQUEST),
                 {
                     "status": "error",
-                    "error_message": "work_id and safe corpus_uri (without '..') are required.",
+                    "error_message": "work_id and canonical vault:// or https:// corpus_uri are required.",
                 },
+            )
+            return
+        try:
+            corpus_uri = self._validate_reverse_corpus_uri(str(body.get("corpus_uri", "")))
+        except ValueError as exc:
+            self._send_json(
+                int(HTTPStatus.BAD_REQUEST),
+                {"status": "error", "error_message": str(exc)},
             )
             return
 
@@ -992,14 +1066,26 @@ class _ServingRequestHandler(BaseHTTPRequestHandler):
             )
             return
 
-        extraction_route = str(body.get("extraction_route", "fullbook_outline")).strip() or (
-            "fullbook_outline"
-        )
+        raw_route = body.get("extraction_route", "fullbook_outline")
+        extraction_route = str(raw_route).strip() if raw_route is not None else "fullbook_outline"
+        if not extraction_route:
+            extraction_route = "fullbook_outline"
+        if extraction_route not in allowed_routes:
+            self._send_json(
+                int(HTTPStatus.BAD_REQUEST),
+                {
+                    "status": "error",
+                    "error_message": (
+                        f"Unsupported extraction_route '{extraction_route}'. "
+                        f"Allowed: {sorted(allowed_routes)}."
+                    ),
+                },
+            )
+            return
         tenant_id = str(body.get("tenant_id", "")).strip()
 
-        import hashlib
-
         from synapse.reverse import __name__ as reverse_pkg_name
+        from synapse.reverse import chunk_chapters_and_scenes, detect_genre_profiles
 
         digest = hashlib.sha256(
             json.dumps(
@@ -1015,21 +1101,51 @@ class _ServingRequestHandler(BaseHTTPRequestHandler):
                 separators=(",", ":"),
             ).encode("utf-8")
         ).hexdigest()[:16]
+        job_id = f"synrev_{digest}"
 
-        self._send_json(
-            int(HTTPStatus.ACCEPTED),
-            {
-                "status": "accepted",
-                "job_id": f"synrev_{digest}",
-                "work_id": work_id,
-                "corpus_uri": corpus_uri,
-                "tenant_id": tenant_id,
-                "extraction_route": extraction_route,
-                "chapter_range": chapter_range,
-                "genre_profiles": genre_profiles or [],
-                "backend": reverse_pkg_name,
-            },
+        receipt: dict[str, Any] = {
+            "status": "accepted",
+            "job_id": job_id,
+            "work_id": work_id,
+            "corpus_uri": corpus_uri,
+            "tenant_id": tenant_id,
+            "extraction_route": extraction_route,
+            "chapter_range": chapter_range,
+            "genre_profiles": genre_profiles or [],
+            "backend": reverse_pkg_name,
+            "poll_url": f"/v1/reverse/jobs/{job_id}",
+            "created_at_unix": round(time.time(), 3),
+        }
+
+        inline_text = body.get("inline_corpus_text")
+        if inline_text is not None:
+            if not isinstance(inline_text, str) or not inline_text.strip():
+                self._send_json(
+                    int(HTTPStatus.BAD_REQUEST),
+                    {
+                        "status": "error",
+                        "error_message": "inline_corpus_text must be a non-empty string when provided.",
+                    },
+                )
+                return
+            chapters = chunk_chapters_and_scenes(inline_text)
+            detected = detect_genre_profiles(inline_text)
+            receipt["status"] = "completed"
+            receipt["summary"] = {
+                "chapter_count": len(chapters),
+                "detected_genre_profiles": list(detected),
+            }
+
+        with self.server.engine._lock:
+            self.server.engine._reverse_extract_jobs[job_id] = receipt
+            self.server.engine._reverse_extract_jobs.move_to_end(job_id)
+            while len(self.server.engine._reverse_extract_jobs) > 1024:
+                self.server.engine._reverse_extract_jobs.popitem(last=False)
+
+        http_status = (
+            int(HTTPStatus.OK) if receipt["status"] == "completed" else int(HTTPStatus.ACCEPTED)
         )
+        self._send_json(http_status, receipt)
 
     def _handle_synapse_contract_route(self, path: str) -> None:
         """Handle RFC 0155 ``dervgen.synapse_service.v1`` contract routes."""
