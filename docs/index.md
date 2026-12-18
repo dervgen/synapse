@@ -4,7 +4,7 @@ title: "synapse Docs 知识目录"
 description: "synapse 仓库文档索引。"
 tags: [synapse, index]
 status: active
-last_revised: "2026-12-13"
+last_revised: "2026-12-19"
 ---
 # synapse Docs 知识目录
 
@@ -79,6 +79,7 @@ last_revised: "2026-12-13"
 | [archive/README.md](archive/README.md) | Index | active | synapse, archive, index |
 | [archive/RETIREMENT-DATA-INSPECTOR.md](archive/RETIREMENT-DATA-INSPECTOR.md) | Decision | archived | synapse, data_inspector, retirement, v8, pr_m96_01 |
 | [archive/REVIEW_3D_EVAL_DELIVERY.md](archive/REVIEW_3D_EVAL_DELIVERY.md) | Review | superseded | synapse |
+| [audit-synapse-v9-holistic-review-2026-12.md](audit-synapse-v9-holistic-review-2026-12.md) | Audit | active | synapse, audit, architecture, components, engineering_quality, documentation, testing, security, v9 |
 | [DESIGN-GOALS-SYNAPSE-V8-NORTH-STAR.md](DESIGN-GOALS-SYNAPSE-V8-NORTH-STAR.md) | Architecture | active | synapse, architecture, design_goals, north_star, v8, bounded_contexts, evaluation, security |
 | [design-synapse-v9-ai-3d-asset-core.md](design-synapse-v9-ai-3d-asset-core.md) | Architecture | active | synapse, architecture, design_goals, ai_3d_asset, v9, plan_0239, wgp, aether, forgekit, evaluation |
 | [DESIGN_3D_INSPECTION_AND_REFINEMENT.md](DESIGN_3D_INSPECTION_AND_REFINEMENT.md) | Design | active | synapse, design, inspect, geometry |
@@ -110,6 +111,7 @@ last_revised: "2026-12-13"
 | [PLAN-ORAL-AURICULAR-AND-MICRO-GROOM-RECON.md](PLAN-ORAL-AURICULAR-AND-MICRO-GROOM-RECON.md) | Implementation | completed | synapse, plan, rfc0082, face_tex, wrinkles, lips, ear, teeth, gums, tongue, eyebrow, eyelash, beard, vellus, body_hair, groom, compliance, benchmark |
 | [PLAN-PHYSIO-AV-AND-GRAVITY-DERMAL-RECON.md](PLAN-PHYSIO-AV-AND-GRAVITY-DERMAL-RECON.md) | Implementation | completed | synapse, plan, rfc0083, audio_physio, nonverbal_audio, respiration, gravity_inversion, rest_pose, makeup_decoupling, serving, benchmark |
 | [PLAN-SKIN-MICRO-WRINKLE-AND-JOINT-CREASE.md](PLAN-SKIN-MICRO-WRINKLE-AND-JOINT-CREASE.md) | Implementation | completed | synapse, plan, rfc0079, skin_wrinkle, joint_crease, hand_anatomy, micro_displacement, openpbr, aether, fulgur, forgekit, asset_forge |
+| [plan-m104-m108-synapse-v9-1-consolidation-and-closure.md](plan-m104-m108-synapse-v9-1-consolidation-and-closure.md) | Implementation | draft | synapse, plan, roadmap, v9_1, architecture, security, refactoring, documentation, testing, m104, m105, m106, m107, m108 |
 | [plan-pipeline-model-refresh-and-gdrive-sync.md](plan-pipeline-model-refresh-and-gdrive-sync.md) | Implementation | draft | synapse, plan, models, gdrive, foundary, qwen4, minimax, deepseek, wan2_2, license, colab, benchmark |
 | [plan-synapse-ai-3d-asset-core-rearchitecture.md](plan-synapse-ai-3d-asset-core-rearchitecture.md) | Implementation | draft | synapse, plan, plan_0239, ai_3d_asset, rearchitecture, wgp, aether, forgekit, tier_g, evaluation |
 | [plans-and-audits-index.md](plans-and-audits-index.md) | Index | active | synapse, index |
@@ -137,4 +139,4 @@ last_revised: "2026-12-13"
 | [SYN-RFC-0083-NONVERBAL-AUDIO-TO-PHYSIO-AND-GRAVITY-FREE-DERMAL-RECON.md](SYN-RFC-0083-NONVERBAL-AUDIO-TO-PHYSIO-AND-GRAVITY-FREE-DERMAL-RECON.md) | RFC | active | synapse, rfc, audio_physio, nonverbal_audio, paralinguistic, respiration, spasm, gravity_inversion, rest_pose, makeup_decoupling, dermal_memory, benchmark |
 | [WIRE_CONTRACTS.md](WIRE_CONTRACTS.md) | Standard | active | synapse, wire_contract, fgpp |
 
-> 本索引共收录 124 篇文档，与仓库内文件列表及 OKF frontmatter 一致。
+> 本索引共收录 126 篇文档，与仓库内文件列表及 OKF frontmatter 一致。
