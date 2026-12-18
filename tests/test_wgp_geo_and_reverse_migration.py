@@ -574,6 +574,96 @@ def test_serving_reverse_extract_route_matches_grand_studio_bff_contract(tmp_pat
             }
         )
         assert bad_range == 400
+
+        # PLAN-0280 NEG-280-04: SSRF / forbidden URI schemes MUST be rejected with 400
+        for forbidden_uri in (
+            "file:///etc/passwd",
+            "http://169.254.169.254/latest/meta-data/",
+            "http://example.com/book.txt",
+            "https://127.0.0.1/internal.txt",
+            "https://10.0.0.1/secret.txt",
+            "https://localhost/secret.txt",
+            "gopher://evil.example/1",
+            "https://user:pass@example.com/book.txt",
+        ):
+            bad_scheme_status, _ = _post({"work_id": "w1", "corpus_uri": forbidden_uri})
+            assert bad_scheme_status == 400, f"Expected 400 for forbidden URI {forbidden_uri!r}"
+
+        # PLAN-0280 NEG-280-05: invalid extraction_route rejected with 400
+        bad_route_status, _ = _post(
+            {
+                "work_id": "w1",
+                "corpus_uri": "vault://books/ok.txt",
+                "extraction_route": "unknown_route_xyz",
+            }
+        )
+        assert bad_route_status == 400
+
+        # PLAN-0280 NEG-280-05: GET /v1/reverse/jobs/{job_id} returns persisted job receipt & 404 on unknown
+        def _get(path: str) -> tuple[int, dict]:
+            req = urllib.request.Request(f"http://127.0.0.1:{port}{path}", method="GET")
+            try:
+                with urllib.request.urlopen(req, timeout=5) as resp:
+                    return resp.status, json.loads(resp.read().decode("utf-8"))
+            except urllib.error.HTTPError as err:
+                return err.code, json.loads(err.read().decode("utf-8"))
+
+        poll_status, poll_body = _get(body["poll_url"])
+        assert poll_status == 200
+        assert poll_body["job_id"] == body["job_id"]
+        assert poll_body["status"] == "accepted"
+
+        missing_status, _ = _get("/v1/reverse/jobs/synrev_nonexistent")
+        assert missing_status == 404
+
+        # Inline corpus execution runs real synapse.reverse chunking & genre detection -> 200 completed
+        inline_status, inline_body = _post(
+            {
+                "work_id": "novel_inline",
+                "corpus_uri": "https://cdn.example.com/books/demo.txt",
+                "extraction_route": "ingest_corpus",
+                "inline_corpus_text": "第一章 启程\n序列九魔药与塔罗会在这座雾都苏醒。\n\n第二章 试炼\n他踏入迷雾。",
+            }
+        )
+        assert inline_status == 200
+        assert inline_body["status"] == "completed"
+        assert inline_body["summary"]["chapter_count"] >= 1
+        assert "western_occult" in inline_body["summary"]["detected_genre_profiles"]
     finally:
         server.shutdown()
         server.server_close()
+
+
+def test_verify_with_wgp_if_available_executes_local_geo_verifier_without_silent_bypass(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """PLAN-0280 NEG-280-03: verify_with_wgp_if_available must invoke synapse.recon.wgp_geo.geo_verifier."""
+    from synapse.recon.wgp_geo import GeoPart, PrimOp, WgpGeoBlueprint
+    from synapse.recon.wgp_geo.schema import verify_with_wgp_if_available
+
+    _block_wgp_import(monkeypatch)
+    bp = WgpGeoBlueprint(
+        blueprint_id="plan0280_geo_probe",
+        category="calibration.prop",
+        metric_bbox_m=(0.2, 0.2, 0.2),
+        parts=[GeoPart(part_id="box0", operator=PrimOp(kind="box", size_m=(0.1, 0.1, 0.1)))],
+    )
+    res = verify_with_wgp_if_available(bp)
+    assert res["verifier"] == "synapse"
+    assert res["geo_verifier_ran"] is True
+
+    # Negative mutation: if geo_verifier flags a violation, verify_with_wgp_if_available MUST fail closed.
+    from synapse.recon.wgp_geo import geo_verifier as gv
+
+    class _FakeViolation:
+        rule_id = "NEG_280_03_TEST"
+        message = "Injected geometric violation"
+
+    class _FakeReport:
+        valid = False
+        violations = (_FakeViolation(),)
+        warnings = ()
+
+    monkeypatch.setattr(gv, "verify_geo_blueprint", lambda *a, **kw: _FakeReport())
+    with pytest.raises(ContractValidationError, match="NEG_280_03_TEST"):
+        verify_with_wgp_if_available(bp)
