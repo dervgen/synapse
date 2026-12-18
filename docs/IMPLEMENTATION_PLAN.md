@@ -5,7 +5,7 @@ description: "Synapse M1–M103 全景演进总台账与现行 v9.0.2 AI 3D 资�
 tags: [synapse, plan, roadmap, v8_1]
 status: active
 created_date: "2026-11-15"
-last_revised: "2026-12-13"
+last_revised: "2026-12-19"
 stale_after: "2027-06-10T00:00:00Z"
 ---
 # Synapse 全景可落地工程实施总计划 (`Master Implementation Roadmap`)
@@ -19,7 +19,8 @@ stale_after: "2027-06-10T00:00:00Z"
 ## 1. 当前活跃主线 (`Release v9.0.2` · `PLAN-0239` AI 3D 资产核转型 + Wave R & `PLAN-0236` 模型刷新)
 
 - **当前封板基线 (`v9.0.2` / `dervgen-serving v1.1.2`)**：覆盖 **4 条标准 AI-3D 混合主线（`Pipeline A/B/C/D1`）**、**40 个注册 Stage（0 别名）**、**46 项 Serving 服务**（含 `clip_embed`、`nonverbal_audio_synth`、RFC 0145 `audio_to_viseme` / `fauna_pose_recon` / `compositional_scene_recon`）、**8 份 JSON Schema**、**340+ 测试文件**与 **56 条 `justfile` 配方**；`SYN-RFC-0060..0083`、`RFC 0145`、`RFC 0146 / PLAN-0241` 与 `PLAN-0239`（含 Wave R 跨仓真实原生联调收口）均已合入 `main`。
-- **核心转型计划（[`PLAN-0239`](plan-synapse-ai-3d-asset-core-rearchitecture.md) · 目标架构 [v9.0](design-synapse-v9-ai-3d-asset-core.md)）**：确立 `synapse` 为面向电影与游戏的 **AI 原生 3D 资产构建流水线算法核**（AI 3D 重建与原生/部件生成、AI 动捕/动作生成/自动绑骨与数字人 PBR、LLM/VLM 大模型直接建模、AI 3D 质检/`Visual-JEV` 与 3D RLVR 后训练）；在流水线内综合调用 `aether`/`fulgur`/`caelum-core` 传统经典确定性核，原生消费 `wgp`（场景/定位/镜头/世界设定/情节）中间语言库；将交互工具/MCP 会话控制/队列与多阶段编排分别归位 `forgekit`/`grand-studio` (`workshop-asset`)/Go `foundary`/`render-farm`，隔离历史视频栈为 `video_legacy`，并基于 Drive `647.71 GiB` 实盘权重推进 `3D-VS1..3D-VS4` `Tier-G` 实卡签收。
+- **Post-`v9.0.2` 全维度审查与 `v9.1` 系统性整顿计划（[`PLAN-M104-M108` · `status: draft`](plan-m104-m108-synapse-v9-1-consolidation-and-closure.md) · [审计报告](audit-synapse-v9-holistic-review-2026-12.md)）**：基于 `HEAD = 8a8c7f8`（`PR #659`）实核 `GAP-104-01..36` 共 36 项 P0/P1/P2 问题，规划 5 波次 22 原子 PR 恢复全量静态门禁、清退 `dervgen_serving` 内存伪队列与路径逃逸、锁死原生 C++ 桥接与 `Topic 04/08` 防火墙、合龙 `reverse`/`terrain`/`NB3` 组件与单测并冲击 `v9.1.0`。
+- **核心转型计划（[`PLAN-0239`](plan-synapse-ai-3d-asset-core-rearchitecture.md) · 目标架构 [v9.0](design-synapse-v9-ai-3d-asset-core.md)）****：确立 `synapse` 为面向电影与游戏的 **AI 原生 3D 资产构建流水线算法核**（AI 3D 重建与原生/部件生成、AI 动捕/动作生成/自动绑骨与数字人 PBR、LLM/VLM 大模型直接建模、AI 3D 质检/`Visual-JEV` 与 3D RLVR 后训练）；在流水线内综合调用 `aether`/`fulgur`/`caelum-core` 传统经典确定性核，原生消费 `wgp`（场景/定位/镜头/世界设定/情节）中间语言库；将交互工具/MCP 会话控制/队列与多阶段编排分别归位 `forgekit`/`grand-studio` (`workshop-asset`)/Go `foundary`/`render-farm`，隔离历史视频栈为 `video_legacy`，并基于 Drive `647.71 GiB` 实盘权重推进 `3D-VS1..3D-VS4` `Tier-G` 实卡签收。
 - **在途拟议计划（[`PLAN-0236` · `status: draft`](plan-pipeline-model-refresh-and-gdrive-sync.md)）**：在 `foundary#271` 配方对齐与 Drive `2026-12-10`（`951` 文件 / `647.71 GiB`）先期入库基础上，清退 `profiles.py` / `serving_recipes.go` 残余 `401` 仓（含 `Tencent-Hunyuan`、`TRELLIS.2-large`、`Wan4-Open`、`DeepSeek-V4`、`cotracker3`、`hair_strand_comm`），纠偏 `wham`/`multi_hmr`/`buddi`/`qwen2.5-vl-72b` 商用误标，引入 **`Qwen/Qwen4-35B-A3B[-FP8]`（`Apache-2.0`）** / `Qwen4-Max`、**`DeepSeek-V4.1-Flash-1017` / `V4-Flash-Vision-Exp` / `V4-Pro-0813`（`MIT`）**、**`MiniMax-M4/M3.1-Flash/M3/H3`（API / `Track-R` 隔离）**、**`Wan 2.2`** / `lingbot-world` / `Kimodo` / `Direct3D-V3` / `AllTracker` / `Z-Image-Turbo`，并推高云盘清册至 `INDEX.json v2.0.0`。
 - **已完成深度去重与收敛主线 (`M102`, 6 PRs, `#577–#582`)**：针对 `v8.1.0` 封板后复核发现的“底座建而未迁、入口多套并行、未导出模块与重复夹具滞留”问题，按 `<= 12 PR/day` 节奏全部落地：
   - **PR-1 (`#577`, `M102-01`)**：归档已封板 `v8.1` 审计/计划，同步 `ARCHITECTURE.md` / `IMPLEMENTATION_PLAN.md` / 索引版本与状态，清理 `test_wire_contracts_doc_sync.py` 过期豁免；
@@ -53,6 +54,7 @@ stale_after: "2027-06-10T00:00:00Z"
 | **Compat Purge (`v8.1.2`)** | **`M103`** | **已封板 (`#584–#586`, 3 PRs)**：删除未发布旧版 Schema（`v2.0.0`/`v1.0`）与 `InspectionReportV1`、清退 `vg_bridge`/旧 CLI 桩/FLOAT `Cryptomatte`/兼容别名、退役 `FaceTexBench-v1` `justfile` 配方并同步 SSOT | 本文 `§1` |
 | **Model Refresh (`Draft`)** | **`PLAN-0236`** | **拟议计划 (`8` 单仓卡 · 📋 Draft)**：接入 `Qwen4-35B-A3B`/`Qwen4-Max`、`DeepSeek-V4.1-Flash`/`V4-Pro`、`MiniMax-M4/M3/H3`（合规隔离）、`Wan 2.2`、`Direct3D-V3`、`Kimodo`，清退 `401` 幻觉仓并同步 Drive `INDEX v2.0.0` | [模型升级与 Drive 同步计划](plan-pipeline-model-refresh-and-gdrive-sync.md) |
 | **AI 3D Core (`v9.0` Draft)** | **`PLAN-0239`** | **拟议计划 (9 仓 12 卡 · 📋 Draft)**：转型面向电影/游戏的 AI 原生 3D 资产构建算法核，下沉经典核至 `aether`/`fulgur`、原生接入 `wgp`、工具迁出至 `forgekit`/Go、收敛 7→4 混合流水线并完成 `3D-VS1..3D-VS4` `Tier-G` 实卡签收 | [v9.0 目标设计](design-synapse-v9-ai-3d-asset-core.md) · [PLAN-0239 改造计划](plan-synapse-ai-3d-asset-core-rearchitecture.md) |
+| **Post-`v9.0.2` Hardening (`v9.1` Draft)** | **`M104–M108`** | **拟议计划 (5 Waves · 22 PRs · 📋 Draft)**：闭环 `8a8c7f8` 36 项五维审计缺口（恢复门禁、清退侧车伪队列/路径逃逸、原生核 Fail-Closed、`reverse`/`terrain`/`NB3` 接线拆瘦、OKF/RFC/Skill 对齐与 `Tier-G` 封板） | [v9.0.2 深度审查](audit-synapse-v9-holistic-review-2026-12.md) · [PLAN-M104-M108](plan-m104-m108-synapse-v9-1-consolidation-and-closure.md) |
 
 ---
 
