@@ -683,3 +683,48 @@ def test_neg_m105_01_io_tier0_gltf_roundtrip_and_judge_redline(tmp_path: Path) -
         "jev_critic.py" in e and ("SoftwareRasterizer" in e or "render_core.rasterizer" in e)
         for e in redline_errs
     )
+
+
+def test_neg_m105_04_topic04_worker_loads_zero_topic08_packages(tmp_path: Path) -> None:
+    """NEG-M105-04: JobBundleWorker & get_registered_stages import 0 synapse.{training,rl,rsi} modules."""
+    import os
+
+    import import_dag_guard
+
+    script = (
+        "import sys\n"
+        "class _BlockTopic08:\n"
+        "    def find_spec(self, fullname, path, target=None):\n"
+        "        if fullname.split('.')[:2] in (['synapse','training'],['synapse','rl'],['synapse','rsi']):\n"
+        "            raise ImportError(f'Blocked Topic 08 import: {fullname}')\n"
+        "        return None\n"
+        "sys.meta_path.insert(0, _BlockTopic08())\n"
+        "from synapse.pipeline.bundle_worker import JobBundleWorker, get_registered_stages\n"
+        "stages = get_registered_stages()\n"
+        "assert len(stages) >= 40, f'Expected >=40 stages, got {len(stages)}'\n"
+        "for bad in ('synapse.training', 'synapse.rl', 'synapse.rsi'):\n"
+        "    assert not any(m == bad or m.startswith(bad + '.') for m in sys.modules), f'Leaked {bad}'\n"
+        "assert JobBundleWorker is not None\n"
+        "print('OK', len(stages))\n"
+    )
+    env = dict(os.environ)
+    env["PYTHONPATH"] = str(REPO_ROOT / "python")
+    proc = subprocess.run(
+        [sys.executable, "-c", script],
+        env=env,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert proc.returncode == 0, proc.stdout + proc.stderr
+    assert "OK " in proc.stdout
+
+    # Also verify AST guard catches importlib.import_module("synapse.training...") inside Tier-2 production module
+    bad_prod = tmp_path / "python" / "synapse" / "recon" / "leak.py"
+    bad_prod.parent.mkdir(parents=True, exist_ok=True)
+    bad_prod.write_text(
+        'import importlib\nimportlib.import_module("synapse.training.trainer")\n',
+        encoding="utf-8",
+    )
+    errs = import_dag_guard.check_plan0239_ast_redlines(tmp_path)
+    assert any("synapse.training.trainer" in e for e in errs)

@@ -18,23 +18,6 @@ from synapse.pipeline.registry import (
     register_stage,
 )
 from synapse.pipeline.sandbox import resolve_stage_output_path
-from synapse.training.backbone import (
-    resolve_target_modules,
-    resolve_training_backbone,
-    run_lora_shard_training,
-)
-from synapse.training.feature_store import (
-    FeatureStoreBuilder,
-    LatentEncoderProtocol,
-    LinearProjectionEncoder,
-    LinearProjectionTextEncoder,
-    TextEncoderProtocol,
-    UMT5TextEncoder,
-    WanCausalVAEEncoder,
-    format_structured_caption,
-)
-from synapse.training.packager import package_and_gate_lora_bundle
-from synapse.training.trainer import LoRATrainConfig, StatelessLoRATrainer
 
 _SIDECAR_NPY_SUFFIXES: tuple[str, ...] = (
     ".fgpp.npy",
@@ -87,6 +70,8 @@ def _trim_temporal_sample(
     if video_frames.ndim >= 1 and video_frames.shape[0] > num_frames:
         video_frames = video_frames[:num_frames]
     if fgpp_cond is not None and fgpp_cond.ndim == 4:
+        from synapse.training.feature_store import FeatureStoreBuilder
+
         if (
             FeatureStoreBuilder._is_wan_control_layout(fgpp_cond)
             and fgpp_cond.shape[1] > num_frames
@@ -113,6 +98,17 @@ def handle_lora_preencode(
     (failing closed with ExitCode 30 when weights or GPU dependencies are
     absent) unless ``allow_mock_encoder=True`` is explicitly requested.
     """
+    from synapse.training.feature_store import (
+        FeatureStoreBuilder,
+        LatentEncoderProtocol,
+        LinearProjectionEncoder,
+        LinearProjectionTextEncoder,
+        TextEncoderProtocol,
+        UMT5TextEncoder,
+        WanCausalVAEEncoder,
+        format_structured_caption,
+    )
+
     params = dict(manifest.params)
     raw_num_frames = params.get("num_frames")
     target_num_frames: int | None = None
@@ -312,6 +308,13 @@ def handle_lora_train(
     Wires ``FeatureStoreBuilder`` shards → ``StatelessLoRATrainer`` →
     ``export_checkpoint``.  Requires PyTorch (exit 30 if missing).
     """
+    from synapse.training.backbone import (
+        resolve_target_modules,
+        resolve_training_backbone,
+        run_lora_shard_training,
+    )
+    from synapse.training.trainer import LoRATrainConfig, StatelessLoRATrainer
+
     params = dict(manifest.params)
     raw_cfg = params.get("train_config")
     if not isinstance(raw_cfg, dict) or "category" not in raw_cfg:
@@ -482,6 +485,8 @@ def handle_lora_package(
     manifest: BundleManifest,
 ) -> dict[str, Any]:
     """Package LoRA weights from a job bundle manifest."""
+    from synapse.training.packager import package_and_gate_lora_bundle
+
     params = dict(manifest.params)
     output_dir = resolve_stage_output_path(
         manifest,
