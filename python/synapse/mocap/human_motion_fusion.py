@@ -47,14 +47,6 @@ from synapse.mocap.retargeting import (
 from synapse.mocap.rig_spec import ARKIT52_BLENDSHAPE_NAMES
 from synapse.mocap.types import MocapKinematics
 
-_GNM_HEAD_EXPORTER: Callable[..., dict[str, Any]] | None = None
-
-
-def register_gnm_head_exporter(exporter: Callable[..., dict[str, Any]]) -> None:
-    """Register the Tier-2 GNM head GLB exporter callback (called by ``synapse.recon._human_glb_io``)."""
-    global _GNM_HEAD_EXPORTER
-    _GNM_HEAD_EXPORTER = exporter
-
 
 @dataclass(frozen=True)
 class NeckHeadBlendConfig:
@@ -516,16 +508,15 @@ def export_body_with_gnm_head_glb(
 
         # 3. Export PR-GNM06 7-UDIM Head GLB with 52 ARKit morph targets
         gnm_glb_path = tmp_root / "gnm_head.glb"
-        exporter = head_exporter or _GNM_HEAD_EXPORTER
-        if exporter is None:
+        if head_exporter is None:
             raise BackendUnavailableError(
-                "GNM head GLB exporter is not registered.",
+                "export_body_with_gnm_head_glb requires an explicit head_exporter callable "
+                "(global _GNM_HEAD_EXPORTER hook removed in M105-03).",
                 agent_fix_hint=(
-                    "Import synapse.recon._human_glb_io (or synapse.recon) to register "
-                    "export_gnm_head_glb, or pass head_exporter=... explicitly."
+                    "Pass head_exporter=export_gnm_head_glb from synapse.recon._human_glb_io explicitly."
                 ),
             )
-        gnm_info = exporter(
+        gnm_info = head_exporter(
             gnm_model,
             gnm_glb_path,
             identity_coeffs=identity_coeffs,

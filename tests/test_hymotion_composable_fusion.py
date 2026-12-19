@@ -296,6 +296,8 @@ class TestComposableHumanGnmFusion:
         eye_r = np.repeat(_axis_angle_quat_xyzw((0.0, 1.0, 0.0), 0.12)[None, :], 30, axis=0)
 
         out_glb = tmp_path / "fused_human_gnm.glb"
+        from synapse.recon._human_glb_io import export_gnm_head_glb
+
         report = export_body_with_gnm_head_glb(
             kin_smpl,
             gnm_model,
@@ -304,6 +306,7 @@ class TestComposableHumanGnmFusion:
             eye_rotations_xyzw=(eye_l, eye_r),
             blend_config=NeckHeadBlendConfig(gnm_neck_weight=0.0, gnm_head_weight=0.25),
             retarget_backend="fulgur" if has_fulgur_anim_capi() else "python_oracle",
+            head_exporter=export_gnm_head_glb,
         )
         assert out_glb.is_file()
         assert report["body_joint_count"] == 65

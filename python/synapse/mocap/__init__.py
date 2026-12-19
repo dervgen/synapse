@@ -53,7 +53,6 @@ from synapse.mocap.human_motion_fusion import (
     blend_neck_head_kinematics,
     export_body_with_gnm_head_glb,
     export_hymotion_composable_glb,
-    register_gnm_head_exporter,
 )
 from synapse.mocap.hymotion_client import (
     HyMotionRunnerRegistry,
@@ -276,7 +275,6 @@ __all__ = [
     "normalize_bone_name",
     "parse_bvh_file",
     "recover_two_bone_local_rotations",
-    "register_gnm_head_exporter",
     "resolve_inter_person_collisions",
     "retarget_motion_to_rig",
     "retarget_motion_with_fulgur_profile",

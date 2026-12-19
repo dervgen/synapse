@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import hashlib
 import importlib
+import logging
 import os
 from collections.abc import Sequence
 from dataclasses import dataclass
@@ -30,6 +31,8 @@ from numpy.typing import NDArray
 from synapse.errors import BackendUnavailableError, ContractValidationError
 from synapse.models.spdx import COMMERCIAL_SPDX_ALLOWLIST, INTERNAL_COMMERCIAL_LICENSES
 from synapse.orchestration.provider_router import ProviderRouter
+
+logger = logging.getLogger(__name__)
 
 DonorInitRoute = Literal[
     "DONOR_ARAP_DIRECT",
@@ -352,8 +355,8 @@ def _load_dinov2_vitb14_model(torch_mod: Any, source: Path) -> Any:
             scripted = torch_mod.jit.load(str(source), map_location=device)
             scripted.eval()
             return device, scripted
-        except Exception:
-            pass
+        except Exception as exc:
+            logger.debug("torch.jit.load probe failed for DINOv2 checkpoint '%s': %s", source, exc)
 
     # 2. Load raw state_dict and strictly validate ViT-B/14 tensors (fail closed on stubs/mismatch)
     try:
@@ -404,8 +407,8 @@ def _load_dinov2_vitb14_model(torch_mod: Any, source: Path) -> Any:
         timm_vit = timm_vit.to(device)
         timm_vit.eval()
         return device, timm_vit
-    except Exception:
-        pass
+    except Exception as exc:
+        logger.debug("timm dinov2_vitb14 load probe failed for '%s': %s", source, exc)
 
     # Infer block depth from checkpoint keys (standard ViT-B/14 depth=12 or compact verified test ViT)
     layer_indices = {

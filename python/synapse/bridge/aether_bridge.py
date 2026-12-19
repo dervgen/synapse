@@ -9,6 +9,7 @@ Provides turnkey auto-detection for upstream Aether computational kernels:
 from __future__ import annotations
 
 import importlib
+import logging
 import math
 import os
 import sys
@@ -18,9 +19,7 @@ from typing import Any
 
 import numpy as np
 
-# ---------------------------------------------------------------------------
 # Upstream aether extension probe & lazy loader
-# ---------------------------------------------------------------------------
 
 _aether_asset_ir_mod: Any = None
 _ASSET_IR_PROBED = False
@@ -110,8 +109,8 @@ def _import_aether_extension(stem: str) -> Any:
             mod = getattr(aether_py, sub_attr, None)
             if mod is not None:
                 return mod
-        except Exception:
-            pass
+        except Exception as exc:
+            logging.getLogger(__name__).debug("aether_py.%s probe failed: %s", stem, exc)
     try:
         return importlib.import_module(stem)  # dag-guard: external-only
     except ImportError:
