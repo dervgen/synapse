@@ -1,10 +1,10 @@
 ---
 type: Architecture
 title: "Synapse 整体目标审查、系统架构与跨文档对齐总纲 (Architecture & System Design SSOT)"
-description: "synapse (Layer 2.5) 面向电影与游戏的 AI 原生 3D 资产构建流水线算法核系统分层架构、五方生态边界、模块目录树、统一 CLI 语法、40 项 JobBundle Stage、46 项 Serving 服务、8 份 JSON Schema、三级质量门禁与 ACEScg 色彩主链的唯一权威事实源（SSOT）。"
+description: "synapse (Layer 2.5) 面向电影与游戏的 AI 原生 3D 资产构建流水线算法核系统分层架构、五方生态边界、模块目录树、统一 CLI 语法、43 项 JobBundle Stage、46 项 Serving 服务、10 份 JSON Schema、三级质量门禁与 ACEScg 色彩主链的唯一权威事实源（SSOT）。"
 tags: [synapse, architecture, ssot]
 status: active
-last_revised: 2026-12-13
+last_revised: 2026-12-19
 stale_after: 2027-11-19T00:00:00Z
 ---
 # Synapse 整体目标审查、系统架构与跨文档对齐总纲 (Architecture & System Design SSOT)
@@ -115,8 +115,10 @@ synapse/
 ├── ARCHITECTURE.md                      # 全系统权威架构与设计总纲 (Layer 2.5 SSOT)
 ├── README.md                            # 仓库总览与导航
 ├── pyproject.toml                       # 依赖分层: core / image / mesh / metrics / gpu / train / invrender / physics / traceboard / dev
-├── schemas/                             # 8 个 JSON Schema 契约（FGPP, Bundle, JobBundle, Inspection v2.1.0, LoRA, Refine, StyleProfile v2.1.0, AssetReconSpec）
+├── schemas/                             # 10 个 JSON Schema 契约（FGPP, Bundle, JobBundle, Inspection v2.1.0, LoRA, Refine, StyleProfile v2.1.0, AssetReconSpec, ReverseOutline v1, TerrainIR v1）
 ├── tools/
+│   ├── avatar_assets/                   # 研究资产 Git 隔离校验与 WGP 舞台同步工装 (check_git_isolation fail-closed)
+│   ├── forge_assets/                    # 占位 GLB 生成 (--output-dir, synapse.io.glb) 与 AI 网格校验工装
 │   ├── wire_guard.py                    # 从 @aether//fgpp (fgpp_types.h) & @aether//style 校验跨语言契约（拆分 _wire_guard_horizons / _wire_guard_schemas / _cross_repo_ext_checks）
 │   ├── import_dag_guard.py              # 5-Tier 架构导入分层守护器 (含 dervgen_serving 单向约束与 PLAN-0239 红线)
 │   ├── architecture_hygiene_guard.py    # AST 安全守卫、SPDX 单源守卫、LOC 熵增棘轮 (loc_entropy_ratchet.json) 与基线 Tier-S/C/G 诚信守卫
@@ -274,11 +276,13 @@ synapse/
 │   │   ├── bench_runner.py              # BenchPipelineRunner (本地/CI 场景串联与 Bundle 导出)
 │   │   ├── bundle_worker.py             # JobBundleWorker (消费 RFC 0039 bundle_manifest.json)
 │   │   ├── video_to_asset.py            # RFC 0116 video-to-asset 编排引擎 (下沉至 pipeline 破除 cli↔pipeline 环路)
-│   │   └── stages/                      # 解耦的 Stage 适配器 (blueprint, core, human_detail, inspect, recon, refine, rl, rsi, training, workflow — 共 40 个注册阶段)
+│   │   └── stages/                      # 解耦的 Stage 适配器 (blueprint, core, human_detail, inspect, recon, refine, rl, rsi, training, workflow — 共 43 个注册阶段，Topic 08 惰性加载)
+│   ├── reverse/                         # [Tier 2] RFC 0104 反向世界设定与大纲提取 (DERVGEN_AI_GATEWAY_URL, 分层 Prompt Profile, 零宿主机 CLI subprocess)
+│   ├── terrain/                         # [Tier 2] 确定性 TerrainIR / .flst v1 地形合成基线 (procedural_fbm_baseline)
 │   ├── viewer/                          # [Tier 4] 纯静态自包含 HTML 报告导出器 (零常驻服务)
 │   └── cli/                             # [Tier 4] 统一 CLI 路由层
 │       ├── _app.py                      # `synapse` 与 `synapse-bench` 双入口分发与参数树构建
-│       └── ...                          # 领域子命令处理器 (_fgpp, _bench, _worker, _lora, _rl, _inspect, _rsi, _recon, _recon_blueprint, _recon_wgp_geo, _refine, _video_to_asset, _couture, _generate; `morph` 见 `morph/cli.py`)
+│       └── ...                          # 领域子命令处理器 (_fgpp, _bench, _worker, _lora, _rl, _inspect, _rsi, _recon, _refine, _video_to_asset, _couture, _morph, _audio_physio, _reverse, _terrain, _nb3_bridge, _generate)
 ├── python/dervgen_serving/              # RFC 0093/0099/0116/0128/0145 无状态单卡 GPU 推理侧车 (v1.1.2，46 项 Serving 服务含 clip_embed、nonverbal_audio_synth 与 audio_to_viseme / fauna_pose_recon / compositional_scene_recon，单向依赖 synapse)
 ├── tests/                               # 单元、跨语言黄金契约与端到端回归套件 (341 个 test_*.py 文件 / 3,200+ 项测试)
 └── scripts/
@@ -309,12 +313,16 @@ synapse/
 | **`synapse`** | `video-to-asset` | `synapse video-to-asset <plan\|probe\|run> [--models ...] [--commercial-only] [--input <path>] [--foundary-url <url>] [--asset-vault-url <url>] [--forgekit-gateway-url <url>] [--render-farm-url <url>] [--require-live-gpu] [--output-dir <dir>] [--json]` | RFC 0116 视频转影视资产商业合规路由、Clay 探针与 Live HTTP 管线编排 |
 | **`synapse`** | `couture-synth` | `synapse couture-synth --category <cat> --ref <path_or_prompt> --out <dir> [--backend trellis2_4b\|hunyuan3d_part] [--serving-url <url> \| --dry-run-contract] [--json]` | SYN-RFC-0073 / RFC 0120 部件感知高定英雄资产合成、微表面质检与 Fail-Closed GPU 门禁 |
 | **`synapse`** | `morph` | `synapse morph [--spec <json> --dry-run \| --slice0 \| --benchmark --suite all\|glassware\|face\|character] [--out <json>] [--json]` | RFC 0124 OmniMorph-Forge 多模态参考形态迁移、Slice-0 先导切片与 46 用例黄金基准 |
+| **`synapse`** | `audio-physio` | `synapse audio-physio ... [--json]` | SYN-RFC-0083 48 kHz 锁相副语言声学-生理反演与重力/妆容解耦 |
+| **`synapse`** | `reverse` | `synapse reverse <extract\|distill\|bench> [--corpus <path>] [--out <dir>] [--json]` | RFC 0104 反向世界设定与大纲提取、世界蒸馏及 Tier-0 基准（AI Egress 网关出站） |
+| **`synapse`** | `terrain` | `synapse terrain generate [--terrain-id <id>] [--out <dir>] [--json]` | 确定性 `TerrainIR` / `.flst` v1 地形合成基线（`procedural_fbm_baseline`） |
+| **`synapse`** | `nb3-bridge` | `synapse nb3-bridge <reproject-decal\|uv-bake\|recomposite\|blocking> --stack-id <id> --target <png> [--json]` | RFC 0146 3D 场景层 ↔ Nano Banana 3 双向桥接（强制 `.meta.json` 与 `ExitCode 42/43`） |
 | **`synapse`** | `bench` / `generate` / `view` | `synapse bench <list\|export-fgpp\|run\|evaluate\|compare\|recon\|recon-domain> ... [--json]`<br/>`synapse generate ...`（离线生成合成数据集）<br/>`synapse view [dataset] [--output <html_file>]`（导出纯静态自包含 HTML 报告） | 复用 `synapse-bench` 全量评测子命令树、离线合成与静态报告导出 |
 | **`synapse-bench`** | 评测基准套件 | `synapse-bench list [--tier T1..T5] [--json]`<br/>`synapse-bench export-fgpp --scenario <id> --output <dir> [--json]`<br/>`synapse-bench run [--scenario <id> \| --tier <T> \| --all] --adapter <id> [--profile <p>] [--report <html_path>] [--output-bundle <dir>] [--json]`<br/>`synapse-bench evaluate --bundle <inspection_bundle_dir> [--profile <p>] [--json]`<br/>`synapse-bench compare --inputs <a.json> <b.json>... [--output-html <html>] [--json]`<br/>`synapse-bench recon [--mode fast\|cpu-replay\|gpu-nightly\|gpu-weekly-all] [--models <csv>] [--recipes <csv>] [--json]`<br/>`synapse-bench recon-domain [--domain <all\|csv>] [--mode fast\|full] [--inject-degradation] [--json]` | 跨引擎/跨模态正向生成、4 轨道横向对比、ReconBench-v1 与多品类 3D 重建全链路评测 |
 
 ### 3.3 `JobBundleWorker` 统一无状态容器阶段契约（RFC 0039）
 
-`render-farm`（Go）通过 `synapse worker run --bundle <dir> --json` 统一调度全部 **40 个已注册**单次容器计算阶段（`python/synapse/pipeline/stages/`）：
+`render-farm`（Go）通过 `synapse worker run --bundle <dir> --json` 统一调度全部 **43 个已注册**单次容器计算阶段（`python/synapse/pipeline/stages/`）：
 
 | `stage` 枚举值 | 核心输入载荷 (`inputs`) | 核心输出产物 (`outputs`) | 落地模块 |
 | :--- | :--- | :--- | :---: |
@@ -358,6 +366,9 @@ synapse/
 | `muscle_detail_recon` | `relaxed_mesh`, `flexed_mesh`, `body_profile` | `muscle_tissue_ir.json`、`muscle_surface_detail.json` 与静脉/肌沟贴图 (SYN-RFC-0081) | `synapse.recon.muscle_detail` |
 | `oral_auricular_micro_groom` | `input_manifest`, `mesh_path`, `modes` | `oral_groom_bundle.json`、FACS12/耳廓/口腔/`CurveGroomIR v2` 产物 (SYN-RFC-0082) | `synapse.recon.domains` |
 | `physio_av_gravity_dermal` | `audio_wav`, `mesh_npz`, `makeup_npz` (至少一项) | `autonomic_physio_track.{json,npz}`、`gravity_free_rest_pose.npz`、`makeup_decouple_pack.npz` 与汇总报告 (SYN-RFC-0083) | `synapse.audio_physio` / `synapse.recon.gravity_dermal` |
+| `reverse_extract` | `corpus` | `book_structure.json`、`chapter_outlines.json`、`reverse_outline_bundle.json` (`synapse.reverse_outline.v1`) | `synapse.reverse` |
+| `terrain_generate` | `terrain_id`, `tiles_per_axis`, `tile_cells` (参数) | `<id>.terrain_ir.json` (`synapse.terrain_ir.v1`)、`<id>.flst` 及共享 Halo 瓦片 | `synapse.terrain` |
+| `scene_layer_nb3_edit` | `target_layer_rgba`, `cryptomatte_mask` (可选) | 编辑后 RGBA PNG 与强制 `.meta.json` 防蒸馏侧车（`ExitCode 42/43` 硬锁） | `synapse.adapters.scene_layer_nb3_bridge` |
 
 ### 3.3.1 `dervgen_serving` 46 项 Serving 服务（`v1.1.2`）与 RFC 0145 / RFC 0146 契约增量
 

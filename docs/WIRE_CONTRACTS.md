@@ -4,7 +4,7 @@ title: "Synapse Wire Contracts & Interop Specifications (SSOT)"
 description: "本文件为 Synapse 与上游渲染引擎（`fulgur`, `caelum-core`）、下游调度农场（`render-farm`）及基础库（`@aether`）交互的跨语言唯一事实源（Canonical Wire SSOT）。"
 tags: [synapse, wire_contract, fgpp]
 status: active
-last_revised: 2026-12-13
+last_revised: 2026-12-19
 stale_after: 2027-11-19T00:00:00Z
 ---
 # Synapse Wire Contracts & Interop Specifications (SSOT)
@@ -211,3 +211,38 @@ do {
 | **Visual-JEV 缺陷样本工厂** | `python/synapse/training/jev_defect_factory.py` | 样本资产路径自动发现 `.meta.json` 并阻断闭源 API 产物（`ExitCode 42`） |
 | **Quad 语料入库器** | `python/synapse/training/quad_corpus_ingestor.py` | 语料条目及资产同级 `.meta.json` 强制过 `spdx` 防蒸馏守卫（`ExitCode 42`） |
 | **QuadForge 训练轨道** | `python/synapse/training/quadforge_tracks.py` | 轨道输入样本/资产自动扫描同级 `.meta.json` 侧车并拒绝入训（`ExitCode 42`） |
+
+---
+
+## 6. `v9.1` 增量契约（RFC 0155 服务合同、`.flst` v1 地形、10 份 JSON Schema 与有界软肩）
+
+### 6.1 RFC 0155 `dervgen.synapse_service.v1` HTTP 契约
+
+- `POST /v1/synapse/jobs`：仅接受已注册同步执行器（蓝图编译/验证、适配器分发）；未实装异步 `kind` 诚实返回 HTTP `501`（`exit_code=50`），禁止永久 `"queued"` 内存假收据。
+- `POST /v1/reverse/extract`：对缺失 `inline_corpus_text` 且无法安全拉取的 `corpus_uri` 返回 HTTP `501`（`exit_code=50`）；路径参数一律受 `cas_dir` 沙箱锚定（逃逸返 `400`/`exit_code=10`，缺失合法清单返 `404`/`exit_code=20`）。
+- 启用 `--service <svc>` 单服务隔离时，所有非归属路由（`/v1/synapse/*`、`/v1/reverse/*`、`/v1/clip/*`、`/v1/dinov2/*`）Fail-Closed 拒绝。
+
+### 6.2 `.flst` v1 地形二进制规范与 `synapse.terrain_ir.v1`
+
+- 魔数 `b"FLST"`、版本号 `1`、共享 `(N+1) x (N+1)` Halo 瓦片切片（高度层 `TERRAIN_PAGE_LAYER_HEIGHT = 0`，Splat 层 `TERRAIN_PAGE_LAYER_SPLAT = 1`）。
+- `TerrainIR` JSON 强制携带 `"schema_version": "synapse.terrain_ir.v1"` 与 `"generator_backend": "procedural_fbm_baseline"`（诚实标注程序化 FBM 基线）。
+
+### 6.3 全部 10 份权威 JSON Schema (`schemas/*.schema.json`)
+
+| Schema 文件名 | `schema_version` / 协议标识 | 核心职责 |
+| :--- | :--- | :--- |
+| `asset_recon_spec.v1.schema.json` | `dervgen.asset_recon_spec.v1` | 多品类 3D 重建请求契约 |
+| `bundle.v1.0.schema.json` | `synapse.bundle.v1.0` | 数据包 Bundle 清单 |
+| `fgpp.v1.0.schema.json` | `fgpp.v1.0` | 15 通道 EXR 线格式 |
+| `inspection.v2.1.0.schema.json` | `2.1.0` | 3D 资产质检报告 |
+| `job_bundle.v1.0.schema.json` | `synapse.job_bundle.v1.0` | 43 阶段无状态作业清单 |
+| `lora.v1.0.schema.json` | `synapse.lora.v1.0` | LoRA 适配器 Manifest |
+| `refine_session.v1.0.schema.json` | `synapse.refine_session.v1.0` | 局部解剖精修会话 |
+| `reverse_outline.v1.schema.json` | `synapse.reverse_outline.v1` | RFC 0104 反向大纲提取包 (`reverse_outline.v1`) |
+| `style_profile.v2.1.0.schema.json` | `2.1.0` | `StyleDescriptor`（对齐 `@aether//style`） |
+| `terrain_ir.v1.schema.json` | `synapse.terrain_ir.v1` | 确定性 `TerrainIR` / `.flst` 地形清单 (`terrain_ir.v1`) |
+
+### 6.4 ACEScg 软肩双实现对照（主推有界有理双射）
+
+- **主推（`PLAN-0239` / `R239-F08`）**：`soft_knee_bounded_forward_tonemap` / `soft_knee_bounded_inverse_tonemap`（严格 $[0, 1)$ 有界 $C^1$ 有理双射 $T_{\text{bounded}}(y) = 1 - \frac{(1 - t_{\text{knee}})^2}{(1 - t_{\text{knee}}) + (y - t_{\text{knee}})}$）；
+- **历史兼容（`synapse.video_legacy`）**：原无界二次软肩仅保留用于历史视频适配器数值兼容，新 3D 管线一律使用有界有理双射版本。

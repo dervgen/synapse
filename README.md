@@ -4,7 +4,7 @@ title: "Synapse (神经突触)"
 description: "AI-Based 3D Asset Pipeline Core (3D Reconstruction, AI Mocap/Auto-Rig, LLM/VLM Direct 3D Modeling, Neural PBR & 3D Eval) for Film & Games."
 tags: [synapse]
 status: active
-last_revised: 2026-12-13
+last_revised: 2026-12-19
 stale_after: 2027-11-19T00:00:00Z
 ---
 # Synapse (神经突触)
@@ -52,7 +52,7 @@ flowchart LR
 
 > 全系统权威架构设计见 [ARCHITECTURE.md](ARCHITECTURE.md)，北极星设计目标见 [docs/DESIGN-GOALS-SYNAPSE-V8-NORTH-STAR.md](docs/DESIGN-GOALS-SYNAPSE-V8-NORTH-STAR.md)，跨语言线格式与协议规约见 [docs/WIRE_CONTRACTS.md](docs/WIRE_CONTRACTS.md)，历史阶段归档见 [docs/archive/](docs/archive/README.md)，全景实施总计划见 [docs/IMPLEMENTATION_PLAN.md](docs/IMPLEMENTATION_PLAN.md)。
 >
-> 在 **`v9.0.2`**（自 **`Release v8.1.0`** → `v9.0.0`/`v9.0.1` AI 3D 资产核重构与 Wave R 真联调收口演进，`dervgen-serving v1.1.2`）上，已完成 **`PLAN-0239`（Wave W0–W5 + Wave R）**、**`PLAN-M92-M96`（30/30 PRs）**、**`PLAN-M97-M101`（5 Waves · 24/24 PRs）**、**`RFC 0145`（写实音画/动物/组合场景 3 项新增服务）** 与 **`RFC 0146 / PLAN-0241`（3D 场景层 NB3 桥接与 4 管线防蒸馏硬锁）**：覆盖 **4 条标准 AI-3D 混合主线（`Pipeline A/B/C/D1`）**、**40 个已注册 Stage**、**46 项 Serving 服务**（含 `clip_embed`、`nonverbal_audio_synth`、RFC 0145 `audio_to_viseme` / `fauna_pose_recon` / `compositional_scene_recon` 与 4 项诚实标注 `experimental_proxy` 服务）、**8 份 JSON Schema**、**7 大基准 124 条 `DecontamLock` 指纹**与 **11/11 实仓跨仓契约验证**；全仓核心静态、类型与跨仓真实原生扩展联调门禁 100% 全绿（`ruff` + `import_dag_guard` 0 文件级循环 + `architecture_hygiene_guard` 0 违规 + `wire_guard` 12/12 + `sync_ruff_ssot` + `mypy --strict` 0 错误 + `uv lock --check`）。`v8.1.0` 历史基线诚实签收报告见 [v8_1_signoff_report.json](data/baselines/v8_1_signoff_report.json)（`VS-1..VS-4` 见 [v8_l3_signoff_report.json](data/manifests/v8_l3_signoff_report.json)），云端 Colab L4/A100 实卡 `Tier-G` / `L3` 状态诚实登记于 [gpu_tier_g_execution_status.json](data/manifests/gpu_tier_g_execution_status.json)。
+> 在 **`v9.0.2` → `v9.1` 收口基线**（`dervgen-serving v1.1.2`）上，已完成 **`PLAN-0239`（Wave W0–W5 + Wave R）**、**`PLAN-M92-M96`（30/30 PRs）**、**`PLAN-M97-M101`（5 Waves · 24/24 PRs）**、**`RFC 0145`（46 项服务）**、**`RFC 0146 / PLAN-0241`（3D 场景层 NB3 桥接与 4 管线防蒸馏硬锁）** 及 **`PLAN-M104-M108` Waves 1–3**：覆盖 **4 条标准 AI-3D 混合主线（`Pipeline A/B/C/D1`）**、**43 个已注册 Stage**、**46 项 Serving 服务**（含 `clip_embed`、`nonverbal_audio_synth`、RFC 0145 3 项服务与 4 项诚实标注 `experimental_proxy` 服务）、**10 份 JSON Schema**（新增 `reverse_outline.v1`、`terrain_ir.v1`）、**57 条 `just` 配方**与 **11/11 实仓跨仓契约验证**；全仓静态与类型门禁全绿（`ruff` + `import_dag_guard` + `architecture_hygiene_guard` 0 违规 + `wire_guard` + `mypy --strict` 0 错误）。云端 Colab L4/A100 实卡 `Tier-G` / `L3` 状态诚实登记于 [gpu_tier_g_execution_status.json](data/manifests/gpu_tier_g_execution_status.json)。
 >
 > **诚实就绪度分级（`R-GOV-03`）**：**`L2`（CPU 闭环 + 11/11 跨仓契约验证）** · **`L1`（实验/原型轨，默认 Fail-Closed）** · **`L3`（待 Colab L4/A100 GPU OAuth / 生产库实跑签收）** · **`🗄️ 已退役归档`**。
 
@@ -79,7 +79,7 @@ flowchart LR
 | `python/synapse/composite/` | 穿模/闪烁检测、`3D ∪ SAM2` 膨胀掩膜、16px 环带 LAB 与光学增量拉普拉斯金字塔融合 | ✅ `L2` | `PR-M95-01` |
 | `python/synapse/metrics/` | 四维 16+ 项指标、真实 DINOv2/VGG/R3D-18 缓存校验、反代理门禁与三级质量门禁档位 | ✅ `L2` | `PR-M92-04` |
 | `python/synapse/models/` | 资产加载、单一权威商用防火墙与防蒸馏守卫 `spdx.py`（含同级 `.meta.json` 自动发现与 `ExitCode 42` 闭源 API 硬锁）及 Studio / ARKit-52 / Wearable 共享配置档案 SSOT (`profiles.py`) | ✅ `L2` | `PR-M92-02`, `RFC 0146` (`v8.3.1`) |
-| `python/synapse/pipeline/` | 无状态 `JobBundleWorker` 容器执行核（对接 `render-farm` `SynapseWorkerExecutor`）与 **40 个已注册 Stage** | ✅ `L2` | `PR-M92-05`, `PR-M93-06`, `M97`, `M103`, `RFC-0079..0083` |
+| `python/synapse/pipeline/` | 无状态 `JobBundleWorker` 容器执行核（对接 `render-farm` `SynapseWorkerExecutor`）与 **43 个已注册 Stage** | ✅ `L2` | `PR-M92-05`, `M103`, `M106` |
 | `python/synapse/training/` | 流式 `FrameBucketSampler`、Flow-Matching `v = eps - x_0`、真实 `PreferencePair` JSONL 入库、SFT/DPO/GRPO 训练器，以及 `v8.3.1` 4 管线 `.meta.json` 防蒸馏侧车硬锁（`ExitCode 42`，覆盖 `dataset_ingestion.py`、`jev_defect_factory.py`、`quad_corpus_ingestor.py`、`quadforge_tracks.py`；3D/VLM 未实装轨显式标记 `L1` Fail-Closed Exit `50`） | ✅ `L2` / `L1` (实验轨) | `PR-M94-02/03`, `RFC 0146` (`v8.3.1`) |
 | `python/synapse/inspect/` | Tier 0 几何硬门禁、L1 网格自愈修复、`Sim(3)` 精确配准、Visual Jev 判别与 QuadJev 飞轮样本导出 | ✅ `L2` | `PR-M94-03`, `PR-M96-04` |
 | `python/synapse/rsi/` | 课程域随机化、物理+PRM 双重验算、20% L0 锚点回放与严格有限值单调晋级门禁 | ✅ `L2` | `PR-M94-03` |
@@ -92,7 +92,7 @@ flowchart LR
 ## 4. 文档导航
 
 - **[AGENTS.md](AGENTS.md)**：AI Agent 与开发者行为铁律、测试机器分工与编码规范
-- **[ARCHITECTURE.md](ARCHITECTURE.md)**：**全系统权威架构设计总纲（SSOT）**（Layer 2.5 分层拓扑、模块目录树、统一 CLI 语法树、40 个 Stage、46 项 Serving 服务、8 份 JSON Schema 与三级门禁阈值表）
+- **[ARCHITECTURE.md](ARCHITECTURE.md)**：**全系统权威架构设计总纲（SSOT）**（Layer 2.5 分层拓扑、模块目录树、统一 CLI 语法树、43 个 Stage、46 项 Serving 服务、10 份 JSON Schema 与三级门禁阈值表）
 - **[docs/WIRE_CONTRACTS.md](docs/WIRE_CONTRACTS.md)**：**跨语言线格式与协议规约（SSOT）**（FGPP 15ch EXR 34B/px、JobBundle 退出码 `0..62` 含 `42/43`、ACEScg C1 二次双射软肩、RFC 0146 `SceneLayerNb3Bridge` 与 `.meta.json` 防蒸馏侧车、SHM Seqlock）
 - **[docs/index.md](docs/index.md)** & **[docs/plans-and-audits-index.md](docs/plans-and-audits-index.md)**：全仓文档总索引与 Plan/Audit/RFC 清单
 - **[docs/IMPLEMENTATION_PLAN.md](docs/IMPLEMENTATION_PLAN.md)**：**全景实施总计划 (`v9.0.2`)** · **[v9.0 AI 3D 资产算法核目标设计](docs/design-synapse-v9-ai-3d-asset-core.md)** · **[AI 3D 资产核转型改造计划 (`PLAN-0239`)](docs/plan-synapse-ai-3d-asset-core-rearchitecture.md)** · **[全链路候选模型升级与 Google Drive 同步计划 (`PLAN-0236` · Draft)](docs/plan-pipeline-model-refresh-and-gdrive-sync.md)** · **[行业前沿追踪 (`2026-12`)](docs/INDUSTRY_TRACKING_AND_TRENDS.md)**
