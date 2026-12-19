@@ -128,6 +128,7 @@ def test_g239_11_four_canonical_pipelines_and_topic04_ast_isolation(tmp_path: Pa
         asset_id="hero_prop",
         model_id="trellis2_4b",
         ai_generator_fn=lambda: (v, f),
+        allow_python_oracle=True,
     )
     assert res_a.tier0_passed is True
     assert res_a.lod_levels >= 0
@@ -135,7 +136,10 @@ def test_g239_11_four_canonical_pipelines_and_topic04_ast_isolation(tmp_path: Pa
 
     seq_sunk = _standing_skeleton_seq(6, y_offset=-0.05)
     res_b = run_pipeline_b_mocap_and_zero_slip_ik(
-        joint_positions=seq_sunk, foot_indices=(12, 15), ground_y_m=0.0
+        joint_positions=seq_sunk,
+        foot_indices=(12, 15),
+        ground_y_m=0.0,
+        allow_python_oracle=True,
     )
     assert float(np.min(res_b["joint_positions"][:, [12, 15], 1])) >= 0.0
 
@@ -167,7 +171,14 @@ def test_g239_11_four_canonical_pipelines_and_topic04_ast_isolation(tmp_path: Pa
             ],
         )
     )
-    winner, sel = run_pipeline_c_direct_wgp_modeling([dsl_1, dsl_2], out_dir=tmp_path / "wgp_out")
+    winner, sel = run_pipeline_c_direct_wgp_modeling(
+        [dsl_1, dsl_2],
+        out_dir=tmp_path / "wgp_out",
+        prefer_native_worker=False,
+        strict_real_pbr=False,
+        allow_python_oracle=True,
+        vlm_critic_fn=lambda comp: 0.9 if len(comp.parts) == 2 else 0.5,
+    )
     assert sel.selected_index == 1
     assert sel.monotonic_gain_over_first > 0.0
     assert len(winner.parts) == 2
@@ -204,7 +215,7 @@ def test_g239_11_best_of_n_monotonic_gain_and_software_clay_rejection() -> None:
         physical_equilibrium_score=0.94,
         vlm_cleanliness_score=0.88,
     )
-    sel = select_best_of_n_hybrid([c0, c1_broken, c2_best])
+    sel = select_best_of_n_hybrid([c0, c1_broken, c2_best], allow_python_oracle=True)
     assert sel.selected.candidate_id == "c2_strong"
     assert sel.selected_composite_score > sel.first_sample_composite_score
     assert sel.monotonic_gain_over_first > 0.35
@@ -219,11 +230,99 @@ def test_g239_11_best_of_n_monotonic_gain_and_software_clay_rejection() -> None:
         geometric_fidelity_score=0.9,
     )
     with pytest.raises(BackendUnavailableError) as exc_info:
-        select_best_of_n_hybrid([clay_cand], strict_real_pbr=True)
+        select_best_of_n_hybrid([clay_cand], strict_real_pbr=True, allow_python_oracle=True)
     assert int(exc_info.value.exit_code) == int(ExitCode.BACKEND_UNAVAILABLE) == 30
 
     with pytest.raises(QualityGateError):
-        select_best_of_n_hybrid([c1_broken], require_tier0_winner=True)
+        select_best_of_n_hybrid([c1_broken], require_tier0_winner=True, allow_python_oracle=True)
+
+
+def test_neg_m105_02_native_fail_closed_and_knee_ankle_ik_writeback(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """NEG-M105-02: Pipelines A/B/C/D1 fail closed (Exit 30) without native kernels; Pipeline B writes back knees+ankles."""
+    import synapse.pipeline.hybrid_3d_pipelines as hp
+
+    v, f = _closed_tetrahedron()
+    seq = _standing_skeleton_seq(4, y_offset=0.0)
+
+    # Simulate absent native kernels
+    monkeypatch.setattr(
+        hp,
+        "validate_mesh_geometry",
+        lambda *_a, backend="native", **_kw: (
+            (_ for _ in ()).throw(BackendUnavailableError("missing aether_geo"))
+            if backend == "native"
+            else None
+        ),
+    )
+    monkeypatch.setattr(hp, "native_solve_zero_slip_foot_ik", lambda *_a, **_kw: None)
+
+    with pytest.raises(BackendUnavailableError) as exc_a:
+        run_pipeline_a_recon_and_classical_post(
+            asset_id="p", model_id="trellis2_4b", ai_generator_fn=lambda: (v, f)
+        )
+    assert int(exc_a.value.exit_code) == 30
+
+    with pytest.raises(BackendUnavailableError) as exc_b:
+        run_pipeline_b_mocap_and_zero_slip_ik(joint_positions=seq, foot_indices=(10, 11))
+    assert int(exc_b.value.exit_code) == 30
+
+    from synapse.recon.wgp_geo import GeoPart, PrimOp, WgpGeoBlueprint, format_wgp_geo_dsl
+
+    dsl = format_wgp_geo_dsl(
+        WgpGeoBlueprint(
+            blueprint_id="probe",
+            category="prop",
+            metric_bbox_m=(1.0, 1.0, 1.0),
+            parts=[GeoPart(part_id="b", operator=PrimOp(kind="box", size_m=(1.0, 1.0, 1.0)))],
+        )
+    )
+    with pytest.raises(BackendUnavailableError) as exc_c:
+        run_pipeline_c_direct_wgp_modeling([dsl])
+    assert int(exc_c.value.exit_code) == 30
+
+    with pytest.raises(BackendUnavailableError) as exc_d1:
+        select_best_of_n_hybrid(
+            [
+                BestOfNCandidate(
+                    candidate_id="d1",
+                    vertices=v,
+                    faces=f,
+                    geometric_fidelity_score=0.8,
+                )
+            ]
+        )
+    assert int(exc_d1.value.exit_code) == 30
+
+    # Pipeline B MUST write back BOTH knees and ankles conserving rigid bone lengths (< 1e-4 m)
+    jp = np.zeros((4, 22, 3), dtype=np.float32)
+    jp[:, 1, :] = [0.0, 0.9, 0.0]  # L_Hip
+    jp[:, 4, :] = [0.0, 0.45, 0.0]  # L_Knee
+    jp[:, 10, :] = [0.0, 0.0, 0.0]  # L_Foot
+    thigh_orig = float(np.linalg.norm(jp[0, 4] - jp[0, 1]))
+    shin_orig = float(np.linalg.norm(jp[0, 10] - jp[0, 4]))
+
+    # Rotate leg slightly forward while keeping exact bone lengths
+    theta = 0.2
+    new_knee = jp[:, 1, :] + np.array(
+        [0.0, -thigh_orig * np.cos(theta), thigh_orig * np.sin(theta)], dtype=np.float32
+    )
+    new_ankle = new_knee + np.array(
+        [0.0, -shin_orig * np.cos(theta), -shin_orig * np.sin(theta)], dtype=np.float32
+    )
+    monkeypatch.setattr(
+        hp,
+        "native_solve_zero_slip_foot_ik",
+        lambda *_a, **_kw: {"limbs": [{"knees": new_knee, "ankles": new_ankle}]},
+    )
+    res_ik = run_pipeline_b_mocap_and_zero_slip_ik(joint_positions=jp, foot_indices=(10,))
+    assert res_ik["ik_backend"] == "aether_animation_cpp20"
+    out_jp = res_ik["joint_positions"]
+    assert np.allclose(out_jp[:, 4, :], new_knee, atol=1e-6)
+    assert np.allclose(out_jp[:, 10, :], new_ankle, atol=1e-6)
+    assert abs(float(np.linalg.norm(out_jp[0, 4] - out_jp[0, 1])) - thigh_orig) < 1e-4
+    assert abs(float(np.linalg.norm(out_jp[0, 10] - out_jp[0, 4])) - shin_orig) < 1e-4
 
 
 def test_g239_11_trellis2_and_couture_workers_real_contracts(

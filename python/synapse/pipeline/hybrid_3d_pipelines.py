@@ -192,6 +192,7 @@ def score_candidate_judge_solver_hybrid(
     *,
     require_watertight: bool = False,
     strict_real_pbr: bool = True,
+    allow_python_oracle: bool = False,
 ) -> tuple[bool, float]:
     """Compute lexicographic Tier-0 geometry + physical + real-PBR VLM hybrid score.
 
@@ -220,7 +221,12 @@ def score_candidate_judge_solver_hybrid(
     if cand.tier0_override is not None:
         t0_ok = bool(cand.tier0_override)
     else:
-        geo = validate_mesh_geometry(v, f, require_watertight=require_watertight, backend="python")
+        geo = validate_mesh_geometry(
+            v,
+            f,
+            require_watertight=require_watertight,
+            backend="python" if allow_python_oracle else "native",
+        )
         t0_ok = bool(geo.passed)
 
     if not t0_ok:
@@ -242,6 +248,7 @@ def select_best_of_n_hybrid(
     require_watertight: bool = False,
     strict_real_pbr: bool = True,
     require_tier0_winner: bool = True,
+    allow_python_oracle: bool = False,
 ) -> BestOfNSelectionResult:
     """Select the highest-scoring 3D candidate via lexicographic ``judge_solver_hybrid``."""
     if not candidates:
@@ -257,6 +264,7 @@ def select_best_of_n_hybrid(
             cand,
             require_watertight=require_watertight,
             strict_real_pbr=strict_real_pbr,
+            allow_python_oracle=allow_python_oracle,
         )
         t0_flags.append(ok)
         scores.append(sc)
@@ -308,6 +316,7 @@ def run_pipeline_a_recon_and_classical_post(
     commercial_only: bool = True,
     generate_lods: bool = True,
     generate_collision_hulls: bool = True,
+    allow_python_oracle: bool = False,
 ) -> PipelineAReconResult:
     """Execute Pipeline A: AI 3D generator -> Tier-0 check -> ``@aether//geo`` LOD & CoACD."""
     cat = DRIVE_COMMERCIAL_WEIGHT_CATALOG.get(model_id)
@@ -325,17 +334,30 @@ def run_pipeline_a_recon_and_classical_post(
     v = np.asarray(verts, dtype=np.float32)
     f = np.asarray(faces, dtype=np.int32)
     geo_check = validate_mesh_geometry(
-        v.astype(np.float64), f.astype(np.int64), require_watertight=False, backend="python"
+        v.astype(np.float64),
+        f.astype(np.int64),
+        require_watertight=False,
+        backend="python" if allow_python_oracle else "native",
     )
 
     lod_count = 0
     if generate_lods:
         lods = native_generate_lod_chain(v, f, lod_ratios=(1.0, 0.5, 0.25, 0.125))
+        if lods is None and not allow_python_oracle:
+            raise BackendUnavailableError(
+                "Pipeline A LOD generation requires native @aether//geo extension (aether_geo).",
+                agent_fix_hint="Build aether_geo via 'just build-native' or pass allow_python_oracle=True for CPU tests.",
+            )
         lod_count = len(lods) if lods is not None else 0
 
     hull_count = 0
     if generate_collision_hulls:
         hulls = native_convex_decompose(v, f, max_hulls=8)
+        if hulls is None and not allow_python_oracle:
+            raise BackendUnavailableError(
+                "Pipeline A CoACD collision decomposition requires native @aether//geo extension (aether_geo).",
+                agent_fix_hint="Build aether_geo via 'just build-native' or pass allow_python_oracle=True for CPU tests.",
+            )
         hull_count = len(hulls) if hulls is not None else 0
 
     return PipelineAReconResult(
@@ -390,22 +412,22 @@ def run_pipeline_b_mocap_and_zero_slip_ik(
     foot_indices: Sequence[int] = (10, 11),
     ground_y_m: float = 0.0,
     fps: float = 30.0,
+    allow_python_oracle: bool = False,
 ) -> dict[str, Any]:
     """Execute Pipeline B post-kinematics: ``@aether//animation`` zero-slip IK + contact check."""
     jp = np.asarray(joint_positions, dtype=np.float32)
     if jp.ndim != 3 or jp.shape[2] != 3:
         raise ContractValidationError(f"Expected joint_positions (T, J, 3), got {jp.shape}.")
     valid_feet = [int(i) for i in foot_indices if 0 <= int(i) < jp.shape[1]]
-    limbs = []
-    for fi in valid_feet:
-        hip_i, knee_i, ankle_i = _resolve_leg_chain(jp.shape[1], fi)
-        limbs.append(
-            {
-                "hips": jp[:, hip_i, :],
-                "knees": jp[:, knee_i, :],
-                "ankles": jp[:, ankle_i, :],
-            }
-        )
+    leg_chains = [_resolve_leg_chain(jp.shape[1], fi) for fi in valid_feet]
+    limbs = [
+        {
+            "hips": jp[:, hip_i, :],
+            "knees": jp[:, knee_i, :],
+            "ankles": jp[:, ankle_i, :],
+        }
+        for hip_i, knee_i, ankle_i in leg_chains
+    ]
     native_ik = (
         native_solve_zero_slip_foot_ik(
             jp[:, 0, :],
@@ -419,11 +441,12 @@ def run_pipeline_b_mocap_and_zero_slip_ik(
     clamped = jp.copy()
     if native_ik is not None:
         solved_limbs = native_ik.get("limbs", [])
-        for fi, sl in zip(valid_feet, solved_limbs, strict=False):
-            if isinstance(sl, Mapping) and "ankles" in sl:
-                clamped[:, fi, :] = np.asarray(sl["ankles"], dtype=np.float32)
-        for fi in valid_feet:
-            clamped[:, fi, 1] = np.maximum(clamped[:, fi, 1], float(ground_y_m))
+        for (_hip_i, knee_i, ankle_i), sl in zip(leg_chains, solved_limbs, strict=False):
+            if isinstance(sl, Mapping):
+                if "knees" in sl:
+                    clamped[:, knee_i, :] = np.asarray(sl["knees"], dtype=np.float32)
+                if "ankles" in sl:
+                    clamped[:, ankle_i, :] = np.asarray(sl["ankles"], dtype=np.float32)
         if "max_stance_slide_m" in native_ik or "mean_stance_slide_speed_mps" in native_ik:
             mean_mps = float(native_ik.get("mean_stance_slide_speed_mps", 0.0))
             max_step_mps = float(native_ik.get("max_stance_slide_m", 0.0)) * float(fps)
@@ -436,13 +459,18 @@ def run_pipeline_b_mocap_and_zero_slip_ik(
                 clamped, valid_feet, ground_y_m=ground_y_m, fps=fps
             )
         backend = "aether_animation_cpp20"
+    elif not allow_python_oracle and limbs:
+        raise BackendUnavailableError(
+            "Pipeline B zero-slip IK requires native @aether//animation extension (aether_animation).",
+            agent_fix_hint="Build aether_animation via 'just build-native' or pass allow_python_oracle=True for CPU tests.",
+        )
     else:
         for fi in valid_feet:
             clamped[:, fi, 1] = np.maximum(clamped[:, fi, 1], float(ground_y_m))
         max_slip_cm_s = _measure_horizontal_foot_slip_cm_s(
             clamped, valid_feet, ground_y_m=ground_y_m, fps=fps
         )
-        backend = "python_ground_clamp_fallback"
+        backend = "python_ground_clamp_oracle"
     return {
         "pipeline": "pipeline_b_mocap_rig_human",
         "ik_backend": backend,
@@ -455,10 +483,20 @@ def run_pipeline_c_direct_wgp_modeling(
     dsl_candidates: Sequence[str | WgpGeoBlueprint],
     *,
     out_dir: Path | None = None,
+    prefer_native_worker: bool = True,
+    strict_real_pbr: bool = True,
+    require_tier0_winner: bool = True,
+    allow_python_oracle: bool = False,
+    vlm_critic_fn: Callable[[CompiledWgpAsset], float] | None = None,
 ) -> tuple[CompiledWgpAsset, BestOfNSelectionResult]:
     """Execute Pipeline C + D1: compile N ``.wgp`` candidates via native ``wgp`` & pick Best-of-N."""
     if not dsl_candidates:
         raise ContractValidationError("Pipeline C requires at least 1 .wgp DSL candidate.")
+    if strict_real_pbr and not allow_python_oracle and vlm_critic_fn is None:
+        raise BackendUnavailableError(
+            "Pipeline C+D1 with strict_real_pbr=True requires a real PBR/VisualJevCritic vlm_critic_fn.",
+            agent_fix_hint="Provide vlm_critic_fn backed by fulgur/caelum PBR renders or pass strict_real_pbr=False, allow_python_oracle=True for CPU tests.",
+        )
     if out_dir is not None:
         out_dir.mkdir(parents=True, exist_ok=True)
     blueprints: list[WgpGeoBlueprint] = []
@@ -472,28 +510,35 @@ def run_pipeline_c_direct_wgp_modeling(
             export_glb_path=(out_dir / f"{bp.blueprint_id}.glb")
             if (out_dir is not None and idx == 0)
             else None,
-            prefer_native_worker=False,
+            prefer_native_worker=prefer_native_worker,
         )
         compiled_list.append(comp)
-        wgp_ok = 1.0 if comp.all_manifold else 0.5
+        wgp_ok = 1.0 if comp.all_manifold else 0.0
+        vlm_score = float(vlm_critic_fn(comp)) if vlm_critic_fn is not None else None
         bon_candidates.append(
             BestOfNCandidate(
                 candidate_id=f"wgp_cand_{idx}",
                 vertices=comp.merged_vertices,
                 faces=comp.merged_faces,
                 tier0_override=bool(comp.all_manifold),
-                geometric_fidelity_score=0.85 * wgp_ok + 0.15 * min(1.0, len(comp.parts) / 4.0),
+                geometric_fidelity_score=wgp_ok,
                 physical_equilibrium_score=wgp_ok,
+                vlm_cleanliness_score=vlm_score,
             )
         )
-    sel = select_best_of_n_hybrid(bon_candidates, strict_real_pbr=False, require_tier0_winner=False)
+    sel = select_best_of_n_hybrid(
+        bon_candidates,
+        strict_real_pbr=strict_real_pbr,
+        require_tier0_winner=require_tier0_winner,
+        allow_python_oracle=allow_python_oracle,
+    )
     winner = compiled_list[sel.selected_index]
     if out_dir is not None and sel.selected_index != 0:
         win_bp = blueprints[sel.selected_index]
         winner = compile_wgp_geo_blueprint(
             win_bp,
             export_glb_path=out_dir / f"{win_bp.blueprint_id}.glb",
-            prefer_native_worker=False,
+            prefer_native_worker=prefer_native_worker,
         )
     return winner, sel
 
