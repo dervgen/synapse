@@ -127,10 +127,6 @@ couture-bench-replay *args:
 morph-bench-sim *args:
     PYTHONPATH=python python3 -m synapse.cli --json morph --benchmark --simulate {{args}}
 
-# OmniMorph-Forge 46-case benchmark suite (live forgekit-mcp stdio mode; fail-closed Exit 30)
-morph-bench-live *args:
-    PYTHONPATH=python python3 -m synapse.cli --json morph --benchmark --live {{args}}
-
 # HY-Motion 1.0 full unit & contract gate (PR-HM01..07 + commercial firewall + DAG/wire guards)
 hymotion-test *args:
     PYTHONPATH=python python3 tools/import_dag_guard.py --check
