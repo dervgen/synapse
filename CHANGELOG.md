@@ -4,7 +4,7 @@ title: "Changelog"
 description: "Synapse release changelog covering v3.6.0 through v9.0.2."
 tags: [synapse, changelog]
 status: active
-last_revised: "2026-12-13"
+last_revised: "2026-12-19"
 stale_after: 2027-11-19T00:00:00Z
 ---
 # Changelog
@@ -15,6 +15,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
+
+### In Progress (`PLAN-M104-M108` · `v9.1.0` Draft Roadmap — package versions remain `synapse 9.0.2` / `dervgen-serving 1.1.2`)
+- **Roadmap Status**: Tracked as `status: draft` in [docs/plan-m104-m108-synapse-v9-1-consolidation-and-closure.md](docs/plan-m104-m108-synapse-v9-1-consolidation-and-closure.md) (referenced from `README.md` as the `v9.0.2 → v9.1` consolidation baseline); `PR-M104-01` through `PR-M108-02` (`#660–#681`) have landed on `main` ahead of the final `v9.1.0` / `dervgen-serving v1.2.0` release seal:
+  - **Waves 1–3 (`M104–M106`)**: Static/security/strict-mypy gate remediation, `dervgen_serving` stub removal & sandbox/VRAM lock fixes, `synapse.io` Tier-0 demotion, Topic 04/08 & `video_legacy` isolation, `reverse`/`terrain`/`nb3-bridge` CLI + Stage + Schema wiring, monolith splits, and `PLAN-0236` model cleanup.
+  - **Waves 4–5 (`M107–M108`, in progress)**: SSOT/RFC/OKF/Skill doc alignment (`#676–#679`), dead-skip cleanup & `reverse`/doc-link tests (`#680`), and manifest baseline hygiene, strict pytest markers & `FaceTex v2` defaults (`#681`).
 
 ## [9.0.2] — 2026-12-13
 

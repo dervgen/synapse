@@ -142,4 +142,4 @@ last_revised: "2026-12-19"
 | [SYN-RFC-0083-NONVERBAL-AUDIO-TO-PHYSIO-AND-GRAVITY-FREE-DERMAL-RECON.md](SYN-RFC-0083-NONVERBAL-AUDIO-TO-PHYSIO-AND-GRAVITY-FREE-DERMAL-RECON.md) | RFC | active | synapse, rfc, audio_physio, nonverbal_audio, paralinguistic, respiration, spasm, gravity_inversion, rest_pose, makeup_decoupling, dermal_memory, benchmark |
 | [WIRE_CONTRACTS.md](WIRE_CONTRACTS.md) | Standard | active | synapse, wire_contract, fgpp |
 
-> 本索引共收录 126 篇文档，与仓库内文件列表及 OKF frontmatter 一致。
+> 本索引共收录 129 篇文档（`docs/` 下 128 篇 + 根级 `ARCHITECTURE.md`），与仓库内文件列表及 OKF frontmatter 一致。
