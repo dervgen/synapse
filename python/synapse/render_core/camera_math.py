@@ -434,3 +434,65 @@ def quat_to_matrix(
             ) from exc
 
     return _np_quat_to_matrix(q_arr)
+
+
+def distort_brown_conrady_norm(
+    x: float,
+    y: float,
+    *,
+    k1: float = 0.0,
+    k2: float = 0.0,
+    k3: float = 0.0,
+    p1: float = 0.0,
+    p2: float = 0.0,
+) -> tuple[float, float]:
+    """Apply Brown-Conrady distortion in normalized coords via ``aether_metrics`` or NumPy."""
+    from synapse.bridge.aether_bridge import native_brown_conrady_distort_norm
+
+    native = native_brown_conrady_distort_norm(x, y, k1=k1, k2=k2, k3=k3, p1=p1, p2=p2)
+    if native is not None:
+        return native
+    r2 = x * x + y * y
+    r4 = r2 * r2
+    r6 = r4 * r2
+    radial = 1.0 + k1 * r2 + k2 * r4 + k3 * r6
+    dx = x * radial + 2.0 * p1 * x * y + p2 * (r2 + 2.0 * x * x)
+    dy = y * radial + p1 * (r2 + 2.0 * y * y) + 2.0 * p2 * x * y
+    return float(dx), float(dy)
+
+
+def undistort_brown_conrady_norm(
+    x: float,
+    y: float,
+    *,
+    k1: float = 0.0,
+    k2: float = 0.0,
+    k3: float = 0.0,
+    p1: float = 0.0,
+    p2: float = 0.0,
+    max_iters: int = 20,
+    tol: float = 1e-9,
+) -> tuple[float, float]:
+    """Invert Brown-Conrady distortion via ``aether_metrics`` Newton solver or NumPy fallback."""
+    from synapse.bridge.aether_bridge import native_brown_conrady_undistort_norm
+
+    native = native_brown_conrady_undistort_norm(x, y, k1=k1, k2=k2, k3=k3, p1=p1, p2=p2)
+    if native is not None:
+        return native
+    ux, uy = float(x), float(y)
+    for _ in range(max_iters):
+        fx, fy = distort_brown_conrady_norm(ux, uy, k1=k1, k2=k2, k3=k3, p1=p1, p2=p2)
+        ex, ey = fx - x, fy - y
+        if ex * ex + ey * ey <= tol * tol:
+            break
+        eps = 1e-5
+        dfx_dx, dfy_dx = distort_brown_conrady_norm(ux + eps, uy, k1=k1, k2=k2, k3=k3, p1=p1, p2=p2)
+        dfx_dy, dfy_dy = distort_brown_conrady_norm(ux, uy + eps, k1=k1, k2=k2, k3=k3, p1=p1, p2=p2)
+        j00, j10 = (dfx_dx - fx) / eps, (dfy_dx - fy) / eps
+        j01, j11 = (dfx_dy - fx) / eps, (dfy_dy - fy) / eps
+        det = j00 * j11 - j01 * j10
+        if abs(det) < 1e-12:
+            break
+        ux -= (j11 * ex - j01 * ey) / det
+        uy -= (-j10 * ex + j00 * ey) / det
+    return ux, uy

@@ -68,7 +68,7 @@ def delight_multiview_albedo(
     if is_uint8:
         frames_arr = frames_arr / 255.0
 
-    frames_arr = _ensure_linear(frames_arr, is_uint8=is_uint8)
+    frames_arr = _ensure_linear(frames_arr, color_space="srgb" if is_uint8 else "linear_srgb")
 
     n_views = frames_arr.shape[0]
     h, w = frames_arr.shape[1], frames_arr.shape[2]
