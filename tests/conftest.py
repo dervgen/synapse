@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 import os
+import sys
 from collections.abc import Generator
+from pathlib import Path
 from typing import Any
 
 # Prevent OpenMP / OpenBLAS / PyTorch thread oversubscription under pytest-xdist
@@ -16,6 +18,26 @@ if os.environ.get("PYTEST_XDIST_WORKER"):
     os.environ.setdefault("NUMEXPR_NUM_THREADS", "1")
 
 import pytest
+
+# Ensure this repository's ``tests/`` package is never shadowed by a third-party
+# top-level ``tests`` package (e.g., on Google Colab system Python 3.13).
+_TESTS_DIR = Path(__file__).resolve().parent
+_REPO_ROOT = _TESTS_DIR.parent
+_repo_root_str = str(_REPO_ROOT)
+if sys.path[:1] != [_repo_root_str]:
+    if _repo_root_str in sys.path:
+        sys.path.remove(_repo_root_str)
+    sys.path.insert(0, _repo_root_str)
+_existing_tests_mod = sys.modules.get("tests")
+if _existing_tests_mod is not None:
+    _mod_file = getattr(_existing_tests_mod, "__file__", None)
+    _mod_paths = [Path(p).resolve() for p in (getattr(_existing_tests_mod, "__path__", None) or ())]
+    _owned = (_mod_file is not None and Path(_mod_file).resolve().is_relative_to(_TESTS_DIR)) or (
+        _TESTS_DIR in _mod_paths
+    )
+    if not _owned:
+        for _key in [k for k in sys.modules if k == "tests" or k.startswith("tests.")]:
+            sys.modules.pop(_key, None)
 
 # ---------------------------------------------------------------------------
 # SYNAPSE_CI_STRICT_DEPS: when set to "1", tests that would normally skip
