@@ -17,8 +17,8 @@ sources:
 
 # PLAN-PHYSIO-AV-AND-GRAVITY-DERMAL-RECON: `SYN-RFC-0083` 副语言声画锁相、无重力反解与妆容解耦实施计划 (`PR-AV00 ~ PR-AV04`)
 
-- **关联规范**: [SYN-RFC-0083 (PhysioAV-GravRecon-v1)](SYN-RFC-0083-NONVERBAL-AUDIO-TO-PHYSIO-AND-GRAVITY-FREE-DERMAL-RECON.md)
-- **前置已封板基线**: [SYN-RFC-0080](SYN-RFC-0080-EXTREMITY-FOOT-ANKLE-NAIL-AND-MULTI-FINGER-SKIN-RECON.md) · [SYN-RFC-0081](SYN-RFC-0081-INVERSE-MUSCLE-SOFT-TISSUE-AND-SUBDERMAL-DETAIL-RECON.md) · [SYN-RFC-0082](SYN-RFC-0082-ORAL-AURICULAR-AND-3D-FACIAL-BODY-HAIR-RECON.md) · [SYN-RFC-0072](SYN-RFC-0072-FACIAL-PBR-TEXTURE-RECONSTRUCTION.md)
+- **关联规范**: [SYN-RFC-0083 (PhysioAV-GravRecon-v1)](../../SYN-RFC-0083-NONVERBAL-AUDIO-TO-PHYSIO-AND-GRAVITY-FREE-DERMAL-RECON.md)
+- **前置已封板基线**: [SYN-RFC-0080](../../SYN-RFC-0080-EXTREMITY-FOOT-ANKLE-NAIL-AND-MULTI-FINGER-SKIN-RECON.md) · [SYN-RFC-0081](../../SYN-RFC-0081-INVERSE-MUSCLE-SOFT-TISSUE-AND-SUBDERMAL-DETAIL-RECON.md) · [SYN-RFC-0082](../../SYN-RFC-0082-ORAL-AURICULAR-AND-3D-FACIAL-BODY-HAIR-RECON.md) · [SYN-RFC-0072](../../SYN-RFC-0072-FACIAL-PBR-TEXTURE-RECONSTRUCTION.md)
 - **下游跨仓衔接**: 生态 `all-overview/rfcs/0134-autonomic-neuromuscular-respiratory-and-nonverbal-av-coupling.md`、`0135-mutual-soft-tissue-gravity-redistribution-and-dermal-memory.md` 与 `0141` 底座（本计划严守 Tier Q1 单仓闭环，**零修改** `aether`/`fulgur`/`anima`/`caelum-core`/`foundary` 生产代码）
 - **治理红线**: `1 PR = 1 Repo` · 总计 **4 个实现/文档 PR**（`<= 12` PRs）· 单文件严格 `<= 800 LOC` · `mypy --strict` 零告警 · 5-Tier Import DAG 零环零越层 · `NEG-AV83-01 ~ NEG-AV83-06` 全量自动化门禁
 
@@ -30,12 +30,12 @@ sources:
 
 | 模块域 | 已核实真实文件 | 本计划复用与增量策略 |
 |---|---|---|
-| 错误与退出码 | [`python/synapse/errors.py`](../python/synapse/errors.py) | 直接复用 `ExitCode`（`0/10/20/30/40/62`）、`ContractValidationError (10)`、`AssetNotFoundError (20)`、`BackendUnavailableError (30)`、`QualityGateError (40)`、`PhysicsSolverError (62)` |
-| 11 区软组织契约 | [`python/synapse/recon/muscle_detail/contracts.py`](../python/synapse/recon/muscle_detail/contracts.py) · [`templates.py`](../python/synapse/recon/muscle_detail/templates.py) | 复用 11 区 `TissueZoneId` 与 `build_canonical_tissue_zones()` 参数（刚度/密度/泊松比），在 `recon/gravity_dermal/` 构建四面体逆向静力平衡求解器 |
-| 5-Tier DAG 与架构卫士 | [`tools/import_dag_guard.py`](../tools/import_dag_guard.py) · [`tools/architecture_hygiene_guard.py`](../tools/architecture_hygiene_guard.py) · [`tools/wire_guard.py`](../tools/wire_guard.py) | 在 `TIER_MAP` 注册 `"audio_physio": 2`；新增 `_check_syn_rfc_0083_physio_av_contracts()` 校验契约、Stage #40、Serving #43 与 12 例基准清单 |
-| CLI / Stage / Schema | [`python/synapse/cli/_app.py`](../python/synapse/cli/_app.py) · [`_recon_parsers.py`](../python/synapse/cli/_recon_parsers.py) · [`_recon_dispatch.py`](../python/synapse/cli/_recon_dispatch.py) · [`python/synapse/pipeline/stages/human_detail.py`](../python/synapse/pipeline/stages/human_detail.py) · [`schemas/job_bundle.v1.0.schema.json`](../schemas/job_bundle.v1.0.schema.json) | 新增独立 CLI 子树 `synapse audio-physio extract|synth` 与 `synapse recon invert-gravity|decouple-makeup`；在 `stages/human_detail.py` 注册第 **40** 个 Stage `physio_av_gravity_dermal` |
-| `dervgen_serving` 侧车 | [`python/dervgen_serving/schemas.py`](../python/dervgen_serving/schemas.py) · [`_adapters/embed_registry.py`](../python/dervgen_serving/_adapters/embed_registry.py) · [`python/synapse/bridge/_foundary_models.py`](../python/synapse/bridge/_foundary_models.py) · [`python/synapse/models/profiles.py`](../python/synapse/models/profiles.py) | 增量注册第 **43** 项服务 `nonverbal_audio_synth`（SPDX `Apache-2.0` 商用净室 + 缺权重严格 `Exit 30` / HTTP `503` fail-closed，严禁输出伪正弦波），通过辅助模块避免触碰 `profiles.py` legacy LOC 棘轮 |
-| 零 CDN 评测看板 | [`python/synapse/io/report_kit.py`](../python/synapse/io/report_kit.py) | 统一输出 `PhysioAV-GravBench-v1` 的 `summary.json` 与零 CDN HTML 报告 |
+| 错误与退出码 | [`python/synapse/errors.py`](../../../python/synapse/errors.py) | 直接复用 `ExitCode`（`0/10/20/30/40/62`）、`ContractValidationError (10)`、`AssetNotFoundError (20)`、`BackendUnavailableError (30)`、`QualityGateError (40)`、`PhysicsSolverError (62)` |
+| 11 区软组织契约 | [`python/synapse/recon/muscle_detail/contracts.py`](../../../python/synapse/recon/muscle_detail/contracts.py) · [`templates.py`](../../../python/synapse/recon/muscle_detail/templates.py) | 复用 11 区 `TissueZoneId` 与 `build_canonical_tissue_zones()` 参数（刚度/密度/泊松比），在 `recon/gravity_dermal/` 构建四面体逆向静力平衡求解器 |
+| 5-Tier DAG 与架构卫士 | [`tools/import_dag_guard.py`](../../../tools/import_dag_guard.py) · [`tools/architecture_hygiene_guard.py`](../../../tools/architecture_hygiene_guard.py) · [`tools/wire_guard.py`](../../../tools/wire_guard.py) | 在 `TIER_MAP` 注册 `"audio_physio": 2`；新增 `_check_syn_rfc_0083_physio_av_contracts()` 校验契约、Stage #40、Serving #43 与 12 例基准清单 |
+| CLI / Stage / Schema | [`python/synapse/cli/_app.py`](../../../python/synapse/cli/_app.py) · [`_recon_parsers.py`](../../../python/synapse/cli/_recon_parsers.py) · [`_recon_dispatch.py`](../../../python/synapse/cli/_recon_dispatch.py) · [`python/synapse/pipeline/stages/human_detail.py`](../../../python/synapse/pipeline/stages/human_detail.py) · [`schemas/job_bundle.v1.0.schema.json`](../../../schemas/job_bundle.v1.0.schema.json) | 新增独立 CLI 子树 `synapse audio-physio extract|synth` 与 `synapse recon invert-gravity|decouple-makeup`；在 `stages/human_detail.py` 注册第 **40** 个 Stage `physio_av_gravity_dermal` |
+| `dervgen_serving` 侧车 | [`python/dervgen_serving/schemas.py`](../../../python/dervgen_serving/schemas.py) · [`_adapters/embed_registry.py`](../../../python/dervgen_serving/_adapters/embed_registry.py) · [`python/synapse/bridge/_foundary_models.py`](../../../python/synapse/bridge/_foundary_models.py) · [`python/synapse/models/profiles.py`](../../../python/synapse/models/profiles.py) | 增量注册第 **43** 项服务 `nonverbal_audio_synth`（SPDX `Apache-2.0` 商用净室 + 缺权重严格 `Exit 30` / HTTP `503` fail-closed，严禁输出伪正弦波），通过辅助模块避免触碰 `profiles.py` legacy LOC 棘轮 |
+| 零 CDN 评测看板 | [`python/synapse/io/report_kit.py`](../../../python/synapse/io/report_kit.py) | 统一输出 `PhysioAV-GravBench-v1` 的 `summary.json` 与零 CDN HTML 报告 |
 
 ---
 
@@ -53,7 +53,7 @@ flowchart LR
 ## 3. 分阶段 PR 详细清单
 
 ### `PR-AV00`：`docs(plan)` 实施计划与索引注册
-- **交付**：本计划文档 `docs/PLAN-PHYSIO-AV-AND-GRAVITY-DERMAL-RECON.md`，同步登记至 [`docs/index.md`](index.md) 与 [`docs/plans-and-audits-index.md`](plans-and-audits-index.md)。
+- **交付**：本计划文档 `docs/PLAN-PHYSIO-AV-AND-GRAVITY-DERMAL-RECON.md`，同步登记至 [`docs/index.md`](../../index.md) 与 [`docs/plans-and-audits-index.md`](../../plans-and-audits-index.md)。
 - **门禁**：`python3 scripts/check_doc_links.py` 0 broken。
 
 ### `PR-AV01`：`feat(physio-av)` Tier 2 核心算法与 `NEG-AV83-01..05` 单测

@@ -124,6 +124,32 @@ def test_neg_m107_02_rfc_status_mismatch_detected() -> None:
     assert any("mismatch" in e for e in errs)
 
 
+def test_neg_m107_03_rfc_size_budget_reverse_index_and_tools_okf() -> None:
+    """NEG-M107-03: SYN-RFC <= 30,720 bytes & <= 500 lines, docs/*.md indexed, tools README OKF."""
+    docs_dir = _REPO_ROOT / "docs"
+    for rfc_file in sorted(docs_dir.glob("SYN-RFC-*.md")):
+        txt = rfc_file.read_text(encoding="utf-8")
+        if "type: RFC" not in "\n".join(txt.splitlines()[:15]):
+            continue
+        assert len(txt.encode("utf-8")) <= 30_720, (
+            f"{rfc_file.name} exceeds 30 KB budget: {len(txt.encode('utf-8'))} bytes"
+        )
+        assert len(txt.splitlines()) <= 500, (
+            f"{rfc_file.name} exceeds 500 lines budget: {len(txt.splitlines())} lines"
+        )
+
+    index_txt = (docs_dir / "index.md").read_text(encoding="utf-8")
+    unindexed = [
+        p.name
+        for p in sorted(docs_dir.glob("*.md"))
+        if p.name != "index.md" and p.name not in index_txt
+    ]
+    assert unindexed == [], f"Unindexed top-level docs/*.md files: {unindexed}"
+
+    forge_readme = (_REPO_ROOT / "tools" / "forge_assets" / "README.md").read_text(encoding="utf-8")
+    assert forge_readme.startswith("---\n") and "type: Reference" in forge_readme[:400]
+
+
 def test_neg_m100_03_docs_root_hygiene_and_slim_implementation_plan() -> None:
     """NEG-M100-03: Verify IMPLEMENTATION_PLAN.md < 15 KB and zero archived/retired clutter in docs/ root."""
     docs_dir = _REPO_ROOT / "docs"

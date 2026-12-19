@@ -16,8 +16,8 @@ sources:
 
 # PLAN-EXTREMITY-SKIN-RECON: 末端肢体高精皮肤纹理与动态折痕实施计划 (`PR-EX01 ~ PR-EX05`)
 
-- **关联规范**: [SYN-RFC-0080 (ExtremitySkinRecon-v1)](SYN-RFC-0080-EXTREMITY-FOOT-ANKLE-NAIL-AND-MULTI-FINGER-SKIN-RECON.md)
-- **前置已封板基线**: [SYN-RFC-0079 (SkinWrinkleSystem-v1)](SYN-RFC-0079-SKIN-MICRO-WRINKLE-AND-JOINT-CREASE-SYSTEM.md) · [PLAN-SKIN-MICRO-WRINKLE-AND-JOINT-CREASE](PLAN-SKIN-MICRO-WRINKLE-AND-JOINT-CREASE.md) · [SYN-RFC-0072 (人脸 PBR 贴图)](SYN-RFC-0072-FACIAL-PBR-TEXTURE-RECONSTRUCTION.md)
+- **关联规范**: [SYN-RFC-0080 (ExtremitySkinRecon-v1)](../../SYN-RFC-0080-EXTREMITY-FOOT-ANKLE-NAIL-AND-MULTI-FINGER-SKIN-RECON.md)
+- **前置已封板基线**: [SYN-RFC-0079 (SkinWrinkleSystem-v1)](../../SYN-RFC-0079-SKIN-MICRO-WRINKLE-AND-JOINT-CREASE-SYSTEM.md) · [PLAN-SKIN-MICRO-WRINKLE-AND-JOINT-CREASE](PLAN-SKIN-MICRO-WRINKLE-AND-JOINT-CREASE.md) · [SYN-RFC-0072 (人脸 PBR 贴图)](../../SYN-RFC-0072-FACIAL-PBR-TEXTURE-RECONSTRUCTION.md)
 - **下游晋升规范**: 生态跨仓渲染规范 `all-overview/rfcs/0131-full-body-skin-microdetail-and-muscle-rendering-closure.md`（本计划严守 Tier Q1 单仓 PoC 隔离，**零修改** `aether`/`fulgur`/`caelum-core` 生产代码，仅在 Phase 4 输出验证通过的晋升数据包与契约对齐报告）
 - **治理红线**: `1 PR = 1 Repo` · 总计 **5 原子 PR**（$\le 12$ PRs）· `synapse` 仓内严格串行 · 新建单文件严格 $\le 800$ LOC（遵守 `tools/loc_entropy_ratchet.json`）· 零纯 Python 逐像素循环 · `NEG-EX01 ~ NEG-EX07` 全量自动化门禁
 
@@ -31,11 +31,11 @@ sources:
 
 | 仓库/模块 | 已核实真实文件（`origin/main`） | 本计划复用策略与实核纠偏 |
 |---|---|---|
-| `skin_detail` 核心 | [`contracts.py`](../python/synapse/recon/skin_detail/contracts.py) · [`topology_guard.py`](../python/synapse/recon/skin_detail/topology_guard.py) · [`dual_pose_align.py`](../python/synapse/recon/skin_detail/dual_pose_align.py) · [`baker.py`](../python/synapse/recon/skin_detail/baker.py) · [`verifier.py`](../python/synapse/recon/skin_detail/verifier.py) | 完整保留 v1 `SkinWrinkleBankSpec`（16 区/4 图集/16 绑定）与 `bake_dual_pose_from_files()` 向后兼容；在同包增量新增 `extremity_*` 与 `nail_pbr` 模块，复用已有前景去背景皮肤掩码（`87c86c9`）、三频分解与 Poisson 梯度积分 |
-| 103 骨骨架 SSOT | [`rig_spec.py`](../python/synapse/mocap/rig_spec.py)（`HUMANOID_SKELETON_SPEC` 65 骨 + `CINEMA_FULL_BODY_SKELETON_SPEC` 103 骨） | **实核纠偏**：`SYN-RFC-0080 §2.1` 简记为 `toe_{1..5}_{l,r}`，实仓 `rig_spec.py:91-121` 的权威骨骼名为 `toe_hallux_01..03_{l,r}`、`toe_index_01..03_{l,r}`、`toe_middle_01..03_{l,r}`、`toe_ring_01..03_{l,r}`、`toe_pinky_01..03_{l,r}`，搭配 `ankle_{l,r}`、`foot_{l,r}`、`heel_{l,r}`、`ball_{l,r}`；手部五指为 `thumb_01..03_{l,r}`、`index/middle/ring/pinky_01..03_{l,r}`、`hand_{l,r}`。本计划 100% 采用 `rig_spec.py` 权威骨名 |
-| 足部比例与去光照 | [`footwear.py`](../python/synapse/recon/domains/footwear.py) · [`delight_pbr.py`](../python/synapse/recon/face_tex/delight_pbr.py) | 复用 `delight_pbr` 去照亮度均衡与 Fitzpatrick I–VI 肤色评估方法；参考 `footwear.py` 足背/跖屈比例参数 |
-| CLI 与 Stage 接线 | [`_recon_skin_detail.py`](../python/synapse/cli/_recon_skin_detail.py) · [`_recon_parsers.py`](../python/synapse/cli/_recon_parsers.py) · [`_recon_dispatch.py`](../python/synapse/cli/_recon_dispatch.py) · [`blueprint.py`](../python/synapse/pipeline/stages/blueprint.py) · [`job_bundle.v1.0.schema.json`](../schemas/job_bundle.v1.0.schema.json) | 当前 `synapse` 共有 **36 个注册 Stage**（`skin_detail_bake` 为第 36 个）；本计划在 `_recon_skin_detail.py` 增补 `extremity-bake` / `extremity-verify`，并注册第 **37** 个 Stage `extremity_skin_bake` |
-| 基准看板与守护 | [`skin_wrinkle_bench/evaluate.py`](../benchmarks/skin_wrinkle_bench/evaluate.py) · [`_wire_guard_horizons.py`](../tools/_wire_guard_horizons.py) · [`justfile`](../justfile) | 统一采用 `synapse.io.report_kit` 生成零 CDN HTML 4× 微距对比看板；在 `_wire_guard_horizons.py` 追加 `SYN-RFC-0080` 契约与 12 例清单校验 |
+| `skin_detail` 核心 | [`contracts.py`](../../../python/synapse/recon/skin_detail/contracts.py) · [`topology_guard.py`](../../../python/synapse/recon/skin_detail/topology_guard.py) · [`dual_pose_align.py`](../../../python/synapse/recon/skin_detail/dual_pose_align.py) · [`baker.py`](../../../python/synapse/recon/skin_detail/baker.py) · [`verifier.py`](../../../python/synapse/recon/skin_detail/verifier.py) | 完整保留 v1 `SkinWrinkleBankSpec`（16 区/4 图集/16 绑定）与 `bake_dual_pose_from_files()` 向后兼容；在同包增量新增 `extremity_*` 与 `nail_pbr` 模块，复用已有前景去背景皮肤掩码（`87c86c9`）、三频分解与 Poisson 梯度积分 |
+| 103 骨骨架 SSOT | [`rig_spec.py`](../../../python/synapse/mocap/rig_spec.py)（`HUMANOID_SKELETON_SPEC` 65 骨 + `CINEMA_FULL_BODY_SKELETON_SPEC` 103 骨） | **实核纠偏**：`SYN-RFC-0080 §2.1` 简记为 `toe_{1..5}_{l,r}`，实仓 `rig_spec.py:91-121` 的权威骨骼名为 `toe_hallux_01..03_{l,r}`、`toe_index_01..03_{l,r}`、`toe_middle_01..03_{l,r}`、`toe_ring_01..03_{l,r}`、`toe_pinky_01..03_{l,r}`，搭配 `ankle_{l,r}`、`foot_{l,r}`、`heel_{l,r}`、`ball_{l,r}`；手部五指为 `thumb_01..03_{l,r}`、`index/middle/ring/pinky_01..03_{l,r}`、`hand_{l,r}`。本计划 100% 采用 `rig_spec.py` 权威骨名 |
+| 足部比例与去光照 | [`footwear.py`](../../../python/synapse/recon/domains/footwear.py) · [`delight_pbr.py`](../../../python/synapse/recon/face_tex/delight_pbr.py) | 复用 `delight_pbr` 去照亮度均衡与 Fitzpatrick I–VI 肤色评估方法；参考 `footwear.py` 足背/跖屈比例参数 |
+| CLI 与 Stage 接线 | [`_recon_skin_detail.py`](../../../python/synapse/cli/_recon_skin_detail.py) · [`_recon_parsers.py`](../../../python/synapse/cli/_recon_parsers.py) · [`_recon_dispatch.py`](../../../python/synapse/cli/_recon_dispatch.py) · [`blueprint.py`](../../../python/synapse/pipeline/stages/blueprint.py) · [`job_bundle.v1.0.schema.json`](../../../schemas/job_bundle.v1.0.schema.json) | 当前 `synapse` 共有 **36 个注册 Stage**（`skin_detail_bake` 为第 36 个）；本计划在 `_recon_skin_detail.py` 增补 `extremity-bake` / `extremity-verify`，并注册第 **37** 个 Stage `extremity_skin_bake` |
+| 基准看板与守护 | [`skin_wrinkle_bench/evaluate.py`](../../../benchmarks/skin_wrinkle_bench/evaluate.py) · [`_wire_guard_horizons.py`](../../../tools/_wire_guard_horizons.py) · [`justfile`](../../../justfile) | 统一采用 `synapse.io.report_kit` 生成零 CDN HTML 4× 微距对比看板；在 `_wire_guard_horizons.py` 追加 `SYN-RFC-0080` 契约与 12 例清单校验 |
 
 ---
 
@@ -133,12 +133,12 @@ flowchart TD
 
 #### `PR-EX04` [`synapse`]：CLI `extremity-bake/verify`、Stage #37 `extremity_skin_bake` 与 `wire_guard` 锁
 - **目标与设计要点**：
-  - 扩展 [`_recon_skin_detail.py`](../python/synapse/cli/_recon_skin_detail.py) 新增两个子命令：
+  - 扩展 [`_recon_skin_detail.py`](../../../python/synapse/cli/_recon_skin_detail.py) 新增两个子命令：
     - `synapse recon skin-detail extremity-bake --domain {hand_full,foot_ankle,elbow_knee} --side {l,r} --neutral <dir|img> --flexed <dir|img> [--landmarks <json>] [--strict-native] --out <dir> --json`
     - `synapse recon skin-detail extremity-verify --bank <json> --json`
   - 严格遵守 `AGENTS.md` 退出码契约（`0` 成功 / `10` 参数与位移/拓扑契约错 / `20` 输入缺失 / `30` 缺原生核 / `40` `NEG-EX02..05` 质量熔断）与 `--json` 纯 JSON stdout（报错附带 `"agent_fix_hint"`）；
-  - 在 [`python/synapse/pipeline/stages/blueprint.py`](../python/synapse/pipeline/stages/blueprint.py) 注册第 37 个 Stage `extremity_skin_bake`（可串联于 `blueprint_assemble` 之后，输出严格镜像 `RFC 0131` `SkinWrinkleBankIR` v2 JSON + `nail_subpack.json`），同步更新 [`python/synapse/pipeline/stages/__init__.py`](../python/synapse/pipeline/stages/__init__.py) 与 [`schemas/job_bundle.v1.0.schema.json`](../schemas/job_bundle.v1.0.schema.json)；
-  - 在 [`tools/_wire_guard_horizons.py`](../tools/_wire_guard_horizons.py) 新增 `_check_syn_rfc_0080_extremity_contracts()`（校验五指 18 区/足踝 8 区枚举、103 骨映射完整性、位移上限与 Wire JSON 关键字段）。
+  - 在 [`python/synapse/pipeline/stages/blueprint.py`](../../../python/synapse/pipeline/stages/blueprint.py) 注册第 37 个 Stage `extremity_skin_bake`（可串联于 `blueprint_assemble` 之后，输出严格镜像 `RFC 0131` `SkinWrinkleBankIR` v2 JSON + `nail_subpack.json`），同步更新 [`python/synapse/pipeline/stages/__init__.py`](../../../python/synapse/pipeline/stages/__init__.py) 与 [`schemas/job_bundle.v1.0.schema.json`](../../../schemas/job_bundle.v1.0.schema.json)；
+  - 在 [`tools/_wire_guard_horizons.py`](../../../tools/_wire_guard_horizons.py) 新增 `_check_syn_rfc_0080_extremity_contracts()`（校验五指 18 区/足踝 8 区枚举、103 骨映射完整性、位移上限与 Wire JSON 关键字段）。
 - **新增 / 修改文件**：
   - 修改 `python/synapse/cli/_recon_skin_detail.py`（确保修改后仍 `< 400 LOC`）；
   - 修改 `python/synapse/pipeline/stages/blueprint.py`、`python/synapse/pipeline/stages/__init__.py`、`schemas/job_bundle.v1.0.schema.json`；
@@ -155,7 +155,7 @@ flowchart TD
   - 支持 `--mode fast`（纯 CPU 回归 `< 30 s` on `ubuntu24`）与 `--mode replay`（高分辨率全量重放），逐项评估并强制断言 `NEG-EX01..07`、Fitzpatrick 跨肤色极差 $\le 1.5\ \Delta E_{2000}$、掌跖色差保留率、足跟角质粗糙度增益 $\ge 0.12$ 与指甲法线 `z_mean >= 0.96`；
   - 复用 `synapse.io.report_kit` 生成**零 CDN 4× 微距对比 HTML 看板**（内嵌双态法线、应变掩码、粗糙度分布、甲板/甲小皮切片与指标门禁表）；
   - 在 `justfile` 注册 `just extremity-skin-bench-fast` 与 `just extremity-skin-bench-replay`，并在 `_wire_guard_horizons.py` 增补 12 例清单覆盖校验；
-  - 封板同步回写 [SYN-RFC-0080](SYN-RFC-0080-EXTREMITY-FOOT-ANKLE-NAIL-AND-MULTI-FINGER-SKIN-RECON.md) 追踪矩阵并生成面向 `RFC 0131` 的黄金 Wire JSON fixture 供后续 `aether`/`fulgur`/`caelum-core` 消费对齐。
+  - 封板同步回写 [SYN-RFC-0080](../../SYN-RFC-0080-EXTREMITY-FOOT-ANKLE-NAIL-AND-MULTI-FINGER-SKIN-RECON.md) 追踪矩阵并生成面向 `RFC 0131` 的黄金 Wire JSON fixture 供后续 `aether`/`fulgur`/`caelum-core` 消费对齐。
 - **新增 / 修改文件**：
   - 新增 `python/synapse/bench/extremity_skin_bench.py`（`<= 600 LOC`）；
   - 新增 `benchmarks/extremity_skin_bench/README.md`、`benchmarks/extremity_skin_bench/manifest.json`、`benchmarks/extremity_skin_bench/evaluate.py`；

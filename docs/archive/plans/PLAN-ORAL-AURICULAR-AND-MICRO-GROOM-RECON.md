@@ -17,8 +17,8 @@ sources:
 
 # PLAN-ORAL-AURICULAR-AND-MICRO-GROOM-RECON: 精细皱纹/唇纹、耳廓、口腔与 3D 微毛发重建实施计划 (`PR-OG01 ~ PR-OG06`)
 
-- **关联规范**: [SYN-RFC-0082 (OralAuricularMicroGroomRecon-v1)](SYN-RFC-0082-ORAL-AURICULAR-AND-3D-FACIAL-BODY-HAIR-RECON.md)
-- **前置已封板基线**: [SYN-RFC-0072 (人脸 PBR 贴图与 GNM-v3)](SYN-RFC-0072-FACIAL-PBR-TEXTURE-RECONSTRUCTION.md) · [DESIGN_GNM_HEAD_INTEGRATION.md](DESIGN_GNM_HEAD_INTEGRATION.md) · [SYN-RFC-0074 (毛发 3D 重建 HairGroomPack-v1)](SYN-RFC-0074-HAIR-GROOM-RECONSTRUCTION.md)
+- **关联规范**: [SYN-RFC-0082 (OralAuricularMicroGroomRecon-v1)](../../SYN-RFC-0082-ORAL-AURICULAR-AND-3D-FACIAL-BODY-HAIR-RECON.md)
+- **前置已封板基线**: [SYN-RFC-0072 (人脸 PBR 贴图与 GNM-v3)](../../SYN-RFC-0072-FACIAL-PBR-TEXTURE-RECONSTRUCTION.md) · [DESIGN_GNM_HEAD_INTEGRATION.md](../../DESIGN_GNM_HEAD_INTEGRATION.md) · [SYN-RFC-0074 (毛发 3D 重建 HairGroomPack-v1)](../../SYN-RFC-0074-HAIR-GROOM-RECONSTRUCTION.md)
 - **下游晋升规范**: 生态跨仓标准 `all-overview/rfcs/0132-oral-auricular-and-full-body-groom-dual-track-standard.md` 与 `0131-full-body-skin-microdetail-and-muscle-rendering-closure.md`（本计划严守 Tier Q1 单仓 PoC 隔离，**零修改** `aether`/`fulgur`/`caelum-core`/`asset-vault` 生产代码，通过 1:1 IR 镜像与黄金 fixture 衔接跨仓消费）
 - **治理红线**: `1 PR = 1 Repo` · 总计 **6 原子 PR**（$\le 12$ PRs）· `synapse` 仓内严格串行 · 新建单文件严格 $\le 800$ LOC · **强制维护 `NEG-FT10h` 口腔零眉眼串扰与 `NEG-OG06` `ModestyBaseLayerGuard` 合规硬防火墙** · `NEG-OG01 ~ NEG-OG08` 全量自动化门禁
 
@@ -33,9 +33,9 @@ sources:
 | 来源仓库/模块 | 已核实真实文件 | 本计划复用与增量扩展策略 |
 |---|---|---|
 | `aether` Layer 0 SSOT（只读对照） | `aether/asset_ir/include/aether/asset_ir/facial_tension_ir.h`（12 区 `FacialTensionZone` `0..11`）<br>`aether/asset_ir/include/aether/asset_ir/curve_groom_ir.h`（`CurveGroomIR` + `RFC 0132` 6 类 `GroomAnatomicalType`）<br>`aether/asset_ir/include/aether/asset_ir/wearable_ir.h`（`ModestyBaseLayerGuard` `INV-094-11`） | 12 区 FACS 皱纹通道 1:1 映射 `facial_tension_zone_name()`（`forehead_left/right`, `glabella`, `crows_feet_left/right`, `nasolabial_left/right`, `upper_lip`, `lower_lip_chin`, `cheek_left/right`, `neck_platysma`）；3D 微毛发导出完整镜像 `CurveGroomIR` v2 草案字段及 `compliance_scope = "commercial_general"` |
-| `synapse.recon.face_tex` 核心 | [`delight_pbr.py`](../python/synapse/recon/face_tex/delight_pbr.py) · [`gnm_model.py`](../python/synapse/recon/face_tex/gnm_model.py) · [`fitting.py`](../python/synapse/recon/face_tex/fitting.py) · [`facial_hair_eyewear.py`](../python/synapse/recon/face_tex/facial_hair_eyewear.py) · [`schemas.py`](../python/synapse/recon/face_tex/schemas.py) · [`packager.py`](../python/synapse/recon/face_tex/packager.py) | 保留 4 通道 `WRINKLE_CHANNEL_ARKIT_MAP` 向后兼容并平滑升级至 12 区；复用 `gnm_model.py` UDIM `1006`（`teeth_and_gums`）、`1007`（`tongue`）与 `ears` 顶点组；在 `GnmNumpyBaFitter` 增加受控条件解冻开关（默认保持冻结兼容旧单测）；直接消费 `decouple_eyebrow_skin_mask()` 与 `estimate_beard_density_gabor()` 输出 |
-| 口腔材质导出与头模毛发算子 | [`_human_materials.py`](../python/synapse/recon/_human_materials.py)（`L243–274`）· [`hair_groom.py`](../python/synapse/recon/domains/hair_groom.py)（`G-HR-01` / `G-HR-02`） | 在 `_human_materials.py` 新增可选齿龈双材质拆分导出（`oral_tooth_enamel` + `oral_gum_mucosa`）与舌乳头贴图挂载；复用 `HairGroomPack` 发根贴肤（`G-HR-01`）与头模 SDF 推离（`G-HR-02`）算子 |
-| CLI / Stage / 守护 | [`_recon_parsers.py`](../python/synapse/cli/_recon_parsers.py) · [`_recon_dispatch.py`](../python/synapse/cli/_recon_dispatch.py) · [`recon.py`](../python/synapse/pipeline/stages/recon.py) · [`job_bundle.v1.0.schema.json`](../schemas/job_bundle.v1.0.schema.json) · [`_wire_guard_horizons.py`](../tools/_wire_guard_horizons.py) | 新增独立 CLI 模块 `python/synapse/cli/_recon_oral_groom.py`；在 `stages/recon.py` 注册第 **39** 个 Stage `oral_auricular_micro_groom`；基准报告统一由 `synapse.io.report_kit` 生成零 CDN HTML |
+| `synapse.recon.face_tex` 核心 | [`delight_pbr.py`](../../../python/synapse/recon/face_tex/delight_pbr.py) · [`gnm_model.py`](../../../python/synapse/recon/face_tex/gnm_model.py) · [`fitting.py`](../../../python/synapse/recon/face_tex/fitting.py) · [`facial_hair_eyewear.py`](../../../python/synapse/recon/face_tex/facial_hair_eyewear.py) · [`schemas.py`](../../../python/synapse/recon/face_tex/schemas.py) · [`packager.py`](../../../python/synapse/recon/face_tex/packager.py) | 保留 4 通道 `WRINKLE_CHANNEL_ARKIT_MAP` 向后兼容并平滑升级至 12 区；复用 `gnm_model.py` UDIM `1006`（`teeth_and_gums`）、`1007`（`tongue`）与 `ears` 顶点组；在 `GnmNumpyBaFitter` 增加受控条件解冻开关（默认保持冻结兼容旧单测）；直接消费 `decouple_eyebrow_skin_mask()` 与 `estimate_beard_density_gabor()` 输出 |
+| 口腔材质导出与头模毛发算子 | [`_human_materials.py`](../../../python/synapse/recon/_human_materials.py)（`L243–274`）· [`hair_groom.py`](../../../python/synapse/recon/domains/hair_groom.py)（`G-HR-01` / `G-HR-02`） | 在 `_human_materials.py` 新增可选齿龈双材质拆分导出（`oral_tooth_enamel` + `oral_gum_mucosa`）与舌乳头贴图挂载；复用 `HairGroomPack` 发根贴肤（`G-HR-01`）与头模 SDF 推离（`G-HR-02`）算子 |
+| CLI / Stage / 守护 | [`_recon_parsers.py`](../../../python/synapse/cli/_recon_parsers.py) · [`_recon_dispatch.py`](../../../python/synapse/cli/_recon_dispatch.py) · [`recon.py`](../../../python/synapse/pipeline/stages/recon.py) · [`job_bundle.v1.0.schema.json`](../../../schemas/job_bundle.v1.0.schema.json) · [`_wire_guard_horizons.py`](../../../tools/_wire_guard_horizons.py) | 新增独立 CLI 模块 `python/synapse/cli/_recon_oral_groom.py`；在 `stages/recon.py` 注册第 **39** 个 Stage `oral_auricular_micro_groom`；基准报告统一由 `synapse.io.report_kit` 生成零 CDN HTML |
 
 ---
 
@@ -77,7 +77,7 @@ flowchart TD
     - 建立 `FACS12_WRINKLE_CHANNEL_ARKIT_MAP`，1:1 映射 `aether/asset_ir/facial_tension_ir.h` 全部 12 个 `FacialTensionZone`（`forehead_left`、`forehead_right`、`glabella`、`crows_feet_left`、`crows_feet_right`、`nasolabial_left`、`nasolabial_right`、`upper_lip`、`lower_lip_chin`、`cheek_left`、`cheek_right`、`neck_platysma`），同时附带 `bunny_lines` / `marionette` / `tear_trough` 子通道映射权重，无缝兼容既有 4 通道 API；
     - 实现**动态表情纹 vs 静态老化松弛纹分离**：视频模式按峰值表情帧高通差分提取动态纹，单图模式结合年龄/肤质频谱先验调制；
     - 实现**嘴唇微结构与干湿渐变**：在上下唇 UV 掩码内提取纵向唇纹高频 `lip_micro_normal` 与物理钳制 `lip_displacement`（`<= 0.6 mm`），结合唇中线距离场与高光残差输出 `lip_wetness_mask`（外缘干润 `0.15` → 内缘湿润黏膜 `0.75`）；
-  - 在 [`schemas.py`](../python/synapse/recon/face_tex/schemas.py) 与 [`packager.py`](../python/synapse/recon/face_tex/packager.py) 为 `FacialPBRPack` 增量增加可选 `lip_micro_normal`、`lip_displacement`、`lip_wetness_mask`、`facs12_tension_weights` 等字段（默认 `None`，零破坏现有 `FaceTexBench-v2`）。
+  - 在 [`schemas.py`](../../../python/synapse/recon/face_tex/schemas.py) 与 [`packager.py`](../../../python/synapse/recon/face_tex/packager.py) 为 `FacialPBRPack` 增量增加可选 `lip_micro_normal`、`lip_displacement`、`lip_wetness_mask`、`facs12_tension_weights` 等字段（默认 `None`，零破坏现有 `FaceTexBench-v2`）。
 - **新增 / 修改文件**：
   - 新增 `python/synapse/recon/face_tex/facs12_wrinkles.py`（`<= 480 LOC`）；
   - 修改 `python/synapse/recon/face_tex/schemas.py`、`packager.py`、`__init__.py`；
@@ -105,14 +105,14 @@ flowchart TD
 
 #### `PR-OG03` [`synapse`]：`face_tex/oral_recon.py`、GNM 条件解冻与 UDIM `1006`/`1007` 双子材质烘焙
 - **目标与设计要点**：
-  - **条件解冻 GNM 口腔身份模态（[`fitting.py`](../python/synapse/recon/face_tex/fitting.py) + `oral_recon.py`）**：
+  - **条件解冻 GNM 口腔身份模态（[`fitting.py`](../../../python/synapse/recon/face_tex/fitting.py) + `oral_recon.py`）**：
     - 实现开口/微笑帧检测器：仅当唇内高度 `>= 12 px` 且齿面可见置信度 `>= 0.65` 时激活条件解冻；
     - 仅解冻 `teeth[173:253]` 前 16 个主牙弓形态模态并施加高 L2 正则（`lambda_teeth = 12.0`），其余头部、眉眼与皮肤模态严格冻结；拟合后强校验 `NEG-OG01`（`NEG-FT10h`：眉眼与非口腔皮肤顶点位移 `max_disp < 1e-5 m`，违例退出码 `40`）；无开口帧时自动保持默认冻结牙弓；
   - **UDIM `1006` 牙釉质 vs 牙龈黏膜分离烘焙**：
     - 基于高亮低饱和（牙釉质）vs 高红度（牙龈黏膜）的色度-亮度联合分割掩码，反投观测至 UDIM `1006` 拆分为独立 `oral_tooth_enamel`（`ior = 1.62`, `coat = 0.85`, 齿色/牙缝 AO/切缘透光）与 `oral_gum_mucosa`（`kSkin`, `subsurface = 0.78`, 血色与橘皮微法线），满足 `NEG-OG02`（独立掩码/材质且牙釉质亮度严格高于牙龈）；
   - **UDIM `1007` 舌头观测与舌乳头微结构**：
     - 对可见舌面采样真实血色并叠加解剖分区舌乳头微法线与粗糙度贴图（舌背丝状/菌状乳头 `roughness 0.38–0.52` + 唾液湿膜 `coat = 0.55`，舌缘光滑 `0.22`），彻底消除纯色塑料球退化；
-  - **导出契约扩展（[`_human_materials.py`](../python/synapse/recon/_human_materials.py)）**：新增 `build_gnm_oral_split_materials()` 支持 UDIM `1006` 拆分为 `gnm_udim_1006_teeth_enamel` + `gnm_udim_1006_gum_mucosa` 双子材质并绑定 UDIM `1007` 舌乳头微贴图（保持旧默认 7 材质接口向后兼容）。
+  - **导出契约扩展（[`_human_materials.py`](../../../python/synapse/recon/_human_materials.py)）**：新增 `build_gnm_oral_split_materials()` 支持 UDIM `1006` 拆分为 `gnm_udim_1006_teeth_enamel` + `gnm_udim_1006_gum_mucosa` 双子材质并绑定 UDIM `1007` 舌乳头微贴图（保持旧默认 7 材质接口向后兼容）。
 - **新增 / 修改文件**：
   - 新增 `python/synapse/recon/face_tex/oral_recon.py`（`<= 550 LOC`）；
   - 修改 `python/synapse/recon/face_tex/fitting.py`（增量支持 `allow_oral_unfreeze: bool = False` 与 `lambda_teeth: float = 12.0`）；
@@ -150,7 +150,7 @@ flowchart TD
     - `synapse recon oral-groom run --input <dir|manifest> --mesh <glb|json> [--modes facs12,auricular,oral,micro_groom] [--commercial-only] --out <dir> --json`
     - `synapse recon oral-groom verify --bundle <dir> --json`
   - 统一输出 `FacialPBRPack v2` + `OralSubPack` + `CurveGroomIR v2`（JSON/曲线文件），严格映射退出码 `0 / 10 / 20 / 30 / 40` 与 `--json` 纯 stdout 契约；
-  - 在 [`python/synapse/pipeline/stages/recon.py`](../python/synapse/pipeline/stages/recon.py) 注册第 39 个 Stage `oral_auricular_micro_groom`，同步更新 [`python/synapse/pipeline/stages/__init__.py`](../python/synapse/pipeline/stages/__init__.py)、[`schemas/job_bundle.v1.0.schema.json`](../schemas/job_bundle.v1.0.schema.json) 与 [`tools/_wire_guard_horizons.py`](../tools/_wire_guard_horizons.py)（校验 12 区 FACS 名称、6 类 `GroomAnatomicalType` 与 `ModestyBaseLayerGuard` 默认开启）。
+  - 在 [`python/synapse/pipeline/stages/recon.py`](../../../python/synapse/pipeline/stages/recon.py) 注册第 39 个 Stage `oral_auricular_micro_groom`，同步更新 [`python/synapse/pipeline/stages/__init__.py`](../../../python/synapse/pipeline/stages/__init__.py)、[`schemas/job_bundle.v1.0.schema.json`](../../../schemas/job_bundle.v1.0.schema.json) 与 [`tools/_wire_guard_horizons.py`](../../../tools/_wire_guard_horizons.py)（校验 12 区 FACS 名称、6 类 `GroomAnatomicalType` 与 `ModestyBaseLayerGuard` 默认开启）。
 - **新增 / 修改文件**：
   - 新增 `python/synapse/cli/_recon_oral_groom.py`（`<= 280 LOC`）；
   - 修改 `python/synapse/cli/_recon_parsers.py`、`python/synapse/cli/_recon_dispatch.py`；
@@ -187,7 +187,7 @@ flowchart TD
 1. `just oral-micro-groom-bench-fast` 12/12 用例全绿且 `< 30 s`，全部通过 `NEG-OG01..08`；
 2. 黄金 `CurveGroomIR v2` / `OralSubPack` / `FacialPBRPack v2` JSON fixture 与 `RFC 0132 §3.1–3.2` 字段逐一对齐，零破坏现有 `FaceTexBench-v2` 与 `GNM-v3` 回归；
 3. `ModestyBaseLayerGuard` 合规探针 100% 拦截私密区域生长域请求（退出码 `10`），零逃逸路径；
-4. 四问反静默核对留痕签收并回写 [SYN-RFC-0082](SYN-RFC-0082-ORAL-AURICULAR-AND-3D-FACIAL-BODY-HAIR-RECON.md)。
+4. 四问反静默核对留痕签收并回写 [SYN-RFC-0082](../../SYN-RFC-0082-ORAL-AURICULAR-AND-3D-FACIAL-BODY-HAIR-RECON.md)。
 
 ---
 
