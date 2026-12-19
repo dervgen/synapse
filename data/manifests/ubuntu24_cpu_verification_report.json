@@ -1,5 +1,6 @@
 {
   "environment": "cpu_headless",
+  "provenance_tier": "Tier-C",
   "git_sha": "5d3fa387d4def30fb353e1175f7f0905dcc339d9",
   "timestamp_utc": "2026-12-09T03:50:54.250685Z",
   "elapsed_sec": 141.842,

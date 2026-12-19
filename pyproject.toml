@@ -100,7 +100,7 @@ synapse = [
 testpaths = ["tests"]
 pythonpath = [".", "python"]
 python_files = ["test_*.py"]
-addopts = "-p no:asyncio -p no:anyio -p no:hypothesispytest -p no:cacheprovider"
+addopts = "-p no:asyncio -p no:anyio -p no:hypothesispytest -p no:cacheprovider --strict-markers"
 markers = [
     "slow: marks tests as slow (deselect with '-m \"not slow\"')",
     "gpu_smoke: marks tests requiring a CUDA GPU (deselect with '-m \"not gpu_smoke\"')",

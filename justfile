@@ -232,3 +232,19 @@ bench-motion *args:
 
 bench-quality *args:
     PYTHONPATH=python python3 -m synapse.cli --json bench quality --suite all --mode fast {{args}}
+
+# Reverse-world Tier-0 fixture benchmark (RFC 0104 / PR-M108-02)
+reverse-bench *args:
+    PYTHONPATH=python python3 -m synapse.cli --json reverse bench {{args}}
+
+# Terrain generator & NB3 bridge stage contract verification (PR-M108-02)
+terrain-verify *args:
+    PYTHONPATH=python pytest tests/test_terrain_generator.py tests/test_terrain_nb3_stages.py -q {{args}}
+
+# Hybrid 3D pipeline fail-closed & integration verification (PR-M108-02)
+hybrid-3d-verify *args:
+    PYTHONPATH=python pytest tests/test_plan0239_pr11_v9_pipelines_and_anticheat.py -q {{args}}
+
+# Serving offline-vs-HTTP parity suite (pass --mode real-gpu on CUDA hosts; PR-M108-02)
+serving-parity *args:
+    PYTHONPATH=python python3 scripts/run_serving_parity_suite.py --mode dry-run --json {{args}}
