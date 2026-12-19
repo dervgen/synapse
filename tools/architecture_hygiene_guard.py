@@ -497,6 +497,10 @@ def _check_baselines(repo_root: Path) -> tuple[list[HygieneViolation], int]:
     db_dir = repo_root / "data" / "baselines"
     if db_dir.is_dir():
         candidates.extend(sorted(db_dir.rglob("*.json")))
+    dm_dir = repo_root / "data" / "manifests"
+    if dm_dir.is_dir():
+        candidates.extend(sorted(dm_dir.glob("*report*.json")))
+        candidates.extend(sorted(dm_dir.glob("*status*.json")))
 
     seen: set[Path] = set()
     unique_files: list[Path] = []

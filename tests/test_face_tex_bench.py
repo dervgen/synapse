@@ -74,6 +74,8 @@ def test_run_face_tex_bench_script_cli_json(
     out_dir = tmp_path / "bench_out"
     rc = run_face_tex_bench.main(
         [
+            "--version",
+            "v1",
             "--manifest",
             str(_MANIFEST),
             "--mode",

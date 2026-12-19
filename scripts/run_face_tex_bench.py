@@ -61,7 +61,7 @@ from synapse.recon.face_tex.schemas import CanonicalUVSpace, FaceTexRecipe
 
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     p = argparse.ArgumentParser(description="Run FaceTexBench-v1 or FaceTexBench-v2 benchmark.")
-    p.add_argument("--version", choices=["v1", "v2"], default="v1")
+    p.add_argument("--version", choices=["v1", "v2"], default="v2")
     p.add_argument("--manifest", default="")
     p.add_argument(
         "--recipes-yaml",
