@@ -150,6 +150,40 @@ def test_neg_m107_03_rfc_size_budget_reverse_index_and_tools_okf() -> None:
     assert forge_readme.startswith("---\n") and "type: Reference" in forge_readme[:400]
 
 
+def test_neg_m107_04_skills_paths_exist_and_no_stale_refs() -> None:
+    """NEG-M107-04: Skill script/workenv paths exist; zero stale :8087 / v2.0.0 / morph/health."""
+    skills_root = _REPO_ROOT / ".agents" / "skills"
+    script_re = re.compile(r"\b(scripts/[A-Za-z0-9_.-]+\.py)\b")
+    workenv_re = re.compile(r"\b(workenv/google-colab/[A-Za-z0-9_.-]+\.(?:sh|json|md|ipynb))\b")
+    missing: list[str] = []
+    banned = (
+        "asset-forge BFF :8087",
+        "style_profile.v2.0.0",
+        "/api/v1/morph/health",
+        "setup_colab.sh",
+    )
+    stale_hits: list[str] = []
+    for skill_md in sorted(skills_root.glob("*/SKILL.md")):
+        txt = skill_md.read_text(encoding="utf-8")
+        rel = skill_md.relative_to(_REPO_ROOT).as_posix()
+        for pat in (script_re, workenv_re):
+            for match in pat.findall(txt):
+                if not (_REPO_ROOT / match).is_file():
+                    missing.append(f"{rel} -> {match}")
+        for term in banned:
+            if term in txt:
+                stale_hits.append(f"{rel}: {term}")
+
+    guide = _REPO_ROOT / "docs" / "SYN-RFC-0077-DELIVERY-AND-USER-GUIDE.md"
+    guide_txt = guide.read_text(encoding="utf-8")
+    for term in banned:
+        if term in guide_txt:
+            stale_hits.append(f"docs/{guide.name}: {term}")
+
+    assert missing == [], f"Missing files referenced by skills: {missing}"
+    assert stale_hits == [], f"Stale references remain: {stale_hits}"
+
+
 def test_neg_m100_03_docs_root_hygiene_and_slim_implementation_plan() -> None:
     """NEG-M100-03: Verify IMPLEMENTATION_PLAN.md < 15 KB and zero archived/retired clutter in docs/ root."""
     docs_dir = _REPO_ROOT / "docs"

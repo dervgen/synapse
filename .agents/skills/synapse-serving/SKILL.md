@@ -5,7 +5,7 @@ description: >-
 ---
 # Synapse `dervgen_serving` Sidecar Guide (`Layer 2.5`)
 
-> **Architecture Boundary (`R-GO-01` / `RFC 0093/0099/0116/0128/0145`)**: `python/dervgen_serving/` (`v1.1.0`) is strictly a **stateless single-GPU container adapter sidecar** managed by Go `foundary`. It depends one-way on `synapse`; `synapse` must never import `dervgen_serving` in runtime code.
+> **Architecture Boundary (`R-GO-01` / `RFC 0093/0099/0116/0128/0145`)**: `python/dervgen_serving/` (`v1.1.2`) is strictly a **stateless single-GPU container adapter sidecar** managed by Go `foundary`. It depends one-way on `synapse`; `synapse` must never import `dervgen_serving` in runtime code.
 
 ## 1. Service Inventory & Readiness Labels (`46` Canonical Services)
 
@@ -19,7 +19,7 @@ description: >-
 ## 2. Security & Anti-Cheat Invariants (Enforced by `NEG-M97-02` & `NEG-M97-03`)
 
 1. **Fail-Closed Non-Loopback Auth**: Binding to any non-loopback `--host` (e.g., `0.0.0.0`) without `DERVGEN_SERVING_AUTH_TOKEN` fails closed at startup.
-2. **Protected Routes & Redacted Health**: `/api/v1/morph/health` requires Bearer auth; `/healthz` never leaks internal `cas_dir`; CORS restricts loopback origins to allowlisted ports with no userinfo/paths.
+2. **Protected Routes & Redacted Health**: `/healthz` never leaks internal `cas_dir`; `--service <svc>` strictly gates non-owned routes (`/v1/synapse/*`, `/v1/reverse/*`, `/v1/clip/*`, `/v1/dinov2/*`); CORS restricts loopback origins to allowlisted ports with no userinfo/paths.
 3. **Server-Authoritative Real Weights**: `allow_mock=False` / `strict_real_3d=True` cannot be overridden by client payloads (`test_fixture_override` / `_synthetic_fixture` are rejected with HTTP `503`), and `_run_async_job()` enforces fail-closed `is_mock=True` rejection.
 4. **Sandboxed File & URL Access**: `_studio/dispatch_native.py` enforces `_resolve_safe_image_path()`; `clip_embedding.py` uses pinned-IP `safe_urlopen()` with separate `DERVGEN_ALLOWED_IMAGE_HOSTS` vs `DERVGEN_ALLOWED_CALLBACK_HOSTS` allowlists and bounded zlib decompression.
 5. **Commercial Firewall**: Every adapter declares `commercial_allowed: bool` verified against `synapse.models.spdx`.
