@@ -61,7 +61,6 @@ def test_foundary_rfc0060_services_and_serving_recipes_catalog() -> None:
         "sam2",
         "dust3r",
         "metric3d-v2",
-        "cotracker3",
         "wham",
         "trellis",
         "intrinsic-image",

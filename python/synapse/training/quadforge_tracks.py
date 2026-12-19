@@ -117,7 +117,7 @@ QUADFORGE_TRACK_RECIPES: dict[QuadForgeTrackId, QuadForgeTrackRecipe] = {
     "a2": QuadForgeTrackRecipe(
         track_id="a2",
         display_name="Track A2: Sparse-Voxel 4-RoSy & Sizing Field",
-        base_model_id="microsoft/TRELLIS.2-large",
+        base_model_id="microsoft/TRELLIS.2-4B",
         base_model_license="MIT",
         lora_rank=32,
         lora_alpha=64,

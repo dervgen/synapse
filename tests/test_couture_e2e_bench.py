@@ -74,10 +74,10 @@ def test_hairgroom_serving_endpoint_routing_and_commercial_gate() -> None:
     assert svc_nc == "hairstep_strand_v1"
 
     ep_comm, svc_comm = _resolve_domain_serving_endpoint(
-        "http://127.0.0.1:8080", "hair_strand_comm"
+        "http://127.0.0.1:8080", "hair_groom_orientation"
     )
-    assert ep_comm.endswith("/v1/hair_strand_comm")
-    assert svc_comm == "hair_strand_comm"
+    assert ep_comm.endswith("/v1/couture_synth")
+    assert svc_comm == "couture_synth"
 
     # Explicitly requesting non-commercial hairstep_strand_v1 under commercial_only=True -> ExitCode 10
     spec_nc = AssetReconSpec(

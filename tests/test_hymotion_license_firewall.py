@@ -135,6 +135,7 @@ class TestUnconditionalAntiDistillationFirewall:
         [
             ("hy_motion_1_0", None),
             ("hy_motion_1_0_lite", None),
+            ("tencent/HY-Motion-1.0", None),
             ("Tencent-Hunyuan/HY-Motion-1.0", None),
             (None, "Tencent-HY-Motion-1.0-Community"),
         ],
