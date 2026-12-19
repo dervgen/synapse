@@ -21,6 +21,9 @@ def _cmd_refine_anatomical(
     args: argparse.Namespace,
 ) -> dict[str, Any]:
     """Run anatomical local refinement pipeline (RFC 0061) via shared job runner."""
+    from synapse.video_legacy import assert_video_legacy_enabled
+
+    assert_video_legacy_enabled("anatomical_refine")
     from synapse.refine.pipeline import run_anatomical_refine_job
 
     output_dir = Path(getattr(args, "output", "./output/refine"))

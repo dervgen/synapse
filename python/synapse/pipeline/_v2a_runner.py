@@ -24,6 +24,7 @@ Key invariants (PLAN-M88 PR-M88-06):
 from __future__ import annotations
 
 import json
+import logging
 import os
 from collections.abc import Mapping, Sequence
 from pathlib import Path
@@ -56,6 +57,8 @@ from synapse.recon.donor_probe_router import (
     ProbeBackend,
 )
 
+logger = logging.getLogger(__name__)
+
 
 def run_video_to_asset(
     *,
@@ -87,8 +90,15 @@ def run_video_to_asset(
     prompt: str = "",
     donor_vault_connector: DonorVaultConnector | None = None,
     render_farm_connector: RenderFarmConnector | None = None,
+    allow_cross_service_orchestration: bool = True,
 ) -> dict[str, Any]:
-    """Orchestrate the RFC 0116 4-stage video-to-asset pipeline."""
+    """Orchestrate the RFC 0116 4-stage video-to-asset pipeline.
+
+    Multi-service DAG orchestration is owned by Go ``render-farm``; when
+    ``SYNAPSE_DISABLE_VIDEO_LEGACY=1`` or ``allow_cross_service_orchestration=False``
+    is set for a live ``stage="all"`` invocation, this function fails closed with
+    ``NotImplementedStageError`` (ExitCode 50).
+    """
     if not input_path:
         raise AssetNotFoundError(
             "Missing required '--input' video or multi-view frame directory.",
@@ -107,6 +117,33 @@ def run_video_to_asset(
             f"Requested stage {stage_sel!r} is not implemented.",
             agent_fix_hint="Use '--stage all' or standard RFC 0116 stages stage1..stage4.",
         )
+
+    if not dry_run_plan and stage_sel == "all":
+        from synapse.video_legacy import is_video_legacy_enabled
+
+        if not allow_cross_service_orchestration or not is_video_legacy_enabled():
+            raise NotImplementedStageError(
+                "Multi-service video-to-asset DAG orchestration is owned by Go render-farm "
+                "and is disabled here (exit_code=50).",
+                agent_fix_hint=(
+                    "Submit multi-service DAG workflows via Go render-farm, pass "
+                    "dry_run_plan=True for local route planning, or invoke a single stage."
+                ),
+                details={"orchestration_owner": "render-farm", "stage": stage_sel},
+            )
+        if any(
+            str(u).strip()
+            for u in (
+                foundary_url,
+                asset_vault_url,
+                forgekit_gateway_url,
+                render_farm_url,
+            )
+        ):
+            logger.warning(
+                "Cross-service live DAG orchestration in run_video_to_asset(stage='all') is "
+                "owned by Go render-farm; prefer submitting multi-service DAGs via render-farm."
+            )
 
     effective_s2_limit = min(float(stage2_timeout_s), STAGE2_TIMEOUT_LIMIT_S)
     if float(stage2_elapsed_s) > effective_s2_limit:

@@ -22,6 +22,7 @@ from synapse.errors import NotImplementedStageError
 __all__ = [
     "EXPERIMENTAL_HEURISTIC_STAGES",
     "LEGACY_VIDEO_CLOSURE_TYPES",
+    "LEGACY_VIDEO_ENTRYPOINTS",
     "LEGACY_VIDEO_STAGES",
     "assert_experimental_stage_allowed",
     "assert_video_legacy_enabled",
@@ -34,6 +35,15 @@ LEGACY_VIDEO_STAGES: frozenset[str] = frozenset(
         "neural_video_generate",
         "surgical_composite",
         "anatomical_refine",
+    }
+)
+
+LEGACY_VIDEO_ENTRYPOINTS: frozenset[str] = LEGACY_VIDEO_STAGES | frozenset(
+    {
+        "bench_video",
+        "bench_run",
+        "video_closed_loop",
+        "video_to_asset_orchestration",
     }
 )
 
@@ -86,7 +96,7 @@ def assert_video_legacy_enabled(
     params: Mapping[str, Any] | None = None,
 ) -> None:
     """Fail closed with Exit 50 if a legacy video stage is invoked while disabled (X239-06)."""
-    if stage in LEGACY_VIDEO_STAGES and not is_video_legacy_enabled(params):
+    if stage in LEGACY_VIDEO_ENTRYPOINTS and not is_video_legacy_enabled(params):
         raise NotImplementedStageError(
             f"Legacy video stage '{stage}' is isolated under synapse.video_legacy and disabled "
             "in pure 3D asset production mode (exit_code=50).",

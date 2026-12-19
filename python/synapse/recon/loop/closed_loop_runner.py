@@ -189,6 +189,19 @@ class ClosedLoopRunner:
         Returns:
             :class:`ClosedLoopResult` with all diagnostics.
         """
+        import os
+
+        if os.environ.get("SYNAPSE_DISABLE_VIDEO_LEGACY", "").strip() == "1":
+            from synapse.errors import NotImplementedStageError
+
+            raise NotImplementedStageError(
+                "Closed-loop video reconstruction/stitching ('video_closed_loop') is disabled "
+                "when SYNAPSE_DISABLE_VIDEO_LEGACY=1 (exit_code=50).",
+                agent_fix_hint=(
+                    "Unset SYNAPSE_DISABLE_VIDEO_LEGACY or use the v9.0 pure 3D asset pipeline."
+                ),
+                details={"stage": "video_closed_loop", "namespace": "synapse.video_legacy"},
+            )
         if track is not None:
             from synapse.bridge.backend import enforce_distillation_geometry_gate
 
