@@ -16,8 +16,8 @@ sources:
 
 # PLAN-INVERSE-MUSCLE-SOFT-TISSUE-RECON: 个性化肌群、软组织参数与皮下微细节逆向重建实施计划 (`PR-MR01 ~ PR-MR05`)
 
-- **关联规范**: [SYN-RFC-0081 (InverseMuscleRecon-v1)](SYN-RFC-0081-INVERSE-MUSCLE-SOFT-TISSUE-AND-SUBDERMAL-DETAIL-RECON.md)
-- **前置已封板基线**: [SYN-RFC-0060 (真实视频逆向 3D 数字孪生)](SYN-RFC-0060-REAL-VIDEO-TO-3D-DIGITAL-TWIN.md) · [SYN-RFC-0075 (HY-Motion / 运动学基座)](SYN-RFC-0075-HY-MOTION-TEXT-TO-MOTION-AND-BENCH.md) · [SYN-RFC-0079 (SkinWrinkleSystem-v1)](SYN-RFC-0079-SKIN-MICRO-WRINKLE-AND-JOINT-CREASE-SYSTEM.md)
+- **关联规范**: [SYN-RFC-0081 (InverseMuscleRecon-v1)](../../SYN-RFC-0081-INVERSE-MUSCLE-SOFT-TISSUE-AND-SUBDERMAL-DETAIL-RECON.md)
+- **前置已封板基线**: [SYN-RFC-0060 (真实视频逆向 3D 数字孪生)](../../SYN-RFC-0060-REAL-VIDEO-TO-3D-DIGITAL-TWIN.md) · [SYN-RFC-0075 (HY-Motion / 运动学基座)](../../SYN-RFC-0075-HY-MOTION-TEXT-TO-MOTION-AND-BENCH.md) · [SYN-RFC-0079 (SkinWrinkleSystem-v1)](../../SYN-RFC-0079-SKIN-MICRO-WRINKLE-AND-JOINT-CREASE-SYSTEM.md)
 - **下游晋升规范**: 生态 `all-overview/rfcs/0110-anatomy-agnostic-secondary-dynamics-muscle-and-soft-tissue.md` 与 `0131-full-body-skin-microdetail-and-muscle-rendering-closure.md`（本计划严守 Tier Q1 单仓 PoC 隔离，**零修改** `aether`/`fulgur`/`caelum-core` 生产代码，通过解析等价核与黄金 JSON fixture 确保上游导出与下游运行时 1:1 契合）
 - **治理红线**: `1 PR = 1 Repo` · 总计 **5 原子 PR**（$\le 12$ PRs）· `synapse` 仓内严格串行 · 新建单文件严格 $\le 800$ LOC · 重型可微优化器（PyTorch）仅函数内懒加载，基础依赖不增包 · `NEG-MR01 ~ NEG-MR07` 全量自动化门禁（含物理发散退出码 `62`）
 
@@ -33,9 +33,9 @@ sources:
 |---|---|---|
 | `aether` Layer 0 SSOT（只读对照） | `aether/asset_ir/include/aether/asset_ir/muscle_tissue_ir.h`（`L19–386`） | 1:1 镜像 11 类 `TissueZoneId`（`0..10`：`kCheekLip` .. `kCreatureSoftMass`）、`TissueZoneSpec` 默认表、`MuscleFiberSpec`、`PoseSpaceRbfTargetSpec`、`SecondarySpringBoneSpec` 及对应校验上下界（例如 `poisson_ratio ∈ [0.45, 0.49]`、`max_skin_slide_mm ∈ [2, 8]`、`damping_ratio >= 0`） |
 | `fulgur` 着色器数学基准（只读对照） | `fulgur/engine/shader/shaders/muscle_deform_pass.slang`（`L11–92`） | 精确镜像多纤维 GPU 核公式：`t = clamp(dot(pos-orig, seg)/segLenSq, 0, 1)`、`bellyEnv = sin(pi * t)`、`falloff = pow(saturate(1 - d/r), max(falloffPower, 0.25))`、`bulgeDir = normalize(lerp(radialDir, prefDir, 0.35))`、`bulgeMeters = maxRadialBulgeM * max(bulgeGain, 0) * env`（单次上限 `64` 纤维），输出 `(deformed_pos, max_tension)` |
-| `synapse.mocap` 骨架与运动学 | [`rig_spec.py`](../python/synapse/mocap/rig_spec.py) · [`kinematics.py`](../python/synapse/mocap/kinematics.py) · [`tactile_solver.py`](../python/synapse/mocap/tactile_solver.py) | 16 组可见肌群严格绑定 `HUMANOID_SKELETON_SPEC` 65 骨索引（`upper_arm_{l,r}`, `forearm_{l,r}`, `clavicle_{l,r}`, `chest`, `spine_01/02`, `pelvis`, `thigh_{l,r}`, `shin_{l,r}`, `neck`, `head`）；复用 `kinematics.py` 四元数测地距离与 LBS 蒙皮；保持 `tactile_solver.py` 现有 7 区接口兼容，新模块提供完整 11 区 `TissueZoneId` 先验与反演 |
-| `synapse.recon` 去照与几何核 | [`delight_pbr.py`](../python/synapse/recon/face_tex/delight_pbr.py) · [`aether_bridge.py`](../python/synapse/bridge/aether_bridge.py) | 复用去光照亮度与 Fitzpatrick I–VI 肤色归一化流程，防止深肤色低亮度被误判为肌沟阴影（`NEG-MR05`）；优先调用 `@aether//geo` 网格体积/曲率算子 |
-| CLI / Stage / 守护 | [`_recon_parsers.py`](../python/synapse/cli/_recon_parsers.py) · [`_recon_dispatch.py`](../python/synapse/cli/_recon_dispatch.py) · [`recon.py`](../python/synapse/pipeline/stages/recon.py) · [`job_bundle.v1.0.schema.json`](../schemas/job_bundle.v1.0.schema.json) · [`_wire_guard_horizons.py`](../tools/_wire_guard_horizons.py) | 新增独立 CLI 模块 `python/synapse/cli/_recon_muscle_detail.py`（避免膨胀 `_recon_cmds_3d.py`）；在 `stages/recon.py` 注册第 **38** 个 Stage `muscle_detail_recon`；零 CDN 报告统一经 `synapse.io.report_kit` 生成 |
+| `synapse.mocap` 骨架与运动学 | [`rig_spec.py`](../../../python/synapse/mocap/rig_spec.py) · [`kinematics.py`](../../../python/synapse/mocap/kinematics.py) · [`tactile_solver.py`](../../../python/synapse/mocap/tactile_solver.py) | 16 组可见肌群严格绑定 `HUMANOID_SKELETON_SPEC` 65 骨索引（`upper_arm_{l,r}`, `forearm_{l,r}`, `clavicle_{l,r}`, `chest`, `spine_01/02`, `pelvis`, `thigh_{l,r}`, `shin_{l,r}`, `neck`, `head`）；复用 `kinematics.py` 四元数测地距离与 LBS 蒙皮；保持 `tactile_solver.py` 现有 7 区接口兼容，新模块提供完整 11 区 `TissueZoneId` 先验与反演 |
+| `synapse.recon` 去照与几何核 | [`delight_pbr.py`](../../../python/synapse/recon/face_tex/delight_pbr.py) · [`aether_bridge.py`](../../../python/synapse/bridge/aether_bridge.py) | 复用去光照亮度与 Fitzpatrick I–VI 肤色归一化流程，防止深肤色低亮度被误判为肌沟阴影（`NEG-MR05`）；优先调用 `@aether//geo` 网格体积/曲率算子 |
+| CLI / Stage / 守护 | [`_recon_parsers.py`](../../../python/synapse/cli/_recon_parsers.py) · [`_recon_dispatch.py`](../../../python/synapse/cli/_recon_dispatch.py) · [`recon.py`](../../../python/synapse/pipeline/stages/recon.py) · [`job_bundle.v1.0.schema.json`](../../../schemas/job_bundle.v1.0.schema.json) · [`_wire_guard_horizons.py`](../../../tools/_wire_guard_horizons.py) | 新增独立 CLI 模块 `python/synapse/cli/_recon_muscle_detail.py`（避免膨胀 `_recon_cmds_3d.py`）；在 `stages/recon.py` 注册第 **38** 个 Stage `muscle_detail_recon`；零 CDN 报告统一经 `synapse.io.report_kit` 生成 |
 
 ---
 
@@ -136,7 +136,7 @@ flowchart TD
     - `synapse recon muscle-detail fit --relaxed <mesh|views> --flexed <mesh|views> --skeleton <json> [--video <dir|json>] [--commercial-only] --out <dir> --json`
     - `synapse recon muscle-detail verify --ir <json> --surface-detail <json> --json`
   - 严格对齐退出码：`0` 成功 / `10` 解剖包络或商用合规错 / `20` 输入缺失 / `30` 外部后端不可达 / `40` `NEG-MR01/03/04/05` 质量门禁失败 / `62` 物理求解发散；
-  - 在 [`python/synapse/pipeline/stages/recon.py`](../python/synapse/pipeline/stages/recon.py) 注册第 38 个 Stage `muscle_detail_recon`，同步更新 [`python/synapse/pipeline/stages/__init__.py`](../python/synapse/pipeline/stages/__init__.py)、[`schemas/job_bundle.v1.0.schema.json`](../schemas/job_bundle.v1.0.schema.json) 与 [`tools/_wire_guard_horizons.py`](../tools/_wire_guard_horizons.py)。
+  - 在 [`python/synapse/pipeline/stages/recon.py`](../../../python/synapse/pipeline/stages/recon.py) 注册第 38 个 Stage `muscle_detail_recon`，同步更新 [`python/synapse/pipeline/stages/__init__.py`](../../../python/synapse/pipeline/stages/__init__.py)、[`schemas/job_bundle.v1.0.schema.json`](../../../schemas/job_bundle.v1.0.schema.json) 与 [`tools/_wire_guard_horizons.py`](../../../tools/_wire_guard_horizons.py)。
 - **新增 / 修改文件**：
   - 新增 `python/synapse/recon/muscle_detail/pipeline.py`（`<= 400 LOC`）；
   - 新增 `python/synapse/cli/_recon_muscle_detail.py`（`<= 260 LOC`）；
@@ -170,7 +170,7 @@ flowchart TD
 1. `just muscle-recon-bench-fast` 8/8 场景全绿且 `< 25 s`，全部通过 `NEG-MR01..07`；
 2. 黄金 `muscle_tissue_ir.json` 与 `aether/asset_ir/muscle_tissue_ir.h` 字段及验证函数 100% 对齐，解析前向核与 `fulgur` `muscle_deform_pass.slang` 误差 `< 1e-5 m`；
 3. 动作视频二阶晃动辨识与静态体型先验两种路径均通过 60 步物理稳定校验（零 NaN/发散）；
-4. 四问反静默核对留痕签收并回写 [SYN-RFC-0081](SYN-RFC-0081-INVERSE-MUSCLE-SOFT-TISSUE-AND-SUBDERMAL-DETAIL-RECON.md)。
+4. 四问反静默核对留痕签收并回写 [SYN-RFC-0081](../../SYN-RFC-0081-INVERSE-MUSCLE-SOFT-TISSUE-AND-SUBDERMAL-DETAIL-RECON.md)。
 
 ---
 

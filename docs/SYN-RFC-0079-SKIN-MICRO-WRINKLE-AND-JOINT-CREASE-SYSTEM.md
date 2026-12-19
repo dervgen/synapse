@@ -24,7 +24,7 @@ sources:
 - **创建日期**: 2026-12-11
 - **适用范围**: `aether` (Layer 0 SSOT) · `synapse` (Layer 2.5 离线烘焙/双姿态入库/评测) · `fulgur` (Layer 1 实时着色/应变驱动) · `forgekit` & `asset-forge` (Layer 2.5/3 编辑器检视与 MCP)
 - **前置依赖**: [SYN-RFC-0072 (人脸 PBR 贴图与 DynamicWrinkleBank)](SYN-RFC-0072-FACIAL-PBR-TEXTURE-RECONSTRUCTION.md) · [SYN-RFC-0077 (蓝图切片生长与关节布线引导)](SYN-RFC-0077-BLUEPRINT-SLICE-GROWTH-AND-ASSEMBLY.md) · [SYN-RFC-0078 (WGP-Geo 确定性建模)](SYN-RFC-0078-WGP-GEO-DETERMINISTIC-MODELING-AND-ROUNDTRIP-BENCH.md)
-- **关联实施计划**: [PLAN-SKIN-MICRO-WRINKLE-AND-JOINT-CREASE.md](PLAN-SKIN-MICRO-WRINKLE-AND-JOINT-CREASE.md)
+- **关联实施计划**: [PLAN-SKIN-MICRO-WRINKLE-AND-JOINT-CREASE.md](archive/plans/PLAN-SKIN-MICRO-WRINKLE-AND-JOINT-CREASE.md)
 
 ---
 
@@ -225,7 +225,7 @@ struct SkinWrinkleBankIR {
 
 ## 6. 分阶段跨仓实施路线图 (Phased Roadmap)
 
-本 RFC 采用 **4 阶段 · 10 原子 PR（严格 `1 PR = 1 Repo`）** 推进，详细契约、文件路径与验收命令见 [PLAN-SKIN-MICRO-WRINKLE-AND-JOINT-CREASE.md](PLAN-SKIN-MICRO-WRINKLE-AND-JOINT-CREASE.md)：
+本 RFC 采用 **4 阶段 · 10 原子 PR（严格 `1 PR = 1 Repo`）** 推进，详细契约、文件路径与验收命令见 [PLAN-SKIN-MICRO-WRINKLE-AND-JOINT-CREASE.md](archive/plans/PLAN-SKIN-MICRO-WRINKLE-AND-JOINT-CREASE.md)：
 
 - **Phase 1 — Layer 0 / TS SSOT 契约落地 (`PR-SW01 [aether]`, `PR-SW02 [forgekit]`)**：落地 `SkinWrinkleBankIR`、`JointWrinkleBinding` 头文件与 `MaterialIR` / `MaterialLayers` 集成，以及 `@dervgen/forgekit-asset-ir` TypeScript 镜像与校验器。
 - **Phase 2 — Synapse 双姿态烘焙、CLI 与评测基准 (`PR-SW03 ~ PR-SW06 [synapse]`)**：扩展 `part_manifest.v1` 双姿态特写与手部 3-loop 拓扑门禁；实现 `synapse.recon.skin_detail` 双态法线/置换/微毛孔烘焙器；接入 CLI、JobBundle Stage `skin_detail_bake` 与 `BP02` 手部试点；建立 `SkinWrinkleBench-v1` 与 Antigravity Markdown 对比看板。

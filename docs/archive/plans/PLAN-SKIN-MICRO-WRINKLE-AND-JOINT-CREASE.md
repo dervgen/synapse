@@ -16,8 +16,8 @@ sources:
 
 # PLAN-SKIN-MICRO-WRINKLE-AND-JOINT-CREASE: 皮肤微褶皱与关节动态折痕跨仓实施计划
 
-- **关联规范**: [SYN-RFC-0079 (SkinWrinkleSystem-v1)](SYN-RFC-0079-SKIN-MICRO-WRINKLE-AND-JOINT-CREASE-SYSTEM.md)
-- **前置已封板基线**: [SYN-RFC-0072 (人脸 PBR 贴图)](SYN-RFC-0072-FACIAL-PBR-TEXTURE-RECONSTRUCTION.md) · [SYN-RFC-0077 (蓝图切片生长与分件组装)](SYN-RFC-0077-BLUEPRINT-SLICE-GROWTH-AND-ASSEMBLY.md) · [SYN-RFC-0078 (WGP-Geo 确定性建模)](SYN-RFC-0078-WGP-GEO-DETERMINISTIC-MODELING-AND-ROUNDTRIP-BENCH.md)
+- **关联规范**: [SYN-RFC-0079 (SkinWrinkleSystem-v1)](../../SYN-RFC-0079-SKIN-MICRO-WRINKLE-AND-JOINT-CREASE-SYSTEM.md)
+- **前置已封板基线**: [SYN-RFC-0072 (人脸 PBR 贴图)](../../SYN-RFC-0072-FACIAL-PBR-TEXTURE-RECONSTRUCTION.md) · [SYN-RFC-0077 (蓝图切片生长与分件组装)](../../SYN-RFC-0077-BLUEPRINT-SLICE-GROWTH-AND-ASSEMBLY.md) · [SYN-RFC-0078 (WGP-Geo 确定性建模)](../../SYN-RFC-0078-WGP-GEO-DETERMINISTIC-MODELING-AND-ROUNDTRIP-BENCH.md)
 - **治理红线**: 严格遵循 `R-ARCH-01`（跨仓契约收归 Layer 0 `aether`）、`1 PR = 1 Repo`、总计 **10 原子 PR**（$\le 12$ PRs）、同 Wave 内零同仓并发 PR、全量反静默失败核对与 `NEG-SW01 ~ NEG-SW08` 门禁。
 
 > **写作说明**：本计划中所有尚未新建的未来代码/测试/文档路径均采用反引号标示，仅对仓内已存在文件使用相对 Markdown 链接，确保 `scripts/check_doc_links.py` 始终保持 `0 broken`。
