@@ -93,6 +93,87 @@ class TestVRAMBudgetManager(unittest.TestCase):
                 raise RuntimeError("simulated pull interruption")
             assert not conf.exists()
 
+    def test_neg_m104_06_gpu_lock_order_shared_embed_and_terminal_job_receipt(self) -> None:
+        """NEG-M104-06: concurrent GPU requests serialize cleanly, embed adapters share one service, submit_job returns terminal state."""
+        import threading
+        import time
+
+        from dervgen_serving.adapters import AdapterMetadata, BaseServingAdapter
+        from dervgen_serving.server import ServingEngine
+
+        class _SlowVramAdapter(BaseServingAdapter):
+            commercial_allowed = True
+
+            def __init__(self, *, cas_dir: Path, name: str, vram_gb: int) -> None:
+                self.meta = AdapterMetadata(
+                    service_name=name, model_repo=f"local/{name}", role="test", min_vram_gb=vram_gb
+                )
+                super().__init__(cas_dir=cas_dir, allow_mock=True)
+
+            def _infer_torch(
+                self, inputs: dict[str, object], params: dict[str, object]
+            ) -> dict[str, object]:
+                _ = (inputs, params)
+                time.sleep(0.05)
+                return {"ok": True, "service": self.meta.service_name}
+
+            def _infer_synthetic(
+                self, inputs: dict[str, object], params: dict[str, object]
+            ) -> dict[str, object]:
+                return self._infer_torch(inputs, params)
+
+        with tempfile.TemporaryDirectory() as tmp:
+            cas_dir = Path(tmp)
+            vram = VRAMBudgetManager(max_vram_gb=12.0, cuda_cleanup_hook=lambda: None)
+            engine = ServingEngine(
+                adapters={
+                    "model_a": _SlowVramAdapter(cas_dir=cas_dir, name="model_a", vram_gb=8),
+                    "model_b": _SlowVramAdapter(cas_dir=cas_dir, name="model_b", vram_gb=8),
+                },
+                cas_dir=cas_dir,
+                allow_mock=True,
+                vram_manager=vram,
+            )
+            try:
+                results: list[tuple[str, int, dict[str, object]]] = []
+                lock = threading.Lock()
+                barrier = threading.Barrier(2)
+
+                def _call(svc: str) -> None:
+                    barrier.wait()
+                    code, body = engine.infer(svc, {"inputs": {}, "params": {}})
+                    with lock:
+                        results.append((svc, code, body))
+
+                t1 = threading.Thread(target=_call, args=("model_a",))
+                t2 = threading.Thread(target=_call, args=("model_b",))
+                t1.start()
+                t2.start()
+                t1.join(timeout=5.0)
+                t2.join(timeout=5.0)
+
+                assert len(results) == 2
+                for svc, code, body in results:
+                    assert code == 200, f"{svc} failed with {code}: {body}"
+
+                # submit_job returns real terminal state immediately (never stale "queued")
+                jcode, jbody = engine.submit_job("model_a", {"inputs": {}, "params": {}})
+                assert jcode == 202
+                assert jbody["state"] == "succeeded"
+                assert jbody["progress"] == 1.0
+            finally:
+                engine.close()
+
+            # Shared CatalogEmbeddingService across HTTP route and clip_embed/dinov2_embed adapters
+            full_engine = ServingEngine(cas_dir=cas_dir, allow_mock=True)
+            try:
+                clip_adp = full_engine.adapters["clip_embed"]
+                dino_adp = full_engine.adapters["dinov2_embed"]
+                assert clip_adp._service() is full_engine.embedding_service  # type: ignore[attr-defined]
+                assert dino_adp._embedding_service() is full_engine.embedding_service  # type: ignore[attr-defined]
+            finally:
+                full_engine.close()
+
 
 if __name__ == "__main__":
     unittest.main()

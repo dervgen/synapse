@@ -129,6 +129,19 @@ class Dinov2EmbedAdapter(BaseServingAdapter):
     license_id = "Apache-2.0"
     requires_torch = False
 
+    def set_embedding_service(self, svc: Any) -> None:
+        """Bind the server's shared ``CatalogEmbeddingService`` to prevent duplicate VRAM residency."""
+        self._dinov2_svc = svc
+
+    def _embedding_service(self) -> Any:
+        from dervgen_serving.clip_embedding import CatalogEmbeddingService
+
+        svc = getattr(self, "_dinov2_svc", None)
+        if svc is None:
+            svc = CatalogEmbeddingService(cas_dir=self.cas_dir)
+            self._dinov2_svc = svc
+        return svc
+
     def _find_dinov2_weights_source(self) -> Path | None:
         """Locate materialized local DINOv2 ViT-B/14 checkpoint file or HF directory."""
         for env_key in (
@@ -511,6 +524,10 @@ class ClipEmbedAdapter(BaseServingAdapter):
     license_id = "MIT"
     commercial_allowed = True
     requires_torch = False
+
+    def set_embedding_service(self, svc: Any) -> None:
+        """Bind the server's shared ``CatalogEmbeddingService`` to prevent duplicate VRAM residency."""
+        self._clip_svc = svc
 
     def _service(self) -> Any:
         from dervgen_serving.clip_embedding import CatalogEmbeddingService
