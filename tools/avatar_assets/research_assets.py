@@ -27,6 +27,12 @@ import urllib.request
 from pathlib import Path
 from typing import Any
 
+_SYNAPSE_PYTHON_DIR = Path(__file__).resolve().parents[2] / "python"
+if _SYNAPSE_PYTHON_DIR.is_dir() and str(_SYNAPSE_PYTHON_DIR) not in sys.path:
+    sys.path.insert(0, str(_SYNAPSE_PYTHON_DIR))
+
+from synapse.bridge.http_security import read_bounded_response, safe_urlopen  # noqa: E402
+
 REPO_ROOT = Path(__file__).resolve().parent
 DEFAULT_MANIFEST = REPO_ROOT / "assets" / "manifests" / "research_assets.manifest.json"
 RESEARCH_DIR = REPO_ROOT / "assets" / "research"
@@ -289,8 +295,8 @@ def fetch_assets(
         logger.info("Downloading %s from %s", asset_id, url)
         try:
             req = urllib.request.Request(url, headers={"User-Agent": "avatar-stage-asset-sync/0.1"})
-            with urllib.request.urlopen(req, timeout=30) as resp:
-                payload = resp.read()
+            with safe_urlopen(req, timeout=30.0, allow_loopback=False) as resp:
+                payload = read_bounded_response(resp, max_bytes=512 * 1024 * 1024)
             target.write_bytes(payload)
             digest = hashlib.sha256(payload).hexdigest()
             expected_sha = str(entry.get("sha256", "")).strip().lower()

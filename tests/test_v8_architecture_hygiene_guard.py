@@ -38,6 +38,30 @@ def test_security_ast_guard_catches_urlopen_zlib_pickle_and_shlex(tmp_path: Path
     assert {"SEC-URLOPEN", "SEC-ZLIB-UNBOUNDED", "SEC-PICKLE", "SEC-SHLEX-SPLIT"} <= rule_ids
 
 
+def test_security_ast_guard_catches_urlopen_value_passing_and_tools_dir(tmp_path: Path) -> None:
+    val_pass = tmp_path / "python" / "synapse" / "val_pass.py"
+    val_pass.parent.mkdir(parents=True, exist_ok=True)
+    val_pass.write_text(
+        "import urllib.request\n"
+        "def fetch(fn=urllib.request.urlopen):\n"
+        "    return fn('https://example.com')\n",
+        encoding="utf-8",
+    )
+    tool_py = tmp_path / "tools" / "sync_bad.py"
+    tool_py.parent.mkdir(parents=True, exist_ok=True)
+    tool_py.write_text(
+        "from urllib.request import urlopen\n"
+        "def dl():\n"
+        "    return urlopen('https://example.com')\n",
+        encoding="utf-8",
+    )
+    code, payload = run_hygiene_guard(repo_root=tmp_path)
+    assert code == 10
+    urlopen_paths = {v["path"] for v in payload["violations"] if v["rule_id"] == "SEC-URLOPEN"}
+    assert "python/synapse/val_pass.py" in urlopen_paths
+    assert "tools/sync_bad.py" in urlopen_paths
+
+
 def test_spdx_ssot_guard_catches_duplicate_allowlist(tmp_path: Path) -> None:
     dup_py = tmp_path / "python" / "synapse" / "dup_spdx.py"
     dup_py.parent.mkdir(parents=True, exist_ok=True)

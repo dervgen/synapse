@@ -16,6 +16,7 @@ from pathlib import Path
 from typing import Annotated, Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
+
 from synapse.errors import ContractValidationError
 from synapse.recon.blueprint.schema import (
     BOOLEAN_SKIN_CONNECTORS,

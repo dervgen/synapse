@@ -40,6 +40,7 @@ from typing import Any, Literal, Protocol
 
 import numpy as np
 
+from synapse.bridge.http_security import read_bounded_response, safe_urlopen
 from synapse.errors import BackendUnavailableError, ContractValidationError
 from synapse.io.png import PNG_MAGIC, decode_png_strict, encode_png_stdlib
 from synapse.style.aces_color import ciede2000_delta_e, rgb_to_lab
@@ -539,8 +540,8 @@ class GatewayNB3Provider:
         )
         timeout_s = max(5.0, float(payload.timeout_ms) / 1000.0)
         try:
-            with urllib.request.urlopen(req, timeout=timeout_s) as resp:  # noqa: S310
-                raw_bytes = resp.read()
+            with safe_urlopen(req, timeout=timeout_s, allow_loopback=True) as resp:
+                raw_bytes = read_bounded_response(resp, max_bytes=64 * 1024 * 1024)
         except urllib.error.HTTPError as exc:
             err_body = ""
             try:

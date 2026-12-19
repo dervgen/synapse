@@ -8,6 +8,9 @@ from collections import Counter
 from pathlib import Path
 from typing import Any
 
+from synapse.bridge.http_security import bounded_zlib_decompress
+from synapse.io.png import PNG_MAGIC
+
 _ENV_HINTS = ("scene", "env", "bg", "landscape", "city", "forest", "palace", "场景", "风景", "背景")
 _CHAR_HINTS = ("char", "portrait", "sheet", "hero", "立绘", "人设", "三视图", "角色")
 
@@ -28,7 +31,7 @@ def _extract_png_palette_and_luma(
     data: bytes, max_colors: int = 5
 ) -> tuple[list[str], float | None]:
     """Decode RGB/RGBA PNG IDAT chunks via pure stdlib zlib to extract quantized palette + mean luma."""
-    if not data.startswith(b"\x89PNG\r\n\x1a\n"):
+    if not data.startswith(PNG_MAGIC):
         return [], None
     pos = 8
     width = 0
@@ -59,12 +62,12 @@ def _extract_png_palette_and_luma(
         return [], None
 
     bpp = 3 if color_type == 2 else 4
-    try:
-        raw = zlib.decompress(b"".join(idat_parts))
-    except zlib.error:
-        return [], None
     stride = width * bpp
     expected_len = height * (1 + stride)
+    try:
+        raw = bounded_zlib_decompress(b"".join(idat_parts), max_bytes=expected_len)
+    except (zlib.error, ValueError):
+        return [], None
     if len(raw) != expected_len:
         return [], None
 
@@ -127,7 +130,7 @@ def inspect_image_metadata(path: Path) -> dict[str, Any]:
     palette_hex: list[str] = []
     luma_mean: float | None = None
 
-    if data.startswith(b"\x89PNG\r\n\x1a\n") and len(data) >= 24:
+    if data.startswith(PNG_MAGIC) and len(data) >= 24:
         width, height = struct.unpack(">II", data[16:24])
         fmt = "png"
         palette_hex, luma_mean = _extract_png_palette_and_luma(data)
