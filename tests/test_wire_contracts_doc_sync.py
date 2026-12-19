@@ -26,7 +26,7 @@ def test_wire_contracts_md_lists_all_json_schemas_and_style_defaults() -> None:
     """docs/WIRE_CONTRACTS.md must enumerate every schemas/*.schema.json and match StyleDescriptor."""
     text = (_REPO_ROOT / "docs" / "WIRE_CONTRACTS.md").read_text(encoding="utf-8")
     schemas = sorted((_REPO_ROOT / "schemas").glob("*.schema.json"))
-    assert len(schemas) == 8
+    assert len(schemas) == 10
     for sf in schemas:
         stem = sf.name.removesuffix(".schema.json")
         assert f"`{stem}`" in text, f"Schema '{stem}' missing from docs/WIRE_CONTRACTS.md"
@@ -36,6 +36,41 @@ def test_wire_contracts_md_lists_all_json_schemas_and_style_defaults() -> None:
     assert f"`{default_style.ambient_ratio}`" in text
     # WorldNormal default is [0, 0, 1]
     assert re.search(r"\|\s*`WorldNormal\.Z`.*\|\s*1\.0\s*\|", text)
+
+
+def test_neg_m107_01_root_ssot_docs_counts_match_live_code() -> None:
+    """NEG-M107-01: ARCHITECTURE.md / WIRE_CONTRACTS.md / AGENTS.md counts match live repo."""
+    import sys
+
+    tools_dir = str(_REPO_ROOT / "tools")
+    if tools_dir not in sys.path:
+        sys.path.insert(0, tools_dir)
+    from dervgen_serving.adapters import build_default_adapters
+    from import_dag_guard import TIER_MAP
+    from synapse.pipeline.bundle_worker import get_registered_stages
+
+    stage_count = len(get_registered_stages())
+    service_count = len(build_default_adapters())
+    schema_count = len(list((_REPO_ROOT / "schemas").glob("*.schema.json")))
+    just_recipes = len(
+        re.findall(
+            r"^[a-z][a-z0-9_-]*.*:",
+            (_REPO_ROOT / "justfile").read_text(encoding="utf-8"),
+            flags=re.MULTILINE,
+        )
+    )
+
+    arch_txt = (_REPO_ROOT / "ARCHITECTURE.md").read_text(encoding="utf-8")
+    agents_txt = (_REPO_ROOT / "AGENTS.md").read_text(encoding="utf-8")
+    readme_txt = (_REPO_ROOT / "README.md").read_text(encoding="utf-8")
+
+    assert f"{stage_count} 个" in arch_txt or f"{stage_count} 项" in arch_txt
+    assert f"{schema_count} 份 JSON Schema" in agents_txt
+    assert f"{service_count} 项 Serving 服务" in agents_txt
+    assert f"{stage_count} 个 Stage" in agents_txt
+    assert f"{just_recipes} 条 `just` 配方" in agents_txt
+    assert f"{schema_count} 份 JSON Schema" in readme_txt
+    assert len(TIER_MAP) >= 31
 
 
 def test_all_syn_rfcs_have_valid_implemented_or_active_rfc_status() -> None:
