@@ -66,3 +66,40 @@ def test_run_face_tex_bench_defaults_to_v2() -> None:
     runner: Any = importlib.import_module("run_face_tex_bench")
     args = runner.parse_args([])
     assert args.version == "v2"
+
+
+def test_tests_package_init_and_helpers_importable(tmp_path: Path) -> None:
+    """tests/__init__.py must exist and conftest must resist third-party ``tests`` shadowing."""
+    import os
+
+    assert (_REPO_ROOT / "tests" / "__init__.py").is_file()
+    helpers_mod = importlib.import_module("tests._helpers")
+    helpers_file = Path(str(helpers_mod.__file__)).resolve()
+    assert helpers_file.is_relative_to((_REPO_ROOT / "tests" / "_helpers").resolve())
+
+    # Simulate a third-party ``tests`` package earlier on PYTHONPATH (as seen on Colab Py3.13).
+    fake_pkg = tmp_path / "shadow" / "tests"
+    fake_pkg.mkdir(parents=True)
+    (fake_pkg / "__init__.py").write_text("# fake third-party tests package\n", encoding="utf-8")
+
+    env = os.environ.copy()
+    env["PYTHONPATH"] = f"{tmp_path / 'shadow'}:{_REPO_ROOT / 'python'}"
+    proc = subprocess.run(
+        [
+            sys.executable,
+            "-m",
+            "pytest",
+            "-c",
+            str(_REPO_ROOT / "pyproject.toml"),
+            str(_REPO_ROOT / "tests" / "test_domain_architecture_and_hygiene_gates.py"),
+            "--collect-only",
+            "-q",
+        ],
+        cwd=str(_REPO_ROOT),
+        env=env,
+        capture_output=True,
+        text=True,
+        timeout=20,
+        check=False,
+    )
+    assert proc.returncode == 0, proc.stdout + proc.stderr
