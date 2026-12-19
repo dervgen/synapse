@@ -274,6 +274,11 @@ def eval_modifier_op(
                         f"NEG-BP04: native aether_geo_worker bevel_creases failed: {exc}",
                         agent_fix_hint="Build @aether//tools:aether_geo_worker or disable strict_native.",
                     ) from exc
+        elif strict_native:
+            raise BackendUnavailableError(
+                "NEG-BP04: strict_native=True bevel requires native aether_geo or aether_geo_worker.",
+                agent_fix_hint="Build aether_geo / @aether//tools:aether_geo_worker or disable strict_native.",
+            )
         bv = cv.astype(np.float64).copy()
         n_v = len(bv)
         if n_v > 0 and len(cf) > 0:

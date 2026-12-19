@@ -497,7 +497,12 @@ def soft_knee_inverse_tonemap(ldr_linear: np.ndarray) -> np.ndarray:
 
 
 def soft_knee_forward_tonemap(hdr_linear: np.ndarray) -> np.ndarray:
-    """Apply soft-knee forward tonemapping — exact inverse of soft_knee_inverse_tonemap.
+    """Apply ``video_legacy`` unbounded quadratic soft-knee forward tonemapping.
+
+    .. note::
+       Kept for backward compatibility with ``video_legacy`` adapters and historical
+       cross-repo parity tests. New ACEScg 3D/PBR code MUST use the canonical ``[0, 1)``
+       bounded rational bijection :func:`soft_knee_bounded_forward_tonemap` (``R239-F08``).
 
     - When L <= 0.8: output = L (identity)
     - When L > 0.8: solves a*u^2 + u - (L-0.8) = 0 for u = x - 0.8

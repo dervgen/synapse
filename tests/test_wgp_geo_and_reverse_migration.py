@@ -716,3 +716,70 @@ def test_neg_m104_01_png_palette_rejects_oversized_idat_bomb() -> None:
         PNG_MAGIC + _chunk(b"IHDR", ihdr) + _chunk(b"IDAT", bomb_idat) + _chunk(b"IEND", b"")
     )
     assert _extract_png_palette_and_luma(png_bytes) == ([], None)
+
+
+def test_neg_m105_03_strict_native_and_no_global_gnm_hook(monkeypatch: pytest.MonkeyPatch) -> None:
+    """NEG-M105-03: strict_native=True fails closed (Exit 30) on revolve/extrude/bevel/texture_extractor; no global _GNM_HEAD_EXPORTER."""
+    import numpy as np
+    from synapse.errors import BackendUnavailableError
+    from synapse.mocap import human_motion_fusion
+    from synapse.recon.loop import texture_extractor as tex
+    from synapse.recon.wgp_geo import _operators_modifiers as mods
+    from synapse.recon.wgp_geo import operators as ops
+    from synapse.recon.wgp_geo.schema import ExtrudeOp, ModifierOp, PrimOp, RevolveOp
+
+    # Global mutable callback hook must be removed
+    assert not hasattr(human_motion_fusion, "_GNM_HEAD_EXPORTER")
+    assert not hasattr(human_motion_fusion, "register_gnm_head_exporter")
+
+    # Force native helpers unavailable
+    monkeypatch.setattr(ops, "native_revolve_profile", lambda *_a, **_kw: None)
+    monkeypatch.setattr(ops, "native_extrude_polygon_2d", lambda *_a, **_kw: None)
+    monkeypatch.setattr(mods, "native_bevel_creases", lambda *_a, **_kw: None)
+    monkeypatch.setattr(tex, "native_bake_high_to_low_pbr", lambda *_a, **_kw: None)
+    monkeypatch.setattr(tex, "native_compute_mikktspace_tangents", lambda *_a, **_kw: None)
+
+    rev_op = RevolveOp(
+        op="revolve",
+        profile_rz=((0.0, 0.0), (0.2, 0.0), (0.2, 0.4), (0.0, 0.4)),
+    )
+    with pytest.raises(BackendUnavailableError) as exc_rev:
+        ops.eval_revolve_op(rev_op, {}, worker_client=None, strict_native=True)
+    assert int(exc_rev.value.exit_code) == 30
+
+    ext_op = ExtrudeOp(
+        op="extrude",
+        outer_loop_2d=((-0.2, -0.2), (0.2, -0.2), (0.2, 0.2), (-0.2, 0.2)),
+        depth_m=0.3,
+    )
+    with pytest.raises(BackendUnavailableError) as exc_ext:
+        ops.eval_extrude_op(ext_op, {}, worker_client=None, strict_native=True)
+    assert int(exc_ext.value.exit_code) == 30
+
+    bev_op = ModifierOp(
+        op="modifier",
+        kind="bevel",
+        child=PrimOp(kind="box", size_m=(0.2, 0.2, 0.2)),
+        bevel_width_mm=2.0,
+    )
+    with pytest.raises(BackendUnavailableError) as exc_bev:
+        mods.eval_modifier_op(
+            bev_op,
+            {},
+            None,
+            {},
+            eval_operator_fn=ops.evaluate_geo_operator,
+            worker_client=None,
+            strict_native=True,
+        )
+    assert int(exc_bev.value.exit_code) == 30
+
+    dummy_n = np.zeros((1, 8, 8, 3), dtype=np.float32)
+    dummy_n[..., 2] = 1.0
+    dummy_uv = np.zeros((1, 8, 8, 2), dtype=np.float32)
+    with pytest.raises(BackendUnavailableError) as exc_tex:
+        tex.bake_uv_normal_map(dummy_n, dummy_uv, resolution=8, strict_native=True)
+    assert int(exc_tex.value.exit_code) == 30
+    with pytest.raises(BackendUnavailableError) as exc_mikk:
+        tex._world_to_mikktspace_uv_tangent(dummy_n[0], strict_native=True)
+    assert int(exc_mikk.value.exit_code) == 30

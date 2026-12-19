@@ -48,7 +48,7 @@ def verify_blueprint_and_world_via_wgp(
     *,
     world: Any = None,
     param_overrides: dict[str, float] | None = None,
-    strict_wgp: bool = False,
+    strict_wgp: bool = True,
 ) -> dict[str, Any]:
     """Verify ``blueprint`` via local ``synapse.recon.wgp_geo.geo_verifier`` and optional ``wgp.World``."""
     from synapse.recon.wgp_geo.geo_verifier import verify_geo_blueprint

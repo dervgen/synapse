@@ -99,6 +99,7 @@ def bake_uv_normal_map(
     high_vertices: np.ndarray | None = None,
     high_faces: np.ndarray | None = None,
     high_normals: np.ndarray | None = None,
+    strict_native: bool = False,
 ) -> np.ndarray:
     """Bake world-space normals into a MikkTSpace-aligned tangent-space UV normal map.
 
@@ -133,6 +134,20 @@ def bake_uv_normal_map(
                 tn[cov <= 0.5] = np.array([0.0, 0.0, 1.0], dtype=np.float32)
             res_tn: np.ndarray = np.asarray(tn, dtype=np.float32)
             return res_tn
+        if strict_native:
+            from synapse.errors import BackendUnavailableError
+
+            raise BackendUnavailableError(
+                "strict_native=True bake_uv_normal_map requires native aether_geo MeshBaker.",
+                agent_fix_hint="Build aether_geo via 'just build-native' or disable strict_native.",
+            )
+    elif strict_native:
+        from synapse.errors import BackendUnavailableError
+
+        raise BackendUnavailableError(
+            "strict_native=True bake_uv_normal_map requires low/high mesh geometry and native aether_geo.",
+            agent_fix_hint="Provide low/high mesh buffers with aether_geo or disable strict_native.",
+        )
     # Promote to 4-D if single-view
     if world_normals.ndim == 3:
         world_normals = world_normals[np.newaxis, ...]
@@ -217,6 +232,7 @@ def _world_to_mikktspace_uv_tangent(
     low_vertices: np.ndarray | None = None,
     low_faces: np.ndarray | None = None,
     low_uvs: np.ndarray | None = None,
+    strict_native: bool = False,
 ) -> np.ndarray:
     """Project world-space normals into a UV-aligned MikkTSpace ``(T, B, N)`` frame.
 
@@ -296,6 +312,20 @@ def _world_to_mikktspace_uv_tangent(
                 result = np.stack([ts_x, ts_y, ts_z], axis=-1)
                 result /= np.maximum(np.linalg.norm(result, axis=-1, keepdims=True), 1e-8)
                 return result
+        if strict_native:
+            from synapse.errors import BackendUnavailableError
+
+            raise BackendUnavailableError(
+                "strict_native=True MikkTSpace tangent projection requires native aether_geo.",
+                agent_fix_hint="Build aether_geo via 'just build-native' or disable strict_native.",
+            )
+    elif strict_native:
+        from synapse.errors import BackendUnavailableError
+
+        raise BackendUnavailableError(
+            "strict_native=True MikkTSpace tangent projection requires mesh geometry and native aether_geo.",
+            agent_fix_hint="Provide low_vertices/low_faces/low_uvs with aether_geo or disable strict_native.",
+        )
 
     # Align T with +U axis (or fallback +Y at poles where N_base is collinear with +U)
     u_ref = np.array([1.0, 0.0, 0.0], dtype=np.float64)

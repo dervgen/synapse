@@ -245,6 +245,7 @@ class WgpGeoCompiler:
         wgp_check = verify_blueprint_and_world_via_wgp(
             blueprint,
             param_overrides=param_overrides,
+            strict_wgp=self.strict_native,
         )
         resolved_params = dict(wgp_check["resolved_params"])
         ordered_specs = _topo_sort_parts(blueprint)

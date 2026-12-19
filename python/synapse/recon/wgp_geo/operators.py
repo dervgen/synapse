@@ -276,6 +276,11 @@ def eval_revolve_op(
                     f"NEG-BP04: native aether_geo_worker revolve failed/unavailable: {exc}",
                     agent_fix_hint="Build @aether//tools:aether_geo_worker or disable strict_native.",
                 ) from exc
+    elif strict_native:
+        raise BackendUnavailableError(
+            "NEG-BP04: strict_native=True revolve requires native aether_geo or aether_geo_worker.",
+            agent_fix_hint="Build aether_geo / @aether//tools:aether_geo_worker or disable strict_native.",
+        )
 
     # Ensure consistent counter-clockwise half-profile orientation so outward normals point out
     if _signed_profile_area_rz(pts) < 0.0:
@@ -416,6 +421,11 @@ def eval_extrude_op(
                     f"NEG-BP04: native aether_geo_worker extrude failed/unavailable: {exc}",
                     agent_fix_hint="Build @aether//tools:aether_geo_worker or disable strict_native.",
                 ) from exc
+    elif strict_native:
+        raise BackendUnavailableError(
+            "NEG-BP04: strict_native=True extrude requires native aether_geo or aether_geo_worker.",
+            agent_fix_hint="Build aether_geo / @aether//tools:aether_geo_worker or disable strict_native.",
+        )
 
     merged_poly = merge_holes_into_simple_polygon(outer, holes)
     cap_tris_2d = ear_clip_triangulate(merged_poly)

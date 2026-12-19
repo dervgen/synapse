@@ -8,6 +8,7 @@ color-management dependencies. Never imports from higher Synapse tiers.
 from __future__ import annotations
 
 import importlib
+import logging
 import threading
 from pathlib import Path
 from typing import Any
@@ -16,6 +17,8 @@ import numpy as np
 
 from synapse.bridge.aether_bridge import get_aether_metrics
 from synapse.errors import BackendUnavailableError
+
+logger = logging.getLogger(__name__)
 
 __all__ = [
     "FGPPBatchSession",
@@ -117,8 +120,8 @@ def decompose_noise_and_bias(
         if callable(fn):
             res = fn(reference, test, sigma=float(sigma))
             return dict(res)
-    except Exception:
-        pass
+    except Exception as exc:
+        logger.debug("caelum.metrics.decompose_noise_and_bias unavailable: %s", exc)
     return None
 
 
@@ -143,8 +146,8 @@ def compute_outlier_clipped_relmse(
                 emitter_threshold=float(emitter_threshold),
             )
             return {str(k): float(v) for k, v in dict(res).items()}
-    except Exception:
-        pass
+    except Exception as exc:
+        logger.debug("caelum.metrics.compute_outlier_clipped_relmse unavailable: %s", exc)
     return None
 
 
