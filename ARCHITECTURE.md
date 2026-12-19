@@ -39,7 +39,7 @@ stale_after: 2027-11-19T00:00:00Z
 1. **Python 算法库 (`import synapse`)**：提供 AI 3D 重建与原生生成、AI 动捕与自动绑骨、LLM/VLM 大模型直接建模、写实人脸/数字人神经 PBR 与 AI 3D 质检等纯算法流水线 API，并在关键环节调用 `@aether` / `fulgur` / `caelum-core` 经典核与 `wgp` 中间语言；
 2. **无状态作业执行 CLI (`synapse worker run --bundle ...`)**：由 `render-farm`（Go）下发自洽 `JobBundle` 闭包启动单次容器进程，执行 3D 资产构建、质检或后训练阶段计算并退出；遵循确定性退出状态码（`0 / 10 / 20 / 30 / 40 / 42 / 43 / 50 / 60 / 61 / 62`）；
 3. **离线 3D 评测 CLI (`synapse-bench ...`)**：在 `ubuntu24` 或 GPU 节点上执行 `ReconBench-v1`、`FaceTexBench-v2`、`MotionBench`、`WGP-RoundTrip-Bench` 及历史往返评测，输出纯 JSON 与自包含 HTML 诊断报告；
-4. **受控单卡 GPU 容器推理侧车 (`python/dervgen_serving/`, `v1.1.2` · `RFC 0093/0099/0116`)**：受控于 Go `foundary` 的单卡 GPU 推理适配侧车（`127.0.0.1:8080`，Bearer 鉴权 + CORS 白名单 + 服务端权威 `strict_real_3d=True` Fail-Closed + `VRAMBudgetManager` LRU），严禁承担有状态业务 BFF/数据库/队列，且单向依赖 `synapse`。
+4. **受控单卡 GPU 容器推理侧车 (`python/dervgen_serving/`, `v1.1.2` · `RFC 0093/0099/0116`)**：受控于 Go `foundary` 的单卡 GPU 推理适配侧车（容器内回环 `127.0.0.1:8080`，非宿主机常驻服务端口；Bearer 鉴权 + CORS 白名单 + 服务端权威 `strict_real_3d=True` Fail-Closed + `VRAMBudgetManager` LRU），严禁承担有状态业务 BFF/数据库/队列，且单向依赖 `synapse`。
 
 ### 1.2 跨仓协同拓扑与职责切分
 
@@ -47,7 +47,7 @@ stale_after: 2027-11-19T00:00:00Z
 flowchart TD
     subgraph L4_L3 ["Layer 4 & 3: 交互式 DCC 派生工坊与资产中枢 (TypeScript / Go)"]
         GS["grand-studio (packages/workshop-{asset,scene,avatar,film,lore}) / kalpa<br/>交互工具 / WebGPU 视口 / MCP 会话 / HITL 审阅 / 资产精修"]
-        FG["forgekit (Layer 2.5 交互工具底座 + :8086 Go 网关)<br/>157 MCP 工具 · Gizmo · 雕刻会话池 · Agent 空间会话编排"]
+        FG["forgekit (Layer 2.5 交互工具底座 + :8086 Go 网关)<br/>151 shipped / 161 manifest MCP 工具 · Gizmo · 雕刻会话池 · Agent 空间会话编排"]
         AV["asset-vault (Go :8083)<br/>OpenUSD/GLB 资产库 / pgvector 检索 / 训练样本归档"]
     end
 
@@ -99,9 +99,9 @@ flowchart TD
 | **NG-7** | ❌ **严禁在 `synapse` 内重复编写传统经典几何/FEM/光栅引擎，或承载交互式 3D 编辑工具/MCP 会话编排/UI 仪表盘** | 经典算法归 `aether`/`fulgur`/`caelum-core`；中间语言归 `wgp`；交互工具与 MCP 会话归 `forgekit` 及其派生工坊 | **`PLAN-0239`（AI 3D 资产算法核单责边界）** |
 
 > [!NOTE]
-> **NG-1 落地执行**：`synapse.viewer` 模块为纯静态自包含 HTML 报告导出器（`export_static_html`），零常驻服务进程；同仓独立子包 `python/dervgen_serving/`（`v1.1.2`，`RFC 0093 / 0099 / 0116 / 0128 / 0145`，**46 项 Serving 服务**）仅作受控于 Go `foundary` 的单卡 GPU 推理侧车（`127.0.0.1:8080`，无数据库与业务编排，单向依赖 `synapse`）。
+> **NG-1 落地执行**：`synapse.viewer` 模块为纯静态自包含 HTML 报告导出器（`export_static_html`），零常驻服务进程；同仓独立子包 `python/dervgen_serving/`（`v1.1.2`，`RFC 0093 / 0099 / 0116 / 0128 / 0145`，**46 项 Serving 服务**）仅作受控于 Go `foundary` 的单卡 GPU 推理侧车（容器内回环 `127.0.0.1:8080`，非宿主机常驻服务端口；无数据库与业务编排，单向依赖 `synapse`）。
 >
-> **v8.0 北极星目标与诚信分级 (`DG-1..DG-6` / `R-GOV-03`)**：所有评测基线强制标注 `provenance_tier ∈ {"Tier-S", "Tier-C", "Tier-G"}`（禁止将合成/CPU 代理结果写入 `Tier-G`），能力就绪度按 `L0–L3` 诚实分级（当前 `VS-1..VS-4` 全部达成 `L2` CPU + 6/6 实仓契约签收，见 [v8_l3_signoff_report.json](data/manifests/v8_l3_signoff_report.json)；`Tier-G` 云端 Colab L4/A100 GPU 任务见 [gpu_tier_g_execution_status.json](data/manifests/gpu_tier_g_execution_status.json)），由 `tools/architecture_hygiene_guard.py`、`scripts/verify_cross_repo_contracts.py` 与 `scripts/verify_v8_vertical_slices.py` 自动化守门。
+> **v8.0 北极星目标与诚信分级 (`DG-1..DG-6` / `R-GOV-03`)**：所有评测基线强制标注 `provenance_tier ∈ {"Tier-S", "Tier-C", "Tier-G"}`（禁止将合成/CPU 代理结果写入 `Tier-G`），能力就绪度按 `L0–L3` 诚实分级（当前仓库基线为 `v9.0.2`，`PLAN-M104-M108` / `v9.1` 草案推进中；历史 `v8.0` 垂直切片 `VS-1..VS-4` 达成 `L2` CPU + 6/6 核心跨仓函数签收，见 [v8_l3_signoff_report.json](data/manifests/v8_l3_signoff_report.json)，现行 `scripts/verify_cross_repo_contracts.py` 已扩展为 **11 项子检查（6 个核心函数 + 5 个扩展检查，即 11/11 实仓契约验证）**；`Tier-G` 云端 Colab L4/A100 GPU 任务见 [gpu_tier_g_execution_status.json](data/manifests/gpu_tier_g_execution_status.json)），由 `tools/architecture_hygiene_guard.py`、`scripts/verify_cross_repo_contracts.py` 与 `scripts/verify_v8_vertical_slices.py` 自动化守门。
 
 ---
 
@@ -284,7 +284,7 @@ synapse/
 │       ├── _app.py                      # `synapse` 与 `synapse-bench` 双入口分发与参数树构建
 │       └── ...                          # 领域子命令处理器 (_fgpp, _bench, _worker, _lora, _rl, _inspect, _rsi, _recon, _refine, _video_to_asset, _couture, _morph, _audio_physio, _reverse, _terrain, _nb3_bridge, _generate)
 ├── python/dervgen_serving/              # RFC 0093/0099/0116/0128/0145 无状态单卡 GPU 推理侧车 (v1.1.2，46 项 Serving 服务含 clip_embed、nonverbal_audio_synth 与 audio_to_viseme / fauna_pose_recon / compositional_scene_recon，单向依赖 synapse)
-├── tests/                               # 单元、跨语言黄金契约与端到端回归套件 (341 个 test_*.py 文件 / 3,200+ 项测试)
+├── tests/                               # 单元、跨语言黄金契约与端到端回归套件 (357 个 test_*.py 文件 / 3,200+ 项测试)
 └── scripts/
     ├── prepare_datasets.py               # FGPP 黄金数据集准备与 --verify 校验
     ├── run_cpu_verification.py            # E1–E7 全覆盖无卡 CPU + 原生 @aether//geo 验收脚本

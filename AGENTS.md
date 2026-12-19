@@ -9,8 +9,8 @@
   - **场景/定位/镜头/世界设定/情节中间语言库**：`wgp`（Layer 0.5）统一承载语义中间语言，供 `synapse` 大模型直接建模（`WGP-Geo`）与上层工坊消费；
   - **交互式 3D 工具与创作工作台**：全部视口、交互编辑、MCP 会话编排与 HITL 审批归属 `forgekit` 及其上层工坊宿主（`grand-studio` [已依 RFC 0152 整合原 `asset-forge` / `scene-forge` / `avatar-stage` / `film-studio` / `loreforge` 为 `packages/workshop-*`] / `kalpa`），桌面端严禁直接内嵌重型 PyTorch 环境；
   - **Go 调度与资产基础设施**：`render-farm` (Go) 通过 `JobBundle` 调度 `foundary` 容器内无状态 CLI Worker，`asset-vault` (Go) 托管 OpenUSD/GLB 资产入库。
-- **四条绝对红线**：
-  1. **非服务端 (`R-GO-01` / `R-OPS-04`)**：`synapse` 主包（`v9.0.2`）严禁常驻 HTTP/WebSocket 业务微服务、数据库连接池或任务队列守护进程，仅作纯 SDK + 单次退出 CLI Worker（汇聚 4 条标准 AI-3D 混合流水线 `synapse.pipeline.hybrid_3d_pipelines` + 可选隔离域 `synapse.video_legacy`）；同仓独立子包 `python/dervgen_serving/`（`v1.1.2`，经 **RFC 0093 / 0099 / 0116 / 0128 / 0145** 批准）仅作为受控于 Go `foundary` 的**无状态单卡 GPU 容器推理适配侧车**（`127.0.0.1:8080`，`VRAMBudgetManager` LRU，严禁有状态业务 BFF/数据库/任务队列），且单向依赖 `synapse`。
+- **五条绝对红线**：
+  1. **非服务端 (`R-GO-01` / `R-OPS-04`)**：`synapse` 主包（`v9.0.2`）严禁常驻 HTTP/WebSocket 业务微服务、数据库连接池或任务队列守护进程，仅作纯 SDK + 单次退出 CLI Worker（汇聚 4 条标准 AI-3D 混合流水线 `synapse.pipeline.hybrid_3d_pipelines` + 可选隔离域 `synapse.video_legacy`）；同仓独立子包 `python/dervgen_serving/`（`v1.1.2`，经 **RFC 0093 / 0099 / 0116 / 0128 / 0145** 批准）仅作为受控于 Go `foundary` 的**无状态单卡 GPU 容器推理适配侧车**（容器内回环 `127.0.0.1:8080`，非宿主机常驻服务端口；`VRAMBudgetManager` LRU，严禁有状态业务 BFF/数据库/任务队列），且单向依赖 `synapse`。
   2. **FGPP 契约零漂移**：15 通道名、米制 `CameraLinearDepth.Z`、`WorldNormal.XYZ`、`UINT32` 无插值 `Cryptomatte.ID` 与矩阵主序须 100% 对齐 `aether/fgpp/include/aether/fgpp/fgpp_types.h`。
   3. **白模反投防呆 (`RFC 0044 §4.1 & §4.4`)**：角色白模顶点数 $\ge 1500$ 且含铰接四肢（`validate_whitebox_coarseness_floor`）；Track B 粗白模禁直接反投 AI 视频回 UV（须先生成式 3D 重建 + 重拓扑）；单资产/镜头精修超时 **15 分钟**熔断降级。
   4. **防静默失败三问 (`R-GOV-03`)**：验收须过存在问、接线问、执行问（非空有效张量 + 阈值断言）。
