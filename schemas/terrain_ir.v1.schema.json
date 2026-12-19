@@ -1,0 +1,51 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://dervgen.com/schemas/synapse/terrain_ir.v1.schema.json",
+  "title": "Synapse TerrainIR Manifest (v1)",
+  "description": "Wire contract for deterministic terrain synthesis outputs produced by `synapse terrain generate` and JobBundleWorker stage `terrain_generate`.",
+  "type": "object",
+  "required": [
+    "schema_version",
+    "generator_backend",
+    "id",
+    "name",
+    "worldSizeXz",
+    "resolutionX",
+    "resolutionZ",
+    "tilesPerAxis",
+    "tileCells",
+    "flstManifestUri",
+    "layers"
+  ],
+  "properties": {
+    "schema_version": {
+      "type": "string",
+      "const": "synapse.terrain_ir.v1"
+    },
+    "generator_backend": {
+      "type": "string",
+      "enum": ["procedural_fbm_baseline", "neural_terrain_native"]
+    },
+    "id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "name": {
+      "type": "string",
+      "minLength": 1
+    },
+    "worldSizeXz": {
+      "type": "array",
+      "items": { "type": "number", "exclusiveMinimum": 0 },
+      "minItems": 2,
+      "maxItems": 2
+    },
+    "resolutionX": { "type": "integer", "minimum": 3 },
+    "resolutionZ": { "type": "integer", "minimum": 3 },
+    "tilesPerAxis": { "type": "integer", "minimum": 1 },
+    "tileCells": { "type": "integer", "minimum": 2 },
+    "flstManifestUri": { "type": "string", "minLength": 1 },
+    "layers": { "type": "array", "minItems": 1 }
+  },
+  "additionalProperties": true
+}

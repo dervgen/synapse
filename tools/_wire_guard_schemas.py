@@ -281,6 +281,10 @@ _SCHEMA_FILES: dict[str, dict[str, str]] = {
         "expected_version_field": "schema_version",
         "expected_version_value": "synapse.reverse_outline.v1",
     },
+    "terrain_ir.v1.schema.json": {
+        "expected_version_field": "schema_version",
+        "expected_version_value": "synapse.terrain_ir.v1",
+    },
 }
 
 # Map schema file to (Python module path, class name, expected required fields)

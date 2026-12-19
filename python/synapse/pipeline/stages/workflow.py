@@ -493,9 +493,120 @@ def handle_reverse_extract(manifest: BundleManifest) -> dict[str, Any]:
     }
 
 
+@register_stage("terrain_generate")
+def handle_terrain_generate(manifest: BundleManifest) -> dict[str, Any]:
+    """Execute deterministic TerrainIR / .flst baseline synthesis."""
+    from synapse.terrain.generator import TerrainGenerationConfig, generate_terrain_bundle
+
+    out_dir = _resolve_stage_output_dir(
+        manifest,
+        preferred_keys=("output_dir", "out_dir"),
+        file_keys=("terrain_ir", "flst"),
+        default_subdir="terrain_generate",
+    )
+    cfg = TerrainGenerationConfig(
+        terrain_id=str(manifest.params.get("terrain_id", manifest.job_id)),
+        name=str(manifest.params.get("name", "SynapseGeneratedTerrain")),
+        prompt=str(manifest.params.get("prompt", "alpine mountain valley")),
+        seed=int(manifest.params.get("seed", 266)),
+        tiles_per_axis=int(manifest.params.get("tiles_per_axis", 2)),
+        tile_cells=int(manifest.params.get("tile_cells", 16)),
+        world_size_x=float(manifest.params.get("world_size_x", 1024.0)),
+        world_size_z=float(manifest.params.get("world_size_z", 1024.0)),
+        amplitude_m=float(manifest.params.get("amplitude_m", 180.0)),
+        octaves=int(manifest.params.get("octaves", 5)),
+        hydraulic_iterations=int(manifest.params.get("hydraulic_iterations", 24)),
+        thermal_iterations=int(manifest.params.get("thermal_iterations", 12)),
+        lod_count=int(manifest.params.get("lod_count", 2)),
+    )
+    result = generate_terrain_bundle(
+        cfg,
+        output_dir=out_dir,
+        include_inline_arrays=bool(manifest.params.get("include_inline", False)),
+    )
+    output_paths: dict[str, str] = {}
+    if result.terrain_ir_path is not None:
+        output_paths["terrain_ir"] = str(result.terrain_ir_path)
+    if result.flst_path is not None:
+        output_paths["flst"] = str(result.flst_path)
+    return {
+        "output_paths": output_paths,
+        "schema_version": result.terrain_ir["schema_version"],
+        "generator_backend": result.terrain_ir["generator_backend"],
+        "flst_sha256": result.flst_sha256,
+        "exit_code": int(ExitCode.OK),
+    }
+
+
+@register_stage("scene_layer_nb3_edit")
+def handle_scene_layer_nb3_edit(manifest: BundleManifest) -> dict[str, Any]:
+    """Execute RFC 0146 SceneLayerNb3Bridge preserving ExitCode 42/43 and .meta.json sidecar."""
+    from typing import Literal
+
+    from synapse.adapters.nano_banana3 import NanoBanana3Adapter
+    from synapse.adapters.scene_layer_nb3_bridge import (
+        EditMode,
+        SceneLayerNb3Bridge,
+        SceneLayerNb3Request,
+    )
+
+    out_dir = _resolve_stage_output_dir(
+        manifest,
+        preferred_keys=("output_dir", "out_dir"),
+        file_keys=("edited_rgba", "sidecar"),
+        default_subdir="scene_layer_nb3_edit",
+    )
+    target_path = (
+        manifest.inputs.get("target_layer_rgba")
+        or manifest.inputs.get("target")
+        or manifest.params.get("target_layer_rgba_path")
+        or ""
+    )
+    mask_path = (
+        manifest.inputs.get("cryptomatte_mask")
+        or manifest.inputs.get("mask")
+        or manifest.params.get("cryptomatte_mask_png_path")
+    )
+    mat_raw = manifest.params.get("camera_view_proj")
+    mat_tuple = tuple(float(v) for v in mat_raw) if isinstance(mat_raw, list | tuple) else None
+    edit_mode = cast(EditMode, str(manifest.params.get("edit_mode", "camera_reproject_decal_3d")))
+    output_res = cast(
+        Literal["2K", "4K", "8K"], str(manifest.params.get("output_resolution", "4K"))
+    )
+    req = SceneLayerNb3Request(
+        stack_id=str(manifest.params.get("stack_id", manifest.job_id)),
+        edit_mode=edit_mode,
+        prompt=str(manifest.params.get("prompt", "Localized look-dev edit")),
+        target_layer_rgba_path=str(target_path),
+        cryptomatte_mask_png_path=str(mask_path) if mask_path is not None else None,
+        camera_view_proj=mat_tuple,
+        camera_is_moving=bool(manifest.params.get("camera_is_moving", False)),
+        frame_count=int(manifest.params.get("frame_count", 1)),
+        output_resolution=output_res,
+        training_allowed=bool(manifest.params.get("training_allowed", False)),
+        output_dir=str(out_dir),
+    )
+    bridge = SceneLayerNb3Bridge(adapter=NanoBanana3Adapter())
+    result = bridge.execute(req)
+    output_paths: dict[str, str] = {
+        "edited_rgba": result.edited_rgba_png_path,
+    }
+    if result.sidecar_meta_path:
+        output_paths["sidecar_meta"] = result.sidecar_meta_path
+    return {
+        "output_paths": output_paths,
+        "training_allowed": result.training_allowed,
+        "max_abs_unmasked_diff": result.max_abs_unmasked_diff,
+        "unmasked_drift_delta_e00": result.unmasked_drift_delta_e00,
+        "exit_code": int(ExitCode.OK),
+    }
+
+
 __all__ = [
     "handle_couture_synth",
     "handle_morph_run",
     "handle_reverse_extract",
+    "handle_scene_layer_nb3_edit",
+    "handle_terrain_generate",
     "handle_video_to_asset",
 ]

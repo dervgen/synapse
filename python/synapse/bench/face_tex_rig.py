@@ -18,8 +18,6 @@ Implements ``DESIGN_FACIAL_TEXTURE_EVALUATION_PIPELINE.md §2–§3``:
 
 from __future__ import annotations
 
-import json
-import math
 import time
 from collections.abc import Sequence
 from dataclasses import dataclass, field
@@ -28,7 +26,78 @@ from typing import Any, Literal
 
 import numpy as np
 
-from synapse.errors import ContractValidationError
+from synapse.bench._face_tex_rig_camera import (
+    EVAL_LIGHT_SUITES as EVAL_LIGHT_SUITES,
+)
+from synapse.bench._face_tex_rig_camera import (
+    FITZPATRICK_BASES_V2 as FITZPATRICK_BASES_V2,
+)
+from synapse.bench._face_tex_rig_camera import (
+    INPUT_LIGHT_SUITES as INPUT_LIGHT_SUITES,
+)
+from synapse.bench._face_tex_rig_camera import (
+    DirectionalLight as DirectionalLight,
+)
+from synapse.bench._face_tex_rig_camera import (
+    FaceCameraRigPreset as FaceCameraRigPreset,
+)
+from synapse.bench._face_tex_rig_camera import (
+    FaceCameraView as FaceCameraView,
+)
+from synapse.bench._face_tex_rig_camera import (
+    FaceLightSuite as FaceLightSuite,
+)
+from synapse.bench._face_tex_rig_camera import (
+    FaceRendererBackend as FaceRendererBackend,
+)
+from synapse.bench._face_tex_rig_camera import (
+    _build_look_at_w2c as _build_look_at_w2c,
+)
+from synapse.bench._face_tex_rig_camera import (
+    _build_pinhole_k as _build_pinhole_k,
+)
+from synapse.bench._face_tex_rig_camera import (
+    _make_face_view as _make_face_view,
+)
+from synapse.bench._face_tex_rig_camera import (
+    assert_face_eval_isolated as assert_face_eval_isolated,
+)
+from synapse.bench._face_tex_rig_camera import (
+    build_face_camera_rig as build_face_camera_rig,
+)
+from synapse.bench._face_tex_rig_camera import (
+    compute_min_view_separation_deg as compute_min_view_separation_deg,
+)
+from synapse.bench._face_tex_rig_render import (
+    FaceBenchmarkBundle as FaceBenchmarkBundle,
+)
+from synapse.bench._face_tex_rig_render import (
+    HeadGBuffer as HeadGBuffer,
+)
+from synapse.bench._face_tex_rig_render import (
+    _apply_glasses_occluder_2d as _apply_glasses_occluder_2d,
+)
+from synapse.bench._face_tex_rig_render import (
+    _sample_uv_bilinear as _sample_uv_bilinear,
+)
+from synapse.bench._face_tex_rig_render import (
+    build_frame_hints_from_views as build_frame_hints_from_views,
+)
+from synapse.bench._face_tex_rig_render import (
+    compute_fitted_mesh_silhouette_iou as compute_fitted_mesh_silhouette_iou,
+)
+from synapse.bench._face_tex_rig_render import (
+    rasterize_head_gbuffer as rasterize_head_gbuffer,
+)
+from synapse.bench._face_tex_rig_render import (
+    render_face_benchmark_bundle as render_face_benchmark_bundle,
+)
+from synapse.bench._face_tex_rig_render import (
+    render_textured_head_view as render_textured_head_view,
+)
+from synapse.bench._face_tex_rig_render import (
+    shade_head_gbuffer as shade_head_gbuffer,
+)
 from synapse.metrics.face_texture import (
     FaceTexMetricsReport,
     compute_eye_glint_residual,
@@ -45,11 +114,8 @@ from synapse.metrics.face_texture import (
     compute_uv_seam_discontinuity,
     compute_wrinkle_correlation,
 )
-from synapse.recon._human_glb_io import _write_png_stdlib
 from synapse.recon.face_tex.delight_pbr import decompose_skin_pbr_classical
 from synapse.recon.face_tex.facial_hair_eyewear import apply_facial_hair_modifier_uv
-from synapse.recon.face_tex.fitting import _project_points
-from synapse.recon.face_tex.ingest import FrameHint
 from synapse.recon.face_tex.packager import validate_facial_pbr_pack
 from synapse.recon.face_tex.pipeline import FaceTexturePipeline
 from synapse.recon.face_tex.schemas import (
@@ -68,428 +134,6 @@ from synapse.recon.face_tex.topology import (
     transfer_tangent_normal_map,
 )
 from synapse.recon.face_tex.uv_bake import rasterize_uv_geometry
-from synapse.style.aces_color import linear_to_srgb
-
-FaceCameraRigPreset = Literal[
-    "rig_1v_front",
-    "rig_5v_arc",
-    "rig_orbit_60f_expr",
-    "rig_eval_novel_8v",
-]
-FaceRendererBackend = Literal["preview_sw", "fulgur", "caelum"]
-
-# Fitzpatrick linear RGB skin bases (I..VI)
-FITZPATRICK_BASES_V2: dict[str, tuple[float, float, float]] = {
-    "fitz_i": (0.72, 0.55, 0.44),
-    "fitz_ii": (0.64, 0.47, 0.36),
-    "fitz_iii": (0.55, 0.38, 0.28),
-    "fitz_iv": (0.44, 0.29, 0.20),
-    "fitz_v": (0.30, 0.19, 0.13),
-    "fitz_vi": (0.18, 0.11, 0.08),
-}
-
-
-@dataclass(frozen=True)
-class DirectionalLight:
-    """Single directional light in world space (direction points FROM surface TO light)."""
-
-    direction: tuple[float, float, float]
-    color: tuple[float, float, float] = (1.0, 1.0, 1.0)
-    intensity: float = 1.0
-
-    def dir_unit(self) -> np.ndarray:
-        v = np.asarray(self.direction, dtype=np.float64)
-        return v / max(float(np.linalg.norm(v)), 1e-8)
-
-    def color_rgb(self) -> np.ndarray:
-        return np.asarray(self.color, dtype=np.float64) * float(self.intensity)
-
-
-@dataclass(frozen=True)
-class FaceLightSuite:
-    """Physically structured lighting rig for input rendering or isolated eval relighting."""
-
-    name: str
-    role: Literal["input", "eval"]
-    lights: tuple[DirectionalLight, ...]
-    ambient_sky: tuple[float, float, float] = (0.18, 0.19, 0.21)
-    ambient_ground: tuple[float, float, float] = (0.10, 0.09, 0.08)
-    sss_strength: float = 0.28
-    specular_scale: float = 1.0
-
-    def to_dict(self) -> dict[str, Any]:
-        return {
-            "name": self.name,
-            "role": self.role,
-            "lights": [
-                {
-                    "direction": list(lt.direction),
-                    "color": list(lt.color),
-                    "intensity": lt.intensity,
-                }
-                for lt in self.lights
-            ],
-            "ambient_sky": list(self.ambient_sky),
-            "ambient_ground": list(self.ambient_ground),
-            "sss_strength": self.sss_strength,
-            "specular_scale": self.specular_scale,
-        }
-
-
-INPUT_LIGHT_SUITES: dict[str, FaceLightSuite] = {
-    "Light-LeftKey": FaceLightSuite(
-        name="Light-LeftKey",
-        role="input",
-        lights=(
-            DirectionalLight((-0.76, 0.24, 0.60), (1.0, 0.98, 0.95), intensity=1.10),
-            DirectionalLight((0.40, 0.10, 0.85), (0.85, 0.90, 1.0), intensity=0.18),
-        ),
-        ambient_sky=(0.14, 0.14, 0.16),
-        ambient_ground=(0.08, 0.07, 0.07),
-    ),
-    "Light-RightKey": FaceLightSuite(
-        name="Light-RightKey",
-        role="input",
-        lights=(
-            DirectionalLight((0.76, 0.24, 0.60), (1.0, 0.98, 0.95), intensity=1.10),
-            DirectionalLight((-0.40, 0.10, 0.85), (0.85, 0.90, 1.0), intensity=0.18),
-        ),
-        ambient_sky=(0.14, 0.14, 0.16),
-        ambient_ground=(0.08, 0.07, 0.07),
-    ),
-    "Light-WarmIndoor": FaceLightSuite(
-        name="Light-WarmIndoor",
-        role="input",
-        lights=(
-            DirectionalLight((0.35, 0.72, 0.60), (1.0, 0.78, 0.56), intensity=1.05),
-            DirectionalLight((-0.50, -0.10, 0.86), (0.95, 0.82, 0.68), intensity=0.28),
-        ),
-        ambient_sky=(0.20, 0.16, 0.12),
-        ambient_ground=(0.12, 0.09, 0.07),
-    ),
-    "Light-HarshOil": FaceLightSuite(
-        name="Light-HarshOil",
-        role="input",
-        lights=(DirectionalLight((0.08, 0.18, 0.98), (1.0, 1.0, 1.0), intensity=1.18),),
-        ambient_sky=(0.12, 0.12, 0.13),
-        ambient_ground=(0.06, 0.06, 0.06),
-        specular_scale=1.65,
-    ),
-}
-
-EVAL_LIGHT_SUITES: dict[str, FaceLightSuite] = {
-    "Eval-Studio-3Point": FaceLightSuite(
-        name="Eval-Studio-3Point",
-        role="eval",
-        lights=(
-            DirectionalLight((0.42, 0.48, 0.77), (1.0, 0.99, 0.97), intensity=0.92),
-            DirectionalLight((-0.60, 0.15, 0.78), (0.88, 0.93, 1.0), intensity=0.38),
-            DirectionalLight((-0.20, 0.65, -0.73), (0.95, 0.96, 1.0), intensity=0.45),
-        ),
-        ambient_sky=(0.20, 0.21, 0.23),
-        ambient_ground=(0.12, 0.11, 0.10),
-    ),
-    "Eval-Opposite-Hard": FaceLightSuite(
-        name="Eval-Opposite-Hard",
-        role="eval",
-        lights=(DirectionalLight((0.82, -0.12, 0.56), (1.0, 0.97, 0.93), intensity=1.15),),
-        ambient_sky=(0.12, 0.12, 0.14),
-        ambient_ground=(0.06, 0.06, 0.06),
-    ),
-    "Eval-Overcast-HDRI": FaceLightSuite(
-        name="Eval-Overcast-HDRI",
-        role="eval",
-        lights=(
-            DirectionalLight((0.0, 0.92, 0.39), (0.96, 0.98, 1.0), intensity=0.55),
-            DirectionalLight((0.55, 0.45, 0.70), (0.95, 0.97, 1.0), intensity=0.35),
-            DirectionalLight((-0.55, 0.45, 0.70), (0.95, 0.97, 1.0), intensity=0.35),
-        ),
-        ambient_sky=(0.34, 0.35, 0.37),
-        ambient_ground=(0.22, 0.21, 0.20),
-    ),
-    "Eval-Rim-Backlight-SSS": FaceLightSuite(
-        name="Eval-Rim-Backlight-SSS",
-        role="eval",
-        lights=(
-            DirectionalLight((0.15, 0.25, -0.95), (1.0, 0.92, 0.85), intensity=1.45),
-            DirectionalLight((-0.25, 0.20, -0.94), (1.0, 0.88, 0.78), intensity=1.15),
-            DirectionalLight((0.0, 0.30, 0.95), (0.85, 0.88, 0.95), intensity=0.22),
-        ),
-        ambient_sky=(0.10, 0.10, 0.12),
-        ambient_ground=(0.06, 0.05, 0.05),
-        sss_strength=0.85,
-    ),
-}
-
-
-@dataclass(frozen=True)
-class FaceCameraView:
-    """Single Y-up pinhole camera view aligned with ``synapse.recon.face_tex.fitting._project_points``."""
-
-    view_index: int
-    name: str
-    azimuth_deg: float
-    elevation_deg: float
-    eye: tuple[float, float, float]
-    target: tuple[float, float, float]
-    camera_k: tuple[tuple[float, float, float], ...]
-    w2c: tuple[tuple[float, float, float, float], ...]
-    width: int
-    height: int
-    fov_deg: float = 36.0
-    expr_weights: tuple[tuple[str, float], ...] = ()
-
-    def k_array(self) -> np.ndarray:
-        return np.asarray(self.camera_k, dtype=np.float64)
-
-    def w2c_array(self) -> np.ndarray:
-        return np.asarray(self.w2c, dtype=np.float64)
-
-    def eye_array(self) -> np.ndarray:
-        return np.asarray(self.eye, dtype=np.float64)
-
-    def view_dir_unit(self) -> np.ndarray:
-        v = self.eye_array() - np.asarray(self.target, dtype=np.float64)
-        return v / max(float(np.linalg.norm(v)), 1e-8)
-
-    def expr_dict(self) -> dict[str, float]:
-        return dict(self.expr_weights)
-
-    def to_dict(self) -> dict[str, Any]:
-        return {
-            "view_index": self.view_index,
-            "name": self.name,
-            "azimuth_deg": round(self.azimuth_deg, 3),
-            "elevation_deg": round(self.elevation_deg, 3),
-            "eye": [round(float(x), 6) for x in self.eye],
-            "target": [round(float(x), 6) for x in self.target],
-            "width": self.width,
-            "height": self.height,
-            "fov_deg": self.fov_deg,
-            "expr_weights": self.expr_dict(),
-        }
-
-
-def _build_pinhole_k(width: int, height: int, fov_deg: float = 36.0) -> np.ndarray:
-    f = 0.5 * float(max(width, height)) / float(math.tan(math.radians(0.5 * fov_deg)))
-    return np.array(
-        [[f, 0.0, 0.5 * width], [0.0, f, 0.5 * height], [0.0, 0.0, 1.0]],
-        dtype=np.float64,
-    )
-
-
-def _build_look_at_w2c(
-    eye: np.ndarray,
-    target: np.ndarray,
-    up: np.ndarray | None = None,
-) -> np.ndarray:
-    """Build 4x4 W2C where +X_cam=right, +Y_cam=up, +Z_cam=forward into scene."""
-    world_up = np.array([0.0, 1.0, 0.0], dtype=np.float64) if up is None else up
-    fwd = target - eye
-    fwd = fwd / max(float(np.linalg.norm(fwd)), 1e-8)
-    right = np.cross(fwd, world_up)
-    if float(np.linalg.norm(right)) < 1e-6:
-        right = np.array([1.0, 0.0, 0.0], dtype=np.float64)
-    else:
-        right = right / float(np.linalg.norm(right))
-    true_up = np.cross(right, fwd)
-    true_up = true_up / max(float(np.linalg.norm(true_up)), 1e-8)
-
-    rot = np.stack([right, true_up, fwd], axis=0)  # (3, 3)
-    trans = -rot @ eye
-    w2c = np.eye(4, dtype=np.float64)
-    w2c[:3, :3] = rot
-    w2c[:3, 3] = trans
-    return w2c
-
-
-def _make_face_view(
-    idx: int,
-    name: str,
-    azimuth_deg: float,
-    elevation_deg: float,
-    *,
-    radius: float = 0.46,
-    width: int = 128,
-    height: int = 128,
-    fov_deg: float = 36.0,
-    expr_weights: dict[str, float] | None = None,
-) -> FaceCameraView:
-    az = math.radians(azimuth_deg)
-    el = math.radians(elevation_deg)
-    # Head faces +Z at origin: az=0, el=0 -> eye=(0, 0, +radius)
-    eye = np.array(
-        [
-            radius * math.cos(el) * math.sin(az),
-            radius * math.sin(el),
-            radius * math.cos(el) * math.cos(az),
-        ],
-        dtype=np.float64,
-    )
-    target = np.array([0.0, 0.0, 0.0], dtype=np.float64)
-    k = _build_pinhole_k(width, height, fov_deg)
-    w2c = _build_look_at_w2c(eye, target)
-    ew = tuple(sorted((str(key), float(val)) for key, val in (expr_weights or {}).items()))
-    k_rows = tuple((float(r[0]), float(r[1]), float(r[2])) for r in k)
-    w2c_rows = tuple((float(r[0]), float(r[1]), float(r[2]), float(r[3])) for r in w2c)
-    return FaceCameraView(
-        view_index=idx,
-        name=name,
-        azimuth_deg=float(azimuth_deg),
-        elevation_deg=float(elevation_deg),
-        eye=(float(eye[0]), float(eye[1]), float(eye[2])),
-        target=(0.0, 0.0, 0.0),
-        camera_k=k_rows,
-        w2c=w2c_rows,
-        width=width,
-        height=height,
-        fov_deg=fov_deg,
-        expr_weights=ew,
-    )
-
-
-def build_face_camera_rig(
-    preset: FaceCameraRigPreset,
-    *,
-    width: int = 128,
-    height: int = 128,
-    radius: float = 0.46,
-    fov_deg: float = 36.0,
-    orbit_frames: int = 12,
-) -> list[FaceCameraView]:
-    """Construct canonical FaceTexBench-v2 input or isolated evaluation camera rigs."""
-    if preset == "rig_1v_front":
-        return [
-            _make_face_view(
-                0, "front_0", 0.0, 0.0, radius=radius, width=width, height=height, fov_deg=fov_deg
-            )
-        ]
-
-    if preset == "rig_5v_arc":
-        azs = (-40.0, -20.0, 0.0, 20.0, 40.0)
-        return [
-            _make_face_view(
-                i,
-                f"arc_{int(az):+d}",
-                az,
-                0.0,
-                radius=radius,
-                width=width,
-                height=height,
-                fov_deg=fov_deg,
-            )
-            for i, az in enumerate(azs)
-        ]
-
-    if preset == "rig_orbit_60f_expr":
-        n = max(4, int(orbit_frames))
-        views: list[FaceCameraView] = []
-        expr_cycle = [
-            {},
-            {"brow_raise": 0.75},
-            {"brow_frown": 0.70},
-            {"nasolabial_smile": 0.80, "eye_squint": 0.65},
-        ]
-        for i in range(n):
-            frac = i / max(n - 1, 1)
-            az = -48.0 + 96.0 * frac
-            # Keep elevation within [-4, +4] so held-out eval views at +/-22 deg stay >=15 deg separated
-            el = 3.0 * math.sin(2.0 * math.pi * frac)
-            ew = expr_cycle[i % len(expr_cycle)] if i >= n // 2 else {}
-            views.append(
-                _make_face_view(
-                    i,
-                    f"orbit_{i:02d}",
-                    az,
-                    el,
-                    radius=radius,
-                    width=width,
-                    height=height,
-                    fov_deg=fov_deg,
-                    expr_weights=ew,
-                )
-            )
-        return views
-
-    if preset == "rig_eval_novel_8v":
-        # 8 held-out novel views: every single view is >= 18 deg away from rig_1v_front,
-        # rig_5v_arc (el=0, az in [-40..40]), and rig_orbit_60f_expr (el in [-3..3]).
-        specs = [
-            ("eval_high_left_30", -30.0, 24.0),
-            ("eval_high_front", 0.0, 25.0),
-            ("eval_high_right_30", 30.0, 24.0),
-            ("eval_low_left_30", -30.0, -22.0),
-            ("eval_low_front", 0.0, -23.0),
-            ("eval_low_right_30", 30.0, -22.0),
-            ("eval_side_left_68", -68.0, 12.0),
-            ("eval_side_right_68", 68.0, 12.0),
-        ]
-        return [
-            _make_face_view(
-                i,
-                name,
-                az,
-                el,
-                radius=radius,
-                width=width,
-                height=height,
-                fov_deg=fov_deg,
-            )
-            for i, (name, az, el) in enumerate(specs)
-        ]
-
-    raise ContractValidationError(f"Unsupported FaceCameraRigPreset: {preset}")
-
-
-def compute_min_view_separation_deg(
-    input_views: Sequence[FaceCameraView],
-    eval_views: Sequence[FaceCameraView],
-) -> float:
-    """Return minimum spherical angle (degrees) between any input view and any eval view."""
-    if not input_views or not eval_views:
-        return 180.0
-    in_dirs = np.stack([v.view_dir_unit() for v in input_views], axis=0)
-    ev_dirs = np.stack([v.view_dir_unit() for v in eval_views], axis=0)
-    dots = np.clip(ev_dirs @ in_dirs.T, -1.0, 1.0)
-    angles_deg = np.rad2deg(np.arccos(dots))
-    return float(np.min(angles_deg))
-
-
-def assert_face_eval_isolated(
-    input_views: Sequence[FaceCameraView],
-    eval_views: Sequence[FaceCameraView],
-    *,
-    input_light_names: Sequence[str] = (),
-    eval_light_names: Sequence[str] = (),
-    input_dir: str | Path | None = None,
-    eval_dir: str | Path | None = None,
-    min_angle_deg: float = 15.0,
-) -> float:
-    """Enforce NEG-FT08 physical isolation between reconstruction inputs and eval ground truth."""
-    min_sep = compute_min_view_separation_deg(input_views, eval_views)
-    if min_sep < min_angle_deg:
-        raise ContractValidationError(
-            f"NEG-FT08 violation: minimum input-to-eval view separation is {min_sep:.2f} deg "
-            f"(< {min_angle_deg:.1f} deg).",
-            agent_fix_hint="Use 'rig_eval_novel_8v' or keep eval cameras >= 15 deg away from input cameras.",
-        )
-
-    overlap_lights = set(input_light_names) & set(eval_light_names)
-    if overlap_lights:
-        raise ContractValidationError(
-            f"NEG-FT08 violation: overlapping input & eval light suites: {sorted(overlap_lights)}.",
-            agent_fix_hint="Keep INPUT_LIGHT_SUITES and EVAL_LIGHT_SUITES strictly disjoint.",
-        )
-
-    if input_dir is not None and eval_dir is not None:
-        in_p = Path(input_dir).resolve()
-        ev_p = Path(eval_dir).resolve()
-        if in_p == ev_p or in_p in ev_p.parents or ev_p in in_p.parents:
-            raise ContractValidationError(
-                f"NEG-FT08 violation: input_dir ({in_p}) and eval_dir ({ev_p}) are not physically isolated.",
-                agent_fix_hint="Place input views under 'views_input/' and eval views under sibling 'views_eval/'.",
-            )
-    return min_sep
 
 
 @dataclass
@@ -649,554 +293,6 @@ def build_gt_facial_head(
         uv_valid_mask=valid,
         world_normal_uv=nrm_uv,
         id_coeffs=id_coeffs,
-    )
-
-
-def _sample_uv_bilinear(tex: np.ndarray, u: np.ndarray, v: np.ndarray) -> np.ndarray:
-    """Vectorized bilinear UV lookup with v=0 at top row (matching rasterize_uv_geometry)."""
-    h, w = tex.shape[:2]
-    fx = np.clip(u, 0.0, 1.0) * (w - 1)
-    fy = np.clip(v, 0.0, 1.0) * (h - 1)
-    x0 = np.floor(fx).astype(np.int64)
-    y0 = np.floor(fy).astype(np.int64)
-    x1 = np.minimum(x0 + 1, w - 1)
-    y1 = np.minimum(y0 + 1, h - 1)
-    wx = fx - x0
-    wy = fy - y0
-    if tex.ndim == 3:
-        wx = wx[..., None]
-        wy = wy[..., None]
-    c00 = tex[y0, x0]
-    c10 = tex[y0, x1]
-    c01 = tex[y1, x0]
-    c11 = tex[y1, x1]
-    return np.asarray(
-        (c00 * (1.0 - wx) + c10 * wx) * (1.0 - wy) + (c01 * (1.0 - wx) + c11 * wx) * wy,
-        dtype=np.float64,
-    )
-
-
-def _apply_glasses_occluder_2d(
-    rgb: np.ndarray, fg_mask: np.ndarray
-) -> tuple[np.ndarray, np.ndarray]:
-    """Overlay synthetic dark eyeglasses frame + lens glare onto a 2D rendered face image."""
-    out = rgb.copy()
-    h, w = out.shape[:2]
-    occl_mask = np.zeros((h, w), dtype=bool)
-    ys, xs = np.nonzero(fg_mask)
-    if ys.size == 0:
-        return out, occl_mask
-    y_min, y_max = int(ys.min()), int(ys.max())
-    x_min, x_max = int(xs.min()), int(xs.max())
-    fh = max(y_max - y_min, 1)
-    fw = max(x_max - x_min, 1)
-    eye_y = y_min + int(0.42 * fh)
-    lx = x_min + int(0.35 * fw)
-    rx = x_min + int(0.65 * fw)
-    rad_x = max(3, int(0.13 * fw))
-    rad_y = max(3, int(0.08 * fh))
-
-    yy, xx = np.meshgrid(np.arange(h), np.arange(w), indexing="ij")
-    left_d = ((xx - lx) / float(rad_x)) ** 2 + ((yy - eye_y) / float(rad_y)) ** 2
-    right_d = ((xx - rx) / float(rad_x)) ** 2 + ((yy - eye_y) / float(rad_y)) ** 2
-    frame = ((left_d >= 0.72) & (left_d <= 1.15)) | ((right_d >= 0.72) & (right_d <= 1.15))
-    bridge = (
-        (np.abs(yy - eye_y) <= max(1, rad_y // 4)) & (xx >= lx + rad_x - 2) & (xx <= rx - rad_x + 2)
-    )
-    lens_glare = (left_d < 0.30) | (right_d < 0.30)
-
-    occl_mask = (frame | bridge) & fg_mask
-    out[occl_mask] = np.array([0.04, 0.04, 0.05], dtype=np.float32)
-    out[lens_glare & fg_mask] = np.clip(out[lens_glare & fg_mask] * 0.5 + 0.45, 0.0, 1.0)
-    return out, (occl_mask | (lens_glare & fg_mask))
-
-
-@dataclass
-class HeadGBuffer:
-    """Pre-rasterized per-pixel 3D head G-buffer enabling millisecond multi-light shading."""
-
-    camera: FaceCameraView
-    fg: np.ndarray  # (H, W) bool
-    px_uv: np.ndarray  # (H, W, 2) float64
-    px_pos: np.ndarray  # (H, W, 3) float64
-    px_nrm: np.ndarray  # (H, W, 3) float64
-    px_tan: np.ndarray  # (H, W, 3) float64
-    px_bit: np.ndarray  # (H, W, 3) float64
-    expr_weights: dict[str, float] = field(default_factory=dict)
-
-
-def rasterize_head_gbuffer(
-    template: CanonicalHeadTemplate,
-    camera: FaceCameraView,
-    *,
-    id_coeffs: np.ndarray | None = None,
-    expr_weights: dict[str, float] | None = None,
-) -> HeadGBuffer:
-    """Rasterize 3D head geometry once into a view-space G-buffer (depth, UV, pos, T, B, N)."""
-    h, w = camera.height, camera.width
-    ew = expr_weights if expr_weights is not None else camera.expr_dict()
-    expr_vec: np.ndarray | None = None
-    if ew:
-        expr_vec = np.array(
-            [float(ew.get(name, 0.0)) for name in template.expr_names], dtype=np.float32
-        )
-
-    verts = template.deform(id_coeffs=id_coeffs, expr_coeffs=expr_vec).astype(np.float64)
-    k = camera.k_array()
-    w2c = camera.w2c_array()
-    eye = camera.eye_array()
-
-    proj, depth = _project_points(verts, k, w2c)
-    f = np.asarray(template.faces, dtype=np.int64)
-    uv = np.asarray(template.uvs, dtype=np.float64)
-    v_nrm = np.asarray(template.normals, dtype=np.float64)
-    v_tan = np.asarray(template.tangents, dtype=np.float64)
-    v_bit = np.asarray(template.bitangents, dtype=np.float64)
-
-    zbuf = np.full((h, w), np.inf, dtype=np.float64)
-    fg = np.zeros((h, w), dtype=bool)
-    px_uv = np.zeros((h, w, 2), dtype=np.float64)
-    px_pos = np.zeros((h, w, 3), dtype=np.float64)
-    px_nrm = np.zeros((h, w, 3), dtype=np.float64)
-    px_tan = np.zeros((h, w, 3), dtype=np.float64)
-    px_bit = np.zeros((h, w, 3), dtype=np.float64)
-
-    p0, p1, p2 = proj[f[:, 0]], proj[f[:, 1]], proj[f[:, 2]]
-    z0, z1, z2 = depth[f[:, 0]], depth[f[:, 1]], depth[f[:, 2]]
-    area = (p1[:, 0] - p0[:, 0]) * (p2[:, 1] - p0[:, 1]) - (p1[:, 1] - p0[:, 1]) * (
-        p2[:, 0] - p0[:, 0]
-    )
-
-    v0_w, v1_w, v2_w = verts[f[:, 0]], verts[f[:, 1]], verts[f[:, 2]]
-    face_c = (v0_w + v1_w + v2_w) / 3.0
-    face_n = np.cross(v1_w - v0_w, v2_w - v0_w)
-    facing = np.sum(face_n * (eye[None, :] - face_c), axis=-1) > -1e-6
-
-    from synapse.recon.face_tex.uv_bake import _iter_rasterized_triangle_chunks
-
-    valid_tris = np.flatnonzero(
-        facing & (np.abs(area) > 1e-4) & (z0 > 0.05) & (z1 > 0.05) & (z2 > 0.05)
-    )
-    for fi_in, ry, rx, bw0, bw1, bw2 in _iter_rasterized_triangle_chunks(
-        p0, p1, p2, area, valid_tris, h, w
-    ):
-        tri_z = bw0 * z0[fi_in] + bw1 * z1[fi_in] + bw2 * z2[fi_in]
-        closer = tri_z < zbuf[ry, rx]
-        if not np.any(closer):
-            continue
-        fi_c = fi_in[closer]
-        ry_c = ry[closer]
-        rx_c = rx[closer]
-        z_c = tri_z[closer]
-        bw0_c = bw0[closer]
-        bw1_c = bw1[closer]
-        bw2_c = bw2[closer]
-
-        np.minimum.at(zbuf, (ry_c, rx_c), z_c)
-        win = z_c <= zbuf[ry_c, rx_c] + 1e-12
-        fi_w = fi_c[win]
-        ry_w = ry_c[win]
-        rx_w = rx_c[win]
-        w0_w = bw0_c[win][:, None]
-        w1_w = bw1_c[win][:, None]
-        w2_w = bw2_c[win][:, None]
-
-        fg[ry_w, rx_w] = True
-        i0 = f[fi_w, 0]
-        i1 = f[fi_w, 1]
-        i2 = f[fi_w, 2]
-        px_uv[ry_w, rx_w] = w0_w * uv[i0] + w1_w * uv[i1] + w2_w * uv[i2]
-        px_pos[ry_w, rx_w] = w0_w * verts[i0] + w1_w * verts[i1] + w2_w * verts[i2]
-        px_nrm[ry_w, rx_w] = w0_w * v_nrm[i0] + w1_w * v_nrm[i1] + w2_w * v_nrm[i2]
-        px_tan[ry_w, rx_w] = w0_w * v_tan[i0] + w1_w * v_tan[i1] + w2_w * v_tan[i2]
-        px_bit[ry_w, rx_w] = w0_w * v_bit[i0] + w1_w * v_bit[i1] + w2_w * v_bit[i2]
-
-    return HeadGBuffer(
-        camera=camera,
-        fg=fg,
-        px_uv=px_uv,
-        px_pos=px_pos,
-        px_nrm=px_nrm,
-        px_tan=px_tan,
-        px_bit=px_bit,
-        expr_weights=dict(ew),
-    )
-
-
-def shade_head_gbuffer(
-    gbuf: HeadGBuffer,
-    pbr_pack: FacialPBRPack,
-    light_suite: FaceLightSuite,
-    *,
-    add_glasses_occluder: bool = False,
-    background_rgb: tuple[float, float, float] = (0.06, 0.07, 0.09),
-    renderer: FaceRendererBackend = "preview_sw",
-) -> tuple[np.ndarray, np.ndarray, dict[str, Any]]:
-    """Shade a pre-rasterized ``HeadGBuffer`` with ``pbr_pack`` and ``light_suite`` (~2 ms)."""
-    camera = gbuf.camera
-    h, w = camera.height, camera.width
-    eye = camera.eye_array()
-    fg = gbuf.fg
-    ew = gbuf.expr_weights
-
-    active_wrinkle: np.ndarray | None = None
-    if ew and pbr_pack.wrinkle_bank.normal_deltas:
-        w_map = np.zeros((pbr_pack.resolution, pbr_pack.resolution, 3), dtype=np.float64)
-        w_map[..., 2] = 1.0
-        has_any = False
-        for zone_key in ("brow_raise", "brow_frown", "eye_squint", "nasolabial_smile"):
-            z_tex = pbr_pack.wrinkle_bank.normal_deltas.get(zone_key)
-            z_wt = float(ew.get(zone_key, 0.0))
-            if z_tex is not None and z_wt > 1e-3:
-                w_map[..., :2] += z_wt * np.asarray(z_tex[..., :2], dtype=np.float64)
-                has_any = True
-        if has_any:
-            w_map /= np.maximum(np.linalg.norm(w_map, axis=-1, keepdims=True), 1e-8)
-            active_wrinkle = w_map
-
-    rgb = np.broadcast_to(np.asarray(background_rgb, dtype=np.float64), (h, w, 3)).copy()
-    if np.any(fg):
-        u_fg = gbuf.px_uv[fg, 0]
-        v_fg = gbuf.px_uv[fg, 1]
-        albedo = np.clip(_sample_uv_bilinear(pbr_pack.albedo, u_fg, v_fg), 0.0, 1.0)
-        n_ts = _sample_uv_bilinear(pbr_pack.normal, u_fg, v_fg)
-        mn_ts = _sample_uv_bilinear(pbr_pack.micro_normal, u_fg, v_fg)
-        rough = np.clip(_sample_uv_bilinear(pbr_pack.roughness, u_fg, v_fg), 0.12, 0.98)
-        spec_w = np.clip(_sample_uv_bilinear(pbr_pack.specular, u_fg, v_fg), 0.0, 1.0)
-        ao = np.clip(_sample_uv_bilinear(pbr_pack.ao_cavity, u_fg, v_fg), 0.15, 1.0)
-        thick = np.clip(_sample_uv_bilinear(pbr_pack.thickness, u_fg, v_fg), 0.0, 1.0)
-        fuzz = np.clip(_sample_uv_bilinear(pbr_pack.fuzz_mask, u_fg, v_fg), 0.0, 1.0)
-
-        comb_ts = n_ts.copy()
-        comb_ts[:, :2] += 0.35 * mn_ts[:, :2]
-        if active_wrinkle is not None:
-            wr_ts = _sample_uv_bilinear(active_wrinkle, u_fg, v_fg)
-            comb_ts[:, :2] += 0.65 * wr_ts[:, :2]
-        comb_ts /= np.maximum(np.linalg.norm(comb_ts, axis=-1, keepdims=True), 1e-8)
-
-        n_geo = gbuf.px_nrm[fg] / np.maximum(
-            np.linalg.norm(gbuf.px_nrm[fg], axis=-1, keepdims=True), 1e-8
-        )
-        t_geo = gbuf.px_tan[fg] / np.maximum(
-            np.linalg.norm(gbuf.px_tan[fg], axis=-1, keepdims=True), 1e-8
-        )
-        b_geo = gbuf.px_bit[fg] / np.maximum(
-            np.linalg.norm(gbuf.px_bit[fg], axis=-1, keepdims=True), 1e-8
-        )
-        n_world = comb_ts[:, 0:1] * t_geo + comb_ts[:, 1:2] * b_geo + comb_ts[:, 2:3] * n_geo
-        n_world /= np.maximum(np.linalg.norm(n_world, axis=-1, keepdims=True), 1e-8)
-
-        view_vec = eye[None, :] - gbuf.px_pos[fg]
-        view_vec /= np.maximum(np.linalg.norm(view_vec, axis=-1, keepdims=True), 1e-8)
-        ndotv = np.clip(np.sum(n_world * view_vec, axis=-1), 0.0, 1.0)
-
-        hemi = 0.5 * (n_world[:, 1] + 1.0)
-        amb_sky = np.asarray(light_suite.ambient_sky, dtype=np.float64)
-        amb_gnd = np.asarray(light_suite.ambient_ground, dtype=np.float64)
-        amb = hemi[:, None] * amb_sky[None, :] + (1.0 - hemi[:, None]) * amb_gnd[None, :]
-        shaded = albedo * amb * ao[:, None]
-
-        sss_tint = np.array([1.0, 0.32, 0.14], dtype=np.float64)
-        for lt in light_suite.lights:
-            l_dir = lt.dir_unit()
-            l_col = lt.color_rgb()
-            ndotl_raw = np.sum(n_world * l_dir[None, :], axis=-1)
-            wrap = 0.22 * thick
-            ndotl_wrap = np.clip((ndotl_raw + wrap) / (1.0 + wrap), 0.0, 1.0)
-            shaded += albedo * l_col[None, :] * (ndotl_wrap * ao)[:, None]
-
-            half_v = view_vec + l_dir[None, :]
-            half_v /= np.maximum(np.linalg.norm(half_v, axis=-1, keepdims=True), 1e-8)
-            ndoth = np.clip(np.sum(n_world * half_v, axis=-1), 0.0, 1.0)
-            ndotl_pos = np.clip(ndotl_raw, 0.0, 1.0)
-            exp1 = np.clip(2.0 / np.maximum(rough**2, 0.025) - 2.0, 4.0, 128.0)
-            exp2 = np.clip(exp1 * 0.25, 2.0, 32.0)
-            fresnel = 0.028 + (1.0 - 0.028) * ((1.0 - ndotv) ** 5)
-            spec_lobe = (
-                (
-                    0.65 * (ndoth**exp1) * ((exp1 + 2.0) / 18.0)
-                    + 0.35 * (ndoth**exp2) * ((exp2 + 2.0) / 28.0)
-                )
-                * ndotl_pos
-                * fresnel
-                * spec_w
-                * light_suite.specular_scale
-            )
-            shaded += l_col[None, :] * spec_lobe[:, None]
-
-            trans_dir = -l_dir[None, :] + 0.35 * n_world
-            trans_dir /= np.maximum(np.linalg.norm(trans_dir, axis=-1, keepdims=True), 1e-8)
-            v_dot_t = np.clip(np.sum(view_vec * trans_dir, axis=-1), 0.0, 1.0)
-            sss_term = (v_dot_t**2.2) * thick * light_suite.sss_strength
-            shaded += (albedo * 0.4 + 0.6) * sss_tint[None, :] * l_col[None, :] * sss_term[:, None]
-
-        sheen = ((1.0 - ndotv) ** 3.2) * fuzz * 0.16
-        shaded += sheen[:, None] * amb_sky[None, :]
-
-        rgb[fg] = np.clip(shaded, 0.0, 1.0)
-
-    rgb_f32 = rgb.astype(np.float32)
-    occl_mask = np.zeros((h, w), dtype=bool)
-    if add_glasses_occluder:
-        rgb_f32, occl_mask = _apply_glasses_occluder_2d(rgb_f32, fg)
-
-    meta: dict[str, Any] = {
-        "renderer_requested": renderer,
-        "renderer_fidelity": "preview_sw" if renderer == "preview_sw" else f"{renderer}_sw_proxy",
-        "fg_pixel_ratio": round(float(np.mean(fg)), 4),
-        "occluder_pixel_ratio": round(float(np.mean(occl_mask)), 4),
-        "light_suite": light_suite.name,
-        "view_name": camera.name,
-    }
-    return rgb_f32, fg, meta
-
-
-def compute_fitted_mesh_silhouette_iou(
-    fitted_vertices: np.ndarray,
-    faces: np.ndarray,
-    camera_k: np.ndarray,
-    extrinsics_w2c: np.ndarray,
-    gt_fg_mask: np.ndarray,
-) -> float:
-    """Compute 2D binary silhouette IoU of a fitted 3D head mesh against a GT foreground mask."""
-    from synapse.recon.face_tex.uv_bake import _rasterize_frame_zbuffer
-
-    gt_m = np.asarray(gt_fg_mask, dtype=np.bool_)
-    h, w = int(gt_m.shape[0]), int(gt_m.shape[1])
-    zbuf = _rasterize_frame_zbuffer(
-        np.asarray(fitted_vertices, dtype=np.float64),
-        np.asarray(faces, dtype=np.int64),
-        np.asarray(camera_k, dtype=np.float64),
-        np.asarray(extrinsics_w2c, dtype=np.float64),
-        h,
-        w,
-    )
-    pred_m = np.isfinite(zbuf)
-    union = int(np.sum(pred_m | gt_m))
-    if union == 0:
-        return 0.0
-    inter = int(np.sum(pred_m & gt_m))
-    return float(inter / union)
-
-
-def render_textured_head_view(
-    template: CanonicalHeadTemplate,
-    pbr_pack: FacialPBRPack,
-    camera: FaceCameraView,
-    light_suite: FaceLightSuite,
-    *,
-    id_coeffs: np.ndarray | None = None,
-    expr_weights: dict[str, float] | None = None,
-    add_glasses_occluder: bool = False,
-    background_rgb: tuple[float, float, float] = (0.06, 0.07, 0.09),
-    renderer: FaceRendererBackend = "preview_sw",
-) -> tuple[np.ndarray, np.ndarray, dict[str, Any]]:
-    """Render a 3D UV-textured facial head under ``camera`` and ``light_suite``."""
-    gbuf = rasterize_head_gbuffer(template, camera, id_coeffs=id_coeffs, expr_weights=expr_weights)
-    return shade_head_gbuffer(
-        gbuf,
-        pbr_pack,
-        light_suite,
-        add_glasses_occluder=add_glasses_occluder,
-        background_rgb=background_rgb,
-        renderer=renderer,
-    )
-
-
-def build_frame_hints_from_views(
-    gt_head: SynthesizedHeadGT,
-    views: Sequence[FaceCameraView],
-    fg_masks: Sequence[np.ndarray],
-    *,
-    glasses_occluder_masks: Sequence[np.ndarray] | None = None,
-) -> list[FrameHint]:
-    """Construct calibrated studio ``FrameHint`` metadata (2D projected landmarks + cameras)."""
-    hints: list[FrameHint] = []
-    tpl = gt_head.template
-    for i, (cam, fg) in enumerate(zip(views, fg_masks, strict=True)):
-        ew = cam.expr_dict()
-        expr_vec = (
-            np.array([float(ew.get(n, 0.0)) for n in tpl.expr_names], dtype=np.float32)
-            if ew
-            else None
-        )
-        verts = tpl.deform(id_coeffs=gt_head.id_coeffs, expr_coeffs=expr_vec).astype(np.float64)
-        lmk_3d = tpl.evaluate_landmarks(verts)
-        lmk_2d, _ = _project_points(lmk_3d, cam.k_array(), cam.w2c_array())
-        parsing = np.where(fg, 1, 0).astype(np.uint8)
-        if glasses_occluder_masks is not None and i < len(glasses_occluder_masks):
-            parsing[glasses_occluder_masks[i]] = 6  # CelebAMask-HQ eyeglasses class
-        hints.append(
-            FrameHint(
-                landmarks_2d=lmk_2d.astype(np.float32),
-                parsing_mask=parsing,
-                yaw_deg=float(cam.azimuth_deg),
-                pitch_deg=float(cam.elevation_deg),
-                roll_deg=0.0,
-                arkit_weights=ew if ew else None,
-                camera_matrix=cam.k_array().astype(np.float32),
-                extrinsics_w2c=cam.w2c_array().astype(np.float32),
-            )
-        )
-    return hints
-
-
-@dataclass
-class FaceBenchmarkBundle:
-    """Materialized or in-memory Track A 3D->2D input + physically isolated eval bundle."""
-
-    asset_id: str
-    gt_head: SynthesizedHeadGT
-    input_rig: FaceCameraRigPreset
-    input_views: list[FaceCameraView]
-    eval_views: list[FaceCameraView]
-    input_renders_by_light: dict[str, list[np.ndarray]]
-    input_masks_by_light: dict[str, list[np.ndarray]]
-    input_hints_by_light: dict[str, list[FrameHint]]
-    eval_gt_renders: dict[str, list[np.ndarray]]  # light_name -> list of (H,W,3) for eval_views
-    eval_gt_masks: dict[str, list[np.ndarray]]
-    min_view_separation_deg: float
-    eval_gbuffers: list[HeadGBuffer] = field(default_factory=list)
-    input_dir: Path | None = None
-    eval_dir: Path | None = None
-
-
-def render_face_benchmark_bundle(
-    gt_head: SynthesizedHeadGT,
-    *,
-    input_rig: FaceCameraRigPreset = "rig_5v_arc",
-    input_lights: Sequence[str] = ("Light-LeftKey", "Light-RightKey"),
-    eval_lights: Sequence[str] = (
-        "Eval-Studio-3Point",
-        "Eval-Opposite-Hard",
-        "Eval-Overcast-HDRI",
-        "Eval-Rim-Backlight-SSS",
-    ),
-    render_size: int = 128,
-    orbit_frames: int = 8,
-    add_glasses_occluder: bool = False,
-    output_root: str | Path | None = None,
-    renderer: FaceRendererBackend = "preview_sw",
-) -> FaceBenchmarkBundle:
-    """Render Track A 3D GT head into isolated ``views_input/`` and ``views_eval/`` bundles."""
-    in_views = build_face_camera_rig(
-        input_rig, width=render_size, height=render_size, orbit_frames=orbit_frames
-    )
-    ev_views = build_face_camera_rig("rig_eval_novel_8v", width=render_size, height=render_size)
-
-    in_dir: Path | None = None
-    ev_dir: Path | None = None
-    if output_root is not None:
-        root = Path(output_root) / gt_head.asset_id
-        in_dir = root / "views_input"
-        ev_dir = root / "views_eval"
-        in_dir.mkdir(parents=True, exist_ok=True)
-        ev_dir.mkdir(parents=True, exist_ok=True)
-
-    # Enforce NEG-FT08 isolation before rendering a single pixel
-    min_sep = assert_face_eval_isolated(
-        in_views,
-        ev_views,
-        input_light_names=input_lights,
-        eval_light_names=eval_lights,
-        input_dir=in_dir,
-        eval_dir=ev_dir,
-    )
-
-    # Rasterize geometry ONCE per camera view and reuse G-buffer across all lighting suites!
-    in_gbuffers = [
-        rasterize_head_gbuffer(gt_head.template, cam, id_coeffs=gt_head.id_coeffs)
-        for cam in in_views
-    ]
-    ev_gbuffers = [
-        rasterize_head_gbuffer(gt_head.template, cam, id_coeffs=gt_head.id_coeffs)
-        for cam in ev_views
-    ]
-
-    in_renders: dict[str, list[np.ndarray]] = {}
-    in_masks: dict[str, list[np.ndarray]] = {}
-    in_hints: dict[str, list[FrameHint]] = {}
-    for l_name in input_lights:
-        suite = INPUT_LIGHT_SUITES[l_name]
-        imgs: list[np.ndarray] = []
-        masks: list[np.ndarray] = []
-        for cam, gbuf in zip(in_views, in_gbuffers, strict=True):
-            rgb, fg, _ = shade_head_gbuffer(
-                gbuf,
-                gt_head.gt_pack,
-                suite,
-                add_glasses_occluder=add_glasses_occluder,
-                renderer=renderer,
-            )
-            imgs.append(rgb)
-            masks.append(fg)
-            if in_dir is not None:
-                l_dir = in_dir / l_name
-                l_dir.mkdir(parents=True, exist_ok=True)
-                u8 = np.clip(np.round(linear_to_srgb(rgb) * 255.0), 0, 255).astype(np.uint8)
-                _write_png_stdlib(l_dir / f"{cam.view_index:02d}_{cam.name}.png", u8)
-        in_renders[l_name] = imgs
-        in_masks[l_name] = masks
-        in_hints[l_name] = build_frame_hints_from_views(gt_head, in_views, masks)
-
-    ev_renders: dict[str, list[np.ndarray]] = {}
-    ev_masks: dict[str, list[np.ndarray]] = {}
-    for l_name in eval_lights:
-        suite = EVAL_LIGHT_SUITES[l_name]
-        imgs = []
-        masks = []
-        for cam, gbuf in zip(ev_views, ev_gbuffers, strict=True):
-            rgb, fg, _ = shade_head_gbuffer(
-                gbuf,
-                gt_head.gt_pack,
-                suite,
-                add_glasses_occluder=False,
-                renderer=renderer,
-            )
-            imgs.append(rgb)
-            masks.append(fg)
-            if ev_dir is not None:
-                l_dir = ev_dir / l_name
-                l_dir.mkdir(parents=True, exist_ok=True)
-                u8 = np.clip(np.round(linear_to_srgb(rgb) * 255.0), 0, 255).astype(np.uint8)
-                _write_png_stdlib(l_dir / f"{cam.view_index:02d}_{cam.name}.png", u8)
-        ev_renders[l_name] = imgs
-        ev_masks[l_name] = masks
-
-    if output_root is not None:
-        meta_p = Path(output_root) / gt_head.asset_id / "bundle_meta.json"
-        meta_p.write_text(
-            json.dumps(
-                {
-                    "asset_id": gt_head.asset_id,
-                    "skin_profile": gt_head.skin_profile,
-                    "input_rig": input_rig,
-                    "input_lights": list(input_lights),
-                    "eval_lights": list(eval_lights),
-                    "min_view_separation_deg": round(min_sep, 3),
-                    "input_views": [v.to_dict() for v in in_views],
-                    "eval_views": [v.to_dict() for v in ev_views],
-                },
-                indent=2,
-            ),
-            encoding="utf-8",
-        )
-
-    return FaceBenchmarkBundle(
-        asset_id=gt_head.asset_id,
-        gt_head=gt_head,
-        input_rig=input_rig,
-        input_views=in_views,
-        eval_views=ev_views,
-        input_renders_by_light=in_renders,
-        input_masks_by_light=in_masks,
-        input_hints_by_light=in_hints,
-        eval_gt_renders=ev_renders,
-        eval_gt_masks=ev_masks,
-        min_view_separation_deg=min_sep,
-        eval_gbuffers=ev_gbuffers,
-        input_dir=in_dir,
-        eval_dir=ev_dir,
     )
 
 
