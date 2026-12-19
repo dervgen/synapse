@@ -1,5 +1,5 @@
 version = 1
-revision = 5
+revision = 3
 requires-python = ">=3.12"
 resolution-markers = [
     "python_full_version >= '3.15'",
@@ -620,11 +620,11 @@ provides-extras = ["gpu", "vision", "geo"]
 
 [[package]]
 name = "dervgen-wgp"
-version = "0.7.3"
+version = "0.10.1"
 source = { registry = "https://pypi.dervgen.com/simple/" }
-sdist = { url = "https://pypi.dervgen.com/packages/dervgen_wgp-0.7.3.tar.gz", hash = "sha256:3af8cf582d1d6ab78208e493b6d75038261e3b6d49916304701d185bde7e9160" }
+sdist = { url = "https://pypi.dervgen.com/packages/dervgen_wgp-0.10.1.tar.gz", hash = "sha256:7562f1c2c76b75a9b13ab2c78fc3faf0c0a08892cc70c1e3670bdeef7f89246c" }
 wheels = [
-    { url = "https://pypi.dervgen.com/packages/dervgen_wgp-0.7.3-py3-none-any.whl", hash = "sha256:9448cbb14de4502bac7b441d349d624441493c5409a352cc371802f47ae26fad" },
+    { url = "https://pypi.dervgen.com/packages/dervgen_wgp-0.10.1-py3-none-any.whl", hash = "sha256:2dd7318124a84bf0b9e752fc8b438010bd74f4bd134a5ca833acc48a9cd3b5d4" },
 ]
 
 [[package]]
@@ -2978,6 +2978,7 @@ name = "synapse"
 version = "9.0.2"
 source = { editable = "." }
 dependencies = [
+    { name = "jsonschema" },
     { name = "numpy" },
     { name = "pydantic" },
 ]
@@ -2999,8 +3000,10 @@ full = [
     { name = "accelerate" },
     { name = "aether-py" },
     { name = "aether-traceboard" },
+    { name = "dervgen-wgp" },
     { name = "diffusers" },
     { name = "drjit" },
+    { name = "fulgur" },
     { name = "huggingface-hub" },
     { name = "hypothesis" },
     { name = "jsonschema" },
@@ -3067,12 +3070,13 @@ requires-dist = [
     { name = "accelerate", marker = "extra == 'gpu'", specifier = ">=0.33.0" },
     { name = "aether-py", marker = "extra == 'geo'", specifier = ">=0.29.0" },
     { name = "aether-traceboard", marker = "extra == 'traceboard'", specifier = ">=0.8.1" },
-    { name = "dervgen-wgp", marker = "extra == 'wgp'", specifier = ">=0.7.1" },
+    { name = "dervgen-wgp", marker = "extra == 'wgp'", specifier = ">=0.10.1" },
     { name = "diffusers", marker = "extra == 'gpu'", specifier = ">=0.30.0" },
     { name = "drjit", marker = "extra == 'invrender'", specifier = ">=0.4.5" },
     { name = "fulgur", marker = "extra == 'fulgur'", specifier = ">=1.20.1" },
     { name = "huggingface-hub", marker = "extra == 'gpu'", specifier = ">=0.24.0" },
     { name = "hypothesis", marker = "extra == 'dev'", specifier = ">=6.100.0" },
+    { name = "jsonschema", specifier = ">=4.21.0" },
     { name = "jsonschema", marker = "extra == 'dev'", specifier = ">=4.21.0" },
     { name = "mitsuba", marker = "extra == 'invrender'", specifier = ">=3.5.0" },
     { name = "mujoco", marker = "extra == 'physics'", specifier = ">=3.2.0" },
@@ -3089,7 +3093,7 @@ requires-dist = [
     { name = "ruff", marker = "extra == 'dev'" },
     { name = "safetensors", marker = "extra == 'train'", specifier = ">=0.4.0" },
     { name = "scipy", marker = "extra == 'metrics'", specifier = ">=1.10.0" },
-    { name = "synapse", extras = ["image", "metrics", "gpu", "mesh", "invrender", "train", "traceboard", "physics", "geo", "dev"], marker = "extra == 'full'", editable = "." },
+    { name = "synapse", extras = ["image", "metrics", "gpu", "mesh", "invrender", "train", "traceboard", "physics", "geo", "wgp", "fulgur", "dev"], marker = "extra == 'full'", editable = "." },
     { name = "torch", marker = "extra == 'gpu'", specifier = ">=2.0.0" },
     { name = "torchvision", marker = "extra == 'gpu'" },
     { name = "transformers", marker = "extra == 'gpu'", specifier = ">=4.44.0" },

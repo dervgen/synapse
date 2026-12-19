@@ -3,37 +3,37 @@
 from __future__ import annotations
 
 import argparse
-import hashlib
-import hmac
 import importlib
 import importlib.metadata
-import ipaddress
 import json
 import logging
 import os
 import sys
 import threading
 import time
-import urllib.error
-import urllib.parse
 import uuid
 from collections import OrderedDict
 from collections.abc import Callable
 from http import HTTPStatus
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any
 
 from pydantic import ValidationError
 from synapse.errors import NotImplementedStageError
 
+from dervgen_serving._http_handler import (
+    _MAX_BODY_BYTES as _MAX_BODY_BYTES,
+)
+from dervgen_serving._http_handler import (
+    ServingHTTPServer as ServingHTTPServer,
+)
+from dervgen_serving._http_handler import (
+    _ServingRequestHandler as _ServingRequestHandler,
+)
 from dervgen_serving._server_security import (
     _DEFAULT_CORS_ORIGINS as _DEFAULT_CORS_ORIGINS,
 )
 from dervgen_serving._server_security import (
-    _assert_non_loopback_auth,
-    _is_cors_origin_allowed,
-    _resolve_cors_allowed_origins,
     _validate_adapter_commercial_policy,
     _ValidatedAdapterRegistry,
 )
@@ -43,18 +43,7 @@ from dervgen_serving.adapters import (
     build_default_adapters,
 )
 from dervgen_serving.cas import resolve_cas_dir
-from dervgen_serving.clip_embedding import (
-    EMBEDDING_VRAM_GB,
-    CatalogEmbeddingService,
-    EmbeddingWeightsUnavailableError,
-    UnsafeMediaRequestError,
-    build_vault_callback_payload,
-    collect_image_payloads,
-    parse_multipart_images,
-    post_catalog_embedding_callback,
-    resolve_callback_secret,
-    validate_outbound_url,
-)
+from dervgen_serving.clip_embedding import EMBEDDING_VRAM_GB, CatalogEmbeddingService
 from dervgen_serving.schemas import (
     SERVING_SERVICES,
     STUDIO_MODEL_PROFILES,
@@ -63,14 +52,7 @@ from dervgen_serving.schemas import (
     ServingResponse,
 )
 from dervgen_serving.studio_adapters import CommercialLicenseViolationError
-from dervgen_serving.synapse_contract import (
-    HEADER_DERVGEN_CONTRACT,
-    ROUTE_SYNAPSE_JOBS_PREFIX,
-    SYNAPSE_CONTRACT_ROUTES,
-    SYNAPSE_CONTRACT_VERSION,
-    SynapseContractJobStore,
-    dispatch_synapse_contract_request,
-)
+from dervgen_serving.synapse_contract import SynapseContractJobStore
 from dervgen_serving.vram_manager import (
     InsufficientVramError,
     VRAMBudgetManager,
@@ -82,7 +64,6 @@ logger = logging.getLogger("dervgen_serving.server")
 
 _RECENT_RECEIPTS_CAP = 16
 _MAX_IDEMPOTENCY = 512
-_MAX_BODY_BYTES = 32 * 1024 * 1024
 _DEFAULT_SERVING_VERSION = "1.1.2"
 
 
@@ -309,7 +290,6 @@ class ServingEngine:
         effective_params = dict(req.params)
         if req.fauna_archetype is not None and "fauna_archetype" not in effective_params:
             effective_params["fauna_archetype"] = req.fauna_archetype
-        # Server-authoritative mock & strict_real_3d policies cannot be weakened by HTTP clients.
         if not self.allow_mock and effective_params.get("allow_mock") is True:
             effective_params["allow_mock"] = False
         if (
@@ -320,7 +300,6 @@ class ServingEngine:
         if self.strict_real_3d and not self.allow_mock:
             effective_params["strict_real_3d"] = True
         if self.commercial_only is True:
-            # Server-level commercial firewall is strictly non-overridable by per-request params.
             effective_params["commercial_only"] = True
             effective_params["allow_non_commercial"] = False
         else:
@@ -605,628 +584,6 @@ class ServingEngine:
             )
             return int(HTTPStatus.NOT_FOUND), missing.model_dump()
         return int(HTTPStatus.OK), job.model_dump()
-
-
-class ServingHTTPServer(ThreadingHTTPServer):
-    """Threaded HTTP server carrying a bound :class:`ServingEngine`."""
-
-    allow_reuse_address = True
-    daemon_threads = True
-
-    def __init__(
-        self,
-        server_address: tuple[str, int],
-        engine: ServingEngine,
-        *,
-        auth_token: str | None = None,
-        cors_allowed_origins: tuple[str, ...] | None = None,
-        allow_unauthenticated_non_loopback: bool = False,
-    ) -> None:
-        self.engine = engine
-        self.auth_token: str = (
-            auth_token.strip()
-            if auth_token is not None
-            else os.environ.get("DERVGEN_SERVING_AUTH_TOKEN", "").strip()
-        )
-        _assert_non_loopback_auth(
-            server_address[0],
-            self.auth_token,
-            allow_unauthenticated_non_loopback=allow_unauthenticated_non_loopback,
-        )
-        self.cors_allowed_origins: tuple[str, ...] = _resolve_cors_allowed_origins(
-            cors_allowed_origins
-        )
-        super().__init__(server_address, _ServingRequestHandler)
-
-    def server_close(self) -> None:
-        """Close socket and worker pool cleanly."""
-        self.engine.close()
-        super().server_close()
-
-
-class _ServingRequestHandler(BaseHTTPRequestHandler):
-    """Minimal HTTP/1.1 handler for /healthz and /v1/{service}[/jobs]."""
-
-    protocol_version = "HTTP/1.1"
-    server: ServingHTTPServer
-
-    def log_message(self, format: str, *args: Any) -> None:  # noqa: A002
-        logger.debug(format, *args)
-
-    def _emit_cors_headers(self) -> bool:
-        """Emit explicit CORS headers only when the request Origin matches the allowlist."""
-        origin = self.headers.get("Origin", "").strip()
-        if not origin:
-            return True
-        if _is_cors_origin_allowed(origin, self.server.cors_allowed_origins):
-            self.send_header("Access-Control-Allow-Origin", origin)
-            self.send_header("Vary", "Origin")
-            self.send_header("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
-            self.send_header(
-                "Access-Control-Allow-Headers", "Content-Type, Authorization, Idempotency-Key"
-            )
-            return True
-        return False
-
-    def _require_bearer_auth(self) -> bool:
-        """Enforce server-configured Bearer token auth; returns True if authorized."""
-        expected = self.server.auth_token
-        if not expected:
-            return True
-        raw_auth = self.headers.get("Authorization", "").strip()
-        prefix = "Bearer "
-        if not raw_auth.startswith(prefix):
-            self._send_json(
-                int(HTTPStatus.UNAUTHORIZED),
-                {
-                    "status": "error",
-                    "error_code": "ERR_UNAUTHORIZED",
-                    "error_message": "Missing or invalid Bearer Authorization header.",
-                },
-            )
-            return False
-        provided = raw_auth[len(prefix) :].strip()
-        if not hmac.compare_digest(provided, expected):
-            self._send_json(
-                int(HTTPStatus.UNAUTHORIZED),
-                {
-                    "status": "error",
-                    "error_code": "ERR_UNAUTHORIZED",
-                    "error_message": "Invalid Bearer Authorization token.",
-                },
-            )
-            return False
-        return True
-
-    def _send_json(
-        self,
-        status_code: int,
-        body: dict[str, Any],
-        *,
-        extra_headers: dict[str, str] | None = None,
-    ) -> None:
-        raw = json.dumps(body, default=str).encode("utf-8")
-        self.send_response(status_code)
-        self.send_header("Content-Type", "application/json; charset=utf-8")
-        self.send_header("Content-Length", str(len(raw)))
-        if extra_headers:
-            for h_key, h_val in extra_headers.items():
-                self.send_header(h_key, h_val)
-        self._emit_cors_headers()
-        traceparent = self.headers.get("traceparent")
-        if traceparent:
-            self.send_header("traceparent", traceparent)
-        self.end_headers()
-        self.wfile.write(raw)
-
-    def do_OPTIONS(self) -> None:
-        """Handle CORS preflight for explicitly allowlisted browser/Electron clients."""
-        origin = self.headers.get("Origin", "").strip()
-        if origin and not _is_cors_origin_allowed(origin, self.server.cors_allowed_origins):
-            self._send_json(
-                int(HTTPStatus.FORBIDDEN),
-                {
-                    "status": "error",
-                    "error_code": "ERR_CORS_ORIGIN_FORBIDDEN",
-                    "error_message": f"Origin '{origin}' is not in the allowed CORS origin list.",
-                },
-            )
-            return
-        self.send_response(int(HTTPStatus.NO_CONTENT))
-        self._emit_cors_headers()
-        self.send_header("Content-Length", "0")
-        self.end_headers()
-
-    def _read_raw_body(self) -> bytes:
-        raw_len = self.headers.get("Content-Length", "0").strip()
-        try:
-            length = int(raw_len)
-        except ValueError as exc:
-            raise ValueError(f"Invalid Content-Length: {raw_len!r}") from exc
-        if length < 0 or length > _MAX_BODY_BYTES:
-            raise ValueError(f"Payload length {length} outside [0, {_MAX_BODY_BYTES}]")
-        if length == 0:
-            return b""
-        return self.rfile.read(length)
-
-    def _read_json_body(self) -> dict[str, Any]:
-        data = self._read_raw_body()
-        if not data:
-            return {}
-        parsed = json.loads(data.decode("utf-8"))
-        if not isinstance(parsed, dict):
-            raise ValueError("JSON body must be an object.")
-        return parsed
-
-    def _send_ndjson(self, status_code: int, events: Any) -> None:
-        from dervgen_serving._streaming import send_ndjson_chunked
-
-        send_ndjson_chunked(self, status_code, iter(events))
-
-    def do_GET(self) -> None:
-        """Handle ``GET /healthz``, ``GET /v1/models``, and ``GET /v1/jobs/{job_id}``."""
-        path = self.path.split("?", 1)[0].rstrip("/") or "/"
-        if path in ("/healthz", "/health"):
-            self._send_json(int(HTTPStatus.OK), self.server.engine.health())
-            return
-        if not self._require_bearer_auth():
-            return
-        if path == "/v1/models":
-            self._send_json(int(HTTPStatus.OK), self.server.engine.list_models())
-            return
-        if path.startswith(ROUTE_SYNAPSE_JOBS_PREFIX):
-            job_id = path[len(ROUTE_SYNAPSE_JOBS_PREFIX) :].strip()
-            receipt = self.server.engine._synapse_contract_jobs.get(job_id)
-            if receipt is None:
-                self._send_json(
-                    int(HTTPStatus.NOT_FOUND),
-                    {
-                        "contract_version": SYNAPSE_CONTRACT_VERSION,
-                        "state": "failed",
-                        "error": f"Unknown synapse contract job_id: {job_id}",
-                        "exit_code": 10,
-                        "training_allowed": False,
-                    },
-                    extra_headers={HEADER_DERVGEN_CONTRACT: SYNAPSE_CONTRACT_VERSION},
-                )
-                return
-            self._send_json(
-                int(HTTPStatus.OK),
-                receipt,
-                extra_headers={HEADER_DERVGEN_CONTRACT: SYNAPSE_CONTRACT_VERSION},
-            )
-            return
-        if path.startswith("/v1/reverse/jobs/"):
-            job_id = path[len("/v1/reverse/jobs/") :].strip()
-            with self.server.engine._lock:
-                receipt = self.server.engine._reverse_extract_jobs.get(job_id)
-            if receipt is None:
-                self._send_json(
-                    int(HTTPStatus.NOT_FOUND),
-                    {
-                        "status": "error",
-                        "error_message": f"Unknown reverse extraction job_id: {job_id}",
-                    },
-                )
-                return
-            self._send_json(int(HTTPStatus.OK), dict(receipt))
-            return
-        if path.startswith("/v1/jobs/"):
-            job_id = path[len("/v1/jobs/") :].strip()
-            if not job_id:
-                self._send_json(int(HTTPStatus.NOT_FOUND), {"error": "Missing job_id"})
-                return
-            code, payload = self.server.engine.get_job(job_id)
-            self._send_json(code, payload)
-            return
-        self._send_json(int(HTTPStatus.NOT_FOUND), {"error": f"Unknown path: {path}"})
-
-    def _handle_embedding_route(self, path: str) -> None:
-        """Handle RFC 0128 CLIP/DINOv2 embedding routes (multipart + JSON, SSRF & HMAC safe)."""
-        content_type = self.headers.get("Content-Type", "").strip()
-        multipart_images: list[bytes] | None = None
-        try:
-            if not path.endswith("/encode-text") and content_type.lower().startswith(
-                "multipart/form-data"
-            ):
-                raw_body = self._read_raw_body()
-                multipart_images, form_fields = parse_multipart_images(content_type, raw_body)
-                body: dict[str, Any] = dict(form_fields)
-            else:
-                body = self._read_json_body()
-        except Exception as exc:
-            self._send_json(
-                int(HTTPStatus.BAD_REQUEST),
-                {
-                    "status": "error",
-                    "error_code": "ERR_INVALID_REQUEST",
-                    "error_message": str(exc),
-                },
-            )
-            return
-
-        cb_url = str(body.get("callback_url", "")).strip()
-        embed_svc = self.server.engine.embedding_service
-        try:
-            if cb_url:
-                validate_outbound_url(cb_url, purpose="callback")
-            if path.endswith("/encode-text"):
-                result = self.server.engine.execute_embedding(
-                    "clip_embed",
-                    lambda: embed_svc.encode_text(str(body.get("text", ""))),
-                )
-            elif path.endswith("/encode-image"):
-                raw_imgs = (
-                    multipart_images
-                    if multipart_images is not None
-                    else collect_image_payloads(body)
-                )
-                result = self.server.engine.execute_embedding(
-                    "clip_embed",
-                    lambda: embed_svc.encode_images_clip(raw_imgs),
-                )
-            else:
-                raw_imgs = (
-                    multipart_images
-                    if multipart_images is not None
-                    else collect_image_payloads(body)
-                )
-                result = self.server.engine.execute_embedding(
-                    "dinov2_embed",
-                    lambda: embed_svc.encode_multiview_dinov2(raw_imgs),
-                )
-        except InsufficientVramError as exc:
-            self._send_json(
-                int(HTTPStatus.SERVICE_UNAVAILABLE),
-                {
-                    "status": "error",
-                    "error_code": "ERR_INSUFFICIENT_VRAM",
-                    "exit_code": 30,
-                    "error_message": str(exc),
-                },
-            )
-            return
-        except VramBusyRetryError as exc:
-            self._send_json(
-                int(HTTPStatus.SERVICE_UNAVAILABLE),
-                {
-                    "status": "error",
-                    "error_code": "ERR_VRAM_BUSY",
-                    "exit_code": 30,
-                    "error_message": str(exc),
-                },
-            )
-            return
-        except EmbeddingWeightsUnavailableError as exc:
-            self._send_json(
-                int(HTTPStatus.SERVICE_UNAVAILABLE),
-                {
-                    "status": "error",
-                    "error_code": exc.error_code,
-                    "exit_code": exc.exit_code,
-                    "error_message": str(exc),
-                    "agent_fix_hint": exc.agent_fix_hint,
-                },
-            )
-            return
-        except UnsafeMediaRequestError as exc:
-            self._send_json(
-                int(HTTPStatus.BAD_REQUEST),
-                {
-                    "status": "error",
-                    "error_code": exc.error_code,
-                    "error_message": str(exc),
-                },
-            )
-            return
-        except (ValueError, OSError) as exc:
-            self._send_json(
-                int(HTTPStatus.BAD_REQUEST),
-                {
-                    "status": "error",
-                    "error_code": "ERR_INVALID_REQUEST",
-                    "error_message": str(exc),
-                },
-            )
-            return
-
-        if cb_url:
-            cb_payload = build_vault_callback_payload(
-                asset_id=str(body.get("asset_id", "")),
-                version_id=str(body.get("version_id", "")),
-                result=result,
-            )
-            try:
-                cb_status = post_catalog_embedding_callback(
-                    cb_url,
-                    cb_payload,
-                    hmac_secret=resolve_callback_secret(),
-                )
-                result["callback_dispatched"] = True
-                result["callback_status"] = cb_status
-            except urllib.error.HTTPError as cb_exc:
-                logger.warning("Embedding callback HTTP error for %s: %s", cb_url, cb_exc)
-                result["callback_dispatched"] = False
-                result["callback_status"] = int(cb_exc.code)
-                result["callback_error"] = str(cb_exc)
-            except Exception as cb_exc:
-                logger.warning("Embedding callback delivery failed for %s: %s", cb_url, cb_exc)
-                result["callback_dispatched"] = False
-                result["callback_status"] = None
-                result["callback_error"] = str(cb_exc)
-        self._send_json(int(HTTPStatus.OK), result)
-
-    @staticmethod
-    def _validate_reverse_corpus_uri(raw_uri: str) -> str:
-        """Enforce canonical ``vault://`` or public ``https://`` corpus_uri (PLAN-0280 NEG-280-04)."""
-        uri = raw_uri.strip()
-        if not uri:
-            raise ValueError("corpus_uri must be a non-empty canonical vault:// or https:// URI.")
-        if any(ord(ch) < 32 or ch.isspace() for ch in uri):
-            raise ValueError("corpus_uri must not contain whitespace or control characters.")
-        if ".." in uri or "\\" in uri:
-            raise ValueError(
-                "corpus_uri must not contain path traversal segments ('..' or '\\\\')."
-            )
-        parsed = urllib.parse.urlsplit(uri)
-        scheme = parsed.scheme.lower()
-        if scheme not in ("vault", "https"):
-            raise ValueError(
-                f"Unsupported corpus_uri scheme '{scheme or '<none>'}': only 'vault://' and 'https://' are allowed."
-            )
-        if parsed.username or parsed.password:
-            raise ValueError("corpus_uri must not embed userinfo credentials.")
-        if scheme == "vault":
-            if not (parsed.netloc or parsed.path.lstrip("/")):
-                raise ValueError("vault:// corpus_uri must specify an object path.")
-            return uri
-        host = (parsed.hostname or "").strip().lower().rstrip(".")
-        if not host:
-            raise ValueError("https:// corpus_uri must include a valid hostname.")
-        if host in ("localhost", "ip6-localhost", "ip6-loopback") or host.endswith(
-            (".localhost", ".local", ".internal")
-        ):
-            raise ValueError(f"Blocked loopback/internal https host in corpus_uri: '{host}'.")
-        try:
-            addr = ipaddress.ip_address(host)
-        except ValueError:
-            addr = None
-        if addr is not None and (
-            addr.is_loopback
-            or addr.is_private
-            or addr.is_link_local
-            or addr.is_multicast
-            or addr.is_reserved
-            or addr.is_unspecified
-        ):
-            raise ValueError(f"Blocked non-public IP address in corpus_uri: '{host}'.")
-        return uri
-
-    def _handle_reverse_extract_route(self) -> None:
-        """Handle ``POST /v1/reverse/extract`` forwarded by grand-studio :8091 Go BFF (PLAN-0265 / PLAN-0280)."""
-        allowed_routes = frozenset(
-            {"fullbook_outline", "world_distill", "ingest_corpus", "ingest_script"}
-        )
-        try:
-            body = self._read_json_body()
-        except Exception as exc:
-            self._send_json(
-                int(HTTPStatus.BAD_REQUEST),
-                {"status": "error", "error_message": str(exc)},
-            )
-            return
-
-        work_id = str(body.get("work_id", "")).strip()
-        if not work_id:
-            self._send_json(
-                int(HTTPStatus.BAD_REQUEST),
-                {
-                    "status": "error",
-                    "error_message": "work_id and canonical vault:// or https:// corpus_uri are required.",
-                },
-            )
-            return
-        try:
-            corpus_uri = self._validate_reverse_corpus_uri(str(body.get("corpus_uri", "")))
-        except ValueError as exc:
-            self._send_json(
-                int(HTTPStatus.BAD_REQUEST),
-                {"status": "error", "error_message": str(exc)},
-            )
-            return
-
-        chapter_range = body.get("chapter_range")
-        if chapter_range is not None and (
-            not isinstance(chapter_range, list)
-            or len(chapter_range) != 2
-            or not all(isinstance(v, int) and not isinstance(v, bool) for v in chapter_range)
-            or chapter_range[0] < 1
-            or chapter_range[1] < chapter_range[0]
-        ):
-            self._send_json(
-                int(HTTPStatus.BAD_REQUEST),
-                {
-                    "status": "error",
-                    "error_message": "chapter_range must be a 2-element [start, end] integer list with 1 <= start <= end.",
-                },
-            )
-            return
-
-        genre_profiles = body.get("genre_profiles")
-        if genre_profiles is not None and (
-            not isinstance(genre_profiles, list)
-            or not all(isinstance(g, str) and g.strip() for g in genre_profiles)
-        ):
-            self._send_json(
-                int(HTTPStatus.BAD_REQUEST),
-                {
-                    "status": "error",
-                    "error_message": "genre_profiles must be a list of non-empty strings.",
-                },
-            )
-            return
-
-        raw_route = body.get("extraction_route", "fullbook_outline")
-        extraction_route = str(raw_route).strip() if raw_route is not None else "fullbook_outline"
-        if not extraction_route:
-            extraction_route = "fullbook_outline"
-        if extraction_route not in allowed_routes:
-            self._send_json(
-                int(HTTPStatus.BAD_REQUEST),
-                {
-                    "status": "error",
-                    "error_message": (
-                        f"Unsupported extraction_route '{extraction_route}'. "
-                        f"Allowed: {sorted(allowed_routes)}."
-                    ),
-                },
-            )
-            return
-        tenant_id = str(body.get("tenant_id", "")).strip()
-
-        from synapse.reverse import __name__ as reverse_pkg_name
-        from synapse.reverse import chunk_chapters_and_scenes, detect_genre_profiles
-
-        digest = hashlib.sha256(
-            json.dumps(
-                {
-                    "work_id": work_id,
-                    "corpus_uri": corpus_uri,
-                    "tenant_id": tenant_id,
-                    "extraction_route": extraction_route,
-                    "chapter_range": chapter_range,
-                    "genre_profiles": genre_profiles,
-                },
-                sort_keys=True,
-                separators=(",", ":"),
-            ).encode("utf-8")
-        ).hexdigest()[:16]
-        job_id = f"synrev_{digest}"
-
-        receipt: dict[str, Any] = {
-            "status": "accepted",
-            "job_id": job_id,
-            "work_id": work_id,
-            "corpus_uri": corpus_uri,
-            "tenant_id": tenant_id,
-            "extraction_route": extraction_route,
-            "chapter_range": chapter_range,
-            "genre_profiles": genre_profiles or [],
-            "backend": reverse_pkg_name,
-            "poll_url": f"/v1/reverse/jobs/{job_id}",
-            "created_at_unix": round(time.time(), 3),
-        }
-
-        inline_text = body.get("inline_corpus_text")
-        if inline_text is not None:
-            if not isinstance(inline_text, str) or not inline_text.strip():
-                self._send_json(
-                    int(HTTPStatus.BAD_REQUEST),
-                    {
-                        "status": "error",
-                        "error_message": "inline_corpus_text must be a non-empty string when provided.",
-                    },
-                )
-                return
-            chapters = chunk_chapters_and_scenes(inline_text)
-            detected = detect_genre_profiles(inline_text)
-            receipt["status"] = "completed"
-            receipt["summary"] = {
-                "chapter_count": len(chapters),
-                "detected_genre_profiles": list(detected),
-            }
-
-        with self.server.engine._lock:
-            self.server.engine._reverse_extract_jobs[job_id] = receipt
-            self.server.engine._reverse_extract_jobs.move_to_end(job_id)
-            while len(self.server.engine._reverse_extract_jobs) > 1024:
-                self.server.engine._reverse_extract_jobs.popitem(last=False)
-
-        http_status = (
-            int(HTTPStatus.OK) if receipt["status"] == "completed" else int(HTTPStatus.ACCEPTED)
-        )
-        self._send_json(http_status, receipt)
-
-    def _handle_synapse_contract_route(self, path: str) -> None:
-        """Handle RFC 0155 ``dervgen.synapse_service.v1`` contract routes."""
-        try:
-            body = self._read_json_body()
-        except Exception as exc:
-            self._send_json(
-                int(HTTPStatus.BAD_REQUEST),
-                {
-                    "contract_version": SYNAPSE_CONTRACT_VERSION,
-                    "state": "failed",
-                    "error": str(exc),
-                    "exit_code": 10,
-                    "training_allowed": False,
-                },
-                extra_headers={HEADER_DERVGEN_CONTRACT: SYNAPSE_CONTRACT_VERSION},
-            )
-            return
-        status_code, resp_body = dispatch_synapse_contract_request(
-            path,
-            body,
-            job_store=self.server.engine._synapse_contract_jobs,
-        )
-        self._send_json(
-            status_code,
-            resp_body,
-            extra_headers={HEADER_DERVGEN_CONTRACT: SYNAPSE_CONTRACT_VERSION},
-        )
-
-    def do_POST(self) -> None:
-        """Handle ``POST /v1/{service}`` and ``POST /v1/{service}/jobs[?stream=ndjson]``."""
-        if not self._require_bearer_auth():
-            return
-        path_only, _, query = self.path.partition("?")
-        path = path_only.rstrip("/")
-        if path in SYNAPSE_CONTRACT_ROUTES:
-            self._handle_synapse_contract_route(path)
-            return
-        if path == "/v1/reverse/extract":
-            self._handle_reverse_extract_route()
-            return
-        if path in (
-            "/encode-text",
-            "/v1/clip/encode-text",
-            "/encode-image",
-            "/v1/clip/encode-image",
-            "/encode-shape-768",
-            "/v1/dinov2/encode-multiview",
-        ):
-            self._handle_embedding_route(path)
-            return
-        if not path.startswith("/v1/"):
-            self._send_json(int(HTTPStatus.NOT_FOUND), {"error": f"Unknown path: {path}"})
-            return
-        parts = [p for p in path[len("/v1/") :].split("/") if p]
-        if not parts:
-            self._send_json(int(HTTPStatus.NOT_FOUND), {"error": "Missing service name"})
-            return
-        try:
-            body = self._read_json_body()
-        except Exception as exc:
-            self._send_json(
-                int(HTTPStatus.BAD_REQUEST),
-                {"status": "error", "error_message": str(exc)},
-            )
-            return
-
-        if len(parts) == 1:
-            idem = self.headers.get("Idempotency-Key", "")
-            code, resp = self.server.engine.infer(parts[0], body, idempotency_key=idem)
-            self._send_json(code, resp)
-            return
-        if len(parts) == 2 and parts[1] == "jobs":
-            if "stream=ndjson" in query:
-                code, event_iter = self.server.engine.iter_job_events(parts[0], body)
-                self._send_ndjson(code, event_iter)
-                return
-            code, resp = self.server.engine.submit_job(parts[0], body)
-            self._send_json(code, resp)
-            return
-        self._send_json(int(HTTPStatus.NOT_FOUND), {"error": f"Unknown path: {path}"})
 
 
 def create_http_server(

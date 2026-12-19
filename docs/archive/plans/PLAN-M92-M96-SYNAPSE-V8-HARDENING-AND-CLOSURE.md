@@ -88,7 +88,7 @@ flowchart TD
 #### `PR-M92-01`: Serving & Morph 安全止血、RCE 消除与 `NG-1` 边界回收
 - **分支**: `fix/m92-01-serving-security-and-boundary` · **波次**: `W77` · **预估规模**: ~480 行 · **关闭差距**: `GAP-SEC-01`, `GAP-SEC-02`, `GAP-SEC-03`
 - **精确改动清单**:
-  1. [python/dervgen_serving/morph_http.py](../../../python/dervgen_serving/morph_http.py)（`L335-361`）与 [python/dervgen_serving/server.py](../../../python/dervgen_serving/server.py)（`L828-841`）：移除从 HTTP 请求体读取 `forgekit_mcp_cmd` 执行外部 shell 的代码路径，所有 `output_glb`/`output_contact_sheet`/`base_asset_uri` 强制约束于服务端白名单根目录（`is_relative_to` + 祖先 symlink 检查），所有出站 URL 强制过 `validate_outbound_url`；
+  1. `python/dervgen_serving/morph_http.py`（已移除）（`L335-361`）与 [python/dervgen_serving/server.py](../../../python/dervgen_serving/server.py)（`L828-841`）：移除从 HTTP 请求体读取 `forgekit_mcp_cmd` 执行外部 shell 的代码路径，所有 `output_glb`/`output_contact_sheet`/`base_asset_uri` 强制约束于服务端白名单根目录（`is_relative_to` + 祖先 symlink 检查），所有出站 URL 强制过 `validate_outbound_url`；
   2. [python/synapse/cli/_morph.py](../../../python/synapse/cli/_morph.py)（`L165, 483-513`）：移除 `synapse morph --serve` 启动阻塞 `dervgen_serving.server` 子进程与反向导入（恢复 `synapse` 零常驻服务与单向依赖）；
   3. [python/dervgen_serving/server.py](../../../python/dervgen_serving/server.py)（`L645-659`）、[python/dervgen_serving/adapters.py](../../../python/dervgen_serving/adapters.py)（`L213, 444, 1435, 2182, 1541`）与 [python/dervgen_serving/studio_adapters.py](../../../python/dervgen_serving/studio_adapters.py)（`L1130, 1590, 2433, 3192`）：
      - 锁死服务端权威 `allow_mock` 与 `strict_real_3d`（忽略或以 HTTP `400` 拒绝请求体试图降级安全开关的参数）；
@@ -123,7 +123,7 @@ flowchart TD
 - **分支**: `fix/m92-03-purge-fake-green-and-self-comparisons` · **波次**: `W77` · **预估规模**: ~520 行 · **关闭差距**: `GAP-FAKE-01`, `GAP-FAKE-02`, `GAP-FAKE-03`, `GAP-FAKE-04`
 - **精确改动清单**:
   1. [recon/face_tex/pipeline.py](../../../python/synapse/recon/face_tex/pipeline.py)（`L115-124`）：将 `compute_light_flip_invariance(pack.albedo, pack.albedo, high_vis)` 修复为比较补全前 `delit_albedo` vs 补全后 `pack.albedo`，并移除 `min(1.5, ...)` 封顶；
-  2. [dervgen_serving/morph_http.py](../../../python/dervgen_serving/morph_http.py)（`L132-254`）与 [morph/mcp_executor.py](../../../python/synapse/morph/mcp_executor.py)（`L1266, 1324-1388, 1446-1452`）：彻底删除由 `sil_iou` 乘常数构造 `ssim`/`lpips` 以及全部硬编码通过字段（`faceJevCriticScore=max(0.85, ssim)`, `microsurface_b256_passed=True`, `digitCount=5` 等），未实测项一律输出 `None` 并显式标 `measured=False`；修复 `mcp_executor.py:1324-1334` DINOv2 改为比较“变形后渲染图 vs 目标参考图”；
+  2. `dervgen_serving/morph_http.py`（已移除）（`L132-254`）与 [morph/mcp_executor.py](../../../python/synapse/morph/mcp_executor.py)（`L1266, 1324-1388, 1446-1452`）：彻底删除由 `sil_iou` 乘常数构造 `ssim`/`lpips` 以及全部硬编码通过字段（`faceJevCriticScore=max(0.85, ssim)`, `microsurface_b256_passed=True`, `digitCount=5` 等），未实测项一律输出 `None` 并显式标 `measured=False`；修复 `mcp_executor.py:1324-1334` DINOv2 改为比较“变形后渲染图 vs 目标参考图”；
   3. [recon/delight.py](../../../python/synapse/recon/delight.py)（`L200-215`）：用 SH 辐照度重建 `albedo * sh_shading` 计算真实 `specular_map` 与 `delta_e_residual`，消除 `(rad/shading)*shading == rad` 恒等式；
   4. [recon/multiview.py](../../../python/synapse/recon/multiview.py)（`L1413-1426`）：移除 `_FoundaryGen3DAdapter` 静默回退 1500+ 顶点 UV 球（缺真实服务显式抛 `BackendUnavailableError(30)` 并透传编码后关键帧）；修复 [recon/pipeline.py](../../../python/synapse/recon/pipeline.py)（`L623-627, 678-680`）禁止自对比深度与伪造 `jev_score`；
   5. [couture/bench.py](../../../python/synapse/couture/bench.py)（`L589-602, 770-774, 839-841, 889`）：移除用粗糙度 `.npy` 冒充法线 HF 能量、移除缺 `TANGENT` 伪造通过、移除向上钳位 `hf_energy`、升级 `G-CHS-03` 采样实际 Albedo 贴图；
