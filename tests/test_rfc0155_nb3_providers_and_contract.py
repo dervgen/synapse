@@ -9,6 +9,7 @@ import threading
 import urllib.error
 import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
 from typing import Any
 
 import numpy as np
@@ -203,8 +204,8 @@ def test_dervgen_serving_synapse_contract_v1_routes_and_exit_mapping() -> None:
             assert err_body["exit_code"] == 42
             assert err_body["training_allowed"] is False
 
-        # 3. POST /v1/synapse/jobs -> GET /v1/synapse/jobs/{id} receipt roundtrip + 404 on unknown id
-        req_job = urllib.request.Request(
+        # 3. Unregistered kind on POST /v1/synapse/jobs MUST fail closed (501 / ExitCode 50; NEG-M104-04)
+        req_unimpl = urllib.request.Request(
             f"http://127.0.0.1:{port}{ROUTE_SYNAPSE_JOBS}",
             data=json.dumps(
                 {
@@ -217,23 +218,14 @@ def test_dervgen_serving_synapse_contract_v1_routes_and_exit_mapping() -> None:
             headers={"Content-Type": "application/json"},
             method="POST",
         )
-        with urllib.request.urlopen(req_job, timeout=5) as resp_job:
-            assert resp_job.status == 200
-            assert resp_job.headers.get(HEADER_DERVGEN_CONTRACT) == SYNAPSE_CONTRACT_VERSION
-            created = json.loads(resp_job.read().decode("utf-8"))
-            job_id = created["job_id"]
-            assert job_id.startswith("synjob_")
-            assert created["state"] == "queued"
+        with pytest.raises(urllib.error.HTTPError) as exc_unimpl:
+            urllib.request.urlopen(req_unimpl, timeout=5)
+        assert exc_unimpl.value.code == 501
+        unimpl_body = json.loads(exc_unimpl.value.read().decode("utf-8"))
+        assert unimpl_body["exit_code"] == 50
+        assert unimpl_body["state"] == "failed"
 
-        with urllib.request.urlopen(
-            f"http://127.0.0.1:{port}/v1/synapse/jobs/{job_id}", timeout=5
-        ) as resp_get:
-            assert resp_get.status == 200
-            assert resp_get.headers.get(HEADER_DERVGEN_CONTRACT) == SYNAPSE_CONTRACT_VERSION
-            fetched = json.loads(resp_get.read().decode("utf-8"))
-            assert fetched["job_id"] == job_id
-            assert fetched["kind"] == "recon_3d"
-
+        # 3b. Unknown job receipt lookup -> 404
         with pytest.raises(urllib.error.HTTPError) as exc_404:
             urllib.request.urlopen(
                 f"http://127.0.0.1:{port}/v1/synapse/jobs/synjob_unknown_404", timeout=5
@@ -258,3 +250,116 @@ def test_dervgen_serving_synapse_contract_v1_routes_and_exit_mapping() -> None:
     finally:
         srv.shutdown()
         srv.server_close()
+
+
+def test_neg_m104_04_service_isolation_sync_jobs_and_close_cleanup(tmp_path: Path) -> None:
+    """NEG-M104-04: --service isolates routes, registered jobs run synchronously, close() clears caches."""
+    from dervgen_serving.adapters import AdapterMetadata, BaseServingAdapter
+
+    class _EchoAdapter(BaseServingAdapter):
+        meta = AdapterMetadata(
+            service_name="echo_test",
+            role="test",
+            model_repo="local/echo",
+            min_vram_gb=1,
+        )
+        commercial_allowed = True
+
+        def _infer_torch(self, inputs: dict[str, Any], params: dict[str, Any]) -> dict[str, Any]:
+            return {
+                "echo": inputs.get("input_uri", ""),
+                "commercial_only": params.get("commercial_only"),
+            }
+
+        def _infer_synthetic(
+            self, inputs: dict[str, Any], params: dict[str, Any]
+        ) -> dict[str, Any]:
+            return self._infer_torch(inputs, params)
+
+    # 1. Registered adapter executes synchronously on POST /v1/synapse/jobs & GET roundtrip succeeds
+    srv_echo = create_http_server(
+        host="127.0.0.1",
+        port=0,
+        cas_dir=tmp_path,
+        allow_mock=True,
+        adapters={"echo_test": _EchoAdapter(cas_dir=tmp_path, allow_mock=True)},
+    )
+    ep = srv_echo.server_address[1]
+    t_echo = threading.Thread(target=srv_echo.serve_forever, daemon=True)
+    t_echo.start()
+    try:
+        req = urllib.request.Request(
+            f"http://127.0.0.1:{ep}{ROUTE_SYNAPSE_JOBS}",
+            data=json.dumps(
+                {
+                    "contract_version": SYNAPSE_CONTRACT_VERSION,
+                    "kind": "echo_test",
+                    "input_uri": "vault://assets/ok",
+                    "commercial_only": True,
+                }
+            ).encode("utf-8"),
+            headers={"Content-Type": "application/json"},
+            method="POST",
+        )
+        with urllib.request.urlopen(req, timeout=5) as resp:
+            assert resp.status == 200
+            assert resp.headers.get(HEADER_DERVGEN_CONTRACT) == SYNAPSE_CONTRACT_VERSION
+            created = json.loads(resp.read().decode("utf-8"))
+            assert created["state"] == "succeeded"
+            assert created["payload"]["echo"] == "vault://assets/ok"
+            job_id = created["job_id"]
+
+        with urllib.request.urlopen(
+            f"http://127.0.0.1:{ep}/v1/synapse/jobs/{job_id}", timeout=5
+        ) as resp_get:
+            assert resp_get.status == 200
+            assert json.loads(resp_get.read().decode("utf-8"))["state"] == "succeeded"
+
+        # close() clears ALL transient caches
+        srv_echo.engine._idempotency[("echo_test", "k1")] = {"status": "ok"}
+        srv_echo.engine._reverse_extract_jobs["synrev_x"] = {"status": "completed"}
+        srv_echo.engine.close()
+        assert len(srv_echo.engine._recent_receipts) == 0
+        assert len(srv_echo.engine._idempotency) == 0
+        assert len(srv_echo.engine._reverse_extract_jobs) == 0
+        assert srv_echo.engine._synapse_contract_jobs.get(job_id) is None
+    finally:
+        srv_echo.shutdown()
+        srv_echo.server_close()
+
+    # 2. --service trellis2 MUST reject out-of-registry routes with HTTP 404 ERR_SERVICE_DISABLED
+    srv_iso = create_http_server(
+        host="127.0.0.1",
+        port=0,
+        service="trellis2",
+        cas_dir=tmp_path,
+        allow_mock=True,
+        allow_sync_callbacks=False,
+    )
+    ip = srv_iso.server_address[1]
+    t_iso = threading.Thread(target=srv_iso.serve_forever, daemon=True)
+    t_iso.start()
+    try:
+        for route, body in (
+            ("/v1/reverse/extract", {"work_id": "w", "corpus_uri": "vault://a.txt"}),
+            ("/v1/clip/encode-text", {"text": "hi"}),
+            ("/v1/dinov2/encode-multiview", {"images": []}),
+            (
+                "/v1/synapse/jobs",
+                {"contract_version": SYNAPSE_CONTRACT_VERSION, "kind": "recon_3d"},
+            ),
+        ):
+            r = urllib.request.Request(
+                f"http://127.0.0.1:{ip}{route}",
+                data=json.dumps(body).encode("utf-8"),
+                headers={"Content-Type": "application/json"},
+                method="POST",
+            )
+            with pytest.raises(urllib.error.HTTPError) as exc_iso:
+                urllib.request.urlopen(r, timeout=5)
+            assert exc_iso.value.code == 404, f"Expected 404 for {route}"
+            err = json.loads(exc_iso.value.read().decode("utf-8"))
+            assert err["error_code"] == "ERR_SERVICE_DISABLED"
+    finally:
+        srv_iso.shutdown()
+        srv_iso.server_close()
