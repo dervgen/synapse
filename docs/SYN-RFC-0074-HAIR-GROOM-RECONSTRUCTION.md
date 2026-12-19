@@ -1,6 +1,6 @@
 ---
 type: RFC
-rfc_status: Implemented
+rfc_status: Implementing
 rfc_id: "SYN-RFC-0074"
 title: "SYN-RFC-0074: 面向影视级发丝曲线与实时发片的毛发 3D 重建与评测规范 (HairGroomPack-v1)"
 description: "作为「公共骨架 + 品类特化插件」架构的毛发专项插件规范，定义 2D 结构张量发丝方向图提取、发丝曲线束 (StrandCurveBundle / Alembic) 与实时发片 (Hair Cards) 双轨产出、头皮根部吸附与头骨/帽冠 SDF 避让配准、G-HR-01..05 五项一票否决硬门禁及 L1 确定性自愈算子。"
@@ -14,7 +14,7 @@ related_repos: [synapse, aether, fulgur, caelum-core, foundary, asset-vault]
 # SYN-RFC-0074: 面向影视级发丝曲线与实时发片的毛发 3D 重建与评测规范 (`HairGroomPack-v1`)
 
 - **RFC 编号**：`SYN-RFC-0074`（仓内设计规范，挂载于 [DESIGN_DOMAIN_AWARE_3D_RECONSTRUCTION_PIPELINE.md](DESIGN_DOMAIN_AWARE_3D_RECONSTRUCTION_PIPELINE.md) 公共骨架）
-- **状态**：`Active (v1.0 — Core Pack、G-HR-01..05 门禁、L1 自愈与 HairBench 8 例基准已落地)`
+- **状态**：`Implementing (v1.0 — Core Pack、G-HR-01..05 门禁、L1 自愈与 HairBench 8 例基准已落地)`
 - **关联规范**：[SYN-RFC-0071](SYN-RFC-0071-3D-MODEL-RECONSTRUCTION-BENCHMARK.md) · [SYN-RFC-0072](SYN-RFC-0072-FACIAL-PBR-TEXTURE-RECONSTRUCTION.md) · [SYN-RFC-0073](SYN-RFC-0073-HAUTE-COUTURE-HERO-ASSET-SYNTHESIS.md)
 - **落地代码**：[hair_groom.py](../python/synapse/recon/domains/hair_groom.py) · [geometry_ops.py](../python/synapse/recon/domains/geometry_ops.py) · [hair_suite_v1.json](../benchmarks/recon_bench/domains/hair_suite_v1.json)
 

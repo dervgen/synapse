@@ -7,6 +7,7 @@ tags: [synapse, rl, lora, rsi, training]
 status: active
 last_revised: "2026-12-08"
 stale_after: 2027-11-30T00:00:00Z
+rfc_id: "SYN-RFC-0070"
 ---
 # SYN-RFC-0070: RL 增强 3D 模型 LoRA 训练与数据收集框架
 # (RL-Augmented 3D Model LoRA Training & Data Collection Framework)

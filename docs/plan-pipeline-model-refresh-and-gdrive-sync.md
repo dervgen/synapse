@@ -5,9 +5,9 @@ ecosystem_plan: "PLAN-0236"
 title: "Synapse 全链路候选模型升级、许可边界纠偏与 Google Drive 资产同步实施计划"
 description: "基于 2026-12-12 主干与 Google Drive 实盘盘点，对齐 Qwen 4（Qwen4-35B-A3B Apache-2.0 / Qwen4-Max）、MiniMax（M4 / M3.1-Flash / M3 / H3）、DeepSeek（V4.1-Flash-1017 / V4-Flash-Vision-Exp / V4-Pro-0813 MIT）、Wan 2.2 与 Direct3D-V3/Kimodo/AllTracker 等候选模型，关闭 synapse 与 foundary 之间的 HF 401 幻觉仓库与许可漂移，并规划 Google Drive 模型池与 INDEX v2.0.0 收口。"
 tags: [synapse, plan, models, gdrive, foundary, qwen4, minimax, deepseek, wan2_2, license, colab, benchmark]
-status: draft
+status: active
 created_date: "2026-12-09"
-last_revised: "2026-12-12"
+last_revised: "2026-12-19"
 stale_after: 2027-06-12T00:00:00Z
 related_repos: [synapse, foundary, all-overview]
 sources:
@@ -24,7 +24,7 @@ sources:
 
 > **跨仓主档关联**：生态级多仓编排与 PR 队列主档见 `all-overview/docs/tasks/plan-0236-pipeline-model-refresh-and-gdrive-sync.md`（`PLAN-0236` · `status: draft`，遵守跨仓 `WIP <= 5` 限额）；云端实盘清册见 `all-overview/docs/assets/google-drive-live-inventory.md` 与 `all-overview/workenv/google-colab/manifests/drive_models_index.json`。
 >
-> **基线对齐日期**：`2026-12-12`（对齐 `synapse@v8.1.3 / dervgen-serving v1.1.0` 含 `40` 注册 Stage、`43` Serving 服务、`foundary#271` recipe 表及 `gdrive:dervgen/data/models/` `951` 文件 / `647.71 GiB` 实盘基线）。
+> **基线对齐日期**：`2026-12-19`（对齐 `synapse v9.1` 收口基线：`43` 注册 Stage、`46` Serving 服务、`10` Schema；`PR-M106-04` 已完成 `profiles.py` / `quadforge_tracks.py` / `_foundary_models.py` / `orchestrator.py` 的 HTTP-401/退役 ID 清理并升级 `workenv/google-colab/models.json` 至 `2.0.0`）。
 
 ---
 

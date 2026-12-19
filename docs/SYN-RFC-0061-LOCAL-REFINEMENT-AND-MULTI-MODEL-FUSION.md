@@ -1,12 +1,13 @@
 ---
 type: RFC
-rfc_status: Implemented
+rfc_status: Accepted
 title: "SYN-RFC-0061: 局部解剖智能修正、多模型协同融合与工业级手术刀缝合规范与规划"
 description: "确立面向手部、面部与毛发局部解剖缺陷的 Tiled Bypass 切片精修、硬几何先验注入、五类多模型融合矩阵及 ACEScg 手术刀缝合标准。"
 tags: [synapse, rfc, refine]
 status: active
 last_revised: "2026-12-08"
 stale_after: 2027-11-19T00:00:00Z
+rfc_id: "SYN-RFC-0061"
 ---
 # SYN-RFC-0061: 局部解剖智能修正、多模型协同融合与工业级手术刀缝合规范与规划
 # (Local Anatomical Refinement, Multi-Model Fusion & Industrial Scalpel Stitching Specification & Plan)
