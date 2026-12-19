@@ -229,7 +229,7 @@ def _resolve_domain_serving_endpoint(serving_url: str, primary_model: str) -> tu
     if "hairstep" in model_lower:
         service_name = "hairstep_strand_v1"
     elif "strand" in model_lower or "hair_groom" in model_lower:
-        service_name = "hair_strand_comm"
+        service_name = "couture_synth"
     elif "hunyuan" in model_lower:
         service_name = "hunyuan3d_2mv"
     elif "trellis2" in model_lower or "trellis.2" in model_lower:
@@ -507,7 +507,7 @@ def run_domain_recon_pipeline(
             f"Non-commercial hair strand model '{plan.primary_model}' is blocked when "
             "spec.execution.commercial_only=True (SYN-RFC-0076 / RV-469-07).",
             agent_fix_hint=(
-                "Use commercial-safe 'hair_strand_comm' (orientation-field guided synthesis) "
+                "Use commercial-safe 'couture_synth' (orientation-field guided synthesis) "
                 "or set spec.execution.commercial_only=False for research-only evaluation."
             ),
             details={"primary_model": plan.primary_model, "domain": spec.domain},

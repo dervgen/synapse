@@ -73,7 +73,7 @@ def test_sync_wgp_stages_honors_custom_wgp_dir(tmp_path: Path) -> None:
                         "vfx_showcase_relpath": "stages/wgp/stage_a.wgp.json",
                         "sha256": digest,
                     }
-                ]
+                ],
             }
         ),
         encoding="utf-8",

@@ -1,7 +1,8 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "SynapseColabModelRegistry",
-  "version": "1.1.0",
+  "version": "2.0.0",
+  "synapse_release": "v9.1",
   "hardware_profiles": {
     "colab_t4": {
       "vram_gb": 16.0,
@@ -170,6 +171,40 @@
         "colab_a100_80gb"
       ],
       "usage": "MediaPipe Tasks FaceLandmarker 478->68 landmark projection & ARKit52 blendshapes for /v1/face_landmark_ba and /v1/face_morph_edit."
+    },
+    {
+      "id": "trellis2_4b",
+      "role": "gen3d_pbr_native",
+      "name": "Microsoft TRELLIS.2-4B (PBR Native)",
+      "hf_repo_id": "microsoft/TRELLIS.2-4B",
+      "weights_format": "safetensors",
+      "params": "4B",
+      "license": "MIT",
+      "commercial_allowed": true,
+      "track": "commercial",
+      "target_hardware": [
+        "colab_l4",
+        "colab_a100_40gb",
+        "colab_a100_80gb"
+      ],
+      "usage": "Canonical Gen-3D PBR-native reconstruction backbone for /v1/trellis2 (replaces retired TRELLIS.2-large)."
+    },
+    {
+      "id": "hy_motion_1_0",
+      "role": "text_to_motion_track_r",
+      "name": "Tencent HY-Motion 1.0 (Track-R Research Only)",
+      "hf_repo_id": "tencent/HY-Motion-1.0",
+      "weights_format": "safetensors",
+      "params": "1.0B",
+      "license": "Tencent-HY-Motion-1.0-Community",
+      "commercial_allowed": false,
+      "track": "track_r_non_commercial",
+      "forbid_cross_model_training": true,
+      "target_hardware": [
+        "colab_a100_40gb",
+        "colab_a100_80gb"
+      ],
+      "usage": "Track-R non-commercial text-to-3D-motion backbone for /v1/hy_motion_1_0 (subject to NEG-HM01 anti-distillation firewall)."
     }
   ]
 }
