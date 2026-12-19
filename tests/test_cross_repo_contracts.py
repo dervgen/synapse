@@ -108,29 +108,6 @@ def _resolve_render_farm_root() -> Path | None:
     return None
 
 
-def _resolve_inspector_native_binary() -> Path | None:
-    """Find the built data-inspector-native binary."""
-    candidates = [
-        _REPO_ROOT / "tools" / "data-inspector" / "native" / "bazel-bin" / "data-inspector-native",
-        _REPO_ROOT
-        / "tools"
-        / "data-inspector"
-        / "native"
-        / "bazel-bin"
-        / "data-inspector-native.exe",
-        Path(
-            "/root/work/dervgen/synapse/tools/data-inspector/native/bazel-bin/data-inspector-native"
-        ),
-    ]
-    for c in candidates:
-        try:
-            if c.is_file() and os.access(str(c), os.X_OK):
-                return c
-        except OSError:
-            continue
-    return None
-
-
 # ===========================================================================
 # Contract 1: @aether//fgpp <-> synapse.fgpp
 # ===========================================================================
@@ -944,57 +921,6 @@ class TestDataInspectorShmContract:
                 assert h_fr_busy % 2 != 0, "Odd sequence must indicate writer busy"
 
                 mm.close()
-
-    @pytest.mark.external_data
-    def test_native_data_inspector_headless_shm_execution(self) -> None:
-        """Historical data-inspector-native SHM test (retired in PR-M96-01 Option A)."""
-        native_bin = _resolve_inspector_native_binary()
-        if native_bin is None:
-            pytest.skip("tools/data-inspector retired in PR-M96-01 Option A; binary absent.")
-
-        with tempfile.TemporaryDirectory() as tmp_dir:
-            tmp_path = Path(tmp_dir)
-            shm_file = tmp_path / "test_native_shm.bin"
-
-            width = 64
-            height = 64
-            cmd = [
-                str(native_bin),
-                "--headless",
-                f"--width={width}",
-                f"--height={height}",
-                "--frames=1",
-                "--keep-shm",
-                f"--shm-file={shm_file}",
-            ]
-            res = subprocess.run(cmd, capture_output=True, text=True, timeout=15)
-            assert res.returncode == 0, (
-                f"data-inspector-native exited with {res.returncode}: {res.stderr}"
-            )
-            assert shm_file.is_file(), f"Output SHM file missing at {shm_file}"
-
-            expected_bytes = self.HEADER_SIZE + self.BUFFER_COUNT * width * height * 4
-            assert shm_file.stat().st_size == expected_bytes
-
-            with open(shm_file, "rb") as f:
-                header_data = f.read(self.HEADER_SIZE)
-                magic, ver, w, h, widx, bc, fr, _fps, _dt, _dv = struct.unpack_from(
-                    "<IIIIIIQffB", header_data, 0
-                )
-                assert magic == self.INSPECTOR_SHM_MAGIC
-                assert ver == self.INSPECTOR_SHM_VERSION
-                assert w == width
-                assert h == height
-                assert bc == self.BUFFER_COUNT
-                assert fr % 2 == 0  # Even = stable
-
-                # Read published frame buffer
-                f.seek(self.HEADER_SIZE + widx * (width * height * 4))
-                pixels = np.frombuffer(f.read(width * height * 4), dtype=np.uint8).reshape(
-                    height, width, 4
-                )
-                # Ensure frame is rendered and non-empty (diagnostic test pattern or clear color)
-                assert pixels.shape == (height, width, 4)
 
     def test_shm_pixel_data_non_zero(self) -> None:
         """SHM pixel buffer written by the protocol must contain non-zero data."""
