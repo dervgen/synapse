@@ -7,6 +7,7 @@ tags: [synapse, testing, rfc, benchmark]
 status: active
 last_revised: "2026-12-08"
 stale_after: 2027-11-19T00:00:00Z
+rfc_id: "SYN-RFC-0063"
 ---
 # SYN-RFC-0063: Synapse 质量保障、测试验证机制与行业横向评测基准规范
 

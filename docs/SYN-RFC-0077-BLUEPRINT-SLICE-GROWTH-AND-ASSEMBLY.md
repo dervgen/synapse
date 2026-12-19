@@ -1,7 +1,7 @@
 ---
 type: RFC
 rfc_id: "SYN-RFC-0077"
-rfc_status: Implemented
+rfc_status: Implementing
 title: "SYN-RFC-0077: 基于 2D 线框蓝图的 512 层切片生长、语义布线重拓扑与多部件组装建模规范 (BlueprintAssembly-v1)"
 description: "定义基于 Nano Banana 3 生成的多视角消隐线框、4K Contact Sheet 关键切片与 4 色语义布线基准图，在 aether -> synapse -> forgekit -> asset-forge 四仓实现单/三轴 512 层体素 SDF 生长、规则部件原生 Quad Lofting、2D->3D 折痕与循环边引导四边面重拓扑，以及面向人体/复杂资产的多部件高分辨率独立生成与四大组装连接器（躯干/手臂/手掌无缝焊接、确定性对称镜像、独立头发 HairGroom 吸附防穿模、刚性挂点装配）的顶层架构契约与防呆红线。"
 tags: [synapse, rfc, 3d_modeling, blueprint, slice_sdf, retopology, assembly, hair_groom, nano_banana_3, forgekit, asset_forge]
@@ -31,7 +31,7 @@ sources:
 
 - **RFC 编号**: `SYN-RFC-0077`（`v1.0`）
 - **标题**: 基于 2D 线框蓝图的 512 层切片生长、语义布线重拓扑与多部件组装建模规范 (`BlueprintAssembly-v1`)
-- **状态**: `Implemented`（四仓主干已落地；Nano Banana 3 实践审查与 SOP/契约纠偏见 [review-nano-banana3-practices-and-adoption.md](review-nano-banana3-practices-and-adoption.md)）
+- **状态**: `Implementing`（四仓主干已落地；Nano Banana 3 实践审查与 SOP/契约纠偏见 [review-nano-banana3-practices-and-adoption.md](review-nano-banana3-practices-and-adoption.md)）
 - **创建日期**: `2026-12-10`
 - **最后修订**: `2026-12-11`
 - **发起方**: DervGen 3D 重建与数字人工具链架构组

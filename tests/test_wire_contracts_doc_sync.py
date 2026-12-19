@@ -73,15 +73,55 @@ def test_neg_m107_01_root_ssot_docs_counts_match_live_code() -> None:
     assert len(TIER_MAP) >= 31
 
 
+_VALID_RFC_STATUSES = frozenset({"Accepted", "Implementing", "Implemented", "Superseded"})
+
+
+def _check_rfc_frontmatter_and_body_consistency(text: str, name: str) -> list[str]:
+    """Return consistency errors between YAML rfc_id/rfc_status and body status line."""
+    errs: list[str] = []
+    m = re.match(r"^---\n(.*?)\n---\n", text, flags=re.DOTALL)
+    if not m:
+        return [f"{name}: missing YAML frontmatter"]
+    fm = m.group(1)
+    if "type: RFC" not in fm:
+        return []
+    if not re.search(r"^rfc_id:\s*\S+", fm, flags=re.MULTILINE):
+        errs.append(f"{name}: missing rfc_id in frontmatter")
+    rs = re.search(r"^rfc_status:\s*(\S+)", fm, flags=re.MULTILINE)
+    if not rs:
+        errs.append(f"{name}: missing rfc_status in frontmatter")
+        return errs
+    yaml_status = rs.group(1).strip().strip("\"'")
+    if yaml_status not in _VALID_RFC_STATUSES:
+        errs.append(f"{name}: invalid rfc_status={yaml_status!r}")
+        return errs
+    body_head = text[m.end() : m.end() + 1400]
+    bs = re.search(r"(?:状态|Status)\*\*?\s*[:：]\s*`?([A-Za-z]+)", body_head, flags=re.IGNORECASE)
+    if bs and bs.group(1) in _VALID_RFC_STATUSES and bs.group(1) != yaml_status:
+        errs.append(f"{name}: rfc_status mismatch (yaml={yaml_status!r} vs body={bs.group(1)!r})")
+    return errs
+
+
 def test_all_syn_rfcs_have_valid_implemented_or_active_rfc_status() -> None:
-    """Every docs/SYN-RFC-*.md of type: RFC must declare canonical rfc_status (no stale Draft)."""
+    """Every docs/SYN-RFC-*.md of type: RFC must declare rfc_id and matching YAML/body status."""
+    errors: list[str] = []
     for rfc_file in sorted((_REPO_ROOT / "docs").glob("SYN-RFC-*.md")):
-        head = "\n".join(rfc_file.read_text(encoding="utf-8").splitlines()[:15])
-        if "type: RFC" not in head:
-            continue
-        assert "rfc_status: Implemented" in head, (
-            f"{rfc_file.name} has non-canonical rfc_status in frontmatter:\n{head}"
+        errors.extend(
+            _check_rfc_frontmatter_and_body_consistency(
+                rfc_file.read_text(encoding="utf-8"), rfc_file.name
+            )
         )
+    assert errors == [], "\n".join(errors)
+
+
+def test_neg_m107_02_rfc_status_mismatch_detected() -> None:
+    """NEG-M107-02: Synthetic RFC with YAML Implemented vs body Implementing must fail."""
+    bad = (
+        '---\ntype: RFC\nrfc_id: "SYN-RFC-9999"\nrfc_status: Implemented\n---\n'
+        "# Demo\n\n- **状态**: `Implementing` (partial)\n"
+    )
+    errs = _check_rfc_frontmatter_and_body_consistency(bad, "SYN-RFC-9999.md")
+    assert any("mismatch" in e for e in errs)
 
 
 def test_neg_m100_03_docs_root_hygiene_and_slim_implementation_plan() -> None:

@@ -1,6 +1,6 @@
 ---
 type: RFC
-rfc_status: Implemented
+rfc_status: Implementing
 rfc_id: "SYN-RFC-0073"
 title: "SYN-RFC-0073: 面向电影特写级高定服饰、鞋履与微距珠宝的神经 3D 英雄资产合成管线 (CoutureHeroSynth-v1)"
 description: "定义基于 FLUX.1 [dev] + TRELLIS.2-4B / Hunyuan3D-2.1 / Hunyuan3D-Part + DiffusionRenderer (Cosmos 7B) + @aether//geo MeshOpt-Pipe 的电影近景级高定英雄资产（水晶高跟鞋、细跟漆皮靴、真丝礼服、立体皮衣、宽檐礼帽及耳环/项链/脖圈/手镯/脚链）自动化合成、物理材质反演、人体槽位精准配准与 OpenPBR 导出规范。"
@@ -17,7 +17,7 @@ related_repos: [synapse, aether, caelum-core, fulgur, asset-vault, vfx-showcase,
 
 - **RFC 编号**: `SYN-RFC-0073`
 - **标题**: 面向电影特写级高定服饰、鞋履与微距珠宝的神经 3D 英雄资产合成管线 (`CoutureHeroSynth-v1`)
-- **状态**: `Partial / Fail-Closed Baseline & DomainPacks Landed (`PR #402` 合入 `synapse.couture.synth` 与 `synapse couture-synth`；`PR #404` 收敛三大 DomainPack 插件至 `synapse.recon.domains`；`PR #410` 合入 Fail-Closed 门禁、`dervgen_serving` `trellis2_4b`/`hunyuan3d_part` 适配与 WAV RMS 视素；全量 S1–S6 多阶段端到端 GPU Orchestration 与 `batch` 子命令为后续 M88–M90 演进目标)`
+- **状态**: `Implementing (Partial / Fail-Closed Baseline & DomainPacks Landed (`PR #402` 合入 `synapse.couture.synth` 与 `synapse couture-synth`；`PR #404` 收敛三大 DomainPack 插件至 `synapse.recon.domains`；`PR #410` 合入 Fail-Closed 门禁、`dervgen_serving` `trellis2_4b`/`hunyuan3d_part` 适配与 WAV RMS 视素；全量 S1–S6 多阶段端到端 GPU Orchestration 与 `batch` 子命令为后续 M88–M90 演进目标)`
 - **创建日期**: `2026-12-06`
 - **发起方**: DervGen 3D 生成与高定资产架构组 (`[gemini4-neon]`)
 - **关联仓内规范**: [SYN-RFC-0061](SYN-RFC-0061-LOCAL-REFINEMENT-AND-MULTI-MODEL-FUSION.md) · [SYN-RFC-0062](SYN-RFC-0062-INVERSE-RENDERING-AND-3D-NEURAL-CLOSED-LOOP.md) · [SYN-RFC-0071](SYN-RFC-0071-3D-MODEL-RECONSTRUCTION-BENCHMARK.md) · [SYN-RFC-0072](SYN-RFC-0072-FACIAL-PBR-TEXTURE-RECONSTRUCTION.md) · [profiles.py](../python/synapse/models/profiles.py) · [postprocess.py](../python/dervgen_serving/postprocess.py)

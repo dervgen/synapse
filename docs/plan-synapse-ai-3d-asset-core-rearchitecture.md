@@ -5,9 +5,9 @@ ecosystem_plan: "PLAN-0239"
 title: "Synapse AI 3D 资产构建算法核转型、经典核绑定合流与边界收敛改造实施计划 (v1.1 复审硬化版)"
 description: "承接跨仓主计划 PLAN-0239 v1.1 与 v9.0 目标架构设计 (v1.1)，闭环跨 9 仓对抗式设计复审 R239-F01..F08：复用 @aether//geo 既有 C++20 几何核补齐绑定、对齐 RFC 0144 多节点层级输出、严守 Topic 04/08 生产推理与后训练隔离、双模渲染契约、严格有界 [0, 1) C1 有理双射软肩及 11/11 跨仓契约锁步，分阶段落地 Batch 1 三张核心卡（PR-239-02/10/11）与 Batch 2 后训练队列（DEFER-239-B2-01..04）。"
 tags: [synapse, plan, plan_0239, ai_3d_asset, rearchitecture, wgp, aether, forgekit, tier_g, evaluation]
-status: draft
+status: active
 created_date: "2026-12-13"
-last_revised: "2026-12-13"
+last_revised: "2026-12-19"
 stale_after: 2027-06-13T00:00:00Z
 related_repos: [synapse, aether, wgp, fulgur, caelum-core, forgekit, asset-forge, foundary, render-farm, all-overview]
 sources:
@@ -25,7 +25,7 @@ sources:
 
 > **跨仓主档关联**：生态级 9 仓 12 卡主计划见 `all-overview/docs/tasks/plan-0239-synapse-ai-3d-asset-core-rearchitecture.md`（`PLAN-0239 v1.1` · `status: draft`，严守 `GOVERNANCE.md §10.3` 跨仓 `WIP <= 5`）；`v9.0` 目标设计纲领见 [design-synapse-v9-ai-3d-asset-core.md](design-synapse-v9-ai-3d-asset-core.md)；前置模型升级与 Drive 资产同步计划见 [plan-pipeline-model-refresh-and-gdrive-sync.md](plan-pipeline-model-refresh-and-gdrive-sync.md)（`PLAN-0236`）。
 >
-> **审计与复审基线 (`v1.1` · `R239-F01..F08`)**：基于 `synapse@v8.1.3`（`HEAD = 92baaba`，`943` `.py` / `369,859` LOC；`40` Stage / `43` Serving 服务 / `8` Schema；Google Drive 实盘 `647.71 GiB` / `951` 文件真实 AI 权重）及上下游 `aether`、`wgp`、`fulgur`、`forgekit`、`foundary`、`render-farm` 实盘代码复审修订。
+> **审计与复审基线 (`v1.1` · `R239-F01..F08`)**：Wave W0–W5 与 Wave R 已合入主干；当前 `synapse` 为 `43` Stage / `46` Serving 服务 / `10` Schema，`v9.1` 收口由 [`PLAN-M104-M108`](plan-m104-m108-synapse-v9-1-consolidation-and-closure.md) 承接（残余项：`3D-VS1..3D-VS3` Colab `Tier-G` 实卡归档）。
 
 ---
 
