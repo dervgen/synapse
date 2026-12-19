@@ -4,6 +4,12 @@ from __future__ import annotations
 
 from typing import Any
 
+from ._prompt_profiles import (
+    FLAGSHIP_PROFILE,
+    FLASH_PROFILE,
+    ReversePromptProfile,
+    resolve_prompt_profile,
+)
 from .fullbook_extractor import (
     WORKING_MEMORY_TOKEN_BUDGET,
     FullBookExtractor,
@@ -31,7 +37,8 @@ from .ingest_corpus import (
 )
 from .ingest_script import parse_fountain_to_scenes, parse_script_json_to_scenes
 from .llm_backend import (
-    AgentCliBackend,
+    AI_GATEWAY_TOKEN_ENV,
+    AI_GATEWAY_URL_ENV,
     BackendConfigError,
     BackendError,
     BackendRateLimitError,
@@ -91,14 +98,17 @@ from .state_machine import (
 from .world_distiller import distill_world_setting
 
 __all__ = [
+    "AI_GATEWAY_TOKEN_ENV",
+    "AI_GATEWAY_URL_ENV",
     "BOOK_STRUCTURE_VERSION",
     "CHAPTER_OUTLINE_VERSION",
+    "FLAGSHIP_PROFILE",
+    "FLASH_PROFILE",
     "GENRE_PROFILE_IDS",
     "MAX_OUTLINE_COMPRESSION_RATIO",
     "RECONSTRUCTION_TIERS",
     "TIER_CHAR_BUDGETS",
     "WORKING_MEMORY_TOKEN_BUDGET",
-    "AgentCliBackend",
     "BackendConfigError",
     "BackendError",
     "BackendRateLimitError",
@@ -116,6 +126,7 @@ __all__ = [
     "OutlineContextTracker",
     "OutlineReconstructor",
     "RebuildCheatError",
+    "ReversePromptProfile",
     "StateMachine",
     "atomic_write_json",
     "build_context_slice",
@@ -157,6 +168,7 @@ __all__ = [
     "render_book_structure_md",
     "render_chapter_outlines_md",
     "render_world_bible_md",
+    "resolve_prompt_profile",
     "run_tier0_suite",
     "scan_git_fixtures_for_copyright",
     "score_chapter_density",

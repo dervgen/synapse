@@ -40,6 +40,7 @@ from synapse.cli._refine import (
     dispatch_refine,
     register_refine_subparser,
 )
+from synapse.cli._reverse import dispatch_reverse, register_reverse_subparser
 from synapse.cli._rl import dispatch_rl, register_rl_subparser
 from synapse.cli._rsi import dispatch_rsi, register_rsi_subparser
 from synapse.cli._video_to_asset import (
@@ -96,6 +97,7 @@ def main_synapse(args: list[str] | None = None) -> int:
     couture_parser = register_couture_synth_subparser(subparsers, json_parent=json_parent)
     morph_parser = register_morph_subparser(subparsers, json_parent=json_parent)
     audio_physio_parser = register_audio_physio_subparser(subparsers, json_parent=json_parent)
+    reverse_parser = register_reverse_subparser(subparsers, json_parent=json_parent)
 
     raw_args = list(args) if args is not None else list(sys.argv[1:])
     is_json_in_raw = "--json" in raw_args
@@ -198,6 +200,8 @@ def main_synapse(args: list[str] | None = None) -> int:
             exit_code = dispatch_morph(parsed, json_mode, trace_ctx, morph_parser)
         elif parsed.command == "audio-physio":
             exit_code = dispatch_audio_physio(parsed, json_mode, trace_ctx, audio_physio_parser)
+        elif parsed.command == "reverse":
+            exit_code = dispatch_reverse(parsed, json_mode, trace_ctx, reverse_parser)
         else:
             parser.print_help()
             exit_code = 0

@@ -50,6 +50,7 @@
             "oral_auricular_micro_groom",
             "physio_av_gravity_dermal",
             "recon_bench_eval",
+            "reverse_extract",
             "rl_flow_grpo_train",
             "rl_local_dpo_construct",
             "rl_pair_mine",

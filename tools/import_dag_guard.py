@@ -808,6 +808,32 @@ def check_plan0239_ast_redlines(root: Path) -> list[str]:
                                 f"NEG-239-10: perceptual judge python/synapse/{rel_syn}:{getattr(node, 'lineno', 0)} "
                                 f"imports software clay rasterizer {mj!r}."
                             )
+
+    # 3. PR-M106-01 (NEG-M106-01): synapse.reverse must never spawn host agent CLI subprocesses.
+    reverse_dir = root / "python" / "synapse" / "reverse"
+    if reverse_dir.is_dir():
+        for py_file in sorted(reverse_dir.rglob("*.py")):
+            if py_file.name == "__pycache__":
+                continue
+            try:
+                src = py_file.read_text(encoding="utf-8")
+                tree = ast.parse(src, filename=str(py_file))
+            except (UnicodeDecodeError, SyntaxError):
+                continue
+            rel = py_file.relative_to(root).as_posix()
+            for node in ast.walk(tree):
+                if isinstance(node, ast.Import) and any(
+                    a.name == "subprocess" or a.name.startswith("subprocess.") for a in node.names
+                ):
+                    redline_errors.append(
+                        f"NEG-M106-01: {rel}:{getattr(node, 'lineno', 0)} "
+                        "imports forbidden 'subprocess' in Tier-2 synapse.reverse."
+                    )
+                elif isinstance(node, ast.ImportFrom) and node.module == "subprocess":
+                    redline_errors.append(
+                        f"NEG-M106-01: {rel}:{getattr(node, 'lineno', 0)} "
+                        "imports from forbidden 'subprocess' in Tier-2 synapse.reverse."
+                    )
     return redline_errors
 
 

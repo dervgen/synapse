@@ -31,6 +31,8 @@ class BackendResponseError(BackendError):
 
 _SECRET_PREFIXES = ("sk-", "sk_", "AIza", "ghp_", "gho_", "xoxb-", "Bearer ")
 _RETRYABLE_HTTP_CODES = frozenset({408, 429, 500, 502, 503, 504})
+AI_GATEWAY_URL_ENV = "DERVGEN_AI_GATEWAY_URL"
+AI_GATEWAY_TOKEN_ENV = "DERVGEN_AI_GATEWAY_TOKEN"
 _DEFAULT_ENDPOINTS: dict[str, str] = {
     "openai": "https://api.openai.com/v1/chat/completions",
     "deepseek": "https://api.deepseek.com/v1/chat/completions",
@@ -203,10 +205,6 @@ class ExtractorBackend(ABC):
             return "openai"
         if "gemini" in prov or "gemini" in self.config.model.lower():
             return "gemini"
-        if "claude" in prov or "anthropic" in prov:
-            return "claude"
-        if "codex" in prov:
-            return "codex"
         return prov
 
     @property
