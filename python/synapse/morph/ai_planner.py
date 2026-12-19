@@ -24,7 +24,6 @@ from __future__ import annotations
 import base64
 import io
 import json
-import os
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import Any
@@ -139,16 +138,30 @@ class VlmMorphPlanner:
         timeout_sec: float = 30.0,
         allow_loopback: bool = False,
     ) -> None:
-        self.vlm_endpoint_url = (
-            vlm_endpoint_url or os.environ.get("OMNIMORPH_VLM_URL") or ""
-        ).strip()
-        self.api_key = resolve_gemini_api_key(
+        from synapse.bridge.http_json import resolve_ai_gateway_token, resolve_ai_gateway_url
+
+        resolved_url, resolved_src = resolve_ai_gateway_url(
+            "/chat/completions",
+            explicit_url=vlm_endpoint_url,
+            legacy_env_vars=("OMNIMORPH_VLM_URL",),
+        )
+        self.vlm_endpoint_url = resolved_url.strip()
+        gw_token = resolve_ai_gateway_token(
             api_key,
-            env_order=("OMNIMORPH_VLM_API_KEY", "GEMINI_API_KEY", "GOOGLE_API_KEY"),
-        ).api_key
+            extra_env_order=("OMNIMORPH_VLM_API_KEY",),
+        )
+        self.api_key = (
+            gw_token
+            if (resolved_src == "DERVGEN_AI_GATEWAY_URL" and gw_token)
+            else resolve_gemini_api_key(
+                api_key,
+                env_order=("OMNIMORPH_VLM_API_KEY", "GEMINI_API_KEY", "GOOGLE_API_KEY"),
+            ).api_key
+            or gw_token
+        )
         self.model_name = model_name
         self.timeout_sec = float(timeout_sec)
-        self.allow_loopback = bool(allow_loopback)
+        self.allow_loopback = bool(allow_loopback) or (resolved_src == "DERVGEN_AI_GATEWAY_URL")
 
     def _call_live_vlm(
         self,

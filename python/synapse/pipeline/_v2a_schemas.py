@@ -26,7 +26,6 @@ from __future__ import annotations
 import hashlib
 import importlib
 import json
-import os
 import urllib.error
 import urllib.request
 from collections.abc import Mapping, Sequence
@@ -472,21 +471,32 @@ def _resolve_cloud_endpoint(
     cloud_endpoints: Mapping[str, str] | None,
 ) -> tuple[str, str]:
     """Resolve endpoint URL and environment variable name for a ``cloud_http`` route."""
+    from synapse.bridge.http_json import resolve_ai_gateway_url
+
     model_id = str(route.get("model_id", "")).strip()
     hint = str(route.get("endpoint_hint", "")).strip()
     env_var = hint.removeprefix("env:").strip() if hint.startswith("env:") else ""
+    legacy_hint = str(route.get("legacy_endpoint_hint", "")).strip()
+    legacy_env = legacy_hint.removeprefix("env:").strip() if legacy_hint.startswith("env:") else ""
+    if not legacy_env:
+        if "deepseek" in model_id.lower():
+            legacy_env = "DERVGEN_DEEPSEEK_ENDPOINT"
+        elif "gemini" in model_id.lower():
+            legacy_env = "DERVGEN_GEMINI_ENDPOINT"
 
     if cloud_endpoints:
-        for key in (model_id, model_id.lower(), env_var):
+        for key in (model_id, model_id.lower(), env_var, legacy_env):
             if key and key in cloud_endpoints and str(cloud_endpoints[key]).strip():
-                return str(cloud_endpoints[key]).strip(), env_var
+                return str(cloud_endpoints[key]).strip(), legacy_env or env_var
 
-    if env_var:
-        env_val = os.environ.get(env_var, "").strip()
-        if env_val:
-            return env_val, env_var
+    legacy_vars = tuple(v for v in (env_var, legacy_env) if v and v != "DERVGEN_AI_GATEWAY_URL")
+    url, resolved_from = resolve_ai_gateway_url("/chat/completions", legacy_env_vars=legacy_vars)
+    if url:
+        return url, resolved_from or env_var or legacy_env
 
-    return "", env_var
+    if env_var and legacy_env and env_var != legacy_env:
+        return "", f"{env_var} / {legacy_env}"
+    return "", env_var or legacy_env
 
 
 def _extract_embedding_from_outputs(outputs: Mapping[str, Any]) -> NDArray[np.float32] | None:
@@ -567,6 +577,7 @@ def plan_video_to_asset(
                 "commercial_allowed": d.commercial_allowed,
                 "license_id": d.license_id,
                 "endpoint_hint": d.endpoint_hint,
+                "legacy_endpoint_hint": getattr(d, "legacy_endpoint_hint", ""),
             }
             for d in decisions
         ],

@@ -16,7 +16,6 @@ from __future__ import annotations
 
 import base64
 import json
-import os
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any
@@ -298,7 +297,9 @@ class HttpVlmSsaeJudge:
     transport: HttpTransportCallable | None = None
 
     def resolve_endpoint(self) -> tuple[str, str]:
-        """Resolve cloud HTTP endpoint via ``ProviderRouter``; fail closed (30) if unconfigured."""
+        """Resolve cloud HTTP endpoint via ``ProviderRouter`` (preferring ``DERVGEN_AI_GATEWAY_URL``)."""
+        from synapse.bridge.http_json import resolve_ai_gateway_url
+
         rtr = self.router or ProviderRouter()
         decision = rtr.resolve(self.judge_model, require_gpu_slot=False)
         if decision.execution_plane != "cloud_http":
@@ -308,28 +309,50 @@ class HttpVlmSsaeJudge:
                 agent_fix_hint="Use a multimodal cloud VLM such as 'gemini-4-hydrogen' or 'gemini-4-pro'.",
             )
         hint = decision.endpoint_hint or ""
-        env_name = (
-            hint.removeprefix("env:") if hint.startswith("env:") else "DERVGEN_GEMINI_ENDPOINT"
+        primary_env = (
+            hint.removeprefix("env:") if hint.startswith("env:") else "DERVGEN_AI_GATEWAY_URL"
         )
-        endpoint_url = os.environ.get(env_name, "").strip()
+        legacy_hint = getattr(decision, "legacy_endpoint_hint", "") or ""
+        legacy_env = (
+            legacy_hint.removeprefix("env:")
+            if legacy_hint.startswith("env:")
+            else "DERVGEN_GEMINI_ENDPOINT"
+        )
+        legacy_vars = tuple(
+            v for v in (primary_env, legacy_env) if v and v != "DERVGEN_AI_GATEWAY_URL"
+        )
+        endpoint_url, resolved_env = resolve_ai_gateway_url(
+            "/chat/completions",
+            legacy_env_vars=legacy_vars,
+        )
         if not endpoint_url:
             raise BackendUnavailableError(
-                f"SSAE VLM judge endpoint env var '{env_name}' is not set for '{self.judge_model}'.",
-                agent_fix_hint=f"Export {env_name}=https://... and API key before running live SSAE.",
+                f"SSAE VLM judge endpoint env var '{primary_env}' (or '{legacy_env}') is not set for '{self.judge_model}'.",
+                agent_fix_hint=f"Export {primary_env}=http://... (or {legacy_env}=https://...) and token/API key before running live SSAE.",
             )
-        return endpoint_url, env_name
+        return endpoint_url, resolved_env or primary_env
 
-    def _resolve_api_key(self) -> str | None:
+    def _resolve_api_key(self, *, prefer_gateway_token: bool = False) -> str | None:
+        from synapse.bridge.http_json import resolve_ai_gateway_token
+
+        if prefer_gateway_token and not self.api_key_env_var:
+            gw_tok = resolve_ai_gateway_token()
+            if gw_tok:
+                return gw_tok
         env_order = (
             (self.api_key_env_var,)
             if self.api_key_env_var
             else ("DERVGEN_GEMINI_API_KEY", "GEMINI_API_KEY", "OPENAI_API_KEY")
         )
         cred = resolve_gemini_api_key(env_order=env_order)
-        return cred.api_key or None
+        if cred.api_key:
+            return cred.api_key
+        if not self.api_key_env_var:
+            return resolve_ai_gateway_token() or None
+        return None
 
     def __call__(self, spec: SsaePromptSpec, contact_sheet_png: bytes) -> str:
-        endpoint_url, _ = self.resolve_endpoint()
+        endpoint_url, resolved_env = self.resolve_endpoint()
         b64_png = base64.b64encode(contact_sheet_png).decode("ascii")
         checks_block = "\n".join(
             f"- {chk.check_id} ({chk.aspect}): {chk.question}" for chk in spec.checks
@@ -359,7 +382,9 @@ class HttpVlmSsaeJudge:
             ],
         }
         headers = {"Content-Type": "application/json"}
-        api_key = self._resolve_api_key()
+        api_key = self._resolve_api_key(
+            prefer_gateway_token=(resolved_env == "DERVGEN_AI_GATEWAY_URL")
+        )
         if api_key:
             headers["Authorization"] = f"Bearer {api_key}"
 
