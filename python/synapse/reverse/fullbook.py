@@ -31,7 +31,7 @@ def _add_backend_flags(p: argparse.ArgumentParser) -> None:
     p.add_argument(
         "--provider",
         default="offline",
-        help="LLM backend provider: offline|openai|deepseek|foundry|vllm|gemini|claude|codex",
+        help="LLM backend provider: offline|openai|deepseek|foundry|vllm|ai_gateway|gemini",
     )
     p.add_argument("--model", default="default", help="Model name or CLI model alias.")
     p.add_argument(

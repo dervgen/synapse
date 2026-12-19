@@ -385,8 +385,117 @@ def handle_video_to_asset(manifest: BundleManifest) -> dict[str, Any]:
     }
 
 
+@register_stage("reverse_extract")
+def handle_reverse_extract(manifest: BundleManifest) -> dict[str, Any]:
+    """Execute RFC 0104 reverse-world extraction via ``synapse.reverse``."""
+    from synapse.errors import AssetNotFoundError, BackendUnavailableError, ContractValidationError
+    from synapse.reverse._prompt_profiles import resolve_prompt_profile
+    from synapse.reverse.fullbook_extractor import (
+        FullBookExtractor,
+        atomic_write_json,
+        parse_chapter_range,
+    )
+    from synapse.reverse.llm_backend import (
+        BackendConfigError,
+        BackendError,
+        ModelConfig,
+        create_backend,
+    )
+
+    corpus_raw = manifest.inputs.get("corpus") or manifest.params.get("corpus")
+    if not corpus_raw:
+        raise AssetNotFoundError(
+            "reverse_extract requires inputs['corpus'] or params['corpus'].",
+            agent_fix_hint="Provide a readable corpus file path in manifest.inputs['corpus'].",
+        )
+    corpus_path = Path(str(corpus_raw))
+    if not corpus_path.is_file():
+        raise AssetNotFoundError(
+            f"Corpus file not found: {corpus_path}",
+            agent_fix_hint="Verify the corpus path exists inside the job workspace.",
+        )
+    out_dir = _resolve_stage_output_dir(
+        manifest,
+        preferred_keys=("output_dir", "out_dir"),
+        file_keys=("bundle", "report"),
+        default_subdir="reverse_extract",
+    )
+    provider = str(manifest.params.get("provider", "offline"))
+    model = str(manifest.params.get("model", "default"))
+    try:
+        cfg = ModelConfig(
+            provider=provider,
+            model=model,
+            api_key_env=manifest.params.get("api_key_env"),
+            base_url=manifest.params.get("base_url"),
+            timeout_s=float(manifest.params.get("timeout_s", 90.0)),
+        )
+        backend = create_backend(cfg)
+    except BackendConfigError as exc:
+        raise ContractValidationError(str(exc)) from exc
+
+    chapter_range_raw = manifest.params.get("chapters")
+    chapter_range = parse_chapter_range(str(chapter_range_raw)) if chapter_range_raw else None
+    work_id = str(manifest.params.get("work_id") or corpus_path.stem)
+    out_dir.mkdir(parents=True, exist_ok=True)
+    try:
+        extractor = FullBookExtractor(
+            backend,
+            work_id=work_id,
+            book_title=str(manifest.params.get("book_title") or corpus_path.stem),
+        )
+        extractor.extract_file(
+            corpus_path,
+            out_dir=out_dir,
+            chapter_range=chapter_range,
+            max_chapters=(
+                int(manifest.params["max_chapters"])
+                if manifest.params.get("max_chapters") is not None
+                else None
+            ),
+        )
+    except BackendConfigError as exc:
+        raise ContractValidationError(str(exc)) from exc
+    except BackendError as exc:
+        raise BackendUnavailableError(str(exc)) from exc
+
+    profile = resolve_prompt_profile(model)
+    structure_path = out_dir / "book_structure.json"
+    outlines_path = out_dir / "chapter_outlines.json"
+    bundle_path = out_dir / "reverse_outline_bundle.json"
+    book_structure = json.loads(structure_path.read_text(encoding="utf-8"))
+    chapter_outlines = json.loads(outlines_path.read_text(encoding="utf-8"))
+    bundle = {
+        "schema_version": "synapse.reverse_outline.v1",
+        "work_id": str(book_structure.get("work_id") or work_id),
+        "provider": provider,
+        "model": model,
+        "prompt_profile_tier": profile.tier,
+        "provenance_tier": "Tier-S" if provider.lower() in ("offline", "mock") else "Tier-C",
+        "book_structure": book_structure,
+        "chapter_outlines": chapter_outlines,
+        "artifacts": {
+            "book_structure": str(structure_path),
+            "chapter_outlines": str(outlines_path),
+            "bundle_json": str(bundle_path),
+        },
+    }
+    atomic_write_json(bundle_path, bundle)
+    return {
+        "output_paths": {
+            "book_structure": str(structure_path),
+            "chapter_outlines": str(outlines_path),
+            "bundle_json": str(bundle_path),
+        },
+        "work_id": bundle["work_id"],
+        "prompt_profile_tier": profile.tier,
+        "exit_code": int(ExitCode.OK),
+    }
+
+
 __all__ = [
     "handle_couture_synth",
     "handle_morph_run",
+    "handle_reverse_extract",
     "handle_video_to_asset",
 ]

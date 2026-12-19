@@ -62,6 +62,7 @@ from synapse.pipeline.stages.refine import handle_anatomical_refine
 from synapse.pipeline.stages.workflow import (
     handle_couture_synth,
     handle_morph_run,
+    handle_reverse_extract,
     handle_video_to_asset,
 )
 
@@ -176,6 +177,7 @@ __all__ = [
     "handle_oral_auricular_micro_groom",
     "handle_physio_av_gravity_dermal",
     "handle_recon_bench_eval",
+    "handle_reverse_extract",
     "handle_rl_flow_grpo_train",
     "handle_rl_local_dpo_construct",
     "handle_rl_pair_mine",

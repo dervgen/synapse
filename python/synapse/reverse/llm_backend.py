@@ -4,14 +4,11 @@ from __future__ import annotations
 
 import contextlib
 import json
-import shutil
-import subprocess
-import tempfile
+import os
 import time
 import urllib.error
 import urllib.request
 from collections.abc import Callable
-from pathlib import Path
 from typing import Any
 
 from synapse.bridge.http_security import read_bounded_response, safe_urlopen
@@ -21,6 +18,12 @@ from ._llm_core import (
 )
 from ._llm_core import (
     _RETRYABLE_HTTP_CODES as _RETRYABLE_HTTP_CODES,
+)
+from ._llm_core import (
+    AI_GATEWAY_TOKEN_ENV as AI_GATEWAY_TOKEN_ENV,
+)
+from ._llm_core import (
+    AI_GATEWAY_URL_ENV as AI_GATEWAY_URL_ENV,
 )
 from ._llm_core import (
     BackendConfigError as BackendConfigError,
@@ -64,14 +67,23 @@ class OpenAICompatibleBackend(ExtractorBackend):
 
     def _endpoint_url(self) -> str:
         prov = self.config.provider.lower().strip()
+        gateway_url = os.environ.get(AI_GATEWAY_URL_ENV, "").strip()
         base = (
-            self.config.base_url or _DEFAULT_ENDPOINTS.get(prov) or _DEFAULT_ENDPOINTS["openai"]
+            self.config.base_url
+            or gateway_url
+            or _DEFAULT_ENDPOINTS.get(prov)
+            or _DEFAULT_ENDPOINTS["openai"]
         ).strip()
         if base.endswith("/chat/completions"):
             return base
         if base.endswith("/v1") or base.endswith("/v1/"):
             return base.rstrip("/") + "/chat/completions"
         return base.rstrip("/") + "/v1/chat/completions"
+
+    def _is_loopback_endpoint(self) -> bool:
+        prov = self.config.provider.lower().strip()
+        url = self._endpoint_url()
+        return prov in ("foundry", "vllm") or ("127.0.0.1" in url or "localhost" in url)
 
     def _post_chat(
         self,
@@ -132,14 +144,17 @@ class OpenAICompatibleBackend(ExtractorBackend):
 
     def _call_text(self, *, system_prompt: str, user_prompt: str, json_mode: bool) -> str:
         prov = self.config.provider.lower().strip()
-        is_local = prov in ("foundry", "vllm") or (
-            self.config.base_url
-            and ("127.0.0.1" in self.config.base_url or "localhost" in self.config.base_url)
-        )
-        api_key = self._resolve_secret(
-            required=not is_local
-            and bool(self.config.api_key_env or prov in ("openai", "deepseek"))
-        )
+        is_local = self._is_loopback_endpoint()
+        gateway_url = os.environ.get(AI_GATEWAY_URL_ENV, "").strip()
+        gateway_token = os.environ.get(AI_GATEWAY_TOKEN_ENV, "").strip() if gateway_url else ""
+        if not self.config.base_url and gateway_token and not self.config.api_key_env:
+            api_key: str | None = gateway_token
+        else:
+            api_key = self._resolve_secret(
+                required=not is_local
+                and not gateway_url
+                and bool(self.config.api_key_env or prov in ("openai", "deepseek"))
+            )
         messages: list[dict[str, str]] = []
         if system_prompt:
             messages.append({"role": "system", "content": system_prompt})
@@ -241,169 +256,24 @@ class GeminiHttpBackend(ExtractorBackend):
         return text_out
 
 
-def _summarize_cli_error(raw: str, max_len: int = 480) -> str:
-    """Keep both head banner context and trailing ERROR line when truncating CLI stderr."""
-    text = str(raw or "").strip()
-    if len(text) <= max_len:
-        return text
-    head_len = min(140, max_len // 3)
-    tail_len = max_len - head_len - 5
-    return f"{text[:head_len]}\n...\n{text[-tail_len:]}"
-
-
-class AgentCliBackend(ExtractorBackend):
-    """Pure-stdlib headless subprocess backend invoking local `claude` or `codex` CLI."""
-
-    def __init__(
-        self,
-        config: ModelConfig,
-        *,
-        run_fn: Callable[..., subprocess.CompletedProcess[str]] = subprocess.run,
-        which_fn: Callable[[str], str | None] = shutil.which,
-        sleep_fn: Callable[[float], None] = time.sleep,
-    ) -> None:
-        super().__init__(config, sleep_fn=sleep_fn)
-        self._run_fn = run_fn
-        self._which_fn = which_fn
-
-    def _resolve_cli(self) -> tuple[str, str]:
-        prov = self.config.provider.lower().strip()
-        kind = "codex" if "codex" in prov else "claude"
-        bin_name = self.config.cli_bin or kind
-        resolved = self._which_fn(bin_name)
-        if not resolved:
-            raise BackendConfigError(
-                f"CLI binary {bin_name!r} not found in PATH for provider {self.config.provider!r}."
-            )
-        return kind, resolved
-
-    def _call_text(self, *, system_prompt: str, user_prompt: str, json_mode: bool) -> str:
-        kind, cli_path = self._resolve_cli()
-        timeout_s = float(self.config.timeout_s)
-
-        if kind == "claude":
-            cmd = [
-                cli_path,
-                "-p",
-                "--bare",
-                "--no-session-persistence",
-                "--tools",
-                "",
-                "--output-format",
-                "json",
-            ]
-            if self.config.model and self.config.model not in ("default", "claude"):
-                cmd.extend(["--model", self.config.model])
-            if system_prompt:
-                cmd.extend(["--system-prompt", system_prompt])
-            try:
-                proc = self._run_fn(
-                    cmd,
-                    input=user_prompt,
-                    capture_output=True,
-                    text=True,
-                    encoding="utf-8",
-                    timeout=timeout_s,
-                    check=False,
-                )
-            except subprocess.TimeoutExpired as exc:
-                raise BackendRateLimitError(f"claude CLI timed out after {timeout_s}s") from exc
-
-            if proc.returncode != 0:
-                stderr = _summarize_cli_error(proc.stderr or proc.stdout or "")
-                low = stderr.lower()
-                if "usage limit" in low or "quota" in low:
-                    raise BackendResponseError(
-                        f"claude CLI quota/usage limit (rc={proc.returncode}): {stderr}"
-                    )
-                if "rate" in low or "429" in stderr or "timeout" in low:
-                    raise BackendRateLimitError(
-                        f"claude CLI transient error (rc={proc.returncode}): {stderr}"
-                    )
-                raise BackendResponseError(f"claude CLI failed (rc={proc.returncode}): {stderr}")
-
-            stdout = (proc.stdout or "").strip()
-            try:
-                envelope = json.loads(stdout)
-                if isinstance(envelope, dict) and "result" in envelope:
-                    return str(envelope["result"])
-            except json.JSONDecodeError:
-                pass
-            return stdout
-
-        # codex exec headless mode with --output-last-message
-        combined_prompt = (
-            f"{system_prompt}\n\n{user_prompt}".strip() if system_prompt else user_prompt
-        )
-        with tempfile.TemporaryDirectory() as tmpdir:
-            last_msg_path = Path(tmpdir) / "codex_last_message.txt"
-            cmd = [
-                cli_path,
-                "exec",
-                "--skip-git-repo-check",
-                "--ephemeral",
-                "-C",
-                tmpdir,
-                "-o",
-                str(last_msg_path),
-            ]
-            if self.config.extra_options.get("reasoning_effort"):
-                cmd.extend(
-                    [
-                        "-c",
-                        f'model_reasoning_effort="{self.config.extra_options["reasoning_effort"]}"',
-                    ]
-                )
-            if self.config.model and self.config.model not in ("default", "codex"):
-                cmd.extend(["-m", self.config.model])
-            cmd.append("-")
-            try:
-                proc = self._run_fn(
-                    cmd,
-                    input=combined_prompt,
-                    capture_output=True,
-                    text=True,
-                    encoding="utf-8",
-                    timeout=timeout_s,
-                    check=False,
-                )
-            except subprocess.TimeoutExpired as exc:
-                raise BackendRateLimitError(f"codex CLI timed out after {timeout_s}s") from exc
-
-            if proc.returncode != 0:
-                stderr = _summarize_cli_error(proc.stderr or proc.stdout or "")
-                low = stderr.lower()
-                if "usage limit" in low or "quota" in low:
-                    raise BackendResponseError(
-                        f"codex CLI quota/usage limit (rc={proc.returncode}): {stderr}"
-                    )
-                if "rate" in low or "429" in stderr or "timeout" in low:
-                    raise BackendRateLimitError(
-                        f"codex CLI transient error (rc={proc.returncode}): {stderr}"
-                    )
-                raise BackendResponseError(f"codex CLI failed (rc={proc.returncode}): {stderr}")
-
-            if last_msg_path.is_file():
-                file_text = last_msg_path.read_text(encoding="utf-8").strip()
-                if file_text:
-                    return file_text
-            return (proc.stdout or "").strip()
-
-
 def create_backend(
     config: ModelConfig | str,
     **kwargs: Any,
 ) -> ExtractorBackend:
-    """Factory instantiating OpenAI/DeepSeek/Foundry, Gemini, Claude/Codex CLI, or Offline backend."""
+    """Factory instantiating OpenAI/DeepSeek/Foundry/AI-Gateway, Gemini HTTP, or Offline backend."""
     cfg = ModelConfig(provider=config, **kwargs) if isinstance(config, str) else config
 
     prov = cfg.provider.lower().strip()
     if prov in ("offline", "mock"):
         return OfflineScaffoldBackend(cfg)
     if prov in ("claude", "claude_cli", "codex", "codex_cli"):
-        return AgentCliBackend(cfg)
+        raise BackendConfigError(
+            f"Host agent CLI provider {cfg.provider!r} has been removed from Tier-2 "
+            "synapse.reverse (PR-M106-01). Configure Foundary L1 AI Egress via "
+            f"{AI_GATEWAY_URL_ENV} with provider='openai_compatible' or use provider='offline'."
+        )
     if prov in ("gemini", "google", "gemini_http"):
         return GeminiHttpBackend(cfg)
-    if prov in ("openai", "deepseek", "foundry", "vllm", "openai_compatible"):
+    if prov in ("openai", "deepseek", "foundry", "vllm", "openai_compatible", "ai_gateway"):
         return OpenAICompatibleBackend(cfg)
     raise BackendConfigError(f"Unsupported backend provider: {cfg.provider!r}")

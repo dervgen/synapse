@@ -1,0 +1,77 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://dervgen.com/schemas/synapse/reverse_outline.v1.schema.json",
+  "title": "Synapse Reverse Outline Extraction Bundle (v1)",
+  "description": "Wire contract for RFC 0104 / PLAN-M104-M108 reverse-world extraction artifacts produced by `synapse reverse extract` and JobBundleWorker stage `reverse_extract`.",
+  "type": "object",
+  "required": [
+    "schema_version",
+    "work_id",
+    "book_structure",
+    "chapter_outlines",
+    "prompt_profile_tier",
+    "provenance_tier"
+  ],
+  "properties": {
+    "schema_version": {
+      "type": "string",
+      "const": "synapse.reverse_outline.v1"
+    },
+    "work_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "provider": {
+      "type": "string",
+      "minLength": 1
+    },
+    "model": {
+      "type": "string",
+      "minLength": 1
+    },
+    "prompt_profile_tier": {
+      "type": "string",
+      "enum": ["flagship", "flash"]
+    },
+    "provenance_tier": {
+      "type": "string",
+      "enum": ["Tier-S", "Tier-C", "Tier-G"]
+    },
+    "book_structure": {
+      "type": "object",
+      "required": ["structure_version", "work_id"],
+      "properties": {
+        "structure_version": {
+          "type": "string"
+        },
+        "work_id": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": true
+    },
+    "chapter_outlines": {
+      "type": "object",
+      "required": ["outline_version", "work_id", "chapters"],
+      "properties": {
+        "outline_version": {
+          "type": "string"
+        },
+        "work_id": {
+          "type": "string"
+        },
+        "chapters": {
+          "type": "array"
+        }
+      },
+      "additionalProperties": true
+    },
+    "artifacts": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "string"
+      }
+    }
+  },
+  "additionalProperties": true
+}

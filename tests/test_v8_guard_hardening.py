@@ -55,10 +55,11 @@ def test_wire_guard_style_parser_rejects_substring_tint_in_int_and_default_drift
 
 
 def test_wire_guard_covers_all_canonical_schemas_and_syn_rfc_0073_0076() -> None:
-    """wire_guard registers all 8 canonical schemas (retired v1/v2.0 removed) and SYN-RFC-0073..0076."""
+    """wire_guard registers all 9 canonical schemas (retired v1/v2.0 removed) and SYN-RFC-0073..0076."""
     wg = _load_tool("wire_guard")
-    assert len(wg._SCHEMA_FILES) == 8
+    assert len(wg._SCHEMA_FILES) == 9
     assert "asset_recon_spec.v1.schema.json" in wg._SCHEMA_FILES
+    assert "reverse_outline.v1.schema.json" in wg._SCHEMA_FILES
     assert "style_profile.v2.1.0.schema.json" in wg._SCHEMA_FILES
     assert "style_profile.v2.0.0.schema.json" not in wg._SCHEMA_FILES
     assert "inspection.v2.1.0.schema.json" in wg._SCHEMA_FILES
