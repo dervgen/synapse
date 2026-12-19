@@ -178,6 +178,42 @@ class UnsafeImagePathError(ValueError):
     http_status: int = 400
 
 
+def _resolve_safe_input_path(raw_path: str, allowed_roots: tuple[Path, ...]) -> Path:
+    """Validate that an input path resolves inside authorized serving roots without symlink escapes.
+
+    Unlike :func:`_resolve_safe_image_path`, does not reject nonexistent paths inside the sandbox so
+    callers can map missing files to ``FileNotFoundError`` / ``ExitCode.ASSET_NOT_FOUND (20)``.
+    """
+    import sys
+
+    raw_str = str(raw_path).strip()
+    if not raw_str or "\x00" in raw_str:
+        raise UnsafeImagePathError(
+            f"{UnsafeImagePathError.error_code}: invalid empty or NUL input path"
+        )
+    raw_p = Path(raw_str).expanduser()
+    sys_links = (
+        {Path("/") / "tmp", Path("/") / "var", Path("/") / "etc"}
+        if sys.platform == "darwin"
+        else set()
+    )
+    symlink_anc = next(
+        (anc for anc in (raw_p, *raw_p.parents) if anc not in sys_links and anc.is_symlink()),
+        None,
+    )
+    if symlink_anc is not None:
+        raise UnsafeImagePathError(
+            f"{UnsafeImagePathError.error_code}: symlink detected in input path '{symlink_anc}'"
+        )
+    candidate = raw_p.resolve()
+    resolved_roots = tuple(root.expanduser().resolve() for root in allowed_roots)
+    if not any(candidate.is_relative_to(root) for root in resolved_roots):
+        raise UnsafeImagePathError(
+            f"{UnsafeImagePathError.error_code}: input path '{raw_str}' escapes allowed serving roots"
+        )
+    return candidate
+
+
 def _resolve_safe_image_path(raw_path: str, allowed_roots: tuple[Path, ...]) -> Path:
     """Validate that ``raw_path`` resolves inside an authorized serving directory (zero loops)."""
     import sys
