@@ -193,6 +193,23 @@ class _ServingRequestHandler(BaseHTTPRequestHandler):
 
         send_ndjson_chunked(self, status_code, iter(events))
 
+    def _service_filter_allows_route(self, required: frozenset[str], path: str) -> bool:
+        """Enforce single-service isolation when ``engine.service_filter`` is set."""
+        sf = self.server.engine.service_filter
+        if not sf:
+            return True
+        if sf in required or any(svc in self.server.engine.adapters for svc in required):
+            return True
+        self._send_json(
+            int(HTTPStatus.NOT_FOUND),
+            {
+                "status": "error",
+                "error_code": "ERR_SERVICE_DISABLED",
+                "error_message": f"Route '{path}' is disabled under --service '{sf}'.",
+            },
+        )
+        return False
+
     def do_GET(self) -> None:
         """Handle ``GET /healthz``, ``GET /v1/models``, and ``GET /v1/jobs/{job_id}``."""
         path = self.path.split("?", 1)[0].rstrip("/") or "/"
@@ -205,6 +222,10 @@ class _ServingRequestHandler(BaseHTTPRequestHandler):
             self._send_json(int(HTTPStatus.OK), self.server.engine.list_models())
             return
         if path.startswith(ROUTE_SYNAPSE_JOBS_PREFIX):
+            if not self._service_filter_allows_route(
+                frozenset({"synapse_contract", "blueprint"}), path
+            ):
+                return
             job_id = path[len(ROUTE_SYNAPSE_JOBS_PREFIX) :].strip()
             receipt = self.server.engine._synapse_contract_jobs.get(job_id)
             if receipt is None:
@@ -227,6 +248,8 @@ class _ServingRequestHandler(BaseHTTPRequestHandler):
             )
             return
         if path.startswith("/v1/reverse/jobs/"):
+            if not self._service_filter_allows_route(frozenset({"reverse_extract"}), path):
+                return
             job_id = path[len("/v1/reverse/jobs/") :].strip()
             handle_reverse_job_get(self, job_id)
             return
@@ -274,6 +297,7 @@ class _ServingRequestHandler(BaseHTTPRequestHandler):
             path,
             body,
             job_store=self.server.engine._synapse_contract_jobs,
+            adapters=self.server.engine.adapters,
         )
         self._send_json(
             status_code,
@@ -288,9 +312,15 @@ class _ServingRequestHandler(BaseHTTPRequestHandler):
         path_only, _, query = self.path.partition("?")
         path = path_only.rstrip("/")
         if path in SYNAPSE_CONTRACT_ROUTES:
+            if not self._service_filter_allows_route(
+                frozenset({"synapse_contract", "blueprint"}), path
+            ):
+                return
             self._handle_synapse_contract_route(path)
             return
         if path == "/v1/reverse/extract":
+            if not self._service_filter_allows_route(frozenset({"reverse_extract"}), path):
+                return
             self._handle_reverse_extract_route()
             return
         if path in (
@@ -298,9 +328,17 @@ class _ServingRequestHandler(BaseHTTPRequestHandler):
             "/v1/clip/encode-text",
             "/encode-image",
             "/v1/clip/encode-image",
+        ):
+            if not self._service_filter_allows_route(frozenset({"clip_embed"}), path):
+                return
+            self._handle_embedding_route(path)
+            return
+        if path in (
             "/encode-shape-768",
             "/v1/dinov2/encode-multiview",
         ):
+            if not self._service_filter_allows_route(frozenset({"dinov2_embed"}), path):
+                return
             self._handle_embedding_route(path)
             return
         if not path.startswith("/v1/"):

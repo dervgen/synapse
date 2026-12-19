@@ -131,11 +131,29 @@ def handle_embedding_route(handler: _ServingRequestHandler, path: str) -> None:
         return
 
     if cb_url:
+        if not handler.server.engine.allow_sync_callbacks:
+            handler._send_json(
+                int(HTTPStatus.BAD_REQUEST),
+                {
+                    "status": "error",
+                    "error_code": "ERR_SYNC_CALLBACK_DISABLED",
+                    "error_message": (
+                        "Inline synchronous callback_url delivery is disabled on this server; "
+                        "consume the HTTP response asynchronously in the caller Go service."
+                    ),
+                },
+            )
+            return
+        logger.warning(
+            "Deprecated inline synchronous callback_url requested (%s); prefer caller-side async writeback.",
+            cb_url,
+        )
         cb_payload = build_vault_callback_payload(
             asset_id=str(body.get("asset_id", "")),
             version_id=str(body.get("version_id", "")),
             result=result,
         )
+        result["callback_deprecated"] = True
         try:
             cb_status = post_catalog_embedding_callback(
                 cb_url,

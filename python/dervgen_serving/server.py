@@ -105,8 +105,14 @@ class ServingEngine:
         vram_manager: VRAMBudgetManager | None = None,
         gpu_profile: str | None = None,
         embedding_service: CatalogEmbeddingService | None = None,
+        allow_sync_callbacks: bool | None = None,
     ) -> None:
         self.cas_dir = resolve_cas_dir(cas_dir)
+        self.allow_sync_callbacks: bool = (
+            bool(allow_sync_callbacks)
+            if allow_sync_callbacks is not None
+            else os.environ.get("DERVGEN_SERVING_ALLOW_SYNC_CALLBACKS", "1") != "0"
+        )
         self.embedding_service = (
             embedding_service
             if embedding_service is not None
@@ -260,9 +266,12 @@ class ServingEngine:
         return stream_job_events_sync(self, service, payload)
 
     def close(self) -> None:
-        """Clear transient receipts cleanly (stateless single-GPU sidecar)."""
+        """Clear all transient receipts and caches cleanly (stateless single-GPU sidecar)."""
         with self._lock:
             self._recent_receipts.clear()
+            self._idempotency.clear()
+            self._reverse_extract_jobs.clear()
+        self._synapse_contract_jobs.clear()
 
     def health(self, *, include_internal_paths: bool = False) -> dict[str, Any]:
         """Return structured health status for Kubernetes/Foundary probes."""
@@ -600,6 +609,7 @@ def create_http_server(
     adapters: dict[str, BaseServingAdapter] | None = None,
     gpu_profile: str | None = None,
     embedding_service: CatalogEmbeddingService | None = None,
+    allow_sync_callbacks: bool | None = None,
     auth_token: str | None = None,
     cors_allowed_origins: tuple[str, ...] | None = None,
     allow_unauthenticated_non_loopback: bool = False,
@@ -616,6 +626,7 @@ def create_http_server(
         allow_non_commercial=allow_non_commercial,
         gpu_profile=gpu_profile,
         embedding_service=embedding_service,
+        allow_sync_callbacks=allow_sync_callbacks,
     )
     return ServingHTTPServer(
         (host, port),

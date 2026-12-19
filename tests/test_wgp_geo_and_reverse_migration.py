@@ -555,11 +555,10 @@ def test_serving_reverse_extract_route_matches_grand_studio_bff_contract(tmp_pat
                 "genre_profiles": ["xianxia"],
             }
         )
-        assert status == 202
-        assert body["status"] == "accepted"
-        assert body["job_id"].startswith("synrev_")
-        assert body["work_id"] == "novel_plan0265"
-        assert body["backend"] == "synapse.reverse"
+        # NEG-M104-04: omitting inline_corpus_text fails closed 501 (zero dead 202 Accepted)
+        assert status == 501
+        assert body["exit_code"] == 50
+        assert body["error_code"] == "ERR_ASYNC_CORPUS_FETCH_NOT_IMPLEMENTED"
 
         # Fail-closed negative: path traversal in corpus_uri -> 400
         bad_status, _ = _post({"work_id": "w1", "corpus_uri": "vault://../etc/passwd"})
@@ -599,7 +598,7 @@ def test_serving_reverse_extract_route_matches_grand_studio_bff_contract(tmp_pat
         )
         assert bad_route_status == 400
 
-        # PLAN-0280 NEG-280-05: GET /v1/reverse/jobs/{job_id} returns persisted job receipt & 404 on unknown
+        # Inline corpus execution runs real synapse.reverse across ALL 4 routes + chapter_range slicing
         def _get(path: str) -> tuple[int, dict]:
             req = urllib.request.Request(f"http://127.0.0.1:{port}{path}", method="GET")
             try:
@@ -608,27 +607,57 @@ def test_serving_reverse_extract_route_matches_grand_studio_bff_contract(tmp_pat
             except urllib.error.HTTPError as err:
                 return err.code, json.loads(err.read().decode("utf-8"))
 
-        poll_status, poll_body = _get(body["poll_url"])
-        assert poll_status == 200
-        assert poll_body["job_id"] == body["job_id"]
-        assert poll_body["status"] == "accepted"
-
         missing_status, _ = _get("/v1/reverse/jobs/synrev_nonexistent")
         assert missing_status == 404
 
-        # Inline corpus execution runs real synapse.reverse chunking & genre detection -> 200 completed
         inline_status, inline_body = _post(
             {
                 "work_id": "novel_inline",
                 "corpus_uri": "https://cdn.example.com/books/demo.txt",
                 "extraction_route": "ingest_corpus",
+                "chapter_range": [1, 1],
                 "inline_corpus_text": "第一章 启程\n序列九魔药与塔罗会在这座雾都苏醒。\n\n第二章 试炼\n他踏入迷雾。",
             }
         )
         assert inline_status == 200
         assert inline_body["status"] == "completed"
-        assert inline_body["summary"]["chapter_count"] >= 1
+        assert inline_body["summary"]["total_chapter_count"] >= 2
+        assert inline_body["summary"]["selected_chapter_count"] == 1
         assert "western_occult" in inline_body["summary"]["detected_genre_profiles"]
+
+        poll_status, poll_body = _get(inline_body["poll_url"])
+        assert poll_status == 200
+        assert poll_body["job_id"] == inline_body["job_id"]
+        assert poll_body["status"] == "completed"
+
+        for route, extra_key, extra_text in (
+            (
+                "ingest_script",
+                "scene_count",
+                "INT. LAB - NIGHT\n\nALICE\nHello world.\n",
+            ),
+            (
+                "fullbook_outline",
+                "extracted_chapter_count",
+                "第一章 启程\n林凡在青云宗觉醒灵根，获得古剑。\n\n第二章 试炼\n他击败守卫。",
+            ),
+            (
+                "world_distill",
+                "world_zone_count",
+                "第一章 启程\n林凡在青云宗觉醒灵根，踏入北域秘境。\n\n第二章 试炼\n他晋升筑基期。",
+            ),
+        ):
+            r_status, r_body = _post(
+                {
+                    "work_id": f"work_{route}",
+                    "corpus_uri": "vault://books/demo.txt",
+                    "extraction_route": route,
+                    "inline_corpus_text": extra_text,
+                }
+            )
+            assert r_status == 200, f"{route} failed: {r_body}"
+            assert r_body["status"] == "completed"
+            assert extra_key in r_body["summary"], f"{route} missing {extra_key}: {r_body}"
     finally:
         server.shutdown()
         server.server_close()

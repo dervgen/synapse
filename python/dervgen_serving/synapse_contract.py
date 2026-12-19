@@ -100,6 +100,11 @@ class SynapseContractJobStore:
             item = self._jobs.get(job_id)
             return dict(item) if item is not None else None
 
+    def clear(self) -> None:
+        with self._lock:
+            self._jobs.clear()
+            self._order.clear()
+
 
 def map_exit_code_to_http_status(exit_code: int) -> int:
     """Map canonical Synapse ExitCode values to HTTP status codes (mirrors Go MapExitCodeToHTTPStatus)."""
@@ -283,11 +288,69 @@ def _execute_blueprint_assemble(req: SynapseJobRequest) -> dict[str, Any]:
     return payload
 
 
+def _dispatch_blueprint_op(
+    op_name: str,
+    req: SynapseJobRequest,
+    *,
+    job_id: str,
+    job_store: SynapseContractJobStore | None,
+) -> tuple[int, dict[str, Any]]:
+    kind = req.kind or f"blueprint_{op_name}"
+    try:
+        if op_name == "validate":
+            payload = _execute_blueprint_validate(req)
+        elif op_name == "project":
+            payload = _execute_blueprint_project(req)
+        else:
+            payload = _execute_blueprint_assemble(req)
+    except SynapseError as exc:
+        return _error_response(
+            kind=kind,
+            exit_code=int(exc.exit_code),
+            error=str(exc),
+            agent_fix_hint=exc.agent_fix_hint,
+        )
+    except (FileNotFoundError, ValueError) as exc:
+        return _error_response(
+            kind=kind,
+            exit_code=10,
+            error=str(exc),
+            agent_fix_hint="Provide an existing, valid blueprint pack manifest path.",
+        )
+    except Exception as exc:
+        return _error_response(
+            kind=kind,
+            exit_code=1,
+            error=f"Blueprint {op_name} failed: {exc}",
+        )
+
+    resp = SynapseJobResponse(
+        job_id=job_id,
+        kind=kind,
+        state="succeeded",
+        payload=payload,
+        exit_code=0,
+        training_allowed=False,
+    )
+    dumped = resp.model_dump()
+    if job_store is not None:
+        job_store.put(job_id, dumped)
+    return map_exit_code_to_http_status(0), dumped
+
+
+_BLUEPRINT_KIND_TO_OP: dict[str, str] = {
+    "blueprint_validate": "validate",
+    "blueprint_project": "project",
+    "blueprint_assemble": "assemble",
+}
+
+
 def dispatch_synapse_contract_request(
     path: str,
     raw_body: dict[str, Any],
     *,
     job_store: SynapseContractJobStore | None = None,
+    adapters: dict[str, Any] | None = None,
 ) -> tuple[int, dict[str, Any]]:
     """Validate and dispatch a ``dervgen.synapse_service.v1`` contract request to real Synapse executors."""
     try:
@@ -327,77 +390,84 @@ def dispatch_synapse_contract_request(
 
     if path in (ROUTE_BLUEPRINT_VALIDATE, ROUTE_BLUEPRINT_PROJECT, ROUTE_BLUEPRINT_ASSEMBLE):
         op_name = path.rsplit("/", 1)[-1]
-        kind = req.kind or f"blueprint_{op_name}"
-        try:
-            if path == ROUTE_BLUEPRINT_VALIDATE:
-                payload = _execute_blueprint_validate(req)
-            elif path == ROUTE_BLUEPRINT_PROJECT:
-                payload = _execute_blueprint_project(req)
-            else:
-                payload = _execute_blueprint_assemble(req)
-        except SynapseError as exc:
-            return _error_response(
-                kind=kind,
-                exit_code=int(exc.exit_code),
-                error=str(exc),
-                agent_fix_hint=exc.agent_fix_hint,
-            )
-        except (FileNotFoundError, ValueError) as exc:
-            return _error_response(
-                kind=kind,
-                exit_code=10,
-                error=str(exc),
-                agent_fix_hint="Provide an existing, valid blueprint pack manifest path.",
-            )
-        except Exception as exc:
-            return _error_response(
-                kind=kind,
-                exit_code=1,
-                error=f"Blueprint {op_name} failed: {exc}",
-            )
-
-        job_id = _stable_job_id(path, req)
-        resp = SynapseJobResponse(
-            job_id=job_id,
-            kind=kind,
-            state="succeeded",
-            payload=payload,
-            exit_code=0,
-            training_allowed=False,
+        return _dispatch_blueprint_op(
+            op_name,
+            req,
+            job_id=_stable_job_id(path, req),
+            job_store=job_store,
         )
-        dumped = resp.model_dump()
-        if job_store is not None:
-            job_store.put(job_id, dumped)
-        return map_exit_code_to_http_status(0), dumped
 
     if path == ROUTE_SYNAPSE_JOBS:
-        if not req.kind.strip():
+        norm_kind = req.kind.strip().lower()
+        if not norm_kind:
             return _error_response(
                 kind="",
                 exit_code=10,
                 error="Field 'kind' is required for POST /v1/synapse/jobs.",
-                agent_fix_hint="Set kind (e.g. 'recon_3d', 'nb3_multiview_recon', 'auto_rig', 'pbr_delight').",
+                agent_fix_hint="Set kind to a blueprint operation ('blueprint_validate', 'blueprint_project', 'blueprint_assemble') or a registered serving adapter.",
             )
 
         job_id = _stable_job_id(path, req)
-        is_closed_cloud = _is_closed_cloud_kind(req.kind)
-        resp = SynapseJobResponse(
-            job_id=job_id,
+        if norm_kind in _BLUEPRINT_KIND_TO_OP:
+            return _dispatch_blueprint_op(
+                _BLUEPRINT_KIND_TO_OP[norm_kind],
+                req,
+                job_id=job_id,
+                job_store=job_store,
+            )
+
+        if adapters is not None and norm_kind in adapters:
+            adapter = adapters[norm_kind]
+            inputs: dict[str, Any] = dict(req.params.get("inputs") or {})
+            if req.input_uri and "input_uri" not in inputs:
+                inputs["input_uri"] = req.input_uri
+            if req.pack_path and "pack_path" not in inputs:
+                inputs["pack_path"] = req.pack_path
+            exec_params = dict(req.params)
+            exec_params["commercial_only"] = bool(req.commercial_only)
+            try:
+                if hasattr(adapter, "assert_commercial_policy"):
+                    adapter.assert_commercial_policy(exec_params)
+                outputs = adapter.infer(inputs, exec_params)
+            except SynapseError as exc:
+                return _error_response(
+                    kind=req.kind,
+                    exit_code=int(exc.exit_code),
+                    error=str(exc),
+                    agent_fix_hint=exc.agent_fix_hint,
+                )
+            except Exception as exc:
+                return _error_response(
+                    kind=req.kind,
+                    exit_code=30,
+                    error=f"Synchronous adapter '{norm_kind}' execution failed: {exc}",
+                    agent_fix_hint=f"Verify weights and runtime availability for adapter '{norm_kind}'.",
+                )
+            resp = SynapseJobResponse(
+                job_id=job_id,
+                kind=req.kind,
+                state="succeeded",
+                payload=outputs if isinstance(outputs, dict) else {"result": outputs},
+                exit_code=0,
+                training_allowed=False,
+            )
+            dumped = resp.model_dump()
+            if job_store is not None:
+                job_store.put(job_id, dumped)
+            return map_exit_code_to_http_status(0), dumped
+
+        return _error_response(
             kind=req.kind,
-            state="queued",
-            payload={
-                "input_uri": req.input_uri,
-                "pack_path": req.pack_path,
-                "commercial_only": req.commercial_only,
-                "execution_plane": "cloud_http" if is_closed_cloud else "foundary_gpu",
-            },
-            exit_code=0,
-            training_allowed=False,
+            exit_code=50,
+            error=(
+                f"No synchronous executor registered for job kind '{req.kind}'. "
+                "Stateless dervgen_serving does not maintain an in-process async job queue."
+            ),
+            agent_fix_hint=(
+                "Use a blueprint operation or registered serving adapter kind, or enqueue "
+                "asynchronous jobs via Go foundary/render-farm."
+            ),
         )
-        dumped = resp.model_dump()
-        if job_store is not None:
-            job_store.put(job_id, dumped)
-        return map_exit_code_to_http_status(0), dumped
 
     return _error_response(
         kind=req.kind,

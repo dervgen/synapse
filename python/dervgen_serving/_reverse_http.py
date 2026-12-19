@@ -58,6 +58,93 @@ def validate_reverse_corpus_uri(raw_uri: str) -> str:
     return uri
 
 
+def _execute_inline_reverse_route(
+    *,
+    extraction_route: str,
+    inline_text: str,
+    work_id: str,
+    chapter_range: list[int] | None,
+    genre_profiles: list[str] | None,
+) -> dict[str, Any]:
+    """Run deterministic synchronous extraction on inline text across all 4 routes."""
+    from synapse.reverse import (
+        FullBookExtractor,
+        ModelConfig,
+        OfflineScaffoldBackend,
+        chunk_chapters_and_scenes,
+        detect_genre_profiles,
+        parse_fountain_to_scenes,
+    )
+    from synapse.reverse.world_distiller import distill_world_setting
+
+    all_chapters = chunk_chapters_and_scenes(inline_text)
+    total_chapters = len(all_chapters)
+    if chapter_range is not None:
+        start_idx, end_idx = chapter_range[0], chapter_range[1]
+        selected_chapters = all_chapters[start_idx - 1 : end_idx]
+    else:
+        selected_chapters = list(all_chapters)
+
+    selected_text = "\n\n".join(
+        "\n".join(str(ck.get("text", "")) for ck in (ch.get("raw_scene_chunks") or []))
+        or str(ch.get("title", ""))
+        for ch in selected_chapters
+    )
+    if not selected_text.strip():
+        selected_text = inline_text
+
+    detected = list(detect_genre_profiles(selected_text, explicit_profiles=genre_profiles))
+    summary: dict[str, Any] = {
+        "extraction_route": extraction_route,
+        "total_chapter_count": total_chapters,
+        "selected_chapter_count": len(selected_chapters),
+        "chapter_count": len(selected_chapters),
+        "detected_genre_profiles": detected,
+    }
+
+    if extraction_route == "ingest_corpus":
+        return summary
+
+    if extraction_route == "ingest_script":
+        scenes = parse_fountain_to_scenes(selected_text)
+        summary["scene_count"] = len(scenes)
+        return summary
+
+    corpus_payload = {
+        "source_stats": {
+            "sha256": hashlib.sha256(inline_text.encode("utf-8")).hexdigest(),
+            "total_chapters": max(1, total_chapters),
+        },
+        "chapters": all_chapters
+        or [
+            {
+                "volume": 1,
+                "volume_title": "第1卷",
+                "title": "第1章",
+                "raw_scene_chunks": [{"text": inline_text}],
+            }
+        ],
+    }
+    extractor = FullBookExtractor(
+        backend=OfflineScaffoldBackend(ModelConfig(provider="offline", model="offline_scaffold")),
+        work_id=work_id,
+        book_title=work_id,
+        genre_profiles=detected or None,
+    )
+    ch_range_tuple = (chapter_range[0], chapter_range[1]) if chapter_range is not None else None
+    result = extractor.extract_from_corpus(corpus_payload, chapter_range=ch_range_tuple)
+    book_structure = result.get("book_structure") or {}
+    outline_book = result.get("chapter_outline_book") or {}
+    summary["extracted_chapter_count"] = len(outline_book.get("chapters") or [])
+    summary["concept_count"] = len(book_structure.get("concept_glossary") or [])
+    if extraction_route == "world_distill":
+        distilled = distill_world_setting(book_structure, outline_book)
+        summary["world_zone_count"] = len(distilled.get("zones") or {})
+        summary["growth_track_count"] = len(distilled.get("growth_tracks") or [])
+        summary["rule_count"] = len(distilled.get("versioned_rules") or [])
+    return summary
+
+
 def handle_reverse_extract_route(handler: _ServingRequestHandler) -> None:
     """Handle ``POST /v1/reverse/extract`` forwarded by grand-studio :8091 Go BFF (PLAN-0265 / PLAN-0280)."""
     allowed_routes = frozenset(
@@ -138,10 +225,38 @@ def handle_reverse_extract_route(handler: _ServingRequestHandler) -> None:
             },
         )
         return
-    tenant_id = str(body.get("tenant_id", "")).strip()
 
+    inline_text = body.get("inline_corpus_text")
+    if inline_text is None:
+        handler._send_json(
+            int(HTTPStatus.NOT_IMPLEMENTED),
+            {
+                "status": "error",
+                "error_code": "ERR_ASYNC_CORPUS_FETCH_NOT_IMPLEMENTED",
+                "exit_code": 50,
+                "error_message": (
+                    "Async remote corpus fetching is not implemented in stateless dervgen_serving; "
+                    "no background queue exists."
+                ),
+                "agent_fix_hint": (
+                    "Provide inline_corpus_text for synchronous extraction or dispatch async "
+                    "vault:// corpus jobs via Go foundary/render-farm."
+                ),
+            },
+        )
+        return
+    if not isinstance(inline_text, str) or not inline_text.strip():
+        handler._send_json(
+            int(HTTPStatus.BAD_REQUEST),
+            {
+                "status": "error",
+                "error_message": "inline_corpus_text must be a non-empty string when provided.",
+            },
+        )
+        return
+
+    tenant_id = str(body.get("tenant_id", "")).strip()
     from synapse.reverse import __name__ as reverse_pkg_name
-    from synapse.reverse import chunk_chapters_and_scenes, detect_genre_profiles
 
     digest = hashlib.sha256(
         json.dumps(
@@ -159,8 +274,15 @@ def handle_reverse_extract_route(handler: _ServingRequestHandler) -> None:
     ).hexdigest()[:16]
     job_id = f"synrev_{digest}"
 
+    summary = _execute_inline_reverse_route(
+        extraction_route=extraction_route,
+        inline_text=inline_text,
+        work_id=work_id,
+        chapter_range=chapter_range,
+        genre_profiles=genre_profiles,
+    )
     receipt: dict[str, Any] = {
-        "status": "accepted",
+        "status": "completed",
         "job_id": job_id,
         "work_id": work_id,
         "corpus_uri": corpus_uri,
@@ -171,26 +293,8 @@ def handle_reverse_extract_route(handler: _ServingRequestHandler) -> None:
         "backend": reverse_pkg_name,
         "poll_url": f"/v1/reverse/jobs/{job_id}",
         "created_at_unix": round(time.time(), 3),
+        "summary": summary,
     }
-
-    inline_text = body.get("inline_corpus_text")
-    if inline_text is not None:
-        if not isinstance(inline_text, str) or not inline_text.strip():
-            handler._send_json(
-                int(HTTPStatus.BAD_REQUEST),
-                {
-                    "status": "error",
-                    "error_message": "inline_corpus_text must be a non-empty string when provided.",
-                },
-            )
-            return
-        chapters = chunk_chapters_and_scenes(inline_text)
-        detected = detect_genre_profiles(inline_text)
-        receipt["status"] = "completed"
-        receipt["summary"] = {
-            "chapter_count": len(chapters),
-            "detected_genre_profiles": list(detected),
-        }
 
     with handler.server.engine._lock:
         handler.server.engine._reverse_extract_jobs[job_id] = receipt
@@ -198,10 +302,7 @@ def handle_reverse_extract_route(handler: _ServingRequestHandler) -> None:
         while len(handler.server.engine._reverse_extract_jobs) > 1024:
             handler.server.engine._reverse_extract_jobs.popitem(last=False)
 
-    http_status = (
-        int(HTTPStatus.OK) if receipt["status"] == "completed" else int(HTTPStatus.ACCEPTED)
-    )
-    handler._send_json(http_status, receipt)
+    handler._send_json(int(HTTPStatus.OK), receipt)
 
 
 def handle_reverse_job_get(handler: _ServingRequestHandler, job_id: str) -> None:
