@@ -44,7 +44,7 @@ flowchart LR
   PROJ --> AETHER["@aether//tools:aether_geo_worker<br/>C++20 Guided Cross-Field QuadriFlow"]
   GROW --> ASM["synapse assemble<br/>SeamLoopBridge / SdfSmoothUnion / MirrorSocketClone / ScalpSurfaceAttach"]
   ASM --> GW["forgekit-gateway :8086<br/>无状态 CLI 分发 + 沙箱/超时/JSON Fail-Closed"]
-  GW --> BFF["asset-forge BFF :8087<br/>Passport JWT 鉴权代理 + 16 MiB 防截断"]
+  GW --> BFF["grand-studio BFF :8091 (workshop-asset)<br/>Passport JWT 鉴权代理 + 16 MiB 防截断"]
   BFF --> UI["asset-forge Studio UI & 5 MCP 工具<br/>512 层生长滑块 / 分件组装 / NEG-BP06 头发隔离"]
   ASM --> CUR["BlueprintBench-v1 Curator<br/>零 CDN HTML 6 视角审查面板 + R1..R6 人工签收 (NEG-BP09)"]
 ```

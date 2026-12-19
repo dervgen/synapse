@@ -33,7 +33,7 @@ description: >-
   当 $\kappa(t) > \tau_{\text{cut}}$（默认 `0.65`）时发出 `ReanchorRequest` 重置时序累积并强制注入物理锚点。
 
 ### 3. ACEScg 内蕴风格提取与 16px 手术刀合成 (`synapse.style` & `synapse.composite`)
-1. **内蕴风格提取**：`desc = extract_style_fgpp_intrinsic(srgb_frames, fgpp_seq)`，分离反照率与光照色温/阴影对比度，并通过 `to_style_profile_dict(desc)` 导出 `style_profile.v2.0.0`。
+1. **内蕴风格提取**：`desc = extract_style_fgpp_intrinsic(srgb_frames, fgpp_seq)`，分离反照率与光照色温/阴影对比度，并通过 `to_style_profile_dict(desc)` 导出 `style_profile.v2.1.0`。
 2. **运动自适应手术刀掩码**：`alpha = generate_surgical_mask(mask_3d_new, mask_sam2_old, motion_vectors, r_base=6, feather_width=4.0)`。
 3. **16px 边界环 CIE LAB 色彩匹配 + 拉普拉斯金字塔融合**：
    ```python
@@ -56,7 +56,7 @@ ssh ubuntu24 "cd /root/work/workspaces/<user>/<task>/synapse && /root/venv-synap
 ### 阶段 B：在 Google Colab (T4 / L4 / A100) 上执行 GPU 实验
 
 Synapse 在 [`workenv/google-colab/`](../../../workenv/google-colab/README.md) 中提供了完整的一站式部署套件：
-- ``setup_colab.sh`` (retired)：安装系统依赖（OpenEXR、GL、FFmpeg）与 `synapse[image,metrics,gpu,train]`
+- [`README.md`](../../../workenv/google-colab/README.md)：预构建 `cp312` 运行环境与双账号 Google Drive 拉取说明（详见 `synapse-colab-testing`）
 - [`models.json`](../../../workenv/google-colab/models.json)：模型矩阵（Wan2.1 1.3B/14B、VAE、UMT5、SAM 2.1）与 VRAM 硬件分级
 - [`io_spec.md`](../../../workenv/google-colab/io_spec.md)：各环节详细输入输出契约字典（张量形状、通道定义、退出码）
 - [`synapse_colab_workflow.ipynb`](../../../workenv/google-colab/synapse_colab_workflow.ipynb)：开箱即用 Jupyter Notebook
@@ -64,10 +64,7 @@ Synapse 在 [`workenv/google-colab/`](../../../workenv/google-colab/README.md) �
 使用 [`scripts/colab_runner.py`](../../../scripts/colab_runner.py) 自动探测显存档位（$<35\text{ GB}$ 自动选用 `Wan2.1-T2V-1.3B` + CPU Offload，$\ge 35\text{ GB}$ 选用 `14B`）并将每个实验阶段的状态写入 Google Drive：
 
 ```bash
-# 1. 一键配置 Colab Linux/CUDA 运行环境
-chmod +x workenv/google-colab/setup_colab.sh
-./workenv/google-colab/setup_colab.sh
-
+# 1. 按 workenv/google-colab/README.md 上传并解压预构建 cp312 venv 与数据包
 # 2. 检查 Colab GPU 显存与推荐配置
 python scripts/colab_runner.py --check-env
 
