@@ -294,6 +294,18 @@ def test_g239_11_trellis2_and_couture_workers_real_contracts(
     assert out_t2["generator_backend"] == "trellis2_4b"
     assert len(out_t2["vertices"]) == 4
 
+    # NEG-M104-02: inline __ndarray__ payload MUST decode via synapse.bridge.wire_codec
+    # (never fail with ModuleNotFoundError for nonexistent dervgen_serving.protocol).
+    from synapse.bridge.wire_codec import encode_wire_ndarray
+
+    arr_rgb = np.full((16, 16, 3), 128, dtype=np.uint8)
+    rc_nd, out_nd = trellis2_worker.run_worker(
+        {"inputs": {"image": encode_wire_ndarray(arr_rgb)}},
+        model_dir=model_dir,
+    )
+    assert rc_nd == 0
+    assert out_nd["generator_backend"] == "trellis2_4b"
+
     out_dir = tmp_path / "couture_out"
     rc_cs, out_cs = couture_synth_worker.run_worker(
         {

@@ -179,7 +179,7 @@ def _evaluate_smplx_joints(
     smpl22_parents: tuple[int, ...],
 ) -> tuple[np.ndarray, np.ndarray]:
     """Evaluate real SMPL-X ``J_regressor`` joints ``(T, 22, 3)`` and rest local offsets."""
-    import torch  # type: ignore[import-not-found]
+    import torch
 
     t_count = int(body_pose.shape[0])
     bp = body_pose.reshape(t_count, -1)[:, :63].astype(np.float32)

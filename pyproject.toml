@@ -19,6 +19,7 @@ keywords = [
 dependencies = [
     "numpy>=1.24.0",
     "pydantic>=2.0.0",
+    "jsonschema>=4.21.0",
 ]
 
 [project.optional-dependencies]
@@ -74,7 +75,7 @@ fulgur = [
     "fulgur>=1.20.1",
 ]
 full = [
-    "synapse[image,metrics,gpu,mesh,invrender,train,traceboard,physics,geo,dev]",
+    "synapse[image,metrics,gpu,mesh,invrender,train,traceboard,physics,geo,wgp,fulgur,dev]",
 ]
 
 [project.scripts]
@@ -169,6 +170,10 @@ module = [
     "torch.*",
     "google",
     "google.*",
+    "imageio",
+    "imageio.*",
+    "jsonschema",
+    "jsonschema.*",
     "_wire_guard_horizons",
     "_wire_guard_schemas",
 ]

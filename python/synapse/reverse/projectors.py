@@ -485,7 +485,7 @@ def export_asset_vault_records(
                 "multiplicity": str(ent.get("multiplicity", "unique")),
                 "personas": personas_out,
                 "growth_tracks": [
-                    str(gt.get("track_id", gt))
+                    str(gt.get("track_id", gt)) if isinstance(gt, dict) else str(gt)
                     for gt in (ent.get("growth_tracks") or [])
                     if (isinstance(gt, dict) and gt.get("track_id")) or isinstance(gt, str)
                 ],
@@ -494,7 +494,7 @@ def export_asset_vault_records(
                     for sl in (ent.get("slots") or [])
                 ],
                 "visual_anchor_refs": [
-                    str(va.get("anchor_id", va))
+                    str(va.get("anchor_id", va)) if isinstance(va, dict) else str(va)
                     for va in (ent.get("visual_anchors") or [])
                     if (isinstance(va, dict) and va.get("anchor_id")) or isinstance(va, str)
                 ],
@@ -711,7 +711,7 @@ def render_book_structure_md(book_structure: dict[str, Any]) -> str:
             bucket = str(c.get("canonical_group") or "").strip() or canonical_group_for_concept(
                 str(c.get("category", "")),
                 str(c.get("canonical_term", "")),
-                c.get("sub_kind"),
+                str(c.get("sub_kind") or ""),
             )
             grouped.setdefault(bucket, []).append(c)
 

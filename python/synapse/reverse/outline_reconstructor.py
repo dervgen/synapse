@@ -128,14 +128,14 @@ def _select_active_world_settings(
         span = rule.get("effective_span") or {}
         s_ch = int(span.get("start_chapter", 1)) if isinstance(span, dict) else 1
         e_ch_raw = span.get("end_chapter") if isinstance(span, dict) else None
-        e_ch = int(e_ch_raw) if e_ch_raw is not None else None
-        if target_chapter < s_ch or (e_ch is not None and target_chapter > e_ch):
+        rule_end_ch: int | None = int(e_ch_raw) if e_ch_raw is not None else None
+        if target_chapter < s_ch or (rule_end_ch is not None and target_chapter > rule_end_ch):
             continue
         rule_copy = copy.deepcopy(rule)
         if (
             isinstance(rule_copy.get("effective_span"), dict)
-            and e_ch is not None
-            and target_chapter < e_ch
+            and rule_end_ch is not None
+            and target_chapter < rule_end_ch
         ):
             rule_copy["effective_span"]["superseded_by"] = None
 

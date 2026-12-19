@@ -574,7 +574,7 @@ def _check_json_schemas(
                         f"{sorted(fgpp_missing_in_py)}"
                     )
                 try:
-                    import jsonschema  # type: ignore[import-untyped]
+                    import jsonschema
 
                     jsonschema.validate(instance=sample_meta, schema=schema)
                 except ImportError:

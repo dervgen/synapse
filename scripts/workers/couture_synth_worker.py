@@ -32,8 +32,10 @@ def run_worker(
 
     from synapse.couture.synth import COUTURE_CATEGORIES, CoutureSynthConfig, run_couture_synth
 
-    inputs = request.get("inputs") if isinstance(request.get("inputs"), dict) else {}
-    params = request.get("params") if isinstance(request.get("params"), dict) else {}
+    raw_inputs = request.get("inputs")
+    inputs: dict[str, Any] = raw_inputs if isinstance(raw_inputs, dict) else {}
+    raw_params = request.get("params")
+    params: dict[str, Any] = raw_params if isinstance(raw_params, dict) else {}
     raw_cat = (
         str(
             params.get("category")

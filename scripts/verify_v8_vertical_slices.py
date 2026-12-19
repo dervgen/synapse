@@ -65,7 +65,7 @@ def _run_sibling_contracts(siblings_root: Path | None) -> dict[str, Any]:
 def _verify_vs1(siblings: dict[str, str]) -> dict[str, Any]:
     from synapse.couture.synth import CoutureSynthConfig, run_couture_synth
     from synapse.io.glb import parse_glb_chunks
-    from synapse.recon.face_tex.delight_pbr import build_anatomical_region_masks
+    from synapse.recon.face_tex.topology import build_anatomical_region_masks
 
     with tempfile.TemporaryDirectory(prefix="vs1_") as td:
         v_box = np.array(
@@ -95,7 +95,7 @@ def _verify_vs1(siblings: dict[str, str]) -> dict[str, Any]:
         )
         glb_json, glb_bin = parse_glb_chunks(Path(res.glb_path))
         _req(len(glb_json.get("meshes", [])) >= 1 and len(glb_bin) > 0, "couture GLB empty")
-        masks = build_anatomical_region_masks("flame_uv", 64)
+        masks = build_anatomical_region_masks("flame_2023", 64)
         _req(len(masks) >= 5 and all(m.shape == (64, 64) for m in masks.values()), "face masks")
 
     return {
@@ -141,7 +141,7 @@ def _verify_vs2(siblings: dict[str, str]) -> dict[str, Any]:
 
     mujoco_available = False
     try:
-        import mujoco  # type: ignore[import-not-found]
+        import mujoco
 
         _ = (mujoco.__version__, MuJoCoPhysicsEvaluator())
         mujoco_available = True

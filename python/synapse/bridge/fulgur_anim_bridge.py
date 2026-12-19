@@ -16,6 +16,7 @@ import json
 import os
 import sys
 import threading
+from collections.abc import Sequence
 from pathlib import Path
 from typing import Any
 
@@ -206,7 +207,8 @@ def retarget_clip_via_fulgur_profile(
             agent_fix_hint="Verify SkeletonIR, AnimationIR, and RetargetProfileIR validity.",
         )
     out_json = _consume_c_string(lib, out_ptr)
-    return json.loads(out_json)
+    parsed: dict[str, Any] = json.loads(out_json)
+    return parsed
 
 
 def cook_fmdb_v3_via_fulgur(
@@ -277,7 +279,7 @@ def validate_fmdb_v3_via_fulgur(payload: bytes) -> tuple[int, int]:
 
 def cook_fmdb_v3_corpus_via_fulgur(
     skel_ir: dict[str, Any] | str,
-    clip_irs: list[dict[str, Any] | str],
+    clip_irs: Sequence[dict[str, Any] | str],
     *,
     database_name: str = "corpus",
     sample_rate_hz: float = 30.0,

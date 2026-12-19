@@ -11,11 +11,21 @@ import hashlib
 import json
 import struct
 from pathlib import Path
+from typing import Any
 
 
 def build_box_glb(
-    name, min_x, min_y, min_z, max_x, max_y, max_z, color, metallic=0.1, roughness=0.8
-):
+    name: str,
+    min_x: float,
+    min_y: float,
+    min_z: float,
+    max_x: float,
+    max_y: float,
+    max_z: float,
+    color: list[float] | tuple[float, ...],
+    metallic: float = 0.1,
+    roughness: float = 0.8,
+) -> bytes:
     """Constructs a strictly compliant glTF 2.0 Binary (.glb) file for a 3D box."""
     # 6 faces * 4 vertices = 24 vertices
     vertices = []
@@ -336,43 +346,54 @@ MODELS_CATALOGUE = [
 ]
 
 
-def main():
+def main() -> None:
     target_dirs = [
         Path("/Volumes/work/dervgen/integration-test/testdata/filmstudio/models"),
         Path("/Volumes/work/dervgen/grand-studio/packages/workshop-film/public"),
     ]
 
-    manifest_entries = []
+    manifest_entries: list[dict[str, Any]] = []
 
     for entry in MODELS_CATALOGUE:
-        dims = entry["dims"]
+        dims_raw = entry["dims"]
+        assert isinstance(dims_raw, (list, tuple))
+        dims = [float(x) for x in dims_raw]
+        color_raw = entry["color"]
+        assert isinstance(color_raw, (list, tuple))
+        color = [float(x) for x in color_raw]
+        subpath = str(entry["subpath"])
+        name = str(entry["name"])
+        metallic_raw = entry["metallic"]
+        roughness_raw = entry["roughness"]
+        assert isinstance(metallic_raw, (int, float))
+        assert isinstance(roughness_raw, (int, float))
         glb_bytes = build_box_glb(
-            entry["name"],
+            name,
             dims[0],
             dims[1],
             dims[2],
             dims[3],
             dims[4],
             dims[5],
-            entry["color"],
-            entry["metallic"],
-            entry["roughness"],
+            color,
+            float(metallic_raw),
+            float(roughness_raw),
         )
         sha256 = hashlib.sha256(glb_bytes).hexdigest()
 
         manifest_entries.append(
             {
-                "assetPath": entry["subpath"],
-                "name": entry["name"],
+                "assetPath": subpath,
+                "name": name,
                 "sizeBytes": len(glb_bytes),
                 "sha256": sha256,
                 "dimensions": list(dims),
-                "color": entry["color"],
+                "color": color,
             }
         )
 
         for base_dir in target_dirs:
-            file_path = base_dir / entry["subpath"]
+            file_path = base_dir / subpath
             file_path.parent.mkdir(parents=True, exist_ok=True)
             with open(file_path, "wb") as f:
                 f.write(glb_bytes)

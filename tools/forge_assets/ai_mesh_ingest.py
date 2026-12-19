@@ -14,6 +14,7 @@ before loading into MoldForge or fulgur-3d pipelines:
 import argparse
 import os
 import sys
+from typing import Any
 
 import numpy as np
 
@@ -24,7 +25,7 @@ def process_ai_mesh(
     min_component_ratio: float = 0.01,
     ground_align: bool = True,
     preserve_hierarchy: bool = False,
-) -> dict:
+) -> dict[str, Any]:
     try:
         import trimesh
     except ImportError:
@@ -155,13 +156,15 @@ def process_ai_mesh(
     # 5. Extract Final Diagnostics
     final_bounds = mesh.bounds
     extents = mesh.extents
-    report = {
+    final_faces = len(mesh.faces)
+    final_verts = len(mesh.vertices)
+    report: dict[str, Any] = {
         "input_path": input_path,
         "output_path": output_path,
         "initial_vertices": initial_verts,
         "initial_faces": initial_faces,
-        "final_vertices": len(mesh.vertices),
-        "final_faces": len(mesh.faces),
+        "final_vertices": final_verts,
+        "final_faces": final_faces,
         "filtered_floaters": filtered_components,
         "is_watertight": bool(mesh.is_watertight),
         "is_winding_consistent": bool(mesh.is_winding_consistent),
@@ -184,9 +187,9 @@ def process_ai_mesh(
 
     print("\n[MoldForge Ingest] Normalization completed successfully:")
     print(
-        f"  - Faces: {initial_faces:,} -> {report['final_faces']:,} (Removed {initial_faces - report['final_faces']} dirty/floater faces)"
+        f"  - Faces: {initial_faces:,} -> {final_faces:,} (Removed {initial_faces - final_faces} dirty/floater faces)"
     )
-    print(f"  - Vertices: {initial_verts:,} -> {report['final_vertices']:,}")
+    print(f"  - Vertices: {initial_verts:,} -> {final_verts:,}")
     print(f"  - Watertight: {report['is_watertight']}")
     print(
         f"  - Bounding Box: {extents[0]:.3f}m x {extents[1]:.3f}m x {extents[2]:.3f}m (W x H x D)"
@@ -196,7 +199,7 @@ def process_ai_mesh(
     return report
 
 
-def main():
+def main() -> None:
     parser = argparse.ArgumentParser(description="MoldForge AI Mesh Ingestion Preprocessor")
     parser.add_argument("input", help="Path to input raw AI mesh (.glb, .obj, .ply)")
     parser.add_argument("output", help="Path to output cleaned & normalized mesh (.glb, .obj)")
