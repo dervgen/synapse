@@ -97,39 +97,22 @@ class MeshData:
         return self
 
     def export_obj(self, path: str | Path) -> Path:
-        """Export geometry to Wavefront OBJ format."""
-        p = Path(path)
-        p.parent.mkdir(parents=True, exist_ok=True)
-
-        lines: list[str] = [f"# Synapse Mesh: {self.name}"]
-        lines.append(f"# Vertices: {self.num_vertices}, Faces: {self.num_faces}")
-
-        for vert in self.vertices:
-            lines.append(f"v {vert[0]:.6f} {vert[1]:.6f} {vert[2]:.6f}")
+        """Export geometry to Wavefront OBJ format via Tier-0 ``synapse.io.obj``."""
+        from synapse.io.obj import write_obj_raw
 
         has_normals = self.normals is not None and len(self.normals) == len(self.vertices)
-        if has_normals:
-            for norm in self.normals:
-                lines.append(f"vn {norm[0]:.6f} {norm[1]:.6f} {norm[2]:.6f}")
-
         has_uv = self.uvs is not None and len(self.uvs) == len(self.vertices)
-        if has_uv and self.uvs is not None:
-            for uv in self.uvs:
-                lines.append(f"vt {uv[0]:.6f} {uv[1]:.6f}")
-
-        for face in self.faces:
-            f1, f2, f3 = face[0] + 1, face[1] + 1, face[2] + 1
-            if has_uv and has_normals:
-                lines.append(f"f {f1}/{f1}/{f1} {f2}/{f2}/{f2} {f3}/{f3}/{f3}")
-            elif has_uv:
-                lines.append(f"f {f1}/{f1} {f2}/{f2} {f3}/{f3}")
-            elif has_normals:
-                lines.append(f"f {f1}//{f1} {f2}//{f2} {f3}//{f3}")
-            else:
-                lines.append(f"f {f1} {f2} {f3}")
-
-        p.write_text("\n".join(lines) + "\n", encoding="utf-8")
-        return p
+        header = (
+            f"# Synapse Mesh: {self.name}\n# Vertices: {self.num_vertices}, Faces: {self.num_faces}"
+        )
+        return write_obj_raw(
+            path,
+            self.vertices,
+            self.faces,
+            normals=self.normals if has_normals else None,
+            uvs=self.uvs if has_uv else None,
+            header_comment=header,
+        )
 
     def save_obj(self, path: str | Path) -> Path:
         """Alias for export_obj."""

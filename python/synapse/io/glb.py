@@ -24,6 +24,7 @@ __all__ = [
     "parse_glb_chunks_bytes",
     "read_glb_accessor",
     "write_glb_chunks",
+    "write_mesh_gltf_pair",
 ]
 
 GLB_MAGIC: int = 0x46546C67  # b"glTF"
@@ -177,3 +178,97 @@ def read_glb_accessor(
     for i in range(count):
         out[i] = np.frombuffer(bin_data, dtype=dt, count=ncomp, offset=offset + i * stride)
     return out if ncomp > 1 else out.reshape((count,))
+
+
+def write_mesh_gltf_pair(
+    path: str | Path,
+    vertices: NDArray[Any],
+    faces: NDArray[Any],
+    *,
+    uvs: NDArray[Any] | None = None,
+    normals: NDArray[Any] | None = None,
+    generator: str = "synapse-io-glb",
+) -> Path:
+    """Serialize an in-memory triangle mesh (POSITION/NORMAL/TEXCOORD_0/indices) to glTF 2.0 + ``.bin``."""
+    v_arr = np.ascontiguousarray(vertices, dtype=np.float32)
+    f_arr = np.ascontiguousarray(faces, dtype=np.uint32).ravel()
+    if normals is not None and len(normals) == len(v_arr):
+        n_arr = np.ascontiguousarray(normals, dtype=np.float32)
+    else:
+        n_acc = np.zeros_like(v_arr, dtype=np.float64)
+        f2 = np.asarray(faces, dtype=np.int64)
+        if len(f2) > 0:
+            e1 = v_arr[f2[:, 1]].astype(np.float64) - v_arr[f2[:, 0]].astype(np.float64)
+            e2 = v_arr[f2[:, 2]].astype(np.float64) - v_arr[f2[:, 0]].astype(np.float64)
+            fn = np.cross(e1, e2)
+            for c in range(3):
+                np.add.at(n_acc, f2[:, c], fn)
+        n_len = np.linalg.norm(n_acc, axis=-1, keepdims=True)
+        n_arr = np.where(
+            n_len > 1e-12, n_acc / np.maximum(n_len, 1e-12), np.array([0.0, 0.0, 1.0])
+        ).astype(np.float32)
+
+    bin_buf = bytearray()
+    buffer_views: list[dict[str, Any]] = []
+    accessors: list[dict[str, Any]] = []
+
+    def _append_chunk(raw_bytes: bytes, target: int) -> int:
+        while len(bin_buf) % 4 != 0:
+            bin_buf.append(0)
+        off = len(bin_buf)
+        bin_buf.extend(raw_bytes)
+        idx = len(buffer_views)
+        buffer_views.append(
+            {"buffer": 0, "byteOffset": off, "byteLength": len(raw_bytes), "target": target}
+        )
+        return idx
+
+    bv_pos = _append_chunk(v_arr.tobytes(), 34962)
+    bv_nrm = _append_chunk(n_arr.tobytes(), 34962)
+    acc_pos = len(accessors)
+    accessors.append(
+        {
+            "bufferView": bv_pos,
+            "componentType": 5126,
+            "count": len(v_arr),
+            "type": "VEC3",
+            "min": [float(x) for x in np.min(v_arr, axis=0)],
+            "max": [float(x) for x in np.max(v_arr, axis=0)],
+        }
+    )
+    acc_nrm = len(accessors)
+    accessors.append(
+        {"bufferView": bv_nrm, "componentType": 5126, "count": len(n_arr), "type": "VEC3"}
+    )
+    attrs: dict[str, int] = {"POSITION": acc_pos, "NORMAL": acc_nrm}
+    if uvs is not None and len(uvs) == len(v_arr):
+        uv_arr = np.ascontiguousarray(uvs, dtype=np.float32)
+        bv_uv = _append_chunk(uv_arr.tobytes(), 34962)
+        acc_uv = len(accessors)
+        accessors.append(
+            {"bufferView": bv_uv, "componentType": 5126, "count": len(uv_arr), "type": "VEC2"}
+        )
+        attrs["TEXCOORD_0"] = acc_uv
+    bv_idx = _append_chunk(f_arr.tobytes(), 34963)
+    acc_idx = len(accessors)
+    accessors.append(
+        {"bufferView": bv_idx, "componentType": 5125, "count": len(f_arr), "type": "SCALAR"}
+    )
+    while len(bin_buf) % 4 != 0:
+        bin_buf.append(0)
+    gltf_path = Path(path)
+    gltf_path.parent.mkdir(parents=True, exist_ok=True)
+    bin_path = gltf_path.with_suffix(".bin")
+    bin_path.write_bytes(bytes(bin_buf))
+    doc: dict[str, Any] = {
+        "asset": {"version": "2.0", "generator": generator},
+        "scene": 0,
+        "scenes": [{"nodes": [0]}],
+        "nodes": [{"mesh": 0}],
+        "meshes": [{"primitives": [{"attributes": attrs, "indices": acc_idx, "mode": 4}]}],
+        "buffers": [{"uri": bin_path.name, "byteLength": len(bin_buf)}],
+        "bufferViews": buffer_views,
+        "accessors": accessors,
+    }
+    gltf_path.write_text(json.dumps(doc, separators=(",", ":")), encoding="utf-8")
+    return gltf_path

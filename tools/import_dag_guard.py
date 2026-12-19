@@ -16,7 +16,7 @@ and methods), runs Tarjan's SCC algorithm, and asserts:
 
 Tier Map::
 
-    Tier 0: fgpp, errors, telemetry, observability, render_core, bridge
+    Tier 0: errors, telemetry, observability, fgpp, io, render_core, bridge
     Tier 1: style, metrics, models, orchestration
     Tier 2: adapters, audio_physio, composite, mocap, recon, refine, reverse, inspect, physics, couture, terrain
     Tier 3: bench, rsi, training, rl, morph
@@ -48,8 +48,8 @@ TIER_MAP: dict[str, int] = {
     "fgpp": 0,
     "render_core": 0,
     "bridge": 0,
+    "io": 0,
     # Tier 1 — Shared services
-    "io": 1,
     "style": 1,
     "metrics": 1,
     "models": 1,
@@ -678,6 +678,9 @@ def _scan_pkg_file_cycles(pkg_root: Path) -> list[list[str]]:
 
 _FORBIDDEN_SERVING_TRAIN_PKGS: frozenset[str] = frozenset({"training", "rl", "rsi"})
 
+# True perceptual aesthetic judges that must never import software clay rasterizers.
+# Note: inspect/model_evaluator.py & pipeline/recon_e2e_eval.py are CPU geometry/silhouette
+# preview evaluators (not real PBR perceptual judges) and must not claim real PBR signoff.
 _PERCEPTUAL_JUDGE_FILES: frozenset[str] = frozenset(
     {
         "inspect/jev_critic.py",

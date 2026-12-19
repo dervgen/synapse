@@ -23,14 +23,12 @@ Key invariants (PLAN-M88 PR-M88-06):
 
 from __future__ import annotations
 
-import base64
 import hashlib
 import importlib
 import json
 import os
 import urllib.error
 import urllib.request
-import zlib
 from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import Any, Protocol, cast, runtime_checkable
@@ -84,15 +82,11 @@ def _parse_models(raw: str | Sequence[str]) -> list[str]:
 
 def _compute_input_sha256(src: Path) -> str:
     """Compute a deterministic SHA-256 fingerprint for an input file or frame directory."""
-    digest = hashlib.sha256()
+    from synapse.io.hashing import sha256_file
+
     if src.is_file():
-        with src.open("rb") as fh:
-            while True:
-                chunk = fh.read(1024 * 1024)
-                if not chunk:
-                    break
-                digest.update(chunk)
-        return digest.hexdigest()
+        return sha256_file(src)
+    digest = hashlib.sha256()
     for child in sorted(p for p in src.rglob("*") if p.is_file()):
         rel = str(child.relative_to(src))
         digest.update(rel.encode("utf-8"))
@@ -113,16 +107,10 @@ def _write_json_artifact(
 
 
 def _encode_ndarray_wire(arr: np.ndarray) -> dict[str, Any]:
-    """Encode an ndarray in the zlib+base64 wire envelope accepted by ``dervgen_serving``."""
-    contiguous = np.ascontiguousarray(arr)
-    compressed = zlib.compress(contiguous.tobytes(), level=3)
-    return {
-        "__ndarray__": True,
-        "dtype": str(contiguous.dtype),
-        "shape": list(contiguous.shape),
-        "encoding": "zlib_b64",
-        "data": base64.b64encode(compressed).decode("ascii"),
-    }
+    """Delegate ndarray wire encoding to Tier-0 ``synapse.bridge.wire_codec``."""
+    from synapse.bridge.wire_codec import encode_wire_ndarray
+
+    return encode_wire_ndarray(arr)
 
 
 def _normalize_rgb_frame(raw: np.ndarray) -> NDArray[np.float32]:

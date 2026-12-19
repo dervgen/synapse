@@ -342,90 +342,17 @@ def _write_temp_gltf(
     uvs: np.ndarray | None = None,
     normals: np.ndarray | None = None,
 ) -> None:
-    """Serialize an in-memory triangle mesh (POSITION/NORMAL/TEXCOORD_0/indices) to glTF 2.0 + .bin."""
-    import json
-    from pathlib import Path
+    """Delegate glTF 2.0 + ``.bin`` serialization to Tier-0 ``synapse.io.glb``."""
+    from synapse.io.glb import write_mesh_gltf_pair
 
-    v_arr = np.ascontiguousarray(vertices, dtype=np.float32)
-    f_arr = np.ascontiguousarray(faces, dtype=np.uint32).ravel()
-    if normals is not None and len(normals) == len(v_arr):
-        n_arr = np.ascontiguousarray(normals, dtype=np.float32)
-    else:
-        n_acc = np.zeros_like(v_arr, dtype=np.float64)
-        f2 = np.asarray(faces, dtype=np.int64)
-        if len(f2) > 0:
-            e1 = v_arr[f2[:, 1]].astype(np.float64) - v_arr[f2[:, 0]].astype(np.float64)
-            e2 = v_arr[f2[:, 2]].astype(np.float64) - v_arr[f2[:, 0]].astype(np.float64)
-            fn = np.cross(e1, e2)
-            for c in range(3):
-                np.add.at(n_acc, f2[:, c], fn)
-        n_len = np.linalg.norm(n_acc, axis=-1, keepdims=True)
-        n_arr = np.where(
-            n_len > 1e-12, n_acc / np.maximum(n_len, 1e-12), np.array([0.0, 0.0, 1.0])
-        ).astype(np.float32)
-
-    bin_buf = bytearray()
-    buffer_views: list[dict[str, Any]] = []
-    accessors: list[dict[str, Any]] = []
-
-    def _append_chunk(raw_bytes: bytes, target: int) -> int:
-        while len(bin_buf) % 4 != 0:
-            bin_buf.append(0)
-        off = len(bin_buf)
-        bin_buf.extend(raw_bytes)
-        idx = len(buffer_views)
-        buffer_views.append(
-            {"buffer": 0, "byteOffset": off, "byteLength": len(raw_bytes), "target": target}
-        )
-        return idx
-
-    bv_pos = _append_chunk(v_arr.tobytes(), 34962)
-    bv_nrm = _append_chunk(n_arr.tobytes(), 34962)
-    acc_pos = len(accessors)
-    accessors.append(
-        {
-            "bufferView": bv_pos,
-            "componentType": 5126,
-            "count": len(v_arr),
-            "type": "VEC3",
-            "min": [float(x) for x in np.min(v_arr, axis=0)],
-            "max": [float(x) for x in np.max(v_arr, axis=0)],
-        }
+    write_mesh_gltf_pair(
+        path,
+        vertices,
+        faces,
+        uvs=uvs,
+        normals=normals,
+        generator="synapse-aether-bake-bridge",
     )
-    acc_nrm = len(accessors)
-    accessors.append(
-        {"bufferView": bv_nrm, "componentType": 5126, "count": len(n_arr), "type": "VEC3"}
-    )
-    attrs: dict[str, int] = {"POSITION": acc_pos, "NORMAL": acc_nrm}
-    if uvs is not None and len(uvs) == len(v_arr):
-        uv_arr = np.ascontiguousarray(uvs, dtype=np.float32)
-        bv_uv = _append_chunk(uv_arr.tobytes(), 34962)
-        acc_uv = len(accessors)
-        accessors.append(
-            {"bufferView": bv_uv, "componentType": 5126, "count": len(uv_arr), "type": "VEC2"}
-        )
-        attrs["TEXCOORD_0"] = acc_uv
-    bv_idx = _append_chunk(f_arr.tobytes(), 34963)
-    acc_idx = len(accessors)
-    accessors.append(
-        {"bufferView": bv_idx, "componentType": 5125, "count": len(f_arr), "type": "SCALAR"}
-    )
-    while len(bin_buf) % 4 != 0:
-        bin_buf.append(0)
-    gltf_path = Path(path)
-    bin_path = gltf_path.with_suffix(".bin")
-    bin_path.write_bytes(bytes(bin_buf))
-    doc: dict[str, Any] = {
-        "asset": {"version": "2.0", "generator": "synapse-aether-bake-bridge"},
-        "scene": 0,
-        "scenes": [{"nodes": [0]}],
-        "nodes": [{"mesh": 0}],
-        "meshes": [{"primitives": [{"attributes": attrs, "indices": acc_idx, "mode": 4}]}],
-        "buffers": [{"uri": bin_path.name, "byteLength": len(bin_buf)}],
-        "bufferViews": buffer_views,
-        "accessors": accessors,
-    }
-    gltf_path.write_text(json.dumps(doc, separators=(",", ":")), encoding="utf-8")
 
 
 def _load_baked_png_float32(
