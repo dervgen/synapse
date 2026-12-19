@@ -19,6 +19,8 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
+from synapse.bridge.http_security import read_bounded_response, safe_urlopen
+
 from .outline_contracts import extract_concept_candidates
 
 
@@ -321,7 +323,7 @@ class OpenAICompatibleBackend(ExtractorBackend):
         self,
         config: ModelConfig,
         *,
-        urlopen_fn: Callable[..., Any] = urllib.request.urlopen,
+        urlopen_fn: Callable[..., Any] | None = None,
         sleep_fn: Callable[[float], None] = time.sleep,
     ) -> None:
         super().__init__(config, sleep_fn=sleep_fn)
@@ -338,7 +340,13 @@ class OpenAICompatibleBackend(ExtractorBackend):
             return base.rstrip("/") + "/chat/completions"
         return base.rstrip("/") + "/v1/chat/completions"
 
-    def _post_chat(self, payload: dict[str, Any], api_key: str | None) -> str:
+    def _post_chat(
+        self,
+        payload: dict[str, Any],
+        api_key: str | None,
+        *,
+        allow_loopback: bool = False,
+    ) -> str:
         url = self._endpoint_url()
         headers = {"Content-Type": "application/json"}
         if api_key:
@@ -349,9 +357,19 @@ class OpenAICompatibleBackend(ExtractorBackend):
         body = json.dumps(payload, ensure_ascii=False).encode("utf-8")
         req = urllib.request.Request(url, data=body, headers=headers, method="POST")
         secrets = (api_key,) if api_key else ()
+        timeout_s = float(self.config.timeout_s)
         try:
-            with self._urlopen_fn(req, timeout=float(self.config.timeout_s)) as resp:
-                raw_bytes = resp.read()
+            opener_ctx = (
+                self._urlopen_fn(req, timeout=timeout_s)
+                if self._urlopen_fn is not None
+                else safe_urlopen(req, timeout=timeout_s, allow_loopback=allow_loopback)
+            )
+            with opener_ctx as resp:
+                raw_bytes = (
+                    read_bounded_response(resp, max_bytes=32 * 1024 * 1024)
+                    if self._urlopen_fn is None
+                    else resp.read()
+                )
         except urllib.error.HTTPError as exc:
             err_body = ""
             with contextlib.suppress(Exception):
@@ -402,13 +420,13 @@ class OpenAICompatibleBackend(ExtractorBackend):
         if json_mode:
             payload["response_format"] = {"type": "json_object"}
         try:
-            return self._post_chat(payload, api_key)
+            return self._post_chat(payload, api_key, allow_loopback=bool(is_local))
         except BackendResponseError as exc:
             # Some local vLLM/Foundry builds reject response_format with HTTP 400.
             if json_mode and "HTTP 400" in str(exc) and "response_format" in payload:
                 payload_no_fmt = dict(payload)
                 payload_no_fmt.pop("response_format", None)
-                return self._post_chat(payload_no_fmt, api_key)
+                return self._post_chat(payload_no_fmt, api_key, allow_loopback=bool(is_local))
             raise
 
 
@@ -419,7 +437,7 @@ class GeminiHttpBackend(ExtractorBackend):
         self,
         config: ModelConfig,
         *,
-        urlopen_fn: Callable[..., Any] = urllib.request.urlopen,
+        urlopen_fn: Callable[..., Any] | None = None,
         sleep_fn: Callable[[float], None] = time.sleep,
     ) -> None:
         super().__init__(config, sleep_fn=sleep_fn)
@@ -455,9 +473,19 @@ class GeminiHttpBackend(ExtractorBackend):
             headers={"Content-Type": "application/json", "x-goog-api-key": api_key},
             method="POST",
         )
+        timeout_s = float(self.config.timeout_s)
         try:
-            with self._urlopen_fn(req, timeout=float(self.config.timeout_s)) as resp:
-                raw_bytes = resp.read()
+            opener_ctx = (
+                self._urlopen_fn(req, timeout=timeout_s)
+                if self._urlopen_fn is not None
+                else safe_urlopen(req, timeout=timeout_s, allow_loopback=False)
+            )
+            with opener_ctx as resp:
+                raw_bytes = (
+                    read_bounded_response(resp, max_bytes=32 * 1024 * 1024)
+                    if self._urlopen_fn is None
+                    else resp.read()
+                )
         except urllib.error.HTTPError as exc:
             err_body = ""
             with contextlib.suppress(Exception):

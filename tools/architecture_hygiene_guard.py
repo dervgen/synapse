@@ -169,6 +169,7 @@ def _scan_security_and_spdx(repo_root: Path, rel_path: str, src: str) -> list[Hy
                         )
                     )
 
+    urlopen_lines: set[int] = set()
     for node in ast.walk(tree):
         if isinstance(node, ast.Call):
             fn = _dotted_call_name(node.func)
@@ -177,6 +178,7 @@ def _scan_security_and_spdx(repo_root: Path, rel_path: str, src: str) -> list[Hy
                 fn in ("urlopen", "urllib.request.urlopen", "request.urlopen")
                 and rel_path not in _URLOPEN_ALLOWLIST
             ):
+                urlopen_lines.add(node.lineno)
                 violations.append(
                     HygieneViolation(
                         "SEC-URLOPEN",
@@ -275,6 +277,39 @@ def _scan_security_and_spdx(repo_root: Path, rel_path: str, src: str) -> list[Hy
                         f"Unsandboxed 'shlex.split' in '{rel_path}' is banned; pass argv lists explicitly.",
                     )
                 )
+
+        # 1e. Non-call references / value-passing of urllib.request.urlopen
+        elif (
+            rel_path not in _URLOPEN_ALLOWLIST
+            and isinstance(node, ast.Attribute)
+            and node.attr == "urlopen"
+            and node.lineno not in urlopen_lines
+        ):
+            urlopen_lines.add(node.lineno)
+            violations.append(
+                HygieneViolation(
+                    "SEC-URLOPEN",
+                    rel_path,
+                    node.lineno,
+                    f"Reference to '{_dotted_call_name(node)}' is banned outside {_SPDX_SSOT_FILE.replace('models/spdx.py', 'bridge/http_security.py')}; use safe_urlopen().",
+                )
+            )
+        elif (
+            rel_path not in _URLOPEN_ALLOWLIST
+            and isinstance(node, ast.ImportFrom)
+            and node.module == "urllib.request"
+            and any(alias.name == "urlopen" for alias in node.names)
+            and node.lineno not in urlopen_lines
+        ):
+            urlopen_lines.add(node.lineno)
+            violations.append(
+                HygieneViolation(
+                    "SEC-URLOPEN",
+                    rel_path,
+                    node.lineno,
+                    "Importing 'urlopen' from urllib.request is banned outside python/synapse/bridge/http_security.py; use safe_urlopen().",
+                )
+            )
 
         # 2. Single-SSOT SPDX commercial allowlist guard
         if rel_path != _SPDX_SSOT_FILE and isinstance(node, (ast.Assign, ast.AnnAssign)):
@@ -547,10 +582,12 @@ def run_hygiene_guard(
 
     report = GuardReport(repo_root=str(root))
 
-    for scan_root in (root / "python", root / "scripts"):
+    for scan_root in (root / "python", root / "scripts", root / "tools"):
         if scan_root.is_dir():
             for p in sorted(scan_root.rglob("*.py")):
                 rel = p.relative_to(root).as_posix()
+                if rel == "tools/architecture_hygiene_guard.py":
+                    continue
                 report.violations.extend(
                     _scan_security_and_spdx(root, rel, p.read_text(encoding="utf-8"))
                 )

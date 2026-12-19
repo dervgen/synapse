@@ -667,3 +667,23 @@ def test_verify_with_wgp_if_available_executes_local_geo_verifier_without_silent
     monkeypatch.setattr(gv, "verify_geo_blueprint", lambda *a, **kw: _FakeReport())
     with pytest.raises(ContractValidationError, match="NEG_280_03_TEST"):
         verify_with_wgp_if_available(bp)
+
+
+def test_neg_m104_01_png_palette_rejects_oversized_idat_bomb() -> None:
+    """NEG-M104-01: crafted 1x1 PNG IHDR with oversized compressed IDAT must fail boundedly."""
+    import struct
+    import zlib
+
+    from synapse.io.png import PNG_MAGIC
+    from synapse.reverse.ingest_art import _extract_png_palette_and_luma
+
+    def _chunk(ctype: bytes, data: bytes) -> bytes:
+        raw = ctype + data
+        return struct.pack(">I", len(data)) + raw + struct.pack(">I", zlib.crc32(raw) & 0xFFFFFFFF)
+
+    ihdr = struct.pack(">IIBBBBB", 1, 1, 8, 2, 0, 0, 0)
+    bomb_idat = zlib.compress(b"\x00" * (1024 * 1024))
+    png_bytes = (
+        PNG_MAGIC + _chunk(b"IHDR", ihdr) + _chunk(b"IDAT", bomb_idat) + _chunk(b"IEND", b"")
+    )
+    assert _extract_png_palette_and_luma(png_bytes) == ([], None)
