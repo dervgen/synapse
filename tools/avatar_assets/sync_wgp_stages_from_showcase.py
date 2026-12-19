@@ -69,7 +69,9 @@ def verify_lock(
         if not all((stage_id, scene_id, local_rel, upstream_rel, expected_sha)):
             errors.append(f"Incomplete lock entry for stage_id={stage_id!r}")
             continue
-        local_path = REPO_ROOT / local_rel
+        local_path = (
+            (wgp_dir / Path(local_rel).name) if wgp_dir != WGP_DIR else (REPO_ROOT / local_rel)
+        )
         locked_files.add(local_path.name)
         if not local_path.is_file():
             errors.append(f"{stage_id}: missing local WGP file {local_rel}")
