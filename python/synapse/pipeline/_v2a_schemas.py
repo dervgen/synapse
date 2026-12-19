@@ -555,6 +555,7 @@ def plan_video_to_asset(
     decisions, commercial_and = router.plan_pipeline(parsed_models, commercial_only=commercial_only)
     return {
         "command": "video-to-asset.plan",
+        "orchestration_owner": "render-farm",
         "commercial_only": commercial_only,
         "commercial_allowed": commercial_and,
         "routes": [

@@ -49,6 +49,9 @@ def _cmd_bench_list(args: argparse.Namespace) -> dict[str, Any]:
 
 def _cmd_bench_run(args: argparse.Namespace) -> dict[str, Any]:
     """Run benchmark scenario(s) through an adapter."""
+    from synapse.video_legacy import assert_video_legacy_enabled
+
+    assert_video_legacy_enabled("bench_run")
     from synapse.adapters import MockVideoAdapter, create_adapter
     from synapse.pipeline.bench_runner import BenchPipelineRunner
 

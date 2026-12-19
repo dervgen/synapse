@@ -340,3 +340,66 @@ def test_neg_239_02_experimental_and_video_legacy_fail_closed_exit_50(
         )
     )
     assert vid_res.exit_code == 50
+
+
+def test_neg_m105_05_nb3_adapters_lazy_and_video_legacy_entrypoints_fail_closed(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """NEG-M105-05: 3D NB3 imports load zero legacy video modules; disabled entrypoints exit 50."""
+    import os
+    import subprocess
+    import sys
+
+    repo_python = str(Path(__file__).resolve().parent.parent / "python")
+    env = dict(os.environ)
+    env["PYTHONPATH"] = repo_python
+
+    # 1. Importing 3D NB3 bridge/adapter must not pull in legacy video modules.
+    check_code = (
+        "import json, sys; "
+        "from synapse.adapters import NanoBanana3Adapter, SceneLayerNb3Bridge; "
+        "banned = ['synapse.adapters.wan', 'synapse.adapters.vace', 'synapse.adapters.cloud', "
+        "'synapse.adapters.scheduler', 'synapse.adapters.spatial_memory', "
+        "'synapse.adapters.lora', 'synapse.adapters.mock', 'synapse.adapters.wan_diffusers']; "
+        "loaded = [m for m in banned if m in sys.modules]; "
+        "print(json.dumps({'loaded': loaded, 'ok': SceneLayerNb3Bridge is not None and NanoBanana3Adapter is not None}))"
+    )
+    proc = subprocess.run(
+        [sys.executable, "-c", check_code],
+        env=env,
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    data = json.loads(proc.stdout.strip())
+    assert data["ok"] is True
+    assert data["loaded"] == [], f"Unexpected legacy video imports: {data['loaded']}"
+
+    # 2. Lazy adapter registry still exposes built-in adapters when requested.
+    from synapse.adapters import create_adapter, list_adapters
+
+    assert "mock" in list_adapters()
+    assert create_adapter("mock").adapter_id == "mock"
+
+    # 3. SYNAPSE_DISABLE_VIDEO_LEGACY=1 blocks CLI video entrypoints, closed-loop, and v2a live DAG.
+    monkeypatch.setenv("SYNAPSE_DISABLE_VIDEO_LEGACY", "1")
+    from synapse.cli import main as cli_main
+    from synapse.pipeline.video_to_asset import plan_video_to_asset, run_video_to_asset
+    from synapse.recon.loop.closed_loop_runner import ClosedLoopRunner
+
+    assert plan_video_to_asset()["orchestration_owner"] == "render-farm"
+    assert cli_main(["refine", "anatomical", "--json"]) == 50
+    assert cli_main(["bench", "video", "--json"]) == 50
+
+    runner = ClosedLoopRunner()
+    frames = np.zeros((1, 4, 4, 3), dtype=np.float32)
+    uvs = np.zeros((1, 4, 4, 2), dtype=np.float32)
+    with pytest.raises(NotImplementedStageError) as loop_exc:
+        runner.run(frames, frames, uvs)
+    assert int(loop_exc.value.exit_code) == 50
+
+    dummy_in = tmp_path / "in.npy"
+    np.save(dummy_in, np.zeros((2, 4, 4, 3), dtype=np.float32))
+    with pytest.raises(NotImplementedStageError) as v2a_exc:
+        run_video_to_asset(input_path=dummy_in, stage="all", dry_run_plan=False)
+    assert int(v2a_exc.value.exit_code) == 50

@@ -78,6 +78,9 @@ def resolve_domain_suite_paths(
 
 def _cmd_bench_video(args: argparse.Namespace) -> dict[str, Any]:
     """Canonical ``synapse bench video`` (4-Track Synapse-Bench)."""
+    from synapse.video_legacy import assert_video_legacy_enabled
+
+    assert_video_legacy_enabled("bench_video")
     from synapse.adapters import MockVideoAdapter, create_adapter
     from synapse.pipeline.bench_runner import BenchPipelineRunner
 
