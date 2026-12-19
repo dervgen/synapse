@@ -353,15 +353,15 @@ def _resolve_or_register_entity(
         return ref
     for eid, ent in state["entities"].items():
         if ent.get("canonical_name") == ref:
-            return eid
+            return str(eid)
         if any(p.get("display_name") == ref for p in (ent.get("personas") or [])):
-            return eid
+            return str(eid)
     norm_ent = _normalize_entity({"canonical_name": ref}, default_ch=default_ch)
-    eid = norm_ent["entity_id"]
-    if eid not in state["entities"]:
-        state["entities"][eid] = norm_ent
+    eid_str = str(norm_ent["entity_id"])
+    if eid_str not in state["entities"]:
+        state["entities"][eid_str] = norm_ent
         sm.register_entity(norm_ent)
-    return eid
+    return eid_str
 
 
 def _infer_zone_scope(zone_id: str, volume_title: str, explicit_scope: str | None = None) -> str:
@@ -1232,10 +1232,10 @@ class FullBookExtractor:
             c_max = max((int(c["chapter_index"]) for c in v_chs), default=1)
             arc_id = f"arc_vol_{v_idx}"
             ep_id = f"ep_vol_{v_idx}"
-            zones_seen = []
-            ents_seen = []
-            goals = []
-            conflicts = []
+            zones_seen: list[Any] = []
+            ents_seen: list[Any] = []
+            goals: list[Any] = []
+            conflicts: list[Any] = []
             for c in v_chs:
                 for z in c.get("active_zones") or []:
                     if z not in zones_seen:

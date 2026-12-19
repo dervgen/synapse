@@ -80,7 +80,7 @@ def _evaluate_smplx_joints_and_rest(
         return None
     try:
         import smplx  # type: ignore[import-not-found]
-        import torch  # type: ignore[import-not-found]
+        import torch
     except Exception:
         return None
 

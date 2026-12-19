@@ -259,7 +259,7 @@ def _downsample_tile_height(tile: np.ndarray, target_n: int) -> np.ndarray:
     wx = (xs - x0)[None, :]
     top = tile[np.ix_(y0, x0)] * (1.0 - wx) + tile[np.ix_(y0, x1)] * wx
     bot = tile[np.ix_(y1, x0)] * (1.0 - wx) + tile[np.ix_(y1, x1)] * wx
-    return (top * (1.0 - wy) + bot * wy).astype(np.float32)
+    return np.asarray(top * (1.0 - wy) + bot * wy, dtype=np.float32)
 
 
 def _downsample_tile_splat(tile: np.ndarray, target_n: int) -> np.ndarray:

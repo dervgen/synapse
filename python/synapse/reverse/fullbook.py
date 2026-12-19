@@ -10,7 +10,7 @@ from pathlib import Path
 
 from .fullbook_extractor import FullBookExtractor, atomic_write_json, parse_chapter_range
 from .ingest_corpus import ingest_corpus_file
-from .llm_backend import ModelConfig, create_backend
+from .llm_backend import ExtractorBackend, ModelConfig, create_backend
 from .outline_contracts import (
     project_structure_and_outlines_to_world_package,
     validate_book_structure,
@@ -177,7 +177,7 @@ def _build_parser() -> argparse.ArgumentParser:
     return parser
 
 
-def _backend_from_args(args: argparse.Namespace):
+def _backend_from_args(args: argparse.Namespace) -> ExtractorBackend:
     cfg = ModelConfig(
         provider=args.provider,
         model=args.model,
@@ -286,7 +286,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             )
         passed_all = bool(results) and all(r["passed"] for r in results)
 
-        def avg(key):
+        def avg(key: str) -> float:
             return round(sum(r[key] for r in results) / max(1, len(results)), 4) if results else 0.0
 
         report = {

@@ -37,7 +37,8 @@ def _resolve_model_dir(request: dict[str, Any], model_dir: Path | None) -> Path 
         return model_dir
     if request.get("model_dir"):
         return Path(str(request["model_dir"]))
-    params = request.get("params") if isinstance(request.get("params"), dict) else {}
+    raw_params = request.get("params")
+    params: dict[str, Any] = raw_params if isinstance(raw_params, dict) else {}
     if params.get("model_dir"):
         return Path(str(params["model_dir"]))
     weight_files = request.get("weights_files")
@@ -52,7 +53,8 @@ def _load_input_rgb_image(request: dict[str, Any]) -> Any:
     import numpy as np
     from PIL import Image
 
-    inputs = request.get("inputs") if isinstance(request.get("inputs"), dict) else {}
+    raw_inputs = request.get("inputs")
+    inputs: dict[str, Any] = raw_inputs if isinstance(raw_inputs, dict) else {}
     raw_path = (
         inputs.get("image_path")
         or inputs.get("ref")
@@ -68,9 +70,9 @@ def _load_input_rgb_image(request: dict[str, Any]) -> Any:
         if val is None:
             continue
         if isinstance(val, dict) and "__ndarray__" in val:
-            from dervgen_serving.protocol import decode_ndarray
+            from synapse.bridge.wire_codec import decode_wire_ndarray
 
-            arr = np.asarray(decode_ndarray(val))
+            arr = np.asarray(decode_wire_ndarray(val))
         else:
             arr = np.asarray(val)
         if arr.ndim == 3 and arr.shape[2] >= 3:
@@ -155,7 +157,7 @@ def run_worker(
         )
     pipe = pipe_cls.from_pretrained(str(resolved_dir))
     try:
-        import torch  # type: ignore[import-not-found]
+        import torch
 
         if torch.cuda.is_available() and hasattr(pipe, "cuda"):
             pipe.cuda()

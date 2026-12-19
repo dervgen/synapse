@@ -1310,24 +1310,26 @@ def compile_world_package_to_structure_and_outlines(
             concept_map[cid] = entry
         else:
             entry = concept_map[cid]
-            if chapter not in entry["mention_chapters"]:
-                entry["mention_chapters"].append(chapter)
-                entry["mention_chapters"].sort()
-            if chapter >= entry["first_seen_chapter"]:
-                last_ch = (
-                    entry["progressive_facts"][-1]["chapter"] if entry["progressive_facts"] else 0
-                )
+            mention_chs = entry["mention_chapters"]
+            assert isinstance(mention_chs, list)
+            if chapter not in mention_chs:
+                mention_chs.append(chapter)
+                mention_chs.sort()
+            first_seen = entry["first_seen_chapter"]
+            assert isinstance(first_seen, int)
+            prog_facts = entry["progressive_facts"]
+            assert isinstance(prog_facts, list)
+            if chapter >= first_seen:
+                last_ch = int(prog_facts[-1]["chapter"]) if prog_facts else 0
                 if chapter >= last_ch and not any(
                     pf["chapter"] == chapter and pf["fact"] == _trunc(fact, 160)
-                    for pf in entry["progressive_facts"]
+                    for pf in prog_facts
                 ):
-                    entry["progressive_facts"].append(
-                        {"chapter": chapter, "fact": _trunc(fact, 160)}
-                    )
+                    prog_facts.append({"chapter": chapter, "fact": _trunc(fact, 160)})
             if promoted_ref:
                 entry["maturity_stage"] = "promoted_to_entity_or_rule"
                 entry["promoted_to_ref"] = promoted_ref
-            elif len(entry["mention_chapters"]) >= 2 and entry["maturity_stage"] == "seed_mention":
+            elif len(mention_chs) >= 2 and entry["maturity_stage"] == "seed_mention":
                 entry["maturity_stage"] = "partially_explained"
         return cid
 

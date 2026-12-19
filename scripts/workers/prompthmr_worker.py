@@ -57,7 +57,7 @@ def _convert_prompthmr_output(
     if result_file.suffix.lower() == ".npz":
         raw = dict(np.load(str(result_file), allow_pickle=False))
     else:
-        import torch  # type: ignore[import-not-found]
+        import torch
 
         raw = torch.load(str(result_file), map_location="cpu", weights_only=True)
 

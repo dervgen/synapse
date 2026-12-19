@@ -1225,7 +1225,7 @@ def main(argv: list[str] | None = None) -> int:
             except ImportError:
                 pass
             try:
-                from google.colab import runtime as colab_runtime  # type: ignore[import-not-found]
+                from google.colab import runtime as colab_runtime
 
                 print("[auto-release] Disconnecting Colab runtime...")
                 colab_runtime.unassign()
