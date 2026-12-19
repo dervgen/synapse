@@ -62,7 +62,7 @@ from dervgen_serving.vram_manager import (
 
 logger = logging.getLogger("dervgen_serving.server")
 
-_RECENT_RECEIPTS_CAP = 16
+_RECENT_RECEIPTS_CAP = 128
 _MAX_IDEMPOTENCY = 512
 _DEFAULT_SERVING_VERSION = "1.1.2"
 
@@ -144,6 +144,9 @@ class ServingEngine:
         )
         self.adapters: dict[str, BaseServingAdapter] = _ValidatedAdapterRegistry(raw_adapters)
         self._assert_all_adapters_declare_commercial_policy()
+        for _adp in self.adapters.values():
+            if hasattr(_adp, "set_embedding_service"):
+                _adp.set_embedding_service(self.embedding_service)
         self._lock = threading.Lock()
         self._gpu_exec_lock = threading.RLock()
         self._recent_receipts: OrderedDict[str, ServingJobStatus] = OrderedDict()
@@ -174,6 +177,8 @@ class ServingEngine:
         if not key:
             raise ValueError("Service name must not be empty.")
         _validate_adapter_commercial_policy(key, adapter)
+        if hasattr(adapter, "set_embedding_service"):
+            adapter.set_embedding_service(self.embedding_service)
         self.adapters[key] = adapter
 
     def _evict_adapter_handle(self, service_name: str) -> None:
@@ -192,14 +197,14 @@ class ServingEngine:
         slot_id: str,
         fn: Callable[[], dict[str, Any]],
     ) -> dict[str, Any]:
-        """Run a CatalogEmbeddingService call under VRAMBudgetManager accounting & single-GPU lock."""
+        """Run a CatalogEmbeddingService call under single-GPU lock wrapping VRAMBudgetManager."""
         req_gb = float(EMBEDDING_VRAM_GB.get(slot_id, 1.5))
-        self.vram_manager.acquire_model(slot_id, req_gb, allow_offload=True)
-        try:
-            with self._gpu_exec_lock:
+        with self._gpu_exec_lock:
+            self.vram_manager.acquire_model(slot_id, req_gb, allow_offload=True)
+            try:
                 return fn()
-        finally:
-            self.vram_manager.release_model(slot_id)
+            finally:
+                self.vram_manager.release_model(slot_id)
 
     def _vram_requirement_for(
         self,
@@ -399,8 +404,8 @@ class ServingEngine:
             effective_params["_progress_callback"] = progress_callback
         try:
             with (
-                self.vram_manager.pin_model(key, req_gb, allow_offload=allow_offload),
                 self._gpu_exec_lock,
+                self.vram_manager.pin_model(key, req_gb, allow_offload=allow_offload),
             ):
                 outputs = adapter.infer(req.inputs, effective_params)
             if (
@@ -521,19 +526,13 @@ class ServingEngine:
             rejected["agent_fix_hint"] = exc.agent_fix_hint
             return int(HTTPStatus.FORBIDDEN), rejected
         jid = req.job_id.strip() or f"job-{uuid.uuid4().hex[:16]}"
-        initial = ServingJobStatus(
-            job_id=jid,
-            service=key,
-            state="queued",
-            progress=0.0,
-        )
         # Execute synchronously under single-GPU lock (1024-slot background queue moved to Go foundary PR-239-08)
         done = self._execute_single_shot_job(jid, adapter, req)
         with self._lock:
             self._recent_receipts[jid] = done
             while len(self._recent_receipts) > _RECENT_RECEIPTS_CAP:
                 self._recent_receipts.popitem(last=False)
-        return int(HTTPStatus.ACCEPTED), initial.model_dump()
+        return int(HTTPStatus.ACCEPTED), done.model_dump()
 
     def _execute_single_shot_job(
         self,
@@ -546,8 +545,8 @@ class ServingEngine:
             adapter.assert_commercial_policy(effective_params)
             req_gb, allow_offload = self._vram_requirement_for(req.service, adapter)
             with (
-                self.vram_manager.pin_model(req.service, req_gb, allow_offload=allow_offload),
                 self._gpu_exec_lock,
+                self.vram_manager.pin_model(req.service, req_gb, allow_offload=allow_offload),
             ):
                 outputs = adapter.infer(req.inputs, effective_params)
             if (
