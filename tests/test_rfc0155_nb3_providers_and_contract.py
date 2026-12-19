@@ -147,7 +147,7 @@ def test_gateway_nb3_provider_routes_m2m_retries_429_and_enforces_antidistill(
         srv.server_close()
 
 
-def test_dervgen_serving_synapse_contract_v1_routes_and_exit_mapping() -> None:
+def test_dervgen_serving_synapse_contract_v1_routes_and_exit_mapping(tmp_path: Path) -> None:
     """dervgen_serving hosts /v1/synapse/* matching forgekit synapsecontract v1 with real fail-closed validation & job receipts."""
     assert map_exit_code_to_http_status(0) == 200
     assert map_exit_code_to_http_status(10) == 400
@@ -157,19 +157,21 @@ def test_dervgen_serving_synapse_contract_v1_routes_and_exit_mapping() -> None:
     assert map_exit_code_to_http_status(50) == 501
     assert map_exit_code_to_http_status(60) == 409
 
-    srv = create_http_server(host="127.0.0.1", port=0, allow_mock=True, adapters={})
+    srv = create_http_server(
+        host="127.0.0.1", port=0, cas_dir=tmp_path, allow_mock=True, adapters={}
+    )
     port = srv.server_address[1]
     thread = threading.Thread(target=srv.serve_forever, daemon=True)
     thread.start()
     try:
-        # 1. Nonexistent blueprint pack MUST fail closed (404 / ExitCode 20 RESOURCE_MISSING — zero fake-green stubs; R274R-01)
+        # 1. Nonexistent blueprint pack INSIDE cas_dir MUST fail closed (404 / ExitCode 20; R274R-01)
         req_missing = urllib.request.Request(
             f"http://127.0.0.1:{port}{ROUTE_BLUEPRINT_VALIDATE}",
             data=json.dumps(
                 {
                     "contract_version": SYNAPSE_CONTRACT_VERSION,
                     "kind": "blueprint_validate",
-                    "pack_path": "/nonexistent/does_not_exist_pack.json",
+                    "pack_path": str(tmp_path / "does_not_exist_pack.json"),
                     "commercial_only": True,
                 }
             ).encode("utf-8"),
@@ -182,6 +184,25 @@ def test_dervgen_serving_synapse_contract_v1_routes_and_exit_mapping() -> None:
         missing_body = json.loads(exc_missing.value.read().decode("utf-8"))
         assert missing_body["exit_code"] == 20
         assert missing_body["state"] == "failed"
+
+        # 1b. Outside-sandbox absolute path MUST be rejected (400 / ExitCode 10; NEG-M104-05)
+        req_escape = urllib.request.Request(
+            f"http://127.0.0.1:{port}{ROUTE_BLUEPRINT_VALIDATE}",
+            data=json.dumps(
+                {
+                    "contract_version": SYNAPSE_CONTRACT_VERSION,
+                    "kind": "blueprint_validate",
+                    "pack_path": "/etc/hosts",
+                    "commercial_only": True,
+                }
+            ).encode("utf-8"),
+            headers={"Content-Type": "application/json"},
+            method="POST",
+        )
+        with pytest.raises(urllib.error.HTTPError) as exc_escape:
+            urllib.request.urlopen(req_escape, timeout=5)
+        assert exc_escape.value.code == 400
+        assert json.loads(exc_escape.value.read().decode("utf-8"))["exit_code"] == 10
 
         # 2. Anti-distillation ExitCode 42 -> HTTP 422 (including TS enum nb3_multiview_recon; R274R-09)
         for closed_kind in ("nb3", "nb3_multiview_recon"):

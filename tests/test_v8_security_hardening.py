@@ -334,3 +334,67 @@ def test_neg_v8_01_gvhmr_motion_adapter_does_not_mutate_os_environ(
     assert observed_env == [None]
     assert observed_override == ["python3 gvhmr_worker.py"]
     assert "DERVGEN_RECON_WORKER_GVHMR" not in os.environ
+
+
+def test_neg_m104_05_synapse_contract_path_sandbox_and_exit_codes(tmp_path: Path) -> None:
+    """NEG-M104-05: synapse_contract rejects host/symlink escapes with 400/10 and defaults outputs into cas_dir."""
+    from dervgen_serving.synapse_contract import (
+        ROUTE_BLUEPRINT_VALIDATE,
+        SYNAPSE_CONTRACT_VERSION,
+        _validate_output_dir,
+        dispatch_synapse_contract_request,
+    )
+
+    cas_dir = tmp_path / "cas"
+    cas_dir.mkdir()
+    outside = tmp_path / "outside_secret.json"
+    outside.write_text("{}", encoding="utf-8")
+    symlink_pack = cas_dir / "escape_link.json"
+    symlink_pack.symlink_to(outside)
+
+    # 1. Host absolute paths & symlink escapes MUST return HTTP 400 / ExitCode 10
+    for bad_req in (
+        {
+            "contract_version": SYNAPSE_CONTRACT_VERSION,
+            "kind": "blueprint_validate",
+            "pack_path": "/etc/hosts",
+        },
+        {
+            "contract_version": SYNAPSE_CONTRACT_VERSION,
+            "kind": "blueprint_validate",
+            "pack_path": str(cas_dir / "valid_name.json"),
+            "params": {"decontam_lock": "/etc/passwd"},
+        },
+        {
+            "contract_version": SYNAPSE_CONTRACT_VERSION,
+            "kind": "blueprint_validate",
+            "pack_path": str(symlink_pack),
+        },
+    ):
+        status, body = dispatch_synapse_contract_request(
+            ROUTE_BLUEPRINT_VALIDATE,
+            bad_req,
+            cas_dir=cas_dir,
+            commercial_only=True,
+        )
+        assert status == 400, f"Expected 400 for {bad_req}, got {status}: {body}"
+        assert body["exit_code"] == 10
+
+    # 2. Missing path strictly inside cas_dir returns HTTP 404 / ExitCode 20
+    status_miss, body_miss = dispatch_synapse_contract_request(
+        ROUTE_BLUEPRINT_VALIDATE,
+        {
+            "contract_version": SYNAPSE_CONTRACT_VERSION,
+            "kind": "blueprint_validate",
+            "pack_path": str(cas_dir / "missing_pack.json"),
+        },
+        cas_dir=cas_dir,
+        commercial_only=True,
+    )
+    assert status_miss == 404
+    assert body_miss["exit_code"] == 20
+
+    # 3. Default output_dir resolves under cas_dir / "blueprint_outputs" (never CWD ./output/)
+    out_dir = _validate_output_dir("", op_name="guides", cas_dir=cas_dir)
+    assert out_dir.is_relative_to(cas_dir.resolve())
+    assert "blueprint_outputs" in out_dir.parts

@@ -24,6 +24,13 @@ from typing import Any
 from pydantic import BaseModel, Field
 from synapse.errors import SynapseError
 
+from dervgen_serving._studio.security import (
+    UnsafeImagePathError,
+    _allowed_input_roots_for_adapter,
+    _resolve_safe_input_path,
+    _resolve_safe_output_path,
+)
+
 SYNAPSE_CONTRACT_VERSION = "dervgen.synapse_service.v1"
 HEADER_DERVGEN_CONTRACT = "X-DervGen-Contract"
 
@@ -181,7 +188,29 @@ def _error_response(
     return map_exit_code_to_http_status(exit_code), resp.model_dump()
 
 
-def _execute_blueprint_validate(req: SynapseJobRequest) -> dict[str, Any]:
+def _validate_input_path(raw: str, *, label: str, cas_dir: Path | None) -> Path:
+    if not raw or "\x00" in raw:
+        raise UnsafeImagePathError(f"Invalid empty or NUL path in {label}")
+    if cas_dir is not None:
+        return _resolve_safe_input_path(raw, _allowed_input_roots_for_adapter(cas_dir))
+    if _contains_path_traversal(raw):
+        raise UnsafeImagePathError(f"Unsafe path traversal detected in {label}")
+    return Path(raw)
+
+
+def _validate_output_dir(raw: str, *, op_name: str, cas_dir: Path | None) -> Path:
+    if cas_dir is not None:
+        target = raw or str(cas_dir / "blueprint_outputs" / op_name)
+        return _resolve_safe_output_path(target, (cas_dir,), allow_temp_root=False)
+    target = raw or f"./output/blueprint_{op_name}"
+    if _contains_path_traversal(target):
+        raise UnsafeImagePathError(f"Unsafe path traversal detected in {op_name} output_dir")
+    return Path(target)
+
+
+def _execute_blueprint_validate(
+    req: SynapseJobRequest, *, cas_dir: Path | None = None
+) -> dict[str, Any]:
     from synapse.recon.blueprint.ingest import validate_blueprint_pack
 
     pack_str = (
@@ -191,19 +220,20 @@ def _execute_blueprint_validate(req: SynapseJobRequest) -> dict[str, Any]:
     )
     if not pack_str:
         raise ValueError("pack_path is required for blueprint validate")
-    if _contains_path_traversal(pack_str):
-        raise ValueError("Unsafe path traversal detected in pack_path")
+    pack_path = _validate_input_path(pack_str, label="pack_path", cas_dir=cas_dir)
 
     lock_raw = str(req.params.get("decontam_lock", "")).strip() or _extract_arg_value(
         req.args, "--decontam-lock"
     )
-    lock_path = Path(lock_raw) if lock_raw else None
+    lock_path = (
+        _validate_input_path(lock_raw, label="decontam_lock", cas_dir=cas_dir) if lock_raw else None
+    )
     max_view_drift = float(req.params.get("max_view_drift", 0.08))
     max_slice_drift = float(req.params.get("max_slice_drift", 0.10))
     enforce_res = bool(req.params.get("enforce_resolution_tier", False))
 
     report = validate_blueprint_pack(
-        Path(pack_str),
+        pack_path,
         decontam_lock_path=lock_path,
         max_view_drift=max_view_drift,
         max_slice_drift=max_slice_drift,
@@ -214,7 +244,9 @@ def _execute_blueprint_validate(req: SynapseJobRequest) -> dict[str, Any]:
     return payload
 
 
-def _execute_blueprint_project(req: SynapseJobRequest) -> dict[str, Any]:
+def _execute_blueprint_project(
+    req: SynapseJobRequest, *, cas_dir: Path | None = None
+) -> dict[str, Any]:
     from synapse.recon.blueprint.guide_project import project_blueprint_guides_onto_mesh
 
     part_str = (
@@ -227,26 +259,21 @@ def _execute_blueprint_project(req: SynapseJobRequest) -> dict[str, Any]:
         or str(req.params.get("mesh_path", "")).strip()
         or _extract_arg_value(req.args, "--mesh", "--input")
     )
-    out_str = (
-        str(req.params.get("output_dir", "")).strip()
-        or _extract_arg_value(req.args, "--output", "-o")
-        or "./output/blueprint_guides"
+    out_raw = str(req.params.get("output_dir", "")).strip() or _extract_arg_value(
+        req.args, "--output", "-o"
     )
     if not part_str or not mesh_str:
         raise ValueError(
             "part_path/pack_path and mesh_path/input_uri are required for blueprint project"
         )
-    if (
-        _contains_path_traversal(part_str)
-        or _contains_path_traversal(mesh_str)
-        or _contains_path_traversal(out_str)
-    ):
-        raise ValueError("Unsafe path traversal detected in blueprint project parameters")
+    part_path = _validate_input_path(part_str, label="part_path", cas_dir=cas_dir)
+    mesh_path = _validate_input_path(mesh_str, label="mesh_path", cas_dir=cas_dir)
+    out_dir = _validate_output_dir(out_raw, op_name="guides", cas_dir=cas_dir)
 
     res = project_blueprint_guides_onto_mesh(
-        Path(part_str),
-        Path(mesh_str),
-        output_dir=Path(out_str),
+        part_path,
+        mesh_path,
+        output_dir=out_dir,
         export_obj=not bool(req.params.get("no_obj", False)),
     )
     payload = res.to_summary_dict()
@@ -254,7 +281,9 @@ def _execute_blueprint_project(req: SynapseJobRequest) -> dict[str, Any]:
     return payload
 
 
-def _execute_blueprint_assemble(req: SynapseJobRequest) -> dict[str, Any]:
+def _execute_blueprint_assemble(
+    req: SynapseJobRequest, *, cas_dir: Path | None = None
+) -> dict[str, Any]:
     from synapse.recon.blueprint.assembler import assemble_blueprint_pack
     from synapse.recon.blueprint.slice_sdf import SliceGrowthConfig
 
@@ -263,23 +292,21 @@ def _execute_blueprint_assemble(req: SynapseJobRequest) -> dict[str, Any]:
         or str(req.params.get("assembly_path", "")).strip()
         or _extract_arg_value(req.args, "--assembly", "--pack", "--pack-path")
     )
-    out_str = (
-        str(req.params.get("output_dir", "")).strip()
-        or _extract_arg_value(req.args, "--output", "-o")
-        or "./output/blueprint_assembly"
+    out_raw = str(req.params.get("output_dir", "")).strip() or _extract_arg_value(
+        req.args, "--output", "-o"
     )
     if not asm_str:
         raise ValueError("assembly_path/pack_path is required for blueprint assemble")
-    if _contains_path_traversal(asm_str) or _contains_path_traversal(out_str):
-        raise ValueError("Unsafe path traversal detected in blueprint assemble parameters")
+    asm_path = _validate_input_path(asm_str, label="assembly_path", cas_dir=cas_dir)
+    out_dir = _validate_output_dir(out_raw, op_name="assembly", cas_dir=cas_dir)
 
     gcfg = SliceGrowthConfig(
         target_layers=int(req.params.get("layers", 256)),
         lateral_resolution=int(req.params.get("grid_res", 44)),
     )
     res = assemble_blueprint_pack(
-        Path(asm_str),
-        output_dir=Path(out_str),
+        asm_path,
+        output_dir=out_dir,
         growth_config=gcfg,
         sdf_union_grid_res=int(req.params.get("sdf_union_grid_res", 32)),
     )
@@ -294,15 +321,21 @@ def _dispatch_blueprint_op(
     *,
     job_id: str,
     job_store: SynapseContractJobStore | None,
+    cas_dir: Path | None = None,
+    exec_lock: Any | None = None,
 ) -> tuple[int, dict[str, Any]]:
+    import contextlib
+
     kind = req.kind or f"blueprint_{op_name}"
+    lock_ctx = exec_lock if exec_lock is not None else contextlib.nullcontext()
     try:
-        if op_name == "validate":
-            payload = _execute_blueprint_validate(req)
-        elif op_name == "project":
-            payload = _execute_blueprint_project(req)
-        else:
-            payload = _execute_blueprint_assemble(req)
+        with lock_ctx:
+            if op_name == "validate":
+                payload = _execute_blueprint_validate(req, cas_dir=cas_dir)
+            elif op_name == "project":
+                payload = _execute_blueprint_project(req, cas_dir=cas_dir)
+            else:
+                payload = _execute_blueprint_assemble(req, cas_dir=cas_dir)
     except SynapseError as exc:
         return _error_response(
             kind=kind,
@@ -310,18 +343,26 @@ def _dispatch_blueprint_op(
             error=str(exc),
             agent_fix_hint=exc.agent_fix_hint,
         )
-    except (FileNotFoundError, ValueError) as exc:
+    except (UnsafeImagePathError, ValueError) as exc:
         return _error_response(
             kind=kind,
             exit_code=10,
             error=str(exc),
-            agent_fix_hint="Provide an existing, valid blueprint pack manifest path.",
+            agent_fix_hint="Provide a canonical non-symlink path strictly inside the serving sandbox root.",
+        )
+    except FileNotFoundError as exc:
+        return _error_response(
+            kind=kind,
+            exit_code=20,
+            error=str(exc),
+            agent_fix_hint="Stage the requested blueprint manifest inside cas_dir before retrying.",
         )
     except Exception as exc:
         return _error_response(
             kind=kind,
-            exit_code=1,
+            exit_code=30,
             error=f"Blueprint {op_name} failed: {exc}",
+            agent_fix_hint="Check serving runtime logs and blueprint asset integrity.",
         )
 
     resp = SynapseJobResponse(
@@ -351,6 +392,9 @@ def dispatch_synapse_contract_request(
     *,
     job_store: SynapseContractJobStore | None = None,
     adapters: dict[str, Any] | None = None,
+    cas_dir: Path | None = None,
+    commercial_only: bool | None = None,
+    exec_lock: Any | None = None,
 ) -> tuple[int, dict[str, Any]]:
     """Validate and dispatch a ``dervgen.synapse_service.v1`` contract request to real Synapse executors."""
     try:
@@ -388,6 +432,9 @@ def dispatch_synapse_contract_request(
             agent_fix_hint="Remove training_allowed=true; NB3 outputs are inference/eval-only.",
         )
 
+    if commercial_only is True:
+        req.commercial_only = True
+
     if path in (ROUTE_BLUEPRINT_VALIDATE, ROUTE_BLUEPRINT_PROJECT, ROUTE_BLUEPRINT_ASSEMBLE):
         op_name = path.rsplit("/", 1)[-1]
         return _dispatch_blueprint_op(
@@ -395,6 +442,8 @@ def dispatch_synapse_contract_request(
             req,
             job_id=_stable_job_id(path, req),
             job_store=job_store,
+            cas_dir=cas_dir,
+            exec_lock=exec_lock,
         )
 
     if path == ROUTE_SYNAPSE_JOBS:
@@ -414,9 +463,13 @@ def dispatch_synapse_contract_request(
                 req,
                 job_id=job_id,
                 job_store=job_store,
+                cas_dir=cas_dir,
+                exec_lock=exec_lock,
             )
 
         if adapters is not None and norm_kind in adapters:
+            import contextlib
+
             adapter = adapters[norm_kind]
             inputs: dict[str, Any] = dict(req.params.get("inputs") or {})
             if req.input_uri and "input_uri" not in inputs:
@@ -424,11 +477,15 @@ def dispatch_synapse_contract_request(
             if req.pack_path and "pack_path" not in inputs:
                 inputs["pack_path"] = req.pack_path
             exec_params = dict(req.params)
-            exec_params["commercial_only"] = bool(req.commercial_only)
+            exec_params["commercial_only"] = (
+                True if commercial_only is True else bool(req.commercial_only)
+            )
+            lock_ctx = exec_lock if exec_lock is not None else contextlib.nullcontext()
             try:
                 if hasattr(adapter, "assert_commercial_policy"):
                     adapter.assert_commercial_policy(exec_params)
-                outputs = adapter.infer(inputs, exec_params)
+                with lock_ctx:
+                    outputs = adapter.infer(inputs, exec_params)
             except SynapseError as exc:
                 return _error_response(
                     kind=req.kind,

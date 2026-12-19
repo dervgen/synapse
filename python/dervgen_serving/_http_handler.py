@@ -298,6 +298,9 @@ class _ServingRequestHandler(BaseHTTPRequestHandler):
             body,
             job_store=self.server.engine._synapse_contract_jobs,
             adapters=self.server.engine.adapters,
+            cas_dir=self.server.engine.cas_dir,
+            commercial_only=self.server.engine.commercial_only,
+            exec_lock=self.server.engine._gpu_exec_lock,
         )
         self._send_json(
             status_code,
