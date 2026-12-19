@@ -647,3 +647,39 @@ def test_m102_public_package_exports_wired() -> None:
     assert callable(training_pkg.compile_jev_defect_corpus)
     assert callable(training_pkg.get_quadforge_track_recipe)
     assert callable(dervgen_serving.postprocess_and_export_mesh)
+
+
+def test_neg_m105_01_io_tier0_gltf_roundtrip_and_judge_redline(tmp_path: Path) -> None:
+    """NEG-M105-01: synapse.io is Tier-0, write_mesh_gltf_pair writes valid glTF+.bin, judges reject clay rasterizer."""
+    import json
+
+    import import_dag_guard
+    from synapse.io.glb import write_mesh_gltf_pair
+
+    assert import_dag_guard.TIER_MAP["io"] == 0
+    cycles, tier_violations, _edges, errors = import_dag_guard.validate(REPO_ROOT)
+    assert cycles == [], f"Unexpected DAG cycles: {cycles}"
+    assert tier_violations == [], f"Unexpected tier violations: {tier_violations}"
+    assert errors == [], f"Unexpected DAG errors: {errors}"
+
+    verts, faces = make_unit_cube_mesh()
+    gltf_path = write_mesh_gltf_pair(tmp_path / "unit_cube.gltf", verts, faces)
+    assert gltf_path.is_file()
+    bin_path = gltf_path.with_suffix(".bin")
+    assert bin_path.is_file()
+    doc = json.loads(gltf_path.read_text(encoding="utf-8"))
+    assert doc["asset"]["version"] == "2.0"
+    assert doc["buffers"][0]["byteLength"] == bin_path.stat().st_size
+
+    # Synthetic perceptual judge importing SoftwareRasterizer MUST be caught by check_plan0239_ast_redlines
+    fake_judge = tmp_path / "python" / "synapse" / "inspect" / "jev_critic.py"
+    fake_judge.parent.mkdir(parents=True, exist_ok=True)
+    fake_judge.write_text(
+        "from synapse.render_core.rasterizer import SoftwareRasterizer\n",
+        encoding="utf-8",
+    )
+    redline_errs = import_dag_guard.check_plan0239_ast_redlines(tmp_path)
+    assert any(
+        "jev_critic.py" in e and ("SoftwareRasterizer" in e or "render_core.rasterizer" in e)
+        for e in redline_errs
+    )
