@@ -5,42 +5,17 @@ from __future__ import annotations
 import numpy as np
 
 from synapse.recon.types import CameraExtrinsics
+from synapse.style.aces_color import (
+    acescg_to_linear_srgb,
+    ciede2000_delta_e,
+    rgb_to_lab,
+    srgb_to_linear,
+)
 
 
 def _rgb_to_lab(rgb: np.ndarray, is_linear: bool = False) -> np.ndarray:
-    """Convert RGB [0,1] to CIELAB."""
-    try:
-        from synapse.style.aces_color import rgb_to_lab as _style_rgb_to_lab
-
-        return _style_rgb_to_lab(rgb, is_linear=is_linear)
-    except (ImportError, AttributeError):
-        pass
-
-    if is_linear:
-        lin = np.asarray(rgb, dtype=np.float64)
-    else:
-        lin = np.where(rgb <= 0.04045, rgb / 12.92, ((rgb + 0.055) / 1.055) ** 2.4)
-
-    r, g, b = lin[..., 0], lin[..., 1], lin[..., 2]
-    x = 0.4124564 * r + 0.3575761 * g + 0.1804375 * b
-    y = 0.2126729 * r + 0.7151522 * g + 0.0721750 * b
-    z = 0.0193339 * r + 0.1191920 * g + 0.9503041 * b
-
-    xn, yn, zn = 0.95047, 1.0, 1.08883
-    fx = x / xn
-    fy = y / yn
-    fz = z / zn
-
-    eps = 216.0 / 24389.0
-    kappa = 24389.0 / 27.0
-    fx = np.where(fx > eps, np.cbrt(fx), (kappa * fx + 16.0) / 116.0)
-    fy = np.where(fy > eps, np.cbrt(fy), (kappa * fy + 16.0) / 116.0)
-    fz = np.where(fz > eps, np.cbrt(fz), (kappa * fz + 16.0) / 116.0)
-
-    l_star = 116.0 * fy - 16.0
-    a_star = 500.0 * (fx - fy)
-    b_star = 200.0 * (fy - fz)
-    return np.stack([l_star, a_star, b_star], axis=-1)
+    """Convert RGB [0,1] to CIELAB via ``synapse.style.aces_color`` SSOT."""
+    return rgb_to_lab(rgb, is_linear=is_linear)
 
 
 def _delta_e_76(lab1: np.ndarray, lab2: np.ndarray) -> np.ndarray:
@@ -49,87 +24,38 @@ def _delta_e_76(lab1: np.ndarray, lab2: np.ndarray) -> np.ndarray:
 
 
 def _delta_e_00(lab1: np.ndarray, lab2: np.ndarray) -> np.ndarray:
-    """CIE Delta-E 2000 distance (CIEDE2000)."""
-    L1, a1, b1 = lab1[..., 0], lab1[..., 1], lab1[..., 2]
-    L2, a2, b2 = lab2[..., 0], lab2[..., 1], lab2[..., 2]
-
-    C1 = np.sqrt(a1**2 + b1**2)
-    C2 = np.sqrt(a2**2 + b2**2)
-    C_bar = (C1 + C2) / 2.0
-    C_bar_7 = C_bar**7
-    G = 0.5 * (1.0 - np.sqrt(C_bar_7 / (C_bar_7 + 25.0**7)))
-
-    a1p = a1 * (1.0 + G)
-    a2p = a2 * (1.0 + G)
-    C1p = np.sqrt(a1p**2 + b1**2)
-    C2p = np.sqrt(a2p**2 + b2**2)
-
-    h1p = np.degrees(np.arctan2(b1, a1p)) % 360.0
-    h2p = np.degrees(np.arctan2(b2, a2p)) % 360.0
-
-    dLp = L2 - L1
-    dCp = C2p - C1p
-
-    dhp = np.where(
-        C1p * C2p == 0.0,
-        0.0,
-        np.where(
-            np.abs(h2p - h1p) <= 180.0,
-            h2p - h1p,
-            np.where(h2p - h1p > 180.0, h2p - h1p - 360.0, h2p - h1p + 360.0),
-        ),
-    )
-    dHp = 2.0 * np.sqrt(C1p * C2p) * np.sin(np.radians(dhp / 2.0))
-
-    Lp_bar = (L1 + L2) / 2.0
-    Cp_bar = (C1p + C2p) / 2.0
-
-    hp_bar = np.where(
-        C1p * C2p == 0.0,
-        h1p + h2p,
-        np.where(
-            np.abs(h1p - h2p) <= 180.0,
-            (h1p + h2p) / 2.0,
-            np.where(h1p + h2p < 360.0, (h1p + h2p + 360.0) / 2.0, (h1p + h2p - 360.0) / 2.0),
-        ),
-    )
-
-    T = (
-        1.0
-        - 0.17 * np.cos(np.radians(hp_bar - 30.0))
-        + 0.24 * np.cos(np.radians(2.0 * hp_bar))
-        + 0.32 * np.cos(np.radians(3.0 * hp_bar + 6.0))
-        - 0.20 * np.cos(np.radians(4.0 * hp_bar - 63.0))
-    )
-
-    SL = 1.0 + 0.015 * (Lp_bar - 50.0) ** 2 / np.sqrt(20.0 + (Lp_bar - 50.0) ** 2)
-    SC = 1.0 + 0.045 * Cp_bar
-    SH = 1.0 + 0.015 * Cp_bar * T
-
-    Cp_bar_7 = Cp_bar**7
-    RT = (
-        -2.0
-        * np.sqrt(Cp_bar_7 / (Cp_bar_7 + 25.0**7))
-        * np.sin(np.radians(60.0 * np.exp(-(((hp_bar - 275.0) / 25.0) ** 2))))
-    )
-
-    dE: np.ndarray = np.sqrt(
-        (dLp / SL) ** 2 + (dCp / SC) ** 2 + (dHp / SH) ** 2 + RT * (dCp / SC) * (dHp / SH)
-    )
-    return dE
+    """CIE Delta-E 2000 distance delegated to ``synapse.style.aces_color`` SSOT."""
+    return ciede2000_delta_e(lab1, lab2)
 
 
-def _ensure_linear(radiance: np.ndarray, *, is_uint8: bool) -> np.ndarray:
-    """Apply inverse sRGB gamma to bring radiance into linear space."""
+def _ensure_linear(
+    radiance: np.ndarray,
+    *,
+    color_space: str | None = None,
+    is_uint8: bool | None = None,
+) -> np.ndarray:
+    """Convert radiance to linear sRGB using explicit color-space metadata (Fail-Closed).
+
+    Heuristic percentile/gamma guessing is forbidden (`PLAN-0285` / `NEG-285-06`).
+    Callers MUST specify ``color_space`` in ``{"linear", "linear_srgb", "srgb", "acescg"}``.
+    """
+    del is_uint8  # Retained only for signature transition clarity; never guessed from values.
+    if color_space is None or not str(color_space).strip():
+        raise ValueError(
+            "color_space must be explicitly specified ('linear', 'linear_srgb', 'srgb', or 'acescg'); "
+            "heuristic gamma guessing is forbidden (PLAN-0285 NEG-285-06)."
+        )
+    cs = str(color_space).strip().lower()
     rad = np.asarray(radiance, dtype=np.float64)
-    if is_uint8:
-        return np.where(rad <= 0.04045, rad / 12.92, ((rad + 0.055) / 1.055) ** 2.4)
-
-    if float(np.percentile(rad, 98)) <= 1.0:
-        top10 = rad[rad > np.percentile(rad, 90)]
-        if len(top10) > 0 and float(np.mean(top10)) < 0.85:
-            return np.where(rad <= 0.04045, rad / 12.92, ((rad + 0.055) / 1.055) ** 2.4)
-    return rad
+    if cs in ("linear", "linear_srgb"):
+        return rad
+    if cs == "srgb":
+        return srgb_to_linear(rad)
+    if cs == "acescg":
+        return acescg_to_linear_srgb(rad)
+    raise ValueError(
+        f"Unsupported color_space={color_space!r}; expected one of 'linear', 'linear_srgb', 'srgb', 'acescg'."
+    )
 
 
 def _rasterize_triangles(

@@ -66,7 +66,7 @@ physics = [
     "mujoco>=3.2.0",
 ]
 geo = [
-    "aether-py>=0.29.0",
+    "aether-py>=0.36.0",
 ]
 wgp = [
     "dervgen-wgp>=0.10.1",

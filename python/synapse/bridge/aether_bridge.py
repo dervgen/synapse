@@ -921,3 +921,115 @@ def native_load_mesh(path: str | Path, *, format_hint: str = "") -> dict[str, An
         return None
     res = fn(str(path), str(format_hint))
     return dict(res)
+
+
+def native_compute_hdr_flip(
+    ref_hdr: np.ndarray,
+    test_hdr: np.ndarray,
+    *,
+    ppd: float = 67.0,
+    start_exposure_ev: float = -4.0,
+    stop_exposure_ev: float = 4.0,
+    num_exposures: int = 7,
+) -> dict[str, Any] | None:
+    """Evaluate HDR-FLIP via ``aether_metrics.compute_hdr_flip`` (aether-py >= 0.36.0)."""
+    mod = _find_and_import_aether_metrics()
+    fn = getattr(mod, "compute_hdr_flip", None) if mod is not None else None
+    if not callable(fn):
+        return None
+    ref = np.ascontiguousarray(ref_hdr, dtype=np.float32)
+    test = np.ascontiguousarray(test_hdr, dtype=np.float32)
+    return dict(
+        fn(
+            ref,
+            test,
+            float(ppd),
+            float(start_exposure_ev),
+            float(stop_exposure_ev),
+            int(num_exposures),
+        )
+    )
+
+
+def native_compute_delta_e_itp(
+    ref_hdr: np.ndarray,
+    test_hdr: np.ndarray,
+    *,
+    peak_nits: float = 1000.0,
+) -> float | None:
+    """Evaluate ITU-R BT.2124 DeltaE_ITP via ``aether_metrics.compute_delta_e_itp``."""
+    mod = _find_and_import_aether_metrics()
+    fn = getattr(mod, "compute_delta_e_itp", None) if mod is not None else None
+    if not callable(fn):
+        return None
+    ref = np.ascontiguousarray(ref_hdr, dtype=np.float32)
+    test = np.ascontiguousarray(test_hdr, dtype=np.float32)
+    return float(fn(ref, test, float(peak_nits)))
+
+
+def native_compute_pu21_psnr(
+    ref_hdr: np.ndarray,
+    test_hdr: np.ndarray,
+    *,
+    peak_nits: float = 1000.0,
+) -> float | None:
+    """Evaluate Mantiuk & Azimi (2021) PU21-PSNR via ``aether_metrics.compute_pu21_psnr``."""
+    mod = _find_and_import_aether_metrics()
+    fn = getattr(mod, "compute_pu21_psnr", None) if mod is not None else None
+    if not callable(fn):
+        return None
+    ref = np.ascontiguousarray(ref_hdr, dtype=np.float32)
+    test = np.ascontiguousarray(test_hdr, dtype=np.float32)
+    return float(fn(ref, test, float(peak_nits)))
+
+
+def native_brown_conrady_distort_norm(
+    x: float,
+    y: float,
+    *,
+    k1: float = 0.0,
+    k2: float = 0.0,
+    k3: float = 0.0,
+    p1: float = 0.0,
+    p2: float = 0.0,
+) -> tuple[float, float] | None:
+    """Apply Brown-Conrady distortion via ``aether_metrics.brown_conrady_distort_norm``."""
+    mod = _find_and_import_aether_metrics()
+    fn = getattr(mod, "brown_conrady_distort_norm", None) if mod is not None else None
+    if not callable(fn):
+        return None
+    dx, dy = fn(float(x), float(y), float(k1), float(k2), float(k3), float(p1), float(p2))
+    return float(dx), float(dy)
+
+
+def native_brown_conrady_undistort_norm(
+    x: float,
+    y: float,
+    *,
+    k1: float = 0.0,
+    k2: float = 0.0,
+    k3: float = 0.0,
+    p1: float = 0.0,
+    p2: float = 0.0,
+) -> tuple[float, float] | None:
+    """Invert Brown-Conrady distortion via ``aether_metrics.brown_conrady_undistort_norm``."""
+    mod = _find_and_import_aether_metrics()
+    fn = getattr(mod, "brown_conrady_undistort_norm", None) if mod is not None else None
+    if not callable(fn):
+        return None
+    ux, uy = fn(float(x), float(y), float(k1), float(k2), float(k3), float(p1), float(p2))
+    return float(ux), float(uy)
+
+
+def native_khronos_pbr_neutral(hdr_rgb: np.ndarray, *, exposure: float = 1.0) -> np.ndarray | None:
+    """Tone-map linear HDR RGB with Khronos PBR Neutral via ``aether_metrics.color.tonemap_image``."""
+    return native_tonemap_image(
+        hdr_rgb, mode="khronos_pbr_neutral", white_point=1.0, exposure=exposure
+    )
+
+
+def native_hejl_burgess_filmic(hdr_rgb: np.ndarray, *, exposure: float = 1.0) -> np.ndarray | None:
+    """Tone-map linear HDR RGB with Hejl-Burgess Filmic via ``aether_metrics.color.tonemap_image``."""
+    return native_tonemap_image(
+        hdr_rgb, mode="hejl_burgess_filmic", white_point=1.0, exposure=exposure
+    )

@@ -33,6 +33,7 @@ __all__ = [
     "soft_knee_tonemap",
     "srgb_to_linear",
     "tonemap_hdr_aces",
+    "tonemap_khronos_pbr_neutral",
 ]
 
 # ---------------------------------------------------------------------------
@@ -43,6 +44,7 @@ from synapse.bridge.aether_bridge import (
     get_aether_cache_generation,
     has_aether_color,
     native_compute_ciede2000,
+    native_khronos_pbr_neutral,
     native_linear_to_acescg,
     native_linear_to_srgb,
     native_srgb_to_linear,
@@ -244,18 +246,20 @@ def soft_knee_bounded_inverse_tonemap(
 
 # --- CIE Lab and CIEDE2000 -----------------------------------------
 
+# FP64-exact IEC 61966-2-1 sRGB -> CIE XYZ (D65) matching @aether//color kSrgbToXyz.
 _M_SRGB_TO_XYZ: np.ndarray = np.array(
     [
-        [0.4124564, 0.3575761, 0.1804375],
-        [0.2126729, 0.7151522, 0.0721750],
-        [0.0193339, 0.1191920, 0.9503041],
+        [0.412390799, 0.357584339, 0.180480788],
+        [0.212639006, 0.715168679, 0.072192315],
+        [0.019330819, 0.119194780, 0.950532152],
     ],
     dtype=np.float64,
 )
 
-_D65_X: float = 0.95047
-_D65_Y: float = 1.00000
-_D65_Z: float = 1.08883
+# Exact D65 reference white point matching kSrgbToXyz * (1, 1, 1).
+_D65_X: float = 0.950455927
+_D65_Y: float = 1.000000000
+_D65_Z: float = 1.089057751
 
 _LAB_DELTA: float = 6.0 / 29.0
 _LAB_DELTA_SQ: float = _LAB_DELTA**2
@@ -600,6 +604,29 @@ def ciede2000_srgb_mean(pred_srgb: np.ndarray, gt_srgb: np.ndarray) -> float:
     lab1 = rgb_to_lab(np.asarray(pred_srgb, dtype=np.float64), is_linear=False)
     lab2 = rgb_to_lab(np.asarray(gt_srgb, dtype=np.float64), is_linear=False)
     return float(np.mean(_fallback_ciede2000_delta_e(lab1, lab2)))
+
+
+def tonemap_khronos_pbr_neutral(hdr_rgb: np.ndarray, *, exposure: float = 1.0) -> np.ndarray:
+    """Tone-map linear HDR RGB using Khronos PBR Neutral (2024) via ``aether-py`` or NumPy."""
+    if _has_native():
+        native_out = native_khronos_pbr_neutral(hdr_rgb, exposure=exposure)
+        if native_out is not None:
+            return native_out
+    c = np.maximum(np.asarray(hdr_rgb, dtype=np.float64) * float(exposure), 0.0)
+    start_compression = 0.8 - 0.04
+    desaturation = 0.15
+    x = np.min(c, axis=-1, keepdims=True)
+    offset = np.where(x < 0.08, x - 6.25 * x * x, 0.04)
+    c = np.maximum(c - offset, 0.0)
+    peak = np.max(c, axis=-1, keepdims=True)
+    d = 1.0 - start_compression
+    new_peak = 1.0 - (d * d) / np.maximum(peak + d - start_compression, 1e-8)
+    scale = np.where(peak > 1e-8, new_peak / np.maximum(peak, 1e-8), 1.0)
+    compressed = c * scale
+    g = 1.0 - 1.0 / (desaturation * np.maximum(peak - new_peak, 0.0) + 1.0)
+    desat = compressed + (new_peak - compressed) * g
+    out = np.where(peak < start_compression, c, desat)
+    return np.clip(out, 0.0, 1.0).astype(np.float32)
 
 
 def tonemap_hdr_aces(

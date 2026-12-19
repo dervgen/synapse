@@ -142,7 +142,7 @@ def decompose_intrinsic(
     if is_uint8:
         rad = rad / 255.0
 
-    rad = _ensure_linear(rad, is_uint8=is_uint8)
+    rad = _ensure_linear(rad, color_space="srgb" if is_uint8 else "linear_srgb")
     h, w, _ = rad.shape
 
     norm_map = _pseudo_normal_map(rad) if normal is None else np.asarray(normal, dtype=np.float64)
