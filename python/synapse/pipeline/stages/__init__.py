@@ -63,6 +63,8 @@ from synapse.pipeline.stages.workflow import (
     handle_couture_synth,
     handle_morph_run,
     handle_reverse_extract,
+    handle_scene_layer_nb3_edit,
+    handle_terrain_generate,
     handle_video_to_asset,
 )
 
@@ -184,9 +186,11 @@ __all__ = [
     "handle_rl_reward_eval",
     "handle_rsi_dual_verify",
     "handle_rsi_quadforge_round",
+    "handle_scene_layer_nb3_edit",
     "handle_skin_detail_bake",
     "handle_style_extract_and_map",
     "handle_surgical_composite",
+    "handle_terrain_generate",
     "handle_text_to_motion",
     "handle_video_to_3d_invert",
     "handle_video_to_asset",

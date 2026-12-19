@@ -35,6 +35,7 @@ from synapse.cli._inspect import (
 )
 from synapse.cli._lora import dispatch_lora, register_lora_subparser
 from synapse.cli._morph import dispatch_morph, register_morph_subparser
+from synapse.cli._nb3_bridge import dispatch_nb3_bridge, register_nb3_bridge_subparser
 from synapse.cli._recon import dispatch_recon, register_recon_subparser
 from synapse.cli._refine import (
     dispatch_refine,
@@ -43,6 +44,7 @@ from synapse.cli._refine import (
 from synapse.cli._reverse import dispatch_reverse, register_reverse_subparser
 from synapse.cli._rl import dispatch_rl, register_rl_subparser
 from synapse.cli._rsi import dispatch_rsi, register_rsi_subparser
+from synapse.cli._terrain import dispatch_terrain, register_terrain_subparser
 from synapse.cli._video_to_asset import (
     dispatch_video_to_asset,
     register_video_to_asset_subparser,
@@ -98,6 +100,8 @@ def main_synapse(args: list[str] | None = None) -> int:
     morph_parser = register_morph_subparser(subparsers, json_parent=json_parent)
     audio_physio_parser = register_audio_physio_subparser(subparsers, json_parent=json_parent)
     reverse_parser = register_reverse_subparser(subparsers, json_parent=json_parent)
+    terrain_parser = register_terrain_subparser(subparsers, json_parent=json_parent)
+    nb3_bridge_parser = register_nb3_bridge_subparser(subparsers, json_parent=json_parent)
 
     raw_args = list(args) if args is not None else list(sys.argv[1:])
     is_json_in_raw = "--json" in raw_args
@@ -202,6 +206,10 @@ def main_synapse(args: list[str] | None = None) -> int:
             exit_code = dispatch_audio_physio(parsed, json_mode, trace_ctx, audio_physio_parser)
         elif parsed.command == "reverse":
             exit_code = dispatch_reverse(parsed, json_mode, trace_ctx, reverse_parser)
+        elif parsed.command == "terrain":
+            exit_code = dispatch_terrain(parsed, json_mode, trace_ctx, terrain_parser)
+        elif parsed.command == "nb3-bridge":
+            exit_code = dispatch_nb3_bridge(parsed, json_mode, trace_ctx, nb3_bridge_parser)
         else:
             parser.print_help()
             exit_code = 0

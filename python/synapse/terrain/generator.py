@@ -17,6 +17,8 @@ from typing import Any
 
 import numpy as np
 
+from synapse.errors import ContractValidationError
+
 FLST_MAGIC: bytes = b"FLST"
 FLST_VERSION: int = 1
 TERRAIN_PAGE_LAYER_HEIGHT: int = 0
@@ -46,21 +48,21 @@ class TerrainGenerationConfig:
 
     def validate(self) -> None:
         if not self.terrain_id:
-            raise ValueError("terrain_id must be non-empty")
+            raise ContractValidationError("terrain_id must be non-empty")
         if self.tiles_per_axis < 1:
-            raise ValueError("tiles_per_axis must be >= 1")
+            raise ContractValidationError("tiles_per_axis must be >= 1")
         if self.tile_cells < 2:
-            raise ValueError("tile_cells must be >= 2")
+            raise ContractValidationError("tile_cells must be >= 2")
         if not math.isfinite(self.world_size_x) or self.world_size_x <= 0.0:
-            raise ValueError("world_size_x must be finite and > 0")
+            raise ContractValidationError("world_size_x must be finite and > 0")
         if not math.isfinite(self.world_size_z) or self.world_size_z <= 0.0:
-            raise ValueError("world_size_z must be finite and > 0")
+            raise ContractValidationError("world_size_z must be finite and > 0")
         if not math.isfinite(self.amplitude_m) or self.amplitude_m <= 0.0:
-            raise ValueError("amplitude_m must be finite and > 0")
+            raise ContractValidationError("amplitude_m must be finite and > 0")
         if self.octaves < 1 or self.octaves > 12:
-            raise ValueError("octaves must be in [1, 12]")
+            raise ContractValidationError("octaves must be in [1, 12]")
         if self.lod_count < 1 or self.lod_count > 8:
-            raise ValueError("lod_count must be in [1, 8]")
+            raise ContractValidationError("lod_count must be in [1, 8]")
 
 
 @dataclass
@@ -283,11 +285,11 @@ def export_flst_manifest_and_tiles(
     res_z, res_x = heights.shape
     expected = tiles_per_axis * tile_cells + 1
     if res_x != expected or res_z != expected:
-        raise ValueError(
+        raise ContractValidationError(
             f"heightfield shape ({res_z}, {res_x}) must equal ({expected}, {expected}) for (N+1) Halo slicing"
         )
     if splatmap_rgba8.shape != (res_z, res_x, 4):
-        raise ValueError("splatmap_rgba8 must have shape (res_z, res_x, 4)")
+        raise ContractValidationError("splatmap_rgba8 must have shape (res_z, res_x, 4)")
 
     entries: list[tuple[int, int, int, int, int, int, int, int, str]] = []
     payloads: dict[str, bytes] = {}
@@ -392,6 +394,8 @@ def build_terrain_ir_dict(
     h_min = float(np.min(heights))
     h_max = float(np.max(heights))
     ir: dict[str, Any] = {
+        "schema_version": "synapse.terrain_ir.v1",
+        "generator_backend": "procedural_fbm_baseline",
         "id": config.terrain_id,
         "name": config.name,
         "nodeIndex": -1,
