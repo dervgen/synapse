@@ -51,24 +51,27 @@ class CloudProviderSpec:
     commercial_allowed: bool = True
     license_id: str = "Commercial-API-ToS"
     supports_multimodal_vision: bool = True
+    legacy_endpoint_env_var: str = ""
 
 
 CLOUD_CLOSED_PROVIDERS: dict[str, CloudProviderSpec] = {
     "gemini-4-hydrogen": CloudProviderSpec(
         provider_id="gemini-4-hydrogen",
         vendor="google",
-        endpoint_env_var="DERVGEN_GEMINI_ENDPOINT",
+        endpoint_env_var="DERVGEN_AI_GATEWAY_URL",
         commercial_allowed=True,
         license_id="Google-Commercial-API",
         supports_multimodal_vision=True,
+        legacy_endpoint_env_var="DERVGEN_GEMINI_ENDPOINT",
     ),
     "gemini-4-pro": CloudProviderSpec(
         provider_id="gemini-4-pro",
         vendor="google",
-        endpoint_env_var="DERVGEN_GEMINI_ENDPOINT",
+        endpoint_env_var="DERVGEN_AI_GATEWAY_URL",
         commercial_allowed=True,
         license_id="Google-Commercial-API",
         supports_multimodal_vision=True,
+        legacy_endpoint_env_var="DERVGEN_GEMINI_ENDPOINT",
     ),
     "gemini-nano-banana-3": CloudProviderSpec(
         provider_id="gemini-nano-banana-3",
@@ -77,14 +80,16 @@ CLOUD_CLOSED_PROVIDERS: dict[str, CloudProviderSpec] = {
         commercial_allowed=True,
         license_id="Google-Commercial-API",
         supports_multimodal_vision=True,
+        legacy_endpoint_env_var="DERVGEN_GEMINI_ENDPOINT",
     ),
     "deepseek-cloud": CloudProviderSpec(
         provider_id="deepseek-cloud",
         vendor="deepseek",
-        endpoint_env_var="DERVGEN_DEEPSEEK_ENDPOINT",
+        endpoint_env_var="DERVGEN_AI_GATEWAY_URL",
         commercial_allowed=True,
         license_id="DeepSeek-Commercial-API",
         supports_multimodal_vision=False,
+        legacy_endpoint_env_var="DERVGEN_DEEPSEEK_ENDPOINT",
     ),
     "veo": CloudProviderSpec(
         provider_id="veo",
@@ -163,6 +168,7 @@ class ProviderRouteDecision:
     license_id: str
     endpoint_hint: str
     substituted_from: str | None = None
+    legacy_endpoint_hint: str = ""
 
 
 class ProviderRouter:
@@ -252,6 +258,11 @@ class ProviderRouter:
                 commercial_allowed=cloud_spec.commercial_allowed,
                 license_id=cloud_spec.license_id,
                 endpoint_hint=f"env:{cloud_spec.endpoint_env_var}",
+                legacy_endpoint_hint=(
+                    f"env:{cloud_spec.legacy_endpoint_env_var}"
+                    if cloud_spec.legacy_endpoint_env_var
+                    else ""
+                ),
             )
 
         local_prof = self._local.get(key)
