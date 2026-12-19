@@ -10,7 +10,6 @@ from synapse.pipeline.registry import (
     BundleManifest,
     register_stage,
 )
-from synapse.rsi.dual_verifier import DualVerifierEngine
 
 
 @register_stage("rsi_dual_verify")
@@ -19,6 +18,7 @@ def handle_rsi_dual_verify(
 ) -> dict[str, Any]:
     """Run dual verification from a job bundle manifest."""
     from synapse.errors import ContractValidationError
+    from synapse.rsi.dual_verifier import DualVerifierEngine
 
     params = dict(manifest.params)
     sample_id = str(params.get("sample_id", "unknown"))

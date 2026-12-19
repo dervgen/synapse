@@ -699,8 +699,46 @@ _FORBIDDEN_SYNAPSE_STRING_LITERALS: tuple[tuple[str, str], ...] = (
 )
 
 
+_TOPIC04_PRODUCTION_STAGE_FILES: frozenset[str] = frozenset(
+    {
+        "pipeline/stages/blueprint.py",
+        "pipeline/stages/core.py",
+        "pipeline/stages/human_detail.py",
+        "pipeline/stages/inspect.py",
+        "pipeline/stages/recon.py",
+        "pipeline/stages/refine.py",
+        "pipeline/stages/workflow.py",
+    }
+)
+
+_TOPIC04_PRODUCTION_PKGS: frozenset[str] = frozenset(
+    {"recon", "mocap", "inspect", "terrain", "reverse"}
+)
+
+
+def _extract_imported_modules_incl_importlib(node: ast.AST) -> list[str]:
+    mods: list[str] = []
+    if isinstance(node, ast.Import):
+        mods.extend(a.name for a in node.names)
+    elif isinstance(node, ast.ImportFrom) and node.module:
+        mods.append(node.module)
+    elif isinstance(node, ast.Call):
+        fn = node.func
+        is_import_mod = (isinstance(fn, ast.Name) and fn.id == "import_module") or (
+            isinstance(fn, ast.Attribute) and fn.attr == "import_module"
+        )
+        if (
+            is_import_mod
+            and node.args
+            and isinstance(node.args[0], ast.Constant)
+            and isinstance(node.args[0].value, str)
+        ):
+            mods.append(node.args[0].value)
+    return mods
+
+
 def check_plan0239_ast_redlines(root: Path) -> list[str]:
-    """Enforce NEG-239-10 AST isolation redlines across python/synapse and python/dervgen_serving."""
+    """Enforce NEG-239-10 / Topic 04/08 AST isolation redlines across python/synapse and python/dervgen_serving."""
     redline_errors: list[str] = []
     synapse_root = root / "python" / "synapse"
     serving_root = root / "python" / "dervgen_serving"
@@ -719,12 +757,7 @@ def check_plan0239_ast_redlines(root: Path) -> list[str]:
                 continue
             rel = py_path.relative_to(root).as_posix()
             for node in ast.walk(tree):
-                mods: list[str] = []
-                if isinstance(node, ast.Import):
-                    mods.extend(a.name for a in node.names)
-                elif isinstance(node, ast.ImportFrom) and node.module:
-                    mods.append(node.module)
-                for m in mods:
+                for m in _extract_imported_modules_incl_importlib(node):
                     pkg = _extract_synapse_pkg(m)
                     if pkg in _FORBIDDEN_SERVING_TRAIN_PKGS:
                         redline_errors.append(
@@ -733,7 +766,7 @@ def check_plan0239_ast_redlines(root: Path) -> list[str]:
                         )
 
     # 2. python/synapse: zero direct asset-vault/render-farm HTTP literals, zero Node.js MCP spawning,
-    #    and perceptual judges never import software clay rasterizers.
+    #    Topic 04/08 firewall across production modules, and perceptual judges never import clay rasterizers.
     if synapse_root.is_dir():
         for py_path in sorted(synapse_root.rglob("*.py")):
             try:
@@ -741,6 +774,12 @@ def check_plan0239_ast_redlines(root: Path) -> list[str]:
             except (SyntaxError, UnicodeDecodeError):
                 continue
             rel_syn = py_path.relative_to(synapse_root).as_posix()
+            top_pkg = rel_syn.split("/", 1)[0]
+            is_topic04_module = (
+                rel_syn in ("pipeline/hybrid_3d_pipelines.py", "pipeline/bundle_worker.py")
+                or rel_syn in _TOPIC04_PRODUCTION_STAGE_FILES
+                or top_pkg in _TOPIC04_PRODUCTION_PKGS
+            )
             for node in ast.walk(tree):
                 if isinstance(node, ast.Constant) and isinstance(node.value, str):
                     for lit, reason in _FORBIDDEN_SYNAPSE_STRING_LITERALS:
@@ -748,13 +787,8 @@ def check_plan0239_ast_redlines(root: Path) -> list[str]:
                             redline_errors.append(
                                 f"NEG-239-10: python/synapse/{rel_syn}:{node.lineno} contains {lit!r} ({reason})."
                             )
-                if rel_syn == "pipeline/hybrid_3d_pipelines.py":
-                    mods_t4: list[str] = []
-                    if isinstance(node, ast.Import):
-                        mods_t4.extend(a.name for a in node.names)
-                    elif isinstance(node, ast.ImportFrom) and node.module:
-                        mods_t4.append(node.module)
-                    for mt4 in mods_t4:
+                if is_topic04_module:
+                    for mt4 in _extract_imported_modules_incl_importlib(node):
                         if _extract_synapse_pkg(mt4) in _FORBIDDEN_SERVING_TRAIN_PKGS:
                             redline_errors.append(
                                 f"NEG-239-11 (Topic 04/08): python/synapse/{rel_syn}:{getattr(node, 'lineno', 0)} "
