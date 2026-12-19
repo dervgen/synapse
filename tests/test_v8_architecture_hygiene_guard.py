@@ -138,3 +138,49 @@ def test_cli_json_flag_emits_pure_json() -> None:
     parsed = json.loads(proc.stdout)
     assert parsed["status"] == "ok"
     assert parsed["exit_code"] == 0
+
+
+def test_neg_m104_03_justfile_frozen_and_doc_link_gate(tmp_path: Path) -> None:
+    """NEG-M104-03: justfile enforces --frozen, doc/decontam checks, scripts mypy, and pre-pr."""
+    just_text = (_REPO_ROOT / "justfile").read_text(encoding="utf-8")
+    assert "scripts/check_doc_links.py" in just_text
+    assert "scripts/verify_decontam_lock.py" in just_text
+    assert "mypy --strict python/synapse python/dervgen_serving tools/ scripts/" in just_text
+    assert "pre-pr: py-lint py-typecheck" in just_text
+    for lineno, line in enumerate(just_text.splitlines(), start=1):
+        stripped = line.strip()
+        if stripped.startswith("uv run "):
+            assert "--frozen" in stripped, f"justfile:{lineno} missing --frozen: {stripped}"
+
+    good_md = tmp_path / "good.md"
+    target_md = tmp_path / "target.md"
+    target_md.write_text("# Target\n", encoding="utf-8")
+    good_md.write_text("See [target](target.md).\n", encoding="utf-8")
+    ok_proc = subprocess.run(
+        [
+            sys.executable,
+            str(_REPO_ROOT / "scripts" / "check_doc_links.py"),
+            "--root",
+            str(tmp_path),
+        ],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert ok_proc.returncode == 0, ok_proc.stdout + ok_proc.stderr
+
+    bad_md = tmp_path / "bad.md"
+    bad_md.write_text("Broken [missing](does_not_exist.md).\n", encoding="utf-8")
+    bad_proc = subprocess.run(
+        [
+            sys.executable,
+            str(_REPO_ROOT / "scripts" / "check_doc_links.py"),
+            "--root",
+            str(tmp_path),
+        ],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert bad_proc.returncode == 1, bad_proc.stdout + bad_proc.stderr
+    assert "does_not_exist.md" in bad_proc.stdout

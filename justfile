@@ -11,20 +11,25 @@ default: py-lint
 
 # Full Synapse Tier-1 lint & architectural guard suite (overrides rules_dervgen_env default)
 py-lint:
-    uv run --extra dev ruff check python/ tests/ scripts/ tools/
-    uv run --extra dev ruff format --check python/ tests/ scripts/ tools/
+    uv run --frozen --extra dev ruff check python/ tests/ scripts/ tools/
+    uv run --frozen --extra dev ruff format --check python/ tests/ scripts/ tools/
     PYTHONPATH=python python3 tools/import_dag_guard.py --check
     PYTHONPATH=python python3 tools/architecture_hygiene_guard.py --check --json
-    uv run python tools/wire_guard.py --check
+    uv run --frozen python tools/wire_guard.py --check
     python3 tools/sync_ruff_ssot.py --check
+    python3 scripts/check_doc_links.py
+    PYTHONPATH=python python3 scripts/verify_decontam_lock.py
     python3 -m unittest tests/test_python_native_boundary.py -v
 
 py-test *args:
-    uv run --extra dev pytest {{args}}
+    uv run --frozen --extra dev pytest {{args}}
 
 # Strict mypy type checking (fail-closed)
 py-typecheck:
-    uv run --extra dev mypy --strict python/synapse python/dervgen_serving tools/
+    uv run --frozen --extra dev mypy --strict python/synapse python/dervgen_serving tools/ scripts/
+
+# Aggregated pre-PR static verification gate (R-GIT-03)
+pre-pr: py-lint py-typecheck
 
 # Build native C++ extensions (aether_geo + aether_metrics)
 build-native:
@@ -170,43 +175,43 @@ wgp-calib-verify *args:
 
 # SkinWrinkleBench-v1 fast 6-case Fitzpatrick I-VI & joint-crease gate (SYN-RFC-0079)
 skin-wrinkle-bench-fast *args:
-    uv run python benchmarks/skin_wrinkle_bench/evaluate.py --mode fast --json {{args}}
+    uv run --frozen python benchmarks/skin_wrinkle_bench/evaluate.py --mode fast --json {{args}}
 
 # SkinWrinkleBench-v1 full replay 6-case evaluation & Antigravity Markdown dashboard (SYN-RFC-0079)
 skin-wrinkle-bench-replay *args:
-    uv run python benchmarks/skin_wrinkle_bench/evaluate.py --mode replay --json {{args}}
+    uv run --frozen python benchmarks/skin_wrinkle_bench/evaluate.py --mode replay --json {{args}}
 
 # ExtremitySkinBench-v1 fast 12-case 5-finger/nail/foot-ankle gate (SYN-RFC-0080)
 extremity-skin-bench-fast *args:
-    uv run python benchmarks/extremity_skin_bench/evaluate.py --mode fast --json {{args}}
+    uv run --frozen python benchmarks/extremity_skin_bench/evaluate.py --mode fast --json {{args}}
 
 # ExtremitySkinBench-v1 full replay 12-case evaluation & zero-CDN 4x macro HTML dashboard (SYN-RFC-0080)
 extremity-skin-bench-replay *args:
-    uv run python benchmarks/extremity_skin_bench/evaluate.py --mode replay --json {{args}}
+    uv run --frozen python benchmarks/extremity_skin_bench/evaluate.py --mode replay --json {{args}}
 
 # MuscleReconBench-v1 fast 8-scenario inverse muscle/tissue/vein gate (SYN-RFC-0081)
 muscle-recon-bench-fast *args:
-    uv run python benchmarks/muscle_recon_bench/evaluate.py --mode fast --json {{args}}
+    uv run --frozen python benchmarks/muscle_recon_bench/evaluate.py --mode fast --json {{args}}
 
 # MuscleReconBench-v1 full replay 8-scenario evaluation & zero-CDN HTML dashboard (SYN-RFC-0081)
 muscle-recon-bench-replay *args:
-    uv run python benchmarks/muscle_recon_bench/evaluate.py --mode replay --json {{args}}
+    uv run --frozen python benchmarks/muscle_recon_bench/evaluate.py --mode replay --json {{args}}
 
 # OralMicroGroomBench-v1 fast 12-case FACS12/ear/oral/3D-groom & Modesty gate (SYN-RFC-0082)
 oral-micro-groom-bench-fast *args:
-    uv run python benchmarks/oral_micro_groom_bench/evaluate.py --mode fast --json {{args}}
+    uv run --frozen python benchmarks/oral_micro_groom_bench/evaluate.py --mode fast --json {{args}}
 
 # OralMicroGroomBench-v1 full replay 12-case evaluation & zero-CDN HTML dashboard (SYN-RFC-0082)
 oral-micro-groom-bench-replay *args:
-    uv run python benchmarks/oral_micro_groom_bench/evaluate.py --mode replay --json {{args}}
+    uv run --frozen python benchmarks/oral_micro_groom_bench/evaluate.py --mode replay --json {{args}}
 
 # PhysioAV-GravBench-v1 fast 12-case Audio-to-Physio/gravity/makeup gate (SYN-RFC-0083)
 physio-av-grav-bench-fast *args:
-    uv run python benchmarks/physio_av_grav_bench/evaluate.py --mode fast --json {{args}}
+    uv run --frozen python benchmarks/physio_av_grav_bench/evaluate.py --mode fast --json {{args}}
 
 # PhysioAV-GravBench-v1 full replay 12-case evaluation & zero-CDN HTML dashboard (SYN-RFC-0083)
 physio-av-grav-bench-replay *args:
-    uv run python benchmarks/physio_av_grav_bench/evaluate.py --mode replay --json {{args}}
+    uv run --frozen python benchmarks/physio_av_grav_bench/evaluate.py --mode replay --json {{args}}
 
 # RSI-Flywheel-Eval closed-loop monotonic progression & rollback gate (SYN-RFC-0076)
 rsi-flywheel-eval *args:
