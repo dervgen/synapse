@@ -14,9 +14,36 @@ before loading into MoldForge or fulgur-3d pipelines:
 import argparse
 import os
 import sys
+from pathlib import Path
 from typing import Any
 
 import numpy as np
+
+_SYNAPSE_PYTHON_DIR = Path(__file__).resolve().parents[2] / "python"
+if _SYNAPSE_PYTHON_DIR.is_dir() and str(_SYNAPSE_PYTHON_DIR) not in sys.path:
+    sys.path.insert(0, str(_SYNAPSE_PYTHON_DIR))
+
+
+def _validate_with_synapse_inspect(vertices: np.ndarray, faces: np.ndarray) -> dict[str, Any]:
+    """Validate and summarize mesh geometry via ``synapse.inspect`` / ``@aether//geo``."""
+    from synapse.bridge.aether_bridge import get_aether_geo
+
+    geo = get_aether_geo()
+    if geo is not None and hasattr(geo, "validate_manifold"):
+        try:
+            res = geo.validate_manifold(
+                np.ascontiguousarray(vertices, dtype=np.float32),
+                np.ascontiguousarray(faces, dtype=np.int32),
+            )
+            return {"backend": "aether_geo", "manifold": res}
+        except (TypeError, ValueError, RuntimeError):
+            pass
+    from synapse.inspect.auto_fix import _audit_mesh
+
+    return {
+        "backend": "aether_geo" if geo is not None else "synapse_inspect_python",
+        "audit": _audit_mesh(vertices, faces, backend="native" if geo is not None else "python"),
+    }
 
 
 def process_ai_mesh(
@@ -168,6 +195,10 @@ def process_ai_mesh(
         "filtered_floaters": filtered_components,
         "is_watertight": bool(mesh.is_watertight),
         "is_winding_consistent": bool(mesh.is_winding_consistent),
+        "synapse_validation": _validate_with_synapse_inspect(
+            np.asarray(mesh.vertices, dtype=np.float32),
+            np.asarray(mesh.faces, dtype=np.int32),
+        ),
         "extents_meters": [float(extents[0]), float(extents[1]), float(extents[2])],
         "bounds_min": [
             float(final_bounds[0][0]),

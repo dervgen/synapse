@@ -33,6 +33,7 @@ if _SYNAPSE_PYTHON_DIR.is_dir() and str(_SYNAPSE_PYTHON_DIR) not in sys.path:
 
 from synapse.bridge.http_security import read_bounded_response, safe_urlopen  # noqa: E402
 
+GIT_REPO_ROOT = Path(__file__).resolve().parents[2]
 REPO_ROOT = Path(__file__).resolve().parent
 DEFAULT_MANIFEST = REPO_ROOT / "assets" / "manifests" / "research_assets.manifest.json"
 RESEARCH_DIR = REPO_ROOT / "assets" / "research"
@@ -79,21 +80,32 @@ def _sha256_file(file_path: Path) -> str:
     return digest.hexdigest()
 
 
-def check_git_isolation(repo_root: Path = REPO_ROOT) -> list[str]:
+def check_git_isolation(repo_root: Path = GIT_REPO_ROOT) -> list[str]:
     """Ensure zero files under assets/research/ are tracked in Git (R-GOV-04)."""
     if not (repo_root / ".git").exists():
-        return []
+        return [
+            f"Missing .git metadata at {repo_root}; cannot verify research asset Git isolation."
+        ]
     try:
         proc = subprocess.run(  # noqa: S603
-            ["git", "-C", str(repo_root), "ls-files", "--", "assets/research"],
+            [
+                "git",
+                "-C",
+                str(repo_root),
+                "ls-files",
+                "--",
+                "tools/avatar_assets/assets/research",
+                "assets/research",
+            ],
             capture_output=True,
             text=True,
             check=False,
         )
-    except OSError:
-        return []
+    except OSError as exc:
+        return [f"Failed to execute git ls-files for isolation check: {exc}"]
     if proc.returncode != 0:
-        return []
+        err = (proc.stderr or proc.stdout or "").strip()
+        return [f"git ls-files failed (rc={proc.returncode}): {err}"]
     tracked = [line.strip() for line in proc.stdout.splitlines() if line.strip()]
     if tracked:
         return [
@@ -174,7 +186,7 @@ def verify_manifest(
                 ".gitignore must exclude 'assets/research/' to isolate Research-NC assets"
             )
 
-    errors.extend(check_git_isolation(repo_root))
+    errors.extend(check_git_isolation(GIT_REPO_ROOT if repo_root == REPO_ROOT else repo_root))
 
     seen_ids: set[str] = set()
     for idx, entry in enumerate(data["assets"]):

@@ -1,17 +1,23 @@
 #!/usr/bin/env python3
 """
 build_filmstudio_assets.py — Generates valid standard glTF 2.0 Binary (.glb)
-models for all FilmStudio script cases (environments, characters, props).
-Places outputs into:
-  1) /Volumes/work/dervgen/integration-test/testdata/filmstudio/models/
-  2) /Volumes/work/dervgen/grand-studio/packages/workshop-film/public/
+models for all FilmStudio script cases (environments, characters, props) into
+explicit ``--output-dir`` target directories (no hardcoded cross-repo write paths).
 """
 
+import argparse
 import hashlib
 import json
 import struct
+import sys
 from pathlib import Path
 from typing import Any
+
+_SYNAPSE_PYTHON_DIR = Path(__file__).resolve().parents[2] / "python"
+if _SYNAPSE_PYTHON_DIR.is_dir() and str(_SYNAPSE_PYTHON_DIR) not in sys.path:
+    sys.path.insert(0, str(_SYNAPSE_PYTHON_DIR))
+
+from synapse.io.glb import pack_glb_chunks  # noqa: E402
 
 
 def build_box_glb(
@@ -181,17 +187,7 @@ def build_box_glb(
         ],
     }
 
-    json_str = json.dumps(gltf, separators=(",", ":"))
-    json_bytes = json_str.encode("utf-8")
-    json_pad = (4 - (len(json_bytes) % 4)) % 4
-    json_bytes += b" " * json_pad
-
-    total_len = 12 + 8 + len(json_bytes) + 8 + len(bin_data)
-    header = struct.pack("<4sII", b"glTF", 2, total_len)
-    chunk0_hdr = struct.pack("<II", len(json_bytes), 0x4E4F534A)
-    chunk1_hdr = struct.pack("<II", len(bin_data), 0x004E4942)
-
-    return header + chunk0_hdr + json_bytes + chunk1_hdr + bin_data
+    return pack_glb_chunks(gltf, bin_data)
 
 
 # Models specification
@@ -346,11 +342,11 @@ MODELS_CATALOGUE = [
 ]
 
 
-def main() -> None:
-    target_dirs = [
-        Path("/Volumes/work/dervgen/integration-test/testdata/filmstudio/models"),
-        Path("/Volumes/work/dervgen/grand-studio/packages/workshop-film/public"),
-    ]
+def build_assets_to_dirs(target_dirs: list[Path]) -> dict[str, Any]:
+    """Generate all catalog GLB assets and models_manifest.json into *target_dirs*."""
+    if not target_dirs:
+        raise ValueError("At least one --output-dir is required.")
+    resolved_dirs = [d.expanduser().resolve() for d in target_dirs]
 
     manifest_entries: list[dict[str, Any]] = []
 
@@ -392,26 +388,36 @@ def main() -> None:
             }
         )
 
-        for base_dir in target_dirs:
+        for base_dir in resolved_dirs:
             file_path = base_dir / subpath
             file_path.parent.mkdir(parents=True, exist_ok=True)
-            with open(file_path, "wb") as f:
-                f.write(glb_bytes)
-            print(f"Wrote {file_path} ({len(glb_bytes)} bytes)")
+            file_path.write_bytes(glb_bytes)
 
-    # Write models manifest
-    models_manifest = {
+    models_manifest: dict[str, Any] = {
         "version": "1.0.0",
         "totalModels": len(manifest_entries),
         "models": manifest_entries,
     }
-    for base_dir in target_dirs:
+    for base_dir in resolved_dirs:
         m_file = base_dir / "models_manifest.json"
-        with open(m_file, "w") as f:
-            json.dump(models_manifest, f, indent=2)
-        print(f"Wrote models manifest: {m_file}")
+        m_file.write_text(json.dumps(models_manifest, indent=2) + "\n", encoding="utf-8")
+    return models_manifest
 
-    print(f"\n✓ Successfully built {len(manifest_entries)} 3D GLB assets in both locations!")
+
+def main(argv: list[str] | None = None) -> None:
+    parser = argparse.ArgumentParser(
+        description="Generate workshop-film placeholder GLB assets into explicit output directories."
+    )
+    parser.add_argument(
+        "--output-dir",
+        action="append",
+        required=True,
+        type=Path,
+        help="Destination directory (repeatable). Cross-repo paths are never hardcoded.",
+    )
+    args = parser.parse_args(argv)
+    manifest = build_assets_to_dirs(list(args.output_dir))
+    print(f"Built {manifest['totalModels']} GLB assets into {len(args.output_dir)} target dir(s).")
 
 
 if __name__ == "__main__":
