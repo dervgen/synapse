@@ -328,9 +328,12 @@ def evaluate_pbr_delight_purity(
             "crushed_black_ratio": 1.0,
             "roughness_variance": 0.0,
         }
-    arr = np.asarray(albedo_rgb, dtype=np.float64)
-    if arr.max() > 1.5:
-        arr = arr / 255.0
+    raw_arr = np.asarray(albedo_rgb)
+    arr = (
+        raw_arr.astype(np.float64) / 255.0
+        if raw_arr.dtype == np.uint8
+        else raw_arr.astype(np.float64)
+    )
     if arr.ndim == 3 and arr.shape[-1] >= 3:
         lum = 0.2126 * arr[..., 0] + 0.7152 * arr[..., 1] + 0.0722 * arr[..., 2]
     else:
@@ -339,9 +342,12 @@ def evaluate_pbr_delight_purity(
     crushed = float(np.mean(lum < 0.02))
     r_var = 0.0
     if roughness_map is not None and roughness_map.size > 0:
-        rm = np.asarray(roughness_map, dtype=np.float64)
-        if rm.max() > 1.5:
-            rm = rm / 255.0
+        raw_rm = np.asarray(roughness_map)
+        rm = (
+            raw_rm.astype(np.float64) / 255.0
+            if raw_rm.dtype == np.uint8
+            else raw_rm.astype(np.float64)
+        )
         r_var = float(np.var(rm))
     return {
         "measured": 1.0,
@@ -356,8 +362,9 @@ def apply_delight_soft_shoulder_repair(
     roughness_map: np.ndarray | None = None,
 ) -> tuple[np.ndarray, np.ndarray | None]:
     """L1 deterministic albedo delighting repair: compress clipped highlights & lift crushed blacks."""
-    arr = np.asarray(albedo_rgb, dtype=np.float32)
-    scale_255 = bool(arr.max() > 1.5)
+    raw_arr = np.asarray(albedo_rgb)
+    scale_255 = raw_arr.dtype == np.uint8
+    arr = raw_arr.astype(np.float32)
     work = arr / 255.0 if scale_255 else arr.copy()
     # Soft-shoulder roll-off above 0.85 and floor lift below 0.05
     work = np.where(work > 0.85, 0.85 + 0.08 * np.tanh((work - 0.85) / 0.15), work)
@@ -394,9 +401,12 @@ def extract_hair_orientation_map(rgba: np.ndarray) -> tuple[np.ndarray, np.ndarr
 
     Uses a Sobel structure tensor (orthogonal to intensity gradient = strand tangent direction).
     """
-    arr = np.asarray(rgba, dtype=np.float64)
-    if arr.max() > 1.5:
-        arr = arr / 255.0
+    raw_arr = np.asarray(rgba)
+    arr = (
+        raw_arr.astype(np.float64) / 255.0
+        if raw_arr.dtype == np.uint8
+        else raw_arr.astype(np.float64)
+    )
     if arr.ndim == 3 and arr.shape[-1] >= 3:
         gray = 0.2126 * arr[..., 0] + 0.7152 * arr[..., 1] + 0.0722 * arr[..., 2]
         alpha = arr[..., 3] if arr.shape[-1] == 4 else np.ones_like(gray)

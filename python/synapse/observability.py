@@ -391,12 +391,14 @@ def bound_image_u8(
         return np.ascontiguousarray(arr)
 
     arr_f = np.nan_to_num(arr.astype(np.float32), nan=0.0, posinf=1.0, neginf=0.0)
-    if is_linear or float(np.max(arr_f)) <= 1.0 + 1e-6:
-        clamped = np.clip(arr_f, 0.0, 1.0)
-        if is_linear:
-            clamped = np.power(clamped, 1.0 / 2.2)
-        return np.ascontiguousarray(np.round(clamped * 255.0).astype(np.uint8))
-    return np.ascontiguousarray(np.clip(arr_f, 0.0, 255.0).astype(np.uint8))
+    if arr.dtype == np.uint8:
+        return np.ascontiguousarray(arr)
+    clamped = np.clip(arr_f, 0.0, 1.0)
+    if is_linear:
+        from synapse.style.aces_color import linear_to_srgb
+
+        clamped = np.clip(linear_to_srgb(clamped), 0.0, 1.0)
+    return np.ascontiguousarray(np.round(clamped * 255.0).astype(np.uint8))
 
 
 def safe_log_image(

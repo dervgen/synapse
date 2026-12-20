@@ -115,13 +115,15 @@ class ExtremityBakeResult:
 
 
 def _to_rgb01(image: np.ndarray) -> np.ndarray:
-    arr = np.asarray(image, dtype=np.float32)
+    raw = np.asarray(image)
+    is_u8 = raw.dtype == np.uint8
+    arr = raw.astype(np.float32)
+    if is_u8:
+        arr = arr / 255.0
     if arr.ndim == 2:
         arr = np.repeat(arr[..., None], 3, axis=-1)
     elif arr.shape[2] > 3:
         arr = arr[..., :3]
-    if float(np.max(arr)) > 1.5:
-        arr = arr / 255.0
     return np.asarray(np.clip(arr, 0.0, 1.0), dtype=np.float32)
 
 

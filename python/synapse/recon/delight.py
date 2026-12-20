@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import numpy as np
 
+from synapse.recon._delight_color_ops import ColorSpaceDesc
 from synapse.recon._delight_color_ops import (
     _delta_e_00 as _delta_e_00,
 )
@@ -65,6 +66,8 @@ def delight(
     albedo: np.ndarray,
     normal: np.ndarray,
     radiance: np.ndarray,
+    *,
+    color_space: str | ColorSpaceDesc | None = None,
 ) -> np.ndarray:
     """Remove baked directional lighting and shadows from radiance image.
 
@@ -73,6 +76,11 @@ def delight(
     while preserving high-frequency surface texture.
     """
     is_uint8 = albedo.dtype == np.uint8 or radiance.dtype == np.uint8
+    effective_cs: str | ColorSpaceDesc = (
+        color_space
+        if color_space is not None
+        else (ColorSpaceDesc.srgb() if is_uint8 else ColorSpaceDesc.linear_srgb())
+    )
 
     alb = np.asarray(albedo, dtype=np.float64)
     nrm = np.asarray(normal, dtype=np.float64)
@@ -84,6 +92,9 @@ def delight(
 
     if alb.ndim != 3 or alb.shape[2] != 3:
         return albedo
+
+    alb = _ensure_linear(alb, color_space=effective_cs)
+    rad = _ensure_linear(rad, color_space=effective_cs)
 
     h, w, c = alb.shape
     nrm_vec = _normalize_normals(nrm)
@@ -125,8 +136,10 @@ def delight(
     recovered_albedo = recovered_albedo * scale_factor
 
     if is_uint8:
-        final_albedo = np.clip(recovered_albedo, 0.0, 1.0)
-        return np.asarray((final_albedo * 255.0).astype(np.uint8))
+        from synapse.style.aces_color import linear_to_srgb
+
+        final_albedo = np.clip(linear_to_srgb(np.clip(recovered_albedo, 0.0, 1.0)), 0.0, 1.0)
+        return np.asarray(np.round(final_albedo * 255.0).astype(np.uint8))
 
     final_albedo = np.clip(recovered_albedo, 0.0, None)
     return np.asarray(final_albedo, dtype=np.float32)
@@ -135,14 +148,21 @@ def delight(
 def decompose_intrinsic(
     radiance: np.ndarray,
     normal: np.ndarray | None = None,
+    *,
+    color_space: str | ColorSpaceDesc | None = None,
 ) -> DelightResult:
     """Decompose lit radiance into intrinsic Albedo, Shading, and Specular."""
     is_uint8 = np.asarray(radiance).dtype == np.uint8
+    effective_cs: str | ColorSpaceDesc = (
+        color_space
+        if color_space is not None
+        else (ColorSpaceDesc.srgb() if is_uint8 else ColorSpaceDesc.linear_srgb())
+    )
     rad = np.asarray(radiance, dtype=np.float64)
     if is_uint8:
         rad = rad / 255.0
 
-    rad = _ensure_linear(rad, color_space="srgb" if is_uint8 else "linear_srgb")
+    rad = _ensure_linear(rad, color_space=effective_cs)
     h, w, _ = rad.shape
 
     norm_map = _pseudo_normal_map(rad) if normal is None else np.asarray(normal, dtype=np.float64)
@@ -212,8 +232,9 @@ def decompose_intrinsic(
 
     relit_clamped = np.clip(relit, 0.0, 1.0)
     rad_clamped = np.clip(rad, 0.0, 1.0)
-    lab_relit = _rgb_to_lab(relit_clamped, is_linear=not is_uint8)
-    lab_orig = _rgb_to_lab(rad_clamped, is_linear=not is_uint8)
+    # Both `relit` and `rad` are already linearized above by `_ensure_linear`; never double-apply sRGB EOTF.
+    lab_relit = _rgb_to_lab(relit_clamped, is_linear=True)
+    lab_orig = _rgb_to_lab(rad_clamped, is_linear=True)
     delta_e = float(np.mean(_delta_e_00(lab_relit, lab_orig)))
 
     return DelightResult(

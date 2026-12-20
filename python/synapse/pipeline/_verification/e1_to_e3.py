@@ -516,8 +516,10 @@ def _verify_e2_style_and_composite(
     srgb_frames = []
     for f in seq_track_a.frames:
         assert f.direct_radiance is not None
+        from synapse.style.aces_color import linear_to_srgb
+
         rad = np.clip(f.direct_radiance.astype(np.float32), 0.0, 1.0)
-        srgb = np.clip(np.power(rad, 1.0 / 2.2) * 255.0, 0.0, 255.0).astype(np.uint8)
+        srgb = np.clip(np.round(linear_to_srgb(rad) * 255.0), 0.0, 255.0).astype(np.uint8)
         srgb_frames.append(srgb)
     srgb_stack = np.stack(srgb_frames, axis=0)
 

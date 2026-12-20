@@ -7,6 +7,7 @@ from typing import Any
 import numpy as np
 
 from synapse.recon._delight_color_ops import (
+    ColorSpaceDesc,
     _delta_e_00,
     _ensure_linear,
     _project_mesh_to_view,
@@ -30,6 +31,7 @@ def delight_multiview_albedo(
     texture_resolution: int | None = None,
     *,
     foundary_client: Any = None,
+    color_space: str | ColorSpaceDesc | None = None,
 ) -> DelightResult:
     """Multi-view albedo de-lighting via UV texel-space inverse rendering."""
     if foundary_client is not None:
@@ -64,11 +66,16 @@ def delight_multiview_albedo(
                 delta_e_residual=float(outputs.get("delta_e_residual", 0.0)),
             )
     is_uint8 = np.asarray(frames).dtype == np.uint8
+    effective_cs: str | ColorSpaceDesc = (
+        color_space
+        if color_space is not None
+        else (ColorSpaceDesc.srgb() if is_uint8 else ColorSpaceDesc.linear_srgb())
+    )
     frames_arr = np.asarray(frames, dtype=np.float64)
     if is_uint8:
         frames_arr = frames_arr / 255.0
 
-    frames_arr = _ensure_linear(frames_arr, color_space="srgb" if is_uint8 else "linear_srgb")
+    frames_arr = _ensure_linear(frames_arr, color_space=effective_cs)
 
     n_views = frames_arr.shape[0]
     h, w = frames_arr.shape[1], frames_arr.shape[2]
