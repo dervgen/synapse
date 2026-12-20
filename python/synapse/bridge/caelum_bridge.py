@@ -70,11 +70,11 @@ def has_caelum_metrics() -> bool:
 
 
 def has_firefly_detector() -> bool:
-    """Return ``True`` iff Layer-0 ``aether_metrics`` provides ``detect_fireflies``.
+    """Return ``True`` iff Layer-0 ``aether.metrics`` provides ``detect_fireflies``.
 
     ``caelum.metrics`` exposes ``decompose_noise_and_bias`` and
     ``compute_outlier_clipped_relmse`` only (not ``detect_fireflies``), so
-    firefly detection is delegated solely to ``aether_metrics``.
+    firefly detection is delegated solely to ``aether.metrics``.
     """
     am = get_aether_metrics()
     return am is not None and callable(getattr(am, "detect_fireflies", None))
@@ -98,7 +98,7 @@ def detect_fireflies(
     threshold_sigma: float = 5.0,
     local_ratio_threshold: float = 10.0,
 ) -> dict[str, Any] | None:
-    """Detect Monte Carlo firefly outliers via Layer-0 ``aether_metrics``."""
+    """Detect Monte Carlo firefly outliers via Layer-0 ``aether.metrics``."""
     arr = np.ascontiguousarray(image, dtype=np.float32)
     am = get_aether_metrics()
     if am is not None and callable(getattr(am, "detect_fireflies", None)):

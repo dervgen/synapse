@@ -47,13 +47,11 @@ def export_reports_to_traceboard(
 
     if owns_probe:
         try:
-            from aether_traceboard import FileCollector, Probe
+            from aether.traceboard import FileCollector, Probe
         except ImportError:
             logger.info(
-                "aether-traceboard not installed; skipping Traceboard export. "
-                "Install with: pip install "
-                '"aether-traceboard @ git+https://github.com/dervgen/aether.git'
-                '@v0.7.2#subdirectory=traceboard/python"'
+                "aether.traceboard not installed; skipping Traceboard export. "
+                "Install with: pip install aether-py>=0.38.0"
             )
             return False
     else:

@@ -431,7 +431,7 @@ def _append_foot_ik_walk_channels(
         ("upper_leg_r", "lower_leg_r", "foot_r", np.pi),
     )
     try:
-        import aether_animation
+        import aether.animation as aether_animation
     except ImportError:
         aether_animation = None
 

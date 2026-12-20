@@ -10,6 +10,7 @@ Tier-1 production baseline (OQ-0120-06 / R120-04 / X189-07):
 
 from __future__ import annotations
 
+import importlib
 import json
 import math
 import struct
@@ -310,7 +311,7 @@ def extract_word_timings_from_audio(
     if not transcript_hint.strip():
         if backend == "whisper_g2p_ctc":
             try:
-                import faster_whisper  # type: ignore[import-not-found]
+                faster_whisper = importlib.import_module("faster_whisper")
             except ImportError:
                 faster_whisper = None
             if faster_whisper is not None and hasattr(faster_whisper, "WhisperModel"):

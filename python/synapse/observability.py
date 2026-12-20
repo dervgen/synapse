@@ -141,7 +141,7 @@ _initialized: bool = False
 def _try_import_probe() -> type[Any] | None:
     """Lazily import Probe class, returning None if unavailable."""
     try:
-        from aether_traceboard import Probe
+        from aether.traceboard import Probe
 
         probe_cls: type[Any] = Probe
         return probe_cls
@@ -225,7 +225,7 @@ def init_traceboard(
         local_probe: Any = None
         collector: Any = None
         try:
-            from aether_traceboard import FileCollector
+            from aether.traceboard import FileCollector
 
             local_probe = probe_cls()
             collector = FileCollector(Path(log_dir))

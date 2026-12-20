@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import contextlib
 import html
+import importlib
 import json
 import math
 import shutil
@@ -179,7 +180,7 @@ def _find_ffmpeg_binary() -> str | None:
     if exe:
         return exe
     try:
-        import imageio_ffmpeg  # type: ignore[import-not-found]
+        imageio_ffmpeg = importlib.import_module("imageio_ffmpeg")
 
         return str(imageio_ffmpeg.get_ffmpeg_exe())
     except ImportError:
@@ -865,9 +866,9 @@ def render_face_tex_bench_v2_html(
 def export_face_tex_scorecard_to_traceboard(
     scorecard: FaceTexBenchScorecard, log_dir: str | Path, *, step: int = 0
 ) -> bool:
-    """Export FaceTexBench scalar metrics to aether-traceboard ``.tbevt`` if installed."""
+    """Export FaceTexBench scalar metrics to aether.traceboard ``.tbevt`` if installed."""
     try:
-        from aether_traceboard import FileCollector, Probe
+        from aether.traceboard import FileCollector, Probe
     except ImportError:
         return False
     out_dir = Path(log_dir)

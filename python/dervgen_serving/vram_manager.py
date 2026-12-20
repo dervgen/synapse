@@ -12,6 +12,7 @@ from __future__ import annotations
 import atexit
 import contextlib
 import gc
+import importlib
 import mmap
 import os
 import shutil
@@ -265,7 +266,7 @@ class _PakReaderPool:
             with contextlib.suppress(Exception):
                 old_reader.close()
 
-        import aether_fs  # type: ignore[import-not-found]
+        aether_fs = importlib.import_module("aether.fs")
 
         new_reader = aether_fs.PakArchiveReader()
         new_reader.open(real_path)
@@ -359,10 +360,10 @@ def open_weight_mmap(
             return mv, mv.release
 
         try:
-            import aether_fs
+            aether_fs = importlib.import_module("aether.fs")
         except ImportError as exc:
             raise RuntimeError(
-                "aether_fs extension is required to memory-map entries inside .pak/.flpk"
+                "aether.fs extension is required to memory-map entries inside .pak/.flpk"
             ) from exc
 
         if cache_reader:

@@ -21,11 +21,11 @@ from __future__ import annotations
 import json
 import os
 import shutil
-import struct
 import subprocess
 import tempfile
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Any
 
 import numpy as np
 
@@ -46,27 +46,19 @@ __all__ = [
 
 FMESH_MAGIC: int = 0x48534D46  # "FMSH" little-endian
 FMESH_VERSION: int = 2
-_HEADER_FMT = "<IHHIIII3f3f16s"
-_HEADER_SIZE = struct.calcsize(_HEADER_FMT)  # 64 bytes
-_STREAM_DESC_FMT = "<HHIII"
-_STREAM_DESC_SIZE = struct.calcsize(_STREAM_DESC_FMT)  # 16 bytes
-
-# Semantic IDs matching aether::asset_ir::FMeshSemanticId
-_SEM_POSITION = 1
-_SEM_NORMAL = 2
-_SEM_TEXCOORD0 = 4
-_SEM_INDICES = 8
-_SEM_FACE_COUNTS = 13
-
-# Component types matching FMeshStreamDescriptor
-_TYPE_F32 = 0
-_TYPE_U16 = 1
-_TYPE_U32 = 2
-_TYPE_U8 = 4
 
 
-def _align16(offset: int) -> int:
-    return (offset + 15) & ~15
+def _require_aether_asset_ir() -> Any:
+    """Import ``aether.asset_ir`` fail-closed for C++ ``.fmesh.bin`` wire I/O."""
+    try:
+        from aether import asset_ir
+
+        return asset_ir
+    except ImportError as exc:
+        raise BackendUnavailableError(
+            "aether.asset_ir is required for .fmesh.bin I/O (aether-py>=0.38.0).",
+            agent_fix_hint="Install aether-py>=0.38.0 from https://pypi.dervgen.com/simple/.",
+        ) from exc
 
 
 @dataclass
@@ -88,7 +80,7 @@ def write_fmesh_bin(
     normals: np.ndarray | None = None,
     uvs: np.ndarray | None = None,
 ) -> Path:
-    """Encode mesh buffers into a binary ``.fmesh.bin`` file."""
+    """Encode mesh buffers into a binary ``.fmesh.bin`` file via ``aether.asset_ir.save_fmesh``."""
     v = np.ascontiguousarray(vertices, dtype=np.float32)
     f = np.ascontiguousarray(faces, dtype=np.uint32)
     if v.ndim != 2 or v.shape[1] != 3:
@@ -101,11 +93,7 @@ def write_fmesh_bin(
             f"Expected triangle faces with shape (F, 3), got {f.shape}.",
             agent_fix_hint="Triangulate polygon faces to (F, 3) before encoding .fmesh.bin.",
         )
-
-    streams: list[tuple[int, int, int, bytes]] = []
-    streams.append((_SEM_POSITION, 3, _TYPE_F32, v.tobytes()))
-    streams.append((_SEM_INDICES, 1, _TYPE_U32, f.reshape(-1).tobytes()))
-
+    n_arr: np.ndarray | None = None
     if normals is not None:
         n_arr = np.ascontiguousarray(normals, dtype=np.float32)
         if n_arr.shape != v.shape:
@@ -113,8 +101,7 @@ def write_fmesh_bin(
                 f"Normals shape {n_arr.shape} must match vertices {v.shape}.",
                 agent_fix_hint="Ensure per-vertex normals match vertex count.",
             )
-        streams.append((_SEM_NORMAL, 3, _TYPE_F32, n_arr.tobytes()))
-
+    uv_arr: np.ndarray | None = None
     if uvs is not None:
         uv_arr = np.ascontiguousarray(uvs, dtype=np.float32)
         if uv_arr.shape != (v.shape[0], 2):
@@ -122,68 +109,22 @@ def write_fmesh_bin(
                 f"UVs shape {uv_arr.shape} must match ({v.shape[0]}, 2).",
                 agent_fix_hint="Ensure per-vertex UVs match vertex count.",
             )
-        streams.append((_SEM_TEXCOORD0, 2, _TYPE_F32, uv_arr.tobytes()))
 
-    if len(v) > 0:
-        bbox_min = tuple(float(x) for x in np.min(v, axis=0))
-        bbox_max = tuple(float(x) for x in np.max(v, axis=0))
-    else:
-        bbox_min = (0.0, 0.0, 0.0)
-        bbox_max = (0.0, 0.0, 0.0)
-
-    header = struct.pack(
-        _HEADER_FMT,
-        FMESH_MAGIC,
-        FMESH_VERSION,
-        0,
-        int(v.shape[0]),
-        int(f.size),
-        1,
-        len(streams),
-        bbox_min[0],
-        bbox_min[1],
-        bbox_min[2],
-        bbox_max[0],
-        bbox_max[1],
-        bbox_max[2],
-        b"\x00" * 16,
-    )
-
-    data_offset = _align16(_HEADER_SIZE + len(streams) * _STREAM_DESC_SIZE)
-    descriptors = bytearray()
-    payloads = bytearray()
-    cur_offset = data_offset
-
-    # Pad gap between descriptors and first aligned data block
-    header_end = _HEADER_SIZE + len(streams) * _STREAM_DESC_SIZE
-    pre_pad = data_offset - header_end
-
-    for sem_id, comp_cnt, comp_type, raw_bytes in streams:
-        descriptors.extend(
-            struct.pack(
-                _STREAM_DESC_FMT,
-                sem_id,
-                comp_cnt,
-                comp_type,
-                cur_offset,
-                len(raw_bytes),
-            )
-        )
-        payloads.extend(raw_bytes)
-        next_offset = _align16(cur_offset + len(raw_bytes))
-        pad = next_offset - (cur_offset + len(raw_bytes))
-        if pad > 0:
-            payloads.extend(b"\x00" * pad)
-        cur_offset = next_offset
-
+    asset_ir = _require_aether_asset_ir()
     out_path = Path(path)
     out_path.parent.mkdir(parents=True, exist_ok=True)
-    out_path.write_bytes(header + bytes(descriptors) + (b"\x00" * pre_pad) + bytes(payloads))
+    asset_ir.save_fmesh(
+        str(out_path),
+        v.reshape(-1),
+        f.reshape(-1),
+        normals=n_arr.reshape(-1) if n_arr is not None else None,
+        uvs=uv_arr.reshape(-1) if uv_arr is not None else None,
+    )
     return out_path
 
 
 def read_fmesh_bin(path: str | Path) -> FMeshData:
-    """Decode a binary ``.fmesh.bin`` file into :class:`FMeshData`."""
+    """Decode a binary ``.fmesh.bin`` file via ``aether.asset_ir.load_fmesh``."""
     p = Path(path)
     if not p.is_file():
         raise ContractValidationError(
@@ -191,88 +132,40 @@ def read_fmesh_bin(path: str | Path) -> FMeshData:
             agent_fix_hint="Verify the binary mesh output path exists.",
         )
 
-    blob = p.read_bytes()
-    if len(blob) < _HEADER_SIZE:
+    asset_ir = _require_aether_asset_ir()
+    try:
+        raw = asset_ir.load_fmesh(str(p))
+    except Exception as exc:
         raise ContractValidationError(
-            f"Truncated .fmesh.bin header ({len(blob)} bytes < {_HEADER_SIZE}).",
-            agent_fix_hint="Regenerate the .fmesh.bin asset.",
-        )
-
-    unpacked = struct.unpack_from(_HEADER_FMT, blob, 0)
-    magic, version, _, vertex_count, index_count, _, stream_count = unpacked[:7]
-    if magic != FMESH_MAGIC:
-        raise ContractValidationError(
-            f"Invalid .fmesh.bin magic: 0x{magic:08X} (expected 0x{FMESH_MAGIC:08X}).",
+            f"Failed to decode .fmesh.bin '{p}': {exc}",
             agent_fix_hint="Ensure the file conforms to aether::asset_ir FMeshHeader.",
-        )
-    if version not in (1, 2):
+        ) from exc
+
+    vertices = np.asarray(raw.positions, dtype=np.float32).reshape(-1, 3).copy()
+    normals = (
+        np.asarray(raw.normals, dtype=np.float32).reshape(-1, 3).copy()
+        if raw.normals is not None
+        else None
+    )
+    uvs = (
+        np.asarray(raw.uvs, dtype=np.float32).reshape(-1, 2).copy()
+        if raw.uvs is not None
+        else None
+    )
+    if raw.indices is None:
         raise ContractValidationError(
-            f"Unsupported .fmesh.bin version {version}; expected 1 or 2.",
-            agent_fix_hint="Regenerate .fmesh.bin with schema version 1 or 2.",
+            ".fmesh.bin missing required Indices stream.",
+            agent_fix_hint="Include semantic_id 8 (Indices) stream.",
         )
-
-    table_end = _HEADER_SIZE + stream_count * _STREAM_DESC_SIZE
-    if len(blob) < table_end:
-        raise ContractValidationError(
-            "Truncated .fmesh.bin stream descriptor table.",
-            agent_fix_hint="Verify .fmesh.bin file integrity.",
-        )
-
-    vertices: np.ndarray | None = None
-    flat_indices: np.ndarray | None = None
-    face_counts: np.ndarray | None = None
-    normals: np.ndarray | None = None
-    uvs: np.ndarray | None = None
-
-    for i in range(stream_count):
-        sem_id, comp_cnt, comp_type, byte_off, byte_len = struct.unpack_from(
-            _STREAM_DESC_FMT, blob, _HEADER_SIZE + i * _STREAM_DESC_SIZE
-        )
-        if byte_off + byte_len > len(blob):
-            raise ContractValidationError(
-                f"Stream {i} out of bounds ({byte_off}+{byte_len} > {len(blob)}).",
-                agent_fix_hint="Verify .fmesh.bin file integrity.",
-            )
-        chunk = blob[byte_off : byte_off + byte_len]
-        if sem_id == _SEM_POSITION and comp_type == _TYPE_F32:
-            vertices = np.frombuffer(chunk, dtype=np.float32).reshape(vertex_count, comp_cnt).copy()
-        elif sem_id == _SEM_NORMAL and comp_type == _TYPE_F32:
-            normals = np.frombuffer(chunk, dtype=np.float32).reshape(vertex_count, comp_cnt).copy()
-        elif sem_id == _SEM_TEXCOORD0 and comp_type == _TYPE_F32:
-            uvs = np.frombuffer(chunk, dtype=np.float32).reshape(vertex_count, comp_cnt).copy()
-        elif sem_id == _SEM_INDICES:
-            if comp_type == _TYPE_U16:
-                flat_idx = np.frombuffer(chunk, dtype=np.uint16).astype(np.int32)
-            else:
-                flat_idx = np.frombuffer(chunk, dtype=np.uint32).astype(np.int32)
-            if len(flat_idx) != index_count:
-                raise ContractValidationError(
-                    f"Index stream length {len(flat_idx)} != header index_count {index_count}.",
-                    agent_fix_hint="Verify .fmesh.bin index stream consistency.",
-                )
-            flat_indices = flat_idx.copy()
-        elif sem_id == _SEM_FACE_COUNTS:
-            if comp_type == _TYPE_U8:
-                face_counts = np.frombuffer(chunk, dtype=np.uint8).astype(np.uint32).copy()
-            elif comp_type == _TYPE_U16:
-                face_counts = np.frombuffer(chunk, dtype=np.uint16).astype(np.uint32).copy()
-            else:
-                face_counts = np.frombuffer(chunk, dtype=np.uint32).copy()
-
-    if vertices is None or flat_indices is None:
-        raise ContractValidationError(
-            ".fmesh.bin missing required Position or Indices stream.",
-            agent_fix_hint="Include semantic_id 1 (Position) and 8 (Indices) streams.",
-        )
+    flat_indices = np.asarray(raw.indices, dtype=np.int32).copy()
+    face_counts = (
+        np.asarray(raw.face_counts, dtype=np.uint32).copy()
+        if raw.face_counts is not None
+        else None
+    )
 
     poly_indices: np.ndarray | None = None
     if face_counts is not None and len(face_counts) > 0:
-        total_corners = int(np.sum(face_counts, dtype=np.int64))
-        if total_corners != len(flat_indices):
-            raise ContractValidationError(
-                f"kFaceCounts sum ({total_corners}) != index_count ({len(flat_indices)}).",
-                agent_fix_hint="Verify .fmesh.bin kFaceCounts and Indices streams match.",
-            )
         poly_indices = flat_indices
         if bool(np.all(face_counts == 4)):
             faces = flat_indices.reshape(-1, 4).copy()
