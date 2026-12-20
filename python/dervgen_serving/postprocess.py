@@ -177,7 +177,7 @@ def _load_aether_geo(backend: Any | None = None) -> Any:
     if backend is not None:
         return backend
     try:
-        return importlib.import_module("aether_geo")
+        return importlib.import_module("aether.geo")
     except ImportError as exc:
         raise NativeGeometryBackendUnavailableError(
             "aether_geo cp312 native extension is required for RFC 0099/0100 geometry post-processing "

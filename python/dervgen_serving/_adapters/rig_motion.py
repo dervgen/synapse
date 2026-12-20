@@ -167,7 +167,7 @@ def export_rigged_glb(
     uvs: np.ndarray | None = None,
 ) -> str:
     """Export skinned GLB via compiled C++20 aether_geo.export_mesh_glb(require_skinning=True)."""
-    aether_geo = importlib.import_module("aether_geo")
+    aether_geo = importlib.import_module("aether.geo")
     joint_names = list(rig_output["joint_names"])
     bone_parents = [int(p) for p in rig_output["bone_parents"]]
     validate_skeleton_tree(bone_parents)

@@ -25,7 +25,7 @@ def _reset_obs() -> Any:
 
 def _has_aether_traceboard() -> bool:
     try:
-        import aether_traceboard  # noqa: F401
+        import aether.traceboard  # noqa: F401
 
         return True
     except ImportError:
@@ -33,9 +33,9 @@ def _has_aether_traceboard() -> bool:
 
 
 def _load_traceboard_reader() -> tuple[Any, Any, Any, Any, Any]:
-    from aether_traceboard._types import EventType, StageStatus
-    from aether_traceboard.event import unpack_run_end, unpack_stage_end
-    from aether_traceboard.reader import read_file
+    from aether.traceboard._types import EventType, StageStatus
+    from aether.traceboard.event import unpack_run_end, unpack_stage_end
+    from aether.traceboard.reader import read_file
 
     return EventType, StageStatus, unpack_run_end, unpack_stage_end, read_file
 

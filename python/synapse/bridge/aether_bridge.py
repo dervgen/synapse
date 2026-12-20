@@ -103,8 +103,6 @@ def _import_aether_extension(stem: str) -> Any:
     qual = f"aether.{sub_attr}"
     if qual in sys.modules:
         return sys.modules[qual]
-    if stem in sys.modules:
-        return sys.modules[stem]
     try:
         return importlib.import_module(qual)
     except ImportError:
@@ -136,8 +134,8 @@ def _find_and_import_aether_metrics() -> Any:
 def get_aether_asset_ir() -> Any:
     """Return the loaded aether_asset_ir extension module or None (thread-safe cache)."""
     global _ASSET_IR_PROBED, _aether_asset_ir_mod
-    if "aether_asset_ir" in sys.modules:
-        return sys.modules["aether_asset_ir"]
+    if "aether.asset_ir" in sys.modules:
+        return sys.modules["aether.asset_ir"]
     with _BRIDGE_LOCK:
         if _ASSET_IR_PROBED:
             return _aether_asset_ir_mod
@@ -170,8 +168,8 @@ def require_aether_asset_ir() -> Any:
 def get_aether_geo() -> Any:
     """Return the loaded aether_geo extension module or None (thread-safe cache)."""
     global _GEO_PROBED, _aether_geo_mod
-    if "aether_geo" in sys.modules:
-        return sys.modules["aether_geo"]
+    if "aether.geo" in sys.modules:
+        return sys.modules["aether.geo"]
     with _BRIDGE_LOCK:
         if _GEO_PROBED:
             return _aether_geo_mod
@@ -201,8 +199,8 @@ def require_aether_geo() -> Any:
 def get_aether_animation() -> Any:
     """Return the loaded ``aether_animation`` extension module or None (thread-safe cache)."""
     global _ANIM_PROBED, _aether_animation_mod
-    if "aether_animation" in sys.modules:
-        return sys.modules["aether_animation"]
+    if "aether.animation" in sys.modules:
+        return sys.modules["aether.animation"]
     with _BRIDGE_LOCK:
         if _ANIM_PROBED:
             return _aether_animation_mod
@@ -235,8 +233,8 @@ def require_aether_animation() -> Any:
 def get_aether_compress() -> Any:
     """Return the loaded ``aether_compress`` (Draco) extension module or None (thread-safe cache)."""
     global _COMPRESS_PROBED, _aether_compress_mod
-    if "aether_compress" in sys.modules:
-        return sys.modules["aether_compress"]
+    if "aether.compress" in sys.modules:
+        return sys.modules["aether.compress"]
     with _BRIDGE_LOCK:
         if _COMPRESS_PROBED:
             return _aether_compress_mod

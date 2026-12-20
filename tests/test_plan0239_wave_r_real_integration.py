@@ -451,7 +451,7 @@ def test_fulgur_bridge_exact_upstream_signatures(monkeypatch: pytest.MonkeyPatch
 def test_real_native_aether_extensions_when_installed() -> None:
     """When real compiled aether_geo / aether_animation are present, exercise EVERY wrapper live."""
     try:
-        import aether_geo  # type: ignore[import-not-found]
+        import aether.geo as aether_geo
     except ImportError:
         pytest.skip("compiled aether_geo not installed in this environment")
     _ = aether_geo
@@ -479,7 +479,7 @@ def test_real_native_aether_extensions_when_installed() -> None:
     assert baked_small is not None and baked_small["tangent_normal"].shape == (16, 16, 3)
 
     try:
-        import aether_animation  # type: ignore[import-not-found]
+        import aether.animation as aether_animation
     except ImportError:
         return
     _ = aether_animation
