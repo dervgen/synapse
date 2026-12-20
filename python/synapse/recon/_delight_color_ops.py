@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from dataclasses import dataclass
+
 import numpy as np
 
 from synapse.recon.types import CameraExtrinsics
@@ -28,34 +30,80 @@ def _delta_e_00(lab1: np.ndarray, lab2: np.ndarray) -> np.ndarray:
     return ciede2000_delta_e(lab1, lab2)
 
 
+@dataclass(frozen=True)
+class ColorSpaceDesc:
+    """Orthogonal color-space descriptor aligned with ``aether::color::ColorSpaceDesc``."""
+
+    primaries: str
+    white_point: str
+    transfer: str
+
+    @classmethod
+    def srgb(cls) -> ColorSpaceDesc:
+        return cls(primaries="srgb_709", white_point="d65", transfer="srgb")
+
+    @classmethod
+    def linear_srgb(cls) -> ColorSpaceDesc:
+        return cls(primaries="srgb_709", white_point="d65", transfer="linear")
+
+    @classmethod
+    def acescg(cls) -> ColorSpaceDesc:
+        return cls(primaries="aces_ap1", white_point="d60", transfer="linear")
+
+
+_SUPPORTED_COLOR_SPACES: dict[tuple[str, str, str], str] = {
+    ("srgb_709", "d65", "linear"): "linear_srgb",
+    ("srgb_709", "d65", "srgb"): "srgb",
+    ("aces_ap1", "d60", "linear"): "acescg",
+}
+
+
+def _resolve_color_space_key(color_space: str | ColorSpaceDesc | None) -> str:
+    if isinstance(color_space, ColorSpaceDesc):
+        key = (
+            color_space.primaries.strip().lower(),
+            color_space.white_point.strip().lower(),
+            color_space.transfer.strip().lower(),
+        )
+        resolved = _SUPPORTED_COLOR_SPACES.get(key)
+        if resolved is None:
+            raise ValueError(
+                f"Unsupported ColorSpaceDesc={color_space!r}; expected srgb(), linear_srgb(), or acescg() "
+                "(PLAN-0285 NEG-285-06)."
+            )
+        return resolved
+    if color_space is None or not str(color_space).strip():
+        raise ValueError(
+            "color_space must be explicitly specified ('linear', 'linear_srgb', 'srgb', 'acescg', or ColorSpaceDesc); "
+            "heuristic gamma guessing is forbidden (PLAN-0285 NEG-285-06)."
+        )
+    cs = str(color_space).strip().lower()
+    if cs in ("linear", "linear_srgb", "srgb", "acescg"):
+        return cs
+    raise ValueError(
+        f"Unsupported color_space={color_space!r}; expected one of 'linear', 'linear_srgb', 'srgb', 'acescg'."
+    )
+
+
 def _ensure_linear(
     radiance: np.ndarray,
     *,
-    color_space: str | None = None,
+    color_space: str | ColorSpaceDesc | None = None,
     is_uint8: bool | None = None,
 ) -> np.ndarray:
     """Convert radiance to linear sRGB using explicit color-space metadata (Fail-Closed).
 
     Heuristic percentile/gamma guessing is forbidden (`PLAN-0285` / `NEG-285-06`).
-    Callers MUST specify ``color_space`` in ``{"linear", "linear_srgb", "srgb", "acescg"}``.
+    Callers MUST specify ``color_space`` as a canonical name or ``ColorSpaceDesc``.
     """
     del is_uint8  # Retained only for signature transition clarity; never guessed from values.
-    if color_space is None or not str(color_space).strip():
-        raise ValueError(
-            "color_space must be explicitly specified ('linear', 'linear_srgb', 'srgb', or 'acescg'); "
-            "heuristic gamma guessing is forbidden (PLAN-0285 NEG-285-06)."
-        )
-    cs = str(color_space).strip().lower()
+    cs = _resolve_color_space_key(color_space)
     rad = np.asarray(radiance, dtype=np.float64)
     if cs in ("linear", "linear_srgb"):
         return rad
     if cs == "srgb":
         return srgb_to_linear(rad)
-    if cs == "acescg":
-        return acescg_to_linear_srgb(rad)
-    raise ValueError(
-        f"Unsupported color_space={color_space!r}; expected one of 'linear', 'linear_srgb', 'srgb', 'acescg'."
-    )
+    return acescg_to_linear_srgb(rad)
 
 
 def _rasterize_triangles(

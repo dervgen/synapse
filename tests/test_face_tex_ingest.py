@@ -6,6 +6,7 @@ from __future__ import annotations
 import numpy as np
 import pytest
 from synapse.errors import BackendUnavailableError, ContractValidationError, ExitCode
+from synapse.recon._delight_color_ops import ColorSpaceDesc
 from synapse.recon.face_tex.ingest import (
     FrameHint,
     ServingFaceParser,
@@ -120,3 +121,22 @@ def test_serving_parser_fail_closed_neg_ft02() -> None:
     with pytest.raises(BackendUnavailableError) as exc_info:
         parser.detect_and_parse(_make_synthetic_portrait())
     assert exc_info.value.exit_code == ExitCode.BACKEND_UNAVAILABLE
+
+
+def test_ingest_explicit_uint8_srgb_color_space_desc() -> None:
+    lin_portrait = _make_synthetic_portrait()
+    # Encode linear portrait to uint8 sRGB for explicit ColorSpaceDesc.srgb() roundtrip.
+    srgb = np.where(
+        lin_portrait <= 0.0031308,
+        lin_portrait * 12.92,
+        1.055 * np.power(np.maximum(lin_portrait, 0.0), 1.0 / 2.4) - 0.055,
+    )
+    u8_portrait = np.clip(np.round(srgb * 255.0), 0.0, 255.0).astype(np.uint8)
+    bundle = ingest_facial_inputs(
+        u8_portrait,
+        FaceTexConfig(modality="single_image"),
+        color_space=ColorSpaceDesc.srgb(),
+    )
+    assert len(bundle.neutral_bank) == 1
+    assert bundle.neutral_bank[0].image_linear.dtype == np.float32
+    assert float(np.mean(bundle.neutral_bank[0].image_linear)) < float(np.mean(u8_portrait) / 255.0)

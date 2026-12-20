@@ -269,6 +269,7 @@ class FaceTexConfig(BaseModel):
     uv_space: CanonicalUVSpace = "dervgen_head_v1"
     resolution: int = Field(default=2048, ge=64, le=4096)
     normal_convention: NormalConvention = "opengl_plus_y"
+    input_color_space: str = "linear_srgb"
     commercial_only: bool = True
     extract_wrinkles: bool = True
     extract_eye: bool = True
@@ -292,6 +293,16 @@ class FaceTexConfig(BaseModel):
         if value <= 0 or (value & (value - 1)) != 0:
             raise ValueError(f"resolution must be a power of two in [64, 4096], got {value}")
         return value
+
+    @field_validator("input_color_space")
+    @classmethod
+    def _validate_input_color_space(cls, value: str) -> str:
+        norm = str(value).strip().lower()
+        if norm not in {"linear", "linear_srgb", "srgb", "acescg"}:
+            raise ValueError(
+                f"Unsupported input_color_space={value!r}; expected one of 'linear', 'linear_srgb', 'srgb', 'acescg'."
+            )
+        return norm
 
     def required_model_ids(self) -> tuple[str, ...]:
         """Return deduplicated model IDs required by this recipe & extra overrides."""
