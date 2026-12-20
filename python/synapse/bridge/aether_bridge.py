@@ -9,7 +9,6 @@ Provides turnkey auto-detection for upstream Aether computational kernels:
 from __future__ import annotations
 
 import importlib
-import logging
 import math
 import os
 import sys
@@ -99,28 +98,22 @@ def _has_extension(directory: Path, stem: str) -> bool:
 
 
 def _import_aether_extension(stem: str) -> Any:
-    """Locate and import a compiled aether Python extension module."""
+    """Locate and import a compiled ``aether.<submodule>`` extension module."""
+    sub_attr = _AETHER_PY_SUBMODULES.get(stem, stem.removeprefix("aether_"))
+    qual = f"aether.{sub_attr}"
+    if qual in sys.modules:
+        return sys.modules[qual]
     if stem in sys.modules:
         return sys.modules[stem]
-    sub_attr = _AETHER_PY_SUBMODULES.get(stem)
-    if sub_attr is not None:
-        try:
-            aether_py = importlib.import_module("aether_py")
-            mod = getattr(aether_py, sub_attr, None)
-            if mod is not None:
-                return mod
-        except Exception as exc:
-            logging.getLogger(__name__).debug("aether_py.%s probe failed: %s", stem, exc)
     try:
-        return importlib.import_module(stem)  # dag-guard: external-only
+        return importlib.import_module(qual)
     except ImportError:
         pass
     for cand in _candidate_aether_python_dirs():
-        if _has_extension(cand, stem):
-            if str(cand) not in sys.path:
-                sys.path.insert(0, str(cand))
+        if (cand / "aether").is_dir() and str(cand) not in sys.path:
+            sys.path.insert(0, str(cand))
             try:
-                return importlib.import_module(stem)  # dag-guard: external-only
+                return importlib.import_module(qual)
             except ImportError:
                 pass
     return None

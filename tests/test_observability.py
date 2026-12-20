@@ -59,7 +59,7 @@ class TestGetProbe:
             patch.object(obs, "_try_import_probe", return_value=mock_probe_cls),
             patch.dict(
                 "sys.modules",
-                {"aether_traceboard": MagicMock(FileCollector=mock_collector_cls)},
+                {"aether.traceboard": MagicMock(FileCollector=mock_collector_cls)},
             ),
         ):
             obs.init_traceboard(str(tmp_path), "test_run")
@@ -92,7 +92,7 @@ class TestInitTraceboard:
             patch.object(obs, "_try_import_probe", return_value=mock_probe_cls),
             patch.dict(
                 "sys.modules",
-                {"aether_traceboard": MagicMock(FileCollector=mock_collector_cls)},
+                {"aether.traceboard": MagicMock(FileCollector=mock_collector_cls)},
             ),
         ):
             result = obs.init_traceboard(str(tmp_path), "test_run", spp="64")
@@ -114,7 +114,7 @@ class TestInitTraceboard:
             patch.object(obs, "_try_import_probe", return_value=mock_probe_cls),
             patch.dict(
                 "sys.modules",
-                {"aether_traceboard": MagicMock(FileCollector=mock_collector_cls)},
+                {"aether.traceboard": MagicMock(FileCollector=mock_collector_cls)},
             ),
         ):
             result = obs.init_traceboard(str(tmp_path), "test_run", auto_activate=False)
@@ -133,7 +133,7 @@ class TestInitTraceboard:
             patch.object(obs, "_try_import_probe", return_value=mock_probe_cls),
             patch.dict(
                 "sys.modules",
-                {"aether_traceboard": MagicMock(FileCollector=mock_collector_cls)},
+                {"aether.traceboard": MagicMock(FileCollector=mock_collector_cls)},
             ),
         ):
             obs.init_traceboard(str(tmp_path), "run_1", engine="fulgur", backend="vulkan")
@@ -183,7 +183,7 @@ class TestInitTraceboard:
             patch.object(obs, "_try_import_probe", return_value=mock_probe_cls),
             patch.dict(
                 "sys.modules",
-                {"aether_traceboard": MagicMock(FileCollector=MagicMock())},
+                {"aether.traceboard": MagicMock(FileCollector=MagicMock())},
             ),
             caplog.at_level(logging.WARNING),
         ):
@@ -204,7 +204,7 @@ class TestInitTraceboard:
             patch.object(obs, "_try_import_probe", return_value=mock_probe_cls),
             patch.dict(
                 "sys.modules",
-                {"aether_traceboard": MagicMock(FileCollector=mock_collector_cls)},
+                {"aether.traceboard": MagicMock(FileCollector=mock_collector_cls)},
             ),
         ):
             result = obs.init_traceboard(tmp_path, "test_run")  # Path, not str
@@ -325,7 +325,7 @@ class TestTryImportProbe:
     def test_returns_none_when_not_installed(self) -> None:
         import synapse.observability as obs
 
-        with patch.dict("sys.modules", {"aether_traceboard": None}):
+        with patch.dict("sys.modules", {"aether.traceboard": None}):
             # Force re-evaluation by clearing cached import
             result = obs._try_import_probe()
             # Will return None because importing None raises ImportError
@@ -339,7 +339,7 @@ class TestTryImportProbe:
         mock_probe_cls = type("Probe", (), {})
         mock_module.Probe = mock_probe_cls
 
-        with patch.dict("sys.modules", {"aether_traceboard": mock_module}):
+        with patch.dict("sys.modules", {"aether.traceboard": mock_module}):
             result = obs._try_import_probe()
             assert result is mock_probe_cls
 
@@ -352,7 +352,7 @@ class TestTryImportProbe:
 def _has_aether_traceboard() -> bool:
     """Check if aether-traceboard is importable."""
     try:
-        import aether_traceboard  # noqa: F401
+        import aether.traceboard  # noqa: F401
 
         return True
     except ImportError:
@@ -393,13 +393,13 @@ class TestEndToEndIntegration:
         assert len(tbevt_files) == 1, f"Expected 1 .tbevt file, found {len(tbevt_files)}"
 
         # Read back and verify
-        from aether_traceboard.reader import read_events
+        from aether.traceboard.reader import read_events
 
         records = read_events(tbevt_files[0])
         assert len(records) >= 5  # RUN_START + 3 scalars + 1 text + RUN_END (at least)
 
         # Verify RUN_START is first
-        from aether_traceboard._types import EventType
+        from aether.traceboard import EventType
 
         assert records[0].event_type == EventType.RUN_START
         assert records[0].tag == "e2e_test_run"
@@ -425,8 +425,8 @@ class TestEndToEndIntegration:
         obs.shutdown_traceboard()
 
         # Read back
-        from aether_traceboard._types import EventType
-        from aether_traceboard.reader import read_events
+        from aether.traceboard import EventType
+        from aether.traceboard.reader import read_events
 
         records = read_events(next(iter(tmp_path.glob("*.tbevt"))))
         stage_begins = [r for r in records if r.event_type == EventType.STAGE_BEGIN]
@@ -468,8 +468,8 @@ class TestEndToEndIntegration:
         obs.shutdown_traceboard()
 
         # Raw CRC verification
-        from aether_traceboard._crc32 import compute_crc32
-        from aether_traceboard.event import (
+        from aether.traceboard import compute_crc32
+        from aether.traceboard.event import (
             _FILE_HEADER_FMT,
             _RECORD_HEADER_FMT,
             unpack_record_header,
@@ -571,7 +571,7 @@ class TestHardenedObservabilityAndCliRouting:
             patch.dict(
                 "sys.modules",
                 {
-                    "aether_traceboard": MagicMock(
+                    "aether.traceboard": MagicMock(
                         FileCollector=MagicMock(return_value=mock_collector)
                     )
                 },
@@ -669,9 +669,9 @@ class TestHardenedObservabilityAndCliRouting:
         files = list(tb_dir.glob("*.tbevt"))
         if _has_aether_traceboard():
             assert len(files) == 1
-            from aether_traceboard._types import EventType, StageStatus
-            from aether_traceboard.event import unpack_run_end, unpack_stage_end
-            from aether_traceboard.reader import read_events
+            from aether.traceboard import EventType, StageStatus
+            from aether.traceboard.event import unpack_run_end, unpack_stage_end
+            from aether.traceboard.reader import read_events
 
             recs = read_events(files[0])
             stage_ends = [r for r in recs if r.event_type == EventType.STAGE_END]
@@ -731,7 +731,7 @@ class TestAcceptsKwargExplicitOnly:
                 patch.object(obs, "_try_import_probe", return_value=_LegacyProbe),
                 patch.dict(
                     "sys.modules",
-                    {"aether_traceboard": MagicMock(FileCollector=MagicMock())},
+                    {"aether.traceboard": MagicMock(FileCollector=MagicMock())},
                 ),
             ):
                 probe = obs.init_traceboard(

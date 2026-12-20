@@ -17,6 +17,7 @@ inspection over actual ``.glb`` files and multi-angle reference photographs:
 from __future__ import annotations
 
 import base64
+import importlib
 import json
 import logging
 import math
@@ -181,9 +182,7 @@ def _try_import_pycaelum() -> Any | None:
     if os.environ.get("SYNAPSE_DISABLE_PYCAELUM", "") == "1":
         return None
     try:
-        import pycaelum  # type: ignore[import-not-found]
-
-        return pycaelum
+        return importlib.import_module("pycaelum")
     except Exception:
         return None
 

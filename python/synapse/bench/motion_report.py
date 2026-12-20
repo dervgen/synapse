@@ -308,7 +308,7 @@ def export_motion_scorecard_to_traceboard(
 ) -> bool:
     """Export MotionBench-v1 scorecard metrics to Traceboard ``.tbevt`` if installed."""
     try:
-        from aether_traceboard import FileCollector, Probe
+        from aether.traceboard import FileCollector, Probe
     except ImportError:
         return False
 

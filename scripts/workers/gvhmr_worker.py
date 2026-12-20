@@ -17,6 +17,7 @@ Environment variables:
 
 from __future__ import annotations
 
+import importlib
 import json
 import math
 import os
@@ -79,8 +80,8 @@ def _evaluate_smplx_joints_and_rest(
     if bm_root is None:
         return None
     try:
-        import smplx  # type: ignore[import-not-found]
-        import torch
+        smplx = importlib.import_module("smplx")
+        torch = importlib.import_module("torch")
     except Exception:
         return None
 

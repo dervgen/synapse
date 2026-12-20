@@ -370,7 +370,7 @@ def export_recon_scorecard_to_traceboard(
 ) -> bool:
     """Export ReconBench-v1 scorecard scalars to Traceboard ``.tbevt`` events (best-effort)."""
     try:
-        from aether_traceboard import FileCollector, Probe
+        from aether.traceboard import FileCollector, Probe
     except ImportError:
         return False
 

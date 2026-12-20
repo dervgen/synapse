@@ -22,6 +22,7 @@ Environment variables:
 
 from __future__ import annotations
 
+import importlib
 import json
 import math
 import os
@@ -278,11 +279,12 @@ def run_multi_person_gvhmr_inprocess(
     fov_y_deg: float | None = None,
 ) -> dict[str, Any]:
     """Run multi-person YOLOv8x + Hungarian Tracking + Single-Load GVHMR + Shared World Alignment."""
-    import cv2
-    import hydra  # type: ignore[import-not-found]
-    import smplx  # type: ignore[import-not-found]
-    import torch
-    from hydra import compose, initialize_config_module
+    cv2 = importlib.import_module("cv2")
+    hydra = importlib.import_module("hydra")
+    smplx = importlib.import_module("smplx")
+    torch = importlib.import_module("torch")
+    compose = hydra.compose
+    initialize_config_module = hydra.initialize_config_module
     from synapse.mocap.motion_extract import (
         SMPL22_JOINT_NAMES,
         SMPL22_PARENTS,
@@ -295,7 +297,7 @@ def run_multi_person_gvhmr_inprocess(
         resolve_inter_person_collisions,
     )
     from synapse.recon.types import CameraExtrinsics, CameraTrajectory, MocapKinematics
-    from ultralytics import YOLO  # type: ignore[import-not-found]
+    YOLO = importlib.import_module("ultralytics").YOLO
 
     cfg = config_dict or {}
     max_persons = int(cfg.get("max_persons", 4))
@@ -378,21 +380,14 @@ def run_multi_person_gvhmr_inprocess(
         raise RuntimeError(f"No valid human tracks detected in {video_path}")
 
     # Step 3: Load GVHMR components ONCE into GPU VRAM
-    from hmr4d.configs import register_store_gvhmr  # type: ignore[import-not-found]
-    from hmr4d.model.gvhmr.gvhmr_pl_demo import DemoPL  # type: ignore[import-not-found]
-    from hmr4d.utils.geo.hmr_cam import (  # type: ignore[import-not-found]
-        get_bbx_xys_from_xyxy,
-    )
-    from hmr4d.utils.geo_transform import (  # type: ignore[import-not-found]
-        compute_cam_angvel,
-    )
-    from hmr4d.utils.preproc import (  # type: ignore[import-not-found]
-        Extractor,
-        VitPoseExtractor,
-    )
-    from hmr4d.utils.video_io_utils import (  # type: ignore[import-not-found]
-        get_video_lwh,
-    )
+    register_store_gvhmr = importlib.import_module("hmr4d.configs").register_store_gvhmr
+    DemoPL = importlib.import_module("hmr4d.model.gvhmr.gvhmr_pl_demo").DemoPL
+    get_bbx_xys_from_xyxy = importlib.import_module("hmr4d.utils.geo.hmr_cam").get_bbx_xys_from_xyxy
+    compute_cam_angvel = importlib.import_module("hmr4d.utils.geo_transform").compute_cam_angvel
+    _preproc = importlib.import_module("hmr4d.utils.preproc")
+    Extractor = _preproc.Extractor
+    VitPoseExtractor = _preproc.VitPoseExtractor
+    get_video_lwh = importlib.import_module("hmr4d.utils.video_io_utils").get_video_lwh
 
     prev_cwd = os.getcwd()
     os.chdir(str(gvhmr_repo))

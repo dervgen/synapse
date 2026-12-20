@@ -10,7 +10,6 @@ from __future__ import annotations
 
 import contextlib
 import importlib
-import inspect
 from pathlib import Path
 from typing import Any
 
@@ -146,22 +145,18 @@ class FulgurHeadlessAovProvider:
                 agent_fix_hint="Use Vulkan, D3D12, or Metal backend.",
             )
 
+        preflight = getattr(fulgur_mod, "preflight_check", None)
+        if callable(preflight) and chosen_backend is not None:
+            preflight(preferred_backend=chosen_backend)
+
         try:
-            sig_params = inspect.signature(dev_cls).parameters
-            dev_cfg_cls = getattr(types_mod, "DeviceConfig", None)
-            if (
-                dev_cfg_cls is not None
-                and chosen_backend is not None
-                and "preferred_backend" not in sig_params
-            ):
-                cfg = dev_cfg_cls(backend=chosen_backend, headless=True)
-                dev = dev_cls(cfg)
-            elif "preferred_backend" in sig_params and chosen_backend is not None:
-                dev = dev_cls(preferred_backend=chosen_backend)
-            elif chosen_backend is not None and "backend" in sig_params:
-                dev = dev_cls(backend=chosen_backend)
+            if chosen_backend is not None:
+                dev = dev_cls(
+                    preferred_backend=chosen_backend,
+                    allow_software_adapter=False,
+                )
             else:
-                dev = dev_cls()
+                dev = dev_cls(allow_software_adapter=False)
         except Exception as exc:
             raise BackendUnavailableError(
                 f"Failed to initialize headless fulgur GPU Device: {exc}",

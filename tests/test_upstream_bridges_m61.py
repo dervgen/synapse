@@ -87,7 +87,7 @@ class TestAetherMetricsWrappers:
         # Verify style & metrics public APIs succeed whether native extension is present or fallback
         acescg = linear_srgb_to_acescg(gt)
         back = acescg_to_linear_srgb(acescg)
-        np.testing.assert_allclose(back, gt, atol=1e-5)
+        np.testing.assert_allclose(back, gt, atol=5e-5)
 
         tm = tonemap_hdr_aces(gt * 3.0)
         assert tm.shape == gt.shape

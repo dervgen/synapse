@@ -75,7 +75,7 @@ def test_brown_conrady_roundtrip_and_tonemap_neutral() -> None:
 
 def test_aether_py_0360_native_bindings_when_installed() -> None:
     """Verify live aether-py==0.36.0 native extensions when present in environment."""
-    aether_metrics = pytest.importorskip("aether_metrics")
+    aether_metrics = pytest.importorskip("aether.metrics")
     assert hasattr(aether_metrics, "compute_hdr_flip")
     assert hasattr(aether_metrics, "brown_conrady_undistort_norm")
 

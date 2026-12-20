@@ -8,6 +8,7 @@ in float ``[0, data_range]`` or ``uint8`` ``[0, 255]``.
 
 from __future__ import annotations
 
+import importlib
 import math
 import os
 import threading
@@ -37,12 +38,12 @@ def _get_cached_lpips_net(net_name: str = "alex", *, verbose: bool = False) -> A
     a single loaded model (moved to CUDA when available) while monkeypatched
     test doubles remain isolated.
     """
-    import lpips as torch_lpips  # type: ignore[import-not-found]
+    torch_lpips = importlib.import_module("lpips")
 
     try:
-        import torch  # type: ignore[import-not-found,unused-ignore]
+        torch = importlib.import_module("torch")
     except ImportError:
-        torch = None  # type: ignore[assignment,unused-ignore]
+        torch = None
 
     ctor = torch_lpips.LPIPS
     key = (net_name, id(ctor))

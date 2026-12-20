@@ -6,6 +6,7 @@ so base SDK imports remain zero-overhead.
 
 from __future__ import annotations
 
+import importlib
 import shutil
 import tempfile
 from collections.abc import Iterator
@@ -298,7 +299,7 @@ def _decode_video_container(
         pass
 
     try:
-        import av  # type: ignore[import-not-found]
+        av = importlib.import_module("av")
 
         container: Any = av.open(str(path))
         frames = []

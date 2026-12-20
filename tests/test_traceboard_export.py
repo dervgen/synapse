@@ -86,7 +86,7 @@ class TestExportWithRealTraceboard:
     def test_export_creates_tbevt_files(self) -> None:
         """Export should create .tbevt files with per-scenario stages and unified tags."""
         try:
-            import aether_traceboard  # noqa: F401
+            import aether.traceboard  # noqa: F401
         except ImportError:
             pytest.skip("aether-traceboard not installed")
 
@@ -103,8 +103,8 @@ class TestExportWithRealTraceboard:
             tbevt_files = list(Path(tmpdir).glob("*.tbevt"))
             assert len(tbevt_files) >= 1
 
-            from aether_traceboard._types import EventType
-            from aether_traceboard.reader import read_events
+            from aether.traceboard import EventType
+            from aether.traceboard.reader import read_events
 
             records = read_events(tbevt_files[0])
             assert records[0].event_type == EventType.RUN_START
@@ -119,11 +119,11 @@ class TestExportWithRealTraceboard:
     def test_injected_probe_reused_without_closing(self, tmp_path: Path) -> None:
         """Caller-owned probe should receive export events without being closed."""
         try:
-            import aether_traceboard  # noqa: F401
+            import aether.traceboard  # noqa: F401
         except ImportError:
             pytest.skip("aether-traceboard not installed")
 
-        from aether_traceboard import FileCollector, Probe
+        from aether.traceboard import FileCollector, Probe
         from synapse.bench.traceboard_export import export_reports_to_traceboard
 
         probe = Probe()
@@ -141,13 +141,13 @@ class TestExportWithRealTraceboard:
     def test_real_probe_report_and_compare_end_to_end(self, tmp_path: Path) -> None:
         """HTML report artifact and 4-track compare table work with real Probe."""
         try:
-            import aether_traceboard  # noqa: F401
+            import aether.traceboard  # noqa: F401
         except ImportError:
             pytest.skip("aether-traceboard not installed")
 
         import synapse.observability as obs
-        from aether_traceboard._types import EventType
-        from aether_traceboard.reader import read_events
+        from aether.traceboard import EventType
+        from aether.traceboard.reader import read_events
         from synapse.bench.compare import compare_runs
         from synapse.bench.report import generate_html_report
 
@@ -177,7 +177,7 @@ class TestExportWithRealTraceboard:
     def test_export_contains_scenario_events(self) -> None:
         """Exported .tbevt should contain scenario metric events."""
         try:
-            import aether_traceboard  # noqa: F401
+            import aether.traceboard  # noqa: F401
         except ImportError:
             pytest.skip("aether-traceboard not installed")
 
@@ -202,7 +202,7 @@ class TestExportWithRealTraceboard:
     def test_export_records_pillar_scores(self) -> None:
         """Export should include 4-pillar aggregate scores."""
         try:
-            import aether_traceboard  # noqa: F401
+            import aether.traceboard  # noqa: F401
         except ImportError:
             pytest.skip("aether-traceboard not installed")
 
@@ -232,8 +232,8 @@ class TestExportWithoutTraceboard:
         """Should return False and not raise when aether-traceboard is missing."""
         import synapse.bench.traceboard_export as mod
 
-        with patch.dict("sys.modules", {"aether_traceboard": None}):
-            # Blocking aether_traceboard must cleanly degrade and return False
+        with patch.dict("sys.modules", {"aether.traceboard": None}):
+            # Blocking aether.traceboard must cleanly degrade and return False
             result = mod.export_reports_to_traceboard(
                 _make_reports(),
                 log_dir="/tmp/nonexistent",

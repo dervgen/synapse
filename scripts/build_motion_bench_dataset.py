@@ -513,15 +513,19 @@ def _render_clip_with_caelum(
     """Render skinned character sequence using offline caelum-core path tracer when available."""
     try:
         import imageio.v3 as iio
+        from aether.scene import (
+            CameraIR,
+            CameraProjection,
+            LightIR,
+            LightType,
+            MeshIR,
+            OpenPBRBSDF,
+        )
+        from aether.scene import Scene as AetherScene
         from caelum._native import require_backend
-        from caelum.camera.camera import PinholeCamera
         from caelum.config import RenderConfig
         from caelum.engine import Engine
-        from caelum.geometry.mesh import TriangleMesh
-        from caelum.lights.lights import DirectionalLight, PointLight
-        from caelum.materials.openpbr import OpenPBRBSDF
-        from caelum.math.vec import Vec3
-        from caelum.scene.scene import Scene
+        from caelum.scene import Scene
     except Exception:
         return False
 
@@ -580,7 +584,15 @@ def _render_clip_with_caelum(
     faces = skinned.mesh.faces.astype(np.int32)
     uvs = skinned.mesh.uvs.astype(np.float32) if skinned.mesh.uvs is not None else None
 
-    engine = Engine(RenderConfig(width=width, height=height, spp=spp, max_depth=4))
+    engine = Engine(
+        RenderConfig(
+            width=width,
+            height=height,
+            spp=spp,
+            max_depth=4,
+            exposure_mode="linear_raw",
+        )
+    )
     out_frames: list[np.ndarray] = []
     rt_rots = np.asarray(retargeted_kin.joint_rotations_xyzw, dtype=np.float64)
     rt_roots = np.asarray(retargeted_kin.root_translations, dtype=np.float64)
@@ -601,29 +613,64 @@ def _render_clip_with_caelum(
         nf32 = (vn / np.maximum(np.linalg.norm(vn, axis=1, keepdims=True), 1e-8)).astype(np.float32)
 
         ext = cam_traj.extrinsics[min(f, len(cam_traj.extrinsics) - 1)]
-        cam = PinholeCamera.from_look_at(
-            eye=Vec3(*ext.position.tolist()),
-            target=Vec3(0.0, 0.92, 0.0),
-            up=Vec3(0.0, 1.0, 0.0),
-            width=width,
-            height=height,
-            fov_degrees=42.0,
+        doc = AetherScene(f"MotionBenchFrame_{f}")
+        cam = CameraIR()
+        cam.name = "BenchCam"
+        cam.projection = CameraProjection.PERSPECTIVE
+        cam.yfov = float(np.deg2rad(42.0))
+        cam.znear = 0.05
+        cam.zfar = 200.0
+        doc.set_camera(
+            cam,
+            position=tuple(float(v) for v in ext.position.tolist()),
+            target=(0.0, 0.92, 0.0),
+            up=(0.0, 1.0, 0.0),
         )
-        scene = Scene(camera=cam)
-        mid = scene.add_openpbr_material(
-            OpenPBRBSDF(base_color=Vec3(*skinned.base_color_rgb), specular_roughness=0.42)
+        mid = doc.add_material(
+            OpenPBRBSDF(
+                name="HeroMat",
+                base_color=tuple(float(v) for v in skinned.base_color_rgb),
+                specular_roughness=0.42,
+            )
         )
-        floor_mid = scene.add_openpbr_material(
-            OpenPBRBSDF(base_color=Vec3(0.26, 0.27, 0.30), specular_roughness=0.72)
+        floor_mid = doc.add_material(
+            OpenPBRBSDF(
+                name="FloorMat",
+                base_color=(0.26, 0.27, 0.30),
+                specular_roughness=0.72,
+            )
         )
-        scene.add_mesh(
-            TriangleMesh(pf32, faces, normals=nf32, uvs=uvs, material_id=mid), material_id=mid
+        mesh = MeshIR()
+        mesh.name = "Hero"
+        mesh.vertices = pf32.reshape(-1).tolist()
+        mesh.normals = nf32.reshape(-1).tolist()
+        if uvs is not None:
+            mesh.uvs = uvs.reshape(-1).tolist()
+        mesh.indices = faces.reshape(-1).tolist()
+        doc.add_mesh(mesh, material=mid)
+        doc.add_quad(
+            center=(0.0, 0.0, 0.0),
+            width=16.0,
+            height=16.0,
+            material=floor_mid,
+            normal=(0.0, 1.0, 0.0),
+            name="Floor",
         )
-        scene.add_quad(Vec3(-8.0, 0.0, -8.0), Vec3(16.0, 0.0, 0.0), Vec3(0.0, 0.0, 16.0), floor_mid)
-        scene.add_light(
-            DirectionalLight(direction=Vec3(-0.4, -0.8, -0.4), radiance=Vec3(3.0, 2.9, 2.8))
-        )
-        scene.add_light(PointLight(position=Vec3(2.2, 2.0, 2.2), intensity=Vec3(8.0, 9.0, 10.5)))
+        sun = LightIR()
+        sun.name = "KeySun"
+        sun.type = LightType.DIRECTIONAL
+        sun.color = (3.0, 2.9, 2.8)
+        sun.intensity = 1.0
+        doc.add_light(sun)
+        pt = LightIR()
+        pt.name = "FillPoint"
+        pt.type = LightType.POINT
+        pt.color = (8.0, 9.0, 10.5)
+        pt.intensity = 1.0
+        doc.add_light(pt)
+        if doc.scene_ir.nodes:
+            doc.scene_ir.nodes[-1].translation = [2.2, 2.0, 2.2]
+        scene = Scene.from_scene_ir(doc.to_binary())
         scene.build_bvh()
         film = engine.render(scene)
         rgb = np.asarray(film.to_srgb_uint8(), dtype=np.uint8)
