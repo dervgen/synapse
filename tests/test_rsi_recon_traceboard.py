@@ -366,13 +366,13 @@ class TestJevCriticTraceboard:
     def test_jev_critic_real_probe_e2e(self, tmp_path: Path) -> None:
         """Real Probe writes defect TABLE events without signature mismatch."""
         try:
-            import aether_traceboard  # noqa: F401
+            import aether.traceboard  # noqa: F401
         except ImportError:
             pytest.skip("aether-traceboard not installed")
 
         import synapse.observability as obs
-        from aether_traceboard._types import EventType
-        from aether_traceboard.reader import read_events
+        from aether.traceboard._types import EventType
+        from aether.traceboard.reader import read_events
         from synapse.inspect.jev_critic import MockJevTransport, VisualJevCritic
 
         obs._probe = None

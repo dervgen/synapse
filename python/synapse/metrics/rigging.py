@@ -19,7 +19,7 @@ from synapse.errors import BackendUnavailableError
 
 def _require_aether_geo() -> Any:
     try:
-        return importlib.import_module("aether_geo")
+        return importlib.import_module("aether.geo")
     except ImportError as exc:
         raise BackendUnavailableError(
             f"Compiled C++20 aether_geo extension is required for rigging metrics: {exc}",

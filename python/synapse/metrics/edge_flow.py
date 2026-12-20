@@ -18,7 +18,7 @@ from synapse.errors import BackendUnavailableError
 
 def _require_aether_geo() -> Any:
     try:
-        return importlib.import_module("aether_geo")
+        return importlib.import_module("aether.geo")
     except ImportError as exc:
         raise BackendUnavailableError(
             f"Compiled C++20 aether_geo extension is required for edge-flow metrics: {exc}",
@@ -28,7 +28,7 @@ def _require_aether_geo() -> Any:
 
 def _require_aether_metrics() -> Any:
     try:
-        return importlib.import_module("aether_metrics")
+        return importlib.import_module("aether.metrics")
     except ImportError as exc:
         raise BackendUnavailableError(
             f"Compiled C++20 aether_metrics extension is required for surface metrics: {exc}",

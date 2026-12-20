@@ -35,7 +35,7 @@ if str(_TOOLS_DIR) not in sys.path:
 
 # Import the module directly
 sys.path.insert(0, str(_TOOLS_DIR))
-import wire_guard  # type: ignore[import-not-found]  # noqa: E402
+import wire_guard  # type: ignore[import]  # noqa: E402
 
 # ---------------------------------------------------------------------------
 # TASK 5.1: wire_guard.py --check exits 0

@@ -233,7 +233,7 @@ def _write_minimal_gltf_quad(path: Path) -> None:
 @pytest.mark.external_data
 def test_ru_gate_cryptomatte_md5_parity() -> None:
     """Bit-exact Psyop Cryptomatte MD5 hash parity across aether, caelum, and synapse."""
-    aether_geo = _require_module("aether_geo", "cryptomatte_name_hash_u32")
+    aether_geo = _require_module("aether.geo", "cryptomatte_name_hash_u32")
     caelum_native = _require_module("caelum._native", "require_backend")
     from synapse.render_core.rasterizer import entity_hash
 
@@ -261,7 +261,7 @@ def test_ru_gate_l2_sh_basis_irradiance_and_rotation_parity(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """L2 SH basis, Ramamoorthi-Hanrahan irradiance, and SO(3) norm conservation parity."""
-    aether_geo = _require_module("aether_geo", "evaluate_sh_irradiance_batch")
+    aether_geo = _require_module("aether.geo", "evaluate_sh_irradiance_batch")
     from synapse.bridge import aether_bridge
     from synapse.recon.delight import evaluate_spherical_harmonics_basis
 
@@ -302,7 +302,7 @@ def test_ru_gate_l2_sh_basis_irradiance_and_rotation_parity(
 @pytest.mark.external_data
 def test_ru_gate_qem_simplify_manifold_and_chamfer_parity() -> None:
     """meshoptimizer QEM + vertex compaction matches topology and Chamfer <= 5% diag."""
-    _require_module("aether_geo", "simplify_mesh")
+    _require_module("aether.geo", "simplify_mesh")
     from synapse.recon.geometry import check_manifold
     from synapse.recon.geometry.decimate import decimate_mesh
     from synapse.render_core.mesh import compact_mesh_vertices
@@ -343,7 +343,7 @@ def test_ru_gate_mesh_load_obj_and_gltf_no_trimesh(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """@aether//io loads OBJ with Oracle bbox parity and loads glTF without trimesh."""
-    _require_module("aether_geo", "load_mesh")
+    _require_module("aether.geo", "load_mesh")
     from synapse.bench.model_loader import load_mesh
     from synapse.bridge import aether_bridge
     from synapse.models.loader import load_model
@@ -797,7 +797,7 @@ def test_ru_gate_cold_import_zero_heavy_deps() -> None:
     probe = (
         "import json, sys, synapse; "
         "heavy = sorted({'fulgur','caelum','_caelum_core','torch','cv2',"
-        "'aether_geo','aether_metrics'} & set(sys.modules)); "
+        "'aether.geo','aether.metrics'} & set(sys.modules)); "
         "print(json.dumps(heavy))"
     )
     env = os.environ.copy()

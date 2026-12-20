@@ -199,15 +199,15 @@ class TestSoftwareRasterizerBasics:
 
         # Native delegation priority: aether_geo.cryptomatte_name_hash_u32 takes precedence
         fake_mod = SimpleNamespace(cryptomatte_name_hash_u32=lambda _name: 0x12345678)
-        prev = sys.modules.get("aether_geo")
-        sys.modules["aether_geo"] = fake_mod  # type: ignore[assignment]
+        prev = sys.modules.get("aether.geo")
+        sys.modules["aether.geo"] = fake_mod  # type: ignore[assignment]
         try:
             assert entity_hash("delegated") == 0x12345678
         finally:
             if prev is None:
-                sys.modules.pop("aether_geo", None)
+                sys.modules.pop("aether.geo", None)
             else:
-                sys.modules["aether_geo"] = prev
+                sys.modules["aether.geo"] = prev
 
     @pytest.mark.external_data
     def test_entity_hash_live_aether_geo_parity(self) -> None:

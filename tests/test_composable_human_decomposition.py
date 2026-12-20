@@ -65,7 +65,7 @@ def test_completed_body_skin_manifold_watertight_ge_1500_verts(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """G125-03 & NEG-125-03: Completed body_skin template is manifold, watertight, and >= 1500 verts."""
-    import aether_geo
+    import aether.geo as aether_geo
 
     tpl = generate_manifold_body_skin_template()
     verts = tpl["vertices"]
@@ -81,7 +81,7 @@ def test_decompose_mrf_underlayer_small_accessories_and_acescg(
     tmp_path: Path,
 ) -> None:
     """G125-02/G125-03: Multi-view @aether//geo MRF splits clothes, preserves skin >=1500v, tags small accessories."""
-    import aether_geo
+    import aether.geo as aether_geo
 
     prim = aether_geo.create_primitive_mesh("sphere", radius=0.45)
     verts = np.asarray(prim["vertices"], dtype=np.float64)
@@ -228,7 +228,7 @@ def test_pr136_06_morph_subv_parity_toksvig_trellis_merge_foot_ik_and_neg13606(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """G136-06 & NEG-136-06: per-SubMesh morph count == subV, 19 MaterialCategory, Toksvig/wrinkle, TRELLIS merge, FootIK, no silent swallow."""
-    import aether_geo
+    import aether.geo as aether_geo
     from synapse.recon.composable_human import (
         MATERIAL_CATEGORY_NAMES,
         build_default_humanoid_skeleton,

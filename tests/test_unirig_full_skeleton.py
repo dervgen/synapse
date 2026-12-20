@@ -108,7 +108,7 @@ def test_unirig_emits_full_rig_output_v1_humanoid_and_general(tmp_path: Path) ->
 
 def test_unirig_exports_skinned_glb_when_aether_geo_available(tmp_path: Path) -> None:
     """When compiled aether_geo is present, UniRig exports a valid skinned GLB (require_skinning=True)."""
-    if importlib.util.find_spec("aether_geo") is None:
+    if importlib.util.find_spec("aether.geo") is None:
         pytest.skip("aether_geo extension not installed in this venv")
 
     verts = np.array(

@@ -19,8 +19,8 @@ from synapse.metrics import (
     evaluate_stress_pose_metrics,
 )
 
-HAS_AETHER_GEO = importlib.util.find_spec("aether_geo") is not None
-HAS_AETHER_METRICS = importlib.util.find_spec("aether_metrics") is not None
+HAS_AETHER_GEO = importlib.util.find_spec("aether.geo") is not None
+HAS_AETHER_METRICS = importlib.util.find_spec("aether.metrics") is not None
 
 
 def _make_grid_fmesh_v2(nx: int = 4, ny: int = 4, rotate_deg: float = 0.0) -> bytes:
