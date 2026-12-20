@@ -21,6 +21,7 @@ import numpy as np
 
 from synapse.errors import AssetNotFoundError, BackendUnavailableError, ContractValidationError
 from synapse.metrics.face_texture import compute_identity_similarity
+from synapse.recon._delight_color_ops import ColorSpaceDesc, _ensure_linear
 from synapse.recon.face_tex.schemas import (
     FACE_TEX_RECIPE_SPECS,
     OCCLUDER_PARSING_IDS,
@@ -28,7 +29,6 @@ from synapse.recon.face_tex.schemas import (
     FaceKeyframe,
     FaceTexConfig,
 )
-from synapse.style.aces_color import srgb_to_linear
 
 
 @dataclass
@@ -84,18 +84,23 @@ def compute_laplacian_sharpness(image_linear: np.ndarray, mask: np.ndarray | Non
     return float(np.var(lap))
 
 
-def _ensure_linear_float32(frame: np.ndarray) -> np.ndarray:
-    """Convert uint8 sRGB or float image to ``(H, W, 3)`` float32 linear RGB in ``[0, 1]``."""
+def _ensure_linear_float32(
+    frame: np.ndarray,
+    *,
+    color_space: str | ColorSpaceDesc | None = None,
+) -> np.ndarray:
+    """Normalize shape/range and delegate linear conversion to ``_delight_color_ops._ensure_linear``.
+
+    Never guesses transfer function from dtype or pixel percentiles (PLAN-0285 NEG-285-06).
+    """
     arr = np.asarray(frame)
     if arr.ndim == 2:
         arr = np.repeat(arr[..., None], 3, axis=-1)
     if arr.shape[-1] > 3:
         arr = arr[..., :3]
-    if arr.dtype == np.uint8:
-        srgb = arr.astype(np.float32) / 255.0
-        lin = srgb_to_linear(srgb)
-        return np.asarray(np.clip(lin, 0.0, 1.0), dtype=np.float32)
-    return np.asarray(np.clip(arr.astype(np.float32), 0.0, 1.0), dtype=np.float32)
+    scaled = arr.astype(np.float64) / 255.0 if arr.dtype == np.uint8 else arr.astype(np.float64)
+    lin = _ensure_linear(scaled, color_space=color_space)
+    return np.asarray(np.clip(lin, 0.0, 1.0), dtype=np.float32)
 
 
 def _d65_skin_white_balance(image_linear: np.ndarray, skin_mask: np.ndarray) -> np.ndarray:
@@ -367,14 +372,18 @@ class ServingFaceParser:
 
 def _load_frames_from_source(
     source: str | Path | np.ndarray | list[np.ndarray],
+    *,
+    color_space: str | ColorSpaceDesc | None = None,
 ) -> tuple[list[np.ndarray], list[FrameHint]]:
     """Load RGB image(s) or video sequence into a list of linear float32 frames & optional hints."""
     if isinstance(source, np.ndarray):
         arr = np.asarray(source)
         if arr.ndim == 3:
-            return [_ensure_linear_float32(arr)], [FrameHint()]
+            return [_ensure_linear_float32(arr, color_space=color_space)], [FrameHint()]
         if arr.ndim == 4:
-            frames = [_ensure_linear_float32(arr[i]) for i in range(arr.shape[0])]
+            frames = [
+                _ensure_linear_float32(arr[i], color_space=color_space) for i in range(arr.shape[0])
+            ]
             return frames, [FrameHint() for _ in frames]
         raise ContractValidationError(
             f"Expected 3-D (H,W,3) or 4-D (T,H,W,3) image array, got shape {arr.shape}."
@@ -383,7 +392,7 @@ def _load_frames_from_source(
     if isinstance(source, list):
         if not source:
             raise ContractValidationError("Input frame list is empty.")
-        frames = [_ensure_linear_float32(f) for f in source]
+        frames = [_ensure_linear_float32(f, color_space=color_space) for f in source]
         return frames, [FrameHint() for _ in frames]
 
     path = Path(source)
@@ -416,7 +425,7 @@ def _load_frames_from_source(
         frames_out: list[np.ndarray] = []
         hints_out: list[FrameHint] = []
         for idx, ip in enumerate(img_paths):
-            frames_out.append(_load_single_image_file(ip))
+            frames_out.append(_load_single_image_file(ip, color_space=color_space))
             hint = FrameHint()
             if idx < len(cameras_meta):
                 cm = cameras_meta[idx]
@@ -436,26 +445,35 @@ def _load_frames_from_source(
         from synapse.recon.io import load_video_frames
 
         raw_seq, _meta = load_video_frames(path)
-        frames = [_ensure_linear_float32(raw_seq[i]) for i in range(raw_seq.shape[0])]
+        video_cs = color_space if color_space is not None else ColorSpaceDesc.srgb()
+        frames = [
+            _ensure_linear_float32(raw_seq[i], color_space=video_cs)
+            for i in range(raw_seq.shape[0])
+        ]
         return frames, [FrameHint() for _ in frames]
 
     if suffix == ".npy":
         arr = np.load(path, allow_pickle=False)
-        return _load_frames_from_source(arr)
+        return _load_frames_from_source(arr, color_space=color_space)
 
-    return [_load_single_image_file(path)], [FrameHint()]
+    return [_load_single_image_file(path, color_space=color_space)], [FrameHint()]
 
 
-def _load_single_image_file(path: Path) -> np.ndarray:
+def _load_single_image_file(
+    path: Path,
+    *,
+    color_space: str | ColorSpaceDesc | None = None,
+) -> np.ndarray:
     """Read a single image file (.npy, .png, .jpg) into linear float32 RGB."""
     if path.suffix.lower() == ".npy":
-        return _ensure_linear_float32(np.load(path, allow_pickle=False))
+        return _ensure_linear_float32(np.load(path, allow_pickle=False), color_space=color_space)
+    raster_cs = color_space if color_space is not None else ColorSpaceDesc.srgb()
     try:
         from PIL import Image
 
         with Image.open(path) as im:
             rgb = np.asarray(im.convert("RGB"), dtype=np.uint8)
-        return _ensure_linear_float32(rgb)
+        return _ensure_linear_float32(rgb, color_space=raster_cs)
     except ImportError:
         pass
     try:
@@ -465,7 +483,7 @@ def _load_single_image_file(path: Path) -> np.ndarray:
         if bgr is None:
             raise AssetNotFoundError(f"Failed to decode image file: {path}")
         rgb_cv = np.asarray(cv2.cvtColor(bgr, cv2.COLOR_BGR2RGB), dtype=np.uint8)
-        return _ensure_linear_float32(rgb_cv)
+        return _ensure_linear_float32(rgb_cv, color_space=raster_cs)
     except ImportError as exc:
         raise BackendUnavailableError(
             f"Neither Pillow nor OpenCV is installed to read image {path.name}.",
@@ -510,10 +528,16 @@ def ingest_facial_inputs(
     frame_hints: list[FrameHint] | None = None,
     parser: FaceDetectorParser | None = None,
     serving_client: Any = None,
+    color_space: str | ColorSpaceDesc | None = None,
 ) -> FaceIngestBundle:
     """Execute Stage 1 facial ingestion, parsing, identity filtering & dual-bank selection."""
     config.validate_commercial_policy()
-    frames, auto_hints = _load_frames_from_source(source)
+    effective_cs: str | ColorSpaceDesc | None = color_space
+    if (effective_cs is None and isinstance(source, (np.ndarray, list))) or (
+        effective_cs is None and Path(source).suffix.lower() == ".npy"
+    ):
+        effective_cs = config.input_color_space
+    frames, auto_hints = _load_frames_from_source(source, color_space=effective_cs)
     hints = frame_hints if frame_hints is not None else auto_hints
     if len(hints) < len(frames):
         hints = [*hints, *[FrameHint() for _ in range(len(frames) - len(hints))]]
