@@ -132,7 +132,10 @@ def _stage1_foundary_and_vault(
                     }
                 )
                 continue
-            env_hint = env_var or "DERVGEN_GEMINI_ENDPOINT / DERVGEN_DEEPSEEK_ENDPOINT"
+            env_hint = (
+                env_var
+                or "DERVGEN_AI_GATEWAY_URL / DERVGEN_GEMINI_ENDPOINT / DERVGEN_DEEPSEEK_ENDPOINT"
+            )
             raise BackendUnavailableError(
                 f"Cloud HTTP route '{model_id}' has no configured endpoint ({env_hint}).",
                 agent_fix_hint=(
@@ -147,6 +150,10 @@ def _stage1_foundary_and_vault(
             )
 
         try:
+            from synapse.bridge.http_json import resolve_ai_gateway_token
+
+            gw_token = resolve_ai_gateway_token()
+            req_headers = {"Authorization": f"Bearer {gw_token}"} if gw_token else None
             c_status, c_body = _http_json_request(
                 endpoint_url,
                 method="POST",
@@ -161,6 +168,7 @@ def _stage1_foundary_and_vault(
                 },
                 timeout_s=http_timeout_s,
                 service_label=f"cloud_http:{model_id}",
+                headers=req_headers,
             )
         except TimeoutError as exc:
             raise BackendUnavailableError(

@@ -164,6 +164,8 @@ class GeminiVlmWgpBackend:
     max_output_tokens: int = DEFAULT_MAX_OUTPUT_TOKENS
     max_image_bytes: int = DEFAULT_MAX_IMAGE_BYTES
     client: Any | None = field(default=None, repr=False)
+    gateway_url: str | None = None
+    bearer_token: str | None = field(default=None, repr=False)
     name: str = field(init=False)
     fallback_used: bool = field(default=False, init=False)
     fallback_reason: str | None = field(default=None, init=False)
@@ -178,9 +180,11 @@ class GeminiVlmWgpBackend:
         key = _resolve_gemini_api_key(self.api_key)
         if not key:
             raise BackendUnavailableError(
-                "GEMINI_API_KEY (or GOOGLE_API_KEY / DERVGEN_GEMINI_API_KEY) is not configured for GeminiVlmWgpBackend.",
+                "DERVGEN_AI_GATEWAY_URL or GEMINI_API_KEY (GOOGLE_API_KEY / DERVGEN_GEMINI_API_KEY) "
+                "is not configured for GeminiVlmWgpBackend.",
                 agent_fix_hint=(
-                    "Export GEMINI_API_KEY or pass --backend analytical for zero-API deterministic mode."
+                    "Export DERVGEN_AI_GATEWAY_URL (preferred) or GEMINI_API_KEY, "
+                    "or pass --backend analytical for zero-API deterministic mode."
                 ),
             )
         try:
@@ -199,8 +203,40 @@ class GeminiVlmWgpBackend:
             self.client = genai.Client(api_key=key)
         return self.client
 
+    @staticmethod
+    def _extract_gateway_text(body: dict[str, Any]) -> str:
+        out_text = body.get("output_text")
+        if isinstance(out_text, str) and out_text.strip():
+            return out_text
+        outputs = body.get("outputs")
+        if isinstance(outputs, list):
+            texts = [
+                str(item["text"])
+                for item in outputs
+                if isinstance(item, dict) and isinstance(item.get("text"), str)
+            ]
+            if texts:
+                return "\n".join(texts)
+        steps = body.get("steps")
+        if isinstance(steps, list):
+            for step in reversed(steps):
+                content = step.get("content") if isinstance(step, dict) else None
+                if isinstance(content, list):
+                    texts = [
+                        str(item["text"])
+                        for item in content
+                        if isinstance(item, dict) and isinstance(item.get("text"), str)
+                    ]
+                    if texts:
+                        return "\n".join(texts)
+        choices = body.get("choices")
+        if isinstance(choices, list) and choices:
+            msg = choices[0].get("message") if isinstance(choices[0], dict) else None
+            if isinstance(msg, dict) and isinstance(msg.get("content"), str):
+                return str(msg["content"])
+        return ""
+
     def _invoke_interactions(self, input_blocks: list[dict[str, Any]]) -> str:
-        client = self._get_client()
         kwargs: dict[str, Any] = {
             "model": self.model,
             "system_instruction": _SYSTEM_INSTRUCTION,
@@ -208,6 +244,32 @@ class GeminiVlmWgpBackend:
             "store": False,
             "generation_config": {"max_output_tokens": int(self.max_output_tokens)},
         }
+        if self.client is None:
+            from synapse.bridge.http_json import (
+                http_json_request,
+                resolve_ai_gateway_token,
+                resolve_ai_gateway_url,
+            )
+
+            gw_url, _ = resolve_ai_gateway_url("/gemini/generate", explicit_url=self.gateway_url)
+            if gw_url:
+                gw_token = resolve_ai_gateway_token(self.bearer_token)
+                body = http_json_request(
+                    gw_url,
+                    payload={
+                        "model": self.model,
+                        "api_version": "v1beta",
+                        "request_body": kwargs,
+                    },
+                    bearer_token=gw_token or None,
+                    timeout_sec=max(1.0, float(self.timeout_seconds)),
+                    allow_loopback=True,
+                )
+                text = self._extract_gateway_text(body)
+                self.last_interaction_text = text
+                return text
+
+        client = self._get_client()
         try:
             interaction = client.interactions.create(**kwargs)
         except TypeError:

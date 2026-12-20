@@ -14,12 +14,22 @@ from synapse.bridge import http_security
 from synapse.errors import BackendUnavailableError, ContractValidationError
 
 __all__ = [
+    "DEFAULT_AI_GATEWAY_TOKEN_ENV_ORDER",
+    "DEFAULT_AI_GATEWAY_URL_ENV",
     "DEFAULT_GEMINI_API_KEY_ENV_ORDER",
     "GeminiCredential",
     "http_json_request",
+    "normalize_ai_gateway_url",
+    "resolve_ai_gateway_token",
+    "resolve_ai_gateway_url",
     "resolve_gemini_api_key",
 ]
 
+DEFAULT_AI_GATEWAY_URL_ENV = "DERVGEN_AI_GATEWAY_URL"
+DEFAULT_AI_GATEWAY_TOKEN_ENV_ORDER: tuple[str, ...] = (
+    "DERVGEN_AI_GATEWAY_TOKEN",
+    "DERVGEN_PASSPORT_TOKEN",
+)
 DEFAULT_GEMINI_API_KEY_ENV_ORDER: tuple[str, ...] = (
     "GEMINI_API_KEY",
     "GOOGLE_API_KEY",
@@ -44,6 +54,77 @@ class GeminiCredential:
         if len(self.api_key) <= 8:
             return "***"
         return f"{self.api_key[:4]}...{self.api_key[-4:]}"
+
+
+def normalize_ai_gateway_url(raw_url: str, route_suffix: str) -> str:
+    """Normalize a base L1 AI Egress gateway URL to a canonical target route.
+
+    Accepts a bare host (``http://foundary:8082``), an ``/api/v1/ai`` root, or an
+    already-qualified endpoint URL ending with *route_suffix* (or ``/v1/chat``
+    / ``/chat/completions`` / ``/interactions``).
+    """
+    base = raw_url.strip().rstrip("/")
+    suffix = route_suffix if route_suffix.startswith("/") else f"/{route_suffix}"
+    if not base:
+        return ""
+    if base.endswith(suffix):
+        return base
+    if suffix == "/chat/completions":
+        if base.endswith(("/api/v1/ai", "/v1")):
+            return f"{base}/chat/completions"
+        if base.endswith("/v1/chat"):
+            return base
+        return f"{base}/api/v1/ai/chat/completions"
+    if suffix == "/gemini/generate":
+        if base.endswith("/interactions"):
+            return base
+        if base.endswith("/api/v1/ai"):
+            return f"{base}/gemini/generate"
+        return f"{base}/api/v1/ai/gemini/generate"
+    if base.endswith("/api/v1/ai"):
+        return f"{base}{suffix}"
+    return f"{base}/api/v1/ai{suffix}"
+
+
+def resolve_ai_gateway_token(
+    explicit_token: str | None = None,
+    *,
+    extra_env_order: Sequence[str] = (),
+    environ: Mapping[str, str] | None = None,
+) -> str:
+    """Resolve M2M Bearer token for Foundary L1 AI Egress Gateway."""
+    if explicit_token is not None and explicit_token.strip():
+        return explicit_token.strip()
+    env_map = os.environ if environ is None else environ
+    for name in (*DEFAULT_AI_GATEWAY_TOKEN_ENV_ORDER, *extra_env_order):
+        val = env_map.get(name, "").strip()
+        if val:
+            return val
+    return ""
+
+
+def resolve_ai_gateway_url(
+    route_suffix: str,
+    *,
+    explicit_url: str | None = None,
+    legacy_env_vars: Sequence[str] = (),
+    environ: Mapping[str, str] | None = None,
+) -> tuple[str, str]:
+    """Resolve an external AI endpoint preferring ``DERVGEN_AI_GATEWAY_URL`` over legacy env vars.
+
+    Returns ``(resolved_url, source_env_or_label)``.
+    """
+    if explicit_url is not None and explicit_url.strip():
+        return normalize_ai_gateway_url(explicit_url, route_suffix), "explicit"
+    env_map = os.environ if environ is None else environ
+    gw = env_map.get(DEFAULT_AI_GATEWAY_URL_ENV, "").strip()
+    if gw:
+        return normalize_ai_gateway_url(gw, route_suffix), DEFAULT_AI_GATEWAY_URL_ENV
+    for env_name in legacy_env_vars:
+        val = env_map.get(env_name, "").strip()
+        if val:
+            return val.rstrip("/"), env_name
+    return "", ""
 
 
 def resolve_gemini_api_key(

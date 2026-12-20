@@ -267,20 +267,29 @@ class CommercialPolicyRefusalError(BackendUnavailableError):
 
 
 class GoogleGenAITransport(CloudApiTransport):
-    """Cloud transport backed by ``google-genai`` SDK (lazy-imported)."""
+    """Cloud transport backed by L1 AI Egress Gateway (preferred) or ``google-genai`` SDK fallback."""
 
     def __init__(
         self,
         *,
         api_key: str = "",
+        gateway_url: str = "",
+        bearer_token: str = "",
         model: str = "veo-2.0-generate-001",
         poll_interval_seconds: float = 2.0,
         max_poll_attempts: int = 60,
         mp4_decoder: Any | None = None,
     ) -> None:
-        from synapse.bridge.http_json import resolve_gemini_api_key
+        from synapse.bridge.http_json import (
+            resolve_ai_gateway_token,
+            resolve_ai_gateway_url,
+            resolve_gemini_api_key,
+        )
 
         self._api_key = resolve_gemini_api_key(api_key).api_key
+        resolved_gw, _ = resolve_ai_gateway_url("/gemini/generate", explicit_url=gateway_url)
+        self._gateway_url = resolved_gw
+        self._gateway_token = resolve_ai_gateway_token(bearer_token)
         self._model = model
         self._poll_interval_seconds = max(0.0, float(poll_interval_seconds))
         self._max_poll_attempts = max(1, int(max_poll_attempts))
@@ -291,7 +300,72 @@ class GoogleGenAITransport(CloudApiTransport):
         return "google_genai"
 
     def is_available(self) -> bool:
-        return bool(self._api_key)
+        return bool(self._gateway_url or self._api_key)
+
+    def _submit_via_gateway(
+        self,
+        segment: DegradedSegment,
+        config: VideoGenerationConfig,
+    ) -> np.ndarray:
+        import base64
+
+        from synapse.bridge.http_json import http_json_request
+
+        prompt = (
+            config.extra.get("text_prompt", "")
+            or getattr(config, "prompt", "")
+            or segment.text_prompt
+            or "Cinematic character staging shot"
+        )
+        req_body: dict[str, Any] = {
+            "model": self._model,
+            "prompt": prompt,
+            "width": config.width,
+            "height": config.height,
+            "fps": config.fps,
+            "seed": config.seed,
+            "start_frame": segment.start_frame,
+            "end_frame": segment.end_frame,
+            "camera_motion": segment.camera_motion_enum,
+            "motion_intensity": segment.motion_intensity,
+            "first_anchor_png": (
+                base64.b64encode(segment.first_anchor_png).decode("ascii")
+                if segment.first_anchor_png
+                else ""
+            ),
+            "last_anchor_png": (
+                base64.b64encode(segment.last_anchor_png).decode("ascii")
+                if segment.last_anchor_png
+                else ""
+            ),
+        }
+        data = http_json_request(
+            self._gateway_url,
+            payload={
+                "model": self._model,
+                "api_version": "v1beta",
+                "request_body": req_body,
+            },
+            bearer_token=self._gateway_token or None,
+            timeout_sec=180.0,
+            allow_loopback=True,
+        )
+        if isinstance(data.get("frames"), list):
+            return np.asarray(data["frames"], dtype=np.uint8)
+        video_b64 = data.get("video_base64")
+        if isinstance(video_b64, str) and video_b64:
+            return self._decode_mp4_bytes(base64.b64decode(video_b64))
+        outputs = data.get("outputs")
+        if isinstance(outputs, list):
+            for out in outputs:
+                if isinstance(out, dict) and isinstance(out.get("data"), str) and out["data"]:
+                    raw = base64.b64decode(out["data"])
+                    if str(out.get("mime_type", "")).startswith("video/"):
+                        return self._decode_mp4_bytes(raw)
+        raise CommercialPolicyRefusalError(
+            "Commercial gateway returned empty video payload.",
+            provider=self.provider_name,
+        )
 
     def _decode_mp4_bytes(self, video_bytes: bytes) -> np.ndarray:
         """Decode downloaded MP4 video bytes into ``[T, H, W, 3]`` uint8 RGB frames."""
@@ -329,10 +403,12 @@ class GoogleGenAITransport(CloudApiTransport):
         segment: DegradedSegment,
         config: VideoGenerationConfig,
     ) -> np.ndarray:
+        if self._gateway_url:
+            return self._submit_via_gateway(segment, config)
         if not self._api_key:
             raise BackendUnavailableError(
-                "GEMINI_API_KEY / GOOGLE_API_KEY is required for GoogleGenAITransport.",
-                agent_fix_hint="Export GEMINI_API_KEY or route through Wan+VACE fallback.",
+                "DERVGEN_AI_GATEWAY_URL or GEMINI_API_KEY / GOOGLE_API_KEY is required for GoogleGenAITransport.",
+                agent_fix_hint="Export DERVGEN_AI_GATEWAY_URL (preferred) or GEMINI_API_KEY, or route through Wan+VACE fallback.",
             )
         import importlib
         import time

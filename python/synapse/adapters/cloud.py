@@ -479,19 +479,28 @@ class _BaseCloudAdapter(VideoModelAdapter, ABC):
                 agent_fix_hint=(f"export {self._env_var_name}=<your-token>"),
             )
 
+        from synapse.bridge.http_json import resolve_ai_gateway_token, resolve_ai_gateway_url
+
         # Sanitize adapter_id for env var: dots not allowed (e.g. seedance2.5 → SEEDANCE25)
         env_adapter_id = self.adapter_id.upper().replace(".", "")
-        endpoint_url = os.environ.get(f"{env_adapter_id}_API_URL", "")
+        endpoint_url = (
+            resolve_ai_gateway_url(
+                f"/{self.adapter_id}",
+                legacy_env_vars=(f"{env_adapter_id}_API_URL",),
+            )[0]
+            or os.environ.get(f"{env_adapter_id}_API_URL", "").strip()
+        )
+        token = self._api_token or resolve_ai_gateway_token()
         if endpoint_url:
-            live_transport = HttpCloudTransport(
-                self.adapter_id, self._api_token, endpoint_url=endpoint_url
-            )
+            live_transport = HttpCloudTransport(self.adapter_id, token, endpoint_url=endpoint_url)
             if live_transport.is_available():
                 return live_transport
 
         raise BackendUnavailableError(
             f"No transport configured for {self.adapter_id}.",
-            agent_fix_hint=(f"Provide a CloudApiTransport instance or set {self._env_var_name}."),
+            agent_fix_hint=(
+                f"Provide a CloudApiTransport instance or set DERVGEN_AI_GATEWAY_URL or {self._env_var_name}."
+            ),
         )
 
     def prepare_conditions(
@@ -688,12 +697,23 @@ class VeoAdapter(_BaseCloudAdapter):
         api_token: str | None = None,
         *,
         use_google_genai: bool = False,
+        gateway_url: str = "",
     ) -> None:
+        from synapse.bridge.http_json import resolve_ai_gateway_token
+
+        gw_token = resolve_ai_gateway_token()
         resolved_token = (
-            api_token or os.environ.get("VEO_API_TOKEN", "") or resolve_gemini_api_key().api_key
+            api_token
+            or gw_token
+            or os.environ.get("VEO_API_TOKEN", "")
+            or resolve_gemini_api_key().api_key
         )
         if transport is None and use_google_genai:
-            transport = GoogleGenAITransport(api_key=resolved_token)
+            transport = GoogleGenAITransport(
+                api_key=api_token or "",
+                gateway_url=gateway_url,
+                bearer_token=api_token or gw_token,
+            )
         super().__init__(transport=transport, api_token=resolved_token)
 
     @property
@@ -725,13 +745,22 @@ class GeminiOmniAdapter(_BaseCloudAdapter):
         self,
         transport: CloudApiTransport | None = None,
         api_token: str | None = None,
+        *,
+        gateway_url: str = "",
     ) -> None:
+        from synapse.bridge.http_json import resolve_ai_gateway_token
+
+        gw_token = resolve_ai_gateway_token()
         resolved = resolve_gemini_api_key(api_token).api_key
         super().__init__(
             transport=transport
             if transport is not None
-            else GoogleGenAITransport(api_key=resolved),
-            api_token=resolved,
+            else GoogleGenAITransport(
+                api_key=resolved,
+                gateway_url=gateway_url,
+                bearer_token=api_token or gw_token,
+            ),
+            api_token=resolved or gw_token,
         )
 
     @property
