@@ -341,9 +341,11 @@ class MockDiffusionRendererBackend(DiffusionRendererTransport):
                 lit = lit * tint.reshape((1, 1, 1, 3))
         lit = np.clip(lit, 0.0, 1.0)
 
-        # Convert to uint8 sRGB (approximate gamma)
-        gamma = np.power(lit, 1.0 / 2.2)
-        frames_u8 = (gamma * 255.0).astype(np.uint8)
+        # Convert linear radiance to uint8 sRGB via exact IEC 61966-2-1 OETF.
+        from synapse.style.aces_color import linear_to_srgb
+
+        srgb = np.clip(linear_to_srgb(np.clip(lit, 0.0, 1.0)), 0.0, 1.0)
+        frames_u8 = np.round(srgb * 255.0).astype(np.uint8)
 
         return RelitResult(
             frames_srgb_u8=frames_u8,
@@ -741,10 +743,7 @@ class FoundaryDiffusionRendererBackend(DiffusionRendererTransport):
                 raise ContractValidationError(
                     "Foundary forward_render 'relit_rgb' contains NaN or Inf values."
                 )
-            if float(np.max(relit)) <= 1.5:
-                frames_u8 = np.round(np.clip(relit, 0.0, 1.0) * 255.0).astype(np.uint8)
-            else:
-                frames_u8 = np.round(np.clip(relit, 0.0, 255.0)).astype(np.uint8)
+            frames_u8 = np.round(np.clip(relit, 0.0, 1.0) * 255.0).astype(np.uint8)
         else:
             frames_u8 = np.clip(relit, 0, 255).astype(np.uint8)
 

@@ -17,8 +17,13 @@ from synapse.style.aces_color import ciede2000_delta_e, rgb_to_cielab, srgb_to_l
 MIN_MASK_PIXELS = 16
 
 
-def _to_linear_rgb(img: np.ndarray, *, name: str) -> np.ndarray:
-    """Convert [H, W, 3] float [0, 1] or uint8 [0, 255] image to linear float64 RGB."""
+def _to_linear_rgb(
+    img: np.ndarray,
+    *,
+    name: str,
+    color_space: str | None = None,
+) -> np.ndarray:
+    """Convert [H, W, 3] RGB image to linear float64 RGB using dtype/explicit color space (no range guess)."""
     arr = np.asarray(img)
     if arr.ndim != 3 or arr.shape[-1] != 3:
         raise ContractValidationError(
@@ -31,9 +36,16 @@ def _to_linear_rgb(img: np.ndarray, *, name: str) -> np.ndarray:
             dtype=np.float64,
         )
     out = arr.astype(np.float64)
-    if out.size > 0 and float(np.max(out)) > 1.5:
-        out = np.asarray(srgb_to_linear(np.clip(out / 255.0, 0.0, 1.0)), dtype=np.float64)
-    return np.clip(out, 0.0, 1.0)
+    if color_space is not None:
+        cs = color_space.strip().lower()
+        if cs == "srgb":
+            return np.asarray(srgb_to_linear(np.clip(out, 0.0, 1.0)), dtype=np.float64)
+        if cs not in ("linear", "linear_srgb"):
+            raise ContractValidationError(
+                f"Unsupported color_space={color_space!r} for {name}.",
+                agent_fix_hint="Pass color_space='linear_srgb' or 'srgb'.",
+            )
+    return np.maximum(out, 0.0)
 
 
 def _validate_mask(mask: np.ndarray, hw: tuple[int, int], *, name: str) -> np.ndarray:

@@ -614,9 +614,10 @@ def _statistical_proxy_extractor(
     # Handle list inputs (possibly unequal lengths) separately
     if isinstance(vids, list):
         feats = []
-        for v in vids:
-            v = np.asarray(v, dtype=np.float32)
-            if v.dtype == np.uint8 or v.max() > 1.5:
+        for raw_v in vids:
+            raw_arr = np.asarray(raw_v)
+            v = raw_arr.astype(np.float32)
+            if raw_arr.dtype == np.uint8:
                 v = v / 255.0
             if v.ndim == 4:
                 # Single video [T, H, W, C]
@@ -633,8 +634,9 @@ def _statistical_proxy_extractor(
                 raise ValueError(f"Unexpected video ndim={v.ndim} in list input")
         return np.array(feats, dtype=np.float64)
 
-    arr = np.asarray(vids, dtype=np.float32)
-    if arr.max() > 1.5:
+    raw_arr = np.asarray(vids)
+    arr = raw_arr.astype(np.float32)
+    if raw_arr.dtype == np.uint8:
         arr = arr / 255.0
     if arr.ndim == 4:
         arr = arr[np.newaxis, ...]

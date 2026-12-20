@@ -533,10 +533,15 @@ def ingest_facial_inputs(
     """Execute Stage 1 facial ingestion, parsing, identity filtering & dual-bank selection."""
     config.validate_commercial_policy()
     effective_cs: str | ColorSpaceDesc | None = color_space
-    if (effective_cs is None and isinstance(source, (np.ndarray, list))) or (
-        effective_cs is None and Path(source).suffix.lower() == ".npy"
-    ):
-        effective_cs = config.input_color_space
+    if effective_cs is None:
+        if isinstance(source, (np.ndarray, list)):
+            effective_cs = config.input_color_space
+        else:
+            src_path = Path(source)
+            if src_path.suffix.lower() == ".npy" or (
+                src_path.is_dir() and any(p.suffix.lower() == ".npy" for p in src_path.iterdir())
+            ):
+                effective_cs = config.input_color_space
     frames, auto_hints = _load_frames_from_source(source, color_space=effective_cs)
     hints = frame_hints if frame_hints is not None else auto_hints
     if len(hints) < len(frames):

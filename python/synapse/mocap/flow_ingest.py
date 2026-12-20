@@ -60,10 +60,11 @@ def classify_content_policy(prompt: str, *, commercial_refused: bool = False) ->
 
 def detect_shot_cuts(frames: np.ndarray, threshold: float = 0.28) -> list[int]:
     """Detect shot transition indices using vectorized adjacent-frame L1 luminance delta."""
-    arr = np.asarray(frames, dtype=np.float32)
+    raw = np.asarray(frames)
+    arr = raw.astype(np.float32)
     if arr.ndim != 4 or arr.shape[0] < 2:
         return []
-    norm = arr / 255.0 if arr.max() > 1.0 else arr
+    norm = arr / 255.0 if raw.dtype == np.uint8 else arr
     deltas = np.mean(np.abs(np.diff(norm, axis=0)), axis=(1, 2, 3))
     cut_indices = np.nonzero(deltas >= float(threshold))[0] + 1
     return [int(idx) for idx in cut_indices.tolist()]
@@ -71,10 +72,11 @@ def detect_shot_cuts(frames: np.ndarray, threshold: float = 0.28) -> list[int]:
 
 def assign_dual_tone_actor_reid(frames: np.ndarray) -> dict[str, Any]:
     """Assign warm-terracotta (actor_a) vs cool-porcelain (actor_b) pixel centroids without ID swap."""
-    arr = np.asarray(frames, dtype=np.float32)
+    raw = np.asarray(frames)
+    arr = raw.astype(np.float32)
     if arr.ndim != 4 or arr.shape[0] == 0:
         return {"actor_a": [], "actor_b": [], "consistent": True}
-    norm = arr / 255.0 if arr.max() > 1.0 else arr
+    norm = arr / 255.0 if raw.dtype == np.uint8 else arr
     t, h, w, _ = norm.shape
     xs = np.linspace(0.0, float(max(1, w - 1)), w, dtype=np.float32)[None, None, :]
     ys = np.linspace(0.0, float(max(1, h - 1)), h, dtype=np.float32)[None, :, None]
