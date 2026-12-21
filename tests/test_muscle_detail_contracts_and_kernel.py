@@ -347,12 +347,91 @@ def test_signed_volume_and_isovolumetric_compensation_neg_mr01() -> None:
 
 
 def test_muscle_deform_slang_formula_contract_matches_forward_kernel() -> None:
-    """When sibling fulgur checkout is present, verify muscle_deform_pass.slang uses kPi/sin parity."""
+    """Verify forward_kernel.py numerically matches muscle_deform_pass.slang's exact formula (R290R-08)."""
     from pathlib import Path
 
-    slang_path = Path(__file__).resolve().parents[2] / "fulgur" / "engine" / "shader" / "shaders" / "muscle_deform_pass.slang"
-    if not slang_path.is_file():
-        return
-    text = slang_path.read_text(encoding="utf-8")
-    assert "sin(kPi * t)" in text or "sin(3.14159265f * t)" in text
-    assert "pow(u, max(fib.params.y, 0.25f))" in text
+    # Build a single fiber along X in [0.0, 0.2]m with influence radius 0.05m (50mm)
+    fiber = MuscleFiberSpec(
+        name="biceps_test",
+        origin_local=(0.0, 0.0, 0.0),
+        insertion_local=(0.2, 0.0, 0.0),
+        influence_radius_mm=50.0,
+        max_radial_bulge_mm=10.0,
+        bulge_gain=1.25,
+        falloff_power=1.5,
+        preferred_bulge_dir=(0.0, 1.0, 0.0),
+    )
+    verts = np.array(
+        [
+            [0.10, 0.02, 0.00],  # mid-belly, inside (t=0.5, d=0.02)
+            [0.05, 0.01, 0.01],  # quarter-belly, inside
+            [0.00, 0.02, 0.00],  # tendon end (t=0.0 => sin(0)=0)
+            [0.10, 0.08, 0.00],  # outside radius (d=0.08 >= 0.05)
+        ],
+        dtype=np.float64,
+    )
+    act = 0.75
+    deformed, tension = deform_vertices_multi_fiber(
+        verts, [fiber], [act], isovolumetric_compensation=False, dtype=np.float64
+    )
+
+    # Independent reference implementing muscle_deform_pass.slang lines 58-94 verbatim.
+    # NOTE: forward_kernel.py mirrors the core fiber bulge (lines 58-88, dst.w tension);
+    # the shader additionally adds subcutaneous vein relief (<= 1.2mm, lines 91-94).
+    pi_slang = 3.14159265
+    orig = np.array(fiber.origin_local, dtype=np.float64)
+    ins = np.array(fiber.insertion_local, dtype=np.float64)
+    seg = ins - orig
+    seg_len_sq = float(np.dot(seg, seg))
+    radius = max(fiber.influence_radius_mm * 1e-3, 1e-4)
+    pref_raw = np.array(fiber.preferred_bulge_dir, dtype=np.float64) + np.array([0.0, 0.0, 1e-5])
+    pref_dir = pref_raw / np.linalg.norm(pref_raw)
+
+    ref_bulge_pos = np.copy(verts)
+    ref_shader_pos = np.copy(verts)
+    ref_tens = np.zeros(verts.shape[0], dtype=np.float64)
+    for i, pos in enumerate(verts):
+        t = float(np.clip(np.dot(pos - orig, seg) / seg_len_sq, 0.0, 1.0))
+        radial = pos - (orig + seg * t)
+        dist = float(np.linalg.norm(radial))
+        if dist >= radius:
+            continue
+        belly_env = float(np.sin(pi_slang * t))
+        u = float(np.clip(1.0 - dist / radius, 0.0, 1.0))
+        falloff = float(u ** max(fiber.falloff_power, 0.25))
+        env = belly_env * falloff * act
+        radial_dir = (radial / dist) if dist > 1e-5 else pref_dir
+        bdir_raw = (1.0 - 0.35) * radial_dir + 0.35 * pref_dir + np.array([0.0, 0.0, 1e-5])
+        bulge_dir = bdir_raw / np.linalg.norm(bdir_raw)
+        bulge_m = (fiber.max_radial_bulge_mm * 1e-3) * max(fiber.bulge_gain, 0.0) * env
+        total_bulge = bulge_dir * bulge_m
+        clamped_t = float(np.clip(env, 0.0, 1.0))
+        vein_m = min(0.0012, 0.0012 * clamped_t * clamped_t)
+        blen = float(np.linalg.norm(total_bulge))
+        vein_dir = (total_bulge / blen) if blen > 1e-6 else np.array([0.0, 1.0, 0.0])
+        ref_bulge_pos[i] = pos + total_bulge
+        ref_shader_pos[i] = pos + total_bulge + vein_dir * vein_m
+        ref_tens[i] = clamped_t
+
+    np.testing.assert_allclose(deformed, ref_bulge_pos, atol=1e-5, rtol=1e-5)
+    np.testing.assert_allclose(tension, ref_tens, atol=1e-5, rtol=1e-5)
+    # Bounded shader vein-relief delta (<= 1.2mm per RFC 0131 §3.3).
+    assert float(np.max(np.linalg.norm(ref_shader_pos - deformed, axis=-1))) <= 0.0012 + 1e-9
+    # Tendon end & outside vertices must remain untouched.
+    np.testing.assert_allclose(deformed[2], verts[2], atol=1e-6)
+    np.testing.assert_allclose(deformed[3], verts[3], atol=1e-6)
+
+    # Secondary source contract check when sibling fulgur checkout exists.
+    slang_path = (
+        Path(__file__).resolve().parents[2]
+        / "fulgur"
+        / "engine"
+        / "shader"
+        / "shaders"
+        / "muscle_deform_pass.slang"
+    )
+    if slang_path.is_file():
+        text = slang_path.read_text(encoding="utf-8")
+        assert "sin(kPi * t)" in text or "sin(3.14159265f * t)" in text
+        assert "pow(u, max(fib.params.y, 0.25f))" in text
+        assert "min(0.0012f, 0.0012f * clampedTension * clampedTension)" in text
