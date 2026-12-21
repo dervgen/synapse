@@ -193,7 +193,7 @@ class FulgurSlangADRendererAdapter:
             loss = float(dr_res.loss)
             grad = np.asarray(dr_res.albedo_grad, dtype=np.float32).reshape(res, res, 3).copy()
             used_slang: bool | None = bool(dr_res.used_slang_kernel)
-            execution_device = "slang_gpu_spirv" if used_slang else "cpu_cpp_f64"
+            execution_device = "slang_cpu_cpp" if used_slang else "cpu_cpp_f64"
         elif hasattr(self._slang, "evaluate_loss_and_gradient"):
             raw = self._slang.evaluate_loss_and_gradient(
                 albedo_c, frames, normals, uv_maps, l_dirs, config=cfg, mask=mask
@@ -307,7 +307,7 @@ class FulgurSlangADRendererAdapter:
             iters_run = int(dr_res.iterations_run)
             converged = bool(dr_res.converged)
             used_slang_kernel = bool(dr_res.used_slang_kernel)
-            execution_device = "slang_gpu_spirv" if used_slang_kernel else "cpu_cpp_f64"
+            execution_device = "slang_cpu_cpp" if used_slang_kernel else "cpu_cpp_f64"
         else:
             for it in range(cfg.max_iterations):
                 iters_run = it + 1

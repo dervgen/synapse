@@ -291,7 +291,7 @@ def test_pr027_21_slang_ad_gradient_and_fd_parity(monkeypatch: pytest.MonkeyPatc
                 loss=loss,
                 albedo_grad=grad.astype(np.float32),
                 used_slang_kernel=True,
-                execution_device="slang_gpu_spirv",
+                execution_device="slang_cpu_cpp",
                 has_non_finite=False,
             )
 
@@ -309,6 +309,8 @@ def test_pr027_21_slang_ad_gradient_and_fd_parity(monkeypatch: pytest.MonkeyPatc
     )
     assert single.has_non_finite is False
     assert np.all(np.isfinite(single.albedo_grad))
+    assert single.execution_device == "slang_cpu_cpp"
+    assert single.execution_device != "slang_gpu_spirv"
 
     stats = verify_slang_ad_gradient_finite_diff(
         adapter,
@@ -392,7 +394,7 @@ def test_pr027_21_render_and_grad_tv_parity_and_nan_guard() -> None:
                 loss=0.1,
                 albedo_grad=bad,
                 used_slang_kernel=True,
-                execution_device="slang_gpu_spirv",
+                execution_device="slang_cpu_cpp",
                 has_non_finite=False,
             )
 

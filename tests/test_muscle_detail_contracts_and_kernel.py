@@ -344,3 +344,15 @@ def test_signed_volume_and_isovolumetric_compensation_neg_mr01() -> None:
     iso_drift = compute_volume_drift_pct(verts, iso_v, faces)
     assert iso_drift <= MAX_VOLUME_DRIFT_PCT
     assert float(np.max(tens)) > 0.3
+
+
+def test_muscle_deform_slang_formula_contract_matches_forward_kernel() -> None:
+    """When sibling fulgur checkout is present, verify muscle_deform_pass.slang uses kPi/sin parity."""
+    from pathlib import Path
+
+    slang_path = Path(__file__).resolve().parents[2] / "fulgur" / "engine" / "shader" / "shaders" / "muscle_deform_pass.slang"
+    if not slang_path.is_file():
+        return
+    text = slang_path.read_text(encoding="utf-8")
+    assert "sin(kPi * t)" in text or "sin(3.14159265f * t)" in text
+    assert "pow(u, max(fib.params.y, 0.25f))" in text
