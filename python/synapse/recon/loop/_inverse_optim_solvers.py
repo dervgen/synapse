@@ -55,9 +55,9 @@ class InverseOptimResult:
             or limit.
         converged: ``True`` if converged within the threshold.
         backend_used: Identifier of the optimization backend executed.
-        used_slang_kernel: Honest indicator of whether a GPU Slang kernel
-            executed (``False`` for ``fulgur.diff_raster`` C++ fallback,
-            ``None`` when not applicable).
+        used_slang_kernel: Honest indicator of whether a Slang-compiled CPU
+            C++ kernel executed (``False`` for ``fulgur.diff_raster`` C++
+            fallback, ``None`` when not applicable).
     """
 
     albedo_map: np.ndarray  # (R, R, 3) float32
