@@ -3,10 +3,13 @@
 Thin delegation layer over ``aether_geo`` (C++20 double-precision SSOT, RFC 0071
 PR-U22b) with pure NumPy fallback when native extension is not available.
 
-Coordinate conventions:
-  - Right-handed, Y-up
-  - Camera looks along -Z
-  - Projection uses OpenGL NDC (depth in [-1, 1])
+Canonical DervGen coordinate conventions (PLAN-0298,
+``all-overview/architecture/coordinate-system-standards.md``):
+  - Right-handed Cartesian frame: +X Right, +Y Up, -Z Forward, 1.0 unit = 1.0 meter
+  - Camera looks along local -Z
+  - Canonical projection (Vulkan / WebGPU / Fulgur): RH_ZO clip depth in [0, 1]
+    via ``perspective_projection_rh_zo`` and ``ortho_projection_rh_zo``
+  - Legacy OpenGL NDC bridge (depth in [-1, 1]): ``perspective_projection``
 """
 
 from __future__ import annotations
@@ -139,6 +142,73 @@ def _np_look_at_rotation(
     rot[1, :] = cam_up
     rot[2, :] = -forward
     return rot
+
+
+def _np_perspective_projection_rh_zo(
+    fov_rad: float,
+    aspect: float,
+    z_near: float,
+    z_far: float,
+) -> np.ndarray:
+    """Pure NumPy symmetric perspective matrix (canonical Vulkan/WebGPU NDC [0, 1]) matching aether_geo."""
+    if (
+        not math.isfinite(fov_rad)
+        or not math.isfinite(aspect)
+        or not math.isfinite(z_near)
+        or not math.isfinite(z_far)
+        or fov_rad <= 0.0
+        or fov_rad >= math.pi
+        or aspect <= 0.0
+        or z_near <= 0.0
+        or z_far <= z_near
+    ):
+        raise ContractValidationError(
+            "perspective_rh_zo requires finite 0 < fov_y_rad < pi, aspect > 0, 0 < near_z < far_z.",
+            agent_fix_hint="Check fov_deg in (0, 180), width/height > 0, and 0 < z_near < z_far.",
+        )
+    f = 1.0 / math.tan(fov_rad * 0.5)
+    mat = np.zeros((4, 4), dtype=np.float64)
+    mat[0, 0] = f / aspect
+    mat[1, 1] = f
+    mat[2, 2] = z_far / (z_near - z_far)
+    mat[2, 3] = (z_far * z_near) / (z_near - z_far)
+    mat[3, 2] = -1.0
+    return mat
+
+
+def _np_ortho_projection_rh_zo(
+    left: float,
+    right: float,
+    bottom: float,
+    top: float,
+    z_near: float,
+    z_far: float,
+) -> np.ndarray:
+    """Pure NumPy orthographic projection matrix (canonical Vulkan/WebGPU NDC [0, 1]) matching aether_geo."""
+    if (
+        not math.isfinite(left)
+        or not math.isfinite(right)
+        or not math.isfinite(bottom)
+        or not math.isfinite(top)
+        or not math.isfinite(z_near)
+        or not math.isfinite(z_far)
+        or right == left
+        or top == bottom
+        or z_far == z_near
+    ):
+        raise ContractValidationError(
+            "ortho_rh_zo requires finite non-degenerate frustum bounds.",
+            agent_fix_hint="Ensure left != right, bottom != top, and z_near != z_far with finite values.",
+        )
+    mat = np.zeros((4, 4), dtype=np.float64)
+    mat[0, 0] = 2.0 / (right - left)
+    mat[0, 3] = -(right + left) / (right - left)
+    mat[1, 1] = 2.0 / (top - bottom)
+    mat[1, 3] = -(top + bottom) / (top - bottom)
+    mat[2, 2] = -1.0 / (z_far - z_near)
+    mat[2, 3] = -z_near / (z_far - z_near)
+    mat[3, 3] = 1.0
+    return mat
 
 
 def _np_perspective_projection(
@@ -335,6 +405,74 @@ def look_at_rotation(
             ) from exc
 
     return _np_look_at_rotation(eye_arr, target_arr, up_arr)
+
+
+def perspective_projection_rh_zo(
+    fov_deg: float,
+    width: int,
+    height: int,
+    z_near: float = 0.1,
+    z_far: float = 1000.0,
+    *,
+    backend: Literal["auto", "native"] = "auto",
+) -> np.ndarray:
+    """Build a 4x4 symmetric perspective projection matrix (canonical RH_ZO NDC [0, 1])."""
+    _require_native(backend)
+    fov_rad = math.radians(float(fov_deg))
+    aspect = float(width) / max(float(height), 1.0)
+
+    geo = get_aether_geo()
+    if geo is not None and hasattr(geo, "perspective_rh_zo"):
+        try:
+            return np.asarray(
+                geo.perspective_rh_zo(fov_rad, aspect, float(z_near), float(z_far)),
+                dtype=np.float64,
+            )
+        except ValueError as exc:
+            raise ContractValidationError(
+                str(exc),
+                agent_fix_hint="Check fov_deg in (0, 180), width/height > 0, and 0 < z_near < z_far.",
+            ) from exc
+
+    return _np_perspective_projection_rh_zo(fov_rad, aspect, float(z_near), float(z_far))
+
+
+def ortho_projection_rh_zo(
+    left: float,
+    right: float,
+    bottom: float,
+    top: float,
+    z_near: float = 0.1,
+    z_far: float = 1000.0,
+    *,
+    backend: Literal["auto", "native"] = "auto",
+) -> np.ndarray:
+    """Build a 4x4 orthographic projection matrix (canonical RH_ZO NDC [0, 1])."""
+    _require_native(backend)
+
+    geo = get_aether_geo()
+    if geo is not None and hasattr(geo, "ortho_rh_zo"):
+        try:
+            return np.asarray(
+                geo.ortho_rh_zo(
+                    float(left),
+                    float(right),
+                    float(bottom),
+                    float(top),
+                    float(z_near),
+                    float(z_far),
+                ),
+                dtype=np.float64,
+            )
+        except ValueError as exc:
+            raise ContractValidationError(
+                str(exc),
+                agent_fix_hint="Ensure finite non-degenerate frustum bounds (left != right, bottom != top, z_near != z_far).",
+            ) from exc
+
+    return _np_ortho_projection_rh_zo(
+        float(left), float(right), float(bottom), float(top), float(z_near), float(z_far)
+    )
 
 
 def perspective_projection(
