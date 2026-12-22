@@ -508,10 +508,10 @@ def _build_projection(
     z_near: float = 0.1,
     z_far: float = 1000.0,
 ) -> np.ndarray:
-    """Build a 4×4 perspective projection matrix.
+    """Build a 4×4 canonical RH_ZO [0, 1] perspective projection matrix.
 
-    Delegates to :func:`synapse.render_core.camera_math.perspective_projection`.
+    Delegates to :func:`synapse.render_core.camera_math.perspective_projection_rh_zo`.
     """
-    from synapse.render_core.camera_math import perspective_projection
+    from synapse.render_core.camera_math import perspective_projection_rh_zo
 
-    return perspective_projection(fov_deg, width, height, z_near, z_far)
+    return perspective_projection_rh_zo(fov_deg, width, height, z_near, z_far)
