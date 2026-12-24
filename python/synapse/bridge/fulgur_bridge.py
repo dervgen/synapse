@@ -19,9 +19,11 @@ from synapse.errors import BackendUnavailableError
 
 __all__ = [
     "FulgurHeadlessAovProvider",
+    "compile_stage_for_fulgur_preview",
     "has_fulgur",
     "render_gaussian_splats",
     "render_multiview_pbr_aovs_via_fulgur",
+    "show_program_via_fulgur",
     "verify_ground_contact_and_equilibrium_via_fulgur",
 ]
 
@@ -553,4 +555,173 @@ def verify_ground_contact_and_equilibrium_via_fulgur(
         "equilibrium_mean_disp_m": float(rep.mean_relaxation_disp_m),
         "equilibrium_score": float(rep.equilibrium_score),
         "self_intersection_count": int(rep.self_intersection_count),
+    }
+
+
+def compile_stage_for_fulgur_preview(
+    scene_or_program: Any,
+    *,
+    name: str = "synapse_preview",
+    fps: float = 24.0,
+    duration_sec: float = 4.0,
+) -> Any:
+    """Compile a declarative ``aether.scene.Stage`` / ``Scene`` / ASIR bytes into ``CompiledSceneProgram``.
+
+    Lazy-imports ``aether.scene`` so cold ``import synapse`` stays free of native bindings.
+    """
+    try:
+        scene_mod = importlib.import_module("aether.scene")
+    except Exception as exc:
+        raise BackendUnavailableError(
+            f"Upstream 'aether.scene' bindings unavailable for RFC 0160 preview compilation: {exc}",
+            agent_fix_hint="Install aether-py>=0.50.1 from https://pypi.dervgen.com/simple/.",
+        ) from exc
+
+    prog_cls = getattr(scene_mod, "CompiledSceneProgram", None)
+    if prog_cls is None:
+        raise BackendUnavailableError(
+            "aether.scene lacks CompiledSceneProgram (aether-py>=0.50.1 required).",
+            agent_fix_hint="Upgrade aether-py to >=0.50.1.",
+        )
+
+    if isinstance(scene_or_program, prog_cls):
+        return scene_or_program
+    if isinstance(scene_or_program, (str, Path)):
+        return prog_cls.load_from_file(str(scene_or_program))
+    if isinstance(scene_or_program, (bytes, bytearray, memoryview)):
+        raw = bytes(scene_or_program)
+        try:
+            return prog_cls.load_from_bytes(raw)
+        except Exception:
+            return prog_cls.compile_from_scene_ir_bytes(
+                raw, fps=float(fps), duration_sec=float(duration_sec)
+            )
+    compile_fn = getattr(scene_or_program, "compile", None)
+    if callable(compile_fn):
+        return compile_fn()
+    to_bin = getattr(scene_or_program, "to_binary", None)
+    if callable(to_bin):
+        return prog_cls.compile_from_scene_ir_bytes(
+            bytes(to_bin()), fps=float(fps), duration_sec=float(duration_sec)
+        )
+    raise BackendUnavailableError(
+        f"Unsupported preview input type {type(scene_or_program).__name__}; expected "
+        "CompiledSceneProgram, Stage, Scene, ASIR bytes, or .asir path.",
+        agent_fix_hint="Build a scene with aether.scene.Stage or pass a CompiledSceneProgram.",
+    )
+
+
+def show_program_via_fulgur(
+    program_or_scene: Any,
+    *,
+    title: str = "Synapse — Fulgur Live Preview",
+    width: int = 1280,
+    height: int = 720,
+    backend: Any = None,
+    device: Any = None,
+    pipeline: str = "cinematic_pbr",
+    interactive_camera: bool = True,
+    hud: str = "showcase",
+    max_frames: int = 0,
+    headless: bool = False,
+    allow_null_for_test: bool = False,
+) -> dict[str, Any]:
+    """Display a ``CompiledSceneProgram`` directly via ``fulgur.App.show()`` (RFC 0160).
+
+    Fails closed with :class:`~synapse.errors.BackendUnavailableError` when ``fulgur`` is
+    missing or ``Backend.NULL`` is supplied without ``allow_null_for_test=True``.
+    """
+    if _is_null_backend(backend) and not allow_null_for_test:
+        raise BackendUnavailableError(
+            "show_program_via_fulgur rejects Backend.NULL unless allow_null_for_test=True.",
+            agent_fix_hint="Select Vulkan/D3D12/Metal backend for real-time preview.",
+        )
+
+    program = compile_stage_for_fulgur_preview(program_or_scene, name=title)
+    try:
+        fulgur_mod = importlib.import_module("fulgur")
+        types_mod = importlib.import_module("fulgur.types")
+    except Exception as exc:
+        raise BackendUnavailableError(
+            f"Upstream 'fulgur' bindings unavailable for live preview: {exc}",
+            agent_fix_hint="Install fulgur>=1.53.1 from https://pypi.dervgen.com/simple/.",
+        ) from exc
+
+    app_cls = getattr(fulgur_mod, "App", None)
+    dev_cls = getattr(fulgur_mod, "Device", None)
+    backend_enum = getattr(types_mod, "Backend", None)
+    if app_cls is None or dev_cls is None or backend_enum is None:
+        raise BackendUnavailableError(
+            "Upstream 'fulgur' package is missing App/Device/Backend (fulgur>=1.53.1 required).",
+            agent_fix_hint="Upgrade fulgur to >=1.53.1.",
+        )
+
+    chosen = backend
+    if chosen is None:
+        chosen = backend_enum.NULL if allow_null_for_test else backend_enum.VULKAN
+    elif isinstance(chosen, str):
+        key = chosen.strip().upper().removeprefix("BACKEND.")
+        if not hasattr(backend_enum, key):
+            raise BackendUnavailableError(
+                f"Unknown fulgur backend {backend!r}.",
+                agent_fix_hint="Use 'vulkan', 'd3d12', 'metal', or 'null' (test only).",
+            )
+        chosen = getattr(backend_enum, key)
+
+    if _is_null_backend(chosen) and not allow_null_for_test:
+        raise BackendUnavailableError(
+            "show_program_via_fulgur refuses Backend.NULL without allow_null_for_test=True.",
+            agent_fix_hint="Provide a hardware GPU backend (Vulkan/D3D12/Metal).",
+        )
+
+    owns_device = device is None
+    active_dev = device
+    if owns_device:
+        try:
+            active_dev = dev_cls(
+                preferred_backend=chosen,
+                allow_software_adapter=bool(allow_null_for_test and _is_null_backend(chosen)),
+            )
+        except Exception as exc:
+            raise BackendUnavailableError(
+                f"Failed to initialize fulgur.Device for preview: {exc}",
+                agent_fix_hint="Ensure GPU driver or Lavapipe ICD is available.",
+            ) from exc
+
+    try:
+        with app_cls(
+            title=str(title),
+            width=int(width),
+            height=int(height),
+            backend=chosen,
+            max_frames=int(max_frames),
+            headless=bool(headless),
+            device=active_dev,
+        ) as app:
+            tel = app.show(
+                program,
+                pipeline=str(pipeline),
+                interactive_camera=bool(interactive_camera and not headless),
+                hud=str("none" if headless and hud == "showcase" else hud),
+                max_frames=int(max_frames),
+            )
+    finally:
+        if owns_device and active_dev is not None:
+            close_fn = getattr(active_dev, "close", None) or getattr(active_dev, "destroy", None)
+            if callable(close_fn):
+                close_fn()
+
+    callbacks = int(getattr(tel, "python_callback_invocations", 0))
+    if callbacks != 0:
+        raise BackendUnavailableError(
+            f"RFC 0160 violation: show_program_via_fulgur observed {callbacks} Python callbacks.",
+            agent_fix_hint="Ensure fulgur>=1.53.1 native C++ hot loop is active.",
+        )
+    return {
+        "frames_executed": int(getattr(tel, "frames_executed", 0)),
+        "python_callback_invocations": callbacks,
+        "mean_frame_ms": float(getattr(tel, "mean_frame_ms", 0.0)),
+        "p99_frame_ms": float(getattr(tel, "p99_frame_ms", 0.0)),
+        "manifest_sha256": str(getattr(program, "manifest_sha256", "")),
+        "renderer_provenance": "fulgur_app_show_rfc0160",
     }

@@ -6,7 +6,6 @@ import math
 
 import numpy as np
 import pytest
-
 from synapse.errors import ContractValidationError
 from synapse.render_core.camera_math import (
     look_at,
@@ -49,7 +48,9 @@ def test_look_at_matches_golden_rh_neg_z_forward() -> None:
 
 
 def test_perspective_projection_rh_zo_maps_near_zero_far_one() -> None:
-    proj = perspective_projection_rh_zo(fov_deg=90.0, width=1600, height=900, z_near=0.1, z_far=100.0)
+    proj = perspective_projection_rh_zo(
+        fov_deg=90.0, width=1600, height=900, z_near=0.1, z_far=100.0
+    )
     assert proj.shape == (4, 4)
 
     # Point on near plane at z = -0.1 maps to NDC z = 0.0
@@ -126,3 +127,21 @@ def test_rh_zo_rejects_invalid_frustum() -> None:
         perspective_projection_rh_zo(60.0, 100, 100, z_near=10.0, z_far=5.0)
     with pytest.raises(ContractValidationError):
         ortho_projection_rh_zo(1.0, 1.0, -1.0, 1.0)
+
+
+def test_neg_315_02_coord_bridge_delegates_to_aether_coord() -> None:
+    """NEG-315-02: coord_bridge.py must contain zero hand-rolled basis matrices."""
+    from pathlib import Path
+
+    src = (
+        Path(__file__).resolve().parent.parent
+        / "python"
+        / "synapse"
+        / "render_core"
+        / "coord_bridge.py"
+    ).read_text(encoding="utf-8")
+    assert "with_coord_system" in src, (
+        "coord_bridge must delegate to aether.coord.with_coord_system"
+    )
+    assert "np.diag([1.0, -1.0, -1.0])" not in src, "NEG-315-02: hand-rolled OpenCV basis forbidden"
+    assert "[0.0, 0.0, 1.0]" not in src, "NEG-315-02: hand-rolled Blender Z-Up basis forbidden"

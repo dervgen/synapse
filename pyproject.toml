@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "synapse"
-version = "9.0.2"
+version = "9.1.0"
 description = "AI-Native 3D Asset Construction Algorithm Core (3D Recon, Mocap, WGP-Geo Direct Modeling, Hybrid Post-Processing & Serving Sidecar)"
 readme = "README.md"
 requires-python = ">=3.12"
@@ -60,19 +60,19 @@ train = [
     "pyyaml>=6.0",
 ]
 traceboard = [
-    "aether-py>=0.38.0",
+    "aether-py>=0.50.1",
 ]
 physics = [
     "mujoco>=3.2.0",
 ]
 geo = [
-    "aether-py>=0.38.0",
+    "aether-py>=0.50.1",
 ]
 wgp = [
     "dervgen-wgp>=0.10.1",
 ]
 fulgur = [
-    "fulgur>=1.42.0",
+    "fulgur>=1.53.1",
 ]
 full = [
     "synapse[image,metrics,gpu,mesh,invrender,train,traceboard,physics,geo,wgp,fulgur,dev]",
