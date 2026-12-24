@@ -65,6 +65,8 @@ flowchart LR
 | `python/synapse/audio_physio/` | Tier-2 `48 kHz` AudioSampleClock 锁相副语言声学-生理反演与 `Viseme52`/齿弓 SDF 校验 | ✅ `L2` | `SYN-RFC-0083` |
 | `python/synapse/mocap/` | Tier-2 动捕提取、HY-Motion 201D `o6dp` 编解码、足底零滑步 IK（$<0.3\text{ cm/s}$）、重定向与 GLB 动画注入 | ✅ `L2` (待 GPU `L3`) | `SYN-RFC-0075`, `PR-M95-02` |
 | `python/synapse/recon/` | Video-to-3D 几何逆向重建、蓝图 512 层生长组装 (`blueprint/`)、WGP-Geo 确定性几何编译器与轮廓残差逆向闭环 (`wgp_geo/`)、可换装数字人拆解 (`_human_*`)、多品类重建插件 (`domains/`)、人脸 OpenPBR 贴图 (`face_tex/`, 4K 高频残差) 与 Mitsuba 3 可微闭环 | ✅ `L2` (待 GPU `L3`) | `SYN-RFC-0060..0078`, `M94–M95` |
+| `python/synapse/reverse/` | 长文本/世界观/大纲逆向抽取与结构化轮廓重建 (`fullbook.py`, `outline_reconstructor.py`, `world_distiller.py`, `schemas/reverse_outline.v1.schema.json`) | ✅ `L2` | `ADR-0265-01` |
+| `python/synapse/terrain/` | 声明式地形 IR 生成器 (`generator.py`, `schemas/terrain_ir.v1.schema.json`) | ✅ `L2` | `M106` |
 | `python/synapse/couture/` | 部件感知高定服饰、鞋履与微距珠宝英雄资产合成管线与多部件 `.glb` 真实导出（`SYN-RFC-0073` / `RFC 0120`） | ✅ `L2` (待 GPU `L3`) | `SYN-RFC-0073`, `RFC 0120`, `M94` |
 | `python/synapse/morph/` | OmniMorph-Forge 多模态参考形态迁移、双椭圆透视标定、5 维归因、五路由控制器与 46 用例基准（`RFC 0124`） | ✅ `L2` | `RFC 0124`, `M92`, `M95` |
 | `python/synapse/orchestration/` | 云端 HTTP（含 `GoogleGenAITransport` 长异步轮询）与 `foundary` GPU 商业合规路由编排（`RFC 0116`） | ✅ `L2` | `RFC 0116`, `M93` |
