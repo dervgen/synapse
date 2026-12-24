@@ -599,7 +599,7 @@ vision = [
 
 [package.metadata]
 requires-dist = [
-    { name = "aether-py", marker = "extra == 'geo'", specifier = ">=0.29.0" },
+    { name = "aether-py", marker = "extra == 'geo'", specifier = ">=0.50.1" },
     { name = "diffusers", marker = "extra == 'gpu'", specifier = ">=0.30.0" },
     { name = "mediapipe", marker = "extra == 'vision'", specifier = ">=0.10.14" },
     { name = "numpy", specifier = ">=1.24.0" },
@@ -2975,7 +2975,7 @@ wheels = [
 
 [[package]]
 name = "synapse"
-version = "9.0.2"
+version = "9.1.0"
 source = { editable = "." }
 dependencies = [
     { name = "jsonschema" },
@@ -3068,12 +3068,12 @@ wgp = [
 [package.metadata]
 requires-dist = [
     { name = "accelerate", marker = "extra == 'gpu'", specifier = ">=0.33.0" },
-    { name = "aether-py", marker = "extra == 'geo'", specifier = ">=0.29.0" },
+    { name = "aether-py", marker = "extra == 'geo'", specifier = ">=0.50.1" },
     { name = "aether-traceboard", marker = "extra == 'traceboard'", specifier = ">=0.8.1" },
     { name = "dervgen-wgp", marker = "extra == 'wgp'", specifier = ">=0.10.1" },
     { name = "diffusers", marker = "extra == 'gpu'", specifier = ">=0.30.0" },
     { name = "drjit", marker = "extra == 'invrender'", specifier = ">=0.4.5" },
-    { name = "fulgur", marker = "extra == 'fulgur'", specifier = ">=1.20.1" },
+    { name = "fulgur", marker = "extra == 'fulgur'", specifier = ">=1.53.1" },
     { name = "huggingface-hub", marker = "extra == 'gpu'", specifier = ">=0.24.0" },
     { name = "hypothesis", marker = "extra == 'dev'", specifier = ">=6.100.0" },
     { name = "jsonschema", specifier = ">=4.21.0" },
