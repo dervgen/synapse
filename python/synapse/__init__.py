@@ -1,4 +1,4 @@
-"""Synapse --- AI-Native 3D Asset Construction Algorithm Core (Layer 2.5, v9.0).
+"""Synapse --- AI-Native 3D Asset Construction Algorithm Core (Layer 2.5, v9.1).
 
 Unifies AI-driven 3D reconstruction, motion capture, LLM/VLM WGP-Geo direct modeling,
 and visual QA/Best-of-N selection with lower-layer classical C++20 kernels
@@ -29,7 +29,7 @@ from __future__ import annotations
 import importlib
 from typing import TYPE_CHECKING
 
-__version__ = "9.1.0"
+__version__ = "9.1.1"
 
 # ---------------------------------------------------------------------------
 # PEP 562 lazy loading — all subpackages are imported on first access only.

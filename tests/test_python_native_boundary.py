@@ -342,7 +342,7 @@ class TestSynapsePythonNativeBoundary(unittest.TestCase):
             assert violations == [], f"Unexpected serving pyproject violations: {violations}"
 
     def test_aether_py_and_dervgen_wgp_lockstep_constraints(self) -> None:
-        violations = check_aether_py_min_version(REPO_ROOT / "pyproject.toml", (0, 29, 0))
+        violations = check_aether_py_min_version(REPO_ROOT / "pyproject.toml", (0, 50, 1))
         assert violations == [], f"Unexpected root aether-py lockstep violations: {violations}"
         serving_pyproject = REPO_ROOT / "python" / "pyproject.toml"
         assert serving_pyproject.is_file(), "Expected python/pyproject.toml to exist"

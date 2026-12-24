@@ -69,9 +69,6 @@ from synapse.mocap._gdrive.kinematics import (
     MOTIONX_BASE_URL as MOTIONX_BASE_URL,
 )
 from synapse.mocap._gdrive.kinematics import (
-    R_ZUP_TO_YUP as R_ZUP_TO_YUP,
-)
-from synapse.mocap._gdrive.kinematics import (
     REPO_ROOT as REPO_ROOT,
 )
 from synapse.mocap._gdrive.kinematics import (

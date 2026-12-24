@@ -27,6 +27,16 @@ from synapse.render_core.conditions import (
     ConditionLevel,
     Conditions,
 )
+from synapse.render_core.coord_bridge import (
+    CANONICAL_COORDINATE_CONVENTION,
+    blender_zup_to_canonical,
+    canonical_to_blender_zup,
+    canonical_w2c_to_opencv,
+    get_blender_zup_to_canonical_basis,
+    get_opencv_to_canonical_basis,
+    is_right_handed_basis,
+    opencv_w2c_to_canonical,
+)
 from synapse.render_core.mesh import MeshData, compact_mesh_vertices, load_obj
 from synapse.render_core.morphology import (
     binary_dilation,
@@ -66,6 +76,7 @@ from synapse.render_core.pyramid import (
 from synapse.render_core.rasterizer import SoftwareRasterizer, entity_hash
 
 __all__ = [
+    "CANONICAL_COORDINATE_CONVENTION",
     "CROSS_CONDITIONS",
     "ORTHO_VIEW_AXES",
     "RENDERING_CONDITION_FACTORS",
@@ -84,8 +95,11 @@ __all__ = [
     "assert_real_pbr_for_perceptual_judge",
     "binary_dilation",
     "binary_erosion",
+    "blender_zup_to_canonical",
     "build_gaussian_pyramid",
     "build_laplacian_pyramid",
+    "canonical_to_blender_zup",
+    "canonical_w2c_to_opencv",
     "circular_structuring_element",
     "compact_mesh_vertices",
     "downsample2x",
@@ -94,9 +108,13 @@ __all__ = [
     "generate_cameras",
     "generate_humanoid_proxy",
     "generate_procedural_mesh",
+    "get_blender_zup_to_canonical_basis",
+    "get_opencv_to_canonical_basis",
+    "is_right_handed_basis",
     "load_obj",
     "look_at",
     "look_at_rotation",
+    "opencv_w2c_to_canonical",
     "perspective_projection",
     "pose_from_view_matrix",
     "quat_to_matrix",

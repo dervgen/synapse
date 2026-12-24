@@ -98,8 +98,11 @@ from synapse.bridge.foundary_client import (
 )
 from synapse.bridge.fulgur_bridge import (
     FulgurHeadlessAovProvider,
+    FulgurPreviewTelemetry,
+    compile_stage_for_fulgur_preview,
     has_fulgur,
     render_gaussian_splats,
+    show_program_via_fulgur,
 )
 from synapse.bridge.hitl import (
     CommandIRRecord,
@@ -152,6 +155,7 @@ __all__ = [
     "FoundaryServiceName",
     "FoundaryTransport",
     "FulgurHeadlessAovProvider",
+    "FulgurPreviewTelemetry",
     "GBufferResult",
     "HttpFoundaryTransport",
     "MockDiffusionRendererBackend",
@@ -171,6 +175,7 @@ __all__ = [
     "VgBackend",
     "apply_ocio_transform",
     "compare_inverse_rendering_tracks",
+    "compile_stage_for_fulgur_preview",
     "compute_mask_iou",
     "compute_outlier_clipped_relmse",
     "decompose_noise_and_bias",
@@ -218,5 +223,6 @@ __all__ = [
     "read_fmesh_bin",
     "register_recon_backend",
     "render_gaussian_splats",
+    "show_program_via_fulgur",
     "write_fmesh_bin",
 ]

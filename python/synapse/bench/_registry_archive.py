@@ -357,8 +357,9 @@ def normalize_external_mesh(
 
     axis_u = up_axis.strip().upper()
     if axis_u == "Z":
-        # (x, y, z) -> (x, z, -y) right-handed determinant +1
-        v = np.column_stack([v[:, 0], v[:, 2], -v[:, 1]])
+        from synapse.render_core.coord_bridge import blender_zup_to_canonical
+
+        v = blender_zup_to_canonical(v)
     elif axis_u != "Y":
         raise ContractValidationError(
             f"Unsupported up_axis {up_axis!r}; expected 'Y' or 'Z'.",

@@ -2,26 +2,28 @@
 
 from __future__ import annotations
 
+import importlib.util
 import math
 
 import numpy as np
 import pytest
 from synapse.errors import ContractValidationError
+from synapse.render_core import coord_bridge
 from synapse.render_core.camera_math import (
     look_at,
     ortho_projection_rh_zo,
     perspective_projection_rh_zo,
 )
 from synapse.render_core.coord_bridge import (
-    BLENDER_ZUP_TO_CANONICAL_BASIS,
     CANONICAL_COORDINATE_CONVENTION,
-    OPENCV_TO_CANONICAL_BASIS,
     blender_zup_to_canonical,
     canonical_to_blender_zup,
     canonical_w2c_to_opencv,
     is_right_handed_basis,
     opencv_w2c_to_canonical,
 )
+
+_HAS_AETHER_COORD = importlib.util.find_spec("aether") is not None
 
 
 def test_canonical_convention_metadata() -> None:
@@ -76,8 +78,11 @@ def test_ortho_projection_rh_zo_maps_near_zero_far_one() -> None:
     assert math.isclose(float(p_far[2]), 1.0, abs_tol=1e-12)
 
 
+@pytest.mark.skipif(not _HAS_AETHER_COORD, reason="aether-py>=0.50.1 required")
 def test_opencv_bridge_preserves_handedness_and_roundtrips() -> None:
-    assert math.isclose(float(np.linalg.det(OPENCV_TO_CANONICAL_BASIS)), 1.0, abs_tol=1e-12)
+    basis = coord_bridge.OPENCV_TO_CANONICAL_BASIS
+    assert not basis.flags.writeable
+    assert math.isclose(float(np.linalg.det(basis)), 1.0, abs_tol=1e-12)
     w2c_canon = look_at(np.array([2.0, 1.0, 4.0]), np.array([0.0, 0.0, 0.0]))
     w2c_cv = canonical_w2c_to_opencv(w2c_canon)
     assert is_right_handed_basis(w2c_cv[:3, :3])
@@ -88,8 +93,11 @@ def test_opencv_bridge_preserves_handedness_and_roundtrips() -> None:
     assert np.allclose(opencv_w2c_to_canonical(w2c_cv), w2c_canon, atol=1e-12)
 
 
+@pytest.mark.skipif(not _HAS_AETHER_COORD, reason="aether-py>=0.50.1 required")
 def test_blender_zup_bridge_preserves_handedness_and_roundtrips() -> None:
-    assert math.isclose(float(np.linalg.det(BLENDER_ZUP_TO_CANONICAL_BASIS)), 1.0, abs_tol=1e-12)
+    basis = coord_bridge.BLENDER_ZUP_TO_CANONICAL_BASIS
+    assert not basis.flags.writeable
+    assert math.isclose(float(np.linalg.det(basis)), 1.0, abs_tol=1e-12)
     # Blender +Z Up -> Canonical +Y Up; Blender +Y Forward -> Canonical -Z Forward.
     pts_blender = np.array(
         [

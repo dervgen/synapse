@@ -709,9 +709,11 @@ def solve_camera_trajectory(
 
     Convention: Internally all camera-space computations use the OpenCV
     convention (+Z forward, +X right, +Y down). The ``transform`` matrices
-    in the output ``CameraExtrinsics`` are in this same convention. If your
-    downstream consumer uses OpenGL convention (-Z forward), negate the
-    Z-row of the rotation matrix.
+    in the output ``CameraExtrinsics`` are in this same convention. To
+    convert to canonical DervGen camera space (+Y up, -Z forward, det = +1),
+    call :func:`synapse.render_core.coord_bridge.opencv_w2c_to_canonical`
+    (negating both Y and Z rows via ``aether.coord.with_coord_system``;
+    never negate only the Z-row, which would create a left-handed reflection).
 
     Args:
         tracks_2d: 2D feature trajectories, shape (T, N, 2).

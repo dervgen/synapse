@@ -11,11 +11,11 @@ from __future__ import annotations
 import contextlib
 import importlib
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal, TypedDict
 
 import numpy as np
 
-from synapse.errors import BackendUnavailableError
+from synapse.errors import BackendUnavailableError, ContractValidationError
 
 __all__ = [
     "FulgurHeadlessAovProvider",
@@ -558,16 +558,30 @@ def verify_ground_contact_and_equilibrium_via_fulgur(
     }
 
 
+class FulgurPreviewTelemetry(TypedDict):
+    """Structured telemetry returned by :func:`show_program_via_fulgur`."""
+
+    frames_executed: int
+    python_callback_invocations: int
+    mean_frame_ms: float
+    p99_frame_ms: float
+    manifest_sha256: str
+    renderer_provenance: Literal["fulgur_app_show_rfc0160"]
+
+
+_VALID_HUD_MODES = frozenset({"none", "minimal", "showcase"})
+
+
 def compile_stage_for_fulgur_preview(
     scene_or_program: Any,
     *,
-    name: str = "synapse_preview",
-    fps: float = 24.0,
-    duration_sec: float = 4.0,
+    fps: float | None = None,
+    duration_sec: float | None = None,
 ) -> Any:
     """Compile a declarative ``aether.scene.Stage`` / ``Scene`` / ASIR bytes into ``CompiledSceneProgram``.
 
     Lazy-imports ``aether.scene`` so cold ``import synapse`` stays free of native bindings.
+    Tampered ``CompiledSceneProgram`` ASIR bytes fail closed (never silently recompiled).
     """
     try:
         scene_mod = importlib.import_module("aether.scene")
@@ -584,25 +598,35 @@ def compile_stage_for_fulgur_preview(
             agent_fix_hint="Upgrade aether-py to >=0.50.1.",
         )
 
+    eff_fps = 24.0 if fps is None else float(fps)
+    eff_dur = 4.0 if duration_sec is None else float(duration_sec)
+    if eff_fps <= 0.0 or eff_dur <= 0.0:
+        raise ContractValidationError(
+            f"fps and duration_sec must be positive (got fps={eff_fps}, duration_sec={eff_dur}).",
+            agent_fix_hint="Pass strictly positive fps and duration_sec.",
+        )
+
     if isinstance(scene_or_program, prog_cls):
         return scene_or_program
     if isinstance(scene_or_program, (str, Path)):
-        return prog_cls.load_from_file(str(scene_or_program))
+        return prog_cls.load(str(scene_or_program))
     if isinstance(scene_or_program, (bytes, bytearray, memoryview)):
         raw = bytes(scene_or_program)
-        try:
-            return prog_cls.load_from_bytes(raw)
-        except Exception:
-            return prog_cls.compile_from_scene_ir_bytes(
-                raw, fps=float(fps), duration_sec=float(duration_sec)
-            )
+        # Always verify via from_bytes() Fail-Closed first (rejects tampered SHA-256 / corrupt ASIR).
+        loaded = prog_cls.from_bytes(raw)
+        if getattr(loaded, "manifest_sha256", ""):
+            return loaded
+        return prog_cls.compile_from_scene_ir_bytes(raw, fps=eff_fps, duration_sec=eff_dur)
     compile_fn = getattr(scene_or_program, "compile", None)
     if callable(compile_fn):
+        set_pb = getattr(scene_or_program, "set_playback", None)
+        if callable(set_pb) and (fps is not None or duration_sec is not None):
+            set_pb(fps=eff_fps, duration_sec=eff_dur)
         return compile_fn()
     to_bin = getattr(scene_or_program, "to_binary", None)
     if callable(to_bin):
         return prog_cls.compile_from_scene_ir_bytes(
-            bytes(to_bin()), fps=float(fps), duration_sec=float(duration_sec)
+            bytes(to_bin()), fps=eff_fps, duration_sec=eff_dur
         )
     raise BackendUnavailableError(
         f"Unsupported preview input type {type(scene_or_program).__name__}; expected "
@@ -624,20 +648,47 @@ def show_program_via_fulgur(
     hud: str = "showcase",
     max_frames: int = 0,
     headless: bool = False,
+    fps: float | None = None,
+    duration_sec: float | None = None,
     allow_null_for_test: bool = False,
-) -> dict[str, Any]:
+) -> FulgurPreviewTelemetry:
     """Display a ``CompiledSceneProgram`` directly via ``fulgur.App.show()`` (RFC 0160).
 
     Fails closed with :class:`~synapse.errors.BackendUnavailableError` when ``fulgur`` is
-    missing or ``Backend.NULL`` is supplied without ``allow_null_for_test=True``.
+    missing or ``Backend.NULL`` is supplied (directly or via ``device``) without
+    ``allow_null_for_test=True``.
     """
+    if int(width) <= 0 or int(height) <= 0:
+        raise ContractValidationError(
+            f"width and height must be positive integers (got {width}x{height}).",
+            agent_fix_hint="Specify positive viewport dimensions, e.g. width=1280, height=720.",
+        )
+    if int(max_frames) < 0:
+        raise ContractValidationError(
+            f"max_frames must be >= 0 (got {max_frames}).",
+            agent_fix_hint="Pass max_frames=0 for interactive or a positive frame count.",
+        )
+    if hud not in _VALID_HUD_MODES:
+        raise ContractValidationError(
+            f"Unsupported hud mode {hud!r}; expected one of {sorted(_VALID_HUD_MODES)}.",
+            agent_fix_hint="Use hud='none', 'minimal', or 'showcase'.",
+        )
     if _is_null_backend(backend) and not allow_null_for_test:
         raise BackendUnavailableError(
             "show_program_via_fulgur rejects Backend.NULL unless allow_null_for_test=True.",
             agent_fix_hint="Select Vulkan/D3D12/Metal backend for real-time preview.",
         )
+    if (
+        device is not None
+        and not allow_null_for_test
+        and _is_null_backend(_resolve_device_backend(device))
+    ):
+        raise BackendUnavailableError(
+            "show_program_via_fulgur rejects caller-supplied Backend.NULL device unless allow_null_for_test=True.",
+            agent_fix_hint="Pass a hardware GPU fulgur.Device (Vulkan/D3D12/Metal).",
+        )
 
-    program = compile_stage_for_fulgur_preview(program_or_scene, name=title)
+    program = compile_stage_for_fulgur_preview(program_or_scene, fps=fps, duration_sec=duration_sec)
     try:
         fulgur_mod = importlib.import_module("fulgur")
         types_mod = importlib.import_module("fulgur.types")
@@ -658,7 +709,11 @@ def show_program_via_fulgur(
 
     chosen = backend
     if chosen is None:
-        chosen = backend_enum.NULL if allow_null_for_test else backend_enum.VULKAN
+        if device is not None:
+            dev_backend = _resolve_device_backend(device)
+            chosen = dev_backend if dev_backend is not None else backend_enum.VULKAN
+        else:
+            chosen = backend_enum.NULL if allow_null_for_test else backend_enum.VULKAN
     elif isinstance(chosen, str):
         key = chosen.strip().upper().removeprefix("BACKEND.")
         if not hasattr(backend_enum, key):
@@ -689,6 +744,12 @@ def show_program_via_fulgur(
             ) from exc
 
     try:
+        if not allow_null_for_test and _is_null_backend(_resolve_device_backend(active_dev)):
+            raise BackendUnavailableError(
+                "fulgur.Device resolved to Backend.NULL; refusing fake preview without allow_null_for_test=True.",
+                agent_fix_hint="Provide a hardware GPU driver or Lavapipe ICD.",
+            )
+        eff_hud = "none" if headless else hud
         with app_cls(
             title=str(title),
             width=int(width),
@@ -702,7 +763,7 @@ def show_program_via_fulgur(
                 program,
                 pipeline=str(pipeline),
                 interactive_camera=bool(interactive_camera and not headless),
-                hud=str("none" if headless and hud == "showcase" else hud),
+                hud=eff_hud,
                 max_frames=int(max_frames),
             )
     finally:
@@ -711,17 +772,17 @@ def show_program_via_fulgur(
             if callable(close_fn):
                 close_fn()
 
-    callbacks = int(getattr(tel, "python_callback_invocations", 0))
+    callbacks = int(tel.python_callback_invocations)
     if callbacks != 0:
         raise BackendUnavailableError(
             f"RFC 0160 violation: show_program_via_fulgur observed {callbacks} Python callbacks.",
             agent_fix_hint="Ensure fulgur>=1.53.1 native C++ hot loop is active.",
         )
     return {
-        "frames_executed": int(getattr(tel, "frames_executed", 0)),
+        "frames_executed": int(tel.frames_executed),
         "python_callback_invocations": callbacks,
-        "mean_frame_ms": float(getattr(tel, "mean_frame_ms", 0.0)),
-        "p99_frame_ms": float(getattr(tel, "p99_frame_ms", 0.0)),
-        "manifest_sha256": str(getattr(program, "manifest_sha256", "")),
+        "mean_frame_ms": float(tel.mean_frame_ms),
+        "p99_frame_ms": float(tel.p99_frame_ms),
+        "manifest_sha256": str(program.manifest_sha256),
         "renderer_provenance": "fulgur_app_show_rfc0160",
     }

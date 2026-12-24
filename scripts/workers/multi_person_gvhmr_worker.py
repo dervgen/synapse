@@ -522,7 +522,9 @@ def run_multi_person_gvhmr_inprocess(
         os.chdir(prev_cwd)
 
     if shared_r_c2gv is None:
-        shared_r_c2gv = np.diag([1.0, -1.0, -1.0]).astype(np.float64)
+        from synapse.render_core.coord_bridge import get_opencv_to_canonical_basis
+
+        shared_r_c2gv = get_opencv_to_canonical_basis().copy()
 
     q_c2gv = _rotmat_to_quat_xyzw(shared_r_c2gv)
     persons: list[TrackedPersonMotion] = []

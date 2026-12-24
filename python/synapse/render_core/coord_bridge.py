@@ -15,6 +15,7 @@ and the canonical DervGen frame delegate strictly to ``aether.coord.with_coord_s
 
 from __future__ import annotations
 
+import functools
 import importlib
 from typing import TYPE_CHECKING, Any, Final
 
@@ -36,6 +37,8 @@ __all__ = [
     "blender_zup_to_canonical",
     "canonical_to_blender_zup",
     "canonical_w2c_to_opencv",
+    "get_blender_zup_to_canonical_basis",
+    "get_opencv_to_canonical_basis",
     "is_right_handed_basis",
     "opencv_w2c_to_canonical",
 ]
@@ -59,21 +62,48 @@ def _require_aether_coord() -> Any:
         ) from exc
 
 
+@functools.lru_cache(maxsize=8)
 def _basis_matrix_from_aether(preset_name: str) -> NDArray[np.float64]:
-    """Query the authoritative 3x3 orthogonal basis from ``aether.coord.with_coord_system``."""
+    """Query and cache the read-only 3x3 orthogonal basis from ``aether.coord.with_coord_system``."""
     ac = _require_aether_coord()
     preset = getattr(ac.Preset, preset_name)
     with ac.with_coord_system(preset) as cf:
-        return np.asarray(cf.convention.basis_rows, dtype=np.float64).reshape((3, 3))
+        basis = np.asarray(cf.convention.basis_rows, dtype=np.float64).reshape((3, 3)).copy()
+    basis.flags.writeable = False
+    return basis
+
+
+@functools.lru_cache(maxsize=8)
+def _basis_matrix_4x4_from_aether(
+    preset_name: str, *, transpose: bool = False
+) -> NDArray[np.float64]:
+    """Cached read-only 4x4 homogeneous basis matrix derived from ``aether.coord``."""
+    basis = _basis_matrix_from_aether(preset_name)
+    b4 = np.eye(4, dtype=np.float64)
+    b4[:3, :3] = basis.T if transpose else basis
+    b4.flags.writeable = False
+    return b4
+
+
+def get_opencv_to_canonical_basis() -> NDArray[np.float64]:
+    """Return cached read-only 3x3 OpenCV -> Canonical orthogonal basis from ``aether.coord``."""
+    return _basis_matrix_from_aether("OPENCV")
+
+
+def get_blender_zup_to_canonical_basis() -> NDArray[np.float64]:
+    """Return cached read-only 3x3 Blender Z-Up -> Canonical orthogonal basis from ``aether.coord``."""
+    return _basis_matrix_from_aether("BLENDER_Z_UP")
 
 
 def __getattr__(name: str) -> Any:
     if name == "OPENCV_TO_CANONICAL_BASIS":
-        return _basis_matrix_from_aether("OPENCV")
+        return get_opencv_to_canonical_basis()
     if name == "BLENDER_ZUP_TO_CANONICAL_BASIS":
-        return _basis_matrix_from_aether("BLENDER_Z_UP")
+        return get_blender_zup_to_canonical_basis()
     if name == "CANONICAL_TO_BLENDER_ZUP_BASIS":
-        return _basis_matrix_from_aether("BLENDER_Z_UP").T.copy()
+        inv = get_blender_zup_to_canonical_basis().T.copy()
+        inv.flags.writeable = False
+        return inv
     raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
 
 
@@ -105,9 +135,7 @@ def opencv_w2c_to_canonical(w2c_opencv: np.ndarray[Any, Any]) -> NDArray[np.floa
     to canonical DervGen camera axes (+Y Up, -Z Fwd) via ``aether.coord.with_coord_system``.
     """
     m = _validate_matrix_4x4(w2c_opencv, "w2c_opencv")
-    basis = _basis_matrix_from_aether("OPENCV")
-    b4 = np.eye(4, dtype=np.float64)
-    b4[:3, :3] = basis
+    b4 = _basis_matrix_4x4_from_aether("OPENCV", transpose=False)
     return np.asarray(b4 @ m, dtype=np.float64)
 
 
@@ -116,9 +144,7 @@ def canonical_w2c_to_opencv(w2c_canonical: np.ndarray[Any, Any]) -> NDArray[np.f
     (+Y Up, -Z Fwd) to OpenCV camera axes (+Y Down, +Z Fwd) via ``aether.coord``.
     """
     m = _validate_matrix_4x4(w2c_canonical, "w2c_canonical")
-    basis = _basis_matrix_from_aether("OPENCV").T
-    b4 = np.eye(4, dtype=np.float64)
-    b4[:3, :3] = basis
+    b4 = _basis_matrix_4x4_from_aether("OPENCV", transpose=True)
     return np.asarray(b4 @ m, dtype=np.float64)
 
 
@@ -131,16 +157,13 @@ def _convert_blender_zup(
             f"{fn_name} expects finite numeric input.",
             agent_fix_hint="Remove NaN/Inf values before converting coordinates.",
         )
-    ac = _require_aether_coord()
-    with ac.with_coord_system(ac.Preset.BLENDER_Z_UP) as cf:
-        raw_basis = np.asarray(cf.convention.basis_rows, dtype=np.float64).reshape((3, 3))
+    if arr.shape == (4, 4):
+        b4 = _basis_matrix_4x4_from_aether("BLENDER_Z_UP", transpose=not to_canonical)
+        return np.asarray(b4 @ arr @ b4.T, dtype=np.float64)
+    if arr.ndim >= 1 and arr.shape[-1] == 3:
+        raw_basis = get_blender_zup_to_canonical_basis()
         basis = raw_basis if to_canonical else raw_basis.T
-        if arr.shape == (4, 4):
-            b4 = np.eye(4, dtype=np.float64)
-            b4[:3, :3] = basis
-            return np.asarray(b4 @ arr @ b4.T, dtype=np.float64)
-        if arr.ndim >= 1 and arr.shape[-1] == 3:
-            return np.asarray(arr @ basis.T, dtype=np.float64)
+        return np.asarray(arr @ basis.T, dtype=np.float64)
     raise ContractValidationError(
         f"{fn_name} expects shape (..., 3) or (4, 4), got {arr.shape}.",
         agent_fix_hint="Pass 3D vectors (..., 3) or a 4x4 homogeneous transform matrix.",
