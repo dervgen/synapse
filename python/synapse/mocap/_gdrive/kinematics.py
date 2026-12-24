@@ -93,14 +93,13 @@ INTERX_TRAIN_H5_URL = "https://huggingface.co/datasets/Hang19/interx/resolve/mai
 
 USER_AGENT = "synapse-mocap-library/2.0"
 
-R_ZUP_TO_YUP = np.array(
-    [
-        [1.0, 0.0, 0.0],
-        [0.0, 0.0, 1.0],
-        [0.0, -1.0, 0.0],
-    ],
-    dtype=np.float64,
-)
+
+def __getattr__(name: str) -> Any:
+    if name == "R_ZUP_TO_YUP":
+        from synapse.render_core.coord_bridge import get_blender_zup_to_canonical_basis
+
+        return get_blender_zup_to_canonical_basis()
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
 
 AISTPP_GENRE_MAP = {
     "gbr": ("dance", "break"),
@@ -497,16 +496,18 @@ def _apply_up_axis_and_floor(
     *,
     up_axis: str,
 ) -> list[np.ndarray]:
-    """Rotate Z-up -> Y-up if needed, then shift shared world ground percentile Y=0."""
+    """Rotate Z-up -> Y-up via ``coord_bridge`` if needed, then shift shared ground Y=0."""
+    from synapse.render_core.coord_bridge import blender_zup_to_canonical
+
     out = []
     for p in pos_list:
         arr = np.asarray(p, dtype=np.float64)
         if up_axis == "z":
-            arr = arr @ R_ZUP_TO_YUP.T
+            arr = blender_zup_to_canonical(arr)
         elif up_axis == "auto":
             diff = np.median(arr[:, 15, :] - 0.5 * (arr[:, 10, :] + arr[:, 11, :]), axis=0)
             if abs(float(diff[2])) > abs(float(diff[1])) * 1.25 and float(diff[2]) > 0.3:
-                arr = arr @ R_ZUP_TO_YUP.T
+                arr = blender_zup_to_canonical(arr)
         out.append(arr)
 
     min_feet_y = np.min(

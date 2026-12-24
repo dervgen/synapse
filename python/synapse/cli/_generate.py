@@ -61,16 +61,42 @@ def _cmd_generate(args: argparse.Namespace) -> dict[str, Any]:
 
 
 def _cmd_view(args: argparse.Namespace) -> dict[str, Any]:
-    """Handle 'synapse view' sub-command: export self-contained static HTML (zero persistent server)."""
-    from synapse.viewer.server import export_static_html
-
+    """Handle 'synapse view' sub-command: launch RFC 0160 Fulgur live preview for `.asir`
+    or export self-contained static HTML for a dataset directory.
+    """
     json_mode = bool(getattr(args, "json", False))
     dataset_path = Path(args.dataset)
     if not dataset_path.exists():
         raise AssetNotFoundError(
-            f"Dataset directory '{dataset_path}' does not exist.",
-            agent_fix_hint=f"Ensure '{dataset_path}' exists and contains manifest.json.",
+            f"Target path '{dataset_path}' does not exist.",
+            agent_fix_hint=f"Ensure '{dataset_path}' exists (either a dataset directory or .asir program).",
         )
+
+    use_fulgur = bool(getattr(args, "show", False)) or (
+        dataset_path.is_file() and dataset_path.suffix.lower() == ".asir"
+    )
+    if use_fulgur:
+        from synapse.bridge.fulgur_bridge import show_program_via_fulgur
+
+        tel = show_program_via_fulgur(
+            dataset_path,
+            title=str(getattr(args, "title", None) or f"Synapse Preview — {dataset_path.name}"),
+            width=int(getattr(args, "width", 1280)),
+            height=int(getattr(args, "height", 720)),
+            backend=getattr(args, "backend", None),
+            hud=str(getattr(args, "hud", "showcase")),
+            max_frames=int(getattr(args, "frames", 0)),
+            headless=bool(getattr(args, "headless", False)),
+            allow_null_for_test=bool(getattr(args, "allow_null_for_test", False)),
+        )
+        if not json_mode:
+            print(
+                f"[Synapse Viewer] Fulgur RFC 0160 preview complete: "
+                f"frames={tel['frames_executed']}, callbacks={tel['python_callback_invocations']}"
+            )
+        return dict(tel)
+
+    from synapse.viewer.server import export_static_html
 
     out_path = getattr(args, "output", None)
     output_path = Path(out_path) if out_path else dataset_path / "viewer.html"
@@ -128,14 +154,14 @@ def register_generate_subparser(
 
     view_parser = subparsers.add_parser(
         "view",
-        help="Export dataset to a self-contained static HTML viewer",
+        help="Preview a CompiledSceneProgram (.asir) via fulgur.App.show() or export dataset HTML",
         parents=parents,
     )
     view_parser.add_argument(
         "dataset",
         nargs="?",
         default="./data/datasets/sample",
-        help="Path to dataset directory (containing manifest.json)",
+        help="Path to dataset directory (manifest.json) or RFC 0160 .asir program",
     )
     view_parser.add_argument(
         "--output",
@@ -143,6 +169,20 @@ def register_generate_subparser(
         default=None,
         help="Output HTML path for static export (default: <dataset>/viewer.html)",
     )
+    view_parser.add_argument(
+        "--show",
+        action="store_true",
+        default=False,
+        help="Launch RFC 0160 native preview via fulgur.App.show()",
+    )
+    view_parser.add_argument("--backend", default=None, help="Fulgur backend (vulkan/d3d12/metal)")
+    view_parser.add_argument("--width", type=int, default=1280)
+    view_parser.add_argument("--height", type=int, default=720)
+    view_parser.add_argument("--frames", type=int, default=0)
+    view_parser.add_argument("--hud", default="showcase", choices=["none", "minimal", "showcase"])
+    view_parser.add_argument("--headless", action="store_true", default=False)
+    view_parser.add_argument("--allow-null-for-test", action="store_true", default=False)
+    view_parser.add_argument("--title", default=None)
 
 
 def dispatch_generate(

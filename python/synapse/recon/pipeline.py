@@ -101,8 +101,9 @@ def fgpp_camera_to_extrinsics(
             agent_fix_hint="Provide finite 4x4 SO(3) view_matrix in FGPP metadata.json.",
         )
 
-    gl_to_cv = np.diag([1.0, -1.0, -1.0, 1.0])
-    w2c_cv = gl_to_cv @ view_gl
+    from synapse.render_core.coord_bridge import canonical_w2c_to_opencv
+
+    w2c_cv = canonical_w2c_to_opencv(view_gl)
     rot = w2c_cv[:3, :3].copy()
     trans = w2c_cv[:3, 3].copy()
     pos = -rot.T @ trans

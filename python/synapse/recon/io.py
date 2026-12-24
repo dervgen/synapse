@@ -81,10 +81,10 @@ def export_recon_fgpp_sequence(
     cx = float(raw_cx) if raw_cx is not None else width * 0.5
     cy = float(raw_cy) if raw_cy is not None else height * 0.5
 
+    from synapse.render_core.coord_bridge import opencv_w2c_to_canonical
+
     rasterizer = SoftwareRasterizer(width=width, height=height)
     fgpp_frames: list[FGPPFrame] = []
-    # OpenCV w2c (+Z fwd, +Y down) -> OpenGL/CameraParams w2c (-Z fwd, +Y up)
-    cv_to_gl = np.diag([1.0, -1.0, -1.0, 1.0])
 
     exts = camera_trajectory.extrinsics if camera_trajectory else []
     prev_cam: CameraParams | None = None
@@ -99,7 +99,7 @@ def export_recon_fgpp_sequence(
             view_gl = np.eye(4, dtype=np.float64)
             view_gl[2, 3] = -2.5
         else:
-            view_gl = cv_to_gl @ w2c_cv
+            view_gl = opencv_w2c_to_canonical(w2c_cv)
 
         try:
             world_gl = np.linalg.inv(view_gl)

@@ -46,26 +46,19 @@ from synapse.mocap.types import CameraExtrinsics, CameraTrajectory, MocapKinemat
 OpenMotionFormat = Literal["auto", "synapse_npz", "emdb", "aistpp", "amass", "bedlam", "3dpw"]
 CameraConvention = Literal["opengl_y_up", "opencv_y_down"]
 
-# Exact proper SO(3) rotation matrices (det == +1) for world-frame normalization.
-# Z-up right-handed (AMASS) -> Y-up right-handed: Rx(-90 deg) maps (x, y, z) -> (x, z, -y).
-_R_ZUP_TO_YUP: np.ndarray = np.array(
-    [
-        [1.0, 0.0, 0.0],
-        [0.0, 0.0, 1.0],
-        [0.0, -1.0, 0.0],
-    ],
-    dtype=np.float64,
-)
 
-# OpenCV Y-down (+Z forward, +Y down) -> Y-up (+Z back/-Z forward, +Y up): Rx(180 deg).
-_R_OPENCV_TO_YUP: np.ndarray = np.array(
-    [
-        [1.0, 0.0, 0.0],
-        [0.0, -1.0, 0.0],
-        [0.0, 0.0, -1.0],
-    ],
-    dtype=np.float64,
-)
+def _get_zup_to_yup_basis() -> np.ndarray:
+    """Delegate Z-up -> Canonical Y-up basis to ``aether.coord`` via ``coord_bridge``."""
+    from synapse.render_core.coord_bridge import get_blender_zup_to_canonical_basis
+
+    return get_blender_zup_to_canonical_basis()
+
+
+def _get_opencv_to_yup_basis() -> np.ndarray:
+    """Delegate OpenCV -> Canonical Y-up basis to ``aether.coord`` via ``coord_bridge``."""
+    from synapse.render_core.coord_bridge import get_opencv_to_canonical_basis
+
+    return get_opencv_to_canonical_basis()
 
 
 @dataclass(frozen=True)
@@ -621,7 +614,7 @@ def load_amass_npz_sequence(
     trans_rs = trans[idx, :3]
 
     do_z2y = (dataset_kind == "amass") if convert_zup_to_yup is None else bool(convert_zup_to_yup)
-    world_rot = _R_ZUP_TO_YUP if do_z2y else None
+    world_rot = _get_zup_to_yup_basis() if do_z2y else None
 
     kin, _ = _build_smpl22_kinematics(
         poses_22,
@@ -694,7 +687,7 @@ def load_3dpw_sequence(
 
     t_count = min(poses_p.shape[0], trans_p.shape[0])
     poses_22 = poses_p[:t_count, :66].reshape(t_count, 22, 3)
-    world_rot = _R_OPENCV_TO_YUP if convert_opencv_to_yup else None
+    world_rot = _get_opencv_to_yup_basis() if convert_opencv_to_yup else None
 
     kin, applied_mask = _build_smpl22_kinematics(
         poses_22,
