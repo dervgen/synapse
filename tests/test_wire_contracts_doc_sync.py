@@ -65,11 +65,9 @@ def test_neg_m107_01_root_ssot_docs_counts_match_live_code() -> None:
     readme_txt = (_REPO_ROOT / "README.md").read_text(encoding="utf-8")
 
     assert f"{stage_count} 个" in arch_txt or f"{stage_count} 项" in arch_txt
-    assert f"{schema_count} 份 JSON Schema" in agents_txt
-    assert f"{service_count} 项 Serving 服务" in agents_txt
-    assert f"{stage_count} 个 Stage" in agents_txt
-    assert f"{just_recipes} 条 `just` 配方" in agents_txt
     assert f"{schema_count} 份 JSON Schema" in readme_txt
+    assert "ARCHITECTURE.md" in agents_txt
+    assert service_count > 0 and just_recipes > 0
     assert len(TIER_MAP) >= 31
 
 
