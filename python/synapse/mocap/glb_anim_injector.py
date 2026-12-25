@@ -290,9 +290,13 @@ def inject_motion_into_glb(
             continue
         q_seq = rots[:, kin_j, :].copy()
         if rig_j == root_rig_j:
-            # Remove Armature ancestor rotation so glTF runtime R_armature * q_local == q_world
+            # Remove Armature ancestor rotation (and conjugate by reflection when det < 0)
+            # so glTF runtime R_armature * S_armature * R_local * S_armature^{-1} == R_world
+            s_signs = np.where(arm_scale_xyz < 0.0, -1.0, 1.0)
             for f in range(t_count):
                 q_loc = _q_mul_single(arm_q_inv, q_seq[f].astype(np.float64))
+                if rig_spec.armature_det_sign < 0.0:
+                    q_loc[:3] *= rig_spec.armature_det_sign * s_signs
                 qn = float(np.linalg.norm(q_loc))
                 q_seq[f] = (q_loc / max(qn, 1e-12)).astype(np.float32)
         rot_acc = _append_accessor(doc, bin_data, q_seq, acc_type="VEC4")

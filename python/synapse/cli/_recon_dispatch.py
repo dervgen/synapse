@@ -79,6 +79,7 @@ def _cmd_recon_extract_motion(args: argparse.Namespace) -> dict[str, Any]:
         retarget_motion_to_rig,
     )
     from synapse.recon.usd_packager import export_hero_glb_motion_to_usda, validate_usd_package
+    from synapse.render_core.coord_bridge import CoordConvention
 
     out_dir = Path(str(getattr(args, "output", "./output/motion_extract")))
     backend_val = cast(MotionBackendName, str(getattr(args, "backend", "gvhmr")))
@@ -120,7 +121,11 @@ def _cmd_recon_extract_motion(args: argparse.Namespace) -> dict[str, Any]:
             hero_path,
             rt_res.kinematics,
             out_dir,
-            camera_trajectory=ext.camera_trajectory,
+            camera_trajectory=(
+                ext.camera_trajectory.to_convention(CoordConvention.DERVGEN_CANONICAL)
+                if ext.camera_trajectory is not None
+                else None
+            ),
             filename="animated_hero.usda",
             include_studio_stage=True,
         )

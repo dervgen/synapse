@@ -478,12 +478,20 @@ class FGPPSequence:
                                 z_far = float(rec_far)
                     elif convention == CameraConvention.VULKAN_RH_ZO:
                         # p22 = -far/(far-near), p23 = -(far*near)/(far-near)
+                        # Infinite-far standard-Z limit (far -> inf): p22 == -1, p23 == -near
                         if abs(p22) > 1e-8 and abs(p23) > 1e-8:
-                            z_near = float(p23 / p22)
-                            if z_near > 0 and abs(p22 + 1.0) > 1e-8:
-                                z_far = float(p23 / (p22 + 1.0))
-                                if z_far <= z_near:
-                                    z_near, z_far = 0.1, 1000.0
+                            rec_near = float(p23 / p22)
+                            if rec_near > 0.0:
+                                if abs(p22 + 1.0) > 1e-8:
+                                    rec_far = float(p23 / (p22 + 1.0))
+                                    if rec_far > rec_near:
+                                        z_near = rec_near
+                                        z_far = rec_far
+                                    else:
+                                        z_near, z_far = 0.1, 1000.0
+                                else:
+                                    z_near = rec_near
+                                    z_far = 100000.0  # infinite far
                             else:
                                 z_near, z_far = 0.1, 1000.0
                     elif convention == CameraConvention.ORTHOGRAPHIC:

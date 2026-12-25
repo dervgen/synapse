@@ -1,7 +1,7 @@
 ---
 type: Guide
 title: "Changelog"
-description: "Synapse release changelog covering v3.6.0 through v9.2.0."
+description: "Synapse release changelog covering v3.6.0 through v9.2.1."
 tags: [synapse, changelog]
 status: active
 last_revised: "2026-12-25"
@@ -20,6 +20,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Roadmap Status**: Tracked as `status: draft` in [docs/plan-m104-m108-synapse-v9-1-consolidation-and-closure.md](docs/plan-m104-m108-synapse-v9-1-consolidation-and-closure.md) (referenced from `README.md` as the `v9.0.2 → v9.1` consolidation baseline); `PR-M104-01` through `PR-M108-02` (`#660–#681`) have landed on `main` ahead of the final `v9.1.0` / `dervgen-serving v1.2.0` release seal:
   - **Waves 1–3 (`M104–M106`)**: Static/security/strict-mypy gate remediation, `dervgen_serving` stub removal & sandbox/VRAM lock fixes, `synapse.io` Tier-0 demotion, Topic 04/08 & `video_legacy` isolation, `reverse`/`terrain`/`nb3-bridge` CLI + Stage + Schema wiring, monolith splits, and `PLAN-0236` model cleanup.
   - **Waves 4–5 (`M107–M108`, in progress)**: SSOT/RFC/OKF/Skill doc alignment (`#676–#679`), dead-skip cleanup & `reverse`/doc-link tests (`#680`), and manifest baseline hygiene, strict pytest markers & `FaceTex v2` defaults (`#681`).
+
+## [9.2.1] — 2026-12-25
+
+### Fixed (`PLAN-0311 Wave R` · `PR-311R-03` · Fence `FR311-2`)
+- **RBF Wire JSON Parity (`recon/muscle_detail/contracts.py`)**: Bridged `PoseSpaceRbfTargetSpec.reference_quat_xyzw` (`[x, y, z, w]`) cleanly to Aether wire JSON `"referenceQuatWxyz"` (`[w, x, y, z]`) matching `aether@0.55.0` C++ JSON serializer (`serialization_vfx_sim.cc`), while accepting both `"referenceQuatWxyz"` and `"referenceQuatXyzw"` on input.
+- **Reflected Armature Animation Injection (`mocap/glb_anim_injector.py`)**: Applied reflection conjugation (`q_loc[:3] *= rig_spec.armature_det_sign * s_signs`) when `armature_det_sign < 0.0` so injected root animations evaluate with the exact world-space rotation sign.
+- **3DGS Non-OpenCV Covariance, Units & SH Guard (`recon/_spz_v2.py`)**: Scaled Gaussian `scales` by `src_mpu / dst_mpu`, permuted anisotropic `scales` by `|B|` across axis-permuting presets (e.g. `BLENDER_Z_UP`, `UNREAL_LH_Z_UP_CM`), and failed closed with `ContractValidationError` on non-empty `sh_rest` outside `{DERVGEN_CANONICAL, OPENCV}`.
+- **CLI Dual-Export Canonical Camera Conversion (`cli/_recon_dispatch.py`)**: Converted `ext.camera_trajectory` to `CoordConvention.DERVGEN_CANONICAL` before passing to `export_hero_glb_motion_to_usda`.
+- **SO(3) Flat `[9]` Reflection Check (`render_core/camera_math.py`)**: Checked `det(rot_arr.reshape(3, 3, order="F")) <= 0.0` on the native `aether_geo` fast-path for flat 9-element column-major rotations.
+- **glTF SPZ Extension Requirement (`recon/gltf_splat.py`)**: Emitted `"extensionsRequired": list(ext_used)` so `compress_spz=True` requires `KHR_gaussian_splatting_compression_spz_2`.
+- **FGPP Infinite-Far Standard-Z Vulkan Recovery (`fgpp/frame.py`)**: Preserved recovered `z_near` (with `z_far = 100000.0`) when `p22 == -1` and `z_near > 0`.
 
 ## [9.2.0] — 2026-12-25
 
