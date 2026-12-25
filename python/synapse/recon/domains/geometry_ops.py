@@ -11,6 +11,8 @@ from collections import Counter, defaultdict
 
 import numpy as np
 
+from synapse.render_core.color_eotf import linear_rgb_to_rec709_luminance, srgb_to_linear
+
 # ---------------------------------------------------------------------------
 # Topology & Boundary Loop Analysis
 # ---------------------------------------------------------------------------
@@ -330,14 +332,11 @@ def evaluate_pbr_delight_purity(
         }
     raw_arr = np.asarray(albedo_rgb)
     arr = (
-        raw_arr.astype(np.float64) / 255.0
+        srgb_to_linear(raw_arr.astype(np.float64) / 255.0)
         if raw_arr.dtype == np.uint8
         else raw_arr.astype(np.float64)
     )
-    if arr.ndim == 3 and arr.shape[-1] >= 3:
-        lum = 0.2126 * arr[..., 0] + 0.7152 * arr[..., 1] + 0.0722 * arr[..., 2]
-    else:
-        lum = arr
+    lum = linear_rgb_to_rec709_luminance(arr) if arr.ndim == 3 and arr.shape[-1] >= 3 else arr
     clipped = float(np.mean(lum > 0.96))
     crushed = float(np.mean(lum < 0.02))
     r_var = 0.0
@@ -376,10 +375,11 @@ def apply_delight_soft_shoulder_repair(
         rm = np.asarray(roughness_map, dtype=np.float32)
         if float(np.var(rm)) < 0.016:
             # Inject physically plausible micro-surface roughness modulation derived from albedo luminance
+            lum_work = srgb_to_linear(work) if scale_255 else work
             lum = (
-                0.2126 * work[..., 0] + 0.7152 * work[..., 1] + 0.0722 * work[..., 2]
-                if work.ndim == 3
-                else work
+                linear_rgb_to_rec709_luminance(lum_work).astype(np.float32)
+                if lum_work.ndim == 3
+                else lum_work.astype(np.float32)
             )
             centered = lum - float(np.mean(lum))
             std = float(np.std(centered))
@@ -402,16 +402,14 @@ def extract_hair_orientation_map(rgba: np.ndarray) -> tuple[np.ndarray, np.ndarr
     Uses a Sobel structure tensor (orthogonal to intensity gradient = strand tangent direction).
     """
     raw_arr = np.asarray(rgba)
-    arr = (
-        raw_arr.astype(np.float64) / 255.0
-        if raw_arr.dtype == np.uint8
-        else raw_arr.astype(np.float64)
-    )
+    is_u8 = raw_arr.dtype == np.uint8
+    arr = raw_arr.astype(np.float64) / 255.0 if is_u8 else raw_arr.astype(np.float64)
     if arr.ndim == 3 and arr.shape[-1] >= 3:
-        gray = 0.2126 * arr[..., 0] + 0.7152 * arr[..., 1] + 0.0722 * arr[..., 2]
+        rgb_lin = srgb_to_linear(np.clip(arr[..., :3], 0.0, 1.0)) if is_u8 else arr[..., :3]
+        gray = linear_rgb_to_rec709_luminance(rgb_lin)
         alpha = arr[..., 3] if arr.shape[-1] == 4 else np.ones_like(gray)
     else:
-        gray = arr
+        gray = srgb_to_linear(np.clip(arr, 0.0, 1.0)) if is_u8 else arr
         alpha = np.ones_like(gray)
 
     gy, gx = np.gradient(gray)

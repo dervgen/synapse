@@ -38,6 +38,12 @@ from synapse.recon.skin_detail.verifier import (
     SkinWrinkleVerificationReport,
     verify_skin_wrinkle_arrays,
 )
+from synapse.render_core.color_eotf import (
+    linear_rgb_to_rec709_luminance,
+    linear_to_srgb,
+    srgb_to_linear,
+    srgb_to_rec709_luminance,
+)
 from synapse.render_core.pyramid import separable_gaussian
 
 
@@ -98,31 +104,31 @@ def _to_rgb01(image: np.ndarray) -> np.ndarray:
 
 
 def _luminance(rgb01: np.ndarray) -> np.ndarray:
-    return np.asarray(
-        0.2126 * rgb01[..., 0] + 0.7152 * rgb01[..., 1] + 0.0722 * rgb01[..., 2],
-        dtype=np.float32,
-    )
+    return np.asarray(srgb_to_rec709_luminance(rgb01), dtype=np.float32)
 
 
 def delight_skin_plate(rgb01: np.ndarray) -> np.ndarray:
     """Remove low-frequency directional illumination while preserving skin chromophore tone."""
-    lum = _luminance(rgb01)
+    rgb_lin = srgb_to_linear(np.clip(np.asarray(rgb01, dtype=np.float32), 0.0, 1.0)).astype(
+        np.float32
+    )
+    lum = linear_rgb_to_rec709_luminance(rgb_lin).astype(np.float32)
     sigma = max(min(lum.shape[0], lum.shape[1]) / 12.0, 4.0)
-    illum = np.maximum(separable_gaussian(lum, sigma), 0.08)
+    illum = np.maximum(separable_gaussian(lum, sigma), 0.004)
     target_mean = float(np.mean(lum))
-    gain = np.clip(target_mean / illum, 0.55, 1.75)
-    delit = np.clip(rgb01 * gain[..., None], 0.0, 1.0)
+    gain = np.clip(target_mean / illum, 0.35, 2.8)
+    delit_lin = np.clip(rgb_lin * gain[..., None], 0.0, 1.0)
     # Enforce subtle half-field white balance to suppress directional cast (NEG-SW03).
-    mid = delit.shape[1] // 2
+    mid = delit_lin.shape[1] // 2
     if mid > 0:
-        d_lum = _luminance(delit)
+        d_lum = linear_rgb_to_rec709_luminance(delit_lin).astype(np.float32)
         l_mean = float(np.mean(d_lum[:, :mid]))
         r_mean = float(np.mean(d_lum[:, mid:]))
         avg = 0.5 * (l_mean + r_mean)
         if l_mean > 1e-4 and r_mean > 1e-4:
-            ramp = np.linspace(avg / l_mean, avg / r_mean, delit.shape[1], dtype=np.float32)
-            delit = np.clip(delit * ramp[None, :, None], 0.0, 1.0)
-    return np.asarray(delit, dtype=np.float32)
+            ramp = np.linspace(avg / l_mean, avg / r_mean, delit_lin.shape[1], dtype=np.float32)
+            delit_lin = np.clip(delit_lin * ramp[None, :, None], 0.0, 1.0)
+    return np.asarray(np.clip(linear_to_srgb(delit_lin), 0.0, 1.0), dtype=np.float32)
 
 
 def _height_to_tangent_normal(height: np.ndarray, strength: float) -> np.ndarray:
@@ -142,15 +148,38 @@ def _height_to_tangent_normal(height: np.ndarray, strength: float) -> np.ndarray
 
 
 def rnm_inverse_delta(target_n: np.ndarray, base_n: np.ndarray) -> np.ndarray:
-    """Compute tangent-space normal delta rotating ``base_n`` toward ``target_n``."""
+    """Compute exact inverse RNM tangent-space normal delta rotating ``base_n`` to ``target_n``.
+
+    Applies the conjugate tangent-space basis rotation ``inv_base = (-bx, -by, bz)``
+    via ``aether.geo.blend_normal_rnm(inv_base, target_n)`` (with an identical
+    pure-NumPy RNM fallback when native ``aether.geo`` is unavailable) so that
+    ``blend_normal_rnm(base_n, rnm_inverse_delta(target_n, base_n)) == target_n``.
+    """
     b = np.asarray(base_n, dtype=np.float32)
     t = np.asarray(target_n, dtype=np.float32)
-    dx = t[..., 0] - b[..., 0]
-    dy = t[..., 1] - b[..., 1]
-    dz = np.sqrt(np.maximum(1.0 - np.clip(dx * dx + dy * dy, 0.0, 0.96), 0.04))
-    delta = np.stack([dx, dy, dz], axis=-1)
-    norms = np.linalg.norm(delta, axis=-1, keepdims=True)
-    return np.asarray(delta / np.maximum(norms, 1e-6), dtype=np.float32)
+    b_norms = np.linalg.norm(b, axis=-1, keepdims=True)
+    t_norms = np.linalg.norm(t, axis=-1, keepdims=True)
+    unit_z = np.array([0.0, 0.0, 1.0], dtype=np.float32)
+    b_unit = np.where(b_norms > 1e-6, b / np.maximum(b_norms, 1e-6), unit_z)
+    t_unit = np.where(t_norms > 1e-6, t / np.maximum(t_norms, 1e-6), unit_z)
+    inv_base = np.ascontiguousarray(
+        np.stack([-b_unit[..., 0], -b_unit[..., 1], b_unit[..., 2]], axis=-1),
+        dtype=np.float32,
+    )
+    t_contig = np.ascontiguousarray(t_unit, dtype=np.float32)
+    geo = get_aether_geo()
+    if geo is not None and callable(getattr(geo, "blend_normal_rnm", None)):
+        return np.asarray(geo.blend_normal_rnm(inv_base, t_contig), dtype=np.float32)
+    # Exact RNM fallback matching aether.geo.blend_normal_rnm(inv_base, target_n).
+    rt = np.stack([inv_base[..., 0], inv_base[..., 1], inv_base[..., 2] + 1.0], axis=-1)
+    ru = np.stack([-t_contig[..., 0], -t_contig[..., 1], t_contig[..., 2]], axis=-1)
+    dot_tu = np.sum(rt * ru, axis=-1, keepdims=True)
+    out = rt * dot_tu - ru * rt[..., 2:3]
+    norms = np.linalg.norm(out, axis=-1, keepdims=True)
+    return np.asarray(
+        np.where(norms > 1e-6, out / np.maximum(norms, 1e-6), unit_z),
+        dtype=np.float32,
+    )
 
 
 def _encode_normal_uint8(normal_xyz: np.ndarray) -> np.ndarray:
@@ -264,13 +293,17 @@ def bake_dual_pose_skin_detail(
     lum_neu = _luminance(delit_neu)
     lum_flx = _luminance(delit_flx)
 
-    # 3-band frequency decomposition (L1 low-freq discarded, L2 mid-freq creases, ultra-HF pores).
+    # 3-band albedo-invariant frequency decomposition in linear light (18% mid-gray reference):
+    # Dividing linear radiance contrast by local low-frequency albedo ``low`` removes
+    # melanin reflectance scale so Fitzpatrick I-VI skin tones yield consistent crease normals.
     neu_low = separable_gaussian(lum_neu, 6.0)
-    neu_mid = separable_gaussian(lum_neu, 1.5) - neu_low
-    neu_hf = lum_neu - separable_gaussian(lum_neu, 1.5)
+    neu_scale = 0.18 / np.maximum(neu_low, 0.03)
+    neu_mid = (separable_gaussian(lum_neu, 1.5) - neu_low) * neu_scale
+    neu_hf = (lum_neu - separable_gaussian(lum_neu, 1.5)) * neu_scale
 
     flx_low = separable_gaussian(lum_flx, 6.0)
-    flx_mid = separable_gaussian(lum_flx, 1.5) - flx_low
+    flx_scale = 0.18 / np.maximum(flx_low, 0.03)
+    flx_mid = (separable_gaussian(lum_flx, 1.5) - flx_low) * flx_scale
 
     base_normal = _height_to_tangent_normal(neu_mid * fg_neu, strength=cfg.normal_strength)
     micro_pore_normal = _height_to_tangent_normal(

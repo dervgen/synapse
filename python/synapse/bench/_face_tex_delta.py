@@ -74,6 +74,7 @@ from synapse.recon.face_tex.topology import (
 from synapse.recon.face_tex.uv_bake import (
     rasterize_uv_geometry,
 )
+from synapse.render_core.color_eotf import linear_rgb_to_rec709_luminance
 
 
 def render_textured_head_view(*args: Any, **kwargs: Any) -> Any:
@@ -252,11 +253,7 @@ def evaluate_track_b_real_capture(
             def _make_real_hint(img_lin: np.ndarray) -> FrameHint:
                 pm: np.ndarray | None = None
                 if occl_bool is not None:
-                    lum = (
-                        0.2126 * img_lin[..., 0]
-                        + 0.7152 * img_lin[..., 1]
-                        + 0.0722 * img_lin[..., 2]
-                    )
+                    lum = linear_rgb_to_rec709_luminance(img_lin)
                     pm = np.where(lum > 0.035, 1, 0).astype(np.uint8)
                     pm[occl_bool] = 6
                 return FrameHint(

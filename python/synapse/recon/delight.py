@@ -60,6 +60,7 @@ from synapse.recon._delight_sh_ops import (
     evaluate_spherical_harmonics_basis as evaluate_spherical_harmonics_basis,
 )
 from synapse.recon.types import DelightResult
+from synapse.render_core.color_eotf import linear_rgb_to_rec709_luminance
 
 
 def delight(
@@ -173,7 +174,7 @@ def decompose_intrinsic(
     flat_nrm = nrm_vec.reshape(-1, 3)
     flat_mask = chroma_mask.reshape(-1)
 
-    lum = 0.2126 * rad[..., 0] + 0.7152 * rad[..., 1] + 0.0722 * rad[..., 2]
+    lum = linear_rgb_to_rec709_luminance(rad)
     flat_lum = lum.reshape(-1)
 
     median_lum = float(np.median(flat_lum[flat_mask]) if np.any(flat_mask) else np.median(flat_lum))

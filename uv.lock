@@ -41,11 +41,11 @@ wheels = [
 
 [[package]]
 name = "aether-py"
-version = "0.55.0"
+version = "0.57.1"
 source = { registry = "https://pypi.dervgen.com/simple/" }
-sdist = { url = "https://pypi.dervgen.com/packages/aether_py-0.55.0.tar.gz", hash = "sha256:1aff1071c61858f88d895062f2d6a35be1b049cc88c9509bb448f3edcba3678b" }
+sdist = { url = "https://pypi.dervgen.com/packages/aether_py-0.57.1.tar.gz", hash = "sha256:1d0618543fddfd16cbacd5ec140efb57f0c0e2525ff5aaa2028fdcd0110405fd" }
 wheels = [
-    { url = "https://pypi.dervgen.com/packages/aether_py-0.55.0-cp312-cp312-linux_x86_64.whl", hash = "sha256:99bf2769eed6fe7458e0d2b28c068f147142f9e8056ffb659ad0d3ae39687ea1" },
+    { url = "https://pypi.dervgen.com/packages/aether_py-0.57.1-cp312-cp312-linux_x86_64.whl", hash = "sha256:fed78b835ef8a12783a21c92a246a9bf7bc843e8854605aeaa47f7cce6e332fc" },
 ]
 
 [[package]]
@@ -593,7 +593,7 @@ vision = [
 
 [package.metadata]
 requires-dist = [
-    { name = "aether-py", marker = "extra == 'geo'", specifier = ">=0.55.0", index = "https://pypi.dervgen.com/simple/" },
+    { name = "aether-py", marker = "extra == 'geo'", specifier = ">=0.57.1", index = "https://pypi.dervgen.com/simple/" },
     { name = "diffusers", marker = "extra == 'gpu'", specifier = ">=0.30.0" },
     { name = "mediapipe", marker = "extra == 'vision'", specifier = ">=0.10.14" },
     { name = "numpy", specifier = ">=1.24.0" },
@@ -2972,7 +2972,7 @@ wheels = [
 
 [[package]]
 name = "synapse"
-version = "9.2.1"
+version = "9.2.2"
 source = { editable = "." }
 dependencies = [
     { name = "jsonschema" },
@@ -3064,8 +3064,8 @@ wgp = [
 [package.metadata]
 requires-dist = [
     { name = "accelerate", marker = "extra == 'gpu'", specifier = ">=0.33.0" },
-    { name = "aether-py", marker = "extra == 'geo'", specifier = ">=0.55.0", index = "https://pypi.dervgen.com/simple/" },
-    { name = "aether-py", marker = "extra == 'traceboard'", specifier = ">=0.55.0", index = "https://pypi.dervgen.com/simple/" },
+    { name = "aether-py", marker = "extra == 'geo'", specifier = ">=0.57.1", index = "https://pypi.dervgen.com/simple/" },
+    { name = "aether-py", marker = "extra == 'traceboard'", specifier = ">=0.57.1", index = "https://pypi.dervgen.com/simple/" },
     { name = "dervgen-wgp", marker = "extra == 'wgp'", specifier = ">=0.10.1", index = "https://pypi.dervgen.com/simple/" },
     { name = "diffusers", marker = "extra == 'gpu'", specifier = ">=0.30.0" },
     { name = "drjit", marker = "extra == 'invrender'", specifier = ">=0.4.5" },

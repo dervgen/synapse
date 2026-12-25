@@ -10,6 +10,7 @@ from typing import Any
 
 from synapse.bridge.http_security import bounded_zlib_decompress
 from synapse.io.png import PNG_MAGIC
+from synapse.render_core.color_eotf import srgb_u8_rec709_luminance_scalar
 
 _ENV_HINTS = ("scene", "env", "bg", "landscape", "city", "forest", "palace", "场景", "风景", "背景")
 _CHAR_HINTS = ("char", "portrait", "sheet", "hero", "立绘", "人设", "三视图", "角色")
@@ -112,7 +113,7 @@ def _extract_png_palette_and_luma(
                 qg = min(255, (g // 16) * 16 + 8)
                 qb = min(255, (b // 16) * 16 + 8)
                 counts[(qr, qg, qb)] += 1
-                luma_sum += (0.2126 * r + 0.7152 * g + 0.0722 * b) / 255.0
+                luma_sum += srgb_u8_rec709_luminance_scalar(r, g, b)
                 sample_count += 1
         prev_row = scanline
 
