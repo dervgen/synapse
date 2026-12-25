@@ -160,9 +160,12 @@ from synapse.mocap.tactile_solver import (
 from synapse.mocap.types import (
     CameraExtrinsics,
     CameraTrajectory,
+    CoordConvention,
+    CoordConventionMismatchError,
     FootContactInterval,
     MeshGeometry,
     MocapKinematics,
+    convert_camera_trajectory,
 )
 
 __all__ = [
@@ -188,6 +191,8 @@ __all__ = [
     "CameraTrajectory",
     "CombatWeaponTrackingResult",
     "ContentPolicyState",
+    "CoordConvention",
+    "CoordConventionMismatchError",
     "DeblurResult",
     "FlowIngestResult",
     "FootContactInterval",
@@ -235,6 +240,7 @@ __all__ = [
     "build_directional_motion_kernel",
     "build_humanoid65_rig_spec",
     "classify_content_policy",
+    "convert_camera_trajectory",
     "deblur_combat_frames",
     "decode_o6dp_array",
     "decode_o6dp_to_kinematics",

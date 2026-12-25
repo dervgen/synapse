@@ -126,10 +126,15 @@ def delight_skin_plate(rgb01: np.ndarray) -> np.ndarray:
 
 
 def _height_to_tangent_normal(height: np.ndarray, strength: float) -> np.ndarray:
+    """Convert top-down image heightfield to canonical OpenGL +Y tangent-space normal map.
+
+    In top-down image coordinates (row 0 = top), ``gy = dh/dy_down = -dh/dY_up``, so
+    canonical OpenGL +Y normal is ``(-dh/dx, -dh/dY_up, 1) = (-gx, +gy, 1)``.
+    """
     h = np.asarray(height, dtype=np.float32)
     gy, gx = np.gradient(h)
     nx = -gx * float(strength)
-    ny = -gy * float(strength)
+    ny = gy * float(strength)
     nz = np.ones_like(h, dtype=np.float32)
     n = np.stack([nx, ny, nz], axis=-1)
     norms = np.linalg.norm(n, axis=-1, keepdims=True)
@@ -293,8 +298,8 @@ def bake_dual_pose_skin_detail(
     groove_depth = np.clip(-compress_height * 4.5, 0.0, 0.75)
     compress_cavity = (1.0 - groove_depth).astype(np.float32)
 
-    # Poisson height integration via FaceTex Frankot-Chellappa solver, clamped to NEG-SW07 ceiling.
-    height_01 = _frankot_chellappa_height(base_normal)
+    # Poisson height integration via FaceTex Frankot-Chellappa solver (top-down OpenGL +Y normals), clamped to NEG-SW07 ceiling.
+    height_01 = _frankot_chellappa_height(base_normal, y_down=True)
     displacement_mm = ((height_01 - 0.5) * 2.0 * float(cfg.displacement_max_mm)).astype(np.float32)
     displacement_mm = np.clip(displacement_mm, -cfg.displacement_max_mm, cfg.displacement_max_mm)
 

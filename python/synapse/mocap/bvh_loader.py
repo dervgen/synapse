@@ -16,6 +16,12 @@ from pathlib import Path
 import numpy as np
 
 from synapse.errors import AssetNotFoundError, ContractValidationError
+from synapse.mocap._fk_math import (
+    _extract_proper_rotation_so3 as _extract_proper_rotation_so3,
+)
+from synapse.mocap._fk_math import (
+    _mat3_to_q as _mat3_to_q,
+)
 from synapse.mocap.glb_anim_injector import _parse_glb_chunks, _read_accessor
 from synapse.mocap.motion_extract import (
     SMPL22_JOINT_NAMES,
@@ -106,35 +112,6 @@ def _q_to_mat3(q: np.ndarray) -> np.ndarray:
         ],
         dtype=np.float64,
     )
-
-
-def _mat3_to_q(m: np.ndarray) -> np.ndarray:
-    tr = float(m[0, 0] + m[1, 1] + m[2, 2])
-    if tr > 0.0:
-        s = math.sqrt(tr + 1.0) * 2.0
-        w = 0.25 * s
-        x = (m[2, 1] - m[1, 2]) / s
-        y = (m[0, 2] - m[2, 0]) / s
-        z = (m[1, 0] - m[0, 1]) / s
-    elif m[0, 0] > m[1, 1] and m[0, 0] > m[2, 2]:
-        s = math.sqrt(1.0 + m[0, 0] - m[1, 1] - m[2, 2]) * 2.0
-        w = (m[2, 1] - m[1, 2]) / s
-        x = 0.25 * s
-        y = (m[0, 1] + m[1, 0]) / s
-        z = (m[0, 2] + m[2, 0]) / s
-    elif m[1, 1] > m[2, 2]:
-        s = math.sqrt(1.0 + m[1, 1] - m[0, 0] - m[2, 2]) * 2.0
-        w = (m[0, 2] - m[2, 0]) / s
-        x = (m[0, 1] + m[1, 0]) / s
-        y = 0.25 * s
-        z = (m[1, 2] + m[2, 1]) / s
-    else:
-        s = math.sqrt(1.0 + m[2, 2] - m[0, 0] - m[1, 1]) * 2.0
-        w = (m[1, 0] - m[0, 1]) / s
-        x = (m[0, 2] + m[2, 0]) / s
-        y = (m[1, 2] + m[2, 1]) / s
-        z = 0.25 * s
-    return _q_norm(np.array([x, y, z, w], dtype=np.float64))
 
 
 def _euler_channels_to_quat(channels: tuple[str, ...], vals: np.ndarray) -> np.ndarray:
@@ -693,10 +670,8 @@ def extract_glb_animation_gt(
         for j_i, jn in enumerate(j_nodes):
             m = _resolve_node_world(jn, node_parents, lm, wm)
             world_pos[f, j_i] = m[:3, 3].astype(np.float32)
-            # Extract orthonormal rotation from 3x3 upper block (removes uniform Armature scale)
-            cols = m[:3, :3]
-            c_norms = np.maximum(np.linalg.norm(cols, axis=0, keepdims=True), 1e-8)
-            world_rots[f, j_i] = _mat3_to_q(cols / c_norms)
+            # Reflection-safe polar extraction into proper SO(3) (det = +1) before quat conversion
+            world_rots[f, j_i] = _mat3_to_q(_extract_proper_rotation_so3(m[:3, :3]))
 
     # Convert world rotations -> local rotations in joint tree
     local_rots = np.zeros((num_frames, len(j_nodes), 4), dtype=np.float32)

@@ -19,6 +19,7 @@ import numpy as np
 from synapse.errors import AssetNotFoundError, ContractValidationError
 from synapse.io.glb import parse_glb_chunks
 from synapse.mocap._retargeting_math import (
+    _apply_armature_ancestors_to_rest,
     _compute_world_rest_positions,
     _compute_world_rest_rotations,
     _q_conj,
@@ -44,8 +45,10 @@ class SkeletonRigSpec:
     rest_local_positions: np.ndarray  # (J, 3) float32 in world-scale metres
     rest_local_rotations_xyzw: np.ndarray  # (J, 4) float32
     node_indices: tuple[int, ...] = ()  # Optional glTF node indices per joint
-    armature_scale: float = 1.0  # Uniform scale of non-joint ancestor Armature node(s)
+    armature_scale: float = 1.0  # Signed/uniform scale of non-joint ancestor Armature node(s)
     armature_rotation_xyzw: tuple[float, float, float, float] = (0.0, 0.0, 0.0, 1.0)
+    armature_scale_xyz: tuple[float, float, float] = (1.0, 1.0, 1.0)
+    armature_det_sign: float = 1.0
 
 
 @dataclass(frozen=True)
@@ -227,7 +230,7 @@ def extract_glb_skeleton_spec(glb_path: str | Path) -> SkeletonRigSpec:
                 (q / qn) if qn > 1e-8 else np.array([0.0, 0.0, 0.0, 1.0], dtype=np.float32)
             )
 
-    # Accumulate uniform scale & rotation from non-joint ancestor Armature nodes (e.g. Mixamo 0.01 cm->m & -90deg X)
+    # Accumulate exact signed scale, rotation, and reflection from non-joint ancestor Armature nodes.
     root_j = next((i for i, p_i in enumerate(parents) if p_i < 0), 0)
     ancestors: list[int] = []
     cur_anc = node_parent.get(joint_node_ids[root_j], -1)
@@ -236,30 +239,9 @@ def extract_glb_skeleton_spec(glb_path: str | Path) -> SkeletonRigSpec:
         ancestors.append(cur_anc)
         cur_anc = node_parent.get(cur_anc, -1)
         steps += 1
-    arm_scale = 1.0
-    arm_rot = np.array([0.0, 0.0, 0.0, 1.0], dtype=np.float64)
-    for anc_id in reversed(ancestors):
-        anc_nd = nodes[anc_id]
-        if "scale" in anc_nd:
-            s_vec = np.asarray(anc_nd["scale"], dtype=np.float64)[:3]
-            s_mean = float(np.mean(np.abs(s_vec)))
-            if s_mean > 1e-6:
-                arm_scale *= s_mean
-        if "rotation" in anc_nd:
-            rq = _q_norm(np.asarray(anc_nd["rotation"], dtype=np.float64)[:4])
-            arm_rot = _q_norm(_q_mul(arm_rot, rq))
 
-    # Convert rest_local_positions into world metres and rotate root rest offset into Y-up world space
-    rest_pos = (rest_pos * np.float32(arm_scale)).astype(np.float32)
-    # Apply armature rotation to root joint rest orientation & root rest position
-    # so retargeting & Zero-Slip IK operate purely in Y-up world metres.
-    r_qv = arm_rot[:3]
-    r_qw = float(arm_rot[3])
-    rp_v = rest_pos[root_j].astype(np.float64)
-    t_tmp = 2.0 * np.cross(r_qv, rp_v)
-    rest_pos[root_j] = (rp_v + r_qw * t_tmp + np.cross(r_qv, t_tmp)).astype(np.float32)
-    rest_rot[root_j] = _q_norm(_q_mul(arm_rot, rest_rot[root_j].astype(np.float64))).astype(
-        np.float32
+    rest_pos, rest_rot, arm_scale, arm_rot, arm_scale_vec, arm_det_sign = (
+        _apply_armature_ancestors_to_rest(nodes, ancestors, root_j, rest_pos, rest_rot)
     )
 
     is_mixamo = any("mixamorig" in n.lower() for n in names)
@@ -278,6 +260,12 @@ def extract_glb_skeleton_spec(glb_path: str | Path) -> SkeletonRigSpec:
             float(arm_rot[2]),
             float(arm_rot[3]),
         ),
+        armature_scale_xyz=(
+            float(arm_scale_vec[0]),
+            float(arm_scale_vec[1]),
+            float(arm_scale_vec[2]),
+        ),
+        armature_det_sign=float(arm_det_sign),
     )
 
 

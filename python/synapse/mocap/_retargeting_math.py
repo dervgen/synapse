@@ -192,3 +192,146 @@ def _compute_world_rest_rotations(
     for j in range(j_count):
         _resolve(j)
     return world_r
+
+
+def _quat_to_rot3(q_xyzw: np.ndarray) -> np.ndarray:
+    x, y, z, w = _q_norm(np.asarray(q_xyzw, dtype=np.float64))
+    return np.array(
+        [
+            [1.0 - 2.0 * (y * y + z * z), 2.0 * (x * y - z * w), 2.0 * (x * z + y * w)],
+            [2.0 * (x * y + z * w), 1.0 - 2.0 * (x * x + z * z), 2.0 * (y * z - x * w)],
+            [2.0 * (x * z - y * w), 2.0 * (y * z + x * w), 1.0 - 2.0 * (x * x + y * y)],
+        ],
+        dtype=np.float64,
+    )
+
+
+def _rot3_to_quat_xyzw(r_mat: np.ndarray) -> np.ndarray:
+    u_m, _, vt_m = np.linalg.svd(r_mat)
+    r_so3 = u_m @ vt_m
+    if float(np.linalg.det(r_so3)) < 0.0:
+        u_m[:, -1] *= -1.0
+        r_so3 = u_m @ vt_m
+    tr = float(r_so3[0, 0] + r_so3[1, 1] + r_so3[2, 2])
+    if tr > 0.0:
+        s = math.sqrt(max(tr + 1.0, 1e-12)) * 2.0
+        q_out = np.array(
+            [
+                (r_so3[2, 1] - r_so3[1, 2]) / s,
+                (r_so3[0, 2] - r_so3[2, 0]) / s,
+                (r_so3[1, 0] - r_so3[0, 1]) / s,
+                0.25 * s,
+            ],
+            dtype=np.float64,
+        )
+    elif r_so3[0, 0] > r_so3[1, 1] and r_so3[0, 0] > r_so3[2, 2]:
+        s = math.sqrt(max(1.0 + r_so3[0, 0] - r_so3[1, 1] - r_so3[2, 2], 1e-12)) * 2.0
+        q_out = np.array(
+            [
+                0.25 * s,
+                (r_so3[0, 1] + r_so3[1, 0]) / s,
+                (r_so3[0, 2] + r_so3[2, 0]) / s,
+                (r_so3[2, 1] - r_so3[1, 2]) / s,
+            ],
+            dtype=np.float64,
+        )
+    elif r_so3[1, 1] > r_so3[2, 2]:
+        s = math.sqrt(max(1.0 + r_so3[1, 1] - r_so3[0, 0] - r_so3[2, 2], 1e-12)) * 2.0
+        q_out = np.array(
+            [
+                (r_so3[0, 1] + r_so3[1, 0]) / s,
+                0.25 * s,
+                (r_so3[1, 2] + r_so3[2, 1]) / s,
+                (r_so3[0, 2] - r_so3[2, 0]) / s,
+            ],
+            dtype=np.float64,
+        )
+    else:
+        s = math.sqrt(max(1.0 + r_so3[2, 2] - r_so3[0, 0] - r_so3[1, 1], 1e-12)) * 2.0
+        q_out = np.array(
+            [
+                (r_so3[0, 2] + r_so3[2, 0]) / s,
+                (r_so3[1, 2] + r_so3[2, 1]) / s,
+                0.25 * s,
+                (r_so3[1, 0] - r_so3[0, 1]) / s,
+            ],
+            dtype=np.float64,
+        )
+    return _q_norm(q_out)
+
+
+def _apply_armature_ancestors_to_rest(
+    nodes: list[dict[str, object]],
+    ancestors: list[int],
+    root_j: int,
+    rest_pos: np.ndarray,
+    rest_rot: np.ndarray,
+) -> tuple[np.ndarray, np.ndarray, float, np.ndarray, np.ndarray, float]:
+    """Accumulate signed Armature scale, rotation, and reflection onto rest pose."""
+    arm_lin3 = np.eye(3, dtype=np.float64)
+    arm_scale_vec = np.ones(3, dtype=np.float64)
+    arm_rot = np.array([0.0, 0.0, 0.0, 1.0], dtype=np.float64)
+    has_matrix_ancestor = False
+    for anc_id in reversed(ancestors):
+        anc_nd = nodes[anc_id]
+        if "matrix" in anc_nd:
+            has_matrix_ancestor = True
+            m_anc = np.asarray(anc_nd["matrix"], dtype=np.float64).reshape(4, 4).T
+            arm_lin3 = arm_lin3 @ m_anc[:3, :3]
+        else:
+            r_anc = np.eye(3, dtype=np.float64)
+            s_anc = np.ones(3, dtype=np.float64)
+            if "rotation" in anc_nd:
+                rq = _q_norm(np.asarray(anc_nd["rotation"], dtype=np.float64)[:4])
+                r_anc = _quat_to_rot3(rq)
+                arm_rot = _q_norm(_q_mul(arm_rot, rq))
+            if "scale" in anc_nd:
+                s_raw = np.asarray(anc_nd["scale"], dtype=np.float64)[:3]
+                if bool(np.all(np.isfinite(s_raw))) and float(np.max(np.abs(s_raw))) > 1e-8:
+                    s_anc = s_raw
+                    arm_scale_vec = arm_scale_vec * s_anc
+            arm_lin3 = arm_lin3 @ (r_anc * s_anc[None, :])
+
+    det_lin = float(np.linalg.det(arm_lin3))
+    arm_det_sign = -1.0 if det_lin < 0.0 else 1.0
+    if has_matrix_ancestor:
+        col_norms = np.linalg.norm(arm_lin3, axis=0)
+        arm_scale_vec = np.where(col_norms > 1e-8, col_norms, 1.0)
+        if arm_det_sign < 0.0:
+            arm_scale_vec[0] = -arm_scale_vec[0]
+        denom = np.where(np.abs(arm_scale_vec) > 1e-8, arm_scale_vec, 1.0)[None, :]
+        arm_rot = _rot3_to_quat_xyzw(arm_lin3 / denom)
+    elif arm_det_sign < 0.0:
+        arm_rot = _q_norm(arm_rot)
+
+    scale_mag = float(np.mean(np.abs(arm_scale_vec)))
+    arm_scale = (scale_mag if scale_mag > 1e-6 else 1.0) * arm_det_sign
+
+    rest_pos_f64 = rest_pos.astype(np.float64)
+    if arm_det_sign < 0.0 or not np.allclose(arm_scale_vec, arm_scale_vec[0], rtol=1e-4, atol=1e-6):
+        rest_pos_world = rest_pos_f64 * arm_scale_vec[None, :]
+        rest_pos_world[root_j] = arm_lin3 @ rest_pos_f64[root_j]
+        out_pos = rest_pos_world.astype(np.float32)
+    else:
+        out_pos = (rest_pos_f64 * abs(arm_scale)).astype(np.float32)
+        out_pos[root_j] = _q_rot_vec(arm_rot, out_pos[root_j].astype(np.float64)).astype(np.float32)
+
+    out_rot = rest_rot.copy()
+    if arm_det_sign < 0.0:
+        s_signs = np.where(arm_scale_vec < 0.0, -1.0, 1.0)
+        q_root = out_rot[root_j].astype(np.float64)
+        q_conj_refl = np.array(
+            [
+                arm_det_sign * s_signs[0] * q_root[0],
+                arm_det_sign * s_signs[1] * q_root[1],
+                arm_det_sign * s_signs[2] * q_root[2],
+                q_root[3],
+            ],
+            dtype=np.float64,
+        )
+        out_rot[root_j] = _q_norm(_q_mul(arm_rot, q_conj_refl)).astype(np.float32)
+    else:
+        out_rot[root_j] = _q_norm(_q_mul(arm_rot, out_rot[root_j].astype(np.float64))).astype(
+            np.float32
+        )
+    return out_pos, out_rot, arm_scale, arm_rot, arm_scale_vec, arm_det_sign

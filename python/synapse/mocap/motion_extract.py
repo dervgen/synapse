@@ -330,6 +330,8 @@ def _synthesize_oracle_motion(
     )
 
     focal = float(max(width, height)) * 1.15
+    from synapse.render_core.coord_bridge import CoordConvention
+
     extrinsics: list[CameraExtrinsics] = []
     for i in range(t_count):
         # Static frontal-3/4 tripod camera looking at origin from z = +3.8m, y = 1.15m
@@ -345,6 +347,7 @@ def _synthesize_oracle_motion(
                 position=cam_pos,
                 rotation_matrix=rot_mat,
                 yaw_rad=0.0,
+                convention=CoordConvention.DERVGEN_CANONICAL,
             )
         )
     cam_traj = CameraTrajectory(
@@ -362,6 +365,7 @@ def _synthesize_oracle_motion(
         ground_plane_normal=np.array([0.0, 1.0, 0.0], dtype=np.float32),
         ground_height_m=0.0,
         reprojection_error_px=0.0,
+        convention=CoordConvention.DERVGEN_CANONICAL,
     )
     return kin, cam_traj
 
@@ -429,6 +433,9 @@ def _camera_trajectory_from_dict(raw: dict[str, Any]) -> CameraTrajectory:
     g_norm = np.asarray(
         align.get("ground_plane_normal", [0.0, 1.0, 0.0]), dtype=np.float32
     ).reshape(3)
+    from synapse.render_core.coord_bridge import CoordConvention, normalize_coord_convention
+
+    conv = normalize_coord_convention(raw.get("convention", CoordConvention.DERVGEN_CANONICAL))
     return CameraTrajectory(
         frame_count=int(raw.get("frame_count", len(ext_list))),
         intrinsics=intr,
@@ -437,6 +444,7 @@ def _camera_trajectory_from_dict(raw: dict[str, Any]) -> CameraTrajectory:
         ground_plane_normal=g_norm,
         ground_height_m=float(align.get("ground_height_m", 0.0)),
         reprojection_error_px=float(align.get("average_reprojection_error_px", 0.0)),
+        convention=conv,
     )
 
 

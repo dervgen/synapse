@@ -110,7 +110,7 @@ def build_canonical_camera_pose(
 
 
 def _camera_basis(pose: PinholeCameraPose) -> tuple[NDArray[np.float64], NDArray[np.float64]]:
-    """Return ``(eye_world, R_world_to_cam)`` with camera looking along ``+Z_cam``."""
+    """Return ``(eye_world, R_world_to_cam)`` in canonical right-handed SO(3) (+X right, +Y up, -Z fwd)."""
     yaw = math.radians(pose.yaw_deg)
     pitch = math.radians(max(-89.5, min(89.5, pose.pitch_deg)))
     roll = math.radians(pose.roll_deg)
@@ -143,7 +143,8 @@ def _camera_basis(pose: PinholeCameraPose) -> tuple[NDArray[np.float64], NDArray
         up_r = -sr * right + cr * up
         right, up = right_r, up_r
 
-    rot = np.stack([right, up, forward], axis=0)  # rows: +X_cam right, +Y_cam up, +Z_cam forward
+    # Canonical right-handed SO(3) basis (det = +1): +X right, +Y up, -Z forward (row 2 = -forward).
+    rot = np.stack([right, up, -forward], axis=0)
     return eye, rot
 
 
@@ -187,13 +188,14 @@ def render_mesh_view(
     idx = np.asarray(mesh.indices, dtype=np.int64)
 
     eye, rot = _camera_basis(pose)
-    cam_pts = (pos - eye[None, :]) @ rot.T  # (V, 3): x right, y up, z forward
+    cam_pts = (pos - eye[None, :]) @ rot.T  # (V, 3): canonical +X right, +Y up, -Z forward
 
     f_px = 0.5 * float(h) / max(math.tan(math.radians(pose.fov_deg) * 0.5), 1e-5)
     cx = 0.5 * float(w - 1)
     cy = 0.5 * float(h - 1)
 
-    z_safe = np.maximum(cam_pts[:, 2], 1e-5)
+    depth_fwd = -cam_pts[:, 2]
+    z_safe = np.maximum(depth_fwd, 1e-5)
     u_px = cx + f_px * (cam_pts[:, 0] / z_safe)
     v_px = cy - f_px * (cam_pts[:, 1] / z_safe)
 
@@ -223,9 +225,9 @@ def render_mesh_view(
     rough = float(np.clip(mesh.roughness_factor, 0.04, 1.0))
     spec_pow = max(4.0, 2.0 / (rough * rough) - 2.0)
 
-    z0 = cam_pts[idx[:, 0], 2]
-    z1 = cam_pts[idx[:, 1], 2]
-    z2 = cam_pts[idx[:, 2], 2]
+    z0 = depth_fwd[idx[:, 0]]
+    z1 = depth_fwd[idx[:, 1]]
+    z2 = depth_fwd[idx[:, 2]]
     x0, y0 = u_px[idx[:, 0]], v_px[idx[:, 0]]
     x1, y1 = u_px[idx[:, 1]], v_px[idx[:, 1]]
     x2, y2 = u_px[idx[:, 2]], v_px[idx[:, 2]]

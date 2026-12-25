@@ -16,6 +16,7 @@ from typing import Any
 import numpy as np
 
 from synapse.errors import ContractValidationError
+from synapse.mocap._fk_math import topological_joint_order
 from synapse.mocap.retargeting import SkeletonRigSpec, extract_glb_skeleton_spec
 from synapse.mocap.types import MeshGeometry, MocapKinematics
 
@@ -233,7 +234,8 @@ def inject_motion_into_glb(
     channels: list[dict[str, Any]] = []
 
     root_rig_j = next((i for i, p_i in enumerate(rig_spec.parent_indices) if p_i < 0), 0)
-    arm_scale = max(float(rig_spec.armature_scale), 1e-6)
+    arm_scale_xyz = np.asarray(rig_spec.armature_scale_xyz, dtype=np.float64)
+    arm_scale_xyz = np.where(np.abs(arm_scale_xyz) > 1e-6, arm_scale_xyz, 1.0)
     arm_q = np.asarray(rig_spec.armature_rotation_xyzw, dtype=np.float64)
     arm_q_inv = np.array([-arm_q[0], -arm_q[1], -arm_q[2], arm_q[3]], dtype=np.float64)
 
@@ -262,7 +264,7 @@ def inject_motion_into_glb(
         if rt.shape == (t_count, 3) and bool(np.all(np.isfinite(rt))):
             rt_local = np.empty((t_count, 3), dtype=np.float32)
             for f in range(t_count):
-                rt_local[f] = (_rot_vec_inv(rt[f]) / arm_scale).astype(np.float32)
+                rt_local[f] = (_rot_vec_inv(rt[f]) / arm_scale_xyz).astype(np.float32)
             trans_acc = _append_accessor(doc, bin_data, rt_local, acc_type="VEC3")
             s_idx = len(samplers)
             samplers.append({"input": time_acc_idx, "interpolation": "LINEAR", "output": trans_acc})
@@ -440,6 +442,30 @@ def extract_glb_skinned_mesh(glb_path: str | Path) -> GlbSkinnedMeshData:
             acc = acc @ _node_local_mat4(nodes[cid])
         return acc
 
+    # Ensure strict topological ordering (parent index < child index) across joints, IBMs, and skinning.
+    topo_order = topological_joint_order(rig_spec.parent_indices)
+    old_to_new_joint = np.empty(n_joints, dtype=np.int32)
+    for new_j, old_j in enumerate(topo_order):
+        old_to_new_joint[old_j] = new_j
+    if topo_order != list(range(n_joints)):
+        new_parents = tuple(
+            int(old_to_new_joint[p]) if 0 <= int(p) < n_joints else -1
+            for p in (rig_spec.parent_indices[old_j] for old_j in topo_order)
+        )
+        rig_spec = SkeletonRigSpec(
+            convention=rig_spec.convention,
+            joint_names=tuple(rig_spec.joint_names[old_j] for old_j in topo_order),
+            parent_indices=new_parents,
+            rest_local_positions=rig_spec.rest_local_positions[topo_order].copy(),
+            rest_local_rotations_xyzw=rig_spec.rest_local_rotations_xyzw[topo_order].copy(),
+            node_indices=tuple(rig_spec.node_indices[old_j] for old_j in topo_order),
+            armature_scale=rig_spec.armature_scale,
+            armature_rotation_xyzw=rig_spec.armature_rotation_xyzw,
+            armature_scale_xyz=rig_spec.armature_scale_xyz,
+            armature_det_sign=rig_spec.armature_det_sign,
+        )
+        ibms = ibms[topo_order].copy()
+
     # Compute exact glTF 2.0 spec bind-pose skinning matrices:
     # M_skin_bind[j] = M_joint_world_bind[j] @ IBM_raw[j]
     # Per glTF 2.0 §3.7.3.2, skinned mesh node transforms are ignored and vertices are
@@ -448,6 +474,21 @@ def extract_glb_skinned_mesh(glb_path: str | Path) -> GlbSkinnedMeshData:
     for j_i, nid in enumerate(rig_spec.node_indices):
         m_joint_w = _node_world_mat4(int(nid))
         skin_bind_mats[j_i] = m_joint_w @ ibms[j_i].astype(np.float64)
+
+    def _cofactor_3x3_batch(mats3: np.ndarray) -> np.ndarray:
+        """Vectorized 3x3 cofactor matrices for shape ``(V, 3, 3)`` (exact M^{-T} * det(M))."""
+        m = mats3
+        c = np.empty_like(m)
+        c[:, 0, 0] = m[:, 1, 1] * m[:, 2, 2] - m[:, 1, 2] * m[:, 2, 1]
+        c[:, 0, 1] = -(m[:, 1, 0] * m[:, 2, 2] - m[:, 1, 2] * m[:, 2, 0])
+        c[:, 0, 2] = m[:, 1, 0] * m[:, 2, 1] - m[:, 1, 1] * m[:, 2, 0]
+        c[:, 1, 0] = -(m[:, 0, 1] * m[:, 2, 2] - m[:, 0, 2] * m[:, 2, 1])
+        c[:, 1, 1] = m[:, 0, 0] * m[:, 2, 2] - m[:, 0, 2] * m[:, 2, 0]
+        c[:, 1, 2] = -(m[:, 0, 0] * m[:, 2, 1] - m[:, 0, 1] * m[:, 2, 0])
+        c[:, 2, 0] = m[:, 0, 1] * m[:, 1, 2] - m[:, 0, 2] * m[:, 1, 1]
+        c[:, 2, 1] = -(m[:, 0, 0] * m[:, 1, 2] - m[:, 0, 2] * m[:, 1, 0])
+        c[:, 2, 2] = m[:, 0, 0] * m[:, 1, 1] - m[:, 0, 1] * m[:, 1, 0]
+        return c
 
     all_pos: list[np.ndarray] = []
     all_nrm: list[np.ndarray] = []
@@ -475,13 +516,14 @@ def extract_glb_skinned_mesh(glb_path: str | Path) -> GlbSkinnedMeshData:
                 else np.zeros((nv, 2), dtype=np.float32)
             )
             if "JOINTS_0" in attrs and "WEIGHTS_0" in attrs:
-                ji = _read_accessor(doc, bin_data, int(attrs["JOINTS_0"])).astype(np.int32)
+                ji_raw = _read_accessor(doc, bin_data, int(attrs["JOINTS_0"])).astype(np.int32)
                 jw = _read_accessor(doc, bin_data, int(attrs["WEIGHTS_0"])).astype(np.float32)
+                ji_clamped = np.clip(ji_raw, 0, max(0, n_joints - 1))
+                ji = old_to_new_joint[ji_clamped] if n_joints > 0 else ji_clamped
             else:
                 ji = np.zeros((nv, 4), dtype=np.int32)
                 jw = np.tile(np.array([[1.0, 0.0, 0.0, 0.0]], dtype=np.float32), (nv, 1))
-            # Clamp joint indices and normalize weights
-            ji = np.clip(ji, 0, max(0, n_joints - 1))
+            # Normalize weights
             wsum = np.sum(jw, axis=1, keepdims=True)
             jw = np.where(
                 wsum > 1e-6,
@@ -492,10 +534,15 @@ def extract_glb_skinned_mesh(glb_path: str | Path) -> GlbSkinnedMeshData:
             # Vectorized bind-pose LBS bringing raw vertices/normals into exact Y-up world metres
             mats_4 = skin_bind_mats[ji]  # (V, 4, 4, 4)
             blended_m = np.einsum("vk,vkij->vij", jw.astype(np.float64), mats_4)  # (V, 4, 4)
-            pos = (
-                np.einsum("vij,vj->vi", blended_m[:, :3, :3], pos_raw) + blended_m[:, :3, 3]
-            ).astype(np.float32)
-            nrm_t = np.einsum("vij,vj->vi", blended_m[:, :3, :3], nrm_raw)
+            lin3 = blended_m[:, :3, :3]
+            pos = (np.einsum("vij,vj->vi", lin3, pos_raw) + blended_m[:, :3, 3]).astype(np.float32)
+
+            # Reflection-safe inverse-transpose normal transform: normalize(sign(det(M)) * cof(M) @ n)
+            dets = np.linalg.det(lin3)
+            det_signs = np.where(dets < 0.0, -1.0, 1.0)
+            cof3 = _cofactor_3x3_batch(lin3)
+            nrm_mat = cof3 * det_signs[:, None, None]
+            nrm_t = np.einsum("vij,vj->vi", nrm_mat, nrm_raw)
             n_len = np.linalg.norm(nrm_t, axis=-1, keepdims=True)
             nrm = np.where(
                 n_len > 1e-8, nrm_t / np.maximum(n_len, 1e-8), np.array([[0.0, 1.0, 0.0]])
@@ -510,7 +557,13 @@ def extract_glb_skinned_mesh(glb_path: str | Path) -> GlbSkinnedMeshData:
             tri_cnt = len(idx) // 3
             if tri_cnt == 0:
                 continue
-            tris = idx[: tri_cnt * 3].reshape(tri_cnt, 3) + v_offset
+            tris_local = idx[: tri_cnt * 3].reshape(tri_cnt, 3).copy()
+            # Flip winding (i1 <-> i2) for triangles whose bind-pose skin transform reflects (det < 0)
+            tri_det_mean = np.mean(dets[tris_local], axis=1)
+            refl_mask = tri_det_mean < 0.0
+            if np.any(refl_mask):
+                tris_local[refl_mask] = tris_local[refl_mask][:, [0, 2, 1]]
+            tris = tris_local + v_offset
 
             all_pos.append(pos)
             all_nrm.append(nrm)

@@ -11,6 +11,7 @@ from typing import Any
 
 import numpy as np
 
+from synapse.errors import CoordConventionMismatchError as CoordConventionMismatchError
 from synapse.mocap.types import (
     CameraExtrinsics as CameraExtrinsics,
 )
@@ -26,15 +27,22 @@ from synapse.mocap.types import (
 from synapse.mocap.types import (
     MocapKinematics as MocapKinematics,
 )
+from synapse.mocap.types import (
+    convert_camera_trajectory as convert_camera_trajectory,
+)
+from synapse.render_core.coord_bridge import CoordConvention as CoordConvention
 
 __all__ = [
     "CameraExtrinsics",
     "CameraTrajectory",
+    "CoordConvention",
+    "CoordConventionMismatchError",
     "DelightResult",
     "FootContactInterval",
     "MeshGeometry",
     "MocapKinematics",
     "ReconResult",
+    "convert_camera_trajectory",
 ]
 
 

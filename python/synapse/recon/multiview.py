@@ -510,7 +510,9 @@ class MultiViewInitializer:
                 ],
                 axis=-1,
             )
-            T = cameras[vi].transform.astype(np.float64)
+            from synapse.recon._multiview_tsdf import _camera_w2c_opencv
+
+            T = _camera_w2c_opencv(cameras[vi])
             R = T[:3, :3]
             t = T[:3, 3]
             world_pts = (R.T @ (cam_pts - t).T).T

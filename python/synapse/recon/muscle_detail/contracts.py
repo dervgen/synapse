@@ -292,12 +292,12 @@ def validate_muscle_fiber_envelope(
 
 
 class PoseSpaceRbfTargetSpec(_AetherWireModel):
-    """Quaternion geodesic Gaussian RBF corrective driver mirroring ``muscle_tissue_ir.h``."""
+    """Quaternion geodesic Gaussian RBF corrective driver mirroring ``aether@0.55`` ``xyzw``."""
 
     name: str = Field(..., min_length=1)
     driver_bone_index: int = Field(default=0, ge=0, le=102)
     target_index: int = Field(default=0, ge=0)
-    reference_quat_wxyz: tuple[float, float, float, float] = (1.0, 0.0, 0.0, 0.0)
+    reference_quat_xyzw: tuple[float, float, float, float] = (0.0, 0.0, 0.0, 1.0)
     gaussian_radius_rad: float = Field(default=0.75, gt=1e-4)
     activation_threshold: float = Field(default=0.02, ge=0.0, lt=1.0)
     attack_tau_sec: float = Field(default=0.04, ge=0.0)
@@ -307,9 +307,9 @@ class PoseSpaceRbfTargetSpec(_AetherWireModel):
 
     @model_validator(mode="after")
     def _validate_rbf(self) -> PoseSpaceRbfTargetSpec:
-        _ensure_finite_vec(self.reference_quat_wxyz, "reference_quat_wxyz")
-        if sum(c * c for c in self.reference_quat_wxyz) <= 1e-6:
-            raise ValueError("reference_quat_wxyz must be a non-zero quaternion.")
+        _ensure_finite_vec(self.reference_quat_xyzw, "reference_quat_xyzw")
+        if sum(c * c for c in self.reference_quat_xyzw) <= 1e-6:
+            raise ValueError("reference_quat_xyzw must be a non-zero quaternion.")
         vals = (
             self.gaussian_radius_rad,
             self.activation_threshold,

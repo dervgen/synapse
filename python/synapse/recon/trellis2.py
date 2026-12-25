@@ -191,8 +191,8 @@ def _generate_mock_mesh(
             b = a + n_lon + 1
             c = b + 1
             d = a + 1
-            faces.append([a, b, c])
-            faces.append([a, c, d])
+            faces.append([a, c, b])
+            faces.append([a, d, c])
 
     faces_arr = np.array(faces, dtype=np.int32)
 

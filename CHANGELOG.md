@@ -1,10 +1,10 @@
 ---
 type: Guide
 title: "Changelog"
-description: "Synapse release changelog covering v3.6.0 through v9.0.2."
+description: "Synapse release changelog covering v3.6.0 through v9.2.0."
 tags: [synapse, changelog]
 status: active
-last_revised: "2026-12-19"
+last_revised: "2026-12-25"
 stale_after: 2027-11-19T00:00:00Z
 ---
 # Changelog
@@ -20,6 +20,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Roadmap Status**: Tracked as `status: draft` in [docs/plan-m104-m108-synapse-v9-1-consolidation-and-closure.md](docs/plan-m104-m108-synapse-v9-1-consolidation-and-closure.md) (referenced from `README.md` as the `v9.0.2 → v9.1` consolidation baseline); `PR-M104-01` through `PR-M108-02` (`#660–#681`) have landed on `main` ahead of the final `v9.1.0` / `dervgen-serving v1.2.0` release seal:
   - **Waves 1–3 (`M104–M106`)**: Static/security/strict-mypy gate remediation, `dervgen_serving` stub removal & sandbox/VRAM lock fixes, `synapse.io` Tier-0 demotion, Topic 04/08 & `video_legacy` isolation, `reverse`/`terrain`/`nb3-bridge` CLI + Stage + Schema wiring, monolith splits, and `PLAN-0236` model cleanup.
   - **Waves 4–5 (`M107–M108`, in progress)**: SSOT/RFC/OKF/Skill doc alignment (`#676–#679`), dead-skip cleanup & `reverse`/doc-link tests (`#680`), and manifest baseline hygiene, strict pytest markers & `FaceTex v2` defaults (`#681`).
+
+## [9.2.0] — 2026-12-25
+
+### Fixed & Changed (`PLAN-0311 Wave 1` · `PR-311-03` · `CM-P0-11`, `CM-P1-10`, `NEG-311-03`, Fence `F311-2`)
+- **Upstream & Quaternion Unification (`aether-py>=0.55.0`)**: Upgraded `aether-py` floor to `>=0.55.0` across root & `dervgen-serving`, and migrated `mocap/combat_tracking.py` (`sample_subframe_c2_continuous`) and `recon/muscle_detail/{contracts,fiber_fitter}.py` (`PoseSpaceRbfTargetSpec.reference_quat_xyzw`) to `aether@0.55.0` unified `xyzw` quaternions.
+- **Strongly-Typed `CameraTrajectory(convention=...)` & Zero Ad-Hoc `cv_to_gl` (`NEG-311-03`)**: Added `CoordConvention` & `CoordConventionMismatchError` (fail-closed `ExitCode 10`); canonical exporters (`usd_packager.py`, `recon/io.py`) fail closed if passed an `OPENCV` trajectory without `aether.coord.with_coord_system` / `to_convention()`; fixed left-handed `_camera_basis` (`det = +1`) in `morph/renderer.py`, convention-aware projection in `_multiview_tsdf.py` & `face_tex/fitting.py`, and explicit `rotation_space` / SO(3) checks in `camera_math.py`.
+- **FGPP `VULKAN_RH_ZO` Depth Metadata (`fgpp/frame.py`)**: Added explicit `depth_range` / `depth_direction` / `projection_convention` metadata so unflipped `[0, 1]` Vulkan projections are never misclassified as OpenGL `[-1, 1]` (halving `z_near`).
+- **3DGS & Niantic SPZ v2 (`recon/gltf_splat.py`)**: Aligned `encode_spz_payload`/`decode_spz_payload` with Niantic SPZ v2 (`gzip` + 16-byte `NGSP` v2 header + 24-bit fixed-point positions + uint8 log-scales/alphas/v2 rotations/bucketed SH) and added log-scale, sigmoid/logit opacity, and `aether.coord` COLMAP OpenCV ↔ canonical glTF position/quaternion/SH conversion in `.ply`/`.glb` I/O.
+- **Mesh Winding, OpenGL `+Y` Normals & UV V-Flip**: Fixed CW inside-out meshes (`morph/glb_io.py`, `recon/trellis2.py`, `recon/usd_packager.py` `StudioFloor`), fixed DirectX `-Y` → OpenGL `+Y` normal baking (`skin_detail/baker.py`, `extremity_baker.py`), flipped bottom-up UV maps to top-down PNGs/EXRs (`face_tex/packager.py`), and applied `1 - v` OpenUSD `primvars:st` conversion (`usd_packager.py`).
+- **Animation Reflection Safety (`det < 0`) & Joint Topological Ordering**: Preserved signed 3D ancestor scales/reflections in `retargeting.py`, added SVD SO(3) polar projection in `bvh_loader.py` (`_mat3_to_q` / `load_glb_animation_gt`), added reflection-safe inverse-transpose normal transform + reflected triangle winding flip + topological joint sorting in `glb_anim_injector.py` and `_fk_math.py`.
 
 ## [9.0.2] — 2026-12-13
 

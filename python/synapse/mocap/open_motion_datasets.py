@@ -339,6 +339,7 @@ def _build_camera_trajectory(
     world_rot_mat: np.ndarray | None = None,
     valid_mask: np.ndarray | None = None,
     max_frames: int | None = None,
+    convention: Any = None,
 ) -> CameraTrajectory | None:
     """Normalize ``(T, 4, 4)`` W2C extrinsics + ``(3, 3)`` K matrix into :class:`CameraTrajectory`."""
     if extrinsics_w2c is None and intrinsics_k is None:
@@ -357,6 +358,11 @@ def _build_camera_trajectory(
                 "cy": float(k[1, 2]),
             }
 
+    from synapse.render_core.coord_bridge import CoordConvention, normalize_coord_convention
+
+    cam_conv = (
+        normalize_coord_convention(convention) if convention is not None else CoordConvention.OPENCV
+    )
     ext_list: list[CameraExtrinsics] = []
     if extrinsics_w2c is not None:
         mats = np.asarray(extrinsics_w2c, dtype=np.float64)
@@ -374,17 +380,15 @@ def _build_camera_trajectory(
             m = mats[f_idx].copy()
             if r_w_t is not None:
                 m[:3, :3] = m[:3, :3] @ r_w_t
-            r = m[:3, :3]
-            t = m[:3, 3]
-            cam_pos = -(r.T @ t)
-            yaw = float(math.atan2(r[0, 2], r[2, 2]))
+            r, t = m[:3, :3], m[:3, 3]
             ext_list.append(
                 CameraExtrinsics(
                     frame=f_idx,
                     transform=m.astype(np.float32),
-                    position=cam_pos.astype(np.float32),
+                    position=(-(r.T @ t)).astype(np.float32),
                     rotation_matrix=r.astype(np.float32),
-                    yaw_rad=yaw,
+                    yaw_rad=float(math.atan2(r[0, 2], r[2, 2])),
+                    convention=cam_conv,
                 )
             )
 
@@ -392,6 +396,7 @@ def _build_camera_trajectory(
         frame_count=len(ext_list) if ext_list else frame_count,
         intrinsics=intr,
         extrinsics=ext_list,
+        convention=cam_conv,
     )
 
 

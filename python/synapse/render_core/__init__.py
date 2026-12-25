@@ -29,13 +29,20 @@ from synapse.render_core.conditions import (
 )
 from synapse.render_core.coord_bridge import (
     CANONICAL_COORDINATE_CONVENTION,
+    CoordConvention,
+    CoordConventionMismatchError,
     blender_zup_to_canonical,
     canonical_to_blender_zup,
     canonical_w2c_to_opencv,
+    convert_w2c_between_conventions,
     get_blender_zup_to_canonical_basis,
     get_opencv_to_canonical_basis,
     is_right_handed_basis,
+    normalize_coord_convention,
     opencv_w2c_to_canonical,
+    require_coord_convention,
+    to_aether_preset,
+    with_coord_system,
 )
 from synapse.render_core.mesh import MeshData, compact_mesh_vertices, load_obj
 from synapse.render_core.morphology import (
@@ -86,6 +93,8 @@ __all__ = [
     "CameraTrajectoryType",
     "ConditionLevel",
     "Conditions",
+    "CoordConvention",
+    "CoordConventionMismatchError",
     "MeshData",
     "MockVgBackend",
     "ProceduralMesh",
@@ -102,6 +111,7 @@ __all__ = [
     "canonical_w2c_to_opencv",
     "circular_structuring_element",
     "compact_mesh_vertices",
+    "convert_w2c_between_conventions",
     "downsample2x",
     "entity_hash",
     "gaussian_kernel_1d",
@@ -114,6 +124,7 @@ __all__ = [
     "load_obj",
     "look_at",
     "look_at_rotation",
+    "normalize_coord_convention",
     "opencv_w2c_to_canonical",
     "perspective_projection",
     "pose_from_view_matrix",
@@ -123,8 +134,11 @@ __all__ = [
     "rasterize_ortho_silhouette_mask",
     "rasterize_turntable_shaded_depth",
     "reconstruct_laplacian_pyramid",
+    "require_coord_convention",
     "separable_gaussian",
     "tag_software_clay_meta",
+    "to_aether_preset",
     "upsample2x",
     "view_matrix_from_pose",
+    "with_coord_system",
 ]

@@ -6,10 +6,19 @@ and intrinsic material de-lighting.
 
 from __future__ import annotations
 
+import math
 from dataclasses import dataclass, field
 from typing import Any, cast
 
 import numpy as np
+
+from synapse.errors import CoordConventionMismatchError
+from synapse.render_core.coord_bridge import (
+    CoordConvention,
+    convert_w2c_between_conventions,
+    normalize_coord_convention,
+    require_coord_convention,
+)
 
 
 @dataclass
@@ -18,10 +27,11 @@ class CameraExtrinsics:
 
     Attributes:
         frame: 0-indexed frame index.
-        transform: 4x4 homogeneous transformation matrix [R | t].
+        transform: 4x4 homogeneous transformation matrix [R | t] (world-to-camera).
         position: 3D camera position in world space (m).
         rotation_matrix: 3x3 rotation matrix in SO(3).
         yaw_rad: Camera yaw orientation in radians.
+        convention: Explicit coordinate convention tag (or None for untagged legacy input).
     """
 
     frame: int
@@ -29,15 +39,23 @@ class CameraExtrinsics:
     position: np.ndarray
     rotation_matrix: np.ndarray
     yaw_rad: float = 0.0
+    convention: CoordConvention | None = None
+
+    def __post_init__(self) -> None:
+        if self.convention is not None:
+            self.convention = normalize_coord_convention(self.convention)
 
     def to_dict(self) -> dict[str, Any]:
         """Serialize extrinsics to JSON-serializable dict."""
-        return {
+        payload: dict[str, Any] = {
             "frame": self.frame,
             "transform": self.transform.tolist(),
             "cam_pos_m": [round(float(x), 4) for x in self.position],
             "yaw_rad": round(float(self.yaw_rad), 4),
         }
+        if self.convention is not None:
+            payload["convention"] = self.convention.value
+        return payload
 
 
 @dataclass
@@ -52,6 +70,7 @@ class CameraTrajectory:
         ground_plane_normal: Estimated ground plane normal vector (3,).
         ground_height_m: Estimated ground plane elevation (m).
         reprojection_error_px: Average reprojection error in pixels.
+        convention: Explicit :class:`CoordConvention` / ``aether.coord.Preset`` tag.
     """
 
     frame_count: int
@@ -63,11 +82,35 @@ class CameraTrajectory:
     )
     ground_height_m: float = 0.0
     reprojection_error_px: float = 0.0
+    convention: CoordConvention = CoordConvention.DERVGEN_CANONICAL
+
+    def __post_init__(self) -> None:
+        self.convention = normalize_coord_convention(self.convention)
+
+    def require_convention(
+        self,
+        expected: CoordConvention | Any = CoordConvention.DERVGEN_CANONICAL,
+        *,
+        consumer: str = "canonical exporter",
+    ) -> CameraTrajectory:
+        """Fail-closed check ensuring this trajectory matches *expected* (NEG-311-03)."""
+        require_coord_convention(self.convention, expected, consumer=consumer)
+        return self
+
+    def to_convention(
+        self,
+        target: CoordConvention | Any = CoordConvention.DERVGEN_CANONICAL,
+        *,
+        frame: Any = None,
+    ) -> CameraTrajectory:
+        """Convert this trajectory to *target* convention via ``aether.coord.with_coord_system``."""
+        return convert_camera_trajectory(self, target=target, frame=frame)
 
     def to_dict(self) -> dict[str, Any]:
         """Serialize trajectory to JSON-compatible dictionary."""
         return {
             "frame_count": self.frame_count,
+            "convention": self.convention.value,
             "intrinsics": self.intrinsics,
             "metric_scale_alignment": {
                 "metric_scale": round(float(self.metric_scale), 4),
@@ -77,6 +120,80 @@ class CameraTrajectory:
             },
             "extrinsics": [ext.to_dict() for ext in self.extrinsics],
         }
+
+
+def convert_camera_trajectory(
+    trajectory: CameraTrajectory,
+    target: CoordConvention | Any = CoordConvention.DERVGEN_CANONICAL,
+    *,
+    frame: Any = None,
+) -> CameraTrajectory:
+    """Convert a :class:`CameraTrajectory` between coordinate conventions via ``aether.coord``."""
+    src = normalize_coord_convention(trajectory.convention)
+    dst = normalize_coord_convention(target)
+    converted_exts: list[CameraExtrinsics] = []
+    for ext in trajectory.extrinsics:
+        w2c_src = np.asarray(ext.transform, dtype=np.float64).reshape(4, 4)
+        w2c_dst = convert_w2c_between_conventions(w2c_src, src, dst, frame=frame)
+        rot_dst = w2c_dst[:3, :3].copy()
+        trans_dst = w2c_dst[:3, 3].copy()
+        pos_dst = -(rot_dst.T @ trans_dst)
+        # Forward optical axis in world space: -Z for canonical, +Z for OpenCV.
+        fwd_local = (
+            np.array([0.0, 0.0, 1.0], dtype=np.float64)
+            if dst == CoordConvention.OPENCV
+            else np.array([0.0, 0.0, -1.0], dtype=np.float64)
+        )
+        fwd_world = rot_dst.T @ fwd_local
+        yaw = float(
+            math.atan2(float(fwd_world[0]), float(fwd_world[2]))
+            if dst == CoordConvention.OPENCV
+            else math.atan2(-float(fwd_world[0]), -float(fwd_world[2]))
+        )
+        out_dtype = (
+            ext.transform.dtype if np.issubdtype(ext.transform.dtype, np.floating) else np.float64
+        )
+        converted_exts.append(
+            CameraExtrinsics(
+                frame=ext.frame,
+                transform=w2c_dst.astype(out_dtype),
+                position=pos_dst.astype(
+                    ext.position.dtype
+                    if np.issubdtype(ext.position.dtype, np.floating)
+                    else np.float64
+                ),
+                rotation_matrix=rot_dst.astype(
+                    ext.rotation_matrix.dtype
+                    if np.issubdtype(ext.rotation_matrix.dtype, np.floating)
+                    else np.float64
+                ),
+                yaw_rad=yaw,
+                convention=dst,
+            )
+        )
+
+    return CameraTrajectory(
+        frame_count=trajectory.frame_count,
+        intrinsics=dict(trajectory.intrinsics),
+        extrinsics=converted_exts,
+        metric_scale=trajectory.metric_scale,
+        ground_plane_normal=trajectory.ground_plane_normal.copy(),
+        ground_height_m=trajectory.ground_height_m,
+        reprojection_error_px=trajectory.reprojection_error_px,
+        convention=dst,
+    )
+
+
+__all__ = [
+    "CameraExtrinsics",
+    "CameraTrajectory",
+    "CoordConvention",
+    "CoordConventionMismatchError",
+    "FootContactInterval",
+    "MeshGeometry",
+    "MocapKinematics",
+    "convert_camera_trajectory",
+]
 
 
 @dataclass

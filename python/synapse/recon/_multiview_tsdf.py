@@ -6,16 +6,33 @@ from typing import TYPE_CHECKING
 
 import numpy as np
 
-from synapse.errors import ContractValidationError
+from synapse.errors import ContractValidationError, CoordConventionMismatchError
 from synapse.recon._multiview_mesh_ops import (
     _marching_cubes,
     _weld_vertices,
     refine_vertex_normals_from_multiview,
 )
 from synapse.recon.types import CameraExtrinsics, MeshGeometry
+from synapse.render_core.coord_bridge import CoordConvention, canonical_w2c_to_opencv
 
 if TYPE_CHECKING:
     from synapse.recon.multiview import MultiViewInitializer
+
+
+def _camera_w2c_opencv(cam: CameraExtrinsics) -> np.ndarray:
+    """Resolve a camera's 4x4 w2c matrix into OpenCV axes (+X right, +Y down, +Z forward)."""
+    t_mat = np.asarray(cam.transform, dtype=np.float64)
+    conv = cam.convention
+    if conv is None or conv == CoordConvention.OPENCV:
+        return t_mat
+    if conv == CoordConvention.DERVGEN_CANONICAL:
+        return canonical_w2c_to_opencv(t_mat)
+    raise CoordConventionMismatchError(
+        f"MultiViewInitializer TSDF/VisualHull requires OPENCV or DERVGEN_CANONICAL camera "
+        f"extrinsics, got {conv.value}.",
+        expected_convention=CoordConvention.OPENCV.value,
+        actual_convention=conv.value,
+    )
 
 
 def reconstruct_tsdf_volume(
@@ -134,7 +151,7 @@ def reconstruct_tsdf_volume(
         depth_map = depths[vi]
 
         # World → camera transform.
-        T = cam.transform.astype(np.float64)
+        T = _camera_w2c_opencv(cam)
         R = T[:3, :3]
         t = T[:3, 3]
         # Camera-space points.
@@ -407,7 +424,7 @@ def reconstruct_visual_hull_volume(
         cam = cameras[vi]
         mask = masks[vi]
 
-        T = cam.transform.astype(np.float64)
+        T = _camera_w2c_opencv(cam)
         R = T[:3, :3]
         t = T[:3, 3]
         cam_pts = (R @ world_pts.T).T + t

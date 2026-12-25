@@ -24,6 +24,7 @@ from typing import Any
 import numpy as np
 
 from synapse.recon.types import CameraExtrinsics, CameraTrajectory
+from synapse.render_core.coord_bridge import CoordConvention
 
 # ---------------------------------------------------------------------------
 # Image processing helpers (pure numpy, no OpenCV)
@@ -761,6 +762,7 @@ def solve_camera_trajectory(
             position=cam_pos_0,
             rotation_matrix=np.eye(3, dtype=np.float64),
             yaw_rad=0.0,
+            convention=CoordConvention.OPENCV,
         )
     )
 
@@ -876,6 +878,7 @@ def solve_camera_trajectory(
                 position=cam_pos,
                 rotation_matrix=R_accum.copy(),
                 yaw_rad=yaw,
+                convention=CoordConvention.OPENCV,
             )
         )
 
@@ -929,6 +932,7 @@ def solve_camera_trajectory(
             reproj_errors.append(float(np.mean(np.linalg.norm(disp, axis=1))))
 
     avg_reproj = float(np.mean(reproj_errors)) if reproj_errors else 0.0
+    final_scale = 1.0
 
     if foundary_client is not None:
         from synapse.bridge.foundary_client import encode_foundary_ndarray
@@ -948,35 +952,24 @@ def solve_camera_trajectory(
                 np.asarray(tracks_3d, dtype=np.float32)
             )
         resp = foundary_client.infer(
-            "dust3r_sam2",
-            inputs=megasam_inputs,
-            params={"intrinsics": intrinsics},
+            "dust3r_sam2", inputs=megasam_inputs, params={"intrinsics": intrinsics}
         )
         outputs = getattr(resp, "outputs", {})
-        if isinstance(outputs, dict) and "metric_scale" in outputs:
-            ext_scale = float(outputs["metric_scale"])
-            if ext_scale > 0.0:
-                for ext in extrinsics_list:
-                    ext.transform[:3, 3] *= ext_scale
-                    ext.position = ext.position * ext_scale
-                return CameraTrajectory(
-                    frame_count=num_frames,
-                    intrinsics=intrinsics,
-                    extrinsics=extrinsics_list,
-                    metric_scale=ext_scale,
-                    ground_plane_normal=np.array([0.0, 1.0, 0.0], dtype=np.float32),
-                    ground_height_m=0.0,
-                    reprojection_error_px=avg_reproj,
-                )
+        if isinstance(outputs, dict) and float(outputs.get("metric_scale", 0.0)) > 0.0:
+            final_scale = float(outputs["metric_scale"])
+            for ext in extrinsics_list:
+                ext.transform[:3, 3] *= final_scale
+                ext.position = ext.position * final_scale
 
     return CameraTrajectory(
         frame_count=num_frames,
         intrinsics=intrinsics,
         extrinsics=extrinsics_list,
-        metric_scale=1.0,
+        metric_scale=final_scale,
         ground_plane_normal=np.array([0.0, 1.0, 0.0], dtype=np.float32),
         ground_height_m=0.0,
         reprojection_error_px=avg_reproj,
+        convention=CoordConvention.OPENCV,
     )
 
 
@@ -1022,6 +1015,7 @@ def anchor_metric_scale(
                 position=pos,
                 rotation_matrix=ext.rotation_matrix.copy(),
                 yaw_rad=ext.yaw_rad,
+                convention=ext.convention,
             )
         )
 
@@ -1033,5 +1027,6 @@ def anchor_metric_scale(
         ground_plane_normal=camera_trajectory.ground_plane_normal.copy(),
         ground_height_m=float(camera_trajectory.ground_height_m) * scale,
         reprojection_error_px=camera_trajectory.reprojection_error_px,
+        convention=camera_trajectory.convention,
     )
     return scaled_traj, scale
