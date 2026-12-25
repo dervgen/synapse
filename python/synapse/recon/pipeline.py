@@ -101,21 +101,19 @@ def fgpp_camera_to_extrinsics(
             agent_fix_hint="Provide finite 4x4 SO(3) view_matrix in FGPP metadata.json.",
         )
 
-    from synapse.render_core.coord_bridge import canonical_w2c_to_opencv
+    from synapse.render_core.coord_bridge import CoordConvention, canonical_w2c_to_opencv
 
     w2c_cv = canonical_w2c_to_opencv(view_gl)
     rot = w2c_cv[:3, :3].copy()
-    trans = w2c_cv[:3, 3].copy()
-    pos = -rot.T @ trans
-    cam_z_world = rot.T @ np.array([0.0, 0.0, 1.0], dtype=np.float64)
-    yaw_rad = float(math.atan2(float(cam_z_world[0]), float(cam_z_world[2])))
-
+    pos = -rot.T @ w2c_cv[:3, 3]
+    yaw_rad = float(math.atan2(float(rot[2, 0]), float(rot[2, 2])))
     return CameraExtrinsics(
         frame=int(frame_index),
         transform=w2c_cv,
         position=pos,
         rotation_matrix=rot,
         yaw_rad=yaw_rad,
+        convention=CoordConvention.OPENCV,
     )
 
 
@@ -358,20 +356,21 @@ class ReconPipeline:
                 )
 
         # 1 & 2. 4D Point Tracking + Camera Trajectory Recovery
-        # When authoritative external cameras (e.g. FGPP) are provided, preserve
-        # them verbatim rather than overwriting with monocular estimation.
         if cameras is not None and len(cameras) > 0:
+            from synapse.render_core.coord_bridge import CoordConvention
+
             camera_traj = CameraTrajectory(
                 frame_count=len(cameras),
                 intrinsics={
                     "fx": float(width),
                     "fy": float(width),
-                    "cx": float(width) / 2.0,
-                    "cy": float(height) / 2.0,
+                    "cx": width * 0.5,
+                    "cy": height * 0.5,
                 },
                 extrinsics=list(cameras),
                 metric_scale=1.0,
                 reprojection_error_px=0.0,
+                convention=cameras[0].convention or CoordConvention.OPENCV,
             )
         else:
             tracks_2d, visibility = solve_point_tracks(

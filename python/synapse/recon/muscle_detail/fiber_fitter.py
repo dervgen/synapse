@@ -296,12 +296,12 @@ def fit_muscle_fibers_lm(
 
 
 def quaternion_geodesic_distance_rad(
-    q1_wxyz: Sequence[float] | np.ndarray,
-    q2_wxyz: Sequence[float] | np.ndarray,
+    q1_xyzw: Sequence[float] | np.ndarray,
+    q2_xyzw: Sequence[float] | np.ndarray,
 ) -> float:
-    """Compute geodesic angular distance (rad) between two ``(w, x, y, z)`` quaternions."""
-    a = np.asarray(q1_wxyz, dtype=np.float64).reshape(4)
-    b = np.asarray(q2_wxyz, dtype=np.float64).reshape(4)
+    """Compute geodesic angular distance (rad) between two ``(x, y, z, w)`` quaternions."""
+    a = np.asarray(q1_xyzw, dtype=np.float64).reshape(4)
+    b = np.asarray(q2_xyzw, dtype=np.float64).reshape(4)
     na, nb = float(np.linalg.norm(a)), float(np.linalg.norm(b))
     if na <= 1e-12 or nb <= 1e-12:
         return 0.0
@@ -348,20 +348,20 @@ def extract_pose_space_rbf_targets(
         q_xyzw = rots[b_idx]
         q_norm = float(np.linalg.norm(q_xyzw))
         qn = (q_xyzw / q_norm) if q_norm > 1e-8 else np.array([0.0, 0.0, 0.0, 1.0])
-        q_wxyz = (float(qn[3]), float(qn[0]), float(qn[1]), float(qn[2]))
+        q_xyzw_t = (float(qn[0]), float(qn[1]), float(qn[2]), float(qn[3]))
         if any(
             sb == b_idx
-            and quaternion_geodesic_distance_rad(sq, q_wxyz) < 0.25 * gaussian_radius_rad
+            and quaternion_geodesic_distance_rad(sq, q_xyzw_t) < 0.25 * gaussian_radius_rad
             for sb, sq in seen_bones
         ):
             continue
-        seen_bones.append((b_idx, q_wxyz))
+        seen_bones.append((b_idx, q_xyzw_t))
         targets.append(
             PoseSpaceRbfTargetSpec(
                 name=f"{fib.name}_psd_rbf",
                 driver_bone_index=b_idx,
                 target_index=t_idx,
-                reference_quat_wxyz=q_wxyz,
+                reference_quat_xyzw=q_xyzw_t,
                 gaussian_radius_rad=gaussian_radius_rad,
                 sparse_vertex_deltas_mm=sparse,
             )

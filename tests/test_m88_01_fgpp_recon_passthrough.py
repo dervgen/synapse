@@ -54,9 +54,10 @@ def _make_arc_cameras_gl(
     full_ring: bool = False,
 ) -> tuple[list[CameraParams], list[CameraExtrinsics]]:
     """Create calibrated OpenGL CameraParams + matching OpenCV CameraExtrinsics."""
+    from synapse.render_core.coord_bridge import opencv_w2c_to_canonical
+
     cams_gl: list[CameraParams] = []
     cams_cv: list[CameraExtrinsics] = []
-    cv_to_gl = np.diag([1.0, -1.0, -1.0, 1.0])
 
     for i in range(n_views):
         if full_ring:
@@ -86,7 +87,7 @@ def _make_arc_cameras_gl(
         T_cv[:3, :3] = R_cv
         T_cv[:3, 3] = t_cv
 
-        view_gl = cv_to_gl @ T_cv
+        view_gl = opencv_w2c_to_canonical(T_cv)
         world_gl = np.linalg.inv(view_gl)
 
         cam_gl = CameraParams(

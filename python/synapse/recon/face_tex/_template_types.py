@@ -210,10 +210,79 @@ def compute_vertex_tangent_frame(
     )
 
 
+def _project_points(
+    pts_3d: np.ndarray,
+    camera_k: np.ndarray,
+    w2c: np.ndarray,
+    *,
+    convention: object = None,
+) -> tuple[np.ndarray, np.ndarray]:
+    """Project ``(N, 3)`` world points into image pixels; return ``(xy (N,2), depth_z (N,))``."""
+    w2c_arr = np.asarray(w2c, dtype=np.float64)
+    y_sign = -1.0
+    if convention is not None:
+        from synapse.render_core.coord_bridge import (
+            CoordConvention,
+            convert_w2c_between_conventions,
+        )
+
+        w2c_arr = convert_w2c_between_conventions(w2c_arr, convention, CoordConvention.OPENCV)
+        y_sign = 1.0
+    r = w2c_arr[:3, :3]
+    t = w2c_arr[:3, 3]
+    pts_cam = pts_3d @ r.T + t[None, :]
+    z = np.maximum(pts_cam[:, 2], 1e-4)
+    u = camera_k[0, 0] * (pts_cam[:, 0] / z) + camera_k[0, 2]
+    v = y_sign * camera_k[1, 1] * (pts_cam[:, 1] / z) + camera_k[1, 2]
+    return np.stack([u, v], axis=-1), z
+
+
+def _project_points_with_jacobian(
+    pts_3d: np.ndarray,
+    camera_k: np.ndarray,
+    w2c: np.ndarray,
+    *,
+    convention: object = None,
+) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """Project ``(N, 3)`` world points and return exact ``(xy (N,2), z (N,), d(u,v)/dp_w (N,2,3))``."""
+    w2c_arr = np.asarray(w2c, dtype=np.float64)
+    y_sign = -1.0
+    if convention is not None:
+        from synapse.render_core.coord_bridge import (
+            CoordConvention,
+            convert_w2c_between_conventions,
+        )
+
+        w2c_arr = convert_w2c_between_conventions(w2c_arr, convention, CoordConvention.OPENCV)
+        y_sign = 1.0
+    r = np.asarray(w2c_arr[:3, :3], dtype=np.float64)
+    t = np.asarray(w2c_arr[:3, 3], dtype=np.float64)
+    pts = np.asarray(pts_3d, dtype=np.float64)
+    pts_cam = pts @ r.T + t[None, :]
+    z = np.maximum(pts_cam[:, 2], 1e-4)
+    inv_z = 1.0 / z
+    inv_z2 = inv_z * inv_z
+    fx, fy = float(camera_k[0, 0]), float(camera_k[1, 1])
+
+    u = fx * (pts_cam[:, 0] * inv_z) + float(camera_k[0, 2])
+    v = y_sign * fy * (pts_cam[:, 1] * inv_z) + float(camera_k[1, 2])
+    proj = np.stack([u, v], axis=-1)
+
+    j_cam = np.zeros((pts.shape[0], 2, 3), dtype=np.float64)
+    j_cam[:, 0, 0] = fx * inv_z
+    j_cam[:, 0, 2] = -fx * pts_cam[:, 0] * inv_z2
+    j_cam[:, 1, 1] = y_sign * fy * inv_z
+    j_cam[:, 1, 2] = -y_sign * fy * pts_cam[:, 1] * inv_z2
+    j_world = np.einsum("nid,dj->nij", j_cam, r)
+    return proj, z, np.asarray(j_world, dtype=np.float64)
+
+
 __all__ = [
     "EXPRESSION_BASIS_NAMES",
     "NUM_LANDMARKS_68",
     "CanonicalHeadTemplate",
     "UVTransferLUT",
+    "_project_points",
+    "_project_points_with_jacobian",
     "compute_vertex_tangent_frame",
 ]

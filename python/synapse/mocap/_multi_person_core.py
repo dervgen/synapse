@@ -171,7 +171,12 @@ class MultiPersonMotionResult:
                     yaw_rad=float(ext.get("yaw_rad", 0.0)),
                 )
             )
+        from synapse.render_core.coord_bridge import CoordConvention, normalize_coord_convention
+
         msa = cam_raw.get("metric_scale_alignment", {})
+        cam_conv = normalize_coord_convention(
+            cam_raw.get("convention", CoordConvention.DERVGEN_CANONICAL)
+        )
         camera = CameraTrajectory(
             frame_count=int(cam_raw.get("frame_count", summary["frame_count"])),
             intrinsics={k: float(v) for k, v in cam_raw.get("intrinsics", {}).items()},
@@ -182,6 +187,7 @@ class MultiPersonMotionResult:
             ),
             ground_height_m=float(msa.get("ground_height_m", 0.0)),
             reprojection_error_px=float(msa.get("average_reprojection_error_px", 0.0)),
+            convention=cam_conv,
         )
         persons: list[TrackedPersonMotion] = []
         for entry in summary["persons"]:

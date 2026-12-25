@@ -333,8 +333,15 @@ def export_facial_pbr_pack(
     export_exr: bool = False,
     normal_convention: NormalConvention | None = None,
     material_name: str = "face_skin_reconstructed",
+    flip_png_v: bool = True,
 ) -> dict[str, str]:
-    """Export FacialPBRPack PNGs, optional EXRs, MaterialIR v2 JSON, and SHA256 manifest."""
+    """Export FacialPBRPack PNGs, optional EXRs, MaterialIR v2 JSON, and SHA256 manifest.
+
+    ``FacialPBRPack`` stores UV arrays bottom-up (row 0 = ``v = 0`` chin/neck,
+    row ``H - 1`` = ``v = 1`` forehead/crown). With ``flip_png_v=True`` (default),
+    exported PNGs/EXRs are flipped vertically to canonical top-down image layout
+    (row 0 = forehead/top, row ``H - 1`` = chin/bottom).
+    """
     out_root = Path(output_dir)
     tex_dir = out_root / "textures"
     tex_dir.mkdir(parents=True, exist_ok=True)
@@ -346,7 +353,8 @@ def export_facial_pbr_pack(
     def _save_png(key: str, data_u8: np.ndarray) -> None:
         fname = f"face_{key}.png"
         fpath = tex_dir / fname
-        _write_rgb_png(fpath, data_u8)
+        out_u8 = np.ascontiguousarray(data_u8[::-1]) if flip_png_v else data_u8
+        _write_rgb_png(fpath, out_u8)
         rel_paths[key] = f"textures/{fname}"
         abs_paths[key] = str(fpath)
 
@@ -436,9 +444,13 @@ def export_facial_pbr_pack(
     # 7. Optional linear 16F OpenEXR export for offline caelum-core lookdev
     if export_exr:
         exr_dir = out_root / "exr"
-        abs_paths["albedo_exr"] = _write_optional_exr(exr_dir / "face_albedo.exr", pack.albedo)
+        albedo_exr = np.ascontiguousarray(pack.albedo[::-1]) if flip_png_v else pack.albedo
+        disp_exr = (
+            np.ascontiguousarray(pack.displacement[::-1]) if flip_png_v else pack.displacement
+        )
+        abs_paths["albedo_exr"] = _write_optional_exr(exr_dir / "face_albedo.exr", albedo_exr)
         abs_paths["displacement_exr"] = _write_optional_exr(
-            exr_dir / "face_displacement.exr", pack.displacement
+            exr_dir / "face_displacement.exr", disp_exr
         )
 
     # 8. MaterialIR v2 JSON sidecar (aligned 1:1 with aether/asset_ir/material_ir.h)

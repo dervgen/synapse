@@ -134,6 +134,44 @@ class ContractValidationError(SynapseError, ValueError):
         )
 
 
+class CoordConventionMismatchError(ContractValidationError):
+    """Coordinate convention mismatch rejected fail-closed (exit_code=10, NEG-311-03).
+
+    Raised when a canonical exporter or consumer receives a ``CameraTrajectory``
+    or ``CameraExtrinsics`` tagged with a non-canonical convention (e.g.
+    ``Preset.OPENCV``) without explicit boundary conversion via
+    ``aether.coord.with_coord_system`` / ``CameraTrajectory.to_convention()``.
+    """
+
+    def __init__(
+        self,
+        message: str,
+        *,
+        expected_convention: str = "DERVGEN_CANONICAL",
+        actual_convention: str = "UNKNOWN",
+        agent_fix_hint: str = "",
+        details: dict[str, Any] | None = None,
+    ) -> None:
+        self.expected_convention = expected_convention
+        self.actual_convention = actual_convention
+        merged_details: dict[str, Any] = {
+            "expected_convention": expected_convention,
+            "actual_convention": actual_convention,
+        }
+        if details:
+            merged_details.update(details)
+        super().__init__(
+            message,
+            agent_fix_hint=agent_fix_hint
+            or (
+                f"Convert trajectory from {actual_convention} to {expected_convention} via "
+                "aether.coord.with_coord_system(...) / CameraTrajectory.to_convention() "
+                "before invoking a canonical exporter."
+            ),
+            details=merged_details,
+        )
+
+
 class ContentPolicyViolationError(ContractValidationError):
     """Disallowed explicit adult content request rejected fail-closed (exit_code=10)."""
 

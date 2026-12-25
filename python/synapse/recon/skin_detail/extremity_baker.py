@@ -135,10 +135,11 @@ def _luminance(rgb01: np.ndarray) -> np.ndarray:
 
 
 def _height_to_tangent_normal(height: np.ndarray, strength: float) -> np.ndarray:
+    """Convert top-down image heightfield to canonical OpenGL +Y tangent-space normal map."""
     h = np.asarray(height, dtype=np.float32)
     gy, gx = np.gradient(h)
     nx = -gx * float(strength)
-    ny = -gy * float(strength)
+    ny = gy * float(strength)
     nz = np.ones_like(h, dtype=np.float32)
     n = np.stack([nx, ny, nz], axis=-1)
     norms = np.linalg.norm(n, axis=-1, keepdims=True)
@@ -455,7 +456,7 @@ def bake_extremity_skin_detail(
     compress_cavity = (1.0 - groove_depth).astype(np.float32)
 
     # Poisson height integration + dorsal extensor tendon micro-displacement, clamped to NEG-EX06.
-    height_01 = _frankot_chellappa_height(base_normal)
+    height_01 = _frankot_chellappa_height(base_normal, y_down=True)
     base_disp_mm = ((height_01 - 0.5) * 2.0 * float(cfg.displacement_max_mm) * 0.85).astype(
         np.float32
     )

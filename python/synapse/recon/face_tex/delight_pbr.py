@@ -72,12 +72,12 @@ def _normalize_tangent_normals(nrm: np.ndarray) -> np.ndarray:
     return np.asarray(unit, dtype=np.float32)
 
 
-def _frankot_chellappa_height(normal_map: np.ndarray) -> np.ndarray:
+def _frankot_chellappa_height(normal_map: np.ndarray, *, y_down: bool = False) -> np.ndarray:
     """Integrate tangent-space normal map ``(H, W, 3)`` into midpoint-0.5 height via FFT Poisson."""
     n = np.asarray(normal_map, dtype=np.float64)
     nz = np.maximum(n[..., 2], 0.25)
     p = -n[..., 0] / nz  # dz/dx
-    q = -n[..., 1] / nz  # dz/dy
+    q = (n[..., 1] / nz) if y_down else (-n[..., 1] / nz)  # dz/dy_row (y_down=True: OpenGL +Y)
 
     h, w = p.shape
     fy = np.fft.fftfreq(h)[:, None] * 2.0 * np.pi

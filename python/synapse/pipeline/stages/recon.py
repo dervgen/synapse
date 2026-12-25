@@ -145,11 +145,7 @@ def handle_video_to_3d_invert(
             mesh=result.mesh,
         )
     if albedo_res is not None and albedo_res.albedo is not None:
-        p_albedo = resolve_stage_output_path(
-            manifest,
-            "albedo",
-            Path("output") / "albedo.npy",
-        )
+        p_albedo = resolve_stage_output_path(manifest, "albedo", Path("output") / "albedo.npy")
         p_albedo.parent.mkdir(parents=True, exist_ok=True)
         np.save(str(p_albedo), albedo_res.albedo)
         output_paths["albedo"] = str(p_albedo)
@@ -157,9 +153,13 @@ def handle_video_to_3d_invert(
     fgpp_out_raw = params.get("fgpp_out", "") or manifest.outputs.get("fgpp_dir", "")
     fgpp_out_path = resolve_stage_optional_path(manifest, fgpp_out_raw, label="fgpp_dir")
     if fgpp_out_path is not None and result.mesh is not None:
+        from synapse.render_core.coord_bridge import CoordConvention
+
+        ct = result.camera_trajectory
+        fgpp_cam = ct.to_convention(CoordConvention.DERVGEN_CANONICAL) if ct is not None else None
         exr_paths = export_recon_fgpp_sequence(
             frames=frames,
-            camera_trajectory=result.camera_trajectory,
+            camera_trajectory=fgpp_cam,
             mesh=result.mesh,
             output_dir=fgpp_out_path,
             fps=video_meta.fps,

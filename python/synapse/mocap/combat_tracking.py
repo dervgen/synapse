@@ -236,8 +236,8 @@ def deblur_combat_frames(
     )
 
 
-def _rot_matrix_to_quat_wxyz(rot: np.ndarray) -> np.ndarray:
-    """Convert a valid SO(3) (3, 3) matrix to unit quaternion (w, x, y, z)."""
+def _rot_matrix_to_quat_xyzw(rot: np.ndarray) -> np.ndarray:
+    """Convert a valid SO(3) (3, 3) matrix to unit quaternion (x, y, z, w) matching aether@0.55."""
     trace = float(np.trace(rot))
     if trace > 0.0:
         s = math.sqrt(trace + 1.0) * 2.0
@@ -263,15 +263,15 @@ def _rot_matrix_to_quat_wxyz(rot: np.ndarray) -> np.ndarray:
         x = (rot[0, 2] + rot[2, 0]) / s
         y = (rot[1, 2] + rot[2, 1]) / s
         z = 0.25 * s
-    q = np.array([w, x, y, z], dtype=np.float64)
+    q = np.array([x, y, z, w], dtype=np.float64)
     return q / max(float(np.linalg.norm(q)), 1e-8)
 
 
-def _quat_wxyz_to_rot_matrix(q_raw: np.ndarray) -> np.ndarray:
-    """Convert unit quaternion (w, x, y, z) to proper SO(3) rotation matrix."""
+def _quat_xyzw_to_rot_matrix(q_raw: np.ndarray) -> np.ndarray:
+    """Convert unit quaternion (x, y, z, w) to proper SO(3) rotation matrix."""
     q = np.asarray(q_raw, dtype=np.float64)
     q = q / max(float(np.linalg.norm(q)), 1e-8)
-    w, x, y, z = float(q[0]), float(q[1]), float(q[2]), float(q[3])
+    x, y, z, w = float(q[0]), float(q[1]), float(q[2]), float(q[3])
     return np.array(
         [
             [1.0 - 2.0 * (y * y + z * z), 2.0 * (x * y - z * w), 2.0 * (x * z + y * w)],
@@ -301,12 +301,12 @@ def _basis_from_segment(hilt: np.ndarray, tip: np.ndarray) -> np.ndarray:
 
 def _resample_se3_subframes(
     positions: np.ndarray,
-    quats_wxyz: np.ndarray,
+    quats_xyzw: np.ndarray,
     timestamps: np.ndarray,
     target_times: np.ndarray,
     aether_anim: Any,
 ) -> tuple[np.ndarray, bool]:
-    """Resample discrete (T, 3) + (T, 4) into continuous SE(3) transforms (M, 4, 4)."""
+    """Resample discrete (T, 3) + (T, 4) xyzw into continuous SE(3) transforms (M, 4, 4)."""
     n_out = int(target_times.shape[0])
     poses = np.zeros((n_out, 4, 4), dtype=np.float32)
     poses[:, 3, 3] = 1.0
@@ -317,14 +317,14 @@ def _resample_se3_subframes(
             {
                 "time_sec": float(timestamps[i]),
                 "position": [float(v) for v in positions[i]],
-                "rotation": [float(v) for v in quats_wxyz[i]],
+                "rotation": [float(v) for v in quats_xyzw[i]],
             }
             for i in range(len(timestamps))
         ]
         for idx, t_sec in enumerate(target_times.tolist()):
-            pos_out, rot_wxyz = aether_anim.sample_subframe_c2_continuous(seq, float(t_sec))
+            pos_out, rot_xyzw = aether_anim.sample_subframe_c2_continuous(seq, float(t_sec))
             poses[idx, :3, 3] = np.asarray(pos_out, dtype=np.float32)
-            poses[idx, :3, :3] = _quat_wxyz_to_rot_matrix(np.asarray(rot_wxyz, dtype=np.float64))
+            poses[idx, :3, :3] = _quat_xyzw_to_rot_matrix(np.asarray(rot_xyzw, dtype=np.float64))
         return poses, used_c2
 
     # CPU piecewise linear + shortest-arc SLERP fallback when extension unavailable
@@ -340,13 +340,13 @@ def _resample_se3_subframes(
         alpha = (
             max(0.0, min(1.0, (float(t_sec) - float(timestamps[i0])) / denom)) if i1 != i0 else 0.0
         )
-        q0 = quats_wxyz[i0].astype(np.float64)
-        q1 = quats_wxyz[i1].astype(np.float64)
+        q0 = quats_xyzw[i0].astype(np.float64)
+        q1 = quats_xyzw[i1].astype(np.float64)
         if float(np.dot(q0, q1)) < 0.0:
             q1 = -q1
         qm = (1.0 - alpha) * q0 + alpha * q1
         poses[idx, :3, 3] = pos
-        poses[idx, :3, :3] = _quat_wxyz_to_rot_matrix(qm)
+        poses[idx, :3, :3] = _quat_xyzw_to_rot_matrix(qm)
     return poses, used_c2
 
 
@@ -434,7 +434,7 @@ def estimate_multi_weapon_6dof(
         quats = np.zeros((t_count, 4), dtype=np.float64)
         for i in range(t_count):
             rot = _basis_from_segment(hilt[i], tip[i])
-            quats[i] = _rot_matrix_to_quat_wxyz(rot.astype(np.float64))
+            quats[i] = _rot_matrix_to_quat_xyzw(rot.astype(np.float64))
 
         poses, c2_hit = _resample_se3_subframes(hilt, quats, timestamps, target_times, aether_anim)
         used_any_c2 = used_any_c2 or c2_hit

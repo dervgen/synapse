@@ -81,7 +81,13 @@ def export_recon_fgpp_sequence(
     cx = float(raw_cx) if raw_cx is not None else width * 0.5
     cy = float(raw_cy) if raw_cy is not None else height * 0.5
 
-    from synapse.render_core.coord_bridge import opencv_w2c_to_canonical
+    from synapse.render_core.coord_bridge import CoordConvention
+
+    if camera_trajectory is not None:
+        camera_trajectory.require_convention(
+            CoordConvention.DERVGEN_CANONICAL,
+            consumer="export_recon_fgpp_sequence",
+        )
 
     rasterizer = SoftwareRasterizer(width=width, height=height)
     fgpp_frames: list[FGPPFrame] = []
@@ -89,17 +95,17 @@ def export_recon_fgpp_sequence(
     exts = camera_trajectory.extrinsics if camera_trajectory else []
     prev_cam: CameraParams | None = None
     for idx in range(num_frames):
-        w2c_cv = (
+        w2c_canon = (
             np.asarray(exts[idx].transform, dtype=np.float64)
             if idx < len(exts)
             else np.eye(4, dtype=np.float64)
         )
         # Ensure camera observes origin when trajectory identity sits at origin
-        if np.allclose(w2c_cv, np.eye(4)):
+        if np.allclose(w2c_canon, np.eye(4)):
             view_gl = np.eye(4, dtype=np.float64)
             view_gl[2, 3] = -2.5
         else:
-            view_gl = opencv_w2c_to_canonical(w2c_cv)
+            view_gl = w2c_canon
 
         try:
             world_gl = np.linalg.inv(view_gl)

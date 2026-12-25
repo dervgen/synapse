@@ -220,9 +220,16 @@ def _cmd_recon_invert_video(
 
         fgpp_out_raw = getattr(args, "fgpp_out", None)
         if fgpp_out_raw:
+            from synapse.render_core.coord_bridge import CoordConvention
+
+            fgpp_cam_traj = (
+                result.camera_trajectory.to_convention(CoordConvention.DERVGEN_CANONICAL)
+                if result.camera_trajectory is not None
+                else None
+            )
             exr_paths = export_recon_fgpp_sequence(
                 frames=frames,
-                camera_trajectory=result.camera_trajectory,
+                camera_trajectory=fgpp_cam_traj,
                 mesh=result.mesh,
                 output_dir=Path(fgpp_out_raw),
                 fps=video_meta.fps,

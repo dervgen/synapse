@@ -376,17 +376,17 @@ def make_revolve_glass_mesh(
             c = r0[0]
             for s in range(radial_segments):
                 sn = (s + 1) % radial_segments
-                tris.append((c, r1[sn], r1[s]))
+                tris.append((c, r1[s], r1[sn]))
         elif len(r0) == radial_segments and len(r1) == 1:
             c = r1[0]
             for s in range(radial_segments):
                 sn = (s + 1) % radial_segments
-                tris.append((r0[s], r0[sn], c))
+                tris.append((r0[s], c, r0[sn]))
         elif len(r0) == radial_segments and len(r1) == radial_segments:
             for s in range(radial_segments):
                 sn = (s + 1) % radial_segments
-                tris.append((r0[s], r0[sn], r1[sn]))
-                tris.append((r0[s], r1[sn], r1[s]))
+                tris.append((r0[s], r1[sn], r0[sn]))
+                tris.append((r0[s], r1[s], r1[sn]))
 
     pos_arr = np.asarray(verts, dtype=np.float32)
     idx_arr = np.asarray(tris, dtype=np.uint32)

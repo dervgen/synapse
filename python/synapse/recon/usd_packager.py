@@ -11,7 +11,7 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 
 import numpy as np
 
@@ -32,6 +32,7 @@ class UsdPackageSpec:
     opacity_default: float = 1.0
     base_color_default: tuple[float, float, float] = (0.68, 0.70, 0.74)
     include_studio_stage: bool = False
+    uv_origin: Literal["top_left", "bottom_left"] = "top_left"
 
 
 @dataclass
@@ -241,7 +242,11 @@ def build_rfc0058_usda(
         lines.append('            interpolation = "vertex"')
         lines.append("        )")
     if mesh.uvs is not None and len(mesh.uvs) > 0:
-        lines.append(f"        texCoord2f[] primvars:st = {_fmt_vec2_list(np.asarray(mesh.uvs))} (")
+        uv_arr = np.asarray(mesh.uvs, dtype=np.float64).copy()
+        if cfg.uv_origin == "top_left" and uv_arr.ndim == 2 and uv_arr.shape[1] >= 2:
+            # OpenUSD primvars:st uses Bottom-Left UV origin (t = 1 - v from canonical Top-Left).
+            uv_arr[:, 1] = 1.0 - uv_arr[:, 1]
+        lines.append(f"        texCoord2f[] primvars:st = {_fmt_vec2_list(uv_arr)} (")
         lines.append('            interpolation = "vertex"')
         lines.append("        )")
 
@@ -477,6 +482,13 @@ def build_rfc0058_usda(
             )
 
     # Optional synchronized UsdGeom.Camera derived from CameraTrajectory
+    if camera_trajectory is not None:
+        from synapse.render_core.coord_bridge import CoordConvention
+
+        camera_trajectory.require_convention(
+            CoordConvention.DERVGEN_CANONICAL,
+            consumer="build_rfc0058_usda",
+        )
     if camera_trajectory is not None and camera_trajectory.extrinsics:
         intr = camera_trajectory.intrinsics or {}
         img_w = float(intr.get("width", max(2.0 * float(intr.get("cx", 960.0)), 64.0)))
@@ -514,7 +526,7 @@ def build_rfc0058_usda(
                 "    )",
                 "    {",
                 "        int[] faceVertexCounts = [4]",
-                "        int[] faceVertexIndices = [0, 1, 2, 3]",
+                "        int[] faceVertexIndices = [0, 3, 2, 1]",
                 "        point3f[] points = [(-12.0, 0.0, -12.0), (12.0, 0.0, -12.0), (12.0, 0.0, 12.0), (-12.0, 0.0, 12.0)]",
                 "        rel material:binding = </" + safe_name + "/Looks/StudioFloorMat>",
                 "    }",

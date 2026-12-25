@@ -9,7 +9,6 @@ and bidirectional ``.ply`` <-> ``.glb`` / ``.s3dgs`` / ``.npz`` conversion.
 from __future__ import annotations
 
 import struct
-import zlib
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -19,6 +18,38 @@ import numpy as np
 from synapse.errors import AssetNotFoundError, ContractValidationError
 from synapse.io.glb import parse_glb_chunks_bytes, read_glb_accessor, write_glb_chunks
 from synapse.metrics.image_quality import psnr_db
+from synapse.recon._spz_v2 import (
+    SPZ_COLOR_SCALE as SPZ_COLOR_SCALE,
+)
+from synapse.recon._spz_v2 import (
+    SPZ_HEADER_FMT as SPZ_HEADER_FMT,
+)
+from synapse.recon._spz_v2 import (
+    SPZ_MAGIC as SPZ_MAGIC,
+)
+from synapse.recon._spz_v2 import (
+    SPZ_SH_DIM_FOR_DEGREE as SPZ_SH_DIM_FOR_DEGREE,
+)
+from synapse.recon._spz_v2 import (
+    SPZ_VERSION as SPZ_VERSION,
+)
+from synapse.recon._spz_v2 import (
+    _infer_sh_degree,
+    _linear_to_log_scale,
+    _log_to_linear_scale,
+    _logit,
+    _normalize_quats_wxyz,
+    _sigmoid,
+)
+from synapse.recon._spz_v2 import (
+    convert_3dgs_cloud_convention as convert_3dgs_cloud_convention,
+)
+from synapse.recon._spz_v2 import (
+    decode_spz_payload as decode_spz_payload,
+)
+from synapse.recon._spz_v2 import (
+    encode_spz_payload as encode_spz_payload,
+)
 from synapse.recon.gs_quantizer import (
     GaussianSplatCloud,
     dequantize_3dgs,
@@ -27,6 +58,7 @@ from synapse.recon.gs_quantizer import (
     render_3dgs_preview,
     save_s3dgs,
 )
+from synapse.render_core.coord_bridge import CoordConvention, normalize_coord_convention
 
 KHR_GS_EXTENSION = "KHR_gaussian_splatting"
 KHR_GS_SPZ_EXTENSION = "KHR_gaussian_splatting_compression_spz_2"
@@ -34,9 +66,6 @@ KHR_GS_SPZ_EXTENSION = "KHR_gaussian_splatting_compression_spz_2"
 GLTF_COMPONENT_FLOAT = 5126
 GLTF_ARRAY_BUFFER = 34962
 GLTF_POINTS_MODE = 0
-
-SPZ_MAGIC = 0x5053474E  # b"NGSP"
-SPZ_VERSION = 2
 
 _SH_BAND_COUNTS: tuple[tuple[int, int], ...] = (
     (1, 3),
@@ -76,56 +105,6 @@ class GltfConversionReport:
     roundtrip_psnr_db: float
 
 
-def _infer_sh_degree(sh_band_count: int) -> int:
-    if sh_band_count <= 0:
-        return 0
-    if sh_band_count <= 3:
-        return 1
-    if sh_band_count <= 8:
-        return 2
-    return 3
-
-
-def _quantize_affine_uint8(arr: np.ndarray) -> tuple[np.ndarray, float, float]:
-    """Quantize an array to uint8 using global min/max affine range."""
-    vals = np.asarray(arr, dtype=np.float32)
-    vmin = float(np.min(vals)) if vals.size > 0 else 0.0
-    vmax = float(np.max(vals)) if vals.size > 0 else 0.0
-    span = max(vmax - vmin, 1e-8)
-    scaled = np.clip(np.rint(((vals - vmin) / span) * 255.0), 0.0, 255.0)
-    return scaled.astype(np.uint8), vmin, span
-
-
-def _dequantize_affine_uint8(q: np.ndarray, vmin: float, span: float) -> np.ndarray:
-    return np.asarray((q.astype(np.float32) / 255.0) * span + vmin, dtype=np.float32)
-
-
-def _quantize_affine_uint16(arr: np.ndarray) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
-    """Quantize an (N, 3) array per-column to uint16 for sub-millimetre precision."""
-    vals = np.asarray(arr, dtype=np.float32)
-    vmin = np.min(vals, axis=0) if vals.shape[0] > 0 else np.zeros(3, dtype=np.float32)
-    vmax = np.max(vals, axis=0) if vals.shape[0] > 0 else np.zeros(3, dtype=np.float32)
-    span = np.maximum(vmax - vmin, 1e-8).astype(np.float32)
-    scaled = np.clip(np.rint(((vals - vmin) / span) * 65535.0), 0.0, 65535.0)
-    return scaled.astype("<u2"), vmin.astype(np.float32), span
-
-
-def _dequantize_affine_uint16(
-    q: np.ndarray,
-    vmin: np.ndarray,
-    span: np.ndarray,
-) -> np.ndarray:
-    return np.asarray((q.astype(np.float32) / 65535.0) * span + vmin, dtype=np.float32)
-
-
-def _normalize_quats_wxyz(rots: np.ndarray) -> np.ndarray:
-    arr = np.asarray(rots, dtype=np.float32)
-    norms = np.linalg.norm(arr, axis=-1, keepdims=True)
-    safe = np.where(norms > 1e-8, norms, 1.0)
-    out = np.where(norms > 1e-8, arr / safe, np.array([1.0, 0.0, 0.0, 0.0], dtype=np.float32))
-    return np.asarray(out, dtype=np.float32)
-
-
 def _compute_preview_psnr(orig: GaussianSplatCloud, decoded: GaussianSplatCloud) -> float:
     img_a = render_3dgs_preview(orig, width=64, height=64)
     img_b = render_3dgs_preview(decoded, width=64, height=64)
@@ -133,160 +112,6 @@ def _compute_preview_psnr(orig: GaussianSplatCloud, decoded: GaussianSplatCloud)
         return 99.0
     psnr = float(psnr_db(img_b, img_a, data_range=1.0))
     return min(psnr, 99.0) if np.isfinite(psnr) else 99.0
-
-
-# Compact SPZ v2 Payload Codec (KHR_gaussian_splatting_compression_spz_2)
-# ---------------------------------------------------------------------------
-
-
-def _pack_spz_quats_3b(rots_wxyz: np.ndarray) -> np.ndarray:
-    """Pack unit quaternions (WXYZ) into 3 int8 bytes by folding w >= 0."""
-    q = _normalize_quats_wxyz(rots_wxyz)
-    flip = np.where(q[:, 0:1] < 0.0, -1.0, 1.0).astype(np.float32)
-    q_pos = q * flip
-    xyz = np.clip(np.rint(q_pos[:, 1:4] * 127.0), -127.0, 127.0)
-    return np.asarray(xyz, dtype=np.int8)
-
-
-def _unpack_spz_quats_3b(packed: np.ndarray) -> np.ndarray:
-    """Reconstruct normalized WXYZ quaternions from 3 int8 XYZ components."""
-    xyz = packed.astype(np.float32) / 127.0
-    sq = np.sum(xyz * xyz, axis=-1, keepdims=True)
-    over = sq > 1.0
-    xyz = np.where(over, xyz / np.sqrt(np.maximum(sq, 1e-8)), xyz)
-    w = np.sqrt(np.maximum(1.0 - np.sum(xyz * xyz, axis=-1, keepdims=True), 0.0))
-    return _normalize_quats_wxyz(np.concatenate([w, xyz], axis=-1))
-
-
-def encode_spz_payload(cloud: GaussianSplatCloud) -> bytes:
-    """Encode a :class:`GaussianSplatCloud` into compact SPZ v2 bytes."""
-    n = cloud.num_gaussians
-    k_rest = cloud.sh_band_count
-    sh_deg = _infer_sh_degree(k_rest)
-
-    q_xyz, xyz_min, xyz_span = _quantize_affine_uint16(cloud.xyz)
-    q_rots = _pack_spz_quats_3b(cloud.rotations)
-    q_sh_dc, dc_min, dc_span = _quantize_affine_uint8(cloud.sh_dc)
-    q_scales, sc_min, sc_span = _quantize_affine_uint8(cloud.scales)
-    q_opac, op_min, op_span = _quantize_affine_uint8(cloud.opacities)
-
-    if cloud.sh_rest is not None and k_rest > 0:
-        q_rest, rest_min, rest_span = _quantize_affine_uint8(cloud.sh_rest)
-        rest_bytes = np.ascontiguousarray(q_rest).tobytes()
-    else:
-        rest_min, rest_span = 0.0, 1.0
-        rest_bytes = b""
-
-    exact_hdr = struct.pack("<IIIIff", SPZ_MAGIC, SPZ_VERSION, n, k_rest, rest_min, rest_span)
-    bounds_bytes = struct.pack(
-        "<12f",
-        float(xyz_min[0]),
-        float(xyz_min[1]),
-        float(xyz_min[2]),
-        float(xyz_span[0]),
-        float(xyz_span[1]),
-        float(xyz_span[2]),
-        dc_min,
-        dc_span,
-        sc_min,
-        sc_span,
-        op_min,
-        op_span,
-    )
-    body = b"".join(
-        [
-            bounds_bytes,
-            np.ascontiguousarray(q_xyz).tobytes(),
-            np.ascontiguousarray(q_rots).tobytes(),
-            np.ascontiguousarray(q_sh_dc).tobytes(),
-            np.ascontiguousarray(q_scales).tobytes(),
-            np.ascontiguousarray(q_opac).tobytes(),
-            rest_bytes,
-        ]
-    )
-    _ = sh_deg
-    compressed_body = zlib.compress(body, level=6)
-    return exact_hdr + compressed_body
-
-
-def decode_spz_payload(payload: bytes) -> GaussianSplatCloud:
-    """Decode compact SPZ v2 bytes back into a :class:`GaussianSplatCloud`."""
-    hdr_size = struct.calcsize("<IIIIff")
-    if len(payload) < hdr_size:
-        raise ContractValidationError(
-            "Truncated SPZ payload header",
-            agent_fix_hint="Re-export the glTF .glb with valid SPZ payload.",
-        )
-    magic, version, n, k_rest, rest_min, rest_span = struct.unpack_from("<IIIIff", payload, 0)
-    if magic != SPZ_MAGIC or version != SPZ_VERSION:
-        raise ContractValidationError(
-            f"Unsupported SPZ header magic={magic:#x} version={version}",
-            agent_fix_hint="Expected SPZ v2 NGSP container.",
-        )
-
-    max_spz_bytes = 512 * 1024 * 1024
-    try:
-        decomp = zlib.decompressobj()
-        raw_body = decomp.decompress(payload[hdr_size:], max_spz_bytes + 1)
-        if len(raw_body) > max_spz_bytes or decomp.unconsumed_tail:
-            raise ContractValidationError(
-                f"SPZ decompressed payload exceeds ceiling ({max_spz_bytes} bytes).",
-                agent_fix_hint="Reject oversized or zip-bomb SPZ payloads.",
-            )
-        raw_body += decomp.flush()
-    except zlib.error as exc:
-        raise ContractValidationError(
-            f"Corrupt SPZ compressed payload: {exc}",
-            agent_fix_hint="Re-generate the .glb asset.",
-        ) from exc
-
-    bounds_size = struct.calcsize("<12f")
-    bounds = struct.unpack_from("<12f", raw_body, 0)
-    xyz_min = np.array(bounds[0:3], dtype=np.float32)
-    xyz_span = np.array(bounds[3:6], dtype=np.float32)
-    dc_min, dc_span, sc_min, sc_span, op_min, op_span = bounds[6:12]
-
-    offset = bounds_size
-    n_xyz = n * 3 * 2
-    n_rot = n * 3
-    n_dc = n * 3
-    n_sc = n * 3
-    n_op = n
-    n_rest = n * k_rest * 3
-
-    expected_total = offset + n_xyz + n_rot + n_dc + n_sc + n_op + n_rest
-    if len(raw_body) != expected_total:
-        raise ContractValidationError(
-            f"SPZ body byte length mismatch: expected {expected_total}, got {len(raw_body)}",
-            agent_fix_hint="Re-export the SPZ glTF file.",
-        )
-
-    q_xyz = np.frombuffer(raw_body, dtype="<u2", count=n * 3, offset=offset).reshape(n, 3)
-    offset += n_xyz
-    q_rots = np.frombuffer(raw_body, dtype=np.int8, count=n * 3, offset=offset).reshape(n, 3)
-    offset += n_rot
-    q_dc = np.frombuffer(raw_body, dtype=np.uint8, count=n * 3, offset=offset).reshape(n, 3)
-    offset += n_dc
-    q_sc = np.frombuffer(raw_body, dtype=np.uint8, count=n * 3, offset=offset).reshape(n, 3)
-    offset += n_sc
-    q_op = np.frombuffer(raw_body, dtype=np.uint8, count=n, offset=offset)
-    offset += n_op
-
-    sh_rest: np.ndarray | None = None
-    if k_rest > 0:
-        q_rest = np.frombuffer(
-            raw_body, dtype=np.uint8, count=n * k_rest * 3, offset=offset
-        ).reshape(n, k_rest, 3)
-        sh_rest = _dequantize_affine_uint8(q_rest, rest_min, rest_span).astype(np.float32)
-
-    return GaussianSplatCloud(
-        xyz=_dequantize_affine_uint16(q_xyz, xyz_min, xyz_span).astype(np.float32),
-        sh_dc=_dequantize_affine_uint8(q_dc, dc_min, dc_span).astype(np.float32),
-        sh_rest=sh_rest,
-        scales=_dequantize_affine_uint8(q_sc, sc_min, sc_span).astype(np.float32),
-        rotations=_unpack_spz_quats_3b(q_rots),
-        opacities=_dequantize_affine_uint8(q_op, op_min, op_span).astype(np.float32),
-    )
 
 
 # ---------------------------------------------------------------------------
@@ -306,8 +131,38 @@ def export_gltf_gaussian_splat(
     output_path: str | Path,
     *,
     compress_spz: bool = False,
+    source_convention: CoordConvention | Any = CoordConvention.DERVGEN_CANONICAL,
+    scales_are_log: bool = False,
+    opacity_is_logit: bool = False,
 ) -> tuple[Path, GltfSplatExportReport]:
-    """Export a :class:`GaussianSplatCloud` to a valid glTF 2.0 ``.glb`` file."""
+    """Export a :class:`GaussianSplatCloud` to a valid glTF 2.0 ``.glb`` file.
+
+    Automatically normalizes COLMAP/OpenCV basis, log-scales, and logit opacities
+    into canonical glTF 2.0 (``+Y Up, -Z Fwd``, linear scales, linear ``[0, 1]``
+    opacities) when flagged via *source_convention* / *scales_are_log* / *opacity_is_logit*.
+    """
+    src_conv = normalize_coord_convention(source_convention)
+    work_cloud = cloud
+    if scales_are_log or opacity_is_logit:
+        work_cloud = GaussianSplatCloud(
+            xyz=work_cloud.xyz.astype(np.float32),
+            sh_dc=work_cloud.sh_dc.astype(np.float32),
+            sh_rest=work_cloud.sh_rest.astype(np.float32)
+            if work_cloud.sh_rest is not None
+            else None,
+            scales=_log_to_linear_scale(work_cloud.scales)
+            if scales_are_log
+            else work_cloud.scales.astype(np.float32),
+            rotations=work_cloud.rotations.astype(np.float32),
+            opacities=_sigmoid(work_cloud.opacities)
+            if opacity_is_logit
+            else work_cloud.opacities.astype(np.float32),
+        )
+    if src_conv != CoordConvention.DERVGEN_CANONICAL:
+        work_cloud = convert_3dgs_cloud_convention(
+            work_cloud, src_conv, CoordConvention.DERVGEN_CANONICAL
+        )
+    cloud = work_cloud
     out = Path(output_path)
     out.parent.mkdir(parents=True, exist_ok=True)
     n = cloud.num_gaussians
@@ -562,12 +417,28 @@ def load_gltf_gaussian_splat(path: str | Path) -> GaussianSplatCloud:
 # ---------------------------------------------------------------------------
 
 
-def save_ply_3dgs(cloud: GaussianSplatCloud, output_path: str | Path) -> Path:
-    """Save a :class:`GaussianSplatCloud` to standard binary little-endian 3DGS ``.ply``."""
+def save_ply_3dgs(
+    cloud: GaussianSplatCloud,
+    output_path: str | Path,
+    *,
+    target_convention: CoordConvention | Any = CoordConvention.OPENCV,
+    write_log_scales: bool = True,
+    write_logit_opacity: bool = True,
+) -> Path:
+    """Save a canonical :class:`GaussianSplatCloud` to standard Inria 3DGS binary ``.ply``.
+
+    Per standard 3DGS ``.ply`` specification:
+    - Converts canonical glTF ``RUB`` -> COLMAP/OpenCV ``RDF`` (positions, rotations, SH) via ``aether.coord``.
+    - Encodes positive linear scales as log-scales ``log(scale)``.
+    - Encodes linear ``[0, 1]`` opacities as pre-sigmoid logits ``log(p / (1 - p))``.
+    """
+    ply_cloud = convert_3dgs_cloud_convention(
+        cloud, CoordConvention.DERVGEN_CANONICAL, target_convention
+    )
     out = Path(output_path)
     out.parent.mkdir(parents=True, exist_ok=True)
-    n = cloud.num_gaussians
-    k_rest = cloud.sh_band_count
+    n = ply_cloud.num_gaussians
+    k_rest = ply_cloud.sh_band_count
 
     header_lines = [
         "ply",
@@ -598,18 +469,23 @@ def save_ply_3dgs(cloud: GaussianSplatCloud, output_path: str | Path) -> Path:
     )
     header_bytes = "\n".join(header_lines).encode("ascii")
 
+    out_opac = _logit(ply_cloud.opacities) if write_logit_opacity else ply_cloud.opacities
+    out_scales = _linear_to_log_scale(ply_cloud.scales) if write_log_scales else ply_cloud.scales
+
     cols = [
-        cloud.xyz.astype("<f4"),
-        cloud.sh_dc.astype("<f4"),
+        ply_cloud.xyz.astype("<f4"),
+        ply_cloud.sh_dc.astype("<f4"),
     ]
-    if cloud.sh_rest is not None and k_rest > 0:
+    if ply_cloud.sh_rest is not None and k_rest > 0:
         # Inria PLY stores f_rest in channel-major planar order: [N, 3, K] flattened
-        cols.append(np.transpose(cloud.sh_rest, (0, 2, 1)).reshape(n, n_rest_scalars).astype("<f4"))
+        cols.append(
+            np.transpose(ply_cloud.sh_rest, (0, 2, 1)).reshape(n, n_rest_scalars).astype("<f4")
+        )
     cols.extend(
         [
-            cloud.opacities.reshape(n, 1).astype("<f4"),
-            cloud.scales.astype("<f4"),
-            _normalize_quats_wxyz(cloud.rotations).astype("<f4"),
+            out_opac.reshape(n, 1).astype("<f4"),
+            out_scales.astype("<f4"),
+            _normalize_quats_wxyz(ply_cloud.rotations).astype("<f4"),
         ]
     )
     vertex_table = np.ascontiguousarray(np.concatenate(cols, axis=1), dtype="<f4")
@@ -617,8 +493,19 @@ def save_ply_3dgs(cloud: GaussianSplatCloud, output_path: str | Path) -> Path:
     return out.resolve()
 
 
-def load_ply_3dgs(path: str | Path) -> GaussianSplatCloud:
-    """Load a standard 3D Gaussian Splatting ``.ply`` file (binary LE or ASCII)."""
+def load_ply_3dgs(
+    path: str | Path,
+    *,
+    source_convention: CoordConvention | Any = CoordConvention.OPENCV,
+    scales_are_log: bool = True,
+    opacity_is_logit: bool = True,
+) -> GaussianSplatCloud:
+    """Load a standard Inria 3D Gaussian Splatting ``.ply`` file into canonical DervGen space.
+
+    Converts log-scales -> positive linear scales via ``exp()``, logit opacities -> linear
+    ``[0, 1]`` via ``sigmoid()``, and COLMAP/OpenCV ``RDF`` coordinates (positions, rotations,
+    SH bands) -> canonical glTF ``RUB`` via ``aether.coord.with_coord_system``.
+    """
     p = Path(path)
     if not p.is_file():
         raise AssetNotFoundError(
@@ -717,8 +604,10 @@ def load_ply_3dgs(path: str | Path) -> GaussianSplatCloud:
 
     xyz = np.stack([_col("x"), _col("y"), _col("z")], axis=-1)
     sh_dc = np.stack([_col("f_dc_0"), _col("f_dc_1"), _col("f_dc_2")], axis=-1)
-    scales = np.stack([_col("scale_0"), _col("scale_1"), _col("scale_2")], axis=-1)
-    opacities = _col("opacity")
+    raw_scales = np.stack([_col("scale_0"), _col("scale_1"), _col("scale_2")], axis=-1)
+    scales = _log_to_linear_scale(raw_scales) if scales_are_log else raw_scales
+    raw_opacities = _col("opacity")
+    opacities = _sigmoid(raw_opacities) if opacity_is_logit else raw_opacities
     rots = _normalize_quats_wxyz(
         np.stack([_col("rot_0"), _col("rot_1"), _col("rot_2"), _col("rot_3")], axis=-1)
     )
@@ -734,13 +623,16 @@ def load_ply_3dgs(path: str | Path) -> GaussianSplatCloud:
                 np.float32
             )
 
-    return GaussianSplatCloud(
+    raw_cloud = GaussianSplatCloud(
         xyz=xyz,
         sh_dc=sh_dc,
         sh_rest=sh_rest,
         scales=scales,
         rotations=rots,
         opacities=opacities,
+    )
+    return convert_3dgs_cloud_convention(
+        raw_cloud, source_convention, CoordConvention.DERVGEN_CANONICAL
     )
 
 

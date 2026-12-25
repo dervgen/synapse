@@ -45,13 +45,52 @@ def _quat_rotate_vec(q_xyzw: np.ndarray, v: np.ndarray) -> np.ndarray:
     return vv + qw * t + np.cross(qv, t)
 
 
+def topological_joint_order(parent_indices: list[int] | tuple[int, ...]) -> list[int]:
+    """Return a deterministic topological ordering of joints (parents before children).
+
+    Preserves the original index order whenever ``parent_indices`` is already
+    topological, and handles arbitrary out-of-order glTF/BVH hierarchies safely.
+    """
+    n = len(parent_indices)
+    in_degree = [0] * n
+    children: list[list[int]] = [[] for _ in range(n)]
+    for j, p_raw in enumerate(parent_indices):
+        p = int(p_raw)
+        if 0 <= p < n and p != j:
+            children[p].append(j)
+            in_degree[j] += 1
+
+    ready = [j for j in range(n) if in_degree[j] == 0]
+    order: list[int] = []
+    visited = [False] * n
+    while ready:
+        # Pick smallest original index among ready joints to preserve canonical order.
+        ready.sort()
+        curr = ready.pop(0)
+        if visited[curr]:
+            continue
+        visited[curr] = True
+        order.append(curr)
+        for ch in children[curr]:
+            in_degree[ch] -= 1
+            if in_degree[ch] <= 0 and not visited[ch]:
+                ready.append(ch)
+
+    if len(order) < n:
+        # Cycle fallback: append any remaining joints in deterministic index order.
+        for j in range(n):
+            if not visited[j]:
+                order.append(j)
+    return order
+
+
 def forward_kinematics_positions(
     root_translations: np.ndarray,
     joint_rotations_xyzw: np.ndarray,
     parent_indices: list[int] | tuple[int, ...],
     rest_local_positions: np.ndarray,
 ) -> np.ndarray:
-    """Compute world-space joint positions ``(T, J, 3)`` via forward kinematics."""
+    """Compute world-space joint positions ``(T, J, 3)`` via topologically ordered FK."""
     rt = np.asarray(root_translations, dtype=np.float64)
     rots = np.asarray(joint_rotations_xyzw, dtype=np.float64)
     rest = np.asarray(rest_local_positions, dtype=np.float64)
@@ -59,14 +98,15 @@ def forward_kinematics_positions(
     world_pos = np.zeros((t_count, j_count, 3), dtype=np.float64)
     world_rot = np.zeros((t_count, j_count, 4), dtype=np.float64)
     world_rot[..., 3] = 1.0
+    topo_order = topological_joint_order(parent_indices)
 
     for t in range(t_count):
-        for j in range(j_count):
+        for j in topo_order:
             p = int(parent_indices[j])
             q_loc = rots[t, j]
             q_norm = float(np.linalg.norm(q_loc))
             q_loc = (q_loc / q_norm) if q_norm > 1e-8 else np.array([0.0, 0.0, 0.0, 1.0])
-            if p < 0:
+            if p < 0 or p >= j_count or p == j:
                 world_pos[t, j] = rt[t]
                 world_rot[t, j] = q_loc
             else:
@@ -109,10 +149,83 @@ def _infer_leg_joint_indices(name_to_idx: dict[str, int]) -> dict[str, int] | No
     return out
 
 
+def _extract_proper_rotation_so3(mat3: np.ndarray) -> np.ndarray:
+    """Extract the closest proper SO(3) rotation (``det == +1``) via SVD polar decomposition."""
+    m = np.asarray(mat3, dtype=np.float64).reshape(3, 3)
+    if not bool(np.all(np.isfinite(m))):
+        return np.eye(3, dtype=np.float64)
+    u_m, _, vt_m = np.linalg.svd(m)
+    rot = u_m @ vt_m
+    if float(np.linalg.det(rot)) < 0.0:
+        u_m[:, -1] *= -1.0
+        rot = u_m @ vt_m
+    return np.asarray(rot, dtype=np.float64)
+
+
+def _mat3_to_q(m: np.ndarray) -> np.ndarray:
+    """Convert a 3x3 rotation (or linear) matrix to unit ``(x, y, z, w)`` quaternion (det-safe)."""
+    m_arr = np.asarray(m, dtype=np.float64).reshape(3, 3)
+    if (
+        float(np.linalg.det(m_arr)) < 0.5
+        or float(np.linalg.norm(m_arr.T @ m_arr - np.eye(3))) > 1e-4
+    ):
+        m_arr = _extract_proper_rotation_so3(m_arr)
+    tr = float(m_arr[0, 0] + m_arr[1, 1] + m_arr[2, 2])
+    if tr > 0.0:
+        s = math.sqrt(max(tr + 1.0, 1e-12)) * 2.0
+        q = np.array(
+            [
+                (m_arr[2, 1] - m_arr[1, 2]) / s,
+                (m_arr[0, 2] - m_arr[2, 0]) / s,
+                (m_arr[1, 0] - m_arr[0, 1]) / s,
+                0.25 * s,
+            ],
+            dtype=np.float64,
+        )
+    elif m_arr[0, 0] > m_arr[1, 1] and m_arr[0, 0] > m_arr[2, 2]:
+        s = math.sqrt(max(1.0 + m_arr[0, 0] - m_arr[1, 1] - m_arr[2, 2], 1e-12)) * 2.0
+        q = np.array(
+            [
+                0.25 * s,
+                (m_arr[0, 1] + m_arr[1, 0]) / s,
+                (m_arr[0, 2] + m_arr[2, 0]) / s,
+                (m_arr[2, 1] - m_arr[1, 2]) / s,
+            ],
+            dtype=np.float64,
+        )
+    elif m_arr[1, 1] > m_arr[2, 2]:
+        s = math.sqrt(max(1.0 + m_arr[1, 1] - m_arr[0, 0] - m_arr[2, 2], 1e-12)) * 2.0
+        q = np.array(
+            [
+                (m_arr[0, 1] + m_arr[1, 0]) / s,
+                0.25 * s,
+                (m_arr[1, 2] + m_arr[2, 1]) / s,
+                (m_arr[0, 2] - m_arr[2, 0]) / s,
+            ],
+            dtype=np.float64,
+        )
+    else:
+        s = math.sqrt(max(1.0 + m_arr[2, 2] - m_arr[0, 0] - m_arr[1, 1], 1e-12)) * 2.0
+        q = np.array(
+            [
+                (m_arr[0, 2] + m_arr[2, 0]) / s,
+                (m_arr[1, 2] + m_arr[2, 1]) / s,
+                0.25 * s,
+                (m_arr[1, 0] - m_arr[0, 1]) / s,
+            ],
+            dtype=np.float64,
+        )
+    n = float(np.linalg.norm(q))
+    return (q / n) if n > 1e-12 else np.array([0.0, 0.0, 0.0, 1.0], dtype=np.float64)
+
+
 __all__ = [
+    "_extract_proper_rotation_so3",
     "_infer_leg_joint_indices",
+    "_mat3_to_q",
     "_quat_axis_angle_xyzw",
     "_quat_mul_xyzw",
     "_quat_rotate_vec",
     "forward_kinematics_positions",
+    "topological_joint_order",
 ]

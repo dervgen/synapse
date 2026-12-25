@@ -80,7 +80,10 @@ def test_pr197_ik_bridge_and_neg_gates() -> None:
 
             return solve_two_bone_ik(hip, knee, ankle, target)
 
-    with mock.patch.dict(sys.modules, {"aether_animation": _MockAnimMod()}):
+    with mock.patch.dict(
+        sys.modules,
+        {"aether_animation": _MockAnimMod(), "aether.animation": _MockAnimMod()},
+    ):
         reset_aether_cache()
         assert has_aether_animation() is True
         solved = solve_zero_slip_ik(

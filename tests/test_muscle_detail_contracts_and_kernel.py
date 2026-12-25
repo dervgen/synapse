@@ -207,7 +207,7 @@ def test_neg_mr02_anatomical_bulge_ceilings_and_wire_roundtrip() -> None:
     with pytest.raises(ValueError):
         MuscleSurfaceDetailSpec(taut_roughness_delta=-0.20)
     with pytest.raises(ValueError):
-        PoseSpaceRbfTargetSpec(name="bad_q", reference_quat_wxyz=(0.0, 0.0, 0.0, 0.0))
+        PoseSpaceRbfTargetSpec(name="bad_q", reference_quat_xyzw=(0.0, 0.0, 0.0, 0.0))
     with pytest.raises(ValueError):
         SecondarySpringBoneSpec(name="bad_dir", local_rest_dir=(0.0, 0.0, 0.0))
 
@@ -220,7 +220,7 @@ def test_neg_mr02_anatomical_bulge_ceilings_and_wire_roundtrip() -> None:
                 name="biceps_l_psd",
                 driver_bone_index=11,
                 target_index=0,
-                reference_quat_wxyz=(0.7071, 0.0, 0.0, 0.7071),
+                reference_quat_xyzw=(0.0, 0.0, 0.7071, 0.7071),
                 sparse_vertex_deltas_mm=[(4, 0.5, 0.2, 1.1)],
             )
         ],

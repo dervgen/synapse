@@ -282,10 +282,17 @@ def _np_quat_to_matrix(q: np.ndarray) -> np.ndarray:
 def _np_view_matrix_from_pose(
     pos: np.ndarray,
     rot: np.ndarray,
+    *,
+    rotation_space: Literal["w2c", "c2w"] = "w2c",
 ) -> np.ndarray:
     """Pure NumPy pose (position, rotation) to 4x4 view matrix matching aether_geo.
 
-    rotation can be (3, 3) row-major matrix, [9] column-major 3x3, or [4] quaternion xyzw.
+    Args:
+        pos: Camera position in world space ``[3]``.
+        rot: Rotation in *rotation_space* — ``(3, 3)`` row-major matrix,
+            ``[9]`` column-major 3x3, or ``[4]`` quaternion ``xyzw``.
+        rotation_space: ``"w2c"`` (default, matching ``aether_geo.view_matrix_from_pose``)
+            or ``"c2w"`` (camera-to-world orientation, transposed to ``R_w2c = R_c2w.T``).
     """
     pos_v = _np_check_vec3(pos, "position")
     rot_arr = np.asarray(rot, dtype=np.float64)
@@ -309,6 +316,18 @@ def _np_view_matrix_from_pose(
         raise ContractValidationError(
             f"rotation must be (3, 3), [4] (quat xyzw), or [9] (col-major 3x3), got {rot_arr.shape}",
             agent_fix_hint="Pass rotation as (3, 3), [4] quaternion, or [9] column-major rotation.",
+        )
+    if float(np.linalg.det(r)) <= 0.0:
+        raise ContractValidationError(
+            f"view_matrix_from_pose requires proper SO(3) rotation with det > 0, got {float(np.linalg.det(r)):.6f}.",
+            agent_fix_hint="Supply a right-handed rotation matrix (det = +1) without reflection.",
+        )
+    if rotation_space == "c2w":
+        r = r.T
+    elif rotation_space != "w2c":
+        raise ContractValidationError(
+            f"rotation_space must be 'w2c' or 'c2w', got {rotation_space!r}.",
+            agent_fix_hint="Specify rotation_space='w2c' or rotation_space='c2w'.",
         )
     view = np.eye(4, dtype=np.float64)
     view[:3, :3] = r
@@ -509,16 +528,44 @@ def view_matrix_from_pose(
     position: Sequence[float] | np.ndarray,
     rotation: Sequence[float] | np.ndarray,
     *,
+    rotation_space: Literal["w2c", "c2w"] = "w2c",
     backend: Literal["auto", "native"] = "auto",
 ) -> np.ndarray:
-    """Convert position [3] and rotation ([9] col-major or [4] quat xyzw) to a 4x4 view matrix."""
+    """Convert camera world *position* ``[3]`` and *rotation* into a 4x4 world-to-camera view matrix.
+
+    ``rotation_space="w2c"`` (default) matches ``aether_geo.view_matrix_from_pose`` (expects
+    world-to-camera ``R_w2c``). Pass ``rotation_space="c2w"`` when supplying camera-to-world
+    orientation so the rotation is explicitly transposed/conjugated without ambiguity.
+    """
     _require_native(backend)
     pos_arr = np.asarray(position, dtype=np.float64)
     rot_arr = np.asarray(rotation, dtype=np.float64)
+    if rotation_space not in ("w2c", "c2w"):
+        raise ContractValidationError(
+            f"rotation_space must be 'w2c' or 'c2w', got {rotation_space!r}.",
+            agent_fix_hint="Specify rotation_space='w2c' or rotation_space='c2w'.",
+        )
+    if rotation_space == "c2w":
+        if rot_arr.ndim == 2 and rot_arr.shape == (3, 3):
+            rot_arr = rot_arr.T.copy()
+        elif rot_arr.size == 9:
+            rot_arr = rot_arr.reshape(3, 3, order="F").T.flatten(order="F")
+        elif rot_arr.size == 4:
+            q = rot_arr.reshape(4)
+            rot_arr = np.array([-q[0], -q[1], -q[2], q[3]], dtype=np.float64)
 
     geo = get_aether_geo()
     if geo is not None:
         try:
+            if (
+                rot_arr.ndim == 2
+                and rot_arr.shape == (3, 3)
+                and float(np.linalg.det(rot_arr)) <= 0.0
+            ):
+                raise ContractValidationError(
+                    "view_matrix_from_pose requires proper SO(3) rotation with det > 0.",
+                    agent_fix_hint="Supply a right-handed rotation matrix (det = +1) without reflection.",
+                )
             return np.asarray(geo.view_matrix_from_pose(pos_arr, rot_arr), dtype=np.float64)
         except ValueError as exc:
             raise ContractValidationError(
@@ -526,7 +573,7 @@ def view_matrix_from_pose(
                 agent_fix_hint="Pass finite position [3] and rotation (3x3, [9] col-major, or [4] quat).",
             ) from exc
 
-    return _np_view_matrix_from_pose(pos_arr, rot_arr)
+    return _np_view_matrix_from_pose(pos_arr, rot_arr, rotation_space="w2c")
 
 
 def pose_from_view_matrix(

@@ -19,6 +19,10 @@ import numpy as np
 from synapse.errors import BackendUnavailableError, ContractValidationError
 from synapse.models.profiles import FACE_TEX_MODEL_PROFILES, assert_commercial_compliance
 from synapse.recon._delight_sh_ops import evaluate_spherical_harmonics_basis
+from synapse.recon.face_tex._template_types import (
+    _project_points,
+    _project_points_with_jacobian,
+)
 from synapse.recon.face_tex.schemas import (
     FACE_TEX_RECIPE_SPECS,
     CanonicalUVSpace,
@@ -81,57 +85,6 @@ def _rodrigues(rotvec: np.ndarray) -> np.ndarray:
         np.eye(3, dtype=np.float64) + np.sin(theta) * K + (1.0 - np.cos(theta)) * (K @ K),
         dtype=np.float64,
     )
-
-
-def _project_points(
-    pts_3d: np.ndarray,
-    camera_k: np.ndarray,
-    w2c: np.ndarray,
-) -> tuple[np.ndarray, np.ndarray]:
-    """Project ``(N, 3)`` world points into image pixels; return ``(xy (N,2), depth_z (N,))``."""
-    r = w2c[:3, :3]
-    t = w2c[:3, 3]
-    pts_cam = pts_3d @ r.T + t[None, :]
-    z = np.maximum(pts_cam[:, 2], 1e-4)
-    u = camera_k[0, 0] * (pts_cam[:, 0] / z) + camera_k[0, 2]
-    v = camera_k[1, 1] * (-pts_cam[:, 1] / z) + camera_k[1, 2]
-    return np.stack([u, v], axis=-1), z
-
-
-def _project_points_with_jacobian(
-    pts_3d: np.ndarray,
-    camera_k: np.ndarray,
-    w2c: np.ndarray,
-) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
-    """Project ``(N, 3)`` world points and return exact ``(xy (N,2), z (N,), d(u,v)/dp_w (N,2,3))``.
-
-    Includes exact perspective depth-division terms ``-fx * x_c / z^2`` and
-    ``+fy * y_c / z^2`` so Gauss-Newton Bundle Adjustment converges accurately
-    even under large perspective foreshortening and close portrait cameras.
-    """
-    r = np.asarray(w2c[:3, :3], dtype=np.float64)
-    t = np.asarray(w2c[:3, 3], dtype=np.float64)
-    pts = np.asarray(pts_3d, dtype=np.float64)
-    pts_cam = pts @ r.T + t[None, :]
-    z = np.maximum(pts_cam[:, 2], 1e-4)
-    inv_z = 1.0 / z
-    inv_z2 = inv_z * inv_z
-    fx = float(camera_k[0, 0])
-    fy = float(camera_k[1, 1])
-
-    u = fx * (pts_cam[:, 0] * inv_z) + float(camera_k[0, 2])
-    v = -fy * (pts_cam[:, 1] * inv_z) + float(camera_k[1, 2])
-    proj = np.stack([u, v], axis=-1)
-
-    n = pts.shape[0]
-    j_cam = np.zeros((n, 2, 3), dtype=np.float64)
-    j_cam[:, 0, 0] = fx * inv_z
-    j_cam[:, 0, 2] = -fx * pts_cam[:, 0] * inv_z2
-    j_cam[:, 1, 1] = -fy * inv_z
-    j_cam[:, 1, 2] = fy * pts_cam[:, 1] * inv_z2
-    # Chain rule: d(u,v)/dp_w = d(u,v)/dp_c @ R
-    j_world = np.einsum("nid,dj->nij", j_cam, r)
-    return proj, z, np.asarray(j_world, dtype=np.float64)
 
 
 def _default_intrinsics(height: int, width: int, fov_deg: float = 40.0) -> np.ndarray:
