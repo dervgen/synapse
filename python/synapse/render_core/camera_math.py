@@ -557,11 +557,12 @@ def view_matrix_from_pose(
     geo = get_aether_geo()
     if geo is not None:
         try:
-            if (
-                rot_arr.ndim == 2
-                and rot_arr.shape == (3, 3)
-                and float(np.linalg.det(rot_arr)) <= 0.0
-            ):
+            rot_mat3: np.ndarray | None = None
+            if rot_arr.ndim == 2 and rot_arr.shape == (3, 3):
+                rot_mat3 = rot_arr
+            elif rot_arr.size == 9:
+                rot_mat3 = rot_arr.reshape(3, 3, order="F")
+            if rot_mat3 is not None and float(np.linalg.det(rot_mat3)) <= 0.0:
                 raise ContractValidationError(
                     "view_matrix_from_pose requires proper SO(3) rotation with det > 0.",
                     agent_fix_hint="Supply a right-handed rotation matrix (det = +1) without reflection.",

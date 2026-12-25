@@ -7,7 +7,16 @@ import math
 from enum import IntEnum
 from typing import Any, Self
 
-from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_validator
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    SerializationInfo,
+    SerializerFunctionWrapHandler,
+    ValidationError,
+    model_serializer,
+    model_validator,
+)
 from pydantic.alias_generators import to_camel
 
 from synapse.errors import ContractValidationError
@@ -292,7 +301,13 @@ def validate_muscle_fiber_envelope(
 
 
 class PoseSpaceRbfTargetSpec(_AetherWireModel):
-    """Quaternion geodesic Gaussian RBF corrective driver mirroring ``aether@0.55`` ``xyzw``."""
+    """Quaternion geodesic Gaussian RBF corrective driver mirroring ``aether@0.55`` ``xyzw``.
+
+    Python attributes use ``reference_quat_xyzw`` (matching ``aether._native.asset_ir``),
+    while the Aether wire JSON boundary bridges ``"referenceQuatWxyz"`` (``[w, x, y, z]``,
+    matching ``aether/asset_ir/src/serialization_vfx_sim.cc``) and also accepts
+    ``"referenceQuatXyzw"`` on input.
+    """
 
     name: str = Field(..., min_length=1)
     driver_bone_index: int = Field(default=0, ge=0, le=102)
@@ -304,6 +319,37 @@ class PoseSpaceRbfTargetSpec(_AetherWireModel):
     release_tau_sec: float = Field(default=0.14, ge=0.0)
     stiffness_boost_gain: float = Field(default=3.5, ge=0.0)
     sparse_vertex_deltas_mm: list[tuple[int, float, float, float]] = Field(default_factory=list)
+
+    @model_validator(mode="before")
+    @classmethod
+    def _bridge_wire_quat_input(cls, data: Any) -> Any:
+        if not isinstance(data, dict):
+            return data
+        has_xyzw = "reference_quat_xyzw" in data or "referenceQuatXyzw" in data
+        if not has_xyzw and ("referenceQuatWxyz" in data or "reference_quat_wxyz" in data):
+            wxyz_raw = data.get("referenceQuatWxyz", data.get("reference_quat_wxyz"))
+            if not isinstance(wxyz_raw, (list, tuple)) or len(wxyz_raw) != 4:
+                raise ValueError("referenceQuatWxyz must be a 4-element [w, x, y, z] quaternion.")
+            w, x, y, z = wxyz_raw
+            out = dict(data)
+            out.pop("referenceQuatWxyz", None)
+            out.pop("reference_quat_wxyz", None)
+            out["reference_quat_xyzw"] = (x, y, z, w)
+            return out
+        return data
+
+    @model_serializer(mode="wrap")
+    def _serialize_rbf_wire(
+        self,
+        handler: SerializerFunctionWrapHandler,
+        info: SerializationInfo,
+    ) -> dict[str, Any]:
+        dumped = dict(handler(self))
+        if info.by_alias:
+            dumped.pop("referenceQuatXyzw", None)
+            x, y, z, w = self.reference_quat_xyzw
+            dumped["referenceQuatWxyz"] = [float(w), float(x), float(y), float(z)]
+        return dumped
 
     @model_validator(mode="after")
     def _validate_rbf(self) -> PoseSpaceRbfTargetSpec:

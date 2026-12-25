@@ -93,21 +93,48 @@ def _log_to_linear_scale(log_scales: np.ndarray) -> np.ndarray:
     return np.exp(np.clip(np.asarray(log_scales, dtype=np.float64), -20.0, 20.0)).astype(np.float32)
 
 
+_SH_ROTATION_SUPPORTED_PRESETS: frozenset[CoordConvention] = frozenset(
+    {CoordConvention.DERVGEN_CANONICAL, CoordConvention.OPENCV}
+)
+
+
 def convert_3dgs_cloud_convention(
     cloud: GaussianSplatCloud,
     source: CoordConvention | Any,
     target: CoordConvention | Any = CoordConvention.DERVGEN_CANONICAL,
 ) -> GaussianSplatCloud:
-    """Convert a 3DGS cloud (positions, WXYZ rotations, SH bands) via ``aether.coord.with_coord_system``."""
+    """Convert a 3DGS cloud (positions, WXYZ rotations, anisotropic scales, SH) via ``aether.coord.with_coord_system``.
+
+    Transforms Gaussian covariance ``Sigma = R diag(s^2) R^T`` consistently across
+    axis permutations and unit scale ratios (``src_mpu / dst_mpu``). Higher-order SH
+    (``sh_rest``) fails closed with :class:`ContractValidationError` outside
+    ``{DERVGEN_CANONICAL, OPENCV}`` where exact Wigner-D rotation is not implemented.
+    """
     src = normalize_coord_convention(source)
     dst = normalize_coord_convention(target)
     if src == dst or cloud.num_gaussians == 0:
         return cloud
 
+    sh_rest = cloud.sh_rest.copy() if cloud.sh_rest is not None else None
+    if (
+        sh_rest is not None
+        and int(sh_rest.shape[1]) > 0
+        and (src not in _SH_ROTATION_SUPPORTED_PRESETS or dst not in _SH_ROTATION_SUPPORTED_PRESETS)
+    ):
+        raise ContractValidationError(
+            f"convert_3dgs_cloud_convention cannot convert non-empty sh_rest "
+            f"({int(sh_rest.shape[1])} bands) between {src.value} and {dst.value}: "
+            f"full Wigner-D SH rotation is only implemented for DERVGEN_CANONICAL <-> OPENCV.",
+            agent_fix_hint=(
+                "Drop higher-order SH (set sh_rest=None / DC-only) when converting outside "
+                "{DERVGEN_CANONICAL, OPENCV}, or keep higher-order SH in DERVGEN_CANONICAL / OPENCV."
+            ),
+        )
+
     xyz = np.asarray(cloud.xyz, dtype=np.float32)
+    scales = np.asarray(cloud.scales, dtype=np.float64).copy()
     rots_wxyz = _normalize_quats_wxyz(cloud.rotations)
     rots_xyzw = np.concatenate([rots_wxyz[:, 1:4], rots_wxyz[:, 0:1]], axis=-1).astype(np.float32)
-    sh_rest = cloud.sh_rest.copy() if cloud.sh_rest is not None else None
 
     if src != CoordConvention.DERVGEN_CANONICAL:
         with with_coord_system(src) as cf:
@@ -115,6 +142,11 @@ def convert_3dgs_cloud_convention(
             rots_xyzw = np.asarray(
                 cf.transform_quats_xyzw(rots_xyzw, to_canonical=True), dtype=np.float32
             )
+            src_basis_abs = np.abs(
+                np.asarray(cf.convention.basis_rows, dtype=np.float64).reshape((3, 3))
+            )
+            src_mpu = float(cf.convention.meters_per_unit)
+            scales = (scales @ src_basis_abs.T) * src_mpu
         if src == CoordConvention.OPENCV and sh_rest is not None and sh_rest.shape[1] > 0:
             k = min(int(sh_rest.shape[1]), len(_OPENCV_TO_CANONICAL_SH_SIGNS))
             sh_rest[:, :k, :] = sh_rest[:, :k, :] * _OPENCV_TO_CANONICAL_SH_SIGNS[:k][None, :, None]
@@ -125,6 +157,11 @@ def convert_3dgs_cloud_convention(
             rots_xyzw = np.asarray(
                 cf.transform_quats_xyzw(rots_xyzw, to_canonical=False), dtype=np.float32
             )
+            dst_basis_abs = np.abs(
+                np.asarray(cf.convention.basis_rows, dtype=np.float64).reshape((3, 3))
+            )
+            dst_mpu = float(cf.convention.meters_per_unit)
+            scales = (scales @ dst_basis_abs) / dst_mpu
         if dst == CoordConvention.OPENCV and sh_rest is not None and sh_rest.shape[1] > 0:
             k = min(int(sh_rest.shape[1]), len(_OPENCV_TO_CANONICAL_SH_SIGNS))
             sh_rest[:, :k, :] = sh_rest[:, :k, :] * _OPENCV_TO_CANONICAL_SH_SIGNS[:k][None, :, None]
@@ -136,7 +173,7 @@ def convert_3dgs_cloud_convention(
         xyz=xyz,
         sh_dc=cloud.sh_dc.astype(np.float32).copy(),
         sh_rest=sh_rest.astype(np.float32) if sh_rest is not None else None,
-        scales=cloud.scales.astype(np.float32).copy(),
+        scales=scales.astype(np.float32),
         rotations=rots_out_wxyz,
         opacities=cloud.opacities.astype(np.float32).copy(),
     )
