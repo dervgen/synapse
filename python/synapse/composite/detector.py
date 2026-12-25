@@ -19,6 +19,7 @@ from typing import Literal
 import numpy as np
 
 from synapse.fgpp.frame import FGPPFrame
+from synapse.render_core.color_eotf import linear_rgb_to_rec709_luminance, srgb_to_linear
 from synapse.render_core.morphology import exact_euclidean_distance_transform
 
 # ---------------------------------------------------------------------------
@@ -58,7 +59,7 @@ _BLOCK_SIZE: int = 16
 
 
 def _to_grayscale(rgb: np.ndarray) -> np.ndarray:
-    """Convert sRGB image [H, W, 3] or [H, W] to float32 luminance in [0, 1]."""
+    """Convert sRGB image [H, W, 3] or [H, W] to float32 linear Rec.709 luminance in [0, 1]."""
     arr = np.asarray(rgb)
     if np.issubdtype(arr.dtype, np.uint8):
         scale = 255.0
@@ -66,14 +67,10 @@ def _to_grayscale(rgb: np.ndarray) -> np.ndarray:
         scale = 65535.0
     else:
         scale = 1.0
-    if arr.ndim == 2:
-        return np.asarray(np.clip(arr.astype(np.float32) / scale, 0.0, 1.0), dtype=np.float32)
-    gray = (
-        0.2126 * arr[..., 0].astype(np.float32)
-        + 0.7152 * arr[..., 1].astype(np.float32)
-        + 0.0722 * arr[..., 2].astype(np.float32)
-    ) / scale
-    return np.asarray(np.clip(gray, 0.0, 1.0), dtype=np.float32)
+    lin = srgb_to_linear(np.clip(arr.astype(np.float32) / scale, 0.0, 1.0))
+    if lin.ndim == 2:
+        return np.asarray(np.clip(lin, 0.0, 1.0), dtype=np.float32)
+    return np.asarray(np.clip(linear_rgb_to_rec709_luminance(lin), 0.0, 1.0), dtype=np.float32)
 
 
 def _sobel_edges(gray: np.ndarray) -> np.ndarray:

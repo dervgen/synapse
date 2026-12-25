@@ -20,6 +20,15 @@ from synapse.render_core.camera_math import (
     quat_to_matrix,
     view_matrix_from_pose,
 )
+from synapse.render_core.color_eotf import (
+    linear_rgb_to_rec709_luminance,
+    linear_to_srgb,
+    linear_to_srgb_scalar,
+    srgb_to_linear,
+    srgb_to_linear_scalar,
+    srgb_to_rec709_luminance,
+    srgb_u8_rec709_luminance_scalar,
+)
 from synapse.render_core.conditions import (
     CROSS_CONDITIONS,
     RENDERING_CONDITION_FACTORS,
@@ -121,6 +130,9 @@ __all__ = [
     "get_blender_zup_to_canonical_basis",
     "get_opencv_to_canonical_basis",
     "is_right_handed_basis",
+    "linear_rgb_to_rec709_luminance",
+    "linear_to_srgb",
+    "linear_to_srgb_scalar",
     "load_obj",
     "look_at",
     "look_at_rotation",
@@ -136,6 +148,10 @@ __all__ = [
     "reconstruct_laplacian_pyramid",
     "require_coord_convention",
     "separable_gaussian",
+    "srgb_to_linear",
+    "srgb_to_linear_scalar",
+    "srgb_to_rec709_luminance",
+    "srgb_u8_rec709_luminance_scalar",
     "tag_software_clay_meta",
     "to_aether_preset",
     "upsample2x",

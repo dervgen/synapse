@@ -10,6 +10,7 @@ from __future__ import annotations
 import numpy as np
 
 from synapse.errors import ContractValidationError
+from synapse.render_core.color_eotf import linear_rgb_to_rec709_luminance, srgb_to_linear
 
 MIN_MASK_PIXELS = 16
 
@@ -80,14 +81,16 @@ def compute_transmission_dispersion_energy_err(
             agent_fix_hint="Pass a positive Abbe dispersion number (e.g. 55.0).",
         )
 
-    rgb = np.asarray(render_rgb_linear, dtype=np.float64)
+    raw = np.asarray(render_rgb_linear)
+    is_srgb_u8 = raw.dtype == np.uint8
+    rgb = np.asarray(raw, dtype=np.float64)
     if rgb.ndim != 3 or rgb.shape[-1] != 3:
         raise ContractValidationError(
             f"render_rgb_linear must have shape [H, W, 3], got {rgb.shape}.",
             agent_fix_hint="Pass a linear RGB image array [H, W, 3].",
         )
-    if rgb.size > 0 and float(np.max(rgb)) > 2.0:
-        rgb = rgb / 255.0
+    if is_srgb_u8 or (rgb.size > 0 and float(np.max(rgb)) > 2.0):
+        rgb = srgb_to_linear(np.clip(rgb / 255.0, 0.0, 1.0))
     rgb = np.maximum(rgb, 0.0)
 
     mask = _validate_mask(part_mask, (rgb.shape[0], rgb.shape[1]), name="part_mask")
@@ -95,7 +98,7 @@ def compute_transmission_dispersion_energy_err(
     r0 = ((ior - 1.0) / (ior + 1.0)) ** 2
     e_theory = r0 + (1.0 - r0) * transmission_weight
 
-    lum = 0.2126 * rgb[..., 0] + 0.7152 * rgb[..., 1] + 0.0722 * rgb[..., 2]
+    lum = linear_rgb_to_rec709_luminance(rgb)
     lum_vals = lum[mask]
     e_obs = float(np.mean(lum_vals))
     flux_err = abs(e_obs - e_theory) / max(e_theory, 1e-6)

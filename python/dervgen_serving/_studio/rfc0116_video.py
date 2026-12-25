@@ -18,6 +18,7 @@ from typing import Any
 
 import numpy as np
 from synapse.orchestration.provider_router import COMMERCIAL_SAFE_ALTERNATIVE_PROFILES
+from synapse.render_core.color_eotf import srgb_to_rec709_luminance
 
 from dervgen_serving._adapters.base import AdapterMetadata
 from dervgen_serving._studio.base_3d import (
@@ -478,9 +479,7 @@ class _BaseIntrinsicDelightAdapter(Rfc0116ServingAdapter):
         rgb = np.clip(rgb, 0.0, 1.0).astype(np.float32)
 
         # Preserve full temporal dimension T across all 4D G-buffer outputs.
-        lum = (0.2126 * rgb[..., 0] + 0.7152 * rgb[..., 1] + 0.0722 * rgb[..., 2]).astype(
-            np.float32
-        )
+        lum = srgb_to_rec709_luminance(rgb).astype(np.float32)
         depth = (0.5 + 2.0 * (1.0 - lum)).astype(np.float32)  # [T, H, W]
 
         gx = np.gradient(lum, axis=2).astype(np.float32)

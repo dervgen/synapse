@@ -56,6 +56,12 @@ from synapse.recon.skin_detail.extremity_verifier import (
     verify_extremity_skin_arrays,
 )
 from synapse.recon.skin_detail.nail_pbr import NailPBRBakeResult, bake_nail_pbr_subpack
+from synapse.render_core.color_eotf import (
+    linear_rgb_to_rec709_luminance,
+    linear_to_srgb,
+    srgb_to_linear,
+    srgb_to_rec709_luminance,
+)
 from synapse.render_core.pyramid import separable_gaussian
 
 
@@ -128,10 +134,7 @@ def _to_rgb01(image: np.ndarray) -> np.ndarray:
 
 
 def _luminance(rgb01: np.ndarray) -> np.ndarray:
-    return np.asarray(
-        0.2126 * rgb01[..., 0] + 0.7152 * rgb01[..., 1] + 0.0722 * rgb01[..., 2],
-        dtype=np.float32,
-    )
+    return np.asarray(srgb_to_rec709_luminance(rgb01), dtype=np.float32)
 
 
 def _height_to_tangent_normal(height: np.ndarray, strength: float) -> np.ndarray:
@@ -183,22 +186,24 @@ def delight_extremity_skin_plate(
     if not (has_glab and has_dors):
         return delight_skin_plate(rgb)
 
-    lum = _luminance(rgb)
+    rgb_lin = srgb_to_linear(rgb).astype(np.float32)
+    lum = linear_rgb_to_rec709_luminance(rgb_lin).astype(np.float32)
     sigma = max(min(lum.shape[0], lum.shape[1]) / 10.0, 4.0)
 
     def _partition_gain(weight: np.ndarray) -> np.ndarray:
         w_sum = max(float(np.sum(weight)), 1e-4)
         target_mean = float(np.sum(lum * weight)) / w_sum
         w_blur = np.maximum(separable_gaussian(weight, sigma), 1e-4)
-        illum = np.maximum(separable_gaussian(lum * weight, sigma) / w_blur, 0.04)
-        return np.asarray(np.clip(target_mean / illum, 0.60, 1.65), dtype=np.float32)
+        illum = np.maximum(separable_gaussian(lum * weight, sigma) / w_blur, 0.004)
+        return np.asarray(np.clip(target_mean / illum, 0.35, 2.8), dtype=np.float32)
 
     gain_g = _partition_gain(g_w)
     d_pure = np.where(g_w < 0.25, np.maximum(d_w, 1.0 - g_w), 0.0).astype(np.float32)
     gain_d = _partition_gain(d_pure)
     blend = np.clip((g_w - 0.15) / 0.55, 0.0, 1.0)
     gain = blend * gain_g + (1.0 - blend) * gain_d
-    return np.asarray(np.clip(rgb * gain[..., None], 0.0, 1.0), dtype=np.float32)
+    delit_lin = np.clip(rgb_lin * gain[..., None], 0.0, 1.0)
+    return np.asarray(np.clip(linear_to_srgb(delit_lin), 0.0, 1.0), dtype=np.float32)
 
 
 def _build_extremity_roughness_and_fuzz(
@@ -425,13 +430,16 @@ def bake_extremity_skin_detail(
     lum_neu = _luminance(delit_neu)
     lum_flx = _luminance(delit_flx)
 
-    # 3-band frequency decomposition (reusing separable_gaussian & Frankot-Chellappa).
+    # 3-band albedo-invariant frequency decomposition in linear light (18% mid-gray reference)
+    # (reusing separable_gaussian & Frankot-Chellappa).
     neu_low = separable_gaussian(lum_neu, 6.0)
-    neu_mid = separable_gaussian(lum_neu, 1.5) - neu_low
-    neu_hf = lum_neu - separable_gaussian(lum_neu, 1.5)
+    neu_scale = 0.18 / np.maximum(neu_low, 0.03)
+    neu_mid = (separable_gaussian(lum_neu, 1.5) - neu_low) * neu_scale
+    neu_hf = (lum_neu - separable_gaussian(lum_neu, 1.5)) * neu_scale
 
     flx_low = separable_gaussian(lum_flx, 6.0)
-    flx_mid = separable_gaussian(lum_flx, 1.5) - flx_low
+    flx_scale = 0.18 / np.maximum(flx_low, 0.03)
+    flx_mid = (separable_gaussian(lum_flx, 1.5) - flx_low) * flx_scale
 
     base_normal = _height_to_tangent_normal(neu_mid * fg_neu, strength=cfg.normal_strength)
     micro_pore_normal = _height_to_tangent_normal(
