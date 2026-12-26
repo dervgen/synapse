@@ -699,7 +699,7 @@ def test_aether_055_xyzw_animation_and_muscle_rbf_parity() -> None:
     assert isinstance(targets[0], PoseSpaceRbfTargetSpec)
     np.testing.assert_allclose(targets[0].reference_quat_xyzw, q_input[2], atol=1e-5)
 
-    if _HAS_AETHER_COORD:
+    if _HAS_AETHER_COORD and importlib.util.find_spec("aether.asset_ir") is not None:
         import aether.asset_ir as aether_ir
 
         native_spec = aether_ir.PoseSpaceRbfTargetSpec()

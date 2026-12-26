@@ -198,7 +198,10 @@ def test_rbf_target_wire_json_emits_wxyz_and_accepts_both_formats() -> None:
     np.testing.assert_allclose(restored_from_xyzw.reference_quat_xyzw, q_xyzw, atol=1e-7)
 
 
-@pytest.mark.skipif(not _HAS_AETHER, reason="aether-py>=0.55.0 required for C++ JSON parity test")
+@pytest.mark.skipif(
+    not (_HAS_AETHER and importlib.util.find_spec("aether.asset_ir") is not None),
+    reason="aether.asset_ir Python control-plane retired per RFC 0168; C++ JSON parity covered by aether C-ABI/Go tests",
+)
 def test_rbf_target_wire_json_aether_cpp_roundtrip_parity() -> None:
     """Round-trip non-identity 90 deg Y RBF target through aether.asset_ir C++ JSON serializer."""
     import aether.asset_ir as aether_ir
