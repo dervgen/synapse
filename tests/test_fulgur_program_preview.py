@@ -34,9 +34,16 @@ def test_show_program_via_fulgur_rejects_invalid_dimensions_and_hud() -> None:
         )
 
 
+def _has_module(name: str) -> bool:
+    try:
+        return importlib.util.find_spec(name) is not None
+    except ModuleNotFoundError:
+        return False
+
+
 @pytest.mark.skipif(
-    importlib.util.find_spec("aether") is None or importlib.util.find_spec("fulgur") is None,
-    reason="aether-py>=0.50.1 and fulgur>=1.53.1 required for live preview E2E",
+    not (_has_module("aether.scene") and _has_module("fulgur")),
+    reason="aether.scene and fulgur Python control-plane retired per RFC 0168 (replaced by Go SDK)",
 )
 def test_compile_and_show_program_via_fulgur_zero_callbacks(tmp_path: Path) -> None:
     from aether.scene import CameraIR, CameraProjection, OpenPBRBSDF
