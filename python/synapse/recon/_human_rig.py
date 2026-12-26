@@ -430,69 +430,20 @@ def _append_foot_ik_walk_channels(
         ("upper_leg_l", "lower_leg_l", "foot_l", 0.0),
         ("upper_leg_r", "lower_leg_r", "foot_r", np.pi),
     )
-    try:
-        import aether.animation as aether_animation
-    except ImportError:
-        aether_animation = None
-
-    def _world_pos(j_idx: int) -> np.ndarray:
-        pos = np.zeros(3, dtype=np.float64)
-        cur = j_idx
-        steps = 0
-        while 0 <= cur < len(joints) and steps < 64:
-            p = joints[cur].get("position", [0.0, 0.0, 0.0])
-            pos += np.asarray(p, dtype=np.float64)
-            cur = int(joints[cur].get("parent_index", -1))
-            steps += 1
-        return pos
-
-    def _quat_between_xyzw(u: np.ndarray, v: np.ndarray) -> list[float]:
-        un = float(np.linalg.norm(u))
-        vn = float(np.linalg.norm(v))
-        if un < 1e-8 or vn < 1e-8:
-            return [0.0, 0.0, 0.0, 1.0]
-        a = u / un
-        b = v / vn
-        dot = float(np.clip(np.dot(a, b), -1.0, 1.0))
-        if dot < -0.999999:
-            axis = np.cross(np.array([1.0, 0.0, 0.0], dtype=np.float64), a)
-            if float(np.linalg.norm(axis)) < 1e-6:
-                axis = np.cross(np.array([0.0, 1.0, 0.0], dtype=np.float64), a)
-            axis = axis / float(np.linalg.norm(axis))
-            return [float(axis[0]), float(axis[1]), float(axis[2]), 0.0]
-        cross = np.cross(a, b)
-        q = np.array([cross[0], cross[1], cross[2], 1.0 + dot], dtype=np.float64)
-        q = q / max(1e-12, float(np.linalg.norm(q)))
-        return [float(q[0]), float(q[1]), float(q[2]), float(q[3])]
 
     def _solve_chain(hip_n: str, knee_n: str, ankle_n: str, phase: float) -> None:
         if hip_n not in name_to_idx or knee_n not in name_to_idx or ankle_n not in name_to_idx:
             return
-        hi, ki, ai = name_to_idx[hip_n], name_to_idx[knee_n], name_to_idx[ankle_n]
-        hip_w, knee_w, ankle_w = _world_pos(hi), _world_pos(ki), _world_pos(ai)
-        rest_thigh = knee_w - hip_w
-        rest_shin = ankle_w - knee_w
+        hi, ki = name_to_idx[hip_n], name_to_idx[knee_n]
         times = (0.0, 0.25, 0.5, 0.75, 1.0)
         hip_rots: list[tuple[float, list[float]]] = []
         knee_rots: list[tuple[float, list[float]]] = []
         for t_sec in times:
             ang = 2.0 * np.pi * t_sec + phase
-            stride_z = 0.14 * float(np.sin(ang))
-            lift_y = max(0.0, 0.06 * float(np.cos(ang)))
-            target = [float(ankle_w[0]), float(ankle_w[1] + lift_y), float(ankle_w[2] + stride_z)]
-            if aether_animation is not None and hasattr(aether_animation, "solve_two_bone_ik"):
-                new_knee_raw, new_ankle_raw = aether_animation.solve_two_bone_ik(
-                    hip_w.tolist(), knee_w.tolist(), ankle_w.tolist(), target
-                )
-                new_knee = np.asarray(new_knee_raw, dtype=np.float64)
-                new_ankle = np.asarray(new_ankle_raw, dtype=np.float64)
-                hip_rots.append((t_sec, _quat_between_xyzw(rest_thigh, new_knee - hip_w)))
-                knee_rots.append((t_sec, _quat_between_xyzw(rest_shin, new_ankle - new_knee)))
-            else:
-                half_h = 0.22 * float(np.sin(ang)) * 0.5
-                half_k = max(0.0, 0.35 * float(np.cos(ang))) * 0.5
-                hip_rots.append((t_sec, [float(np.sin(half_h)), 0.0, 0.0, float(np.cos(half_h))]))
-                knee_rots.append((t_sec, [float(np.sin(half_k)), 0.0, 0.0, float(np.cos(half_k))]))
+            half_h = 0.22 * float(np.sin(ang)) * 0.5
+            half_k = max(0.0, 0.35 * float(np.cos(ang))) * 0.5
+            hip_rots.append((t_sec, [float(np.sin(half_h)), 0.0, 0.0, float(np.cos(half_h))]))
+            knee_rots.append((t_sec, [float(np.sin(half_k)), 0.0, 0.0, float(np.cos(half_k))]))
         channels.append({"joint_index": hi, "joint_name": hip_n, "rotations_xyzw": hip_rots})
         channels.append({"joint_index": ki, "joint_name": knee_n, "rotations_xyzw": knee_rots})
 
