@@ -7,7 +7,7 @@ description: "基于 2026-12-12 主干与 Google Drive 实盘盘点，对齐 Qwe
 tags: [synapse, plan, models, gdrive, foundary, qwen4, minimax, deepseek, wan2_2, license, colab, benchmark]
 status: active
 created_date: "2026-12-09"
-last_revised: "2026-12-19"
+last_revised: "2026-12-28"
 stale_after: 2027-06-12T00:00:00Z
 related_repos: [synapse, foundary, all-overview]
 sources:
@@ -22,9 +22,9 @@ sources:
 ---
 # Synapse 全链路候选模型升级、许可边界纠偏与 Google Drive 资产同步实施计划 (`PLAN-0236`)
 
-> **跨仓主档关联**：生态级多仓编排与 PR 队列主档见 `all-overview/docs/tasks/plan-0236-pipeline-model-refresh-and-gdrive-sync.md`（`PLAN-0236` · `status: draft`，遵守跨仓 `WIP <= 5` 限额）；云端实盘清册见 `all-overview/docs/assets/google-drive-live-inventory.md` 与 `all-overview/workenv/google-colab/manifests/drive_models_index.json`。
+> **跨仓主档关联**：生态级多仓编排与 PR 队列主档见 `all-overview/docs/tasks/plan-0236-pipeline-model-refresh-and-gdrive-sync.md`（`PLAN-0236` · `status: active`，遵守跨仓 `WIP <= 5` 限额）；云端实盘清册见 `all-overview/docs/assets/google-drive-live-inventory.md` 与 `all-overview/workenv/google-colab/manifests/drive_models_index.json`。
 >
-> **基线对齐日期**：`2026-12-19`（对齐 `synapse v9.1` 收口基线：`43` 注册 Stage、`46` Serving 服务、`10` Schema；`PR-M106-04` 已完成 `profiles.py` / `quadforge_tracks.py` / `_foundary_models.py` / `orchestrator.py` 的 HTTP-401/退役 ID 清理并升级 `workenv/google-colab/models.json` 至 `2.0.0`）。
+> **基线对齐日期**：`2026-12-28`（对齐 `synapse v9.1` 收口基线：`43` 注册 Stage、`46` Serving 服务、`10` Schema；`PR-236-02` [`#707`] 与 `PR-236-03` [`foundary#332`] 已彻底清零残余 HTTP-401 仓并恢复 `wham`/`multi_hmr`/`buddi` 的 `Track-R` 隔离，`PR-236-04` 已完成 `Qwen 4`、`Qwen3-VL`、`DeepSeek-V4.1`、`MiniMax-M4/M3/H3`、`Wan 2.2`、`Kimodo`、`Direct3D-V3`、`AllTracker`、`Z-Image-Turbo` 代码注册与 `workenv/google-colab/models.json v2.0.0` 双轨刷新；Stage 2 纯 CPU Colab 云盘拉取与实卡 `Tier-G` 评测保持 `UNVERIFIED` 待执行）。
 
 ---
 

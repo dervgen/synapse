@@ -205,6 +205,280 @@
         "colab_a100_80gb"
       ],
       "usage": "Track-R non-commercial text-to-3D-motion backbone for /v1/hy_motion_1_0 (subject to NEG-HM01 anti-distillation firewall)."
+    },
+    {
+      "id": "qwen4_35b_a3b_fp8",
+      "role": "vlm_director_critic",
+      "name": "Qwen 4 35B-A3B FP8 Multimodal Director & VLM Critic",
+      "hf_repo_id": "Qwen/Qwen4-35B-A3B-FP8",
+      "target_file": "foundation/qwen4_35b_a3b_fp8",
+      "weights_format": "safetensors",
+      "params": "35B-A3B",
+      "expected_size_gb": 36.0,
+      "license": "Apache-2.0",
+      "commercial_allowed": true,
+      "track": "commercial",
+      "target_hardware": [
+        "colab_a100_40gb",
+        "colab_a100_80gb"
+      ],
+      "usage": "PLAN-0236 P0 multimodal director, Visual-JEV/FaceJevCritic VLM judge, and WGP-Geo direct 3D modeling planner."
+    },
+    {
+      "id": "qwen3_vl_8b",
+      "role": "vlm_critic_light",
+      "name": "Qwen3-VL-8B-Instruct Single-GPU VLM Critic",
+      "hf_repo_id": "Qwen/Qwen3-VL-8B-Instruct",
+      "target_file": "foundation/qwen3_vl_8b",
+      "weights_format": "safetensors",
+      "params": "8B",
+      "expected_size_gb": 16.5,
+      "license": "Apache-2.0",
+      "commercial_allowed": true,
+      "track": "commercial",
+      "target_hardware": [
+        "colab_l4",
+        "colab_a100_40gb",
+        "colab_a100_80gb"
+      ],
+      "usage": "L4-compatible Apache-2.0 VLM critic for Visual-JEV and OmniDiff attribution."
+    },
+    {
+      "id": "qwen3_vl_30b_a3b",
+      "role": "vlm_critic_moe",
+      "name": "Qwen3-VL-30B-A3B-Instruct MoE VLM Critic",
+      "hf_repo_id": "Qwen/Qwen3-VL-30B-A3B-Instruct",
+      "target_file": "foundation/qwen3_vl_30b_a3b",
+      "weights_format": "safetensors",
+      "params": "30B-A3B",
+      "expected_size_gb": 32.0,
+      "license": "Apache-2.0",
+      "commercial_allowed": true,
+      "track": "commercial",
+      "target_hardware": [
+        "colab_a100_40gb",
+        "colab_a100_80gb"
+      ],
+      "usage": "High-accuracy MoE VLM critic and WGP-Geo decomposition judge on Colab A100."
+    },
+    {
+      "id": "deepseek_v4_1_flash",
+      "role": "llm_structured_planner",
+      "name": "DeepSeek-V4.1-Flash-1017 Structured Planner",
+      "hf_repo_id": "deepseek-ai/DeepSeek-V4.1-Flash-1017",
+      "target_file": "foundation/deepseek_v4_1_flash",
+      "weights_format": "safetensors",
+      "expected_size_gb": 16.0,
+      "license": "MIT",
+      "commercial_allowed": true,
+      "track": "commercial",
+      "target_hardware": [
+        "colab_l4",
+        "colab_a100_40gb",
+        "colab_a100_80gb"
+      ],
+      "usage": "Replaces retired HTTP-401 DeepSeek-V4 for WGP-Geo DSL synthesis and structured JSON planning."
+    },
+    {
+      "id": "wan2_2_ti2v_5b",
+      "role": "video_backbone_wan22_5b",
+      "name": "Wan 2.2 TI2V-5B Lightweight Video Backbone",
+      "hf_repo_id": "Wan-AI/Wan2.2-TI2V-5B",
+      "target_file": "video_gen/wan2_2_ti2v_5b",
+      "weights_format": "safetensors",
+      "params": "5B",
+      "expected_size_gb": 10.5,
+      "license": "Apache-2.0",
+      "commercial_allowed": true,
+      "track": "commercial",
+      "target_hardware": [
+        "colab_l4",
+        "colab_a100_40gb",
+        "colab_a100_80gb"
+      ],
+      "usage": "L4-friendly Wan 2.2 text/image-to-video generation backbone."
+    },
+    {
+      "id": "wan2_2_t2v_a14b",
+      "role": "video_backbone_wan22_a14b",
+      "name": "Wan 2.2 T2V-A14B MoE Video Backbone",
+      "hf_repo_id": "Wan-AI/Wan2.2-T2V-A14B",
+      "target_file": "video_gen/wan2_2_t2v_a14b",
+      "weights_format": "safetensors",
+      "params": "14B-MoE",
+      "expected_size_gb": 28.0,
+      "license": "Apache-2.0",
+      "commercial_allowed": true,
+      "track": "commercial",
+      "target_hardware": [
+        "colab_a100_40gb",
+        "colab_a100_80gb"
+      ],
+      "usage": "Flagship Wan 2.2 MoE video generation backbone on Colab A100."
+    },
+    {
+      "id": "lingbot_world",
+      "role": "world_video_long_horizon",
+      "name": "LingBot-World Long-Horizon Interactive World Video",
+      "hf_repo_id": "Robbyant/lingbot-world",
+      "target_file": "video_gen/lingbot_world",
+      "weights_format": "safetensors",
+      "expected_size_gb": 24.0,
+      "license": "Apache-2.0",
+      "commercial_allowed": true,
+      "track": "commercial",
+      "target_hardware": [
+        "colab_a100_40gb",
+        "colab_a100_80gb"
+      ],
+      "usage": "Spatial-memory long-horizon interactive world video baseline."
+    },
+    {
+      "id": "direct3d_v3",
+      "role": "gen3d_shape_transformer",
+      "name": "Direct3D-V3 Multi-Resolution Shape Transformer",
+      "hf_repo_id": "wushuang98/Direct3D-V3",
+      "target_file": "3d_recon/direct3d_v3",
+      "weights_format": "safetensors",
+      "expected_size_gb": 14.0,
+      "license": "MIT",
+      "commercial_allowed": true,
+      "track": "commercial",
+      "target_hardware": [
+        "colab_l4",
+        "colab_a100_40gb",
+        "colab_a100_80gb"
+      ],
+      "usage": "Commercial 512/1024/1536 multi-resolution 3D shape reconstruction backbone."
+    },
+    {
+      "id": "kimodo",
+      "role": "text_to_motion_commercial",
+      "name": "NVIDIA Kimodo SOMA-30/77 Commercial Motion Generator",
+      "hf_repo_id": "nvidia/Kimodo-SOMA-RP-v1.2",
+      "target_file": "actor_dynamics/kimodo",
+      "weights_format": "safetensors",
+      "expected_size_gb": 1.06,
+      "license": "NVIDIA-Open-Model-License",
+      "commercial_allowed": true,
+      "track": "commercial",
+      "target_hardware": [
+        "colab_t4",
+        "colab_l4",
+        "colab_a100_40gb",
+        "colab_a100_80gb"
+      ],
+      "usage": "Commercial-friendly text-to-3D motion generator paired with @aether//animation zero-slip IK."
+    },
+    {
+      "id": "alltracker",
+      "role": "dense_point_tracking",
+      "name": "AllTracker Dense 2D/4D Point Tracker",
+      "hf_repo_id": "aharley/alltracker",
+      "target_file": "3d_recon/alltracker",
+      "weights_format": "safetensors",
+      "expected_size_gb": 0.9,
+      "license": "MIT",
+      "commercial_allowed": true,
+      "track": "commercial",
+      "target_hardware": [
+        "colab_t4",
+        "colab_l4",
+        "colab_a100_40gb",
+        "colab_a100_80gb"
+      ],
+      "usage": "Replaces retired cotracker3 for long-range dense point tracking."
+    },
+    {
+      "id": "z_image_turbo",
+      "role": "pbr_texture_inpaint",
+      "name": "Tongyi Z-Image-Turbo 2K/4K Texture Synthesis",
+      "hf_repo_id": "Tongyi-MAI/Z-Image-Turbo",
+      "target_file": "texture_gen/z_image_turbo",
+      "weights_format": "safetensors",
+      "expected_size_gb": 12.5,
+      "license": "Apache-2.0",
+      "commercial_allowed": true,
+      "track": "commercial",
+      "target_hardware": [
+        "colab_l4",
+        "colab_a100_40gb",
+        "colab_a100_80gb"
+      ],
+      "usage": "Open-weight Apache-2.0 2K/4K PBR texture completion baseline."
+    },
+    {
+      "id": "flux_1_schnell",
+      "role": "concept_2d_and_texture",
+      "name": "FLUX.1-schnell Apache-2.0 Fast Concept & Texture Synthesis",
+      "hf_repo_id": "black-forest-labs/FLUX.1-schnell",
+      "target_file": "foundation/flux",
+      "weights_format": "safetensors",
+      "expected_size_gb": 12.0,
+      "license": "Apache-2.0",
+      "commercial_allowed": true,
+      "track": "commercial",
+      "target_hardware": [
+        "colab_l4",
+        "colab_a100_40gb",
+        "colab_a100_80gb"
+      ],
+      "usage": "Commercial concept art and UV texture inpainting paired with Z-Image-Turbo."
+    },
+    {
+      "id": "birefnet_v2",
+      "role": "foreground_matting",
+      "name": "BiRefNet-v2 High-Res Matting (DIS5K-TR Provenance Boundary)",
+      "hf_repo_id": "ZhengPeng7/BiRefNet",
+      "target_file": "3d_recon/birefnet_v2",
+      "weights_format": "safetensors",
+      "expected_size_gb": 0.9,
+      "license": "MIT",
+      "commercial_allowed": true,
+      "forbid_cross_model_training": true,
+      "upstream_dataset_note": "DIS5K-TR upstream training split includes non-commercial provenance clauses; commercial inference allowed, cross-model distillation disabled.",
+      "track": "commercial",
+      "target_hardware": [
+        "colab_t4",
+        "colab_l4",
+        "colab_a100_40gb",
+        "colab_a100_80gb"
+      ],
+      "usage": "High-resolution foreground alpha matting for Pipeline A multi-view preprocessing."
+    },
+    {
+      "id": "minimax_m3_1_flash",
+      "role": "llm_reasoning_track_r",
+      "name": "MiniMax-M3.1-Flash Reasoning MoE (Track-R Research Only)",
+      "hf_repo_id": "MiniMaxAI/MiniMax-M3.1-Flash",
+      "target_file": "foundation/minimax_m3_1_flash",
+      "weights_format": "safetensors",
+      "expected_size_gb": 36.0,
+      "license": "MiniMax-Community",
+      "commercial_allowed": false,
+      "track": "track_r_non_commercial",
+      "target_hardware": [
+        "colab_a100_40gb",
+        "colab_a100_80gb"
+      ],
+      "usage": "Track-R non-commercial reasoning evaluation baseline pending legal community-license review."
+    },
+    {
+      "id": "minimax_h3",
+      "role": "video_gen_track_r",
+      "name": "MiniMax-H3 Video Generation (Track-R Research Only)",
+      "hf_repo_id": "MiniMaxAI/MiniMax-H3",
+      "target_file": "video_gen/minimax_h3",
+      "weights_format": "safetensors",
+      "expected_size_gb": 32.0,
+      "license": "MiniMax-Community",
+      "commercial_allowed": false,
+      "track": "track_r_non_commercial",
+      "target_hardware": [
+        "colab_a100_40gb",
+        "colab_a100_80gb"
+      ],
+      "usage": "Track-R non-commercial video generation benchmark parity candidate."
     }
   ]
 }
