@@ -117,6 +117,7 @@ from synapse.bench.scenario import (
     validate_external_license,
 )
 from synapse.bench.traceboard_export import (
+    export_reports_to_otlp_jsonl,
     export_reports_to_traceboard,
 )
 from synapse.render_core.camera import (
@@ -214,6 +215,7 @@ __all__ = [
     "evaluate_hair_eyewear_case",
     "export_inspection_bundle",
     "export_motion_scorecard_to_traceboard",
+    "export_reports_to_otlp_jsonl",
     "export_reports_to_traceboard",
     "filter_stage0_quality",
     "generate_cameras",
