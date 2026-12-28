@@ -118,19 +118,20 @@ def main() -> int:
     if report_out.is_dir():
         report_out = report_out / "cpu_verification_report.json"
 
-    # --- Traceboard initialization (opt-in via --traceboard [LOG_DIR]) ---
+    # --- Traceboard & RFC 0170 OTLP JSONL initialization (opt-in via --traceboard [LOG_DIR]) ---
     tb_started = False
     tb_status = "failed"
+    tb_log_dir: Path | None = None
     if args.traceboard is not None:
+        tb_log_dir = (
+            report_out.parent / "traceboard"
+            if args.traceboard == "__AUTO__"
+            else Path(str(args.traceboard))
+        )
+        tb_log_dir.mkdir(parents=True, exist_ok=True)
         try:
             from synapse.observability import init_traceboard
 
-            tb_log_dir = (
-                report_out.parent / "traceboard"
-                if args.traceboard == "__AUTO__"
-                else Path(str(args.traceboard))
-            )
-            tb_log_dir.mkdir(parents=True, exist_ok=True)
             probe_inst = init_traceboard(
                 log_dir=str(tb_log_dir),
                 run_name="cpu-verification",
@@ -140,7 +141,10 @@ def main() -> int:
             sys.stdout.write((f"[traceboard] Telemetry enabled → {tb_log_dir}") + "\n")
         except Exception as tb_err:
             sys.stderr.write(
-                (f"[traceboard] WARNING: init failed ({tb_err}); continuing without telemetry.")
+                (
+                    f"[traceboard] WARNING: init failed ({tb_err}); "
+                    "continuing with OTLP JSONL telemetry."
+                )
                 + "\n"
             )
 
@@ -353,6 +357,17 @@ def main() -> int:
         }
 
         report_out.parent.mkdir(parents=True, exist_ok=True)
+        if tb_log_dir is not None:
+            from synapse.bench.traceboard_export import export_stage_dict_to_otlp_jsonl
+
+            otlp_path = export_stage_dict_to_otlp_jsonl(
+                experiments_map,
+                output_path=tb_log_dir,
+                run_name="cpu-verification",
+                engine="synapse-cpu-verify",
+                artifact_uris={"verify/report/json": report_out.resolve().as_uri()},
+            )
+            report["otlp_jsonl"] = str(otlp_path)
         report_out.write_text(json.dumps(report, indent=2), encoding="utf-8")
 
         safe_log_scalar("cpu_verify/elapsed_sec", elapsed_sec)

@@ -636,7 +636,7 @@ def _sync_traceboard_to_drive(
     staging_dir: Path | None,
     drive_dir: Path | None,
 ) -> None:
-    """Flush active probe buffers and atomically sync `.tbevt` files from NVMe staging to Drive."""
+    """Flush active probe buffers and atomically sync `.tbevt` / `.otlp.jsonl` files to Drive."""
     if staging_dir is None or drive_dir is None:
         return
     try:
@@ -651,10 +651,11 @@ def _sync_traceboard_to_drive(
     import shutil
 
     drive_dir.mkdir(parents=True, exist_ok=True)
-    for src_evt in staging_dir.glob("*.tbevt"):
-        tmp_dst = drive_dir / f".{src_evt.name}.tmp"
-        shutil.copy2(src_evt, tmp_dst)
-        tmp_dst.replace(drive_dir / src_evt.name)
+    for pattern in ("*.tbevt", "*.otlp.jsonl"):
+        for src_evt in staging_dir.glob(pattern):
+            tmp_dst = drive_dir / f".{src_evt.name}.tmp"
+            shutil.copy2(src_evt, tmp_dst)
+            tmp_dst.replace(drive_dir / src_evt.name)
 
 
 def run_colab_suite(
@@ -921,6 +922,19 @@ def run_colab_suite(
             state.setdefault("completed", {})[exp] = res
             _persist_state(state_path, state)
             print(f"[CHECKPOINT SAVED] {exp} -> {state_path}")
+            if tb_staging_dir is not None:
+                from synapse.bench.traceboard_export import export_stage_dict_to_otlp_jsonl
+
+                completed_stages = state.get("completed", {})
+                if isinstance(completed_stages, dict):
+                    export_stage_dict_to_otlp_jsonl(
+                        completed_stages,
+                        output_path=tb_staging_dir,
+                        run_name="colab-suite",
+                        engine="synapse-colab",
+                        step=exp_idx,
+                        artifact_uris={"colab/checkpoint/json": state_path.resolve().as_uri()},
+                    )
             _sync_traceboard_to_drive(tb_staging_dir, tb_drive_dir)
     except BaseException:
         _persist_state(state_path, state)
@@ -1210,8 +1224,12 @@ def main(argv: list[str] | None = None) -> int:
                 from synapse.observability import shutdown_traceboard
 
                 shutdown_traceboard(status=tb_status)
-                _sync_traceboard_to_drive(tb_staging_dir, tb_drive_dir)
                 print("[traceboard] Telemetry flushed and shut down.")
+            except Exception:
+                pass
+        if tb_staging_dir is not None:
+            try:
+                _sync_traceboard_to_drive(tb_staging_dir, tb_drive_dir)
             except Exception:
                 pass
 

@@ -43,6 +43,7 @@ from synapse.bench._four_track_probes import (
 )
 from synapse.bench.compare import aggregate_four_track_scores, compare_runs
 from synapse.bench.report import render_comparison_html
+from synapse.bench.traceboard_export import export_reports_to_otlp_jsonl
 from synapse.bridge.http_json import resolve_gemini_api_key
 from synapse.errors import (
     AssetNotFoundError,
@@ -569,6 +570,7 @@ def generate_four_track_baseline(
     hardware = _resolve_hardware(probe_gpu=any_real_adapter or strict_neural_features)
 
     run_files: list[Path] = []
+    otlp_files: list[Path] = []
     run_labels: list[str] = []
     run_payloads: dict[str, dict[str, Any]] = {}
     gate_summary: dict[str, dict[str, Any]] = {}
@@ -712,7 +714,15 @@ def generate_four_track_baseline(
 
         run_path = out_dir / f"{spec.label}.json"
         run_path.write_text(json.dumps(payload, indent=2, allow_nan=False), encoding="utf-8")
+        otlp_path = export_reports_to_otlp_jsonl(
+            reports,
+            output_path=out_dir / f"{spec.label}.otlp.jsonl",
+            run_name=f"synapse-4track-{spec.label}",
+            engine="synapse-bench",
+            artifact_uris={"bench/run_report/json": run_path.resolve().as_uri()},
+        )
         run_files.append(run_path)
+        otlp_files.append(otlp_path)
         run_labels.append(spec.label)
         run_payloads[spec.label] = payload
 
@@ -803,6 +813,7 @@ def generate_four_track_baseline(
         "scenarios_passed": primary_gate["scenarios_passed"],
         "scenarios_failed": primary_gate["scenarios_failed"],
         "run_files": [str(p) for p in run_files],
+        "otlp_files": [str(p) for p in otlp_files],
         "leaderboard_json": str(leaderboard_json),
         "leaderboard_html": str(leaderboard_html),
         "suite_composition": dict(suite_composition),
