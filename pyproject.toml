@@ -68,14 +68,8 @@ physics = [
 geo = [
     "aether-py>=0.57.1",
 ]
-wgp = [
-    "dervgen-wgp>=0.10.1",
-]
-fulgur = [
-    "fulgur>=1.53.1",
-]
 full = [
-    "synapse[image,metrics,gpu,mesh,invrender,train,traceboard,physics,geo,wgp,fulgur,dev]",
+    "synapse[image,metrics,gpu,mesh,invrender,train,traceboard,physics,geo,dev]",
 ]
 
 [project.scripts]
@@ -231,5 +225,3 @@ members = ["python"]
 [tool.uv.sources]
 synapse = { workspace = true }
 aether-py = { index = "dervgen" }
-fulgur = { index = "dervgen" }
-dervgen-wgp = { index = "dervgen" }

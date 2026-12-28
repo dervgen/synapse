@@ -36,12 +36,26 @@ FORBIDDEN_PURE_PYTHON_PACKAGES = frozenset(
     }
 )
 
+RETIRED_RFC0168_PYPI_PACKAGES = frozenset(
+    {
+        "dervgen-wgp",
+        "fulgur",
+        "caelum-core",
+    }
+)
+
+RETIRED_RFC0168_EXTRAS = frozenset(
+    {
+        "wgp",
+        "fulgur",
+    }
+)
+
 SKIP_DIRS = frozenset({".git", "node_modules", "__pycache__", ".venv", "venv", "build", "dist"})
 
 _PEP503_NAME_RE = re.compile(r"^\s*([A-Za-z0-9][A-Za-z0-9._-]*)")
 _LOCAL_SPEC_RE = re.compile(r"(?:file://|@\s*(?:\.\.?/|/))", re.IGNORECASE)
 _AETHER_PY_VER_RE = re.compile(r"aether[-_]py(?:\[[^\]]+\])?\s*[=<>~!]+\s*(\d+)\.(\d+)\.(\d+)")
-_DERVGEN_WGP_VER_RE = re.compile(r"dervgen[-_]wgp(?:\[[^\]]+\])?\s*[=<>~!]+\s*(\d+)\.(\d+)\.(\d+)")
 
 
 def _normalize_pep503(name: str) -> str:
@@ -268,31 +282,55 @@ def check_pyproject_native_boundary(
     return violations
 
 
-def check_dervgen_wgp_min_version(
-    pyproject_path: Path, min_version: tuple[int, int, int] = (0, 7, 0)
-) -> list[str]:
-    """Verify dervgen-wgp constraint is aligned with >= min_version."""
+def check_no_retired_rfc0168_pypi_extras(pyproject_path: Path) -> list[str]:
+    """Ensure retired RFC 0168 PyPI wrappers (dervgen-wgp, fulgur, caelum-core) are absent."""
     if not pyproject_path.is_file():
-        return [f"[NEG-271-01] Missing pyproject.toml at {pyproject_path}"]
+        return [f"[RFC-0168] Missing pyproject.toml at {pyproject_path}"]
     data = tomllib.loads(pyproject_path.read_text(encoding="utf-8"))
-    found = False
     violations: list[str] = []
+
+    project = data.get("project")
+    if isinstance(project, dict):
+        opt_deps = project.get("optional-dependencies")
+        if isinstance(opt_deps, dict):
+            for group in sorted(opt_deps):
+                if _normalize_pep503(group) in RETIRED_RFC0168_EXTRAS:
+                    violations.append(
+                        f"[RFC-0168][RETIRED_PYPI_EXTRA] {pyproject_path.name} "
+                        f"declares retired optional-dependencies group '{group}'"
+                    )
+
     for section, spec in _collect_dependency_specs(data):
-        match = _DERVGEN_WGP_VER_RE.search(spec)
+        match = _PEP503_NAME_RE.match(spec)
         if match is None:
             continue
-        found = True
-        parsed = (int(match.group(1)), int(match.group(2)), int(match.group(3)))
-        if parsed < min_version:
+        pkg = _normalize_pep503(match.group(1))
+        if pkg in RETIRED_RFC0168_PYPI_PACKAGES:
             violations.append(
-                f"[NEG-271-01][FOUR_LANG_LOCKSTEP_DRIFT] {pyproject_path.name} ({section}) "
-                f"pins dervgen-wgp to {parsed} below {min_version}"
+                f"[RFC-0168][RETIRED_PYPI_WRAPPER] {pyproject_path.name} ({section}) "
+                f"declares retired PyPI wrapper '{pkg}' ('{spec}')"
             )
-    if not found:
-        violations.append(
-            f"[NEG-271-01][FOUR_LANG_LOCKSTEP_DRIFT] {pyproject_path.name} "
-            "does not declare a dervgen-wgp version constraint"
-        )
+        if pkg == "synapse" and "[" in spec and "]" in spec:
+            extras_raw = spec.split("[", 1)[1].split("]", 1)[0]
+            for extra_item in extras_raw.split(","):
+                norm_extra = _normalize_pep503(extra_item.strip())
+                if norm_extra in RETIRED_RFC0168_EXTRAS:
+                    violations.append(
+                        f"[RFC-0168][RETIRED_PYPI_EXTRA] {pyproject_path.name} ({section}) "
+                        f"references retired extra '{norm_extra}' in '{spec}'"
+                    )
+
+    tool = data.get("tool")
+    if isinstance(tool, dict):
+        uv = tool.get("uv")
+        if isinstance(uv, dict) and isinstance(uv.get("sources"), dict):
+            for pkg_name in sorted(uv["sources"]):
+                if _normalize_pep503(pkg_name) in RETIRED_RFC0168_PYPI_PACKAGES:
+                    violations.append(
+                        f"[RFC-0168][RETIRED_PYPI_WRAPPER] {pyproject_path.name} "
+                        f"[tool.uv.sources] retains retired PyPI wrapper '{pkg_name}'"
+                    )
+
     return violations
 
 
@@ -341,15 +379,16 @@ class TestSynapsePythonNativeBoundary(unittest.TestCase):
             )
             assert violations == [], f"Unexpected serving pyproject violations: {violations}"
 
-    def test_aether_py_and_dervgen_wgp_lockstep_constraints(self) -> None:
-        violations = check_aether_py_min_version(REPO_ROOT / "pyproject.toml", (0, 57, 1))
+    def test_aether_py_lockstep_and_retired_rfc0168_pypi_extras_absent(self) -> None:
+        root_pyproject = REPO_ROOT / "pyproject.toml"
+        violations = check_aether_py_min_version(root_pyproject, (0, 57, 1))
         assert violations == [], f"Unexpected root aether-py lockstep violations: {violations}"
         serving_pyproject = REPO_ROOT / "python" / "pyproject.toml"
         assert serving_pyproject.is_file(), "Expected python/pyproject.toml to exist"
         serving_v = check_aether_py_min_version(serving_pyproject, (0, 57, 1))
         assert serving_v == [], f"Unexpected serving aether-py lockstep violations: {serving_v}"
-        wgp_v = check_dervgen_wgp_min_version(REPO_ROOT / "pyproject.toml", (0, 7, 0))
-        assert wgp_v == [], f"Unexpected dervgen-wgp lockstep violations: {wgp_v}"
+        assert check_no_retired_rfc0168_pypi_extras(root_pyproject) == []
+        assert check_no_retired_rfc0168_pypi_extras(serving_pyproject) == []
 
     def test_source_trees_have_zero_forbidden_pure_python_imports(self) -> None:
         violations, checked = check_python_source_imports(REPO_ROOT)
@@ -433,7 +472,9 @@ class TestSynapsePythonNativeBoundary(unittest.TestCase):
             ver_v = check_aether_py_min_version(pyproj, (0, 29, 0))
             assert any("FOUR_LANG_LOCKSTEP_DRIFT" in v for v in ver_v)
 
-    def test_negative_commented_mirror_stale_wgp_and_forbidden_ast_imports_rejected(self) -> None:
+    def test_negative_commented_mirror_retired_rfc0168_extras_and_ast_imports_rejected(
+        self,
+    ) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             pyproj = root / "pyproject.toml"
@@ -443,16 +484,29 @@ class TestSynapsePythonNativeBoundary(unittest.TestCase):
                         "# https://pypi.dervgen.com/simple/ (comment must not satisfy mirror check)",
                         "[project]",
                         'name = "synapse"',
-                        'version = "9.0.2"',
-                        'dependencies = ["dervgen-wgp>=0.5.0"]',
+                        'version = "9.2.2"',
+                        "[project.optional-dependencies]",
+                        'wgp = ["dervgen-wgp>=0.10.1"]',
+                        'fulgur = ["fulgur>=1.53.1"]',
+                        'full = ["synapse[geo,wgp,fulgur,dev]"]',
+                        "[tool.uv.sources]",
+                        'dervgen-wgp = { index = "dervgen" }',
+                        'fulgur = { index = "dervgen" }',
                     ]
                 ),
                 encoding="utf-8",
             )
             mirror_v = check_pyproject_native_boundary(pyproj, require_dervgen_pypi_mirror=True)
             assert any("pypi.dervgen.com" in v for v in mirror_v), mirror_v
-            wgp_v = check_dervgen_wgp_min_version(pyproj, (0, 7, 0))
-            assert any("FOUR_LANG_LOCKSTEP_DRIFT" in v for v in wgp_v), wgp_v
+            retired_v = check_no_retired_rfc0168_pypi_extras(pyproj)
+            assert any("RETIRED_PYPI_EXTRA" in v and "'wgp'" in v for v in retired_v), retired_v
+            assert any("RETIRED_PYPI_EXTRA" in v and "'fulgur'" in v for v in retired_v), retired_v
+            assert any(
+                "RETIRED_PYPI_WRAPPER" in v and "'dervgen-wgp'" in v for v in retired_v
+            ), retired_v
+            assert any(
+                "RETIRED_PYPI_WRAPPER" in v and "'fulgur'" in v for v in retired_v
+            ), retired_v
 
             (root / "python").mkdir(parents=True)
             (root / "python" / "bad_engine.py").write_text(
