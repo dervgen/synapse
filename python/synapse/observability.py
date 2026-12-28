@@ -1,18 +1,11 @@
-"""Optional Traceboard integration for structured experiment tracking.
+"""Structured observability layer with zero-dependency RFC 0170 OTLP JSONL support.
 
-Provides thread-safe, lazy, fail-safe access to the ``aether-traceboard`` Probe SDK.
-When ``aether-traceboard`` is not installed, all functions return ``None`` and no-op
-cleanly — zero impact on core synapse functionality.
-
-Usage::
-
-    from synapse.observability import init_traceboard, get_probe, safe_log_scalar
-
-    # Initialize once at CLI / worker entry point
-    probe = init_traceboard("./tblog", "bench_run_42", spp="64")
-
-    # Use anywhere (safe even without aether-traceboard)
-    safe_log_scalar("metrics/psnr", 38.7)
+Provides thread-safe, lazy, fail-safe telemetry via either:
+- Zero-dependency RFC 0170 ``.otlp.jsonl`` (``OtlpJsonlProbe``) when ``log_dir``
+  ends with ``.otlp.jsonl``/``.jsonl``, ``telemetry_format="otlp"``, or
+  ``SYNAPSE_TELEMETRY_FORMAT=otlp`` is set (no ``aether-traceboard`` required).
+- Legacy ``aether-traceboard`` ``.tbevt`` Probe SDK when installed and legacy
+  directory mode is used.
 """
 
 from __future__ import annotations
@@ -21,9 +14,31 @@ import contextlib
 import inspect
 import logging
 import math
+import os
 import threading
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Protocol, runtime_checkable
+
+from synapse.telemetry import OtlpJsonlProbe, OtlpJsonlStage
+
+__all__ = [
+    "OtlpJsonlProbe",
+    "OtlpJsonlStage",
+    "ProbeProtocol",
+    "StageProtocol",
+    "bound_image_u8",
+    "get_probe",
+    "init_traceboard",
+    "safe_log_artifact",
+    "safe_log_comparison",
+    "safe_log_histogram",
+    "safe_log_image",
+    "safe_log_scalar",
+    "safe_log_table",
+    "safe_log_text",
+    "shutdown_traceboard",
+    "traceboard_stage",
+]
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
@@ -136,6 +151,8 @@ class ProbeProtocol(Protocol):
 _state_lock = threading.RLock()
 _probe: ProbeProtocol | None = None
 _initialized: bool = False
+_OTLP_FORMATS = frozenset({"otlp", "otlp_jsonl", "jsonl"})
+_LEGACY_FORMATS = frozenset({"", "auto", "tbevt", "traceboard"})
 
 
 def _try_import_probe() -> type[Any] | None:
@@ -179,30 +196,14 @@ def init_traceboard(
     engine: str = "synapse",
     auto_activate: bool = True,
     trace_id: str | None = None,
+    telemetry_format: str | None = None,
     **config: str,
 ) -> ProbeProtocol | None:
-    """Initialize Traceboard atomically with a FileCollector.
+    """Initialize observability with zero-dep RFC 0170 OTLP JSONL or legacy ``FileCollector``.
 
-    Parameters
-    ----------
-    log_dir:
-        Directory for ``.tbevt`` event files.
-    run_name:
-        Human-readable name for this run.
-    engine:
-        Engine identifier (default ``"synapse"``).
-    auto_activate:
-        Whether to activate the probe immediately.
-    trace_id:
-        Optional distributed trace ID recorded in ``RUN_START`` config.
-    **config:
-        Key-value configuration parameters recorded in the run.
-
-    Returns
-    -------
-    ProbeProtocol or None
-        The initialized probe, or ``None`` if ``aether-traceboard``
-        is not installed or initialization failed.
+    Selects the zero-dependency ``OtlpJsonlProbe`` when *log_dir* ends with
+    ``.otlp.jsonl`` / ``.jsonl``, *telemetry_format* is ``"otlp"``, or
+    ``SYNAPSE_TELEMETRY_FORMAT=otlp`` is set in the environment.
     """
     global _probe, _initialized
     with _state_lock:
@@ -210,13 +211,53 @@ def init_traceboard(
             logger.warning("Traceboard already initialized; ignoring re-init")
             return _probe
 
+        raw_fmt = (
+            telemetry_format
+            if telemetry_format is not None
+            else os.environ.get("SYNAPSE_TELEMETRY_FORMAT", "")
+        ).strip().lower()
+        target_path = Path(log_dir)
+        if raw_fmt not in _OTLP_FORMATS and raw_fmt not in _LEGACY_FORMATS:
+            logger.warning("Unsupported telemetry_format=%r; disabling observability", raw_fmt)
+            _probe = None
+            _initialized = True
+            return None
+
+        use_otlp = raw_fmt in _OTLP_FORMATS or target_path.name.endswith(
+            (".otlp.jsonl", ".jsonl")
+        )
+        if use_otlp:
+            try:
+                otlp_probe = OtlpJsonlProbe(target_path)
+                otlp_kwargs: dict[str, str] = dict(config)
+                if trace_id is not None:
+                    otlp_kwargs.setdefault("trace_id", trace_id)
+                otlp_probe.begin_run(
+                    run_name,
+                    engine=engine,
+                    auto_activate=auto_activate,
+                    **otlp_kwargs,
+                )
+                _probe = otlp_probe
+                _initialized = True
+                logger.info(
+                    "OTLP JSONL observability initialized: run=%r output=%s",
+                    run_name,
+                    otlp_probe.output_path,
+                )
+                return _probe
+            except Exception:
+                logger.warning("Failed to initialize OTLP JSONL observability", exc_info=True)
+                _probe = None
+                _initialized = True
+                return None
+
         probe_cls = _try_import_probe()
         if probe_cls is None:
             logger.info(
-                "aether-traceboard not installed; observability disabled. "
-                "Install with: pip install "
-                '"aether-traceboard @ git+https://github.com/dervgen/aether.git'
-                '@v0.7.2#subdirectory=traceboard/python"'
+                "aether-traceboard not installed; legacy .tbevt observability disabled. "
+                "Pass a .otlp.jsonl path or set SYNAPSE_TELEMETRY_FORMAT=otlp for "
+                "zero-dependency RFC 0170 OTLP JSONL telemetry."
             )
             _probe = None
             _initialized = True
