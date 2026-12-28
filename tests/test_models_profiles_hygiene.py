@@ -56,8 +56,7 @@ def test_neg_m106_04_zero_401_repo_ids_and_zero_orphan_services() -> None:
         == "nvidia/Diffusion_Renderer_Inverse_Cosmos_7B"
     )
     assert (
-        DOMAIN_AND_LEGACY_MODEL_PROFILES["meshanything_v2"].model_repo
-        == "VAST-AI/MeshAnythingV2"
+        DOMAIN_AND_LEGACY_MODEL_PROFILES["meshanything_v2"].model_repo == "VAST-AI/MeshAnythingV2"
     )
     assert MOTION_GEN_MODEL_PROFILES["hy_motion_1_0"].model_repo == "tencent/HY-Motion-1.0"
     assert MOTION_GEN_MODEL_PROFILES["hy_motion_1_0_lite"].model_repo == "tencent/HY-Motion-1.0"

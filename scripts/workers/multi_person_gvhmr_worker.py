@@ -297,6 +297,7 @@ def run_multi_person_gvhmr_inprocess(
         resolve_inter_person_collisions,
     )
     from synapse.recon.types import CameraExtrinsics, CameraTrajectory, MocapKinematics
+
     YOLO = importlib.import_module("ultralytics").YOLO
 
     cfg = config_dict or {}

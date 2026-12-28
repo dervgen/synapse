@@ -394,7 +394,9 @@ class TestOtlpJsonlExport:
 
         logs = logs_env["resourceLogs"][0]["scopeLogs"][0]["logRecords"]
         assert len(logs) == 2
-        assert any(r["severityText"] == "ERROR" and "GPU OOM" in r["body"]["stringValue"] for r in logs)
+        assert any(
+            r["severityText"] == "ERROR" and "GPU OOM" in r["body"]["stringValue"] for r in logs
+        )
         art_logs = [
             r for r in logs if r["body"]["stringValue"] == "cas://sha256/deadbeef/frame0.exr"
         ]

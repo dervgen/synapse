@@ -148,9 +148,7 @@ def read_fmesh_bin(path: str | Path) -> FMeshData:
         else None
     )
     uvs = (
-        np.asarray(raw.uvs, dtype=np.float32).reshape(-1, 2).copy()
-        if raw.uvs is not None
-        else None
+        np.asarray(raw.uvs, dtype=np.float32).reshape(-1, 2).copy() if raw.uvs is not None else None
     )
     if raw.indices is None:
         raise ContractValidationError(
@@ -159,9 +157,7 @@ def read_fmesh_bin(path: str | Path) -> FMeshData:
         )
     flat_indices = np.asarray(raw.indices, dtype=np.int32).copy()
     face_counts = (
-        np.asarray(raw.face_counts, dtype=np.uint32).copy()
-        if raw.face_counts is not None
-        else None
+        np.asarray(raw.face_counts, dtype=np.uint32).copy() if raw.face_counts is not None else None
     )
 
     poly_indices: np.ndarray | None = None
