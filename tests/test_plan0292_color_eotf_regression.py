@@ -7,7 +7,6 @@ from pathlib import Path
 
 import numpy as np
 import pytest
-
 from synapse.metrics.face_detail_4k import _to_linear_rgb
 from synapse.recon._delight_color_ops import ColorSpaceDesc
 from synapse.recon.delight import decompose_intrinsic, delight
@@ -35,7 +34,8 @@ def test_decompose_intrinsic_uint8_no_double_eotf_neg292_08() -> None:
     # Before PR-292-03, uint8 called _rgb_to_lab(..., is_linear=False) on already-linearized pixels,
     # causing massive DeltaE00 divergence relative to the exact linear float32 input.
     assert abs(res_u8.delta_e_residual - res_lin.delta_e_residual) < 0.05, (
-        f"uint8 double-EOTF mismatch: u8={res_u8.delta_e_residual:.4f} vs lin={res_lin.delta_e_residual:.4f}"
+        f"uint8 double-EOTF mismatch: u8={res_u8.delta_e_residual:.4f} "
+        f"vs lin={res_lin.delta_e_residual:.4f}"
     )
 
 

@@ -95,6 +95,9 @@ NON_COMMERCIAL_SOURCE_MODELS: frozenset[str] = frozenset(
     {
         "gvhmr_motion",
         "gvhmr",
+        "wham",
+        "multi_hmr",
+        "buddi",
         "motion_extract",
         "diffusion_renderer",
         "diffusion_renderer_cosmos_7b",

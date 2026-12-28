@@ -93,7 +93,10 @@ _TINY_PNG = b"\x89PNG\r\n\x1a\n" + b"\x00" * 16
 
 EXPECTED_NC_SERVING_SERVICES: frozenset[str] = frozenset(
     {
-        # Legacy RFC-0094 + RFC-0120 + RFC-0124 non-commercial services
+        # Legacy RFC-0060 / RFC-0094 + RFC-0120 + RFC-0124 non-commercial services
+        "wham",
+        "multi_hmr",
+        "buddi",
         "gvhmr",
         "motion_extract",
         "smirk",
@@ -134,6 +137,9 @@ EXPECTED_NC_ROUTER_MODELS: frozenset[str] = frozenset(
         "hairstep_strand_v1",
         "diffusion_renderer_cosmos_7b",
         "meshanything_v2",
+        "wham",
+        "multi_hmr",
+        "buddi",
         "gvhmr",
         "motion_extract",
         "smirk",
@@ -479,6 +485,7 @@ def test_provider_router_commercial_substitution_and_no_alternative_fail_closed(
         "arcface_r100": "dinov2_embed",
         "hunyuan3d_part": "classical_geometry_part_split",
         "hairstep_strand_v1": "classical_orientation_strand_solver",
+        "wham": "wham_comm",
         "gvhmr": "wham_comm",
         "motion_extract": "wham_comm",
         "smirk": "face_landmark_ba",
@@ -505,11 +512,12 @@ def test_provider_router_commercial_substitution_and_no_alternative_fail_closed(
     ]
     assert all(d.commercial_allowed is True for d in decs)
 
-    # NC model WITHOUT a commercial-safe substitution MUST still fail closed (ExitCode 10)!
-    with pytest.raises(ContractValidationError) as exc_no_alt:
-        router.resolve("meshanything_v2")
-    assert exc_no_alt.value.exit_code == ExitCode.CONTRACT_ERROR
-    assert exc_no_alt.value.details.get("commercial_allowed") is False
+    # NC models WITHOUT a commercial-safe substitution MUST still fail closed (ExitCode 10)!
+    for no_alt_nc in ("meshanything_v2", "multi_hmr", "buddi"):
+        with pytest.raises(ContractValidationError) as exc_no_alt:
+            router.resolve(no_alt_nc)
+        assert exc_no_alt.value.exit_code == ExitCode.CONTRACT_ERROR
+        assert exc_no_alt.value.details.get("commercial_allowed") is False
 
     # Even if a misconfigured substitution points to another NC model, router MUST fail closed!
     bad_sub_router = ProviderRouter(

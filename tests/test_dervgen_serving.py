@@ -134,11 +134,14 @@ def test_healthz_and_all_five_services_sync(serving_url: str) -> None:
     assert faces.ndim == 2 and faces.shape[1] == 3
     assert tr["outputs"]["open_surface"] is True
 
-    # wham
+    # wham (Track-R non-commercial: requires explicit allow_non_commercial=True)
     code, wh, _ = _http_json(
         f"{serving_url}/v1/wham",
         method="POST",
-        payload={"inputs": {"frame_shape": [4, 32, 32, 3]}, "params": {"fps": 24.0}},
+        payload={
+            "inputs": {"frame_shape": [4, 32, 32, 3]},
+            "params": {"fps": 24.0, "allow_non_commercial": True},
+        },
     )
     assert code == 200
     jp = decode_ndarray(wh["outputs"]["joint_positions"])

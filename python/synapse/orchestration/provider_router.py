@@ -135,6 +135,7 @@ COMMERCIAL_SAFE_SUBSTITUTIONS: Mapping[str, str] = MappingProxyType(
         "hifi3d_pbr_skin": "skin_pbr_commercial",
         "arcface_r100": "dinov2_embed",
         # Legacy RFC-0094 & Domain Recon NC models
+        "wham": "wham_comm",
         "gvhmr": "wham_comm",
         "motion_extract": "wham_comm",
         "smirk": "face_landmark_ba",

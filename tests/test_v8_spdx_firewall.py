@@ -83,7 +83,17 @@ def test_neg_v8_02_models_profiles_covers_domain_and_legacy_models() -> None:
     assert_commercial_compliance(["sam2", "wham_comm", "delight_open", "trellis2"])
 
     # Non-commercial legacy/domain models fail with ExitCode 10
-    for nc_model in ("gvhmr", "hamer", "smirk", "decloth", "hairstep_strand_v1", "hunyuan3d_part"):
+    for nc_model in (
+        "wham",
+        "multi_hmr",
+        "buddi",
+        "gvhmr",
+        "hamer",
+        "smirk",
+        "decloth",
+        "hairstep_strand_v1",
+        "hunyuan3d_part",
+    ):
         with pytest.raises(ContractValidationError) as exc_info:
             assert_commercial_compliance([nc_model], commercial_only=True)
         assert exc_info.value.exit_code == ExitCode.CONTRACT_ERROR

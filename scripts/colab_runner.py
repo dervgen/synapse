@@ -15,6 +15,7 @@ Follows Google Colab and Google Drive SSOT V2.0 Standards:
 from __future__ import annotations
 
 import argparse
+import contextlib
 import datetime
 import importlib
 import json
@@ -1228,10 +1229,8 @@ def main(argv: list[str] | None = None) -> int:
             except Exception:
                 pass
         if tb_staging_dir is not None:
-            try:
+            with contextlib.suppress(Exception):
                 _sync_traceboard_to_drive(tb_staging_dir, tb_drive_dir)
-            except Exception:
-                pass
 
         if args.auto_release:
             try:

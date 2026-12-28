@@ -169,10 +169,10 @@ def test_real_pytorch_cas_inference_never_hits_synthetic(
 
     wh_a = get_adapter(
         "wham", cas_dir=cas_dir, allow_mock=False, allow_synthetic_reference=True
-    ).infer({"frames": encode_ndarray(frames_a)}, {})
+    ).infer({"frames": encode_ndarray(frames_a)}, {"allow_non_commercial": True})
     wh_b = get_adapter(
         "wham", cas_dir=cas_dir, allow_mock=False, allow_synthetic_reference=True
-    ).infer({"frames": encode_ndarray(frames_b)}, {})
+    ).infer({"frames": encode_ndarray(frames_b)}, {"allow_non_commercial": True})
     assert (
         float(
             np.max(
@@ -249,7 +249,7 @@ def test_neg_136_01_scalar_stub_checkpoint_rejected_with_exit_30_and_http_503(
     for svc in ("sam2", "human_parsing", "trellis", "wham", "unirig"):
         adp = get_adapter(svc, cas_dir=cas_dir, allow_mock=False)
         with pytest.raises(ServiceWeightsUnavailableError) as exc_info:
-            adp.infer({"frame_shape": [2, 16, 16, 3]}, {})
+            adp.infer({"frame_shape": [2, 16, 16, 3]}, {"allow_non_commercial": True})
         assert exc_info.value.exit_code == 30
         assert "ERR_MODEL_WEIGHTS_INVALID" in str(exc_info.value)
 

@@ -101,6 +101,7 @@ def __getattr__(name: str) -> Any:
         return get_blender_zup_to_canonical_basis()
     raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
 
+
 AISTPP_GENRE_MAP = {
     "gbr": ("dance", "break"),
     "gpo": ("dance", "pop"),
