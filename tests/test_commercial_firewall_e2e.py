@@ -145,6 +145,11 @@ EXPECTED_NC_ROUTER_MODELS: frozenset[str] = frozenset(
         "smirk",
         "hamer",
         "decloth",
+        # PLAN-0236 Wave 2 MiniMax-Community Track-R non-commercial models
+        "minimax_m3",
+        "minimax_m3_1_flash",
+        "minimax_h3",
+        "minimax_h3_image",
     }
 )
 

@@ -91,6 +91,24 @@ CLOUD_CLOSED_PROVIDERS: dict[str, CloudProviderSpec] = {
         supports_multimodal_vision=False,
         legacy_endpoint_env_var="DERVGEN_DEEPSEEK_ENDPOINT",
     ),
+    "qwen4-max": CloudProviderSpec(
+        provider_id="qwen4-max",
+        vendor="alibaba_dashscope",
+        endpoint_env_var="DERVGEN_AI_GATEWAY_URL",
+        commercial_allowed=True,
+        license_id="Proprietary-Cloud-API",
+        supports_multimodal_vision=True,
+        legacy_endpoint_env_var="DERVGEN_DASHSCOPE_ENDPOINT",
+    ),
+    "minimax-m4": CloudProviderSpec(
+        provider_id="minimax-m4",
+        vendor="minimax",
+        endpoint_env_var="DERVGEN_AI_GATEWAY_URL",
+        commercial_allowed=True,
+        license_id="Proprietary-Cloud-API",
+        supports_multimodal_vision=True,
+        legacy_endpoint_env_var="DERVGEN_MINIMAX_ENDPOINT",
+    ),
     "veo": CloudProviderSpec(
         provider_id="veo",
         vendor="google",
@@ -233,8 +251,9 @@ class ProviderRouter:
         )
 
         key = model_id.strip().lower()
-        cloud_spec = self._cloud.get(key)
+        cloud_spec = self._cloud.get(key) or self._cloud.get(key.replace("_", "-"))
         if cloud_spec is not None:
+            key = cloud_spec.provider_id
             if require_gpu_slot:
                 raise ContractValidationError(
                     f"Closed-source cloud provider {key!r} must NOT allocate a local/Foundary GPU slot.",
@@ -266,10 +285,12 @@ class ProviderRouter:
                 ),
             )
 
-        local_prof = self._local.get(key)
+        norm_local_key = key.replace("-", "_").replace(".", "_")
+        local_prof = self._local.get(key) or self._local.get(norm_local_key)
         if local_prof is not None:
+            resolved_key = key if key in self._local else local_prof.model_id
             if enforce_commercial and not local_prof.commercial_allowed:
-                alt_id = self._substitutions.get(key)
+                alt_id = self._substitutions.get(resolved_key)
                 alt_prof = self._local.get(alt_id) if alt_id else None
                 if allow_sub and alt_id and alt_prof is not None and alt_prof.commercial_allowed:
                     return ProviderRouteDecision(
@@ -280,29 +301,29 @@ class ProviderRouter:
                         commercial_allowed=True,
                         license_id=alt_prof.license_id,
                         endpoint_hint=f"foundary://serving/{alt_id}",
-                        substituted_from=key,
+                        substituted_from=resolved_key,
                     )
 
                 details: dict[str, object] = {
-                    "model_id": key,
+                    "model_id": resolved_key,
                     "license_id": local_prof.license_id,
                     "commercial_allowed": False,
                 }
                 if alt_id and alt_prof is not None and alt_prof.commercial_allowed:
                     details["commercial_alternative"] = alt_id
                     fix_hint = (
-                        f"Replace non-commercial model {key!r} with commercial-safe alternative "
-                        f"{alt_id!r} (or pass allow_commercial_substitution=True), or omit "
-                        "--commercial-only for internal research."
+                        f"Replace non-commercial model {resolved_key!r} with commercial-safe "
+                        f"alternative {alt_id!r} (or pass allow_commercial_substitution=True), "
+                        "or omit --commercial-only for internal research."
                     )
                 else:
                     fix_hint = (
                         f"No commercial-safe substitution is available for non-commercial model "
-                        f"{key!r}; select a commercial-approved model profile or omit "
+                        f"{resolved_key!r}; select a commercial-approved model profile or omit "
                         "--commercial-only for internal research."
                     )
                 raise ContractValidationError(
-                    f"Commercial-only policy blocked non-commercial model {key!r} "
+                    f"Commercial-only policy blocked non-commercial model {resolved_key!r} "
                     f"(license={local_prof.license_id}).",
                     agent_fix_hint=fix_hint,
                     details=details,
@@ -315,13 +336,13 @@ class ProviderRouter:
                 allow_restricted_community=allow_restricted_community,
             )
             return ProviderRouteDecision(
-                model_id=key,
+                model_id=resolved_key,
                 execution_plane="foundary_gpu",
                 gpu_slots_allocated=1,
                 min_vram_gb=local_prof.min_vram_gb,
                 commercial_allowed=local_prof.commercial_allowed,
                 license_id=local_prof.license_id,
-                endpoint_hint=f"foundary://serving/{key}",
+                endpoint_hint=f"foundary://serving/{resolved_key}",
             )
 
         raise ContractValidationError(

@@ -1121,7 +1121,7 @@ def assert_commercial_compliance(
 
     violations: list[str] = []
     for mid in model_ids:
-        prof = merged.get(mid)
+        prof = merged.get(mid) or merged.get(mid.lower().replace("-", "_").replace(".", "_"))
         if prof is None:
             violations.append(f"{mid} (unknown profile)")
         elif not prof.commercial_allowed:

@@ -22,6 +22,7 @@ from synapse.errors import AntiDistillationViolationError, ContractValidationErr
 from synapse.models.decontam import WEB_ANTI_DISTILLATION_PROVENANCE
 
 __all__ = [
+    "CLOSED_CLOUD_ANTI_DISTILLATION_PROVIDERS",
     "COMMERCIAL_SPDX_ALLOWLIST",
     "EXTERNAL_DATASET_SPDX_ALLOWLIST",
     "FORBIDDEN_LICENSE_PREFIXES",
@@ -80,6 +81,8 @@ FORBIDDEN_LICENSE_PREFIXES: tuple[str, ...] = (
     "sfu-academic",
     "adobe-mixamo",
     "research-nc",
+    "minimax-community",
+    "minimax-h3-community",
     "gpl",
     "agpl",
     "lgpl",
@@ -121,6 +124,14 @@ NON_COMMERCIAL_SOURCE_MODELS: frozenset[str] = frozenset(
         "hy_motion_1_0_lite",
         "hy_motion",
         "hymotion",
+        "minimax_m3",
+        "minimax_m3_mxfp8",
+        "minimax_m3_1_flash",
+        "minimax_m3.1_flash",
+        "minimax_h3",
+        "minimax_h3_image",
+        "minimax_h3_image_pe",
+        "minimax_music3",
     }
 )
 
@@ -139,6 +150,18 @@ NO_CROSS_MODEL_TRAINING_MODELS: frozenset[str] = frozenset(
 )
 
 NO_CROSS_MODEL_TRAINING_LICENSES: tuple[str, ...] = ("tencent-hy-motion",)
+
+# Closed-source cloud-HTTP providers whose ToS forbid training/distillation (ExitCode 42).
+CLOSED_CLOUD_ANTI_DISTILLATION_PROVIDERS: frozenset[str] = frozenset(
+    {
+        "gemini-nano-banana-3",
+        "gemini_nano_banana_3",
+        "qwen4-max",
+        "qwen4_max",
+        "minimax-m4",
+        "minimax_m4",
+    }
+)
 
 
 def is_commercial_spdx_license(
@@ -206,14 +229,22 @@ def _is_closed_api_nb3_source(
     license_spdx: str | None = None,
     source_model_id: str | None = None,
 ) -> bool:
-    """Return ``True`` if source metadata identifies a closed-API Nano Banana provider (ExitCode 42)."""
+    """Return ``True`` if source metadata matches a closed-API anti-distillation provider."""
     if source_model_id is not None and str(source_model_id).strip():
         for cand in _normalize_model_id_candidates(str(source_model_id)):
-            if cand.startswith("gemini_nano_banana") or cand.startswith("gemini-nano-banana"):
+            if (
+                cand in CLOSED_CLOUD_ANTI_DISTILLATION_PROVIDERS
+                or cand.startswith("gemini_nano_banana")
+                or cand.startswith("gemini-nano-banana")
+            ):
                 return True
     if license_spdx is not None and str(license_spdx).strip():
         lic_norm = str(license_spdx).strip().lower().replace("-", "_")
-        if lic_norm.startswith("gemini_nano_banana"):
+        if (
+            lic_norm.startswith("gemini_nano_banana")
+            or lic_norm in CLOSED_CLOUD_ANTI_DISTILLATION_PROVIDERS
+            or lic_norm == "proprietary_cloud_api"
+        ):
             return True
     return False
 

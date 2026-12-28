@@ -4,7 +4,7 @@ title: "Synapse Google Colab 实验与微调运行环境指南 (SSOT V2.0)"
 description: "Google Colab T4/L4/A100 云端节点运行 Synapse 全量单测、Wan 2.1 推理、ACEScg/SAM2 风格合成、97f/201f 因果滑窗调度、LoRA/WebDataset 微调、Synapse-Bench GPU 套件、原生 3D 数字孪生与 Flow-GRPO 在线闭环（E1–E7）的操作指南。"
 tags: [synapse, colab, testing, experiments]
 status: active
-last_revised: "2026-12-12"
+last_revised: "2026-12-28"
 stale_after: 2027-11-19T00:00:00Z
 ---
 # Synapse Google Colab 实验与微调运行环境指南 (SSOT V2.0)
@@ -72,7 +72,7 @@ flowchart LR
 
 ## 2. 所需模型清单 (Models)
 
-详细模型配置见 [`models.json`](models.json)（`v1.1.0`，共登记 `8` 项核心推理与特征权重：`Wan2.1-T2V-1.3B`、`Wan2.1-T2V-14B`、`UMT5-XXL`、`Wan2.1 Causal VAE`、`SAM 2.1 Hiera-Large`、`Google GNM Head v3.0`、`DINOv2 Base ViT-B/14`、`MediaPipe FaceLandmarker v2`；新一轮 `Wan 2.2` / `Qwen4-35B-A3B-FP8` / `Qwen3-VL` / `DeepSeek-V4.1-Flash` / `Direct3D-V3` / `Kimodo` 扩展规划见 [`../../docs/plan-pipeline-model-refresh-and-gdrive-sync.md`](../../docs/plan-pipeline-model-refresh-and-gdrive-sync.md)）。根据 Colab 实例分配的 GPU 显存，脚本自动采用分档策略：
+详细模型配置见 [`models.json`](models.json)（`v2.0.0`，按 `commercial` 与 `track_r_non_commercial` 双轨登记 `25` 项核心推理与特征权重：涵盖 `Wan2.1-T2V-1.3B/14B`、`Wan2.2-TI2V-5B/T2V-A14B`、`LingBot-World`、`UMT5-XXL`、`SAM 2.1 Hiera-Large`、`Google GNM Head v3.0`、`DINOv2 Base ViT-B/14`、`MediaPipe FaceLandmarker v2`、`TRELLIS.2-4B`、`Direct3D-V3`、`NVIDIA Kimodo`、`AllTracker`、`Qwen4-35B-A3B-FP8`、`Qwen3-VL-8B/30B-A3B`、`DeepSeek-V4.1-Flash-1017`、`Z-Image-Turbo`、`FLUX.1-schnell`、`BiRefNet-v2` 及 `Track-R` 隔离项 `HY-Motion-1.0` / `MiniMax-M3.1-Flash` / `MiniMax-H3`；跨仓升级与 Drive 同步规划见 [`../../docs/plan-pipeline-model-refresh-and-gdrive-sync.md`](../../docs/plan-pipeline-model-refresh-and-gdrive-sync.md)）。根据 Colab 实例分配的 GPU 显存，脚本自动采用分档策略：
 
 | 角色 | 模型名称 | HuggingFace 仓库 | 权重大小 | 推荐 GPU 实例 | 精度与 Offload 策略 |
 | :--- | :--- | :--- | :--- | :--- | :--- |

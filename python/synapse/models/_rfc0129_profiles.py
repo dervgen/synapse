@@ -5,6 +5,8 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
+from synapse.models._plan0236_profiles import register_plan0236_model_profiles
+
 if TYPE_CHECKING:
     from synapse.models.profiles import ModelProfileV1
 
@@ -170,3 +172,4 @@ def register_extra_model_profiles(
     target["audio_to_viseme"] = build_audio_to_viseme_profile(profile_cls)
     target["fauna_pose_recon"] = build_fauna_pose_recon_profile(profile_cls)
     target["compositional_scene_recon"] = build_compositional_scene_recon_profile(profile_cls)
+    register_plan0236_model_profiles(target, profile_cls)
