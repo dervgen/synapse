@@ -334,3 +334,91 @@ class TestPillarScores:
         scores = compute_pillar_scores(reports)
         assert scores["fgpp_fidelity"] == 0.0  # nan excluded → no data
         assert scores["roundtrip"] > 0.0  # psnr_db is valid
+
+
+# ---------------------------------------------------------------------------
+# Test: RFC 0170 zero-dependency OTLP JSONL exporter
+# ---------------------------------------------------------------------------
+class TestOtlpJsonlExport:
+    """Test export_reports_to_otlp_jsonl (RFC 0170 standard OTLP/JSONL)."""
+
+    def test_exports_metrics_spans_and_logs(self, tmp_path: Path) -> None:
+        """Should emit valid OTLP JSONL envelopes with zero external deps."""
+        import json
+
+        from synapse.bench.traceboard_export import export_reports_to_otlp_jsonl
+
+        reports = _make_reports()
+        out_path = export_reports_to_otlp_jsonl(
+            reports,
+            output_path=tmp_path,
+            run_name="synapse-bench-rfc0170",
+            run_id="run-0170-test",
+            step=7,
+            artifact_uris={"bench/artifact/frame0": "cas://sha256/deadbeef/frame0.exr"},
+        )
+        assert out_path == tmp_path / "synapse-bench-rfc0170.otlp.jsonl"
+        assert out_path.is_file()
+
+        lines = [json.loads(line) for line in out_path.read_text(encoding="utf-8").splitlines()]
+        assert len(lines) == 3
+
+        metrics_env, spans_env, logs_env = lines
+        metrics = metrics_env["resourceMetrics"][0]["scopeMetrics"][0]["metrics"]
+        metric_map = {m["name"]: m["gauge"]["dataPoints"][0]["asDouble"] for m in metrics}
+        assert metric_map["bench/scenario/turntable_hero/passed"] == 1.0
+        assert metric_map["bench/scenario/dolly_zoom/passed"] == 0.0
+        assert metric_map["bench/scenario/turntable_hero/metrics/psnr_db"] == 32.5
+        assert metric_map["bench/scenario/turntable_hero/timing/total_ms"] == 150.0
+        assert metric_map["bench/summary/total_scenarios"] == 3.0
+        assert metric_map["bench/summary/passed"] == 2.0
+        assert metric_map["bench/summary/failed"] == 1.0
+        assert abs(metric_map["bench/summary/pass_rate"] - (2.0 / 3.0)) < 1e-6
+        assert "bench/pillar/temporal" in metric_map
+        assert "bench/pillar/roundtrip" in metric_map
+
+        spans = spans_env["resourceSpans"][0]["scopeSpans"][0]["spans"]
+        assert len(spans) == 3
+        assert len(spans[0]["traceId"]) == 32
+        assert len(spans[0]["spanId"]) == 16
+        assert spans[0]["status"]["code"] == 1
+        assert spans[1]["status"]["code"] == 2
+        assert "GPU OOM" in spans[1]["status"]["message"]
+
+        logs = logs_env["resourceLogs"][0]["scopeLogs"][0]["logRecords"]
+        assert len(logs) == 2
+        assert any(r["severityText"] == "ERROR" and "GPU OOM" in r["body"]["stringValue"] for r in logs)
+        assert any(r["body"]["stringValue"] == "cas://sha256/deadbeef/frame0.exr" for r in logs)
+
+    def test_filters_non_finite_metrics_and_accepts_explicit_file(self, tmp_path: Path) -> None:
+        """NaN/Inf/bool values must be excluded and explicit .jsonl paths honored."""
+        import json
+
+        from synapse.bench.traceboard_export import export_reports_to_otlp_jsonl
+
+        reports = [
+            _FakeReport(
+                scenario_name="edge_case",
+                adapter_id="mock",
+                metrics={
+                    "valid_psnr": 31.0,
+                    "bad_nan": float("nan"),
+                    "bad_inf": float("inf"),
+                },
+                timings={"total_ms": 42.5, "bad_inf": float("-inf")},
+            )
+        ]
+        target = tmp_path / "custom" / "telemetry.otlp.jsonl"
+        out_path = export_reports_to_otlp_jsonl(reports, output_path=target)
+        assert out_path == target
+
+        lines = [json.loads(line) for line in out_path.read_text(encoding="utf-8").splitlines()]
+        # No errors and no artifact URIs -> only resourceMetrics + resourceSpans
+        assert len(lines) == 2
+        metrics = lines[0]["resourceMetrics"][0]["scopeMetrics"][0]["metrics"]
+        names = {m["name"] for m in metrics}
+        assert "bench/scenario/edge_case/metrics/valid_psnr" in names
+        assert "bench/scenario/edge_case/metrics/bad_nan" not in names
+        assert "bench/scenario/edge_case/metrics/bad_inf" not in names
+        assert "bench/scenario/edge_case/timing/total_ms" in names
+        assert "bench/scenario/edge_case/timing/bad_inf" not in names
