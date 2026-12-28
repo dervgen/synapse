@@ -325,6 +325,7 @@ def export_reports_to_otlp_jsonl(
                     "attributes": [
                         _otlp_str_attr("run_id", resolved_run_id),
                         _otlp_str_attr("tag", str(tag)),
+                        _otlp_str_attr("artifact.tag", str(tag)),
                         _otlp_int_attr("step", step),
                         _otlp_str_attr("artifact.uri", uri_str),
                         _otlp_str_attr("resource_uri", uri_str),
@@ -368,7 +369,9 @@ def export_reports_to_otlp_jsonl(
 
     with out_file.open("w", encoding="utf-8") as fh:
         for envelope in envelopes:
-            fh.write(json.dumps(envelope, separators=(",", ":"), sort_keys=False))
+            fh.write(
+                json.dumps(envelope, separators=(",", ":"), sort_keys=False, allow_nan=False)
+            )
             fh.write("\n")
 
     logger.info(

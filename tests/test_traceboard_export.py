@@ -405,6 +405,8 @@ class TestOtlpJsonlExport:
             kv["key"]: kv["value"].get("stringValue") or kv["value"].get("intValue")
             for kv in art_logs[0]["attributes"]
         }
+        assert art_attrs["tag"] == "bench/artifact/frame0"
+        assert art_attrs["artifact.tag"] == "bench/artifact/frame0"
         assert art_attrs["artifact.uri"] == "cas://sha256/deadbeef/frame0.exr"
         assert art_attrs["resource_uri"] == "cas://sha256/deadbeef/frame0.exr"
         assert art_attrs["dervgen.resource_uri"] == "cas://sha256/deadbeef/frame0.exr"

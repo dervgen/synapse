@@ -95,7 +95,10 @@ def add_traceboard_args(
         "--traceboard",
         metavar="LOG_DIR",
         default=argparse.SUPPRESS if suppress_default else None,
-        help="Enable Traceboard observability; write .tbevt events to LOG_DIR",
+        help=(
+            "Enable observability; write RFC 0170 .otlp.jsonl (for .otlp.jsonl path or "
+            "SYNAPSE_TELEMETRY_FORMAT=otlp) or legacy .tbevt events to LOG_DIR"
+        ),
     )
 
 

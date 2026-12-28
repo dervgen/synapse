@@ -743,3 +743,144 @@ class TestAcceptsKwargExplicitOnly:
                 assert "auto_activate" not in captured_config
         finally:
             obs.shutdown_traceboard()
+
+
+class TestZeroDepOtlpJsonlBackendNeg36404:
+    """NEG-364-04: Zero-dependency RFC 0170 OTLP JSONL backend without aether.traceboard."""
+
+    def test_otlp_jsonl_probe_without_aether_traceboard_neg_364_04(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        import json
+
+        obs = _reset_obs()
+        out_jsonl = tmp_path / "neg_364_04.otlp.jsonl"
+        monkeypatch.delenv("SYNAPSE_TELEMETRY_FORMAT", raising=False)
+
+        try:
+            with patch.dict("sys.modules", {"aether.traceboard": None}):
+                probe = obs.init_traceboard(
+                    out_jsonl,
+                    "neg_364_04_run",
+                    engine="synapse-worker",
+                    trace_id="0123456789abcdef0123456789abcdef",
+                    spp="64",
+                )
+                assert probe is not None
+                assert isinstance(probe, obs.ProbeProtocol)
+                assert isinstance(probe, obs.OtlpJsonlProbe)
+                assert obs.get_probe() is probe
+                assert probe.active is True
+
+                with obs.traceboard_stage("recon_stage", split="val") as stage:
+                    assert stage is not None
+                    assert isinstance(stage, obs.StageProtocol)
+                    stage.log_metric("psnr_db", 38.5)
+                    stage.log_metric("bad_nan", float("nan"))
+                    stage.set_pass()
+
+                probe.log_scalar("metrics/ssim", 0.992, step=2)
+                probe.log_scalar("metrics/nan_rejected", float("nan"), step=2)
+                probe.log_scalar("metrics/inf_rejected", float("inf"), step=2)
+                probe.log_scalar("metrics/neginf_rejected", float("-inf"), step=2)
+                probe.log_histogram("metrics/hist", [0.0, 1.0, 2.0], [3, 5], step=2)
+                probe.log_histogram("metrics/bad_hist", [0.0, float("nan")], [1], step=2)
+                obs.safe_log_artifact(
+                    "render/exr/beauty",
+                    {"artifact.uri": "cas://sha256/abcdef01/beauty.exr", "channel": "RGBA"},
+                    b"EXRDATA",
+                    step=2,
+                )
+                obs.safe_log_text("worker/note", "completed frame 0", step=2)
+                assert probe.rejected_non_finite_points == 5
+        finally:
+            obs.shutdown_traceboard(status="finished")
+
+        assert obs.get_probe() is None
+        assert out_jsonl.is_file()
+        raw_lines = out_jsonl.read_text(encoding="utf-8").splitlines()
+        assert len(raw_lines) == 3
+        envelopes = [json.loads(line) for line in raw_lines]
+
+        metrics_env, spans_env, logs_env = envelopes
+        metrics = metrics_env["resourceMetrics"][0]["scopeMetrics"][0]["metrics"]
+        metric_names = {m["name"] for m in metrics}
+        assert "stage/recon_stage/psnr_db" in metric_names
+        assert "metrics/ssim" in metric_names
+        assert "metrics/hist" in metric_names
+        assert "stage/recon_stage/bad_nan" not in metric_names
+        assert "metrics/nan_rejected" not in metric_names
+        assert "metrics/inf_rejected" not in metric_names
+        assert "metrics/neginf_rejected" not in metric_names
+        assert "metrics/bad_hist" not in metric_names
+
+        spans = spans_env["resourceSpans"][0]["scopeSpans"][0]["spans"]
+        span_names = {s["name"] for s in spans}
+        assert "recon_stage" in span_names
+        assert "run/neg_364_04_run" in span_names
+        for s in spans:
+            assert s["traceId"] == "0123456789abcdef0123456789abcdef"
+            assert s["status"]["code"] == 1
+
+        logs = logs_env["resourceLogs"][0]["scopeLogs"][0]["logRecords"]
+        art_logs = [
+            r for r in logs if r["body"]["stringValue"] == "cas://sha256/abcdef01/beauty.exr"
+        ]
+        assert len(art_logs) == 1
+        art_keys = [kv["key"] for kv in art_logs[0]["attributes"]]
+        assert len(art_keys) == len(set(art_keys))
+        art_attrs = {
+            kv["key"]: kv["value"].get("stringValue") or kv["value"].get("intValue")
+            for kv in art_logs[0]["attributes"]
+        }
+        assert art_attrs["tag"] == "render/exr/beauty"
+        assert art_attrs["artifact.tag"] == "render/exr/beauty"
+        assert art_attrs["artifact.uri"] == "cas://sha256/abcdef01/beauty.exr"
+        assert art_attrs["resource_uri"] == "cas://sha256/abcdef01/beauty.exr"
+
+    def test_env_otlp_format_directory_mode_without_aether_traceboard(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        import json
+
+        obs = _reset_obs()
+        monkeypatch.setenv("SYNAPSE_TELEMETRY_FORMAT", "otlp")
+        tb_dir = tmp_path / "env_otlp_dir"
+        try:
+            with patch.dict("sys.modules", {"aether.traceboard": None}):
+                probe = obs.init_traceboard(tb_dir, "env_otlp_run", trace_id="abcd" * 8)
+                assert probe is not None
+                assert isinstance(probe, obs.OtlpJsonlProbe)
+                obs.safe_log_scalar("worker/latency_ms", 12.5, step=1)
+        finally:
+            obs.shutdown_traceboard(status="finished")
+
+        assert obs.get_probe() is None
+        out_files = list(tb_dir.glob("*.otlp.jsonl"))
+        assert len(out_files) == 1
+        envelopes = [
+            json.loads(line) for line in out_files[0].read_text(encoding="utf-8").splitlines()
+        ]
+        assert any("resourceMetrics" in env for env in envelopes)
+        assert any("resourceSpans" in env for env in envelopes)
+
+    def test_cli_env_otlp_format_without_aether_traceboard(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        import json
+
+        from synapse.cli import main_synapse
+
+        obs = _reset_obs()
+        monkeypatch.setenv("SYNAPSE_TELEMETRY_FORMAT", "otlp")
+        tb_dir = tmp_path / "cli_otlp_dir"
+        with patch.dict("sys.modules", {"aether.traceboard": None}):
+            rc = main_synapse(["bench", "list", "--json", "--traceboard", str(tb_dir)])
+        assert rc == 0
+        assert obs.get_probe() is None
+        out_files = list(tb_dir.glob("*.otlp.jsonl"))
+        assert len(out_files) == 1
+        envelopes = [
+            json.loads(line) for line in out_files[0].read_text(encoding="utf-8").splitlines()
+        ]
+        assert any("resourceSpans" in env for env in envelopes)
