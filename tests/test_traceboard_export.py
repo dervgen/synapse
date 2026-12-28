@@ -364,6 +364,13 @@ class TestOtlpJsonlExport:
         assert len(lines) == 3
 
         metrics_env, spans_env, logs_env = lines
+        res_attrs = {
+            kv["key"]: kv["value"].get("stringValue")
+            for kv in metrics_env["resourceMetrics"][0]["resource"]["attributes"]
+        }
+        assert res_attrs["run_id"] == "run-0170-test"
+        assert res_attrs["dervgen.run_id"] == "run-0170-test"
+
         metrics = metrics_env["resourceMetrics"][0]["scopeMetrics"][0]["metrics"]
         metric_map = {m["name"]: m["gauge"]["dataPoints"][0]["asDouble"] for m in metrics}
         assert metric_map["bench/scenario/turntable_hero/passed"] == 1.0
@@ -388,7 +395,18 @@ class TestOtlpJsonlExport:
         logs = logs_env["resourceLogs"][0]["scopeLogs"][0]["logRecords"]
         assert len(logs) == 2
         assert any(r["severityText"] == "ERROR" and "GPU OOM" in r["body"]["stringValue"] for r in logs)
-        assert any(r["body"]["stringValue"] == "cas://sha256/deadbeef/frame0.exr" for r in logs)
+        art_logs = [
+            r for r in logs if r["body"]["stringValue"] == "cas://sha256/deadbeef/frame0.exr"
+        ]
+        assert len(art_logs) == 1
+        art_attrs = {
+            kv["key"]: kv["value"].get("stringValue") or kv["value"].get("intValue")
+            for kv in art_logs[0]["attributes"]
+        }
+        assert art_attrs["artifact.uri"] == "cas://sha256/deadbeef/frame0.exr"
+        assert art_attrs["resource_uri"] == "cas://sha256/deadbeef/frame0.exr"
+        assert art_attrs["dervgen.resource_uri"] == "cas://sha256/deadbeef/frame0.exr"
+        assert art_attrs["step"] == "7"
 
     def test_filters_non_finite_metrics_and_accepts_explicit_file(self, tmp_path: Path) -> None:
         """NaN/Inf/bool values must be excluded and explicit .jsonl paths honored."""
@@ -422,3 +440,40 @@ class TestOtlpJsonlExport:
         assert "bench/scenario/edge_case/metrics/bad_inf" not in names
         assert "bench/scenario/edge_case/timing/total_ms" in names
         assert "bench/scenario/edge_case/timing/bad_inf" not in names
+
+    def test_exports_stage_dict_for_colab_and_cpu_verify(self, tmp_path: Path) -> None:
+        """Stage dicts from colab_runner / run_cpu_verification should export valid OTLP JSONL."""
+        import json
+
+        from synapse.bench.traceboard_export import export_stage_dict_to_otlp_jsonl
+
+        stages = {
+            "e1": {
+                "status": "PASS",
+                "elapsed_sec": 1.25,
+                "psnr_db": 33.4,
+                "mode": "cpu-verify",
+            },
+            "e2": {
+                "status": "FAIL",
+                "elapsed_sec": 0.5,
+                "error": "threshold violation",
+            },
+        }
+        out_path = export_stage_dict_to_otlp_jsonl(
+            stages,
+            output_path=tmp_path,
+            run_name="cpu-verification",
+            engine="synapse-cpu-verify",
+            run_id="verify-42",
+            artifact_uris={"verify/report/json": "file:///tmp/report.json"},
+        )
+        assert out_path == tmp_path / "cpu-verification.otlp.jsonl"
+        lines = [json.loads(line) for line in out_path.read_text(encoding="utf-8").splitlines()]
+        assert len(lines) == 3
+        metrics = lines[0]["resourceMetrics"][0]["scopeMetrics"][0]["metrics"]
+        metric_map = {m["name"]: m["gauge"]["dataPoints"][0]["asDouble"] for m in metrics}
+        assert metric_map["bench/scenario/e1/passed"] == 1.0
+        assert metric_map["bench/scenario/e2/passed"] == 0.0
+        assert metric_map["bench/scenario/e1/metrics/psnr_db"] == 33.4
+        assert metric_map["bench/scenario/e1/timing/total_ms"] == 1250.0

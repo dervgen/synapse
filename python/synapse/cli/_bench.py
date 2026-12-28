@@ -88,6 +88,18 @@ def _cmd_bench_run(args: argparse.Namespace) -> dict[str, Any]:
         ]
 
     items = [r.to_dict() for r in reports]
+    otlp_jsonl_out: str | None = None
+    tb_dir_arg = getattr(args, "traceboard", None)
+    if tb_dir_arg:
+        from synapse.bench.traceboard_export import export_reports_to_otlp_jsonl
+
+        otlp_file = export_reports_to_otlp_jsonl(
+            reports,
+            output_path=Path(str(tb_dir_arg)),
+            run_name=f"synapse-bench-{adapter_name}",
+            engine="synapse-bench",
+        )
+        otlp_jsonl_out = str(otlp_file)
 
     # Export InspectionBundle if requested
     export_dir = getattr(args, "export_bundle", None)
@@ -181,7 +193,10 @@ def _cmd_bench_run(args: argparse.Namespace) -> dict[str, Any]:
                 details={"gate_profile": gate_profile, "failures": failed_scenarios},
             )
 
-    return {"reports": items, "count": len(items)}
+    result_payload: dict[str, Any] = {"reports": items, "count": len(items)}
+    if otlp_jsonl_out is not None:
+        result_payload["otlp_jsonl"] = otlp_jsonl_out
+    return result_payload
 
 
 def _cmd_bench_evaluate(args: argparse.Namespace) -> dict[str, Any]:

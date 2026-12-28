@@ -16,6 +16,7 @@ import math
 import re
 import time
 import uuid
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
@@ -130,6 +131,7 @@ def export_reports_to_otlp_jsonl(
     resource = {
         "attributes": [
             _otlp_str_attr("service.name", engine),
+            _otlp_str_attr("run_id", resolved_run_id),
             _otlp_str_attr("dervgen.run_id", resolved_run_id),
             _otlp_str_attr("dervgen.run_name", run_name),
             _otlp_str_attr("dervgen.telemetry.protocol", "rfc-0170-otlp-jsonl"),
@@ -313,16 +315,20 @@ def export_reports_to_otlp_jsonl(
 
     if artifact_uris:
         for tag, uri in sorted(artifact_uris.items()):
+            uri_str = str(uri)
             log_records.append(
                 {
                     "timeUnixNano": now_ns_str,
                     "severityNumber": 9,
                     "severityText": "INFO",
-                    "body": {"stringValue": str(uri)},
+                    "body": {"stringValue": uri_str},
                     "attributes": [
                         _otlp_str_attr("run_id", resolved_run_id),
                         _otlp_str_attr("tag", str(tag)),
-                        _otlp_str_attr("dervgen.resource_uri", str(uri)),
+                        _otlp_int_attr("step", step),
+                        _otlp_str_attr("artifact.uri", uri_str),
+                        _otlp_str_attr("resource_uri", uri_str),
+                        _otlp_str_attr("dervgen.resource_uri", uri_str),
                     ],
                 }
             )
@@ -371,6 +377,83 @@ def export_reports_to_otlp_jsonl(
         out_file,
     )
     return out_file
+
+
+@dataclass
+class _StageReportRecord:
+    """Lightweight report adapter normalizing experiment stage dicts for OTLP JSONL export."""
+
+    scenario_name: str
+    adapter_id: str = "stage"
+    metrics: dict[str, float] = field(default_factory=dict)
+    timings: dict[str, float] = field(default_factory=dict)
+    num_frames: int = 1
+    gate_verdict: Any | None = None
+    error: str | None = None
+
+
+def export_stage_dict_to_otlp_jsonl(
+    stages: dict[str, dict[str, Any]],
+    *,
+    output_path: str | Path,
+    run_name: str = "synapse-verify",
+    engine: str = "synapse",
+    run_id: str | None = None,
+    step: int = 0,
+    artifact_uris: dict[str, str] | None = None,
+) -> Path:
+    """Export experiment stage dictionaries (E1-E7 CPU/Colab suites) to RFC 0170 OTLP JSONL."""
+    synthetic_reports: list[_StageReportRecord] = []
+    for stage_name, payload in stages.items():
+        if not isinstance(payload, dict):
+            continue
+        metrics_map: dict[str, float] = {}
+        timings_map: dict[str, float] = {}
+        elapsed_sec = payload.get("elapsed_sec")
+        if (
+            not isinstance(elapsed_sec, bool)
+            and isinstance(elapsed_sec, (int, float))
+            and math.isfinite(float(elapsed_sec))
+        ):
+            timings_map["total_ms"] = float(elapsed_sec) * 1000.0
+
+        num_frames = 1
+        raw_frames = payload.get("num_frames")
+        if not isinstance(raw_frames, bool) and isinstance(raw_frames, int) and raw_frames > 0:
+            num_frames = raw_frames
+
+        for k, v in payload.items():
+            if k in ("elapsed_sec", "num_frames"):
+                continue
+            if not isinstance(v, bool) and isinstance(v, (int, float)) and math.isfinite(float(v)):
+                metrics_map[str(k)] = float(v)
+
+        status_val = str(payload.get("status", "PASS")).upper()
+        err_msg: str | None = None
+        if status_val not in ("PASS", "OK", "COMPLETED"):
+            err_msg = str(payload.get("error") or f"stage_status={status_val}")
+
+        adapter_label = str(payload.get("execution_tier") or payload.get("mode") or "stage")
+        synthetic_reports.append(
+            _StageReportRecord(
+                scenario_name=str(stage_name),
+                adapter_id=adapter_label,
+                metrics=metrics_map,
+                timings=timings_map,
+                num_frames=num_frames,
+                error=err_msg,
+            )
+        )
+
+    return export_reports_to_otlp_jsonl(
+        synthetic_reports,
+        output_path=output_path,
+        run_name=run_name,
+        engine=engine,
+        run_id=run_id,
+        step=step,
+        artifact_uris=artifact_uris,
+    )
 
 
 def export_reports_to_traceboard(

@@ -119,6 +119,7 @@ from synapse.bench.scenario import (
 from synapse.bench.traceboard_export import (
     export_reports_to_otlp_jsonl,
     export_reports_to_traceboard,
+    export_stage_dict_to_otlp_jsonl,
 )
 from synapse.render_core.camera import (
     CameraTrajectoryType,
@@ -217,6 +218,7 @@ __all__ = [
     "export_motion_scorecard_to_traceboard",
     "export_reports_to_otlp_jsonl",
     "export_reports_to_traceboard",
+    "export_stage_dict_to_otlp_jsonl",
     "filter_stage0_quality",
     "generate_cameras",
     "generate_html_report",
