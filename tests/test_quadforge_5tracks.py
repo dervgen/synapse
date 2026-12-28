@@ -44,7 +44,7 @@ def test_neg_105_01_forbids_meshanything_v2_in_tier_c_and_neg_105_07_enforces_an
             anchor_count=40,
             synthetic_count=60,
             target_tier="Tier-C",
-            base_model_override="buaacyw/MeshAnythingV2",
+            base_model_override="VAST-AI/MeshAnythingV2",
         )
 
     # Allowed strictly in Tier-R research-only isolation.
@@ -53,7 +53,7 @@ def test_neg_105_01_forbids_meshanything_v2_in_tier_c_and_neg_105_07_enforces_an
         anchor_count=40,
         synthetic_count=60,
         target_tier="Tier-R",
-        base_model_override="buaacyw/MeshAnythingV2",
+        base_model_override="VAST-AI/MeshAnythingV2",
     )
     assert research_plan.target_tier == "Tier-R"
 

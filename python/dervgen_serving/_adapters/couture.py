@@ -28,7 +28,7 @@ from dervgen_serving.schemas import (
 
 
 class MultiHmrAdapter(BaseServingAdapter):
-    """Multi-HMR multi-person coordinated 3D reconstruction adapter (RFC 0094 PR-131-03)."""
+    """Multi-HMR multi-person 3D reconstruction adapter (RFC 0094, Track-R NC)."""
 
     meta = AdapterMetadata(
         service_name="multi_hmr",
@@ -36,6 +36,8 @@ class MultiHmrAdapter(BaseServingAdapter):
         role="multi_human_recon",
         min_vram_gb=16,
     )
+    commercial_allowed = False
+    license_id = "Naver-NonCommercial"
 
     def _infer_torch(self, inputs: dict[str, Any], params: dict[str, Any]) -> dict[str, Any]:
         torch = importlib.import_module("torch")
@@ -101,14 +103,16 @@ class MultiHmrAdapter(BaseServingAdapter):
 
 
 class BuddiAdapter(BaseServingAdapter):
-    """BUDDI two-person close-interaction diffusion prior adapter (RFC 0094 PR-131-03)."""
+    """BUDDI two-person interaction diffusion prior adapter (RFC 0094, Track-R NC)."""
 
     meta = AdapterMetadata(
         service_name="buddi",
-        model_repo="muelea/buddi",
+        model_repo="muelea/BUDDI",
         role="interaction_prior",
         min_vram_gb=16,
     )
+    commercial_allowed = False
+    license_id = "NonCommercial-Research"
 
     def _infer_torch(self, inputs: dict[str, Any], params: dict[str, Any]) -> dict[str, Any]:
         torch = importlib.import_module("torch")

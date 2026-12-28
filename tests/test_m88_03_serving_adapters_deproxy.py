@@ -704,7 +704,17 @@ def test_legacy_rfc0094_commercial_firewall_and_full_list_models(tmp_path: Path)
     """ServingEngine(commercial_only=True) blocks legacy NC adapters (403) and lists all 36 adapters."""
     engine = ServingEngine(cas_dir=tmp_path / "cas", allow_mock=True, commercial_only=True)
     try:
-        nc_legacy = ("gvhmr", "motion_extract", "smirk", "hamer", "decloth", "arcface_r100")
+        nc_legacy = (
+            "wham",
+            "multi_hmr",
+            "buddi",
+            "gvhmr",
+            "motion_extract",
+            "smirk",
+            "hamer",
+            "decloth",
+            "arcface_r100",
+        )
         for svc in nc_legacy:
             # Sync infer -> 403
             code, resp = engine.infer(svc, {"inputs": {}, "params": {}})
@@ -723,7 +733,7 @@ def test_legacy_rfc0094_commercial_firewall_and_full_list_models(tmp_path: Path)
             "sam2",
             "human_parsing",
             "trellis",
-            "wham",
+            "unirig",
             "dinov2_embed",
             "face_landmark_ba",
         ):

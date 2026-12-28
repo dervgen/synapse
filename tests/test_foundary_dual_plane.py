@@ -142,7 +142,11 @@ def test_direct_serving_url_env(
 
     transport = HttpFoundaryTransport(allow_loopback=True)
     assert transport.resolve_service_endpoint("sam2") == data_url
-    resp = FoundaryClient(transport).infer("wham", inputs={"frame_shape": [3, 16, 16, 3]})
+    resp = FoundaryClient(transport).infer(
+        "wham",
+        inputs={"frame_shape": [3, 16, 16, 3]},
+        params={"allow_non_commercial": True},
+    )
     assert resp.status == "ok"
 
 

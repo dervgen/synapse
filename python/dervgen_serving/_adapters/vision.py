@@ -611,7 +611,7 @@ class TrellisAdapter(BaseServingAdapter):
 
 
 class WhamAdapter(BaseServingAdapter):
-    """WHAM world-grounded humanoid kinematics adapter."""
+    """WHAM world-grounded humanoid kinematics adapter (Track-R Non-Commercial)."""
 
     meta = AdapterMetadata(
         service_name="wham",
@@ -619,7 +619,9 @@ class WhamAdapter(BaseServingAdapter):
         role="mocap",
         min_vram_gb=16,
     )
-    license_id = "MIT"
+    commercial_allowed = False
+    license_id = "NonCommercial-Research"
+    commercial_safe_alternative = "wham_comm"
 
     def _infer_torch(self, inputs: dict[str, Any], params: dict[str, Any]) -> dict[str, Any]:
         torch = importlib.import_module("torch")
