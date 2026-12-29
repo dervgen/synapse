@@ -26,9 +26,34 @@
       "report_ref": "data/manifests/colab_l4_tier_g_report_2026_12_10.json",
       "cu_consumed": 1.36,
       "active_assignments": 0
+    },
+    "google_colab_window_b_t4_highmem": {
+      "device_name": "Tesla T4 High-RAM (14.56 GiB VRAM, 50.99 GiB RAM, sm_75, CUDA 13.0, PyTorch 2.14.1+cu130)",
+      "report_ref": "data/manifests/colab_window_b_tier_g_report_2026_12_30.json",
+      "cu_consumed": 0.5,
+      "active_assignments": 0
     }
   },
   "tier_g_workloads": {
+    "plan_0236_0239_window_b_tier_g": {
+      "status": "verified_colab_window_b_tier_g_core",
+      "plan_ref": "PLAN-0379 v1.3 / PR-379-03 (PLAN-0236 + PLAN-0239)",
+      "report_ref": "data/manifests/colab_window_b_tier_g_report_2026_12_30.json",
+      "verified_on_colab_gpu": [
+        "AllTracker (3d_recon/alltracker/alltracker.pth, 16.48M params, 110.17 ms, PASS)",
+        "NVIDIA Kimodo (actor_dynamics/kimodo/model.safetensors, 283.28M params, 32 blocks, 24.09 ms, PASS)",
+        "Direct3D-V3 (3d_recon/direct3d_v3/shape_transformers_512/model.safetensors, 1.247B params, 19 DiT blocks, 28.64 ms, PASS)",
+        "Qwen3-VL-8B-Instruct (foundation/qwen3_vl_8b_instruct, 17.55 GB, 11684.1 MB peak VRAM, live Visual-JEV logprobs + caption, PASS)",
+        "Wan 2.2 TI2V-5B (video_gen/wan2_2_ti2v_5b, 5.00B DiT 30 blocks + 704.7M VAE, 1889.97 ms, PASS)",
+        "3D-VS1 Pipeline A + CompositeRewardModel(strict_real=True, reward=0.4146, PASS)",
+        "3D-VS2 Pipeline B zero-slip IK + AnalyticalPhysicsEvaluator (score=0.9295, NEG-239-11 levitation rejected, PASS)",
+        "3D-VS3 Pipeline C WGP-Geo + Visual-JEV Best-of-N (monotonic gain +0.2840, Tier-0 veto enforced, PASS)",
+        "NEG-379-03 live GPU fault probes (synthetic fallback exit 40, NaN reward exit 60, PASS)"
+      ],
+      "remaining_deferred": [
+        "Qwen4-35B-A3B-FP8 (56.03 GiB / 33 FP8 shards > 14.56 GiB T4 VRAM & transformers 5.24.1 lacks model_type=qwen4_moe; shard-1 verified on CUDA, requires A100/H100 + Qwen4-capable vLLM/transformers)"
+      ]
+    },
     "controlnext_wan21_fgpp_training": {
       "status": "verified_l4_tier_g_core",
       "required_gpu": "Colab L4 (24GB) or A100 (40/80GB)",
