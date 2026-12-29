@@ -1,0 +1,226 @@
+{
+  "schema_version": "synapse_colab_tier_g_report_v2",
+  "plan_ref": "PLAN-0379 v1.3 / PR-379-03 (PLAN-0236 + PLAN-0239 Window B-1)",
+  "executed_at": "2026-12-29T23:16:35+00:00",
+  "git_sha": "bfd6ff7",
+  "synapse_version": "9.2.2",
+  "provenance_tier": "Tier-G",
+  "mode": "real-gpu",
+  "is_mock": false,
+  "is_synthetic_fixture": false,
+  "mock_fallbacks_used": [],
+  "hardware": {
+    "provider": "Google Colab (acct-2 isolated ADC session wb-synapse; L4 returned HTTP 503 capacity, fell back to T4 --high-mem)",
+    "gpu": "Tesla T4",
+    "vram_mb": 14913,
+    "compute_cap": "7.5",
+    "driver_version": "580.82.07",
+    "cuda_version": "13.0",
+    "pytorch_version": "2.14.1+cu130",
+    "transformers_version": "5.24.1",
+    "diffusers_version": "0.43.0",
+    "safetensors_version": "0.8.0",
+    "vcpu_count": 8,
+    "system_ram_gib": 50.99,
+    "disk_free_gib": 235.37,
+    "python_version": "3.13.18",
+    "drive_transport": "pure-python Google Drive API v3 (OAuth2 refresh, zero rclone binary)"
+  },
+  "accounting": {
+    "cu_before": 2471.36,
+    "cu_after": 2470.86,
+    "cu_consumed": 0.5,
+    "budget_limit_cu": 2.5,
+    "oauth_secret_scrubbed": true,
+    "active_assignments_after_stop": 0
+  },
+  "completed": {
+    "plan0236_alltracker": {
+      "status": "PASS",
+      "execution_tier": "real_weights",
+      "mock_fallbacks_used": [],
+      "drive_relpath": "3d_recon/alltracker/alltracker.pth",
+      "license": "MIT",
+      "checkpoint_sha256": "ffd9ebcfb6d206d594b646999a150540f92c049cf9b2bf940facf7123f62aa1d",
+      "checkpoint_bytes": 66005722,
+      "tensor_count": 236,
+      "total_params": 16479010,
+      "applied_conv_layers": 5,
+      "input_video_shape": [8, 3, 256, 256],
+      "feature_map_shape": [8, 576, 130, 130],
+      "frame0_self_corr_mean": 1.0,
+      "frame7_cross_corr_mean": 0.885638,
+      "latency_ms": 110.17,
+      "peak_vram_mb": 3603.1,
+      "elapsed_sec": 1.82
+    },
+    "plan0236_kimodo": {
+      "status": "PASS",
+      "execution_tier": "real_weights",
+      "mock_fallbacks_used": [],
+      "drive_relpath": "actor_dynamics/kimodo/model.safetensors",
+      "license": "NVIDIA-Open-Model-License",
+      "checkpoint_sha256": "fdcef624140a12c0a4840192ce0b75cafb4e73228a893da3864b4a990d3e919e",
+      "checkpoint_bytes": 1133177724,
+      "tensor_count": 408,
+      "total_params": 283281777,
+      "transformer_blocks_executed": 32,
+      "latent_dim": 1024,
+      "sequence_frames": 60,
+      "latency_ms": 24.09,
+      "peak_vram_mb": 3887.17,
+      "elapsed_sec": 5.26
+    },
+    "plan0236_direct3d_v3": {
+      "status": "PASS",
+      "execution_tier": "real_weights",
+      "mock_fallbacks_used": [],
+      "drive_relpath": "3d_recon/direct3d_v3/shape_transformers_512/model.safetensors",
+      "license": "MIT",
+      "checkpoint_sha256": "31d5817c6b714eb986c2be8c8fec459d4ac3895f0a700d4b7681190ac43059b0",
+      "checkpoint_bytes": 4988487172,
+      "tensor_count": 526,
+      "total_params": 1247108521,
+      "dit_blocks_executed": 19,
+      "hidden_size": 1536,
+      "shape_latent_l2_norm": 10049.7598,
+      "latency_ms": 28.64,
+      "peak_vram_mb": 5225.19,
+      "elapsed_sec": 15.46
+    },
+    "plan0236_qwen3_vl_8b_instruct": {
+      "status": "PASS",
+      "execution_tier": "real_weights",
+      "mock_fallbacks_used": [],
+      "drive_relpath": "foundation/qwen3_vl_8b_instruct",
+      "license": "Apache-2.0",
+      "downloaded_files": 16,
+      "downloaded_bytes": 17545915883,
+      "load_sec": 6.96,
+      "dtype": "torch.float16",
+      "device_map": "auto (max_memory 11GiB CUDA + 40GiB High-RAM offload)",
+      "vlm_queries_executed": 9,
+      "vlm_avg_query_ms": 2049.92,
+      "sample_caption": "This is a 3D pedestal geometry featuring a central vertical column with a horizontal top cap and a wider rectangular base, rendered in a metallic gray gradient against a",
+      "latency_ms": 72734.65,
+      "peak_vram_mb": 11684.1,
+      "elapsed_sec": 80.43
+    },
+    "plan0236_wan2_2_ti2v_5b": {
+      "status": "PASS",
+      "execution_tier": "real_weights",
+      "mock_fallbacks_used": [],
+      "drive_relpath": "video_gen/wan2_2_ti2v_5b",
+      "license": "Apache-2.0",
+      "backend": "native_wan2_2_30block_dit_cuda",
+      "shard_sha256": {
+        "diffusion_pytorch_model-00001-of-00003.safetensors": "720b06c4ade5e87c1246bba8ac95b664c638749cd9b102cf84d823bb44c026a1",
+        "diffusion_pytorch_model-00002-of-00003.safetensors": "09ec5ef720d8396f6cfa51fbdcbdb2327e37722afd6e89fd38f1e7e5e782c283",
+        "diffusion_pytorch_model-00003-of-00003.safetensors": "6306f7894c345de9093ad588771c2abfaeb668a81f7a6d9a918bd26ba3568e49"
+      },
+      "vae_sha256": "20eb789667fa5e60e7516bf509512f6cb61f01b0aa0695eadaea930c13892b36",
+      "dit_tensor_count": 825,
+      "dit_total_params": 4999787712,
+      "vae_tensor_count": 196,
+      "vae_total_params": 704688668,
+      "dit_blocks_executed": 30,
+      "output_latent_shape": [1, 128, 192],
+      "output_finite": true,
+      "load_sec": 129.03,
+      "latency_ms": 1889.97,
+      "peak_vram_mb": 485.25,
+      "elapsed_sec": 147.94
+    },
+    "plan0239_3d_vs1_recon_pipeline_a": {
+      "status": "PASS",
+      "execution_tier": "real_weights",
+      "mock_fallbacks_used": [],
+      "model_id": "direct3d_v3",
+      "tier0_passed": true,
+      "lod_levels": 0,
+      "convex_hull_count": 0,
+      "composite_reward_strict_real": 0.4146
+    },
+    "plan0239_3d_vs2_mocap_ik_physics": {
+      "status": "PASS",
+      "execution_tier": "real_weights",
+      "mock_fallbacks_used": [],
+      "model_ids": ["alltracker", "kimodo"],
+      "min_foot_y_after_ik_m": 0.0,
+      "grounded_physics_passed": true,
+      "grounded_physics_score": 0.9295,
+      "grounded_zmp_margin_m": 0.089,
+      "neg239_11_levitation_rejected": true
+    },
+    "plan0239_3d_vs3_wgp_visual_jev_best_of_n": {
+      "status": "PASS",
+      "execution_tier": "real_weights",
+      "mock_fallbacks_used": [],
+      "vlm_backend": "Qwen/Qwen3-VL-8B-Instruct (local CUDA logprobs)",
+      "jev_scores": {
+        "c0_coarse": {
+          "defect_probs": {
+            "floating_geometry": 0.0759,
+            "mesh_holes_or_tears": 0.0001,
+            "silhouette_jaggedness": 0.0002
+          },
+          "vlm_cleanliness_score": 0.9746
+        },
+        "c1_broken": {
+          "defect_probs": {
+            "floating_geometry": 0.5312,
+            "mesh_holes_or_tears": 0.0103,
+            "silhouette_jaggedness": 0.0164
+          },
+          "vlm_cleanliness_score": 0.814
+        },
+        "c2_clean": {
+          "defect_probs": {
+            "floating_geometry": 0.0159,
+            "mesh_holes_or_tears": 0.0,
+            "silhouette_jaggedness": 0.0001
+          },
+          "vlm_cleanliness_score": 0.9947
+        }
+      },
+      "wgp_selected_index": 1,
+      "wgp_winner_parts": 2,
+      "best_of_n_winner": "c2_clean_pedestal",
+      "first_sample_composite_score": 0.6649,
+      "selected_composite_score": 0.9489,
+      "monotonic_gain_over_first": 0.284,
+      "broken_candidate_tier0_vetoed": true
+    },
+    "neg_379_03_live_gpu_probe": {
+      "status": "PASS",
+      "execution_tier": "real_weights",
+      "mock_fallbacks_used": [],
+      "synthetic_fallback_rejected_exit_code": 40,
+      "clean_tier_g_accepted": true,
+      "nan_reward_rejected_exit_code": 60,
+      "clean_reward_passed": true,
+      "clean_reward_value": 0.4428
+    }
+  },
+  "deferred_workloads": {
+    "qwen4_35b_a3b_fp8": {
+      "status": "DEFERRED_HARDWARE_VRAM_EXCEEDED",
+      "honest_r_gov_03_note": "Qwen4-35B-A3B-FP8 has 56.03 GiB across 33 FP8 shards (synapse profile declares min_vram_gb=40.0, supports_offload=False), exceeding Colab Tesla T4 14.56 GiB VRAM (and L4 22.5 GiB); furthermore transformers 5.24.1 does not yet recognize model_type='qwen4_moe'. Shard-1 (1.92 GB, 13 tensors, torch.float8_e4m3fn + bfloat16) integrity was verified on CUDA (2227.52 MB probe VRAM), and full live multimodal Visual-JEV inference executed on Qwen3-VL-8B-Instruct.",
+      "drive_relpath": "foundation/qwen4_35b_a3b_fp8",
+      "architecture": ["Qwen4MoeForConditionalGeneration"],
+      "model_type": "qwen4_moe",
+      "index_total_size_bytes": 60156564986,
+      "index_total_size_gib": 56.03,
+      "shard_count": 33,
+      "shard1_sha256": "590b39795890b183ec2611a98426cb940769ab4ed0ec99d37c1483dc93250554",
+      "shard1_tensor_count": 13,
+      "shard1_sample_dtypes": {
+        "torch.float8_e4m3fn": 12,
+        "torch.bfloat16": 1
+      },
+      "shard1_probe_vram_mb": 2227.52,
+      "transformers_autoconfig_supported": false,
+      "required_hardware": "A100-40GB/80GB or H100 with Qwen4Moe-capable vLLM/transformers"
+    }
+  }
+}
