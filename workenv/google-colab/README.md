@@ -72,7 +72,7 @@ flowchart LR
 
 ## 2. 所需模型清单 (Models)
 
-详细模型配置见 [`models.json`](models.json)（`v2.0.0`，按 `commercial` 与 `track_r_non_commercial` 双轨登记 `25` 项核心推理与特征权重：涵盖 `Wan2.1-T2V-1.3B/14B`、`Wan2.2-TI2V-5B/T2V-A14B`、`LingBot-World`、`UMT5-XXL`、`SAM 2.1 Hiera-Large`、`Google GNM Head v3.0`、`DINOv2 Base ViT-B/14`、`MediaPipe FaceLandmarker v2`、`TRELLIS.2-4B`、`Direct3D-V3`、`NVIDIA Kimodo`、`AllTracker`、`Qwen4-35B-A3B-FP8`、`Qwen3-VL-8B/30B-A3B`、`DeepSeek-V4.1-Flash-1017`、`Z-Image-Turbo`、`FLUX.1-schnell`、`BiRefNet-v2` 及 `Track-R` 隔离项 `HY-Motion-1.0` / `MiniMax-M3.1-Flash` / `MiniMax-H3`；跨仓升级与 Drive 同步规划见 [`../../docs/plan-pipeline-model-refresh-and-gdrive-sync.md`](../../docs/plan-pipeline-model-refresh-and-gdrive-sync.md)）。根据 Colab 实例分配的 GPU 显存，脚本自动采用分档策略：
+详细模型配置见 [`models.json`](models.json)（`v2.0.0`，按 `commercial` 与 `track_r_non_commercial` 双轨登记 `26` 项核心推理与特征权重：涵盖 `Wan2.1-T2V-1.3B/14B`、`Wan2.2-TI2V-5B/T2V-A14B`、`LingBot-World`、`UMT5-XXL`、`SAM 2.1 Hiera-Large`、`Google GNM Head v3.0`、`DINOv2 Base ViT-B/14`、`MediaPipe FaceLandmarker v2`、`TRELLIS.2-4B`、`Direct3D-V3`、`NVIDIA Kimodo`、`AllTracker`、`Qwen4-35B-A3B-FP8`、`Qwen3-VL-8B/30B-A3B`、`DeepSeek-V4.1-Flash-1017`、`Z-Image-Turbo`、`FLUX.1-schnell`、`BiRefNet-v2` 及 `Track-R` 隔离项 `HY-Motion-1.0` / `MiniMax-M3.1-Flash` / `MiniMax-H3` / `MiniMax-H3-Image`；跨仓升级与 Drive 同步规划见 [`../../docs/plan-pipeline-model-refresh-and-gdrive-sync.md`](../../docs/plan-pipeline-model-refresh-and-gdrive-sync.md)）。根据 Colab 实例分配的 GPU 显存，脚本自动采用分档策略：
 
 | 角色 | 模型名称 | HuggingFace 仓库 | 权重大小 | 推荐 GPU 实例 | 精度与 Offload 策略 |
 | :--- | :--- | :--- | :--- | :--- | :--- |

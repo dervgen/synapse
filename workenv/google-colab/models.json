@@ -418,7 +418,7 @@
       "role": "concept_2d_and_texture",
       "name": "FLUX.1-schnell Apache-2.0 Fast Concept & Texture Synthesis",
       "hf_repo_id": "black-forest-labs/FLUX.1-schnell",
-      "target_file": "foundation/flux",
+      "target_file": "texture_gen/flux1_schnell",
       "weights_format": "safetensors",
       "expected_size_gb": 12.0,
       "license": "Apache-2.0",
@@ -485,6 +485,24 @@
         "colab_a100_80gb"
       ],
       "usage": "Track-R non-commercial video generation benchmark parity candidate."
+    },
+    {
+      "id": "minimax_h3_image",
+      "role": "texture_inpaint_track_r",
+      "name": "MiniMax-H3-Image Texture Synthesis (Track-R Research Only)",
+      "hf_repo_id": "MiniMaxAI/MiniMax-H3-Image",
+      "target_file": "texture_gen/minimax_h3_image",
+      "weights_format": "safetensors",
+      "expected_size_gb": 38.6,
+      "license": "MiniMax-Community",
+      "commercial_allowed": false,
+      "track": "track_r_non_commercial",
+      "target_hardware": [
+        "colab_l4",
+        "colab_a100_40gb",
+        "colab_a100_80gb"
+      ],
+      "usage": "Track-R non-commercial high-res DiT texture synthesis and editing parity candidate (DiT + FP16 VAE under data/models/texture_gen/minimax_h3_image/)."
     }
   ]
 }
