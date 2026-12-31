@@ -286,7 +286,7 @@ def _export_fulgur_course102(
             return
         try:
             bazel_env = dict(os.environ)
-            bazel_env.setdefault("USE_BAZEL_VERSION", "9.3.1")
+            bazel_env.setdefault("USE_BAZEL_VERSION", "9.4.0")
             build_res = _run_subprocess_with_pgkill(
                 ["bazel", "build", "//course:102-pbr-direct"],
                 cwd=fulgur_repo,
