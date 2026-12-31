@@ -402,7 +402,7 @@ def main() -> int:
         _emit_error(
             30,
             "Bazel / bazelisk executable not found in PATH",
-            "Install Bazel 9.3.1 (or ensure bazel is in PATH) and run: python scripts/build_native.py --backend=bazel",
+            "Install Bazel 9.4.0 (or ensure bazel is in PATH) and run: python scripts/build_native.py --backend=bazel",
             as_json=args.json,
         )
         return 30
