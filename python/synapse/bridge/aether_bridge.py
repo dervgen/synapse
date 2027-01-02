@@ -104,14 +104,14 @@ def _import_aether_extension(stem: str) -> Any:
     if qual in sys.modules:
         return sys.modules[qual]
     try:
-        return importlib.import_module(qual)
+        return importlib.import_module(qual)  # dag-guard: external-only
     except ImportError:
         pass
     for cand in _candidate_aether_python_dirs():
         if (cand / "aether").is_dir() and str(cand) not in sys.path:
             sys.path.insert(0, str(cand))
             try:
-                return importlib.import_module(qual)
+                return importlib.import_module(qual)  # dag-guard: external-only
             except ImportError:
                 pass
     return None

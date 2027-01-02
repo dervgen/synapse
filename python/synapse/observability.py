@@ -212,10 +212,14 @@ def init_traceboard(
             return _probe
 
         raw_fmt = (
-            telemetry_format
-            if telemetry_format is not None
-            else os.environ.get("SYNAPSE_TELEMETRY_FORMAT", "")
-        ).strip().lower()
+            (
+                telemetry_format
+                if telemetry_format is not None
+                else os.environ.get("SYNAPSE_TELEMETRY_FORMAT", "")
+            )
+            .strip()
+            .lower()
+        )
         target_path = Path(log_dir)
         if raw_fmt not in _OTLP_FORMATS and raw_fmt not in _LEGACY_FORMATS:
             logger.warning("Unsupported telemetry_format=%r; disabling observability", raw_fmt)
@@ -223,9 +227,7 @@ def init_traceboard(
             _initialized = True
             return None
 
-        use_otlp = raw_fmt in _OTLP_FORMATS or target_path.name.endswith(
-            (".otlp.jsonl", ".jsonl")
-        )
+        use_otlp = raw_fmt in _OTLP_FORMATS or target_path.name.endswith((".otlp.jsonl", ".jsonl"))
         if use_otlp:
             try:
                 otlp_probe = OtlpJsonlProbe(target_path)
@@ -432,13 +434,15 @@ def bound_image_u8(
         return np.ascontiguousarray(arr)
 
     arr_f = np.nan_to_num(arr.astype(np.float32), nan=0.0, posinf=1.0, neginf=0.0)
-    if arr.dtype == np.uint8:
-        return np.ascontiguousarray(arr)
     clamped = np.clip(arr_f, 0.0, 1.0)
     if is_linear:
-        from synapse.style.aces_color import linear_to_srgb
-
-        clamped = np.clip(linear_to_srgb(clamped), 0.0, 1.0)
+        # Exact IEC 61966-2-1 OETF (inlined in Tier-0 to avoid Tier-0 -> Tier-1 style cycle)
+        clamped = np.where(
+            clamped <= 0.0031308,
+            clamped * 12.92,
+            1.055 * np.power(np.maximum(clamped, 0.0031308), 1.0 / 2.4) - 0.055,
+        )
+        clamped = np.clip(clamped, 0.0, 1.0)
     return np.ascontiguousarray(np.round(clamped * 255.0).astype(np.uint8))
 
 

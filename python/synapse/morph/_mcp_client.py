@@ -67,11 +67,23 @@ def resolve_forgekit_mcp_command(
     if explicit_cmd:
         cmd = [str(part) for part in explicit_cmd]
         first_lower = Path(cmd[0]).name.lower() if cmd else ""
-        if first_lower in ("node", "node.exe", "npx", "npx.cmd") or any(
-            part.endswith("cli.js") for part in cmd
-        ):
+        if first_lower in (
+            "node",
+            "node.exe",
+            "npx",
+            "npx.cmd",
+            "sh",
+            "bash",
+            "dash",
+            "zsh",
+            "ksh",
+            "cmd",
+            "cmd.exe",
+            "powershell",
+            "pwsh",
+        ) or any(part.endswith("cli.js") for part in cmd):
             raise OmniMorphExitError(
-                "NEG-239-10 violation: spawning Node.js MCP subprocesses inside synapse is retired; "
+                "NEG-239-10 violation: spawning Node.js or shell MCP subprocesses inside synapse is forbidden; "
                 "use @dervgen/forgekit-spatial-agent (forgekit@0.29.1) or forgekit-gateway (:8086).",
                 exit_code=EXIT_BACKEND_UNAVAILABLE,
                 agent_fix_hint="Route interactive MCP morph sessions via @dervgen/forgekit-spatial-agent.",
