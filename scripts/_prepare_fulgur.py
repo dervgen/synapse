@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import json
 import logging
-import math
 import os
 import shutil
 import subprocess
@@ -12,9 +11,7 @@ import sys
 from pathlib import Path
 from typing import Any
 
-import numpy as np
 from synapse.errors import ContractValidationError, ExitCode
-from synapse.fgpp import import_fgpp
 
 from scripts._prepare_fulgur_helpers import (
     _build_box_mesh_arrays,
@@ -54,174 +51,18 @@ def _try_export_fulgur_in_process(
     *,
     long_horizon: bool = False,
 ) -> bool:
-    """Attempt in-process Track-B FGPP + Beauty GT export via ``fulgur.RenderGraph``."""
-    from synapse.bridge.fulgur_bridge import FulgurHeadlessAovProvider, has_fulgur
-    from synapse.errors import BackendUnavailableError
+    """Retired RFC 0168 hook (PLAN-0448 D4-06).
 
-    if not has_fulgur():
-        return False
-
-    try:
-        from fulgur import RenderGraph
-        from fulgur.render_graph import (
-            FgppCameraParams,
-            FgppFramePinOverrides,
-            write_fgpp_metadata,
-        )
-        from fulgur.scene import GpuScene
-    except (ImportError, OSError):
-        return False
-
-    prev_sdl_video = os.environ.get("SDL_VIDEODRIVER")
-    prev_vk_icd = os.environ.get("VK_ICD_FILENAMES")
-    created_dir = not out_dir.exists()
-    os.environ.setdefault("SDL_VIDEODRIVER", "dummy")
-    if "VK_ICD_FILENAMES" not in os.environ:
-        for icd_path in (
-            "/usr/share/vulkan/icd.d/lvp_icd.x86_64.json",
-            "/usr/share/vulkan/icd.d/lvp_icd.json",
-            "/usr/lib/x86_64-linux-gnu/vulkan/icd.d/lvp_icd.json",
-            "/usr/local/share/vulkan/icd.d/lvp_icd.x86_64.json",
-        ):
-            if Path(icd_path).is_file():
-                os.environ["VK_ICD_FILENAMES"] = icd_path
-                break
-
-    def _col_major_translate(tx: float, ty: float, tz: float) -> list[float]:
-        mat = [1.0 if i % 5 == 0 else 0.0 for i in range(16)]
-        mat[12:15] = [tx, ty, tz]
-        return mat
-
-    succeeded = False
-    try:
-        with FulgurHeadlessAovProvider(backend="vulkan", width=width, height=height) as prov:
-            dev = prov._device
-            gpu_scene: Any = None
-            graph: Any = None
-            try:
-                gpu_scene = GpuScene.create_empty(dev)
-                box_pos, box_nrm, box_uv, box_idx = _build_box_mesh_arrays(0.55, 0.55, 0.55)
-                floor_pos, floor_nrm, floor_uv, floor_idx = _build_box_mesh_arrays(4.5, 0.1, 4.5)
-                hero_mesh_idx = gpu_scene.add_mesh(box_pos, box_nrm, box_uv, box_idx)
-                floor_mesh_idx = gpu_scene.add_mesh(floor_pos, floor_nrm, floor_uv, floor_idx)
-
-                gpu_scene.upsert_entity(1, _col_major_translate(-0.7, 0.65, 0.0), hero_mesh_idx, 0)
-                gpu_scene.set_entity_material(
-                    1, base_color=(0.82, 0.24, 0.18, 1.0), metallic=0.1, roughness=0.35
-                )
-                gpu_scene.upsert_entity(2, _col_major_translate(0.95, 0.55, -0.3), hero_mesh_idx, 0)
-                gpu_scene.set_entity_material(
-                    2, base_color=(0.88, 0.86, 0.80, 1.0), metallic=0.9, roughness=0.12
-                )
-                gpu_scene.upsert_entity(3, _col_major_translate(0.0, -0.1, 0.0), floor_mesh_idx, 0)
-                gpu_scene.set_entity_material(
-                    3, base_color=(0.45, 0.45, 0.45, 1.0), metallic=0.0, roughness=0.75
-                )
-                gpu_scene.set_light(
-                    1,
-                    light_type=0,
-                    color=(1.0, 0.96, 0.90),
-                    intensity=3.2,
-                    direction=(-0.45, -0.78, -0.43),
-                    position=(3.0, 5.0, 3.0),
-                )
-
-                graph = RenderGraph(enable_contract_audit=False)
-                graph.add_pass("GBuffer", "GBufferPass")
-                graph.add_pass("Lighting", "DeferredLightingPass")
-                graph.add_pass("Picking", "PickingPass")
-                graph.add_edge("GBuffer.albedo", "Lighting.albedo")
-                graph.add_edge("GBuffer.normal", "Lighting.normal")
-                graph.add_edge("GBuffer.depth", "Lighting.depth")
-                graph.add_edge("GBuffer.depth", "Picking.depth")
-                graph.mark_output("Lighting.hdr_color")
-                graph.compile(dev)
-                prov.attach_render_graph(graph)
-
-                overrides = FgppFramePinOverrides(
-                    albedo_ao_pin="GBuffer.albedo",
-                    normal_mr_pin="GBuffer.normal",
-                    motion_vectors_pin="GBuffer.motion",
-                    depth_pin="GBuffer.depth",
-                    direct_radiance_pin="Lighting.hdr_color",
-                    cryptomatte_id_pin="Picking.entity_id",
-                )
-                fov_deg, z_near, z_far = 50.0, 0.1, 500.0
-                cams: list[Any] = []
-                out_dir.mkdir(parents=True, exist_ok=True)
-                for idx in range(num_frames):
-                    eye, target, up = _track_b_camera_pose(idx, long_horizon=long_horizon)
-                    gpu_scene.set_camera_override(
-                        position=eye,
-                        target=target,
-                        up=up,
-                        yfov_rad=math.radians(fov_deg),
-                        znear=z_near,
-                        zfar=z_far,
-                    )
-                    hero_x = (
-                        (-0.35 + 0.35 * math.sin(0.08 * idx))
-                        if long_horizon
-                        else (-0.7 + 0.04 * idx)
-                    )
-                    hero_y = 0.65 + 0.12 * math.sin(0.35 * idx)
-                    gpu_scene.set_entity_transform(1, _col_major_translate(hero_x, hero_y, 0.0))
-                    graph.execute(scene=gpu_scene, device=dev, width=width, height=height)
-
-                    view_col, proj_col = _compute_lookat_view_and_vulkan_proj(
-                        eye, target, up, fov_deg, width, height, z_near, z_far
-                    )
-                    cam = FgppCameraParams(
-                        frame_index=idx,
-                        timestamp_sec=idx / 24.0,
-                        is_physical_anchor=(idx % 48 == 0),
-                        reverse_z=False,
-                        fov_y_deg=fov_deg,
-                        z_near_m=z_near,
-                        z_far_m=z_far,
-                        world_to_camera=view_col,
-                        projection_matrix=proj_col,
-                    )
-                    cams.append(cam)
-                    prov.export_fgpp_frame(
-                        cam,
-                        out_dir / f"frame_{idx:06d}.exr",
-                        pin_overrides=overrides,
-                    )
-                write_fgpp_metadata(cams, width, height, 24.0, out_dir)
-                if not (out_dir / "metadata.json").is_file():
-                    return False
-                seq_chk = import_fgpp(out_dir, lazy=False)
-                f0 = seq_chk.frames[0]  # type: ignore[union-attr]
-                has_geo = (
-                    float(np.min(f0.depth)) > 0.0
-                    and f0.cryptomatte_id is not None
-                    and len(np.unique(f0.cryptomatte_id)) >= 2
-                )
-                if has_geo:
-                    _ensure_track_b_beauty_gt(out_dir)
-                succeeded = bool(has_geo)
-                return succeeded
-            finally:
-                if graph is not None and hasattr(graph, "destroy"):
-                    graph.destroy()
-                if gpu_scene is not None and hasattr(gpu_scene, "destroy"):
-                    gpu_scene.destroy()
-    except (BackendUnavailableError, RuntimeError, ValueError, TypeError, OSError) as exc:
-        logger.info("In-process fulgur GPU FGPP unavailable (%s); trying binary/fallback.", exc)
-        return False
-    finally:
-        if prev_sdl_video is None:
-            os.environ.pop("SDL_VIDEODRIVER", None)
-        else:
-            os.environ["SDL_VIDEODRIVER"] = prev_sdl_video
-        if prev_vk_icd is None:
-            os.environ.pop("VK_ICD_FILENAMES", None)
-        else:
-            os.environ["VK_ICD_FILENAMES"] = prev_vk_icd
-        if not succeeded and created_dir and out_dir.exists():
-            shutil.rmtree(out_dir, ignore_errors=True)
-
+    The in-process `fulgur` Python bindings (`fulgur.render_graph` / `fulgur.scene`) were
+    physically retired in RFC 0168 (`fulgur#1484`). Callers fall through to the isolated
+    C++/Go `asset-viewer` / course CLI track.
+    """
+    _ = (out_dir, num_frames, width, height, long_horizon)
+    logger.info(
+        "Skipping retired in-process fulgur Python bindings (RFC 0168 / PLAN-0448 D4-06); "
+        "falling through to C++/Go CLI export track."
+    )
+    return False
 
 def _export_fulgur_course102(
     fulgur_repo: Path,
