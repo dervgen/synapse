@@ -403,8 +403,6 @@ def matrix_to_quat_xyzw(rot_mats: np.ndarray) -> np.ndarray:
         qi = np.array([qx, qy, qz, qw], dtype=np.float64)
         qn = float(np.linalg.norm(qi))
         qi = qi / max(qn, 1e-12)
-        if qi[3] < 0.0:
-            qi = -qi
         q[i] = qi
     return q.reshape(*orig_shape, 4)
 
