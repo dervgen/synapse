@@ -1,0 +1,46 @@
+{
+  "manifest_version": "1.2.0",
+  "copyright_isolation": "Local commercial texts live strictly outside Git under ${DERVGEN_DATA_DIR:-/Volumes/work/dervgen/data}/novels/",
+  "corpora": {
+    "lotm": {
+      "title": "诡秘之主",
+      "slices": [
+        "A_ch1_3",
+        "B_potion",
+        "C_tarot_masks",
+        "D_travel",
+        "E_climax"
+      ]
+    },
+    "arcana": {
+      "title": "奥术神座",
+      "slices": [
+        "A_ch1_3",
+        "B_arcana",
+        "C_double_id",
+        "D_paradigm_shift",
+        "E_debate"
+      ]
+    },
+    "mortal": {
+      "title": "凡人修仙传",
+      "slices": [
+        "A_ch1_3",
+        "B_qi",
+        "C_impersonation",
+        "D_ascension_bag",
+        "E_duel"
+      ]
+    },
+    "soulland": {
+      "title": "斗罗大陆",
+      "slices": [
+        "A_ch1_3",
+        "B_rings_slots",
+        "C_academy",
+        "D_bones",
+        "E_squad_7"
+      ]
+    }
+  }
+}

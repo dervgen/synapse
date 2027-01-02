@@ -1,0 +1,250 @@
+{
+  "package_version": "1.2.0",
+  "work_id": "synth_01_masks_tarot",
+  "world": {
+    "wgp_version": "2.0.0",
+    "world_id": "w_synth_01_masks_tarot",
+    "world_name": "synth_01_masks_tarot"
+  },
+  "layer_1_substrate": {
+    "ontology_7d": {
+      "era": "era:industrial",
+      "biome": "biome:urban",
+      "worldview": "worldview:cosmic_horror",
+      "style": "style:steampunk",
+      "role": "role:mystic_scholar",
+      "species": "species:human",
+      "scale": "scale:skirmish"
+    },
+    "epochs": [
+      {
+        "epoch_id": "ep_fog",
+        "label": "Fog Era",
+        "start_chapter": 1,
+        "end_chapter": 10
+      }
+    ],
+    "versioned_rules": [
+      {
+        "rule_id": "rule_digest",
+        "category": "occult",
+        "formal_expr": "@rule acting digests potion",
+        "effective_span": {
+          "epoch_id": "ep_fog",
+          "start_chapter": 1,
+          "end_chapter": 10
+        }
+      }
+    ]
+  },
+  "layer_2_entities": [
+    {
+      "entity_id": "char_shen",
+      "kind": "character",
+      "multiplicity": "unique",
+      "canonical_name": "沈砚",
+      "growth_tracks": [
+        {
+          "track_id": "seq",
+          "tiers": [
+            "seq9",
+            "seq8"
+          ]
+        }
+      ],
+      "personas": [
+        {
+          "persona_id": "p_shen",
+          "display_name": "沈砚",
+          "known_by_default": true
+        },
+        {
+          "persona_id": "p_mist",
+          "display_name": "黑雾先生",
+          "known_by_default": true
+        },
+        {
+          "persona_id": "p_hunter",
+          "display_name": "铁衣猎人",
+          "known_by_default": false
+        }
+      ]
+    },
+    {
+      "entity_id": "char_dove",
+      "kind": "character",
+      "multiplicity": "unique",
+      "canonical_name": "白鸽",
+      "growth_tracks": [],
+      "personas": [
+        {
+          "persona_id": "p_dove",
+          "display_name": "白鸽",
+          "known_by_default": true
+        }
+      ]
+    }
+  ],
+  "layer_3_ledger": {
+    "ledger_version": "1.2.0",
+    "snapshot_stride": 25,
+    "scenes": [
+      {
+        "scene_id": "s1_sc1",
+        "chronological_index": 0,
+        "discourse_index": 0,
+        "temporal_mode": "present",
+        "chapter_ref": {
+          "volume": 1,
+          "chapter": 1
+        },
+        "zone_id": "zone_loft",
+        "pov_actor": "char_shen",
+        "scene_goal": "主持匿名集会",
+        "obstacle": "身份保密",
+        "charge": {
+          "pole_pos": "trust",
+          "pole_neg": "suspicion",
+          "in": 0,
+          "out": 1
+        },
+        "beats": [
+          {
+            "beat_id": "b1",
+            "participants": [
+              "char_shen",
+              "char_dove"
+            ],
+            "action": "黑雾主持圆桌收集密室情报"
+          }
+        ],
+        "state_deltas": [
+          {
+            "op": "learn_secret",
+            "entity_id": "char_dove",
+            "value": "sec_seal"
+          }
+        ]
+      },
+      {
+        "scene_id": "s1_dream",
+        "chronological_index": 1,
+        "discourse_index": 1,
+        "temporal_mode": "dream_hypothetical",
+        "chapter_ref": {
+          "volume": 1,
+          "chapter": 1
+        },
+        "zone_id": "zone_loft",
+        "pov_actor": "char_shen",
+        "beats": [
+          {
+            "beat_id": "b2",
+            "participants": [
+              "char_shen"
+            ],
+            "action": "梦境假设失控"
+          }
+        ],
+        "state_deltas": [
+          {
+            "op": "entity_death",
+            "entity_id": "char_shen"
+          }
+        ]
+      },
+      {
+        "scene_id": "s1_sc2",
+        "chronological_index": 2,
+        "discourse_index": 2,
+        "temporal_mode": "present",
+        "chapter_ref": {
+          "volume": 1,
+          "chapter": 2
+        },
+        "zone_id": "zone_dock",
+        "pov_actor": "char_dove",
+        "scene_goal": "突围脱险",
+        "obstacle": "仓库围攻",
+        "charge": {
+          "pole_pos": "survival",
+          "pole_neg": "doom",
+          "in": -2,
+          "out": 2
+        },
+        "beats": [
+          {
+            "beat_id": "b3",
+            "participants": [
+              "char_shen",
+              "char_dove"
+            ],
+            "action": "猎人救下白鸽并亮出怀表身份"
+          }
+        ],
+        "state_deltas": [
+          {
+            "op": "reveal_persona_link",
+            "observer_id": "char_dove",
+            "entity_id": "char_shen",
+            "persona_a": "p_mist",
+            "persona_b": "p_hunter"
+          }
+        ]
+      }
+    ]
+  },
+  "layer_4_style": {
+    "genome_version": "1.2.0",
+    "work_id": "synth_01_masks_tarot",
+    "narrative_voice": "third_person_limited",
+    "avg_sentence_len": 22.0,
+    "dialogue_ratio": 0.35
+  },
+  "visual_anchors": [
+    {
+      "anchor_id": "va_synth_01_masks_tarot",
+      "asset_uri": "tests/fixtures/reverse_world/synth_01_masks_tarot/concept_art.png",
+      "subject_kind": "character",
+      "target_id": "char_shen",
+      "persona_id": null,
+      "effective_span": {
+        "epoch_id": "ep_fog",
+        "start_chapter": 1,
+        "end_chapter": 10,
+        "superseded_by": null
+      },
+      "canonical_priority": "art_first",
+      "ontology_7d": {
+        "era": "era:industrial",
+        "biome": "biome:urban",
+        "worldview": "worldview:cosmic_horror",
+        "style": "style:steampunk",
+        "role": "role:mystic_scholar",
+        "species": "species:human",
+        "scale": "scale:skirmish"
+      },
+      "appearance_attributes": {
+        "key_motifs": [
+          "synth_01_masks_tarot"
+        ]
+      },
+      "visual_text_conflicts": []
+    }
+  ],
+  "evidence": [
+    {
+      "evidence_id": "ev_synth_01_masks_tarot_1",
+      "chapter": 1,
+      "para_start": 0,
+      "para_end": 1,
+      "quote": "深秋的灰雾笼罩着铜钟街的石砌阁楼，煤气灯在潮湿的青石板上拖出昏黄倒影。历史学者沈砚整理好黑呢大衣的领扣，推开厚重橡木门走"
+    }
+  ],
+  "source_stats": {
+    "source_format": "txt",
+    "encoding": "utf-8",
+    "total_chapters": 2,
+    "total_chars": 1727
+  }
+}

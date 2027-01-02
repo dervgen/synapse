@@ -1,0 +1,271 @@
+{
+  "package_version": "1.2.0",
+  "work_id": "synth_04_squad_rings_battle",
+  "world": {
+    "wgp_version": "2.0.0",
+    "world_id": "w_synth_04_squad_rings_battle",
+    "world_name": "synth_04_squad_rings_battle"
+  },
+  "layer_1_substrate": {
+    "ontology_7d": {
+      "era": "era:classical",
+      "biome": "biome:urban",
+      "worldview": "worldview:high_fantasy",
+      "style": "style:eastern_guofeng",
+      "role": "role:soldier_knight",
+      "species": "species:human",
+      "scale": "scale:skirmish"
+    },
+    "epochs": [
+      {
+        "epoch_id": "ep_arena",
+        "label": "Arena",
+        "start_chapter": 1,
+        "end_chapter": 10
+      }
+    ],
+    "versioned_rules": []
+  },
+  "layer_2_entities": [
+    {
+      "entity_id": "char_su",
+      "kind": "character",
+      "multiplicity": "unique",
+      "canonical_name": "苏曜",
+      "growth_tracks": [
+        {
+          "track_id": "soul_rank",
+          "tiers": [
+            "rank30",
+            "rank40"
+          ]
+        }
+      ],
+      "slots": [
+        {
+          "slot_id": "soul_rings",
+          "accepted_kinds": [
+            "item_artifact"
+          ],
+          "capacity": 3
+        }
+      ],
+      "personas": [
+        {
+          "persona_id": "p_su",
+          "display_name": "苏曜",
+          "known_by_default": true
+        }
+      ]
+    },
+    {
+      "entity_id": "char_lin_duo",
+      "kind": "character",
+      "multiplicity": "unique",
+      "canonical_name": "林汐",
+      "growth_tracks": [
+        {
+          "track_id": "soul_rank",
+          "tiers": [
+            "rank31",
+            "rank32"
+          ]
+        }
+      ],
+      "personas": [
+        {
+          "persona_id": "p_lin",
+          "display_name": "林汐",
+          "known_by_default": true
+        }
+      ]
+    },
+    {
+      "entity_id": "char_shen_fei",
+      "kind": "character",
+      "multiplicity": "unique",
+      "canonical_name": "沈飞",
+      "growth_tracks": [
+        {
+          "track_id": "soul_rank",
+          "tiers": [
+            "rank29"
+          ]
+        }
+      ],
+      "personas": [
+        {
+          "persona_id": "p_shen_fei",
+          "display_name": "沈飞",
+          "known_by_default": true
+        }
+      ]
+    },
+    {
+      "entity_id": "char_chen_qing",
+      "kind": "character",
+      "multiplicity": "unique",
+      "canonical_name": "陈清",
+      "growth_tracks": [
+        {
+          "track_id": "soul_rank",
+          "tiers": [
+            "rank28"
+          ]
+        }
+      ],
+      "personas": [
+        {
+          "persona_id": "p_chen_qing",
+          "display_name": "陈清",
+          "known_by_default": true
+        }
+      ]
+    },
+    {
+      "entity_id": "char_han_ze",
+      "kind": "character",
+      "multiplicity": "unique",
+      "canonical_name": "韩泽",
+      "growth_tracks": [
+        {
+          "track_id": "soul_rank",
+          "tiers": [
+            "rank30"
+          ]
+        }
+      ],
+      "personas": [
+        {
+          "persona_id": "p_han_ze",
+          "display_name": "韩泽",
+          "known_by_default": true
+        }
+      ]
+    }
+  ],
+  "layer_3_ledger": {
+    "ledger_version": "1.2.0",
+    "snapshot_stride": 25,
+    "scenes": [
+      {
+        "scene_id": "s4_sc1",
+        "chronological_index": 0,
+        "discourse_index": 0,
+        "temporal_mode": "present",
+        "chapter_ref": {
+          "volume": 1,
+          "chapter": 1
+        },
+        "zone_id": "zone_arena",
+        "pov_actor": "char_su",
+        "beats": [
+          {
+            "beat_id": "b1",
+            "participants": [
+              "char_su",
+              "char_lin_duo",
+              "char_shen_fei",
+              "char_chen_qing",
+              "char_han_ze"
+            ],
+            "action": "苏曜嵌合魂环并布阵指挥全队落位"
+          }
+        ],
+        "state_deltas": [
+          {
+            "op": "attach_slot",
+            "entity_id": "char_su",
+            "slot_id": "soul_rings",
+            "item_id": "ring_1000yr"
+          }
+        ]
+      },
+      {
+        "scene_id": "s4_sc2",
+        "chronological_index": 1,
+        "discourse_index": 1,
+        "temporal_mode": "present",
+        "chapter_ref": {
+          "volume": 1,
+          "chapter": 2
+        },
+        "zone_id": "zone_arena",
+        "pov_actor": "char_su",
+        "charge": {
+          "pole_pos": "victory",
+          "pole_neg": "defeat",
+          "in": -1,
+          "out": 2
+        },
+        "beats": [
+          {
+            "beat_id": "b2",
+            "participants": [
+              "char_su",
+              "char_lin_duo",
+              "char_shen_fei",
+              "char_chen_qing",
+              "char_han_ze"
+            ],
+            "action": "五人小队正防与侧翼合击终结战局"
+          }
+        ],
+        "state_deltas": []
+      }
+    ]
+  },
+  "layer_4_style": {
+    "genome_version": "1.2.0",
+    "work_id": "synth_04_squad_rings_battle",
+    "narrative_voice": "third_person_limited",
+    "avg_sentence_len": 22.0,
+    "dialogue_ratio": 0.35
+  },
+  "visual_anchors": [
+    {
+      "anchor_id": "va_synth_04_squad_rings_battle",
+      "asset_uri": "tests/fixtures/reverse_world/synth_04_squad_rings_battle/concept_art.png",
+      "subject_kind": "environment_zone",
+      "target_id": "zone_arena",
+      "persona_id": null,
+      "effective_span": {
+        "epoch_id": "ep_arena",
+        "start_chapter": 1,
+        "end_chapter": 10,
+        "superseded_by": null
+      },
+      "canonical_priority": "art_first",
+      "ontology_7d": {
+        "era": "era:classical",
+        "biome": "biome:urban",
+        "worldview": "worldview:high_fantasy",
+        "style": "style:eastern_guofeng",
+        "role": "role:soldier_knight",
+        "species": "species:human",
+        "scale": "scale:skirmish"
+      },
+      "appearance_attributes": {
+        "key_motifs": [
+          "synth_04_squad_rings_battle"
+        ]
+      },
+      "visual_text_conflicts": []
+    }
+  ],
+  "evidence": [
+    {
+      "evidence_id": "ev_synth_04_squad_rings_battle_1",
+      "chapter": 1,
+      "para_start": 0,
+      "para_end": 1,
+      "quote": "星斗斗魂台石砖裂痕纵横，五人小队在队长苏曜指挥下迅速落位。苏曜先将千年蓝银印记嵌入第一魂环槽位，随即挥手示意敏攻手与辅助"
+    }
+  ],
+  "source_stats": {
+    "source_format": "txt",
+    "encoding": "utf-8",
+    "total_chapters": 2,
+    "total_chars": 1575
+  }
+}

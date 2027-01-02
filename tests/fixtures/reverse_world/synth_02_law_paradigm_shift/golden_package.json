@@ -1,0 +1,173 @@
+{
+  "package_version": "1.2.0",
+  "work_id": "synth_02_law_paradigm_shift",
+  "world": {
+    "wgp_version": "2.0.0",
+    "world_id": "w_synth_02_law_paradigm_shift",
+    "world_name": "synth_02_law_paradigm_shift"
+  },
+  "layer_1_substrate": {
+    "ontology_7d": {
+      "era": "era:industrial",
+      "biome": "biome:urban",
+      "worldview": "worldview:high_fantasy",
+      "style": "style:western_gothic",
+      "role": "role:mystic_scholar",
+      "species": "species:human",
+      "scale": "scale:duel"
+    },
+    "epochs": [
+      {
+        "epoch_id": "ep_arc1",
+        "label": "Old Axiom",
+        "start_chapter": 1,
+        "end_chapter": 1
+      },
+      {
+        "epoch_id": "ep_arc2",
+        "label": "New Axiom",
+        "start_chapter": 2,
+        "end_chapter": 10
+      }
+    ],
+    "versioned_rules": [
+      {
+        "rule_id": "rule_ether_v1",
+        "category": "physics",
+        "formal_expr": "@rule ether static",
+        "effective_span": {
+          "epoch_id": "ep_arc1",
+          "start_chapter": 1,
+          "end_chapter": 1,
+          "superseded_by": "rule_wave_v2"
+        }
+      }
+    ]
+  },
+  "layer_2_entities": [
+    {
+      "entity_id": "char_lu",
+      "kind": "character",
+      "multiplicity": "unique",
+      "canonical_name": "陆弦",
+      "growth_tracks": [],
+      "personas": [
+        {
+          "persona_id": "p_lu",
+          "display_name": "陆弦",
+          "known_by_default": true
+        }
+      ]
+    }
+  ],
+  "layer_3_ledger": {
+    "ledger_version": "1.2.0",
+    "snapshot_stride": 25,
+    "scenes": [
+      {
+        "scene_id": "s2_sc1",
+        "chronological_index": 0,
+        "discourse_index": 0,
+        "temporal_mode": "present",
+        "chapter_ref": {
+          "volume": 1,
+          "chapter": 1
+        },
+        "zone_id": "zone_hall",
+        "pov_actor": "char_lu",
+        "beats": [
+          {
+            "beat_id": "b1",
+            "participants": [
+              "char_lu"
+            ],
+            "action": "干涉实验发现旧以太公理偏差"
+          }
+        ],
+        "state_deltas": []
+      },
+      {
+        "scene_id": "s2_sc2",
+        "chronological_index": 1,
+        "discourse_index": 1,
+        "temporal_mode": "present",
+        "chapter_ref": {
+          "volume": 1,
+          "chapter": 2
+        },
+        "zone_id": "zone_tower",
+        "pov_actor": "char_lu",
+        "beats": [
+          {
+            "beat_id": "b2",
+            "participants": [
+              "char_lu"
+            ],
+            "action": "公开辩论证实新共鸣公理取代旧法"
+          }
+        ],
+        "state_deltas": [
+          {
+            "op": "supersede_rule",
+            "entity_id": "rule_ether_v1",
+            "rule_id": "rule_ether_v1",
+            "superseded_by": "rule_wave_v2"
+          }
+        ]
+      }
+    ]
+  },
+  "layer_4_style": {
+    "genome_version": "1.2.0",
+    "work_id": "synth_02_law_paradigm_shift",
+    "narrative_voice": "third_person_limited",
+    "avg_sentence_len": 22.0,
+    "dialogue_ratio": 0.35
+  },
+  "visual_anchors": [
+    {
+      "anchor_id": "va_synth_02_law_paradigm_shift",
+      "asset_uri": "tests/fixtures/reverse_world/synth_02_law_paradigm_shift/concept_art.png",
+      "subject_kind": "character",
+      "target_id": "char_lu",
+      "persona_id": null,
+      "effective_span": {
+        "epoch_id": "ep_arc1",
+        "start_chapter": 1,
+        "end_chapter": 10,
+        "superseded_by": null
+      },
+      "canonical_priority": "art_first",
+      "ontology_7d": {
+        "era": "era:industrial",
+        "biome": "biome:urban",
+        "worldview": "worldview:high_fantasy",
+        "style": "style:western_gothic",
+        "role": "role:mystic_scholar",
+        "species": "species:human",
+        "scale": "scale:duel"
+      },
+      "appearance_attributes": {
+        "key_motifs": [
+          "synth_02_law_paradigm_shift"
+        ]
+      },
+      "visual_text_conflicts": []
+    }
+  ],
+  "evidence": [
+    {
+      "evidence_id": "ev_synth_02_law_paradigm_shift_1",
+      "chapter": 1,
+      "para_start": 0,
+      "para_end": 1,
+      "quote": "北境奥术学院的穹顶大厅里，水晶吊灯将长条石桌映照得如同白昼。年轻学徒陆弦俯身调试银质干涉仪，记录着魔力波动与质量耦合的偏"
+    }
+  ],
+  "source_stats": {
+    "source_format": "txt",
+    "encoding": "utf-8",
+    "total_chapters": 2,
+    "total_chars": 1548
+  }
+}
