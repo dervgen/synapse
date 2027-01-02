@@ -420,3 +420,31 @@ def test_prepare_datasets_fulgur_in_process_exports_geometry_and_restores_env(
     assert len(proj_0) == 16 and any(abs(float(x)) > 1e-5 for x in proj_0)
     # Camera moved across frames -> view matrices differ between frame 0 and frame 1
     assert not np.allclose(seq.frames[0].camera.view_matrix, seq.frames[1].camera.view_matrix)
+
+
+def test_neg_448_07_prepare_fulgur_has_zero_retired_python_wrapper_imports(
+    tmp_path: Path,
+) -> None:
+    """PLAN-0448 D4-06 / NEG-448-07: scripts/_prepare_fulgur.py must not import retired fulgur Python bindings."""
+    import importlib.util
+    import os
+
+    script_path = Path(__file__).resolve().parents[1] / "scripts" / "_prepare_fulgur.py"
+    source = script_path.read_text(encoding="utf-8")
+    assert "from fulgur import" not in source
+    assert "from fulgur.render_graph" not in source
+    assert "from fulgur.scene" not in source
+
+    prep_path = Path(__file__).resolve().parents[1] / "scripts" / "prepare_datasets.py"
+    spec = importlib.util.spec_from_file_location("synapse_prepare_datasets_neg44807", prep_path)
+    assert spec is not None and spec.loader is not None
+    prep = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(prep)
+
+    before_vk = os.environ.get("VK_ICD_FILENAMES")
+    before_sdl = os.environ.get("SDL_VIDEODRIVER")
+    out_dir = tmp_path / "retired_in_process_seq"
+    assert prep._try_export_fulgur_in_process(out_dir, num_frames=2, width=48, height=32) is False
+    assert not out_dir.exists()
+    assert os.environ.get("VK_ICD_FILENAMES") == before_vk
+    assert os.environ.get("SDL_VIDEODRIVER") == before_sdl
