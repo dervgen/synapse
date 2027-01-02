@@ -19,7 +19,7 @@ keywords = [
 dependencies = [
     "numpy>=1.24.0",
     "pydantic>=2.0.0",
-    "jsonschema>=4.21.0",
+    "jsonschema>=4.26.0",
 ]
 
 [project.optional-dependencies]
@@ -30,7 +30,7 @@ dev = [
     "ruff",
     "mypy",
     "hypothesis>=6.100.0",
-    "jsonschema>=4.21.0",
+    "jsonschema>=4.26.0",
 ]
 image = [
     "opencv-python-headless>=4.8.0",
