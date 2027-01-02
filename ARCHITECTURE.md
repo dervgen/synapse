@@ -1,13 +1,72 @@
 ---
 type: Architecture
-title: "Synapse 整体目标审查、系统架构与跨文档对齐总纲 (Architecture & System Design SSOT)"
-description: "synapse (Layer 2.5) 面向电影与游戏的 AI 原生 3D 资产构建流水线算法核系统分层架构、五方生态边界、模块目录树、统一 CLI 语法、43 项 JobBundle Stage、46 项 Serving 服务、10 份 JSON Schema、三级质量门禁与 ACEScg 色彩主链的唯一权威事实源（SSOT）。"
-tags: [synapse, architecture, ssot]
+title: "synapse 架构设计文档 (Layer 2.5 · AI 原生 3D 资产构建流水线算法核)"
+description: "DervGen Layer 2.5 合法 Python 保留域 AI 3D 资产构建流水线算法核 synapse 与 dervgen-serving 的统一四支柱架构文档，涵盖 28 子包 5-Tier DAG、46 推理服务、FGPP 线格式与防蒸馏硬锁。"
+tags: [architecture, synapse, layer2.5, python, ai-3d, serving, fgpp, spdx]
 status: active
-last_revised: 2026-12-19
-stale_after: 2027-11-19T00:00:00Z
+last_revised: 2027-01-02
+stale_after: 2027-07-02T00:00:00Z
+related_repos: [synapse, all-overview, aether, wgp, fulgur, caelum-core, foundary, render-farm, asset-vault, grand-studio]
 ---
-# Synapse 整体目标审查、系统架构与跨文档对齐总纲 (Architecture & System Design SSOT)
+
+# `synapse` 架构设计文档（Layer 2.5 · AI 原生 3D 资产构建流水线算法核）
+
+> **定位**：DervGen **Layer 2.5** 合法 Python 3.12 保留域（`synapse@9.2.2` + 单向推理伴生包 `dervgen-serving@1.1.2`），整合 AI 3D 重建/生成、AI 动捕/绑骨/皮肤 PBR、`WGP-Geo` 大模型建模与 `Visual-JEV` / 3D RLVR 飞轮，并严格调用 `aether`/`fulgur`/`caelum-core` 原生经典内核。
+> **核心手册**：[`docs/core-handbook.md`](docs/core-handbook.md) · **专属 Review 技能**：[`.agents/skills/synapse-review/SKILL.md`](.agents/skills/synapse-review/SKILL.md)
+
+---
+
+## 1. 顶层设计 (Top-Level Design)
+
+`synapse` 严守 **“纯算法与推理核、零常驻业务微服务、经典计算回归 C++20 原生内核、RFC 0039 资产解耦”** 边界：不建业务 DB/任务队列，不重造纯 Python 3D/物理引擎，不直连 `asset-vault` DB，严禁被桌面端（`grand-studio`/`kalpa`）直接 `import`；`dervgen-serving` 严格单向依赖 `synapse` 并受 Go `foundary (:8082)` 编排。
+
+```text
+Upstream Base : aether-py@1.0.5 (私有 PyPI · uv.lock) + fulgur/caelum-core 原生子进程桥 + wgp
+                   │ (严禁纯 Python 3D/物理库 · 严禁退役 PyPI 包 · import synapse 零 GPU/网络 IO)
+                   ▼
+Layer 2.5     : synapse@9.2.2 (28 子包 · T0..T4 严格 5-Tier DAG · 43 无状态 Stage · 11 退出码)
+                  ├── T0–T1 基础与契约 : render_core / fgpp(15-ch 34B/px) / bridge(coord_bridge) / io / style / metrics / models(SPDX)
+                  ├── T2–T3 领域与飞轮 : recon / refine / mocap / physics / reverse / morph / rl / rsi / training
+                  ├── T4 编排入口      : pipeline (43 无状态 Stage) / viewer / cli
+                  └── python/dervgen_serving (单向伴生) : 46 推理服务 (46:46 锁步 foundary) + VRAMBudgetManager
+                   │ (预签名 URL / JobBundle)
+                   ▼
+Orchestrators : foundary (:8082) / render-farm (:8084) -> asset-vault (:8083)
+```
+
+---
+
+## 2. 核心概念 (Core Concepts)
+
+| 核心概念 | 权威载体 | 全局统一语义与边界 |
+|---|---|---|
+| **28 子包 5-Tier DAG & 43 无状态 Stage** | `python/synapse/` · `import_dag_guard.py` | 4 大混合管线（AI 3D 重建+`@aether//geo`、AI 动捕+`@aether//animation`/`fulgur::dynamics`、`WGP-Geo`、`Visual-JEV`/RLVR）。 |
+| **`dervgen-serving` 46 服务锁步** | `python/dervgen_serving/` | 由 `foundary` 在 `127.0.0.1:8080` 控制，与 `foundary/internal/service/serving_recipes.go` 46:46 精确锁步 + 91% 显存上限。 |
+| **FGPP 15-ch 线格式与 `coord_bridge`** | `fgpp/` · `bridge/` · `wire_guard.py` | FGPP v1.0 15 通道 EXR（34 B/px）对齐 `aether/fgpp/fgpp_types.h`；坐标变换全量委托 `aether.coord.with_coord_system`。 |
+| **SPDX 与 RFC 0146 防蒸馏硬锁** | `synapse.models.spdx` · `SceneLayerNb3Bridge` | 46 适配器全声明 `commercial_allowed`；`training_allowed=false` 资产进入 4 条训练摄取管线一律返退出码 **`42`**。 |
+
+---
+
+## 3. 核心模块 (Core Modules)
+
+| 目录 / 模块 | 核心职责 |
+|---|---|
+| **`python/synapse/` (T0–T4 28 子包)** | 核心桥接、FGPP、43 无状态生产 Stage、3DGS/COLMAP、动捕、逆向提取、Visual-JEV 与 RLVR 训练。 |
+| **`python/dervgen_serving/`** | 46 个规范单 GPU 推理 Sidecar、`VRAMBudgetManager` 与服务鉴权守卫。 |
+| **`tools/` & `tests/`** | `import_dag_guard.py`、`architecture_hygiene_guard.py`、`wire_guard.py`、`verify_cross_repo_contracts.py` 与 `test_python_native_boundary.py`。 |
+
+---
+
+## 4. 关键约定与工程红线 (Conventions & Invariants)
+
+1. **原生内核边界与懒导入**：禁引 `pyrender`/`moderngl`/`pybullet`/`pythreejs` 与退役 PyPI 包；`pyproject.toml` 禁 `file://`；基础依赖仅 `numpy`/`pydantic`/`jsonschema`；`SYNAPSE-ONLY` CPU 参考光栅仅限 `Tier-S/C` 单测，禁入 `DINOv2`/`LPIPS`/`Visual-JEV`/`Tier-G`；非回环 `--host` 缺 `DERVGEN_SERVING_AUTH_TOKEN` Fail-Closed；禁客户端覆写 `strict_real_3d`/`allow_mock`。
+2. **3DGS 实球谐与 COLMAP 坐标约定**：`evaluate_real_sh_basis_l3` 无 Condon-Shortley `(-1)^m` 相位；`GaussianSplatCloud`/`_spz_v2.py` 四元数为 `(w,x,y,z)` 而 `RelightableGaussianSplatIR` 线格式为 `(x,y,z,w)`；`CameraExtrinsics.transform` 存 OpenCV `w2c (+Z 前)`，USD 打包取逆 `c2w`。
+3. **11 确定性退出码与 Colab `cp312`/VRAM 硬门槛**：锁定 `0/10/20/30/40/42/43/50/60/61/62`；Colab 必建 `/content/venv312` 匹配预编 `cp312` `.so` 且退出清 `0600` rclone 与验 `SESS == 0`；`TRELLIS2_MIN_VRAM_GB = 18.0` 拒收 T4；`TripoSG` 必传 `use_flash_decoder=False` 防 NaN。
+4. **门禁与 Review 入口**：提交前必跑 `just pre-pr`（`ruff` + `mypy --strict`）、`just py-test tests/ -q`、`just verify-cross-repo`、`just serving-parity`；详见 [`docs/core-handbook.md`](docs/core-handbook.md) 与 [`.agents/skills/synapse-review/SKILL.md`](.agents/skills/synapse-review/SKILL.md)。
+
+---
+
+## 5. 既有深度架构参考（保留附录）
 
 - **文档状态**: `Approved Architecture Baseline (v9.0.2 — PLAN-0239 AI 3D Asset Core + Wave R Real Cross-Repo Integration, RFC 0145 46-Service & RFC 0146 NB3/Anti-Distillation Sealed)`
 - **操作模型标识**: `[opus4.6]` / `[gemini4-hydrogen]` / `[gemini4-neon]` / `[gpt-5.2]`
@@ -20,9 +79,9 @@ stale_after: 2027-11-19T00:00:00Z
 
 ---
 
-## 1. 核心定位与生态边界
+### 1. 核心定位与生态边界
 
-### 1.1 仓库定位（Layer 2.5 AI 原生 3D 资产构建流水线算法核 · `v9.0.2` 基线）
+#### 1.1 仓库定位（Layer 2.5 AI 原生 3D 资产构建流水线算法核 · `v9.0.2` 基线）
 > **`synapse` 是 DervGen 生态 Layer 2.5 的“面向电影与游戏生产的 AI 原生 3D 资产构建流水线算法核心（Python 算法 SDK、无状态 `JobBundleWorker` 执行核、受控单卡 GPU 推理侧车与 3D 资产评测基准）”。**
 
 > [!IMPORTANT]
@@ -41,7 +100,7 @@ stale_after: 2027-11-19T00:00:00Z
 3. **离线 3D 评测 CLI (`synapse-bench ...`)**：在 `ubuntu24` 或 GPU 节点上执行 `ReconBench-v1`、`FaceTexBench-v2`、`MotionBench`、`WGP-RoundTrip-Bench` 及历史往返评测，输出纯 JSON 与自包含 HTML 诊断报告；
 4. **受控单卡 GPU 容器推理侧车 (`python/dervgen_serving/`, `v1.1.2` · `RFC 0093/0099/0116`)**：受控于 Go `foundary` 的单卡 GPU 推理适配侧车（容器内回环 `127.0.0.1:8080`，非宿主机常驻服务端口；Bearer 鉴权 + CORS 白名单 + 服务端权威 `strict_real_3d=True` Fail-Closed + `VRAMBudgetManager` LRU），严禁承担有状态业务 BFF/数据库/队列，且单向依赖 `synapse`。
 
-### 1.2 跨仓协同拓扑与职责切分
+#### 1.2 跨仓协同拓扑与职责切分
 
 ```mermaid
 flowchart TD
@@ -86,7 +145,7 @@ flowchart TD
 
 ---
 
-## 2. 五条绝对负向边界（Non-Goals & Hard Redlines）
+### 2. 五条绝对负向边界（Non-Goals & Hard Redlines）
 
 | 编号 | 严禁越界行为 | 正确归属仓库 | 违反的生态铁律 |
 | :---: | :--- | :--- | :--- |
@@ -105,9 +164,9 @@ flowchart TD
 
 ---
 
-## 3. 全仓唯一事实源（Canonical SSOT Contracts）
+### 3. 全仓唯一事实源（Canonical SSOT Contracts）
 
-### 3.1 权威模块目录树（Canonical Module Tree）
+#### 3.1 权威模块目录树（Canonical Module Tree）
 
 ```text
 synapse/
@@ -296,7 +355,7 @@ synapse/
     └── run_wgp_calib_suite.py             # WGP-Calib-v1 10 件套四重独立标定验证与零 CDN HTML 体检看板入口
 ```
 
-### 3.2 统一 CLI 双入口语法树（Unified CLI Grammar）
+#### 3.2 统一 CLI 双入口语法树（Unified CLI Grammar）
 
 所有子命令统一参数命名规范（统一输入视频为 `--video`，输出路径为 `--output`），强制支持 `--json`（纯 JSON `stdout`，零杂散日志）与统一退出状态码（`0 / 10 / 20 / 30 / 40 / 42 / 43 / 50 / 60 / 61 / 62`）：
 
@@ -320,7 +379,7 @@ synapse/
 | **`synapse`** | `bench` / `generate` / `view` | `synapse bench <list\|export-fgpp\|run\|evaluate\|compare\|recon\|recon-domain> ... [--json]`<br/>`synapse generate ...`（离线生成合成数据集）<br/>`synapse view [dataset] [--output <html_file>]`（导出纯静态自包含 HTML 报告） | 复用 `synapse-bench` 全量评测子命令树、离线合成与静态报告导出 |
 | **`synapse-bench`** | 评测基准套件 | `synapse-bench list [--tier T1..T5] [--json]`<br/>`synapse-bench export-fgpp --scenario <id> --output <dir> [--json]`<br/>`synapse-bench run [--scenario <id> \| --tier <T> \| --all] --adapter <id> [--profile <p>] [--report <html_path>] [--output-bundle <dir>] [--json]`<br/>`synapse-bench evaluate --bundle <inspection_bundle_dir> [--profile <p>] [--json]`<br/>`synapse-bench compare --inputs <a.json> <b.json>... [--output-html <html>] [--json]`<br/>`synapse-bench recon [--mode fast\|cpu-replay\|gpu-nightly\|gpu-weekly-all] [--models <csv>] [--recipes <csv>] [--json]`<br/>`synapse-bench recon-domain [--domain <all\|csv>] [--mode fast\|full] [--inject-degradation] [--json]` | 跨引擎/跨模态正向生成、4 轨道横向对比、ReconBench-v1 与多品类 3D 重建全链路评测 |
 
-### 3.3 `JobBundleWorker` 统一无状态容器阶段契约（RFC 0039）
+#### 3.3 `JobBundleWorker` 统一无状态容器阶段契约（RFC 0039）
 
 `render-farm`（Go）通过 `synapse worker run --bundle <dir> --json` 统一调度全部 **43 个已注册**单次容器计算阶段（`python/synapse/pipeline/stages/`）：
 
@@ -370,7 +429,7 @@ synapse/
 | `terrain_generate` | `terrain_id`, `tiles_per_axis`, `tile_cells` (参数) | `<id>.terrain_ir.json` (`synapse.terrain_ir.v1`)、`<id>.flst` 及共享 Halo 瓦片 | `synapse.terrain` |
 | `scene_layer_nb3_edit` | `target_layer_rgba`, `cryptomatte_mask` (可选) | 编辑后 RGBA PNG 与强制 `.meta.json` 防蒸馏侧车（`ExitCode 42/43` 硬锁） | `synapse.adapters.scene_layer_nb3_bridge` |
 
-### 3.3.1 `dervgen_serving` 46 项 Serving 服务（`v1.1.2`）与 RFC 0145 / RFC 0146 契约增量
+#### 3.3.1 `dervgen_serving` 46 项 Serving 服务（`v1.1.2`）与 RFC 0145 / RFC 0146 契约增量
 
 `python/dervgen_serving/`（`v1.1.2`）共注册 **46 项 Serving 服务**（`SERVING_SERVICES` 与 `foundary/internal/service/serving_recipes.go` 1:1 锁步），在既有 43 项服务（含 `clip_embed`、`nonverbal_audio_synth` 与 4 项 `experimental_proxy`）基础上于 `v8.3.0`（`RFC 0145`）新增 3 项商用洁净室服务（`NEG-240-04` SPDX 防火墙 + `NEG-240-05` 缺真权重 Fail-Closed `ExitCode 30`）：
 
@@ -384,7 +443,7 @@ synapse/
 - **`SceneLayerNb3Bridge` (`python/synapse/adapters/scene_layer_nb3_bridge.py` + `_nb3_image_ops.py`)**：3D 场景层 ↔ Nano Banana 3 云端 HTTP 桥接（`gpu_slots_allocated = 0`），支持 `camera_reproject_decal_3d` / `uv_bake_patch_3d` / `hard_mask_recomposite_2d` / `multiplane_2_5d_blocking`；强制 `> 127` 掩膜阈值、对称 EXIF 归一化、Lanczos-3 4K/8K 重采样、10 档 NB3 标准宽高比量化、零未遮罩像素漂移锁（`max_abs_diff == 0`, `ΔE00 == 0.0`）、运动镜头缺 `camera_view_proj` 或逐帧 2D 重合成拒绝（`ExitCode 43`），以及强制输出 `.meta.json` 防蒸馏侧车（`training_allowed = false`）。
 - **四管线 `.meta.json` 防蒸馏硬锁 (`ExitCode 42`)**：`synapse.models.spdx`（`discover_sidecar_meta_paths` / `assert_asset_sidecar_training_allowed`）全量接入 `dataset_ingestion.py`、`jev_defect_factory.py`、`quad_corpus_ingestor.py` 与 `quadforge_tracks.py`，自动扫描同级 `.meta.json` 侧车并阻断任何 `training_allowed=false` 或 `gemini-nano-banana-3` 来源产物进入训练/蒸馏语料。
 
-### 3.4 三级质量门禁统一阈值矩阵（Reconciled Quality Gate Profiles）
+#### 3.4 三级质量门禁统一阈值矩阵（Reconciled Quality Gate Profiles）
 
 > [!NOTE]
 > **SSOT 落地确认**：`python/synapse/metrics/profiles.py` 与下表三级门禁值 100% 字节级对齐，并通过 `tests/test_profiles_doc_sync.py` 自动化测试进行代码-文档双向程序化锁死。原先更严苛的实验性远期指标独立保存在 `RSI_PROMOTION_TARGET` 档位中。
@@ -410,7 +469,7 @@ synapse/
 
 ---
 
-### 3.5 禁止迁出白名单（`SYNAPSE-ONLY` Architectural Allowlist — Horizon 15 Locked）
+#### 3.5 禁止迁出白名单（`SYNAPSE-ONLY` Architectural Allowlist — Horizon 15 Locked）
 
 为防止跨仓去重越界侵蚀零 GPU CI 可用性或反向把 PyTorch / 生成式领域管线塞入 C++ 基础库，以下模块**永久锁定留在 `synapse`**：
 
@@ -423,19 +482,19 @@ synapse/
 
 ---
 
-## 4. 核心算法创新与物理防漂移机制
+### 4. 核心算法创新与物理防漂移机制
 
-### 4.1 3D Causal VAE $T=4k+1$ 相位锁定与 3 帧前导暖启动
+#### 4.1 3D Causal VAE $T=4k+1$ 相位锁定与 3 帧前导暖启动
 针对 `Wan 2.1` 等 $4\times 8\times 8$ 3D 因果 VAE 在非首窗口由于缺少前序因果卷积上下文导致的接缝闪烁问题，`ConditionScheduler` 锁死 $W=97, S=64, \Delta=33$ 滑窗规范：
 - 首窗口（帧 `0..96`）：包含第 0 帧独立单帧编码与 24 个 4 帧潜步；
 - 后续窗口 $k \ge 1$（名义区间 $[64k, 64k+96]$）：强制喂入前序 3 帧 `[64k-3, 64k-2, 64k-1]` 激活因果缓存，并对首潜步施加 $\alpha(0)=0$ 掩膜，确保潜变量在同相时间网格上执行 Sigmoid 融合。
 
-### 4.2 拓扑突变重锚定（Topological Discontinuity Protection）
+#### 4.2 拓扑突变重锚定（Topological Discontinuity Protection）
 通过几何-光学梯度突变指数 $\kappa(t)$ 实时监控网格大形变与遮挡。当 $\kappa(t) > 0.65$ 时触发两级响应：
 1. **Level-A 容器自愈**：将当前帧提升为动态物理强锚点，清空潜空间光流积分缓冲；
 2. **Level-B 调度重算**：若超出单帧自愈容限，上报 `reanchor_requests` 请求 Go 调度层重算子帧 FGPP。
 
-### 4.3 线性 ACEScg 色彩主链与 C1 二次双射软肩色调映射
+#### 4.3 线性 ACEScg 色彩主链与 C1 二次双射软肩色调映射
 全链路严格在 ACEScg (AP1 Linear) 色彩空间中运算（实现于 `synapse.style.aces_color`）。针对高光溢出，摒弃造成色偏的 `tanh` 算子，采用物理保真且**严格解析可逆**的 C1 二次双射软肩算子（默认拐点 $t_{\text{knee}} = 0.8$，压缩强度 $a = 1.0$）：
 $$T(y) = \begin{cases}
 y, & y \le t_{\text{knee}} \\
@@ -448,7 +507,7 @@ t_{\text{knee}} + u + a u^2, & u = x - t_{\text{knee}} > 0
 \end{cases}$$
 保证全正域严格递增、$T(y) \in [0, \infty)$ 在 $t_{\text{knee}}$ 处 $C^1$ 连续（$T'(t_{\text{knee}}) = 1$）且可零误差还原线光。（注：`v8.3.1` 实装基线已同时在 `synapse.style.aces_color` 中提供上述无界二次软肩与 [`PLAN-0239` / `v9.0` 目标设计](docs/design-synapse-v9-ai-3d-asset-core.md) 锁步 `@aether//color` 引入的严格有界 $[0, 1)$ $C^1$ 有理双射软肩 `soft_knee_bounded_forward_tonemap` / `soft_knee_bounded_inverse_tonemap`：$T_{\text{bounded}}(y) = 1 - \frac{(1 - t_{\text{knee}})^2}{(1 - t_{\text{knee}}) + (y - t_{\text{knee}})}$。）
 
-### 4.4 跨仓双轨计算与闭环反演
+#### 4.4 跨仓双轨计算与闭环反演
 为兼顾无 GPU CI 确定性与生产高性能：
 - **Tier 0 原生核桥接 (`synapse.bridge`)**：直接绑定 `@aether//geo`（L2 SH、`meshoptimizer` QEM 与 `@aether//io`）、`@aether//metrics`、`caelum.engine.FGPPBatchSession` 与 `fulgur.RenderGraph` / `diff_raster` / `GaussianSplatPass`；
 - **Python Oracle (`synapse.recon.geometry` / `render_core/rasterizer.py`)**：纯 Python/NumPy 零依赖参考基准，与原生算子互为对照镜像；
@@ -456,7 +515,7 @@ t_{\text{knee}} + u + a u^2, & u = x - t_{\text{knee}} > 0
 
 ---
 
-## 5. 文档三层体系与生态规约导航
+### 5. 文档三层体系与生态规约导航
 
 全仓文档划分为清晰的三层治理拓扑，严禁同类内容多头维护：
 
