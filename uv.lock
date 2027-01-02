@@ -41,11 +41,11 @@ wheels = [
 
 [[package]]
 name = "aether-py"
-version = "0.57.1"
+version = "1.0.7"
 source = { registry = "https://pypi.dervgen.com/simple/" }
-sdist = { url = "https://pypi.dervgen.com/packages/aether_py-0.57.1.tar.gz", hash = "sha256:1d0618543fddfd16cbacd5ec140efb57f0c0e2525ff5aaa2028fdcd0110405fd" }
+sdist = { url = "https://pypi.dervgen.com/packages/aether_py-1.0.7.tar.gz", hash = "sha256:d91f112ddfb969caa8e62a2bc7bf6152741dadd53290e5405bf3706bde7636da" }
 wheels = [
-    { url = "https://pypi.dervgen.com/packages/aether_py-0.57.1-cp312-cp312-linux_x86_64.whl", hash = "sha256:fed78b835ef8a12783a21c92a246a9bf7bc843e8854605aeaa47f7cce6e332fc" },
+    { url = "https://pypi.dervgen.com/packages/aether_py-1.0.7-cp312-cp312-linux_x86_64.whl", hash = "sha256:7f6754841a0b41cf00baf08f86e3d2369bacc9962af76a181f5be655813feecb" },
 ]
 
 [[package]]
@@ -593,7 +593,7 @@ vision = [
 
 [package.metadata]
 requires-dist = [
-    { name = "aether-py", marker = "extra == 'geo'", specifier = ">=0.57.1", index = "https://pypi.dervgen.com/simple/" },
+    { name = "aether-py", marker = "extra == 'geo'", specifier = ">=1.0.7", index = "https://pypi.dervgen.com/simple/" },
     { name = "diffusers", marker = "extra == 'gpu'", specifier = ">=0.30.0" },
     { name = "mediapipe", marker = "extra == 'vision'", specifier = ">=0.10.14" },
     { name = "numpy", specifier = ">=1.24.0" },
@@ -3035,8 +3035,8 @@ train = [
 [package.metadata]
 requires-dist = [
     { name = "accelerate", marker = "extra == 'gpu'", specifier = ">=0.33.0" },
-    { name = "aether-py", marker = "extra == 'geo'", specifier = ">=0.57.1", index = "https://pypi.dervgen.com/simple/" },
-    { name = "aether-py", marker = "extra == 'traceboard'", specifier = ">=0.57.1", index = "https://pypi.dervgen.com/simple/" },
+    { name = "aether-py", marker = "extra == 'geo'", specifier = ">=1.0.7", index = "https://pypi.dervgen.com/simple/" },
+    { name = "aether-py", marker = "extra == 'traceboard'", specifier = ">=1.0.7", index = "https://pypi.dervgen.com/simple/" },
     { name = "diffusers", marker = "extra == 'gpu'", specifier = ">=0.30.0" },
     { name = "drjit", marker = "extra == 'invrender'", specifier = ">=0.4.5" },
     { name = "huggingface-hub", marker = "extra == 'gpu'", specifier = ">=0.24.0" },

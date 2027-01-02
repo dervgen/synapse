@@ -35,7 +35,7 @@ vision = [
     "open-clip-torch>=2.24.0",
 ]
 geo = [
-    "aether-py>=0.57.1",
+    "aether-py>=1.0.7",
 ]
 
 [project.scripts]

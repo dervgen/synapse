@@ -3,9 +3,13 @@
 from __future__ import annotations
 
 import hashlib
+import importlib
+import importlib.util
 import json
 import sys
+import types
 from pathlib import Path
+from typing import Any
 
 import numpy as np
 import pytest
@@ -23,6 +27,7 @@ from synapse.mocap.hymotion_codec import (
     denormalize_o6dp,
     encode_kinematics_to_o6dp,
     encode_o6dp_array,
+    enforce_quaternion_continuity,
     gaussian_markley_quat_smooth,
     load_hymotion_stats,
     matrix_to_quat_xyzw,
@@ -154,6 +159,123 @@ class TestO6dpMathAndRotationContract:
         norms = np.linalg.norm(q_sm, axis=-1)
         np.testing.assert_allclose(norms, 1.0, atol=1e-10)
         assert float(np.min(np.sum(q_sm[1:] * q_sm[:-1], axis=-1))) > 0.999
+
+    def test_inv12_cross_180_continuity_and_golden_vector(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """PLAN-0425 REV-425R-09 / INV-12: cross-180 deg continuity, golden vector & aether SSOT."""
+        # 1. Cross-180 deg (170 -> 190 deg around +Y) continuity without per-frame w>=0 clamp
+        angles_deg = np.linspace(170.0, 190.0, 10, dtype=np.float64)
+        cos_a = np.cos(np.radians(angles_deg))
+        sin_a = np.sin(np.radians(angles_deg))
+        mats = np.zeros((10, 3, 3), dtype=np.float64)
+        mats[:, 0, 0] = cos_a
+        mats[:, 0, 2] = sin_a
+        mats[:, 1, 1] = 1.0
+        mats[:, 2, 0] = -sin_a
+        mats[:, 2, 2] = cos_a
+
+        raw_q = matrix_to_quat_xyzw(mats)
+        assert raw_q.shape == (10, 4)
+
+        # RED baseline proof: forcing w >= 0 per frame induces an antipodal sign flip (dot < -0.9)
+        clamped = raw_q.copy()
+        clamped[clamped[:, 3] < 0.0] *= -1.0
+        assert float(np.min(np.sum(clamped[1:] * clamped[:-1], axis=-1))) < -0.9
+
+        # GREEN: enforce_quaternion_continuity preserves dot >= 0.99 & SO(3) equivalence for 2D/3D
+        flipped_2d = raw_q.copy()
+        flipped_2d[1::2] *= -1.0
+        unwrapped_2d = enforce_quaternion_continuity(flipped_2d)
+        assert unwrapped_2d.shape == (10, 4)
+        assert float(np.min(np.sum(unwrapped_2d[1:] * unwrapped_2d[:-1], axis=-1))) >= 0.99
+        np.testing.assert_allclose(quat_xyzw_to_matrix(unwrapped_2d), mats, atol=1e-6)
+
+        batched_3d = np.stack([flipped_2d, -flipped_2d], axis=1)
+        unwrapped_3d = enforce_quaternion_continuity(batched_3d)
+        assert unwrapped_3d.shape == (10, 2, 4)
+        for j in range(2):
+            dots_j = np.sum(unwrapped_3d[1:, j, :] * unwrapped_3d[:-1, j, :], axis=-1)
+            assert float(np.min(dots_j)) >= 0.99
+            np.testing.assert_allclose(quat_xyzw_to_matrix(unwrapped_3d[:, j, :]), mats, atol=1e-6)
+
+        # 2. Load INV_12_yz_mirror_and_quat_unwrap golden vector (sibling all-overview or inline mirror)
+        inv12 = _load_inv12_golden_vector()
+        seq_raw = np.asarray(inv12["sequence_raw_xyzw"], dtype=np.float64)
+        expected_unwrapped = np.asarray(inv12["expected_unwrapped_xyzw"], dtype=np.float64)
+
+        actual_2d = enforce_quaternion_continuity(seq_raw)
+        np.testing.assert_allclose(actual_2d, expected_unwrapped, atol=1e-6)
+        actual_3d = enforce_quaternion_continuity(seq_raw[:, None, :])
+        np.testing.assert_allclose(actual_3d[:, 0, :], expected_unwrapped, atol=1e-6)
+
+        # 3. Verify SSOT delegation to aether.coord.unwrap_quaternion_sequence when present
+        calls: list[tuple[int, ...]] = []
+
+        def _spy_unwrap(quats_f32: np.ndarray) -> np.ndarray:
+            arr = np.ascontiguousarray(quats_f32, dtype=np.float32)
+            calls.append(tuple(arr.shape))
+            out = arr.copy()
+            for t in range(1, out.shape[0]):
+                if float(np.dot(out[t], out[t - 1])) < 0.0:
+                    out[t] = -out[t]
+            return out
+
+        if (
+            importlib.util.find_spec("aether") is not None
+            and importlib.util.find_spec("aether.coord") is not None
+        ):
+            real_aether_coord = importlib.import_module("aether.coord")
+
+            real_fn = real_aether_coord.unwrap_quaternion_sequence
+
+            def _wrapped_real(quats_f32: np.ndarray) -> np.ndarray:
+                calls.append(tuple(np.asarray(quats_f32).shape))
+                return np.asarray(real_fn(quats_f32), dtype=np.float32)
+
+            monkeypatch.setattr(real_aether_coord, "unwrap_quaternion_sequence", _wrapped_real)
+        else:
+            fake_aether = types.ModuleType("aether")
+            fake_coord = types.ModuleType("aether.coord")
+            fake_coord.unwrap_quaternion_sequence = _spy_unwrap  # type: ignore[attr-defined]
+            fake_aether.coord = fake_coord  # type: ignore[attr-defined]
+            monkeypatch.setitem(sys.modules, "aether", fake_aether)
+            monkeypatch.setitem(sys.modules, "aether.coord", fake_coord)
+
+        delegated_2d = enforce_quaternion_continuity(seq_raw)
+        np.testing.assert_allclose(delegated_2d, expected_unwrapped, atol=1e-6)
+        delegated_3d = enforce_quaternion_continuity(batched_3d)
+        assert delegated_3d.shape == (10, 2, 4)
+        assert calls == [(2, 4), (10, 4), (10, 4)]
+
+
+_INV12_FALLBACK: dict[str, Any] = {
+    "sequence_raw_xyzw": [
+        [0.0, 0.9961946980917455, 0.0, 0.08715574274765817],
+        [0.0, -0.9961946980917455, 0.0, 0.08715574274765817],
+    ],
+    "expected_unwrapped_xyzw": [
+        [0.0, 0.9961946980917455, 0.0, 0.08715574274765817],
+        [0.0, 0.9961946980917455, 0.0, -0.08715574274765817],
+    ],
+}
+
+
+def _load_inv12_golden_vector() -> dict[str, Any]:
+    """Load INV_12_yz_mirror_and_quat_unwrap from sibling all-overview golden file or fallback."""
+    repo_root = Path(__file__).resolve().parent.parent
+    rel_golden = (
+        Path("all-overview") / "schemas" / "golden" / "coordinate_parity_vectors_v2_8.v1.json"
+    )
+    candidates = [repo_root.parent / rel_golden, repo_root.parent.parent / rel_golden]
+    for path in candidates:
+        if path.is_file():
+            payload: dict[str, Any] = json.loads(path.read_text(encoding="utf-8"))
+            inv12: dict[str, Any] = payload["INV_09_to_14_cases"][
+                "INV_12_yz_mirror_and_quat_unwrap"
+            ]
+            return inv12
+    return _INV12_FALLBACK
 
 
 class TestO6dpZeroSlipIkAndNegativeGates:
