@@ -60,13 +60,13 @@ train = [
     "pyyaml>=6.0",
 ]
 traceboard = [
-    "aether-py>=0.57.1",
+    "aether-py>=1.0.7",
 ]
 physics = [
     "mujoco>=3.2.0",
 ]
 geo = [
-    "aether-py>=0.57.1",
+    "aether-py>=1.0.7",
 ]
 full = [
     "synapse[image,metrics,gpu,mesh,invrender,train,traceboard,physics,geo,dev]",

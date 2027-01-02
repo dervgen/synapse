@@ -11,6 +11,7 @@ import numpy as np
 
 from synapse.bridge.aether_bridge import get_aether_animation
 from synapse.errors import ContractValidationError
+from synapse.mocap.hymotion_codec import enforce_quaternion_continuity
 
 WeaponKind = Literal["sword", "flexible_sword", "spear", "nunchaku", "firearm"]
 
@@ -310,6 +311,7 @@ def _resample_se3_subframes(
     n_out = int(target_times.shape[0])
     poses = np.zeros((n_out, 4, 4), dtype=np.float32)
     poses[:, 3, 3] = 1.0
+    quats_xyzw = enforce_quaternion_continuity(quats_xyzw)
     used_c2 = False
     if aether_anim is not None and hasattr(aether_anim, "sample_subframe_c2_continuous"):
         used_c2 = True
@@ -435,6 +437,7 @@ def estimate_multi_weapon_6dof(
         for i in range(t_count):
             rot = _basis_from_segment(hilt[i], tip[i])
             quats[i] = _rot_matrix_to_quat_xyzw(rot.astype(np.float64))
+        quats = enforce_quaternion_continuity(quats)
 
         poses, c2_hit = _resample_se3_subframes(hilt, quats, timestamps, target_times, aether_anim)
         used_any_c2 = used_any_c2 or c2_hit

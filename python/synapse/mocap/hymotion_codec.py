@@ -17,12 +17,13 @@ with ZERO ``torch``, ``scipy``, or ``fbxsdkpy`` core dependencies (``R-PY-01`` /
 from __future__ import annotations
 
 import hashlib
+import importlib
 import json
 import math
 import os
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Literal
+from typing import Any, Literal
 
 import numpy as np
 
@@ -364,7 +365,14 @@ def quat_xyzw_to_wxyz(q_xyzw: np.ndarray) -> np.ndarray:
 
 
 def matrix_to_quat_xyzw(rot_mats: np.ndarray) -> np.ndarray:
-    """Convert ``(..., 3, 3)`` rotation matrices to unit ``(x, y, z, w)`` quaternions (Shepperd)."""
+    """Convert ``(..., 3, 3)`` rotation matrices to unit ``(x, y, z, w)`` quaternions (Shepperd).
+
+    Preserves the natural Shepperd hemisphere sign without per-frame ``w >= 0`` clamping
+    (``PLAN-0425 A10`` / ``Rule 28``) so rotations crossing 180 deg do not suffer spurious
+    antipodal sign flips. Multi-frame callers MUST pass the resulting trajectory through
+    :func:`enforce_quaternion_continuity` (or ``aether.coord.unwrap_quaternion_sequence``)
+    to ensure temporal hemisphere continuity (``dot(q[t], q[t - 1]) >= 0``).
+    """
     r = np.asarray(rot_mats, dtype=np.float64)
     if r.ndim < 2 or r.shape[-2:] != (3, 3):
         raise ContractValidationError(f"Expected (..., 3, 3) rotation matrix, got {r.shape}.")
@@ -435,16 +443,60 @@ def quat_xyzw_to_matrix(q_xyzw: np.ndarray) -> np.ndarray:
     return np.stack([row0, row1, row2], axis=-2)
 
 
+def _resolve_aether_unwrap_fn() -> Any | None:
+    """Return ``aether.coord.unwrap_quaternion_sequence`` when ``aether-py>=1.0.7`` is installed."""
+    try:
+        aether_coord = importlib.import_module("aether.coord")
+    except ImportError:
+        return None
+    return getattr(aether_coord, "unwrap_quaternion_sequence", None)
+
+
 def enforce_quaternion_continuity(quats_xyzw: np.ndarray) -> np.ndarray:
-    """Flip consecutive frame quaternion signs so dot(q[t], q[t-1]) >= 0 (antipodal continuity)."""
+    """Enforce hemisphere continuity along axis 0 so ``dot(q[t], q[t - 1]) >= 0`` (``INV-12``).
+
+    Supports both ``(T, 4)`` single-joint trajectories and ``(T, J, 4)`` multi-joint
+    trajectories in ``xyzw`` layout. Delegates to ``aether.coord.unwrap_quaternion_sequence``
+    (SSOT in ``aether-py>=1.0.7``) whenever ``aether.coord`` is installed, falling back to
+    the identical pure-NumPy sign-unwrap loop only in pure-NumPy environments without
+    compiled ``aether-py`` optional extras.
+    """
     q = np.array(quats_xyzw, dtype=np.float64, copy=True)
-    if q.ndim != 3 or q.shape[2] != 4:
-        raise ContractValidationError(f"Expected (T, J, 4) quaternions, got {q.shape}.")
-    for t in range(1, q.shape[0]):
-        dots = np.sum(q[t] * q[t - 1], axis=-1)
-        flip = dots < 0.0
-        q[t, flip] = -q[t, flip]
-    return q
+    if q.ndim == 2:
+        if q.shape[1] != 4:
+            raise ContractValidationError(
+                f"Expected (T, 4) or (T, J, 4) quaternions, got {q.shape}."
+            )
+        if q.shape[0] <= 1:
+            return q
+        unwrap_fn = _resolve_aether_unwrap_fn()
+        if unwrap_fn is not None:
+            seq = np.ascontiguousarray(q, dtype=np.float32)
+            return np.asarray(unwrap_fn(seq), dtype=np.float64)
+        for t in range(1, q.shape[0]):
+            if float(np.dot(q[t], q[t - 1])) < 0.0:
+                q[t] = -q[t]
+        return q
+    if q.ndim == 3:
+        if q.shape[2] != 4:
+            raise ContractValidationError(
+                f"Expected (T, 4) or (T, J, 4) quaternions, got {q.shape}."
+            )
+        if q.shape[0] <= 1:
+            return q
+        unwrap_fn = _resolve_aether_unwrap_fn()
+        if unwrap_fn is not None:
+            out = np.empty_like(q)
+            for j in range(q.shape[1]):
+                seq = np.ascontiguousarray(q[:, j, :], dtype=np.float32)
+                out[:, j, :] = np.asarray(unwrap_fn(seq), dtype=np.float64)
+            return out
+        for t in range(1, q.shape[0]):
+            dots = np.sum(q[t] * q[t - 1], axis=-1)
+            flip = dots < 0.0
+            q[t, flip] = -q[t, flip]
+        return q
+    raise ContractValidationError(f"Expected (T, 4) or (T, J, 4) quaternions, got {q.shape}.")
 
 
 def _savgol_center_weights(window: int, polyorder: int) -> np.ndarray:
