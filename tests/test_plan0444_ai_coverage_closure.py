@@ -1,8 +1,13 @@
-"""AI-domain coverage closure for orchestration & render_core (PLAN-0444 PR-444-11 / NEG-444-11)."""
+"""AI-domain coverage closure for orchestration, render_core, reverse, training & skip hygiene.
+
+Covers PLAN-0444 PR-444-11 / NEG-444-11 plus post-delivery zero-trust review hardening.
+"""
 
 from __future__ import annotations
 
+import ast
 import math
+from pathlib import Path
 
 import numpy as np
 import pytest
@@ -20,6 +25,19 @@ from synapse.render_core.color_eotf import (
     srgb_to_linear_scalar,
     srgb_to_rec709_luminance,
     srgb_u8_rec709_luminance_scalar,
+)
+from synapse.reverse.genre_profiles import (
+    CANONICAL_GROUPS,
+    GENRE_PROFILE_IDS,
+    canonical_group_for_concept,
+    enrich_concept_entry,
+)
+from synapse.training.bucketing import (
+    FrameBucketKey,
+    FrameBucketSampler,
+    auto_tune_lora_config,
+    select_training_mixed_precision,
+    snap_to_frame_bucket,
 )
 
 
@@ -79,3 +97,92 @@ class TestRenderCoreColorEOTF:
 
         luma_srgb = srgb_to_rec709_luminance(np.array([[1.0, 1.0, 1.0], [0.0, 0.0, 0.0]]))
         assert np.allclose(luma_srgb, [1.0, 0.0], atol=1e-12)
+
+
+class TestReverseGenreProfiles:
+    """Verify reverse-world taxonomy mapping and enrichment (synapse.reverse)."""
+
+    def test_canonical_group_mapping_and_book_override(self) -> None:
+        assert "general_fiction" in GENRE_PROFILE_IDS
+        assert len(CANONICAL_GROUPS) == 8
+        assert canonical_group_for_concept("power_system", "金丹期") == "power_tier"
+        assert canonical_group_for_concept("geography", "星域") == "spatial_scope"
+        assert canonical_group_for_concept("concept", "《大罗剑典》") == "artifact_doc"
+        assert canonical_group_for_concept("unknown_cat", "misc") == "lore_event"
+
+    def test_enrich_concept_entry_sets_taxonomy_and_tags(self) -> None:
+        entry: dict[str, object] = {
+            "category": "item_class",
+            "canonical_term": "曲速引擎",
+        }
+        enriched = enrich_concept_entry(entry, active_profiles=["scifi_cosmic", "general_fiction"])
+        assert enriched["canonical_group"] == "artifact_doc"
+        assert enriched["sub_kind"] == "tech_hardware"
+        assert enriched["genre_tags"] == ["scifi_cosmic"]
+
+
+class TestTrainingBucketingAndAutoTune:
+    """Verify Wan-VAE 8px / 4k+1 bucketing and VRAM-aware LoRA auto-tuning (synapse.training)."""
+
+    def test_snap_to_frame_bucket_and_homogeneous_sampler(self) -> None:
+        snapped = snap_to_frame_bucket(485, 839, 19)
+        assert snapped == FrameBucketKey(height=480, width=832, num_frames=17)
+        assert (snapped.num_frames - 1) % 4 == 0
+
+        with pytest.raises(ValueError, match="spatial_multiple"):
+            snap_to_frame_bucket(480, 832, 17, spatial_multiple=0)
+
+        samples = [
+            {"sample_id": "a", "height": 480, "width": 832, "num_frames": 17},
+            {"sample_id": "b", "height": 482, "width": 834, "num_frames": 18},
+            {"sample_id": "c", "height": 720, "width": 1280, "num_frames": 25},
+        ]
+        sampler = FrameBucketSampler(samples, batch_size=2, shuffle=False)
+        counts = sampler.bucket_counts()
+        assert counts[FrameBucketKey(480, 832, 17)] == 2
+        assert counts[FrameBucketKey(720, 1280, 25)] == 1
+
+    def test_auto_tune_lora_config_vram_tiers_and_fail_closed(self) -> None:
+        low_vram = auto_tune_lora_config("motion", vram_gb=16.0, compute_capability=(7, 5))
+        assert low_vram.use_qlora is True
+        assert low_vram.quantization_bits == 4
+        assert low_vram.mixed_precision == "fp16"
+        assert low_vram.max_frames_bucket == 49
+        assert low_vram.lr_temporal > low_vram.lr_spatial
+
+        high_vram = auto_tune_lora_config("style", vram_gb=80.0, compute_capability=(9, 0))
+        assert high_vram.use_qlora is False
+        assert high_vram.quantization_bits == 16
+        assert high_vram.mixed_precision == "bf16"
+        assert high_vram.rank == 64
+
+        assert select_training_mixed_precision((7, 5)) == "fp16"
+        assert select_training_mixed_precision((8, 9)) == "bf16"
+
+        with pytest.raises(ValueError, match="vram_gb must be positive"):
+            auto_tune_lora_config("style", vram_gb=0.0)
+
+
+class TestSkipHygieneGuard:
+    """Lock zero unconditional @pytest.mark.skip decorators across synapse tests."""
+
+    def test_no_unconditional_pytest_mark_skip(self) -> None:
+        tests_dir = Path(__file__).resolve().parent
+        unconditional: list[str] = []
+        for path in sorted(tests_dir.glob("test_*.py")):
+            tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
+            for node in ast.walk(tree):
+                if not isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+                    continue
+                for dec in node.decorator_list:
+                    target = dec.func if isinstance(dec, ast.Call) else dec
+                    if (
+                        isinstance(target, ast.Attribute)
+                        and target.attr == "skip"
+                        and isinstance(target.value, ast.Attribute)
+                        and target.value.attr == "mark"
+                    ):
+                        unconditional.append(f"{path.name}:{node.lineno} ({node.name})")
+        assert unconditional == [], (
+            f"Unconditional @pytest.mark.skip forbidden (use skipif/env guard or remove): {unconditional}"
+        )
