@@ -11,7 +11,6 @@ Registers 3 high-level workflow stages onto :class:`~synapse.pipeline.registry.J
 from __future__ import annotations
 
 import json
-import shlex
 from pathlib import Path
 from typing import Any, cast
 
@@ -246,18 +245,25 @@ def handle_morph_run(manifest: BundleManifest) -> dict[str, Any]:
 
     live_executor: LiveForgeKitMcpExecutor | None = None
     executor: ForgeKitRouteExecutor
+    if mcp_cmd_arg:
+        raise ContractValidationError(
+            "Untrusted manifest.params['forgekit_mcp_cmd'] is disallowed (NEG-239-10).",
+            agent_fix_hint=(
+                "Remove 'forgekit_mcp_cmd' from JobBundle manifest.params; "
+                "use @dervgen/forgekit-spatial-agent or pass simulate=True."
+            ),
+        )
     if use_simulate:
         sim_cfg = extras["simulation"]
         if isinstance(manifest.params.get("simulation"), dict):
             sim_cfg = {**sim_cfg, **manifest.params["simulation"]}
         executor = _build_executor_from_sim(sim_cfg)
     else:
-        explicit_cmd = shlex.split(str(mcp_cmd_arg)) if mcp_cmd_arg else None
         live_executor = LiveForgeKitMcpExecutor(
             spec_base_dir=spec_path.parent,
             output_glb_path=Path(out_glb_arg).resolve() if out_glb_arg else None,
             output_contact_sheet_path=(Path(out_sheet_arg).resolve() if out_sheet_arg else None),
-            forgekit_mcp_cmd=explicit_cmd,
+            forgekit_mcp_cmd=None,
             vlm_planner=VlmMorphPlanner(vlm_endpoint_url=str(vlm_url_arg) if vlm_url_arg else None),
         )
         executor = live_executor

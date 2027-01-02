@@ -341,10 +341,14 @@ class MockDiffusionRendererBackend(DiffusionRendererTransport):
                 lit = lit * tint.reshape((1, 1, 1, 3))
         lit = np.clip(lit, 0.0, 1.0)
 
-        # Convert linear radiance to uint8 sRGB via exact IEC 61966-2-1 OETF.
-        from synapse.style.aces_color import linear_to_srgb
-
-        srgb = np.clip(linear_to_srgb(np.clip(lit, 0.0, 1.0)), 0.0, 1.0)
+        # Convert linear radiance to uint8 sRGB via exact IEC 61966-2-1 OETF (inlined in Tier-0).
+        lin = np.clip(lit, 0.0, 1.0)
+        srgb = np.where(
+            lin <= 0.0031308,
+            lin * 12.92,
+            1.055 * np.power(np.maximum(lin, 0.0031308), 1.0 / 2.4) - 0.055,
+        )
+        srgb = np.clip(srgb, 0.0, 1.0)
         frames_u8 = np.round(srgb * 255.0).astype(np.uint8)
 
         return RelitResult(

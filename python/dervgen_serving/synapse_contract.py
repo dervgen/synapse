@@ -477,15 +477,38 @@ def dispatch_synapse_contract_request(
             if req.pack_path and "pack_path" not in inputs:
                 inputs["pack_path"] = req.pack_path
             exec_params = dict(req.params)
-            exec_params["commercial_only"] = (
-                True if commercial_only is True else bool(req.commercial_only)
-            )
+            if "worker_cmd" in exec_params and exec_params.get("worker_cmd"):
+                return _error_response(
+                    kind=req.kind,
+                    exit_code=10,
+                    error="Parameter 'worker_cmd' is forbidden on /v1/synapse/jobs.",
+                    agent_fix_hint="Remove 'worker_cmd' from request params; subprocess commands are server-controlled.",
+                )
+            exec_params.pop("worker_cmd", None)
+            if commercial_only is True:
+                exec_params["commercial_only"] = True
+                exec_params.pop("allow_non_commercial", None)
+            else:
+                exec_params["commercial_only"] = bool(req.commercial_only)
+            if not getattr(adapter, "allow_mock", False):
+                exec_params["allow_mock"] = False
             lock_ctx = exec_lock if exec_lock is not None else contextlib.nullcontext()
             try:
                 if hasattr(adapter, "assert_commercial_policy"):
                     adapter.assert_commercial_policy(exec_params)
                 with lock_ctx:
                     outputs = adapter.infer(inputs, exec_params)
+                if (
+                    isinstance(outputs, dict)
+                    and outputs.get("is_mock") is True
+                    and not getattr(adapter, "allow_mock", False)
+                ):
+                    return _error_response(
+                        kind=req.kind,
+                        exit_code=30,
+                        error=f"Adapter '{norm_kind}' returned mock output while allow_mock is disabled.",
+                        agent_fix_hint="Run with real materialized weights or explicitly enable allow_mock in isolated tests.",
+                    )
             except SynapseError as exc:
                 return _error_response(
                     kind=req.kind,

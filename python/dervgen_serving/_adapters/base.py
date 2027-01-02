@@ -191,7 +191,9 @@ class BaseServingAdapter(ABC):
         if self.commercial_allowed:
             return
         req_params = params or {}
-        if (
+        if req_params.get("commercial_only") is True:
+            pass
+        elif (
             bool(req_params.get("allow_non_commercial", False))
             or req_params.get("commercial_only") is False
             or self.allow_non_commercial

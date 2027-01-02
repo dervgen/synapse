@@ -626,7 +626,8 @@ def tonemap_khronos_pbr_neutral(hdr_rgb: np.ndarray, *, exposure: float = 1.0) -
     g = 1.0 - 1.0 / (desaturation * np.maximum(peak - new_peak, 0.0) + 1.0)
     desat = compressed + (new_peak - compressed) * g
     out = np.where(peak < start_compression, c, desat)
-    return np.clip(out, 0.0, 1.0).astype(np.float32)
+    result: np.ndarray = np.clip(out, 0.0, 1.0).astype(np.float32)
+    return result
 
 
 def tonemap_hdr_aces(

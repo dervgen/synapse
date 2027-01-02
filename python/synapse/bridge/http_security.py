@@ -33,6 +33,15 @@ _LOOPBACK_NETWORKS = (
     ipaddress.ip_network("::1/128"),
 )
 
+# Private / RFC 1918 / Tailscale CGNAT / IPv6 ULA networks blocked by default
+_PRIVATE_NETWORKS = (
+    ipaddress.ip_network("10.0.0.0/8"),
+    ipaddress.ip_network("172.16.0.0/12"),
+    ipaddress.ip_network("192.168.0.0/16"),
+    ipaddress.ip_network("100.64.0.0/10"),
+    ipaddress.ip_network("fc00::/7"),
+)
+
 _BLOCKED_HOSTNAMES = frozenset(
     {
         "169.254.169.254",
@@ -67,6 +76,7 @@ def _is_blocked_ip(
     ip: ipaddress.IPv4Address | ipaddress.IPv6Address,
     *,
     allow_loopback: bool = False,
+    allow_private_networks: bool = False,
 ) -> bool:
     """Return True if ip or any unwrapped mapping matches blocked networks/hosts."""
     for unwrapped in _unwrap_ip(ip):
@@ -75,6 +85,10 @@ def _is_blocked_ip(
         for net in _ALWAYS_BLOCKED_NETWORKS:
             if unwrapped in net:
                 return True
+        if not allow_private_networks:
+            for net in _PRIVATE_NETWORKS:
+                if unwrapped in net:
+                    return True
         if not allow_loopback:
             if unwrapped.is_loopback:
                 return True
@@ -90,6 +104,7 @@ def validate_safe_url(
     url: str,
     *,
     allow_loopback: bool = False,
+    allow_private_networks: bool = False,
 ) -> tuple[str, list[str]]:
     """Validate that a URL uses safe HTTP/HTTPS scheme and does not target
     link-local, unspecified, multicast, or cloud metadata endpoints (SSRF prevention).
@@ -150,10 +165,12 @@ def validate_safe_url(
     # Check if hostname is an IP literal
     try:
         ip = ipaddress.ip_address(hostname)
-        if _is_blocked_ip(ip, allow_loopback=allow_loopback):
+        if _is_blocked_ip(
+            ip, allow_loopback=allow_loopback, allow_private_networks=allow_private_networks
+        ):
             raise ContractValidationError(
-                f"Blocked link-local / cloud metadata / loopback IP: {ip}",
-                agent_fix_hint="Access to cloud metadata endpoints and disallowed IPs is forbidden.",
+                f"Blocked link-local / cloud metadata / private / loopback IP: {ip}",
+                agent_fix_hint="Access to cloud metadata, private, and disallowed IPs is forbidden.",
             )
         resolved_ips.append(str(ip))
     except ValueError:
@@ -172,10 +189,14 @@ def validate_safe_url(
         for _, _, _, _, sockaddr in addr_info:
             resolved_ip_str = str(sockaddr[0])
             resolved_ip = ipaddress.ip_address(resolved_ip_str)
-            if _is_blocked_ip(resolved_ip, allow_loopback=allow_loopback):
+            if _is_blocked_ip(
+                resolved_ip,
+                allow_loopback=allow_loopback,
+                allow_private_networks=allow_private_networks,
+            ):
                 raise ContractValidationError(
                     f"Blocked hostname '{hostname}' resolves to blocked IP: {resolved_ip}",
-                    agent_fix_hint="Access to cloud metadata endpoints, unspecified, and disallowed IPs is forbidden.",
+                    agent_fix_hint="Access to cloud metadata endpoints, private, unspecified, and disallowed IPs is forbidden.",
                 ) from None
             if resolved_ip_str not in resolved_ips:
                 resolved_ips.append(resolved_ip_str)
@@ -197,12 +218,14 @@ def _connect_pinned_socket(
     *,
     scheme: str,
     allow_loopback: bool,
+    allow_private_networks: bool = False,
 ) -> socket.socket:
     """Resolve, validate against SSRF, and connect directly to the approved IP."""
     probe_host = f"[{host}]" if ":" in host and not host.startswith("[") else host
     _, resolved_ips = validate_safe_url(
         f"{scheme}://{probe_host}:{port}/",
         allow_loopback=allow_loopback,
+        allow_private_networks=allow_private_networks,
     )
     last_exc: OSError | None = None
     for ip_str in resolved_ips:
@@ -223,6 +246,7 @@ class _PinnedHTTPConnection(http.client.HTTPConnection):
     """HTTPConnection that pins the TCP dial to an SSRF-validated IP without rewriting Host."""
 
     allow_loopback: bool = False
+    allow_private_networks: bool = False
 
     def connect(self) -> None:
         src_addr: tuple[str, int] | None = getattr(self, "source_address", None)
@@ -233,6 +257,7 @@ class _PinnedHTTPConnection(http.client.HTTPConnection):
             src_addr,
             scheme="http",
             allow_loopback=self.allow_loopback,
+            allow_private_networks=self.allow_private_networks,
         )
 
 
@@ -240,6 +265,7 @@ class _PinnedHTTPSConnection(http.client.HTTPSConnection):
     """HTTPSConnection that pins TCP dial to an SSRF-validated IP while preserving TLS SNI."""
 
     allow_loopback: bool = False
+    allow_private_networks: bool = False
 
     def connect(self) -> None:
         import ssl
@@ -252,6 +278,7 @@ class _PinnedHTTPSConnection(http.client.HTTPSConnection):
             src_addr,
             scheme="https",
             allow_loopback=self.allow_loopback,
+            allow_private_networks=self.allow_private_networks,
         )
         ctx: ssl.SSLContext = getattr(self, "_context", None) or ssl.create_default_context()
         # Preserve original hostname for TLS SNI and X.509 certificate verification
@@ -259,30 +286,40 @@ class _PinnedHTTPSConnection(http.client.HTTPSConnection):
 
 
 class _PinnedHTTPHandler(urllib.request.HTTPHandler):
-    def __init__(self, *, allow_loopback: bool = False) -> None:
+    def __init__(
+        self, *, allow_loopback: bool = False, allow_private_networks: bool = False
+    ) -> None:
         super().__init__()
         self._allow_loopback = allow_loopback
+        self._allow_private_networks = allow_private_networks
 
     def http_open(self, req: urllib.request.Request) -> Any:
         allow_lb = self._allow_loopback
+        allow_priv = self._allow_private_networks
 
         class _BoundHTTPConn(_PinnedHTTPConnection):
             allow_loopback = allow_lb
+            allow_private_networks = allow_priv
 
         return self.do_open(_BoundHTTPConn, req)
 
 
 class _PinnedHTTPSHandler(urllib.request.HTTPSHandler):
-    def __init__(self, *, allow_loopback: bool = False) -> None:
+    def __init__(
+        self, *, allow_loopback: bool = False, allow_private_networks: bool = False
+    ) -> None:
         super().__init__()
         self._allow_loopback = allow_loopback
+        self._allow_private_networks = allow_private_networks
 
     def https_open(self, req: urllib.request.Request) -> Any:
         allow_lb = self._allow_loopback
+        allow_priv = self._allow_private_networks
         ctx = getattr(self, "_context", None)
 
         class _BoundHTTPSConn(_PinnedHTTPSConnection):
             allow_loopback = allow_lb
+            allow_private_networks = allow_priv
 
         return self.do_open(_BoundHTTPSConn, req, context=ctx)
 
@@ -291,12 +328,15 @@ class SafeRedirectHandler(urllib.request.HTTPRedirectHandler):
     """HTTP redirect handler that validates target URLs against SSRF and strips credentials cross-origin."""
 
     _SENSITIVE_HEADERS: frozenset[str] = frozenset(
-        {"authorization", "proxy-authorization", "cookie"}
+        {"authorization", "proxy-authorization", "cookie", "x-callback-signature", "x-api-key"}
     )
 
-    def __init__(self, *, allow_loopback: bool = False) -> None:
+    def __init__(
+        self, *, allow_loopback: bool = False, allow_private_networks: bool = False
+    ) -> None:
         super().__init__()
         self._allow_loopback = allow_loopback
+        self._allow_private_networks = allow_private_networks
 
     @staticmethod
     def _origin_tuple(url: str) -> tuple[str, str, int]:
@@ -316,7 +356,11 @@ class SafeRedirectHandler(urllib.request.HTTPRedirectHandler):
         headers: Any,
         newurl: str,
     ) -> urllib.request.Request | None:
-        validate_safe_url(newurl, allow_loopback=self._allow_loopback)
+        validate_safe_url(
+            newurl,
+            allow_loopback=self._allow_loopback,
+            allow_private_networks=self._allow_private_networks,
+        )
         new_req = super().redirect_request(req, fp, code, msg, headers, newurl)
         if new_req is not None and self._origin_tuple(req.full_url) != self._origin_tuple(newurl):
             for hdr_dict in (new_req.headers, new_req.unredirected_hdrs):
@@ -326,13 +370,21 @@ class SafeRedirectHandler(urllib.request.HTTPRedirectHandler):
         return new_req
 
 
-def build_safe_opener(*, allow_loopback: bool = False) -> urllib.request.OpenerDirector:
+def build_safe_opener(
+    *, allow_loopback: bool = False, allow_private_networks: bool = False
+) -> urllib.request.OpenerDirector:
     """Build a urllib opener with pinned-IP handlers, redirect guard, and proxies disabled."""
     return urllib.request.build_opener(
         urllib.request.ProxyHandler({}),
-        _PinnedHTTPHandler(allow_loopback=allow_loopback),
-        _PinnedHTTPSHandler(allow_loopback=allow_loopback),
-        SafeRedirectHandler(allow_loopback=allow_loopback),
+        _PinnedHTTPHandler(
+            allow_loopback=allow_loopback, allow_private_networks=allow_private_networks
+        ),
+        _PinnedHTTPSHandler(
+            allow_loopback=allow_loopback, allow_private_networks=allow_private_networks
+        ),
+        SafeRedirectHandler(
+            allow_loopback=allow_loopback, allow_private_networks=allow_private_networks
+        ),
     )
 
 
@@ -341,6 +393,7 @@ def safe_urlopen(
     timeout: float = 30.0,
     *,
     allow_loopback: bool = False,
+    allow_private_networks: bool = False,
 ) -> Any:
     """Open a URL or Request using pinned-IP connections and SSRF redirect guards.
 
@@ -350,13 +403,23 @@ def safe_urlopen(
     both initial requests and HTTP redirects.
     """
     if isinstance(url_or_req, str):
-        validate_safe_url(url_or_req, allow_loopback=allow_loopback)
+        validate_safe_url(
+            url_or_req,
+            allow_loopback=allow_loopback,
+            allow_private_networks=allow_private_networks,
+        )
         req = urllib.request.Request(url_or_req)
     else:
-        validate_safe_url(url_or_req.full_url, allow_loopback=allow_loopback)
+        validate_safe_url(
+            url_or_req.full_url,
+            allow_loopback=allow_loopback,
+            allow_private_networks=allow_private_networks,
+        )
         req = url_or_req
 
-    opener = build_safe_opener(allow_loopback=allow_loopback)
+    opener = build_safe_opener(
+        allow_loopback=allow_loopback, allow_private_networks=allow_private_networks
+    )
     return opener.open(req, timeout=timeout)
 
 

@@ -36,6 +36,21 @@ from dervgen_serving.schemas import (
 )
 
 
+def _load_from_pretrained_local(cls_obj: Any, model_dir: Path) -> Any:
+    """Invoke ``cls_obj.from_pretrained`` with ``local_files_only=True`` whenever supported."""
+    from_pretrained = cls_obj.from_pretrained
+    try:
+        sig = inspect.signature(from_pretrained)
+        accepts_local_only = "local_files_only" in sig.parameters or any(
+            p.kind == inspect.Parameter.VAR_KEYWORD for p in sig.parameters.values()
+        )
+    except (TypeError, ValueError):
+        accepts_local_only = True
+    if accepts_local_only:
+        return from_pretrained(str(model_dir), local_files_only=True)
+    return from_pretrained(str(model_dir))
+
+
 def _dispatch_dust3r_package(
     infer_fn: Any,
     spec: ReconModelRunnerSpec,
@@ -61,7 +76,7 @@ def _dispatch_dust3r_package(
         raise Real3DRuntimeUnavailableError(
             "ERR_REAL_3D_RUNTIME_UNAVAILABLE: dust3r.model.AsymmetricCroCo3DStereo not found"
         )
-    model = model_cls.from_pretrained(str(model_dir))
+    model = _load_from_pretrained_local(model_cls, model_dir)
     if hasattr(model, "to"):
         model = model.to(device)
     if hasattr(model, "eval"):
@@ -490,7 +505,7 @@ def _dispatch_hunyuan3d_package(
     device: str,
 ) -> dict[str, Any]:
     """Invoke upstream Hunyuan3D-2 ``pipeline(image=pil_image, num_inference_steps=...)``."""
-    pipe = pipeline_cls.from_pretrained(str(model_dir))
+    pipe = _load_from_pretrained_local(pipeline_cls, model_dir)
     if hasattr(pipe, "to"):
         pipe = pipe.to(device)
     from dervgen_serving._studio.security import _allowed_input_roots_for_adapter
@@ -526,7 +541,7 @@ def _dispatch_triposg_package(
     device: str,
 ) -> dict[str, Any]:
     """Invoke upstream TripoSG ``pipeline(image=pil_image, num_inference_steps=..., generator=...)``."""
-    pipe = pipeline_cls.from_pretrained(str(model_dir))
+    pipe = _load_from_pretrained_local(pipeline_cls, model_dir)
     if hasattr(pipe, "to"):
         pipe = pipe.to(device)
     from dervgen_serving._studio.security import _allowed_input_roots_for_adapter
@@ -540,6 +555,9 @@ def _dispatch_triposg_package(
     try:
         with torch.inference_mode():
             sig = inspect.signature(pipe)
+            accepts_var_kw = any(
+                p.kind == inspect.Parameter.VAR_KEYWORD for p in sig.parameters.values()
+            )
             kw: dict[str, Any] = {}
             if "image" in sig.parameters:
                 kw["image"] = pil_img
@@ -547,6 +565,8 @@ def _dispatch_triposg_package(
                 kw["num_inference_steps"] = steps
             if "generator" in sig.parameters:
                 kw["generator"] = gen
+            if "use_flash_decoder" in sig.parameters or accepts_var_kw:
+                kw["use_flash_decoder"] = False
             raw_out = pipe(**kw) if kw else pipe(pil_img)
         return _normalize_upstream_3d_output(raw_out, spec.model_id)
     finally:
@@ -566,7 +586,7 @@ def _dispatch_mv_adapter_iclight_package(
     device: str,
 ) -> dict[str, Any]:
     """Invoke upstream MV-Adapter / IC-Light ``pipeline(prompt=..., image=pil_image, ...)``."""
-    pipe = pipeline_cls.from_pretrained(str(model_dir))
+    pipe = _load_from_pretrained_local(pipeline_cls, model_dir)
     if hasattr(pipe, "to"):
         pipe = pipe.to(device)
     from dervgen_serving._studio.security import _allowed_input_roots_for_adapter
@@ -675,7 +695,7 @@ def _invoke_native_3d_package(
             pipeline_cls, spec, model_dir, inputs, params, torch, device
         )
     else:
-        pipe = pipeline_cls.from_pretrained(str(model_dir))
+        pipe = _load_from_pretrained_local(pipeline_cls, model_dir)
         if hasattr(pipe, "to"):
             pipe = pipe.to(device)
         try:

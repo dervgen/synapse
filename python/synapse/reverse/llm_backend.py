@@ -7,6 +7,7 @@ import json
 import os
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
 from collections.abc import Callable
 from typing import Any
@@ -82,8 +83,10 @@ class OpenAICompatibleBackend(ExtractorBackend):
 
     def _is_loopback_endpoint(self) -> bool:
         prov = self.config.provider.lower().strip()
-        url = self._endpoint_url()
-        return prov in ("foundry", "vllm") or ("127.0.0.1" in url or "localhost" in url)
+        if prov in ("foundry", "vllm"):
+            return True
+        host = (urllib.parse.urlsplit(self._endpoint_url()).hostname or "").lower().rstrip(".")
+        return host in ("127.0.0.1", "localhost", "::1")
 
     def _post_chat(
         self,
