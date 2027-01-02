@@ -8,7 +8,7 @@ description: "synapse Layer 2.5 AI 3D 流水线专属零信任 Review 技能：�
 > **三向 Review 联动**：
 > - **继承 Layer 1 总控**：`all-overview/devenv-skills/skills/review-framework/SKILL.md`
 > - **绑定 Layer 2A 跨仓专项**：`review-math-and-coord` · `review-rendering-systems` · `review-cross-repo-integration`（涉 `dervgen_serving` / 鉴权 / FinOps 加挂 `review-backend-and-security`）
-> - **必读本仓核心手册**：[`docs/core-handbook.md`](../../docs/core-handbook.md)
+> - **必读本仓核心手册**：[`docs/core-handbook.md`](../../../docs/core-handbook.md)
 
 ---
 
