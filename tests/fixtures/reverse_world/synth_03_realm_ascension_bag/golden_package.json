@@ -1,0 +1,195 @@
+{
+  "package_version": "1.2.0",
+  "work_id": "synth_03_realm_ascension_bag",
+  "world": {
+    "wgp_version": "2.0.0",
+    "world_id": "w_synth_03_realm_ascension_bag",
+    "world_name": "synth_03_realm_ascension_bag"
+  },
+  "layer_1_substrate": {
+    "ontology_7d": {
+      "era": "era:classical",
+      "biome": "biome:forest",
+      "worldview": "worldview:high_fantasy",
+      "style": "style:eastern_guofeng",
+      "role": "role:outlaw_swordsman",
+      "species": "species:human",
+      "scale": "scale:duel"
+    },
+    "epochs": [
+      {
+        "epoch_id": "ep_mortal",
+        "label": "Mortal Realm",
+        "start_chapter": 1,
+        "end_chapter": 1
+      },
+      {
+        "epoch_id": "ep_spirit",
+        "label": "Spirit Realm",
+        "start_chapter": 2,
+        "end_chapter": 10
+      }
+    ],
+    "versioned_rules": []
+  },
+  "layer_2_entities": [
+    {
+      "entity_id": "char_han",
+      "kind": "character",
+      "multiplicity": "unique",
+      "canonical_name": "韩墨",
+      "growth_tracks": [],
+      "personas": [
+        {
+          "persona_id": "p_han",
+          "display_name": "韩墨",
+          "known_by_default": true
+        },
+        {
+          "persona_id": "p_zhou_alias",
+          "display_name": "周平",
+          "known_by_default": false,
+          "impersonating_entity_id": "char_zhou_real"
+        }
+      ]
+    },
+    {
+      "entity_id": "item_spirit_pill",
+      "kind": "item_artifact",
+      "multiplicity": "fungible",
+      "unit": "pill",
+      "canonical_name": "聚灵丹",
+      "growth_tracks": [],
+      "personas": [
+        {
+          "persona_id": "p_pill",
+          "display_name": "聚灵丹",
+          "known_by_default": true
+        }
+      ]
+    }
+  ],
+  "layer_3_ledger": {
+    "ledger_version": "1.2.0",
+    "snapshot_stride": 25,
+    "scenes": [
+      {
+        "scene_id": "s3_sc1",
+        "chronological_index": 0,
+        "discourse_index": 0,
+        "temporal_mode": "present",
+        "chapter_ref": {
+          "volume": 1,
+          "chapter": 1
+        },
+        "zone_id": "zone_mortal",
+        "pov_actor": "char_han",
+        "beats": [
+          {
+            "beat_id": "b1",
+            "participants": [
+              "char_han"
+            ],
+            "action": "韩墨用两枚聚灵丹换取破界残片"
+          }
+        ],
+        "state_deltas": [
+          {
+            "op": "grant_quantity",
+            "entity_id": "char_han",
+            "item_id": "item_spirit_pill",
+            "delta": 3
+          },
+          {
+            "op": "consume_quantity",
+            "entity_id": "char_han",
+            "item_id": "item_spirit_pill",
+            "delta": 2
+          }
+        ]
+      },
+      {
+        "scene_id": "s3_sc2",
+        "chronological_index": 1,
+        "discourse_index": 1,
+        "temporal_mode": "present",
+        "chapter_ref": {
+          "volume": 1,
+          "chapter": 2
+        },
+        "zone_id": "zone_spirit_realm",
+        "pov_actor": "char_han",
+        "beats": [
+          {
+            "beat_id": "b2",
+            "participants": [
+              "char_han"
+            ],
+            "action": "乘传送阵跨界飞升上界灵域"
+          }
+        ],
+        "state_deltas": [
+          {
+            "op": "move_zone",
+            "entity_id": "char_han",
+            "value": "zone_spirit_realm",
+            "travel_mode": "teleport_ability"
+          }
+        ]
+      }
+    ]
+  },
+  "layer_4_style": {
+    "genome_version": "1.2.0",
+    "work_id": "synth_03_realm_ascension_bag",
+    "narrative_voice": "third_person_limited",
+    "avg_sentence_len": 22.0,
+    "dialogue_ratio": 0.35
+  },
+  "visual_anchors": [
+    {
+      "anchor_id": "va_synth_03_realm_ascension_bag",
+      "asset_uri": "tests/fixtures/reverse_world/synth_03_realm_ascension_bag/concept_art.png",
+      "subject_kind": "character",
+      "target_id": "char_han",
+      "persona_id": null,
+      "effective_span": {
+        "epoch_id": "ep_mortal",
+        "start_chapter": 1,
+        "end_chapter": 10,
+        "superseded_by": null
+      },
+      "canonical_priority": "art_first",
+      "ontology_7d": {
+        "era": "era:classical",
+        "biome": "biome:forest",
+        "worldview": "worldview:high_fantasy",
+        "style": "style:eastern_guofeng",
+        "role": "role:outlaw_swordsman",
+        "species": "species:human",
+        "scale": "scale:duel"
+      },
+      "appearance_attributes": {
+        "key_motifs": [
+          "synth_03_realm_ascension_bag"
+        ]
+      },
+      "visual_text_conflicts": []
+    }
+  ],
+  "evidence": [
+    {
+      "evidence_id": "ev_synth_03_realm_ascension_bag_1",
+      "chapter": 1,
+      "para_start": 0,
+      "para_end": 1,
+      "quote": "青岚山外门药园终年弥漫着淡青灵雾，散修韩墨小心翼翼地清点腰间储物袋里的三枚聚灵丹。为避开仇家耳目，他在山脚坊市交易时暂借"
+    }
+  ],
+  "source_stats": {
+    "source_format": "txt",
+    "encoding": "utf-8",
+    "total_chapters": 2,
+    "total_chars": 1559
+  }
+}
